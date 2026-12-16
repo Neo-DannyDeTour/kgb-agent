@@ -22,10 +22,10 @@
 Download the prebuilt archive for your platform from the **[GitHub Releases](https://github.com/Neo-DannyDeTour/kgb-agent/releases)** page:
 
 ### Linux (`x86_64`)
-1. Download `KGB_Agent-v1.0.0-linux-x86_64.tar.gz`.
+1. Download `KGB_Agent-v1.0.0-linux-x86_64.zip`.
 2. Extract and run:
    ```bash
-   tar -xzf KGB_Agent-v1.0.0-linux-x86_64.tar.gz
+   unzip KGB_Agent-v1.0.0-linux-x86_64.zip
    cd KGB_Agent-linux-x86_64
    ./KGB_Agent.x86_64
    ```
