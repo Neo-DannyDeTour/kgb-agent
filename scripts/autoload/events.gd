@@ -1,0 +1,108 @@
+## Global event bus for decoupled communication across UI tabs, storage, and AI backends.
+extends Node
+
+## Emitted when AI generation starts in either Beat Pitch or Story mode.
+@warning_ignore("unused_signal")
+signal generation_started(mode: String)
+
+## Emitted when a streaming text token arrives from the active AI provider.
+@warning_ignore("unused_signal")
+signal token_received(token: String)
+
+## Emitted when the active AI streaming response finishes cleanly.
+@warning_ignore("unused_signal")
+signal generation_finished(full_response: String)
+
+## Emitted when an AI generation request fails or aborts due to an error.
+@warning_ignore("unused_signal")
+signal generation_error(error_message: String)
+
+## Emitted when streaming speed or token count telemetry updates.
+@warning_ignore("unused_signal")
+signal stream_metrics_updated(tokens_per_sec: float, total_tokens: int)
+
+## Emitted when connection status to the local Ollama daemon changes.
+@warning_ignore("unused_signal")
+signal ollama_status_changed(connected: bool, error_message: String)
+
+## Emitted when installed models are loaded from the Ollama tags endpoint.
+@warning_ignore("unused_signal")
+signal models_loaded(models: Array[String])
+
+## Emitted when model memory availability status changes.
+@warning_ignore("unused_signal")
+signal model_availability_updated(unavailable_models: Dictionary)
+
+## Emitted when Ollama reports insufficient RAM/VRAM to load a model.
+@warning_ignore("unused_signal")
+signal memory_error_occurred(raw_error: String, required_gib: float, available_gib: float)
+
+## Emitted periodically during a streaming `POST /api/pull` model download.
+@warning_ignore("unused_signal")
+signal model_pull_progress(model: String, status: String, pct: float)
+
+## Emitted when a streaming `POST /api/pull` model download completes or fails.
+@warning_ignore("unused_signal")
+signal model_pull_finished(model: String, success: bool, error_message: String)
+
+## Emitted to request immediate VRAM eviction (`keep_alive: 0`) of the active Ollama model.
+@warning_ignore("unused_signal")
+signal ollama_vram_evict_requested
+
+## Emitted when the active AI provider or active model changes.
+@warning_ignore("unused_signal")
+signal provider_changed(provider: String, model: String)
+
+## Emitted when UI/data display language toggles (`"en"` or `"ru"`).
+@warning_ignore("unused_signal")
+signal language_changed(lang_code: String)
+
+## Emitted when a Google AI Studio connection test completes.
+@warning_ignore("unused_signal")
+signal gemini_test_completed(success: bool, message: String)
+
+## Emitted by Propp Lab to populate Beat Studio with a parsed formula sequence.
+@warning_ignore("unused_signal")
+signal send_formula_to_studio(beats: Array[int], framework_id: String, formula_note: String)
+
+## Emitted by Frameworks tab to apply a macro framework and subtype in Beat Studio.
+@warning_ignore("unused_signal")
+signal use_framework_in_studio(framework_id: String, subtype: String)
+
+## Emitted by 55 Beats Library to append a single beat to Beat Studio.
+@warning_ignore("unused_signal")
+signal add_beat_to_studio(beat_id: int)
+
+## Emitted by Beat Studio or Timeline to inspect a beat in the 55 Beats Library.
+@warning_ignore("unused_signal")
+signal open_beat_in_library(beat_id: int)
+
+## Emitted to switch the top-level tab index in [MainController].
+@warning_ignore("unused_signal")
+signal switch_main_tab(tab_index: int)
+
+## Emitted when a custom clip is attached to a beat in [DataStore].
+@warning_ignore("unused_signal")
+signal custom_clip_attached(beat_id: int, clip_path: String)
+
+## Emitted when a new narrative project is created in [DataStore].
+@warning_ignore("unused_signal")
+signal project_created(project_id: String)
+
+## Emitted when a narrative project becomes active in [DataStore].
+@warning_ignore("unused_signal")
+signal project_opened(project_id: String)
+
+## Emitted when a narrative project is saved to disk in [DataStore].
+@warning_ignore("unused_signal")
+signal project_saved(project_id: String)
+
+## Emitted when a narrative project is deleted from disk in [DataStore].
+@warning_ignore("unused_signal")
+signal project_deleted(project_id: String)
+
+
+## Disables idle frame processing because the event bus is purely signal-driven.
+func _ready() -> void:
+	set_process(false)
+	set_physics_process(false)

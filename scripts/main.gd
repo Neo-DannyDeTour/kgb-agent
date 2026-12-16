@@ -1,0 +1,314 @@
+## Top-level application shell managing header status, language toggle, and 6 workspace tabs.
+class_name MainController
+extends Control
+
+## Ordered tab scene definitions (`[loc_key, scene_path]`).
+const TAB_DEFS: Array[Array] = [
+	["tab_projects", "res://scenes/tabs/projects_tab.tscn"],
+	["tab_beat_studio", "res://scenes/tabs/beat_studio_tab.tscn"],
+	["tab_55_beats", "res://scenes/tabs/beats_library_tab.tscn"],
+	["tab_propp_lab", "res://scenes/tabs/propp_lab_tab.tscn"],
+	["tab_frameworks_craft", "res://scenes/tabs/frameworks_lessons_tab.tscn"],
+	["tab_settings", "res://scenes/tabs/ai_settings_tab.tscn"]
+]
+
+## Cached Ollama daemon connection status.
+var _ollama_connected: bool = false
+
+## True while AI generation is streaming.
+var _is_streaming: bool = false
+
+## Ordered navigation buttons in the top bar.
+var _nav_buttons: Array[Button] = []
+
+## Top bar title label.
+@onready var _app_title: Label = $RootVBox/TopBar/Margin/HeaderHBox/AppTitle
+
+## Top bar navigation container.
+@onready var _nav_row: HBoxContainer = $RootVBox/TopBar/Margin/HeaderHBox/NavRow
+
+## Active project badge label in the top bar.
+@onready var _active_project_badge: Label = $RootVBox/TopBar/Margin/HeaderHBox/ActiveProjectBadge
+
+## EN/RU language toggle button.
+@onready var _lang_btn: Button = $RootVBox/TopBar/Margin/HeaderHBox/LangBtn
+
+## Status dot indicator label next to provider badge.
+@onready var _status_dot: Label = $RootVBox/TopBar/Margin/HeaderHBox/StatusDot
+
+## Provider and active model readout label.
+@onready var _provider_badge: Label = $RootVBox/TopBar/Margin/HeaderHBox/ProviderBadge
+
+## Main multi-tab container holding all 5 workspace scenes.
+@onready var _tab_container: TabContainer = $RootVBox/ContentMargin/TabContainer
+
+
+## Configures window size, mounts tabs, connects signals, and probes Ollama connectivity.
+func _ready() -> void:
+	set_process(false)
+	set_physics_process(false)
+	_verify_invariants()
+
+	if DisplayServer.get_name() != "headless":
+		var win: Window = get_window()
+		if win != null:
+			win.min_size = Vector2i(1200, 740)
+
+	_collect_nav_buttons()
+	_mount_tab_scenes()
+	_connect_signals()
+	_provider_badge.visible = false
+	_apply_localized_header()
+	_update_active_project_badge()
+	_update_status_badge()
+	select_tab(0)
+	AIBackend.check_ollama_connection()
+
+
+## Disconnects global Events signals on exit tree.
+func _exit_tree() -> void:
+	if Events.ollama_status_changed.is_connected(_on_ollama_status_changed):
+		Events.ollama_status_changed.disconnect(_on_ollama_status_changed)
+	if Events.provider_changed.is_connected(_on_provider_changed):
+		Events.provider_changed.disconnect(_on_provider_changed)
+	if Events.language_changed.is_connected(_on_language_changed):
+		Events.language_changed.disconnect(_on_language_changed)
+	if Events.generation_started.is_connected(_on_generation_started):
+		Events.generation_started.disconnect(_on_generation_started)
+	if Events.generation_finished.is_connected(_on_generation_finished):
+		Events.generation_finished.disconnect(_on_generation_finished)
+	if Events.generation_error.is_connected(_on_generation_error):
+		Events.generation_error.disconnect(_on_generation_error)
+	if Events.send_formula_to_studio.is_connected(_on_route_to_studio_formula):
+		Events.send_formula_to_studio.disconnect(_on_route_to_studio_formula)
+	if Events.use_framework_in_studio.is_connected(_on_route_to_studio_framework):
+		Events.use_framework_in_studio.disconnect(_on_route_to_studio_framework)
+	if Events.add_beat_to_studio.is_connected(_on_route_to_studio_beat):
+		Events.add_beat_to_studio.disconnect(_on_route_to_studio_beat)
+	if Events.open_beat_in_library.is_connected(_on_route_to_library):
+		Events.open_beat_in_library.disconnect(_on_route_to_library)
+	if Events.switch_main_tab.is_connected(select_tab):
+		Events.switch_main_tab.disconnect(select_tab)
+	if Events.project_opened.is_connected(_on_project_badge_dirty):
+		Events.project_opened.disconnect(_on_project_badge_dirty)
+	if Events.project_created.is_connected(_on_project_badge_dirty):
+		Events.project_created.disconnect(_on_project_badge_dirty)
+	if Events.project_deleted.is_connected(_on_project_badge_dirty):
+		Events.project_deleted.disconnect(_on_project_badge_dirty)
+	if Events.project_saved.is_connected(_on_project_badge_dirty):
+		Events.project_saved.disconnect(_on_project_badge_dirty)
+
+
+## Switches the active workspace tab and updates navigation button states.
+func select_tab(tab_index: int) -> void:
+	var count: int = _tab_container.get_tab_count()
+	if count == 0:
+		return
+	var clamped: int = clampi(tab_index, 0, count - 1)
+	_tab_container.current_tab = clamped
+	for i: int in range(_nav_buttons.size()):
+		_nav_buttons[i].set_pressed_no_signal(i == clamped)
+
+
+## Verifies mandatory UI node references in `_ready()`.
+func _verify_invariants() -> void:
+	assert(_app_title != null)
+	assert(_nav_row != null)
+	assert(_active_project_badge != null)
+	assert(_lang_btn != null)
+	assert(_status_dot != null)
+	assert(_provider_badge != null)
+	assert(_tab_container != null)
+
+
+## Collects top bar navigation buttons and binds click handlers.
+func _collect_nav_buttons() -> void:
+	_nav_buttons.clear()
+	var children: Array[Node] = _nav_row.get_children()
+	for i: int in range(children.size()):
+		var child: Node = children[i]
+		if child is Button:
+			var btn: Button = child
+			var tab_idx: int = _nav_buttons.size()
+			_nav_buttons.append(btn)
+			btn.pressed.connect(func() -> void: select_tab(tab_idx))
+
+
+## Instantiates the 5 workspace tab scenes via threaded ResourceLoader with missing-scene guard.
+func _mount_tab_scenes() -> void:
+	for tab_def: Array in TAB_DEFS:
+		var tab_title: String = Loc.t(str(tab_def[0]))
+		var scene_path: String = str(tab_def[1])
+		var tab_node: Control = null
+
+		if ResourceLoader.exists(scene_path):
+			var req_err: Error = ResourceLoader.load_threaded_request(scene_path)
+			if req_err == OK:
+				var res: Resource = ResourceLoader.load_threaded_get(scene_path)
+				if res is PackedScene:
+					var packed: PackedScene = res
+					var inst: Node = packed.instantiate()
+					if inst is Control:
+						tab_node = inst
+					elif inst != null:
+						inst.queue_free()
+
+		if tab_node == null:
+			tab_node = _make_placeholder_tab(tab_title, scene_path)
+
+		tab_node.name = tab_title
+		_tab_container.add_child(tab_node)
+
+
+## Creates a fallback placeholder panel if a tab scene is not yet on disk.
+func _make_placeholder_tab(tab_title: String, scene_path: String) -> Control:
+	var panel: PanelContainer = PanelContainer.new()
+	var label: Label = Label.new()
+	label.text = "%s\nWaiting for scene: %s" % [tab_title, scene_path]
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	panel.add_child(label)
+	return panel
+
+
+## Connects header buttons and global [Events] signals.
+func _connect_signals() -> void:
+	_lang_btn.pressed.connect(_on_lang_pressed)
+	Events.ollama_status_changed.connect(_on_ollama_status_changed)
+	Events.provider_changed.connect(_on_provider_changed)
+	Events.language_changed.connect(_on_language_changed)
+	Events.generation_started.connect(_on_generation_started)
+	Events.generation_finished.connect(_on_generation_finished)
+	Events.generation_error.connect(_on_generation_error)
+	Events.send_formula_to_studio.connect(_on_route_to_studio_formula)
+	Events.use_framework_in_studio.connect(_on_route_to_studio_framework)
+	Events.add_beat_to_studio.connect(_on_route_to_studio_beat)
+	Events.open_beat_in_library.connect(_on_route_to_library)
+	Events.switch_main_tab.connect(select_tab)
+	Events.project_opened.connect(_on_project_badge_dirty)
+	Events.project_created.connect(_on_project_badge_dirty)
+	Events.project_deleted.connect(_on_project_badge_dirty)
+	Events.project_saved.connect(_on_project_badge_dirty)
+
+
+## Updates top-bar title, tab buttons, and EN/RU toggle label to match current language.
+func _apply_localized_header() -> void:
+	_app_title.text = Loc.t("app_title")
+	for i: int in range(mini(_nav_buttons.size(), TAB_DEFS.size())):
+		_nav_buttons[i].text = Loc.t(str(TAB_DEFS[i][0]))
+	_lang_btn.text = "%s: %s" % [Loc.t("lang_btn_prefix"), DataStore.language.to_upper()]
+
+
+## Updates the active project badge text and color in the top bar.
+func _update_active_project_badge() -> void:
+	var prefix: String = Loc.t("active_project_prefix")
+	var pid: String = DataStore.active_project_id
+	if pid.is_empty():
+		_active_project_badge.text = "%s: %s" % [prefix, Loc.t("no_active_project")]
+		_active_project_badge.add_theme_color_override(&"font_color", ThemeBuilder.TEXT_MUTED)
+		return
+	var proj: Dictionary = DataStore.load_project(pid)
+	var proj_title: String = str(proj.get("title", pid)).strip_edges()
+	if proj_title.is_empty():
+		proj_title = pid
+	_active_project_badge.text = "%s: %s" % [prefix, proj_title]
+	_active_project_badge.add_theme_color_override(&"font_color", ThemeBuilder.STATUS_OK)
+
+
+## Updates status dot color and localized hover tooltip (model badge stays in Settings).
+func _update_status_badge() -> void:
+	var prov: String = DataStore.provider
+	var model: String = DataStore.get_active_model()
+	_provider_badge.visible = false
+	if prov == "gemini":
+		var has_key: bool = not DataStore.gemini_api_key.strip_edges().is_empty()
+		if _is_streaming:
+			_status_dot.modulate = ThemeBuilder.STATUS_WARN
+			_status_dot.tooltip_text = Loc.t("status_streaming")
+		elif has_key:
+			_status_dot.modulate = ThemeBuilder.STATUS_OK
+			_status_dot.tooltip_text = "%s (%s)" % [Loc.t("status_gemini_ok"), model]
+		else:
+			_status_dot.modulate = ThemeBuilder.STATUS_ERR
+			_status_dot.tooltip_text = Loc.t("status_gemini_err")
+	else:
+		if _is_streaming:
+			_status_dot.modulate = ThemeBuilder.STATUS_WARN
+			_status_dot.tooltip_text = Loc.t("status_streaming")
+		elif _ollama_connected:
+			_status_dot.modulate = ThemeBuilder.STATUS_OK
+			_status_dot.tooltip_text = "%s (%s)" % [Loc.t("status_ollama_ok"), model]
+		else:
+			_status_dot.modulate = ThemeBuilder.STATUS_ERR
+			_status_dot.tooltip_text = Loc.t("status_ollama_err")
+
+
+## Toggles between English (`"en"`) and Russian (`"ru"`).
+func _on_lang_pressed() -> void:
+	var next_lang: String = "ru" if DataStore.language == "en" else "en"
+	DataStore.set_language(next_lang)
+
+
+## Updates local Ollama connectivity state in header status indicator.
+func _on_ollama_status_changed(connected: bool, _error_message: String) -> void:
+	_ollama_connected = connected
+	_update_status_badge()
+
+
+## Refreshes header badge when active provider or model changes.
+func _on_provider_changed(_provider: String, _model: String) -> void:
+	_update_status_badge()
+
+
+## Refreshes header labels and status tooltip when language changes.
+func _on_language_changed(_lang_code: String) -> void:
+	_apply_localized_header()
+	_update_active_project_badge()
+	_update_status_badge()
+
+
+## Refreshes active project badge when a project is created, opened, saved, or deleted.
+func _on_project_badge_dirty(_project_id: String) -> void:
+	_update_active_project_badge()
+
+
+## Shows busy amber indicator when streaming starts.
+func _on_generation_started(_mode: String) -> void:
+	_is_streaming = true
+	_update_status_badge()
+
+
+## Restores idle status indicator when streaming finishes.
+func _on_generation_finished(_full_response: String) -> void:
+	_is_streaming = false
+	_update_status_badge()
+
+
+## Restores idle status indicator when streaming errors out.
+func _on_generation_error(_error_message: String) -> void:
+	_is_streaming = false
+	_update_status_badge()
+
+
+## Switches to Beat Studio tab when Propp Lab sends a formula.
+func _on_route_to_studio_formula(
+	_beats: Array[int],
+	_framework_id: String,
+	_formula_note: String
+) -> void:
+	select_tab(1)
+
+
+## Switches to Beat Studio tab when Frameworks tab sends a framework.
+func _on_route_to_studio_framework(_framework_id: String, _subtype: String) -> void:
+	select_tab(1)
+
+
+## Switches to Beat Studio tab when 55 Beats Library appends a beat.
+func _on_route_to_studio_beat(_beat_id: int) -> void:
+	select_tab(1)
+
+
+## Switches to 55 Beats Library tab when inspecting a beat.
+func _on_route_to_library(_beat_id: int) -> void:
+	select_tab(2)

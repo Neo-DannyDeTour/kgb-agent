@@ -1,0 +1,384 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/tabs/frameworks_lessons_tab.gd" id="1_script"]
+
+[node name="FrameworksLessonsTab" type="MarginContainer"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 10
+script = ExtResource("1_script")
+
+[node name="MainVBox" type="VBoxContainer" parent="."]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="SubNavRow" type="HBoxContainer" parent="MainVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="FrameworksSubBtn" type="Button" parent="MainVBox/SubNavRow"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+button_pressed = true
+text = "Story Frameworks"
+
+[node name="CraftSubBtn" type="Button" parent="MainVBox/SubNavRow"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+text = "Stranger Things & Literature Craft"
+
+[node name="FormalistsSubBtn" type="Button" parent="MainVBox/SubNavRow"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+text = "Russian Formalists & Classics"
+
+[node name="BooksSubBtn" type="Button" parent="MainVBox/SubNavRow"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+text = "Book Boulevard"
+
+[node name="GddSubBtn" type="Button" parent="MainVBox/SubNavRow"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+text = "One-Page GDD"
+
+[node name="Spacer" type="Control" parent="MainVBox/SubNavRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="SubViewTabs" type="TabContainer" parent="MainVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+current_tab = 0
+tabs_visible = false
+
+[node name="FrameworksView" type="HSplitContainer" parent="MainVBox/SubViewTabs"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="FrameworksList" type="ItemList" parent="MainVBox/SubViewTabs/FrameworksView"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(240, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.28
+
+[node name="FrameworkDetailPane" type="VBoxContainer" parent="MainVBox/SubViewTabs/FrameworksView"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.72
+theme_override_constants/separation = 8
+
+[node name="FrameworkActionRow" type="HBoxContainer" parent="MainVBox/SubViewTabs/FrameworksView/FrameworkDetailPane"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="FrameworkTitleLabel" type="Label" parent="MainVBox/SubViewTabs/FrameworksView/FrameworkDetailPane/FrameworkActionRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Campbell's Hero's Journey"
+autowrap_mode = 3
+
+[node name="FrameworkSubtypeOption" type="OptionButton" parent="MainVBox/SubViewTabs/FrameworksView/FrameworkDetailPane/FrameworkActionRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(200, 0)
+layout_mode = 2
+clip_text = true
+fit_to_longest_item = false
+
+[node name="UseInStudioBtn" type="Button" parent="MainVBox/SubViewTabs/FrameworksView/FrameworkDetailPane/FrameworkActionRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Use in Beat Studio"
+
+[node name="FrameworkSearchEdit" type="LineEdit" parent="MainVBox/SubViewTabs/FrameworksView/FrameworkDetailPane"]
+unique_name_in_owner = true
+layout_mode = 2
+placeholder_text = "Filter stages, situations, plots, or shapes..."
+
+[node name="FrameworkDetailScroll" type="ScrollContainer" parent="MainVBox/SubViewTabs/FrameworksView/FrameworkDetailPane"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="FrameworkDetailRich" type="RichTextLabel" parent="MainVBox/SubViewTabs/FrameworksView/FrameworkDetailPane/FrameworkDetailScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+focus_mode = 2
+bbcode_enabled = true
+fit_content = true
+selection_enabled = true
+
+[node name="CraftView" type="HSplitContainer" parent="MainVBox/SubViewTabs"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="CraftTopicList" type="ItemList" parent="MainVBox/SubViewTabs/CraftView"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(240, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.28
+
+[node name="CraftDetailPane" type="VBoxContainer" parent="MainVBox/SubViewTabs/CraftView"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.72
+theme_override_constants/separation = 8
+
+[node name="CraftHeaderRow" type="HBoxContainer" parent="MainVBox/SubViewTabs/CraftView/CraftDetailPane"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="CraftTitleLabel" type="Label" parent="MainVBox/SubViewTabs/CraftView/CraftDetailPane/CraftHeaderRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Stranger Things Storytelling Lessons"
+autowrap_mode = 3
+
+[node name="CraftOpenUrlBtn" type="Button" parent="MainVBox/SubViewTabs/CraftView/CraftDetailPane/CraftHeaderRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Open Source Article"
+
+[node name="CraftDetailScroll" type="ScrollContainer" parent="MainVBox/SubViewTabs/CraftView/CraftDetailPane"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="CraftDetailRich" type="RichTextLabel" parent="MainVBox/SubViewTabs/CraftView/CraftDetailPane/CraftDetailScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+focus_mode = 2
+bbcode_enabled = true
+fit_content = true
+selection_enabled = true
+
+[node name="FormalistsView" type="HSplitContainer" parent="MainVBox/SubViewTabs"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="FormalistList" type="ItemList" parent="MainVBox/SubViewTabs/FormalistsView"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(240, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.28
+
+[node name="FormalistScroll" type="ScrollContainer" parent="MainVBox/SubViewTabs/FormalistsView"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.72
+horizontal_scroll_mode = 0
+
+[node name="FormalistRich" type="RichTextLabel" parent="MainVBox/SubViewTabs/FormalistsView/FormalistScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+focus_mode = 2
+bbcode_enabled = true
+fit_content = true
+selection_enabled = true
+
+[node name="BookBoulevardView" type="VBoxContainer" parent="MainVBox/SubViewTabs"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="BookFilterRow" type="HBoxContainer" parent="MainVBox/SubViewTabs/BookBoulevardView"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="BookSearchEdit" type="LineEdit" parent="MainVBox/SubViewTabs/BookBoulevardView/BookFilterRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "Search Book Boulevard by title, author, section, or notes..."
+
+[node name="TypeOption" type="OptionButton" parent="MainVBox/SubViewTabs/BookBoulevardView/BookFilterRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(130, 0)
+layout_mode = 2
+clip_text = true
+fit_to_longest_item = false
+
+[node name="SectionOption" type="OptionButton" parent="MainVBox/SubViewTabs/BookBoulevardView/BookFilterRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(180, 0)
+layout_mode = 2
+clip_text = true
+fit_to_longest_item = false
+
+[node name="StatusOption" type="OptionButton" parent="MainVBox/SubViewTabs/BookBoulevardView/BookFilterRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(140, 0)
+layout_mode = 2
+clip_text = true
+fit_to_longest_item = false
+
+[node name="BookPageRow" type="HBoxContainer" parent="MainVBox/SubViewTabs/BookBoulevardView"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="BookCountLabel" type="Label" parent="MainVBox/SubViewTabs/BookBoulevardView/BookPageRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "0 entries"
+
+[node name="PrevPageBtn" type="Button" parent="MainVBox/SubViewTabs/BookBoulevardView/BookPageRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Prev"
+
+[node name="PageLabel" type="Label" parent="MainVBox/SubViewTabs/BookBoulevardView/BookPageRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Page 1 / 1"
+
+[node name="NextPageBtn" type="Button" parent="MainVBox/SubViewTabs/BookBoulevardView/BookPageRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Next"
+
+[node name="BooksScroll" type="ScrollContainer" parent="MainVBox/SubViewTabs/BookBoulevardView"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="BooksGrid" type="GridContainer" parent="MainVBox/SubViewTabs/BookBoulevardView/BooksScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 10
+columns = 4
+
+[node name="GddView" type="VBoxContainer" parent="MainVBox/SubViewTabs"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="GddHeaderRow" type="HBoxContainer" parent="MainVBox/SubViewTabs/GddView"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="GddTitleLabel" type="Label" parent="MainVBox/SubViewTabs/GddView/GddHeaderRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "One-Page GDD"
+autowrap_mode = 3
+
+[node name="CopyTemplateBtn" type="Button" parent="MainVBox/SubViewTabs/GddView/GddHeaderRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Copy Template"
+
+[node name="ExportExampleBtn" type="Button" parent="MainVBox/SubViewTabs/GddView/GddHeaderRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Export Example .md"
+
+[node name="GddStatusLabel" type="Label" parent="MainVBox/SubViewTabs/GddView"]
+unique_name_in_owner = true
+visible = false
+modulate = Color(0.49, 0.83, 0.58, 1)
+layout_mode = 2
+autowrap_mode = 3
+
+[node name="GddSplit" type="HSplitContainer" parent="MainVBox/SubViewTabs/GddView"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="GddLeftScroll" type="ScrollContainer" parent="MainVBox/SubViewTabs/GddView/GddSplit"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.44
+horizontal_scroll_mode = 0
+
+[node name="GddLeftBox" type="VBoxContainer" parent="MainVBox/SubViewTabs/GddView/GddSplit/GddLeftScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="GddTemplateRich" type="RichTextLabel" parent="MainVBox/SubViewTabs/GddView/GddSplit/GddLeftScroll/GddLeftBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 2
+bbcode_enabled = true
+fit_content = true
+selection_enabled = true
+
+[node name="GddSourcesHeader" type="Label" parent="MainVBox/SubViewTabs/GddView/GddSplit/GddLeftScroll/GddLeftBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Sources"
+
+[node name="GddSourcesList" type="VBoxContainer" parent="MainVBox/SubViewTabs/GddView/GddSplit/GddLeftScroll/GddLeftBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="GddExampleScroll" type="ScrollContainer" parent="MainVBox/SubViewTabs/GddView/GddSplit"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.56
+horizontal_scroll_mode = 0
+
+[node name="GddExampleRich" type="RichTextLabel" parent="MainVBox/SubViewTabs/GddView/GddSplit/GddExampleScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+focus_mode = 2
+bbcode_enabled = true
+fit_content = true
+selection_enabled = true

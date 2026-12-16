@@ -1,0 +1,3047 @@
+{
+  "source_posts": [
+    {
+      "index": 348,
+      "title": "Cinematic Gameplay Framework",
+      "link": "https://dannydetour.wordpress.com/2024/07/27/cinematic-gameplay-framework/"
+    },
+    {
+      "index": 430,
+      "title": "Кинематографичная Геймплейная База",
+      "link": "https://dannydetour.wordpress.com/2025/12/27/%d0%ba%d0%b8%d0%bd%d0%b5%d0%bc%d0%b0%d1%82%d0%be%d0%b3%d1%80%d0%b0%d1%84%d0%b8%d1%87%d0%bd%d0%b0%d1%8f-%d0%b3%d0%b5%d0%b9%d0%bc%d0%bf%d0%bb%d0%b5%d0%b9%d0%bd%d0%b0%d1%8f-%d0%b1%d0%b0%d0%b7%d0%b0/"
+    }
+  ],
+  "beats": [
+    {
+      "id": 1,
+      "canonical_atom": "Tutorial",
+      "title_en": "Tutorial",
+      "title_ru": "Туториал",
+      "summary_en": "Teach players how to use a mechanic or introduce a new enemy from a safe environment. Must click naturally without pausing for popup GIFs.",
+      "summary_ru": "Научите игрока основным механикам в безопасной среде или покажите нового противника с безопасного расстояния без навязчивых пауз.",
+      "examples_en": [
+        "Portal — entire game teaches portal physics through level geometry",
+        "Half-Life 2 — Gravity Gun scrapyard with Dog",
+        "Batman: Arkham Asylum — combat tutorial after defeating 3 armed thugs"
+      ],
+      "examples_ru": [
+        "Portal — вся игра обучает физике порталов через геометрию уровней",
+        "Half-Life 2 — свалка с Псом и гравипушкой",
+        "Arkham Asylum — обучение боёвке после первых трёх бандитов"
+      ],
+      "category": "Onboarding & Narrative",
+      "video_refs": [
+        "https://www.youtube.com/watch?v=MgitaUVTLO0&t=180s"
+      ],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 1",
+          "timestamp": "3:00",
+          "time_sec": 180,
+          "note_en": "[Chapter 1: Undue Alarm] HL2:EP1 breakdown at 3:00: туториал",
+          "note_ru": "[Chapter 1: Undue Alarm] туториал — Как пользоваться гравипушкой",
+          "url": "https://www.youtube.com/watch?v=MgitaUVTLO0&t=180s"
+        },
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "0:00",
+          "time_sec": 0,
+          "note_en": "HL2:EP2 at 0:00: Tutorial + Platforming + Move Forward + SUDDENLY! — Train car crash in ravine: movement tutorial prompt, platforming out of submerged car as water threatens to drown Gordon.",
+          "note_ru": "HL2:EP2 (0:00): Tutorial + Platforming + Move Forward + SUDDENLY!",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg"
+        },
+        {
+          "game": "Half-Life: Alyx",
+          "timestamp": "1:57:06",
+          "time_sec": 7026,
+          "note_en": "Setup + Tutorial. You're on top with a fuck ton of grenades. Zombies are below. I like Valve for allowing us to participate in mayhem from time to time guild free",
+          "note_ru": "Half-Life: Alyx (1:57:06): Setup + Tutorial. You're on top with a fuck ton of grenades. Zombies are below. I like Valve for allowing us to participate in mayhem from time to time guild free",
+          "url": "https://www.youtube.com/watch?v=ZX-03yBcm3k&t=7026s"
+        },
+        {
+          "game": "Resident Evil 4",
+          "timestamp": "5:30",
+          "time_sec": 330,
+          "note_en": "Tutorial of how to walk, shoot, and interact with objects",
+          "note_ru": "Resident Evil 4 (5:30): Tutorial of how to walk, shoot, and interact with objects",
+          "url": "https://www.youtube.com/watch?v=X3qJFHGFl8o&t=330s"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "canonical_atom": "Story beat",
+      "title_en": "Story Beat / Banter / Lore",
+      "title_ru": "Сюжет / Диалоги / Лор",
+      "summary_en": "Banter, NPC dialogue, radio chatter, audiologs, notes, rumors, or environmental storytelling that deepen immersion and worldbuilding.",
+      "summary_ru": "Радиопереговоры, записки, разговоры NPC, аудиологи, слухи и нарратив через окружение, углубляющие историю мира.",
+      "examples_en": [
+        "HL2:EP1 — Alyx recapping HL2 events and discussing the Citadel core",
+        "BioShock — audiologs revealing Rapture's collapse mid-exploration"
+      ],
+      "examples_ru": [
+        "HL2:EP1 — Аликс пересказывает концовку HL2 и говорит о сталкерах",
+        "BioShock — аудиодневники, раскрывающие историю Восторга на ходу"
+      ],
+      "category": "Onboarding & Narrative",
+      "video_refs": [
+        "https://www.youtube.com/watch?v=MgitaUVTLO0&t=165s"
+      ],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 1",
+          "timestamp": "2:45",
+          "time_sec": 165,
+          "note_en": "[Chapter 1: Undue Alarm] HL2:EP1 breakdown at 2:45: сюжет",
+          "note_ru": "[Chapter 1: Undue Alarm] сюжет — Пересказ конца HL2",
+          "url": "https://www.youtube.com/watch?v=MgitaUVTLO0&t=165s"
+        },
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "0:20",
+          "time_sec": 20,
+          "note_en": "HL2:EP2 at 0:20: Story + New Character (Alyx) + Friendly NPC — 0:30 — Alyx Vance opens the train car door, pulls Gordon out, and establishes the Citadel wreckage situation.",
+          "note_ru": "HL2:EP2 (0:20): Story + New Character (Alyx) + Friendly NPC",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=20s"
+        },
+        {
+          "game": "Half-Life: Alyx",
+          "timestamp": "2:32",
+          "time_sec": 152,
+          "note_en": "Story Time. Something about QZ",
+          "note_ru": "Half-Life: Alyx (2:32): Story Time. Something about QZ",
+          "url": "https://www.youtube.com/watch?v=ZX-03yBcm3k&t=152s"
+        },
+        {
+          "game": "Black Mesa",
+          "timestamp": "8:42",
+          "time_sec": 522,
+          "note_en": "Story Time/Banter/Lore dump",
+          "note_ru": "Black Mesa (8:42): Story Time/Banter/Lore dump",
+          "url": "https://www.youtube.com/watch?v=brFEN4x9Xao&t=522s"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "canonical_atom": "'Friction'/one more thing/BUT/second try/break the pattern/the hitch",
+      "title_en": "Friction / One More Thing / BUT / Second Try",
+      "title_ru": "Трение / Заминка / НО / Вторая попытка",
+      "summary_en": "Small physical obstacles breaking smooth forward flow: move a box, shoot a padlock, dodge steam, or retry when a pipe breaks underfoot. Pairs with #25 and #26.",
+      "summary_ru": "Мелкие препятствия на пути игрока: отодвинуть ящик, сбить замок, обойти пар или повторить прыжок после поломки трубы (в паре с #25 НО и #26 ВНЕЗАПНО).",
+      "examples_en": [
+        "Half-Life 1 — steam pipes break when stepped on, forcing a second try",
+        "Half-Life 2 / HL2:EP1 — shooting padlocks, clearing debris with Gravity Gun",
+        "Uncharted / Titanfall 2 — blocking the obvious entrance to force a micro-detour"
+      ],
+      "examples_ru": [
+        "Half-Life 1 — трубы с паром ломаются под ногами, требуя второй попытки",
+        "Half-Life 2 / HL2:EP1 — сбить замок выстрелом или расчистить завал",
+        "Uncharted / Titanfall 2 — блокировка очевидного прохода ради микро-обхода"
+      ],
+      "category": "Puzzles, Friction & Mechanics",
+      "video_refs": [
+        "https://www.youtube.com/watch?v=62XlsBn1o0g&t=46m15s",
+        "https://www.youtube.com/watch?v=MgitaUVTLO0&t=852s"
+      ],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 1",
+          "timestamp": "14:12",
+          "time_sec": 852,
+          "note_en": "[Chapter 1: Undue Alarm] HL2:EP1 breakdown at 14:12: трение",
+          "note_ru": "[Chapter 1: Undue Alarm] трение — Убрать преграду",
+          "url": "https://www.youtube.com/watch?v=MgitaUVTLO0&t=852s"
+        },
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "32:58",
+          "time_sec": 1978,
+          "note_en": "Pulling heavy metal hopper off cellar hatch with Gravity Gun",
+          "note_ru": "Half-Life 2: Episode 2 (32:58): Pulling heavy metal hopper off cellar hatch with Gravity Gun",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=1978s"
+        },
+        {
+          "game": "Half-Life: Alyx",
+          "timestamp": "25:09",
+          "time_sec": 1509,
+          "note_en": "Moving drums out of the doorway",
+          "note_ru": "Half-Life: Alyx (25:09): Moving drums out of the doorway",
+          "url": "https://www.youtube.com/watch?v=ZX-03yBcm3k&t=1509s"
+        },
+        {
+          "game": "Resident Evil 4 Remake",
+          "timestamp": "5:24:40",
+          "time_sec": 19480,
+          "note_en": "delay the resolution. find the way to open the door",
+          "note_ru": "Resident Evil 4 Remake (5:24:40): delay the resolution. find the way to open the door",
+          "url": "https://www.youtube.com/watch?v=tOTqN8c8PLg&t=19480s"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "canonical_atom": "Cutscene/non-interactive moment/comic",
+      "title_en": "Cutscene / Non-Interactive Moment",
+      "title_ru": "Катсцена / Неинтерактивный элемент",
+      "summary_en": "Player control is temporarily suspended for scripted drama, dialogue, or comic panels. Cutscenes exist to elevate gameplay, never the reverse.",
+      "summary_ru": "Управление забирается у игрока ради постановки, диалога или комикса. Катсцены должны усиливать геймплей, а не подменять его.",
+      "examples_en": [
+        "HL2:EP1 — Vortigaunts rescuing Gordon and Alyx while restraining G-Man",
+        "Max Payne — graphic novel comic panels between action beats"
+      ],
+      "examples_ru": [
+        "HL2:EP1 — вортигонты спасают Гордона и Аликс, сдерживая G-Man",
+        "Max Payne — подача сюжета через страницы комикса"
+      ],
+      "category": "Onboarding & Narrative",
+      "video_refs": [
+        "https://www.youtube.com/watch?v=MgitaUVTLO0&t=0s"
+      ],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 1",
+          "timestamp": "0:22",
+          "time_sec": 22,
+          "note_en": "Opening Citadel explosion cutscene",
+          "note_ru": "Half-Life 2: Episode 1 (0:22): Opening Citadel explosion cutscene",
+          "url": "https://www.youtube.com/watch?v=MgitaUVTLO0&t=22s"
+        },
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "0:55",
+          "time_sec": 55,
+          "note_en": "HL2:EP2 at 0:55: Cutscene + New Weapon (Gravity Gun) — 0:55 — Non-interactive handoff cutscene as Alyx passes Gordon the Zero-Point Energy Field Manipulator (Gravity Gun).",
+          "note_ru": "HL2:EP2 (0:55): Cutscene + New Weapon (Gravity Gun)",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=55s"
+        },
+        {
+          "game": "Half-Life: Alyx",
+          "timestamp": "11:00",
+          "time_sec": 660,
+          "note_en": "Cutscene/Non-Interactive Bit",
+          "note_ru": "Half-Life: Alyx (11:00): Cutscene/Non-Interactive Bit",
+          "url": "https://www.youtube.com/watch?v=ZX-03yBcm3k&t=660s"
+        },
+        {
+          "game": "Resident Evil 4 Remake",
+          "timestamp": "20:00",
+          "time_sec": 1200,
+          "note_en": "interactive cutscene",
+          "note_ru": "Resident Evil 4 Remake (20:00): interactive cutscene",
+          "url": "https://www.youtube.com/watch?v=tOTqN8c8PLg&t=1200s"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "canonical_atom": "Going forward/ following/ chasing / running away",
+      "title_en": "Moving Forward / Follow / Chase / Escape",
+      "title_ru": "Движение вперёд / Преследование / Побег",
+      "summary_en": "Traversal becomes an active beat when paired with context: tailing a target, chasing an enemy, escaping collapse in a blockbuster run, or breathing after combat.",
+      "summary_ru": "Движение вперёд работает как геймплейный момент в контексте: слежка, погоня, блокбастерный побег от разрушений или передышка после крупной схватки.",
+      "examples_en": [
+        "Tomb Raider (2013) — Lara escaping collapsing tunnels in a blockbuster run",
+        "The Last of Us Part II — Ellie chasing Nora through the hospital",
+        "Assassin's Creed — trailing missions; walking simulators for quiet pacing"
+      ],
+      "examples_ru": [
+        "Tomb Raider (2013) — Лара убегает по рушащимся туннелям",
+        "The Last of Us Part II — Элли преследует Нору в больнице",
+        "Assassin's Creed — миссии со слежкой; спокойное продвижение после боя"
+      ],
+      "category": "Exploration & Level Design",
+      "video_refs": [
+        "https://www.youtube.com/watch?v=3VadSCw0U9k",
+        "https://www.youtube.com/watch?v=hJyGL1rCe3w"
+      ],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 1",
+          "timestamp": "10:56",
+          "time_sec": 656,
+          "note_en": "Moving along Citadel ledge before Stalker car",
+          "note_ru": "Half-Life 2: Episode 1 (10:56): Moving along Citadel ledge before Stalker car",
+          "url": "https://www.youtube.com/watch?v=MgitaUVTLO0&t=656s"
+        },
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "10:04",
+          "time_sec": 604,
+          "note_en": "Stepping out of mine shack forward toward chasm",
+          "note_ru": "Half-Life 2: Episode 2 (10:04): Stepping out of mine shack forward toward chasm",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=604s"
+        },
+        {
+          "game": "Half-Life: Alyx",
+          "timestamp": "13:30",
+          "time_sec": 810,
+          "note_en": "Move Forward",
+          "note_ru": "Half-Life: Alyx (13:30): Move Forward",
+          "url": "https://www.youtube.com/watch?v=ZX-03yBcm3k&t=810s"
+        },
+        {
+          "game": "Black Mesa",
+          "timestamp": "2:53:00",
+          "time_sec": 10380,
+          "note_en": "Move Forward/Trail/Run Away",
+          "note_ru": "Black Mesa (2:53:00): Move Forward/Trail/Run Away",
+          "url": "https://www.youtube.com/watch?v=brFEN4x9Xao&t=10380s"
+        },
+        {
+          "game": "The Last of Us Part II",
+          "timestamp": "1:56",
+          "time_sec": 116,
+          "note_en": "Ellie sprints through hospital lobby chasing Nora",
+          "note_ru": "The Last of Us Part II (1:56): Ellie sprints through hospital lobby chasing Nora",
+          "url": "https://www.youtube.com/watch?v=hJyGL1rCe3w&t=116s"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "canonical_atom": "Battle",
+      "title_en": "Battle / Standard Combat",
+      "title_ru": "Битва / Стандартный бой",
+      "summary_en": "Core combat encounter against regular enemies. Every fight should have narrative justification or advance the player's spatial objective.",
+      "summary_ru": "Базовая боевая стычка с обычными противниками. Каждая битва должна быть сюжетно обоснована и двигать игрока вперёд.",
+      "examples_en": [
+        "HL2:EP1 — Combine soldier skirmishes inside the Citadel and City 17 streets",
+        "Halo / FEAR — tactical gunfights against reactive squads"
+      ],
+      "examples_ru": [
+        "HL2:EP1 — перестрелки с солдатами Альянса в Цитадели и на улицах",
+        "Halo / FEAR — тактические перестрелки с координированными отрядами"
+      ],
+      "category": "Combat & Encounters",
+      "video_refs": [
+        "https://www.youtube.com/watch?v=MgitaUVTLO0&t=1530s"
+      ],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 1",
+          "timestamp": "49:50",
+          "time_sec": 2990,
+          "note_en": "First street fight against Combine soldiers",
+          "note_ru": "Half-Life 2: Episode 1 (49:50): First street fight against Combine soldiers",
+          "url": "https://www.youtube.com/watch?v=MgitaUVTLO0&t=2990s"
+        },
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "13:00",
+          "time_sec": 780,
+          "note_en": "Antlion cavern combat with SPAS-12 Shotgun",
+          "note_ru": "Half-Life 2: Episode 2 (13:00): Antlion cavern combat with SPAS-12 Shotgun",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=780s"
+        },
+        {
+          "game": "Half-Life: Alyx",
+          "timestamp": "1:36:30",
+          "time_sec": 5790,
+          "note_en": "Fairview Junction Combine firefight",
+          "note_ru": "Half-Life: Alyx (1:36:30): Fairview Junction Combine firefight",
+          "url": "https://www.youtube.com/watch?v=ZX-03yBcm3k&t=5790s"
+        },
+        {
+          "game": "Resident Evil 4",
+          "timestamp": "12:30",
+          "time_sec": 750,
+          "note_en": "Big fight + mini-boss (Dr. Salvatore). Also shotgun + grenade (also a limited amount of stealth)",
+          "note_ru": "Resident Evil 4 (12:30): Big fight + mini-boss (Dr. Salvatore). Also shotgun + grenade (also a limited amount of stealth)",
+          "url": "https://www.youtube.com/watch?v=X3qJFHGFl8o&t=750s"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "canonical_atom": "Loop/Spiral/Hub/weenie/Dynamic/Dark Souls Door",
+      "title_en": "Loop / Spiral / Hub / Weenie / Dynamic Level Design",
+      "title_ru": "Петля / Спираль / Хаб / Динамический левел-дизайн",
+      "summary_en": "Spatial structure & dynamic level design: loops returning to start, spirals circling a visible goal, hubs, Dark Souls doors, and dynamic spaces where the player decides how the level looks and reshapes.",
+      "summary_ru": "Пространственная архитектура и динамичный левел-дизайн: петли, спирали, хабы, двери Dark Souls и динамические уровни, где сам игрок решает, как выглядит уровень.",
+      "examples_en": [
+        "Zelda: Twilight Princess — dynamic level transformation where player shifts layout",
+        "Industria 2 (1:34:00) — player-driven dynamic level layout decisions",
+        "Titanfall 2 — dynamic assembling factory; Indika — prayer-driven world shift",
+        "Control — Ashtray Maze; HL2:EP1 Direct Intervention loop; Dark Souls Firelink"
+      ],
+      "examples_ru": [
+        "Zelda: Twilight Princess — игрок напрямую меняет геометрию и вид уровня",
+        "Industria 2 (1:34:00) — динамический уровень, облик которого решает игрок",
+        "Titanfall 2 — движущаяся фабрика; Indika — молитва, меняющая состояние мира",
+        "Control — Лабиринт Пепельницы; HL2:EP1 Direct Intervention петля; Dark Souls"
+      ],
+      "category": "Exploration & Level Design",
+      "video_refs": [
+        "https://www.youtube.com/watch?v=cx08xV9xYsQ"
+      ],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 1",
+          "timestamp": "26:22",
+          "time_sec": 1582,
+          "note_en": "Direct Intervention loop: leaving Alyx and returning to same core room",
+          "note_ru": "Half-Life 2: Episode 1 (26:22): Direct Intervention loop: leaving Alyx and returning to same core room",
+          "url": "https://www.youtube.com/watch?v=MgitaUVTLO0&t=1582s"
+        },
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "1:40",
+          "time_sec": 100,
+          "note_en": "HL2:EP2 at 1:40: Loop + Foreshadowing — 1:40 — Closed gate/blocked route loop that resolves after the bridge collapse sequence; TO THE WHITE FOREST title card appears.",
+          "note_ru": "HL2:EP2 (1:40): Loop + Foreshadowing",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=100s"
+        },
+        {
+          "game": "Half-Life: Alyx",
+          "timestamp": "4:02",
+          "time_sec": 242,
+          "note_en": "Spiral + Unique, One-Time Set Piece - strider placing cables",
+          "note_ru": "Half-Life: Alyx (4:02): Spiral + Unique, One-Time Set Piece - strider placing cables",
+          "url": "https://www.youtube.com/watch?v=ZX-03yBcm3k&t=242s"
+        },
+        {
+          "game": "Resident Evil 4",
+          "timestamp": "1:28:00",
+          "time_sec": 5280,
+          "note_en": "The church (nice medium loop BTW. For those who forgot: loop is when you move through rooms just to return back to the beginning with all the necessary items/characters/info and pr",
+          "note_ru": "Resident Evil 4 (1:28:00): The church (nice medium loop BTW. For those who forgot: loop is when you move through rooms just to return back to the beginning with all the necessary items/characters/info and pr",
+          "url": "https://www.youtube.com/watch?v=X3qJFHGFl8o&t=5280s"
+        },
+        {
+          "game": "Half-Life 1",
+          "timestamp": "41:42",
+          "time_sec": 2502,
+          "note_en": "Blast Pit central rocket engine silo loop",
+          "note_ru": "Half-Life 1 (41:42): Blast Pit central rocket engine silo loop",
+          "url": "https://www.youtube.com/watch?v=JoV9o6b91Sc&t=2502s"
+        },
+        {
+          "game": "Half-Life 2",
+          "timestamp": "4:17:46",
+          "time_sec": 15466,
+          "note_en": "Point Insertion plaza & Anticitizen One rebels destroying Breencast",
+          "note_ru": "Half-Life 2 (4:17:46): Point Insertion plaza & Anticitizen One rebels destroying Breencast",
+          "url": "https://www.youtube.com/watch?v=U6xcxnzeVB0&t=15466s"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "canonical_atom": "Puzzle/battle puzzle/complicate",
+      "title_en": "Puzzle / Evolution / Battle Puzzle",
+      "title_ru": "Пазл / Эволюция загадки / Боевой пазл",
+      "summary_en": "Mental challenge that escalates over steps (evolution) or forces the player to solve a spatial task under active combat pressure (battle puzzle).",
+      "summary_ru": "Умственная задача, усложняющаяся с каждым шагом, либо боевой пазл, где головоломку нужно решать прямо во время схватки с врагами.",
+      "examples_en": [
+        "BloodRayne 2 — throwing enemies into a spinning ventilator to destroy it",
+        "God of War — pushing a cage across a room while fighting off waves",
+        "HL2:EP1 — Citadel energy ball bridge puzzle evolving across 3 stages"
+      ],
+      "examples_ru": [
+        "BloodRayne 2 — швырять врагов в вентилятор, чтобы сломать его",
+        "God of War — дотащить клетку через арену, отбиваясь от врагов",
+        "HL2:EP1 — трёхступенчатая загадка с энергошарами на мосту Цитадели"
+      ],
+      "category": "Puzzles, Friction & Mechanics",
+      "video_refs": [
+        "https://www.youtube.com/watch?v=MgitaUVTLO0&t=1095s"
+      ],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 1",
+          "timestamp": "18:15",
+          "time_sec": 1095,
+          "note_en": "[Chapter 1: Undue Alarm] HL2:EP1 breakdown at 18:15: пазл + битва",
+          "note_ru": "[Chapter 1: Undue Alarm] пазл + битва — Паззл состоим из 3-х частей: | Кинь шар в генератор ; Кинь два шара ; Один из генераторов заблокирован. Найди правильный угол",
+          "url": "https://www.youtube.com/watch?v=MgitaUVTLO0&t=1095s"
+        },
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "29:50",
+          "time_sec": 1790,
+          "note_en": "HL2:EP2 at 29:50: Puzzle (Seesaw Plank) + Platforming + Friction — Weight-balance seesaw plank puzzle using the Gravity Gun to launch heavy crates across the gap.",
+          "note_ru": "HL2:EP2 (29:50): Puzzle (Seesaw Plank) + Platforming + Friction",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=1790s"
+        },
+        {
+          "game": "Half-Life: Alyx",
+          "timestamp": "21:09",
+          "time_sec": 1269,
+          "note_en": "Creative Execution. Pistol is used not only to kill enemies but also to open doors. Combat, movement, puzzles, exploration, narrative",
+          "note_ru": "Half-Life: Alyx (21:09): Creative Execution. Pistol is used not only to kill enemies but also to open doors. Combat, movement, puzzles, exploration, narrative",
+          "url": "https://www.youtube.com/watch?v=ZX-03yBcm3k&t=1269s"
+        },
+        {
+          "game": "Resident Evil 4",
+          "timestamp": "1:19:00",
+          "time_sec": 4740,
+          "note_en": "The dam + a puzzle involving crates (not in the remake)",
+          "note_ru": "Resident Evil 4 (1:19:00): The dam + a puzzle involving crates (not in the remake)",
+          "url": "https://www.youtube.com/watch?v=X3qJFHGFl8o&t=4740s"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "canonical_atom": "New mechanic/ability/upgrade",
+      "title_en": "New Mechanic / Ability / Upgrade",
+      "title_ru": "Новая механика / Способность / Апгрейд",
+      "summary_en": "Grant the player a fresh tool, upgrade, or traversal/combat capability that permanently expands their verb set.",
+      "summary_ru": "Игрок получает новую способность, апгрейд или механику, расширяющую набор доступных действий.",
+      "examples_en": [
+        "Half-Life 2 / HL2:EP1 — Gravity Gun and Super Gravity Gun upgrades",
+        "Metroidvanias / RPGs — double jump, grapple, or new skill tree tier"
+      ],
+      "examples_ru": [
+        "Half-Life 2 / HL2:EP1 — Гравипушка и Супер-Гравипушка",
+        "Метроидвании и RPG — двойной прыжок, крюк или новый уровень навыка"
+      ],
+      "category": "Puzzles, Friction & Mechanics",
+      "video_refs": [
+        "https://www.youtube.com/watch?v=MgitaUVTLO0&t=1060s"
+      ],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 1",
+          "timestamp": "12:20",
+          "time_sec": 740,
+          "note_en": "[Chapter 1: Undue Alarm] HL2:EP1 breakdown at 12:20: новая механика",
+          "note_ru": "[Chapter 1: Undue Alarm] новая механика — позарядка брони",
+          "url": "https://www.youtube.com/watch?v=MgitaUVTLO0&t=740s"
+        },
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "2:20:26",
+          "time_sec": 8426,
+          "note_en": "Magnusson Device launched onto Strider",
+          "note_ru": "Half-Life 2: Episode 2 (2:20:26): Magnusson Device launched onto Strider",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=8426s"
+        },
+        {
+          "game": "Half-Life: Alyx",
+          "timestamp": "24:14",
+          "time_sec": 1454,
+          "note_en": "Alyx multitool puzzle mechanic",
+          "note_ru": "Half-Life: Alyx (24:14): Alyx multitool puzzle mechanic",
+          "url": "https://www.youtube.com/watch?v=ZX-03yBcm3k&t=1454s"
+        },
+        {
+          "game": "Black Mesa",
+          "timestamp": "12:28",
+          "time_sec": 748,
+          "note_en": "New Mechanic/Ability. HEV Suit",
+          "note_ru": "Black Mesa (12:28): New Mechanic/Ability. HEV Suit",
+          "url": "https://www.youtube.com/watch?v=brFEN4x9Xao&t=748s"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "canonical_atom": "Old mechanics - new context/alternative usage/creative execution/setup",
+      "title_en": "Old Mechanic in New Context / Turn Enemy Tools Against Them",
+      "title_ru": "Старая механика в новом контексте / Оружие врага против него",
+      "summary_en": "Repurpose an existing mechanic in an unexpected setup, narrative action, or turn the enemy's own tools, weapons, and traps directly against them.",
+      "summary_ru": "Нестандартное применение знакомой механики, нарративная механика или обращение инструментов и ловушек врага против него самого.",
+      "examples_en": [
+        "Turn enemy tools against them — catch Combine grenades/energy balls or hack turrets",
+        "The Last of Us: Left Behind — brick-throwing mechanic turned into car-window contest",
+        "Half-Life: Alyx — dropping grenades from above onto zombies; Red Dead 2 wagon shot",
+        "Nier: Automata — clown and cult robot setups reusing combat verbs narratively"
+      ],
+      "examples_ru": [
+        "Обратить инструменты врага против него — ловить шары и гранаты Альянса",
+        "TLoU: Left Behind — бросок кирпича превращён в соревнование по битью стёкол",
+        "Half-Life: Alyx — гранаты сверху на зомби; RDR2 — стрельба по бронефургону",
+        "Nier: Automata — нестандартные сюжетные ситуации поверх базовых механик"
+      ],
+      "category": "Puzzles, Friction & Mechanics",
+      "video_refs": [
+        "https://www.youtube.com/watch?v=MgitaUVTLO0&t=760s"
+      ],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 1",
+          "timestamp": "37:15",
+          "time_sec": 2235,
+          "note_en": "Turn reprogrammed Combine Rollermine tools and energy balls against soldiers.",
+          "note_ru": "Обращаем инструменты врага против него: перепрограммированные мины-шары vs Альянс.",
+          "url": "https://www.youtube.com/watch?v=MgitaUVTLO0&t=2235s"
+        },
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "1:00:19",
+          "time_sec": 3619,
+          "note_en": "Gravity Gun clears metal sheets off roof",
+          "note_ru": "Half-Life 2: Episode 2 (1:00:19): Gravity Gun clears metal sheets off roof",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=3619s"
+        },
+        {
+          "game": "Half-Life: Alyx",
+          "timestamp": "21:09",
+          "time_sec": 1269,
+          "note_en": "Creative Execution. Pistol is used not only to kill enemies but also to open doors. Combat, movement, puzzles, exploration, narrative",
+          "note_ru": "Half-Life: Alyx (21:09): Creative Execution. Pistol is used not only to kill enemies but also to open doors. Combat, movement, puzzles, exploration, narrative",
+          "url": "https://www.youtube.com/watch?v=ZX-03yBcm3k&t=1269s"
+        },
+        {
+          "game": "Resident Evil 4",
+          "timestamp": "1:15:00",
+          "time_sec": 4500,
+          "note_en": "Shoot bridge chains with pistol; turn enemy traps/axes creatively (XML [182]/[300]).",
+          "note_ru": "Альтернативное применение оружия: перебить цепи моста и ловушки врагов (XML [182]/[300]).",
+          "url": "https://www.youtube.com/watch?v=X3qJFHGFl8o&t=4500s"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "canonical_atom": "Take something away from the player/bad visibility",
+      "title_en": "Take Something Away / Impaired Visibility",
+      "title_ru": "Отберите что-то у игрока / Плохая видимость",
+      "summary_en": "Strip away weapons, tools, allies, light, or visibility to force vulnerability, adaptation, and tension.",
+      "summary_ru": "Лишите игрока оружия, гаджетов, света или видимости, чтобы сломать привычную зону комфорта и заставить адаптироваться.",
+      "examples_en": [
+        "HL2:EP1 — Super Gravity Gun stripped away before descending into Lowlife",
+        "Half-Life 1 — captured and stripped of weapons in Apprehension"
+      ],
+      "examples_ru": [
+        "HL2:EP1 — отбирают Супер-Гравипушку перед спуском в туннели Lowlife",
+        "Half-Life 1 — потеря всего арсенала в главе Apprehension"
+      ],
+      "category": "Puzzles, Friction & Mechanics",
+      "video_refs": [
+        "https://www.youtube.com/watch?v=MgitaUVTLO0&t=2160s"
+      ],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 1",
+          "timestamp": "42:31",
+          "time_sec": 2551,
+          "note_en": "Lowlife pitch-dark tunnel & supercharged Gravity Gun stripped (26:16)",
+          "note_ru": "Half-Life 2: Episode 1 (42:31): Lowlife pitch-dark tunnel & supercharged Gravity Gun stripped (26:16)",
+          "url": "https://www.youtube.com/watch?v=MgitaUVTLO0&t=2551s"
+        },
+        {
+          "game": "Black Mesa",
+          "timestamp": "2:16:07",
+          "time_sec": 8167,
+          "note_en": "Trap Room + Take WEAPONS Away From The Player",
+          "note_ru": "Black Mesa (2:16:07): Trap Room + Take WEAPONS Away From The Player",
+          "url": "https://www.youtube.com/watch?v=brFEN4x9Xao&t=8167s"
+        },
+        {
+          "game": "Half-Life 1",
+          "timestamp": "1:27:44",
+          "time_sec": 5264,
+          "note_en": "Gordon wakes unarmed inside trash compactor",
+          "note_ru": "Half-Life 1 (1:27:44): Gordon wakes unarmed inside trash compactor",
+          "url": "https://www.youtube.com/watch?v=JoV9o6b91Sc&t=5264s"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "canonical_atom": "'Guitar Solo'/unique scene/unique script/cool vista/non-interactive dynamism",
+      "title_en": "Guitar Solo / Unique Set Piece / Cool Vista",
+      "title_ru": "Гитарное соло / Уникальная сцена / Крутая виста",
+      "summary_en": "One-time handcrafted spectacle, unique animation/script, humorous moment, or breathtaking vista where designers go all-out (coined by radiatoryang).",
+      "summary_ru": "Разовая ручная постановка, уникальная анимация, шутка, крутая панорама или неинтерактивная динамика, где разработчики отрываются на полную.",
+      "examples_en": [
+        "The Last of Us — Giraffe vista; Part II — Ellie's dinosaur museum & hat",
+        "Uncharted 2 — tank chase and Path of Light; Arkham City — Joker's chimney",
+        "Family Guy Disco / HL2:EP1 falling dropship & Citadel core vista"
+      ],
+      "examples_ru": [
+        "The Last of Us — жирафы; Part II — динозавр Элли в музее",
+        "Uncharted 2 — танк в деревне; Arkham City — дымоход Джокера",
+        "HL2:EP1 — падение дропшипа и ядро Цитадели; HL2:EP2 — виста моста"
+      ],
+      "category": "Pacing, Tension & Presentation",
+      "video_refs": [
+        "https://www.youtube.com/watch?v=uTbebe8_gF4&list=PLaYewMW3GIxudHNEScA47YmG7iqG_2p0L&t=11m",
+        "https://youtu.be/VRMIx9cX73Y",
+        "https://youtu.be/PR9E4jpAy3U"
+      ],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 1",
+          "timestamp": "22:32",
+          "time_sec": 1352,
+          "note_en": "First dramatic look at Citadel reactor core",
+          "note_ru": "Half-Life 2: Episode 1 (22:32): First dramatic look at Citadel reactor core",
+          "url": "https://www.youtube.com/watch?v=MgitaUVTLO0&t=1352s"
+        },
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "1:46",
+          "time_sec": 106,
+          "note_en": "HL2:EP2 at 1:46: Cool Vista + Establishing Mood — 1:46 — Stepping out of the tunnel to a dramatic vista of the White Forest valley and swirling Citadel superportal.",
+          "note_ru": "HL2:EP2 (1:46): Cool Vista + Establishing Mood",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=106s"
+        },
+        {
+          "game": "Half-Life: Alyx",
+          "timestamp": "0:00",
+          "time_sec": 0,
+          "note_en": "Cool Vista + Establishing Moment. The Citadel",
+          "note_ru": "Half-Life: Alyx (0:00): Cool Vista + Establishing Moment. The Citadel",
+          "url": "https://www.youtube.com/watch?v=ZX-03yBcm3k"
+        },
+        {
+          "game": "Black Mesa",
+          "timestamp": "11:09",
+          "time_sec": 669,
+          "note_en": "Radiator Yang commentary: 'guitar solo this first room'",
+          "note_ru": "Black Mesa (11:09): Radiator Yang commentary: 'guitar solo this first room'",
+          "url": "https://www.youtube.com/watch?v=uTbebe8_gF4&t=669s"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "canonical_atom": "Defense/territory defense/arena/target defense/waves of enemies",
+      "title_en": "Defense / Hold the Line / Enemy Waves",
+      "title_ru": "Оборона / Защита цели / Волны врагов",
+      "summary_en": "Lock the player in an arena or choke point to defend a position, device, or ally against escalating waves of attackers.",
+      "summary_ru": "Игрок заперт на локации и должен удерживать позицию или защищать цель от набегающих волн противников.",
+      "examples_en": [
+        "Half-Life 2 — Nova Prospekt teleport defense with turrets",
+        "Resident Evil 4 — protecting Ashley while she operates the bridge cranks",
+        "HL2:EP1 — Urban Flight elevator holdout against zombie hordes"
+      ],
+      "examples_ru": [
+        "Half-Life 2 — оборона телепорта в Нова Проспект с турелями",
+        "Resident Evil 4 — прикрывать Эшли у рычагов моста",
+        "HL2:EP1 — оборона у лифта в госпитале от толп зомби"
+      ],
+      "category": "Combat & Encounters",
+      "video_refs": [
+        "https://www.youtube.com/watch?v=MgitaUVTLO0&t=5640s"
+      ],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 1",
+          "timestamp": "1:34:00",
+          "time_sec": 5640,
+          "note_en": "[Chapter 4: Urban Flight (Part 2 - Septic Tank)] HL2:EP1 breakdown at 1:34:00: оборона",
+          "note_ru": "[Chapter 4: Urban Flight (Part 2 - Septic Tank)] оборона — Надо защититься от огромного количества зомбаков.",
+          "url": "https://www.youtube.com/watch?v=MgitaUVTLO0&t=5640s"
+        },
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "16:15",
+          "time_sec": 975,
+          "note_en": "Victory Mine Shaft 36 Antlion defense",
+          "note_ru": "Half-Life 2: Episode 2 (16:15): Victory Mine Shaft 36 Antlion defense",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=975s"
+        },
+        {
+          "game": "Half-Life 1",
+          "timestamp": "17:58",
+          "time_sec": 1078,
+          "note_en": "Unique, One-Time Set Piece/Scripted Sequence + Defend The Area against headcrabs",
+          "note_ru": "Half-Life 1 (17:58): Unique, One-Time Set Piece/Scripted Sequence + Defend The Area against headcrabs",
+          "url": "https://www.youtube.com/watch?v=JoV9o6b91Sc&t=1078s"
+        },
+        {
+          "game": "Resident Evil 4",
+          "timestamp": "2:54:58",
+          "time_sec": 10498,
+          "note_en": "Defending Ashley while she cranks the bridge",
+          "note_ru": "Resident Evil 4 (2:54:58): Defending Ashley while she cranks the bridge",
+          "url": "https://www.youtube.com/watch?v=X3qJFHGFl8o&t=10498s"
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "canonical_atom": "Section with turret/sniper/howitzer/cannon/artillery/Storming the room",
+      "title_en": "Turret / Sniper / Artillery Section",
+      "title_ru": "Секция с турелью / Снайперкой / Артиллерией",
+      "summary_en": "Short, bombastic mounted-weapon or sniper sequence with destructible props (at least one building and 10 cars) or creative environmental kills.",
+      "summary_ru": "Короткий и зрелищный эпизод за турелью, гаубицей или снайперской винтовкой с разрушаемым окружением и креативными убийствами.",
+      "examples_en": [
+        "CoD Modern Warfare 2 — 'Team Player' rooftop turret sequence (10m35s)",
+        "Half-Life 2 — Entanglement final turret stand; TLoU sniper street attack"
+      ],
+      "examples_ru": [
+        "CoD Modern Warfare 2 — миссия Team Player (10:35)",
+        "Half-Life 2 — финальная оборона в Entanglement; TLoU — улица со снайпером"
+      ],
+      "category": "Combat & Encounters",
+      "video_refs": [
+        "https://www.youtube.com/watch?v=esn9DlQI1QU&t=10m35s",
+        "https://www.youtube.com/watch?v=mmyqmpE42sw&t=41s"
+      ],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "1:23:17",
+          "time_sec": 4997,
+          "note_en": "Combine autogun suppression turret",
+          "note_ru": "Half-Life 2: Episode 2 (1:23:17): Combine autogun suppression turret",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=4997s"
+        },
+        {
+          "game": "Resident Evil 4",
+          "timestamp": "2:32:50",
+          "time_sec": 9170,
+          "note_en": "Completely new enemy types (monks) + new visuals + sniper battle",
+          "note_ru": "Resident Evil 4 (2:32:50): Completely new enemy types (monks) + new visuals + sniper battle",
+          "url": "https://www.youtube.com/watch?v=X3qJFHGFl8o&t=9170s"
+        },
+        {
+          "game": "Resident Evil 4 Remake",
+          "timestamp": "8:32:27",
+          "time_sec": 30747,
+          "note_en": "anti-aircraft turret",
+          "note_ru": "Resident Evil 4 Remake (8:32:27): anti-aircraft turret",
+          "url": "https://www.youtube.com/watch?v=tOTqN8c8PLg&t=30747s"
+        },
+        {
+          "game": "Black Mesa",
+          "timestamp": "47:35",
+          "time_sec": 2855,
+          "note_en": "New Enemy turret + NPC Fight",
+          "note_ru": "Black Mesa (47:35): New Enemy turret + NPC Fight",
+          "url": "https://www.youtube.com/watch?v=brFEN4x9Xao&t=2855s"
+        },
+        {
+          "game": "The Last of Us Part I",
+          "timestamp": "0:41",
+          "time_sec": 41,
+          "note_en": "Suburbs sniper section",
+          "note_ru": "The Last of Us Part I (0:41): Suburbs sniper section",
+          "url": "https://www.youtube.com/watch?v=mmyqmpE42sw&t=41s"
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "canonical_atom": "New Enemy/New Cannon/Item/Character/Soundscapes",
+      "title_en": "New Enemy / Weapon / Item / Character",
+      "title_ru": "Новый враг / Оружие / Предмет / Персонаж",
+      "summary_en": "Introduce a fresh enemy archetype, weapon, key item, soundscape, or unique plot-relevant character to refresh the tactical loop.",
+      "summary_ru": "Появление нового типа врага, пушки, важного предмета или сюжетно значимого персонажа, освежающего геймплей.",
+      "examples_en": [
+        "HL2:EP1 — Stalker introduction, Zombine, Antlion Guard, AR2, Barney return",
+        "HL2:EP2 — Alyx reunion, Gravity Gun pickup, Hunter introduction"
+      ],
+      "examples_ru": [
+        "HL2:EP1 — сталкеры, зомбайны, король муравьиных львов, AR2, Барни",
+        "HL2:EP2 — встреча с Аликс, Гравипушка, охотники"
+      ],
+      "category": "Combat & Encounters",
+      "video_refs": [
+        "https://www.youtube.com/watch?v=MgitaUVTLO0&t=675s"
+      ],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 1",
+          "timestamp": "2:18",
+          "time_sec": 138,
+          "note_en": "[Chapter 1: Undue Alarm] HL2:EP1 breakdown at 2:18: новое оружие",
+          "note_ru": "[Chapter 1: Undue Alarm] новое оружие — Gravity Gun",
+          "url": "https://www.youtube.com/watch?v=MgitaUVTLO0&t=138s"
+        },
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "0:20",
+          "time_sec": 20,
+          "note_en": "HL2:EP2 at 0:20: Story + New Character (Alyx) + Friendly NPC — 0:30 — Alyx Vance opens the train car door, pulls Gordon out, and establishes the Citadel wreckage situation.",
+          "note_ru": "HL2:EP2 (0:20): Story + New Character (Alyx) + Friendly NPC",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=20s"
+        },
+        {
+          "game": "Half-Life: Alyx",
+          "timestamp": "20:48",
+          "time_sec": 1248,
+          "note_en": "New Weapon - Pistol",
+          "note_ru": "Half-Life: Alyx (20:48): New Weapon - Pistol",
+          "url": "https://www.youtube.com/watch?v=ZX-03yBcm3k&t=1248s"
+        },
+        {
+          "game": "Resident Evil 4",
+          "timestamp": "8:00",
+          "time_sec": 480,
+          "note_en": "New enemy - villagers",
+          "note_ru": "Resident Evil 4 (8:00): New enemy - villagers",
+          "url": "https://www.youtube.com/watch?v=X3qJFHGFl8o&t=480s"
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "canonical_atom": "New combination of enemies/equipment/AI/transformation",
+      "title_en": "New Enemy Mix / AI / Transformation",
+      "title_ru": "Новая комбинация врагов / ИИ / Трансформация",
+      "summary_en": "Combine distinct enemy factions, loadouts, or evolving attack behaviors so familiar foes create brand-new tactical problems.",
+      "summary_ru": "Сочетание разных типов противников, экипировки, фракционного ИИ или трансформация босса/врага по ходу боя.",
+      "examples_en": [
+        "Halo — mixing Grunts, Jackals, Elites, and Hunters in one sandbox",
+        "Max Payne 3 / F.E.A.R. — distinct faction AI tactics and flanking",
+        "Half-Life 2 — Chopper escalation (shoot -> mines -> mine carpet overdose)"
+      ],
+      "examples_ru": [
+        "Halo — комбинирование разных классов врагов с разным ИИ",
+        "Max Payne 3 / F.E.A.R. — тактическое взаимодействие фракционного ИИ",
+        "Half-Life 2 — вертолёт (стрельба -> мины -> ковровое минирование)"
+      ],
+      "category": "Combat & Encounters",
+      "video_refs": [],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 1",
+          "timestamp": "50:00",
+          "time_sec": 3000,
+          "note_en": "Mixed Combine, Zombies, and Antlions forcing multi-threat adaptation (XML [431]).",
+          "note_ru": "Смешанные волны зомби, муравьиных львов и Альянса (XML [431]).",
+          "url": "https://www.youtube.com/watch?v=MgitaUVTLO0&t=3000s"
+        },
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "2:17:28",
+          "time_sec": 8248,
+          "note_en": "Strider flanked by Combine Hunters",
+          "note_ru": "Half-Life 2: Episode 2 (2:17:28): Strider flanked by Combine Hunters",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=8248s"
+        },
+        {
+          "game": "Resident Evil 4",
+          "timestamp": "1:17:31",
+          "time_sec": 4651,
+          "note_en": "Ganado head bursts into Plaga tentacle",
+          "note_ru": "Resident Evil 4 (1:17:31): Ganado head bursts into Plaga tentacle",
+          "url": "https://www.youtube.com/watch?v=X3qJFHGFl8o&t=4651s"
+        },
+        {
+          "game": "Gears of War",
+          "timestamp": "3:10",
+          "time_sec": 190,
+          "note_en": "Enemies combining flanking with intelligent cover tactics (XML [342]).",
+          "note_ru": "Комбинация врагов, активно использующих укрытия и фланги (XML [342]).",
+          "url": "https://www.youtube.com/watch?v=smZ3vKiYZBE&t=190s"
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "canonical_atom": "Changing the atmosphere/tempo/Assets/Soundscapes",
+      "title_en": "Change of Atmosphere / Tempo / Assets",
+      "title_ru": "Смена атмосферы / Темпа / Визуала",
+      "summary_en": "Abrupt shift in lighting, color palette, pacing, soundscape, or asset kit to prevent sensory fatigue.",
+      "summary_ru": "Резкая смена визуала, настроения, освещения, звукового ландшафта или темпа, чтобы мозг игрока не засыпал от монотонности.",
+      "examples_en": [
+        "Half-Life 2 — Ravenholm horror shift after Black Mesa East",
+        "BioShock 2 — Little Sister POV shift; CoD alternating stealth and spectacle",
+        "HL2:EP1 — Citadel -> Core -> Lowlife tunnels -> Urban streets -> Septic Tank"
+      ],
+      "examples_ru": [
+        "Half-Life 2 — переход в мрачный Равенхольм",
+        "BioShock 2 — взгляд глазами Маленькой Сестрички; CoD — стелс/экшен",
+        "HL2:EP1 — Цитадель -> Ядро -> Туннели -> Город -> Госпиталь"
+      ],
+      "category": "Pacing, Tension & Presentation",
+      "video_refs": [
+        "https://www.youtube.com/watch?v=MgitaUVTLO0&t=5040s"
+      ],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 1",
+          "timestamp": "10:20",
+          "time_sec": 620,
+          "note_en": "[Chapter 1: Undue Alarm] HL2:EP1 breakdown at 10:20: новая атмосфера/визуал",
+          "note_ru": "[Chapter 1: Undue Alarm] новая атмосфера/визуал — Внутри цитадели",
+          "url": "https://www.youtube.com/watch?v=MgitaUVTLO0&t=620s"
+        },
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "11:27",
+          "time_sec": 687,
+          "note_en": "HL2:EP2 at 11:27: Movement Mechanics (Swim) + Tunnel Trap + Atmosphere Shift — Flooded mine tunnel introducing swimming controls (MOUSE4) through a cramped underwater passage.",
+          "note_ru": "HL2:EP2 (11:27): Movement Mechanics (Swim) + Tunnel Trap + Atmosphere Shift",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=687s"
+        },
+        {
+          "game": "Half-Life: Alyx",
+          "timestamp": "33:37",
+          "time_sec": 2017,
+          "note_en": "Change of Atmosphere/Pace/Assets. Entering the Xen infested area",
+          "note_ru": "Half-Life: Alyx (33:37): Change of Atmosphere/Pace/Assets. Entering the Xen infested area",
+          "url": "https://www.youtube.com/watch?v=ZX-03yBcm3k&t=2017s"
+        },
+        {
+          "game": "Resident Evil 4",
+          "timestamp": "1:35:00",
+          "time_sec": 5700,
+          "note_en": "More backtracking. It’s fine because it’s a different time of day + more traps and enemies. When backtracking: change something so traversing feels fresh again. New visuals, layout",
+          "note_ru": "Resident Evil 4 (1:35:00): More backtracking. It’s fine because it’s a different time of day + more traps and enemies. When backtracking: change something so traversing feels fresh again. New visuals, layout",
+          "url": "https://www.youtube.com/watch?v=X3qJFHGFl8o&t=5700s"
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "canonical_atom": "Genre change/working with the camera/Changing perspective",
+      "title_en": "Genre Change / Camera / Perspective Shift",
+      "title_ru": "Смена жанра / Работа с камерой / Смена перспективы",
+      "summary_en": "Temporarily switch genre rules (stealth, RTS, vehicle sim) or camera framing (3D to 2.5D/top-down) to break mechanical monotony.",
+      "summary_ru": "Временная смена жанра (стелс, стратегия, гонка) или ракурса камеры (например, переход из 3D в 2.5D).",
+      "examples_en": [
+        "Nier: Automata — seamless shifts between 3D action, 2.5D platformer, bullet hell",
+        "Batman: Arkham Asylum — Scarecrow 2.5D stealth perspective shift",
+        "Final Fantasy VII — Fort Condor RTS minigame"
+      ],
+      "examples_ru": [
+        "Nier: Automata — смена камеры между 3D, 2.5D и видом сверху",
+        "Batman: Arkham Asylum — смена перспективы на 2.5D в кошмарах Пугала",
+        "Final Fantasy VII — стратегическая мини-игра Форт Кондор"
+      ],
+      "category": "Pacing, Tension & Presentation",
+      "video_refs": [],
+      "game_references": [
+        {
+          "game": "NieR: Automata",
+          "timestamp": "10:50",
+          "time_sec": 650,
+          "note_en": "Top-down bullet hell -> 3D action -> 2D sidescroller genre shifts",
+          "note_ru": "NieR: Automata (10:50): Top-down bullet hell -> 3D action -> 2D sidescroller genre shifts",
+          "url": "https://www.youtube.com/watch?v=vEUk2KnAtik&t=650s"
+        },
+        {
+          "game": "Bayonetta 3",
+          "timestamp": "1:00:40",
+          "time_sec": 3640,
+          "note_en": "3D action spliced with 2D stealth elevator side chapter",
+          "note_ru": "Bayonetta 3 (1:00:40): 3D action spliced with 2D stealth elevator side chapter",
+          "url": "https://www.youtube.com/watch?v=f75ynKkIqe8&t=3640s"
+        },
+        {
+          "game": "Batman: Arkham Asylum",
+          "timestamp": "4:35",
+          "time_sec": 275,
+          "note_en": "2.5D stealth platforming in Scarecrow nightmare",
+          "note_ru": "Batman: Arkham Asylum (4:35): 2.5D stealth platforming in Scarecrow nightmare",
+          "url": "https://www.youtube.com/watch?v=NOUcITeL5Xs&t=275s"
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "canonical_atom": "From hiding to hiding/Running at speed from one point to another",
+      "title_en": "Cover-to-Cover / Sprint Under Fire",
+      "title_ru": "От укрытия к укрытию / Перебежки под огнём",
+      "summary_en": "Tense dash from cover to cover while suppressed by heavy gunfire, snipers, or artillery lock-on.",
+      "summary_ru": "Напряжённые перебежки от одного укрытия к другому под плотным огнём снайпера или стационарных турелей.",
+      "examples_en": [
+        "Mass Effect 3 — Mars mission dashing between cover against Cerberus turrets",
+        "HL2:EP1 — Urban Flight crossing streets pinned down by Combine sniper"
+      ],
+      "examples_ru": [
+        "Mass Effect 3 — миссия на Марсе с перебежками от турелей",
+        "HL2:EP1 — перебежки через простреливаемую улицу от снайпера Альянса"
+      ],
+      "category": "Combat & Encounters",
+      "video_refs": [
+        "https://www.youtube.com/watch?v=MgitaUVTLO0&t=3790s"
+      ],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 1",
+          "timestamp": "1:03:10",
+          "time_sec": 3790,
+          "note_en": "[Chapter 4: Urban Flight (Part 1)] HL2:EP1 breakdown at 1:03:10: новый противник (снайпер) + от укрытия к укрытию",
+          "note_ru": "[Chapter 4: Urban Flight (Part 1)] новый противник (снайпер) + от укрытия к укрытию",
+          "url": "https://www.youtube.com/watch?v=MgitaUVTLO0&t=3790s"
+        },
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "40:10",
+          "time_sec": 2410,
+          "note_en": "HL2:EP2 at 40:10: Duck Into Alcoves + Sudden Route Change + Sprint — Using side tunnel alcoves to evade the invincible Guardian while hunting the exit.",
+          "note_ru": "HL2:EP2 (40:10): Duck Into Alcoves + Sudden Route Change + Sprint",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=2410s"
+        },
+        {
+          "game": "Gears of War",
+          "timestamp": "2:39",
+          "time_sec": 159,
+          "note_en": "first combat encounter. Learn how to use covers, shoot, and slice",
+          "note_ru": "Gears of War (2:39): first combat encounter. Learn how to use covers, shoot, and slice",
+          "url": "https://www.youtube.com/watch?v=smZ3vKiYZBE&t=159s"
+        },
+        {
+          "game": "Mass Effect 3",
+          "timestamp": "46:09",
+          "time_sec": 2769,
+          "note_en": "Mars mission advancing cover-to-cover past turrets",
+          "note_ru": "Mass Effect 3 (46:09): Mars mission advancing cover-to-cover past turrets",
+          "url": "https://www.youtube.com/watch?v=yKRGlaXozEM&t=2769s"
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "canonical_atom": "Big battle",
+      "title_en": "Big Battle",
+      "title_ru": "Большая битва",
+      "summary_en": "High-density multi-wave or multi-faction battle backed by driving music and elevated stakes.",
+      "summary_ru": "Масштабная схватка с большим количеством противников под драйвовый саундтрек.",
+      "examples_en": [
+        "HL2:EP1 — Lowlife elevator battle and Urban Flight courtyard assault",
+        "Doom Eternal — peak arena crescendo encounters"
+      ],
+      "examples_ru": [
+        "HL2:EP1 — крупный бой в Lowlife и штурм двора в Urban Flight",
+        "Doom Eternal — кульминационные арены с ордами демонов"
+      ],
+      "category": "Combat & Encounters",
+      "video_refs": [
+        "https://www.youtube.com/watch?v=MgitaUVTLO0&t=2740s"
+      ],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 1",
+          "timestamp": "45:40",
+          "time_sec": 2740,
+          "note_en": "[Chapter 3: Lowlife] HL2:EP1 breakdown at 45:40: большая битва + новый противник (барнакл)",
+          "note_ru": "[Chapter 3: Lowlife] большая битва + новый противник (барнакл)",
+          "url": "https://www.youtube.com/watch?v=MgitaUVTLO0&t=2740s"
+        },
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "2:04:26",
+          "time_sec": 7466,
+          "note_en": "Strider wakes up in White Forest courtyard",
+          "note_ru": "Half-Life 2: Episode 2 (2:04:26): Strider wakes up in White Forest courtyard",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=7466s"
+        },
+        {
+          "game": "Half-Life: Alyx",
+          "timestamp": "4:52:12",
+          "time_sec": 17532,
+          "note_en": "Big Fight + Cover-to-Cover",
+          "note_ru": "Half-Life: Alyx (4:52:12): Big Fight + Cover-to-Cover",
+          "url": "https://www.youtube.com/watch?v=ZX-03yBcm3k&t=17532s"
+        },
+        {
+          "game": "Resident Evil 4",
+          "timestamp": "12:30",
+          "time_sec": 750,
+          "note_en": "Big fight + mini-boss (Dr. Salvatore). Also shotgun + grenade (also a limited amount of stealth)",
+          "note_ru": "Resident Evil 4 (12:30): Big fight + mini-boss (Dr. Salvatore). Also shotgun + grenade (also a limited amount of stealth)",
+          "url": "https://www.youtube.com/watch?v=X3qJFHGFl8o&t=750s"
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "canonical_atom": "Boss battle",
+      "title_en": "Boss Battle",
+      "title_ru": "Битва с боссом",
+      "summary_en": "Signature encounter against a unique, powerful antagonist testing mastery of core mechanics or multi-phase tactics.",
+      "summary_ru": "Ключевая схватка с уникальным боссом, проверяющая мастерство и знание механик.",
+      "examples_en": [
+        "Batman: Arkham City — Mr. Freeze adapting to every takedown method used",
+        "HL2:EP1 — Combine Gunship in Septic Tank & Strider at Exit 17",
+        "Resident Evil Village — Lady Dimitrescu; Half-Life 1 — Nihilanth"
+      ],
+      "examples_ru": [
+        "Batman: Arkham City — Мистер Фриз, адаптирующийся к приёмам игрока",
+        "HL2:EP1 — штурмовик в госпитале и Страйдер на вокзале Exit 17",
+        "Resident Evil Village — Леди Димитреску; HL1 — Нихилант"
+      ],
+      "category": "Combat & Encounters",
+      "video_refs": [
+        "https://www.youtube.com/watch?v=MgitaUVTLO0&t=5120s"
+      ],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 1",
+          "timestamp": "1:25:20",
+          "time_sec": 5120,
+          "note_en": "[Chapter 4: Urban Flight (Part 2 - Septic Tank)] HL2:EP1 breakdown at 1:25:20: битва с боссом",
+          "note_ru": "[Chapter 4: Urban Flight (Part 2 - Septic Tank)] битва с боссом — Ганшип + гитарное соло (разрушаемость)",
+          "url": "https://www.youtube.com/watch?v=MgitaUVTLO0&t=5120s"
+        },
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "33:50",
+          "time_sec": 2030,
+          "note_en": "HL2:EP2 at 33:50: SUDDENLY! Antlion Guardian Ambush + Chase — An Antlion Guardian bursts into the cavern tunnel, forcing an immediate high-speed sprint.",
+          "note_ru": "HL2:EP2 (33:50): SUDDENLY! Antlion Guardian Ambush + Chase",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=2030s"
+        },
+        {
+          "game": "Half-Life: Alyx",
+          "timestamp": "2:36:46",
+          "time_sec": 9406,
+          "note_en": "Boss Fight + Difficulty Progression. The Electro Dog can revive enemies",
+          "note_ru": "Half-Life: Alyx (2:36:46): Boss Fight + Difficulty Progression. The Electro Dog can revive enemies",
+          "url": "https://www.youtube.com/watch?v=ZX-03yBcm3k&t=9406s"
+        },
+        {
+          "game": "Resident Evil 4",
+          "timestamp": "12:30",
+          "time_sec": 750,
+          "note_en": "Big fight + mini-boss (Dr. Salvatore). Also shotgun + grenade (also a limited amount of stealth)",
+          "note_ru": "Resident Evil 4 (12:30): Big fight + mini-boss (Dr. Salvatore). Also shotgun + grenade (also a limited amount of stealth)",
+          "url": "https://www.youtube.com/watch?v=X3qJFHGFl8o&t=750s"
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "canonical_atom": "Find the key/button/valve/switch/card/generator/move the box/insert [ITEM]",
+      "title_en": "Find the Key / Valve / Switch / Insert [ITEM]",
+      "title_ru": "Найди ключ / Вентиль / Переключатель / Вставь предмет",
+      "summary_en": "Classic spatial lock-and-key progression: locate a valve, power core, battery, lever, or box to unlock the forward path.",
+      "summary_ru": "Поиск вентиля, ключа, переключателя, карточки или батареи, либо перемещение ящика для открытия дальнейшего пути.",
+      "examples_en": [
+        "HL2:EP2 — using the Gravity Gun to pull and open the jammed door (1:37)",
+        "HL2:EP1 — turning valves in Lowlife & activating 3 Citadel core generators"
+      ],
+      "examples_ru": [
+        "HL2:EP2 — открыть дверь с помощью гравипушки (1:37)",
+        "HL2:EP1 — вентили в подземелье Lowlife и три генератора ядра"
+      ],
+      "category": "Exploration & Level Design",
+      "video_refs": [
+        "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=97s"
+      ],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 1",
+          "timestamp": "1:02:12",
+          "time_sec": 3732,
+          "note_en": "Urban Flight gas valve puzzle",
+          "note_ru": "Half-Life 2: Episode 1 (1:02:12): Urban Flight gas valve puzzle",
+          "url": "https://www.youtube.com/watch?v=MgitaUVTLO0&t=3732s"
+        },
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "4:00",
+          "time_sec": 240,
+          "note_en": "Locating and inserting power plug",
+          "note_ru": "Half-Life 2: Episode 2 (4:00): Locating and inserting power plug",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=240s"
+        },
+        {
+          "game": "Half-Life: Alyx",
+          "timestamp": "3:08:06",
+          "time_sec": 11286,
+          "note_en": "Pulling electro dog's heart as power generator",
+          "note_ru": "Half-Life: Alyx (3:08:06): Pulling electro dog's heart as power generator",
+          "url": "https://www.youtube.com/watch?v=ZX-03yBcm3k&t=11286s"
+        },
+        {
+          "game": "Resident Evil 4",
+          "timestamp": "5:44:25",
+          "time_sec": 20665,
+          "note_en": "Regenerator. Some of them have the plaga on the back. Didn't see it in the remake",
+          "note_ru": "Resident Evil 4 (5:44:25): Regenerator. Some of them have the plaga on the back. Didn't see it in the remake",
+          "url": "https://www.youtube.com/watch?v=X3qJFHGFl8o&t=20665s"
+        }
+      ]
+    },
+    {
+      "id": 23,
+      "canonical_atom": "The platforming/floor is lava/Step on the right tiles",
+      "title_en": "Platforming / Floor is Lava / Moving Geometry",
+      "title_ru": "Платформинг / Пол — это лава / Подвижные элементы",
+      "summary_en": "Precision jumping, hazard-floor navigation, or traversing shifting mechanical platforms where footing matters.",
+      "summary_ru": "Платформинг, опасный пол (вода под током, кислота, пропасть) или прыжки по подвижным деталям уровня.",
+      "examples_en": [
+        "Titanfall 2 — Effect and Cause / Assembly Factory platforming",
+        "HL2:EP2 — cliffside ledge traversal at game start (0:00-0:20)"
+      ],
+      "examples_ru": [
+        "Titanfall 2 — завод сборки домов с подвижными платформами",
+        "HL2:EP2 — платформинг по уступам в самом начале игры (0:00-0:20)"
+      ],
+      "category": "Exploration & Level Design",
+      "video_refs": [
+        "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=0s"
+      ],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "0:10",
+          "time_sec": 10,
+          "note_en": "Platforming out of crashed submerged train car",
+          "note_ru": "Half-Life 2: Episode 2 (0:10): Platforming out of crashed submerged train car",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=10s"
+        },
+        {
+          "game": "Black Mesa",
+          "timestamp": "46:04",
+          "time_sec": 2764,
+          "note_en": "Platforming across Office Complex elevator shaft",
+          "note_ru": "Black Mesa (46:04): Platforming across Office Complex elevator shaft",
+          "url": "https://www.youtube.com/watch?v=brFEN4x9Xao&t=2764s"
+        },
+        {
+          "game": "Half-Life 1",
+          "timestamp": "21:05",
+          "time_sec": 1265,
+          "note_en": "\"the floor is lava\" challenge",
+          "note_ru": "Half-Life 1 (21:05): \"the floor is lava\" challenge",
+          "url": "https://www.youtube.com/watch?v=JoV9o6b91Sc&t=1265s"
+        },
+        {
+          "game": "Titanfall 2",
+          "timestamp": "4:11",
+          "time_sec": 251,
+          "note_en": "Into the Abyss moving assembly-line factory platforming",
+          "note_ru": "Titanfall 2 (4:11): Into the Abyss moving assembly-line factory platforming",
+          "url": "https://www.youtube.com/watch?v=7Ni5wXyD7xM&t=251s"
+        }
+      ]
+    },
+    {
+      "id": 24,
+      "canonical_atom": "Mood creation",
+      "title_en": "Establishing Moment / Mood Creation",
+      "title_ru": "Создание настроения / Атмосферное введение",
+      "summary_en": "Quiet or striking opening vignette that sets tone, stakes, and emotional atmosphere before action erupts.",
+      "summary_ru": "Вводная сцена или панорама, задающая тон, атмосферу и эмоциональное состояние новой локации.",
+      "examples_en": [
+        "HL2:EP1 — emerging to see the ruined Citadel; Urban Flight devastated streets",
+        "Half-Life 1 — Anomalous Materials tram ride; Half-Life 2 — City 17 plaza"
+      ],
+      "examples_ru": [
+        "HL2:EP1 — вид на разрушенную Цитадель; первые минуты Ravenholm",
+        "Half-Life 1 — поездка на вагонетке; Half-Life 2 — выход на площадь Сити-17"
+      ],
+      "category": "Pacing, Tension & Presentation",
+      "video_refs": [
+        "https://www.youtube.com/watch?v=MgitaUVTLO0&t=115s"
+      ],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 1",
+          "timestamp": "1:55",
+          "time_sec": 115,
+          "note_en": "[Chapter 1: Undue Alarm] HL2:EP1 breakdown at 1:55: настроение",
+          "note_ru": "[Chapter 1: Undue Alarm] настроение — Разрушенная цитадель. Все в труху",
+          "url": "https://www.youtube.com/watch?v=MgitaUVTLO0&t=115s"
+        },
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "1:46",
+          "time_sec": 106,
+          "note_en": "HL2:EP2 at 1:46: Cool Vista + Establishing Mood — 1:46 — Stepping out of the tunnel to a dramatic vista of the White Forest valley and swirling Citadel superportal.",
+          "note_ru": "HL2:EP2 (1:46): Cool Vista + Establishing Mood",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=106s"
+        },
+        {
+          "game": "Half-Life: Alyx",
+          "timestamp": "1:02",
+          "time_sec": 62,
+          "note_en": "Opening establishing view of Citadel and dropship",
+          "note_ru": "Half-Life: Alyx (1:02): Opening establishing view of Citadel and dropship",
+          "url": "https://www.youtube.com/watch?v=ZX-03yBcm3k&t=62s"
+        },
+        {
+          "game": "Half-Life 1",
+          "timestamp": "9:39",
+          "time_sec": 579,
+          "note_en": "Establishing Moment/Mood",
+          "note_ru": "Half-Life 1 (9:39): Establishing Moment/Mood",
+          "url": "https://www.youtube.com/watch?v=JoV9o6b91Sc&t=579s"
+        }
+      ]
+    },
+    {
+      "id": 25,
+      "canonical_atom": "Sudden change of route",
+      "title_en": "Path Cut Off -> Forced Detour (Pairs with #3 BUT + #26 SUDDENLY)",
+      "title_ru": "Путь отрезан -> Вынужденный обход (в паре с #3 НО и #26 ВНЕЗАПНО)",
+      "summary_en": "Primary route collapses, locks, or gets cut off mid-approach, forcing an immediate detour. Pairs tightly with #3 (BUT friction) and #26 (SUDDENLY!).",
+      "summary_ru": "Основной путь внезапно обрушивается или перекрывается, вынуждая искать обход. Работает в связке с #3 (НО/трение) и #26 (ВНЕЗАПНО).",
+      "examples_en": [
+        "Half-Life 1 — crawling through vent as troops open fire, forcing new path",
+        "HL2:EP1 — floor collapses into explosive-rigged basement (9:30)"
+      ],
+      "examples_ru": [
+        "Half-Life 1 — ползёшь по вентиляции, путь отрезают солдаты",
+        "HL2:EP1 — провал пола в заминированное помещение (9:30)"
+      ],
+      "category": "Exploration & Level Design",
+      "video_refs": [
+        "https://www.youtube.com/watch?v=MgitaUVTLO0&t=570s"
+      ],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "1:31:00",
+          "time_sec": 5460,
+          "note_en": "Muscle Car blocked by Combine road barrier",
+          "note_ru": "Half-Life 2: Episode 2 (1:31:00): Muscle Car blocked by Combine road barrier",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=5460s"
+        },
+        {
+          "game": "Black Mesa",
+          "timestamp": "2:50:14",
+          "time_sec": 10214,
+          "note_en": "Cliffside path cut off",
+          "note_ru": "Black Mesa (2:50:14): Cliffside path cut off",
+          "url": "https://www.youtube.com/watch?v=brFEN4x9Xao&t=10214s"
+        },
+        {
+          "game": "Half-Life 1",
+          "timestamp": "21:40",
+          "time_sec": 1300,
+          "note_en": "sudden changes of route",
+          "note_ru": "Half-Life 1 (21:40): sudden changes of route",
+          "url": "https://www.youtube.com/watch?v=JoV9o6b91Sc&t=1300s"
+        },
+        {
+          "game": "Half-Life 2",
+          "timestamp": "1:31:09",
+          "time_sec": 5469,
+          "note_en": "Nova Prospekt blast doors slam shut",
+          "note_ru": "Half-Life 2 (1:31:09): Nova Prospekt blast doors slam shut",
+          "url": "https://www.youtube.com/watch?v=U6xcxnzeVB0&t=5469s"
+        }
+      ]
+    },
+    {
+      "id": 26,
+      "canonical_atom": "SUDDENLY!",
+      "title_en": "SUDDENLY! / Ambushed in Action",
+      "title_ru": "ВНЕЗАПНО! / Внезапная засада",
+      "summary_en": "Sudden ambush, shock interruption, or dramatic environmental event that erupts during active gameplay without a cutscene.",
+      "summary_ru": "Неожиданная засада, внезапное нападение или шокирующее событие прямо посреди активного геймплея.",
+      "examples_en": [
+        "HL2:EP2 — sudden floor collapse / near-drowning at start; White Forest Hunter ambush",
+        "SUDDENLY ambushed mid-traversal after a quiet breather"
+      ],
+      "examples_ru": [
+        "HL2:EP2 — внезапное падение в воду в начале и засада Охотника в Белой Роще",
+        "Внезапная атака из засады посреди спокойного перехода"
+      ],
+      "category": "Pacing, Tension & Presentation",
+      "video_refs": [
+        "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=12s"
+      ],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "2:07",
+          "time_sec": 127,
+          "note_en": "Portal shockwave collapses railway bridge",
+          "note_ru": "Half-Life 2: Episode 2 (2:07): Portal shockwave collapses railway bridge",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=127s"
+        },
+        {
+          "game": "Half-Life: Alyx",
+          "timestamp": "6:53",
+          "time_sec": 413,
+          "note_en": "Combine raid sirens activate in street",
+          "note_ru": "Half-Life: Alyx (6:53): Combine raid sirens activate in street",
+          "url": "https://www.youtube.com/watch?v=ZX-03yBcm3k&t=413s"
+        },
+        {
+          "game": "Black Mesa",
+          "timestamp": "22:51",
+          "time_sec": 1371,
+          "note_en": "Scientist blasted across corridor",
+          "note_ru": "Black Mesa (22:51): Scientist blasted across corridor",
+          "url": "https://www.youtube.com/watch?v=brFEN4x9Xao&t=1371s"
+        },
+        {
+          "game": "Half-Life 1",
+          "timestamp": "11:48",
+          "time_sec": 708,
+          "note_en": "Suddenly, unforeseen consequences!",
+          "note_ru": "Half-Life 1 (11:48): Suddenly, unforeseen consequences!",
+          "url": "https://www.youtube.com/watch?v=JoV9o6b91Sc&t=708s"
+        }
+      ]
+    },
+    {
+      "id": 27,
+      "canonical_atom": "Room or tunnel trap",
+      "title_en": "Trap Room / Tunnel Trap",
+      "title_ru": "Комната-ловушка / Туннель-ловушка",
+      "summary_en": "Locked inside a lethal room or gauntlet (gas, explosives, rising water, spikes, energy balls) demanding fast thinking and execution.",
+      "summary_ru": "Игрок заперт в смертельной комнате или коридоре с газом, минами, водой под током или ловушками и должен выбраться живым.",
+      "examples_en": [
+        "Portal — GLaDOS's final neurotoxin trap chamber",
+        "HL2:EP1 — Direct Intervention energy-ball shafts & electrified hospital basement"
+      ],
+      "examples_ru": [
+        "Portal — финальная комната с нейротоксином GLaDOS",
+        "HL2:EP1 — шахты с энергошарами и затопленный электроподвал госпиталя"
+      ],
+      "category": "Puzzles, Friction & Mechanics",
+      "video_refs": [
+        "https://www.youtube.com/watch?v=MgitaUVTLO0&t=1810s"
+      ],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 1",
+          "timestamp": "30:10",
+          "time_sec": 1810,
+          "note_en": "[Chapter 2: Direct Intervention] HL2:EP1 breakdown at 30:10: комната-ловушка",
+          "note_ru": "[Chapter 2: Direct Intervention] комната-ловушка — Электрошары в лицо",
+          "url": "https://www.youtube.com/watch?v=MgitaUVTLO0&t=1810s"
+        },
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "11:27",
+          "time_sec": 687,
+          "note_en": "HL2:EP2 at 11:27: Movement Mechanics (Swim) + Tunnel Trap + Atmosphere Shift — Flooded mine tunnel introducing swimming controls (MOUSE4) through a cramped underwater passage.",
+          "note_ru": "HL2:EP2 (11:27): Movement Mechanics (Swim) + Tunnel Trap + Atmosphere Shift",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=687s"
+        },
+        {
+          "game": "Half-Life: Alyx",
+          "timestamp": "4:49:37",
+          "time_sec": 17377,
+          "note_en": "Callback. To that trap room",
+          "note_ru": "Half-Life: Alyx (4:49:37): Callback. To that trap room",
+          "url": "https://www.youtube.com/watch?v=ZX-03yBcm3k&t=17377s"
+        },
+        {
+          "game": "Resident Evil 4",
+          "timestamp": "3:26:40",
+          "time_sec": 12400,
+          "note_en": "Trap room with the blind guy",
+          "note_ru": "Resident Evil 4 (3:26:40): Trap room with the blind guy",
+          "url": "https://www.youtube.com/watch?v=X3qJFHGFl8o&t=12400s"
+        }
+      ]
+    },
+    {
+      "id": 28,
+      "canonical_atom": "Increasing the difficulty level/particularly difficult area/difficulty modifier",
+      "title_en": "Difficulty Spike / Gameplay Modifier / Arbitrary Rule",
+      "title_ru": "Увеличение сложности / Модификатор / Особое правило",
+      "summary_en": "Escalate stakes by stacking threats, introducing an arbitrary hazard rule, or adding an external pressure modifier.",
+      "summary_ru": "Усложнение за счёт комбинирования угроз, нового правила или внешнего модификатора (вертолёт, наэлектризованный пол).",
+      "examples_en": [
+        "Uncharted 2 — fighting guards while a helicopter strafes your train/building",
+        "Jet Li: Rise to Honor — protecting Michelle while dueling Kwan",
+        "Wet — electrified floor rule; HL2:EP1 sealing multiple antlion burrows under pressure"
+      ],
+      "examples_ru": [
+        "Uncharted 2 — перестрелка под обстрелом вражеского вертолёта",
+        "Jet Li: Rise to Honor — помогать союзнице и драться с боссом одновременно",
+        "Wet — наэлектризованный пол; HL2:EP1 — закрытие нескольких нор львов"
+      ],
+      "category": "Puzzles, Friction & Mechanics",
+      "video_refs": [
+        "https://www.youtube.com/watch?v=MgitaUVTLO0&t=3000s"
+      ],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 1",
+          "timestamp": "50:00",
+          "time_sec": 3000,
+          "note_en": "[Chapter 3: Lowlife] HL2:EP1 breakdown at 50:00: спираль + увеличение уровня сложности",
+          "note_ru": "[Chapter 3: Lowlife] спираль + увеличение уровня сложности — Несколько муравьиных дыр, которые надо закрыть поскорее",
+          "url": "https://www.youtube.com/watch?v=MgitaUVTLO0&t=3000s"
+        },
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "24:51",
+          "time_sec": 1491,
+          "note_en": "Antlion final defense: all 3 shaft warning lights activate",
+          "note_ru": "Half-Life 2: Episode 2 (24:51): Antlion final defense: all 3 shaft warning lights activate",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=1491s"
+        },
+        {
+          "game": "Half-Life: Alyx",
+          "timestamp": "3:05:22",
+          "time_sec": 11122,
+          "note_en": "Difficulty spike: 2 electro zombies (Revivers) in Northern Star Hotel",
+          "note_ru": "Half-Life: Alyx (3:05:22): Difficulty spike: 2 electro zombies (Revivers) in Northern Star Hotel",
+          "url": "https://www.youtube.com/watch?v=ZX-03yBcm3k&t=11122s"
+        },
+        {
+          "game": "Black Mesa",
+          "timestamp": "2:59:00",
+          "time_sec": 10740,
+          "note_en": "Combat + Difficulty Progression/Advanced Challenge",
+          "note_ru": "Black Mesa (2:59:00): Combat + Difficulty Progression/Advanced Challenge",
+          "url": "https://www.youtube.com/watch?v=brFEN4x9Xao&t=10740s"
+        }
+      ]
+    },
+    {
+      "id": 29,
+      "canonical_atom": "Optional content/chance encounter/challenge",
+      "title_en": "Optional Content / Chance Encounter / Challenge",
+      "title_ru": "Опциональный контент / Случайная встреча / Испытание",
+      "summary_en": "Side challenge, secret encounter, or optional dungeon rewarding curious players without blocking the main critical path.",
+      "summary_ru": "Побочное испытание, случайная встреча или дополнительный маршрут для игроков, желающих большего.",
+      "examples_en": [
+        "Final Fantasy VII — Gold Saucer challenges; RPG sidequests",
+        "Zelda: Wind Waker — Savage Labyrinth progressively harder combat floors"
+      ],
+      "examples_ru": [
+        "Final Fantasy VII — испытания Золотого Блюдца; побочные квесты в RPG",
+        "Zelda: Wind Waker — многоуровневое боевое подземелье"
+      ],
+      "category": "Optional, Meta & Rewards",
+      "video_refs": [],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "42:25",
+          "time_sec": 2545,
+          "note_en": "HL2:EP2 at 42:25: Collectibles (Antlion Grubs) + Optional Content — Harvesting glowing Antlion grub nuggets along cavern walls for health and achievement.",
+          "note_ru": "HL2:EP2 (42:25): Collectibles (Antlion Grubs) + Optional Content",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=2545s"
+        },
+        {
+          "game": "Resident Evil 4",
+          "timestamp": "8:38",
+          "time_sec": 518,
+          "note_en": "you can see what happened to the car. Optional content",
+          "note_ru": "Resident Evil 4 (8:38): you can see what happened to the car. Optional content",
+          "url": "https://www.youtube.com/watch?v=X3qJFHGFl8o&t=518s"
+        },
+        {
+          "game": "Black Mesa",
+          "timestamp": "45:00",
+          "time_sec": 2700,
+          "note_en": "Optional encounter: security guard behind fence in Office Complex",
+          "note_ru": "Black Mesa (45:00): Optional encounter: security guard behind fence in Office Complex",
+          "url": "https://www.youtube.com/watch?v=brFEN4x9Xao&t=2700s"
+        },
+        {
+          "game": "Half-Life 1",
+          "timestamp": "15:40",
+          "time_sec": 940,
+          "note_en": "Optional Adventure/Challenge/Story Beat",
+          "note_ru": "Half-Life 1 (15:40): Optional Adventure/Challenge/Story Beat",
+          "url": "https://www.youtube.com/watch?v=JoV9o6b91Sc&t=940s"
+        }
+      ]
+    },
+    {
+      "id": 30,
+      "canonical_atom": "Free movement/atmosphere creation",
+      "title_en": "Free Roam / Atmosphere Buildup",
+      "title_ru": "Свободное передвижение / Нагнетание атмосферы",
+      "summary_en": "Open space with low immediate threat where players explore at their own pace, absorb the world, and interact organically.",
+      "summary_ru": "Свободное исследование локации в своём темпе с акцентом на мир и атмосферу.",
+      "examples_en": [
+        "Uncharted 2 — Tibetan village exploration",
+        "Half-Life 2 — City 17 arrival & Black Mesa East; HL1 — Anomalous Materials"
+      ],
+      "examples_ru": [
+        "Uncharted 2 — мирная тибетская деревня",
+        "Half-Life 2 — прогулка по Сити-17; HL1 — утренний сектор Аномальных материалов"
+      ],
+      "category": "Exploration & Level Design",
+      "video_refs": [],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "10:52",
+          "time_sec": 652,
+          "note_en": "HL2:EP2 at 10:52: Resource Room + New Weapon (Pistol) + Free Roam — Searching the mine interior office lockers, looting supplies, and picking up the 9mm Pistol.",
+          "note_ru": "HL2:EP2 (10:52): Resource Room + New Weapon (Pistol) + Free Roam",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=652s"
+        },
+        {
+          "game": "Half-Life: Alyx",
+          "timestamp": "8:25",
+          "time_sec": 505,
+          "note_en": "Free roam through City 17 courtyard & atmosphere buildup",
+          "note_ru": "Half-Life: Alyx (8:25): Free roam through City 17 courtyard & atmosphere buildup",
+          "url": "https://www.youtube.com/watch?v=ZX-03yBcm3k&t=505s"
+        },
+        {
+          "game": "Resident Evil 4",
+          "timestamp": "18:00",
+          "time_sec": 1080,
+          "note_en": "exploration and looting",
+          "note_ru": "Resident Evil 4 (18:00): exploration and looting",
+          "url": "https://www.youtube.com/watch?v=X3qJFHGFl8o&t=1080s"
+        },
+        {
+          "game": "Resident Evil 4 Remake",
+          "timestamp": "1:48:00",
+          "time_sec": 6480,
+          "note_en": "The boat is a vehicle. Optional exploration. Challenges that actually make you think. (how can I get you that damn fish?)",
+          "note_ru": "Resident Evil 4 Remake (1:48:00): The boat is a vehicle. Optional exploration. Challenges that actually make you think. (how can I get you that damn fish?)",
+          "url": "https://www.youtube.com/watch?v=tOTqN8c8PLg&t=6480s"
+        }
+      ]
+    },
+    {
+      "id": 31,
+      "canonical_atom": "Backtracking",
+      "title_en": "Backtracking (With Evolution Modifiers)",
+      "title_ru": "Бэктрекинг (с модификаторами разнообразия)",
+      "summary_en": "Return through previously visited space transformed by new enemies, route changes, lighting/audio shifts, context swaps, or power-fantasy mastery.",
+      "summary_ru": "Возвращение назад по знакомому маршруту, но с изменениями: новые враги, смена контекста, освещения, маршрута или возвращение с новой силой.",
+      "examples_en": [
+        "HL2:EP1 Exit 17 — repeated railway corridor escalating from recon to Strider/APC waves",
+        "Resident Evil 2 Remake — corridor shifts from horror exploration to active combat + Mr. X",
+        "Batman: Arkham Asylum — slow Joker escort corridor revisited freely later"
+      ],
+      "examples_ru": [
+        "HL2:EP1 Exit 17 — многократное прохождение вокзала с растущей угрозой",
+        "Resident Evil 2 Remake — коридор превращается из тихого в боевой, появляется Мистер Икс",
+        "Arkham Asylum — коридор, где медленно вели Джокера, позже открыт для боя"
+      ],
+      "category": "Exploration & Level Design",
+      "video_refs": [
+        "https://www.youtube.com/watch?v=MgitaUVTLO0&t=5880s"
+      ],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 1",
+          "timestamp": "1:38:00",
+          "time_sec": 5880,
+          "note_en": "[Chapter 5: Exit 17] HL2:EP1 breakdown at 1:38:00: backtracking",
+          "note_ru": "[Chapter 5: Exit 17] backtracking — Сначала просто знакомимся с маршрутом ; Мэнхэки, мины, солдаты ; Мины, снайпер, солдаты, смена маршрута ; Метрокопы, бронемашина с ракетами, новые места, где появляются враги ; Еще одн",
+          "url": "https://www.youtube.com/watch?v=MgitaUVTLO0&t=5880s"
+        },
+        {
+          "game": "Half-Life: Alyx",
+          "timestamp": "1:55:00",
+          "time_sec": 6900,
+          "note_en": "Backtracking",
+          "note_ru": "Half-Life: Alyx (1:55:00): Backtracking",
+          "url": "https://www.youtube.com/watch?v=ZX-03yBcm3k&t=6900s"
+        },
+        {
+          "game": "Resident Evil 4",
+          "timestamp": "1:35:00",
+          "time_sec": 5700,
+          "note_en": "More backtracking. It’s fine because it’s a different time of day + more traps and enemies. When backtracking: change something so traversing feels fresh again. New visuals, layout",
+          "note_ru": "Resident Evil 4 (1:35:00): More backtracking. It’s fine because it’s a different time of day + more traps and enemies. When backtracking: change something so traversing feels fresh again. New visuals, layout",
+          "url": "https://www.youtube.com/watch?v=X3qJFHGFl8o&t=5700s"
+        },
+        {
+          "game": "Resident Evil 4 Remake",
+          "timestamp": "10:30",
+          "time_sec": 630,
+          "note_en": "backtracking",
+          "note_ru": "Resident Evil 4 Remake (10:30): backtracking",
+          "url": "https://www.youtube.com/watch?v=tOTqN8c8PLg&t=630s"
+        }
+      ]
+    },
+    {
+      "id": 32,
+      "canonical_atom": "The first mention of future events/locations/characters/enemies",
+      "title_en": "Foreshadowing / First Mention of Future Elements",
+      "title_ru": "Предзнаменование / Первое упоминание будущих событий",
+      "summary_en": "Plant a glimpse or mention of future villains, locations, or set pieces early so their later payoff feels earned and cohesive.",
+      "summary_ru": "Ранний намёк или показ будущих локаций, врагов или событий, которые сыграют важную роль позже.",
+      "examples_en": [
+        "Half-Life 2 — Nova Prospekt, Striders, and Gunships teased in Chapters 1-2",
+        "Batman: Arkham Asylum — rogue's gallery paraded during Joker's opening escort",
+        "Uncharted 2 — tank on the train; God of War — the dug grave"
+      ],
+      "examples_ru": [
+        "Half-Life 2 — упоминания Нова Проспект, страйдеров и ганшипов в первых главах",
+        "Arkham Asylum — парад злодеев в начале игры; Uncharted 2 — танк на поезде",
+        "HL2:EP1 — раннее появление солдат Альянса, страйдера и ганшипа"
+      ],
+      "category": "Onboarding & Narrative",
+      "video_refs": [
+        "https://www.youtube.com/watch?v=MgitaUVTLO0&t=830s"
+      ],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 1",
+          "timestamp": "1:22:42",
+          "time_sec": 4962,
+          "note_en": "Foreshadowing: Combine Gunship swoops past shattered window before rooftop boss",
+          "note_ru": "Half-Life 2: Episode 1 (1:22:42): Foreshadowing: Combine Gunship swoops past shattered window before rooftop boss",
+          "url": "https://www.youtube.com/watch?v=MgitaUVTLO0&t=4962s"
+        },
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "1:40",
+          "time_sec": 100,
+          "note_en": "HL2:EP2 at 1:40: Loop + Foreshadowing — 1:40 — Closed gate/blocked route loop that resolves after the bridge collapse sequence; TO THE WHITE FOREST title card appears.",
+          "note_ru": "HL2:EP2 (1:40): Loop + Foreshadowing",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=100s"
+        },
+        {
+          "game": "Half-Life: Alyx",
+          "timestamp": "22:00",
+          "time_sec": 1320,
+          "note_en": "Glimpse of Future Events/Locations/Characters/Enemies/Etc - dead zombie",
+          "note_ru": "Half-Life: Alyx (22:00): Glimpse of Future Events/Locations/Characters/Enemies/Etc - dead zombie",
+          "url": "https://www.youtube.com/watch?v=ZX-03yBcm3k&t=1320s"
+        },
+        {
+          "game": "Black Mesa",
+          "timestamp": "23:34",
+          "time_sec": 1414,
+          "note_en": "Glimpse of Future Events/Locations/Characters/Enemies/Etc (headcrab)",
+          "note_ru": "Black Mesa (23:34): Glimpse of Future Events/Locations/Characters/Enemies/Etc (headcrab)",
+          "url": "https://www.youtube.com/watch?v=brFEN4x9Xao&t=1414s"
+        }
+      ]
+    },
+    {
+      "id": 33,
+      "canonical_atom": "Reminder",
+      "title_en": "Reminder / Callback / SEED Payoff",
+      "title_ru": "Напоминание / Возвращение элемента (SEED)",
+      "summary_en": "A mechanic, character, or threat introduced earlier returns in a bigger, escalated role (Chekhov's gun firing).",
+      "summary_ru": "Ранее показанный элемент, механика или враг возвращается снова, играя гораздо более значимую роль.",
+      "examples_en": [
+        "Half-Life 2 — prisoner train to Nova Prospekt returning in full force",
+        "HL2:EP1 — antlion burrows and Combine ambushes recurring at higher intensity"
+      ],
+      "examples_ru": [
+        "Half-Life 2 — поезд в Нова Проспект; Mass Effect — возвращение старых героев",
+        "HL2:EP1 — дыры муравьиных львов на улицах после подземелья"
+      ],
+      "category": "Onboarding & Narrative",
+      "video_refs": [
+        "https://www.youtube.com/watch?v=MgitaUVTLO0&t=3635s"
+      ],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 1",
+          "timestamp": "1:00:35",
+          "time_sec": 3635,
+          "note_en": "[Chapter 4: Urban Flight (Part 1)] HL2:EP1 breakdown at 1:00:35: напоминание (дыры львов)",
+          "note_ru": "[Chapter 4: Urban Flight (Part 1)] напоминание (дыры львов)",
+          "url": "https://www.youtube.com/watch?v=MgitaUVTLO0&t=3635s"
+        },
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "23:50",
+          "time_sec": 1430,
+          "note_en": "HL2:EP2 at 23:50: Defense + Battle + Callback — Using mine shaft radar lights to track incoming Antlions across Shaft 24 and Shaft 36.",
+          "note_ru": "HL2:EP2 (23:50): Defense + Battle + Callback",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=1430s"
+        },
+        {
+          "game": "Half-Life: Alyx",
+          "timestamp": "3:25:36",
+          "time_sec": 12336,
+          "note_en": "Callback. Let's go with that. Reminds me of",
+          "note_ru": "Half-Life: Alyx (3:25:36): Callback. Let's go with that. Reminds me of",
+          "url": "https://www.youtube.com/watch?v=ZX-03yBcm3k&t=12336s"
+        },
+        {
+          "game": "Black Mesa",
+          "timestamp": "3:39:57",
+          "time_sec": 13197,
+          "note_en": "Suddenly, gargantua! + Callback",
+          "note_ru": "Black Mesa (3:39:57): Suddenly, gargantua! + Callback",
+          "url": "https://www.youtube.com/watch?v=brFEN4x9Xao&t=13197s"
+        }
+      ]
+    },
+    {
+      "id": 34,
+      "canonical_atom": "Movement mechanics",
+      "title_en": "Movement Mechanics (Vehicle / Swim / Climb)",
+      "title_ru": "Механики передвижения (Транспорт / Плавание / Скалолазание)",
+      "summary_en": "Shift traversal mode via swimming, climbing, gliding, ziplining, or driving a vehicle.",
+      "summary_ru": "Смена способа передвижения: плавание, лазание по лестницам/уступам, полёты или управление транспортом.",
+      "examples_en": [
+        "Half-Life 2 — Airboat (Route Kanal) and Scout Car (Highway 17)",
+        "HL2:EP2 — Jalopy driving chapters"
+      ],
+      "examples_ru": [
+        "Half-Life 2 — катер на воздушной подушке и багги",
+        "HL2:EP2 — главы на маслкаре"
+      ],
+      "category": "Exploration & Level Design",
+      "video_refs": [],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "11:27",
+          "time_sec": 687,
+          "note_en": "HL2:EP2 at 11:27: Movement Mechanics (Swim) + Tunnel Trap + Atmosphere Shift — Flooded mine tunnel introducing swimming controls (MOUSE4) through a cramped underwater passage.",
+          "note_ru": "HL2:EP2 (11:27): Movement Mechanics (Swim) + Tunnel Trap + Atmosphere Shift",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=687s"
+        },
+        {
+          "game": "Half-Life: Alyx",
+          "timestamp": "0:04",
+          "time_sec": 4,
+          "note_en": "VR ladder climbing mechanics onto rooftop in Chapter 1",
+          "note_ru": "Half-Life: Alyx (0:04): VR ladder climbing mechanics onto rooftop in Chapter 1",
+          "url": "https://www.youtube.com/watch?v=9N9wczHkb-4&t=4s"
+        },
+        {
+          "game": "Resident Evil 4",
+          "timestamp": "1:07:55",
+          "time_sec": 4075,
+          "note_en": "Boat vehicle movement mechanics across the lake",
+          "note_ru": "Resident Evil 4 (1:07:55): Boat vehicle movement mechanics across the lake",
+          "url": "https://www.youtube.com/watch?v=X3qJFHGFl8o&t=4075s"
+        },
+        {
+          "game": "Resident Evil 4 Remake",
+          "timestamp": "1:48:00",
+          "time_sec": 6480,
+          "note_en": "The boat is a vehicle. Optional exploration. Challenges that actually make you think. (how can I get you that damn fish?)",
+          "note_ru": "Resident Evil 4 Remake (1:48:00): The boat is a vehicle. Optional exploration. Challenges that actually make you think. (how can I get you that damn fish?)",
+          "url": "https://www.youtube.com/watch?v=tOTqN8c8PLg&t=6480s"
+        }
+      ]
+    },
+    {
+      "id": 35,
+      "canonical_atom": "Filler/repetitions/'Just take a look around.'",
+      "title_en": "Filler / Repetition / Weird Sounds",
+      "title_ru": "Филлер / Повторения / Странные звуки",
+      "summary_en": "Familiar low-friction fodder (headcrabs, barnacles) for satisfying quick kills, progressive task repetition, or eerie ambient audio cues.",
+      "summary_ru": "Знакомые рядовые враги и повторения (хэдкрабы, ожидание лифта/NPC), либо странные звуки на фоне, привлекающие внимание игрока.",
+      "examples_en": [
+        "Half-Life 2 — headcrabs & barnacles as fast-kill pacing filler",
+        "HL2:EP1 — waiting for Alyx to unlock doors / final Combine waves at Exit 17"
+      ],
+      "examples_ru": [
+        "Half-Life 2 — хэдкрабы и барнаклы для быстрого удовлетворения",
+        "HL2:EP1 — ожидание Аликс у двери и дополнительные волны комбайнов"
+      ],
+      "category": "Pacing, Tension & Presentation",
+      "video_refs": [
+        "https://www.youtube.com/watch?v=MgitaUVTLO0&t=4110s"
+      ],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 1",
+          "timestamp": "1:08:30",
+          "time_sec": 4110,
+          "note_en": "[Chapter 4: Urban Flight (Part 1)] HL2:EP1 breakdown at 1:08:30: филлер",
+          "note_ru": "[Chapter 4: Urban Flight (Part 1)] филлер — Ждем Аликс",
+          "url": "https://www.youtube.com/watch?v=MgitaUVTLO0&t=4110s"
+        },
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "36:55",
+          "time_sec": 2215,
+          "note_en": "HL2:EP2 at 36:55: Breather + Free Roam + Elevator Shaft — Catching breath in mine shack, looting ammo, and descending the dark vertical shaft.",
+          "note_ru": "HL2:EP2 (36:55): Breather + Free Roam + Elevator Shaft",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=2215s"
+        },
+        {
+          "game": "Half-Life: Alyx",
+          "timestamp": "25:50",
+          "time_sec": 1550,
+          "note_en": "Filler. We already know how to break locks. Thank you",
+          "note_ru": "Half-Life: Alyx (25:50): Filler. We already know how to break locks. Thank you",
+          "url": "https://www.youtube.com/watch?v=ZX-03yBcm3k&t=1550s"
+        },
+        {
+          "game": "Resident Evil 4",
+          "timestamp": "39:00",
+          "time_sec": 2340,
+          "note_en": "After that place comes a filler room with more enemies. Also the game teaches us that we can hide behind certain objects. More treasures, too",
+          "note_ru": "Resident Evil 4 (39:00): After that place comes a filler room with more enemies. Also the game teaches us that we can hide behind certain objects. More treasures, too",
+          "url": "https://www.youtube.com/watch?v=X3qJFHGFl8o&t=2340s"
+        }
+      ]
+    },
+    {
+      "id": 36,
+      "canonical_atom": "Mini-games and QTE/environmental takedowns",
+      "title_en": "Minigames / QTEs / Environmental Takedowns",
+      "title_ru": "Мини-игры / QTE / Добивания окружением",
+      "summary_en": "Focused micro-interactions: lockpicking, hacking, QTE sequences, or visceral environmental/slow-mo takedowns.",
+      "summary_ru": "Короткие мини-игры (взлом замков), QTE-сцены или зрелищные добивания с использованием окружения.",
+      "examples_en": [
+        "God of War / Shenmue / Sleeping Dogs — environmental takedowns & QTEs",
+        "Dark Messiah of Might and Magic / Arkham Knight — brutal context finishers"
+      ],
+      "examples_ru": [
+        "God of War / Shenmue / Sleeping Dogs — QTE и добивания окружением",
+        "Dark Messiah / Arkham Knight — ситуативные добивания"
+      ],
+      "category": "Puzzles, Friction & Mechanics",
+      "video_refs": [],
+      "game_references": [
+        {
+          "game": "Resident Evil 4",
+          "timestamp": "22:52",
+          "time_sec": 1372,
+          "note_en": "Boulder chase quick-time event (QTE) sprint & dodge",
+          "note_ru": "Resident Evil 4 (22:52): Boulder chase quick-time event (QTE) sprint & dodge",
+          "url": "https://www.youtube.com/watch?v=X3qJFHGFl8o&t=1372s"
+        },
+        {
+          "game": "Black Mesa",
+          "timestamp": "37:25",
+          "time_sec": 2245,
+          "note_en": "Minigames kill the headcrabs",
+          "note_ru": "Black Mesa (37:25): Minigames kill the headcrabs",
+          "url": "https://www.youtube.com/watch?v=brFEN4x9Xao&t=2245s"
+        },
+        {
+          "game": "Half-Life 1",
+          "timestamp": "2:10:53",
+          "time_sec": 7853,
+          "note_en": "Unique, One-Time Set Piece + Minigames and QTEs",
+          "note_ru": "Half-Life 1 (2:10:53): Unique, One-Time Set Piece + Minigames and QTEs",
+          "url": "https://www.youtube.com/watch?v=JoV9o6b91Sc&t=7853s"
+        },
+        {
+          "game": "Gears of War 2",
+          "timestamp": "5:11:55",
+          "time_sec": 18715,
+          "note_en": "Scroge Boss Fight QTE",
+          "note_ru": "Gears of War 2 (5:11:55): Scroge Boss Fight QTE",
+          "url": "https://www.youtube.com/watch?v=j6KU2UZcOm8&t=18715s"
+        }
+      ]
+    },
+    {
+      "id": 37,
+      "canonical_atom": "Collectibles/Dopamine/Vendors/optional junk",
+      "title_en": "Collectibles / Dopamine / Vendors",
+      "title_ru": "Коллекционирование / Дофамин / Торговцы",
+      "summary_en": "Reward corner-checking with juicy audio feedback, upgrades, vendors, or hidden resource stashes.",
+      "summary_ru": "Награда за исследование углов: приятный звук подбора, лут, монетки, тайники или торговцы.",
+      "examples_en": [
+        "Mario / Banjo-Kazooie — classic zing sound collectibles",
+        "BioShock / Resident Evil 4 — immersive-sim stashes & merchant upgrades"
+      ],
+      "examples_ru": [
+        "Mario / Banjo-Kazooie — сбор предметов с сочным звуковым откликом",
+        "BioShock / Resident Evil 4 — тайники и торговцы"
+      ],
+      "category": "Optional, Meta & Rewards",
+      "video_refs": [],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "42:25",
+          "time_sec": 2545,
+          "note_en": "HL2:EP2 at 42:25: Collectibles (Antlion Grubs) + Optional Content — Harvesting glowing Antlion grub nuggets along cavern walls for health and achievement.",
+          "note_ru": "HL2:EP2 (42:25): Collectibles (Antlion Grubs) + Optional Content",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=2545s"
+        },
+        {
+          "game": "Half-Life: Alyx",
+          "timestamp": "23:27",
+          "time_sec": 1407,
+          "note_en": "Collectathon/Looting/Optional Goodies. Resin",
+          "note_ru": "Half-Life: Alyx (23:27): Collectathon/Looting/Optional Goodies. Resin",
+          "url": "https://www.youtube.com/watch?v=ZX-03yBcm3k&t=1407s"
+        },
+        {
+          "game": "Final Fantasy VII Rebirth",
+          "timestamp": "10:57:00",
+          "time_sec": 39420,
+          "note_en": "Vendor + Upgrade",
+          "note_ru": "Final Fantasy VII Rebirth (10:57:00): Vendor + Upgrade",
+          "url": "https://www.youtube.com/watch?v=BHKoqlg6of0&t=39420s"
+        },
+        {
+          "game": "Phantom Fury",
+          "timestamp": "12:40",
+          "time_sec": 760,
+          "note_en": "optional collectibles",
+          "note_ru": "Phantom Fury (12:40): optional collectibles",
+          "url": "https://www.youtube.com/watch?v=9wjDjJIEOlk&t=760s"
+        }
+      ]
+    },
+    {
+      "id": 38,
+      "canonical_atom": "Timer",
+      "title_en": "Timer / Arbitrary Pressure",
+      "title_ru": "Таймер / Искусственное давление",
+      "summary_en": "Hard countdown or arbitrary escalating time pressure (rising flood, collapsing facility, overload) forcing decisive action under stress.",
+      "summary_ru": "Жёсткий таймер или искусственное давление временем (взрыв, обрушение, приближающаяся угроза), не дающее медлить.",
+      "examples_en": [
+        "Resident Evil 4 — final island jetski escape timer",
+        "Portal 1 & 2 — final boss countdowns; Resident Evil 1 mansion self-destruct"
+      ],
+      "examples_ru": [
+        "Resident Evil 4 — финальный побег на гидроцикле на время",
+        "Portal 1 и 2 — таймеры финальных боссов; Resident Evil — побег из особняка"
+      ],
+      "category": "Pacing, Tension & Presentation",
+      "video_refs": [],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 1",
+          "timestamp": "50:00",
+          "time_sec": 3000,
+          "note_en": "Escalating antlion burrows pouring out until sealed under time pressure (XML [431]).",
+          "note_ru": "Нарастающий прессинг: нужно срочно закрыть норы муравьиных львов (XML [431]).",
+          "url": "https://www.youtube.com/watch?v=MgitaUVTLO0&t=3000s"
+        },
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "1:40:35",
+          "time_sec": 6035,
+          "note_en": "HL2:EP2 at 1:40:35: Timer / Race Pressure + Vehicle Mechanics (Part 1) — High-speed Muscle Car race against Dog through the canyon to White Forest's outer gates.",
+          "note_ru": "HL2:EP2 (1:40:35): Timer / Race Pressure + Vehicle Mechanics (Part 1)",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=6035s"
+        },
+        {
+          "game": "Resident Evil 4",
+          "timestamp": "7:27:36",
+          "time_sec": 26856,
+          "note_en": "Final island jetski escape on a hard countdown timer",
+          "note_ru": "Resident Evil 4 (7:27:36): Final island jetski escape on a hard countdown timer",
+          "url": "https://www.youtube.com/watch?v=X3qJFHGFl8o&t=26856s"
+        },
+        {
+          "game": "The Callisto Protocol",
+          "timestamp": "5:32",
+          "time_sec": 332,
+          "note_en": "Arbitrary survival pressure under Two-Head encounter & lockdown (XML [369]).",
+          "note_ru": "Давление времени и внезапная угроза в схватке с Two-Head (XML [369]).",
+          "url": "https://www.youtube.com/watch?v=qDfZ_ez3gUk&t=332s"
+        },
+        {
+          "game": "Devil May Cry",
+          "timestamp": "0:13",
+          "time_sec": 13,
+          "note_en": "Timed plane escape sequence out of collapsing cavern",
+          "note_ru": "Devil May Cry (0:13): Timed plane escape sequence out of collapsing cavern",
+          "url": "https://www.youtube.com/watch?v=BlHtF0g_rbI&t=13s"
+        }
+      ]
+    },
+    {
+      "id": 39,
+      "canonical_atom": "Help traps/using the same asset in multiple places and in different contexts",
+      "title_en": "Helpful Traps / Weaponized Environment",
+      "title_ru": "Ловушки в помощь / Окружение как преимущество",
+      "summary_en": "Hazards that threaten both player and foes can be manipulated to annihilate enemies or traverse levels.",
+      "summary_ru": "Ловушки и опасности уровня (мины, энергошары, взрывные бочки), которые можно использовать против врагов.",
+      "examples_en": [
+        "Half-Life 2 — throwing Hopper mines at zombies and Combine",
+        "HL2:EP1 — reprogramming Rollermine traps and throwing Citadel energy balls",
+        "Final Fantasy XV — secret dungeon traps doubling as elevators"
+      ],
+      "examples_ru": [
+        "Half-Life 2 — кидать мины во врагов; HL2:EP1 — перепрограммированные шары",
+        "Final Fantasy XV — ловушки в секретном данже, работающие как лифты"
+      ],
+      "category": "Puzzles, Friction & Mechanics",
+      "video_refs": [
+        "https://www.youtube.com/watch?v=MgitaUVTLO0&t=2235s"
+      ],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 1",
+          "timestamp": "12:40",
+          "time_sec": 760,
+          "note_en": "[Chapter 1: Undue Alarm] HL2:EP1 breakdown at 12:40: новый инструмент + ловушки в помощь",
+          "note_ru": "[Chapter 1: Undue Alarm] новый инструмент + ловушки в помощь — электрошары",
+          "url": "https://www.youtube.com/watch?v=MgitaUVTLO0&t=760s"
+        },
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "22:20",
+          "time_sec": 1340,
+          "note_en": "HL2:EP2 at 22:20: Big Battle + Defense + Weaponized Environment — Fighting heavy Antlion packs across catwalks using explosive barrels and sentry turrets.",
+          "note_ru": "HL2:EP2 (22:20): Big Battle + Defense + Weaponized Environment",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=1340s"
+        },
+        {
+          "game": "Black Mesa",
+          "timestamp": "43:08",
+          "time_sec": 2588,
+          "note_en": "Helpful trap: electrified flooded office floor kills headcrabs",
+          "note_ru": "Black Mesa (43:08): Helpful trap: electrified flooded office floor kills headcrabs",
+          "url": "https://www.youtube.com/watch?v=brFEN4x9Xao&t=2588s"
+        },
+        {
+          "game": "Half-Life 1",
+          "timestamp": "16:36",
+          "time_sec": 996,
+          "note_en": "Traps/Environment as an Advantage",
+          "note_ru": "Half-Life 1 (16:36): Traps/Environment as an Advantage",
+          "url": "https://www.youtube.com/watch?v=JoV9o6b91Sc&t=996s"
+        }
+      ]
+    },
+    {
+      "id": 40,
+      "canonical_atom": "Locked in a room with a boss",
+      "title_en": "Locked in a Room With a Boss",
+      "title_ru": "Заперт в комнате с боссом",
+      "summary_en": "Claustrophobic confinement with an overwhelming threat where escape is sealed until you survive or defeat it.",
+      "summary_ru": "Клаустрофобное столкновение в замкнутом пространстве с опасным боссом, откуда нет выхода.",
+      "examples_en": [
+        "Resident Evil Village — Lady Dimitrescu smashing Ethan through the floor",
+        "Classic survival horror tight-corridor stalker encounters"
+      ],
+      "examples_ru": [
+        "Resident Evil Village — первая схватка с Леди Димитреску",
+        "Классические хорроры с преследователем в тесном помещении"
+      ],
+      "category": "Combat & Encounters",
+      "video_refs": [],
+      "game_references": [
+        {
+          "game": "Resident Evil 4",
+          "timestamp": "6:30:11",
+          "time_sec": 23411,
+          "note_en": "Locked inside suspended cages with U-3 ('It') boss",
+          "note_ru": "Resident Evil 4 (6:30:11): Locked inside suspended cages with U-3 ('It') boss",
+          "url": "https://www.youtube.com/watch?v=X3qJFHGFl8o&t=23411s"
+        },
+        {
+          "game": "Resident Evil Village",
+          "timestamp": "1:34:05",
+          "time_sec": 5645,
+          "note_en": "Locked inside a tight cellar with Lady Dimitrescu (XML [182]/[348]).",
+          "note_ru": "Заперт в тесном подвале с Леди Димитреску (XML [182]/[430]).",
+          "url": "https://www.youtube.com/watch?v=RdzkmBBnHbo&t=5645s"
+        },
+        {
+          "game": "Batman: Arkham Origins",
+          "timestamp": "0:00",
+          "time_sec": 0,
+          "note_en": "Locked in arena ring with Electrocutioner (XML [182]).",
+          "note_ru": "Замкнутая схватка на ринге с Электрошокером (XML [182]).",
+          "url": "https://www.youtube.com/watch?v=uD1tTsMr2CE"
+        }
+      ]
+    },
+    {
+      "id": 41,
+      "canonical_atom": "NPC are fighting",
+      "title_en": "NPCs Fight Each Other",
+      "title_ru": "NPC сражаются друг с другом",
+      "summary_en": "Competing AI factions battle autonomously, making the world feel alive and opening tactical opportunities to bait, wait, or third-party.",
+      "summary_ru": "Враждебные фракции сражаются без участия игрока, делая мир живым и создавая тактические возможности.",
+      "examples_en": [
+        "The Last of Us: Left Behind — luring Infected into Marauder squads",
+        "HL2:EP1 — Barnacles vs Zombines; Combine vs Antlions vs Zombies"
+      ],
+      "examples_ru": [
+        "TLoU: Left Behind — стравливание заражённых и мародёров",
+        "HL2:EP1 — барнаклы против зомбайнов, Альянс против львов и зомби"
+      ],
+      "category": "Combat & Encounters",
+      "video_refs": [
+        "https://www.youtube.com/watch?v=MgitaUVTLO0&t=2918s"
+      ],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 1",
+          "timestamp": "1:24:26",
+          "time_sec": 5066,
+          "note_en": "Hospital corridor firefight between zombies and Combine soldiers",
+          "note_ru": "Half-Life 2: Episode 1 (1:24:26): Hospital corridor firefight between zombies and Combine soldiers",
+          "url": "https://www.youtube.com/watch?v=MgitaUVTLO0&t=5066s"
+        },
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "1:39:51",
+          "time_sec": 5991,
+          "note_en": "Dog leaps onto Combine Strider and slams it to the ground",
+          "note_ru": "Half-Life 2: Episode 2 (1:39:51): Dog leaps onto Combine Strider and slams it to the ground",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=5991s"
+        },
+        {
+          "game": "Half-Life: Alyx",
+          "timestamp": "35:21",
+          "time_sec": 2121,
+          "note_en": "Barnacle grabs and eats zombie in Quarantine Zone",
+          "note_ru": "Half-Life: Alyx (35:21): Barnacle grabs and eats zombie in Quarantine Zone",
+          "url": "https://www.youtube.com/watch?v=ZX-03yBcm3k&t=2121s"
+        },
+        {
+          "game": "Black Mesa",
+          "timestamp": "47:35",
+          "time_sec": 2855,
+          "note_en": "New Enemy turret + NPC Fight",
+          "note_ru": "Black Mesa (47:35): New Enemy turret + NPC Fight",
+          "url": "https://www.youtube.com/watch?v=brFEN4x9Xao&t=2855s"
+        }
+      ]
+    },
+    {
+      "id": 42,
+      "canonical_atom": "Change of a hero",
+      "title_en": "Change of Hero / Playable Character",
+      "title_ru": "Смена героя",
+      "summary_en": "Switch control to a different protagonist with distinct abilities, limitations, or narrative perspective.",
+      "summary_ru": "Переключение управления на другого персонажа с иным набором способностей и уязвимостей.",
+      "examples_en": [
+        "Resident Evil 4 — playing as unarmed Ashley",
+        "The Last of Us — Ellie winter chapter; Ratchet & Clank — Clank segments"
+      ],
+      "examples_ru": [
+        "Resident Evil 4 — сегмент за Эшли; The Last of Us — зима за Элли",
+        "Ratchet & Clank — уровни за Кланка; разные классы в RPG"
+      ],
+      "category": "Pacing, Tension & Presentation",
+      "video_refs": [],
+      "game_references": [
+        {
+          "game": "Resident Evil 4",
+          "timestamp": "3:38:00",
+          "time_sec": 13080,
+          "note_en": "Play as Ashley",
+          "note_ru": "Resident Evil 4 (3:38:00): Play as Ashley",
+          "url": "https://www.youtube.com/watch?v=X3qJFHGFl8o&t=13080s"
+        },
+        {
+          "game": "Resident Evil 4 Remake",
+          "timestamp": "4:59:00",
+          "time_sec": 17940,
+          "note_en": "Play as Ashley",
+          "note_ru": "Resident Evil 4 Remake (4:59:00): Play as Ashley",
+          "url": "https://www.youtube.com/watch?v=tOTqN8c8PLg&t=17940s"
+        },
+        {
+          "game": "NieR: Automata",
+          "timestamp": "2:16",
+          "time_sec": 136,
+          "note_en": "Change of playable character: little robot carrying bucket of oil",
+          "note_ru": "NieR: Automata (2:16): Change of playable character: little robot carrying bucket of oil",
+          "url": "https://www.youtube.com/watch?v=TtFQw0IjhlY&t=136s"
+        },
+        {
+          "game": "Resident Evil 2 Remake",
+          "timestamp": "0:56",
+          "time_sec": 56,
+          "note_en": "Playable Ada Wong section hacking with EMF Visualizer",
+          "note_ru": "Resident Evil 2 Remake (0:56): Playable Ada Wong section hacking with EMF Visualizer",
+          "url": "https://www.youtube.com/watch?v=hEBA8QAh9T0&t=56s"
+        }
+      ]
+    },
+    {
+      "id": 43,
+      "canonical_atom": "Strategizing/Memorizing",
+      "title_en": "Strategizing / Memorizing + Misdirection",
+      "title_ru": "Стратегия / Запоминание + Ложное направление",
+      "summary_en": "Plan routes, combine tools, memorize boss movesets, OR deliberately misdirect the player in the wrong direction ('направлять игрока в неверном направлении') before flipping the encounter.",
+      "summary_ru": "Планирование маршрута, комбинация инструментов, заучивание мувсетов боссов, а также намеренная дезориентация — направлять игрока в неверном направлении.",
+      "examples_en": [
+        "Souls games — memorizing boss movesets, attack tells, and stamina windows",
+        "Hitman — route planning, disguise routing, and timing assassination loops",
+        "Misdirection note ([430]) — lead player in wrong direction to subvert expectations",
+        "Crysis / Half-Life 2 — combining stealth, throwables, and tripmines"
+      ],
+      "examples_ru": [
+        "Souls-игры — заучивание движений, таймингов и паттернов боссов",
+        "Hitman — планирование маршрутов, маскировок и окон устранения",
+        "Дезориентация ([430]) — направлять игрока в неверном направлении, ломая паттерн",
+        "Crysis / Half-Life 2 — тактическое комбинирование инструментов"
+      ],
+      "category": "Puzzles, Friction & Mechanics",
+      "video_refs": [],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "1:23:35",
+          "time_sec": 5015,
+          "note_en": "HL2:EP2 at 1:23:35: Friction + Detour + Strategizing — Leaving the garage toward the Combine-fortified scrapyard blocking the road.",
+          "note_ru": "HL2:EP2 (1:23:35): Friction + Detour + Strategizing",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=5015s"
+        },
+        {
+          "game": "Half-Life: Alyx",
+          "timestamp": "3:55:14",
+          "time_sec": 14114,
+          "note_en": "Memorizing Jeff's acoustic routing and planning bottle lures (XML [394]).",
+          "note_ru": "Заучивание маршрутов Джеффа и планирование звуковых ловушек (XML [394]).",
+          "url": "https://www.youtube.com/watch?v=ZX-03yBcm3k&t=14114s"
+        },
+        {
+          "game": "Resident Evil 4",
+          "timestamp": "6:39:00",
+          "time_sec": 23940,
+          "note_en": "Memorizing Krauser's attack movesets, parry timings, and knife weaknesses (XML [300]).",
+          "note_ru": "Запоминание мувсетов Краузера, таймингов и тактики ближнего боя (XML [300]).",
+          "url": "https://www.youtube.com/watch?v=X3qJFHGFl8o&t=23940s"
+        },
+        {
+          "game": "Max Payne",
+          "timestamp": "6:40",
+          "time_sec": 400,
+          "note_en": "Misdirection & forced detour when right gate is locked -> mobster ambush (XML [283]).",
+          "note_ru": "Дезориентация и обход: правые ворота закрыты, ведём в засаду (XML [283]).",
+          "url": "https://www.youtube.com/watch?v=C_CtiPxLgNo&t=400s"
+        }
+      ]
+    },
+    {
+      "id": 44,
+      "canonical_atom": "Easter Eggs/Trophy hunt",
+      "title_en": "Easter Eggs / Completionist / Trophy Hunt",
+      "title_ru": "Пасхалки / Контент для перфекционистов",
+      "summary_en": "Hidden secrets, developer references, and mastery challenges tailored for completionists exploring every nook and cranny.",
+      "summary_ru": "Скрытые пасхалки, отсылки и хардкорные испытания для тех, кто проходит игру на 100%.",
+      "examples_en": [
+        "Half-Life 2: Episode 2 — Garden Gnome Rocket Man achievement",
+        "Batman: Arkham — Riddler trophies and hidden secret rooms"
+      ],
+      "examples_ru": [
+        "Half-Life 2: Episode 2 — достижение с садовым гномом",
+        "Batman: Arkham — загадки Риддлера и тайные комнаты"
+      ],
+      "category": "Optional, Meta & Rewards",
+      "video_refs": [],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "42:25",
+          "time_sec": 2545,
+          "note_en": "HL2:EP2 at 42:25: Collectibles (Antlion Grubs) + Optional Content — Harvesting glowing Antlion grub nuggets along cavern walls for health and achievement.",
+          "note_ru": "HL2:EP2 (42:25): Collectibles (Antlion Grubs) + Optional Content",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=2545s"
+        },
+        {
+          "game": "Portal 2",
+          "timestamp": "0:00",
+          "time_sec": 0,
+          "note_en": "Hidden Singing Turret Choir Easter egg behind test chamber panels (XML [182]).",
+          "note_ru": "Пасхалка с хором поющих турелей (XML [182]).",
+          "url": "https://www.youtube.com/watch?v=fbzUT-99w88"
+        },
+        {
+          "game": "Max Payne 2",
+          "timestamp": "0:38",
+          "time_sec": 38,
+          "note_en": "Secret developer memorial room ('In Memoriam' Easter egg)",
+          "note_ru": "Max Payne 2 (0:38): Secret developer memorial room ('In Memoriam' Easter egg)",
+          "url": "https://www.youtube.com/watch?v=qWowE4veXLo&t=38s"
+        },
+        {
+          "game": "Halo 3",
+          "timestamp": "0:34",
+          "time_sec": 34,
+          "note_en": "Hidden Monkey Family Easter egg on Sierra 117",
+          "note_ru": "Halo 3 (0:34): Hidden Monkey Family Easter egg on Sierra 117",
+          "url": "https://www.youtube.com/watch?v=azSDUhu0l-w&t=34s"
+        }
+      ]
+    },
+    {
+      "id": 45,
+      "canonical_atom": "Forks/Elections/replayability/optional order of passage/King of The Hill",
+      "title_en": "Forks / Choices / Optional Order / Replayability",
+      "title_ru": "Развилки / Выборы / Опциональный порядок",
+      "summary_en": "Branching routes, moral/tactical choices, or non-linear objective ordering that boost replayability.",
+      "summary_ru": "Разветвлённые маршруты, выборы и свободный порядок прохождения целей, повышающие реиграбельность.",
+      "examples_en": [
+        "Hitman — multiple infiltration and elimination paths per sandbox",
+        "Zelda dungeons / Fallout / immersive sims — optional order of completion"
+      ],
+      "examples_ru": [
+        "Hitman — множество путей проникновения и устранения цели",
+        "Подземелья Zelda / RPG — свободный порядок прохождения задач"
+      ],
+      "category": "Exploration & Level Design",
+      "video_refs": [],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "1:41:25",
+          "time_sec": 6085,
+          "note_en": "HL2:EP2 at 1:41:25: Timer / Race Pressure + Vehicle Mechanics (Part 2) — High-speed Muscle Car race against Dog through the canyon to White Forest's outer gates. (Continuation / escalation)",
+          "note_ru": "HL2:EP2 (1:41:25): Timer / Race Pressure + Vehicle Mechanics (Part 2)",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=6085s"
+        },
+        {
+          "game": "Resident Evil 4",
+          "timestamp": "20:00",
+          "time_sec": 1200,
+          "note_en": "Optional treasure hunting & branching village combat approaches",
+          "note_ru": "Resident Evil 4 (20:00): Optional treasure hunting & branching village combat approaches",
+          "url": "https://www.youtube.com/watch?v=X3qJFHGFl8o&t=1200s"
+        },
+        {
+          "game": "Resident Evil 4 Remake",
+          "timestamp": "11:30",
+          "time_sec": 690,
+          "note_en": "more item collection and guys with pitchforks and sickle",
+          "note_ru": "Resident Evil 4 Remake (11:30): more item collection and guys with pitchforks and sickle",
+          "url": "https://www.youtube.com/watch?v=tOTqN8c8PLg&t=690s"
+        },
+        {
+          "game": "Black Mesa",
+          "timestamp": "3:05:24",
+          "time_sec": 11124,
+          "note_en": "New Enemy + Forks/Choices/Replaybility/Optional Order",
+          "note_ru": "Black Mesa (3:05:24): New Enemy + Forks/Choices/Replaybility/Optional Order",
+          "url": "https://www.youtube.com/watch?v=brFEN4x9Xao&t=11124s"
+        },
+        {
+          "game": "Judas",
+          "timestamp": "0:59",
+          "time_sec": 59,
+          "note_en": "Narrative fork: choose between Sheriff or robot girl",
+          "note_ru": "Judas (0:59): Narrative fork: choose between Sheriff or robot girl",
+          "url": "https://www.youtube.com/watch?v=mjnP7ZsvyFI&t=59s"
+        },
+        {
+          "game": "Gears of War",
+          "timestamp": "1:02",
+          "time_sec": 62,
+          "note_en": "Act 1 choice: safe tutorial route vs direct combat through prison blocks",
+          "note_ru": "Gears of War (1:02): Act 1 choice: safe tutorial route vs direct combat through prison blocks",
+          "url": "https://www.youtube.com/watch?v=smZ3vKiYZBE&t=62s"
+        }
+      ]
+    },
+    {
+      "id": 46,
+      "canonical_atom": "Friendly NPC/Escort",
+      "title_en": "Friendly NPC / Escort / Ally",
+      "title_ru": "Дружественный NPC / Союзник / Сопровождение",
+      "summary_en": "Meaningful companion dynamic: autonomous equal (Alyx), vulnerable escort (Ashley), or asymmetric specialist doing what you cannot (Trip).",
+      "summary_ru": "Напарник: боевой и самостоятельный (Аликс), требующий защиты (Эшли), либо выполняющий недоступные игроку действия (Trip из Enslaved).",
+      "examples_en": [
+        "HL2:EP1 / EP2 — Alyx Vance fighting alongside Gordon and sniping from cover",
+        "BioShock Infinite — Elizabeth; TLoU — Ellie; RE4 — Ashley; Enslaved — Trip"
+      ],
+      "examples_ru": [
+        "HL2:EP1 / EP2 — Аликс Вэнс в бою и на снайперской позиции",
+        "BioShock Infinite — Элизабет; TLoU — Элли; RE4 — Эшли; Enslaved — Трип"
+      ],
+      "category": "Onboarding & Narrative",
+      "video_refs": [
+        "https://www.youtube.com/watch?v=MgitaUVTLO0&t=350s"
+      ],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 1",
+          "timestamp": "5:50",
+          "time_sec": 350,
+          "note_en": "[Chapter 1: Undue Alarm] HL2:EP1 breakdown at 5:50: дружественный NPC (Аликс) + туториал",
+          "note_ru": "[Chapter 1: Undue Alarm] дружественный NPC (Аликс) + туториал — Учимся приседать и прыгать",
+          "url": "https://www.youtube.com/watch?v=MgitaUVTLO0&t=350s"
+        },
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "0:20",
+          "time_sec": 20,
+          "note_en": "HL2:EP2 at 0:20: Story + New Character (Alyx) + Friendly NPC — 0:30 — Alyx Vance opens the train car door, pulls Gordon out, and establishes the Citadel wreckage situation.",
+          "note_ru": "HL2:EP2 (0:20): Story + New Character (Alyx) + Friendly NPC",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=20s"
+        },
+        {
+          "game": "Black Mesa",
+          "timestamp": "25:39",
+          "time_sec": 1539,
+          "note_en": "Babysit/Ally NPC + New Enemy/Weapon/Item/Character (zombie)",
+          "note_ru": "Black Mesa (25:39): Babysit/Ally NPC + New Enemy/Weapon/Item/Character (zombie)",
+          "url": "https://www.youtube.com/watch?v=brFEN4x9Xao&t=1539s"
+        },
+        {
+          "game": "Half-Life 1",
+          "timestamp": "15:11",
+          "time_sec": 911,
+          "note_en": "Ally NPC + New Enemy - Barney and zombies",
+          "note_ru": "Half-Life 1 (15:11): Ally NPC + New Enemy - Barney and zombies",
+          "url": "https://www.youtube.com/watch?v=JoV9o6b91Sc&t=911s"
+        }
+      ]
+    },
+    {
+      "id": 47,
+      "canonical_atom": "Task/quest",
+      "title_en": "Task / Quest / Objective",
+      "title_ru": "Задача / Квест",
+      "summary_en": "Explicit mission goal ('stabilize the core', 'plant the bombs') or familiar objective placed inside a fresh context.",
+      "summary_ru": "Чёткая игровая задача (заминировать мост, стабилизировать ядро, спасти напарника) или знакомый квест в новом сеттинге.",
+      "examples_en": [
+        "Jedi Knight: Jedi Academy — planting bombs on Ord Mantell while evading Boba Fett",
+        "That Which Gave Chase (22:00) — simple walk turns into frantic deer stampede escape",
+        "HL2:EP1 — stabilize the Citadel core / rescue Alyx / escort citizens to train"
+      ],
+      "examples_ru": [
+        "Jedi Knight: Jedi Academy — заложить бомбы, уклоняясь от Бобы Фетта",
+        "That Which Gave Chase (22:00) — бегство от стада оленей",
+        "HL2:EP1 — стабилизировать ядро Цитадели, спасти Аликс, отключить турели"
+      ],
+      "category": "Onboarding & Narrative",
+      "video_refs": [
+        "https://www.youtube.com/watch?v=WjZXbsp8szI",
+        "https://www.youtube.com/watch?v=UCYInkAdvCM&t=22m00s"
+      ],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 1",
+          "timestamp": "4:34",
+          "time_sec": 274,
+          "note_en": "Citadel objective briefing: must go back inside the Citadel core",
+          "note_ru": "Half-Life 2: Episode 1 (4:34): Citadel objective briefing: must go back inside the Citadel core",
+          "url": "https://www.youtube.com/watch?v=MgitaUVTLO0&t=274s"
+        },
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "6:22",
+          "time_sec": 382,
+          "note_en": "White Forest radio briefing: deliver Citadel data for rocket launch",
+          "note_ru": "Half-Life 2: Episode 2 (6:22): White Forest radio briefing: deliver Citadel data for rocket launch",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=382s"
+        },
+        {
+          "game": "Half-Life: Alyx",
+          "timestamp": "55:42",
+          "time_sec": 3342,
+          "note_en": "Task. Find the generator",
+          "note_ru": "Half-Life: Alyx (55:42): Task. Find the generator",
+          "url": "https://www.youtube.com/watch?v=ZX-03yBcm3k&t=3342s"
+        },
+        {
+          "game": "Black Mesa",
+          "timestamp": "1:22:51",
+          "time_sec": 4971,
+          "note_en": "Task - activate the ventolator",
+          "note_ru": "Black Mesa (1:22:51): Task - activate the ventolator",
+          "url": "https://www.youtube.com/watch?v=brFEN4x9Xao&t=4971s"
+        }
+      ]
+    },
+    {
+      "id": 48,
+      "canonical_atom": "Test of your skills",
+      "title_en": "Inversion (Prey -> Predator) / Test of Your Skills",
+      "title_ru": "Инверсия (Жертва -> Хищник) / Тест навыков",
+      "summary_en": "Flip the power dynamic from prey to predator — or lock the player in a tight skill gauntlet testing reaction, precision, and mastery.",
+      "summary_ru": "Инверсия роли (из жертвы в хищника) либо суровый тест навыков, реакции и внимания в замкнутой последовательности действий.",
+      "examples_en": [
+        "Inversion (prey -> predator) — turning the tables on hunters after gaining a tool/ambush",
+        "Zelda: Breath of the Wild — shrines testing pure reaction and skill mastery",
+        "Resident Evil / Doom — returning with heavy ordnance to hunt former stalkers"
+      ],
+      "examples_ru": [
+        "Инверсия (жертва -> хищник) — перехват инициативы и охота на преследователей",
+        "Zelda: Breath of the Wild — святилища на проверку реакции и навыков",
+        "Resident Evil / Doom — переход от выживания к доминированию"
+      ],
+      "category": "Puzzles, Friction & Mechanics",
+      "video_refs": [],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 1",
+          "timestamp": "17:40",
+          "time_sec": 1060,
+          "note_en": "Super Gravity Gun empowers player to hurl Combine soldiers effortlessly (XML [431]).",
+          "note_ru": "Супер-Гравипушка переворачивает баланс сил в пользу игрока (XML [431]).",
+          "url": "https://www.youtube.com/watch?v=MgitaUVTLO0&t=1060s"
+        },
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "2:04:45",
+          "time_sec": 7485,
+          "note_en": "HL2:EP2 at 2:04:45: Tutorial Practice + Skill Check + Story — Practicing hitting a live Strider in the courtyard before heading out to the valley defense.",
+          "note_ru": "HL2:EP2 (2:04:45): Tutorial Practice + Skill Check + Story",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=7485s"
+        },
+        {
+          "game": "Half-Life: Alyx",
+          "timestamp": "1:03:42",
+          "time_sec": 3822,
+          "note_en": "Test of Your Skills + New Enemy. Kill headcrabs in the dark + poison headcrabs",
+          "note_ru": "Half-Life: Alyx (1:03:42): Test of Your Skills + New Enemy. Kill headcrabs in the dark + poison headcrabs",
+          "url": "https://www.youtube.com/watch?v=ZX-03yBcm3k&t=3822s"
+        },
+        {
+          "game": "Resident Evil 4",
+          "timestamp": "7:22:00",
+          "time_sec": 26520,
+          "note_en": "Acquiring thermal scope turns terrifying Regenerators into hunted targets (XML [300]).",
+          "note_ru": "Получив тепловизор, игрок сам начинает охоту на Регенераторов (XML [300]).",
+          "url": "https://www.youtube.com/watch?v=X3qJFHGFl8o&t=26520s"
+        }
+      ]
+    },
+    {
+      "id": 49,
+      "canonical_atom": "Background activity",
+      "title_en": "Background Activity / Choreographed Chaos",
+      "title_ru": "Активность на фоне / Срежиссированный хаос",
+      "summary_en": "Large-scale scripted spectacle happening around or just beyond the combat lane so the world feels vast and alive.",
+      "summary_ru": "Масштабные скриптовые события на фоне или рядом с игроком, создающие ощущение живого эпического мира.",
+      "examples_en": [
+        "God of War — Ares sacking Athens in the background (4:22)",
+        "Black Mesa — jets bombing Surface Tension Canyon",
+        "Uncharted 2 — bus ramming mercenaries; HL2:EP1 Citadel collapsing skyward"
+      ],
+      "examples_ru": [
+        "God of War — Арес громит Афины на заднем плане (4:22)",
+        "Black Mesa — пролёт и бомбардировка истребителей в каньоне",
+        "Uncharted 2 — автобус сносит врагов; HL2:EP1 — рушащаяся Цитадель"
+      ],
+      "category": "Pacing, Tension & Presentation",
+      "video_refs": [
+        "https://www.youtube.com/watch?v=nFi5YbNCD4c&t=4m22s",
+        "https://www.youtube.com/watch?v=fOtGg-aFsgs"
+      ],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 1",
+          "timestamp": "1:08:50",
+          "time_sec": 4130,
+          "note_en": "[Chapter 4: Urban Flight (Part 1)] HL2:EP1 breakdown at 1:08:50: сюжет + активность на фоне",
+          "note_ru": "[Chapter 4: Urban Flight (Part 1)] сюжет + активность на фоне — Цитадель снова начинает разрушаться",
+          "url": "https://www.youtube.com/watch?v=MgitaUVTLO0&t=4130s"
+        },
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "2:05",
+          "time_sec": 125,
+          "note_en": "HL2:EP2 at 2:05: Choreographed Chaos + Guitar Solo + SUDDENLY! — 2:07-2:15 — Citadel superportal shockwave erupts across the valley and collapses the railway bridge behind Gordon and Alyx.",
+          "note_ru": "HL2:EP2 (2:05): Choreographed Chaos + Guitar Solo + SUDDENLY!",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=125s"
+        },
+        {
+          "game": "Black Mesa",
+          "timestamp": "0:00",
+          "time_sec": 0,
+          "note_en": "Jets bombing Surface Tension canyon around active gameplay (XML [430]).",
+          "note_ru": "Истребители бомбят каньон в Surface Tension на фоне боя (XML [430]).",
+          "url": "https://www.youtube.com/watch?v=fOtGg-aFsgs"
+        },
+        {
+          "game": "God of War",
+          "timestamp": "4:22",
+          "time_sec": 262,
+          "note_en": "Giant Ares sacking Athens in the background skyline (XML [430]).",
+          "note_ru": "Огромный Арес громит Афины на заднем плане (XML [430]).",
+          "url": "https://www.youtube.com/watch?v=nFi5YbNCD4c&t=262s"
+        }
+      ]
+    },
+    {
+      "id": 50,
+      "canonical_atom": "Optional activity",
+      "title_en": "Optional Interactivity",
+      "title_ru": "Опциональная интерактивность",
+      "summary_en": "Playful world objects the player can poke, activate, or toy with purely for tactile delight.",
+      "summary_ru": "Необязательные интерактивные объекты, с которыми можно поиграть просто ради удовольствия и живости мира.",
+      "examples_en": [
+        "Half-Life 2 — mini-teleporting the cactus/objects in Kleiner's lab",
+        "Shenmue — opening drawers, arcade cabinets, vending machines"
+      ],
+      "examples_ru": [
+        "Half-Life 2 — мини-телепорт в лаборатории Кляйнера",
+        "Shenmue — бытовая интерактивность почти с любым предметом"
+      ],
+      "category": "Optional, Meta & Rewards",
+      "video_refs": [],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "1:29:45",
+          "time_sec": 5385,
+          "note_en": "HL2:EP2 at 1:29:45: Vehicle Drive + Radar Mechanic + Optional (Part 2) — Chapter 5: driving through mountain tunnels while tracking hidden lambda supply caches on radar. (Continuation / escalation)",
+          "note_ru": "HL2:EP2 (1:29:45): Vehicle Drive + Radar Mechanic + Optional (Part 2)",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=5385s"
+        },
+        {
+          "game": "Half-Life: Alyx",
+          "timestamp": "1:50",
+          "time_sec": 110,
+          "note_en": "Optional interactivity. Radio, bottles, objects, cat, pigeons",
+          "note_ru": "Half-Life: Alyx (1:50): Optional interactivity. Radio, bottles, objects, cat, pigeons",
+          "url": "https://www.youtube.com/watch?v=ZX-03yBcm3k&t=110s"
+        },
+        {
+          "game": "Black Mesa",
+          "timestamp": "9:17",
+          "time_sec": 557,
+          "note_en": "Optional interactivity",
+          "note_ru": "Black Mesa (9:17): Optional interactivity",
+          "url": "https://www.youtube.com/watch?v=brFEN4x9Xao&t=557s"
+        },
+        {
+          "game": "Final Fantasy VII Rebirth",
+          "timestamp": "0:00",
+          "time_sec": 0,
+          "note_en": "Optional playable Piano & world interactions purely for flavor (XML [404]).",
+          "note_ru": "Опциональная игра на пианино и мелкая интерактивность в городах (XML [404]).",
+          "url": "https://www.youtube.com/watch?v=BHKoqlg6of0"
+        },
+        {
+          "game": "Half-Life 2",
+          "timestamp": "9:04",
+          "time_sec": 544,
+          "note_en": "Optional interactivity: teleporting props on Kleiner's Lab mini-teleporter",
+          "note_ru": "Half-Life 2 (9:04): Optional interactivity: teleporting props on Kleiner's Lab mini-teleporter",
+          "url": "https://www.youtube.com/watch?v=gTrr4g7CD1o&t=544s"
+        }
+      ]
+    },
+    {
+      "id": 51,
+      "canonical_atom": "Vandalism/resource room/get big gun early",
+      "title_en": "Vandalism / Resource Room / Big Gun Early",
+      "title_ru": "Вандализм / Комната с ресурсами / Большая пушка вне очереди",
+      "summary_en": "Tactile crate/pot smashing, hidden supply caches with juicy pickup audio, or discovering a high-tier weapon early.",
+      "summary_ru": "Разбивание ящиков и кувшинов, тайные комнаты со звучным сбором припасов или раннее получение мощной пушки.",
+      "examples_en": [
+        "Zelda — smashing pots; Half-Life — Lambda supply caches & smashing crates",
+        "HL2:EP2 — getting the RPG early in Under the Radar; Doom 3 locker codes",
+        "Final Fantasy VII Rebirth — Barret's cave shooting sequence"
+      ],
+      "examples_ru": [
+        "Zelda — бить кувшины; Half-Life — ящики и тайники с боеприпасами",
+        "HL2:EP2 — ранняя ракетница в Under the Radar; Doom 3 — шкафчики с кодами",
+        "HL2:EP1 — комната с ресурсами в подземелье Lowlife (55:20)"
+      ],
+      "category": "Optional, Meta & Rewards",
+      "video_refs": [
+        "https://www.youtube.com/watch?v=MgitaUVTLO0&t=3320s"
+      ],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 1",
+          "timestamp": "55:20",
+          "time_sec": 3320,
+          "note_en": "[Chapter 3: Lowlife] HL2:EP1 breakdown at 55:20: собирание ресурсов (№51)",
+          "note_ru": "[Chapter 3: Lowlife] собирание ресурсов (№51)",
+          "url": "https://www.youtube.com/watch?v=MgitaUVTLO0&t=3320s"
+        },
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "3:04",
+          "time_sec": 184,
+          "note_en": "HL2:EP2 at 3:04: Tutorial (Crouch) + Friction + Resource Crates — Crouch tutorial prompt under fallen timber; explosive barrel and destructible supply crates inside the shack.",
+          "note_ru": "HL2:EP2 (3:04): Tutorial (Crouch) + Friction + Resource Crates",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=184s"
+        },
+        {
+          "game": "Half-Life: Alyx",
+          "timestamp": "23:27",
+          "time_sec": 1407,
+          "note_en": "Collectathon/Looting/Optional Goodies. Resin",
+          "note_ru": "Half-Life: Alyx (23:27): Collectathon/Looting/Optional Goodies. Resin",
+          "url": "https://www.youtube.com/watch?v=ZX-03yBcm3k&t=1407s"
+        },
+        {
+          "game": "Resident Evil 4",
+          "timestamp": "18:00",
+          "time_sec": 1080,
+          "note_en": "exploration and looting",
+          "note_ru": "Resident Evil 4 (18:00): exploration and looting",
+          "url": "https://www.youtube.com/watch?v=X3qJFHGFl8o&t=1080s"
+        }
+      ]
+    },
+    {
+      "id": 52,
+      "canonical_atom": "Gimmick/Optional mechanics/The reference",
+      "title_en": "Gimmick / Optional Mechanics / Classic Reference",
+      "title_ru": "Гиммик / Необязательные механики / Отсылка",
+      "summary_en": "Secondary optional mechanics (skipping upgrades for challenge) or loving homages to classic arcade sequences.",
+      "summary_ru": "Необязательные вспомогательные механики (робот Джек) или геймдизайнерские отсылки к классике.",
+      "examples_en": [
+        "Gears 5 — Jack companion abilities; Persona 5 UI / Mass Effect Galaxy Map",
+        "Arcade homages: Crash Bandicoot chase, MDK freefall, Tempest 1981 tube flush"
+      ],
+      "examples_ru": [
+        "Gears 5 — Джек как опциональный помощник; меню Persona 5",
+        "Отсылки: MDK (падение со стрельбой), Crash Bandicoot (бег), Tempest 1981"
+      ],
+      "category": "Puzzles, Friction & Mechanics",
+      "video_refs": [],
+      "game_references": [
+        {
+          "game": "Gears of War 5",
+          "timestamp": "0:00",
+          "time_sec": 0,
+          "note_en": "Jack companion bot secondary mechanics optional to master (XML [348]/[430]).",
+          "note_ru": "Робот Джек как опциональная вспомогательная механика (XML [430]).",
+          "url": "https://www.youtube.com/watch?v=avwWFugEu78"
+        },
+        {
+          "game": "Final Fantasy VII Rebirth",
+          "timestamp": "8:50:00",
+          "time_sec": 31800,
+          "note_en": "Arcade Galaga/shooter gimmick segments breaking RPG flow (XML [404]).",
+          "note_ru": "Аркадные гиммик-вставки и шутерные мини-игры посреди RPG (XML [404]).",
+          "url": "https://www.youtube.com/watch?v=BHKoqlg6of0&t=31800s"
+        },
+        {
+          "game": "Deadly Premonition",
+          "timestamp": "18:35",
+          "time_sec": 1115,
+          "note_en": "Offbeat survival/daily routine gimmicks building quirky atmosphere (XML [182]).",
+          "note_ru": "Необычные бытовые гиммик-механики, работающие на атмосферу (XML [182]).",
+          "url": "https://www.youtube.com/watch?v=d3lknVlMXn4&t=1115s"
+        }
+      ]
+    },
+    {
+      "id": 53,
+      "canonical_atom": "Sandbox/System",
+      "title_en": "Sandbox / Emergent Systems",
+      "title_ru": "Песочница / Системный геймплей",
+      "summary_en": "Interlocking physical and systemic rules that let players invent their own unscripted solutions without right or wrong answers.",
+      "summary_ru": "Набор взаимосвязанных систем и механик, где игрок сам придумывает решения без единственно правильного пути.",
+      "examples_en": [
+        "Zelda: BotW & TotK — chemistry/physics sandbox problem solving",
+        "Deus Ex / Crysis / MGS1 / Vampire: Bloodlines — systemic player expression"
+      ],
+      "examples_ru": [
+        "Zelda: BotW и TotK — системная физика и химия мира",
+        "Deus Ex / Crysis / MGS1 — свобода комбинирования систем"
+      ],
+      "category": "Puzzles, Friction & Mechanics",
+      "video_refs": [],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "2:06:15",
+          "time_sec": 7575,
+          "note_en": "HL2:EP2 at 2:06:15: Task Briefing + Sandbox Defense + Vehicle — Rebel commander briefs Gordon on the tactical map (Sawmill, Water Tower, Crane) before deploying.",
+          "note_ru": "HL2:EP2 (2:06:15): Task Briefing + Sandbox Defense + Vehicle",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=7575s"
+        },
+        {
+          "game": "Half-Life: Alyx",
+          "timestamp": "3:51:50",
+          "time_sec": 13910,
+          "note_en": "Systemic noise sandbox: Jeff reacts dynamically to any thrown prop (XML [394]).",
+          "note_ru": "Системная песочница звука: Джефф реагирует на любой шум игрока (XML [394]).",
+          "url": "https://www.youtube.com/watch?v=ZX-03yBcm3k&t=13910s"
+        },
+        {
+          "game": "Metroid Prime",
+          "timestamp": "1:40:00",
+          "time_sec": 6000,
+          "note_en": "Interlocking visors, beams, and morph-ball systems across Tallon IV (XML [347]).",
+          "note_ru": "Взаимосвязанная система визоров, лучей и морф-болла (XML [347]).",
+          "url": "https://www.youtube.com/watch?v=jpEuQAy-PGE&t=6000s"
+        },
+        {
+          "game": "Deus Ex: Human Revolution",
+          "timestamp": "0:00",
+          "time_sec": 0,
+          "note_en": "Immersive-sim laser room solvable via hacking, stealth, vents, or props (XML [300]).",
+          "note_ru": "Комната с лазерами в духе immersive sim с множеством системных решений (XML [300]).",
+          "url": "https://www.youtube.com/watch?v=GVkHVEZEz9g"
+        }
+      ]
+    },
+    {
+      "id": 54,
+      "canonical_atom": "Opportunities",
+      "title_en": "Opportunities / Fourth-Wall & Meta Cleverness",
+      "title_ru": "Возможности / Нестандартные взаимодействия",
+      "summary_en": "Unexpected affordances of the medium, hardware, or level geometry (breaking fourth wall or clever emergent interactions).",
+      "summary_ru": "Необычные возможности железа, движка или окружения, выходящие за рамки привычного (вдохновение от Кодзимы и Луцая).",
+      "examples_en": [
+        "Metal Gear Solid — Psycho Mantis memory card & controller port swap; CD-case code",
+        "HL2:EP1 — pulling wooden planks off windows so Alyx can snipe zombies (1:06:15)"
+      ],
+      "examples_ru": [
+        "Metal Gear Solid — Психо Мантис, код на коробке диска, смена порта",
+        "HL2:EP1 — оторвать доски с окон, чтобы Аликс отстреливала зомби (1:06:15)"
+      ],
+      "category": "Optional, Meta & Rewards",
+      "video_refs": [
+        "https://www.youtube.com/watch?v=V5TVXth4yKc",
+        "https://www.youtube.com/watch?v=MgitaUVTLO0&t=3975s"
+      ],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 1",
+          "timestamp": "1:06:15",
+          "time_sec": 3975,
+          "note_en": "[Chapter 4: Urban Flight (Part 1)] HL2:EP1 breakdown at 1:06:15: возможность",
+          "note_ru": "[Chapter 4: Urban Flight (Part 1)] возможность — Мы можем убрать доски, чтобы Аликс могла стрелять в зомбей",
+          "url": "https://www.youtube.com/watch?v=MgitaUVTLO0&t=3975s"
+        },
+        {
+          "game": "Gears of War",
+          "timestamp": "25:45",
+          "time_sec": 1545,
+          "note_en": "tactical opportunities. You can go in many directions",
+          "note_ru": "Gears of War (25:45): tactical opportunities. You can go in many directions",
+          "url": "https://www.youtube.com/watch?v=smZ3vKiYZBE&t=1545s"
+        },
+        {
+          "game": "Hellblade: Senua's Sacrifice",
+          "timestamp": "3:00",
+          "time_sec": 180,
+          "note_en": "keep moving forward but now there is a real opportunity to crash. Difficulty progression",
+          "note_ru": "Hellblade: Senua's Sacrifice (3:00): keep moving forward but now there is a real opportunity to crash. Difficulty progression",
+          "url": "https://www.youtube.com/watch?v=9EgubmL1z3Y&t=180s"
+        }
+      ]
+    },
+    {
+      "id": 55,
+      "canonical_atom": "Change of framework",
+      "title_en": "Reversal / Change of Framework",
+      "title_ru": "Разворот / Смена фреймворка",
+      "summary_en": "Abruptly flip the macro gameplay framework, beat density, or expectations (20-25 beats/ch cinematic vs 5-7 atmospheric, or stripping the core loop).",
+      "summary_ru": "Резкий разворот и смена самого игрового фреймворка, плотности событий (20-25 моментов на главу в HL2 против 5-7 в Journey) или правил сцены.",
+      "examples_en": [
+        "Uncharted 3 — desert wandering sequence shifting from action to survival mood",
+        "Half-Life 1 — Anomalous Materials peaceful lab framework before Resonance Cascade",
+        "Uncharted 2 — Tibetan village peaceful shift"
+      ],
+      "examples_ru": [
+        "Uncharted 3 — эпизод в пустыне, полностью меняющий фреймворк игры",
+        "Half-Life 1 — мирная научная рутина до Каскадного Резонанса",
+        "Uncharted 2 — спокойная деревня посреди боевика"
+      ],
+      "category": "Pacing, Tension & Presentation",
+      "video_refs": [],
+      "game_references": [
+        {
+          "game": "Half-Life 2: Episode 2",
+          "timestamp": "2:23:45",
+          "time_sec": 8625,
+          "note_en": "HL2:EP2 at 2:23:45: Timer (Launch Countdown) + Cutscene + Payoff (Part 2) — Final rocket launch countdown reaches 00:00; satellite launches and collapses the Citadel superportal. (Continuation / escalation)",
+          "note_ru": "HL2:EP2 (2:23:45): Timer (Launch Countdown) + Cutscene + Payoff (Part 2)",
+          "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg&t=8625s"
+        },
+        {
+          "game": "Half-Life: Alyx",
+          "timestamp": "3:51:50",
+          "time_sec": 13910,
+          "note_en": "Shifts from combat shooter framework into 'One Beat' stealth-systemic horror (XML [394]).",
+          "note_ru": "Полная смена фреймворка с экшена на системный хоррор вокруг Джеффа (XML [394]).",
+          "url": "https://www.youtube.com/watch?v=ZX-03yBcm3k&t=13910s"
+        },
+        {
+          "game": "Half-Life 1",
+          "timestamp": "0:10",
+          "time_sec": 10,
+          "note_en": "Opens with slow atmospheric lab framework before switching to 40s-beat survival FPS (XML [353]).",
+          "note_ru": "Начинается с мирного атмосферного фреймворка, затем переключается в динамичный шутер (XML [353]).",
+          "url": "https://www.youtube.com/watch?v=JoV9o6b91Sc&t=10s"
+        },
+        {
+          "game": "Uncharted 2: Among Thieves",
+          "timestamp": "0:33",
+          "time_sec": 33,
+          "note_en": "Pacing reversal: peaceful Tibetan village & petting yak after train combat",
+          "note_ru": "Uncharted 2: Among Thieves (0:33): Pacing reversal: peaceful Tibetan village & petting yak after train combat",
+          "url": "https://www.youtube.com/watch?v=1u1HaMN3-vI&t=33s"
+        }
+      ]
+    }
+  ],
+  "backtracking_options": [
+    "Add new enemies.",
+    "Add new obstacles and puzzles.",
+    "Change of route: Route changes slightly (HL2:EP1 railway) or map gradually opens (RE2 Remake).",
+    "New bosses/mini-bosses: e.g., Mr. X from RE2 Remake adding randomness and paranoia.",
+    "New items, weapons, collectibles, and achievements that change typical gameplay.",
+    "New visual and audio context (weather, lighting, music changes).",
+    "New plot details and cutscenes.",
+    "Optional content reveals.",
+    "Change of context: E.g., RE2 Remake corridor shifts from pure horror/gathering into an active combat zone.",
+    "Random encounters, skits, and dynamic puzzles.",
+    "Pumping/Power Fantasy: Return to old locations with new weapons to easily throw enemies away.",
+    "Traversal mastery: With new features and skills, complete old platforming levels in a second.",
+    "Teleports: Free movement between opened locations (Hollow Knight, Metroid Dread).",
+    "Competitive component: Neon White style speed-running of familiar areas."
+  ]
+}

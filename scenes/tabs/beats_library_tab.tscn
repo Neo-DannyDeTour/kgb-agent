@@ -1,0 +1,212 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/tabs/beats_library_tab.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://scenes/ui/video_clip_player.tscn" id="2_player"]
+[ext_resource type="PackedScene" path="res://scenes/ui/beat_timeline_editor.tscn" id="3_timeline"]
+
+[node name="BeatsLibraryTab" type="MarginContainer"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 10
+script = ExtResource("1_script")
+
+[node name="MainVBox" type="VBoxContainer" parent="."]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="SubNavRow" type="HBoxContainer" parent="MainVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="CatalogSubBtn" type="Button" parent="MainVBox/SubNavRow"]
+layout_mode = 2
+toggle_mode = true
+button_pressed = true
+text = "55 Beats Catalog"
+
+[node name="TimelineSubBtn" type="Button" parent="MainVBox/SubNavRow"]
+layout_mode = 2
+toggle_mode = true
+text = "Timeline Breakdowns"
+
+[node name="SourcesSubBtn" type="Button" parent="MainVBox/SubNavRow"]
+layout_mode = 2
+toggle_mode = true
+text = "Video Sources & Credits"
+
+[node name="Spacer" type="Control" parent="MainVBox/SubNavRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="SubViewTabs" type="TabContainer" parent="MainVBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+current_tab = 0
+tabs_visible = false
+
+[node name="CatalogView" type="VBoxContainer" parent="MainVBox/SubViewTabs"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="FilterRow" type="HBoxContainer" parent="MainVBox/SubViewTabs/CatalogView"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="SearchEdit" type="LineEdit" parent="MainVBox/SubViewTabs/CatalogView/FilterRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "Search..."
+
+[node name="CategoryOption" type="OptionButton" parent="MainVBox/SubViewTabs/CatalogView/FilterRow"]
+custom_minimum_size = Vector2(190, 0)
+layout_mode = 2
+clip_text = true
+fit_to_longest_item = false
+
+[node name="LangToggleBtn" type="Button" parent="MainVBox/SubViewTabs/CatalogView/FilterRow"]
+custom_minimum_size = Vector2(88, 0)
+layout_mode = 2
+toggle_mode = true
+text = "Lang: EN"
+
+[node name="CatalogSplit" type="HSplitContainer" parent="MainVBox/SubViewTabs/CatalogView"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="BeatsList" type="ItemList" parent="MainVBox/SubViewTabs/CatalogView/CatalogSplit"]
+custom_minimum_size = Vector2(280, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.34
+
+[node name="DetailScroll" type="ScrollContainer" parent="MainVBox/SubViewTabs/CatalogView/CatalogSplit"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.66
+horizontal_scroll_mode = 0
+
+[node name="DetailVBox" type="VBoxContainer" parent="MainVBox/SubViewTabs/CatalogView/CatalogSplit/DetailScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="HeaderRow" type="HBoxContainer" parent="MainVBox/SubViewTabs/CatalogView/CatalogSplit/DetailScroll/DetailVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="BeatTitleLabel" type="Label" parent="MainVBox/SubViewTabs/CatalogView/CatalogSplit/DetailScroll/DetailVBox/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "#1 Tutorial"
+autowrap_mode = 3
+
+[node name="CategoryBadgeLabel" type="Label" parent="MainVBox/SubViewTabs/CatalogView/CatalogSplit/DetailScroll/DetailVBox/HeaderRow"]
+layout_mode = 2
+text = "Onboarding & Narrative"
+
+[node name="AddToStudioBtn" type="Button" parent="MainVBox/SubViewTabs/CatalogView/CatalogSplit/DetailScroll/DetailVBox/HeaderRow"]
+layout_mode = 2
+text = "Add to Beat Studio"
+
+[node name="SummaryPanel" type="PanelContainer" parent="MainVBox/SubViewTabs/CatalogView/CatalogSplit/DetailScroll/DetailVBox"]
+layout_mode = 2
+
+[node name="SummaryRichLabel" type="RichTextLabel" parent="MainVBox/SubViewTabs/CatalogView/CatalogSplit/DetailScroll/DetailVBox/SummaryPanel"]
+custom_minimum_size = Vector2(0, 120)
+layout_mode = 2
+focus_mode = 2
+bbcode_enabled = true
+fit_content = true
+selection_enabled = true
+
+[node name="GameRefsPanel" type="PanelContainer" parent="MainVBox/SubViewTabs/CatalogView/CatalogSplit/DetailScroll/DetailVBox"]
+visible = false
+layout_mode = 2
+
+[node name="GameRefsVBox" type="VBoxContainer" parent="MainVBox/SubViewTabs/CatalogView/CatalogSplit/DetailScroll/DetailVBox/GameRefsPanel"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="GameRefsHeader" type="Label" parent="MainVBox/SubViewTabs/CatalogView/CatalogSplit/DetailScroll/DetailVBox/GameRefsPanel/GameRefsVBox"]
+layout_mode = 2
+text = "Analyzed Game References"
+
+[node name="GameRefsList" type="VBoxContainer" parent="MainVBox/SubViewTabs/CatalogView/CatalogSplit/DetailScroll/DetailVBox/GameRefsPanel/GameRefsVBox"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="BacktrackingPanel" type="PanelContainer" parent="MainVBox/SubViewTabs/CatalogView/CatalogSplit/DetailScroll/DetailVBox"]
+visible = false
+layout_mode = 2
+
+[node name="BacktrackingRichLabel" type="RichTextLabel" parent="MainVBox/SubViewTabs/CatalogView/CatalogSplit/DetailScroll/DetailVBox/BacktrackingPanel"]
+layout_mode = 2
+bbcode_enabled = true
+fit_content = true
+selection_enabled = true
+
+[node name="ClipSelectorRow" type="HFlowContainer" parent="MainVBox/SubViewTabs/CatalogView/CatalogSplit/DetailScroll/DetailVBox"]
+layout_mode = 2
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 4
+
+[node name="VideoClipPlayer" parent="MainVBox/SubViewTabs/CatalogView/CatalogSplit/DetailScroll/DetailVBox" instance=ExtResource("2_player")]
+custom_minimum_size = Vector2(300, 270)
+layout_mode = 2
+
+[node name="RefsRow" type="HFlowContainer" parent="MainVBox/SubViewTabs/CatalogView/CatalogSplit/DetailScroll/DetailVBox"]
+layout_mode = 2
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 4
+
+[node name="TimelineView" parent="MainVBox/SubViewTabs" instance=ExtResource("3_timeline")]
+visible = false
+layout_mode = 2
+
+[node name="SourcesView" type="VBoxContainer" parent="MainVBox/SubViewTabs"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="SourcesHeader" type="HBoxContainer" parent="MainVBox/SubViewTabs/SourcesView"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="SourcesTitle" type="Label" parent="MainVBox/SubViewTabs/SourcesView/SourcesHeader"]
+layout_mode = 2
+text = "Video Sources & Credits"
+
+[node name="SourcesCountLabel" type="Label" parent="MainVBox/SubViewTabs/SourcesView/SourcesHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "0 videos"
+horizontal_alignment = 2
+
+[node name="SourcesScroll" type="ScrollContainer" parent="MainVBox/SubViewTabs/SourcesView"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="SourcesVBox" type="VBoxContainer" parent="MainVBox/SubViewTabs/SourcesView/SourcesScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6

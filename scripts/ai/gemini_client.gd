@@ -1,0 +1,404 @@
+## Google AI Studio REST client supporting SSE streaming with generateContent fallback.
+class_name GeminiClient
+extends Node
+
+## Internal state machine for non-blocking HTTPS SSE streaming.
+enum StreamPhase {
+	IDLE,
+	CONNECTING,
+	STREAMING
+}
+
+## Google Generative Language API hostname.
+const HOST: String = "generativelanguage.googleapis.com"
+
+## Standard HTTPS port.
+const PORT: int = 443
+
+## Preset Gemini models exposed in AI Settings.
+const PRESET_MODELS: Array[String] = [
+	"gemini-2.5-pro",
+	"gemini-2.5-flash",
+	"gemini-3.1-pro-preview"
+]
+
+## Header content type string.
+const HEADER_JSON: String = "Content-Type: application/json"
+
+## Current phase of SSE streaming state machine.
+var _stream_phase: StreamPhase = StreamPhase.IDLE
+
+## Non-blocking HTTPClient for TLS SSE streaming.
+var _http_client: HTTPClient = HTTPClient.new()
+
+## Fallback one-shot HTTPRequest for non-streaming `generateContent`.
+var _fallback_http: HTTPRequest = HTTPRequest.new()
+
+## One-shot HTTPRequest for API key and model verification.
+var _test_http: HTTPRequest = HTTPRequest.new()
+
+## Pending SSE request URI path + query string.
+var _pending_uri: String = ""
+
+## Pending JSON request body.
+var _pending_body: String = ""
+
+## Active API key for fallback retry if needed.
+var _active_api_key: String = ""
+
+## Active model ID for fallback retry if needed.
+var _active_model: String = "gemini-2.5-flash"
+
+## Buffer for incoming SSE text chunks.
+var _sse_buffer: String = ""
+
+## Buffer for non-200 error response bytes during SSE.
+var _error_body_buffer: String = ""
+
+## Accumulated response text for current generation turn.
+var _accumulated_response: String = ""
+
+## Flag indicating active streaming or fallback request.
+var _is_streaming: bool = false
+
+## Flag preventing duplicate fallback requests per turn.
+var _fallback_attempted: bool = false
+
+
+## Initializes HTTPRequest child nodes and disables idle processing.
+func _ready() -> void:
+	set_process(false)
+	set_physics_process(false)
+	add_child(_fallback_http)
+	add_child(_test_http)
+	_fallback_http.request_completed.connect(_on_fallback_completed)
+	_test_http.request_completed.connect(_on_test_completed)
+
+
+## Polls non-blocking TLS SSE client while streaming.
+func _process(_delta: float) -> void:
+	if not _is_streaming or _stream_phase == StreamPhase.IDLE:
+		set_process(false)
+		return
+
+	_http_client.poll()
+	var status: HTTPClient.Status = _http_client.get_status()
+
+	if _stream_phase == StreamPhase.CONNECTING:
+		match status:
+			HTTPClient.STATUS_RESOLVING, HTTPClient.STATUS_CONNECTING:
+				return
+			HTTPClient.STATUS_CONNECTED:
+				var headers: PackedStringArray = PackedStringArray([HEADER_JSON])
+				var req_err: Error = _http_client.request(
+					HTTPClient.METHOD_POST,
+					_pending_uri,
+					headers,
+					_pending_body
+				)
+				if req_err != OK:
+					_trigger_fallback_or_fail("Failed to send Gemini SSE request")
+					return
+				_stream_phase = StreamPhase.STREAMING
+			HTTPClient.STATUS_TLS_HANDSHAKE_ERROR, HTTPClient.STATUS_CONNECTION_ERROR:
+				_trigger_fallback_or_fail("Gemini TLS connection error")
+			_:
+				_trigger_fallback_or_fail("Could not connect to Google AI Studio")
+		return
+
+	match status:
+		HTTPClient.STATUS_REQUESTING:
+			pass
+		HTTPClient.STATUS_BODY:
+			_read_sse_chunks()
+		HTTPClient.STATUS_CONNECTED:
+			if not _error_body_buffer.is_empty():
+				_handle_sse_http_error()
+			elif _accumulated_response.length() > 0:
+				_finish_stream(false, "")
+			else:
+				_trigger_fallback_or_fail("Gemini SSE closed with empty response")
+		HTTPClient.STATUS_DISCONNECTED:
+			if _accumulated_response.length() > 0:
+				_finish_stream(false, "")
+			else:
+				_trigger_fallback_or_fail("Gemini connection closed unexpectedly")
+		HTTPClient.STATUS_CONNECTION_ERROR, HTTPClient.STATUS_TLS_HANDSHAKE_ERROR:
+			_trigger_fallback_or_fail("Gemini HTTP connection error")
+
+
+## Returns true if a Gemini request is currently in flight.
+func is_streaming() -> bool:
+	return _is_streaming
+
+
+## Starts streaming generation via `streamGenerateContent?alt=sse` with `generateContent` fallback.
+func start_chat_stream(
+	api_key: String,
+	model_name: String,
+	system_prompt: String,
+	user_prompt: String,
+	temperature: float = 0.7
+) -> void:
+	var clean_key: String = api_key.strip_edges()
+	var clean_model: String = model_name.strip_edges()
+	if clean_key.is_empty():
+		Events.generation_error.emit("Google AI Studio API key is empty. Set it in AI Settings.")
+		return
+	if clean_model.is_empty():
+		clean_model = PRESET_MODELS[1]
+
+	if _is_streaming:
+		stop_stream()
+
+	_active_api_key = clean_key
+	_active_model = clean_model
+	_sse_buffer = ""
+	_error_body_buffer = ""
+	_accumulated_response = ""
+	_fallback_attempted = false
+
+	var payload: Dictionary = {
+		"contents": [
+			{
+				"role": "user",
+				"parts": [{"text": user_prompt}]
+			}
+		],
+		"generationConfig": {
+			"temperature": temperature
+		}
+	}
+	if not system_prompt.strip_edges().is_empty():
+		payload["system_instruction"] = {
+			"parts": [{"text": system_prompt}]
+		}
+
+	_pending_body = JSON.stringify(payload)
+	_pending_uri = "/v1beta/models/%s:streamGenerateContent?alt=sse&key=%s" % [
+		clean_model,
+		clean_key
+	]
+
+	var conn_err: Error = _http_client.connect_to_host(HOST, PORT, TLSOptions.client())
+	if conn_err != OK:
+		_trigger_fallback_or_fail("Failed to initialize TLS connection to Gemini")
+		return
+
+	_stream_phase = StreamPhase.CONNECTING
+	_is_streaming = true
+	set_process(true)
+	print("GeminiClient: Streaming started with model ", clean_model)
+
+
+## Aborts active SSE stream or fallback HTTPRequest.
+func stop_stream() -> void:
+	if not _is_streaming:
+		return
+	print("GeminiClient: Stopping active generation")
+	_http_client.close()
+	if _fallback_http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
+		_fallback_http.cancel_request()
+	_finish_stream(false, "")
+
+
+## Verifies API key and model accessibility via `GET /v1beta/models/<model>`.
+func test_connection(api_key: String, model_name: String) -> void:
+	var clean_key: String = api_key.strip_edges()
+	var clean_model: String = model_name.strip_edges()
+	if clean_key.is_empty():
+		Events.gemini_test_completed.emit(false, "API key is empty")
+		return
+	if clean_model.is_empty():
+		clean_model = PRESET_MODELS[1]
+
+	if _test_http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
+		_test_http.cancel_request()
+
+	var url: String = "https://%s/v1beta/models/%s?key=%s" % [HOST, clean_model, clean_key]
+	var err: Error = _test_http.request(url)
+	if err != OK:
+		Events.gemini_test_completed.emit(false, "HTTP request failed: %d" % err)
+
+
+## Reads available SSE body bytes and emits parsed text delta tokens.
+func _read_sse_chunks() -> void:
+	var chunk: PackedByteArray = _http_client.read_response_body_chunk()
+	if chunk.size() == 0:
+		return
+
+	var response_code: int = _http_client.get_response_code()
+	var text_chunk: String = chunk.get_string_from_utf8().replace("\r\n", "\n")
+	if response_code >= 400:
+		_error_body_buffer += text_chunk
+		return
+
+	_sse_buffer += text_chunk
+	while _sse_buffer.contains("\n"):
+		var nl_pos: int = _sse_buffer.find("\n")
+		var line: String = _sse_buffer.substr(0, nl_pos).strip_edges()
+		_sse_buffer = _sse_buffer.substr(nl_pos + 1)
+
+		if not line.begins_with("data:"):
+			continue
+		var json_part: String = line.substr(5).strip_edges()
+		if json_part.is_empty() or json_part == "[DONE]":
+			continue
+
+		var parsed: Variant = JSON.parse_string(json_part)
+		if parsed is Dictionary:
+			var resp_dict: Dictionary = parsed
+			var delta: String = _extract_text_from_response(resp_dict)
+			if not delta.is_empty():
+				_accumulated_response += delta
+				Events.token_received.emit(delta)
+			_emit_usage_if_present(resp_dict)
+
+
+## Falls back to synchronous `generateContent` endpoint once if SSE fails before streaming.
+func _trigger_fallback_or_fail(reason: String) -> void:
+	if _fallback_attempted or _active_api_key.is_empty():
+		_finish_stream(true, reason)
+		return
+
+	_fallback_attempted = true
+	_http_client.close()
+	_stream_phase = StreamPhase.IDLE
+	set_process(false)
+
+	var url: String = "https://%s/v1beta/models/%s:generateContent?key=%s" % [
+		HOST,
+		_active_model,
+		_active_api_key
+	]
+	var headers: PackedStringArray = PackedStringArray([HEADER_JSON])
+	var err: Error = _fallback_http.request(url, headers, HTTPClient.METHOD_POST, _pending_body)
+	if err != OK:
+		_finish_stream(true, reason + " (fallback HTTP error %d)" % err)
+	else:
+		print("GeminiClient: Falling back to non-streaming generateContent")
+
+
+## Parses non-200 SSE error JSON or falls back if appropriate.
+func _handle_sse_http_error() -> void:
+	var code: int = _http_client.get_response_code()
+	var msg: String = _extract_api_error(_error_body_buffer, code)
+	if code == 400 or code == 404:
+		_trigger_fallback_or_fail(msg)
+	else:
+		_finish_stream(true, msg)
+
+
+## Finalizes active Gemini request and emits completion or error signal.
+func _finish_stream(has_error: bool, error_msg: String) -> void:
+	_is_streaming = false
+	_stream_phase = StreamPhase.IDLE
+	_pending_body = ""
+	_pending_uri = ""
+	set_process(false)
+	_http_client.close()
+
+	if has_error:
+		Events.generation_error.emit(error_msg)
+	else:
+		Events.generation_finished.emit(_accumulated_response)
+	print("GeminiClient: Request finished, chars=", _accumulated_response.length())
+
+
+## Extracts generated text from a Gemini candidate payload dictionary.
+func _extract_text_from_response(resp_dict: Dictionary) -> String:
+	var candidates_var: Variant = resp_dict.get("candidates")
+	if not (candidates_var is Array):
+		return ""
+	var candidates_arr: Array = candidates_var
+	if candidates_arr.is_empty() or not (candidates_arr[0] is Dictionary):
+		return ""
+	var cand: Dictionary = candidates_arr[0]
+	var content_var: Variant = cand.get("content")
+	if not (content_var is Dictionary):
+		return ""
+	var content_dict: Dictionary = content_var
+	var parts_var: Variant = content_dict.get("parts")
+	if not (parts_var is Array):
+		return ""
+	var parts_arr: Array = parts_var
+	var out_text: String = ""
+	for part_var: Variant in parts_arr:
+		if part_var is Dictionary:
+			var part_dict: Dictionary = part_var
+			var txt_var: Variant = part_dict.get("text")
+			if txt_var != null:
+				out_text += str(txt_var)
+	return out_text
+
+
+## Emits token count metrics if `usageMetadata` is present in Gemini payload.
+func _emit_usage_if_present(resp_dict: Dictionary) -> void:
+	var usage_var: Variant = resp_dict.get("usageMetadata")
+	if usage_var is Dictionary:
+		var usage: Dictionary = usage_var
+		var total_tokens: int = int(usage.get("candidatesTokenCount", 0))
+		if total_tokens > 0:
+			Events.stream_metrics_updated.emit(0.0, total_tokens)
+
+
+## Extracts human-readable error message from Google AI Studio JSON error body.
+func _extract_api_error(raw_body: String, response_code: int) -> String:
+	var parsed: Variant = JSON.parse_string(raw_body)
+	if parsed is Dictionary:
+		var root: Dictionary = parsed
+		var err_var: Variant = root.get("error")
+		if err_var is Dictionary:
+			var err_dict: Dictionary = err_var
+			var msg_var: Variant = err_dict.get("message")
+			if msg_var != null:
+				return "Gemini API %d: %s" % [response_code, str(msg_var)]
+	return "Gemini API error %d" % response_code
+
+
+## Handles non-streaming `generateContent` fallback HTTP completion.
+func _on_fallback_completed(
+	result: int,
+	response_code: int,
+	_headers: PackedStringArray,
+	body: PackedByteArray
+) -> void:
+	if not _is_streaming:
+		return
+	if result != HTTPRequest.RESULT_SUCCESS:
+		_finish_stream(true, "Gemini fallback HTTP failed (result=%d)" % result)
+		return
+	var body_str: String = body.get_string_from_utf8()
+	if response_code != 200:
+		_finish_stream(true, _extract_api_error(body_str, response_code))
+		return
+	var parsed: Variant = JSON.parse_string(body_str)
+	if not (parsed is Dictionary):
+		_finish_stream(true, "Invalid JSON from Gemini API")
+		return
+	var resp_dict: Dictionary = parsed
+	var text_out: String = _extract_text_from_response(resp_dict)
+	if text_out.is_empty():
+		_finish_stream(true, "Gemini returned empty text")
+		return
+	_accumulated_response = text_out
+	Events.token_received.emit(text_out)
+	_emit_usage_if_present(resp_dict)
+	_finish_stream(false, "")
+
+
+## Handles connection test completion for API key verification.
+func _on_test_completed(
+	result: int,
+	response_code: int,
+	_headers: PackedStringArray,
+	body: PackedByteArray
+) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS:
+		Events.gemini_test_completed.emit(false, "Network failure (code %d)" % result)
+		return
+	var body_str: String = body.get_string_from_utf8()
+	if response_code == 200:
+		Events.gemini_test_completed.emit(true, "Connected to Google AI Studio")
+	else:
+		Events.gemini_test_completed.emit(false, _extract_api_error(body_str, response_code))

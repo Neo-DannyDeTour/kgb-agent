@@ -1,0 +1,1244 @@
+{
+  "campbell": {
+    "name": "Campbell's Monomyth (17 Stages)",
+    "source": "Joseph Campbell — The Hero with a Thousand Faces",
+    "stages": [
+      {
+        "stage": 1,
+        "phase": "Departure",
+        "title": "The Call to Adventure",
+        "summary": "Hero's ordinary world is disrupted by a herald or discovery.",
+        "game_example": "HL2: G-Man awakens Gordon into City 17.",
+        "title_ru": "Зов к приключению"
+      },
+      {
+        "stage": 2,
+        "phase": "Departure",
+        "title": "Refusal of the Call",
+        "summary": "Fear, duty, or doubt makes the hero hesitate before committing.",
+        "game_example": "Luke refusing Obi-Wan because of the harvest.",
+        "title_ru": "Отказ от зова"
+      },
+      {
+        "stage": 3,
+        "phase": "Departure",
+        "title": "Supernatural Aid",
+        "summary": "A mentor figure equips the hero with an amulet, tool, or wisdom.",
+        "game_example": "Kleiner's HEV suit & Alyx's Gravity Gun.",
+        "title_ru": "Сверхъестественная помощь"
+      },
+      {
+        "stage": 4,
+        "phase": "Departure",
+        "title": "Crossing the First Threshold",
+        "summary": "Hero leaves safety and steps into the unknown rules of adventure.",
+        "game_example": "Fleeing through Route Kanal's Combine blockade.",
+        "title_ru": "Пересечение первого порога"
+      },
+      {
+        "stage": 5,
+        "phase": "Departure",
+        "title": "Belly of the Whale",
+        "summary": "Final separation from the old self; willingness to undergo metamorphosis.",
+        "game_example": "Entering Ravenholm alone after the raid.",
+        "title_ru": "Во чреве кита"
+      },
+      {
+        "stage": 6,
+        "phase": "Initiation",
+        "title": "The Road of Trials",
+        "summary": "Series of escalating tests, puzzles, and battles shaping competence.",
+        "game_example": "Highway 17 bridges, Gunships, and Antlion sands.",
+        "title_ru": "Дорога испытаний"
+      },
+      {
+        "stage": 7,
+        "phase": "Initiation",
+        "title": "The Meeting with the Goddess",
+        "summary": "Unconditional bond, alliance, or profound emotional anchor.",
+        "game_example": "Fighting alongside Alyx Vance & Resistance.",
+        "title_ru": "Встреча с богиней"
+      },
+      {
+        "stage": 8,
+        "phase": "Initiation",
+        "title": "Woman as the Temptress",
+        "summary": "Material lure or compromise threatening to derail the higher mission.",
+        "game_example": "Dr. Breen's offer of survival through submission.",
+        "title_ru": "Женщина как искусительница"
+      },
+      {
+        "stage": 9,
+        "phase": "Initiation",
+        "title": "Atonement with the Father",
+        "summary": "Confronting the supreme authority or source of trauma/power.",
+        "game_example": "Infiltrating Nova Prospekt to reach Eli Vance.",
+        "title_ru": "Примирение с отцом"
+      },
+      {
+        "stage": 10,
+        "phase": "Initiation",
+        "title": "Apotheosis",
+        "summary": "Moment of transcendent insight or power transformation.",
+        "game_example": "Gaining the Super Gravity Gun in the Citadel.",
+        "title_ru": "Апофеоз"
+      },
+      {
+        "stage": 11,
+        "phase": "Initiation",
+        "title": "The Ultimate Boon",
+        "summary": "Achieving the core prize, elixir, or decisive objective.",
+        "game_example": "Shattering the Citadel's Dark Fusion Reactor.",
+        "title_ru": "Высшая награда"
+      },
+      {
+        "stage": 12,
+        "phase": "Return",
+        "title": "Refusal of the Return",
+        "summary": "Reluctance to leave the transformed state back to ordinary life.",
+        "game_example": "Hero lingering in the epic realm (e.g., Frodo/Odin).",
+        "title_ru": "Отказ от возвращения"
+      },
+      {
+        "stage": 13,
+        "phase": "Return",
+        "title": "The Magic Flight",
+        "summary": "High-speed escape with the prize while pursued by surviving foes.",
+        "game_example": "HL2:EP1 fleeing collapsing City 17 on the train.",
+        "title_ru": "Волшебное бегство"
+      },
+      {
+        "stage": 14,
+        "phase": "Return",
+        "title": "Rescue from Without",
+        "summary": "External helper pulls the hero back from the brink of death.",
+        "game_example": "Vortigaunts rescuing Gordon & Alyx from the blast.",
+        "title_ru": "Спасение извне"
+      },
+      {
+        "stage": 15,
+        "phase": "Return",
+        "title": "Crossing the Return Threshold",
+        "summary": "Reintegrating wisdom gained into the mortal world.",
+        "game_example": "Surviving into Episode Two's White Forest.",
+        "title_ru": "Пересечение порога возвращения"
+      },
+      {
+        "stage": 16,
+        "phase": "Return",
+        "title": "Master of Two Worlds",
+        "summary": "Harmony between inner mastery and outer reality.",
+        "game_example": "Legendary hero respected across both worlds.",
+        "title_ru": "Властелин двух миров"
+      },
+      {
+        "stage": 17,
+        "phase": "Return",
+        "title": "Freedom to Live",
+        "summary": "Conquering fear of death; living fully in the present moment.",
+        "game_example": "Peace restored after final resolution.",
+        "title_ru": "Свобода жить"
+      }
+    ],
+    "name_ru": "Мономиф Кэмпбелла (17 стадий)"
+  },
+  "harmon": {
+    "name": "Dan Harmon's Story Circle (8 Steps)",
+    "source": "Dan Harmon — Channel 101 Story Structure",
+    "steps": [
+      {
+        "step": 1,
+        "title": "YOU",
+        "summary": "Establish protagonist in a zone of comfort.",
+        "game_example": "Opening walk / peaceful hub (KGB #24, #30).",
+        "title_ru": "ТЫ (Зона комфорта)"
+      },
+      {
+        "step": 2,
+        "title": "NEED",
+        "summary": "But they want or need something.",
+        "game_example": "Inciting task / goal revealed (KGB #2, #47).",
+        "title_ru": "ПОТРЕБНОСТЬ (Цель / Желание)"
+      },
+      {
+        "step": 3,
+        "title": "GO",
+        "summary": "They enter an unfamiliar situation.",
+        "game_example": "Cross threshold into new biome/hazard (KGB #17, #25).",
+        "title_ru": "ПУТЬ (Незнакомая ситуация)"
+      },
+      {
+        "step": 4,
+        "title": "SEARCH",
+        "summary": "Adapt to it through trials and exploration.",
+        "game_example": "Puzzles, skirmishes, new tools (KGB #6, #8, #9).",
+        "title_ru": "ПОИСК (Адаптация и испытания)"
+      },
+      {
+        "step": 5,
+        "title": "FIND",
+        "summary": "Get what they wanted (often with a catch).",
+        "game_example": "Acquire key item / win mini-climax (KGB #22, #51).",
+        "title_ru": "НАХОДКА (Получение желаемого)"
+      },
+      {
+        "step": 6,
+        "title": "TAKE",
+        "summary": "Pay a heavy price for it.",
+        "game_example": "Trap, ambush, loss of tool/ally (KGB #11, #26, #27).",
+        "title_ru": "ЦЕНА (Тяжёлая расплата)"
+      },
+      {
+        "step": 7,
+        "title": "RETURN",
+        "summary": "Return to their familiar situation.",
+        "game_example": "Escape sequence / changed backtracking (KGB #5, #31).",
+        "title_ru": "ВОЗВРАЩЕНИЕ (Путь домой)"
+      },
+      {
+        "step": 8,
+        "title": "CHANGE",
+        "summary": "Having fundamentally changed.",
+        "game_example": "Boss defeated, framework reversed (KGB #21, #55).",
+        "title_ru": "ПЕРЕМЕНА (Трансформация)"
+      }
+    ],
+    "name_ru": "Круг историй Дэна Хармона (8 шагов)"
+  },
+  "propp": {
+    "name": "Vladimir Propp's Morphology (31 Functions + 7 Archetypes)",
+    "source": "Vladimir Propp — Morphology of the Folktale (1928)",
+    "cross_ref": "propp_lab",
+    "summary": "Algebraic decomposition of folktales and narrative games into 7 character spheres of action and 31 sequential functions (α + β–W). See the dedicated Propp Lab tab for the full notation parser, 31-function catalog, and 4 split-view worked examples.",
+    "key_concepts": [
+      "Functions stay invariant even when character names and settings change.",
+      "Paired cause-effect functions (γδ, ηθ, DEF, HI, PrRs, MN) drive causal momentum.",
+      "Multi-chapter games chain multiple 'moves' (ходы) connected by reversals or new villainies."
+    ],
+    "name_ru": "Морфология Владимира Проппа (31 функция и 7 архетипов)",
+    "summary_ru": "Алгебраическое разложение волшебных сказок и сюжетных игр на 7 сфер действия персонажей и 31 последовательную функцию (α + β–W). Полный парсер нотации, каталог 31 функции и 4 сплит-разбора доступны во вкладке «Лаборатория Проппа».",
+    "key_concepts_ru": [
+      "Функции остаются инвариантными, даже если имена персонажей и сеттинг меняются.",
+      "Парные причинно-следственные функции (γδ, ηθ, DEF, HI, PrRs, MN) задают импульс сюжета.",
+      "Многоглавные игры сцепляют несколько «ходов» через переломы или новые злодеяния."
+    ]
+  },
+  "borges": {
+    "name": "Borges's Four Cycles",
+    "source": "Jorge Luis Borges — Los cuatro ciclos (The Gold of the Tigers, 1972)",
+    "cycles": [
+      {
+        "id": "besieged_city",
+        "title": "The Besieged City (The Fortress)",
+        "summary": "A walled stronghold defended by doomed heroes and stormed by invaders — inspired by Troy. Both defenders and attackers show nobility.",
+        "examples": [
+          "The Iliad",
+          "Halo: Reach",
+          "Spec Ops / Citadel Defense"
+        ],
+        "title_ru": "Осаждённый город (Крепость)"
+      },
+      {
+        "id": "return_home",
+        "title": "The Return Home",
+        "summary": "A weary traveler struggles across monsters and illusions simply to reach home and reclaim identity — inspired by The Odyssey.",
+        "examples": [
+          "The Odyssey",
+          "HL2:EP1 Exit 17",
+          "Subnautica / Outer Wilds"
+        ],
+        "title_ru": "Возвращение домой"
+      },
+      {
+        "id": "quest",
+        "title": "The Quest",
+        "summary": "Heroes venture into perilous unknown lands seeking a sacred object, knowing the search itself may consume them — Jason & the Golden Fleece.",
+        "examples": [
+          "Jason & the Argonauts",
+          "Shadow of the Colossus",
+          "Dark Souls"
+        ],
+        "title_ru": "Поиск (Квест)"
+      },
+      {
+        "id": "sacrifice_god",
+        "title": "The Sacrifice of a God",
+        "summary": "A divine or exalted figure endures betrayal, death, and cosmic rebirth to redeem or transform the world — Odin, Christ, Attis.",
+        "examples": [
+          "Norse/Christian myth",
+          "Persona 3",
+          "Elden Ring / Bloodborne"
+        ],
+        "title_ru": "Жертва бога"
+      }
+    ],
+    "name_ru": "Четыре цикла Борхеса"
+  },
+  "booker": {
+    "name": "Booker's Seven Basic Plots",
+    "source": "Christopher Booker — The Seven Basic Plots (2004)",
+    "plots": [
+      {
+        "id": "overcoming_monster",
+        "title": "Overcoming the Monster",
+        "arc": "Anticipation -> Dream -> Frustration -> Nightmare -> Miraculous Escape / Slaying.",
+        "game_example": "Resident Evil, Half-Life 1 (Nihilanth), Doom, Monster Hunter.",
+        "title_ru": "Победа над чудовищем"
+      },
+      {
+        "id": "rags_to_riches",
+        "title": "Rags to Riches",
+        "arc": "Initial wretchedness -> Out into the world -> Initial success -> Crisis -> Final triumph.",
+        "game_example": "GTA rags-to-empire arcs, Kingdom Come: Deliverance, RPG zero-to-hero.",
+        "title_ru": "Из грязи в князи"
+      },
+      {
+        "id": "the_quest",
+        "title": "The Quest",
+        "arc": "The Call -> The Journey -> Arrival & Frustration -> Final Ordeals -> The Goal.",
+        "game_example": "The Last of Us, God of War (2018), Zelda: Ocarina of Time.",
+        "title_ru": "Поиск (Квест)"
+      },
+      {
+        "id": "voyage_and_return",
+        "title": "Voyage and Return",
+        "arc": "Fall into strange world -> Fascination -> Shadowing threat -> Thrilling Escape -> Return changed.",
+        "game_example": "Portal, Alice: Madness Returns, HL1 Xen -> Earth, Silent Hill.",
+        "title_ru": "Путешествие и возвращение"
+      },
+      {
+        "id": "rebirth",
+        "title": "Rebirth",
+        "arc": "Hero falls under dark spell/curse -> Threat deepens -> Imprisonment -> Miraculous redemption.",
+        "game_example": "Red Dead Redemption 2, Disco Elysium, God of War Ragnarok.",
+        "title_ru": "Перерождение"
+      },
+      {
+        "id": "comedy",
+        "title": "Comedy",
+        "arc": "Confusion, mistaken identities, and entanglement knot tighter until truth frees everyone.",
+        "game_example": "Monkey Island, Portal 2 (Wheatley/GLaDOS farce), Untitled Goose Game.",
+        "title_ru": "Комедия"
+      },
+      {
+        "id": "tragedy",
+        "title": "Tragedy",
+        "arc": "Anticipation -> Dream -> Frustration -> Nightmare -> Destruction due to fatal flaw.",
+        "game_example": "Max Payne 2, Shadow of the Colossus, Spec Ops: The Line.",
+        "title_ru": "Трагедия"
+      }
+    ],
+    "name_ru": "Семь основных сюжетов Букера"
+  },
+  "vonnegut": {
+    "name": "Kurt Vonnegut's Shapes of Stories (8 Arcs)",
+    "source": "Kurt Vonnegut — Shapes of Stories Lecture",
+    "shapes": [
+      {
+        "id": "man_in_hole",
+        "title": "Man in Hole",
+        "curve": [
+          0.2,
+          0.3,
+          -0.7,
+          -0.5,
+          0.6,
+          0.8
+        ],
+        "summary": "Someone gets into trouble, then gets out of it smarter and better off.",
+        "game_example": "Classic mission-level structure: ambush -> escape -> reward.",
+        "title_ru": "Человек в яме"
+      },
+      {
+        "id": "boy_meets_girl",
+        "title": "Boy Meets Girl",
+        "curve": [
+          0.0,
+          0.7,
+          -0.6,
+          -0.2,
+          0.8,
+          0.9
+        ],
+        "summary": "Finds something wonderful, loses it tragically, then wins it back forever.",
+        "game_example": "Super Mario Bros / Zelda / Ico.",
+        "title_ru": "Парень встречает девушку"
+      },
+      {
+        "id": "from_bad_to_worse",
+        "title": "From Bad to Worse",
+        "curve": [
+          -0.2,
+          -0.4,
+          -0.6,
+          -0.8,
+          -0.95,
+          -1.0
+        ],
+        "summary": "Things start bleak and spiral steadily down with no rescue (Kafka).",
+        "game_example": "Pathologic, Fear & Hunger, Frostpunk worst-case runs.",
+        "title_ru": "От плохого к худшему"
+      },
+      {
+        "id": "which_way_is_up",
+        "title": "Which Way Is Up? (Hamlet)",
+        "curve": [
+          0.0,
+          0.05,
+          -0.05,
+          0.05,
+          -0.05,
+          0.0
+        ],
+        "summary": "Ambiguous reality: impossible to tell good news from bad news in real time.",
+        "game_example": "Signalis, Disco Elysium, Metal Gear Solid 2.",
+        "title_ru": "Где тут верх? (Гамлет)"
+      },
+      {
+        "id": "creation_story",
+        "title": "Creation Story",
+        "curve": [
+          -0.9,
+          -0.5,
+          0.0,
+          0.4,
+          0.7,
+          0.9
+        ],
+        "summary": "World/hero rises step by step from nothingness into richness and power.",
+        "game_example": "Minecraft, Factorio, Civilization early game.",
+        "title_ru": "История сотворения"
+      },
+      {
+        "id": "old_testament",
+        "title": "Old Testament",
+        "curve": [
+          -0.8,
+          -0.2,
+          0.7,
+          0.85,
+          -0.6,
+          -0.9
+        ],
+        "summary": "Steady rise through grace followed by hubris and catastrophic fall.",
+        "game_example": "Spec Ops: The Line, Hotline Miami 2.",
+        "title_ru": "Ветхий Завет"
+      },
+      {
+        "id": "new_testament",
+        "title": "New Testament",
+        "curve": [
+          -0.5,
+          0.3,
+          -0.8,
+          0.2,
+          0.9,
+          1.0
+        ],
+        "summary": "Rises, hits crushing catastrophe, then explodes into transcendent salvation.",
+        "game_example": "Half-Life 2 Episode 2 -> Citadel/White Forest triumph.",
+        "title_ru": "Новый Завет"
+      },
+      {
+        "id": "cinderella",
+        "title": "Cinderella",
+        "curve": [
+          -0.7,
+          -0.6,
+          0.4,
+          0.6,
+          -0.8,
+          1.0
+        ],
+        "summary": "Long misery -> step-by-step rise -> midnight crash -> off-the-charts happiness.",
+        "game_example": "Hades (escape attempts -> climax -> family reunion).",
+        "title_ru": "Золушка"
+      }
+    ],
+    "name_ru": "Формы историй Курта Воннегута (8 дуг)"
+  },
+  "polti": {
+    "name": "Polti's 36 Dramatic Situations",
+    "source": "Georges Polti — The Thirty-Six Dramatic Situations (1895)",
+    "situations": [
+      {
+        "num": 1,
+        "title": "Supplication",
+        "dynamic": "Persecutor threatens Suppliant; Power in authority must decide.",
+        "roles": [
+          "Persecutor",
+          "Suppliant",
+          "Power in Authority"
+        ],
+        "game_example": "Escorting a wounded ally to a skeptical faction leader.",
+        "title_ru": "Мольба"
+      },
+      {
+        "num": 2,
+        "title": "Deliverance",
+        "dynamic": "Unfortunate threatened by Threatener until Deliverer intervenes.",
+        "roles": [
+          "Unfortunate",
+          "Threatener",
+          "Deliverer"
+        ],
+        "game_example": "Vortigaunts rescuing Gordon from G-Man; rescuing Eli in Nova Prospekt.",
+        "title_ru": "Спасение"
+      },
+      {
+        "num": 3,
+        "title": "Crime Pursued by Vengeance",
+        "dynamic": "Avenger hunts Criminal for an unpunished offense.",
+        "roles": [
+          "Avenger",
+          "Criminal"
+        ],
+        "game_example": "Max Payne hunting Horne; Doom Slayer vs Hell.",
+        "title_ru": "Месть за преступление"
+      },
+      {
+        "num": 4,
+        "title": "Vengeance Taken for Kindred upon Kindred",
+        "dynamic": "Guilty relative, avenging relative, and memory of victim collide.",
+        "roles": [
+          "Avenging Relative",
+          "Guilty Relative",
+          "Memory of Victim"
+        ],
+        "game_example": "Legacy of Kain / God of War family blood feuds.",
+        "title_ru": "Месть родных родным"
+      },
+      {
+        "num": 5,
+        "title": "Pursuit",
+        "dynamic": "Fugitive flees Punishment/Pursuer across hostile terrain.",
+        "roles": [
+          "Punishment/Pursuer",
+          "Fugitive"
+        ],
+        "game_example": "Route Kanal airboat escape from Combine choppers.",
+        "title_ru": "Преследование"
+      },
+      {
+        "num": 6,
+        "title": "Disaster",
+        "dynamic": "Vanquished Power falls before Victorious Enemy or Messenger.",
+        "roles": [
+          "Vanquished Power",
+          "Victorious Enemy",
+          "Messenger"
+        ],
+        "game_example": "HL2:EP1 opening in the shattered Citadel; Reach falling.",
+        "title_ru": "Катастрофа (Бедствие)"
+      },
+      {
+        "num": 7,
+        "title": "Falling Prey to Cruelty or Misfortune",
+        "dynamic": "Unfortunate endures tyranny of a cruel Master.",
+        "roles": [
+          "Unfortunate",
+          "Master"
+        ],
+        "game_example": "City 17 citizens under Overwatch; BioShock Rapture.",
+        "title_ru": "Жертва жестокости или несчастья"
+      },
+      {
+        "num": 8,
+        "title": "Revolt",
+        "dynamic": "Conspirator rises up against an oppressive Tyrant.",
+        "roles": [
+          "Tyrant",
+          "Conspirator"
+        ],
+        "game_example": "City 17 Uprising ('Anticitizen One').",
+        "title_ru": "Бунт (Восстание)"
+      },
+      {
+        "num": 9,
+        "title": "Daring Enterprise",
+        "dynamic": "Bold Leader rallies against an Adversary to seize a guarded Object.",
+        "roles": [
+          "Bold Leader",
+          "Object",
+          "Adversary"
+        ],
+        "game_example": "Heist mission (Payday, GTA V, Mass Effect 2 Suicide Mission).",
+        "title_ru": "Дерзкое предприятие"
+      },
+      {
+        "num": 10,
+        "title": "Abduction",
+        "dynamic": "Abductor snatches the Abducted from the Guardian.",
+        "roles": [
+          "Abductor",
+          "Abducted",
+          "Guardian"
+        ],
+        "game_example": "Eli Vance abducted to Nova Prospekt; Ashley abducted in RE4.",
+        "title_ru": "Похищение"
+      },
+      {
+        "num": 11,
+        "title": "The Enigma",
+        "dynamic": "Interrogator poses a deadly riddle or puzzle to the Seeker.",
+        "roles": [
+          "Interrogator",
+          "Seeker",
+          "Problem"
+        ],
+        "game_example": "Portal test chambers; Batman Riddler deadly rooms.",
+        "title_ru": "Загадка"
+      },
+      {
+        "num": 12,
+        "title": "Obtaining",
+        "dynamic": "Solicitor negotiates or forces a concession from an Adversary/Arbitrator.",
+        "roles": [
+          "Solicitor",
+          "Adversary",
+          "Arbitrator"
+        ],
+        "game_example": "Fallout / Deus Ex speech-check negotiations.",
+        "title_ru": "Достижение (Получение)"
+      },
+      {
+        "num": 13,
+        "title": "Enmity of Kindred",
+        "dynamic": "Malevolent and Hatred-driven relatives turn on each other.",
+        "roles": [
+          "Malevolent Relative",
+          "Hated/Reciprocal Relative"
+        ],
+        "game_example": "Dante vs Vergil (Devil May Cry).",
+        "title_ru": "Вражда между близкими"
+      },
+      {
+        "num": 14,
+        "title": "Rivalry of Kindred",
+        "dynamic": "Preferred and Rejected kin compete for the same Object.",
+        "roles": [
+          "Preferred Relative",
+          "Rejected Relative",
+          "Object"
+        ],
+        "game_example": "Two brothers fighting for a throne or inheritance.",
+        "title_ru": "Соперничество близких"
+      },
+      {
+        "num": 15,
+        "title": "Murderous Adultery",
+        "dynamic": "Two conspirators plot against a betrayed spouse.",
+        "roles": [
+          "Two Adulterers",
+          "Betrayed Spouse"
+        ],
+        "game_example": "Noir detective murder mystery cases (L.A. Noire).",
+        "title_ru": "Убийственная измена"
+      },
+      {
+        "num": 16,
+        "title": "Madness",
+        "dynamic": "Madman commits irreversible harm against a Victim.",
+        "roles": [
+          "Madman",
+          "Victim"
+        ],
+        "game_example": "Spec Ops: The Line white-phosphorus breakdown; Dead Space.",
+        "title_ru": "Безумие"
+      },
+      {
+        "num": 17,
+        "title": "Fatal Imprudence",
+        "dynamic": "Imprudent hero's curiosity or hubris unleashes disaster.",
+        "roles": [
+          "Imprudent",
+          "Victim / Lost Object"
+        ],
+        "game_example": "Resonance Cascade in Half-Life 1.",
+        "title_ru": "Роковая неосторожность"
+      },
+      {
+        "num": 18,
+        "title": "Involuntary Crimes of Love",
+        "dynamic": "Lovers discover a hidden taboo or fatal identity too late.",
+        "roles": [
+          "Lover",
+          "Beloved",
+          "Revealer"
+        ],
+        "game_example": "Silent Hill 2 / tragedy reveals.",
+        "title_ru": "Невольное преступление любви"
+      },
+      {
+        "num": 19,
+        "title": "Slaying of a Kinsman Unrecognized",
+        "dynamic": "Slayer kills an unknown enemy who turns out to be kin.",
+        "roles": [
+          "Slayer",
+          "Unrecognized Victim"
+        ],
+        "game_example": "Masked boss duel revealing a missing sibling/mentor.",
+        "title_ru": "Неузнанное убийство родича"
+      },
+      {
+        "num": 20,
+        "title": "Self-Sacrifice for an Ideal",
+        "dynamic": "Hero gives up life, freedom, or safety for a higher cause.",
+        "roles": [
+          "Hero",
+          "Ideal",
+          "Creditor/Person Sacrificed"
+        ],
+        "game_example": "Halo: Reach ('Noble Six'); Eli/Vance sacrifice.",
+        "title_ru": "Самопожертвование ради идеала"
+      },
+      {
+        "num": 21,
+        "title": "Self-Sacrifice for Kindred",
+        "dynamic": "Hero sacrifices self to save a loved one or family.",
+        "roles": [
+          "Hero",
+          "Kinsman",
+          "Creditor"
+        ],
+        "game_example": "Joel's choice / Lee Everett in The Walking Dead.",
+        "title_ru": "Самопожертвование ради близких"
+      },
+      {
+        "num": 22,
+        "title": "All Sacrificed for a Passion",
+        "dynamic": "Lover destroys duty, honor, and world for one obsession.",
+        "roles": [
+          "Lover",
+          "Object of Fatal Passion",
+          "Destroyed Person"
+        ],
+        "game_example": "Shadow of the Colossus — Wander unleashing Dormin.",
+        "title_ru": "Всё принесено в жертву страсти"
+      },
+      {
+        "num": 23,
+        "title": "Necessity of Sacrificing Loved Ones",
+        "dynamic": "Hero must sacrifice someone dear out of tragic duty.",
+        "roles": [
+          "Hero",
+          "Beloved Victim",
+          "Necessity"
+        ],
+        "game_example": "Telltale moral dilemmas; Shadow of the Colossus.",
+        "title_ru": "Необходимость пожертвовать близкими"
+      },
+      {
+        "num": 24,
+        "title": "Rivalry of Superior and Inferior",
+        "dynamic": "Inferior underdog challenges Superior rival for the Object.",
+        "roles": [
+          "Superior Rival",
+          "Inferior Rival",
+          "Object"
+        ],
+        "game_example": "David vs Goliath boss progressions; Sekiro vs Genichiro.",
+        "title_ru": "Соперничество сильного и слабого"
+      },
+      {
+        "num": 25,
+        "title": "Adultery",
+        "dynamic": "Deceived spouse uncovers betrayal between two others.",
+        "roles": [
+          "Deceived Spouse",
+          "Two Adulterers"
+        ],
+        "game_example": "Intrigue/blackmail subquests in Witcher 3 / RPGs.",
+        "title_ru": "Адюльтер (Измена)"
+      },
+      {
+        "num": 26,
+        "title": "Crimes of Love",
+        "dynamic": "Forbidden passion defies social or cosmic law.",
+        "roles": [
+          "Lover",
+          "Beloved"
+        ],
+        "game_example": "Forbidden faction romance questlines.",
+        "title_ru": "Преступления любви"
+      },
+      {
+        "num": 27,
+        "title": "Discovery of the Dishonor of a Loved One",
+        "dynamic": "Discoverer learns a trusted ally committed a terrible crime.",
+        "roles": [
+          "Discoverer",
+          "Guilty One"
+        ],
+        "game_example": "BioShock ('Would you kindly'); Mossman's double-cross.",
+        "title_ru": "Открытие бесчестья любимого"
+      },
+      {
+        "num": 28,
+        "title": "Obstacles to Love",
+        "dynamic": "Two lovers blocked by warring factions or impossible barriers.",
+        "roles": [
+          "Lover",
+          "Beloved",
+          "Obstacle"
+        ],
+        "game_example": "Escorting a separated ally across enemy lines.",
+        "title_ru": "Препятствия любви"
+      },
+      {
+        "num": 29,
+        "title": "An Enemy Loved",
+        "dynamic": "Lover falls for the Enemy hunted by their own kin.",
+        "roles": [
+          "Lover",
+          "Beloved Enemy",
+          "Hater"
+        ],
+        "game_example": "Alliance with a former Combine/alien foe.",
+        "title_ru": "Любовь к врагу"
+      },
+      {
+        "num": 30,
+        "title": "Ambition",
+        "dynamic": "Ambitious schemer destroys Adversary to seize power.",
+        "roles": [
+          "Ambitious Person",
+          "Desired Thing",
+          "Adversary"
+        ],
+        "game_example": "Dr. Breen trading Earth's freedom for Administrator status.",
+        "title_ru": "Амбиция (Честолюбие)"
+      },
+      {
+        "num": 31,
+        "title": "Conflict with a God",
+        "dynamic": "Mortal defies a deity, cosmic force, or fate itself.",
+        "roles": [
+          "Mortal",
+          "Immortal"
+        ],
+        "game_example": "God of War; Kratos vs Olympus; fighting G-Man's plan.",
+        "title_ru": "Борьба с богом"
+      },
+      {
+        "num": 32,
+        "title": "Mistaken Jealousy",
+        "dynamic": "Jealous party misled by Author of Misunderstanding harms innocent.",
+        "roles": [
+          "Jealous One",
+          "Object",
+          "Supposed Accomplice",
+          "Author"
+        ],
+        "game_example": "Faction infighting triggered by forged intel.",
+        "title_ru": "Ошибочная ревность"
+      },
+      {
+        "num": 33,
+        "title": "Erroneous Judgment",
+        "dynamic": "Mistaken judge condemns Innocent due to Deceiver.",
+        "roles": [
+          "Mistaken One",
+          "Victim",
+          "Cause/Author",
+          "True Guilty"
+        ],
+        "game_example": "False-flag framing mission in Dishonored.",
+        "title_ru": "Ошибочный приговор"
+      },
+      {
+        "num": 34,
+        "title": "Remorse",
+        "dynamic": "Culprit haunted by guilt faces Investigator or Victim.",
+        "roles": [
+          "Culprit",
+          "Victim/Sin",
+          "Interrogator"
+        ],
+        "game_example": "Silent Hill 2 James Sunderland; Arthur Morgan redemption.",
+        "title_ru": "Угрызения совести"
+      },
+      {
+        "num": 35,
+        "title": "Recovery of a Lost One",
+        "dynamic": "Seeker finds a long-lost ally or family member.",
+        "roles": [
+          "Seeker",
+          "One Found"
+        ],
+        "game_example": "Reuniting with Alyx, Barney, or Eli.",
+        "title_ru": "Обретение потерянного близкого"
+      },
+      {
+        "num": 36,
+        "title": "Loss of Loved Ones",
+        "dynamic": "Witness watches a loved one slain by a Killer.",
+        "roles": [
+          "Slain Kinsman",
+          "Spectator",
+          "Executioner"
+        ],
+        "game_example": "HL2:EP2 climax in White Forest; Modern Warfare 2 betrayal.",
+        "title_ru": "Потеря любимых"
+      }
+    ],
+    "name_ru": "36 драматических ситуаций Польти"
+  },
+  "aristotle": {
+    "name": "Aristotle's 6 Elements of Tragedy",
+    "source": "Aristotle — Poetics (~335 BCE)",
+    "elements": [
+      {
+        "id": "plot",
+        "title": "Plot (Mythos)",
+        "rank": 1,
+        "summary": "The arrangement of incidents with causal necessity (IF -> BUT -> THEREFORE), reversal (peripeteia), and recognition (anagnorisis).",
+        "game_application": "Causal mission & beat chain where every setback forces the next gameplay choice.",
+        "title_ru": "Фабула / Сюжет (Миф)"
+      },
+      {
+        "id": "character",
+        "title": "Character (Ethos)",
+        "rank": 2,
+        "summary": "Moral purpose revealed through choices under pressure — what the protagonist chooses to pursue or avoid.",
+        "game_application": "Player verbs, companion reactions (Alyx), and meaningful fork decisions.",
+        "title_ru": "Характер (Этос)"
+      },
+      {
+        "id": "thought",
+        "title": "Thought (Dianoia)",
+        "rank": 3,
+        "summary": "The themes, arguments, and worldview expressed by characters and factions.",
+        "game_application": "Breen's transhumanist broadcasts vs Resistance defiance.",
+        "title_ru": "Мысль / Тема (Дианойя)"
+      },
+      {
+        "id": "diction",
+        "title": "Diction / Dialogue (Lexis)",
+        "rank": 4,
+        "summary": "Expression of meaning in crisp, distinct, active speech.",
+        "game_application": "Sharp radio banter and combat callouts without expository bloat.",
+        "title_ru": "Речь / Диалоги (Лексис)"
+      },
+      {
+        "id": "music",
+        "title": "Music / Melody (Melos)",
+        "rank": 5,
+        "summary": "Rhythm, score, and soundscapes amplifying emotional cadence.",
+        "game_application": "Dynamic combat tracks in Big Battles (#20) and eerie ambient cues (#24/#35).",
+        "title_ru": "Музыка / Ритм (Мелос)"
+      },
+      {
+        "id": "spectacle",
+        "title": "Spectacle (Opsis)",
+        "rank": 6,
+        "summary": "Visual staging and theatrical awe — impactful yet subordinate to Plot.",
+        "game_application": "Guitar Solo vistas (#12) and Background Chaos (#49) serving the gameplay beat.",
+        "title_ru": "Зрелищность / Постановка (Опсис)"
+      }
+    ],
+    "name_ru": "6 элементов трагедии Аристотеля"
+  },
+  "save_the_cat": {
+    "name": "Save the Cat! (15 Beats & Rules)",
+    "name_ru": "Спасите котика! (15 битов и правила)",
+    "source": "Blake Snyder — Save the Cat! (2005) + DannyDeTour Story Sambo",
+    "summary": "Blake Snyder's 15-beat screenplay sheet paired with DannyDeTour's Story Sambo craft rules: establish world rules, stakes, and SEEDs within the first 20%, escalate via WHEN..BUT..THEREFORE reversals, and earn every payoff through primal urges and character transformation.",
+    "summary_ru": "15-битная структура Блейка Снайдера в связке с правилами Story Sambo от DannyDeTour: задайте правила мира, ставки и SEED-закладки в первые 20%, нагнетайте через повороты КОГДА..НО..ПОЭТОМУ и окупайте каждый элемент через первобытные мотивы.",
+    "beats": [
+      {
+        "step": 1,
+        "pct": "0–1%",
+        "title": "Opening Image",
+        "title_ru": "Открывающий образ",
+        "summary": "A visual snapshot of the protagonist's flawed 'before' world and tone.",
+        "summary_ru": "Визуальный снимок исходного мира героя, тона и главной проблемы «до».",
+        "game_example": "HL2: G-Man's train arrival into oppressive City 17 (KGB #24, #4)."
+      },
+      {
+        "step": 2,
+        "pct": "5%",
+        "title": "Theme Stated",
+        "title_ru": "Заявление темы",
+        "summary": "Someone states the story's moral question or lesson—before the hero grasps it.",
+        "summary_ru": "Персонаж озвучивает ключевой моральный вопрос, который герой ещё не понимает.",
+        "game_example": "NPC banter or Breen's broadcast posing the game's core dilemma (KGB #2, #32)."
+      },
+      {
+        "step": 3,
+        "pct": "1–10%",
+        "title": "Set-Up",
+        "title_ru": "Завязка (Установка мира)",
+        "summary": "Show the ordinary routine, flaws, allies, and plant early SEEDs ('things that need fixing').",
+        "summary_ru": "Быт героя, изъяны, союзники и закладка ранних SEED (что предстоит исправить).",
+        "game_example": "First 10-20 minutes: Kleiner's Lab / free roam + tutorial mechanics (KGB #30, #1)."
+      },
+      {
+        "step": 4,
+        "pct": "10%",
+        "title": "Catalyst",
+        "title_ru": "Катализатор",
+        "summary": "Inciting disruption that shatters the status quo (teleporter misfire, ambush, distress call).",
+        "summary_ru": "Событие-толчок, разрушающее статус-кво (сбой телепорта, засада, сигнал бедствия).",
+        "game_example": "Teleport fails -> Gordon stranded outside City 17 with Combine alert (KGB #25, #26)."
+      },
+      {
+        "step": 5,
+        "pct": "10–20%",
+        "title": "Debate",
+        "title_ru": "Сомнения (Дебаты)",
+        "summary": "Hero tests options, gathers gear, and asks: 'Can I survive this new quest?'",
+        "summary_ru": "Герой оценивает риски, собирает снаряжение и решает, идти ли вперёд.",
+        "game_example": "Barney hands over the crowbar; first Metrocop skirmish & choices (KGB #15, #47)."
+      },
+      {
+        "step": 6,
+        "pct": "20%",
+        "title": "Break into Two",
+        "title_ru": "Переход ко второму акту",
+        "summary": "Protagonist proactively steps through the threshold into the upside-down Act II world.",
+        "summary_ru": "Герой осознанно пересекает порог и входит в новый мир второго акта.",
+        "game_example": "Entering Route Kanal / leaving the safe hub behind (KGB #5, #17)."
+      },
+      {
+        "step": 7,
+        "pct": "22%",
+        "title": "B Story",
+        "title_ru": "Сюжетная линия B",
+        "summary": "Companion bond, mentor relationship, or thematic subplot carrying the emotional core.",
+        "summary_ru": "Линия напарника, наставника или темы, несущая эмоциональный стержень.",
+        "game_example": "Alyx Vance / Ellie & Joel banter developing trust across combat pauses (KGB #46, #2)."
+      },
+      {
+        "step": 8,
+        "pct": "20–50%",
+        "title": "Fun and Games",
+        "title_ru": "Развлечения и игры (Обещание жанра)",
+        "summary": "Deliver the 'promise of the premise'—signature mechanics, set pieces, and level toys.",
+        "summary_ru": "Реализация обещания концепта: ключевые механики, вау-сцены и эксперименты.",
+        "game_example": "Gravity Gun puzzles, airboat chase, Ravenholm traps (KGB #8, #9, #12, #39)."
+      },
+      {
+        "step": 9,
+        "pct": "50%",
+        "title": "Midpoint",
+        "title_ru": "Мидпойнт (Середина)",
+        "summary": "False victory or false defeat that raises stakes, activates a ticking clock, and locks the goal.",
+        "summary_ru": "Ложная победа или ложное поражение: ставки растут, включается таймер.",
+        "game_example": "Reaching Eli at Black Mesa East only for the Combine raid & abduction (KGB #26, #38)."
+      },
+      {
+        "step": 10,
+        "pct": "50–75%",
+        "title": "Bad Guys Close In",
+        "title_ru": "Плохие парни наступают",
+        "summary": "Antagonists regroup with tougher enemy mixes while internal doubts or ally friction grow.",
+        "summary_ru": "Враги сжимают кольцо новыми комбинациями; растут внутренние трения и дефицит.",
+        "game_example": "Highway 17 gunships, Nova Prospekt turret defenses, dwindling ammo (KGB #16, #28)."
+      },
+      {
+        "step": 11,
+        "pct": "75%",
+        "title": "All Is Lost",
+        "title_ru": "Всё потеряно",
+        "summary": "Total setback, loss of gear/mentor, and 'whiff of death' mirroring the opening problem.",
+        "summary_ru": "Сокрушительный провал, потеря союзника или оружия, «дыхание смерти».",
+        "game_example": "Weapon confiscation / capture in the Citadel or Eli taken away (KGB #11, #27)."
+      },
+      {
+        "step": 12,
+        "pct": "75–80%",
+        "title": "Dark Night of the Soul",
+        "title_ru": "Тёмная ночь души",
+        "summary": "Quiet low point where the hero confronts failure and recalls an earlier SEED/lesson.",
+        "summary_ru": "Тихая точка отчаяния: герой осмысляет провал и находит забытую подсказку (SEED).",
+        "game_example": "Quiet aftermath / realization before the Super Gravity Gun reversal (KGB #33, #24)."
+      },
+      {
+        "step": 13,
+        "pct": "80%",
+        "title": "Break into Three",
+        "title_ru": "Переход к третьему акту",
+        "summary": "A+B stories fuse: a fresh insight or reclaimed tool unlocks the final assault plan.",
+        "summary_ru": "Линии A и B сходятся: новая идея или возвращённый инструмент дают план финала.",
+        "game_example": "Super Gravity Gun empowers Gordon + Resistance uprising converges (KGB #48, #33)."
+      },
+      {
+        "step": 14,
+        "pct": "80–99%",
+        "title": "Finale",
+        "title_ru": "Финал",
+        "summary": "Storm the stronghold using every learned skill, defeat lieutenants, and win the boss clash.",
+        "summary_ru": "Штурм цитадели с проверкой всех навыков, прорыв и финальная битва с боссом.",
+        "game_example": "Citadel ascent, Big Battle, and Dark Fusion Reactor boss confrontation (KGB #20, #21)."
+      },
+      {
+        "step": 15,
+        "pct": "99–100%",
+        "title": "Final Image",
+        "title_ru": "Финальный образ",
+        "summary": "Mirror of the Opening Image proving how irreversibly the hero and world have changed.",
+        "summary_ru": "Зеркало открывающего образа, доказывающее необратимую перемену героя и мира.",
+        "game_example": "Shattered Citadel skyline & G-Man stasis reversal (KGB #55, #4)."
+      }
+    ],
+    "rules": [
+      {
+        "id": "save_the_cat_moment",
+        "title": "Save the Cat Moment",
+        "title_ru": "Момент «Спасите котика»",
+        "summary": "Introduce the protagonist doing one small, empathetic, active deed early so players root for them.",
+        "summary_ru": "Покажите в самом начале небольшой добрый или находчивый поступок героя, чтобы вызвать симпатию.",
+        "game_application": "Give the player an early micro-interaction helping an ally/pet (Alyx & Dog, petting/saving an NPC) before combat.",
+        "game_application_ru": "Дайте игроку раннее микро-взаимодействие: помочь союзнику или спасти слабого до начала боёв."
+      },
+      {
+        "id": "pope_in_the_pool",
+        "title": "Pope in the Pool",
+        "title_ru": "Папа римский в бассейне",
+        "summary": "Hide essential exposition behind entertaining action, visual spectacle, or playful interactivity (Story Sambo: Shrunk).",
+        "summary_ru": "Прячьте обязательную экспозицию за ярким действием или интерактивом, а не в сухих диалогах (Story Sambo).",
+        "game_application": "Deliver briefings while player plays with physics props, rides a moving lift, or explores Kleiner's Lab (KGB #50, #2).",
+        "game_application_ru": "Подавайте брифинг, пока игрок крутит физ-объекты, едет на платформе или исследует лабораторию (КГБ #50, #2)."
+      },
+      {
+        "id": "double_mumbo_jumbo",
+        "title": "Double Mumbo Jumbo",
+        "title_ru": "Двойная чертовщина",
+        "summary": "Audiences accept one impossible premise per story, never two unrelated sci-fi/magic systems stapled together.",
+        "summary_ru": "Зритель верит в одно фантастическое допущение, но отвергает нагромождение противоречивых чудес (Story Sambo).",
+        "game_application": "Anchor new mechanics in one consistent world rule (e.g., Xen crystals + Combine tech), avoiding arbitrary genre-breaking lore.",
+        "game_application_ru": "Связывайте новые механики с одним законом мира, не ломая логику случайной магией."
+      },
+      {
+        "id": "watch_out_glacier",
+        "title": "Watch Out for That Glacier",
+        "title_ru": "Остерегайтесь ледника!",
+        "summary": "A slow, distant threat lacks urgency; make danger visible, immediate, and visibly closing in.",
+        "summary_ru": "Медленная далёкая угроза не пугает; опасность должна быть зримой, близкой и нарастающей.",
+        "game_application": "Pair macro threats with immediate timers, rising hazards, or stalking pursuers (KGB #38, #19).",
+        "game_application_ru": "Подкрепляйте глобальную угрозу таймерами, обрушением пола или прямым преследованием (КГБ #38, #19)."
+      },
+      {
+        "id": "primal_urge",
+        "title": "Primal Urge",
+        "title_ru": "Первобытный инстинкт",
+        "summary": "Ground complex plots in primal motivations: survival, protecting family/allies, home, hunger, or justice.",
+        "summary_ru": "Опирайте сложный сюжет на базовые мотивы: выживание, защита близких, дом, месть, долг.",
+        "game_application": "Even in sci-fi/cyberpunk missions, tie objectives to rescuing an ally (Eli/Alyx) or escaping collapse (KGB #46, #5).",
+        "game_application_ru": "Даже в сложной фантастике сводите задачу к спасению близкого, выживанию или побегу (КГБ #46, #5)."
+      },
+      {
+        "id": "laying_pipe",
+        "title": "Laying Pipe (DannyDeTour SEEDs)",
+        "title_ru": "Прокладка труб (SEED-закладки)",
+        "summary": "Plant setup clues, tools, and payoffs early as casual details (Callback, Unimportant->Essential, New Context).",
+        "summary_ru": "Незаметно закладывайте улики, инструменты и чеховские ружья заранее (3 типа SEED у DannyDeTour).",
+        "game_application": "Show a harmless prop or distant Citadel/Gunship early (KGB #32), then pay it off as a climax tool/arena (KGB #33, #10).",
+        "game_application_ru": "Покажите предмет или врага в начале как деталь фона (КГБ #32) и верните в кульминации (КГБ #33, #10)."
+      },
+      {
+        "id": "covenant_of_arc",
+        "title": "Covenant of the Arc",
+        "title_ru": "Завет арки персонажа",
+        "summary": "Every major character except a fixed-world foil must transform measurably through choices under pressure.",
+        "summary_ru": "Каждый ключевой персонаж должен меняться под давлением выборов, не оставаясь статичным.",
+        "game_application": "Reflect progression in companion dialogue, faction trust, and Prey-to-Predator gameplay mastery (KGB #48, #55).",
+        "game_application_ru": "Отражайте рост героя в репликах напарника и инверсии «Жертва -> Хищник» (КГБ #48, #55)."
+      },
+      {
+        "id": "keep_press_out",
+        "title": "Keep the Press Out",
+        "title_ru": "Не впускайте прессу",
+        "summary": "Keep extraordinary events intimate to the cast; dragging in TV crews or global bureaucracy kills tension.",
+        "summary_ru": "Держите конфликт внутри мира героев; внешняя пресса и глобальная огласка разрушают фокус.",
+        "game_application": "Keep mission radio/UI diegetic and personal (CODEC, Alyx comms) rather than generic news-anchor cutscenes.",
+        "game_application_ru": "Сохраняйте радиосвязь и подачу личной (CODEC, рация напарника), избегая дежурных новостей на экране."
+      }
+    ]
+  },
+  "act_structures": {
+    "name": "3, 4 & 5-Act Story Structures",
+    "name_ru": "3-, 4- и 5-актные структуры сюжета",
+    "source": "Aristotle / Syd Field / Kishotenketsu / Gustav Freytag + DannyDeTour 'From Art to Formula'",
+    "summary": "Comparative macro-skeletons for campaigns and missions: classic 3-Act causal escalation (HL2:EP1 Lowlife), Japanese/Korean 4-Act Kishotenketsu twist-without-forced-conflict (Urban Flight Pt 2 & Valve puzzle loops), and Freytag's 5-Act Pyramid for multi-chapter arcs.",
+    "summary_ru": "Сравнительные макроструктуры для кампаний и миссий: классическая 3-актная эскалация (HL2:EP1 Lowlife), 4-актное Кисётэнкэцу с неожиданным поворотом (Urban Flight ч.2 и пазлы Valve) и 5-актная пирамида Фрейтага для многоглавных сюжетов.",
+    "structures": [
+      {
+        "id": "three_act",
+        "title": "3-Act Structure (Aristotle / Syd Field)",
+        "title_ru": "3-актная структура (Аристотель / Сид Филд)",
+        "summary": "Classical beginning-middle-end causal chain driven by Plot Points and WHEN..BUT..THEREFORE momentum. DannyDeTour's 'From Art to Formula (and back)' breaks HL2:EP1 Chapter 3 (Lowlife) into 21 beats across 3 tight escalating acts inside a single underground sewer.",
+        "summary_ru": "Классическая причинно-следственная цепь «Завязка — Конфронтация — Развязка» на связках КОГДА..НО..ПОЭТОМУ. В статье «From Art to Formula» DannyDeTour разбирает главу Lowlife из HL2:EP1 как плотную 3-актную дугу из 21 бита.",
+        "acts": [
+          "Act I (Setup, 0–25%): Ordinary world, Inciting Incident, Plot Point 1 locks protagonist into the mission. [Lowlife: Train crash #18, mines & vent loop #5, pistol/shotgun + darkness #11/#23]",
+          "Act II (Confrontation, 25–75%): Rising trials, Midpoint complication, All-Is-Lost reversal at Plot Point 2. [Lowlife: Zombine intro #10, barnacle+zombine sandbox #24/#41, car-plugging antlion garage #24/#28]",
+          "Act III (Climax & Resolution, 75–100%): Final plan, maximum test of learned mechanics, aftermath. [Lowlife: Backtracking to elevator breaker #27/#16 -> dark elevator Big Battle #28 -> Citadel collapse cutscene #39]"
+        ],
+        "acts_ru": [
+          "Акт I (Завязка, 0–25%): Мир, толчок, Поворотная точка 1. [Lowlife: крушение поезда #24, мины и вентиляция #7, темнота без света #11/#28]",
+          "Акт II (Конфронтация, 25–75%): Испытания, Мидпойнт, кризис в Поворотной точке 2. [Lowlife: зомбайн #15, барнаклы против зомбайнов #41, гараж с машинами и норами муравьиных львов #20]",
+          "Акт III (Кульминация и финал, 75–100%): Решающий штурм, тест всех навыков, развязка. [Lowlife: бэктрекинг за рубильником лифта #31/#22 -> оборона лифта #20 -> обрушение Цитадели #4]"
+        ],
+        "when_to_use": "Best for focused single-player missions, action campaigns, and tight vertical slices with clear win/lose stakes.",
+        "when_to_use_ru": "Лучше всего подходит для одиночных миссий, экшен-кампаний и вертикальных срезов с чёткой целью.",
+        "game_application": "HL2:EP1 Lowlife proves even reused sewer assets stay gripping when structured as 3 escalating acts with 'delay the resolution' beats.",
+        "game_application_ru": "HL2:EP1 Lowlife показывает: даже старые ассеты канализации держат напряжение при 3-актном темпе и отсрочке развязки.",
+        "kgb_beat_mapping": "Act I: #24 -> #1 -> #25/#26 -> #7 | Act II: #15/#16 -> #8 -> #17 -> #28 -> #11 | Act III: #31 -> #20 -> #21 -> #4/#55",
+        "kgb_beat_mapping_ru": "Акт I: #24 -> #1 -> #25/#26 -> #7 | Акт II: #15/#16 -> #8 -> #17 -> #28 -> #11 | Акт III: #31 -> #20 -> #21 -> #4/#55"
+      },
+      {
+        "id": "four_act",
+        "title": "4-Act Structure (Kishotenketsu / 4-Step Level Design)",
+        "title_ru": "4-актная структура (Кисётэнкэцу / 4-шаговый левел-дизайн)",
+        "summary": "East Asian 4-part structure (Ki-Sho-Ten-Ketsu) built on juxtaposition and twist rather than forced conflict. DannyDeTour's 'From Art to Formula' cites Kishotenketsu directly in HL2:EP1 Urban Flight Pt 2 ('intro - rising action - twist - final test') and Valve's puzzle twist (elevator rises without you).",
+        "summary_ru": "Восточноазиатская 4-частная структура (Ки-Сё-Тэн-Кэцу), строящаяся на сопоставлении и неожиданном повороте. DannyDeTour прямо ссылается на Кисётэнкэцу в разборе HL2:EP1 Urban Flight ч.2 («вступление — развитие — твист — финальный тест»).",
+        "acts": [
+          "Act 1 — Ki (Introduction): Introduce mechanic/rule in a safe, readable space (Nintendo 4-Step / Valve Tutorial).",
+          "Act 2 — Sho (Development): Repeat and expand the rule with light pressure, enemy mixes, or spatial variations.",
+          "Act 3 — Ten (Twist / Subversion): Introduce an unrelated element or subvert expectations (elevator rises without you; dark corridor becomes arena).",
+          "Act 4 — Ketsu (Resolution / Synthesis): Combine Act 1–2 mastery with the Act 3 twist in one decisive final test."
+        ],
+        "acts_ru": [
+          "Акт 1 — Ки (Введение): Познакомьте игрока с механикой/правилом в безопасной зоне.",
+          "Акт 2 — Сё (Развитие): Повторите и усложните правило (модификаторы, новые враги).",
+          "Акт 3 — Тэн (Поворот / Слом): Неожиданный элемент или субверсия ожидания (лифт уезжает без вас; коридор становится ареной).",
+          "Акт 4 — Кэцу (Развязка / Синтез): Соедините старый навык и поворот из Акта 3 в финальном испытании."
+        ],
+        "when_to_use": "Ideal for puzzle rooms, Zelda/Portal/Mario level progression, mystery chapters, and HL2:EP1's looping chapter cadence.",
+        "when_to_use_ru": "Идеально для головоломок, уровней в духе Portal/Zelda/Mario, детективных глав и циклов уровней HL2:EP1.",
+        "game_application": "Matches DannyDeTour's IRMAS (Intro -> Repetition -> Mixing -> Advancement -> Subversion) and Super Mario 3D World's 4-step level rule.",
+        "game_application_ru": "Совпадает с формулой IRMAS DannyDeTour (Ввод -> Повтор -> Микс -> Развитие -> Субверсия) и 4-шаговым дизайном Mario 3D World.",
+        "kgb_beat_mapping": "Ki: #1/#30 -> Sho: #8/#6/#16 -> Ten: #3/#26/#55/#10 -> Ketsu: #48/#20/#12",
+        "kgb_beat_mapping_ru": "Ки: #1/#30 -> Сё: #8/#6/#16 -> Тэн: #3/#26/#55/#10 -> Кэцу: #48/#20/#12"
+      },
+      {
+        "id": "five_act",
+        "title": "5-Act Structure (Gustav Freytag's Pyramid)",
+        "title_ru": "5-актная структура (Пирамида Густава Фрейтага)",
+        "summary": "Symmetrical dramatic pyramid placing the irreversible turning point at Act 3, followed by escalating consequences in Act 4 and catastrophic or cathartic resolution in Act 5.",
+        "summary_ru": "Симметричная драматическая пирамида с необратимым переломом в Акте 3, нарастанием последствий в Акте 4 и катастрофой или катарсисом в Акте 5.",
+        "acts": [
+          "Act 1 — Exposition: World rules, status quo, inciting force. [HL2:EP1 Ch.1 Undue Alarm]",
+          "Act 2 — Rising Action: Complications multiply, allies/stakes deepen. [HL2:EP1 Ch.2 Direct Intervention]",
+          "Act 3 — Climax / Turning Point: Irreversible midpoint shift / deep descent. [HL2:EP1 Ch.3 Lowlife]",
+          "Act 4 — Falling Action: Repercussions, enemy counterattack, final delay before safety. [HL2:EP1 Ch.4 Urban Flight]",
+          "Act 5 — Denouement / Catastrophe: Ultimate confrontation and transformed world state. [HL2:EP1 Ch.5 Exit 17]"
+        ],
+        "acts_ru": [
+          "Акт 1 — Экспозиция: Законы мира, статус-кво и толчок. [HL2:EP1 Глава 1: Undue Alarm]",
+          "Акт 2 — Нарастание действия: Усложнение задач, союзники и ставки. [HL2:EP1 Глава 2: Direct Intervention]",
+          "Акт 3 — Кульминация / Перелом: Точка невозврата и глубокое испытание. [HL2:EP1 Глава 3: Lowlife]",
+          "Акт 4 — Спад действия (Последствия): Контратака врага, последняя преграда. [HL2:EP1 Глава 4: Urban Flight]",
+          "Акт 5 — Развязка / Катастрофа: Решающая битва и изменённый мир. [HL2:EP1 Глава 5: Exit 17]"
+        ],
+        "when_to_use": "Best for full multi-chapter campaigns, tragedies, RPG main storylines, and 5-act episodic arcs like Half-Life 2: Episode One.",
+        "when_to_use_ru": "Лучше всего для полноценных многоглавных кампаний, трагедий, RPG и 5-актных эпизодов вроде HL2: Episode One.",
+        "game_application": "Maps cleanly to 5-chapter Valve episodes or 5-column Act Matrices in Beat Studio (20–30 gameplay bits per chapter).",
+        "game_application_ru": "Точно ложится на 5-главные эпизоды Valve и 5-актную матрицу в Beat Studio (20–30 геймплейных битов на главу).",
+        "kgb_beat_mapping": "Act 1: #24/#2/#1 -> Act 2: #7/#8/#9/#13 -> Act 3: #21/#11/#55 -> Act 4: #25/#31/#19/#38 -> Act 5: #20/#4/#5",
+        "kgb_beat_mapping_ru": "Акт 1: #24/#2/#1 -> Акт 2: #7/#8/#9/#13 -> Акт 3: #21/#11/#55 -> Акт 4: #25/#31/#19/#38 -> Акт 5: #20/#4/#5"
+      }
+    ]
+  }
+}

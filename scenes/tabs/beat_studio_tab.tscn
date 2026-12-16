@@ -1,0 +1,662 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/tabs/beat_studio_tab.gd" id="1_script"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_green_normal"]
+bg_color = Color(0.117647, 0.494118, 0.270588, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.180392, 0.65098, 0.368627, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+content_margin_left = 16.0
+content_margin_top = 8.0
+content_margin_right = 16.0
+content_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_green_hover"]
+bg_color = Color(0.145098, 0.6, 0.329412, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.25098, 0.780392, 0.45098, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+content_margin_left = 16.0
+content_margin_top = 8.0
+content_margin_right = 16.0
+content_margin_bottom = 8.0
+
+[node name="BeatStudioTab" type="MarginContainer"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 10
+script = ExtResource("1_script")
+
+[node name="RootVBox" type="VBoxContainer" parent="."]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="StageNavRow" type="HBoxContainer" parent="RootVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Stage1Btn" type="Button" parent="RootVBox/StageNavRow"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+button_pressed = true
+text = "1. Beats & Table"
+
+[node name="Stage2Btn" type="Button" parent="RootVBox/StageNavRow"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+text = "2. World, Mission & Macros"
+
+[node name="Stage3Btn" type="Button" parent="RootVBox/StageNavRow"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+text = "3. Review & Write"
+
+[node name="Spacer" type="Control" parent="RootVBox/StageNavRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="StageSummaryLabel" type="Label" parent="RootVBox/StageNavRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "0 beats"
+
+[node name="Stage1Pane" type="VBoxContainer" parent="RootVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 6
+
+[node name="Stage1Split" type="HSplitContainer" parent="RootVBox/Stage1Pane"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="MatrixPane" type="VBoxContainer" parent="RootVBox/Stage1Pane/Stage1Split"]
+custom_minimum_size = Vector2(560, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.74
+theme_override_constants/separation = 6
+
+[node name="MatrixToolbar" type="HFlowContainer" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane"]
+layout_mode = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 4
+
+[node name="ActsLabel" type="Label" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Acts:"
+
+[node name="ActsSpin" type="SpinBox" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(68, 0)
+layout_mode = 2
+min_value = 1.0
+max_value = 5.0
+value = 3.0
+
+[node name="ColsLabel" type="Label" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Cols/Act:"
+
+[node name="ColsSpin" type="SpinBox" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(68, 0)
+layout_mode = 2
+min_value = 1.0
+max_value = 6.0
+value = 3.0
+
+[node name="RowsLabel" type="Label" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Rows:"
+
+[node name="RowsSpin" type="SpinBox" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(68, 0)
+layout_mode = 2
+min_value = 1.0
+max_value = 8.0
+value = 4.0
+
+[node name="ClearMatrixBtn" type="Button" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Clear Table"
+
+[node name="SaveProjectBtn" type="Button" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Save Project"
+
+[node name="MatrixScroll" type="ScrollContainer" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="ActsHBox" type="HBoxContainer" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 26
+
+[node name="BacktrackingPanel" type="PanelContainer" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 125)
+layout_mode = 2
+
+[node name="BacktrackingVBox" type="VBoxContainer" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/BacktrackingPanel"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="BacktrackingHeader" type="Label" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/BacktrackingPanel/BacktrackingVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Backtracking #31 Modifiers (select rules to enforce):"
+
+[node name="BacktrackingScroll" type="ScrollContainer" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/BacktrackingPanel/BacktrackingVBox"]
+custom_minimum_size = Vector2(0, 92)
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="BacktrackingList" type="VBoxContainer" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/BacktrackingPanel/BacktrackingVBox/BacktrackingScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="BankPane" type="PanelContainer" parent="RootVBox/Stage1Pane/Stage1Split"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(260, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.26
+
+[node name="BankVBox" type="VBoxContainer" parent="RootVBox/Stage1Pane/Stage1Split/BankPane"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 6
+
+[node name="BankHeader" type="Label" parent="RootVBox/Stage1Pane/Stage1Split/BankPane/BankVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Saved Generated Beats (Drag to Table)"
+autowrap_mode = 3
+
+[node name="BankToolbar" type="HFlowContainer" parent="RootVBox/Stage1Pane/Stage1Split/BankPane/BankVBox"]
+layout_mode = 2
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 4
+
+[node name="CountLabel" type="Label" parent="RootVBox/Stage1Pane/Stage1Split/BankPane/BankVBox/BankToolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Beats:"
+
+[node name="BeatCountSpin" type="SpinBox" parent="RootVBox/Stage1Pane/Stage1Split/BankPane/BankVBox/BankToolbar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(68, 0)
+layout_mode = 2
+min_value = 1.0
+max_value = 55.0
+value = 6.0
+
+[node name="MergeLabel" type="Label" parent="RootVBox/Stage1Pane/Stage1Split/BankPane/BankVBox/BankToolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Merge%:"
+
+[node name="MergeSpin" type="SpinBox" parent="RootVBox/Stage1Pane/Stage1Split/BankPane/BankVBox/BankToolbar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(74, 0)
+layout_mode = 2
+max_value = 100.0
+step = 5.0
+value = 25.0
+suffix = "%"
+
+[node name="RollBankBtn" type="Button" parent="RootVBox/Stage1Pane/Stage1Split/BankPane/BankVBox/BankToolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Roll to Bank"
+
+[node name="AddBeatBtn" type="Button" parent="RootVBox/Stage1Pane/Stage1Split/BankPane/BankVBox/BankToolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "+1"
+
+[node name="Add5BeatsBtn" type="Button" parent="RootVBox/Stage1Pane/Stage1Split/BankPane/BankVBox/BankToolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "+5"
+
+[node name="ClearBankBtn" type="Button" parent="RootVBox/Stage1Pane/Stage1Split/BankPane/BankVBox/BankToolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Clear Bank"
+
+[node name="BankScroll" type="ScrollContainer" parent="RootVBox/Stage1Pane/Stage1Split/BankPane/BankVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="BankList" type="VBoxContainer" parent="RootVBox/Stage1Pane/Stage1Split/BankPane/BankVBox/BankScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="Stage1Footer" type="HBoxContainer" parent="RootVBox/Stage1Pane"]
+layout_mode = 2
+
+[node name="Spacer" type="Control" parent="RootVBox/Stage1Pane/Stage1Footer"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="ApproveBeatsBtn" type="Button" parent="RootVBox/Stage1Pane/Stage1Footer"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_green_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_green_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_green_normal")
+text = "Approve Beats  →"
+
+[node name="Stage2Pane" type="VBoxContainer" parent="RootVBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="Stage2Scroll" type="ScrollContainer" parent="RootVBox/Stage2Pane"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="Stage2Form" type="VBoxContainer" parent="RootVBox/Stage2Pane/Stage2Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="MacroPanel" type="PanelContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form"]
+layout_mode = 2
+
+[node name="MacroVBox" type="VBoxContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/MacroPanel"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="MacroRow" type="HBoxContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/MacroPanel/MacroVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="MacroLabel" type="Label" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/MacroPanel/MacroVBox/MacroRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Macro Framework:"
+
+[node name="FrameworkOption" type="OptionButton" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/MacroPanel/MacroVBox/MacroRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(200, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+clip_text = true
+fit_to_longest_item = false
+
+[node name="SubtypeLabel" type="Label" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/MacroPanel/MacroVBox/MacroRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Subtype / Variant:"
+
+[node name="SubtypeOption" type="OptionButton" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/MacroPanel/MacroVBox/MacroRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+clip_text = true
+fit_to_longest_item = false
+
+[node name="StrictLoreCheck" type="CheckBox" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/MacroPanel/MacroVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+button_pressed = true
+text = "Iterate strictly on my notes (don't invent unless asked)"
+
+[node name="LoreGrid" type="GridContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 12
+theme_override_constants/v_separation = 8
+columns = 2
+
+[node name="WorldBox" type="VBoxContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="WorldLabel" type="Label" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid/WorldBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "World & Setting"
+
+[node name="WorldEdit" type="TextEdit" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid/WorldBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 96)
+layout_mode = 2
+placeholder_text = "Location, era, atmosphere, rules of the world..."
+wrap_mode = 1
+
+[node name="EnemiesBox" type="VBoxContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="EnemiesLabel" type="Label" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid/EnemiesBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Enemies & Factions"
+
+[node name="EnemiesEdit" type="TextEdit" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid/EnemiesBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 96)
+layout_mode = 2
+placeholder_text = "Antagonists, enemy types, hazards, factions..."
+wrap_mode = 1
+
+[node name="ProtagonistBox" type="VBoxContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="ProtagonistLabel" type="Label" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid/ProtagonistBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Protagonist & Mechanics"
+
+[node name="ProtagonistEdit" type="TextEdit" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid/ProtagonistBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 96)
+layout_mode = 2
+placeholder_text = "Player character, weapons, tools, traversal verbs..."
+wrap_mode = 1
+
+[node name="ToneBox" type="VBoxContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="ToneLabel" type="Label" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid/ToneBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Tone & Constraints"
+
+[node name="ToneEdit" type="TextEdit" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid/ToneBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 96)
+layout_mode = 2
+placeholder_text = "Pacing, genre tone, budget/scope constraints..."
+wrap_mode = 1
+
+[node name="StoryMissionLabel" type="Label" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Existing Story / Mission Draft"
+
+[node name="StoryMissionEdit" type="TextEdit" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 120)
+layout_mode = 2
+size_flags_vertical = 3
+placeholder_text = "Paste existing plot outline, level flow, or Propp formula notes to preserve and iterate on..."
+wrap_mode = 1
+
+[node name="Stage2Footer" type="HBoxContainer" parent="RootVBox/Stage2Pane"]
+layout_mode = 2
+
+[node name="Spacer" type="Control" parent="RootVBox/Stage2Pane/Stage2Footer"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="AcceptWorldBtn" type="Button" parent="RootVBox/Stage2Pane/Stage2Footer"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_green_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_green_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_green_normal")
+text = "Accept World & Macros  →"
+
+[node name="Stage3Pane" type="HSplitContainer" parent="RootVBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="PromptPane" type="VBoxContainer" parent="RootVBox/Stage3Pane"]
+custom_minimum_size = Vector2(400, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.46
+theme_override_constants/separation = 6
+
+[node name="PromptToolbar" type="HBoxContainer" parent="RootVBox/Stage3Pane/PromptPane"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="PromptPreviewLabel" type="Label" parent="RootVBox/Stage3Pane/PromptPane/PromptToolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "AI Prompt Preview (Editable)"
+
+[node name="RebuildPromptBtn" type="Button" parent="RootVBox/Stage3Pane/PromptPane/PromptToolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Rebuild Prompt"
+
+[node name="PromptEdit" type="TextEdit" parent="RootVBox/Stage3Pane/PromptPane"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+placeholder_text = "Prompt assembled from Stage 1 + Stage 2 will appear here..."
+wrap_mode = 1
+
+[node name="PromptFooter" type="HBoxContainer" parent="RootVBox/Stage3Pane/PromptPane"]
+layout_mode = 2
+
+[node name="Spacer" type="Control" parent="RootVBox/Stage3Pane/PromptPane/PromptFooter"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="StartWritingBtn" type="Button" parent="RootVBox/Stage3Pane/PromptPane/PromptFooter"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_styles/normal = SubResource("StyleBoxFlat_green_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_green_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_green_normal")
+text = "Start Writing  →"
+
+[node name="OutputPane" type="VBoxContainer" parent="RootVBox/Stage3Pane"]
+custom_minimum_size = Vector2(420, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.54
+theme_override_constants/separation = 6
+
+[node name="OutputToolbar" type="HBoxContainer" parent="RootVBox/Stage3Pane/OutputPane"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="OutputTitle" type="Label" parent="RootVBox/Stage3Pane/OutputPane/OutputToolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Narrative Output"
+
+[node name="MetricsLabel" type="Label" parent="RootVBox/Stage3Pane/OutputPane/OutputToolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Idle"
+horizontal_alignment = 2
+
+[node name="StopBtn" type="Button" parent="RootVBox/Stage3Pane/OutputPane/OutputToolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+disabled = true
+text = "Stop"
+
+[node name="CopyBtn" type="Button" parent="RootVBox/Stage3Pane/OutputPane/OutputToolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Copy"
+
+[node name="SessionRow" type="HFlowContainer" parent="RootVBox/Stage3Pane/OutputPane"]
+layout_mode = 2
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 4
+
+[node name="SessionNameEdit" type="LineEdit" parent="RootVBox/Stage3Pane/OutputPane/SessionRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(140, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "Session name..."
+
+[node name="SaveSessionBtn" type="Button" parent="RootVBox/Stage3Pane/OutputPane/SessionRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Save Session"
+
+[node name="LoadSessionOption" type="OptionButton" parent="RootVBox/Stage3Pane/OutputPane/SessionRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(130, 0)
+layout_mode = 2
+clip_text = true
+fit_to_longest_item = false
+
+[node name="LoadSessionBtn" type="Button" parent="RootVBox/Stage3Pane/OutputPane/SessionRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Load Session"
+
+[node name="ExportMdBtn" type="Button" parent="RootVBox/Stage3Pane/OutputPane/SessionRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Export .md"
+
+[node name="ExportOnePageGddBtn" type="Button" parent="RootVBox/Stage3Pane/OutputPane/SessionRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Export 1-Page GDD"
+
+[node name="StoryOutput" type="RichTextLabel" parent="RootVBox/Stage3Pane/OutputPane"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+focus_mode = 2
+bbcode_enabled = true
+scroll_following = true
+selection_enabled = true
+
+[node name="StatusLabel" type="Label" parent="RootVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Ready."
+autowrap_mode = 3
+
+[node name="CellEditDialog" type="ConfirmationDialog" parent="."]
+unique_name_in_owner = true
+initial_position = 2
+size = Vector2i(460, 340)
+title = "Edit Beat Slot"
+
+[node name="EditVBox" type="VBoxContainer" parent="CellEditDialog"]
+offset_left = 8.0
+offset_top = 8.0
+offset_right = 452.0
+offset_bottom = 291.0
+theme_override_constants/separation = 8
+
+[node name="CustomTitleLabel" type="Label" parent="CellEditDialog/EditVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Custom Beat Title:"
+
+[node name="CustomTitleEdit" type="LineEdit" parent="CellEditDialog/EditVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+placeholder_text = "Optional custom scene/beat title..."
+
+[node name="OptionalKgbLabel" type="Label" parent="CellEditDialog/EditVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Optional KGB Beat Tags:"
+
+[node name="Slot0Option" type="OptionButton" parent="CellEditDialog/EditVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+clip_text = true
+fit_to_longest_item = false
+
+[node name="Slot1Option" type="OptionButton" parent="CellEditDialog/EditVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+clip_text = true
+fit_to_longest_item = false
+
+[node name="Slot2Option" type="OptionButton" parent="CellEditDialog/EditVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+clip_text = true
+fit_to_longest_item = false
+
+[node name="NotesEdit" type="TextEdit" parent="CellEditDialog/EditVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 80)
+layout_mode = 2
+size_flags_vertical = 3
+placeholder_text = "Notes..."
+wrap_mode = 1

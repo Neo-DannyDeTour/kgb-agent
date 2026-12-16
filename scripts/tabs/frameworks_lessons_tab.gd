@@ -1,0 +1,999 @@
+## Frameworks & Craft tab: Story Frameworks, Craft Lessons, Formalism, Books, and One-Page GDD.
+class_name FrameworksLessonsTab
+extends MarginContainer
+
+## Ordered story framework keys exposed in the Story Frameworks sub-view.
+const FRAMEWORK_DEFS: Array[Dictionary] = [
+	{"id": "campbell", "label": "Campbell's Hero's Journey (17)"},
+	{"id": "harmon", "label": "Dan Harmon Story Circle (8)"},
+	{"id": "propp", "label": "Vladimir Propp Morphology (31)"},
+	{"id": "borges", "label": "Jorge Luis Borges (4 Cycles)"},
+	{"id": "booker", "label": "Christopher Booker (7 Plots)"},
+	{"id": "vonnegut", "label": "Kurt Vonnegut (Shapes of Stories)"},
+	{"id": "polti", "label": "Georges Polti (36 Situations)"},
+	{"id": "aristotle", "label": "Aristotle Poetics (6 Elements)"},
+	{"id": "save_the_cat", "label": "Save the Cat! (15 Beats & Rules)"},
+	{"id": "act_structures", "label": "3, 4 & 5-Act Story Structures"}
+]
+
+## Maximum Book Boulevard cards rendered per page for smooth 60 FPS scrolling.
+const BOOKS_PER_PAGE: int = 36
+
+## Bundled JSON path for the One-Page GDD reference and vertical slice example.
+const ONE_PAGE_GDD_PATH: String = "res://data/one_page_gdd.json"
+
+## Ordered sub-view navigation buttons.
+var _sub_buttons: Array[Button] = []
+
+## Currently selected framework ID in Story Frameworks sub-view.
+var _selected_framework_id: String = "campbell"
+
+## Ordered craft lesson topics displayed in the Craft sub-view.
+var _craft_topics: Array[Dictionary] = []
+
+## Current active source URL in the Craft sub-view.
+var _active_craft_url: String = ""
+
+## Ordered formalist topics displayed in the Russian Formalists sub-view.
+var _formalist_topics: Array[Dictionary] = []
+
+## Filtered Book Boulevard entry dictionaries.
+var _filtered_books: Array[Dictionary] = []
+
+## Current 0-based page index in Book Boulevard.
+var _book_page_idx: int = 0
+
+## Cached decoded cover textures keyed by `cover_path` to avoid re-reading disk.
+var _cover_cache: Dictionary = {}
+
+## Cached parsed contents of `res://data/one_page_gdd.json`.
+var _one_page_gdd_cache: Dictionary = {}
+
+## Sub-view navigation buttons and tab container.
+@onready var _frameworks_sub_btn: Button = %FrameworksSubBtn
+@onready var _craft_sub_btn: Button = %CraftSubBtn
+@onready var _formalists_sub_btn: Button = %FormalistsSubBtn
+@onready var _books_sub_btn: Button = %BooksSubBtn
+@onready var _gdd_sub_btn: Button = %GddSubBtn
+@onready var _sub_view_tabs: TabContainer = %SubViewTabs
+
+## Story Frameworks sub-view controls.
+@onready var _frameworks_list: ItemList = %FrameworksList
+@onready var _framework_title_label: Label = %FrameworkTitleLabel
+@onready var _framework_subtype_option: OptionButton = %FrameworkSubtypeOption
+@onready var _use_in_studio_btn: Button = %UseInStudioBtn
+@onready var _framework_search_edit: LineEdit = %FrameworkSearchEdit
+@onready var _framework_detail_rich: RichTextLabel = %FrameworkDetailRich
+
+## Craft Lessons sub-view controls.
+@onready var _craft_topic_list: ItemList = %CraftTopicList
+@onready var _craft_title_label: Label = %CraftTitleLabel
+@onready var _craft_open_url_btn: Button = %CraftOpenUrlBtn
+@onready var _craft_detail_rich: RichTextLabel = %CraftDetailRich
+
+## Russian Formalists sub-view controls.
+@onready var _formalist_list: ItemList = %FormalistList
+@onready var _formalist_rich: RichTextLabel = %FormalistRich
+
+## Book Boulevard sub-view controls.
+@onready var _book_search_edit: LineEdit = %BookSearchEdit
+@onready var _type_option: OptionButton = %TypeOption
+@onready var _section_option: OptionButton = %SectionOption
+@onready var _status_option: OptionButton = %StatusOption
+@onready var _book_count_label: Label = %BookCountLabel
+@onready var _prev_page_btn: Button = %PrevPageBtn
+@onready var _page_label: Label = %PageLabel
+@onready var _next_page_btn: Button = %NextPageBtn
+@onready var _books_grid: GridContainer = %BooksGrid
+
+## One-Page GDD sub-view controls.
+@onready var _gdd_title_label: Label = %GddTitleLabel
+@onready var _copy_template_btn: Button = %CopyTemplateBtn
+@onready var _export_example_btn: Button = %ExportExampleBtn
+@onready var _gdd_status_label: Label = %GddStatusLabel
+@onready var _gdd_template_rich: RichTextLabel = %GddTemplateRich
+@onready var _gdd_sources_header: Label = %GddSourcesHeader
+@onready var _gdd_sources_list: VBoxContainer = %GddSourcesList
+@onready var _gdd_example_rich: RichTextLabel = %GddExampleRich
+
+
+## Populates all 5 sub-views, connects UI handlers, and disables idle process loops.
+func _ready() -> void:
+	set_process(false)
+	set_physics_process(false)
+	_verify_invariants()
+
+	_sub_buttons = [
+		_frameworks_sub_btn, _craft_sub_btn, _formalists_sub_btn, _books_sub_btn, _gdd_sub_btn
+	]
+	for i: int in range(_sub_buttons.size()):
+		_sub_buttons[i].pressed.connect(_switch_sub_view.bind(i))
+
+	_frameworks_list.item_selected.connect(_display_framework)
+	_framework_search_edit.text_changed.connect(_on_framework_search_changed)
+	_use_in_studio_btn.pressed.connect(_on_use_in_studio_pressed)
+	_craft_topic_list.item_selected.connect(_display_craft_topic)
+	_craft_open_url_btn.pressed.connect(_on_craft_open_url_pressed)
+	_formalist_list.item_selected.connect(_display_formalist_topic)
+	_book_search_edit.text_changed.connect(func(_t: String) -> void: _rebuild_filtered_books())
+	for opt: OptionButton in [_type_option, _section_option, _status_option]:
+		opt.item_selected.connect(func(_i: int) -> void: _rebuild_filtered_books())
+	_prev_page_btn.pressed.connect(_on_page_step.bind(-1))
+	_next_page_btn.pressed.connect(_on_page_step.bind(1))
+	_copy_template_btn.pressed.connect(_on_gdd_action.bind(false))
+	_export_example_btn.pressed.connect(_on_gdd_action.bind(true))
+
+	_populate_frameworks_list()
+	_populate_craft_topics()
+	_populate_formalist_topics()
+	_populate_book_filters()
+	_rebuild_filtered_books()
+	_apply_localization()
+	_render_gdd_view()
+	_switch_sub_view(0)
+	Events.language_changed.connect(_on_language_changed)
+
+
+## Disconnects global [Events] signals when leaving the scene tree.
+func _exit_tree() -> void:
+	if Events.language_changed.is_connected(_on_language_changed):
+		Events.language_changed.disconnect(_on_language_changed)
+
+
+## Verifies required scene node references.
+func _verify_invariants() -> void:
+	for req: Node in [
+		_sub_view_tabs, _frameworks_list, _framework_detail_rich, _craft_topic_list,
+		_craft_detail_rich, _formalist_list, _formalist_rich, _books_grid,
+		_gdd_sub_btn, _gdd_template_rich, _gdd_example_rich, _gdd_sources_list
+	]:
+		assert(req != null)
+
+
+## Switches among Frameworks (0), Craft (1), Formalists (2), Books (3), and GDD (4).
+func _switch_sub_view(index: int) -> void:
+	var clamped: int = clampi(index, 0, _sub_buttons.size() - 1)
+	_sub_view_tabs.current_tab = clamped
+	for i: int in range(_sub_buttons.size()):
+		_sub_buttons[i].set_pressed_no_signal(i == clamped)
+
+
+## Applies localized EN/RU labels across sub-tabs and action controls.
+func _apply_localization() -> void:
+	_frameworks_sub_btn.text = Loc.t("subtab_fw_list")
+	_craft_sub_btn.text = Loc.t("subtab_craft")
+	_formalists_sub_btn.text = Loc.t("subtab_formalism")
+	_books_sub_btn.text = Loc.t("subtab_books")
+	_gdd_sub_btn.text = Loc.t("subtab_gdd")
+	_use_in_studio_btn.text = Loc.t("use_in_studio_btn")
+	_craft_open_url_btn.text = Loc.t("open_source_btn")
+	_framework_search_edit.placeholder_text = Loc.t("framework_search_ph")
+	_book_search_edit.placeholder_text = Loc.t("book_search_ph")
+	_prev_page_btn.text = Loc.t("prev_btn")
+	_next_page_btn.text = Loc.t("next_btn")
+	_copy_template_btn.text = Loc.t("copy_template_btn")
+	_export_example_btn.text = Loc.t("export_example_gdd_btn")
+	var filter_opts: Array[Array] = [
+		[_type_option, "all_types"], [_section_option, "all_sections"], [_status_option, "all_statuses"]
+	]
+	for pair: Array in filter_opts:
+		var opt: OptionButton = pair[0]
+		if opt.item_count > 0:
+			opt.set_item_text(0, Loc.t(str(pair[1])))
+	_gdd_sources_header.text = (
+		"Источники и ссылки (кликните для открытия)" if DataStore.language == "ru"
+		else "Sources & References (click to open)"
+	)
+
+
+## Populates the left-hand list of 10 story frameworks with localized names.
+func _populate_frameworks_list() -> void:
+	var prev_idx: int = 0
+	var selected_arr: PackedInt32Array = _frameworks_list.get_selected_items()
+	if not selected_arr.is_empty():
+		prev_idx = selected_arr[0]
+	_frameworks_list.clear()
+	for fw_def: Dictionary in FRAMEWORK_DEFS:
+		var fw_id: String = str(fw_def.get("id", ""))
+		var fallback_lbl: String = str(fw_def.get("label", ""))
+		var fw_var: Variant = DataStore.frameworks_data.get(fw_id)
+		var display_name: String = fallback_lbl
+		if fw_var is Dictionary:
+			var fw_dict: Dictionary = fw_var
+			display_name = _loc_field(fw_dict, "name", fallback_lbl)
+		_frameworks_list.add_item(display_name)
+	if _frameworks_list.item_count > 0:
+		var target_idx: int = clampi(prev_idx, 0, _frameworks_list.item_count - 1)
+		_frameworks_list.select(target_idx)
+		_display_framework(target_idx)
+
+
+## Displays details, stages/items, and subtype picker for framework index `idx`.
+func _display_framework(idx: int) -> void:
+	if idx < 0 or idx >= FRAMEWORK_DEFS.size():
+		return
+	_selected_framework_id = str(FRAMEWORK_DEFS[idx].get("id", "campbell"))
+	var fw_var: Variant = DataStore.frameworks_data.get(_selected_framework_id)
+	var fw: Dictionary = fw_var if fw_var is Dictionary else {}
+	var fallback_lbl: String = str(FRAMEWORK_DEFS[idx].get("label", ""))
+	var fw_name: String = _loc_field(fw, "name", fallback_lbl)
+	_framework_title_label.text = "%s — %s" % [fw_name, str(fw.get("source", ""))]
+	_use_in_studio_btn.disabled = false
+	_rebuild_framework_subtypes(fw)
+	_render_framework_body(fw)
+
+
+## Populates the subtype dropdown for the active framework in the active language.
+func _rebuild_framework_subtypes(fw: Dictionary) -> void:
+	_framework_subtype_option.clear()
+	_framework_subtype_option.add_item(Loc.t("all_general"), 0)
+	var arr_var: Variant = _get_framework_items_variant(fw, _selected_framework_id)
+	if not (arr_var is Array):
+		return
+	var arr: Array = arr_var
+	var is_ru: bool = (DataStore.language == "ru")
+	for i: int in range(arr.size()):
+		var item_var: Variant = arr[i]
+		if item_var is Dictionary:
+			var d: Dictionary = item_var
+			var title_str: String = _loc_field(d, "title")
+			if d.has("num"):
+				_framework_subtype_option.add_item("#%d %s" % [int(d.get("num", 0)), title_str], i + 1)
+			elif d.has("stage"):
+				var st_lbl: String = "Стадия" if is_ru else "Stage"
+				_framework_subtype_option.add_item(
+					"%s %d: %s" % [st_lbl, int(d.get("stage", 0)), title_str], i + 1
+				)
+			elif d.has("step"):
+				var sp_lbl: String = "Шаг" if is_ru else "Step"
+				_framework_subtype_option.add_item(
+					"%s %d: %s" % [sp_lbl, int(d.get("step", 0)), title_str], i + 1
+				)
+			else:
+				_framework_subtype_option.add_item(title_str, i + 1)
+		elif item_var is String:
+			_framework_subtype_option.add_item(str(item_var), i + 1)
+
+
+## Returns the array key used inside `frameworks.json` for `fw_id`.
+func _get_framework_list_key(fw_id: String) -> String:
+	var key_map: Dictionary = {
+		"campbell": "stages", "harmon": "steps", "propp": "key_concepts", "borges": "cycles",
+		"booker": "plots", "vonnegut": "shapes", "polti": "situations", "aristotle": "elements",
+		"save_the_cat": "beats", "act_structures": "structures"
+	}
+	return str(key_map.get(fw_id, ""))
+
+
+## Returns the primary items array for `fw_id`, preferring `key_concepts_ru` in RU mode.
+func _get_framework_items_variant(fw: Dictionary, fw_id: String) -> Variant:
+	if fw_id == "propp" and DataStore.language == "ru":
+		var ru_var: Variant = fw.get("key_concepts_ru")
+		if ru_var is Array:
+			var ru_arr: Array = ru_var
+			if not ru_arr.is_empty():
+				return ru_arr
+	return fw.get(_get_framework_list_key(fw_id))
+
+
+## Renders filtered entries for the active framework into `_framework_detail_rich`.
+func _render_framework_body(fw: Dictionary) -> void:
+	var query: String = _framework_search_edit.text.strip_edges().to_lower()
+	var lines: Array[String] = []
+	var is_ru: bool = (DataStore.language == "ru")
+	var summary_str: String = _loc_field(fw, "summary")
+	if not summary_str.is_empty():
+		lines.append("[b]%s[/b] %s\n" % ["Обзор:" if is_ru else "Overview:", summary_str])
+	var arr_var: Variant = _get_framework_items_variant(fw, _selected_framework_id)
+	if arr_var is Array:
+		var arr: Array = arr_var
+		for item_var: Variant in arr:
+			if item_var is String:
+				var s: String = str(item_var)
+				if query.is_empty() or s.to_lower().contains(query):
+					lines.append("• %s" % s)
+			elif item_var is Dictionary:
+				var d: Dictionary = item_var
+				var block: String = _format_framework_entry_bbcode(d)
+				if query.is_empty() or block.to_lower().contains(query):
+					lines.append("%s\n" % block)
+	if _selected_framework_id == "save_the_cat":
+		_append_snyder_rules_bbcode(fw, query, is_ru, lines)
+	_framework_detail_rich.text = "\n".join(lines)
+
+
+## Appends Blake Snyder & Story Sambo rules to `lines` when rendering `save_the_cat`.
+func _append_snyder_rules_bbcode(
+	fw: Dictionary, query: String, is_ru: bool, lines: Array[String]
+) -> void:
+	var rules_var: Variant = fw.get("rules")
+	if not (rules_var is Array):
+		return
+	var blocks: Array[String] = []
+	var rules_arr: Array = rules_var
+	for rule_var: Variant in rules_arr:
+		if rule_var is Dictionary:
+			var r_dict: Dictionary = rule_var
+			var block: String = _format_framework_entry_bbcode(r_dict)
+			if query.is_empty() or block.to_lower().contains(query):
+				blocks.append("%s\n" % block)
+	if blocks.is_empty():
+		return
+	var hdr: String = (
+		"Правила Блейка Снайдера и Story Sambo" if is_ru else "Blake Snyder & Story Sambo Rules"
+	)
+	lines.append("[b][color=#E5B567]=== %s ===[/color][/b]\n" % hdr)
+	lines.append_array(blocks)
+
+
+## Formats one framework entry dictionary (including Save the Cat & Act Structures).
+func _format_framework_entry_bbcode(d: Dictionary) -> String:
+	var lines: Array[String] = []
+	var is_ru: bool = (DataStore.language == "ru")
+	var heading: String = _loc_field(d, "title")
+	var st_lbl: String = "Стадия" if is_ru else "Stage"
+	var sp_lbl: String = "Шаг" if is_ru else "Step"
+	if d.has("stage"):
+		heading = "%s %d (%s): %s" % [st_lbl, int(d.get("stage", 0)), str(d.get("phase", "")), heading]
+	elif d.has("step"):
+		var pct: String = str(d.get("pct", "")).strip_edges()
+		var p_txt: String = "" if pct.is_empty() else " [%s]" % pct
+		heading = "%s %d%s: %s" % [sp_lbl, int(d.get("step", 0)), p_txt, heading]
+	elif d.has("num") or d.has("rank"):
+		var n_val: int = int(d.get("num", d.get("rank", 0)))
+		heading = "#%d %s" % [n_val, heading]
+	lines.append("[b][color=#4D8BFF]%s[/color][/b]" % heading)
+
+	for field: String in ["summary", "arc", "dynamic"]:
+		var val: String = _loc_field(d, field)
+		if not val.is_empty():
+			lines.append(val)
+	var acts_var: Variant = d.get("acts_ru") if (is_ru and d.has("acts_ru")) else d.get("acts")
+	if acts_var is Array:
+		lines.append("[color=#E5B567]%s[/color]" % ("Акты:" if is_ru else "Acts Breakdown:"))
+		for act_line: String in _to_str_array(acts_var):
+			lines.append("  • %s" % act_line)
+	var meta_fields: Array[Array] = [
+		["when_to_use", "Когда применять:", "When to Use:", "#9BA3B0"],
+		["game_application", "В играх:", "Game Application:", "#7CD494"],
+		["kgb_beat_mapping", "Биты КГБ:", "KGB Beat Mapping:", "#7CD494"],
+		["game_example", "Пример в игре:", "Game Example:", "#7CD494"]
+	]
+	for spec: Array in meta_fields:
+		var val: String = _loc_field(d, str(spec[0]))
+		if not val.is_empty():
+			var lbl: String = str(spec[1]) if is_ru else str(spec[2])
+			lines.append("[color=%s]%s %s[/color]" % [str(spec[3]), lbl, val])
+	if d.get("roles") is Array:
+		lines.append("[color=#9BA3B0]%s %s[/color]" % [
+			"Роли:" if is_ru else "Roles:", ", ".join(_to_str_array(d.get("roles")))
+		])
+	if d.get("examples") is Array:
+		lines.append("[color=#9BA3B0]%s %s[/color]" % [
+			"Примеры:" if is_ru else "Examples:", ", ".join(_to_str_array(d.get("examples")))
+		])
+	if d.get("curve") is Array:
+		lines.append("[color=#7CD494]%s %s[/color]" % [
+			"Эмоциональная дуга:" if is_ru else "Emotional Curve:",
+			_render_ascii_curve(d.get("curve"))
+		])
+	return "\n".join(lines)
+
+
+## Renders a compact sparkline string for Vonnegut story shape curve arrays.
+func _render_ascii_curve(curve_var: Variant) -> String:
+	if not (curve_var is Array):
+		return ""
+	var bars: Array[String] = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"]
+	var out: Array[String] = []
+	var arr: Array = curve_var
+	for v_var: Variant in arr:
+		var val: float = clampf(float(v_var), -1.0, 1.0)
+		var norm: float = (val + 1.0) * 0.5
+		var idx: int = clampi(int(round(norm * float(bars.size() - 1))), 0, bars.size() - 1)
+		out.append("%s (%.1f)" % [bars[idx], val])
+	return " ".join(out)
+
+
+## Populates the Stranger Things & Literature Craft topic list from `craft_lessons.json`.
+func _populate_craft_topics() -> void:
+	_craft_topic_list.clear()
+	_craft_topics.clear()
+	for pair: Array in [
+		["stranger_things", "stranger_things", "Stranger Things: Storytelling Lessons"],
+		["thesis_on_story_notes", "thesis", "Thesis on Story: Craft & Workflow"]
+	]:
+		var v: Variant = DataStore.craft_lessons.get(str(pair[0]))
+		if v is Dictionary:
+			_craft_topics.append({"kind": str(pair[1]), "data": v})
+			_craft_topic_list.add_item(str(pair[2]))
+	var sites_var: Variant = DataStore.craft_lessons.get("literature_sites")
+	if sites_var is Array:
+		var sites_arr: Array = sites_var
+		for item_var: Variant in sites_arr:
+			if item_var is Dictionary:
+				var d: Dictionary = item_var
+				_craft_topics.append({"kind": "site", "data": d})
+				_craft_topic_list.add_item("[%s] %s" % [str(d.get("site", "Craft")), str(d.get("title", ""))])
+	if _craft_topic_list.item_count > 0:
+		_craft_topic_list.select(0)
+		_display_craft_topic(0)
+
+
+## Renders the selected craft lesson topic into `_craft_detail_rich`.
+func _display_craft_topic(idx: int) -> void:
+	if idx < 0 or idx >= _craft_topics.size():
+		return
+	var topic: Dictionary = _craft_topics[idx]
+	var kind: String = str(topic.get("kind", ""))
+	var d_var: Variant = topic.get("data")
+	var d: Dictionary = d_var if d_var is Dictionary else {}
+	var lines: Array[String] = []
+	_active_craft_url = str(d.get("url", ""))
+	_craft_open_url_btn.disabled = _active_craft_url.is_empty()
+	_craft_open_url_btn.tooltip_text = _active_craft_url
+
+	if kind == "stranger_things":
+		_craft_title_label.text = "%s (%s)" % [
+			str(d.get("title", "Stranger Things")), str(d.get("author", ""))
+		]
+		lines.append("[b]Core Premise:[/b] %s\n" % str(d.get("core_premise", "")))
+		var lessons_var: Variant = d.get("lessons")
+		if lessons_var is Array:
+			var lessons_arr: Array = lessons_var
+			for l_var: Variant in lessons_arr:
+				if l_var is Dictionary:
+					var l: Dictionary = l_var
+					lines.append("[b][color=#4D8BFF]%d. %s[/color][/b]" % [
+						int(l.get("number", 0)), str(l.get("title", ""))
+					])
+					lines.append(str(l.get("summary", "")))
+					for g: String in _to_str_array(l.get("editing_goals")):
+						lines.append("[color=#9BA3B0]  • Goal: %s[/color]" % g)
+					var gdt: String = str(l.get("game_design_takeaway", ""))
+					if not gdt.is_empty():
+						lines.append("[color=#7CD494]  Game Takeaway: %s[/color]" % gdt)
+					lines.append("")
+		var lithub_var: Variant = d.get("lithub_complement")
+		if lithub_var is Dictionary:
+			var lithub_dict: Dictionary = lithub_var
+			lines.append("[b]LitHub Note:[/b] %s" % str(lithub_dict.get("note", "")))
+	elif kind == "thesis":
+		_craft_title_label.text = str(d.get("source_post", "Thesis on Story"))
+		lines.append("[b]Core Workflow:[/b] %s\n" % str(d.get("core_workflow", "")))
+		lines.append("[b]Writing Routine:[/b] %s\n" % str(d.get("writing_routine", "")))
+		_append_formalism_section(
+			lines, "Frameworks & Creators", d.get("referenced_frameworks_and_creators")
+		)
+		_append_formalism_section(lines, "Notes & Quotes", d.get("lynch_quotes"))
+	else:
+		_craft_title_label.text = "%s — %s" % [str(d.get("title", "")), str(d.get("author", ""))]
+		lines.append("[b]Source:[/b] %s (%s)" % [str(d.get("site", "")), str(d.get("xml_reference", ""))])
+		lines.append("[b]Core Idea:[/b] %s\n" % str(d.get("core_idea", "")))
+		var key_var: Variant = d.get("key_lessons")
+		if key_var is Array:
+			var key_arr: Array = key_var
+			for item_var: Variant in key_arr:
+				if item_var is Dictionary:
+					var kl: Dictionary = item_var
+					lines.append("[b][color=#4D8BFF]%s[/color][/b]\n%s\n" % [
+						str(kl.get("name", "")), str(kl.get("detail", ""))
+					])
+				elif item_var is String:
+					lines.append("• %s" % str(item_var))
+	_craft_detail_rich.text = "\n".join(lines)
+
+
+## Populates Russian Formalists & Classics list from `formalism_extract.json` and Shklovsky.
+func _populate_formalist_topics() -> void:
+	_formalist_list.clear()
+	_formalist_topics.clear()
+	var sources: Array[Array] = [
+		[DataStore.formalism_extract, "gogol_overcoat", "formalism",
+			"Eikhenbaum: Как сделана «Шинель» Гоголя"],
+		[DataStore.formalism_extract, "formal_method", "formalism",
+			"Russian Formalism: Theory of the Formal Method"],
+		[DataStore.craft_lessons, "shklovsky_screenwriting", "shklovsky",
+			"Shklovsky: Как писать сценарии (1931)"]
+	]
+	for spec: Array in sources:
+		var store: Dictionary = spec[0]
+		var val: Variant = store.get(str(spec[1]))
+		if val is Dictionary:
+			_formalist_topics.append({"kind": str(spec[2]), "data": val})
+			_formalist_list.add_item(str(spec[3]))
+	if _formalist_list.item_count > 0:
+		_formalist_list.select(0)
+		_display_formalist_topic(0)
+
+
+## Renders the selected Russian Formalist treatise into `_formalist_rich`.
+func _display_formalist_topic(idx: int) -> void:
+	if idx < 0 or idx >= _formalist_topics.size():
+		return
+	var item: Dictionary = _formalist_topics[idx]
+	var kind: String = str(item.get("kind", ""))
+	var d_var: Variant = item.get("data")
+	var d: Dictionary = d_var if d_var is Dictionary else {}
+	var lines: Array[String] = [
+		"[b][color=#4D8BFF]%s[/color][/b]" % str(d.get("title", "")),
+		"[color=#9BA3B0]Author: %s[/color]\n" % str(d.get("author", ""))
+	]
+	if kind == "shklovsky":
+		var note: String = str(d.get("note", ""))
+		if not note.is_empty():
+			lines.append("%s\n" % note)
+		var rules_var: Variant = d.get("rules")
+		if rules_var is Array:
+			var rules_arr: Array = rules_var
+			for r_var: Variant in rules_arr:
+				if r_var is Dictionary:
+					var r: Dictionary = r_var
+					lines.append("[b]%s[/b]" % str(r.get("title", "")))
+					lines.append(str(r.get("principle", "")))
+					for det: String in _to_str_array(r.get("details")):
+						lines.append("  • %s" % det)
+					var gdt: String = str(r.get("game_design_takeaway", ""))
+					if not gdt.is_empty():
+						lines.append("[color=#7CD494]  Game Takeaway: %s[/color]" % gdt)
+					lines.append("")
+		_append_formalism_section(lines, "Table of Contents", d.get("table_of_contents"))
+	else:
+		for pair: Array in [
+			["Core Principles", "core_principles"],
+			["Key Techniques", "key_techniques"],
+			["Game Design Takeaways", "game_design_takeaways"],
+			["Notable Quotes", "notable_quotes"]
+		]:
+			_append_formalism_section(lines, str(pair[0]), d.get(str(pair[1])))
+	_formalist_rich.text = "\n".join(lines)
+
+
+## Appends a formatted bullet list section for Formalist treatises.
+func _append_formalism_section(lines: Array[String], heading: String, arr_var: Variant) -> void:
+	var items: Array[String] = _to_str_array(arr_var)
+	if items.is_empty():
+		return
+	lines.append("[b]%s:[/b]" % heading)
+	for entry: String in items:
+		lines.append("• %s" % entry)
+	lines.append("")
+
+
+## Populates type, section, and link status filter dropdowns for Book Boulevard.
+func _populate_book_filters() -> void:
+	var specs: Array[Array] = [
+		[_type_option, "all_types", "entry_type", {}],
+		[_section_option, "all_sections", "section", {}],
+		[_status_option, "all_statuses", "link_status", {}]
+	]
+	for spec: Array in specs:
+		var opt: OptionButton = spec[0]
+		opt.clear()
+		opt.add_item(Loc.t(str(spec[1])), 0)
+		opt.set_item_metadata(0, "")
+	var entries_var: Variant = DataStore.book_boulevard.get("entries")
+	if entries_var is Array:
+		var entries_arr: Array = entries_var
+		for item_var: Variant in entries_arr:
+			if item_var is Dictionary:
+				var d: Dictionary = item_var
+				for spec: Array in specs:
+					var val: String = str(d.get(str(spec[2]), "")).strip_edges()
+					if not val.is_empty():
+						var seen: Dictionary = spec[3]
+						seen[val] = true
+	for spec: Array in specs:
+		var opt: OptionButton = spec[0]
+		var seen: Dictionary = spec[3]
+		_fill_sorted_filter_option(opt, seen.keys())
+
+
+## Populates an OptionButton with sorted unique string keys starting at index 1.
+func _fill_sorted_filter_option(opt: OptionButton, raw_keys: Array) -> void:
+	var keys: Array[String] = _to_str_array(raw_keys)
+	keys.sort()
+	for i: int in range(keys.size()):
+		opt.add_item(keys[i], i + 1)
+		opt.set_item_metadata(i + 1, keys[i])
+
+
+## Filters Book Boulevard entries and resets to page 0.
+func _rebuild_filtered_books() -> void:
+	_filtered_books.clear()
+	_book_page_idx = 0
+	var query: String = _book_search_edit.text.strip_edges().to_lower()
+	var filters: Array[Array] = [
+		["entry_type", _selected_metadata(_type_option)],
+		["section", _selected_metadata(_section_option)],
+		["link_status", _selected_metadata(_status_option)]
+	]
+	var entries_var: Variant = DataStore.book_boulevard.get("entries")
+	if entries_var is Array:
+		var entries_arr: Array = entries_var
+		for item_var: Variant in entries_arr:
+			if not (item_var is Dictionary):
+				continue
+			var d: Dictionary = item_var
+			var matched: bool = true
+			for f_pair: Array in filters:
+				var f_val: String = str(f_pair[1])
+				if not f_val.is_empty() and str(d.get(str(f_pair[0]), "")) != f_val:
+					matched = false
+					break
+			if not matched:
+				continue
+			if not query.is_empty():
+				var hay: String = ("%s %s %s %s" % [
+					str(d.get("title", "")), str(d.get("author", "")),
+					str(d.get("section", "")), str(d.get("notes", ""))
+				]).to_lower()
+				if not hay.contains(query):
+					continue
+			_filtered_books.append(d)
+	_render_books_page()
+
+
+## Renders the current page of Book Boulevard cards into `_books_grid`.
+func _render_books_page() -> void:
+	for child: Node in _books_grid.get_children():
+		child.queue_free()
+	var total: int = _filtered_books.size()
+	var total_pages: int = maxi(1, ceili(float(total) / float(BOOKS_PER_PAGE)))
+	_book_page_idx = clampi(_book_page_idx, 0, total_pages - 1)
+	_prev_page_btn.disabled = (_book_page_idx <= 0)
+	_next_page_btn.disabled = (_book_page_idx >= total_pages - 1)
+	_page_label.text = Loc.t("page_fmt") % [_book_page_idx + 1, total_pages]
+	_book_count_label.text = Loc.t("matching_entries_fmt") % total
+	var start_i: int = _book_page_idx * BOOKS_PER_PAGE
+	var end_i: int = mini(start_i + BOOKS_PER_PAGE, total)
+	for i: int in range(start_i, end_i):
+		_books_grid.add_child(_create_book_card(_filtered_books[i]))
+
+
+## Creates one Book Boulevard card with cached cover image or dark typographic cover fallback.
+func _create_book_card(entry: Dictionary) -> PanelContainer:
+	var card: PanelContainer = PanelContainer.new()
+	card.custom_minimum_size = Vector2(200, 300)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var vbox: VBoxContainer = VBoxContainer.new()
+	vbox.add_theme_constant_override(&"separation", 6)
+	card.add_child(vbox)
+
+	var title_str: String = str(entry.get("title", "Untitled"))
+	var author_str: String = str(entry.get("author", ""))
+	var cover_tex: Texture2D = _load_cover_texture(str(entry.get("cover_path", "")).strip_edges())
+	if cover_tex != null:
+		var tex_rect: TextureRect = TextureRect.new()
+		tex_rect.custom_minimum_size = Vector2(0, 150)
+		tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tex_rect.texture = cover_tex
+		vbox.add_child(tex_rect)
+	else:
+		var typo_panel: PanelContainer = PanelContainer.new()
+		typo_panel.custom_minimum_size = Vector2(0, 150)
+		var typo_box: VBoxContainer = VBoxContainer.new()
+		typo_box.alignment = BoxContainer.ALIGNMENT_CENTER
+		typo_panel.add_child(typo_box)
+		var entry_type: String = str(entry.get("entry_type", "book")).to_upper()
+		typo_box.add_child(_make_label(
+			"[%s]" % entry_type, false, 0, HORIZONTAL_ALIGNMENT_CENTER, Color(0.45, 0.70, 1.0, 1.0)
+		))
+		typo_box.add_child(_make_label(title_str, true, 3, HORIZONTAL_ALIGNMENT_CENTER))
+		if not author_str.is_empty():
+			typo_box.add_child(_make_label(
+				author_str, false, 0, HORIZONTAL_ALIGNMENT_CENTER, Color(0.65, 0.70, 0.78, 1.0)
+			))
+		vbox.add_child(typo_panel)
+
+	vbox.add_child(_make_label(title_str, true, 2))
+	var sec_str: String = str(entry.get("section", ""))
+	var meta_text: String = sec_str if author_str.is_empty() else "%s • %s" % [author_str, sec_str]
+	vbox.add_child(_make_label(
+		meta_text, true, 2, HORIZONTAL_ALIGNMENT_LEFT, Color(0.65, 0.70, 0.78, 1.0)
+	))
+
+	var spacer: Control = Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vbox.add_child(spacer)
+
+	var footer_row: HBoxContainer = HBoxContainer.new()
+	footer_row.add_theme_constant_override(&"separation", 6)
+	vbox.add_child(footer_row)
+	var link_status: String = str(entry.get("link_status", "unknown"))
+	var status_lbl: Label = _make_label(
+		link_status.to_upper(), false, 0, HORIZONTAL_ALIGNMENT_LEFT, _status_badge_color(link_status)
+	)
+	status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	footer_row.add_child(status_lbl)
+	footer_row.add_child(_make_open_btn(str(entry.get("url", "")).strip_edges()))
+	return card
+
+
+## Renders the One-Page GDD sub-view: 8 template sections, clickable source links, and example.
+func _render_gdd_view() -> void:
+	var gdd: Dictionary = _get_one_page_gdd_data()
+	var is_ru: bool = (DataStore.language == "ru")
+	if gdd.is_empty():
+		_gdd_title_label.text = Loc.t("subtab_gdd")
+		_gdd_template_rich.text = "No One-Page GDD data loaded."
+		_gdd_example_rich.text = ""
+		return
+	_gdd_title_label.text = _loc_pair(gdd, "title_en", "title_ru", Loc.t("subtab_gdd"))
+	var tmpl_lines: Array[String] = []
+	var intro_text: String = _loc_pair(gdd, "intro_en", "intro_ru")
+	if not intro_text.is_empty():
+		tmpl_lines.append("%s\n" % intro_text)
+	var tmpl_hdr: String = (
+		"Шаблон одностраничного GDD (8 разделов)" if is_ru else "One-Page GDD Template (8 Sections)"
+	)
+	tmpl_lines.append("[b][color=#E5B567]=== %s ===[/color][/b]\n" % tmpl_hdr)
+	tmpl_lines.append_array(_format_gdd_sections(gdd.get("template_sections"), "guidance", false))
+	_gdd_template_rich.text = "\n".join(tmpl_lines)
+
+	for child: Node in _gdd_sources_list.get_children():
+		child.queue_free()
+	var refs_var: Variant = gdd.get("source_refs")
+	if refs_var is Array:
+		var refs_arr: Array = refs_var
+		for ref_var: Variant in refs_arr:
+			if ref_var is Dictionary:
+				_gdd_sources_list.add_child(_create_gdd_source_row(ref_var))
+
+	var ex_lines: Array[String] = []
+	var ex_var: Variant = gdd.get("filled_example")
+	if ex_var is Dictionary:
+		var ex: Dictionary = ex_var
+		var ex_badge: String = (
+			"ЗАПОЛНЕННЫЙ ПРИМЕР (ВЕРТИКАЛЬНЫЙ СРЕЗ)" if is_ru else "FILLED EXAMPLE (VERTICAL SLICE)"
+		)
+		ex_lines.append("[b][color=#7CD494]%s[/color][/b]" % ex_badge)
+		ex_lines.append("[b][color=#4D8BFF]%s[/color][/b]" % _loc_pair(ex, "title_en", "title_ru"))
+		var logline: String = _loc_pair(ex, "logline_en", "logline_ru")
+		if not logline.is_empty():
+			ex_lines.append("[b]%s[/b] %s\n" % ["Логлайн:" if is_ru else "Logline:", logline])
+		ex_lines.append_array(_format_gdd_sections(ex.get("sections"), "body", false))
+	_gdd_example_rich.text = "\n".join(ex_lines)
+
+
+## Creates one clickable source link row for the One-Page GDD sub-view.
+func _create_gdd_source_row(ref_dict: Dictionary) -> PanelContainer:
+	var row_panel: PanelContainer = PanelContainer.new()
+	row_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var hbox: HBoxContainer = HBoxContainer.new()
+	hbox.add_theme_constant_override(&"separation", 8)
+	row_panel.add_child(hbox)
+	var text_col: VBoxContainer = VBoxContainer.new()
+	text_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hbox.add_child(text_col)
+	text_col.add_child(_make_label(str(ref_dict.get("title", "")), true))
+	var note_str: String = _loc_pair(ref_dict, "note_en", "note_ru")
+	if not note_str.is_empty():
+		text_col.add_child(_make_label(
+			note_str, true, 0, HORIZONTAL_ALIGNMENT_LEFT, Color(0.68, 0.72, 0.80, 1.0)
+		))
+	hbox.add_child(_make_open_btn(str(ref_dict.get("url", "")).strip_edges()))
+	return row_panel
+
+
+## Returns parsed One-Page GDD dictionary from [DataStore] or `res://data/one_page_gdd.json`.
+func _get_one_page_gdd_data() -> Dictionary:
+	if _one_page_gdd_cache.is_empty():
+		var ds_val: Variant = DataStore.get("one_page_gdd_data")
+		if ds_val is Dictionary:
+			var ds_dict: Dictionary = ds_val
+			if not ds_dict.is_empty():
+				_one_page_gdd_cache = ds_dict
+		if _one_page_gdd_cache.is_empty() and FileAccess.file_exists(ONE_PAGE_GDD_PATH):
+			var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(ONE_PAGE_GDD_PATH))
+			if parsed is Dictionary:
+				_one_page_gdd_cache = parsed
+	return _one_page_gdd_cache
+
+
+## Builds a Markdown string for either the 8-section template or the filled vertical slice example.
+func _build_gdd_markdown(include_example: bool) -> String:
+	var gdd: Dictionary = _get_one_page_gdd_data()
+	if gdd.is_empty():
+		return ""
+	var lines: Array[String] = []
+	if not include_example:
+		lines.append("# %s\n" % _loc_pair(gdd, "title_en", "title_ru"))
+		lines.append("%s\n" % _loc_pair(gdd, "intro_en", "intro_ru"))
+		lines.append_array(_format_gdd_sections(gdd.get("template_sections"), "guidance", true))
+		return "\n".join(lines)
+	var ex_var: Variant = gdd.get("filled_example")
+	var ex: Dictionary = ex_var if ex_var is Dictionary else {}
+	lines.append("# %s\n" % _loc_pair(ex, "title_en", "title_ru"))
+	lines.append("**Logline:** %s\n" % _loc_pair(ex, "logline_en", "logline_ru"))
+	lines.append_array(_format_gdd_sections(ex.get("sections"), "body", true))
+	return "\n".join(lines)
+
+
+## Formats GDD section arrays as BBCode or Markdown lines.
+func _format_gdd_sections(arr_var: Variant, prefix: String, as_markdown: bool) -> Array[String]:
+	var out: Array[String] = []
+	if not (arr_var is Array):
+		return out
+	var arr: Array = arr_var
+	for item_var: Variant in arr:
+		if item_var is Dictionary:
+			var sec: Dictionary = item_var
+			var title_str: String = _loc_pair(sec, "title_en", "title_ru")
+			var body_str: String = _loc_pair(sec, "%s_en" % prefix, "%s_ru" % prefix)
+			if as_markdown:
+				out.append("## %s" % title_str)
+				out.append(("> %s\n" if prefix == "guidance" else "%s\n") % body_str)
+			else:
+				out.append("[b][color=#4D8BFF]%s[/color][/b]" % title_str)
+				out.append("%s\n" % body_str)
+	return out
+
+
+## Creates a configured Label node for Book Boulevard cards and GDD source rows.
+func _make_label(
+	text_str: String,
+	wrap: bool = false,
+	max_lines: int = 0,
+	align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT,
+	tint: Color = Color.WHITE
+) -> Label:
+	var lbl: Label = Label.new()
+	lbl.text = text_str
+	lbl.horizontal_alignment = align
+	if tint != Color.WHITE:
+		lbl.modulate = tint
+	if wrap:
+		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if max_lines > 0:
+		lbl.max_lines_visible = max_lines
+	return lbl
+
+
+## Creates a localized Open URL button wired to `OS.shell_open`.
+func _make_open_btn(url_str: String) -> Button:
+	var btn: Button = Button.new()
+	btn.text = Loc.t("open_link_btn")
+	btn.disabled = url_str.is_empty()
+	btn.tooltip_text = url_str
+	btn.pressed.connect(func() -> void: OS.shell_open(url_str))
+	return btn
+
+
+## Loads and caches a book cover texture from packed resources or disk if valid.
+func _load_cover_texture(cover_path: String) -> Texture2D:
+	if cover_path.is_empty():
+		return null
+	if _cover_cache.has(cover_path):
+		var cached: Variant = _cover_cache[cover_path]
+		return cached if cached is Texture2D else null
+	if ResourceLoader.exists(cover_path):
+		var res: Resource = ResourceLoader.load(cover_path)
+		if res is Texture2D:
+			_cover_cache[cover_path] = res
+			return res
+	var img: Image = Image.new()
+	var loaded: bool = false
+	if FileAccess.file_exists(cover_path):
+		var bytes: PackedByteArray = FileAccess.get_file_as_bytes(cover_path)
+		if not bytes.is_empty():
+			var ext: String = cover_path.get_extension().to_lower()
+			var err: Error = (
+				img.load_jpg_from_buffer(bytes) if (ext == "jpg" or ext == "jpeg")
+				else (img.load_png_from_buffer(bytes) if ext == "png"
+				else (img.load_webp_from_buffer(bytes) if ext == "webp" else ERR_UNAVAILABLE))
+			)
+			loaded = (err == OK and not img.is_empty())
+	if not loaded:
+		var abs_path: String = ProjectSettings.globalize_path(cover_path)
+		if FileAccess.file_exists(abs_path):
+			img = Image.load_from_file(abs_path)
+			loaded = (img != null and not img.is_empty())
+	var tex: ImageTexture = ImageTexture.create_from_image(img) if loaded else null
+	_cover_cache[cover_path] = tex
+	return tex
+
+
+## Returns a status badge color for Book Boulevard link verification statuses.
+func _status_badge_color(link_status: String) -> Color:
+	match link_status:
+		"verified", "repaired":
+			return Color(0.42, 0.86, 0.56, 1.0)
+		"archived", "bot_blocked", "amazon_blocked":
+			return Color(0.95, 0.72, 0.30, 1.0)
+		"unreachable", "dead", "error":
+			return Color(0.92, 0.42, 0.42, 1.0)
+	return Color(0.62, 0.66, 0.74, 1.0)
+
+
+## Returns localized `<field>_ru` when Russian is active and present, else `<field>`.
+func _loc_field(dict: Dictionary, base_key: String, fallback: String = "") -> String:
+	return _loc_pair(dict, base_key, "%s_ru" % base_key, fallback)
+
+
+## Returns localized text from explicit EN and RU keys in a dictionary.
+func _loc_pair(
+	dict: Dictionary, en_key: String, ru_key: String, fallback: String = ""
+) -> String:
+	if DataStore.language == "ru":
+		var ru_val: String = str(dict.get(ru_key, "")).strip_edges()
+		if not ru_val.is_empty():
+			return ru_val
+	var en_val: String = str(dict.get(en_key, "")).strip_edges()
+	return en_val if not en_val.is_empty() else fallback
+
+
+## Returns metadata string for the selected item of an OptionButton.
+func _selected_metadata(opt: OptionButton) -> String:
+	return "" if opt.selected < 0 else str(opt.get_item_metadata(opt.selected))
+
+
+## Converts a Variant array into a typed array of strings.
+func _to_str_array(arr_var: Variant) -> Array[String]:
+	var out: Array[String] = []
+	if arr_var is Array:
+		var arr: Array = arr_var
+		for item: Variant in arr:
+			out.append(str(item))
+	return out
+
+
+## Re-filters active framework text when search changes.
+func _on_framework_search_changed(_new_text: String) -> void:
+	var fw_var: Variant = DataStore.frameworks_data.get(_selected_framework_id)
+	var fw: Dictionary = fw_var if fw_var is Dictionary else {}
+	_render_framework_body(fw)
+
+
+## Emits selected framework and subtype to Beat Studio.
+func _on_use_in_studio_pressed() -> void:
+	var subtype_str: String = ""
+	if _framework_subtype_option.selected > 0:
+		subtype_str = _framework_subtype_option.get_item_text(_framework_subtype_option.selected)
+	Events.use_framework_in_studio.emit(_selected_framework_id, subtype_str)
+
+
+## Opens active craft article URL in default browser.
+func _on_craft_open_url_pressed() -> void:
+	if not _active_craft_url.is_empty():
+		OS.shell_open(_active_craft_url)
+
+
+## Navigates Book Boulevard pages by `delta` (`-1` or `+1`).
+func _on_page_step(delta: int) -> void:
+	var next_idx: int = _book_page_idx + delta
+	if next_idx >= 0:
+		_book_page_idx = next_idx
+		_render_books_page()
+
+
+## Copies the One-Page GDD template (`export_example = false`) or exports the example `.md`.
+func _on_gdd_action(export_example: bool) -> void:
+	var md: String = _build_gdd_markdown(export_example)
+	if md.is_empty():
+		return
+	var is_ru: bool = (DataStore.language == "ru")
+	if not export_example:
+		DisplayServer.clipboard_set(md)
+		_gdd_status_label.text = (
+			"Шаблон One-Page GDD скопирован в буфер обмена." if is_ru
+			else "One-Page GDD template copied to clipboard."
+		)
+	else:
+		var saved_path: String = DataStore.export_markdown("one_page_gdd_example", md)
+		if saved_path.is_empty():
+			_gdd_status_label.text = (
+				"Ошибка экспорта файла .md." if is_ru else "Failed to export .md file."
+			)
+		else:
+			_gdd_status_label.text = ("Экспортировано: %s" if is_ru else "Exported: %s") % saved_path
+	_gdd_status_label.visible = true
+
+
+## Refreshes localized UI labels, framework names/subtypes, books, and GDD view on language toggle.
+func _on_language_changed(_lang_code: String) -> void:
+	_apply_localization()
+	_populate_frameworks_list()
+	_render_books_page()
+	_render_gdd_view()

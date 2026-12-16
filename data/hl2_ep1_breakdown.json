@@ -1,0 +1,1506 @@
+{
+  "video_id": "hl2_ep1",
+  "title": "HALF-LIFE 2: Episode 1 | REMASTERED + MMOD - Full Walkthrough",
+  "author": "Bolloxed",
+  "url": "https://www.youtube.com/watch?v=MgitaUVTLO0",
+  "local_filename": "hl2_ep1_full.mp4",
+  "source_post": {
+    "index": 431,
+    "title": "Доказательство работы КГБ",
+    "link": "https://dannydetour.wordpress.com/2026/01/14/%d0%b4%d0%be%d0%ba%d0%b0%d0%b7%d0%b0%d1%82%d0%b5%d0%bb%d1%8c%d1%81%d1%82%d0%b2%d0%be-%d1%80%d0%b0%d0%b1%d0%be%d1%82%d1%8b-%d0%ba%d0%b3%d0%b1/"
+  },
+  "duration_sec": 6986,
+  "entries": [
+    {
+      "id": "ep1_001",
+      "time_sec": 0,
+      "time_str": "0:00",
+      "end_sec": 115,
+      "beat_ids": [
+        4
+      ],
+      "label": "катсцена",
+      "notes": "Последние моменты HL2. Появление вортигонтов. Gman недоволен",
+      "chapter": "Chapter 1: Undue Alarm"
+    },
+    {
+      "id": "ep1_002",
+      "time_sec": 115,
+      "time_str": "1:55",
+      "end_sec": 138,
+      "beat_ids": [
+        24
+      ],
+      "label": "настроение",
+      "notes": "Разрушенная цитадель. Все в труху",
+      "chapter": "Chapter 1: Undue Alarm"
+    },
+    {
+      "id": "ep1_003",
+      "time_sec": 138,
+      "time_str": "2:18",
+      "end_sec": 165,
+      "beat_ids": [
+        15
+      ],
+      "label": "новое оружие",
+      "notes": "Gravity Gun",
+      "chapter": "Chapter 1: Undue Alarm"
+    },
+    {
+      "id": "ep1_004",
+      "time_sec": 165,
+      "time_str": "2:45",
+      "end_sec": 180,
+      "beat_ids": [
+        2
+      ],
+      "label": "сюжет",
+      "notes": "Пересказ конца HL2",
+      "chapter": "Chapter 1: Undue Alarm"
+    },
+    {
+      "id": "ep1_005",
+      "time_sec": 180,
+      "time_str": "3:00",
+      "end_sec": 205,
+      "beat_ids": [
+        1
+      ],
+      "label": "туториал",
+      "notes": "Как пользоваться гравипушкой",
+      "chapter": "Chapter 1: Undue Alarm"
+    },
+    {
+      "id": "ep1_006",
+      "time_sec": 205,
+      "time_str": "3:25",
+      "end_sec": 350,
+      "beat_ids": [
+        47
+      ],
+      "label": "задача",
+      "notes": "Нам надо стабилизировать ядро цитадели",
+      "chapter": "Chapter 1: Undue Alarm"
+    },
+    {
+      "id": "ep1_007",
+      "time_sec": 350,
+      "time_str": "5:50",
+      "end_sec": 395,
+      "beat_ids": [
+        46,
+        1
+      ],
+      "label": "дружественный NPC (Аликс) + туториал",
+      "notes": "Учимся приседать и прыгать",
+      "chapter": "Chapter 1: Undue Alarm"
+    },
+    {
+      "id": "ep1_008",
+      "time_sec": 395,
+      "time_str": "6:35",
+      "end_sec": 570,
+      "beat_ids": [
+        12,
+        2
+      ],
+      "label": "гитарное соло + сюжет",
+      "notes": "Аниматоры поработали на славу",
+      "chapter": "Chapter 1: Undue Alarm"
+    },
+    {
+      "id": "ep1_009",
+      "time_sec": 570,
+      "time_str": "9:30",
+      "end_sec": 620,
+      "beat_ids": [
+        25
+      ],
+      "label": "внезапная смена маршрута",
+      "notes": "",
+      "chapter": "Chapter 1: Undue Alarm"
+    },
+    {
+      "id": "ep1_010",
+      "time_sec": 620,
+      "time_str": "10:20",
+      "end_sec": 645,
+      "beat_ids": [
+        17
+      ],
+      "label": "новая атмосфера/визуал",
+      "notes": "Внутри цитадели",
+      "chapter": "Chapter 1: Undue Alarm"
+    },
+    {
+      "id": "ep1_011",
+      "time_sec": 645,
+      "time_str": "10:45",
+      "end_sec": 675,
+      "beat_ids": [
+        24
+      ],
+      "label": "создание атмосферы",
+      "notes": "Все разрушено",
+      "chapter": "Chapter 1: Undue Alarm"
+    },
+    {
+      "id": "ep1_012",
+      "time_sec": 675,
+      "time_str": "11:15",
+      "end_sec": 740,
+      "beat_ids": [
+        15,
+        5
+      ],
+      "label": "новый враг (сталкер) + задача (пройти вперед)",
+      "notes": "",
+      "chapter": "Chapter 1: Undue Alarm"
+    },
+    {
+      "id": "ep1_013",
+      "time_sec": 740,
+      "time_str": "12:20",
+      "end_sec": 760,
+      "beat_ids": [
+        9
+      ],
+      "label": "новая механика",
+      "notes": "позарядка брони",
+      "chapter": "Chapter 1: Undue Alarm"
+    },
+    {
+      "id": "ep1_014",
+      "time_sec": 760,
+      "time_str": "12:40",
+      "end_sec": 830,
+      "beat_ids": [
+        15,
+        39
+      ],
+      "label": "новый инструмент + ловушки в помощь",
+      "notes": "электрошары",
+      "chapter": "Chapter 1: Undue Alarm"
+    },
+    {
+      "id": "ep1_015",
+      "time_sec": 830,
+      "time_str": "13:50",
+      "end_sec": 852,
+      "beat_ids": [
+        24,
+        32
+      ],
+      "label": "создание атмосферы + будущее событие",
+      "notes": "Первое появление солдат комбайн",
+      "chapter": "Chapter 1: Undue Alarm"
+    },
+    {
+      "id": "ep1_016",
+      "time_sec": 852,
+      "time_str": "14:12",
+      "end_sec": 885,
+      "beat_ids": [
+        3
+      ],
+      "label": "трение",
+      "notes": "Убрать преграду",
+      "chapter": "Chapter 1: Undue Alarm"
+    },
+    {
+      "id": "ep1_017",
+      "time_sec": 885,
+      "time_str": "14:45",
+      "end_sec": 885,
+      "beat_ids": [
+        7
+      ],
+      "label": "петля",
+      "notes": "Начинаем и заканчиваем в одном месте.",
+      "chapter": "Chapter 1: Undue Alarm"
+    },
+    {
+      "id": "ep1_018",
+      "time_sec": 885,
+      "time_str": "14:45",
+      "end_sec": 935,
+      "beat_ids": [
+        12
+      ],
+      "label": "гитарное соло",
+      "notes": "Пылесос. Valve хотели внедрить эту механику повсюду, но времени не хватило",
+      "chapter": "Chapter 1: Undue Alarm"
+    },
+    {
+      "id": "ep1_019",
+      "time_sec": 935,
+      "time_str": "15:35",
+      "end_sec": 1060,
+      "beat_ids": [
+        2
+      ],
+      "label": "сюжет",
+      "notes": "Советники",
+      "chapter": "Chapter 1: Undue Alarm"
+    },
+    {
+      "id": "ep1_020",
+      "time_sec": 1060,
+      "time_str": "17:40",
+      "end_sec": 1095,
+      "beat_ids": [
+        15
+      ],
+      "label": "новое оружие",
+      "notes": "Super Gravity Gun",
+      "chapter": "Chapter 1: Undue Alarm"
+    },
+    {
+      "id": "ep1_021",
+      "time_sec": 1095,
+      "time_str": "18:15",
+      "end_sec": 1275,
+      "beat_ids": [
+        8,
+        6
+      ],
+      "label": "пазл + битва",
+      "notes": "Паззл состоим из 3-х частей: | Кинь шар в генератор ; Кинь два шара ; Один из генераторов заблокирован. Найди правильный угол",
+      "chapter": "Chapter 1: Undue Alarm"
+    },
+    {
+      "id": "ep1_022",
+      "time_sec": 1275,
+      "time_str": "21:15",
+      "end_sec": 1345,
+      "beat_ids": [
+        12
+      ],
+      "label": "гитарное соло",
+      "notes": "Падение дропшипа со страйдером",
+      "chapter": "Chapter 1: Undue Alarm"
+    },
+    {
+      "id": "ep1_023",
+      "time_sec": 1345,
+      "time_str": "22:25",
+      "end_sec": 1525,
+      "beat_ids": [
+        8
+      ],
+      "label": "паззл",
+      "notes": "Примерно тоже, что и с мостом, но теперь надо включать лифт и смотреть наверх",
+      "chapter": "Chapter 1: Undue Alarm"
+    },
+    {
+      "id": "ep1_024",
+      "time_sec": 1525,
+      "time_str": "25:25",
+      "end_sec": 1530,
+      "beat_ids": [
+        17
+      ],
+      "label": "смена атмосферы",
+      "notes": "Мы достигли ядра цитадели.",
+      "chapter": "Chapter 1: Undue Alarm"
+    },
+    {
+      "id": "ep1_025",
+      "time_sec": 1530,
+      "time_str": "25:30",
+      "end_sec": 1555,
+      "beat_ids": [
+        6
+      ],
+      "label": "битва",
+      "notes": "",
+      "chapter": "Chapter 2: Direct Intervention"
+    },
+    {
+      "id": "ep1_026",
+      "time_sec": 1555,
+      "time_str": "25:55",
+      "end_sec": 1590,
+      "beat_ids": [
+        12
+      ],
+      "label": "гитарное соло",
+      "notes": "Ядро цитадели",
+      "chapter": "Chapter 2: Direct Intervention"
+    },
+    {
+      "id": "ep1_027",
+      "time_sec": 1590,
+      "time_str": "26:30",
+      "end_sec": 1620,
+      "beat_ids": [
+        47
+      ],
+      "label": "задача",
+      "notes": "Стабилизировать ядро",
+      "chapter": "Chapter 2: Direct Intervention"
+    },
+    {
+      "id": "ep1_028",
+      "time_sec": 1620,
+      "time_str": "27:00",
+      "end_sec": 1650,
+      "beat_ids": [
+        5
+      ],
+      "label": "вперед!",
+      "notes": "",
+      "chapter": "Chapter 2: Direct Intervention"
+    },
+    {
+      "id": "ep1_029",
+      "time_sec": 1650,
+      "time_str": "27:30",
+      "end_sec": 1700,
+      "beat_ids": [
+        8
+      ],
+      "label": "паззл",
+      "notes": "Снова шары",
+      "chapter": "Chapter 2: Direct Intervention"
+    },
+    {
+      "id": "ep1_030",
+      "time_sec": 1700,
+      "time_str": "28:20",
+      "end_sec": 1725,
+      "beat_ids": [
+        22
+      ],
+      "label": "найди переключатель",
+      "notes": "",
+      "chapter": "Chapter 2: Direct Intervention"
+    },
+    {
+      "id": "ep1_031",
+      "time_sec": 1725,
+      "time_str": "28:45",
+      "end_sec": 1780,
+      "beat_ids": [
+        6
+      ],
+      "label": "битва",
+      "notes": "",
+      "chapter": "Chapter 2: Direct Intervention"
+    },
+    {
+      "id": "ep1_032",
+      "time_sec": 1780,
+      "time_str": "29:40",
+      "end_sec": 1810,
+      "beat_ids": [
+        1,
+        22
+      ],
+      "label": "активируй генератор №1",
+      "notes": "",
+      "chapter": "Chapter 2: Direct Intervention"
+    },
+    {
+      "id": "ep1_033",
+      "time_sec": 1810,
+      "time_str": "30:10",
+      "end_sec": 1825,
+      "beat_ids": [
+        27
+      ],
+      "label": "комната-ловушка",
+      "notes": "Электрошары в лицо",
+      "chapter": "Chapter 2: Direct Intervention"
+    },
+    {
+      "id": "ep1_034",
+      "time_sec": 1825,
+      "time_str": "30:25",
+      "end_sec": 1875,
+      "beat_ids": [
+        6
+      ],
+      "label": "битва",
+      "notes": "",
+      "chapter": "Chapter 2: Direct Intervention"
+    },
+    {
+      "id": "ep1_035",
+      "time_sec": 1875,
+      "time_str": "31:15",
+      "end_sec": 1920,
+      "beat_ids": [
+        2,
+        22
+      ],
+      "label": "активируй генератор №2",
+      "notes": "",
+      "chapter": "Chapter 2: Direct Intervention"
+    },
+    {
+      "id": "ep1_036",
+      "time_sec": 1920,
+      "time_str": "32:00",
+      "end_sec": 1960,
+      "beat_ids": [
+        15
+      ],
+      "label": "новый противник (мэнхэк)",
+      "notes": "",
+      "chapter": "Chapter 2: Direct Intervention"
+    },
+    {
+      "id": "ep1_037",
+      "time_sec": 1960,
+      "time_str": "32:40",
+      "end_sec": 1995,
+      "beat_ids": [
+        27
+      ],
+      "label": "комната-ловушка",
+      "notes": "Электрошары в лицо",
+      "chapter": "Chapter 2: Direct Intervention"
+    },
+    {
+      "id": "ep1_038",
+      "time_sec": 1995,
+      "time_str": "33:15",
+      "end_sec": 2045,
+      "beat_ids": [
+        3,
+        22,
+        39
+      ],
+      "label": "активируй генератор №3 + ловушки в помощь",
+      "notes": "",
+      "chapter": "Chapter 2: Direct Intervention"
+    },
+    {
+      "id": "ep1_039",
+      "time_sec": 2045,
+      "time_str": "34:05",
+      "end_sec": 2160,
+      "beat_ids": [
+        2,
+        7
+      ],
+      "label": "сюжет + петля замкнулась",
+      "notes": "",
+      "chapter": "Chapter 2: Direct Intervention"
+    },
+    {
+      "id": "ep1_040",
+      "time_sec": 2160,
+      "time_str": "36:00",
+      "end_sec": 2235,
+      "beat_ids": [
+        5,
+        11
+      ],
+      "label": "вперед + отберите [super gravity gun] у игрока",
+      "notes": "",
+      "chapter": "Chapter 2: Direct Intervention"
+    },
+    {
+      "id": "ep1_041",
+      "time_sec": 2235,
+      "time_str": "37:15",
+      "end_sec": 2295,
+      "beat_ids": [
+        39
+      ],
+      "label": "ловушки в помощь",
+      "notes": "Электрошары vs солдат",
+      "chapter": "Chapter 2: Direct Intervention"
+    },
+    {
+      "id": "ep1_042",
+      "time_sec": 2295,
+      "time_str": "38:15",
+      "end_sec": 2405,
+      "beat_ids": [
+        2
+      ],
+      "label": "сюжет",
+      "notes": "Аликс рассказывает о сталкерах",
+      "chapter": "Chapter 2: Direct Intervention"
+    },
+    {
+      "id": "ep1_043",
+      "time_sec": 2405,
+      "time_str": "40:05",
+      "end_sec": 2475,
+      "beat_ids": [
+        47
+      ],
+      "label": "задача",
+      "notes": "Освободите Аликс",
+      "chapter": "Chapter 2: Direct Intervention"
+    },
+    {
+      "id": "ep1_044",
+      "time_sec": 2475,
+      "time_str": "41:15",
+      "end_sec": 2490,
+      "beat_ids": [
+        24
+      ],
+      "label": "настроение",
+      "notes": "Город полностью разрушен. Туннели заполонили зомби и муравьиные львы. У турелей закончились пули.",
+      "chapter": "Chapter 3: Lowlife"
+    },
+    {
+      "id": "ep1_045",
+      "time_sec": 2490,
+      "time_str": "41:30",
+      "end_sec": 2520,
+      "beat_ids": [
+        15,
+        39
+      ],
+      "label": "новый противник (зомби) + ловушки в помощь (мины)",
+      "notes": "",
+      "chapter": "Chapter 3: Lowlife"
+    },
+    {
+      "id": "ep1_046",
+      "time_sec": 2520,
+      "time_str": "42:00",
+      "end_sec": 2570,
+      "beat_ids": [
+        7
+      ],
+      "label": "петля",
+      "notes": "",
+      "chapter": "Chapter 3: Lowlife"
+    },
+    {
+      "id": "ep1_047",
+      "time_sec": 2570,
+      "time_str": "42:50",
+      "end_sec": 2600,
+      "beat_ids": [
+        15,
+        22
+      ],
+      "label": "новое оружие (пистолет и дробаш) + найди переключатель",
+      "notes": "",
+      "chapter": "Chapter 3: Lowlife"
+    },
+    {
+      "id": "ep1_048",
+      "time_sec": 2600,
+      "time_str": "43:20",
+      "end_sec": 2670,
+      "beat_ids": [
+        3
+      ],
+      "label": "трение",
+      "notes": "стрельни в замок (стрельба по хэдкрабам, барнаклам - это тоже трение.)",
+      "chapter": "Chapter 3: Lowlife"
+    },
+    {
+      "id": "ep1_049",
+      "time_sec": 2670,
+      "time_str": "44:30",
+      "end_sec": 2690,
+      "beat_ids": [
+        15
+      ],
+      "label": "новый противник (муравьиный лев)",
+      "notes": "",
+      "chapter": "Chapter 3: Lowlife"
+    },
+    {
+      "id": "ep1_050",
+      "time_sec": 2690,
+      "time_str": "44:50",
+      "end_sec": 2740,
+      "beat_ids": [
+        15
+      ],
+      "label": "новый противник (зомбайн)",
+      "notes": "",
+      "chapter": "Chapter 3: Lowlife"
+    },
+    {
+      "id": "ep1_051",
+      "time_sec": 2740,
+      "time_str": "45:40",
+      "end_sec": 2804,
+      "beat_ids": [
+        20,
+        15
+      ],
+      "label": "большая битва + новый противник (барнакл)",
+      "notes": "",
+      "chapter": "Chapter 3: Lowlife"
+    },
+    {
+      "id": "ep1_052",
+      "time_sec": 2804,
+      "time_str": "46:44",
+      "end_sec": 2835,
+      "beat_ids": [
+        22
+      ],
+      "label": "найди переключатель",
+      "notes": "",
+      "chapter": "Chapter 3: Lowlife"
+    },
+    {
+      "id": "ep1_053",
+      "time_sec": 2835,
+      "time_str": "47:15",
+      "end_sec": 2865,
+      "beat_ids": [
+        15
+      ],
+      "label": "новый противник (ядовитый хэдкраб)",
+      "notes": "",
+      "chapter": "Chapter 3: Lowlife"
+    },
+    {
+      "id": "ep1_054",
+      "time_sec": 2865,
+      "time_str": "47:45",
+      "end_sec": 2875,
+      "beat_ids": [
+        9
+      ],
+      "label": "новая механика (дыры муравьиных львов)",
+      "notes": "",
+      "chapter": "Chapter 3: Lowlife"
+    },
+    {
+      "id": "ep1_055",
+      "time_sec": 2875,
+      "time_str": "47:55",
+      "end_sec": 2918,
+      "beat_ids": [
+        22
+      ],
+      "label": "найди вентиль",
+      "notes": "",
+      "chapter": "Chapter 3: Lowlife"
+    },
+    {
+      "id": "ep1_056",
+      "time_sec": 2918,
+      "time_str": "48:38",
+      "end_sec": 3000,
+      "beat_ids": [
+        41
+      ],
+      "label": "NPC убивают друг друга",
+      "notes": "Барнаклы против зомбайнов",
+      "chapter": "Chapter 3: Lowlife"
+    },
+    {
+      "id": "ep1_057",
+      "time_sec": 3000,
+      "time_str": "50:00",
+      "end_sec": 3088,
+      "beat_ids": [
+        7,
+        28
+      ],
+      "label": "спираль + увеличение уровня сложности",
+      "notes": "Несколько муравьиных дыр, которые надо закрыть поскорее",
+      "chapter": "Chapter 3: Lowlife"
+    },
+    {
+      "id": "ep1_058",
+      "time_sec": 3088,
+      "time_str": "51:28",
+      "end_sec": 3160,
+      "beat_ids": [
+        22
+      ],
+      "label": "найди вентиль",
+      "notes": "",
+      "chapter": "Chapter 3: Lowlife"
+    },
+    {
+      "id": "ep1_059",
+      "time_sec": 3160,
+      "time_str": "52:40",
+      "end_sec": 3210,
+      "beat_ids": [
+        22
+      ],
+      "label": "еще один вентиль",
+      "notes": "",
+      "chapter": "Chapter 3: Lowlife"
+    },
+    {
+      "id": "ep1_060",
+      "time_sec": 3210,
+      "time_str": "53:30",
+      "end_sec": 3255,
+      "beat_ids": [
+        2
+      ],
+      "label": "сюжет",
+      "notes": "Алекс говорит про смрад в подвале",
+      "chapter": "Chapter 3: Lowlife"
+    },
+    {
+      "id": "ep1_061",
+      "time_sec": 3255,
+      "time_str": "54:15",
+      "end_sec": 3320,
+      "beat_ids": [
+        47
+      ],
+      "label": "задача",
+      "notes": "Активируй лифт",
+      "chapter": "Chapter 3: Lowlife"
+    },
+    {
+      "id": "ep1_062",
+      "time_sec": 3320,
+      "time_str": "55:20",
+      "end_sec": 3330,
+      "beat_ids": [
+        51
+      ],
+      "label": "собирание ресурсов (№51)",
+      "notes": "",
+      "chapter": "Chapter 3: Lowlife"
+    },
+    {
+      "id": "ep1_063",
+      "time_sec": 3330,
+      "time_str": "55:30",
+      "end_sec": 3345,
+      "beat_ids": [
+        3
+      ],
+      "label": "трение",
+      "notes": "",
+      "chapter": "Chapter 3: Lowlife"
+    },
+    {
+      "id": "ep1_064",
+      "time_sec": 3345,
+      "time_str": "55:45",
+      "end_sec": 3360,
+      "beat_ids": [
+        22
+      ],
+      "label": "найди переключатель",
+      "notes": "",
+      "chapter": "Chapter 3: Lowlife"
+    },
+    {
+      "id": "ep1_065",
+      "time_sec": 3360,
+      "time_str": "56:00",
+      "end_sec": 3460,
+      "beat_ids": [
+        20,
+        15
+      ],
+      "label": "большая битва + новый противник (быстрый зомби)",
+      "notes": "",
+      "chapter": "Chapter 3: Lowlife"
+    },
+    {
+      "id": "ep1_066",
+      "time_sec": 3460,
+      "time_str": "57:40",
+      "end_sec": 3480,
+      "beat_ids": [
+        4
+      ],
+      "label": "катсцена",
+      "notes": "",
+      "chapter": "Chapter 3: Lowlife"
+    },
+    {
+      "id": "ep1_067",
+      "time_sec": 3480,
+      "time_str": "58:00",
+      "end_sec": 3550,
+      "beat_ids": [
+        22
+      ],
+      "label": "найди вентиль",
+      "notes": "",
+      "chapter": "Chapter 4: Urban Flight (Part 1)"
+    },
+    {
+      "id": "ep1_068",
+      "time_sec": 3550,
+      "time_str": "59:10",
+      "end_sec": 3580,
+      "beat_ids": [
+        24,
+        32
+      ],
+      "label": "настроение + Будущее событие (страйдер)",
+      "notes": "Город разрушен до основания",
+      "chapter": "Chapter 4: Urban Flight (Part 1)"
+    },
+    {
+      "id": "ep1_069",
+      "time_sec": 3580,
+      "time_str": "59:40",
+      "end_sec": 3585,
+      "beat_ids": [
+        3
+      ],
+      "label": "трение",
+      "notes": "",
+      "chapter": "Chapter 4: Urban Flight (Part 1)"
+    },
+    {
+      "id": "ep1_070",
+      "time_sec": 3585,
+      "time_str": "59:45",
+      "end_sec": 3600,
+      "beat_ids": [
+        15
+      ],
+      "label": "новый противник (сканер)",
+      "notes": "",
+      "chapter": "Chapter 4: Urban Flight (Part 1)"
+    },
+    {
+      "id": "ep1_071",
+      "time_sec": 3600,
+      "time_str": "1:00:00",
+      "end_sec": 3635,
+      "beat_ids": [
+        6,
+        12
+      ],
+      "label": "битва + гитарное соло (комбайны слезают с крыш)",
+      "notes": "",
+      "chapter": "Chapter 4: Urban Flight (Part 1)"
+    },
+    {
+      "id": "ep1_072",
+      "time_sec": 3635,
+      "time_str": "1:00:35",
+      "end_sec": 3705,
+      "beat_ids": [
+        33
+      ],
+      "label": "напоминание (дыры львов)",
+      "notes": "",
+      "chapter": "Chapter 4: Urban Flight (Part 1)"
+    },
+    {
+      "id": "ep1_073",
+      "time_sec": 3705,
+      "time_str": "1:01:45",
+      "end_sec": 3738,
+      "beat_ids": [
+        27
+      ],
+      "label": "комната-ловушка",
+      "notes": "",
+      "chapter": "Chapter 4: Urban Flight (Part 1)"
+    },
+    {
+      "id": "ep1_074",
+      "time_sec": 3738,
+      "time_str": "1:02:18",
+      "end_sec": 3755,
+      "beat_ids": [
+        22
+      ],
+      "label": "найди вентиль",
+      "notes": "",
+      "chapter": "Chapter 4: Urban Flight (Part 1)"
+    },
+    {
+      "id": "ep1_075",
+      "time_sec": 3755,
+      "time_str": "1:02:35",
+      "end_sec": 3790,
+      "beat_ids": [
+        39
+      ],
+      "label": "ловушки в помощь",
+      "notes": "электрошары",
+      "chapter": "Chapter 4: Urban Flight (Part 1)"
+    },
+    {
+      "id": "ep1_076",
+      "time_sec": 3790,
+      "time_str": "1:03:10",
+      "end_sec": 3819,
+      "beat_ids": [
+        15,
+        19
+      ],
+      "label": "новый противник (снайпер) + от укрытия к укрытию",
+      "notes": "",
+      "chapter": "Chapter 4: Urban Flight (Part 1)"
+    },
+    {
+      "id": "ep1_077",
+      "time_sec": 3819,
+      "time_str": "1:03:39",
+      "end_sec": 3865,
+      "beat_ids": [
+        15
+      ],
+      "label": "новое оружие",
+      "notes": "гранаты",
+      "chapter": "Chapter 4: Urban Flight (Part 1)"
+    },
+    {
+      "id": "ep1_078",
+      "time_sec": 3865,
+      "time_str": "1:04:25",
+      "end_sec": 3920,
+      "beat_ids": [
+        9
+      ],
+      "label": "новая механика (Аликс-снайпер)",
+      "notes": "",
+      "chapter": "Chapter 4: Urban Flight (Part 1)"
+    },
+    {
+      "id": "ep1_079",
+      "time_sec": 3920,
+      "time_str": "1:05:20",
+      "end_sec": 3975,
+      "beat_ids": [
+        1
+      ],
+      "label": "туториал",
+      "notes": "Аликс не надо бояться",
+      "chapter": "Chapter 4: Urban Flight (Part 1)"
+    },
+    {
+      "id": "ep1_080",
+      "time_sec": 3975,
+      "time_str": "1:06:15",
+      "end_sec": 4030,
+      "beat_ids": [
+        54
+      ],
+      "label": "возможность",
+      "notes": "Мы можем убрать доски, чтобы Аликс могла стрелять в зомбей",
+      "chapter": "Chapter 4: Urban Flight (Part 1)"
+    },
+    {
+      "id": "ep1_081",
+      "time_sec": 4030,
+      "time_str": "1:07:10",
+      "end_sec": 4050,
+      "beat_ids": [
+        41
+      ],
+      "label": "NPC убивают друг друга",
+      "notes": "Комбайны vs муравьиные львы",
+      "chapter": "Chapter 4: Urban Flight (Part 1)"
+    },
+    {
+      "id": "ep1_082",
+      "time_sec": 4050,
+      "time_str": "1:07:30",
+      "end_sec": 4110,
+      "beat_ids": [
+        6
+      ],
+      "label": "битва",
+      "notes": "",
+      "chapter": "Chapter 4: Urban Flight (Part 1)"
+    },
+    {
+      "id": "ep1_083",
+      "time_sec": 4110,
+      "time_str": "1:08:30",
+      "end_sec": 4130,
+      "beat_ids": [
+        35
+      ],
+      "label": "филлер",
+      "notes": "Ждем Аликс",
+      "chapter": "Chapter 4: Urban Flight (Part 1)"
+    },
+    {
+      "id": "ep1_084",
+      "time_sec": 4130,
+      "time_str": "1:08:50",
+      "end_sec": 4170,
+      "beat_ids": [
+        2,
+        49
+      ],
+      "label": "сюжет + активность на фоне",
+      "notes": "Цитадель снова начинает разрушаться",
+      "chapter": "Chapter 4: Urban Flight (Part 1)"
+    },
+    {
+      "id": "ep1_085",
+      "time_sec": 4170,
+      "time_str": "1:09:30",
+      "end_sec": 4190,
+      "beat_ids": [
+        6
+      ],
+      "label": "битва",
+      "notes": "",
+      "chapter": "Chapter 4: Urban Flight (Part 1)"
+    },
+    {
+      "id": "ep1_086",
+      "time_sec": 4190,
+      "time_str": "1:09:50",
+      "end_sec": 4240,
+      "beat_ids": [
+        9,
+        15
+      ],
+      "label": "новая механика (комбайны взрывают двери) + Новое оружие (AR2",
+      "notes": "Или это AR3?)",
+      "chapter": "Chapter 4: Urban Flight (Part 1)"
+    },
+    {
+      "id": "ep1_087",
+      "time_sec": 4240,
+      "time_str": "1:10:40",
+      "end_sec": 4400,
+      "beat_ids": [
+        41,
+        15
+      ],
+      "label": "NPC убивают друг друга + новый противник (король муравьиных львов и бронемашина Альянса)",
+      "notes": "",
+      "chapter": "Chapter 4: Urban Flight (Part 1)"
+    },
+    {
+      "id": "ep1_088",
+      "time_sec": 4400,
+      "time_str": "1:13:20",
+      "end_sec": 4450,
+      "beat_ids": [
+        15,
+        7
+      ],
+      "label": "новый противник (туррели) + петля",
+      "notes": "",
+      "chapter": "Chapter 4: Urban Flight (Part 1)"
+    },
+    {
+      "id": "ep1_089",
+      "time_sec": 4450,
+      "time_str": "1:14:10",
+      "end_sec": 4495,
+      "beat_ids": [
+        27
+      ],
+      "label": "комната-ловушка",
+      "notes": "",
+      "chapter": "Chapter 4: Urban Flight (Part 1)"
+    },
+    {
+      "id": "ep1_090",
+      "time_sec": 4495,
+      "time_str": "1:14:55",
+      "end_sec": 4544,
+      "beat_ids": [
+        23
+      ],
+      "label": "платформинг",
+      "notes": "",
+      "chapter": "Chapter 4: Urban Flight (Part 1)"
+    },
+    {
+      "id": "ep1_091",
+      "time_sec": 4544,
+      "time_str": "1:15:44",
+      "end_sec": 4585,
+      "beat_ids": [
+        3,
+        22
+      ],
+      "label": "трение + Найди переключатель",
+      "notes": "",
+      "chapter": "Chapter 4: Urban Flight (Part 1)"
+    },
+    {
+      "id": "ep1_092",
+      "time_sec": 4585,
+      "time_str": "1:16:25",
+      "end_sec": 4605,
+      "beat_ids": [
+        6,
+        33
+      ],
+      "label": "битва + напоминание",
+      "notes": "",
+      "chapter": "Chapter 4: Urban Flight (Part 1)"
+    },
+    {
+      "id": "ep1_093",
+      "time_sec": 4605,
+      "time_str": "1:16:45",
+      "end_sec": 4640,
+      "beat_ids": [
+        15,
+        3
+      ],
+      "label": "новое оружие (арбалет) + трение (отключение поля)",
+      "notes": "",
+      "chapter": "Chapter 4: Urban Flight (Part 1)"
+    },
+    {
+      "id": "ep1_094",
+      "time_sec": 4640,
+      "time_str": "1:17:20",
+      "end_sec": 4740,
+      "beat_ids": [
+        20,
+        41
+      ],
+      "label": "большая битва + NPC убивают друг друга",
+      "notes": "",
+      "chapter": "Chapter 4: Urban Flight (Part 1)"
+    },
+    {
+      "id": "ep1_095",
+      "time_sec": 4740,
+      "time_str": "1:19:00",
+      "end_sec": 4830,
+      "beat_ids": [
+        2
+      ],
+      "label": "сюжет",
+      "notes": "Комбайны захватили железнодорожную станцию",
+      "chapter": "Chapter 4: Urban Flight (Part 1)"
+    },
+    {
+      "id": "ep1_096",
+      "time_sec": 4830,
+      "time_str": "1:20:30",
+      "end_sec": 4865,
+      "beat_ids": [
+        27
+      ],
+      "label": "комната-ловушка",
+      "notes": "",
+      "chapter": "Chapter 4: Urban Flight (Part 1)"
+    },
+    {
+      "id": "ep1_097",
+      "time_sec": 4865,
+      "time_str": "1:21:05",
+      "end_sec": 4949,
+      "beat_ids": [
+        15,
+        47
+      ],
+      "label": "новый персонаж (Барни) (надо было где-то использовать этот момент) + задача - пробраться через госпиталь",
+      "notes": "",
+      "chapter": "Chapter 4: Urban Flight (Part 1)"
+    },
+    {
+      "id": "ep1_098",
+      "time_sec": 4949,
+      "time_str": "1:22:29",
+      "end_sec": 4965,
+      "beat_ids": [
+        15
+      ],
+      "label": "новое оружие (монтировка)",
+      "notes": "",
+      "chapter": "Chapter 4: Urban Flight (Part 1)"
+    },
+    {
+      "id": "ep1_099",
+      "time_sec": 4965,
+      "time_str": "1:22:45",
+      "end_sec": 5000,
+      "beat_ids": [
+        32
+      ],
+      "label": "будущее событие",
+      "notes": "Первое появление ганшипа",
+      "chapter": "Chapter 4: Urban Flight (Part 1)"
+    },
+    {
+      "id": "ep1_100",
+      "time_sec": 5000,
+      "time_str": "1:23:20",
+      "end_sec": 5025,
+      "beat_ids": [
+        6
+      ],
+      "label": "битва",
+      "notes": "",
+      "chapter": "Chapter 4: Urban Flight (Part 1)"
+    },
+    {
+      "id": "ep1_101",
+      "time_sec": 5025,
+      "time_str": "1:23:45",
+      "end_sec": 5040,
+      "beat_ids": [
+        28,
+        7
+      ],
+      "label": "петля (мы ее видели, когда были внизу на №28-м моменте)",
+      "notes": "",
+      "chapter": "Chapter 4: Urban Flight (Part 1)"
+    },
+    {
+      "id": "ep1_102",
+      "time_sec": 5040,
+      "time_str": "1:24:00",
+      "end_sec": 5055,
+      "beat_ids": [
+        17
+      ],
+      "label": "новая атмосфера",
+      "notes": "Госпиталь",
+      "chapter": "Chapter 4: Urban Flight (Part 1)"
+    },
+    {
+      "id": "ep1_103",
+      "time_sec": 5055,
+      "time_str": "1:24:15",
+      "end_sec": 5065,
+      "beat_ids": [
+        32
+      ],
+      "label": "будущее событие",
+      "notes": "Второе появление ганшипа",
+      "chapter": "Chapter 4: Urban Flight (Part 2 - Septic Tank)"
+    },
+    {
+      "id": "ep1_104",
+      "time_sec": 5065,
+      "time_str": "1:24:25",
+      "end_sec": 5120,
+      "beat_ids": [
+        41
+      ],
+      "label": "NPC убивают друг друга",
+      "notes": "Комбайны vs зомби",
+      "chapter": "Chapter 4: Urban Flight (Part 2 - Septic Tank)"
+    },
+    {
+      "id": "ep1_105",
+      "time_sec": 5120,
+      "time_str": "1:25:20",
+      "end_sec": 5200,
+      "beat_ids": [
+        21,
+        6
+      ],
+      "label": "битва с боссом",
+      "notes": "Ганшип + гитарное соло (разрушаемость)",
+      "chapter": "Chapter 4: Urban Flight (Part 2 - Septic Tank)"
+    },
+    {
+      "id": "ep1_106",
+      "time_sec": 5200,
+      "time_str": "1:26:40",
+      "end_sec": 5235,
+      "beat_ids": [
+        6,
+        33
+      ],
+      "label": "битва + напоминание",
+      "notes": "Комбайны",
+      "chapter": "Chapter 4: Urban Flight (Part 2 - Septic Tank)"
+    },
+    {
+      "id": "ep1_107",
+      "time_sec": 5235,
+      "time_str": "1:27:15",
+      "end_sec": 5250,
+      "beat_ids": [
+        2
+      ],
+      "label": "сюжет/разговорчики",
+      "notes": "Аликс находит шотган",
+      "chapter": "Chapter 4: Urban Flight (Part 2 - Septic Tank)"
+    },
+    {
+      "id": "ep1_108",
+      "time_sec": 5250,
+      "time_str": "1:27:30",
+      "end_sec": 5275,
+      "beat_ids": [
+        39
+      ],
+      "label": "ловушки в помощь",
+      "notes": "Мины",
+      "chapter": "Chapter 4: Urban Flight (Part 2 - Septic Tank)"
+    },
+    {
+      "id": "ep1_109",
+      "time_sec": 5275,
+      "time_str": "1:27:55",
+      "end_sec": 5350,
+      "beat_ids": [
+        20,
+        41
+      ],
+      "label": "большая битва + NPC убивают друг друга",
+      "notes": "",
+      "chapter": "Chapter 4: Urban Flight (Part 2 - Septic Tank)"
+    },
+    {
+      "id": "ep1_110",
+      "time_sec": 5350,
+      "time_str": "1:29:10",
+      "end_sec": 5480,
+      "beat_ids": [
+        15
+      ],
+      "label": "новое оружие",
+      "notes": "Шар темной энергии",
+      "chapter": "Chapter 4: Urban Flight (Part 2 - Septic Tank)"
+    },
+    {
+      "id": "ep1_111",
+      "time_sec": 5480,
+      "time_str": "1:31:20",
+      "end_sec": 5600,
+      "beat_ids": [
+        27,
+        8
+      ],
+      "label": "комната-ловушка + паззл",
+      "notes": "Надо включить электричество и не умереть в воде",
+      "chapter": "Chapter 4: Urban Flight (Part 2 - Septic Tank)"
+    },
+    {
+      "id": "ep1_112",
+      "time_sec": 5600,
+      "time_str": "1:33:20",
+      "end_sec": 5640,
+      "beat_ids": [
+        5,
+        7
+      ],
+      "label": "двигаемся вперед + петля",
+      "notes": "",
+      "chapter": "Chapter 4: Urban Flight (Part 2 - Septic Tank)"
+    },
+    {
+      "id": "ep1_113",
+      "time_sec": 5640,
+      "time_str": "1:34:00",
+      "end_sec": 5760,
+      "beat_ids": [
+        13
+      ],
+      "label": "оборона",
+      "notes": "Надо защититься от огромного количества зомбаков.",
+      "chapter": "Chapter 4: Urban Flight (Part 2 - Septic Tank)"
+    },
+    {
+      "id": "ep1_114",
+      "time_sec": 5760,
+      "time_str": "1:36:00",
+      "end_sec": 5855,
+      "beat_ids": [
+        47
+      ],
+      "label": "задача (отключить турели)",
+      "notes": "",
+      "chapter": "Chapter 4: Urban Flight (Part 2 - Septic Tank)"
+    },
+    {
+      "id": "ep1_115",
+      "time_sec": 5855,
+      "time_str": "1:37:35",
+      "end_sec": 5880,
+      "beat_ids": [
+        2
+      ],
+      "label": "сюжет",
+      "notes": "Мы нашли железнодорожную станцию и встретились с Барни.",
+      "chapter": "Chapter 5: Exit 17"
+    },
+    {
+      "id": "ep1_116",
+      "time_sec": 5880,
+      "time_str": "1:38:00",
+      "end_sec": 6630,
+      "beat_ids": [
+        31
+      ],
+      "label": "backtracking",
+      "notes": "Сначала просто знакомимся с маршрутом ; Мэнхэки, мины, солдаты ; Мины, снайпер, солдаты, смена маршрута ; Метрокопы, бронемашина с ракетами, новые места, где появляются враги ; Еще одна волна того же самого.",
+      "chapter": "Chapter 5: Exit 17"
+    },
+    {
+      "id": "ep1_117",
+      "time_sec": 6630,
+      "time_str": "1:50:30",
+      "end_sec": 6660,
+      "beat_ids": [
+        2,
+        5
+      ],
+      "label": "сюжет + двигаемся вперед",
+      "notes": "Все жители сели в поезд. Аликс и Гордон прикрывают.",
+      "chapter": "Chapter 5: Exit 17"
+    },
+    {
+      "id": "ep1_118",
+      "time_sec": 6660,
+      "time_str": "1:51:00",
+      "end_sec": 6680,
+      "beat_ids": [
+        5,
+        6,
+        3
+      ],
+      "label": "двигаемся вперед + битвы",
+      "notes": "Комбайны атакуют, все заминировано, страйдер уничтожает каждое укрытие. Трение - мины",
+      "chapter": "Chapter 5: Exit 17"
+    },
+    {
+      "id": "ep1_119",
+      "time_sec": 6680,
+      "time_str": "1:51:20",
+      "end_sec": 6795,
+      "beat_ids": [
+        22,
+        21
+      ],
+      "label": "найди вентиль + битва с боссом",
+      "notes": "Страйдер",
+      "chapter": "Chapter 5: Exit 17"
+    },
+    {
+      "id": "ep1_120",
+      "time_sec": 6795,
+      "time_str": "1:53:15",
+      "end_sec": 6880,
+      "beat_ids": [
+        35
+      ],
+      "label": "филлер",
+      "notes": "Еще больше комбайнов",
+      "chapter": "Chapter 5: Exit 17"
+    },
+    {
+      "id": "ep1_121",
+      "time_sec": 6880,
+      "time_str": "1:54:40",
+      "end_sec": 6986,
+      "beat_ids": [
+        4
+      ],
+      "label": "катсцена",
+      "notes": "Аликс и Гордон покидают City 17, советники улетают, а цитадель взрывается",
+      "chapter": "Chapter 5: Exit 17"
+    }
+  ]
+}

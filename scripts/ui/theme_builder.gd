@@ -1,0 +1,204 @@
+## Builds and exports the flat dark professional UI theme (`dark_pro_theme.tres`).
+class_name ThemeBuilder
+extends RefCounted
+
+## Base window background color (`#0E1014`).
+const BG_BASE: Color = Color(0.054902, 0.062745, 0.078431, 1.0)
+
+## Surface panel background color (`#161A20`).
+const BG_PANEL: Color = Color(0.086275, 0.101961, 0.125490, 1.0)
+
+## Elevated control background color (`#1E242D`).
+const BG_ELEVATED: Color = Color(0.117647, 0.141176, 0.176471, 1.0)
+
+## Subtle hover background color (`#242B36`).
+const BG_HOVER: Color = Color(0.141176, 0.168627, 0.211765, 1.0)
+
+## Primary hairline border color (`#2A313D`).
+const BORDER: Color = Color(0.164706, 0.192157, 0.239216, 1.0)
+
+## Primary readable foreground text (`#E6E9EF`).
+const TEXT_PRIMARY: Color = Color(0.901961, 0.913725, 0.937255, 1.0)
+
+## Muted secondary text (`#9BA3B0`).
+const TEXT_MUTED: Color = Color(0.607843, 0.639216, 0.690196, 1.0)
+
+## Primary accent blue (`#4D8BFF`).
+const ACCENT: Color = Color(0.301961, 0.545098, 1.0, 1.0)
+
+## Pressed accent blue (`#3570E0`).
+const ACCENT_PRESSED: Color = Color(0.207843, 0.439216, 0.878431, 1.0)
+
+## Status green (`#34D399`).
+const STATUS_OK: Color = Color(0.203922, 0.827451, 0.600000, 1.0)
+
+## Status amber (`#F59E0B`).
+const STATUS_WARN: Color = Color(0.960784, 0.619608, 0.043137, 1.0)
+
+## Status red (`#EF4444`).
+const STATUS_ERR: Color = Color(0.937255, 0.266667, 0.266667, 1.0)
+
+
+## Constructs the complete flat dark professional [Theme] resource.
+static func build_dark_pro_theme() -> Theme:
+	var theme: Theme = Theme.new()
+	theme.default_font_size = 14
+
+	var panel_box: StyleBoxFlat = make_flat_box(BG_PANEL, BORDER, 6, 10, 8)
+	var base_box: StyleBoxFlat = make_flat_box(BG_BASE, BORDER, 4, 8, 6)
+	var base_focus_box: StyleBoxFlat = make_flat_box(BG_BASE, ACCENT, 4, 8, 6)
+	var btn_normal: StyleBoxFlat = make_flat_box(BG_ELEVATED, BORDER, 4, 10, 6)
+	var btn_hover: StyleBoxFlat = make_flat_box(BG_HOVER, ACCENT, 4, 10, 6)
+	var btn_pressed: StyleBoxFlat = make_flat_box(ACCENT_PRESSED, ACCENT, 4, 10, 6)
+	var btn_disabled: StyleBoxFlat = make_flat_box(BG_PANEL, BORDER, 4, 10, 6)
+	var btn_focus: StyleBoxFlat = make_flat_box(Color(0, 0, 0, 0), ACCENT, 4, 0, 0)
+	btn_focus.draw_center = false
+
+	theme.set_stylebox(&"panel", &"PanelContainer", panel_box)
+	theme.set_stylebox(&"panel", &"Panel", panel_box)
+
+	theme.set_color(&"font_color", &"Label", TEXT_PRIMARY)
+
+	for btn_type: StringName in [&"Button", &"OptionButton", &"MenuButton"]:
+		theme.set_stylebox(&"normal", btn_type, btn_normal)
+		theme.set_stylebox(&"hover", btn_type, btn_hover)
+		theme.set_stylebox(&"pressed", btn_type, btn_pressed)
+		theme.set_stylebox(&"disabled", btn_type, btn_disabled)
+		theme.set_stylebox(&"focus", btn_type, btn_focus)
+		theme.set_color(&"font_color", btn_type, TEXT_PRIMARY)
+		theme.set_color(&"font_hover_color", btn_type, TEXT_PRIMARY)
+		theme.set_color(&"font_pressed_color", btn_type, TEXT_PRIMARY)
+		theme.set_color(&"font_focus_color", btn_type, TEXT_PRIMARY)
+		theme.set_color(&"font_disabled_color", btn_type, TEXT_MUTED)
+
+	for check_type: StringName in [&"CheckBox", &"CheckButton"]:
+		theme.set_color(&"font_color", check_type, TEXT_PRIMARY)
+		theme.set_color(&"font_hover_color", check_type, TEXT_PRIMARY)
+		theme.set_color(&"font_pressed_color", check_type, TEXT_PRIMARY)
+		theme.set_color(&"font_hover_pressed_color", check_type, TEXT_PRIMARY)
+		theme.set_color(&"font_disabled_color", check_type, TEXT_MUTED)
+
+	theme.set_stylebox(&"normal", &"LineEdit", base_box)
+	theme.set_stylebox(&"focus", &"LineEdit", base_focus_box)
+	theme.set_stylebox(&"read_only", &"LineEdit", panel_box)
+	theme.set_color(&"font_color", &"LineEdit", TEXT_PRIMARY)
+	theme.set_color(&"font_placeholder_color", &"LineEdit", TEXT_MUTED)
+	theme.set_color(&"caret_color", &"LineEdit", ACCENT)
+
+	theme.set_stylebox(&"normal", &"TextEdit", base_box)
+	theme.set_stylebox(&"focus", &"TextEdit", base_focus_box)
+	theme.set_stylebox(&"read_only", &"TextEdit", panel_box)
+	theme.set_color(&"font_color", &"TextEdit", TEXT_PRIMARY)
+	theme.set_color(&"font_placeholder_color", &"TextEdit", TEXT_MUTED)
+	theme.set_color(&"caret_color", &"TextEdit", ACCENT)
+
+	theme.set_stylebox(&"normal", &"RichTextLabel", base_box)
+	theme.set_stylebox(&"focus", &"RichTextLabel", base_box)
+	theme.set_color(&"default_color", &"RichTextLabel", TEXT_PRIMARY)
+
+	var tab_panel: StyleBoxFlat = make_flat_box(BG_BASE, BORDER, 4, 8, 8)
+	var tab_sel: StyleBoxFlat = make_flat_box(BG_ELEVATED, ACCENT, 4, 12, 6)
+	var tab_unsel: StyleBoxFlat = make_flat_box(BG_PANEL, BORDER, 4, 12, 6)
+	var tab_hov: StyleBoxFlat = make_flat_box(BG_HOVER, BORDER, 4, 12, 6)
+
+	for tab_type: StringName in [&"TabContainer", &"TabBar"]:
+		theme.set_stylebox(&"panel", tab_type, tab_panel)
+		theme.set_stylebox(&"tab_selected", tab_type, tab_sel)
+		theme.set_stylebox(&"tab_unselected", tab_type, tab_unsel)
+		theme.set_stylebox(&"tab_hovered", tab_type, tab_hov)
+		theme.set_color(&"font_selected_color", tab_type, TEXT_PRIMARY)
+		theme.set_color(&"font_unselected_color", tab_type, TEXT_MUTED)
+		theme.set_color(&"font_hovered_color", tab_type, TEXT_PRIMARY)
+
+	_apply_list_and_scroll_styles(theme, base_box)
+	return theme
+
+
+## Creates a crisp flat [StyleBoxFlat] with 1px border and uniform padding.
+static func make_flat_box(
+	bg_color: Color,
+	border_color: Color,
+	radius: int = 4,
+	pad_h: int = 8,
+	pad_v: int = 6
+) -> StyleBoxFlat:
+	var box: StyleBoxFlat = StyleBoxFlat.new()
+	box.bg_color = bg_color
+	box.border_width_left = 1
+	box.border_width_top = 1
+	box.border_width_right = 1
+	box.border_width_bottom = 1
+	box.border_color = border_color
+	box.corner_radius_top_left = radius
+	box.corner_radius_top_right = radius
+	box.corner_radius_bottom_right = radius
+	box.corner_radius_bottom_left = radius
+	box.content_margin_left = float(pad_h)
+	box.content_margin_right = float(pad_h)
+	box.content_margin_top = float(pad_v)
+	box.content_margin_bottom = float(pad_v)
+	return box
+
+
+## Generates and saves `res://resources/dark_pro_theme.tres` on disk.
+static func save_theme_resource(
+	target_path: String = "res://resources/dark_pro_theme.tres"
+) -> Error:
+	var theme: Theme = build_dark_pro_theme()
+	return ResourceSaver.save(theme, target_path)
+
+
+## Applies styles for lists, trees, progress bars, sliders, popups, and scrollbars.
+static func _apply_list_and_scroll_styles(theme: Theme, base_box: StyleBoxFlat) -> void:
+	var sel_box: StyleBoxFlat = make_flat_box(
+		Color(0.301961, 0.545098, 1.0, 0.24),
+		ACCENT,
+		3,
+		6,
+		4
+	)
+	for list_type: StringName in [&"ItemList", &"Tree"]:
+		theme.set_stylebox(&"panel", list_type, base_box)
+		theme.set_stylebox(&"selected", list_type, sel_box)
+		theme.set_stylebox(&"selected_focus", list_type, sel_box)
+		theme.set_color(&"font_color", list_type, TEXT_PRIMARY)
+		theme.set_color(&"font_selected_color", list_type, TEXT_PRIMARY)
+
+	var popup_box: StyleBoxFlat = make_flat_box(BG_ELEVATED, BORDER, 4, 6, 6)
+	var popup_hover: StyleBoxFlat = make_flat_box(ACCENT_PRESSED, ACCENT, 3, 6, 4)
+	theme.set_stylebox(&"panel", &"PopupMenu", popup_box)
+	theme.set_stylebox(&"panel", &"PopupPanel", popup_box)
+	theme.set_stylebox(&"hover", &"PopupMenu", popup_hover)
+	theme.set_color(&"font_color", &"PopupMenu", TEXT_PRIMARY)
+	theme.set_color(&"font_hover_color", &"PopupMenu", TEXT_PRIMARY)
+
+	var prog_bg: StyleBoxFlat = make_flat_box(BG_BASE, BORDER, 4, 2, 2)
+	var prog_fill: StyleBoxFlat = make_flat_box(ACCENT, ACCENT, 4, 2, 2)
+	theme.set_stylebox(&"background", &"ProgressBar", prog_bg)
+	theme.set_stylebox(&"fill", &"ProgressBar", prog_fill)
+	theme.set_color(&"font_color", &"ProgressBar", TEXT_PRIMARY)
+
+	var slider_bg: StyleBoxFlat = make_flat_box(BG_ELEVATED, BORDER, 3, 2, 3)
+	var slider_fill: StyleBoxFlat = make_flat_box(ACCENT, ACCENT, 3, 2, 3)
+	theme.set_stylebox(&"slider", &"HSlider", slider_bg)
+	theme.set_stylebox(&"grabber_area", &"HSlider", slider_fill)
+	theme.set_stylebox(&"grabber_area_highlight", &"HSlider", slider_fill)
+
+	var sb_track: StyleBoxFlat = make_flat_box(BG_BASE, BG_BASE, 4, 2, 2)
+	var sb_grab: StyleBoxFlat = make_flat_box(BORDER, BORDER, 4, 2, 2)
+	var sb_grab_hov: StyleBoxFlat = make_flat_box(TEXT_MUTED, TEXT_MUTED, 4, 2, 2)
+	for sb_type: StringName in [&"VScrollBar", &"HScrollBar"]:
+		theme.set_stylebox(&"scroll", sb_type, sb_track)
+		theme.set_stylebox(&"grabber", sb_type, sb_grab)
+		theme.set_stylebox(&"grabber_highlight", sb_type, sb_grab_hov)
+		theme.set_stylebox(&"grabber_pressed", sb_type, prog_fill)
+
+	var hsep: StyleBoxLine = StyleBoxLine.new()
+	hsep.color = BORDER
+	hsep.thickness = 1
+	theme.set_stylebox(&"separator", &"HSeparator", hsep)
+	var vsep: StyleBoxLine = StyleBoxLine.new()
+	vsep.color = BORDER
+	vsep.thickness = 1
+	vsep.vertical = true
+	theme.set_stylebox(&"separator", &"VSeparator", vsep)

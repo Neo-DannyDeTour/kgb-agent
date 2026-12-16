@@ -1,0 +1,2020 @@
+{
+  "video_id": "hl2_ep2",
+  "title": "HALF-LIFE 2: EPISODE 2 - Full Walkthrough",
+  "author": "Bolloxed",
+  "url": "https://www.youtube.com/watch?v=C5a_TYmiwHg",
+  "local_filename": "hl2_ep2_full.mp4",
+  "duration_sec": 8975,
+  "entries": [
+    {
+      "id": "ep2_001",
+      "time_sec": 0,
+      "end_sec": 20,
+      "time_str": "0:00",
+      "beat_ids": [
+        1,
+        23,
+        5,
+        26
+      ],
+      "label": "Tutorial + Platforming + Move Forward + SUDDENLY!",
+      "notes": "Train car crash in ravine: movement tutorial prompt, platforming out of submerged car as water threatens to drown Gordon.",
+      "chapter": "Chapter 1: To the White Forest"
+    },
+    {
+      "id": "ep2_002",
+      "time_sec": 20,
+      "end_sec": 55,
+      "time_str": "0:20",
+      "beat_ids": [
+        2,
+        15,
+        46
+      ],
+      "label": "Story + New Character (Alyx) + Friendly NPC",
+      "notes": "0:30 — Alyx Vance opens the train car door, pulls Gordon out, and establishes the Citadel wreckage situation.",
+      "chapter": "Chapter 1: To the White Forest"
+    },
+    {
+      "id": "ep2_003",
+      "time_sec": 55,
+      "end_sec": 95,
+      "time_str": "0:55",
+      "beat_ids": [
+        4,
+        9,
+        15
+      ],
+      "label": "Cutscene + New Weapon (Gravity Gun)",
+      "notes": "0:55 — Non-interactive handoff cutscene as Alyx passes Gordon the Zero-Point Energy Field Manipulator (Gravity Gun).",
+      "chapter": "Chapter 1: To the White Forest"
+    },
+    {
+      "id": "ep2_004",
+      "time_sec": 95,
+      "end_sec": 100,
+      "time_str": "1:35",
+      "beat_ids": [
+        1,
+        22
+      ],
+      "label": "Tutorial — Use Gravity Gun to Open Door",
+      "notes": "1:37 — On-screen Gravity Gun tutorial prompt (MOUSE1/MOUSE2) to blast the locked train door open.",
+      "chapter": "Chapter 1: To the White Forest"
+    },
+    {
+      "id": "ep2_005",
+      "time_sec": 100,
+      "end_sec": 106,
+      "time_str": "1:40",
+      "beat_ids": [
+        7,
+        32
+      ],
+      "label": "Loop + Foreshadowing",
+      "notes": "1:40 — Closed gate/blocked route loop that resolves after the bridge collapse sequence; TO THE WHITE FOREST title card appears.",
+      "chapter": "Chapter 1: To the White Forest"
+    },
+    {
+      "id": "ep2_006",
+      "time_sec": 106,
+      "end_sec": 125,
+      "time_str": "1:46",
+      "beat_ids": [
+        12,
+        24
+      ],
+      "label": "Cool Vista + Establishing Mood",
+      "notes": "1:46 — Stepping out of the tunnel to a dramatic vista of the White Forest valley and swirling Citadel superportal.",
+      "chapter": "Chapter 1: To the White Forest"
+    },
+    {
+      "id": "ep2_007",
+      "time_sec": 125,
+      "end_sec": 142,
+      "time_str": "2:05",
+      "beat_ids": [
+        49,
+        12,
+        26
+      ],
+      "label": "Choreographed Chaos + Guitar Solo + SUDDENLY!",
+      "notes": "2:07-2:15 — Citadel superportal shockwave erupts across the valley and collapses the railway bridge behind Gordon and Alyx.",
+      "chapter": "Chapter 1: To the White Forest"
+    },
+    {
+      "id": "ep2_008",
+      "time_sec": 142,
+      "end_sec": 165,
+      "time_str": "2:22",
+      "beat_ids": [
+        2,
+        46
+      ],
+      "label": "Story Beat + Friendly NPC",
+      "notes": "Alyx regroups by the stream and points toward the nearby communications station.",
+      "chapter": "Chapter 1: To the White Forest"
+    },
+    {
+      "id": "ep2_009",
+      "time_sec": 165,
+      "end_sec": 184,
+      "time_str": "2:45",
+      "beat_ids": [
+        5,
+        3
+      ],
+      "label": "Move Forward + Friction (BUT)",
+      "notes": "Moving forward into the dark mine rail tunnel; debris and locked doors create immediate traversal friction.",
+      "chapter": "Chapter 1: To the White Forest"
+    },
+    {
+      "id": "ep2_010",
+      "time_sec": 184,
+      "end_sec": 202,
+      "time_str": "3:04",
+      "beat_ids": [
+        1,
+        3,
+        51
+      ],
+      "label": "Tutorial (Crouch) + Friction + Resource Crates",
+      "notes": "Crouch tutorial prompt under fallen timber; explosive barrel and destructible supply crates inside the shack.",
+      "chapter": "Chapter 1: To the White Forest"
+    },
+    {
+      "id": "ep2_011",
+      "time_sec": 202,
+      "end_sec": 220,
+      "time_str": "3:22",
+      "beat_ids": [
+        6,
+        15
+      ],
+      "label": "Battle + New Enemy",
+      "notes": "First combat encounter against headcrabs and zombies outside the mine shack.",
+      "chapter": "Chapter 1: To the White Forest"
+    },
+    {
+      "id": "ep2_012",
+      "time_sec": 220,
+      "end_sec": 277,
+      "time_str": "3:40",
+      "beat_ids": [
+        22,
+        46,
+        47
+      ],
+      "label": "Insert Plug + Friendly NPC + Task",
+      "notes": "Inside the communications outpost: Alyx operates the main console while Gordon locates and plugs in the loose power cable.",
+      "chapter": "Chapter 1: To the White Forest"
+    },
+    {
+      "id": "ep2_013",
+      "time_sec": 277,
+      "end_sec": 408,
+      "time_str": "4:37",
+      "beat_ids": [
+        2,
+        4,
+        32,
+        47
+      ],
+      "label": "Story Beat + Cutscene + Foreshadowing + Quest",
+      "notes": "Radio video call with Kleiner, Eli Vance, and Dr. Magnusson at White Forest; establishes the main quest to deliver Citadel data.",
+      "chapter": "Chapter 1: To the White Forest"
+    },
+    {
+      "id": "ep2_014",
+      "time_sec": 408,
+      "end_sec": 435,
+      "time_str": "6:48",
+      "beat_ids": [
+        5,
+        3,
+        51
+      ],
+      "label": "Move Forward + Friction + Resource Crates",
+      "notes": "Leaving the station, smashing supply crates for ammo/health, and encountering a blocked yard gate.",
+      "chapter": "Chapter 1: To the White Forest"
+    },
+    {
+      "id": "ep2_015",
+      "time_sec": 435,
+      "end_sec": 468,
+      "time_str": "7:15",
+      "beat_ids": [
+        23,
+        5
+      ],
+      "label": "Platforming + Move Forward",
+      "notes": "Climbing and dropping down through the collapsed corrugated shack toward the ravine overlook.",
+      "chapter": "Chapter 1: To the White Forest"
+    },
+    {
+      "id": "ep2_016",
+      "time_sec": 468,
+      "end_sec": 490,
+      "time_str": "7:48",
+      "beat_ids": [
+        15,
+        32,
+        26
+      ],
+      "label": "New Enemy + Foreshadowing + SUDDENLY!",
+      "notes": "First glimpse of a Strider and Combine Hunters stalking across the outpost beneath the bridge.",
+      "chapter": "Chapter 1: To the White Forest"
+    },
+    {
+      "id": "ep2_017",
+      "time_sec": 490,
+      "end_sec": 563,
+      "time_str": "8:10",
+      "beat_ids": [
+        26,
+        11,
+        4
+      ],
+      "label": "SUDDENLY! Ambush + Take Something Away + Cutscene",
+      "notes": "Hunter ambushes and critically wounds Alyx while Gordon is pinned helplessly beneath collapsed rubble.",
+      "chapter": "Chapter 1: To the White Forest"
+    },
+    {
+      "id": "ep2_018",
+      "time_sec": 563,
+      "end_sec": 598,
+      "time_str": "9:23",
+      "beat_ids": [
+        2,
+        15,
+        46,
+        47
+      ],
+      "label": "Story Beat + Ally (Vortigaunt) + Task",
+      "notes": "A friendly Vortigaunt drives off the Hunter, stabilizes Alyx, and tasks Gordon with descending the mines for larval extract.",
+      "chapter": "Chapter 1: To the White Forest"
+    },
+    {
+      "id": "ep2_019",
+      "time_sec": 598,
+      "end_sec": 652,
+      "time_str": "9:58",
+      "beat_ids": [
+        3,
+        15,
+        5
+      ],
+      "label": "Friction + New Weapon (Crowbar) + Move Forward",
+      "notes": "Descending the mine shaft, acquiring the Crowbar, and breaking barricades to advance.",
+      "chapter": "Chapter 1: To the White Forest"
+    },
+    {
+      "id": "ep2_020",
+      "time_sec": 652,
+      "end_sec": 687,
+      "time_str": "10:52",
+      "beat_ids": [
+        51,
+        15,
+        30
+      ],
+      "label": "Resource Room + New Weapon (Pistol) + Free Roam",
+      "notes": "Searching the mine interior office lockers, looting supplies, and picking up the 9mm Pistol.",
+      "chapter": "Chapter 1: To the White Forest"
+    },
+    {
+      "id": "ep2_021",
+      "time_sec": 687,
+      "end_sec": 708,
+      "time_str": "11:27",
+      "beat_ids": [
+        34,
+        27,
+        17
+      ],
+      "label": "Movement Mechanics (Swim) + Tunnel Trap + Atmosphere Shift",
+      "notes": "Flooded mine tunnel introducing swimming controls (MOUSE4) through a cramped underwater passage.",
+      "chapter": "Chapter 1: To the White Forest"
+    },
+    {
+      "id": "ep2_022",
+      "time_sec": 708,
+      "end_sec": 744,
+      "time_str": "11:48",
+      "beat_ids": [
+        25,
+        23,
+        5
+      ],
+      "label": "Sudden Change of Route + Platforming + Move Forward",
+      "notes": "Minecart tracks drop abruptly down a vertical shaft into deeper Antlion-infested caverns.",
+      "chapter": "Chapter 1: To the White Forest"
+    },
+    {
+      "id": "ep2_023",
+      "time_sec": 744,
+      "end_sec": 762,
+      "time_str": "12:24",
+      "beat_ids": [
+        15,
+        51
+      ],
+      "label": "New Weapon (Shotgun) + Resource Room",
+      "notes": "Underground supply room where Gordon acquires the SPAS-12 Shotgun before entering the cavern.",
+      "chapter": "Chapter 1: To the White Forest"
+    },
+    {
+      "id": "ep2_024",
+      "time_sec": 762,
+      "end_sec": 830,
+      "time_str": "12:42",
+      "beat_ids": [
+        17,
+        6,
+        15,
+        24
+      ],
+      "label": "Change of Atmosphere + Battle + New Enemy (Antlion Worker)",
+      "notes": "Bioluminescent Antlion tunnels: fighting Antlions and newly introduced acid-spitting Antlion Workers.",
+      "chapter": "Chapter 1: To the White Forest"
+    },
+    {
+      "id": "ep2_025",
+      "time_sec": 830,
+      "end_sec": 870,
+      "time_str": "13:50",
+      "beat_ids": [
+        2,
+        46,
+        24
+      ],
+      "label": "Story Beat + Friendly NPC + Mood",
+      "notes": "Reaching Victory Mine outpost where Rebels Griggs & Sheckley guard Alyx while the Vortigaunt tends her.",
+      "chapter": "Chapter 2: This Vortal Coil (Victory Mine)"
+    },
+    {
+      "id": "ep2_026",
+      "time_sec": 870,
+      "end_sec": 906,
+      "time_str": "14:30",
+      "beat_ids": [
+        47,
+        15,
+        7
+      ],
+      "label": "Task + Hub (Shafts 12/24/36)",
+      "notes": "Entering the central Victory Mine defense hub (Shafts 12, 24, 36) and preparing for incoming waves.",
+      "chapter": "Chapter 2: This Vortal Coil (Victory Mine)"
+    },
+    {
+      "id": "ep2_027",
+      "time_sec": 906,
+      "end_sec": 942,
+      "time_str": "15:06",
+      "beat_ids": [
+        15,
+        14,
+        13
+      ],
+      "label": "New Weapon (SMG) + Turret Placement + Defense Prep",
+      "notes": "Positioning Combine Sentry Turrets at shaft chokepoints and equipping the SMG.",
+      "chapter": "Chapter 2: This Vortal Coil (Victory Mine)"
+    },
+    {
+      "id": "ep2_028",
+      "time_sec": 942,
+      "end_sec": 1010,
+      "time_str": "15:42",
+      "beat_ids": [
+        13,
+        6,
+        7
+      ],
+      "label": "Defense Waves + Battle + Hub Rotation",
+      "notes": "First Antlion wave surges through Shaft 36; defending with turrets, shotgun, and SMG.",
+      "chapter": "Chapter 2: This Vortal Coil (Victory Mine)"
+    },
+    {
+      "id": "ep2_029",
+      "time_sec": 1010,
+      "end_sec": 1100,
+      "time_str": "16:50",
+      "beat_ids": [
+        13,
+        28,
+        7
+      ],
+      "label": "Defense + Increasing Difficulty + Hub Rotation",
+      "notes": "Radar indicators rotate attacks between Shaft 24 and Shaft 36 with escalating Antlion numbers.",
+      "chapter": "Chapter 2: This Vortal Coil (Victory Mine)"
+    },
+    {
+      "id": "ep2_030",
+      "time_sec": 1100,
+      "end_sec": 1220,
+      "time_str": "18:20",
+      "beat_ids": [
+        20,
+        13,
+        28
+      ],
+      "label": "Big Battle + Defense + Difficulty Spike",
+      "notes": "Simultaneous multi-shaft assault across Shaft 12 and Shaft 36 featuring Antlion Workers.",
+      "chapter": "Chapter 2: This Vortal Coil (Victory Mine)"
+    },
+    {
+      "id": "ep2_031",
+      "time_sec": 1220,
+      "end_sec": 1260,
+      "time_str": "20:20",
+      "beat_ids": [
+        20,
+        46,
+        2
+      ],
+      "label": "Big Battle Climax + Friendly NPCs",
+      "notes": "Sustained cavern defense climax as Vortigaunts reinforce the outpost to heal Alyx.",
+      "chapter": "Chapter 2: This Vortal Coil (Victory Mine)"
+    },
+    {
+      "id": "ep2_032",
+      "time_sec": 1260,
+      "end_sec": 1340,
+      "time_str": "21:00",
+      "beat_ids": [
+        13,
+        28,
+        7
+      ],
+      "label": "Defense + Difficulty Escalation + Hub",
+      "notes": "Shafts 12 and 36 sustain simultaneous Antlion waves as turrets run low on ammo.",
+      "chapter": "Chapter 2: This Vortal Coil"
+    },
+    {
+      "id": "ep2_033",
+      "time_sec": 1340,
+      "end_sec": 1430,
+      "time_str": "22:20",
+      "beat_ids": [
+        20,
+        13,
+        39
+      ],
+      "label": "Big Battle + Defense + Weaponized Environment",
+      "notes": "Fighting heavy Antlion packs across catwalks using explosive barrels and sentry turrets.",
+      "chapter": "Chapter 2: This Vortal Coil"
+    },
+    {
+      "id": "ep2_034",
+      "time_sec": 1430,
+      "end_sec": 1510,
+      "time_str": "23:50",
+      "beat_ids": [
+        13,
+        6,
+        33
+      ],
+      "label": "Defense + Battle + Callback",
+      "notes": "Using mine shaft radar lights to track incoming Antlions across Shaft 24 and Shaft 36.",
+      "chapter": "Chapter 2: This Vortal Coil"
+    },
+    {
+      "id": "ep2_035",
+      "time_sec": 1510,
+      "end_sec": 1585,
+      "time_str": "25:10",
+      "beat_ids": [
+        20,
+        28,
+        46
+      ],
+      "label": "Big Battle + Difficulty Spike + Friendly NPC",
+      "notes": "Final massive Antlion assault through Victory Mine alongside Griggs, Sheckley, and Vortigaunts.",
+      "chapter": "Chapter 2: This Vortal Coil"
+    },
+    {
+      "id": "ep2_036",
+      "time_sec": 1585,
+      "end_sec": 1650,
+      "time_str": "26:25",
+      "beat_ids": [
+        4,
+        2,
+        15,
+        46
+      ],
+      "label": "Cutscene + Story Beat + Vortigaunt Healing Ritual",
+      "notes": "Vortigaunts channel vortessence around Alyx's table; one Vortigaunt joins Gordon to fetch Larval Extract.",
+      "chapter": "Chapter 2: This Vortal Coil"
+    },
+    {
+      "id": "ep2_037",
+      "time_sec": 1650,
+      "end_sec": 1740,
+      "time_str": "27:30",
+      "beat_ids": [
+        5,
+        17,
+        24
+      ],
+      "label": "Move Forward + Atmosphere Shift + Mood",
+      "notes": "Descending deep into dark narrow cavern shafts with the Vortigaunt companion.",
+      "chapter": "Chapter 2: This Vortal Coil"
+    },
+    {
+      "id": "ep2_038",
+      "time_sec": 1740,
+      "end_sec": 1790,
+      "time_str": "29:00",
+      "beat_ids": [
+        22,
+        46,
+        3
+      ],
+      "label": "Find Switch + Friendly NPC + Friction",
+      "notes": "Locked chain-link gate in mine; Vortigaunt opens power/passage while Gordon clears barnacles.",
+      "chapter": "Chapter 2: This Vortal Coil"
+    },
+    {
+      "id": "ep2_039",
+      "time_sec": 1790,
+      "end_sec": 1850,
+      "time_str": "29:50",
+      "beat_ids": [
+        8,
+        23,
+        3
+      ],
+      "label": "Puzzle (Seesaw Plank) + Platforming + Friction",
+      "notes": "Weight-balance seesaw plank puzzle using the Gravity Gun to launch heavy crates across the gap.",
+      "chapter": "Chapter 2: This Vortal Coil"
+    },
+    {
+      "id": "ep2_040",
+      "time_sec": 1850,
+      "end_sec": 1915,
+      "time_str": "30:50",
+      "beat_ids": [
+        8,
+        22,
+        51
+      ],
+      "label": "Puzzle + Move Object + Resource Cache",
+      "notes": "Second elevation puzzle: stacking timber planks on catwalk grating to reach upper mine shack.",
+      "chapter": "Chapter 2: This Vortal Coil"
+    },
+    {
+      "id": "ep2_041",
+      "time_sec": 1915,
+      "end_sec": 1975,
+      "time_str": "31:55",
+      "beat_ids": [
+        6,
+        17,
+        30
+      ],
+      "label": "Battle + Atmosphere Shift + Exploration",
+      "notes": "Clearing headcrabs and zombies inside the abandoned wooden mine barracks.",
+      "chapter": "Chapter 2: This Vortal Coil"
+    },
+    {
+      "id": "ep2_042",
+      "time_sec": 1975,
+      "end_sec": 2030,
+      "time_str": "32:55",
+      "beat_ids": [
+        5,
+        3,
+        25
+      ],
+      "label": "Move Forward + Friction + Detour",
+      "notes": "Following underground minecart tunnel into deeper Antlion nursery.",
+      "chapter": "Chapter 2: This Vortal Coil"
+    },
+    {
+      "id": "ep2_043",
+      "time_sec": 2030,
+      "end_sec": 2065,
+      "time_str": "33:50",
+      "beat_ids": [
+        26,
+        21,
+        5
+      ],
+      "label": "SUDDENLY! Antlion Guardian Ambush + Chase",
+      "notes": "An Antlion Guardian bursts into the cavern tunnel, forcing an immediate high-speed sprint.",
+      "chapter": "Chapter 2: This Vortal Coil"
+    },
+    {
+      "id": "ep2_044",
+      "time_sec": 2065,
+      "end_sec": 2125,
+      "time_str": "34:25",
+      "beat_ids": [
+        13,
+        27,
+        22
+      ],
+      "label": "Defense + Tunnel Trap + Switch",
+      "notes": "Wait-for-elevator tension in the shaft pit while fending off Antlions and hitting the call button.",
+      "chapter": "Chapter 2: This Vortal Coil"
+    },
+    {
+      "id": "ep2_045",
+      "time_sec": 2125,
+      "end_sec": 2215,
+      "time_str": "35:25",
+      "beat_ids": [
+        20,
+        46,
+        28
+      ],
+      "label": "Big Battle + Friendly NPC + Difficulty Spike",
+      "notes": "High-stakes cavern arena battle against Antlion Workers and Guardians while Vortigaunt assists.",
+      "chapter": "Chapter 2: This Vortal Coil"
+    },
+    {
+      "id": "ep2_046",
+      "time_sec": 2215,
+      "end_sec": 2275,
+      "time_str": "36:55",
+      "beat_ids": [
+        35,
+        30,
+        22
+      ],
+      "label": "Breather + Free Roam + Elevator Shaft",
+      "notes": "Catching breath in mine shack, looting ammo, and descending the dark vertical shaft.",
+      "chapter": "Chapter 2: This Vortal Coil"
+    },
+    {
+      "id": "ep2_047",
+      "time_sec": 2275,
+      "end_sec": 2330,
+      "time_str": "37:55",
+      "beat_ids": [
+        22,
+        3,
+        27
+      ],
+      "label": "Find Valve + Friction + Trap",
+      "notes": "Navigating Pipe/Chamber #4 and turning the red emergency valve to open floodgates.",
+      "chapter": "Chapter 2: This Vortal Coil"
+    },
+    {
+      "id": "ep2_048",
+      "time_sec": 2330,
+      "end_sec": 2410,
+      "time_str": "38:50",
+      "beat_ids": [
+        5,
+        26,
+        21
+      ],
+      "label": "Escape Run + SUDDENLY! + Guardian Pursuit",
+      "notes": "Cat-and-mouse chase through slimy Antlion tunnels dodging the charging Antlion Guardian.",
+      "chapter": "Chapter 2: This Vortal Coil"
+    },
+    {
+      "id": "ep2_049",
+      "time_sec": 2410,
+      "end_sec": 2480,
+      "time_str": "40:10",
+      "beat_ids": [
+        19,
+        25,
+        34
+      ],
+      "label": "Duck Into Alcoves + Sudden Route Change + Sprint",
+      "notes": "Using side tunnel alcoves to evade the invincible Guardian while hunting the exit.",
+      "chapter": "Chapter 2: This Vortal Coil"
+    },
+    {
+      "id": "ep2_050",
+      "time_sec": 2480,
+      "end_sec": 2545,
+      "time_str": "41:20",
+      "beat_ids": [
+        8,
+        22,
+        3
+      ],
+      "label": "Puzzle (Gear Bridge) + Insert Gear + Friction",
+      "notes": "Finding missing gear/weights with the Gravity Gun to raise the wooden mine bridge.",
+      "chapter": "Chapter 2: This Vortal Coil"
+    },
+    {
+      "id": "ep2_051",
+      "time_sec": 2545,
+      "end_sec": 2605,
+      "time_str": "42:25",
+      "beat_ids": [
+        37,
+        29,
+        44
+      ],
+      "label": "Collectibles (Antlion Grubs) + Optional Content",
+      "notes": "Harvesting glowing Antlion grub nuggets along cavern walls for health and achievement.",
+      "chapter": "Chapter 2: This Vortal Coil"
+    },
+    {
+      "id": "ep2_052",
+      "time_sec": 2605,
+      "end_sec": 2685,
+      "time_str": "43:25",
+      "beat_ids": [
+        17,
+        24,
+        51
+      ],
+      "label": "Atmosphere Shift + Mood + Resource Cache",
+      "notes": "Entering the iridescent blue-lit Antlion queen nest chamber.",
+      "chapter": "Chapter 2: This Vortal Coil"
+    },
+    {
+      "id": "ep2_053",
+      "time_sec": 2685,
+      "end_sec": 2730,
+      "time_str": "44:45",
+      "beat_ids": [
+        46,
+        2,
+        47
+      ],
+      "label": "Friendly NPC + Story Beat + Objective Complete",
+      "notes": "Vortigaunt carefully extracts the Larval Extract from the hive chamber.",
+      "chapter": "Chapter 2: This Vortal Coil"
+    },
+    {
+      "id": "ep2_054",
+      "time_sec": 2730,
+      "end_sec": 2785,
+      "time_str": "45:30",
+      "beat_ids": [
+        4,
+        2,
+        12
+      ],
+      "label": "Cutscene + Story Beat + Guitar Solo",
+      "notes": "Vortigaunts channel the Larval Extract together to revive Alyx in a vivid psychic glow.",
+      "chapter": "Chapter 2: This Vortal Coil"
+    },
+    {
+      "id": "ep2_055",
+      "time_sec": 2785,
+      "end_sec": 2845,
+      "time_str": "46:25",
+      "beat_ids": [
+        4,
+        18
+      ],
+      "label": "Cutscene + Perspective Shift (G-Man) + Foreshadowing (Part 1)",
+      "notes": "Time freezes for G-Man's 'Heart-to-Heart' speech; delivers 'Prepare for unforeseen consequences' through Alyx.",
+      "chapter": "Chapter 2: This Vortal Coil"
+    },
+    {
+      "id": "ep2_056",
+      "time_sec": 2845,
+      "end_sec": 2905,
+      "time_str": "47:25",
+      "beat_ids": [
+        18,
+        2,
+        32
+      ],
+      "label": "Cutscene + Perspective Shift (G-Man) + Foreshadowing (Part 2)",
+      "notes": "Time freezes for G-Man's 'Heart-to-Heart' speech; delivers 'Prepare for unforeseen consequences' through Alyx. (Continuation / escalation)",
+      "chapter": "Chapter 2: This Vortal Coil"
+    },
+    {
+      "id": "ep2_057",
+      "time_sec": 2905,
+      "end_sec": 2960,
+      "time_str": "48:25",
+      "beat_ids": [
+        2,
+        46
+      ],
+      "label": "Story Beat + Friendly NPC (Alyx Revived) (Part 1)",
+      "notes": "Alyx awakens healed; Vortigaunt and Alyx debrief before taking the mine exit.",
+      "chapter": "Chapter 2: This Vortal Coil"
+    },
+    {
+      "id": "ep2_058",
+      "time_sec": 2960,
+      "end_sec": 3015,
+      "time_str": "49:20",
+      "beat_ids": [
+        46,
+        4
+      ],
+      "label": "Story Beat + Friendly NPC (Alyx Revived) (Part 2)",
+      "notes": "Alyx awakens healed; Vortigaunt and Alyx debrief before taking the mine exit. (Continuation / escalation)",
+      "chapter": "Chapter 2: This Vortal Coil"
+    },
+    {
+      "id": "ep2_059",
+      "time_sec": 3015,
+      "end_sec": 3055,
+      "time_str": "50:15",
+      "beat_ids": [
+        3,
+        5,
+        30
+      ],
+      "label": "Friction + Move Forward",
+      "notes": "Clearing boards with the Gravity Gun and exiting the Victory Mine complex.",
+      "chapter": "Chapter 2: This Vortal Coil"
+    },
+    {
+      "id": "ep2_060",
+      "time_sec": 3055,
+      "end_sec": 3110,
+      "time_str": "50:55",
+      "beat_ids": [
+        12,
+        32,
+        49
+      ],
+      "label": "Cool Vista + Foreshadowing + Background Action",
+      "notes": "Chapter 3 opening vista: Combine Striders and Dropships marching across the distant steel bridge.",
+      "chapter": "Chapter 3: Freeman Pontifex"
+    },
+    {
+      "id": "ep2_061",
+      "time_sec": 3110,
+      "end_sec": 3190,
+      "time_str": "51:50",
+      "beat_ids": [
+        5,
+        2,
+        46
+      ],
+      "label": "Move Forward + Story Beat + Friendly NPC",
+      "notes": "Walking along the lakeside railway with Alyx and the Vortigaunt toward the collapsed bridge.",
+      "chapter": "Chapter 3: Freeman Pontifex"
+    },
+    {
+      "id": "ep2_062",
+      "time_sec": 3190,
+      "end_sec": 3255,
+      "time_str": "53:10",
+      "beat_ids": [
+        6,
+        16,
+        46
+      ],
+      "label": "Battle + Enemy Mix + Friendly NPC",
+      "notes": "Fighting Antlions and Acid Workers near the bridge yard alongside Vortigaunt lightning.",
+      "chapter": "Chapter 3: Freeman Pontifex"
+    },
+    {
+      "id": "ep2_063",
+      "time_sec": 3255,
+      "end_sec": 3325,
+      "time_str": "54:15",
+      "beat_ids": [
+        23,
+        3,
+        2
+      ],
+      "label": "Platforming + Friction + Story Beat",
+      "notes": "Crossing rickety catwalks and entering the combine-raided garage outpost.",
+      "chapter": "Chapter 3: Freeman Pontifex"
+    },
+    {
+      "id": "ep2_064",
+      "time_sec": 3325,
+      "end_sec": 3405,
+      "time_str": "55:25",
+      "beat_ids": [
+        6,
+        15,
+        46
+      ],
+      "label": "Battle + New Enemy/Prop + Friendly NPC",
+      "notes": "Defending the garage against Antlions; Vortigaunt opens the Combine forcefield gate.",
+      "chapter": "Chapter 3: Freeman Pontifex"
+    },
+    {
+      "id": "ep2_065",
+      "time_sec": 3405,
+      "end_sec": 3480,
+      "time_str": "56:45",
+      "beat_ids": [
+        17,
+        27,
+        3
+      ],
+      "label": "Atmosphere Shift + Tunnel Trap + Friction",
+      "notes": "Entering the dark, gas-filled basement infested with barnacles and toxic zombies.",
+      "chapter": "Chapter 3: Freeman Pontifex"
+    },
+    {
+      "id": "ep2_066",
+      "time_sec": 3480,
+      "end_sec": 3545,
+      "time_str": "58:00",
+      "beat_ids": [
+        22,
+        3,
+        39
+      ],
+      "label": "Find Valve + Friction + Helpful Traps",
+      "notes": "Shutting off the red gas valve to clear flames and crawling through tight steam pipes.",
+      "chapter": "Chapter 3: Freeman Pontifex"
+    },
+    {
+      "id": "ep2_067",
+      "time_sec": 3545,
+      "end_sec": 3630,
+      "time_str": "59:05",
+      "beat_ids": [
+        6,
+        35,
+        30
+      ],
+      "label": "Battle + Exploration + Free Roam",
+      "notes": "Fighting barnacles and headcrabs inside the abandoned service building.",
+      "chapter": "Chapter 3: Freeman Pontifex"
+    },
+    {
+      "id": "ep2_068",
+      "time_sec": 3630,
+      "end_sec": 3695,
+      "time_str": "1:00:30",
+      "beat_ids": [
+        8,
+        22,
+        10
+      ],
+      "label": "Puzzle (Gravity Gun Lock) + Switch",
+      "notes": "Using the Gravity Gun through chain-link fencing to blast open a barred doorway.",
+      "chapter": "Chapter 3: Freeman Pontifex"
+    },
+    {
+      "id": "ep2_069",
+      "time_sec": 3695,
+      "end_sec": 3775,
+      "time_str": "1:01:35",
+      "beat_ids": [
+        6,
+        28,
+        25
+      ],
+      "label": "Battle + Difficulty Spike + Route Detour",
+      "notes": "Heavy headcrab/zombie ambush in the toxic sludge room before escaping onto the cliff.",
+      "chapter": "Chapter 3: Freeman Pontifex"
+    },
+    {
+      "id": "ep2_070",
+      "time_sec": 3775,
+      "end_sec": 3865,
+      "time_str": "1:02:55",
+      "beat_ids": [
+        27,
+        6,
+        3
+      ],
+      "label": "Trap Room + Battle + Friction",
+      "notes": "Explosive barrel ambush and cramped corridor fight before reaching the bridge underside.",
+      "chapter": "Chapter 3: Freeman Pontifex"
+    },
+    {
+      "id": "ep2_071",
+      "time_sec": 3865,
+      "end_sec": 3925,
+      "time_str": "1:04:25",
+      "beat_ids": [
+        23,
+        12,
+        24
+      ],
+      "label": "Platforming + Vista + Mood",
+      "notes": "Stepping out onto the ravine cliff overlooking the collapsed railway bridge and Muscle Car.",
+      "chapter": "Chapter 3: Freeman Pontifex"
+    },
+    {
+      "id": "ep2_072",
+      "time_sec": 3925,
+      "end_sec": 3985,
+      "time_str": "1:05:25",
+      "beat_ids": [
+        8,
+        23,
+        10
+      ],
+      "label": "Puzzle (Bridge Counterweight) + Platforming",
+      "notes": "Climbing onto the tilted bridge span and using cars/props as counterweights with Gravity Gun.",
+      "chapter": "Chapter 3: Freeman Pontifex"
+    },
+    {
+      "id": "ep2_073",
+      "time_sec": 3985,
+      "end_sec": 4050,
+      "time_str": "1:06:25",
+      "beat_ids": [
+        23,
+        25,
+        5
+      ],
+      "label": "Platforming + Sudden Route Shift + Move Forward",
+      "notes": "Crossing broken highway girders while the Dodge Charger drops to the lower road.",
+      "chapter": "Chapter 3: Freeman Pontifex"
+    },
+    {
+      "id": "ep2_074",
+      "time_sec": 4050,
+      "end_sec": 4125,
+      "time_str": "1:07:30",
+      "beat_ids": [
+        2,
+        46,
+        9
+      ],
+      "label": "Story Beat + Friendly NPC + Vehicle Unlocked",
+      "notes": "Reuniting with Alyx and the Vortigaunt at the Muscle Car; Vortigaunt bids farewell.",
+      "chapter": "Chapter 3: Freeman Pontifex"
+    },
+    {
+      "id": "ep2_075",
+      "time_sec": 4125,
+      "end_sec": 4195,
+      "time_str": "1:08:45",
+      "beat_ids": [
+        34,
+        1,
+        24
+      ],
+      "label": "Movement Mechanics (Muscle Car) + Tutorial + Mood",
+      "notes": "Chapter 4 begins: driving the Muscle Car through scenic White Forest mountain roads with Alyx.",
+      "chapter": "Chapter 4: Riding Shotgun"
+    },
+    {
+      "id": "ep2_076",
+      "time_sec": 4195,
+      "end_sec": 4240,
+      "time_str": "1:09:55",
+      "beat_ids": [
+        26,
+        17,
+        47
+      ],
+      "label": "SUDDENLY! Ambush + Atmosphere Shift + Task",
+      "notes": "Combine Advisors/Hunters jam the road near the radio station; forced to investigate on foot.",
+      "chapter": "Chapter 4: Riding Shotgun"
+    },
+    {
+      "id": "ep2_077",
+      "time_sec": 4240,
+      "end_sec": 4315,
+      "time_str": "1:10:40",
+      "beat_ids": [
+        6,
+        15,
+        28
+      ],
+      "label": "Battle + New Weapons (AR2 / Magnum) + Escalation",
+      "notes": "Intense firefight against Combine Hunters and Soldiers inside the shattered radio station.",
+      "chapter": "Chapter 4: Riding Shotgun"
+    },
+    {
+      "id": "ep2_078",
+      "time_sec": 4315,
+      "end_sec": 4395,
+      "time_str": "1:11:55",
+      "beat_ids": [
+        2,
+        47,
+        51
+      ],
+      "label": "Story Beat + Task + Resource Cache",
+      "notes": "Alyx broadcasts a warning to White Forest over the terminal while Gordon loots supplies.",
+      "chapter": "Chapter 4: Riding Shotgun"
+    },
+    {
+      "id": "ep2_079",
+      "time_sec": 4395,
+      "end_sec": 4465,
+      "time_str": "1:13:15",
+      "beat_ids": [
+        34,
+        5,
+        24
+      ],
+      "label": "Vehicle Drive + Move Forward + Mood",
+      "notes": "Driving the Muscle Car across forest bridges toward the distant red barn.",
+      "chapter": "Chapter 4: Riding Shotgun"
+    },
+    {
+      "id": "ep2_080",
+      "time_sec": 4465,
+      "end_sec": 4545,
+      "time_str": "1:14:25",
+      "beat_ids": [
+        26,
+        27,
+        4
+      ],
+      "label": "SUDDENLY! Advisor Trap + Cutscene",
+      "notes": "Combine Advisor psychic shockwave pins Gordon and Alyx inside the barn before exploding.",
+      "chapter": "Chapter 4: Riding Shotgun"
+    },
+    {
+      "id": "ep2_081",
+      "time_sec": 4545,
+      "end_sec": 4615,
+      "time_str": "1:15:45",
+      "beat_ids": [
+        4,
+        26,
+        11
+      ],
+      "label": "Cutscene + SUDDENLY! + Take Control Away",
+      "notes": "Advisor telekinetically inspects Gordon up close before fleeing; barn roof collapses.",
+      "chapter": "Chapter 4: Riding Shotgun"
+    },
+    {
+      "id": "ep2_082",
+      "time_sec": 4615,
+      "end_sec": 4695,
+      "time_str": "1:16:55",
+      "beat_ids": [
+        13,
+        15,
+        19
+      ],
+      "label": "Defense + New Weapon (Crossbow) + Cover-to-Cover",
+      "notes": "Combine Soldiers storm the barn; using Crossbow and Shotgun from upper loft cover.",
+      "chapter": "Chapter 4: Riding Shotgun"
+    },
+    {
+      "id": "ep2_083",
+      "time_sec": 4695,
+      "end_sec": 4745,
+      "time_str": "1:18:15",
+      "beat_ids": [
+        34,
+        26
+      ],
+      "label": "Vehicle Chase + SUDDENLY! (Hunter-Chopper) (Part 1)",
+      "notes": "Driving along train tracks while a Combine Hunter-Chopper bombs the road ahead.",
+      "chapter": "Chapter 4: Riding Shotgun"
+    },
+    {
+      "id": "ep2_084",
+      "time_sec": 4745,
+      "end_sec": 4795,
+      "time_str": "1:19:05",
+      "beat_ids": [
+        26,
+        5
+      ],
+      "label": "Vehicle Chase + SUDDENLY! (Hunter-Chopper) (Part 2)",
+      "notes": "Driving along train tracks while a Combine Hunter-Chopper bombs the road ahead. (Continuation / escalation)",
+      "chapter": "Chapter 4: Riding Shotgun"
+    },
+    {
+      "id": "ep2_085",
+      "time_sec": 4795,
+      "end_sec": 4855,
+      "time_str": "1:19:55",
+      "beat_ids": [
+        25,
+        2,
+        46
+      ],
+      "label": "Forced Detour + Story Beat + Friendly NPC",
+      "notes": "Entering the rebel railway bunker; Alyx stays behind while Gordon faces the Chopper.",
+      "chapter": "Chapter 4: Riding Shotgun"
+    },
+    {
+      "id": "ep2_086",
+      "time_sec": 4855,
+      "end_sec": 4935,
+      "time_str": "1:20:55",
+      "beat_ids": [
+        21,
+        10,
+        39
+      ],
+      "label": "Boss Battle (Hunter-Chopper) + Turn Enemy Tools",
+      "notes": "Using the Gravity Gun to catch and hurl the Chopper's own mines back to shoot it down.",
+      "chapter": "Chapter 4: Riding Shotgun"
+    },
+    {
+      "id": "ep2_087",
+      "time_sec": 4935,
+      "end_sec": 5015,
+      "time_str": "1:22:15",
+      "beat_ids": [
+        5,
+        2,
+        51
+      ],
+      "label": "Move Forward + Story Beat + Resource Cache",
+      "notes": "Exploring the railyard after downing the Chopper and reuniting with Rebels in the garage.",
+      "chapter": "Chapter 4: Riding Shotgun"
+    },
+    {
+      "id": "ep2_088",
+      "time_sec": 5015,
+      "end_sec": 5085,
+      "time_str": "1:23:35",
+      "beat_ids": [
+        3,
+        25,
+        43
+      ],
+      "label": "Friction + Detour + Strategizing",
+      "notes": "Leaving the garage toward the Combine-fortified scrapyard blocking the road.",
+      "chapter": "Chapter 4: Riding Shotgun"
+    },
+    {
+      "id": "ep2_089",
+      "time_sec": 5085,
+      "end_sec": 5175,
+      "time_str": "1:24:45",
+      "beat_ids": [
+        14,
+        19,
+        43
+      ],
+      "label": "Turret (Combine Autogun) + Cover-to-Cover + Strategy",
+      "notes": "Dashing between wrecked cars to evade the deadly sweeping Combine Autogun laser.",
+      "chapter": "Chapter 4: Riding Shotgun"
+    },
+    {
+      "id": "ep2_090",
+      "time_sec": 5175,
+      "end_sec": 5265,
+      "time_str": "1:26:15",
+      "beat_ids": [
+        22,
+        8,
+        6
+      ],
+      "label": "Flank Objective + Puzzle + Battle",
+      "notes": "Sneaking behind the Autogun bunker, tossing a grenade into its power core, and clearing Soldiers.",
+      "chapter": "Chapter 4: Riding Shotgun"
+    },
+    {
+      "id": "ep2_091",
+      "time_sec": 5265,
+      "end_sec": 5330,
+      "time_str": "1:27:45",
+      "beat_ids": [
+        9,
+        34,
+        46
+      ],
+      "label": "New Mechanic (Car Radar) + Vehicle + Friendly NPC",
+      "notes": "Rebels install the resistance cache radar onto the Muscle Car and open the road gate.",
+      "chapter": "Chapter 4: Riding Shotgun"
+    },
+    {
+      "id": "ep2_092",
+      "time_sec": 5330,
+      "end_sec": 5385,
+      "time_str": "1:28:50",
+      "beat_ids": [
+        34,
+        10
+      ],
+      "label": "Vehicle Drive + Radar Mechanic + Optional (Part 1)",
+      "notes": "Chapter 5: driving through mountain tunnels while tracking hidden lambda supply caches on radar.",
+      "chapter": "Chapter 5: Under the Radar"
+    },
+    {
+      "id": "ep2_093",
+      "time_sec": 5385,
+      "end_sec": 5440,
+      "time_str": "1:29:45",
+      "beat_ids": [
+        10,
+        50
+      ],
+      "label": "Vehicle Drive + Radar Mechanic + Optional (Part 2)",
+      "notes": "Chapter 5: driving through mountain tunnels while tracking hidden lambda supply caches on radar. (Continuation / escalation)",
+      "chapter": "Chapter 5: Under the Radar"
+    },
+    {
+      "id": "ep2_094",
+      "time_sec": 5440,
+      "end_sec": 5505,
+      "time_str": "1:30:40",
+      "beat_ids": [
+        27,
+        26,
+        25
+      ],
+      "label": "Ambush Trap + SUDDENLY! + Forced Detour",
+      "notes": "Combine forcefield traps the Muscle Car in the abandoned village ambush.",
+      "chapter": "Chapter 5: Under the Radar"
+    },
+    {
+      "id": "ep2_095",
+      "time_sec": 5505,
+      "end_sec": 5595,
+      "time_str": "1:31:45",
+      "beat_ids": [
+        6,
+        16,
+        19
+      ],
+      "label": "Battle + Enemy Mix (Hunters + Soldiers) + Cover",
+      "notes": "Close-quarters village house combat fighting Combine Soldiers and fast-flanking Hunters.",
+      "chapter": "Chapter 5: Under the Radar"
+    },
+    {
+      "id": "ep2_096",
+      "time_sec": 5595,
+      "end_sec": 5690,
+      "time_str": "1:33:15",
+      "beat_ids": [
+        20,
+        28,
+        43
+      ],
+      "label": "Big Battle + Difficulty Escalation + Strategy",
+      "notes": "Multi-building firefight clearing combine squads across the village street and upper floors.",
+      "chapter": "Chapter 5: Under the Radar"
+    },
+    {
+      "id": "ep2_097",
+      "time_sec": 5690,
+      "end_sec": 5775,
+      "time_str": "1:34:50",
+      "beat_ids": [
+        22,
+        3,
+        51
+      ],
+      "label": "Find Switch + Friction + Big Gun Early (RPG)",
+      "notes": "Bypassing the Combine shield generator via attic rafters and unlocking the early RPG cache.",
+      "chapter": "Chapter 5: Under the Radar"
+    },
+    {
+      "id": "ep2_098",
+      "time_sec": 5775,
+      "end_sec": 5865,
+      "time_str": "1:36:15",
+      "beat_ids": [
+        22,
+        5,
+        34
+      ],
+      "label": "Deactivate Forcefield + Move Forward + Vehicle",
+      "notes": "Disabling the Combine barrier, returning to the Muscle Car, and driving out of the village.",
+      "chapter": "Chapter 5: Under the Radar"
+    },
+    {
+      "id": "ep2_099",
+      "time_sec": 5865,
+      "end_sec": 5955,
+      "time_str": "1:37:45",
+      "beat_ids": [
+        34,
+        26,
+        25
+      ],
+      "label": "Vehicle Drive + SUDDENLY! (Strider Ambush)",
+      "notes": "Sudden roadside Combine ambush blocks the mountain pass near a crashed chopper.",
+      "chapter": "Chapter 5: Under the Radar"
+    },
+    {
+      "id": "ep2_100",
+      "time_sec": 5955,
+      "end_sec": 6035,
+      "time_str": "1:39:15",
+      "beat_ids": [
+        41,
+        12,
+        46
+      ],
+      "label": "NPCs Fight Each Other (Dog vs Strider) + Guitar Solo",
+      "notes": "Dog leaps in to save Gordon and Alyx, ripping the Strider's brain out in a dramatic melee.",
+      "chapter": "Chapter 5: Under the Radar"
+    },
+    {
+      "id": "ep2_101",
+      "time_sec": 6035,
+      "end_sec": 6085,
+      "time_str": "1:40:35",
+      "beat_ids": [
+        38,
+        34
+      ],
+      "label": "Timer / Race Pressure + Vehicle Mechanics (Part 1)",
+      "notes": "High-speed Muscle Car race against Dog through the canyon to White Forest's outer gates.",
+      "chapter": "Chapter 5: Under the Radar"
+    },
+    {
+      "id": "ep2_102",
+      "time_sec": 6085,
+      "end_sec": 6135,
+      "time_str": "1:41:25",
+      "beat_ids": [
+        34,
+        45
+      ],
+      "label": "Timer / Race Pressure + Vehicle Mechanics (Part 2)",
+      "notes": "High-speed Muscle Car race against Dog through the canyon to White Forest's outer gates. (Continuation / escalation)",
+      "chapter": "Chapter 5: Under the Radar"
+    },
+    {
+      "id": "ep2_103",
+      "time_sec": 6135,
+      "end_sec": 6210,
+      "time_str": "1:42:15",
+      "beat_ids": [
+        2,
+        46,
+        30
+      ],
+      "label": "Story Beat + Friendly NPCs (Arrival at White Forest)",
+      "notes": "Arriving at White Forest base; Dog greets Alyx and Rebel guards open the inner tunnel.",
+      "chapter": "Chapter 5: Under the Radar"
+    },
+    {
+      "id": "ep2_104",
+      "time_sec": 6210,
+      "end_sec": 6260,
+      "time_str": "1:43:30",
+      "beat_ids": [
+        2,
+        15
+      ],
+      "label": "Story Beat + New Character (Dr. Magnusson) + Friendly NPC (Part 1)",
+      "notes": "Chapter 6: Eli Vance, Kleiner, and Dr. Magnusson welcome Gordon inside White Forest.",
+      "chapter": "Chapter 6: Our Mutual Fiend"
+    },
+    {
+      "id": "ep2_105",
+      "time_sec": 6260,
+      "end_sec": 6310,
+      "time_str": "1:44:20",
+      "beat_ids": [
+        15,
+        46
+      ],
+      "label": "Story Beat + New Character (Dr. Magnusson) + Friendly NPC (Part 2)",
+      "notes": "Chapter 6: Eli Vance, Kleiner, and Dr. Magnusson welcome Gordon inside White Forest. (Continuation / escalation)",
+      "chapter": "Chapter 6: Our Mutual Fiend"
+    },
+    {
+      "id": "ep2_106",
+      "time_sec": 6310,
+      "end_sec": 6405,
+      "time_str": "1:45:10",
+      "beat_ids": [
+        2,
+        32,
+        47
+      ],
+      "label": "Story Beat + Foreshadowing + Quest",
+      "notes": "Touring the Silo 1 rocket assembly; Magnusson explains the satellite payload and Strider threat.",
+      "chapter": "Chapter 6: Our Mutual Fiend"
+    },
+    {
+      "id": "ep2_107",
+      "time_sec": 6405,
+      "end_sec": 6490,
+      "time_str": "1:46:45",
+      "beat_ids": [
+        26,
+        47,
+        17
+      ],
+      "label": "SUDDENLY! Base Breach + Task + Tempo Shift",
+      "notes": "Combine assault siren triggers Silo 2 lockdown; Gordon rushes to seal the breach.",
+      "chapter": "Chapter 6: Our Mutual Fiend"
+    },
+    {
+      "id": "ep2_108",
+      "time_sec": 6490,
+      "end_sec": 6542,
+      "time_str": "1:48:10",
+      "beat_ids": [
+        6,
+        16
+      ],
+      "label": "Battle + Enemy Mix + Red Emergency Atmosphere (Part 1)",
+      "notes": "Fighting Combine Elites and Hunters down red-lit service corridors of Silo 2.",
+      "chapter": "Chapter 6: Our Mutual Fiend"
+    },
+    {
+      "id": "ep2_109",
+      "time_sec": 6542,
+      "end_sec": 6595,
+      "time_str": "1:49:02",
+      "beat_ids": [
+        16,
+        17
+      ],
+      "label": "Battle + Enemy Mix + Red Emergency Atmosphere (Part 2)",
+      "notes": "Fighting Combine Elites and Hunters down red-lit service corridors of Silo 2. (Continuation / escalation)",
+      "chapter": "Chapter 6: Our Mutual Fiend"
+    },
+    {
+      "id": "ep2_110",
+      "time_sec": 6595,
+      "end_sec": 6650,
+      "time_str": "1:49:55",
+      "beat_ids": [
+        22,
+        6
+      ],
+      "label": "Close Blast Doors + Battle + Friction (Part 1)",
+      "notes": "Pushing through flooded steam trenches and flipping override switches to seal breach points.",
+      "chapter": "Chapter 6: Our Mutual Fiend"
+    },
+    {
+      "id": "ep2_111",
+      "time_sec": 6650,
+      "end_sec": 6705,
+      "time_str": "1:50:50",
+      "beat_ids": [
+        6,
+        3
+      ],
+      "label": "Close Blast Doors + Battle + Friction (Part 2)",
+      "notes": "Pushing through flooded steam trenches and flipping override switches to seal breach points. (Continuation / escalation)",
+      "chapter": "Chapter 6: Our Mutual Fiend"
+    },
+    {
+      "id": "ep2_112",
+      "time_sec": 6705,
+      "end_sec": 6760,
+      "time_str": "1:51:45",
+      "beat_ids": [
+        20,
+        28
+      ],
+      "label": "Big Battle + Difficulty Spike + Cover-to-Cover (Part 1)",
+      "notes": "Clearing waves of Combine Soldiers and Hunters inside the multi-level silo gantry.",
+      "chapter": "Chapter 6: Our Mutual Fiend"
+    },
+    {
+      "id": "ep2_113",
+      "time_sec": 6760,
+      "end_sec": 6815,
+      "time_str": "1:52:40",
+      "beat_ids": [
+        28,
+        19
+      ],
+      "label": "Big Battle + Difficulty Spike + Cover-to-Cover (Part 2)",
+      "notes": "Clearing waves of Combine Soldiers and Hunters inside the multi-level silo gantry. (Continuation / escalation)",
+      "chapter": "Chapter 6: Our Mutual Fiend"
+    },
+    {
+      "id": "ep2_114",
+      "time_sec": 6815,
+      "end_sec": 6865,
+      "time_str": "1:53:35",
+      "beat_ids": [
+        13,
+        27
+      ],
+      "label": "Defense + Trap Turrets + Final Blast Door (Part 1)",
+      "notes": "Holding out against Silo 2 ambushers and dropping the final blast shutter.",
+      "chapter": "Chapter 6: Our Mutual Fiend"
+    },
+    {
+      "id": "ep2_115",
+      "time_sec": 6865,
+      "end_sec": 6915,
+      "time_str": "1:54:25",
+      "beat_ids": [
+        27,
+        22
+      ],
+      "label": "Defense + Trap Turrets + Final Blast Door (Part 2)",
+      "notes": "Holding out against Silo 2 ambushers and dropping the final blast shutter. (Continuation / escalation)",
+      "chapter": "Chapter 6: Our Mutual Fiend"
+    },
+    {
+      "id": "ep2_116",
+      "time_sec": 6915,
+      "end_sec": 6965,
+      "time_str": "1:55:15",
+      "beat_ids": [
+        2,
+        46
+      ],
+      "label": "Story Beat + Friendly NPC (Uriah & Magnusson) (Part 1)",
+      "notes": "Magnusson thanks Gordon after securing Silo 2 and leads back to the command room.",
+      "chapter": "Chapter 6: Our Mutual Fiend"
+    },
+    {
+      "id": "ep2_117",
+      "time_sec": 6965,
+      "end_sec": 7015,
+      "time_str": "1:56:05",
+      "beat_ids": [
+        46,
+        35
+      ],
+      "label": "Story Beat + Friendly NPC (Uriah & Magnusson) (Part 2)",
+      "notes": "Magnusson thanks Gordon after securing Silo 2 and leads back to the command room. (Continuation / escalation)",
+      "chapter": "Chapter 6: Our Mutual Fiend"
+    },
+    {
+      "id": "ep2_118",
+      "time_sec": 7015,
+      "end_sec": 7097,
+      "time_str": "1:56:55",
+      "beat_ids": [
+        4,
+        2
+      ],
+      "label": "Cutscene + Story Beat (Mossman Transmission) (Part 1)",
+      "notes": "Judith Mossman's Borealis transmission; Eli recognizes the Aperture Science ship's danger.",
+      "chapter": "Chapter 6: Our Mutual Fiend"
+    },
+    {
+      "id": "ep2_119",
+      "time_sec": 7097,
+      "end_sec": 7180,
+      "time_str": "1:58:17",
+      "beat_ids": [
+        2,
+        33
+      ],
+      "label": "Cutscene + Story Beat (Mossman Transmission) (Part 2)",
+      "notes": "Judith Mossman's Borealis transmission; Eli recognizes the Aperture Science ship's danger. (Continuation / escalation)",
+      "chapter": "Chapter 6: Our Mutual Fiend"
+    },
+    {
+      "id": "ep2_120",
+      "time_sec": 7180,
+      "end_sec": 7265,
+      "time_str": "1:59:40",
+      "beat_ids": [
+        4,
+        2
+      ],
+      "label": "Cutscene + Story Beat (Eli's G-Man Warning) (Part 1)",
+      "notes": "Alyx leaves to check on Kleiner; Eli confides in Gordon about G-Man's 'Unforeseen Consequences'.",
+      "chapter": "Chapter 6: Our Mutual Fiend"
+    },
+    {
+      "id": "ep2_121",
+      "time_sec": 7265,
+      "end_sec": 7350,
+      "time_str": "2:01:05",
+      "beat_ids": [
+        2,
+        32
+      ],
+      "label": "Cutscene + Story Beat (Eli's G-Man Warning) (Part 2)",
+      "notes": "Alyx leaves to check on Kleiner; Eli confides in Gordon about G-Man's 'Unforeseen Consequences'. (Continuation / escalation)",
+      "chapter": "Chapter 6: Our Mutual Fiend"
+    },
+    {
+      "id": "ep2_122",
+      "time_sec": 7350,
+      "end_sec": 7417,
+      "time_str": "2:02:30",
+      "beat_ids": [
+        1,
+        9
+      ],
+      "label": "Tutorial + New Mechanic (Magnusson Device) (Part 1)",
+      "notes": "Chapter 7: Magnusson demonstrates throwing sticky Magnusson Devices with the Gravity Gun and detonating them.",
+      "chapter": "Chapter 7: T-Minus One"
+    },
+    {
+      "id": "ep2_123",
+      "time_sec": 7417,
+      "end_sec": 7485,
+      "time_str": "2:03:37",
+      "beat_ids": [
+        9,
+        10
+      ],
+      "label": "Tutorial + New Mechanic (Magnusson Device) (Part 2)",
+      "notes": "Chapter 7: Magnusson demonstrates throwing sticky Magnusson Devices with the Gravity Gun and detonating them. (Continuation / escalation)",
+      "chapter": "Chapter 7: T-Minus One"
+    },
+    {
+      "id": "ep2_124",
+      "time_sec": 7485,
+      "end_sec": 7575,
+      "time_str": "2:04:45",
+      "beat_ids": [
+        1,
+        48,
+        2
+      ],
+      "label": "Tutorial Practice + Skill Check + Story",
+      "notes": "Practicing hitting a live Strider in the courtyard before heading out to the valley defense.",
+      "chapter": "Chapter 7: T-Minus One"
+    },
+    {
+      "id": "ep2_125",
+      "time_sec": 7575,
+      "end_sec": 7660,
+      "time_str": "2:06:15",
+      "beat_ids": [
+        47,
+        53,
+        34
+      ],
+      "label": "Task Briefing + Sandbox Defense + Vehicle",
+      "notes": "Rebel commander briefs Gordon on the tactical map (Sawmill, Water Tower, Crane) before deploying.",
+      "chapter": "Chapter 7: T-Minus One"
+    },
+    {
+      "id": "ep2_126",
+      "time_sec": 7660,
+      "end_sec": 7717,
+      "time_str": "2:07:40",
+      "beat_ids": [
+        13,
+        16
+      ],
+      "label": "Defense + Enemy Mix (Strider + Hunters) + Strategy (Part 1)",
+      "notes": "First Strider wave approaches the Sawmill; clearing Hunter escorts before sticking a Magnusson Device.",
+      "chapter": "Chapter 7: T-Minus One"
+    },
+    {
+      "id": "ep2_127",
+      "time_sec": 7717,
+      "end_sec": 7775,
+      "time_str": "2:08:37",
+      "beat_ids": [
+        16,
+        43
+      ],
+      "label": "Defense + Enemy Mix (Strider + Hunters) + Strategy (Part 2)",
+      "notes": "First Strider wave approaches the Sawmill; clearing Hunter escorts before sticking a Magnusson Device. (Continuation / escalation)",
+      "chapter": "Chapter 7: T-Minus One"
+    },
+    {
+      "id": "ep2_128",
+      "time_sec": 7775,
+      "end_sec": 7832,
+      "time_str": "2:09:35",
+      "beat_ids": [
+        34,
+        20
+      ],
+      "label": "Vehicle Traversal + Big Battle + Skill Mastery (Part 1)",
+      "notes": "Speeding across the valley in the Muscle Car to intercept fast Striders before they breach White Forest.",
+      "chapter": "Chapter 7: T-Minus One"
+    },
+    {
+      "id": "ep2_129",
+      "time_sec": 7832,
+      "end_sec": 7890,
+      "time_str": "2:10:32",
+      "beat_ids": [
+        20,
+        48
+      ],
+      "label": "Vehicle Traversal + Big Battle + Skill Mastery (Part 2)",
+      "notes": "Speeding across the valley in the Muscle Car to intercept fast Striders before they breach White Forest. (Continuation / escalation)",
+      "chapter": "Chapter 7: T-Minus One"
+    },
+    {
+      "id": "ep2_130",
+      "time_sec": 7890,
+      "end_sec": 7950,
+      "time_str": "2:11:30",
+      "beat_ids": [
+        20,
+        16
+      ],
+      "label": "Big Battle + Enemy Mix + Strategizing (Part 1)",
+      "notes": "Coordinating Gravity Gun ammo, RPGs, and vehicle ramming against Hunter packs around the Water Tower.",
+      "chapter": "Chapter 7: T-Minus One"
+    },
+    {
+      "id": "ep2_131",
+      "time_sec": 7950,
+      "end_sec": 8010,
+      "time_str": "2:12:30",
+      "beat_ids": [
+        16,
+        43
+      ],
+      "label": "Big Battle + Enemy Mix + Strategizing (Part 2)",
+      "notes": "Coordinating Gravity Gun ammo, RPGs, and vehicle ramming against Hunter packs around the Water Tower. (Continuation / escalation)",
+      "chapter": "Chapter 7: T-Minus One"
+    },
+    {
+      "id": "ep2_132",
+      "time_sec": 8010,
+      "end_sec": 8070,
+      "time_str": "2:13:30",
+      "beat_ids": [
+        28,
+        34
+      ],
+      "label": "Difficulty Escalation + Vehicle + Big Battle (Part 1)",
+      "notes": "Multiple Striders converge simultaneously from the north and east sectors under heavy fire.",
+      "chapter": "Chapter 7: T-Minus One"
+    },
+    {
+      "id": "ep2_133",
+      "time_sec": 8070,
+      "end_sec": 8130,
+      "time_str": "2:14:30",
+      "beat_ids": [
+        34,
+        20
+      ],
+      "label": "Difficulty Escalation + Vehicle + Big Battle (Part 2)",
+      "notes": "Multiple Striders converge simultaneously from the north and east sectors under heavy fire. (Continuation / escalation)",
+      "chapter": "Chapter 7: T-Minus One"
+    },
+    {
+      "id": "ep2_134",
+      "time_sec": 8130,
+      "end_sec": 8190,
+      "time_str": "2:15:30",
+      "beat_ids": [
+        20,
+        43
+      ],
+      "label": "Big Battle + Strategy + Skill Test (Part 1)",
+      "notes": "Defending Sawmill supplies while sniping Hunters with Crossbow/AR2 and detonating Striders.",
+      "chapter": "Chapter 7: T-Minus One"
+    },
+    {
+      "id": "ep2_135",
+      "time_sec": 8190,
+      "end_sec": 8250,
+      "time_str": "2:16:30",
+      "beat_ids": [
+        43,
+        48
+      ],
+      "label": "Big Battle + Strategy + Skill Test (Part 2)",
+      "notes": "Defending Sawmill supplies while sniping Hunters with Crossbow/AR2 and detonating Striders. (Continuation / escalation)",
+      "chapter": "Chapter 7: T-Minus One"
+    },
+    {
+      "id": "ep2_136",
+      "time_sec": 8250,
+      "end_sec": 8310,
+      "time_str": "2:17:30",
+      "beat_ids": [
+        20,
+        16
+      ],
+      "label": "Big Battle + Enemy Mix + Maximum Pressure (Part 1)",
+      "notes": "Fast-moving Striders push toward the base perimeter; intercepting mid-run with car boosts.",
+      "chapter": "Chapter 7: T-Minus One"
+    },
+    {
+      "id": "ep2_137",
+      "time_sec": 8310,
+      "end_sec": 8370,
+      "time_str": "2:18:30",
+      "beat_ids": [
+        16,
+        28
+      ],
+      "label": "Big Battle + Enemy Mix + Maximum Pressure (Part 2)",
+      "notes": "Fast-moving Striders push toward the base perimeter; intercepting mid-run with car boosts. (Continuation / escalation)",
+      "chapter": "Chapter 7: T-Minus One"
+    },
+    {
+      "id": "ep2_138",
+      "time_sec": 8370,
+      "end_sec": 8422,
+      "time_str": "2:19:30",
+      "beat_ids": [
+        20,
+        9
+      ],
+      "label": "Big Battle Climax + Magnusson Mastery (Part 1)",
+      "notes": "Taking down the final pair of Striders right outside White Forest's main gate.",
+      "chapter": "Chapter 7: T-Minus One"
+    },
+    {
+      "id": "ep2_139",
+      "time_sec": 8422,
+      "end_sec": 8475,
+      "time_str": "2:20:22",
+      "beat_ids": [
+        9,
+        48
+      ],
+      "label": "Big Battle Climax + Magnusson Mastery (Part 2)",
+      "notes": "Taking down the final pair of Striders right outside White Forest's main gate. (Continuation / escalation)",
+      "chapter": "Chapter 7: T-Minus One"
+    },
+    {
+      "id": "ep2_140",
+      "time_sec": 8475,
+      "end_sec": 8565,
+      "time_str": "2:21:15",
+      "beat_ids": [
+        2,
+        46,
+        5
+      ],
+      "label": "Story Beat + Friendly NPC + Move Forward",
+      "notes": "Returning victorious to White Forest silo; Alyx opens the blast gate to launch control.",
+      "chapter": "Chapter 7: T-Minus One"
+    },
+    {
+      "id": "ep2_141",
+      "time_sec": 8565,
+      "end_sec": 8625,
+      "time_str": "2:22:45",
+      "beat_ids": [
+        38,
+        4
+      ],
+      "label": "Timer (Launch Countdown) + Cutscene + Payoff (Part 1)",
+      "notes": "Final rocket launch countdown reaches 00:00; satellite launches and collapses the Citadel superportal.",
+      "chapter": "Chapter 7: T-Minus One"
+    },
+    {
+      "id": "ep2_142",
+      "time_sec": 8625,
+      "end_sec": 8685,
+      "time_str": "2:23:45",
+      "beat_ids": [
+        4,
+        33,
+        55
+      ],
+      "label": "Timer (Launch Countdown) + Cutscene + Payoff (Part 2)",
+      "notes": "Final rocket launch countdown reaches 00:00; satellite launches and collapses the Citadel superportal. (Continuation / escalation)",
+      "chapter": "Chapter 7: T-Minus One"
+    },
+    {
+      "id": "ep2_143",
+      "time_sec": 8685,
+      "end_sec": 8740,
+      "time_str": "2:24:45",
+      "beat_ids": [
+        2,
+        46
+      ],
+      "label": "Story Beat + Friendly NPCs + Calm Before Storm (Part 1)",
+      "notes": "Celebrating victory outside with Eli, Alyx, and Dog before walking to the Borealis helicopter hangar.",
+      "chapter": "Chapter 7: T-Minus One"
+    },
+    {
+      "id": "ep2_144",
+      "time_sec": 8740,
+      "end_sec": 8795,
+      "time_str": "2:25:40",
+      "beat_ids": [
+        46,
+        24
+      ],
+      "label": "Story Beat + Friendly NPCs + Calm Before Storm (Part 2)",
+      "notes": "Celebrating victory outside with Eli, Alyx, and Dog before walking to the Borealis helicopter hangar. (Continuation / escalation)",
+      "chapter": "Chapter 7: T-Minus One"
+    },
+    {
+      "id": "ep2_145",
+      "time_sec": 8795,
+      "end_sec": 8865,
+      "time_str": "2:26:35",
+      "beat_ids": [
+        2,
+        32,
+        30
+      ],
+      "label": "Story Beat + Foreshadowing + Hangar",
+      "notes": "Preparing to depart for the Arctic Borealis with Eli and Alyx.",
+      "chapter": "Chapter 7: T-Minus One"
+    },
+    {
+      "id": "ep2_146",
+      "time_sec": 8865,
+      "end_sec": 8920,
+      "time_str": "2:27:45",
+      "beat_ids": [
+        26,
+        11
+      ],
+      "label": "SUDDENLY! Advisor Ambush + Take Away + Cutscene + Reversal (Part 1)",
+      "notes": "Two Combine Advisors smash into the hangar, pin Gordon and Alyx, kill Eli Vance, and escape as Dog intervenes.",
+      "chapter": "Chapter 7: T-Minus One"
+    },
+    {
+      "id": "ep2_147",
+      "time_sec": 8920,
+      "end_sec": 8975,
+      "time_str": "2:28:40",
+      "beat_ids": [
+        11,
+        4,
+        55
+      ],
+      "label": "SUDDENLY! Advisor Ambush + Take Away + Cutscene + Reversal (Part 2)",
+      "notes": "Two Combine Advisors smash into the hangar, pin Gordon and Alyx, kill Eli Vance, and escape as Dog intervenes. (Continuation / escalation)",
+      "chapter": "Chapter 7: T-Minus One"
+    }
+  ]
+}

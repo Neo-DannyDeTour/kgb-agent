@@ -1,0 +1,22 @@
+# Godot 4+ specific ignores
+.godot/
+/android/
+releases/
+
+# Python caches
+__pycache__/
+*.pyc
+
+# Large video clips (distributed in release archives, not git history)
+assets/clips/*.mp4
+
+# Scratch, temp, and large raw downloads outside assets/clips
+*.tmp
+*.bak
+*.log
+user_data/
+scratch/
+videos/
+*.mp4.part
+*.webm.part
+*.ytdl

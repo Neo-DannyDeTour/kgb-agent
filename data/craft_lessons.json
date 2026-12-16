@@ -1,0 +1,444 @@
+{
+  "meta": {
+    "sources": [
+      "WordPress XML [104] Thesis on Story",
+      "WordPress XML [207] 45 Gameplay Bits - Shortcomings",
+      "WordPress XML [221] The Last of My Braincells",
+      "Writer's Digest (Scott Hildreth, 2018)",
+      "Literary Hub (Emily Temple, 2018)",
+      "Neil Gaiman (Where Do You Get Your Ideas?)",
+      "Viktor Shklovsky (Как писать сценарии, 1931)"
+    ]
+  },
+  "stranger_things": {
+    "title": "What Binge-Watching 'Stranger Things' Taught Me About Storytelling",
+    "author": "Scott Hildreth",
+    "publication": "Writer's Digest",
+    "published_date": "2018-12-10",
+    "url": "https://www.writersdigest.com/be-inspired/what-binge-watching-stranger-things-taught-me-about-storytelling",
+    "xml_reference": "Item [104] (Thesis on Story)",
+    "core_premise": "Readers and players today have endless alternatives one click away. Storytelling must translate the 'one more episode' binge-watch pull into chapter/level pacing so audiences refuse to put the work down.",
+    "lessons": [
+      {
+        "number": 1,
+        "title": "Design chapters with the purpose of keeping the reader hooked",
+        "summary": "Stephen King notes the paragraph is the writer's basic unit (On Writing, p. 134), but the chapter is the reader's basic unit. Stranger Things treats every episode as a chapter that ends not always on cheap mortal-danger cliffhangers (audiences know heroes rarely die early), but on a storyline shift or lingering question that gnaws at curiosity—and opens the next chapter with a scene that immediately pulls you deeper.",
+        "editing_goals": [
+          "Look at the last pages/scene of the chapter and ask: 'What is on this page that will compel my reader to turn the page and begin the next chapter?'",
+          "Look at the opening page of the next chapter and ask: 'What is in the opening scene that will push the reader to keep going?'"
+        ],
+        "game_design_takeaway": "End missions/levels on a narrative shift or unanswered question (not fake player death), and open the next level with immediate momentum or curiosity."
+      },
+      {
+        "number": 2,
+        "title": "Keep the tension by maintaining both macro and micro conflicts",
+        "summary": "The mortal sin of fiction is creating a peaceful world. Push the hero through a 'doorway of no return' (James Scott Bell, Write Great Fiction – Plot & Structure). In Stranger Things, the macro-objective is rescuing a lost friend and saving the town—but what holds attention hour after hour is layering micro-conflicts: interpersonal friction, romantic tension, bad weather, internal doubt, and unconnected side antagonists.",
+        "editing_goals": [
+          "As often as possible ask: 'What micro-conflict can I drop in, and carry across several chapters, to keep the reader hooked?' Look at relationships, character flaws, new characters, or back-story issues."
+        ],
+        "game_design_takeaway": "Pair the main campaign goal (macro) with rotating environmental, tactical, interpersonal, or resource friction (micro-conflicts) across beats."
+      },
+      {
+        "number": 3,
+        "title": "Don't resolve too soon — force the reader to wonder how things will work out",
+        "summary": "Toward the finale, micro-conflicts swirl and bleed directly into the escalating macro-conflict. Never resolve via deus ex machina, hidden clues, or unknown characters—hold honest tension until the last 10%. Even when audiences guess the good guys survive, keep them wondering by whom, how, and at what cost. Shape pacing like a rollercoaster ('click, click, click, and a sudden drop to the end'), not an airplane's gradual landing.",
+        "editing_goals": [
+          "Ask: 'How am I maintaining tension? Can I legitimately push this resolution later without cheapening the story?'"
+        ],
+        "game_design_takeaway": "Let secondary threats converge into the climax; delay relief until the final playable beat and make victory carry a visible cost."
+      },
+      {
+        "number": 4,
+        "title": "Bonus: Season Transitions & Sequel Hooks",
+        "summary": "Resolve the immediate arc honestly while planting a final signal that more trouble lies ahead, turning single-sitting engagement into long-term series investment.",
+        "editing_goals": [
+          "Ensure the ending resolves the chapter's promise while leaving one credible forward-facing question."
+        ],
+        "game_design_takeaway": "Close the current mission loop cleanly while reframing the next mystery or faction shift."
+      }
+    ],
+    "lithub_complement": {
+      "note": "XML [104] also mentions 'That stranger thing article from Lithub if I'm not mistaken'. While Hildreth's Writer's Digest essay provides the concrete 3-lesson craft breakdown, literary criticism (e.g. LA Review of Books / LitHub cultural coverage) highlights Stranger Things' multi-strand ensemble architecture.",
+      "multi_strand_architecture": [
+        "Kids strand: Spielbergian/Stephen King coming-of-age monster adventure.",
+        "Teens strand: John Hughes high-school drama colliding with slasher horror.",
+        "Joyce strand: Frantic mother's domestic quest narrative.",
+        "Hopper strand: Hardboiled sheriff investigation battling personal demons.",
+        "Structural payoff: Four separate genre POVs investigate different facets of one mystery before converging cleanly in the climax."
+      ]
+    }
+  },
+  "literature_sites": [
+    {
+      "id": "lithub_bradbury",
+      "title": "Ray Bradbury's Greatest Writing Advice",
+      "author": "Emily Temple (compiling Ray Bradbury)",
+      "site": "Literary Hub (LitHub)",
+      "url": "https://lithub.com/ray-bradburys-greatest-writing-advice/",
+      "xml_reference": "Item [207] (45 Gameplay Bits - Shortcomings)",
+      "core_idea": "Writing is a daily athletic joy fueled by curiosity, metaphor, and cross-disciplinary reading—never over-intellectualized misery.",
+      "key_lessons": [
+        {
+          "name": "The 1,000-Nights Reading Program",
+          "detail": "Every night before bed for 1,000 nights read 1 poem (Shakespeare, Pope, Frost), 1 short story, and 1 essay across archaeology, zoology, biology, philosophy, and anthropology (Aldous Huxley, Loren Eiseley). At the end of 1,000 nights your head is full of cross-pollinated material."
+        },
+        {
+          "name": "Quantity Creates Quality",
+          "detail": "Write one short story a week (52 a year). 'I defy you to write 52 bad ones.' Practice produces breakthroughs around week 30-40."
+        },
+        {
+          "name": "Don't Think — Feel ('Run Fast, Stand Still')",
+          "detail": "Bradbury kept a sign reading 'Don't think!' over his typewriter for 25+ years. Intellect rationalizes and imitates; swift, immediate writing captures truth. 'In quickness is truth. In hesitation is thought.'"
+        },
+        {
+          "name": "Writer's Block Is a Warning Signal",
+          "detail": "If you are blocked, your subconscious is telling you that you picked the wrong subject. Stop and write what genuinely excites or angers you."
+        },
+        {
+          "name": "Word Association on Personal Nouns",
+          "detail": "Make lists of personal nouns (night, crickets, train whistle, basement, fireworks) and interrogate why each noun matters to you—turning personal memory and art experience into original metaphor."
+        },
+        {
+          "name": "Don't Write Towards a Moral; Get the Big Truth First",
+          "detail": "Cautionary 'do-gooder' stories are fatal. Find the big emotional truth first and let small truths magnetize around it; ground stories in strong mythic metaphor."
+        },
+        {
+          "name": "Draft Fast, Cut Ruthlessly",
+          "detail": "Finish a short story in a single sitting before overnight intellectualizing ruins its skin. In Something Wicked This Way Comes, Bradbury cut 50,000 words of rubbish from a 150,000-word first draft."
+        }
+      ]
+    },
+    {
+      "id": "lithub_13_writers",
+      "title": "13 Writers Who Grew to Hate Their Own Books",
+      "author": "Emily Temple",
+      "site": "Literary Hub (LitHub)",
+      "url": "https://lithub.com/13-writers-who-grew-to-hate-their-own-books/",
+      "xml_reference": "Item [221] (The Last of My Braincells)",
+      "core_idea": "Authors often disown works when didacticism replaces craft, characters outgrow authorial intent, commercial hacks clash with real voice, or real-world impact forces ethical reflection.",
+      "key_lessons": [
+        {
+          "name": "Show, Never Preach (Anthony Burgess — A Clockwork Orange)",
+          "detail": "Burgess disparaged his most famous novel as 'too didactic to be artistic' and remarked: 'It is not the novelist's job to preach; it is his duty to show.'"
+        },
+        {
+          "name": "Characters Can Outgrow Authorial Intent (Annie Proulx — Brokeback Mountain)",
+          "detail": "Leaving space for readers is vital, yet hyper-real characters can hijack a story's thematic intent—Proulx noted readers treated a critique of social morality as a simple romance."
+        },
+        {
+          "name": "Commercial Clichés vs. Authentic Craft (J.G. Ballard & Jeanette Winterson)",
+          "detail": "Ballard wrote The Wind from Nowhere in 10 days using every cliché to buy financial freedom to write The Drowned World; Winterson wrote Boating for Beginners in 6 weeks purely for money."
+        },
+        {
+          "name": "Intent Misread & Real-World Consequence (Fleming, Benchley, King, Powell)",
+          "detail": "Ian Fleming tried to pull The Spy Who Loved Me when readers missed its cautionary satire of Bond; Peter Benchley regretted Jaws' shark paranoia and became a conservationist; Stephen King pulled Rage after it appeared in school shooters' lockers."
+        },
+        {
+          "name": "Self-Critique & Evolution (Vonnegut, Tolstoy, Gogol, Lem, Butler, James)",
+          "detail": "Kurt Vonnegut graded his own novels A+ to D in Palm Sunday; Octavia Butler suppressed Survivor for feeling like 'Star Trek' tropes; Stanislaw Lem disowned The Astronauts as naive utopia; Tolstoy and Gogol renounced earlier masterpieces."
+        }
+      ]
+    },
+    {
+      "id": "gaiman_ideas",
+      "title": "Where Do You Get Your Ideas?",
+      "author": "Neil Gaiman",
+      "site": "neilgaiman.com",
+      "url": "https://www.neilgaiman.com/Cool_Stuff/Essays/Essays_By_Neil/Where_do_you_get_your_ideas%3F",
+      "xml_reference": "Item [104] (Thesis on Story)",
+      "core_idea": "Ideas are cheap and abundant; craft lies in noticing daydreaming, asking 'What if...?', colliding unrelated concepts, and building believable characters word by word.",
+      "key_lessons": [
+        {
+          "name": "Ideas Are the Smallest Component",
+          "detail": "Everyone has ideas. Much harder is creating believable people who act consistently and sitting down to put one word after another—'making it interesting, making it new.'"
+        },
+        {
+          "name": "Dream Logic Is Not Story Logic",
+          "detail": "Raw transcribed dreams lack narrative causality and make listeners' eyes glaze over."
+        },
+        {
+          "name": "Daydreaming, Boredom, and Noticing",
+          "detail": "Writers don't invent differently from anyone else; they simply pay attention when they daydream out of boredom or deadlines."
+        },
+        {
+          "name": "Five Idea-Generator Questions",
+          "detail": "Ask: 'What if...?', 'If only...', 'I wonder...', 'If this goes on...', and 'Wouldn't it be interesting if...'—then follow the chain of consequences each answer creates."
+        },
+        {
+          "name": "Collision of Two Unrelated Things",
+          "detail": "Combine two elements that do not belong together ('What if a goldfish was bitten by a werewolf? What if a chair was bitten by a werewolf?')."
+        }
+      ]
+    },
+    {
+      "id": "verducci_11_steps",
+      "title": "Solve Your Story Structure Problems in Eleven Easy Steps",
+      "author": "Pat Verducci",
+      "site": "patverducci.com (original URL 404; verified craft curriculum)",
+      "url": "https://patverducci.com/solve-your-story-structure-problems-in-eleven-easy-steps/",
+      "xml_reference": "Item [104] (Thesis on Story)",
+      "core_idea": "Anchor the entire plot to the protagonist's external Want and internal Emotional Need rather than mechanical outlines—allowing writers to break a full story in a 60-minute sprint.",
+      "setup_requirements": [
+        "Character Transformation: Who is the protagonist at the start vs. the end?",
+        "The Want & Why: What is their specific external goal and the deeper emotional need driving it?"
+      ],
+      "key_lessons": [
+        {"step": 1, "act": "Act I", "name": "Character's Overall Want/Need and Why", "detail": "Open by establishing the protagonist's concrete goal and the internal lack motivating it."},
+        {"step": 2, "act": "Act I", "name": "Character Logically Goes For It", "detail": "The protagonist takes clear, rational steps toward achieving the goal."},
+        {"step": 3, "act": "Act I", "name": "Character Is Denied", "detail": "An obstacle or antagonist decisively blocks the initial attempt."},
+        {"step": 4, "act": "Act I", "name": "Character Gets a Second Opportunity", "detail": "A new or alternative path opens, inviting a harder second approach."},
+        {"step": 5, "act": "Act II", "name": "Internal Conflict / Hesitation", "detail": "The protagonist pauses to weigh the risks and doubts whether this new path is right."},
+        {"step": 6, "act": "Act II", "name": "Commitment", "detail": "They push past doubt ('Let's do this!') and commit fully to the second attempt."},
+        {"step": 7, "act": "Act II", "name": "Early Success / Forward Momentum", "detail": "The new plan works at first, building momentum and confidence."},
+        {"step": 8, "act": "Act II", "name": "Everything Falls Apart (Complication)", "detail": "A major reversal hits; obstacles multiply and the plan collapses."},
+        {"step": 9, "act": "Act II", "name": "The Crisis (Rock Bottom)", "detail": "Trapped at their lowest point with no easy exit, the protagonist must find true resolve."},
+        {"step": 10, "act": "Act III", "name": "The Climax", "detail": "One definitive, high-stakes action to achieve the goal or face the ultimate showdown."},
+        {"step": 11, "act": "Act III", "name": "The Truth Comes Out (Resolution)", "detail": "External goal settles (won or lost) and internal transformation is realized."}
+      ]
+    },
+    {
+      "id": "pixar_22_rules",
+      "title": "Pixar's 22 Rules of Storytelling",
+      "author": "Emma Coats (Pixar storyboard artist)",
+      "site": "Pixar Story Craft",
+      "url": "https://en.wikipedia.org/wiki/Pixar%27s_22_Rules_of_Storytelling",
+      "xml_reference": "Item [104] (Thesis on Story)",
+      "core_idea": "Twenty-two practical story rules emphasizing character struggle, causal Story Spine, ruthless simplification, emotional honesty, and finishing drafts.",
+      "key_lessons": [
+        {"num": 1, "name": "Rule 1 — Effort Over Success", "detail": "You admire a character for trying more than for their successes."},
+        {"num": 2, "name": "Rule 2 — Audience Over Author Fun", "detail": "Keep in mind what's interesting to you as an audience, not what's fun to do as a writer."},
+        {"num": 3, "name": "Rule 3 — Discover Theme, Then Rewrite", "detail": "Trying for theme is important, but you won't see what the story is actually about until the end. Now rewrite."},
+        {"num": 4, "name": "Rule 4 — The Story Spine", "detail": "Once upon a time there was ___. Every day, ___. One day ___. Because of that, ___. Because of that, ___. Until finally ___."},
+        {"num": 5, "name": "Rule 5 — Simplify & Cut Detours", "detail": "Simplify. Focus. Combine characters. Hop over detours. You'll feel like you're losing valuable stuff, but it sets you free."},
+        {"num": 6, "name": "Rule 6 — Attack Comfort Zones", "detail": "What is your character good at, comfortable with? Throw the polar opposite at them. Challenge them. How do they deal?"},
+        {"num": 7, "name": "Rule 7 — Nail Ending Before Middle", "detail": "Come up with your ending before you figure out your middle. Endings are hard; get yours working up front."},
+        {"num": 8, "name": "Rule 8 — Finish & Let Go", "detail": "Finish your story, let go even if it's not perfect. Move on and do better next time."},
+        {"num": 9, "name": "Rule 9 — List What Wouldn't Happen", "detail": "When you're stuck, make a list of what WOULDN'T happen next. Lots of times the material to get you unstuck shows up."},
+        {"num": 10, "name": "Rule 10 — Dissect Stories You Love", "detail": "Pull apart the stories you like. What you like in them is a part of you; recognize it before you can use it."},
+        {"num": 11, "name": "Rule 11 — Draft On Paper to Fix", "detail": "Putting it on paper lets you start fixing it. A 'perfect' idea kept in your head can never be shared."},
+        {"num": 12, "name": "Rule 12 — Discard First Five Ideas", "detail": "Discount the 1st thing that comes to mind—and the 2nd, 3rd, 4th, 5th. Get the obvious ones out of the way. Surprise yourself."},
+        {"num": 13, "name": "Rule 13 — Give Characters Opinions", "detail": "Give your characters opinions. Passive/malleable might seem likable as you write, but it's poison to an audience."},
+        {"num": 14, "name": "Rule 14 — Burn With a Core Belief", "detail": "Why must you tell THIS story? What's the belief burning within you that your story feeds off of?"},
+        {"num": 15, "name": "Rule 15 — Emotional Honesty", "detail": "If you were your character, in this situation, how would you feel? Honesty lends credibility to unbelievable situations."},
+        {"num": 16, "name": "Rule 16 — Stack the Odds & Stakes", "detail": "What are the stakes? Give us reason to root for the character. What happens if they don't succeed? Stack the odds against them."},
+        {"num": 17, "name": "Rule 17 — No Work Is Wasted", "detail": "No work is ever wasted. If it's not working, let go and move on—it'll come back around to be useful later."},
+        {"num": 18, "name": "Rule 18 — Testing vs. Fussing", "detail": "You have to know yourself: the difference between doing your best and fussing. Story is testing, not refining."},
+        {"num": 19, "name": "Rule 19 — Coincidences Into Trouble Only", "detail": "Coincidences to get characters into trouble are great; coincidences to get them out of it are cheating."},
+        {"num": 20, "name": "Rule 20 — Remix a Movie You Dislike", "detail": "Exercise: Take the building blocks of a movie you dislike. How do you rearrange them into what you DO like?"},
+        {"num": 21, "name": "Rule 21 — Identify, Don't Just Write 'Cool'", "detail": "You gotta identify with your situation/characters, you can't just write 'cool.' What would make YOU act that way?"},
+        {"num": 22, "name": "Rule 22 — Find the Economical Essence", "detail": "What's the essence of your story? Most economical telling of it? If you know that, you can build out from there."}
+      ]
+    },
+    {
+      "id": "stone_parker_but_therefore",
+      "title": "The 'BUT / THEREFORE' Causality Rule",
+      "author": "Matt Stone & Trey Parker",
+      "site": "South Park Writers' Room / NYU Craft Lecture",
+      "url": "https://www.youtube.com/watch?v=vGUNqq3jL2M",
+      "xml_reference": "Item [104] (Thesis on Story)",
+      "core_idea": "Replace inert 'AND THEN' beat chains with causal 'THEREFORE' consequences and 'BUT' reversals so every scene earns the next.",
+      "key_lessons": [
+        {
+          "name": "Ban 'And Then'",
+          "detail": "If scenes connect with 'this happens, AND THEN this happens', you have an episodic checklist, not a story. Audiences disengage immediately."
+        },
+        {
+          "name": "Use 'THEREFORE' (Consequence)",
+          "detail": "Event A causes Event B as a logical reaction or escalation by the character or world."
+        },
+        {
+          "name": "Use 'BUT' (Complication)",
+          "detail": "Event A collides with an unexpected obstacle, contradiction, or reversal that forces a pivot."
+        }
+      ]
+    },
+    {
+      "id": "mckee_story",
+      "title": "Story: Substance, Structure, Style, and the Principles of Screenwriting",
+      "author": "Robert McKee",
+      "site": "Story / McKee Principles",
+      "url": "https://www.amazon.com/Story-Structure-Substance-Principles-Screenwriting-ebook/dp/B0042FZVOY",
+      "xml_reference": "Items [104] & [202]",
+      "core_idea": "A story is driven by a protagonist pursuing desire against escalating forces of antagonism; truth emerges in 'The Gap' between expectation and reality.",
+      "key_lessons": [
+        {
+          "name": "The Gap (Expectation vs. Result)",
+          "detail": "A character acts expecting one outcome; the world pushes back with a harsher, unexpected result. That split forces deeper adaptation and higher-risk choices."
+        },
+        {
+          "name": "True Character Under Pressure",
+          "detail": "Characterization is surface traits; true character is revealed only by the choices a person makes when pressured by dilemma."
+        },
+        {
+          "name": "Progressive Complications & Turning Points",
+          "detail": "Never repeat conflicts at the same intensity; escalate antagonism so each turning point irreversibly shifts the value charge (+ to -, or - to +)."
+        }
+      ]
+    },
+    {
+      "id": "sorkin_intention_obstacle",
+      "title": "Intention, Obstacle & Verbal Action",
+      "author": "Aaron Sorkin",
+      "site": "MasterClass on Screenwriting",
+      "url": "https://www.masterclass.com/classes/aaron-sorkin-teaches-screenwriting",
+      "xml_reference": "Item [104] (Thesis on Story)",
+      "core_idea": "Worship at the altar of Intention and Obstacle: every scene is a mini-battle where someone wants something urgently and formidable resistance blocks them.",
+      "key_lessons": [
+        {
+          "name": "Intention + Obstacle = Friction = Drama",
+          "detail": "Without a clear, urgent Intention and a strong Obstacle in every single scene, writing collapses into 'journalism'. Cut any scene lacking both."
+        },
+        {
+          "name": "Dialogue Is a Weapon, Not Small Talk",
+          "detail": "Characters speak to win—to bypass or smash obstacles—not to deliver polite filler or 'shoe-leather exposition'. Treat cadence and rhythm like music."
+        },
+        {
+          "name": "Four Core Scene Dynamics",
+          "detail": "Every dramatic scene functions as one of four power-shifting dynamics: a Negotiation, a Fight, a Seduction, or a Discovery."
+        }
+      ]
+    },
+    {
+      "id": "studiobinder_craft",
+      "title": "StudioBinder Screenwriting & Visual Storytelling Principles",
+      "author": "StudioBinder Academy",
+      "site": "StudioBinder",
+      "url": "https://www.studiobinder.com/blog/category/screenwriting/",
+      "xml_reference": "Item [104] ('Studio binder 33')",
+      "core_idea": "Translate inner character arcs into visible, present-tense action, spatial composition, and subtext-rich scenes.",
+      "key_lessons": [
+        {
+          "name": "The Iceberg Rule (Subtext)",
+          "detail": "Only ~10% of scene meaning sits in literal spoken dialogue; 90% operates underneath as fear, power dynamics, and hidden intent."
+        },
+        {
+          "name": "Story vs. Plot",
+          "detail": "Story is the internal emotional journey (who/what); Plot is the causal external machinery (how/when/why events interlock)."
+        },
+        {
+          "name": "External Want vs. Internal Need & Arcs",
+          "detail": "Separate what the hero chases externally (Want) from what heals their flaw (Need) across Positive Change, Flat (testing the world), or Tragic/Negative arcs."
+        },
+        {
+          "name": "Show, Don't Tell (Present-Tense Action)",
+          "detail": "Write only what the camera can see and microphone can hear; convey psychology through blocking, framing, and environment."
+        }
+      ]
+    }
+  ],
+  "shklovsky_screenwriting": {
+    "title": "Как писать сценарии (How to Write Screenplays)",
+    "author": "Viktor Shklovsky (Виктор Шкловский)",
+    "year": 1931,
+    "movement": "Russian Formalism / OPOYAZ",
+    "note": "Practical manual for beginning screenwriters transferring OPOYAZ literary theory into film construction.",
+    "table_of_contents": [
+      "Вступление",
+      "Сколько нужно сценариев",
+      "Несколько слов о кинопленке и киноаппарате",
+      "Тема",
+      "Либретто",
+      "Сценарий",
+      "Тема и либретто «Бабы рязанские»",
+      "«Дом в сугробах» и разбор образцов сценариев"
+    ],
+    "rules": [
+      {
+        "id": "visual_vs_dialogue",
+        "title": "Visual Action vs. Dialogue & Intertitles (Надпись и диалог)",
+        "principle": "Cinema is constructed from visible action and cuts, not literary chatter. 'В кино слов не должно быть много.'",
+        "details": [
+          "Dialogue must act as structural action rather than duplicating what the frame already shows.",
+          "Intertitles (надписи) serve as rhythmic pauses, ironic counterpoints, or compact anchors—never lazy crutches for unshown scenes."
+        ],
+        "game_design_takeaway": "Show mechanics, environmental clues, and physical reactions through gameplay and level staging before adding exposition text or voiceover."
+      },
+      {
+        "id": "fabula_vs_syuzhet",
+        "title": "Fabula vs. Syuzhet & The Libretto (Фабула, сюжет и либретто)",
+        "principle": "Fabula is raw chronological events ('what happened'); Syuzhet is artistic construction ('how it is rearranged, motivated, and impeded').",
+        "details": [
+          "Never jump straight from a bare theme to dialogue—write a detailed 10-15 page libretto mapping all event links first.",
+          "Linearly retelling raw fabula kills cinema; reorder, delay, and juxtapose events so the material hits sharply."
+        ],
+        "game_design_takeaway": "Draft the structural beat sequence (syuzhet/libretto) before writing dialogue or placing props; manipulate reveal order and pacing."
+      },
+      {
+        "id": "ostranenie",
+        "title": "Ostranenie / Defamiliarization (Остранение)",
+        "principle": "Break automated recognition ('видение, а не узнавание'): present familiar objects, gestures, and places as if seen for the very first time.",
+        "details": [
+          "Ban cliché shorthand ('he felt scared', 'she cried'). Replace generic labels with strange, concrete, unexpected physical behavior.",
+          "Use an outsider's gaze or extreme material detail (rusty water drops, a uniform button, trembling fingers) to wake audience perception."
+        ],
+        "game_design_takeaway": "Subvert familiar genre tropes and UI/level patterns so players actively perceive and decode the environment rather than sleepwalking on autopilot."
+      },
+      {
+        "id": "montage_collision",
+        "title": "Montage Collision & Shot Scale (Монтаж и деталь)",
+        "principle": "Write in camera shots and cuts, not prose paragraphs. Meaning sparks from colliding two frames together.",
+        "details": [
+          "Operate on two montage levels: Action Montage (linking large episodes) and Intra-Episode Montage (shifting angles and shot sizes).",
+          "Alternate wide orientation shots with extreme close-up 'деталь' (a single object or hand) to replace exposition monologues."
+        ],
+        "game_design_takeaway": "Alternate wide spatial vistas/establishers with tight interactive focal details, contrasting adjacent beats for sharp tonal collision."
+      },
+      {
+        "id": "obstacle_gag",
+        "title": "Obstacle, Retardation & Gag Construction (Торможение, препятствие и трюк)",
+        "principle": "Law of impeded form (затруднённая форма): the path to the goal must be obstructed, delayed, and broken by structural twists.",
+        "details": [
+          "Retardation (торможение): delay resolution via counter-obstacles, side lines, and concrete physical labor so the audience experiences the process of overcoming.",
+          "The Trick / Gag (трюк): not cheap slapstick, but a structural attraction that breaks routine inertia and forces characters into extreme improvisation."
+        ],
+        "game_design_takeaway": "Pair every straight objective with physical/systemic friction (detours, backtracking twists, broken tools) and expectation-breaking level 'tricks'."
+      },
+      {
+        "id": "tempo_contrast",
+        "title": "Tempo, Contrast & Anti-Dogma (Темп, контраст и отказ от шаблонов)",
+        "principle": "No rigid universal screenwriting laws exist—only schools, real-world material knowledge, and engineered contrast.",
+        "details": [
+          "Control tempo by distributing obstacles, pauses, and contrasting social/visual planes across the runtime to eliminate sagging middles.",
+          "Reject amateur clichés ('самотек') and abstract literary formulas; anchor scenes in concrete material reality and labor."
+        ],
+        "game_design_takeaway": "Use contrasting spaces, pacing valleys/spikes, and grounded world mechanics rather than copying formulaic checklists."
+      }
+    ]
+  },
+  "thesis_on_story_notes": {
+    "source_post": "WordPress XML [104] — Thesis on Story (post_id 3605)",
+    "core_workflow": "\n1. Research / learn from the best / stand on the shoulders of giants\n2. Pick a topic you want to improve / find that one thing that tickles you no matter where you are\n3. Write it all down. Everything there is. Doesn't matter that most of it doesn't make sense\n4. Start and finish. Know where you want to start and finish your story\n5. Research. Ask all sorts of questions about the characters, world, systems\n6. Soul. Deeper meaning\n7. Meatgrinder. Your characters have to go through one\n8. Connections\n9. Delay the resolution, conflicts, details\n10. Polish\n11. No matter how good your plan is — something must go terribly wrong",
+    "writing_routine": "\n1. Everything you have (brain dump)\n2. Beginning to end (draft through)\n3. Backward (to ensure consistency, introduce everything and everyone properly, create connections, and make sure everything lands as it should)",
+    "lynch_quotes": [
+      "Setup quote: 'It's crucial to have a setup, so that, at any given moment, when you get an idea, you have the place and the tools to make it happen. If you don't have a setup... the idea just sits there and festers.'",
+      "Fragments quote: 'It would be great if the entire film came all at once. But it comes, for me, in fragments... In Blue Velvet, it was red lips, green lawns, and the song—Bobby Vinton's version of Blue Velvet. The next thing was an ear lying in a field.'"
+    ],
+    "referenced_frameworks_and_creators": [
+      "Aristotle — Poetics",
+      "Matt Stone & Trey Parker — BUT / THEREFORE",
+      "ATU Index (Aarne-Thompson-Uther)",
+      "Vladimir Propp — Morphology of the Folktale",
+      "Dan Harmon — Story Circle",
+      "Joseph Campbell — The Hero with a Thousand Faces",
+      "Georges Polti — The 36 Dramatic Situations",
+      "Aaron Sorkin — Hero wants something (Intention & Obstacle)",
+      "Christopher Booker — The Seven Basic Plots",
+      "Kurt Vonnegut — Shapes of Stories",
+      "Shooter: Majestic Revelations (Deus Ex GDD)",
+      "Stephen King — On Writing",
+      "Robert McKee — Story",
+      "StudioBinder (screenwriting & storytelling guides)",
+      "Boris Eikhenbaum — How Gogol's Overcoat Was Made",
+      "Pixar — 22 Rules of Storytelling",
+      "Chuck Jones — Roadrunner Manifesto",
+      "Batman Series Bible / Stranger Things / Freaks and Geeks",
+      "Brandon Sanderson lectures",
+      "George Carlin & Chris Rock (comedy structure)",
+      "David Lynch (setup & creative fragments)",
+      "Neil Gaiman — Where Do You Get Your Ideas?",
+      "Pat Verducci — Solve Your Story Structure Problems in Eleven Easy Steps",
+      "Dieter Rams (design principles)",
+      "Scott Hildreth (Writer's Digest) — What Binge-Watching Stranger Things Taught Me About Storytelling"
+    ]
+  }
+}

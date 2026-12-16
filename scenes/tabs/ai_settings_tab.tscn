@@ -1,0 +1,291 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/tabs/ai_settings_tab.gd" id="1_script"]
+
+[node name="AISettingsTab" type="MarginContainer"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 10
+script = ExtResource("1_script")
+
+[node name="MainScroll" type="ScrollContainer" parent="."]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="MainVBox" type="VBoxContainer" parent="MainScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="ProviderPanel" type="PanelContainer" parent="MainScroll/MainVBox"]
+layout_mode = 2
+
+[node name="ProviderRow" type="HBoxContainer" parent="MainScroll/MainVBox/ProviderPanel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="ProviderTitle" type="Label" parent="MainScroll/MainVBox/ProviderPanel/ProviderRow"]
+layout_mode = 2
+text = "Active AI Provider & Model"
+
+[node name="OllamaModeBtn" type="Button" parent="MainScroll/MainVBox/ProviderPanel/ProviderRow"]
+layout_mode = 2
+toggle_mode = true
+button_pressed = true
+text = "Local Ollama (Private / Offline)"
+
+[node name="GeminiModeBtn" type="Button" parent="MainScroll/MainVBox/ProviderPanel/ProviderRow"]
+layout_mode = 2
+toggle_mode = true
+text = "Google AI Studio (Gemini)"
+
+[node name="ActiveModelLabel" type="Label" parent="MainScroll/MainVBox/ProviderPanel/ProviderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Active: Local Ollama / qwen2.5:7b"
+horizontal_alignment = 2
+
+[node name="GeneralPanel" type="PanelContainer" parent="MainScroll/MainVBox"]
+layout_mode = 2
+
+[node name="GeneralVBox" type="VBoxContainer" parent="MainScroll/MainVBox/GeneralPanel"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="GeneralHeader" type="Label" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox"]
+layout_mode = 2
+text = "General & Export Settings"
+
+[node name="ExportDirRow" type="HBoxContainer" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ExportDirLabel" type="Label" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox/ExportDirRow"]
+layout_mode = 2
+text = ".md Export Folder:"
+
+[node name="ExportDirEdit" type="LineEdit" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox/ExportDirRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "/home/user/Downloads"
+
+[node name="BrowseExportDirBtn" type="Button" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox/ExportDirRow"]
+layout_mode = 2
+text = "Browse..."
+
+[node name="ResetExportDirBtn" type="Button" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox/ExportDirRow"]
+layout_mode = 2
+text = "Reset (~/Downloads)"
+
+[node name="ExportDirDialog" type="FileDialog" parent="."]
+title = "Select Markdown Export Directory"
+initial_position = 2
+size = Vector2i(620, 420)
+ok_button_text = "Select Current Folder"
+file_mode = 2
+access = 2
+
+[node name="SplitRow" type="HBoxContainer" parent="MainScroll/MainVBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 12
+
+[node name="OllamaPanel" type="PanelContainer" parent="MainScroll/MainVBox/SplitRow"]
+custom_minimum_size = Vector2(380, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.56
+
+[node name="OllamaVBox" type="VBoxContainer" parent="MainScroll/MainVBox/SplitRow/OllamaPanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="OllamaHeader" type="Label" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox"]
+layout_mode = 2
+text = "LOCAL OLLAMA & HARDWARE TIERING"
+
+[node name="HardwareLabel" type="Label" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox"]
+layout_mode = 2
+text = "Probing hardware..."
+autowrap_mode = 3
+
+[node name="DaemonRow" type="HFlowContainer" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox"]
+layout_mode = 2
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 4
+
+[node name="DaemonStatusLabel" type="Label" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/DaemonRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Daemon: Checking..."
+
+[node name="RefreshBtn" type="Button" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/DaemonRow"]
+layout_mode = 2
+text = "Refresh"
+
+[node name="LaunchServeBtn" type="Button" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/DaemonRow"]
+layout_mode = 2
+text = "Launch ollama serve"
+
+[node name="CopyInstallBtn" type="Button" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/DaemonRow"]
+layout_mode = 2
+text = "Copy Install Cmd"
+
+[node name="InstalledRow" type="HBoxContainer" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="InstalledLbl" type="Label" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/InstalledRow"]
+layout_mode = 2
+text = "Installed:"
+
+[node name="InstalledOption" type="OptionButton" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/InstalledRow"]
+custom_minimum_size = Vector2(140, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+clip_text = true
+fit_to_longest_item = false
+
+[node name="UseInstalledBtn" type="Button" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/InstalledRow"]
+layout_mode = 2
+text = "Use Model"
+
+[node name="EvictVramBtn" type="Button" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/InstalledRow"]
+layout_mode = 2
+text = "Evict VRAM (keep_alive: 0)"
+
+[node name="CustomPullRow" type="HBoxContainer" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="CustomPullEdit" type="LineEdit" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/CustomPullRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "Custom Ollama tag (e.g. llama3.1:8b or qwen2.5:14b)..."
+
+[node name="CustomPullBtn" type="Button" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/CustomPullRow"]
+layout_mode = 2
+text = "Pull Tag"
+
+[node name="CancelPullBtn" type="Button" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/CustomPullRow"]
+layout_mode = 2
+disabled = true
+text = "Cancel Pull"
+
+[node name="PullProgressRow" type="HBoxContainer" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="PullProgressBar" type="ProgressBar" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/PullProgressRow"]
+custom_minimum_size = Vector2(200, 18)
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 100.0
+
+[node name="PullStatusLabel" type="Label" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/PullProgressRow"]
+custom_minimum_size = Vector2(220, 0)
+layout_mode = 2
+text = "Idle"
+clip_text = true
+
+[node name="CatalogHeader" type="Label" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox"]
+layout_mode = 2
+text = "TIERED NARRATIVE MODEL CATALOG"
+
+[node name="CatalogVBox" type="VBoxContainer" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="GeminiPanel" type="PanelContainer" parent="MainScroll/MainVBox/SplitRow"]
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 0.44
+
+[node name="GeminiVBox" type="VBoxContainer" parent="MainScroll/MainVBox/SplitRow/GeminiPanel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="GeminiHeader" type="Label" parent="MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox"]
+layout_mode = 2
+text = "GOOGLE AI STUDIO (GEMINI)"
+
+[node name="ApiKeyLabel" type="Label" parent="MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox"]
+layout_mode = 2
+text = "API Key (stored locally in user://settings.cfg):"
+
+[node name="ApiKeyRow" type="HBoxContainer" parent="MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="ApiKeyEdit" type="LineEdit" parent="MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox/ApiKeyRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "AIza..."
+secret = true
+
+[node name="ShowKeyBtn" type="Button" parent="MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox/ApiKeyRow"]
+layout_mode = 2
+toggle_mode = true
+text = "Show"
+
+[node name="SaveKeyBtn" type="Button" parent="MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox/ApiKeyRow"]
+layout_mode = 2
+text = "Save Key"
+
+[node name="PresetLabel" type="Label" parent="MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox"]
+layout_mode = 2
+text = "Model Preset:"
+
+[node name="PresetOption" type="OptionButton" parent="MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox"]
+layout_mode = 2
+clip_text = true
+fit_to_longest_item = false
+
+[node name="CustomModelLabel" type="Label" parent="MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox"]
+layout_mode = 2
+text = "Or Custom Model ID:"
+
+[node name="CustomModelRow" type="HBoxContainer" parent="MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="CustomModelEdit" type="LineEdit" parent="MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox/CustomModelRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "e.g. gemini-2.5-pro"
+
+[node name="ApplyCustomModelBtn" type="Button" parent="MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox/CustomModelRow"]
+layout_mode = 2
+text = "Use ID"
+
+[node name="TestRow" type="HBoxContainer" parent="MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="TestGeminiBtn" type="Button" parent="MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox/TestRow"]
+layout_mode = 2
+text = "Test Connection"
+
+[node name="TestStatusLabel" type="Label" parent="MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox/TestRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Not tested."
+autowrap_mode = 3
+
+[node name="GeminiNoteLabel" type="Label" parent="MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox"]
+layout_mode = 2
+text = "Tip: Gemini 2.5 Pro and 3.1 Pro Preview handle long IF -> BUT -> THEREFORE causal story chains with strong instruction adherence."
+autowrap_mode = 3

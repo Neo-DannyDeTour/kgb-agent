@@ -1,0 +1,768 @@
+## Handles HTTP communication with local Ollama daemon for tags, streaming chat, pull, and VRAM.
+class_name OllamaClient
+extends Node
+
+## Internal state machine for non-blocking HTTPClient connection and NDJSON streaming.
+enum StreamPhase {
+	IDLE,
+	CONNECTING,
+	STREAMING
+}
+
+## Default Ollama host endpoint.
+const HOST: String = "127.0.0.1"
+
+## Default Ollama port number.
+const PORT: int = 11434
+
+## Path for tags listing.
+const URI_TAGS: String = "/api/tags"
+
+## Path for model preload and VRAM eviction.
+const URI_GENERATE: String = "/api/generate"
+
+## Path for chat completion streaming.
+const URI_CHAT: String = "/api/chat"
+
+## Path for model pull streaming.
+const URI_PULL: String = "/api/pull"
+
+## Header content type string.
+const HEADER_JSON: String = "Content-Type: application/json"
+
+## Default repetition penalty to prevent loop artifacts.
+const DEFAULT_REPEAT_PENALTY: float = 1.15
+
+## Default token lookback window for repetition penalty.
+const DEFAULT_REPEAT_LAST_N: int = 128
+
+## Tiered narrative model catalog recommended for game narrative generation.
+const NARRATIVE_CATALOG: Array[Dictionary] = [
+	{
+		"name": "llama3.2:3b",
+		"tier": 1,
+		"tag": "3B (Q4)",
+		"ram": "~2.5 GiB RAM",
+		"desc": "Fast lightweight narrative ideation for < 8 GiB RAM machines.",
+		"cmd": "ollama pull llama3.2:3b"
+	},
+	{
+		"name": "qwen2.5:3b",
+		"tier": 1,
+		"tag": "3B (Q4)",
+		"ram": "~2.5 GiB RAM",
+		"desc": "Crisp instruction following and structured causal outlines on low RAM.",
+		"cmd": "ollama pull qwen2.5:3b"
+	},
+	{
+		"name": "gemma2:9b",
+		"tier": 2,
+		"tag": "9B (Q4)",
+		"ram": "~6.0 GiB RAM",
+		"desc": "Strong prose voice and dramatic scene pacing for 8-16 GiB systems.",
+		"cmd": "ollama pull gemma2:9b"
+	},
+	{
+		"name": "qwen2.5:7b",
+		"tier": 2,
+		"tag": "7B (Q4)",
+		"ram": "~5.2 GiB RAM",
+		"desc": "Recommended balanced model with reliable Russian and English narrative control.",
+		"cmd": "ollama pull qwen2.5:7b"
+	},
+	{
+		"name": "mistral-nemo:12b",
+		"tier": 2,
+		"tag": "12B (Q4)",
+		"ram": "~7.8 GiB RAM",
+		"desc": "Rich dialogue and genre versatility with 128K context capacity.",
+		"cmd": "ollama pull mistral-nemo:12b"
+	},
+	{
+		"name": "qwen2.5:14b",
+		"tier": 3,
+		"tag": "14B (Q4)",
+		"ram": "~9.8 GiB RAM",
+		"desc": "High-coherence multi-beat causal chains and strict anti-slop discipline.",
+		"cmd": "ollama pull qwen2.5:14b"
+	},
+	{
+		"name": "gemma3:12b",
+		"tier": 3,
+		"tag": "12B (Q4)",
+		"ram": "~8.5 GiB RAM",
+		"desc": "Modern Gemma 3 prose quality with tight instruction adherence.",
+		"cmd": "ollama pull gemma3:12b"
+	},
+	{
+		"name": "qwen2.5:32b",
+		"tier": 3,
+		"tag": "32B (Q4)",
+		"ram": "~20.0 GiB RAM",
+		"desc": "Flagship local writer for 24+ GiB RAM or high-VRAM workstations.",
+		"cmd": "ollama pull qwen2.5:32b"
+	}
+]
+
+## Map of model names flagged as unavailable due to insufficient system RAM.
+var unavailable_models: Dictionary = {}
+
+## Current phase of chat streaming HTTP state machine.
+var _stream_phase: StreamPhase = StreamPhase.IDLE
+
+## Pending JSON request body queued while chat HTTPClient connects.
+var _pending_request_body: String = ""
+
+## Non-blocking HTTPClient for chat NDJSON streaming.
+var _http_client: HTTPClient = HTTPClient.new()
+
+## Current phase of model pull HTTP state machine.
+var _pull_phase: StreamPhase = StreamPhase.IDLE
+
+## Active model tag being pulled.
+var _pull_model_tag: String = ""
+
+## Pending JSON request body queued while pull HTTPClient connects.
+var _pending_pull_body: String = ""
+
+## Non-blocking HTTPClient for streaming `POST /api/pull`.
+var _pull_client: HTTPClient = HTTPClient.new()
+
+## Buffer for incoming pull NDJSON lines.
+var _pull_buffer: String = ""
+
+## Flag indicating active pull stream.
+var _is_pulling: bool = false
+
+## One-shot HTTP node for model tags discovery.
+var _tags_http: HTTPRequest = HTTPRequest.new()
+
+## One-shot HTTP node for model preload checks.
+var _preload_http: HTTPRequest = HTTPRequest.new()
+
+## One-shot HTTP node for VRAM eviction (`keep_alive: 0`).
+var _evict_http: HTTPRequest = HTTPRequest.new()
+
+## Active model name used for chat requests.
+var _active_model: String = "qwen2.5:7b"
+
+## Cached list of installed models from last `/api/tags` check.
+var _installed_models: Array[String] = []
+
+## Whether the last `/api/tags` probe succeeded.
+var _daemon_connected: bool = false
+
+## Buffer for incoming chat NDJSON chunks.
+var _stream_buffer: String = ""
+
+## Accumulated chat response text for current turn.
+var _accumulated_response: String = ""
+
+## Flag indicating active chat streaming state.
+var _is_streaming: bool = false
+
+## Cached GPU probe result dictionary.
+var _gpu_info_cache: Dictionary = {}
+
+## Regex for parsing out-of-memory errors from Ollama.
+var _memory_regex: RegEx = RegEx.new()
+
+
+## Initializes HTTP nodes, compiles OOM regex, connects signals, and disables idle process.
+func _ready() -> void:
+	set_process(false)
+	set_physics_process(false)
+	var compile_err: Error = _memory_regex.compile(
+		"memory \\(([0-9.]+) GiB\\) than is available \\(([0-9.]+) GiB\\)"
+	)
+	if compile_err != OK:
+		push_error("OllamaClient: Failed to compile memory regex parser")
+
+	add_child(_tags_http)
+	add_child(_preload_http)
+	add_child(_evict_http)
+
+	_tags_http.request_completed.connect(_on_tags_request_completed)
+	_preload_http.request_completed.connect(_on_preload_request_completed)
+	Events.ollama_vram_evict_requested.connect(evict_active_model_from_vram)
+
+
+## Disconnects global event bus signals on exit tree.
+func _exit_tree() -> void:
+	if Events.ollama_vram_evict_requested.is_connected(evict_active_model_from_vram):
+		Events.ollama_vram_evict_requested.disconnect(evict_active_model_from_vram)
+
+
+## Drives non-blocking HTTPClient loops for chat streaming and model pull streaming.
+func _process(_delta: float) -> void:
+	if not _is_streaming and not _is_pulling:
+		set_process(false)
+		return
+
+	if _is_streaming:
+		_poll_chat_stream()
+	if _is_pulling:
+		_poll_pull_stream()
+
+	if not _is_streaming and not _is_pulling:
+		set_process(false)
+
+
+## Queries Ollama `/api/tags` endpoint to discover installed models and daemon status.
+func check_connection_and_fetch_models() -> void:
+	var url: String = "http://%s:%d%s" % [HOST, PORT, URI_TAGS]
+	var err: Error = _tags_http.request(url)
+	if err != OK:
+		_daemon_connected = false
+		Events.ollama_status_changed.emit(false, "Cannot connect to Ollama daemon")
+		var empty_models: Array[String] = []
+		Events.models_loaded.emit(empty_models)
+
+
+## Returns whether the local Ollama daemon responded to the latest health probe.
+func is_connected_to_daemon() -> bool:
+	return _daemon_connected
+
+
+## Returns the list of installed Ollama models discovered in the last check.
+func get_installed_models() -> Array[String]:
+	return _installed_models.duplicate()
+
+
+## Returns true if a chat stream is currently active.
+func is_streaming() -> bool:
+	return _is_streaming
+
+
+## Returns true if a model pull stream is currently active.
+func is_pulling() -> bool:
+	return _is_pulling
+
+
+## Preloads target model into memory via keep_alive generation request.
+func preload_model(model_name: String) -> void:
+	_active_model = model_name
+	print("OllamaClient: Preloading model ", model_name)
+	var url: String = "http://%s:%d%s" % [HOST, PORT, URI_GENERATE]
+	var headers: PackedStringArray = PackedStringArray([HEADER_JSON])
+	var body_dict: Dictionary = {
+		"model": model_name,
+		"keep_alive": "5m"
+	}
+	var err: Error = _preload_http.request(
+		url,
+		headers,
+		HTTPClient.METHOD_POST,
+		JSON.stringify(body_dict)
+	)
+	if err != OK:
+		Events.ollama_status_changed.emit(false, "Failed to send preload request")
+
+
+## Immediately unloads the active Ollama model from GPU VRAM (`keep_alive: 0`).
+func evict_active_model_from_vram() -> void:
+	evict_model_from_vram(_active_model)
+
+
+## Unloads a specified model (or active model) from GPU VRAM (`keep_alive: 0`).
+func evict_model_from_vram(model_name: String = "") -> void:
+	var target: String = model_name if not model_name.is_empty() else _active_model
+	if target.is_empty():
+		return
+	if _is_streaming:
+		stop_stream()
+	print("OllamaClient: Evicting model from VRAM: ", target)
+	if _evict_http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
+		_evict_http.cancel_request()
+	var url: String = "http://%s:%d%s" % [HOST, PORT, URI_GENERATE]
+	var headers: PackedStringArray = PackedStringArray([HEADER_JSON])
+	var body_dict: Dictionary = {
+		"model": target,
+		"keep_alive": 0
+	}
+	_evict_http.request(url, headers, HTTPClient.METHOD_POST, JSON.stringify(body_dict))
+
+
+## Starts non-blocking chunked NDJSON streaming chat request via `/api/chat`.
+func start_chat_stream(
+	model_name: String,
+	messages: Array[Dictionary],
+	num_ctx: int = 8192,
+	temperature: float = 0.7,
+	top_p: float = 0.9,
+	stop_tokens: Array[String] = []
+) -> void:
+	if _is_streaming:
+		stop_stream()
+
+	_active_model = model_name
+	_stream_buffer = ""
+	_accumulated_response = ""
+
+	var options_dict: Dictionary = {
+		"num_ctx": num_ctx,
+		"temperature": temperature,
+		"top_p": top_p,
+		"repeat_penalty": DEFAULT_REPEAT_PENALTY,
+		"repeat_last_n": DEFAULT_REPEAT_LAST_N
+	}
+	if not stop_tokens.is_empty():
+		options_dict["stop"] = stop_tokens
+
+	var payload_dict: Dictionary = {
+		"model": model_name,
+		"messages": messages,
+		"stream": true,
+		"options": options_dict
+	}
+	_pending_request_body = JSON.stringify(payload_dict)
+
+	var conn_err: Error = _http_client.connect_to_host(HOST, PORT)
+	if conn_err != OK:
+		Events.generation_error.emit("Failed to initialize connection to Ollama")
+		return
+
+	_stream_phase = StreamPhase.CONNECTING
+	_is_streaming = true
+	set_process(true)
+	print("OllamaClient: Streaming chat started with ", model_name)
+
+
+## Aborts active chat stream connection immediately.
+func stop_stream() -> void:
+	if not _is_streaming:
+		return
+	print("OllamaClient: Stopping active chat stream")
+	_http_client.close()
+	_finish_stream(false, "")
+
+
+## Starts streaming `POST /api/pull` to download `model_tag` with progress updates.
+func pull_model(model_tag: String) -> void:
+	var clean_tag: String = model_tag.strip_edges()
+	if clean_tag.is_empty():
+		Events.model_pull_finished.emit("", false, "Model tag cannot be empty")
+		return
+	if _is_pulling:
+		cancel_pull()
+
+	_pull_model_tag = clean_tag
+	_pull_buffer = ""
+	var payload: Dictionary = {
+		"model": clean_tag,
+		"stream": true
+	}
+	_pending_pull_body = JSON.stringify(payload)
+
+	var conn_err: Error = _pull_client.connect_to_host(HOST, PORT)
+	if conn_err != OK:
+		Events.model_pull_finished.emit(clean_tag, false, "Failed to connect to Ollama for pull")
+		return
+
+	_pull_phase = StreamPhase.CONNECTING
+	_is_pulling = true
+	set_process(true)
+	print("OllamaClient: Pulling model ", clean_tag)
+
+
+## Aborts active model pull stream.
+func cancel_pull() -> void:
+	if not _is_pulling:
+		return
+	print("OllamaClient: Cancelling model pull ", _pull_model_tag)
+	_pull_client.close()
+	_finish_pull(false, "Pull cancelled")
+
+
+## Launches `ollama serve` as a detached background process and returns its PID.
+func launch_ollama_serve() -> int:
+	var pid: int = OS.create_process("ollama", ["serve"])
+	print("OllamaClient: Spawned 'ollama serve' PID=", pid)
+	return pid
+
+
+## Queries system total physical RAM in GiB using OS memory info with `/proc/meminfo` fallback.
+func get_system_total_ram_gib() -> float:
+	var mem_info: Dictionary = OS.get_memory_info()
+	var physical_var: Variant = mem_info.get("physical")
+	if physical_var != null:
+		var physical_bytes: float = float(physical_var)
+		if physical_bytes > 0.0:
+			return physical_bytes / (1024.0 * 1024.0 * 1024.0)
+
+	if OS.get_name() == "Linux":
+		return _read_proc_meminfo_gib("MemTotal:")
+
+	return -1.0
+
+
+## Queries system available RAM in GiB from `/proc/meminfo` on Linux.
+func get_system_available_ram_gib() -> float:
+	if OS.get_name() != "Linux":
+		return -1.0
+	return _read_proc_meminfo_gib("MemAvailable:")
+
+
+## Probes GPU adapter name and VRAM GiB (cached after first call).
+func get_gpu_info() -> Dictionary:
+	if not _gpu_info_cache.is_empty():
+		return _gpu_info_cache
+
+	var gpu_name: String = RenderingServer.get_video_adapter_name()
+	var vram_gib: float = -1.0
+	var backend: String = "cpu"
+
+	if OS.get_name() == "Linux":
+		var output: Array = []
+		var exit_code: int = OS.execute(
+			"nvidia-smi",
+			["--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
+			output,
+			true
+		)
+		if exit_code == 0 and not output.is_empty():
+			var line: String = str(output[0]).strip_edges().split("\n")[0]
+			var parts: PackedStringArray = line.split(",")
+			if parts.size() >= 2:
+				gpu_name = parts[0].strip_edges()
+				vram_gib = float(parts[1].strip_edges()) / 1024.0
+				backend = "cuda"
+
+	if gpu_name.is_empty():
+		gpu_name = "Unknown / Headless"
+
+	_gpu_info_cache = {
+		"name": gpu_name,
+		"vram_gib": vram_gib,
+		"backend": backend
+	}
+	return _gpu_info_cache
+
+
+## Computes hardware tier (1 = <8 GiB, 2 = 8-16 GiB, 3 = 16+ GiB).
+func get_hardware_tier() -> int:
+	var ram_gib: float = get_system_total_ram_gib()
+	if ram_gib > 0.0 and ram_gib < 8.0:
+		return 1
+	if ram_gib >= 16.0:
+		return 3
+	return 2
+
+
+## Returns true if model is not blocked due to insufficient RAM.
+func is_model_available(model_name: String) -> bool:
+	return not unavailable_models.has(model_name)
+
+
+## Removes a model from the unavailable cache to allow manual override.
+func force_allow_model(model_name: String) -> void:
+	if unavailable_models.has(model_name):
+		unavailable_models.erase(model_name)
+		Events.model_availability_updated.emit(unavailable_models)
+
+
+## Returns memory shortfall info for a model, or `{}` if available.
+func get_model_memory_info(model_name: String) -> Dictionary:
+	var info_var: Variant = unavailable_models.get(model_name)
+	if info_var is Dictionary:
+		return info_var
+	return {}
+
+
+## Polls the chat stream HTTPClient state machine.
+func _poll_chat_stream() -> void:
+	_http_client.poll()
+	var status: HTTPClient.Status = _http_client.get_status()
+
+	if _stream_phase == StreamPhase.CONNECTING:
+		match status:
+			HTTPClient.STATUS_RESOLVING, HTTPClient.STATUS_CONNECTING:
+				return
+			HTTPClient.STATUS_CONNECTED:
+				var headers: PackedStringArray = PackedStringArray([HEADER_JSON])
+				var req_err: Error = _http_client.request(
+					HTTPClient.METHOD_POST,
+					URI_CHAT,
+					headers,
+					_pending_request_body
+				)
+				_pending_request_body = ""
+				if req_err != OK:
+					_finish_stream(true, "Failed to dispatch chat request")
+					return
+				_stream_phase = StreamPhase.STREAMING
+			_:
+				_finish_stream(true, "Could not reach Ollama host")
+		return
+
+	match status:
+		HTTPClient.STATUS_REQUESTING:
+			pass
+		HTTPClient.STATUS_BODY:
+			_read_chat_chunks()
+		HTTPClient.STATUS_CONNECTED:
+			if _accumulated_response.length() > 0:
+				_finish_stream(false, "")
+		HTTPClient.STATUS_DISCONNECTED:
+			_finish_stream(true, "Connection closed unexpectedly")
+		HTTPClient.STATUS_CONNECTION_ERROR, HTTPClient.STATUS_TLS_HANDSHAKE_ERROR:
+			_finish_stream(true, "HTTP connection error")
+
+
+## Polls the model pull HTTPClient state machine.
+func _poll_pull_stream() -> void:
+	_pull_client.poll()
+	var status: HTTPClient.Status = _pull_client.get_status()
+
+	if _pull_phase == StreamPhase.CONNECTING:
+		match status:
+			HTTPClient.STATUS_RESOLVING, HTTPClient.STATUS_CONNECTING:
+				return
+			HTTPClient.STATUS_CONNECTED:
+				var headers: PackedStringArray = PackedStringArray([HEADER_JSON])
+				var req_err: Error = _pull_client.request(
+					HTTPClient.METHOD_POST,
+					URI_PULL,
+					headers,
+					_pending_pull_body
+				)
+				_pending_pull_body = ""
+				if req_err != OK:
+					_finish_pull(false, "Failed to dispatch model pull request")
+					return
+				_pull_phase = StreamPhase.STREAMING
+			_:
+				_finish_pull(false, "Could not reach Ollama host for pull")
+		return
+
+	match status:
+		HTTPClient.STATUS_REQUESTING:
+			pass
+		HTTPClient.STATUS_BODY:
+			_read_pull_chunks()
+		HTTPClient.STATUS_CONNECTED:
+			_finish_pull(true, "")
+		HTTPClient.STATUS_DISCONNECTED:
+			_finish_pull(false, "Pull connection closed unexpectedly")
+		HTTPClient.STATUS_CONNECTION_ERROR, HTTPClient.STATUS_TLS_HANDSHAKE_ERROR:
+			_finish_pull(false, "HTTP connection error during pull")
+
+
+## Reads NDJSON lines from `/api/chat` and emits streamed tokens and speed telemetry.
+func _read_chat_chunks() -> void:
+	var chunk: PackedByteArray = _http_client.read_response_body_chunk()
+	if chunk.size() == 0:
+		return
+
+	_stream_buffer += chunk.get_string_from_utf8()
+	while _stream_buffer.contains("\n"):
+		var newline_pos: int = _stream_buffer.find("\n")
+		var line: String = _stream_buffer.substr(0, newline_pos).strip_edges()
+		_stream_buffer = _stream_buffer.substr(newline_pos + 1)
+
+		if line.is_empty():
+			continue
+
+		var parse_res: Variant = JSON.parse_string(line)
+		if parse_res is Dictionary:
+			var dict: Dictionary = parse_res
+			var err_var: Variant = dict.get("error")
+			if err_var != null:
+				_finish_stream(true, str(err_var))
+				return
+
+			var msg_var: Variant = dict.get("message")
+			if msg_var is Dictionary:
+				var msg_dict: Dictionary = msg_var
+				var content_var: Variant = msg_dict.get("content")
+				var content: String = str(content_var) if content_var != null else ""
+				if not content.is_empty():
+					_accumulated_response += content
+					Events.token_received.emit(content)
+
+			var done_var: Variant = dict.get("done")
+			var is_done: bool = bool(done_var) if done_var != null else false
+			if is_done:
+				var eval_count: int = int(dict.get("eval_count", 0))
+				var eval_dur_ns: float = float(dict.get("eval_duration", 0.0))
+				if eval_count > 0 and eval_dur_ns > 0.0:
+					var tok_per_sec: float = float(eval_count) / (eval_dur_ns / 1e9)
+					Events.stream_metrics_updated.emit(tok_per_sec, eval_count)
+				_finish_stream(false, "")
+				return
+
+
+## Reads NDJSON lines from `POST /api/pull` and emits pull progress updates.
+func _read_pull_chunks() -> void:
+	var chunk: PackedByteArray = _pull_client.read_response_body_chunk()
+	if chunk.size() == 0:
+		return
+
+	_pull_buffer += chunk.get_string_from_utf8()
+	while _pull_buffer.contains("\n"):
+		var newline_pos: int = _pull_buffer.find("\n")
+		var line: String = _pull_buffer.substr(0, newline_pos).strip_edges()
+		_pull_buffer = _pull_buffer.substr(newline_pos + 1)
+
+		if line.is_empty():
+			continue
+
+		var parse_res: Variant = JSON.parse_string(line)
+		if parse_res is Dictionary:
+			var dict: Dictionary = parse_res
+			var err_var: Variant = dict.get("error")
+			if err_var != null:
+				_finish_pull(false, str(err_var))
+				return
+
+			var status_str: String = str(dict.get("status", ""))
+			var total_bytes: float = float(dict.get("total", 0.0))
+			var completed_bytes: float = float(dict.get("completed", 0.0))
+			var pct: float = 0.0
+			if total_bytes > 0.0:
+				pct = clampf((completed_bytes / total_bytes) * 100.0, 0.0, 100.0)
+			elif status_str == "success":
+				pct = 100.0
+
+			Events.model_pull_progress.emit(_pull_model_tag, status_str, pct)
+			if status_str == "success":
+				_finish_pull(true, "")
+				return
+
+
+## Finalizes active chat streaming session and emits result or error.
+func _finish_stream(has_error: bool, error_msg: String) -> void:
+	_is_streaming = false
+	_stream_phase = StreamPhase.IDLE
+	_pending_request_body = ""
+	_http_client.close()
+
+	if has_error:
+		Events.generation_error.emit(error_msg)
+	else:
+		Events.generation_finished.emit(_accumulated_response)
+	print("OllamaClient: Stream finished, chars=", _accumulated_response.length())
+
+
+## Finalizes active pull session and refreshes installed model list on success.
+func _finish_pull(success: bool, error_msg: String) -> void:
+	var finished_tag: String = _pull_model_tag
+	_is_pulling = false
+	_pull_phase = StreamPhase.IDLE
+	_pending_pull_body = ""
+	_pull_model_tag = ""
+	_pull_client.close()
+
+	Events.model_pull_finished.emit(finished_tag, success, error_msg)
+	print("OllamaClient: Pull finished tag=", finished_tag, " success=", success)
+	if success:
+		check_connection_and_fetch_models()
+
+
+## Reads a memory line in GiB from `/proc/meminfo` on Linux.
+func _read_proc_meminfo_gib(prefix: String) -> float:
+	var file: FileAccess = FileAccess.open("/proc/meminfo", FileAccess.READ)
+	if file == null:
+		return -1.0
+	var kb_val: float = -1.0
+	while not file.eof_reached():
+		var line: String = file.get_line()
+		if line.begins_with(prefix):
+			var parts: PackedStringArray = line.split(" ", false)
+			if parts.size() >= 2:
+				kb_val = float(parts[1])
+			break
+	file.close()
+	if kb_val > 0.0:
+		return kb_val / (1024.0 * 1024.0)
+	return -1.0
+
+
+## Callback for `/api/tags` response; populates installed models and memory warnings.
+func _on_tags_request_completed(
+	result: int,
+	response_code: int,
+	_headers: PackedStringArray,
+	body: PackedByteArray
+) -> void:
+	var avail_ram_gib: float = get_system_available_ram_gib()
+	unavailable_models.clear()
+
+	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
+		_daemon_connected = false
+		_installed_models.clear()
+		Events.ollama_status_changed.emit(false, "Ollama daemon unreachable")
+		var empty_models: Array[String] = []
+		Events.models_loaded.emit(empty_models)
+		Events.model_availability_updated.emit(unavailable_models)
+		return
+
+	_daemon_connected = true
+	Events.ollama_status_changed.emit(true, "")
+	var body_text: String = body.get_string_from_utf8()
+	var json_res: Variant = JSON.parse_string(body_text)
+	var model_names: Array[String] = []
+
+	if json_res is Dictionary:
+		var root_dict: Dictionary = json_res
+		var models_var: Variant = root_dict.get("models")
+		if models_var is Array:
+			var models_arr: Array = models_var
+			for item: Variant in models_arr:
+				if item is Dictionary:
+					var model_dict: Dictionary = item
+					var name_var: Variant = model_dict.get("name")
+					if name_var != null:
+						var model_name: String = str(name_var)
+						model_names.append(model_name)
+						var size_var: Variant = model_dict.get("size")
+						if size_var != null and avail_ram_gib > 0.0:
+							var size_bytes: float = float(size_var)
+							var req_gib: float = size_bytes / 1073741824.0
+							if (req_gib * 1.15) > avail_ram_gib:
+								unavailable_models[model_name] = {
+									"required_gib": req_gib,
+									"available_gib": avail_ram_gib,
+									"reason": "Insufficient system RAM"
+								}
+
+	_installed_models = model_names.duplicate()
+	Events.models_loaded.emit(model_names)
+	Events.model_availability_updated.emit(unavailable_models)
+
+
+## Callback for preload response, parsing insufficient memory errors.
+func _on_preload_request_completed(
+	result: int,
+	response_code: int,
+	_headers: PackedStringArray,
+	body: PackedByteArray
+) -> void:
+	if response_code == 200:
+		print("OllamaClient: Model preloaded ", _active_model)
+		return
+
+	var response_text: String = body.get_string_from_utf8()
+	if response_code == 500 or result != HTTPRequest.RESULT_SUCCESS:
+		var error_msg: String = response_text
+		var json_res: Variant = JSON.parse_string(response_text)
+		if json_res is Dictionary:
+			var error_dict: Dictionary = json_res
+			var err_val: Variant = error_dict.get("error")
+			if err_val != null:
+				error_msg = str(err_val)
+
+		var req_gib: float = 0.0
+		var avail_gib: float = get_system_available_ram_gib()
+		var reg_match: RegExMatch = _memory_regex.search(error_msg)
+		if reg_match != null:
+			req_gib = float(reg_match.get_string(1))
+			avail_gib = float(reg_match.get_string(2))
+
+		unavailable_models[_active_model] = {
+			"required_gib": req_gib,
+			"available_gib": avail_gib,
+			"reason": error_msg
+		}
+		Events.model_availability_updated.emit(unavailable_models)
+		Events.memory_error_occurred.emit(error_msg, req_gib, avail_gib)

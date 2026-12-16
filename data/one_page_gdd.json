@@ -1,0 +1,176 @@
+{
+  "title_en": "One-Page Game Design Document (GDD) — Method & Vertical Slice",
+  "title_ru": "Одностраничный GDD (One-Page Design Doc) — метод и вертикальный срез",
+  "intro_en": "Synthesized from Stone Librande's One-Page Design, Arkane's Mission Intention Doc ('Rookwood's Council'), and DannyDeTour's Design Docs Lessons, 45 Gameplay Bits, From Art to Formula, and 128kB/2MB RAM essays: a team should grasp the entire mission loop, spatial flow, player verbs, and KGB beat cadence on ONE page before writing a 60-page bible.",
+  "intro_ru": "Синтез подхода Стоуна Либранде (One-Page GDD), Arkane Mission Intention Doc («Rookwood's Council») и заметок DannyDeTour (Design Docs Lessons, 45 Gameplay Bits, From Art to Formula, 128kB/2MB RAM): вся суть миссии, поток локаций, глаголы игрока и ритм битов КГБ должны читаться на ОДНОЙ странице до создания многостраничной документации.",
+  "source_refs": [
+    {
+      "title": "Design Docs Lessons — DannyDeTour",
+      "url": "https://dannydetour.wordpress.com/2026/03/07/design-docs-lessons/",
+      "note_en": "Tutorials as gameplay, multi-phase bosses telling stories, Gestalt UI readability, and anti-filler boss design.",
+      "note_ru": "Туториал как часть геймплея, фазы боссов, гештальт-читаемость UI и отказ от гиммика в финале."
+    },
+    {
+      "title": "Bootleg Big Boi Book Boulevard — DannyDeTour",
+      "url": "https://dannydetour.wordpress.com/2021/11/20/bootleg-big-boi-book-boulevard/",
+      "note_en": "Curated vault of One-Page GDDs, Doom/Fallout Bibles, BioShock Pitch, Chris Taylor GDD, and Save the Cat.",
+      "note_ru": "Архив GDD: One Page GDD, библии Doom/Fallout, питч BioShock, шаблон Криса Тейлора и Save the Cat."
+    },
+    {
+      "title": "45 Gameplay Bits — DannyDeTour",
+      "url": "https://dannydetour.wordpress.com/2021/06/20/40-gameplay-bits/",
+      "note_en": "Core taxonomy of gameplay beats (from #1 Tutorial to #45 Babysit/Ally) keeping pacing varied every 40 seconds.",
+      "note_ru": "Таксономия геймплейных битов для удержания разнообразия и темпа каждые 40 секунд."
+    },
+    {
+      "title": "From Art to Formula (and back) — HL2:EP1",
+      "url": "https://dannydetour.wordpress.com/2021/06/22/from-art-to-formula-and-back/",
+      "note_en": "3-to-7s micro-decisions, 40-second rule, Lowlife 3-act cadence, and Kishotenketsu level loops.",
+      "note_ru": "Правило 3–7 секунд микро-решений, правило 40 секунд, 3 акта Lowlife и петли Кисётэнкэцу."
+    },
+    {
+      "title": "A Solid Idea for 128kB RAM, 64kB VRAM (Metal Gear 2)",
+      "url": "https://dannydetour.wordpress.com/2024/05/11/a-solid-idea-for-128kb-ram-64kb-vram/",
+      "note_en": "Keep the goal simple, always block the obvious path, delay resolution, and reuse ideas at higher execution.",
+      "note_ru": "Простая цель, блокировка очевидного пути, отсрочка развязки и переиспользование идей."
+    },
+    {
+      "title": "A Final Idea for 2 MB RAM, 1 MB VRAM",
+      "url": "https://dannydetour.wordpress.com/2025/01/25/a-final-idea-for-2-mb-ram-1-mb-vram/",
+      "note_en": "Combine systemic multi-purpose verbs (Zelda/MGS) with tight Valve beat pacing and IRMAS progression.",
+      "note_ru": "Сочетание системных инструментов (Zelda/MGS) с жёстким ритмом уровней Valve и схемой IRMAS."
+    },
+    {
+      "title": "Arkane Mission Intention Doc — Steve Lee (Dishonored)",
+      "url": "https://docs.google.com/document/d/1PSXgJEhlSdcDooT0SJJq97z3bnX0Lew0iiguKyuUCNw/edit",
+      "note_en": "3-zone spatial framing, orthogonal Lethality vs Chaos choices, and systemic meeting vignettes.",
+      "note_ru": "3-зонная структура миссии, разделение летальности и хаоса, системная виньетка встречи."
+    },
+    {
+      "title": "One Page GDD (Video Reference via Book Boulevard)",
+      "url": "https://www.youtube.com/watch?v=xUo0rL2c_LQ",
+      "note_en": "Visual single-page layout philosophy: diagrams, key loops, and immediate team alignment.",
+      "note_ru": "Принцип визуального одностраничного документа: схемы, циклы и быстрая синхронизация команды."
+    },
+    {
+      "title": "One Beat Sheet (Concept Pitch Reference)",
+      "url": "https://docs.google.com/document/d/1EChpVarjRoIIWBQiUTjSaFC2jIsg_2JoobRKBr20Sbc/edit?tab=t.0",
+      "note_en": "Ultra-compact pitch sheet: platform, rating, 3-line summary, core loop, and 3 USPs.",
+      "note_ru": "Сверхкомпактный питч-лист: платформа, рейтинг, краткая сводка, игровая схема и 3 USP."
+    }
+  ],
+  "template_sections": [
+    {
+      "id": "high_concept",
+      "title_en": "1. High Concept, Hook & USPs",
+      "title_ru": "1. Высокий концепт, хук и USP",
+      "guidance_en": "State genre, platform, 2-sentence fantasy/premise, and 3 concrete USPs that separate this slice from filler.",
+      "guidance_ru": "Укажите жанр, платформу, логлайн в 1–2 предложения и 3 конкретных USP без воды."
+    },
+    {
+      "id": "core_loop",
+      "title_en": "2. Core Gameplay Loop & 3-to-7s Verbs",
+      "title_ru": "2. Базовый цикл и правило 3–7 секунд",
+      "guidance_en": "Define what the player presses every 3–7 seconds (move, interact, shoot, improvise) and the 40-second beat shift.",
+      "guidance_ru": "Опишите микро-решения каждые 3–7 секунд и смену ситуации каждые 40 секунд."
+    },
+    {
+      "id": "locations_flow",
+      "title_en": "3. Key Locations & Spatial Flow (3 Zones)",
+      "title_ru": "3. Ключевые локации и поток пространства (3 зоны)",
+      "guidance_en": "Map 3 distinct zones (Arrival -> Twist/Hazard -> Target Arena), sightlines, and blocked obvious routes forcing creative paths.",
+      "guidance_ru": "Разбейте срез на 3 контрастные зоны, укажите ориентиры (weenies) и заблокированные прямые пути."
+    },
+    {
+      "id": "mechanics_tools",
+      "title_en": "4. Signature Tools & Systemic Interactions",
+      "title_ru": "4. Ключевые механики и системные взаимодействия",
+      "guidance_en": "List 2–3 multi-purpose player tools/abilities usable across traversal, combat, and environmental traps.",
+      "guidance_ru": "Опишите 2–3 универсальных инструмента, работающих в бою, перемещении и головоломках."
+    },
+    {
+      "id": "encounters_boss",
+      "title_en": "5. Enemies, Mixes & Climax Test",
+      "title_ru": "5. Враги, комбинации и финальный тест",
+      "guidance_en": "Specify enemy silhouettes, escalating mixes (#16), and a final boss/arena that tests mastered skills (no pure gimmick finale).",
+      "guidance_ru": "Задайте контрастные типы врагов, их комбинации (#16) и финал, проверяющий выученные навыки."
+    },
+    {
+      "id": "kgb_beat_skeleton",
+      "title_en": "6. Story & KGB 55-Beat Sequence",
+      "title_ru": "6. Каркас сюжета и последовательность битов КГБ",
+      "guidance_en": "Pair a macro structure (3-Act / Kishotenketsu / Save the Cat) with the exact ordered KGB #1–#55 beat chain.",
+      "guidance_ru": "Свяжите макроструктуру (3 акта / Кисётэнкэцу / Save the Cat) с точной цепочкой битов КГБ #1–#55."
+    },
+    {
+      "id": "choices_replay",
+      "title_en": "7. Player Agency, Branches & Backtracking",
+      "title_ru": "7. Свобода выбора, развилки и модификаторы",
+      "guidance_en": "Include orthogonal solutions (stealth vs loud vs sabotage), optional secrets (#29/#44), and context-changing backtracking (#31).",
+      "guidance_ru": "Добавьте ортогональные пути (стелс/бой/саботаж), опциональные комнаты (#29) и бэктрекинг со сменой контекста (#31)."
+    },
+    {
+      "id": "scope_presentation",
+      "title_en": "8. Visual/Audio Readability & Scope (VC/DC)",
+      "title_ru": "8. Читаемость (VC/DC), звук и границы скоупа",
+      "guidance_en": "Specify Gestalt visual contrast, diegetic audio/UI cues, and strict asset reuse limits to keep production shippable.",
+      "guidance_ru": "Опишите контраст интерактивных объектов, диегетические подсказки и строгий лимит ассетов."
+    }
+  ],
+  "filled_example": {
+    "title_en": "SIGNAL ZERO: Sector 9 Relay (15-Min FPS Vertical Slice)",
+    "title_ru": "СИГНАЛ НОЛЬ: Ретранслятор Сектора 9 (15-мин. вертикальный срез FPS)",
+    "logline_en": "In a flooded Soviet-cybernetic hydro-station during a reactor meltdown, an infiltration operative armed with a Magnetic Impulse Gauntlet must override three relay locks—turning traps, patrols, and the station's own Lockdown Sentinel against each other before the floodgates blow.",
+    "logline_ru": "На затопленной советско-кибернетической гидростанции во время аварии реактора оперативник с Магнитно-импульсной перчаткой должен взломать три шлюза, стравливая патрули, ловушки и Боевого Стража до прорыва дамбы.",
+    "sections": [
+      {
+        "title_en": "1. High Concept, Hook & USPs",
+        "title_ru": "1. Высокий концепт, хук и USP",
+        "body_en": "Genre/Platform: Single-player Tactical Action-FPS (PC/Steam, 15-minute vertical slice). Hook: Half-Life 2 kinetic physics meets Dishonored mission triangulation and MGS2 AI manipulation.\n• USP 1: One Impulse Gauntlet solves traversal (pulling catwalks), stealth (shorting lights), and combat (ripping riot shields).\n• USP 2: Zero filler—new KGB beat or modifier every 40 seconds across 3 interlocking zones.\n• USP 3: Orthogonal Chaos vs Lethality routes: Silence the relay quietly, trigger a faction crossfire, or overload the turbine.",
+        "body_ru": "Жанр/платформа: Одиночный тактический экшен-FPS (PC/Steam, 15-мин. срез). Хук: кинетическая физика Half-Life 2 + триангуляция миссий Dishonored + манипуляция ИИ из MGS2.\n• USP 1: Импульсная перчатка едина для паркура (мостки), стелса (лампы) и боя (срыв щитов).\n• USP 2: Ноль филлера — новый бит КГБ или модификатор каждые 40 секунд в 3 связанных зонах.\n• USP 3: Независимые маршруты: тихий саботаж, стравливание фракций или прорыв через турбину."
+      },
+      {
+        "title_en": "2. Core Gameplay Loop & 3-to-7s Verbs",
+        "title_ru": "2. Базовый цикл и правило 3–7 секунд",
+        "body_en": "3–7s Loop: Scan sightline -> Pull/Throw conductive prop or vault cover -> Shoot/stun exposed enemy -> Reposition before arc surge. 40s Beat Cadence: Each room shifts from reconnaissance (#30/#43) to obstacle/puzzle (#8) to ambush or environmental trap (#26/#39).",
+        "body_ru": "Цикл 3–7с: Оценка обзора -> Импульс-рывок/бросок проводника -> Точный выстрел/оглушение -> Смена укрытия до разряда. Ритм 40с: Каждая зона сменяет разведку (#30/#43) на инженерную преграду (#8) и засаду с ловушками (#26/#39)."
+      },
+      {
+        "title_en": "3. Key Locations & Spatial Flow (3 Zones)",
+        "title_ru": "3. Ключевые локации и поток пространства (3 зоны)",
+        "body_en": "• Zone 1 — Flooded Dockyard (Act I): Dropship wreckage, glowing Sector 9 Relay Tower weenie (#24), blocked main sluice (#25) forcing vent/catwalk bypass (#7).\n• Zone 2 — Sub-Turbine Hall (Act II): Multi-tier vertical loop with electrified water valves (#22/#39), rogue bio-drones vs Security patrols (#41), and optional Armory locker (#29).\n• Zone 3 — Central Relay Spire (Act III): Circular arena around the spinning condenser core; return catwalk collapses into a locked boss crucible (#31/#40).",
+        "body_ru": "• Зона 1 — Затопленный док (Акт I): Обломки катера, ориентир башни Сектора 9 (#24), заваленный главный шлюз (#25) ведёт в обход по мосткам (#7).\n• Зона 2 — Машинный зал турбин (Акт II): Вертикальная петля с электро-водой (#22/#39), стычка био-дронов и охраны (#41) и опциональная оружейная (#29).\n• Зона 3 — Центральный шпиль ретранслятора (Акт III): Кольцевая арена вокруг конденсатора; обратный мост рушится в закрытую схватку (#31/#40)."
+      },
+      {
+        "title_en": "4. Signature Tools & Systemic Interactions",
+        "title_ru": "4. Ключевые механики и системные взаимодействия",
+        "body_en": "• Magnetic Impulse Gauntlet (#9): Pull metal grates/batteries, deflect arc bolts, or yank heavy shields off Troopers (#10).\n• Conductive Floodwater & Breaker Valves (#39): Lure enemies into ankle-deep water and trip wall fuses; drains when valve #2 is shut.\n• Radio Scrambler (#43/#52): Mimics patrol whistles to split guards or jam Sniper laser locks.",
+        "body_ru": "• Магнитно-импульсная перчатка (#9): Притягивает решётки и батареи, отражает разряды, срывает щиты со штурмовиков (#10).\n• Токопроводная вода и рубильники (#39): Заманивайте врагов в лужи и замыкайте щитки.\n• Радио-скремблер (#43/#52): Ложные сигналы разделяют патрули и сбивают лазерный прицел снайпера."
+      },
+      {
+        "title_en": "5. Enemies, Mixes & Climax Test",
+        "title_ru": "5. Враги, комбинации и финальный тест",
+        "body_en": "• Patrol Trooper (Flanker), Shield Breacher (Magnetic armor), Arc Sniper (Laser telegraph), Feral Stalker-Drone (Hunts sound).\n• Mix (#16): Troopers flush player out of cover while Sniper pins lanes (#19) and Drones swarm noise.\n• Climax Boss (#21/#40): 'Korshun-M' Lockdown Sentinel—no pure gimmick; player must strip its armor plates with Gauntlet pulls (#10/#48) and bait its charge into live coils (#39).",
+        "body_ru": "• Патрульный (флангует), Щитоносец (магнитная броня), Снайпер (лазер), Дикий дрон-сталкер (идёт на шум).\n• Микс (#16): Штурмовики выбивают из укрытия под луч снайпера (#19), дроны реагируют на выстрелы.\n• Финальный босс (#21/#40): Страж «Коршун-М» — проверка всех навыков: срывайте броню перчаткой (#10/#48) и заманивайте в катушки (#39)."
+      },
+      {
+        "title_en": "6. Story & KGB 55-Beat Sequence",
+        "title_ru": "6. Каркас сюжета и последовательность битов КГБ",
+        "body_en": "3-Act + Kishotenketsu Loop:\n• Act I (0–4m): #24 Establishing Vista -> #2 Radio Briefing (Pope in Pool) -> #1 Gauntlet Tutorial -> #25 Sluice Blocked -> #7 Vent Loop.\n• Act II (4–10m): #15 Shield Breacher -> #39 Water Trap -> #29 Optional Armory -> #26 SUDDENLY! Flood Surge + #11 Lights Out -> #41 Drones vs Guards -> #8 Breaker Puzzle.\n• Act III (10–15m): #31 Backtrack Across Dark Hall (now Arena) -> #38 90s Meltdown Timer -> #40/#21 Sentinel Boss -> #48 Prey->Predator Kill -> #55 Reversal: Relay broadcasts truth instead of purge.",
+        "body_ru": "3 акта + петля Кисётэнкэцу:\n• Акт I (0–4 мин): #24 Виста -> #2 Брифинг в движении -> #1 Туториал перчатки -> #25 Шлюз закрыт -> #7 Обход.\n• Акт II (4–10 мин): #15 Щитоносец -> #39 Ловушка с водой -> #29 Склад -> #26 ВНЕЗАПНО! прорыв + #11 Темнота -> #41 Дроны против охраны -> #8 Пазл рубильников.\n• Акт III (10–15 мин): #31 Бэктрекинг в бой -> #38 Таймер 90с -> #40/#21 Босс Страж -> #48 Инверсия -> #55 Разворот: сигнал уходит в эфир."
+      },
+      {
+        "title_en": "7. Player Agency, Branches & Backtracking",
+        "title_ru": "7. Свобода выбора, развилки и модификаторы",
+        "body_en": "• 3 Resolution Paths (#45): (A) Ghost bypass via flooded maintenance pipes; (B) Sabotage Drone cage to trigger NPC crossfire (#41); (C) Frontal Assault with stolen Armory rail-carbine (#51).\n• Backtracking #31 Modifiers: Returning through Zone 2 cuts power (#11), floods lower catwalks (#23), and spawns Sniper overwatch (#14).",
+        "body_ru": "• 3 пути прохождения (#45): (A) Тихий обход по трубам; (B) Выпуск дронов на охрану (#41); (C) Прорыв с рейлганом из тайника (#51).\n• Модификаторы бэктрекинга #31: На обратном пути гаснет свет (#11), затапливает нижний ярус (#23) и выходит снайпер (#14)."
+      },
+      {
+        "title_en": "8. Visual/Audio Readability & Scope (VC/DC)",
+        "title_ru": "8. Читаемость (VC/DC), звук и границы скоупа",
+        "body_en": "• Readability: Interactive metal objects glow amber-cyan against desaturated wet concrete (Gestalt contrast); Gauntlet charge hums diegetically.\n• Scope Guard: 1 modular industrial tile-set reused across 3 zones (128kB RAM rule), 4 enemy rigs, 0 pre-rendered cutscenes—all story via radio & world staging (#49).",
+        "body_ru": "• Читаемость: Интерактивный металл выделен янтарно-циановым акцентом на фоне серого бетона; заряд слышен по гулу перчатки.\n• Границы скоупа: 1 модульный набор ассетов на 3 зоны (правило 128кБ), 4 типа врагов, ноль пререндер-роликов — весь нарратив в мире (#49)."
+      }
+    ]
+  }
+}

@@ -1,0 +1,334 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/tabs/propp_lab_tab.gd" id="1_script"]
+
+[node name="ProppLabTab" type="MarginContainer"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 10
+script = ExtResource("1_script")
+
+[node name="MainVBox" type="VBoxContainer" parent="."]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="SubNavRow" type="HBoxContainer" parent="MainVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="NotationSubBtn" type="Button" parent="MainVBox/SubNavRow"]
+layout_mode = 2
+toggle_mode = true
+button_pressed = true
+text = "Notation & 31 Functions"
+
+[node name="ExamplesSubBtn" type="Button" parent="MainVBox/SubNavRow"]
+layout_mode = 2
+toggle_mode = true
+text = "Worked Examples (Split View)"
+
+[node name="BuilderSubBtn" type="Button" parent="MainVBox/SubNavRow"]
+layout_mode = 2
+toggle_mode = true
+text = "How to Write & Formula Builder"
+
+[node name="Spacer" type="Control" parent="MainVBox/SubNavRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="SubViewTabs" type="TabContainer" parent="MainVBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+current_tab = 0
+tabs_visible = false
+
+[node name="NotationView" type="HSplitContainer" parent="MainVBox/SubViewTabs"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="LeftRefScroll" type="ScrollContainer" parent="MainVBox/SubViewTabs/NotationView"]
+custom_minimum_size = Vector2(320, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.42
+horizontal_scroll_mode = 0
+
+[node name="LeftRefVBox" type="VBoxContainer" parent="MainVBox/SubViewTabs/NotationView/LeftRefScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="ArchetypesHeader" type="Label" parent="MainVBox/SubViewTabs/NotationView/LeftRefScroll/LeftRefVBox"]
+layout_mode = 2
+text = "7 CHARACTER ARCHETYPES"
+
+[node name="ArchetypesRich" type="RichTextLabel" parent="MainVBox/SubViewTabs/NotationView/LeftRefScroll/LeftRefVBox"]
+custom_minimum_size = Vector2(0, 220)
+layout_mode = 2
+focus_mode = 2
+bbcode_enabled = true
+fit_content = true
+selection_enabled = true
+
+[node name="NotationHeader" type="Label" parent="MainVBox/SubViewTabs/NotationView/LeftRefScroll/LeftRefVBox"]
+layout_mode = 2
+text = "ALGEBRAIC NOTATION GUIDE"
+
+[node name="NotationRich" type="RichTextLabel" parent="MainVBox/SubViewTabs/NotationView/LeftRefScroll/LeftRefVBox"]
+custom_minimum_size = Vector2(0, 220)
+layout_mode = 2
+focus_mode = 2
+bbcode_enabled = true
+fit_content = true
+selection_enabled = true
+
+[node name="RightFuncsPane" type="VBoxContainer" parent="MainVBox/SubViewTabs/NotationView"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.58
+theme_override_constants/separation = 8
+
+[node name="FuncsFilterRow" type="HBoxContainer" parent="MainVBox/SubViewTabs/NotationView/RightFuncsPane"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="FuncSearchEdit" type="LineEdit" parent="MainVBox/SubViewTabs/NotationView/RightFuncsPane/FuncsFilterRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "Search 31 Propp functions by symbol, name, or game example..."
+
+[node name="PhaseOption" type="OptionButton" parent="MainVBox/SubViewTabs/NotationView/RightFuncsPane/FuncsFilterRow"]
+custom_minimum_size = Vector2(180, 0)
+layout_mode = 2
+
+[node name="FuncsScroll" type="ScrollContainer" parent="MainVBox/SubViewTabs/NotationView/RightFuncsPane"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="FuncsVBox" type="VBoxContainer" parent="MainVBox/SubViewTabs/NotationView/RightFuncsPane/FuncsScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="ExamplesView" type="VBoxContainer" parent="MainVBox/SubViewTabs"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="ExamplesFilterRow" type="HBoxContainer" parent="MainVBox/SubViewTabs/ExamplesView"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ExampleSearchEdit" type="LineEdit" parent="MainVBox/SubViewTabs/ExamplesView/ExamplesFilterRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "Search examples by title, Afanasyev #, Propp ref, or formula..."
+
+[node name="ExampleCategoryOption" type="OptionButton" parent="MainVBox/SubViewTabs/ExamplesView/ExamplesFilterRow"]
+custom_minimum_size = Vector2(220, 0)
+layout_mode = 2
+
+[node name="ExampleCountLabel" type="Label" parent="MainVBox/SubViewTabs/ExamplesView/ExamplesFilterRow"]
+layout_mode = 2
+text = "0 / 0"
+
+[node name="ExamplesTopRow" type="HBoxContainer" parent="MainVBox/SubViewTabs/ExamplesView"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ExampleLabel" type="Label" parent="MainVBox/SubViewTabs/ExamplesView/ExamplesTopRow"]
+layout_mode = 2
+text = "Worked Example:"
+
+[node name="ExampleOption" type="OptionButton" parent="MainVBox/SubViewTabs/ExamplesView/ExamplesTopRow"]
+custom_minimum_size = Vector2(240, 0)
+layout_mode = 2
+clip_text = true
+fit_to_longest_item = false
+
+[node name="SourceLabel" type="Label" parent="MainVBox/SubViewTabs/ExamplesView/ExamplesTopRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = ""
+clip_text = true
+
+[node name="CloneFormulaBtn" type="Button" parent="MainVBox/SubViewTabs/ExamplesView/ExamplesTopRow"]
+layout_mode = 2
+text = "Clone to Formula Builder"
+
+[node name="FormulaBannerPanel" type="PanelContainer" parent="MainVBox/SubViewTabs/ExamplesView"]
+layout_mode = 2
+
+[node name="FormulaBannerLabel" type="Label" parent="MainVBox/SubViewTabs/ExamplesView/FormulaBannerPanel"]
+layout_mode = 2
+text = ""
+autowrap_mode = 3
+
+[node name="GenreNotePanel" type="PanelContainer" parent="MainVBox/SubViewTabs/ExamplesView"]
+visible = false
+layout_mode = 2
+
+[node name="GenreNoteLabel" type="Label" parent="MainVBox/SubViewTabs/ExamplesView/GenreNotePanel"]
+layout_mode = 2
+text = ""
+autowrap_mode = 3
+
+[node name="SplitView" type="HSplitContainer" parent="MainVBox/SubViewTabs/ExamplesView"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="StorySide" type="VBoxContainer" parent="MainVBox/SubViewTabs/ExamplesView/SplitView"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 4
+
+[node name="StoryColHeader" type="Label" parent="MainVBox/SubViewTabs/ExamplesView/SplitView/StorySide"]
+layout_mode = 2
+text = "STORY TEXT (Click a segment to sync)"
+
+[node name="StoryScroll" type="ScrollContainer" parent="MainVBox/SubViewTabs/ExamplesView/SplitView/StorySide"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="StorySegmentsVBox" type="VBoxContainer" parent="MainVBox/SubViewTabs/ExamplesView/SplitView/StorySide/StoryScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="FormulaSide" type="VBoxContainer" parent="MainVBox/SubViewTabs/ExamplesView/SplitView"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 4
+
+[node name="FormulaColHeader" type="Label" parent="MainVBox/SubViewTabs/ExamplesView/SplitView/FormulaSide"]
+layout_mode = 2
+text = "PROPP ALGEBRAIC FORMULA (Click to sync)"
+
+[node name="FormulaScroll" type="ScrollContainer" parent="MainVBox/SubViewTabs/ExamplesView/SplitView/FormulaSide"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="FormulaSegmentsVBox" type="VBoxContainer" parent="MainVBox/SubViewTabs/ExamplesView/SplitView/FormulaSide/FormulaScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="SegmentDetailPanel" type="PanelContainer" parent="MainVBox/SubViewTabs/ExamplesView"]
+layout_mode = 2
+
+[node name="SegmentDetailRich" type="RichTextLabel" parent="MainVBox/SubViewTabs/ExamplesView/SegmentDetailPanel"]
+custom_minimum_size = Vector2(0, 62)
+layout_mode = 2
+bbcode_enabled = true
+fit_content = true
+selection_enabled = true
+
+[node name="BuilderView" type="HSplitContainer" parent="MainVBox/SubViewTabs"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="GuideScroll" type="ScrollContainer" parent="MainVBox/SubViewTabs/BuilderView"]
+custom_minimum_size = Vector2(320, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.44
+horizontal_scroll_mode = 0
+
+[node name="GuideVBox" type="VBoxContainer" parent="MainVBox/SubViewTabs/BuilderView/GuideScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="GuideHeader" type="Label" parent="MainVBox/SubViewTabs/BuilderView/GuideScroll/GuideVBox"]
+layout_mode = 2
+text = "HOW TO WRITE STORIES WITH PROPP ALGEBRA"
+
+[node name="GuideRich" type="RichTextLabel" parent="MainVBox/SubViewTabs/BuilderView/GuideScroll/GuideVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+focus_mode = 2
+bbcode_enabled = true
+fit_content = true
+selection_enabled = true
+
+[node name="BuilderPane" type="VBoxContainer" parent="MainVBox/SubViewTabs/BuilderView"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.56
+theme_override_constants/separation = 8
+
+[node name="PaletteHeader" type="Label" parent="MainVBox/SubViewTabs/BuilderView/BuilderPane"]
+layout_mode = 2
+text = "CLICKABLE PROPP SYMBOL PALETTE"
+
+[node name="SymbolPaletteGrid" type="GridContainer" parent="MainVBox/SubViewTabs/BuilderView/BuilderPane"]
+layout_mode = 2
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 4
+columns = 7
+
+[node name="FormulaInputRow" type="HBoxContainer" parent="MainVBox/SubViewTabs/BuilderView/BuilderPane"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="FormulaEdit" type="LineEdit" parent="MainVBox/SubViewTabs/BuilderView/BuilderPane/FormulaInputRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "α β γ δ A B C ↑ D E F H I K ↓ Pr Rs W"
+placeholder_text = "Enter Propp formula (e.g. α γ δ A B C ↑ D E F H I K ↓ W)..."
+
+[node name="ClearFormulaBtn" type="Button" parent="MainVBox/SubViewTabs/BuilderView/BuilderPane/FormulaInputRow"]
+layout_mode = 2
+text = "Clear"
+
+[node name="SendToStudioBtn" type="Button" parent="MainVBox/SubViewTabs/BuilderView/BuilderPane/FormulaInputRow"]
+layout_mode = 2
+text = "Send to Beat Studio"
+
+[node name="ParseStatusLabel" type="Label" parent="MainVBox/SubViewTabs/BuilderView/BuilderPane"]
+layout_mode = 2
+text = "Valid formula."
+autowrap_mode = 3
+
+[node name="OutlineScroll" type="ScrollContainer" parent="MainVBox/SubViewTabs/BuilderView/BuilderPane"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="OutlineRich" type="RichTextLabel" parent="MainVBox/SubViewTabs/BuilderView/BuilderPane/OutlineScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+focus_mode = 2
+bbcode_enabled = true
+selection_enabled = true

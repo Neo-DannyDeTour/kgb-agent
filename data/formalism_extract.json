@@ -1,0 +1,69 @@
+{
+  "gogol_overcoat": {
+    "title": "The Structure of Gogol's \"The Overcoat\" (Как сделана «Шинель» Гоголя, 1918)",
+    "author": "Boris Eikhenbaum",
+    "source_post": {
+      "index": 225,
+      "title": "The Structure of Gogol's \"The Overcoat\"",
+      "link": "https://dannydetour.wordpress.com/2022/04/23/the-structure-of-gogols-the-overcoat/"
+    },
+    "core_principles": [
+      "Storytelling is constructed artifice ('made'), not magic or raw psychological confession.",
+      "When plot is minimal or static, the center of gravity shifts to 'skaz' — the narrator's mimic, acoustic, and gestural delivery.",
+      "Contrasting tonal layers (comic punning/anecdotes colliding with sentimental melodrama) produce the grotesque.",
+      "Every small detail ('little things' — names, sound gestures, digressions) holds the structure together; remove them and the work disintegrates."
+    ],
+    "key_techniques": [
+      "Skaz (Narrating vs Reproducing): Shifting from smooth joke-telling to vocal mimicry, articulation games, and dramatic pauses.",
+      "Sound Semantics & Naming: Choosing names (Akaky Akakievich Bashmachkin) and words ('hemoroidal'/'sanguine') for acoustic weight over literal logic.",
+      "Asymmetrical Period Tension: Building a grandiose, solemn syntactic wave ('Even at the hour when...') and puncturing it with a mundane anticlimax.",
+      "Grotesque Juxtaposition: Interrupting comic absurdity with the famous sentimental 'humane' plea ('Leave me alone!'), then snapping straight back to petty puns.",
+      "Reverse Grotesque Finale: Ending with a ghostly anecdote that loops back into comic storytelling rather than naive realism."
+    ],
+    "game_design_takeaways": [
+      "Weak or simple macro-plots (e.g., rescue Eli, survive City 17) become unforgettable when packed with tactile micro-craft ('little things' = KGB #3 Friction, #50 Optional Interactivity, #12 Guitar Solos).",
+      "Contrast drives engagement: pair grim horror/melodrama with sharp humor or playful absurdity (#17 Atmosphere shift, #55 Framework shift).",
+      "Pacing relies on rhythmic buildup and deliberate subversion — build expectation with solemn staging, then break the pattern (#25/#26/#43)."
+    ],
+    "notable_quotes": [
+      "A work of art is always something made, designed, invented — not only artful, but also artificial in the good sense of the word.",
+      "The real dynamic, and thus the composition of his things, is in the construction of a tale, in the word play.",
+      "The result is a grotesque, in which the mimicry of laughter is replaced by the mimicry of grief — both have the form of a game."
+    ]
+  },
+  "formal_method": {
+    "title": "Theory of the \"Formal Method\" (Теория «формального метода», 1925)",
+    "author": "Boris Eikhenbaum (summarizing OPOYAZ: Shklovsky, Jakobson, Tynyanov, Brik, Tomashevsky)",
+    "source_post": {
+      "index": 90,
+      "title": "Theory of the \"Formal Method\"",
+      "link": "https://dannydetour.wordpress.com/?p=3180"
+    },
+    "core_principles": [
+      "Literary science studies 'literariness' (Jakobson) — the specific constructive devices that make a work art, rather than treating art as secondary sociology or biography.",
+      "Rejection of the old 'form vs content' vessel metaphor: Form IS dynamic, complete construction; 'material' only exists inside functional construction.",
+      "Ostranenie / Defamiliarization (Shklovsky): Everyday habit breeds automatized 'recognition'; art restores palpable 'vision' by making form perceptible and prolonging perception.",
+      "Fabula vs Syuzhet: Fabula is raw chronological events; Syuzhet is the artistic arrangement, retardation, framing, and digressions that create meaning.",
+      "Dialectical Evolution: New forms arise not to express 'new content', but to replace exhausted, automatized old forms through struggle and parody."
+    ],
+    "key_techniques": [
+      "Palpability of Construction (Ощутимость формы): Slowing down, fracturing, or exposing devices so the audience actively experiences the craft.",
+      "Stepwise Construction & Retardation (Ступенчатое построение и торможение): Delaying resolution via obstacles, trebling (×3), and parallel subplots.",
+      "Motivation & Baring the Device (Мотивировка и обнажение приёма): Either disguising devices inside realistic logic (Don Quixote) or deliberately exposing mechanics (Tristram Shandy).",
+      "Dominant & Material Deformation (Tynyanov): One constructive element dominates a work and subordinates/deforms all others.",
+      "Canonization of the Junior Line: Revitalizing high art by pulling vibrant tricks from low/pulp genres (vaudeville, adventure serials, pulp fiction)."
+    ],
+    "game_design_takeaways": [
+      "Anti-Slop Principle: Modern AAA games feel boring because their 5-beat loop became automatized ('recognition' instead of 'vision'). KGB restores defamiliarization every ~40 seconds.",
+      "Syuzhet = Level Pacing: A game's lore/story (Fabula) matters far less than its Syuzhet — how friction (#3), detours (#25), and callbacks (#33) retard and shape the player's journey.",
+      "Retardation ('Delay of Resolution'): Blocking the obvious door, adding a puzzle or ambush (#3/#25/#26), makes reaching the objective dramatically more rewarding.",
+      "Form Evolves Against Clichés: Combine genres (#18) and pull mechanics from weird arcade/indie games (#52) rather than copying stale AAA templates."
+    ],
+    "notable_quotes": [
+      "Artistic perception is a perception in which form is experienced (Shklovsky, 1914).",
+      "The new form appears not in order to express a new content, but in order to replace the old form, which has already lost its artistry.",
+      "The purpose of the image is not to bring its meaning closer to our understanding, but to create a special perception of the object, to create a 'vision' of it, and not 'recognition'.",
+      "Theory is necessary because it is in its light that facts become visible. Theories die or change, and the facts confirmed with their help remain."
+    ]
+  }
+}

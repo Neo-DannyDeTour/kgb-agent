@@ -1,0 +1,348 @@
+## Single matrix cell in Beat Studio Stage 1 supporting custom beats, KGB tags, and drag-drop.
+class_name BeatMatrixCell
+extends PanelContainer
+
+## Emitted when the user clicks an empty cell or Edit button on a filled cell.
+signal edit_requested(coord_key: String)
+
+## Emitted when the user clears a filled cell.
+signal clear_requested(coord_key: String)
+
+## Emitted when the user inspects this cell's primary KGB beat in the 55 Beats Library.
+signal inspect_requested(beat_id: int)
+
+## Emitted when a card from the Saved Generated Beats Bank is dropped onto this cell.
+signal bank_card_dropped(uid: String, target_coord: String)
+
+## Emitted when another matrix cell is dragged and dropped onto this cell.
+signal cell_moved_or_swapped(from_coord: String, to_coord: String)
+
+## Drag payload identifier for a Beat Bank card.
+const DRAG_TYPE_BANK: String = "kgb_bank_card"
+
+## Drag payload identifier for a Matrix cell.
+const DRAG_TYPE_CELL: String = "kgb_matrix_cell"
+
+## Canonical coordinate key (`a{act}_r{row}_c{col}`).
+var coord_key: String = ""
+
+## Zero-based act, row, and column indices.
+var act_index: int = 0
+var row_index: int = 0
+var col_index: int = 0
+
+## True when this cell currently holds custom text, beat IDs, or notes.
+var is_filled: bool = false
+
+## Primary KGB beat ID for library inspection (`0` if custom-only).
+var primary_beat_id: int = 0
+
+## Raw cell dictionary backing this widget.
+var _cell_data: Dictionary = {}
+
+## Header coordinate badge label (`A1 R1C1`).
+var _coord_label: Label = null
+
+## Edit button on filled cells.
+var _edit_btn: Button = null
+
+## Library inspect button on cells containing KGB beats.
+var _lib_btn: Button = null
+
+## Clear button on filled cells.
+var _clear_btn: Button = null
+
+## Empty-state clickable CTA button.
+var _empty_btn: Button = null
+
+## Filled-state content container.
+var _filled_vbox: VBoxContainer = null
+
+## Title label (custom beat title or primary KGB beat title).
+var _title_label: Label = null
+
+## Secondary KGB beat chips label.
+var _chips_label: Label = null
+
+## Designer notes preview label.
+var _notes_label: Label = null
+
+
+## Disables per-frame processing and configures default cell dimensions.
+func _ready() -> void:
+	set_process(false)
+	set_physics_process(false)
+	custom_minimum_size = Vector2(168, 128)
+	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mouse_filter = Control.MOUSE_FILTER_STOP
+
+
+## Returns drag payload when dragging a filled matrix cell.
+func _get_drag_data(_at_position: Vector2) -> Variant:
+	if not is_filled:
+		return null
+	var preview: PanelContainer = PanelContainer.new()
+	var lbl: Label = Label.new()
+	lbl.text = "[A%d R%dC%d] %s" % [
+		act_index + 1,
+		row_index + 1,
+		col_index + 1,
+		_get_summary_title()
+	]
+	preview.add_child(lbl)
+	set_drag_preview(preview)
+	return {"type": DRAG_TYPE_CELL, "from_coord": coord_key}
+
+
+## Accepts drag payloads from Beat Bank cards or other Matrix cells.
+func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
+	if not (data is Dictionary):
+		return false
+	var d: Dictionary = data
+	var dtype: String = str(d.get("type", ""))
+	if dtype == DRAG_TYPE_BANK:
+		return not str(d.get("uid", "")).is_empty()
+	if dtype == DRAG_TYPE_CELL:
+		var from_coord: String = str(d.get("from_coord", ""))
+		return not from_coord.is_empty() and from_coord != coord_key
+	return false
+
+
+## Handles drop of a Bank card or another Matrix cell onto this cell.
+func _drop_data(_at_position: Vector2, data: Variant) -> void:
+	if not (data is Dictionary):
+		return
+	var d: Dictionary = data
+	var dtype: String = str(d.get("type", ""))
+	if dtype == DRAG_TYPE_BANK:
+		var uid: String = str(d.get("uid", ""))
+		if not uid.is_empty():
+			bank_card_dropped.emit(uid, coord_key)
+	elif dtype == DRAG_TYPE_CELL:
+		var from_coord: String = str(d.get("from_coord", ""))
+		if not from_coord.is_empty() and from_coord != coord_key:
+			cell_moved_or_swapped.emit(from_coord, coord_key)
+
+
+## Configures this cell's coordinates and renders either empty or filled state.
+func setup(act_idx: int, row_idx: int, col_idx: int, cell_data: Dictionary) -> void:
+	act_index = act_idx
+	row_index = row_idx
+	col_index = col_idx
+	coord_key = "a%d_r%d_c%d" % [act_idx, row_idx, col_idx]
+	_cell_data = cell_data.duplicate(true)
+	_ensure_ui_built()
+
+	var custom_title: String = str(_cell_data.get("custom_title", "")).strip_edges()
+	var notes: String = str(_cell_data.get("notes", "")).strip_edges()
+	var beat_ids: Array[int] = extract_beat_ids(_cell_data)
+	primary_beat_id = beat_ids[0] if not beat_ids.is_empty() else 0
+	is_filled = (
+		not custom_title.is_empty()
+		or not beat_ids.is_empty()
+		or not notes.is_empty()
+	)
+
+	_coord_label.text = "A%d R%dC%d" % [act_idx + 1, row_idx + 1, col_idx + 1]
+	_empty_btn.text = Loc.t("click_or_drop_beat")
+	_edit_btn.text = Loc.t("edit_btn")
+	_lib_btn.text = Loc.t("lib_btn")
+
+	_empty_btn.visible = not is_filled
+	_filled_vbox.visible = is_filled
+	_edit_btn.visible = is_filled
+	_lib_btn.visible = is_filled and primary_beat_id > 0
+	_clear_btn.visible = is_filled
+
+	if not is_filled:
+		add_theme_stylebox_override(
+			&"panel",
+			ThemeBuilder.make_flat_box(ThemeBuilder.BG_BASE, ThemeBuilder.BORDER, 5, 6, 6)
+		)
+		return
+
+	var has_bt: bool = beat_ids.has(31)
+	var border_col: Color = ThemeBuilder.STATUS_WARN if has_bt else ThemeBuilder.ACCENT
+	add_theme_stylebox_override(
+		&"panel",
+		ThemeBuilder.make_flat_box(ThemeBuilder.BG_ELEVATED, border_col, 5, 6, 6)
+	)
+
+	var kgb_tags: Array[String] = []
+	for b_id: int in beat_ids:
+		kgb_tags.append("#%d %s" % [b_id, DataStore.get_beat_title(b_id)])
+
+	if not custom_title.is_empty():
+		_title_label.text = custom_title
+		_chips_label.visible = not kgb_tags.is_empty()
+		_chips_label.text = " • ".join(kgb_tags)
+	elif not kgb_tags.is_empty():
+		_title_label.text = kgb_tags[0]
+		_chips_label.visible = (kgb_tags.size() > 1)
+		if kgb_tags.size() > 1:
+			_chips_label.text = " • ".join(kgb_tags.slice(1))
+	else:
+		_title_label.text = notes
+		_chips_label.visible = false
+
+	_notes_label.visible = not notes.is_empty() and (
+		not custom_title.is_empty() or not kgb_tags.is_empty()
+	)
+	_notes_label.text = notes
+
+
+## Extracts validated integer beat IDs (`1..55`) from a cell, card, or row dictionary.
+static func extract_beat_ids(data_dict: Dictionary) -> Array[int]:
+	var ids: Array[int] = []
+	var arr_var: Variant = data_dict.get("beat_ids")
+	if arr_var is Array:
+		var arr: Array = arr_var
+		for item_var: Variant in arr:
+			var b_id: int = int(item_var)
+			if b_id >= 1 and b_id <= 55 and not ids.has(b_id):
+				ids.append(b_id)
+	elif data_dict.has("primary_id"):
+		var prim: int = int(data_dict.get("primary_id", 0))
+		if prim >= 1 and prim <= 55:
+			ids.append(prim)
+	return ids
+
+
+## Returns true if a matrix cell dictionary has custom title, beat IDs, or notes.
+static func is_cell_filled_dict(cell: Dictionary) -> bool:
+	return (
+		not str(cell.get("custom_title", "")).strip_edges().is_empty()
+		or not extract_beat_ids(cell).is_empty()
+		or not str(cell.get("notes", "")).strip_edges().is_empty()
+	)
+
+
+## Collects placed matrix cells in Act 0..N-1 -> row 0..rows-1 -> col 0..cols-1 reading order.
+static func collect_sequence(matrix: Dictionary) -> Array[Dictionary]:
+	var seq: Array[Dictionary] = []
+	var act_count: int = clampi(int(matrix.get("act_count", 3)), 1, 5)
+	var cols_per_act: int = clampi(int(matrix.get("cols_per_act", 3)), 1, 6)
+	var rows: int = clampi(int(matrix.get("rows", 4)), 1, 8)
+	var cells_var: Variant = matrix.get("cells")
+	var cells: Dictionary = cells_var if cells_var is Dictionary else {}
+	for act_idx: int in range(act_count):
+		for row_idx: int in range(rows):
+			for col_idx: int in range(cols_per_act):
+				var coord_key: String = "a%d_r%d_c%d" % [act_idx, row_idx, col_idx]
+				var cell_var: Variant = cells.get(coord_key)
+				if not (cell_var is Dictionary):
+					continue
+				var cell: Dictionary = cell_var
+				if not is_cell_filled_dict(cell):
+					continue
+				var custom_title: String = str(cell.get("custom_title", "")).strip_edges()
+				seq.append({
+					"act": act_idx, "row": row_idx, "col": col_idx, "coord": coord_key,
+					"custom_title": custom_title, "beat_ids": extract_beat_ids(cell),
+					"notes": str(cell.get("notes", "")).strip_edges(),
+					"locked": bool(cell.get("locked", false)),
+					"is_custom": bool(cell.get("is_custom", not custom_title.is_empty()))
+				})
+	return seq
+
+
+## Populates an OptionButton with `None` plus all 55 localized KGB beats.
+static func populate_slot_option(opt: OptionButton, selected_id: int) -> void:
+	opt.clear()
+	opt.add_item(Loc.t("none_option"), 0)
+	var select_idx: int = 0
+	for beat_id: int in range(1, 56):
+		opt.add_item("#%d %s" % [beat_id, DataStore.get_beat_title(beat_id)], beat_id)
+		if beat_id == selected_id:
+			select_idx = beat_id
+	opt.select(select_idx)
+
+
+## Builds child widgets once on first setup.
+func _ensure_ui_built() -> void:
+	if _coord_label != null:
+		return
+
+	var root_vbox: VBoxContainer = VBoxContainer.new()
+	root_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root_vbox.add_theme_constant_override(&"separation", 4)
+	root_vbox.mouse_filter = Control.MOUSE_FILTER_PASS
+	add_child(root_vbox)
+
+	var top_row: HBoxContainer = HBoxContainer.new()
+	top_row.add_theme_constant_override(&"separation", 3)
+	top_row.mouse_filter = Control.MOUSE_FILTER_PASS
+	root_vbox.add_child(top_row)
+
+	_coord_label = Label.new()
+	_coord_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_coord_label.add_theme_color_override(&"font_color", ThemeBuilder.TEXT_MUTED)
+	_coord_label.add_theme_font_size_override(&"font_size", 11)
+	top_row.add_child(_coord_label)
+
+	_edit_btn = Button.new()
+	_edit_btn.add_theme_font_size_override(&"font_size", 11)
+	_edit_btn.pressed.connect(func() -> void: edit_requested.emit(coord_key))
+	top_row.add_child(_edit_btn)
+
+	_lib_btn = Button.new()
+	_lib_btn.add_theme_font_size_override(&"font_size", 11)
+	_lib_btn.pressed.connect(func() -> void:
+		if primary_beat_id > 0:
+			inspect_requested.emit(primary_beat_id)
+	)
+	top_row.add_child(_lib_btn)
+
+	_clear_btn = Button.new()
+	_clear_btn.text = "✕"
+	_clear_btn.add_theme_font_size_override(&"font_size", 11)
+	_clear_btn.pressed.connect(func() -> void: clear_requested.emit(coord_key))
+	top_row.add_child(_clear_btn)
+
+	_empty_btn = Button.new()
+	_empty_btn.flat = true
+	_empty_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_empty_btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_empty_btn.mouse_filter = Control.MOUSE_FILTER_PASS
+	_empty_btn.add_theme_color_override(&"font_color", ThemeBuilder.TEXT_MUTED)
+	_empty_btn.add_theme_font_size_override(&"font_size", 12)
+	_empty_btn.pressed.connect(func() -> void: edit_requested.emit(coord_key))
+	root_vbox.add_child(_empty_btn)
+
+	_filled_vbox = VBoxContainer.new()
+	_filled_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_filled_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_filled_vbox.add_theme_constant_override(&"separation", 3)
+	_filled_vbox.mouse_filter = Control.MOUSE_FILTER_PASS
+	root_vbox.add_child(_filled_vbox)
+
+	_title_label = Label.new()
+	_title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_title_label.max_lines_visible = 2
+	_title_label.add_theme_font_size_override(&"font_size", 13)
+	_filled_vbox.add_child(_title_label)
+
+	_chips_label = Label.new()
+	_chips_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_chips_label.max_lines_visible = 2
+	_chips_label.add_theme_color_override(&"font_color", ThemeBuilder.ACCENT)
+	_chips_label.add_theme_font_size_override(&"font_size", 11)
+	_filled_vbox.add_child(_chips_label)
+
+	_notes_label = Label.new()
+	_notes_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_notes_label.max_lines_visible = 2
+	_notes_label.add_theme_color_override(&"font_color", ThemeBuilder.TEXT_MUTED)
+	_notes_label.add_theme_font_size_override(&"font_size", 11)
+	_filled_vbox.add_child(_notes_label)
+
+
+## Returns concise drag preview title for this cell.
+func _get_summary_title() -> String:
+	var custom_title: String = str(_cell_data.get("custom_title", "")).strip_edges()
+	if not custom_title.is_empty():
+		return custom_title
+	if primary_beat_id > 0:
+		return "#%d %s" % [primary_beat_id, DataStore.get_beat_title(primary_beat_id)]
+	return str(_cell_data.get("notes", ""))

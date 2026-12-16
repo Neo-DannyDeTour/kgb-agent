@@ -1,0 +1,544 @@
+## Reusable 1080p60 MP4/WebM video clip player with loop, seek, credits, and GIF drag-drop.
+class_name VideoClipPlayer
+extends PanelContainer
+
+## Emitted while playing when the playback position changes.
+signal playback_position_changed(position_sec: float)
+
+## Emitted after a user attaches a custom video or converted GIF clip to a beat.
+signal clip_attached(beat_id: int, saved_path: String)
+
+## Available playback speed multipliers (`0.5x` through `5.0x`).
+const SPEED_PRESETS: Array[float] = [0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 5.0]
+
+## Enables drag-drop or file-picker attachment of custom clips onto the player.
+@export var allow_custom_drop: bool = true
+
+## Beat ID associated with the currently loaded clip (used when attaching custom clips).
+var active_beat_id: int = 0
+
+## Current source URL opened when clicking the credit button.
+var _source_url: String = ""
+
+## Cached source author for localized credit button refresh.
+var _source_author: String = ""
+
+## Cached source title for localized credit button refresh.
+var _source_title: String = ""
+
+## Active localization key for the fallback overlay label (empty if custom/none).
+var _fallback_loc_key: String = ""
+
+## Optional formatting argument for `_fallback_loc_key`.
+var _fallback_arg: String = ""
+
+## Current loaded clip path.
+var _current_clip_path: String = ""
+
+## Cached stream duration in seconds (`0.0` if unknown).
+var _stream_length: float = 0.0
+
+## True while the user is actively dragging the seek slider.
+var _is_seeking_drag: bool = false
+
+## True while a background ffmpeg GIF-to-MP4 conversion is running.
+var _is_converting: bool = false
+
+## Current playback speed multiplier (`0.5` to `5.0`).
+var _playback_speed: float = 1.0
+
+## Internal VideoStreamPlayer node inside 16:9 AspectRatioContainer.
+@onready var _player: VideoStreamPlayer = \
+	$MainVBox/VideoFrame/AspectContainer/VideoStreamPlayer
+
+## Fallback status label shown when no clip is loaded or FFmpeg extension is missing.
+@onready var _fallback_label: Label = $MainVBox/VideoFrame/FallbackLabel
+
+## Playback timeline scrubber slider.
+@onready var _seek_slider: HSlider = $MainVBox/SeekRow/SeekSlider
+
+## Timecode readout label (`MM:SS / MM:SS`).
+@onready var _timecode_label: Label = $MainVBox/SeekRow/TimecodeLabel
+
+## Play/Pause toggle button.
+@onready var _play_btn: Button = $MainVBox/ControlsRow/PlayPauseBtn
+
+## Loop toggle button.
+@onready var _loop_btn: Button = $MainVBox/ControlsRow/LoopBtn
+
+## Mute toggle button.
+@onready var _mute_btn: Button = $MainVBox/ControlsRow/MuteBtn
+
+## Speed label before dropdown.
+@onready var _speed_label: Label = $MainVBox/ControlsRow/SpeedLabel
+
+## Playback speed selector (`0.5x` to `5.0x`).
+@onready var _speed_option: OptionButton = $MainVBox/ControlsRow/SpeedOption
+
+## File picker attach button.
+@onready var _attach_btn: Button = $MainVBox/ControlsRow/AttachBtn
+
+## Source/Author clickable credit button.
+@onready var _credit_btn: Button = $MainVBox/ControlsRow/CreditBtn
+
+## Caption label below controls.
+@onready var _caption_label: Label = $MainVBox/CaptionLabel
+
+## Native file dialog for attaching custom MP4/WebM/GIF clips.
+@onready var _file_dialog: FileDialog = $AttachFileDialog
+
+
+## Connects UI controls, verifies invariants, checks FFmpeg extension, and disables idle process.
+func _ready() -> void:
+	set_process(false)
+	set_physics_process(false)
+	_verify_invariants()
+
+	_play_btn.pressed.connect(_on_play_pause_pressed)
+	_loop_btn.toggled.connect(_on_loop_toggled)
+	_mute_btn.toggled.connect(_on_mute_toggled)
+	_speed_option.item_selected.connect(_on_speed_selected)
+	_attach_btn.pressed.connect(_on_attach_pressed)
+	_credit_btn.pressed.connect(_on_credit_pressed)
+	_seek_slider.drag_started.connect(_on_seek_drag_started)
+	_seek_slider.drag_ended.connect(_on_seek_drag_ended)
+	_player.finished.connect(_on_video_finished)
+	_file_dialog.file_selected.connect(_on_file_selected)
+	Events.language_changed.connect(_on_language_changed)
+
+	var win: Window = get_window()
+	if win != null and not win.files_dropped.is_connected(_on_window_files_dropped):
+		win.files_dropped.connect(_on_window_files_dropped)
+
+	_populate_speed_options()
+	_player.loop = _loop_btn.button_pressed
+	_mute_btn.set_pressed_no_signal(true)
+	_player.volume_db = -80.0
+	_player.speed_scale = _playback_speed
+	_attach_btn.visible = allow_custom_drop
+	_credit_btn.disabled = true
+	_apply_localized_texts()
+	_update_ffmpeg_availability_ui()
+
+
+## Disconnects window drag-drop and language signals on exit tree.
+func _exit_tree() -> void:
+	var win: Window = get_window()
+	if win != null and win.files_dropped.is_connected(_on_window_files_dropped):
+		win.files_dropped.disconnect(_on_window_files_dropped)
+	if Events.language_changed.is_connected(_on_language_changed):
+		Events.language_changed.disconnect(_on_language_changed)
+
+
+## Updates seek slider and timecode readout strictly while video playback is active.
+func _process(_delta: float) -> void:
+	if not _player.is_playing() or _player.paused:
+		set_process(false)
+		return
+	var pos: float = _player.stream_position
+	_refresh_length_if_needed()
+	if not _is_seeking_drag:
+		_seek_slider.value = pos
+	_update_timecode_label(pos, _stream_length)
+	playback_position_changed.emit(pos)
+
+
+## Loads a video clip path with optional metadata (`beat_id`, `source_author`, `source_url`, etc.).
+func load_clip(clip_path: String, meta: Dictionary = {}) -> void:
+	stop()
+	_current_clip_path = clip_path.strip_edges()
+	active_beat_id = int(meta.get("beat_id", active_beat_id))
+
+	var author: String = str(meta.get("source_author", ""))
+	var title: String = str(meta.get("source_title", ""))
+	_source_author = author
+	_source_title = title
+	_source_url = str(meta.get("source_url", ""))
+	var caption: String = str(meta.get("caption", ""))
+
+	_refresh_credit_button_text()
+	_credit_btn.disabled = _source_url.is_empty()
+	_credit_btn.tooltip_text = _source_url
+
+	_caption_label.text = caption
+	_caption_label.visible = not caption.is_empty()
+
+	if meta.has("loop"):
+		set_loop_enabled(bool(meta.get("loop")))
+
+	if _current_clip_path.is_empty():
+		_player.stream = null
+		_show_loc_fallback("clip_none_fallback")
+		return
+
+	if not ClassDB.class_exists(&"FFmpegVideoStream"):
+		_player.stream = null
+		_show_loc_fallback("ffmpeg_missing_fallback")
+		return
+
+	var resolved_path: String = _resolve_media_path(_current_clip_path)
+	if not FileAccess.file_exists(resolved_path) and not FileAccess.file_exists(_current_clip_path):
+		_player.stream = null
+		_show_loc_fallback("clip_not_found_fmt", _current_clip_path)
+		return
+
+	var stream_obj: Variant = ClassDB.instantiate(&"FFmpegVideoStream")
+	if not (stream_obj is VideoStream):
+		_show_loc_fallback("ffmpeg_init_failed")
+		return
+
+	var video_stream: VideoStream = stream_obj
+	video_stream.set(&"file", resolved_path)
+	_player.stream = video_stream
+	_fallback_loc_key = ""
+	_fallback_arg = ""
+	_fallback_label.visible = false
+	_stream_length = _player.get_stream_length()
+	_seek_slider.max_value = maxf(_stream_length, 1.0)
+	_seek_slider.value = 0.0
+	_update_timecode_label(0.0, _stream_length)
+
+	var should_autoplay: bool = bool(meta.get("autoplay", true))
+	if should_autoplay:
+		play()
+	else:
+		_play_btn.text = Loc.t("play_btn")
+
+
+## Loads the manifest or custom attached clip for a KGB beat ID (`1..55`).
+func load_beat_clip(beat_id: int) -> void:
+	active_beat_id = beat_id
+	var info: Dictionary = DataStore.get_clip_info(beat_id)
+	if info.is_empty():
+		load_clip("", {"beat_id": beat_id})
+		return
+	var meta: Dictionary = info.duplicate(true)
+	meta["beat_id"] = beat_id
+	meta["loop"] = true
+	meta["autoplay"] = true
+	load_clip(str(info.get("clip_path", "")), meta)
+
+
+## Starts or resumes video playback.
+func play() -> void:
+	if _player.stream == null:
+		return
+	if _player.paused:
+		_player.paused = false
+	elif not _player.is_playing():
+		_player.play()
+	_player.speed_scale = _playback_speed
+	_play_btn.text = Loc.t("pause_btn")
+	set_process(true)
+
+
+## Pauses video playback at the current timestamp.
+func pause() -> void:
+	if _player.is_playing():
+		_player.paused = true
+	_play_btn.text = Loc.t("play_btn")
+	set_process(false)
+
+
+## Stops video playback and resets position to zero.
+func stop() -> void:
+	_player.stop()
+	_player.paused = false
+	_play_btn.text = Loc.t("play_btn")
+	_seek_slider.value = 0.0
+	_update_timecode_label(0.0, _stream_length)
+	set_process(false)
+
+
+## Seeks playback to `seconds` when supported by the active stream.
+func seek(seconds: float) -> void:
+	if _player.stream == null:
+		return
+	var target: float = maxf(seconds, 0.0)
+	if _stream_length > 0.0:
+		target = minf(target, _stream_length)
+	_player.stream_position = target
+	_seek_slider.value = target
+	_update_timecode_label(target, _stream_length)
+
+
+## Returns current playback timestamp in seconds.
+func get_playback_position() -> float:
+	return _player.stream_position
+
+
+## Returns total stream length in seconds (`0.0` if unavailable).
+func get_stream_length() -> float:
+	_refresh_length_if_needed()
+	return _stream_length
+
+
+## Returns true if playback is actively running and unpaused.
+func is_playing() -> bool:
+	return _player.is_playing() and not _player.paused
+
+
+## Sets playback speed multiplier (`0.5` to `5.0`) and syncs UI selector.
+func set_playback_speed(speed: float) -> void:
+	_playback_speed = clampf(speed, 0.5, 5.0)
+	_player.speed_scale = _playback_speed
+	for i: int in range(SPEED_PRESETS.size()):
+		if is_equal_approx(SPEED_PRESETS[i], _playback_speed):
+			_speed_option.select(i)
+			break
+
+
+## Returns active playback speed multiplier (`0.5` to `5.0`).
+func get_playback_speed() -> float:
+	return _playback_speed
+
+
+## Enables or disables clip looping.
+func set_loop_enabled(enabled: bool) -> void:
+	_loop_btn.set_pressed_no_signal(enabled)
+	_player.loop = enabled
+
+
+## Configures whether drag-drop custom clips are accepted and updates associated beat ID.
+func set_allow_custom_drop(enabled: bool, beat_id: int = 0) -> void:
+	allow_custom_drop = enabled
+	if beat_id > 0:
+		active_beat_id = beat_id
+	if is_instance_valid(_attach_btn):
+		_attach_btn.visible = allow_custom_drop
+
+
+## Verifies mandatory child scene nodes in `_ready()`.
+func _verify_invariants() -> void:
+	assert(_player != null)
+	assert(_fallback_label != null)
+	assert(_seek_slider != null)
+	assert(_timecode_label != null)
+	assert(_play_btn != null)
+	assert(_loop_btn != null)
+	assert(_mute_btn != null)
+	assert(_speed_label != null)
+	assert(_speed_option != null)
+	assert(_attach_btn != null)
+	assert(_credit_btn != null)
+	assert(_file_dialog != null)
+
+
+## Populates speed selector dropdown (`0.5x` through `5.0x`) with `1.0x` selected.
+func _populate_speed_options() -> void:
+	_speed_option.clear()
+	for i: int in range(SPEED_PRESETS.size()):
+		var spd: float = SPEED_PRESETS[i]
+		_speed_option.add_item("%.1fx" % spd, i)
+	_speed_option.select(1)
+
+
+## Updates localized labels on buttons, credit text, and fallback overlay.
+func _apply_localized_texts() -> void:
+	_play_btn.text = Loc.t("pause_btn") if is_playing() else Loc.t("play_btn")
+	_loop_btn.text = Loc.t("loop_btn")
+	_mute_btn.text = Loc.t("unmute_btn") if _mute_btn.button_pressed else Loc.t("mute_btn")
+	_speed_label.text = Loc.t("speed_lbl")
+	_attach_btn.text = Loc.t("attach_clip_btn")
+	_file_dialog.title = Loc.t("attach_dialog_title")
+	_file_dialog.ok_button_text = Loc.t("attach_ok_btn")
+	_refresh_credit_button_text()
+	if _fallback_label.visible and not _fallback_loc_key.is_empty():
+		_show_loc_fallback(_fallback_loc_key, _fallback_arg)
+
+
+## Updates the clickable source/credit button text using cached author, title, or URL.
+func _refresh_credit_button_text() -> void:
+	if not _source_author.is_empty():
+		_credit_btn.text = "%s: %s" % [Loc.t("source_prefix"), _source_author]
+	elif not _source_title.is_empty():
+		_credit_btn.text = "%s: %s" % [Loc.t("source_prefix"), _source_title]
+	elif not _source_url.is_empty():
+		_credit_btn.text = Loc.t("open_yt_btn")
+	else:
+		_credit_btn.text = Loc.t("no_source_btn")
+
+
+## Checks FFmpegVideoStream availability on initial ready.
+func _update_ffmpeg_availability_ui() -> void:
+	if not ClassDB.class_exists(&"FFmpegVideoStream"):
+		_show_loc_fallback("ffmpeg_unavailable")
+	else:
+		_show_loc_fallback("select_clip_fallback")
+
+
+## Shows a localized fallback message tracked by key for live language updates.
+func _show_loc_fallback(loc_key: String, arg: String = "") -> void:
+	_fallback_loc_key = loc_key
+	_fallback_arg = arg
+	var msg: String = Loc.t(loc_key)
+	if not arg.is_empty():
+		msg = msg % arg
+	_show_fallback(msg)
+
+
+## Shows a clean fallback message over the video frame.
+func _show_fallback(msg: String) -> void:
+	_fallback_label.text = msg
+	_fallback_label.visible = true
+
+
+## Resolves `res://` or `user://` paths to filesystem paths for FFmpeg.
+func _resolve_media_path(raw_path: String) -> String:
+	if raw_path.begins_with("res://"):
+		if OS.has_feature("standalone"):
+			var exe_dir: String = OS.get_executable_path().get_base_dir()
+			var exe_rel: String = exe_dir.path_join(raw_path.trim_prefix("res://"))
+			if FileAccess.file_exists(exe_rel):
+				return exe_rel
+		return ProjectSettings.globalize_path(raw_path)
+	if raw_path.begins_with("user://"):
+		return ProjectSettings.globalize_path(raw_path)
+	return raw_path
+
+
+## Refreshes cached stream duration if FFmpeg populated length asynchronously.
+func _refresh_length_if_needed() -> void:
+	if _stream_length <= 0.0 and _player.stream != null:
+		var len_sec: float = _player.get_stream_length()
+		if len_sec > 0.0:
+			_stream_length = len_sec
+			_seek_slider.max_value = len_sec
+
+
+## Formats seconds as `MM:SS` and updates the timecode readout label.
+func _update_timecode_label(pos_sec: float, total_sec: float) -> void:
+	_timecode_label.text = "%s / %s" % [_format_time(pos_sec), _format_time(total_sec)]
+
+
+## Formats non-negative seconds as `MM:SS`.
+func _format_time(seconds: float) -> String:
+	var whole: int = maxi(int(floor(seconds)), 0)
+	var mins: int = whole / 60
+	var secs: int = whole % 60
+	return "%02d:%02d" % [mins, secs]
+
+
+## Toggles play and pause states.
+func _on_play_pause_pressed() -> void:
+	if is_playing():
+		pause()
+	else:
+		play()
+
+
+## Updates loop state when loop toggle button changes.
+func _on_loop_toggled(toggled_on: bool) -> void:
+	_player.loop = toggled_on
+
+
+## Mutes or unmutes video audio track.
+func _on_mute_toggled(toggled_on: bool) -> void:
+	_player.volume_db = -80.0 if toggled_on else 0.0
+	_mute_btn.text = Loc.t("unmute_btn") if toggled_on else Loc.t("mute_btn")
+
+
+## Updates playback speed when user selects a multiplier from [member _speed_option].
+func _on_speed_selected(index: int) -> void:
+	if index >= 0 and index < SPEED_PRESETS.size():
+		set_playback_speed(SPEED_PRESETS[index])
+
+
+## Refreshes localized UI button texts when global language toggles.
+func _on_language_changed(_lang_code: String) -> void:
+	_apply_localized_texts()
+
+
+## Opens file picker dialog for custom clip attachment.
+func _on_attach_pressed() -> void:
+	if allow_custom_drop and not _is_converting:
+		_file_dialog.popup_centered_ratio(0.65)
+
+
+## Opens source URL in external browser.
+func _on_credit_pressed() -> void:
+	if not _source_url.is_empty():
+		OS.shell_open(_source_url)
+
+
+## Pauses slider updates while user drags scrubber.
+func _on_seek_drag_started() -> void:
+	_is_seeking_drag = true
+
+
+## Applies scrubber seek on drag release.
+func _on_seek_drag_ended(value_changed: bool) -> void:
+	_is_seeking_drag = false
+	if value_changed:
+		seek(_seek_slider.value)
+
+
+## Resets button state when a non-looping stream finishes.
+func _on_video_finished() -> void:
+	if not _player.loop:
+		_play_btn.text = Loc.t("play_btn")
+		set_process(false)
+
+
+## Handles files dropped onto the application window when pointer hovers over this player.
+func _on_window_files_dropped(files: PackedStringArray) -> void:
+	if not allow_custom_drop or not is_visible_in_tree() or files.is_empty():
+		return
+	var mouse_pos: Vector2 = get_global_mouse_position()
+	if not get_global_rect().has_point(mouse_pos):
+		return
+	_handle_custom_clip_file(files[0])
+
+
+## Handles file chosen via the Attach Clip dialog.
+func _on_file_selected(file_path: String) -> void:
+	_handle_custom_clip_file(file_path)
+
+
+## Imports MP4/WebM directly or converts GIF to MP4 off the main thread via ffmpeg.
+func _handle_custom_clip_file(source_path: String) -> void:
+	if _is_converting or active_beat_id <= 0:
+		return
+	var ext: String = source_path.get_extension().to_lower()
+	if ext == "mp4" or ext == "webm" or ext == "ogv":
+		var saved: String = DataStore.import_custom_clip(source_path, active_beat_id)
+		if not saved.is_empty():
+			clip_attached.emit(active_beat_id, saved)
+			load_beat_clip(active_beat_id)
+		return
+
+	if ext == "gif":
+		_is_converting = true
+		_show_loc_fallback("gif_converting")
+		var target_beat: int = active_beat_id
+		var out_user_path: String = "%s/beat_%02d_custom.mp4" % [
+			DataStore.CUSTOM_CLIPS_DIR,
+			target_beat
+		]
+		var out_abs_path: String = ProjectSettings.globalize_path(out_user_path)
+		WorkerThreadPool.add_task(func() -> void:
+			var args: PackedStringArray = PackedStringArray([
+				"-y",
+				"-i", source_path,
+				"-movflags", "faststart",
+				"-pix_fmt", "yuv420p",
+				"-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+				out_abs_path
+			])
+			var output: Array = []
+			var code: int = OS.execute("ffmpeg", args, output, true)
+			call_deferred(&"_on_gif_conversion_finished", target_beat, out_user_path, code == 0)
+		)
+
+
+## Finalizes background GIF-to-MP4 conversion on the main thread.
+func _on_gif_conversion_finished(beat_id: int, out_user_path: String, success: bool) -> void:
+	_is_converting = false
+	if not success or not FileAccess.file_exists(out_user_path):
+		_show_loc_fallback("gif_convert_failed")
+		return
+	var saved: String = DataStore.import_custom_clip(out_user_path, beat_id)
+	if not saved.is_empty():
+		clip_attached.emit(beat_id, saved)
+		if beat_id == active_beat_id:
+			load_beat_clip(beat_id)

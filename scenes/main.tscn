@@ -1,0 +1,131 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Theme" path="res://resources/dark_pro_theme.tres" id="1_theme"]
+[ext_resource type="Script" path="res://scripts/main.gd" id="2_script"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_topbar"]
+bg_color = Color(0.086275, 0.101961, 0.125490, 1)
+border_width_bottom = 1
+border_color = Color(0.164706, 0.192157, 0.239216, 1)
+
+[node name="Main" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("1_theme")
+script = ExtResource("2_script")
+
+[node name="BgRect" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.054902, 0.062745, 0.078431, 1)
+
+[node name="RootVBox" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 0
+
+[node name="TopBar" type="PanelContainer" parent="RootVBox"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_topbar")
+
+[node name="Margin" type="MarginContainer" parent="RootVBox/TopBar"]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 8
+
+[node name="HeaderHBox" type="HBoxContainer" parent="RootVBox/TopBar/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="AppTitle" type="Label" parent="RootVBox/TopBar/Margin/HeaderHBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "KGB Narrative Studio"
+
+[node name="TitleSep" type="VSeparator" parent="RootVBox/TopBar/Margin/HeaderHBox"]
+layout_mode = 2
+
+[node name="NavRow" type="HBoxContainer" parent="RootVBox/TopBar/Margin/HeaderHBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="TabProjectsBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox/NavRow"]
+layout_mode = 2
+toggle_mode = true
+button_pressed = true
+text = "Projects"
+
+[node name="TabStudioBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox/NavRow"]
+layout_mode = 2
+toggle_mode = true
+text = "Beat Studio"
+
+[node name="TabBeatsBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox/NavRow"]
+layout_mode = 2
+toggle_mode = true
+text = "55 Beats"
+
+[node name="TabProppBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox/NavRow"]
+layout_mode = 2
+toggle_mode = true
+text = "Propp Lab"
+
+[node name="TabFrameworksBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox/NavRow"]
+layout_mode = 2
+toggle_mode = true
+text = "Frameworks & Craft"
+
+[node name="TabSettingsBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox/NavRow"]
+layout_mode = 2
+toggle_mode = true
+text = "Settings"
+
+[node name="Spacer" type="Control" parent="RootVBox/TopBar/Margin/HeaderHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="ActiveProjectBadge" type="Label" parent="RootVBox/TopBar/Margin/HeaderHBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.607843, 0.639216, 0.690196, 1)
+text = "Project: No Project"
+
+[node name="LangBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox"]
+layout_mode = 2
+text = "Lang: EN"
+
+[node name="StatusDot" type="Label" parent="RootVBox/TopBar/Margin/HeaderHBox"]
+layout_mode = 2
+mouse_filter = 0
+text = "●"
+
+[node name="ProviderBadge" type="Label" parent="RootVBox/TopBar/Margin/HeaderHBox"]
+visible = false
+layout_mode = 2
+text = "Ollama: qwen2.5:7b"
+
+[node name="ContentMargin" type="MarginContainer" parent="RootVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 10
+
+[node name="TabContainer" type="TabContainer" parent="RootVBox/ContentMargin"]
+layout_mode = 2
+size_flags_vertical = 3
+tabs_visible = false
