@@ -251,12 +251,23 @@ size_flags_vertical = 3
 placeholder_text = "Write Fountain screenplay here... (Tab cycles element format, Ctrl+S saves)"
 wrap_mode = 1
 
-[node name="StatusLabel" type="Label" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox"]
+[node name="StatusRow" type="HBoxContainer" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox"]
 layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="StatusLabel" type="Label" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/StatusRow"]
+layout_mode = 2
+size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.607843, 0.639216, 0.690196, 1)
 theme_override_font_sizes/font_size = 12
 text = ""
 autowrap_mode = 3
+
+[node name="OpenSettingsBtn" type="Button" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/StatusRow"]
+visible = false
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Open AI Settings"
 
 [node name="PreviewPanel" type="PanelContainer" parent="RootVBox/MainSplit/EditorPreviewSplit"]
 custom_minimum_size = Vector2(280, 0)

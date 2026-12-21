@@ -9,6 +9,9 @@ enum StreamPhase {
 	STREAMING
 }
 
+## Cross-platform RAM and GPU probe helper.
+const HardwareProbeCls = preload("res://scripts/ai/hardware_probe.gd")
+
 ## Default Ollama host endpoint.
 const HOST: String = "127.0.0.1"
 
@@ -214,7 +217,7 @@ func check_connection_and_fetch_models() -> void:
 	var err: Error = _tags_http.request(url)
 	if err != OK:
 		_daemon_connected = false
-		Events.ollama_status_changed.emit(false, "Cannot connect to Ollama daemon")
+		Events.ollama_status_changed.emit(false, Loc.t("err_ollama_daemon_unreachable"))
 		var empty_models: Array[String] = []
 		Events.models_loaded.emit(empty_models)
 
@@ -319,7 +322,7 @@ func start_chat_stream(
 
 	var conn_err: Error = _http_client.connect_to_host(HOST, PORT)
 	if conn_err != OK:
-		Events.generation_error.emit("Failed to initialize connection to Ollama")
+		Events.generation_error.emit(Loc.t("err_ollama_connect_init"))
 		return
 
 	_stream_phase = StreamPhase.CONNECTING
@@ -391,51 +394,21 @@ func get_system_total_ram_gib() -> float:
 			return physical_bytes / (1024.0 * 1024.0 * 1024.0)
 
 	if OS.get_name() == "Linux":
-		return _read_proc_meminfo_gib("MemTotal:")
+		return HardwareProbeCls.read_proc_meminfo_gib("MemTotal:")
 
 	return -1.0
 
 
-## Queries system available RAM in GiB from `/proc/meminfo` on Linux.
+## Queries system available RAM in GiB across Linux, macOS, and Windows.
 func get_system_available_ram_gib() -> float:
-	if OS.get_name() != "Linux":
-		return -1.0
-	return _read_proc_meminfo_gib("MemAvailable:")
+	return HardwareProbeCls.get_available_ram_gib()
 
 
-## Probes GPU adapter name and VRAM GiB (cached after first call).
+## Probes GPU adapter name, VRAM/unified memory GiB, and backend (cached after first call).
 func get_gpu_info() -> Dictionary:
 	if not _gpu_info_cache.is_empty():
 		return _gpu_info_cache
-
-	var gpu_name: String = RenderingServer.get_video_adapter_name()
-	var vram_gib: float = -1.0
-	var backend: String = "cpu"
-
-	if OS.get_name() == "Linux":
-		var output: Array = []
-		var exit_code: int = OS.execute(
-			"nvidia-smi",
-			["--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
-			output,
-			true
-		)
-		if exit_code == 0 and not output.is_empty():
-			var line: String = str(output[0]).strip_edges().split("\n")[0]
-			var parts: PackedStringArray = line.split(",")
-			if parts.size() >= 2:
-				gpu_name = parts[0].strip_edges()
-				vram_gib = float(parts[1].strip_edges()) / 1024.0
-				backend = "cuda"
-
-	if gpu_name.is_empty():
-		gpu_name = "Unknown / Headless"
-
-	_gpu_info_cache = {
-		"name": gpu_name,
-		"vram_gib": vram_gib,
-		"backend": backend
-	}
+	_gpu_info_cache = HardwareProbeCls.get_gpu_info(get_system_total_ram_gib())
 	return _gpu_info_cache
 
 
@@ -488,11 +461,11 @@ func _poll_chat_stream() -> void:
 				)
 				_pending_request_body = ""
 				if req_err != OK:
-					_finish_stream(true, "Failed to dispatch chat request")
+					_finish_stream(true, Loc.t("err_ollama_dispatch"))
 					return
 				_stream_phase = StreamPhase.STREAMING
 			_:
-				_finish_stream(true, "Could not reach Ollama host")
+				_finish_stream(true, Loc.t("err_ollama_unreachable"))
 		return
 
 	match status:
@@ -504,9 +477,9 @@ func _poll_chat_stream() -> void:
 			if _accumulated_response.length() > 0:
 				_finish_stream(false, "")
 		HTTPClient.STATUS_DISCONNECTED:
-			_finish_stream(true, "Connection closed unexpectedly")
+			_finish_stream(true, Loc.t("err_ollama_closed"))
 		HTTPClient.STATUS_CONNECTION_ERROR, HTTPClient.STATUS_TLS_HANDSHAKE_ERROR:
-			_finish_stream(true, "HTTP connection error")
+			_finish_stream(true, Loc.t("err_ollama_http"))
 
 
 ## Polls the model pull HTTPClient state machine.
@@ -691,7 +664,7 @@ func _on_tags_request_completed(
 	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
 		_daemon_connected = false
 		_installed_models.clear()
-		Events.ollama_status_changed.emit(false, "Ollama daemon unreachable")
+		Events.ollama_status_changed.emit(false, Loc.t("err_ollama_daemon_unreachable"))
 		var empty_models: Array[String] = []
 		Events.models_loaded.emit(empty_models)
 		Events.model_availability_updated.emit(unavailable_models)

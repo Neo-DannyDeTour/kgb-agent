@@ -744,8 +744,8 @@ const STRINGS: Dictionary = {
 		"ru": "GOOGLE AI STUDIO (GEMINI)"
 	},
 	"api_key_lbl": {
-		"en": "API Key (stored locally in user://settings.cfg):",
-		"ru": "API-ключ (хранится локально в user://settings.cfg):"
+		"en": "API Key (encrypted in user://secrets.cfg, or set env var):",
+		"ru": "API-ключ (шифруется в user://secrets.cfg или через переменную среды):"
 	},
 	"show_btn": {"en": "Show", "ru": "Показать"},
 	"hide_btn": {"en": "Hide", "ru": "Скрыть"},
@@ -756,8 +756,8 @@ const STRINGS: Dictionary = {
 		"ru": "Или свой ID модели:"
 	},
 	"custom_model_ph": {
-		"en": "e.g. gemini-4-neon",
-		"ru": "напр. gemini-4-neon"
+		"en": "e.g. gemini-2.5-flash",
+		"ru": "напр. gemini-2.5-flash"
 	},
 	"use_id_btn": {"en": "Use ID", "ru": "Применить ID"},
 	"test_connection_btn": {
@@ -766,9 +766,9 @@ const STRINGS: Dictionary = {
 	},
 	"not_tested_lbl": {"en": "Not tested.", "ru": "Не проверялось."},
 	"gemini_tip_lbl": {
-		"en": "Tip: Gemini 4 Carbon and Gemini 4 Neon handle long "
+		"en": "Tip: Gemini 2.5 Pro and Gemini 2.5 Flash handle long "
 		+ "IF -> BUT -> THEREFORE chains with strong adherence.",
-		"ru": "Совет: Gemini 4 Carbon и Gemini 4 Neon хорошо держат длинные "
+		"ru": "Совет: Gemini 2.5 Pro и Gemini 2.5 Flash хорошо держат длинные "
 		+ "цепочки IF -> BUT -> THEREFORE."
 	},
 	"ram_total_fmt": {"en": "%.1f GiB total", "ru": "%.1f ГиБ всего"},

@@ -96,7 +96,7 @@ func _process(_delta: float) -> void:
 		HTTPClient.STATUS_DISCONNECTED:
 			_handle_stream_closed("Claude connection closed unexpectedly")
 		HTTPClient.STATUS_CONNECTION_ERROR, HTTPClient.STATUS_TLS_HANDSHAKE_ERROR:
-			_finish_stream(true, "Claude HTTP connection error")
+			_finish_stream(true, Loc.t("err_claude_connect"))
 
 
 ## Returns true if a Claude request is currently in flight.
@@ -115,7 +115,7 @@ func start_chat_stream(
 	var clean_key: String = api_key.strip_edges()
 	var clean_model: String = model_name.strip_edges()
 	if clean_key.is_empty():
-		Events.generation_error.emit("Anthropic Claude API key is empty. Set it in AI Settings.")
+		Events.generation_error.emit(Loc.t("err_claude_key_missing"))
 		return
 	if clean_model.is_empty():
 		clean_model = PRESET_MODELS[0]
@@ -145,7 +145,7 @@ func start_chat_stream(
 	_pending_body = JSON.stringify(payload)
 	var conn_err: Error = _http_client.connect_to_host(HOST, PORT, TLSOptions.client())
 	if conn_err != OK:
-		_finish_stream(true, "Failed to initialize TLS connection to Anthropic")
+		_finish_stream(true, Loc.t("err_claude_connect"))
 		return
 
 	_stream_phase = StreamPhase.CONNECTING
@@ -166,7 +166,7 @@ func stop_stream() -> void:
 func test_connection(api_key: String, _model_name: String = "") -> void:
 	var clean_key: String = api_key.strip_edges()
 	if clean_key.is_empty():
-		Events.provider_test_completed.emit("claude", false, "API key is empty")
+		Events.provider_test_completed.emit("claude", false, Loc.t("err_api_key_empty"))
 		return
 
 	if _test_http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
@@ -204,9 +204,9 @@ func _poll_connecting(status: HTTPClient.Status) -> void:
 				return
 			_stream_phase = StreamPhase.STREAMING
 		HTTPClient.STATUS_TLS_HANDSHAKE_ERROR, HTTPClient.STATUS_CONNECTION_ERROR:
-			_finish_stream(true, "Claude TLS connection error")
+			_finish_stream(true, Loc.t("err_claude_connect"))
 		_:
-			_finish_stream(true, "Could not connect to Anthropic Claude")
+			_finish_stream(true, Loc.t("err_claude_connect"))
 
 
 ## Reads available SSE body bytes and emits parsed text delta tokens.

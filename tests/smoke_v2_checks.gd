@@ -16,6 +16,10 @@ const BeatMatrixOpsCls = preload("res://scripts/ui/beat_matrix_ops.gd")
 ## Propp formula parser preload.
 const ProppFormulaParserCls = preload("res://scripts/ui/propp_formula_parser.gd")
 
+## Pure secret store and hardware probe preloads for v2.2 checks.
+const HardwareProbeCls = preload("res://scripts/ai/hardware_probe.gd")
+const SecretStoreCls = preload("res://scripts/data/secret_store.gd")
+
 ## Expected built-in video breakdown IDs in v2.1.
 const EXPECTED_BREAKDOWNS: Array[String] = [
 	"hl2_ep2", "hl2_ep1", "hl2", "hl2_lost_coast",
@@ -67,6 +71,7 @@ static func run_all(
 	_test_all_breakdowns_v21(data_store, check_fn)
 	_test_gemini_and_tabs_v21(check_fn)
 	_test_scene_invariants_v21(root, check_fn)
+	_test_ai_setup_and_recovery_v22(root, data_store, check_fn)
 
 
 ## Verifies V1->V2 migration of an in-memory Bella Tunnel Vision project dict.
@@ -602,7 +607,7 @@ static func _test_all_breakdowns_v21(data_store: Node, check_fn: Callable) -> vo
 		)
 
 
-## Verifies Gemini 4 preset model list and MainController History/Settings tab indices.
+## Verifies valid Gemini preset list, legacy migration, and MainController tab indices.
 static func _test_gemini_and_tabs_v21(check_fn: Callable) -> void:
 	var gem_res: Resource = ResourceLoader.load("res://scripts/ai/gemini_client.gd")
 	var gem_ok: bool = false
@@ -611,12 +616,21 @@ static func _test_gemini_and_tabs_v21(check_fn: Callable) -> void:
 		var gem_consts: Dictionary = gem_gd.get_script_constant_map()
 		var presets_var: Variant = gem_consts.get("PRESET_MODELS")
 		var presets: Array = presets_var if presets_var is Array else []
-		var has_old: bool = false
+		var def_model: String = str(gem_consts.get("DEFAULT_MODEL", ""))
+		var has_fictional: bool = false
 		for m_var: Variant in presets:
-			if str(m_var).begins_with("gemini-2.5-"):
-				has_old = true
-		gem_ok = presets.has("gemini-4-carbon") and presets.has("gemini-4-neon") and not has_old
-	check_fn.call(gem_ok, "GeminiClient.PRESET_MODELS has carbon/neon and no gemini-2.5-*")
+			var m_id: String = str(m_var)
+			if m_id.begins_with("gemini-4-") or m_id == "gemini-helium" or m_id == "gemini-3.8-flash":
+				has_fictional = true
+		gem_ok = (
+			presets.has("gemini-2.5-pro")
+			and presets.has("gemini-2.5-flash")
+			and not has_fictional
+			and str(gem_gd.call(&"migrate_legacy_model", "gemini-4-neon")) == def_model
+			and str(gem_gd.call(&"migrate_legacy_model", "gemini-4-carbon")) == def_model
+			and str(gem_gd.call(&"migrate_legacy_model", "gemini-2.5-pro")) == "gemini-2.5-pro"
+		)
+	check_fn.call(gem_ok, "GeminiClient.PRESET_MODELS has valid 2.5 models and migrates gemini-4-*")
 
 	var main_res: Resource = ResourceLoader.load("res://scripts/main.gd")
 	var tabs_ok: bool = false
@@ -678,3 +692,202 @@ static func _test_scene_invariants_v21(root: Node, check_fn: Callable) -> void:
 		sc.free()
 	else:
 		check_fn.call(false, "screenplay_tab.tscn failed to load")
+
+
+## Verifies v2.2 AI presets, reasoning payloads, OS helpers, hardware probes, secrets, and CTAs.
+static func _test_ai_setup_and_recovery_v22(
+	root: Node,
+	data_store: Node,
+	check_fn: Callable
+) -> void:
+	var oai_res: Resource = ResourceLoader.load("res://scripts/ai/openai_client.gd")
+	var oai_ok: bool = false
+	if oai_res is GDScript:
+		var oai_gd: GDScript = oai_res
+		var o3_p: Dictionary = oai_gd.call(&"build_chat_payload", "o3-mini", "sys", "usr", 0.7)
+		var o1_p: Dictionary = oai_gd.call(&"build_chat_payload", "o1", "sys", "usr", 0.7)
+		var gpt_p: Dictionary = oai_gd.call(&"build_chat_payload", "gpt-4.1", "sys", "usr", 0.7)
+		oai_ok = (
+			not o3_p.has("temperature")
+			and not JSON.stringify(o3_p).contains("\"temperature\"")
+			and not o1_p.has("temperature")
+			and gpt_p.has("temperature")
+		)
+	check_fn.call(oai_ok, "OpenAIClient omits temperature for o3-mini/o1 and keeps it for gpt-4.1")
+
+	var set_res: Resource = ResourceLoader.load("res://scripts/tabs/ai_settings_tab.gd")
+	var os_cmd_ok: bool = false
+	if set_res is GDScript:
+		var set_gd: GDScript = set_res
+		var lin_cmd: String = str(set_gd.call(&"get_ollama_install_command", "Linux"))
+		var mac_cmd: String = str(set_gd.call(&"get_ollama_install_command", "macOS"))
+		var win_cmd: String = str(set_gd.call(&"get_ollama_install_command", "Windows"))
+		os_cmd_ok = (
+			lin_cmd.contains("install.sh")
+			and mac_cmd != lin_cmd and not mac_cmd.is_empty()
+			and win_cmd != lin_cmd and not win_cmd.is_empty()
+		)
+	check_fn.call(
+		os_cmd_ok,
+		"AISettingsTab returns OS-specific Ollama install commands for Linux/macOS/Windows"
+	)
+
+	var win_ram: float = HardwareProbeCls.parse_windows_free_mem_gib("8388608\r\n")
+	var win_gpu: Dictionary = HardwareProbeCls.parse_windows_gpu_csv(
+		"\"Name\",\"AdapterRAM\"\n\"NVIDIA GeForce RTX 4070\",\"4293918720\""
+	)
+	var mac_ram: float = HardwareProbeCls.parse_macos_vm_stat_gib(
+		"Mach Virtual Memory Statistics: (page size of 16384 bytes)\n"
+		+ "Pages free: 100000.\nPages inactive: 200000.\nPages speculative: 10000.\n"
+	)
+	var mac_gpu: Dictionary = HardwareProbeCls.parse_macos_displays_info(
+		"Chipset Model: Apple M3 Pro\nType: GPU\n", "", 36.0
+	)
+	var lin_ram: float = HardwareProbeCls.get_available_ram_gib("Linux")
+	check_fn.call(
+		lin_ram >= 0.0
+		and absf(win_ram - 8.0) < 0.01
+		and float(win_gpu.get("vram_gib", -1.0)) > 0.0
+		and str(win_gpu.get("backend", "")) == "cuda"
+		and mac_ram > 0.0
+		and bool(mac_gpu.get("unified_memory", false))
+		and str(mac_gpu.get("backend", "")) == "metal"
+		and absf(float(mac_gpu.get("vram_gib", -1.0)) - 36.0) < 0.01,
+		"HardwareProbe parses RAM and GPU/unified memory across Linux, Windows, and macOS"
+	)
+
+	var loc_res: Resource = ResourceLoader.load("res://scripts/ui/loc.gd")
+	var loc_ok: bool = false
+	if loc_res is GDScript:
+		var loc_gd: GDScript = loc_res
+		var err_en: String = str(loc_gd.call(&"t", "err_gemini_key_missing", "en"))
+		var err_ru: String = str(loc_gd.call(&"t", "err_gemini_key_missing", "ru"))
+		var ollama_en: String = str(loc_gd.call(&"t", "err_ollama_unreachable", "en"))
+		var ollama_ru: String = str(loc_gd.call(&"t", "err_ollama_unreachable", "ru"))
+		loc_ok = (
+			err_en != "err_gemini_key_missing" and err_ru != err_en
+			and ollama_en != "err_ollama_unreachable" and ollama_ru != ollama_en
+		)
+	check_fn.call(loc_ok, "Missing-key and Ollama connection errors are localized in EN and RU")
+
+	_test_secret_storage_v22(data_store, check_fn)
+	_test_clickable_ctas_v22(root, check_fn)
+
+
+## Verifies encrypted secrets persistence, plaintext scrubbing, and env var fallbacks.
+static func _test_secret_storage_v22(data_store: Node, check_fn: Callable) -> void:
+	var backup: Dictionary = {}
+	for prop: String in PROVIDER_PROPS:
+		backup[prop] = data_store.get(StringName(prop))
+
+	data_store.set(&"gemini_api_key", "gk_secret_test_999")
+	data_store.set(&"openai_api_key", "sk_secret_test_888")
+	data_store.call(&"save_settings")
+
+	var raw_cfg: ConfigFile = ConfigFile.new()
+	var cfg_ok: bool = raw_cfg.load("user://settings.cfg") == OK
+	var no_plaintext: bool = (
+		cfg_ok
+		and not raw_cfg.has_section_key("ai", "gemini_api_key")
+		and not raw_cfg.has_section_key("ai", "claude_api_key")
+		and not raw_cfg.has_section_key("ai", "openai_api_key")
+		and not raw_cfg.has_section_key("ai", "custom_api_key")
+	)
+	check_fn.call(no_plaintext, "user://settings.cfg contains no plaintext API keys")
+	check_fn.call(
+		FileAccess.file_exists(SecretStoreCls.SECRETS_PATH),
+		"Encrypted user://secrets.cfg exists after save_settings()"
+	)
+
+	var raw_bytes: PackedByteArray = FileAccess.get_file_as_bytes(SecretStoreCls.SECRETS_PATH)
+	check_fn.call(
+		not raw_bytes.get_string_from_ascii().contains("gk_secret_test_999"),
+		"user://secrets.cfg does not store API key in plaintext"
+	)
+
+	var legacy_cfg: ConfigFile = ConfigFile.new()
+	legacy_cfg.set_value("ai", "claude_api_key", "ck_legacy_plain")
+	var tmp_sec: String = "user://__smoke_tmp_secrets.cfg"
+	if FileAccess.file_exists(tmp_sec):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_sec))
+	var mig: Dictionary = SecretStoreCls.load_and_migrate_legacy(legacy_cfg, tmp_sec)
+	var mig_keys: Dictionary = mig["keys"] as Dictionary
+	check_fn.call(
+		bool(mig.get("migrated", false)) and str(mig_keys.get("claude", "")) == "ck_legacy_plain",
+		"SecretStore migrates legacy plaintext keys cleanly"
+	)
+
+	check_fn.call(
+		SecretStoreCls.resolve_key("local_k", "gemini") == "local_k"
+		and SecretStoreCls.ENV_KEY_MAP.get("gemini") == "GEMINI_API_KEY"
+		and SecretStoreCls.ENV_KEY_MAP.get("claude") == "ANTHROPIC_API_KEY"
+		and SecretStoreCls.ENV_KEY_MAP.get("openai") == "OPENAI_API_KEY"
+		and SecretStoreCls.ENV_KEY_MAP.get("custom") == "KGB_CUSTOM_API_KEY",
+		"SecretStore resolves local keys first and maps all 4 provider env vars"
+	)
+
+	for prop: String in PROVIDER_PROPS:
+		data_store.set(StringName(prop), backup[prop])
+	data_store.call(&"save_settings")
+
+
+## Verifies top-bar AiStatusBtn and Beat Studio / Screenplay inline OpenSettingsBtn CTAs.
+static func _test_clickable_ctas_v22(root: Node, check_fn: Callable) -> void:
+	var events_node: Node = root.get_node_or_null("Events")
+	var main_res: Resource = ResourceLoader.load("res://scenes/main.tscn")
+	if main_res is PackedScene:
+		var main_inst: Node = (main_res as PackedScene).instantiate()
+		root.add_child(main_inst)
+		var status_btn: Button = main_inst.find_child("AiStatusBtn", true, false) as Button
+		var tab_cont: TabContainer = main_inst.find_child("TabContainer", true, false) as TabContainer
+		var click_ok: bool = false
+		if status_btn != null and tab_cont != null:
+			status_btn.emit_signal(&"pressed")
+			click_ok = (tab_cont.current_tab == 8)
+		check_fn.call(click_ok, "Clicking top-bar AiStatusBtn switches immediately to TAB_SETTINGS")
+		root.remove_child(main_inst)
+		main_inst.free()
+
+	var routed_tabs: Array[int] = []
+	var on_switch: Callable = func(idx: int) -> void: routed_tabs.append(idx)
+	if events_node != null:
+		events_node.connect(&"switch_main_tab", on_switch)
+
+	var bs_res: Resource = ResourceLoader.load("res://scenes/tabs/beat_studio_tab.tscn")
+	if bs_res is PackedScene:
+		var bs: Node = (bs_res as PackedScene).instantiate()
+		root.add_child(bs)
+		var cta: Button = bs.find_child("OpenSettingsBtn", true, false) as Button
+		var hidden_init: bool = cta != null and not cta.visible
+		bs.call(&"_on_generation_error", "offline")
+		var shown_err: bool = cta != null and cta.visible
+		if cta != null:
+			cta.emit_signal(&"pressed")
+		check_fn.call(
+			hidden_init and shown_err and routed_tabs.has(8),
+			"BeatStudioTab shows inline OpenSettingsBtn on error and routes to TAB_SETTINGS"
+		)
+		root.remove_child(bs)
+		bs.free()
+
+	routed_tabs.clear()
+	var sc_res: Resource = ResourceLoader.load("res://scenes/tabs/screenplay_tab.tscn")
+	if sc_res is PackedScene:
+		var sc: Node = (sc_res as PackedScene).instantiate()
+		root.add_child(sc)
+		var cta: Button = sc.find_child("OpenSettingsBtn", true, false) as Button
+		var hidden_init: bool = cta != null and not cta.visible
+		sc.set(&"_ai_draft_active", true)
+		sc.call(&"_on_generation_error", "offline")
+		var shown_err: bool = cta != null and cta.visible
+		if cta != null:
+			cta.emit_signal(&"pressed")
+		check_fn.call(
+			hidden_init and shown_err and routed_tabs.has(8),
+			"ScreenplayTab shows inline OpenSettingsBtn on error and routes to TAB_SETTINGS"
+		)
+		root.remove_child(sc)
+		sc.free()
+
+	if events_node != null and events_node.is_connected(&"switch_main_tab", on_switch):
+		events_node.disconnect(&"switch_main_tab", on_switch)

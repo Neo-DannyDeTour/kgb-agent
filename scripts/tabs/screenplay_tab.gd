@@ -136,7 +136,10 @@ var _ai_draft_buffer: String = ""
 	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/ScriptEdit
 )
 @onready var _status_lbl: Label = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/StatusLabel
+	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/StatusRow/StatusLabel
+)
+@onready var _open_settings_btn: Button = (
+	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/StatusRow/OpenSettingsBtn
 )
 @onready var _preview_panel: PanelContainer = (
 	$RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel
@@ -185,8 +188,9 @@ func _verify_invariants() -> void:
 	assert(_jump_btn != null and _tags_badge != null and _credit_edit != null)
 	assert(_author_edit != null and _credit_lbl != null and _author_lbl != null)
 	assert(_ai_draft_btn != null and _script_edit != null and _status_lbl != null)
-	assert(_preview_panel != null and _mode_beat_btn != null and _mode_full_btn != null)
-	assert(_preview_rich != null and _tp_dialog != null and _renumber_dialog != null)
+	assert(_open_settings_btn != null and _preview_panel != null and _mode_beat_btn != null)
+	assert(_mode_full_btn != null and _preview_rich != null)
+	assert(_tp_dialog != null and _renumber_dialog != null)
 
 ## Connects local UI widget signals to private handlers.
 func _connect_ui_signals() -> void:
@@ -223,6 +227,9 @@ func _connect_ui_signals() -> void:
 	_fmt_trans_btn.pressed.connect(func() -> void: _apply_line_format(FMT_TRANSITION))
 	_fmt_note_btn.pressed.connect(_insert_fountain_note)
 	_ai_draft_btn.pressed.connect(_on_ai_draft_pressed)
+	_open_settings_btn.pressed.connect(
+		func() -> void: Events.switch_main_tab.emit(MainController.TAB_SETTINGS)
+	)
 	_mode_beat_btn.pressed.connect(func() -> void: _set_preview_mode(false))
 	_mode_full_btn.pressed.connect(func() -> void: _set_preview_mode(true))
 	_tp_dialog.confirmed.connect(_on_title_page_confirmed)
@@ -258,6 +265,7 @@ func _apply_localization() -> void:
 	_search_edit.placeholder_text = Loc.t("script_search_ph")
 	_prev_btn.text = Loc.t("script_prev_btn")
 	_next_btn.text = Loc.t("script_next_btn")
+	_open_settings_btn.text = Loc.t("open_ai_settings_btn")
 	_empty_hint.text = Loc.t("script_empty_hint")
 	_credit_lbl.text = Loc.t("script_credit_lbl")
 	_author_lbl.text = Loc.t("script_author_lbl")
@@ -665,11 +673,12 @@ func _set_preview_mode(full_mode: bool) -> void:
 	_mode_beat_btn.set_pressed_no_signal(not full_mode)
 	_mode_full_btn.set_pressed_no_signal(full_mode)
 	_refresh_preview()
-func _set_status(msg: String, is_err: bool) -> void:
+func _set_status(msg: String, is_err: bool, show_settings_cta: bool = false) -> void:
 	_status_lbl.text = msg
 	_status_lbl.add_theme_color_override(
 		&"font_color", ThemeBuilder.STATUS_ERR if is_err else ThemeBuilder.TEXT_MUTED
 	)
+	_open_settings_btn.visible = show_settings_cta
 func _mark_dirty(field_idx: int) -> void:
 	if _loading_ui:
 		return
@@ -985,4 +994,4 @@ func _on_generation_error(error_message: String) -> void:
 		return
 	_ai_draft_active = false
 	_ai_draft_btn.text = Loc.t("script_ai_draft_btn")
-	_set_status("AI draft error: %s" % error_message, true)
+	_set_status(Loc.t("ai_draft_error_fmt") % error_message, true, true)

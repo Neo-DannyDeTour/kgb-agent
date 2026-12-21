@@ -106,7 +106,44 @@ func _process(_delta: float) -> void:
 		HTTPClient.STATUS_DISCONNECTED:
 			_handle_stream_closed()
 		HTTPClient.STATUS_CONNECTION_ERROR, HTTPClient.STATUS_TLS_HANDSHAKE_ERROR:
-			_finish_stream(true, _label() + " HTTP connection error")
+			_finish_stream(true, Loc.t("err_provider_connect_fmt") % _label())
+
+
+## Returns true if `model_name` targets an OpenAI reasoning model (e.g. `o1`, `o3-mini`, `o4-mini`).
+static func is_reasoning_model(model_name: String) -> bool:
+	var norm: String = model_name.strip_edges().to_lower()
+	var slash_idx: int = norm.rfind("/")
+	if slash_idx >= 0:
+		norm = norm.substr(slash_idx + 1)
+	return (
+		norm == "o1"
+		or norm.begins_with("o1-")
+		or norm == "o3"
+		or norm.begins_with("o3-")
+		or norm == "o4"
+		or norm.begins_with("o4-")
+	)
+
+
+## Builds the Chat Completions JSON dictionary, omitting `temperature` for reasoning models.
+static func build_chat_payload(
+	model_name: String,
+	system_prompt: String,
+	user_prompt: String,
+	temperature: float = 0.7
+) -> Dictionary:
+	var messages: Array[Dictionary] = []
+	if not system_prompt.strip_edges().is_empty():
+		messages.append({"role": "system", "content": system_prompt})
+	messages.append({"role": "user", "content": user_prompt})
+	var payload: Dictionary = {
+		"model": model_name,
+		"stream": true,
+		"messages": messages
+	}
+	if not is_reasoning_model(model_name):
+		payload["temperature"] = temperature
+	return payload
 
 
 ## Returns true if a request is currently in flight on this client.
@@ -136,19 +173,19 @@ func start_chat_stream(
 	var parsed_url: Dictionary = _parse_base_url(clean_url)
 	var host: String = str(parsed_url.get("host", ""))
 	if host.is_empty():
-		Events.generation_error.emit(_label() + " base URL is invalid or empty.")
+		Events.generation_error.emit(Loc.t("err_provider_url_invalid_fmt") % _label())
 		return
 
 	var use_tls: bool = bool(parsed_url.get("use_tls", true))
 	if clean_key.is_empty() and (use_tls or _active_provider_id == "openai"):
-		Events.generation_error.emit(_label() + " API key is empty. Set it in AI Settings.")
+		Events.generation_error.emit(Loc.t("err_provider_key_missing_fmt") % _label())
 		return
 
 	if clean_model.is_empty():
 		if _active_provider_id == "openai":
 			clean_model = OPENAI_PRESET_MODELS[1]
 		else:
-			Events.generation_error.emit(_label() + " model ID is empty. Set it in AI Settings.")
+			Events.generation_error.emit(Loc.t("err_provider_model_empty_fmt") % _label())
 			return
 
 	if _is_streaming:
@@ -160,17 +197,12 @@ func start_chat_stream(
 	_accumulated_response = ""
 	_saw_done = false
 
-	var messages: Array[Dictionary] = []
-	if not system_prompt.strip_edges().is_empty():
-		messages.append({"role": "system", "content": system_prompt})
-	messages.append({"role": "user", "content": user_prompt})
-
-	var payload: Dictionary = {
-		"model": clean_model,
-		"stream": true,
-		"messages": messages,
-		"temperature": temperature
-	}
+	var payload: Dictionary = build_chat_payload(
+		clean_model,
+		system_prompt,
+		user_prompt,
+		temperature
+	)
 	_pending_body = JSON.stringify(payload)
 	var base_path: String = str(parsed_url.get("base_path", ""))
 	_pending_uri = base_path + "/chat/completions"
@@ -179,7 +211,7 @@ func start_chat_stream(
 	var tls_opts: TLSOptions = TLSOptions.client() if use_tls else null
 	var conn_err: Error = _http_client.connect_to_host(host, port, tls_opts)
 	if conn_err != OK:
-		_finish_stream(true, "Failed to initialize connection to " + _label())
+		_finish_stream(true, Loc.t("err_provider_connect_fmt") % _label())
 		return
 
 	_stream_phase = StreamPhase.CONNECTING
@@ -214,13 +246,13 @@ func test_connection(
 		clean_url = OPENAI_BASE_URL
 	var parsed_url: Dictionary = _parse_base_url(clean_url)
 	if str(parsed_url.get("host", "")).is_empty():
-		Events.provider_test_completed.emit(pid, false, "Base URL is invalid or empty")
+		Events.provider_test_completed.emit(pid, false, Loc.t("err_base_url_invalid"))
 		return
 
 	var clean_key: String = api_key.strip_edges()
 	var use_tls: bool = bool(parsed_url.get("use_tls", true))
 	if clean_key.is_empty() and (use_tls or pid == "openai"):
-		Events.provider_test_completed.emit(pid, false, "API key is empty")
+		Events.provider_test_completed.emit(pid, false, Loc.t("err_api_key_empty"))
 		return
 
 	if _test_http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
@@ -298,9 +330,9 @@ func _poll_connecting(status: HTTPClient.Status) -> void:
 				return
 			_stream_phase = StreamPhase.STREAMING
 		HTTPClient.STATUS_TLS_HANDSHAKE_ERROR, HTTPClient.STATUS_CONNECTION_ERROR:
-			_finish_stream(true, _label() + " connection error")
+			_finish_stream(true, Loc.t("err_provider_connect_fmt") % _label())
 		_:
-			_finish_stream(true, "Could not connect to " + _label())
+			_finish_stream(true, Loc.t("err_provider_connect_fmt") % _label())
 
 
 ## Reads available SSE body bytes and emits parsed delta content tokens.
@@ -398,7 +430,11 @@ func _finish_stream(has_error: bool, error_msg: String) -> void:
 
 ## Returns display label for current active provider ID.
 func _label() -> String:
-	return "OpenAI" if _active_provider_id == "openai" else "Custom API"
+	return (
+		Loc.t("provider_openai_name")
+		if _active_provider_id == "openai"
+		else Loc.t("provider_custom_name")
+	)
 
 
 ## Extracts human-readable error message from OpenAI-compatible JSON error body.

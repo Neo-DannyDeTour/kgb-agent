@@ -68,6 +68,7 @@ var _delete_chapter_dialog: ConfirmationDialog = null
 @onready var _load_session_btn: Button = %LoadSessionBtn
 @onready var _story_output: RichTextLabel = %StoryOutput
 @onready var _status_label: Label = %StatusLabel
+@onready var _open_settings_btn: Button = %OpenSettingsBtn
 
 ## Initializes dialogs, binds signals, and loads the active V2 project (or blank workspace).
 func _ready() -> void:
@@ -160,7 +161,8 @@ func _connect_ui_signals() -> void:
 		["StartWritingBtn", _on_start_writing_pressed], ["StopBtn", _on_stop_pressed],
 		["CopyBtn", _on_copy_pressed], ["SaveSessionBtn", _on_save_session_pressed],
 		["LoadSessionBtn", _on_load_session_pressed], ["ExportMdBtn", _on_export_md_pressed],
-		["ExportOnePageGddBtn", _on_export_one_page_gdd_pressed]
+		["ExportOnePageGddBtn", _on_export_one_page_gdd_pressed],
+		["OpenSettingsBtn", func() -> void: Events.switch_main_tab.emit(MainController.TAB_SETTINGS)]
 	]
 	for pair: Array in btn_pairs:
 		var btn_node: Node = get_node(NodePath("%" + str(pair[0])))
@@ -228,6 +230,7 @@ func _apply_localization() -> void:
 	_delete_chapter_dialog.title = Loc.t("delete_chapter_btn")
 	_delete_chapter_dialog.dialog_text = Loc.t("confirm_delete_chapter")
 	_metrics_label.text = Loc.t("streaming_lbl") if AIBackend.is_streaming() else Loc.t("idle_lbl")
+	_open_settings_btn.text = Loc.t("open_ai_settings_btn")
 
 ## Returns active chapter dict, matrix dict, cells dict, Bible dict, or bank array.
 func _get_active_chapter() -> Dictionary:
@@ -854,8 +857,6 @@ func _on_export_md_pressed() -> void:
 		_status_label.text = _fmt_loc_str(
 			"status_exported_md", out_path, "Exported Markdown: %s" % out_path
 		)
-
-## Exports full V2 project as a structured One-Page GDD Markdown file.
 func _on_export_one_page_gdd_pressed() -> void:
 	_sync_text_fields_to_project()
 	var title: String = str(_project.get("title", "")).strip_edges()
@@ -873,12 +874,14 @@ func _on_export_one_page_gdd_pressed() -> void:
 ## Handles AI streaming start, token, completion, error, and metrics updates.
 func _on_generation_started(_mode: String) -> void:
 	_stop_btn.disabled = false
+	_open_settings_btn.visible = false
 	_metrics_label.text = Loc.t("streaming_lbl")
 func _on_token_received(token: String) -> void:
 	_story_text += token
 	_story_output.append_text(token)
 func _on_generation_finished(full_response: String) -> void:
 	_stop_btn.disabled = true
+	_open_settings_btn.visible = false
 	if _story_text.is_empty():
 		_story_text = full_response
 		_story_output.text = full_response
@@ -886,7 +889,8 @@ func _on_generation_finished(full_response: String) -> void:
 	_save_active_project(false, "AI story generation")
 func _on_generation_error(error_message: String) -> void:
 	_stop_btn.disabled = true
-	_status_label.text = "AI Error: %s" % error_message
+	_status_label.text = Loc.t("ai_error_fmt") % error_message
+	_open_settings_btn.visible = true
 func _on_stream_metrics_updated(tokens_per_sec: float, total_tokens: int) -> void:
 	_metrics_label.text = "%.1f tok/s | %d tokens" % [tokens_per_sec, total_tokens]
 

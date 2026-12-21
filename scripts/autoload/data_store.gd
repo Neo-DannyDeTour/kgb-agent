@@ -164,6 +164,7 @@ class Tools:
 const ProppParserCls = preload("res://scripts/ui/propp_formula_parser.gd")
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 const HistoryManagerCls = preload("res://scripts/data/history_manager.gd")
+const SecretStoreCls = preload("res://scripts/data/secret_store.gd")
 const DATA_DIR: String = "res://data/"
 const SETTINGS_PATH: String = "user://settings.cfg"
 const SESSIONS_DIR: String = "user://sessions"
@@ -224,7 +225,7 @@ const BUILTIN_BREAKDOWN_FILES: Array[Array] = [
 ## Active configuration, loaded JSON datasets, and project state.
 var provider: String = "ollama"
 var ollama_model: String = "qwen2.5:7b"
-var gemini_model: String = "gemini-4-neon"
+var gemini_model: String = "gemini-2.5-flash"
 var gemini_api_key: String = ""
 var claude_model: String = "claude-sonnet-4-6"
 var claude_api_key: String = ""
@@ -269,26 +270,37 @@ func _ready() -> void:
 		else:
 			active_project_id = ""
 
-## Saves current settings to `user://settings.cfg`.
+## Saves non-secret settings to `user://settings.cfg` and keys to encrypted `user://secrets.cfg`.
 func save_settings() -> Error:
 	if md_export_dir.strip_edges().is_empty():
 		md_export_dir = Tools.get_default_md_export_dir()
 	for entry: Array in [
 		["ai", "provider", provider], ["ai", "ollama_model", ollama_model],
-		["ai", "gemini_model", gemini_model], ["ai", "gemini_api_key", gemini_api_key],
-		["ai", "claude_model", claude_model], ["ai", "claude_api_key", claude_api_key],
-		["ai", "openai_model", openai_model], ["ai", "openai_api_key", openai_api_key],
-		["ai", "custom_base_url", custom_base_url], ["ai", "custom_api_key", custom_api_key],
+		["ai", "gemini_model", gemini_model], ["ai", "claude_model", claude_model],
+		["ai", "openai_model", openai_model], ["ai", "custom_base_url", custom_base_url],
 		["ai", "custom_model", custom_model], ["ai", "custom_preset_name", custom_preset_name],
 		["ui", "language", language], ["export", "md_export_dir", md_export_dir],
 		["project", "last_project_id", active_project_id]
 	]:
 		_config.set_value(str(entry[0]), str(entry[1]), entry[2])
+	SecretStoreCls.erase_legacy_plaintext_keys(_config)
 	if _config.has_section("custom_clips"):
 		_config.erase_section("custom_clips")
 	for key_var: Variant in _custom_clips.keys():
 		_config.set_value("custom_clips", str(key_var), str(_custom_clips[key_var]))
+	SecretStoreCls.save_secrets({
+		"gemini": gemini_api_key, "claude": claude_api_key,
+		"openai": openai_api_key, "custom": custom_api_key
+	})
 	return _config.save(SETTINGS_PATH)
+
+## Returns locally saved API key for `provider_id`, falling back to its environment variable.
+func get_effective_api_key(provider_id: String) -> String:
+	var keys: Dictionary = {
+		"gemini": gemini_api_key, "claude": claude_api_key,
+		"openai": openai_api_key, "custom": custom_api_key
+	}
+	return SecretStoreCls.resolve_key(str(keys.get(provider_id, "")), provider_id)
 
 ## Sets active provider (`ollama`, `gemini`, `claude`, `openai`, `custom`) and persists settings.
 func set_provider(new_provider: String) -> void:
@@ -812,22 +824,20 @@ func _reload_all_data() -> void:
 	hl2_ep1_breakdown = ep1_var if ep1_var is Dictionary else {}
 	hl2_ep2_breakdown = ep2_var if ep2_var is Dictionary else {}
 
-## Loads user settings from `user://settings.cfg`.
+## Loads settings from `user://settings.cfg` and encrypted keys from `user://secrets.cfg`.
 func _load_settings() -> void:
 	md_export_dir = Tools.get_default_md_export_dir()
 	if _config.load(SETTINGS_PATH) != OK:
+		SecretStoreCls.apply_loaded_keys(self, SecretStoreCls.load_secrets())
 		save_settings()
 		return
 	provider = str(_config.get_value("ai", "provider", "ollama"))
 	ollama_model = str(_config.get_value("ai", "ollama_model", "qwen2.5:7b"))
-	gemini_model = str(_config.get_value("ai", "gemini_model", "gemini-4-neon"))
-	gemini_api_key = str(_config.get_value("ai", "gemini_api_key", ""))
+	var raw_gemini: String = str(_config.get_value("ai", "gemini_model", "gemini-2.5-flash"))
+	gemini_model = SecretStoreCls.migrate_legacy_gemini_model(raw_gemini)
 	claude_model = str(_config.get_value("ai", "claude_model", "claude-sonnet-4-6"))
-	claude_api_key = str(_config.get_value("ai", "claude_api_key", ""))
 	openai_model = str(_config.get_value("ai", "openai_model", "gpt-4.1"))
-	openai_api_key = str(_config.get_value("ai", "openai_api_key", ""))
 	custom_base_url = str(_config.get_value("ai", "custom_base_url", "https://openrouter.ai/api/v1"))
-	custom_api_key = str(_config.get_value("ai", "custom_api_key", ""))
 	custom_model = str(_config.get_value("ai", "custom_model", ""))
 	custom_preset_name = str(_config.get_value("ai", "custom_preset_name", "OpenRouter"))
 	language = str(_config.get_value("ui", "language", "en"))
@@ -841,6 +851,10 @@ func _load_settings() -> void:
 			var v: String = str(_config.get_value("custom_clips", k, ""))
 			if not v.is_empty():
 				_custom_clips[k] = v
+	var mig: Dictionary = SecretStoreCls.load_and_migrate_legacy(_config)
+	SecretStoreCls.apply_loaded_keys(self, mig["keys"] as Dictionary)
+	if bool(mig.get("migrated", false)) or gemini_model != raw_gemini:
+		save_settings()
 
 ## Creates required `user://` subdirectories if they do not exist.
 func _ensure_user_dirs() -> void:
@@ -929,7 +943,6 @@ func _merge_partial_project_payload(merged: Dictionary, payload: Dictionary) -> 
 		if not active_ch.is_empty() and old_lore.has("story_mission"):
 			active_ch["mission"] = str(old_lore.get("story_mission", ""))
 
-## Writes a restored history snapshot without pushing a new history entry.
 func _apply_history_snapshot(snap: Dictionary) -> bool:
 	var normalized: Dictionary = ProjectSchemaCls.normalize_project(snap)
 	normalized["id"] = active_project_id
@@ -941,12 +954,8 @@ func _apply_history_snapshot(snap: Dictionary) -> bool:
 	Events.project_structure_changed.emit(active_project_id, "history")
 	Events.history_changed.emit(active_project_id)
 	return true
-
-## Returns full `user://projects/<id>.json` path for a sanitized project ID.
 func _get_project_path(project_id: String) -> String:
 	return "%s/%s.json" % [PROJECTS_DIR, _sanitize_filename(project_id)]
-
-## Generates a unique sanitized project ID from `title`.
 func _make_unique_project_id(title: String) -> String:
 	var slug: String = _sanitize_filename(title.to_lower().replace(" ", "_")).left(32)
 	if slug.is_empty():
@@ -958,14 +967,10 @@ func _make_unique_project_id(title: String) -> String:
 		_project_seq_counter += 1
 		candidate = "%s_%d_%d" % [slug, ts, _project_seq_counter]
 	return candidate
-
-## Loads and parses a JSON dictionary file, returning `{}` if missing or invalid.
 func _load_json_dict(path: String) -> Dictionary:
 	var text: String = FileAccess.get_file_as_string(path) if FileAccess.file_exists(path) else ""
 	var parsed: Variant = JSON.parse_string(text) if not text.is_empty() else null
 	return parsed if parsed is Dictionary else {}
-
-## Serializes a dictionary to formatted JSON on disk.
 func _write_json_file(path: String, data: Dictionary) -> Error:
 	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
@@ -973,8 +978,6 @@ func _write_json_file(path: String, data: Dictionary) -> Error:
 	file.store_string(JSON.stringify(data, "\t"))
 	file.close()
 	return OK
-
-## Lists `.json` basenames in a `user://` directory, sorted alphabetically.
 func _list_json_basenames(dir_path: String) -> Array[String]:
 	var names: Array[String] = []
 	var dir: DirAccess = DirAccess.open(dir_path)
@@ -989,8 +992,6 @@ func _list_json_basenames(dir_path: String) -> Array[String]:
 	dir.list_dir_end()
 	names.sort()
 	return names
-
-## Sanitizes a user-provided filename stem to safe filesystem characters.
 func _sanitize_filename(raw_name: String) -> String:
 	var out: String = raw_name.strip_edges()
 	for bad_char: String in ["/", "\\", ":", "*", "?", "\"", "<", ">", "|", ".."]:
