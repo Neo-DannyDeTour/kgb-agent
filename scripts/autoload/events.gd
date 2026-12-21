@@ -82,6 +82,10 @@ signal send_formula_to_studio(
 @warning_ignore("unused_signal")
 signal use_framework_in_studio(framework_id: String, subtype: String)
 
+## Emitted by Frameworks tab to apply a Formalist or Shklovsky craft lens in Beat Studio.
+@warning_ignore("unused_signal")
+signal use_craft_lens_in_studio(lens_id: String)
+
 ## Emitted by 55 Beats Library to append a single beat to Beat Studio.
 @warning_ignore("unused_signal")
 signal add_beat_to_studio(beat_id: int)

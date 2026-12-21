@@ -118,6 +118,8 @@ func _exit_tree() -> void:
 		Events.send_formula_to_studio.disconnect(_on_route_to_studio_formula)
 	if Events.use_framework_in_studio.is_connected(_on_route_to_studio_framework):
 		Events.use_framework_in_studio.disconnect(_on_route_to_studio_framework)
+	if Events.use_craft_lens_in_studio.is_connected(_on_route_to_studio_craft_lens):
+		Events.use_craft_lens_in_studio.disconnect(_on_route_to_studio_craft_lens)
 	if Events.add_beat_to_studio.is_connected(_on_route_to_studio_beat):
 		Events.add_beat_to_studio.disconnect(_on_route_to_studio_beat)
 	if Events.open_beat_in_library.is_connected(_on_route_to_library):
@@ -300,6 +302,7 @@ func _connect_signals() -> void:
 	Events.generation_error.connect(_on_generation_error)
 	Events.send_formula_to_studio.connect(_on_route_to_studio_formula)
 	Events.use_framework_in_studio.connect(_on_route_to_studio_framework)
+	Events.use_craft_lens_in_studio.connect(_on_route_to_studio_craft_lens)
 	Events.add_beat_to_studio.connect(_on_route_to_studio_beat)
 	Events.open_beat_in_library.connect(_on_route_to_library)
 	Events.switch_main_tab.connect(select_tab)

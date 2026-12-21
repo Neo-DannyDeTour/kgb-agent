@@ -588,6 +588,28 @@ size_flags_horizontal = 3
 clip_text = true
 fit_to_longest_item = false
 
+[node name="CraftRow" type="HBoxContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/MacroPanel/MacroVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="CraftLensLabel" type="Label" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/MacroPanel/MacroVBox/CraftRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Craft Lens:"
+
+[node name="CraftLensOption" type="OptionButton" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/MacroPanel/MacroVBox/CraftRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(240, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+clip_text = true
+fit_to_longest_item = false
+
+[node name="RichBeatExamplesCheck" type="CheckBox" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/MacroPanel/MacroVBox/CraftRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Rich Beat Examples"
+
 [node name="Stage2Footer" type="HBoxContainer" parent="RootVBox/Stage2Pane"]
 layout_mode = 2
 

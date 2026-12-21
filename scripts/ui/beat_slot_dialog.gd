@@ -197,6 +197,41 @@ static func select_framework_by_id(
 	populate_subtypes_for_framework(sub_opt, "none", "")
 
 
+## Populates the Formalist/Shklovsky craft lens dropdown preserving the active selection.
+static func populate_craft_lens_dropdown(lens_opt: OptionButton, target_id: String = "") -> void:
+	var prev_id: String = target_id.strip_edges().to_lower()
+	if prev_id.is_empty() and lens_opt.selected >= 0:
+		prev_id = str(lens_opt.get_item_metadata(lens_opt.selected)).strip_edges().to_lower()
+	if prev_id.is_empty():
+		prev_id = "none"
+	lens_opt.clear()
+	var lenses: Array[Dictionary] = AIBackend.PromptBuilder.get_available_craft_lenses(
+		DataStore.language
+	)
+	var sel_idx: int = 0
+	for idx: int in range(lenses.size()):
+		var lid: String = str(lenses[idx].get("id", "none"))
+		lens_opt.add_item(str(lenses[idx].get("label", lid)), idx)
+		lens_opt.set_item_metadata(idx, lid)
+		if lid.to_lower() == prev_id:
+			sel_idx = idx
+	if lens_opt.item_count > 0:
+		lens_opt.select(sel_idx)
+
+
+## Selects a craft lens item matching `lens_id` in `lens_opt`, falling back to `none`.
+static func select_craft_lens_by_id(lens_opt: OptionButton, lens_id: String) -> void:
+	var target: String = lens_id.strip_edges().to_lower()
+	if target.is_empty():
+		target = "none"
+	for idx: int in range(lens_opt.item_count):
+		if str(lens_opt.get_item_metadata(idx)).strip_edges().to_lower() == target:
+			lens_opt.select(idx)
+			return
+	if lens_opt.item_count > 0:
+		lens_opt.select(0)
+
+
 ## Reassigns sequential `chapter_num` values across a chapter dictionary array.
 static func _renumber_chapters(chapters: Array) -> void:
 	for i: int in range(chapters.size()):
@@ -468,6 +503,9 @@ static func apply_legacy_session(
 	)
 	ch["prompt_text"] = str(data.get("prompt_text", ""))
 	ch["story_text"] = str(data.get("story_text", ""))
+	var saved_lens: String = str(data.get("craft_lens_id", "none")).strip_edges()
+	ch["craft_lens_id"] = "none" if saved_lens.is_empty() else saved_lens
+	ch["include_beat_examples"] = bool(data.get("include_beat_examples", false))
 
 
 ## Applies EN/RU text labels, placeholders, and tooltips across the Beat Studio scene tree.
@@ -509,6 +547,17 @@ static func apply_studio_localization(root: Node, ch_name_edit: LineEdit) -> voi
 	root.get_node(NodePath("%FrameworkOption")).set(&"tooltip_text", Loc.t("macro_tooltip"))
 	root.get_node(NodePath("%SubtypeLabel")).set(&"tooltip_text", Loc.t("subtype_tooltip"))
 	root.get_node(NodePath("%SubtypeOption")).set(&"tooltip_text", Loc.t("subtype_tooltip"))
+	var lens_lbl: Node = root.get_node_or_null(NodePath("%CraftLensLabel"))
+	if lens_lbl != null:
+		lens_lbl.set(&"text", Loc.t("craft_lens_lbl"))
+		lens_lbl.set(&"tooltip_text", Loc.t("craft_lens_tooltip"))
+	var lens_opt: Node = root.get_node_or_null(NodePath("%CraftLensOption"))
+	if lens_opt != null:
+		lens_opt.set(&"tooltip_text", Loc.t("craft_lens_tooltip"))
+	var rich_chk: Node = root.get_node_or_null(NodePath("%RichBeatExamplesCheck"))
+	if rich_chk != null:
+		rich_chk.set(&"text", Loc.t("rich_beat_examples_check"))
+		rich_chk.set(&"tooltip_text", Loc.t("rich_beat_examples_tooltip"))
 	var rows_node: Node = root.get_node_or_null(NodePath("%RowsLabel"))
 	if rows_node != null:
 		rows_node.set(&"text", Loc.t("rows_lbl"))
@@ -670,7 +719,9 @@ static func resolve_and_assemble_prompt(
 	lore: Dictionary,
 	bt_mods: Array[String],
 	random_ids: Array[String],
-	resolve_ui: bool
+	resolve_ui: bool,
+	craft_lens_id: String = "",
+	include_beat_examples: bool = false
 ) -> Dictionary:
 	var fw_id: String = str(fw_opt.get_item_metadata(maxi(0, fw_opt.selected)))
 	if fw_id == "random":
@@ -697,11 +748,14 @@ static func resolve_and_assemble_prompt(
 		row["entity_names"] = res_tags.get("entity_names", [])
 		row["entity_slugs"] = res_tags.get("entity_slugs", [])
 	var assembled: Dictionary = AIBackend.assemble_full_prompt(
-		seq_rows, lore, fw_id, sub_lbl, bt_mods, DataStore.language
+		seq_rows, lore, fw_id, sub_lbl, bt_mods,
+		DataStore.language, craft_lens_id, include_beat_examples
 	)
 	var arg: String = "%s%s" % [
 		DataStore.get_framework_name(fw_id), "" if sub_lbl.is_empty() else " / " + sub_lbl
 	]
+	if not craft_lens_id.is_empty() and craft_lens_id.to_lower() != "none":
+		arg += " | Lens: %s" % craft_lens_id
 	return {"prompt": str(assembled.get("combined_preview", "")), "summary": arg}
 
 

@@ -539,6 +539,32 @@ const STRINGS_V2: Dictionary = {
 	"script_renumbered_all": {
 		"en": "Renumbered SEQ codes for all chapters.",
 		"ru": "Коды SEQ перенумерованы для всех глав."
+	"craft_lens_lbl": {
+		"en": "Craft Lens:",
+		"ru": "Линза ремесла:"
+	},
+	"craft_lens_tooltip": {
+		"en": "Inject 3-5 concise Russian Formalist or Shklovsky screenwriting directives "
+		+ "into AI prompts.",
+		"ru": "Добавить 3–5 кратких принципов русского формализма или Шкловского в системный промпт."
+	},
+	"rich_beat_examples_check": {
+		"en": "Rich Beat Examples",
+		"ru": "Примеры битов в промпте"
+	},
+	"rich_beat_examples_tooltip": {
+		"en": "Append each beat's canonical atom, up to 2 localized examples, and 1 concise "
+		+ "game reference from kgb_beats.json.",
+		"ru": "Добавлять к каждому биту канонический атом, до 2 примеров и 1 референс из "
+		+ "kgb_beats.json."
+	},
+	"apply_lens_to_studio_btn": {
+		"en": "Apply Lens to Studio",
+		"ru": "Применить линзу в студии"
+	},
+	"shklovsky_all_rules": {
+		"en": "All Shklovsky Rules (Manual)",
+		"ru": "Все правила Шкловского (учебник)"
 	}
 	"card_synopsis_lbl": {
 		"en": "Card Synopsis:",
