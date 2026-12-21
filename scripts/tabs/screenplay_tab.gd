@@ -4,10 +4,8 @@ extends MarginContainer
 
 ## Tab index for Beat Studio inside [MainController].
 const TAB_BEAT_STUDIO: int = 1
-
 ## Source identifier passed to [method DataStore.save_project] to prevent self-reload loops.
 const SOURCE_TAB: String = "screenplay"
-
 ## Format cycle identifiers triggered by pressing Tab inside the screenplay editor.
 const FMT_ACTION: int = 0
 const FMT_CHARACTER: int = 1
@@ -15,14 +13,9 @@ const FMT_DIALOGUE: int = 2
 const FMT_PAREN: int = 3
 const FMT_TRANSITION: int = 4
 const FMT_SCENE: int = 5
-
-## Number of distinct format stages when cycling with Tab.
 const FMT_COUNT: int = 6
-
-## Preloaded [ProjectSchema] helper for chapter lookup and composite script keys.
+## Preloaded helpers for chapter lookup, SEQ codes, Fountain BBCode, and diagnostics.
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
-
-## Preloaded [ScreenplayModel] helper for SEQ codes, Fountain BBCode, and exporters.
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 const TextEditFocusHelperCls = preload("res://scripts/ui/text_edit_focus_helper.gd")
 
@@ -47,6 +40,9 @@ const PV_VB: String = "RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel/Previe
 const PV_HDR: String = PV_VB + "PreviewHeaderRow/"
 
 ## Loaded V2 project, chapter scope, filtered beats, active beat, and UI loading/preview state.
+const DiagnosticsPanelCls = preload("res://scripts/ui/structural_diagnostics_panel.gd")
+## Method name on [AIBackend] used to stream a drafted Fountain scene for a beat.
+const METHOD_AI_DRAFT: StringName = &"draft_screenplay_beat"
 var _project: Dictionary = {}
 var _scope_chapter_id: String = ""
 var _filtered_beats: Array[Dictionary] = []
@@ -76,6 +72,7 @@ var _preview_debounce_timer: Timer = null
 var _search_debounce_timer: Timer = null
 var _ai_flush_timer: Timer = null
 var _renumber_all_btn: Button = null
+var _diag_panel: DiagnosticsPanelCls = null
 
 @onready var _scope_lbl: Label = $RootVBox/TopBar/TopRow/ScopeLabel
 @onready var _scope_opt: OptionButton = $RootVBox/TopBar/TopRow/ScopeOption
@@ -132,11 +129,14 @@ func _ready() -> void:
 	set_physics_process(false)
 	_verify_invariants()
 	_setup_timers()
+	_diag_panel = DiagnosticsPanelCls.create_in(_preview_rich.get_parent(), "fountain")
+	_diag_panel.strip_fences_requested.connect(_on_strip_fences_pressed)
 	_connect_ui_signals()
 	_bind_event_signals(true)
 	_apply_editor_font_size()
 	_apply_localization()
 	_reload_project(DataStore.active_project_id, true)
+## Disconnects all global [Events] signals when leaving the scene tree.
 func _exit_tree() -> void:
 	_stop_all_timers()
 	_bind_event_signals(false)
@@ -276,7 +276,7 @@ func _apply_localization() -> void:
 	_populate_scope_options()
 	_rebuild_beat_list(false)
 	_refresh_preview()
-
+	_diag_panel.apply_localization()
 ## Loads `project_id` from [DataStore] and rebuilds scope options, navigator, and editor state.
 func _reload_project(project_id: String, reset_scope: bool) -> void:
 	_stop_all_timers()
@@ -408,7 +408,7 @@ func _load_beat_into_editor(beat: Dictionary) -> void:
 		_ai_draft_mode_opt.select(0)
 	_loading_ui = false
 	_refresh_preview()
-
+	_diag_panel.validate_and_show_fountain(body)
 ## Toggles editor interactivity and empty-state guidance label.
 func _set_editor_enabled(has_beat: bool) -> void:
 	_empty_hint.visible = not has_beat
@@ -418,6 +418,10 @@ func _set_editor_enabled(has_beat: bool) -> void:
 	_script_edit.visible = has_beat
 	_prev_btn.disabled = _filtered_beats.size() <= 1
 	_next_btn.disabled = _filtered_beats.size() <= 1
+	if not has_beat:
+		_diag_panel.clear_report()
+## Builds localized KGB beat tag summary string for the current cell.
+
 
 ## Builds localized KGB beat and resolved entity tag summary string for the current cell.
 func _build_kgb_tags_text(beat: Dictionary) -> String:
@@ -498,8 +502,8 @@ func _commit_title_edit() -> void:
 	)
 	_refresh_preview()
 
-## Commits screenplay body to `beat_scripts[skey]` without overwriting card synopsis.
-func _commit_script_edit() -> void:
+## Commits unified screenplay body to both `beat_scripts[skey]` and `cell["notes"]`.
+func _commit_script_edit(custom_label: String = "") -> void:
 	if not _dirty_script or _loading_ui or _current_beat.is_empty():
 		return
 	_dirty_script = false
@@ -514,11 +518,14 @@ func _commit_script_edit() -> void:
 		return
 	beat_scripts[skey] = new_text
 	var seq_tag: String = str(_current_beat.get("seq_code", ""))
-	var label: String = "Edit script (SEQ. %s)" % seq_tag
+	var label: String = (
+		custom_label if not custom_label.is_empty() else "Edit script (SEQ. %s)" % seq_tag
+	)
 	var saved: String = DataStore.save_project(pid, _project, label, SOURCE_TAB)
 	if not saved.is_empty():
 		_set_status("Saved: %s" % label, false)
 		_refresh_current_outline_label()
+	_diag_panel.validate_and_show_fountain(new_text)
 
 ## Updates the selected row's label in the navigator list after editing SEQ or title.
 func _refresh_current_outline_label() -> void:
@@ -1117,6 +1124,24 @@ func _on_generation_finished(_full_response: String) -> void:
 		DataStore.save_project(pid, _project, label, SOURCE_TAB)
 		_set_status("Saved: %s" % label, false)
 	_refresh_preview()
+	_diag_panel.validate_and_show_fountain(combined)
+## Strips markdown code fences from the active beat script while keeping undo history intact.
+func _on_strip_fences_pressed() -> void:
+	if _current_beat.is_empty():
+		return
+	var cleaned: String = DiagnosticsPanelCls.strip_fences(_script_edit.text)
+	if cleaned == _script_edit.text:
+		return
+	_loading_ui = true
+	_script_edit.select_all()
+	_script_edit.insert_text_at_caret(cleaned)
+	_loading_ui = false
+	_dirty_script = true
+	_commit_script_edit("Strip markdown fences (SEQ. %s)" % str(_current_beat.get("seq_code", "")))
+	_set_status(Loc.t("val_stripped_fences_msg"), false)
+	_refresh_preview()
+	_diag_panel.validate_and_show_fountain(cleaned)
+## Handles AI generation errors while drafting a scene from this tab.
 func _on_generation_error(error_message: String) -> void:
 	if not _ai_draft_active:
 		return

@@ -21,6 +21,8 @@ const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
 const EntityRegistryPanelCls = preload("res://scripts/ui/entity_registry_panel.gd")
+const DiagnosticsPanelCls = preload("res://scripts/ui/structural_diagnostics_panel.gd")
+const PacingBarCls = preload("res://scripts/ui/project_pacing_bar.gd")
 const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
 const TextEditFocusHelperCls = preload("res://scripts/ui/text_edit_focus_helper.gd")
 const ProppStudioHelperCls = preload("res://scripts/ui/propp_studio_helper.gd")
@@ -54,6 +56,8 @@ var _delete_chapter_dialog: ConfirmationDialog = null
 var _entity_registry_panel: PanelContainer = null
 var _propp_ui: Dictionary = {}
 var _shrink_guard_dialog: ConfirmationDialog = null
+var _pacing_bar: PacingBarCls = null
+var _diag_panel: DiagnosticsPanelCls = null
 
 @onready var _chapter_option: OptionButton = %ChapterOption
 @onready var _undo_btn: Button = %UndoBtn
@@ -169,6 +173,8 @@ func _build_dialogs() -> void:
 	_entity_registry_panel = EntityRegistryPanelCls.mount_in_stage2(
 		_stage2_pane, _strict_lore_check, _on_entities_changed
 	)
+	_pacing_bar = PacingBarCls.create_in(_stage1_pane, 0)
+	_diag_panel = DiagnosticsPanelCls.create_in(_story_output.get_parent(), "treatment")
 
 ## Connects chapter bar, Stage 1/2/3 controls, and bank drag-forwarding signals.
 func _connect_ui_signals() -> void:
@@ -275,6 +281,8 @@ func _apply_localization() -> void:
 	_delete_chapter_dialog.dialog_text = Loc.t("confirm_delete_chapter")
 	_metrics_label.text = Loc.t("streaming_lbl") if AIBackend.is_streaming() else Loc.t("idle_lbl")
 	_open_settings_btn.text = Loc.t("open_ai_settings_btn")
+	_pacing_bar.apply_localization()
+	_diag_panel.apply_localization()
 
 ## Returns active chapter dict, matrix dict, cells dict, Bible dict, or bank array.
 func _get_active_chapter() -> Dictionary:
@@ -372,6 +380,8 @@ func _load_active_chapter_into_ui() -> void:
 	_collapsed_acts.clear()
 	_rebuild_matrix_ui()
 	_rebuild_bank_ui()
+	_run_story_diagnostics()
+
 ## Copies current Stage 2/3 text fields into `_project` without saving to disk.
 func _sync_text_fields_to_project() -> void:
 	var bible: Dictionary = _get_bible()
@@ -435,6 +445,7 @@ func _apply_matrix_summary() -> void:
 	)
 	_backtracking_panel.visible = (_bt_count > 0)
 	_update_bulk_buttons()
+	_pacing_bar.refresh_from_project(_project)
 func _refresh_matrix_cell(coord_key: String) -> void:
 	var res: Dictionary = BeatMatrixOpsCls.refresh_matrix_cell(
 		_cells_by_coord, _get_active_cells(), coord_key, _selected_coord_set.has(coord_key)
@@ -978,6 +989,7 @@ func _on_start_writing_pressed() -> void:
 		_assemble_and_fill_prompt(false)
 	_story_text = ""
 	_story_output.clear()
+	_diag_panel.clear_report()
 	_status_label.text = Loc.t("streaming_lbl")
 	AIBackend.generate_from_edited_prompt(_prompt_edit.text.strip_edges())
 
@@ -1084,6 +1096,12 @@ func _on_generation_finished(full_response: String) -> void:
 		_story_output.add_text(full_response)
 	_status_label.text = Loc.t("status_gen_done")
 	_save_active_project(false, "AI story generation")
+	_run_story_diagnostics()
+func _run_story_diagnostics() -> void:
+	var fw: String = str(_get_active_chapter().get("framework_id", "none"))
+	_diag_panel.validate_and_show_treatment(
+		_story_text, BeatMatrixCellCls.collect_sequence(_get_active_matrix()), fw, DataStore.language
+	)
 func _on_generation_error(error_message: String) -> void:
 	if not _owns_ai_stream:
 		return
