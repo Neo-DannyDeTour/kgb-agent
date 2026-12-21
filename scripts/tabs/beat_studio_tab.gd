@@ -480,7 +480,7 @@ func _open_chapter_dialog(mode: String) -> void:
 	else:
 		_chapter_name_dialog.title = Loc.t("rename_chapter_title")
 		_chapter_name_edit.text = str(_get_active_chapter().get("title", ""))
-	_chapter_name_dialog.popup_centered()
+	UIFeedbackCls.popup_clamped(_chapter_name_dialog)
 	_chapter_name_edit.grab_focus()
 	_chapter_name_edit.select_all()
 
@@ -537,7 +537,7 @@ func _on_delete_chapter_pressed() -> void:
 	if ScreenplayModelCls.get_sorted_filled_coords(_get_active_chapter()).is_empty():
 		_on_delete_chapter_confirmed()
 	else:
-		_delete_chapter_dialog.popup_centered()
+		UIFeedbackCls.popup_clamped(_delete_chapter_dialog)
 
 ## Removes the active chapter and switches cleanly to a neighbor chapter.
 func _on_delete_chapter_confirmed() -> void:

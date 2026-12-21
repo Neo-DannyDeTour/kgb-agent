@@ -18,6 +18,9 @@ const RefCanvasCls = preload("res://scripts/ui/ref_canvas.gd")
 ## Centralized URL and local media launcher preload.
 const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
 
+## Preloaded [UIFeedback] helper for viewport-clamped popup dialogs.
+const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
+
 ## Horizontal stride between chapter frames in All-Chapters Mega-Board mode.
 const MEGA_FRAME_STRIDE: float = 1400.0
 
@@ -187,13 +190,17 @@ func _configure_dialogs() -> void:
 func _connect_signals() -> void:
 	_chapter_opt.item_selected.connect(_on_chapter_selected)
 	_all_chapters_btn.toggled.connect(_on_all_chapters_toggled)
-	_add_images_btn.pressed.connect(func() -> void: _image_dialog.popup_centered())
+	_add_images_btn.pressed.connect(
+		func() -> void: UIFeedbackCls.popup_clamped(_image_dialog)
+	)
 	_fit_btn.pressed.connect(_on_fit_pressed)
 	_reset_zoom_btn.pressed.connect(_on_reset_zoom_pressed)
 	_filter_all_btn.pressed.connect(func() -> void: _set_media_filter("all"))
 	_filter_video_btn.pressed.connect(func() -> void: _set_media_filter("video"))
 	_filter_audio_btn.pressed.connect(func() -> void: _set_media_filter("audio"))
-	_add_media_btn.pressed.connect(func() -> void: _media_dialog.popup_centered())
+	_add_media_btn.pressed.connect(
+		func() -> void: UIFeedbackCls.popup_clamped(_media_dialog)
+	)
 	_image_dialog.files_selected.connect(_on_images_selected)
 	_media_dialog.files_selected.connect(_on_media_selected)
 	_canvas.view_changed.connect(_on_canvas_view_changed)
@@ -483,7 +490,7 @@ func _build_media_row(
 	badge.add_theme_stylebox_override(
 		&"normal", ThemeBuilderCls.make_flat_box(badge_bg, badge_bg, 3, 5, 1)
 	)
-	badge.add_theme_font_size_override(&"font_size", 10)
+	badge.add_theme_font_size_override(&"font_size", 12)
 	badge.add_theme_color_override(&"font_color", Color.WHITE)
 	top.add_child(badge)
 
@@ -509,7 +516,7 @@ func _build_media_row(
 				Color(0.18, 0.28, 0.48, 0.9), ThemeBuilderCls.ACCENT, 3, 4, 1
 			)
 		)
-		pill.add_theme_font_size_override(&"font_size", 10)
+		pill.add_theme_font_size_override(&"font_size", 12)
 		pill.add_theme_color_override(&"font_color", Color.WHITE)
 		top.add_child(pill)
 

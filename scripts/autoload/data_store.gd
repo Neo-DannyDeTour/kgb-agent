@@ -230,6 +230,12 @@ const BUILTIN_BREAKDOWN_FILES: Array[Array] = [
 
 ## Allowlisted video file extensions for breakdown `local_filename` entries.
 const ALLOWED_VIDEO_EXTENSIONS: Array[String] = ["mp4", "webm", "ogv", "mkv"]
+const UI_SCALE_MIN: float = 0.85
+const UI_SCALE_MAX: float = 1.50
+const UI_SCALE_DEFAULT: float = 1.0
+const EDITOR_FONT_MIN: int = 12
+const EDITOR_FONT_MAX: int = 24
+const EDITOR_FONT_DEFAULT: int = 14
 
 ## Active configuration, loaded JSON datasets, and project state.
 var provider: String = "ollama"
@@ -245,6 +251,8 @@ var custom_api_key: String = ""
 var custom_model: String = ""
 var custom_preset_name: String = "OpenRouter"
 var language: String = "en"
+var ui_scale: float = UI_SCALE_DEFAULT
+var editor_font_size: int = EDITOR_FONT_DEFAULT
 var md_export_dir: String = ""
 var kgb_beats_data: Dictionary = {}
 var video_clips_manifest: Dictionary = {}
@@ -292,7 +300,8 @@ func save_settings() -> Error:
 		["ai", "gemini_model", gemini_model], ["ai", "claude_model", claude_model],
 		["ai", "openai_model", openai_model], ["ai", "custom_base_url", custom_base_url],
 		["ai", "custom_model", custom_model], ["ai", "custom_preset_name", custom_preset_name],
-		["ui", "language", language], ["export", "md_export_dir", md_export_dir],
+		["ui", "language", language], ["ui", "ui_scale", ui_scale],
+		["ui", "editor_font_size", editor_font_size], ["export", "md_export_dir", md_export_dir],
 		["project", "last_project_id", active_project_id],
 		["app", "first_run_seeded", first_run_seeded],
 		["ui", "quick_start_dismissed", quick_start_dismissed]
@@ -348,6 +357,20 @@ func set_language(lang_code: String) -> void:
 		language = norm
 		save_settings()
 		Events.language_changed.emit(language)
+## Sets user UI scale (`0.85..1.50`), persists settings, and emits [signal Events.ui_scale_changed].
+func set_ui_scale(new_scale: float) -> void:
+	var clamped: float = snappedf(clampf(new_scale, UI_SCALE_MIN, UI_SCALE_MAX), 0.01)
+	if not is_equal_approx(clamped, ui_scale):
+		ui_scale = clamped
+		save_settings()
+		Events.ui_scale_changed.emit(ui_scale)
+## Sets script editor font size (`12..24`), persists settings, and emits `ui_scale_changed`.
+func set_editor_font_size(new_size: int) -> void:
+	var clamped: int = clampi(new_size, EDITOR_FONT_MIN, EDITOR_FONT_MAX)
+	if clamped != editor_font_size:
+		editor_font_size = clamped
+		save_settings()
+		Events.ui_scale_changed.emit(ui_scale)
 func set_quick_start_dismissed(dismissed: bool) -> void:
 	quick_start_dismissed = dismissed
 	save_settings()
@@ -844,6 +867,13 @@ func _load_settings() -> void:
 	custom_model = str(_config.get_value("ai", "custom_model", ""))
 	custom_preset_name = str(_config.get_value("ai", "custom_preset_name", "OpenRouter"))
 	language = str(_config.get_value("ui", "language", "en"))
+	ui_scale = snappedf(clampf(
+		float(_config.get_value("ui", "ui_scale", UI_SCALE_DEFAULT)), UI_SCALE_MIN, UI_SCALE_MAX
+	), 0.01)
+	editor_font_size = clampi(
+		int(_config.get_value("ui", "editor_font_size", EDITOR_FONT_DEFAULT)),
+		EDITOR_FONT_MIN, EDITOR_FONT_MAX
+	)
 	active_project_id = str(_config.get_value("project", "last_project_id", ""))
 	first_run_seeded = bool(_config.get_value("app", "first_run_seeded", false))
 	quick_start_dismissed = bool(_config.get_value("ui", "quick_start_dismissed", false))

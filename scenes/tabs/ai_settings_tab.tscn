@@ -103,6 +103,29 @@ text = "Browse..."
 layout_mode = 2
 text = "Reset (~/Downloads)"
 
+[node name="DisplayScaleRow" type="HBoxContainer" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="UiScaleLabel" type="Label" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox/DisplayScaleRow"]
+layout_mode = 2
+text = "UI Scale:"
+
+[node name="UiScaleOption" type="OptionButton" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox/DisplayScaleRow"]
+custom_minimum_size = Vector2(100, 0)
+layout_mode = 2
+
+[node name="EditorFontLabel" type="Label" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox/DisplayScaleRow"]
+layout_mode = 2
+text = "Script Editor Font Size:"
+
+[node name="EditorFontSpin" type="SpinBox" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox/DisplayScaleRow"]
+layout_mode = 2
+min_value = 12.0
+max_value = 24.0
+value = 14.0
+suffix = "px"
+
 [node name="ExportDirDialog" type="FileDialog" parent="."]
 title = "Select Markdown Export Directory"
 initial_position = 2

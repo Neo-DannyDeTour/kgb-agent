@@ -14,6 +14,9 @@ const REDO_ROW_ALPHA: float = 0.78
 ## Transparent color helper for base button overlays.
 const COLOR_CLEAR: Color = Color(0.0, 0.0, 0.0, 0.0)
 
+## Preloaded [UIFeedback] helper for viewport-clamped popup dialogs.
+const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
+
 ## Tab title label in the top toolbar.
 @onready var _title_label: Label = $RootVBox/ToolbarPanel/ToolbarVBox/ToolbarRow/TitleLabel
 
@@ -234,7 +237,7 @@ func _build_current_badge() -> PanelContainer:
 	var badge_lbl: Label = Label.new()
 	badge_lbl.text = Loc.t("history_current_tag")
 	badge_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	badge_lbl.add_theme_font_size_override(&"font_size", 11)
+	badge_lbl.add_theme_font_size_override(&"font_size", 12)
 	badge_lbl.add_theme_color_override(&"font_color", ThemeBuilder.BG_BASE)
 	badge.add_child(badge_lbl)
 	return badge
@@ -254,7 +257,7 @@ func _on_redo_pressed() -> void:
 
 ## Opens the confirmation dialog before clearing older snapshots.
 func _on_clear_pressed() -> void:
-	_clear_dialog.popup_centered()
+	UIFeedbackCls.popup_clamped(_clear_dialog)
 
 
 ## Clears older snapshots while preserving the current project state.

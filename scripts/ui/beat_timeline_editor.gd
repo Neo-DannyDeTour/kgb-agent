@@ -721,7 +721,7 @@ func _on_new_breakdown_pressed() -> void:
 	_dlg_author_edit.text = ""
 	_dlg_url_edit.text = ""
 	_dlg_local_edit.text = ""
-	_new_dialog.popup_centered()
+	UIFeedbackCls.popup_clamped(_new_dialog)
 
 ## Creates and saves a new custom video breakdown from dialog inputs.
 func _on_new_dialog_confirmed() -> void:

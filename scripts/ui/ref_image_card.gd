@@ -236,7 +236,7 @@ func _build_header(parent_vbox: VBoxContainer) -> void:
 		Color(0.18, 0.28, 0.48, 0.9), ThemeBuilderCls.ACCENT, 3, 5, 1
 	)
 	_tag_pill.add_theme_stylebox_override(&"normal", pill_box)
-	_tag_pill.add_theme_font_size_override(&"font_size", 10)
+	_tag_pill.add_theme_font_size_override(&"font_size", 12)
 	_tag_pill.add_theme_color_override(&"font_color", Color.WHITE)
 	_tag_pill.visible = false
 	_header_bar.add_child(_tag_pill)

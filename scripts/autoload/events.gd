@@ -57,6 +57,10 @@ signal provider_changed(provider: String, model: String)
 @warning_ignore("unused_signal")
 signal language_changed(lang_code: String)
 
+## Emitted when user UI scale or script editor font size preference changes.
+@warning_ignore("unused_signal")
+signal ui_scale_changed(scale_factor: float)
+
 ## Emitted when a Google AI Studio connection test completes.
 @warning_ignore("unused_signal")
 signal gemini_test_completed(success: bool, message: String)

@@ -10,6 +10,7 @@ const BeatMatrixCellCls = preload("res://scripts/ui/beat_matrix_cell.gd")
 const BeatMatrixOpsCls = preload("res://scripts/ui/beat_matrix_ops.gd")
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
+const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
 
 ## Coordinate key currently open for editing (`a{act}_r{row}_c{col}`).
 var _coord_key: String = ""
@@ -86,7 +87,7 @@ func open_for_cell(coord_key: String, cell_data: Dictionary, suggested_seq: Stri
 	_apply_localization()
 	_rebuild_chips()
 	_update_picker_list("")
-	popup_centered(size)
+	UIFeedbackCls.popup_clamped(self, Vector2i(540, 480))
 	_beat_input.grab_focus()
 
 
@@ -676,7 +677,7 @@ func _rebuild_chips() -> void:
 
 		var rm_btn: Button = Button.new()
 		rm_btn.text = "✕"
-		rm_btn.add_theme_font_size_override(&"font_size", 11)
+		rm_btn.add_theme_font_size_override(&"font_size", 12)
 		_style_crimson_button(rm_btn)
 		rm_btn.pressed.connect(_on_remove_chip_pressed.bind(beat_id))
 		row.add_child(rm_btn)

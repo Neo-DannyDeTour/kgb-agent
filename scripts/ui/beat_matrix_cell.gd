@@ -362,22 +362,22 @@ func _ensure_ui_built() -> void:
 
 	_coord_label = Label.new()
 	_coord_label.add_theme_color_override(&"font_color", ThemeBuilder.TEXT_MUTED)
-	_coord_label.add_theme_font_size_override(&"font_size", 11)
+	_coord_label.add_theme_font_size_override(&"font_size", 12)
 	badge_row.add_child(_coord_label)
 
 	_seq_label = Label.new()
 	_seq_label.add_theme_color_override(&"font_color", ThemeBuilder.STATUS_WARN)
-	_seq_label.add_theme_font_size_override(&"font_size", 10)
+	_seq_label.add_theme_font_size_override(&"font_size", 12)
 	_seq_label.visible = false
 	badge_row.add_child(_seq_label)
 
 	_edit_btn = Button.new()
-	_edit_btn.add_theme_font_size_override(&"font_size", 11)
+	_edit_btn.add_theme_font_size_override(&"font_size", 12)
 	_edit_btn.pressed.connect(func() -> void: edit_requested.emit(coord_key))
 	top_row.add_child(_edit_btn)
 
 	_lib_btn = Button.new()
-	_lib_btn.add_theme_font_size_override(&"font_size", 11)
+	_lib_btn.add_theme_font_size_override(&"font_size", 12)
 	_lib_btn.pressed.connect(func() -> void:
 		if primary_beat_id > 0:
 			inspect_requested.emit(primary_beat_id)
@@ -386,7 +386,7 @@ func _ensure_ui_built() -> void:
 
 	_clear_btn = Button.new()
 	_clear_btn.text = "✕"
-	_clear_btn.add_theme_font_size_override(&"font_size", 11)
+	_clear_btn.add_theme_font_size_override(&"font_size", 12)
 	_clear_btn.add_theme_stylebox_override(&"normal", ThemeBuilder.make_flat_box(
 		Color(0.72549, 0.109804, 0.109804, 1.0), Color(0.862745, 0.14902, 0.14902, 1.0), 4, 5, 2
 	))
@@ -438,14 +438,14 @@ func _ensure_ui_built() -> void:
 	_chips_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_chips_label.max_lines_visible = 2
 	_chips_label.add_theme_color_override(&"font_color", ThemeBuilder.ACCENT)
-	_chips_label.add_theme_font_size_override(&"font_size", 11)
+	_chips_label.add_theme_font_size_override(&"font_size", 12)
 	_filled_vbox.add_child(_chips_label)
 
 	_notes_label = Label.new()
 	_notes_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_notes_label.max_lines_visible = 2
 	_notes_label.add_theme_color_override(&"font_color", ThemeBuilder.TEXT_MUTED)
-	_notes_label.add_theme_font_size_override(&"font_size", 11)
+	_notes_label.add_theme_font_size_override(&"font_size", 12)
 	_filled_vbox.add_child(_notes_label)
 
 

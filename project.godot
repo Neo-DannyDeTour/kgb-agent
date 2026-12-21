@@ -34,7 +34,8 @@ gdscript/warnings/unsafe_call_argument=1
 
 window/size/viewport_width=1440
 window/size/viewport_height=860
-window/stretch/mode="canvas_items"
+window/dpi/allow_hidpi=true
+window/stretch/mode="disabled"
 window/stretch/aspect="expand"
 
 [gui]

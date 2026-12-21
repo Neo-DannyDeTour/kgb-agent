@@ -10,6 +10,7 @@ const StarterProjectLoaderCls = preload("res://scripts/data/starter_project_load
 ## Pure secret store and hardware probe preloads for v2.2 checks.
 const HardwareProbeCls = preload("res://scripts/ai/hardware_probe.gd")
 const SecretStoreCls = preload("res://scripts/data/secret_store.gd")
+const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
 
 ## Provider settings property names round-tripped and restored during testing.
 const PROVIDER_PROPS: Array[String] = [
@@ -24,6 +25,7 @@ static func run_all(root: Node, data_store: Node, check_fn: Callable) -> void:
 	_test_media_fallback_and_video_linker(root, data_store, check_fn)
 	_test_onboarding_and_autosave(root, data_store, check_fn)
 	_test_ai_setup_and_recovery_v22(root, data_store, check_fn)
+	_test_dpi_scale_and_bounds(root, data_store, check_fn)
 
 
 ## Verifies creator-friendly media fallbacks, capability checks, and breakdown video linker UI.
@@ -390,3 +392,80 @@ static func _test_clickable_ctas_v22(root: Node, check_fn: Callable) -> void:
 
 	if events_node != null and events_node.is_connected(&"switch_main_tab", on_switch):
 		events_node.disconnect(&"switch_main_tab", on_switch)
+
+
+## Verifies DPI scaling math, responsive window/dialog bounds, and UI scale settings persistence.
+static func _test_dpi_scale_and_bounds(
+	root: Node,
+	data_store: Node,
+	check_fn: Callable
+) -> void:
+	var main_res: Resource = ResourceLoader.load("res://scripts/main.gd")
+	var main_gd: GDScript = main_res as GDScript
+	check_fn.call(main_gd != null, "MainController script loads for DPI scale checks")
+	if main_gd == null:
+		return
+	check_fn.call(
+		is_equal_approx(float(main_gd.call(&"compute_effective_scale", 1.0, 96, 1.0)), 1.0),
+		"Effective scale 100% display == 1.0"
+	)
+	check_fn.call(
+		is_equal_approx(float(main_gd.call(&"compute_effective_scale", 1.0, 144, 1.0)), 1.5),
+		"Effective scale falls back to DPI/96.0 when screen_scale == 1.0"
+	)
+	check_fn.call(
+		is_equal_approx(float(main_gd.call(&"compute_effective_scale", 2.0, 192, 1.25)), 2.5),
+		"Effective scale multiplies OS scale * user scale"
+	)
+	check_fn.call(
+		is_equal_approx(float(main_gd.call(&"compute_effective_scale", 2.0, 192, 2.0)), 3.0)
+		and is_equal_approx(float(main_gd.call(&"compute_effective_scale", 1.0, 48, 0.85)), 0.75),
+		"Effective scale clamps to [0.75, 3.0]"
+	)
+	var min_1366: Variant = main_gd.call(&"compute_responsive_min_size", Vector2i(1366, 768))
+	var min_1920: Variant = main_gd.call(&"compute_responsive_min_size", Vector2i(1920, 1080))
+	check_fn.call(
+		min_1366 is Vector2i and Vector2i(min_1366) == Vector2i(1200, 691)
+		and min_1920 is Vector2i and Vector2i(min_1920) == Vector2i(1200, 740),
+		"Responsive min_size clamps to 90% of usable screen on 1366x768"
+	)
+	check_fn.call(
+		UIFeedbackCls.compute_clamped_dialog_size(Vector2i(720, 480), Vector2(680.0, 400.0))
+		== Vector2i(612, 360),
+		"Dialog size clamps to 90% of logical viewport dimensions"
+	)
+
+	var orig_scale: float = float(data_store.get(&"ui_scale"))
+	var orig_font: int = int(data_store.get(&"editor_font_size"))
+	data_store.call(&"set_ui_scale", 1.25)
+	data_store.call(&"set_editor_font_size", 18)
+	data_store.call(&"_load_settings")
+	check_fn.call(
+		is_equal_approx(float(data_store.get(&"ui_scale")), 1.25)
+		and int(data_store.get(&"editor_font_size")) == 18,
+		"DataStore persists ui_scale and editor_font_size in [ui]"
+	)
+	data_store.call(&"set_ui_scale", 9.9)
+	data_store.call(&"set_editor_font_size", 4)
+	check_fn.call(
+		is_equal_approx(float(data_store.get(&"ui_scale")), 1.50)
+		and int(data_store.get(&"editor_font_size")) == 12,
+		"DataStore clamps ui_scale [0.85..1.50] and editor_font_size [12..24]"
+	)
+	data_store.call(&"set_ui_scale", orig_scale)
+	data_store.call(&"set_editor_font_size", orig_font)
+
+	var set_res: Resource = ResourceLoader.load("res://scenes/tabs/ai_settings_tab.tscn")
+	if set_res is PackedScene:
+		var set_packed: PackedScene = set_res
+		var set_node: Node = set_packed.instantiate()
+		root.add_child(set_node)
+		check_fn.call(
+			set_node.find_child("UiScaleOption", true, false) != null
+			and set_node.find_child("EditorFontSpin", true, false) != null,
+			"ai_settings_tab.tscn GeneralPanel exposes UiScaleOption and EditorFontSpin"
+		)
+		root.remove_child(set_node)
+		set_node.free()
+	else:
+		check_fn.call(false, "ai_settings_tab.tscn failed to load")

@@ -11,6 +11,12 @@ const OpenAIClientCls = preload("res://scripts/ai/openai_client.gd")
 ## Preloaded API key environment-variable helper.
 const ApiKeyStoreCls = preload("res://scripts/data/api_key_store.gd")
 
+## Preloaded UI feedback/dialog clamping helper.
+const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
+
+## Presets offered in the UI Scale dropdown (includes 10% keyboard zoom steps and 85%/125%).
+const UI_SCALE_PRESETS: Array[float] = [0.85, 0.90, 1.00, 1.10, 1.20, 1.25, 1.30, 1.40, 1.50]
+
 ## OS-specific Ollama install commands or download links copied by Copy Install Command.
 const OLLAMA_INSTALL_CMD_LINUX: String = "curl -fsSL https://ollama.com/install.sh | sh"
 const OLLAMA_INSTALL_CMD_MACOS: String = "brew install --cask ollama"
@@ -45,6 +51,7 @@ var _hardware_populated: bool = false
 var _cloud_ui: Dictionary = {}
 var _cloud_has_status: Dictionary = {}
 var _gemini_key_placeholder: String = ""
+var _syncing_display_ui: bool = false
 
 @onready var _provider_title_label: Label = get_node(P_ROW + "ProviderTitle") as Label
 @onready var _ollama_mode_btn: Button = get_node(P_ROW + "OllamaModeBtn") as Button
@@ -65,6 +72,16 @@ var _gemini_key_placeholder: String = ""
 	get_node(GEN_BOX + "ExportDirRow/ResetExportDirBtn") as Button
 )
 @onready var _export_dir_dialog: FileDialog = $ExportDirDialog
+@onready var _ui_scale_label: Label = get_node(GEN_BOX + "DisplayScaleRow/UiScaleLabel") as Label
+@onready var _ui_scale_option: OptionButton = (
+	get_node(GEN_BOX + "DisplayScaleRow/UiScaleOption") as OptionButton
+)
+@onready var _editor_font_label: Label = (
+	get_node(GEN_BOX + "DisplayScaleRow/EditorFontLabel") as Label
+)
+@onready var _editor_font_spin: SpinBox = (
+	get_node(GEN_BOX + "DisplayScaleRow/EditorFontSpin") as SpinBox
+)
 @onready var _ollama_header_label: Label = get_node(O_BOX + "OllamaHeader") as Label
 @onready var _hardware_label: Label = get_node(O_BOX + "HardwareLabel") as Label
 @onready var _daemon_status_label: Label = (
@@ -154,6 +171,8 @@ func _ready() -> void:
 	_browse_export_dir_btn.pressed.connect(_on_browse_export_dir_pressed)
 	_reset_export_dir_btn.pressed.connect(_on_reset_export_dir_pressed)
 	_export_dir_dialog.dir_selected.connect(_on_export_dir_selected)
+	_ui_scale_option.item_selected.connect(_on_ui_scale_selected)
+	_editor_font_spin.value_changed.connect(_on_editor_font_size_changed)
 
 	_build_cloud_tab(
 		"claude",
@@ -193,10 +212,13 @@ func _ready() -> void:
 	Events.gemini_models_fetched.connect(_on_gemini_models_fetched)
 	Events.provider_test_completed.connect(_on_provider_test_completed)
 	Events.language_changed.connect(_on_language_changed)
+	Events.ui_scale_changed.connect(_on_ui_scale_changed)
 
 	_export_dir_edit.text = DataStore.md_export_dir
 	_gemini_key_placeholder = _api_key_edit.placeholder_text
 	visibility_changed.connect(_on_visibility_changed)
+	_populate_ui_scale_presets()
+	_sync_display_scale_ui()
 	_apply_localization()
 	if is_visible_in_tree():
 		_populate_hardware_readout()
@@ -242,6 +264,8 @@ func _exit_tree() -> void:
 		Events.provider_test_completed.disconnect(_on_provider_test_completed)
 	if Events.language_changed.is_connected(_on_language_changed):
 		Events.language_changed.disconnect(_on_language_changed)
+	if Events.ui_scale_changed.is_connected(_on_ui_scale_changed):
+		Events.ui_scale_changed.disconnect(_on_ui_scale_changed)
 
 
 ## Verifies required scene node references.
@@ -264,6 +288,8 @@ func _verify_invariants() -> void:
 	assert(_custom_vbox != null)
 	assert(_export_dir_edit != null)
 	assert(_export_dir_dialog != null)
+	assert(_ui_scale_option != null)
+	assert(_editor_font_spin != null)
 
 
 ## Builds standardized cloud provider controls inside a TabContainer VBox.
@@ -383,6 +409,8 @@ func _apply_localization() -> void:
 	_custom_mode_btn.text = Loc.t("custom_mode_btn")
 	_general_header_label.text = Loc.t("general_export_hdr")
 	_export_dir_label.text = Loc.t("md_export_dir_lbl")
+	_ui_scale_label.text = Loc.t("ui_scale_lbl")
+	_editor_font_label.text = Loc.t("editor_font_size_lbl")
 	_browse_export_dir_btn.text = Loc.t("browse_btn")
 	_reset_export_dir_btn.text = Loc.t("reset_downloads_btn")
 	_export_dir_dialog.title = Loc.t("export_dir_dialog_title")
@@ -996,7 +1024,7 @@ func _on_export_dir_submitted(new_dir: String) -> void:
 ## Opens directory picker dialog seeded to the current `.md` export folder.
 func _on_browse_export_dir_pressed() -> void:
 	_export_dir_dialog.current_dir = DataStore.md_export_dir
-	_export_dir_dialog.popup_centered()
+	UIFeedbackCls.popup_clamped(_export_dir_dialog)
 
 
 ## Updates and saves `.md` export folder when user picks a directory.
@@ -1022,3 +1050,45 @@ func _on_language_changed(_lang_code: String) -> void:
 	_sync_provider_ui()
 	_rebuild_narrative_catalog()
 	_refresh_installed_dropdown()
+
+
+## Populates UI Scale dropdown presets from `UI_SCALE_PRESETS`.
+func _populate_ui_scale_presets() -> void:
+	_ui_scale_option.clear()
+	for i: int in range(UI_SCALE_PRESETS.size()):
+		var pct: int = int(roundf(UI_SCALE_PRESETS[i] * 100.0))
+		_ui_scale_option.add_item("%d%%" % pct, i)
+		_ui_scale_option.set_item_metadata(i, UI_SCALE_PRESETS[i])
+
+
+## Syncs UI Scale selector and Script Editor font SpinBox from [DataStore].
+func _sync_display_scale_ui() -> void:
+	_syncing_display_ui = true
+	var best_idx: int = 0
+	var best_diff: float = 999.0
+	for i: int in range(UI_SCALE_PRESETS.size()):
+		var diff: float = absf(UI_SCALE_PRESETS[i] - DataStore.ui_scale)
+		if diff < best_diff:
+			best_diff = diff
+			best_idx = i
+	_ui_scale_option.select(best_idx)
+	_editor_font_spin.value = float(DataStore.editor_font_size)
+	_syncing_display_ui = false
+
+
+## Persists and broadcasts UI Scale when the user selects a preset.
+func _on_ui_scale_selected(index: int) -> void:
+	if _syncing_display_ui or index < 0:
+		return
+	DataStore.set_ui_scale(float(_ui_scale_option.get_item_metadata(index)))
+
+
+## Persists and broadcasts Script Editor font size when the user adjusts the SpinBox.
+func _on_editor_font_size_changed(value: float) -> void:
+	if not _syncing_display_ui:
+		DataStore.set_editor_font_size(int(roundf(value)))
+
+
+## Keeps GeneralPanel controls synced when UI scale changes via keyboard shortcuts.
+func _on_ui_scale_changed(_scale_factor: float) -> void:
+	_sync_display_scale_ui()

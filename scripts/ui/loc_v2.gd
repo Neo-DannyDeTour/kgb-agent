@@ -335,5 +335,13 @@ const STRINGS_V2: Dictionary = {
 	"err_provider_connect_fmt": {
 		"en": "Could not connect to %s.",
 		"ru": "Не удалось подключиться к %s."
+	},
+	"ui_scale_lbl": {
+		"en": "UI Scale:",
+		"ru": "Масштаб интерфейса:"
+	},
+	"editor_font_size_lbl": {
+		"en": "Script Editor Font Size:",
+		"ru": "Шрифт редактора сценария:"
 	}
 }
