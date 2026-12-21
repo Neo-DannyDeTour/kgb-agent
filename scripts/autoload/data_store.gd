@@ -164,6 +164,7 @@ class Tools:
 const ProppParserCls = preload("res://scripts/ui/propp_formula_parser.gd")
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 const HistoryManagerCls = preload("res://scripts/data/history_manager.gd")
+const AtomicJsonWriterCls = preload("res://scripts/data/atomic_json_writer.gd")
 const DATA_DIR: String = "res://data/"
 const SETTINGS_PATH: String = "user://settings.cfg"
 const SESSIONS_DIR: String = "user://sessions"
@@ -965,14 +966,9 @@ func _load_json_dict(path: String) -> Dictionary:
 	var parsed: Variant = JSON.parse_string(text) if not text.is_empty() else null
 	return parsed if parsed is Dictionary else {}
 
-## Serializes a dictionary to formatted JSON on disk.
+## Serializes a dictionary to formatted JSON on disk atomically via a temporary file.
 func _write_json_file(path: String, data: Dictionary) -> Error:
-	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
-	if file == null:
-		return FileAccess.get_open_error()
-	file.store_string(JSON.stringify(data, "\t"))
-	file.close()
-	return OK
+	return AtomicJsonWriterCls.write_json(path, data, "\t")
 
 ## Lists `.json` basenames in a `user://` directory, sorted alphabetically.
 func _list_json_basenames(dir_path: String) -> Array[String]:

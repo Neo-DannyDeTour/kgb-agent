@@ -2,6 +2,9 @@
 class_name HistoryManager
 extends RefCounted
 
+## Crash-safe atomic JSON writer preload.
+const AtomicJsonWriterCls = preload("res://scripts/data/atomic_json_writer.gd")
+
 ## Maximum number of snapshots kept per project.
 const MAX_ENTRIES: int = 50
 
@@ -152,22 +155,18 @@ func _extract_snapshot(index: int) -> Dictionary:
 	return {}
 
 
-## Writes current history buffer to `user://history/<project_id>.history.json`.
+## Writes current history buffer atomically to `user://history/<project_id>.history.json`.
 func _save_to_disk() -> void:
 	if _project_id.is_empty():
 		return
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(HISTORY_DIR))
 	var path: String = _get_history_path(_project_id)
-	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
-	if file == null:
-		return
 	var payload: Dictionary = {
 		"project_id": _project_id,
 		"current_index": _current_index,
 		"entries": _entries
 	}
-	file.store_string(JSON.stringify(payload, "\t"))
-	file.close()
+	AtomicJsonWriterCls.write_json(path, payload, "\t")
 
 
 ## Returns the `user://history/<id>.history.json` path.

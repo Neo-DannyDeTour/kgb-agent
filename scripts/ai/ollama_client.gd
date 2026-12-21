@@ -9,6 +9,9 @@ enum StreamPhase {
 	STREAMING
 }
 
+## Shared incremental UTF-8 line buffer preload.
+const Utf8LineBufferCls = preload("res://scripts/ai/utf8_line_buffer.gd")
+
 ## Default Ollama host endpoint.
 const HOST: String = "127.0.0.1"
 
@@ -128,8 +131,14 @@ var _pending_pull_body: String = ""
 ## Non-blocking HTTPClient for streaming `POST /api/pull`.
 var _pull_client: HTTPClient = HTTPClient.new()
 
-## Buffer for incoming pull NDJSON lines.
-var _pull_buffer: String = ""
+## Incremental UTF-8 line buffer for incoming pull NDJSON lines.
+var _pull_buffer: Utf8LineBufferCls = Utf8LineBufferCls.new()
+
+## Raw byte buffer for HTTP >= 400 error bodies during pull streaming.
+var _pull_error_bytes: PackedByteArray = PackedByteArray()
+
+## Last observed HTTP status code for the active pull stream.
+var _pull_response_code: int = 0
 
 ## Flag indicating active pull stream.
 var _is_pulling: bool = false
@@ -152,8 +161,14 @@ var _installed_models: Array[String] = []
 ## Whether the last `/api/tags` probe succeeded.
 var _daemon_connected: bool = false
 
-## Buffer for incoming chat NDJSON chunks.
-var _stream_buffer: String = ""
+## Incremental UTF-8 line buffer for incoming chat NDJSON chunks.
+var _stream_buffer: Utf8LineBufferCls = Utf8LineBufferCls.new()
+
+## Raw byte buffer for HTTP >= 400 error bodies during chat streaming.
+var _chat_error_bytes: PackedByteArray = PackedByteArray()
+
+## Last observed HTTP status code for the active chat stream.
+var _chat_response_code: int = 0
 
 ## Accumulated chat response text for current turn.
 var _accumulated_response: String = ""
@@ -296,7 +311,9 @@ func start_chat_stream(
 		stop_stream()
 
 	_active_model = model_name
-	_stream_buffer = ""
+	_stream_buffer.clear()
+	_chat_error_bytes.clear()
+	_chat_response_code = 0
 	_accumulated_response = ""
 
 	var options_dict: Dictionary = {
@@ -347,7 +364,9 @@ func pull_model(model_tag: String) -> void:
 		cancel_pull()
 
 	_pull_model_tag = clean_tag
-	_pull_buffer = ""
+	_pull_buffer.clear()
+	_pull_error_bytes.clear()
+	_pull_response_code = 0
 	var payload: Dictionary = {
 		"model": clean_tag,
 		"stream": true
@@ -501,10 +520,9 @@ func _poll_chat_stream() -> void:
 		HTTPClient.STATUS_BODY:
 			_read_chat_chunks()
 		HTTPClient.STATUS_CONNECTED:
-			if _accumulated_response.length() > 0:
-				_finish_stream(false, "")
+			_handle_chat_stream_closed("Ollama stream closed with empty response")
 		HTTPClient.STATUS_DISCONNECTED:
-			_finish_stream(true, "Connection closed unexpectedly")
+			_handle_chat_stream_closed("Connection closed unexpectedly")
 		HTTPClient.STATUS_CONNECTION_ERROR, HTTPClient.STATUS_TLS_HANDSHAKE_ERROR:
 			_finish_stream(true, "HTTP connection error")
 
@@ -541,9 +559,9 @@ func _poll_pull_stream() -> void:
 		HTTPClient.STATUS_BODY:
 			_read_pull_chunks()
 		HTTPClient.STATUS_CONNECTED:
-			_finish_pull(true, "")
+			_handle_pull_stream_closed(true, "")
 		HTTPClient.STATUS_DISCONNECTED:
-			_finish_pull(false, "Pull connection closed unexpectedly")
+			_handle_pull_stream_closed(false, "Pull connection closed unexpectedly")
 		HTTPClient.STATUS_CONNECTION_ERROR, HTTPClient.STATUS_TLS_HANDSHAKE_ERROR:
 			_finish_pull(false, "HTTP connection error during pull")
 
@@ -553,13 +571,23 @@ func _read_chat_chunks() -> void:
 	var chunk: PackedByteArray = _http_client.read_response_body_chunk()
 	if chunk.size() == 0:
 		return
+	_ingest_chat_chunk(chunk, _http_client.get_response_code())
 
-	_stream_buffer += chunk.get_string_from_utf8()
-	while _stream_buffer.contains("\n"):
-		var newline_pos: int = _stream_buffer.find("\n")
-		var line: String = _stream_buffer.substr(0, newline_pos).strip_edges()
-		_stream_buffer = _stream_buffer.substr(newline_pos + 1)
 
+## Buffers an incoming `/api/chat` chunk, routing HTTP >= 400 bytes to error collection.
+func _ingest_chat_chunk(chunk: PackedByteArray, response_code: int) -> void:
+	if response_code > 0:
+		_chat_response_code = response_code
+	if response_code >= 400:
+		_chat_error_bytes.append_array(chunk)
+		return
+	_process_chat_lines(_stream_buffer.push_chunk(chunk))
+
+
+## Parses complete NDJSON lines from `/api/chat` and emits tokens, metrics, or errors.
+func _process_chat_lines(lines: PackedStringArray) -> void:
+	for raw_line: String in lines:
+		var line: String = raw_line.strip_edges()
 		if line.is_empty():
 			continue
 
@@ -592,18 +620,47 @@ func _read_chat_chunks() -> void:
 				return
 
 
+## Flushes trailing chat lines and terminates cleanly on HTTP errors or empty streams.
+func _handle_chat_stream_closed(empty_msg: String) -> void:
+	var code: int = _http_client.get_response_code()
+	if code <= 0:
+		code = _chat_response_code
+	if code >= 400 or not _chat_error_bytes.is_empty():
+		var err_body: String = _chat_error_bytes.get_string_from_utf8()
+		_finish_stream(true, _extract_ollama_error(err_body, code))
+		return
+
+	_process_chat_lines(_stream_buffer.flush())
+	if not _is_streaming:
+		return
+	if _accumulated_response.length() > 0:
+		_finish_stream(false, "")
+	else:
+		_finish_stream(true, empty_msg)
+
+
 ## Reads NDJSON lines from `POST /api/pull` and emits pull progress updates.
 func _read_pull_chunks() -> void:
 	var chunk: PackedByteArray = _pull_client.read_response_body_chunk()
 	if chunk.size() == 0:
 		return
+	_ingest_pull_chunk(chunk, _pull_client.get_response_code())
 
-	_pull_buffer += chunk.get_string_from_utf8()
-	while _pull_buffer.contains("\n"):
-		var newline_pos: int = _pull_buffer.find("\n")
-		var line: String = _pull_buffer.substr(0, newline_pos).strip_edges()
-		_pull_buffer = _pull_buffer.substr(newline_pos + 1)
 
+## Buffers an incoming `/api/pull` chunk, routing HTTP >= 400 bytes to error collection.
+func _ingest_pull_chunk(chunk: PackedByteArray, response_code: int) -> void:
+	if response_code > 0:
+		_pull_response_code = response_code
+	if response_code >= 400:
+		_pull_error_bytes.append_array(chunk)
+		return
+	_process_pull_lines(_pull_buffer.push_chunk(chunk))
+
+
+## Parses complete NDJSON lines from `/api/pull` and emits pull progress or errors.
+func _process_pull_lines(lines: PackedStringArray) -> void:
+	for raw_line: String in lines:
+		var line: String = raw_line.strip_edges()
 		if line.is_empty():
 			continue
 
@@ -630,11 +687,47 @@ func _read_pull_chunks() -> void:
 				return
 
 
+## Flushes trailing pull lines and terminates cleanly on HTTP errors or stream close.
+func _handle_pull_stream_closed(clean_close: bool, disconnect_msg: String) -> void:
+	var code: int = _pull_client.get_response_code()
+	if code <= 0:
+		code = _pull_response_code
+	if code >= 400 or not _pull_error_bytes.is_empty():
+		var err_body: String = _pull_error_bytes.get_string_from_utf8()
+		_finish_pull(false, _extract_ollama_error(err_body, code))
+		return
+
+	_process_pull_lines(_pull_buffer.flush())
+	if not _is_pulling:
+		return
+	if clean_close:
+		_finish_pull(true, "")
+	else:
+		_finish_pull(false, disconnect_msg)
+
+
+## Extracts a human-readable error message from an Ollama HTTP error response body.
+func _extract_ollama_error(raw_body: String, response_code: int) -> String:
+	var trimmed: String = raw_body.strip_edges()
+	var parsed: Variant = JSON.parse_string(trimmed) if not trimmed.is_empty() else null
+	if parsed is Dictionary:
+		var err_dict: Dictionary = parsed
+		var err_var: Variant = err_dict.get("error")
+		if err_var != null and not str(err_var).strip_edges().is_empty():
+			return "Ollama API %d: %s" % [response_code, str(err_var).strip_edges()]
+	if not trimmed.is_empty():
+		return "Ollama API %d: %s" % [response_code, trimmed]
+	return "Ollama API error %d" % response_code
+
+
 ## Finalizes active chat streaming session and emits result or error.
 func _finish_stream(has_error: bool, error_msg: String) -> void:
 	_is_streaming = false
 	_stream_phase = StreamPhase.IDLE
 	_pending_request_body = ""
+	_stream_buffer.clear()
+	_chat_error_bytes.clear()
+	_chat_response_code = 0
 	_http_client.close()
 
 	if has_error:
@@ -651,6 +744,9 @@ func _finish_pull(success: bool, error_msg: String) -> void:
 	_pull_phase = StreamPhase.IDLE
 	_pending_pull_body = ""
 	_pull_model_tag = ""
+	_pull_buffer.clear()
+	_pull_error_bytes.clear()
+	_pull_response_code = 0
 	_pull_client.close()
 
 	Events.model_pull_finished.emit(finished_tag, success, error_msg)

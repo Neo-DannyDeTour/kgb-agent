@@ -25,6 +25,9 @@ const PRESET_MODELS: Array[String] = [
 	"gemini-3.1-pro-preview"
 ]
 
+## Shared incremental UTF-8 line buffer preload.
+const Utf8LineBufferCls = preload("res://scripts/ai/utf8_line_buffer.gd")
+
 ## Header content type string.
 const HEADER_JSON: String = "Content-Type: application/json"
 
@@ -55,11 +58,11 @@ var _active_api_key: String = ""
 ## Active model ID for fallback retry if needed.
 var _active_model: String = "gemini-4-neon"
 
-## Buffer for incoming SSE text chunks.
-var _sse_buffer: String = ""
+## Incremental UTF-8 line buffer for incoming SSE chunks.
+var _sse_buffer: Utf8LineBufferCls = Utf8LineBufferCls.new()
 
-## Buffer for non-200 error response bytes during SSE.
-var _error_body_buffer: String = ""
+## Raw byte buffer for non-200 error responses during SSE.
+var _error_body_bytes: PackedByteArray = PackedByteArray()
 
 ## Accumulated response text for current generation turn.
 var _accumulated_response: String = ""
@@ -120,17 +123,9 @@ func _process(_delta: float) -> void:
 		HTTPClient.STATUS_BODY:
 			_read_sse_chunks()
 		HTTPClient.STATUS_CONNECTED:
-			if not _error_body_buffer.is_empty():
-				_handle_sse_http_error()
-			elif _accumulated_response.length() > 0:
-				_finish_stream(false, "")
-			else:
-				_trigger_fallback_or_fail("Gemini SSE closed with empty response")
+			_handle_stream_closed("Gemini SSE closed with empty response")
 		HTTPClient.STATUS_DISCONNECTED:
-			if _accumulated_response.length() > 0:
-				_finish_stream(false, "")
-			else:
-				_trigger_fallback_or_fail("Gemini connection closed unexpectedly")
+			_handle_stream_closed("Gemini connection closed unexpectedly")
 		HTTPClient.STATUS_CONNECTION_ERROR, HTTPClient.STATUS_TLS_HANDSHAKE_ERROR:
 			_trigger_fallback_or_fail("Gemini HTTP connection error")
 
@@ -161,8 +156,8 @@ func start_chat_stream(
 
 	_active_api_key = clean_key
 	_active_model = clean_model
-	_sse_buffer = ""
-	_error_body_buffer = ""
+	_sse_buffer.clear()
+	_error_body_bytes.clear()
 	_accumulated_response = ""
 	_fallback_attempted = false
 
@@ -255,17 +250,17 @@ func _read_sse_chunks() -> void:
 		return
 
 	var response_code: int = _http_client.get_response_code()
-	var text_chunk: String = chunk.get_string_from_utf8().replace("\r\n", "\n")
 	if response_code >= 400:
-		_error_body_buffer += text_chunk
+		_error_body_bytes.append_array(chunk)
 		return
 
-	_sse_buffer += text_chunk
-	while _sse_buffer.contains("\n"):
-		var nl_pos: int = _sse_buffer.find("\n")
-		var line: String = _sse_buffer.substr(0, nl_pos).strip_edges()
-		_sse_buffer = _sse_buffer.substr(nl_pos + 1)
+	_process_sse_lines(_sse_buffer.push_chunk(chunk))
 
+
+## Parses complete SSE lines and emits extracted Gemini text deltas and usage metrics.
+func _process_sse_lines(lines: PackedStringArray) -> void:
+	for raw_line: String in lines:
+		var line: String = raw_line.strip_edges()
 		if not line.begins_with("data:"):
 			continue
 		var json_part: String = line.substr(5).strip_edges()
@@ -280,6 +275,18 @@ func _read_sse_chunks() -> void:
 				_accumulated_response += delta
 				Events.token_received.emit(delta)
 			_emit_usage_if_present(resp_dict)
+
+
+## Flushes trailing SSE bytes and finalizes or falls back when connection closes.
+func _handle_stream_closed(empty_msg: String) -> void:
+	if not _error_body_bytes.is_empty():
+		_handle_sse_http_error()
+		return
+	_process_sse_lines(_sse_buffer.flush())
+	if _accumulated_response.length() > 0:
+		_finish_stream(false, "")
+	else:
+		_trigger_fallback_or_fail(empty_msg)
 
 
 ## Falls back to synchronous `generateContent` endpoint once if SSE fails before streaming.
@@ -309,7 +316,7 @@ func _trigger_fallback_or_fail(reason: String) -> void:
 ## Parses non-200 SSE error JSON or falls back if appropriate.
 func _handle_sse_http_error() -> void:
 	var code: int = _http_client.get_response_code()
-	var msg: String = _extract_api_error(_error_body_buffer, code)
+	var msg: String = _extract_api_error(_error_body_bytes.get_string_from_utf8(), code)
 	if code == 400 or code == 404:
 		_trigger_fallback_or_fail(msg)
 	else:
@@ -322,6 +329,8 @@ func _finish_stream(has_error: bool, error_msg: String) -> void:
 	_stream_phase = StreamPhase.IDLE
 	_pending_body = ""
 	_pending_uri = ""
+	_sse_buffer.clear()
+	_error_body_bytes.clear()
 	set_process(false)
 	_http_client.close()
 
