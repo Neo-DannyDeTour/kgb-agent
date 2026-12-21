@@ -237,14 +237,18 @@ static func parse_fountain_to_bbcode(fountain_text: String) -> String:
 
 
 ## Exports a project's screenplay as Fountain plain text (optionally filtered to one chapter).
+## Optional `live_overrides` (`beat_key`, `seq_code`, `custom_title`, `script_text`) overlays
+## unsaved edits for the active beat in memory without mutating `project`.
 static func export_project_fountain(
 	project: Dictionary,
 	chapter_filter_id: String = "",
-	lang: String = "en"
+	lang: String = "en",
+	live_overrides: Dictionary = {}
 ) -> String:
 	var lines: Array[String] = _build_fountain_title_page(project)
 	var beat_scripts: Dictionary = _get_beat_scripts(project)
 	var beats: Array[Dictionary] = collect_project_beats(project, chapter_filter_id)
+	var ov_key: String = str(live_overrides.get("beat_key", ""))
 	var last_ch_id: String = ""
 	for beat: Dictionary in beats:
 		var ch_id: String = str(beat.get("chapter_id", ""))
@@ -253,20 +257,66 @@ static func export_project_fountain(
 			lines.append("# %s" % str(beat.get("chapter_title", "Chapter")))
 			lines.append("")
 			last_ch_id = ch_id
-		var bids: Array[int] = _to_int_array(beat.get("beat_ids"))
-		var heading: String = format_beat_heading(
-			str(beat.get("seq_code", "")), str(beat.get("custom_title", "")), bids, lang
-		)
-		lines.append(heading)
 		var skey: String = "%s::%s" % [ch_id, str(beat.get("beat_uid", ""))]
-		var script_body: String = _get_beat_script_text(beat_scripts, skey)
-		var notes: String = str(beat.get("notes", "")).strip_edges()
-		var unified_body: String = script_body if not script_body.is_empty() else notes
+		var is_ov: bool = not ov_key.is_empty() and skey == ov_key
+		var seq_code: String = (
+			str(live_overrides.get("seq_code", "")).strip_edges()
+			if is_ov and live_overrides.has("seq_code") else str(beat.get("seq_code", ""))
+		)
+		var custom_title: String = (
+			str(live_overrides.get("custom_title", "")).strip_edges()
+			if is_ov and live_overrides.has("custom_title") else str(beat.get("custom_title", ""))
+		)
+		var bids: Array[int] = _to_int_array(beat.get("beat_ids"))
+		var heading: String = format_beat_heading(seq_code, custom_title, bids, lang)
+		lines.append(heading)
+		var unified_body: String = ""
+		if is_ov and live_overrides.has("script_text"):
+			unified_body = str(live_overrides.get("script_text", "")).strip_edges()
+		else:
+			var script_body: String = _get_beat_script_text(beat_scripts, skey)
+			var notes: String = str(beat.get("notes", "")).strip_edges()
+			unified_body = script_body if not script_body.is_empty() else notes
 		if not unified_body.is_empty():
 			lines.append("")
 			lines.append(unified_body)
 		lines.append("")
 	return "\n".join(lines).strip_edges() + "\n"
+
+
+## Extracts 0-based line numbers and display labels for Fountain scene headings and `#` sections.
+static func extract_fountain_outline(fountain_text: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var lines: PackedStringArray = fountain_text.replace("\r\n", "\n").split("\n")
+	for i: int in range(lines.size()):
+		var trimmed: String = lines[i].strip_edges()
+		if trimmed.is_empty():
+			continue
+		if trimmed.begins_with("#"):
+			var depth: int = 0
+			while depth < trimmed.length() and trimmed.substr(depth, 1) == "#":
+				depth += 1
+			var title_part: String = trimmed.substr(depth).strip_edges()
+			if title_part.is_empty():
+				continue
+			var prefix: String = "#".repeat(mini(depth, 3))
+			out.append({
+				"line": i,
+				"kind": "section",
+				"depth": depth,
+				"label": "%s %s" % [prefix, title_part]
+			})
+		elif _is_scene_heading(trimmed):
+			var label: String = (
+				trimmed.substr(1).strip_edges() if trimmed.begins_with(".") else trimmed
+			)
+			out.append({
+				"line": i,
+				"kind": "scene",
+				"depth": 0,
+				"label": label
+			})
+	return out
 
 
 ## Exports a project's screenplay as structured Markdown (optionally filtered to one chapter).

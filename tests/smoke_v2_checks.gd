@@ -277,6 +277,37 @@ static func _test_screenplay_model(check_fn: Callable) -> void:
 		"export_project_printable_html writes Courier New printable HTML"
 	)
 
+	var ov: Dictionary = {
+		"beat_key": "ch_1::b_1",
+		"seq_code": "0119",
+		"custom_title": "Live Override",
+		"script_text": "EXT. PIER - DAWN\nUnsaved draft line."
+	}
+	var f_ov: String = ScreenplayModelCls.export_project_fountain(proj, "", "en", ov)
+	check_fn.call(
+		f_ov.contains("SEQ. 0119 — Live Override") and f_ov.contains("EXT. PIER - DAWN")
+		and str(c0.get("seq_code", "")) == "0110"
+		and str(bs.get("ch_1::b_1", "")) == sample_fountain,
+		"export_project_fountain applies live_overrides without mutating source project"
+	)
+
+	var outline_src: String = (
+		"# Act I\n\nINT. DOCK - NIGHT\nAction line.\n\n## Sequence 2\nEXT. ROOFTOP - DAWN"
+	)
+	var outline: Array[Dictionary] = ScreenplayModelCls.extract_fountain_outline(outline_src)
+	check_fn.call(
+		outline.size() == 4
+		and int(outline[0].get("line", -1)) == 0
+		and str(outline[0].get("label", "")) == "# Act I"
+		and int(outline[1].get("line", -1)) == 2
+		and str(outline[1].get("label", "")) == "INT. DOCK - NIGHT"
+		and int(outline[2].get("line", -1)) == 5
+		and str(outline[2].get("label", "")) == "## Sequence 2"
+		and int(outline[3].get("line", -1)) == 6
+		and str(outline[3].get("label", "")) == "EXT. ROOFTOP - DAWN",
+		"extract_fountain_outline extracts INT./EXT. headings and # sections with line indices"
+	)
+
 
 ## Verifies HistoryManager push, undo, redo, jump_to, cap-at-50, persistence, and cleanup.
 static func _test_history_manager(check_fn: Callable) -> void:
@@ -668,11 +699,15 @@ static func _test_scene_invariants_v21(root: Node, check_fn: Callable) -> void:
 		var sc_packed: PackedScene = sc_res
 		var sc: Node = sc_packed.instantiate()
 		root.add_child(sc)
+		var find_bar: Control = sc.find_child("FindReplaceBar", true, false) as Control
+		var scene_list: ItemList = sc.find_child("SceneOutlineList", true, false) as ItemList
 		check_fn.call(
 			sc.find_child("NotesEdit", true, false) == null
 			and sc.find_child("CreditEdit", true, false) != null
-			and sc.find_child("AuthorEdit", true, false) != null,
-			"screenplay_tab.tscn has no NotesEdit and has CreditEdit/AuthorEdit"
+			and sc.find_child("AuthorEdit", true, false) != null
+			and find_bar != null and not find_bar.visible and find_bar.get_script() != null
+			and scene_list != null,
+			"screenplay_tab.tscn has CreditEdit/AuthorEdit, hidden FindReplaceBar, SceneOutlineList"
 		)
 		root.remove_child(sc)
 		sc.free()

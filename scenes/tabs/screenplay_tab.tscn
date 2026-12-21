@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/tabs/screenplay_tab.gd" id="1_script"]
+[ext_resource type="Script" path="res://scripts/tabs/screenplay_find_bar.gd" id="2_find_bar"]
 
 [node name="ScreenplayTab" type="MarginContainer"]
 anchors_preset = 15
@@ -125,6 +126,20 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 allow_reselect = true
 
+[node name="SceneOutlineHeader" type="Label" parent="RootVBox/MainSplit/OutlinePanel/OutlineVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.607843, 0.639216, 0.690196, 1)
+theme_override_font_sizes/font_size = 12
+text = "Scene Headings"
+
+[node name="SceneOutlineList" type="ItemList" parent="RootVBox/MainSplit/OutlinePanel/OutlineVBox"]
+custom_minimum_size = Vector2(0, 110)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.35
+allow_reselect = true
+
 [node name="NavBtnRow" type="HBoxContainer" parent="RootVBox/MainSplit/OutlinePanel/OutlineVBox"]
 layout_mode = 2
 theme_override_constants/separation = 6
@@ -243,6 +258,67 @@ text = "[[Note]]"
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "AI Draft Scene"
+
+[node name="FindReplaceBar" type="PanelContainer" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox"]
+visible = false
+layout_mode = 2
+script = ExtResource("2_find_bar")
+
+[node name="FindVBox" type="VBoxContainer" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FindReplaceBar"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="FindRow" type="HBoxContainer" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FindReplaceBar/FindVBox"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="FindEdit" type="LineEdit" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FindReplaceBar/FindVBox/FindRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "Find..."
+clear_button_enabled = true
+
+[node name="MatchCountLabel" type="Label" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FindReplaceBar/FindVBox/FindRow"]
+custom_minimum_size = Vector2(56, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.607843, 0.639216, 0.690196, 1)
+theme_override_font_sizes/font_size = 12
+text = "0/0"
+horizontal_alignment = 1
+
+[node name="PrevMatchBtn" type="Button" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FindReplaceBar/FindVBox/FindRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Prev"
+
+[node name="NextMatchBtn" type="Button" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FindReplaceBar/FindVBox/FindRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Next"
+
+[node name="CloseFindBtn" type="Button" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FindReplaceBar/FindVBox/FindRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "✕"
+
+[node name="ReplaceRow" type="HBoxContainer" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FindReplaceBar/FindVBox"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="ReplaceEdit" type="LineEdit" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FindReplaceBar/FindVBox/ReplaceRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "Replace with..."
+
+[node name="ReplaceBtn" type="Button" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FindReplaceBar/FindVBox/ReplaceRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Replace"
+
+[node name="ReplaceAllBtn" type="Button" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FindReplaceBar/FindVBox/ReplaceRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Replace All"
 
 [node name="ScriptEdit" type="TextEdit" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox"]
 layout_mode = 2

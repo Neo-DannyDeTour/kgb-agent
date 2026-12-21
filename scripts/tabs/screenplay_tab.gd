@@ -28,6 +28,9 @@ const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 ## Method name on [AIBackend] used to stream a drafted Fountain scene for a beat.
 const METHOD_AI_DRAFT: StringName = &"draft_screenplay_beat"
 
+## Debounce interval in seconds for live Fountain preview and scene outline refreshes.
+const PREVIEW_DEBOUNCE_SEC: float = 0.2
+
 ## Currently loaded V2 project dictionary.
 var _project: Dictionary = {}
 
@@ -63,7 +66,9 @@ var _ai_draft_beat: Dictionary = {}
 var _ai_draft_prefix: String = ""
 var _ai_draft_buffer: String = ""
 
-@onready var _scope_lbl: Label = $RootVBox/TopBar/TopRow/ScopeLabel
+## One-shot debounce timer for live preview and Fountain scene outline refreshes.
+var _preview_timer: Timer = null
+
 @onready var _scope_opt: OptionButton = $RootVBox/TopBar/TopRow/ScopeOption
 @onready var _title_page_btn: Button = $RootVBox/TopBar/TopRow/TitlePageBtn
 @onready var _renumber_btn: Button = $RootVBox/TopBar/TopRow/RenumberBtn
@@ -75,85 +80,30 @@ var _ai_draft_buffer: String = ""
 @onready var _credit_edit: LineEdit = $RootVBox/CreditBar/CreditEdit
 @onready var _author_lbl: Label = $RootVBox/CreditBar/AuthorLbl
 @onready var _author_edit: LineEdit = $RootVBox/CreditBar/AuthorEdit
-@onready var _outline_hdr: Label = $RootVBox/MainSplit/OutlinePanel/OutlineVBox/OutlineHeader
-@onready var _search_edit: LineEdit = $RootVBox/MainSplit/OutlinePanel/OutlineVBox/SearchEdit
-@onready var _beat_list: ItemList = $RootVBox/MainSplit/OutlinePanel/OutlineVBox/BeatList
-@onready var _prev_btn: Button = (
-	$RootVBox/MainSplit/OutlinePanel/OutlineVBox/NavBtnRow/PrevBeatBtn
-)
-@onready var _next_btn: Button = (
-	$RootVBox/MainSplit/OutlinePanel/OutlineVBox/NavBtnRow/NextBeatBtn
-)
-@onready var _empty_hint: Label = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/EmptyHintLabel
-)
-@onready var _beat_hdr_row: HBoxContainer = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/BeatHeaderRow
-)
-@onready var _seq_edit: LineEdit = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/BeatHeaderRow/SeqCodeEdit
-)
-@onready var _title_edit: LineEdit = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/BeatHeaderRow/CustomTitleEdit
-)
-@onready var _coord_badge: Label = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/BeatHeaderRow/CoordBadge
-)
-@onready var _jump_btn: Button = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/BeatHeaderRow/JumpTableBtn
-)
-@onready var _tags_badge: Label = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/TagsBadge
-)
-@onready var _fmt_toolbar: HFlowContainer = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FountainToolbar
-)
-@onready var _fmt_scene_btn: Button = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FountainToolbar/FmtSceneBtn
-)
-@onready var _fmt_action_btn: Button = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FountainToolbar/FmtActionBtn
-)
-@onready var _fmt_char_btn: Button = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FountainToolbar/FmtCharBtn
-)
-@onready var _fmt_paren_btn: Button = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FountainToolbar/FmtParenBtn
-)
-@onready var _fmt_dialogue_btn: Button = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FountainToolbar/FmtDialogueBtn
-)
-@onready var _fmt_trans_btn: Button = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FountainToolbar/FmtTransBtn
-)
-@onready var _fmt_note_btn: Button = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FountainToolbar/FmtNoteBtn
-)
-@onready var _ai_draft_btn: Button = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FountainToolbar/AiDraftBtn
-)
-@onready var _script_edit: TextEdit = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/ScriptEdit
-)
-@onready var _status_lbl: Label = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/StatusLabel
-)
-@onready var _preview_panel: PanelContainer = (
-	$RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel
-)
-@onready var _preview_title_lbl: Label = (
-	$RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel/PreviewVBox/PreviewHeaderRow
-	/PreviewTitleLabel
-)
-@onready var _mode_beat_btn: Button = (
-	$RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel/PreviewVBox/PreviewHeaderRow/ModeBeatBtn
-)
-@onready var _mode_full_btn: Button = (
-	$RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel/PreviewVBox/PreviewHeaderRow/ModeFullBtn
-)
-@onready var _preview_rich: RichTextLabel = (
-	$RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel/PreviewVBox/PreviewRich
-)
+@onready var _outline_box: VBoxContainer = $RootVBox/MainSplit/OutlinePanel/OutlineVBox
+@onready var _search_edit: LineEdit = _outline_box.get_node("SearchEdit")
+@onready var _beat_list: ItemList = _outline_box.get_node("BeatList")
+@onready var _scene_outline_list: ItemList = _outline_box.get_node("SceneOutlineList")
+@onready var _prev_btn: Button = _outline_box.get_node("NavBtnRow/PrevBeatBtn")
+@onready var _next_btn: Button = _outline_box.get_node("NavBtnRow/NextBeatBtn")
+@onready var _ed: VBoxContainer = $RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox
+@onready var _empty_hint: Label = _ed.get_node("EmptyHintLabel")
+@onready var _beat_hdr_row: HBoxContainer = _ed.get_node("BeatHeaderRow")
+@onready var _seq_edit: LineEdit = _ed.get_node("BeatHeaderRow/SeqCodeEdit")
+@onready var _title_edit: LineEdit = _ed.get_node("BeatHeaderRow/CustomTitleEdit")
+@onready var _coord_badge: Label = _ed.get_node("BeatHeaderRow/CoordBadge")
+@onready var _jump_btn: Button = _ed.get_node("BeatHeaderRow/JumpTableBtn")
+@onready var _tags_badge: Label = _ed.get_node("TagsBadge")
+@onready var _fmt_toolbar: HFlowContainer = _ed.get_node("FountainToolbar")
+@onready var _ai_draft_btn: Button = _ed.get_node("FountainToolbar/AiDraftBtn")
+@onready var _find_bar: ScreenplayFindBar = _ed.get_node("FindReplaceBar")
+@onready var _script_edit: TextEdit = _ed.get_node("ScriptEdit")
+@onready var _status_lbl: Label = _ed.get_node("StatusLabel")
+@onready var _preview_panel: PanelContainer = $RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel
+@onready var _preview_hdr: HBoxContainer = _preview_panel.get_node("PreviewVBox/PreviewHeaderRow")
+@onready var _mode_beat_btn: Button = _preview_hdr.get_node("ModeBeatBtn")
+@onready var _mode_full_btn: Button = _preview_hdr.get_node("ModeFullBtn")
+@onready var _preview_rich: RichTextLabel = _preview_panel.get_node("PreviewVBox/PreviewRich")
 @onready var _tp_dialog: ConfirmationDialog = $TitlePageDialog
 @onready var _tp_title_edit: LineEdit = $TitlePageDialog/TitleForm/TpTitleEdit
 @onready var _tp_credit_edit: LineEdit = $TitlePageDialog/TitleForm/TpCreditEdit
@@ -166,13 +116,19 @@ func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
 	_verify_invariants()
+	_preview_timer = Timer.new()
+	_preview_timer.one_shot = true
+	_preview_timer.wait_time = PREVIEW_DEBOUNCE_SEC
+	add_child(_preview_timer)
+	_preview_timer.timeout.connect(_on_preview_timer_timeout)
 	_connect_ui_signals()
 	_bind_event_signals(true)
 	_apply_localization()
 	_reload_project(DataStore.active_project_id, true)
 
-## Disconnects all global [Events] signals when leaving the scene tree.
+## Disconnects all global [Events] signals and cancels pending debounce timers on exit.
 func _exit_tree() -> void:
+	_cancel_preview_timer()
 	_bind_event_signals(false)
 
 ## Asserts mandatory @onready UI node references are valid.
@@ -180,13 +136,14 @@ func _verify_invariants() -> void:
 	assert(_scope_opt != null and _title_page_btn != null and _renumber_btn != null)
 	assert(_preview_toggle_btn != null and _exp_fountain_btn != null and _exp_md_btn != null)
 	assert(_exp_html_btn != null and _search_edit != null and _beat_list != null)
-	assert(_prev_btn != null and _next_btn != null and _empty_hint != null)
-	assert(_seq_edit != null and _title_edit != null and _coord_badge != null)
-	assert(_jump_btn != null and _tags_badge != null and _credit_edit != null)
-	assert(_author_edit != null and _credit_lbl != null and _author_lbl != null)
-	assert(_ai_draft_btn != null and _script_edit != null and _status_lbl != null)
-	assert(_preview_panel != null and _mode_beat_btn != null and _mode_full_btn != null)
-	assert(_preview_rich != null and _tp_dialog != null and _renumber_dialog != null)
+	assert(_scene_outline_list != null and _find_bar != null and _prev_btn != null)
+	assert(_next_btn != null and _empty_hint != null and _seq_edit != null and _title_edit != null)
+	assert(_coord_badge != null and _jump_btn != null and _tags_badge != null)
+	assert(_credit_edit != null and _author_edit != null and _credit_lbl != null)
+	assert(_author_lbl != null and _ai_draft_btn != null and _script_edit != null)
+	assert(_status_lbl != null and _preview_panel != null and _mode_beat_btn != null)
+	assert(_mode_full_btn != null and _preview_rich != null and _tp_dialog != null)
+	assert(_renumber_dialog != null)
 
 ## Connects local UI widget signals to private handlers.
 func _connect_ui_signals() -> void:
@@ -199,6 +156,9 @@ func _connect_ui_signals() -> void:
 	_exp_html_btn.pressed.connect(func() -> void: _export_script("html"))
 	_search_edit.text_changed.connect(_on_search_changed)
 	_beat_list.item_selected.connect(_on_beat_selected)
+	_scene_outline_list.item_selected.connect(_on_scene_outline_selected)
+	_find_bar.bind_editor(_script_edit)
+	_find_bar.text_replaced.connect(func() -> void: _mark_dirty(3))
 	_prev_btn.pressed.connect(func() -> void: _step_beat(-1))
 	_next_btn.pressed.connect(func() -> void: _step_beat(1))
 	_seq_edit.text_changed.connect(func(_t: String) -> void: _mark_dirty(0))
@@ -215,13 +175,15 @@ func _connect_ui_signals() -> void:
 	_script_edit.text_changed.connect(func() -> void: _mark_dirty(3))
 	_script_edit.focus_exited.connect(_commit_script_edit)
 	_script_edit.gui_input.connect(_on_script_gui_input)
-	_fmt_scene_btn.pressed.connect(func() -> void: _apply_line_format(FMT_SCENE))
-	_fmt_action_btn.pressed.connect(func() -> void: _apply_line_format(FMT_ACTION))
-	_fmt_char_btn.pressed.connect(func() -> void: _apply_line_format(FMT_CHARACTER))
-	_fmt_paren_btn.pressed.connect(func() -> void: _apply_line_format(FMT_PAREN))
-	_fmt_dialogue_btn.pressed.connect(func() -> void: _apply_line_format(FMT_DIALOGUE))
-	_fmt_trans_btn.pressed.connect(func() -> void: _apply_line_format(FMT_TRANSITION))
-	_fmt_note_btn.pressed.connect(_insert_fountain_note)
+	for pair: Array in [
+		["FmtSceneBtn", FMT_SCENE], ["FmtActionBtn", FMT_ACTION], ["FmtCharBtn", FMT_CHARACTER],
+		["FmtParenBtn", FMT_PAREN], ["FmtDialogueBtn", FMT_DIALOGUE], ["FmtTransBtn", FMT_TRANSITION]
+	]:
+		var stage_id: int = int(pair[1])
+		(_fmt_toolbar.get_node(str(pair[0])) as Button).pressed.connect(
+			func() -> void: _apply_line_format(stage_id)
+		)
+	(_fmt_toolbar.get_node("FmtNoteBtn") as Button).pressed.connect(_insert_fountain_note)
 	_ai_draft_btn.pressed.connect(_on_ai_draft_pressed)
 	_mode_beat_btn.pressed.connect(func() -> void: _set_preview_mode(false))
 	_mode_full_btn.pressed.connect(func() -> void: _set_preview_mode(true))
@@ -248,7 +210,7 @@ func _bind_event_signals(do_connect: bool) -> void:
 
 ## Updates all static labels and button text to match the active EN/RU language.
 func _apply_localization() -> void:
-	_scope_lbl.text = Loc.t("chapter_lbl")
+	($RootVBox/TopBar/TopRow/ScopeLabel as Label).text = Loc.t("chapter_lbl")
 	_title_page_btn.text = Loc.t("script_title_page_btn")
 	_renumber_btn.text = Loc.t("script_renumber_btn")
 	_preview_toggle_btn.text = Loc.t("script_preview_btn")
@@ -264,12 +226,15 @@ func _apply_localization() -> void:
 	_author_edit.placeholder_text = Loc.t("script_author_ph")
 	_jump_btn.text = Loc.t("script_jump_table_btn")
 	_ai_draft_btn.text = "Stop AI" if _ai_draft_active else Loc.t("script_ai_draft_btn")
-	_preview_title_lbl.text = Loc.t("script_preview_btn")
+	(_preview_hdr.get_node("PreviewTitleLabel") as Label).text = Loc.t("script_preview_btn")
 	_mode_beat_btn.text = Loc.t("script_current_beat_btn")
 	_mode_full_btn.text = Loc.t("script_full_script_btn")
-	_outline_hdr.text = (
-		"Навигатор сцен" if DataStore.language == "ru" else "Sequence Navigator"
-	)
+	var is_ru: bool = DataStore.language == "ru"
+	var o_hdr: Label = _outline_box.get_node("OutlineHeader")
+	var s_hdr: Label = _outline_box.get_node("SceneOutlineHeader")
+	o_hdr.text = "Навигатор сцен" if is_ru else "Sequence Navigator"
+	s_hdr.text = "Заголовки сцен" if is_ru else "Scene Headings"
+	_find_bar.apply_localization(DataStore.language)
 	_tp_dialog.title = Loc.t("script_title_page_btn")
 	_renumber_dialog.title = Loc.t("script_renumber_btn")
 	_renumber_dialog.dialog_text = Loc.t("script_confirm_renumber")
@@ -279,6 +244,7 @@ func _apply_localization() -> void:
 
 ## Loads `project_id` from [DataStore] and rebuilds scope options, navigator, and editor state.
 func _reload_project(project_id: String, reset_scope: bool) -> void:
+	_cancel_preview_timer()
 	if project_id.is_empty():
 		_project = {}
 		_current_beat = {}
@@ -286,8 +252,6 @@ func _reload_project(project_id: String, reset_scope: bool) -> void:
 		_sync_credit_bar_from_project()
 		_populate_scope_options()
 		_rebuild_beat_list(false)
-		_set_editor_enabled(false)
-		_refresh_preview()
 		return
 	var loaded: Dictionary = DataStore.load_project(project_id)
 	_project = loaded
@@ -298,7 +262,7 @@ func _reload_project(project_id: String, reset_scope: bool) -> void:
 			_scope_chapter_id = ""
 	_sync_credit_bar_from_project()
 	_populate_scope_options()
-	_rebuild_beat_list(true)
+	_rebuild_beat_list(true, true)
 
 ## Populates the chapter scope dropdown with `All Chapters` followed by each project chapter.
 func _populate_scope_options() -> void:
@@ -324,7 +288,7 @@ func _populate_scope_options() -> void:
 	_scope_opt.select(selected_idx)
 
 ## Filters beats by chapter scope and search query, updates [ItemList], and keeps selection.
-func _rebuild_beat_list(preserve_selection: bool) -> void:
+func _rebuild_beat_list(preserve_selection: bool, force_reload: bool = false) -> void:
 	var prev_key: String = _get_beat_key(_current_beat) if preserve_selection else ""
 	_filtered_beats.clear()
 	_beat_list.clear()
@@ -338,42 +302,56 @@ func _rebuild_beat_list(preserve_selection: bool) -> void:
 		var b_key: String = _get_beat_key(beat)
 		if not query.is_empty() and not _beat_matches_query(beat, beat_scripts, query):
 			continue
-		var label: String = _format_outline_item(beat)
 		var idx: int = _filtered_beats.size()
 		_filtered_beats.append(beat)
-		_beat_list.add_item(label)
+		_beat_list.add_item(_format_outline_item(beat))
 		if not prev_key.is_empty() and b_key == prev_key:
 			restore_idx = idx
 	if _filtered_beats.is_empty():
+		if not _current_beat.is_empty():
+			_flush_all_dirty()
 		_current_beat = {}
 		_set_editor_enabled(false)
+		_refresh_scene_outline()
 		_refresh_preview()
 		return
 	var target_idx: int = restore_idx if restore_idx >= 0 else 0
 	_beat_list.select(target_idx)
+	var target_key: String = _get_beat_key(_filtered_beats[target_idx])
+	if restore_idx >= 0 and not force_reload and target_key == _get_beat_key(_current_beat):
+		_prev_btn.disabled = _filtered_beats.size() <= 1
+		_next_btn.disabled = _filtered_beats.size() <= 1
+		return
+	if not _current_beat.is_empty() and target_key != _get_beat_key(_current_beat):
+		_flush_all_dirty()
 	_load_beat_into_editor(_filtered_beats[target_idx])
 
-## Returns true if `beat` or its script matches the lowercase search substring `query`.
+## Returns true if `beat` or its live/saved script matches lowercase search substring `query`.
 func _beat_matches_query(beat: Dictionary, beat_scripts: Dictionary, query: String) -> bool:
+	var b_key: String = _get_beat_key(beat)
+	if not _current_beat.is_empty() and b_key == _get_beat_key(_current_beat):
+		var bids: Array[int] = _to_int_array(beat.get("beat_ids"))
+		var hdr: String = ScreenplayModelCls.format_beat_heading(
+			_seq_edit.text, _title_edit.text, bids, DataStore.language
+		)
+		var live: String = "[Ch %d] %s" % [maxi(1, int(beat.get("chapter_num", 1))), hdr]
+		return live.to_lower().contains(query) or _script_edit.text.to_lower().contains(query)
 	var heading: String = _format_outline_item(beat).to_lower()
-	if heading.contains(query):
+	if heading.contains(query) or str(beat.get("notes", "")).to_lower().contains(query):
 		return true
-	if str(beat.get("notes", "")).to_lower().contains(query):
-		return true
-	var body: String = _get_script_text_from_dict(beat_scripts, _get_beat_key(beat))
-	return body.to_lower().contains(query)
+	return _get_script_text_from_dict(beat_scripts, b_key).to_lower().contains(query)
 
 ## Formats a single navigator list line including chapter prefix, `SEQ.` code, and title.
 func _format_outline_item(beat: Dictionary) -> String:
-	var ch_num: int = maxi(1, int(beat.get("chapter_num", 1)))
 	var bids: Array[int] = _to_int_array(beat.get("beat_ids"))
-	var heading: String = ScreenplayModelCls.format_beat_heading(
+	var hdr: String = ScreenplayModelCls.format_beat_heading(
 		str(beat.get("seq_code", "")), str(beat.get("custom_title", "")), bids, DataStore.language
 	)
-	return "[Ch %d] %s" % [ch_num, heading]
+	return "[Ch %d] %s" % [maxi(1, int(beat.get("chapter_num", 1))), hdr]
 
 ## Loads `beat` fields and screenplay body into center editor controls without marking dirty.
 func _load_beat_into_editor(beat: Dictionary) -> void:
+	_cancel_preview_timer()
 	_loading_ui = true
 	_current_beat = beat.duplicate(true)
 	_clear_dirty_flags()
@@ -394,6 +372,8 @@ func _load_beat_into_editor(beat: Dictionary) -> void:
 		body = str(beat.get("notes", ""))
 	_script_edit.text = body
 	_loading_ui = false
+	_find_bar.refresh_matches()
+	_refresh_scene_outline()
 	_refresh_preview()
 
 ## Toggles editor interactivity and empty-state guidance label.
@@ -403,6 +383,8 @@ func _set_editor_enabled(has_beat: bool) -> void:
 	_tags_badge.visible = has_beat
 	_fmt_toolbar.visible = has_beat
 	_script_edit.visible = has_beat
+	if not has_beat and _find_bar.visible:
+		_find_bar.close_bar()
 	_prev_btn.disabled = _filtered_beats.size() <= 1
 	_next_btn.disabled = _filtered_beats.size() <= 1
 
@@ -505,16 +487,21 @@ func _refresh_current_outline_label() -> void:
 
 ## Renders live Fountain BBCode preview for either the current beat or the full scoped script.
 func _refresh_preview() -> void:
+	if not _preview_panel.visible:
+		return
 	if _project.is_empty():
 		_preview_rich.text = ""
 		return
 	var fountain_src: String = ""
 	if _preview_full_mode:
-		var preview_proj: Dictionary = _project
+		var overrides: Dictionary = {}
 		if not _current_beat.is_empty() and (_dirty_script or _dirty_seq or _dirty_title):
-			preview_proj = _build_live_preview_project_copy()
+			overrides = {
+				"beat_key": _get_beat_key(_current_beat), "seq_code": _seq_edit.text.strip_edges(),
+				"custom_title": _title_edit.text.strip_edges(), "script_text": _script_edit.text
+			}
 		fountain_src = ScreenplayModelCls.export_project_fountain(
-			preview_proj, _scope_chapter_id, DataStore.language
+			_project, _scope_chapter_id, DataStore.language, overrides
 		)
 	else:
 		fountain_src = _build_current_beat_preview_fountain()
@@ -535,24 +522,27 @@ func _build_current_beat_preview_fountain() -> String:
 		lines.append(body)
 	return "\n".join(lines)
 
-## Returns a deep copy of `_project` overlaid with unsaved edits for Full Script live preview.
-func _build_live_preview_project_copy() -> Dictionary:
-	var copy_proj: Dictionary = _project.duplicate(true)
-	var scr_var: Variant = copy_proj.get("script")
-	if scr_var is Dictionary:
-		var scr: Dictionary = scr_var
-		var bs_var: Variant = scr.get("beat_scripts")
-		if bs_var is Dictionary:
-			var bs: Dictionary = bs_var
-			bs[_get_beat_key(_current_beat)] = _script_edit.text
-		else:
-			scr["beat_scripts"] = {_get_beat_key(_current_beat): _script_edit.text}
-	var cell: Dictionary = _get_cell_in_project(copy_proj, _current_beat)
-	if not cell.is_empty():
-		cell["seq_code"] = _seq_edit.text.strip_edges()
-		cell["custom_title"] = _title_edit.text.strip_edges()
-		cell["notes"] = _script_edit.text
-	return copy_proj
+## Rebuilds the Fountain scene/section jump list from the active beat's script text.
+func _refresh_scene_outline() -> void:
+	_scene_outline_list.clear()
+	if _current_beat.is_empty():
+		return
+	var items: Array[Dictionary] = ScreenplayModelCls.extract_fountain_outline(_script_edit.text)
+	for entry: Dictionary in items:
+		var idx: int = _scene_outline_list.item_count
+		_scene_outline_list.add_item(str(entry.get("label", "")))
+		_scene_outline_list.set_item_metadata(idx, int(entry.get("line", 0)))
+
+## Schedules or cancels the debounced preview and scene outline refresh timer.
+func _schedule_preview_refresh() -> void:
+	if _preview_timer != null:
+		_preview_timer.start()
+func _cancel_preview_timer() -> void:
+	if _preview_timer != null and not _preview_timer.is_stopped():
+		_preview_timer.stop()
+func _on_preview_timer_timeout() -> void:
+	_refresh_scene_outline()
+	_refresh_preview()
 
 ## Formats the current caret line in `_script_edit` to the requested Fountain element stage.
 func _apply_line_format(stage: int) -> void:
@@ -677,7 +667,7 @@ func _mark_dirty(field_idx: int) -> void:
 		0: _dirty_seq = true
 		1: _dirty_title = true
 		3: _dirty_script = true
-	_refresh_preview()
+	_schedule_preview_refresh()
 func _get_beat_key(beat: Dictionary) -> String:
 	return ProjectSchemaCls.make_script_key(
 		str(beat.get("chapter_id", "")), str(beat.get("beat_uid", ""))
@@ -844,22 +834,33 @@ func _on_renumber_confirmed() -> void:
 		return
 	ScreenplayModelCls.renumber_chapter_seqs(ch_var)
 	DataStore.save_project(pid, _project, "Renumber chapter SEQ", SOURCE_TAB)
-	_rebuild_beat_list(true)
+	_rebuild_beat_list(true, true)
 	_set_status("Renumbered chapter SEQ codes", false)
 
-## Shows/hides preview pane, filters navigator, or selects a beat.
+## Shows/hides preview pane, filters navigator, or selects a beat or scene heading.
 func _on_preview_toggled(toggled_on: bool) -> void:
 	_preview_panel.visible = toggled_on
+	if toggled_on:
+		_cancel_preview_timer()
+		_refresh_preview()
 func _on_search_changed(_new_text: String) -> void:
-	_flush_all_dirty()
 	_rebuild_beat_list(true)
 func _on_beat_selected(index: int) -> void:
 	if index < 0 or index >= _filtered_beats.size():
 		return
 	_flush_all_dirty()
 	_load_beat_into_editor(_filtered_beats[index])
+func _on_scene_outline_selected(index: int) -> void:
+	if index < 0 or index >= _scene_outline_list.item_count or _current_beat.is_empty():
+		return
+	var max_line: int = maxi(0, _script_edit.get_line_count() - 1)
+	var line_idx: int = clampi(int(_scene_outline_list.get_item_metadata(index)), 0, max_line)
+	_script_edit.set_caret_line(line_idx)
+	_script_edit.set_caret_column(0)
+	_script_edit.center_viewport_to_caret()
+	_script_edit.grab_focus()
 
-## Handles Tab line-format cycling and Ctrl+S immediate save inside the screenplay editor.
+## Handles Ctrl+S save, Ctrl+F/H find & replace, Escape close, and Tab format cycling.
 func _on_script_gui_input(event: InputEvent) -> void:
 	if not (event is InputEventKey):
 		return
@@ -870,13 +871,18 @@ func _on_script_gui_input(event: InputEvent) -> void:
 		_flush_all_dirty()
 		_script_edit.accept_event()
 		return
+	if key_ev.ctrl_pressed and (key_ev.keycode == KEY_F or key_ev.keycode == KEY_H):
+		_find_bar.open_bar(key_ev.keycode == KEY_H)
+		_script_edit.accept_event()
+		return
+	if key_ev.keycode == KEY_ESCAPE and _find_bar.visible:
+		_find_bar.close_bar()
+		_script_edit.accept_event()
+		return
 	if key_ev.keycode == KEY_TAB and not key_ev.ctrl_pressed and not key_ev.alt_pressed:
-		var line_idx: int = _script_edit.get_caret_line()
-		var next_stage: int = (
-			(_last_cycled_stage + 1) % FMT_COUNT
-			if line_idx == _last_cycled_line else FMT_CHARACTER
-		)
-		_apply_line_format(next_stage)
+		var l_idx: int = _script_edit.get_caret_line()
+		var nxt: int = (_last_cycled_stage + 1) % FMT_COUNT if l_idx == _last_cycled_line else 1
+		_apply_line_format(nxt)
 		_script_edit.accept_event()
 
 ## Switches to Beat Studio tab and activates the current beat's chapter.
@@ -952,12 +958,13 @@ func _on_token_received(token: String) -> void:
 		_script_edit.text = combined
 		_loading_ui = false
 		_dirty_script = true
-		_refresh_preview()
+		_schedule_preview_refresh()
 
 ## Commits the completed AI-drafted screenplay beat when streaming finishes cleanly.
 func _on_generation_finished(_full_response: String) -> void:
 	if not _ai_draft_active:
 		return
+	_cancel_preview_timer()
 	_ai_draft_active = false
 	_ai_draft_btn.text = Loc.t("script_ai_draft_btn")
 	var combined: String = (
@@ -977,6 +984,7 @@ func _on_generation_finished(_full_response: String) -> void:
 		var label: String = "AI draft (SEQ. %s)" % _ai_draft_seq
 		DataStore.save_project(pid, _project, label, SOURCE_TAB)
 		_set_status("Saved: %s" % label, false)
+	_refresh_scene_outline()
 	_refresh_preview()
 
 ## Handles AI generation errors while drafting a scene from this tab.
