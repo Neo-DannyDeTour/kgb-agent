@@ -25,6 +25,9 @@ const SafeLauncherTestsCls = preload("res://tests/test_safe_launcher.gd")
 ## Wave 1B verification helpers preload.
 const SmokeWave1bChecksCls = preload("res://tests/smoke_wave1b_checks.gd")
 
+## Wave 1C verification helpers preload.
+const SmokeWave1cChecksCls = preload("res://tests/smoke_wave1c_checks.gd")
+
 ## ThemeBuilder preload for focus ring token verification.
 const ThemeBuilderCls = preload("res://scripts/ui/theme_builder.gd")
 
@@ -83,6 +86,7 @@ static func run_all(
 	SmokeSecurityChecksCls.test_openai_url_and_redirects(ai_backend, check_fn)
 	SafeLauncherTestsCls.run_checks(root, check_fn)
 	SmokeWave1bChecksCls.run_all(root, data_store, check_fn)
+	SmokeWave1cChecksCls.run_all(root, data_store, ai_backend, check_fn)
 
 
 ## Verifies V1->V2 migration of an in-memory Bella Tunnel Vision project dict.

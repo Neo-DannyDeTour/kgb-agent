@@ -256,3 +256,72 @@ static func _insert_items_into_act(
 			cells[slot_index_to_coord(target_act, i, cols)] = entry
 			last_filled = i
 	counts[target_act] = maxi(old_count, last_filled + 1)
+
+
+## Diffs old vs next selection sets and calls `set_selected()` only on changed cells.
+static func apply_selection_diff(
+	cells_by_coord: Dictionary,
+	old_set: Dictionary,
+	next_coords: Array[String]
+) -> Dictionary:
+	var next_set: Dictionary = {}
+	for k: String in next_coords:
+		next_set[k] = true
+	for old_var: Variant in old_set.keys():
+		var old_k: String = str(old_var)
+		if not next_set.has(old_k):
+			var old_cell: Variant = cells_by_coord.get(old_k)
+			if is_instance_valid(old_cell) and old_cell is Control:
+				(old_cell as Control).call(&"set_selected", false)
+	for new_var: Variant in next_set.keys():
+		var new_k: String = str(new_var)
+		if not old_set.has(new_k):
+			var new_cell: Variant = cells_by_coord.get(new_k)
+			if is_instance_valid(new_cell) and new_cell is Control:
+				(new_cell as Control).call(&"set_selected", true)
+	return next_set
+
+
+## Refreshes one cell widget in-place; returns `{ok, placed_delta, bt_delta}`.
+static func refresh_matrix_cell(
+	cells_by_coord: Dictionary,
+	cells: Dictionary,
+	coord_key: String,
+	is_selected: bool
+) -> Dictionary:
+	var cell_var: Variant = cells_by_coord.get(coord_key)
+	if not (is_instance_valid(cell_var) and cell_var is Control):
+		return {"ok": false}
+	var cell_w: Control = cell_var
+	var was_filled: bool = bool(cell_w.get(&"is_filled"))
+	var had_bt: bool = bool(cell_w.get(&"has_backtracking"))
+	var c_var: Variant = cells.get(coord_key)
+	var c_dict: Dictionary = c_var if c_var is Dictionary else {}
+	cell_w.call(
+		&"setup", int(cell_w.get(&"act_index")), int(cell_w.get(&"row_index")),
+		int(cell_w.get(&"col_index")), c_dict, is_selected, bool(cell_w.get(&"can_delete_slot"))
+	)
+	return {
+		"ok": true,
+		"placed_delta": int(bool(cell_w.get(&"is_filled"))) - int(was_filled),
+		"bt_delta": int(bool(cell_w.get(&"has_backtracking"))) - int(had_bt)
+	}
+
+
+## Filters a cells dictionary keeping only locked entries.
+static func filter_locked_cells(cells: Dictionary) -> Dictionary:
+	var kept: Dictionary = {}
+	for key_var: Variant in cells.keys():
+		var c_var: Variant = cells[key_var]
+		if c_var is Dictionary and bool((c_var as Dictionary).get("locked", false)):
+			kept[key_var] = c_var
+	return kept
+
+
+## Filters a Beat Bank array keeping only locked cards.
+static func filter_locked_bank(bank: Array) -> Array:
+	var kept: Array = []
+	for card_var: Variant in bank:
+		if card_var is Dictionary and bool((card_var as Dictionary).get("locked", false)):
+			kept.append(card_var)
+	return kept

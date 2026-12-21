@@ -20,6 +20,10 @@ const DRAG_TYPE_BANK: String = "kgb_bank_card"
 ## Drag payload identifier for a Matrix cell.
 const DRAG_TYPE_CELL: String = "kgb_matrix_cell"
 
+## Shared immutable StyleBoxFlat resources across all BeatBankCard instances.
+static var _panel_default_box: StyleBoxFlat = null
+static var _panel_bt_box: StyleBoxFlat = null
+
 ## Unique card identifier inside the project's beat bank.
 var card_uid: String = ""
 
@@ -112,10 +116,30 @@ func setup(card_data: Dictionary) -> void:
 	_notes_label.visible = not notes.is_empty()
 	_notes_label.text = notes
 
-	var border_col: Color = ThemeBuilder.STATUS_WARN if beat_ids.has(31) else ThemeBuilder.BORDER
+	_ensure_shared_styles()
 	add_theme_stylebox_override(
 		&"panel",
-		ThemeBuilder.make_flat_box(ThemeBuilder.BG_ELEVATED, border_col, 4, 8, 6)
+		_panel_bt_box if beat_ids.has(31) else _panel_default_box
+	)
+
+
+## Updates lock button visual and backing flag without rebuilding or deep-copying card data.
+func set_locked(locked: bool) -> void:
+	_card_data["locked"] = locked
+	if _lock_btn != null:
+		_lock_btn.set_pressed_no_signal(locked)
+		_lock_btn.text = "🔒" if locked else "🔓"
+
+
+## Lazily initializes shared immutable StyleBoxFlat instances once.
+static func _ensure_shared_styles() -> void:
+	if _panel_default_box != null:
+		return
+	_panel_default_box = ThemeBuilder.make_flat_box(
+		ThemeBuilder.BG_ELEVATED, ThemeBuilder.BORDER, 4, 8, 6
+	)
+	_panel_bt_box = ThemeBuilder.make_flat_box(
+		ThemeBuilder.BG_ELEVATED, ThemeBuilder.STATUS_WARN, 4, 8, 6
 	)
 
 
