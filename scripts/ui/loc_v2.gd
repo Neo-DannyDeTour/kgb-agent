@@ -193,5 +193,37 @@ const STRINGS_V2: Dictionary = {
 	"propp_insert_base_fmt": {
 		"en": "Insert Base %s",
 		"ru": "Вставить базовый %s"
+	},
+	"seq_err_empty": {
+		"en": "SEQ code cannot be empty.",
+		"ru": "Код SEQ не может быть пустым."
+	},
+	"seq_err_format": {
+		"en": "Invalid SEQ code. Use digits with optional A-Z suffix (e.g. 0100, 0100A).",
+		"ru": "Неверный код SEQ. Используйте цифры и опц. букву A-Z (напр. 0100, 0100A)."
+	},
+	"seq_err_duplicate": {
+		"en": "Duplicate SEQ code in this chapter.",
+		"ru": "Дублирующийся код SEQ в этой главе."
+	},
+	"seq_drift_notice": {
+		"en": "Notice: SEQ codes are out of order. Use Renumber SEQ to restore order.",
+		"ru": "Внимание: коды SEQ не по порядку. Нажмите «Перенумеровать SEQ»."
+	},
+	"script_renumber_chapter_btn": {
+		"en": "This Chapter",
+		"ru": "Текущая глава"
+	},
+	"script_renumber_all_btn": {
+		"en": "All Chapters",
+		"ru": "Все главы"
+	},
+	"script_renumbered_chapter": {
+		"en": "Renumbered chapter SEQ codes.",
+		"ru": "Коды SEQ главы перенумерованы."
+	},
+	"script_renumbered_all": {
+		"en": "Renumbered SEQ codes for all chapters.",
+		"ru": "Коды SEQ перенумерованы для всех глав."
 	}
 }

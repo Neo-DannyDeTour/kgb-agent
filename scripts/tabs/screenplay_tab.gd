@@ -62,6 +62,7 @@ var _ai_draft_seq: String = ""
 var _ai_draft_beat: Dictionary = {}
 var _ai_draft_prefix: String = ""
 var _ai_draft_buffer: String = ""
+var _renumber_all_btn: Button = null
 
 @onready var _scope_lbl: Label = $RootVBox/TopBar/TopRow/ScopeLabel
 @onready var _scope_opt: OptionButton = $RootVBox/TopBar/TopRow/ScopeOption
@@ -78,82 +79,37 @@ var _ai_draft_buffer: String = ""
 @onready var _outline_hdr: Label = $RootVBox/MainSplit/OutlinePanel/OutlineVBox/OutlineHeader
 @onready var _search_edit: LineEdit = $RootVBox/MainSplit/OutlinePanel/OutlineVBox/SearchEdit
 @onready var _beat_list: ItemList = $RootVBox/MainSplit/OutlinePanel/OutlineVBox/BeatList
-@onready var _prev_btn: Button = (
-	$RootVBox/MainSplit/OutlinePanel/OutlineVBox/NavBtnRow/PrevBeatBtn
-)
-@onready var _next_btn: Button = (
-	$RootVBox/MainSplit/OutlinePanel/OutlineVBox/NavBtnRow/NextBeatBtn
-)
-@onready var _empty_hint: Label = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/EmptyHintLabel
-)
-@onready var _beat_hdr_row: HBoxContainer = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/BeatHeaderRow
-)
-@onready var _seq_edit: LineEdit = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/BeatHeaderRow/SeqCodeEdit
-)
-@onready var _title_edit: LineEdit = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/BeatHeaderRow/CustomTitleEdit
-)
-@onready var _coord_badge: Label = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/BeatHeaderRow/CoordBadge
-)
-@onready var _jump_btn: Button = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/BeatHeaderRow/JumpTableBtn
-)
-@onready var _tags_badge: Label = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/TagsBadge
-)
-@onready var _fmt_toolbar: HFlowContainer = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FountainToolbar
-)
-@onready var _fmt_scene_btn: Button = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FountainToolbar/FmtSceneBtn
-)
-@onready var _fmt_action_btn: Button = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FountainToolbar/FmtActionBtn
-)
-@onready var _fmt_char_btn: Button = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FountainToolbar/FmtCharBtn
-)
-@onready var _fmt_paren_btn: Button = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FountainToolbar/FmtParenBtn
-)
+@onready var _prev_btn: Button = $RootVBox/MainSplit/OutlinePanel/OutlineVBox/NavBtnRow/PrevBeatBtn
+@onready var _next_btn: Button = $RootVBox/MainSplit/OutlinePanel/OutlineVBox/NavBtnRow/NextBeatBtn
+@onready var _ed_box: Node = $RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox
+@onready var _empty_hint: Label = _ed_box.get_node(^"EmptyHintLabel") as Label
+@onready var _beat_hdr_row: HBoxContainer = _ed_box.get_node(^"BeatHeaderRow") as HBoxContainer
+@onready var _seq_edit: LineEdit = _ed_box.get_node(^"BeatHeaderRow/SeqCodeEdit") as LineEdit
+@onready var _title_edit: LineEdit = _ed_box.get_node(^"BeatHeaderRow/CustomTitleEdit") as LineEdit
+@onready var _coord_badge: Label = _ed_box.get_node(^"BeatHeaderRow/CoordBadge") as Label
+@onready var _jump_btn: Button = _ed_box.get_node(^"BeatHeaderRow/JumpTableBtn") as Button
+@onready var _tags_badge: Label = _ed_box.get_node(^"TagsBadge") as Label
+@onready var _fmt_toolbar: HFlowContainer = _ed_box.get_node(^"FountainToolbar") as HFlowContainer
+@onready var _fmt_scene_btn: Button = _ed_box.get_node(^"FountainToolbar/FmtSceneBtn") as Button
+@onready var _fmt_action_btn: Button = _ed_box.get_node(^"FountainToolbar/FmtActionBtn") as Button
+@onready var _fmt_char_btn: Button = _ed_box.get_node(^"FountainToolbar/FmtCharBtn") as Button
+@onready var _fmt_paren_btn: Button = _ed_box.get_node(^"FountainToolbar/FmtParenBtn") as Button
 @onready var _fmt_dialogue_btn: Button = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FountainToolbar/FmtDialogueBtn
+	_ed_box.get_node(^"FountainToolbar/FmtDialogueBtn") as Button
 )
-@onready var _fmt_trans_btn: Button = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FountainToolbar/FmtTransBtn
-)
-@onready var _fmt_note_btn: Button = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FountainToolbar/FmtNoteBtn
-)
-@onready var _ai_draft_btn: Button = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FountainToolbar/AiDraftBtn
-)
-@onready var _script_edit: TextEdit = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/ScriptEdit
-)
-@onready var _status_lbl: Label = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/StatusLabel
-)
-@onready var _preview_panel: PanelContainer = (
-	$RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel
-)
+@onready var _fmt_trans_btn: Button = _ed_box.get_node(^"FountainToolbar/FmtTransBtn") as Button
+@onready var _fmt_note_btn: Button = _ed_box.get_node(^"FountainToolbar/FmtNoteBtn") as Button
+@onready var _ai_draft_btn: Button = _ed_box.get_node(^"FountainToolbar/AiDraftBtn") as Button
+@onready var _script_edit: TextEdit = _ed_box.get_node(^"ScriptEdit") as TextEdit
+@onready var _status_lbl: Label = _ed_box.get_node(^"StatusLabel") as Label
+@onready var _preview_panel: PanelContainer = $RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel
+@onready var _prev_box: Node = $RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel/PreviewVBox
 @onready var _preview_title_lbl: Label = (
-	$RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel/PreviewVBox/PreviewHeaderRow
-	/PreviewTitleLabel
+	_prev_box.get_node(^"PreviewHeaderRow/PreviewTitleLabel") as Label
 )
-@onready var _mode_beat_btn: Button = (
-	$RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel/PreviewVBox/PreviewHeaderRow/ModeBeatBtn
-)
-@onready var _mode_full_btn: Button = (
-	$RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel/PreviewVBox/PreviewHeaderRow/ModeFullBtn
-)
-@onready var _preview_rich: RichTextLabel = (
-	$RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel/PreviewVBox/PreviewRich
-)
+@onready var _mode_beat_btn: Button = _prev_box.get_node(^"PreviewHeaderRow/ModeBeatBtn") as Button
+@onready var _mode_full_btn: Button = _prev_box.get_node(^"PreviewHeaderRow/ModeFullBtn") as Button
+@onready var _preview_rich: RichTextLabel = _prev_box.get_node(^"PreviewRich") as RichTextLabel
 @onready var _tp_dialog: ConfirmationDialog = $TitlePageDialog
 @onready var _tp_title_edit: LineEdit = $TitlePageDialog/TitleForm/TpTitleEdit
 @onready var _tp_credit_edit: LineEdit = $TitlePageDialog/TitleForm/TpCreditEdit
@@ -227,6 +183,8 @@ func _connect_ui_signals() -> void:
 	_mode_full_btn.pressed.connect(func() -> void: _set_preview_mode(true))
 	_tp_dialog.confirmed.connect(_on_title_page_confirmed)
 	_renumber_dialog.confirmed.connect(_on_renumber_confirmed)
+	_renumber_all_btn = _renumber_dialog.add_button("", false, "renumber_all")
+	_renumber_dialog.custom_action.connect(_on_renumber_custom_action)
 
 ## Connects or disconnects all global [Events] signals symmetrically.
 func _bind_event_signals(do_connect: bool) -> void:
@@ -273,6 +231,9 @@ func _apply_localization() -> void:
 	_tp_dialog.title = Loc.t("script_title_page_btn")
 	_renumber_dialog.title = Loc.t("script_renumber_btn")
 	_renumber_dialog.dialog_text = Loc.t("script_confirm_renumber")
+	_renumber_dialog.ok_button_text = Loc.t("script_renumber_chapter_btn")
+	if _renumber_all_btn != null:
+		_renumber_all_btn.text = Loc.t("script_renumber_all_btn")
 	_populate_scope_options()
 	_rebuild_beat_list(false)
 	_refresh_preview()
@@ -447,13 +408,26 @@ func _commit_cell_field(field_name: String, new_value: String, history_label: St
 		_refresh_current_outline_label()
 	return not saved.is_empty()
 
-## Commits `seq_code` or `custom_title` edits when changed.
+## Commits `seq_code` (with format/duplicate validation and drift notice) or `custom_title`.
 func _commit_seq_edit() -> void:
 	if not _dirty_seq or _loading_ui or _current_beat.is_empty():
 		return
 	_dirty_seq = false
-	var clean_seq: String = _seq_edit.text.strip_edges()
-	_commit_cell_field("seq_code", clean_seq, "Edit SEQ code (%s)" % clean_seq)
+	var ch: Dictionary = _get_chapter_for_beat(_project, _current_beat)
+	var vres: Dictionary = ScreenplayModelCls.validate_seq_code(
+		_seq_edit.text, ch, str(_current_beat.get("coord", ""))
+	)
+	if not bool(vres.get("valid", false)):
+		_loading_ui = true
+		_seq_edit.text = str(_current_beat.get("seq_code", ""))
+		_loading_ui = false
+		_set_status(Loc.t(str(vres.get("error_key", "seq_err_format"))), true)
+		_refresh_preview()
+		return
+	var clean_seq: String = str(vres.get("normalized", ""))
+	var saved: bool = _commit_cell_field("seq_code", clean_seq, "Edit SEQ code (%s)" % clean_seq)
+	if saved and ScreenplayModelCls.detect_seq_drift(ch):
+		_set_status(Loc.t("seq_drift_notice"), false)
 	_refresh_preview()
 func _commit_title_edit() -> void:
 	if not _dirty_title or _loading_ui or _current_beat.is_empty():
@@ -710,16 +684,16 @@ func _get_script_text_from_dict(beat_scripts: Dictionary, key: String) -> String
 		var d: Dictionary = val
 		return str(d.get("fountain", d.get("text", "")))
 	return str(val) if val != null else ""
-func _get_cell_in_project(proj: Dictionary, beat: Dictionary) -> Dictionary:
+func _get_chapter_for_beat(proj: Dictionary, beat: Dictionary) -> Dictionary:
 	var ch_idx: int = ProjectSchemaCls.find_chapter_index(proj, str(beat.get("chapter_id", "")))
 	var chapters_var: Variant = proj.get("chapters")
 	if ch_idx < 0 or not (chapters_var is Array):
 		return {}
 	var chapters: Array = chapters_var
 	var ch_var: Variant = chapters[ch_idx]
-	if not (ch_var is Dictionary):
-		return {}
-	var ch: Dictionary = ch_var
+	return ch_var if ch_var is Dictionary else {}
+func _get_cell_in_project(proj: Dictionary, beat: Dictionary) -> Dictionary:
+	var ch: Dictionary = _get_chapter_for_beat(proj, beat)
 	var mat_var: Variant = ch.get("matrix")
 	if not (mat_var is Dictionary):
 		return {}
@@ -845,7 +819,21 @@ func _on_renumber_confirmed() -> void:
 	ScreenplayModelCls.renumber_chapter_seqs(ch_var)
 	DataStore.save_project(pid, _project, "Renumber chapter SEQ", SOURCE_TAB)
 	_rebuild_beat_list(true)
-	_set_status("Renumbered chapter SEQ codes", false)
+	_set_status(Loc.t("script_renumbered_chapter"), false)
+
+## Handles the project-wide renumber action from the renumber confirmation dialog.
+func _on_renumber_custom_action(action: StringName) -> void:
+	if action != &"renumber_all":
+		return
+	_renumber_dialog.hide()
+	var pid: String = DataStore.active_project_id
+	if pid.is_empty() or _project.is_empty():
+		return
+	_flush_all_dirty()
+	ScreenplayModelCls.renumber_project_seqs(_project)
+	DataStore.save_project(pid, _project, "Renumber all chapters SEQ", SOURCE_TAB)
+	_rebuild_beat_list(true)
+	_set_status(Loc.t("script_renumbered_all"), false)
 
 ## Shows/hides preview pane, filters navigator, or selects a beat.
 func _on_preview_toggled(toggled_on: bool) -> void:

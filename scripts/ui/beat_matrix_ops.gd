@@ -145,7 +145,8 @@ static func get_range_coords(
 static func move_selected_cells_insert(
 	matrix: Dictionary,
 	selected_coords: Array[String],
-	target_coord: String
+	target_coord: String,
+	chapter: Dictionary = {}
 ) -> bool:
 	var counts: Array[int] = ensure_act_slot_counts(matrix)
 	var cols: int = clampi(int(matrix.get("cols_per_act", 3)), 1, 6)
@@ -169,7 +170,25 @@ static func move_selected_cells_insert(
 	matrix["act_slot_counts"] = counts
 	matrix["cells"] = cells
 	_sync_matrix_rows(matrix, counts, cols)
+	if not chapter.is_empty():
+		ScreenplayModelCls.reconcile_chapter_seqs(chapter)
+	else:
+		var inferred_ch: int = _infer_chapter_num_from_cells(cells)
+		ScreenplayModelCls.reconcile_chapter_seqs({"chapter_num": inferred_ch, "matrix": matrix})
 	return true
+
+
+## Infers chapter number (`>= 1`) from existing `seq_code` prefixes when chapter dict is omitted.
+static func _infer_chapter_num_from_cells(cells: Dictionary) -> int:
+	var min_num: int = -1
+	for c_var: Variant in cells.values():
+		if not (c_var is Dictionary):
+			continue
+		var c_dict: Dictionary = c_var
+		var num: int = ScreenplayModelCls.parse_seq_num(str(c_dict.get("seq_code", "")))
+		if num >= 100 and (min_num < 0 or num < min_num):
+			min_num = num
+	return maxi(1, min_num / 100) if min_num >= 100 else 1
 
 
 ## Returns the `cells` dictionary inside `matrix` (or empty dict if missing).

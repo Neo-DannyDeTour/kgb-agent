@@ -160,6 +160,7 @@ static func normalize_project(raw: Dictionary) -> Dictionary:
 		if ch_var is Dictionary:
 			ScreenplayModelCls.ensure_chapter_seq_codes(ch_var, out)
 	_unify_beat_notes_and_scripts(out)
+	prune_orphaned_beat_scripts(out)
 	return out
 
 
@@ -202,6 +203,63 @@ static func next_beat_uid(project: Dictionary) -> String:
 ## Builds the composite dictionary key used in `script.beat_scripts`.
 static func make_script_key(chapter_id: String, beat_uid: String) -> String:
 	return "%s::%s" % [chapter_id, beat_uid]
+
+
+## Deletes any `script.beat_scripts` key not referenced by a filled cell or parked Beat Bank card.
+static func prune_orphaned_beat_scripts(project: Dictionary) -> int:
+	var scr_var: Variant = project.get("script")
+	if not (scr_var is Dictionary):
+		return 0
+	var scr: Dictionary = scr_var
+	var bs_var: Variant = scr.get("beat_scripts")
+	if not (bs_var is Dictionary):
+		return 0
+	var beat_scripts: Dictionary = bs_var
+	if beat_scripts.is_empty():
+		return 0
+	var live_keys: Dictionary = {}
+	var chapters_var: Variant = project.get("chapters")
+	if chapters_var is Array:
+		var chapters: Array = chapters_var
+		for ch_var: Variant in chapters:
+			if ch_var is Dictionary:
+				_collect_chapter_live_script_keys(ch_var, live_keys)
+	var to_erase: Array = []
+	for key_var: Variant in beat_scripts.keys():
+		if not live_keys.has(str(key_var)):
+			to_erase.append(key_var)
+	for key_var: Variant in to_erase:
+		beat_scripts.erase(key_var)
+	return to_erase.size()
+
+
+## Records live `chapter_id::beat_uid` keys from filled matrix cells and Beat Bank cards.
+static func _collect_chapter_live_script_keys(ch: Dictionary, live_keys: Dictionary) -> void:
+	var ch_id: String = str(ch.get("id", "")).strip_edges()
+	if ch_id.is_empty():
+		return
+	var mat_var: Variant = ch.get("matrix")
+	if mat_var is Dictionary:
+		var mat: Dictionary = mat_var
+		var cells_var: Variant = mat.get("cells")
+		if cells_var is Dictionary:
+			var cells: Dictionary = cells_var
+			for coord: String in ScreenplayModelCls.get_sorted_filled_coords(ch):
+				var c_var: Variant = cells.get(coord)
+				if c_var is Dictionary:
+					var c_dict: Dictionary = c_var
+					var b_uid: String = str(c_dict.get("beat_uid", "")).strip_edges()
+					if not b_uid.is_empty():
+						live_keys[make_script_key(ch_id, b_uid)] = true
+	var bank_var: Variant = ch.get("beat_bank")
+	if bank_var is Array:
+		var bank: Array = bank_var
+		for card_var: Variant in bank:
+			if card_var is Dictionary:
+				var card: Dictionary = card_var
+				var b_uid: String = str(card.get("beat_uid", "")).strip_edges()
+				if not b_uid.is_empty():
+					live_keys[make_script_key(ch_id, b_uid)] = true
 
 
 ## Counts total filled beat cells across all chapters in `project`.

@@ -450,6 +450,8 @@ func _append_rolled_to_bank(count: int, clear_unlocked: bool) -> void:
 			"notes": "", "locked": false
 		})
 	_get_active_chapter()["beat_bank"] = next_bank
+	if clear_unlocked:
+		ProjectSchemaCls.prune_orphaned_beat_scripts(_project)
 	_rebuild_bank_ui()
 	_save_active_project(false, "Roll beats" if clear_unlocked else "Add bank beats")
 
@@ -511,6 +513,7 @@ func _on_chapter_selected(index: int) -> void:
 func _on_move_chapter(delta: int) -> void:
 	if BeatSlotDialogCls.move_chapter_in_project(_project, delta):
 		_refresh_chapter_bar()
+		_rebuild_matrix_ui()
 		_save_active_project(false, "Reorder chapters")
 
 ## Deletes active chapter immediately if empty, or asks confirmation if it has beats.
@@ -571,6 +574,7 @@ func _on_clear_matrix_pressed() -> void:
 			if bool(c_d.get("locked", false)):
 				kept[key_var] = c_d
 	_get_active_matrix()["cells"] = kept
+	ProjectSchemaCls.prune_orphaned_beat_scripts(_project)
 	_clear_selection()
 	_rebuild_matrix_ui()
 	_save_active_project(false, "Clear table")
@@ -584,6 +588,7 @@ func _on_clear_bank_pressed() -> void:
 			if bool(card_d.get("locked", false)):
 				kept.append(card_d)
 	_get_active_chapter()["beat_bank"] = kept
+	ProjectSchemaCls.prune_orphaned_beat_scripts(_project)
 	_rebuild_bank_ui()
 	_save_active_project(false, "Clear bank")
 
@@ -591,25 +596,32 @@ func _on_clear_bank_pressed() -> void:
 func _on_cell_edit_requested(coord_key: String) -> void:
 	var c_var: Variant = _get_active_cells().get(coord_key)
 	var cell: Dictionary = c_var if c_var is Dictionary else {}
+	var ch: Dictionary = _get_active_chapter()
 	var seq: String = str(cell.get("seq_code", "")).strip_edges()
 	if seq.is_empty():
-		seq = ScreenplayModelCls.allocate_seq_code_for_coord(_get_active_chapter(), coord_key)
-	_slot_dialog.call(&"open_for_cell", coord_key, cell, seq)
+		seq = ScreenplayModelCls.allocate_seq_code_for_coord(ch, coord_key)
+	_slot_dialog.call(&"open_for_cell", coord_key, cell, seq, ch)
 func _on_slot_dialog_saved(coord_key: String, cell_data: Dictionary) -> void:
 	var cells: Dictionary = _get_active_cells()
+	var ch: Dictionary = _get_active_chapter()
 	var label: String = "Delete beat %s" % _fmt_coord(coord_key)
 	if not BeatMatrixCellCls.is_cell_filled_dict(cell_data):
 		cells.erase(coord_key)
+		ProjectSchemaCls.prune_orphaned_beat_scripts(_project)
 	else:
+		var vres: Dictionary = ScreenplayModelCls.validate_seq_code(
+			str(cell_data.get("seq_code", "")), ch, coord_key
+		)
+		if not bool(vres.get("valid", false)):
+			_status_label.text = Loc.t(str(vres.get("error_key", "seq_err_format")))
+			return
+		var seq: String = str(vres.get("normalized", ""))
+		cell_data["seq_code"] = seq
 		if str(cell_data.get("beat_uid", "")).strip_edges().is_empty():
 			cell_data["beat_uid"] = ProjectSchemaCls.next_beat_uid(_project)
-		var seq: String = str(cell_data.get("seq_code", "")).strip_edges()
-		if seq.is_empty():
-			seq = ScreenplayModelCls.allocate_seq_code_for_coord(_get_active_chapter(), coord_key)
-			cell_data["seq_code"] = seq
 		cells[coord_key] = cell_data
 		var beat_uid: String = str(cell_data.get("beat_uid", "")).strip_edges()
-		var ch_id: String = str(_get_active_chapter().get("id", ""))
+		var ch_id: String = str(ch.get("id", ""))
 		if not ch_id.is_empty() and not beat_uid.is_empty():
 			var scr: Dictionary = _ensure_dict(
 				_project, "script", ProjectSchemaCls.make_default_script(str(_project.get("title", "")))
@@ -619,8 +631,11 @@ func _on_slot_dialog_saved(coord_key: String, cell_data: Dictionary) -> void:
 		label = "Edit beat SEQ. %s" % seq
 	_rebuild_matrix_ui()
 	_save_active_project(false, label)
+	if ScreenplayModelCls.detect_seq_drift(ch):
+		_status_label.text = Loc.t("seq_drift_notice")
 func _on_cell_clear_requested(coord_key: String) -> void:
 	_get_active_cells().erase(coord_key)
+	ProjectSchemaCls.prune_orphaned_beat_scripts(_project)
 	_rebuild_matrix_ui()
 	_save_active_project(false, "Delete beat %s" % _fmt_coord(coord_key))
 
@@ -638,9 +653,11 @@ func _on_bank_card_dropped_on_cell(uid: String, target_coord: String) -> void:
 		_rebuild_bank_ui()
 		_save_active_project(false, "Place beat %s" % _fmt_coord(target_coord))
 
-## Moves or swaps two cells inside the active chapter matrix preserving `beat_uid` & `seq_code`.
+## Moves or swaps two cells inside the active matrix, preserving `beat_uid` and reconciling SEQ.
 func _on_cell_moved_or_swapped(from_coord: String, to_coord: String) -> void:
-	if BeatSlotDialogCls.swap_or_move_cells(_get_active_cells(), from_coord, to_coord):
+	if BeatSlotDialogCls.swap_or_move_cells(
+		_get_active_cells(), from_coord, to_coord, _get_active_chapter()
+	):
 		_rebuild_matrix_ui()
 		_save_active_project(
 			false, "Move beat %s -> %s" % [_fmt_coord(from_coord), _fmt_coord(to_coord)]
@@ -683,7 +700,9 @@ func _on_add_beat_slot_requested(act_idx: int) -> void:
 
 ## Insert-moves multiple selected cells starting at `to_coord` without overwriting beats.
 func _on_multi_cells_dropped(from_coords: Array[String], to_coord: String) -> void:
-	if BeatMatrixOpsCls.move_selected_cells_insert(_get_active_matrix(), from_coords, to_coord):
+	if BeatMatrixOpsCls.move_selected_cells_insert(
+		_get_active_matrix(), from_coords, to_coord, _get_active_chapter()
+	):
 		_clear_selection()
 		_rebuild_matrix_ui()
 		_save_active_project(
@@ -713,22 +732,14 @@ func _drop_on_bank(_at_pos: Vector2, data: Variant) -> void:
 		if not from_coord.is_empty():
 			_on_matrix_cell_returned_to_bank(from_coord)
 
-## Moves a placed matrix cell back to the active chapter's Beat Bank.
+## Moves a placed matrix cell back to the active chapter's Beat Bank preserving `beat_uid`.
 func _on_matrix_cell_returned_to_bank(from_coord: String) -> void:
-	var cells: Dictionary = _get_active_cells()
-	var cell_var: Variant = cells.get(from_coord)
-	if not (cell_var is Dictionary):
-		return
-	var cell: Dictionary = cell_var
-	cells.erase(from_coord)
-	_get_active_bank().append({
-		"uid": _next_bank_uid(), "custom_title": str(cell.get("custom_title", "")).strip_edges(),
-		"beat_ids": BeatMatrixCellCls.extract_beat_ids(cell),
-		"notes": str(cell.get("notes", "")), "locked": bool(cell.get("locked", false))
-	})
-	_rebuild_matrix_ui()
-	_rebuild_bank_ui()
-	_save_active_project(false, "Move beat %s to bank" % _fmt_coord(from_coord))
+	if BeatSlotDialogCls.return_cell_to_bank(
+		_get_active_cells(), _get_active_bank(), from_coord, _next_bank_uid()
+	):
+		_rebuild_matrix_ui()
+		_rebuild_bank_ui()
+		_save_active_project(false, "Move beat %s to bank" % _fmt_coord(from_coord))
 
 ## Handles Beat Bank lock, remove, library inspect, Bible/mission/lore/macro edits.
 func _on_bank_lock_toggled(uid: String, locked: bool) -> void:
@@ -745,6 +756,7 @@ func _on_bank_remove_requested(uid: String) -> void:
 	var idx: int = _find_bank_index(uid)
 	if idx >= 0:
 		_get_active_bank().remove_at(idx)
+		ProjectSchemaCls.prune_orphaned_beat_scripts(_project)
 		_rebuild_bank_ui()
 		_save_active_project(false, "Remove bank beat")
 func _on_inspect_beat_requested(beat_id: int) -> void:
@@ -789,13 +801,11 @@ func _on_start_writing_pressed() -> void:
 	_status_label.text = Loc.t("streaming_lbl")
 	AIBackend.generate_from_edited_prompt(_prompt_edit.text.strip_edges())
 
-## Aborts active AI stream.
+## Aborts active AI stream or copies Narrative Output text to clipboard.
 func _on_stop_pressed() -> void:
 	AIBackend.stop_generation()
 	_stop_btn.disabled = true
 	_status_label.text = Loc.t("status_gen_stopped")
-
-## Copies Narrative Output text to clipboard.
 func _on_copy_pressed() -> void:
 	if _story_text.is_empty():
 		return
@@ -926,7 +936,7 @@ func _on_add_beat_to_studio(beat_id: int) -> void:
 	_save_active_project(false, "Add beat #%d" % clamped)
 	_status_label.text = "#%d %s" % [clamped, DataStore.get_beat_title(clamped)]
 
-## Loads newly activated project from [DataStore] when `project_opened` emits.
+## Loads newly activated project, reloads on external edits, or syncs active chapter.
 func _on_project_opened(project_id: String) -> void:
 	if project_id.is_empty():
 		_reset_empty_workspace()
@@ -936,16 +946,12 @@ func _on_project_opened(project_id: String) -> void:
 			_load_project_into_ui(proj)
 			_switch_stage(0, false)
 	_update_history_buttons()
-
-## Reloads project when another tab (e.g. Script, History, Ref Board) modifies it.
 func _on_project_structure_changed(project_id: String, source_tab: String) -> void:
 	if source_tab == "beat_studio" or project_id != DataStore.active_project_id:
 		return
 	var proj: Dictionary = DataStore.load_project(project_id)
 	if not proj.is_empty():
 		_load_project_into_ui(proj)
-
-## Syncs chapter selection when another tab switches the active chapter.
 func _on_active_chapter_changed(project_id: String, chapter_id: String) -> void:
 	if project_id != DataStore.active_project_id or chapter_id.is_empty():
 		return
@@ -955,8 +961,6 @@ func _on_active_chapter_changed(project_id: String, chapter_id: String) -> void:
 	_project["active_chapter_id"] = chapter_id
 	_refresh_chapter_bar()
 	_load_active_chapter_into_ui()
-
-## Updates Undo/Redo buttons, reloads project/chapter on external signals, handles language.
 func _on_history_changed(_project_id: String) -> void:
 	_update_history_buttons()
 func _on_language_changed(_lang_code: String) -> void:
