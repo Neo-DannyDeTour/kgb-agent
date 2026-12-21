@@ -364,7 +364,7 @@ func get_effective_api_key(provider_id: String) -> String:
 	}
 	return SecretStoreCls.resolve_key(str(keys.get(provider_id, "")), provider_id)
 
-## Sets active provider (`ollama`, `gemini`, `claude`, `openai`, `custom`) and persists settings.
+## Provider, language, and active model helpers.
 func set_provider(new_provider: String) -> void:
 	if new_provider in ["ollama", "gemini", "claude", "openai", "custom"]:
 		provider = new_provider
@@ -487,7 +487,7 @@ func import_custom_clip(source_path: String, beat_id: int) -> String:
 		Events.custom_clip_attached.emit(beat_id, saved_path)
 	return saved_path
 
-## Saves a Beat Studio session dictionary to `user://sessions/<name>.json`.
+## Session persistence helpers (`save_session`, `load_session`, `list_sessions`).
 func save_session(session_name: String, payload: Dictionary) -> String:
 	var safe_name: String = _sanitize_filename(session_name)
 	if safe_name.is_empty():
@@ -600,6 +600,34 @@ func duplicate_project(project_id: String) -> Dictionary:
 		return {}
 	Events.project_created.emit(new_id)
 	return dup
+
+## Exports a normalized project as formatted JSON to `target_path` (or `md_export_dir`).
+func export_project_json(project_id: String, target_path: String = "") -> String:
+	var proj: Dictionary = load_project(project_id)
+	if proj.is_empty():
+		return ""
+	var normalized: Dictionary = ProjectSchemaCls.normalize_project(proj)
+	var dest: String = target_path.strip_edges()
+	if dest.is_empty():
+		dest = str(normalized.get("title", project_id))
+	return export_text_file(dest, "json", JSON.stringify(normalized, "\t"))
+
+## Imports a portable V1/V2 project JSON file into `user://projects/` with a fresh ID.
+func import_project_json(source_path: String) -> Dictionary:
+	var clean_path: String = source_path.strip_edges()
+	if clean_path.is_empty() or not FileAccess.file_exists(clean_path):
+		return {}
+	var raw: Dictionary = _load_json_dict(clean_path)
+	if not ProjectSchemaCls.is_valid_project_dict(raw):
+		return {}
+	var fallback: String = clean_path.get_file().get_basename().strip_edges()
+	var seed_title: String = str(raw.get("title", "")).strip_edges()
+	var new_id: String = _make_unique_project_id(seed_title if not seed_title.is_empty() else fallback)
+	var imported: Dictionary = ProjectSchemaCls.prepare_imported_project(raw, new_id, fallback)
+	if imported.is_empty() or _write_json_file(_get_project_path(new_id), imported) != OK:
+		return {}
+	Events.project_created.emit(new_id)
+	return imported
 
 ## Deletes a project JSON and its history, clears active if matching, and emits signal.
 func delete_project(project_id: String) -> bool:
@@ -738,7 +766,7 @@ func get_framework_subtypes(fw_id: String, lang: String = "") -> Array[Dictionar
 			out.append({"id": item_id, "label": lbl})
 	return out
 
-## Loads a video timeline breakdown, preferring user override in `user://breakdowns/`.
+## Timeline breakdown persistence helpers (`load`, `save`, `reset`, `list`).
 func load_breakdown(video_id: String) -> Dictionary:
 	var user_path: String = "%s/%s.json" % [BREAKDOWNS_DIR, _sanitize_filename(video_id)]
 	if FileAccess.file_exists(user_path):
@@ -755,8 +783,6 @@ func load_breakdown(video_id: String) -> Dictionary:
 		if not builtin_dict.is_empty():
 			return builtin_dict.duplicate(true)
 	return {}
-
-## Saves a custom or edited timeline breakdown to `user://breakdowns/<video_id>.json`.
 func save_breakdown(video_id: String, breakdown: Dictionary) -> String:
 	var safe_id: String = _sanitize_filename(video_id)
 	if safe_id.is_empty():
@@ -770,15 +796,11 @@ func save_breakdown(video_id: String, breakdown: Dictionary) -> String:
 		)
 	data_to_save["updated_at"] = Time.get_datetime_string_from_system()
 	return file_path if _write_json_file(file_path, data_to_save) == OK else ""
-
-## Removes user override for a breakdown and returns the built-in default if one exists.
 func reset_breakdown(video_id: String) -> Dictionary:
 	var user_path: String = "%s/%s.json" % [BREAKDOWNS_DIR, _sanitize_filename(video_id)]
 	if FileAccess.file_exists(user_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(user_path))
 	return load_breakdown(video_id)
-
-## Lists available built-in and custom timeline breakdown IDs.
 func list_breakdowns() -> Array[String]:
 	var ids: Array[String] = []
 	for pair: Array in BUILTIN_BREAKDOWN_FILES:
@@ -809,6 +831,8 @@ func export_text_file(filename: String, ext: String, content: String) -> String:
 ## Exports Markdown text into `md_export_dir` and returns full saved path.
 func export_markdown(filename: String, content: String) -> String:
 	return export_text_file(filename, "md", content)
+func _is_explicit_path(path: String) -> bool:
+	return ProjectSchemaCls.is_explicit_path(path)
 
 ## Exports all breakdowns as a JSONL training dataset in `user://datasets/`.
 func export_breakdowns_jsonl(output_filename: String = "kgb_breakdowns.jsonl") -> Dictionary:

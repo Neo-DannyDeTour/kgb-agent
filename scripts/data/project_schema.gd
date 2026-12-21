@@ -168,6 +168,78 @@ static func create_game_project(
 	}
 
 
+## Validates that a parsed JSON dictionary has valid V1 or V2 project structure.
+static func is_valid_project_dict(raw: Dictionary) -> bool:
+	var has_project_key: bool = false
+	for key: String in ["chapters", "matrix", "bible", "script", "lore", "beat_bank"]:
+		if raw.has(key):
+			has_project_key = true
+			break
+	if raw.is_empty() or not has_project_key:
+		return false
+	if raw.has("chapters"):
+		var chs_var: Variant = raw.get("chapters")
+		var chs: Array = chs_var if chs_var is Array else []
+		if not (chs_var is Array) or chs.is_empty():
+			return false
+		for item: Variant in chs:
+			if not (item is Dictionary):
+				return false
+	for dict_key: String in ["matrix", "bible", "script", "lore"]:
+		if raw.has(dict_key) and not (raw.get(dict_key) is Dictionary):
+			return false
+	return not raw.has("beat_bank") or (raw.get("beat_bank") is Array)
+
+
+## Normalizes a validated imported project dict and stamps fresh ID, title, and timestamps.
+static func prepare_imported_project(
+	raw: Dictionary, new_id: String, fallback_title: String
+) -> Dictionary:
+	var normalized: Dictionary = normalize_project(raw)
+	if normalized.is_empty():
+		return {}
+	var title: String = str(normalized.get("title", "")).strip_edges()
+	if title.is_empty():
+		title = fallback_title.strip_edges()
+	if title.is_empty():
+		title = "Imported Project"
+	var now_str: String = Time.get_datetime_string_from_system()
+	normalized["id"] = new_id
+	normalized["title"] = title
+	if str(normalized.get("created_at", "")).is_empty():
+		normalized["created_at"] = now_str
+	normalized["updated_at"] = now_str
+	normalized["updated_ts"] = Time.get_unix_time_from_system()
+	return normalized
+
+
+## Returns true if `path` is a `user://`, `res://`, Unix/UNC, or Windows absolute path.
+static func is_explicit_path(path: String) -> bool:
+	if path.begins_with("user://") or path.begins_with("res://"):
+		return true
+	if path.begins_with("/") or path.begins_with("\\"):
+		return true
+	if path.length() >= 3 and path[1] == ":" and (path[2] == "/" or path[2] == "\\"):
+		var drive: int = path.unicode_at(0)
+		return (drive >= 65 and drive <= 90) or (drive >= 97 and drive <= 122)
+	return false
+
+
+## Resolves a non-colliding export path in `export_dir`, appending `_2`, `_3` if needed.
+static func resolve_unique_export_path(
+	export_dir: String, safe_name: String, clean_ext: String, allow_overwrite: bool
+) -> String:
+	var candidate: String = export_dir.path_join("%s.%s" % [safe_name, clean_ext])
+	if allow_overwrite or not FileAccess.file_exists(candidate):
+		return candidate
+	var suffix_idx: int = 2
+	candidate = export_dir.path_join("%s_%d.%s" % [safe_name, suffix_idx, clean_ext])
+	while FileAccess.file_exists(candidate):
+		suffix_idx += 1
+		candidate = export_dir.path_join("%s_%d.%s" % [safe_name, suffix_idx, clean_ext])
+	return candidate
+
+
 ## Idempotently migrates V1 projects and normalizes V2 projects with valid defaults and SEQ codes.
 static func normalize_project(raw: Dictionary) -> Dictionary:
 	if raw.is_empty():

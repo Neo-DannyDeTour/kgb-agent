@@ -154,6 +154,7 @@ var _diag_panel: DiagnosticsPanelCls = null
 @onready var _tp_author_edit: LineEdit = $TitlePageDialog/TitleForm/TpAuthorEdit
 @onready var _tp_date_edit: LineEdit = $TitlePageDialog/TitleForm/TpDateEdit
 @onready var _renumber_dialog: ConfirmationDialog = $RenumberConfirmDialog
+@onready var _export_dialog: FileDialog = $ExportFileDialog
 
 ## Disables frame loops, validates node refs, wires signals, and loads the active project.
 func _ready() -> void:
@@ -744,26 +745,53 @@ func _export_script(fmt: String) -> void:
 			if ch_var is Dictionary:
 				var ch_dict: Dictionary = ch_var
 				stem += "_" + str(ch_dict.get("title", "chapter"))
-	var content: String = ""
-	var ext: String = fmt
-	if fmt == "fountain":
-		content = ScreenplayModelCls.export_project_fountain(
-			_project, _scope_chapter_id, DataStore.language
+	var ext: String = "html" if fmt != "fountain" and fmt != "md" else fmt
+	var filter_str: String = (
+		"*.fountain ; Fountain Screenplay" if ext == "fountain"
+		else ("*.md ; Markdown" if ext == "md" else "*.html ; Printable HTML")
+	)
+	_pending_export_ext = ext
+	_pending_export_content = (
+		ScreenplayModelCls.export_project_fountain(_project, _scope_chapter_id, DataStore.language)
+		if ext == "fountain" else (
+			ScreenplayModelCls.export_project_markdown(_project, _scope_chapter_id, DataStore.language)
+			if ext == "md" else ScreenplayModelCls.export_project_printable_html(
+				_project, _scope_chapter_id, DataStore.language
+			)
 		)
-	elif fmt == "md":
-		content = ScreenplayModelCls.export_project_markdown(
-			_project, _scope_chapter_id, DataStore.language
-		)
-	else:
-		ext = "html"
-		content = ScreenplayModelCls.export_project_printable_html(
-			_project, _scope_chapter_id, DataStore.language
-		)
-	var saved_path: String = DataStore.export_text_file(stem, ext, content)
-	if saved_path.is_empty():
-		_set_status("Export failed (.%s)" % ext, true)
-	else:
-		_set_status("Exported: %s" % saved_path, false)
+	)
+	for bad_char: String in ["/", "\\", ":", "*", "?", "\"", "<", ">", "|", ".."]:
+		stem = stem.replace(bad_char, "_")
+	var export_dir: String = DataStore.md_export_dir.strip_edges()
+	if export_dir.is_empty():
+		export_dir = DataStore.Tools.get_default_md_export_dir()
+	if not export_dir.is_empty():
+		DirAccess.make_dir_recursive_absolute(export_dir)
+		if DirAccess.dir_exists_absolute(export_dir):
+			_export_dialog.current_dir = export_dir
+	_export_dialog.title = Loc.t("script_export_dialog_title")
+	_export_dialog.filters = PackedStringArray([filter_str])
+	_export_dialog.current_file = "%s.%s" % ["screenplay" if stem.is_empty() else stem, ext]
+	_export_dialog.popup_centered()
+
+## Writes the queued screenplay export to the path chosen in the native save dialog.
+func _on_export_file_selected(path: String) -> void:
+	var target_path: String = path.strip_edges()
+	var ext: String = _pending_export_ext
+	var content: String = _pending_export_content
+	_on_export_dialog_canceled()
+	if target_path.is_empty() or ext.is_empty():
+		return
+	if not target_path.to_lower().ends_with("." + ext):
+		target_path += "." + ext
+	var saved_path: String = DataStore.export_text_file(target_path, ext, content, true)
+	_set_status(
+		"Export failed (.%s)" % ext if saved_path.is_empty() else "Exported: %s" % saved_path,
+		saved_path.is_empty()
+	)
+func _on_export_dialog_canceled() -> void:
+	_pending_export_ext = ""
+	_pending_export_content = ""
 
 ## Steps selection backward or forward in the filtered navigator list.
 func _step_beat(delta: int) -> void:
