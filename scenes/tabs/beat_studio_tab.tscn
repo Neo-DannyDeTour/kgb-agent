@@ -3,7 +3,7 @@
 [ext_resource type="Script" path="res://scripts/tabs/beat_studio_tab.gd" id="1_script"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_green_normal"]
-bg_color = Color(0.117647, 0.494118, 0.270588, 1)
+bg_color = Color(0.082353, 0.368627, 0.203922, 1)
 border_width_left = 1
 border_width_top = 1
 border_width_right = 1
@@ -19,7 +19,7 @@ content_margin_right = 16.0
 content_margin_bottom = 8.0
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_green_hover"]
-bg_color = Color(0.145098, 0.6, 0.329412, 1)
+bg_color = Color(0.098039, 0.458824, 0.25098, 1)
 border_width_left = 1
 border_width_top = 1
 border_width_right = 1

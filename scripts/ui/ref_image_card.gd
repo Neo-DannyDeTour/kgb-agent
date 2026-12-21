@@ -35,8 +35,8 @@ const HANDLE_SIZE: float = 16.0
 ## Normal crimson background (`#B91C1C`) for destructive delete buttons.
 const DELETE_BG: Color = Color(0.725490, 0.109804, 0.109804, 1.0)
 
-## Hover crimson background (`#EF4444`) for destructive delete buttons.
-const DELETE_HOVER: Color = Color(0.937255, 0.266667, 0.266667, 1.0)
+## Hover crimson background (`#DC2626`) for destructive delete buttons.
+const DELETE_HOVER: Color = Color(0.862745, 0.149020, 0.149020, 1.0)
 
 ## Pressed crimson background (`#991B1B`) for destructive delete buttons.
 const DELETE_PRESSED: Color = Color(0.600000, 0.105882, 0.105882, 1.0)

@@ -533,7 +533,7 @@ static func _style_fountain_line(
 	if trimmed.to_upper().begins_with("SEQ."):
 		return "[b][color=#F59E0B]%s[/color][/b]" % safe_trim
 	if trimmed.begins_with("=") and not trimmed.begins_with("==="):
-		return "[i][color=#6B7280]%s[/color][/i]" % safe_trim
+		return "[i][color=#858E9D]%s[/color][/i]" % safe_trim
 	if _is_scene_heading(trimmed):
 		return "[b][color=#60A5FA]%s[/color][/b]" % safe_trim
 	if trimmed.begins_with(">") and trimmed.ends_with("<") and trimmed.length() > 2:

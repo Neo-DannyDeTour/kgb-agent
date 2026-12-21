@@ -688,7 +688,7 @@ func _style_crimson_button(btn: Button) -> void:
 		Color(0.72549, 0.109804, 0.109804, 1.0), Color(0.862745, 0.14902, 0.14902, 1.0), 4, 5, 1
 	)
 	var h_box: StyleBoxFlat = ThemeBuilder.make_flat_box(
-		Color(0.937255, 0.266667, 0.266667, 1.0), Color(0.972549, 0.443137, 0.443137, 1.0), 4, 5, 1
+		Color(0.862745, 0.149020, 0.149020, 1.0), Color(0.972549, 0.443137, 0.443137, 1.0), 4, 5, 1
 	)
 	var p_box: StyleBoxFlat = ThemeBuilder.make_flat_box(
 		Color(0.6, 0.105882, 0.105882, 1.0), Color(0.72549, 0.109804, 0.109804, 1.0), 4, 5, 1

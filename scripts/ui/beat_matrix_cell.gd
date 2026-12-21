@@ -41,8 +41,8 @@ const BeatMatrixOpsCls = preload("res://scripts/ui/beat_matrix_ops.gd")
 ## Highlight border color for multi-selected cells (bright cyan).
 const SELECT_BORDER_COLOR: Color = Color(0.22, 0.78, 0.96, 1.0)
 
-## Highlight background color for multi-selected cells.
-const SELECT_BG_COLOR: Color = Color(0.11, 0.19, 0.28, 1.0)
+## Highlight background color for multi-selected cells (`#14263B`).
+const SELECT_BG_COLOR: Color = Color(0.078431, 0.149020, 0.231373, 1.0)
 
 ## Canonical coordinate key (`a{act}_r{row}_c{col}`).
 var coord_key: String = ""
@@ -391,7 +391,7 @@ func _ensure_ui_built() -> void:
 		Color(0.72549, 0.109804, 0.109804, 1.0), Color(0.862745, 0.14902, 0.14902, 1.0), 4, 5, 2
 	))
 	_clear_btn.add_theme_stylebox_override(&"hover", ThemeBuilder.make_flat_box(
-		Color(0.937255, 0.266667, 0.266667, 1.0), Color(0.972549, 0.443137, 0.443137, 1.0), 4, 5, 2
+		Color(0.862745, 0.149020, 0.149020, 1.0), Color(0.972549, 0.443137, 0.443137, 1.0), 4, 5, 2
 	))
 	_clear_btn.add_theme_stylebox_override(&"pressed", ThemeBuilder.make_flat_box(
 		Color(0.6, 0.105882, 0.105882, 1.0), Color(0.72549, 0.109804, 0.109804, 1.0), 4, 5, 2

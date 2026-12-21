@@ -17,6 +17,7 @@ const ASYNC_TIMEOUT_SEC: float = 35.0
 ## Target installed Ollama model for live streaming and eviction test.
 const TEST_OLLAMA_MODEL: String = "qwen2.5-coder:1.5b-base"
 const V2ChecksCls = preload("res://tests/smoke_v2_checks.gd")
+const ThemeContrastCls = preload("res://tests/smoke_theme_contrast.gd")
 
 ## Current async test phase.
 var _phase: Phase = Phase.INIT
@@ -137,6 +138,7 @@ func _run_sync_tests() -> void:
 	_test_session_and_markdown_export()
 	_test_projects_crud_and_gdd_export()
 	_test_jsonl_export()
+	ThemeContrastCls.run_all(_check)
 	V2ChecksCls.run_all(root, _data_store, _ai_backend, _check)
 
 
