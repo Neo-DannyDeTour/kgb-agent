@@ -179,6 +179,10 @@ custom_minimum_size = Vector2(220, 0)
 layout_mode = 2
 placeholder_text = "Search..."
 
+[node name="ImportProjectBtn" type="Button" parent="MainSplit/RecentProjectsPanel/RecentVBox/RecentHeaderRow"]
+layout_mode = 2
+text = "Import Project"
+
 [node name="EmptyHintLabel" type="Label" parent="MainSplit/RecentProjectsPanel/RecentVBox"]
 visible = false
 layout_mode = 2
@@ -199,3 +203,21 @@ theme_override_constants/separation = 8
 [node name="DeleteConfirmDialog" type="ConfirmationDialog" parent="."]
 initial_position = 2
 size = Vector2i(380, 120)
+
+[node name="ImportProjectDialog" type="FileDialog" parent="."]
+title = "Import Project JSON"
+initial_position = 2
+size = Vector2i(720, 480)
+ok_button_text = "Import"
+file_mode = 0
+access = 2
+use_native_dialog = true
+
+[node name="ExportFileDialog" type="FileDialog" parent="."]
+title = "Export File"
+initial_position = 2
+size = Vector2i(720, 480)
+ok_button_text = "Save"
+file_mode = 4
+access = 2
+use_native_dialog = true

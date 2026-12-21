@@ -66,6 +66,7 @@ static func run_all(
 	_test_propp_v21(data_store, check_fn)
 	_test_all_breakdowns_v21(data_store, check_fn)
 	_test_gemini_and_tabs_v21(check_fn)
+	_test_project_json_and_export_safety(data_store, check_fn)
 	_test_scene_invariants_v21(root, check_fn)
 
 
@@ -259,22 +260,37 @@ static func _test_screenplay_model(check_fn: Callable) -> void:
 	var p_chs: Array = proj["chapters"]
 	p_chs[0] = ch
 	var scr: Dictionary = proj["script"]
+	var tp: Dictionary = scr["title_page"]
+	tp["credit"] = "Written by"
+	tp["author"] = "A. Writer"
 	var bs: Dictionary = scr["beat_scripts"]
 	bs["ch_1::b_1"] = sample_fountain
 	var f_out: String = ScreenplayModelCls.export_project_fountain(proj, "", "en")
 	var m_out: String = ScreenplayModelCls.export_project_markdown(proj, "", "en")
 	var h_out: String = ScreenplayModelCls.export_project_printable_html(proj, "", "en")
 	check_fn.call(
-		f_out.contains("Title: Docks Game") and f_out.contains("SEQ. 0110 — First"),
-		"export_project_fountain writes title page and SEQ heading"
+		f_out.contains("Title: Docks Game") and f_out.contains("Credit: Written by")
+		and f_out.contains("Author: A. Writer") and f_out.contains("# Chapter 1 - Docks")
+		and f_out.contains("SEQ. 0110 — First") and f_out.contains("INT. DOCK - NIGHT")
+		and f_out.contains("BELLA") and f_out.contains("(quietly)")
+		and f_out.contains("Keep moving [[note [x]]].") and f_out.contains("> CUT TO:"),
+		"export_project_fountain writes title page, chapter, SEQ, scene, dialogue, and transition"
 	)
 	check_fn.call(
-		m_out.contains("# Docks Game") and m_out.contains("```fountain"),
-		"export_project_markdown writes header and fountain block"
+		m_out.contains("# Docks Game") and m_out.contains("_Written by A. Writer_")
+		and m_out.contains("## Chapter 1 - Docks") and m_out.contains("### SEQ. 0110 — First")
+		and m_out.contains("```fountain") and m_out.contains("INT. DOCK - NIGHT")
+		and m_out.contains("BELLA") and m_out.contains("```\n"),
+		"export_project_markdown writes title, author, chapter, SEQ heading, and fountain fence"
 	)
 	check_fn.call(
-		h_out.contains("Courier New") and h_out.contains("seq-heading"),
-		"export_project_printable_html writes Courier New printable HTML"
+		h_out.contains("<!DOCTYPE html>") and h_out.contains("@page { size: letter;")
+		and h_out.contains("Courier New") and h_out.contains("class=\"title-page\"")
+		and h_out.contains("<h2 class=\"chapter\">Chapter 1 - Docks</h2>")
+		and h_out.contains("seq-heading") and h_out.contains("scene-heading")
+		and h_out.contains("class=\"character\"") and h_out.contains("class=\"parenthetical\"")
+		and h_out.contains("class=\"dialogue\"") and h_out.contains("class=\"transition\""),
+		"export_project_printable_html writes printable US Letter Courier HTML with scene classes"
 	)
 
 
@@ -630,8 +646,163 @@ static func _test_gemini_and_tabs_v21(check_fn: Callable) -> void:
 	check_fn.call(tabs_ok, "MainController.TAB_HISTORY == 7 and TAB_SETTINGS == 8")
 
 
-## Verifies v2.1 scene node invariants for Ref Board, Beat Studio, and Screenplay tabs.
+## Verifies portable project JSON export/re-import, malformed JSON rejection, and overwrite safety.
+static func _test_project_json_and_export_safety(data_store: Node, check_fn: Callable) -> void:
+	var created_v: Variant = data_store.call(
+		&"create_project", "Portable Slice", 3, 3, 4, "Escape the harbor", "Chapter 1 - Pier"
+	)
+	var created: Dictionary = created_v if created_v is Dictionary else {}
+	var orig_id: String = str(created.get("id", ""))
+	if not orig_id.is_empty():
+		var bible: Dictionary = created["bible"]
+		bible["protagonist"] = "Inspector Volkov"
+		var chs: Array = created["chapters"]
+		var ch0: Dictionary = chs[0]
+		var mat: Dictionary = ch0["matrix"]
+		var cells: Dictionary = mat["cells"]
+		cells["a0_r0_c0"] = {
+			"beat_uid": "b_port_1", "seq_code": "0100", "custom_title": "Fog Horn",
+			"beat_ids": [4], "notes": "INT. PIER - NIGHT\nFog rolls in.", "locked": false
+		}
+		data_store.call(&"save_project", orig_id, created)
+
+	var exp_path: String = ProjectSettings.globalize_path(
+		"user://exports/__smoke_portable_roundtrip.json"
+	)
+	var written_path: String = str(data_store.call(&"export_project_json", orig_id, exp_path))
+	check_fn.call(
+		written_path == exp_path and FileAccess.file_exists(exp_path),
+		"DataStore.export_project_json writes formatted JSON to explicit path"
+	)
+	var imp_v: Variant = data_store.call(&"import_project_json", exp_path)
+	var imp: Dictionary = imp_v if imp_v is Dictionary else {}
+	var imp_id: String = str(imp.get("id", ""))
+	var imp_bible_v: Variant = imp.get("bible")
+	var imp_bible: Dictionary = imp_bible_v if imp_bible_v is Dictionary else {}
+	var imp_scr_v: Variant = imp.get("script")
+	var imp_scr: Dictionary = imp_scr_v if imp_scr_v is Dictionary else {}
+	var imp_bs_v: Variant = imp_scr.get("beat_scripts")
+	var imp_bs: Dictionary = imp_bs_v if imp_bs_v is Dictionary else {}
+	check_fn.call(
+		not imp_id.is_empty() and imp_id != orig_id
+		and str(imp.get("title", "")) == "Portable Slice"
+		and int(imp.get("schema_version", 0)) == 2
+		and str(imp_bible.get("protagonist", "")) == "Inspector Volkov"
+		and str(imp_bs.get("ch_1::b_port_1", "")).contains("Fog rolls in."),
+		"DataStore.import_project_json round-trips V2 project with fresh ID and preserved data"
+	)
+	if not orig_id.is_empty():
+		data_store.call(&"delete_project", orig_id)
+	if not imp_id.is_empty():
+		data_store.call(&"delete_project", imp_id)
+	if FileAccess.file_exists(exp_path):
+		DirAccess.remove_absolute(exp_path)
+
+	var v1_path: String = ProjectSettings.globalize_path("user://exports/__smoke_v1_import.json")
+	var v1_file: FileAccess = FileAccess.open(v1_path, FileAccess.WRITE)
+	if v1_file != null:
+		v1_file.store_string(JSON.stringify({
+			"id": "legacy_v1_id", "title": "Legacy V1 Harbor", "premise": "Old schema",
+			"matrix": {"act_count": 3, "cols_per_act": 3, "rows": 4, "cells": {}},
+			"lore": {"world": "Coastal town", "story_mission": "Find beacon"}
+		}))
+		v1_file.close()
+	var imp_v1_v: Variant = data_store.call(&"import_project_json", v1_path)
+	var imp_v1: Dictionary = imp_v1_v if imp_v1_v is Dictionary else {}
+	var imp_v1_id: String = str(imp_v1.get("id", ""))
+	check_fn.call(
+		not imp_v1_id.is_empty() and imp_v1_id != "legacy_v1_id"
+		and int(imp_v1.get("schema_version", 0)) == 2
+		and str(imp_v1.get("title", "")) == "Legacy V1 Harbor",
+		"DataStore.import_project_json normalizes V1 project JSON to V2 with fresh ID"
+	)
+	if not imp_v1_id.is_empty():
+		data_store.call(&"delete_project", imp_v1_id)
+	if FileAccess.file_exists(v1_path):
+		DirAccess.remove_absolute(v1_path)
+
+	var before_list_v: Variant = data_store.call(&"list_projects")
+	var before_count: int = (before_list_v as Array).size() if before_list_v is Array else 0
+	var bad_cases: Array[Array] = [
+		["__smoke_bad_syntax.json", "{not valid json"],
+		["__smoke_bad_obj.json", "{\"foo\": \"bar\"}"],
+		["__smoke_bad_arr.json", "[1, 2, 3]"],
+		["__smoke_bad_chs.json", "{\"title\": \"Bad\", \"chapters\": \"oops\"}"]
+	]
+	var all_rejected: bool = true
+	for pair: Array in bad_cases:
+		var bp: String = ProjectSettings.globalize_path("user://exports/" + str(pair[0]))
+		var bf: FileAccess = FileAccess.open(bp, FileAccess.WRITE)
+		if bf != null:
+			bf.store_string(str(pair[1]))
+			bf.close()
+		var bad_res_v: Variant = data_store.call(&"import_project_json", bp)
+		var bad_res: Dictionary = bad_res_v if bad_res_v is Dictionary else {}
+		if not bad_res.is_empty():
+			all_rejected = false
+		if FileAccess.file_exists(bp):
+			DirAccess.remove_absolute(bp)
+	var missing_v: Variant = data_store.call(
+		&"import_project_json", ProjectSettings.globalize_path("user://exports/__nonexistent.json")
+	)
+	if missing_v is Dictionary and not (missing_v as Dictionary).is_empty():
+		all_rejected = false
+	var after_list_v: Variant = data_store.call(&"list_projects")
+	var after_count: int = (after_list_v as Array).size() if after_list_v is Array else 0
+	check_fn.call(
+		all_rejected and before_count == after_count,
+		"DataStore.import_project_json rejects malformed/non-project JSON without side effects"
+	)
+
+	var p1: String = str(data_store.call(&"export_text_file", "__smoke_overwrite_guard", "md", "v1"))
+	var p2: String = str(data_store.call(&"export_text_file", "__smoke_overwrite_guard", "md", "v2"))
+	var p1_txt: String = FileAccess.get_file_as_string(p1) if FileAccess.file_exists(p1) else ""
+	var p2_txt: String = FileAccess.get_file_as_string(p2) if FileAccess.file_exists(p2) else ""
+	check_fn.call(
+		not p1.is_empty() and not p2.is_empty() and p1 != p2
+		and p2.ends_with("_2.md") and p1_txt == "v1" and p2_txt == "v2",
+		"DataStore.export_text_file appends _2 suffix on stem collision without overwriting"
+	)
+	var p1_over: String = str(data_store.call(&"export_text_file", p1, "md", "v1_explicit"))
+	check_fn.call(
+		p1_over == p1 and FileAccess.get_file_as_string(p1) == "v1_explicit",
+		"DataStore.export_text_file writes directly to explicit target path"
+	)
+	check_fn.call(
+		bool(data_store.call(&"_is_explicit_path", "C:\\Exports\\test.md"))
+		and bool(data_store.call(&"_is_explicit_path", "D:/Exports/test.md"))
+		and bool(data_store.call(&"_is_explicit_path", "/tmp/test.md"))
+		and bool(data_store.call(&"_is_explicit_path", "user://exports/test.md"))
+		and not bool(data_store.call(&"_is_explicit_path", "plain_stem.md")),
+		"DataStore._is_explicit_path recognizes Windows, Unix, and user:// paths"
+	)
+	for tmp_p: String in [p1, p2]:
+		if not tmp_p.is_empty() and FileAccess.file_exists(tmp_p):
+			DirAccess.remove_absolute(tmp_p)
+
+
+## Verifies v2.1 scene node invariants for Projects, Ref Board, Beat Studio, and Screenplay tabs.
 static func _test_scene_invariants_v21(root: Node, check_fn: Callable) -> void:
+	var pr_res: Resource = ResourceLoader.load("res://scenes/tabs/projects_tab.tscn")
+	if pr_res is PackedScene:
+		var pr_packed: PackedScene = pr_res
+		var pr: Node = pr_packed.instantiate()
+		root.add_child(pr)
+		var imp_dlg: FileDialog = pr.find_child("ImportProjectDialog", true, false) as FileDialog
+		var exp_dlg: FileDialog = pr.find_child("ExportFileDialog", true, false) as FileDialog
+		var imp_btn: Node = pr.find_child("ImportProjectBtn", true, false)
+		check_fn.call(
+			imp_btn != null and imp_dlg != null and exp_dlg != null
+			and imp_dlg.use_native_dialog and exp_dlg.use_native_dialog
+			and imp_dlg.access == FileDialog.ACCESS_FILESYSTEM
+			and exp_dlg.access == FileDialog.ACCESS_FILESYSTEM,
+			"projects_tab.tscn has ImportProjectBtn and native filesystem FileDialogs"
+		)
+		root.remove_child(pr)
+		pr.free()
+	else:
+		check_fn.call(false, "projects_tab.tscn failed to load")
+
 	var rb_res: Resource = ResourceLoader.load("res://scenes/tabs/ref_board_tab.tscn")
 	if rb_res is PackedScene:
 		var rb_packed: PackedScene = rb_res
@@ -668,11 +839,14 @@ static func _test_scene_invariants_v21(root: Node, check_fn: Callable) -> void:
 		var sc_packed: PackedScene = sc_res
 		var sc: Node = sc_packed.instantiate()
 		root.add_child(sc)
+		var sc_exp_dlg: FileDialog = sc.find_child("ExportFileDialog", true, false) as FileDialog
 		check_fn.call(
 			sc.find_child("NotesEdit", true, false) == null
 			and sc.find_child("CreditEdit", true, false) != null
-			and sc.find_child("AuthorEdit", true, false) != null,
-			"screenplay_tab.tscn has no NotesEdit and has CreditEdit/AuthorEdit"
+			and sc.find_child("AuthorEdit", true, false) != null
+			and sc_exp_dlg != null and sc_exp_dlg.use_native_dialog
+			and sc_exp_dlg.access == FileDialog.ACCESS_FILESYSTEM,
+			"screenplay_tab.tscn has CreditEdit/AuthorEdit, no NotesEdit, and native ExportFileDialog"
 		)
 		root.remove_child(sc)
 		sc.free()

@@ -353,3 +353,12 @@ size_flags_horizontal = 3
 title = "Renumber SEQ"
 initial_position = 2
 size = Vector2i(420, 120)
+
+[node name="ExportFileDialog" type="FileDialog" parent="."]
+title = "Export Screenplay"
+initial_position = 2
+size = Vector2i(720, 480)
+ok_button_text = "Save"
+file_mode = 4
+access = 2
+use_native_dialog = true

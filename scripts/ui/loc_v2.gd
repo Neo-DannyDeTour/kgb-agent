@@ -193,5 +193,45 @@ const STRINGS_V2: Dictionary = {
 	"propp_insert_base_fmt": {
 		"en": "Insert Base %s",
 		"ru": "Вставить базовый %s"
+	},
+	"import_project_btn": {
+		"en": "Import Project",
+		"ru": "Импорт проекта"
+	},
+	"export_project_json_btn": {
+		"en": "Export JSON",
+		"ru": "Экспорт JSON"
+	},
+	"import_project_title": {
+		"en": "Import Project JSON",
+		"ru": "Импорт проекта JSON"
+	},
+	"export_project_json_title": {
+		"en": "Export Project JSON",
+		"ru": "Экспорт проекта JSON"
+	},
+	"export_gdd_title": {
+		"en": "Export 1-Page GDD",
+		"ru": "Экспорт 1-стр. GDD"
+	},
+	"status_exported_json": {
+		"en": "Exported project JSON: %s",
+		"ru": "Проект экспортирован в JSON: %s"
+	},
+	"status_imported_project": {
+		"en": "Imported project: %s",
+		"ru": "Импортирован проект: %s"
+	},
+	"status_import_project_err": {
+		"en": "Failed to import project JSON (invalid or unreadable file).",
+		"ru": "Не удалось импортировать проект JSON (неверный или нечитаемый файл)."
+	},
+	"status_export_failed": {
+		"en": "Export failed.",
+		"ru": "Ошибка экспорта."
+	},
+	"script_export_dialog_title": {
+		"en": "Export Screenplay",
+		"ru": "Экспорт сценария"
 	}
 }

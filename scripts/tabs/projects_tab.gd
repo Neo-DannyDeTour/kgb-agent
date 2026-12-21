@@ -8,6 +8,11 @@ const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 ## Project ID queued for deletion confirmation.
 var _pending_delete_id: String = ""
 
+## Pending export mode (`"json"` or `"gdd"`), project ID, and prepared text payload.
+var _pending_export_mode: String = ""
+var _pending_export_project_id: String = ""
+var _pending_export_content: String = ""
+
 ## Left card header label.
 @onready var _new_header: Label = $MainSplit/NewProjectPanel/NewVBox/NewProjectHeader
 
@@ -44,6 +49,9 @@ var _pending_delete_id: String = ""
 @onready var _search_edit: LineEdit = (
 	$MainSplit/RecentProjectsPanel/RecentVBox/RecentHeaderRow/SearchEdit
 )
+@onready var _import_btn: Button = (
+	$MainSplit/RecentProjectsPanel/RecentVBox/RecentHeaderRow/ImportProjectBtn
+)
 
 ## Empty list guidance label and projects card container.
 @onready var _empty_hint: Label = $MainSplit/RecentProjectsPanel/RecentVBox/EmptyHintLabel
@@ -54,6 +62,10 @@ var _pending_delete_id: String = ""
 ## Confirmation dialog guarding project deletion.
 @onready var _delete_dialog: ConfirmationDialog = $DeleteConfirmDialog
 
+## OS-native file dialogs for importing project JSON and exporting JSON/Markdown files.
+@onready var _import_dialog: FileDialog = $ImportProjectDialog
+@onready var _export_dialog: FileDialog = $ExportFileDialog
+
 
 ## Connects UI and global Events signals, applies localization, and populates projects list.
 func _ready() -> void:
@@ -63,7 +75,12 @@ func _ready() -> void:
 
 	_create_open_btn.pressed.connect(_on_create_open_pressed)
 	_search_edit.text_changed.connect(_on_search_changed)
+	_import_btn.pressed.connect(_on_import_project_pressed)
 	_delete_dialog.confirmed.connect(_on_delete_confirmed)
+	_import_dialog.filters = PackedStringArray(["*.json ; Project JSON"])
+	_import_dialog.file_selected.connect(_on_import_file_selected)
+	_export_dialog.file_selected.connect(_on_export_file_selected)
+	_export_dialog.canceled.connect(_on_export_dialog_canceled)
 
 	Events.project_created.connect(_on_projects_changed)
 	Events.project_opened.connect(_on_projects_changed)
@@ -100,6 +117,9 @@ func _verify_invariants() -> void:
 	assert(_create_open_btn != null)
 	assert(_projects_list != null)
 	assert(_delete_dialog != null)
+	assert(_import_btn != null)
+	assert(_import_dialog != null)
+	assert(_export_dialog != null)
 
 
 ## Applies localized EN/RU labels and placeholders across the Projects tab.
@@ -117,8 +137,11 @@ func _apply_localization() -> void:
 	_create_open_btn.text = Loc.t("create_open_project_btn")
 	_recent_header.text = Loc.t("recent_projects_hdr")
 	_search_edit.placeholder_text = Loc.t("search_placeholder")
+	_import_btn.text = Loc.t("import_project_btn")
 	_empty_hint.text = Loc.t("no_projects_hint")
 	_delete_dialog.title = Loc.t("delete_btn")
+	_import_dialog.title = Loc.t("import_project_title")
+	_export_dialog.title = Loc.t("export_project_json_title")
 
 
 ## Rebuilds the Recent Projects card list filtered by the search query.
@@ -219,6 +242,11 @@ func _build_project_card(proj: Dictionary) -> PanelContainer:
 	dup_btn.pressed.connect(_on_duplicate_project_pressed.bind(proj_id))
 	btn_row.add_child(dup_btn)
 
+	var export_json_btn: Button = Button.new()
+	export_json_btn.text = Loc.t("export_project_json_btn")
+	export_json_btn.pressed.connect(_on_export_json_pressed.bind(proj_id))
+	btn_row.add_child(export_json_btn)
+
 	var export_btn: Button = Button.new()
 	export_btn.text = Loc.t("export_gdd_btn")
 	export_btn.pressed.connect(_on_export_gdd_pressed.bind(proj_id))
@@ -272,17 +300,122 @@ func _on_duplicate_project_pressed(proj_id: String) -> void:
 	_refresh_projects_list()
 
 
-## Exports an existing project as a One-Page GDD Markdown file.
+## Opens the OS-native dialog to import a portable project `.json` file.
+func _on_import_project_pressed() -> void:
+	_prepare_dialog_dir(_import_dialog)
+	_import_dialog.popup_centered()
+
+
+## Imports the chosen project JSON file and updates status feedback.
+func _on_import_file_selected(path: String) -> void:
+	var imported: Dictionary = DataStore.import_project_json(path)
+	if imported.is_empty():
+		_status_label.text = Loc.t("status_import_project_err")
+		return
+	var title: String = str(imported.get("title", ""))
+	_status_label.text = _format_status("status_imported_project", title)
+	_refresh_projects_list()
+
+
+## Prompts an OS-native save dialog to export a project as portable JSON.
+func _on_export_json_pressed(proj_id: String) -> void:
+	var proj: Dictionary = DataStore.load_project(proj_id)
+	if proj.is_empty():
+		return
+	_pending_export_mode = "json"
+	_pending_export_project_id = proj_id
+	_pending_export_content = ""
+	var stem: String = _sanitize_export_stem(str(proj.get("title", "")), proj_id)
+	_export_dialog.title = Loc.t("export_project_json_title")
+	_export_dialog.filters = PackedStringArray(["*.json ; Project JSON"])
+	_prepare_dialog_dir(_export_dialog)
+	_export_dialog.current_file = "%s.json" % stem
+	_export_dialog.popup_centered()
+
+
+## Prompts an OS-native save dialog to export a project as a One-Page GDD Markdown file.
 func _on_export_gdd_pressed(proj_id: String) -> void:
 	var proj: Dictionary = DataStore.load_project(proj_id)
 	if proj.is_empty():
 		return
-	var md_text: String = DataStore.Tools.format_one_page_gdd_markdown(proj, DataStore.language)
-	var stem: String = "%s_one_page_gdd" % str(proj.get("title", proj_id))
-	var out_path: String = DataStore.export_markdown(stem, md_text)
-	if not out_path.is_empty():
-		var fmt: String = Loc.t("status_exported_md")
-		_status_label.text = fmt % out_path if fmt.contains("%s") else "%s: %s" % [fmt, out_path]
+	_pending_export_mode = "gdd"
+	_pending_export_project_id = proj_id
+	_pending_export_content = DataStore.Tools.format_one_page_gdd_markdown(
+		proj, DataStore.language
+	)
+	var stem: String = "%s_one_page_gdd" % _sanitize_export_stem(
+		str(proj.get("title", "")), proj_id
+	)
+	_export_dialog.title = Loc.t("export_gdd_title")
+	_export_dialog.filters = PackedStringArray(["*.md ; Markdown"])
+	_prepare_dialog_dir(_export_dialog)
+	_export_dialog.current_file = "%s.md" % stem
+	_export_dialog.popup_centered()
+
+
+## Writes the queued JSON or Markdown export to the path selected in the native save dialog.
+func _on_export_file_selected(path: String) -> void:
+	var target_path: String = path.strip_edges()
+	var mode: String = _pending_export_mode
+	var proj_id: String = _pending_export_project_id
+	var content: String = _pending_export_content
+	_clear_pending_export()
+	if target_path.is_empty() or mode.is_empty():
+		return
+	if mode == "json":
+		if not target_path.to_lower().ends_with(".json"):
+			target_path += ".json"
+		var out_json: String = DataStore.export_project_json(proj_id, target_path)
+		if out_json.is_empty():
+			_status_label.text = Loc.t("status_export_failed")
+			return
+		_status_label.text = _format_status("status_exported_json", out_json)
+		return
+	if mode == "gdd":
+		if not target_path.to_lower().ends_with(".md"):
+			target_path += ".md"
+		var out_md: String = DataStore.export_text_file(target_path, "md", content, true)
+		if out_md.is_empty():
+			_status_label.text = Loc.t("status_export_failed")
+			return
+		_status_label.text = _format_status("status_exported_md", out_md)
+
+
+## Clears pending export state quietly when the user cancels the save dialog.
+func _on_export_dialog_canceled() -> void:
+	_clear_pending_export()
+
+
+## Resets pending export state variables.
+func _clear_pending_export() -> void:
+	_pending_export_mode = ""
+	_pending_export_project_id = ""
+	_pending_export_content = ""
+
+
+## Points a file dialog at `DataStore.md_export_dir` if available.
+func _prepare_dialog_dir(dlg: FileDialog) -> void:
+	var export_dir: String = DataStore.md_export_dir.strip_edges()
+	if export_dir.is_empty():
+		export_dir = DataStore.Tools.get_default_md_export_dir()
+	if not export_dir.is_empty():
+		DirAccess.make_dir_recursive_absolute(export_dir)
+		if DirAccess.dir_exists_absolute(export_dir):
+			dlg.current_dir = export_dir
+
+
+## Sanitizes a suggested filename stem for native save dialogs.
+func _sanitize_export_stem(raw: String, fallback: String) -> String:
+	var out: String = raw.strip_edges()
+	for bad_char: String in ["/", "\\", ":", "*", "?", "\"", "<", ">", "|", ".."]:
+		out = out.replace(bad_char, "_")
+	return out if not out.is_empty() else fallback
+
+
+## Formats a localized status string with a single `%s` argument.
+func _format_status(loc_key: String, value: String) -> String:
+	var fmt: String = Loc.t(loc_key)
+	return fmt % value if fmt.contains("%s") else "%s: %s" % [fmt, value]
 
 
 ## Prompts confirmation before deleting a project.

@@ -2,66 +2,40 @@
 class_name ScreenplayTab
 extends MarginContainer
 
-## Tab index for Beat Studio inside [MainController].
+## Tab index, source ID, and Tab-cycle format stages for [ScreenplayTab].
 const TAB_BEAT_STUDIO: int = 1
-
-## Source identifier passed to [method DataStore.save_project] to prevent self-reload loops.
 const SOURCE_TAB: String = "screenplay"
-
-## Format cycle identifiers triggered by pressing Tab inside the screenplay editor.
 const FMT_ACTION: int = 0
 const FMT_CHARACTER: int = 1
 const FMT_DIALOGUE: int = 2
 const FMT_PAREN: int = 3
 const FMT_TRANSITION: int = 4
 const FMT_SCENE: int = 5
-
-## Number of distinct format stages when cycling with Tab.
 const FMT_COUNT: int = 6
-
-## Preloaded [ProjectSchema] helper for chapter lookup and composite script keys.
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
-
-## Preloaded [ScreenplayModel] helper for SEQ codes, Fountain BBCode, and exporters.
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
-
-## Method name on [AIBackend] used to stream a drafted Fountain scene for a beat.
 const METHOD_AI_DRAFT: StringName = &"draft_screenplay_beat"
 
-## Currently loaded V2 project dictionary.
+## Active project, chapter scope, beat navigator, editor dirty state, and export/AI state.
 var _project: Dictionary = {}
-
-## Active chapter filter ID (`""` means all chapters in the game project).
 var _scope_chapter_id: String = ""
-
-## Filtered ordered beat entries currently displayed in the navigator list.
 var _filtered_beats: Array[Dictionary] = []
-
-## Currently selected beat entry dictionary (empty if none selected).
 var _current_beat: Dictionary = {}
-
-## True while populating UI controls programmatically to suppress dirty flags.
 var _loading_ui: bool = false
-
-## True when preview pane renders the full scoped script instead of the current beat.
 var _preview_full_mode: bool = false
-
-## Dirty flags tracking pending edits for the currently selected beat.
 var _dirty_seq: bool = false
 var _dirty_title: bool = false
 var _dirty_script: bool = false
-
-## Line format cycle state for Tab key inside the screenplay editor.
 var _last_cycled_line: int = -1
 var _last_cycled_stage: int = -1
-
-## Guard state ensuring unrelated AI streams never overwrite screenplay content.
 var _ai_draft_active: bool = false
 var _ai_draft_key: String = ""
 var _ai_draft_seq: String = ""
 var _ai_draft_beat: Dictionary = {}
 var _ai_draft_prefix: String = ""
 var _ai_draft_buffer: String = ""
+var _pending_export_ext: String = ""
+var _pending_export_content: String = ""
 
 @onready var _scope_lbl: Label = $RootVBox/TopBar/TopRow/ScopeLabel
 @onready var _scope_opt: OptionButton = $RootVBox/TopBar/TopRow/ScopeOption
@@ -78,12 +52,8 @@ var _ai_draft_buffer: String = ""
 @onready var _outline_hdr: Label = $RootVBox/MainSplit/OutlinePanel/OutlineVBox/OutlineHeader
 @onready var _search_edit: LineEdit = $RootVBox/MainSplit/OutlinePanel/OutlineVBox/SearchEdit
 @onready var _beat_list: ItemList = $RootVBox/MainSplit/OutlinePanel/OutlineVBox/BeatList
-@onready var _prev_btn: Button = (
-	$RootVBox/MainSplit/OutlinePanel/OutlineVBox/NavBtnRow/PrevBeatBtn
-)
-@onready var _next_btn: Button = (
-	$RootVBox/MainSplit/OutlinePanel/OutlineVBox/NavBtnRow/NextBeatBtn
-)
+@onready var _prev_btn: Button = $RootVBox/MainSplit/OutlinePanel/OutlineVBox/NavBtnRow/PrevBeatBtn
+@onready var _next_btn: Button = $RootVBox/MainSplit/OutlinePanel/OutlineVBox/NavBtnRow/NextBeatBtn
 @onready var _empty_hint: Label = (
 	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/EmptyHintLabel
 )
@@ -138,9 +108,7 @@ var _ai_draft_buffer: String = ""
 @onready var _status_lbl: Label = (
 	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/StatusLabel
 )
-@onready var _preview_panel: PanelContainer = (
-	$RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel
-)
+@onready var _preview_panel: PanelContainer = $RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel
 @onready var _preview_title_lbl: Label = (
 	$RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel/PreviewVBox/PreviewHeaderRow
 	/PreviewTitleLabel
@@ -160,6 +128,7 @@ var _ai_draft_buffer: String = ""
 @onready var _tp_author_edit: LineEdit = $TitlePageDialog/TitleForm/TpAuthorEdit
 @onready var _tp_date_edit: LineEdit = $TitlePageDialog/TitleForm/TpDateEdit
 @onready var _renumber_dialog: ConfirmationDialog = $RenumberConfirmDialog
+@onready var _export_dialog: FileDialog = $ExportFileDialog
 
 ## Disables frame loops, validates node refs, wires signals, and loads the active project.
 func _ready() -> void:
@@ -187,6 +156,7 @@ func _verify_invariants() -> void:
 	assert(_ai_draft_btn != null and _script_edit != null and _status_lbl != null)
 	assert(_preview_panel != null and _mode_beat_btn != null and _mode_full_btn != null)
 	assert(_preview_rich != null and _tp_dialog != null and _renumber_dialog != null)
+	assert(_export_dialog != null)
 
 ## Connects local UI widget signals to private handlers.
 func _connect_ui_signals() -> void:
@@ -227,6 +197,8 @@ func _connect_ui_signals() -> void:
 	_mode_full_btn.pressed.connect(func() -> void: _set_preview_mode(true))
 	_tp_dialog.confirmed.connect(_on_title_page_confirmed)
 	_renumber_dialog.confirmed.connect(_on_renumber_confirmed)
+	_export_dialog.file_selected.connect(_on_export_file_selected)
+	_export_dialog.canceled.connect(_on_export_dialog_canceled)
 
 ## Connects or disconnects all global [Events] signals symmetrically.
 func _bind_event_signals(do_connect: bool) -> void:
@@ -609,7 +581,7 @@ func _strip_fountain_markers(line: String) -> String:
 		text = text.substr(0, text.length() - 4).strip_edges()
 	return text
 
-## Exports the current scoped project as `.fountain`, `.md`, or printable `.html`.
+## Prompts a native save dialog to export the scoped project as `.fountain`, `.md`, or `.html`.
 func _export_script(fmt: String) -> void:
 	if _project.is_empty():
 		return
@@ -624,26 +596,53 @@ func _export_script(fmt: String) -> void:
 			if ch_var is Dictionary:
 				var ch_dict: Dictionary = ch_var
 				stem += "_" + str(ch_dict.get("title", "chapter"))
-	var content: String = ""
-	var ext: String = fmt
-	if fmt == "fountain":
-		content = ScreenplayModelCls.export_project_fountain(
-			_project, _scope_chapter_id, DataStore.language
+	var ext: String = "html" if fmt != "fountain" and fmt != "md" else fmt
+	var filter_str: String = (
+		"*.fountain ; Fountain Screenplay" if ext == "fountain"
+		else ("*.md ; Markdown" if ext == "md" else "*.html ; Printable HTML")
+	)
+	_pending_export_ext = ext
+	_pending_export_content = (
+		ScreenplayModelCls.export_project_fountain(_project, _scope_chapter_id, DataStore.language)
+		if ext == "fountain" else (
+			ScreenplayModelCls.export_project_markdown(_project, _scope_chapter_id, DataStore.language)
+			if ext == "md" else ScreenplayModelCls.export_project_printable_html(
+				_project, _scope_chapter_id, DataStore.language
+			)
 		)
-	elif fmt == "md":
-		content = ScreenplayModelCls.export_project_markdown(
-			_project, _scope_chapter_id, DataStore.language
-		)
-	else:
-		ext = "html"
-		content = ScreenplayModelCls.export_project_printable_html(
-			_project, _scope_chapter_id, DataStore.language
-		)
-	var saved_path: String = DataStore.export_text_file(stem, ext, content)
-	if saved_path.is_empty():
-		_set_status("Export failed (.%s)" % ext, true)
-	else:
-		_set_status("Exported: %s" % saved_path, false)
+	)
+	for bad_char: String in ["/", "\\", ":", "*", "?", "\"", "<", ">", "|", ".."]:
+		stem = stem.replace(bad_char, "_")
+	var export_dir: String = DataStore.md_export_dir.strip_edges()
+	if export_dir.is_empty():
+		export_dir = DataStore.Tools.get_default_md_export_dir()
+	if not export_dir.is_empty():
+		DirAccess.make_dir_recursive_absolute(export_dir)
+		if DirAccess.dir_exists_absolute(export_dir):
+			_export_dialog.current_dir = export_dir
+	_export_dialog.title = Loc.t("script_export_dialog_title")
+	_export_dialog.filters = PackedStringArray([filter_str])
+	_export_dialog.current_file = "%s.%s" % ["screenplay" if stem.is_empty() else stem, ext]
+	_export_dialog.popup_centered()
+
+## Writes the queued screenplay export to the path chosen in the native save dialog.
+func _on_export_file_selected(path: String) -> void:
+	var target_path: String = path.strip_edges()
+	var ext: String = _pending_export_ext
+	var content: String = _pending_export_content
+	_on_export_dialog_canceled()
+	if target_path.is_empty() or ext.is_empty():
+		return
+	if not target_path.to_lower().ends_with("." + ext):
+		target_path += "." + ext
+	var saved_path: String = DataStore.export_text_file(target_path, ext, content, true)
+	_set_status(
+		"Export failed (.%s)" % ext if saved_path.is_empty() else "Exported: %s" % saved_path,
+		saved_path.is_empty()
+	)
+func _on_export_dialog_canceled() -> void:
+	_pending_export_ext = ""
+	_pending_export_content = ""
 
 ## Steps selection backward or forward in the filtered navigator list.
 func _step_beat(delta: int) -> void:
