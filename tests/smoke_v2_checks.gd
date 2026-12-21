@@ -678,3 +678,93 @@ static func _test_scene_invariants_v21(root: Node, check_fn: Callable) -> void:
 		sc.free()
 	else:
 		check_fn.call(false, "screenplay_tab.tscn failed to load")
+
+
+## Verifies DataStore filename sanitization and directory containment against traversal inputs.
+static func run_datastore_sanitization_checks(
+	data_store: Node,
+	check_fn: Callable,
+	remove_fn: Callable
+) -> void:
+	var md_dir: String = str(data_store.get(&"md_export_dir")).strip_edges()
+	var res_dir: String = ProjectSettings.globalize_path(md_dir).simplify_path().trim_suffix("/")
+	var probe_abs: String = "/tmp/probe.txt"
+	var probe_existed: bool = FileAccess.file_exists(probe_abs)
+	var p1: String = str(data_store.call(&"export_text_file", probe_abs, "fountain", "test"))
+	var g1: String = ProjectSettings.globalize_path(p1).simplify_path()
+	check_fn.call(
+		not p1.is_empty() and g1.get_base_dir().trim_suffix("/") == res_dir
+		and p1.ends_with(".fountain") and FileAccess.file_exists(p1)
+		and (probe_existed or not FileAccess.file_exists(probe_abs)),
+		"export_text_file confines leading '/' input inside md_export_dir with .fountain"
+	)
+	remove_fn.call(p1)
+
+	var cfg_before: String = FileAccess.get_file_as_string("user://settings.cfg")
+	var p2: String = str(data_store.call(&"export_text_file", "user://settings.cfg", "md", "test"))
+	var g2: String = ProjectSettings.globalize_path(p2).simplify_path()
+	var cfg_after: String = FileAccess.get_file_as_string("user://settings.cfg")
+	check_fn.call(
+		not p2.is_empty() and g2.get_base_dir().trim_suffix("/") == res_dir
+		and p2.ends_with(".md") and FileAccess.file_exists(p2) and cfg_before == cfg_after,
+		"export_text_file confines 'user://' input inside md_export_dir without touching settings"
+	)
+	remove_fn.call(p2)
+
+	var probe_md: String = "/tmp/probe"
+	var probe_md_existed: bool = FileAccess.file_exists(probe_md)
+	var p3: String = str(data_store.call(&"export_markdown", probe_md, "test"))
+	var g3: String = ProjectSettings.globalize_path(p3).simplify_path()
+	check_fn.call(
+		not p3.is_empty() and g3.get_base_dir().trim_suffix("/") == res_dir
+		and p3.ends_with(".md") and FileAccess.file_exists(p3)
+		and (probe_md_existed or not FileAccess.file_exists(probe_md)),
+		"export_markdown confines leading '/' input inside md_export_dir with .md"
+	)
+	remove_fn.call(p3)
+
+	var p4: String = str(data_store.call(&"export_text_file", "../../outside", "md", "test"))
+	var g4: String = ProjectSettings.globalize_path(p4).simplify_path()
+	check_fn.call(
+		not p4.is_empty() and g4.get_base_dir().trim_suffix("/") == res_dir
+		and not g4.get_file().contains("..") and FileAccess.file_exists(p4),
+		"export_text_file neutralizes '..' traversal inside md_export_dir"
+	)
+	remove_fn.call(p4)
+
+	for dot_name: String in [".", "..", ".\n."]:
+		var pd: String = str(data_store.call(&"export_markdown", dot_name, "dot_test"))
+		var gd: String = ProjectSettings.globalize_path(pd).simplify_path()
+		check_fn.call(
+			not pd.is_empty() and gd.get_base_dir().trim_suffix("/") == res_dir
+			and gd.get_file().begins_with("export_") and pd.ends_with(".md")
+			and FileAccess.file_exists(pd),
+			"export_markdown replaces dot-only/control stem with safe export_*.md"
+		)
+		remove_fn.call(pd)
+
+	var ploc: String = str(data_store.call(&"export_markdown", "Проект 1\t\nТест", "loc_test"))
+	var gloc: String = ProjectSettings.globalize_path(ploc).simplify_path()
+	check_fn.call(
+		not ploc.is_empty() and gloc.get_base_dir().trim_suffix("/") == res_dir
+		and gloc.get_file() == "Проект 1Тест.md" and FileAccess.file_exists(ploc),
+		"export_markdown preserves spaces and non-ASCII while stripping control chars"
+	)
+	remove_fn.call(ploc)
+
+	var leak_user: String = "user://exports/__smoke_leak_probe.json"
+	var leak_abs: String = ProjectSettings.globalize_path(leak_user)
+	var lf: FileAccess = FileAccess.open(leak_user, FileAccess.WRITE)
+	if lf != null:
+		lf.store_string("{\"title\":\"leaked\",\"context\":\"leaked\"}")
+		lf.close()
+	for bad_id: String in [
+		"/etc/passwd", "user://settings.cfg", "../settings", ".", "..", leak_user, leak_abs
+	]:
+		var lp_var: Variant = data_store.call(&"load_project", bad_id)
+		var lp: Dictionary = lp_var if lp_var is Dictionary else {}
+		check_fn.call(lp.is_empty(), "load_project rejects traversal/dot-only id: %s" % bad_id)
+		var ls_var: Variant = data_store.call(&"load_session", bad_id)
+		var ls: Dictionary = ls_var if ls_var is Dictionary else {}
+		check_fn.call(ls.is_empty(), "load_session rejects traversal/dot-only name: %s" % bad_id)
+	remove_fn.call(leak_user)
