@@ -3,12 +3,7 @@ extends SceneTree
 
 ## Test phases executed sequentially across process frames.
 enum Phase {
-	INIT,
-	OLLAMA_TAGS,
-	OLLAMA_STREAM,
-	OLLAMA_EVICT,
-	OLLAMA_PS_CHECK,
-	DONE
+	INIT, HARDWARE_PROBE, OLLAMA_TAGS, OLLAMA_STREAM, OLLAMA_EVICT, OLLAMA_PS_CHECK, DONE
 }
 
 ## Timeout in seconds for async Ollama steps.
@@ -18,44 +13,24 @@ const ASYNC_TIMEOUT_SEC: float = 35.0
 const TEST_OLLAMA_MODEL: String = "qwen2.5-coder:1.5b-base"
 const V2ChecksCls = preload("res://tests/smoke_v2_checks.gd")
 
-## Current async test phase.
+## Async test phase state, counters, and streaming buffers.
 var _phase: Phase = Phase.INIT
-
-## Elapsed seconds in current async phase.
 var _phase_elapsed: float = 0.0
-
-## Number of failed assertions recorded.
 var _failures: int = 0
-
-## Number of passed assertions recorded.
 var _passes: int = 0
-
-## Number of streamed tokens received from Ollama during chat test.
 var _stream_token_count: int = 0
-
-## Accumulated response text during Ollama chat test.
 var _stream_response_text: String = ""
-
-## Saved user provider to restore after test finishes.
 var _saved_provider: String = "ollama"
-
-## Saved user Ollama model to restore after test finishes.
 var _saved_ollama_model: String = "qwen2.5:7b"
 
-## Reference to Events autoload node.
+## Autoload references and async probe handles.
 var _events: Node = null
-
-## Reference to DataStore autoload node.
 var _data_store: Node = null
-
-## Reference to DataStore.Tools inner GDScript class.
 var _tools_script: GDScript = null
-
-## Reference to AIBackend autoload node.
 var _ai_backend: Node = null
-
-## One-shot HTTPRequest to verify Ollama `/api/ps` after `keep_alive: 0` eviction.
 var _ps_http: HTTPRequest = null
+var _main_thread_id: int = 0
+var _hw_probe_tab: Control = null
 
 
 ## Initializes autoload references; tests start on first `_process` after autoload `_ready()`.
@@ -89,7 +64,7 @@ func _process(delta: float) -> bool:
 			_saved_provider = str(_data_store.get(&"provider"))
 			_saved_ollama_model = str(_data_store.get(&"ollama_model"))
 			_run_sync_tests()
-			_start_ollama_tags_test()
+			_start_hardware_probe_test()
 		else:
 			_finish_and_quit()
 		return false
@@ -108,6 +83,8 @@ func _process(delta: float) -> bool:
 
 ## Disconnects signal handlers when SceneTree finalizes.
 func _finalize() -> void:
+	V2ChecksCls.cleanup_hardware_probe_tab(_ai_backend, _hw_probe_tab, _on_hardware_probe_ready)
+	_hw_probe_tab = null
 	if _events == null:
 		return
 	if _events.is_connected(&"ollama_status_changed", _on_ollama_status_changed):
@@ -125,6 +102,7 @@ func _finalize() -> void:
 ## Runs synchronous checks covering FFmpeg, DataStore JSONs, tools, and exports.
 func _run_sync_tests() -> void:
 	print("=== KGB Agent Smoke Test ===")
+	V2ChecksCls.test_ai_settings_hidden_startup(root, _ai_backend, _check)
 	_test_ffmpeg_extension()
 	_test_data_store_integrity()
 	_test_beat_roller()
@@ -809,6 +787,31 @@ func _test_jsonl_export() -> void:
 				break
 		_check(parsed_ok, "Every JSONL line parses as a valid JSON object (%d lines)" % lines.size())
 		_remove_user_file(out_path)
+
+
+## Starts async hardware probe verification triggered by AISettingsTab becoming visible.
+func _start_hardware_probe_test() -> void:
+	_phase = Phase.HARDWARE_PROBE
+	_phase_elapsed = 0.0
+	_main_thread_id = OS.get_thread_caller_id()
+	_hw_probe_tab = V2ChecksCls.start_hardware_probe_tab(
+		root, _ai_backend, _on_hardware_probe_ready
+	)
+	if _hw_probe_tab == null and not (_ai_backend.get(&"ollama") is Node):
+		_fail("AIBackend.ollama missing for async hardware probe test")
+		_start_ollama_tags_test()
+
+
+## Verifies async hardware probe delivers snapshot on main thread and populates caches.
+func _on_hardware_probe_ready(snapshot: Dictionary) -> void:
+	if _phase != Phase.HARDWARE_PROBE:
+		return
+	V2ChecksCls.cleanup_hardware_probe_tab(_ai_backend, null, _on_hardware_probe_ready)
+	V2ChecksCls.verify_hardware_probe_ready(
+		root, _ai_backend, _hw_probe_tab, snapshot, _main_thread_id, _check
+	)
+	_hw_probe_tab = null
+	_start_ollama_tags_test()
 
 
 ## Starts live Ollama `/api/tags` probe.
