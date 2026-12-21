@@ -31,6 +31,10 @@ const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
 
 ## Method name on [AIBackend] used to stream a drafted Fountain scene for a beat.
 const METHOD_AI_DRAFT: StringName = &"draft_screenplay_beat"
+const _OL_PATH: String = "RootVBox/MainSplit/OutlinePanel/OutlineVBox/"
+const _ED_PATH: String = "RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/"
+const _TB_PATH: String = _ED_PATH + "FountainToolbar/"
+const _PR_PATH: String = "RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel/PreviewVBox/"
 
 ## Debounce and batch flush intervals (seconds) for preview, search, and AI streaming.
 const PREVIEW_DEBOUNCE_SEC: float = 0.15
@@ -60,6 +64,7 @@ var _last_cycled_stage: int = -1
 
 ## AI draft streaming state and child one-shot debounce/flush timers.
 var _ai_draft_active: bool = false
+var _ai_draft_mode: String = "replace"
 var _ai_draft_key: String = ""
 var _ai_draft_seq: String = ""
 var _ai_draft_beat: Dictionary = {}
@@ -255,6 +260,7 @@ func _apply_localization() -> void:
 	_author_edit.placeholder_text = Loc.t("script_author_ph")
 	_jump_btn.text = Loc.t("script_jump_table_btn")
 	_ai_draft_btn.text = "Stop AI" if _ai_draft_active else Loc.t("script_ai_draft_btn")
+	_populate_draft_mode_options()
 	_preview_title_lbl.text = Loc.t("script_preview_btn")
 	_mode_beat_btn.text = Loc.t("script_current_beat_btn")
 	_mode_full_btn.text = Loc.t("script_full_script_btn")
@@ -398,6 +404,8 @@ func _load_beat_into_editor(beat: Dictionary) -> void:
 	var skey: String = _get_beat_key(beat)
 	var body: String = _get_script_text_from_dict(_get_beat_scripts_dict(), skey)
 	_script_edit.text = body
+	if _ai_draft_mode_opt.item_count > 0:
+		_ai_draft_mode_opt.select(0)
 	_loading_ui = false
 	_refresh_preview()
 
@@ -938,6 +946,39 @@ func _on_jump_to_table_pressed() -> void:
 	Events.active_chapter_changed.emit(pid, ch_id)
 	Events.switch_main_tab.emit(TAB_BEAT_STUDIO)
 
+## Populates the compact Replace / Append selector while preserving the current choice.
+func _populate_draft_mode_options() -> void:
+	var prev_mode: String = _get_selected_draft_mode()
+	_ai_draft_mode_opt.clear()
+	_ai_draft_mode_opt.add_item(Loc.t("script_ai_mode_replace"))
+	_ai_draft_mode_opt.set_item_metadata(0, "replace")
+	_ai_draft_mode_opt.add_item(Loc.t("script_ai_mode_append"))
+	_ai_draft_mode_opt.set_item_metadata(1, "append")
+	_ai_draft_mode_opt.select(1 if prev_mode == "append" else 0)
+
+## Returns the currently selected AI draft mode (`"replace"` or `"append"`).
+func _get_selected_draft_mode() -> String:
+	var idx: int = _ai_draft_mode_opt.selected
+	if idx >= 0 and idx < _ai_draft_mode_opt.item_count:
+		return str(_ai_draft_mode_opt.get_item_metadata(idx))
+	return "replace"
+
+## Assembles streamed AI output according to active Replace or Append draft mode.
+func _assemble_draft_output(final_trim: bool) -> String:
+	var buf: String = _ai_draft_buffer.strip_edges() if final_trim else _ai_draft_buffer
+	if _ai_draft_mode == "append" and not _ai_draft_prefix.is_empty():
+		return _ai_draft_prefix if (final_trim and buf.is_empty()) else _ai_draft_prefix + "\n\n" + buf
+	return buf
+
+## Restores `_ai_draft_prefix` when a Replace-mode draft is cancelled or errors mid-stream.
+func _restore_replace_prefix_if_active() -> void:
+	if _ai_draft_mode == "replace" and _get_beat_key(_current_beat) == _ai_draft_key:
+		_loading_ui = true
+		_script_edit.text = _ai_draft_prefix
+		_loading_ui = false
+		_dirty_script = false
+		_refresh_preview()
+
 ## Starts or stops streaming an AI-drafted Fountain scene for the currently selected beat.
 func _on_ai_draft_pressed() -> void:
 	if _ai_draft_active:
@@ -946,6 +987,7 @@ func _on_ai_draft_pressed() -> void:
 		_ai_draft_active = false
 		_ai_editor_initialized = false
 		_ai_draft_btn.text = Loc.t("script_ai_draft_btn")
+		_restore_replace_prefix_if_active()
 		_set_status("AI draft cancelled", false)
 		_refresh_preview()
 		return
@@ -956,6 +998,7 @@ func _on_ai_draft_pressed() -> void:
 		return
 	_flush_all_dirty()
 	_ai_draft_active = true
+	_ai_draft_mode = _get_selected_draft_mode()
 	_ai_draft_key = _get_beat_key(_current_beat)
 	_ai_draft_seq = str(_current_beat.get("seq_code", ""))
 	_ai_draft_beat = _current_beat.duplicate(true)
@@ -986,9 +1029,12 @@ func _on_ai_draft_pressed() -> void:
 				ch_propp = p_v
 			craft_lens_id = str(ch_d.get("craft_lens_id", "none"))
 			include_examples = bool(ch_d.get("include_beat_examples", false))
+	var ch_ctx: Dictionary = ScreenplayModelCls.build_chapter_draft_context(
+		_project, _current_beat, _ai_draft_mode
+	)
 	AIBackend.call(
 		METHOD_AI_DRAFT, _current_beat, ch_title, bible, _ai_draft_prefix,
-		DataStore.language, ch_propp, craft_lens_id, include_examples
+		DataStore.language, ch_propp, craft_lens_id, include_examples, ch_ctx
 	)
 
 ## Reloads project/chapter or toggles language on global events.
@@ -1050,10 +1096,9 @@ func _on_generation_finished(_full_response: String) -> void:
 	_ai_draft_active = false
 	_ai_editor_initialized = false
 	_ai_draft_btn.text = Loc.t("script_ai_draft_btn")
-	var combined: String = (
-		_ai_draft_prefix + "\n\n" + _ai_draft_buffer.strip_edges()
-		if not _ai_draft_prefix.is_empty() else _ai_draft_buffer.strip_edges()
-	)
+	if _ai_draft_buffer.is_empty() and not full_response.is_empty():
+		_ai_draft_buffer = full_response
+	var combined: String = _assemble_draft_output(true)
 	var beat_scripts: Dictionary = _ensure_beat_scripts_dict()
 	beat_scripts[_ai_draft_key] = combined
 	var draft_cell: Dictionary = _get_cell_in_project(_project, _ai_draft_beat)
@@ -1079,6 +1124,7 @@ func _on_generation_error(error_message: String) -> void:
 	_ai_draft_active = false
 	_ai_editor_initialized = false
 	_ai_draft_btn.text = Loc.t("script_ai_draft_btn")
+	_restore_replace_prefix_if_active()
 	_set_status(Loc.t("ai_draft_error_fmt") % error_message, true, true)
 
 
@@ -1109,4 +1155,3 @@ func _on_renumber_custom_action(action: StringName) -> void:
 	DataStore.save_project(pid, _project, "Renumber all chapters SEQ", SOURCE_TAB)
 	_rebuild_beat_list(true)
 	_set_status(Loc.t("script_renumbered_all"), false)
-

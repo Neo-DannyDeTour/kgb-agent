@@ -33,6 +33,7 @@ var _chapter_dialog_mode: String = ""
 var _suppress_matrix_spin: bool = false
 var _suppress_chapter_sel: bool = false
 var _suppress_self_project_open: bool = false
+var _owns_ai_stream: bool = false
 var _backtracking_checks: Array[CheckBox] = []
 var _selected_coords: Array[String] = []
 var _selected_coord_set: Dictionary = {}
@@ -982,6 +983,7 @@ func _on_start_writing_pressed() -> void:
 
 ## Aborts active AI stream or copies Narrative Output text to clipboard.
 func _on_stop_pressed() -> void:
+	_owns_ai_stream = false
 	AIBackend.stop_generation()
 	_stop_btn.disabled = true
 	_status_label.text = Loc.t("status_gen_stopped")
@@ -993,6 +995,7 @@ func _on_copy_pressed() -> void:
 	_status_label.text = _fmt_loc(
 		"status_copied_fmt", _story_text.length(), "Copied %d characters." % _story_text.length()
 	)
+## Saves current chapter snapshot to legacy `user://sessions/`.
 func _on_save_session_pressed() -> void:
 	var s_name: String = _session_name_edit.text.strip_edges()
 	if s_name.is_empty():
@@ -1014,6 +1017,7 @@ func _on_save_session_pressed() -> void:
 	if not saved_path.is_empty():
 		_status_label.text = saved_path
 		_refresh_session_dropdown()
+## Loads selected legacy saved session into the active chapter.
 func _on_load_session_pressed() -> void:
 	if _load_session_option.disabled or _load_session_option.selected < 0:
 		return
@@ -1027,6 +1031,7 @@ func _on_load_session_pressed() -> void:
 	)
 	_apply_bible_to_ui()
 	_load_active_chapter_into_ui()
+## Exports active chapter beat sequence and treatment as Markdown.
 func _on_export_md_pressed() -> void:
 	var stem: String = _session_name_edit.text.strip_edges()
 	if stem.is_empty():
@@ -1040,6 +1045,7 @@ func _on_export_md_pressed() -> void:
 		_status_label.text = _fmt_loc(
 			"status_exported_md", out_path, "Exported Markdown: %s" % out_path
 		)
+## Exports full V2 project as a structured One-Page GDD Markdown file.
 func _on_export_one_page_gdd_pressed() -> void:
 	_sync_text_fields_to_project()
 	var title: String = str(_project.get("title", "")).strip_edges()
@@ -1053,16 +1059,23 @@ func _on_export_one_page_gdd_pressed() -> void:
 		_status_label.text = _fmt_loc(
 			"status_exported_md", out_path, "Exported Markdown: %s" % out_path
 		)
-
 ## Handles AI streaming start, token, completion, error, and metrics updates.
-func _on_generation_started(_mode: String) -> void:
+func _on_generation_started(mode: String) -> void:
+	_owns_ai_stream = (mode == "story" or mode == "pitch")
+	if not _owns_ai_stream:
+		return
 	_stop_btn.disabled = false
 	_open_settings_btn.visible = false
 	_metrics_label.text = Loc.t("streaming_lbl")
 func _on_token_received(token: String) -> void:
+	if not _owns_ai_stream:
+		return
 	_story_text += token
 	_story_output.add_text(token)
 func _on_generation_finished(full_response: String) -> void:
+	if not _owns_ai_stream:
+		return
+	_owns_ai_stream = false
 	_stop_btn.disabled = true
 	_open_settings_btn.visible = false
 	if _story_text.is_empty():
@@ -1072,12 +1085,17 @@ func _on_generation_finished(full_response: String) -> void:
 	_status_label.text = Loc.t("status_gen_done")
 	_save_active_project(false, "AI story generation")
 func _on_generation_error(error_message: String) -> void:
+	if not _owns_ai_stream:
+		return
+	_owns_ai_stream = false
 	_stop_btn.disabled = true
 	_status_label.text = Loc.t("ai_error_fmt") % error_message
 	_open_settings_btn.visible = true
 func _on_prompt_warning(warning_message: String) -> void:
 	_status_label.text = "Warning: %s" % warning_message
 func _on_stream_metrics_updated(tokens_per_sec: float, total_tokens: int) -> void:
+	if not _owns_ai_stream:
+		return
 	_metrics_label.text = "%.1f tok/s | %d tokens" % [tokens_per_sec, total_tokens]
 
 ## Stores structured Propp formula on active chapter, adds ordered Bank cards, and saves.

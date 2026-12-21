@@ -68,6 +68,8 @@ const STRINGS_V2: Dictionary = {
 	"script_export_html": {"en": "Export HTML/PDF", "ru": "Экспорт HTML/PDF"},
 	"script_comments_lbl": {"en": "Beat Notes & Comments", "ru": "Заметки и комментарии"},
 	"script_ai_draft_btn": {"en": "AI Draft Scene", "ru": "Черновик ИИ"},
+	"script_ai_mode_replace": {"en": "Replace", "ru": "Заменить"},
+	"script_ai_mode_append": {"en": "Append", "ru": "Дописать"},
 	"script_jump_table_btn": {"en": "Open in Table", "ru": "Открыть в таблице"},
 	"script_empty_hint": {
 		"en": "No beats in this chapter yet. Add beats in Beat Studio first.",
