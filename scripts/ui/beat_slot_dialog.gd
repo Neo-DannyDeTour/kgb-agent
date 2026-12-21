@@ -32,9 +32,10 @@ var _catalog_expanded: bool = false
 ## Header label showing human-readable coordinate (`A1 R1C1`).
 var _coord_label: Label = null
 
-## Editable sequence code field (`SEQ.`).
+## Editable sequence code field (`SEQ.`) and lock checkbox.
 var _seq_label: Label = null
 var _seq_edit: LineEdit = null
+var _lock_check: CheckBox = null
 
 ## Flow container displaying selected KGB beat chips with red remove buttons.
 var _chips_flow: HFlowContainer = null
@@ -79,6 +80,7 @@ func open_for_cell(coord_key: String, cell_data: Dictionary, suggested_seq: Stri
 	)
 	var existing_seq: String = str(cell_data.get("seq_code", "")).strip_edges()
 	_seq_edit.text = existing_seq if not existing_seq.is_empty() else suggested_seq
+	_lock_check.button_pressed = _preserved_locked
 	_custom_title_edit.text = str(cell_data.get("custom_title", ""))
 	_notes_edit.text = str(cell_data.get("notes", ""))
 	_beat_input.text = ""
@@ -319,6 +321,7 @@ static func build_matrix_grid(
 				selected_coords.has(key), can_del
 			)
 			cell_w.connect(&"edit_requested", Callable(handler, &"_on_cell_edit_requested"))
+			cell_w.connect(&"lock_toggled", Callable(handler, &"_on_cell_lock_toggled"))
 			cell_w.connect(&"clear_requested", Callable(handler, &"_on_cell_clear_requested"))
 			cell_w.connect(&"delete_slot_requested", Callable(handler, &"_on_delete_slot_requested"))
 			cell_w.connect(&"cell_clicked", Callable(handler, &"_on_cell_clicked"))
@@ -593,6 +596,9 @@ func _build_ui() -> void:
 	_seq_edit.placeholder_text = "0100"
 	hdr_row.add_child(_seq_edit)
 
+	_lock_check = CheckBox.new()
+	hdr_row.add_child(_lock_check)
+
 	_chips_flow = HFlowContainer.new()
 	_chips_flow.add_theme_constant_override(&"h_separation", 6)
 	_chips_flow.add_theme_constant_override(&"v_separation", 6)
@@ -640,6 +646,8 @@ func _build_ui() -> void:
 func _apply_localization() -> void:
 	title = Loc.t("edit_cell_title")
 	_seq_label.text = Loc.t("seq_code_lbl")
+	_lock_check.text = Loc.t("lock_seq_chk")
+	_lock_check.tooltip_text = Loc.t("beat_lock_tip")
 	_beat_input.placeholder_text = Loc.t("beat_input_ph")
 	_custom_title_label.text = Loc.t("custom_title_lbl")
 	_custom_title_edit.placeholder_text = Loc.t("custom_title_ph")
@@ -797,7 +805,7 @@ func _on_confirmed() -> void:
 		"custom_title": custom_title,
 		"beat_ids": _selected_ids.duplicate(),
 		"notes": notes,
-		"locked": _preserved_locked,
+		"locked": _lock_check.button_pressed if _lock_check != null else _preserved_locked,
 		"is_custom": not custom_title.is_empty()
 	}
 	slot_saved.emit(_coord_key, out_cell)

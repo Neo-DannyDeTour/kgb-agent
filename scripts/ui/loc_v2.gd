@@ -111,14 +111,60 @@ const STRINGS_V2: Dictionary = {
 		"ru": "Снимков истории пока нет. Правки появятся здесь."
 	},
 	"history_shortcut_hint": {
-		"en": "Shortcuts: Ctrl+Z Undo | Ctrl+Y / Ctrl+Shift+Z Redo",
-		"ru": "Клавиши: Ctrl+Z Отмена | Ctrl+Y / Ctrl+Shift+Z Повтор"
+		"en": "Shortcuts: Ctrl+Z Undo | Ctrl+Y / Ctrl+Shift+Z Redo | "
+		+ "In text: Ctrl+Alt+Z / Ctrl+Alt+Y Project Undo/Redo",
+		"ru": "Клавиши: Ctrl+Z Отмена | Ctrl+Y / Ctrl+Shift+Z Повтор | "
+		+ "В тексте: Ctrl+Alt+Z / Ctrl+Alt+Y история проекта"
 	},
 	"history_confirm_clear": {
 		"en": "Clear all earlier history snapshots and keep only current state?",
 		"ru": "Удалить все прошлые снимки истории и оставить только текущее состояние?"
 	},
 	"history_initial_state": {"en": "Initial State", "ru": "Начальное состояние"},
+	"history_inspector_hdr": {"en": "Diff Inspector", "ru": "Инспектор изменений"},
+	"history_compare_lbl": {"en": "Compare with:", "ru": "Сравнить с:"},
+	"history_active_project": {"en": "Active Project (Current)", "ru": "Текущий проект"},
+	"history_all_changed_beats": {"en": "All Changed Beats", "ru": "Все изменённые биты"},
+	"history_select_hint": {
+		"en": "Select a snapshot on the left to preview script changes.",
+		"ru": "Выберите снимок слева, чтобы просмотреть изменения сценария."
+	},
+	"history_no_changes": {
+		"en": "No screenplay changes between these snapshots.",
+		"ru": "Изменений в сценарии между этими снимками нет."
+	},
+	"history_diff_summary_fmt": {
+		"en": "%d changed beats (+%d / -%d lines)",
+		"ru": "Изменено битов: %d (+%d / -%d строк)"
+	},
+	"history_restore_beat_btn": {"en": "Restore Beat", "ru": "Восстановить бит"},
+	"history_restore_chapter_btn": {"en": "Restore Chapter", "ru": "Восстановить главу"},
+	"history_restore_script_btn": {"en": "Restore Screenplay", "ru": "Восстановить сценарий"},
+	"history_restore_full_btn": {"en": "Restore Full Project", "ru": "Откатить весь проект"},
+	"history_confirm_full_title": {
+		"en": "Confirm Full Project Rollback",
+		"ru": "Подтверждение полного отката"
+	},
+	"history_confirm_full_body": {
+		"en": "Replace the entire active project (Beat Studio, Game Bible, Ref Board, "
+		+ "and Screenplay) with snapshot #%d (%s)? You can reverse this with Undo.",
+		"ru": "Заменить весь активный проект (Студию битов, Библию игры, Референсы "
+		+ "и Сценарий) снимком #%d (%s)? Это можно вернуть через Отмену."
+	},
+	"history_undo_action_btn": {"en": "History Undo", "ru": "Отмена истории"},
+	"history_undo_action_tip": {
+		"en": "Undo last project history snapshot (Ctrl+Alt+Z while editing text)",
+		"ru": "Отменить последний снимок истории проекта (Ctrl+Alt+Z в редакторе текста)"
+	},
+	"lock_seq_chk": {"en": "Lock SEQ", "ru": "Закрепить SEQ"},
+	"beat_lock_tip": {
+		"en": "Lock SEQ code (protected from Renumber SEQ)",
+		"ru": "Закрепить код SEQ (защита от перенумерации)"
+	},
+	"beat_unlock_tip": {
+		"en": "Unlock SEQ code (allow Renumber SEQ)",
+		"ru": "Разблокировать код SEQ (разрешить перенумерацию)"
+	},
 	"claude_mode_btn": {"en": "Anthropic Claude", "ru": "Anthropic Claude"},
 	"openai_mode_btn": {"en": "OpenAI", "ru": "OpenAI"},
 	"custom_mode_btn": {

@@ -68,6 +68,7 @@ var _ai_draft_buffer: String = ""
 @onready var _title_page_btn: Button = $RootVBox/TopBar/TopRow/TitlePageBtn
 @onready var _renumber_btn: Button = $RootVBox/TopBar/TopRow/RenumberBtn
 @onready var _preview_toggle_btn: Button = $RootVBox/TopBar/TopRow/PreviewToggleBtn
+@onready var _history_undo_btn: Button = $RootVBox/TopBar/TopRow/HistoryUndoBtn
 @onready var _exp_fountain_btn: Button = $RootVBox/TopBar/TopRow/ExportFountainBtn
 @onready var _exp_md_btn: Button = $RootVBox/TopBar/TopRow/ExportMdBtn
 @onready var _exp_html_btn: Button = $RootVBox/TopBar/TopRow/ExportHtmlBtn
@@ -194,6 +195,8 @@ func _connect_ui_signals() -> void:
 	_title_page_btn.pressed.connect(_on_title_page_pressed)
 	_renumber_btn.pressed.connect(_on_renumber_pressed)
 	_preview_toggle_btn.toggled.connect(_on_preview_toggled)
+	_history_undo_btn.pressed.connect(func() -> void: DataStore.undo_project())
+	visibility_changed.connect(_on_visibility_changed)
 	_exp_fountain_btn.pressed.connect(func() -> void: _export_script("fountain"))
 	_exp_md_btn.pressed.connect(func() -> void: _export_script("md"))
 	_exp_html_btn.pressed.connect(func() -> void: _export_script("html"))
@@ -234,6 +237,8 @@ func _bind_event_signals(do_connect: bool) -> void:
 		[Events.project_opened, _on_project_opened],
 		[Events.project_structure_changed, _on_project_structure_changed],
 		[Events.active_chapter_changed, _on_active_chapter_changed],
+		[Events.history_changed, _on_history_changed],
+		[Events.flush_pending_edits_requested, _on_flush_pending_edits_requested],
 		[Events.language_changed, _on_language_changed],
 		[Events.token_received, _on_token_received],
 		[Events.generation_finished, _on_generation_finished],
@@ -252,6 +257,8 @@ func _apply_localization() -> void:
 	_title_page_btn.text = Loc.t("script_title_page_btn")
 	_renumber_btn.text = Loc.t("script_renumber_btn")
 	_preview_toggle_btn.text = Loc.t("script_preview_btn")
+	_history_undo_btn.text = Loc.t("history_undo_action_btn")
+	_history_undo_btn.tooltip_text = Loc.t("history_undo_action_tip")
 	_exp_fountain_btn.text = Loc.t("script_export_fountain")
 	_exp_md_btn.text = Loc.t("script_export_md")
 	_exp_html_btn.text = Loc.t("script_export_html")
@@ -299,6 +306,7 @@ func _reload_project(project_id: String, reset_scope: bool) -> void:
 	_sync_credit_bar_from_project()
 	_populate_scope_options()
 	_rebuild_beat_list(true)
+	_history_undo_btn.disabled = not DataStore.history.can_undo()
 
 ## Populates the chapter scope dropdown with `All Chapters` followed by each project chapter.
 func _populate_scope_options() -> void:
@@ -370,7 +378,8 @@ func _format_outline_item(beat: Dictionary) -> String:
 	var heading: String = ScreenplayModelCls.format_beat_heading(
 		str(beat.get("seq_code", "")), str(beat.get("custom_title", "")), bids, DataStore.language
 	)
-	return "[Ch %d] %s" % [ch_num, heading]
+	var lock_prefix: String = "🔒 " if bool(beat.get("locked", false)) else ""
+	return "%s[Ch %d] %s" % [lock_prefix, ch_num, heading]
 
 ## Loads `beat` fields and screenplay body into center editor controls without marking dirty.
 func _load_beat_into_editor(beat: Dictionary) -> void:
@@ -922,22 +931,25 @@ func _on_ai_draft_pressed() -> void:
 	)
 
 ## Reloads project/chapter or toggles language on global events.
-func _on_project_opened(project_id: String) -> void:
-	_reload_project(project_id, true)
+func _on_project_opened(project_id: String) -> void: _reload_project(project_id, true)
 func _on_project_structure_changed(project_id: String, source_tab: String) -> void:
-	if project_id != DataStore.active_project_id or source_tab == SOURCE_TAB:
-		return
-	_reload_project(project_id, false)
+	if project_id == DataStore.active_project_id and source_tab != SOURCE_TAB:
+		_reload_project(project_id, false)
 func _on_active_chapter_changed(project_id: String, chapter_id: String) -> void:
-	if project_id != DataStore.active_project_id:
-		return
+	if project_id != DataStore.active_project_id: return
 	if not _scope_chapter_id.is_empty() and _scope_chapter_id != chapter_id:
 		_scope_chapter_id = chapter_id
 		_populate_scope_options()
 		_rebuild_beat_list(false)
-func _on_language_changed(_lang_code: String) -> void:
-	_apply_localization()
-
+func _on_language_changed(_lang_code: String) -> void: _apply_localization()
+func _on_history_changed(_project_id: String) -> void:
+	var has_proj: bool = not DataStore.active_project_id.is_empty()
+	_history_undo_btn.disabled = not (has_proj and DataStore.history.can_undo())
+func _on_visibility_changed() -> void:
+	if not visible: _on_flush_pending_edits_requested()
+func _on_flush_pending_edits_requested() -> void:
+	_flush_all_dirty()
+	_commit_credit_bar()
 ## Appends streamed AI tokens strictly when an AI draft started from this tab is active.
 func _on_token_received(token: String) -> void:
 	if not _ai_draft_active:

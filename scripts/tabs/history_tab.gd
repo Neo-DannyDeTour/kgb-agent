@@ -1,6 +1,12 @@
-## History tab displaying per-project undo/redo timeline snapshots with instant jump-to-state.
+## History tab with non-destructive snapshot diff inspector, selective restore, and rollback guard.
 class_name HistoryTab
 extends MarginContainer
+
+## Preloaded deterministic screenplay diff helper.
+const ScriptDiffCls = preload("res://scripts/data/script_diff.gd")
+
+## Preloaded screenplay model helper for beat heading formatting.
+const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 
 ## Translucent hover overlay tint for clickable timeline rows.
 const ROW_HOVER_COLOR: Color = Color(1.0, 1.0, 1.0, 0.05)
@@ -8,11 +14,29 @@ const ROW_HOVER_COLOR: Color = Color(1.0, 1.0, 1.0, 0.05)
 ## Translucent pressed overlay tint for clickable timeline rows.
 const ROW_PRESSED_COLOR: Color = Color(0.301961, 0.545098, 1.0, 0.16)
 
+## Border highlight color for the currently selected preview snapshot row.
+const SELECTED_BORDER_COLOR: Color = Color(0.22, 0.78, 0.96, 1.0)
+
 ## Opacity applied to redo branch rows located ahead of the active snapshot.
 const REDO_ROW_ALPHA: float = 0.55
 
 ## Transparent color helper for base button overlays.
 const COLOR_CLEAR: Color = Color(0.0, 0.0, 0.0, 0.0)
+
+## Currently selected snapshot index for diff preview (`-1` when none selected).
+var _selected_index: int = -1
+
+## Compare target index (`-1` compares against the live active project on disk).
+var _compare_index: int = -1
+
+## Cached diff result dictionary for `_selected_index` vs `_compare_index`.
+var _current_diff: Dictionary = {}
+
+## Cached list of changed beat diff dictionaries currently shown in `_changed_beats_list`.
+var _changed_beats: Array[Dictionary] = []
+
+## Currently selected beat diff entry (`{}` when viewing all changed beats).
+var _selected_beat_diff: Dictionary = {}
 
 ## Tab title label in the top toolbar.
 @onready var _title_label: Label = $RootVBox/ToolbarPanel/ToolbarVBox/ToolbarRow/TitleLabel
@@ -30,15 +54,70 @@ const COLOR_CLEAR: Color = Color(0.0, 0.0, 0.0, 0.0)
 @onready var _shortcut_hint_label: Label = $RootVBox/ToolbarPanel/ToolbarVBox/ShortcutHintLabel
 
 ## Hint label shown when no project is open or no history entries exist.
-@onready var _empty_hint_label: Label = $RootVBox/TimelinePanel/TimelineVBox/EmptyHintLabel
+@onready var _empty_hint_label: Label = (
+	$RootVBox/MainSplit/TimelinePanel/TimelineVBox/EmptyHintLabel
+)
 
 ## Vertical container holding timeline row cards.
 @onready var _timeline_list: VBoxContainer = (
-	$RootVBox/TimelinePanel/TimelineVBox/TimelineScroll/TimelineList
+	$RootVBox/MainSplit/TimelinePanel/TimelineVBox/TimelineScroll/TimelineList
+)
+
+## Diff inspector title label.
+@onready var _inspector_title_label: Label = (
+	$RootVBox/MainSplit/InspectorPanel/InspectorVBox/InspectorHeaderRow/InspectorTitleLabel
+)
+
+## Compare target prefix label.
+@onready var _compare_label: Label = (
+	$RootVBox/MainSplit/InspectorPanel/InspectorVBox/InspectorHeaderRow/CompareLabel
+)
+
+## Dropdown selecting comparison target (Active Project or another snapshot).
+@onready var _compare_opt: OptionButton = (
+	$RootVBox/MainSplit/InspectorPanel/InspectorVBox/InspectorHeaderRow/CompareTargetOption
+)
+
+## Diff summary label displaying changed beat and line counts.
+@onready var _diff_summary_label: Label = (
+	$RootVBox/MainSplit/InspectorPanel/InspectorVBox/DiffSummaryLabel
+)
+
+## List of changed beats in the selected diff.
+@onready var _changed_beats_list: ItemList = (
+	$RootVBox/MainSplit/InspectorPanel/InspectorVBox/InspectorSplit/ChangedBeatsList
+)
+
+## RichTextLabel rendering color-coded BBCode diffs.
+@onready var _diff_rich_text: RichTextLabel = (
+	$RootVBox/MainSplit/InspectorPanel/InspectorVBox/InspectorSplit/DiffRichText
+)
+
+## Button restoring only the selected beat from `_selected_index`.
+@onready var _restore_beat_btn: Button = (
+	$RootVBox/MainSplit/InspectorPanel/InspectorVBox/RestoreRow/RestoreBeatBtn
+)
+
+## Button restoring only the selected chapter from `_selected_index`.
+@onready var _restore_chapter_btn: Button = (
+	$RootVBox/MainSplit/InspectorPanel/InspectorVBox/RestoreRow/RestoreChapterBtn
+)
+
+## Button restoring only the screenplay section from `_selected_index`.
+@onready var _restore_script_btn: Button = (
+	$RootVBox/MainSplit/InspectorPanel/InspectorVBox/RestoreRow/RestoreScriptBtn
+)
+
+## Button opening confirmation for full-project rollback.
+@onready var _restore_full_btn: Button = (
+	$RootVBox/MainSplit/InspectorPanel/InspectorVBox/RestoreRow/RestoreFullBtn
 )
 
 ## Confirmation dialog guarding destructive history clearing.
 @onready var _clear_dialog: ConfirmationDialog = $ClearConfirmDialog
+
+## Confirmation dialog guarding full-project rollback.
+@onready var _full_restore_dialog: ConfirmationDialog = $FullRestoreConfirmDialog
 
 
 ## Disables per-frame processing, wires UI and global [Events] signals, and populates timeline.
@@ -51,6 +130,13 @@ func _ready() -> void:
 	_redo_btn.pressed.connect(_on_redo_pressed)
 	_clear_btn.pressed.connect(_on_clear_pressed)
 	_clear_dialog.confirmed.connect(_on_clear_confirmed)
+	_full_restore_dialog.confirmed.connect(_on_full_restore_confirmed)
+	_compare_opt.item_selected.connect(_on_compare_target_selected)
+	_changed_beats_list.item_selected.connect(_on_changed_beat_selected)
+	_restore_beat_btn.pressed.connect(_on_restore_beat_pressed)
+	_restore_chapter_btn.pressed.connect(_on_restore_chapter_pressed)
+	_restore_script_btn.pressed.connect(_on_restore_script_pressed)
+	_restore_full_btn.pressed.connect(_on_restore_full_pressed)
 
 	Events.history_changed.connect(_on_history_changed)
 	Events.project_opened.connect(_on_history_changed)
@@ -73,19 +159,36 @@ func _exit_tree() -> void:
 		Events.language_changed.disconnect(_on_language_changed)
 
 
+## Selects `entry_index` for non-destructive diff preview without modifying project data.
+func select_snapshot_for_preview(entry_index: int) -> void:
+	var entries: Array[Dictionary] = (
+		DataStore.history.get_entries_meta()
+		if not DataStore.active_project_id.is_empty() else []
+	)
+	if entry_index < 0 or entry_index >= entries.size():
+		_selected_index = -1
+		_refresh_inspector()
+		return
+	_selected_index = entry_index
+	if _compare_index == _selected_index:
+		_compare_index = -1
+	_rebuild_timeline_rows(entries, DataStore.history.get_current_index())
+	_populate_compare_options(entries)
+	_refresh_inspector()
+
+
 ## Asserts mandatory scene node references exist.
 func _verify_invariants() -> void:
-	assert(_title_label != null)
-	assert(_undo_btn != null)
-	assert(_redo_btn != null)
-	assert(_clear_btn != null)
-	assert(_shortcut_hint_label != null)
-	assert(_empty_hint_label != null)
-	assert(_timeline_list != null)
-	assert(_clear_dialog != null)
+	assert(_title_label != null and _undo_btn != null and _redo_btn != null)
+	assert(_clear_btn != null and _shortcut_hint_label != null and _empty_hint_label != null)
+	assert(_timeline_list != null and _inspector_title_label != null and _compare_label != null)
+	assert(_compare_opt != null and _diff_summary_label != null and _changed_beats_list != null)
+	assert(_diff_rich_text != null and _restore_beat_btn != null and _restore_chapter_btn != null)
+	assert(_restore_script_btn != null and _restore_full_btn != null)
+	assert(_clear_dialog != null and _full_restore_dialog != null)
 
 
-## Applies localized EN/RU labels across toolbar controls, empty state, and confirm dialog.
+## Applies localized EN/RU labels across toolbar, inspector, and confirmation dialogs.
 func _apply_localization() -> void:
 	_title_label.text = Loc.t("history_hdr")
 	_undo_btn.text = "%s (Ctrl+Z)" % Loc.t("undo_btn")
@@ -93,15 +196,19 @@ func _apply_localization() -> void:
 	_clear_btn.text = Loc.t("history_clear_btn")
 	_shortcut_hint_label.text = Loc.t("history_shortcut_hint")
 	_empty_hint_label.text = Loc.t("history_empty_hint")
+	_inspector_title_label.text = Loc.t("history_inspector_hdr")
+	_compare_label.text = Loc.t("history_compare_lbl")
+	_restore_beat_btn.text = Loc.t("history_restore_beat_btn")
+	_restore_chapter_btn.text = Loc.t("history_restore_chapter_btn")
+	_restore_script_btn.text = Loc.t("history_restore_script_btn")
+	_restore_full_btn.text = Loc.t("history_restore_full_btn")
 	_clear_dialog.title = Loc.t("history_clear_btn")
 	_clear_dialog.dialog_text = Loc.t("history_confirm_clear")
+	_full_restore_dialog.title = Loc.t("history_confirm_full_title")
 
 
-## Rebuilds the timeline list newest-first and updates toolbar button states.
+## Rebuilds the timeline list newest-first, updates toolbar states, and refreshes inspector.
 func _refresh_timeline() -> void:
-	for child: Node in _timeline_list.get_children():
-		child.queue_free()
-
 	var has_project: bool = not DataStore.active_project_id.is_empty()
 	var entries: Array[Dictionary] = []
 	if has_project:
@@ -114,6 +221,28 @@ func _refresh_timeline() -> void:
 	_empty_hint_label.visible = (not has_project or entries.is_empty())
 
 	if not has_project or entries.is_empty():
+		_selected_index = -1
+		_compare_index = -1
+		_rebuild_timeline_rows([], -1)
+		_populate_compare_options([])
+		_refresh_inspector()
+		return
+
+	if _selected_index < 0 or _selected_index >= entries.size():
+		_selected_index = maxi(0, current_index - 1) if current_index > 0 else current_index
+	if _compare_index >= entries.size() or _compare_index == _selected_index:
+		_compare_index = -1
+
+	_rebuild_timeline_rows(entries, current_index)
+	_populate_compare_options(entries)
+	_refresh_inspector()
+
+
+## Rebuilds the visual row cards inside `_timeline_list`.
+func _rebuild_timeline_rows(entries: Array[Dictionary], current_index: int) -> void:
+	for child: Node in _timeline_list.get_children():
+		child.queue_free()
+	if entries.is_empty():
 		return
 
 	var btn_normal: StyleBoxFlat = ThemeBuilder.make_flat_box(COLOR_CLEAR, COLOR_CLEAR, 5, 0, 0)
@@ -125,14 +254,13 @@ func _refresh_timeline() -> void:
 	btn_focus.draw_center = false
 
 	for i: int in range(entries.size() - 1, -1, -1):
-		var meta: Dictionary = entries[i]
 		var row: PanelContainer = _build_entry_row(
-			meta, current_index, btn_normal, btn_hover, btn_press, btn_focus
+			entries[i], current_index, btn_normal, btn_hover, btn_press, btn_focus
 		)
 		_timeline_list.add_child(row)
 
 
-## Builds one clickable timeline snapshot card with active highlight and redo dimming.
+## Builds one clickable timeline snapshot card with active and selected highlights.
 func _build_entry_row(
 	meta: Dictionary,
 	current_index: int,
@@ -142,24 +270,25 @@ func _build_entry_row(
 	btn_focus: StyleBoxFlat
 ) -> PanelContainer:
 	var entry_index: int = int(meta.get("index", 0))
-	var raw_label: String = str(meta.get("label", "Edit"))
-	var display_label: String = (
-		Loc.t("history_initial_state") if raw_label == "Initial State" else raw_label
-	)
+	var display_label: String = _format_entry_label(meta)
 	var time_str: String = str(meta.get("time_str", ""))
 	var is_current: bool = (entry_index == current_index)
+	var is_selected: bool = (entry_index == _selected_index)
 	var is_redo: bool = (current_index >= 0 and entry_index > current_index)
 
 	var bg_col: Color = ThemeBuilder.BG_PANEL
 	var border_col: Color = ThemeBuilder.BORDER
-	if is_current:
+	if is_selected:
+		bg_col = ThemeBuilder.BG_ELEVATED
+		border_col = SELECTED_BORDER_COLOR
+	elif is_current:
 		bg_col = ThemeBuilder.BG_ELEVATED
 		border_col = ThemeBuilder.ACCENT
 	elif is_redo:
 		bg_col = ThemeBuilder.BG_BASE
 
 	var panel_box: StyleBoxFlat = ThemeBuilder.make_flat_box(bg_col, border_col, 5, 0, 0)
-	if is_current:
+	if is_selected or is_current:
 		panel_box.border_width_left = 3
 
 	var row_panel: PanelContainer = PanelContainer.new()
@@ -197,7 +326,9 @@ func _build_entry_row(
 	idx_lbl.custom_minimum_size = Vector2(46, 0)
 	idx_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	idx_lbl.add_theme_color_override(
-		&"font_color", ThemeBuilder.ACCENT if is_current else ThemeBuilder.TEXT_MUTED
+		&"font_color",
+		SELECTED_BORDER_COLOR if is_selected
+		else (ThemeBuilder.ACCENT if is_current else ThemeBuilder.TEXT_MUTED)
 	)
 	hbox.add_child(idx_lbl)
 
@@ -241,6 +372,142 @@ func _build_current_badge() -> PanelContainer:
 	return badge
 
 
+## Populates the compare target dropdown with Active Project and other snapshots.
+func _populate_compare_options(entries: Array[Dictionary]) -> void:
+	_compare_opt.clear()
+	_compare_opt.add_item(Loc.t("history_active_project"))
+	_compare_opt.set_item_metadata(0, -1)
+	var select_item: int = 0
+	for i: int in range(entries.size() - 1, -1, -1):
+		if i == _selected_index:
+			continue
+		var meta: Dictionary = entries[i]
+		var item_idx: int = _compare_opt.item_count
+		_compare_opt.add_item("#%d — %s" % [i + 1, _format_entry_label(meta)])
+		_compare_opt.set_item_metadata(item_idx, i)
+		if i == _compare_index:
+			select_item = item_idx
+	_compare_opt.select(select_item)
+	_compare_opt.disabled = entries.is_empty()
+
+
+## Computes and renders the diff between `_selected_index` and `_compare_index` (or active project).
+func _refresh_inspector() -> void:
+	_changed_beats.clear()
+	_changed_beats_list.clear()
+	_selected_beat_diff = {}
+	_current_diff = {}
+
+	var pid: String = DataStore.active_project_id
+	if pid.is_empty() or _selected_index < 0:
+		_diff_summary_label.text = Loc.t("history_select_hint")
+		_diff_rich_text.text = ""
+		_update_restore_buttons()
+		return
+
+	var base_snap: Dictionary = DataStore.history.get_snapshot_at(_selected_index)
+	var target_snap: Dictionary = (
+		DataStore.load_project(pid)
+		if _compare_index < 0
+		else DataStore.history.get_snapshot_at(_compare_index)
+	)
+	if base_snap.is_empty() or target_snap.is_empty():
+		_diff_summary_label.text = Loc.t("history_select_hint")
+		_diff_rich_text.text = ""
+		_update_restore_buttons()
+		return
+
+	_current_diff = ScriptDiffCls.diff_projects(base_snap, target_snap)
+	var beats_var: Variant = _current_diff.get("changed_beats")
+	if beats_var is Array:
+		var arr: Array = beats_var
+		for item_var: Variant in arr:
+			if item_var is Dictionary:
+				_changed_beats.append(item_var)
+
+	var changed_count: int = int(_current_diff.get("changed_beat_count", 0))
+	var add_lines: int = int(_current_diff.get("added_lines", 0))
+	var del_lines: int = int(_current_diff.get("removed_lines", 0))
+	_diff_summary_label.text = (
+		Loc.t("history_no_changes")
+		if changed_count == 0
+		else Loc.t("history_diff_summary_fmt") % [changed_count, add_lines, del_lines]
+	)
+
+	_changed_beats_list.add_item(Loc.t("history_all_changed_beats"))
+	for beat_diff: Dictionary in _changed_beats:
+		_changed_beats_list.add_item(_format_beat_list_label(beat_diff))
+	_changed_beats_list.select(0)
+	_render_selected_diff(0)
+	_update_restore_buttons()
+
+
+## Renders either the full project diff (index 0) or a single beat diff (index >= 1).
+func _render_selected_diff(list_idx: int) -> void:
+	if list_idx <= 0 or list_idx - 1 >= _changed_beats.size():
+		_selected_beat_diff = {}
+		_diff_rich_text.text = ScriptDiffCls.format_project_diff_bbcode(
+			_current_diff, DataStore.language
+		)
+	else:
+		_selected_beat_diff = _changed_beats[list_idx - 1]
+		_diff_rich_text.text = ScriptDiffCls.format_beat_diff_bbcode(
+			_selected_beat_diff, DataStore.language
+		)
+	_update_restore_buttons()
+
+
+## Updates enabled states of the selective and full restore buttons.
+func _update_restore_buttons() -> void:
+	var has_snap: bool = (not DataStore.active_project_id.is_empty() and _selected_index >= 0)
+	var has_beat: bool = (
+		has_snap and not _selected_beat_diff.is_empty()
+		and not str(_selected_beat_diff.get("beat_uid", "")).is_empty()
+	)
+	var target_ch: String = _resolve_restore_chapter_id()
+	_restore_beat_btn.disabled = not has_beat
+	_restore_chapter_btn.disabled = not (has_snap and not target_ch.is_empty())
+	_restore_script_btn.disabled = not has_snap
+	_restore_full_btn.disabled = not has_snap
+
+
+## Resolves the chapter ID to restore from the selected beat or first affected chapter.
+func _resolve_restore_chapter_id() -> String:
+	if not _selected_beat_diff.is_empty():
+		return str(_selected_beat_diff.get("chapter_id", ""))
+	var chs_var: Variant = _current_diff.get("chapters_affected")
+	if chs_var is Array:
+		var chs: Array = chs_var
+		if not chs.is_empty():
+			return str(chs[0])
+	return ""
+
+
+## Formats a snapshot entry's localized display label.
+func _format_entry_label(meta: Dictionary) -> String:
+	var raw_label: String = str(meta.get("label", "Edit"))
+	return Loc.t("history_initial_state") if raw_label == "Initial State" else raw_label
+
+
+## Formats one changed beat row inside `_changed_beats_list`.
+func _format_beat_list_label(beat_diff: Dictionary) -> String:
+	var ch_num: int = int(beat_diff.get("chapter_num", 1))
+	var seq: String = str(beat_diff.get("seq_code", ""))
+	var title: String = str(beat_diff.get("custom_title", ""))
+	var bids_var: Variant = beat_diff.get("beat_ids")
+	var bids: Array[int] = []
+	if bids_var is Array:
+		var arr: Array = bids_var
+		for b_var: Variant in arr:
+			bids.append(int(b_var))
+	var heading: String = ScreenplayModelCls.format_beat_heading(
+		seq, title, bids, DataStore.language
+	)
+	var add_c: int = int(beat_diff.get("added_count", 0))
+	var del_c: int = int(beat_diff.get("removed_count", 0))
+	return "[Ch %d] %s (+%d/-%d)" % [ch_num, heading, add_c, del_c]
+
+
 ## Steps back one history snapshot in [DataStore].
 func _on_undo_pressed() -> void:
 	if DataStore.undo_project():
@@ -264,18 +531,75 @@ func _on_clear_confirmed() -> void:
 	print("[HistoryTab] Cleared older history snapshots")
 
 
-## Restores the project snapshot at `entry_index` across all tabs.
+## Selects a timeline row for non-destructive diff preview instead of immediate rollback.
 func _on_entry_clicked(entry_index: int) -> void:
-	if DataStore.jump_to_history(entry_index):
-		print("[HistoryTab] Jumped to history snapshot #%d" % (entry_index + 1))
+	select_snapshot_for_preview(entry_index)
 
 
-## Refreshes the timeline when project history or active project changes.
+## Updates comparison target snapshot and re-renders the diff inspector.
+func _on_compare_target_selected(item_index: int) -> void:
+	_compare_index = int(_compare_opt.get_item_metadata(item_index))
+	_refresh_inspector()
+
+
+## Renders diff for the selected beat item in `_changed_beats_list`.
+func _on_changed_beat_selected(item_index: int) -> void:
+	_render_selected_diff(item_index)
+
+
+## Selectively restores only the chosen beat from `_selected_index`.
+func _on_restore_beat_pressed() -> void:
+	if _selected_index < 0 or _selected_beat_diff.is_empty():
+		return
+	var ch_id: String = str(_selected_beat_diff.get("chapter_id", ""))
+	var beat_uid: String = str(_selected_beat_diff.get("beat_uid", ""))
+	if DataStore.restore_beat_from_history(_selected_index, ch_id, beat_uid):
+		print("[HistoryTab] Restored beat %s from snapshot #%d" % [beat_uid, _selected_index + 1])
+
+
+## Selectively restores only the chosen chapter from `_selected_index`.
+func _on_restore_chapter_pressed() -> void:
+	if _selected_index < 0:
+		return
+	var ch_id: String = _resolve_restore_chapter_id()
+	if not ch_id.is_empty() and DataStore.restore_chapter_from_history(_selected_index, ch_id):
+		print("[HistoryTab] Restored chapter %s from snapshot #%d" % [ch_id, _selected_index + 1])
+
+
+## Selectively restores only the screenplay section from `_selected_index`.
+func _on_restore_script_pressed() -> void:
+	if _selected_index < 0:
+		return
+	if DataStore.restore_screenplay_from_history(_selected_index):
+		print("[HistoryTab] Restored screenplay from snapshot #%d" % (_selected_index + 1))
+
+
+## Opens confirmation dialog before executing a full-project rollback.
+func _on_restore_full_pressed() -> void:
+	if _selected_index < 0:
+		return
+	var meta: Dictionary = DataStore.history.get_entry_meta(_selected_index)
+	var label: String = _format_entry_label(meta)
+	_full_restore_dialog.dialog_text = Loc.t("history_confirm_full_body") % [
+		_selected_index + 1, label
+	]
+	_full_restore_dialog.popup_centered()
+
+
+## Executes confirmed full-project rollback with a reversible undo entry.
+func _on_full_restore_confirmed() -> void:
+	if _selected_index < 0:
+		return
+	if DataStore.restore_full_from_history(_selected_index):
+		print("[HistoryTab] Restored full project from snapshot #%d" % (_selected_index + 1))
+
+
+## Refreshes the timeline and diff inspector when project history or active project changes.
 func _on_history_changed(_project_id: String) -> void:
 	_refresh_timeline()
 
 
-## Re-applies translations and rebuilds timeline labels on EN/RU language toggle.
+## Re-applies translations and rebuilds timeline and inspector on EN/RU language toggle.
 func _on_language_changed(_lang_code: String) -> void:
 	_apply_localization()
 	_refresh_timeline()

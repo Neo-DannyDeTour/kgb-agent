@@ -8,6 +8,9 @@ signal edit_requested(coord_key: String)
 ## Emitted when the user clears a filled cell.
 signal clear_requested(coord_key: String)
 
+## Emitted when the user toggles the SEQ lock state on a filled cell.
+signal lock_toggled(coord_key: String, locked: bool)
+
 ## Emitted when the user inspects this cell's primary KGB beat in the 55 Beats Library.
 signal inspect_requested(beat_id: int)
 
@@ -78,6 +81,9 @@ var _seq_label: Label = null
 
 ## Edit button on filled cells.
 var _edit_btn: Button = null
+
+## Lock toggle button on filled cells protecting `seq_code` from renumbering.
+var _lock_btn: Button = null
 
 ## Library inspect button on cells containing KGB beats.
 var _lib_btn: Button = null
@@ -221,16 +227,22 @@ func setup(
 		or not notes.is_empty()
 	)
 
+	var is_locked: bool = bool(_cell_data.get("locked", false))
 	_coord_label.text = "A%d R%dC%d" % [act_idx + 1, row_idx + 1, col_idx + 1]
 	var seq_code: String = str(_cell_data.get("seq_code", "")).strip_edges()
-	_seq_label.text = "SEQ. %s" % seq_code if not seq_code.is_empty() else ""
+	var seq_prefix: String = "🔒 SEQ. " if is_locked else "SEQ. "
+	_seq_label.text = "%s%s" % [seq_prefix, seq_code] if not seq_code.is_empty() else ""
 	_seq_label.visible = is_filled and not seq_code.is_empty()
 	_empty_btn.text = Loc.t("click_or_drop_beat")
 	_edit_btn.text = Loc.t("edit_btn")
 	_lib_btn.text = Loc.t("lib_btn")
+	_lock_btn.set_pressed_no_signal(is_locked)
+	_lock_btn.text = "🔒" if is_locked else "🔓"
+	_lock_btn.tooltip_text = Loc.t("beat_unlock_tip") if is_locked else Loc.t("beat_lock_tip")
 
 	_empty_btn.visible = not is_filled
 	_filled_vbox.visible = is_filled
+	_lock_btn.visible = is_filled
 	_edit_btn.visible = is_filled
 	_lib_btn.visible = is_filled and primary_beat_id > 0
 	_clear_btn.visible = is_filled or can_delete_slot
@@ -370,6 +382,14 @@ func _ensure_ui_built() -> void:
 	_seq_label.add_theme_font_size_override(&"font_size", 10)
 	_seq_label.visible = false
 	badge_row.add_child(_seq_label)
+
+	_lock_btn = Button.new()
+	_lock_btn.toggle_mode = true
+	_lock_btn.add_theme_font_size_override(&"font_size", 11)
+	_lock_btn.toggled.connect(func(pressed: bool) -> void:
+		lock_toggled.emit(coord_key, pressed)
+	)
+	top_row.add_child(_lock_btn)
 
 	_edit_btn = Button.new()
 	_edit_btn.add_theme_font_size_override(&"font_size", 11)

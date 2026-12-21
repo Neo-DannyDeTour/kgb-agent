@@ -113,14 +113,26 @@ func clear_keep_current(current_snapshot: Dictionary) -> void:
 func get_entries_meta() -> Array[Dictionary]:
 	var meta: Array[Dictionary] = []
 	for i: int in range(_entries.size()):
-		var entry: Dictionary = _entries[i]
-		meta.append({
-			"index": i,
-			"label": str(entry.get("label", "Edit")),
-			"time_str": str(entry.get("time_str", "")),
-			"ts": float(entry.get("ts", 0.0))
-		})
+		meta.append(get_entry_meta(i))
 	return meta
+
+
+## Non-destructively returns metadata for `index` without changing `_current_index`.
+func get_entry_meta(index: int) -> Dictionary:
+	if index < 0 or index >= _entries.size():
+		return {}
+	var entry: Dictionary = _entries[index]
+	return {
+		"index": index,
+		"label": str(entry.get("label", "Edit")),
+		"time_str": str(entry.get("time_str", "")),
+		"ts": float(entry.get("ts", 0.0))
+	}
+
+
+## Non-destructively returns a deep copy of snapshot at `index` without mutating history state.
+func get_snapshot_at(index: int) -> Dictionary:
+	return _extract_snapshot(index)
 
 
 ## Returns the currently active snapshot index (`-1` if no entries exist).
