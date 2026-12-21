@@ -13,7 +13,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
+import stat
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -30,7 +32,57 @@ VIDEOS_DIR = Path.home() / ".local/share/godot/app_userdata/KGB_Agent/videos"
 HL2_EP2_LOCAL = VIDEOS_DIR / "hl2_ep2_full.mp4"
 HL2_EP1_LOCAL = VIDEOS_DIR / "hl2_ep1_full.mp4"
 TMP_SECTIONS_DIR = VIDEOS_DIR / "tmp_sections"
-YT_CACHE_DIR = Path("/tmp/yt_sources")
+def get_default_yt_cache_dir() -> Path:
+    """Return the per-user cache directory for YouTube source videos."""
+    xdg_cache = os.environ.get("XDG_CACHE_HOME", "").strip()
+    base = Path(xdg_cache) if xdg_cache else (Path.home() / ".cache")
+    return base / "kgb-agent" / "yt_sources"
+
+
+def ensure_private_cache_dir(cache_dir: Path) -> Path:
+    """Ensure cache_dir exists as a non-symlink user-owned directory with mode 0700."""
+    if cache_dir.is_symlink():
+        raise ValueError(f"Refusing to use symlink cache directory: {cache_dir}")
+    cache_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    st = os.lstat(cache_dir)
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode):
+        raise ValueError(f"Cache directory path is not a real directory: {cache_dir}")
+    if hasattr(os, "getuid") and st.st_uid != os.getuid():
+        raise PermissionError(f"Refusing to use cache directory not owned by current user: {cache_dir}")
+    try:
+        os.chmod(cache_dir, 0o700)
+    except OSError:
+        pass
+    return cache_dir
+
+
+def is_safe_cache_file(path: Path) -> bool:
+    """Return True if path is an existing regular non-symlink file owned by the current user."""
+    if path.is_symlink():
+        return False
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
+        return False
+    if hasattr(os, "getuid") and st.st_uid != os.getuid():
+        return False
+    return True
+
+
+def get_cached_video(vid: str, cache_dir: Path | None = None) -> Path | None:
+    """Return a validated cached video path for vid, or None if missing or unsafe."""
+    base = YT_CACHE_DIR if cache_dir is None else cache_dir
+    if base.is_symlink():
+        return None
+    candidate = base / f"{vid}.mp4"
+    if not is_safe_cache_file(candidate):
+        return None
+    return candidate
+
+
+YT_CACHE_DIR = get_default_yt_cache_dir()
 
 # Curated V1 primary clips: (source_video_id, source_game, start_sec, duration_sec, caption)
 V1_PRIMARY_SPECS: dict[int, tuple[str, str, int, int, str]] = {
@@ -319,6 +371,7 @@ def encode_splice(segments: list[tuple[Path, int, int]], out_path: Path, crf: in
 def build_clip_plan(
     beats: list[dict[str, Any]],
     video_sources: dict[str, dict[str, Any]],
+    yt_cache_dir: Path | None = None,
 ) -> dict[int, list[dict[str, Any]]]:
     """Plan up to 3 distinct-game clips for every beat 1..55."""
     plan: dict[int, list[dict[str, Any]]] = {}
@@ -328,7 +381,7 @@ def build_clip_plan(
             return 0
         if vid == "MgitaUVTLO0" and HL2_EP1_LOCAL.exists():
             return 1
-        if (YT_CACHE_DIR / f"{vid}.mp4").exists():
+        if get_cached_video(vid, yt_cache_dir) is not None:
             return 2
         if vid in ("ZX-03yBcm3k", "brFEN4x9Xao", "X3qJFHGFl8o", "tOTqN8c8PLg"):
             return 3
@@ -430,6 +483,7 @@ def process_one_clip(
     job: dict[str, Any],
     video_sources: dict[str, dict[str, Any]],
     force: bool = False,
+    yt_cache_dir: Path | None = None,
 ) -> tuple[int, dict[str, Any]]:
     """Extract or verify one clip and return (beat_id, clip_manifest_dict)."""
     bid = job["beat_id"]
@@ -473,9 +527,9 @@ def process_one_clip(
             encode_clip(HL2_EP2_LOCAL, ts, dur, out_path, crf=22)
         elif vid == "MgitaUVTLO0" and HL2_EP1_LOCAL.exists():
             encode_clip(HL2_EP1_LOCAL, ts, dur, out_path, crf=22)
-        elif (YT_CACHE_DIR / f"{vid}.mp4").exists():
+        elif (cached_video := get_cached_video(vid, yt_cache_dir)) is not None:
             offset = max(0, ts - PRESLICED_OFFSETS.get(vid, 0))
-            encode_clip(YT_CACHE_DIR / f"{vid}.mp4", offset, dur, out_path, crf=22)
+            encode_clip(cached_video, offset, dur, out_path, crf=22)
         else:
             url = smeta.get("url", f"https://www.youtube.com/watch?v={vid}")
             tmp_sec = TMP_SECTIONS_DIR / f"{vid}_{ts}_{dur}_{bid}.mp4"
@@ -510,16 +564,27 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Extract multi-game beat clips for KGB Agent.")
     parser.add_argument("--workers", type=int, default=5, help="Parallel workers for remote clips")
     parser.add_argument("--force", action="store_true", help="Re-encode all clips even if present")
+    parser.add_argument(
+        "--yt-cache-dir",
+        type=Path,
+        default=YT_CACHE_DIR,
+        help="Directory for cached YouTube source videos",
+    )
     args = parser.parse_args()
 
     CLIPS_DIR.mkdir(parents=True, exist_ok=True)
     TMP_SECTIONS_DIR.mkdir(parents=True, exist_ok=True)
+    yt_cache_dir: Path = args.yt_cache_dir
+    if yt_cache_dir.is_symlink():
+        raise ValueError(f"Refusing to use symlink cache directory: {yt_cache_dir}")
+    if not yt_cache_dir.exists() or yt_cache_dir == YT_CACHE_DIR:
+        ensure_private_cache_dir(yt_cache_dir)
 
     beats = json.load(open(KGB_BEATS_PATH, encoding="utf-8"))["beats"]
     sources_list = json.load(open(VIDEO_SOURCES_PATH, encoding="utf-8")).get("videos", [])
     video_sources = {v["id"]: v for v in sources_list if "id" in v}
 
-    plan = build_clip_plan(beats, video_sources)
+    plan = build_clip_plan(beats, video_sources, yt_cache_dir=yt_cache_dir)
     all_jobs = []
     for bid in sorted(plan):
         for idx, j in enumerate(plan[bid]):
@@ -533,7 +598,7 @@ def main() -> int:
         j for j in all_jobs
         if (j["vid"] == "C5a_TYmiwHg" and HL2_EP2_LOCAL.exists())
         or (j["vid"] == "MgitaUVTLO0" and HL2_EP1_LOCAL.exists())
-        or (YT_CACHE_DIR / f"{j['vid']}.mp4").exists()
+        or get_cached_video(j["vid"], yt_cache_dir) is not None
         or (CLIPS_DIR / j["filename"]).exists()
     ]
     remote_jobs = [j for j in all_jobs if j not in local_jobs]
@@ -542,7 +607,7 @@ def main() -> int:
 
     # Local encodes with 4 workers
     with ThreadPoolExecutor(max_workers=4) as ex:
-        futs = {ex.submit(process_one_clip, j, video_sources, args.force): j for j in local_jobs}
+        futs = {ex.submit(process_one_clip, j, video_sources, args.force, yt_cache_dir): j for j in local_jobs}
         for fut in as_completed(futs):
             j = futs[fut]
             try:
@@ -554,7 +619,7 @@ def main() -> int:
 
     # Remote yt-dlp section downloads + encodes
     with ThreadPoolExecutor(max_workers=args.workers) as ex:
-        futs = {ex.submit(process_one_clip, j, video_sources, args.force): j for j in remote_jobs}
+        futs = {ex.submit(process_one_clip, j, video_sources, args.force, yt_cache_dir): j for j in remote_jobs}
         for fut in as_completed(futs):
             j = futs[fut]
             try:

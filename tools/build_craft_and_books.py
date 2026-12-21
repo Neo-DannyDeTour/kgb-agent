@@ -9,8 +9,10 @@ import io
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.parse
 import xml.etree.ElementTree as ET
@@ -24,7 +26,31 @@ from PIL import Image
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_XML_PATH = Path("/home/dkd/Downloads/dannydetour.WordPress.2026-12-13.xml")
 DEFAULT_GDRIVE_ID = "1Qod9nxVcKbmsHj1SxzlZ-3ufeDPiRdhXNPHFyYTkdCA"
-DEFAULT_GDRIVE_CACHE = Path("/tmp/gdrive_book_boulevard.html")
+def get_default_cache_dir() -> Path:
+    """Return the per-user cache directory for kgb-agent tools."""
+    xdg_cache = os.environ.get("XDG_CACHE_HOME", "").strip()
+    base = Path(xdg_cache) if xdg_cache else (Path.home() / ".cache")
+    return base / "kgb-agent"
+
+
+def ensure_private_cache_dir(cache_dir: Path) -> Path:
+    """Ensure cache_dir exists as a non-symlink user-owned directory with mode 0700."""
+    if cache_dir.is_symlink():
+        raise ValueError(f"Refusing to use symlink cache directory: {cache_dir}")
+    cache_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    st = os.lstat(cache_dir)
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode):
+        raise ValueError(f"Cache directory path is not a real directory: {cache_dir}")
+    if hasattr(os, "getuid") and st.st_uid != os.getuid():
+        raise PermissionError(f"Refusing to use cache directory not owned by current user: {cache_dir}")
+    try:
+        os.chmod(cache_dir, 0o700)
+    except OSError:
+        pass
+    return cache_dir
+
+
+DEFAULT_GDRIVE_CACHE = get_default_cache_dir() / "gdrive_book_boulevard.html"
 CRAFT_JSON_PATH = REPO_ROOT / "data" / "craft_lessons.json"
 BOOKS_JSON_PATH = REPO_ROOT / "data" / "book_boulevard.json"
 COVERS_DIR = REPO_ROOT / "assets" / "book_covers"
@@ -241,17 +267,70 @@ def load_wp_item_html(xml_path: Path, post_id: str = "703") -> str:
     raise RuntimeError(f"Post {post_id} not found in {xml_path}")
 
 
+def validate_cache_file(cache_path: Path) -> os.stat_result | None:
+    """Validate that cache_path is not a symlink and, if present, is a user-owned regular file."""
+    if cache_path.is_symlink():
+        raise ValueError(f"Refusing to use symlink cache file: {cache_path}")
+    try:
+        st = os.lstat(cache_path)
+    except FileNotFoundError:
+        return None
+    if stat.S_ISLNK(st.st_mode):
+        raise ValueError(f"Refusing to use symlink cache file: {cache_path}")
+    if not stat.S_ISREG(st.st_mode):
+        raise ValueError(f"Refusing to use non-regular cache file: {cache_path}")
+    if hasattr(os, "getuid") and st.st_uid != os.getuid():
+        raise PermissionError(f"Refusing to use cache file not owned by current user: {cache_path}")
+    return st
+
+
+def _read_verified_cache_text(cache_path: Path) -> str:
+    """Read cache_path without following symlinks and verify ownership on the open descriptor."""
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(cache_path, flags)
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise ValueError(f"Refusing to use non-regular cache file: {cache_path}")
+        if hasattr(os, "getuid") and st.st_uid != os.getuid():
+            raise PermissionError(f"Refusing to use cache file not owned by current user: {cache_path}")
+        with os.fdopen(fd, "r", encoding="utf-8", errors="replace") as f:
+            fd = -1
+            return f.read()
+    finally:
+        if fd >= 0:
+            os.close(fd)
+
+
 def load_gdrive_html(doc_id: str, cache_path: Path) -> str:
     """Load Google Drive doc HTML from cache or export via gdrive CLI."""
-    if cache_path.exists() and cache_path.stat().st_size > 1000:
-        return cache_path.read_text(encoding="utf-8", errors="replace")
-    cmd = [
-        "gdrive", "readonly", "export", doc_id, str(cache_path), "--format", "html"
-    ]
-    res = subprocess.run(cmd, capture_output=True, text=True, check=False)
-    if res.returncode != 0 or not cache_path.exists():
-        raise RuntimeError(f"gdrive export failed: {res.stderr.strip()}")
-    return cache_path.read_text(encoding="utf-8", errors="replace")
+    st = validate_cache_file(cache_path)
+    if st is not None and st.st_size > 1000:
+        return _read_verified_cache_text(cache_path)
+
+    parent = cache_path.parent
+    if parent.is_symlink():
+        raise ValueError(f"Refusing to use symlink cache directory: {parent}")
+    if not parent.exists() or parent == DEFAULT_GDRIVE_CACHE.parent:
+        ensure_private_cache_dir(parent)
+
+    with tempfile.TemporaryDirectory(dir=parent, prefix=".gdrive_export_") as tmp_dir:
+        tmp_export = Path(tmp_dir) / "export.html"
+        cmd = [
+            "gdrive", "readonly", "export", doc_id, str(tmp_export), "--format", "html"
+        ]
+        res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        if res.returncode != 0 or not tmp_export.exists():
+            raise RuntimeError(f"gdrive export failed: {res.stderr.strip()}")
+        validate_cache_file(tmp_export)
+        try:
+            os.chmod(tmp_export, 0o600)
+        except OSError:
+            pass
+        validate_cache_file(cache_path)
+        os.replace(tmp_export, cache_path)
+
+    return _read_verified_cache_text(cache_path)
 
 
 def collect_gdrive_urls(gdrive_html: str) -> set[str]:
