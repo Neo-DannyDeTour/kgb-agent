@@ -47,6 +47,12 @@ var _is_converting: bool = false
 ## Current playback speed multiplier (`0.5` to `5.0`).
 var _playback_speed: float = 1.0
 
+## True when active playback was automatically paused because the player became hidden.
+var _paused_by_visibility: bool = false
+
+## True when autoplay or play() was requested while the player was hidden.
+var _pending_autoplay: bool = false
+
 ## Internal VideoStreamPlayer node inside 16:9 AspectRatioContainer.
 @onready var _player: VideoStreamPlayer = \
 	$MainVBox/VideoFrame/AspectContainer/VideoStreamPlayer
@@ -130,8 +136,33 @@ func _exit_tree() -> void:
 		Events.language_changed.disconnect(_on_language_changed)
 
 
-## Updates seek slider and timecode readout strictly while video playback is active.
+## Pauses playback when hidden and resumes visibility-paused or deferred playback when shown.
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_VISIBILITY_CHANGED or not is_node_ready():
+		return
+	if is_visible_in_tree():
+		if _paused_by_visibility or _pending_autoplay:
+			_paused_by_visibility = false
+			_pending_autoplay = false
+			if _player.stream != null:
+				play()
+	else:
+		if is_playing():
+			_paused_by_visibility = true
+			_player.paused = true
+			_play_btn.text = Loc.t("play_btn")
+		set_process(false)
+
+
+## Updates seek slider and timecode readout strictly while visible and playing.
 func _process(_delta: float) -> void:
+	if not is_visible_in_tree():
+		if is_playing():
+			_paused_by_visibility = true
+			_player.paused = true
+			_play_btn.text = Loc.t("play_btn")
+		set_process(false)
+		return
 	if not _player.is_playing() or _player.paused:
 		set_process(false)
 		return
@@ -200,7 +231,12 @@ func load_clip(clip_path: String, meta: Dictionary = {}) -> void:
 
 	var should_autoplay: bool = bool(meta.get("autoplay", true))
 	if should_autoplay:
-		play()
+		if is_visible_in_tree():
+			play()
+		else:
+			_pending_autoplay = true
+			_play_btn.text = Loc.t("play_btn")
+			set_process(false)
 	else:
 		_play_btn.text = Loc.t("play_btn")
 
@@ -219,10 +255,18 @@ func load_beat_clip(beat_id: int) -> void:
 	load_clip(str(info.get("clip_path", "")), meta)
 
 
-## Starts or resumes video playback.
+## Starts or resumes video playback, deferring until visible if currently hidden.
 func play() -> void:
 	if _player.stream == null:
 		return
+	if not is_visible_in_tree():
+		_pending_autoplay = true
+		_paused_by_visibility = false
+		_play_btn.text = Loc.t("play_btn")
+		set_process(false)
+		return
+	_paused_by_visibility = false
+	_pending_autoplay = false
 	if _player.paused:
 		_player.paused = false
 	elif not _player.is_playing():
@@ -232,8 +276,10 @@ func play() -> void:
 	set_process(true)
 
 
-## Pauses video playback at the current timestamp.
+## Pauses video playback at the current timestamp and clears visibility resume flags.
 func pause() -> void:
+	_paused_by_visibility = false
+	_pending_autoplay = false
 	if _player.is_playing():
 		_player.paused = true
 	_play_btn.text = Loc.t("play_btn")
@@ -242,6 +288,8 @@ func pause() -> void:
 
 ## Stops video playback and resets position to zero.
 func stop() -> void:
+	_paused_by_visibility = false
+	_pending_autoplay = false
 	_player.stop()
 	_player.paused = false
 	_play_btn.text = Loc.t("play_btn")

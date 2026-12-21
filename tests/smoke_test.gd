@@ -4,6 +4,7 @@ extends SceneTree
 ## Test phases executed sequentially across process frames.
 enum Phase {
 	INIT,
+	DRAW_PROBE,
 	OLLAMA_TAGS,
 	OLLAMA_STREAM,
 	OLLAMA_EVICT,
@@ -89,7 +90,8 @@ func _process(delta: float) -> bool:
 			_saved_provider = str(_data_store.get(&"provider"))
 			_saved_ollama_model = str(_data_store.get(&"ollama_model"))
 			_run_sync_tests()
-			_start_ollama_tags_test()
+			_phase = Phase.DRAW_PROBE
+			V2ChecksCls.start_timeline_draw_probe(root, _check, _start_ollama_tags_test)
 		else:
 			_finish_and_quit()
 		return false
@@ -133,6 +135,7 @@ func _run_sync_tests() -> void:
 	_test_propp_lab_scene()
 	_test_ai_prompt_builder()
 	_test_video_clip_player_defaults()
+	V2ChecksCls.run_visibility_and_timeline_checks(root, _check)
 	_test_pacing_stats()
 	_test_session_and_markdown_export()
 	_test_projects_crud_and_gdd_export()

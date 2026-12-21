@@ -134,6 +134,15 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 mouse_default_cursor_shape = 2
 
+[node name="PlayheadOverlay" type="Control" parent="MainSplit/LeftVideoPane/TimelinePanel/TimelineCanvas"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
 [node name="TimelinePanBar" type="HScrollBar" parent="MainSplit/LeftVideoPane"]
 layout_mode = 2
 max_value = 100.0
