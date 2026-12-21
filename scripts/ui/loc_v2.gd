@@ -193,5 +193,137 @@ const STRINGS_V2: Dictionary = {
 	"propp_insert_base_fmt": {
 		"en": "Insert Base %s",
 		"ru": "Вставить базовый %s"
+	},
+	"val_treatment_hdr": {
+		"en": "Structural Diagnostics",
+		"ru": "Структурная диагностика"
+	},
+	"val_fountain_hdr": {
+		"en": "Fountain Lint",
+		"ru": "Проверка Fountain"
+	},
+	"val_status_idle": {
+		"en": "Not validated yet",
+		"ru": "Ещё не проверено"
+	},
+	"val_status_clean": {
+		"en": "Clean",
+		"ru": "Без замечаний"
+	},
+	"val_status_issues_fmt": {
+		"en": "%d issue(s)",
+		"ru": "Замечаний: %d"
+	},
+	"val_sev_error": {
+		"en": "ERROR",
+		"ru": "ОШИБКА"
+	},
+	"val_sev_warning": {
+		"en": "WARN",
+		"ru": "ПРЕДУПР."
+	},
+	"val_sev_info": {
+		"en": "INFO",
+		"ru": "ИНФО"
+	},
+	"val_strip_fences_btn": {
+		"en": "Strip Fences",
+		"ru": "Убрать ```"
+	},
+	"val_stripped_fences_msg": {
+		"en": "Stripped markdown code fences.",
+		"ru": "Markdown-ограждения удалены."
+	},
+	"val_treatment_summary_fmt": {
+		"en": "Beats: %d/%d  |  BUT: %d  |  THEREFORE: %d  |  Clichés: %d",
+		"ru": "Биты: %d/%d  |  НО: %d  |  ПОЭТОМУ: %d  |  Клише: %d"
+	},
+	"val_fountain_summary_fmt": {
+		"en": "Heading: %s  |  Fences: %s  |  Clichés: %d",
+		"ru": "Заголовок: %s  |  Ограждения ```: %s  |  Клише: %d"
+	},
+	"val_yes": {
+		"en": "Yes",
+		"ru": "Да"
+	},
+	"val_no": {
+		"en": "No",
+		"ru": "Нет"
+	},
+	"val_ok": {
+		"en": "OK",
+		"ru": "ОК"
+	},
+	"val_missing": {
+		"en": "Missing",
+		"ru": "Нет"
+	},
+	"val_issue_empty_treatment": {
+		"en": "Treatment output is empty.",
+		"ru": "Текст тритмента пуст."
+	},
+	"val_issue_missing_beats_fmt": {
+		"en": "Missing planned beat references: %s",
+		"ru": "Не упомянуты запланированные биты: %s"
+	},
+	"val_issue_low_causality_fmt": {
+		"en": "Weak IF -> BUT -> THEREFORE causality (BUT: %d, THEREFORE: %d).",
+		"ru": "Слабая причинность IF -> НО -> ПОЭТОМУ (НО: %d, ПОЭТОМУ: %d)."
+	},
+	"val_issue_and_then_fmt": {
+		"en": "Found %d weak 'and then' connector(s). Replace with BUT / THEREFORE.",
+		"ru": "Найдено слабых связок «а потом / и затем»: %d. Замените на НО / ПОЭТОМУ."
+	},
+	"val_issue_cliches_fmt": {
+		"en": "Anti-slop clichés detected (%d): %s",
+		"ru": "Обнаружены клише (%d): %s"
+	},
+	"val_issue_framework_fmt": {
+		"en": "Missing macro-framework (%s) terms: %s",
+		"ru": "Не хватает терминов макроструктуры (%s): %s"
+	},
+	"val_issue_empty_fountain": {
+		"en": "Scene draft is empty.",
+		"ru": "Черновик сцены пуст."
+	},
+	"val_issue_code_fences_fmt": {
+		"en": "Markdown code fences detected (%d). Click 'Strip Fences' to clean.",
+		"ru": "Найдены markdown-ограждения ``` (%d). Нажмите «Убрать ```»."
+	},
+	"val_issue_missing_heading": {
+		"en": "Missing INT. / EXT. scene heading.",
+		"ru": "Отсутствует заголовок сцены INT. / EXT."
+	},
+	"val_issue_unclosed_paren_fmt": {
+		"en": "Unclosed parenthetical on line(s): %s",
+		"ru": "Незакрытая ремарка в строке(ах): %s"
+	},
+	"val_all_checks_passed": {
+		"en": "All structural checks passed.",
+		"ru": "Все структурные проверки пройдены."
+	},
+	"pacing_bar_title": {
+		"en": "Project Pacing",
+		"ru": "Темп проекта"
+	},
+	"pacing_total_beats_fmt": {
+		"en": "Beats: %d",
+		"ru": "Битов: %d"
+	},
+	"pacing_unique_beats_fmt": {
+		"en": "Unique: %d / 55",
+		"ru": "Уникальных: %d / 55"
+	},
+	"pacing_act_item_fmt": {
+		"en": "A%d: %d",
+		"ru": "А%d: %d"
+	},
+	"pacing_scripted_fmt": {
+		"en": "Scripted: %d/%d (%d%%)",
+		"ru": "Сценарий: %d/%d (%d%%)"
+	},
+	"pacing_empty_hint": {
+		"en": "Place beats in the matrix to see beat frequency bars.",
+		"ru": "Добавьте биты в матрицу, чтобы увидеть распределение."
 	}
 }

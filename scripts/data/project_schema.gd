@@ -214,6 +214,77 @@ static func collect_all_beats_with_chapters(project: Dictionary) -> Array[Dictio
 	return ScreenplayModelCls.collect_project_beats(project, "")
 
 
+## Computes project-wide pacing analytics across all chapters and acts in a V2 project.
+static func compute_project_pacing_stats(project: Dictionary) -> Dictionary:
+	var beats: Array[Dictionary] = collect_all_beats_with_chapters(project)
+	var chapters_var: Variant = project.get("chapters")
+	var chapters: Array = chapters_var if chapters_var is Array else []
+	var max_acts: int = 3
+	for ch_var: Variant in chapters:
+		if ch_var is Dictionary:
+			var ch_d: Dictionary = ch_var
+			var mat_var: Variant = ch_d.get("matrix")
+			if mat_var is Dictionary:
+				var mat_d: Dictionary = mat_var
+				max_acts = maxi(max_acts, clampi(int(mat_d.get("act_count", 3)), 1, 5))
+
+	var scr_var: Variant = project.get("script")
+	var scr: Dictionary = scr_var if scr_var is Dictionary else {}
+	var bs_var: Variant = scr.get("beat_scripts")
+	var beat_scripts: Dictionary = bs_var if bs_var is Dictionary else {}
+
+	var total_beats: int = 0
+	var unique_beats: Dictionary = {}
+	var beat_frequency: Dictionary = {}
+	var act_counts_map: Dictionary = {}
+	var scripted_beats_count: int = 0
+
+	for beat: Dictionary in beats:
+		var act_idx: int = maxi(0, int(beat.get("act", 0)))
+		max_acts = maxi(max_acts, act_idx + 1)
+		act_counts_map[act_idx] = int(act_counts_map.get(act_idx, 0)) + 1
+
+		var bids_var: Variant = beat.get("beat_ids")
+		if bids_var is Array:
+			var bids: Array = bids_var
+			for b_var: Variant in bids:
+				var bid: int = int(b_var)
+				if bid >= 1 and bid <= 55:
+					total_beats += 1
+					unique_beats[bid] = true
+					beat_frequency[bid] = int(beat_frequency.get(bid, 0)) + 1
+
+		var ch_id: String = str(beat.get("chapter_id", ""))
+		var beat_uid: String = str(beat.get("beat_uid", "")).strip_edges()
+		var skey: String = make_script_key(ch_id, beat_uid) if not beat_uid.is_empty() else ""
+		var script_raw: String = (
+			_extract_script_raw(beat_scripts, skey) if not skey.is_empty() else ""
+		)
+		var notes_raw: String = str(beat.get("notes", ""))
+		if not script_raw.strip_edges().is_empty() or not notes_raw.strip_edges().is_empty():
+			scripted_beats_count += 1
+
+	var per_act_counts: Array[int] = []
+	for a_idx: int in range(max_acts):
+		per_act_counts.append(int(act_counts_map.get(a_idx, 0)))
+
+	var total_cells: int = beats.size()
+	var coverage_pct: float = (
+		(100.0 * float(scripted_beats_count) / float(total_cells))
+		if total_cells > 0 else 0.0
+	)
+	return {
+		"chapter_count": chapters.size(),
+		"total_cells": total_cells,
+		"total_beats": total_beats,
+		"unique_beats_count": unique_beats.size(),
+		"per_act_counts": per_act_counts,
+		"beat_frequency": beat_frequency,
+		"scripted_beats_count": scripted_beats_count,
+		"scripted_coverage_pct": coverage_pct
+	}
+
+
 ## Formats a V2 (or V1) project dictionary as a One-Page Game Design Document in Markdown.
 static func format_one_page_gdd_markdown(
 	project: Dictionary,

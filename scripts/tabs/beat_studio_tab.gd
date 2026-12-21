@@ -19,6 +19,8 @@ const BeatBankCardCls = preload("res://scripts/ui/beat_bank_card.gd")
 const BeatSlotDialogCls = preload("res://scripts/ui/beat_slot_dialog.gd")
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
+const DiagnosticsPanelCls = preload("res://scripts/ui/structural_diagnostics_panel.gd")
+const PacingBarCls = preload("res://scripts/ui/project_pacing_bar.gd")
 const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
 
 var _project: Dictionary = {}
@@ -35,6 +37,8 @@ var _slot_dialog: ConfirmationDialog = null
 var _chapter_name_dialog: ConfirmationDialog = null
 var _chapter_name_edit: LineEdit = null
 var _delete_chapter_dialog: ConfirmationDialog = null
+var _pacing_bar: PacingBarCls = null
+var _diag_panel: DiagnosticsPanelCls = null
 
 @onready var _chapter_option: OptionButton = %ChapterOption
 @onready var _undo_btn: Button = %UndoBtn
@@ -138,6 +142,8 @@ func _build_dialogs() -> void:
 	_delete_chapter_dialog.size = Vector2i(420, 130)
 	_delete_chapter_dialog.confirmed.connect(_on_delete_chapter_confirmed)
 	add_child(_delete_chapter_dialog)
+	_pacing_bar = PacingBarCls.create_in(_stage1_pane, 0)
+	_diag_panel = DiagnosticsPanelCls.create_in(_story_output.get_parent(), "treatment")
 
 ## Connects chapter bar, Stage 1/2/3 controls, and bank drag-forwarding signals.
 func _connect_ui_signals() -> void:
@@ -228,6 +234,8 @@ func _apply_localization() -> void:
 	_delete_chapter_dialog.title = Loc.t("delete_chapter_btn")
 	_delete_chapter_dialog.dialog_text = Loc.t("confirm_delete_chapter")
 	_metrics_label.text = Loc.t("streaming_lbl") if AIBackend.is_streaming() else Loc.t("idle_lbl")
+	_pacing_bar.apply_localization()
+	_diag_panel.apply_localization()
 
 ## Returns active chapter dict, matrix dict, cells dict, Bible dict, or bank array.
 func _get_active_chapter() -> Dictionary:
@@ -316,6 +324,7 @@ func _load_active_chapter_into_ui() -> void:
 	_story_output.text = _story_text
 	_rebuild_matrix_ui()
 	_rebuild_bank_ui()
+	_run_story_diagnostics()
 
 ## Copies current Stage 2/3 text fields into `_project` without saving to disk.
 func _sync_text_fields_to_project() -> void:
@@ -364,11 +373,10 @@ func _rebuild_matrix_ui() -> void:
 		&"text", _fmt_loc_int("beats_summary_fmt", placed, "%d beats" % placed)
 	)
 	_backtracking_panel.visible = bool(stats.get("has_bt", false))
-
+	_pacing_bar.refresh_from_project(_project)
 ## Rebuilds draggable [BeatBankCard] items in the right-hand Beat Bank.
 func _rebuild_bank_ui() -> void:
 	BeatSlotDialogCls.build_bank_cards(_bank_list, _get_active_bank(), BeatBankCardCls, self)
-
 ## Returns selected backtracking modifier strings when Beat #31 is placed.
 func _get_selected_backtracking_mods() -> Array[String]:
 	var mods: Array[String] = []
@@ -377,7 +385,6 @@ func _get_selected_backtracking_mods() -> Array[String]:
 			if cb.button_pressed:
 				mods.append(cb.text)
 	return mods
-
 ## Resolves `Random` macro/subtype selections and assembles Stage 3 prompt with full Bible.
 func _assemble_and_fill_prompt(resolve_random_ui: bool) -> void:
 	_sync_text_fields_to_project()
@@ -422,7 +429,6 @@ func _save_active_project(create_if_none: bool, history_label: String = "") -> v
 func _update_history_buttons() -> void:
 	_undo_btn.disabled = not DataStore.history.can_undo()
 	_redo_btn.disabled = not DataStore.history.can_redo()
-
 ## Refreshes legacy saved sessions dropdown from [DataStore].
 func _refresh_session_dropdown() -> void:
 	_load_session_option.clear()
@@ -434,7 +440,6 @@ func _refresh_session_dropdown() -> void:
 		return
 	for i: int in range(sessions.size()):
 		_load_session_option.add_item(sessions[i], i)
-
 ## Rolls `count` beats into the active chapter's Beat Bank.
 func _append_rolled_to_bank(count: int, clear_unlocked: bool) -> void:
 	var rolled: Array[Dictionary] = DataStore.Tools.roll_beat_sequence(count, _merge_spin.value)
@@ -786,15 +791,14 @@ func _on_start_writing_pressed() -> void:
 		_assemble_and_fill_prompt(false)
 	_story_text = ""
 	_story_output.clear()
+	_diag_panel.clear_report()
 	_status_label.text = Loc.t("streaming_lbl")
 	AIBackend.generate_from_edited_prompt(_prompt_edit.text.strip_edges())
-
 ## Aborts active AI stream.
 func _on_stop_pressed() -> void:
 	AIBackend.stop_generation()
 	_stop_btn.disabled = true
 	_status_label.text = Loc.t("status_gen_stopped")
-
 ## Copies Narrative Output text to clipboard.
 func _on_copy_pressed() -> void:
 	if _story_text.is_empty():
@@ -803,7 +807,6 @@ func _on_copy_pressed() -> void:
 	_status_label.text = _fmt_loc_int(
 		"status_copied_fmt", _story_text.length(), "Copied %d characters." % _story_text.length()
 	)
-
 ## Saves current chapter snapshot to legacy `user://sessions/`.
 func _on_save_session_pressed() -> void:
 	var s_name: String = _session_name_edit.text.strip_edges()
@@ -884,12 +887,17 @@ func _on_generation_finished(full_response: String) -> void:
 		_story_output.text = full_response
 	_status_label.text = Loc.t("status_gen_done")
 	_save_active_project(false, "AI story generation")
+	_run_story_diagnostics()
+func _run_story_diagnostics() -> void:
+	var fw: String = str(_get_active_chapter().get("framework_id", "none"))
+	_diag_panel.validate_and_show_treatment(
+		_story_text, BeatMatrixCellCls.collect_sequence(_get_active_matrix()), fw, DataStore.language
+	)
 func _on_generation_error(error_message: String) -> void:
 	_stop_btn.disabled = true
 	_status_label.text = "AI Error: %s" % error_message
 func _on_stream_metrics_updated(tokens_per_sec: float, total_tokens: int) -> void:
 	_metrics_label.text = "%.1f tok/s | %d tokens" % [tokens_per_sec, total_tokens]
-
 ## Appends Propp Lab formula beats into active chapter Bank and switches to Stage 1.
 func _on_send_formula_to_studio(
 	beats: Array[int], framework_id: String, formula_note: String
@@ -908,14 +916,12 @@ func _on_send_formula_to_studio(
 		)
 	_rebuild_bank_ui()
 	_switch_stage(0)
-
 ## Applies framework and subtype sent from Frameworks & Craft tab.
 func _on_use_framework_in_studio(framework_id: String, subtype: String) -> void:
 	BeatSlotDialogCls.select_framework_by_id(
 		_framework_option, _subtype_option, framework_id, subtype
 	)
 	_switch_stage(1)
-
 ## Appends a single beat sent from 55 Beats Library tab into active chapter Bank.
 func _on_add_beat_to_studio(beat_id: int) -> void:
 	var clamped: int = clampi(beat_id, 1, 55)
@@ -925,7 +931,6 @@ func _on_add_beat_to_studio(beat_id: int) -> void:
 	_rebuild_bank_ui()
 	_save_active_project(false, "Add beat #%d" % clamped)
 	_status_label.text = "#%d %s" % [clamped, DataStore.get_beat_title(clamped)]
-
 ## Loads newly activated project from [DataStore] when `project_opened` emits.
 func _on_project_opened(project_id: String) -> void:
 	if project_id.is_empty():
@@ -936,7 +941,6 @@ func _on_project_opened(project_id: String) -> void:
 			_load_project_into_ui(proj)
 			_switch_stage(0, false)
 	_update_history_buttons()
-
 ## Reloads project when another tab (e.g. Script, History, Ref Board) modifies it.
 func _on_project_structure_changed(project_id: String, source_tab: String) -> void:
 	if source_tab == "beat_studio" or project_id != DataStore.active_project_id:
@@ -944,7 +948,6 @@ func _on_project_structure_changed(project_id: String, source_tab: String) -> vo
 	var proj: Dictionary = DataStore.load_project(project_id)
 	if not proj.is_empty():
 		_load_project_into_ui(proj)
-
 ## Syncs chapter selection when another tab switches the active chapter.
 func _on_active_chapter_changed(project_id: String, chapter_id: String) -> void:
 	if project_id != DataStore.active_project_id or chapter_id.is_empty():
