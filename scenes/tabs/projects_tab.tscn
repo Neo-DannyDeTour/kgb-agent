@@ -1,4 +1,4 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/tabs/projects_tab.gd" id="1_script"]
 
@@ -33,6 +33,23 @@ content_margin_left = 14.0
 content_margin_top = 8.0
 content_margin_right = 14.0
 content_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_green_focus"]
+bg_color = Color(0, 0, 0, 0)
+draw_center = false
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.74902, 0.858824, 0.996078, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+expand_margin_left = 1.0
+expand_margin_top = 1.0
+expand_margin_right = 1.0
+expand_margin_bottom = 1.0
 
 [node name="ProjectsTab" type="MarginContainer"]
 anchors_preset = 15
@@ -201,6 +218,7 @@ layout_mode = 2
 theme_override_styles/normal = SubResource("StyleBoxFlat_green_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_green_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_green_normal")
+theme_override_styles/focus = SubResource("StyleBoxFlat_green_focus")
 text = "Create & Open Project  →"
 
 [node name="StatusLabel" type="Label" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]

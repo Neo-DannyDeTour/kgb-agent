@@ -121,8 +121,7 @@ func _refresh_timeline() -> void:
 	var btn_press: StyleBoxFlat = ThemeBuilder.make_flat_box(
 		ROW_PRESSED_COLOR, ThemeBuilder.ACCENT, 5, 0, 0
 	)
-	var btn_focus: StyleBoxFlat = ThemeBuilder.make_flat_box(COLOR_CLEAR, ThemeBuilder.ACCENT, 5, 0, 0)
-	btn_focus.draw_center = false
+	var btn_focus: StyleBoxFlat = ThemeBuilder.make_focus_box(5, 1.0)
 
 	for i: int in range(entries.size() - 1, -1, -1):
 		var meta: Dictionary = entries[i]

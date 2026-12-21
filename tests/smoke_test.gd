@@ -139,6 +139,7 @@ func _run_sync_tests() -> void:
 	_test_projects_crud_and_gdd_export()
 	_test_jsonl_export()
 	ThemeContrastCls.run_all(_check)
+	V2ChecksCls.check_theme_focus_styles(_check)
 	V2ChecksCls.run_all(root, _data_store, _ai_backend, _check)
 	V2ChecksCls.run_datastore_sanitization_checks(_data_store, _check, _remove_user_file)
 

@@ -696,6 +696,7 @@ func _style_crimson_button(btn: Button) -> void:
 	btn.add_theme_stylebox_override(&"normal", n_box)
 	btn.add_theme_stylebox_override(&"hover", h_box)
 	btn.add_theme_stylebox_override(&"pressed", p_box)
+	btn.add_theme_stylebox_override(&"focus", ThemeBuilder.make_focus_box(4, 1.0))
 	for col_key: StringName in [
 		&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color"
 	]:

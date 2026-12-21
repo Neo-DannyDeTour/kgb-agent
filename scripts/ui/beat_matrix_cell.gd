@@ -396,6 +396,7 @@ func _ensure_ui_built() -> void:
 	_clear_btn.add_theme_stylebox_override(&"pressed", ThemeBuilder.make_flat_box(
 		Color(0.6, 0.105882, 0.105882, 1.0), Color(0.72549, 0.109804, 0.109804, 1.0), 4, 5, 2
 	))
+	_clear_btn.add_theme_stylebox_override(&"focus", ThemeBuilder.make_focus_box(4, 1.0))
 	for col_key: StringName in [
 		&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color"
 	]:

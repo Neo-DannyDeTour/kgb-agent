@@ -151,9 +151,11 @@ static func apply_delete_style(btn: Button) -> void:
 	btn.add_theme_stylebox_override(&"normal", n_box)
 	btn.add_theme_stylebox_override(&"hover", h_box)
 	btn.add_theme_stylebox_override(&"pressed", p_box)
+	btn.add_theme_stylebox_override(&"focus", ThemeBuilderCls.make_focus_box(3, 1.0))
 	btn.add_theme_color_override(&"font_color", Color.WHITE)
 	btn.add_theme_color_override(&"font_hover_color", Color.WHITE)
 	btn.add_theme_color_override(&"font_pressed_color", Color.WHITE)
+	btn.add_theme_color_override(&"font_focus_color", Color.WHITE)
 	btn.add_theme_font_size_override(&"font_size", 12)
 
 

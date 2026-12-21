@@ -25,6 +25,9 @@ const SafeLauncherTestsCls = preload("res://tests/test_safe_launcher.gd")
 ## Wave 1B verification helpers preload.
 const SmokeWave1bChecksCls = preload("res://tests/smoke_wave1b_checks.gd")
 
+## ThemeBuilder preload for focus ring token verification.
+const ThemeBuilderCls = preload("res://scripts/ui/theme_builder.gd")
+
 ## Expected built-in video breakdown IDs in v2.1.
 const EXPECTED_BREAKDOWNS: Array[String] = [
 	"hl2_ep2", "hl2_ep1", "hl2", "hl2_lost_coast",
@@ -769,3 +772,88 @@ static func run_datastore_sanitization_checks(
 	remove_fn: Callable
 ) -> void:
 	SmokeSecurityChecksCls.run_datastore_sanitization_checks(data_store, check_fn, remove_fn)
+
+
+## Verifies dark_pro_theme.tres defines distinct high-contrast focus styles on all 12 classes.
+static func check_theme_focus_styles(check_fn: Callable) -> void:
+	var theme_res: Resource = ResourceLoader.load("res://resources/dark_pro_theme.tres")
+	check_fn.call(theme_res is Theme, "dark_pro_theme.tres loads as Theme")
+	if not (theme_res is Theme):
+		return
+	var theme: Theme = theme_res
+	var ring_col: Color = ThemeBuilderCls.FOCUS_RING
+
+	for cls_name: StringName in [
+		&"Button", &"OptionButton", &"MenuButton",
+		&"LineEdit", &"TextEdit", &"RichTextLabel"
+	]:
+		var has_f: bool = theme.has_stylebox(&"focus", cls_name)
+		var f_box: StyleBox = theme.get_stylebox(&"focus", cls_name) if has_f else null
+		var n_box: StyleBox = theme.get_stylebox(&"normal", cls_name)
+		check_fn.call(
+			has_f and f_box != n_box and _is_focus_ring_box(f_box, ring_col),
+			"Theme %s has distinct high-contrast focus StyleBox" % String(cls_name)
+		)
+
+	for check_cls: StringName in [&"CheckBox", &"CheckButton"]:
+		var has_cf: bool = theme.has_stylebox(&"focus", check_cls)
+		var cf_box: StyleBox = theme.get_stylebox(&"focus", check_cls) if has_cf else null
+		check_fn.call(
+			has_cf and _is_focus_ring_box(cf_box, ring_col),
+			"Theme %s has high-contrast focus StyleBox" % String(check_cls)
+		)
+
+	for list_cls: StringName in [&"ItemList", &"Tree"]:
+		var has_lf: bool = theme.has_stylebox(&"focus", list_cls)
+		var lf_box: StyleBox = theme.get_stylebox(&"focus", list_cls) if has_lf else null
+		var lp_box: StyleBox = theme.get_stylebox(&"panel", list_cls)
+		var sel_box: StyleBox = theme.get_stylebox(&"selected", list_cls)
+		var sel_f_box: StyleBox = theme.get_stylebox(&"selected_focus", list_cls)
+		check_fn.call(
+			has_lf and lf_box != lp_box and _is_focus_ring_box(lf_box, ring_col),
+			"Theme %s has distinct high-contrast focus StyleBox" % String(list_cls)
+		)
+		check_fn.call(
+			theme.has_stylebox(&"selected_focus", list_cls) and sel_f_box != sel_box,
+			"Theme %s selected_focus differs from selected" % String(list_cls)
+		)
+
+	for tab_cls: StringName in [&"TabBar", &"TabContainer"]:
+		var has_tf: bool = theme.has_stylebox(&"tab_focus", tab_cls)
+		var tf_box: StyleBox = theme.get_stylebox(&"tab_focus", tab_cls) if has_tf else null
+		var ts_box: StyleBox = theme.get_stylebox(&"tab_selected", tab_cls)
+		var tu_box: StyleBox = theme.get_stylebox(&"tab_unselected", tab_cls)
+		check_fn.call(
+			has_tf and tf_box != ts_box and tf_box != tu_box
+			and _is_focus_ring_box(tf_box, ring_col),
+			"Theme %s has distinct high-contrast tab_focus StyleBox" % String(tab_cls)
+		)
+
+	var ga_box: StyleBox = theme.get_stylebox(&"grabber_area", &"HSlider")
+	var gah_box: StyleBox = theme.get_stylebox(&"grabber_area_highlight", &"HSlider")
+	check_fn.call(
+		theme.has_stylebox(&"grabber_area_highlight", &"HSlider") and gah_box != ga_box,
+		"Theme HSlider grabber_area_highlight differs from grabber_area"
+	)
+	var g_icon: Texture2D = theme.get_icon(&"grabber", &"HSlider")
+	var gh_icon: Texture2D = theme.get_icon(&"grabber_highlight", &"HSlider")
+	check_fn.call(
+		theme.has_icon(&"grabber_highlight", &"HSlider")
+		and gh_icon != null and gh_icon != g_icon,
+		"Theme HSlider grabber_highlight icon differs from grabber"
+	)
+
+
+## Returns true if `sb` is a transparent-center 2px StyleBoxFlat matching `ring_col`.
+static func _is_focus_ring_box(sb: StyleBox, ring_col: Color) -> bool:
+	if not (sb is StyleBoxFlat):
+		return false
+	var flat: StyleBoxFlat = sb
+	return (
+		not flat.draw_center
+		and flat.border_width_left >= 2
+		and flat.border_width_top >= 2
+		and flat.border_width_right >= 2
+		and flat.border_width_bottom >= 2
+		and flat.border_color.is_equal_approx(ring_col)
+	)
