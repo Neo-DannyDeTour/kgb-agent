@@ -671,8 +671,13 @@ static func _lookup_beat_title(beat_id: int, lang: String) -> String:
 	return "Beat #%d" % beat_id
 
 
+## Returns true if `trimmed` is a `SEQ.` sequence header line.
+static func is_seq_heading(trimmed: String) -> bool:
+	return trimmed.to_upper().begins_with("SEQ.")
+
+
 ## Returns true if `trimmed` looks like a Fountain scene heading.
-static func _is_scene_heading(trimmed: String) -> bool:
+static func is_scene_heading(trimmed: String) -> bool:
 	var up: String = trimmed.to_upper()
 	if up.begins_with("INT.") or up.begins_with("EXT.") or up.begins_with("INT./EXT."):
 		return true
@@ -682,26 +687,22 @@ static func _is_scene_heading(trimmed: String) -> bool:
 
 
 ## Returns true if `trimmed` looks like a Fountain transition line.
-static func _is_transition(trimmed: String) -> bool:
+static func is_transition(trimmed: String) -> bool:
 	if trimmed.begins_with(">") and not trimmed.ends_with("<"):
 		return true
 	return trimmed.ends_with("TO:") and trimmed == trimmed.to_upper()
 
 
 ## Returns true if `trimmed` is a `SEQ.`, scene heading, or transition line.
-static func _is_seq_or_heading_or_transition(trimmed: String) -> bool:
-	return (
-		trimmed.to_upper().begins_with("SEQ.")
-		or _is_scene_heading(trimmed)
-		or _is_transition(trimmed)
-	)
+static func is_seq_or_heading_or_transition(trimmed: String) -> bool:
+	return is_seq_heading(trimmed) or is_scene_heading(trimmed) or is_transition(trimmed)
 
 
 ## Returns true if `trimmed` is a Fountain character cue line.
-static func _is_character_cue(trimmed: String, prev_blank: bool) -> bool:
+static func is_character_cue(trimmed: String, prev_blank: bool) -> bool:
 	if not prev_blank or trimmed.length() > 48:
 		return false
-	if _is_seq_or_heading_or_transition(trimmed):
+	if is_seq_or_heading_or_transition(trimmed):
 		return false
 	if trimmed.begins_with("=") or trimmed.begins_with("[[") or trimmed.begins_with("#"):
 		return false
@@ -716,6 +717,68 @@ static func _is_character_cue(trimmed: String, prev_blank: bool) -> bool:
 		if ch != ch.to_lower():
 			has_letter = true
 	return has_letter
+
+
+## Returns true if `trimmed` is a Fountain parenthetical line `(like this)`.
+static func is_parenthetical(trimmed: String) -> bool:
+	return trimmed.begins_with("(") and trimmed.ends_with(")") and trimmed.length() >= 2
+
+
+## Returns true if `trimmed` is a Fountain synopsis line (`= summary`, excluding page breaks).
+static func is_synopsis(trimmed: String) -> bool:
+	return trimmed.begins_with("=") and not trimmed.begins_with("===")
+
+
+## Returns true if `trimmed` is a centered Fountain line (`>text<`).
+static func is_centered(trimmed: String) -> bool:
+	return trimmed.begins_with(">") and trimmed.ends_with("<") and trimmed.length() > 2
+
+
+## Extracts a normalized uppercase scene prefix (`INT. `, `EXT. `, `INT./EXT. `, `I/E. `) or `""`.
+static func extract_scene_prefix(raw_line: String) -> String:
+	var up: String = raw_line.strip_edges().to_upper()
+	if up.begins_with("INT./EXT.") or up.begins_with("INT/EXT ") or up == "INT/EXT":
+		return "INT./EXT. "
+	if up.begins_with("I/E.") or up.begins_with("I/E ") or up == "I/E":
+		return "I/E. "
+	if up.begins_with("EXT.") or up.begins_with("EXT "):
+		return "EXT. "
+	if up.begins_with("INT.") or up.begins_with("INT "):
+		return "INT. "
+	return ""
+
+
+## Converts `text` to sentence case without stripping underscores or title-casing every word.
+static func to_sentence_case(text: String) -> String:
+	if text.is_empty():
+		return ""
+	var lower: String = text.to_lower()
+	for i: int in range(lower.length()):
+		var ch: String = lower.substr(i, 1)
+		var up_ch: String = ch.to_upper()
+		if ch != up_ch:
+			return lower.substr(0, i) + up_ch + lower.substr(i + 1)
+	return lower
+
+
+## Returns true if `trimmed` looks like a Fountain scene heading.
+static func _is_scene_heading(trimmed: String) -> bool:
+	return is_scene_heading(trimmed)
+
+
+## Returns true if `trimmed` looks like a Fountain transition line.
+static func _is_transition(trimmed: String) -> bool:
+	return is_transition(trimmed)
+
+
+## Returns true if `trimmed` is a `SEQ.`, scene heading, or transition line.
+static func _is_seq_or_heading_or_transition(trimmed: String) -> bool:
+	return is_seq_or_heading_or_transition(trimmed)
+
+
+## Returns true if `trimmed` is a Fountain character cue line.
+static func _is_character_cue(trimmed: String, prev_blank: bool) -> bool:
+	return is_character_cue(trimmed, prev_blank)
 
 
 ## Escapes `[` to `[lb]` and wraps inline `[[notes]]` in muted italic green BBCode.

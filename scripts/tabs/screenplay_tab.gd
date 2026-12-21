@@ -22,6 +22,14 @@ const TextEditFocusHelperCls = preload("res://scripts/ui/text_edit_focus_helper.
 ## Preloaded [UIFeedback] helper for viewport-clamped popup dialogs.
 const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
 
+
+## Preloaded [ProjectSchema], [ScreenplayModel], and Fountain CodeEdit helpers.
+const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
+const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
+const FountainHighlighterCls = preload("res://scripts/ui/fountain_syntax_highlighter.gd")
+const FountainAutocompleteCls = preload("res://scripts/ui/fountain_autocomplete_provider.gd")
+const FountainSmartFormatCls = preload("res://scripts/ui/fountain_smart_format.gd")
+
 ## Method name on [AIBackend] used to stream a drafted Fountain scene for a beat.
 const METHOD_AI_DRAFT: StringName = &"draft_screenplay_beat"
 const _OL_PATH: String = "RootVBox/MainSplit/OutlinePanel/OutlineVBox/"
@@ -43,6 +51,8 @@ const PV_HDR: String = PV_VB + "PreviewHeaderRow/"
 const DiagnosticsPanelCls = preload("res://scripts/ui/structural_diagnostics_panel.gd")
 ## Method name on [AIBackend] used to stream a drafted Fountain scene for a beat.
 const METHOD_AI_DRAFT: StringName = &"draft_screenplay_beat"
+
+## Currently loaded V2 project, scope filter, beat list, and UI/dirty state flags.
 var _project: Dictionary = {}
 var _scope_chapter_id: String = ""
 var _filtered_beats: Array[Dictionary] = []
@@ -55,8 +65,17 @@ var _preview_stale: bool = false
 var _dirty_seq: bool = false
 var _dirty_title: bool = false
 var _dirty_script: bool = false
+
+var _dirty_seq: bool = false
+var _dirty_title: bool = false
+var _dirty_script: bool = false
+
+## Line format cycle, autocomplete provider, and re-entrancy guards for `_script_edit`.
 var _last_cycled_line: int = -1
 var _last_cycled_stage: int = -1
+var _autocomplete: FountainAutocompleteProvider = null
+var _auto_editing: bool = false
+var _completion_forced: bool = false
 
 ## AI draft streaming state and child one-shot debounce/flush timers.
 var _ai_draft_active: bool = false
@@ -108,7 +127,7 @@ var _diag_panel: DiagnosticsPanelCls = null
 @onready var _fmt_trans_btn: Button = get_node(FMT_TB + "FmtTransBtn") as Button
 @onready var _fmt_note_btn: Button = get_node(FMT_TB + "FmtNoteBtn") as Button
 @onready var _ai_draft_btn: Button = get_node(FMT_TB + "AiDraftBtn") as Button
-@onready var _script_edit: TextEdit = get_node(ED_VB + "ScriptEdit") as TextEdit
+@onready var _script_edit: CodeEdit = get_node(ED_VB + "ScriptEdit") as CodeEdit
 @onready var _status_lbl: Label = get_node(ED_VB + "StatusRow/StatusLabel") as Label
 @onready var _open_settings_btn: Button = get_node(ED_VB + "StatusRow/OpenSettingsBtn") as Button
 @onready var _preview_panel: PanelContainer = $RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel
@@ -131,6 +150,7 @@ func _ready() -> void:
 	_setup_timers()
 	_diag_panel = DiagnosticsPanelCls.create_in(_preview_rich.get_parent(), "fountain")
 	_diag_panel.strip_fences_requested.connect(_on_strip_fences_pressed)
+	_configure_script_edit()
 	_connect_ui_signals()
 	_bind_event_signals(true)
 	_apply_editor_font_size()
@@ -197,9 +217,10 @@ func _connect_ui_signals() -> void:
 	_credit_edit.text_submitted.connect(func(_t: String) -> void: _commit_credit_bar())
 	_author_edit.focus_exited.connect(_commit_credit_bar)
 	_author_edit.text_submitted.connect(func(_t: String) -> void: _commit_credit_bar())
-	_script_edit.text_changed.connect(func() -> void: _mark_dirty(3))
+	_script_edit.text_changed.connect(_on_script_text_changed)
 	_script_edit.focus_exited.connect(_commit_script_edit)
 	_script_edit.gui_input.connect(_on_script_gui_input)
+	_script_edit.code_completion_requested.connect(_on_code_completion_requested)
 	_fmt_scene_btn.pressed.connect(func() -> void: _apply_line_format(FMT_SCENE))
 	_fmt_action_btn.pressed.connect(func() -> void: _apply_line_format(FMT_ACTION))
 	_fmt_char_btn.pressed.connect(func() -> void: _apply_line_format(FMT_CHARACTER))
@@ -301,6 +322,7 @@ func _reload_project(project_id: String, reset_scope: bool) -> void:
 			_scope_chapter_id = ""
 	_sync_credit_bar_from_project()
 	_populate_scope_options()
+	_refresh_autocomplete_index()
 	_rebuild_beat_list(true, true)
 	_history_undo_btn.disabled = not DataStore.history.can_undo()
 
@@ -406,7 +428,9 @@ func _load_beat_into_editor(beat: Dictionary) -> void:
 	_script_edit.text = body
 	if _ai_draft_mode_opt.item_count > 0:
 		_ai_draft_mode_opt.select(0)
+	_script_edit.cancel_code_completion()
 	_loading_ui = false
+	_refresh_autocomplete_index()
 	_refresh_preview()
 	_diag_panel.validate_and_show_fountain(body)
 ## Toggles editor interactivity and empty-state guidance label.
@@ -526,6 +550,7 @@ func _commit_script_edit(custom_label: String = "") -> void:
 		_set_status("Saved: %s" % label, false)
 		_refresh_current_outline_label()
 	_diag_panel.validate_and_show_fountain(new_text)
+	_refresh_autocomplete_index()
 
 ## Updates the selected row's label in the navigator list after editing SEQ or title.
 func _refresh_current_outline_label() -> void:
@@ -599,29 +624,15 @@ func _apply_line_format(stage: int) -> void:
 		return
 	var line_idx: int = _script_edit.get_caret_line()
 	var raw: String = _script_edit.get_line(line_idx)
-	var core: String = _strip_fountain_markers(raw)
-	var formatted: String = ""
-	match stage:
-		FMT_CHARACTER:
-			formatted = core.to_upper() if not core.is_empty() else "CHARACTER"
-		FMT_DIALOGUE:
-			formatted = core.capitalize() if (not core.is_empty() and core == core.to_upper()) \
-				else core
-		FMT_PAREN:
-			formatted = "(%s)" % (core.to_lower() if not core.is_empty() else "beat")
-		FMT_TRANSITION:
-			var tr_base: String = core.to_upper() if not core.is_empty() else "CUT"
-			formatted = tr_base if tr_base.ends_with("TO:") else "%s TO:" % tr_base
-		FMT_SCENE:
-			var sc_base: String = core.to_upper() if not core.is_empty() else "LOCATION - DAY"
-			formatted = "INT. %s" % sc_base
-		_:
-			formatted = core
+	var formatted: String = FountainSmartFormatCls.format_line(raw, stage)
+	_auto_editing = true
 	_script_edit.set_line(line_idx, formatted)
 	_script_edit.set_caret_column(formatted.length())
+	_auto_editing = false
 	_last_cycled_line = line_idx
 	_last_cycled_stage = stage
 	_mark_dirty(3)
+
 
 ## Inserts an inline Fountain `[[Note]]` marker at the current caret position.
 func _insert_fountain_note() -> void:
@@ -631,22 +642,6 @@ func _insert_fountain_note() -> void:
 	var insert_txt: String = "[[%s]]" % (sel if not sel.is_empty() else "Note")
 	_script_edit.insert_text_at_caret(insert_txt)
 	_mark_dirty(3)
-
-## Strips common Fountain line prefixes/wrappers to recover raw text for format cycling.
-func _strip_fountain_markers(line: String) -> String:
-	var text: String = line.strip_edges()
-	var up: String = text.to_upper()
-	for prefix: String in ["INT./EXT. ", "INT./EXT.", "INT/EXT ", "INT. ", "EXT. ", "I/E. "]:
-		if up.begins_with(prefix):
-			text = text.substr(prefix.length()).strip_edges()
-			break
-	if text.begins_with(">") and not text.ends_with("<"):
-		text = text.substr(1).strip_edges()
-	if text.begins_with("(") and text.ends_with(")") and text.length() >= 2:
-		text = text.substr(1, text.length() - 2).strip_edges()
-	if text.to_upper().ends_with(" TO:") and text == text.to_upper():
-		text = text.substr(0, text.length() - 4).strip_edges()
-	return text
 
 ## Exports the current scoped project as `.fountain`, `.md`, or printable `.html`.
 func _export_script(fmt: String) -> void:
@@ -912,6 +907,38 @@ func _on_beat_selected(index: int) -> void:
 	_load_beat_into_editor(_filtered_beats[index])
 
 ## Handles Tab format cycling, Ctrl+S save, and Shift+Tab/Ctrl+Tab/Esc focus exit.
+## Configures CodeEdit, indexes autocomplete, and handles live typing/completion callbacks.
+func _configure_script_edit() -> void:
+	FountainSmartFormatCls.configure_code_edit(_script_edit, FountainHighlighterCls.new())
+	_autocomplete = FountainAutocompleteCls.new()
+func _refresh_autocomplete_index() -> void:
+	if _autocomplete != null:
+		_autocomplete.rebuild_index(_project, _script_edit.text)
+func _on_script_text_changed() -> void:
+	if _loading_ui or _auto_editing:
+		return
+	if not _ai_draft_active:
+		_auto_editing = true
+		FountainSmartFormatCls.apply_auto_uppercase(_script_edit)
+		_auto_editing = false
+	_mark_dirty(3)
+	if not _ai_draft_active:
+		_refresh_autocomplete_index()
+		_request_script_completion(false)
+func _request_script_completion(forced: bool) -> void:
+	if _loading_ui or _ai_draft_active or _current_beat.is_empty():
+		return
+	_completion_forced = forced
+	_script_edit.request_code_completion(forced)
+func _on_code_completion_requested() -> void:
+	var forced: bool = _completion_forced
+	_completion_forced = false
+	if _loading_ui or _ai_draft_active or _autocomplete == null:
+		_script_edit.cancel_code_completion()
+		return
+	_autocomplete.populate_code_edit(_script_edit, forced)
+
+## Handles Ctrl+S, Ctrl+Space, Tab/Shift+Tab cycling, and smart Enter inside `_script_edit`.
 func _on_script_gui_input(event: InputEvent) -> void:
 	if not (event is InputEventKey):
 		return
@@ -921,23 +948,32 @@ func _on_script_gui_input(event: InputEvent) -> void:
 	if key_ev.ctrl_pressed and key_ev.keycode == KEY_S:
 		_flush_all_dirty()
 		_script_edit.accept_event()
+	elif key_ev.ctrl_pressed and key_ev.keycode == KEY_SPACE:
+		_refresh_autocomplete_index()
+		_request_script_completion(true)
+		_script_edit.accept_event()
+	elif not _script_edit.get_code_completion_options().is_empty():
 		return
 	if key_ev.keycode == KEY_ESCAPE and not key_ev.ctrl_pressed and not key_ev.alt_pressed:
 		TextEditFocusHelperCls.move_focus(_script_edit, false)
 		_script_edit.accept_event()
 		return
-	if key_ev.keycode == KEY_TAB and not key_ev.alt_pressed and not key_ev.meta_pressed:
-		if key_ev.shift_pressed:
-			TextEditFocusHelperCls.move_focus(_script_edit, true)
-		elif key_ev.ctrl_pressed:
-			TextEditFocusHelperCls.move_focus(_script_edit, false)
-		else:
-			var line_idx: int = _script_edit.get_caret_line()
-			var next_stage: int = (
-				(_last_cycled_stage + 1) % FMT_COUNT
-				if line_idx == _last_cycled_line else FMT_CHARACTER
-			)
-			_apply_line_format(next_stage)
+	if key_ev.keycode == KEY_TAB and key_ev.ctrl_pressed and not key_ev.alt_pressed:
+		TextEditFocusHelperCls.move_focus(_script_edit, false)
+		_script_edit.accept_event()
+		return
+	elif key_ev.keycode == KEY_TAB and not key_ev.ctrl_pressed and not key_ev.alt_pressed:
+		_apply_line_format(FountainSmartFormatCls.compute_next_stage_for_edit(
+			_script_edit, _last_cycled_line, _last_cycled_stage, key_ev.shift_pressed
+		))
+		_script_edit.accept_event()
+	elif (
+		(key_ev.keycode == KEY_ENTER or key_ev.keycode == KEY_KP_ENTER)
+		and not key_ev.ctrl_pressed and not key_ev.alt_pressed and not key_ev.shift_pressed
+		and FountainSmartFormatCls.apply_smart_enter(_script_edit)
+	):
+		_last_cycled_line = -1
+		_last_cycled_stage = -1
 		_script_edit.accept_event()
 
 ## Switches to Beat Studio tab and activates the current beat's chapter.
@@ -1123,6 +1159,7 @@ func _on_generation_finished(_full_response: String) -> void:
 		var label: String = "AI draft (SEQ. %s)" % _ai_draft_seq
 		DataStore.save_project(pid, _project, label, SOURCE_TAB)
 		_set_status("Saved: %s" % label, false)
+	_refresh_autocomplete_index()
 	_refresh_preview()
 	_diag_panel.validate_and_show_fountain(combined)
 ## Strips markdown code fences from the active beat script while keeping undo history intact.

@@ -97,6 +97,28 @@ static func build_dark_pro_theme() -> Theme:
 	theme.set_color(&"font_placeholder_color", &"TextEdit", TEXT_MUTED)
 	theme.set_color(&"caret_color", &"TextEdit", ACCENT)
 
+	var completion_box: StyleBoxFlat = make_flat_box(BG_ELEVATED, BORDER, 4, 4, 4)
+	theme.set_stylebox(&"normal", &"CodeEdit", base_box)
+	theme.set_stylebox(&"focus", &"CodeEdit", base_focus_box)
+	theme.set_stylebox(&"read_only", &"CodeEdit", panel_box)
+	theme.set_stylebox(&"completion", &"CodeEdit", completion_box)
+	theme.set_color(&"font_color", &"CodeEdit", TEXT_PRIMARY)
+	theme.set_color(&"font_placeholder_color", &"CodeEdit", TEXT_MUTED)
+	theme.set_color(&"caret_color", &"CodeEdit", ACCENT)
+	theme.set_color(&"brace_mismatch_color", &"CodeEdit", STATUS_ERR)
+	theme.set_color(&"completion_background_color", &"CodeEdit", BG_ELEVATED)
+	theme.set_color(
+		&"completion_selected_color", &"CodeEdit", Color(0.301961, 0.545098, 1.0, 0.28)
+	)
+	theme.set_color(
+		&"completion_existing_color", &"CodeEdit", Color(0.301961, 0.545098, 1.0, 0.16)
+	)
+	theme.set_color(&"completion_scroll_color", &"CodeEdit", BORDER)
+	theme.set_color(&"completion_scroll_hovered_color", &"CodeEdit", TEXT_MUTED)
+	theme.set_constant(&"completion_lines", &"CodeEdit", 8)
+	theme.set_constant(&"completion_max_width", &"CodeEdit", 50)
+	theme.set_constant(&"completion_scroll_width", &"CodeEdit", 6)
+
 	theme.set_stylebox(&"normal", &"RichTextLabel", base_box)
 	theme.set_stylebox(&"focus", &"RichTextLabel", base_focus_box)
 	theme.set_color(&"default_color", &"RichTextLabel", TEXT_PRIMARY)
