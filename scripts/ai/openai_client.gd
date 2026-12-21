@@ -29,6 +29,9 @@ const CUSTOM_URL_PRESETS: Array[Dictionary] = [
 	{"name": "Mistral", "url": "https://api.mistral.ai/v1"}
 ]
 
+## Shared incremental UTF-8 line buffer preload.
+const Utf8LineBufferCls = preload("res://scripts/ai/utf8_line_buffer.gd")
+
 ## Header content type string.
 const HEADER_JSON: String = "Content-Type: application/json"
 
@@ -59,11 +62,11 @@ var _pending_body: String = ""
 ## Active API key (may be empty for local HTTP servers).
 var _active_api_key: String = ""
 
-## Buffer for incoming SSE text chunks.
-var _sse_buffer: String = ""
+## Incremental UTF-8 line buffer for incoming SSE chunks.
+var _sse_buffer: Utf8LineBufferCls = Utf8LineBufferCls.new()
 
-## Buffer for non-200 error response bytes during SSE.
-var _error_body_buffer: String = ""
+## Raw byte buffer for non-200 error responses during SSE.
+var _error_body_bytes: PackedByteArray = PackedByteArray()
 
 ## Accumulated response text for current generation turn.
 var _accumulated_response: String = ""
@@ -211,8 +214,8 @@ func start_chat_stream(
 		stop_stream()
 
 	_active_api_key = clean_key
-	_sse_buffer = ""
-	_error_body_buffer = ""
+	_sse_buffer.clear()
+	_error_body_bytes.clear()
 	_accumulated_response = ""
 	_frame_token_buffer = ""
 	_pending_usage_tokens = 0
@@ -462,17 +465,17 @@ func _poll_connecting(status: HTTPClient.Status) -> bool:
 ## Parses a single SSE body chunk. Returns false if streaming ended mid-chunk.
 func _process_sse_chunk(chunk: PackedByteArray) -> bool:
 	var response_code: int = _http_client.get_response_code()
-	var text_chunk: String = chunk.get_string_from_utf8().replace("\r\n", "\n")
 	if response_code >= 400:
-		_error_body_buffer += text_chunk
+		_error_body_bytes.append_array(chunk)
 		return true
 
-	_sse_buffer += text_chunk
-	while _sse_buffer.contains("\n"):
-		var nl_pos: int = _sse_buffer.find("\n")
-		var line: String = _sse_buffer.substr(0, nl_pos).strip_edges()
-		_sse_buffer = _sse_buffer.substr(nl_pos + 1)
+	_process_sse_lines(_sse_buffer.push_chunk(chunk))
 
+
+## Parses complete SSE lines and dispatches OpenAI-compatible delta payloads.
+func _process_sse_lines(lines: PackedStringArray) -> void:
+	for raw_line: String in lines:
+		var line: String = raw_line.strip_edges()
 		if not line.begins_with("data:"):
 			continue
 		var json_part: String = line.substr(5).strip_edges()
@@ -536,10 +539,14 @@ func _flush_frame_updates() -> void:
 
 ## Finalizes stream when connection returns to connected or disconnected state.
 func _handle_stream_closed() -> void:
-	if not _error_body_buffer.is_empty():
+	if not _error_body_bytes.is_empty():
 		var code: int = _http_client.get_response_code()
-		_finish_stream(true, _extract_api_error(_error_body_buffer, code))
-	elif _accumulated_response.length() > 0 or _saw_done:
+		_finish_stream(true, _extract_api_error(_error_body_bytes.get_string_from_utf8(), code))
+		return
+	_process_sse_lines(_sse_buffer.flush())
+	if not _is_streaming:
+		return
+	if _accumulated_response.length() > 0 or _saw_done:
 		_finish_stream(false, "")
 	else:
 		_finish_stream(true, _label() + " SSE closed with empty response")
@@ -555,6 +562,8 @@ func _finish_stream(has_error: bool, error_msg: String) -> void:
 	_frame_token_buffer = ""
 	_pending_usage_tokens = 0
 	_saw_done = false
+	_sse_buffer.clear()
+	_error_body_bytes.clear()
 	set_process(false)
 	_http_client.close()
 

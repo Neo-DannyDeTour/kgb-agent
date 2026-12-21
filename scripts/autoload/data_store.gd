@@ -170,6 +170,7 @@ const DataPathHelperCls = preload("res://scripts/data/data_path_helper.gd")
 const MediaStoreHelperCls = preload("res://scripts/data/media_store_helper.gd")
 const StarterProjectLoaderCls = preload("res://scripts/data/starter_project_loader.gd")
 const SecretStoreCls = preload("res://scripts/data/secret_store.gd")
+const AtomicJsonWriterCls = preload("res://scripts/data/atomic_json_writer.gd")
 const DATA_DIR: String = "res://data/"
 const SETTINGS_PATH: String = "user://settings.cfg"
 const SESSIONS_DIR: String = "user://sessions"
@@ -1104,13 +1105,10 @@ func _load_json_dict(path: String) -> Dictionary:
 	var text: String = FileAccess.get_file_as_string(path) if FileAccess.file_exists(path) else ""
 	var parsed: Variant = JSON.parse_string(text) if not text.is_empty() else null
 	return parsed if parsed is Dictionary else {}
+## Serializes a dictionary to formatted JSON on disk atomically via a temporary file.
 func _write_json_file(path: String, data: Dictionary) -> Error:
-	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
-	if file == null:
-		return FileAccess.get_open_error()
-	file.store_string(JSON.stringify(data, "\t"))
-	file.close()
-	return OK
+	return AtomicJsonWriterCls.write_json(path, data, "\t")
+>>>>>>> 80effb7 (Buffer UTF-8 AI streams, handle Ollama HTTP/empty errors, and make JSON saves atomic)
 func _list_json_basenames(dir_path: String) -> Array[String]:
 	var names: Array[String] = []
 	var dir: DirAccess = DirAccess.open(dir_path)

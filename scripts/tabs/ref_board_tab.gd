@@ -54,6 +54,9 @@ const BADGE_VID_BG: Color = Color(0.145098, 0.388235, 0.921569, 1.0)
 ## Badge color for `[AUD]` media reference rows.
 const BADGE_AUD_BG: Color = Color(0.486275, 0.227451, 0.929412, 1.0)
 
+## Debounce interval in seconds for coalescing pan/zoom view persistence.
+const VIEW_SAVE_DEBOUNCE_SEC: float = 0.4
+
 ## Currently loaded normalized V2 game project dictionary.
 var _project: Dictionary = {}
 
@@ -80,6 +83,15 @@ var _media_loader: RefMediaLoaderCls = RefMediaLoaderCls.new()
 
 ## Monotonic generation counter discarding stale worker results across rebuilds.
 var _canvas_generation: int = 0
+
+## One-shot timer debouncing project writes during rapid pan/zoom events.
+var _view_save_timer: Timer = null
+
+## True when pan/zoom view state has pending unsaved changes.
+var _pending_view_save: bool = false
+
+## Project ID associated with pending debounced view changes.
+var _pending_view_project_id: String = ""
 
 ## Chapter selection dropdown in the top toolbar.
 @onready var _chapter_opt: OptionButton = $RootVBox/Toolbar/Margin/HBox/ChapterOpt
@@ -145,6 +157,11 @@ func _ready() -> void:
 	set_physics_process(false)
 	_verify_invariants()
 	_configure_dialogs()
+	_view_save_timer = Timer.new()
+	_view_save_timer.wait_time = VIEW_SAVE_DEBOUNCE_SEC
+	_view_save_timer.one_shot = true
+	_view_save_timer.timeout.connect(_flush_pending_view_save)
+	add_child(_view_save_timer)
 	_connect_signals()
 	_apply_locale()
 	_load_active_project()
@@ -161,10 +178,19 @@ func _process(_delta: float) -> void:
 		set_process(false)
 
 
-## Disconnects all global [Events] signals, window file-drop signal, and stops worker tasks.
+## Flushes any pending debounced view changes when hiding the tab or closing the window.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_flush_pending_view_save()
+	elif what == NOTIFICATION_VISIBILITY_CHANGED and not visible:
+		_flush_pending_view_save()
+
+
+## Flushes pending saves, stops worker tasks, and disconnects all global signals on exit tree.
 func _exit_tree() -> void:
 	set_process(false)
 	_media_loader.shutdown()
+	_flush_pending_view_save()
 	if Events.project_opened.is_connected(_on_project_opened):
 		Events.project_opened.disconnect(_on_project_opened)
 	if Events.project_structure_changed.is_connected(_on_project_structure_changed):
@@ -706,10 +732,30 @@ func _open_media_external(path: String) -> void:
 
 ## Persists `_project` via [DataStore.save_project] tagged with `"ref_board"`.
 func _save_project(history_label: String) -> void:
+	_pending_view_save = false
+	_pending_view_project_id = ""
+	if _view_save_timer != null:
+		_view_save_timer.stop()
 	var pid: String = DataStore.active_project_id
 	if pid.is_empty() or _project.is_empty():
 		return
 	DataStore.save_project(pid, _project, history_label, "ref_board")
+
+
+## Flushes any debounced pan/zoom view state to disk immediately.
+func _flush_pending_view_save() -> void:
+	if not _pending_view_save:
+		return
+	var pid: String = _pending_view_project_id
+	_pending_view_save = false
+	_pending_view_project_id = ""
+	if _view_save_timer != null:
+		_view_save_timer.stop()
+	if pid.is_empty():
+		pid = DataStore.active_project_id
+	if pid.is_empty() or _project.is_empty():
+		return
+	DataStore.save_project(pid, _project, "", "")
 
 
 ## Updates the zoom readout label to reflect the current canvas zoom percentage.
@@ -814,7 +860,7 @@ func _on_reset_zoom_pressed() -> void:
 	_canvas.reset_zoom()
 
 
-## Persists active chapter view offset/zoom and updates zoom readout on canvas pan/zoom.
+## Schedules debounced persistence of active chapter view offset/zoom on canvas pan/zoom.
 func _on_canvas_view_changed(offset: Vector2, zoom: float) -> void:
 	_update_zoom_label()
 	if _all_chapters_mode or _project.is_empty():
@@ -828,7 +874,12 @@ func _on_canvas_view_changed(offset: Vector2, zoom: float) -> void:
 	var pid: String = DataStore.active_project_id
 	if pid.is_empty():
 		return
-	DataStore.save_project(pid, _project, "", "")
+	_pending_view_save = true
+	_pending_view_project_id = pid
+	if _view_save_timer != null and is_inside_tree():
+		_view_save_timer.start()
+	else:
+		_flush_pending_view_save()
 
 
 ## Handles image files selected from the `+ Images` dialog.
@@ -979,6 +1030,7 @@ func _on_media_deleted(ch_id: String, media_id: String) -> void:
 
 ## Reloads project data when a different project is opened.
 func _on_project_opened(project_id: String) -> void:
+	_flush_pending_view_save()
 	_project = DataStore.load_project(project_id) if not project_id.is_empty() else {}
 	_refresh_all(true)
 
