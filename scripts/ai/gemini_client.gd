@@ -28,6 +28,9 @@ const PRESET_MODELS: Array[String] = [
 ## Header content type string.
 const HEADER_JSON: String = "Content-Type: application/json"
 
+## Header prefix for Google AI Studio API key authentication.
+const HEADER_API_KEY_PREFIX: String = "x-goog-api-key: "
+
 ## Current phase of SSE streaming state machine.
 var _stream_phase: StreamPhase = StreamPhase.IDLE
 
@@ -97,7 +100,7 @@ func _process(_delta: float) -> void:
 			HTTPClient.STATUS_RESOLVING, HTTPClient.STATUS_CONNECTING:
 				return
 			HTTPClient.STATUS_CONNECTED:
-				var headers: PackedStringArray = PackedStringArray([HEADER_JSON])
+				var headers: PackedStringArray = _build_auth_headers(_active_api_key, true)
 				var req_err: Error = _http_client.request(
 					HTTPClient.METHOD_POST,
 					_pending_uri,
@@ -183,10 +186,7 @@ func start_chat_stream(
 		}
 
 	_pending_body = JSON.stringify(payload)
-	_pending_uri = "/v1beta/models/%s:streamGenerateContent?alt=sse&key=%s" % [
-		clean_model,
-		clean_key
-	]
+	_pending_uri = _build_stream_uri(clean_model)
 
 	var conn_err: Error = _http_client.connect_to_host(HOST, PORT, TLSOptions.client())
 	if conn_err != OK:
@@ -223,8 +223,9 @@ func test_connection(api_key: String, model_name: String) -> void:
 	if _test_http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
 		_test_http.cancel_request()
 
-	var url: String = "https://%s/v1beta/models/%s?key=%s" % [HOST, clean_model, clean_key]
-	var err: Error = _test_http.request(url)
+	var url: String = _build_test_url(clean_model)
+	var headers: PackedStringArray = _build_auth_headers(clean_key, false)
+	var err: Error = _test_http.request(url, headers, HTTPClient.METHOD_GET)
 	if err != OK:
 		Events.gemini_test_completed.emit(false, "HTTP request failed: %d" % err)
 
@@ -238,8 +239,9 @@ func fetch_models(api_key: String) -> void:
 		return
 	if _models_http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
 		_models_http.cancel_request()
-	var url: String = "https://%s/v1beta/models?key=%s&pageSize=100" % [HOST, clean_key]
-	var err: Error = _models_http.request(url)
+	var url: String = _build_models_url()
+	var headers: PackedStringArray = _build_auth_headers(clean_key, false)
+	var err: Error = _models_http.request(url, headers, HTTPClient.METHOD_GET)
 	if err != OK:
 		Events.gemini_models_fetched.emit(
 			false,
@@ -293,12 +295,8 @@ func _trigger_fallback_or_fail(reason: String) -> void:
 	_stream_phase = StreamPhase.IDLE
 	set_process(false)
 
-	var url: String = "https://%s/v1beta/models/%s:generateContent?key=%s" % [
-		HOST,
-		_active_model,
-		_active_api_key
-	]
-	var headers: PackedStringArray = PackedStringArray([HEADER_JSON])
+	var url: String = _build_generate_url(_active_model)
+	var headers: PackedStringArray = _build_auth_headers(_active_api_key, true)
 	var err: Error = _fallback_http.request(url, headers, HTTPClient.METHOD_POST, _pending_body)
 	if err != OK:
 		_finish_stream(true, reason + " (fallback HTTP error %d)" % err)
@@ -322,6 +320,7 @@ func _finish_stream(has_error: bool, error_msg: String) -> void:
 	_stream_phase = StreamPhase.IDLE
 	_pending_body = ""
 	_pending_uri = ""
+	_active_api_key = ""
 	set_process(false)
 	_http_client.close()
 
@@ -520,3 +519,32 @@ func _gemini_model_rank(model_id: String) -> int:
 	if model_id.begins_with("gemini-3"):
 		return 1
 	return 2
+
+
+## Builds the SSE `streamGenerateContent` request URI without embedding API keys.
+func _build_stream_uri(model_name: String) -> String:
+	return "/v1beta/models/%s:streamGenerateContent?alt=sse" % model_name.uri_encode()
+
+
+## Builds the synchronous `generateContent` fallback URL without embedding API keys.
+func _build_generate_url(model_name: String) -> String:
+	return "https://%s/v1beta/models/%s:generateContent" % [HOST, model_name.uri_encode()]
+
+
+## Builds the model probe URL for `test_connection` without embedding API keys.
+func _build_test_url(model_name: String) -> String:
+	return "https://%s/v1beta/models/%s" % [HOST, model_name.uri_encode()]
+
+
+## Builds the model catalog URL for `fetch_models` without embedding API keys.
+func _build_models_url() -> String:
+	return "https://%s/v1beta/models?pageSize=100" % HOST
+
+
+## Builds HTTP headers containing `x-goog-api-key` and optional JSON content type.
+func _build_auth_headers(api_key: String, include_json: bool = false) -> PackedStringArray:
+	var headers: PackedStringArray = PackedStringArray()
+	if include_json:
+		headers.append(HEADER_JSON)
+	headers.append(HEADER_API_KEY_PREFIX + api_key)
+	return headers
