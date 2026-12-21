@@ -627,7 +627,7 @@ func generate_from_prompts(
 	match provider:
 		"gemini":
 			gemini.start_chat_stream(
-				DataStore.gemini_api_key,
+				DataStore.get_effective_api_key("gemini"),
 				DataStore.gemini_model,
 				system_prompt,
 				user_prompt,
@@ -635,7 +635,7 @@ func generate_from_prompts(
 			)
 		"claude":
 			claude.start_chat_stream(
-				DataStore.claude_api_key,
+				DataStore.get_effective_api_key("claude"),
 				DataStore.claude_model,
 				system_prompt,
 				user_prompt,
@@ -645,7 +645,7 @@ func generate_from_prompts(
 			openai.start_chat_stream(
 				"openai",
 				OpenAIClientCls.OPENAI_BASE_URL,
-				DataStore.openai_api_key,
+				DataStore.get_effective_api_key("openai"),
 				DataStore.openai_model,
 				system_prompt,
 				user_prompt,
@@ -655,7 +655,7 @@ func generate_from_prompts(
 			custom_openai.start_chat_stream(
 				"custom",
 				DataStore.custom_base_url,
-				DataStore.custom_api_key,
+				DataStore.get_effective_api_key("custom"),
 				DataStore.custom_model,
 				system_prompt,
 				user_prompt,
@@ -710,27 +710,35 @@ func evict_ollama_vram() -> void:
 
 ## Tests the configured or supplied Google AI Studio API key and model.
 func test_gemini_connection(api_key: String = "", model_name: String = "") -> void:
-	var use_key: String = DataStore.gemini_api_key if api_key.is_empty() else api_key
+	var use_key: String = (
+		DataStore.get_effective_api_key("gemini") if api_key.is_empty() else api_key
+	)
 	var use_model: String = DataStore.gemini_model if model_name.is_empty() else model_name
 	gemini.test_connection(use_key, use_model)
 
 
 ## Fetches available Gemini models from Google AI Studio using configured or supplied key.
 func fetch_gemini_models(api_key: String = "") -> void:
-	var use_key: String = DataStore.gemini_api_key if api_key.is_empty() else api_key
+	var use_key: String = (
+		DataStore.get_effective_api_key("gemini") if api_key.is_empty() else api_key
+	)
 	gemini.fetch_models(use_key)
 
 
 ## Tests the configured or supplied Anthropic Claude API key and model.
 func test_claude_connection(api_key: String = "", model_name: String = "") -> void:
-	var use_key: String = DataStore.claude_api_key if api_key.is_empty() else api_key
+	var use_key: String = (
+		DataStore.get_effective_api_key("claude") if api_key.is_empty() else api_key
+	)
 	var use_model: String = DataStore.claude_model if model_name.is_empty() else model_name
 	claude.test_connection(use_key, use_model)
 
 
 ## Tests the configured or supplied OpenAI API key and model.
 func test_openai_connection(api_key: String = "", model_name: String = "") -> void:
-	var use_key: String = DataStore.openai_api_key if api_key.is_empty() else api_key
+	var use_key: String = (
+		DataStore.get_effective_api_key("openai") if api_key.is_empty() else api_key
+	)
 	var use_model: String = DataStore.openai_model if model_name.is_empty() else model_name
 	openai.test_connection("openai", OpenAIClientCls.OPENAI_BASE_URL, use_key, use_model)
 
@@ -742,6 +750,8 @@ func test_custom_connection(
 	model_name: String = ""
 ) -> void:
 	var use_url: String = DataStore.custom_base_url if base_url.is_empty() else base_url
-	var use_key: String = DataStore.custom_api_key if api_key.is_empty() else api_key
+	var use_key: String = (
+		DataStore.get_effective_api_key("custom") if api_key.is_empty() else api_key
+	)
 	var use_model: String = DataStore.custom_model if model_name.is_empty() else model_name
 	custom_openai.test_connection("custom", use_url, use_key, use_model)

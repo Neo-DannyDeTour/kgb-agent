@@ -11,8 +11,11 @@ const OpenAIClientCls = preload("res://scripts/ai/openai_client.gd")
 ## Preloaded API key environment-variable helper.
 const ApiKeyStoreCls = preload("res://scripts/data/api_key_store.gd")
 
-## Shell command copied when the user clicks Copy Install Command for Ollama.
-const OLLAMA_INSTALL_CMD: String = "curl -fsSL https://ollama.com/install.sh | sh"
+## OS-specific Ollama install commands or download links copied by Copy Install Command.
+const OLLAMA_INSTALL_CMD_LINUX: String = "curl -fsSL https://ollama.com/install.sh | sh"
+const OLLAMA_INSTALL_CMD_MACOS: String = "brew install --cask ollama"
+const OLLAMA_INSTALL_CMD_WINDOWS: String = "winget install Ollama.Ollama"
+const OLLAMA_DOWNLOAD_URL: String = "https://ollama.com/download"
 
 ## Color used for successful connection or installed status readouts.
 const COLOR_OK: Color = Color(0.45, 0.88, 0.58, 1.0)
@@ -38,6 +41,7 @@ var _daemon_state: int = -1
 var _daemon_error: String = ""
 var _has_custom_pull_status: bool = false
 var _has_custom_test_status: bool = false
+var _hardware_populated: bool = false
 var _cloud_ui: Dictionary = {}
 var _cloud_has_status: Dictionary = {}
 var _gemini_key_placeholder: String = ""
@@ -192,14 +196,30 @@ func _ready() -> void:
 
 	_export_dir_edit.text = DataStore.md_export_dir
 	_gemini_key_placeholder = _api_key_edit.placeholder_text
+	visibility_changed.connect(_on_visibility_changed)
 	_apply_localization()
-	_populate_hardware_readout()
+	if is_visible_in_tree():
+		_populate_hardware_readout()
 	_populate_gemini_presets()
 	_sync_cloud_tab_values()
 	_sync_provider_ui()
 	_rebuild_narrative_catalog()
 	_installed_models = AIBackend.ollama.get_installed_models()
 	_refresh_installed_dropdown()
+
+
+## Returns the OS-appropriate Ollama install command or download URL for `os_name`.
+static func get_ollama_install_command(os_name: String = "") -> String:
+	var target_os: String = OS.get_name() if os_name.is_empty() else os_name
+	match target_os:
+		"Linux":
+			return OLLAMA_INSTALL_CMD_LINUX
+		"macOS":
+			return OLLAMA_INSTALL_CMD_MACOS
+		"Windows":
+			return OLLAMA_INSTALL_CMD_WINDOWS
+		_:
+			return OLLAMA_DOWNLOAD_URL
 
 
 ## Disconnects global [Events] signals on exit tree.
@@ -438,6 +458,7 @@ func _refresh_daemon_status_label() -> void:
 
 ## Populates OS, RAM, GPU, and recommended tier readout from [OllamaClient].
 func _populate_hardware_readout() -> void:
+	_hardware_populated = true
 	var os_name: String = OS.get_name()
 	var total_ram: float = AIBackend.ollama.get_system_total_ram_gib()
 	var avail_ram: float = AIBackend.ollama.get_system_available_ram_gib()
@@ -453,11 +474,20 @@ func _populate_hardware_readout() -> void:
 	var gpu_name: String = str(gpu.get("name", Loc.t("unknown_author")))
 	var vram_gib: float = float(gpu.get("vram_gib", -1.0))
 	var backend: String = str(gpu.get("backend", "cpu"))
+	var unified: bool = bool(gpu.get("unified_memory", false))
 	var gpu_str: String = gpu_name
 	if vram_gib > 0.0:
-		gpu_str += " (%.1f GiB VRAM, %s)" % [vram_gib, backend.to_upper()]
+		var mem_lbl: String = "Unified" if unified else "VRAM"
+		gpu_str += " (%.1f GiB %s, %s)" % [vram_gib, mem_lbl, backend.to_upper()]
 
 	_hardware_label.text = Loc.t("hw_readout_fmt") % [os_name, ram_str, gpu_str, tier]
+	_copy_install_btn.tooltip_text = get_ollama_install_command()
+
+
+## Populates hardware readout lazily when Settings tab first becomes visible.
+func _on_visibility_changed() -> void:
+	if is_visible_in_tree() and not _hardware_populated:
+		_populate_hardware_readout()
 
 
 ## Populates Google AI Studio preset model options and API key input.
@@ -627,11 +657,13 @@ func _on_launch_serve_pressed() -> void:
 		_daemon_status_label.text = Loc.t("launch_serve_err")
 
 
-## Copies the Linux Ollama install command to clipboard.
+## Copies the OS-appropriate Ollama install command or download link to clipboard.
 func _on_copy_install_pressed() -> void:
+	var cmd: String = get_ollama_install_command()
 	_daemon_state = 2
-	DisplayServer.clipboard_set(OLLAMA_INSTALL_CMD)
-	_daemon_status_label.text = Loc.t("copied_cmd_fmt") % OLLAMA_INSTALL_CMD
+	if DisplayServer.get_name() != "headless":
+		DisplayServer.clipboard_set(cmd)
+	_daemon_status_label.text = Loc.t("copied_cmd_fmt") % cmd
 
 
 ## Activates the selected installed Ollama model.
@@ -694,7 +726,7 @@ func _on_show_key_toggled(pressed: bool) -> void:
 	_show_key_btn.text = Loc.t("hide_btn") if pressed else Loc.t("show_btn")
 
 
-## Saves Gemini API key to `user://settings.cfg` (without persisting env-var secrets).
+## Saves Gemini API key to encrypted `user://secrets.cfg` (without persisting env-var secrets).
 func _on_save_key_pressed() -> void:
 	DataStore.save_api_key("gemini_api_key", _api_key_edit.text.strip_edges())
 	_apply_key_source_ui("gemini", _api_key_label, _api_key_edit, _gemini_key_placeholder)
@@ -985,7 +1017,8 @@ func _on_reset_export_dir_pressed() -> void:
 ## Refreshes localized EN/RU labels when global language toggles.
 func _on_language_changed(_lang_code: String) -> void:
 	_apply_localization()
-	_populate_hardware_readout()
+	if _hardware_populated:
+		_populate_hardware_readout()
 	_sync_provider_ui()
 	_rebuild_narrative_catalog()
 	_refresh_installed_dropdown()

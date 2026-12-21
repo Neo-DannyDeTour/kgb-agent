@@ -1,0 +1,392 @@
+## Wave 1B verification helpers (media fallback, onboarding, AI setup & recovery) for smoke tests.
+extends RefCounted
+
+## Project schema v2 helper preload.
+const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
+
+## Starter project & OS locale detection helper preload.
+const StarterProjectLoaderCls = preload("res://scripts/data/starter_project_loader.gd")
+
+## Pure secret store and hardware probe preloads for v2.2 checks.
+const HardwareProbeCls = preload("res://scripts/ai/hardware_probe.gd")
+const SecretStoreCls = preload("res://scripts/data/secret_store.gd")
+
+## Provider settings property names round-tripped and restored during testing.
+const PROVIDER_PROPS: Array[String] = [
+	"provider", "ollama_model", "gemini_model", "gemini_api_key",
+	"claude_model", "claude_api_key", "openai_model", "openai_api_key",
+	"custom_base_url", "custom_api_key", "custom_model", "custom_preset_name"
+]
+
+
+## Executes all Wave 1B checks.
+static func run_all(root: Node, data_store: Node, check_fn: Callable) -> void:
+	_test_media_fallback_and_video_linker(root, data_store, check_fn)
+	_test_onboarding_and_autosave(root, data_store, check_fn)
+	_test_ai_setup_and_recovery_v22(root, data_store, check_fn)
+
+
+## Verifies creator-friendly media fallbacks, capability checks, and breakdown video linker UI.
+static func _test_media_fallback_and_video_linker(
+	root: Node,
+	data_store: Node,
+	check_fn: Callable
+) -> void:
+	var loc_res: Variant = ResourceLoader.load("res://scripts/ui/loc.gd")
+	var loc_gd: GDScript = loc_res if loc_res is GDScript else null
+	check_fn.call(loc_gd != null, "Loc script loads for media fallback checks")
+	if loc_gd != null:
+		for key: String in [
+			"ffmpeg_missing_fallback", "ffmpeg_unavailable", "ffmpeg_init_failed",
+			"video_none_readonly_yt", "video_none_readonly", "watch_yt_fallback_btn",
+			"link_local_video_btn", "link_video_dialog_title", "link_video_ok_btn",
+			"linked_video_fmt", "link_video_failed", "local_video_missing_no_yt_hint"
+		]:
+			var en_s: String = str(loc_gd.call(&"t", key, "en"))
+			var ru_s: String = str(loc_gd.call(&"t", key, "ru"))
+			var no_dev: bool = (
+				not en_s.contains("GDExtension") and not en_s.contains("addons/ffmpeg/")
+				and not ru_s.contains("GDExtension") and not ru_s.contains("addons/ffmpeg/")
+			)
+			check_fn.call(
+				not en_s.is_empty() and en_s != key and not ru_s.is_empty()
+				and ru_s != en_s and no_dev,
+				"Loc media fallback key '%s' is localized and creator-friendly" % key
+			)
+
+	var has_ff: bool = bool(data_store.call(&"is_inline_video_supported"))
+	check_fn.call(
+		has_ff == ClassDB.class_exists(&"FFmpegVideoStream"),
+		"DataStore.is_inline_video_supported matches ClassDB"
+	)
+	check_fn.call(
+		not bool(data_store.call(&"clip_file_exists", "")),
+		"DataStore.clip_file_exists('') returns false"
+	)
+	check_fn.call(
+		not bool(data_store.call(&"can_play_clip_locally", "res://assets/clips/__missing__.mp4")),
+		"DataStore.can_play_clip_locally returns false for missing file"
+	)
+
+	var vp_res: Resource = ResourceLoader.load("res://scenes/ui/video_clip_player.tscn")
+	if vp_res is PackedScene:
+		var vp_packed: PackedScene = vp_res
+		var vp: Node = vp_packed.instantiate()
+		root.add_child(vp)
+		vp.call(&"set_allow_custom_drop", false)
+		vp.call(&"load_clip", "", {"source_url": "https://www.youtube.com/watch?v=test"})
+		var fb_lbl: Label = vp.get_node_or_null("MainVBox/VideoFrame/FallbackOverlay/FallbackLabel")
+		var fb_btn: Button = vp.get_node_or_null(
+			"MainVBox/VideoFrame/FallbackOverlay/FallbackActionBtn"
+		)
+		check_fn.call(
+			fb_lbl != null and not fb_lbl.text.contains("Drop an MP4")
+			and fb_btn != null and fb_btn.visible,
+			"VideoClipPlayer readonly empty state hides drop prompt and shows YouTube button"
+		)
+		root.remove_child(vp)
+		vp.free()
+
+	var te_res: Resource = ResourceLoader.load("res://scenes/ui/beat_timeline_editor.tscn")
+	if te_res is PackedScene:
+		var te_packed: PackedScene = te_res
+		var te: Node = te_packed.instantiate()
+		root.add_child(te)
+		var link_btn: Button = te.get_node_or_null("TopToolbar/LinkVideoBtn")
+		var link_dlg: FileDialog = te.get_node_or_null("LinkVideoDialog")
+		var yt_btn: Button = te.get_node_or_null("TopToolbar/YouTubeBtn")
+		check_fn.call(
+			link_btn != null and link_dlg != null and yt_btn != null,
+			"BeatTimelineEditor has LinkVideoBtn, LinkVideoDialog, and YouTubeBtn"
+		)
+		te.call(&"_load_breakdown_by_id", "journey")
+		check_fn.call(
+			yt_btn != null and yt_btn.disabled and not yt_btn.tooltip_text.is_empty(),
+			"BeatTimelineEditor disables YouTubeBtn with tooltip for journey breakdown"
+		)
+		root.remove_child(te)
+		te.free()
+
+
+## Verifies OS locale mapping, bilingual starter project, ProjectsTab presets, and BeatStudio draft.
+static func _test_onboarding_and_autosave(
+	root: Node,
+	data_store: Node,
+	check_fn: Callable
+) -> void:
+	check_fn.call(
+		StarterProjectLoaderCls.detect_locale_language("ru_RU") == "ru"
+		and StarterProjectLoaderCls.detect_locale_language("ru") == "ru"
+		and StarterProjectLoaderCls.detect_locale_language("en_US") == "en"
+		and StarterProjectLoaderCls.detect_locale_language("de_DE") == "en",
+		"StarterProjectLoader maps ru* locales to 'ru' and others to 'en'"
+	)
+	var en_starter: Dictionary = StarterProjectLoaderCls.build_starter_project("en")
+	var ru_starter: Dictionary = StarterProjectLoaderCls.build_starter_project("ru")
+	var en_bible_v: Variant = en_starter.get("bible")
+	var en_bible: Dictionary = en_bible_v if en_bible_v is Dictionary else {}
+	var en_scr_v: Variant = en_starter.get("script")
+	var en_scr: Dictionary = en_scr_v if en_scr_v is Dictionary else {}
+	var en_bs_v: Variant = en_scr.get("beat_scripts")
+	var en_bs: Dictionary = en_bs_v if en_bs_v is Dictionary else {}
+	check_fn.call(
+		not en_starter.is_empty() and not ru_starter.is_empty()
+		and str(en_starter.get("title", "")) != str(ru_starter.get("title", ""))
+		and ProjectSchemaCls.count_total_beats(en_starter) >= 6
+		and not str(en_bible.get("world", "")).is_empty()
+		and en_bs.size() >= 6,
+		"Bilingual starter_project.json builds valid EN/RU V2 projects with beats and scripts"
+	)
+	var loc_res: Variant = ResourceLoader.load("res://scripts/ui/loc.gd")
+	var loc_gd: GDScript = loc_res if loc_res is GDScript else null
+	var hint_en: String = str(loc_gd.call(&"t", "no_projects_hint", "en")) if loc_gd != null else ""
+	var hint_ru: String = str(loc_gd.call(&"t", "no_projects_hint", "ru")) if loc_gd != null else ""
+	check_fn.call(
+		hint_en.to_lower().contains("left") and not hint_en.to_lower().contains("above")
+		and hint_ru.to_lower().contains("слева") and not hint_ru.to_lower().contains("выше"),
+		"Loc.t('no_projects_hint') matches side-by-side layout in EN and RU"
+	)
+
+	var proj_res: Resource = ResourceLoader.load("res://scenes/tabs/projects_tab.tscn")
+	if proj_res is PackedScene:
+		var pt: Node = (proj_res as PackedScene).instantiate()
+		root.add_child(pt)
+		var dims: Control = pt.find_child("DimsGrid", true, false) as Control
+		var preset_opt: OptionButton = (
+			pt.find_child("StructurePresetOption", true, false) as OptionButton
+		)
+		var qs_panel: Control = pt.find_child("QuickStartPanel", true, false) as Control
+		var acts_spin: SpinBox = pt.find_child("ActsSpin", true, false) as SpinBox
+		check_fn.call(
+			dims != null and not dims.visible and preset_opt != null and preset_opt.item_count >= 4
+			and qs_panel != null,
+			"ProjectsTab hides DimsGrid by default and exposes presets + QuickStartPanel"
+		)
+		if preset_opt != null and acts_spin != null:
+			preset_opt.select(0)
+			pt.call(&"_on_preset_selected", 0)
+			check_fn.call(int(acts_spin.value) == 1, "Short Slice preset sets ActsSpin == 1")
+			var custom_idx: int = preset_opt.item_count - 1
+			preset_opt.select(custom_idx)
+			pt.call(&"_on_preset_selected", custom_idx)
+			check_fn.call(dims != null and dims.visible, "Custom preset expands DimsGrid")
+		root.remove_child(pt)
+		pt.free()
+
+	var prev_active: String = str(data_store.get(&"active_project_id"))
+	data_store.call(&"set_active_project", "")
+	var bs_res: Resource = ResourceLoader.load("res://scenes/tabs/beat_studio_tab.tscn")
+	if bs_res is PackedScene:
+		var bs: Node = (bs_res as PackedScene).instantiate()
+		root.add_child(bs)
+		bs.call(&"_append_rolled_to_bank", 2, false)
+		var draft_id: String = str(data_store.get(&"active_project_id"))
+		check_fn.call(
+			not draft_id.is_empty()
+			and not (data_store.call(&"load_project", draft_id) as Dictionary).is_empty(),
+			"BeatStudioTab auto-creates and activates persisted draft project on first edit"
+		)
+		if not draft_id.is_empty():
+			data_store.call(&"delete_project", draft_id)
+		root.remove_child(bs)
+		bs.free()
+	data_store.call(&"set_active_project", prev_active)
+
+
+## Verifies v2.2 AI presets, reasoning payloads, OS helpers, hardware probes, secrets, and CTAs.
+static func _test_ai_setup_and_recovery_v22(
+	root: Node,
+	data_store: Node,
+	check_fn: Callable
+) -> void:
+	var oai_res: Resource = ResourceLoader.load("res://scripts/ai/openai_client.gd")
+	var oai_ok: bool = false
+	if oai_res is GDScript:
+		var oai_gd: GDScript = oai_res
+		var o3_p: Dictionary = oai_gd.call(&"build_chat_payload", "o3-mini", "sys", "usr", 0.7)
+		var o1_p: Dictionary = oai_gd.call(&"build_chat_payload", "o1", "sys", "usr", 0.7)
+		var gpt_p: Dictionary = oai_gd.call(&"build_chat_payload", "gpt-4.1", "sys", "usr", 0.7)
+		oai_ok = (
+			not o3_p.has("temperature")
+			and not JSON.stringify(o3_p).contains("\"temperature\"")
+			and not o1_p.has("temperature")
+			and gpt_p.has("temperature")
+		)
+	check_fn.call(oai_ok, "OpenAIClient omits temperature for o3-mini/o1 and keeps it for gpt-4.1")
+
+	var set_res: Resource = ResourceLoader.load("res://scripts/tabs/ai_settings_tab.gd")
+	var os_cmd_ok: bool = false
+	if set_res is GDScript:
+		var set_gd: GDScript = set_res
+		var lin_cmd: String = str(set_gd.call(&"get_ollama_install_command", "Linux"))
+		var mac_cmd: String = str(set_gd.call(&"get_ollama_install_command", "macOS"))
+		var win_cmd: String = str(set_gd.call(&"get_ollama_install_command", "Windows"))
+		os_cmd_ok = (
+			lin_cmd.contains("install.sh")
+			and mac_cmd != lin_cmd and not mac_cmd.is_empty()
+			and win_cmd != lin_cmd and not win_cmd.is_empty()
+		)
+	check_fn.call(
+		os_cmd_ok,
+		"AISettingsTab returns OS-specific Ollama install commands for Linux/macOS/Windows"
+	)
+
+	var win_ram: float = HardwareProbeCls.parse_windows_free_mem_gib("8388608\r\n")
+	var win_gpu: Dictionary = HardwareProbeCls.parse_windows_gpu_csv(
+		"\"Name\",\"AdapterRAM\"\n\"NVIDIA GeForce RTX 4070\",\"4293918720\""
+	)
+	var mac_ram: float = HardwareProbeCls.parse_macos_vm_stat_gib(
+		"Mach Virtual Memory Statistics: (page size of 16384 bytes)\n"
+		+ "Pages free: 100000.\nPages inactive: 200000.\nPages speculative: 10000.\n"
+	)
+	var mac_gpu: Dictionary = HardwareProbeCls.parse_macos_displays_info(
+		"Chipset Model: Apple M3 Pro\nType: GPU\n", "", 36.0
+	)
+	var lin_ram: float = HardwareProbeCls.get_available_ram_gib("Linux")
+	check_fn.call(
+		lin_ram >= 0.0
+		and absf(win_ram - 8.0) < 0.01
+		and float(win_gpu.get("vram_gib", -1.0)) > 0.0
+		and str(win_gpu.get("backend", "")) == "cuda"
+		and mac_ram > 0.0
+		and bool(mac_gpu.get("unified_memory", false))
+		and str(mac_gpu.get("backend", "")) == "metal"
+		and absf(float(mac_gpu.get("vram_gib", -1.0)) - 36.0) < 0.01,
+		"HardwareProbe parses RAM and GPU/unified memory across Linux, Windows, and macOS"
+	)
+
+	var loc_res: Resource = ResourceLoader.load("res://scripts/ui/loc.gd")
+	var loc_ok: bool = false
+	if loc_res is GDScript:
+		var loc_gd: GDScript = loc_res
+		var err_en: String = str(loc_gd.call(&"t", "err_gemini_key_missing", "en"))
+		var err_ru: String = str(loc_gd.call(&"t", "err_gemini_key_missing", "ru"))
+		var ollama_en: String = str(loc_gd.call(&"t", "err_ollama_unreachable", "en"))
+		var ollama_ru: String = str(loc_gd.call(&"t", "err_ollama_unreachable", "ru"))
+		loc_ok = (
+			err_en != "err_gemini_key_missing" and err_ru != err_en
+			and ollama_en != "err_ollama_unreachable" and ollama_ru != ollama_en
+		)
+	check_fn.call(loc_ok, "Missing-key and Ollama connection errors are localized in EN and RU")
+
+	_test_secret_storage_v22(data_store, check_fn)
+	_test_clickable_ctas_v22(root, check_fn)
+
+
+## Verifies encrypted secrets persistence, plaintext scrubbing, and env var fallbacks.
+static func _test_secret_storage_v22(data_store: Node, check_fn: Callable) -> void:
+	var backup: Dictionary = {}
+	for prop: String in PROVIDER_PROPS:
+		backup[prop] = data_store.get(StringName(prop))
+
+	data_store.set(&"gemini_api_key", "gk_secret_test_999")
+	data_store.set(&"openai_api_key", "sk_secret_test_888")
+	data_store.call(&"save_settings")
+
+	var raw_cfg: ConfigFile = ConfigFile.new()
+	var cfg_ok: bool = raw_cfg.load("user://settings.cfg") == OK
+	var no_plaintext: bool = (
+		cfg_ok
+		and not raw_cfg.has_section_key("ai", "gemini_api_key")
+		and not raw_cfg.has_section_key("ai", "claude_api_key")
+		and not raw_cfg.has_section_key("ai", "openai_api_key")
+		and not raw_cfg.has_section_key("ai", "custom_api_key")
+	)
+	check_fn.call(no_plaintext, "user://settings.cfg contains no plaintext API keys")
+	check_fn.call(
+		FileAccess.file_exists(SecretStoreCls.SECRETS_PATH),
+		"Encrypted user://secrets.cfg exists after save_settings()"
+	)
+
+	var raw_bytes: PackedByteArray = FileAccess.get_file_as_bytes(SecretStoreCls.SECRETS_PATH)
+	check_fn.call(
+		not raw_bytes.get_string_from_ascii().contains("gk_secret_test_999"),
+		"user://secrets.cfg does not store API key in plaintext"
+	)
+
+	var legacy_cfg: ConfigFile = ConfigFile.new()
+	legacy_cfg.set_value("ai", "claude_api_key", "ck_legacy_plain")
+	var tmp_sec: String = "user://__smoke_tmp_secrets.cfg"
+	if FileAccess.file_exists(tmp_sec):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_sec))
+	var mig: Dictionary = SecretStoreCls.load_and_migrate_legacy(legacy_cfg, tmp_sec)
+	var mig_keys: Dictionary = mig["keys"] as Dictionary
+	check_fn.call(
+		bool(mig.get("migrated", false)) and str(mig_keys.get("claude", "")) == "ck_legacy_plain",
+		"SecretStore migrates legacy plaintext keys cleanly"
+	)
+
+	check_fn.call(
+		SecretStoreCls.resolve_key("local_k", "gemini") == "local_k"
+		and SecretStoreCls.ENV_KEY_MAP.get("gemini") == "GEMINI_API_KEY"
+		and SecretStoreCls.ENV_KEY_MAP.get("claude") == "ANTHROPIC_API_KEY"
+		and SecretStoreCls.ENV_KEY_MAP.get("openai") == "OPENAI_API_KEY"
+		and SecretStoreCls.ENV_KEY_MAP.get("custom") == "KGB_CUSTOM_API_KEY",
+		"SecretStore resolves local keys first and maps all 4 provider env vars"
+	)
+
+	for prop: String in PROVIDER_PROPS:
+		data_store.set(StringName(prop), backup[prop])
+	data_store.call(&"save_settings")
+
+
+## Verifies top-bar AiStatusBtn and Beat Studio / Screenplay inline OpenSettingsBtn CTAs.
+static func _test_clickable_ctas_v22(root: Node, check_fn: Callable) -> void:
+	var events_node: Node = root.get_node_or_null("Events")
+	var main_res: Resource = ResourceLoader.load("res://scenes/main.tscn")
+	if main_res is PackedScene:
+		var main_inst: Node = (main_res as PackedScene).instantiate()
+		root.add_child(main_inst)
+		var status_btn: Button = main_inst.find_child("AiStatusBtn", true, false) as Button
+		var tab_cont: TabContainer = main_inst.find_child("TabContainer", true, false) as TabContainer
+		var click_ok: bool = false
+		if status_btn != null and tab_cont != null:
+			status_btn.emit_signal(&"pressed")
+			click_ok = (tab_cont.current_tab == 8)
+		check_fn.call(click_ok, "Clicking top-bar AiStatusBtn switches immediately to TAB_SETTINGS")
+		root.remove_child(main_inst)
+		main_inst.free()
+
+	var routed_tabs: Array[int] = []
+	var on_switch: Callable = func(idx: int) -> void: routed_tabs.append(idx)
+	if events_node != null:
+		events_node.connect(&"switch_main_tab", on_switch)
+
+	var bs_res: Resource = ResourceLoader.load("res://scenes/tabs/beat_studio_tab.tscn")
+	if bs_res is PackedScene:
+		var bs: Node = (bs_res as PackedScene).instantiate()
+		root.add_child(bs)
+		var cta: Button = bs.find_child("OpenSettingsBtn", true, false) as Button
+		var hidden_init: bool = cta != null and not cta.visible
+		bs.call(&"_on_generation_error", "offline")
+		var shown_err: bool = cta != null and cta.visible
+		if cta != null:
+			cta.emit_signal(&"pressed")
+		check_fn.call(
+			hidden_init and shown_err and routed_tabs.has(8),
+			"BeatStudioTab shows inline OpenSettingsBtn on error and routes to TAB_SETTINGS"
+		)
+		root.remove_child(bs)
+		bs.free()
+
+	routed_tabs.clear()
+	var sc_res: Resource = ResourceLoader.load("res://scenes/tabs/screenplay_tab.tscn")
+	if sc_res is PackedScene:
+		var sc: Node = (sc_res as PackedScene).instantiate()
+		root.add_child(sc)
+		var cta: Button = sc.find_child("OpenSettingsBtn", true, false) as Button
+		var hidden_init: bool = cta != null and not cta.visible
+		sc.set(&"_ai_draft_active", true)
+		sc.call(&"_on_generation_error", "offline")
+		var shown_err: bool = cta != null and cta.visible
+		if cta != null:
+			cta.emit_signal(&"pressed")
+		check_fn.call(
+			hidden_init and shown_err and routed_tabs.has(8),
+			"ScreenplayTab shows inline OpenSettingsBtn on error and routes to TAB_SETTINGS"
+		)
+		root.remove_child(sc)
+		sc.free()
+
+	if events_node != null and events_node.is_connected(&"switch_main_tab", on_switch):
+		events_node.disconnect(&"switch_main_tab", on_switch)

@@ -132,15 +132,11 @@ text_overrun_behavior = 3
 layout_mode = 2
 text = "Lang: EN"
 
-[node name="StatusDot" type="Label" parent="RootVBox/TopBar/Margin/HeaderHBox"]
+[node name="AiStatusBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox"]
 layout_mode = 2
-mouse_filter = 0
-text = "●"
-
-[node name="ProviderBadge" type="Label" parent="RootVBox/TopBar/Margin/HeaderHBox"]
-visible = false
-layout_mode = 2
-text = "Ollama: qwen2.5:7b"
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 12
+text = "● Ollama: Offline"
 
 [node name="ContentMargin" type="MarginContainer" parent="RootVBox"]
 layout_mode = 2

@@ -15,14 +15,15 @@ const HOST: String = "generativelanguage.googleapis.com"
 ## Standard HTTPS port.
 const PORT: int = 443
 
+## Default Google AI Studio model ID.
+const DEFAULT_MODEL: String = "gemini-2.5-flash"
+
 ## Preset Gemini models exposed in AI Settings.
 const PRESET_MODELS: Array[String] = [
-	"gemini-4-carbon",
-	"gemini-4-neon",
-	"gemini-4-hydrogen",
-	"gemini-helium",
-	"gemini-3.8-flash",
-	"gemini-3.1-pro-preview"
+	"gemini-2.5-pro",
+	"gemini-2.5-flash",
+	"gemini-2.5-flash-lite",
+	"gemini-2.0-flash"
 ]
 
 ## Header content type string.
@@ -56,7 +57,7 @@ var _pending_body: String = ""
 var _active_api_key: String = ""
 
 ## Active model ID for fallback retry if needed.
-var _active_model: String = "gemini-4-neon"
+var _active_model: String = DEFAULT_MODEL
 
 ## Buffer for incoming SSE text chunks.
 var _sse_buffer: String = ""
@@ -115,9 +116,9 @@ func _process(_delta: float) -> void:
 					return
 				_stream_phase = StreamPhase.STREAMING
 			HTTPClient.STATUS_TLS_HANDSHAKE_ERROR, HTTPClient.STATUS_CONNECTION_ERROR:
-				_trigger_fallback_or_fail("Gemini TLS connection error")
+				_trigger_fallback_or_fail(Loc.t("err_gemini_connect"))
 			_:
-				_trigger_fallback_or_fail("Could not connect to Google AI Studio")
+				_trigger_fallback_or_fail(Loc.t("err_gemini_connect"))
 		return
 
 	match status:
@@ -131,19 +132,33 @@ func _process(_delta: float) -> void:
 			elif _accumulated_response.length() > 0:
 				_finish_stream(false, "")
 			else:
-				_trigger_fallback_or_fail("Gemini SSE closed with empty response")
+				_trigger_fallback_or_fail(Loc.t("err_gemini_connect"))
 		HTTPClient.STATUS_DISCONNECTED:
 			if _accumulated_response.length() > 0:
 				_finish_stream(false, "")
 			else:
-				_trigger_fallback_or_fail("Gemini connection closed unexpectedly")
+				_trigger_fallback_or_fail(Loc.t("err_gemini_connect"))
 		HTTPClient.STATUS_CONNECTION_ERROR, HTTPClient.STATUS_TLS_HANDSHAKE_ERROR:
-			_trigger_fallback_or_fail("Gemini HTTP connection error")
+			_trigger_fallback_or_fail(Loc.t("err_gemini_connect"))
 
 
 ## Returns true if a Gemini request is currently in flight.
 func is_streaming() -> bool:
 	return _is_streaming
+
+
+## Migrates retired or fictional Gemini model IDs to [constant DEFAULT_MODEL].
+static func migrate_legacy_model(model_id: String) -> String:
+	var clean: String = model_id.strip_edges()
+	var lower: String = clean.to_lower()
+	if (
+		clean.is_empty()
+		or lower.begins_with("gemini-4-")
+		or lower == "gemini-helium"
+		or lower == "gemini-3.8-flash"
+	):
+		return DEFAULT_MODEL
+	return clean
 
 
 ## Starts streaming generation via `streamGenerateContent?alt=sse` with `generateContent` fallback.
@@ -155,12 +170,10 @@ func start_chat_stream(
 	temperature: float = 0.7
 ) -> void:
 	var clean_key: String = api_key.strip_edges()
-	var clean_model: String = model_name.strip_edges()
+	var clean_model: String = migrate_legacy_model(model_name)
 	if clean_key.is_empty():
-		Events.generation_error.emit("Google AI Studio API key is empty. Set it in AI Settings.")
+		Events.generation_error.emit(Loc.t("err_gemini_key_missing"))
 		return
-	if clean_model.is_empty():
-		clean_model = PRESET_MODELS[1]
 
 	if _is_streaming:
 		stop_stream()
@@ -193,7 +206,7 @@ func start_chat_stream(
 
 	var conn_err: Error = _http_client.connect_to_host(HOST, PORT, TLSOptions.client())
 	if conn_err != OK:
-		_trigger_fallback_or_fail("Failed to initialize TLS connection to Gemini")
+		_trigger_fallback_or_fail(Loc.t("err_gemini_connect"))
 		return
 
 	_stream_phase = StreamPhase.CONNECTING
@@ -216,12 +229,10 @@ func stop_stream() -> void:
 ## Verifies API key and model accessibility via `GET /v1beta/models/<model>`.
 func test_connection(api_key: String, model_name: String) -> void:
 	var clean_key: String = api_key.strip_edges()
-	var clean_model: String = model_name.strip_edges()
+	var clean_model: String = migrate_legacy_model(model_name)
 	if clean_key.is_empty():
-		Events.gemini_test_completed.emit(false, "API key is empty")
+		Events.gemini_test_completed.emit(false, Loc.t("err_api_key_empty"))
 		return
-	if clean_model.is_empty():
-		clean_model = PRESET_MODELS[1]
 
 	if _test_http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
 		_test_http.cancel_request()
@@ -238,7 +249,7 @@ func fetch_models(api_key: String) -> void:
 	var clean_key: String = api_key.strip_edges()
 	var empty_models: Array[String] = []
 	if clean_key.is_empty():
-		Events.gemini_models_fetched.emit(false, empty_models, "API key is empty")
+		Events.gemini_models_fetched.emit(false, empty_models, Loc.t("err_api_key_empty"))
 		return
 	if _models_http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
 		_models_http.cancel_request()
@@ -515,13 +526,15 @@ func _compare_gemini_models(a: String, b: String) -> bool:
 	return a < b
 
 
-## Assigns sort priority rank (0 = Gemini 4, 1 = Gemini 3, 2 = others).
+## Assigns sort priority rank (0 = Gemini 3, 1 = Gemini 2.5, 2 = Gemini 2.0, 3 = others).
 func _gemini_model_rank(model_id: String) -> int:
-	if model_id.begins_with("gemini-4"):
-		return 0
 	if model_id.begins_with("gemini-3"):
+		return 0
+	if model_id.begins_with("gemini-2.5"):
 		return 1
-	return 2
+	if model_id.begins_with("gemini-2.0"):
+		return 2
+	return 3
 
 
 ## Builds the SSE `streamGenerateContent` request URI without embedding API keys.

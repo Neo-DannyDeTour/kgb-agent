@@ -22,8 +22,8 @@ const SmokeSecurityChecksCls = preload("res://tests/smoke_security_checks.gd")
 ## SafeLauncher unit tests preload.
 const SafeLauncherTestsCls = preload("res://tests/test_safe_launcher.gd")
 
-## Starter project & OS locale detection helper preload.
-const StarterProjectLoaderCls = preload("res://scripts/data/starter_project_loader.gd")
+## Wave 1B verification helpers preload.
+const SmokeWave1bChecksCls = preload("res://tests/smoke_wave1b_checks.gd")
 
 ## Expected built-in video breakdown IDs in v2.1.
 const EXPECTED_BREAKDOWNS: Array[String] = [
@@ -79,8 +79,7 @@ static func run_all(
 	_test_scene_invariants_v21(root, check_fn)
 	SmokeSecurityChecksCls.test_openai_url_and_redirects(ai_backend, check_fn)
 	SafeLauncherTestsCls.run_checks(root, check_fn)
-	_test_media_fallback_and_video_linker(root, data_store, check_fn)
-	_test_onboarding_and_autosave(root, data_store, check_fn)
+	SmokeWave1bChecksCls.run_all(root, data_store, check_fn)
 
 
 ## Verifies V1->V2 migration of an in-memory Bella Tunnel Vision project dict.
@@ -661,7 +660,7 @@ static func _test_all_breakdowns_v21(data_store: Node, check_fn: Callable) -> vo
 		)
 
 
-## Verifies Gemini 4 preset model list and MainController History/Settings tab indices.
+## Verifies valid Gemini preset list, legacy migration, and MainController tab indices.
 static func _test_gemini_and_tabs_v21(check_fn: Callable) -> void:
 	var gem_res: Resource = ResourceLoader.load("res://scripts/ai/gemini_client.gd")
 	var gem_ok: bool = false
@@ -670,12 +669,21 @@ static func _test_gemini_and_tabs_v21(check_fn: Callable) -> void:
 		var gem_consts: Dictionary = gem_gd.get_script_constant_map()
 		var presets_var: Variant = gem_consts.get("PRESET_MODELS")
 		var presets: Array = presets_var if presets_var is Array else []
-		var has_old: bool = false
+		var def_model: String = str(gem_consts.get("DEFAULT_MODEL", ""))
+		var has_fictional: bool = false
 		for m_var: Variant in presets:
-			if str(m_var).begins_with("gemini-2.5-"):
-				has_old = true
-		gem_ok = presets.has("gemini-4-carbon") and presets.has("gemini-4-neon") and not has_old
-	check_fn.call(gem_ok, "GeminiClient.PRESET_MODELS has carbon/neon and no gemini-2.5-*")
+			var m_id: String = str(m_var)
+			if m_id.begins_with("gemini-4-") or m_id == "gemini-helium" or m_id == "gemini-3.8-flash":
+				has_fictional = true
+		gem_ok = (
+			presets.has("gemini-2.5-pro")
+			and presets.has("gemini-2.5-flash")
+			and not has_fictional
+			and str(gem_gd.call(&"migrate_legacy_model", "gemini-4-neon")) == def_model
+			and str(gem_gd.call(&"migrate_legacy_model", "gemini-4-carbon")) == def_model
+			and str(gem_gd.call(&"migrate_legacy_model", "gemini-2.5-pro")) == "gemini-2.5-pro"
+		)
+	check_fn.call(gem_ok, "GeminiClient.PRESET_MODELS has valid 2.5 models and migrates gemini-4-*")
 
 	var main_res: Resource = ResourceLoader.load("res://scripts/main.gd")
 	var tabs_ok: bool = false
@@ -761,168 +769,3 @@ static func run_datastore_sanitization_checks(
 	remove_fn: Callable
 ) -> void:
 	SmokeSecurityChecksCls.run_datastore_sanitization_checks(data_store, check_fn, remove_fn)
-
-
-## Verifies creator-friendly media fallbacks, capability checks, and breakdown video linker UI.
-static func _test_media_fallback_and_video_linker(
-	root: Node,
-	data_store: Node,
-	check_fn: Callable
-) -> void:
-	var loc_res: Variant = ResourceLoader.load("res://scripts/ui/loc.gd")
-	var loc_gd: GDScript = loc_res if loc_res is GDScript else null
-	check_fn.call(loc_gd != null, "Loc script loads for media fallback checks")
-	if loc_gd != null:
-		for key: String in [
-			"ffmpeg_missing_fallback", "ffmpeg_unavailable", "ffmpeg_init_failed",
-			"video_none_readonly_yt", "video_none_readonly", "watch_yt_fallback_btn",
-			"link_local_video_btn", "link_video_dialog_title", "link_video_ok_btn",
-			"linked_video_fmt", "link_video_failed", "local_video_missing_no_yt_hint"
-		]:
-			var en_s: String = str(loc_gd.call(&"t", key, "en"))
-			var ru_s: String = str(loc_gd.call(&"t", key, "ru"))
-			var no_dev: bool = (
-				not en_s.contains("GDExtension") and not en_s.contains("addons/ffmpeg/")
-				and not ru_s.contains("GDExtension") and not ru_s.contains("addons/ffmpeg/")
-			)
-			check_fn.call(
-				not en_s.is_empty() and en_s != key and not ru_s.is_empty()
-				and ru_s != en_s and no_dev,
-				"Loc media fallback key '%s' is localized and creator-friendly" % key
-			)
-
-	var has_ff: bool = bool(data_store.call(&"is_inline_video_supported"))
-	check_fn.call(
-		has_ff == ClassDB.class_exists(&"FFmpegVideoStream"),
-		"DataStore.is_inline_video_supported matches ClassDB"
-	)
-	check_fn.call(
-		not bool(data_store.call(&"clip_file_exists", "")),
-		"DataStore.clip_file_exists('') returns false"
-	)
-	check_fn.call(
-		not bool(data_store.call(&"can_play_clip_locally", "res://assets/clips/__missing__.mp4")),
-		"DataStore.can_play_clip_locally returns false for missing file"
-	)
-
-	var vp_res: Resource = ResourceLoader.load("res://scenes/ui/video_clip_player.tscn")
-	if vp_res is PackedScene:
-		var vp_packed: PackedScene = vp_res
-		var vp: Node = vp_packed.instantiate()
-		root.add_child(vp)
-		vp.call(&"set_allow_custom_drop", false)
-		vp.call(&"load_clip", "", {"source_url": "https://www.youtube.com/watch?v=test"})
-		var fb_lbl: Label = vp.get_node_or_null("MainVBox/VideoFrame/FallbackOverlay/FallbackLabel")
-		var fb_btn: Button = vp.get_node_or_null(
-			"MainVBox/VideoFrame/FallbackOverlay/FallbackActionBtn"
-		)
-		check_fn.call(
-			fb_lbl != null and not fb_lbl.text.contains("Drop an MP4")
-			and fb_btn != null and fb_btn.visible,
-			"VideoClipPlayer readonly empty state hides drop prompt and shows YouTube button"
-		)
-		root.remove_child(vp)
-		vp.free()
-
-	var te_res: Resource = ResourceLoader.load("res://scenes/ui/beat_timeline_editor.tscn")
-	if te_res is PackedScene:
-		var te_packed: PackedScene = te_res
-		var te: Node = te_packed.instantiate()
-		root.add_child(te)
-		var link_btn: Button = te.get_node_or_null("TopToolbar/LinkVideoBtn")
-		var link_dlg: FileDialog = te.get_node_or_null("LinkVideoDialog")
-		var yt_btn: Button = te.get_node_or_null("TopToolbar/YouTubeBtn")
-		check_fn.call(
-			link_btn != null and link_dlg != null and yt_btn != null,
-			"BeatTimelineEditor has LinkVideoBtn, LinkVideoDialog, and YouTubeBtn"
-		)
-		te.call(&"_load_breakdown_by_id", "journey")
-		check_fn.call(
-			yt_btn != null and yt_btn.disabled and not yt_btn.tooltip_text.is_empty(),
-			"BeatTimelineEditor disables YouTubeBtn with tooltip for journey breakdown"
-		)
-		root.remove_child(te)
-		te.free()
-
-
-## Verifies OS locale mapping, bilingual starter project, ProjectsTab presets, and BeatStudio draft.
-static func _test_onboarding_and_autosave(
-	root: Node,
-	data_store: Node,
-	check_fn: Callable
-) -> void:
-	check_fn.call(
-		StarterProjectLoaderCls.detect_locale_language("ru_RU") == "ru"
-		and StarterProjectLoaderCls.detect_locale_language("ru") == "ru"
-		and StarterProjectLoaderCls.detect_locale_language("en_US") == "en"
-		and StarterProjectLoaderCls.detect_locale_language("de_DE") == "en",
-		"StarterProjectLoader maps ru* locales to 'ru' and others to 'en'"
-	)
-	var en_starter: Dictionary = StarterProjectLoaderCls.build_starter_project("en")
-	var ru_starter: Dictionary = StarterProjectLoaderCls.build_starter_project("ru")
-	var en_bible_v: Variant = en_starter.get("bible")
-	var en_bible: Dictionary = en_bible_v if en_bible_v is Dictionary else {}
-	var en_scr_v: Variant = en_starter.get("script")
-	var en_scr: Dictionary = en_scr_v if en_scr_v is Dictionary else {}
-	var en_bs_v: Variant = en_scr.get("beat_scripts")
-	var en_bs: Dictionary = en_bs_v if en_bs_v is Dictionary else {}
-	check_fn.call(
-		not en_starter.is_empty() and not ru_starter.is_empty()
-		and str(en_starter.get("title", "")) != str(ru_starter.get("title", ""))
-		and ProjectSchemaCls.count_total_beats(en_starter) >= 6
-		and not str(en_bible.get("world", "")).is_empty()
-		and en_bs.size() >= 6,
-		"Bilingual starter_project.json builds valid EN/RU V2 projects with beats and scripts"
-	)
-	var loc_res: Variant = ResourceLoader.load("res://scripts/ui/loc.gd")
-	var loc_gd: GDScript = loc_res if loc_res is GDScript else null
-	var hint_en: String = str(loc_gd.call(&"t", "no_projects_hint", "en")) if loc_gd != null else ""
-	var hint_ru: String = str(loc_gd.call(&"t", "no_projects_hint", "ru")) if loc_gd != null else ""
-	check_fn.call(
-		hint_en.to_lower().contains("left") and not hint_en.to_lower().contains("above")
-		and hint_ru.to_lower().contains("слева") and not hint_ru.to_lower().contains("выше"),
-		"Loc.t('no_projects_hint') matches side-by-side layout in EN and RU"
-	)
-
-	var proj_res: Resource = ResourceLoader.load("res://scenes/tabs/projects_tab.tscn")
-	if proj_res is PackedScene:
-		var pt: Node = (proj_res as PackedScene).instantiate()
-		root.add_child(pt)
-		var dims: Control = pt.find_child("DimsGrid", true, false) as Control
-		var preset_opt: OptionButton = pt.find_child("StructurePresetOption", true, false) as OptionButton
-		var qs_panel: Control = pt.find_child("QuickStartPanel", true, false) as Control
-		var acts_spin: SpinBox = pt.find_child("ActsSpin", true, false) as SpinBox
-		check_fn.call(
-			dims != null and not dims.visible and preset_opt != null and preset_opt.item_count >= 4
-			and qs_panel != null,
-			"ProjectsTab hides DimsGrid by default and exposes presets + QuickStartPanel"
-		)
-		if preset_opt != null and acts_spin != null:
-			preset_opt.select(0)
-			pt.call(&"_on_preset_selected", 0)
-			check_fn.call(int(acts_spin.value) == 1, "Short Slice preset sets ActsSpin == 1")
-			var custom_idx: int = preset_opt.item_count - 1
-			preset_opt.select(custom_idx)
-			pt.call(&"_on_preset_selected", custom_idx)
-			check_fn.call(dims != null and dims.visible, "Custom preset expands DimsGrid")
-		root.remove_child(pt)
-		pt.free()
-
-	var prev_active: String = str(data_store.get(&"active_project_id"))
-	data_store.call(&"set_active_project", "")
-	var bs_res: Resource = ResourceLoader.load("res://scenes/tabs/beat_studio_tab.tscn")
-	if bs_res is PackedScene:
-		var bs: Node = (bs_res as PackedScene).instantiate()
-		root.add_child(bs)
-		bs.call(&"_append_rolled_to_bank", 2, false)
-		var draft_id: String = str(data_store.get(&"active_project_id"))
-		check_fn.call(
-			not draft_id.is_empty()
-			and not (data_store.call(&"load_project", draft_id) as Dictionary).is_empty(),
-			"BeatStudioTab auto-creates and activates persisted draft project on first edit"
-		)
-		if not draft_id.is_empty():
-			data_store.call(&"delete_project", draft_id)
-		root.remove_child(bs)
-		bs.free()
-	data_store.call(&"set_active_project", prev_active)

@@ -245,7 +245,7 @@ text = "GOOGLE AI STUDIO (GEMINI)"
 
 [node name="ApiKeyLabel" type="Label" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox"]
 layout_mode = 2
-text = "API Key (stored locally in user://settings.cfg):"
+text = "API Key (encrypted in user://secrets.cfg, or set env var):"
 
 [node name="ApiKeyRow" type="HBoxContainer" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox"]
 layout_mode = 2
@@ -295,7 +295,7 @@ theme_override_constants/separation = 6
 [node name="CustomModelEdit" type="LineEdit" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox/CustomModelRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-placeholder_text = "e.g. gemini-4-neon"
+placeholder_text = "e.g. gemini-2.5-flash"
 
 [node name="ApplyCustomModelBtn" type="Button" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox/CustomModelRow"]
 layout_mode = 2
@@ -317,7 +317,7 @@ autowrap_mode = 3
 
 [node name="GeminiNoteLabel" type="Label" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox"]
 layout_mode = 2
-text = "Tip: Gemini 4 Carbon and Gemini 4 Neon handle long IF -> BUT -> THEREFORE causal story chains with strong instruction adherence."
+text = "Tip: Gemini 2.5 Pro and Gemini 2.5 Flash handle long IF -> BUT -> THEREFORE causal story chains with strong instruction adherence."
 autowrap_mode = 3
 
 [node name="Claude" type="PanelContainer" parent="MainScroll/MainVBox/SplitRow/CloudTabs"]

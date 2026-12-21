@@ -53,11 +53,8 @@ var _nav_buttons: Array[Button] = []
 ## EN/RU language toggle button.
 @onready var _lang_btn: Button = $RootVBox/TopBar/Margin/HeaderHBox/LangBtn
 
-## Status dot indicator label next to provider badge.
-@onready var _status_dot: Label = $RootVBox/TopBar/Margin/HeaderHBox/StatusDot
-
-## Provider and active model readout label.
-@onready var _provider_badge: Label = $RootVBox/TopBar/Margin/HeaderHBox/ProviderBadge
+## Clickable AI provider readiness button in the top bar.
+@onready var _ai_status_btn: Button = $RootVBox/TopBar/Margin/HeaderHBox/AiStatusBtn
 
 ## Main multi-tab container holding all 5 workspace scenes.
 @onready var _tab_container: TabContainer = $RootVBox/ContentMargin/TabContainer
@@ -80,7 +77,6 @@ func _ready() -> void:
 	_collect_nav_buttons()
 	_mount_tab_scenes()
 	_connect_signals()
-	_provider_badge.visible = false
 	_apply_localized_header()
 	_update_active_project_badge()
 	_update_status_badge()
@@ -163,8 +159,7 @@ func _verify_invariants() -> void:
 	assert(_nav_row != null)
 	assert(_active_project_badge != null)
 	assert(_lang_btn != null)
-	assert(_status_dot != null)
-	assert(_provider_badge != null)
+	assert(_ai_status_btn != null)
 	assert(_tab_container != null)
 
 
@@ -221,6 +216,7 @@ func _make_placeholder_tab(tab_title: String, scene_path: String) -> Control:
 ## Connects header buttons and global [Events] signals.
 func _connect_signals() -> void:
 	_lang_btn.pressed.connect(_on_lang_pressed)
+	_ai_status_btn.pressed.connect(_on_ai_status_pressed)
 	Events.ollama_status_changed.connect(_on_ollama_status_changed)
 	Events.provider_changed.connect(_on_provider_changed)
 	Events.language_changed.connect(_on_language_changed)
@@ -269,31 +265,42 @@ func _update_active_project_badge() -> void:
 	_active_project_badge.add_theme_color_override(&"font_color", ThemeBuilder.STATUS_OK)
 
 
-## Updates status dot color and localized hover tooltip (model badge stays in Settings).
+## Updates clickable AI status button text, color, and localized hover tooltip.
 func _update_status_badge() -> void:
 	var prov: String = DataStore.provider
 	var model: String = DataStore.get_active_model()
-	_provider_badge.visible = false
 	if _is_streaming:
-		_status_dot.modulate = ThemeBuilder.STATUS_WARN
-		_status_dot.tooltip_text = Loc.t("status_streaming")
+		_ai_status_btn.text = "● %s" % Loc.t("status_pill_streaming")
+		_apply_status_btn_color(ThemeBuilder.STATUS_WARN)
+		_ai_status_btn.tooltip_text = "%s — %s" % [
+			Loc.t("status_streaming"),
+			Loc.t("open_ai_settings_btn")
+		]
 		return
 	var ok: bool = false
 	var ok_key: String = "status_ollama_ok"
 	var err_key: String = "status_ollama_err"
+	var short_key: String = "provider_short_ollama"
+	var err_pill_key: String = "status_pill_offline"
 	match prov:
 		"gemini":
-			ok = not DataStore.gemini_api_key.strip_edges().is_empty()
+			ok = not DataStore.get_effective_api_key("gemini").is_empty()
 			ok_key = "status_gemini_ok"
 			err_key = "status_gemini_err"
+			short_key = "provider_short_gemini"
+			err_pill_key = "status_pill_no_key"
 		"claude":
-			ok = not DataStore.claude_api_key.strip_edges().is_empty()
+			ok = not DataStore.get_effective_api_key("claude").is_empty()
 			ok_key = "status_claude_ok"
 			err_key = "status_claude_err"
+			short_key = "provider_short_claude"
+			err_pill_key = "status_pill_no_key"
 		"openai":
-			ok = not DataStore.openai_api_key.strip_edges().is_empty()
+			ok = not DataStore.get_effective_api_key("openai").is_empty()
 			ok_key = "status_openai_ok"
 			err_key = "status_openai_err"
+			short_key = "provider_short_openai"
+			err_pill_key = "status_pill_no_key"
 		"custom":
 			ok = (
 				not DataStore.custom_base_url.strip_edges().is_empty()
@@ -301,12 +308,27 @@ func _update_status_badge() -> void:
 			)
 			ok_key = "status_custom_ok"
 			err_key = "status_custom_err"
+			short_key = "provider_short_custom"
+			err_pill_key = "status_pill_setup"
 		_:
 			ok = _ollama_connected
-	_status_dot.modulate = ThemeBuilder.STATUS_OK if ok else ThemeBuilder.STATUS_ERR
-	_status_dot.tooltip_text = (
-		"%s (%s)" % [Loc.t(ok_key), model] if ok else Loc.t(err_key)
-	)
+	var state_text: String = Loc.t("status_pill_ready") if ok else Loc.t(err_pill_key)
+	_ai_status_btn.text = "● %s: %s" % [Loc.t(short_key), state_text]
+	_apply_status_btn_color(ThemeBuilder.STATUS_OK if ok else ThemeBuilder.STATUS_ERR)
+	var detail: String = "%s (%s)" % [Loc.t(ok_key), model] if ok else Loc.t(err_key)
+	_ai_status_btn.tooltip_text = "%s — %s" % [detail, Loc.t("open_ai_settings_btn")]
+
+
+## Applies consistent readiness color overrides to `_ai_status_btn`.
+func _apply_status_btn_color(color: Color) -> void:
+	_ai_status_btn.add_theme_color_override(&"font_color", color)
+	_ai_status_btn.add_theme_color_override(&"font_hover_color", color)
+	_ai_status_btn.add_theme_color_override(&"font_focus_color", color)
+
+
+## Opens AI Settings tab when the top-bar AI status pill is clicked.
+func _on_ai_status_pressed() -> void:
+	select_tab(TAB_SETTINGS)
 
 
 ## Toggles between English (`"en"`) and Russian (`"ru"`).

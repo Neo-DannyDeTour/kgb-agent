@@ -169,6 +169,7 @@ const ApiKeyStoreCls = preload("res://scripts/data/api_key_store.gd")
 const DataPathHelperCls = preload("res://scripts/data/data_path_helper.gd")
 const MediaStoreHelperCls = preload("res://scripts/data/media_store_helper.gd")
 const StarterProjectLoaderCls = preload("res://scripts/data/starter_project_loader.gd")
+const SecretStoreCls = preload("res://scripts/data/secret_store.gd")
 const DATA_DIR: String = "res://data/"
 const SETTINGS_PATH: String = "user://settings.cfg"
 const SESSIONS_DIR: String = "user://sessions"
@@ -233,7 +234,7 @@ const ALLOWED_VIDEO_EXTENSIONS: Array[String] = ["mp4", "webm", "ogv", "mkv"]
 ## Active configuration, loaded JSON datasets, and project state.
 var provider: String = "ollama"
 var ollama_model: String = "qwen2.5:7b"
-var gemini_model: String = "gemini-4-neon"
+var gemini_model: String = "gemini-2.5-flash"
 var gemini_api_key: String = ""
 var claude_model: String = "claude-sonnet-4-6"
 var claude_api_key: String = ""
@@ -282,20 +283,33 @@ func _ready() -> void:
 		else:
 			active_project_id = ""
 
-## Saves current settings to `user://settings.cfg` with owner-only POSIX permissions.
+## Saves non-secret settings to `user://settings.cfg` and keys to encrypted `user://secrets.cfg`.
 func save_settings() -> Error:
 	if md_export_dir.strip_edges().is_empty():
 		md_export_dir = Tools.get_default_md_export_dir()
-	ApiKeyStoreCls.write_ai_settings(_config, self, _env_api_keys)
-	_config.set_value("ui", "language", language)
-	_config.set_value("export", "md_export_dir", md_export_dir)
-	_config.set_value("project", "last_project_id", active_project_id)
-	_config.set_value("app", "first_run_seeded", first_run_seeded)
-	_config.set_value("ui", "quick_start_dismissed", quick_start_dismissed)
+	for entry: Array in [
+		["ai", "provider", provider], ["ai", "ollama_model", ollama_model],
+		["ai", "gemini_model", gemini_model], ["ai", "claude_model", claude_model],
+		["ai", "openai_model", openai_model], ["ai", "custom_base_url", custom_base_url],
+		["ai", "custom_model", custom_model], ["ai", "custom_preset_name", custom_preset_name],
+		["ui", "language", language], ["export", "md_export_dir", md_export_dir],
+		["project", "last_project_id", active_project_id],
+		["app", "first_run_seeded", first_run_seeded],
+		["ui", "quick_start_dismissed", quick_start_dismissed]
+	]:
+		_config.set_value(str(entry[0]), str(entry[1]), entry[2])
+	SecretStoreCls.erase_legacy_plaintext_keys(_config)
 	if _config.has_section("custom_clips"):
 		_config.erase_section("custom_clips")
 	for key_var: Variant in _custom_clips.keys():
 		_config.set_value("custom_clips", str(key_var), str(_custom_clips[key_var]))
+	SecretStoreCls.save_secrets({
+		"gemini": ApiKeyStoreCls.key_for_disk("gemini_api_key", gemini_api_key, _env_api_keys),
+		"claude": ApiKeyStoreCls.key_for_disk("claude_api_key", claude_api_key, _env_api_keys),
+		"openai": ApiKeyStoreCls.key_for_disk("openai_api_key", openai_api_key, _env_api_keys),
+		"custom": ApiKeyStoreCls.key_for_disk("custom_api_key", custom_api_key, _env_api_keys)
+	})
+	ApiKeyStoreCls.restrict_file_permissions(SecretStoreCls.SECRETS_PATH)
 	var save_err: Error = _config.save(SETTINGS_PATH)
 	if save_err != OK:
 		return save_err
@@ -310,9 +324,19 @@ func is_api_key_from_env(prop_name: String) -> bool:
 func save_api_key(prop_name: String, key_value: String) -> Error:
 	var val: String = ApiKeyStoreCls.prepare_key_for_save(prop_name, key_value, _env_api_keys)
 	set(StringName(prop_name), val)
-	return save_settings()
+	var err: Error = save_settings()
+	Events.provider_changed.emit(provider, get_active_model())
+	return err
 
-## Sets active provider, language, quick-start state, starter project, and active model.
+## Returns locally saved API key for `provider_id`, falling back to its environment variable.
+func get_effective_api_key(provider_id: String) -> String:
+	var keys: Dictionary = {
+		"gemini": gemini_api_key, "claude": claude_api_key,
+		"openai": openai_api_key, "custom": custom_api_key
+	}
+	return SecretStoreCls.resolve_key(str(keys.get(provider_id, "")), provider_id)
+
+## Sets active provider (`ollama`, `gemini`, `claude`, `openai`, `custom`) and persists settings.
 func set_provider(new_provider: String) -> void:
 	if new_provider in ["ollama", "gemini", "claude", "openai", "custom"]:
 		provider = new_provider
@@ -798,18 +822,27 @@ func _reload_all_data() -> void:
 	hl2_ep1_breakdown = ep1_var if ep1_var is Dictionary else {}
 	hl2_ep2_breakdown = ep2_var if ep2_var is Dictionary else {}
 
-## Loads user settings from `user://settings.cfg`, detecting OS locale and env API keys.
+## Loads settings from `user://settings.cfg`, encrypted secrets, and env API keys.
 func _load_settings() -> void:
 	md_export_dir = Tools.get_default_md_export_dir()
 	_env_api_keys.clear()
 	if _config.load(SETTINGS_PATH) != OK:
-		ApiKeyStoreCls.load_ai_settings(_config, self, _env_api_keys, false)
+		var init_keys: Dictionary = SecretStoreCls.load_secrets()
+		_apply_resolved_api_keys(init_keys)
 		language = StarterProjectLoaderCls.detect_locale_language(OS.get_locale())
 		first_run_seeded = false
 		quick_start_dismissed = false
 		save_settings()
 		return
-	ApiKeyStoreCls.load_ai_settings(_config, self, _env_api_keys, true)
+	provider = str(_config.get_value("ai", "provider", "ollama"))
+	ollama_model = str(_config.get_value("ai", "ollama_model", "qwen2.5:7b"))
+	var raw_gemini: String = str(_config.get_value("ai", "gemini_model", "gemini-2.5-flash"))
+	gemini_model = SecretStoreCls.migrate_legacy_gemini_model(raw_gemini)
+	claude_model = str(_config.get_value("ai", "claude_model", "claude-sonnet-4-6"))
+	openai_model = str(_config.get_value("ai", "openai_model", "gpt-4.1"))
+	custom_base_url = str(_config.get_value("ai", "custom_base_url", "https://openrouter.ai/api/v1"))
+	custom_model = str(_config.get_value("ai", "custom_model", ""))
+	custom_preset_name = str(_config.get_value("ai", "custom_preset_name", "OpenRouter"))
 	language = str(_config.get_value("ui", "language", "en"))
 	active_project_id = str(_config.get_value("project", "last_project_id", ""))
 	first_run_seeded = bool(_config.get_value("app", "first_run_seeded", false))
@@ -823,6 +856,20 @@ func _load_settings() -> void:
 			var v: String = str(_config.get_value("custom_clips", k, ""))
 			if not v.is_empty():
 				_custom_clips[k] = v
+	var mig: Dictionary = SecretStoreCls.load_and_migrate_legacy(_config)
+	_apply_resolved_api_keys(mig["keys"] as Dictionary)
+	if bool(mig.get("migrated", false)) or gemini_model != raw_gemini:
+		save_settings()
+
+## Applies loaded secret keys with environment-variable precedence tracking.
+func _apply_resolved_api_keys(saved_keys: Dictionary) -> void:
+	for pair: Array in [
+		["gemini", "gemini_api_key"], ["claude", "claude_api_key"],
+		["openai", "openai_api_key"], ["custom", "custom_api_key"]
+	]:
+		var kp: String = str(pair[1])
+		var saved_v: String = str(saved_keys.get(str(pair[0]), ""))
+		set(StringName(kp), ApiKeyStoreCls.resolve_key(kp, saved_v, _env_api_keys))
 
 ## Seeds the bilingual starter project once on a clean install when no projects exist.
 func _seed_starter_project_if_needed() -> void:
@@ -921,7 +968,6 @@ func _merge_partial_project_payload(merged: Dictionary, payload: Dictionary) -> 
 		if not active_ch.is_empty() and old_lore.has("story_mission"):
 			active_ch["mission"] = str(old_lore.get("story_mission", ""))
 
-## Writes a restored history snapshot without pushing a new history entry.
 func _apply_history_snapshot(snap: Dictionary) -> bool:
 	var normalized: Dictionary = ProjectSchemaCls.normalize_project(snap)
 	normalized["id"] = active_project_id
@@ -933,7 +979,6 @@ func _apply_history_snapshot(snap: Dictionary) -> bool:
 	Events.project_structure_changed.emit(active_project_id, "history")
 	Events.history_changed.emit(active_project_id)
 	return true
-
 ## Returns full `user://projects/<id>.json` path, JSON I/O, directory listing, and sanitization.
 func _get_project_path(project_id: String) -> String:
 	return "%s/%s.json" % [PROJECTS_DIR, _sanitize_filename(project_id)]

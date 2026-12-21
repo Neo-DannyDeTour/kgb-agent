@@ -249,5 +249,91 @@ const STRINGS_V2: Dictionary = {
 	"dismiss_btn": {
 		"en": "Dismiss",
 		"ru": "Скрыть"
+	},
+	"open_ai_settings_btn": {
+		"en": "Open AI Settings",
+		"ru": "Открыть настройки ИИ"
+	},
+	"ai_error_fmt": {
+		"en": "AI Error: %s",
+		"ru": "Ошибка ИИ: %s"
+	},
+	"ai_draft_error_fmt": {
+		"en": "AI draft error: %s",
+		"ru": "Ошибка черновика ИИ: %s"
+	},
+	"status_pill_ready": {"en": "Ready", "ru": "Готово"},
+	"status_pill_offline": {"en": "Offline", "ru": "Офлайн"},
+	"status_pill_no_key": {"en": "No Key", "ru": "Нет ключа"},
+	"status_pill_setup": {"en": "Setup", "ru": "Настройка"},
+	"status_pill_streaming": {"en": "AI: Writing...", "ru": "ИИ: Генерация..."},
+	"provider_short_ollama": {"en": "Ollama", "ru": "Ollama"},
+	"provider_short_gemini": {"en": "Gemini", "ru": "Gemini"},
+	"provider_short_claude": {"en": "Claude", "ru": "Claude"},
+	"provider_short_openai": {"en": "OpenAI", "ru": "OpenAI"},
+	"provider_short_custom": {"en": "Custom", "ru": "Свой API"},
+	"err_api_key_empty": {
+		"en": "API key is empty.",
+		"ru": "API-ключ не задан."
+	},
+	"err_base_url_invalid": {
+		"en": "Base URL is invalid or empty.",
+		"ru": "Базовый URL не задан или некорректен."
+	},
+	"err_gemini_key_missing": {
+		"en": "Google AI Studio API key is empty. Set it in AI Settings.",
+		"ru": "API-ключ Google AI Studio не задан. Укажите его в Настройках ИИ."
+	},
+	"err_claude_key_missing": {
+		"en": "Anthropic Claude API key is empty. Set it in AI Settings.",
+		"ru": "API-ключ Anthropic Claude не задан. Укажите его в Настройках ИИ."
+	},
+	"err_provider_key_missing_fmt": {
+		"en": "%s API key is empty. Set it in AI Settings.",
+		"ru": "API-ключ %s не задан. Укажите его в Настройках ИИ."
+	},
+	"err_provider_url_invalid_fmt": {
+		"en": "%s base URL is invalid or empty.",
+		"ru": "Базовый URL %s не задан или некорректен."
+	},
+	"err_provider_model_empty_fmt": {
+		"en": "%s model ID is empty. Set it in AI Settings.",
+		"ru": "ID модели %s не задан. Укажите его в Настройках ИИ."
+	},
+	"err_ollama_connect_init": {
+		"en": "Failed to connect to local Ollama. Start Ollama or switch provider in AI Settings.",
+		"ru": "Не удалось подключиться к Ollama. Запустите Ollama или смените провайдер в Настройках."
+	},
+	"err_ollama_unreachable": {
+		"en": "Could not reach Ollama (127.0.0.1:11434). Start Ollama or open AI Settings.",
+		"ru": "Ollama (127.0.0.1:11434) недоступна. Запустите Ollama или откройте Настройки ИИ."
+	},
+	"err_ollama_dispatch": {
+		"en": "Failed to send request to Ollama.",
+		"ru": "Не удалось отправить запрос в Ollama."
+	},
+	"err_ollama_closed": {
+		"en": "Ollama connection closed unexpectedly.",
+		"ru": "Соединение с Ollama неожиданно закрылось."
+	},
+	"err_ollama_http": {
+		"en": "Ollama HTTP connection error.",
+		"ru": "Ошибка HTTP-соединения с Ollama."
+	},
+	"err_ollama_daemon_unreachable": {
+		"en": "Ollama daemon unreachable",
+		"ru": "Демон Ollama недоступен"
+	},
+	"err_gemini_connect": {
+		"en": "Could not connect to Google AI Studio.",
+		"ru": "Не удалось подключиться к Google AI Studio."
+	},
+	"err_claude_connect": {
+		"en": "Could not connect to Anthropic Claude.",
+		"ru": "Не удалось подключиться к Anthropic Claude."
+	},
+	"err_provider_connect_fmt": {
+		"en": "Could not connect to %s.",
+		"ru": "Не удалось подключиться к %s."
 	}
 }
