@@ -278,7 +278,7 @@ static func _test_screenplay_model(check_fn: Callable) -> void:
 	)
 
 
-## Verifies HistoryManager push, undo, redo, jump_to, cap-at-50, persistence, and cleanup.
+## Verifies HistoryManager per-snapshot storage, undo/redo/jump, migration, and directory cleanup.
 static func _test_history_manager(check_fn: Callable) -> void:
 	var hm: HistoryManagerCls = HistoryManagerCls.new()
 	hm.delete_for_project(TEMP_HIST_ID)
@@ -286,23 +286,129 @@ static func _test_history_manager(check_fn: Callable) -> void:
 	check_fn.call(hm.get_entries_meta().size() == 1, "HistoryManager seeds Initial State")
 	for i: int in range(1, 60):
 		hm.push_snapshot("Step %d" % i, {"step": i})
+	hm.flush()
 	var meta_capped: Array[Dictionary] = hm.get_entries_meta()
 	check_fn.call(meta_capped.size() == 50, "HistoryManager caps entries at 50")
+
+	var hist_dir: String = "user://history/%s" % TEMP_HIST_ID
+	var index_path: String = "%s/index.json" % hist_dir
+	var snap_files_before: Array[String] = _list_snapshot_files(hist_dir)
+	check_fn.call(
+		FileAccess.file_exists(index_path) and snap_files_before.size() == 50
+		and not FileAccess.file_exists("%s/snap_1.json" % hist_dir),
+		"HistoryManager writes index.json and caps snap_<seq>.json files at 50"
+	)
+
+	var mtimes_before: Dictionary = _collect_file_mtimes(hist_dir, snap_files_before)
 	var u_snap: Dictionary = hm.undo()
 	check_fn.call(int(u_snap.get("step", -1)) == 58 and hm.can_redo(), "HistoryManager undo OK")
 	var r_snap: Dictionary = hm.redo()
 	check_fn.call(int(r_snap.get("step", -1)) == 59 and not hm.can_redo(), "HistoryManager redo OK")
 	var j_snap: Dictionary = hm.jump_to(0)
 	check_fn.call(int(j_snap.get("step", -1)) == 10, "HistoryManager jump_to(0) hits capped step 10")
+
+	var snap_files_after: Array[String] = _list_snapshot_files(hist_dir)
+	var mtimes_after: Dictionary = _collect_file_mtimes(hist_dir, snap_files_after)
+	check_fn.call(
+		snap_files_after == snap_files_before and mtimes_after == mtimes_before
+		and not HistoryManagerCls._pending_tasks_by_project.has(TEMP_HIST_ID),
+		"HistoryManager undo/redo/jump_to leaves all snap_<seq>.json files untouched"
+	)
+
 	var hm2: HistoryManagerCls = HistoryManagerCls.new()
 	hm2.load_for_project(TEMP_HIST_ID, {})
+	var lazy_snap: Dictionary = hm2.jump_to(0)
 	check_fn.call(
-		hm2.get_entries_meta().size() == 50 and hm2.get_current_index() == 0,
-		"HistoryManager persists entries and current_index across reload"
+		hm2.get_entries_meta().size() == 50 and hm2.get_current_index() == 0
+		and int(lazy_snap.get("step", -1)) == 10,
+		"HistoryManager persists entries, current_index, and lazy-loads snapshots across reload"
 	)
+
+	hm2.jump_to(47)
+	hm2.push_snapshot("Branch Edit", {"step": 999})
+	hm2.flush()
+	check_fn.call(
+		hm2.get_entries_meta().size() == 49 and _list_snapshot_files(hist_dir).size() == 49,
+		"HistoryManager prunes redo-branch snap_<seq>.json files on push_snapshot"
+	)
+
+	hm2.clear_keep_current({"step": 1000})
+	hm2.flush()
+	check_fn.call(
+		hm2.get_entries_meta().size() == 1 and _list_snapshot_files(hist_dir).size() == 1,
+		"HistoryManager clear_keep_current removes older snap_<seq>.json files"
+	)
+
 	hm2.delete_for_project(TEMP_HIST_ID)
-	var hist_path: String = "user://history/%s.history.json" % TEMP_HIST_ID
-	check_fn.call(not FileAccess.file_exists(hist_path), "HistoryManager delete_for_project cleans up")
+	var legacy_path: String = "user://history/%s.history.json" % TEMP_HIST_ID
+	var dir_global: String = ProjectSettings.globalize_path(hist_dir)
+	check_fn.call(
+		not DirAccess.dir_exists_absolute(dir_global) and not FileAccess.file_exists(legacy_path),
+		"HistoryManager delete_for_project cleans up directory and legacy file"
+	)
+
+	_test_history_legacy_migration(check_fn)
+
+
+## Verifies automatic migration from legacy `<project_id>.history.json` into per-snapshot storage.
+static func _test_history_legacy_migration(check_fn: Callable) -> void:
+	var legacy_id: String = TEMP_HIST_ID + "_legacy"
+	var hm: HistoryManagerCls = HistoryManagerCls.new()
+	hm.delete_for_project(legacy_id)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://history"))
+	var legacy_path: String = "user://history/%s.history.json" % legacy_id
+	var legacy_file: FileAccess = FileAccess.open(legacy_path, FileAccess.WRITE)
+	if legacy_file != null:
+		legacy_file.store_string(JSON.stringify({
+			"project_id": legacy_id,
+			"current_index": 1,
+			"entries": [
+				{"label": "Initial State", "time_str": "10:00:00", "ts": 100.0, "snapshot": {"s": 1}},
+				{"label": "Second", "time_str": "10:01:00", "ts": 101.0, "snapshot": {"s": 2}},
+				{"label": "Third", "time_str": "10:02:00", "ts": 102.0, "snapshot": {"s": 3}}
+			]
+		}, "\t"))
+		legacy_file.close()
+	hm.load_for_project(legacy_id, {})
+	var hist_dir: String = "user://history/%s" % legacy_id
+	var mig_ok: bool = (
+		hm.get_entries_meta().size() == 3 and hm.get_current_index() == 1
+		and FileAccess.file_exists("%s/index.json" % hist_dir)
+		and _list_snapshot_files(hist_dir).size() == 3
+		and not FileAccess.file_exists(legacy_path)
+	)
+	var u_mig: Dictionary = hm.undo()
+	var r_mig: Dictionary = hm.redo()
+	check_fn.call(
+		mig_ok and int(u_mig.get("s", -1)) == 1 and int(r_mig.get("s", -1)) == 2,
+		"HistoryManager migrates legacy .history.json and deletes legacy file"
+	)
+	hm.delete_for_project(legacy_id)
+
+
+## Lists sorted `snap_*.json` filenames inside `dir_path`.
+static func _list_snapshot_files(dir_path: String) -> Array[String]:
+	var files: Array[String] = []
+	var dir: DirAccess = DirAccess.open(dir_path)
+	if dir == null:
+		return files
+	dir.list_dir_begin()
+	var entry: String = dir.get_next()
+	while not entry.is_empty():
+		if not dir.current_is_dir() and entry.begins_with("snap_") and entry.ends_with(".json"):
+			files.append(entry)
+		entry = dir.get_next()
+	dir.list_dir_end()
+	files.sort()
+	return files
+
+
+## Maps each filename in `files` under `dir_path` to its OS modification timestamp.
+static func _collect_file_mtimes(dir_path: String, files: Array[String]) -> Dictionary:
+	var mtimes: Dictionary = {}
+	for f: String in files:
+		mtimes[f] = FileAccess.get_modified_time("%s/%s" % [dir_path, f])
+	return mtimes
 
 
 ## Round-trips all 5 AI providers' settings and restores every original field cleanly.

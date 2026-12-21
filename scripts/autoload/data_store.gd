@@ -269,6 +269,11 @@ func _ready() -> void:
 		else:
 			active_project_id = ""
 
+## Flushes pending asynchronous history writes before application shutdown.
+func _notification(what: int) -> void:
+	if (what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE) and history != null:
+		history.flush()
+
 ## Saves current settings to `user://settings.cfg`.
 func save_settings() -> Error:
 	if md_export_dir.strip_edges().is_empty():
@@ -443,12 +448,8 @@ func list_sessions() -> Array[String]:
 
 ## Creates a new schema v2 game project under `user://projects/` and emits `project_created`.
 func create_project(
-	title: String,
-	act_count: int = 3,
-	cols_per_act: int = 3,
-	rows: int = 4,
-	premise: String = "",
-	first_chapter_title: String = "Chapter 1"
+	title: String, act_count: int = 3, cols_per_act: int = 3, rows: int = 4,
+	premise: String = "", first_chapter_title: String = "Chapter 1"
 ) -> Dictionary:
 	var clean_title: String = title.strip_edges()
 	if clean_title.is_empty():
@@ -464,10 +465,8 @@ func create_project(
 
 ## Saves updated payload for `project_id`, optionally pushing history and broadcasting changes.
 func save_project(
-	project_id: String,
-	payload: Dictionary,
-	history_label: String = "",
-	source_tab: String = ""
+	project_id: String, payload: Dictionary,
+	history_label: String = "", source_tab: String = ""
 ) -> String:
 	var safe_id: String = _sanitize_filename(project_id)
 	if safe_id.is_empty():
@@ -555,6 +554,7 @@ func delete_project(project_id: String) -> bool:
 	var removed: bool = false
 	if FileAccess.file_exists(path):
 		removed = (DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) == OK)
+	history.flush()
 	history.delete_for_project(safe_id)
 	if active_project_id == safe_id:
 		active_project_id = ""
@@ -568,6 +568,7 @@ func set_active_project(project_id: String) -> void:
 	var safe_id: String = _sanitize_filename(project_id)
 	if not safe_id.is_empty() and not FileAccess.file_exists(_get_project_path(safe_id)):
 		return
+	history.flush()
 	active_project_id = safe_id
 	if not active_project_id.is_empty():
 		history.load_for_project(active_project_id, load_project(active_project_id))
