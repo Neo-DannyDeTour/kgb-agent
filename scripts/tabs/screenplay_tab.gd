@@ -24,6 +24,7 @@ const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 
 ## Preloaded [ScreenplayModel] helper for SEQ codes, Fountain BBCode, and exporters.
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
+const NarrativeExporterCls = preload("res://scripts/data/exporters/narrative_exporter.gd")
 
 ## Method name on [AIBackend] used to stream a drafted Fountain scene for a beat.
 const METHOD_AI_DRAFT: StringName = &"draft_screenplay_beat"
@@ -71,6 +72,7 @@ var _ai_draft_buffer: String = ""
 @onready var _exp_fountain_btn: Button = $RootVBox/TopBar/TopRow/ExportFountainBtn
 @onready var _exp_md_btn: Button = $RootVBox/TopBar/TopRow/ExportMdBtn
 @onready var _exp_html_btn: Button = $RootVBox/TopBar/TopRow/ExportHtmlBtn
+@onready var _exp_engine_btn: MenuButton = $RootVBox/TopBar/TopRow/ExportEngineBtn
 @onready var _credit_lbl: Label = $RootVBox/CreditBar/CreditLbl
 @onready var _credit_edit: LineEdit = $RootVBox/CreditBar/CreditEdit
 @onready var _author_lbl: Label = $RootVBox/CreditBar/AuthorLbl
@@ -179,8 +181,8 @@ func _exit_tree() -> void:
 func _verify_invariants() -> void:
 	assert(_scope_opt != null and _title_page_btn != null and _renumber_btn != null)
 	assert(_preview_toggle_btn != null and _exp_fountain_btn != null and _exp_md_btn != null)
-	assert(_exp_html_btn != null and _search_edit != null and _beat_list != null)
-	assert(_prev_btn != null and _next_btn != null and _empty_hint != null)
+	assert(_exp_html_btn != null and _exp_engine_btn != null and _search_edit != null)
+	assert(_beat_list != null and _prev_btn != null and _next_btn != null and _empty_hint != null)
 	assert(_seq_edit != null and _title_edit != null and _coord_badge != null)
 	assert(_jump_btn != null and _tags_badge != null and _credit_edit != null)
 	assert(_author_edit != null and _credit_lbl != null and _author_lbl != null)
@@ -197,6 +199,7 @@ func _connect_ui_signals() -> void:
 	_exp_fountain_btn.pressed.connect(func() -> void: _export_script("fountain"))
 	_exp_md_btn.pressed.connect(func() -> void: _export_script("md"))
 	_exp_html_btn.pressed.connect(func() -> void: _export_script("html"))
+	_exp_engine_btn.get_popup().id_pressed.connect(_on_export_engine_selected)
 	_search_edit.text_changed.connect(_on_search_changed)
 	_beat_list.item_selected.connect(_on_beat_selected)
 	_prev_btn.pressed.connect(func() -> void: _step_beat(-1))
@@ -255,6 +258,8 @@ func _apply_localization() -> void:
 	_exp_fountain_btn.text = Loc.t("script_export_fountain")
 	_exp_md_btn.text = Loc.t("script_export_md")
 	_exp_html_btn.text = Loc.t("script_export_html")
+	_exp_engine_btn.text = Loc.t("script_export_engine")
+	NarrativeExporterCls.populate_export_popup(_exp_engine_btn.get_popup(), DataStore.language)
 	_search_edit.placeholder_text = Loc.t("script_search_ph")
 	_prev_btn.text = Loc.t("script_prev_btn")
 	_next_btn.text = Loc.t("script_next_btn")
@@ -609,7 +614,7 @@ func _strip_fountain_markers(line: String) -> String:
 		text = text.substr(0, text.length() - 4).strip_edges()
 	return text
 
-## Exports the current scoped project as `.fountain`, `.md`, or printable `.html`.
+## Exports the current scoped project as screenplay or game-engine narrative format.
 func _export_script(fmt: String) -> void:
 	if _project.is_empty():
 		return
@@ -619,31 +624,32 @@ func _export_script(fmt: String) -> void:
 		var ch_idx: int = ProjectSchemaCls.find_chapter_index(_project, _scope_chapter_id)
 		var chapters_var: Variant = _project.get("chapters")
 		if ch_idx >= 0 and chapters_var is Array:
-			var chapters: Array = chapters_var
-			var ch_var: Variant = chapters[ch_idx]
+			var ch_var: Variant = (chapters_var as Array)[ch_idx]
 			if ch_var is Dictionary:
-				var ch_dict: Dictionary = ch_var
-				stem += "_" + str(ch_dict.get("title", "chapter"))
+				stem += "_" + str((ch_var as Dictionary).get("title", "chapter"))
+	var lang: String = DataStore.language
 	var content: String = ""
 	var ext: String = fmt
-	if fmt == "fountain":
-		content = ScreenplayModelCls.export_project_fountain(
-			_project, _scope_chapter_id, DataStore.language
-		)
+	if NarrativeExporterCls.is_supported_format(fmt):
+		ext = NarrativeExporterCls.get_format_extension(fmt)
+		content = NarrativeExporterCls.export_project(fmt, _project, _scope_chapter_id, lang)
+	elif fmt == "fountain":
+		content = ScreenplayModelCls.export_project_fountain(_project, _scope_chapter_id, lang)
 	elif fmt == "md":
-		content = ScreenplayModelCls.export_project_markdown(
-			_project, _scope_chapter_id, DataStore.language
-		)
+		content = ScreenplayModelCls.export_project_markdown(_project, _scope_chapter_id, lang)
 	else:
 		ext = "html"
 		content = ScreenplayModelCls.export_project_printable_html(
-			_project, _scope_chapter_id, DataStore.language
+			_project, _scope_chapter_id, lang
 		)
 	var saved_path: String = DataStore.export_text_file(stem, ext, content)
-	if saved_path.is_empty():
-		_set_status("Export failed (.%s)" % ext, true)
-	else:
-		_set_status("Exported: %s" % saved_path, false)
+	var failed: bool = saved_path.is_empty()
+	_set_status("Export failed (.%s)" % ext if failed else "Exported: %s" % saved_path, failed)
+
+func _on_export_engine_selected(id: int) -> void:
+	var fmt_id: String = NarrativeExporterCls.get_format_id_by_index(id)
+	if not fmt_id.is_empty():
+		_export_script(fmt_id)
 
 ## Steps selection backward or forward in the filtered navigator list.
 func _step_beat(delta: int) -> void:

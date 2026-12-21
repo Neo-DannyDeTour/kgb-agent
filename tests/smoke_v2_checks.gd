@@ -16,6 +16,9 @@ const BeatMatrixOpsCls = preload("res://scripts/ui/beat_matrix_ops.gd")
 ## Propp formula parser preload.
 const ProppFormulaParserCls = preload("res://scripts/ui/propp_formula_parser.gd")
 
+## Unified game-engine narrative exporter preload.
+const NarrativeExporterCls = preload("res://scripts/data/exporters/narrative_exporter.gd")
+
 ## Expected built-in video breakdown IDs in v2.1.
 const EXPECTED_BREAKDOWNS: Array[String] = [
 	"hl2_ep2", "hl2_ep1", "hl2", "hl2_lost_coast",
@@ -67,6 +70,7 @@ static func run_all(
 	_test_all_breakdowns_v21(data_store, check_fn)
 	_test_gemini_and_tabs_v21(check_fn)
 	_test_scene_invariants_v21(root, check_fn)
+	_test_narrative_exporters_v22(check_fn)
 
 
 ## Verifies V1->V2 migration of an in-memory Bella Tunnel Vision project dict.
@@ -678,3 +682,26 @@ static func _test_scene_invariants_v21(root: Node, check_fn: Callable) -> void:
 		sc.free()
 	else:
 		check_fn.call(false, "screenplay_tab.tscn failed to load")
+
+
+## Verifies all 5 canonical game-engine narrative exporters produce valid output.
+static func _test_narrative_exporters_v22(check_fn: Callable) -> void:
+	var proj: Dictionary = ProjectSchemaCls.create_game_project(
+		"exp_smoke", "Exporter Smoke", "Ch 1"
+	)
+	var chs: Array = proj["chapters"]
+	var ch0: Dictionary = chs[0]
+	var mat: Dictionary = ch0["matrix"]
+	var cells: Dictionary = mat["cells"]
+	cells["a0_r0_c0"] = {
+		"beat_uid": "b_1", "seq_code": "0100", "custom_title": "Intro",
+		"beat_ids": [1], "notes": "INT. DOCK - NIGHT\n\nBELLA\nMove out."
+	}
+	var norm: Dictionary = ProjectSchemaCls.normalize_project(proj)
+	for spec: Dictionary in NarrativeExporterCls.get_format_specs():
+		var fid: String = str(spec.get("id", ""))
+		var out: String = NarrativeExporterCls.export_project(fid, norm, "", "en")
+		check_fn.call(
+			not out.is_empty() and out.contains("seq_0100_b_1"),
+			"NarrativeExporter '%s' emits beat seq_0100_b_1" % fid
+		)

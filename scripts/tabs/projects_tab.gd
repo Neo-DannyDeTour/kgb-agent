@@ -5,6 +5,9 @@ extends MarginContainer
 ## Schema query helper preload for multi-chapter beat totals and active chapter metadata.
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 
+## Unified game-engine narrative exporter preload.
+const NarrativeExporterCls = preload("res://scripts/data/exporters/narrative_exporter.gd")
+
 ## Project ID queued for deletion confirmation.
 var _pending_delete_id: String = ""
 
@@ -224,6 +227,15 @@ func _build_project_card(proj: Dictionary) -> PanelContainer:
 	export_btn.pressed.connect(_on_export_gdd_pressed.bind(proj_id))
 	btn_row.add_child(export_btn)
 
+	var engine_btn: MenuButton = MenuButton.new()
+	engine_btn.name = "ExportEngineBtn"
+	engine_btn.text = Loc.t("export_engine_btn")
+	engine_btn.flat = false
+	var engine_popup: PopupMenu = engine_btn.get_popup()
+	NarrativeExporterCls.populate_export_popup(engine_popup, DataStore.language)
+	engine_popup.id_pressed.connect(_on_export_engine_selected.bind(proj_id))
+	btn_row.add_child(engine_btn)
+
 	var spacer: Control = Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn_row.add_child(spacer)
@@ -283,6 +295,32 @@ func _on_export_gdd_pressed(proj_id: String) -> void:
 	if not out_path.is_empty():
 		var fmt: String = Loc.t("status_exported_md")
 		_status_label.text = fmt % out_path if fmt.contains("%s") else "%s: %s" % [fmt, out_path]
+
+
+## Exports an existing project into the selected game-engine narrative format.
+func _on_export_engine_selected(id: int, proj_id: String) -> void:
+	var fmt_id: String = NarrativeExporterCls.get_format_id_by_index(id)
+	if fmt_id.is_empty():
+		return
+	var proj: Dictionary = DataStore.load_project(proj_id)
+	if proj.is_empty():
+		return
+	var ext: String = NarrativeExporterCls.get_format_extension(fmt_id)
+	var content: String = NarrativeExporterCls.export_project(
+		fmt_id, proj, "", DataStore.language
+	)
+	var stem: String = str(proj.get("title", proj_id)).strip_edges()
+	var out_path: String = DataStore.export_text_file(stem, ext, content)
+	if out_path.is_empty():
+		var err_fmt: String = Loc.t("status_export_failed")
+		_status_label.text = (
+			err_fmt % ext if err_fmt.contains("%s") else "Export failed (.%s)" % ext
+		)
+		return
+	var ok_fmt: String = Loc.t("status_exported_engine")
+	_status_label.text = (
+		ok_fmt % out_path if ok_fmt.contains("%s") else "Exported: %s" % out_path
+	)
 
 
 ## Prompts confirmation before deleting a project.

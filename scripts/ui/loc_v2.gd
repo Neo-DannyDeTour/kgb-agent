@@ -193,5 +193,21 @@ const STRINGS_V2: Dictionary = {
 	"propp_insert_base_fmt": {
 		"en": "Insert Base %s",
 		"ru": "Вставить базовый %s"
+	},
+	"script_export_engine": {
+		"en": "Export Engine",
+		"ru": "Экспорт в движок"
+	},
+	"export_engine_btn": {
+		"en": "Export Engine Data",
+		"ru": "Экспорт для движка"
+	},
+	"status_exported_engine": {
+		"en": "Exported: %s",
+		"ru": "Экспортировано: %s"
+	},
+	"status_export_failed": {
+		"en": "Export failed (.%s)",
+		"ru": "Ошибка экспорта (.%s)"
 	}
 }

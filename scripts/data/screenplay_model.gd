@@ -29,6 +29,47 @@ static func extract_beat_ids(cell: Dictionary) -> Array[int]:
 	return ids
 
 
+## Extracts optional trimmed custom tag strings from a matrix cell dict.
+static func extract_cell_tags(cell: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	var seen: Dictionary = {}
+	var tags_var: Variant = cell.get("tags")
+	if tags_var is Array:
+		var tags_arr: Array = tags_var
+		for t_var: Variant in tags_arr:
+			var clean: String = str(t_var).strip_edges()
+			if not clean.is_empty() and not seen.has(clean):
+				seen[clean] = true
+				out.append(clean)
+	return out
+
+
+## Extracts optional explicit next-beat links from a matrix cell dict.
+static func extract_cell_links(cell: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var links_var: Variant = cell.get("links")
+	if not (links_var is Array):
+		return out
+	var links_arr: Array = links_var
+	for item_var: Variant in links_arr:
+		if item_var is Dictionary:
+			var item: Dictionary = item_var
+			var target: String = str(
+				item.get("target", item.get("target_beat_uid", item.get("to", "")))
+			).strip_edges()
+			if not target.is_empty():
+				out.append({
+					"target": target,
+					"label": str(item.get("label", item.get("text", ""))).strip_edges(),
+					"condition": str(item.get("condition", "")).strip_edges()
+				})
+		elif item_var != null:
+			var target_str: String = str(item_var).strip_edges()
+			if not target_str.is_empty():
+				out.append({"target": target_str, "label": "", "condition": ""})
+	return out
+
+
 ## Parses a matrix coordinate key (`a<act>_r<row>_c<col>`) into `Vector3i(act, row, col)`.
 static func parse_coord(coord: String) -> Vector3i:
 	var parts: PackedStringArray = coord.split("_")
@@ -207,6 +248,8 @@ static func collect_project_beats(
 				"seq_code": str(cell.get("seq_code", "")),
 				"custom_title": str(cell.get("custom_title", "")),
 				"beat_ids": extract_beat_ids(cell),
+				"tags": extract_cell_tags(cell),
+				"links": extract_cell_links(cell),
 				"notes": str(cell.get("notes", "")),
 				"locked": bool(cell.get("locked", false))
 			})
