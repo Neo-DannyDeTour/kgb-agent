@@ -156,6 +156,111 @@ static func renumber_chapter_seqs(chapter: Dictionary) -> void:
 			cell["seq_code"] = format_seq_code(ch_num * 100 + idx * 10)
 
 
+## Reconciles `chapter` SEQ codes in reading order after cell moves, inserts, or chapter reorders.
+static func reconcile_chapter_seqs(chapter: Dictionary) -> void:
+	renumber_chapter_seqs(chapter)
+
+
+## Reassigns clean sequential SEQ codes across every chapter in `project`.
+static func renumber_project_seqs(project: Dictionary) -> void:
+	var chapters_var: Variant = project.get("chapters")
+	if not (chapters_var is Array):
+		return
+	var chapters: Array = chapters_var
+	for ch_var: Variant in chapters:
+		if ch_var is Dictionary:
+			renumber_chapter_seqs(ch_var)
+
+
+## Validates a manual SEQ code for digits + optional single A-Z suffix and chapter uniqueness.
+static func validate_seq_code(
+	raw_code: String,
+	chapter: Dictionary,
+	exclude_coord: String = ""
+) -> Dictionary:
+	var trimmed: String = raw_code.strip_edges()
+	if trimmed.is_empty():
+		return {"valid": false, "normalized": "", "error_key": "seq_err_empty"}
+	var parsed: Dictionary = _split_seq_code(trimmed)
+	if not bool(parsed.get("ok", false)):
+		return {"valid": false, "normalized": "", "error_key": "seq_err_format"}
+	var base_num: int = int(parsed.get("num", -1))
+	var suffix: String = str(parsed.get("suffix", ""))
+	var cells: Dictionary = _get_chapter_cells(chapter)
+	for coord: String in get_sorted_filled_coords(chapter):
+		if not exclude_coord.is_empty() and coord == exclude_coord:
+			continue
+		var c_var: Variant = cells.get(coord)
+		if not (c_var is Dictionary):
+			continue
+		var c_dict: Dictionary = c_var
+		var existing: String = str(c_dict.get("seq_code", "")).strip_edges()
+		if existing.is_empty():
+			continue
+		var ex_parsed: Dictionary = _split_seq_code(existing)
+		var same_canonical: bool = (
+			bool(ex_parsed.get("ok", false))
+			and int(ex_parsed.get("num", -1)) == base_num
+			and str(ex_parsed.get("suffix", "")) == suffix
+		)
+		if existing == trimmed or same_canonical:
+			return {"valid": false, "normalized": "", "error_key": "seq_err_duplicate"}
+	return {"valid": true, "normalized": trimmed, "error_key": ""}
+
+
+## Returns true if filled cells in `chapter` have invalid, duplicate, or out-of-order SEQ codes.
+static func detect_seq_drift(chapter: Dictionary) -> bool:
+	var cells: Dictionary = _get_chapter_cells(chapter)
+	var sorted_coords: Array[String] = get_sorted_filled_coords(chapter)
+	var seen: Dictionary = {}
+	var has_prev: bool = false
+	var prev_num: int = -1
+	var prev_suffix: String = ""
+	for coord: String in sorted_coords:
+		var c_var: Variant = cells.get(coord)
+		if not (c_var is Dictionary):
+			continue
+		var c_dict: Dictionary = c_var
+		var code: String = str(c_dict.get("seq_code", "")).strip_edges()
+		var parsed: Dictionary = _split_seq_code(code)
+		if not bool(parsed.get("ok", false)):
+			return true
+		var num: int = int(parsed.get("num", -1))
+		var suffix: String = str(parsed.get("suffix", ""))
+		var canon: String = "%d:%s" % [num, suffix]
+		if seen.has(canon):
+			return true
+		seen[canon] = true
+		if has_prev and (num < prev_num or (num == prev_num and suffix <= prev_suffix)):
+			return true
+		has_prev = true
+		prev_num = num
+		prev_suffix = suffix
+	return false
+
+
+## Splits a strict SEQ code into `{ok, num, suffix}` requiring digits + optional single A-Z letter.
+static func _split_seq_code(code: String) -> Dictionary:
+	if code.is_empty():
+		return {"ok": false, "num": -1, "suffix": ""}
+	var digit_end: int = 0
+	while digit_end < code.length():
+		var ch: String = code.substr(digit_end, 1)
+		if ch >= "0" and ch <= "9":
+			digit_end += 1
+		else:
+			break
+	if digit_end == 0:
+		return {"ok": false, "num": -1, "suffix": ""}
+	var suffix: String = code.substr(digit_end)
+	if not suffix.is_empty() and (suffix.length() != 1 or not SEQ_SUFFIXES.contains(suffix)):
+		return {"ok": false, "num": -1, "suffix": ""}
+	var base_num: int = parse_seq_num(code.substr(0, digit_end))
+	if base_num < 0:
+		return {"ok": false, "num": -1, "suffix": ""}
+	return {"ok": true, "num": base_num, "suffix": suffix}
+
+
 ## Formats a beat heading line combining optional `SEQ.` code with custom or KGB beat title.
 static func format_beat_heading(
 	seq_code: String,

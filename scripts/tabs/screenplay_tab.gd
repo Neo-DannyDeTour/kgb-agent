@@ -70,6 +70,7 @@ var _ai_editor_initialized: bool = false
 var _preview_debounce_timer: Timer = null
 var _search_debounce_timer: Timer = null
 var _ai_flush_timer: Timer = null
+var _renumber_all_btn: Button = null
 
 @onready var _scope_lbl: Label = $RootVBox/TopBar/TopRow/ScopeLabel
 @onready var _scope_opt: OptionButton = $RootVBox/TopBar/TopRow/ScopeOption
@@ -206,6 +207,8 @@ func _connect_ui_signals() -> void:
 	_mode_full_btn.pressed.connect(func() -> void: _set_preview_mode(true))
 	_tp_dialog.confirmed.connect(_on_title_page_confirmed)
 	_renumber_dialog.confirmed.connect(_on_renumber_confirmed)
+	_renumber_all_btn = _renumber_dialog.add_button("", false, "renumber_all")
+	_renumber_dialog.custom_action.connect(_on_renumber_custom_action)
 
 ## Connects or disconnects all global [Events] signals symmetrically.
 func _bind_event_signals(do_connect: bool) -> void:
@@ -254,6 +257,9 @@ func _apply_localization() -> void:
 	_tp_dialog.title = Loc.t("script_title_page_btn")
 	_renumber_dialog.title = Loc.t("script_renumber_btn")
 	_renumber_dialog.dialog_text = Loc.t("script_confirm_renumber")
+	_renumber_dialog.ok_button_text = Loc.t("script_renumber_chapter_btn")
+	if _renumber_all_btn != null:
+		_renumber_all_btn.text = Loc.t("script_renumber_all_btn")
 	_populate_scope_options()
 	_rebuild_beat_list(false)
 	_refresh_preview()
@@ -444,13 +450,26 @@ func _commit_cell_field(field_name: String, new_value: String, history_label: St
 		_refresh_current_outline_label()
 	return not saved.is_empty()
 
-## Commits `seq_code` or `custom_title` edits when changed.
+## Commits `seq_code` (with format/duplicate validation and drift notice) or `custom_title`.
 func _commit_seq_edit() -> void:
 	if not _dirty_seq or _loading_ui or _current_beat.is_empty():
 		return
 	_dirty_seq = false
-	var clean_seq: String = _seq_edit.text.strip_edges()
-	_commit_cell_field("seq_code", clean_seq, "Edit SEQ code (%s)" % clean_seq)
+	var ch: Dictionary = _get_chapter_for_beat(_project, _current_beat)
+	var vres: Dictionary = ScreenplayModelCls.validate_seq_code(
+		_seq_edit.text, ch, str(_current_beat.get("coord", ""))
+	)
+	if not bool(vres.get("valid", false)):
+		_loading_ui = true
+		_seq_edit.text = str(_current_beat.get("seq_code", ""))
+		_loading_ui = false
+		_set_status(Loc.t(str(vres.get("error_key", "seq_err_format"))), true)
+		_refresh_preview()
+		return
+	var clean_seq: String = str(vres.get("normalized", ""))
+	var saved: bool = _commit_cell_field("seq_code", clean_seq, "Edit SEQ code (%s)" % clean_seq)
+	if saved and ScreenplayModelCls.detect_seq_drift(ch):
+		_set_status(Loc.t("seq_drift_notice"), false)
 	_refresh_preview()
 func _commit_title_edit() -> void:
 	if not _dirty_title or _loading_ui or _current_beat.is_empty():
@@ -707,7 +726,7 @@ func _get_script_text_from_dict(beat_scripts: Dictionary, key: String) -> String
 		var d: Dictionary = val
 		return str(d.get("fountain", d.get("text", "")))
 	return str(val) if val != null else ""
-func _get_cell_in_project(proj: Dictionary, beat: Dictionary) -> Dictionary:
+func _get_chapter_for_beat(proj: Dictionary, beat: Dictionary) -> Dictionary:
 	var ch_idx: int = ProjectSchemaCls.find_chapter_index(proj, str(beat.get("chapter_id", "")))
 	var chapters_var: Variant = proj.get("chapters")
 	if ch_idx < 0 or not (chapters_var is Array):

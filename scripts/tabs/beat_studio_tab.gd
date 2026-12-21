@@ -518,6 +518,8 @@ func _append_rolled_to_bank(count: int, clear_unlocked: bool) -> void:
 			"synopsis": "", "notes": "", "locked": false
 		})
 	_get_active_chapter()["beat_bank"] = next_bank
+	if clear_unlocked:
+		ProjectSchemaCls.prune_orphaned_beat_scripts(_project)
 	_rebuild_bank_ui()
 	_save_active_project(false, "Roll beats" if clear_unlocked else "Add bank beats")
 
@@ -577,6 +579,7 @@ func _on_chapter_selected(index: int) -> void:
 func _on_move_chapter(delta: int) -> void:
 	if BeatSlotDialogCls.move_chapter_in_project(_project, delta):
 		_refresh_chapter_bar()
+		_rebuild_matrix_ui()
 		_save_active_project(false, "Reorder chapters")
 func _on_delete_chapter_pressed() -> void:
 	var ch_var: Variant = _project.get("chapters")
@@ -656,11 +659,13 @@ func _on_shrink_guard_confirmed() -> void:
 ## Clears all non-locked cells from the active chapter's Stage 1 matrix or Beat Bank.
 func _on_clear_matrix_pressed() -> void:
 	_get_active_matrix()["cells"] = BeatCardColorsCls.keep_locked_cells(_get_active_cells())
+	ProjectSchemaCls.prune_orphaned_beat_scripts(_project)
 	_clear_selection()
 	_rebuild_matrix_ui()
 	_save_active_project(false, "Clear table")
 func _on_clear_bank_pressed() -> void:
 	_get_active_chapter()["beat_bank"] = BeatMatrixOpsCls.filter_locked_bank(_get_active_bank())
+	ProjectSchemaCls.prune_orphaned_beat_scripts(_project)
 	_rebuild_bank_ui()
 	_save_active_project(false, "Clear bank")
 
@@ -668,28 +673,46 @@ func _on_clear_bank_pressed() -> void:
 func _on_cell_edit_requested(coord_key: String) -> void:
 	var c_var: Variant = _get_active_cells().get(coord_key)
 	var cell: Dictionary = c_var if c_var is Dictionary else {}
+	var ch: Dictionary = _get_active_chapter()
 	var seq: String = str(cell.get("seq_code", "")).strip_edges()
 	if seq.is_empty():
 		seq = ScreenplayModelCls.allocate_seq_code_for_coord(_get_active_chapter(), coord_key)
 	_slot_dialog.call(
-		&"open_for_cell", coord_key, cell, seq, EntityRegistryCls.get_entities(_project)
+		&"open_for_cell", coord_key, cell, seq, EntityRegistryCls.get_entities(_project),
+		_get_active_chapter()
 	)
 func _on_slot_dialog_saved(coord_key: String, cell_data: Dictionary) -> void:
 	var cells: Dictionary = _get_active_cells()
+	var ch: Dictionary = _get_active_chapter()
 	var label: String = "Delete beat %s" % _fmt_coord(coord_key)
 	if not BeatMatrixCellCls.is_cell_filled_dict(cell_data):
 		cells.erase(coord_key)
+		ProjectSchemaCls.prune_orphaned_beat_scripts(_project)
 	else:
+		var vres: Dictionary = ScreenplayModelCls.validate_seq_code(
+			str(cell_data.get("seq_code", "")), ch, coord_key
+		)
+		if not bool(vres.get("valid", false)):
+			_status_label.text = Loc.t(str(vres.get("error_key", "seq_err_format")))
+			return
+		var seq: String = str(vres.get("normalized", ""))
+		cell_data["seq_code"] = seq
 		if str(cell_data.get("beat_uid", "")).strip_edges().is_empty():
 			cell_data["beat_uid"] = ProjectSchemaCls.next_beat_uid(_project)
-		var seq: String = str(cell_data.get("seq_code", "")).strip_edges()
-		if seq.is_empty():
-			seq = ScreenplayModelCls.allocate_seq_code_for_coord(_get_active_chapter(), coord_key)
-			cell_data["seq_code"] = seq
 		cells[coord_key] = cell_data
+		var beat_uid: String = str(cell_data.get("beat_uid", "")).strip_edges()
+		var ch_id: String = str(ch.get("id", ""))
+		if not ch_id.is_empty() and not beat_uid.is_empty():
+			var scr: Dictionary = _ensure_dict(
+				_project, "script", ProjectSchemaCls.make_default_script(str(_project.get("title", "")))
+			)
+			var bs: Dictionary = _ensure_dict(scr, "beat_scripts", {})
+			bs[ProjectSchemaCls.make_script_key(ch_id, beat_uid)] = str(cell_data.get("notes", ""))
 		label = "Edit beat SEQ. %s" % seq
 	_refresh_matrix_cell(coord_key)
 	_save_active_project(false, label)
+	if ScreenplayModelCls.detect_seq_drift(ch):
+		_status_label.text = Loc.t("seq_drift_notice")
 func _on_cell_inline_edited(coord_key: String, new_title: String, new_synopsis: String) -> void:
 	var cells: Dictionary = _get_active_cells()
 	var c_var: Variant = cells.get(coord_key)
@@ -716,6 +739,7 @@ func _on_cell_color_tag_changed(coord_key: String, color_tag: String) -> void:
 	_save_active_project(false, "Tag beat color %s" % _fmt_coord(coord_key))
 func _on_cell_clear_requested(coord_key: String) -> void:
 	_get_active_cells().erase(coord_key)
+	ProjectSchemaCls.prune_orphaned_beat_scripts(_project)
 	_refresh_matrix_cell(coord_key)
 	_save_active_project(false, "Delete beat %s" % _fmt_coord(coord_key))
 
@@ -738,11 +762,12 @@ func _on_bank_card_dropped_on_cell(uid: String, target_coord: String) -> void:
 			_rebuild_bank_ui()
 		_save_active_project(false, "Place beat %s" % _fmt_coord(target_coord))
 
-## Moves/insert-drops cells, manages multi-selection, and adds/deletes per-Act slots.
+## Moves or swaps two cells inside the active matrix, preserving `beat_uid` and reconciling SEQ.
 func _on_cell_moved_or_swapped(from_coord: String, to_coord: String) -> void:
-	if BeatSlotDialogCls.swap_or_move_cells(_get_active_cells(), from_coord, to_coord):
-		_refresh_matrix_cell(from_coord)
-		_refresh_matrix_cell(to_coord)
+	if BeatSlotDialogCls.swap_or_move_cells(
+		_get_active_cells(), from_coord, to_coord, _get_active_chapter()
+	):
+		_rebuild_matrix_ui()
 		_save_active_project(
 			false, "Move beat %s -> %s" % [_fmt_coord(from_coord), _fmt_coord(to_coord)]
 		)
@@ -785,7 +810,9 @@ func _on_add_beat_slot_requested(act_idx: int) -> void:
 		_save_active_project(false, "Add beat slot A%d" % (act_idx + 1))
 ## Insert-moves multiple selected cells starting at `to_coord` without overwriting beats.
 func _on_multi_cells_dropped(from_coords: Array[String], to_coord: String) -> void:
-	if BeatMatrixOpsCls.move_selected_cells_insert(_get_active_matrix(), from_coords, to_coord):
+	if BeatMatrixOpsCls.move_selected_cells_insert(
+		_get_active_matrix(), from_coords, to_coord, _get_active_chapter()
+	):
 		_clear_selection()
 		_rebuild_matrix_ui()
 		_save_active_project(
@@ -878,6 +905,7 @@ func _on_bank_remove_requested(uid: String) -> void:
 	var idx: int = _find_bank_index(uid)
 	if idx >= 0:
 		_get_active_bank().remove_at(idx)
+		ProjectSchemaCls.prune_orphaned_beat_scripts(_project)
 		BeatSlotDialogCls.remove_bank_card(_bank_list, _bank_cards_by_uid, uid)
 		_save_active_project(false, "Remove bank beat")
 func _on_inspect_beat_requested(beat_id: int) -> void:
@@ -931,6 +959,8 @@ func _on_start_writing_pressed() -> void:
 	_story_output.clear()
 	_status_label.text = Loc.t("streaming_lbl")
 	AIBackend.generate_from_edited_prompt(_prompt_edit.text.strip_edges())
+
+## Aborts active AI stream or copies Narrative Output text to clipboard.
 func _on_stop_pressed() -> void:
 	AIBackend.stop_generation()
 	_stop_btn.disabled = true

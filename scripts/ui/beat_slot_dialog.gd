@@ -30,6 +30,8 @@ var _preserved_locked: bool = false
 
 ## Preserved legacy `notes` string so V1/V2 notes are never lost on dialog save.
 var _preserved_notes: String = ""
+## Active chapter reference used to validate SEQ code uniqueness.
+var _chapter_ref: Dictionary = {}
 
 ## Ordered list of selected KGB beat IDs (`1..55`).
 var _selected_ids: Array[int] = []
@@ -43,9 +45,10 @@ var _catalog_expanded: bool = false
 ## Header label showing human-readable coordinate (`A1 R1C1`).
 var _coord_label: Label = null
 
-## Editable sequence code field (`SEQ.`).
+## Editable sequence code field (`SEQ.`) and inline validation error label.
 var _seq_label: Label = null
 var _seq_edit: LineEdit = null
+var _seq_error_label: Label = null
 
 ## Flow container displaying selected KGB beat chips with red remove buttons.
 var _chips_flow: HFlowContainer = null
@@ -88,9 +91,11 @@ func open_for_cell(
 	coord_key: String,
 	cell_data: Dictionary,
 	suggested_seq: String,
-	project_entities: Array = []
+	project_entities: Array = [],
+	chapter: Dictionary = {}
 ) -> void:
 	_coord_key = coord_key
+	_chapter_ref = chapter
 	_preserved_uid = str(cell_data.get("beat_uid", "")).strip_edges()
 	_preserved_locked = bool(cell_data.get("locked", false))
 	_preserved_notes = str(cell_data.get("notes", ""))
@@ -103,6 +108,8 @@ func open_for_cell(
 	)
 	var existing_seq: String = str(cell_data.get("seq_code", "")).strip_edges()
 	_seq_edit.text = existing_seq if not existing_seq.is_empty() else suggested_seq
+	_seq_error_label.text = ""
+	_seq_error_label.visible = false
 	_custom_title_edit.text = str(cell_data.get("custom_title", ""))
 	_notes_edit.text = BeatCardColorsCls.get_cell_synopsis(cell_data)
 	BeatCardColorsCls.populate_color_option(
@@ -247,7 +254,7 @@ static func add_chapter_to_project(project: Dictionary, title: String, mat: Dict
 	return new_id
 
 
-## Moves the active chapter by `delta` (`-1` or `+1`) and renumbers chapters.
+## Moves the active chapter by `delta` (`-1` or `+1`), renumbers chapters, and reconciles SEQ codes.
 static func move_chapter_in_project(project: Dictionary, delta: int) -> bool:
 	var ch_var: Variant = project.get("chapters")
 	if not (ch_var is Array):
@@ -263,10 +270,14 @@ static func move_chapter_in_project(project: Dictionary, delta: int) -> bool:
 	chapters[idx] = chapters[target]
 	chapters[target] = tmp
 	_renumber_chapters(chapters)
+	if chapters[idx] is Dictionary:
+		ScreenplayModelCls.reconcile_chapter_seqs(chapters[idx])
+	if chapters[target] is Dictionary:
+		ScreenplayModelCls.reconcile_chapter_seqs(chapters[target])
 	return true
 
 
-## Deletes the active chapter if more than one exists, returning `{ok, deleted_title, next_id}`.
+## Deletes the active chapter if more than one exists, prunes orphan scripts, and reconciles SEQ.
 static func delete_active_chapter(project: Dictionary) -> Dictionary:
 	var ch_var: Variant = project.get("chapters")
 	if not (ch_var is Array):
@@ -284,6 +295,10 @@ static func delete_active_chapter(project: Dictionary) -> Dictionary:
 		del_title = str(cur_d.get("title", "Chapter"))
 	chapters.remove_at(idx)
 	_renumber_chapters(chapters)
+	for i: int in range(idx, chapters.size()):
+		if chapters[i] is Dictionary:
+			ScreenplayModelCls.reconcile_chapter_seqs(chapters[i])
+	ProjectSchemaCls.prune_orphaned_beat_scripts(project)
 	var next_var: Variant = chapters[clampi(idx, 0, chapters.size() - 1)]
 	var next_id: String = "ch_1"
 	if next_var is Dictionary:
@@ -539,7 +554,7 @@ static func populate_backtracking_checklist(list_node: VBoxContainer) -> Array[C
 	return out
 
 
-## Moves a bank card into `target_coord`, returning any displaced filled cell to `bank`.
+## Moves a bank card into `target_coord`, returning any displaced filled cell to `bank` with UID.
 static func place_bank_card_on_cell(
 	project: Dictionary,
 	ch: Dictionary,
@@ -560,6 +575,9 @@ static func place_bank_card_on_cell(
 		if BeatMatrixCellCls.is_cell_filled_dict(old_d):
 			var displaced_card: Dictionary = BeatMatrixOpsCls.build_bank_card_from_cell(old_d, displaced_uid)
 			displaced_card["entity_tags"] = EntityRegistryCls.normalize_entity_tags(old_d.get("entity_tags"))
+			var old_beat_uid: String = str(old_d.get("beat_uid", "")).strip_edges()
+			if not old_beat_uid.is_empty():
+				displaced_card["beat_uid"] = old_beat_uid
 			bank.insert(card_idx, displaced_card)
 		cells.erase(target_coord)
 	var custom_title: String = str(card.get("custom_title", "")).strip_edges()
@@ -583,8 +601,37 @@ static func place_bank_card_on_cell(
 	return true
 
 
-## Moves or swaps two cells inside `cells` while preserving `beat_uid` and `seq_code`.
-static func swap_or_move_cells(cells: Dictionary, from_coord: String, to_coord: String) -> bool:
+## Returns a filled matrix cell at `from_coord` to `bank` while preserving its `beat_uid`.
+static func return_cell_to_bank(
+	cells: Dictionary,
+	bank: Array,
+	from_coord: String,
+	bank_card_uid: String
+) -> bool:
+	var cell_var: Variant = cells.get(from_coord)
+	if not (cell_var is Dictionary):
+		return false
+	var cell: Dictionary = cell_var
+	cells.erase(from_coord)
+	var card: Dictionary = {
+		"uid": bank_card_uid, "custom_title": str(cell.get("custom_title", "")).strip_edges(),
+		"beat_ids": BeatMatrixCellCls.extract_beat_ids(cell),
+		"notes": str(cell.get("notes", "")), "locked": bool(cell.get("locked", false))
+	}
+	var beat_uid: String = str(cell.get("beat_uid", "")).strip_edges()
+	if not beat_uid.is_empty():
+		card["beat_uid"] = beat_uid
+	bank.append(card)
+	return true
+
+
+## Moves or swaps two cells inside `cells` preserving `beat_uid` and reconciling `seq_code`.
+static func swap_or_move_cells(
+	cells: Dictionary,
+	from_coord: String,
+	to_coord: String,
+	chapter: Dictionary = {}
+) -> bool:
 	if not cells.has(from_coord):
 		return false
 	var from_data: Variant = cells.get(from_coord)
@@ -594,7 +641,25 @@ static func swap_or_move_cells(cells: Dictionary, from_coord: String, to_coord: 
 	else:
 		cells[to_coord] = from_data
 		cells.erase(from_coord)
+	if not chapter.is_empty():
+		ScreenplayModelCls.reconcile_chapter_seqs(chapter)
+	else:
+		var ch_num: int = _infer_chapter_num(cells)
+		ScreenplayModelCls.reconcile_chapter_seqs({"chapter_num": ch_num, "matrix": {"cells": cells}})
 	return true
+
+
+## Infers chapter number (`>= 1`) from cell SEQ prefixes when `chapter` is omitted.
+static func _infer_chapter_num(cells: Dictionary) -> int:
+	var min_num: int = -1
+	for c_var: Variant in cells.values():
+		if not (c_var is Dictionary):
+			continue
+		var c_dict: Dictionary = c_var
+		var num: int = ScreenplayModelCls.parse_seq_num(str(c_dict.get("seq_code", "")))
+		if num >= 100 and (min_num < 0 or num < min_num):
+			min_num = num
+	return maxi(1, min_num / 100) if min_num >= 100 else 1
 
 
 ## Resolves `random` macro/subtype selections and assembles Stage 3 AI prompt preview.
@@ -759,7 +824,15 @@ func _build_ui() -> void:
 	_seq_edit = LineEdit.new()
 	_seq_edit.custom_minimum_size = Vector2(96, 0)
 	_seq_edit.placeholder_text = "0100"
+	_seq_edit.text_changed.connect(func(_t: String) -> void: _seq_error_label.visible = false)
 	hdr_row.add_child(_seq_edit)
+
+	_seq_error_label = Label.new()
+	_seq_error_label.visible = false
+	_seq_error_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_seq_error_label.add_theme_font_size_override(&"font_size", 12)
+	_seq_error_label.add_theme_color_override(&"font_color", ThemeBuilder.STATUS_ERR)
+	root.add_child(_seq_error_label)
 
 	_chips_flow = HFlowContainer.new()
 	_chips_flow.add_theme_constant_override(&"h_separation", 6)
@@ -972,7 +1045,7 @@ func _on_remove_chip_pressed(beat_id: int) -> void:
 	_selected_ids.erase(beat_id)
 	_rebuild_chips()
 
-## Emits `slot_saved` with preserved `beat_uid` and `locked` metadata.
+## Validates SEQ code for filled cells and emits `slot_saved` with preserved metadata.
 func _on_confirmed() -> void:
 	if _coord_key.is_empty():
 		return
@@ -998,5 +1071,19 @@ func _on_confirmed() -> void:
 		"is_custom": not custom_title.is_empty(),
 		"entity_tags": entity_tags
 	}
+	if BeatMatrixCellCls.is_cell_filled_dict(out_cell):
+		var vres: Dictionary = ScreenplayModelCls.validate_seq_code(
+			str(out_cell.get("seq_code", "")), _chapter_ref, _coord_key
+		)
+		if not bool(vres.get("valid", false)):
+			_seq_error_label.text = Loc.t(str(vres.get("error_key", "seq_err_format")))
+			_seq_error_label.visible = true
+			if is_inside_tree():
+				popup_centered(size)
+				_seq_edit.grab_focus()
+				_seq_edit.select_all()
+			return
+		out_cell["seq_code"] = str(vres.get("normalized", out_cell["seq_code"]))
+	_seq_error_label.visible = false
 	slot_saved.emit(_coord_key, out_cell)
 	_coord_key = ""
