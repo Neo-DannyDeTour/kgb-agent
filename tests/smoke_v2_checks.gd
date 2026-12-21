@@ -305,11 +305,20 @@ static func _test_history_manager(check_fn: Callable) -> void:
 	check_fn.call(not FileAccess.file_exists(hist_path), "HistoryManager delete_for_project cleans up")
 
 
-## Round-trips all 5 AI providers' settings and restores every original field cleanly.
+## Round-trips all 5 AI providers' settings, verifies 0600 permissions, and checks env-var keys.
 static func _test_five_provider_settings_roundtrip(data_store: Node, check_fn: Callable) -> void:
 	var backup: Dictionary = {}
 	for prop: String in PROVIDER_PROPS:
 		backup[prop] = str(data_store.get(StringName(prop)))
+	var env_vars: Array[String] = [
+		"GEMINI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "CUSTOM_AI_API_KEY"
+	]
+	var env_backup: Dictionary = {}
+	for env_name: String in env_vars:
+		if OS.has_environment(env_name):
+			env_backup[env_name] = OS.get_environment(env_name)
+		OS.unset_environment(env_name)
+	data_store.call(&"_load_settings")
 	var test_vals: Dictionary = {
 		"ollama_model": "smoke_ollama:1b",
 		"gemini_model": "gemini-smoke",
@@ -338,9 +347,40 @@ static func _test_five_provider_settings_roundtrip(data_store: Node, check_fn: C
 		if str(data_store.get(StringName(prop_name))) != str(test_vals[k_var]):
 			all_fields_ok = false
 	check_fn.call(all_fields_ok, "Settings round-trip preserves all 5 providers' models and keys")
+	if OS.has_feature("linux") or OS.has_feature("macos"):
+		var cfg_global: String = ProjectSettings.globalize_path("user://settings.cfg")
+		var perms: int = FileAccess.get_unix_permissions(cfg_global)
+		var expected_perms: int = FileAccess.UNIX_READ_OWNER | FileAccess.UNIX_WRITE_OWNER
+		check_fn.call(
+			perms == expected_perms,
+			"settings.cfg has 0600 POSIX permissions (got %o)" % perms
+		)
+	var env_secret: String = "gk_env_smoke_secret"
+	OS.set_environment("GEMINI_API_KEY", env_secret)
+	data_store.call(&"_load_settings")
+	check_fn.call(
+		str(data_store.get(&"gemini_api_key")) == env_secret
+		and bool(data_store.call(&"is_api_key_from_env", "gemini_api_key")),
+		"DataStore loads GEMINI_API_KEY from environment"
+	)
+	data_store.call(&"save_settings")
+	var disk_cfg: ConfigFile = ConfigFile.new()
+	var cfg_load_err: Error = disk_cfg.load("user://settings.cfg")
+	var disk_key: String = str(disk_cfg.get_value("ai", "gemini_api_key", ""))
+	var raw_cfg: String = FileAccess.get_file_as_string("user://settings.cfg")
+	check_fn.call(
+		cfg_load_err == OK and disk_key.is_empty() and not raw_cfg.contains(env_secret),
+		"Environment-sourced API key is not written to user://settings.cfg"
+	)
+	for env_name: String in env_vars:
+		if env_backup.has(env_name):
+			OS.set_environment(env_name, str(env_backup[env_name]))
+		else:
+			OS.unset_environment(env_name)
 	for prop: String in PROVIDER_PROPS:
 		data_store.set(StringName(prop), str(backup[prop]))
 	data_store.call(&"save_settings")
+	data_store.call(&"_load_settings")
 
 
 ## Instantiates all 9 tabs plus main.tscn and frees them immediately to verify tree wiring.
