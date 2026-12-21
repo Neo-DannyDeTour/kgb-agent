@@ -38,6 +38,9 @@ const DRAG_TYPE_MULTI: String = "kgb_matrix_multi"
 ## BeatMatrixOps preload for per-Act slot count iteration.
 const BeatMatrixOpsCls = preload("res://scripts/ui/beat_matrix_ops.gd")
 
+## Entity registry helper preload for resolving beat entity tags.
+const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
+
 ## Highlight border color for multi-selected cells (bright cyan).
 const SELECT_BORDER_COLOR: Color = Color(0.22, 0.78, 0.96, 1.0)
 
@@ -112,6 +115,9 @@ var _chips_label: Label = null
 
 ## Designer notes preview label.
 var _notes_label: Label = null
+
+## Resolved entity tags preview label.
+var _entity_tags_label: Label = null
 
 
 ## Disables per-frame processing and configures default cell dimensions.
@@ -213,7 +219,8 @@ func setup(
 	col_idx: int,
 	cell_data: Dictionary,
 	is_selected: bool = false,
-	p_can_delete_slot: bool = false
+	p_can_delete_slot: bool = false,
+	entity_map: Dictionary = {}
 ) -> void:
 	act_index = act_idx
 	row_index = row_idx
@@ -277,6 +284,13 @@ func setup(
 		not custom_title.is_empty() or not kgb_tags.is_empty()
 	)
 	_notes_label.text = notes
+	var resolved: Dictionary = EntityRegistryCls.resolve_entity_tags(
+		entity_map, _cell_data.get("entity_tags")
+	)
+	var ent_names_var: Variant = resolved.get("entity_names")
+	var ent_names: Array[String] = _to_string_array(ent_names_var)
+	_entity_tags_label.visible = not ent_names.is_empty()
+	_entity_tags_label.text = " • ".join(ent_names) if not ent_names.is_empty() else ""
 
 
 ## Updates selection highlight state without rebuilding controls or deep-copying `_cell_data`.
@@ -344,7 +358,8 @@ static func collect_sequence(matrix: Dictionary) -> Array[Dictionary]:
 				"custom_title": custom_title, "beat_ids": extract_beat_ids(cell),
 				"notes": str(cell.get("notes", "")).strip_edges(),
 				"locked": bool(cell.get("locked", false)),
-				"is_custom": bool(cell.get("is_custom", not custom_title.is_empty()))
+				"is_custom": bool(cell.get("is_custom", not custom_title.is_empty())),
+				"entity_tags": EntityRegistryCls.normalize_entity_tags(cell.get("entity_tags"))
 			})
 	return seq
 
@@ -478,6 +493,14 @@ func _ensure_ui_built() -> void:
 	_notes_label.add_theme_color_override(&"font_color", ThemeBuilder.TEXT_MUTED)
 	_notes_label.add_theme_font_size_override(&"font_size", 12)
 	_filled_vbox.add_child(_notes_label)
+
+	_entity_tags_label = Label.new()
+	_entity_tags_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_entity_tags_label.max_lines_visible = 1
+	_entity_tags_label.add_theme_color_override(&"font_color", Color(0.22, 0.74, 0.97, 1.0))
+	_entity_tags_label.add_theme_font_size_override(&"font_size", 10)
+	_entity_tags_label.visible = false
+	_filled_vbox.add_child(_entity_tags_label)
 
 
 ## Lazily initializes shared immutable StyleBoxFlat and FontVariation instances once.

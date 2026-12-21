@@ -343,5 +343,148 @@ const STRINGS_V2: Dictionary = {
 	"editor_font_size_lbl": {
 		"en": "Script Editor Font Size:",
 		"ru": "Шрифт редактора сценария:"
+	"entity_registry_hdr": {
+		"en": "Entity Registry",
+		"ru": "Реестр сущностей"
+	},
+	"entity_add_btn": {
+		"en": "+ Add Entity",
+		"ru": "+ Сущность"
+	},
+	"entity_seed_prose_btn": {
+		"en": "Seed from Prose",
+		"ru": "Из текста библии"
+	},
+	"entity_seed_done_fmt": {
+		"en": "Seeded %d entities from Game Bible prose.",
+		"ru": "Импортировано сущностей из текста: %d."
+	},
+	"entity_seed_none": {
+		"en": "No new entities found in Game Bible prose.",
+		"ru": "Новых сущностей в тексте библии не найдено."
+	},
+	"entity_search_ph": {
+		"en": "Filter entities by name, slug, or alias...",
+		"ru": "Фильтр по имени, слагу или псевдониму..."
+	},
+	"entity_empty_hint": {
+		"en": "No registered entities yet. Add one or seed from Game Bible prose.",
+		"ru": "Сущностей пока нет. Добавьте вручную или импортируйте из текста библии."
+	},
+	"entity_type_all": {
+		"en": "All Types",
+		"ru": "Все типы"
+	},
+	"entity_type_character": {
+		"en": "Character",
+		"ru": "Персонаж"
+	},
+	"entity_type_location": {
+		"en": "Location",
+		"ru": "Локация"
+	},
+	"entity_type_item": {
+		"en": "Item",
+		"ru": "Предмет"
+	},
+	"entity_type_enemy": {
+		"en": "Enemy",
+		"ru": "Враг"
+	},
+	"entity_dialog_add_title": {
+		"en": "Add Entity",
+		"ru": "Новая сущность"
+	},
+	"entity_dialog_edit_title": {
+		"en": "Edit Entity",
+		"ru": "Редактировать сущность"
+	},
+	"entity_type_lbl": {
+		"en": "Type:",
+		"ru": "Тип:"
+	},
+	"entity_name_lbl": {
+		"en": "Display Name:",
+		"ru": "Имя / название:"
+	},
+	"entity_name_ph": {
+		"en": "e.g. Josephine K",
+		"ru": "напр. Джозефина К"
+	},
+	"entity_slug_lbl": {
+		"en": "Unique Slug:",
+		"ru": "Уникальный слаг:"
+	},
+	"entity_slug_ph": {
+		"en": "lowercase_alphanumeric_slug",
+		"ru": "slug_latinitsei_i_podcherkivaniem"
+	},
+	"entity_aliases_lbl": {
+		"en": "Aliases (comma-separated):",
+		"ru": "Псевдонимы (через запятую):"
+	},
+	"entity_aliases_ph": {
+		"en": "e.g. Jo, Detective K",
+		"ru": "напр. Джо, Детектив К"
+	},
+	"entity_summary_lbl": {
+		"en": "Short Summary:",
+		"ru": "Краткое описание:"
+	},
+	"entity_summary_ph": {
+		"en": "Role, traits, or gameplay purpose...",
+		"ru": "Роль, черты или геймплейная функция..."
+	},
+	"entity_err_name_empty": {
+		"en": "Display name is required.",
+		"ru": "Укажите отображаемое имя."
+	},
+	"entity_err_slug_invalid": {
+		"en": "Slug must use lowercase letters, numbers, and underscores only.",
+		"ru": "Слаг может содержать только строчные латинские буквы, цифры и _."
+	},
+	"entity_err_slug_dup": {
+		"en": "This slug is already used by another entity.",
+		"ru": "Этот слаг уже используется другой сущностью."
+	},
+	"entity_delete_title": {
+		"en": "Delete Entity",
+		"ru": "Удалить сущность"
+	},
+	"entity_delete_confirm": {
+		"en": "Delete entity '%s'?",
+		"ru": "Удалить сущность «%s»?"
+	},
+	"entity_delete_referenced_fmt": {
+		"en": "Entity '%s' is referenced by %d beat(s):\n%s\n\nDelete anyway?",
+		"ru": "Сущность «%s» используется в битах (%d):\n%s\n\nВсё равно удалить?"
+	},
+	"entity_delete_cleanup_chk": {
+		"en": "Remove references from affected beats",
+		"ru": "Удалить ссылки из затронутых битов"
+	},
+	"entity_tags_lbl": {
+		"en": "Tagged Entities:",
+		"ru": "Теги сущностей:"
+	},
+	"entity_picker_ph": {
+		"en": "Search entity by name, slug, or type...",
+		"ru": "Поиск сущности по имени, слагу или типу..."
+	},
+	"entity_browse_btn": {
+		"en": "Browse Entities",
+		"ru": "Список сущностей"
+	},
+	"entity_missing_chip_fmt": {
+		"en": "Missing (%s)",
+		"ru": "Удалено (%s)"
+	},
+	"script_validate_ok": {
+		"en": "Validation passed: 0 issues.",
+		"ru": "Проверка пройдена: 0 проблем."
+	},
+	"script_validate_issues_fmt": {
+		"en": "Validation found %d issue(s).",
+		"ru": "Найдено проблем: %d."
 	}
 }

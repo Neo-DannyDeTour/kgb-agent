@@ -13,6 +13,8 @@ const BeatMatrixOpsCls = preload("res://scripts/ui/beat_matrix_ops.gd")
 
 ## Centralized URL and local media validator preload (acyclic).
 const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
+## Entity registry helper preload (acyclic).
+const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
 
 ## Process-local counter ensuring unique IDs when adding multiple chapters in one second.
 static var _chapter_uid_counter: int = 0
@@ -27,7 +29,8 @@ static func make_default_bible(_premise: String = "") -> Dictionary:
 		"enemies": "",
 		"protagonist": "",
 		"tone_constraints": "",
-		"strict_user_lore": true
+		"strict_user_lore": true,
+		"entities": []
 	}
 
 
@@ -135,7 +138,8 @@ static func create_game_project(
 		"bible": make_default_bible(clean_premise),
 		"chapters": [ch1],
 		"script": make_default_script(clean_title),
-		"beat_uid_seq": 1
+		"beat_uid_seq": 1,
+		"entity_uid_seq": 1
 	}
 
 
@@ -151,7 +155,8 @@ static func normalize_project(raw: Dictionary) -> Dictionary:
 		out = _migrate_v1_to_v2(out)
 	out["schema_version"] = SCHEMA_VERSION
 	out["beat_uid_seq"] = maxi(1, int(out.get("beat_uid_seq", 1)))
-	out["bible"] = _normalize_bible(out.get("bible"))
+	out["entity_uid_seq"] = maxi(1, int(out.get("entity_uid_seq", 1)))
+	out["bible"] = _normalize_bible(out.get("bible"), out)
 	var chapters: Array = _normalize_chapters(out.get("chapters"))
 	out["chapters"] = chapters
 	var active_id: String = str(out.get("active_chapter_id", "")).strip_edges()
@@ -245,9 +250,12 @@ static func format_one_page_gdd_markdown(
 		lines.append("## %s" % ("Замысел / Логлайн" if is_ru else "Premise / Logline"))
 		lines.append(premise)
 	_append_bible_gdd_lines(lines, norm.get("bible"), is_ru)
+	var entity_map: Dictionary = EntityRegistryCls.build_entity_map(norm)
 	for ch_var: Variant in chapters:
 		if ch_var is Dictionary:
-			_append_chapter_gdd_lines(lines, ch_var, use_lang, is_ru, beat_title_fn, fw_name_fn)
+			_append_chapter_gdd_lines(
+				lines, ch_var, use_lang, is_ru, beat_title_fn, fw_name_fn, entity_map
+			)
 	return "\n".join(lines)
 
 
@@ -301,12 +309,13 @@ static func _migrate_v1_to_v2(old_proj: Dictionary) -> Dictionary:
 		"bible": bible,
 		"chapters": [ch1],
 		"script": make_default_script(game_title),
-		"beat_uid_seq": 1
+		"beat_uid_seq": 1,
+		"entity_uid_seq": 1
 	}
 
 
-## Ensures `bible` has all expected V2 keys and types.
-static func _normalize_bible(bible_var: Variant) -> Dictionary:
+## Ensures `bible` has all expected V2 prose keys, `strict_user_lore`, and `entities`.
+static func _normalize_bible(bible_var: Variant, project: Dictionary = {}) -> Dictionary:
 	var out: Dictionary = make_default_bible()
 	if bible_var is Dictionary:
 		var src: Dictionary = bible_var
@@ -314,6 +323,7 @@ static func _normalize_bible(bible_var: Variant) -> Dictionary:
 				"tone_constraints"]:
 			out[k] = str(src.get(k, ""))
 		out["strict_user_lore"] = bool(src.get("strict_user_lore", true))
+		out["entities"] = EntityRegistryCls.normalize_entities(src.get("entities"), project)
 	return out
 
 
@@ -339,7 +349,15 @@ static func _normalize_chapters(chapters_var: Variant) -> Array:
 			var ch_mat: Dictionary = ch["matrix"]
 			var cells_var: Variant = mat.get("cells")
 			if cells_var is Dictionary:
-				ch_mat["cells"] = cells_var
+				var norm_cells: Dictionary = cells_var
+				for c_key: Variant in norm_cells.keys():
+					var c_item: Variant = norm_cells.get(c_key)
+					if c_item is Dictionary:
+						var c_dict: Dictionary = c_item
+						c_dict["entity_tags"] = EntityRegistryCls.normalize_entity_tags(
+							c_dict.get("entity_tags")
+						)
+				ch_mat["cells"] = norm_cells
 			var counts_var: Variant = mat.get("act_slot_counts")
 			if counts_var is Array:
 				ch_mat["act_slot_counts"] = counts_var
@@ -436,10 +454,12 @@ static func _append_bible_gdd_lines(lines: Array[String], bible_var: Variant, is
 		var body: String = str(bible.get(str(sec[0]), "")).strip_edges()
 		if not body.is_empty():
 			section_lines.append("- **%s**: %s" % [str(sec[1] if is_ru else sec[2]), body])
-	if not section_lines.is_empty():
+	var entity_lines: Array[String] = EntityRegistryCls.format_entities_for_gdd(bible, is_ru)
+	if not section_lines.is_empty() or not entity_lines.is_empty():
 		lines.append("")
 		lines.append("## %s" % ("Библия игры" if is_ru else "Game Bible"))
 		lines.append_array(section_lines)
+		lines.append_array(entity_lines)
 
 
 ## Appends one chapter's metadata, beat matrix (with `SEQ.`), and story text to `lines`.
@@ -449,7 +469,8 @@ static func _append_chapter_gdd_lines(
 	use_lang: String,
 	is_ru: bool,
 	beat_title_fn: Callable,
-	fw_name_fn: Callable
+	fw_name_fn: Callable,
+	entity_map: Dictionary = {}
 ) -> void:
 	var ch_num: int = maxi(1, int(ch.get("chapter_num", 1)))
 	var ch_title: String = str(ch.get("title", "Chapter %d" % ch_num))
@@ -498,6 +519,12 @@ static func _append_chapter_gdd_lines(
 		if not notes.is_empty():
 			line_s += " — %s" % notes
 		lines.append(line_s)
+		var resolved: Dictionary = EntityRegistryCls.resolve_entity_tags(
+			entity_map, cell.get("entity_tags")
+		)
+		var tag_line: String = str(resolved.get("tag_line", "")).strip_edges()
+		if not tag_line.is_empty():
+			lines.append("  %s" % tag_line)
 	var story_text: String = str(ch.get("story_text", "")).strip_edges()
 	if not story_text.is_empty():
 		lines.append("")

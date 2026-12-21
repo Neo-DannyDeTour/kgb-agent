@@ -6,6 +6,9 @@ extends RefCounted
 ## Uppercase letters used when disambiguating adjacent sequence codes with gap < 2.
 const SEQ_SUFFIXES: String = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
+## Entity registry helper preload (acyclic).
+const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
+
 
 ## Returns true if a matrix cell dict contains a title, any beat IDs, or non-empty notes.
 static func is_cell_filled(cell: Dictionary) -> bool:
@@ -183,6 +186,7 @@ static func collect_project_beats(
 	if not (chapters_var is Array):
 		return result
 	var chapters: Array = chapters_var
+	var entity_map: Dictionary = EntityRegistryCls.build_entity_map(project)
 	for ch_var: Variant in chapters:
 		if not (ch_var is Dictionary):
 			continue
@@ -199,6 +203,9 @@ static func collect_project_beats(
 				continue
 			var cell: Dictionary = cell_var
 			var pos: Vector3i = parse_coord(coord)
+			var resolved: Dictionary = EntityRegistryCls.resolve_entity_tags(
+				entity_map, cell.get("entity_tags")
+			)
 			result.append({
 				"chapter_id": ch_id,
 				"chapter_num": ch_num,
@@ -212,9 +219,46 @@ static func collect_project_beats(
 				"custom_title": str(cell.get("custom_title", "")),
 				"beat_ids": extract_beat_ids(cell),
 				"notes": str(cell.get("notes", "")),
-				"locked": bool(cell.get("locked", false))
+				"locked": bool(cell.get("locked", false)),
+				"entity_tags": resolved.get("entity_tags", EntityRegistryCls.make_empty_entity_tags()),
+				"entity_slugs": resolved.get("entity_slugs", []),
+				"entity_names": resolved.get("entity_names", []),
+				"entity_tag_line": str(resolved.get("tag_line", ""))
 			})
 	return result
+
+
+## Validates screenplay cues, duplicate entity slugs, and dangling beat entity IDs.
+static func validate_project_screenplay(
+	project: Dictionary,
+	chapter_filter_id: String = ""
+) -> Dictionary:
+	var issues: Array[Dictionary] = []
+	var unknown_speakers: Array[Dictionary] = []
+	var duplicate_slugs: Array[Dictionary] = []
+	var missing_entity_ids: Array[Dictionary] = []
+	var entities: Array = EntityRegistryCls.get_entities(project)
+	var entity_map: Dictionary = EntityRegistryCls.build_entity_map(project)
+	var char_lookup: Dictionary = _build_character_cue_lookup(entities)
+	_check_entity_slug_conflicts(entities, duplicate_slugs, issues)
+	var beat_scripts: Dictionary = _get_beat_scripts(project)
+	var beats: Array[Dictionary] = collect_project_beats(project, chapter_filter_id)
+	for beat: Dictionary in beats:
+		_check_beat_missing_entities(beat, entity_map, missing_entity_ids, issues)
+		var ch_id: String = str(beat.get("chapter_id", ""))
+		var buid: String = str(beat.get("beat_uid", ""))
+		var skey: String = "%s::%s" % [ch_id, buid]
+		var script_body: String = _get_beat_script_text(beat_scripts, skey)
+		var notes: String = str(beat.get("notes", "")).strip_edges()
+		var unified_body: String = script_body if not script_body.is_empty() else notes
+		_check_beat_speaker_cues(beat, unified_body, char_lookup, unknown_speakers, issues)
+	return {
+		"valid": issues.is_empty(),
+		"issues": issues,
+		"unknown_speakers": unknown_speakers,
+		"duplicate_slugs": duplicate_slugs,
+		"missing_entity_ids": missing_entity_ids
+	}
 
 
 ## Converts Fountain screenplay text into BBCode with syntax styling and safe `[` escaping.
@@ -259,6 +303,7 @@ static func export_project_fountain(
 			lines.append("# %s" % str(beat.get("chapter_title", "Chapter")))
 			lines.append("")
 			last_ch_id = ch_id
+
 		var skey: String = "%s::%s" % [ch_id, str(beat.get("beat_uid", ""))]
 		var use_ov: bool = not ov_key.is_empty() and skey == ov_key
 		var seq_code: String = (
@@ -274,6 +319,9 @@ static func export_project_fountain(
 		var bids: Array[int] = _to_int_array(beat.get("beat_ids"))
 		var heading: String = format_beat_heading(seq_code, custom_title, bids, lang)
 		lines.append(heading)
+		var tag_line: String = str(beat.get("entity_tag_line", "")).strip_edges()
+		if not tag_line.is_empty():
+			lines.append(tag_line)
 		var unified_body: String = ""
 		if use_ov and beat_override.has("body"):
 			unified_body = str(beat_override.get("body", "")).strip_edges()
@@ -319,6 +367,9 @@ static func export_project_markdown(
 		)
 		lines.append("")
 		lines.append("### %s" % heading)
+		var tag_line: String = str(beat.get("entity_tag_line", "")).strip_edges()
+		if not tag_line.is_empty():
+			lines.append(tag_line)
 		var skey: String = "%s::%s" % [ch_id, str(beat.get("beat_uid", ""))]
 		var script_body: String = _get_beat_script_text(beat_scripts, skey)
 		var notes: String = str(beat.get("notes", "")).strip_edges()
@@ -375,6 +426,9 @@ static func export_project_printable_html(
 			str(beat.get("seq_code", "")), str(beat.get("custom_title", "")), bids, lang
 		)
 		parts.append("<p class=\"seq-heading\">%s</p>" % _escape_html(heading))
+		var tag_line: String = str(beat.get("entity_tag_line", "")).strip_edges()
+		if not tag_line.is_empty():
+			parts.append("<p class=\"note\">%s</p>" % _escape_html(tag_line))
 		var skey: String = "%s::%s" % [ch_id, str(beat.get("beat_uid", ""))]
 		var script_body: String = _get_beat_script_text(beat_scripts, skey)
 		var notes: String = str(beat.get("notes", "")).strip_edges()
@@ -549,26 +603,29 @@ static func _style_fountain_line(
 	in_dialogue: bool
 ) -> String:
 	var safe_trim: String = _escape_and_style_inline(trimmed)
+	var out: String = _escape_and_style_inline(raw_line)
 	if trimmed.to_upper().begins_with("SEQ."):
-		return "[b][color=#F59E0B]%s[/color][/b]" % safe_trim
-	if trimmed.begins_with("=") and not trimmed.begins_with("==="):
-		return "[i][color=#858E9D]%s[/color][/i]" % safe_trim
-	if _is_scene_heading(trimmed):
-		return "[b][color=#60A5FA]%s[/color][/b]" % safe_trim
-	if trimmed.begins_with(">") and trimmed.ends_with("<") and trimmed.length() > 2:
-		return "[center]%s[/center]" % _escape_and_style_inline(
+		out = "[b][color=#F59E0B]%s[/color][/b]" % safe_trim
+	elif trimmed.begins_with("# ") and trimmed.contains(":"):
+		out = "[color=#38BDF8]%s[/color]" % safe_trim
+	elif trimmed.begins_with("=") and not trimmed.begins_with("==="):
+		out = "[i][color=#858E9D]%s[/color][/i]" % safe_trim
+	elif _is_scene_heading(trimmed):
+		out = "[b][color=#60A5FA]%s[/color][/b]" % safe_trim
+	elif trimmed.begins_with(">") and trimmed.ends_with("<") and trimmed.length() > 2:
+		out = "[center]%s[/center]" % _escape_and_style_inline(
 			trimmed.substr(1, trimmed.length() - 2).strip_edges()
 		)
-	if _is_transition(trimmed):
+	elif _is_transition(trimmed):
 		var t_txt: String = trimmed.substr(1).strip_edges() if trimmed.begins_with(">") else trimmed
-		return "[right][b]%s[/b][/right]" % _escape_and_style_inline(t_txt)
-	if _is_character_cue(trimmed, prev_blank):
-		return "[center][b]%s[/b][/center]" % safe_trim
-	if in_dialogue and trimmed.begins_with("(") and trimmed.ends_with(")"):
-		return "[center][i][color=#9CA3AF]%s[/color][/i][/center]" % safe_trim
-	if in_dialogue:
-		return "[indent]%s[/indent]" % safe_trim
-	return _escape_and_style_inline(raw_line)
+		out = "[right][b]%s[/b][/right]" % _escape_and_style_inline(t_txt)
+	elif _is_character_cue(trimmed, prev_blank):
+		out = "[center][b]%s[/b][/center]" % safe_trim
+	elif in_dialogue and trimmed.begins_with("(") and trimmed.ends_with(")"):
+		out = "[center][i][color=#9CA3AF]%s[/color][/i][/center]" % safe_trim
+	elif in_dialogue:
+		out = "[indent]%s[/indent]" % safe_trim
+	return out
 
 
 ## Builds Fountain title-page header lines from project metadata.
@@ -688,3 +745,158 @@ static func _to_int_array(value: Variant) -> Array[int]:
 		for item: Variant in arr:
 			out.append(int(item))
 	return out
+
+
+## Builds an uppercase lookup set of registered `character` names, slugs, and aliases.
+static func _build_character_cue_lookup(entities: Array) -> Dictionary:
+	var out: Dictionary = {}
+	for item_var: Variant in entities:
+		if not (item_var is Dictionary):
+			continue
+		var ent: Dictionary = item_var
+		if str(ent.get("type", "")).strip_edges().to_lower() != "character":
+			continue
+		var dname: String = str(ent.get("display_name", "")).strip_edges().to_upper()
+		var slug: String = str(ent.get("slug", "")).strip_edges().to_upper()
+		if not dname.is_empty():
+			out[dname] = true
+		if not slug.is_empty():
+			out[slug] = true
+		var aliases_var: Variant = ent.get("aliases")
+		if aliases_var is Array:
+			var aliases: Array = aliases_var
+			for al_var: Variant in aliases:
+				var al: String = str(al_var).strip_edges().to_upper()
+				if not al.is_empty():
+					out[al] = true
+	return out
+
+
+## Records duplicate or invalid entity slugs into `duplicate_slugs` and `issues`.
+static func _check_entity_slug_conflicts(
+	entities: Array,
+	duplicate_slugs: Array[Dictionary],
+	issues: Array[Dictionary]
+) -> void:
+	var by_slug: Dictionary = {}
+	for item_var: Variant in entities:
+		if not (item_var is Dictionary):
+			continue
+		var ent: Dictionary = item_var
+		var eid: String = str(ent.get("id", "")).strip_edges()
+		var slug: String = str(ent.get("slug", "")).strip_edges().to_lower()
+		if not EntityRegistryCls.is_valid_slug(slug):
+			var inv: Dictionary = {
+				"code": "invalid_slug",
+				"severity": "error",
+				"entity_id": eid,
+				"slug": slug,
+				"message": "Invalid entity slug '%s' on %s" % [slug, eid]
+			}
+			duplicate_slugs.append(inv)
+			issues.append(inv)
+			continue
+		if not by_slug.has(slug):
+			by_slug[slug] = []
+		(by_slug[slug] as Array).append(eid)
+	for slug_var: Variant in by_slug.keys():
+		var slug_s: String = str(slug_var)
+		var ids: Array = by_slug[slug_var]
+		if ids.size() > 1:
+			var dup: Dictionary = {
+				"code": "duplicate_slug",
+				"severity": "error",
+				"slug": slug_s,
+				"entity_ids": ids.duplicate(),
+				"message": "Duplicate entity slug '%s' shared by %s" % [slug_s, ", ".join(ids)]
+			}
+			duplicate_slugs.append(dup)
+			issues.append(dup)
+
+
+## Records any entity IDs in `beat["entity_tags"]` that do not exist in `entity_map`.
+static func _check_beat_missing_entities(
+	beat: Dictionary,
+	entity_map: Dictionary,
+	missing_entity_ids: Array[Dictionary],
+	issues: Array[Dictionary]
+) -> void:
+	var tags_var: Variant = beat.get("entity_tags")
+	if not (tags_var is Dictionary):
+		return
+	var tags: Dictionary = tags_var
+	var ch_id: String = str(beat.get("chapter_id", ""))
+	var buid: String = str(beat.get("beat_uid", ""))
+	var seq_code: String = str(beat.get("seq_code", ""))
+	for key: String in EntityRegistryCls.TAG_KEYS:
+		var arr_var: Variant = tags.get(key)
+		if not (arr_var is Array):
+			continue
+		var arr: Array = arr_var
+		for id_var: Variant in arr:
+			var eid: String = str(id_var).strip_edges()
+			if eid.is_empty() or entity_map.has(eid):
+				continue
+			var miss: Dictionary = {
+				"code": "missing_entity_id",
+				"severity": "error",
+				"chapter_id": ch_id,
+				"beat_uid": buid,
+				"seq_code": seq_code,
+				"tag_key": key,
+				"entity_id": eid,
+				"message": "SEQ. %s references missing entity '%s'" % [seq_code, eid]
+			}
+			missing_entity_ids.append(miss)
+			issues.append(miss)
+
+
+## Scans Fountain lines for `_is_character_cue` speakers missing from registered characters.
+static func _check_beat_speaker_cues(
+	beat: Dictionary,
+	body_text: String,
+	char_lookup: Dictionary,
+	unknown_speakers: Array[Dictionary],
+	issues: Array[Dictionary]
+) -> void:
+	if body_text.strip_edges().is_empty():
+		return
+	var ch_id: String = str(beat.get("chapter_id", ""))
+	var buid: String = str(beat.get("beat_uid", ""))
+	var seq_code: String = str(beat.get("seq_code", ""))
+	var lines: PackedStringArray = body_text.replace("\r\n", "\n").split("\n")
+	var prev_blank: bool = true
+	var flagged_in_beat: Dictionary = {}
+	for raw_line: String in lines:
+		var trimmed: String = raw_line.strip_edges()
+		if trimmed.is_empty():
+			prev_blank = true
+			continue
+		if _is_character_cue(trimmed, prev_blank):
+			var speaker: String = _normalize_speaker_cue(trimmed)
+			if not speaker.is_empty() and not char_lookup.has(speaker):
+				if not flagged_in_beat.has(speaker):
+					flagged_in_beat[speaker] = true
+					var warn: Dictionary = {
+						"code": "unknown_speaker",
+						"severity": "warning",
+						"chapter_id": ch_id,
+						"beat_uid": buid,
+						"seq_code": seq_code,
+						"speaker": speaker,
+						"message": "SEQ. %s has unregistered speaker cue '%s'" % [
+							seq_code, speaker
+						]
+					}
+					unknown_speakers.append(warn)
+					issues.append(warn)
+		prev_blank = false
+
+
+## Strips Fountain `@` / `^` markers and trailing `(V.O.)`-style extensions from a cue line.
+static func _normalize_speaker_cue(cue_line: String) -> String:
+	var s: String = cue_line.trim_prefix("@").trim_suffix("^").strip_edges()
+	var paren_idx: int = s.find("(")
+	if paren_idx > 0:
+		s = s.substr(0, paren_idx).strip_edges()
+	return s.to_upper()

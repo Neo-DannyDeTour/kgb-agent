@@ -12,6 +12,8 @@ const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
 const TextEditFocusHelperCls = preload("res://scripts/ui/text_edit_focus_helper.gd")
+const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
+const EntityTagPickerCls = preload("res://scripts/ui/entity_tag_picker.gd")
 
 ## Shared immutable StyleBoxFlat for Stage 1 Act header panels.
 static var _act_header_box: StyleBoxFlat = null
@@ -61,17 +63,25 @@ var _custom_title_edit: LineEdit = null
 var _notes_label: Label = null
 var _notes_edit: TextEdit = null
 
+## Searchable entity tag chip picker for characters, locations, items, and enemies.
+var _entity_picker: VBoxContainer = null
+
 ## Disables per-frame processing and builds the dialog UI programmatically.
 func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
 	initial_position = Window.WINDOW_INITIAL_POSITION_CENTER_MAIN_WINDOW_SCREEN
-	size = Vector2i(540, 480)
+	size = Vector2i(560, 580)
 	_build_ui()
 	confirmed.connect(_on_confirmed)
 
 ## Opens the dialog populated with `cell_data` and `suggested_seq` for `coord_key`.
-func open_for_cell(coord_key: String, cell_data: Dictionary, suggested_seq: String) -> void:
+func open_for_cell(
+	coord_key: String,
+	cell_data: Dictionary,
+	suggested_seq: String,
+	project_entities: Array = []
+) -> void:
 	_coord_key = coord_key
 	_preserved_uid = str(cell_data.get("beat_uid", "")).strip_edges()
 	_preserved_locked = bool(cell_data.get("locked", false))
@@ -87,6 +97,8 @@ func open_for_cell(coord_key: String, cell_data: Dictionary, suggested_seq: Stri
 	_custom_title_edit.text = str(cell_data.get("custom_title", ""))
 	_notes_edit.text = str(cell_data.get("notes", ""))
 	_beat_input.text = ""
+	if _entity_picker != null:
+		_entity_picker.call(&"setup", project_entities, cell_data.get("entity_tags"))
 
 	_apply_localization()
 	_rebuild_chips()
@@ -285,7 +297,8 @@ static func build_matrix_grid(
 	cells: Dictionary,
 	handler: Object,
 	selected_coord_set: Dictionary = {},
-	cells_by_coord: Dictionary = {}
+	cells_by_coord: Dictionary = {},
+	entity_map: Dictionary = {}
 ) -> Dictionary:
 	cells_by_coord.clear()
 	for child: Node in acts_hbox.get_children():
@@ -331,7 +344,7 @@ static func build_matrix_grid(
 			cell_w.set(&"selected_coords_getter", getter_cb)
 			cell_w.call(
 				&"setup", act_idx, row_idx, col_idx, c_dict,
-				selected_coord_set.has(key), can_del
+				selected_coord_set.has(key), can_del, entity_map
 			)
 			cell_w.connect(&"edit_requested", Callable(handler, &"_on_cell_edit_requested"))
 			cell_w.connect(&"clear_requested", Callable(handler, &"_on_cell_clear_requested"))
@@ -495,7 +508,8 @@ static func place_bank_card_on_cell(
 				"uid": displaced_uid,
 				"custom_title": str(old_d.get("custom_title", "")).strip_edges(),
 				"beat_ids": BeatMatrixCellCls.extract_beat_ids(old_d),
-				"notes": str(old_d.get("notes", "")), "locked": bool(old_d.get("locked", false))
+				"notes": str(old_d.get("notes", "")), "locked": bool(old_d.get("locked", false)),
+				"entity_tags": EntityRegistryCls.normalize_entity_tags(old_d.get("entity_tags"))
 			})
 		cells.erase(target_coord)
 	var custom_title: String = str(card.get("custom_title", "")).strip_edges()
@@ -507,7 +521,8 @@ static func place_bank_card_on_cell(
 		"beat_uid": beat_uid, "seq_code": seq, "custom_title": custom_title,
 		"beat_ids": BeatMatrixCellCls.extract_beat_ids(card),
 		"notes": str(card.get("notes", "")), "locked": bool(card.get("locked", false)),
-		"is_custom": not custom_title.is_empty()
+		"is_custom": not custom_title.is_empty(),
+		"entity_tags": EntityRegistryCls.normalize_entity_tags(card.get("entity_tags"))
 	}
 	return true
 
@@ -552,8 +567,16 @@ static func resolve_and_assemble_prompt(
 		sub_opt.get_item_text(sub_opt.selected)
 		if (not sub_str.is_empty() and sub_opt.selected >= 2) else sub_str
 	)
+	var seq_rows: Array[Dictionary] = BeatMatrixCellCls.collect_sequence(matrix)
+	var ent_map: Dictionary = EntityRegistryCls.build_entity_map({"bible": lore})
+	for row: Dictionary in seq_rows:
+		var res_tags: Dictionary = EntityRegistryCls.resolve_entity_tags(
+			ent_map, row.get("entity_tags")
+		)
+		row["entity_names"] = res_tags.get("entity_names", [])
+		row["entity_slugs"] = res_tags.get("entity_slugs", [])
 	var assembled: Dictionary = AIBackend.assemble_full_prompt(
-		BeatMatrixCellCls.collect_sequence(matrix), lore, fw_id, sub_lbl, bt_mods, DataStore.language
+		seq_rows, lore, fw_id, sub_lbl, bt_mods, DataStore.language
 	)
 	var arg: String = "%s%s" % [
 		DataStore.get_framework_name(fw_id), "" if sub_lbl.is_empty() else " / " + sub_lbl
@@ -713,11 +736,14 @@ func _build_ui() -> void:
 	_custom_title_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	root.add_child(_custom_title_edit)
 
+	_entity_picker = EntityTagPickerCls.new()
+	root.add_child(_entity_picker)
+
 	_notes_label = Label.new()
 	root.add_child(_notes_label)
 
 	_notes_edit = TextEdit.new()
-	_notes_edit.custom_minimum_size = Vector2(0, 140)
+	_notes_edit.custom_minimum_size = Vector2(0, 110)
 	_notes_edit.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_notes_edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	TextEditFocusHelperCls.install_tab_traversal(_notes_edit)
@@ -733,6 +759,8 @@ func _apply_localization() -> void:
 	_custom_title_edit.tooltip_text = Loc.t("use_custom_title_hint")
 	_notes_label.text = Loc.t("script_comments_lbl")
 	_notes_edit.placeholder_text = Loc.t("notes_ph")
+	if _entity_picker != null:
+		_entity_picker.call(&"apply_localization")
 	_update_toggle_btn_text()
 
 ## Refreshes the `+ Add` / `Hide List` button label based on catalog state.
@@ -879,6 +907,10 @@ func _on_confirmed() -> void:
 		return
 	var custom_title: String = _custom_title_edit.text.strip_edges()
 	var notes: String = _notes_edit.text.strip_edges()
+	var entity_tags: Dictionary = (
+		_entity_picker.call(&"get_entity_tags")
+		if _entity_picker != null else EntityRegistryCls.make_empty_entity_tags()
+	)
 	var out_cell: Dictionary = {
 		"beat_uid": _preserved_uid,
 		"seq_code": _seq_edit.text.strip_edges(),
@@ -886,7 +918,8 @@ func _on_confirmed() -> void:
 		"beat_ids": _selected_ids.duplicate(),
 		"notes": notes,
 		"locked": _preserved_locked,
-		"is_custom": not custom_title.is_empty()
+		"is_custom": not custom_title.is_empty(),
+		"entity_tags": entity_tags
 	}
 	slot_saved.emit(_coord_key, out_cell)
 	_coord_key = ""

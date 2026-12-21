@@ -4,6 +4,9 @@ extends Node
 
 ## Static prompt builder for Stage 1 beat pitching and Stage 2 causal story generation.
 class PromptBuilder:
+	## Entity registry helper preload for formatting structured entities in prompts.
+	const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
+
 	## Anti-slop and causality guidelines shared across all narrative generation prompts.
 	const ANTI_SLOP_RULES: String = (
 		"ANTI-SLOP & CRAFT RULES:\n"
@@ -182,6 +185,11 @@ class PromptBuilder:
 			str(lore.get("story_mission", ""))
 		)
 		_append_lore_section(lines, "TONE & CONSTRAINTS", str(lore.get("tone_constraints", "")))
+		_append_lore_section(
+			lines,
+			"REGISTERED ENTITIES",
+			EntityRegistryCls.format_entities_for_prompt(lore)
+		)
 
 		if not framework_id.is_empty() and framework_id.to_lower() != "none":
 			var fw_line: String = "MACRO FRAMEWORK: %s" % framework_id
@@ -249,6 +257,11 @@ class PromptBuilder:
 		_append_lore_section(lines, "ENEMIES & FACTIONS", str(bible.get("enemies", "")))
 		_append_lore_section(lines, "PROTAGONIST & MECHANICS", str(bible.get("protagonist", "")))
 		_append_lore_section(lines, "TONE & CONSTRAINTS", str(bible.get("tone_constraints", "")))
+		_append_lore_section(
+			lines,
+			"REGISTERED ENTITIES",
+			EntityRegistryCls.format_entities_for_prompt(bible)
+		)
 
 		lines.append("TARGET BEAT:")
 		lines.append(_format_beats_block([beat], lang))
@@ -365,6 +378,19 @@ class PromptBuilder:
 			var notes: String = str(row.get("notes", "")).strip_edges()
 			if not notes.is_empty():
 				row_line += " | Designer Note: %s" % notes
+			var ent_names_var: Variant = row.get("entity_names")
+			if ent_names_var is Array and not (ent_names_var as Array).is_empty():
+				var enames: Array[String] = []
+				for n_var: Variant in (ent_names_var as Array):
+					enames.append(str(n_var))
+				row_line += " | Entities: %s" % ", ".join(enames)
+			else:
+				var ent_slugs_var: Variant = row.get("entity_slugs")
+				if ent_slugs_var is Array and not (ent_slugs_var as Array).is_empty():
+					var eslugs: Array[String] = []
+					for s_var: Variant in (ent_slugs_var as Array):
+						eslugs.append("#%s" % str(s_var))
+					row_line += " | Entities: %s" % ", ".join(eslugs)
 			lines.append(row_line)
 		return "\n".join(lines)
 

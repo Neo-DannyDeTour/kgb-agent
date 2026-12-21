@@ -393,15 +393,22 @@ func _set_editor_enabled(has_beat: bool) -> void:
 	_prev_btn.disabled = _filtered_beats.size() <= 1
 	_next_btn.disabled = _filtered_beats.size() <= 1
 
-## Builds localized KGB beat tag summary string for the current cell.
+## Builds localized KGB beat and resolved entity tag summary string for the current cell.
 func _build_kgb_tags_text(beat: Dictionary) -> String:
+	var parts: Array[String] = []
 	var bids: Array[int] = _to_int_array(beat.get("beat_ids"))
-	if bids.is_empty():
-		return ""
-	var tags: Array[String] = []
-	for bid: int in bids:
-		tags.append("#%d %s" % [bid, DataStore.get_beat_title(bid, DataStore.language)])
-	return "KGB: " + "  •  ".join(tags)
+	if not bids.is_empty():
+		var tags: Array[String] = []
+		for bid: int in bids:
+			tags.append("#%d %s" % [bid, DataStore.get_beat_title(bid, DataStore.language)])
+		parts.append("KGB: " + "  •  ".join(tags))
+	var names_var: Variant = beat.get("entity_names")
+	if names_var is Array and not (names_var as Array).is_empty():
+		var enames: Array[String] = []
+		for n_var: Variant in (names_var as Array):
+			enames.append(str(n_var))
+		parts.append("Entities: " + "  •  ".join(enames))
+	return "   |   ".join(parts)
 
 ## Flushes pending edits and clears dirty flags for the active beat.
 func _flush_all_dirty() -> void:
