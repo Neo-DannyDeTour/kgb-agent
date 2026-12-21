@@ -41,6 +41,8 @@ var _changed_beats: Array[Dictionary] = []
 ## Currently selected beat diff entry (`{}` when viewing all changed beats).
 var _selected_beat_diff: Dictionary = {}
 
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
+
 ## Tab title label in the top toolbar.
 @onready var _title_label: Label = $RootVBox/ToolbarPanel/ToolbarVBox/ToolbarRow/TitleLabel
 
@@ -212,6 +214,10 @@ func _apply_localization() -> void:
 
 ## Rebuilds the timeline list newest-first, updates toolbar states, and refreshes inspector.
 func _refresh_timeline() -> void:
+	var focus_state: Dictionary = FocusLifecycleCls.capture_list_focus(_timeline_list)
+	for child: Node in _timeline_list.get_children():
+		child.queue_free()
+
 	var has_project: bool = not DataStore.active_project_id.is_empty()
 	var entries: Array[Dictionary] = []
 	if has_project:
@@ -261,6 +267,8 @@ func _rebuild_timeline_rows(entries: Array[Dictionary], current_index: int) -> v
 		)
 		_timeline_list.add_child(row)
 
+	FocusLifecycleCls.restore_list_focus(_timeline_list, focus_state, _get_toolbar_fallback())
+
 
 ## Builds one clickable timeline snapshot card with active and selected highlights.
 func _build_entry_row(
@@ -306,6 +314,7 @@ func _build_entry_row(
 	hit_btn.add_theme_stylebox_override(&"pressed", btn_press)
 	hit_btn.add_theme_stylebox_override(&"focus", btn_focus)
 	hit_btn.pressed.connect(_on_entry_clicked.bind(entry_index))
+	FocusLifecycleCls.tag_list_control(hit_btn, str(entry_index), "jump")
 	row_panel.add_child(hit_btn)
 
 	var margin: MarginContainer = MarginContainer.new()
@@ -525,6 +534,8 @@ func _on_redo_pressed() -> void:
 ## Opens the confirmation dialog before clearing older snapshots.
 func _on_clear_pressed() -> void:
 	UIFeedbackCls.popup_clamped(_clear_dialog)
+
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
 
 
 ## Clears older snapshots while preserving the current project state.

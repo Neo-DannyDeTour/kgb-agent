@@ -35,6 +35,7 @@ const SmokeAiRoutingChecksCls = preload("res://tests/smoke_ai_routing_checks.gd"
 const SmokeFwPromptChecksCls = preload("res://tests/smoke_framework_prompt_checks.gd")
 const SmokeValidatorChecksCls = preload("res://tests/smoke_validator_checks.gd")
 const SmokeCodeEditChecksCls = preload("res://tests/smoke_codeedit_checks.gd")
+const SmokeFocusLifecycleChecksCls = preload("res://tests/smoke_focus_lifecycle_checks.gd")
 const SmokeCraftLensChecksCls = preload("res://tests/smoke_craft_lens_checks.gd")
 const SmokeDiffLockChecksCls = preload("res://tests/smoke_diff_lock_checks.gd")
 
@@ -117,6 +118,7 @@ static func run_all(
 	SmokeCraftLensChecksCls._test_formalist_lenses_and_antislop(data_store, ai_backend, check_fn)
 	SmokeProppSchemaChecksCls._test_propp_schema_and_prompts_v22(data_store, ai_backend, check_fn)
 	SmokeIntegrityChecksCls._test_seq_lifecycle_v22(root, check_fn)
+	SmokeFocusLifecycleChecksCls._test_focus_lifecycle(root, check_fn)
 	SmokeCodeEditChecksCls._test_script_code_edit_v22(check_fn)
 	SmokeValidatorChecksCls._test_structural_validator(check_fn)
 	SmokeFwPromptChecksCls._test_framework_compiler_all_ten(ai_backend, check_fn)

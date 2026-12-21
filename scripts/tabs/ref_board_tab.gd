@@ -24,6 +24,8 @@ const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
 ## Shared WorkerThreadPool loader for async image decode and background file copies.
 const RefMediaLoaderCls = preload("res://scripts/ui/ref_media_loader.gd")
 
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
+
 ## Horizontal stride between chapter frames in All-Chapters Mega-Board mode.
 const MEGA_FRAME_STRIDE: float = 1400.0
 
@@ -242,16 +244,20 @@ func _connect_signals() -> void:
 	_chapter_opt.item_selected.connect(_on_chapter_selected)
 	ThemeBuilder.bind_option_tooltip(_chapter_opt)
 	_all_chapters_btn.toggled.connect(_on_all_chapters_toggled)
-	_add_images_btn.pressed.connect(
-		func() -> void: UIFeedbackCls.popup_clamped(_image_dialog)
+	_add_images_btn.pressed.connect(func() -> void:
+		FocusLifecycleCls.open_modal(
+			_image_dialog, _image_dialog.get_line_edit(), _add_images_btn
+		)
 	)
 	_fit_btn.pressed.connect(_on_fit_pressed)
 	_reset_zoom_btn.pressed.connect(_on_reset_zoom_pressed)
 	_filter_all_btn.pressed.connect(func() -> void: _set_media_filter("all"))
 	_filter_video_btn.pressed.connect(func() -> void: _set_media_filter("video"))
 	_filter_audio_btn.pressed.connect(func() -> void: _set_media_filter("audio"))
-	_add_media_btn.pressed.connect(
-		func() -> void: UIFeedbackCls.popup_clamped(_media_dialog)
+	_add_media_btn.pressed.connect(func() -> void:
+		FocusLifecycleCls.open_modal(
+			_media_dialog, _media_dialog.get_line_edit(), _add_media_btn
+		)
 	)
 	_image_dialog.files_selected.connect(_on_images_selected)
 	_media_dialog.files_selected.connect(_on_media_selected)

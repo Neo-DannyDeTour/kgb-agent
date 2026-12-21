@@ -26,6 +26,7 @@ const PacingBarCls = preload("res://scripts/ui/project_pacing_bar.gd")
 const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
 const TextEditFocusHelperCls = preload("res://scripts/ui/text_edit_focus_helper.gd")
 const ProppStudioHelperCls = preload("res://scripts/ui/propp_studio_helper.gd")
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
 
 var _project: Dictionary = {}
 var _active_stage: int = 0
@@ -271,6 +272,9 @@ func _switch_stage(stage_idx: int, auto_save: bool = true) -> void:
 		_assemble_and_fill_prompt(false)
 	if auto_save and not DataStore.active_project_id.is_empty():
 		_save_active_project(false, "")
+	if is_visible_in_tree():
+		var panes: Array[Control] = [_stage1_pane, _stage2_pane, _stage3_pane]
+		FocusLifecycleCls.focus_view(panes[_active_stage])
 func _apply_localization() -> void:
 	BeatSlotDialogCls.apply_studio_localization(self, _chapter_name_edit)
 	if _entity_registry_panel != null:
@@ -553,9 +557,9 @@ func _open_chapter_dialog(mode: String) -> void:
 	else:
 		_chapter_name_dialog.title = Loc.t("rename_chapter_title")
 		_chapter_name_edit.text = str(_get_active_chapter().get("title", ""))
-	UIFeedbackCls.popup_clamped(_chapter_name_dialog)
-	_chapter_name_edit.grab_focus()
-	_chapter_name_edit.select_all()
+	FocusLifecycleCls.open_modal(_chapter_name_dialog, _chapter_name_edit, _chapter_option)
+	_chapter_name_edit.select_all.call_deferred()
+
 ## Commits adding or renaming a chapter inside `_project`.
 func _on_chapter_name_confirmed() -> void:
 	var clean: String = _chapter_name_edit.text.strip_edges()
@@ -605,7 +609,9 @@ func _on_delete_chapter_pressed() -> void:
 	if ScreenplayModelCls.get_sorted_filled_coords(_get_active_chapter()).is_empty():
 		_on_delete_chapter_confirmed()
 	else:
-		UIFeedbackCls.popup_clamped(_delete_chapter_dialog)
+		FocusLifecycleCls.open_modal(
+			_delete_chapter_dialog, _delete_chapter_dialog.get_ok_button(), _chapter_option
+		)
 
 ## Removes the active chapter and switches cleanly to a neighbor chapter.
 func _on_delete_chapter_confirmed() -> void:

@@ -113,6 +113,8 @@ theme_override_constants/separation = 3
 
 [node name="TabProjectsBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox/NavRow"]
 layout_mode = 2
+focus_neighbor_left = NodePath("../TabSettingsBtn")
+focus_neighbor_right = NodePath("../TabStudioBtn")
 theme_override_font_sizes/font_size = 13
 theme_override_styles/normal = SubResource("StyleBoxFlat_nav_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_nav_hover")
@@ -124,6 +126,8 @@ text = "Projects"
 
 [node name="TabStudioBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox/NavRow"]
 layout_mode = 2
+focus_neighbor_left = NodePath("../TabProjectsBtn")
+focus_neighbor_right = NodePath("../TabScriptBtn")
 theme_override_font_sizes/font_size = 13
 theme_override_styles/normal = SubResource("StyleBoxFlat_nav_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_nav_hover")
@@ -134,6 +138,8 @@ text = "Beat Studio"
 
 [node name="TabScriptBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox/NavRow"]
 layout_mode = 2
+focus_neighbor_left = NodePath("../TabStudioBtn")
+focus_neighbor_right = NodePath("../TabRefBoardBtn")
 theme_override_font_sizes/font_size = 13
 theme_override_styles/normal = SubResource("StyleBoxFlat_nav_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_nav_hover")
@@ -144,6 +150,8 @@ text = "Script"
 
 [node name="TabRefBoardBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox/NavRow"]
 layout_mode = 2
+focus_neighbor_left = NodePath("../TabScriptBtn")
+focus_neighbor_right = NodePath("../TabBeatsBtn")
 theme_override_font_sizes/font_size = 13
 theme_override_styles/normal = SubResource("StyleBoxFlat_nav_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_nav_hover")
@@ -154,6 +162,8 @@ text = "Ref Board"
 
 [node name="TabBeatsBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox/NavRow"]
 layout_mode = 2
+focus_neighbor_left = NodePath("../TabRefBoardBtn")
+focus_neighbor_right = NodePath("../TabProppBtn")
 theme_override_font_sizes/font_size = 13
 theme_override_styles/normal = SubResource("StyleBoxFlat_nav_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_nav_hover")
@@ -164,6 +174,8 @@ text = "55 Beats"
 
 [node name="TabProppBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox/NavRow"]
 layout_mode = 2
+focus_neighbor_left = NodePath("../TabBeatsBtn")
+focus_neighbor_right = NodePath("../TabFrameworksBtn")
 theme_override_font_sizes/font_size = 13
 theme_override_styles/normal = SubResource("StyleBoxFlat_nav_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_nav_hover")
@@ -174,6 +186,8 @@ text = "Propp Lab"
 
 [node name="TabFrameworksBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox/NavRow"]
 layout_mode = 2
+focus_neighbor_left = NodePath("../TabProppBtn")
+focus_neighbor_right = NodePath("../TabHistoryBtn")
 theme_override_font_sizes/font_size = 13
 theme_override_styles/normal = SubResource("StyleBoxFlat_nav_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_nav_hover")
@@ -184,6 +198,8 @@ text = "Frameworks & Craft"
 
 [node name="TabHistoryBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox/NavRow"]
 layout_mode = 2
+focus_neighbor_left = NodePath("../TabFrameworksBtn")
+focus_neighbor_right = NodePath("../TabSettingsBtn")
 theme_override_font_sizes/font_size = 13
 theme_override_styles/normal = SubResource("StyleBoxFlat_nav_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_nav_hover")
@@ -194,6 +210,8 @@ text = "History"
 
 [node name="TabSettingsBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox/NavRow"]
 layout_mode = 2
+focus_neighbor_left = NodePath("../TabHistoryBtn")
+focus_neighbor_right = NodePath("../TabProjectsBtn")
 theme_override_font_sizes/font_size = 13
 theme_override_styles/normal = SubResource("StyleBoxFlat_nav_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_nav_hover")

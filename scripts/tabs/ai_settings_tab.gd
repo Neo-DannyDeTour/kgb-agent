@@ -23,6 +23,8 @@ const OLLAMA_INSTALL_CMD_MACOS: String = "brew install --cask ollama"
 const OLLAMA_INSTALL_CMD_WINDOWS: String = "winget install Ollama.Ollama"
 const OLLAMA_DOWNLOAD_URL: String = "https://ollama.com/download"
 
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
+
 ## Color used for successful connection or installed status readouts.
 const COLOR_OK: Color = Color(0.45, 0.88, 0.58, 1.0)
 
@@ -637,6 +639,7 @@ func _sync_provider_ui() -> void:
 
 ## Rebuilds the tiered narrative model catalog cards from `OllamaClient.NARRATIVE_CATALOG`.
 func _rebuild_narrative_catalog() -> void:
+	var focus_state: Dictionary = FocusLifecycleCls.capture_list_focus(_catalog_vbox)
 	for child: Node in _catalog_vbox.get_children():
 		child.queue_free()
 
@@ -685,8 +688,10 @@ func _rebuild_narrative_catalog() -> void:
 		else:
 			action_btn.text = Loc.t("pull_btn")
 			action_btn.pressed.connect(_on_pull_catalog_model.bind(model_name))
+		FocusLifecycleCls.tag_list_control(action_btn, model_name, "action")
 		row.add_child(action_btn)
 		_catalog_vbox.add_child(card)
+	FocusLifecycleCls.restore_list_focus(_catalog_vbox, focus_state, _refresh_btn)
 
 
 ## Refreshes installed Ollama model dropdown from `_installed_models`.
@@ -1090,7 +1095,9 @@ func _on_export_dir_submitted(new_dir: String) -> void:
 ## Opens directory picker dialog seeded to the current `.md` export folder.
 func _on_browse_export_dir_pressed() -> void:
 	_export_dir_dialog.current_dir = DataStore.md_export_dir
-	UIFeedbackCls.popup_clamped(_export_dir_dialog)
+	FocusLifecycleCls.open_modal(
+		_export_dir_dialog, _export_dir_dialog.get_line_edit(), _browse_export_dir_btn
+	)
 
 
 ## Updates and saves `.md` export folder when user picks a directory.

@@ -30,6 +30,9 @@ const FountainHighlighterCls = preload("res://scripts/ui/fountain_syntax_highlig
 const FountainAutocompleteCls = preload("res://scripts/ui/fountain_autocomplete_provider.gd")
 const FountainSmartFormatCls = preload("res://scripts/ui/fountain_smart_format.gd")
 
+## Shared focus lifecycle helper preload for modal focus management.
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
+
 ## Method name on [AIBackend] used to stream a drafted Fountain scene for a beat.
 const METHOD_AI_DRAFT: StringName = &"draft_screenplay_beat"
 const _OL_PATH: String = "RootVBox/MainSplit/OutlinePanel/OutlineVBox/"
@@ -806,7 +809,7 @@ func _on_title_page_pressed() -> void:
 	_tp_credit_edit.text = str(tp.get("credit", "Written by"))
 	_tp_author_edit.text = str(tp.get("author", ""))
 	_tp_date_edit.text = str(tp.get("draft_date", ""))
-	UIFeedbackCls.popup_clamped(_tp_dialog)
+	FocusLifecycleCls.open_modal(_tp_dialog, _tp_title_edit, _title_page_btn)
 
 ## Saves title page fields into `_project["script"]["title_page"]` with a history snapshot.
 func _on_title_page_confirmed() -> void:
@@ -854,12 +857,9 @@ func _commit_credit_bar() -> void:
 func _on_renumber_pressed() -> void:
 	if _project.is_empty():
 		return
-	UIFeedbackCls.popup_clamped(_renumber_dialog)
-
-## Applies the saved Script Editor font size override independently of global UI scale.
-func _apply_editor_font_size(_scale_factor: float = 1.0) -> void:
-	var sz: int = clampi(DataStore.editor_font_size, 12, 24)
-	_script_edit.add_theme_font_size_override(&"font_size", sz)
+	FocusLifecycleCls.open_modal(
+		_renumber_dialog, _renumber_dialog.get_ok_button(), _renumber_btn
+	)
 
 ## Renumbers SEQ codes cleanly for the scoped (or current beat's) chapter.
 func _on_renumber_confirmed() -> void:
