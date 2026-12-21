@@ -280,6 +280,14 @@ size = Vector2i(380, 120)
 
 [node name="ImportProjectDialog" type="FileDialog" parent="."]
 title = "Import Project JSON"
+
+[node name="ImportFileDialog" type="FileDialog" parent="."]
+title = "Import Project (.kgb.zip, .fountain, .md)"
+initial_position = 2
+size = Vector2i(720, 480)
+file_mode = 0
+access = 2
+use_native_dialog = true
 initial_position = 2
 size = Vector2i(720, 480)
 ok_button_text = "Import"
@@ -295,3 +303,17 @@ ok_button_text = "Save"
 file_mode = 4
 access = 2
 use_native_dialog = true
+
+[node name="ImportPreviewDialog" type="ConfirmationDialog" parent="."]
+title = "Import Preview"
+initial_position = 2
+size = Vector2i(480, 280)
+ok_button_text = "Import & Open"
+
+[node name="PreviewText" type="RichTextLabel" parent="ImportPreviewDialog"]
+offset_left = 8.0
+offset_top = 8.0
+offset_right = 472.0
+offset_bottom = 231.0
+focus_mode = 2
+selection_enabled = true

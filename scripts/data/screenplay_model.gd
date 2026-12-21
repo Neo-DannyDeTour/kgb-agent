@@ -626,6 +626,237 @@ static func export_project_printable_html(
 	return "\n".join(parts)
 
 
+## Parses Fountain screenplay body text into structured dialogue, action, and heading blocks.
+static func parse_fountain_blocks(fountain_text: String) -> Array[Dictionary]:
+	var lines: PackedStringArray = fountain_text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+	var blocks: Array[Dictionary] = []
+	var prev_blank: bool = true
+	var in_dialogue: bool = false
+	var current_char: String = ""
+	var current_paren: String = ""
+	for raw_line: String in lines:
+		var trimmed: String = raw_line.strip_edges()
+		if trimmed.is_empty():
+			in_dialogue = false
+			current_char = ""
+			current_paren = ""
+			prev_blank = true
+			continue
+		if trimmed.to_upper().begins_with("SEQ."):
+			in_dialogue = false
+			current_char = ""
+			current_paren = ""
+			blocks.append(_make_block("seq_heading", "", "", "", trimmed))
+		elif _is_scene_heading(trimmed):
+			in_dialogue = false
+			current_char = ""
+			current_paren = ""
+			blocks.append(_make_block("scene_heading", "", "", "", trimmed))
+		elif _is_transition(trimmed):
+			in_dialogue = false
+			current_char = ""
+			current_paren = ""
+			blocks.append(_make_block("transition", "", "", "", trimmed))
+		elif trimmed.begins_with("=") or (trimmed.begins_with("[[") and trimmed.ends_with("]]")):
+			blocks.append(_make_block("note", "", "", "", trimmed))
+		elif _is_character_cue(trimmed, prev_blank):
+			in_dialogue = true
+			current_char = trimmed.trim_prefix("@").trim_suffix("^").strip_edges()
+			current_paren = ""
+		elif in_dialogue and trimmed.begins_with("(") and trimmed.ends_with(")"):
+			current_paren = trimmed if current_paren.is_empty() else current_paren + " " + trimmed
+		elif in_dialogue:
+			blocks.append(_make_block("dialogue", current_char, current_paren, trimmed, trimmed))
+			current_paren = ""
+		else:
+			blocks.append(_make_block("action", "", "", "", trimmed))
+		prev_blank = false
+	return blocks
+
+
+## Builds a structured dictionary containing bible, chapters, beats, and parsed dialogue blocks.
+static func export_project_json_dict(
+	project: Dictionary,
+	chapter_filter_id: String = "",
+	lang: String = "en"
+) -> Dictionary:
+	var bible_var: Variant = project.get("bible")
+	var bible: Dictionary = (
+		(bible_var as Dictionary).duplicate(true) if bible_var is Dictionary else {}
+	)
+	var tp: Dictionary = _get_title_page(project).duplicate(true)
+	var beat_scripts: Dictionary = _get_beat_scripts(project)
+	var beats_raw: Array[Dictionary] = collect_project_beats(project, chapter_filter_id)
+	var chapters_out: Array[Dictionary] = _collect_export_chapters(project, chapter_filter_id)
+	var beats_out: Array[Dictionary] = []
+	for beat: Dictionary in beats_raw:
+		var ch_id: String = str(beat.get("chapter_id", ""))
+		var beat_uid: String = str(beat.get("beat_uid", ""))
+		var bids: Array[int] = _to_int_array(beat.get("beat_ids"))
+		var heading: String = format_beat_heading(
+			str(beat.get("seq_code", "")), str(beat.get("custom_title", "")), bids, lang
+		)
+		var skey: String = "%s::%s" % [ch_id, beat_uid]
+		var script_body: String = _get_beat_script_text(beat_scripts, skey)
+		var notes: String = str(beat.get("notes", "")).strip_edges()
+		var unified_body: String = script_body if not script_body.is_empty() else notes
+		var blocks: Array[Dictionary] = parse_fountain_blocks(unified_body)
+		var dialogue: Array[Dictionary] = []
+		for blk: Dictionary in blocks:
+			if str(blk.get("type", "")) == "dialogue":
+				dialogue.append({
+					"character": str(blk.get("character", "")),
+					"parenthetical": str(blk.get("parenthetical", "")),
+					"line": str(blk.get("line", ""))
+				})
+		beats_out.append({
+			"chapter_id": ch_id,
+			"chapter_num": int(beat.get("chapter_num", 1)),
+			"chapter_title": str(beat.get("chapter_title", "")),
+			"act": int(beat.get("act", 0)) + 1,
+			"row": int(beat.get("row", 0)) + 1,
+			"col": int(beat.get("col", 0)) + 1,
+			"coord": str(beat.get("coord", "")),
+			"beat_uid": beat_uid,
+			"seq_code": str(beat.get("seq_code", "")),
+			"custom_title": str(beat.get("custom_title", "")),
+			"heading": heading,
+			"beat_ids": bids,
+			"notes": notes,
+			"script": unified_body,
+			"blocks": blocks,
+			"dialogue": dialogue
+		})
+	return {
+		"export_format": "kgb_screenplay_json",
+		"export_version": 1,
+		"schema_version": int(project.get("schema_version", 2)),
+		"project_id": str(project.get("id", "")),
+		"title": str(project.get("title", "Untitled")),
+		"premise": str(project.get("premise", "")),
+		"title_page": tp,
+		"bible": bible,
+		"chapters": chapters_out,
+		"beats": beats_out
+	}
+
+
+## Exports structured narrative and dialogue data as formatted JSON text.
+static func export_project_json(
+	project: Dictionary,
+	chapter_filter_id: String = "",
+	lang: String = "en"
+) -> String:
+	var payload: Dictionary = export_project_json_dict(project, chapter_filter_id, lang)
+	return JSON.stringify(payload, "\t") + "\n"
+
+
+## Exports ordered beats and parsed Fountain dialogue/action blocks as RFC 4180 CSV text.
+static func export_project_csv(
+	project: Dictionary,
+	chapter_filter_id: String = "",
+	lang: String = "en"
+) -> String:
+	var rows: Array[String] = [
+		"seq_code,beat_uid,chapter,chapter_num,act,beat_ids,block_type,character,parenthetical,text"
+	]
+	var beat_scripts: Dictionary = _get_beat_scripts(project)
+	var beats: Array[Dictionary] = collect_project_beats(project, chapter_filter_id)
+	for beat: Dictionary in beats:
+		var ch_id: String = str(beat.get("chapter_id", ""))
+		var beat_uid: String = str(beat.get("beat_uid", ""))
+		var seq_code: String = str(beat.get("seq_code", ""))
+		var ch_title: String = str(beat.get("chapter_title", ""))
+		var ch_num: String = str(int(beat.get("chapter_num", 1)))
+		var act_num: String = str(int(beat.get("act", 0)) + 1)
+		var bids: Array[int] = _to_int_array(beat.get("beat_ids"))
+		var bid_strs: PackedStringArray = PackedStringArray()
+		for bid: int in bids:
+			bid_strs.append(str(bid))
+		var bid_cell: String = ";".join(bid_strs)
+		var skey: String = "%s::%s" % [ch_id, beat_uid]
+		var script_body: String = _get_beat_script_text(beat_scripts, skey)
+		var notes: String = str(beat.get("notes", "")).strip_edges()
+		var unified_body: String = script_body if not script_body.is_empty() else notes
+		var blocks: Array[Dictionary] = parse_fountain_blocks(unified_body)
+		if blocks.is_empty():
+			var heading: String = format_beat_heading(
+				seq_code, str(beat.get("custom_title", "")), bids, lang
+			)
+			rows.append(_format_csv_row([
+				seq_code, beat_uid, ch_title, ch_num, act_num, bid_cell, "beat", "", "", heading
+			]))
+			continue
+		for blk: Dictionary in blocks:
+			rows.append(_format_csv_row([
+				seq_code, beat_uid, ch_title, ch_num, act_num, bid_cell,
+				str(blk.get("type", "action")), str(blk.get("character", "")),
+				str(blk.get("parenthetical", "")), str(blk.get("text", ""))
+			]))
+	return "\r\n".join(rows) + "\r\n"
+
+
+## Creates a single parsed Fountain block dictionary.
+static func _make_block(
+	block_type: String,
+	character: String,
+	parenthetical: String,
+	line: String,
+	text: String
+) -> Dictionary:
+	return {
+		"type": block_type,
+		"character": character,
+		"parenthetical": parenthetical,
+		"line": line,
+		"text": text
+	}
+
+
+## Collects normalized chapter metadata summaries for structured JSON export.
+static func _collect_export_chapters(
+	project: Dictionary,
+	chapter_filter_id: String
+) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var chapters_var: Variant = project.get("chapters")
+	if not (chapters_var is Array):
+		return out
+	var chapters: Array = chapters_var
+	for ch_var: Variant in chapters:
+		if not (ch_var is Dictionary):
+			continue
+		var ch: Dictionary = ch_var
+		var ch_id: String = str(ch.get("id", ""))
+		if not chapter_filter_id.is_empty() and ch_id != chapter_filter_id:
+			continue
+		out.append({
+			"id": ch_id,
+			"chapter_num": maxi(1, int(ch.get("chapter_num", 1))),
+			"title": str(ch.get("title", "Chapter")),
+			"mission": str(ch.get("mission", "")),
+			"framework_id": str(ch.get("framework_id", "none")),
+			"subtype": str(ch.get("subtype", "")),
+			"beat_count": get_sorted_filled_coords(ch).size()
+		})
+	return out
+
+
+## Formats an array of CSV fields into one RFC 4180 escaped row.
+static func _format_csv_row(fields: Array[String]) -> String:
+	var escaped: PackedStringArray = PackedStringArray()
+	for f: String in fields:
+		escaped.append(_csv_escape(f))
+	return ",".join(escaped)
+
+
+## Escapes a single CSV field according to RFC 4180.
+static func _csv_escape(value: String) -> String:
+	if value.contains(",") or value.contains("\"") or value.contains("\n") or value.contains("\r"):
+		return "\"%s\"" % value.replace("\"", "\"\"")
+	return value
+
+
 ## Returns the cells dictionary from a chapter dict (or empty dict).
 static func _get_chapter_cells(chapter: Dictionary) -> Dictionary:
 	var mat_var: Variant = chapter.get("matrix")

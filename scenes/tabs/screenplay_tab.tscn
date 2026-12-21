@@ -72,9 +72,17 @@ text = "Export .fountain"
 layout_mode = 2
 text = "Export .md"
 
+[node name="ExportJsonBtn" type="Button" parent="RootVBox/TopBar/TopRow"]
+layout_mode = 2
+text = "Export JSON"
+
+[node name="ExportCsvBtn" type="Button" parent="RootVBox/TopBar/TopRow"]
+layout_mode = 2
+text = "Export CSV"
+
 [node name="ExportHtmlBtn" type="Button" parent="RootVBox/TopBar/TopRow"]
 layout_mode = 2
-text = "Export HTML/PDF"
+text = "Print / Save as PDF (HTML)"
 
 [node name="ExportEngineBtn" type="MenuButton" parent="RootVBox/TopBar/TopRow"]
 layout_mode = 2

@@ -15,10 +15,9 @@ class Tools:
 			var second_id: int = _pick_unique_beat_id(beat_ids) if randf() * 100.0 <= clamped_merge else 0
 			if second_id > 0:
 				beat_ids.append(second_id)
-			var third_id: int = (
-				_pick_unique_beat_id(beat_ids)
-				if second_id > 0 and randf() * 100.0 <= clamped_merge * 0.45 else 0
-			)
+			var third_id: int = _pick_unique_beat_id(beat_ids) if (
+				second_id > 0 and randf() * 100.0 <= clamped_merge * 0.45
+			) else 0
 			if third_id > 0:
 				beat_ids.append(third_id)
 			sequence.append({
@@ -167,6 +166,8 @@ class Tools:
 
 const ProppParserCls = preload("res://scripts/ui/propp_formula_parser.gd")
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
+const ProjectBundleCls = preload("res://scripts/data/project_bundle.gd")
+const ScriptImporterCls = preload("res://scripts/data/script_importer.gd")
 const HistoryManagerCls = preload("res://scripts/data/history_manager.gd")
 const ApiKeyStoreCls = preload("res://scripts/data/api_key_store.gd")
 const DataPathHelperCls = preload("res://scripts/data/data_path_helper.gd")
@@ -497,7 +498,6 @@ func save_session(session_name: String, payload: Dictionary) -> String:
 	data_to_save["session_name"] = safe_name
 	data_to_save["saved_at"] = Time.get_datetime_string_from_system()
 	return file_path if _write_json_file(file_path, data_to_save) == OK else ""
-
 ## Loads a saved Beat Studio session from `user://sessions/`.
 func load_session(session_name: String) -> Dictionary:
 	var safe: String = _sanitize_filename(session_name.strip_edges().trim_suffix(".json"))
@@ -506,6 +506,9 @@ func load_session(session_name: String) -> Dictionary:
 ## Returns sorted list of saved session names (without `.json` extension).
 func list_sessions() -> Array[String]:
 	return _list_json_basenames(SESSIONS_DIR)
+## Exports Markdown text into `md_export_dir` (or explicit path) and returns full saved path.
+func export_markdown(filename: String, content: String) -> String:
+	return export_text_file(filename, "md", content)
 
 ## Creates a new schema v2 game project under `user://projects/` and emits `project_created`.
 func create_project(
@@ -582,11 +585,12 @@ func list_projects() -> Array[Dictionary]:
 	)
 	return projects
 
-## Duplicates an existing project with a new ID and `" (Copy)"` title suffix.
+## Duplicates an existing project (including its Ref Board media) with a new ID.
 func duplicate_project(project_id: String) -> Dictionary:
 	var src: Dictionary = load_project(project_id)
 	if src.is_empty():
 		return {}
+	var src_id: String = _sanitize_filename(str(src.get("id", project_id)))
 	var dup: Dictionary = src.duplicate(true)
 	var new_title: String = "%s (Copy)" % str(src.get("title", "Project")).strip_edges()
 	var new_id: String = _make_unique_project_id(new_title)
@@ -596,7 +600,10 @@ func duplicate_project(project_id: String) -> Dictionary:
 	dup["created_at"] = now_str
 	dup["updated_at"] = now_str
 	dup["updated_ts"] = Time.get_unix_time_from_system()
+	ProjectBundleCls.copy_project_media_dir(src_id, new_id, PROJECT_MEDIA_DIR)
+	ProjectBundleCls.rewrite_project_media_paths(dup, src_id, new_id, PROJECT_MEDIA_DIR)
 	if _write_json_file(_get_project_path(new_id), dup) != OK:
+		ProjectBundleCls.delete_project_media_dir(new_id, PROJECT_MEDIA_DIR)
 		return {}
 	Events.project_created.emit(new_id)
 	return dup
@@ -640,6 +647,7 @@ func delete_project(project_id: String) -> bool:
 		removed = (DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) == OK)
 	history.flush()
 	history.delete_for_project(safe_id)
+	ProjectBundleCls.delete_project_media_dir(safe_id, PROJECT_MEDIA_DIR)
 	if active_project_id == safe_id:
 		active_project_id = ""
 		save_settings()
@@ -648,6 +656,28 @@ func delete_project(project_id: String) -> bool:
 	if removed:
 		Events.project_deleted.emit(safe_id)
 	return removed
+## Exports `project_id` and its local Ref Board media as a `.kgb.zip` bundle into `md_export_dir`.
+func export_project_bundle(project_id: String) -> Dictionary:
+	var proj: Dictionary = load_project(project_id)
+	if proj.is_empty():
+		return {"ok": false, "path": "", "media_count": 0, "error": "Project not found"}
+	var dir_s: String = md_export_dir.strip_edges()
+	return ProjectBundleCls.export_project_to_dir(
+		proj, Tools.get_default_md_export_dir() if dir_s.is_empty() else dir_s
+	)
+## Imports a `.kgb.zip`, `.fountain`, or `.md` file as a new project with a collision-safe ID.
+func import_project_file(file_path: String) -> Dictionary:
+	var res: Dictionary = ProjectBundleCls.import_project_source(
+		file_path, PROJECT_MEDIA_DIR, Callable(self, &"_make_unique_project_id"), ScriptImporterCls
+	)
+	if not bool(res.get("ok", false)):
+		return res
+	var new_id: String = str(res.get("project_id", ""))
+	if _write_json_file(_get_project_path(new_id), res["project"]) != OK:
+		ProjectBundleCls.delete_project_media_dir(new_id, PROJECT_MEDIA_DIR)
+		return {"ok": false, "error": "Failed to save imported project"}
+	Events.project_created.emit(new_id)
+	return res
 
 ## Sets active project ID, loads its history, persists settings, and emits `project_opened`.
 func set_active_project(project_id: String) -> void:
@@ -1039,7 +1069,6 @@ func _ensure_user_dirs() -> void:
 		BREAKDOWNS_DIR, CUSTOM_CLIPS_DIR, VIDEOS_DIR, DATASETS_DIR, EXPORTS_DIR
 	]:
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(d))
-
 ## Idempotently migrates legacy `user://sessions/*.json` into `user://projects/legacy_*.json`.
 func _migrate_legacy_sessions_to_projects() -> void:
 	for sess_name: String in list_sessions():

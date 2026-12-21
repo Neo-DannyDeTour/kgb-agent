@@ -39,6 +39,7 @@ const SmokeFocusLifecycleChecksCls = preload("res://tests/smoke_focus_lifecycle_
 const SmokeShortcutsChecksCls = preload("res://tests/smoke_shortcuts_checks.gd")
 const SmokeWidgetFocusChecksCls = preload("res://tests/smoke_widget_focus_checks.gd")
 const SmokeExportersChecksCls = preload("res://tests/smoke_exporters_checks.gd")
+const SmokeBundleChecksCls = preload("res://tests/smoke_bundle_checks.gd")
 const SmokeCraftLensChecksCls = preload("res://tests/smoke_craft_lens_checks.gd")
 const SmokeDiffLockChecksCls = preload("res://tests/smoke_diff_lock_checks.gd")
 
@@ -122,6 +123,7 @@ static func run_all(
 	SmokeCraftLensChecksCls._test_formalist_lenses_and_antislop(data_store, ai_backend, check_fn)
 	SmokeProppSchemaChecksCls._test_propp_schema_and_prompts_v22(data_store, ai_backend, check_fn)
 	SmokeIntegrityChecksCls._test_seq_lifecycle_v22(root, check_fn)
+	SmokeBundleChecksCls._test_bundles_import_and_structured_exports(data_store, check_fn)
 	SmokeExportersChecksCls._test_narrative_exporters_v22(check_fn)
 	SmokeWidgetFocusChecksCls._test_keyboard_focus_controls(root, check_fn)
 	SmokeShortcutsChecksCls._test_shortcuts_v22(root, check_fn)

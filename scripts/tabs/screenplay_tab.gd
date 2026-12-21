@@ -115,6 +115,8 @@ var _diag_panel: DiagnosticsPanelCls = null
 @onready var _history_undo_btn: Button = $RootVBox/TopBar/TopRow/HistoryUndoBtn
 @onready var _exp_fountain_btn: Button = $RootVBox/TopBar/TopRow/ExportFountainBtn
 @onready var _exp_md_btn: Button = $RootVBox/TopBar/TopRow/ExportMdBtn
+@onready var _exp_json_btn: Button = $RootVBox/TopBar/TopRow/ExportJsonBtn
+@onready var _exp_csv_btn: Button = $RootVBox/TopBar/TopRow/ExportCsvBtn
 @onready var _exp_html_btn: Button = $RootVBox/TopBar/TopRow/ExportHtmlBtn
 @onready var _exp_engine_btn: MenuButton = $RootVBox/TopBar/TopRow/ExportEngineBtn
 @onready var _credit_lbl: Label = $RootVBox/CreditBar/CreditLbl
@@ -248,6 +250,10 @@ func _verify_invariants() -> void:
 	assert(_exp_html_btn != null and _exp_engine_btn != null and _search_edit != null)
 	assert(_beat_list != null and _prev_btn != null and _next_btn != null and _empty_hint != null)
 	assert(_seq_edit != null and _title_edit != null and _coord_badge != null)
+
+	assert(_exp_json_btn != null and _exp_csv_btn != null and _exp_html_btn != null)
+	assert(_search_edit != null and _beat_list != null and _prev_btn != null and _next_btn != null)
+	assert(_empty_hint != null and _seq_edit != null and _title_edit != null and _coord_badge != null)
 	assert(_jump_btn != null and _tags_badge != null and _credit_edit != null)
 	assert(_author_edit != null and _credit_lbl != null and _author_lbl != null)
 	assert(_ai_draft_btn != null and _script_edit != null and _status_lbl != null)
@@ -266,6 +272,8 @@ func _connect_ui_signals() -> void:
 	visibility_changed.connect(_on_visibility_changed)
 	_exp_fountain_btn.pressed.connect(func() -> void: _export_script("fountain"))
 	_exp_md_btn.pressed.connect(func() -> void: _export_script("md"))
+	_exp_json_btn.pressed.connect(func() -> void: _export_script("json"))
+	_exp_csv_btn.pressed.connect(func() -> void: _export_script("csv"))
 	_exp_html_btn.pressed.connect(func() -> void: _export_script("html"))
 	_exp_engine_btn.get_popup().id_pressed.connect(_on_export_engine_selected)
 	_search_edit.text_changed.connect(_on_search_changed)
@@ -336,6 +344,8 @@ func _apply_localization() -> void:
 	_history_undo_btn.tooltip_text = Loc.t("history_undo_action_tip")
 	_exp_fountain_btn.text = Loc.t("script_export_fountain")
 	_exp_md_btn.text = Loc.t("script_export_md")
+	_exp_json_btn.text = Loc.t("script_export_json")
+	_exp_csv_btn.text = Loc.t("script_export_csv")
 	_exp_html_btn.text = Loc.t("script_export_html")
 	_exp_engine_btn.text = Loc.t("script_export_engine")
 	NarrativeExporterCls.populate_export_popup(_exp_engine_btn.get_popup(), DataStore.language)
@@ -752,6 +762,8 @@ func _strip_fountain_markers(line: String) -> String:
 	return text
 
 ## Exports the current scoped project as screenplay or game-engine narrative format.
+
+## Exports the current scoped project as `.fountain`, `.md`, `.json`, `.csv`, or `.html`.
 func _export_script(fmt: String) -> void:
 	if _project.is_empty():
 		return
@@ -822,6 +834,28 @@ func _on_export_file_selected(path: String) -> void:
 func _on_export_dialog_canceled() -> void:
 	_pending_export_ext = ""
 	_pending_export_content = ""
+
+				stem += "_" + str((ch_var as Dictionary).get("title", "chapter"))
+	var content: String = ""
+	var ext: String = fmt if fmt in ["fountain", "md", "json", "csv"] else "html"
+	var l: String = DataStore.language
+	if ext == "fountain":
+		content = ScreenplayModelCls.export_project_fountain(_project, _scope_chapter_id, l)
+	elif ext == "md":
+		content = ScreenplayModelCls.export_project_markdown(_project, _scope_chapter_id, l)
+	elif ext == "json":
+		content = ScreenplayModelCls.export_project_json(_project, _scope_chapter_id, l)
+	elif ext == "csv":
+		content = ScreenplayModelCls.export_project_csv(_project, _scope_chapter_id, l)
+	else:
+		content = ScreenplayModelCls.export_project_printable_html(_project, _scope_chapter_id, l)
+	var saved_path: String = DataStore.export_text_file(stem, ext, content)
+	if saved_path.is_empty():
+		_set_status(Loc.t("status_export_failed") % (".%s" % ext), true)
+	else:
+		_set_status(Loc.t("status_exported_file") % saved_path, false)
+		if ext == "html":
+			OS.shell_open(ProjectSettings.globalize_path(saved_path))
 
 ## Steps selection backward or forward in the filtered navigator list.
 func _step_beat(delta: int) -> void:
