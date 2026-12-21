@@ -80,8 +80,8 @@ const STRINGS: Dictionary = {
 		"ru": "Экспорт 1-стр. GDD"
 	},
 	"no_projects_hint": {
-		"en": "No projects yet. Create a new project above to begin.",
-		"ru": "Проектов пока нет. Создайте новый проект выше."
+		"en": "No projects yet. Create a new project on the left to begin.",
+		"ru": "Проектов пока нет. Создайте новый проект слева, чтобы начать."
 	},
 	"confirm_delete_project": {
 		"en": "Delete this project? This cannot be undone.",

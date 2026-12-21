@@ -16,6 +16,12 @@ const BeatMatrixOpsCls = preload("res://scripts/ui/beat_matrix_ops.gd")
 ## Propp formula parser preload.
 const ProppFormulaParserCls = preload("res://scripts/ui/propp_formula_parser.gd")
 
+## Starter project & OS locale detection helper preload.
+const StarterProjectLoaderCls = preload("res://scripts/data/starter_project_loader.gd")
+
+## Localization helper preload.
+const LocCls = preload("res://scripts/ui/loc.gd")
+
 ## Expected built-in video breakdown IDs in v2.1.
 const EXPECTED_BREAKDOWNS: Array[String] = [
 	"hl2_ep2", "hl2_ep1", "hl2", "hl2_lost_coast",
@@ -67,6 +73,7 @@ static func run_all(
 	_test_all_breakdowns_v21(data_store, check_fn)
 	_test_gemini_and_tabs_v21(check_fn)
 	_test_scene_invariants_v21(root, check_fn)
+	_test_onboarding_and_autosave(root, data_store, check_fn)
 
 
 ## Verifies V1->V2 migration of an in-memory Bella Tunnel Vision project dict.
@@ -678,3 +685,84 @@ static func _test_scene_invariants_v21(root: Node, check_fn: Callable) -> void:
 		sc.free()
 	else:
 		check_fn.call(false, "screenplay_tab.tscn failed to load")
+
+
+## Verifies OS locale mapping, bilingual starter project, ProjectsTab presets, and BeatStudio draft.
+static func _test_onboarding_and_autosave(
+	root: Node,
+	data_store: Node,
+	check_fn: Callable
+) -> void:
+	check_fn.call(
+		StarterProjectLoaderCls.detect_locale_language("ru_RU") == "ru"
+		and StarterProjectLoaderCls.detect_locale_language("ru") == "ru"
+		and StarterProjectLoaderCls.detect_locale_language("en_US") == "en"
+		and StarterProjectLoaderCls.detect_locale_language("de_DE") == "en",
+		"StarterProjectLoader maps ru* locales to 'ru' and others to 'en'"
+	)
+	var en_starter: Dictionary = StarterProjectLoaderCls.build_starter_project("en")
+	var ru_starter: Dictionary = StarterProjectLoaderCls.build_starter_project("ru")
+	var en_bible_v: Variant = en_starter.get("bible")
+	var en_bible: Dictionary = en_bible_v if en_bible_v is Dictionary else {}
+	var en_scr_v: Variant = en_starter.get("script")
+	var en_scr: Dictionary = en_scr_v if en_scr_v is Dictionary else {}
+	var en_bs_v: Variant = en_scr.get("beat_scripts")
+	var en_bs: Dictionary = en_bs_v if en_bs_v is Dictionary else {}
+	check_fn.call(
+		not en_starter.is_empty() and not ru_starter.is_empty()
+		and str(en_starter.get("title", "")) != str(ru_starter.get("title", ""))
+		and ProjectSchemaCls.count_total_beats(en_starter) >= 6
+		and not str(en_bible.get("world", "")).is_empty()
+		and en_bs.size() >= 6,
+		"Bilingual starter_project.json builds valid EN/RU V2 projects with beats and scripts"
+	)
+	var hint_en: String = LocCls.t("no_projects_hint", "en")
+	var hint_ru: String = LocCls.t("no_projects_hint", "ru")
+	check_fn.call(
+		hint_en.to_lower().contains("left") and not hint_en.to_lower().contains("above")
+		and hint_ru.to_lower().contains("слева") and not hint_ru.to_lower().contains("выше"),
+		"Loc.t('no_projects_hint') matches side-by-side layout in EN and RU"
+	)
+
+	var proj_res: Resource = ResourceLoader.load("res://scenes/tabs/projects_tab.tscn")
+	if proj_res is PackedScene:
+		var pt: Node = (proj_res as PackedScene).instantiate()
+		root.add_child(pt)
+		var dims: Control = pt.find_child("DimsGrid", true, false) as Control
+		var preset_opt: OptionButton = pt.find_child("StructurePresetOption", true, false) as OptionButton
+		var qs_panel: Control = pt.find_child("QuickStartPanel", true, false) as Control
+		var acts_spin: SpinBox = pt.find_child("ActsSpin", true, false) as SpinBox
+		check_fn.call(
+			dims != null and not dims.visible and preset_opt != null and preset_opt.item_count >= 4
+			and qs_panel != null,
+			"ProjectsTab hides DimsGrid by default and exposes presets + QuickStartPanel"
+		)
+		if preset_opt != null and acts_spin != null:
+			preset_opt.select(0)
+			pt.call(&"_on_preset_selected", 0)
+			check_fn.call(int(acts_spin.value) == 1, "Short Slice preset sets ActsSpin == 1")
+			var custom_idx: int = preset_opt.item_count - 1
+			preset_opt.select(custom_idx)
+			pt.call(&"_on_preset_selected", custom_idx)
+			check_fn.call(dims != null and dims.visible, "Custom preset expands DimsGrid")
+		root.remove_child(pt)
+		pt.free()
+
+	var prev_active: String = str(data_store.get(&"active_project_id"))
+	data_store.call(&"set_active_project", "")
+	var bs_res: Resource = ResourceLoader.load("res://scenes/tabs/beat_studio_tab.tscn")
+	if bs_res is PackedScene:
+		var bs: Node = (bs_res as PackedScene).instantiate()
+		root.add_child(bs)
+		bs.call(&"_append_rolled_to_bank", 2, false)
+		var draft_id: String = str(data_store.get(&"active_project_id"))
+		check_fn.call(
+			not draft_id.is_empty()
+			and not (data_store.call(&"load_project", draft_id) as Dictionary).is_empty(),
+			"BeatStudioTab auto-creates and activates persisted draft project on first edit"
+		)
+		if not draft_id.is_empty():
+			data_store.call(&"delete_project", draft_id)
+		root.remove_child(bs)
+		bs.free()
+	data_store.call(&"set_active_project", prev_active)
