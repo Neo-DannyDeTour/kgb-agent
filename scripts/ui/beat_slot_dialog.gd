@@ -11,6 +11,9 @@ const BeatMatrixOpsCls = preload("res://scripts/ui/beat_matrix_ops.gd")
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 
+## Shared immutable StyleBoxFlat for Stage 1 Act header panels.
+static var _act_header_box: StyleBoxFlat = null
+
 ## Coordinate key currently open for editing (`a{act}_r{row}_c{col}`).
 var _coord_key: String = ""
 
@@ -264,21 +267,34 @@ static func delete_active_chapter(project: Dictionary) -> Dictionary:
 	return {"ok": true, "deleted_title": del_title, "next_id": next_id}
 
 
-## Rebuilds Stage 1 Act columns and [BeatMatrixCell] widgets, returning `{placed, has_bt}`.
+## Returns the shared immutable StyleBoxFlat for Stage 1 Act header panels.
+static func _get_act_header_box() -> StyleBoxFlat:
+	if _act_header_box == null:
+		_act_header_box = ThemeBuilder.make_flat_box(
+			ThemeBuilder.BG_ELEVATED, ThemeBuilder.BORDER, 4, 10, 6
+		)
+	return _act_header_box
+
+
+## Rebuilds Stage 1 Act columns and cells, returning `{placed, has_bt, bt_count}`.
 static func build_matrix_grid(
 	acts_hbox: HBoxContainer,
 	matrix: Dictionary,
 	cells: Dictionary,
 	handler: Object,
-	selected_coords: Array[String] = []
+	selected_coord_set: Dictionary = {},
+	cells_by_coord: Dictionary = {}
 ) -> Dictionary:
+	cells_by_coord.clear()
 	for child: Node in acts_hbox.get_children():
 		child.queue_free()
 	var act_count: int = clampi(int(matrix.get("act_count", 3)), 1, 5)
 	var cols_per_act: int = clampi(int(matrix.get("cols_per_act", 3)), 1, 6)
+	var act_counts: Array[int] = BeatMatrixOpsCls.ensure_act_slot_counts(matrix)
 	var placed: int = 0
-	var has_bt: bool = false
+	var bt_count: int = 0
 	var act_tmpl: String = Loc.t("act_hdr_fmt")
+	var hdr_box: StyleBoxFlat = _get_act_header_box()
 	var getter_cb: Callable = Callable(handler, &"_get_selected_coords")
 	for act_idx: int in range(act_count):
 		var act_col: VBoxContainer = VBoxContainer.new()
@@ -286,10 +302,7 @@ static func build_matrix_grid(
 		act_col.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		acts_hbox.add_child(act_col)
 		var hdr: PanelContainer = PanelContainer.new()
-		hdr.add_theme_stylebox_override(
-			&"panel",
-			ThemeBuilder.make_flat_box(ThemeBuilder.BG_ELEVATED, ThemeBuilder.BORDER, 4, 10, 6)
-		)
+		hdr.add_theme_stylebox_override(&"panel", hdr_box)
 		var act_lbl: Label = Label.new()
 		act_lbl.text = (
 			act_tmpl % (act_idx + 1) if act_tmpl.contains("%d") else "Act %d" % (act_idx + 1)
@@ -303,7 +316,7 @@ static func build_matrix_grid(
 		grid.add_theme_constant_override(&"h_separation", 6)
 		grid.add_theme_constant_override(&"v_separation", 6)
 		act_col.add_child(grid)
-		var slot_count: int = BeatMatrixOpsCls.get_act_slot_count(matrix, act_idx)
+		var slot_count: int = act_counts[act_idx] if act_idx < act_counts.size() else 1
 		var can_del: bool = slot_count > 1
 		for slot_idx: int in range(slot_count):
 			var row_idx: int = slot_idx / cols_per_act
@@ -316,7 +329,7 @@ static func build_matrix_grid(
 			cell_w.set(&"selected_coords_getter", getter_cb)
 			cell_w.call(
 				&"setup", act_idx, row_idx, col_idx, c_dict,
-				selected_coords.has(key), can_del
+				selected_coord_set.has(key), can_del
 			)
 			cell_w.connect(&"edit_requested", Callable(handler, &"_on_cell_edit_requested"))
 			cell_w.connect(&"clear_requested", Callable(handler, &"_on_cell_clear_requested"))
@@ -332,16 +345,17 @@ static func build_matrix_grid(
 			cell_w.connect(
 				&"cell_moved_or_swapped", Callable(handler, &"_on_cell_moved_or_swapped")
 			)
+			cells_by_coord[key] = cell_w
 			if bool(cell_w.get(&"is_filled")):
 				placed += 1
-				if BeatMatrixCellCls.extract_beat_ids(c_dict).has(31):
-					has_bt = true
+				if bool(cell_w.get(&"has_backtracking")):
+					bt_count += 1
 		var add_btn: Button = Button.new()
 		add_btn.text = Loc.t("add_beat_slot_btn")
 		add_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		add_btn.pressed.connect(Callable(handler, &"_on_add_beat_slot_requested").bind(act_idx))
 		act_col.add_child(add_btn)
-	return {"placed": placed, "has_bt": has_bt}
+	return {"placed": placed, "has_bt": bt_count > 0, "bt_count": bt_count}
 
 
 ## Builds Markdown treatment text for a single chapter's beat sequence and story text.
@@ -545,25 +559,95 @@ static func resolve_and_assemble_prompt(
 	return {"prompt": str(assembled.get("combined_preview", "")), "summary": arg}
 
 
+## Instantiates, configures, and connects a single Beat Bank card inside `bank_list`.
+static func _create_bank_card(
+	bank_list: VBoxContainer,
+	card_data: Dictionary,
+	bank_card_script: GDScript,
+	handler: Object
+) -> Control:
+	var w: Control = bank_card_script.new()
+	bank_list.add_child(w)
+	w.call(&"setup", card_data)
+	w.connect(&"lock_toggled", Callable(handler, &"_on_bank_lock_toggled"))
+	w.connect(&"remove_requested", Callable(handler, &"_on_bank_remove_requested"))
+	w.connect(&"inspect_requested", Callable(handler, &"_on_inspect_beat_requested"))
+	w.connect(&"matrix_cell_dropped", Callable(handler, &"_on_matrix_cell_returned_to_bank"))
+	return w
+
+
+## Appends a single Beat Bank card widget into `bank_list` and registers it by UID.
+static func append_bank_card(
+	bank_list: VBoxContainer,
+	bank_cards_by_uid: Dictionary,
+	card_data: Dictionary,
+	bank_card_script: GDScript,
+	handler: Object
+) -> void:
+	var w: Control = _create_bank_card(bank_list, card_data, bank_card_script, handler)
+	var uid: String = str(card_data.get("uid", ""))
+	if not uid.is_empty():
+		bank_cards_by_uid[uid] = w
+
+
+## Removes and frees a single Beat Bank card widget by UID without touching siblings.
+static func remove_bank_card(
+	bank_list: VBoxContainer,
+	bank_cards_by_uid: Dictionary,
+	uid: String
+) -> void:
+	var card_var: Variant = bank_cards_by_uid.get(uid)
+	bank_cards_by_uid.erase(uid)
+	if is_instance_valid(card_var) and card_var is Node:
+		var card_node: Node = card_var
+		if card_node.get_parent() == bank_list:
+			bank_list.remove_child(card_node)
+		card_node.queue_free()
+
+
+## Updates bank UI in-place after a drop onto a matrix cell; returns false if rebuild needed.
+static func update_bank_after_drop(
+	bank_list: VBoxContainer,
+	bank_cards_by_uid: Dictionary,
+	bank: Array,
+	card_idx: int,
+	old_uid: String,
+	displaced_uid: String
+) -> bool:
+	if card_idx < bank.size() and bank[card_idx] is Dictionary:
+		var slot_d: Dictionary = bank[card_idx]
+		if str(slot_d.get("uid", "")) == displaced_uid:
+			var card_var: Variant = bank_cards_by_uid.get(old_uid)
+			bank_cards_by_uid.erase(old_uid)
+			if is_instance_valid(card_var) and card_var is Control:
+				var card_w: Control = card_var
+				card_w.call(&"setup", slot_d)
+				bank_cards_by_uid[displaced_uid] = card_w
+				return true
+			return false
+	remove_bank_card(bank_list, bank_cards_by_uid, old_uid)
+	return true
+
+
 ## Builds a compact bank card list from `bank` connected to handlers on `handler`.
 static func build_bank_cards(
 	bank_list: VBoxContainer,
 	bank: Array,
 	bank_card_script: GDScript,
-	handler: Object
+	handler: Object,
+	bank_cards_by_uid: Dictionary = {}
 ) -> void:
+	bank_cards_by_uid.clear()
 	for child: Node in bank_list.get_children():
 		child.queue_free()
 	for card_var: Variant in bank:
 		if not (card_var is Dictionary):
 			continue
-		var w: Control = bank_card_script.new()
-		bank_list.add_child(w)
-		w.call(&"setup", card_var)
-		w.connect(&"lock_toggled", Callable(handler, &"_on_bank_lock_toggled"))
-		w.connect(&"remove_requested", Callable(handler, &"_on_bank_remove_requested"))
-		w.connect(&"inspect_requested", Callable(handler, &"_on_inspect_beat_requested"))
-		w.connect(&"matrix_cell_dropped", Callable(handler, &"_on_matrix_cell_returned_to_bank"))
+		var card_d: Dictionary = card_var
+		var w: Control = _create_bank_card(bank_list, card_d, bank_card_script, handler)
+		var uid: String = str(card_d.get("uid", ""))
+		if not uid.is_empty():
+			bank_cards_by_uid[uid] = w
 
 ## Builds all dialog controls inside a single root VBoxContainer.
 func _build_ui() -> void:

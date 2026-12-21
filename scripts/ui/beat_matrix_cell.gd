@@ -44,6 +44,16 @@ const SELECT_BORDER_COLOR: Color = Color(0.22, 0.78, 0.96, 1.0)
 ## Highlight background color for multi-selected cells.
 const SELECT_BG_COLOR: Color = Color(0.11, 0.19, 0.28, 1.0)
 
+## Shared immutable StyleBoxFlat and FontVariation resources across all BeatMatrixCell instances.
+static var _clear_normal_box: StyleBoxFlat = null
+static var _clear_hover_box: StyleBoxFlat = null
+static var _clear_pressed_box: StyleBoxFlat = null
+static var _clear_bold_font: FontVariation = null
+static var _panel_selected_box: StyleBoxFlat = null
+static var _panel_empty_box: StyleBoxFlat = null
+static var _panel_filled_box: StyleBoxFlat = null
+static var _panel_bt_box: StyleBoxFlat = null
+
 ## Canonical coordinate key (`a{act}_r{row}_c{col}`).
 var coord_key: String = ""
 
@@ -55,8 +65,14 @@ var col_index: int = 0
 ## True when this cell currently holds custom text, beat IDs, or notes.
 var is_filled: bool = false
 
+## True when this cell contains Beat #31 (Backtracking).
+var has_backtracking: bool = false
+
 ## Primary KGB beat ID for library inspection (`0` if custom-only).
 var primary_beat_id: int = 0
+
+## True when this empty slot can be deleted (Act has > 1 slot).
+var can_delete_slot: bool = false
 
 ## Optional callback returning currently selected matrix coordinate keys.
 var selected_coords_getter: Callable = Callable()
@@ -66,9 +82,6 @@ var _cell_data: Dictionary = {}
 
 ## True when this cell is part of the active multi-selection.
 var _is_selected: bool = false
-
-## True when this empty slot can be deleted (Act has > 1 slot).
-var _can_delete_slot: bool = false
 
 ## Header coordinate badge label (`A1 R1C1`).
 var _coord_label: Label = null
@@ -200,7 +213,7 @@ func setup(
 	col_idx: int,
 	cell_data: Dictionary,
 	is_selected: bool = false,
-	can_delete_slot: bool = false
+	p_can_delete_slot: bool = false
 ) -> void:
 	act_index = act_idx
 	row_index = row_idx
@@ -208,7 +221,7 @@ func setup(
 	coord_key = "a%d_r%d_c%d" % [act_idx, row_idx, col_idx]
 	_cell_data = cell_data.duplicate(true)
 	_is_selected = is_selected
-	_can_delete_slot = can_delete_slot
+	can_delete_slot = p_can_delete_slot
 	_ensure_ui_built()
 
 	var custom_title: String = str(_cell_data.get("custom_title", "")).strip_edges()
@@ -220,6 +233,7 @@ func setup(
 		or not beat_ids.is_empty()
 		or not notes.is_empty()
 	)
+	has_backtracking = beat_ids.has(31)
 
 	_coord_label.text = "A%d R%dC%d" % [act_idx + 1, row_idx + 1, col_idx + 1]
 	var seq_code: String = str(_cell_data.get("seq_code", "")).strip_edges()
@@ -238,7 +252,7 @@ func setup(
 		Loc.t("delete_empty_slot_tip") if (not is_filled and can_delete_slot) else ""
 	)
 
-	_apply_panel_style(beat_ids)
+	_apply_panel_style()
 	if not is_filled:
 		return
 
@@ -263,6 +277,15 @@ func setup(
 		not custom_title.is_empty() or not kgb_tags.is_empty()
 	)
 	_notes_label.text = notes
+
+
+## Updates selection highlight state without rebuilding controls or deep-copying `_cell_data`.
+func set_selected(selected: bool) -> void:
+	if _is_selected == selected:
+		return
+	_is_selected = selected
+	if _coord_label != null:
+		_apply_panel_style()
 
 
 ## Extracts validated integer beat IDs (`1..55`) from a cell, card, or row dictionary.
@@ -298,8 +321,9 @@ static func collect_sequence(matrix: Dictionary) -> Array[Dictionary]:
 	var cols_per_act: int = clampi(int(matrix.get("cols_per_act", 3)), 1, 6)
 	var cells_var: Variant = matrix.get("cells")
 	var cells: Dictionary = cells_var if cells_var is Dictionary else {}
+	var act_counts: Array[int] = BeatMatrixOpsCls.ensure_act_slot_counts(matrix)
 	for act_idx: int in range(act_count):
-		var slot_count: int = BeatMatrixOpsCls.get_act_slot_count(matrix, act_idx)
+		var slot_count: int = act_counts[act_idx] if act_idx < act_counts.size() else 1
 		for slot_idx: int in range(slot_count):
 			var row_idx: int = slot_idx / cols_per_act
 			var col_idx: int = slot_idx % cols_per_act
@@ -384,28 +408,19 @@ func _ensure_ui_built() -> void:
 	)
 	top_row.add_child(_lib_btn)
 
+	_ensure_shared_styles()
 	_clear_btn = Button.new()
 	_clear_btn.text = "✕"
 	_clear_btn.add_theme_font_size_override(&"font_size", 11)
-	_clear_btn.add_theme_stylebox_override(&"normal", ThemeBuilder.make_flat_box(
-		Color(0.72549, 0.109804, 0.109804, 1.0), Color(0.862745, 0.14902, 0.14902, 1.0), 4, 5, 2
-	))
-	_clear_btn.add_theme_stylebox_override(&"hover", ThemeBuilder.make_flat_box(
-		Color(0.937255, 0.266667, 0.266667, 1.0), Color(0.972549, 0.443137, 0.443137, 1.0), 4, 5, 2
-	))
-	_clear_btn.add_theme_stylebox_override(&"pressed", ThemeBuilder.make_flat_box(
-		Color(0.6, 0.105882, 0.105882, 1.0), Color(0.72549, 0.109804, 0.109804, 1.0), 4, 5, 2
-	))
+	_clear_btn.add_theme_stylebox_override(&"normal", _clear_normal_box)
+	_clear_btn.add_theme_stylebox_override(&"hover", _clear_hover_box)
+	_clear_btn.add_theme_stylebox_override(&"pressed", _clear_pressed_box)
 	for col_key: StringName in [
 		&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color"
 	]:
 		_clear_btn.add_theme_color_override(col_key, Color.WHITE)
-	var bold_font: Font = ThemeDB.fallback_font
-	if bold_font != null:
-		var fv: FontVariation = FontVariation.new()
-		fv.base_font = bold_font
-		fv.variation_embolden = 0.65
-		_clear_btn.add_theme_font_override(&"font", fv)
+	if _clear_bold_font != null:
+		_clear_btn.add_theme_font_override(&"font", _clear_bold_font)
 	_clear_btn.pressed.connect(_on_clear_btn_pressed)
 	top_row.add_child(_clear_btn)
 
@@ -448,37 +463,61 @@ func _ensure_ui_built() -> void:
 	_filled_vbox.add_child(_notes_label)
 
 
-## Applies panel fill and border style for empty, filled, or multi-selected state.
-func _apply_panel_style(beat_ids: Array[int]) -> void:
+## Lazily initializes shared immutable StyleBoxFlat and FontVariation instances once.
+static func _ensure_shared_styles() -> void:
+	if _panel_empty_box != null:
+		return
+	_clear_normal_box = ThemeBuilder.make_flat_box(
+		Color(0.72549, 0.109804, 0.109804, 1.0), Color(0.862745, 0.14902, 0.14902, 1.0), 4, 5, 2
+	)
+	_clear_hover_box = ThemeBuilder.make_flat_box(
+		Color(0.937255, 0.266667, 0.266667, 1.0), Color(0.972549, 0.443137, 0.443137, 1.0), 4, 5, 2
+	)
+	_clear_pressed_box = ThemeBuilder.make_flat_box(
+		Color(0.6, 0.105882, 0.105882, 1.0), Color(0.72549, 0.109804, 0.109804, 1.0), 4, 5, 2
+	)
+	var bold_font: Font = ThemeDB.fallback_font
+	if bold_font != null:
+		var fv: FontVariation = FontVariation.new()
+		fv.base_font = bold_font
+		fv.variation_embolden = 0.65
+		_clear_bold_font = fv
+	var sel_box: StyleBoxFlat = ThemeBuilder.make_flat_box(
+		SELECT_BG_COLOR, SELECT_BORDER_COLOR, 5, 6, 6
+	)
+	sel_box.border_width_left = 2
+	sel_box.border_width_top = 2
+	sel_box.border_width_right = 2
+	sel_box.border_width_bottom = 2
+	_panel_selected_box = sel_box
+	_panel_empty_box = ThemeBuilder.make_flat_box(
+		ThemeBuilder.BG_BASE, ThemeBuilder.BORDER, 5, 6, 6
+	)
+	_panel_filled_box = ThemeBuilder.make_flat_box(
+		ThemeBuilder.BG_ELEVATED, ThemeBuilder.ACCENT, 5, 6, 6
+	)
+	_panel_bt_box = ThemeBuilder.make_flat_box(
+		ThemeBuilder.BG_ELEVATED, ThemeBuilder.STATUS_WARN, 5, 6, 6
+	)
+
+
+## Applies shared panel fill and border style for empty, filled, or multi-selected state.
+func _apply_panel_style() -> void:
+	_ensure_shared_styles()
 	if _is_selected:
-		var sel_box: StyleBoxFlat = ThemeBuilder.make_flat_box(
-			SELECT_BG_COLOR, SELECT_BORDER_COLOR, 5, 6, 6
-		)
-		sel_box.border_width_left = 2
-		sel_box.border_width_top = 2
-		sel_box.border_width_right = 2
-		sel_box.border_width_bottom = 2
-		add_theme_stylebox_override(&"panel", sel_box)
+		add_theme_stylebox_override(&"panel", _panel_selected_box)
 		return
 	if not is_filled:
-		add_theme_stylebox_override(
-			&"panel",
-			ThemeBuilder.make_flat_box(ThemeBuilder.BG_BASE, ThemeBuilder.BORDER, 5, 6, 6)
-		)
+		add_theme_stylebox_override(&"panel", _panel_empty_box)
 		return
-	var has_bt: bool = beat_ids.has(31)
-	var border_col: Color = ThemeBuilder.STATUS_WARN if has_bt else ThemeBuilder.ACCENT
-	add_theme_stylebox_override(
-		&"panel",
-		ThemeBuilder.make_flat_box(ThemeBuilder.BG_ELEVATED, border_col, 5, 6, 6)
-	)
+	add_theme_stylebox_override(&"panel", _panel_bt_box if has_backtracking else _panel_filled_box)
 
 
 ## Routes crimson `✕` click to clear filled cell or delete empty slot.
 func _on_clear_btn_pressed() -> void:
 	if is_filled:
 		clear_requested.emit(coord_key)
-	elif _can_delete_slot:
+	elif can_delete_slot:
 		delete_slot_requested.emit(coord_key)
 
 
