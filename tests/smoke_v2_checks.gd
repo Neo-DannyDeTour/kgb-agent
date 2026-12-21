@@ -31,6 +31,9 @@ const SmokeWave1cChecksCls = preload("res://tests/smoke_wave1c_checks.gd")
 ## Wave 1C reliability checks preload.
 const SmokeReliabilityChecksCls = preload("res://tests/smoke_reliability_checks.gd")
 
+## Wave 1C screenplay perf checks preload.
+const SmokeScreenplayPerfChecksCls = preload("res://tests/smoke_screenplay_perf_checks.gd")
+
 ## Wave 1C video visibility and timeline playhead checks preload.
 const SmokeVideoPerfChecksCls = preload("res://tests/smoke_video_perf_checks.gd")
 
@@ -97,6 +100,7 @@ static func run_all(
 	SmokeWave1bChecksCls.run_all(root, data_store, check_fn)
 	SmokeWave1cChecksCls.run_all(root, data_store, ai_backend, check_fn)
 	SmokeReliabilityChecksCls.run_all(root, data_store, check_fn)
+	SmokeScreenplayPerfChecksCls.run_all(root, check_fn)
 
 
 ## Verifies V1->V2 migration of an in-memory Bella Tunnel Vision project dict.

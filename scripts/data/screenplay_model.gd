@@ -46,14 +46,18 @@ static func parse_coord(coord: String) -> Vector3i:
 
 ## Returns filled cell coord keys in `chapter` sorted by reading order (`act -> row -> col`).
 static func get_sorted_filled_coords(chapter: Dictionary) -> Array[String]:
-	var coords: Array[String] = []
+	var keyed: Array[Array] = []
 	var cells: Dictionary = _get_chapter_cells(chapter)
 	for key_var: Variant in cells.keys():
 		var coord: String = str(key_var)
 		var cell_var: Variant = cells.get(key_var)
 		if cell_var is Dictionary and is_cell_filled(cell_var):
-			coords.append(coord)
-	coords.sort_custom(_compare_coords)
+			keyed.append([parse_coord(coord), coord])
+	keyed.sort_custom(_compare_parsed_coords)
+	var coords: Array[String] = []
+	coords.resize(keyed.size())
+	for i: int in range(keyed.size()):
+		coords[i] = str(keyed[i][1])
 	return coords
 
 
@@ -240,11 +244,13 @@ static func parse_fountain_to_bbcode(fountain_text: String) -> String:
 static func export_project_fountain(
 	project: Dictionary,
 	chapter_filter_id: String = "",
-	lang: String = "en"
+	lang: String = "en",
+	beat_override: Dictionary = {}
 ) -> String:
 	var lines: Array[String] = _build_fountain_title_page(project)
 	var beat_scripts: Dictionary = _get_beat_scripts(project)
 	var beats: Array[Dictionary] = collect_project_beats(project, chapter_filter_id)
+	var ov_key: String = str(beat_override.get("key", ""))
 	var last_ch_id: String = ""
 	for beat: Dictionary in beats:
 		var ch_id: String = str(beat.get("chapter_id", ""))
@@ -253,15 +259,28 @@ static func export_project_fountain(
 			lines.append("# %s" % str(beat.get("chapter_title", "Chapter")))
 			lines.append("")
 			last_ch_id = ch_id
-		var bids: Array[int] = _to_int_array(beat.get("beat_ids"))
-		var heading: String = format_beat_heading(
-			str(beat.get("seq_code", "")), str(beat.get("custom_title", "")), bids, lang
-		)
-		lines.append(heading)
 		var skey: String = "%s::%s" % [ch_id, str(beat.get("beat_uid", ""))]
-		var script_body: String = _get_beat_script_text(beat_scripts, skey)
-		var notes: String = str(beat.get("notes", "")).strip_edges()
-		var unified_body: String = script_body if not script_body.is_empty() else notes
+		var use_ov: bool = not ov_key.is_empty() and skey == ov_key
+		var seq_code: String = (
+			str(beat_override.get("seq_code", "")).strip_edges()
+			if use_ov and beat_override.has("seq_code")
+			else str(beat.get("seq_code", ""))
+		)
+		var custom_title: String = (
+			str(beat_override.get("custom_title", "")).strip_edges()
+			if use_ov and beat_override.has("custom_title")
+			else str(beat.get("custom_title", ""))
+		)
+		var bids: Array[int] = _to_int_array(beat.get("beat_ids"))
+		var heading: String = format_beat_heading(seq_code, custom_title, bids, lang)
+		lines.append(heading)
+		var unified_body: String = ""
+		if use_ov and beat_override.has("body"):
+			unified_body = str(beat_override.get("body", "")).strip_edges()
+		else:
+			var script_body: String = _get_beat_script_text(beat_scripts, skey)
+			var notes: String = str(beat.get("notes", "")).strip_edges()
+			unified_body = script_body if not script_body.is_empty() else notes
 		if not unified_body.is_empty():
 			lines.append("")
 			lines.append(unified_body)
@@ -377,10 +396,10 @@ static func _get_chapter_cells(chapter: Dictionary) -> Dictionary:
 	return {}
 
 
-## Sorts two coordinate keys by `act`, then `row`, then `col`.
-static func _compare_coords(a: String, b: String) -> bool:
-	var pa: Vector3i = parse_coord(a)
-	var pb: Vector3i = parse_coord(b)
+## Sorts two `[Vector3i, String]` coordinate pairs by `act`, then `row`, then `col`.
+static func _compare_parsed_coords(a: Array, b: Array) -> bool:
+	var pa: Vector3i = a[0]
+	var pb: Vector3i = b[0]
 	if pa.x != pb.x:
 		return pa.x < pb.x
 	if pa.y != pb.y:
