@@ -28,6 +28,7 @@ var _bank_uid_counter: int = 0
 var _chapter_dialog_mode: String = ""
 var _suppress_matrix_spin: bool = false
 var _suppress_chapter_sel: bool = false
+var _owns_ai_stream: bool = false
 var _backtracking_checks: Array[CheckBox] = []
 var _selected_coords: Array[String] = []
 var _selection_anchor: String = ""
@@ -791,6 +792,7 @@ func _on_start_writing_pressed() -> void:
 
 ## Aborts active AI stream.
 func _on_stop_pressed() -> void:
+	_owns_ai_stream = false
 	AIBackend.stop_generation()
 	_stop_btn.disabled = true
 	_status_label.text = Loc.t("status_gen_stopped")
@@ -803,7 +805,6 @@ func _on_copy_pressed() -> void:
 	_status_label.text = _fmt_loc_int(
 		"status_copied_fmt", _story_text.length(), "Copied %d characters." % _story_text.length()
 	)
-
 ## Saves current chapter snapshot to legacy `user://sessions/`.
 func _on_save_session_pressed() -> void:
 	var s_name: String = _session_name_edit.text.strip_edges()
@@ -824,7 +825,6 @@ func _on_save_session_pressed() -> void:
 	if not saved_path.is_empty():
 		_status_label.text = saved_path
 		_refresh_session_dropdown()
-
 ## Loads selected legacy saved session into the active chapter.
 func _on_load_session_pressed() -> void:
 	if _load_session_option.disabled or _load_session_option.selected < 0:
@@ -839,7 +839,6 @@ func _on_load_session_pressed() -> void:
 	)
 	_apply_bible_to_ui()
 	_load_active_chapter_into_ui()
-
 ## Exports active chapter beat sequence and treatment as Markdown.
 func _on_export_md_pressed() -> void:
 	var stem: String = _session_name_edit.text.strip_edges()
@@ -854,7 +853,6 @@ func _on_export_md_pressed() -> void:
 		_status_label.text = _fmt_loc_str(
 			"status_exported_md", out_path, "Exported Markdown: %s" % out_path
 		)
-
 ## Exports full V2 project as a structured One-Page GDD Markdown file.
 func _on_export_one_page_gdd_pressed() -> void:
 	_sync_text_fields_to_project()
@@ -869,15 +867,22 @@ func _on_export_one_page_gdd_pressed() -> void:
 		_status_label.text = _fmt_loc_str(
 			"status_exported_md", out_path, "Exported Markdown: %s" % out_path
 		)
-
 ## Handles AI streaming start, token, completion, error, and metrics updates.
-func _on_generation_started(_mode: String) -> void:
+func _on_generation_started(mode: String) -> void:
+	_owns_ai_stream = (mode == "story" or mode == "pitch")
+	if not _owns_ai_stream:
+		return
 	_stop_btn.disabled = false
 	_metrics_label.text = Loc.t("streaming_lbl")
 func _on_token_received(token: String) -> void:
+	if not _owns_ai_stream:
+		return
 	_story_text += token
 	_story_output.append_text(token)
 func _on_generation_finished(full_response: String) -> void:
+	if not _owns_ai_stream:
+		return
+	_owns_ai_stream = false
 	_stop_btn.disabled = true
 	if _story_text.is_empty():
 		_story_text = full_response
@@ -885,11 +890,15 @@ func _on_generation_finished(full_response: String) -> void:
 	_status_label.text = Loc.t("status_gen_done")
 	_save_active_project(false, "AI story generation")
 func _on_generation_error(error_message: String) -> void:
+	if not _owns_ai_stream:
+		return
+	_owns_ai_stream = false
 	_stop_btn.disabled = true
 	_status_label.text = "AI Error: %s" % error_message
 func _on_stream_metrics_updated(tokens_per_sec: float, total_tokens: int) -> void:
+	if not _owns_ai_stream:
+		return
 	_metrics_label.text = "%.1f tok/s | %d tokens" % [tokens_per_sec, total_tokens]
-
 ## Appends Propp Lab formula beats into active chapter Bank and switches to Stage 1.
 func _on_send_formula_to_studio(
 	beats: Array[int], framework_id: String, formula_note: String
@@ -908,14 +917,12 @@ func _on_send_formula_to_studio(
 		)
 	_rebuild_bank_ui()
 	_switch_stage(0)
-
 ## Applies framework and subtype sent from Frameworks & Craft tab.
 func _on_use_framework_in_studio(framework_id: String, subtype: String) -> void:
 	BeatSlotDialogCls.select_framework_by_id(
 		_framework_option, _subtype_option, framework_id, subtype
 	)
 	_switch_stage(1)
-
 ## Appends a single beat sent from 55 Beats Library tab into active chapter Bank.
 func _on_add_beat_to_studio(beat_id: int) -> void:
 	var clamped: int = clampi(beat_id, 1, 55)
@@ -925,7 +932,6 @@ func _on_add_beat_to_studio(beat_id: int) -> void:
 	_rebuild_bank_ui()
 	_save_active_project(false, "Add beat #%d" % clamped)
 	_status_label.text = "#%d %s" % [clamped, DataStore.get_beat_title(clamped)]
-
 ## Loads newly activated project from [DataStore] when `project_opened` emits.
 func _on_project_opened(project_id: String) -> void:
 	if project_id.is_empty():
@@ -936,7 +942,6 @@ func _on_project_opened(project_id: String) -> void:
 			_load_project_into_ui(proj)
 			_switch_stage(0, false)
 	_update_history_buttons()
-
 ## Reloads project when another tab (e.g. Script, History, Ref Board) modifies it.
 func _on_project_structure_changed(project_id: String, source_tab: String) -> void:
 	if source_tab == "beat_studio" or project_id != DataStore.active_project_id:
@@ -944,7 +949,6 @@ func _on_project_structure_changed(project_id: String, source_tab: String) -> vo
 	var proj: Dictionary = DataStore.load_project(project_id)
 	if not proj.is_empty():
 		_load_project_into_ui(proj)
-
 ## Syncs chapter selection when another tab switches the active chapter.
 func _on_active_chapter_changed(project_id: String, chapter_id: String) -> void:
 	if project_id != DataStore.active_project_id or chapter_id.is_empty():
@@ -955,7 +959,6 @@ func _on_active_chapter_changed(project_id: String, chapter_id: String) -> void:
 	_project["active_chapter_id"] = chapter_id
 	_refresh_chapter_bar()
 	_load_active_chapter_into_ui()
-
 ## Updates Undo/Redo buttons, reloads project/chapter on external signals, handles language.
 func _on_history_changed(_project_id: String) -> void:
 	_update_history_buttons()

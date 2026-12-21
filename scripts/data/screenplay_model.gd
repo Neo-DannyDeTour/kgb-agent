@@ -6,6 +6,12 @@ extends RefCounted
 ## Uppercase letters used when disambiguating adjacent sequence codes with gap < 2.
 const SEQ_SUFFIXES: String = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
+## Maximum characters injected from Stage 3 chapter treatment into screenplay beat prompts.
+const MAX_STORY_EXCERPT_CHARS: int = 1800
+
+## Maximum characters injected from each adjacent beat's script/notes into screenplay prompts.
+const MAX_NEIGHBOR_EXCERPT_CHARS: int = 600
+
 
 ## Returns true if a matrix cell dict contains a title, any beat IDs, or non-empty notes.
 static func is_cell_filled(cell: Dictionary) -> bool:
@@ -669,3 +675,103 @@ static func _to_int_array(value: Variant) -> Array[int]:
 		for item: Variant in arr:
 			out.append(int(item))
 	return out
+
+
+## Truncates `text` to `max_chars` cleanly with an ellipsis suffix when exceeding budget.
+static func truncate_excerpt(text: String, max_chars: int) -> String:
+	var clean: String = text.strip_edges()
+	if max_chars <= 0 or clean.length() <= max_chars:
+		return clean
+	var keep: int = maxi(1, max_chars - 3)
+	return clean.substr(0, keep).strip_edges() + "..."
+
+
+## Builds bounded chapter structure and neighboring-beat context for screenplay AI drafting.
+static func build_chapter_draft_context(
+	project: Dictionary,
+	beat: Dictionary,
+	draft_mode: String = "replace"
+) -> Dictionary:
+	var ctx: Dictionary = {
+		"framework_id": "",
+		"subtype": "",
+		"mission": "",
+		"backtracking_mods": [] as Array[String],
+		"story_text": "",
+		"prev_beat": {},
+		"next_beat": {},
+		"draft_mode": "append" if draft_mode == "append" else "replace"
+	}
+	var ch_id: String = str(beat.get("chapter_id", "")).strip_edges()
+	if project.is_empty() or ch_id.is_empty():
+		return ctx
+	var ch: Dictionary = _find_chapter_by_id(project, ch_id)
+	if ch.is_empty():
+		return ctx
+	ctx["framework_id"] = str(ch.get("framework_id", "")).strip_edges()
+	ctx["subtype"] = str(ch.get("subtype", "")).strip_edges()
+	ctx["mission"] = str(ch.get("mission", "")).strip_edges()
+	var mods: Array[String] = []
+	var mods_var: Variant = ch.get("backtracking_mods")
+	if mods_var is Array:
+		var mods_arr: Array = mods_var
+		for m_var: Variant in mods_arr:
+			var m_str: String = str(m_var).strip_edges()
+			if not m_str.is_empty():
+				mods.append(m_str)
+	ctx["backtracking_mods"] = mods
+	ctx["story_text"] = truncate_excerpt(str(ch.get("story_text", "")), MAX_STORY_EXCERPT_CHARS)
+	var ch_beats: Array[Dictionary] = collect_project_beats(project, ch_id)
+	var target_idx: int = _find_beat_index_in_list(ch_beats, beat)
+	var beat_scripts: Dictionary = _get_beat_scripts(project)
+	if target_idx > 0:
+		ctx["prev_beat"] = _build_neighbor_beat_summary(ch_beats[target_idx - 1], beat_scripts)
+	if target_idx >= 0 and target_idx + 1 < ch_beats.size():
+		ctx["next_beat"] = _build_neighbor_beat_summary(ch_beats[target_idx + 1], beat_scripts)
+	return ctx
+
+
+## Finds a chapter dictionary in `project["chapters"]` matching `chapter_id`.
+static func _find_chapter_by_id(project: Dictionary, chapter_id: String) -> Dictionary:
+	var chapters_var: Variant = project.get("chapters")
+	if chapters_var is Array:
+		var chapters: Array = chapters_var
+		for ch_var: Variant in chapters:
+			if ch_var is Dictionary:
+				var ch: Dictionary = ch_var
+				if str(ch.get("id", "")) == chapter_id:
+					return ch
+	return {}
+
+
+## Finds index of `target_beat` inside `beats` matching `beat_uid` or matrix `coord`.
+static func _find_beat_index_in_list(beats: Array[Dictionary], target_beat: Dictionary) -> int:
+	var want_uid: String = str(target_beat.get("beat_uid", "")).strip_edges()
+	var want_coord: String = str(target_beat.get("coord", "")).strip_edges()
+	for idx: int in range(beats.size()):
+		var b: Dictionary = beats[idx]
+		if not want_uid.is_empty() and str(b.get("beat_uid", "")).strip_edges() == want_uid:
+			return idx
+		if not want_coord.is_empty() and str(b.get("coord", "")).strip_edges() == want_coord:
+			return idx
+	return -1
+
+
+## Builds a compact neighboring beat dictionary with bounded script/notes excerpt.
+static func _build_neighbor_beat_summary(
+	beat: Dictionary,
+	beat_scripts: Dictionary
+) -> Dictionary:
+	var ch_id: String = str(beat.get("chapter_id", ""))
+	var b_uid: String = str(beat.get("beat_uid", ""))
+	var skey: String = "%s::%s" % [ch_id, b_uid]
+	var excerpt_src: String = _get_beat_script_text(beat_scripts, skey)
+	if excerpt_src.is_empty():
+		excerpt_src = str(beat.get("notes", "")).strip_edges()
+	return {
+		"seq_code": str(beat.get("seq_code", "")).strip_edges(),
+		"custom_title": str(beat.get("custom_title", "")).strip_edges(),
+		"beat_ids": _to_int_array(beat.get("beat_ids")),
+		"act": int(beat.get("act", -1)),
+		"excerpt": truncate_excerpt(excerpt_src, MAX_NEIGHBOR_EXCERPT_CHARS)
+	}

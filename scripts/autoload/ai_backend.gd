@@ -222,9 +222,15 @@ class PromptBuilder:
 		chapter_title: String,
 		bible: Dictionary,
 		existing_script: String,
-		lang: String = "en"
+		lang: String = "en",
+		chapter_context: Dictionary = {}
 	) -> Dictionary:
 		var target_lang: String = "Russian" if lang == "ru" else "English"
+		var fw_id: String = str(chapter_context.get("framework_id", "")).strip_edges()
+		var subtype: String = str(chapter_context.get("subtype", "")).strip_edges()
+		var draft_mode: String = str(
+			chapter_context.get("draft_mode", "replace")
+		).to_lower().strip_edges()
 		var sys_parts: Array[String] = [
 			"You are a senior game screenwriter writing Fountain screenplay scenes in %s."
 			% target_lang,
@@ -233,8 +239,15 @@ class PromptBuilder:
 			+ "UPPERCASE character cues, concise playable dialogue).\n"
 			+ "- Do not wrap output in markdown code fences.\n"
 			+ "- Keep action visual, playable, and tightly focused on this single beat.",
+			"CAUSALITY RULE (Stone & Parker): NEVER connect scenes with 'and then'. "
+			+ "Link the previous beat, this target beat, and the next beat via explicit "
+			+ "IF -> BUT -> THEREFORE causality:\n"
+			+ "- IF [carryover action or state from the previous beat],\n"
+			+ "- BUT [friction, complication, reversal, or obstacle in this target beat],\n"
+			+ "- THEREFORE [consequence that propels the player into the next beat].",
 			ANTI_SLOP_RULES
 		]
+		_append_framework_system_rule(sys_parts, fw_id, subtype)
 		if bool(bible.get("strict_user_lore", false)):
 			sys_parts.append(
 				"STRICT USER LORE CONSTRAINT: Honor the Game Bible facts below. "
@@ -248,24 +261,104 @@ class PromptBuilder:
 		_append_lore_section(lines, "ITEMS, WEAPONS & GADGETS", str(bible.get("items", "")))
 		_append_lore_section(lines, "ENEMIES & FACTIONS", str(bible.get("enemies", "")))
 		_append_lore_section(lines, "PROTAGONIST & MECHANICS", str(bible.get("protagonist", "")))
+		_append_lore_section(lines, "CHAPTER MISSION", str(chapter_context.get("mission", "")))
 		_append_lore_section(lines, "TONE & CONSTRAINTS", str(bible.get("tone_constraints", "")))
+
+		if not fw_id.is_empty() and fw_id.to_lower() != "none":
+			var fw_line: String = "MACRO FRAMEWORK: %s" % fw_id
+			if not subtype.is_empty():
+				fw_line += " — %s" % subtype
+			lines.append(fw_line)
+			lines.append("")
+
+		var bt_mods_var: Variant = chapter_context.get("backtracking_mods")
+		if bt_mods_var is Array:
+			var bt_mods: Array = bt_mods_var
+			var clean_mods: Array[String] = []
+			for m_var: Variant in bt_mods:
+				var m_str: String = str(m_var).strip_edges()
+				if not m_str.is_empty():
+					clean_mods.append(m_str)
+			if not clean_mods.is_empty():
+				lines.append("BACKTRACKING RULES APPLIED (#31):")
+				for mod_text: String in clean_mods:
+					lines.append("- " + mod_text)
+				lines.append("")
+
+		var story_excerpt: String = _cap_prompt_text(
+			str(chapter_context.get("story_text", "")), 1800
+		)
+		_append_lore_section(lines, "CHAPTER TREATMENT EXCERPT (STAGE 3)", story_excerpt)
+
+		var prev_summary: String = _format_neighbor_beat(chapter_context.get("prev_beat"), lang)
+		_append_lore_section(lines, "PREVIOUS BEAT (leads into this scene)", prev_summary)
 
 		lines.append("TARGET BEAT:")
 		lines.append(_format_beats_block([beat], lang))
+
+		var next_summary: String = _format_neighbor_beat(chapter_context.get("next_beat"), lang)
+		if not next_summary.is_empty():
+			lines.append("")
+			_append_lore_section(lines, "NEXT BEAT (this scene must set up)", next_summary)
+
 		var clean_existing: String = existing_script.strip_edges()
 		if not clean_existing.is_empty():
 			lines.append("")
-			lines.append("EXISTING DRAFT FOR THIS BEAT (expand, polish, or continue faithfully):")
+			if draft_mode == "append":
+				lines.append(
+					"EXISTING DRAFT PREFIX FOR THIS BEAT "
+					+ "(continue from the end; do NOT repeat lines above):"
+				)
+			else:
+				lines.append(
+					"EXISTING DRAFT FOR THIS BEAT "
+					+ "(rewrite and polish into one complete scene):"
+				)
 			lines.append(clean_existing)
 		lines.append("")
-		lines.append(
-			"TASK: Write the Fountain screenplay scene for this beat only. "
-			+ "Include concrete staging, environmental storytelling, and player-facing interaction."
-		)
+		if not clean_existing.is_empty() and draft_mode == "append":
+			lines.append(
+				"TASK: Continue the Fountain screenplay scene from where the existing draft ends. "
+				+ "Output ONLY the new continuation lines without repeating the existing prefix."
+			)
+		elif not clean_existing.is_empty():
+			lines.append(
+				"TASK: Write a complete, polished Fountain screenplay scene for this beat "
+				+ "replacing the draft above. Do not duplicate scenes. Include concrete staging, "
+				+ "environmental storytelling, and player-facing interaction."
+			)
+		else:
+			lines.append(
+				"TASK: Write the Fountain screenplay scene for this beat only. "
+				+ "Include concrete staging, environmental storytelling, "
+				+ "and player-facing interaction."
+			)
 		return {
 			"system": "\n\n".join(sys_parts),
 			"user": "\n".join(lines)
 		}
+
+	## Truncates prompt excerpt text to `max_chars` to stay within local model context budgets.
+	static func _cap_prompt_text(text: String, max_chars: int) -> String:
+		var clean: String = text.strip_edges()
+		if max_chars <= 0 or clean.length() <= max_chars:
+			return clean
+		return clean.substr(0, maxi(1, max_chars - 3)).strip_edges() + "..."
+
+	## Formats a neighboring beat dict or string into a bounded prompt summary line.
+	static func _format_neighbor_beat(neighbor_var: Variant, lang: String) -> String:
+		if neighbor_var is String:
+			return _cap_prompt_text(str(neighbor_var), 600)
+		if not (neighbor_var is Dictionary):
+			return ""
+		var nb: Dictionary = neighbor_var
+		if nb.is_empty():
+			return ""
+		var nb_line: String = _format_beats_block([nb], lang)
+		var excerpt: String = _cap_prompt_text(str(nb.get("excerpt", "")), 600)
+		if not excerpt.is_empty():
+			return "%s\nScene Excerpt:\n%s" % [nb_line, excerpt]
+		return nb_line
 
 	## Appends framework-specific narrative structure instructions to `sys_parts`.
 	static func _append_framework_system_rule(
@@ -598,7 +691,8 @@ func draft_screenplay_beat(
 	chapter_title: String,
 	bible: Dictionary,
 	existing_script: String,
-	lang: String = ""
+	lang: String = "",
+	chapter_context: Dictionary = {}
 ) -> void:
 	var use_lang: String = DataStore.language if lang.is_empty() else lang
 	var prompts: Dictionary = PromptBuilder.build_screenplay_beat_prompt(
@@ -606,7 +700,8 @@ func draft_screenplay_beat(
 		chapter_title,
 		bible,
 		existing_script,
-		use_lang
+		use_lang,
+		chapter_context
 	)
 	Events.generation_started.emit("screenplay")
 	generate_from_prompts(

@@ -244,6 +244,10 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "AI Draft Scene"
 
+[node name="AiDraftModeOption" type="OptionButton" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FountainToolbar"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+
 [node name="ScriptEdit" type="TextEdit" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox"]
 layout_mode = 2
 size_flags_horizontal = 3
