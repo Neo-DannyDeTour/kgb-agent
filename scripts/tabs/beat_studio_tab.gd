@@ -313,7 +313,8 @@ func _load_active_chapter_into_ui() -> void:
 	_session_name_edit.text = str(_project.get("title", ""))
 	_prompt_edit.text = str(ch.get("prompt_text", ""))
 	_story_text = str(ch.get("story_text", ""))
-	_story_output.text = _story_text
+	_story_output.clear()
+	_story_output.add_text(_story_text)
 	_rebuild_matrix_ui()
 	_rebuild_bank_ui()
 
@@ -876,12 +877,13 @@ func _on_generation_started(_mode: String) -> void:
 	_metrics_label.text = Loc.t("streaming_lbl")
 func _on_token_received(token: String) -> void:
 	_story_text += token
-	_story_output.append_text(token)
+	_story_output.add_text(token)
 func _on_generation_finished(full_response: String) -> void:
 	_stop_btn.disabled = true
 	if _story_text.is_empty():
 		_story_text = full_response
-		_story_output.text = full_response
+		_story_output.clear()
+		_story_output.add_text(full_response)
 	_status_label.text = Loc.t("status_gen_done")
 	_save_active_project(false, "AI story generation")
 func _on_generation_error(error_message: String) -> void:

@@ -658,6 +658,21 @@ static func _test_scene_invariants_v21(root: Node, check_fn: Callable) -> void:
 			bs.find_child("RowsSpin", true, false) == null,
 			"beat_studio_tab.tscn has no RowsSpin"
 		)
+		var story_out: RichTextLabel = bs.find_child("StoryOutput", true, false) as RichTextLabel
+		check_fn.call(
+			story_out != null and not story_out.bbcode_enabled,
+			"beat_studio_tab.tscn StoryOutput has bbcode_enabled=false"
+		)
+		var bb_payload: String = "[color=red][b]test[/b][/color]"
+		var parsed_txt: String = ""
+		if story_out != null:
+			story_out.clear()
+			bs.call(&"_on_token_received", bb_payload)
+			parsed_txt = story_out.get_parsed_text()
+		check_fn.call(
+			parsed_txt == bb_payload,
+			"StoryOutput preserves literal BBCode brackets via _on_token_received"
+		)
 		root.remove_child(bs)
 		bs.free()
 	else:
