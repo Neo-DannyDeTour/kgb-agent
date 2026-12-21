@@ -23,6 +23,7 @@ const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
 const EntityRegistryPanelCls = preload("res://scripts/ui/entity_registry_panel.gd")
 const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
 const TextEditFocusHelperCls = preload("res://scripts/ui/text_edit_focus_helper.gd")
+const ProppStudioHelperCls = preload("res://scripts/ui/propp_studio_helper.gd")
 
 var _project: Dictionary = {}
 var _active_stage: int = 0
@@ -45,6 +46,7 @@ var _chapter_name_dialog: ConfirmationDialog = null
 var _chapter_name_edit: LineEdit = null
 var _delete_chapter_dialog: ConfirmationDialog = null
 var _entity_registry_panel: PanelContainer = null
+var _propp_ui: Dictionary = {}
 
 @onready var _chapter_option: OptionButton = %ChapterOption
 @onready var _undo_btn: Button = %UndoBtn
@@ -86,6 +88,11 @@ func _ready() -> void:
 	set_physics_process(false)
 	_verify_invariants()
 	_build_dialogs()
+	_propp_ui = ProppStudioHelperCls.build_stage2_propp_ui(
+		_stage2_pane.get_node("Stage2Scroll/Stage2Form") as VBoxContainer,
+		_stage2_pane.get_node("Stage2Scroll/Stage2Form/MacroPanel/MacroVBox") as VBoxContainer,
+		_on_propp_archetype_committed
+	)
 	_connect_ui_signals()
 	_bind_global_events(true)
 	BeatSlotDialogCls.populate_framework_dropdown(
@@ -245,6 +252,8 @@ func _apply_localization() -> void:
 	BeatSlotDialogCls.apply_studio_localization(self, _chapter_name_edit)
 	if _entity_registry_panel != null:
 		_entity_registry_panel.call(&"apply_localization")
+	ProppStudioHelperCls.apply_localization(_propp_ui)
+	ProppStudioHelperCls.refresh_formula_summary(_propp_ui, _get_active_chapter())
 	_delete_chapter_dialog.title = Loc.t("delete_chapter_btn")
 	_delete_chapter_dialog.dialog_text = Loc.t("confirm_delete_chapter")
 	_metrics_label.text = Loc.t("streaming_lbl") if AIBackend.is_streaming() else Loc.t("idle_lbl")
@@ -307,6 +316,7 @@ func _apply_bible_to_ui() -> void:
 	_strict_lore_check.set_pressed_no_signal(bool(bible.get("strict_user_lore", true)))
 	if _entity_registry_panel != null:
 		_entity_registry_panel.call(&"set_project", _project)
+	ProppStudioHelperCls.apply_archetypes_to_ui(_propp_ui, bible)
 
 ## Loads active chapter matrix, bank, mission, framework, prompt, and story into UI.
 func _load_active_chapter_into_ui() -> void:
@@ -338,6 +348,7 @@ func _load_active_chapter_into_ui() -> void:
 	_story_text = str(ch.get("story_text", ""))
 	_story_output.clear()
 	_story_output.add_text(_story_text)
+	ProppStudioHelperCls.refresh_formula_summary(_propp_ui, ch)
 	_rebuild_matrix_ui()
 	_rebuild_bank_ui()
 
@@ -351,6 +362,7 @@ func _sync_text_fields_to_project() -> void:
 	]:
 		bible[str(pair[0])] = (pair[1] as TextEdit).text
 	bible["strict_user_lore"] = _strict_lore_check.button_pressed
+	ProppStudioHelperCls.sync_archetypes_from_ui(_propp_ui, bible)
 	var ch: Dictionary = _get_active_chapter()
 	if not ch.is_empty():
 		ch["mission"] = _story_mission_edit.text
@@ -363,15 +375,18 @@ func _sync_text_fields_to_project() -> void:
 		var sub_idx: int = _subtype_option.selected
 		ch["subtype"] = "" if sub_idx < 0 else str(_subtype_option.get_item_metadata(sub_idx))
 
-## Builds merged lore dict (shared Bible + active chapter title & mission) for AI prompts.
+## Builds merged lore dict (shared Bible + Propp archetypes + chapter propp) for AI prompts.
 func _collect_merged_lore_dict() -> Dictionary:
+	var ch: Dictionary = _get_active_chapter()
 	return {
 		"characters": _characters_edit.text, "world": _world_edit.text,
 		"items": _items_edit.text, "enemies": _enemies_edit.text,
 		"protagonist": _protagonist_edit.text, "tone_constraints": _tone_edit.text,
 		"strict_user_lore": _strict_lore_check.button_pressed,
 		"entities": EntityRegistryCls.get_entities(_project),
-		"chapter_title": str(_get_active_chapter().get("title", "")),
+		"propp_archetypes": ProppStudioHelperCls.collect_archetypes_from_ui(_propp_ui),
+		"propp": ProjectSchemaCls.normalize_chapter_propp(ch.get("propp")),
+		"chapter_title": str(ch.get("title", "")),
 		"story_mission": _story_mission_edit.text
 	}
 
@@ -791,6 +806,9 @@ func _on_bible_field_committed(field_key: String, edit: TextEdit) -> void:
 	if str(bible.get(field_key, "")) != edit.text:
 		bible[field_key] = edit.text
 		_save_active_project(false, "Edit Game Bible")
+func _on_propp_archetype_committed(role_key: String, edit: LineEdit) -> void:
+	if ProppStudioHelperCls.commit_archetype_edit(_get_bible(), role_key, edit):
+		_save_active_project(false, "Edit Propp archetypes")
 func _on_mission_committed() -> void:
 	var ch: Dictionary = _get_active_chapter()
 	if str(ch.get("mission", "")) != _story_mission_edit.text:
@@ -813,6 +831,7 @@ func _on_framework_selected(index: int) -> void:
 	var ch: Dictionary = _get_active_chapter()
 	ch["framework_id"] = fw_id
 	ch["subtype"] = ""
+	ProppStudioHelperCls.refresh_formula_summary(_propp_ui, ch)
 	_save_active_project(false, "Change macro framework")
 func _on_subtype_selected(index: int) -> void:
 	_get_active_chapter()["subtype"] = (
@@ -934,27 +953,22 @@ func _on_generation_error(error_message: String) -> void:
 func _on_stream_metrics_updated(tokens_per_sec: float, total_tokens: int) -> void:
 	_metrics_label.text = "%.1f tok/s | %d tokens" % [tokens_per_sec, total_tokens]
 
-## Appends Propp Lab formula beats into active chapter Bank and switches to Stage 1.
+## Stores structured Propp formula on active chapter, adds ordered Bank cards, and saves.
 func _on_send_formula_to_studio(
-	beats: Array[int], framework_id: String, formula_note: String
+	beats: Array[int], framework_id: String, _note: String, propp_payload: Dictionary = {}
 ) -> void:
-	var bank: Array = _get_active_bank()
-	for beat_id: int in beats:
-		bank.append({
-			"uid": _next_bank_uid(), "beat_ids": [clampi(beat_id, 1, 55)],
-			"notes": "", "locked": false
-		})
+	var ch: Dictionary = _get_active_chapter()
+	ch["propp"] = ProjectSchemaCls.normalize_chapter_propp(propp_payload)
+	ProppStudioHelperCls.append_formula_cards_to_bank(
+		_get_active_bank(), beats, propp_payload, _next_bank_uid
+	)
 	BeatSlotDialogCls.select_framework_by_id(_framework_option, _subtype_option, framework_id)
-	if not formula_note.strip_edges().is_empty():
-		var existing: String = _story_mission_edit.text.strip_edges()
-		_story_mission_edit.text = (
-			formula_note if existing.is_empty() else formula_note + "\n\n" + existing
-		)
+	ProppStudioHelperCls.refresh_formula_summary(_propp_ui, ch)
 	_rebuild_bank_ui()
-	_save_active_project(false, "Apply Propp formula")
 	_switch_stage(0, false)
+	_save_active_project(false, "Apply Propp formula")
 
-## Applies framework and subtype sent from Frameworks & Craft tab.
+## Applies framework, single beat, project open, external reload, and chapter sync events.
 func _on_use_framework_in_studio(framework_id: String, subtype: String) -> void:
 	BeatSlotDialogCls.select_framework_by_id(
 		_framework_option, _subtype_option, framework_id, subtype

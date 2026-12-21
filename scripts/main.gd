@@ -502,9 +502,10 @@ func _on_generation_error(_error_message: String) -> void:
 
 ## Switches to Beat Studio tab when Propp Lab sends a formula, forwarding if newly mounted.
 func _on_route_to_studio_formula(
-	beats: Array[int],
-	framework_id: String,
-	formula_note: String
+	_beats: Array[int],
+	_framework_id: String,
+	_formula_note: String,
+	_propp_payload: Dictionary = {}
 ) -> void:
 	var was_mounted: bool = is_tab_mounted(TAB_BEAT_STUDIO)
 	select_tab(TAB_BEAT_STUDIO)

@@ -92,9 +92,9 @@ class PromptBuilder:
 		)
 		var use_aristotle_fw: bool = use_aristotle or framework_id.to_lower() == "aristotle"
 		if use_aristotle_fw:
-			_append_framework_system_rule(sys_parts, "aristotle", subtype)
+			_append_framework_system_rule(sys_parts, "aristotle", subtype, lang)
 		elif not framework_id.is_empty() and framework_id.to_lower() != "none":
-			_append_framework_system_rule(sys_parts, framework_id, subtype)
+			_append_framework_system_rule(sys_parts, framework_id, subtype, lang)
 		sys_parts.append(ANTI_SLOP_RULES)
 
 		var lines: Array[String] = []
@@ -161,20 +161,37 @@ class PromptBuilder:
 			+ "- BUT [friction, complication, reversal, or obstacle intervenes],\n"
 			+ "- THEREFORE [player/protagonist is forced into the next beat]."
 		)
-		_append_framework_system_rule(sys_parts, framework_id, subtype)
+		_append_framework_system_rule(sys_parts, framework_id, subtype, lang)
+
+		var arch_block: String = _format_propp_archetypes_block(
+			lore.get("propp_archetypes"), lang
+		)
+		var propp_block: String = _format_propp_formula_block(lore.get("propp"), lang)
 
 		if strict_lore:
-			sys_parts.append(
+			var strict_msg: String = (
 				"STRICT USER LORE CONSTRAINT: Preserve and iterate strictly on the user's "
 				+ "stated World, Enemies, Protagonist, Mission Draft, and Constraints below. "
 				+ "Do NOT invent new factions, characters, or worldbuilding unless asked."
 			)
+			if not arch_block.is_empty():
+				strict_msg += (
+					" Use ONLY the bound Propp character archetypes and stated Bible characters; "
+					+ "do NOT invent extra characters to fill unassigned Propp roles."
+				)
+			sys_parts.append(strict_msg)
 		sys_parts.append(ANTI_SLOP_RULES)
 
+		var is_ru: bool = (lang == "ru")
 		var lines: Array[String] = []
 		_append_lore_section(lines, "CHAPTER", str(lore.get("chapter_title", "")))
 		_append_lore_section(lines, "WORLD & SETTING", str(lore.get("world", "")))
 		_append_lore_section(lines, "CHARACTERS", str(lore.get("characters", "")))
+		_append_lore_section(
+			lines,
+			"АРХЕТИПЫ ПЕРСОНАЖЕЙ ПРОППА" if is_ru else "PROPP CHARACTER ARCHETYPES",
+			arch_block
+		)
 		_append_lore_section(lines, "ITEMS, WEAPONS & GADGETS", str(lore.get("items", "")))
 		_append_lore_section(lines, "ENEMIES & FACTIONS", str(lore.get("enemies", "")))
 		_append_lore_section(lines, "PROTAGONIST & MECHANICS", str(lore.get("protagonist", "")))
@@ -189,6 +206,11 @@ class PromptBuilder:
 			lines,
 			"REGISTERED ENTITIES",
 			EntityRegistryCls.format_entities_for_prompt(lore)
+		)
+		_append_lore_section(
+			lines,
+			"ФОРМУЛА И ХОДЫ ПРОППА" if is_ru else "PROPP FORMULA & MOVE OUTLINE",
+			propp_block
 		)
 
 		if not framework_id.is_empty() and framework_id.to_lower() != "none":
@@ -230,9 +252,16 @@ class PromptBuilder:
 		chapter_title: String,
 		bible: Dictionary,
 		existing_script: String,
-		lang: String = "en"
+		lang: String = "en",
+		chapter_propp: Dictionary = {}
 	) -> Dictionary:
 		var target_lang: String = "Russian" if lang == "ru" else "English"
+		var is_ru: bool = (lang == "ru")
+		var propp_src: Variant = chapter_propp if not chapter_propp.is_empty() else bible.get("propp")
+		var arch_block: String = _format_propp_archetypes_block(
+			bible.get("propp_archetypes"), lang
+		)
+		var propp_block: String = _format_propp_formula_block(propp_src, lang)
 		var sys_parts: Array[String] = [
 			"You are a senior game screenwriter writing Fountain screenplay scenes in %s."
 			% target_lang,
@@ -240,19 +269,32 @@ class PromptBuilder:
 			+ "- Output clean Fountain format (INT./EXT. scene headings, crisp action lines, "
 			+ "UPPERCASE character cues, concise playable dialogue).\n"
 			+ "- Do not wrap output in markdown code fences.\n"
-			+ "- Keep action visual, playable, and tightly focused on this single beat.",
-			ANTI_SLOP_RULES
+			+ "- Keep action visual, playable, and tightly focused on this single beat."
 		]
+		if not arch_block.is_empty() or not propp_block.is_empty():
+			_append_framework_system_rule(sys_parts, "propp", "", lang)
 		if bool(bible.get("strict_user_lore", false)):
-			sys_parts.append(
+			var strict_msg: String = (
 				"STRICT USER LORE CONSTRAINT: Honor the Game Bible facts below. "
 				+ "Do not invent new factions or lore unless needed for staging."
 			)
+			if not arch_block.is_empty():
+				strict_msg += (
+					" Cast ONLY the bound Propp character archetypes and Game Bible characters; "
+					+ "do NOT invent extra characters."
+				)
+			sys_parts.append(strict_msg)
+		sys_parts.append(ANTI_SLOP_RULES)
 
 		var lines: Array[String] = []
 		_append_lore_section(lines, "CHAPTER", chapter_title)
 		_append_lore_section(lines, "WORLD & SETTING", str(bible.get("world", "")))
 		_append_lore_section(lines, "CHARACTERS", str(bible.get("characters", "")))
+		_append_lore_section(
+			lines,
+			"АРХЕТИПЫ ПЕРСОНАЖЕЙ ПРОППА" if is_ru else "PROPP CHARACTER ARCHETYPES",
+			arch_block
+		)
 		_append_lore_section(lines, "ITEMS, WEAPONS & GADGETS", str(bible.get("items", "")))
 		_append_lore_section(lines, "ENEMIES & FACTIONS", str(bible.get("enemies", "")))
 		_append_lore_section(lines, "PROTAGONIST & MECHANICS", str(bible.get("protagonist", "")))
@@ -261,6 +303,11 @@ class PromptBuilder:
 			lines,
 			"REGISTERED ENTITIES",
 			EntityRegistryCls.format_entities_for_prompt(bible)
+		)
+		_append_lore_section(
+			lines,
+			"ФОРМУЛА И ХОДЫ ПРОППА" if is_ru else "PROPP FORMULA & MOVE OUTLINE",
+			propp_block
 		)
 
 		lines.append("TARGET BEAT:")
@@ -284,7 +331,8 @@ class PromptBuilder:
 	static func _append_framework_system_rule(
 		sys_parts: Array[String],
 		framework_id: String,
-		subtype: String
+		subtype: String,
+		lang: String = "en"
 	) -> void:
 		var fw_lower: String = framework_id.to_lower().strip_edges()
 		if fw_lower == "aristotle":
@@ -314,12 +362,137 @@ class PromptBuilder:
 			if not subtype.is_empty():
 				act_rule += " Selected Structure: %s." % subtype
 			sys_parts.append(act_rule)
+		elif fw_lower == "propp":
+			sys_parts.append(_build_propp_system_rule(subtype, lang))
 		elif not fw_lower.is_empty() and fw_lower != "none":
 			var fw_rule: String = "MACRO FRAMEWORK: Apply '%s'" % framework_id
 			if not subtype.is_empty():
 				fw_rule += " (Subtype: %s)" % subtype
 			fw_rule += " across the beat escalation."
 			sys_parts.append(fw_rule)
+
+	## Builds localized Vladimir Propp structuralist rules grounded in `DataStore.propp_data`.
+	static func _build_propp_system_rule(subtype: String, lang: String) -> String:
+		var is_ru: bool = (lang == "ru")
+		var rule: String = ""
+		if is_ru:
+			rule = (
+				"МАКРОСТРУКТУРА — МОРФОЛОГИЯ ВЛАДИМИРА ПРОППА (31 ФУНКЦИЯ И 7 АРХЕТИПОВ): "
+				+ "Трактуй каждую функцию Проппа как инвариантное сюжетное действие. "
+				+ "Сохраняй причинно-следственные пары (γδ Запрет→Нарушение, ηθ Подвох→Пособничество, "
+				+ "D-E-F Испытание дарителя→Реакция→Волшебное средство, H-I Борьба→Победа, "
+				+ "Pr-Rs Погоня→Спасение, M-N Трудная задача→Решение). "
+				+ "Соблюдай границы ходов (Move), повторы/утроение (×N), точные подтипы функций "
+				+ "и распределяй действия строго по сферам 7 архетипов персонажей."
+			)
+			if not subtype.is_empty():
+				rule += " Фокус структурной фазы: %s." % subtype
+		else:
+			rule = (
+				"MACRO FRAMEWORK — VLADIMIR PROPP'S MORPHOLOGY (31 FUNCTIONS & 7 ARCHETYPES): "
+				+ "Treat every Propp function as an invariant narrative action. "
+				+ "Preserve paired cause-effect chains (γδ Interdiction→Violation, "
+				+ "ηθ Trickery→Complicity, D-E-F Donor Test→Reaction→Magical Agent, "
+				+ "H-I Struggle→Victory, Pr-Rs Pursuit→Rescue, M-N Task→Solution). "
+				+ "Honor move boundaries, trebling/repetition counts (×N), exact function "
+				+ "subtypes, and assign actions strictly to the 7 character archetype spheres."
+			)
+			if not subtype.is_empty():
+				rule += " Structural Phase Focus: %s." % subtype
+		return rule
+
+	## Formats bound Propp character archetypes enriched with localized catalog role summaries.
+	static func _format_propp_archetypes_block(arch_var: Variant, lang: String) -> String:
+		if not (arch_var is Dictionary):
+			return ""
+		var arch: Dictionary = arch_var
+		var is_ru: bool = (lang == "ru")
+		var catalog: Dictionary = _index_propp_archetypes(DataStore.propp_data)
+		var fallbacks: Dictionary = {
+			"hero": ["Герой", "Hero"],
+			"villain": ["Вредитель", "Villain"],
+			"donor": ["Даритель", "Donor"],
+			"helper": ["Помощник", "Helper"],
+			"princess": ["Царевна и её отец", "Princess & Father"],
+			"dispatcher": ["Отправитель", "Dispatcher"],
+			"false_hero": ["Ложный герой", "False Hero"]
+		}
+		var out: Array[String] = []
+		for key: String in [
+			"hero", "villain", "donor", "helper", "princess", "dispatcher", "false_hero"
+		]:
+			var bound: String = str(arch.get(key, "")).strip_edges()
+			if bound.is_empty():
+				continue
+			var meta_var: Variant = catalog.get(key)
+			var meta: Dictionary = meta_var if meta_var is Dictionary else {}
+			var fb_pair: Array = fallbacks.get(key, [key, key])
+			var role_lbl: String = str(
+				meta.get("name_ru" if is_ru else "name", fb_pair[0 if is_ru else 1])
+			).strip_edges()
+			var role_desc: String = str(meta.get("role_ru" if is_ru else "role", "")).strip_edges()
+			if not role_desc.is_empty():
+				out.append("- %s: %s (%s)" % [role_lbl, bound, role_desc])
+			else:
+				out.append("- %s: %s" % [role_lbl, bound])
+		return "\n".join(out)
+
+	## Indexes `propp_data["archetypes"]` by archetype ID.
+	static func _index_propp_archetypes(propp_data: Dictionary) -> Dictionary:
+		var idx: Dictionary = {}
+		var arr_var: Variant = propp_data.get("archetypes")
+		if arr_var is Array:
+			for item_var: Variant in arr_var:
+				if item_var is Dictionary:
+					var d: Dictionary = item_var
+					var aid: String = str(d.get("id", "")).strip_edges()
+					if not aid.is_empty():
+						idx[aid] = d
+		return idx
+
+	## Formats a chapter's structured Propp formula and move-by-move function outline.
+	static func _format_propp_formula_block(propp_var: Variant, lang: String) -> String:
+		if not (propp_var is Dictionary):
+			return ""
+		var propp: Dictionary = propp_var
+		var is_ru: bool = (lang == "ru")
+		var formula_str: String = str(propp.get("formula_string", "")).strip_edges()
+		var moves_var: Variant = propp.get("moves")
+		var moves: Array = moves_var if moves_var is Array else []
+		var toks_var: Variant = propp.get("tokens")
+		var toks: Array = toks_var if toks_var is Array else []
+		if formula_str.is_empty() and moves.is_empty() and toks.is_empty():
+			return ""
+		var lines: Array[String] = []
+		if not formula_str.is_empty():
+			lines.append("%s: %s" % ["Формула" if is_ru else "Formula", formula_str])
+		if not moves.is_empty():
+			for mv_var: Variant in moves:
+				if not (mv_var is Dictionary):
+					continue
+				var mv: Dictionary = mv_var
+				lines.append("%s:" % str(mv.get("label", "Move")).strip_edges())
+				var m_toks_var: Variant = mv.get("tokens")
+				if m_toks_var is Array:
+					for t_var: Variant in m_toks_var:
+						if t_var is Dictionary:
+							lines.append("  - %s" % _format_propp_token_prompt_line(t_var))
+		elif not toks.is_empty():
+			for t_var: Variant in toks:
+				if t_var is Dictionary:
+					lines.append("- %s" % _format_propp_token_prompt_line(t_var))
+		return "\n".join(lines)
+
+	## Formats one Propp token line (`raw (×N) — name: subtype_desc`) for AI prompt injection.
+	static func _format_propp_token_prompt_line(tok: Dictionary) -> String:
+		var raw_s: String = str(tok.get("raw", "")).strip_edges()
+		var name_s: String = str(tok.get("name", "")).strip_edges()
+		var sub_s: String = str(tok.get("subtype_desc", "")).strip_edges()
+		var rep: int = int(tok.get("repeat", 1))
+		var rep_tag: String = " (×%d)" % rep if rep > 1 else ""
+		if not sub_s.is_empty():
+			return "%s%s — %s: %s" % [raw_s, rep_tag, name_s, sub_s]
+		return "%s%s — %s" % [raw_s, rep_tag, name_s]
 
 	## Appends a labeled lore block to `lines` when non-empty.
 	static func _append_lore_section(lines: Array[String], header: String, body: String) -> void:
@@ -624,7 +797,8 @@ func draft_screenplay_beat(
 	chapter_title: String,
 	bible: Dictionary,
 	existing_script: String,
-	lang: String = ""
+	lang: String = "",
+	chapter_propp: Dictionary = {}
 ) -> void:
 	var use_lang: String = DataStore.language if lang.is_empty() else lang
 	var prompts: Dictionary = PromptBuilder.build_screenplay_beat_prompt(
@@ -632,7 +806,8 @@ func draft_screenplay_beat(
 		chapter_title,
 		bible,
 		existing_script,
-		use_lang
+		use_lang,
+		chapter_propp
 	)
 	Events.generation_started.emit("screenplay")
 	generate_from_prompts(

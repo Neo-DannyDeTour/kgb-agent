@@ -43,9 +43,12 @@ class Tools:
 			candidate = (candidate % 55) + 1
 			tries += 1
 		return candidate
-	## Parses and validates a Propp algebraic formula into tokens, outline lines, and beat IDs.
-	static func parse_propp_formula(formula_str: String) -> Dictionary:
-		return ProppParserCls.parse(formula_str, PROPP_SYMBOL_FALLBACK, DataStore.propp_data)
+	## Parses and validates a Propp algebraic formula into tokens, moves, outline, and beat IDs.
+	static func parse_propp_formula(formula_str: String, lang: String = "") -> Dictionary:
+		var use_lang: String = DataStore.language if lang.is_empty() else lang
+		return ProppParserCls.parse(
+			formula_str, PROPP_SYMBOL_FALLBACK, DataStore.propp_data, use_lang
+		)
 
 	## Computes pacing analytics for a breakdown dictionary.
 	static func compute_breakdown_stats(breakdown: Dictionary) -> Dictionary:
@@ -670,18 +673,7 @@ func get_framework_subtypes(fw_id: String, lang: String = "") -> Array[Dictionar
 		return out
 	var fw_dict: Dictionary = fw_var
 	if clean_id == "propp":
-		var en_var: Variant = fw_dict.get("key_concepts")
-		var ru_var: Variant = fw_dict.get("key_concepts_ru")
-		var en_arr: Array = en_var if en_var is Array else []
-		var ru_arr: Array = ru_var if ru_var is Array else []
-		for i: int in range(en_arr.size()):
-			var en_str: String = str(en_arr[i])
-			var ru_str: String = str(ru_arr[i]).strip_edges() if i < ru_arr.size() else ""
-			out.append({
-				"id": en_str,
-				"label": ru_str if (use_lang == "ru" and not ru_str.is_empty()) else en_str
-			})
-		return out
+		return ProppParserCls.get_structural_modes(propp_data, use_lang)
 	var key_map: Dictionary = {
 		"campbell": "stages", "harmon": "steps", "borges": "cycles",
 		"booker": "plots", "vonnegut": "shapes", "polti": "situations",

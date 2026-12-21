@@ -15,9 +15,30 @@ const BeatMatrixOpsCls = preload("res://scripts/ui/beat_matrix_ops.gd")
 const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
 ## Entity registry helper preload (acyclic).
 const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
+## Canonical ordered keys for Vladimir Propp's 7 character archetypes.
+const PROPP_ARCHETYPE_KEYS: Array[String] = [
+	"hero", "villain", "donor", "helper", "princess", "dispatcher", "false_hero"
+]
 
 ## Process-local counter ensuring unique IDs when adding multiple chapters in one second.
 static var _chapter_uid_counter: int = 0
+
+
+## Builds a default dictionary for Propp's 7 character archetype bindings.
+static func make_default_propp_archetypes() -> Dictionary:
+	var out: Dictionary = {}
+	for key: String in PROPP_ARCHETYPE_KEYS:
+		out[key] = ""
+	return out
+
+
+## Builds a default Propp formula container for a chapter.
+static func make_default_chapter_propp() -> Dictionary:
+	return {
+		"formula_string": "",
+		"moves": [],
+		"tokens": []
+	}
 
 
 ## Builds a default Game Bible dictionary shared across all chapters of a project.
@@ -30,7 +51,8 @@ static func make_default_bible(_premise: String = "") -> Dictionary:
 		"protagonist": "",
 		"tone_constraints": "",
 		"strict_user_lore": true,
-		"entities": []
+		"entities": [],
+		"propp_archetypes": make_default_propp_archetypes()
 	}
 
 
@@ -102,6 +124,7 @@ static func create_chapter(
 			"cells": {}
 		},
 		"beat_bank": [],
+		"propp": make_default_chapter_propp(),
 		"prompt_text": "",
 		"story_text": "",
 		"ref_board": make_default_ref_board()
@@ -314,7 +337,78 @@ static func _migrate_v1_to_v2(old_proj: Dictionary) -> Dictionary:
 	}
 
 
-## Ensures `bible` has all expected V2 prose keys, `strict_user_lore`, and `entities`.
+## Normalizes a Propp archetypes dictionary to guarantee all 7 canonical string keys.
+static func normalize_propp_archetypes(arch_var: Variant) -> Dictionary:
+	var out: Dictionary = make_default_propp_archetypes()
+	if arch_var is Dictionary:
+		var src: Dictionary = arch_var
+		for key: String in PROPP_ARCHETYPE_KEYS:
+			out[key] = str(src.get(key, "")).strip_edges()
+	return out
+
+
+## Normalizes a chapter's `propp` dictionary (`formula_string`, `moves`, `tokens`).
+static func normalize_chapter_propp(propp_var: Variant) -> Dictionary:
+	var out: Dictionary = make_default_chapter_propp()
+	if not (propp_var is Dictionary):
+		return out
+	var src: Dictionary = propp_var
+	out["formula_string"] = str(src.get("formula_string", "")).strip_edges()
+	var norm_tokens: Array = _normalize_propp_token_list(src.get("tokens"))
+	var norm_moves: Array = []
+	var moves_var: Variant = src.get("moves")
+	if moves_var is Array:
+		var moves_arr: Array = moves_var
+		for idx: int in range(moves_arr.size()):
+			var mv_var: Variant = moves_arr[idx]
+			if not (mv_var is Dictionary):
+				continue
+			var mv: Dictionary = mv_var
+			var mv_tokens: Array = _normalize_propp_token_list(mv.get("tokens"))
+			var mv_label: String = str(mv.get("label", "Move %d" % (idx + 1))).strip_edges()
+			if mv_label.is_empty():
+				mv_label = "Move %d" % (idx + 1)
+			norm_moves.append({
+				"index": maxi(1, int(mv.get("index", idx + 1))),
+				"label": mv_label,
+				"tokens": mv_tokens
+			})
+	out["moves"] = norm_moves
+	out["tokens"] = norm_tokens
+	return out
+
+
+## Normalizes an array of parsed Propp token dictionaries.
+static func _normalize_propp_token_list(tokens_var: Variant) -> Array:
+	var out: Array = []
+	if not (tokens_var is Array):
+		return out
+	var arr: Array = tokens_var
+	for item_var: Variant in arr:
+		if not (item_var is Dictionary):
+			continue
+		var tok: Dictionary = item_var
+		var beats_out: Array[int] = []
+		var beats_var: Variant = tok.get("beats")
+		if beats_var is Array:
+			for b_var: Variant in beats_var:
+				var bid: int = int(b_var)
+				if bid >= 1 and bid <= 55:
+					beats_out.append(bid)
+		out.append({
+			"raw": str(tok.get("raw", "")),
+			"symbol": str(tok.get("symbol", "")),
+			"name": str(tok.get("name", "")),
+			"subtype_desc": str(tok.get("subtype_desc", "")),
+			"beats": beats_out,
+			"move_index": maxi(0, int(tok.get("move_index", 0))),
+			"move_label": str(tok.get("move_label", "")),
+			"repeat": maxi(1, int(tok.get("repeat", 1)))
+		})
+	return out
+
+
+## Ensures `bible` has all expected V2 prose keys, `strict_user_lore`, `entities`, and Propp.
 static func _normalize_bible(bible_var: Variant, project: Dictionary = {}) -> Dictionary:
 	var out: Dictionary = make_default_bible()
 	if bible_var is Dictionary:
@@ -324,6 +418,7 @@ static func _normalize_bible(bible_var: Variant, project: Dictionary = {}) -> Di
 			out[k] = str(src.get(k, ""))
 		out["strict_user_lore"] = bool(src.get("strict_user_lore", true))
 		out["entities"] = EntityRegistryCls.normalize_entities(src.get("entities"), project)
+		out["propp_archetypes"] = normalize_propp_archetypes(src.get("propp_archetypes"))
 	return out
 
 
@@ -364,6 +459,7 @@ static func _normalize_chapters(chapters_var: Variant) -> Array:
 			BeatMatrixOpsCls.ensure_act_slot_counts(ch_mat)
 			var bank_var: Variant = src.get("beat_bank")
 			ch["beat_bank"] = bank_var if bank_var is Array else []
+			ch["propp"] = normalize_chapter_propp(src.get("propp"))
 			var mods_var: Variant = src.get("backtracking_mods")
 			ch["backtracking_mods"] = mods_var if mods_var is Array else []
 			ch["framework_id"] = str(src.get("framework_id", "none"))
@@ -439,7 +535,7 @@ static func _normalize_script(script_var: Variant, fallback_title: String) -> Di
 	return out
 
 
-## Appends Game Bible Markdown lines to `lines`.
+## Appends Game Bible Markdown lines (including bound Propp archetypes) to `lines`.
 static func _append_bible_gdd_lines(lines: Array[String], bible_var: Variant, is_ru: bool) -> void:
 	if not (bible_var is Dictionary):
 		return
@@ -455,11 +551,44 @@ static func _append_bible_gdd_lines(lines: Array[String], bible_var: Variant, is
 		if not body.is_empty():
 			section_lines.append("- **%s**: %s" % [str(sec[1] if is_ru else sec[2]), body])
 	var entity_lines: Array[String] = EntityRegistryCls.format_entities_for_gdd(bible, is_ru)
-	if not section_lines.is_empty() or not entity_lines.is_empty():
+	var arch_lines: Array[String] = _format_propp_archetypes_gdd_lines(
+		bible.get("propp_archetypes"), is_ru
+	)
+	if not section_lines.is_empty() or not entity_lines.is_empty() or not arch_lines.is_empty():
 		lines.append("")
 		lines.append("## %s" % ("Библия игры" if is_ru else "Game Bible"))
 		lines.append_array(section_lines)
 		lines.append_array(entity_lines)
+		if not arch_lines.is_empty():
+			lines.append("")
+			lines.append("### %s" % (
+				"Архетипы персонажей Проппа" if is_ru else "Propp Character Archetypes"
+			))
+			lines.append_array(arch_lines)
+
+
+## Formats non-empty Propp archetype bindings as Markdown bullet lines.
+static func _format_propp_archetypes_gdd_lines(
+	arch_var: Variant,
+	is_ru: bool
+) -> Array[String]:
+	var out: Array[String] = []
+	if not (arch_var is Dictionary):
+		return out
+	var arch: Dictionary = arch_var
+	for pair: Array in [
+		["hero", "Герой", "Hero"],
+		["villain", "Вредитель", "Villain"],
+		["donor", "Даритель", "Donor"],
+		["helper", "Помощник", "Helper"],
+		["princess", "Царевна и её отец", "Princess & Father"],
+		["dispatcher", "Отправитель", "Dispatcher"],
+		["false_hero", "Ложный герой", "False Hero"]
+	]:
+		var val: String = str(arch.get(str(pair[0]), "")).strip_edges()
+		if not val.is_empty():
+			out.append("- **%s**: %s" % [str(pair[1] if is_ru else pair[2]), val])
+	return out
 
 
 ## Appends one chapter's metadata, beat matrix (with `SEQ.`), and story text to `lines`.
@@ -493,6 +622,7 @@ static func _append_chapter_gdd_lines(
 	var mission: String = str(ch.get("mission", "")).strip_edges()
 	if not mission.is_empty():
 		lines.append("- **%s**: %s" % ["Миссия" if is_ru else "Mission", mission])
+	_append_chapter_propp_gdd_lines(lines, ch.get("propp"), is_ru)
 	var cells_var: Variant = mat.get("cells")
 	var cells: Dictionary = cells_var if cells_var is Dictionary else {}
 	var sorted_coords: Array[String] = ScreenplayModelCls.get_sorted_filled_coords(ch)
@@ -530,6 +660,49 @@ static func _append_chapter_gdd_lines(
 		lines.append("")
 		lines.append("### %s" % ("Сюжет" if is_ru else "Story Treatment"))
 		lines.append(story_text)
+
+
+## Appends a chapter's Propp formula and move outline to One-Page GDD Markdown `lines`.
+static func _append_chapter_propp_gdd_lines(
+	lines: Array[String],
+	propp_var: Variant,
+	is_ru: bool
+) -> void:
+	if not (propp_var is Dictionary):
+		return
+	var propp: Dictionary = propp_var
+	var formula_str: String = str(propp.get("formula_string", "")).strip_edges()
+	var moves_var: Variant = propp.get("moves")
+	var moves: Array = moves_var if moves_var is Array else []
+	if formula_str.is_empty() and moves.is_empty():
+		return
+	if not formula_str.is_empty():
+		lines.append("- **%s**: `%s`" % [
+			"Формула Проппа" if is_ru else "Propp Formula", formula_str
+		])
+	for mv_var: Variant in moves:
+		if not (mv_var is Dictionary):
+			continue
+		var mv: Dictionary = mv_var
+		var mv_lbl: String = str(mv.get("label", "Move")).strip_edges()
+		var toks_var: Variant = mv.get("tokens")
+		var toks: Array = toks_var if toks_var is Array else []
+		var parts: Array[String] = []
+		for t_var: Variant in toks:
+			if not (t_var is Dictionary):
+				continue
+			var tok: Dictionary = t_var
+			var raw_s: String = str(tok.get("raw", ""))
+			var name_s: String = str(tok.get("name", ""))
+			var sub_s: String = str(tok.get("subtype_desc", "")).strip_edges()
+			var rep: int = int(tok.get("repeat", 1))
+			var rep_s: String = " ×%d" % rep if rep > 1 else ""
+			if not sub_s.is_empty():
+				parts.append("%s%s (%s: %s)" % [raw_s, rep_s, name_s, sub_s])
+			else:
+				parts.append("%s%s (%s)" % [raw_s, rep_s, name_s])
+		if not parts.is_empty():
+			lines.append("  - **%s**: %s" % [mv_lbl, " → ".join(parts)])
 
 
 ## Idempotently merges each filled beat's `notes` and `script.beat_scripts[key]`.

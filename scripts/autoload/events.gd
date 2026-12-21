@@ -69,9 +69,14 @@ signal gemini_test_completed(success: bool, message: String)
 @warning_ignore("unused_signal")
 signal gemini_models_fetched(success: bool, models: Array[String], message: String)
 
-## Emitted by Propp Lab to populate Beat Studio with a parsed formula sequence.
+## Emitted by Propp Lab to populate Beat Studio with a structured parsed formula payload.
 @warning_ignore("unused_signal")
-signal send_formula_to_studio(beats: Array[int], framework_id: String, formula_note: String)
+signal send_formula_to_studio(
+	beats: Array[int],
+	framework_id: String,
+	formula_note: String,
+	propp_payload: Dictionary
+)
 
 ## Emitted by Frameworks tab to apply a macro framework and subtype in Beat Studio.
 @warning_ignore("unused_signal")
