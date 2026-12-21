@@ -79,6 +79,7 @@ var _saw_done: bool = false
 func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
+	_test_http.max_redirects = 0
 	add_child(_test_http)
 	_test_http.request_completed.connect(_on_test_completed)
 
@@ -136,7 +137,10 @@ func start_chat_stream(
 	var parsed_url: Dictionary = _parse_base_url(clean_url)
 	var host: String = str(parsed_url.get("host", ""))
 	if host.is_empty():
-		Events.generation_error.emit(_label() + " base URL is invalid or empty.")
+		var parse_err: String = str(parsed_url.get("error", ""))
+		if parse_err.is_empty():
+			parse_err = "Base URL is invalid or empty."
+		Events.generation_error.emit("%s: %s" % [_label(), parse_err])
 		return
 
 	var use_tls: bool = bool(parsed_url.get("use_tls", true))
@@ -209,12 +213,13 @@ func test_connection(
 	_test_provider_id = pid
 	_test_model_name = model_name.strip_edges()
 
-	var clean_url: String = base_url.strip_edges().trim_suffix("/")
+	var clean_url: String = base_url.strip_edges()
 	if clean_url.is_empty() and pid == "openai":
 		clean_url = OPENAI_BASE_URL
 	var parsed_url: Dictionary = _parse_base_url(clean_url)
 	if str(parsed_url.get("host", "")).is_empty():
-		Events.provider_test_completed.emit(pid, false, "Base URL is invalid or empty")
+		var parse_err: String = str(parsed_url.get("error", "Base URL is invalid or empty."))
+		Events.provider_test_completed.emit(pid, false, parse_err)
 		return
 
 	var clean_key: String = api_key.strip_edges()
@@ -230,28 +235,33 @@ func test_connection(
 	if not clean_key.is_empty():
 		headers.append("Authorization: Bearer " + clean_key)
 
-	var url: String = clean_url + "/models"
+	var url: String = str(parsed_url.get("normalized_url", "")) + "/models"
 	var err: Error = _test_http.request(url, headers, HTTPClient.METHOD_GET)
 	if err != OK:
 		Events.provider_test_completed.emit(pid, false, "HTTP request failed: %d" % err)
 
 
-## Parses `http(s)://host[:port][/base_path]` into connection components.
+## Parses `http(s)://host[:port][/base_path]` into validated connection components.
 func _parse_base_url(raw_url: String) -> Dictionary:
 	var cleaned: String = raw_url.strip_edges()
 	while cleaned.ends_with("/"):
 		cleaned = cleaned.substr(0, cleaned.length() - 1)
 	if cleaned.is_empty():
-		return {"use_tls": true, "host": "", "port": 443, "base_path": ""}
+		return _invalid_url_result("Base URL is empty.")
 
+	var lower_url: String = cleaned.to_lower()
 	var use_tls: bool = true
-	var port: int = 443
-	if cleaned.begins_with("https://"):
+	var default_port: int = 443
+	if lower_url.begins_with("https://"):
 		cleaned = cleaned.substr(8)
-	elif cleaned.begins_with("http://"):
+	elif lower_url.begins_with("http://"):
 		cleaned = cleaned.substr(7)
 		use_tls = false
-		port = 80
+		default_port = 80
+	else:
+		return _invalid_url_result(
+			"Base URL must start with https:// (or http:// for localhost)."
+		)
 
 	var slash_idx: int = cleaned.find("/")
 	var host_port: String = cleaned
@@ -260,22 +270,112 @@ func _parse_base_url(raw_url: String) -> Dictionary:
 		host_port = cleaned.substr(0, slash_idx)
 		base_path = cleaned.substr(slash_idx)
 
-	var host: String = host_port
-	var colon_idx: int = host_port.rfind(":")
-	if colon_idx > 0:
-		var port_str: String = host_port.substr(colon_idx + 1)
-		if port_str.is_valid_int():
-			var parsed_port: int = int(port_str)
-			if parsed_port > 0:
-				port = parsed_port
-				host = host_port.substr(0, colon_idx)
+	var parsed_hp: Dictionary = _parse_host_port(host_port, default_port)
+	var host: String = str(parsed_hp.get("host", ""))
+	if host.is_empty():
+		return _invalid_url_result(str(parsed_hp.get("error", "Base URL is invalid.")))
 
+	if not use_tls and not _is_loopback_host(host):
+		return _invalid_url_result(
+			"Plain http:// is only allowed for loopback hosts "
+			+ "(localhost, 127.0.0.1, [::1]). Use https:// for remote hosts."
+		)
+
+	var port: int = int(parsed_hp.get("port", default_port))
+	var scheme: String = "https" if use_tls else "http"
+	var url_host: String = "[%s]" % host if host.contains(":") else host
+	var port_suffix: String = "" if port == default_port else ":%d" % port
+	var normalized_url: String = "%s://%s%s%s" % [scheme, url_host, port_suffix, base_path]
 	return {
 		"use_tls": use_tls,
-		"host": host.strip_edges(),
+		"host": host,
 		"port": port,
-		"base_path": base_path
+		"base_path": base_path,
+		"normalized_url": normalized_url,
+		"error": ""
 	}
+
+
+## Returns a standardized error dictionary for invalid base URLs.
+func _invalid_url_result(error_msg: String) -> Dictionary:
+	return {
+		"use_tls": true,
+		"host": "",
+		"port": 443,
+		"base_path": "",
+		"normalized_url": "",
+		"error": error_msg
+	}
+
+
+## Parses `host[:port]` or bracketed IPv6 `[host][:port]` into host and port.
+func _parse_host_port(host_port: String, default_port: int) -> Dictionary:
+	var raw_hp: String = host_port.strip_edges()
+	if raw_hp.is_empty() or raw_hp.contains("@") or raw_hp.contains("?") or raw_hp.contains("#"):
+		return {"host": "", "port": default_port, "error": "Base URL host is invalid."}
+	if raw_hp.begins_with("["):
+		return _parse_bracketed_host_port(raw_hp, default_port)
+	return _parse_plain_host_port(raw_hp, default_port)
+
+
+## Parses a bracketed IPv6 authority such as `[::1]` or `[::1]:8080`.
+func _parse_bracketed_host_port(raw_hp: String, default_port: int) -> Dictionary:
+	var close_idx: int = raw_hp.find("]")
+	if close_idx <= 1:
+		return {"host": "", "port": default_port, "error": "Base URL has invalid IPv6 host."}
+	var ipv6_host: String = raw_hp.substr(1, close_idx - 1).strip_edges()
+	var remainder: String = raw_hp.substr(close_idx + 1)
+	if ipv6_host.is_empty() or ipv6_host.contains("[") or ipv6_host.contains("]"):
+		return {"host": "", "port": default_port, "error": "Base URL has invalid IPv6 host."}
+	if remainder.is_empty():
+		return {"host": ipv6_host, "port": default_port, "error": ""}
+	if not remainder.begins_with(":"):
+		return {"host": "", "port": default_port, "error": "Base URL has invalid port."}
+	var parsed_port: int = _parse_port(remainder.substr(1))
+	if parsed_port <= 0:
+		return {"host": "", "port": default_port, "error": "Base URL has invalid port."}
+	return {"host": ipv6_host, "port": parsed_port, "error": ""}
+
+
+## Parses a non-bracketed `host[:port]` authority.
+func _parse_plain_host_port(raw_hp: String, default_port: int) -> Dictionary:
+	var host: String = raw_hp
+	var port: int = default_port
+	var colon_idx: int = raw_hp.rfind(":")
+	if colon_idx == 0:
+		return {"host": "", "port": default_port, "error": "Base URL host is empty."}
+	if colon_idx > 0:
+		var parsed_port: int = _parse_port(raw_hp.substr(colon_idx + 1))
+		if parsed_port <= 0:
+			return {"host": "", "port": default_port, "error": "Base URL has invalid port."}
+		port = parsed_port
+		host = raw_hp.substr(0, colon_idx)
+	host = host.strip_edges()
+	if (
+		host.is_empty()
+		or host.contains(":")
+		or host.contains("[")
+		or host.contains("]")
+		or host.contains(" ")
+	):
+		return {"host": "", "port": default_port, "error": "Base URL host is invalid."}
+	return {"host": host, "port": port, "error": ""}
+
+
+## Parses a TCP port string in range 1..65535, returning -1 if invalid.
+func _parse_port(port_str: String) -> int:
+	if not port_str.is_valid_int():
+		return -1
+	var parsed_port: int = int(port_str)
+	if parsed_port <= 0 or parsed_port > 65535:
+		return -1
+	return parsed_port
+
+
+## Returns true if host is a loopback address permitted for plain HTTP.
+func _is_loopback_host(host: String) -> bool:
+	var lower_host: String = host.strip_edges().to_lower()
+	return lower_host == "localhost" or lower_host == "127.0.0.1" or lower_host == "::1"
 
 
 ## Handles HTTPClient status transitions while establishing connection.

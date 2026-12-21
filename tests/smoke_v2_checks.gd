@@ -67,6 +67,7 @@ static func run_all(
 	_test_all_breakdowns_v21(data_store, check_fn)
 	_test_gemini_and_tabs_v21(check_fn)
 	_test_scene_invariants_v21(root, check_fn)
+	_test_openai_url_and_redirects(ai_backend, check_fn)
 
 
 ## Verifies V1->V2 migration of an in-memory Bella Tunnel Vision project dict.
@@ -693,3 +694,120 @@ static func _test_scene_invariants_v21(root: Node, check_fn: Callable) -> void:
 		sc.free()
 	else:
 		check_fn.call(false, "screenplay_tab.tscn failed to load")
+
+
+## Verifies OpenAIClient._parse_base_url HTTPS/loopback rules and disabled HTTP redirects.
+static func _test_openai_url_and_redirects(ai_backend: Node, check_fn: Callable) -> void:
+	var openai_var: Variant = ai_backend.get(&"openai")
+	var openai_node: Node = openai_var if openai_var is Node else null
+	check_fn.call(openai_node != null, "AIBackend.openai node present")
+	if openai_node == null:
+		return
+
+	var https_v: Variant = openai_node.call(&"_parse_base_url", "https://example.invalid/v1")
+	var https_d: Dictionary = https_v if https_v is Dictionary else {}
+	check_fn.call(
+		bool(https_d.get("use_tls", false))
+		and str(https_d.get("host", "")) == "example.invalid"
+		and int(https_d.get("port", 0)) == 443
+		and str(https_d.get("base_path", "")) == "/v1"
+		and str(https_d.get("normalized_url", "")) == "https://example.invalid/v1",
+		"_parse_base_url accepts https://example.invalid/v1"
+	)
+
+	var lh_v: Variant = openai_node.call(&"_parse_base_url", "http://localhost:1234/v1")
+	var lh_d: Dictionary = lh_v if lh_v is Dictionary else {}
+	check_fn.call(
+		not bool(lh_d.get("use_tls", true))
+		and str(lh_d.get("host", "")) == "localhost"
+		and int(lh_d.get("port", 0)) == 1234
+		and str(lh_d.get("base_path", "")) == "/v1",
+		"_parse_base_url accepts http://localhost:1234/v1"
+	)
+
+	var v4_v: Variant = openai_node.call(&"_parse_base_url", "http://127.0.0.1:8000/v1")
+	var v4_d: Dictionary = v4_v if v4_v is Dictionary else {}
+	check_fn.call(
+		not bool(v4_d.get("use_tls", true))
+		and str(v4_d.get("host", "")) == "127.0.0.1"
+		and int(v4_d.get("port", 0)) == 8000
+		and str(v4_d.get("base_path", "")) == "/v1",
+		"_parse_base_url accepts http://127.0.0.1:8000/v1"
+	)
+
+	var v6_v: Variant = openai_node.call(&"_parse_base_url", "http://[::1]:8080/v1")
+	var v6_d: Dictionary = v6_v if v6_v is Dictionary else {}
+	check_fn.call(
+		not bool(v6_d.get("use_tls", true))
+		and str(v6_d.get("host", "")) == "::1"
+		and int(v6_d.get("port", 0)) == 8080
+		and str(v6_d.get("base_path", "")) == "/v1"
+		and str(v6_d.get("normalized_url", "")) == "http://[::1]:8080/v1",
+		"_parse_base_url accepts http://[::1]:8080/v1"
+	)
+
+	var v6_def_v: Variant = openai_node.call(&"_parse_base_url", "http://[::1]/v1")
+	var v6_def_d: Dictionary = v6_def_v if v6_def_v is Dictionary else {}
+	check_fn.call(
+		not bool(v6_def_d.get("use_tls", true))
+		and str(v6_def_d.get("host", "")) == "::1"
+		and int(v6_def_d.get("port", 0)) == 80
+		and str(v6_def_d.get("normalized_url", "")) == "http://[::1]/v1",
+		"_parse_base_url accepts http://[::1]/v1"
+	)
+
+	var bad_http_v: Variant = openai_node.call(&"_parse_base_url", "http://example.invalid/v1")
+	var bad_http_d: Dictionary = bad_http_v if bad_http_v is Dictionary else {}
+	check_fn.call(
+		str(bad_http_d.get("host", "")).is_empty()
+		and not str(bad_http_d.get("error", "")).is_empty(),
+		"_parse_base_url rejects remote http://example.invalid/v1"
+	)
+
+	var bad_ftp_v: Variant = openai_node.call(&"_parse_base_url", "ftp://example.invalid/v1")
+	var bad_ftp_d: Dictionary = bad_ftp_v if bad_ftp_v is Dictionary else {}
+	check_fn.call(
+		str(bad_ftp_d.get("host", "")).is_empty()
+		and not str(bad_ftp_d.get("error", "")).is_empty(),
+		"_parse_base_url rejects unsupported ftp://example.invalid/v1"
+	)
+
+	var bare_v: Variant = openai_node.call(&"_parse_base_url", "example.invalid/v1")
+	var bare_d: Dictionary = bare_v if bare_v is Dictionary else {}
+	check_fn.call(
+		str(bare_d.get("host", "")).is_empty()
+		and not str(bare_d.get("error", "")).is_empty(),
+		"_parse_base_url rejects schemeless example.invalid/v1"
+	)
+
+	var oai_http: HTTPRequest = openai_node.get(&"_test_http") as HTTPRequest
+	check_fn.call(
+		oai_http != null and oai_http.max_redirects == 0,
+		"OpenAIClient._test_http.max_redirects == 0"
+	)
+
+	var claude_node: Node = ai_backend.get(&"claude") as Node
+	var claude_http: HTTPRequest = (
+		claude_node.get(&"_test_http") as HTTPRequest if claude_node != null else null
+	)
+	check_fn.call(
+		claude_http != null and claude_http.max_redirects == 0,
+		"ClaudeClient._test_http.max_redirects == 0"
+	)
+
+	var gemini_node: Node = ai_backend.get(&"gemini") as Node
+	var gem_fb: HTTPRequest = (
+		gemini_node.get(&"_fallback_http") as HTTPRequest if gemini_node != null else null
+	)
+	var gem_test: HTTPRequest = (
+		gemini_node.get(&"_test_http") as HTTPRequest if gemini_node != null else null
+	)
+	var gem_models: HTTPRequest = (
+		gemini_node.get(&"_models_http") as HTTPRequest if gemini_node != null else null
+	)
+	check_fn.call(
+		gem_fb != null and gem_fb.max_redirects == 0
+		and gem_test != null and gem_test.max_redirects == 0
+		and gem_models != null and gem_models.max_redirects == 0,
+		"GeminiClient HTTPRequest nodes all have max_redirects == 0"
+	)

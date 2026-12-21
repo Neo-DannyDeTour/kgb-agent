@@ -78,6 +78,9 @@ var _fallback_attempted: bool = false
 func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
+	_fallback_http.max_redirects = 0
+	_test_http.max_redirects = 0
+	_models_http.max_redirects = 0
 	add_child(_fallback_http)
 	add_child(_test_http)
 	add_child(_models_http)
