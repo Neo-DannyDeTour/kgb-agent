@@ -20,7 +20,7 @@ signal cell_moved_or_swapped(from_coord: String, to_coord: String)
 ## Emitted when the user deletes an empty slot via its crimson `✕` button.
 signal delete_slot_requested(coord_key: String)
 
-## Emitted on Shift+Left-Click or Ctrl+Left-Click for multi-cell selection.
+## Emitted on Shift+Left-Click or Ctrl/Cmd+Left-Click for multi-cell selection.
 signal cell_clicked(coord_key: String, shift_held: bool, ctrl_held: bool)
 
 ## Emitted when multiple selected cells are dragged and insert-dropped onto this cell.
@@ -37,6 +37,9 @@ const DRAG_TYPE_MULTI: String = "kgb_matrix_multi"
 
 ## BeatMatrixOps preload for per-Act slot count iteration.
 const BeatMatrixOpsCls = preload("res://scripts/ui/beat_matrix_ops.gd")
+
+## Shortcut helper preload for cross-platform Ctrl/Cmd modifier checks.
+const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
 
 ## Highlight border color for multi-selected cells (bright cyan).
 const SELECT_BORDER_COLOR: Color = Color(0.22, 0.78, 0.96, 1.0)
@@ -110,14 +113,15 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 
-## Handles Shift/Ctrl+Left-Click multi-selection on the cell panel background.
+## Handles Shift or Ctrl/Cmd+Left-Click multi-selection on the cell panel background.
 func _gui_input(event: InputEvent) -> void:
 	if not (event is InputEventMouseButton):
 		return
 	var mb: InputEventMouseButton = event
 	if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
-		if mb.shift_pressed or mb.ctrl_pressed:
-			cell_clicked.emit(coord_key, mb.shift_pressed, mb.ctrl_pressed)
+		var primary_mod: bool = ShortcutHelperCls.is_primary_mod_event(mb)
+		if mb.shift_pressed or primary_mod:
+			cell_clicked.emit(coord_key, mb.shift_pressed, primary_mod)
 			accept_event()
 
 
@@ -482,20 +486,21 @@ func _on_clear_btn_pressed() -> void:
 		delete_slot_requested.emit(coord_key)
 
 
-## Handles Shift/Ctrl+Left-Click on empty button without opening the edit dialog.
+## Handles Shift or Ctrl/Cmd+Left-Click on empty button without opening the edit dialog.
 func _on_empty_btn_gui_input(event: InputEvent) -> void:
 	if not (event is InputEventMouseButton):
 		return
 	var mb: InputEventMouseButton = event
 	if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
-		if mb.shift_pressed or mb.ctrl_pressed:
-			cell_clicked.emit(coord_key, mb.shift_pressed, mb.ctrl_pressed)
+		var primary_mod: bool = ShortcutHelperCls.is_primary_mod_event(mb)
+		if mb.shift_pressed or primary_mod:
+			cell_clicked.emit(coord_key, mb.shift_pressed, primary_mod)
 			_empty_btn.accept_event()
 
 
 ## Opens slot edit dialog on plain click of an empty cell button.
 func _on_empty_btn_pressed() -> void:
-	if Input.is_key_pressed(KEY_SHIFT) or Input.is_key_pressed(KEY_CTRL):
+	if Input.is_key_pressed(KEY_SHIFT) or ShortcutHelperCls.is_primary_mod_held():
 		return
 	edit_requested.emit(coord_key)
 

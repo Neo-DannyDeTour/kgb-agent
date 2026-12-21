@@ -10,6 +10,7 @@ const BeatMatrixCellCls = preload("res://scripts/ui/beat_matrix_cell.gd")
 const BeatMatrixOpsCls = preload("res://scripts/ui/beat_matrix_ops.gd")
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
+const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
 
 ## Coordinate key currently open for editing (`a{act}_r{row}_c{col}`).
 var _coord_key: String = ""
@@ -436,7 +437,7 @@ static func apply_studio_localization(root: Node, ch_name_edit: LineEdit) -> voi
 		rows_node.set(&"text", Loc.t("rows_lbl"))
 	var hint_node: Node = root.get_node_or_null(NodePath("%MultiSelectHint"))
 	if hint_node != null:
-		hint_node.set(&"text", Loc.t("multi_select_hint"))
+		hint_node.set(&"text", ShortcutHelperCls.format_shortcut(Loc.t("multi_select_hint")))
 
 
 ## Populates the 14 Backtracking Modifiers checkboxes for Beat #31 and returns references.

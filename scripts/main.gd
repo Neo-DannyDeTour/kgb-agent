@@ -19,6 +19,29 @@ const APP_ICON: Texture2D = preload("res://icon.png")
 ## Schema helper preload for resolving active chapter titles in the header badge.
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 
+## Shortcut helper preload for cross-platform modifier labels and modal/focus guards.
+const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
+
+## Localized shortcut reference dialog preload.
+const ShortcutHelpDialogCls = preload("res://scripts/ui/shortcut_help_dialog.gd")
+
+## Ordered InputMap action names for direct tab switching (`tab_1` .. `tab_9`).
+const TAB_ACTIONS: Array[StringName] = [
+	&"tab_1", &"tab_2", &"tab_3", &"tab_4", &"tab_5",
+	&"tab_6", &"tab_7", &"tab_8", &"tab_9"
+]
+
+## InputMap actions routed directly to the active tab's `handle_shortcut_action()`.
+const TAB_DISPATCH_ACTIONS: Array[StringName] = [
+	&"save", &"find", &"new_item", &"export", &"zoom_in", &"zoom_out", &"zoom_reset",
+	&"fmt_scene", &"fmt_action", &"fmt_character", &"fmt_paren", &"fmt_dialogue",
+	&"fmt_transition", &"fmt_note", &"beat_prev", &"beat_next", &"toggle_preview",
+	&"cancel_or_clear"
+]
+
+## Non-text-input actions routed to the active tab when no text field owns focus.
+const NON_TEXT_TAB_ACTIONS: Array[StringName] = [&"delete_item", &"duplicate_item"]
+
 ## Ordered tab scene definitions (`[loc_key, scene_path]`).
 const TAB_DEFS: Array[Array] = [
 	["tab_projects", "res://scenes/tabs/projects_tab.tscn"],
@@ -41,6 +64,9 @@ var _is_streaming: bool = false
 ## Ordered navigation buttons in the top bar.
 var _nav_buttons: Array[Button] = []
 
+## Read-only localized shortcut reference dialog opened via F1, Cmd/Ctrl+/, or header button.
+var _shortcut_dialog: ShortcutHelpDialogCls = null
+
 ## Top bar title label.
 @onready var _app_title: Label = $RootVBox/TopBar/Margin/HeaderHBox/AppTitle
 
@@ -52,6 +78,9 @@ var _nav_buttons: Array[Button] = []
 
 ## EN/RU language toggle button.
 @onready var _lang_btn: Button = $RootVBox/TopBar/Margin/HeaderHBox/LangBtn
+
+## Keyboard shortcuts reference button in the top bar.
+@onready var _shortcuts_btn: Button = $RootVBox/TopBar/Margin/HeaderHBox/ShortcutsBtn
 
 ## Status dot indicator label next to provider badge.
 @onready var _status_dot: Label = $RootVBox/TopBar/Margin/HeaderHBox/StatusDot
@@ -79,6 +108,8 @@ func _ready() -> void:
 
 	_collect_nav_buttons()
 	_mount_tab_scenes()
+	_shortcut_dialog = ShortcutHelpDialogCls.new()
+	add_child(_shortcut_dialog)
 	_connect_signals()
 	_provider_badge.visible = false
 	_apply_localized_header()
@@ -126,24 +157,85 @@ func _exit_tree() -> void:
 		Events.project_structure_changed.disconnect(_on_project_context_changed)
 
 
-## Handles global Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z undo/redo shortcuts outside text inputs.
-func _unhandled_key_input(event: InputEvent) -> void:
+## Dispatches centralized InputMap shortcuts globally and to the active workspace tab.
+func _input(event: InputEvent) -> void:
 	if not (event is InputEventKey):
 		return
 	var key_event: InputEventKey = event
-	if not key_event.pressed or key_event.echo or not key_event.ctrl_pressed:
+	if not key_event.pressed or key_event.echo:
 		return
-	var focus_owner: Control = get_viewport().gui_get_focus_owner()
-	if focus_owner is LineEdit or focus_owner is TextEdit or focus_owner is CodeEdit:
+	if _shortcut_dialog != null and _shortcut_dialog.visible:
+		if key_event.is_action_pressed(&"shortcut_help", false, true):
+			_shortcut_dialog.hide()
+			get_viewport().set_input_as_handled()
 		return
+	if ShortcutHelperCls.has_open_dialog(self, _shortcut_dialog):
+		return
+	if _handle_global_shortcut(key_event):
+		get_viewport().set_input_as_handled()
+
+
+## Handles shell-level shortcuts and forwards tab actions to the active workspace tab.
+func _handle_global_shortcut(event: InputEventKey) -> bool:
+	if event.is_action_pressed(&"shortcut_help", false, true):
+		_open_shortcut_help()
+		return true
+	if _handle_tab_switch_shortcut(event):
+		return true
+	var text_focused: bool = ShortcutHelperCls.is_text_input_focused(get_viewport())
+	if not text_focused and _handle_undo_redo_shortcut(event):
+		return true
+	for action_name: StringName in TAB_DISPATCH_ACTIONS:
+		if event.is_action_pressed(action_name, false, true):
+			return _dispatch_to_active_tab(action_name)
+	if not text_focused:
+		for action_name: StringName in NON_TEXT_TAB_ACTIONS:
+			if event.is_action_pressed(action_name, false, true):
+				return _dispatch_to_active_tab(action_name)
+	return false
+
+
+## Handles direct (`tab_1..9`) and cyclic (`tab_next`/`tab_prev`) tab switching shortcuts.
+func _handle_tab_switch_shortcut(event: InputEventKey) -> bool:
+	for idx: int in range(TAB_ACTIONS.size()):
+		if event.is_action_pressed(TAB_ACTIONS[idx], false, true):
+			select_tab(idx)
+			return true
+	var count: int = _tab_container.get_tab_count()
+	if count > 1 and event.is_action_pressed(&"tab_next", false, true):
+		select_tab((_tab_container.current_tab + 1) % count)
+		return true
+	if count > 1 and event.is_action_pressed(&"tab_prev", false, true):
+		select_tab((_tab_container.current_tab - 1 + count) % count)
+		return true
+	return false
+
+
+## Handles project-level undo and redo when focus is outside native text editing controls.
+func _handle_undo_redo_shortcut(event: InputEventKey) -> bool:
 	if DataStore.active_project_id.is_empty():
-		return
-	if key_event.keycode == KEY_Z and not key_event.shift_pressed:
-		DataStore.undo_project()
-		get_viewport().set_input_as_handled()
-	elif key_event.keycode == KEY_Y or (key_event.keycode == KEY_Z and key_event.shift_pressed):
+		return false
+	if event.is_action_pressed(&"redo", false, true):
 		DataStore.redo_project()
-		get_viewport().set_input_as_handled()
+		return true
+	if event.is_action_pressed(&"undo", false, true):
+		DataStore.undo_project()
+		return true
+	return false
+
+
+## Routes an InputMap action name to the active tab's optional `handle_shortcut_action()` method.
+func _dispatch_to_active_tab(action_name: StringName) -> bool:
+	var tab_ctrl: Control = _tab_container.get_current_tab_control()
+	if tab_ctrl != null and tab_ctrl.has_method(&"handle_shortcut_action"):
+		return bool(tab_ctrl.call(&"handle_shortcut_action", action_name))
+	return false
+
+
+## Opens the localized keyboard shortcuts reference dialog centered on screen.
+func _open_shortcut_help() -> void:
+	if _shortcut_dialog != null:
+		_shortcut_dialog.open_centered()
 
 
 ## Switches the active workspace tab and updates navigation button states.
@@ -163,6 +255,7 @@ func _verify_invariants() -> void:
 	assert(_nav_row != null)
 	assert(_active_project_badge != null)
 	assert(_lang_btn != null)
+	assert(_shortcuts_btn != null)
 	assert(_status_dot != null)
 	assert(_provider_badge != null)
 	assert(_tab_container != null)
@@ -221,6 +314,7 @@ func _make_placeholder_tab(tab_title: String, scene_path: String) -> Control:
 ## Connects header buttons and global [Events] signals.
 func _connect_signals() -> void:
 	_lang_btn.pressed.connect(_on_lang_pressed)
+	_shortcuts_btn.pressed.connect(_open_shortcut_help)
 	Events.ollama_status_changed.connect(_on_ollama_status_changed)
 	Events.provider_changed.connect(_on_provider_changed)
 	Events.language_changed.connect(_on_language_changed)
@@ -246,6 +340,10 @@ func _apply_localized_header() -> void:
 	for i: int in range(mini(_nav_buttons.size(), TAB_DEFS.size())):
 		_nav_buttons[i].text = Loc.t(str(TAB_DEFS[i][0]))
 	_lang_btn.text = "%s: %s" % [Loc.t("lang_btn_prefix"), DataStore.language.to_upper()]
+	_shortcuts_btn.text = Loc.t("shortcuts_btn")
+	_shortcuts_btn.tooltip_text = ShortcutHelperCls.format_shortcut(Loc.t("shortcuts_btn_tip"))
+	if _shortcut_dialog != null:
+		_shortcut_dialog.refresh_content()
 
 
 ## Updates the active project badge text and color in the top bar.

@@ -99,16 +99,44 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	_bind_global_events(false)
 
-## Clears multi-selection when Escape is pressed while this tab is visible.
-func _unhandled_input(event: InputEvent) -> void:
-	if not is_visible_in_tree() or _selected_coords.is_empty():
-		return
-	if event is InputEventKey:
-		var kev: InputEventKey = event
-		if kev.pressed and not kev.echo and kev.keycode == KEY_ESCAPE:
-			_clear_selection()
-			_rebuild_matrix_ui()
-			get_viewport().set_input_as_handled()
+## Handles centralized InputMap actions dispatched from [MainController].
+func handle_shortcut_action(action_name: StringName) -> bool:
+	var handled: bool = true
+	match action_name:
+		&"save": _on_save_project_pressed()
+		&"export": _on_export_md_pressed()
+		&"new_item":
+			if _active_stage == 0: _on_add_beat_slot_requested(0)
+			else: handled = false
+		&"cancel_or_clear":
+			if AIBackend.is_streaming(): _on_stop_pressed()
+			elif not _selected_coords.is_empty():
+				_clear_selection()
+				_rebuild_matrix_ui()
+			else: handled = false
+		&"delete_item": handled = _handle_matrix_shortcut_op(false)
+		&"duplicate_item": handled = _handle_matrix_shortcut_op(true)
+		_: handled = false
+	return handled
+
+## Executes keyboard delete or duplicate on selected/focused Stage 1 matrix cells.
+func _handle_matrix_shortcut_op(do_dup: bool) -> bool:
+	if _active_stage != 0: return false
+	var coords: Array[String] = _selected_coords.duplicate()
+	if coords.is_empty():
+		var focused: String = BeatMatrixOpsCls.resolve_focused_coord(get_viewport())
+		if not focused.is_empty(): coords.append(focused)
+	if coords.is_empty(): return false
+	var mat: Dictionary = _get_active_matrix()
+	var count: int = (
+		BeatMatrixOpsCls.duplicate_coords(_project, _get_active_chapter(), mat, coords)
+		if do_dup else BeatMatrixOpsCls.clear_or_delete_coords(mat, coords)
+	)
+	if count <= 0: return false
+	_clear_selection()
+	_rebuild_matrix_ui()
+	_save_active_project(false, ("Duplicate %d beat(s)" if do_dup else "Delete %d beat(s)") % count)
+	return true
 
 ## Verifies mandatory scene node references.
 func _verify_invariants() -> void:
@@ -851,9 +879,7 @@ func _on_export_md_pressed() -> void:
 	)
 	var out_path: String = DataStore.export_markdown(stem, md)
 	if not out_path.is_empty():
-		_status_label.text = _fmt_loc_str(
-			"status_exported_md", out_path, "Exported Markdown: %s" % out_path
-		)
+		_status_label.text = _fmt_loc_str("status_exported_md", out_path, "Exported: %s" % out_path)
 
 ## Exports full V2 project as a structured One-Page GDD Markdown file.
 func _on_export_one_page_gdd_pressed() -> void:
@@ -866,9 +892,7 @@ func _on_export_one_page_gdd_pressed() -> void:
 		DataStore.Tools.format_one_page_gdd_markdown(_project, DataStore.language)
 	)
 	if not out_path.is_empty():
-		_status_label.text = _fmt_loc_str(
-			"status_exported_md", out_path, "Exported Markdown: %s" % out_path
-		)
+		_status_label.text = _fmt_loc_str("status_exported_md", out_path, "Exported: %s" % out_path)
 
 ## Handles AI streaming start, token, completion, error, and metrics updates.
 func _on_generation_started(_mode: String) -> void:
@@ -891,42 +915,33 @@ func _on_stream_metrics_updated(tokens_per_sec: float, total_tokens: int) -> voi
 	_metrics_label.text = "%.1f tok/s | %d tokens" % [tokens_per_sec, total_tokens]
 
 ## Appends Propp Lab formula beats into active chapter Bank and switches to Stage 1.
-func _on_send_formula_to_studio(
-	beats: Array[int], framework_id: String, formula_note: String
-) -> void:
+func _on_send_formula_to_studio(beats: Array[int], framework_id: String, note: String) -> void:
 	var bank: Array = _get_active_bank()
 	for beat_id: int in beats:
-		bank.append({
-			"uid": _next_bank_uid(), "beat_ids": [clampi(beat_id, 1, 55)],
-			"notes": "", "locked": false
-		})
+		bank.append({"uid": _next_bank_uid(), "beat_ids": [clampi(beat_id, 1, 55)],
+			"notes": "", "locked": false})
 	BeatSlotDialogCls.select_framework_by_id(_framework_option, _subtype_option, framework_id)
-	if not formula_note.strip_edges().is_empty():
+	if not note.strip_edges().is_empty():
 		var existing: String = _story_mission_edit.text.strip_edges()
-		_story_mission_edit.text = (
-			formula_note if existing.is_empty() else formula_note + "\n\n" + existing
-		)
+		_story_mission_edit.text = note if existing.is_empty() else note + "\n\n" + existing
 	_rebuild_bank_ui()
 	_switch_stage(0)
 
-## Applies framework and subtype sent from Frameworks & Craft tab.
+## Applies framework/subtype from Frameworks tab or appends a beat from 55 Beats Library.
 func _on_use_framework_in_studio(framework_id: String, subtype: String) -> void:
 	BeatSlotDialogCls.select_framework_by_id(
 		_framework_option, _subtype_option, framework_id, subtype
 	)
 	_switch_stage(1)
-
-## Appends a single beat sent from 55 Beats Library tab into active chapter Bank.
 func _on_add_beat_to_studio(beat_id: int) -> void:
 	var clamped: int = clampi(beat_id, 1, 55)
-	_get_active_bank().append({
-		"uid": _next_bank_uid(), "beat_ids": [clamped], "notes": "", "locked": false
-	})
+	_get_active_bank().append({"uid": _next_bank_uid(), "beat_ids": [clamped],
+		"notes": "", "locked": false})
 	_rebuild_bank_ui()
 	_save_active_project(false, "Add beat #%d" % clamped)
 	_status_label.text = "#%d %s" % [clamped, DataStore.get_beat_title(clamped)]
 
-## Loads newly activated project from [DataStore] when `project_opened` emits.
+## Loads/reloads project and syncs chapter selection on global [Events] notifications.
 func _on_project_opened(project_id: String) -> void:
 	if project_id.is_empty():
 		_reset_empty_workspace()
@@ -936,16 +951,12 @@ func _on_project_opened(project_id: String) -> void:
 			_load_project_into_ui(proj)
 			_switch_stage(0, false)
 	_update_history_buttons()
-
-## Reloads project when another tab (e.g. Script, History, Ref Board) modifies it.
 func _on_project_structure_changed(project_id: String, source_tab: String) -> void:
 	if source_tab == "beat_studio" or project_id != DataStore.active_project_id:
 		return
 	var proj: Dictionary = DataStore.load_project(project_id)
 	if not proj.is_empty():
 		_load_project_into_ui(proj)
-
-## Syncs chapter selection when another tab switches the active chapter.
 func _on_active_chapter_changed(project_id: String, chapter_id: String) -> void:
 	if project_id != DataStore.active_project_id or chapter_id.is_empty():
 		return
@@ -955,8 +966,6 @@ func _on_active_chapter_changed(project_id: String, chapter_id: String) -> void:
 	_project["active_chapter_id"] = chapter_id
 	_refresh_chapter_bar()
 	_load_active_chapter_into_ui()
-
-## Updates Undo/Redo buttons, reloads project/chapter on external signals, handles language.
 func _on_history_changed(_project_id: String) -> void:
 	_update_history_buttons()
 func _on_language_changed(_lang_code: String) -> void:
@@ -971,11 +980,8 @@ func _on_language_changed(_lang_code: String) -> void:
 func _find_bank_index(uid: String) -> int:
 	var bank: Array = _get_active_bank()
 	for i: int in range(bank.size()):
-		var item_var: Variant = bank[i]
-		if item_var is Dictionary:
-			var item_d: Dictionary = item_var
-			if str(item_d.get("uid", "")) == uid:
-				return i
+		if bank[i] is Dictionary and str((bank[i] as Dictionary).get("uid", "")) == uid:
+			return i
 	return -1
 func _next_bank_uid() -> String:
 	_bank_uid_counter += 1
@@ -985,11 +991,9 @@ func _fmt_coord(coord_key: String) -> String:
 	return "A%d R%dC%d" % [pos.x + 1, pos.y + 1, pos.z + 1] if pos.x >= 0 else coord_key
 func _fmt_loc_int(loc_key: String, val: int, fallback: String) -> String:
 	var tmpl: String = Loc.t(loc_key)
-	if tmpl == loc_key:
-		return fallback
+	if tmpl == loc_key: return fallback
 	return tmpl % val if tmpl.contains("%d") else "%s (%d)" % [tmpl, val]
 func _fmt_loc_str(loc_key: String, val: String, fallback: String) -> String:
 	var tmpl: String = Loc.t(loc_key)
-	if tmpl == loc_key:
-		return fallback
+	if tmpl == loc_key: return fallback
 	return tmpl % val if tmpl.contains("%s") else "%s: %s" % [tmpl, val]

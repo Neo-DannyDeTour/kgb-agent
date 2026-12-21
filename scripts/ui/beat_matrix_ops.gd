@@ -5,6 +5,9 @@ extends RefCounted
 ## ScreenplayModel preload for coordinate parsing and filled-cell checks.
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 
+## ProjectSchema preload for allocating unique beat IDs when duplicating cells.
+const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
+
 
 ## Initializes or normalizes `matrix["act_slot_counts"]` (one `int >= 1` per Act).
 static func ensure_act_slot_counts(matrix: Dictionary) -> Array[int]:
@@ -256,3 +259,73 @@ static func _insert_items_into_act(
 			cells[slot_index_to_coord(target_act, i, cols)] = entry
 			last_filled = i
 	counts[target_act] = maxi(old_count, last_filled + 1)
+
+
+## Returns the `coord_key` of the focused [BeatMatrixCell] ancestor, or `""` if none.
+static func resolve_focused_coord(viewport: Viewport) -> String:
+	if viewport == null:
+		return ""
+	var node: Node = viewport.gui_get_focus_owner()
+	while node != null:
+		if node.get(&"coord_key") is String:
+			var ck: String = str(node.get(&"coord_key")).strip_edges()
+			if not ck.is_empty():
+				return ck
+		node = node.get_parent()
+	return ""
+
+
+## Clears filled cells in `coords` (or deletes empty slots if none are filled); returns count.
+static func clear_or_delete_coords(matrix: Dictionary, coords: Array[String]) -> int:
+	if coords.is_empty():
+		return 0
+	var cells: Dictionary = _get_cells_dict(matrix)
+	var cleared: int = 0
+	for coord: String in coords:
+		var c_var: Variant = cells.get(coord)
+		if c_var is Dictionary and ScreenplayModelCls.is_cell_filled(c_var):
+			cells.erase(coord)
+			cleared += 1
+	if cleared > 0:
+		return cleared
+	var deleted: int = 0
+	for i: int in range(coords.size() - 1, -1, -1):
+		if delete_empty_slot(matrix, coords[i]):
+			deleted += 1
+	return deleted
+
+
+## Duplicates filled cells in `coords` into the next slot after the last selected cell.
+static func duplicate_coords(
+	project: Dictionary,
+	chapter: Dictionary,
+	matrix: Dictionary,
+	coords: Array[String]
+) -> int:
+	var counts: Array[int] = ensure_act_slot_counts(matrix)
+	var cols: int = clampi(int(matrix.get("cols_per_act", 3)), 1, 6)
+	var cells: Dictionary = _get_cells_dict(matrix)
+	var sorted_sel: Array[String] = _collect_unique_filled_sorted(cells, coords, cols)
+	if sorted_sel.is_empty():
+		return 0
+	var last_pos: Vector3i = ScreenplayModelCls.parse_coord(sorted_sel[sorted_sel.size() - 1])
+	if last_pos.x < 0 or last_pos.x >= counts.size():
+		return 0
+	var target_act: int = last_pos.x
+	var insert_slot: int = last_pos.y * cols + last_pos.z + 1
+	var clones: Array[Dictionary] = []
+	for coord: String in sorted_sel:
+		var c_var: Variant = cells.get(coord)
+		if c_var is Dictionary:
+			var clone: Dictionary = (c_var as Dictionary).duplicate(true)
+			clone["beat_uid"] = ProjectSchemaCls.next_beat_uid(project)
+			clone["seq_code"] = ""
+			clones.append(clone)
+	_insert_items_into_act(cells, counts, target_act, insert_slot, cols, clones)
+	matrix["act_slot_counts"] = counts
+	matrix["cells"] = cells
+	_sync_matrix_rows(matrix, counts, cols)
+	for i: int in range(clones.size()):
+		var dest_coord: String = slot_index_to_coord(target_act, insert_slot + i, cols)
+		clones[i]["seq_code"] = ScreenplayModelCls.allocate_seq_code_for_coord(chapter, dest_coord)
+	return clones.size()

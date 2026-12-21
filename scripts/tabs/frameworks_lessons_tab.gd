@@ -16,37 +16,20 @@ const FRAMEWORK_DEFS: Array[Dictionary] = [
 	{"id": "act_structures", "label": "3, 4 & 5-Act Story Structures"}
 ]
 
-## Maximum Book Boulevard cards rendered per page for smooth 60 FPS scrolling.
+## Book pagination limit, One-Page GDD path, and shortcut helper preload.
 const BOOKS_PER_PAGE: int = 36
-
-## Bundled JSON path for the One-Page GDD reference and vertical slice example.
 const ONE_PAGE_GDD_PATH: String = "res://data/one_page_gdd.json"
+const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
 
-## Ordered sub-view navigation buttons.
+## Sub-view state, cached datasets, and Book Boulevard pagination state.
 var _sub_buttons: Array[Button] = []
-
-## Currently selected framework ID in Story Frameworks sub-view.
 var _selected_framework_id: String = "campbell"
-
-## Ordered craft lesson topics displayed in the Craft sub-view.
 var _craft_topics: Array[Dictionary] = []
-
-## Current active source URL in the Craft sub-view.
 var _active_craft_url: String = ""
-
-## Ordered formalist topics displayed in the Russian Formalists sub-view.
 var _formalist_topics: Array[Dictionary] = []
-
-## Filtered Book Boulevard entry dictionaries.
 var _filtered_books: Array[Dictionary] = []
-
-## Current 0-based page index in Book Boulevard.
 var _book_page_idx: int = 0
-
-## Cached decoded cover textures keyed by `cover_path` to avoid re-reading disk.
 var _cover_cache: Dictionary = {}
-
-## Cached parsed contents of `res://data/one_page_gdd.json`.
 var _one_page_gdd_cache: Dictionary = {}
 
 ## Sub-view navigation buttons and tab container.
@@ -945,7 +928,6 @@ func _on_framework_search_changed(_new_text: String) -> void:
 	var fw: Dictionary = fw_var if fw_var is Dictionary else {}
 	_render_framework_body(fw)
 
-
 ## Emits selected framework and subtype to Beat Studio.
 func _on_use_in_studio_pressed() -> void:
 	var subtype_str: String = ""
@@ -953,12 +935,10 @@ func _on_use_in_studio_pressed() -> void:
 		subtype_str = _framework_subtype_option.get_item_text(_framework_subtype_option.selected)
 	Events.use_framework_in_studio.emit(_selected_framework_id, subtype_str)
 
-
 ## Opens active craft article URL in default browser.
 func _on_craft_open_url_pressed() -> void:
 	if not _active_craft_url.is_empty():
 		OS.shell_open(_active_craft_url)
-
 
 ## Navigates Book Boulevard pages by `delta` (`-1` or `+1`).
 func _on_page_step(delta: int) -> void:
@@ -966,7 +946,6 @@ func _on_page_step(delta: int) -> void:
 	if next_idx >= 0:
 		_book_page_idx = next_idx
 		_render_books_page()
-
 
 ## Copies the One-Page GDD template (`export_example = false`) or exports the example `.md`.
 func _on_gdd_action(export_example: bool) -> void:
@@ -990,10 +969,32 @@ func _on_gdd_action(export_example: bool) -> void:
 			_gdd_status_label.text = ("Экспортировано: %s" if is_ru else "Exported: %s") % saved_path
 	_gdd_status_label.visible = true
 
-
 ## Refreshes localized UI labels, framework names/subtypes, books, and GDD view on language toggle.
 func _on_language_changed(_lang_code: String) -> void:
 	_apply_localization()
 	_populate_frameworks_list()
 	_render_books_page()
 	_render_gdd_view()
+
+## Handles centralized desktop shortcuts dispatched from MainController.
+func handle_shortcut_action(action_name: StringName) -> bool:
+	var handled: bool = true
+	if action_name == &"find":
+		if _sub_view_tabs.current_tab == 0:
+			ShortcutHelperCls.focus_search_field(_framework_search_edit)
+		elif _sub_view_tabs.current_tab == 3:
+			ShortcutHelperCls.focus_search_field(_book_search_edit)
+		else:
+			handled = false
+	elif action_name == &"cancel_or_clear":
+		if _framework_search_edit.has_focus():
+			handled = ShortcutHelperCls.clear_and_blur_search(_framework_search_edit)
+		elif _book_search_edit.has_focus():
+			handled = ShortcutHelperCls.clear_and_blur_search(_book_search_edit)
+		else:
+			handled = false
+	elif action_name == &"export" and _sub_view_tabs.current_tab == 4:
+		_on_gdd_action(true)
+	else:
+		handled = false
+	return handled

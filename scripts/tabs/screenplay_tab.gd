@@ -2,60 +2,40 @@
 class_name ScreenplayTab
 extends MarginContainer
 
-## Tab index for Beat Studio inside [MainController].
+## Tab/source constants, Fountain Tab-cycle identifiers, font zoom bounds, and helper preloads.
 const TAB_BEAT_STUDIO: int = 1
-
-## Source identifier passed to [method DataStore.save_project] to prevent self-reload loops.
 const SOURCE_TAB: String = "screenplay"
-
-## Format cycle identifiers triggered by pressing Tab inside the screenplay editor.
 const FMT_ACTION: int = 0
 const FMT_CHARACTER: int = 1
 const FMT_DIALOGUE: int = 2
 const FMT_PAREN: int = 3
 const FMT_TRANSITION: int = 4
 const FMT_SCENE: int = 5
-
-## Number of distinct format stages when cycling with Tab.
 const FMT_COUNT: int = 6
-
-## Preloaded [ProjectSchema] helper for chapter lookup and composite script keys.
+const FONT_SIZE_DEFAULT: int = 14
+const FONT_SIZE_MIN: int = 10
+const FONT_SIZE_MAX: int = 28
+const FONT_SIZE_STEP: int = 2
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
-
-## Preloaded [ScreenplayModel] helper for SEQ codes, Fountain BBCode, and exporters.
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
-
-## Method name on [AIBackend] used to stream a drafted Fountain scene for a beat.
+const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
+const ED_PATH: String = "RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/"
+const PRV_PATH: String = "RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel/PreviewVBox/"
 const METHOD_AI_DRAFT: StringName = &"draft_screenplay_beat"
 
-## Currently loaded V2 project dictionary.
+## Project, navigator, dirty flags, editor font zoom, and AI draft stream guard state.
 var _project: Dictionary = {}
-
-## Active chapter filter ID (`""` means all chapters in the game project).
 var _scope_chapter_id: String = ""
-
-## Filtered ordered beat entries currently displayed in the navigator list.
 var _filtered_beats: Array[Dictionary] = []
-
-## Currently selected beat entry dictionary (empty if none selected).
 var _current_beat: Dictionary = {}
-
-## True while populating UI controls programmatically to suppress dirty flags.
 var _loading_ui: bool = false
-
-## True when preview pane renders the full scoped script instead of the current beat.
 var _preview_full_mode: bool = false
-
-## Dirty flags tracking pending edits for the currently selected beat.
 var _dirty_seq: bool = false
 var _dirty_title: bool = false
 var _dirty_script: bool = false
-
-## Line format cycle state for Tab key inside the screenplay editor.
 var _last_cycled_line: int = -1
 var _last_cycled_stage: int = -1
-
-## Guard state ensuring unrelated AI streams never overwrite screenplay content.
+var _editor_font_size: int = FONT_SIZE_DEFAULT
 var _ai_draft_active: bool = false
 var _ai_draft_key: String = ""
 var _ai_draft_seq: String = ""
@@ -78,82 +58,35 @@ var _ai_draft_buffer: String = ""
 @onready var _outline_hdr: Label = $RootVBox/MainSplit/OutlinePanel/OutlineVBox/OutlineHeader
 @onready var _search_edit: LineEdit = $RootVBox/MainSplit/OutlinePanel/OutlineVBox/SearchEdit
 @onready var _beat_list: ItemList = $RootVBox/MainSplit/OutlinePanel/OutlineVBox/BeatList
-@onready var _prev_btn: Button = (
-	$RootVBox/MainSplit/OutlinePanel/OutlineVBox/NavBtnRow/PrevBeatBtn
-)
-@onready var _next_btn: Button = (
-	$RootVBox/MainSplit/OutlinePanel/OutlineVBox/NavBtnRow/NextBeatBtn
-)
-@onready var _empty_hint: Label = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/EmptyHintLabel
-)
-@onready var _beat_hdr_row: HBoxContainer = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/BeatHeaderRow
-)
-@onready var _seq_edit: LineEdit = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/BeatHeaderRow/SeqCodeEdit
-)
-@onready var _title_edit: LineEdit = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/BeatHeaderRow/CustomTitleEdit
-)
-@onready var _coord_badge: Label = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/BeatHeaderRow/CoordBadge
-)
-@onready var _jump_btn: Button = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/BeatHeaderRow/JumpTableBtn
-)
-@onready var _tags_badge: Label = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/TagsBadge
-)
-@onready var _fmt_toolbar: HFlowContainer = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FountainToolbar
-)
-@onready var _fmt_scene_btn: Button = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FountainToolbar/FmtSceneBtn
-)
-@onready var _fmt_action_btn: Button = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FountainToolbar/FmtActionBtn
-)
-@onready var _fmt_char_btn: Button = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FountainToolbar/FmtCharBtn
-)
-@onready var _fmt_paren_btn: Button = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FountainToolbar/FmtParenBtn
-)
+@onready var _prev_btn: Button = $RootVBox/MainSplit/OutlinePanel/OutlineVBox/NavBtnRow/PrevBeatBtn
+@onready var _next_btn: Button = $RootVBox/MainSplit/OutlinePanel/OutlineVBox/NavBtnRow/NextBeatBtn
+@onready var _empty_hint: Label = get_node(ED_PATH + "EmptyHintLabel") as Label
+@onready var _beat_hdr_row: HBoxContainer = get_node(ED_PATH + "BeatHeaderRow") as HBoxContainer
+@onready var _seq_edit: LineEdit = get_node(ED_PATH + "BeatHeaderRow/SeqCodeEdit") as LineEdit
+@onready var _title_edit: LineEdit = get_node(ED_PATH + "BeatHeaderRow/CustomTitleEdit") as LineEdit
+@onready var _coord_badge: Label = get_node(ED_PATH + "BeatHeaderRow/CoordBadge") as Label
+@onready var _jump_btn: Button = get_node(ED_PATH + "BeatHeaderRow/JumpTableBtn") as Button
+@onready var _tags_badge: Label = get_node(ED_PATH + "TagsBadge") as Label
+@onready var _fmt_toolbar: HFlowContainer = get_node(ED_PATH + "FountainToolbar") as HFlowContainer
+@onready var _fmt_scene_btn: Button = get_node(ED_PATH + "FountainToolbar/FmtSceneBtn") as Button
+@onready var _fmt_action_btn: Button = get_node(ED_PATH + "FountainToolbar/FmtActionBtn") as Button
+@onready var _fmt_char_btn: Button = get_node(ED_PATH + "FountainToolbar/FmtCharBtn") as Button
+@onready var _fmt_paren_btn: Button = get_node(ED_PATH + "FountainToolbar/FmtParenBtn") as Button
 @onready var _fmt_dialogue_btn: Button = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FountainToolbar/FmtDialogueBtn
+	get_node(ED_PATH + "FountainToolbar/FmtDialogueBtn") as Button
 )
-@onready var _fmt_trans_btn: Button = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FountainToolbar/FmtTransBtn
-)
-@onready var _fmt_note_btn: Button = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FountainToolbar/FmtNoteBtn
-)
-@onready var _ai_draft_btn: Button = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FountainToolbar/AiDraftBtn
-)
-@onready var _script_edit: TextEdit = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/ScriptEdit
-)
-@onready var _status_lbl: Label = (
-	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/StatusLabel
-)
-@onready var _preview_panel: PanelContainer = (
-	$RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel
-)
+@onready var _fmt_trans_btn: Button = get_node(ED_PATH + "FountainToolbar/FmtTransBtn") as Button
+@onready var _fmt_note_btn: Button = get_node(ED_PATH + "FountainToolbar/FmtNoteBtn") as Button
+@onready var _ai_draft_btn: Button = get_node(ED_PATH + "FountainToolbar/AiDraftBtn") as Button
+@onready var _script_edit: TextEdit = get_node(ED_PATH + "ScriptEdit") as TextEdit
+@onready var _status_lbl: Label = get_node(ED_PATH + "StatusLabel") as Label
+@onready var _preview_panel: PanelContainer = $RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel
 @onready var _preview_title_lbl: Label = (
-	$RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel/PreviewVBox/PreviewHeaderRow
-	/PreviewTitleLabel
+	get_node(PRV_PATH + "PreviewHeaderRow/PreviewTitleLabel") as Label
 )
-@onready var _mode_beat_btn: Button = (
-	$RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel/PreviewVBox/PreviewHeaderRow/ModeBeatBtn
-)
-@onready var _mode_full_btn: Button = (
-	$RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel/PreviewVBox/PreviewHeaderRow/ModeFullBtn
-)
-@onready var _preview_rich: RichTextLabel = (
-	$RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel/PreviewVBox/PreviewRich
-)
+@onready var _mode_beat_btn: Button = get_node(PRV_PATH + "PreviewHeaderRow/ModeBeatBtn") as Button
+@onready var _mode_full_btn: Button = get_node(PRV_PATH + "PreviewHeaderRow/ModeFullBtn") as Button
+@onready var _preview_rich: RichTextLabel = get_node(PRV_PATH + "PreviewRich") as RichTextLabel
 @onready var _tp_dialog: ConfirmationDialog = $TitlePageDialog
 @onready var _tp_title_edit: LineEdit = $TitlePageDialog/TitleForm/TpTitleEdit
 @onready var _tp_credit_edit: LineEdit = $TitlePageDialog/TitleForm/TpCreditEdit
@@ -174,6 +107,55 @@ func _ready() -> void:
 ## Disconnects all global [Events] signals when leaving the scene tree.
 func _exit_tree() -> void:
 	_bind_event_signals(false)
+
+## Handles centralized InputMap actions dispatched from [MainController].
+func handle_shortcut_action(action_name: StringName) -> bool:
+	var handled: bool = true
+	match action_name:
+		&"save": _handle_save_shortcut()
+		&"find": handled = ShortcutHelperCls.focus_search_field(_search_edit)
+		&"cancel_or_clear":
+			if not ShortcutHelperCls.clear_and_blur_search(_search_edit):
+				if _ai_draft_active: _on_ai_draft_pressed()
+				else: handled = false
+		&"export": _export_script("fountain")
+		&"beat_prev": _step_beat(-1)
+		&"beat_next": _step_beat(1)
+		&"toggle_preview":
+			_preview_toggle_btn.button_pressed = not _preview_toggle_btn.button_pressed
+		&"zoom_in": _set_editor_font_size(_editor_font_size + FONT_SIZE_STEP)
+		&"zoom_out": _set_editor_font_size(_editor_font_size - FONT_SIZE_STEP)
+		&"zoom_reset": _set_editor_font_size(FONT_SIZE_DEFAULT)
+		_: handled = _handle_format_shortcut(action_name)
+	return handled
+
+## Applies direct Fountain toolbar format actions dispatched from [MainController].
+func _handle_format_shortcut(action_name: StringName) -> bool:
+	var handled: bool = true
+	match action_name:
+		&"fmt_scene": _apply_line_format(FMT_SCENE)
+		&"fmt_action": _apply_line_format(FMT_ACTION)
+		&"fmt_character": _apply_line_format(FMT_CHARACTER)
+		&"fmt_paren": _apply_line_format(FMT_PAREN)
+		&"fmt_dialogue": _apply_line_format(FMT_DIALOGUE)
+		&"fmt_transition": _apply_line_format(FMT_TRANSITION)
+		&"fmt_note": _insert_fountain_note()
+		_: handled = false
+	return handled
+
+## Flushes all dirty screenplay fields and clarifies local editor undo vs project history undo.
+func _handle_save_shortcut() -> void:
+	var saved_any: bool = _flush_all_dirty()
+	if _script_edit.has_focus():
+		_set_status(ShortcutHelperCls.format_shortcut(Loc.t("script_saved_editor_hint")), false)
+	elif not saved_any:
+		_set_status(Loc.t("script_saved_clean"), false)
+
+## Updates `_script_edit` font size within `[FONT_SIZE_MIN, FONT_SIZE_MAX]` and reports status.
+func _set_editor_font_size(target_size: int) -> void:
+	_editor_font_size = clampi(target_size, FONT_SIZE_MIN, FONT_SIZE_MAX)
+	_script_edit.add_theme_font_size_override(&"font_size", _editor_font_size)
+	_set_status(Loc.t("script_font_size_fmt") % _editor_font_size, false)
 
 ## Asserts mandatory @onready UI node references are valid.
 func _verify_invariants() -> void:
@@ -273,9 +255,24 @@ func _apply_localization() -> void:
 	_tp_dialog.title = Loc.t("script_title_page_btn")
 	_renumber_dialog.title = Loc.t("script_renumber_btn")
 	_renumber_dialog.dialog_text = Loc.t("script_confirm_renumber")
+	_script_edit.placeholder_text = ShortcutHelperCls.format_shortcut(Loc.t("script_editor_ph"))
+	_apply_shortcut_tooltips()
 	_populate_scope_options()
 	_rebuild_beat_list(false)
 	_refresh_preview()
+
+
+## Applies localized platform-aware shortcut tooltips to Fountain toolbar and navigation buttons.
+func _apply_shortcut_tooltips() -> void:
+	for pair: Array in [
+		[_fmt_scene_btn, "{mod}+Alt+1"], [_fmt_action_btn, "{mod}+Alt+2"],
+		[_fmt_char_btn, "{mod}+Alt+3"], [_fmt_paren_btn, "{mod}+Alt+4"],
+		[_fmt_dialogue_btn, "{mod}+Alt+5"], [_fmt_trans_btn, "{mod}+Alt+6"],
+		[_fmt_note_btn, "{mod}+Shift+N"], [_preview_toggle_btn, "{mod}+Shift+P"],
+		[_prev_btn, "Alt+Up"], [_next_btn, "Alt+Down"]
+	]:
+		var btn: Button = pair[0]
+		btn.tooltip_text = ShortcutHelperCls.format_shortcut(str(pair[1]))
 
 ## Loads `project_id` from [DataStore] and rebuilds scope options, navigator, and editor state.
 func _reload_project(project_id: String, reset_scope: bool) -> void:
@@ -416,13 +413,15 @@ func _build_kgb_tags_text(beat: Dictionary) -> String:
 		tags.append("#%d %s" % [bid, DataStore.get_beat_title(bid, DataStore.language)])
 	return "KGB: " + "  •  ".join(tags)
 
-## Flushes pending edits and clears dirty flags for the active beat.
-func _flush_all_dirty() -> void:
+## Flushes pending edits across all fields and clears dirty flags; returns true if anything saved.
+func _flush_all_dirty() -> bool:
+	var saved: bool = _commit_credit_bar()
 	if _current_beat.is_empty():
-		return
-	_commit_seq_edit()
-	_commit_title_edit()
-	_commit_script_edit()
+		return saved
+	saved = _commit_seq_edit() or saved
+	saved = _commit_title_edit() or saved
+	saved = _commit_script_edit() or saved
+	return saved
 func _clear_dirty_flags() -> void:
 	_dirty_seq = false
 	_dirty_title = false
@@ -448,31 +447,33 @@ func _commit_cell_field(field_name: String, new_value: String, history_label: St
 	return not saved.is_empty()
 
 ## Commits `seq_code` or `custom_title` edits when changed.
-func _commit_seq_edit() -> void:
+func _commit_seq_edit() -> bool:
 	if not _dirty_seq or _loading_ui or _current_beat.is_empty():
-		return
+		return false
 	_dirty_seq = false
 	var clean_seq: String = _seq_edit.text.strip_edges()
-	_commit_cell_field("seq_code", clean_seq, "Edit SEQ code (%s)" % clean_seq)
+	var saved: bool = _commit_cell_field("seq_code", clean_seq, "Edit SEQ code (%s)" % clean_seq)
 	_refresh_preview()
-func _commit_title_edit() -> void:
+	return saved
+func _commit_title_edit() -> bool:
 	if not _dirty_title or _loading_ui or _current_beat.is_empty():
-		return
+		return false
 	_dirty_title = false
 	var seq_tag: String = str(_current_beat.get("seq_code", ""))
-	_commit_cell_field(
+	var saved: bool = _commit_cell_field(
 		"custom_title", _title_edit.text.strip_edges(), "Edit beat title (SEQ. %s)" % seq_tag
 	)
 	_refresh_preview()
+	return saved
 
 ## Commits unified screenplay body to both `beat_scripts[skey]` and `cell["notes"]`.
-func _commit_script_edit() -> void:
+func _commit_script_edit() -> bool:
 	if not _dirty_script or _loading_ui or _current_beat.is_empty():
-		return
+		return false
 	_dirty_script = false
 	var pid: String = DataStore.active_project_id
 	if pid.is_empty():
-		return
+		return false
 	var skey: String = _get_beat_key(_current_beat)
 	var beat_scripts: Dictionary = _ensure_beat_scripts_dict()
 	var old_text: String = _get_script_text_from_dict(beat_scripts, skey)
@@ -480,7 +481,7 @@ func _commit_script_edit() -> void:
 	var old_notes: String = str(cell.get("notes", "")) if not cell.is_empty() else ""
 	var new_text: String = _script_edit.text
 	if old_text == new_text and (cell.is_empty() or old_notes == new_text):
-		return
+		return false
 	beat_scripts[skey] = new_text
 	if not cell.is_empty():
 		cell["notes"] = new_text
@@ -491,6 +492,7 @@ func _commit_script_edit() -> void:
 	if not saved.is_empty():
 		_set_status("Saved: %s" % label, false)
 		_refresh_current_outline_label()
+	return not saved.is_empty()
 
 ## Updates the selected row's label in the navigator list after editing SEQ or title.
 func _refresh_current_outline_label() -> void:
@@ -801,21 +803,22 @@ func _sync_credit_bar_from_project() -> void:
 	_loading_ui = prev_load
 
 ## Commits inline CreditBar edits to `_project["script"]["title_page"]` when modified.
-func _commit_credit_bar() -> void:
+func _commit_credit_bar() -> bool:
 	var pid: String = DataStore.active_project_id
 	if _loading_ui or pid.is_empty() or _project.is_empty():
-		return
+		return false
 	var tp: Dictionary = _get_title_page_dict(true)
 	var new_credit: String = _credit_edit.text.strip_edges()
 	var new_author: String = _author_edit.text.strip_edges()
 	if str(tp.get("credit", "")) == new_credit and str(tp.get("author", "")) == new_author:
-		return
+		return false
 	tp["credit"] = new_credit
 	tp["author"] = new_author
 	var saved: String = DataStore.save_project(pid, _project, "Edit author credit", SOURCE_TAB)
 	if not saved.is_empty():
 		_set_status("Saved: Edit author credit", false)
 		_refresh_preview()
+	return not saved.is_empty()
 
 ## Opens the SEQ renumber confirmation dialog.
 func _on_renumber_pressed() -> void:
@@ -859,25 +862,33 @@ func _on_beat_selected(index: int) -> void:
 	_flush_all_dirty()
 	_load_beat_into_editor(_filtered_beats[index])
 
-## Handles Tab line-format cycling and Ctrl+S immediate save inside the screenplay editor.
+## Handles Tab / Shift+Tab forward and backward Fountain line-format cycling.
 func _on_script_gui_input(event: InputEvent) -> void:
 	if not (event is InputEventKey):
 		return
 	var key_ev: InputEventKey = event
 	if not key_ev.pressed or key_ev.echo:
 		return
-	if key_ev.ctrl_pressed and key_ev.keycode == KEY_S:
-		_flush_all_dirty()
-		_script_edit.accept_event()
+	var plain_tab: bool = (
+		key_ev.keycode == KEY_TAB and not key_ev.ctrl_pressed
+		and not key_ev.alt_pressed and not key_ev.meta_pressed
+	)
+	if not plain_tab:
 		return
-	if key_ev.keycode == KEY_TAB and not key_ev.ctrl_pressed and not key_ev.alt_pressed:
-		var line_idx: int = _script_edit.get_caret_line()
-		var next_stage: int = (
+	var line_idx: int = _script_edit.get_caret_line()
+	var next_stage: int = FMT_CHARACTER
+	if key_ev.shift_pressed:
+		next_stage = (
+			(_last_cycled_stage - 1 + FMT_COUNT) % FMT_COUNT
+			if line_idx == _last_cycled_line else FMT_SCENE
+		)
+	else:
+		next_stage = (
 			(_last_cycled_stage + 1) % FMT_COUNT
 			if line_idx == _last_cycled_line else FMT_CHARACTER
 		)
-		_apply_line_format(next_stage)
-		_script_edit.accept_event()
+	_apply_line_format(next_stage)
+	_script_edit.accept_event()
 
 ## Switches to Beat Studio tab and activates the current beat's chapter.
 func _on_jump_to_table_pressed() -> void:

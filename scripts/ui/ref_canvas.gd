@@ -217,6 +217,16 @@ func reset_zoom() -> void:
 	view_changed.emit(_view_offset, _zoom)
 
 
+## Zooms in by one step anchored at the center of the canvas viewport.
+func zoom_in() -> void:
+	_zoom_at_screen_pos(size * 0.5, true)
+
+
+## Zooms out by one step anchored at the center of the canvas viewport.
+func zoom_out() -> void:
+	_zoom_at_screen_pos(size * 0.5, false)
+
+
 ## Converts a local canvas screen coordinate into world-space coordinates.
 func screen_to_world(screen_pos: Vector2) -> Vector2:
 	return (screen_pos - _view_offset) / maxf(0.05, _zoom)
