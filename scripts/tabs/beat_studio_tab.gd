@@ -136,7 +136,8 @@ func _exit_tree() -> void:
 	_bind_global_events(false)
 ## Clears multi-selection when Escape is pressed while this tab is visible.
 func _unhandled_input(event: InputEvent) -> void:
-	if not is_visible_in_tree() or _selected_coords.is_empty():
+	var has_kb: bool = BeatMatrixCellCls.has_kb_drag_payload()
+	if not is_visible_in_tree() or (_selected_coords.is_empty() and not has_kb):
 		return
 	if event is InputEventKey:
 		var kev: InputEventKey = event
@@ -893,6 +894,7 @@ func _clear_selection() -> void:
 	_selected_coords.clear()
 	_selected_coord_set.clear()
 	_selection_anchor = ""
+	BeatMatrixCellCls.clear_kb_drag_payload()
 
 ## Drag-forwarding handlers returning single or multi-selected matrix cells to Beat Bank.
 func _can_drop_on_bank(_at_pos: Vector2, data: Variant) -> bool:

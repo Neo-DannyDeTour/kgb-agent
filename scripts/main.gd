@@ -77,6 +77,9 @@ var _ollama_connected: bool = false
 ## True while AI generation is streaming.
 var _is_streaming: bool = false
 
+## True when the user activated StatusDot to pin the status text readout visible.
+var _status_text_pinned: bool = false
+
 ## Ordered navigation buttons in the top bar.
 var _nav_buttons: Array[Button] = []
 
@@ -418,6 +421,10 @@ func _connect_signals() -> void:
 	_ai_status_btn.pressed.connect(_on_ai_status_pressed)
 
 	_shortcuts_btn.pressed.connect(_open_shortcut_help)
+
+	_status_dot.focus_entered.connect(_on_status_dot_focus_changed)
+	_status_dot.focus_exited.connect(_on_status_dot_focus_changed)
+	_status_dot.pressed.connect(_on_status_dot_pressed)
 	Events.ollama_status_changed.connect(_on_ollama_status_changed)
 	Events.provider_changed.connect(_on_provider_changed)
 	Events.language_changed.connect(_on_language_changed)

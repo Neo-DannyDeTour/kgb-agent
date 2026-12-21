@@ -80,6 +80,9 @@ const DROP_BORDER_COLOR: Color = Color(0.22, 0.92, 0.78, 1.0)
 ## Highlight background color during drag hover.
 const DROP_BG_COLOR: Color = Color(0.10, 0.22, 0.24, 1.0)
 
+## Shared keyboard pick-up/place payload matching drag-and-drop dictionary format.
+static var _kb_drag_payload: Dictionary = {}
+
 ## Canonical coordinate key (`a{act}_r{row}_c{col}`).
 var coord_key: String = ""
 
@@ -180,6 +183,9 @@ func _ready() -> void:
 	custom_minimum_size = Vector2(168, 128)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	focus_mode = Control.FOCUS_ALL
+	focus_entered.connect(_refresh_panel_style)
+	focus_exited.connect(_refresh_panel_style)
 
 
 ## Clears drag-hover insertion feedback when mouse exits or any drag ends.
@@ -191,7 +197,12 @@ func _notification(what: int) -> void:
 
 ## Handles Shift/Ctrl multi-selection and plain-click inline editing without blocking drag.
 func _gui_input(event: InputEvent) -> void:
-	if not (event is InputEventMouseButton):
+	if event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event
+		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+			if mb.shift_pressed or mb.ctrl_pressed:
+				cell_clicked.emit(coord_key, mb.shift_pressed, mb.ctrl_pressed)
+				accept_event()
 		return
 	var mb: InputEventMouseButton = event
 	if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
@@ -212,6 +223,29 @@ func _gui_input(event: InputEvent) -> void:
 			)
 			begin_inline_edit(focus_syn)
 			accept_event()
+
+	if event is InputEventKey:
+		_handle_key_input(event)
+
+
+## Returns the active keyboard pick-up payload dictionary (empty when none).
+static func get_kb_drag_payload() -> Dictionary:
+	return _kb_drag_payload
+
+
+## Stores the active keyboard pick-up payload dictionary.
+static func set_kb_drag_payload(payload: Dictionary) -> void:
+	_kb_drag_payload = payload
+
+
+## Clears any active keyboard pick-up payload.
+static func clear_kb_drag_payload() -> void:
+	_kb_drag_payload = {}
+
+
+## Returns true when a keyboard pick-up payload is active.
+static func has_kb_drag_payload() -> bool:
+	return not _kb_drag_payload.is_empty()
 
 
 ## Returns drag payload when dragging a filled cell or a multi-selected group.
@@ -837,6 +871,127 @@ func _on_synopsis_edit_gui_input(event: InputEvent) -> void:
 			elif (kev.keycode == KEY_ENTER or kev.keycode == KEY_KP_ENTER) and not kev.shift_pressed:
 				commit_inline_edit()
 				_synopsis_edit.accept_event()
+
+## Applies panel fill and border style for empty, filled, focused, or selected state.
+func _apply_panel_style(beat_ids: Array[int]) -> void:
+	var focused: bool = has_focus()
+	if _is_kb_pickup_source():
+		var pick_box: StyleBoxFlat = ThemeBuilder.make_flat_box(
+			ThemeBuilder.BG_ELEVATED, ThemeBuilder.STATUS_WARN, 5, 6, 6
+		)
+		pick_box.border_width_left = 2
+		pick_box.border_width_top = 2
+		pick_box.border_width_right = 2
+		pick_box.border_width_bottom = 2
+		add_theme_stylebox_override(&"panel", pick_box)
+		return
+	if _is_selected:
+		var sel_box: StyleBoxFlat = ThemeBuilder.make_flat_box(
+			SELECT_BG_COLOR, SELECT_BORDER_COLOR, 5, 6, 6
+		)
+		var sel_w: int = 3 if focused else 2
+		sel_box.border_width_left = sel_w
+		sel_box.border_width_top = sel_w
+		sel_box.border_width_right = sel_w
+		sel_box.border_width_bottom = sel_w
+		add_theme_stylebox_override(&"panel", sel_box)
+		return
+	if not is_filled:
+		var empty_col: Color = ThemeBuilder.ACCENT if focused else ThemeBuilder.BORDER
+		var empty_box: StyleBoxFlat = ThemeBuilder.make_flat_box(
+			ThemeBuilder.BG_BASE, empty_col, 5, 6, 6
+		)
+		if focused:
+			empty_box.border_width_left = 2
+			empty_box.border_width_top = 2
+			empty_box.border_width_right = 2
+			empty_box.border_width_bottom = 2
+		add_theme_stylebox_override(&"panel", empty_box)
+		return
+	var has_bt: bool = beat_ids.has(31)
+	var border_col: Color = ThemeBuilder.STATUS_WARN if has_bt else ThemeBuilder.ACCENT
+	var fill_box: StyleBoxFlat = ThemeBuilder.make_flat_box(
+		ThemeBuilder.BG_ELEVATED, border_col, 5, 6, 6
+	)
+	if focused:
+		fill_box.border_width_left = 2
+		fill_box.border_width_top = 2
+		fill_box.border_width_right = 2
+		fill_box.border_width_bottom = 2
+	add_theme_stylebox_override(&"panel", fill_box)
+
+
+## Recomputes panel styling using current cell data and focus/pickup state.
+func _refresh_panel_style() -> void:
+	_apply_panel_style(extract_beat_ids(_cell_data))
+
+
+## Returns true if this cell is currently picked up for a keyboard move.
+func _is_kb_pickup_source() -> bool:
+	if _kb_drag_payload.is_empty():
+		return false
+	var dtype: String = str(_kb_drag_payload.get("type", ""))
+	if dtype == DRAG_TYPE_CELL:
+		return str(_kb_drag_payload.get("from_coord", "")) == coord_key
+	if dtype == DRAG_TYPE_MULTI:
+		return _to_string_array(_kb_drag_payload.get("from_coords")).has(coord_key)
+	return false
+
+
+## Handles Space selection, M/Enter pick-up or place, Escape cancel, and Delete clear.
+func _handle_key_input(key_ev: InputEventKey) -> void:
+	if not key_ev.pressed or key_ev.echo or not has_focus():
+		return
+	if key_ev.ctrl_pressed or key_ev.alt_pressed or key_ev.meta_pressed:
+		return
+	match key_ev.keycode:
+		KEY_SPACE:
+			cell_clicked.emit(coord_key, key_ev.shift_pressed, not key_ev.shift_pressed)
+			accept_event()
+		KEY_M, KEY_ENTER, KEY_KP_ENTER:
+			_handle_pickup_or_place(key_ev.keycode)
+			accept_event()
+		KEY_ESCAPE:
+			if has_kb_drag_payload():
+				clear_kb_drag_payload()
+				_refresh_panel_style()
+				accept_event()
+		KEY_DELETE:
+			if is_filled or _can_delete_slot:
+				_on_clear_btn_pressed()
+				accept_event()
+
+
+## Picks up this cell (or multi-selection) or places the active keyboard payload here.
+func _handle_pickup_or_place(keycode: Key) -> void:
+	if has_kb_drag_payload():
+		var payload: Dictionary = _kb_drag_payload.duplicate(true)
+		var dtype: String = str(payload.get("type", ""))
+		if dtype == DRAG_TYPE_CELL and str(payload.get("from_coord", "")) == coord_key:
+			clear_kb_drag_payload()
+			_refresh_panel_style()
+			return
+		if _can_drop_data(Vector2.ZERO, payload):
+			clear_kb_drag_payload()
+			_drop_data(Vector2.ZERO, payload)
+		return
+	if _is_selected and selected_coords_getter.is_valid():
+		var coords: Array[String] = _to_string_array(selected_coords_getter.call())
+		if coords.size() > 1:
+			set_kb_drag_payload({"type": DRAG_TYPE_MULTI, "from_coords": coords})
+			_refresh_panel_style()
+			return
+	if is_filled:
+		set_kb_drag_payload({
+			"type": DRAG_TYPE_CELL,
+			"from_coord": coord_key,
+			"beat_uid": str(_cell_data.get("beat_uid", "")),
+			"seq_code": str(_cell_data.get("seq_code", ""))
+		})
+		_refresh_panel_style()
+		return
+	if keycode == KEY_ENTER or keycode == KEY_KP_ENTER:
+		edit_requested.emit(coord_key)
 
 
 ## Routes crimson `✕` click to clear filled cell or delete empty slot.

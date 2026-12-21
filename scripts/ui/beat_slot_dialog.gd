@@ -429,6 +429,8 @@ static func build_matrix_grid(
 				&"setup", act_idx, row_idx, col_idx, c_dict,
 				selected_coord_set.has(key), can_del, entity_map
 			)
+			if not focus_coord.is_empty() and key == focus_coord:
+				cell_w.call_deferred(&"grab_focus")
 			cell_w.connect(&"edit_requested", Callable(handler, &"_on_cell_edit_requested"))
 			cell_w.connect(&"lock_toggled", Callable(handler, &"_on_cell_lock_toggled"))
 			cell_w.connect(&"clear_requested", Callable(handler, &"_on_cell_clear_requested"))

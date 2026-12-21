@@ -56,6 +56,12 @@ const MAX_CACHE_ENTRIES: int = 256
 ## Maximum proxy texture edge length in pixels for smooth GPU panning/zooming.
 const MAX_PROXY_DIM: int = 1024
 
+## World-space distance moved per arrow key press.
+const NUDGE_STEP: float = 16.0
+
+## World-space size delta per Shift+arrow key press.
+const RESIZE_STEP: float = 16.0
+
 ## LRU cache mapping absolute path to `{"tex": ImageTexture, "aspect": float, "mtime": int}`.
 static var _tex_cache: Dictionary = {}
 
@@ -374,8 +380,11 @@ func _build_ui() -> void:
 	_ui_built = true
 	_ensure_shared_styles()
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	focus_mode = Control.FOCUS_ALL
 	custom_minimum_size = Vector2(MIN_WIDTH, MIN_HEIGHT)
-	add_theme_stylebox_override(&"panel", _style_card)
+	_update_panel_style()
+	focus_entered.connect(_on_focus_changed)
+	focus_exited.connect(_on_focus_changed)
 
 	var root_vbox: VBoxContainer = VBoxContainer.new()
 	root_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -416,7 +425,6 @@ func _build_header(parent_vbox: VBoxContainer) -> void:
 	_open_btn.text = "↗"
 	_open_btn.custom_minimum_size = Vector2(24.0, 22.0)
 	_open_btn.tooltip_text = Loc.t("ref_open_external_tip")
-	_open_btn.focus_mode = Control.FOCUS_NONE
 	_open_btn.add_theme_font_size_override(&"font_size", 12)
 	_open_btn.add_theme_stylebox_override(&"normal", _style_open)
 	_open_btn.pressed.connect(_on_open_external_pressed)
@@ -426,7 +434,6 @@ func _build_header(parent_vbox: VBoxContainer) -> void:
 	_del_btn.text = "✕"
 	_del_btn.custom_minimum_size = Vector2(24.0, 22.0)
 	_del_btn.tooltip_text = "Delete"
-	_del_btn.focus_mode = Control.FOCUS_NONE
 	apply_delete_style(_del_btn)
 	_del_btn.pressed.connect(_on_delete_pressed)
 	_header_bar.add_child(_del_btn)
@@ -581,6 +588,69 @@ func _get_zoom() -> float:
 	return 1.0
 
 
+## Handles keyboard nudging, Shift+arrow resizing, Enter to open, and Delete to remove.
+func _gui_input(event: InputEvent) -> void:
+	if not (event is InputEventKey) or not has_focus():
+		return
+	var key_ev: InputEventKey = event
+	if not key_ev.pressed or key_ev.ctrl_pressed or key_ev.alt_pressed or key_ev.meta_pressed:
+		return
+	var dir: Vector2 = _arrow_direction(key_ev.keycode)
+	if dir != Vector2.ZERO:
+		if key_ev.shift_pressed:
+			var new_w: float = maxf(MIN_WIDTH, size.x + dir.x * RESIZE_STEP)
+			var new_h: float = maxf(MIN_HEIGHT, size.y + dir.y * RESIZE_STEP)
+			size = Vector2(new_w, new_h)
+		else:
+			position += dir * NUDGE_STEP
+		card_changed.emit(chapter_id, card_id, position, size)
+		accept_event()
+		return
+	if key_ev.keycode == KEY_ENTER or key_ev.keycode == KEY_KP_ENTER:
+		_on_open_external_pressed()
+		accept_event()
+	elif key_ev.keycode == KEY_DELETE or key_ev.keycode == KEY_BACKSPACE:
+		_on_delete_pressed()
+		accept_event()
+
+
+## Returns unit arrow direction for arrow keycodes, or [constant Vector2.ZERO].
+func _arrow_direction(keycode: Key) -> Vector2:
+	match keycode:
+		KEY_LEFT:
+			return Vector2.LEFT
+		KEY_RIGHT:
+			return Vector2.RIGHT
+		KEY_UP:
+			return Vector2.UP
+		KEY_DOWN:
+			return Vector2.DOWN
+	return Vector2.ZERO
+
+
+## Updates panel border styling to highlight keyboard focus.
+func _update_panel_style() -> void:
+	var focused: bool = has_focus()
+	var border_col: Color = ThemeBuilderCls.ACCENT if focused else ThemeBuilderCls.BORDER
+	var card_box: StyleBoxFlat = ThemeBuilderCls.make_flat_box(
+		ThemeBuilderCls.BG_PANEL, border_col, 5, 4, 4
+	)
+	if focused:
+		card_box.border_width_left = 2
+		card_box.border_width_top = 2
+		card_box.border_width_right = 2
+		card_box.border_width_bottom = 2
+	add_theme_stylebox_override(&"panel", card_box)
+
+
+## Brings card to front and refreshes border when keyboard focus changes.
+func _on_focus_changed() -> void:
+	_update_panel_style()
+	if has_focus():
+		move_to_front()
+		card_focused.emit(card_id)
+
+
 ## Handles drag-to-move and double-click-to-open interactions on body/header.
 func _on_body_gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
@@ -590,6 +660,7 @@ func _on_body_gui_input(event: InputEvent) -> void:
 		if mb.pressed:
 			if Input.is_key_pressed(KEY_SPACE):
 				return
+			grab_focus()
 			move_to_front()
 			card_focused.emit(card_id)
 			if mb.double_click:
@@ -621,6 +692,7 @@ func _on_resize_gui_input(event: InputEvent) -> void:
 		if mb.pressed:
 			if Input.is_key_pressed(KEY_SPACE):
 				return
+			grab_focus()
 			move_to_front()
 			card_focused.emit(card_id)
 			_is_resizing = true
