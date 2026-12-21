@@ -15,6 +15,9 @@ const RefImageCardCls = preload("res://scripts/ui/ref_image_card.gd")
 ## Reference pan/zoom canvas class preload.
 const RefCanvasCls = preload("res://scripts/ui/ref_canvas.gd")
 
+## Shared WorkerThreadPool loader for async image decode and background file copies.
+const RefMediaLoaderCls = preload("res://scripts/ui/ref_media_loader.gd")
+
 ## Horizontal stride between chapter frames in All-Chapters Mega-Board mode.
 const MEGA_FRAME_STRIDE: float = 1400.0
 
@@ -62,6 +65,15 @@ var _suppress_ui_events: bool = false
 
 ## Cached chapter ID -> world offset mapping in Mega-Board mode.
 var _mega_offsets: Dictionary = {}
+
+## Cached chapter ID -> frame PanelContainer mapping in Mega-Board mode.
+var _mega_frames: Dictionary = {}
+
+## Shared async image decode and file-copy coordinator.
+var _media_loader: RefMediaLoaderCls = RefMediaLoaderCls.new()
+
+## Monotonic generation counter discarding stale worker results across rebuilds.
+var _canvas_generation: int = 0
 
 ## Chapter selection dropdown in the top toolbar.
 @onready var _chapter_opt: OptionButton = $RootVBox/Toolbar/Margin/HBox/ChapterOpt
@@ -132,8 +144,21 @@ func _ready() -> void:
 	_load_active_project()
 
 
-## Disconnects all global [Events] signals and window file-drop signal.
+## Drains bounded async texture uploads and background file copies, pausing when idle.
+func _process(_delta: float) -> void:
+	_drain_copy_results()
+	_media_loader.drain_image_uploads(
+		_canvas_generation, Callable(self, &"_on_card_texture_loaded")
+	)
+	_media_loader.reap_completed_tasks()
+	if not _media_loader.has_pending_work():
+		set_process(false)
+
+
+## Disconnects all global [Events] signals, window file-drop signal, and stops worker tasks.
 func _exit_tree() -> void:
+	set_process(false)
+	_media_loader.shutdown()
 	if Events.project_opened.is_connected(_on_project_opened):
 		Events.project_opened.disconnect(_on_project_opened)
 	if Events.project_structure_changed.is_connected(_on_project_structure_changed):
@@ -273,8 +298,10 @@ func _populate_chapter_selector() -> void:
 
 ## Rebuilds image cards (and optional chapter frames in Mega-Board mode) inside `_canvas`.
 func _rebuild_canvas(apply_saved_view: bool) -> void:
+	_canvas_generation = _media_loader.bump_generation()
 	_canvas.clear_world()
 	_mega_offsets.clear()
+	_mega_frames.clear()
 	if _project.is_empty():
 		_empty_hint.visible = true
 		return
@@ -293,6 +320,8 @@ func _rebuild_canvas(apply_saved_view: bool) -> void:
 				var z_val: float = float(rb.get("zoom", 1.0))
 				_canvas.set_view(off_vec, z_val)
 	_empty_hint.visible = (total_cards == 0)
+	if _media_loader.has_pending_work():
+		set_process(true)
 
 
 ## Builds side-by-side labeled chapter frame regions and spawns every chapter's cards.
@@ -320,6 +349,7 @@ func _build_mega_board() -> int:
 			ch_id == active_id
 		)
 		world.add_child(frame)
+		_mega_frames[ch_id] = frame
 		total_cards += _spawn_chapter_cards(ch, origin, true)
 	return total_cards
 
@@ -381,31 +411,66 @@ func _spawn_chapter_cards(ch: Dictionary, origin: Vector2, show_tag: bool) -> in
 	var ch_num: int = maxi(1, int(ch.get("chapter_num", 1)))
 	var ch_tag: String = "Ch %d" % ch_num
 	var imgs: Array = imgs_var
-	var world: Control = _canvas.get_world_node()
 	var count: int = 0
 	for item_var: Variant in imgs:
 		if not (item_var is Dictionary):
 			continue
 		var d: Dictionary = item_var
-		var card: RefImageCardCls = RefImageCardCls.new()
-		var pos: Vector2 = origin + Vector2(float(d.get("x", 0.0)), float(d.get("y", 0.0)))
-		var sz: Vector2 = Vector2(float(d.get("w", 0.0)), float(d.get("h", 0.0)))
-		card.setup(
-			ch_id,
-			str(d.get("id", "")),
-			str(d.get("path", "")),
-			str(d.get("label", "")),
-			pos,
-			sz,
-			Callable(_canvas, &"get_zoom"),
-			ch_tag,
-			show_tag
-		)
-		card.card_changed.connect(_on_card_changed)
-		card.card_deleted.connect(_on_card_deleted)
-		world.add_child(card)
+		_spawn_single_card(ch_id, ch_tag, d, origin, show_tag)
 		count += 1
 	return count
+
+
+## Instantiates one [RefImageCard], attaches it to `_canvas`, and queues async decode/stat.
+func _spawn_single_card(
+	ch_id: String, ch_tag: String, d: Dictionary, origin: Vector2, show_tag: bool
+) -> RefImageCardCls:
+	var card: RefImageCardCls = RefImageCardCls.new()
+	var pos: Vector2 = origin + Vector2(float(d.get("x", 0.0)), float(d.get("y", 0.0)))
+	var sz: Vector2 = Vector2(float(d.get("w", 0.0)), float(d.get("h", 0.0)))
+	card.setup(
+		ch_id, str(d.get("id", "")), str(d.get("path", "")), str(d.get("label", "")),
+		pos, sz, Callable(_canvas, &"get_zoom"), ch_tag, show_tag
+	)
+	card.card_changed.connect(_on_card_changed)
+	card.card_deleted.connect(_on_card_deleted)
+	_canvas.get_world_node().add_child(card)
+	if _media_loader.enqueue_card_load(card, _canvas_generation):
+		set_process(true)
+	return card
+
+
+## Expands Mega-Board chapter frame height if a newly decoded card grows past frame bottom.
+func _on_card_texture_loaded(card: RefImageCardCls) -> void:
+	if _all_chapters_mode:
+		_update_mega_frame_height(card.chapter_id, card.position.y + card.size.y + MEGA_PAD)
+
+
+## Applies completed background file copies to `_project` and live UI controls.
+func _drain_copy_results() -> void:
+	var flags: Dictionary = _media_loader.drain_completed_copies(
+		_project, DataStore.active_project_id, _canvas.get_world_node()
+	)
+	if bool(flags.get("media_updated", false)):
+		_rebuild_media_list()
+	if bool(flags.get("any_updated", false)):
+		_save_project("")
+
+
+## Expands a Mega-Board chapter frame height if newly added or resized cards extend below it.
+func _update_mega_frame_height(ch_id: String, min_bottom: float = 0.0) -> void:
+	var frame_var: Variant = _mega_frames.get(ch_id)
+	if not (frame_var is PanelContainer):
+		return
+	var frame: PanelContainer = frame_var
+	if not is_instance_valid(frame):
+		return
+	var ch: Dictionary = _find_chapter(ch_id)
+	if ch.is_empty():
+		return
+	var target_h: float = maxf(_compute_chapter_frame_height(ch), min_bottom)
+	if target_h > frame.size.y:
+		frame.size = Vector2(frame.size.x, target_h)
 
 
 ## Rebuilds the scrollable left sidebar list of external video/audio references.
@@ -529,7 +594,7 @@ func _build_media_row(
 	return row_panel
 
 
-## Imports image paths into a target chapter starting at `world_pos`.
+## Imports image paths into a target chapter starting at `world_pos` without rebuilding canvas.
 func _add_images_to_chapter(ch_id: String, paths: Array[String], world_pos: Vector2) -> void:
 	var ch: Dictionary = _find_chapter(ch_id)
 	if ch.is_empty() or paths.is_empty():
@@ -540,20 +605,29 @@ func _add_images_to_chapter(ch_id: String, paths: Array[String], world_pos: Vect
 	rb["images"] = imgs
 	var origin: Vector2 = _get_mega_offset(ch_id) if _all_chapters_mode else Vector2.ZERO
 	var rel_start: Vector2 = world_pos - origin
+	var ch_tag: String = "Ch %d" % maxi(1, int(ch.get("chapter_num", 1)))
+	var active_id: String = str(_project.get("active_chapter_id", ""))
+	var show_on_canvas: bool = _all_chapters_mode or ch_id == active_id
+	var max_bottom: float = 0.0
 	for i: int in range(paths.size()):
-		var stored_path: String = _maybe_copy_to_project(paths[i])
+		var item_id: String = _next_uid("img")
+		var stored_path: String = _maybe_copy_to_project(paths[i], ch_id, item_id, "image")
 		var pos: Vector2 = rel_start + Vector2(float(i) * 28.0, float(i) * 28.0)
-		imgs.append({
-			"id": _next_uid("img"),
-			"path": stored_path,
-			"label": stored_path.get_file(),
-			"x": pos.x,
-			"y": pos.y,
-			"w": 0.0,
-			"h": 0.0
-		})
+		var entry: Dictionary = {
+			"id": item_id, "path": stored_path, "label": stored_path.get_file(),
+			"x": pos.x, "y": pos.y, "w": 0.0, "h": 0.0
+		}
+		imgs.append(entry)
+		if show_on_canvas:
+			var card: RefImageCardCls = _spawn_single_card(
+				ch_id, ch_tag, entry, origin, _all_chapters_mode
+			)
+			max_bottom = maxf(max_bottom, card.position.y + card.size.y + MEGA_PAD)
+	if show_on_canvas:
+		_empty_hint.visible = false
+		if _all_chapters_mode:
+			_update_mega_frame_height(ch_id, max_bottom)
 	_save_project("Ref Board: Add Images")
-	_rebuild_canvas(false)
 
 
 ## Imports video/audio paths into the specified chapter's `media_refs` list.
@@ -568,9 +642,10 @@ func _add_media_to_chapter(ch_id: String, paths: Array[String]) -> void:
 	for raw_path: String in paths:
 		var ext: String = raw_path.get_extension().to_lower()
 		var kind: String = "audio" if AUDIO_EXTS.has(ext) else "video"
-		var stored_path: String = _maybe_copy_to_project(raw_path)
+		var item_id: String = _next_uid("med")
+		var stored_path: String = _maybe_copy_to_project(raw_path, ch_id, item_id, "media")
 		refs.append({
-			"id": _next_uid("med"),
+			"id": item_id,
 			"kind": kind,
 			"path": stored_path,
 			"title": stored_path.get_file(),
@@ -580,42 +655,18 @@ func _add_media_to_chapter(ch_id: String, paths: Array[String]) -> void:
 	_rebuild_media_list()
 
 
-## Copies a file into `user://projects_media/<project_id>/` when checkbox is enabled.
-func _maybe_copy_to_project(src_path: String) -> String:
+## Reserves a collision-free project media path and copies asynchronously on WorkerThreadPool.
+func _maybe_copy_to_project(
+	src_path: String, ch_id: String, item_id: String, item_kind: String
+) -> String:
 	if not _copy_local_chk.button_pressed:
 		return src_path
-	var pid: String = DataStore.active_project_id
-	if pid.is_empty():
-		return src_path
-	var abs_src: String = ProjectSettings.globalize_path(src_path)
-	if not FileAccess.file_exists(abs_src):
-		return src_path
-	var dir_virtual: String = "%s/%s" % [DataStore.PROJECT_MEDIA_DIR, pid]
-	var abs_dir: String = ProjectSettings.globalize_path(dir_virtual)
-	DirAccess.make_dir_recursive_absolute(abs_dir)
-	if abs_src.begins_with(abs_dir + "/"):
-		return dir_virtual.path_join(abs_src.get_file())
-	var fname: String = _make_unique_filename(abs_dir, abs_src.get_file())
-	var abs_dest: String = abs_dir.path_join(fname)
-	if DirAccess.copy_absolute(abs_src, abs_dest) == OK:
-		return dir_virtual.path_join(fname)
-	return src_path
-
-
-## Generates a collision-free filename inside `abs_dir`.
-func _make_unique_filename(abs_dir: String, base_name: String) -> String:
-	var ext: String = base_name.get_extension().to_lower()
-	var stem: String = base_name.get_basename().strip_edges()
-	if stem.is_empty():
-		stem = "ref"
-	var clean_name: String = stem if ext.is_empty() else "%s.%s" % [stem, ext]
-	var suffix: int = 2
-	while FileAccess.file_exists(abs_dir.path_join(clean_name)):
-		clean_name = (
-			"%s_%d" % [stem, suffix] if ext.is_empty() else "%s_%d.%s" % [stem, suffix, ext]
-		)
-		suffix += 1
-	return clean_name
+	var res: Dictionary = _media_loader.queue_project_media_copy(
+		src_path, DataStore.active_project_id, DataStore.PROJECT_MEDIA_DIR, ch_id, item_id, item_kind
+	)
+	if bool(res.get("queued", false)):
+		set_process(true)
+	return str(res.get("path", src_path))
 
 
 ## Resolves the target chapter ID for a canvas world drop X coordinate.
