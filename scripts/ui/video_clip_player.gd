@@ -177,7 +177,13 @@ func load_clip(clip_path: String, meta: Dictionary = {}) -> void:
 		return
 
 	var resolved_path: String = _resolve_media_path(_current_clip_path)
-	if not FileAccess.file_exists(resolved_path) and not FileAccess.file_exists(_current_clip_path):
+	if (
+		resolved_path.is_empty()
+		or (
+			not FileAccess.file_exists(resolved_path)
+			and not FileAccess.file_exists(_current_clip_path)
+		)
+	):
 		_player.stream = null
 		_show_loc_fallback("clip_not_found_fmt", _current_clip_path)
 		return
@@ -386,15 +392,32 @@ func _show_fallback(msg: String) -> void:
 ## Resolves `res://` or `user://` paths to filesystem paths for FFmpeg.
 func _resolve_media_path(raw_path: String) -> String:
 	if raw_path.begins_with("res://"):
-		if OS.has_feature("standalone"):
-			var exe_dir: String = OS.get_executable_path().get_base_dir()
-			var exe_rel: String = exe_dir.path_join(raw_path.trim_prefix("res://"))
-			if FileAccess.file_exists(exe_rel):
-				return exe_rel
-		return ProjectSettings.globalize_path(raw_path)
+		return _resolve_virtual_path(raw_path, "res://")
 	if raw_path.begins_with("user://"):
-		return ProjectSettings.globalize_path(raw_path)
+		return _resolve_virtual_path(raw_path, "user://")
 	return raw_path
+
+
+## Resolves a virtual `res://` or `user://` path while blocking traversal segments.
+func _resolve_virtual_path(raw_path: String, scheme: String) -> String:
+	var rel: String = raw_path.trim_prefix(scheme)
+	if rel.is_empty() or rel.contains("\\"):
+		return ""
+	for seg: String in rel.split("/"):
+		if seg == "..":
+			return ""
+	if scheme == "res://" and OS.has_feature("standalone"):
+		var exe_dir: String = OS.get_executable_path().get_base_dir().simplify_path()
+		var exe_rel: String = exe_dir.path_join(rel).simplify_path()
+		var exe_prefix: String = exe_dir if exe_dir.ends_with("/") else exe_dir + "/"
+		if exe_rel.begins_with(exe_prefix) and FileAccess.file_exists(exe_rel):
+			return exe_rel
+	var root_dir: String = ProjectSettings.globalize_path(scheme).simplify_path()
+	var global_path: String = ProjectSettings.globalize_path(raw_path).simplify_path()
+	var root_prefix: String = root_dir if root_dir.ends_with("/") else root_dir + "/"
+	if not global_path.begins_with(root_prefix):
+		return ""
+	return global_path
 
 
 ## Refreshes cached stream duration if FFmpeg populated length asynchronously.
