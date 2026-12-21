@@ -54,8 +54,16 @@ var _playback_speed: float = 1.0
 @onready var _player: VideoStreamPlayer = \
 	$MainVBox/VideoFrame/AspectContainer/VideoStreamPlayer
 
-## Fallback status label shown when no clip is loaded or FFmpeg extension is missing.
-@onready var _fallback_label: Label = $MainVBox/VideoFrame/FallbackLabel
+## Fallback overlay container holding status label and optional YouTube action button.
+@onready var _fallback_overlay: VBoxContainer = $MainVBox/VideoFrame/FallbackOverlay
+
+## Fallback status label shown when no clip is loaded or inline playback is unavailable.
+@onready var _fallback_label: Label = $MainVBox/VideoFrame/FallbackOverlay/FallbackLabel
+
+## Prominent fallback button that opens the clip's YouTube source URL.
+@onready var _fallback_action_btn: Button = (
+	$MainVBox/VideoFrame/FallbackOverlay/FallbackActionBtn
+)
 
 ## Playback timeline scrubber slider.
 @onready var _seek_slider: HSlider = $MainVBox/SeekRow/SeekSlider
@@ -103,6 +111,7 @@ func _ready() -> void:
 	_speed_option.item_selected.connect(_on_speed_selected)
 	_attach_btn.pressed.connect(_on_attach_pressed)
 	_credit_btn.pressed.connect(_on_credit_pressed)
+	_fallback_action_btn.pressed.connect(_on_credit_pressed)
 	_seek_slider.drag_started.connect(_on_seek_drag_started)
 	_seek_slider.drag_ended.connect(_on_seek_drag_ended)
 	_player.finished.connect(_on_video_finished)
@@ -171,22 +180,31 @@ func load_clip(clip_path: String, meta: Dictionary = {}) -> void:
 
 	if _current_clip_path.is_empty():
 		_player.stream = null
-		_show_loc_fallback("clip_none_fallback")
+		if allow_custom_drop:
+			var drop_key: String = (
+				"clip_none_fallback" if DataStore.is_inline_video_supported()
+				else "ffmpeg_unavailable"
+			)
+			_show_loc_fallback(drop_key)
+		else:
+			var empty_key: String = (
+				"video_none_readonly_yt" if not _source_url.is_empty()
+				else "video_none_readonly"
+			)
+			_show_loc_fallback(empty_key)
 		return
 
-	if not ClassDB.class_exists(&"FFmpegVideoStream"):
+	if not DataStore.is_inline_video_supported():
 		_player.stream = null
-		_show_loc_fallback("ffmpeg_missing_fallback")
+		var no_inline_key: String = (
+			"ffmpeg_missing_fallback" if not _source_url.is_empty()
+			else "ffmpeg_unavailable"
+		)
+		_show_loc_fallback(no_inline_key)
 		return
 
 	var resolved_path: String = _resolve_media_path(_current_clip_path)
-	if (
-		resolved_path.is_empty()
-		or (
-			not FileAccess.file_exists(resolved_path)
-			and not FileAccess.file_exists(_current_clip_path)
-		)
-	):
+	if resolved_path.is_empty() or not DataStore.clip_file_exists(_current_clip_path):
 		_player.stream = null
 		if _current_clip_path.begins_with("res://assets/clips/"):
 			_show_loc_fallback("clip_media_pack_missing_fmt", _current_clip_path.get_file())
@@ -204,7 +222,8 @@ func load_clip(clip_path: String, meta: Dictionary = {}) -> void:
 	_player.stream = video_stream
 	_fallback_loc_key = ""
 	_fallback_arg = ""
-	_fallback_label.visible = false
+	_fallback_overlay.visible = false
+	_fallback_action_btn.visible = false
 	_stream_length = _player.get_stream_length()
 	_seek_slider.max_value = maxf(_stream_length, 1.0)
 	_seek_slider.value = 0.0
@@ -323,7 +342,9 @@ func set_allow_custom_drop(enabled: bool, beat_id: int = 0) -> void:
 ## Verifies mandatory child scene nodes in `_ready()`.
 func _verify_invariants() -> void:
 	assert(_player != null)
+	assert(_fallback_overlay != null)
 	assert(_fallback_label != null)
+	assert(_fallback_action_btn != null)
 	assert(_seek_slider != null)
 	assert(_timecode_label != null)
 	assert(_play_btn != null)
@@ -352,10 +373,11 @@ func _apply_localized_texts() -> void:
 	_mute_btn.text = Loc.t("unmute_btn") if _mute_btn.button_pressed else Loc.t("mute_btn")
 	_speed_label.text = Loc.t("speed_lbl")
 	_attach_btn.text = Loc.t("attach_clip_btn")
+	_fallback_action_btn.text = Loc.t("watch_yt_fallback_btn")
 	_file_dialog.title = Loc.t("attach_dialog_title")
 	_file_dialog.ok_button_text = Loc.t("attach_ok_btn")
 	_refresh_credit_button_text()
-	if _fallback_label.visible and not _fallback_loc_key.is_empty():
+	if _fallback_overlay.visible and not _fallback_loc_key.is_empty():
 		_show_loc_fallback(_fallback_loc_key, _fallback_arg)
 
 
@@ -371,9 +393,9 @@ func _refresh_credit_button_text() -> void:
 		_credit_btn.text = Loc.t("no_source_btn")
 
 
-## Checks FFmpegVideoStream availability on initial ready.
+## Checks inline video playback availability on initial ready.
 func _update_ffmpeg_availability_ui() -> void:
-	if not ClassDB.class_exists(&"FFmpegVideoStream"):
+	if not DataStore.is_inline_video_supported():
 		_show_loc_fallback("ffmpeg_unavailable")
 	else:
 		_show_loc_fallback("select_clip_fallback")
@@ -389,50 +411,18 @@ func _show_loc_fallback(loc_key: String, arg: String = "") -> void:
 	_show_fallback(msg)
 
 
-## Shows a clean fallback message over the video frame.
+## Shows a clean fallback message and optional YouTube button over the video frame.
 func _show_fallback(msg: String) -> void:
 	_fallback_label.text = msg
-	_fallback_label.visible = true
+	_fallback_overlay.visible = true
+	var show_yt: bool = (not _source_url.is_empty()) and (not _is_converting)
+	_fallback_action_btn.visible = show_yt
+	_fallback_action_btn.tooltip_text = _source_url if show_yt else ""
 
 
 ## Resolves `res://` or `user://` paths to filesystem paths for FFmpeg.
 func _resolve_media_path(raw_path: String) -> String:
-	if raw_path.begins_with("res://"):
-		var res_resolved: String = _resolve_virtual_path(raw_path, "res://")
-		if res_resolved.is_empty():
-			return ""
-		if FileAccess.file_exists(res_resolved):
-			return res_resolved
-		var rel_path: String = raw_path.trim_prefix("res://")
-		var user_fallback: String = _resolve_virtual_path("user://" + rel_path, "user://")
-		if not user_fallback.is_empty() and FileAccess.file_exists(user_fallback):
-			return user_fallback
-		return res_resolved
-	if raw_path.begins_with("user://"):
-		return _resolve_virtual_path(raw_path, "user://")
-	return raw_path
-
-
-## Resolves a virtual `res://` or `user://` path while blocking traversal segments.
-func _resolve_virtual_path(raw_path: String, scheme: String) -> String:
-	var rel: String = raw_path.trim_prefix(scheme)
-	if rel.is_empty() or rel.contains("\\"):
-		return ""
-	for seg: String in rel.split("/"):
-		if seg == "..":
-			return ""
-	if scheme == "res://" and OS.has_feature("standalone"):
-		var exe_dir: String = OS.get_executable_path().get_base_dir().simplify_path()
-		var exe_rel: String = exe_dir.path_join(rel).simplify_path()
-		var exe_prefix: String = exe_dir if exe_dir.ends_with("/") else exe_dir + "/"
-		if exe_rel.begins_with(exe_prefix) and FileAccess.file_exists(exe_rel):
-			return exe_rel
-	var root_dir: String = ProjectSettings.globalize_path(scheme).simplify_path()
-	var global_path: String = ProjectSettings.globalize_path(raw_path).simplify_path()
-	var root_prefix: String = root_dir if root_dir.ends_with("/") else root_dir + "/"
-	if not global_path.begins_with(root_prefix):
-		return ""
-	return global_path
+	return DataStore.resolve_media_path(raw_path)
 
 
 ## Refreshes cached stream duration if FFmpeg populated length asynchronously.

@@ -264,7 +264,7 @@ func _rebuild_beats_list() -> void:
 		var b_id: int = int(beat.get("id", 0))
 		var title: String = DataStore.get_beat_title(b_id)
 		var clips: Array[Dictionary] = DataStore.get_beat_clips(b_id)
-		var clip_badge: String = "" if clips.is_empty() else " [%d MP4]" % clips.size()
+		var clip_badge: String = _format_clip_badge(clips)
 		_beats_list.add_item("#%02d  %s%s" % [b_id, title, clip_badge])
 		_filtered_beats.append(beat)
 		if b_id == _selected_beat_id:
@@ -591,8 +591,32 @@ func _on_open_beat_in_library(beat_id: int) -> void:
 	_rebuild_beats_list()
 
 
+## Formats a beat's media badge as `[N MP4]` when locally playable or `[N YT]` for YouTube refs.
+func _format_clip_badge(clips: Array[Dictionary]) -> String:
+	var mp4_count: int = 0
+	var yt_count: int = 0
+	for clip_d: Dictionary in clips:
+		var clip_path: String = str(clip_d.get("clip_path", "")).strip_edges()
+		if DataStore.can_play_clip_locally(clip_path):
+			mp4_count += 1
+		if not str(clip_d.get("source_url", "")).strip_edges().is_empty():
+			yt_count += 1
+	if mp4_count > 0:
+		return " [%d MP4]" % mp4_count
+	if yt_count > 0:
+		return " [%d YT]" % yt_count
+	return ""
+
+
 ## Reloads beat clips when a custom MP4/WebM/GIF is attached to the active beat.
 func _on_custom_clip_attached(beat_id: int, _clip_path: String) -> void:
+	for i: int in range(_filtered_beats.size()):
+		if int(_filtered_beats[i].get("id", 0)) == beat_id:
+			var updated_clips: Array[Dictionary] = DataStore.get_beat_clips(beat_id)
+			var title: String = DataStore.get_beat_title(beat_id)
+			var badge: String = _format_clip_badge(updated_clips)
+			_beats_list.set_item_text(i, "#%02d  %s%s" % [beat_id, title, badge])
+			break
 	if beat_id == _selected_beat_id:
 		var clips: Array[Dictionary] = DataStore.get_beat_clips(beat_id)
 		_rebuild_clip_selector(clips)

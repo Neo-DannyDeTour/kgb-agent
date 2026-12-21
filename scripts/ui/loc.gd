@@ -469,9 +469,32 @@ const STRINGS: Dictionary = {
 		"en": "No clip assigned for this beat.\nDrop an MP4/WebM/GIF here to attach.",
 		"ru": "Для этого бита нет клипа.\nПеретащите сюда MP4/WebM/GIF."
 	},
+	"video_none_readonly_yt": {
+		"en": "No local video linked for this breakdown.\nUse Link Local Video or watch on YouTube.",
+		"ru": (
+			"Локальное видео не привязано к разбору.\n"
+			+ "Нажмите «Привязать видео» или смотрите на YouTube."
+		)
+	},
+	"video_none_readonly": {
+		"en": (
+			"No local video linked for this breakdown.\n"
+			+ "Use Link Local Video to attach an MP4 or WebM file."
+		),
+		"ru": (
+			"Локальное видео не привязано к разбору.\n"
+			+ "Нажмите «Привязать видео», чтобы выбрать MP4 или WebM."
+		)
+	},
 	"ffmpeg_missing_fallback": {
-		"en": "FFmpegVideoStream GDExtension missing.\nVerify addons/ffmpeg/ is enabled.",
-		"ru": "Нет расширения FFmpegVideoStream.\nПроверьте addons/ffmpeg/."
+		"en": (
+			"Inline MP4 playback is unavailable on this platform.\n"
+			+ "Watch this reference clip on YouTube instead."
+		),
+		"ru": (
+			"Встроенное воспроизведение MP4 недоступно на этой платформе.\n"
+			+ "Смотрите этот референс-клип на YouTube."
+		)
 	},
 	"clip_not_found_fmt": {
 		"en": "Clip file not found:\n%s",
@@ -491,12 +514,16 @@ const STRINGS: Dictionary = {
 		)
 	},
 	"ffmpeg_init_failed": {
-		"en": "Failed to instantiate FFmpegVideoStream.",
-		"ru": "Не удалось создать FFmpegVideoStream."
+		"en": "Could not start inline video playback for this clip.",
+		"ru": "Не удалось запустить встроенное воспроизведение клипа."
 	},
 	"ffmpeg_unavailable": {
-		"en": "EIRTeam.FFmpeg GDExtension unavailable.",
-		"ru": "Расширение EIRTeam.FFmpeg недоступно."
+		"en": "Inline video playback is unavailable on this platform.",
+		"ru": "Встроенное воспроизведение видео недоступно на этой платформе."
+	},
+	"watch_yt_fallback_btn": {
+		"en": "Watch on YouTube",
+		"ru": "Смотреть на YouTube"
 	},
 	"select_clip_fallback": {
 		"en": "Select a beat or video breakdown to play.",
@@ -541,8 +568,29 @@ const STRINGS: Dictionary = {
 		"ru": "Видео не найдено локально (user://videos/%s)"
 	},
 	"local_video_missing_hint": {
-		"en": "Local full video missing — click YouTube @ Time to watch.",
-		"ru": "Локальное видео отсутствует — нажмите YouTube @ Время."
+		"en": "Local full video missing — click YouTube @ Time or Link Local Video.",
+		"ru": "Локальное видео отсутствует — нажмите YouTube @ Время или «Привязать видео»."
+	},
+	"local_video_missing_no_yt_hint": {
+		"en": "Local full video missing — click Link Local Video to attach one.",
+		"ru": "Локальное видео отсутствует — нажмите «Привязать видео»."
+	},
+	"link_local_video_btn": {
+		"en": "Link Local Video",
+		"ru": "Привязать видео"
+	},
+	"link_video_dialog_title": {
+		"en": "Link Local Breakdown Video",
+		"ru": "Привязать локальное видео разбора"
+	},
+	"link_video_ok_btn": {"en": "Link Video", "ru": "Привязать"},
+	"linked_video_fmt": {
+		"en": "Linked local video: %s",
+		"ru": "Привязано локальное видео: %s"
+	},
+	"link_video_failed": {
+		"en": "Failed to link local video file.",
+		"ru": "Не удалось привязать локальный видеофайл."
 	},
 	"total_beats_fmt": {"en": "Total Beats: %d", "ru": "Всего битов: %d"},
 	"unique_beats_fmt": {"en": "Unique: %d / 55", "ru": "Уникальных: %d / 55"},

@@ -66,6 +66,10 @@ text = "Export JSONL"
 layout_mode = 2
 text = "YouTube @ Time"
 
+[node name="LinkVideoBtn" type="Button" parent="TopToolbar"]
+layout_mode = 2
+text = "Link Local Video"
+
 [node name="AnalyticsPanel" type="PanelContainer" parent="."]
 layout_mode = 2
 
@@ -306,3 +310,10 @@ min_value = 30.0
 max_value = 86400.0
 value = 600.0
 prefix = "Duration (s): "
+
+[node name="LinkVideoDialog" type="FileDialog" parent="."]
+title = "Link Local Breakdown Video"
+ok_button_text = "Link Video"
+file_mode = 0
+access = 2
+filters = PackedStringArray("*.mp4, *.webm, *.ogv ; Video Files")
