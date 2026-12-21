@@ -68,6 +68,12 @@ var _error_body_buffer: String = ""
 ## Accumulated response text for current generation turn.
 var _accumulated_response: String = ""
 
+## Coalesced text deltas buffered for once-per-frame emission.
+var _frame_token_buffer: String = ""
+
+## Latest non-zero candidate token count buffered for emission after tokens.
+var _pending_usage_tokens: int = 0
+
 ## Flag indicating active streaming or fallback request.
 var _is_streaming: bool = false
 
@@ -90,42 +96,32 @@ func _ready() -> void:
 	_models_http.request_completed.connect(_on_models_fetched)
 
 
-## Polls non-blocking TLS SSE client while streaming.
+## Polls non-blocking TLS SSE client within the per-frame budget while streaming.
 func _process(_delta: float) -> void:
 	if not _is_streaming or _stream_phase == StreamPhase.IDLE:
 		set_process(false)
 		return
 
-	_http_client.poll()
-	var status: HTTPClient.Status = _http_client.get_status()
-
+	var deadline_usec: int = HttpStreamHelper.create_deadline_usec()
+	var status: HTTPClient.Status = HTTPClient.STATUS_DISCONNECTED
 	if _stream_phase == StreamPhase.CONNECTING:
-		match status:
-			HTTPClient.STATUS_RESOLVING, HTTPClient.STATUS_CONNECTING:
-				return
-			HTTPClient.STATUS_CONNECTED:
-				var headers: PackedStringArray = _build_auth_headers(_active_api_key, true)
-				var req_err: Error = _http_client.request(
-					HTTPClient.METHOD_POST,
-					_pending_uri,
-					headers,
-					_pending_body
-				)
-				if req_err != OK:
-					_trigger_fallback_or_fail("Failed to send Gemini SSE request")
-					return
-				_stream_phase = StreamPhase.STREAMING
-			HTTPClient.STATUS_TLS_HANDSHAKE_ERROR, HTTPClient.STATUS_CONNECTION_ERROR:
-				_trigger_fallback_or_fail(Loc.t("err_gemini_connect"))
-			_:
-				_trigger_fallback_or_fail(Loc.t("err_gemini_connect"))
-		return
+		status = HttpStreamHelper.advance_connecting(_http_client, deadline_usec)
+		if not _poll_connecting(status):
+			return
+		status = HttpStreamHelper.poll_once(_http_client)
+	else:
+		status = HttpStreamHelper.poll_once(_http_client)
+
+	if status == HTTPClient.STATUS_BODY:
+		HttpStreamHelper.drain_body_chunks(_http_client, _process_sse_chunk, deadline_usec)
+		_flush_frame_updates()
+		if not _is_streaming:
+			return
+		status = _http_client.get_status()
 
 	match status:
-		HTTPClient.STATUS_REQUESTING:
+		HTTPClient.STATUS_REQUESTING, HTTPClient.STATUS_BODY:
 			pass
-		HTTPClient.STATUS_BODY:
-			_read_sse_chunks()
 		HTTPClient.STATUS_CONNECTED:
 			if not _error_body_buffer.is_empty():
 				_handle_sse_http_error()
@@ -183,6 +179,8 @@ func start_chat_stream(
 	_sse_buffer = ""
 	_error_body_buffer = ""
 	_accumulated_response = ""
+	_frame_token_buffer = ""
+	_pending_usage_tokens = 0
 	_fallback_attempted = false
 
 	var payload: Dictionary = {
@@ -220,6 +218,8 @@ func stop_stream() -> void:
 	if not _is_streaming:
 		return
 	print("GeminiClient: Stopping active generation")
+	_frame_token_buffer = ""
+	_pending_usage_tokens = 0
 	_http_client.close()
 	if _fallback_http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
 		_fallback_http.cancel_request()
@@ -264,17 +264,39 @@ func fetch_models(api_key: String) -> void:
 		)
 
 
-## Reads available SSE body bytes and emits parsed text delta tokens.
-func _read_sse_chunks() -> void:
-	var chunk: PackedByteArray = _http_client.read_response_body_chunk()
-	if chunk.size() == 0:
-		return
+## Handles HTTPClient status transitions while establishing TLS connection.
+## Returns true if the request was dispatched and polling should continue this frame.
+func _poll_connecting(status: HTTPClient.Status) -> bool:
+	match status:
+		HTTPClient.STATUS_RESOLVING, HTTPClient.STATUS_CONNECTING:
+			return false
+		HTTPClient.STATUS_CONNECTED:
+			var headers: PackedStringArray = PackedStringArray([HEADER_JSON])
+			var req_err: Error = _http_client.request(
+				HTTPClient.METHOD_POST,
+				_pending_uri,
+				headers,
+				_pending_body
+			)
+			if req_err != OK:
+				_trigger_fallback_or_fail("Failed to send Gemini SSE request")
+				return false
+			_stream_phase = StreamPhase.STREAMING
+			return true
+		HTTPClient.STATUS_TLS_HANDSHAKE_ERROR, HTTPClient.STATUS_CONNECTION_ERROR:
+			_trigger_fallback_or_fail("Gemini TLS connection error")
+		_:
+			_trigger_fallback_or_fail("Could not connect to Google AI Studio")
+	return false
 
+
+## Parses a single SSE body chunk. Returns false if streaming ended mid-chunk.
+func _process_sse_chunk(chunk: PackedByteArray) -> bool:
 	var response_code: int = _http_client.get_response_code()
 	var text_chunk: String = chunk.get_string_from_utf8().replace("\r\n", "\n")
 	if response_code >= 400:
 		_error_body_buffer += text_chunk
-		return
+		return true
 
 	_sse_buffer += text_chunk
 	while _sse_buffer.contains("\n"):
@@ -294,8 +316,31 @@ func _read_sse_chunks() -> void:
 			var delta: String = _extract_text_from_response(resp_dict)
 			if not delta.is_empty():
 				_accumulated_response += delta
-				Events.token_received.emit(delta)
-			_emit_usage_if_present(resp_dict)
+				_frame_token_buffer += delta
+			_record_usage_if_present(resp_dict)
+	return _is_streaming
+
+
+## Emits coalesced tokens and pending usage metrics for the current frame in strict order.
+func _flush_frame_updates() -> void:
+	if not _frame_token_buffer.is_empty():
+		var batch: String = _frame_token_buffer
+		_frame_token_buffer = ""
+		Events.token_received.emit(batch)
+	if _is_streaming and _pending_usage_tokens > 0:
+		var total_tokens: int = _pending_usage_tokens
+		_pending_usage_tokens = 0
+		Events.stream_metrics_updated.emit(0.0, total_tokens)
+
+
+## Buffers candidate token count if `usageMetadata` is present in Gemini SSE payload.
+func _record_usage_if_present(resp_dict: Dictionary) -> void:
+	var usage_var: Variant = resp_dict.get("usageMetadata")
+	if usage_var is Dictionary:
+		var usage: Dictionary = usage_var
+		var total_tokens: int = int(usage.get("candidatesTokenCount", 0))
+		if total_tokens > 0:
+			_pending_usage_tokens = total_tokens
 
 
 ## Falls back to synchronous `generateContent` endpoint once if SSE fails before streaming.
@@ -305,6 +350,8 @@ func _trigger_fallback_or_fail(reason: String) -> void:
 		return
 
 	_fallback_attempted = true
+	_frame_token_buffer = ""
+	_pending_usage_tokens = 0
 	_http_client.close()
 	_stream_phase = StreamPhase.IDLE
 	set_process(false)
@@ -335,6 +382,8 @@ func _finish_stream(has_error: bool, error_msg: String) -> void:
 	_pending_body = ""
 	_pending_uri = ""
 	_active_api_key = ""
+	_frame_token_buffer = ""
+	_pending_usage_tokens = 0
 	set_process(false)
 	_http_client.close()
 

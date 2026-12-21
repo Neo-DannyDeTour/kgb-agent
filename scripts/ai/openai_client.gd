@@ -68,6 +68,12 @@ var _error_body_buffer: String = ""
 ## Accumulated response text for current generation turn.
 var _accumulated_response: String = ""
 
+## Coalesced text deltas buffered for once-per-frame emission.
+var _frame_token_buffer: String = ""
+
+## Latest non-zero completion token count buffered for emission after tokens.
+var _pending_usage_tokens: int = 0
+
 ## Flag indicating active streaming request.
 var _is_streaming: bool = false
 
@@ -84,24 +90,32 @@ func _ready() -> void:
 	_test_http.request_completed.connect(_on_test_completed)
 
 
-## Polls non-blocking HTTP/HTTPS SSE client while streaming.
+## Polls non-blocking HTTP/HTTPS SSE client within the per-frame budget while streaming.
 func _process(_delta: float) -> void:
 	if not _is_streaming or _stream_phase == StreamPhase.IDLE:
 		set_process(false)
 		return
 
-	_http_client.poll()
-	var status: HTTPClient.Status = _http_client.get_status()
-
+	var deadline_usec: int = HttpStreamHelper.create_deadline_usec()
+	var status: HTTPClient.Status = HTTPClient.STATUS_DISCONNECTED
 	if _stream_phase == StreamPhase.CONNECTING:
-		_poll_connecting(status)
-		return
+		status = HttpStreamHelper.advance_connecting(_http_client, deadline_usec)
+		if not _poll_connecting(status):
+			return
+		status = HttpStreamHelper.poll_once(_http_client)
+	else:
+		status = HttpStreamHelper.poll_once(_http_client)
+
+	if status == HTTPClient.STATUS_BODY:
+		HttpStreamHelper.drain_body_chunks(_http_client, _process_sse_chunk, deadline_usec)
+		_flush_frame_updates()
+		if not _is_streaming:
+			return
+		status = _http_client.get_status()
 
 	match status:
-		HTTPClient.STATUS_REQUESTING:
+		HTTPClient.STATUS_REQUESTING, HTTPClient.STATUS_BODY:
 			pass
-		HTTPClient.STATUS_BODY:
-			_read_sse_chunks()
 		HTTPClient.STATUS_CONNECTED:
 			_handle_stream_closed()
 		HTTPClient.STATUS_DISCONNECTED:
@@ -200,6 +214,8 @@ func start_chat_stream(
 	_sse_buffer = ""
 	_error_body_buffer = ""
 	_accumulated_response = ""
+	_frame_token_buffer = ""
+	_pending_usage_tokens = 0
 	_saw_done = false
 
 	var payload: Dictionary = build_chat_payload(
@@ -230,6 +246,8 @@ func stop_stream() -> void:
 	if not _is_streaming:
 		return
 	print("OpenAIClient: Stopping active generation")
+	_frame_token_buffer = ""
+	_pending_usage_tokens = 0
 	_finish_stream(false, "")
 
 
@@ -414,10 +432,11 @@ func _is_loopback_host(host: String) -> bool:
 
 
 ## Handles HTTPClient status transitions while establishing connection.
-func _poll_connecting(status: HTTPClient.Status) -> void:
+## Returns true if the request was dispatched and polling should continue this frame.
+func _poll_connecting(status: HTTPClient.Status) -> bool:
 	match status:
 		HTTPClient.STATUS_RESOLVING, HTTPClient.STATUS_CONNECTING:
-			return
+			return false
 		HTTPClient.STATUS_CONNECTED:
 			var headers: PackedStringArray = PackedStringArray([HEADER_JSON])
 			if not _active_api_key.is_empty():
@@ -430,25 +449,23 @@ func _poll_connecting(status: HTTPClient.Status) -> void:
 			)
 			if req_err != OK:
 				_finish_stream(true, "Failed to send " + _label() + " SSE request")
-				return
+				return false
 			_stream_phase = StreamPhase.STREAMING
+			return true
 		HTTPClient.STATUS_TLS_HANDSHAKE_ERROR, HTTPClient.STATUS_CONNECTION_ERROR:
 			_finish_stream(true, Loc.t("err_provider_connect_fmt") % _label())
 		_:
 			_finish_stream(true, Loc.t("err_provider_connect_fmt") % _label())
+	return false
 
 
-## Reads available SSE body bytes and emits parsed delta content tokens.
-func _read_sse_chunks() -> void:
-	var chunk: PackedByteArray = _http_client.read_response_body_chunk()
-	if chunk.size() == 0:
-		return
-
+## Parses a single SSE body chunk. Returns false if streaming ended mid-chunk.
+func _process_sse_chunk(chunk: PackedByteArray) -> bool:
 	var response_code: int = _http_client.get_response_code()
 	var text_chunk: String = chunk.get_string_from_utf8().replace("\r\n", "\n")
 	if response_code >= 400:
 		_error_body_buffer += text_chunk
-		return
+		return true
 
 	_sse_buffer += text_chunk
 	while _sse_buffer.contains("\n"):
@@ -469,13 +486,16 @@ func _read_sse_chunks() -> void:
 		if parsed is Dictionary:
 			var resp_dict: Dictionary = parsed
 			if not _handle_sse_payload(resp_dict):
-				return
+				return false
+	return _is_streaming
 
 
 ## Processes a single parsed OpenAI SSE chunk payload. Returns false if stream failed.
 func _handle_sse_payload(resp_dict: Dictionary) -> bool:
 	if resp_dict.has("error"):
-		_finish_stream(true, _extract_api_error(JSON.stringify(resp_dict), 500))
+		_flush_frame_updates()
+		if _is_streaming:
+			_finish_stream(true, _extract_api_error(JSON.stringify(resp_dict), 500))
 		return false
 
 	var choices_var: Variant = resp_dict.get("choices")
@@ -491,15 +511,27 @@ func _handle_sse_payload(resp_dict: Dictionary) -> bool:
 					var text_val: String = str(content_var)
 					if not text_val.is_empty():
 						_accumulated_response += text_val
-						Events.token_received.emit(text_val)
+						_frame_token_buffer += text_val
 
 	var usage_var: Variant = resp_dict.get("usage")
 	if usage_var is Dictionary:
 		var usage_dict: Dictionary = usage_var
 		var out_tokens: int = int(usage_dict.get("completion_tokens", 0))
 		if out_tokens > 0:
-			Events.stream_metrics_updated.emit(0.0, out_tokens)
+			_pending_usage_tokens = out_tokens
 	return true
+
+
+## Emits coalesced tokens and pending usage metrics for the current frame in strict order.
+func _flush_frame_updates() -> void:
+	if not _frame_token_buffer.is_empty():
+		var batch: String = _frame_token_buffer
+		_frame_token_buffer = ""
+		Events.token_received.emit(batch)
+	if _is_streaming and _pending_usage_tokens > 0:
+		var out_tokens: int = _pending_usage_tokens
+		_pending_usage_tokens = 0
+		Events.stream_metrics_updated.emit(0.0, out_tokens)
 
 
 ## Finalizes stream when connection returns to connected or disconnected state.
@@ -520,6 +552,8 @@ func _finish_stream(has_error: bool, error_msg: String) -> void:
 	_pending_body = ""
 	_pending_uri = ""
 	_active_api_key = ""
+	_frame_token_buffer = ""
+	_pending_usage_tokens = 0
 	_saw_done = false
 	set_process(false)
 	_http_client.close()
