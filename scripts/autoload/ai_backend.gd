@@ -8,6 +8,7 @@ class PromptBuilder:
 	const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
 	## Preloaded Formalist/Shklovsky craft lens and bilingual anti-slop helper.
 	const CraftLensHelperCls = preload("res://scripts/ai/craft_lens_helper.gd")
+	const FrameworkCompilerCls = preload("res://scripts/ai/framework_prompt_compiler.gd")
 
 	## Returns language-matched anti-slop and craft guardrails with Shklovsky's Anti-Slop Principle.
 	static func get_anti_slop_rules(lang: String = "en") -> String:
@@ -372,6 +373,13 @@ class PromptBuilder:
 		var prev_summary: String = _format_neighbor_beat(chapter_context.get("prev_beat"), lang)
 		_append_lore_section(lines, "PREVIOUS BEAT (leads into this scene)", prev_summary)
 
+		if not framework_id.is_empty() and framework_id.to_lower() != "none":
+			var fw_line: String = "MACRO FRAMEWORK: %s" % framework_id
+			if not subtype.is_empty():
+				fw_line += " — %s" % subtype
+			lines.append(fw_line)
+			lines.append("")
+
 		lines.append("TARGET BEAT:")
 		lines.append(_format_beats_block([beat], lang, include_beat_examples))
 
@@ -445,42 +453,14 @@ class PromptBuilder:
 		subtype: String,
 		lang: String = "en"
 	) -> void:
-		var fw_lower: String = framework_id.to_lower().strip_edges()
-		if fw_lower == "aristotle":
-			sys_parts.append(
-				"MACRO FRAMEWORK — ARISTOTLE'S 6 ELEMENTS: Structure the treatment explicitly "
-				+ "around Plot (Mythos), Character (Ethos), Theme/Thought (Dianoia), "
-				+ "Dialogue/Diction (Lexis), Audio/Music (Melos), and Visual Spectacle (Opsis)."
-			)
-		elif fw_lower == "save_the_cat":
-			var stc_rule: String = (
-				"MACRO FRAMEWORK — SAVE THE CAT! (15 BEATS & SNYDER RULES): Align pacing across "
-				+ "Opening Image, Catalyst, Debate, Break into Two, Fun & Games, Midpoint, "
-				+ "Bad Guys Close In, All Is Lost, Dark Night of the Soul, Finale, and Final "
-				+ "Image. Apply Snyder craft rules (Save the Cat Moment, Pope in the Pool, "
-				+ "Double Mumbo Jumbo limit, Primal Urge, Laying Pipe)."
-			)
-			if not subtype.is_empty():
-				stc_rule += " Focus Beat/Rule: %s." % subtype
-			sys_parts.append(stc_rule)
-		elif fw_lower == "act_structures":
-			var act_rule: String = (
-				"MACRO FRAMEWORK — 3/4/5-ACT STRUCTURES: Honor clear act turns and structural "
-				+ "functions (3-Act Setup/Confrontation/Resolution, 4-Act Kishotenketsu "
-				+ "Ki-Sho-Ten-Ketsu contrast/twist without forced villainy, or 5-Act Freytag "
-				+ "Exposition/Rising/Climax/Falling/Denouement)."
-			)
-			if not subtype.is_empty():
-				act_rule += " Selected Structure: %s." % subtype
-			sys_parts.append(act_rule)
-		elif fw_lower == "propp":
-			sys_parts.append(_build_propp_system_rule(subtype, lang))
-		elif not fw_lower.is_empty() and fw_lower != "none":
-			var fw_rule: String = "MACRO FRAMEWORK: Apply '%s'" % framework_id
-			if not subtype.is_empty():
-				fw_rule += " (Subtype: %s)" % subtype
-			fw_rule += " across the beat escalation."
-			sys_parts.append(fw_rule)
+		var compiled: String = FrameworkCompilerCls.compile_framework_rule(
+			DataStore.frameworks_data,
+			framework_id,
+			subtype,
+			lang
+		)
+		if not compiled.is_empty():
+			sys_parts.append(compiled)
 
 	## Builds localized Vladimir Propp structuralist rules grounded in `DataStore.propp_data`.
 	static func _build_propp_system_rule(subtype: String, lang: String) -> String:

@@ -560,7 +560,10 @@ func _test_ai_prompt_builder() -> void:
 	var sys_txt: String = str(res.get("system", ""))
 	var usr_txt: String = str(res.get("user", ""))
 	var preview: String = str(res.get("combined_preview", ""))
-	_check(sys_txt.contains("ARISTOTLE"), "assemble_full_prompt activates Aristotle framework")
+	_check(
+		sys_txt.contains("ARISTOTLE") and sys_txt.contains("peripeteia"),
+		"assemble_full_prompt activates Aristotle framework and subtype details"
+	)
 	_check(
 		sys_txt.contains("STRICT USER LORE") and usr_txt.contains("Engineer Volkov"),
 		"assemble_full_prompt preserves user lore under strict_user_lore"
@@ -600,8 +603,9 @@ func _test_ai_prompt_builder() -> void:
 		&"assemble_full_prompt", matrix_rows, lore, "act_structures", "four_act", empty_mods, "en"
 	)
 	var act_res: Dictionary = act_res_v if act_res_v is Dictionary else {}
+	var act_sys: String = str(act_res.get("system", ""))
 	_check(
-		str(act_res.get("system", "")).contains("3/4/5-ACT STRUCTURES"),
+		act_sys.contains("3, 4 & 5-ACT STORY STRUCTURES") and act_sys.contains("Kishotenketsu"),
 		"assemble_full_prompt supports act_structures"
 	)
 
