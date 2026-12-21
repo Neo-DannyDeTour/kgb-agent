@@ -1,7 +1,6 @@
 ## Beat Studio tab: multi-chapter V2 workflow with Matrix, Bank, Game Bible, and AI Writer.
 class_name BeatStudioTab
 extends MarginContainer
-
 ## Ordered macro framework IDs exposed in Stage 2 (including None, Random, and new frameworks).
 const FRAMEWORK_CHOICES: Array[String] = [
 	"none", "random", "campbell", "harmon", "propp", "borges",
@@ -60,6 +59,8 @@ var _delete_chapter_dialog: ConfirmationDialog = null
 @onready var _story_mission_edit: TextEdit = %StoryMissionEdit
 @onready var _framework_option: OptionButton = %FrameworkOption
 @onready var _subtype_option: OptionButton = %SubtypeOption
+@onready var _craft_lens_option: OptionButton = %CraftLensOption
+@onready var _rich_examples_check: CheckBox = %RichBeatExamplesCheck
 @onready var _prompt_edit: TextEdit = %PromptEdit
 @onready var _metrics_label: Label = %MetricsLabel
 @onready var _stop_btn: Button = %StopBtn
@@ -68,7 +69,6 @@ var _delete_chapter_dialog: ConfirmationDialog = null
 @onready var _load_session_btn: Button = %LoadSessionBtn
 @onready var _story_output: RichTextLabel = %StoryOutput
 @onready var _status_label: Label = %StatusLabel
-
 ## Initializes dialogs, binds signals, and loads the active V2 project (or blank workspace).
 func _ready() -> void:
 	set_process(false)
@@ -80,6 +80,7 @@ func _ready() -> void:
 	BeatSlotDialogCls.populate_framework_dropdown(
 		_framework_option, _subtype_option, FRAMEWORK_CHOICES
 	)
+	BeatSlotDialogCls.populate_craft_lens_dropdown(_craft_lens_option)
 	_populate_backtracking_checklist()
 	_refresh_session_dropdown()
 	_apply_localization()
@@ -94,11 +95,9 @@ func _ready() -> void:
 	_update_history_buttons()
 	_switch_stage(0, false)
 	_status_label.text = Loc.t("status_ready")
-
 ## Disconnects all global [Events] signals when leaving the scene tree.
 func _exit_tree() -> void:
 	_bind_global_events(false)
-
 ## Clears multi-selection when Escape is pressed while this tab is visible.
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or _selected_coords.is_empty():
@@ -109,15 +108,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			_clear_selection()
 			_rebuild_matrix_ui()
 			get_viewport().set_input_as_handled()
-
 ## Verifies mandatory scene node references.
 func _verify_invariants() -> void:
 	assert(_chapter_option != null and _undo_btn != null and _redo_btn != null)
 	assert(_stage1_pane != null and _stage2_pane != null and _stage3_pane != null)
 	assert(_acts_hbox != null and _bank_list != null and _prompt_edit != null)
 	assert(_framework_option != null and _subtype_option != null and _story_output != null)
+	assert(_craft_lens_option != null and _rich_examples_check != null)
 	assert(_characters_edit != null and _items_edit != null and _world_edit != null)
-
 ## Instantiates the unified [BeatSlotDialog] and chapter management dialogs.
 func _build_dialogs() -> void:
 	_slot_dialog = BeatSlotDialogCls.new()
@@ -138,7 +136,6 @@ func _build_dialogs() -> void:
 	_delete_chapter_dialog.size = Vector2i(420, 130)
 	_delete_chapter_dialog.confirmed.connect(_on_delete_chapter_confirmed)
 	add_child(_delete_chapter_dialog)
-
 ## Connects chapter bar, Stage 1/2/3 controls, and bank drag-forwarding signals.
 func _connect_ui_signals() -> void:
 	var btn_pairs: Array[Array] = [
@@ -175,6 +172,8 @@ func _connect_ui_signals() -> void:
 			(ctrl_node as Control).set_drag_forwarding(Callable(), _can_drop_on_bank, _drop_on_bank)
 	_framework_option.item_selected.connect(_on_framework_selected)
 	_subtype_option.item_selected.connect(_on_subtype_selected)
+	_craft_lens_option.item_selected.connect(_on_craft_lens_selected)
+	_rich_examples_check.toggled.connect(_on_rich_examples_toggled)
 	_strict_lore_check.toggled.connect(_on_strict_lore_toggled)
 	for pair: Array in [
 		[_characters_edit, "characters"], [_world_edit, "world"], [_items_edit, "items"],
@@ -184,7 +183,6 @@ func _connect_ui_signals() -> void:
 		var edit: TextEdit = pair[0]
 		edit.focus_exited.connect(_on_bible_field_committed.bind(str(pair[1]), edit))
 	_story_mission_edit.focus_exited.connect(_on_mission_committed)
-
 ## Connects or disconnects all global [Events] listeners symmetrically.
 func _bind_global_events(do_connect: bool) -> void:
 	for pair: Array in [
@@ -195,6 +193,7 @@ func _bind_global_events(do_connect: bool) -> void:
 		[Events.stream_metrics_updated, _on_stream_metrics_updated],
 		[Events.send_formula_to_studio, _on_send_formula_to_studio],
 		[Events.use_framework_in_studio, _on_use_framework_in_studio],
+		[Events.use_craft_lens_in_studio, _on_use_craft_lens_in_studio],
 		[Events.add_beat_to_studio, _on_add_beat_to_studio],
 		[Events.language_changed, _on_language_changed],
 		[Events.project_opened, _on_project_opened], [Events.history_changed, _on_history_changed],
@@ -207,7 +206,6 @@ func _bind_global_events(do_connect: bool) -> void:
 			sig.connect(cb)
 		elif not do_connect and sig.is_connected(cb):
 			sig.disconnect(cb)
-
 ## Switches stages, applies localization, syncs Bible/chapter fields, and builds UI lists.
 func _switch_stage(stage_idx: int, auto_save: bool = true) -> void:
 	_sync_text_fields_to_project()
@@ -228,7 +226,6 @@ func _apply_localization() -> void:
 	_delete_chapter_dialog.title = Loc.t("delete_chapter_btn")
 	_delete_chapter_dialog.dialog_text = Loc.t("confirm_delete_chapter")
 	_metrics_label.text = Loc.t("streaming_lbl") if AIBackend.is_streaming() else Loc.t("idle_lbl")
-
 ## Returns active chapter dict, matrix dict, cells dict, Bible dict, or bank array.
 func _get_active_chapter() -> Dictionary:
 	return ProjectSchemaCls.get_active_chapter(_project)
@@ -273,7 +270,6 @@ func _refresh_chapter_bar() -> void:
 		get_node(NodePath("%DeleteChapterBtn")) as BaseButton, _project
 	)
 	_suppress_chapter_sel = false
-
 ## Populates shared Game Bible fields in Stage 2 from `_project["bible"]`.
 func _apply_bible_to_ui() -> void:
 	var bible: Dictionary = _get_bible()
@@ -284,7 +280,6 @@ func _apply_bible_to_ui() -> void:
 	_protagonist_edit.text = str(bible.get("protagonist", ""))
 	_tone_edit.text = str(bible.get("tone_constraints", ""))
 	_strict_lore_check.set_pressed_no_signal(bool(bible.get("strict_user_lore", true)))
-
 ## Loads active chapter matrix, bank, mission, framework, prompt, and story into UI.
 func _load_active_chapter_into_ui() -> void:
 	var ch: Dictionary = _get_active_chapter()
@@ -302,6 +297,10 @@ func _load_active_chapter_into_ui() -> void:
 		_framework_option, _subtype_option,
 		str(ch.get("framework_id", "none")), str(ch.get("subtype", ""))
 	)
+	BeatSlotDialogCls.select_craft_lens_by_id(
+		_craft_lens_option, str(ch.get("craft_lens_id", "none"))
+	)
+	_rich_examples_check.set_pressed_no_signal(bool(ch.get("include_beat_examples", false)))
 	_story_mission_edit.text = str(ch.get("mission", ""))
 	var bt_var: Variant = ch.get("backtracking_mods")
 	var saved_mods: Array[String] = []
@@ -316,7 +315,6 @@ func _load_active_chapter_into_ui() -> void:
 	_story_output.text = _story_text
 	_rebuild_matrix_ui()
 	_rebuild_bank_ui()
-
 ## Copies current Stage 2/3 text fields into `_project` without saving to disk.
 func _sync_text_fields_to_project() -> void:
 	var bible: Dictionary = _get_bible()
@@ -338,7 +336,8 @@ func _sync_text_fields_to_project() -> void:
 		)
 		var sub_idx: int = _subtype_option.selected
 		ch["subtype"] = "" if sub_idx < 0 else str(_subtype_option.get_item_metadata(sub_idx))
-
+		ch["craft_lens_id"] = _get_selected_craft_lens_id()
+		ch["include_beat_examples"] = _rich_examples_check.button_pressed
 ## Builds merged lore dict (shared Bible + active chapter title & mission) for AI prompts.
 func _collect_merged_lore_dict() -> Dictionary:
 	return {
@@ -349,11 +348,9 @@ func _collect_merged_lore_dict() -> Dictionary:
 		"chapter_title": str(_get_active_chapter().get("title", "")),
 		"story_mission": _story_mission_edit.text
 	}
-
 ## Populates the 14 Backtracking Modifiers checkboxes for Beat #31.
 func _populate_backtracking_checklist() -> void:
 	_backtracking_checks = BeatSlotDialogCls.populate_backtracking_checklist(_backtracking_list)
-
 ## Rebuilds the Act columns and [BeatMatrixCell] grids in Stage 1.
 func _rebuild_matrix_ui() -> void:
 	var stats: Dictionary = BeatSlotDialogCls.build_matrix_grid(
@@ -364,11 +361,9 @@ func _rebuild_matrix_ui() -> void:
 		&"text", _fmt_loc_int("beats_summary_fmt", placed, "%d beats" % placed)
 	)
 	_backtracking_panel.visible = bool(stats.get("has_bt", false))
-
 ## Rebuilds draggable [BeatBankCard] items in the right-hand Beat Bank.
 func _rebuild_bank_ui() -> void:
 	BeatSlotDialogCls.build_bank_cards(_bank_list, _get_active_bank(), BeatBankCardCls, self)
-
 ## Returns selected backtracking modifier strings when Beat #31 is placed.
 func _get_selected_backtracking_mods() -> Array[String]:
 	var mods: Array[String] = []
@@ -377,19 +372,18 @@ func _get_selected_backtracking_mods() -> Array[String]:
 			if cb.button_pressed:
 				mods.append(cb.text)
 	return mods
-
 ## Resolves `Random` macro/subtype selections and assembles Stage 3 prompt with full Bible.
 func _assemble_and_fill_prompt(resolve_random_ui: bool) -> void:
 	_sync_text_fields_to_project()
 	var res: Dictionary = BeatSlotDialogCls.resolve_and_assemble_prompt(
 		_framework_option, _subtype_option, _get_active_matrix(), _collect_merged_lore_dict(),
-		_get_selected_backtracking_mods(), RANDOM_FRAMEWORK_IDS, resolve_random_ui
+		_get_selected_backtracking_mods(), RANDOM_FRAMEWORK_IDS, resolve_random_ui,
+		_get_selected_craft_lens_id(), _rich_examples_check.button_pressed
 	)
 	_prompt_edit.text = str(res.get("prompt", ""))
 	_get_active_chapter()["prompt_text"] = _prompt_edit.text
 	var arg: String = str(res.get("summary", ""))
 	_status_label.text = _fmt_loc_str("status_prompt_assembled", arg, "Prompt assembled (%s)." % arg)
-
 ## Persists full V2 `_project` via [DataStore.save_project] with optional history label.
 func _save_active_project(create_if_none: bool, history_label: String = "") -> void:
 	_sync_text_fields_to_project()
@@ -417,12 +411,10 @@ func _save_active_project(create_if_none: bool, history_label: String = "") -> v
 	if not saved_path.is_empty():
 		_status_label.text = _fmt_loc_str("status_saved_project", pid, "Saved project: %s" % pid)
 	_update_history_buttons()
-
 ## Updates Undo and Redo button disabled states from [DataStore.history].
 func _update_history_buttons() -> void:
 	_undo_btn.disabled = not DataStore.history.can_undo()
 	_redo_btn.disabled = not DataStore.history.can_redo()
-
 ## Refreshes legacy saved sessions dropdown from [DataStore].
 func _refresh_session_dropdown() -> void:
 	_load_session_option.clear()
@@ -434,7 +426,6 @@ func _refresh_session_dropdown() -> void:
 		return
 	for i: int in range(sessions.size()):
 		_load_session_option.add_item(sessions[i], i)
-
 ## Rolls `count` beats into the active chapter's Beat Bank.
 func _append_rolled_to_bank(count: int, clear_unlocked: bool) -> void:
 	var rolled: Array[Dictionary] = DataStore.Tools.roll_beat_sequence(count, _merge_spin.value)
@@ -452,7 +443,6 @@ func _append_rolled_to_bank(count: int, clear_unlocked: bool) -> void:
 	_get_active_chapter()["beat_bank"] = next_bank
 	_rebuild_bank_ui()
 	_save_active_project(false, "Roll beats" if clear_unlocked else "Add bank beats")
-
 ## Opens the add or rename chapter modal dialog.
 func _open_chapter_dialog(mode: String) -> void:
 	_chapter_dialog_mode = mode
@@ -470,7 +460,6 @@ func _open_chapter_dialog(mode: String) -> void:
 	_chapter_name_dialog.popup_centered()
 	_chapter_name_edit.grab_focus()
 	_chapter_name_edit.select_all()
-
 ## Commits adding or renaming a chapter inside `_project`.
 func _on_chapter_name_confirmed() -> void:
 	var clean: String = _chapter_name_edit.text.strip_edges()
@@ -490,7 +479,6 @@ func _on_chapter_name_confirmed() -> void:
 		_get_active_chapter()["title"] = clean
 		_refresh_chapter_bar()
 		_save_active_project(false, "Rename chapter %s" % clean)
-
 ## Switches the active chapter view and broadcasts [signal Events.active_chapter_changed].
 func _on_chapter_selected(index: int) -> void:
 	if _suppress_chapter_sel or index < 0:
@@ -506,13 +494,11 @@ func _on_chapter_selected(index: int) -> void:
 	if not DataStore.active_project_id.is_empty():
 		DataStore.save_project(DataStore.active_project_id, _project, "", "")
 		Events.active_chapter_changed.emit(DataStore.active_project_id, ch_id)
-
 ## Moves the active chapter up (`-1`) or down (`+1`) in `_project["chapters"]`.
 func _on_move_chapter(delta: int) -> void:
 	if BeatSlotDialogCls.move_chapter_in_project(_project, delta):
 		_refresh_chapter_bar()
 		_save_active_project(false, "Reorder chapters")
-
 ## Deletes active chapter immediately if empty, or asks confirmation if it has beats.
 func _on_delete_chapter_pressed() -> void:
 	var ch_var: Variant = _project.get("chapters")
@@ -525,7 +511,6 @@ func _on_delete_chapter_pressed() -> void:
 		_on_delete_chapter_confirmed()
 	else:
 		_delete_chapter_dialog.popup_centered()
-
 ## Removes the active chapter and switches cleanly to a neighbor chapter.
 func _on_delete_chapter_confirmed() -> void:
 	var res: Dictionary = BeatSlotDialogCls.delete_active_chapter(_project)
@@ -539,14 +524,12 @@ func _on_delete_chapter_confirmed() -> void:
 		Events.active_chapter_changed.emit(
 			DataStore.active_project_id, str(res.get("next_id", "ch_1"))
 		)
-
 ## Saves active project explicitly (creating one if none is active).
 func _on_save_project_pressed() -> void:
 	_save_active_project(true, "Save project")
 	var btn_node: Node = get_node(NodePath("%SaveProjectBtn"))
 	if btn_node is Button:
 		UIFeedbackCls.flash_saved_button(btn_node, self, "save_project_btn")
-
 ## Updates matrix grid dimensions when Acts or Cols/Act SpinBoxes change.
 func _on_matrix_dims_changed(_val: float) -> void:
 	if _suppress_matrix_spin:
@@ -559,7 +542,6 @@ func _on_matrix_dims_changed(_val: float) -> void:
 	BeatMatrixOpsCls.ensure_act_slot_counts(mat)
 	_rebuild_matrix_ui()
 	_save_active_project(false, "Resize table %dx%d" % [a, c])
-
 ## Clears all non-locked cells from the active chapter's Stage 1 matrix.
 func _on_clear_matrix_pressed() -> void:
 	var cells: Dictionary = _get_active_cells()
@@ -776,6 +758,15 @@ func _on_subtype_selected(index: int) -> void:
 		"" if index < 0 else str(_subtype_option.get_item_metadata(index))
 	)
 	_save_active_project(false, "Change macro subtype")
+func _on_craft_lens_selected(_index: int) -> void:
+	_get_active_chapter()["craft_lens_id"] = _get_selected_craft_lens_id()
+	_save_active_project(false, "Change craft lens")
+func _on_rich_examples_toggled(pressed: bool) -> void:
+	_get_active_chapter()["include_beat_examples"] = pressed
+	_save_active_project(false, "Toggle rich beat examples")
+func _get_selected_craft_lens_id() -> String:
+	var idx: int = _craft_lens_option.selected
+	return "none" if idx < 0 else str(_craft_lens_option.get_item_metadata(idx))
 
 ## Streams AI generation directly from the user-edited Stage 3 prompt.
 func _on_start_writing_pressed() -> void:
@@ -816,6 +807,8 @@ func _on_save_session_pressed() -> void:
 		"beat_count": int(_beat_count_spin.value), "merge_pct": _merge_spin.value,
 		"framework_id": str(_framework_option.get_item_metadata(fw_idx)),
 		"subtype": "" if sub_idx < 0 else str(_subtype_option.get_item_metadata(sub_idx)),
+		"craft_lens_id": _get_selected_craft_lens_id(),
+		"include_beat_examples": _rich_examples_check.button_pressed,
 		"lore": _collect_merged_lore_dict(),
 		"sequence": BeatMatrixCellCls.collect_sequence(_get_active_matrix()),
 		"backtracking_mods": _get_selected_backtracking_mods(),
@@ -915,6 +908,13 @@ func _on_use_framework_in_studio(framework_id: String, subtype: String) -> void:
 		_framework_option, _subtype_option, framework_id, subtype
 	)
 	_switch_stage(1)
+## Applies Formalist/Shklovsky craft lens sent from Frameworks & Craft tab and updates preview.
+func _on_use_craft_lens_in_studio(lens_id: String) -> void:
+	BeatSlotDialogCls.populate_craft_lens_dropdown(_craft_lens_option, lens_id)
+	BeatSlotDialogCls.select_craft_lens_by_id(_craft_lens_option, lens_id)
+	_get_active_chapter()["craft_lens_id"] = _get_selected_craft_lens_id()
+	_assemble_and_fill_prompt(false)
+	_switch_stage(2)
 
 ## Appends a single beat sent from 55 Beats Library tab into active chapter Bank.
 func _on_add_beat_to_studio(beat_id: int) -> void:
@@ -964,6 +964,7 @@ func _on_language_changed(_lang_code: String) -> void:
 	BeatSlotDialogCls.populate_framework_dropdown(
 		_framework_option, _subtype_option, FRAMEWORK_CHOICES
 	)
+	BeatSlotDialogCls.populate_craft_lens_dropdown(_craft_lens_option)
 	_rebuild_matrix_ui()
 	_rebuild_bank_ui()
 

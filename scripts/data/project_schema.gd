@@ -87,6 +87,8 @@ static func create_chapter(
 		"mission": mission.strip_edges(),
 		"framework_id": "none",
 		"subtype": "",
+		"craft_lens_id": "none",
+		"include_beat_examples": false,
 		"backtracking_mods": [],
 		"matrix": {
 			"act_count": safe_acts,
@@ -347,6 +349,9 @@ static func _normalize_chapters(chapters_var: Variant) -> Array:
 			ch["backtracking_mods"] = mods_var if mods_var is Array else []
 			ch["framework_id"] = str(src.get("framework_id", "none"))
 			ch["subtype"] = str(src.get("subtype", ""))
+			var lens_id: String = str(src.get("craft_lens_id", "none")).strip_edges()
+			ch["craft_lens_id"] = "none" if lens_id.is_empty() else lens_id
+			ch["include_beat_examples"] = bool(src.get("include_beat_examples", false))
 			ch["prompt_text"] = str(src.get("prompt_text", ""))
 			ch["story_text"] = str(src.get("story_text", ""))
 			ch["ref_board"] = _normalize_ref_board(src.get("ref_board"))

@@ -36,6 +36,7 @@ var _active_craft_url: String = ""
 
 ## Ordered formalist topics displayed in the Russian Formalists sub-view.
 var _formalist_topics: Array[Dictionary] = []
+var _selected_formalist_lens_id: String = ""
 
 ## Filtered Book Boulevard entry dictionaries.
 var _filtered_books: Array[Dictionary] = []
@@ -73,6 +74,9 @@ var _one_page_gdd_cache: Dictionary = {}
 
 ## Russian Formalists sub-view controls.
 @onready var _formalist_list: ItemList = %FormalistList
+@onready var _formalist_title_label: Label = %FormalistTitleLabel
+@onready var _formalist_rule_option: OptionButton = %FormalistRuleOption
+@onready var _apply_lens_btn: Button = %ApplyLensBtn
 @onready var _formalist_rich: RichTextLabel = %FormalistRich
 
 ## Book Boulevard sub-view controls.
@@ -96,7 +100,6 @@ var _one_page_gdd_cache: Dictionary = {}
 @onready var _gdd_sources_list: VBoxContainer = %GddSourcesList
 @onready var _gdd_example_rich: RichTextLabel = %GddExampleRich
 
-
 ## Populates all 5 sub-views, connects UI handlers, and disables idle process loops.
 func _ready() -> void:
 	set_process(false)
@@ -115,6 +118,7 @@ func _ready() -> void:
 	_craft_topic_list.item_selected.connect(_display_craft_topic)
 	_craft_open_url_btn.pressed.connect(_on_craft_open_url_pressed)
 	_formalist_list.item_selected.connect(_display_formalist_topic)
+	_apply_lens_btn.pressed.connect(_on_apply_lens_pressed)
 	_book_search_edit.text_changed.connect(func(_t: String) -> void: _rebuild_filtered_books())
 	for opt: OptionButton in [_type_option, _section_option, _status_option]:
 		opt.item_selected.connect(func(_i: int) -> void: _rebuild_filtered_books())
@@ -133,22 +137,19 @@ func _ready() -> void:
 	_switch_sub_view(0)
 	Events.language_changed.connect(_on_language_changed)
 
-
 ## Disconnects global [Events] signals when leaving the scene tree.
 func _exit_tree() -> void:
 	if Events.language_changed.is_connected(_on_language_changed):
 		Events.language_changed.disconnect(_on_language_changed)
 
-
 ## Verifies required scene node references.
 func _verify_invariants() -> void:
 	for req: Node in [
 		_sub_view_tabs, _frameworks_list, _framework_detail_rich, _craft_topic_list,
-		_craft_detail_rich, _formalist_list, _formalist_rich, _books_grid,
+		_craft_detail_rich, _formalist_list, _formalist_rich, _apply_lens_btn, _books_grid,
 		_gdd_sub_btn, _gdd_template_rich, _gdd_example_rich, _gdd_sources_list
 	]:
 		assert(req != null)
-
 
 ## Switches among Frameworks (0), Craft (1), Formalists (2), Books (3), and GDD (4).
 func _switch_sub_view(index: int) -> void:
@@ -156,7 +157,6 @@ func _switch_sub_view(index: int) -> void:
 	_sub_view_tabs.current_tab = clamped
 	for i: int in range(_sub_buttons.size()):
 		_sub_buttons[i].set_pressed_no_signal(i == clamped)
-
 
 ## Applies localized EN/RU labels across sub-tabs and action controls.
 func _apply_localization() -> void:
@@ -166,6 +166,9 @@ func _apply_localization() -> void:
 	_books_sub_btn.text = Loc.t("subtab_books")
 	_gdd_sub_btn.text = Loc.t("subtab_gdd")
 	_use_in_studio_btn.text = Loc.t("use_in_studio_btn")
+	_apply_lens_btn.text = Loc.t("apply_lens_to_studio_btn")
+	if _formalist_rule_option.item_count > 0:
+		_formalist_rule_option.set_item_text(0, Loc.t("shklovsky_all_rules"))
 	_craft_open_url_btn.text = Loc.t("open_source_btn")
 	_framework_search_edit.placeholder_text = Loc.t("framework_search_ph")
 	_book_search_edit.placeholder_text = Loc.t("book_search_ph")
@@ -184,7 +187,6 @@ func _apply_localization() -> void:
 		"Источники и ссылки (кликните для открытия)" if DataStore.language == "ru"
 		else "Sources & References (click to open)"
 	)
-
 
 ## Populates the left-hand list of 10 story frameworks with localized names.
 func _populate_frameworks_list() -> void:
@@ -207,7 +209,6 @@ func _populate_frameworks_list() -> void:
 		_frameworks_list.select(target_idx)
 		_display_framework(target_idx)
 
-
 ## Displays details, stages/items, and subtype picker for framework index `idx`.
 func _display_framework(idx: int) -> void:
 	if idx < 0 or idx >= FRAMEWORK_DEFS.size():
@@ -221,7 +222,6 @@ func _display_framework(idx: int) -> void:
 	_use_in_studio_btn.disabled = false
 	_rebuild_framework_subtypes(fw)
 	_render_framework_body(fw)
-
 
 ## Populates the subtype dropdown for the active framework in the active language.
 func _rebuild_framework_subtypes(fw: Dictionary) -> void:
@@ -254,7 +254,6 @@ func _rebuild_framework_subtypes(fw: Dictionary) -> void:
 		elif item_var is String:
 			_framework_subtype_option.add_item(str(item_var), i + 1)
 
-
 ## Returns the array key used inside `frameworks.json` for `fw_id`.
 func _get_framework_list_key(fw_id: String) -> String:
 	var key_map: Dictionary = {
@@ -263,7 +262,6 @@ func _get_framework_list_key(fw_id: String) -> String:
 		"save_the_cat": "beats", "act_structures": "structures"
 	}
 	return str(key_map.get(fw_id, ""))
-
 
 ## Returns the primary items array for `fw_id`, preferring `key_concepts_ru` in RU mode.
 func _get_framework_items_variant(fw: Dictionary, fw_id: String) -> Variant:
@@ -274,7 +272,6 @@ func _get_framework_items_variant(fw: Dictionary, fw_id: String) -> Variant:
 			if not ru_arr.is_empty():
 				return ru_arr
 	return fw.get(_get_framework_list_key(fw_id))
-
 
 ## Renders filtered entries for the active framework into `_framework_detail_rich`.
 func _render_framework_body(fw: Dictionary) -> void:
@@ -301,7 +298,6 @@ func _render_framework_body(fw: Dictionary) -> void:
 		_append_snyder_rules_bbcode(fw, query, is_ru, lines)
 	_framework_detail_rich.text = "\n".join(lines)
 
-
 ## Appends Blake Snyder & Story Sambo rules to `lines` when rendering `save_the_cat`.
 func _append_snyder_rules_bbcode(
 	fw: Dictionary, query: String, is_ru: bool, lines: Array[String]
@@ -324,7 +320,6 @@ func _append_snyder_rules_bbcode(
 	)
 	lines.append("[b][color=#E5B567]=== %s ===[/color][/b]\n" % hdr)
 	lines.append_array(blocks)
-
 
 ## Formats one framework entry dictionary (including Save the Cat & Act Structures).
 func _format_framework_entry_bbcode(d: Dictionary) -> String:
@@ -379,7 +374,6 @@ func _format_framework_entry_bbcode(d: Dictionary) -> String:
 		])
 	return "\n".join(lines)
 
-
 ## Renders a compact sparkline string for Vonnegut story shape curve arrays.
 func _render_ascii_curve(curve_var: Variant) -> String:
 	if not (curve_var is Array):
@@ -393,7 +387,6 @@ func _render_ascii_curve(curve_var: Variant) -> String:
 		var idx: int = clampi(int(round(norm * float(bars.size() - 1))), 0, bars.size() - 1)
 		out.append("%s (%.1f)" % [bars[idx], val])
 	return " ".join(out)
-
 
 ## Populates the Stranger Things & Literature Craft topic list from `craft_lessons.json`.
 func _populate_craft_topics() -> void:
@@ -418,7 +411,6 @@ func _populate_craft_topics() -> void:
 	if _craft_topic_list.item_count > 0:
 		_craft_topic_list.select(0)
 		_display_craft_topic(0)
-
 
 ## Renders the selected craft lesson topic into `_craft_detail_rich`.
 func _display_craft_topic(idx: int) -> void:
@@ -483,7 +475,6 @@ func _display_craft_topic(idx: int) -> void:
 					lines.append("• %s" % str(item_var))
 	_craft_detail_rich.text = "\n".join(lines)
 
-
 ## Populates Russian Formalists & Classics list from `formalism_extract.json` and Shklovsky.
 func _populate_formalist_topics() -> void:
 	_formalist_list.clear()
@@ -500,12 +491,11 @@ func _populate_formalist_topics() -> void:
 		var store: Dictionary = spec[0]
 		var val: Variant = store.get(str(spec[1]))
 		if val is Dictionary:
-			_formalist_topics.append({"kind": str(spec[2]), "data": val})
+			_formalist_topics.append({"kind": str(spec[2]), "lens_id": str(spec[1]), "data": val})
 			_formalist_list.add_item(str(spec[3]))
 	if _formalist_list.item_count > 0:
 		_formalist_list.select(0)
 		_display_formalist_topic(0)
-
 
 ## Renders the selected Russian Formalist treatise into `_formalist_rich`.
 func _display_formalist_topic(idx: int) -> void:
@@ -513,23 +503,37 @@ func _display_formalist_topic(idx: int) -> void:
 		return
 	var item: Dictionary = _formalist_topics[idx]
 	var kind: String = str(item.get("kind", ""))
+	_selected_formalist_lens_id = str(item.get("lens_id", ""))
 	var d_var: Variant = item.get("data")
 	var d: Dictionary = d_var if d_var is Dictionary else {}
+	_formalist_title_label.text = str(d.get("title", ""))
+	_apply_lens_btn.disabled = _selected_formalist_lens_id.is_empty()
+	_formalist_rule_option.clear()
+	_formalist_rule_option.visible = (kind == "shklovsky")
 	var lines: Array[String] = [
 		"[b][color=#4D8BFF]%s[/color][/b]" % str(d.get("title", "")),
 		"[color=#9BA3B0]Author: %s[/color]\n" % str(d.get("author", ""))
 	]
 	if kind == "shklovsky":
+		_formalist_rule_option.add_item(Loc.t("shklovsky_all_rules"), 0)
+		_formalist_rule_option.set_item_metadata(0, "shklovsky_screenwriting")
 		var note: String = str(d.get("note", ""))
 		if not note.is_empty():
 			lines.append("%s\n" % note)
 		var rules_var: Variant = d.get("rules")
 		if rules_var is Array:
 			var rules_arr: Array = rules_var
-			for r_var: Variant in rules_arr:
+			for r_idx: int in range(rules_arr.size()):
+				var r_var: Variant = rules_arr[r_idx]
 				if r_var is Dictionary:
 					var r: Dictionary = r_var
-					lines.append("[b]%s[/b]" % str(r.get("title", "")))
+					var r_id: String = str(r.get("id", "")).strip_edges()
+					var r_title: String = str(r.get("title", ""))
+					if not r_id.is_empty():
+						var item_idx: int = _formalist_rule_option.item_count
+						_formalist_rule_option.add_item(r_title, item_idx)
+						_formalist_rule_option.set_item_metadata(item_idx, "shklovsky:%s" % r_id)
+					lines.append("[b]%s[/b]" % r_title)
 					lines.append(str(r.get("principle", "")))
 					for det: String in _to_str_array(r.get("details")):
 						lines.append("  • %s" % det)
@@ -537,6 +541,7 @@ func _display_formalist_topic(idx: int) -> void:
 					if not gdt.is_empty():
 						lines.append("[color=#7CD494]  Game Takeaway: %s[/color]" % gdt)
 					lines.append("")
+		_formalist_rule_option.select(0)
 		_append_formalism_section(lines, "Table of Contents", d.get("table_of_contents"))
 	else:
 		for pair: Array in [
@@ -548,7 +553,6 @@ func _display_formalist_topic(idx: int) -> void:
 			_append_formalism_section(lines, str(pair[0]), d.get(str(pair[1])))
 	_formalist_rich.text = "\n".join(lines)
 
-
 ## Appends a formatted bullet list section for Formalist treatises.
 func _append_formalism_section(lines: Array[String], heading: String, arr_var: Variant) -> void:
 	var items: Array[String] = _to_str_array(arr_var)
@@ -558,7 +562,6 @@ func _append_formalism_section(lines: Array[String], heading: String, arr_var: V
 	for entry: String in items:
 		lines.append("• %s" % entry)
 	lines.append("")
-
 
 ## Populates type, section, and link status filter dropdowns for Book Boulevard.
 func _populate_book_filters() -> void:
@@ -588,7 +591,6 @@ func _populate_book_filters() -> void:
 		var seen: Dictionary = spec[3]
 		_fill_sorted_filter_option(opt, seen.keys())
 
-
 ## Populates an OptionButton with sorted unique string keys starting at index 1.
 func _fill_sorted_filter_option(opt: OptionButton, raw_keys: Array) -> void:
 	var keys: Array[String] = _to_str_array(raw_keys)
@@ -596,7 +598,6 @@ func _fill_sorted_filter_option(opt: OptionButton, raw_keys: Array) -> void:
 	for i: int in range(keys.size()):
 		opt.add_item(keys[i], i + 1)
 		opt.set_item_metadata(i + 1, keys[i])
-
 
 ## Filters Book Boulevard entries and resets to page 0.
 func _rebuild_filtered_books() -> void:
@@ -633,7 +634,6 @@ func _rebuild_filtered_books() -> void:
 			_filtered_books.append(d)
 	_render_books_page()
 
-
 ## Renders the current page of Book Boulevard cards into `_books_grid`.
 func _render_books_page() -> void:
 	for child: Node in _books_grid.get_children():
@@ -649,7 +649,6 @@ func _render_books_page() -> void:
 	var end_i: int = mini(start_i + BOOKS_PER_PAGE, total)
 	for i: int in range(start_i, end_i):
 		_books_grid.add_child(_create_book_card(_filtered_books[i]))
-
 
 ## Creates one Book Boulevard card with cached cover image or dark typographic cover fallback.
 func _create_book_card(entry: Dictionary) -> PanelContainer:
@@ -710,7 +709,6 @@ func _create_book_card(entry: Dictionary) -> PanelContainer:
 	footer_row.add_child(_make_open_btn(str(entry.get("url", "")).strip_edges()))
 	return card
 
-
 ## Renders the One-Page GDD sub-view: 8 template sections, clickable source links, and example.
 func _render_gdd_view() -> void:
 	var gdd: Dictionary = _get_one_page_gdd_data()
@@ -756,7 +754,6 @@ func _render_gdd_view() -> void:
 		ex_lines.append_array(_format_gdd_sections(ex.get("sections"), "body", false))
 	_gdd_example_rich.text = "\n".join(ex_lines)
 
-
 ## Creates one clickable source link row for the One-Page GDD sub-view.
 func _create_gdd_source_row(ref_dict: Dictionary) -> PanelContainer:
 	var row_panel: PanelContainer = PanelContainer.new()
@@ -776,7 +773,6 @@ func _create_gdd_source_row(ref_dict: Dictionary) -> PanelContainer:
 	hbox.add_child(_make_open_btn(str(ref_dict.get("url", "")).strip_edges()))
 	return row_panel
 
-
 ## Returns parsed One-Page GDD dictionary from [DataStore] or `res://data/one_page_gdd.json`.
 func _get_one_page_gdd_data() -> Dictionary:
 	if _one_page_gdd_cache.is_empty():
@@ -790,7 +786,6 @@ func _get_one_page_gdd_data() -> Dictionary:
 			if parsed is Dictionary:
 				_one_page_gdd_cache = parsed
 	return _one_page_gdd_cache
-
 
 ## Builds a Markdown string for either the 8-section template or the filled vertical slice example.
 func _build_gdd_markdown(include_example: bool) -> String:
@@ -809,7 +804,6 @@ func _build_gdd_markdown(include_example: bool) -> String:
 	lines.append("**Logline:** %s\n" % _loc_pair(ex, "logline_en", "logline_ru"))
 	lines.append_array(_format_gdd_sections(ex.get("sections"), "body", true))
 	return "\n".join(lines)
-
 
 ## Formats GDD section arrays as BBCode or Markdown lines.
 func _format_gdd_sections(arr_var: Variant, prefix: String, as_markdown: bool) -> Array[String]:
@@ -830,7 +824,6 @@ func _format_gdd_sections(arr_var: Variant, prefix: String, as_markdown: bool) -
 				out.append("%s\n" % body_str)
 	return out
 
-
 ## Creates a configured Label node for Book Boulevard cards and GDD source rows.
 func _make_label(
 	text_str: String,
@@ -850,7 +843,6 @@ func _make_label(
 		lbl.max_lines_visible = max_lines
 	return lbl
 
-
 ## Creates a localized Open URL button wired to `OS.shell_open`.
 func _make_open_btn(url_str: String) -> Button:
 	var btn: Button = Button.new()
@@ -859,7 +851,6 @@ func _make_open_btn(url_str: String) -> Button:
 	btn.tooltip_text = url_str
 	btn.pressed.connect(func() -> void: OS.shell_open(url_str))
 	return btn
-
 
 ## Loads and caches a book cover texture from packed resources or disk if valid.
 func _load_cover_texture(cover_path: String) -> Texture2D:
@@ -894,7 +885,6 @@ func _load_cover_texture(cover_path: String) -> Texture2D:
 	_cover_cache[cover_path] = tex
 	return tex
 
-
 ## Returns a status badge color for Book Boulevard link verification statuses.
 func _status_badge_color(link_status: String) -> Color:
 	match link_status:
@@ -906,11 +896,9 @@ func _status_badge_color(link_status: String) -> Color:
 			return Color(0.92, 0.42, 0.42, 1.0)
 	return Color(0.62, 0.66, 0.74, 1.0)
 
-
 ## Returns localized `<field>_ru` when Russian is active and present, else `<field>`.
 func _loc_field(dict: Dictionary, base_key: String, fallback: String = "") -> String:
 	return _loc_pair(dict, base_key, "%s_ru" % base_key, fallback)
-
 
 ## Returns localized text from explicit EN and RU keys in a dictionary.
 func _loc_pair(
@@ -923,11 +911,9 @@ func _loc_pair(
 	var en_val: String = str(dict.get(en_key, "")).strip_edges()
 	return en_val if not en_val.is_empty() else fallback
 
-
 ## Returns metadata string for the selected item of an OptionButton.
 func _selected_metadata(opt: OptionButton) -> String:
 	return "" if opt.selected < 0 else str(opt.get_item_metadata(opt.selected))
-
 
 ## Converts a Variant array into a typed array of strings.
 func _to_str_array(arr_var: Variant) -> Array[String]:
@@ -938,13 +924,11 @@ func _to_str_array(arr_var: Variant) -> Array[String]:
 			out.append(str(item))
 	return out
 
-
 ## Re-filters active framework text when search changes.
 func _on_framework_search_changed(_new_text: String) -> void:
 	var fw_var: Variant = DataStore.frameworks_data.get(_selected_framework_id)
 	var fw: Dictionary = fw_var if fw_var is Dictionary else {}
 	_render_framework_body(fw)
-
 
 ## Emits selected framework and subtype to Beat Studio.
 func _on_use_in_studio_pressed() -> void:
@@ -953,12 +937,18 @@ func _on_use_in_studio_pressed() -> void:
 		subtype_str = _framework_subtype_option.get_item_text(_framework_subtype_option.selected)
 	Events.use_framework_in_studio.emit(_selected_framework_id, subtype_str)
 
+## Emits selected Formalist treatise or Shklovsky rule craft lens to Beat Studio.
+func _on_apply_lens_pressed() -> void:
+	var lens_id: String = _selected_formalist_lens_id
+	if _formalist_rule_option.visible and _formalist_rule_option.selected >= 0:
+		lens_id = str(_formalist_rule_option.get_item_metadata(_formalist_rule_option.selected))
+	if not lens_id.is_empty():
+		Events.use_craft_lens_in_studio.emit(lens_id)
 
 ## Opens active craft article URL in default browser.
 func _on_craft_open_url_pressed() -> void:
 	if not _active_craft_url.is_empty():
 		OS.shell_open(_active_craft_url)
-
 
 ## Navigates Book Boulevard pages by `delta` (`-1` or `+1`).
 func _on_page_step(delta: int) -> void:
@@ -966,7 +956,6 @@ func _on_page_step(delta: int) -> void:
 	if next_idx >= 0:
 		_book_page_idx = next_idx
 		_render_books_page()
-
 
 ## Copies the One-Page GDD template (`export_example = false`) or exports the example `.md`.
 func _on_gdd_action(export_example: bool) -> void:
@@ -989,7 +978,6 @@ func _on_gdd_action(export_example: bool) -> void:
 		else:
 			_gdd_status_label.text = ("Экспортировано: %s" if is_ru else "Exported: %s") % saved_path
 	_gdd_status_label.visible = true
-
 
 ## Refreshes localized UI labels, framework names/subtypes, books, and GDD view on language toggle.
 func _on_language_changed(_lang_code: String) -> void:

@@ -4,14 +4,20 @@ extends Node
 
 ## Static prompt builder for Stage 1 beat pitching and Stage 2 causal story generation.
 class PromptBuilder:
-	## Anti-slop and causality guidelines shared across all narrative generation prompts.
-	const ANTI_SLOP_RULES: String = (
-		"ANTI-SLOP & CRAFT RULES:\n"
-		+ "- Use concrete, observable actions, verbs, mechanics, and spatial details.\n"
-		+ "- Avoid vague clichés ('neon-lit', 'shivers down spine', 'tapestry', 'testament', "
-		+ "'delve', 'symphony of chaos', 'unbeknownst', 'a stark reminder').\n"
-		+ "- Ground every beat in playable interaction, visual staging, or tactile consequence."
-	)
+	## Preloaded Formalist/Shklovsky craft lens and bilingual anti-slop helper.
+	const CraftLensHelperCls = preload("res://scripts/ai/craft_lens_helper.gd")
+
+	## Returns language-matched anti-slop and craft guardrails with Shklovsky's Anti-Slop Principle.
+	static func get_anti_slop_rules(lang: String = "en") -> String:
+		return CraftLensHelperCls.get_anti_slop_rules(lang)
+
+	## Returns available Formalist and Shklovsky craft lens entries (`id`, `label`) from DataStore.
+	static func get_available_craft_lenses(lang: String = "en") -> Array[Dictionary]:
+		return CraftLensHelperCls.get_available_craft_lenses(lang)
+
+	## Resolves a Formalist or Shklovsky craft lens ID into 3-5 concise system prompt directives.
+	static func resolve_craft_lens_block(lens_id: String, lang: String = "en") -> String:
+		return CraftLensHelperCls.resolve_craft_lens_block(lens_id, lang)
 
 	## Builds Stage 1 system and user prompts to pitch concrete ideas for each rolled beat.
 	static func build_beat_pitch_prompt(
@@ -20,14 +26,17 @@ class PromptBuilder:
 		framework_id: String = "",
 		subtype: String = "",
 		backtracking_mods: Array[String] = [],
-		lang: String = "en"
+		lang: String = "en",
+		craft_lens_id: String = "",
+		include_beat_examples: bool = false
 	) -> Dictionary:
 		var target_lang: String = "Russian" if lang == "ru" else "English"
-		var sys_prompt: String = (
+		var sys_parts: Array[String] = [
 			"You are a senior narrative & level designer using the Cinematic Gameplay Base "
-			+ "(KGB 55 Beats). Write concise, actionable gameplay beat pitches in %s.\n%s"
-			% [target_lang, ANTI_SLOP_RULES]
-		)
+			+ "(KGB 55 Beats). Write concise, actionable gameplay beat pitches in %s." % target_lang
+		]
+		_append_craft_lens_rule(sys_parts, craft_lens_id, lang)
+		sys_parts.append(get_anti_slop_rules(lang))
 
 		var lines: Array[String] = []
 		lines.append("GAME / LEVEL CONTEXT:")
@@ -45,7 +54,7 @@ class PromptBuilder:
 			lines.append("")
 
 		lines.append("ROLLED BEAT SEQUENCE TO PITCH:")
-		lines.append(_format_beats_block(beats, lang))
+		lines.append(_format_beats_block(beats, lang, include_beat_examples))
 
 		if not backtracking_mods.is_empty():
 			lines.append("")
@@ -60,7 +69,7 @@ class PromptBuilder:
 		)
 
 		return {
-			"system": sys_prompt,
+			"system": "\n\n".join(sys_parts),
 			"user": "\n".join(lines)
 		}
 
@@ -73,7 +82,9 @@ class PromptBuilder:
 		use_aristotle: bool = false,
 		backtracking_mods: Array[String] = [],
 		pitch_notes: String = "",
-		lang: String = "en"
+		lang: String = "en",
+		craft_lens_id: String = "",
+		include_beat_examples: bool = false
 	) -> Dictionary:
 		var target_lang: String = "Russian" if lang == "ru" else "English"
 		var sys_parts: Array[String] = []
@@ -92,7 +103,8 @@ class PromptBuilder:
 			_append_framework_system_rule(sys_parts, "aristotle", subtype)
 		elif not framework_id.is_empty() and framework_id.to_lower() != "none":
 			_append_framework_system_rule(sys_parts, framework_id, subtype)
-		sys_parts.append(ANTI_SLOP_RULES)
+		_append_craft_lens_rule(sys_parts, craft_lens_id, lang)
+		sys_parts.append(get_anti_slop_rules(lang))
 
 		var lines: Array[String] = []
 		lines.append("GAME / LEVEL CONTEXT:")
@@ -110,7 +122,7 @@ class PromptBuilder:
 			lines.append("")
 
 		lines.append("APPROVED BEAT SEQUENCE:")
-		lines.append(_format_beats_block(beats, lang))
+		lines.append(_format_beats_block(beats, lang, include_beat_examples))
 
 		if not backtracking_mods.is_empty():
 			lines.append("")
@@ -143,7 +155,9 @@ class PromptBuilder:
 		framework_id: String,
 		subtype: String,
 		backtracking_mods: Array[String],
-		lang: String
+		lang: String,
+		craft_lens_id: String = "",
+		include_beat_examples: bool = false
 	) -> Dictionary:
 		var target_lang: String = "Russian" if lang == "ru" else "English"
 		var strict_lore: bool = bool(lore.get("strict_user_lore", false))
@@ -159,6 +173,7 @@ class PromptBuilder:
 			+ "- THEREFORE [player/protagonist is forced into the next beat]."
 		)
 		_append_framework_system_rule(sys_parts, framework_id, subtype)
+		_append_craft_lens_rule(sys_parts, craft_lens_id, lang)
 
 		if strict_lore:
 			sys_parts.append(
@@ -166,7 +181,7 @@ class PromptBuilder:
 				+ "stated World, Enemies, Protagonist, Mission Draft, and Constraints below. "
 				+ "Do NOT invent new factions, characters, or worldbuilding unless asked."
 			)
-		sys_parts.append(ANTI_SLOP_RULES)
+		sys_parts.append(get_anti_slop_rules(lang))
 
 		var lines: Array[String] = []
 		_append_lore_section(lines, "CHAPTER", str(lore.get("chapter_title", "")))
@@ -191,7 +206,7 @@ class PromptBuilder:
 			lines.append("")
 
 		lines.append("APPROVED BEAT SEQUENCE:")
-		lines.append(_format_beats_block(beats_rows, lang))
+		lines.append(_format_beats_block(beats_rows, lang, include_beat_examples))
 
 		if not backtracking_mods.is_empty():
 			lines.append("")
@@ -222,7 +237,9 @@ class PromptBuilder:
 		chapter_title: String,
 		bible: Dictionary,
 		existing_script: String,
-		lang: String = "en"
+		lang: String = "en",
+		craft_lens_id: String = "",
+		include_beat_examples: bool = false
 	) -> Dictionary:
 		var target_lang: String = "Russian" if lang == "ru" else "English"
 		var sys_parts: Array[String] = [
@@ -232,9 +249,10 @@ class PromptBuilder:
 			+ "- Output clean Fountain format (INT./EXT. scene headings, crisp action lines, "
 			+ "UPPERCASE character cues, concise playable dialogue).\n"
 			+ "- Do not wrap output in markdown code fences.\n"
-			+ "- Keep action visual, playable, and tightly focused on this single beat.",
-			ANTI_SLOP_RULES
+			+ "- Keep action visual, playable, and tightly focused on this single beat."
 		]
+		_append_craft_lens_rule(sys_parts, craft_lens_id, lang)
+		sys_parts.append(get_anti_slop_rules(lang))
 		if bool(bible.get("strict_user_lore", false)):
 			sys_parts.append(
 				"STRICT USER LORE CONSTRAINT: Honor the Game Bible facts below. "
@@ -251,7 +269,7 @@ class PromptBuilder:
 		_append_lore_section(lines, "TONE & CONSTRAINTS", str(bible.get("tone_constraints", "")))
 
 		lines.append("TARGET BEAT:")
-		lines.append(_format_beats_block([beat], lang))
+		lines.append(_format_beats_block([beat], lang, include_beat_examples))
 		var clean_existing: String = existing_script.strip_edges()
 		if not clean_existing.is_empty():
 			lines.append("")
@@ -317,8 +335,22 @@ class PromptBuilder:
 		lines.append(clean)
 		lines.append("")
 
+	## Appends resolved Formalist/Shklovsky craft lens directives to `sys_parts` when active.
+	static func _append_craft_lens_rule(
+		sys_parts: Array[String],
+		craft_lens_id: String,
+		lang: String
+	) -> void:
+		var block: String = resolve_craft_lens_block(craft_lens_id, lang)
+		if not block.is_empty():
+			sys_parts.append(block)
+
 	## Formats rolled or matrix beat dictionaries into numbered lines grouped by Act if present.
-	static func _format_beats_block(beats: Array[Dictionary], lang: String) -> String:
+	static func _format_beats_block(
+		beats: Array[Dictionary],
+		lang: String,
+		include_examples: bool = false
+	) -> String:
 		var lines: Array[String] = []
 		var current_act: int = -1
 		for idx: int in range(beats.size()):
@@ -333,6 +365,7 @@ class PromptBuilder:
 			var custom_title: String = str(row.get("custom_title", "")).strip_edges()
 			var beat_ids_var: Variant = row.get("beat_ids")
 			var labels: Array[String] = []
+			var rich_lines: Array[String] = []
 			if beat_ids_var is Array:
 				var beat_ids_arr: Array = beat_ids_var
 				for b_var: Variant in beat_ids_arr:
@@ -348,6 +381,12 @@ class PromptBuilder:
 						labels.append("#%d %s" % [b_id, title])
 					else:
 						labels.append("#%d %s (%s)" % [b_id, title, summary])
+					if include_examples:
+						var rich_ctx: String = CraftLensHelperCls.format_beat_rich_context(
+							beat_meta, lang
+						)
+						if not rich_ctx.is_empty():
+							rich_lines.append("   - #%d: %s" % [b_id, rich_ctx])
 
 			var body_str: String = ""
 			if not custom_title.is_empty() and not labels.is_empty():
@@ -366,6 +405,8 @@ class PromptBuilder:
 			if not notes.is_empty():
 				row_line += " | Designer Note: %s" % notes
 			lines.append(row_line)
+			if not rich_lines.is_empty():
+				lines.append_array(rich_lines)
 		return "\n".join(lines)
 
 
@@ -458,7 +499,9 @@ func build_beat_pitch_prompt(
 	framework_id: String = "",
 	subtype: String = "",
 	backtracking_mods: Array[String] = [],
-	lang: String = ""
+	lang: String = "",
+	craft_lens_id: String = "",
+	include_beat_examples: bool = false
 ) -> Dictionary:
 	var use_lang: String = DataStore.language if lang.is_empty() else lang
 	return PromptBuilder.build_beat_pitch_prompt(
@@ -467,7 +510,9 @@ func build_beat_pitch_prompt(
 		framework_id,
 		subtype,
 		backtracking_mods,
-		use_lang
+		use_lang,
+		craft_lens_id,
+		include_beat_examples
 	)
 
 
@@ -480,7 +525,9 @@ func build_story_prompt(
 	use_aristotle: bool = false,
 	backtracking_mods: Array[String] = [],
 	pitch_notes: String = "",
-	lang: String = ""
+	lang: String = "",
+	craft_lens_id: String = "",
+	include_beat_examples: bool = false
 ) -> Dictionary:
 	var use_lang: String = DataStore.language if lang.is_empty() else lang
 	return PromptBuilder.build_story_prompt(
@@ -491,7 +538,9 @@ func build_story_prompt(
 		use_aristotle,
 		backtracking_mods,
 		pitch_notes,
-		use_lang
+		use_lang,
+		craft_lens_id,
+		include_beat_examples
 	)
 
 
@@ -502,7 +551,9 @@ func pitch_beats(
 	framework_id: String = "",
 	subtype: String = "",
 	backtracking_mods: Array[String] = [],
-	lang: String = ""
+	lang: String = "",
+	craft_lens_id: String = "",
+	include_beat_examples: bool = false
 ) -> void:
 	var prompts: Dictionary = build_beat_pitch_prompt(
 		beats,
@@ -510,7 +561,9 @@ func pitch_beats(
 		framework_id,
 		subtype,
 		backtracking_mods,
-		lang
+		lang,
+		craft_lens_id,
+		include_beat_examples
 	)
 	Events.generation_started.emit("pitch")
 	generate_from_prompts(
@@ -529,7 +582,9 @@ func generate_story(
 	use_aristotle: bool = false,
 	backtracking_mods: Array[String] = [],
 	pitch_notes: String = "",
-	lang: String = ""
+	lang: String = "",
+	craft_lens_id: String = "",
+	include_beat_examples: bool = false
 ) -> void:
 	var prompts: Dictionary = build_story_prompt(
 		beats,
@@ -539,7 +594,9 @@ func generate_story(
 		use_aristotle,
 		backtracking_mods,
 		pitch_notes,
-		lang
+		lang,
+		craft_lens_id,
+		include_beat_examples
 	)
 	Events.generation_started.emit("story")
 	generate_from_prompts(
@@ -556,7 +613,9 @@ func assemble_full_prompt(
 	framework_id: String = "",
 	subtype: String = "",
 	backtracking_mods: Array[String] = [],
-	lang: String = ""
+	lang: String = "",
+	craft_lens_id: String = "",
+	include_beat_examples: bool = false
 ) -> Dictionary:
 	var use_lang: String = DataStore.language if lang.is_empty() else lang
 	return PromptBuilder.assemble_full_prompt(
@@ -565,7 +624,9 @@ func assemble_full_prompt(
 		framework_id,
 		subtype,
 		backtracking_mods,
-		use_lang
+		use_lang,
+		craft_lens_id,
+		include_beat_examples
 	)
 
 
@@ -592,21 +653,46 @@ func generate_from_edited_prompt(
 	generate_from_prompts(sys_prompt, user_prompt, temperature)
 
 
+## Builds Fountain screenplay drafting prompt for a single beat via [PromptBuilder].
+func build_screenplay_beat_prompt(
+	beat: Dictionary,
+	chapter_title: String,
+	bible: Dictionary,
+	existing_script: String,
+	lang: String = "",
+	craft_lens_id: String = "",
+	include_beat_examples: bool = false
+) -> Dictionary:
+	var use_lang: String = DataStore.language if lang.is_empty() else lang
+	return PromptBuilder.build_screenplay_beat_prompt(
+		beat,
+		chapter_title,
+		bible,
+		existing_script,
+		use_lang,
+		craft_lens_id,
+		include_beat_examples
+	)
+
+
 ## Streams Fountain screenplay drafting for a single beat via the active AI provider.
 func draft_screenplay_beat(
 	beat: Dictionary,
 	chapter_title: String,
 	bible: Dictionary,
 	existing_script: String,
-	lang: String = ""
+	lang: String = "",
+	craft_lens_id: String = "",
+	include_beat_examples: bool = false
 ) -> void:
-	var use_lang: String = DataStore.language if lang.is_empty() else lang
-	var prompts: Dictionary = PromptBuilder.build_screenplay_beat_prompt(
+	var prompts: Dictionary = build_screenplay_beat_prompt(
 		beat,
 		chapter_title,
 		bible,
 		existing_script,
-		use_lang
+		lang,
+		craft_lens_id,
+		include_beat_examples
 	)
 	Events.generation_started.emit("screenplay")
 	generate_from_prompts(
