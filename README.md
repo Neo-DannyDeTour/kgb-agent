@@ -52,11 +52,30 @@ Download the prebuilt archive for your platform from the **[GitHub Releases](htt
 
 ## Building from Source
 
-- **Engine**: Godot `4.8.stable` (Forward Plus, Jolt Physics)
+- **Engine**: Godot `4.8.stable` (`Forward Plus`, `Jolt Physics`, and `multi_bounce_occlusion` enabled in `project.godot`) with matching Godot 4.8 export templates installed.
 - **Clone & Open**:
   ```bash
   git clone https://github.com/Neo-DannyDeTour/kgb-agent.git
   ```
-  Open `project.godot` in Godot 4.8.
-- **Note on Video Clips**: The 1.1 GB `assets/clips/*.mp4` collection is excluded from Git history to keep the repository lightweight. To use bundled clips locally from source, copy `assets/clips/` from either the Linux or Windows release archive into the project root, or regenerate them with `tools/extract_clips.py`.
-- **Exporting (Linux Desktop)**: Run `./export.sh` (or export via Godot Editor using `export_presets.cfg`). This exports the updated Linux release directly to `~/Desktop/KGB_Agent/KGB_Agent.x86_64` and refreshes the `~/Desktop/KGB_Agent.desktop` launcher.
+  Open `project.godot` in Godot `4.8.stable`.
+- **Video Clips & Media Prerequisites**:
+  - The 1.1 GB `assets/clips/*.mp4` collection is excluded from Git history (`.gitignore`) to keep the repository lightweight.
+  - When local MP4 clips are missing, `VideoClipPlayer` displays a localized missing-clip notice while keeping the external YouTube credit link button active so you can still open the reference source directly in your browser.
+  - To use bundled clips locally from source, either copy `assets/clips/` from a Linux or Windows release archive into the project root, or regenerate them with `tools/extract_clips.py`:
+    ```bash
+    python3 tools/extract_clips.py
+    ```
+  - **CLI prerequisites for `tools/extract_clips.py`**:
+    - Python `3.10+`
+    - `ffmpeg` and `ffprobe` (required for probing and H.264/AAC encoding)
+    - `yt-dlp` (or `uvx` to invoke `uvx yt-dlp`) for downloading remote YouTube clip sections
+    - `node` (Node.js, optional/recommended for YouTube JS runtime support; omitted automatically if not installed)
+  - Optional path overrides are supported via CLI flags (`--clips-dir`, `--videos-dir`, `--cache-dir`, `--temp-dir`) or environment variables (`KGB_CLIPS_DIR`, `KGB_VIDEOS_DIR`, `KGB_CACHE_DIR`, `KGB_TEMP_DIR`).
+- **Exporting (Linux, Windows, macOS)**:
+  - Use `./export.sh` (or export from the Godot Editor using `export_presets.cfg`). Exports default to the Git-ignored `releases/<target>/` directory:
+    ```bash
+    ./export.sh --target linux    # -> releases/linux/KGB_Agent.x86_64
+    ./export.sh --target windows  # -> releases/windows/KGB_Agent.exe
+    ./export.sh --target macos    # -> releases/macos/KGB_Agent.zip
+    ```
+  - Use `--out-dir <path>` to write to a custom directory, and `--install-desktop` on Linux to also install/refresh `~/Desktop/KGB_Agent.desktop` and `~/.local/share/applications/kgb-agent.desktop`. Set `GODOT_BIN` if your Godot 4.8 binary is not on `PATH`.
