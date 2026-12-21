@@ -365,7 +365,8 @@ func _on_generation_error(_error_message: String) -> void:
 func _on_route_to_studio_formula(
 	_beats: Array[int],
 	_framework_id: String,
-	_formula_note: String
+	_formula_note: String,
+	_propp_payload: Dictionary = {}
 ) -> void:
 	select_tab(TAB_BEAT_STUDIO)
 

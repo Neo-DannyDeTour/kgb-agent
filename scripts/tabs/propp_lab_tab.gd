@@ -964,26 +964,27 @@ func _on_clear_formula_pressed() -> void:
 func _on_formula_text_changed(new_text: String) -> void:
 	_parse_and_render_formula(new_text)
 
-
-## Emits parsed KGB beat IDs and Propp outline note to Beat Studio.
+## Emits parsed KGB beat IDs, outline note, and structured Propp payload to Beat Studio.
 func _on_send_to_studio_pressed() -> void:
 	var beats_var: Variant = _last_parse_result.get("suggested_beats")
 	var beat_ids: Array[int] = []
 	if beats_var is Array:
-		var beats_arr: Array = beats_var
-		for b_var: Variant in beats_arr:
+		for b_var: Variant in beats_var:
 			beat_ids.append(int(b_var))
-	if beat_ids.is_empty():
+	var toks_var: Variant = _last_parse_result.get("tokens")
+	var toks: Array = (toks_var as Array).duplicate(true) if toks_var is Array else []
+	if beat_ids.is_empty() and toks.is_empty():
 		return
-	var outline: Array[String] = _variant_to_string_array(
-		_last_parse_result.get("outline_lines")
-	)
-	var note: String = "Propp Formula: %s\nOutline: %s" % [
-		_formula_edit.text.strip_edges(),
-		" -> ".join(outline)
-	]
-	Events.send_formula_to_studio.emit(beat_ids, "propp", note)
-
+	var mv_var: Variant = _last_parse_result.get("moves")
+	var ord_var: Variant = _last_parse_result.get("ordered_beats")
+	var formula_str: String = _formula_edit.text.strip_edges()
+	var outline: Array[String] = _variant_to_string_array(_last_parse_result.get("outline_lines"))
+	var note: String = "Propp Formula: %s\nOutline: %s" % [formula_str, " -> ".join(outline)]
+	Events.send_formula_to_studio.emit(beat_ids, "propp", note, {
+		"formula_string": formula_str, "tokens": toks,
+		"moves": (mv_var as Array).duplicate(true) if mv_var is Array else [],
+		"ordered_beats": (ord_var as Array).duplicate(true) if ord_var is Array else []
+	})
 
 ## Re-renders localized UI chrome and mapped beat titles when language toggles.
 func _on_language_changed(_lang_code: String) -> void:

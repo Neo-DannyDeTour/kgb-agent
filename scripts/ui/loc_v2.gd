@@ -193,5 +193,28 @@ const STRINGS_V2: Dictionary = {
 	"propp_insert_base_fmt": {
 		"en": "Insert Base %s",
 		"ru": "Вставить базовый %s"
+	},
+	"propp_archetypes_hdr": {
+		"en": "Propp 7 Character Archetypes (Shared Game Bible)",
+		"ru": "7 архетипов персонажей Проппа (Библия игры)"
+	},
+	"propp_archetype_ph": {
+		"en": "Character / faction name...",
+		"ru": "Имя персонажа / фракции..."
+	},
+	"propp_role_hero": {"en": "Hero:", "ru": "Герой:"},
+	"propp_role_villain": {"en": "Villain:", "ru": "Вредитель:"},
+	"propp_role_donor": {"en": "Donor:", "ru": "Даритель:"},
+	"propp_role_helper": {"en": "Helper:", "ru": "Помощник:"},
+	"propp_role_princess": {"en": "Princess / Goal:", "ru": "Царевна / Цель:"},
+	"propp_role_dispatcher": {"en": "Dispatcher:", "ru": "Отправитель:"},
+	"propp_role_false_hero": {"en": "False Hero:", "ru": "Ложный герой:"},
+	"propp_formula_summary_fmt": {
+		"en": "Active Propp Formula (%d moves, %d functions): %s",
+		"ru": "Активная формула Проппа (ходов: %d, функций: %d): %s"
+	},
+	"propp_formula_empty_hint": {
+		"en": "No Propp formula attached to this chapter yet (send one from Propp Lab).",
+		"ru": "К этой главе ещё не привязана формула Проппа (отправьте из Лаборатории Проппа)."
 	}
 }
