@@ -179,7 +179,10 @@ func load_clip(clip_path: String, meta: Dictionary = {}) -> void:
 	var resolved_path: String = _resolve_media_path(_current_clip_path)
 	if not FileAccess.file_exists(resolved_path) and not FileAccess.file_exists(_current_clip_path):
 		_player.stream = null
-		_show_loc_fallback("clip_not_found_fmt", _current_clip_path)
+		if _current_clip_path.begins_with("res://assets/clips/"):
+			_show_loc_fallback("clip_media_pack_missing_fmt", _current_clip_path.get_file())
+		else:
+			_show_loc_fallback("clip_not_found_fmt", _current_clip_path)
 		return
 
 	var stream_obj: Variant = ClassDB.instantiate(&"FFmpegVideoStream")
@@ -386,12 +389,19 @@ func _show_fallback(msg: String) -> void:
 ## Resolves `res://` or `user://` paths to filesystem paths for FFmpeg.
 func _resolve_media_path(raw_path: String) -> String:
 	if raw_path.begins_with("res://"):
+		var rel_path: String = raw_path.trim_prefix("res://")
+		var res_abs: String = ProjectSettings.globalize_path(raw_path)
+		var candidates: Array[String] = []
 		if OS.has_feature("standalone"):
 			var exe_dir: String = OS.get_executable_path().get_base_dir()
-			var exe_rel: String = exe_dir.path_join(raw_path.trim_prefix("res://"))
-			if FileAccess.file_exists(exe_rel):
-				return exe_rel
-		return ProjectSettings.globalize_path(raw_path)
+			candidates.append(exe_dir.path_join(rel_path))
+		else:
+			candidates.append(res_abs)
+		candidates.append(ProjectSettings.globalize_path("user://" + rel_path))
+		for candidate: String in candidates:
+			if FileAccess.file_exists(candidate):
+				return candidate
+		return res_abs
 	if raw_path.begins_with("user://"):
 		return ProjectSettings.globalize_path(raw_path)
 	return raw_path

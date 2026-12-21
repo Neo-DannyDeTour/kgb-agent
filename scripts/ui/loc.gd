@@ -477,6 +477,19 @@ const STRINGS: Dictionary = {
 		"en": "Clip file not found:\n%s",
 		"ru": "Файл клипа не найден:\n%s"
 	},
+	"clip_media_pack_missing_fmt": {
+		"en": (
+			"Optional media pack not installed (%s).\n"
+			+ "Download KGB_Agent-media-pack-clips.zip from GitHub Releases and extract it "
+			+ "into the app or user data folder, or open the Source link below."
+		),
+		"ru": (
+			"Дополнительный медиапак не установлен (%s).\n"
+			+ "Скачайте KGB_Agent-media-pack-clips.zip со страницы GitHub Releases и "
+			+ "распакуйте в папку приложения или данных пользователя, "
+			+ "либо откройте ссылку источника ниже."
+		)
+	},
 	"ffmpeg_init_failed": {
 		"en": "Failed to instantiate FFmpegVideoStream.",
 		"ru": "Не удалось создать FFmpegVideoStream."
