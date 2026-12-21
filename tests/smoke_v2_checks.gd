@@ -62,7 +62,7 @@ static func run_all(
 	_test_all_scenes_instantiate(root, ai_backend, check_fn)
 	_test_auto_export_rule(check_fn)
 	_test_beat_matrix_ops_v21(check_fn)
-	_test_notes_script_unify_v21(check_fn)
+	_test_notes_script_separation_v21(check_fn)
 	_test_propp_v21(data_store, check_fn)
 	_test_all_breakdowns_v21(data_store, check_fn)
 	_test_gemini_and_tabs_v21(check_fn)
@@ -276,6 +276,104 @@ static func _test_screenplay_model(check_fn: Callable) -> void:
 		h_out.contains("Courier New") and h_out.contains("seq-heading"),
 		"export_project_printable_html writes Courier New printable HTML"
 	)
+	_test_fountain_1_1_features(check_fn)
+
+
+## Verifies Fountain 1.1 syntax parsing, inline emphasis, dual dialogue, boneyard, and title page.
+static func _test_fountain_1_1_features(check_fn: Callable) -> void:
+	var f11: String = (
+		"/* hidden multiline\nboneyard comment */\n"
+		+ "EST. CITY SKYLINE - DAWN #1A#\n\n"
+		+ ".FLASHBACK MONTAGE #2#\n\n"
+		+ "!INT. NOT A SCENE HEADING\n\n"
+		+ "~Willy Wonka, the amazing chocolatier!\n\n"
+		+ "> THE END <\n\n"
+		+ "===\n\n"
+		+ "BELLA (cont'd)\n"
+		+ "We need *italic*, **bold**, ***both***, _under_, \\*lit\\*, and *unclosed.\n\n"
+		+ "@McCLANE ^\n"
+		+ "(quietly)\n"
+		+ "Dual line [[inline note]] and /* unclosed boneyard.\n\n"
+		+ "SUPER LONG CHARACTER NAME WITH MORE THAN FORTY EIGHT CHARACTERS (on radio)\n"
+		+ "Copy that."
+	)
+	var bb: String = ScreenplayModelCls.parse_fountain_to_bbcode(f11)
+	check_fn.call(
+		not bb.contains("hidden multiline") and bb.contains("/* unclosed boneyard."),
+		"Fountain 1.1 strips closed /* */ boneyard and preserves unclosed /* literally"
+	)
+	check_fn.call(
+		bb.contains("[b][color=#60A5FA]1A  EST. CITY SKYLINE - DAWN  1A[/color][/b]")
+		and bb.contains("[b][color=#60A5FA]2  FLASHBACK MONTAGE  2[/color][/b]"),
+		"Fountain 1.1 parses EST. headings, strips forced dot, and formats #scene# numbers"
+	)
+	check_fn.call(
+		bb.contains("INT. NOT A SCENE HEADING") and not bb.contains("!INT.")
+		and bb.contains("[i]Willy Wonka, the amazing chocolatier![/i]")
+		and bb.contains("[center]THE END[/center]")
+		and bb.contains("───────────────"),
+		"Fountain 1.1 parses ! forced action, ~ lyrics, >...< centered text, and === page break"
+	)
+	check_fn.call(
+		bb.contains("[i]italic[/i]") and bb.contains("[b]bold[/b]")
+		and bb.contains("[b][i]both[/i][/b]") and bb.contains("[u]under[/u]")
+		and bb.contains("*lit*") and bb.contains("*unclosed."),
+		"Fountain 1.1 BBCode renders emphasis, backslash escapes, and unbalanced markers literally"
+	)
+	check_fn.call(
+		bb.contains("BELLA (cont'd)") and bb.contains("Dual — Left")
+		and bb.contains("McCLANE") and bb.contains("Dual — Right")
+		and not bb.contains("@McCLANE")
+		and bb.contains("[center][b]SUPER LONG CHARACTER NAME"),
+		"Fountain 1.1 parses lowercase extensions, @-forced cues, long cues, and ^ dual dialogue"
+	)
+
+	var proj: Dictionary = ProjectSchemaCls.create_game_project("f11_mem", "F11 Test", "Ch 1")
+	var scr: Dictionary = proj["script"]
+	var tp: Dictionary = scr["title_page"]
+	tp["author"] = "Jane Doe"
+	tp["source"] = "Based on the novel\nby John Smith"
+	tp["contact"] = "agent@example.com\n555-0100"
+	tp["copyright"] = "(c) 2026 Studio"
+	tp["notes"] = "Draft notes"
+	var norm: Dictionary = ProjectSchemaCls.normalize_project(proj)
+	var norm_scr: Dictionary = norm["script"]
+	var norm_tp: Dictionary = norm_scr["title_page"]
+	check_fn.call(
+		str(norm_tp.get("source", "")).contains("John Smith")
+		and str(norm_tp.get("contact", "")).contains("555-0100")
+		and str(norm_tp.get("copyright", "")) == "(c) 2026 Studio"
+		and str(norm_tp.get("notes", "")) == "Draft notes",
+		"ProjectSchema._normalize_script preserves extra Fountain 1.1 title_page keys"
+	)
+	var n_chs: Array = norm["chapters"]
+	var n_ch0: Dictionary = n_chs[0]
+	var n_mat: Dictionary = n_ch0["matrix"]
+	var n_cells: Dictionary = n_mat["cells"]
+	n_cells["a0_r0_c0"] = {
+		"beat_uid": "f1", "seq_code": "0100", "custom_title": "Scene", "beat_ids": [1], "notes": ""
+	}
+	var n_bs: Dictionary = norm_scr["beat_scripts"]
+	n_bs["ch_1::f1"] = f11
+	var f_exp: String = ScreenplayModelCls.export_project_fountain(norm, "", "en")
+	var h_exp: String = ScreenplayModelCls.export_project_printable_html(norm, "", "en")
+	check_fn.call(
+		f_exp.contains("Source:\n   Based on the novel\n   by John Smith")
+		and f_exp.contains("Contact:\n   agent@example.com\n   555-0100")
+		and f_exp.contains("Copyright: (c) 2026 Studio")
+		and f_exp.contains("Notes: Draft notes"),
+		"export_project_fountain emits extra title_page keys with indented multi-line values"
+	)
+	check_fn.call(
+		h_exp.contains("Based on the novel<br>by John Smith")
+		and h_exp.contains("dual-dialogue") and h_exp.contains("dual-col")
+		and h_exp.contains("<hr class=\"page-break\">")
+		and h_exp.contains("<em>italic</em>") and h_exp.contains("<strong>bold</strong>")
+		and h_exp.contains("<strong><em>both</em></strong>") and h_exp.contains("<u>under</u>")
+		and h_exp.contains("scene-number") and h_exp.contains("class=\"lyric\"")
+		and h_exp.contains("class=\"centered\""),
+		"export_project_printable_html renders Fountain 1.1 blocks, emphasis, dual dialogue, meta"
+	)
 
 
 ## Verifies HistoryManager push, undo, redo, jump_to, cap-at-50, persistence, and cleanup.
@@ -452,16 +550,16 @@ static func _test_beat_matrix_ops_v21(check_fn: Callable) -> void:
 	)
 
 
-## Verifies lossless idempotent notes/beat_scripts unification and Markdown de-duplication.
-static func _test_notes_script_unify_v21(check_fn: Callable) -> void:
-	var proj: Dictionary = ProjectSchemaCls.create_game_project("unify_v21", "Unify", "Ch 1")
+## Verifies beat design notes and script.beat_scripts remain separate across normalize & export.
+static func _test_notes_script_separation_v21(check_fn: Callable) -> void:
+	var proj: Dictionary = ProjectSchemaCls.create_game_project("sep_v21", "Separate", "Ch 1")
 	var chs: Array = proj["chapters"]
 	var ch0: Dictionary = chs[0]
 	var mat: Dictionary = ch0["matrix"]
 	var cells: Dictionary = mat["cells"]
 	cells["a0_r0_c0"] = {
 		"beat_uid": "u1", "seq_code": "0100", "custom_title": "OnlyNote",
-		"beat_ids": [1], "notes": "INT. HALL - DAY\nNote only body."
+		"beat_ids": [1], "notes": "Internal design note only."
 	}
 	cells["a0_r0_c1"] = {
 		"beat_uid": "u2", "seq_code": "0110", "custom_title": "OnlyScript",
@@ -469,12 +567,12 @@ static func _test_notes_script_unify_v21(check_fn: Callable) -> void:
 	}
 	cells["a0_r0_c2"] = {
 		"beat_uid": "u3", "seq_code": "0120", "custom_title": "BothDiff",
-		"beat_ids": [3], "notes": "Alpha note."
+		"beat_ids": [3], "notes": "Alpha design note."
 	}
 	var scr: Dictionary = proj["script"]
 	var bs: Dictionary = scr["beat_scripts"]
-	bs["ch_1::u2"] = "Script only body."
-	bs["ch_1::u3"] = "Beta script."
+	bs["ch_1::u2"] = "INT. CORRIDOR - NIGHT\nScript only body."
+	bs["ch_1::u3"] = "INT. LAB - DAY\nBeta script."
 	var n1: Dictionary = ProjectSchemaCls.normalize_project(proj)
 	var n2: Dictionary = ProjectSchemaCls.normalize_project(n1)
 	var n1_scr: Dictionary = n1["script"]
@@ -489,22 +587,38 @@ static func _test_notes_script_unify_v21(check_fn: Callable) -> void:
 	var c2: Dictionary = n1_cells["a0_r0_c1"]
 	var c3: Dictionary = n1_cells["a0_r0_c2"]
 	check_fn.call(
-		str(n1_bs.get("ch_1::u1", "")) == "INT. HALL - DAY\nNote only body."
-		and str(c2.get("notes", "")) == "Script only body."
-		and str(c3.get("notes", "")).contains("Alpha note.")
-		and str(c3.get("notes", "")).contains("Beta script.")
-		and str(c1.get("notes", "")) == str(n1_bs.get("ch_1::u1", "")),
-		"ProjectSchema.normalize_project unifies notes & beat_scripts losslessly"
+		str(c1.get("notes", "")) == "Internal design note only."
+		and str(n1_bs.get("ch_1::u1", "")).is_empty()
+		and str(c2.get("notes", "")).is_empty()
+		and str(n1_bs.get("ch_1::u2", "")) == "INT. CORRIDOR - NIGHT\nScript only body."
+		and str(c3.get("notes", "")) == "Alpha design note."
+		and str(n1_bs.get("ch_1::u3", "")) == "INT. LAB - DAY\nBeta script.",
+		"ProjectSchema.normalize_project keeps cell notes and beat_scripts independent"
 	)
 	check_fn.call(
 		str(n1_bs.get("ch_1::u3", "")) == str(n2_bs.get("ch_1::u3", "")),
-		"ProjectSchema.normalize_project notes/script unification is idempotent"
+		"ProjectSchema.normalize_project separation is idempotent"
 	)
+	var f_out: String = ScreenplayModelCls.export_project_fountain(n1, "", "en")
+	var h_out: String = ScreenplayModelCls.export_project_printable_html(n1, "", "en")
 	var md_out: String = ScreenplayModelCls.export_project_markdown(n1, "", "en")
-	var note_hits: int = md_out.count("Note only body.")
 	check_fn.call(
-		note_hits == 1 and not md_out.contains("> INT. HALL - DAY"),
-		"ScreenplayModel Markdown export avoids duplicate > notes quote (hits=%d)" % note_hits
+		not f_out.contains("Internal design note only.")
+		and not f_out.contains("Alpha design note.")
+		and f_out.contains("Beta script."),
+		"export_project_fountain excludes internal design notes and exports beat_scripts"
+	)
+	check_fn.call(
+		not h_out.contains("Internal design note only.")
+		and not h_out.contains("Alpha design note.")
+		and h_out.contains("Beta script."),
+		"export_project_printable_html excludes internal design notes and exports beat_scripts"
+	)
+	check_fn.call(
+		md_out.contains("> Internal design note only.")
+		and md_out.contains("> Alpha design note.")
+		and md_out.contains("```fountain\nINT. LAB - DAY\nBeta script.\n```"),
+		"export_project_markdown renders beat_scripts in fountain fences and notes as blockquotes"
 	)
 
 
