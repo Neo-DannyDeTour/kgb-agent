@@ -67,6 +67,9 @@ var _video_is_local: bool = false
 ## True after a user action has replaced the initial Ready status text.
 var _has_custom_status: bool = false
 
+## Cached effective timeline duration in seconds to avoid O(E) scans during drag/draw.
+var _cached_duration_sec: float = 60.0
+
 ## Localized breakdown selector label.
 @onready var _breakdown_label: Label = $TopToolbar/BreakdownLabel
 
@@ -324,6 +327,7 @@ func _populate_beat_picker() -> void:
 func _load_breakdown_by_id(video_id: String) -> void:
 	_current_video_id = video_id
 	_breakdown = DataStore.load_breakdown(video_id)
+	_recompute_timeline_duration()
 	_selected_idx = 0 if not _get_entries().is_empty() else -1
 	_playhead_sec = 0.0
 	_zoom_level = 1.0
@@ -415,16 +419,18 @@ func _format_time_str(total_sec: int) -> String:
 		return "%d:%02d:%02d" % [hours, mins, secs]
 	return "%d:%02d" % [mins, secs]
 
-## Returns effective total timeline duration in seconds.
-func _get_timeline_duration_sec() -> float:
+## Recomputes and caches effective total timeline duration in seconds.
+func _recompute_timeline_duration() -> void:
 	var dur: float = float(_breakdown.get("duration_sec", 0))
-	var entries: Array = _get_entries()
-	for item_var: Variant in entries:
+	for item_var: Variant in _get_entries():
 		if item_var is Dictionary:
 			var d: Dictionary = item_var
 			dur = maxf(dur, float(d.get("end_sec", d.get("time_sec", 0))))
-	return maxf(dur, 60.0)
+	_cached_duration_sec = maxf(dur, 60.0)
 
+## Returns cached effective total timeline duration in seconds.
+func _get_timeline_duration_sec() -> float:
+	return _cached_duration_sec
 ## Returns the visible duration window in seconds at the current zoom level.
 func _get_visible_duration_sec(total_dur: float) -> float:
 	return maxf(total_dur / maxf(_zoom_level, 1.0), 10.0)
@@ -456,6 +462,16 @@ func _sync_zoom_controls() -> void:
 	_pan_bar.visible = (_zoom_level > 1.01)
 	_updating_ui = false
 
+## Formats a single breakdown entry row string matching `_refresh_entries_list()`.
+func _format_entry_row_text(entry: Dictionary) -> String:
+	var time_str: String = str(
+		entry.get("time_str", _format_time_str(int(entry.get("time_sec", 0))))
+	)
+	var label_str: String = str(entry.get("label", ""))
+	var tags: Array[String] = []
+	for b_id: int in _extract_beat_ids(entry):
+		tags.append("#%d %s" % [b_id, DataStore.get_beat_title(b_id)])
+	return "[%s] %s — %s" % [time_str, label_str, " + ".join(tags)]
 ## Rebuilds the right-hand ItemList of breakdown entries.
 func _refresh_entries_list() -> void:
 	_entries_list.clear()
@@ -464,16 +480,7 @@ func _refresh_entries_list() -> void:
 		if not (entries[i] is Dictionary):
 			continue
 		var entry: Dictionary = entries[i]
-		var time_str: String = str(
-			entry.get("time_str", _format_time_str(int(entry.get("time_sec", 0))))
-		)
-		var label_str: String = str(entry.get("label", ""))
-		var beat_ids: Array[int] = _extract_beat_ids(entry)
-		var tags: Array[String] = []
-		for b_id: int in beat_ids:
-			tags.append("#%d %s" % [b_id, DataStore.get_beat_title(b_id)])
-		var row_text: String = "[%s] %s — %s" % [time_str, label_str, " + ".join(tags)]
-		_entries_list.add_item(row_text)
+		_entries_list.add_item(_format_entry_row_text(entry))
 	if _selected_idx >= 0 and _selected_idx < _entries_list.item_count:
 		_entries_list.select(_selected_idx)
 		_entries_list.ensure_current_is_visible()
@@ -566,6 +573,18 @@ func _sync_inspector_from_selected() -> void:
 	_selected_marker_label.text = "[%s] %s" % [_format_time_str(t_sec), sel_lbl]
 	_updating_ui = false
 
+## Updates only timestamp spinboxes and marker label during active marker drag motion.
+func _sync_drag_inspector_timestamps(entry: Dictionary) -> void:
+	_updating_ui = true
+	var t_sec: int = int(entry.get("time_sec", 0))
+	var e_sec: int = int(entry.get("end_sec", t_sec))
+	_start_spin.value = float(t_sec)
+	_end_spin.value = float(e_sec)
+	_selected_marker_label.text = "[%s] %s" % [
+		str(entry.get("time_str", _format_time_str(t_sec))),
+		str(entry.get("label", ""))
+	]
+	_updating_ui = false
 ## Sorts `_breakdown["entries"]` chronologically while keeping `_selected_idx` attached.
 func _sort_entries_preserving_selection() -> void:
 	var entries: Array = _get_entries()
@@ -651,13 +670,16 @@ func _on_timeline_gui_input(event: InputEvent) -> void:
 				if hit_idx >= 0:
 					_selected_idx = hit_idx
 					_dragging_idx = -1 if mb.double_click else hit_idx
-					_refresh_entries_list()
+					if _selected_idx < _entries_list.item_count:
+						_entries_list.select(_selected_idx)
+						_entries_list.ensure_current_is_visible()
 					_sync_inspector_from_selected()
 					_timeline_canvas.queue_redraw()
 					if mb.double_click:
 						_seek_and_play_entry(hit_idx)
 			elif _dragging_idx >= 0:
 				_dragging_idx = -1
+				_recompute_timeline_duration()
 				_sort_entries_preserving_selection()
 				_refresh_entries_list()
 				_refresh_analytics()
@@ -681,7 +703,8 @@ func _on_timeline_gui_input(event: InputEvent) -> void:
 				entry["time_str"] = _format_time_str(new_sec)
 				if int(entry.get("end_sec", 0)) < new_sec:
 					entry["end_sec"] = new_sec + 10
-				_sync_inspector_from_selected()
+				_cached_duration_sec = maxf(_cached_duration_sec, float(entry.get("end_sec", new_sec)))
+				_sync_drag_inspector_timestamps(entry)
 				_timeline_canvas.queue_redraw()
 
 ## Applies zoom factor centered around the timestamp under `mouse_x`.
@@ -764,6 +787,7 @@ func _on_reset_pressed() -> void:
 	if _current_video_id.is_empty():
 		return
 	_breakdown = DataStore.reset_breakdown(_current_video_id)
+	_recompute_timeline_duration()
 	_selected_idx = 0 if not _get_entries().is_empty() else -1
 	_load_video_for_breakdown()
 	_refresh_entries_list()
@@ -852,6 +876,7 @@ func _on_add_at_playhead_pressed() -> void:
 		"notes": ""
 	}
 	entries.append(new_entry)
+	_recompute_timeline_duration()
 	_selected_idx = entries.size() - 1
 	_sort_entries_preserving_selection()
 	_refresh_entries_list()
@@ -901,6 +926,7 @@ func _on_start_sec_changed(val: float) -> void:
 		var sec_int: int = int(val)
 		entries[_selected_idx]["time_sec"] = sec_int
 		entries[_selected_idx]["time_str"] = _format_time_str(sec_int)
+		_recompute_timeline_duration()
 		_sort_entries_preserving_selection()
 		_refresh_entries_list()
 		_refresh_analytics()
@@ -913,6 +939,7 @@ func _on_end_sec_changed(val: float) -> void:
 	var entries: Array = _get_entries()
 	if _selected_idx >= 0 and _selected_idx < entries.size() and entries[_selected_idx] is Dictionary:
 		entries[_selected_idx]["end_sec"] = int(val)
+		_recompute_timeline_duration()
 		_refresh_analytics()
 
 ## Seeks and plays video playhead at selected entry start timestamp.
@@ -925,6 +952,7 @@ func _on_delete_entry_pressed() -> void:
 	if _selected_idx < 0 or _selected_idx >= entries.size():
 		return
 	entries.remove_at(_selected_idx)
+	_recompute_timeline_duration()
 	if entries.is_empty():
 		_selected_idx = -1
 	else:
@@ -934,14 +962,18 @@ func _on_delete_entry_pressed() -> void:
 	_sync_inspector_from_selected()
 	_timeline_canvas.queue_redraw()
 
-## Updates selected entry label text.
+## Updates selected entry label text incrementally without rebuilding all rows.
 func _on_entry_label_changed(new_text: String) -> void:
 	if _updating_ui:
 		return
 	var entries: Array = _get_entries()
 	if _selected_idx >= 0 and _selected_idx < entries.size() and entries[_selected_idx] is Dictionary:
-		entries[_selected_idx]["label"] = new_text
-		_refresh_entries_list()
+		var entry: Dictionary = entries[_selected_idx]
+		entry["label"] = new_text
+		if _selected_idx < _entries_list.item_count:
+			_entries_list.set_item_text(_selected_idx, _format_entry_row_text(entry))
+		var t_sec: int = int(entry.get("time_sec", 0))
+		_selected_marker_label.text = "[%s] %s" % [_format_time_str(t_sec), new_text]
 
 ## Appends selected beat ID to the current entry's multi-beat combo array.
 func _on_add_tag_pressed() -> void:

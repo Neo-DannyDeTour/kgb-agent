@@ -272,6 +272,10 @@ var history: HistoryManagerCls = HistoryManagerCls.new()
 var _config: ConfigFile = ConfigFile.new()
 var _builtin_breakdowns: Dictionary = {}
 var _custom_clips: Dictionary = {}
+var _all_beats_cache: Array[Dictionary] = []
+var _beats_by_id: Dictionary = {}
+var _clip_counts_cache: Dictionary = {}
+var _custom_clip_exists_cache: Dictionary = {}
 var _project_seq_counter: int = 0
 var _env_api_keys: Dictionary = {}
 
@@ -394,23 +398,14 @@ func get_active_model() -> String:
 		"openai": openai_model, "custom": custom_model
 	}.get(provider, ollama_model))
 
-## Returns all 55 beat dictionaries ordered by ID.
+## Returns all 55 beat dictionaries ordered by ID from the in-memory cache.
 func get_all_beats() -> Array[Dictionary]:
-	var result: Array[Dictionary] = []
-	var beats_var: Variant = kgb_beats_data.get("beats")
-	if beats_var is Array:
-		var beats_arr: Array = beats_var
-		for item: Variant in beats_arr:
-			if item is Dictionary:
-				result.append(item)
-	return result
+	return _all_beats_cache
 
-## Returns the dictionary for a specific beat ID (1..55), or `{}` if missing.
+## Returns the dictionary for a specific beat ID (1..55) in O(1), or `{}` if missing.
 func get_beat(beat_id: int) -> Dictionary:
-	for beat_dict: Dictionary in get_all_beats():
-		if int(beat_dict.get("id", -1)) == beat_id:
-			return beat_dict
-	return {}
+	var found: Variant = _beats_by_id.get(beat_id)
+	return found if found is Dictionary else {}
 
 ## Returns the localized title of a beat ID (1..55).
 func get_beat_title(beat_id: int, lang: String = "") -> String:
@@ -420,6 +415,10 @@ func get_beat_title(beat_id: int, lang: String = "") -> String:
 		return "Beat #%d" % beat_id
 	var out: String = str(beat_dict.get("title_ru", "")) if use_lang == "ru" else ""
 	return str(beat_dict.get("title_en", "Beat #%d" % beat_id)) if out.is_empty() else out
+
+## Returns cached total video clip count (custom + manifest) for `beat_id` in O(1).
+func get_beat_clip_count(beat_id: int) -> int:
+	return int(_clip_counts_cache.get(beat_id, 0))
 
 ## Returns the 14 backtracking modifier strings from `kgb_beats.json`.
 func get_backtracking_options() -> Array[String]:
@@ -462,6 +461,7 @@ func import_custom_clip(source_path: String, beat_id: int) -> String:
 	var trimmed: String = source_path.strip_edges()
 	if trimmed.is_empty():
 		_custom_clips.erase(key_str)
+		_rebuild_clip_caches()
 		save_settings()
 		Events.custom_clip_attached.emit(beat_id, "")
 		return ""
@@ -470,6 +470,7 @@ func import_custom_clip(source_path: String, beat_id: int) -> String:
 	)
 	if not saved_path.is_empty():
 		_custom_clips[key_str] = saved_path
+		_rebuild_clip_caches()
 		save_settings()
 		Events.custom_clip_attached.emit(beat_id, saved_path)
 	return saved_path
@@ -845,12 +846,58 @@ func _reload_all_data() -> void:
 	var ep2_var: Variant = _builtin_breakdowns.get("hl2_ep2")
 	hl2_ep1_breakdown = ep1_var if ep1_var is Dictionary else {}
 	hl2_ep2_breakdown = ep2_var if ep2_var is Dictionary else {}
+	_rebuild_beat_caches()
+
+## Rebuilds O(1) beat lookup caches and clip count caches from loaded JSON data.
+func _rebuild_beat_caches() -> void:
+	_all_beats_cache.clear()
+	_beats_by_id.clear()
+	var beats_var: Variant = kgb_beats_data.get("beats")
+	if beats_var is Array:
+		for item: Variant in (beats_var as Array):
+			if item is Dictionary:
+				var beat_dict: Dictionary = item
+				_all_beats_cache.append(beat_dict)
+				_beats_by_id[int(beat_dict.get("id", -1))] = beat_dict
+	_rebuild_clip_caches()
+
+## Rebuilds cached custom-clip existence and per-beat clip counts without per-lookup disk I/O.
+func _rebuild_clip_caches() -> void:
+	_custom_clip_exists_cache.clear()
+	_clip_counts_cache.clear()
+	for key_var: Variant in _custom_clips.keys():
+		var b_id: int = int(str(key_var))
+		var c_path: String = str(_custom_clips[key_var])
+		var exists: bool = not c_path.is_empty() and FileAccess.file_exists(c_path)
+		_custom_clip_exists_cache[b_id] = exists
+		if exists:
+			_clip_counts_cache[b_id] = 1
+	var clips_var: Variant = video_clips_manifest.get("clips")
+	if not (clips_var is Dictionary):
+		return
+	for key_var: Variant in (clips_var as Dictionary).keys():
+		var entry_var: Variant = (clips_var as Dictionary)[key_var]
+		if not (entry_var is Dictionary):
+			continue
+		var entry_d: Dictionary = entry_var
+		var cnt: int = 0
+		var multi_var: Variant = entry_d.get("clips")
+		if multi_var is Array:
+			for item_var: Variant in (multi_var as Array):
+				cnt += 1 if item_var is Dictionary else 0
+		elif not str(entry_d.get("clip_path", "")).is_empty():
+			cnt = 1
+		if cnt > 0:
+			var b_id: int = int(str(key_var))
+			_clip_counts_cache[b_id] = int(_clip_counts_cache.get(b_id, 0)) + cnt
 
 ## Loads settings from `user://settings.cfg`, encrypted secrets, and env API keys.
 func _load_settings() -> void:
 	md_export_dir = Tools.get_default_md_export_dir()
 	_env_api_keys.clear()
 	if _config.load(SETTINGS_PATH) != OK:
+		_custom_clips.clear()
+		_rebuild_clip_caches()
 		var init_keys: Dictionary = SecretStoreCls.load_secrets()
 		_apply_resolved_api_keys(init_keys)
 		language = StarterProjectLoaderCls.detect_locale_language(OS.get_locale())
@@ -887,6 +934,7 @@ func _load_settings() -> void:
 			var v: String = str(_config.get_value("custom_clips", k, ""))
 			if not v.is_empty():
 				_custom_clips[k] = v
+	_rebuild_clip_caches()
 	var mig: Dictionary = SecretStoreCls.load_and_migrate_legacy(_config)
 	_apply_resolved_api_keys(mig["keys"] as Dictionary)
 	if bool(mig.get("migrated", false)) or gemini_model != raw_gemini:
