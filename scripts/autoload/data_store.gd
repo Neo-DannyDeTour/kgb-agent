@@ -271,6 +271,8 @@ var quick_start_dismissed: bool = false
 var history: HistoryManagerCls = HistoryManagerCls.new()
 var _config: ConfigFile = ConfigFile.new()
 var _builtin_breakdowns: Dictionary = {}
+var _json_cache: Dictionary = {}
+var _v2_migrated: bool = false
 var _custom_clips: Dictionary = {}
 var _all_beats_cache: Array[Dictionary] = []
 var _beats_by_id: Dictionary = {}
@@ -312,6 +314,7 @@ func save_settings() -> Error:
 		["ui", "language", language], ["ui", "ui_scale", ui_scale],
 		["ui", "editor_font_size", editor_font_size], ["export", "md_export_dir", md_export_dir],
 		["project", "last_project_id", active_project_id],
+		["migration", "v2_migrated", _v2_migrated],
 		["app", "first_run_seeded", first_run_seeded],
 		["ui", "quick_start_dismissed", quick_start_dismissed]
 	]:
@@ -757,7 +760,7 @@ func list_breakdowns() -> Array[String]:
 	var ids: Array[String] = []
 	for pair: Array in BUILTIN_BREAKDOWN_FILES:
 		var vid: String = str(pair[0])
-		if _builtin_breakdowns.has(vid):
+		if _builtin_breakdowns.has(vid) or FileAccess.file_exists(DATA_DIR + str(pair[1])):
 			ids.append(vid)
 	for custom_id: String in _list_json_basenames(BREAKDOWNS_DIR):
 		if not ids.has(custom_id):
@@ -827,8 +830,28 @@ func export_breakdowns_jsonl(output_filename: String = "kgb_breakdowns.jsonl") -
 		"record_count": record_count, "error": ""
 	}
 
+## Lazily parses and caches a static JSON dataset from `res://data/`.
+func _get_cached_json(key: String, filename: String) -> Dictionary:
+	if not _json_cache.has(key):
+		_json_cache[key] = _load_json_dict(DATA_DIR + filename)
+	var cached: Variant = _json_cache[key]
+	return cached if cached is Dictionary else {}
+
+## Lazily parses and caches a built-in breakdown JSON from `res://data/`.
+func _get_builtin_breakdown(video_id: String) -> Dictionary:
+	if _builtin_breakdowns.has(video_id):
+		var cached: Variant = _builtin_breakdowns[video_id]
+		return cached if cached is Dictionary else {}
+	for pair: Array in BUILTIN_BREAKDOWN_FILES:
+		if str(pair[0]) == video_id:
+			var loaded: Dictionary = _load_json_dict(DATA_DIR + str(pair[1]))
+			_builtin_breakdowns[video_id] = loaded
+			return loaded
+	return {}
+
 ## Loads all JSON knowledge bases from `res://data/` with graceful empty fallbacks.
 func _reload_all_data() -> void:
+	_json_cache.clear()
 	for pair: Array in [
 		["kgb_beats_data", "kgb_beats.json"], ["video_clips_manifest", "video_clips_manifest.json"],
 		["propp_data", "propp_data.json"], ["frameworks_data", "frameworks.json"],
@@ -836,10 +859,10 @@ func _reload_all_data() -> void:
 		["book_boulevard", "book_boulevard.json"], ["video_sources", "video_sources.json"],
 		["one_page_gdd_data", "one_page_gdd.json"]
 	]:
-		set(StringName(str(pair[0])), _load_json_dict(DATA_DIR + str(pair[1])))
+		set(StringName(str(pair[0])), _get_cached_json(str(pair[0]), str(pair[1])))
 	_builtin_breakdowns.clear()
 	for pair: Array in BUILTIN_BREAKDOWN_FILES:
-		var loaded: Dictionary = _load_json_dict(DATA_DIR + str(pair[1]))
+		var loaded: Dictionary = _get_builtin_breakdown(str(pair[0]))
 		if not loaded.is_empty():
 			_builtin_breakdowns[str(pair[0])] = loaded
 	var ep1_var: Variant = _builtin_breakdowns.get("hl2_ep1")
@@ -925,6 +948,7 @@ func _load_settings() -> void:
 	active_project_id = str(_config.get_value("project", "last_project_id", ""))
 	first_run_seeded = bool(_config.get_value("app", "first_run_seeded", false))
 	quick_start_dismissed = bool(_config.get_value("ui", "quick_start_dismissed", false))
+	_v2_migrated = bool(_config.get_value("migration", "v2_migrated", false))
 	var saved_dir: String = str(_config.get_value("export", "md_export_dir", "")).strip_edges()
 	if not saved_dir.is_empty():
 		md_export_dir = saved_dir
@@ -1003,8 +1027,10 @@ func _migrate_legacy_sessions_to_projects() -> void:
 			"story_text": str(sess.get("story_text", ""))
 		})
 
-## Idempotently migrates V1 project files in `user://projects/` to V2 with `.v1.bak` backups.
+## One-time migration of V1 project files in `user://projects/` to V2 with `.v1.bak` backups.
 func _migrate_v1_projects_to_v2() -> void:
+	if _v2_migrated:
+		return
 	for base_id: String in _list_json_basenames(PROJECTS_DIR):
 		var path: String = _get_project_path(base_id)
 		var raw: Dictionary = _load_json_dict(path)
@@ -1020,6 +1046,8 @@ func _migrate_v1_projects_to_v2() -> void:
 		if not FileAccess.file_exists(bak_path):
 			_write_json_file(bak_path, raw)
 		_write_json_file(path, ProjectSchemaCls.normalize_project(raw))
+	_v2_migrated = true
+	save_settings()
 
 ## Merges a legacy partial project payload into `merged`'s bible and active chapter.
 func _merge_partial_project_payload(merged: Dictionary, payload: Dictionary) -> void:

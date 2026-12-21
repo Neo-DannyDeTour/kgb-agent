@@ -54,6 +54,9 @@ var _is_streaming: bool = false
 ## Ordered navigation buttons in the top bar.
 var _nav_buttons: Array[Button] = []
 
+## Tracks which workspace tab indices (`0..8`) have mounted their real scene.
+var _tab_loaded: Array[bool] = []
+
 ## Top bar title label.
 @onready var _app_title: Label = $RootVBox/TopBar/Margin/HeaderHBox/AppTitle
 
@@ -180,14 +183,23 @@ static func compute_responsive_min_size(usable_size: Vector2i) -> Vector2i:
 
 
 ## Switches the active workspace tab and updates navigation button states.
+=======
+## Switches the active workspace tab, mounting it lazily on first visit, and updates nav buttons.
+>>>>>>> 6ede74e (Defer hidden tabs, static JSON parsing, and one-time V2 migration)
 func select_tab(tab_index: int) -> void:
 	var count: int = _tab_container.get_tab_count()
 	if count == 0:
 		return
 	var clamped: int = clampi(tab_index, 0, count - 1)
+	_ensure_tab_mounted(clamped)
 	_tab_container.current_tab = clamped
 	for i: int in range(_nav_buttons.size()):
 		_nav_buttons[i].set_pressed_no_signal(i == clamped)
+
+
+## Returns true if the workspace tab scene at `tab_index` has been instantiated and mounted.
+func is_tab_mounted(tab_index: int) -> bool:
+	return tab_index >= 0 and tab_index < _tab_loaded.size() and _tab_loaded[tab_index]
 
 
 ## Verifies mandatory UI node references in `_ready()`.
@@ -213,30 +225,58 @@ func _collect_nav_buttons() -> void:
 			btn.pressed.connect(func() -> void: select_tab(tab_idx))
 
 
-## Instantiates the 5 workspace tab scenes via threaded ResourceLoader with missing-scene guard.
+## Mounts only `TAB_PROJECTS` at startup and fills slots `1..8` with lightweight placeholders.
 func _mount_tab_scenes() -> void:
-	for tab_def: Array in TAB_DEFS:
-		var tab_title: String = Loc.t(str(tab_def[0]))
-		var scene_path: String = str(tab_def[1])
+	_tab_loaded.clear()
+	for i: int in range(TAB_DEFS.size()):
+		_tab_loaded.append(false)
+		var tab_title: String = Loc.t(str(TAB_DEFS[i][0]))
 		var tab_node: Control = null
-
-		if ResourceLoader.exists(scene_path):
-			var req_err: Error = ResourceLoader.load_threaded_request(scene_path)
-			if req_err == OK:
-				var res: Resource = ResourceLoader.load_threaded_get(scene_path)
-				if res is PackedScene:
-					var packed: PackedScene = res
-					var inst: Node = packed.instantiate()
-					if inst is Control:
-						tab_node = inst
-					elif inst != null:
-						inst.queue_free()
-
-		if tab_node == null:
-			tab_node = _make_placeholder_tab(tab_title, scene_path)
-
+		if i == TAB_PROJECTS:
+			tab_node = _instantiate_tab_scene(i)
+			_tab_loaded[i] = true
+		else:
+			tab_node = Control.new()
+			tab_node.set_meta(&"deferred_tab", true)
 		tab_node.name = tab_title
 		_tab_container.add_child(tab_node)
+
+
+## Instantiates `TAB_DEFS[tab_index][1]` or returns a fallback placeholder if missing on disk.
+func _instantiate_tab_scene(tab_index: int) -> Control:
+	var tab_def: Array = TAB_DEFS[tab_index]
+	var tab_title: String = Loc.t(str(tab_def[0]))
+	var scene_path: String = str(tab_def[1])
+	if ResourceLoader.exists(scene_path):
+		var res: Resource = ResourceLoader.load(scene_path)
+		if res is PackedScene:
+			var packed: PackedScene = res
+			var inst: Node = packed.instantiate()
+			if inst is Control:
+				return inst
+			if inst != null:
+				inst.queue_free()
+	return _make_placeholder_tab(tab_title, scene_path)
+
+
+## Mounts the real scene at `tab_index` on first access, replacing its deferred placeholder.
+func _ensure_tab_mounted(tab_index: int) -> Control:
+	if tab_index < 0 or tab_index >= TAB_DEFS.size():
+		return null
+	if _tab_loaded[tab_index]:
+		return _tab_container.get_tab_control(tab_index)
+	var old_node: Control = _tab_container.get_tab_control(tab_index)
+	if old_node != null:
+		old_node.name = "__deferred_%d" % tab_index
+	var tab_node: Control = _instantiate_tab_scene(tab_index)
+	tab_node.name = Loc.t(str(TAB_DEFS[tab_index][0]))
+	_tab_container.add_child(tab_node)
+	_tab_container.move_child(tab_node, tab_index)
+	if old_node != null and old_node != tab_node:
+		_tab_container.remove_child(old_node)
+		old_node.queue_free()
+	_tab_loaded[tab_index] = true
+	return tab_node
 
 
 ## Creates a fallback placeholder panel if a tab scene is not yet on disk.
@@ -463,25 +503,45 @@ func _on_generation_error(_error_message: String) -> void:
 	_update_status_badge()
 
 
-## Switches to Beat Studio tab when Propp Lab sends a formula.
+## Switches to Beat Studio tab when Propp Lab sends a formula, forwarding if newly mounted.
 func _on_route_to_studio_formula(
-	_beats: Array[int],
-	_framework_id: String,
-	_formula_note: String
+	beats: Array[int],
+	framework_id: String,
+	formula_note: String
 ) -> void:
+	var was_mounted: bool = is_tab_mounted(TAB_BEAT_STUDIO)
 	select_tab(TAB_BEAT_STUDIO)
+	if not was_mounted:
+		var studio: BeatStudioTab = _tab_container.get_tab_control(TAB_BEAT_STUDIO) as BeatStudioTab
+		if studio != null:
+			studio._on_send_formula_to_studio(beats, framework_id, formula_note)
 
 
-## Switches to Beat Studio tab when Frameworks tab sends a framework.
-func _on_route_to_studio_framework(_framework_id: String, _subtype: String) -> void:
+## Switches to Beat Studio tab when Frameworks tab sends a framework, forwarding if newly mounted.
+func _on_route_to_studio_framework(framework_id: String, subtype: String) -> void:
+	var was_mounted: bool = is_tab_mounted(TAB_BEAT_STUDIO)
 	select_tab(TAB_BEAT_STUDIO)
+	if not was_mounted:
+		var studio: BeatStudioTab = _tab_container.get_tab_control(TAB_BEAT_STUDIO) as BeatStudioTab
+		if studio != null:
+			studio._on_use_framework_in_studio(framework_id, subtype)
 
 
-## Switches to Beat Studio tab when 55 Beats Library appends a beat.
-func _on_route_to_studio_beat(_beat_id: int) -> void:
+## Switches to Beat Studio tab when 55 Beats Library appends a beat, forwarding if newly mounted.
+func _on_route_to_studio_beat(beat_id: int) -> void:
+	var was_mounted: bool = is_tab_mounted(TAB_BEAT_STUDIO)
 	select_tab(TAB_BEAT_STUDIO)
+	if not was_mounted:
+		var studio: BeatStudioTab = _tab_container.get_tab_control(TAB_BEAT_STUDIO) as BeatStudioTab
+		if studio != null:
+			studio._on_add_beat_to_studio(beat_id)
 
 
-## Switches to 55 Beats Library tab when inspecting a beat.
-func _on_route_to_library(_beat_id: int) -> void:
+## Switches to 55 Beats Library tab when inspecting a beat, forwarding if newly mounted.
+func _on_route_to_library(beat_id: int) -> void:
+	var was_mounted: bool = is_tab_mounted(TAB_55_BEATS)
 	select_tab(TAB_55_BEATS)
+	if not was_mounted:
+		var lib: BeatsLibraryTab = _tab_container.get_tab_control(TAB_55_BEATS) as BeatsLibraryTab
+		if lib != null:
+			lib._on_open_beat_in_library(beat_id)

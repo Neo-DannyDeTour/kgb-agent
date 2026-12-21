@@ -46,6 +46,9 @@ var _selected_palette_sym: String = ""
 ## Map from palette symbol string to its clickable [Button].
 var _palette_buttons: Dictionary = {}
 
+## Tracks which sub-views (`0..2`) have been populated on demand.
+var _populated_sub_views: Array[bool] = [false, false, false]
+
 ## Sub-view button for Notation & 31 Functions.
 @onready var _notation_sub_btn: Button = $MainVBox/SubNavRow/NotationSubBtn
 
@@ -263,16 +266,6 @@ func _ready() -> void:
 
 	Events.language_changed.connect(_on_language_changed)
 
-	_populate_quickstart()
-	_populate_archetypes_and_notation()
-	_populate_phases()
-	_rebuild_functions_list()
-	_populate_example_categories()
-	_populate_worked_examples()
-	_populate_how_to_write_guide()
-	_build_symbol_palette()
-	_render_subtype_drawer(_selected_palette_sym)
-	_parse_and_render_formula(_formula_edit.text)
 	_apply_localization()
 	_switch_sub_view(0)
 
@@ -308,9 +301,28 @@ func _verify_invariants() -> void:
 ## Switches between Notation (`0`), Worked Examples (`1`), and Builder (`2`).
 func _switch_sub_view(index: int) -> void:
 	var clamped: int = clampi(index, 0, _sub_buttons.size() - 1)
+	_ensure_sub_view_populated(clamped)
 	_sub_view_tabs.current_tab = clamped
 	for i: int in range(_sub_buttons.size()):
 		_sub_buttons[i].set_pressed_no_signal(i == clamped)
+
+## Populates sub-view `index` once on first visit so hidden sub-views stay unloaded.
+func _ensure_sub_view_populated(index: int) -> void:
+	if index < 0 or index >= _populated_sub_views.size() or _populated_sub_views[index]:
+		return
+	_populated_sub_views[index] = true
+	match index:
+		0:
+			_populate_quickstart()
+			_populate_archetypes_and_notation()
+			_populate_phases()
+			_rebuild_functions_list()
+		1: _populate_worked_examples()
+		2:
+			_populate_how_to_write_guide()
+			_build_symbol_palette()
+			_render_subtype_drawer(_selected_palette_sym)
+			_parse_and_render_formula(_formula_edit.text)
 
 
 ## Applies localized EN/RU labels across Propp Lab sub-tabs, headers, and action buttons.
@@ -753,7 +765,6 @@ func _get_function_dict(sym: String) -> Dictionary:
 				return fn_dict
 	return {}
 
-
 ## Returns subtype detail dictionaries for `sym` (`"a"` maps to `lack_subtype_details`).
 func _get_subtype_details(sym: String) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
@@ -767,7 +778,6 @@ func _get_subtype_details(sym: String) -> Array[Dictionary]:
 				var d: Dictionary = item_var
 				out.append(d)
 	return out
-
 
 ## Populates the right-hand subtype drawer for `sym` or shows prompt when empty.
 func _render_subtype_drawer(sym: String) -> void:
@@ -811,7 +821,6 @@ func _render_subtype_drawer(sym: String) -> void:
 	info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info_lbl.custom_minimum_size = Vector2(230, 0)
 	_subtype_flow.add_child(info_lbl)
-
 
 ## Validates `formula_str` via [ProppFormulaParser.parse] and renders localized outline.
 func _parse_and_render_formula(formula_str: String) -> void:
@@ -862,7 +871,6 @@ func _parse_and_render_formula(formula_str: String) -> void:
 		bb_lines.append(" • ".join(beat_tags))
 	_outline_rich.text = "\n".join(bb_lines)
 
-
 ## Returns localized string `<key>_ru` when Russian is active, else `<key>`.
 func _loc_str(d: Dictionary, key: String, fallback: String = "") -> String:
 	if DataStore.language == "ru":
@@ -870,7 +878,6 @@ func _loc_str(d: Dictionary, key: String, fallback: String = "") -> String:
 		if not ru_val.is_empty():
 			return ru_val
 	return str(d.get(key, fallback))
-
 
 ## Returns localized string array `<key>_ru` when Russian is active, else `<key>`.
 func _loc_str_arr(d: Dictionary, key: String) -> Array[String]:
@@ -880,13 +887,11 @@ func _loc_str_arr(d: Dictionary, key: String) -> Array[String]:
 			return ru_arr
 	return _variant_to_string_array(d.get(key))
 
-
 ## Appends `token` to the editable formula input and re-parses it.
 func _append_formula_token(token: String) -> void:
 	var current: String = _formula_edit.text.strip_edges()
 	_formula_edit.text = token if current.is_empty() else current + " " + token
 	_parse_and_render_formula(_formula_edit.text)
-
 
 ## Converts a Variant array into a typed array of strings.
 func _variant_to_string_array(arr_var: Variant) -> Array[String]:
@@ -897,16 +902,13 @@ func _variant_to_string_array(arr_var: Variant) -> Array[String]:
 			out.append(str(item))
 	return out
 
-
 ## Handles sub-view navigation clicks.
 func _on_sub_tab_pressed(index: int) -> void:
 	_switch_sub_view(index)
 
-
 ## Rebuilds the 31 functions list when search text changes.
 func _on_func_filter_changed(_new_text: String) -> void:
 	_rebuild_functions_list()
-
 
 ## Rebuilds the 31 functions list when phase dropdown changes.
 func _on_phase_selected(_index: int) -> void:
@@ -914,31 +916,30 @@ func _on_phase_selected(_index: int) -> void:
 
 ## Refreshes worked examples list when search query changes.
 func _on_example_filter_changed(_new_text: String) -> void:
-	_apply_example_filter()
+	if _populated_sub_views[1]:
+		_apply_example_filter()
 
 ## Refreshes worked examples list when category dropdown changes.
 func _on_example_category_selected(_index: int) -> void:
-	_apply_example_filter()
+	if _populated_sub_views[1]:
+		_apply_example_filter()
 
 ## Loads selected worked example into the synchronized split view.
 func _on_example_selected(index: int) -> void:
 	_load_worked_example(index)
 
-
 ## Highlights the clicked segment pair across both story and formula columns.
 func _on_segment_clicked(seg_idx: int) -> void:
 	_highlight_segment(seg_idx)
-
 
 ## Clones the active worked example's formula into the Formula Builder sub-view.
 func _on_clone_formula_pressed() -> void:
 	if _active_example_idx < 0 or _active_example_idx >= _examples.size():
 		return
 	var formula_str: String = str(_examples[_active_example_idx].get("formula_string", ""))
+	_switch_sub_view(2)
 	_formula_edit.text = formula_str
 	_parse_and_render_formula(formula_str)
-	_switch_sub_view(2)
-
 
 ## Opens subtype drawer for multi-form symbols or inserts single-form symbols immediately.
 func _on_palette_symbol_pressed(sym: String) -> void:
@@ -948,22 +949,18 @@ func _on_palette_symbol_pressed(sym: String) -> void:
 		_append_formula_token(sym)
 	_render_subtype_drawer(sym)
 
-
 ## Inserts a clicked subtype code (or base symbol) from the subtype drawer.
 func _on_subtype_token_pressed(token: String) -> void:
 	_append_formula_token(token)
-
 
 ## Clears the Formula Builder input string.
 func _on_clear_formula_pressed() -> void:
 	_formula_edit.text = ""
 	_parse_and_render_formula("")
 
-
 ## Re-parses the editable formula live as the user types.
 func _on_formula_text_changed(new_text: String) -> void:
 	_parse_and_render_formula(new_text)
-
 
 ## Emits parsed KGB beat IDs and Propp outline note to Beat Studio.
 func _on_send_to_studio_pressed() -> void:
@@ -984,16 +981,18 @@ func _on_send_to_studio_pressed() -> void:
 	]
 	Events.send_formula_to_studio.emit(beat_ids, "propp", note)
 
-
-## Re-renders localized UI chrome and mapped beat titles when language toggles.
+## Re-renders localized UI chrome and already-populated sub-views when language toggles.
 func _on_language_changed(_lang_code: String) -> void:
 	_apply_localization()
-	_populate_quickstart()
-	_populate_archetypes_and_notation()
-	_populate_phases()
-	_rebuild_functions_list()
-	_apply_example_filter()
-	_populate_how_to_write_guide()
-	_build_symbol_palette()
-	_render_subtype_drawer(_selected_palette_sym)
-	_parse_and_render_formula(_formula_edit.text)
+	if _populated_sub_views[0]:
+		_populate_quickstart()
+		_populate_archetypes_and_notation()
+		_populate_phases()
+		_rebuild_functions_list()
+	if _populated_sub_views[1]:
+		_apply_example_filter()
+	if _populated_sub_views[2]:
+		_populate_how_to_write_guide()
+		_build_symbol_palette()
+		_render_subtype_drawer(_selected_palette_sym)
+		_parse_and_render_formula(_formula_edit.text)
