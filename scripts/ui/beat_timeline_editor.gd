@@ -595,7 +595,7 @@ func _on_timeline_draw() -> void:
 
 	var p1: Vector2 = Vector2(TRACK_PAD_X, mid_y)
 	var p2: Vector2 = Vector2(width - TRACK_PAD_X, mid_y)
-	_timeline_canvas.draw_line(p1, p2, Color(0.28, 0.33, 0.42, 1.0), 2.0)
+	_timeline_canvas.draw_line(p1, p2, ThemeBuilder.BORDER, 2.0)
 
 	var total_dur: float = _get_timeline_duration_sec()
 	var win_dur: float = _get_visible_duration_sec(total_dur)

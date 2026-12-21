@@ -9,7 +9,7 @@ const ROW_HOVER_COLOR: Color = Color(1.0, 1.0, 1.0, 0.05)
 const ROW_PRESSED_COLOR: Color = Color(0.301961, 0.545098, 1.0, 0.16)
 
 ## Opacity applied to redo branch rows located ahead of the active snapshot.
-const REDO_ROW_ALPHA: float = 0.55
+const REDO_ROW_ALPHA: float = 0.78
 
 ## Transparent color helper for base button overlays.
 const COLOR_CLEAR: Color = Color(0.0, 0.0, 0.0, 0.0)

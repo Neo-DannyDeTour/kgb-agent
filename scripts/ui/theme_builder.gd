@@ -14,8 +14,8 @@ const BG_ELEVATED: Color = Color(0.117647, 0.141176, 0.176471, 1.0)
 ## Subtle hover background color (`#242B36`).
 const BG_HOVER: Color = Color(0.141176, 0.168627, 0.211765, 1.0)
 
-## Primary hairline border color (`#2A313D`).
-const BORDER: Color = Color(0.164706, 0.192157, 0.239216, 1.0)
+## Primary hairline border color (`#647082`).
+const BORDER: Color = Color(0.392157, 0.439216, 0.509804, 1.0)
 
 ## Primary readable foreground text (`#E6E9EF`).
 const TEXT_PRIMARY: Color = Color(0.901961, 0.913725, 0.937255, 1.0)
@@ -26,8 +26,8 @@ const TEXT_MUTED: Color = Color(0.607843, 0.639216, 0.690196, 1.0)
 ## Primary accent blue (`#4D8BFF`).
 const ACCENT: Color = Color(0.301961, 0.545098, 1.0, 1.0)
 
-## Pressed accent blue (`#3570E0`).
-const ACCENT_PRESSED: Color = Color(0.207843, 0.439216, 0.878431, 1.0)
+## Pressed accent blue (`#2962CC`).
+const ACCENT_PRESSED: Color = Color(0.160784, 0.384314, 0.800000, 1.0)
 
 ## Status green (`#34D399`).
 const STATUS_OK: Color = Color(0.203922, 0.827451, 0.600000, 1.0)
@@ -93,7 +93,7 @@ static func build_dark_pro_theme() -> Theme:
 	theme.set_color(&"caret_color", &"TextEdit", ACCENT)
 
 	theme.set_stylebox(&"normal", &"RichTextLabel", base_box)
-	theme.set_stylebox(&"focus", &"RichTextLabel", base_box)
+	theme.set_stylebox(&"focus", &"RichTextLabel", base_focus_box)
 	theme.set_color(&"default_color", &"RichTextLabel", TEXT_PRIMARY)
 
 	var tab_panel: StyleBoxFlat = make_flat_box(BG_BASE, BORDER, 4, 8, 8)
@@ -173,7 +173,7 @@ static func _apply_list_and_scroll_styles(theme: Theme, base_box: StyleBoxFlat) 
 	theme.set_color(&"font_hover_color", &"PopupMenu", TEXT_PRIMARY)
 
 	var prog_bg: StyleBoxFlat = make_flat_box(BG_BASE, BORDER, 4, 2, 2)
-	var prog_fill: StyleBoxFlat = make_flat_box(ACCENT, ACCENT, 4, 2, 2)
+	var prog_fill: StyleBoxFlat = make_flat_box(ACCENT_PRESSED, ACCENT_PRESSED, 4, 2, 2)
 	theme.set_stylebox(&"background", &"ProgressBar", prog_bg)
 	theme.set_stylebox(&"fill", &"ProgressBar", prog_fill)
 	theme.set_color(&"font_color", &"ProgressBar", TEXT_PRIMARY)
