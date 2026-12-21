@@ -323,6 +323,23 @@ func _build_cloud_tab(
 	model_row.add_child(use_btn)
 	parent_vbox.add_child(model_row)
 
+	if provider_id == "claude":
+		var max_tok_row: HBoxContainer = HBoxContainer.new()
+		max_tok_row.add_theme_constant_override(&"separation", 8)
+		var max_tok_lbl: Label = Label.new()
+		var max_tok_spin: SpinBox = SpinBox.new()
+		max_tok_spin.min_value = ClaudeClientCls.MIN_MAX_TOKENS
+		max_tok_spin.max_value = ClaudeClientCls.MAX_MAX_TOKENS
+		max_tok_spin.step = 256
+		max_tok_spin.rounded = true
+		max_tok_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		max_tok_spin.value_changed.connect(_on_claude_max_tokens_changed)
+		max_tok_row.add_child(max_tok_lbl)
+		max_tok_row.add_child(max_tok_spin)
+		parent_vbox.add_child(max_tok_row)
+		refs["max_tokens_lbl"] = max_tok_lbl
+		refs["max_tokens_spin"] = max_tok_spin
+
 	var test_row: HBoxContainer = HBoxContainer.new()
 	test_row.add_theme_constant_override(&"separation", 8)
 	var test_btn: Button = Button.new()
@@ -409,6 +426,8 @@ func _apply_cloud_tabs_localization() -> void:
 		if refs.has("url_presets_lbl"):
 			(refs["url_presets_lbl"] as Label).text = Loc.t("preset_providers_lbl")
 		(refs["model_lbl"] as Label).text = Loc.t("custom_model_id_lbl")
+		if refs.has("max_tokens_lbl"):
+			(refs["max_tokens_lbl"] as Label).text = Loc.t("claude_max_tokens_lbl")
 		(refs["use_btn"] as Button).text = Loc.t("use_id_btn")
 		(refs["test_btn"] as Button).text = Loc.t("test_connection_btn")
 		if not bool(_cloud_has_status.get(pid, false)):
@@ -464,6 +483,11 @@ func _populate_gemini_presets() -> void:
 ## Loads stored keys, URLs, and models into Claude, OpenAI, and Custom API tabs.
 func _sync_cloud_tab_values() -> void:
 	_sync_single_cloud_tab("claude", DataStore.claude_api_key, DataStore.claude_model)
+	var claude_refs: Dictionary = _cloud_ui["claude"]
+	if claude_refs.has("max_tokens_spin"):
+		(claude_refs["max_tokens_spin"] as SpinBox).set_value_no_signal(
+			float(DataStore.claude_max_tokens)
+		)
 	_sync_single_cloud_tab("openai", DataStore.openai_api_key, DataStore.openai_model)
 	_sync_single_cloud_tab("custom", DataStore.custom_api_key, DataStore.custom_model)
 	var custom_refs: Dictionary = _cloud_ui["custom"]
@@ -736,6 +760,16 @@ func _on_cloud_show_key_toggled(pressed: bool, provider_id: String) -> void:
 	var refs: Dictionary = _cloud_ui[provider_id]
 	(refs["key_edit"] as LineEdit).secret = not pressed
 	(refs["show_btn"] as Button).text = Loc.t("hide_btn") if pressed else Loc.t("show_btn")
+
+
+## Persists Claude max output tokens when the SpinBox value changes.
+func _on_claude_max_tokens_changed(new_value: float) -> void:
+	DataStore.claude_max_tokens = clampi(
+		int(new_value),
+		ClaudeClientCls.MIN_MAX_TOKENS,
+		ClaudeClientCls.MAX_MAX_TOKENS
+	)
+	DataStore.save_settings()
 
 
 ## Persists API key (and custom base URL when applicable) for a cloud provider tab.

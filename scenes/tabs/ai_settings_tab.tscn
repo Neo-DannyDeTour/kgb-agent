@@ -295,7 +295,7 @@ theme_override_constants/separation = 6
 [node name="CustomModelEdit" type="LineEdit" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox/CustomModelRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-placeholder_text = "e.g. gemini-4-neon"
+placeholder_text = "e.g. gemini-2.5-flash"
 
 [node name="ApplyCustomModelBtn" type="Button" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox/CustomModelRow"]
 layout_mode = 2

@@ -192,6 +192,7 @@ func _bind_global_events(do_connect: bool) -> void:
 		[Events.token_received, _on_token_received],
 		[Events.generation_finished, _on_generation_finished],
 		[Events.generation_error, _on_generation_error],
+		[Events.prompt_warning, _on_prompt_warning],
 		[Events.stream_metrics_updated, _on_stream_metrics_updated],
 		[Events.send_formula_to_studio, _on_send_formula_to_studio],
 		[Events.use_framework_in_studio, _on_use_framework_in_studio],
@@ -887,6 +888,8 @@ func _on_generation_finished(full_response: String) -> void:
 func _on_generation_error(error_message: String) -> void:
 	_stop_btn.disabled = true
 	_status_label.text = "AI Error: %s" % error_message
+func _on_prompt_warning(warning_message: String) -> void:
+	_status_label.text = "Warning: %s" % warning_message
 func _on_stream_metrics_updated(tokens_per_sec: float, total_tokens: int) -> void:
 	_metrics_label.text = "%.1f tok/s | %d tokens" % [tokens_per_sec, total_tokens]
 

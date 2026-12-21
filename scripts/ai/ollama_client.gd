@@ -155,6 +155,9 @@ var _daemon_connected: bool = false
 ## Buffer for incoming chat NDJSON chunks.
 var _stream_buffer: String = ""
 
+## Buffer for non-2xx HTTP error response bodies during chat streaming.
+var _error_body_buffer: String = ""
+
 ## Accumulated chat response text for current turn.
 var _accumulated_response: String = ""
 
@@ -297,6 +300,7 @@ func start_chat_stream(
 
 	_active_model = model_name
 	_stream_buffer = ""
+	_error_body_buffer = ""
 	_accumulated_response = ""
 
 	var options_dict: Dictionary = {
@@ -501,10 +505,13 @@ func _poll_chat_stream() -> void:
 		HTTPClient.STATUS_BODY:
 			_read_chat_chunks()
 		HTTPClient.STATUS_CONNECTED:
-			if _accumulated_response.length() > 0:
-				_finish_stream(false, "")
+			_handle_chat_stream_closed()
 		HTTPClient.STATUS_DISCONNECTED:
-			_finish_stream(true, "Connection closed unexpectedly")
+			var disc_code: int = _http_client.get_response_code()
+			if not _error_body_buffer.is_empty() or disc_code >= 400:
+				_finish_stream(true, _extract_chat_error(_error_body_buffer, disc_code))
+			else:
+				_finish_stream(true, "Connection closed unexpectedly")
 		HTTPClient.STATUS_CONNECTION_ERROR, HTTPClient.STATUS_TLS_HANDSHAKE_ERROR:
 			_finish_stream(true, "HTTP connection error")
 
@@ -554,42 +561,87 @@ func _read_chat_chunks() -> void:
 	if chunk.size() == 0:
 		return
 
-	_stream_buffer += chunk.get_string_from_utf8()
+	var response_code: int = _http_client.get_response_code()
+	var text_chunk: String = chunk.get_string_from_utf8().replace("\r\n", "\n")
+	if response_code >= 400:
+		_error_body_buffer += text_chunk
+		return
+
+	_stream_buffer += text_chunk
 	while _stream_buffer.contains("\n"):
 		var newline_pos: int = _stream_buffer.find("\n")
 		var line: String = _stream_buffer.substr(0, newline_pos).strip_edges()
 		_stream_buffer = _stream_buffer.substr(newline_pos + 1)
+		if not _process_chat_line(line):
+			return
 
-		if line.is_empty():
-			continue
 
-		var parse_res: Variant = JSON.parse_string(line)
-		if parse_res is Dictionary:
-			var dict: Dictionary = parse_res
-			var err_var: Variant = dict.get("error")
-			if err_var != null:
-				_finish_stream(true, str(err_var))
-				return
+## Parses a single chat NDJSON line. Returns false if the stream finished or errored.
+func _process_chat_line(line: String) -> bool:
+	if line.is_empty():
+		return true
 
-			var msg_var: Variant = dict.get("message")
-			if msg_var is Dictionary:
-				var msg_dict: Dictionary = msg_var
-				var content_var: Variant = msg_dict.get("content")
-				var content: String = str(content_var) if content_var != null else ""
-				if not content.is_empty():
-					_accumulated_response += content
-					Events.token_received.emit(content)
+	var parse_res: Variant = JSON.parse_string(line)
+	if parse_res is Dictionary:
+		var dict: Dictionary = parse_res
+		var err_var: Variant = dict.get("error")
+		if err_var != null:
+			_finish_stream(true, str(err_var))
+			return false
 
-			var done_var: Variant = dict.get("done")
-			var is_done: bool = bool(done_var) if done_var != null else false
-			if is_done:
-				var eval_count: int = int(dict.get("eval_count", 0))
-				var eval_dur_ns: float = float(dict.get("eval_duration", 0.0))
-				if eval_count > 0 and eval_dur_ns > 0.0:
-					var tok_per_sec: float = float(eval_count) / (eval_dur_ns / 1e9)
-					Events.stream_metrics_updated.emit(tok_per_sec, eval_count)
-				_finish_stream(false, "")
-				return
+		var msg_var: Variant = dict.get("message")
+		if msg_var is Dictionary:
+			var msg_dict: Dictionary = msg_var
+			var content_var: Variant = msg_dict.get("content")
+			var content: String = str(content_var) if content_var != null else ""
+			if not content.is_empty():
+				_accumulated_response += content
+				Events.token_received.emit(content)
+
+		var done_var: Variant = dict.get("done")
+		var is_done: bool = bool(done_var) if done_var != null else false
+		if is_done:
+			var eval_count: int = int(dict.get("eval_count", 0))
+			var eval_dur_ns: float = float(dict.get("eval_duration", 0.0))
+			if eval_count > 0 and eval_dur_ns > 0.0:
+				var tok_per_sec: float = float(eval_count) / (eval_dur_ns / 1e9)
+				Events.stream_metrics_updated.emit(tok_per_sec, eval_count)
+			_finish_stream(false, "")
+			return false
+	return true
+
+
+## Finalizes chat stream on STATUS_CONNECTED, flushing trailing lines and handling errors.
+func _handle_chat_stream_closed() -> void:
+	var code: int = _http_client.get_response_code()
+	if not _error_body_buffer.is_empty() or code >= 400:
+		_finish_stream(true, _extract_chat_error(_error_body_buffer, code))
+		return
+
+	var trailing: String = _stream_buffer.strip_edges()
+	_stream_buffer = ""
+	if not trailing.is_empty():
+		if not _process_chat_line(trailing):
+			return
+
+	if _accumulated_response.length() > 0:
+		_finish_stream(false, "")
+	else:
+		_finish_stream(true, "Ollama returned an empty response")
+
+
+## Extracts human-readable error message from a non-2xx Ollama response body.
+func _extract_chat_error(raw_body: String, response_code: int) -> String:
+	var trimmed: String = raw_body.strip_edges()
+	var parsed: Variant = JSON.parse_string(trimmed)
+	if parsed is Dictionary:
+		var root: Dictionary = parsed
+		var err_var: Variant = root.get("error")
+		if err_var != null:
+			return "Ollama API %d: %s" % [response_code, str(err_var)]
+	if not trimmed.is_empty():
+		return "Ollama API %d: %s" % [response_code, trimmed]
+	return "Ollama API error %d" % response_code
 
 
 ## Reads NDJSON lines from `POST /api/pull` and emits pull progress updates.
@@ -635,6 +687,8 @@ func _finish_stream(has_error: bool, error_msg: String) -> void:
 	_is_streaming = false
 	_stream_phase = StreamPhase.IDLE
 	_pending_request_body = ""
+	_stream_buffer = ""
+	_error_body_buffer = ""
 	_http_client.close()
 
 	if has_error:

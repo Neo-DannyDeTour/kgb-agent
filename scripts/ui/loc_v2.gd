@@ -193,5 +193,9 @@ const STRINGS_V2: Dictionary = {
 	"propp_insert_base_fmt": {
 		"en": "Insert Base %s",
 		"ru": "Вставить базовый %s"
+	},
+	"claude_max_tokens_lbl": {
+		"en": "Max Output Tokens:",
+		"ru": "Макс. токенов вывода:"
 	}
 }
