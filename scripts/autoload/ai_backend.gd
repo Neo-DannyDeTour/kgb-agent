@@ -832,26 +832,61 @@ func assemble_full_prompt(
 	)
 
 
+## Parses Stage 3 edited prompt text into system/user sections with resilient marker matching.
+static func parse_stage3_prompt(full_prompt_text: String) -> Dictionary:
+	var normalized: String = full_prompt_text.replace("\r\n", "\n").replace("\r", "\n")
+	var lines: PackedStringArray = normalized.split("\n")
+	var sys_rx: RegEx = RegEx.new()
+	var user_rx: RegEx = RegEx.new()
+	sys_rx.compile("^=+\\s*SYSTEM\\s*=+$")
+	user_rx.compile("^=+\\s*USER\\s*=+$")
+
+	var sys_line_idx: int = -1
+	var user_line_idx: int = -1
+	for i: int in range(lines.size()):
+		var upper_line: String = lines[i].strip_edges().to_upper()
+		if sys_line_idx < 0 and sys_rx.search(upper_line) != null:
+			sys_line_idx = i
+		elif user_line_idx < 0 and user_rx.search(upper_line) != null:
+			user_line_idx = i
+
+	if sys_line_idx >= 0 and user_line_idx > sys_line_idx:
+		var sys_slice: PackedStringArray = lines.slice(sys_line_idx + 1, user_line_idx)
+		var user_slice: PackedStringArray = lines.slice(user_line_idx + 1, lines.size())
+		return {
+			"system": "\n".join(sys_slice).strip_edges(),
+			"user": "\n".join(user_slice).strip_edges(),
+			"warning": "",
+			"has_markers": true
+		}
+
+	var warn_msg: String = (
+		"Stage 3 markers out of order (USER before SYSTEM); sending prompt without system rules."
+		if (sys_line_idx >= 0 and user_line_idx >= 0 and user_line_idx < sys_line_idx)
+		else "Stage 3 markers (=== SYSTEM === / === USER ===) missing; "
+		+ "sending prompt without system rules."
+	)
+	return {
+		"system": "",
+		"user": normalized.strip_edges(),
+		"warning": warn_msg,
+		"has_markers": false
+	}
+
+
 ## Dispatches a user-edited Stage 3 prompt (parsing `=== SYSTEM ===` / `=== USER ===` markers).
 func generate_from_edited_prompt(
 	full_prompt_text: String,
 	temperature: float = 0.75
 ) -> void:
-	var raw: String = full_prompt_text.strip_edges()
-	var sys_prompt: String = ""
-	var user_prompt: String = raw
-	var sys_marker: String = "=== SYSTEM ==="
-	var user_marker: String = "=== USER ==="
-	var sys_idx: int = raw.find(sys_marker)
-	var user_idx: int = raw.find(user_marker)
-	if sys_idx >= 0 and user_idx > sys_idx:
-		sys_prompt = raw.substr(
-			sys_idx + sys_marker.length(),
-			user_idx - (sys_idx + sys_marker.length())
-		).strip_edges()
-		user_prompt = raw.substr(user_idx + user_marker.length()).strip_edges()
+	var parsed: Dictionary = parse_stage3_prompt(full_prompt_text)
+	var sys_prompt: String = str(parsed.get("system", ""))
+	var user_prompt: String = str(parsed.get("user", ""))
+	var warn_msg: String = str(parsed.get("warning", ""))
 
 	Events.generation_started.emit("story")
+	if not warn_msg.is_empty():
+		Events.prompt_warning.emit(warn_msg)
 	generate_from_prompts(sys_prompt, user_prompt, temperature)
 
 
@@ -932,7 +967,8 @@ func generate_from_prompts(
 				DataStore.claude_model,
 				system_prompt,
 				user_prompt,
-				temperature
+				temperature,
+				DataStore.claude_max_tokens
 			)
 		"openai":
 			openai.start_chat_stream(

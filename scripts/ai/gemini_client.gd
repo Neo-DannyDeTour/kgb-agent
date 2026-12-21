@@ -20,8 +20,8 @@ const DEFAULT_MODEL: String = "gemini-2.5-flash"
 
 ## Preset Gemini models exposed in AI Settings.
 const PRESET_MODELS: Array[String] = [
-	"gemini-2.5-pro",
 	"gemini-2.5-flash",
+	"gemini-2.5-pro",
 	"gemini-2.5-flash-lite",
 	"gemini-2.0-flash"
 ]
@@ -62,6 +62,9 @@ var _active_api_key: String = ""
 
 ## Active model ID for fallback retry if needed.
 var _active_model: String = DEFAULT_MODEL
+
+## Timestamp in microseconds when the active generation request started.
+var _stream_start_usec: int = 0
 
 ## Incremental UTF-8 line buffer for incoming SSE chunks.
 var _sse_buffer: Utf8LineBufferCls = Utf8LineBufferCls.new()
@@ -166,12 +169,15 @@ func start_chat_stream(
 	if clean_key.is_empty():
 		Events.generation_error.emit(Loc.t("err_gemini_key_missing"))
 		return
+	if clean_model.is_empty():
+		clean_model = DEFAULT_MODEL
 
 	if _is_streaming:
 		stop_stream()
 
 	_active_api_key = clean_key
 	_active_model = clean_model
+	_stream_start_usec = Time.get_ticks_usec()
 	_sse_buffer.clear()
 	_error_body_bytes.clear()
 	_accumulated_response = ""
@@ -229,6 +235,8 @@ func test_connection(api_key: String, model_name: String) -> void:
 	if clean_key.is_empty():
 		Events.gemini_test_completed.emit(false, Loc.t("err_api_key_empty"))
 		return
+	if clean_model.is_empty():
+		clean_model = DEFAULT_MODEL
 
 	if _test_http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
 		_test_http.cancel_request()
@@ -391,6 +399,7 @@ func _finish_stream(has_error: bool, error_msg: String) -> void:
 	_pending_body = ""
 	_pending_uri = ""
 	_active_api_key = ""
+	_stream_start_usec = 0
 	_frame_token_buffer = ""
 	_pending_usage_tokens = 0
 	_sse_buffer.clear()
@@ -432,14 +441,42 @@ func _extract_text_from_response(resp_dict: Dictionary) -> String:
 	return out_text
 
 
-## Emits token count metrics if `usageMetadata` is present in Gemini payload.
+## Builds SSE streaming URI path without embedding API keys in query strings.
+static func build_stream_uri(model_name: String) -> String:
+	return "/v1beta/models/%s:streamGenerateContent?alt=sse" % model_name.strip_edges()
+
+
+## Builds Google AI Studio request headers with `x-goog-api-key`.
+static func build_auth_headers(api_key: String, include_json: bool = false) -> PackedStringArray:
+	var headers: PackedStringArray = PackedStringArray()
+	if include_json:
+		headers.append(HEADER_JSON)
+	headers.append(HEADER_API_KEY_PREFIX + api_key.strip_edges())
+	return headers
+
+
+## Computes streaming throughput in tokens/sec with a 1 ms floor to prevent division by zero.
+static func compute_tokens_per_sec(
+	total_tokens: int,
+	start_usec: int,
+	now_usec: int = -1
+) -> float:
+	if total_tokens <= 0 or start_usec <= 0:
+		return 0.0
+	var end_usec: int = Time.get_ticks_usec() if now_usec < 0 else now_usec
+	var elapsed_sec: float = maxf(float(end_usec - start_usec) / 1000000.0, 0.001)
+	return float(total_tokens) / elapsed_sec
+
+
+## Emits token count and throughput metrics if `usageMetadata` is present in Gemini payload.
 func _emit_usage_if_present(resp_dict: Dictionary) -> void:
 	var usage_var: Variant = resp_dict.get("usageMetadata")
 	if usage_var is Dictionary:
 		var usage: Dictionary = usage_var
 		var total_tokens: int = int(usage.get("candidatesTokenCount", 0))
 		if total_tokens > 0:
-			Events.stream_metrics_updated.emit(0.0, total_tokens)
+			var tok_per_sec: float = compute_tokens_per_sec(total_tokens, _stream_start_usec)
+			Events.stream_metrics_updated.emit(tok_per_sec, total_tokens)
 
 
 ## Extracts human-readable error message from Google AI Studio JSON error body.

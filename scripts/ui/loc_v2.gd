@@ -677,4 +677,8 @@ const STRINGS_V2: Dictionary = {
 		"ru": "Перенести в банк"
 	},
 	"cancel_btn": {"en": "Cancel", "ru": "Отмена"}
+	"claude_max_tokens_lbl": {
+		"en": "Max Output Tokens:",
+		"ru": "Макс. токенов вывода:"
+	}
 }

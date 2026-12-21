@@ -19,7 +19,13 @@ const PORT: int = 443
 const API_VERSION: String = "2023-06-01"
 
 ## Default max output tokens per Messages API request.
-const MAX_TOKENS: int = 4096
+const MAX_TOKENS: int = 8192
+
+## Minimum allowed max_tokens value.
+const MIN_MAX_TOKENS: int = 256
+
+## Maximum allowed max_tokens value.
+const MAX_MAX_TOKENS: int = 65536
 
 ## Preset Claude models exposed in AI Settings.
 const PRESET_MODELS: Array[String] = [
@@ -73,6 +79,9 @@ var _is_streaming: bool = false
 
 ## Flag set when SSE reports `message_stop`.
 var _saw_stop: bool = false
+
+## Timestamp in microseconds when the active streaming request started.
+var _stream_start_usec: int = 0
 
 
 ## Initializes HTTPRequest child node and disables idle processing.
@@ -129,7 +138,8 @@ func start_chat_stream(
 	model_name: String,
 	system_prompt: String,
 	user_prompt: String,
-	temperature: float = 0.7
+	temperature: float = 0.7,
+	max_tokens: int = MAX_TOKENS
 ) -> void:
 	var clean_key: String = api_key.strip_edges()
 	var clean_model: String = model_name.strip_edges()
@@ -144,6 +154,7 @@ func start_chat_stream(
 
 	_active_api_key = clean_key
 	_active_model = clean_model
+	_stream_start_usec = Time.get_ticks_usec()
 	_sse_buffer.clear()
 	_error_body_bytes.clear()
 	_accumulated_response = ""
@@ -151,9 +162,10 @@ func start_chat_stream(
 	_pending_output_tokens = 0
 	_saw_stop = false
 
+	var resolved_max_tokens: int = clampi(max_tokens, MIN_MAX_TOKENS, MAX_MAX_TOKENS)
 	var payload: Dictionary = {
 		"model": clean_model,
-		"max_tokens": MAX_TOKENS,
+		"max_tokens": resolved_max_tokens,
 		"stream": true,
 		"temperature": temperature,
 		"messages": [
@@ -264,6 +276,19 @@ func _process_sse_lines(lines: PackedStringArray) -> bool:
 	return _is_streaming
 
 
+## Computes streaming throughput in tokens/sec with a 1 ms floor to prevent division by zero.
+static func compute_tokens_per_sec(
+	total_tokens: int,
+	start_usec: int,
+	now_usec: int = -1
+) -> float:
+	if total_tokens <= 0 or start_usec <= 0:
+		return 0.0
+	var end_usec: int = Time.get_ticks_usec() if now_usec < 0 else now_usec
+	var elapsed_sec: float = maxf(float(end_usec - start_usec) / 1000000.0, 0.001)
+	return float(total_tokens) / elapsed_sec
+
+
 ## Processes a single parsed Anthropic SSE event dictionary. Returns false if stream failed.
 func _handle_sse_event(resp_dict: Dictionary) -> bool:
 	var evt_type: String = str(resp_dict.get("type", ""))
@@ -283,6 +308,8 @@ func _handle_sse_event(resp_dict: Dictionary) -> bool:
 			var out_tokens: int = int(usage_dict.get("output_tokens", 0))
 			if out_tokens > 0:
 				_pending_output_tokens = out_tokens
+				var tok_per_sec: float = compute_tokens_per_sec(out_tokens, _stream_start_usec)
+				Events.stream_metrics_updated.emit(tok_per_sec, out_tokens)
 	elif evt_type == "message_stop":
 		_saw_stop = true
 	elif evt_type == "error":
@@ -330,6 +357,7 @@ func _finish_stream(has_error: bool, error_msg: String) -> void:
 	_frame_token_buffer = ""
 	_pending_output_tokens = 0
 	_saw_stop = false
+	_stream_start_usec = 0
 	_sse_buffer.clear()
 	_error_body_bytes.clear()
 	set_process(false)

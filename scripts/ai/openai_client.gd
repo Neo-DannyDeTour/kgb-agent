@@ -84,6 +84,9 @@ var _is_streaming: bool = false
 ## Flag set when SSE receives `[DONE]`.
 var _saw_done: bool = false
 
+## Timestamp in microseconds when the active streaming request started.
+var _stream_start_usec: int = 0
+
 
 ## Initializes HTTPRequest child node and disables idle processing.
 func _ready() -> void:
@@ -215,6 +218,7 @@ func start_chat_stream(
 		stop_stream()
 
 	_active_api_key = clean_key
+	_stream_start_usec = Time.get_ticks_usec()
 	_sse_buffer.clear()
 	_error_body_bytes.clear()
 	_accumulated_response = ""
@@ -223,6 +227,7 @@ func start_chat_stream(
 	_saw_done = false
 
 	var payload: Dictionary = build_chat_payload(
+		_active_provider_id,
 		clean_model,
 		system_prompt,
 		user_prompt,
@@ -495,6 +500,56 @@ func _process_sse_lines(lines: PackedStringArray) -> bool:
 	return _is_streaming
 
 
+## Returns true for OpenAI reasoning models (o1/o3/o4) that reject temperature and system role.
+static func is_reasoning_model(model_name: String) -> bool:
+	var lower: String = model_name.strip_edges().to_lower()
+	return (
+		lower == "o1" or lower.begins_with("o1-")
+		or lower == "o3" or lower.begins_with("o3-")
+		or lower == "o4" or lower.begins_with("o4-")
+	)
+
+
+## Builds chat completions request payload, adapting reasoning models and OpenAI usage options.
+static func build_chat_payload(
+	provider_id: String,
+	model_name: String,
+	system_prompt: String,
+	user_prompt: String,
+	temperature: float = 0.7
+) -> Dictionary:
+	var reasoning: bool = is_reasoning_model(model_name)
+	var messages: Array[Dictionary] = []
+	if not system_prompt.strip_edges().is_empty():
+		var sys_role: String = "developer" if reasoning else "system"
+		messages.append({"role": sys_role, "content": system_prompt})
+	messages.append({"role": "user", "content": user_prompt})
+
+	var payload: Dictionary = {
+		"model": model_name,
+		"stream": true,
+		"messages": messages
+	}
+	if not reasoning:
+		payload["temperature"] = temperature
+	if provider_id == "openai":
+		payload["stream_options"] = {"include_usage": true}
+	return payload
+
+
+## Computes streaming throughput in tokens/sec with a 1 ms floor to prevent division by zero.
+static func compute_tokens_per_sec(
+	total_tokens: int,
+	start_usec: int,
+	now_usec: int = -1
+) -> float:
+	if total_tokens <= 0 or start_usec <= 0:
+		return 0.0
+	var end_usec: int = Time.get_ticks_usec() if now_usec < 0 else now_usec
+	var elapsed_sec: float = maxf(float(end_usec - start_usec) / 1000000.0, 0.001)
+	return float(total_tokens) / elapsed_sec
+
+
 ## Processes a single parsed OpenAI SSE chunk payload. Returns false if stream failed.
 func _handle_sse_payload(resp_dict: Dictionary) -> bool:
 	if resp_dict.has("error"):
@@ -524,6 +579,8 @@ func _handle_sse_payload(resp_dict: Dictionary) -> bool:
 		var out_tokens: int = int(usage_dict.get("completion_tokens", 0))
 		if out_tokens > 0:
 			_pending_usage_tokens = out_tokens
+			var tok_per_sec: float = compute_tokens_per_sec(out_tokens, _stream_start_usec)
+			Events.stream_metrics_updated.emit(tok_per_sec, out_tokens)
 	return true
 
 
@@ -564,6 +621,7 @@ func _finish_stream(has_error: bool, error_msg: String) -> void:
 	_frame_token_buffer = ""
 	_pending_usage_tokens = 0
 	_saw_done = false
+	_stream_start_usec = 0
 	_sse_buffer.clear()
 	_error_body_bytes.clear()
 	set_process(false)

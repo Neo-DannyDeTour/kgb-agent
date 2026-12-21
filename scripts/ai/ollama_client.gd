@@ -187,6 +187,9 @@ var _chat_error_bytes: PackedByteArray = PackedByteArray()
 ## Last observed HTTP status code for the active chat stream.
 var _chat_response_code: int = 0
 
+## Buffer for non-2xx HTTP error response bodies during chat streaming.
+var _error_body_buffer: String = ""
+
 ## Accumulated chat response text for current turn.
 var _accumulated_response: String = ""
 

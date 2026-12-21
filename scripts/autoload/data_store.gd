@@ -249,6 +249,7 @@ var gemini_model: String = "gemini-2.5-flash"
 var gemini_api_key: String = ""
 var claude_model: String = "claude-sonnet-4-6"
 var claude_api_key: String = ""
+var claude_max_tokens: int = 8192
 var openai_model: String = "gpt-4.1"
 var openai_api_key: String = ""
 var custom_base_url: String = "https://openrouter.ai/api/v1"
@@ -311,9 +312,10 @@ func _notification(what: int) -> void:
 func save_settings() -> Error:
 	if md_export_dir.strip_edges().is_empty():
 		md_export_dir = Tools.get_default_md_export_dir()
-	for entry: Array in [
+	claude_max_tokens = clampi(claude_max_tokens, 256, 65536)
+	for e: Array in [
 		["ai", "provider", provider], ["ai", "ollama_model", ollama_model],
-		["ai", "gemini_model", gemini_model], ["ai", "claude_model", claude_model],
+		["ai", "gemini_model", gemini_model], ["ai", "claude_model", claude_model], ["ai", "claude_max_tokens", claude_max_tokens],
 		["ai", "openai_model", openai_model], ["ai", "custom_base_url", custom_base_url],
 		["ai", "custom_model", custom_model], ["ai", "custom_preset_name", custom_preset_name],
 		["ui", "language", language], ["ui", "ui_scale", ui_scale],
@@ -970,6 +972,7 @@ func _load_settings() -> void:
 	first_run_seeded = bool(_config.get_value("app", "first_run_seeded", false))
 	quick_start_dismissed = bool(_config.get_value("ui", "quick_start_dismissed", false))
 	_v2_migrated = bool(_config.get_value("migration", "v2_migrated", false))
+	claude_max_tokens = clampi(int(_config.get_value("ai", "claude_max_tokens", 8192)), 256, 65536)
 	var saved_dir: String = str(_config.get_value("export", "md_export_dir", "")).strip_edges()
 	if not saved_dir.is_empty():
 		md_export_dir = saved_dir

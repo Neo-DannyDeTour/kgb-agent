@@ -30,6 +30,7 @@ const SmokeWave1cChecksCls = preload("res://tests/smoke_wave1c_checks.gd")
 const SmokeEntityRegChecksCls = preload("res://tests/smoke_entity_registry_checks.gd")
 const SmokeProppSchemaChecksCls = preload("res://tests/smoke_propp_schema_checks.gd")
 const SmokeIntegrityChecksCls = preload("res://tests/smoke_integrity_checks.gd")
+const SmokeAiClientsChecksCls = preload("res://tests/smoke_ai_clients_checks.gd")
 const SmokeCraftLensChecksCls = preload("res://tests/smoke_craft_lens_checks.gd")
 const SmokeDiffLockChecksCls = preload("res://tests/smoke_diff_lock_checks.gd")
 
@@ -112,6 +113,7 @@ static func run_all(
 	SmokeCraftLensChecksCls._test_formalist_lenses_and_antislop(data_store, ai_backend, check_fn)
 	SmokeProppSchemaChecksCls._test_propp_schema_and_prompts_v22(data_store, ai_backend, check_fn)
 	SmokeIntegrityChecksCls._test_seq_lifecycle_v22(root, check_fn)
+	SmokeAiClientsChecksCls._test_gemini_migration_and_headers(data_store, check_fn)
 
 
 ## Verifies V1->V2 migration of an in-memory Bella Tunnel Vision project dict.

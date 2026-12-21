@@ -17,6 +17,10 @@ signal generation_finished(full_response: String)
 @warning_ignore("unused_signal")
 signal generation_error(error_message: String)
 
+## Emitted when Stage 3 prompt markers are missing or malformed during prompt dispatch.
+@warning_ignore("unused_signal")
+signal prompt_warning(warning_message: String)
+
 ## Emitted when streaming speed or token count telemetry updates.
 @warning_ignore("unused_signal")
 signal stream_metrics_updated(tokens_per_sec: float, total_tokens: int)
