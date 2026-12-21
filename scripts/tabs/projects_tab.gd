@@ -5,50 +5,90 @@ extends MarginContainer
 ## Schema query helper preload for multi-chapter beat totals and active chapter metadata.
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 
+## Selectable structure presets (`id`, `loc_key`, `acts`, `cols`, `rows`).
+const STRUCTURE_PRESETS: Array[Dictionary] = [
+	{"id": "short_slice", "loc_key": "preset_short_slice", "acts": 1, "cols": 3, "rows": 3},
+	{"id": "standard_3act", "loc_key": "preset_standard_3act", "acts": 3, "cols": 3, "rows": 4},
+	{"id": "extended_3act", "loc_key": "preset_extended_3act", "acts": 3, "cols": 4, "rows": 5},
+	{"id": "campaign_5act", "loc_key": "preset_campaign_5act", "acts": 5, "cols": 3, "rows": 4},
+	{"id": "custom", "loc_key": "preset_custom", "acts": 0, "cols": 0, "rows": 0}
+]
+
+## Default preset index (`standard_3act`).
+const DEFAULT_PRESET_IDX: int = 1
+
 ## Project ID queued for deletion confirmation.
 var _pending_delete_id: String = ""
 
+## Guard preventing recursive preset <-> SpinBox sync loops.
+var _suppress_preset_sync: bool = false
+
+## Top dismissible quick-start strip controls.
+@onready var _quick_start_panel: PanelContainer = $RootVBox/QuickStartPanel
+@onready var _quick_start_title: Label = (
+	$RootVBox/QuickStartPanel/QuickStartHBox/QuickStartTextVBox/QuickStartTitle
+)
+@onready var _quick_start_body: Label = (
+	$RootVBox/QuickStartPanel/QuickStartHBox/QuickStartTextVBox/QuickStartBody
+)
+@onready var _open_starter_btn: Button = $RootVBox/QuickStartPanel/QuickStartHBox/OpenStarterBtn
+@onready var _dismiss_quick_start_btn: Button = (
+	$RootVBox/QuickStartPanel/QuickStartHBox/DismissQuickStartBtn
+)
+
 ## Left card header label.
-@onready var _new_header: Label = $MainSplit/NewProjectPanel/NewVBox/NewProjectHeader
+@onready var _new_header: Label = $RootVBox/MainSplit/NewProjectPanel/NewVBox/NewProjectHeader
 
 ## New project title label and input.
-@onready var _title_label: Label = $MainSplit/NewProjectPanel/NewVBox/TitleLabel
-@onready var _title_edit: LineEdit = $MainSplit/NewProjectPanel/NewVBox/TitleEdit
+@onready var _title_label: Label = $RootVBox/MainSplit/NewProjectPanel/NewVBox/TitleLabel
+@onready var _title_edit: LineEdit = $RootVBox/MainSplit/NewProjectPanel/NewVBox/TitleEdit
 
 ## Optional first chapter title label and input.
-@onready var _first_ch_label: Label = $MainSplit/NewProjectPanel/NewVBox/FirstChapterLabel
-@onready var _first_ch_edit: LineEdit = $MainSplit/NewProjectPanel/NewVBox/FirstChapterEdit
+@onready var _first_ch_label: Label = $RootVBox/MainSplit/NewProjectPanel/NewVBox/FirstChapterLabel
+@onready var _first_ch_edit: LineEdit = $RootVBox/MainSplit/NewProjectPanel/NewVBox/FirstChapterEdit
+
+## Structure preset dropdown and collapsible advanced matrix dimensions toggle.
+@onready var _preset_label: Label = $RootVBox/MainSplit/NewProjectPanel/NewVBox/StructurePresetLabel
+@onready var _preset_option: OptionButton = (
+	$RootVBox/MainSplit/NewProjectPanel/NewVBox/StructurePresetOption
+)
+@onready var _advanced_toggle_btn: Button = (
+	$RootVBox/MainSplit/NewProjectPanel/NewVBox/AdvancedToggleBtn
+)
+@onready var _dims_grid: GridContainer = $RootVBox/MainSplit/NewProjectPanel/NewVBox/DimsGrid
 
 ## Matrix dimension labels and SpinBoxes (Acts, Cols/Act, Rows).
-@onready var _acts_label: Label = $MainSplit/NewProjectPanel/NewVBox/DimsGrid/ActsLabel
-@onready var _acts_spin: SpinBox = $MainSplit/NewProjectPanel/NewVBox/DimsGrid/ActsSpin
-@onready var _cols_label: Label = $MainSplit/NewProjectPanel/NewVBox/DimsGrid/ColsLabel
-@onready var _cols_spin: SpinBox = $MainSplit/NewProjectPanel/NewVBox/DimsGrid/ColsSpin
-@onready var _rows_label: Label = $MainSplit/NewProjectPanel/NewVBox/DimsGrid/RowsLabel
-@onready var _rows_spin: SpinBox = $MainSplit/NewProjectPanel/NewVBox/DimsGrid/RowsSpin
+@onready var _acts_label: Label = $RootVBox/MainSplit/NewProjectPanel/NewVBox/DimsGrid/ActsLabel
+@onready var _acts_spin: SpinBox = $RootVBox/MainSplit/NewProjectPanel/NewVBox/DimsGrid/ActsSpin
+@onready var _cols_label: Label = $RootVBox/MainSplit/NewProjectPanel/NewVBox/DimsGrid/ColsLabel
+@onready var _cols_spin: SpinBox = $RootVBox/MainSplit/NewProjectPanel/NewVBox/DimsGrid/ColsSpin
+@onready var _rows_label: Label = $RootVBox/MainSplit/NewProjectPanel/NewVBox/DimsGrid/RowsLabel
+@onready var _rows_spin: SpinBox = $RootVBox/MainSplit/NewProjectPanel/NewVBox/DimsGrid/RowsSpin
 
 ## New project premise label and TextEdit.
-@onready var _premise_label: Label = $MainSplit/NewProjectPanel/NewVBox/PremiseLabel
-@onready var _premise_edit: TextEdit = $MainSplit/NewProjectPanel/NewVBox/PremiseEdit
+@onready var _premise_label: Label = $RootVBox/MainSplit/NewProjectPanel/NewVBox/PremiseLabel
+@onready var _premise_edit: TextEdit = $RootVBox/MainSplit/NewProjectPanel/NewVBox/PremiseEdit
 
 ## Primary CTA button creating and opening the new project in Beat Studio.
-@onready var _create_open_btn: Button = $MainSplit/NewProjectPanel/NewVBox/CreateOpenBtn
+@onready var _create_open_btn: Button = $RootVBox/MainSplit/NewProjectPanel/NewVBox/CreateOpenBtn
 
 ## Status feedback label inside left panel.
-@onready var _status_label: Label = $MainSplit/NewProjectPanel/NewVBox/StatusLabel
+@onready var _status_label: Label = $RootVBox/MainSplit/NewProjectPanel/NewVBox/StatusLabel
 
 ## Right pane header and search input.
 @onready var _recent_header: Label = (
-	$MainSplit/RecentProjectsPanel/RecentVBox/RecentHeaderRow/RecentHeader
+	$RootVBox/MainSplit/RecentProjectsPanel/RecentVBox/RecentHeaderRow/RecentHeader
 )
 @onready var _search_edit: LineEdit = (
-	$MainSplit/RecentProjectsPanel/RecentVBox/RecentHeaderRow/SearchEdit
+	$RootVBox/MainSplit/RecentProjectsPanel/RecentVBox/RecentHeaderRow/SearchEdit
 )
 
 ## Empty list guidance label and projects card container.
-@onready var _empty_hint: Label = $MainSplit/RecentProjectsPanel/RecentVBox/EmptyHintLabel
+@onready var _empty_hint: Label = (
+	$RootVBox/MainSplit/RecentProjectsPanel/RecentVBox/EmptyHintLabel
+)
 @onready var _projects_list: VBoxContainer = (
-	$MainSplit/RecentProjectsPanel/RecentVBox/ProjectsScroll/ProjectsList
+	$RootVBox/MainSplit/RecentProjectsPanel/RecentVBox/ProjectsScroll/ProjectsList
 )
 
 ## Confirmation dialog guarding project deletion.
@@ -61,6 +101,21 @@ func _ready() -> void:
 	set_physics_process(false)
 	_verify_invariants()
 
+	_quick_start_panel.add_theme_stylebox_override(
+		&"panel",
+		ThemeBuilder.make_flat_box(ThemeBuilder.BG_ELEVATED, ThemeBuilder.ACCENT, 6, 12, 8)
+	)
+	_quick_start_body.add_theme_color_override(&"font_color", ThemeBuilder.TEXT_MUTED)
+	_quick_start_panel.visible = not DataStore.quick_start_dismissed
+	_dims_grid.visible = false
+	_advanced_toggle_btn.set_pressed_no_signal(false)
+
+	_open_starter_btn.pressed.connect(_on_open_starter_pressed)
+	_dismiss_quick_start_btn.pressed.connect(_on_dismiss_quick_start_pressed)
+	_preset_option.item_selected.connect(_on_preset_selected)
+	_advanced_toggle_btn.toggled.connect(_on_advanced_toggled)
+	for spin: SpinBox in [_acts_spin, _cols_spin, _rows_spin]:
+		spin.value_changed.connect(_on_custom_dim_changed)
 	_create_open_btn.pressed.connect(_on_create_open_pressed)
 	_search_edit.text_changed.connect(_on_search_changed)
 	_delete_dialog.confirmed.connect(_on_delete_confirmed)
@@ -71,6 +126,8 @@ func _ready() -> void:
 	Events.project_deleted.connect(_on_projects_changed)
 	Events.language_changed.connect(_on_language_changed)
 
+	_populate_presets(DEFAULT_PRESET_IDX)
+	_apply_preset_index(DEFAULT_PRESET_IDX)
 	_apply_localization()
 	_refresh_projects_list()
 
@@ -91,8 +148,14 @@ func _exit_tree() -> void:
 
 ## Verifies mandatory scene node references.
 func _verify_invariants() -> void:
+	assert(_quick_start_panel != null)
+	assert(_open_starter_btn != null)
+	assert(_dismiss_quick_start_btn != null)
 	assert(_title_edit != null)
 	assert(_first_ch_edit != null)
+	assert(_preset_option != null)
+	assert(_advanced_toggle_btn != null)
+	assert(_dims_grid != null)
 	assert(_acts_spin != null)
 	assert(_cols_spin != null)
 	assert(_rows_spin != null)
@@ -104,11 +167,18 @@ func _verify_invariants() -> void:
 
 ## Applies localized EN/RU labels and placeholders across the Projects tab.
 func _apply_localization() -> void:
+	_quick_start_title.text = Loc.t("quick_start_title")
+	_quick_start_body.text = Loc.t("quick_start_body")
+	_open_starter_btn.text = Loc.t("open_starter_btn")
+	_dismiss_quick_start_btn.text = Loc.t("dismiss_btn")
 	_new_header.text = Loc.t("projects_new_hdr")
 	_title_label.text = Loc.t("project_title_lbl")
 	_title_edit.placeholder_text = Loc.t("project_title_ph")
 	_first_ch_label.text = Loc.t("first_chapter_lbl")
 	_first_ch_edit.placeholder_text = Loc.t("chapter_name_ph")
+	_preset_label.text = Loc.t("structure_preset_lbl")
+	_populate_presets(maxi(0, _preset_option.selected))
+	_update_advanced_toggle_text()
 	_acts_label.text = Loc.t("project_acts_lbl")
 	_cols_label.text = Loc.t("project_cols_lbl")
 	_rows_label.text = Loc.t("project_rows_lbl")
@@ -119,6 +189,41 @@ func _apply_localization() -> void:
 	_search_edit.placeholder_text = Loc.t("search_placeholder")
 	_empty_hint.text = Loc.t("no_projects_hint")
 	_delete_dialog.title = Loc.t("delete_btn")
+
+
+## Populates the structure preset OptionButton while preserving `keep_idx`.
+func _populate_presets(keep_idx: int) -> void:
+	_preset_option.clear()
+	for i: int in range(STRUCTURE_PRESETS.size()):
+		var p: Dictionary = STRUCTURE_PRESETS[i]
+		_preset_option.add_item(Loc.t(str(p.get("loc_key", ""))), i)
+		_preset_option.set_item_metadata(i, str(p.get("id", "")))
+	_preset_option.select(clampi(keep_idx, 0, STRUCTURE_PRESETS.size() - 1))
+
+
+## Applies preset dimensions to SpinBoxes, or expands Advanced section when Custom is selected.
+func _apply_preset_index(index: int) -> void:
+	if index < 0 or index >= STRUCTURE_PRESETS.size():
+		return
+	var p: Dictionary = STRUCTURE_PRESETS[index]
+	var preset_id: String = str(p.get("id", ""))
+	if preset_id == "custom":
+		_advanced_toggle_btn.set_pressed_no_signal(true)
+		_dims_grid.visible = true
+		_update_advanced_toggle_text()
+		return
+	_suppress_preset_sync = true
+	_acts_spin.value = float(int(p.get("acts", 3)))
+	_cols_spin.value = float(int(p.get("cols", 3)))
+	_rows_spin.value = float(int(p.get("rows", 4)))
+	_suppress_preset_sync = false
+
+
+## Updates the Advanced Matrix Dimensions toggle arrow text.
+func _update_advanced_toggle_text() -> void:
+	_advanced_toggle_btn.text = Loc.t(
+		"advanced_matrix_expanded" if _dims_grid.visible else "advanced_matrix_collapsed"
+	)
 
 
 ## Rebuilds the Recent Projects card list filtered by the search query.
@@ -234,6 +339,51 @@ func _build_project_card(proj: Dictionary) -> PanelContainer:
 	btn_row.add_child(del_btn)
 
 	return card
+
+
+## Opens the bundled starter project in Beat Studio from the Quick-Start strip.
+func _on_open_starter_pressed() -> void:
+	var sid: String = DataStore.open_starter_project()
+	if not sid.is_empty():
+		Events.switch_main_tab.emit(1)
+
+
+## Dismisses the Quick-Start strip and persists the preference.
+func _on_dismiss_quick_start_pressed() -> void:
+	_quick_start_panel.visible = false
+	DataStore.set_quick_start_dismissed(true)
+
+
+## Applies the selected structure preset to the hidden or expanded matrix SpinBoxes.
+func _on_preset_selected(index: int) -> void:
+	_apply_preset_index(index)
+
+
+## Shows or hides the custom matrix dimension SpinBoxes.
+func _on_advanced_toggled(toggled_on: bool) -> void:
+	_dims_grid.visible = toggled_on
+	_update_advanced_toggle_text()
+
+
+## Syncs the preset dropdown when the user manually edits Acts, Cols, or Rows.
+func _on_custom_dim_changed(_val: float) -> void:
+	if _suppress_preset_sync:
+		return
+	var a: int = int(_acts_spin.value)
+	var c: int = int(_cols_spin.value)
+	var r: int = int(_rows_spin.value)
+	var match_idx: int = STRUCTURE_PRESETS.size() - 1
+	for i: int in range(STRUCTURE_PRESETS.size()):
+		var p: Dictionary = STRUCTURE_PRESETS[i]
+		if (
+			str(p.get("id", "")) != "custom"
+			and int(p.get("acts", 0)) == a
+			and int(p.get("cols", 0)) == c
+			and int(p.get("rows", 0)) == r
+		):
+			match_idx = i
+			break
+	_preset_option.select(match_idx)
 
 
 ## Creates a new project from form inputs, activates it, and switches to Beat Studio.

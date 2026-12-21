@@ -193,5 +193,61 @@ const STRINGS_V2: Dictionary = {
 	"propp_insert_base_fmt": {
 		"en": "Insert Base %s",
 		"ru": "Вставить базовый %s"
+	},
+	"draft_project_prefix": {
+		"en": "Draft",
+		"ru": "Черновик"
+	},
+	"structure_preset_lbl": {
+		"en": "Structure Preset:",
+		"ru": "Шаблон структуры:"
+	},
+	"preset_short_slice": {
+		"en": "Short Slice (1 Act · 3×3)",
+		"ru": "Короткий срез (1 акт · 3×3)"
+	},
+	"preset_standard_3act": {
+		"en": "Standard 3-Act (3 Acts · 3×4)",
+		"ru": "Стандарт 3 акта (3 акта · 3×4)"
+	},
+	"preset_extended_3act": {
+		"en": "Extended 3-Act (3 Acts · 4×5)",
+		"ru": "Расширенный 3 акта (3 акта · 4×5)"
+	},
+	"preset_campaign_5act": {
+		"en": "5-Act Campaign (5 Acts · 3×4)",
+		"ru": "Кампания 5 актов (5 актов · 3×4)"
+	},
+	"preset_custom": {
+		"en": "Custom Matrix",
+		"ru": "Своя матрица"
+	},
+	"advanced_matrix_collapsed": {
+		"en": "▸ Advanced Matrix Dimensions",
+		"ru": "▸ Расширенные размеры матрицы"
+	},
+	"advanced_matrix_expanded": {
+		"en": "▾ Advanced Matrix Dimensions",
+		"ru": "▾ Расширенные размеры матрицы"
+	},
+	"quick_start_title": {
+		"en": "Quick Start: Projects → Beat Studio → Script",
+		"ru": "Быстрый старт: Проекты → Биты → Сценарий"
+	},
+	"quick_start_body": {
+		"en": "1. Open the starter slice or pick a preset here  →  "
+		+ "2. Build beats & Game Bible in Beat Studio  →  "
+		+ "3. Draft Fountain scenes in Script (Ref Board & History stay synced).",
+		"ru": "1. Откройте стартовый проект или выберите шаблон  →  "
+		+ "2. Соберите биты и Библию игры в Студии битов  →  "
+		+ "3. Пишите сцены в Сценарии (Референсы и История синхронизированы)."
+	},
+	"open_starter_btn": {
+		"en": "Open Starter Project →",
+		"ru": "Открыть стартовый проект →"
+	},
+	"dismiss_btn": {
+		"en": "Dismiss",
+		"ru": "Скрыть"
 	}
 }

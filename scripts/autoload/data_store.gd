@@ -168,6 +168,7 @@ const HistoryManagerCls = preload("res://scripts/data/history_manager.gd")
 const ApiKeyStoreCls = preload("res://scripts/data/api_key_store.gd")
 const DataPathHelperCls = preload("res://scripts/data/data_path_helper.gd")
 const MediaStoreHelperCls = preload("res://scripts/data/media_store_helper.gd")
+const StarterProjectLoaderCls = preload("res://scripts/data/starter_project_loader.gd")
 const DATA_DIR: String = "res://data/"
 const SETTINGS_PATH: String = "user://settings.cfg"
 const SESSIONS_DIR: String = "user://sessions"
@@ -256,6 +257,8 @@ var book_boulevard: Dictionary = {}
 var video_sources: Dictionary = {}
 var one_page_gdd_data: Dictionary = {}
 var active_project_id: String = ""
+var first_run_seeded: bool = false
+var quick_start_dismissed: bool = false
 var history: HistoryManagerCls = HistoryManagerCls.new()
 var _config: ConfigFile = ConfigFile.new()
 var _builtin_breakdowns: Dictionary = {}
@@ -272,6 +275,7 @@ func _ready() -> void:
 	_reload_all_data()
 	_migrate_legacy_sessions_to_projects()
 	_migrate_v1_projects_to_v2()
+	_seed_starter_project_if_needed()
 	if not active_project_id.is_empty():
 		if FileAccess.file_exists(_get_project_path(active_project_id)):
 			history.load_for_project(active_project_id, load_project(active_project_id))
@@ -286,6 +290,8 @@ func save_settings() -> Error:
 	_config.set_value("ui", "language", language)
 	_config.set_value("export", "md_export_dir", md_export_dir)
 	_config.set_value("project", "last_project_id", active_project_id)
+	_config.set_value("app", "first_run_seeded", first_run_seeded)
+	_config.set_value("ui", "quick_start_dismissed", quick_start_dismissed)
 	if _config.has_section("custom_clips"):
 		_config.erase_section("custom_clips")
 	for key_var: Variant in _custom_clips.keys():
@@ -306,34 +312,35 @@ func save_api_key(prop_name: String, key_value: String) -> Error:
 	set(StringName(prop_name), val)
 	return save_settings()
 
-## Sets active provider (`ollama`, `gemini`, `claude`, `openai`, `custom`) and persists settings.
+## Sets active provider, language, quick-start state, starter project, and active model.
 func set_provider(new_provider: String) -> void:
 	if new_provider in ["ollama", "gemini", "claude", "openai", "custom"]:
 		provider = new_provider
 		save_settings()
 		Events.provider_changed.emit(provider, get_active_model())
-
-## Sets active language (`"en"` or `"ru"`) and emits [signal Events.language_changed].
 func set_language(lang_code: String) -> void:
 	var norm: String = "ru" if lang_code.to_lower() == "ru" else "en"
 	if norm != language:
 		language = norm
 		save_settings()
 		Events.language_changed.emit(language)
-
-## Returns the active model name for the currently selected provider.
+func set_quick_start_dismissed(dismissed: bool) -> void:
+	quick_start_dismissed = dismissed
+	save_settings()
+func open_starter_project() -> String:
+	var res: Dictionary = StarterProjectLoaderCls.ensure_starter_file(PROJECTS_DIR, language)
+	var sid: String = str(res.get("id", ""))
+	if sid.is_empty():
+		return ""
+	if bool(res.get("created", false)):
+		Events.project_created.emit(sid)
+	set_active_project(sid)
+	return sid
 func get_active_model() -> String:
-	match provider:
-		"gemini":
-			return gemini_model
-		"claude":
-			return claude_model
-		"openai":
-			return openai_model
-		"custom":
-			return custom_model
-		_:
-			return ollama_model
+	return str({
+		"gemini": gemini_model, "claude": claude_model,
+		"openai": openai_model, "custom": custom_model
+	}.get(provider, ollama_model))
 
 ## Returns all 55 beat dictionaries ordered by ID.
 func get_all_beats() -> Array[Dictionary]:
@@ -548,6 +555,8 @@ func delete_project(project_id: String) -> bool:
 	if active_project_id == safe_id:
 		active_project_id = ""
 		save_settings()
+		Events.project_opened.emit("")
+		Events.history_changed.emit("")
 	if removed:
 		Events.project_deleted.emit(safe_id)
 	return removed
@@ -564,33 +573,20 @@ func set_active_project(project_id: String) -> void:
 	Events.project_opened.emit(active_project_id)
 	Events.history_changed.emit(active_project_id)
 
-## Undoes the last history snapshot for the active project.
+## Undoes, redoes, jumps to, or clears history snapshots for the active project.
 func undo_project() -> bool:
-	if active_project_id.is_empty():
-		return false
-	var snap: Dictionary = history.undo()
+	var snap: Dictionary = history.undo() if not active_project_id.is_empty() else {}
 	return _apply_history_snapshot(snap) if not snap.is_empty() else false
-
-## Redoes the next history snapshot for the active project.
 func redo_project() -> bool:
-	if active_project_id.is_empty():
-		return false
-	var snap: Dictionary = history.redo()
+	var snap: Dictionary = history.redo() if not active_project_id.is_empty() else {}
 	return _apply_history_snapshot(snap) if not snap.is_empty() else false
-
-## Jumps the active project directly to history snapshot `index`.
 func jump_to_history(index: int) -> bool:
-	if active_project_id.is_empty():
-		return false
-	var snap: Dictionary = history.jump_to(index)
+	var snap: Dictionary = history.jump_to(index) if not active_project_id.is_empty() else {}
 	return _apply_history_snapshot(snap) if not snap.is_empty() else false
-
-## Clears earlier history entries for the active project while preserving its current state.
 func clear_project_history() -> void:
-	if active_project_id.is_empty():
-		return
-	history.clear_keep_current(load_project(active_project_id))
-	Events.history_changed.emit(active_project_id)
+	if not active_project_id.is_empty():
+		history.clear_keep_current(load_project(active_project_id))
+		Events.history_changed.emit(active_project_id)
 
 ## Returns localized display name for a macro framework ID (`none`, `random`, or JSON key).
 func get_framework_name(fw_id: String, lang: String = "") -> String:
@@ -802,20 +798,25 @@ func _reload_all_data() -> void:
 	hl2_ep1_breakdown = ep1_var if ep1_var is Dictionary else {}
 	hl2_ep2_breakdown = ep2_var if ep2_var is Dictionary else {}
 
-## Loads user settings from `user://settings.cfg`, preferring env vars for API keys.
+## Loads user settings from `user://settings.cfg`, detecting OS locale and env API keys.
 func _load_settings() -> void:
 	md_export_dir = Tools.get_default_md_export_dir()
 	_env_api_keys.clear()
 	if _config.load(SETTINGS_PATH) != OK:
 		ApiKeyStoreCls.load_ai_settings(_config, self, _env_api_keys, false)
+		language = StarterProjectLoaderCls.detect_locale_language(OS.get_locale())
+		first_run_seeded = false
+		quick_start_dismissed = false
 		save_settings()
 		return
 	ApiKeyStoreCls.load_ai_settings(_config, self, _env_api_keys, true)
 	language = str(_config.get_value("ui", "language", "en"))
+	active_project_id = str(_config.get_value("project", "last_project_id", ""))
+	first_run_seeded = bool(_config.get_value("app", "first_run_seeded", false))
+	quick_start_dismissed = bool(_config.get_value("ui", "quick_start_dismissed", false))
 	var saved_dir: String = str(_config.get_value("export", "md_export_dir", "")).strip_edges()
 	if not saved_dir.is_empty():
 		md_export_dir = saved_dir
-	active_project_id = str(_config.get_value("project", "last_project_id", ""))
 	_custom_clips.clear()
 	if _config.has_section("custom_clips"):
 		for k: String in _config.get_section_keys("custom_clips"):
@@ -823,7 +824,17 @@ func _load_settings() -> void:
 			if not v.is_empty():
 				_custom_clips[k] = v
 
-## Creates required `user://` subdirectories if they do not exist.
+## Seeds the bilingual starter project once on a clean install when no projects exist.
+func _seed_starter_project_if_needed() -> void:
+	if first_run_seeded:
+		return
+	if _list_json_basenames(PROJECTS_DIR).is_empty():
+		var sid: String = StarterProjectLoaderCls.write_starter_project(PROJECTS_DIR, language)
+		if sid.is_empty():
+			return
+		active_project_id = sid
+	first_run_seeded = true
+	save_settings()
 func _ensure_user_dirs() -> void:
 	for d: String in [
 		SESSIONS_DIR, PROJECTS_DIR, HISTORY_DIR, PROJECT_MEDIA_DIR,
@@ -923,11 +934,9 @@ func _apply_history_snapshot(snap: Dictionary) -> bool:
 	Events.history_changed.emit(active_project_id)
 	return true
 
-## Returns full `user://projects/<id>.json` path for a sanitized project ID.
+## Returns full `user://projects/<id>.json` path, JSON I/O, directory listing, and sanitization.
 func _get_project_path(project_id: String) -> String:
 	return "%s/%s.json" % [PROJECTS_DIR, _sanitize_filename(project_id)]
-
-## Generates a unique sanitized project ID from `title`.
 func _make_unique_project_id(title: String) -> String:
 	var slug: String = _sanitize_filename(title.to_lower().replace(" ", "_")).left(32)
 	if slug.is_empty():
@@ -939,14 +948,10 @@ func _make_unique_project_id(title: String) -> String:
 		_project_seq_counter += 1
 		candidate = "%s_%d_%d" % [slug, ts, _project_seq_counter]
 	return candidate
-
-## Loads and parses a JSON dictionary file, returning `{}` if missing or invalid.
 func _load_json_dict(path: String) -> Dictionary:
 	var text: String = FileAccess.get_file_as_string(path) if FileAccess.file_exists(path) else ""
 	var parsed: Variant = JSON.parse_string(text) if not text.is_empty() else null
 	return parsed if parsed is Dictionary else {}
-
-## Serializes a dictionary to formatted JSON on disk.
 func _write_json_file(path: String, data: Dictionary) -> Error:
 	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
@@ -954,8 +959,6 @@ func _write_json_file(path: String, data: Dictionary) -> Error:
 	file.store_string(JSON.stringify(data, "\t"))
 	file.close()
 	return OK
-
-## Lists `.json` basenames in a `user://` directory, sorted alphabetically.
 func _list_json_basenames(dir_path: String) -> Array[String]:
 	var names: Array[String] = []
 	var dir: DirAccess = DirAccess.open(dir_path)
@@ -970,8 +973,6 @@ func _list_json_basenames(dir_path: String) -> Array[String]:
 	dir.list_dir_end()
 	names.sort()
 	return names
-
-## Sanitizes a user-provided filename stem to safe filesystem characters.
 func _sanitize_filename(raw_name: String) -> String:
 	return DataPathHelperCls.sanitize_filename(raw_name)
 

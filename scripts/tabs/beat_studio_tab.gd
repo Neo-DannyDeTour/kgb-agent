@@ -28,6 +28,7 @@ var _bank_uid_counter: int = 0
 var _chapter_dialog_mode: String = ""
 var _suppress_matrix_spin: bool = false
 var _suppress_chapter_sel: bool = false
+var _suppress_self_project_open: bool = false
 var _backtracking_checks: Array[CheckBox] = []
 var _selected_coords: Array[String] = []
 var _selection_anchor: String = ""
@@ -362,7 +363,7 @@ func _rebuild_matrix_ui() -> void:
 	)
 	var placed: int = int(stats.get("placed", 0))
 	get_node(NodePath("%StageSummaryLabel")).set(
-		&"text", _fmt_loc_int("beats_summary_fmt", placed, "%d beats" % placed)
+		&"text", _fmt_loc("beats_summary_fmt", placed, "%d beats" % placed)
 	)
 	_backtracking_panel.visible = bool(stats.get("has_bt", false))
 
@@ -389,18 +390,18 @@ func _assemble_and_fill_prompt(resolve_random_ui: bool) -> void:
 	_prompt_edit.text = str(res.get("prompt", ""))
 	_get_active_chapter()["prompt_text"] = _prompt_edit.text
 	var arg: String = str(res.get("summary", ""))
-	_status_label.text = _fmt_loc_str("status_prompt_assembled", arg, "Prompt assembled (%s)." % arg)
+	_status_label.text = _fmt_loc("status_prompt_assembled", arg, "Prompt assembled (%s)." % arg)
 
-## Persists full V2 `_project` via [DataStore.save_project] with optional history label.
+## Persists full V2 `_project`, auto-creating a draft project on first edit if none is active.
 func _save_active_project(create_if_none: bool, history_label: String = "") -> void:
 	_sync_text_fields_to_project()
 	var pid: String = DataStore.active_project_id
 	if pid.is_empty():
-		if not create_if_none:
+		if not create_if_none and history_label.strip_edges().is_empty():
 			return
 		var title: String = _session_name_edit.text.strip_edges()
-		if title.is_empty():
-			title = "Project %s" % Time.get_date_string_from_system()
+		if title.is_empty() or title == "Untitled Project":
+			title = "%s %s" % [Loc.t("draft_project_prefix"), Time.get_date_string_from_system()]
 		var mat: Dictionary = _get_active_matrix()
 		var created: Dictionary = DataStore.create_project(
 			title, int(mat.get("act_count", 3)), int(mat.get("cols_per_act", 3)),
@@ -412,11 +413,19 @@ func _save_active_project(create_if_none: bool, history_label: String = "") -> v
 		pid = str(created.get("id", ""))
 		_project["id"] = pid
 		_project["title"] = title
-		DataStore.save_project(pid, _project, "", "")
+		_session_name_edit.text = title
+		var tp: Dictionary = _ensure_dict(
+			_ensure_dict(_project, "script", ProjectSchemaCls.make_default_script(title)),
+			"title_page", {}
+		)
+		if str(tp.get("title", "")).strip_edges() in ["", "Untitled Project"]:
+			tp["title"] = title
+		_suppress_self_project_open = true
 		DataStore.set_active_project(pid)
+		_suppress_self_project_open = false
 	var saved_path: String = DataStore.save_project(pid, _project, history_label, "beat_studio")
 	if not saved_path.is_empty():
-		_status_label.text = _fmt_loc_str("status_saved_project", pid, "Saved project: %s" % pid)
+		_status_label.text = _fmt_loc("status_saved_project", pid, "Saved project: %s" % pid)
 	_update_history_buttons()
 
 ## Updates Undo and Redo button disabled states from [DataStore.history].
@@ -801,7 +810,7 @@ func _on_copy_pressed() -> void:
 	if _story_text.is_empty():
 		return
 	DisplayServer.clipboard_set(_story_text)
-	_status_label.text = _fmt_loc_int(
+	_status_label.text = _fmt_loc(
 		"status_copied_fmt", _story_text.length(), "Copied %d characters." % _story_text.length()
 	)
 
@@ -852,7 +861,7 @@ func _on_export_md_pressed() -> void:
 	)
 	var out_path: String = DataStore.export_markdown(stem, md)
 	if not out_path.is_empty():
-		_status_label.text = _fmt_loc_str(
+		_status_label.text = _fmt_loc(
 			"status_exported_md", out_path, "Exported Markdown: %s" % out_path
 		)
 
@@ -867,7 +876,7 @@ func _on_export_one_page_gdd_pressed() -> void:
 		DataStore.Tools.format_one_page_gdd_markdown(_project, DataStore.language)
 	)
 	if not out_path.is_empty():
-		_status_label.text = _fmt_loc_str(
+		_status_label.text = _fmt_loc(
 			"status_exported_md", out_path, "Exported Markdown: %s" % out_path
 		)
 
@@ -909,14 +918,16 @@ func _on_send_formula_to_studio(
 			formula_note if existing.is_empty() else formula_note + "\n\n" + existing
 		)
 	_rebuild_bank_ui()
-	_switch_stage(0)
+	_save_active_project(false, "Apply Propp formula")
+	_switch_stage(0, false)
 
 ## Applies framework and subtype sent from Frameworks & Craft tab.
 func _on_use_framework_in_studio(framework_id: String, subtype: String) -> void:
 	BeatSlotDialogCls.select_framework_by_id(
 		_framework_option, _subtype_option, framework_id, subtype
 	)
-	_switch_stage(1)
+	_save_active_project(false, "Apply macro framework")
+	_switch_stage(1, false)
 
 ## Appends a single beat sent from 55 Beats Library tab into active chapter Bank.
 func _on_add_beat_to_studio(beat_id: int) -> void:
@@ -930,6 +941,9 @@ func _on_add_beat_to_studio(beat_id: int) -> void:
 
 ## Loads newly activated project from [DataStore] when `project_opened` emits.
 func _on_project_opened(project_id: String) -> void:
+	if _suppress_self_project_open and project_id == str(_project.get("id", "")):
+		_update_history_buttons()
+		return
 	if project_id.is_empty():
 		_reset_empty_workspace()
 	else:
@@ -968,16 +982,12 @@ func _on_language_changed(_lang_code: String) -> void:
 	)
 	_rebuild_matrix_ui()
 	_rebuild_bank_ui()
-
-## Returns bank index matching `uid`, generates bank UIDs, and formats coords/localized strings.
 func _find_bank_index(uid: String) -> int:
 	var bank: Array = _get_active_bank()
 	for i: int in range(bank.size()):
 		var item_var: Variant = bank[i]
-		if item_var is Dictionary:
-			var item_d: Dictionary = item_var
-			if str(item_d.get("uid", "")) == uid:
-				return i
+		if item_var is Dictionary and str((item_var as Dictionary).get("uid", "")) == uid:
+			return i
 	return -1
 func _next_bank_uid() -> String:
 	_bank_uid_counter += 1
@@ -985,13 +995,8 @@ func _next_bank_uid() -> String:
 func _fmt_coord(coord_key: String) -> String:
 	var pos: Vector3i = ScreenplayModelCls.parse_coord(coord_key)
 	return "A%d R%dC%d" % [pos.x + 1, pos.y + 1, pos.z + 1] if pos.x >= 0 else coord_key
-func _fmt_loc_int(loc_key: String, val: int, fallback: String) -> String:
+func _fmt_loc(loc_key: String, val: Variant, fallback: String) -> String:
 	var tmpl: String = Loc.t(loc_key)
 	if tmpl == loc_key:
 		return fallback
-	return tmpl % val if tmpl.contains("%d") else "%s (%d)" % [tmpl, val]
-func _fmt_loc_str(loc_key: String, val: String, fallback: String) -> String:
-	var tmpl: String = Loc.t(loc_key)
-	if tmpl == loc_key:
-		return fallback
-	return tmpl % val if tmpl.contains("%s") else "%s: %s" % [tmpl, val]
+	return tmpl % val if (tmpl.contains("%d") or tmpl.contains("%s")) else "%s: %s" % [tmpl, val]
