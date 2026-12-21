@@ -441,14 +441,9 @@ func save_session(session_name: String, payload: Dictionary) -> String:
 	return file_path if _write_json_file(file_path, data_to_save) == OK else ""
 
 ## Loads a saved Beat Studio session from `user://sessions/`.
-func load_session(session_name_or_path: String) -> Dictionary:
-	var path: String = session_name_or_path
-	if not path.begins_with("user://") and not path.begins_with("/"):
-		var safe_name: String = _sanitize_filename(session_name_or_path)
-		if not safe_name.ends_with(".json"):
-			safe_name += ".json"
-		path = "%s/%s" % [SESSIONS_DIR, safe_name]
-	return _load_json_dict(path)
+func load_session(session_name: String) -> Dictionary:
+	var safe: String = _sanitize_filename(session_name.strip_edges().trim_suffix(".json"))
+	return {} if safe.is_empty() else _load_json_dict("%s/%s.json" % [SESSIONS_DIR, safe])
 
 ## Returns sorted list of saved session names (without `.json` extension).
 func list_sessions() -> Array[String]:
@@ -510,17 +505,12 @@ func save_project(
 
 ## Loads and normalizes a narrative project dictionary by `project_id` from `user://projects/`.
 func load_project(project_id: String) -> Dictionary:
-	var path: String = project_id
-	if not path.begins_with("user://") and not path.begins_with("/"):
-		var safe_id: String = _sanitize_filename(project_id)
-		if safe_id.is_empty():
-			return {}
-		path = _get_project_path(safe_id)
-	var loaded: Dictionary = _load_json_dict(path)
+	var sid: String = _sanitize_filename(project_id.strip_edges().trim_suffix(".json"))
+	var loaded: Dictionary = {} if sid.is_empty() else _load_json_dict(_get_project_path(sid))
 	if loaded.is_empty():
 		return {}
 	if str(loaded.get("id", "")).is_empty():
-		loaded["id"] = path.get_file().trim_suffix(".json")
+		loaded["id"] = sid
 	return ProjectSchemaCls.normalize_project(loaded)
 
 ## Lists all saved projects sorted by `updated_at` descending.
@@ -743,22 +733,25 @@ func list_breakdowns() -> Array[String]:
 			ids.append(custom_id)
 	return ids
 
-## Exports text content with extension `ext` into `md_export_dir` (or explicit path).
+## Exports text content with extension `ext` into `md_export_dir`.
 func export_text_file(filename: String, ext: String, content: String) -> String:
-	var clean_ext: String = ext.trim_prefix(".").strip_edges().to_lower()
-	if clean_ext.is_empty():
-		clean_ext = "txt"
-	var target_path: String = filename.strip_edges()
-	if not target_path.begins_with("user://") and not target_path.begins_with("/"):
-		var stem: String = target_path.trim_suffix("." + clean_ext)
-		var safe_name: String = _sanitize_filename(stem)
-		if safe_name.is_empty():
-			safe_name = "export_%d" % int(Time.get_unix_time_from_system())
-		var export_dir: String = md_export_dir.strip_edges()
-		if export_dir.is_empty():
-			export_dir = Tools.get_default_md_export_dir()
-		DirAccess.make_dir_recursive_absolute(export_dir)
-		target_path = export_dir.path_join("%s.%s" % [safe_name, clean_ext])
+	var raw_ext: String = ext.trim_prefix(".").strip_edges().to_lower()
+	var clean_ext: String = _sanitize_filename(raw_ext).replace(".", "")
+	clean_ext = "txt" if clean_ext.is_empty() else clean_ext
+	var safe_name: String = _sanitize_filename(filename.strip_edges().trim_suffix("." + clean_ext))
+	if safe_name.is_empty():
+		safe_name = "export_%d" % int(Time.get_unix_time_from_system())
+	var export_dir: String = md_export_dir.strip_edges()
+	export_dir = Tools.get_default_md_export_dir() if export_dir.is_empty() else export_dir
+	var res_dir: String = ProjectSettings.globalize_path(export_dir).simplify_path()
+	res_dir = res_dir.trim_suffix("/")
+	DirAccess.make_dir_recursive_absolute(res_dir)
+	var out_file: String = "%s.%s" % [safe_name, clean_ext]
+	var target_path: String = export_dir.path_join(out_file)
+	var res_target: String = ProjectSettings.globalize_path(target_path).simplify_path()
+	var res_base: String = res_target.get_base_dir().trim_suffix("/")
+	if res_base != res_dir or res_target.get_file() != out_file:
+		return ""
 	var file: FileAccess = FileAccess.open(target_path, FileAccess.WRITE)
 	if file == null:
 		return ""
@@ -766,7 +759,7 @@ func export_text_file(filename: String, ext: String, content: String) -> String:
 	file.close()
 	return target_path
 
-## Exports Markdown text into `md_export_dir` (or explicit path) and returns full saved path.
+## Exports Markdown text into `md_export_dir` and returns full saved path.
 func export_markdown(filename: String, content: String) -> String:
 	return export_text_file(filename, "md", content)
 
@@ -1004,10 +997,19 @@ func _list_json_basenames(dir_path: String) -> Array[String]:
 
 ## Sanitizes a user-provided filename stem to safe filesystem characters.
 func _sanitize_filename(raw_name: String) -> String:
-	var out: String = raw_name.strip_edges()
-	for bad_char: String in ["/", "\\", ":", "*", "?", "\"", "<", ">", "|", ".."]:
+	var out: String = ""
+	for i: int in range(raw_name.length()):
+		if raw_name.unicode_at(i) >= 32 and raw_name.unicode_at(i) != 127:
+			out += raw_name[i]
+	out = out.strip_edges()
+	if out.replace(".", "").strip_edges().is_empty():
+		return ""
+	for bad_char: String in ["/", "\\", ":", "*", "?", "\"", "<", ">", "|"]:
 		out = out.replace(bad_char, "_")
-	return out
+	while out.contains(".."):
+		out = out.replace("..", "_")
+	out = out.strip_edges()
+	return "" if out.replace(".", "").strip_edges().is_empty() else out
 
 ## Validates that `raw_name` is a bare video filename with an allowlisted extension.
 func is_valid_video_filename(raw_name: String) -> bool:
