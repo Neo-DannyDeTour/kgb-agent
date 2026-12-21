@@ -69,35 +69,136 @@ theme_override_colors/font_color = Color(0.607843, 0.639216, 0.690196, 1)
 theme_override_font_sizes/font_size = 12
 text = "Shortcuts: Ctrl+Z Undo | Ctrl+Y / Ctrl+Shift+Z Redo"
 
-[node name="TimelinePanel" type="PanelContainer" parent="RootVBox"]
+[node name="MainSplit" type="HSplitContainer" parent="RootVBox"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
+split_offset = 380
 
-[node name="TimelineVBox" type="VBoxContainer" parent="RootVBox/TimelinePanel"]
+[node name="TimelinePanel" type="PanelContainer" parent="RootVBox/MainSplit"]
+custom_minimum_size = Vector2(300, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.36
+
+[node name="TimelineVBox" type="VBoxContainer" parent="RootVBox/MainSplit/TimelinePanel"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 theme_override_constants/separation = 8
 
-[node name="EmptyHintLabel" type="Label" parent="RootVBox/TimelinePanel/TimelineVBox"]
+[node name="EmptyHintLabel" type="Label" parent="RootVBox/MainSplit/TimelinePanel/TimelineVBox"]
 visible = false
 layout_mode = 2
 theme_override_colors/font_color = Color(0.607843, 0.639216, 0.690196, 1)
 text = "No history snapshots yet. Edits will appear here."
 autowrap_mode = 3
 
-[node name="TimelineScroll" type="ScrollContainer" parent="RootVBox/TimelinePanel/TimelineVBox"]
+[node name="TimelineScroll" type="ScrollContainer" parent="RootVBox/MainSplit/TimelinePanel/TimelineVBox"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
 
-[node name="TimelineList" type="VBoxContainer" parent="RootVBox/TimelinePanel/TimelineVBox/TimelineScroll"]
+[node name="TimelineList" type="VBoxContainer" parent="RootVBox/MainSplit/TimelinePanel/TimelineVBox/TimelineScroll"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 6
 
+[node name="InspectorPanel" type="PanelContainer" parent="RootVBox/MainSplit"]
+custom_minimum_size = Vector2(420, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.64
+
+[node name="InspectorVBox" type="VBoxContainer" parent="RootVBox/MainSplit/InspectorPanel"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="InspectorHeaderRow" type="HBoxContainer" parent="RootVBox/MainSplit/InspectorPanel/InspectorVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="InspectorTitleLabel" type="Label" parent="RootVBox/MainSplit/InspectorPanel/InspectorVBox/InspectorHeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 15
+text = "Diff Inspector"
+
+[node name="CompareLabel" type="Label" parent="RootVBox/MainSplit/InspectorPanel/InspectorVBox/InspectorHeaderRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.607843, 0.639216, 0.690196, 1)
+text = "Compare with:"
+
+[node name="CompareTargetOption" type="OptionButton" parent="RootVBox/MainSplit/InspectorPanel/InspectorVBox/InspectorHeaderRow"]
+custom_minimum_size = Vector2(220, 0)
+layout_mode = 2
+fit_to_longest_item = false
+
+[node name="DiffSummaryLabel" type="Label" parent="RootVBox/MainSplit/InspectorPanel/InspectorVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.607843, 0.639216, 0.690196, 1)
+theme_override_font_sizes/font_size = 12
+text = "Select a snapshot on the left to preview script changes."
+autowrap_mode = 3
+
+[node name="InspectorSplit" type="HSplitContainer" parent="RootVBox/MainSplit/InspectorPanel/InspectorVBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="ChangedBeatsList" type="ItemList" parent="RootVBox/MainSplit/InspectorPanel/InspectorVBox/InspectorSplit"]
+custom_minimum_size = Vector2(210, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.34
+
+[node name="DiffRichText" type="RichTextLabel" parent="RootVBox/MainSplit/InspectorPanel/InspectorVBox/InspectorSplit"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.66
+focus_mode = 2
+bbcode_enabled = true
+selection_enabled = true
+
+[node name="RestoreRow" type="HBoxContainer" parent="RootVBox/MainSplit/InspectorPanel/InspectorVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="RestoreBeatBtn" type="Button" parent="RootVBox/MainSplit/InspectorPanel/InspectorVBox/RestoreRow"]
+layout_mode = 2
+disabled = true
+text = "Restore Beat"
+
+[node name="RestoreChapterBtn" type="Button" parent="RootVBox/MainSplit/InspectorPanel/InspectorVBox/RestoreRow"]
+layout_mode = 2
+disabled = true
+text = "Restore Chapter"
+
+[node name="RestoreScriptBtn" type="Button" parent="RootVBox/MainSplit/InspectorPanel/InspectorVBox/RestoreRow"]
+layout_mode = 2
+disabled = true
+text = "Restore Screenplay"
+
+[node name="RestoreSpacer" type="Control" parent="RootVBox/MainSplit/InspectorPanel/InspectorVBox/RestoreRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="RestoreFullBtn" type="Button" parent="RootVBox/MainSplit/InspectorPanel/InspectorVBox/RestoreRow"]
+layout_mode = 2
+disabled = true
+text = "Restore Full Project"
+
 [node name="ClearConfirmDialog" type="ConfirmationDialog" parent="."]
 initial_position = 2
 size = Vector2i(420, 120)
+
+[node name="FullRestoreConfirmDialog" type="ConfirmationDialog" parent="."]
+initial_position = 2
+size = Vector2i(480, 140)

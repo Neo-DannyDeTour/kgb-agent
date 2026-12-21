@@ -749,7 +749,12 @@ func _on_cell_clear_requested(coord_key: String) -> void:
 	ProjectSchemaCls.prune_orphaned_beat_scripts(_project)
 	_refresh_matrix_cell(coord_key)
 	_save_active_project(false, "Delete beat %s" % _fmt_coord(coord_key))
-
+func _on_cell_lock_toggled(coord_key: String, locked: bool) -> void:
+	var c_var: Variant = _get_active_cells().get(coord_key)
+	if c_var is Dictionary:
+		(c_var as Dictionary)["locked"] = locked
+		_rebuild_matrix_ui()
+		_save_active_project(false, "%s %s" % ["Lock" if locked else "Unlock", _fmt_coord(coord_key)])
 ## Places a dragged Beat Bank card onto `target_coord`, returning any displaced cell to the Bank.
 func _on_bank_card_dropped_on_cell(uid: String, target_coord: String) -> void:
 	var card_idx: int = _find_bank_index(uid)

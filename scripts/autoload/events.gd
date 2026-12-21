@@ -130,6 +130,10 @@ signal active_chapter_changed(project_id: String, chapter_id: String)
 @warning_ignore("unused_signal")
 signal history_changed(project_id: String)
 
+## Emitted before history jumps/restores so editors flush pending dirty edits first.
+@warning_ignore("unused_signal")
+signal flush_pending_edits_requested
+
 ## Emitted when a provider connection test completes (`ollama`, `gemini`, `claude`, etc.).
 @warning_ignore("unused_signal")
 signal provider_test_completed(provider: String, success: bool, message: String)

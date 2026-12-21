@@ -140,7 +140,7 @@ func _exit_tree() -> void:
 		Events.project_structure_changed.disconnect(_on_project_context_changed)
 
 
-## Handles global Ctrl+=/Ctrl+-/Ctrl+0 zoom and Ctrl+Z/Ctrl+Y undo/redo shortcuts.
+## Handles global zoom, Ctrl+Z/Y outside text inputs, and Ctrl+Alt+Z/Y project history undo/redo.
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not (event is InputEventKey):
 		return
@@ -150,10 +150,13 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if _handle_zoom_shortcut(key_event):
 		get_viewport().set_input_as_handled()
 		return
-	var focus_owner: Control = get_viewport().gui_get_focus_owner()
-	if focus_owner is LineEdit or focus_owner is TextEdit or focus_owner is CodeEdit:
-		return
 	if DataStore.active_project_id.is_empty():
+		return
+	var focus_owner: Control = get_viewport().gui_get_focus_owner()
+	var in_text_ctrl: bool = (
+		focus_owner is LineEdit or focus_owner is TextEdit or focus_owner is CodeEdit
+	)
+	if in_text_ctrl and not key_event.alt_pressed:
 		return
 	if key_event.keycode == KEY_Z and not key_event.shift_pressed:
 		DataStore.undo_project()

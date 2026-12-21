@@ -45,10 +45,11 @@ var _catalog_expanded: bool = false
 ## Header label showing human-readable coordinate (`A1 R1C1`).
 var _coord_label: Label = null
 
-## Editable sequence code field (`SEQ.`) and inline validation error label.
+## Editable sequence code field (`SEQ.`), inline error label, and lock checkbox.
 var _seq_label: Label = null
 var _seq_edit: LineEdit = null
 var _seq_error_label: Label = null
+var _lock_check: CheckBox = null
 
 ## Flow container displaying selected KGB beat chips with red remove buttons.
 var _chips_flow: HFlowContainer = null
@@ -110,6 +111,7 @@ func open_for_cell(
 	_seq_edit.text = existing_seq if not existing_seq.is_empty() else suggested_seq
 	_seq_error_label.text = ""
 	_seq_error_label.visible = false
+	_lock_check.button_pressed = _preserved_locked
 	_custom_title_edit.text = str(cell_data.get("custom_title", ""))
 	_notes_edit.text = BeatCardColorsCls.get_cell_synopsis(cell_data)
 	BeatCardColorsCls.populate_color_option(
@@ -419,6 +421,7 @@ static func build_matrix_grid(
 				selected_coord_set.has(key), can_del, entity_map
 			)
 			cell_w.connect(&"edit_requested", Callable(handler, &"_on_cell_edit_requested"))
+			cell_w.connect(&"lock_toggled", Callable(handler, &"_on_cell_lock_toggled"))
 			cell_w.connect(&"clear_requested", Callable(handler, &"_on_cell_clear_requested"))
 			cell_w.connect(&"delete_slot_requested", Callable(handler, &"_on_delete_slot_requested"))
 			cell_w.connect(&"cell_clicked", Callable(handler, &"_on_cell_clicked"))
@@ -881,6 +884,8 @@ func _build_ui() -> void:
 	_seq_edit.text_changed.connect(func(_t: String) -> void: _seq_error_label.visible = false)
 	hdr_row.add_child(_seq_edit)
 
+	_lock_check = CheckBox.new()
+	hdr_row.add_child(_lock_check)
 	_seq_error_label = Label.new()
 	_seq_error_label.visible = false
 	_seq_error_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -950,6 +955,8 @@ func _build_ui() -> void:
 func _apply_localization() -> void:
 	title = Loc.t("edit_cell_title")
 	_seq_label.text = Loc.t("seq_code_lbl")
+	_lock_check.text = Loc.t("lock_seq_chk")
+	_lock_check.tooltip_text = Loc.t("beat_lock_tip")
 	_beat_input.placeholder_text = Loc.t("beat_input_ph")
 	_custom_title_label.text = Loc.t("custom_title_lbl")
 	_custom_title_edit.placeholder_text = Loc.t("custom_title_ph")
@@ -1121,7 +1128,7 @@ func _on_confirmed() -> void:
 		"synopsis": synopsis,
 		"notes": _preserved_notes,
 		"color_tag": color_tag,
-		"locked": _preserved_locked,
+		"locked": _lock_check.button_pressed if _lock_check != null else _preserved_locked,
 		"is_custom": not custom_title.is_empty(),
 		"entity_tags": entity_tags
 	}

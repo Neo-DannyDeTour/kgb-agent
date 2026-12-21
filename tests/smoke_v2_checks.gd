@@ -31,6 +31,7 @@ const SmokeEntityRegChecksCls = preload("res://tests/smoke_entity_registry_check
 const SmokeProppSchemaChecksCls = preload("res://tests/smoke_propp_schema_checks.gd")
 const SmokeIntegrityChecksCls = preload("res://tests/smoke_integrity_checks.gd")
 const SmokeCraftLensChecksCls = preload("res://tests/smoke_craft_lens_checks.gd")
+const SmokeDiffLockChecksCls = preload("res://tests/smoke_diff_lock_checks.gd")
 
 ## Wave 1C reliability checks preload.
 const SmokeReliabilityChecksCls = preload("res://tests/smoke_reliability_checks.gd")
@@ -107,6 +108,7 @@ static func run_all(
 	SmokeReliabilityChecksCls.run_all(root, data_store, check_fn)
 	SmokeScreenplayPerfChecksCls.run_all(root, check_fn)
 	SmokeEntityRegChecksCls.test_entity_registry_and_beat_tags(root, ai_backend, check_fn)
+	SmokeDiffLockChecksCls.run_all(root, data_store, check_fn)
 	SmokeCraftLensChecksCls._test_formalist_lenses_and_antislop(data_store, ai_backend, check_fn)
 	SmokeProppSchemaChecksCls._test_propp_schema_and_prompts_v22(data_store, ai_backend, check_fn)
 	SmokeIntegrityChecksCls._test_seq_lifecycle_v22(root, check_fn)

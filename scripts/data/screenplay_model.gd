@@ -144,16 +144,36 @@ static func allocate_seq_code_for_coord(chapter: Dictionary, target_coord: Strin
 	return _allocate_suffixed_code(prev_num, used_codes)
 
 
-## Reassigns all filled cells in `chapter` to clean `chapter_num * 100 + idx * 10` codes.
+## Reassigns unlocked filled cells in `chapter` sequentially while preserving locked `seq_code`s.
 static func renumber_chapter_seqs(chapter: Dictionary) -> void:
 	var ch_num: int = maxi(1, int(chapter.get("chapter_num", 1)))
 	var cells: Dictionary = _get_chapter_cells(chapter)
 	var sorted_coords: Array[String] = get_sorted_filled_coords(chapter)
-	for idx: int in range(sorted_coords.size()):
-		var cell_var: Variant = cells.get(sorted_coords[idx])
-		if cell_var is Dictionary:
-			var cell: Dictionary = cell_var
-			cell["seq_code"] = format_seq_code(ch_num * 100 + idx * 10)
+	var used_codes: Dictionary = {}
+	for coord: String in sorted_coords:
+		var c_var: Variant = cells.get(coord)
+		if c_var is Dictionary:
+			var c_dict: Dictionary = c_var
+			if bool(c_dict.get("locked", false)):
+				var locked_code: String = str(c_dict.get("seq_code", "")).strip_edges()
+				if not locked_code.is_empty():
+					used_codes[locked_code] = true
+	var next_num: int = ch_num * 100
+	for coord: String in sorted_coords:
+		var cell_var: Variant = cells.get(coord)
+		if not (cell_var is Dictionary):
+			continue
+		var cell: Dictionary = cell_var
+		if bool(cell.get("locked", false)):
+			continue
+		var candidate_num: int = next_num
+		var candidate: String = format_seq_code(candidate_num)
+		while used_codes.has(candidate):
+			candidate_num += 10
+			candidate = format_seq_code(candidate_num)
+		cell["seq_code"] = candidate
+		used_codes[candidate] = true
+		next_num = candidate_num + 10
 
 
 ## Reconciles `chapter` SEQ codes in reading order after cell moves, inserts, or chapter reorders.

@@ -55,6 +55,15 @@ toggle_mode = true
 button_pressed = true
 text = "Preview"
 
+[node name="HistoryUndoBtn" type="Button" parent="RootVBox/TopBar/TopRow"]
+layout_mode = 2
+disabled = true
+text = "History Undo"
+
+[node name="Spacer" type="Control" parent="RootVBox/TopBar/TopRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
 [node name="ExportFountainBtn" type="Button" parent="RootVBox/TopBar/TopRow"]
 layout_mode = 2
 text = "Export .fountain"

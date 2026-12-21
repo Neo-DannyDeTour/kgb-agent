@@ -174,6 +174,7 @@ const MediaStoreHelperCls = preload("res://scripts/data/media_store_helper.gd")
 const StarterProjectLoaderCls = preload("res://scripts/data/starter_project_loader.gd")
 const SecretStoreCls = preload("res://scripts/data/secret_store.gd")
 const AtomicJsonWriterCls = preload("res://scripts/data/atomic_json_writer.gd")
+const ScriptDiffCls = preload("res://scripts/data/script_diff.gd")
 const DATA_DIR: String = "res://data/"
 const SETTINGS_PATH: String = "user://settings.cfg"
 const SESSIONS_DIR: String = "user://sessions"
@@ -400,10 +401,12 @@ func open_starter_project() -> String:
 	set_active_project(sid)
 	return sid
 func get_active_model() -> String:
-	return str({
-		"gemini": gemini_model, "claude": claude_model,
-		"openai": openai_model, "custom": custom_model
-	}.get(provider, ollama_model))
+	match provider:
+		"gemini": return gemini_model
+		"claude": return claude_model
+		"openai": return openai_model
+		"custom": return custom_model
+		_: return ollama_model
 
 ## Returns all 55 beat dictionaries ordered by ID from the in-memory cache.
 func get_all_beats() -> Array[Dictionary]:
@@ -629,16 +632,41 @@ func set_active_project(project_id: String) -> void:
 	Events.project_opened.emit(active_project_id)
 	Events.history_changed.emit(active_project_id)
 
-## Undoes, redoes, jumps to, or clears history snapshots for the active project.
-func undo_project() -> bool:
-	var snap: Dictionary = history.undo() if not active_project_id.is_empty() else {}
+## Undoes, redoes, jumps, or selectively restores history snapshots after flushing dirty edits.
+func undo_project() -> bool: return _step_history("undo")
+func redo_project() -> bool: return _step_history("redo")
+func jump_to_history(index: int) -> bool: return _step_history("jump", index)
+func restore_beat_from_history(snapshot_index: int, chapter_id: String, beat_uid: String) -> bool:
+	if chapter_id.is_empty() or beat_uid.is_empty(): return false
+	return _restore_from_history(snapshot_index, "beat", chapter_id, beat_uid)
+func restore_chapter_from_history(snapshot_index: int, chapter_id: String) -> bool:
+	if chapter_id.is_empty(): return false
+	return _restore_from_history(snapshot_index, "chapter", chapter_id, "")
+func restore_screenplay_from_history(snapshot_index: int) -> bool:
+	return _restore_from_history(snapshot_index, "script", "", "")
+func restore_full_from_history(snapshot_index: int) -> bool:
+	return _restore_from_history(snapshot_index, "full", "", "")
+func _step_history(op: String, index: int = -1) -> bool:
+	if active_project_id.is_empty(): return false
+	Events.flush_pending_edits_requested.emit()
+	var snap: Dictionary = (
+		history.undo() if op == "undo"
+		else (history.redo() if op == "redo" else history.jump_to(index))
+	)
 	return _apply_history_snapshot(snap) if not snap.is_empty() else false
-func redo_project() -> bool:
-	var snap: Dictionary = history.redo() if not active_project_id.is_empty() else {}
-	return _apply_history_snapshot(snap) if not snap.is_empty() else false
-func jump_to_history(index: int) -> bool:
-	var snap: Dictionary = history.jump_to(index) if not active_project_id.is_empty() else {}
-	return _apply_history_snapshot(snap) if not snap.is_empty() else false
+func _restore_from_history(idx: int, mode: String, ch_id: String, beat_uid: String) -> bool:
+	if active_project_id.is_empty(): return false
+	Events.flush_pending_edits_requested.emit()
+	var active: Dictionary = {} if mode == "full" else load_project(active_project_id)
+	var res: Dictionary = ScriptDiffCls.build_restore_result(
+		active, history.get_snapshot_at(idx), idx, mode, ch_id, beat_uid
+	)
+	if res.is_empty(): return false
+	return not save_project(
+		active_project_id, res["project"] as Dictionary, str(res["label"]), "history"
+	).is_empty()
+
+## Clears earlier history entries for the active project while preserving its current state.
 func clear_project_history() -> void:
 	if not active_project_id.is_empty():
 		history.clear_keep_current(load_project(active_project_id))
@@ -1093,6 +1121,7 @@ func _make_unique_project_id(title: String) -> String:
 		_project_seq_counter += 1
 		candidate = "%s_%d_%d" % [slug, ts, _project_seq_counter]
 	return candidate
+## Loads/saves/lists JSON files and sanitizes filename stem.
 func _load_json_dict(path: String) -> Dictionary:
 	var text: String = FileAccess.get_file_as_string(path) if FileAccess.file_exists(path) else ""
 	var parsed: Variant = JSON.parse_string(text) if not text.is_empty() else null
@@ -1103,8 +1132,7 @@ func _write_json_file(path: String, data: Dictionary) -> Error:
 func _list_json_basenames(dir_path: String) -> Array[String]:
 	var names: Array[String] = []
 	var dir: DirAccess = DirAccess.open(dir_path)
-	if dir == null:
-		return names
+	if dir == null: return names
 	dir.list_dir_begin()
 	var entry: String = dir.get_next()
 	while not entry.is_empty():
