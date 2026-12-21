@@ -2,7 +2,7 @@
 class_name ScreenplayTab
 extends MarginContainer
 
-## Tab index for Beat Studio inside [MainController].
+## Tab/source constants, Fountain Tab-cycle identifiers, font zoom bounds, and helper preloads.
 const TAB_BEAT_STUDIO: int = 1
 ## Source identifier passed to [method DataStore.save_project] to prevent self-reload loops.
 const SOURCE_TAB: String = "screenplay"
@@ -34,6 +34,16 @@ const FountainSmartFormatCls = preload("res://scripts/ui/fountain_smart_format.g
 const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
 
 ## Method name on [AIBackend] used to stream a drafted Fountain scene for a beat.
+
+const FONT_SIZE_DEFAULT: int = 14
+const FONT_SIZE_MIN: int = 10
+const FONT_SIZE_MAX: int = 28
+const FONT_SIZE_STEP: int = 2
+const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
+const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
+const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
+const ED_PATH: String = "RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/"
+const PRV_PATH: String = "RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel/PreviewVBox/"
 const METHOD_AI_DRAFT: StringName = &"draft_screenplay_beat"
 const _OL_PATH: String = "RootVBox/MainSplit/OutlinePanel/OutlineVBox/"
 const _ED_PATH: String = "RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/"
@@ -179,6 +189,55 @@ func _stop_all_timers() -> void:
 		if t != null:
 			t.stop()
 
+## Handles centralized InputMap actions dispatched from [MainController].
+func handle_shortcut_action(action_name: StringName) -> bool:
+	var handled: bool = true
+	match action_name:
+		&"save": _handle_save_shortcut()
+		&"find": handled = ShortcutHelperCls.focus_search_field(_search_edit)
+		&"cancel_or_clear":
+			if not ShortcutHelperCls.clear_and_blur_search(_search_edit):
+				if _ai_draft_active: _on_ai_draft_pressed()
+				else: handled = false
+		&"export": _export_script("fountain")
+		&"beat_prev": _step_beat(-1)
+		&"beat_next": _step_beat(1)
+		&"toggle_preview":
+			_preview_toggle_btn.button_pressed = not _preview_toggle_btn.button_pressed
+		&"zoom_in": _set_editor_font_size(_editor_font_size + FONT_SIZE_STEP)
+		&"zoom_out": _set_editor_font_size(_editor_font_size - FONT_SIZE_STEP)
+		&"zoom_reset": _set_editor_font_size(FONT_SIZE_DEFAULT)
+		_: handled = _handle_format_shortcut(action_name)
+	return handled
+
+## Applies direct Fountain toolbar format actions dispatched from [MainController].
+func _handle_format_shortcut(action_name: StringName) -> bool:
+	var handled: bool = true
+	match action_name:
+		&"fmt_scene": _apply_line_format(FMT_SCENE)
+		&"fmt_action": _apply_line_format(FMT_ACTION)
+		&"fmt_character": _apply_line_format(FMT_CHARACTER)
+		&"fmt_paren": _apply_line_format(FMT_PAREN)
+		&"fmt_dialogue": _apply_line_format(FMT_DIALOGUE)
+		&"fmt_transition": _apply_line_format(FMT_TRANSITION)
+		&"fmt_note": _insert_fountain_note()
+		_: handled = false
+	return handled
+
+## Flushes all dirty screenplay fields and clarifies local editor undo vs project history undo.
+func _handle_save_shortcut() -> void:
+	var saved_any: bool = _flush_all_dirty()
+	if _script_edit.has_focus():
+		_set_status(ShortcutHelperCls.format_shortcut(Loc.t("script_saved_editor_hint")), false)
+	elif not saved_any:
+		_set_status(Loc.t("script_saved_clean"), false)
+
+## Updates `_script_edit` font size within `[FONT_SIZE_MIN, FONT_SIZE_MAX]` and reports status.
+func _set_editor_font_size(target_size: int) -> void:
+	_editor_font_size = clampi(target_size, FONT_SIZE_MIN, FONT_SIZE_MAX)
+	_script_edit.add_theme_font_size_override(&"font_size", _editor_font_size)
+	_set_status(Loc.t("script_font_size_fmt") % _editor_font_size, false)
+
 ## Asserts mandatory @onready UI node references are valid.
 func _verify_invariants() -> void:
 	assert(_scope_opt != null and _title_page_btn != null and _renumber_btn != null)
@@ -301,6 +360,26 @@ func _apply_localization() -> void:
 	_rebuild_beat_list(false)
 	_refresh_preview()
 	_diag_panel.apply_localization()
+
+	_script_edit.placeholder_text = ShortcutHelperCls.format_shortcut(Loc.t("script_editor_ph"))
+	_apply_shortcut_tooltips()
+	_populate_scope_options()
+	_rebuild_beat_list(false)
+	_refresh_preview()
+
+
+## Applies localized platform-aware shortcut tooltips to Fountain toolbar and navigation buttons.
+func _apply_shortcut_tooltips() -> void:
+	for pair: Array in [
+		[_fmt_scene_btn, "{mod}+Alt+1"], [_fmt_action_btn, "{mod}+Alt+2"],
+		[_fmt_char_btn, "{mod}+Alt+3"], [_fmt_paren_btn, "{mod}+Alt+4"],
+		[_fmt_dialogue_btn, "{mod}+Alt+5"], [_fmt_trans_btn, "{mod}+Alt+6"],
+		[_fmt_note_btn, "{mod}+Shift+N"], [_preview_toggle_btn, "{mod}+Shift+P"],
+		[_prev_btn, "Alt+Up"], [_next_btn, "Alt+Down"]
+	]:
+		var btn: Button = pair[0]
+		btn.tooltip_text = ShortcutHelperCls.format_shortcut(str(pair[1]))
+
 ## Loads `project_id` from [DataStore] and rebuilds scope options, navigator, and editor state.
 func _reload_project(project_id: String, reset_scope: bool) -> void:
 	_stop_all_timers()
@@ -467,13 +546,15 @@ func _build_kgb_tags_text(beat: Dictionary) -> String:
 		parts.append("Entities: " + "  •  ".join(enames))
 	return "   |   ".join(parts)
 
-## Flushes pending edits and clears dirty flags for the active beat.
-func _flush_all_dirty() -> void:
+## Flushes pending edits across all fields and clears dirty flags; returns true if anything saved.
+func _flush_all_dirty() -> bool:
+	var saved: bool = _commit_credit_bar()
 	if _current_beat.is_empty():
-		return
-	_commit_seq_edit()
-	_commit_title_edit()
-	_commit_script_edit()
+		return saved
+	saved = _commit_seq_edit() or saved
+	saved = _commit_title_edit() or saved
+	saved = _commit_script_edit() or saved
+	return saved
 func _clear_dirty_flags() -> void:
 	_dirty_seq = false
 	_dirty_title = false
@@ -501,7 +582,7 @@ func _commit_cell_field(field_name: String, new_value: String, history_label: St
 ## Commits `seq_code` (with format/duplicate validation and drift notice) or `custom_title`.
 func _commit_seq_edit() -> void:
 	if not _dirty_seq or _loading_ui or _current_beat.is_empty():
-		return
+		return false
 	_dirty_seq = false
 	var ch: Dictionary = _get_chapter_for_beat(_project, _current_beat)
 	var vres: Dictionary = ScreenplayModelCls.validate_seq_code(
@@ -519,24 +600,26 @@ func _commit_seq_edit() -> void:
 	if saved and ScreenplayModelCls.detect_seq_drift(ch):
 		_set_status(Loc.t("seq_drift_notice"), false)
 	_refresh_preview()
-func _commit_title_edit() -> void:
+	return saved
+func _commit_title_edit() -> bool:
 	if not _dirty_title or _loading_ui or _current_beat.is_empty():
-		return
+		return false
 	_dirty_title = false
 	var seq_tag: String = str(_current_beat.get("seq_code", ""))
-	_commit_cell_field(
+	var saved: bool = _commit_cell_field(
 		"custom_title", _title_edit.text.strip_edges(), "Edit beat title (SEQ. %s)" % seq_tag
 	)
 	_refresh_preview()
+	return saved
 
 ## Commits unified screenplay body to both `beat_scripts[skey]` and `cell["notes"]`.
 func _commit_script_edit(custom_label: String = "") -> void:
 	if not _dirty_script or _loading_ui or _current_beat.is_empty():
-		return
+		return false
 	_dirty_script = false
 	var pid: String = DataStore.active_project_id
 	if pid.is_empty():
-		return
+		return false
 	var skey: String = _get_beat_key(_current_beat)
 	var beat_scripts: Dictionary = _ensure_beat_scripts_dict()
 	var old_text: String = _get_script_text_from_dict(beat_scripts, skey)
@@ -837,21 +920,22 @@ func _sync_credit_bar_from_project() -> void:
 	_loading_ui = prev_load
 
 ## Commits inline CreditBar edits to `_project["script"]["title_page"]` when modified.
-func _commit_credit_bar() -> void:
+func _commit_credit_bar() -> bool:
 	var pid: String = DataStore.active_project_id
 	if _loading_ui or pid.is_empty() or _project.is_empty():
-		return
+		return false
 	var tp: Dictionary = _get_title_page_dict(true)
 	var new_credit: String = _credit_edit.text.strip_edges()
 	var new_author: String = _author_edit.text.strip_edges()
 	if str(tp.get("credit", "")) == new_credit and str(tp.get("author", "")) == new_author:
-		return
+		return false
 	tp["credit"] = new_credit
 	tp["author"] = new_author
 	var saved: String = DataStore.save_project(pid, _project, "Edit author credit", SOURCE_TAB)
 	if not saved.is_empty():
 		_set_status("Saved: Edit author credit", false)
 		_refresh_preview()
+	return not saved.is_empty()
 
 ## Opens the SEQ renumber confirmation dialog.
 func _on_renumber_pressed() -> void:

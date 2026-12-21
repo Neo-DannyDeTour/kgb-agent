@@ -5,6 +5,8 @@ extends MarginContainer
 ## Centralized URL and local media launcher preload.
 const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
 
+const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
+
 ## Currently selected beat ID in the 55 Beats Catalog (`1..55`).
 var _selected_beat_id: int = 1
 
@@ -712,3 +714,18 @@ func _on_custom_clip_attached(beat_id: int, _clip_path: String) -> void:
 		_rebuild_clip_selector(clips)
 		if not clips.is_empty():
 			_select_clip_index(0)
+
+
+## Handles centralized desktop shortcuts dispatched from MainController.
+func handle_shortcut_action(action_name: StringName) -> bool:
+	var handled: bool = false
+	if action_name == &"find":
+		if _sub_view_tabs.current_tab != 0:
+			_switch_sub_view(0)
+		ShortcutHelperCls.focus_search_field(_search_edit)
+		handled = true
+	elif action_name == &"cancel_or_clear":
+		handled = ShortcutHelperCls.clear_and_blur_search(_search_edit)
+	elif _sub_view_tabs.current_tab == 1 and _timeline_editor != null:
+		handled = _timeline_editor.handle_shortcut_action(action_name)
+	return handled

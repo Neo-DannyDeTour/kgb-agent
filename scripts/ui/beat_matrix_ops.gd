@@ -5,6 +5,9 @@ extends RefCounted
 ## ScreenplayModel preload for coordinate parsing and filled-cell checks.
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 
+## ProjectSchema preload for allocating unique beat IDs when duplicating cells.
+const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
+
 
 ## Initializes or normalizes `matrix["act_slot_counts"]` (one `int >= 1` per Act).
 static func ensure_act_slot_counts(matrix: Dictionary) -> Array[int]:

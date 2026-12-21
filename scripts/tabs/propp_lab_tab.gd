@@ -10,40 +10,22 @@ const PALETTE_SYMBOLS: Array[String] = [
 	"o", "L", "M", "N", "Q", "Ex", "T", "U", "W", "X", "§", "->"
 ]
 
-## Highlight tint applied to the currently selected segment pair in Split View.
-const HIGHLIGHT_COLOR: Color = Color(0.45, 0.72, 1.0, 1.0)
+const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
 
-## Neutral tint applied to unselected segment buttons in Split View.
+## Highlight and neutral tints for selected/unselected segment pairs in Split View.
+const HIGHLIGHT_COLOR: Color = Color(0.45, 0.72, 1.0, 1.0)
 const NORMAL_COLOR: Color = Color(0.92, 0.94, 0.98, 1.0)
 
-## Ordered sub-view navigation buttons.
+## Sub-view navigation, worked examples, split-view buttons, and parser state.
 var _sub_buttons: Array[Button] = []
-
-## All worked example dictionaries loaded from `propp_data.json`.
 var _all_examples: Array[Dictionary] = []
-
-## Filtered worked example dictionaries matching search and category filters.
 var _examples: Array[Dictionary] = []
-
-## Currently selected worked example index.
 var _active_example_idx: int = 0
-
-## Paired story-side buttons in the current worked example.
 var _story_buttons: Array[Button] = []
-
-## Paired formula-side buttons in the current worked example.
 var _formula_buttons: Array[Button] = []
-
-## Active segment dictionaries for the current worked example.
 var _active_segments: Array[Dictionary] = []
-
-## Parsed formula output dictionary from [ProppFormulaParser.parse].
 var _last_parse_result: Dictionary = {}
-
-## Currently highlighted symbol in the Formula Builder palette.
 var _selected_palette_sym: String = ""
-
-## Map from palette symbol string to its clickable [Button].
 var _palette_buttons: Dictionary = {}
 
 ## Tracks which sub-views (`0..2`) have been populated on demand.
@@ -51,14 +33,8 @@ var _populated_sub_views: Array[bool] = [false, false, false]
 
 ## Sub-view button for Notation & 31 Functions.
 @onready var _notation_sub_btn: Button = $MainVBox/SubNavRow/NotationSubBtn
-
-## Sub-view button for Worked Examples Split View.
 @onready var _examples_sub_btn: Button = $MainVBox/SubNavRow/ExamplesSubBtn
-
-## Sub-view button for How to Write & Formula Builder.
 @onready var _builder_sub_btn: Button = $MainVBox/SubNavRow/BuilderSubBtn
-
-## Sub-view TabContainer switching the three Propp Lab workspaces.
 @onready var _sub_view_tabs: TabContainer = $MainVBox/SubViewTabs
 
 ## Header label for the Quick Start guide panel.
@@ -999,3 +975,35 @@ func _on_language_changed(_lang_code: String) -> void:
 		_build_symbol_palette()
 		_render_subtype_drawer(_selected_palette_sym)
 		_parse_and_render_formula(_formula_edit.text)
+
+	_populate_quickstart()
+	_populate_archetypes_and_notation()
+	_populate_phases()
+	_rebuild_functions_list()
+	_apply_example_filter()
+	_populate_how_to_write_guide()
+	_build_symbol_palette()
+	_render_subtype_drawer(_selected_palette_sym)
+	_parse_and_render_formula(_formula_edit.text)
+
+
+## Handles centralized desktop shortcuts dispatched from MainController.
+func handle_shortcut_action(action_name: StringName) -> bool:
+	var handled: bool = true
+	if action_name == &"find":
+		if _sub_view_tabs.current_tab == 0:
+			ShortcutHelperCls.focus_search_field(_func_search_edit)
+		elif _sub_view_tabs.current_tab == 1:
+			ShortcutHelperCls.focus_search_field(_example_search_edit)
+		else:
+			handled = false
+	elif action_name == &"cancel_or_clear":
+		if _func_search_edit.has_focus():
+			handled = ShortcutHelperCls.clear_and_blur_search(_func_search_edit)
+		elif _example_search_edit.has_focus():
+			handled = ShortcutHelperCls.clear_and_blur_search(_example_search_edit)
+		else:
+			handled = false
+	else:
+		handled = false
+	return handled

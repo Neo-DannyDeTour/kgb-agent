@@ -252,7 +252,7 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.607843, 0.639216, 0.690196, 1)
 theme_override_font_sizes/font_size = 12
-text = "Shift+Click: range | Ctrl+Click: toggle"
+text = ""
 
 [node name="MatrixScroll" type="ScrollContainer" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane"]
 layout_mode = 2

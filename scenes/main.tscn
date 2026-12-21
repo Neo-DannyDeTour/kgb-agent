@@ -234,6 +234,14 @@ text_overrun_behavior = 3
 layout_mode = 2
 text = "Lang: EN"
 
+[node name="ShortcutsBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox"]
+custom_minimum_size = Vector2(28, 0)
+layout_mode = 2
+tooltip_text = "Keyboard Shortcuts"
+text = "?"
+
+[node name="StatusDot" type="Label" parent="RootVBox/TopBar/Margin/HeaderHBox"]
+
 [node name="AiStatusBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox"]
 layout_mode = 2
 mouse_default_cursor_shape = 2

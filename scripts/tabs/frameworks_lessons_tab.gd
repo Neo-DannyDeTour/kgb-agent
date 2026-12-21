@@ -16,39 +16,25 @@ const FRAMEWORK_DEFS: Array[Dictionary] = [
 	{"id": "act_structures", "label": "3, 4 & 5-Act Story Structures"}
 ]
 
-## Maximum Book Boulevard cards rendered per page for smooth 60 FPS scrolling.
+## Book pagination limit, One-Page GDD path, and shortcut helper preload.
 const BOOKS_PER_PAGE: int = 36
-
-## Bundled JSON path for the One-Page GDD reference and vertical slice example.
 const ONE_PAGE_GDD_PATH: String = "res://data/one_page_gdd.json"
 const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
 
-## Ordered sub-view navigation buttons.
+const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
+
+## Sub-view state, cached datasets, and Book Boulevard pagination state.
 var _sub_buttons: Array[Button] = []
-
-## Currently selected framework ID in Story Frameworks sub-view.
 var _selected_framework_id: String = "campbell"
-
-## Ordered craft lesson topics displayed in the Craft sub-view.
 var _craft_topics: Array[Dictionary] = []
-
-## Current active source URL in the Craft sub-view.
 var _active_craft_url: String = ""
-
-## Ordered formalist topics displayed in the Russian Formalists sub-view.
 var _formalist_topics: Array[Dictionary] = []
 var _selected_formalist_lens_id: String = ""
 
 ## Filtered Book Boulevard entry dictionaries.
 var _filtered_books: Array[Dictionary] = []
-
-## Current 0-based page index in Book Boulevard.
 var _book_page_idx: int = 0
-
-## Cached decoded cover textures keyed by `cover_path` to avoid re-reading disk.
 var _cover_cache: Dictionary = {}
-
-## Cached parsed contents of `res://data/one_page_gdd.json`.
 var _one_page_gdd_cache: Dictionary = {}
 
 ## Tracks which sub-views (`0..4`) have been populated on demand.
@@ -984,3 +970,33 @@ func _on_language_changed(_lang_code: String) -> void:
 		_render_books_page()
 	if _populated_sub_views[4]:
 		_render_gdd_view()
+
+## Refreshes localized UI labels, framework names/subtypes, books, and GDD view on language toggle.
+func _on_language_changed(_lang_code: String) -> void:
+	_apply_localization()
+	_populate_frameworks_list()
+	_render_books_page()
+	_render_gdd_view()
+
+## Handles centralized desktop shortcuts dispatched from MainController.
+func handle_shortcut_action(action_name: StringName) -> bool:
+	var handled: bool = true
+	if action_name == &"find":
+		if _sub_view_tabs.current_tab == 0:
+			ShortcutHelperCls.focus_search_field(_framework_search_edit)
+		elif _sub_view_tabs.current_tab == 3:
+			ShortcutHelperCls.focus_search_field(_book_search_edit)
+		else:
+			handled = false
+	elif action_name == &"cancel_or_clear":
+		if _framework_search_edit.has_focus():
+			handled = ShortcutHelperCls.clear_and_blur_search(_framework_search_edit)
+		elif _book_search_edit.has_focus():
+			handled = ShortcutHelperCls.clear_and_blur_search(_book_search_edit)
+		else:
+			handled = false
+	elif action_name == &"export" and _sub_view_tabs.current_tab == 4:
+		_on_gdd_action(true)
+	else:
+		handled = false
+	return handled

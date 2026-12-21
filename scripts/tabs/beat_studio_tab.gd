@@ -144,6 +144,47 @@ func _unhandled_input(event: InputEvent) -> void:
 			_apply_selection_change([])
 			_selection_anchor = ""
 			get_viewport().set_input_as_handled()
+
+
+## Handles centralized InputMap actions dispatched from [MainController].
+func handle_shortcut_action(action_name: StringName) -> bool:
+	var handled: bool = true
+	match action_name:
+		&"save": _on_save_project_pressed()
+		&"export": _on_export_md_pressed()
+		&"new_item":
+			if _active_stage == 0: _on_add_beat_slot_requested(0)
+			else: handled = false
+		&"cancel_or_clear":
+			if AIBackend.is_streaming(): _on_stop_pressed()
+			elif not _selected_coords.is_empty():
+				_clear_selection()
+				_rebuild_matrix_ui()
+			else: handled = false
+		&"delete_item": handled = _handle_matrix_shortcut_op(false)
+		&"duplicate_item": handled = _handle_matrix_shortcut_op(true)
+		_: handled = false
+	return handled
+
+## Executes keyboard delete or duplicate on selected/focused Stage 1 matrix cells.
+func _handle_matrix_shortcut_op(do_dup: bool) -> bool:
+	if _active_stage != 0: return false
+	var coords: Array[String] = _selected_coords.duplicate()
+	if coords.is_empty():
+		var focused: String = BeatMatrixOpsCls.resolve_focused_coord(get_viewport())
+		if not focused.is_empty(): coords.append(focused)
+	if coords.is_empty(): return false
+	var mat: Dictionary = _get_active_matrix()
+	var count: int = (
+		BeatMatrixOpsCls.duplicate_coords(_project, _get_active_chapter(), mat, coords)
+		if do_dup else BeatMatrixOpsCls.clear_or_delete_coords(mat, coords)
+	)
+	if count <= 0: return false
+	_clear_selection()
+	_rebuild_matrix_ui()
+	_save_active_project(false, ("Duplicate %d beat(s)" if do_dup else "Delete %d beat(s)") % count)
+	return true
+
 ## Verifies mandatory scene node references.
 func _verify_invariants() -> void:
 	assert(_chapter_option != null and _undo_btn != null and _redo_btn != null)

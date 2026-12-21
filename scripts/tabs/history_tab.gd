@@ -43,6 +43,9 @@ var _selected_beat_diff: Dictionary = {}
 
 const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
 
+## Shortcut helper preload for dynamic platform modifier labels.
+const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
+
 ## Tab title label in the top toolbar.
 @onready var _title_label: Label = $RootVBox/ToolbarPanel/ToolbarVBox/ToolbarRow/TitleLabel
 
@@ -196,10 +199,12 @@ func _verify_invariants() -> void:
 ## Applies localized EN/RU labels across toolbar, inspector, and confirmation dialogs.
 func _apply_localization() -> void:
 	_title_label.text = Loc.t("history_hdr")
-	_undo_btn.text = "%s (Ctrl+Z)" % Loc.t("undo_btn")
-	_redo_btn.text = "%s (Ctrl+Y / Ctrl+Shift+Z)" % Loc.t("redo_btn")
+	_undo_btn.text = "%s (%s)" % [Loc.t("undo_btn"), ShortcutHelperCls.mod_combo("Z")]
+	_redo_btn.text = "%s (%s / %s)" % [
+		Loc.t("redo_btn"), ShortcutHelperCls.mod_combo("Y"), ShortcutHelperCls.mod_combo("Shift+Z")
+	]
 	_clear_btn.text = Loc.t("history_clear_btn")
-	_shortcut_hint_label.text = Loc.t("history_shortcut_hint")
+	_shortcut_hint_label.text = ShortcutHelperCls.format_shortcut(Loc.t("history_shortcut_hint"))
 	_empty_hint_label.text = Loc.t("history_empty_hint")
 	_inspector_title_label.text = Loc.t("history_inspector_hdr")
 	_compare_label.text = Loc.t("history_compare_lbl")

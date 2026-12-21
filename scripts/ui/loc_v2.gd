@@ -117,6 +117,8 @@ const STRINGS_V2: Dictionary = {
 		+ "In text: Ctrl+Alt+Z / Ctrl+Alt+Y Project Undo/Redo",
 		"ru": "Клавиши: Ctrl+Z Отмена | Ctrl+Y / Ctrl+Shift+Z Повтор | "
 		+ "В тексте: Ctrl+Alt+Z / Ctrl+Alt+Y история проекта"
+		"en": "Shortcuts: {mod}+Z Undo | {mod}+Y / {mod}+Shift+Z Redo",
+		"ru": "Клавиши: {mod}+Z Отмена | {mod}+Y / {mod}+Shift+Z Повтор"
 	},
 	"history_confirm_clear": {
 		"en": "Clear all earlier history snapshots and keep only current state?",
@@ -209,8 +211,8 @@ const STRINGS_V2: Dictionary = {
 		"ru": "Удалить пустую ячейку"
 	},
 	"multi_select_hint": {
-		"en": "Shift+Click: range | Ctrl+Click: toggle",
-		"ru": "Shift+Клик: диапазон | Ctrl+Клик: выбор"
+		"en": "Shift+Click: range | {mod}+Click: toggle",
+		"ru": "Shift+Клик: диапазон | {mod}+Клик: выбор"
 	},
 	"script_credit_lbl": {"en": "Credit:", "ru": "Авторство:"},
 	"script_author_lbl": {"en": "Author:", "ru": "Автор:"},
@@ -814,5 +816,173 @@ const STRINGS_V2: Dictionary = {
 	"pacing_empty_hint": {
 		"en": "Place beats in the matrix to see beat frequency bars.",
 		"ru": "Добавьте биты в матрицу, чтобы увидеть распределение."
+	},
+	"script_editor_ph": {
+		"en": "Write Fountain screenplay here... (Tab / Shift+Tab cycles format, {mod}+S saves)",
+		"ru": "Пишите сценарий Fountain... (Tab / Shift+Tab меняет формат, {mod}+S сохраняет)"
+	},
+	"script_saved_editor_hint": {
+		"en": "Saved. {mod}+Z undoes local text edits here; leave editor for project undo.",
+		"ru": "Сохранено. {mod}+Z отменяет текст в поле; вне поля — отмена истории проекта."
+	},
+	"script_saved_clean": {
+		"en": "All changes saved.",
+		"ru": "Все изменения сохранены."
+	},
+	"script_font_size_fmt": {
+		"en": "Editor font size: %dpx",
+		"ru": "Размер шрифта редактора: %dpx"
+	},
+	"settings_saved_msg": {
+		"en": "Settings saved.",
+		"ru": "Настройки сохранены."
+	},
+	"shortcuts_btn": {
+		"en": "?",
+		"ru": "?"
+	},
+	"shortcuts_btn_tip": {
+		"en": "Keyboard Shortcuts (F1 / {mod}+/)",
+		"ru": "Горячие клавиши (F1 / {mod}+/)"
+	},
+	"shortcuts_dialog_title": {
+		"en": "Keyboard Shortcuts",
+		"ru": "Горячие клавиши"
+	},
+	"shortcuts_grp_global": {
+		"en": "Global Workspace",
+		"ru": "Общие команды"
+	},
+	"shortcuts_grp_screenplay": {
+		"en": "Screenplay Editor",
+		"ru": "Редактор сценария"
+	},
+	"shortcuts_grp_beat_studio": {
+		"en": "Beat Studio",
+		"ru": "Студия битов"
+	},
+	"shortcuts_grp_ref_board": {
+		"en": "Reference Board & Timeline",
+		"ru": "Доска референсов и таймлайн"
+	},
+	"sc_save": {
+		"en": "Save pending changes in active tab",
+		"ru": "Сохранить изменения на активной вкладке"
+	},
+	"sc_find": {
+		"en": "Focus search bar in active tab",
+		"ru": "Перейти в строку поиска вкладки"
+	},
+	"sc_undo": {
+		"en": "Undo project change (outside text fields)",
+		"ru": "Отменить изменение проекта (вне текстовых полей)"
+	},
+	"sc_redo": {
+		"en": "Redo project change (outside text fields)",
+		"ru": "Повторить изменение проекта (вне текстовых полей)"
+	},
+	"sc_new_item": {
+		"en": "Create new item in active tab",
+		"ru": "Создать новый элемент на вкладке"
+	},
+	"sc_export": {
+		"en": "Export from active tab",
+		"ru": "Экспорт с активной вкладки"
+	},
+	"sc_switch_tabs": {
+		"en": "Jump directly to workspace tab 1-9",
+		"ru": "Переключиться на вкладку 1-9"
+	},
+	"sc_cycle_tabs": {
+		"en": "Switch to next / previous workspace tab",
+		"ru": "Следующая / предыдущая вкладка"
+	},
+	"sc_cancel_clear": {
+		"en": "Clear & exit search, clear selection, or stop AI",
+		"ru": "Очистить поиск, снять выделение или остановить ИИ"
+	},
+	"sc_help": {
+		"en": "Open keyboard shortcuts reference",
+		"ru": "Открыть справочник горячих клавиш"
+	},
+	"sc_fountain_cycle": {
+		"en": "Cycle Fountain line format forward / backward",
+		"ru": "Переключить формат строки Fountain вперёд / назад"
+	},
+	"sc_fmt_scene": {
+		"en": "Format line as Scene Heading (INT./EXT.)",
+		"ru": "Формат строки: Заголовок сцены (INT./EXT.)"
+	},
+	"sc_fmt_action": {
+		"en": "Format line as Action",
+		"ru": "Формат строки: Действие"
+	},
+	"sc_fmt_character": {
+		"en": "Format line as Character cue",
+		"ru": "Формат строки: Персонаж"
+	},
+	"sc_fmt_paren": {
+		"en": "Format line as Parenthetical",
+		"ru": "Формат строки: Ремарка"
+	},
+	"sc_fmt_dialogue": {
+		"en": "Format line as Dialogue",
+		"ru": "Формат строки: Диалог"
+	},
+	"sc_fmt_transition": {
+		"en": "Format line as Transition",
+		"ru": "Формат строки: Переход"
+	},
+	"sc_fmt_note": {
+		"en": "Insert inline [[Note]] marker",
+		"ru": "Вставить заметку [[Note]]"
+	},
+	"sc_beat_nav": {
+		"en": "Navigate to previous / next beat",
+		"ru": "Перейти к предыдущему / следующему биту"
+	},
+	"sc_toggle_preview": {
+		"en": "Show / hide live Fountain preview pane",
+		"ru": "Показать / скрыть панель предпросмотра"
+	},
+	"sc_editor_zoom": {
+		"en": "Increase / decrease / reset editor font size",
+		"ru": "Увеличить / уменьшить / сбросить шрифт редактора"
+	},
+	"sc_range_select": {
+		"en": "Select range of beat cells",
+		"ru": "Выделить диапазон ячеек битов"
+	},
+	"sc_toggle_select": {
+		"en": "Toggle individual beat cell selection",
+		"ru": "Переключить выделение ячейки бита"
+	},
+	"sc_duplicate_cell": {
+		"en": "Duplicate selected or focused beat cell",
+		"ru": "Дублировать выделенную ячейку бита"
+	},
+	"sc_delete_cell": {
+		"en": "Clear or delete selected beat cell",
+		"ru": "Очистить или удалить выделенную ячейку"
+	},
+	"sc_clear_sel_stop_ai": {
+		"en": "Stop active AI stream or clear cell selection",
+		"ru": "Остановить генерацию ИИ или снять выделение"
+	},
+	"sc_canvas_zoom": {
+		"en": "Zoom in / zoom out / reset zoom to 100%",
+		"ru": "Увеличить / уменьшить / сбросить масштаб до 100%"
+	},
+	"sc_duplicate_card": {
+		"en": "Duplicate focused reference image card",
+		"ru": "Дублировать выбранную карточку референса"
+	},
+	"sc_delete_card": {
+		"en": "Delete focused reference image card",
+		"ru": "Удалить выбранную карточку референса"
+	},
+	"sc_pan_canvas": {
+		"en": "Pan reference canvas",
+		"ru": "Перемещать холст референсов"
 	}
 }

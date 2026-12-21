@@ -2,10 +2,8 @@
 class_name AISettingsTab
 extends MarginContainer
 
-## Preloaded Anthropic Claude client script for preset model definitions.
+## Preloaded cloud clients, Ollama install command, status colors, and tab/path constants.
 const ClaudeClientCls = preload("res://scripts/ai/claude_client.gd")
-
-## Preloaded OpenAI-compatible client script for model and URL presets.
 const OpenAIClientCls = preload("res://scripts/ai/openai_client.gd")
 
 ## Preloaded API key environment-variable helper.
@@ -27,11 +25,7 @@ const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
 
 ## Color used for successful connection or installed status readouts.
 const COLOR_OK: Color = Color(0.45, 0.88, 0.58, 1.0)
-
-## Color used for error or offline status readouts.
 const COLOR_ERR: Color = Color(0.95, 0.55, 0.45, 1.0)
-
-## Tab indices inside `_cloud_tabs`.
 const CLOUD_TAB_GEMINI: int = 0
 const CLOUD_TAB_CLAUDE: int = 1
 const CLOUD_TAB_OPENAI: int = 2
@@ -1164,3 +1158,40 @@ func _on_editor_font_size_changed(value: float) -> void:
 ## Keeps GeneralPanel controls synced when UI scale changes via keyboard shortcuts.
 func _on_ui_scale_changed(_scale_factor: float) -> void:
 	_sync_display_scale_ui()
+
+## Handles centralized desktop shortcuts dispatched from MainController.
+func handle_shortcut_action(action_name: StringName) -> bool:
+	if action_name != &"save":
+		return false
+	var dir_val: String = _export_dir_edit.text.strip_edges()
+	if not dir_val.is_empty():
+		DataStore.md_export_dir = dir_val
+	DataStore.gemini_api_key = _api_key_edit.text.strip_edges()
+	var gem_model: String = _custom_model_edit.text.strip_edges()
+	if not gem_model.is_empty():
+		DataStore.gemini_model = gem_model
+	for pid: String in ["claude", "openai", "custom"]:
+		if not _cloud_ui.has(pid):
+			continue
+		var refs: Dictionary = _cloud_ui[pid]
+		var key_v: String = (refs["key_edit"] as LineEdit).text.strip_edges()
+		var mod_v: String = (refs["model_edit"] as LineEdit).text.strip_edges()
+		if pid == "claude":
+			DataStore.claude_api_key = key_v
+			if not mod_v.is_empty():
+				DataStore.claude_model = mod_v
+		elif pid == "openai":
+			DataStore.openai_api_key = key_v
+			if not mod_v.is_empty():
+				DataStore.openai_model = mod_v
+		elif pid == "custom":
+			DataStore.custom_api_key = key_v
+			if not mod_v.is_empty():
+				DataStore.custom_model = mod_v
+			DataStore.custom_base_url = (refs["url_edit"] as LineEdit).text.strip_edges()
+	DataStore.save_settings()
+	_sync_provider_ui()
+	_has_custom_test_status = true
+	_test_status_label.text = Loc.t("settings_saved_msg")
+	_test_status_label.modulate = COLOR_OK
+	return true

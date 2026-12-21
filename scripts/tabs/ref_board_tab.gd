@@ -3,16 +3,10 @@
 class_name RefBoardTab
 extends MarginContainer
 
-## Schema helper preload for chapter lookups and default ref-board dictionaries.
+## Preloaded schema, theme, image card, and canvas helpers.
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
-
-## Theme helper preload for flat dark StyleBoxes and status accents.
 const ThemeBuilderCls = preload("res://scripts/ui/theme_builder.gd")
-
-## Reference image card class preload.
 const RefImageCardCls = preload("res://scripts/ui/ref_image_card.gd")
-
-## Reference pan/zoom canvas class preload.
 const RefCanvasCls = preload("res://scripts/ui/ref_canvas.gd")
 
 ## Centralized URL and local media launcher preload.
@@ -28,32 +22,16 @@ const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
 
 ## Horizontal stride between chapter frames in All-Chapters Mega-Board mode.
 const MEGA_FRAME_STRIDE: float = 1400.0
-
-## Width of each chapter frame in All-Chapters Mega-Board mode.
 const MEGA_FRAME_WIDTH: float = 1300.0
-
-## Minimum height of each chapter frame in All-Chapters Mega-Board mode.
 const MEGA_FRAME_MIN_HEIGHT: float = 900.0
-
-## Top label bar height inside each Mega-Board chapter frame.
 const MEGA_HEADER_H: float = 40.0
-
-## Inner padding between a Mega-Board frame border and its child cards.
 const MEGA_PAD: float = 24.0
 
-## Supported image file extensions for canvas import and drag-drop.
+## Supported media extensions and sidebar badge colors.
 const IMAGE_EXTS: Array[String] = ["png", "jpg", "jpeg", "webp", "bmp", "svg"]
-
-## Supported video file extensions for sidebar import and drag-drop.
 const VIDEO_EXTS: Array[String] = ["mp4", "mkv", "webm", "mov", "avi"]
-
-## Supported audio file extensions for sidebar import and drag-drop.
 const AUDIO_EXTS: Array[String] = ["wav", "mp3", "ogg", "flac", "m4a"]
-
-## Badge color for `[VID]` media reference rows.
 const BADGE_VID_BG: Color = Color(0.145098, 0.388235, 0.921569, 1.0)
-
-## Badge color for `[AUD]` media reference rows.
 const BADGE_AUD_BG: Color = Color(0.486275, 0.227451, 0.929412, 1.0)
 
 ## Debounce interval in seconds for coalescing pan/zoom view persistence.
@@ -61,21 +39,13 @@ const VIEW_SAVE_DEBOUNCE_SEC: float = 0.4
 
 ## Currently loaded normalized V2 game project dictionary.
 var _project: Dictionary = {}
-
-## True when viewing all chapters side-by-side on the Mega-Board.
 var _all_chapters_mode: bool = false
-
-## Active media list filter (`"all"`, `"video"`, or `"audio"`).
 var _media_filter: String = "all"
-
-## Counter preventing ID collisions when adding multiple items within one second.
 var _uid_counter: int = 0
-
-## Guards programmatic OptionButton updates from re-triggering save handlers.
 var _suppress_ui_events: bool = false
-
-## Cached chapter ID -> world offset mapping in Mega-Board mode.
 var _mega_offsets: Dictionary = {}
+var _focused_card_ch_id: String = ""
+var _focused_card_id: String = ""
 
 ## Cached chapter ID -> frame PanelContainer mapping in Mega-Board mode.
 var _mega_frames: Dictionary = {}
@@ -204,6 +174,80 @@ func _exit_tree() -> void:
 	var win: Window = get_window()
 	if win != null and win.files_dropped.is_connected(_on_files_dropped):
 		win.files_dropped.disconnect(_on_files_dropped)
+
+
+## Handles centralized InputMap actions dispatched from [MainController].
+func handle_shortcut_action(action_name: StringName) -> bool:
+	if _project.is_empty():
+		return false
+	var handled: bool = true
+	match action_name:
+		&"save": _handle_save_shortcut()
+		&"new_item": _image_dialog.popup_centered()
+		&"zoom_in": _canvas.zoom_in()
+		&"zoom_out": _canvas.zoom_out()
+		&"zoom_reset": _canvas.reset_zoom()
+		&"delete_item": handled = _delete_focused_card()
+		&"duplicate_item": handled = _duplicate_focused_card()
+		&"cancel_or_clear":
+			if not _focused_card_id.is_empty():
+				_focused_card_ch_id = ""
+				_focused_card_id = ""
+			else:
+				handled = false
+		_: handled = false
+	return handled
+
+
+## Commits any focused media note edit and persists the active project.
+func _handle_save_shortcut() -> void:
+	var focus_owner: Control = get_viewport().gui_get_focus_owner()
+	if focus_owner is LineEdit and _media_list.is_ancestor_of(focus_owner):
+		var edit: LineEdit = focus_owner
+		edit.text_submitted.emit(edit.text)
+	_save_project("")
+
+
+## Deletes the currently focused [RefImageCard] if one is active.
+func _delete_focused_card() -> bool:
+	if _focused_card_id.is_empty() or _focused_card_ch_id.is_empty():
+		return false
+	var ch_id: String = _focused_card_ch_id
+	var c_id: String = _focused_card_id
+	_focused_card_ch_id = ""
+	_focused_card_id = ""
+	_on_card_deleted(ch_id, c_id)
+	return true
+
+
+## Duplicates the currently focused [RefImageCard] with a slight position offset.
+func _duplicate_focused_card() -> bool:
+	if _focused_card_id.is_empty() or _focused_card_ch_id.is_empty():
+		return false
+	var ch: Dictionary = _find_chapter(_focused_card_ch_id)
+	if ch.is_empty():
+		return false
+	var rb: Dictionary = _get_ref_board(ch)
+	var imgs_var: Variant = rb.get("images")
+	if not (imgs_var is Array):
+		return false
+	var imgs: Array = imgs_var
+	for item_var: Variant in imgs:
+		if not (item_var is Dictionary):
+			continue
+		var d: Dictionary = item_var
+		if str(d.get("id", "")) == _focused_card_id:
+			var dup: Dictionary = d.duplicate(true)
+			var new_id: String = _next_uid("img")
+			dup["id"] = new_id
+			dup["x"] = float(d.get("x", 0.0)) + 24.0
+			dup["y"] = float(d.get("y", 0.0)) + 24.0
+			imgs.append(dup)
+			_focused_card_id = new_id
+			_save_project("Ref Board: Duplicate Card")
+			_rebuild_canvas(false)
+			return true
+	return false
 
 
 ## Verifies mandatory `@onready` node references.
@@ -956,8 +1000,17 @@ func _on_card_changed(ch_id: String, card_id: String, pos: Vector2, sz: Vector2)
 			return
 
 
+## Records the most recently focused reference image card for keyboard actions.
+func _on_card_focused(card_id: String, ch_id: String) -> void:
+	_focused_card_ch_id = ch_id
+	_focused_card_id = card_id
+
+
 ## Deletes a reference image card from its owning chapter and saves.
 func _on_card_deleted(ch_id: String, card_id: String) -> void:
+	if _focused_card_ch_id == ch_id and _focused_card_id == card_id:
+		_focused_card_ch_id = ""
+		_focused_card_id = ""
 	var ch: Dictionary = _find_chapter(ch_id)
 	if ch.is_empty():
 		return

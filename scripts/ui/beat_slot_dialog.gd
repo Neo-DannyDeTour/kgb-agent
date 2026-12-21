@@ -21,6 +21,8 @@ const EntityTagPickerCls = preload("res://scripts/ui/entity_tag_picker.gd")
 ## Shared immutable StyleBoxFlat for Stage 1 Act header panels.
 static var _act_header_box: StyleBoxFlat = null
 
+const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
+
 ## Coordinate key currently open for editing (`a{act}_r{row}_c{col}`).
 var _coord_key: String = ""
 
@@ -596,6 +598,8 @@ static func apply_studio_localization(root: Node, ch_name_edit: LineEdit) -> voi
 			str(opt.get_item_metadata(opt.selected)) if opt.selected >= 0 else ""
 		)
 		BeatCardColorsCls.populate_color_option(opt, true, prev_tag)
+
+		hint_node.set(&"text", ShortcutHelperCls.format_shortcut(Loc.t("multi_select_hint")))
 
 
 ## Populates the 14 Backtracking Modifiers checkboxes for Beat #31 and returns references.

@@ -2,26 +2,14 @@
 class_name BeatTimelineEditor
 extends VBoxContainer
 
-## Primary accent color for selected timeline markers.
+## Timeline colors, canvas padding, zoom bounds, inspector path prefix, and UI feedback helper.
 const COLOR_ACCENT: Color = Color(0.302, 0.545, 1.0, 1.0)
-
-## Standard marker color on the timeline bar.
 const COLOR_MARKER: Color = Color(0.55, 0.72, 0.92, 0.85)
-
-## Playhead cursor color on the timeline bar.
 const COLOR_PLAYHEAD: Color = Color(0.95, 0.35, 0.35, 1.0)
-
-## Horizontal padding inside the timeline drawing canvas.
 const TRACK_PAD_X: float = 14.0
-
-## Minimum and maximum timeline zoom multipliers.
 const MIN_ZOOM: float = 1.0
 const MAX_ZOOM: float = 40.0
-
-## Base node path prefix for the right-hand entry inspector controls.
 const INSPECTOR_PATH: String = "MainSplit/RightEditorPane/InspectorPanel/InspectorVBox/"
-
-## Transient visual feedback helper for flashing the Save button.
 const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
 const TextEditFocusHelperCls = preload("res://scripts/ui/text_edit_focus_helper.gd")
 
@@ -1075,3 +1063,25 @@ func _on_language_changed(_lang_code: String) -> void:
 	_refresh_entries_list()
 	_refresh_analytics()
 	_sync_inspector_from_selected()
+
+
+## Handles centralized desktop shortcuts dispatched from BeatsLibraryTab.
+func handle_shortcut_action(action_name: StringName) -> bool:
+	var handled: bool = true
+	var track_w: float = maxf(_timeline_canvas.size.x - TRACK_PAD_X * 2.0, 10.0)
+	var mid_x: float = _timeline_canvas.size.x * 0.5
+	if action_name == &"save":
+		_on_save_pressed()
+	elif action_name == &"new_item":
+		_on_add_at_playhead_pressed()
+	elif action_name == &"export":
+		_on_export_md_pressed()
+	elif action_name == &"zoom_in":
+		_apply_zoom_at_x(_zoom_level * 1.25, mid_x, track_w, _get_timeline_duration_sec())
+	elif action_name == &"zoom_out":
+		_apply_zoom_at_x(_zoom_level / 1.25, mid_x, track_w, _get_timeline_duration_sec())
+	elif action_name == &"zoom_reset":
+		_on_reset_zoom_pressed()
+	else:
+		handled = false
+	return handled

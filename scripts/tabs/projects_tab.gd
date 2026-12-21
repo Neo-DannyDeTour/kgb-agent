@@ -24,6 +24,8 @@ const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
 ## Shared focus lifecycle helper preload for modals and project list rebuilds.
 const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
 
+const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
+
 ## Project ID queued for deletion confirmation.
 var _pending_delete_id: String = ""
 
@@ -478,3 +480,31 @@ func _on_projects_changed(_project_id: String) -> void:
 func _on_language_changed(_lang_code: String) -> void:
 	_apply_localization()
 	_refresh_projects_list()
+
+
+## Handles centralized desktop shortcuts dispatched from MainController.
+func handle_shortcut_action(action_name: StringName) -> bool:
+	var handled: bool = true
+	if action_name == &"find":
+		ShortcutHelperCls.focus_search_field(_search_edit)
+	elif action_name == &"cancel_or_clear":
+		handled = ShortcutHelperCls.clear_and_blur_search(_search_edit)
+	elif action_name == &"new_item":
+		_title_edit.grab_focus()
+		_title_edit.select_all()
+	elif action_name == &"save":
+		if not _title_edit.text.strip_edges().is_empty():
+			_on_create_open_pressed()
+		elif not DataStore.active_project_id.is_empty():
+			var proj: Dictionary = DataStore.load_project(DataStore.active_project_id)
+			if not proj.is_empty():
+				DataStore.save_project(proj)
+				_status_label.text = Loc.t("status_saved_project")
+	elif action_name == &"export":
+		if not DataStore.active_project_id.is_empty():
+			_on_export_gdd_pressed(DataStore.active_project_id)
+		else:
+			handled = false
+	else:
+		handled = false
+	return handled
