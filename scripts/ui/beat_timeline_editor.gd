@@ -23,6 +23,7 @@ const INSPECTOR_PATH: String = "MainSplit/RightEditorPane/InspectorPanel/Inspect
 
 ## Transient visual feedback helper for flashing the Save button.
 const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
+const TextEditFocusHelperCls = preload("res://scripts/ui/text_edit_focus_helper.gd")
 
 ## Centralized URL and local media launcher preload.
 const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
@@ -205,6 +206,7 @@ func _ready() -> void:
 	_add_tag_btn.pressed.connect(_on_add_tag_pressed)
 	_clear_tags_btn.pressed.connect(_on_clear_tags_pressed)
 	_notes_edit.text_changed.connect(_on_notes_changed)
+	TextEditFocusHelperCls.install_tab_traversal(_notes_edit)
 	_new_dialog.confirmed.connect(_on_new_dialog_confirmed)
 
 	_timeline_canvas.draw.connect(_on_timeline_draw)

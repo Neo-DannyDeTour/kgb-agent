@@ -249,7 +249,7 @@ text = "AI Draft Scene"
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
-placeholder_text = "Write Fountain screenplay here... (Tab cycles element format, Ctrl+S saves)"
+placeholder_text = "Write Fountain screenplay here... (Tab cycles format, Ctrl+S saves, Esc or Ctrl+Tab exits)"
 wrap_mode = 1
 
 [node name="StatusRow" type="HBoxContainer" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox"]
