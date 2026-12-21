@@ -362,7 +362,10 @@ class PromptBuilder:
 			var seq_code: String = str(row.get("seq_code", "")).strip_edges()
 			var seq_prefix: String = "[SEQ. %s] " % seq_code if not seq_code.is_empty() else ""
 			var row_line: String = "%d. %s%s" % [idx + 1, seq_prefix, body_str]
-			var notes: String = str(row.get("notes", "")).strip_edges()
+			var notes: String = (
+				str(row.get("synopsis", "")).strip_edges()
+				if row.has("synopsis") else str(row.get("notes", "")).strip_edges()
+			)
 			if not notes.is_empty():
 				row_line += " | Designer Note: %s" % notes
 			lines.append(row_line)

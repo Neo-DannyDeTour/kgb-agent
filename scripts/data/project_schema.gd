@@ -465,7 +465,10 @@ static func _append_chapter_gdd_lines(
 		var line_s: String = "- **[%sA%d R%dC%d]** %s" % [
 			seq_tag, pos.x + 1, pos.y + 1, pos.z + 1, beat_txt
 		]
-		var notes: String = str(cell.get("notes", "")).strip_edges()
+		var notes: String = (
+			str(cell.get("synopsis", "")).strip_edges()
+			if cell.has("synopsis") else str(cell.get("notes", "")).strip_edges()
+		)
 		if not notes.is_empty():
 			line_s += " — %s" % notes
 		lines.append(line_s)
@@ -496,7 +499,7 @@ static func _unify_beat_notes_and_scripts(project: Dictionary) -> void:
 		_unify_chapter_beats(ch_var, beat_scripts)
 
 
-## Unifies notes and screenplay text for all filled cells within one chapter.
+## Migrates legacy `notes` into decoupled `synopsis` & `beat_scripts` without overwriting either.
 static func _unify_chapter_beats(ch: Dictionary, beat_scripts: Dictionary) -> void:
 	var ch_id: String = str(ch.get("id", ""))
 	var mat_var: Variant = ch.get("matrix")
@@ -516,25 +519,14 @@ static func _unify_chapter_beats(ch: Dictionary, beat_scripts: Dictionary) -> vo
 		if beat_uid.is_empty():
 			continue
 		var skey: String = make_script_key(ch_id, beat_uid)
+		var had_synopsis: bool = cell.has("synopsis")
 		var notes_raw: String = str(cell.get("notes", ""))
 		var notes_trim: String = notes_raw.strip_edges()
-		var body_raw: String = _extract_script_raw(beat_scripts, skey)
-		var body_trim: String = body_raw.strip_edges()
-		if notes_trim.is_empty() and body_trim.is_empty():
-			continue
-		if notes_trim.is_empty():
-			cell["notes"] = body_raw
-		elif body_trim.is_empty():
-			beat_scripts[skey] = notes_raw
-		elif notes_trim != body_trim:
-			if body_trim.contains(notes_trim):
-				cell["notes"] = body_raw
-			elif notes_trim.contains(body_trim):
+		var body_trim: String = _extract_script_raw(beat_scripts, skey).strip_edges()
+		if not had_synopsis:
+			cell["synopsis"] = notes_raw
+			if body_trim.is_empty() and not notes_trim.is_empty():
 				beat_scripts[skey] = notes_raw
-			else:
-				var merged: String = notes_trim + "\n\n" + body_trim
-				cell["notes"] = merged
-				beat_scripts[skey] = merged
 
 
 ## Returns raw script text string for `key` (supports String or Dict entries).

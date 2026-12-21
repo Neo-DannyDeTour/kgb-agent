@@ -358,6 +358,8 @@ func _beat_matches_query(beat: Dictionary, beat_scripts: Dictionary, query: Stri
 	var heading: String = _format_outline_item(beat).to_lower()
 	if heading.contains(query):
 		return true
+	if str(beat.get("synopsis", "")).to_lower().contains(query):
+		return true
 	if str(beat.get("notes", "")).to_lower().contains(query):
 		return true
 	var body: String = _get_script_text_from_dict(beat_scripts, _get_beat_key(beat))
@@ -390,8 +392,6 @@ func _load_beat_into_editor(beat: Dictionary) -> void:
 	_tags_badge.text = _build_kgb_tags_text(beat)
 	var skey: String = _get_beat_key(beat)
 	var body: String = _get_script_text_from_dict(_get_beat_scripts_dict(), skey)
-	if body.strip_edges().is_empty():
-		body = str(beat.get("notes", ""))
 	_script_edit.text = body
 	_loading_ui = false
 	_refresh_preview()
@@ -465,7 +465,7 @@ func _commit_title_edit() -> void:
 	)
 	_refresh_preview()
 
-## Commits unified screenplay body to both `beat_scripts[skey]` and `cell["notes"]`.
+## Commits screenplay body to `beat_scripts[skey]` without overwriting card synopsis.
 func _commit_script_edit() -> void:
 	if not _dirty_script or _loading_ui or _current_beat.is_empty():
 		return
@@ -476,15 +476,10 @@ func _commit_script_edit() -> void:
 	var skey: String = _get_beat_key(_current_beat)
 	var beat_scripts: Dictionary = _ensure_beat_scripts_dict()
 	var old_text: String = _get_script_text_from_dict(beat_scripts, skey)
-	var cell: Dictionary = _get_cell_in_project(_project, _current_beat)
-	var old_notes: String = str(cell.get("notes", "")) if not cell.is_empty() else ""
 	var new_text: String = _script_edit.text
-	if old_text == new_text and (cell.is_empty() or old_notes == new_text):
+	if old_text == new_text:
 		return
 	beat_scripts[skey] = new_text
-	if not cell.is_empty():
-		cell["notes"] = new_text
-	_current_beat["notes"] = new_text
 	var seq_tag: String = str(_current_beat.get("seq_code", ""))
 	var label: String = "Edit script (SEQ. %s)" % seq_tag
 	var saved: String = DataStore.save_project(pid, _project, label, SOURCE_TAB)
@@ -551,7 +546,6 @@ func _build_live_preview_project_copy() -> Dictionary:
 	if not cell.is_empty():
 		cell["seq_code"] = _seq_edit.text.strip_edges()
 		cell["custom_title"] = _title_edit.text.strip_edges()
-		cell["notes"] = _script_edit.text
 	return copy_proj
 
 ## Formats the current caret line in `_script_edit` to the requested Fountain element stage.
@@ -966,11 +960,6 @@ func _on_generation_finished(_full_response: String) -> void:
 	)
 	var beat_scripts: Dictionary = _ensure_beat_scripts_dict()
 	beat_scripts[_ai_draft_key] = combined
-	var draft_cell: Dictionary = _get_cell_in_project(_project, _ai_draft_beat)
-	if not draft_cell.is_empty():
-		draft_cell["notes"] = combined
-	if _get_beat_key(_current_beat) == _ai_draft_key:
-		_current_beat["notes"] = combined
 	_dirty_script = false
 	var pid: String = DataStore.active_project_id
 	if not pid.is_empty():
