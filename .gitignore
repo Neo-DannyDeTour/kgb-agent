@@ -7,7 +7,7 @@ releases/
 __pycache__/
 *.pyc
 
-# Large video clips (distributed in release archives, not git history)
+# Optional local video clips (generated locally via tools/extract_clips.py, not tracked or bundled in releases)
 assets/clips/*.mp4
 
 # Scratch, temp, and large raw downloads outside assets/clips

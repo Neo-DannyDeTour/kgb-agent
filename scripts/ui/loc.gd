@@ -477,6 +477,23 @@ const STRINGS: Dictionary = {
 		"en": "Clip file not found:\n%s",
 		"ru": "Файл клипа не найден:\n%s"
 	},
+	"watch_yt_btn": {"en": "Watch on YouTube", "ru": "Смотреть на YouTube"},
+	"clip_missing_yt_fallback": {
+		"en": (
+			"Local clip not cached. Watch the timestamped reference on YouTube below.\n"
+			+ "Optional: run `python3 tools/extract_clips.py` to cache clips locally, "
+			+ "or attach your own MP4/WebM/GIF."
+		),
+		"ru": (
+			"Локальный клип не кэширован. Откройте таймкод на YouTube ниже.\n"
+			+ "Опционально: запустите `python3 tools/extract_clips.py` для локального кэша "
+			+ "или прикрепите свой MP4/WebM/GIF."
+		)
+	},
+	"clip_missing_local_fallback": {
+		"en": "Local clip not cached:\n%s\nDrop an MP4/WebM/GIF here or click Attach Clip.",
+		"ru": "Локальный клип не найден:\n%s\nПеретащите MP4/WebM/GIF или прикрепите клип."
+	},
 	"ffmpeg_init_failed": {
 		"en": "Failed to instantiate FFmpegVideoStream.",
 		"ru": "Не удалось создать FFmpegVideoStream."

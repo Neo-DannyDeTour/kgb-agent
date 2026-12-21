@@ -27,14 +27,9 @@ if [[ -f "$DEST_DIR/KGB_Agent.sh" ]]; then
 	chmod +x "$DEST_DIR/KGB_Agent.sh"
 fi
 
-mkdir -p "$DEST_DIR/assets/clips"
-if command -v rsync >/dev/null 2>&1; then
-	rsync -a --delete --include='*.mp4' --exclude='*' "$PROJECT_DIR/assets/clips/" "$DEST_DIR/assets/clips/"
-else
-	rm -rf "$DEST_DIR/assets/clips"
-	mkdir -p "$DEST_DIR/assets/clips"
-	find "$PROJECT_DIR/assets/clips" -maxdepth 1 -type f -name '*.mp4' -exec cp -f {} "$DEST_DIR/assets/clips/" \;
-fi
+rm -rf "$DEST_DIR/assets/clips"
+cp -f "$PROJECT_DIR/LICENSE" "$DEST_DIR/LICENSE"
+cp -f "$PROJECT_DIR/THIRD_PARTY_NOTICES.md" "$DEST_DIR/THIRD_PARTY_NOTICES.md"
 
 cp -f "$PROJECT_DIR/icon.png" "$DEST_DIR/icon.png"
 mkdir -p "$ICON_THEME_DIR"

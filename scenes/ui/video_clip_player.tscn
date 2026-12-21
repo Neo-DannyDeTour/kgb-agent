@@ -44,13 +44,25 @@ volume_db = -80.0
 expand = true
 loop = true
 
-[node name="FallbackLabel" type="Label" parent="MainVBox/VideoFrame"]
+[node name="FallbackBox" type="VBoxContainer" parent="MainVBox/VideoFrame"]
 layout_mode = 2
+size_flags_horizontal = 3
 size_flags_vertical = 4
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="FallbackLabel" type="Label" parent="MainVBox/VideoFrame/FallbackBox"]
+layout_mode = 2
 text = "Select a beat or video breakdown to play."
 horizontal_alignment = 1
 vertical_alignment = 1
 autowrap_mode = 3
+
+[node name="WatchYouTubeBtn" type="Button" parent="MainVBox/VideoFrame/FallbackBox"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 4
+text = "Watch on YouTube"
 
 [node name="SeekRow" type="HBoxContainer" parent="MainVBox"]
 layout_mode = 2

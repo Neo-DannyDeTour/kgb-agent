@@ -51,8 +51,14 @@ var _playback_speed: float = 1.0
 @onready var _player: VideoStreamPlayer = \
 	$MainVBox/VideoFrame/AspectContainer/VideoStreamPlayer
 
+## Fallback overlay container shown when no clip is loaded or local file is absent.
+@onready var _fallback_box: VBoxContainer = $MainVBox/VideoFrame/FallbackBox
+
 ## Fallback status label shown when no clip is loaded or FFmpeg extension is missing.
-@onready var _fallback_label: Label = $MainVBox/VideoFrame/FallbackLabel
+@onready var _fallback_label: Label = $MainVBox/VideoFrame/FallbackBox/FallbackLabel
+
+## Prominent button in fallback overlay to open the timestamped YouTube source URL.
+@onready var _watch_yt_btn: Button = $MainVBox/VideoFrame/FallbackBox/WatchYouTubeBtn
 
 ## Playback timeline scrubber slider.
 @onready var _seek_slider: HSlider = $MainVBox/SeekRow/SeekSlider
@@ -100,6 +106,7 @@ func _ready() -> void:
 	_speed_option.item_selected.connect(_on_speed_selected)
 	_attach_btn.pressed.connect(_on_attach_pressed)
 	_credit_btn.pressed.connect(_on_credit_pressed)
+	_watch_yt_btn.pressed.connect(_on_credit_pressed)
 	_seek_slider.drag_started.connect(_on_seek_drag_started)
 	_seek_slider.drag_ended.connect(_on_seek_drag_ended)
 	_player.finished.connect(_on_video_finished)
@@ -168,18 +175,27 @@ func load_clip(clip_path: String, meta: Dictionary = {}) -> void:
 
 	if _current_clip_path.is_empty():
 		_player.stream = null
-		_show_loc_fallback("clip_none_fallback")
+		var empty_key: String = (
+			"clip_missing_yt_fallback" if not _source_url.is_empty() else "clip_none_fallback"
+		)
+		_show_loc_fallback(empty_key)
 		return
 
 	if not ClassDB.class_exists(&"FFmpegVideoStream"):
 		_player.stream = null
-		_show_loc_fallback("ffmpeg_missing_fallback")
+		var ff_key: String = (
+			"clip_missing_yt_fallback" if not _source_url.is_empty() else "ffmpeg_missing_fallback"
+		)
+		_show_loc_fallback(ff_key)
 		return
 
 	var resolved_path: String = _resolve_media_path(_current_clip_path)
 	if not FileAccess.file_exists(resolved_path) and not FileAccess.file_exists(_current_clip_path):
 		_player.stream = null
-		_show_loc_fallback("clip_not_found_fmt", _current_clip_path)
+		if not _source_url.is_empty():
+			_show_loc_fallback("clip_missing_yt_fallback")
+		else:
+			_show_loc_fallback("clip_missing_local_fallback", _current_clip_path)
 		return
 
 	var stream_obj: Variant = ClassDB.instantiate(&"FFmpegVideoStream")
@@ -192,7 +208,8 @@ func load_clip(clip_path: String, meta: Dictionary = {}) -> void:
 	_player.stream = video_stream
 	_fallback_loc_key = ""
 	_fallback_arg = ""
-	_fallback_label.visible = false
+	_fallback_box.visible = false
+	_watch_yt_btn.visible = false
 	_stream_length = _player.get_stream_length()
 	_seek_slider.max_value = maxf(_stream_length, 1.0)
 	_seek_slider.value = 0.0
@@ -311,7 +328,9 @@ func set_allow_custom_drop(enabled: bool, beat_id: int = 0) -> void:
 ## Verifies mandatory child scene nodes in `_ready()`.
 func _verify_invariants() -> void:
 	assert(_player != null)
+	assert(_fallback_box != null)
 	assert(_fallback_label != null)
+	assert(_watch_yt_btn != null)
 	assert(_seek_slider != null)
 	assert(_timecode_label != null)
 	assert(_play_btn != null)
@@ -342,8 +361,9 @@ func _apply_localized_texts() -> void:
 	_attach_btn.text = Loc.t("attach_clip_btn")
 	_file_dialog.title = Loc.t("attach_dialog_title")
 	_file_dialog.ok_button_text = Loc.t("attach_ok_btn")
+	_watch_yt_btn.text = Loc.t("watch_yt_btn")
 	_refresh_credit_button_text()
-	if _fallback_label.visible and not _fallback_loc_key.is_empty():
+	if _fallback_box.visible and not _fallback_loc_key.is_empty():
 		_show_loc_fallback(_fallback_loc_key, _fallback_arg)
 
 
@@ -377,10 +397,20 @@ func _show_loc_fallback(loc_key: String, arg: String = "") -> void:
 	_show_fallback(msg)
 
 
-## Shows a clean fallback message over the video frame.
+## Shows a clean fallback message over the video frame with optional Watch on YouTube action.
 func _show_fallback(msg: String) -> void:
 	_fallback_label.text = msg
-	_fallback_label.visible = true
+	_fallback_box.visible = true
+	_refresh_watch_youtube_button()
+
+
+## Updates visibility, text, and tooltip of the fallback Watch on YouTube button.
+func _refresh_watch_youtube_button() -> void:
+	var has_url: bool = not _source_url.is_empty()
+	_watch_yt_btn.visible = has_url and not _is_converting
+	_watch_yt_btn.disabled = not has_url
+	_watch_yt_btn.text = Loc.t("watch_yt_btn")
+	_watch_yt_btn.tooltip_text = _source_url
 
 
 ## Resolves `res://` or `user://` paths to filesystem paths for FFmpeg.

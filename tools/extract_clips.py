@@ -20,7 +20,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
-REPO_ROOT = Path("/home/dkd/Documents/kgb-agent")
+REPO_ROOT = Path(__file__).resolve().parent.parent
 KGB_BEATS_PATH = REPO_ROOT / "data" / "kgb_beats.json"
 VIDEO_SOURCES_PATH = REPO_ROOT / "data" / "video_sources.json"
 MANIFEST_PATH = REPO_ROOT / "data" / "video_clips_manifest.json"
