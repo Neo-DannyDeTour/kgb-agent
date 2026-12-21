@@ -2,6 +2,9 @@
 class_name BeatsLibraryTab
 extends MarginContainer
 
+## Centralized URL and local media launcher preload.
+const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
+
 ## Currently selected beat ID in the 55 Beats Catalog (`1..55`).
 var _selected_beat_id: int = 1
 
@@ -393,11 +396,11 @@ func _rebuild_game_references(beat: Dictionary, is_ru: bool) -> void:
 		row.add_child(lbl)
 
 		var url_str: String = str(ref_d.get("url", "")).strip_edges()
-		if not url_str.is_empty():
+		if SafeLauncherCls.is_valid_web_url(url_str):
 			var btn: Button = Button.new()
 			btn.text = Loc.t("open_yt_btn")
 			btn.tooltip_text = url_str
-			btn.pressed.connect(func() -> void: OS.shell_open(url_str))
+			btn.pressed.connect(func() -> void: SafeLauncherCls.open_web_url(url_str))
 			row.add_child(btn)
 
 		_game_refs_list.add_child(row)
@@ -463,11 +466,12 @@ func _rebuild_video_ref_buttons(beat: Dictionary) -> void:
 	lbl.text = Loc.t("yt_refs_lbl")
 	_refs_row.add_child(lbl)
 	for i: int in range(mini(refs_arr.size(), 4)):
-		var url_str: String = str(refs_arr[i])
+		var url_str: String = str(refs_arr[i]).strip_edges()
 		var btn: Button = Button.new()
 		btn.text = "%s #%d" % [Loc.t("open_yt_btn"), i + 1]
+		btn.disabled = not SafeLauncherCls.is_valid_web_url(url_str)
 		btn.tooltip_text = url_str
-		btn.pressed.connect(func() -> void: OS.shell_open(url_str))
+		btn.pressed.connect(func() -> void: SafeLauncherCls.open_web_url(url_str))
 		_refs_row.add_child(btn)
 
 
@@ -515,12 +519,12 @@ func _populate_video_sources() -> void:
 		meta_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		info_box.add_child(meta_lbl)
 
-		var url_str: String = str(v.get("url", ""))
+		var url_str: String = str(v.get("url", "")).strip_edges()
 		var open_btn: Button = Button.new()
 		open_btn.text = Loc.t("open_yt_btn")
-		open_btn.disabled = url_str.is_empty()
+		open_btn.disabled = not SafeLauncherCls.is_valid_web_url(url_str)
 		open_btn.tooltip_text = url_str
-		open_btn.pressed.connect(func() -> void: OS.shell_open(url_str))
+		open_btn.pressed.connect(func() -> void: SafeLauncherCls.open_web_url(url_str))
 		row.add_child(open_btn)
 
 		_sources_vbox.add_child(card)

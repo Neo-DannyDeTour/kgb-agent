@@ -19,6 +19,9 @@ const ProppFormulaParserCls = preload("res://scripts/ui/propp_formula_parser.gd"
 ## Video clip player preload for media path resolution checks.
 const VideoClipPlayerCls = preload("res://scripts/ui/video_clip_player.gd")
 
+## SafeLauncher unit tests preload.
+const SafeLauncherTestsCls = preload("res://tests/test_safe_launcher.gd")
+
 ## Expected built-in video breakdown IDs in v2.1.
 const EXPECTED_BREAKDOWNS: Array[String] = [
 	"hl2_ep2", "hl2_ep1", "hl2", "hl2_lost_coast",
@@ -72,6 +75,7 @@ static func run_all(
 	_test_gemini_and_tabs_v21(check_fn)
 	_test_scene_invariants_v21(root, check_fn)
 	_test_openai_url_and_redirects(ai_backend, check_fn)
+	SafeLauncherTestsCls.run_checks(root, check_fn)
 
 
 ## Verifies V1->V2 migration of an in-memory Bella Tunnel Vision project dict.

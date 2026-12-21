@@ -24,6 +24,9 @@ const INSPECTOR_PATH: String = "MainSplit/RightEditorPane/InspectorPanel/Inspect
 ## Transient visual feedback helper for flashing the Save button.
 const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
 
+## Centralized URL and local media launcher preload.
+const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
+
 ## Active video ID currently loaded in the timeline editor.
 var _current_video_id: String = ""
 
@@ -807,9 +810,11 @@ func _on_youtube_pressed() -> void:
 		t_sec = int(sel_entry.get("time_sec", 0))
 	var sep: String = "&" if base_url.contains("?") else "?"
 	var target_url: String = "%s%st=%ds" % [base_url, sep, t_sec]
-	OS.shell_open(target_url)
 	_has_custom_status = true
-	_status_label.text = Loc.t("opened_yt_fmt") % _format_time_str(t_sec)
+	if SafeLauncherCls.open_web_url(target_url):
+		_status_label.text = Loc.t("opened_yt_fmt") % _format_time_str(t_sec)
+	else:
+		_status_label.text = Loc.t("invalid_url_blocked")
 
 
 ## Inserts a new beat entry at the current video playhead position.
