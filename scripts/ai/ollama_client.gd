@@ -1,6 +1,10 @@
+# gdlint: ignore = max-public-methods
 ## Handles HTTP communication with local Ollama daemon for tags, streaming chat, pull, and VRAM.
 class_name OllamaClient
 extends Node
+
+## Emitted on the main thread when asynchronous hardware probing completes.
+signal hardware_info_ready(snapshot: Dictionary)
 
 ## Internal state machine for non-blocking HTTPClient connection and NDJSON streaming.
 enum StreamPhase {
@@ -179,6 +183,27 @@ var _is_streaming: bool = false
 ## Cached GPU probe result dictionary.
 var _gpu_info_cache: Dictionary = {}
 
+## Cached total system physical RAM in GiB.
+var _total_ram_gib_cache: float = -1.0
+
+## Cached available system RAM in GiB.
+var _available_ram_gib_cache: float = -1.0
+
+## Cached hardware tier (1 = <8 GiB, 2 = 8-16 GiB, 3 = 16+ GiB, -1 = unprobed).
+var _hardware_tier_cache: int = -1
+
+## Cached hardware probe snapshot dictionary.
+var _hardware_snapshot_cache: Dictionary = {}
+
+## True once asynchronous hardware probing has completed at least once.
+var _hardware_probed: bool = false
+
+## True while a background hardware probe task is running.
+var _hardware_probe_in_flight: bool = false
+
+## Active WorkerThreadPool task ID for hardware probing (-1 when idle).
+var _hardware_probe_task_id: int = -1
+
 ## Regex for parsing out-of-memory errors from Ollama.
 var _memory_regex: RegEx = RegEx.new()
 
@@ -202,8 +227,12 @@ func _ready() -> void:
 	Events.ollama_vram_evict_requested.connect(evict_active_model_from_vram)
 
 
-## Disconnects global event bus signals on exit tree.
+## Disconnects global event bus signals and waits for in-flight hardware probe on exit tree.
 func _exit_tree() -> void:
+	if _hardware_probe_task_id != -1:
+		WorkerThreadPool.wait_for_task_completion(_hardware_probe_task_id)
+		_hardware_probe_task_id = -1
+	_hardware_probe_in_flight = false
 	if Events.ollama_vram_evict_requested.is_connected(evict_active_model_from_vram):
 		Events.ollama_vram_evict_requested.disconnect(evict_active_model_from_vram)
 
@@ -404,42 +433,91 @@ func launch_ollama_serve() -> int:
 	return pid
 
 
-## Queries system total physical RAM in GiB using OS memory info with `/proc/meminfo` fallback.
-func get_system_total_ram_gib() -> float:
+## Returns true once asynchronous hardware probing has populated cached hardware values.
+func has_hardware_info() -> bool:
+	return _hardware_probed
+
+
+## Returns true while an asynchronous hardware probe worker task is currently running.
+func is_hardware_probe_in_flight() -> bool:
+	return _hardware_probe_in_flight
+
+
+## Returns a copy of the latest cached hardware probe snapshot (empty if unprobed).
+func get_cached_hardware_snapshot() -> Dictionary:
+	return _hardware_snapshot_cache.duplicate(true)
+
+
+## Probes OS, RAM, GPU, and hardware tier asynchronously via WorkerThreadPool.
+func probe_hardware_async(force_refresh: bool = false) -> void:
+	if _hardware_probe_in_flight:
+		return
+	if not force_refresh and _hardware_probed:
+		hardware_info_ready.emit(_hardware_snapshot_cache.duplicate(true))
+		return
+
+	var os_name: String = OS.get_name()
 	var mem_info: Dictionary = OS.get_memory_info()
-	var physical_var: Variant = mem_info.get("physical")
-	if physical_var != null:
-		var physical_bytes: float = float(physical_var)
-		if physical_bytes > 0.0:
-			return physical_bytes / (1024.0 * 1024.0 * 1024.0)
+	var adapter_name: String = RenderingServer.get_video_adapter_name()
+	var physical_ram_gib: float = _extract_physical_ram_gib(mem_info)
+
+	_hardware_probe_in_flight = true
+	_hardware_probe_task_id = WorkerThreadPool.add_task(func() -> void:
+		var snapshot: Dictionary = _run_hardware_probe_worker(
+			os_name,
+			physical_ram_gib,
+			adapter_name
+		)
+		call_deferred(&"_on_hardware_probe_completed", snapshot)
+	)
+
+
+## Queries system total physical RAM in GiB using cached value or OS / `/proc/meminfo` fallback.
+func get_system_total_ram_gib() -> float:
+	if _total_ram_gib_cache > 0.0:
+		return _total_ram_gib_cache
+
+	var physical_gib: float = _extract_physical_ram_gib(OS.get_memory_info())
+	if physical_gib > 0.0:
+		_total_ram_gib_cache = physical_gib
+		return _total_ram_gib_cache
 
 	if OS.get_name() == "Linux":
-		return HardwareProbeCls.read_proc_meminfo_gib("MemTotal:")
+		var proc_total: float = HardwareProbeCls.read_proc_meminfo_gib("MemTotal:")
+		if proc_total > 0.0:
+			_total_ram_gib_cache = proc_total
+		return proc_total
 
 	return -1.0
 
 
-## Queries system available RAM in GiB across Linux, macOS, and Windows.
+## Queries system available RAM in GiB using cached value or HardwareProbe.
 func get_system_available_ram_gib() -> float:
-	return HardwareProbeCls.get_available_ram_gib()
+	if _available_ram_gib_cache > 0.0:
+		return _available_ram_gib_cache
+	var proc_avail: float = HardwareProbeCls.get_available_ram_gib()
+	if proc_avail > 0.0:
+		_available_ram_gib_cache = proc_avail
+	return proc_avail
 
 
-## Probes GPU adapter name, VRAM/unified memory GiB, and backend (cached after first call).
+## Probes GPU adapter name and VRAM GiB (cached after first call or async probe).
 func get_gpu_info() -> Dictionary:
 	if not _gpu_info_cache.is_empty():
 		return _gpu_info_cache
 	_gpu_info_cache = HardwareProbeCls.get_gpu_info(get_system_total_ram_gib())
+	_gpu_info_cache = _probe_gpu_info(OS.get_name(), RenderingServer.get_video_adapter_name())
+>>>>>>> db3314b (perf: run hardware probing asynchronously on AI Settings tab visibility)
 	return _gpu_info_cache
 
 
-## Computes hardware tier (1 = <8 GiB, 2 = 8-16 GiB, 3 = 16+ GiB).
+## Computes hardware tier (1 = <8 GiB, 2 = 8-16 GiB, 3 = 16+ GiB), cached once computed.
 func get_hardware_tier() -> int:
+	if _hardware_tier_cache > 0:
+		return _hardware_tier_cache
 	var ram_gib: float = get_system_total_ram_gib()
-	if ram_gib > 0.0 and ram_gib < 8.0:
-		return 1
-	if ram_gib >= 16.0:
-		return 3
-	return 2
+	_hardware_tier_cache = _compute_hardware_tier(ram_gib)
+	return _hardware_tier_cache
 
 
 ## Returns true if model is not blocked due to insufficient RAM.
@@ -698,6 +776,132 @@ func _finish_pull(success: bool, error_msg: String) -> void:
 	print("OllamaClient: Pull finished tag=", finished_tag, " success=", success)
 	if success:
 		check_connection_and_fetch_models()
+
+
+## Extracts physical RAM in GiB from an `OS.get_memory_info()` dictionary.
+func _extract_physical_ram_gib(mem_info: Dictionary) -> float:
+	var physical_var: Variant = mem_info.get("physical")
+	if physical_var != null:
+		var physical_bytes: float = float(physical_var)
+		if physical_bytes > 0.0:
+			return physical_bytes / (1024.0 * 1024.0 * 1024.0)
+	return -1.0
+
+
+## Computes hardware tier (1 = <8 GiB, 2 = 8-16 GiB, 3 = 16+ GiB) from total RAM in GiB.
+func _compute_hardware_tier(ram_gib: float) -> int:
+	if ram_gib > 0.0 and ram_gib < 8.0:
+		return 1
+	if ram_gib >= 16.0:
+		return 3
+	return 2
+
+
+## Probes GPU adapter name, VRAM GiB, and compute backend safely off or on the main thread.
+func _probe_gpu_info(os_name: String, adapter_name: String) -> Dictionary:
+	var gpu_name: String = adapter_name
+	var vram_gib: float = -1.0
+	var backend: String = "cpu"
+
+	if os_name == "Linux":
+		var output: Array = []
+		var exit_code: int = OS.execute(
+			"nvidia-smi",
+			["--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
+			output,
+			true
+		)
+		if exit_code == 0 and not output.is_empty():
+			var line: String = str(output[0]).strip_edges().split("\n")[0]
+			var parts: PackedStringArray = line.split(",")
+			if parts.size() >= 2:
+				gpu_name = parts[0].strip_edges()
+				vram_gib = float(parts[1].strip_edges()) / 1024.0
+				backend = "cuda"
+
+	if gpu_name.is_empty():
+		gpu_name = "Unknown / Headless"
+
+	return {
+		"name": gpu_name,
+		"vram_gib": vram_gib,
+		"backend": backend
+	}
+
+
+## Reads `MemTotal:` and `MemAvailable:` in GiB from `/proc/meminfo` in a single file pass.
+func _read_proc_meminfo_pair() -> Dictionary:
+	var total_gib: float = -1.0
+	var avail_gib: float = -1.0
+	var file: FileAccess = FileAccess.open("/proc/meminfo", FileAccess.READ)
+	if file == null:
+		return {"total_gib": total_gib, "available_gib": avail_gib}
+	while not file.eof_reached():
+		var line: String = file.get_line()
+		if total_gib < 0.0 and line.begins_with("MemTotal:"):
+			var parts: PackedStringArray = line.split(" ", false)
+			if parts.size() >= 2:
+				var kb_val: float = float(parts[1])
+				if kb_val > 0.0:
+					total_gib = kb_val / (1024.0 * 1024.0)
+		elif avail_gib < 0.0 and line.begins_with("MemAvailable:"):
+			var parts: PackedStringArray = line.split(" ", false)
+			if parts.size() >= 2:
+				var kb_val: float = float(parts[1])
+				if kb_val > 0.0:
+					avail_gib = kb_val / (1024.0 * 1024.0)
+		if total_gib > 0.0 and avail_gib > 0.0:
+			break
+	file.close()
+	return {"total_gib": total_gib, "available_gib": avail_gib}
+
+
+## Executes blocking Linux hardware probes on a WorkerThreadPool thread and returns a snapshot.
+func _run_hardware_probe_worker(
+	os_name: String,
+	physical_ram_gib: float,
+	adapter_name: String
+) -> Dictionary:
+	var total_ram_gib: float = physical_ram_gib
+	var available_ram_gib: float = -1.0
+	if os_name == "Linux":
+		var mem_pair: Dictionary = _read_proc_meminfo_pair()
+		if total_ram_gib <= 0.0:
+			total_ram_gib = float(mem_pair.get("total_gib", -1.0))
+		available_ram_gib = float(mem_pair.get("available_gib", -1.0))
+
+	var gpu_info: Dictionary = _probe_gpu_info(os_name, adapter_name)
+	var tier: int = _compute_hardware_tier(total_ram_gib)
+	return {
+		"os_name": os_name,
+		"total_ram_gib": total_ram_gib,
+		"available_ram_gib": available_ram_gib,
+		"gpu": gpu_info,
+		"tier": tier
+	}
+
+
+## Populates hardware caches on the main thread when the WorkerThreadPool probe completes.
+func _on_hardware_probe_completed(snapshot: Dictionary) -> void:
+	if _hardware_probe_task_id != -1:
+		WorkerThreadPool.wait_for_task_completion(_hardware_probe_task_id)
+		_hardware_probe_task_id = -1
+	_hardware_probe_in_flight = false
+	if not is_inside_tree():
+		return
+
+	_total_ram_gib_cache = float(snapshot.get("total_ram_gib", -1.0))
+	_available_ram_gib_cache = float(snapshot.get("available_ram_gib", -1.0))
+	var gpu_var: Variant = snapshot.get("gpu")
+	if gpu_var is Dictionary:
+		var gpu_dict: Dictionary = gpu_var
+		_gpu_info_cache = gpu_dict.duplicate(true)
+	_hardware_tier_cache = _compute_hardware_tier(_total_ram_gib_cache)
+	var normalized: Dictionary = snapshot.duplicate(true)
+	normalized["tier"] = _hardware_tier_cache
+	_hardware_snapshot_cache = normalized
+	_hardware_probed = true
+	hardware_info_ready.emit(_hardware_snapshot_cache.duplicate(true))
 
 
 ## Reads a memory line in GiB from `/proc/meminfo` on Linux.

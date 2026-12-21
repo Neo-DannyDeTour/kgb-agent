@@ -52,6 +52,8 @@ var _cloud_ui: Dictionary = {}
 var _cloud_has_status: Dictionary = {}
 var _gemini_key_placeholder: String = ""
 var _syncing_display_ui: bool = false
+var _hardware_snapshot: Dictionary = {}
+var _hardware_probe_requested: bool = false
 
 @onready var _provider_title_label: Label = get_node(P_ROW + "ProviderTitle") as Label
 @onready var _ollama_mode_btn: Button = get_node(P_ROW + "OllamaModeBtn") as Button
@@ -215,21 +217,24 @@ func _ready() -> void:
 	Events.provider_test_completed.connect(_on_provider_test_completed)
 	Events.language_changed.connect(_on_language_changed)
 	Events.ui_scale_changed.connect(_on_ui_scale_changed)
+	visibility_changed.connect(_on_visibility_changed)
+	AIBackend.ollama.hardware_info_ready.connect(_on_hardware_info_ready)
 
 	_export_dir_edit.text = DataStore.md_export_dir
 	_gemini_key_placeholder = _api_key_edit.placeholder_text
-	visibility_changed.connect(_on_visibility_changed)
 	_populate_ui_scale_presets()
 	_sync_display_scale_ui()
 	_apply_localization()
-	if is_visible_in_tree():
-		_populate_hardware_readout()
+	if AIBackend.ollama.has_hardware_info():
+		_hardware_snapshot = AIBackend.ollama.get_cached_hardware_snapshot()
+	_render_hardware_readout()
 	_populate_gemini_presets()
 	_sync_cloud_tab_values()
 	_sync_provider_ui()
 	_rebuild_narrative_catalog()
 	_installed_models = AIBackend.ollama.get_installed_models()
 	_refresh_installed_dropdown()
+	call_deferred(&"_on_visibility_changed")
 
 
 ## Returns the OS-appropriate Ollama install command or download URL for `os_name`.
@@ -268,6 +273,8 @@ func _exit_tree() -> void:
 		Events.language_changed.disconnect(_on_language_changed)
 	if Events.ui_scale_changed.is_connected(_on_ui_scale_changed):
 		Events.ui_scale_changed.disconnect(_on_ui_scale_changed)
+	if AIBackend.ollama.hardware_info_ready.is_connected(_on_hardware_info_ready):
+		AIBackend.ollama.hardware_info_ready.disconnect(_on_hardware_info_ready)
 
 
 ## Verifies required scene node references.
@@ -486,14 +493,17 @@ func _refresh_daemon_status_label() -> void:
 		_daemon_status_label.text = Loc.t("daemon_offline_fmt") % _daemon_error
 
 
-## Populates OS, RAM, GPU, and recommended tier readout from [OllamaClient].
-func _populate_hardware_readout() -> void:
-	_hardware_populated = true
-	var os_name: String = OS.get_name()
-	var total_ram: float = AIBackend.ollama.get_system_total_ram_gib()
-	var avail_ram: float = AIBackend.ollama.get_system_available_ram_gib()
-	var gpu: Dictionary = AIBackend.ollama.get_gpu_info()
-	var tier: int = AIBackend.ollama.get_hardware_tier()
+## Formats OS, RAM, GPU, and tier readout from cached snapshot without synchronous probing.
+func _render_hardware_readout() -> void:
+	if _hardware_snapshot.is_empty():
+		_hardware_label.text = "Probing hardware..."
+		return
+	var os_name: String = str(_hardware_snapshot.get("os_name", OS.get_name()))
+	var total_ram: float = float(_hardware_snapshot.get("total_ram_gib", -1.0))
+	var avail_ram: float = float(_hardware_snapshot.get("available_ram_gib", -1.0))
+	var gpu_var: Variant = _hardware_snapshot.get("gpu")
+	var gpu: Dictionary = gpu_var if gpu_var is Dictionary else {}
+	var tier: int = int(_hardware_snapshot.get("tier", 2))
 
 	var ram_str: String = (
 		Loc.t("ram_total_fmt") % total_ram if total_ram > 0.0 else Loc.t("ram_unknown")
@@ -514,10 +524,24 @@ func _populate_hardware_readout() -> void:
 	_copy_install_btn.tooltip_text = get_ollama_install_command()
 
 
-## Populates hardware readout lazily when Settings tab first becomes visible.
+## Triggers lazy async hardware probing when the Settings tab first becomes visible.
 func _on_visibility_changed() -> void:
-	if is_visible_in_tree() and not _hardware_populated:
-		_populate_hardware_readout()
+	if not is_visible_in_tree() or not _hardware_snapshot.is_empty():
+		return
+	if AIBackend.ollama.has_hardware_info():
+		_on_hardware_info_ready(AIBackend.ollama.get_cached_hardware_snapshot())
+		return
+	if not _hardware_probe_requested:
+		_hardware_probe_requested = true
+		AIBackend.ollama.probe_hardware_async()
+
+
+## Updates hardware readout and recommended catalog badges once async probing completes.
+func _on_hardware_info_ready(snapshot: Dictionary) -> void:
+	_hardware_snapshot = snapshot.duplicate(true)
+	_hardware_probe_requested = false
+	_render_hardware_readout()
+	_rebuild_narrative_catalog()
 
 
 ## Populates Google AI Studio preset model options and API key input.
@@ -592,7 +616,9 @@ func _rebuild_narrative_catalog() -> void:
 	for child: Node in _catalog_vbox.get_children():
 		child.queue_free()
 
-	var hw_tier: int = AIBackend.ollama.get_hardware_tier()
+	var hw_tier: int = int(_hardware_snapshot.get("tier", 2))
+	if _hardware_snapshot.is_empty() and AIBackend.ollama.has_hardware_info():
+		hw_tier = AIBackend.ollama.get_hardware_tier()
 	for entry: Dictionary in OllamaClient.NARRATIVE_CATALOG:
 		var model_name: String = str(entry.get("name", ""))
 		var tier: int = int(entry.get("tier", 2))
@@ -1051,8 +1077,7 @@ func _on_reset_export_dir_pressed() -> void:
 ## Refreshes localized EN/RU labels when global language toggles.
 func _on_language_changed(_lang_code: String) -> void:
 	_apply_localization()
-	if _hardware_populated:
-		_populate_hardware_readout()
+	_render_hardware_readout()
 	_sync_provider_ui()
 	_rebuild_narrative_catalog()
 	_refresh_installed_dropdown()

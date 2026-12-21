@@ -31,6 +31,9 @@ const SmokeWave1cChecksCls = preload("res://tests/smoke_wave1c_checks.gd")
 ## Wave 1C video visibility and timeline playhead checks preload.
 const SmokeVideoPerfChecksCls = preload("res://tests/smoke_video_perf_checks.gd")
 
+## Wave 1C async hardware probe checks preload.
+const SmokeHwProbeChecksCls = preload("res://tests/smoke_hw_probe_checks.gd")
+
 ## ThemeBuilder preload for focus ring token verification.
 const ThemeBuilderCls = preload("res://scripts/ui/theme_builder.gd")
 
@@ -899,6 +902,47 @@ static func start_timeline_draw_probe(
 	on_done: Callable
 ) -> void:
 	SmokeVideoPerfChecksCls.start_timeline_draw_probe(root, check_fn, on_done)
+
+
+## Delegates hidden AISettingsTab startup hardware probe check.
+static func test_ai_settings_hidden_startup(
+	root: Node,
+	ai_backend: Node,
+	check_fn: Callable
+) -> void:
+	SmokeHwProbeChecksCls.test_ai_settings_hidden_startup(root, ai_backend, check_fn)
+
+
+## Delegates visible AISettingsTab async hardware probe start.
+static func start_hardware_probe_tab(
+	root: Node,
+	ai_backend: Node,
+	on_ready_cb: Callable
+) -> Control:
+	return SmokeHwProbeChecksCls.start_hardware_probe_tab(root, ai_backend, on_ready_cb)
+
+
+## Delegates async hardware probe snapshot verification.
+static func verify_hardware_probe_ready(
+	root: Node,
+	ai_backend: Node,
+	tab: Control,
+	snapshot: Dictionary,
+	main_thread_id: int,
+	check_fn: Callable
+) -> void:
+	SmokeHwProbeChecksCls.verify_hardware_probe_ready(
+		root, ai_backend, tab, snapshot, main_thread_id, check_fn
+	)
+
+
+## Delegates hardware probe test tab cleanup.
+static func cleanup_hardware_probe_tab(
+	ai_backend: Node,
+	tab: Control,
+	on_ready_cb: Callable
+) -> void:
+	SmokeHwProbeChecksCls.cleanup_hardware_probe_tab(ai_backend, tab, on_ready_cb)
 
 
 ## Verifies dark_pro_theme.tres defines distinct high-contrast focus styles on all 12 classes.
