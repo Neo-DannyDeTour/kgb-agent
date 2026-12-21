@@ -322,8 +322,9 @@ func _load_breakdown_by_id(video_id: String) -> void:
 
 ## Loads ONLY the breakdown's own local full video (clears player cleanly if absent).
 func _load_video_for_breakdown() -> void:
-	var local_name: String = str(_breakdown.get("local_filename", "")).strip_edges()
-	if local_name.is_empty():
+	var raw_local: String = str(_breakdown.get("local_filename", "")).strip_edges()
+	var local_name: String = DataStore.sanitize_video_filename(raw_local)
+	if raw_local.is_empty():
 		if _current_video_id == "hl2_ep1":
 			local_name = "hl2_ep1_full.mp4"
 		elif _current_video_id == "hl2_ep2":
@@ -727,12 +728,13 @@ func _on_new_dialog_confirmed() -> void:
 	var vid_id: String = _dlg_id_edit.text.strip_edges().to_lower().replace(" ", "_")
 	if vid_id.is_empty():
 		vid_id = "custom_%d" % int(Time.get_unix_time_from_system())
+	var safe_local: String = DataStore.sanitize_video_filename(_dlg_local_edit.text)
 	var new_bd: Dictionary = {
 		"video_id": vid_id,
 		"title": _dlg_title_edit.text.strip_edges() if not _dlg_title_edit.text.is_empty() else vid_id,
 		"author": _dlg_author_edit.text.strip_edges(),
 		"url": _dlg_url_edit.text.strip_edges(),
-		"local_filename": _dlg_local_edit.text.strip_edges(),
+		"local_filename": safe_local,
 		"duration_sec": int(_dlg_duration_spin.value),
 		"entries": []
 	}

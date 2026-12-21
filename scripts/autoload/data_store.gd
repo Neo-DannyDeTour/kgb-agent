@@ -1,4 +1,5 @@
 # gdlint: ignore = max-public-methods
+# gdlint: ignore = max-file-lines
 ## Persistent data store for JSON knowledge bases, user settings, sessions, and exports.
 extends Node
 
@@ -220,6 +221,9 @@ const BUILTIN_BREAKDOWN_FILES: Array[Array] = [
 	["hl2_downfall", "hl2_downfall_breakdown.json"], ["hl1", "hl1_breakdown.json"],
 	["black_mesa", "black_mesa_breakdown.json"], ["journey", "journey_breakdown.json"]
 ]
+
+## Allowlisted video file extensions for breakdown `local_filename` entries.
+const ALLOWED_VIDEO_EXTENSIONS: Array[String] = ["mp4", "webm", "ogv", "mkv"]
 
 ## Active configuration, loaded JSON datasets, and project state.
 var provider: String = "ollama"
@@ -684,6 +688,10 @@ func load_breakdown(video_id: String) -> Dictionary:
 	if FileAccess.file_exists(user_path):
 		var user_dict: Dictionary = _load_json_dict(user_path)
 		if not user_dict.is_empty():
+			if user_dict.has("local_filename"):
+				user_dict["local_filename"] = sanitize_video_filename(
+					str(user_dict.get("local_filename", ""))
+				)
 			return user_dict
 	var builtin_var: Variant = _builtin_breakdowns.get(video_id)
 	if builtin_var is Dictionary:
@@ -700,6 +708,10 @@ func save_breakdown(video_id: String, breakdown: Dictionary) -> String:
 	var file_path: String = "%s/%s.json" % [BREAKDOWNS_DIR, safe_id]
 	var data_to_save: Dictionary = breakdown.duplicate(true)
 	data_to_save["video_id"] = safe_id
+	if data_to_save.has("local_filename"):
+		data_to_save["local_filename"] = sanitize_video_filename(
+			str(data_to_save.get("local_filename", ""))
+		)
 	data_to_save["updated_at"] = Time.get_datetime_string_from_system()
 	return file_path if _write_json_file(file_path, data_to_save) == OK else ""
 
@@ -996,3 +1008,20 @@ func _sanitize_filename(raw_name: String) -> String:
 	for bad_char: String in ["/", "\\", ":", "*", "?", "\"", "<", ">", "|", ".."]:
 		out = out.replace(bad_char, "_")
 	return out
+
+## Validates that `raw_name` is a bare video filename with an allowlisted extension.
+func is_valid_video_filename(raw_name: String) -> bool:
+	var clean: String = raw_name.strip_edges()
+	if clean.is_empty() or clean != clean.get_file():
+		return false
+	if clean.begins_with(".") or clean.ends_with(".") or clean.get_basename().is_empty():
+		return false
+	for bad_tok: String in ["/", "\\", "..", ":", "%"]:
+		if clean.contains(bad_tok):
+			return false
+	return ALLOWED_VIDEO_EXTENSIONS.has(clean.get_extension().to_lower())
+
+## Returns a trimmed bare video filename if valid, or `""` otherwise.
+func sanitize_video_filename(raw_name: String) -> String:
+	var clean: String = raw_name.strip_edges()
+	return clean if is_valid_video_filename(clean) else ""

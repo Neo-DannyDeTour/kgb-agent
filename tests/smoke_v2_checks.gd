@@ -16,6 +16,9 @@ const BeatMatrixOpsCls = preload("res://scripts/ui/beat_matrix_ops.gd")
 ## Propp formula parser preload.
 const ProppFormulaParserCls = preload("res://scripts/ui/propp_formula_parser.gd")
 
+## Video clip player preload for media path resolution checks.
+const VideoClipPlayerCls = preload("res://scripts/ui/video_clip_player.gd")
+
 ## Expected built-in video breakdown IDs in v2.1.
 const EXPECTED_BREAKDOWNS: Array[String] = [
 	"hl2_ep2", "hl2_ep1", "hl2", "hl2_lost_coast",
@@ -65,6 +68,7 @@ static func run_all(
 	_test_notes_script_unify_v21(check_fn)
 	_test_propp_v21(data_store, check_fn)
 	_test_all_breakdowns_v21(data_store, check_fn)
+	_test_video_filename_validation(data_store, check_fn)
 	_test_gemini_and_tabs_v21(check_fn)
 	_test_scene_invariants_v21(root, check_fn)
 	_test_openai_url_and_redirects(ai_backend, check_fn)
@@ -601,6 +605,58 @@ static func _test_all_breakdowns_v21(data_store: Node, check_fn: Callable) -> vo
 			not entries.is_empty() and ids_ok,
 			"Breakdown '%s' has %d entries with valid 1..55 beat IDs" % [bd_id, entries.size()]
 		)
+		var local_name: String = str(bd.get("local_filename", "")).strip_edges()
+		check_fn.call(
+			local_name.is_empty() or bool(data_store.call(&"is_valid_video_filename", local_name)),
+			"Breakdown '%s' local_filename '%s' is empty or valid bare video" % [bd_id, local_name]
+		)
+
+
+## Verifies bare video filename validation and traversal blocking in VideoClipPlayer.
+static func _test_video_filename_validation(data_store: Node, check_fn: Callable) -> void:
+	var invalid_names: Array[String] = [
+		"", "../settings.cfg", "sub/video.mp4", "..\\secret.txt",
+		"..\\video.mp4", "../video.mp4", "C:video.mp4",
+		"%2e%2e%2fvideo.mp4", "video.mp4.", ".mp4", "notes.txt"
+	]
+	for bad_name: String in invalid_names:
+		var is_valid: bool = bool(data_store.call(&"is_valid_video_filename", bad_name))
+		var sanitized: String = str(data_store.call(&"sanitize_video_filename", bad_name))
+		check_fn.call(
+			not is_valid and sanitized.is_empty(),
+			"Invalid video filename rejected: '%s'" % bad_name
+		)
+	var valid_names: Array[String] = [
+		"hl2_ep1_full.mp4", "black_mesa_full.mp4", "clip.WEBM", "clip.ogv", "clip.mkv"
+	]
+	for good_name: String in valid_names:
+		var is_valid: bool = bool(data_store.call(&"is_valid_video_filename", good_name))
+		var sanitized: String = str(data_store.call(&"sanitize_video_filename", good_name))
+		check_fn.call(
+			is_valid and sanitized == good_name,
+			"Valid bare video filename accepted: '%s'" % good_name
+		)
+	var vcp: Node = VideoClipPlayerCls.new()
+	check_fn.call(
+		str(vcp.call(&"_resolve_media_path", "user://videos/../settings.cfg")).is_empty(),
+		"VideoClipPlayer._resolve_media_path blocks user:// '..' traversal"
+	)
+	check_fn.call(
+		str(vcp.call(&"_resolve_media_path", "user://videos/..\\settings.cfg")).is_empty(),
+		"VideoClipPlayer._resolve_media_path blocks user:// backslash traversal"
+	)
+	check_fn.call(
+		str(vcp.call(&"_resolve_media_path", "res://data/../project.godot")).is_empty(),
+		"VideoClipPlayer._resolve_media_path blocks res:// '..' traversal"
+	)
+	var ok_resolved: String = str(
+		vcp.call(&"_resolve_media_path", "user://videos/hl2_ep1_full.mp4")
+	)
+	check_fn.call(
+		ok_resolved.ends_with("videos/hl2_ep1_full.mp4"),
+		"VideoClipPlayer._resolve_media_path resolves valid user://videos/ path"
+	)
+	vcp.free()
 
 
 ## Verifies Gemini 4 preset model list and MainController History/Settings tab indices.
