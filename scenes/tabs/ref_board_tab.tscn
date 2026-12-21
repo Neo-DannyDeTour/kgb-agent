@@ -1,0 +1,194 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/tabs/ref_board_tab.gd" id="1_script"]
+[ext_resource type="Script" path="res://scripts/ui/ref_canvas.gd" id="2_canvas"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_toolbar"]
+bg_color = Color(0.086275, 0.101961, 0.125490, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.164706, 0.192157, 0.239216, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[node name="RefBoardTab" type="MarginContainer"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 8
+script = ExtResource("1_script")
+
+[node name="RootVBox" type="VBoxContainer" parent="."]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="Toolbar" type="PanelContainer" parent="RootVBox"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_toolbar")
+
+[node name="Margin" type="MarginContainer" parent="RootVBox/Toolbar"]
+layout_mode = 2
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 6
+
+[node name="HBox" type="HBoxContainer" parent="RootVBox/Toolbar/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ChapterOpt" type="OptionButton" parent="RootVBox/Toolbar/Margin/HBox"]
+custom_minimum_size = Vector2(210, 0)
+layout_mode = 2
+
+[node name="AllChaptersBtn" type="Button" parent="RootVBox/Toolbar/Margin/HBox"]
+layout_mode = 2
+toggle_mode = true
+text = "All Chapters"
+
+[node name="ToolbarSep1" type="VSeparator" parent="RootVBox/Toolbar/Margin/HBox"]
+layout_mode = 2
+
+[node name="AddImagesBtn" type="Button" parent="RootVBox/Toolbar/Margin/HBox"]
+layout_mode = 2
+text = "+ Images"
+
+[node name="FitBtn" type="Button" parent="RootVBox/Toolbar/Margin/HBox"]
+layout_mode = 2
+text = "Fit View"
+
+[node name="ResetZoomBtn" type="Button" parent="RootVBox/Toolbar/Margin/HBox"]
+layout_mode = 2
+text = "100%"
+
+[node name="ZoomLbl" type="Label" parent="RootVBox/Toolbar/Margin/HBox"]
+custom_minimum_size = Vector2(48, 0)
+layout_mode = 2
+text = "100%"
+horizontal_alignment = 1
+
+[node name="ToolbarSpacer" type="Control" parent="RootVBox/Toolbar/Margin/HBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="CopyLocalChk" type="CheckBox" parent="RootVBox/Toolbar/Margin/HBox"]
+layout_mode = 2
+text = "Copy files into project folder"
+
+[node name="MainSplit" type="HSplitContainer" parent="RootVBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+split_offset = 280
+
+[node name="MediaSidebar" type="PanelContainer" parent="RootVBox/MainSplit"]
+custom_minimum_size = Vector2(280, 0)
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="SidebarVBox" type="VBoxContainer" parent="RootVBox/MainSplit/MediaSidebar"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="MediaHdr" type="Label" parent="RootVBox/MainSplit/MediaSidebar/SidebarVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "Video & Audio Refs"
+
+[node name="FilterRow" type="HBoxContainer" parent="RootVBox/MainSplit/MediaSidebar/SidebarVBox"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="AllBtn" type="Button" parent="RootVBox/MainSplit/MediaSidebar/SidebarVBox/FilterRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+button_pressed = true
+text = "All"
+
+[node name="VideoBtn" type="Button" parent="RootVBox/MainSplit/MediaSidebar/SidebarVBox/FilterRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+text = "Video"
+
+[node name="AudioBtn" type="Button" parent="RootVBox/MainSplit/MediaSidebar/SidebarVBox/FilterRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+text = "Audio"
+
+[node name="AddMediaBtn" type="Button" parent="RootVBox/MainSplit/MediaSidebar/SidebarVBox"]
+layout_mode = 2
+text = "+ Add Media"
+
+[node name="MediaScroll" type="ScrollContainer" parent="RootVBox/MainSplit/MediaSidebar/SidebarVBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="MediaList" type="VBoxContainer" parent="RootVBox/MainSplit/MediaSidebar/SidebarVBox/MediaScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="CanvasWrap" type="Control" parent="RootVBox/MainSplit"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="RefCanvas" type="Control" parent="RootVBox/MainSplit/CanvasWrap"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("2_canvas")
+
+[node name="EmptyHint" type="Label" parent="RootVBox/MainSplit/CanvasWrap"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.607843, 0.639216, 0.690196, 0.7)
+text = "Drag & drop images here or use + Images."
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ImageFileDialog" type="FileDialog" parent="."]
+title = "Add Reference Images"
+initial_position = 2
+size = Vector2i(720, 480)
+ok_button_text = "Add Images"
+file_mode = 1
+access = 2
+use_native_dialog = true
+
+[node name="MediaFileDialog" type="FileDialog" parent="."]
+title = "Add Video / Audio References"
+initial_position = 2
+size = Vector2i(720, 480)
+ok_button_text = "Add Media"
+file_mode = 1
+access = 2
+use_native_dialog = true

@@ -21,6 +21,9 @@ const MAX_ZOOM: float = 40.0
 ## Base node path prefix for the right-hand entry inspector controls.
 const INSPECTOR_PATH: String = "MainSplit/RightEditorPane/InspectorPanel/InspectorVBox/"
 
+## Transient visual feedback helper for flashing the Save button.
+const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
+
 ## Active video ID currently loaded in the timeline editor.
 var _current_video_id: String = ""
 
@@ -340,11 +343,8 @@ func _load_video_for_breakdown() -> void:
 		_video_status_path = user_video_path
 		_refresh_video_info_label()
 		_video_player.load_clip(user_video_path, {
-			"source_author": author,
-			"source_title": title,
-			"source_url": url,
-			"loop": false,
-			"autoplay": false,
+			"source_author": author, "source_title": title, "source_url": url,
+			"loop": false, "autoplay": false,
 			"caption": Loc.t("playing_local_video_fmt") % local_name
 		})
 		return
@@ -353,11 +353,8 @@ func _load_video_for_breakdown() -> void:
 	_video_status_path = local_name if not local_name.is_empty() else "missing.mp4"
 	_refresh_video_info_label()
 	_video_player.load_clip("", {
-		"source_author": author,
-		"source_title": title,
-		"source_url": url,
-		"loop": false,
-		"autoplay": false,
+		"source_author": author, "source_title": title, "source_url": url,
+		"loop": false, "autoplay": false,
 		"caption": Loc.t("local_video_missing_hint")
 	})
 
@@ -546,14 +543,10 @@ func _sync_inspector_from_selected() -> void:
 	var tags: Array[String] = []
 	for b_id: int in _extract_beat_ids(entry):
 		tags.append("#%d %s" % [b_id, DataStore.get_beat_title(b_id)])
-	_active_tags_label.text = "%s %s" % [
-		Loc.t("assigned_lbl"),
-		", ".join(tags) if not tags.is_empty() else Loc.t("none_paren")
-	]
-	_selected_marker_label.text = "[%s] %s" % [
-		_format_time_str(t_sec),
-		str(entry.get("label", ""))
-	]
+	var tag_str: String = ", ".join(tags) if not tags.is_empty() else Loc.t("none_paren")
+	_active_tags_label.text = "%s %s" % [Loc.t("assigned_lbl"), tag_str]
+	var sel_lbl: String = str(entry.get("label", ""))
+	_selected_marker_label.text = "[%s] %s" % [_format_time_str(t_sec), sel_lbl]
 	_updating_ui = false
 
 
@@ -593,12 +586,9 @@ func _on_timeline_draw() -> void:
 	var track_w: float = maxf(width - TRACK_PAD_X * 2.0, 10.0)
 	var mid_y: float = height * 0.55
 
-	_timeline_canvas.draw_line(
-		Vector2(TRACK_PAD_X, mid_y),
-		Vector2(width - TRACK_PAD_X, mid_y),
-		Color(0.28, 0.33, 0.42, 1.0),
-		2.0
-	)
+	var p1: Vector2 = Vector2(TRACK_PAD_X, mid_y)
+	var p2: Vector2 = Vector2(width - TRACK_PAD_X, mid_y)
+	_timeline_canvas.draw_line(p1, p2, Color(0.28, 0.33, 0.42, 1.0), 2.0)
 
 	var total_dur: float = _get_timeline_duration_sec()
 	var win_dur: float = _get_visible_duration_sec(total_dur)
@@ -615,22 +605,13 @@ func _on_timeline_draw() -> void:
 		var is_sel: bool = (i == _selected_idx)
 		var col: Color = COLOR_ACCENT if is_sel else COLOR_MARKER
 		var radius: float = 7.0 if is_sel else 4.5
-		_timeline_canvas.draw_line(
-			Vector2(mx, 10.0),
-			Vector2(mx, height - 10.0),
-			col,
-			2.0 if is_sel else 1.0
-		)
+		var line_w: float = 2.0 if is_sel else 1.0
+		_timeline_canvas.draw_line(Vector2(mx, 10.0), Vector2(mx, height - 10.0), col, line_w)
 		_timeline_canvas.draw_circle(Vector2(mx, mid_y), radius, col)
 
 	if _playhead_sec >= _view_start_sec and _playhead_sec <= view_end_sec:
 		var px: float = _sec_to_canvas_x(_playhead_sec, track_w, total_dur)
-		_timeline_canvas.draw_line(
-			Vector2(px, 4.0),
-			Vector2(px, height - 4.0),
-			COLOR_PLAYHEAD,
-			2.0
-		)
+		_timeline_canvas.draw_line(Vector2(px, 4.0), Vector2(px, height - 4.0), COLOR_PLAYHEAD, 2.0)
 
 
 ## Handles marker click/drag, double-click seek, wheel zoom, and middle/right-drag pan.
@@ -768,6 +749,7 @@ func _on_save_pressed() -> void:
 	var saved_path: String = DataStore.save_breakdown(_current_video_id, _breakdown)
 	_has_custom_status = true
 	_status_label.text = Loc.t("saved_breakdown_fmt") % saved_path
+	UIFeedbackCls.flash_saved_button(_save_btn, self, "save_btn")
 
 
 ## Resets active breakdown to built-in default if available.

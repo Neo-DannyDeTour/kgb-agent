@@ -37,8 +37,14 @@ var _formula_buttons: Array[Button] = []
 ## Active segment dictionaries for the current worked example.
 var _active_segments: Array[Dictionary] = []
 
-## Parsed formula output dictionary from [DataStore.Tools.parse_propp_formula].
+## Parsed formula output dictionary from [ProppFormulaParser.parse].
 var _last_parse_result: Dictionary = {}
+
+## Currently highlighted symbol in the Formula Builder palette.
+var _selected_palette_sym: String = ""
+
+## Map from palette symbol string to its clickable [Button].
+var _palette_buttons: Dictionary = {}
 
 ## Sub-view button for Notation & 31 Functions.
 @onready var _notation_sub_btn: Button = $MainVBox/SubNavRow/NotationSubBtn
@@ -51,6 +57,18 @@ var _last_parse_result: Dictionary = {}
 
 ## Sub-view TabContainer switching the three Propp Lab workspaces.
 @onready var _sub_view_tabs: TabContainer = $MainVBox/SubViewTabs
+
+## Header label for the Quick Start guide panel.
+@onready var _quick_start_header: Label = (
+	$MainVBox/SubViewTabs/NotationView/LeftRefScroll/LeftRefVBox
+	/QuickStartPanel/QuickStartVBox/QuickStartHeader
+)
+
+## RichTextLabel displaying the 3-step Propp Quick Start guide.
+@onready var _quick_start_rich: RichTextLabel = (
+	$MainVBox/SubViewTabs/NotationView/LeftRefScroll/LeftRefVBox
+	/QuickStartPanel/QuickStartVBox/QuickStartRich
+)
 
 ## Header label for the 7 Propp character archetypes section.
 @onready var _archetypes_header: Label = (
@@ -179,7 +197,19 @@ var _last_parse_result: Dictionary = {}
 
 ## Grid of clickable Propp symbol buttons.
 @onready var _symbol_palette_grid: GridContainer = (
-	$MainVBox/SubViewTabs/BuilderView/BuilderPane/SymbolPaletteGrid
+	$MainVBox/SubViewTabs/BuilderView/BuilderPane/PaletteSplitRow/SymbolPaletteGrid
+)
+
+## Header/prompt label inside the subtype drawer panel.
+@onready var _subtype_header_label: Label = (
+	$MainVBox/SubViewTabs/BuilderView/BuilderPane/PaletteSplitRow
+	/SubtypeDrawerPanel/SubtypeDrawerVBox/SubtypeHeaderLabel
+)
+
+## Flow container holding clickable subtype variation buttons.
+@onready var _subtype_flow: HFlowContainer = (
+	$MainVBox/SubViewTabs/BuilderView/BuilderPane/PaletteSplitRow
+	/SubtypeDrawerPanel/SubtypeDrawerVBox/SubtypeScroll/SubtypeFlow
 )
 
 ## Editable Propp formula input string.
@@ -231,6 +261,7 @@ func _ready() -> void:
 
 	Events.language_changed.connect(_on_language_changed)
 
+	_populate_quickstart()
 	_populate_archetypes_and_notation()
 	_populate_phases()
 	_rebuild_functions_list()
@@ -238,6 +269,7 @@ func _ready() -> void:
 	_populate_worked_examples()
 	_populate_how_to_write_guide()
 	_build_symbol_palette()
+	_render_subtype_drawer(_selected_palette_sym)
 	_parse_and_render_formula(_formula_edit.text)
 	_apply_localization()
 	_switch_sub_view(0)
@@ -252,6 +284,7 @@ func _exit_tree() -> void:
 ## Verifies mandatory scene node references.
 func _verify_invariants() -> void:
 	assert(_sub_view_tabs != null)
+	assert(_quick_start_rich != null)
 	assert(_archetypes_rich != null)
 	assert(_notation_rich != null)
 	assert(_funcs_vbox != null)
@@ -264,6 +297,8 @@ func _verify_invariants() -> void:
 	assert(_story_segments_vbox != null)
 	assert(_formula_segments_vbox != null)
 	assert(_symbol_palette_grid != null)
+	assert(_subtype_header_label != null)
+	assert(_subtype_flow != null)
 	assert(_formula_edit != null)
 	assert(_outline_rich != null)
 
@@ -295,6 +330,19 @@ func _apply_localization() -> void:
 	_formula_col_header.text = Loc.t("formula_col_hdr")
 	_guide_header.text = Loc.t("propp_guide_hdr")
 	_palette_header.text = Loc.t("propp_palette_hdr")
+	_quick_start_header.text = Loc.t("propp_quickstart_hdr")
+
+
+## Renders the localized 3-step Propp Quick Start panel.
+func _populate_quickstart() -> void:
+	var qs_var: Variant = DataStore.propp_data.get("quick_start")
+	if qs_var is Dictionary:
+		var qs: Dictionary = qs_var
+		var key: String = "ru" if DataStore.language == "ru" else "en"
+		var txt: String = str(qs.get(key, qs.get("en", "")))
+		_quick_start_rich.text = txt
+	else:
+		_quick_start_rich.text = ""
 
 
 ## Renders the 7 character archetypes and full algebraic notation guide.
@@ -306,9 +354,9 @@ func _populate_archetypes_and_notation() -> void:
 		for item_var: Variant in arch_arr:
 			if item_var is Dictionary:
 				var d: Dictionary = item_var
-				var ex_list: Array[String] = _variant_to_string_array(d.get("game_examples"))
-				arch_lines.append("[b]%s[/b]" % str(d.get("name", "")))
-				arch_lines.append("%s" % str(d.get("role", "")))
+				var ex_list: Array[String] = _loc_str_arr(d, "game_examples")
+				arch_lines.append("[b]%s[/b]" % _loc_str(d, "name"))
+				arch_lines.append(_loc_str(d, "role"))
 				if not ex_list.is_empty():
 					var ex_fmt: String = Loc.t("examples_prefix_fmt")
 					arch_lines.append("[color=#9BA3B0]%s[/color]" % (ex_fmt % ", ".join(ex_list)))
@@ -324,10 +372,10 @@ func _populate_archetypes_and_notation() -> void:
 				var d: Dictionary = item_var
 				note_lines.append("[b]%s[/b] — [color=#4D8BFF]%s[/color]" % [
 					str(d.get("symbol", "")),
-					str(d.get("category", ""))
+					_loc_str(d, "category")
 				])
-				note_lines.append("%s" % str(d.get("meaning", "")))
-				note_lines.append("[color=#9BA3B0][i]%s[/i][/color]" % str(d.get("example", "")))
+				note_lines.append(_loc_str(d, "meaning"))
+				note_lines.append("[color=#9BA3B0][i]%s[/i][/color]" % _loc_str(d, "example"))
 				note_lines.append("")
 	_notation_rich.text = "\n".join(note_lines)
 
@@ -354,7 +402,7 @@ func _populate_phases() -> void:
 			var phase: String = str(fn_item.get("phase", "")).strip_edges()
 			if not phase.is_empty() and not seen.has(phase):
 				seen[phase] = true
-				_phase_option.add_item(phase, idx)
+				_phase_option.add_item(_loc_str(fn_item, "phase"), idx)
 				_phase_option.set_item_metadata(idx, phase)
 				if phase == prev_phase:
 					select_idx = idx
@@ -385,12 +433,15 @@ func _rebuild_functions_list() -> void:
 		if not phase_filter.is_empty() and phase != phase_filter:
 			continue
 		if not query.is_empty():
-			var hay: String = ("%s %s %s %s %s" % [
+			var hay: String = ("%s %s %s %s %s %s %s %s" % [
 				str(fn_dict.get("number", "")),
 				str(fn_dict.get("symbol", "")),
 				str(fn_dict.get("name", "")),
+				str(fn_dict.get("name_ru", "")),
 				str(fn_dict.get("description", "")),
-				str(fn_dict.get("game_example", ""))
+				str(fn_dict.get("description_ru", "")),
+				str(fn_dict.get("game_example", "")),
+				str(fn_dict.get("game_example_ru", ""))
 			]).to_lower()
 			if not hay.contains(query):
 				continue
@@ -409,18 +460,18 @@ func _build_function_card(fn_dict: Dictionary) -> PanelContainer:
 	header.text = "#%d [%s] %s  —  %s" % [
 		int(fn_dict.get("number", 0)),
 		str(fn_dict.get("symbol", "")),
-		str(fn_dict.get("name", "")),
-		str(fn_dict.get("phase", ""))
+		_loc_str(fn_dict, "name"),
+		_loc_str(fn_dict, "phase")
 	]
 	header.modulate = Color(0.55, 0.78, 1.0, 1.0)
 	vbox.add_child(header)
 
 	var desc: Label = Label.new()
-	desc.text = str(fn_dict.get("description", ""))
+	desc.text = _loc_str(fn_dict, "description")
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(desc)
 
-	var subtypes: Array[String] = _variant_to_string_array(fn_dict.get("subtypes"))
+	var subtypes: Array[String] = _loc_str_arr(fn_dict, "subtypes")
 	if not subtypes.is_empty():
 		var sub_lbl: Label = Label.new()
 		sub_lbl.text = Loc.t("subtypes_prefix") + " | ".join(subtypes)
@@ -428,7 +479,7 @@ func _build_function_card(fn_dict: Dictionary) -> PanelContainer:
 		sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		vbox.add_child(sub_lbl)
 
-	var game_ex: String = str(fn_dict.get("game_example", ""))
+	var game_ex: String = _loc_str(fn_dict, "game_example")
 	if not game_ex.is_empty():
 		var ex_lbl: Label = Label.new()
 		ex_lbl.text = Loc.t("game_example_prefix") + game_ex
@@ -500,9 +551,11 @@ func _apply_example_filter() -> void:
 		if not cat_filter.is_empty() and item_cat != cat_filter:
 			continue
 		if not query.is_empty():
-			var hay: String = ("%s %s %s %s %s %s" % [
+			var hay: String = ("%s %s %s %s %s %s %s %s" % [
 				str(d.get("title", "")),
+				str(d.get("title_ru", "")),
 				str(d.get("source", "")),
+				str(d.get("source_ru", "")),
 				str(d.get("afanasyev_old", "")),
 				str(d.get("afanasyev_new", "")),
 				str(d.get("propp_ref", "")),
@@ -511,10 +564,11 @@ func _apply_example_filter() -> void:
 			if not hay.contains(query):
 				continue
 		var out_idx: int = _examples.size()
-		var title_str: String = str(d.get("title", "Example %d" % (out_idx + 1)))
+		var canon_title: String = str(d.get("title", "Example %d" % (out_idx + 1)))
+		var title_str: String = _loc_str(d, "title", canon_title)
 		_examples.append(d)
 		_example_option.add_item(title_str, out_idx)
-		if not prev_title.is_empty() and title_str == prev_title:
+		if not prev_title.is_empty() and canon_title == prev_title:
 			next_idx = out_idx
 
 	_example_count_label.text = "%d / %d" % [_examples.size(), _all_examples.size()]
@@ -548,7 +602,7 @@ func _load_worked_example(idx: int) -> void:
 	_active_example_idx = idx
 	_clone_formula_btn.disabled = false
 	var ex: Dictionary = _examples[idx]
-	_source_label.text = str(ex.get("source", ""))
+	_source_label.text = _loc_str(ex, "source")
 	_formula_banner_label.text = Loc.t("formula_prefix_fmt") % str(ex.get("formula_string", ""))
 	var genre_note: String = str(ex.get("genre_note", "")).strip_edges()
 	if genre_note.is_empty():
@@ -574,7 +628,7 @@ func _load_worked_example(idx: int) -> void:
 		story_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		story_btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		story_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		story_btn.text = "%d. %s" % [s_idx + 1, str(seg.get("story_text", ""))]
+		story_btn.text = "%d. %s" % [s_idx + 1, _loc_str(seg, "story_text")]
 		story_btn.pressed.connect(_on_segment_clicked.bind(s_idx))
 		_story_segments_vbox.add_child(story_btn)
 		_story_buttons.append(story_btn)
@@ -586,7 +640,7 @@ func _load_worked_example(idx: int) -> void:
 		form_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		form_btn.text = "[%s]  %s" % [
 			str(seg.get("formula_token", "")),
-			str(seg.get("function_name", ""))
+			_loc_str(seg, "function_name")
 		]
 		form_btn.pressed.connect(_on_segment_clicked.bind(s_idx))
 		_formula_segments_vbox.add_child(form_btn)
@@ -610,8 +664,8 @@ func _highlight_segment(seg_idx: int) -> void:
 	var seg: Dictionary = _active_segments[seg_idx]
 	_segment_detail_rich.text = "[b][%s] %s[/b]\n%s" % [
 		str(seg.get("formula_token", "")),
-		str(seg.get("function_name", "")),
-		str(seg.get("explanation", ""))
+		_loc_str(seg, "function_name"),
+		_loc_str(seg, "explanation")
 	]
 
 
@@ -626,10 +680,10 @@ func _populate_how_to_write_guide() -> void:
 				var d: Dictionary = item_var
 				lines.append("[b]%s[/b]" % (Loc.t("step_fmt") % [
 					int(d.get("step", 0)),
-					str(d.get("title", ""))
+					_loc_str(d, "title")
 				]))
-				lines.append(str(d.get("guidance", "")))
-				var tips: Array[String] = _variant_to_string_array(d.get("tips"))
+				lines.append(_loc_str(d, "guidance"))
+				var tips: Array[String] = _loc_str_arr(d, "tips")
 				for tip: String in tips:
 					lines.append("[color=#9BA3B0]  • %s[/color]" % tip)
 				lines.append("")
@@ -640,19 +694,42 @@ func _populate_how_to_write_guide() -> void:
 func _build_symbol_palette() -> void:
 	for child: Node in _symbol_palette_grid.get_children():
 		child.queue_free()
+	_palette_buttons.clear()
 	for sym: String in PALETTE_SYMBOLS:
 		var btn: Button = Button.new()
 		btn.custom_minimum_size = Vector2(44, 30)
+		btn.toggle_mode = true
 		btn.text = sym
 		btn.tooltip_text = _lookup_symbol_name(sym)
 		btn.pressed.connect(_on_palette_symbol_pressed.bind(sym))
 		_symbol_palette_grid.add_child(btn)
+		_palette_buttons[sym] = btn
+	_refresh_palette_highlights()
 
 
-## Looks up a human-readable Propp function name for palette tooltip display.
+## Updates toggle/tint highlight on palette buttons for `_selected_palette_sym`.
+func _refresh_palette_highlights() -> void:
+	for sym_var: Variant in _palette_buttons.keys():
+		var sym: String = str(sym_var)
+		var btn_var: Variant = _palette_buttons[sym_var]
+		if btn_var is Button:
+			var btn: Button = btn_var
+			var active: bool = (sym == _selected_palette_sym)
+			btn.set_pressed_no_signal(active)
+			btn.modulate = HIGHLIGHT_COLOR if active else NORMAL_COLOR
+
+
+## Looks up a localized human-readable Propp function name for palette display.
 func _lookup_symbol_name(sym: String) -> String:
 	if sym == "->":
 		return Loc.t("seq_separator")
+	var fn_dict: Dictionary = _get_function_dict("A" if sym == "a" else sym)
+	if sym == "a" and not fn_dict.is_empty() and DataStore.language == "ru":
+		var lack_ru: String = str(fn_dict.get("lack_name_ru", "")).strip_edges()
+		if not lack_ru.is_empty():
+			return "a: %s" % lack_ru
+	if sym != "a" and not fn_dict.is_empty():
+		return "%s: %s" % [sym, _loc_str(fn_dict, "name")]
 	var info_var: Variant = DataStore.PROPP_SYMBOL_FALLBACK.get(sym)
 	if info_var is Dictionary:
 		var info_dict: Dictionary = info_var
@@ -660,9 +737,87 @@ func _lookup_symbol_name(sym: String) -> String:
 	return sym
 
 
-## Validates `formula_str` via [DataStore.Tools.parse_propp_formula] and renders outline.
+## Finds the function dictionary matching `sym` in `propp_data["functions"]`.
+func _get_function_dict(sym: String) -> Dictionary:
+	var funcs_var: Variant = DataStore.propp_data.get("functions")
+	if not (funcs_var is Array):
+		return {}
+	var funcs_arr: Array = funcs_var
+	for item_var: Variant in funcs_arr:
+		if item_var is Dictionary:
+			var fn_dict: Dictionary = item_var
+			if str(fn_dict.get("symbol", "")) == sym:
+				return fn_dict
+	return {}
+
+
+## Returns subtype detail dictionaries for `sym` (`"a"` maps to `lack_subtype_details`).
+func _get_subtype_details(sym: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var fn_dict: Dictionary = _get_function_dict("A" if sym == "a" else sym)
+	var key: String = "lack_subtype_details" if sym == "a" else "subtype_details"
+	var list_var: Variant = fn_dict.get(key)
+	if list_var is Array:
+		var list_arr: Array = list_var
+		for item_var: Variant in list_arr:
+			if item_var is Dictionary:
+				var d: Dictionary = item_var
+				out.append(d)
+	return out
+
+
+## Populates the right-hand subtype drawer for `sym` or shows prompt when empty.
+func _render_subtype_drawer(sym: String) -> void:
+	for child: Node in _subtype_flow.get_children():
+		_subtype_flow.remove_child(child)
+		child.queue_free()
+	if sym.is_empty():
+		_subtype_header_label.text = Loc.t("propp_subtypes_prompt")
+		return
+	var details: Array[Dictionary] = _get_subtype_details(sym)
+	if details.size() > 1:
+		_subtype_header_label.text = Loc.t("propp_subtypes_drawer_hdr") % sym
+		var base_btn: Button = Button.new()
+		base_btn.text = Loc.t("propp_insert_base_fmt") % sym
+		base_btn.pressed.connect(_on_subtype_token_pressed.bind(sym))
+		_subtype_flow.add_child(base_btn)
+		var use_ru: bool = (DataStore.language == "ru")
+		for d: Dictionary in details:
+			var code: String = str(d.get("code", sym))
+			var en_txt: String = str(d.get("en", ""))
+			var ru_txt: String = str(d.get("ru", ""))
+			var desc: String = ru_txt if use_ru and not ru_txt.is_empty() else en_txt
+			var full_txt: String = "%s — %s" % [code, desc]
+			var shown_desc: String = (
+				desc.left(34).strip_edges() + "…" if desc.length() > 36 else desc
+			)
+			var sub_btn: Button = Button.new()
+			sub_btn.text = "%s — %s" % [code, shown_desc]
+			sub_btn.tooltip_text = full_txt
+			sub_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			sub_btn.pressed.connect(_on_subtype_token_pressed.bind(code))
+			_subtype_flow.add_child(sub_btn)
+		return
+	_subtype_header_label.text = _lookup_symbol_name(sym)
+	var fn_dict: Dictionary = _get_function_dict(sym)
+	var info_txt: String = (
+		_loc_str(fn_dict, "description") if not fn_dict.is_empty() else _lookup_symbol_name(sym)
+	)
+	var info_lbl: Label = Label.new()
+	info_lbl.text = info_txt
+	info_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info_lbl.custom_minimum_size = Vector2(230, 0)
+	_subtype_flow.add_child(info_lbl)
+
+
+## Validates `formula_str` via [ProppFormulaParser.parse] and renders localized outline.
 func _parse_and_render_formula(formula_str: String) -> void:
-	_last_parse_result = DataStore.Tools.parse_propp_formula(formula_str)
+	_last_parse_result = ProppFormulaParser.parse(
+		formula_str,
+		DataStore.PROPP_SYMBOL_FALLBACK,
+		DataStore.propp_data,
+		DataStore.language
+	)
 	var valid: bool = bool(_last_parse_result.get("valid", false))
 	var errors: Array[String] = _variant_to_string_array(_last_parse_result.get("errors"))
 	var outline: Array[String] = _variant_to_string_array(
@@ -703,6 +858,31 @@ func _parse_and_render_formula(formula_str: String) -> void:
 			beat_tags.append("#%d %s" % [b_id, DataStore.get_beat_title(b_id)])
 		bb_lines.append(" • ".join(beat_tags))
 	_outline_rich.text = "\n".join(bb_lines)
+
+
+## Returns localized string `<key>_ru` when Russian is active, else `<key>`.
+func _loc_str(d: Dictionary, key: String, fallback: String = "") -> String:
+	if DataStore.language == "ru":
+		var ru_val: String = str(d.get(key + "_ru", "")).strip_edges()
+		if not ru_val.is_empty():
+			return ru_val
+	return str(d.get(key, fallback))
+
+
+## Returns localized string array `<key>_ru` when Russian is active, else `<key>`.
+func _loc_str_arr(d: Dictionary, key: String) -> Array[String]:
+	if DataStore.language == "ru":
+		var ru_arr: Array[String] = _variant_to_string_array(d.get(key + "_ru"))
+		if not ru_arr.is_empty():
+			return ru_arr
+	return _variant_to_string_array(d.get(key))
+
+
+## Appends `token` to the editable formula input and re-parses it.
+func _append_formula_token(token: String) -> void:
+	var current: String = _formula_edit.text.strip_edges()
+	_formula_edit.text = token if current.is_empty() else current + " " + token
+	_parse_and_render_formula(_formula_edit.text)
 
 
 ## Converts a Variant array into a typed array of strings.
@@ -760,14 +940,18 @@ func _on_clone_formula_pressed() -> void:
 	_switch_sub_view(2)
 
 
-## Appends a clicked Propp symbol to the editable formula input.
+## Opens subtype drawer for multi-form symbols or inserts single-form symbols immediately.
 func _on_palette_symbol_pressed(sym: String) -> void:
-	var current: String = _formula_edit.text.strip_edges()
-	if current.is_empty():
-		_formula_edit.text = sym
-	else:
-		_formula_edit.text = current + " " + sym
-	_parse_and_render_formula(_formula_edit.text)
+	_selected_palette_sym = sym
+	_refresh_palette_highlights()
+	if _get_subtype_details(sym).size() <= 1:
+		_append_formula_token(sym)
+	_render_subtype_drawer(sym)
+
+
+## Inserts a clicked subtype code (or base symbol) from the subtype drawer.
+func _on_subtype_token_pressed(token: String) -> void:
+	_append_formula_token(token)
 
 
 ## Clears the Formula Builder input string.
@@ -804,13 +988,12 @@ func _on_send_to_studio_pressed() -> void:
 ## Re-renders localized UI chrome and mapped beat titles when language toggles.
 func _on_language_changed(_lang_code: String) -> void:
 	_apply_localization()
+	_populate_quickstart()
 	_populate_archetypes_and_notation()
 	_populate_phases()
 	_rebuild_functions_list()
-	if _examples.is_empty():
-		_load_worked_example(-1)
-	else:
-		_load_worked_example(_active_example_idx)
+	_apply_example_filter()
 	_populate_how_to_write_guide()
 	_build_symbol_palette()
+	_render_subtype_drawer(_selected_palette_sym)
 	_parse_and_render_formula(_formula_edit.text)

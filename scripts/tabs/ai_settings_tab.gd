@@ -1,221 +1,120 @@
-## AI Settings tab managing Local Ollama hardware/models/pulling and Google AI Studio config.
+## AI Settings tab managing Ollama, Gemini, Claude, OpenAI, and Custom OpenAI-compatible APIs.
 class_name AISettingsTab
 extends MarginContainer
+
+## Preloaded Anthropic Claude client script for preset model definitions.
+const ClaudeClientCls = preload("res://scripts/ai/claude_client.gd")
+
+## Preloaded OpenAI-compatible client script for model and URL presets.
+const OpenAIClientCls = preload("res://scripts/ai/openai_client.gd")
 
 ## Shell command copied when the user clicks Copy Install Command for Ollama.
 const OLLAMA_INSTALL_CMD: String = "curl -fsSL https://ollama.com/install.sh | sh"
 
-## Cached list of currently installed Ollama model tags.
+## Color used for successful connection or installed status readouts.
+const COLOR_OK: Color = Color(0.45, 0.88, 0.58, 1.0)
+
+## Color used for error or offline status readouts.
+const COLOR_ERR: Color = Color(0.95, 0.55, 0.45, 1.0)
+
+## Tab indices inside `_cloud_tabs`.
+const CLOUD_TAB_GEMINI: int = 0
+const CLOUD_TAB_CLAUDE: int = 1
+const CLOUD_TAB_OPENAI: int = 2
+const CLOUD_TAB_CUSTOM: int = 3
+
+## Node path prefixes for `@onready` lookups.
+const P_ROW: String = "MainScroll/MainVBox/ProviderPanel/ProviderRow/"
+const GEN_BOX: String = "MainScroll/MainVBox/GeneralPanel/GeneralVBox/"
+const O_BOX: String = "MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/"
+const G_BOX: String = "MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox/"
+
+## Cached Ollama model list, daemon state, status flags, and dynamic cloud tab widgets.
 var _installed_models: Array[String] = []
-
-## Cached Ollama daemon state (`-1` checking, `0` offline, `1` connected, `2` custom text).
 var _daemon_state: int = -1
-
-## Cached Ollama daemon error text when `_daemon_state == 0`.
 var _daemon_error: String = ""
-
-## True after an action overwrote the initial Idle pull status text.
 var _has_custom_pull_status: bool = false
-
-## True after an action overwrote the initial Not tested status text.
 var _has_custom_test_status: bool = false
+var _cloud_ui: Dictionary = {}
+var _cloud_has_status: Dictionary = {}
 
-## Label showing active provider header.
-@onready var _provider_title_label: Label = (
-	$MainScroll/MainVBox/ProviderPanel/ProviderRow/ProviderTitle
-)
-
-## Button selecting Local Ollama provider.
-@onready var _ollama_mode_btn: Button = (
-	$MainScroll/MainVBox/ProviderPanel/ProviderRow/OllamaModeBtn
-)
-
-## Button selecting Google AI Studio Gemini provider.
-@onready var _gemini_mode_btn: Button = (
-	$MainScroll/MainVBox/ProviderPanel/ProviderRow/GeminiModeBtn
-)
-
-## Label showing active provider and active model name.
-@onready var _active_model_label: Label = (
-	$MainScroll/MainVBox/ProviderPanel/ProviderRow/ActiveModelLabel
-)
-
-## Header label for General & Export Settings card.
-@onready var _general_header_label: Label = (
-	$MainScroll/MainVBox/GeneralPanel/GeneralVBox/GeneralHeader
-)
-
-## Label for `.md` export directory input.
-@onready var _export_dir_label: Label = (
-	$MainScroll/MainVBox/GeneralPanel/GeneralVBox/ExportDirRow/ExportDirLabel
-)
-
-## LineEdit holding current `.md` export directory path.
+@onready var _provider_title_label: Label = get_node(P_ROW + "ProviderTitle") as Label
+@onready var _ollama_mode_btn: Button = get_node(P_ROW + "OllamaModeBtn") as Button
+@onready var _gemini_mode_btn: Button = get_node(P_ROW + "GeminiModeBtn") as Button
+@onready var _claude_mode_btn: Button = get_node(P_ROW + "ClaudeModeBtn") as Button
+@onready var _openai_mode_btn: Button = get_node(P_ROW + "OpenAIModeBtn") as Button
+@onready var _custom_mode_btn: Button = get_node(P_ROW + "CustomModeBtn") as Button
+@onready var _active_model_label: Label = get_node(P_ROW + "ActiveModelLabel") as Label
+@onready var _general_header_label: Label = get_node(GEN_BOX + "GeneralHeader") as Label
+@onready var _export_dir_label: Label = get_node(GEN_BOX + "ExportDirRow/ExportDirLabel") as Label
 @onready var _export_dir_edit: LineEdit = (
-	$MainScroll/MainVBox/GeneralPanel/GeneralVBox/ExportDirRow/ExportDirEdit
+	get_node(GEN_BOX + "ExportDirRow/ExportDirEdit") as LineEdit
 )
-
-## Button opening folder picker dialog for `.md` exports.
 @onready var _browse_export_dir_btn: Button = (
-	$MainScroll/MainVBox/GeneralPanel/GeneralVBox/ExportDirRow/BrowseExportDirBtn
+	get_node(GEN_BOX + "ExportDirRow/BrowseExportDirBtn") as Button
 )
-
-## Button resetting `.md` export folder back to `~/Downloads`.
 @onready var _reset_export_dir_btn: Button = (
-	$MainScroll/MainVBox/GeneralPanel/GeneralVBox/ExportDirRow/ResetExportDirBtn
+	get_node(GEN_BOX + "ExportDirRow/ResetExportDirBtn") as Button
 )
-
-## Native directory picker dialog for `.md` export folder.
 @onready var _export_dir_dialog: FileDialog = $ExportDirDialog
-
-## Header label for Local Ollama & Hardware Tiering panel.
-@onready var _ollama_header_label: Label = (
-	$MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/OllamaHeader
-)
-
-## Label summarizing detected OS, RAM, GPU, and hardware tier.
-@onready var _hardware_label: Label = (
-	$MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/HardwareLabel
-)
-
-## Label showing Ollama daemon connectivity status.
+@onready var _ollama_header_label: Label = get_node(O_BOX + "OllamaHeader") as Label
+@onready var _hardware_label: Label = get_node(O_BOX + "HardwareLabel") as Label
 @onready var _daemon_status_label: Label = (
-	$MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/DaemonRow/DaemonStatusLabel
+	get_node(O_BOX + "DaemonRow/DaemonStatusLabel") as Label
 )
-
-## Button triggering an Ollama `/api/tags` connectivity probe.
-@onready var _refresh_btn: Button = (
-	$MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/DaemonRow/RefreshBtn
-)
-
-## Button launching `ollama serve` in the background.
-@onready var _launch_serve_btn: Button = (
-	$MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/DaemonRow/LaunchServeBtn
-)
-
-## Button copying the official Linux Ollama install command to clipboard.
-@onready var _copy_install_btn: Button = (
-	$MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/DaemonRow/CopyInstallBtn
-)
-
-## Label before installed Ollama models dropdown.
-@onready var _installed_label: Label = (
-	$MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/InstalledRow/InstalledLbl
-)
-
-## Dropdown listing installed Ollama models.
+@onready var _refresh_btn: Button = get_node(O_BOX + "DaemonRow/RefreshBtn") as Button
+@onready var _launch_serve_btn: Button = get_node(O_BOX + "DaemonRow/LaunchServeBtn") as Button
+@onready var _copy_install_btn: Button = get_node(O_BOX + "DaemonRow/CopyInstallBtn") as Button
+@onready var _installed_label: Label = get_node(O_BOX + "InstalledRow/InstalledLbl") as Label
 @onready var _installed_option: OptionButton = (
-	$MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/InstalledRow/InstalledOption
+	get_node(O_BOX + "InstalledRow/InstalledOption") as OptionButton
 )
-
-## Button setting the selected installed Ollama model as active.
-@onready var _use_installed_btn: Button = (
-	$MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/InstalledRow/UseInstalledBtn
-)
-
-## Button sending `keep_alive: 0` to immediately free GPU VRAM.
-@onready var _evict_vram_btn: Button = (
-	$MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/InstalledRow/EvictVramBtn
-)
-
-## LineEdit accepting a custom Ollama model tag to pull.
+@onready var _use_installed_btn: Button = get_node(O_BOX + "InstalledRow/UseInstalledBtn") as Button
+@onready var _evict_vram_btn: Button = get_node(O_BOX + "InstalledRow/EvictVramBtn") as Button
 @onready var _custom_pull_edit: LineEdit = (
-	$MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/CustomPullRow/CustomPullEdit
+	get_node(O_BOX + "CustomPullRow/CustomPullEdit") as LineEdit
 )
-
-## Button starting a pull for the custom Ollama tag.
-@onready var _custom_pull_btn: Button = (
-	$MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/CustomPullRow/CustomPullBtn
-)
-
-## Button cancelling an active Ollama pull stream.
-@onready var _cancel_pull_btn: Button = (
-	$MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/CustomPullRow/CancelPullBtn
-)
-
-## ProgressBar showing percentage progress during `POST /api/pull`.
+@onready var _custom_pull_btn: Button = get_node(O_BOX + "CustomPullRow/CustomPullBtn") as Button
+@onready var _cancel_pull_btn: Button = get_node(O_BOX + "CustomPullRow/CancelPullBtn") as Button
 @onready var _pull_progress_bar: ProgressBar = (
-	$MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/PullProgressRow/PullProgressBar
+	get_node(O_BOX + "PullProgressRow/PullProgressBar") as ProgressBar
 )
-
-## Status label accompanying the model pull progress bar.
 @onready var _pull_status_label: Label = (
-	$MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/PullProgressRow/PullStatusLabel
+	get_node(O_BOX + "PullProgressRow/PullStatusLabel") as Label
 )
-
-## Header label for Tiered Narrative Model Catalog section.
-@onready var _catalog_header_label: Label = (
-	$MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/CatalogHeader
-)
-
-## Container holding tiered narrative model recommendation cards.
-@onready var _catalog_vbox: VBoxContainer = (
-	$MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/CatalogVBox
-)
-
-## Header label for Google AI Studio (Gemini) panel.
-@onready var _gemini_header_label: Label = (
-	$MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox/GeminiHeader
-)
-
-## Label describing local storage of the Gemini API key.
-@onready var _api_key_label: Label = (
-	$MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox/ApiKeyLabel
-)
-
-## Masked LineEdit storing Google AI Studio API key.
-@onready var _api_key_edit: LineEdit = (
-	$MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox/ApiKeyRow/ApiKeyEdit
-)
-
-## Toggle button revealing or masking the Gemini API key.
-@onready var _show_key_btn: Button = (
-	$MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox/ApiKeyRow/ShowKeyBtn
-)
-
-## Button persisting the Gemini API key to `user://settings.cfg`.
-@onready var _save_key_btn: Button = (
-	$MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox/ApiKeyRow/SaveKeyBtn
-)
-
-## Label above Gemini model preset selector.
-@onready var _preset_label: Label = (
-	$MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox/PresetLabel
-)
-
-## Dropdown listing preset Gemini models.
+@onready var _catalog_header_label: Label = get_node(O_BOX + "CatalogHeader") as Label
+@onready var _catalog_vbox: VBoxContainer = get_node(O_BOX + "CatalogVBox") as VBoxContainer
+@onready var _cloud_tabs: TabContainer = $MainScroll/MainVBox/SplitRow/CloudTabs
+@onready var _gemini_header_label: Label = get_node(G_BOX + "GeminiHeader") as Label
+@onready var _api_key_label: Label = get_node(G_BOX + "ApiKeyLabel") as Label
+@onready var _api_key_edit: LineEdit = get_node(G_BOX + "ApiKeyRow/ApiKeyEdit") as LineEdit
+@onready var _show_key_btn: Button = get_node(G_BOX + "ApiKeyRow/ShowKeyBtn") as Button
+@onready var _save_key_btn: Button = get_node(G_BOX + "ApiKeyRow/SaveKeyBtn") as Button
+@onready var _preset_label: Label = get_node(G_BOX + "PresetLabel") as Label
 @onready var _preset_option: OptionButton = (
-	$MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox/PresetOption
+	get_node(G_BOX + "PresetRow/PresetOption") as OptionButton
 )
-
-## Label above custom Gemini model ID field.
-@onready var _custom_model_label: Label = (
-	$MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox/CustomModelLabel
+@onready var _fetch_models_btn: Button = (
+	get_node(G_BOX + "PresetRow/FetchModelsBtn") as Button
 )
-
-## LineEdit allowing any custom Gemini model ID string.
+@onready var _custom_model_label: Label = get_node(G_BOX + "CustomModelLabel") as Label
 @onready var _custom_model_edit: LineEdit = (
-	$MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox/CustomModelRow/CustomModelEdit
+	get_node(G_BOX + "CustomModelRow/CustomModelEdit") as LineEdit
 )
-
-## Button applying the custom Gemini model ID.
 @onready var _apply_custom_model_btn: Button = (
-	$MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox/CustomModelRow/ApplyCustomModelBtn
+	get_node(G_BOX + "CustomModelRow/ApplyCustomModelBtn") as Button
 )
-
-## Button sending a live verification request to Google AI Studio.
-@onready var _test_gemini_btn: Button = (
-	$MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox/TestRow/TestGeminiBtn
+@onready var _test_gemini_btn: Button = get_node(G_BOX + "TestRow/TestGeminiBtn") as Button
+@onready var _test_status_label: Label = get_node(G_BOX + "TestRow/TestStatusLabel") as Label
+@onready var _gemini_note_label: Label = get_node(G_BOX + "GeminiNoteLabel") as Label
+@onready var _claude_vbox: VBoxContainer = (
+	$MainScroll/MainVBox/SplitRow/CloudTabs/Claude/ClaudeVBox
 )
-
-## Label showing Gemini connection test results.
-@onready var _test_status_label: Label = (
-	$MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox/TestRow/TestStatusLabel
+@onready var _openai_vbox: VBoxContainer = (
+	$"MainScroll/MainVBox/SplitRow/CloudTabs/OpenAI GPT/OpenAIVBox"
 )
-
-## Tip label at the bottom of the Gemini settings panel.
-@onready var _gemini_note_label: Label = (
-	$MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox/GeminiNoteLabel
+@onready var _custom_vbox: VBoxContainer = (
+	$"MainScroll/MainVBox/SplitRow/CloudTabs/Custom API/CustomVBox"
 )
 
 
@@ -227,6 +126,9 @@ func _ready() -> void:
 
 	_ollama_mode_btn.pressed.connect(_on_provider_btn_pressed.bind("ollama"))
 	_gemini_mode_btn.pressed.connect(_on_provider_btn_pressed.bind("gemini"))
+	_claude_mode_btn.pressed.connect(_on_provider_btn_pressed.bind("claude"))
+	_openai_mode_btn.pressed.connect(_on_provider_btn_pressed.bind("openai"))
+	_custom_mode_btn.pressed.connect(_on_provider_btn_pressed.bind("custom"))
 	_refresh_btn.pressed.connect(_on_refresh_pressed)
 	_launch_serve_btn.pressed.connect(_on_launch_serve_pressed)
 	_copy_install_btn.pressed.connect(_on_copy_install_pressed)
@@ -237,6 +139,7 @@ func _ready() -> void:
 	_show_key_btn.toggled.connect(_on_show_key_toggled)
 	_save_key_btn.pressed.connect(_on_save_key_pressed)
 	_preset_option.item_selected.connect(_on_preset_selected)
+	_fetch_models_btn.pressed.connect(_on_fetch_models_pressed)
 	_apply_custom_model_btn.pressed.connect(_on_apply_custom_model_pressed)
 	_test_gemini_btn.pressed.connect(_on_test_gemini_pressed)
 	_export_dir_edit.text_submitted.connect(_on_export_dir_submitted)
@@ -244,18 +147,50 @@ func _ready() -> void:
 	_reset_export_dir_btn.pressed.connect(_on_reset_export_dir_pressed)
 	_export_dir_dialog.dir_selected.connect(_on_export_dir_selected)
 
+	_build_cloud_tab(
+		"claude",
+		_claude_vbox,
+		"claude_hdr",
+		"sk-ant-...",
+		ClaudeClientCls.PRESET_MODELS,
+		"e.g. claude-sonnet-4-6",
+		false
+	)
+	_build_cloud_tab(
+		"openai",
+		_openai_vbox,
+		"openai_hdr",
+		"sk-...",
+		OpenAIClientCls.OPENAI_PRESET_MODELS,
+		"e.g. gpt-5.2",
+		false
+	)
+	var no_presets: Array[String] = []
+	_build_cloud_tab(
+		"custom",
+		_custom_vbox,
+		"custom_api_hdr",
+		"sk-... (optional on localhost)",
+		no_presets,
+		"e.g. deepseek-chat or anthropic/claude-sonnet-4",
+		true
+	)
+
 	Events.ollama_status_changed.connect(_on_ollama_status_changed)
 	Events.models_loaded.connect(_on_models_loaded)
 	Events.model_pull_progress.connect(_on_model_pull_progress)
 	Events.model_pull_finished.connect(_on_model_pull_finished)
 	Events.provider_changed.connect(_on_provider_changed)
 	Events.gemini_test_completed.connect(_on_gemini_test_completed)
+	Events.gemini_models_fetched.connect(_on_gemini_models_fetched)
+	Events.provider_test_completed.connect(_on_provider_test_completed)
 	Events.language_changed.connect(_on_language_changed)
 
 	_export_dir_edit.text = DataStore.md_export_dir
 	_apply_localization()
 	_populate_hardware_readout()
 	_populate_gemini_presets()
+	_sync_cloud_tab_values()
 	_sync_provider_ui()
 	_rebuild_narrative_catalog()
 	_installed_models = AIBackend.ollama.get_installed_models()
@@ -276,6 +211,10 @@ func _exit_tree() -> void:
 		Events.provider_changed.disconnect(_on_provider_changed)
 	if Events.gemini_test_completed.is_connected(_on_gemini_test_completed):
 		Events.gemini_test_completed.disconnect(_on_gemini_test_completed)
+	if Events.gemini_models_fetched.is_connected(_on_gemini_models_fetched):
+		Events.gemini_models_fetched.disconnect(_on_gemini_models_fetched)
+	if Events.provider_test_completed.is_connected(_on_provider_test_completed):
+		Events.provider_test_completed.disconnect(_on_provider_test_completed)
 	if Events.language_changed.is_connected(_on_language_changed):
 		Events.language_changed.disconnect(_on_language_changed)
 
@@ -284,21 +223,138 @@ func _exit_tree() -> void:
 func _verify_invariants() -> void:
 	assert(_ollama_mode_btn != null)
 	assert(_gemini_mode_btn != null)
+	assert(_claude_mode_btn != null)
+	assert(_openai_mode_btn != null)
+	assert(_custom_mode_btn != null)
 	assert(_hardware_label != null)
 	assert(_daemon_status_label != null)
 	assert(_installed_option != null)
 	assert(_catalog_vbox != null)
+	assert(_cloud_tabs != null)
 	assert(_api_key_edit != null)
 	assert(_preset_option != null)
+	assert(_fetch_models_btn != null)
+	assert(_claude_vbox != null)
+	assert(_openai_vbox != null)
+	assert(_custom_vbox != null)
 	assert(_export_dir_edit != null)
 	assert(_export_dir_dialog != null)
 
 
-## Applies localized EN/RU labels for General, Ollama, and Gemini settings panels.
+## Builds standardized cloud provider controls inside a TabContainer VBox.
+func _build_cloud_tab(
+	provider_id: String,
+	parent_vbox: VBoxContainer,
+	header_key: String,
+	key_placeholder: String,
+	preset_models: Array[String],
+	model_placeholder: String,
+	include_url_bar: bool
+) -> void:
+	var header_lbl: Label = Label.new()
+	parent_vbox.add_child(header_lbl)
+
+	var refs: Dictionary = {"header_key": header_key, "header_lbl": header_lbl}
+	if include_url_bar:
+		var url_lbl: Label = Label.new()
+		parent_vbox.add_child(url_lbl)
+		var url_edit: LineEdit = LineEdit.new()
+		url_edit.placeholder_text = "https://openrouter.ai/api/v1"
+		url_edit.text_submitted.connect(_on_custom_url_submitted)
+		parent_vbox.add_child(url_edit)
+		var preset_lbl: Label = Label.new()
+		parent_vbox.add_child(preset_lbl)
+		var preset_flow: HFlowContainer = HFlowContainer.new()
+		preset_flow.add_theme_constant_override(&"h_separation", 6)
+		preset_flow.add_theme_constant_override(&"v_separation", 4)
+		for entry: Dictionary in OpenAIClientCls.CUSTOM_URL_PRESETS:
+			var p_name: String = str(entry.get("name", ""))
+			var p_url: String = str(entry.get("url", ""))
+			var p_btn: Button = Button.new()
+			p_btn.text = p_name
+			p_btn.pressed.connect(_on_custom_url_preset_pressed.bind(p_name, p_url))
+			preset_flow.add_child(p_btn)
+		parent_vbox.add_child(preset_flow)
+		refs["url_lbl"] = url_lbl
+		refs["url_edit"] = url_edit
+		refs["url_presets_lbl"] = preset_lbl
+
+	var key_lbl: Label = Label.new()
+	parent_vbox.add_child(key_lbl)
+	var key_row: HBoxContainer = HBoxContainer.new()
+	key_row.add_theme_constant_override(&"separation", 6)
+	var key_edit: LineEdit = LineEdit.new()
+	key_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	key_edit.placeholder_text = key_placeholder
+	key_edit.secret = true
+	var show_btn: Button = Button.new()
+	show_btn.toggle_mode = true
+	show_btn.toggled.connect(_on_cloud_show_key_toggled.bind(provider_id))
+	var save_btn: Button = Button.new()
+	save_btn.pressed.connect(_on_cloud_save_key_pressed.bind(provider_id))
+	key_row.add_child(key_edit)
+	key_row.add_child(show_btn)
+	key_row.add_child(save_btn)
+	parent_vbox.add_child(key_row)
+
+	if not preset_models.is_empty():
+		var mp_lbl: Label = Label.new()
+		parent_vbox.add_child(mp_lbl)
+		var mp_opt: OptionButton = OptionButton.new()
+		mp_opt.clip_text = true
+		mp_opt.fit_to_longest_item = false
+		for i: int in range(preset_models.size()):
+			mp_opt.add_item(preset_models[i], i)
+		mp_opt.item_selected.connect(_on_cloud_preset_selected.bind(provider_id))
+		parent_vbox.add_child(mp_opt)
+		refs["preset_lbl"] = mp_lbl
+		refs["preset_opt"] = mp_opt
+
+	var model_lbl: Label = Label.new()
+	parent_vbox.add_child(model_lbl)
+	var model_row: HBoxContainer = HBoxContainer.new()
+	model_row.add_theme_constant_override(&"separation", 6)
+	var model_edit: LineEdit = LineEdit.new()
+	model_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	model_edit.placeholder_text = model_placeholder
+	var use_btn: Button = Button.new()
+	use_btn.pressed.connect(_on_cloud_apply_model_pressed.bind(provider_id))
+	model_row.add_child(model_edit)
+	model_row.add_child(use_btn)
+	parent_vbox.add_child(model_row)
+
+	var test_row: HBoxContainer = HBoxContainer.new()
+	test_row.add_theme_constant_override(&"separation", 8)
+	var test_btn: Button = Button.new()
+	test_btn.pressed.connect(_on_cloud_test_pressed.bind(provider_id))
+	var status_lbl: Label = Label.new()
+	status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	test_row.add_child(test_btn)
+	test_row.add_child(status_lbl)
+	parent_vbox.add_child(test_row)
+
+	refs["key_lbl"] = key_lbl
+	refs["key_edit"] = key_edit
+	refs["show_btn"] = show_btn
+	refs["save_btn"] = save_btn
+	refs["model_lbl"] = model_lbl
+	refs["model_edit"] = model_edit
+	refs["use_btn"] = use_btn
+	refs["test_btn"] = test_btn
+	refs["status_lbl"] = status_lbl
+	_cloud_ui[provider_id] = refs
+	_cloud_has_status[provider_id] = false
+
+
+## Applies localized EN/RU labels for General, Ollama, and all Cloud API panels.
 func _apply_localization() -> void:
 	_provider_title_label.text = Loc.t("active_provider_hdr")
 	_ollama_mode_btn.text = Loc.t("ollama_mode_btn")
 	_gemini_mode_btn.text = Loc.t("gemini_mode_btn")
+	_claude_mode_btn.text = Loc.t("claude_mode_btn")
+	_openai_mode_btn.text = Loc.t("openai_mode_btn")
+	_custom_mode_btn.text = Loc.t("custom_mode_btn")
 	_general_header_label.text = Loc.t("general_export_hdr")
 	_export_dir_label.text = Loc.t("md_export_dir_lbl")
 	_browse_export_dir_btn.text = Loc.t("browse_btn")
@@ -321,6 +377,7 @@ func _apply_localization() -> void:
 	_show_key_btn.text = Loc.t("hide_btn") if _show_key_btn.button_pressed else Loc.t("show_btn")
 	_save_key_btn.text = Loc.t("save_key_btn")
 	_preset_label.text = Loc.t("model_preset_lbl")
+	_fetch_models_btn.text = Loc.t("fetch_models_btn")
 	_custom_model_label.text = Loc.t("custom_model_id_lbl")
 	_custom_model_edit.placeholder_text = Loc.t("custom_model_ph")
 	_apply_custom_model_btn.text = Loc.t("use_id_btn")
@@ -330,7 +387,32 @@ func _apply_localization() -> void:
 		_pull_status_label.text = Loc.t("idle_lbl")
 	if not _has_custom_test_status:
 		_test_status_label.text = Loc.t("not_tested_lbl")
+	_apply_cloud_tabs_localization()
 	_refresh_daemon_status_label()
+
+
+## Applies localization text to dynamically built Claude, OpenAI, and Custom API tabs.
+func _apply_cloud_tabs_localization() -> void:
+	for pid_var: Variant in _cloud_ui.keys():
+		var pid: String = str(pid_var)
+		var refs: Dictionary = _cloud_ui[pid]
+		var header_lbl: Label = refs["header_lbl"] as Label
+		header_lbl.text = Loc.t(str(refs.get("header_key", "")))
+		(refs["key_lbl"] as Label).text = Loc.t("api_key_lbl")
+		var show_btn: Button = refs["show_btn"] as Button
+		show_btn.text = Loc.t("hide_btn") if show_btn.button_pressed else Loc.t("show_btn")
+		(refs["save_btn"] as Button).text = Loc.t("save_key_btn")
+		if refs.has("preset_lbl"):
+			(refs["preset_lbl"] as Label).text = Loc.t("model_preset_lbl")
+		if refs.has("url_lbl"):
+			(refs["url_lbl"] as Label).text = Loc.t("base_url_lbl")
+		if refs.has("url_presets_lbl"):
+			(refs["url_presets_lbl"] as Label).text = Loc.t("preset_providers_lbl")
+		(refs["model_lbl"] as Label).text = Loc.t("custom_model_id_lbl")
+		(refs["use_btn"] as Button).text = Loc.t("use_id_btn")
+		(refs["test_btn"] as Button).text = Loc.t("test_connection_btn")
+		if not bool(_cloud_has_status.get(pid, false)):
+			(refs["status_lbl"] as Label).text = Loc.t("not_tested_lbl")
 
 
 ## Refreshes daemon status label text for cached state on init or language toggle.
@@ -364,12 +446,7 @@ func _populate_hardware_readout() -> void:
 	if vram_gib > 0.0:
 		gpu_str += " (%.1f GiB VRAM, %s)" % [vram_gib, backend.to_upper()]
 
-	_hardware_label.text = Loc.t("hw_readout_fmt") % [
-		os_name,
-		ram_str,
-		gpu_str,
-		tier
-	]
+	_hardware_label.text = Loc.t("hw_readout_fmt") % [os_name, ram_str, gpu_str, tier]
 
 
 ## Populates Google AI Studio preset model options and API key input.
@@ -384,13 +461,51 @@ func _populate_gemini_presets() -> void:
 	_api_key_edit.text = DataStore.gemini_api_key
 
 
-## Syncs active provider toggle buttons and header model readout.
+## Loads stored keys, URLs, and models into Claude, OpenAI, and Custom API tabs.
+func _sync_cloud_tab_values() -> void:
+	_sync_single_cloud_tab("claude", DataStore.claude_api_key, DataStore.claude_model)
+	_sync_single_cloud_tab("openai", DataStore.openai_api_key, DataStore.openai_model)
+	_sync_single_cloud_tab("custom", DataStore.custom_api_key, DataStore.custom_model)
+	var custom_refs: Dictionary = _cloud_ui["custom"]
+	if custom_refs.has("url_edit"):
+		(custom_refs["url_edit"] as LineEdit).text = DataStore.custom_base_url
+
+
+## Populates one dynamic cloud tab's API key, preset dropdown, and model input.
+func _sync_single_cloud_tab(provider_id: String, api_key: String, model_name: String) -> void:
+	var refs: Dictionary = _cloud_ui[provider_id]
+	(refs["key_edit"] as LineEdit).text = api_key
+	(refs["model_edit"] as LineEdit).text = model_name
+	if refs.has("preset_opt"):
+		var opt: OptionButton = refs["preset_opt"] as OptionButton
+		for i: int in range(opt.item_count):
+			if opt.get_item_text(i) == model_name:
+				opt.select(i)
+				break
+
+
+## Syncs active provider toggle buttons, cloud tab selection, and header readout.
 func _sync_provider_ui() -> void:
-	var is_gemini: bool = (DataStore.provider == "gemini")
-	_ollama_mode_btn.set_pressed_no_signal(not is_gemini)
-	_gemini_mode_btn.set_pressed_no_signal(is_gemini)
+	var active: String = DataStore.provider
+	_ollama_mode_btn.set_pressed_no_signal(active == "ollama")
+	_gemini_mode_btn.set_pressed_no_signal(active == "gemini")
+	_claude_mode_btn.set_pressed_no_signal(active == "claude")
+	_openai_mode_btn.set_pressed_no_signal(active == "openai")
+	_custom_mode_btn.set_pressed_no_signal(active == "custom")
+
+	var provider_label: String = Loc.t("provider_ollama_name")
+	match active:
+		"gemini":
+			provider_label = Loc.t("provider_gemini_name")
+		"claude":
+			provider_label = Loc.t("provider_claude_name")
+		"openai":
+			provider_label = Loc.t("provider_openai_name")
+		"custom":
+			provider_label = Loc.t("provider_custom_name")
+
 	_active_model_label.text = Loc.t("active_provider_fmt") % [
-		Loc.t("provider_gemini_name") if is_gemini else Loc.t("provider_ollama_name"),
+		provider_label,
 		DataStore.get_active_model()
 	]
 
@@ -427,7 +542,7 @@ func _rebuild_narrative_catalog() -> void:
 			inst_tag
 		]
 		if is_installed:
-			title_lbl.modulate = Color(0.45, 0.88, 0.58, 1.0)
+			title_lbl.modulate = COLOR_OK
 		info_box.add_child(title_lbl)
 
 		var desc_lbl: Label = Label.new()
@@ -436,17 +551,14 @@ func _rebuild_narrative_catalog() -> void:
 		desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		info_box.add_child(desc_lbl)
 
+		var action_btn: Button = Button.new()
 		if is_installed:
-			var use_btn: Button = Button.new()
-			use_btn.text = Loc.t("use_btn")
-			use_btn.pressed.connect(_on_select_ollama_model.bind(model_name))
-			row.add_child(use_btn)
+			action_btn.text = Loc.t("use_btn")
+			action_btn.pressed.connect(_on_select_ollama_model.bind(model_name))
 		else:
-			var pull_btn: Button = Button.new()
-			pull_btn.text = Loc.t("pull_btn")
-			pull_btn.pressed.connect(_on_pull_catalog_model.bind(model_name))
-			row.add_child(pull_btn)
-
+			action_btn.text = Loc.t("pull_btn")
+			action_btn.pressed.connect(_on_pull_catalog_model.bind(model_name))
+		row.add_child(action_btn)
 		_catalog_vbox.add_child(card)
 
 
@@ -467,9 +579,18 @@ func _refresh_installed_dropdown() -> void:
 			_installed_option.select(i)
 
 
-## Switches active AI provider (`"ollama"` or `"gemini"`).
+## Switches active AI provider and selects the corresponding cloud settings tab.
 func _on_provider_btn_pressed(provider_id: String) -> void:
 	AIBackend.set_active_provider(provider_id)
+	match provider_id:
+		"gemini":
+			_cloud_tabs.current_tab = CLOUD_TAB_GEMINI
+		"claude":
+			_cloud_tabs.current_tab = CLOUD_TAB_CLAUDE
+		"openai":
+			_cloud_tabs.current_tab = CLOUD_TAB_OPENAI
+		"custom":
+			_cloud_tabs.current_tab = CLOUD_TAB_CUSTOM
 	_sync_provider_ui()
 
 
@@ -598,15 +719,134 @@ func _on_test_gemini_pressed() -> void:
 	AIBackend.test_gemini_connection(key, model_id)
 
 
+## Requests live Gemini model list from Google AI Studio.
+func _on_fetch_models_pressed() -> void:
+	var key: String = _api_key_edit.text.strip_edges()
+	DataStore.gemini_api_key = key
+	DataStore.save_settings()
+	_fetch_models_btn.disabled = true
+	_has_custom_test_status = true
+	_test_status_label.text = Loc.t("fetching_models_msg")
+	_test_status_label.modulate = Color(0.85, 0.85, 0.85, 1.0)
+	AIBackend.fetch_gemini_models(key)
+
+
+## Toggles API key masking inside a dynamic cloud provider tab.
+func _on_cloud_show_key_toggled(pressed: bool, provider_id: String) -> void:
+	var refs: Dictionary = _cloud_ui[provider_id]
+	(refs["key_edit"] as LineEdit).secret = not pressed
+	(refs["show_btn"] as Button).text = Loc.t("hide_btn") if pressed else Loc.t("show_btn")
+
+
+## Persists API key (and custom base URL when applicable) for a cloud provider tab.
+func _on_cloud_save_key_pressed(provider_id: String) -> void:
+	var refs: Dictionary = _cloud_ui[provider_id]
+	var key_val: String = (refs["key_edit"] as LineEdit).text.strip_edges()
+	match provider_id:
+		"claude":
+			DataStore.claude_api_key = key_val
+		"openai":
+			DataStore.openai_api_key = key_val
+		"custom":
+			DataStore.custom_api_key = key_val
+			DataStore.custom_base_url = (refs["url_edit"] as LineEdit).text.strip_edges()
+	DataStore.save_settings()
+	_set_cloud_status(provider_id, Loc.t("api_key_saved"), true)
+
+
+## Applies selected preset model in Claude or OpenAI tab.
+func _on_cloud_preset_selected(index: int, provider_id: String) -> void:
+	var refs: Dictionary = _cloud_ui[provider_id]
+	var model_id: String = (refs["preset_opt"] as OptionButton).get_item_text(index)
+	(refs["model_edit"] as LineEdit).text = model_id
+	_apply_cloud_model(provider_id, model_id)
+
+
+## Applies custom model ID entered in a cloud provider tab.
+func _on_cloud_apply_model_pressed(provider_id: String) -> void:
+	var refs: Dictionary = _cloud_ui[provider_id]
+	var model_id: String = (refs["model_edit"] as LineEdit).text.strip_edges()
+	if model_id.is_empty():
+		return
+	_apply_cloud_model(provider_id, model_id)
+
+
+## Stores model ID for a cloud provider and activates that provider.
+func _apply_cloud_model(provider_id: String, model_id: String) -> void:
+	match provider_id:
+		"claude":
+			DataStore.claude_model = model_id
+		"openai":
+			DataStore.openai_model = model_id
+		"custom":
+			DataStore.custom_model = model_id
+	DataStore.set_provider(provider_id)
+	_sync_provider_ui()
+
+
+## Applies a one-click OpenAI-compatible base URL preset.
+func _on_custom_url_preset_pressed(preset_name: String, preset_url: String) -> void:
+	var refs: Dictionary = _cloud_ui["custom"]
+	(refs["url_edit"] as LineEdit).text = preset_url
+	DataStore.custom_base_url = preset_url
+	DataStore.custom_preset_name = preset_name
+	DataStore.save_settings()
+	_set_cloud_status("custom", "%s: %s" % [preset_name, preset_url], true)
+
+
+## Saves custom base URL when the user submits the Base URL LineEdit.
+func _on_custom_url_submitted(new_url: String) -> void:
+	DataStore.custom_base_url = new_url.strip_edges()
+	DataStore.custom_preset_name = "Custom"
+	DataStore.save_settings()
+
+
+## Persists fields and triggers live connection test for a cloud provider tab.
+func _on_cloud_test_pressed(provider_id: String) -> void:
+	var refs: Dictionary = _cloud_ui[provider_id]
+	var key_val: String = (refs["key_edit"] as LineEdit).text.strip_edges()
+	var model_val: String = (refs["model_edit"] as LineEdit).text.strip_edges()
+	var test_label: String = model_val if not model_val.is_empty() else provider_id
+	_set_cloud_status(provider_id, Loc.t("testing_model_fmt") % test_label, true)
+	match provider_id:
+		"claude":
+			DataStore.claude_api_key = key_val
+			if not model_val.is_empty():
+				DataStore.claude_model = model_val
+			DataStore.save_settings()
+			AIBackend.test_claude_connection(key_val, model_val)
+		"openai":
+			DataStore.openai_api_key = key_val
+			if not model_val.is_empty():
+				DataStore.openai_model = model_val
+			DataStore.save_settings()
+			AIBackend.test_openai_connection(key_val, model_val)
+		"custom":
+			var url_val: String = (refs["url_edit"] as LineEdit).text.strip_edges()
+			DataStore.custom_base_url = url_val
+			DataStore.custom_api_key = key_val
+			DataStore.custom_model = model_val
+			DataStore.save_settings()
+			AIBackend.test_custom_connection(url_val, key_val, model_val)
+
+
+## Updates a cloud provider tab status label text and tint color.
+func _set_cloud_status(provider_id: String, text_val: String, is_ok: bool) -> void:
+	if not _cloud_ui.has(provider_id):
+		return
+	var refs: Dictionary = _cloud_ui[provider_id]
+	var lbl: Label = refs["status_lbl"] as Label
+	_cloud_has_status[provider_id] = true
+	lbl.text = text_val
+	lbl.modulate = COLOR_OK if is_ok else COLOR_ERR
+
+
 ## Updates daemon connectivity label when Ollama status probe returns.
 func _on_ollama_status_changed(connected: bool, error_message: String) -> void:
 	_daemon_state = 1 if connected else 0
 	_daemon_error = error_message
 	_refresh_daemon_status_label()
-	if connected:
-		_daemon_status_label.modulate = Color(0.45, 0.88, 0.58, 1.0)
-	else:
-		_daemon_status_label.modulate = Color(0.95, 0.55, 0.45, 1.0)
+	_daemon_status_label.modulate = COLOR_OK if connected else COLOR_ERR
 
 
 ## Refreshes installed model dropdown and catalog badges when `/api/tags` completes.
@@ -644,10 +884,44 @@ func _on_provider_changed(_provider: String, _model: String) -> void:
 func _on_gemini_test_completed(success: bool, message: String) -> void:
 	_has_custom_test_status = true
 	_test_status_label.text = message
-	if success:
-		_test_status_label.modulate = Color(0.45, 0.88, 0.58, 1.0)
-	else:
-		_test_status_label.modulate = Color(0.95, 0.55, 0.45, 1.0)
+	_test_status_label.modulate = COLOR_OK if success else COLOR_ERR
+
+
+## Populates Gemini model dropdown when live model fetch finishes.
+func _on_gemini_models_fetched(
+	success: bool,
+	models: Array[String],
+	message: String
+) -> void:
+	_fetch_models_btn.disabled = false
+	_has_custom_test_status = true
+	if not success or models.is_empty():
+		_test_status_label.text = message
+		_test_status_label.modulate = COLOR_ERR
+		return
+	var current_sel: String = _custom_model_edit.text.strip_edges()
+	if current_sel.is_empty():
+		current_sel = DataStore.gemini_model
+	_preset_option.clear()
+	var matched_idx: int = -1
+	for i: int in range(models.size()):
+		_preset_option.add_item(models[i], i)
+		if models[i] == current_sel:
+			matched_idx = i
+		elif matched_idx == -1 and models[i] == DataStore.gemini_model:
+			matched_idx = i
+	if matched_idx >= 0:
+		_preset_option.select(matched_idx)
+	_test_status_label.text = Loc.t("fetched_models_fmt") % models.size()
+	_test_status_label.modulate = COLOR_OK
+
+
+## Displays connection test result emitted by any provider client.
+func _on_provider_test_completed(provider_id: String, success: bool, message: String) -> void:
+	if provider_id == "gemini":
+		_on_gemini_test_completed(success, message)
+		return
+	_set_cloud_status(provider_id, message, success)
 
 
 ## Persists manually typed `.md` export directory path.

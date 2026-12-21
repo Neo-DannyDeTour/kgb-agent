@@ -8,12 +8,15 @@
 
 ## Key Features
 
-- **Projects Workspace** — Create, search, duplicate, export, and manage narrative/level-design projects.
-- **Beat Studio (3-Stage Workflow)** — Build story & pacing structures with an interactive **Act Matrix**, draggable **Saved Generated Beats Bank**, lore/macro-framework injection, and streaming **AI Writer** with anti-slop craft rules.
+- **Projects Workspace** — Create, search, duplicate, export, and manage multi-chapter **Game Projects** with a shared **Game Bible** (characters, world, items, enemies, protagonist, tone constraints).
+- **Beat Studio (3-Stage Workflow)** — Build story & pacing structures per chapter with an interactive **Act Matrix** (`SEQ. XXXX` beat codes), draggable **Saved Generated Beats Bank**, Game Bible / macro-framework injection, undo/redo, and streaming **AI Writer** with anti-slop craft rules.
+- **Script (Screenplay Editor)** — Fountain-based screenplay editor synced with every chapter beat and `SEQ. XXXX` code, live BBCode preview, title page editor, renumbering, search, inline notes, AI drafting, and export to `.fountain`, `.md`, and printable Courier HTML/PDF.
+- **Ref Board** — Infinite pan/zoom visual reference canvas per chapter or project-wide, with image placement and tagged video/audio media references.
+- **History** — Persistent snapshot timeline (up to 50 entries per project) with `Ctrl+Z` / `Ctrl+Y` undo/redo and one-click restore.
 - **55 Beats Library & Video Reference Vault** — Browse all **55 Kinematic Gameplay Beats** + **14 backtracking patterns**, **165 curated 1080p60 MP4 clips** (117 credited sources), drag-and-drop custom clip/GIF attachment, and interactive video timeline breakdowns of **Half-Life 2: Episode One** (121 beat markers) and **Half-Life 2: Episode Two** (147 beat markers) with analytics and JSONL export.
 - **Propp Lab** — Explore Vladimir Propp's **31 narrative functions**, **7 character archetypes**, algebraic notation, **55 worked examples**, and an interactive **Formula Builder** with live parser/validator.
 - **Frameworks & Craft** — Reference **10 macro story frameworks** (Campbell, Harmon, Propp, Borges, Booker, Vonnegut, Polti, Aristotle, Save the Cat, Act Structures), Russian Formalism (Shklovsky, Gogol's *The Overcoat*), craft lessons, **One-Page GDD** template + filled example, and **202 curated books** in Book Boulevard.
-- **AI Settings** — Configure local **Ollama** (hardware/VRAM inspection, model listing, one-click model pulling) or **Google AI Studio (Gemini)** with SSE streaming.
+- **AI Settings** — Configure **multi-provider AI**: local **Ollama** (hardware/VRAM inspection, model listing, one-click model pulling), **Google AI Studio (Gemini)**, **Anthropic Claude**, **OpenAI**, or any **Custom OpenAI-compatible** endpoint (e.g. OpenRouter).
 
 ---
 
@@ -56,4 +59,4 @@ Download the prebuilt archive for your platform from the **[GitHub Releases](htt
   ```
   Open `project.godot` in Godot 4.8.
 - **Note on Video Clips**: The 1.1 GB `assets/clips/*.mp4` collection is excluded from Git history to keep the repository lightweight. To use bundled clips locally from source, copy `assets/clips/` from either the Linux or Windows release archive into the project root, or regenerate them with `tools/extract_clips.py`.
-- **Exporting (Linux)**: Run `./export.sh` (or export via Godot Editor using `export_presets.cfg`).
+- **Exporting (Linux Desktop)**: Run `./export.sh` (or export via Godot Editor using `export_presets.cfg`). This exports the updated Linux release directly to `~/Desktop/KGB_Agent/KGB_Agent.x86_64` and refreshes the `~/Desktop/KGB_Agent.desktop` launcher.

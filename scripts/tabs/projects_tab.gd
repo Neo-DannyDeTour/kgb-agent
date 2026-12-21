@@ -2,6 +2,9 @@
 class_name ProjectsTab
 extends MarginContainer
 
+## Schema query helper preload for multi-chapter beat totals and active chapter metadata.
+const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
+
 ## Project ID queued for deletion confirmation.
 var _pending_delete_id: String = ""
 
@@ -11,6 +14,10 @@ var _pending_delete_id: String = ""
 ## New project title label and input.
 @onready var _title_label: Label = $MainSplit/NewProjectPanel/NewVBox/TitleLabel
 @onready var _title_edit: LineEdit = $MainSplit/NewProjectPanel/NewVBox/TitleEdit
+
+## Optional first chapter title label and input.
+@onready var _first_ch_label: Label = $MainSplit/NewProjectPanel/NewVBox/FirstChapterLabel
+@onready var _first_ch_edit: LineEdit = $MainSplit/NewProjectPanel/NewVBox/FirstChapterEdit
 
 ## Matrix dimension labels and SpinBoxes (Acts, Cols/Act, Rows).
 @onready var _acts_label: Label = $MainSplit/NewProjectPanel/NewVBox/DimsGrid/ActsLabel
@@ -85,6 +92,7 @@ func _exit_tree() -> void:
 ## Verifies mandatory scene node references.
 func _verify_invariants() -> void:
 	assert(_title_edit != null)
+	assert(_first_ch_edit != null)
 	assert(_acts_spin != null)
 	assert(_cols_spin != null)
 	assert(_rows_spin != null)
@@ -99,6 +107,8 @@ func _apply_localization() -> void:
 	_new_header.text = Loc.t("projects_new_hdr")
 	_title_label.text = Loc.t("project_title_lbl")
 	_title_edit.placeholder_text = Loc.t("project_title_ph")
+	_first_ch_label.text = Loc.t("first_chapter_lbl")
+	_first_ch_edit.placeholder_text = Loc.t("chapter_name_ph")
 	_acts_label.text = Loc.t("project_acts_lbl")
 	_cols_label.text = Loc.t("project_cols_lbl")
 	_rows_label.text = Loc.t("project_rows_lbl")
@@ -140,14 +150,14 @@ func _build_project_card(proj: Dictionary) -> PanelContainer:
 	var title: String = str(proj.get("title", proj_id))
 	var premise: String = str(proj.get("premise", "")).strip_edges()
 	var updated_at: String = str(proj.get("updated_at", ""))
-	var fw_id: String = str(proj.get("framework_id", "none"))
-
-	var matrix_var: Variant = proj.get("matrix")
-	var matrix: Dictionary = matrix_var if matrix_var is Dictionary else {}
-	var act_count: int = clampi(int(matrix.get("act_count", 3)), 1, 5)
-	var cols_per_act: int = clampi(int(matrix.get("cols_per_act", 3)), 1, 6)
-	var rows: int = clampi(int(matrix.get("rows", 4)), 1, 8)
-	var placed_count: int = _count_placed_cells(matrix)
+	var active_ch: Dictionary = ProjectSchemaCls.get_active_chapter(proj)
+	var fw_id: String = str(active_ch.get("framework_id", proj.get("framework_id", "none")))
+	var chapters_var: Variant = proj.get("chapters")
+	var ch_count: int = 1
+	if chapters_var is Array:
+		var chapters_arr: Array = chapters_var
+		ch_count = chapters_arr.size()
+	var placed_count: int = ProjectSchemaCls.count_total_beats(proj)
 
 	var is_active: bool = (proj_id == DataStore.active_project_id and not proj_id.is_empty())
 	var card: PanelContainer = PanelContainer.new()
@@ -174,14 +184,14 @@ func _build_project_card(proj: Dictionary) -> PanelContainer:
 	top_row.add_child(title_lbl)
 
 	var meta_lbl: Label = Label.new()
+	var ch_fmt: String = Loc.t("chapters_count_fmt")
+	var ch_txt: String = ch_fmt % ch_count if ch_fmt.contains("%d") else "%d chapters" % ch_count
 	var beats_fmt: String = Loc.t("beats_summary_fmt")
 	var beats_txt: String = (
 		beats_fmt % placed_count if beats_fmt.contains("%d") else "%d beats" % placed_count
 	)
 	var fw_txt: String = DataStore.get_framework_name(fw_id)
-	meta_lbl.text = "%dx%dx%d  |  %s  |  %s  |  %s" % [
-		act_count, rows, cols_per_act, beats_txt, fw_txt, updated_at
-	]
+	meta_lbl.text = "%s  |  %s  |  %s  |  %s" % [ch_txt, beats_txt, fw_txt, updated_at]
 	meta_lbl.add_theme_color_override(&"font_color", ThemeBuilder.TEXT_MUTED)
 	meta_lbl.add_theme_font_size_override(&"font_size", 12)
 	vbox.add_child(meta_lbl)
@@ -226,43 +236,25 @@ func _build_project_card(proj: Dictionary) -> PanelContainer:
 	return card
 
 
-## Counts non-empty cells inside a project's matrix dictionary.
-func _count_placed_cells(matrix: Dictionary) -> int:
-	var cells_var: Variant = matrix.get("cells")
-	if not (cells_var is Dictionary):
-		return 0
-	var cells: Dictionary = cells_var
-	var count: int = 0
-	for key_var: Variant in cells.keys():
-		var cell_var: Variant = cells[key_var]
-		if cell_var is Dictionary:
-			var cell: Dictionary = cell_var
-			var bids_var: Variant = cell.get("beat_ids")
-			var has_bids: bool = false
-			if bids_var is Array:
-				var bids_arr: Array = bids_var
-				has_bids = not bids_arr.is_empty()
-			var has_title: bool = not str(cell.get("custom_title", "")).strip_edges().is_empty()
-			var has_notes: bool = not str(cell.get("notes", "")).strip_edges().is_empty()
-			if has_bids or has_title or has_notes:
-				count += 1
-	return count
-
-
 ## Creates a new project from form inputs, activates it, and switches to Beat Studio.
 func _on_create_open_pressed() -> void:
 	var title: String = _title_edit.text.strip_edges()
+	var first_ch: String = _first_ch_edit.text.strip_edges()
+	if first_ch.is_empty():
+		first_ch = "Chapter 1"
 	var created: Dictionary = DataStore.create_project(
 		title,
 		int(_acts_spin.value),
 		int(_cols_spin.value),
 		int(_rows_spin.value),
-		_premise_edit.text.strip_edges()
+		_premise_edit.text.strip_edges(),
+		first_ch
 	)
 	if created.is_empty():
 		return
 	var proj_id: String = str(created.get("id", ""))
 	_title_edit.text = ""
+	_first_ch_edit.text = ""
 	_premise_edit.text = ""
 	DataStore.set_active_project(proj_id)
 	Events.switch_main_tab.emit(1)

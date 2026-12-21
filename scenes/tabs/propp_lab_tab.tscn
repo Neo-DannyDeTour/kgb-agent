@@ -71,6 +71,24 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 8
 
+[node name="QuickStartPanel" type="PanelContainer" parent="MainVBox/SubViewTabs/NotationView/LeftRefScroll/LeftRefVBox"]
+layout_mode = 2
+
+[node name="QuickStartVBox" type="VBoxContainer" parent="MainVBox/SubViewTabs/NotationView/LeftRefScroll/LeftRefVBox/QuickStartPanel"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="QuickStartHeader" type="Label" parent="MainVBox/SubViewTabs/NotationView/LeftRefScroll/LeftRefVBox/QuickStartPanel/QuickStartVBox"]
+layout_mode = 2
+text = "QUICK START: HOW PROPP WORKS"
+
+[node name="QuickStartRich" type="RichTextLabel" parent="MainVBox/SubViewTabs/NotationView/LeftRefScroll/LeftRefVBox/QuickStartPanel/QuickStartVBox"]
+layout_mode = 2
+focus_mode = 2
+bbcode_enabled = true
+fit_content = true
+selection_enabled = true
+
 [node name="ArchetypesHeader" type="Label" parent="MainVBox/SubViewTabs/NotationView/LeftRefScroll/LeftRefVBox"]
 layout_mode = 2
 text = "7 CHARACTER ARCHETYPES"
@@ -290,11 +308,46 @@ theme_override_constants/separation = 8
 layout_mode = 2
 text = "CLICKABLE PROPP SYMBOL PALETTE"
 
-[node name="SymbolPaletteGrid" type="GridContainer" parent="MainVBox/SubViewTabs/BuilderView/BuilderPane"]
+[node name="PaletteSplitRow" type="HBoxContainer" parent="MainVBox/SubViewTabs/BuilderView/BuilderPane"]
 layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="SymbolPaletteGrid" type="GridContainer" parent="MainVBox/SubViewTabs/BuilderView/BuilderPane/PaletteSplitRow"]
+layout_mode = 2
+size_flags_vertical = 0
 theme_override_constants/h_separation = 4
 theme_override_constants/v_separation = 4
 columns = 7
+
+[node name="SubtypeDrawerPanel" type="PanelContainer" parent="MainVBox/SubViewTabs/BuilderView/BuilderPane/PaletteSplitRow"]
+custom_minimum_size = Vector2(260, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="SubtypeDrawerVBox" type="VBoxContainer" parent="MainVBox/SubViewTabs/BuilderView/BuilderPane/PaletteSplitRow/SubtypeDrawerPanel"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 6
+
+[node name="SubtypeHeaderLabel" type="Label" parent="MainVBox/SubViewTabs/BuilderView/BuilderPane/PaletteSplitRow/SubtypeDrawerPanel/SubtypeDrawerVBox"]
+layout_mode = 2
+text = "Click any symbol on the left to browse its numbered variations (e.g. A¹..A¹⁹, B¹..B⁷)."
+autowrap_mode = 3
+
+[node name="SubtypeScroll" type="ScrollContainer" parent="MainVBox/SubViewTabs/BuilderView/BuilderPane/PaletteSplitRow/SubtypeDrawerPanel/SubtypeDrawerVBox"]
+custom_minimum_size = Vector2(0, 140)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="SubtypeFlow" type="HFlowContainer" parent="MainVBox/SubViewTabs/BuilderView/BuilderPane/PaletteSplitRow/SubtypeDrawerPanel/SubtypeDrawerVBox/SubtypeScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 4
 
 [node name="FormulaInputRow" type="HBoxContainer" parent="MainVBox/SubViewTabs/BuilderView/BuilderPane"]
 layout_mode = 2

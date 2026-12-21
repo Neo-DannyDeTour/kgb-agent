@@ -54,6 +54,64 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 theme_override_constants/separation = 8
 
+[node name="ChapterBar" type="HFlowContainer" parent="RootVBox"]
+layout_mode = 2
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 4
+
+[node name="ChapterLabel" type="Label" parent="RootVBox/ChapterBar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Chapter:"
+
+[node name="ChapterOption" type="OptionButton" parent="RootVBox/ChapterBar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 0)
+layout_mode = 2
+clip_text = true
+fit_to_longest_item = false
+
+[node name="AddChapterBtn" type="Button" parent="RootVBox/ChapterBar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "+ Chapter"
+
+[node name="RenameChapterBtn" type="Button" parent="RootVBox/ChapterBar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Rename"
+
+[node name="MoveChapterUpBtn" type="Button" parent="RootVBox/ChapterBar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "↑"
+
+[node name="MoveChapterDownBtn" type="Button" parent="RootVBox/ChapterBar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "↓"
+
+[node name="DeleteChapterBtn" type="Button" parent="RootVBox/ChapterBar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Delete"
+
+[node name="ChapterSpacer" type="Control" parent="RootVBox/ChapterBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="UndoBtn" type="Button" parent="RootVBox/ChapterBar"]
+unique_name_in_owner = true
+layout_mode = 2
+disabled = true
+text = "Undo"
+
+[node name="RedoBtn" type="Button" parent="RootVBox/ChapterBar"]
+unique_name_in_owner = true
+layout_mode = 2
+disabled = true
+text = "Redo"
+
 [node name="StageNavRow" type="HBoxContainer" parent="RootVBox"]
 layout_mode = 2
 theme_override_constants/separation = 8
@@ -137,19 +195,6 @@ min_value = 1.0
 max_value = 6.0
 value = 3.0
 
-[node name="RowsLabel" type="Label" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "Rows:"
-
-[node name="RowsSpin" type="SpinBox" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(68, 0)
-layout_mode = 2
-min_value = 1.0
-max_value = 8.0
-value = 4.0
-
 [node name="ClearMatrixBtn" type="Button" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -159,6 +204,13 @@ text = "Clear Table"
 unique_name_in_owner = true
 layout_mode = 2
 text = "Save Project"
+
+[node name="MultiSelectHint" type="Label" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.607843, 0.639216, 0.690196, 1)
+theme_override_font_sizes/font_size = 12
+text = "Shift+Click: range | Ctrl+Click: toggle"
 
 [node name="MatrixScroll" type="ScrollContainer" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane"]
 layout_mode = 2
@@ -318,6 +370,144 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 10
 
+[node name="GameBibleHeader" type="Label" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "Shared Game Bible (All Chapters)"
+
+[node name="LoreGrid" type="GridContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 12
+theme_override_constants/v_separation = 8
+columns = 2
+
+[node name="CharactersBox" type="VBoxContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="CharactersLabel" type="Label" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid/CharactersBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Characters"
+
+[node name="CharactersEdit" type="TextEdit" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid/CharactersBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 88)
+layout_mode = 2
+placeholder_text = "Named characters, roles, motives, relationships..."
+wrap_mode = 1
+
+[node name="WorldBox" type="VBoxContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="WorldLabel" type="Label" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid/WorldBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "World & Setting"
+
+[node name="WorldEdit" type="TextEdit" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid/WorldBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 88)
+layout_mode = 2
+placeholder_text = "Location, era, atmosphere, rules of the world..."
+wrap_mode = 1
+
+[node name="ItemsBox" type="VBoxContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="ItemsLabel" type="Label" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid/ItemsBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Items & Relics"
+
+[node name="ItemsEdit" type="TextEdit" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid/ItemsBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 88)
+layout_mode = 2
+placeholder_text = "Key items, weapons, keys, clues, lore objects..."
+wrap_mode = 1
+
+[node name="EnemiesBox" type="VBoxContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="EnemiesLabel" type="Label" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid/EnemiesBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Enemies & Factions"
+
+[node name="EnemiesEdit" type="TextEdit" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid/EnemiesBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 88)
+layout_mode = 2
+placeholder_text = "Antagonists, enemy types, hazards, factions..."
+wrap_mode = 1
+
+[node name="ProtagonistBox" type="VBoxContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="ProtagonistLabel" type="Label" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid/ProtagonistBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Protagonist & Mechanics"
+
+[node name="ProtagonistEdit" type="TextEdit" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid/ProtagonistBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 88)
+layout_mode = 2
+placeholder_text = "Player character, weapons, tools, traversal verbs..."
+wrap_mode = 1
+
+[node name="ToneBox" type="VBoxContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="ToneLabel" type="Label" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid/ToneBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Tone & Constraints"
+
+[node name="ToneEdit" type="TextEdit" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid/ToneBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 88)
+layout_mode = 2
+placeholder_text = "Pacing, genre tone, budget/scope constraints..."
+wrap_mode = 1
+
+[node name="StrictLoreCheck" type="CheckBox" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form"]
+unique_name_in_owner = true
+layout_mode = 2
+button_pressed = true
+text = "Iterate strictly on my notes (don't invent unless asked)"
+
+[node name="Stage2Sep" type="HSeparator" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form"]
+layout_mode = 2
+
+[node name="StoryMissionLabel" type="Label" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "Chapter Mission / Outline"
+
+[node name="StoryMissionEdit" type="TextEdit" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 110)
+layout_mode = 2
+size_flags_vertical = 3
+placeholder_text = "Paste existing plot outline, level flow, or Propp formula notes to preserve and iterate on..."
+wrap_mode = 1
+
 [node name="MacroPanel" type="PanelContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form"]
 layout_mode = 2
 
@@ -354,100 +544,6 @@ layout_mode = 2
 size_flags_horizontal = 3
 clip_text = true
 fit_to_longest_item = false
-
-[node name="StrictLoreCheck" type="CheckBox" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/MacroPanel/MacroVBox"]
-unique_name_in_owner = true
-layout_mode = 2
-button_pressed = true
-text = "Iterate strictly on my notes (don't invent unless asked)"
-
-[node name="LoreGrid" type="GridContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/h_separation = 12
-theme_override_constants/v_separation = 8
-columns = 2
-
-[node name="WorldBox" type="VBoxContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 4
-
-[node name="WorldLabel" type="Label" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid/WorldBox"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "World & Setting"
-
-[node name="WorldEdit" type="TextEdit" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid/WorldBox"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 96)
-layout_mode = 2
-placeholder_text = "Location, era, atmosphere, rules of the world..."
-wrap_mode = 1
-
-[node name="EnemiesBox" type="VBoxContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 4
-
-[node name="EnemiesLabel" type="Label" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid/EnemiesBox"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "Enemies & Factions"
-
-[node name="EnemiesEdit" type="TextEdit" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid/EnemiesBox"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 96)
-layout_mode = 2
-placeholder_text = "Antagonists, enemy types, hazards, factions..."
-wrap_mode = 1
-
-[node name="ProtagonistBox" type="VBoxContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 4
-
-[node name="ProtagonistLabel" type="Label" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid/ProtagonistBox"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "Protagonist & Mechanics"
-
-[node name="ProtagonistEdit" type="TextEdit" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid/ProtagonistBox"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 96)
-layout_mode = 2
-placeholder_text = "Player character, weapons, tools, traversal verbs..."
-wrap_mode = 1
-
-[node name="ToneBox" type="VBoxContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 4
-
-[node name="ToneLabel" type="Label" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid/ToneBox"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "Tone & Constraints"
-
-[node name="ToneEdit" type="TextEdit" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid/ToneBox"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 96)
-layout_mode = 2
-placeholder_text = "Pacing, genre tone, budget/scope constraints..."
-wrap_mode = 1
-
-[node name="StoryMissionLabel" type="Label" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "Existing Story / Mission Draft"
-
-[node name="StoryMissionEdit" type="TextEdit" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 120)
-layout_mode = 2
-size_flags_vertical = 3
-placeholder_text = "Paste existing plot outline, level flow, or Propp formula notes to preserve and iterate on..."
-wrap_mode = 1
 
 [node name="Stage2Footer" type="HBoxContainer" parent="RootVBox/Stage2Pane"]
 layout_mode = 2
@@ -606,57 +702,3 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "Ready."
 autowrap_mode = 3
-
-[node name="CellEditDialog" type="ConfirmationDialog" parent="."]
-unique_name_in_owner = true
-initial_position = 2
-size = Vector2i(460, 340)
-title = "Edit Beat Slot"
-
-[node name="EditVBox" type="VBoxContainer" parent="CellEditDialog"]
-offset_left = 8.0
-offset_top = 8.0
-offset_right = 452.0
-offset_bottom = 291.0
-theme_override_constants/separation = 8
-
-[node name="CustomTitleLabel" type="Label" parent="CellEditDialog/EditVBox"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "Custom Beat Title:"
-
-[node name="CustomTitleEdit" type="LineEdit" parent="CellEditDialog/EditVBox"]
-unique_name_in_owner = true
-layout_mode = 2
-placeholder_text = "Optional custom scene/beat title..."
-
-[node name="OptionalKgbLabel" type="Label" parent="CellEditDialog/EditVBox"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "Optional KGB Beat Tags:"
-
-[node name="Slot0Option" type="OptionButton" parent="CellEditDialog/EditVBox"]
-unique_name_in_owner = true
-layout_mode = 2
-clip_text = true
-fit_to_longest_item = false
-
-[node name="Slot1Option" type="OptionButton" parent="CellEditDialog/EditVBox"]
-unique_name_in_owner = true
-layout_mode = 2
-clip_text = true
-fit_to_longest_item = false
-
-[node name="Slot2Option" type="OptionButton" parent="CellEditDialog/EditVBox"]
-unique_name_in_owner = true
-layout_mode = 2
-clip_text = true
-fit_to_longest_item = false
-
-[node name="NotesEdit" type="TextEdit" parent="CellEditDialog/EditVBox"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 80)
-layout_mode = 2
-size_flags_vertical = 3
-placeholder_text = "Notes..."
-wrap_mode = 1

@@ -17,8 +17,11 @@ const PORT: int = 443
 
 ## Preset Gemini models exposed in AI Settings.
 const PRESET_MODELS: Array[String] = [
-	"gemini-2.5-pro",
-	"gemini-2.5-flash",
+	"gemini-4-carbon",
+	"gemini-4-neon",
+	"gemini-4-hydrogen",
+	"gemini-helium",
+	"gemini-3.8-flash",
 	"gemini-3.1-pro-preview"
 ]
 
@@ -37,6 +40,9 @@ var _fallback_http: HTTPRequest = HTTPRequest.new()
 ## One-shot HTTPRequest for API key and model verification.
 var _test_http: HTTPRequest = HTTPRequest.new()
 
+## One-shot HTTPRequest for fetching live Gemini models from `/v1beta/models`.
+var _models_http: HTTPRequest = HTTPRequest.new()
+
 ## Pending SSE request URI path + query string.
 var _pending_uri: String = ""
 
@@ -47,7 +53,7 @@ var _pending_body: String = ""
 var _active_api_key: String = ""
 
 ## Active model ID for fallback retry if needed.
-var _active_model: String = "gemini-2.5-flash"
+var _active_model: String = "gemini-4-neon"
 
 ## Buffer for incoming SSE text chunks.
 var _sse_buffer: String = ""
@@ -71,8 +77,10 @@ func _ready() -> void:
 	set_physics_process(false)
 	add_child(_fallback_http)
 	add_child(_test_http)
+	add_child(_models_http)
 	_fallback_http.request_completed.connect(_on_fallback_completed)
 	_test_http.request_completed.connect(_on_test_completed)
+	_models_http.request_completed.connect(_on_models_fetched)
 
 
 ## Polls non-blocking TLS SSE client while streaming.
@@ -219,6 +227,25 @@ func test_connection(api_key: String, model_name: String) -> void:
 	var err: Error = _test_http.request(url)
 	if err != OK:
 		Events.gemini_test_completed.emit(false, "HTTP request failed: %d" % err)
+
+
+## Fetches live `generateContent`-capable Gemini models from `GET /v1beta/models`.
+func fetch_models(api_key: String) -> void:
+	var clean_key: String = api_key.strip_edges()
+	var empty_models: Array[String] = []
+	if clean_key.is_empty():
+		Events.gemini_models_fetched.emit(false, empty_models, "API key is empty")
+		return
+	if _models_http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
+		_models_http.cancel_request()
+	var url: String = "https://%s/v1beta/models?key=%s&pageSize=100" % [HOST, clean_key]
+	var err: Error = _models_http.request(url)
+	if err != OK:
+		Events.gemini_models_fetched.emit(
+			false,
+			empty_models,
+			"HTTP request failed: %d" % err
+		)
 
 
 ## Reads available SSE body bytes and emits parsed text delta tokens.
@@ -402,3 +429,94 @@ func _on_test_completed(
 		Events.gemini_test_completed.emit(true, "Connected to Google AI Studio")
 	else:
 		Events.gemini_test_completed.emit(false, _extract_api_error(body_str, response_code))
+
+
+## Parses live Gemini model catalog response and emits prioritized `gemini-*` models.
+func _on_models_fetched(
+	result: int,
+	response_code: int,
+	_headers: PackedStringArray,
+	body: PackedByteArray
+) -> void:
+	var empty_models: Array[String] = []
+	if result != HTTPRequest.RESULT_SUCCESS:
+		Events.gemini_models_fetched.emit(
+			false,
+			empty_models,
+			"Network failure (code %d)" % result
+		)
+		return
+	var body_str: String = body.get_string_from_utf8()
+	if response_code != 200:
+		Events.gemini_models_fetched.emit(
+			false,
+			empty_models,
+			_extract_api_error(body_str, response_code)
+		)
+		return
+	var parsed: Variant = JSON.parse_string(body_str)
+	if not (parsed is Dictionary):
+		Events.gemini_models_fetched.emit(false, empty_models, "Invalid JSON from Gemini API")
+		return
+	var root: Dictionary = parsed
+	var models_var: Variant = root.get("models")
+	if not (models_var is Array):
+		Events.gemini_models_fetched.emit(false, empty_models, "No models list returned")
+		return
+	var models_arr: Array = models_var
+	var filtered: Array[String] = _extract_generate_models(models_arr)
+	if filtered.is_empty():
+		Events.gemini_models_fetched.emit(false, empty_models, "No Gemini text models found")
+		return
+	Events.gemini_models_fetched.emit(
+		true,
+		filtered,
+		"Loaded %d models" % filtered.size()
+	)
+
+
+## Filters raw API model entries to `gemini-*` supporting `generateContent`, prioritized 4->3.
+func _extract_generate_models(models_arr: Array) -> Array[String]:
+	var out: Array[String] = []
+	for item_var: Variant in models_arr:
+		if not (item_var is Dictionary):
+			continue
+		var entry: Dictionary = item_var
+		if not _supports_generate_content(entry):
+			continue
+		var raw_name: String = str(entry.get("name", "")).strip_edges()
+		var model_id: String = raw_name.trim_prefix("models/")
+		if model_id.begins_with("gemini-") and not out.has(model_id):
+			out.append(model_id)
+	out.sort_custom(_compare_gemini_models)
+	return out
+
+
+## Returns true if a model metadata dict lists `generateContent` in supported methods.
+func _supports_generate_content(entry: Dictionary) -> bool:
+	var methods_var: Variant = entry.get("supportedGenerationMethods")
+	if not (methods_var is Array):
+		return false
+	var methods_arr: Array = methods_var
+	for method_var: Variant in methods_arr:
+		if str(method_var) == "generateContent":
+			return true
+	return false
+
+
+## Sorts Gemini model IDs placing Gemini 4 first, then Gemini 3, then remaining lexicographically.
+func _compare_gemini_models(a: String, b: String) -> bool:
+	var rank_a: int = _gemini_model_rank(a)
+	var rank_b: int = _gemini_model_rank(b)
+	if rank_a != rank_b:
+		return rank_a < rank_b
+	return a < b
+
+
+## Assigns sort priority rank (0 = Gemini 4, 1 = Gemini 3, 2 = others).
+func _gemini_model_rank(model_id: String) -> int:
+	if model_id.begins_with("gemini-4"):
+		return 0
+	if model_id.begins_with("gemini-3"):
+		return 1
+	return 2

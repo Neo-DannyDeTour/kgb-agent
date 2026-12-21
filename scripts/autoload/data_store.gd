@@ -123,108 +123,13 @@ class Tools:
 					lines.append("  - %s" % str(entry.get("notes", "")))
 		return "\n".join(lines)
 
-	## Formats a project dictionary as a concise One-Page Game Design Document in Markdown.
+	## Formats a V2/V1 project dictionary as a One-Page Game Design Document in Markdown.
 	static func format_one_page_gdd_markdown(project: Dictionary, lang: String = "en") -> String:
-		var use_lang: String = "ru" if lang == "ru" else "en"
-		var is_ru: bool = (use_lang == "ru")
-		var title: String = str(project.get("title", "")).strip_edges()
-		if title.is_empty():
-			title = "Без названия" if is_ru else "Untitled Project"
-		var lore_var: Variant = project.get("lore")
-		var lore: Dictionary = lore_var if lore_var is Dictionary else {}
-		var premise: String = str(project.get("premise", "")).strip_edges()
-		if premise.is_empty():
-			premise = str(lore.get("story_mission", "")).strip_edges()
-		var matrix_var: Variant = project.get("matrix")
-		var matrix: Dictionary = matrix_var if matrix_var is Dictionary else {}
-		var act_count: int = clampi(int(matrix.get("act_count", 3)), 1, 5)
-		var cols_per_act: int = clampi(int(matrix.get("cols_per_act", 3)), 1, 6)
-		var rows: int = clampi(int(matrix.get("rows", 4)), 1, 8)
-		var cells_var: Variant = matrix.get("cells")
-		var cells: Dictionary = cells_var if cells_var is Dictionary else {}
-
-		var fw_id: String = str(project.get("framework_id", "none"))
-		var subtype: String = str(project.get("subtype", ""))
-		var fw_label: String = DataStore.get_framework_name(fw_id, use_lang)
-		if not subtype.is_empty():
-			fw_label += " / " + subtype
-		var updated_at: String = str(project.get("updated_at", ""))
-
-		var lines: Array[String] = [
-			"# %s — %s" % [title, "Одностраничный GDD" if is_ru else "One-Page GDD"], "",
-			"- **%s**: %s" % ["Макроструктура" if is_ru else "Macro Framework", fw_label],
-			"- **%s**: %d × %d × %d" % [
-				"Матрица" if is_ru else "Matrix", act_count, rows, cols_per_act
-			]
-		]
-		if not updated_at.is_empty():
-			lines.append("- **%s**: %s" % ["Обновлён" if is_ru else "Updated", updated_at])
-		if not premise.is_empty():
-			lines.append("")
-			lines.append("## %s" % ("Замысел / Логлайн" if is_ru else "Premise / Logline"))
-			lines.append(premise)
-		var lore_lines: Array[String] = []
-		for sec: Array in [
-			["world", "Мир", "World"], ["enemies", "Враги", "Enemies"],
-			["protagonist", "Протагонист", "Protagonist"], ["story_mission", "Миссия", "Mission"],
-			["tone_constraints", "Тон и рамки", "Tone & Scope"]
-		]:
-			var body: String = str(lore.get(str(sec[0]), "")).strip_edges()
-			if not body.is_empty():
-				lore_lines.append("- **%s**: %s" % [str(sec[1] if is_ru else sec[2]), body])
-		if not lore_lines.is_empty():
-			lines.append("")
-			lines.append("## %s" % ("Мир и механики" if is_ru else "World & Mechanics"))
-			lines.append_array(lore_lines)
-		lines.append("")
-		lines.append("## %s" % ("Матрица битов по актам" if is_ru else "Act-by-Act Beat Matrix"))
-		var any_cell: bool = false
-		for act_idx: int in range(act_count):
-			var act_lines: Array[String] = []
-			for row_idx: int in range(rows):
-				for col_idx: int in range(cols_per_act):
-					var cell_var: Variant = cells.get("a%d_r%d_c%d" % [act_idx, row_idx, col_idx])
-					if not (cell_var is Dictionary):
-						continue
-					var cell: Dictionary = cell_var
-					var custom_title: String = str(cell.get("custom_title", "")).strip_edges()
-					var notes: String = str(cell.get("notes", "")).strip_edges()
-					var beat_labels: Array[String] = []
-					var bids_var: Variant = cell.get("beat_ids")
-					if bids_var is Array:
-						var bids_arr: Array = bids_var
-						for b_var: Variant in bids_arr:
-							if int(b_var) > 0:
-								beat_labels.append("#%d %s" % [
-									int(b_var), DataStore.get_beat_title(int(b_var), use_lang)
-								])
-					if custom_title.is_empty() and beat_labels.is_empty() and notes.is_empty():
-						continue
-					any_cell = true
-					var txt: String = custom_title
-					if not beat_labels.is_empty():
-						var kgb_s: String = " + ".join(beat_labels)
-						txt = kgb_s if txt.is_empty() else "%s [%s]" % [txt, kgb_s]
-					elif txt.is_empty():
-						txt = "Свой бит" if is_ru else "Custom Beat"
-					var line_s: String = "- **[A%d R%dC%d]** %s" % [
-						act_idx + 1, row_idx + 1, col_idx + 1, txt
-					]
-					if not notes.is_empty():
-						line_s += " — %s" % notes
-					act_lines.append(line_s)
-			if not act_lines.is_empty():
-				lines.append("")
-				lines.append("### %s %d" % [("Акт" if is_ru else "Act"), act_idx + 1])
-				lines.append_array(act_lines)
-		if not any_cell:
-			lines.append("_(" + ("Ячейки пусты." if is_ru else "No beats placed.") + ")_")
-		var story_text: String = str(project.get("story_text", "")).strip_edges()
-		if not story_text.is_empty():
-			lines.append("")
-			lines.append("## %s" % ("Сюжет" if is_ru else "Story Treatment"))
-			lines.append(story_text)
-		return "\n".join(lines)
+		return ProjectSchemaCls.format_one_page_gdd_markdown(
+			project, lang,
+			Callable(DataStore, &"get_beat_title"),
+			Callable(DataStore, &"get_framework_name")
+		)
 
 	## Maps a flat beat sequence array into `{coord_key: cell_dict}` matrix cells.
 	static func sequence_to_cells(
@@ -257,10 +162,14 @@ class Tools:
 		return cells
 
 const ProppParserCls = preload("res://scripts/ui/propp_formula_parser.gd")
+const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
+const HistoryManagerCls = preload("res://scripts/data/history_manager.gd")
 const DATA_DIR: String = "res://data/"
 const SETTINGS_PATH: String = "user://settings.cfg"
 const SESSIONS_DIR: String = "user://sessions"
 const PROJECTS_DIR: String = "user://projects"
+const HISTORY_DIR: String = "user://history"
+const PROJECT_MEDIA_DIR: String = "user://projects_media"
 const BREAKDOWNS_DIR: String = "user://breakdowns"
 const CUSTOM_CLIPS_DIR: String = "user://custom_clips"
 const DATASETS_DIR: String = "user://datasets"
@@ -304,12 +213,27 @@ const PROPP_SYMBOL_FALLBACK: Dictionary = {
 	"λ": {"name": "Motif / Structural Variant", "beats": [3, 30]}
 }
 
-## Active AI configuration, UI language, and export path.
+## Ordered built-in timeline breakdown JSON files (`[video_id, filename]`).
+const BUILTIN_BREAKDOWN_FILES: Array[Array] = [
+	["hl2_ep2", "hl2_ep2_breakdown.json"], ["hl2_ep1", "hl2_ep1_breakdown.json"],
+	["hl2", "hl2_breakdown.json"], ["hl2_lost_coast", "hl2_lost_coast_breakdown.json"],
+	["hl2_downfall", "hl2_downfall_breakdown.json"], ["hl1", "hl1_breakdown.json"],
+	["black_mesa", "black_mesa_breakdown.json"], ["journey", "journey_breakdown.json"]
+]
+
 ## Active configuration, loaded JSON datasets, and project state.
 var provider: String = "ollama"
 var ollama_model: String = "qwen2.5:7b"
-var gemini_model: String = "gemini-2.5-flash"
+var gemini_model: String = "gemini-4-neon"
 var gemini_api_key: String = ""
+var claude_model: String = "claude-sonnet-4-6"
+var claude_api_key: String = ""
+var openai_model: String = "gpt-4.1"
+var openai_api_key: String = ""
+var custom_base_url: String = "https://openrouter.ai/api/v1"
+var custom_api_key: String = ""
+var custom_model: String = ""
+var custom_preset_name: String = "OpenRouter"
 var language: String = "en"
 var md_export_dir: String = ""
 var kgb_beats_data: Dictionary = {}
@@ -324,11 +248,13 @@ var book_boulevard: Dictionary = {}
 var video_sources: Dictionary = {}
 var one_page_gdd_data: Dictionary = {}
 var active_project_id: String = ""
+var history: HistoryManagerCls = HistoryManagerCls.new()
 var _config: ConfigFile = ConfigFile.new()
+var _builtin_breakdowns: Dictionary = {}
 var _custom_clips: Dictionary = {}
 var _project_seq_counter: int = 0
 
-## Initializes user directories, loads settings, parses JSON data, and migrates legacy sessions.
+## Initializes user directories, loads settings, parses JSON data, and migrates legacy data.
 func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
@@ -336,10 +262,12 @@ func _ready() -> void:
 	_load_settings()
 	_reload_all_data()
 	_migrate_legacy_sessions_to_projects()
-	if not active_project_id.is_empty() and not FileAccess.file_exists(
-		_get_project_path(active_project_id)
-	):
-		active_project_id = ""
+	_migrate_v1_projects_to_v2()
+	if not active_project_id.is_empty():
+		if FileAccess.file_exists(_get_project_path(active_project_id)):
+			history.load_for_project(active_project_id, load_project(active_project_id))
+		else:
+			active_project_id = ""
 
 ## Saves current settings to `user://settings.cfg`.
 func save_settings() -> Error:
@@ -348,6 +276,10 @@ func save_settings() -> Error:
 	for entry: Array in [
 		["ai", "provider", provider], ["ai", "ollama_model", ollama_model],
 		["ai", "gemini_model", gemini_model], ["ai", "gemini_api_key", gemini_api_key],
+		["ai", "claude_model", claude_model], ["ai", "claude_api_key", claude_api_key],
+		["ai", "openai_model", openai_model], ["ai", "openai_api_key", openai_api_key],
+		["ai", "custom_base_url", custom_base_url], ["ai", "custom_api_key", custom_api_key],
+		["ai", "custom_model", custom_model], ["ai", "custom_preset_name", custom_preset_name],
 		["ui", "language", language], ["export", "md_export_dir", md_export_dir],
 		["project", "last_project_id", active_project_id]
 	]:
@@ -358,9 +290,9 @@ func save_settings() -> Error:
 		_config.set_value("custom_clips", str(key_var), str(_custom_clips[key_var]))
 	return _config.save(SETTINGS_PATH)
 
-## Sets active provider (`"ollama"` or `"gemini"`) and persists settings.
+## Sets active provider (`ollama`, `gemini`, `claude`, `openai`, `custom`) and persists settings.
 func set_provider(new_provider: String) -> void:
-	if new_provider == "ollama" or new_provider == "gemini":
+	if new_provider in ["ollama", "gemini", "claude", "openai", "custom"]:
 		provider = new_provider
 		save_settings()
 		Events.provider_changed.emit(provider, get_active_model())
@@ -375,7 +307,17 @@ func set_language(lang_code: String) -> void:
 
 ## Returns the active model name for the currently selected provider.
 func get_active_model() -> String:
-	return gemini_model if provider == "gemini" else ollama_model
+	match provider:
+		"gemini":
+			return gemini_model
+		"claude":
+			return claude_model
+		"openai":
+			return openai_model
+		"custom":
+			return custom_model
+		_:
+			return ollama_model
 
 ## Returns all 55 beat dictionaries ordered by ID.
 func get_all_beats() -> Array[Dictionary]:
@@ -499,48 +441,45 @@ func load_session(session_name_or_path: String) -> Dictionary:
 func list_sessions() -> Array[String]:
 	return _list_json_basenames(SESSIONS_DIR)
 
-## Creates a new narrative project JSON under `user://projects/` and emits `project_created`.
+## Creates a new schema v2 game project under `user://projects/` and emits `project_created`.
 func create_project(
 	title: String,
 	act_count: int = 3,
 	cols_per_act: int = 3,
 	rows: int = 4,
-	premise: String = ""
+	premise: String = "",
+	first_chapter_title: String = "Chapter 1"
 ) -> Dictionary:
 	var clean_title: String = title.strip_edges()
 	if clean_title.is_empty():
 		clean_title = "Untitled Project"
-	var clean_premise: String = premise.strip_edges()
 	var project_id: String = _make_unique_project_id(clean_title)
-	var now_str: String = Time.get_datetime_string_from_system()
-	var project: Dictionary = {
-		"id": project_id, "title": clean_title, "premise": clean_premise,
-		"created_at": now_str, "updated_at": now_str, "updated_ts": Time.get_unix_time_from_system(),
-		"matrix": {
-			"act_count": clampi(act_count, 1, 5), "cols_per_act": clampi(cols_per_act, 1, 6),
-			"rows": clampi(rows, 1, 8), "cells": {}
-		},
-		"beat_bank": [], "framework_id": "none", "subtype": "",
-		"lore": {
-			"world": "", "enemies": "", "protagonist": "", "story_mission": clean_premise,
-			"tone_constraints": "", "strict_user_lore": true
-		},
-		"backtracking_mods": [], "prompt_text": "", "story_text": ""
-	}
+	var project: Dictionary = ProjectSchemaCls.create_game_project(
+		project_id, clean_title, first_chapter_title, act_count, cols_per_act, rows, premise
+	)
 	if _write_json_file(_get_project_path(project_id), project) != OK:
 		return {}
 	Events.project_created.emit(project_id)
 	return project
 
-## Saves updated payload for `project_id` under `user://projects/` and emits `project_saved`.
-func save_project(project_id: String, payload: Dictionary) -> String:
+## Saves updated payload for `project_id`, optionally pushing history and broadcasting changes.
+func save_project(
+	project_id: String,
+	payload: Dictionary,
+	history_label: String = "",
+	source_tab: String = ""
+) -> String:
 	var safe_id: String = _sanitize_filename(project_id)
 	if safe_id.is_empty():
 		return ""
 	var file_path: String = _get_project_path(safe_id)
-	var merged: Dictionary = _load_json_dict(file_path).duplicate(true)
-	for key_var: Variant in payload.keys():
-		merged[key_var] = payload[key_var]
+	var merged: Dictionary = ProjectSchemaCls.normalize_project(_load_json_dict(file_path))
+	if payload.has("chapters"):
+		for key_var: Variant in payload.keys():
+			merged[key_var] = payload[key_var]
+	else:
+		_merge_partial_project_payload(merged, payload)
+	merged = ProjectSchemaCls.normalize_project(merged)
 	merged["id"] = safe_id
 	if str(merged.get("created_at", "")).is_empty():
 		merged["created_at"] = Time.get_datetime_string_from_system()
@@ -549,9 +488,14 @@ func save_project(project_id: String, payload: Dictionary) -> String:
 	if _write_json_file(file_path, merged) != OK:
 		return ""
 	Events.project_saved.emit(safe_id)
+	if not history_label.is_empty() and safe_id == active_project_id:
+		history.push_snapshot(history_label, merged)
+		Events.history_changed.emit(safe_id)
+	if not source_tab.is_empty():
+		Events.project_structure_changed.emit(safe_id, source_tab)
 	return file_path
 
-## Loads a narrative project dictionary by `project_id` from `user://projects/`.
+## Loads and normalizes a narrative project dictionary by `project_id` from `user://projects/`.
 func load_project(project_id: String) -> Dictionary:
 	var path: String = project_id
 	if not path.begins_with("user://") and not path.begins_with("/"):
@@ -560,9 +504,11 @@ func load_project(project_id: String) -> Dictionary:
 			return {}
 		path = _get_project_path(safe_id)
 	var loaded: Dictionary = _load_json_dict(path)
-	if not loaded.is_empty() and str(loaded.get("id", "")).is_empty():
+	if loaded.is_empty():
+		return {}
+	if str(loaded.get("id", "")).is_empty():
 		loaded["id"] = path.get_file().trim_suffix(".json")
-	return loaded
+	return ProjectSchemaCls.normalize_project(loaded)
 
 ## Lists all saved projects sorted by `updated_at` descending.
 func list_projects() -> Array[Dictionary]:
@@ -600,7 +546,7 @@ func duplicate_project(project_id: String) -> Dictionary:
 	Events.project_created.emit(new_id)
 	return dup
 
-## Deletes a project JSON from `user://projects/`, clears active if matching, and emits signal.
+## Deletes a project JSON and its history, clears active if matching, and emits signal.
 func delete_project(project_id: String) -> bool:
 	var safe_id: String = _sanitize_filename(project_id)
 	if safe_id.is_empty():
@@ -609,6 +555,7 @@ func delete_project(project_id: String) -> bool:
 	var removed: bool = false
 	if FileAccess.file_exists(path):
 		removed = (DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) == OK)
+	history.delete_for_project(safe_id)
 	if active_project_id == safe_id:
 		active_project_id = ""
 		save_settings()
@@ -616,14 +563,45 @@ func delete_project(project_id: String) -> bool:
 		Events.project_deleted.emit(safe_id)
 	return removed
 
-## Sets active project ID, persists `last_project_id` in settings, and emits `project_opened`.
+## Sets active project ID, loads its history, persists settings, and emits `project_opened`.
 func set_active_project(project_id: String) -> void:
 	var safe_id: String = _sanitize_filename(project_id)
 	if not safe_id.is_empty() and not FileAccess.file_exists(_get_project_path(safe_id)):
 		return
 	active_project_id = safe_id
+	if not active_project_id.is_empty():
+		history.load_for_project(active_project_id, load_project(active_project_id))
 	save_settings()
 	Events.project_opened.emit(active_project_id)
+	Events.history_changed.emit(active_project_id)
+
+## Undoes the last history snapshot for the active project.
+func undo_project() -> bool:
+	if active_project_id.is_empty():
+		return false
+	var snap: Dictionary = history.undo()
+	return _apply_history_snapshot(snap) if not snap.is_empty() else false
+
+## Redoes the next history snapshot for the active project.
+func redo_project() -> bool:
+	if active_project_id.is_empty():
+		return false
+	var snap: Dictionary = history.redo()
+	return _apply_history_snapshot(snap) if not snap.is_empty() else false
+
+## Jumps the active project directly to history snapshot `index`.
+func jump_to_history(index: int) -> bool:
+	if active_project_id.is_empty():
+		return false
+	var snap: Dictionary = history.jump_to(index)
+	return _apply_history_snapshot(snap) if not snap.is_empty() else false
+
+## Clears earlier history entries for the active project while preserving its current state.
+func clear_project_history() -> void:
+	if active_project_id.is_empty():
+		return
+	history.clear_keep_current(load_project(active_project_id))
+	Events.history_changed.emit(active_project_id)
 
 ## Returns localized display name for a macro framework ID (`none`, `random`, or JSON key).
 func get_framework_name(fw_id: String, lang: String = "") -> String:
@@ -707,10 +685,11 @@ func load_breakdown(video_id: String) -> Dictionary:
 		var user_dict: Dictionary = _load_json_dict(user_path)
 		if not user_dict.is_empty():
 			return user_dict
-	if video_id == "hl2_ep1" and not hl2_ep1_breakdown.is_empty():
-		return hl2_ep1_breakdown.duplicate(true)
-	if video_id == "hl2_ep2" and not hl2_ep2_breakdown.is_empty():
-		return hl2_ep2_breakdown.duplicate(true)
+	var builtin_var: Variant = _builtin_breakdowns.get(video_id)
+	if builtin_var is Dictionary:
+		var builtin_dict: Dictionary = builtin_var
+		if not builtin_dict.is_empty():
+			return builtin_dict.duplicate(true)
 	return {}
 
 ## Saves a custom or edited timeline breakdown to `user://breakdowns/<video_id>.json`.
@@ -731,37 +710,44 @@ func reset_breakdown(video_id: String) -> Dictionary:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(user_path))
 	return load_breakdown(video_id)
 
-## Lists available breakdown IDs (`hl2_ep1`, `hl2_ep2`, plus any custom breakdowns).
+## Lists available built-in and custom timeline breakdown IDs.
 func list_breakdowns() -> Array[String]:
 	var ids: Array[String] = []
-	for pair: Array in [["hl2_ep1", hl2_ep1_breakdown], ["hl2_ep2", hl2_ep2_breakdown]]:
-		if pair[1] is Dictionary:
-			var bd_d: Dictionary = pair[1]
-			if not bd_d.is_empty():
-				ids.append(str(pair[0]))
+	for pair: Array in BUILTIN_BREAKDOWN_FILES:
+		var vid: String = str(pair[0])
+		if _builtin_breakdowns.has(vid):
+			ids.append(vid)
 	for custom_id: String in _list_json_basenames(BREAKDOWNS_DIR):
 		if not ids.has(custom_id):
 			ids.append(custom_id)
 	return ids
 
-## Exports Markdown text into `md_export_dir` (or explicit path) and returns full saved path.
-func export_markdown(filename: String, content: String) -> String:
+## Exports text content with extension `ext` into `md_export_dir` (or explicit path).
+func export_text_file(filename: String, ext: String, content: String) -> String:
+	var clean_ext: String = ext.trim_prefix(".").strip_edges().to_lower()
+	if clean_ext.is_empty():
+		clean_ext = "txt"
 	var target_path: String = filename.strip_edges()
 	if not target_path.begins_with("user://") and not target_path.begins_with("/"):
-		var safe_name: String = _sanitize_filename(target_path.trim_suffix(".md"))
+		var stem: String = target_path.trim_suffix("." + clean_ext)
+		var safe_name: String = _sanitize_filename(stem)
 		if safe_name.is_empty():
 			safe_name = "export_%d" % int(Time.get_unix_time_from_system())
 		var export_dir: String = md_export_dir.strip_edges()
 		if export_dir.is_empty():
 			export_dir = Tools.get_default_md_export_dir()
 		DirAccess.make_dir_recursive_absolute(export_dir)
-		target_path = export_dir.path_join("%s.md" % safe_name)
+		target_path = export_dir.path_join("%s.%s" % [safe_name, clean_ext])
 	var file: FileAccess = FileAccess.open(target_path, FileAccess.WRITE)
 	if file == null:
 		return ""
 	file.store_string(content)
 	file.close()
 	return target_path
+
+## Exports Markdown text into `md_export_dir` (or explicit path) and returns full saved path.
+func export_markdown(filename: String, content: String) -> String:
+	return export_text_file(filename, "md", content)
 
 ## Exports all breakdowns as a JSONL training dataset in `user://datasets/`.
 func export_breakdowns_jsonl(output_filename: String = "kgb_breakdowns.jsonl") -> Dictionary:
@@ -810,15 +796,23 @@ func export_breakdowns_jsonl(output_filename: String = "kgb_breakdowns.jsonl") -
 func _reload_all_data() -> void:
 	for pair: Array in [
 		["kgb_beats_data", "kgb_beats.json"], ["video_clips_manifest", "video_clips_manifest.json"],
-		["hl2_ep1_breakdown", "hl2_ep1_breakdown.json"],
-		["hl2_ep2_breakdown", "hl2_ep2_breakdown.json"], ["propp_data", "propp_data.json"],
-		["frameworks_data", "frameworks.json"], ["formalism_extract", "formalism_extract.json"],
-		["craft_lessons", "craft_lessons.json"], ["book_boulevard", "book_boulevard.json"],
-		["video_sources", "video_sources.json"], ["one_page_gdd_data", "one_page_gdd.json"]
+		["propp_data", "propp_data.json"], ["frameworks_data", "frameworks.json"],
+		["formalism_extract", "formalism_extract.json"], ["craft_lessons", "craft_lessons.json"],
+		["book_boulevard", "book_boulevard.json"], ["video_sources", "video_sources.json"],
+		["one_page_gdd_data", "one_page_gdd.json"]
 	]:
 		set(StringName(str(pair[0])), _load_json_dict(DATA_DIR + str(pair[1])))
+	_builtin_breakdowns.clear()
+	for pair: Array in BUILTIN_BREAKDOWN_FILES:
+		var loaded: Dictionary = _load_json_dict(DATA_DIR + str(pair[1]))
+		if not loaded.is_empty():
+			_builtin_breakdowns[str(pair[0])] = loaded
+	var ep1_var: Variant = _builtin_breakdowns.get("hl2_ep1")
+	var ep2_var: Variant = _builtin_breakdowns.get("hl2_ep2")
+	hl2_ep1_breakdown = ep1_var if ep1_var is Dictionary else {}
+	hl2_ep2_breakdown = ep2_var if ep2_var is Dictionary else {}
 
-	## Loads user settings from `user://settings.cfg`.
+## Loads user settings from `user://settings.cfg`.
 func _load_settings() -> void:
 	md_export_dir = Tools.get_default_md_export_dir()
 	if _config.load(SETTINGS_PATH) != OK:
@@ -826,8 +820,16 @@ func _load_settings() -> void:
 		return
 	provider = str(_config.get_value("ai", "provider", "ollama"))
 	ollama_model = str(_config.get_value("ai", "ollama_model", "qwen2.5:7b"))
-	gemini_model = str(_config.get_value("ai", "gemini_model", "gemini-2.5-flash"))
+	gemini_model = str(_config.get_value("ai", "gemini_model", "gemini-4-neon"))
 	gemini_api_key = str(_config.get_value("ai", "gemini_api_key", ""))
+	claude_model = str(_config.get_value("ai", "claude_model", "claude-sonnet-4-6"))
+	claude_api_key = str(_config.get_value("ai", "claude_api_key", ""))
+	openai_model = str(_config.get_value("ai", "openai_model", "gpt-4.1"))
+	openai_api_key = str(_config.get_value("ai", "openai_api_key", ""))
+	custom_base_url = str(_config.get_value("ai", "custom_base_url", "https://openrouter.ai/api/v1"))
+	custom_api_key = str(_config.get_value("ai", "custom_api_key", ""))
+	custom_model = str(_config.get_value("ai", "custom_model", ""))
+	custom_preset_name = str(_config.get_value("ai", "custom_preset_name", "OpenRouter"))
 	language = str(_config.get_value("ui", "language", "en"))
 	var saved_dir: String = str(_config.get_value("export", "md_export_dir", "")).strip_edges()
 	if not saved_dir.is_empty():
@@ -843,7 +845,8 @@ func _load_settings() -> void:
 ## Creates required `user://` subdirectories if they do not exist.
 func _ensure_user_dirs() -> void:
 	for d: String in [
-		SESSIONS_DIR, PROJECTS_DIR, BREAKDOWNS_DIR, CUSTOM_CLIPS_DIR, DATASETS_DIR, EXPORTS_DIR
+		SESSIONS_DIR, PROJECTS_DIR, HISTORY_DIR, PROJECT_MEDIA_DIR,
+		BREAKDOWNS_DIR, CUSTOM_CLIPS_DIR, DATASETS_DIR, EXPORTS_DIR
 	]:
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(d))
 
@@ -881,6 +884,63 @@ func _migrate_legacy_sessions_to_projects() -> void:
 			"prompt_text": str(sess.get("prompt_text", "")),
 			"story_text": str(sess.get("story_text", ""))
 		})
+
+## Idempotently migrates V1 project files in `user://projects/` to V2 with `.v1.bak` backups.
+func _migrate_v1_projects_to_v2() -> void:
+	for base_id: String in _list_json_basenames(PROJECTS_DIR):
+		var path: String = _get_project_path(base_id)
+		var raw: Dictionary = _load_json_dict(path)
+		if raw.is_empty():
+			continue
+		var is_v1: bool = (
+			not raw.has("chapters")
+			or int(raw.get("schema_version", 1)) < ProjectSchemaCls.SCHEMA_VERSION
+		)
+		if not is_v1:
+			continue
+		var bak_path: String = path + ".v1.bak"
+		if not FileAccess.file_exists(bak_path):
+			_write_json_file(bak_path, raw)
+		_write_json_file(path, ProjectSchemaCls.normalize_project(raw))
+
+## Merges a legacy partial project payload into `merged`'s bible and active chapter.
+func _merge_partial_project_payload(merged: Dictionary, payload: Dictionary) -> void:
+	for top_k: String in ["title", "premise", "active_chapter_id", "bible", "script",
+			"beat_uid_seq"]:
+		if payload.has(top_k):
+			merged[top_k] = payload[top_k]
+	var active_ch: Dictionary = ProjectSchemaCls.get_active_chapter(merged)
+	if not active_ch.is_empty():
+		for ch_k: String in ["matrix", "beat_bank", "framework_id", "subtype",
+				"backtracking_mods", "prompt_text", "story_text", "mission", "ref_board"]:
+			if payload.has(ch_k):
+				active_ch[ch_k] = payload[ch_k]
+	var lore_var: Variant = payload.get("lore")
+	if lore_var is Dictionary:
+		var old_lore: Dictionary = lore_var
+		var bible_var: Variant = merged.get("bible")
+		var bible: Dictionary = bible_var if bible_var is Dictionary else {}
+		for k: String in ["world", "enemies", "protagonist", "tone_constraints"]:
+			if old_lore.has(k):
+				bible[k] = str(old_lore.get(k, ""))
+		if old_lore.has("strict_user_lore"):
+			bible["strict_user_lore"] = bool(old_lore.get("strict_user_lore", true))
+		merged["bible"] = bible
+		if not active_ch.is_empty() and old_lore.has("story_mission"):
+			active_ch["mission"] = str(old_lore.get("story_mission", ""))
+
+## Writes a restored history snapshot without pushing a new history entry.
+func _apply_history_snapshot(snap: Dictionary) -> bool:
+	var normalized: Dictionary = ProjectSchemaCls.normalize_project(snap)
+	normalized["id"] = active_project_id
+	normalized["updated_at"] = Time.get_datetime_string_from_system()
+	normalized["updated_ts"] = Time.get_unix_time_from_system()
+	if _write_json_file(_get_project_path(active_project_id), normalized) != OK:
+		return false
+	Events.project_saved.emit(active_project_id)
+	Events.project_structure_changed.emit(active_project_id, "history")
+	Events.history_changed.emit(active_project_id)
+	return true
 
 ## Returns full `user://projects/<id>.json` path for a sanitized project ID.
 func _get_project_path(project_id: String) -> String:

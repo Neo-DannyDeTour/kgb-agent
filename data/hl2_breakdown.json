@@ -1,0 +1,3552 @@
+{
+  "video_id": "hl2",
+  "title": "Half-Life 2 — Full Game Breakdown",
+  "author": "Danny Detour",
+  "url": "https://www.youtube.com/watch?v=V3orI5aAn_g",
+  "local_filename": "hl2_full.mp4",
+  "duration_sec": 26161,
+  "entries": [
+    {
+      "id": "hl2_001",
+      "time_sec": 0,
+      "time_str": "0:00",
+      "end_sec": 11,
+      "beat_ids": [
+        4
+      ],
+      "label": "HL2 logo",
+      "notes": "",
+      "chapter": "Chapter 1: Point Insertion"
+    },
+    {
+      "id": "hl2_002",
+      "time_sec": 11,
+      "time_str": "0:11",
+      "end_sec": 63,
+      "beat_ids": [
+        7,
+        32,
+        2
+      ],
+      "label": "Gman’s speech",
+      "notes": "He shows us the past (Test Chamber) and the future (The Citadel)",
+      "chapter": "Chapter 1: Point Insertion"
+    },
+    {
+      "id": "hl2_003",
+      "time_sec": 63,
+      "time_str": "1:03",
+      "end_sec": 66,
+      "beat_ids": [
+        2
+      ],
+      "label": "Let’s Game!",
+      "notes": "",
+      "chapter": "Chapter 1: Point Insertion"
+    },
+    {
+      "id": "hl2_004",
+      "time_sec": 66,
+      "time_str": "1:06",
+      "end_sec": 71,
+      "beat_ids": [
+        2
+      ],
+      "label": "“Didn’t see you” guy",
+      "notes": "",
+      "chapter": "Chapter 1: Point Insertion"
+    },
+    {
+      "id": "hl2_005",
+      "time_sec": 71,
+      "time_str": "1:11",
+      "end_sec": 100,
+      "beat_ids": [
+        2
+      ],
+      "label": "another guy",
+      "notes": "",
+      "chapter": "Chapter 1: Point Insertion"
+    },
+    {
+      "id": "hl2_006",
+      "time_sec": 100,
+      "time_str": "1:40",
+      "end_sec": 144,
+      "beat_ids": [
+        33
+      ],
+      "label": "Breencast",
+      "notes": "",
+      "chapter": "Chapter 1: Point Insertion"
+    },
+    {
+      "id": "hl2_007",
+      "time_sec": 144,
+      "time_str": "2:24",
+      "end_sec": 155,
+      "beat_ids": [
+        15,
+        2
+      ],
+      "label": "metrocop pushes a guy. METROCOP INTRO",
+      "notes": "",
+      "chapter": "Chapter 1: Point Insertion"
+    },
+    {
+      "id": "hl2_008",
+      "time_sec": 155,
+      "time_str": "2:35",
+      "end_sec": 192,
+      "beat_ids": [
+        2
+      ],
+      "label": "lady is waiting for her husband",
+      "notes": "",
+      "chapter": "Chapter 1: Point Insertion"
+    },
+    {
+      "id": "hl2_009",
+      "time_sec": 192,
+      "time_str": "3:12",
+      "end_sec": 226,
+      "beat_ids": [
+        2
+      ],
+      "label": "“don’t drink the water” guy",
+      "notes": "",
+      "chapter": "Chapter 1: Point Insertion"
+    },
+    {
+      "id": "hl2_010",
+      "time_sec": 226,
+      "time_str": "3:46",
+      "end_sec": 247,
+      "beat_ids": [
+        2
+      ],
+      "label": "guys discussing Breen",
+      "notes": "",
+      "chapter": "Chapter 1: Point Insertion"
+    },
+    {
+      "id": "hl2_011",
+      "time_sec": 247,
+      "time_str": "4:07",
+      "end_sec": 265,
+      "beat_ids": [
+        32
+      ],
+      "label": "Nova Prospekt foreshadowing",
+      "notes": "",
+      "chapter": "Chapter 1: Point Insertion"
+    },
+    {
+      "id": "hl2_012",
+      "time_sec": 265,
+      "time_str": "4:25",
+      "end_sec": 285,
+      "beat_ids": [
+        2
+      ],
+      "label": "“I have a standard relocation” guy",
+      "notes": "",
+      "chapter": "Chapter 1: Point Insertion"
+    },
+    {
+      "id": "hl2_013",
+      "time_sec": 285,
+      "time_str": "4:45",
+      "end_sec": 300,
+      "beat_ids": [
+        24
+      ],
+      "label": "the bloody chair",
+      "notes": "",
+      "chapter": "Chapter 1: Point Insertion"
+    },
+    {
+      "id": "hl2_014",
+      "time_sec": 300,
+      "time_str": "5:00",
+      "end_sec": 319,
+      "beat_ids": [
+        46
+      ],
+      "label": "Barney!",
+      "notes": "",
+      "chapter": "Chapter 1: Point Insertion"
+    },
+    {
+      "id": "hl2_015",
+      "time_sec": 319,
+      "time_str": "5:19",
+      "end_sec": 384,
+      "beat_ids": [
+        46
+      ],
+      "label": "Kleiner",
+      "notes": "",
+      "chapter": "Chapter 1: Point Insertion"
+    },
+    {
+      "id": "hl2_016",
+      "time_sec": 384,
+      "time_str": "6:24",
+      "end_sec": 407,
+      "beat_ids": [
+        3
+      ],
+      "label": "move the boxes",
+      "notes": "",
+      "chapter": "Chapter 1: Point Insertion"
+    },
+    {
+      "id": "hl2_017",
+      "time_sec": 407,
+      "time_str": "6:47",
+      "end_sec": 451,
+      "beat_ids": [
+        1
+      ],
+      "label": "“pick up that can”",
+      "notes": "",
+      "chapter": "Chapter 1: Point Insertion"
+    },
+    {
+      "id": "hl2_018",
+      "time_sec": 451,
+      "time_str": "7:31",
+      "end_sec": 471,
+      "beat_ids": [
+        49,
+        2
+      ],
+      "label": "people waiting for food and the second Breen Speech",
+      "notes": "",
+      "chapter": "Chapter 1: Point Insertion"
+    },
+    {
+      "id": "hl2_019",
+      "time_sec": 471,
+      "time_str": "7:51",
+      "end_sec": 534,
+      "beat_ids": [
+        17,
+        7
+      ],
+      "label": "outside. THE CITADEL",
+      "notes": "",
+      "chapter": "Chapter 1: Point Insertion"
+    },
+    {
+      "id": "hl2_020",
+      "time_sec": 534,
+      "time_str": "8:54",
+      "end_sec": 542,
+      "beat_ids": [
+        24
+      ],
+      "label": "oppression",
+      "notes": "",
+      "chapter": "Chapter 1: Point Insertion"
+    },
+    {
+      "id": "hl2_021",
+      "time_sec": 542,
+      "time_str": "9:02",
+      "end_sec": 579,
+      "beat_ids": [
+        15
+      ],
+      "label": "Strider",
+      "notes": "",
+      "chapter": "Chapter 1: Point Insertion"
+    },
+    {
+      "id": "hl2_022",
+      "time_sec": 579,
+      "time_str": "9:39",
+      "end_sec": 623,
+      "beat_ids": [
+        15,
+        2
+      ],
+      "label": "guys discussing the metrocop raid",
+      "notes": "",
+      "chapter": "Chapter 1: Point Insertion"
+    },
+    {
+      "id": "hl2_023",
+      "time_sec": 623,
+      "time_str": "10:23",
+      "end_sec": 633,
+      "beat_ids": [
+        5
+      ],
+      "label": "inside the house",
+      "notes": "",
+      "chapter": "Chapter 1: Point Insertion"
+    },
+    {
+      "id": "hl2_024",
+      "time_sec": 633,
+      "time_str": "10:33",
+      "end_sec": 646,
+      "beat_ids": [
+        26
+      ],
+      "label": "the raid in action",
+      "notes": "",
+      "chapter": "Chapter 1: Point Insertion"
+    },
+    {
+      "id": "hl2_025",
+      "time_sec": 646,
+      "time_str": "10:46",
+      "end_sec": 663,
+      "beat_ids": [
+        2
+      ],
+      "label": "“didn’t know we still had a door” guy",
+      "notes": "",
+      "chapter": "Chapter 1: Point Insertion"
+    },
+    {
+      "id": "hl2_026",
+      "time_sec": 663,
+      "time_str": "11:03",
+      "end_sec": 678,
+      "beat_ids": [
+        26
+      ],
+      "label": "the raid in action 2",
+      "notes": "",
+      "chapter": "Chapter 1: Point Insertion"
+    },
+    {
+      "id": "hl2_027",
+      "time_sec": 678,
+      "time_str": "11:18",
+      "end_sec": 693,
+      "beat_ids": [
+        24
+      ],
+      "label": "depressed people",
+      "notes": "",
+      "chapter": "Chapter 1: Point Insertion"
+    },
+    {
+      "id": "hl2_028",
+      "time_sec": 693,
+      "time_str": "11:33",
+      "end_sec": 712,
+      "beat_ids": [
+        49
+      ],
+      "label": "combine start beating people",
+      "notes": "",
+      "chapter": "Chapter 1: Point Insertion"
+    },
+    {
+      "id": "hl2_029",
+      "time_sec": 712,
+      "time_str": "11:52",
+      "end_sec": 727,
+      "beat_ids": [
+        5
+      ],
+      "label": "to the roof",
+      "notes": "",
+      "chapter": "Chapter 1: Point Insertion"
+    },
+    {
+      "id": "hl2_030",
+      "time_sec": 727,
+      "time_str": "12:07",
+      "end_sec": 731,
+      "beat_ids": [
+        17,
+        33
+      ],
+      "label": "outside again",
+      "notes": "",
+      "chapter": "Chapter 1: Point Insertion"
+    },
+    {
+      "id": "hl2_031",
+      "time_sec": 731,
+      "time_str": "12:11",
+      "end_sec": 761,
+      "beat_ids": [
+        15
+      ],
+      "label": "gunship",
+      "notes": "",
+      "chapter": "Chapter 1: Point Insertion"
+    },
+    {
+      "id": "hl2_032",
+      "time_sec": 761,
+      "time_str": "12:41",
+      "end_sec": 777,
+      "beat_ids": [
+        26
+      ],
+      "label": "ambush",
+      "notes": "",
+      "chapter": "Chapter 1: Point Insertion"
+    },
+    {
+      "id": "hl2_033",
+      "time_sec": 777,
+      "time_str": "12:57",
+      "end_sec": 815,
+      "beat_ids": [
+        46
+      ],
+      "label": "our goddess has arrived",
+      "notes": "",
+      "chapter": "Chapter 1: Point Insertion"
+    },
+    {
+      "id": "hl2_034",
+      "time_sec": 815,
+      "time_str": "13:35",
+      "end_sec": 865,
+      "beat_ids": [
+        34
+      ],
+      "label": "elevator ride",
+      "notes": "",
+      "chapter": "Chapter 1: Point Insertion"
+    },
+    {
+      "id": "hl2_035",
+      "time_sec": 865,
+      "time_str": "14:25",
+      "end_sec": 877,
+      "beat_ids": [
+        46,
+        2
+      ],
+      "label": "Alyx explains the situation",
+      "notes": "",
+      "chapter": "Chapter 2: A Red Letter Day"
+    },
+    {
+      "id": "hl2_036",
+      "time_sec": 877,
+      "time_str": "14:37",
+      "end_sec": 900,
+      "beat_ids": [
+        22,
+        29
+      ],
+      "label": "the secret entrance",
+      "notes": "",
+      "chapter": "Chapter 2: A Red Letter Day"
+    },
+    {
+      "id": "hl2_037",
+      "time_sec": 900,
+      "time_str": "15:00",
+      "end_sec": 937,
+      "beat_ids": [
+        46
+      ],
+      "label": "Kleiner is talking about Lamarr",
+      "notes": "",
+      "chapter": "Chapter 2: A Red Letter Day"
+    },
+    {
+      "id": "hl2_038",
+      "time_sec": 937,
+      "time_str": "15:37",
+      "end_sec": 967,
+      "beat_ids": [
+        46
+      ],
+      "label": "Barney shows up",
+      "notes": "",
+      "chapter": "Chapter 2: A Red Letter Day"
+    },
+    {
+      "id": "hl2_039",
+      "time_sec": 967,
+      "time_str": "16:07",
+      "end_sec": 994,
+      "beat_ids": [
+        2
+      ],
+      "label": "the cat",
+      "notes": "",
+      "chapter": "Chapter 2: A Red Letter Day"
+    },
+    {
+      "id": "hl2_040",
+      "time_sec": 994,
+      "time_str": "16:34",
+      "end_sec": 1023,
+      "beat_ids": [
+        15,
+        46
+      ],
+      "label": "Lamarr Intro",
+      "notes": "",
+      "chapter": "Chapter 2: A Red Letter Day"
+    },
+    {
+      "id": "hl2_041",
+      "time_sec": 1023,
+      "time_str": "17:03",
+      "end_sec": 1044,
+      "beat_ids": [
+        46
+      ],
+      "label": "Lamarr escapes",
+      "notes": "",
+      "chapter": "Chapter 2: A Red Letter Day"
+    },
+    {
+      "id": "hl2_042",
+      "time_sec": 1044,
+      "time_str": "17:24",
+      "end_sec": 1074,
+      "beat_ids": [
+        15
+      ],
+      "label": "HEV SUIT",
+      "notes": "",
+      "chapter": "Chapter 2: A Red Letter Day"
+    },
+    {
+      "id": "hl2_043",
+      "time_sec": 1074,
+      "time_str": "17:54",
+      "end_sec": 1113,
+      "beat_ids": [
+        2
+      ],
+      "label": "the sirens",
+      "notes": "",
+      "chapter": "Chapter 2: A Red Letter Day"
+    },
+    {
+      "id": "hl2_044",
+      "time_sec": 1113,
+      "time_str": "18:33",
+      "end_sec": 1174,
+      "beat_ids": [
+        2
+      ],
+      "label": "the teleporter",
+      "notes": "",
+      "chapter": "Chapter 2: A Red Letter Day"
+    },
+    {
+      "id": "hl2_045",
+      "time_sec": 1174,
+      "time_str": "19:34",
+      "end_sec": 1222,
+      "beat_ids": [
+        2
+      ],
+      "label": "our MIT education to the rescue",
+      "notes": "",
+      "chapter": "Chapter 2: A Red Letter Day"
+    },
+    {
+      "id": "hl2_046",
+      "time_sec": 1222,
+      "time_str": "20:22",
+      "end_sec": 1287,
+      "beat_ids": [
+        2
+      ],
+      "label": "successful teleportation",
+      "notes": "",
+      "chapter": "Chapter 2: A Red Letter Day"
+    },
+    {
+      "id": "hl2_047",
+      "time_sec": 1287,
+      "time_str": "21:27",
+      "end_sec": 1303,
+      "beat_ids": [
+        2
+      ],
+      "label": "unsuccessful teleportation",
+      "notes": "",
+      "chapter": "Chapter 2: A Red Letter Day"
+    },
+    {
+      "id": "hl2_048",
+      "time_sec": 1303,
+      "time_str": "21:43",
+      "end_sec": 1324,
+      "beat_ids": [
+        2
+      ],
+      "label": "Breen learns about our presence",
+      "notes": "",
+      "chapter": "Chapter 2: A Red Letter Day"
+    },
+    {
+      "id": "hl2_049",
+      "time_sec": 1324,
+      "time_str": "22:04",
+      "end_sec": 1349,
+      "beat_ids": [
+        32,
+        15
+      ],
+      "label": "Combine Advisor foreshadowing",
+      "notes": "",
+      "chapter": "Chapter 2: A Red Letter Day"
+    },
+    {
+      "id": "hl2_050",
+      "time_sec": 1349,
+      "time_str": "22:29",
+      "end_sec": 1369,
+      "beat_ids": [
+        2
+      ],
+      "label": "teleportation is over",
+      "notes": "",
+      "chapter": "Chapter 2: A Red Letter Day"
+    },
+    {
+      "id": "hl2_051",
+      "time_sec": 1369,
+      "time_str": "22:49",
+      "end_sec": 1402,
+      "beat_ids": [
+        7
+      ],
+      "label": "The Citadel is on high alert",
+      "notes": "",
+      "chapter": "Chapter 2: A Red Letter Day"
+    },
+    {
+      "id": "hl2_052",
+      "time_sec": 1402,
+      "time_str": "23:22",
+      "end_sec": 1425,
+      "beat_ids": [
+        15
+      ],
+      "label": "WEAPON 1: CROWBAR. OUR FIRST WEAPON",
+      "notes": "",
+      "chapter": "Chapter 2: A Red Letter Day"
+    },
+    {
+      "id": "hl2_053",
+      "time_sec": 1425,
+      "time_str": "23:45",
+      "end_sec": 1447,
+      "beat_ids": [
+        34
+      ],
+      "label": "train tracks right behind the train station",
+      "notes": "",
+      "chapter": "Chapter 2: A Red Letter Day"
+    },
+    {
+      "id": "hl2_054",
+      "time_sec": 1447,
+      "time_str": "24:07",
+      "end_sec": 1488,
+      "beat_ids": [
+        34
+      ],
+      "label": "the train",
+      "notes": "",
+      "chapter": "Chapter 2: A Red Letter Day"
+    },
+    {
+      "id": "hl2_055",
+      "time_sec": 1488,
+      "time_str": "24:48",
+      "end_sec": 1496,
+      "beat_ids": [
+        15,
+        49
+      ],
+      "label": "metrocops beating a man.",
+      "notes": "",
+      "chapter": "Chapter 3: Route Canal"
+    },
+    {
+      "id": "hl2_056",
+      "time_sec": 1496,
+      "time_str": "24:56",
+      "end_sec": 1516,
+      "beat_ids": [
+        15
+      ],
+      "label": "WEAPON 2: PISTOL",
+      "notes": "",
+      "chapter": "Chapter 3: Route Canal"
+    },
+    {
+      "id": "hl2_057",
+      "time_sec": 1516,
+      "time_str": "25:16",
+      "end_sec": 1524,
+      "beat_ids": [
+        12
+      ],
+      "label": "epic shot",
+      "notes": "",
+      "chapter": "Chapter 3: Route Canal"
+    },
+    {
+      "id": "hl2_058",
+      "time_sec": 1524,
+      "time_str": "25:24",
+      "end_sec": 1546,
+      "beat_ids": [
+        15
+      ],
+      "label": "helicopter (I missed this intro completely until now)",
+      "notes": "",
+      "chapter": "Chapter 3: Route Canal"
+    },
+    {
+      "id": "hl2_059",
+      "time_sec": 1546,
+      "time_str": "25:46",
+      "end_sec": 1584,
+      "beat_ids": [
+        34
+      ],
+      "label": "train stop",
+      "notes": "",
+      "chapter": "Chapter 3: Route Canal"
+    },
+    {
+      "id": "hl2_060",
+      "time_sec": 1584,
+      "time_str": "26:24",
+      "end_sec": 1614,
+      "beat_ids": [
+        2
+      ],
+      "label": "blow up barrels to create a new path",
+      "notes": "",
+      "chapter": "Chapter 3: Route Canal"
+    },
+    {
+      "id": "hl2_061",
+      "time_sec": 1614,
+      "time_str": "26:54",
+      "end_sec": 1632,
+      "beat_ids": [
+        2
+      ],
+      "label": "vent",
+      "notes": "",
+      "chapter": "Chapter 3: Route Canal"
+    },
+    {
+      "id": "hl2_062",
+      "time_sec": 1632,
+      "time_str": "27:12",
+      "end_sec": 1769,
+      "beat_ids": [
+        39,
+        15,
+        29,
+        6
+      ],
+      "label": "I just like this moment",
+      "notes": "You can shoot the barrel and kill the metrocop or you can wait until it explodes. Completely optional sequence that makes you think about your next move",
+      "chapter": "Chapter 3: Route Canal"
+    },
+    {
+      "id": "hl2_063",
+      "time_sec": 1769,
+      "time_str": "29:29",
+      "end_sec": 1799,
+      "beat_ids": [
+        34
+      ],
+      "label": "into water",
+      "notes": "",
+      "chapter": "Chapter 3: Route Canal"
+    },
+    {
+      "id": "hl2_064",
+      "time_sec": 1799,
+      "time_str": "29:59",
+      "end_sec": 1884,
+      "beat_ids": [
+        2
+      ],
+      "label": "NPCs and lore. Vortigaunts are now friendly",
+      "notes": "",
+      "chapter": "Chapter 3: Route Canal"
+    },
+    {
+      "id": "hl2_065",
+      "time_sec": 1884,
+      "time_str": "31:24",
+      "end_sec": 1896,
+      "beat_ids": [
+        15
+      ],
+      "label": "BARNACLE INTRO",
+      "notes": "",
+      "chapter": "Chapter 3: Route Canal"
+    },
+    {
+      "id": "hl2_066",
+      "time_sec": 1896,
+      "time_str": "31:36",
+      "end_sec": 1951,
+      "beat_ids": [
+        15
+      ],
+      "label": "metrocops raid a station",
+      "notes": "",
+      "chapter": "Chapter 3: Route Canal"
+    },
+    {
+      "id": "hl2_067",
+      "time_sec": 1951,
+      "time_str": "32:31",
+      "end_sec": 2025,
+      "beat_ids": [
+        15
+      ],
+      "label": "WEAPON 3: TURRET",
+      "notes": "",
+      "chapter": "Chapter 3: Route Canal"
+    },
+    {
+      "id": "hl2_068",
+      "time_sec": 2025,
+      "time_str": "33:45",
+      "end_sec": 2053,
+      "beat_ids": [
+        2
+      ],
+      "label": "NPC",
+      "notes": "",
+      "chapter": "Chapter 3: Route Canal"
+    },
+    {
+      "id": "hl2_069",
+      "time_sec": 2053,
+      "time_str": "34:13",
+      "end_sec": 2120,
+      "beat_ids": [
+        2
+      ],
+      "label": "barrels in the water",
+      "notes": "",
+      "chapter": "Chapter 3: Route Canal"
+    },
+    {
+      "id": "hl2_070",
+      "time_sec": 2120,
+      "time_str": "35:20",
+      "end_sec": 2152,
+      "beat_ids": [
+        6,
+        5
+      ],
+      "label": "bridge explode",
+      "notes": "",
+      "chapter": "Chapter 3: Route Canal"
+    },
+    {
+      "id": "hl2_071",
+      "time_sec": 2152,
+      "time_str": "35:52",
+      "end_sec": 2204,
+      "beat_ids": [
+        39
+      ],
+      "label": "barrel slide",
+      "notes": "",
+      "chapter": "Chapter 3: Route Canal"
+    },
+    {
+      "id": "hl2_072",
+      "time_sec": 2204,
+      "time_str": "36:44",
+      "end_sec": 2247,
+      "beat_ids": [
+        7
+      ],
+      "label": "mini loop",
+      "notes": "",
+      "chapter": "Chapter 3: Route Canal"
+    },
+    {
+      "id": "hl2_073",
+      "time_sec": 2247,
+      "time_str": "37:27",
+      "end_sec": 2318,
+      "beat_ids": [
+        8
+      ],
+      "label": "physics puzzle",
+      "notes": "",
+      "chapter": "Chapter 3: Route Canal"
+    },
+    {
+      "id": "hl2_074",
+      "time_sec": 2318,
+      "time_str": "38:38",
+      "end_sec": 2384,
+      "beat_ids": [
+        15
+      ],
+      "label": "helicopter",
+      "notes": "",
+      "chapter": "Chapter 3: Route Canal"
+    },
+    {
+      "id": "hl2_075",
+      "time_sec": 2384,
+      "time_str": "39:44",
+      "end_sec": 2441,
+      "beat_ids": [
+        2
+      ],
+      "label": "tunnels",
+      "notes": "",
+      "chapter": "Chapter 3: Route Canal"
+    },
+    {
+      "id": "hl2_076",
+      "time_sec": 2441,
+      "time_str": "40:41",
+      "end_sec": 2586,
+      "beat_ids": [
+        15
+      ],
+      "label": "NPC and the manhack intro",
+      "notes": "",
+      "chapter": "Chapter 3: Route Canal"
+    },
+    {
+      "id": "hl2_077",
+      "time_sec": 2586,
+      "time_str": "43:06",
+      "end_sec": 2614,
+      "beat_ids": [
+        7
+      ],
+      "label": "i just love this loop so much",
+      "notes": "You won’t even notice it but they show you where you are going to end up immediately",
+      "chapter": "Chapter 3: Route Canal"
+    },
+    {
+      "id": "hl2_078",
+      "time_sec": 2614,
+      "time_str": "43:34",
+      "end_sec": 2718,
+      "beat_ids": [
+        15
+      ],
+      "label": "WEAPON 4: SMG",
+      "notes": "",
+      "chapter": "Chapter 3: Route Canal"
+    },
+    {
+      "id": "hl2_079",
+      "time_sec": 2718,
+      "time_str": "45:18",
+      "end_sec": 2757,
+      "beat_ids": [
+        7,
+        15,
+        5
+      ],
+      "label": "the loop is complete",
+      "notes": "I know it doesn’t look like much but it's a foundational moment to me. Modern games still haven’t learned this level-design trick. Naughty Dog is the only company that consistently uses it. All modern games have only one modus operandi: “Move forward”.",
+      "chapter": "Chapter 3: Route Canal"
+    },
+    {
+      "id": "hl2_080",
+      "time_sec": 2757,
+      "time_str": "45:57",
+      "end_sec": 2805,
+      "beat_ids": [
+        3
+      ],
+      "label": "steam tubes (the only place where you can find them apparently)",
+      "notes": "",
+      "chapter": "Chapter 3: Route Canal"
+    },
+    {
+      "id": "hl2_081",
+      "time_sec": 2805,
+      "time_str": "46:45",
+      "end_sec": 2877,
+      "beat_ids": [
+        39
+      ],
+      "label": "barrel truck",
+      "notes": "",
+      "chapter": "Chapter 3: Route Canal"
+    },
+    {
+      "id": "hl2_082",
+      "time_sec": 2877,
+      "time_str": "47:57",
+      "end_sec": 2951,
+      "beat_ids": [
+        39
+      ],
+      "label": "explosive room",
+      "notes": "",
+      "chapter": "Chapter 3: Route Canal"
+    },
+    {
+      "id": "hl2_083",
+      "time_sec": 2951,
+      "time_str": "49:11",
+      "end_sec": 3003,
+      "beat_ids": [
+        22
+      ],
+      "label": "valve",
+      "notes": "",
+      "chapter": "Chapter 3: Route Canal"
+    },
+    {
+      "id": "hl2_084",
+      "time_sec": 3003,
+      "time_str": "50:03",
+      "end_sec": 3142,
+      "beat_ids": [
+        8
+      ],
+      "label": "water puzzle",
+      "notes": "",
+      "chapter": "Chapter 3: Route Canal"
+    },
+    {
+      "id": "hl2_085",
+      "time_sec": 3142,
+      "time_str": "52:22",
+      "end_sec": 3184,
+      "beat_ids": [
+        15
+      ],
+      "label": "HEADCRABS INTRO",
+      "notes": "",
+      "chapter": "Chapter 3: Route Canal"
+    },
+    {
+      "id": "hl2_086",
+      "time_sec": 3184,
+      "time_str": "53:04",
+      "end_sec": 3220,
+      "beat_ids": [
+        2
+      ],
+      "label": "shells",
+      "notes": "",
+      "chapter": "Chapter 3: Route Canal"
+    },
+    {
+      "id": "hl2_087",
+      "time_sec": 3220,
+      "time_str": "53:40",
+      "end_sec": 3259,
+      "beat_ids": [
+        15
+      ],
+      "label": "the consequence of mistaking your hat for a headcrab",
+      "notes": "",
+      "chapter": "Chapter 3: Route Canal"
+    },
+    {
+      "id": "hl2_088",
+      "time_sec": 3259,
+      "time_str": "54:19",
+      "end_sec": 3304,
+      "beat_ids": [
+        15
+      ],
+      "label": "ZOMBIES INTRO",
+      "notes": "",
+      "chapter": "Chapter 3: Route Canal"
+    },
+    {
+      "id": "hl2_089",
+      "time_sec": 3304,
+      "time_str": "55:04",
+      "end_sec": 3359,
+      "beat_ids": [
+        34
+      ],
+      "label": "airboat",
+      "notes": "",
+      "chapter": "Chapter 3: Route Canal"
+    },
+    {
+      "id": "hl2_090",
+      "time_sec": 3359,
+      "time_str": "55:59",
+      "end_sec": 3393,
+      "beat_ids": [
+        22
+      ],
+      "label": "open the gate",
+      "notes": "",
+      "chapter": "Chapter 3: Route Canal"
+    },
+    {
+      "id": "hl2_091",
+      "time_sec": 3393,
+      "time_str": "56:33",
+      "end_sec": 3502,
+      "beat_ids": [
+        29
+      ],
+      "label": "optional barn with zombies",
+      "notes": "",
+      "chapter": "Chapter 4: Water Hazard"
+    },
+    {
+      "id": "hl2_092",
+      "time_sec": 3502,
+      "time_str": "58:22",
+      "end_sec": 3577,
+      "beat_ids": [
+        8,
+        51
+      ],
+      "label": "supplies and the physics puzzle",
+      "notes": "",
+      "chapter": "Chapter 4: Water Hazard"
+    },
+    {
+      "id": "hl2_093",
+      "time_sec": 3577,
+      "time_str": "59:37",
+      "end_sec": 3640,
+      "beat_ids": [
+        15
+      ],
+      "label": "dropship",
+      "notes": "",
+      "chapter": "Chapter 4: Water Hazard"
+    },
+    {
+      "id": "hl2_094",
+      "time_sec": 3640,
+      "time_str": "1:00:40",
+      "end_sec": 3668,
+      "beat_ids": [
+        22
+      ],
+      "label": "first gate",
+      "notes": "",
+      "chapter": "Chapter 4: Water Hazard"
+    },
+    {
+      "id": "hl2_095",
+      "time_sec": 3668,
+      "time_str": "1:01:08",
+      "end_sec": 3757,
+      "beat_ids": [
+        2
+      ],
+      "label": "Breen Speech",
+      "notes": "",
+      "chapter": "Chapter 4: Water Hazard"
+    },
+    {
+      "id": "hl2_096",
+      "time_sec": 3757,
+      "time_str": "1:02:37",
+      "end_sec": 3818,
+      "beat_ids": [
+        15
+      ],
+      "label": "WEAPON 5: GRENADES",
+      "notes": "",
+      "chapter": "Chapter 4: Water Hazard"
+    },
+    {
+      "id": "hl2_097",
+      "time_sec": 3818,
+      "time_str": "1:03:38",
+      "end_sec": 3898,
+      "beat_ids": [
+        15
+      ],
+      "label": "turret",
+      "notes": "",
+      "chapter": "Chapter 4: Water Hazard"
+    },
+    {
+      "id": "hl2_098",
+      "time_sec": 3898,
+      "time_str": "1:04:58",
+      "end_sec": 3909,
+      "beat_ids": [
+        22
+      ],
+      "label": "open the gate",
+      "notes": "",
+      "chapter": "Chapter 4: Water Hazard"
+    },
+    {
+      "id": "hl2_099",
+      "time_sec": 3909,
+      "time_str": "1:05:09",
+      "end_sec": 4036,
+      "beat_ids": [
+        15,
+        6
+      ],
+      "label": "kill the metrocops",
+      "notes": "",
+      "chapter": "Chapter 4: Water Hazard"
+    },
+    {
+      "id": "hl2_100",
+      "time_sec": 4036,
+      "time_str": "1:07:16",
+      "end_sec": 4072,
+      "beat_ids": [
+        2
+      ],
+      "label": "armored truck with rockets",
+      "notes": "",
+      "chapter": "Chapter 4: Water Hazard"
+    },
+    {
+      "id": "hl2_101",
+      "time_sec": 4072,
+      "time_str": "1:07:52",
+      "end_sec": 4136,
+      "beat_ids": [
+        2
+      ],
+      "label": "lots of explosive physics",
+      "notes": "",
+      "chapter": "Chapter 4: Water Hazard"
+    },
+    {
+      "id": "hl2_102",
+      "time_sec": 4136,
+      "time_str": "1:08:56",
+      "end_sec": 4156,
+      "beat_ids": [
+        22
+      ],
+      "label": "gate #2",
+      "notes": "",
+      "chapter": "Chapter 4: Water Hazard"
+    },
+    {
+      "id": "hl2_103",
+      "time_sec": 4156,
+      "time_str": "1:09:16",
+      "end_sec": 4241,
+      "beat_ids": [
+        15
+      ],
+      "label": "WEAPON 6: .357 MAGNUM",
+      "notes": "",
+      "chapter": "Chapter 4: Water Hazard"
+    },
+    {
+      "id": "hl2_104",
+      "time_sec": 4241,
+      "time_str": "1:10:41",
+      "end_sec": 4399,
+      "beat_ids": [
+        15,
+        5
+      ],
+      "label": "warehouse and the helicopter",
+      "notes": "",
+      "chapter": "Chapter 4: Water Hazard"
+    },
+    {
+      "id": "hl2_105",
+      "time_sec": 4399,
+      "time_str": "1:13:19",
+      "end_sec": 4439,
+      "beat_ids": [
+        22
+      ],
+      "label": "open the gate",
+      "notes": "",
+      "chapter": "Chapter 4: Water Hazard"
+    },
+    {
+      "id": "hl2_106",
+      "time_sec": 4439,
+      "time_str": "1:13:59",
+      "end_sec": 4471,
+      "beat_ids": [
+        34
+      ],
+      "label": "the path back to the airboat should have been shorter",
+      "notes": "",
+      "chapter": "Chapter 4: Water Hazard"
+    },
+    {
+      "id": "hl2_107",
+      "time_sec": 4471,
+      "time_str": "1:14:31",
+      "end_sec": 4546,
+      "beat_ids": [
+        27,
+        15,
+        5
+      ],
+      "label": "the helicopter now drops mines on us",
+      "notes": "",
+      "chapter": "Chapter 4: Water Hazard"
+    },
+    {
+      "id": "hl2_108",
+      "time_sec": 4546,
+      "time_str": "1:15:46",
+      "end_sec": 4713,
+      "beat_ids": [
+        27,
+        5
+      ],
+      "label": "more mines",
+      "notes": "",
+      "chapter": "Chapter 4: Water Hazard"
+    },
+    {
+      "id": "hl2_109",
+      "time_sec": 4713,
+      "time_str": "1:18:33",
+      "end_sec": 4746,
+      "beat_ids": [
+        29
+      ],
+      "label": "optional barn",
+      "notes": "",
+      "chapter": "Chapter 4: Water Hazard"
+    },
+    {
+      "id": "hl2_110",
+      "time_sec": 4746,
+      "time_str": "1:19:06",
+      "end_sec": 4800,
+      "beat_ids": [
+        12
+      ],
+      "label": "epic destruction",
+      "notes": "",
+      "chapter": "Chapter 4: Water Hazard"
+    },
+    {
+      "id": "hl2_111",
+      "time_sec": 4800,
+      "time_str": "1:20:00",
+      "end_sec": 4864,
+      "beat_ids": [
+        8
+      ],
+      "label": "physics puzzle",
+      "notes": "",
+      "chapter": "Chapter 4: Water Hazard"
+    },
+    {
+      "id": "hl2_112",
+      "time_sec": 4864,
+      "time_str": "1:21:04",
+      "end_sec": 4957,
+      "beat_ids": [
+        46
+      ],
+      "label": "rebel base",
+      "notes": "",
+      "chapter": "Chapter 4: Water Hazard"
+    },
+    {
+      "id": "hl2_113",
+      "time_sec": 4957,
+      "time_str": "1:22:37",
+      "end_sec": 5006,
+      "beat_ids": [
+        48
+      ],
+      "label": "we are now armed and dangerous",
+      "notes": "",
+      "chapter": "Chapter 4: Water Hazard"
+    },
+    {
+      "id": "hl2_114",
+      "time_sec": 5006,
+      "time_str": "1:23:26",
+      "end_sec": 5111,
+      "beat_ids": [
+        26,
+        25,
+        7
+      ],
+      "label": "sudden change of path/mini-loop/ambush",
+      "notes": "",
+      "chapter": "Chapter 4: Water Hazard"
+    },
+    {
+      "id": "hl2_115",
+      "time_sec": 5111,
+      "time_str": "1:25:11",
+      "end_sec": 5158,
+      "beat_ids": [
+        15,
+        29
+      ],
+      "label": "optional destruction of a dropship",
+      "notes": "",
+      "chapter": "Chapter 4: Water Hazard"
+    },
+    {
+      "id": "hl2_116",
+      "time_sec": 5158,
+      "time_str": "1:25:58",
+      "end_sec": 5203,
+      "beat_ids": [
+        26
+      ],
+      "label": "another ambush",
+      "notes": "",
+      "chapter": "Chapter 4: Water Hazard"
+    },
+    {
+      "id": "hl2_117",
+      "time_sec": 5203,
+      "time_str": "1:26:43",
+      "end_sec": 5317,
+      "beat_ids": [
+        33,
+        49
+      ],
+      "label": "armored cars again",
+      "notes": "",
+      "chapter": "Chapter 4: Water Hazard"
+    },
+    {
+      "id": "hl2_118",
+      "time_sec": 5317,
+      "time_str": "1:28:37",
+      "end_sec": 5460,
+      "beat_ids": [
+        21,
+        6
+      ],
+      "label": "boss battle",
+      "notes": "",
+      "chapter": "Chapter 4: Water Hazard"
+    },
+    {
+      "id": "hl2_119",
+      "time_sec": 5460,
+      "time_str": "1:31:00",
+      "end_sec": 5585,
+      "beat_ids": [
+        22
+      ],
+      "label": "open the gate",
+      "notes": "",
+      "chapter": "Chapter 4: Water Hazard"
+    },
+    {
+      "id": "hl2_120",
+      "time_sec": 5585,
+      "time_str": "1:33:05",
+      "end_sec": 5690,
+      "beat_ids": [
+        22
+      ],
+      "label": "open the door",
+      "notes": "",
+      "chapter": "Chapter 4: Water Hazard"
+    },
+    {
+      "id": "hl2_121",
+      "time_sec": 5690,
+      "time_str": "1:34:50",
+      "end_sec": 5788,
+      "beat_ids": [
+        15,
+        46
+      ],
+      "label": "Mossman intro",
+      "notes": "",
+      "chapter": "Chapter 5: Black Mesa East"
+    },
+    {
+      "id": "hl2_122",
+      "time_sec": 5788,
+      "time_str": "1:36:28",
+      "end_sec": 5831,
+      "beat_ids": [
+        2
+      ],
+      "label": "lore",
+      "notes": "",
+      "chapter": "Chapter 5: Black Mesa East"
+    },
+    {
+      "id": "hl2_123",
+      "time_sec": 5831,
+      "time_str": "1:37:11",
+      "end_sec": 5927,
+      "beat_ids": [
+        15,
+        46
+      ],
+      "label": "Eli intro",
+      "notes": "",
+      "chapter": "Chapter 5: Black Mesa East"
+    },
+    {
+      "id": "hl2_124",
+      "time_sec": 5927,
+      "time_str": "1:38:47",
+      "end_sec": 5975,
+      "beat_ids": [
+        33,
+        46
+      ],
+      "label": "Alyx is back",
+      "notes": "",
+      "chapter": "Chapter 5: Black Mesa East"
+    },
+    {
+      "id": "hl2_125",
+      "time_sec": 5975,
+      "time_str": "1:39:35",
+      "end_sec": 6078,
+      "beat_ids": [
+        2
+      ],
+      "label": "still don’t understand this mechanism",
+      "notes": "",
+      "chapter": "Chapter 5: Black Mesa East"
+    },
+    {
+      "id": "hl2_126",
+      "time_sec": 6078,
+      "time_str": "1:41:18",
+      "end_sec": 6135,
+      "beat_ids": [
+        32
+      ],
+      "label": "Ravenholm foreshadowing",
+      "notes": "",
+      "chapter": "Chapter 5: Black Mesa East"
+    },
+    {
+      "id": "hl2_127",
+      "time_sec": 6135,
+      "time_str": "1:42:15",
+      "end_sec": 6226,
+      "beat_ids": [
+        15
+      ],
+      "label": "WEAPON 7: GRAVITY GUN",
+      "notes": "",
+      "chapter": "Chapter 5: Black Mesa East"
+    },
+    {
+      "id": "hl2_128",
+      "time_sec": 6226,
+      "time_str": "1:43:46",
+      "end_sec": 6424,
+      "beat_ids": [
+        15
+      ],
+      "label": "D0G",
+      "notes": "",
+      "chapter": "Chapter 5: Black Mesa East"
+    },
+    {
+      "id": "hl2_129",
+      "time_sec": 6424,
+      "time_str": "1:47:04",
+      "end_sec": 6489,
+      "beat_ids": [
+        26
+      ],
+      "label": "shelling",
+      "notes": "",
+      "chapter": "Chapter 5: Black Mesa East"
+    },
+    {
+      "id": "hl2_130",
+      "time_sec": 6489,
+      "time_str": "1:48:09",
+      "end_sec": 6594,
+      "beat_ids": [
+        25
+      ],
+      "label": "change of route",
+      "notes": "",
+      "chapter": "Chapter 5: Black Mesa East"
+    },
+    {
+      "id": "hl2_131",
+      "time_sec": 6594,
+      "time_str": "1:49:54",
+      "end_sec": 6658,
+      "beat_ids": [
+        39
+      ],
+      "label": "the sawblades",
+      "notes": "",
+      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+    },
+    {
+      "id": "hl2_132",
+      "time_sec": 6658,
+      "time_str": "1:50:58",
+      "end_sec": 6777,
+      "beat_ids": [
+        39
+      ],
+      "label": "a trap",
+      "notes": "",
+      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+    },
+    {
+      "id": "hl2_133",
+      "time_sec": 6777,
+      "time_str": "1:52:57",
+      "end_sec": 6810,
+      "beat_ids": [
+        46
+      ],
+      "label": "Father Grigory",
+      "notes": "",
+      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+    },
+    {
+      "id": "hl2_134",
+      "time_sec": 6810,
+      "time_str": "1:53:30",
+      "end_sec": 6862,
+      "beat_ids": [
+        39
+      ],
+      "label": "fire trap",
+      "notes": "",
+      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+    },
+    {
+      "id": "hl2_135",
+      "time_sec": 6862,
+      "time_str": "1:54:22",
+      "end_sec": 6960,
+      "beat_ids": [
+        7
+      ],
+      "label": "mini loop",
+      "notes": "",
+      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+    },
+    {
+      "id": "hl2_136",
+      "time_sec": 6960,
+      "time_str": "1:56:00",
+      "end_sec": 7077,
+      "beat_ids": [
+        2
+      ],
+      "label": "poison headcrabs",
+      "notes": "",
+      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+    },
+    {
+      "id": "hl2_137",
+      "time_sec": 7077,
+      "time_str": "1:57:57",
+      "end_sec": 7139,
+      "beat_ids": [
+        39,
+        34
+      ],
+      "label": "car trap",
+      "notes": "",
+      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+    },
+    {
+      "id": "hl2_138",
+      "time_sec": 7139,
+      "time_str": "1:58:59",
+      "end_sec": 7169,
+      "beat_ids": [
+        10,
+        39,
+        23,
+        6
+      ],
+      "label": "use traps not only to kill enemies but also to climb higher",
+      "notes": "Genius multi-use",
+      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+    },
+    {
+      "id": "hl2_139",
+      "time_sec": 7169,
+      "time_str": "1:59:29",
+      "end_sec": 7214,
+      "beat_ids": [
+        2
+      ],
+      "label": "fast headcrabs",
+      "notes": "",
+      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+    },
+    {
+      "id": "hl2_140",
+      "time_sec": 7214,
+      "time_str": "2:00:14",
+      "end_sec": 7416,
+      "beat_ids": [
+        2
+      ],
+      "label": "height advantage",
+      "notes": "",
+      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+    },
+    {
+      "id": "hl2_141",
+      "time_sec": 7416,
+      "time_str": "2:03:36",
+      "end_sec": 7524,
+      "beat_ids": [
+        2
+      ],
+      "label": "fast zombies",
+      "notes": "",
+      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+    },
+    {
+      "id": "hl2_142",
+      "time_sec": 7524,
+      "time_str": "2:05:24",
+      "end_sec": 7562,
+      "beat_ids": [
+        15
+      ],
+      "label": "WEAPON 8: SHOTGUN",
+      "notes": "",
+      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+    },
+    {
+      "id": "hl2_143",
+      "time_sec": 7562,
+      "time_str": "2:06:02",
+      "end_sec": 7631,
+      "beat_ids": [
+        34
+      ],
+      "label": "elevator",
+      "notes": "",
+      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+    },
+    {
+      "id": "hl2_144",
+      "time_sec": 7631,
+      "time_str": "2:07:11",
+      "end_sec": 7731,
+      "beat_ids": [
+        15
+      ],
+      "label": "poisonous zombie",
+      "notes": "",
+      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+    },
+    {
+      "id": "hl2_145",
+      "time_sec": 7731,
+      "time_str": "2:08:51",
+      "end_sec": 8137,
+      "beat_ids": [
+        5
+      ],
+      "label": "the plaza",
+      "notes": "",
+      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+    },
+    {
+      "id": "hl2_146",
+      "time_sec": 8137,
+      "time_str": "2:15:37",
+      "end_sec": 8312,
+      "beat_ids": [
+        34
+      ],
+      "label": "the cart",
+      "notes": "",
+      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+    },
+    {
+      "id": "hl2_147",
+      "time_sec": 8312,
+      "time_str": "2:18:32",
+      "end_sec": 8550,
+      "beat_ids": [
+        5
+      ],
+      "label": "the graveyard",
+      "notes": "",
+      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+    },
+    {
+      "id": "hl2_148",
+      "time_sec": 8550,
+      "time_str": "2:22:30",
+      "end_sec": 8779,
+      "beat_ids": [
+        27,
+        5
+      ],
+      "label": "the mines",
+      "notes": "",
+      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+    },
+    {
+      "id": "hl2_149",
+      "time_sec": 8779,
+      "time_str": "2:26:19",
+      "end_sec": 8837,
+      "beat_ids": [
+        39,
+        34
+      ],
+      "label": "the cart trap",
+      "notes": "",
+      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+    },
+    {
+      "id": "hl2_150",
+      "time_sec": 8837,
+      "time_str": "2:27:17",
+      "end_sec": 8877,
+      "beat_ids": [
+        17
+      ],
+      "label": "morning",
+      "notes": "",
+      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+    },
+    {
+      "id": "hl2_151",
+      "time_sec": 8877,
+      "time_str": "2:27:57",
+      "end_sec": 8924,
+      "beat_ids": [
+        14,
+        15
+      ],
+      "label": "SNIPER INTRO",
+      "notes": "",
+      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+    },
+    {
+      "id": "hl2_152",
+      "time_sec": 8924,
+      "time_str": "2:28:44",
+      "end_sec": 8968,
+      "beat_ids": [
+        14,
+        6
+      ],
+      "label": "sniper is not shooting at you",
+      "notes": "",
+      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+    },
+    {
+      "id": "hl2_153",
+      "time_sec": 8968,
+      "time_str": "2:29:28",
+      "end_sec": 9017,
+      "beat_ids": [
+        15,
+        41,
+        6
+      ],
+      "label": "NPC fight. COMBINE SOLDIER INTRO",
+      "notes": "",
+      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+    },
+    {
+      "id": "hl2_154",
+      "time_sec": 9017,
+      "time_str": "2:30:17",
+      "end_sec": 9065,
+      "beat_ids": [
+        15
+      ],
+      "label": "WEAPON 9: PULSE RIFLE",
+      "notes": "",
+      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+    },
+    {
+      "id": "hl2_155",
+      "time_sec": 9065,
+      "time_str": "2:31:05",
+      "end_sec": 9156,
+      "beat_ids": [
+        20,
+        41,
+        6
+      ],
+      "label": "big fight between Combine and Rebels",
+      "notes": "",
+      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+    },
+    {
+      "id": "hl2_156",
+      "time_sec": 9156,
+      "time_str": "2:32:36",
+      "end_sec": 9278,
+      "beat_ids": [
+        47,
+        46,
+        2
+      ],
+      "label": "lore, Alyx, new goal",
+      "notes": "",
+      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+    },
+    {
+      "id": "hl2_157",
+      "time_sec": 9278,
+      "time_str": "2:34:38",
+      "end_sec": 9359,
+      "beat_ids": [
+        15,
+        34
+      ],
+      "label": "ANTLION INTRO, BUGGY",
+      "notes": "",
+      "chapter": "Chapter 7: Highway 17"
+    },
+    {
+      "id": "hl2_158",
+      "time_sec": 9359,
+      "time_str": "2:35:59",
+      "end_sec": 9397,
+      "beat_ids": [
+        9
+      ],
+      "label": "turbo",
+      "notes": "",
+      "chapter": "Chapter 7: Highway 17"
+    },
+    {
+      "id": "hl2_159",
+      "time_sec": 9397,
+      "time_str": "2:36:37",
+      "end_sec": 9422,
+      "beat_ids": [
+        34
+      ],
+      "label": "off-road",
+      "notes": "",
+      "chapter": "Chapter 7: Highway 17"
+    },
+    {
+      "id": "hl2_160",
+      "time_sec": 9422,
+      "time_str": "2:37:02",
+      "end_sec": 9537,
+      "beat_ids": [
+        15
+      ],
+      "label": "Combine Thumpers",
+      "notes": "",
+      "chapter": "Chapter 7: Highway 17"
+    },
+    {
+      "id": "hl2_161",
+      "time_sec": 9537,
+      "time_str": "2:38:57",
+      "end_sec": 9666,
+      "beat_ids": [
+        29
+      ],
+      "label": "optional houses",
+      "notes": "",
+      "chapter": "Chapter 7: Highway 17"
+    },
+    {
+      "id": "hl2_162",
+      "time_sec": 9666,
+      "time_str": "2:41:06",
+      "end_sec": 9772,
+      "beat_ids": [
+        46
+      ],
+      "label": "rebel base",
+      "notes": "",
+      "chapter": "Chapter 7: Highway 17"
+    },
+    {
+      "id": "hl2_163",
+      "time_sec": 9772,
+      "time_str": "2:42:52",
+      "end_sec": 9819,
+      "beat_ids": [
+        15
+      ],
+      "label": "WEAPON 10: RPG",
+      "notes": "",
+      "chapter": "Chapter 7: Highway 17"
+    },
+    {
+      "id": "hl2_164",
+      "time_sec": 9819,
+      "time_str": "2:43:39",
+      "end_sec": 9979,
+      "beat_ids": [
+        21,
+        15,
+        6
+      ],
+      "label": "gunship boss battle",
+      "notes": "",
+      "chapter": "Chapter 7: Highway 17"
+    },
+    {
+      "id": "hl2_165",
+      "time_sec": 9979,
+      "time_str": "2:46:19",
+      "end_sec": 10144,
+      "beat_ids": [
+        41,
+        6
+      ],
+      "label": "the dock, NPC fight",
+      "notes": "",
+      "chapter": "Chapter 7: Highway 17"
+    },
+    {
+      "id": "hl2_166",
+      "time_sec": 10144,
+      "time_str": "2:49:04",
+      "end_sec": 10316,
+      "beat_ids": [
+        34,
+        6,
+        5
+      ],
+      "label": "the crane",
+      "notes": "Several things to do: kill enemies, lower the bridge, and raise your car",
+      "chapter": "Chapter 7: Highway 17"
+    },
+    {
+      "id": "hl2_167",
+      "time_sec": 10316,
+      "time_str": "2:51:56",
+      "end_sec": 10336,
+      "beat_ids": [
+        12
+      ],
+      "label": "Michael Bay moment",
+      "notes": "",
+      "chapter": "Chapter 7: Highway 17"
+    },
+    {
+      "id": "hl2_168",
+      "time_sec": 10336,
+      "time_str": "2:52:16",
+      "end_sec": 10393,
+      "beat_ids": [
+        48
+      ],
+      "label": "Cocky Freeman",
+      "notes": "",
+      "chapter": "Chapter 7: Highway 17"
+    },
+    {
+      "id": "hl2_169",
+      "time_sec": 10393,
+      "time_str": "2:53:13",
+      "end_sec": 10456,
+      "beat_ids": [
+        3
+      ],
+      "label": "clear the path forward",
+      "notes": "",
+      "chapter": "Chapter 7: Highway 17"
+    },
+    {
+      "id": "hl2_170",
+      "time_sec": 10456,
+      "time_str": "2:54:16",
+      "end_sec": 10507,
+      "beat_ids": [
+        27,
+        15,
+        5
+      ],
+      "label": "ROLLER MINES INTRO",
+      "notes": "",
+      "chapter": "Chapter 7: Highway 17"
+    },
+    {
+      "id": "hl2_171",
+      "time_sec": 10507,
+      "time_str": "2:55:07",
+      "end_sec": 10653,
+      "beat_ids": [
+        26
+      ],
+      "label": "Combine ambush",
+      "notes": "",
+      "chapter": "Chapter 7: Highway 17"
+    },
+    {
+      "id": "hl2_172",
+      "time_sec": 10653,
+      "time_str": "2:57:33",
+      "end_sec": 10685,
+      "beat_ids": [
+        26
+      ],
+      "label": "another ambush",
+      "notes": "",
+      "chapter": "Chapter 7: Highway 17"
+    },
+    {
+      "id": "hl2_173",
+      "time_sec": 10685,
+      "time_str": "2:58:05",
+      "end_sec": 10733,
+      "beat_ids": [
+        15
+      ],
+      "label": "WEAPON 11: CROSSBOW",
+      "notes": "",
+      "chapter": "Chapter 7: Highway 17"
+    },
+    {
+      "id": "hl2_174",
+      "time_sec": 10733,
+      "time_str": "2:58:53",
+      "end_sec": 10840,
+      "beat_ids": [
+        48
+      ],
+      "label": "you are now the hunter",
+      "notes": "",
+      "chapter": "Chapter 7: Highway 17"
+    },
+    {
+      "id": "hl2_175",
+      "time_sec": 10840,
+      "time_str": "3:00:40",
+      "end_sec": 10940,
+      "beat_ids": [
+        22
+      ],
+      "label": "switch off the force field",
+      "notes": "",
+      "chapter": "Chapter 7: Highway 17"
+    },
+    {
+      "id": "hl2_176",
+      "time_sec": 10940,
+      "time_str": "3:02:20",
+      "end_sec": 11145,
+      "beat_ids": [
+        5
+      ],
+      "label": "small town",
+      "notes": "",
+      "chapter": "Chapter 7: Highway 17"
+    },
+    {
+      "id": "hl2_177",
+      "time_sec": 11145,
+      "time_str": "3:05:45",
+      "end_sec": 11194,
+      "beat_ids": [
+        5
+      ],
+      "label": "the bridge sequence",
+      "notes": "",
+      "chapter": "Chapter 7: Highway 17"
+    },
+    {
+      "id": "hl2_178",
+      "time_sec": 11194,
+      "time_str": "3:06:34",
+      "end_sec": 11414,
+      "beat_ids": [
+        34
+      ],
+      "label": "train makes you nervous",
+      "notes": "",
+      "chapter": "Chapter 7: Highway 17"
+    },
+    {
+      "id": "hl2_179",
+      "time_sec": 11414,
+      "time_str": "3:10:14",
+      "end_sec": 11467,
+      "beat_ids": [
+        7,
+        22
+      ],
+      "label": "switch off the force field. Nice loop",
+      "notes": "",
+      "chapter": "Chapter 7: Highway 17"
+    },
+    {
+      "id": "hl2_180",
+      "time_sec": 11467,
+      "time_str": "3:11:07",
+      "end_sec": 11646,
+      "beat_ids": [
+        31,
+        47,
+        28,
+        34
+      ],
+      "label": "we have to use the same path to return back to our buggy",
+      "notes": "It’s fine when you reuse the same map when you change the context. Quiet tense moment, becomes explosive tense.",
+      "chapter": "Chapter 7: Highway 17"
+    },
+    {
+      "id": "hl2_181",
+      "time_sec": 11646,
+      "time_str": "3:14:06",
+      "end_sec": 11699,
+      "beat_ids": [
+        28,
+        34
+      ],
+      "label": "butt clenching train sequence",
+      "notes": "",
+      "chapter": "Chapter 7: Highway 17"
+    },
+    {
+      "id": "hl2_182",
+      "time_sec": 11699,
+      "time_str": "3:14:59",
+      "end_sec": 11871,
+      "beat_ids": [
+        26,
+        15
+      ],
+      "label": "zombie ambush",
+      "notes": "",
+      "chapter": "Chapter 8: Sandtraps"
+    },
+    {
+      "id": "hl2_183",
+      "time_sec": 11871,
+      "time_str": "3:17:51",
+      "end_sec": 12006,
+      "beat_ids": [
+        29
+      ],
+      "label": "some optional house",
+      "notes": "",
+      "chapter": "Chapter 8: Sandtraps"
+    },
+    {
+      "id": "hl2_184",
+      "time_sec": 12006,
+      "time_str": "3:20:06",
+      "end_sec": 12116,
+      "beat_ids": [
+        26,
+        35
+      ],
+      "label": "combine ambush. They start repeating themselves",
+      "notes": "",
+      "chapter": "Chapter 8: Sandtraps"
+    },
+    {
+      "id": "hl2_185",
+      "time_sec": 12116,
+      "time_str": "3:21:56",
+      "end_sec": 12288,
+      "beat_ids": [
+        8
+      ],
+      "label": "puzzle",
+      "notes": "",
+      "chapter": "Chapter 8: Sandtraps"
+    },
+    {
+      "id": "hl2_186",
+      "time_sec": 12288,
+      "time_str": "3:24:48",
+      "end_sec": 12643,
+      "beat_ids": [
+        15,
+        46
+      ],
+      "label": "rebel base, dropships",
+      "notes": "3 times they repeat the same premise and then gunship shows up",
+      "chapter": "Chapter 8: Sandtraps"
+    },
+    {
+      "id": "hl2_187",
+      "time_sec": 12643,
+      "time_str": "3:30:43",
+      "end_sec": 12787,
+      "beat_ids": [
+        15
+      ],
+      "label": "gunship",
+      "notes": "",
+      "chapter": "Chapter 8: Sandtraps"
+    },
+    {
+      "id": "hl2_188",
+      "time_sec": 12787,
+      "time_str": "3:33:07",
+      "end_sec": 12885,
+      "beat_ids": [
+        46
+      ],
+      "label": "Lazslo",
+      "notes": "",
+      "chapter": "Chapter 8: Sandtraps"
+    },
+    {
+      "id": "hl2_189",
+      "time_sec": 12885,
+      "time_str": "3:34:45",
+      "end_sec": 13479,
+      "beat_ids": [
+        23,
+        51
+      ],
+      "label": "the floor is lava",
+      "notes": "You can skip all that. They should have provided some additional reason to be careful. Rebels are with you, or civilians, or additional supplies that get destroyed if you startle the antlions",
+      "chapter": "Chapter 8: Sandtraps"
+    },
+    {
+      "id": "hl2_190",
+      "time_sec": 13479,
+      "time_str": "3:44:39",
+      "end_sec": 13563,
+      "beat_ids": [
+        15
+      ],
+      "label": "ANTLION KING INTRO",
+      "notes": "",
+      "chapter": "Chapter 8: Sandtraps"
+    },
+    {
+      "id": "hl2_191",
+      "time_sec": 13563,
+      "time_str": "3:46:03",
+      "end_sec": 13655,
+      "beat_ids": [
+        9,
+        15
+      ],
+      "label": "WEAPON 12: BUGBAIT",
+      "notes": "",
+      "chapter": "Chapter 8: Sandtraps"
+    },
+    {
+      "id": "hl2_192",
+      "time_sec": 13655,
+      "time_str": "3:47:35",
+      "end_sec": 13779,
+      "beat_ids": [
+        1,
+        9
+      ],
+      "label": "tutorial on how to use bugbait",
+      "notes": "",
+      "chapter": "Chapter 8: Sandtraps"
+    },
+    {
+      "id": "hl2_193",
+      "time_sec": 13779,
+      "time_str": "3:49:39",
+      "end_sec": 13814,
+      "beat_ids": [
+        15
+      ],
+      "label": "more thumpers",
+      "notes": "",
+      "chapter": "Chapter 8: Sandtraps"
+    },
+    {
+      "id": "hl2_194",
+      "time_sec": 13814,
+      "time_str": "3:50:14",
+      "end_sec": 13859,
+      "beat_ids": [
+        41
+      ],
+      "label": "antlions v soldiers",
+      "notes": "",
+      "chapter": "Chapter 8: Sandtraps"
+    },
+    {
+      "id": "hl2_195",
+      "time_sec": 13859,
+      "time_str": "3:50:59",
+      "end_sec": 14059,
+      "beat_ids": [
+        5
+      ],
+      "label": "bunkers",
+      "notes": "",
+      "chapter": "Chapter 8: Sandtraps"
+    },
+    {
+      "id": "hl2_196",
+      "time_sec": 14059,
+      "time_str": "3:54:19",
+      "end_sec": 14326,
+      "beat_ids": [
+        11
+      ],
+      "label": "dark place",
+      "notes": "",
+      "chapter": "Chapter 8: Sandtraps"
+    },
+    {
+      "id": "hl2_197",
+      "time_sec": 14326,
+      "time_str": "3:58:46",
+      "end_sec": 14431,
+      "beat_ids": [
+        5
+      ],
+      "label": "go up",
+      "notes": "",
+      "chapter": "Chapter 8: Sandtraps"
+    },
+    {
+      "id": "hl2_198",
+      "time_sec": 14431,
+      "time_str": "4:00:31",
+      "end_sec": 14541,
+      "beat_ids": [
+        2
+      ],
+      "label": "inside Nova Prospekt",
+      "notes": "",
+      "chapter": "Chapter 8: Sandtraps"
+    },
+    {
+      "id": "hl2_199",
+      "time_sec": 14541,
+      "time_str": "4:02:21",
+      "end_sec": 14772,
+      "beat_ids": [
+        2
+      ],
+      "label": "gunships",
+      "notes": "",
+      "chapter": "Chapter 8: Sandtraps"
+    },
+    {
+      "id": "hl2_200",
+      "time_sec": 14772,
+      "time_str": "4:06:12",
+      "end_sec": 14832,
+      "beat_ids": [
+        15
+      ],
+      "label": "TURRETS INTRO",
+      "notes": "",
+      "chapter": "Chapter 9: Nova Prospekt"
+    },
+    {
+      "id": "hl2_201",
+      "time_sec": 14832,
+      "time_str": "4:07:12",
+      "end_sec": 14873,
+      "beat_ids": [
+        32
+      ],
+      "label": "telescreen that shows us where we are going to end up next",
+      "notes": "",
+      "chapter": "Chapter 9: Nova Prospekt"
+    },
+    {
+      "id": "hl2_202",
+      "time_sec": 14873,
+      "time_str": "4:07:53",
+      "end_sec": 14990,
+      "beat_ids": [
+        5
+      ],
+      "label": "the basement",
+      "notes": "",
+      "chapter": "Chapter 9: Nova Prospekt"
+    },
+    {
+      "id": "hl2_203",
+      "time_sec": 14990,
+      "time_str": "4:09:50",
+      "end_sec": 15129,
+      "beat_ids": [
+        15
+      ],
+      "label": "antlion king arena",
+      "notes": "",
+      "chapter": "Chapter 9: Nova Prospekt"
+    },
+    {
+      "id": "hl2_204",
+      "time_sec": 15129,
+      "time_str": "4:12:09",
+      "end_sec": 15215,
+      "beat_ids": [
+        41
+      ],
+      "label": "Combine v Antlions",
+      "notes": "",
+      "chapter": "Chapter 9: Nova Prospekt"
+    },
+    {
+      "id": "hl2_205",
+      "time_sec": 15215,
+      "time_str": "4:13:35",
+      "end_sec": 15256,
+      "beat_ids": [
+        15
+      ],
+      "label": "dead vortigaunt",
+      "notes": "",
+      "chapter": "Chapter 9: Nova Prospekt"
+    },
+    {
+      "id": "hl2_206",
+      "time_sec": 15256,
+      "time_str": "4:14:16",
+      "end_sec": 15291,
+      "beat_ids": [
+        2
+      ],
+      "label": "tripmines",
+      "notes": "",
+      "chapter": "Chapter 9: Nova Prospekt"
+    },
+    {
+      "id": "hl2_207",
+      "time_sec": 15291,
+      "time_str": "4:14:51",
+      "end_sec": 15398,
+      "beat_ids": [
+        32
+      ],
+      "label": "another TV screen",
+      "notes": "",
+      "chapter": "Chapter 9: Nova Prospekt"
+    },
+    {
+      "id": "hl2_208",
+      "time_sec": 15398,
+      "time_str": "4:16:38",
+      "end_sec": 15667,
+      "beat_ids": [
+        2
+      ],
+      "label": "big ventilator",
+      "notes": "",
+      "chapter": "Chapter 9: Nova Prospekt"
+    },
+    {
+      "id": "hl2_209",
+      "time_sec": 15667,
+      "time_str": "4:21:07",
+      "end_sec": 15811,
+      "beat_ids": [
+        2
+      ],
+      "label": "another Breen speech",
+      "notes": "",
+      "chapter": "Chapter 9: Nova Prospekt"
+    },
+    {
+      "id": "hl2_210",
+      "time_sec": 15811,
+      "time_str": "4:23:31",
+      "end_sec": 15960,
+      "beat_ids": [
+        5
+      ],
+      "label": "the laundry room",
+      "notes": "",
+      "chapter": "Chapter 9: Nova Prospekt"
+    },
+    {
+      "id": "hl2_211",
+      "time_sec": 15960,
+      "time_str": "4:26:00",
+      "end_sec": 16086,
+      "beat_ids": [
+        5
+      ],
+      "label": "kitchen",
+      "notes": "",
+      "chapter": "Chapter 9: Nova Prospekt"
+    },
+    {
+      "id": "hl2_212",
+      "time_sec": 16086,
+      "time_str": "4:28:06",
+      "end_sec": 16164,
+      "beat_ids": [
+        41,
+        6
+      ],
+      "label": "NPC fight",
+      "notes": "",
+      "chapter": "Chapter 9: Nova Prospekt"
+    },
+    {
+      "id": "hl2_213",
+      "time_sec": 16164,
+      "time_str": "4:29:24",
+      "end_sec": 16242,
+      "beat_ids": [
+        2
+      ],
+      "label": "Combine wall",
+      "notes": "",
+      "chapter": "Chapter 9: Nova Prospekt"
+    },
+    {
+      "id": "hl2_214",
+      "time_sec": 16242,
+      "time_str": "4:30:42",
+      "end_sec": 16307,
+      "beat_ids": [
+        46
+      ],
+      "label": "Alyx",
+      "notes": "",
+      "chapter": "Chapter 9A: Entanglement"
+    },
+    {
+      "id": "hl2_215",
+      "time_sec": 16307,
+      "time_str": "4:31:47",
+      "end_sec": 16352,
+      "beat_ids": [
+        2
+      ],
+      "label": "lore",
+      "notes": "",
+      "chapter": "Chapter 9A: Entanglement"
+    },
+    {
+      "id": "hl2_216",
+      "time_sec": 16352,
+      "time_str": "4:32:32",
+      "end_sec": 16424,
+      "beat_ids": [
+        47
+      ],
+      "label": "find dad",
+      "notes": "",
+      "chapter": "Chapter 9A: Entanglement"
+    },
+    {
+      "id": "hl2_217",
+      "time_sec": 16424,
+      "time_str": "4:33:44",
+      "end_sec": 16622,
+      "beat_ids": [
+        2
+      ],
+      "label": "talk to dad",
+      "notes": "",
+      "chapter": "Chapter 9A: Entanglement"
+    },
+    {
+      "id": "hl2_218",
+      "time_sec": 16622,
+      "time_str": "4:37:02",
+      "end_sec": 16645,
+      "beat_ids": [
+        2
+      ],
+      "label": "vents. This moment can be cut a bit shorter",
+      "notes": "",
+      "chapter": "Chapter 9A: Entanglement"
+    },
+    {
+      "id": "hl2_219",
+      "time_sec": 16645,
+      "time_str": "4:37:25",
+      "end_sec": 16678,
+      "beat_ids": [
+        27
+      ],
+      "label": "trap room",
+      "notes": "",
+      "chapter": "Chapter 9A: Entanglement"
+    },
+    {
+      "id": "hl2_220",
+      "time_sec": 16678,
+      "time_str": "4:37:58",
+      "end_sec": 16768,
+      "beat_ids": [
+        26
+      ],
+      "label": "Combine ambush",
+      "notes": "",
+      "chapter": "Chapter 9A: Entanglement"
+    },
+    {
+      "id": "hl2_221",
+      "time_sec": 16768,
+      "time_str": "4:39:28",
+      "end_sec": 16841,
+      "beat_ids": [
+        22
+      ],
+      "label": "Combine force field",
+      "notes": "",
+      "chapter": "Chapter 9A: Entanglement"
+    },
+    {
+      "id": "hl2_222",
+      "time_sec": 16841,
+      "time_str": "4:40:41",
+      "end_sec": 17029,
+      "beat_ids": [
+        14,
+        15
+      ],
+      "label": "turret section",
+      "notes": "",
+      "chapter": "Chapter 9A: Entanglement"
+    },
+    {
+      "id": "hl2_223",
+      "time_sec": 17029,
+      "time_str": "4:43:49",
+      "end_sec": 17157,
+      "beat_ids": [
+        46,
+        2
+      ],
+      "label": "Mossman is a traitor",
+      "notes": "",
+      "chapter": "Chapter 9A: Entanglement"
+    },
+    {
+      "id": "hl2_224",
+      "time_sec": 17157,
+      "time_str": "4:45:57",
+      "end_sec": 17323,
+      "beat_ids": [
+        23
+      ],
+      "label": "platforming",
+      "notes": "",
+      "chapter": "Chapter 9A: Entanglement"
+    },
+    {
+      "id": "hl2_225",
+      "time_sec": 17323,
+      "time_str": "4:48:43",
+      "end_sec": 17716,
+      "beat_ids": [
+        14,
+        15
+      ],
+      "label": "turret section #2 (no more than 3 minutes between bits)",
+      "notes": "",
+      "chapter": "Chapter 9A: Entanglement"
+    },
+    {
+      "id": "hl2_226",
+      "time_sec": 17716,
+      "time_str": "4:55:16",
+      "end_sec": 17823,
+      "beat_ids": [
+        11
+      ],
+      "label": "dark room",
+      "notes": "",
+      "chapter": "Chapter 9A: Entanglement"
+    },
+    {
+      "id": "hl2_227",
+      "time_sec": 17823,
+      "time_str": "4:57:03",
+      "end_sec": 18000,
+      "beat_ids": [
+        47,
+        46
+      ],
+      "label": "find Mossman",
+      "notes": "",
+      "chapter": "Chapter 9A: Entanglement"
+    },
+    {
+      "id": "hl2_228",
+      "time_sec": 18000,
+      "time_str": "5:00:00",
+      "end_sec": 18300,
+      "beat_ids": [
+        14,
+        15
+      ],
+      "label": "teleportation goes not according to plan. Turret section #3",
+      "notes": "",
+      "chapter": "Chapter 9A: Entanglement"
+    },
+    {
+      "id": "hl2_229",
+      "time_sec": 18300,
+      "time_str": "5:05:00",
+      "end_sec": 18465,
+      "beat_ids": [
+        33,
+        15,
+        46
+      ],
+      "label": "back to Kleiner. D0G is back. Barney",
+      "notes": "",
+      "chapter": "Chapter 9A: Entanglement"
+    },
+    {
+      "id": "hl2_230",
+      "time_sec": 18465,
+      "time_str": "5:07:45",
+      "end_sec": 18567,
+      "beat_ids": [
+        15
+      ],
+      "label": "D0G wrecks shit",
+      "notes": "",
+      "chapter": "Chapter 10: Anticitizen One"
+    },
+    {
+      "id": "hl2_231",
+      "time_sec": 18567,
+      "time_str": "5:09:27",
+      "end_sec": 18594,
+      "beat_ids": [
+        15
+      ],
+      "label": "new scanners and rebels",
+      "notes": "",
+      "chapter": "Chapter 10: Anticitizen One"
+    },
+    {
+      "id": "hl2_232",
+      "time_sec": 18594,
+      "time_str": "5:09:54",
+      "end_sec": 18652,
+      "beat_ids": [
+        2
+      ],
+      "label": "no more Breencasts",
+      "notes": "",
+      "chapter": "Chapter 10: Anticitizen One"
+    },
+    {
+      "id": "hl2_233",
+      "time_sec": 18652,
+      "time_str": "5:10:52",
+      "end_sec": 18715,
+      "beat_ids": [
+        27,
+        5
+      ],
+      "label": "mines",
+      "notes": "",
+      "chapter": "Chapter 10: Anticitizen One"
+    },
+    {
+      "id": "hl2_234",
+      "time_sec": 18715,
+      "time_str": "5:11:55",
+      "end_sec": 18891,
+      "beat_ids": [
+        15
+      ],
+      "label": "STRIDER",
+      "notes": "",
+      "chapter": "Chapter 10: Anticitizen One"
+    },
+    {
+      "id": "hl2_235",
+      "time_sec": 18891,
+      "time_str": "5:14:51",
+      "end_sec": 19073,
+      "beat_ids": [
+        33
+      ],
+      "label": "breencast",
+      "notes": "",
+      "chapter": "Chapter 10: Anticitizen One"
+    },
+    {
+      "id": "hl2_236",
+      "time_sec": 19073,
+      "time_str": "5:17:53",
+      "end_sec": 19143,
+      "beat_ids": [
+        5
+      ],
+      "label": "inside the house",
+      "notes": "",
+      "chapter": "Chapter 10: Anticitizen One"
+    },
+    {
+      "id": "hl2_237",
+      "time_sec": 19143,
+      "time_str": "5:19:03",
+      "end_sec": 19451,
+      "beat_ids": [
+        22
+      ],
+      "label": "Combine gate",
+      "notes": "",
+      "chapter": "Chapter 10: Anticitizen One"
+    },
+    {
+      "id": "hl2_238",
+      "time_sec": 19451,
+      "time_str": "5:24:11",
+      "end_sec": 19620,
+      "beat_ids": [
+        2
+      ],
+      "label": "tunnel",
+      "notes": "",
+      "chapter": "Chapter 10: Anticitizen One"
+    },
+    {
+      "id": "hl2_239",
+      "time_sec": 19620,
+      "time_str": "5:27:00",
+      "end_sec": 19732,
+      "beat_ids": [
+        13
+      ],
+      "label": "defense",
+      "notes": "",
+      "chapter": "Chapter 10: Anticitizen One"
+    },
+    {
+      "id": "hl2_240",
+      "time_sec": 19732,
+      "time_str": "5:28:52",
+      "end_sec": 19872,
+      "beat_ids": [
+        3
+      ],
+      "label": "toxic sludge",
+      "notes": "",
+      "chapter": "Chapter 10: Anticitizen One"
+    },
+    {
+      "id": "hl2_241",
+      "time_sec": 19872,
+      "time_str": "5:31:12",
+      "end_sec": 20019,
+      "beat_ids": [
+        26
+      ],
+      "label": "shelling",
+      "notes": "",
+      "chapter": "Chapter 10: Anticitizen One"
+    },
+    {
+      "id": "hl2_242",
+      "time_sec": 20019,
+      "time_str": "5:33:39",
+      "end_sec": 20214,
+      "beat_ids": [
+        5
+      ],
+      "label": "the bridge",
+      "notes": "",
+      "chapter": "Chapter 10: Anticitizen One"
+    },
+    {
+      "id": "hl2_243",
+      "time_sec": 20214,
+      "time_str": "5:36:54",
+      "end_sec": 20491,
+      "beat_ids": [
+        5
+      ],
+      "label": "another bridge",
+      "notes": "",
+      "chapter": "Chapter 10: Anticitizen One"
+    },
+    {
+      "id": "hl2_244",
+      "time_sec": 20491,
+      "time_str": "5:41:31",
+      "end_sec": 20649,
+      "beat_ids": [
+        46
+      ],
+      "label": "Alyx shows up",
+      "notes": "",
+      "chapter": "Chapter 10: Anticitizen One"
+    },
+    {
+      "id": "hl2_245",
+      "time_sec": 20649,
+      "time_str": "5:44:09",
+      "end_sec": 20933,
+      "beat_ids": [
+        22
+      ],
+      "label": "the generator",
+      "notes": "",
+      "chapter": "Chapter 10: Anticitizen One"
+    },
+    {
+      "id": "hl2_246",
+      "time_sec": 20933,
+      "time_str": "5:48:53",
+      "end_sec": 21035,
+      "beat_ids": [
+        25,
+        5
+      ],
+      "label": "the bridge is not an option",
+      "notes": "",
+      "chapter": "Chapter 10: Anticitizen One"
+    },
+    {
+      "id": "hl2_247",
+      "time_sec": 21035,
+      "time_str": "5:50:35",
+      "end_sec": 21172,
+      "beat_ids": [
+        5
+      ],
+      "label": "underground",
+      "notes": "",
+      "chapter": "Chapter 10: Anticitizen One"
+    },
+    {
+      "id": "hl2_248",
+      "time_sec": 21172,
+      "time_str": "5:52:52",
+      "end_sec": 21341,
+      "beat_ids": [
+        41,
+        6,
+        5
+      ],
+      "label": "sewers, NPC fight",
+      "notes": "",
+      "chapter": "Chapter 10: Anticitizen One"
+    },
+    {
+      "id": "hl2_249",
+      "time_sec": 21341,
+      "time_str": "5:55:41",
+      "end_sec": 21610,
+      "beat_ids": [
+        23
+      ],
+      "label": "platform",
+      "notes": "",
+      "chapter": "Chapter 10: Anticitizen One"
+    },
+    {
+      "id": "hl2_250",
+      "time_sec": 21610,
+      "time_str": "6:00:10",
+      "end_sec": 21752,
+      "beat_ids": [
+        2
+      ],
+      "label": "snipers",
+      "notes": "",
+      "chapter": "Chapter 11: Follow Freeman"
+    },
+    {
+      "id": "hl2_251",
+      "time_sec": 21752,
+      "time_str": "6:02:32",
+      "end_sec": 22004,
+      "beat_ids": [
+        41,
+        6
+      ],
+      "label": "NPC fight",
+      "notes": "",
+      "chapter": "Chapter 11: Follow Freeman"
+    },
+    {
+      "id": "hl2_252",
+      "time_sec": 22004,
+      "time_str": "6:06:44",
+      "end_sec": 22089,
+      "beat_ids": [
+        14
+      ],
+      "label": "the suppressor",
+      "notes": "",
+      "chapter": "Chapter 11: Follow Freeman"
+    },
+    {
+      "id": "hl2_253",
+      "time_sec": 22089,
+      "time_str": "6:08:09",
+      "end_sec": 22280,
+      "beat_ids": [
+        14
+      ],
+      "label": "the suppressor works",
+      "notes": "",
+      "chapter": "Chapter 11: Follow Freeman"
+    },
+    {
+      "id": "hl2_254",
+      "time_sec": 22280,
+      "time_str": "6:11:20",
+      "end_sec": 22432,
+      "beat_ids": [
+        14
+      ],
+      "label": "special turrets",
+      "notes": "",
+      "chapter": "Chapter 11: Follow Freeman"
+    },
+    {
+      "id": "hl2_255",
+      "time_sec": 22432,
+      "time_str": "6:13:52",
+      "end_sec": 22467,
+      "beat_ids": [
+        22
+      ],
+      "label": "first generator",
+      "notes": "",
+      "chapter": "Chapter 11: Follow Freeman"
+    },
+    {
+      "id": "hl2_256",
+      "time_sec": 22467,
+      "time_str": "6:14:27",
+      "end_sec": 22614,
+      "beat_ids": [
+        27
+      ],
+      "label": "trap room",
+      "notes": "",
+      "chapter": "Chapter 11: Follow Freeman"
+    },
+    {
+      "id": "hl2_257",
+      "time_sec": 22614,
+      "time_str": "6:16:54",
+      "end_sec": 22758,
+      "beat_ids": [
+        26
+      ],
+      "label": "ambush room",
+      "notes": "",
+      "chapter": "Chapter 11: Follow Freeman"
+    },
+    {
+      "id": "hl2_258",
+      "time_sec": 22758,
+      "time_str": "6:19:18",
+      "end_sec": 22893,
+      "beat_ids": [
+        22
+      ],
+      "label": "generator 2",
+      "notes": "",
+      "chapter": "Chapter 11: Follow Freeman"
+    },
+    {
+      "id": "hl2_259",
+      "time_sec": 22893,
+      "time_str": "6:21:33",
+      "end_sec": 23214,
+      "beat_ids": [
+        5
+      ],
+      "label": "roof",
+      "notes": "",
+      "chapter": "Chapter 11: Follow Freeman"
+    },
+    {
+      "id": "hl2_260",
+      "time_sec": 23214,
+      "time_str": "6:26:54",
+      "end_sec": 23632,
+      "beat_ids": [
+        20,
+        15,
+        6
+      ],
+      "label": "strider fight",
+      "notes": "",
+      "chapter": "Chapter 11: Follow Freeman"
+    },
+    {
+      "id": "hl2_261",
+      "time_sec": 23632,
+      "time_str": "6:33:52",
+      "end_sec": 23716,
+      "beat_ids": [
+        5
+      ],
+      "label": "destroyed building",
+      "notes": "",
+      "chapter": "Chapter 11: Follow Freeman"
+    },
+    {
+      "id": "hl2_262",
+      "time_sec": 23716,
+      "time_str": "6:35:16",
+      "end_sec": 23847,
+      "beat_ids": [
+        2
+      ],
+      "label": "LG Orbifold",
+      "notes": "",
+      "chapter": "Chapter 11: Follow Freeman"
+    },
+    {
+      "id": "hl2_263",
+      "time_sec": 23847,
+      "time_str": "6:37:27",
+      "end_sec": 24163,
+      "beat_ids": [
+        26,
+        6
+      ],
+      "label": "the floor explodes",
+      "notes": "",
+      "chapter": "Chapter 11: Follow Freeman"
+    },
+    {
+      "id": "hl2_264",
+      "time_sec": 24163,
+      "time_str": "6:42:43",
+      "end_sec": 24351,
+      "beat_ids": [
+        20,
+        15,
+        6
+      ],
+      "label": "strider fight",
+      "notes": "",
+      "chapter": "Chapter 11: Follow Freeman"
+    },
+    {
+      "id": "hl2_265",
+      "time_sec": 24351,
+      "time_str": "6:45:51",
+      "end_sec": 24488,
+      "beat_ids": [
+        15
+      ],
+      "label": "D0G shows up",
+      "notes": "",
+      "chapter": "Chapter 11: Follow Freeman"
+    },
+    {
+      "id": "hl2_266",
+      "time_sec": 24488,
+      "time_str": "6:48:08",
+      "end_sec": 24545,
+      "beat_ids": [
+        7,
+        5
+      ],
+      "label": "inside the Citadel",
+      "notes": "",
+      "chapter": "Chapter 12: Our Benefactors"
+    },
+    {
+      "id": "hl2_267",
+      "time_sec": 24545,
+      "time_str": "6:49:05",
+      "end_sec": 24600,
+      "beat_ids": [
+        34
+      ],
+      "label": "ride",
+      "notes": "",
+      "chapter": "Chapter 12: Our Benefactors"
+    },
+    {
+      "id": "hl2_268",
+      "time_sec": 24600,
+      "time_str": "6:50:00",
+      "end_sec": 24612,
+      "beat_ids": [
+        15
+      ],
+      "label": "stalker",
+      "notes": "",
+      "chapter": "Chapter 12: Our Benefactors"
+    },
+    {
+      "id": "hl2_269",
+      "time_sec": 24612,
+      "time_str": "6:50:12",
+      "end_sec": 24645,
+      "beat_ids": [
+        32
+      ],
+      "label": "the place the G-Man showed us in the beginning",
+      "notes": "",
+      "chapter": "Chapter 12: Our Benefactors"
+    },
+    {
+      "id": "hl2_270",
+      "time_sec": 24645,
+      "time_str": "6:50:45",
+      "end_sec": 24685,
+      "beat_ids": [
+        2
+      ],
+      "label": "striders",
+      "notes": "",
+      "chapter": "Chapter 12: Our Benefactors"
+    },
+    {
+      "id": "hl2_271",
+      "time_sec": 24685,
+      "time_str": "6:51:25",
+      "end_sec": 24742,
+      "beat_ids": [
+        2
+      ],
+      "label": "gunships",
+      "notes": "",
+      "chapter": "Chapter 12: Our Benefactors"
+    },
+    {
+      "id": "hl2_272",
+      "time_sec": 24742,
+      "time_str": "6:52:22",
+      "end_sec": 24791,
+      "beat_ids": [
+        2
+      ],
+      "label": "supercharged Gravity gun.",
+      "notes": "",
+      "chapter": "Chapter 12: Our Benefactors"
+    },
+    {
+      "id": "hl2_273",
+      "time_sec": 24791,
+      "time_str": "6:53:11",
+      "end_sec": 24838,
+      "beat_ids": [
+        2
+      ],
+      "label": "Breen talks to us directly",
+      "notes": "",
+      "chapter": "Chapter 12: Our Benefactors"
+    },
+    {
+      "id": "hl2_274",
+      "time_sec": 24838,
+      "time_str": "6:53:58",
+      "end_sec": 24937,
+      "beat_ids": [
+        2
+      ],
+      "label": "another speech",
+      "notes": "",
+      "chapter": "Chapter 12: Our Benefactors"
+    },
+    {
+      "id": "hl2_275",
+      "time_sec": 24937,
+      "time_str": "6:55:37",
+      "end_sec": 25198,
+      "beat_ids": [
+        34,
+        2
+      ],
+      "label": "speech and elevator ride",
+      "notes": "",
+      "chapter": "Chapter 12: Our Benefactors"
+    },
+    {
+      "id": "hl2_276",
+      "time_sec": 25198,
+      "time_str": "6:59:58",
+      "end_sec": 25273,
+      "beat_ids": [
+        2
+      ],
+      "label": "speech",
+      "notes": "",
+      "chapter": "Chapter 12: Our Benefactors"
+    },
+    {
+      "id": "hl2_277",
+      "time_sec": 25273,
+      "time_str": "7:01:13",
+      "end_sec": 25351,
+      "beat_ids": [
+        15
+      ],
+      "label": "strider",
+      "notes": "",
+      "chapter": "Chapter 12: Our Benefactors"
+    },
+    {
+      "id": "hl2_278",
+      "time_sec": 25351,
+      "time_str": "7:02:31",
+      "end_sec": 25425,
+      "beat_ids": [
+        34
+      ],
+      "label": "ride #2",
+      "notes": "",
+      "chapter": "Chapter 12: Our Benefactors"
+    },
+    {
+      "id": "hl2_279",
+      "time_sec": 25425,
+      "time_str": "7:03:45",
+      "end_sec": 25467,
+      "beat_ids": [
+        2
+      ],
+      "label": "synth room",
+      "notes": "",
+      "chapter": "Chapter 12: Our Benefactors"
+    },
+    {
+      "id": "hl2_280",
+      "time_sec": 25467,
+      "time_str": "7:04:27",
+      "end_sec": 25502,
+      "beat_ids": [
+        2
+      ],
+      "label": "City 17",
+      "notes": "",
+      "chapter": "Chapter 12: Our Benefactors"
+    },
+    {
+      "id": "hl2_281",
+      "time_sec": 25502,
+      "time_str": "7:05:02",
+      "end_sec": 25544,
+      "beat_ids": [
+        46
+      ],
+      "label": "Mossman",
+      "notes": "",
+      "chapter": "Chapter 13: Dark Energy"
+    },
+    {
+      "id": "hl2_282",
+      "time_sec": 25544,
+      "time_str": "7:05:44",
+      "end_sec": 25627,
+      "beat_ids": [
+        2
+      ],
+      "label": "Breen in the flesh",
+      "notes": "",
+      "chapter": "Chapter 13: Dark Energy"
+    },
+    {
+      "id": "hl2_283",
+      "time_sec": 25627,
+      "time_str": "7:07:07",
+      "end_sec": 25710,
+      "beat_ids": [
+        46
+      ],
+      "label": "Alyx is there",
+      "notes": "",
+      "chapter": "Chapter 13: Dark Energy"
+    },
+    {
+      "id": "hl2_284",
+      "time_sec": 25710,
+      "time_str": "7:08:30",
+      "end_sec": 25817,
+      "beat_ids": [
+        46,
+        2
+      ],
+      "label": "Mossman stops Breen",
+      "notes": "",
+      "chapter": "Chapter 13: Dark Energy"
+    },
+    {
+      "id": "hl2_285",
+      "time_sec": 25817,
+      "time_str": "7:10:17",
+      "end_sec": 25916,
+      "beat_ids": [
+        15
+      ],
+      "label": "Advisor",
+      "notes": "",
+      "chapter": "Chapter 13: Dark Energy"
+    },
+    {
+      "id": "hl2_286",
+      "time_sec": 25916,
+      "time_str": "7:11:56",
+      "end_sec": 26082,
+      "beat_ids": [
+        2
+      ],
+      "label": "Breen is trying to escape",
+      "notes": "",
+      "chapter": "Chapter 13: Dark Energy"
+    },
+    {
+      "id": "hl2_287",
+      "time_sec": 26082,
+      "time_str": "7:14:42",
+      "end_sec": 26131,
+      "beat_ids": [
+        2
+      ],
+      "label": "the portal is opening",
+      "notes": "",
+      "chapter": "Chapter 13: Dark Energy"
+    },
+    {
+      "id": "hl2_288",
+      "time_sec": 26131,
+      "time_str": "7:15:31",
+      "end_sec": 26161,
+      "beat_ids": [
+        32
+      ],
+      "label": "GMan shows up",
+      "notes": "",
+      "chapter": "Chapter 13: Dark Energy"
+    }
+  ]
+}

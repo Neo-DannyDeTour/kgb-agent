@@ -1,0 +1,355 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/tabs/screenplay_tab.gd" id="1_script"]
+
+[node name="ScreenplayTab" type="MarginContainer"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 8
+script = ExtResource("1_script")
+
+[node name="RootVBox" type="VBoxContainer" parent="."]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="TopBar" type="PanelContainer" parent="RootVBox"]
+layout_mode = 2
+
+[node name="TopRow" type="HBoxContainer" parent="RootVBox/TopBar"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="ScopeLabel" type="Label" parent="RootVBox/TopBar/TopRow"]
+layout_mode = 2
+text = "Chapter:"
+
+[node name="ScopeOption" type="OptionButton" parent="RootVBox/TopBar/TopRow"]
+custom_minimum_size = Vector2(210, 0)
+layout_mode = 2
+fit_to_longest_item = false
+
+[node name="TitlePageBtn" type="Button" parent="RootVBox/TopBar/TopRow"]
+layout_mode = 2
+text = "Title Page"
+
+[node name="RenumberBtn" type="Button" parent="RootVBox/TopBar/TopRow"]
+layout_mode = 2
+text = "Renumber SEQ"
+
+[node name="PreviewToggleBtn" type="Button" parent="RootVBox/TopBar/TopRow"]
+layout_mode = 2
+toggle_mode = true
+button_pressed = true
+text = "Preview"
+
+[node name="Spacer" type="Control" parent="RootVBox/TopBar/TopRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="ExportFountainBtn" type="Button" parent="RootVBox/TopBar/TopRow"]
+layout_mode = 2
+text = "Export .fountain"
+
+[node name="ExportMdBtn" type="Button" parent="RootVBox/TopBar/TopRow"]
+layout_mode = 2
+text = "Export .md"
+
+[node name="ExportHtmlBtn" type="Button" parent="RootVBox/TopBar/TopRow"]
+layout_mode = 2
+text = "Export HTML/PDF"
+
+[node name="CreditBar" type="HBoxContainer" parent="RootVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="CreditLbl" type="Label" parent="RootVBox/CreditBar"]
+layout_mode = 2
+text = "Credit:"
+
+[node name="CreditEdit" type="LineEdit" parent="RootVBox/CreditBar"]
+custom_minimum_size = Vector2(160, 0)
+layout_mode = 2
+placeholder_text = "Written by"
+
+[node name="AuthorLbl" type="Label" parent="RootVBox/CreditBar"]
+layout_mode = 2
+text = "Author:"
+
+[node name="AuthorEdit" type="LineEdit" parent="RootVBox/CreditBar"]
+custom_minimum_size = Vector2(220, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "Author name..."
+
+[node name="MainSplit" type="HSplitContainer" parent="RootVBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="OutlinePanel" type="PanelContainer" parent="RootVBox/MainSplit"]
+custom_minimum_size = Vector2(240, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.22
+
+[node name="OutlineVBox" type="VBoxContainer" parent="RootVBox/MainSplit/OutlinePanel"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 6
+
+[node name="OutlineHeader" type="Label" parent="RootVBox/MainSplit/OutlinePanel/OutlineVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "Sequence Navigator"
+
+[node name="SearchEdit" type="LineEdit" parent="RootVBox/MainSplit/OutlinePanel/OutlineVBox"]
+layout_mode = 2
+placeholder_text = "Search SEQ, scene, or dialogue..."
+clear_button_enabled = true
+
+[node name="BeatList" type="ItemList" parent="RootVBox/MainSplit/OutlinePanel/OutlineVBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+allow_reselect = true
+
+[node name="NavBtnRow" type="HBoxContainer" parent="RootVBox/MainSplit/OutlinePanel/OutlineVBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="PrevBeatBtn" type="Button" parent="RootVBox/MainSplit/OutlinePanel/OutlineVBox/NavBtnRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Prev Beat"
+
+[node name="NextBeatBtn" type="Button" parent="RootVBox/MainSplit/OutlinePanel/OutlineVBox/NavBtnRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Next Beat"
+
+[node name="EditorPreviewSplit" type="HSplitContainer" parent="RootVBox/MainSplit"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.78
+
+[node name="EditorPanel" type="PanelContainer" parent="RootVBox/MainSplit/EditorPreviewSplit"]
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.6
+
+[node name="EditorVBox" type="VBoxContainer" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 6
+
+[node name="EmptyHintLabel" type="Label" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox"]
+visible = false
+layout_mode = 2
+text = "No beats in this chapter yet. Add beats in Beat Studio first."
+autowrap_mode = 3
+
+[node name="BeatHeaderRow" type="HBoxContainer" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="SeqPrefixLabel" type="Label" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/BeatHeaderRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.960784, 0.619608, 0.043137, 1)
+text = "SEQ."
+
+[node name="SeqCodeEdit" type="LineEdit" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/BeatHeaderRow"]
+custom_minimum_size = Vector2(78, 0)
+layout_mode = 2
+placeholder_text = "0100"
+
+[node name="CustomTitleEdit" type="LineEdit" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/BeatHeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "Custom scene / beat title..."
+
+[node name="CoordBadge" type="Label" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/BeatHeaderRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.607843, 0.639216, 0.690196, 1)
+text = "Ch 1 • A1 R1C1"
+
+[node name="JumpTableBtn" type="Button" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/BeatHeaderRow"]
+layout_mode = 2
+text = "Open in Table"
+
+[node name="TagsBadge" type="Label" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.607843, 0.639216, 0.690196, 1)
+theme_override_font_sizes/font_size = 13
+text = ""
+autowrap_mode = 3
+
+[node name="FountainToolbar" type="HFlowContainer" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox"]
+layout_mode = 2
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 4
+
+[node name="FmtSceneBtn" type="Button" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FountainToolbar"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "INT./EXT."
+
+[node name="FmtActionBtn" type="Button" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FountainToolbar"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Action"
+
+[node name="FmtCharBtn" type="Button" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FountainToolbar"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "CHARACTER"
+
+[node name="FmtParenBtn" type="Button" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FountainToolbar"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "(Paren)"
+
+[node name="FmtDialogueBtn" type="Button" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FountainToolbar"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Dialogue"
+
+[node name="FmtTransBtn" type="Button" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FountainToolbar"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "TRANSITION:"
+
+[node name="FmtNoteBtn" type="Button" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FountainToolbar"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "[[Note]]"
+
+[node name="AiDraftBtn" type="Button" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FountainToolbar"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "AI Draft Scene"
+
+[node name="ScriptEdit" type="TextEdit" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+placeholder_text = "Write Fountain screenplay here... (Tab cycles element format, Ctrl+S saves)"
+wrap_mode = 1
+
+[node name="StatusLabel" type="Label" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.607843, 0.639216, 0.690196, 1)
+theme_override_font_sizes/font_size = 12
+text = ""
+autowrap_mode = 3
+
+[node name="PreviewPanel" type="PanelContainer" parent="RootVBox/MainSplit/EditorPreviewSplit"]
+custom_minimum_size = Vector2(280, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.4
+
+[node name="PreviewVBox" type="VBoxContainer" parent="RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 6
+
+[node name="PreviewHeaderRow" type="HBoxContainer" parent="RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel/PreviewVBox"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="PreviewTitleLabel" type="Label" parent="RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel/PreviewVBox/PreviewHeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 15
+text = "Preview"
+
+[node name="ModeBeatBtn" type="Button" parent="RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel/PreviewVBox/PreviewHeaderRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+toggle_mode = true
+button_pressed = true
+text = "Current Beat"
+
+[node name="ModeFullBtn" type="Button" parent="RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel/PreviewVBox/PreviewHeaderRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+toggle_mode = true
+text = "Full Script"
+
+[node name="PreviewRich" type="RichTextLabel" parent="RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel/PreviewVBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+focus_mode = 2
+bbcode_enabled = true
+selection_enabled = true
+
+[node name="TitlePageDialog" type="ConfirmationDialog" parent="."]
+title = "Title Page"
+initial_position = 2
+size = Vector2i(440, 220)
+
+[node name="TitleForm" type="GridContainer" parent="TitlePageDialog"]
+offset_left = 8.0
+offset_top = 8.0
+offset_right = 432.0
+offset_bottom = 171.0
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 8
+columns = 2
+
+[node name="TpTitleLbl" type="Label" parent="TitlePageDialog/TitleForm"]
+layout_mode = 2
+text = "Title:"
+
+[node name="TpTitleEdit" type="LineEdit" parent="TitlePageDialog/TitleForm"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="TpCreditLbl" type="Label" parent="TitlePageDialog/TitleForm"]
+layout_mode = 2
+text = "Credit:"
+
+[node name="TpCreditEdit" type="LineEdit" parent="TitlePageDialog/TitleForm"]
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "Written by"
+
+[node name="TpAuthorLbl" type="Label" parent="TitlePageDialog/TitleForm"]
+layout_mode = 2
+text = "Author:"
+
+[node name="TpAuthorEdit" type="LineEdit" parent="TitlePageDialog/TitleForm"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="TpDateLbl" type="Label" parent="TitlePageDialog/TitleForm"]
+layout_mode = 2
+text = "Draft Date:"
+
+[node name="TpDateEdit" type="LineEdit" parent="TitlePageDialog/TitleForm"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="RenumberConfirmDialog" type="ConfirmationDialog" parent="."]
+title = "Renumber SEQ"
+initial_position = 2
+size = Vector2i(420, 120)

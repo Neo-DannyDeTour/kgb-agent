@@ -30,9 +30,10 @@ theme_override_constants/separation = 12
 [node name="ProviderPanel" type="PanelContainer" parent="MainScroll/MainVBox"]
 layout_mode = 2
 
-[node name="ProviderRow" type="HBoxContainer" parent="MainScroll/MainVBox/ProviderPanel"]
+[node name="ProviderRow" type="HFlowContainer" parent="MainScroll/MainVBox/ProviderPanel"]
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 6
 
 [node name="ProviderTitle" type="Label" parent="MainScroll/MainVBox/ProviderPanel/ProviderRow"]
 layout_mode = 2
@@ -48,6 +49,21 @@ text = "Local Ollama (Private / Offline)"
 layout_mode = 2
 toggle_mode = true
 text = "Google AI Studio (Gemini)"
+
+[node name="ClaudeModeBtn" type="Button" parent="MainScroll/MainVBox/ProviderPanel/ProviderRow"]
+layout_mode = 2
+toggle_mode = true
+text = "Anthropic Claude"
+
+[node name="OpenAIModeBtn" type="Button" parent="MainScroll/MainVBox/ProviderPanel/ProviderRow"]
+layout_mode = 2
+toggle_mode = true
+text = "OpenAI"
+
+[node name="CustomModeBtn" type="Button" parent="MainScroll/MainVBox/ProviderPanel/ProviderRow"]
+layout_mode = 2
+toggle_mode = true
+text = "Custom OpenAI-Compatible"
 
 [node name="ActiveModelLabel" type="Label" parent="MainScroll/MainVBox/ProviderPanel/ProviderRow"]
 layout_mode = 2
@@ -208,84 +224,125 @@ text = "TIERED NARRATIVE MODEL CATALOG"
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="GeminiPanel" type="PanelContainer" parent="MainScroll/MainVBox/SplitRow"]
+[node name="CloudTabs" type="TabContainer" parent="MainScroll/MainVBox/SplitRow"]
 custom_minimum_size = Vector2(360, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.44
+current_tab = 0
 
-[node name="GeminiVBox" type="VBoxContainer" parent="MainScroll/MainVBox/SplitRow/GeminiPanel"]
+[node name="Gemini" type="PanelContainer" parent="MainScroll/MainVBox/SplitRow/CloudTabs"]
+layout_mode = 2
+metadata/_tab_index = 0
+
+[node name="GeminiVBox" type="VBoxContainer" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini"]
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="GeminiHeader" type="Label" parent="MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox"]
+[node name="GeminiHeader" type="Label" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox"]
 layout_mode = 2
 text = "GOOGLE AI STUDIO (GEMINI)"
 
-[node name="ApiKeyLabel" type="Label" parent="MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox"]
+[node name="ApiKeyLabel" type="Label" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox"]
 layout_mode = 2
 text = "API Key (stored locally in user://settings.cfg):"
 
-[node name="ApiKeyRow" type="HBoxContainer" parent="MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox"]
+[node name="ApiKeyRow" type="HBoxContainer" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox"]
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="ApiKeyEdit" type="LineEdit" parent="MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox/ApiKeyRow"]
+[node name="ApiKeyEdit" type="LineEdit" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox/ApiKeyRow"]
 layout_mode = 2
 size_flags_horizontal = 3
 placeholder_text = "AIza..."
 secret = true
 
-[node name="ShowKeyBtn" type="Button" parent="MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox/ApiKeyRow"]
+[node name="ShowKeyBtn" type="Button" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox/ApiKeyRow"]
 layout_mode = 2
 toggle_mode = true
 text = "Show"
 
-[node name="SaveKeyBtn" type="Button" parent="MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox/ApiKeyRow"]
+[node name="SaveKeyBtn" type="Button" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox/ApiKeyRow"]
 layout_mode = 2
 text = "Save Key"
 
-[node name="PresetLabel" type="Label" parent="MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox"]
+[node name="PresetLabel" type="Label" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox"]
 layout_mode = 2
 text = "Model Preset:"
 
-[node name="PresetOption" type="OptionButton" parent="MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox"]
-layout_mode = 2
-clip_text = true
-fit_to_longest_item = false
-
-[node name="CustomModelLabel" type="Label" parent="MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox"]
-layout_mode = 2
-text = "Or Custom Model ID:"
-
-[node name="CustomModelRow" type="HBoxContainer" parent="MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox"]
+[node name="PresetRow" type="HBoxContainer" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox"]
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="CustomModelEdit" type="LineEdit" parent="MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox/CustomModelRow"]
+[node name="PresetOption" type="OptionButton" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox/PresetRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-placeholder_text = "e.g. gemini-2.5-pro"
+clip_text = true
+fit_to_longest_item = false
 
-[node name="ApplyCustomModelBtn" type="Button" parent="MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox/CustomModelRow"]
+[node name="FetchModelsBtn" type="Button" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox/PresetRow"]
+layout_mode = 2
+text = "Fetch Models"
+
+[node name="CustomModelLabel" type="Label" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox"]
+layout_mode = 2
+text = "Or Custom Model ID:"
+
+[node name="CustomModelRow" type="HBoxContainer" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="CustomModelEdit" type="LineEdit" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox/CustomModelRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "e.g. gemini-4-neon"
+
+[node name="ApplyCustomModelBtn" type="Button" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox/CustomModelRow"]
 layout_mode = 2
 text = "Use ID"
 
-[node name="TestRow" type="HBoxContainer" parent="MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox"]
+[node name="TestRow" type="HBoxContainer" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="TestGeminiBtn" type="Button" parent="MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox/TestRow"]
+[node name="TestGeminiBtn" type="Button" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox/TestRow"]
 layout_mode = 2
 text = "Test Connection"
 
-[node name="TestStatusLabel" type="Label" parent="MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox/TestRow"]
+[node name="TestStatusLabel" type="Label" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox/TestRow"]
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Not tested."
 autowrap_mode = 3
 
-[node name="GeminiNoteLabel" type="Label" parent="MainScroll/MainVBox/SplitRow/GeminiPanel/GeminiVBox"]
+[node name="GeminiNoteLabel" type="Label" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox"]
 layout_mode = 2
-text = "Tip: Gemini 2.5 Pro and 3.1 Pro Preview handle long IF -> BUT -> THEREFORE causal story chains with strong instruction adherence."
+text = "Tip: Gemini 4 Carbon and Gemini 4 Neon handle long IF -> BUT -> THEREFORE causal story chains with strong instruction adherence."
 autowrap_mode = 3
+
+[node name="Claude" type="PanelContainer" parent="MainScroll/MainVBox/SplitRow/CloudTabs"]
+visible = false
+layout_mode = 2
+metadata/_tab_index = 1
+
+[node name="ClaudeVBox" type="VBoxContainer" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Claude"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="OpenAI GPT" type="PanelContainer" parent="MainScroll/MainVBox/SplitRow/CloudTabs"]
+visible = false
+layout_mode = 2
+metadata/_tab_index = 2
+
+[node name="OpenAIVBox" type="VBoxContainer" parent="MainScroll/MainVBox/SplitRow/CloudTabs/OpenAI GPT"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Custom API" type="PanelContainer" parent="MainScroll/MainVBox/SplitRow/CloudTabs"]
+visible = false
+layout_mode = 2
+metadata/_tab_index = 3
+
+[node name="CustomVBox" type="VBoxContainer" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Custom API"]
+layout_mode = 2
+theme_override_constants/separation = 10

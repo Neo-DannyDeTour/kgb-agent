@@ -61,6 +61,10 @@ signal language_changed(lang_code: String)
 @warning_ignore("unused_signal")
 signal gemini_test_completed(success: bool, message: String)
 
+## Emitted when live Gemini model list fetch completes.
+@warning_ignore("unused_signal")
+signal gemini_models_fetched(success: bool, models: Array[String], message: String)
+
 ## Emitted by Propp Lab to populate Beat Studio with a parsed formula sequence.
 @warning_ignore("unused_signal")
 signal send_formula_to_studio(beats: Array[int], framework_id: String, formula_note: String)
@@ -100,6 +104,22 @@ signal project_saved(project_id: String)
 ## Emitted when a narrative project is deleted from disk in [DataStore].
 @warning_ignore("unused_signal")
 signal project_deleted(project_id: String)
+
+## Emitted when a project's chapter list, Bible, matrix, script, or history changes.
+@warning_ignore("unused_signal")
+signal project_structure_changed(project_id: String, source_tab: String)
+
+## Emitted when the active chapter changes within the open game project.
+@warning_ignore("unused_signal")
+signal active_chapter_changed(project_id: String, chapter_id: String)
+
+## Emitted when the active project's undo/redo history stack changes.
+@warning_ignore("unused_signal")
+signal history_changed(project_id: String)
+
+## Emitted when a provider connection test completes (`ollama`, `gemini`, `claude`, etc.).
+@warning_ignore("unused_signal")
+signal provider_test_completed(provider: String, success: bool, message: String)
 
 
 ## Disables idle frame processing because the event bus is purely signal-driven.

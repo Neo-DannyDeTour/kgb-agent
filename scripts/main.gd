@@ -1,14 +1,34 @@
-## Top-level application shell managing header status, language toggle, and 6 workspace tabs.
+## Top-level application shell managing header status, language toggle, and 9 workspace tabs.
 class_name MainController
 extends Control
+
+## Tab index constants for the main workspace [TabContainer].
+const TAB_PROJECTS: int = 0
+const TAB_BEAT_STUDIO: int = 1
+const TAB_SCRIPT: int = 2
+const TAB_REF_BOARD: int = 3
+const TAB_55_BEATS: int = 4
+const TAB_PROPP_LAB: int = 5
+const TAB_FRAMEWORKS: int = 6
+const TAB_HISTORY: int = 7
+const TAB_SETTINGS: int = 8
+
+## Preloaded application icon texture applied at runtime outside headless mode.
+const APP_ICON: Texture2D = preload("res://icon.png")
+
+## Schema helper preload for resolving active chapter titles in the header badge.
+const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 
 ## Ordered tab scene definitions (`[loc_key, scene_path]`).
 const TAB_DEFS: Array[Array] = [
 	["tab_projects", "res://scenes/tabs/projects_tab.tscn"],
 	["tab_beat_studio", "res://scenes/tabs/beat_studio_tab.tscn"],
+	["tab_script", "res://scenes/tabs/screenplay_tab.tscn"],
+	["tab_ref_board", "res://scenes/tabs/ref_board_tab.tscn"],
 	["tab_55_beats", "res://scenes/tabs/beats_library_tab.tscn"],
 	["tab_propp_lab", "res://scenes/tabs/propp_lab_tab.tscn"],
 	["tab_frameworks_craft", "res://scenes/tabs/frameworks_lessons_tab.tscn"],
+	["tab_history", "res://scenes/tabs/history_tab.tscn"],
 	["tab_settings", "res://scenes/tabs/ai_settings_tab.tscn"]
 ]
 
@@ -53,6 +73,9 @@ func _ready() -> void:
 		var win: Window = get_window()
 		if win != null:
 			win.min_size = Vector2i(1200, 740)
+		var icon_img: Image = APP_ICON.get_image()
+		if icon_img != null and not icon_img.is_empty():
+			DisplayServer.set_icon(icon_img)
 
 	_collect_nav_buttons()
 	_mount_tab_scenes()
@@ -97,6 +120,30 @@ func _exit_tree() -> void:
 		Events.project_deleted.disconnect(_on_project_badge_dirty)
 	if Events.project_saved.is_connected(_on_project_badge_dirty):
 		Events.project_saved.disconnect(_on_project_badge_dirty)
+	if Events.active_chapter_changed.is_connected(_on_project_context_changed):
+		Events.active_chapter_changed.disconnect(_on_project_context_changed)
+	if Events.project_structure_changed.is_connected(_on_project_context_changed):
+		Events.project_structure_changed.disconnect(_on_project_context_changed)
+
+
+## Handles global Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z undo/redo shortcuts outside text inputs.
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not (event is InputEventKey):
+		return
+	var key_event: InputEventKey = event
+	if not key_event.pressed or key_event.echo or not key_event.ctrl_pressed:
+		return
+	var focus_owner: Control = get_viewport().gui_get_focus_owner()
+	if focus_owner is LineEdit or focus_owner is TextEdit or focus_owner is CodeEdit:
+		return
+	if DataStore.active_project_id.is_empty():
+		return
+	if key_event.keycode == KEY_Z and not key_event.shift_pressed:
+		DataStore.undo_project()
+		get_viewport().set_input_as_handled()
+	elif key_event.keycode == KEY_Y or (key_event.keycode == KEY_Z and key_event.shift_pressed):
+		DataStore.redo_project()
+		get_viewport().set_input_as_handled()
 
 
 ## Switches the active workspace tab and updates navigation button states.
@@ -189,6 +236,8 @@ func _connect_signals() -> void:
 	Events.project_created.connect(_on_project_badge_dirty)
 	Events.project_deleted.connect(_on_project_badge_dirty)
 	Events.project_saved.connect(_on_project_badge_dirty)
+	Events.active_chapter_changed.connect(_on_project_context_changed)
+	Events.project_structure_changed.connect(_on_project_context_changed)
 
 
 ## Updates top-bar title, tab buttons, and EN/RU toggle label to match current language.
@@ -211,7 +260,12 @@ func _update_active_project_badge() -> void:
 	var proj_title: String = str(proj.get("title", pid)).strip_edges()
 	if proj_title.is_empty():
 		proj_title = pid
-	_active_project_badge.text = "%s: %s" % [prefix, proj_title]
+	var active_ch: Dictionary = ProjectSchemaCls.get_active_chapter(proj)
+	var ch_title: String = str(active_ch.get("title", "")).strip_edges()
+	if ch_title.is_empty():
+		_active_project_badge.text = "%s: %s" % [prefix, proj_title]
+	else:
+		_active_project_badge.text = "%s: %s / %s" % [prefix, proj_title, ch_title]
 	_active_project_badge.add_theme_color_override(&"font_color", ThemeBuilder.STATUS_OK)
 
 
@@ -220,27 +274,39 @@ func _update_status_badge() -> void:
 	var prov: String = DataStore.provider
 	var model: String = DataStore.get_active_model()
 	_provider_badge.visible = false
-	if prov == "gemini":
-		var has_key: bool = not DataStore.gemini_api_key.strip_edges().is_empty()
-		if _is_streaming:
-			_status_dot.modulate = ThemeBuilder.STATUS_WARN
-			_status_dot.tooltip_text = Loc.t("status_streaming")
-		elif has_key:
-			_status_dot.modulate = ThemeBuilder.STATUS_OK
-			_status_dot.tooltip_text = "%s (%s)" % [Loc.t("status_gemini_ok"), model]
-		else:
-			_status_dot.modulate = ThemeBuilder.STATUS_ERR
-			_status_dot.tooltip_text = Loc.t("status_gemini_err")
-	else:
-		if _is_streaming:
-			_status_dot.modulate = ThemeBuilder.STATUS_WARN
-			_status_dot.tooltip_text = Loc.t("status_streaming")
-		elif _ollama_connected:
-			_status_dot.modulate = ThemeBuilder.STATUS_OK
-			_status_dot.tooltip_text = "%s (%s)" % [Loc.t("status_ollama_ok"), model]
-		else:
-			_status_dot.modulate = ThemeBuilder.STATUS_ERR
-			_status_dot.tooltip_text = Loc.t("status_ollama_err")
+	if _is_streaming:
+		_status_dot.modulate = ThemeBuilder.STATUS_WARN
+		_status_dot.tooltip_text = Loc.t("status_streaming")
+		return
+	var ok: bool = false
+	var ok_key: String = "status_ollama_ok"
+	var err_key: String = "status_ollama_err"
+	match prov:
+		"gemini":
+			ok = not DataStore.gemini_api_key.strip_edges().is_empty()
+			ok_key = "status_gemini_ok"
+			err_key = "status_gemini_err"
+		"claude":
+			ok = not DataStore.claude_api_key.strip_edges().is_empty()
+			ok_key = "status_claude_ok"
+			err_key = "status_claude_err"
+		"openai":
+			ok = not DataStore.openai_api_key.strip_edges().is_empty()
+			ok_key = "status_openai_ok"
+			err_key = "status_openai_err"
+		"custom":
+			ok = (
+				not DataStore.custom_base_url.strip_edges().is_empty()
+				and not DataStore.custom_model.strip_edges().is_empty()
+			)
+			ok_key = "status_custom_ok"
+			err_key = "status_custom_err"
+		_:
+			ok = _ollama_connected
+	_status_dot.modulate = ThemeBuilder.STATUS_OK if ok else ThemeBuilder.STATUS_ERR
+	_status_dot.tooltip_text = (
+		"%s (%s)" % [Loc.t(ok_key), model] if ok else Loc.t(err_key)
+	)
 
 
 ## Toggles between English (`"en"`) and Russian (`"ru"`).
@@ -272,6 +338,11 @@ func _on_project_badge_dirty(_project_id: String) -> void:
 	_update_active_project_badge()
 
 
+## Refreshes active project badge when active chapter or project structure changes.
+func _on_project_context_changed(_project_id: String, _detail: String) -> void:
+	_update_active_project_badge()
+
+
 ## Shows busy amber indicator when streaming starts.
 func _on_generation_started(_mode: String) -> void:
 	_is_streaming = true
@@ -296,19 +367,19 @@ func _on_route_to_studio_formula(
 	_framework_id: String,
 	_formula_note: String
 ) -> void:
-	select_tab(1)
+	select_tab(TAB_BEAT_STUDIO)
 
 
 ## Switches to Beat Studio tab when Frameworks tab sends a framework.
 func _on_route_to_studio_framework(_framework_id: String, _subtype: String) -> void:
-	select_tab(1)
+	select_tab(TAB_BEAT_STUDIO)
 
 
 ## Switches to Beat Studio tab when 55 Beats Library appends a beat.
 func _on_route_to_studio_beat(_beat_id: int) -> void:
-	select_tab(1)
+	select_tab(TAB_BEAT_STUDIO)
 
 
 ## Switches to 55 Beats Library tab when inspecting a beat.
 func _on_route_to_library(_beat_id: int) -> void:
-	select_tab(2)
+	select_tab(TAB_55_BEATS)

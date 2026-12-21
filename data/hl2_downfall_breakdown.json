@@ -1,0 +1,450 @@
+{
+  "video_id": "hl2_downfall",
+  "title": "Half-Life 2: DOWNFALL - Full Walkthrough 【NO Commentary】",
+  "author": "Bolloxed",
+  "url": "https://www.youtube.com/watch?v=DL8DxVjGpfA",
+  "local_filename": "hl2_downfall.mp4",
+  "duration_sec": 1207,
+  "entries": [
+    {
+      "id": "hl2_df_001",
+      "time_sec": 0,
+      "time_str": "0:00",
+      "end_sec": 25,
+      "beat_ids": [
+        15,
+        49,
+        34
+      ],
+      "label": "We start in our car",
+      "notes": "The road is properly made, like a snake. We see Combine transporter and headcrab pods flying",
+      "chapter": "Village & Surface"
+    },
+    {
+      "id": "hl2_df_002",
+      "time_sec": 25,
+      "time_str": "0:25",
+      "end_sec": 45,
+      "beat_ids": [
+        25
+      ],
+      "label": "the usual road is blocked. Find an alternative path",
+      "notes": "",
+      "chapter": "Village & Surface"
+    },
+    {
+      "id": "hl2_df_003",
+      "time_sec": 45,
+      "time_str": "0:45",
+      "end_sec": 65,
+      "beat_ids": [
+        25
+      ],
+      "label": "We see a village but the usual entrance is closed",
+      "notes": "",
+      "chapter": "Village & Surface"
+    },
+    {
+      "id": "hl2_df_004",
+      "time_sec": 65,
+      "time_str": "1:05",
+      "end_sec": 85,
+      "beat_ids": [
+        12
+      ],
+      "label": "The vista is cool",
+      "notes": "",
+      "chapter": "Village & Surface"
+    },
+    {
+      "id": "hl2_df_005",
+      "time_sec": 85,
+      "time_str": "1:25",
+      "end_sec": 104,
+      "beat_ids": [
+        25
+      ],
+      "label": "we stop right at the end of the map. The exit is blocked.",
+      "notes": "",
+      "chapter": "Village & Surface"
+    },
+    {
+      "id": "hl2_df_006",
+      "time_sec": 104,
+      "time_str": "1:44",
+      "end_sec": 127,
+      "beat_ids": [
+        5
+      ],
+      "label": "let’s enter a house",
+      "notes": "",
+      "chapter": "Village & Surface"
+    },
+    {
+      "id": "hl2_df_007",
+      "time_sec": 127,
+      "time_str": "2:07",
+      "end_sec": 150,
+      "beat_ids": [
+        10,
+        6
+      ],
+      "label": "Zombies attack. We can kill them with stuff that is lying around.",
+      "notes": "",
+      "chapter": "Village & Surface"
+    },
+    {
+      "id": "hl2_df_008",
+      "time_sec": 150,
+      "time_str": "2:30",
+      "end_sec": 166,
+      "beat_ids": [
+        25,
+        47
+      ],
+      "label": "the door is blocked. We have to find a way to open it",
+      "notes": "",
+      "chapter": "Village & Surface"
+    },
+    {
+      "id": "hl2_df_009",
+      "time_sec": 166,
+      "time_str": "2:46",
+      "end_sec": 174,
+      "beat_ids": [
+        17,
+        29,
+        5
+      ],
+      "label": "we can go outside. Some optional area",
+      "notes": "",
+      "chapter": "Village & Surface"
+    },
+    {
+      "id": "hl2_df_010",
+      "time_sec": 174,
+      "time_str": "2:54",
+      "end_sec": 210,
+      "beat_ids": [
+        25
+      ],
+      "label": "we go to the second floor. Find another alternative path.",
+      "notes": "",
+      "chapter": "Village & Surface"
+    },
+    {
+      "id": "hl2_df_011",
+      "time_sec": 210,
+      "time_str": "3:30",
+      "end_sec": 248,
+      "beat_ids": [
+        17,
+        47,
+        5
+      ],
+      "label": "i guess we have to go outside",
+      "notes": "",
+      "chapter": "Village & Surface"
+    },
+    {
+      "id": "hl2_df_012",
+      "time_sec": 248,
+      "time_str": "4:08",
+      "end_sec": 287,
+      "beat_ids": [
+        6,
+        5
+      ],
+      "label": "Enter another house. Kill more zombies and headcrabs",
+      "notes": "",
+      "chapter": "Village & Surface"
+    },
+    {
+      "id": "hl2_df_013",
+      "time_sec": 287,
+      "time_str": "4:47",
+      "end_sec": 325,
+      "beat_ids": [
+        21,
+        15,
+        6
+      ],
+      "label": "This house doesn’t have much",
+      "notes": "Just a boss fight and a revolver. So, a lot, actually",
+      "chapter": "Village & Surface"
+    },
+    {
+      "id": "hl2_df_014",
+      "time_sec": 325,
+      "time_str": "5:25",
+      "end_sec": 368,
+      "beat_ids": [
+        17,
+        33,
+        5
+      ],
+      "label": "go outside again",
+      "notes": "",
+      "chapter": "Village & Surface"
+    },
+    {
+      "id": "hl2_df_015",
+      "time_sec": 368,
+      "time_str": "6:08",
+      "end_sec": 410,
+      "beat_ids": [
+        16
+      ],
+      "label": "Different combinations of zombies",
+      "notes": "",
+      "chapter": "Village & Surface"
+    },
+    {
+      "id": "hl2_df_016",
+      "time_sec": 410,
+      "time_str": "6:50",
+      "end_sec": 416,
+      "beat_ids": [
+        7,
+        5
+      ],
+      "label": "we enter the first building but from a different angle and finish the loop. I wonder if we could do that from the beginning?",
+      "notes": "6:10 - we could definitely destroy those planks | 6:12 - and kill those zombies | 2:56 - we didn’t have to unlock the door we are going to reach at 6:46. | The whole 7 minutes could have been cut.",
+      "chapter": "Village & Surface"
+    },
+    {
+      "id": "hl2_df_017",
+      "time_sec": 416,
+      "time_str": "6:56",
+      "end_sec": 437,
+      "beat_ids": [
+        22
+      ],
+      "label": "when we push the button we immediately see what this button does (open the gate)",
+      "notes": "",
+      "chapter": "Village & Surface"
+    },
+    {
+      "id": "hl2_df_018",
+      "time_sec": 437,
+      "time_str": "7:17",
+      "end_sec": 521,
+      "beat_ids": [
+        31,
+        34
+      ],
+      "label": "backtracking is fun because the zombine creates a shortcut",
+      "notes": "I was about to bitch about how Gordon is going to reach his car",
+      "chapter": "Village & Surface"
+    },
+    {
+      "id": "hl2_df_019",
+      "time_sec": 521,
+      "time_str": "8:41",
+      "end_sec": 582,
+      "beat_ids": [
+        27,
+        5
+      ],
+      "label": "we enter the mines",
+      "notes": "",
+      "chapter": "Mines & Outpost"
+    },
+    {
+      "id": "hl2_df_020",
+      "time_sec": 582,
+      "time_str": "9:42",
+      "end_sec": 644,
+      "beat_ids": [
+        2
+      ],
+      "label": "Pretty straightforward stuff",
+      "notes": "But killing zombies and barnacles with explosives is always fun",
+      "chapter": "Mines & Outpost"
+    },
+    {
+      "id": "hl2_df_021",
+      "time_sec": 644,
+      "time_str": "10:44",
+      "end_sec": 706,
+      "beat_ids": [
+        14
+      ],
+      "label": "a sniper is introduced",
+      "notes": "",
+      "chapter": "Mines & Outpost"
+    },
+    {
+      "id": "hl2_df_022",
+      "time_sec": 706,
+      "time_str": "11:46",
+      "end_sec": 771,
+      "beat_ids": [
+        7,
+        47
+      ],
+      "label": "we see where we have to go immediately (Citadel)",
+      "notes": "",
+      "chapter": "Mines & Outpost"
+    },
+    {
+      "id": "hl2_df_023",
+      "time_sec": 771,
+      "time_str": "12:51",
+      "end_sec": 811,
+      "beat_ids": [
+        2
+      ],
+      "label": "the whole section is really well done.",
+      "notes": "Looks realistic as fuck | Has tons of goodies lying around | Introduces new enemies and situations | Is used many times in different contexts",
+      "chapter": "Mines & Outpost"
+    },
+    {
+      "id": "hl2_df_024",
+      "time_sec": 811,
+      "time_str": "13:31",
+      "end_sec": 824,
+      "beat_ids": [
+        15
+      ],
+      "label": "that box behind the turret is there for a reason",
+      "notes": "Well tested map. Well done",
+      "chapter": "Mines & Outpost"
+    },
+    {
+      "id": "hl2_df_025",
+      "time_sec": 824,
+      "time_str": "13:44",
+      "end_sec": 854,
+      "beat_ids": [
+        7,
+        22,
+        47
+      ],
+      "label": "the loop has started. We have to open that gate",
+      "notes": "",
+      "chapter": "Mines & Outpost"
+    },
+    {
+      "id": "hl2_df_026",
+      "time_sec": 854,
+      "time_str": "14:14",
+      "end_sec": 860,
+      "beat_ids": [
+        2
+      ],
+      "label": "don’t be afraid to create several loops at once.",
+      "notes": "",
+      "chapter": "Mines & Outpost"
+    },
+    {
+      "id": "hl2_df_027",
+      "time_sec": 860,
+      "time_str": "14:20",
+      "end_sec": 925,
+      "beat_ids": [
+        25
+      ],
+      "label": "unexpected route",
+      "notes": "",
+      "chapter": "Mines & Outpost"
+    },
+    {
+      "id": "hl2_df_028",
+      "time_sec": 925,
+      "time_str": "15:25",
+      "end_sec": 934,
+      "beat_ids": [
+        25
+      ],
+      "label": "another unexpected route",
+      "notes": "",
+      "chapter": "Mines & Outpost"
+    },
+    {
+      "id": "hl2_df_029",
+      "time_sec": 934,
+      "time_str": "15:34",
+      "end_sec": 944,
+      "beat_ids": [
+        3
+      ],
+      "label": "a literal hole in the ceiling",
+      "notes": "",
+      "chapter": "Mines & Outpost"
+    },
+    {
+      "id": "hl2_df_030",
+      "time_sec": 944,
+      "time_str": "15:44",
+      "end_sec": 953,
+      "beat_ids": [
+        7
+      ],
+      "label": "One loop is now complete",
+      "notes": "",
+      "chapter": "Mines & Outpost"
+    },
+    {
+      "id": "hl2_df_031",
+      "time_sec": 953,
+      "time_str": "15:53",
+      "end_sec": 991,
+      "beat_ids": [
+        22
+      ],
+      "label": "we can see that the gate is also open",
+      "notes": "",
+      "chapter": "Mines & Outpost"
+    },
+    {
+      "id": "hl2_df_032",
+      "time_sec": 991,
+      "time_str": "16:31",
+      "end_sec": 1029,
+      "beat_ids": [
+        31,
+        33
+      ],
+      "label": "The antlions open another door so backtracking is cool once again.",
+      "notes": "",
+      "chapter": "Mines & Outpost"
+    },
+    {
+      "id": "hl2_df_033",
+      "time_sec": 1029,
+      "time_str": "17:09",
+      "end_sec": 1067,
+      "beat_ids": [
+        2
+      ],
+      "label": "The same map is used in two different fights but because the enemies are different - feels like new",
+      "notes": "",
+      "chapter": "Mines & Outpost"
+    },
+    {
+      "id": "hl2_df_034",
+      "time_sec": 1067,
+      "time_str": "17:47",
+      "end_sec": 1148,
+      "beat_ids": [
+        29
+      ],
+      "label": "some optional rooms feel like they are going to lead to another part of the map, frankly. Superb job",
+      "notes": "",
+      "chapter": "Mines & Outpost"
+    },
+    {
+      "id": "hl2_df_035",
+      "time_sec": 1148,
+      "time_str": "19:08",
+      "end_sec": 1207,
+      "beat_ids": [
+        2
+      ],
+      "label": "the map is now complete.",
+      "notes": "I just rewatched the video again and actually no! You can’t access the button without going through the whole map first. Your car can’t get through the gates. Still, there is no reason to open that door at 2:30. We can immediately go outside, never enter the optional house, which is completely useless anyway, unless you are looking for that sweet revolver early on.",
+      "chapter": "Mines & Outpost"
+    }
+  ]
+}

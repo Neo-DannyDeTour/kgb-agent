@@ -5,6 +5,10 @@ PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEST_DIR="$HOME/Desktop/KGB_Agent"
 DEST_BIN="$DEST_DIR/KGB_Agent.x86_64"
 DESKTOP_FILE="$HOME/Desktop/KGB_Agent.desktop"
+APPLICATIONS_DIR="$HOME/.local/share/applications"
+APP_DESKTOP_FILE="$APPLICATIONS_DIR/kgb-agent.desktop"
+ICON_THEME_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
+ICON_THEME_FILE="$ICON_THEME_DIR/kgb-agent.png"
 
 GODOT_BIN="$(command -v godot || command -v godot4 || echo "$HOME/.local/bin/godot")"
 if [[ ! -x "$GODOT_BIN" ]]; then
@@ -33,7 +37,10 @@ else
 fi
 
 cp -f "$PROJECT_DIR/icon.png" "$DEST_DIR/icon.png"
+mkdir -p "$ICON_THEME_DIR"
+cp -f "$PROJECT_DIR/icon.png" "$ICON_THEME_FILE"
 
+mkdir -p "$APPLICATIONS_DIR"
 cat > "$DESKTOP_FILE" << EOF
 [Desktop Entry]
 Version=1.0
@@ -46,8 +53,14 @@ Icon=$DEST_DIR/icon.png
 Terminal=false
 Categories=Development;Utility;
 StartupNotify=true
+StartupWMClass=KGB_Agent
 EOF
 chmod +x "$DESKTOP_FILE"
+cp -f "$DESKTOP_FILE" "$APP_DESKTOP_FILE"
+chmod +x "$APP_DESKTOP_FILE"
+
+update-desktop-database "$APPLICATIONS_DIR" 2>/dev/null || true
+gio set "$DESKTOP_FILE" metadata::trusted true 2>/dev/null || true
 
 echo "Export complete -> $DEST_BIN"
 

@@ -1,0 +1,191 @@
+{
+  "video_id": "hl2_lost_coast",
+  "title": "Half-Life 2: Lost Coast",
+  "author": "Danny Detour",
+  "url": "https://www.youtube.com/watch?v=PAZqHKYOhSM",
+  "local_filename": "hl2_lost_coast.mp4",
+  "duration_sec": 1275,
+  "entries": [
+    {
+      "id": "hl2_lc_001",
+      "time_sec": 63,
+      "time_str": "1:03",
+      "end_sec": 97,
+      "beat_ids": [
+        7
+      ],
+      "label": "we wake up in the same place where the level is going to end",
+      "notes": "",
+      "chapter": "Lost Coast"
+    },
+    {
+      "id": "hl2_lc_002",
+      "time_sec": 97,
+      "time_str": "1:37",
+      "end_sec": 202,
+      "beat_ids": [
+        51
+      ],
+      "label": "we find some resources if we go in the opposite direction",
+      "notes": "",
+      "chapter": "Lost Coast"
+    },
+    {
+      "id": "hl2_lc_003",
+      "time_sec": 202,
+      "time_str": "3:22",
+      "end_sec": 242,
+      "beat_ids": [
+        46
+      ],
+      "label": "our first NPC",
+      "notes": "",
+      "chapter": "Lost Coast"
+    },
+    {
+      "id": "hl2_lc_004",
+      "time_sec": 242,
+      "time_str": "4:02",
+      "end_sec": 302,
+      "beat_ids": [
+        51
+      ],
+      "label": "more resources if you look around",
+      "notes": "",
+      "chapter": "Lost Coast"
+    },
+    {
+      "id": "hl2_lc_005",
+      "time_sec": 302,
+      "time_str": "5:02",
+      "end_sec": 362,
+      "beat_ids": [
+        32,
+        5
+      ],
+      "label": "we are never going to visit that town Combine tries to zombify",
+      "notes": "At least we can sneak up on them",
+      "chapter": "Lost Coast"
+    },
+    {
+      "id": "hl2_lc_006",
+      "time_sec": 362,
+      "time_str": "6:02",
+      "end_sec": 448,
+      "beat_ids": [
+        29
+      ],
+      "label": "lots of optional places you can find.",
+      "notes": "",
+      "chapter": "Lost Coast"
+    },
+    {
+      "id": "hl2_lc_007",
+      "time_sec": 448,
+      "time_str": "7:28",
+      "end_sec": 501,
+      "beat_ids": [
+        25
+      ],
+      "label": "the usual route is destroyed (alternative route)",
+      "notes": "",
+      "chapter": "Lost Coast"
+    },
+    {
+      "id": "hl2_lc_008",
+      "time_sec": 501,
+      "time_str": "8:21",
+      "end_sec": 675,
+      "beat_ids": [
+        2
+      ],
+      "label": "enemies spawn where you should go",
+      "notes": "",
+      "chapter": "Lost Coast"
+    },
+    {
+      "id": "hl2_lc_009",
+      "time_sec": 675,
+      "time_str": "11:15",
+      "end_sec": 692,
+      "beat_ids": [
+        2
+      ],
+      "label": "we see the end of the path that was destroyed",
+      "notes": "",
+      "chapter": "Lost Coast"
+    },
+    {
+      "id": "hl2_lc_010",
+      "time_sec": 692,
+      "time_str": "11:32",
+      "end_sec": 733,
+      "beat_ids": [
+        5
+      ],
+      "label": "through the tunnel",
+      "notes": "",
+      "chapter": "Lost Coast"
+    },
+    {
+      "id": "hl2_lc_011",
+      "time_sec": 733,
+      "time_str": "12:13",
+      "end_sec": 792,
+      "beat_ids": [
+        2
+      ],
+      "label": "arena",
+      "notes": "",
+      "chapter": "Lost Coast"
+    },
+    {
+      "id": "hl2_lc_012",
+      "time_sec": 792,
+      "time_str": "13:12",
+      "end_sec": 912,
+      "beat_ids": [
+        5
+      ],
+      "label": "inside the church",
+      "notes": "",
+      "chapter": "Lost Coast"
+    },
+    {
+      "id": "hl2_lc_013",
+      "time_sec": 912,
+      "time_str": "15:12",
+      "end_sec": 1071,
+      "beat_ids": [
+        2
+      ],
+      "label": "we destroy the weapon. Headcrabs show up",
+      "notes": "",
+      "chapter": "Lost Coast"
+    },
+    {
+      "id": "hl2_lc_014",
+      "time_sec": 1071,
+      "time_str": "17:51",
+      "end_sec": 1245,
+      "beat_ids": [
+        15
+      ],
+      "label": "helicopter shows up",
+      "notes": "",
+      "chapter": "Lost Coast"
+    },
+    {
+      "id": "hl2_lc_015",
+      "time_sec": 1245,
+      "time_str": "20:45",
+      "end_sec": 1275,
+      "beat_ids": [
+        7
+      ],
+      "label": "the loop is over exactly where we started",
+      "notes": "",
+      "chapter": "Lost Coast"
+    }
+  ]
+}

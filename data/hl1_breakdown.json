@@ -1,0 +1,2595 @@
+{
+  "video_id": "hl1",
+  "title": "HALF-LIFE: Full Game Walkthrough",
+  "author": "Bolloxed",
+  "url": "https://www.youtube.com/watch?v=JoV9o6b91Sc",
+  "local_filename": "hl1_full.mp4",
+  "duration_sec": 11014,
+  "entries": [
+    {
+      "id": "hl1_001",
+      "time_sec": 10,
+      "time_str": "0:10",
+      "end_sec": 26,
+      "beat_ids": [
+        46
+      ],
+      "label": "Barney",
+      "notes": "",
+      "chapter": "Black Mesa Inbound"
+    },
+    {
+      "id": "hl1_002",
+      "time_sec": 26,
+      "time_str": "0:26",
+      "end_sec": 53,
+      "beat_ids": [
+        46
+      ],
+      "label": "scientists",
+      "notes": "",
+      "chapter": "Black Mesa Inbound"
+    },
+    {
+      "id": "hl1_003",
+      "time_sec": 53,
+      "time_str": "0:53",
+      "end_sec": 70,
+      "beat_ids": [
+        24
+      ],
+      "label": "robots",
+      "notes": "",
+      "chapter": "Black Mesa Inbound"
+    },
+    {
+      "id": "hl1_004",
+      "time_sec": 70,
+      "time_str": "1:10",
+      "end_sec": 117,
+      "beat_ids": [
+        2
+      ],
+      "label": "the rocket",
+      "notes": "",
+      "chapter": "Black Mesa Inbound"
+    },
+    {
+      "id": "hl1_005",
+      "time_sec": 117,
+      "time_str": "1:57",
+      "end_sec": 193,
+      "beat_ids": [
+        15
+      ],
+      "label": "helicopter",
+      "notes": "",
+      "chapter": "Black Mesa Inbound"
+    },
+    {
+      "id": "hl1_006",
+      "time_sec": 193,
+      "time_str": "3:13",
+      "end_sec": 208,
+      "beat_ids": [
+        24
+      ],
+      "label": "weird machines",
+      "notes": "",
+      "chapter": "Black Mesa Inbound"
+    },
+    {
+      "id": "hl1_007",
+      "time_sec": 208,
+      "time_str": "3:28",
+      "end_sec": 264,
+      "beat_ids": [
+        24
+      ],
+      "label": "cool robot who's there just because",
+      "notes": "",
+      "chapter": "Black Mesa Inbound"
+    },
+    {
+      "id": "hl1_008",
+      "time_sec": 264,
+      "time_str": "4:24",
+      "end_sec": 330,
+      "beat_ids": [
+        32
+      ],
+      "label": "G-Man",
+      "notes": "",
+      "chapter": "Black Mesa Inbound"
+    },
+    {
+      "id": "hl1_009",
+      "time_sec": 330,
+      "time_str": "5:30",
+      "end_sec": 377,
+      "beat_ids": [
+        2
+      ],
+      "label": "Banter",
+      "notes": "",
+      "chapter": "Black Mesa Inbound"
+    },
+    {
+      "id": "hl1_010",
+      "time_sec": 377,
+      "time_str": "6:17",
+      "end_sec": 397,
+      "beat_ids": [
+        2
+      ],
+      "label": "Story Time",
+      "notes": "",
+      "chapter": "Anomalous Materials"
+    },
+    {
+      "id": "hl1_011",
+      "time_sec": 397,
+      "time_str": "6:37",
+      "end_sec": 400,
+      "beat_ids": [
+        15
+      ],
+      "label": "New Enemy/Weapon/Item/Character - HEV",
+      "notes": "",
+      "chapter": "Anomalous Materials"
+    },
+    {
+      "id": "hl1_012",
+      "time_sec": 400,
+      "time_str": "6:40",
+      "end_sec": 409,
+      "beat_ids": [
+        15,
+        2
+      ],
+      "label": "New Enemy/Weapon/Item/Character - Armor + Banter/Lore dump",
+      "notes": "",
+      "chapter": "Anomalous Materials"
+    },
+    {
+      "id": "hl1_013",
+      "time_sec": 409,
+      "time_str": "6:49",
+      "end_sec": 440,
+      "beat_ids": [
+        31
+      ],
+      "label": "Backtracking",
+      "notes": "",
+      "chapter": "Anomalous Materials"
+    },
+    {
+      "id": "hl1_014",
+      "time_sec": 440,
+      "time_str": "7:20",
+      "end_sec": 472,
+      "beat_ids": [
+        34
+      ],
+      "label": "elevator",
+      "notes": "",
+      "chapter": "Anomalous Materials"
+    },
+    {
+      "id": "hl1_015",
+      "time_sec": 472,
+      "time_str": "7:52",
+      "end_sec": 500,
+      "beat_ids": [
+        2
+      ],
+      "label": "Story Time",
+      "notes": "",
+      "chapter": "Anomalous Materials"
+    },
+    {
+      "id": "hl1_016",
+      "time_sec": 500,
+      "time_str": "8:20",
+      "end_sec": 527,
+      "beat_ids": [
+        5
+      ],
+      "label": "Move Forward/Trail/Run Away and see what's happening around you",
+      "notes": "",
+      "chapter": "Anomalous Materials"
+    },
+    {
+      "id": "hl1_017",
+      "time_sec": 527,
+      "time_str": "8:47",
+      "end_sec": 579,
+      "beat_ids": [
+        2
+      ],
+      "label": "Story Time",
+      "notes": "",
+      "chapter": "Anomalous Materials"
+    },
+    {
+      "id": "hl1_018",
+      "time_sec": 579,
+      "time_str": "9:39",
+      "end_sec": 708,
+      "beat_ids": [
+        24
+      ],
+      "label": "Establishing Moment/Mood",
+      "notes": "",
+      "chapter": "Anomalous Materials"
+    },
+    {
+      "id": "hl1_019",
+      "time_sec": 708,
+      "time_str": "11:48",
+      "end_sec": 750,
+      "beat_ids": [
+        26
+      ],
+      "label": "Suddenly, unforeseen consequences!",
+      "notes": "",
+      "chapter": "Anomalous Materials"
+    },
+    {
+      "id": "hl1_020",
+      "time_sec": 750,
+      "time_str": "12:30",
+      "end_sec": 793,
+      "beat_ids": [
+        31
+      ],
+      "label": "Backtracking",
+      "notes": "Make it interesting by changing the context. The lab is now destroyed and full of enemies",
+      "chapter": "Unforeseen Consequences"
+    },
+    {
+      "id": "hl1_021",
+      "time_sec": 793,
+      "time_str": "13:13",
+      "end_sec": 796,
+      "beat_ids": [
+        24,
+        46
+      ],
+      "label": "Establishing Moment/Mood - a scientist is helping a guard",
+      "notes": "",
+      "chapter": "Unforeseen Consequences"
+    },
+    {
+      "id": "hl1_022",
+      "time_sec": 796,
+      "time_str": "13:16",
+      "end_sec": 808,
+      "beat_ids": [
+        26
+      ],
+      "label": "Suddenly, explosions!",
+      "notes": "",
+      "chapter": "Unforeseen Consequences"
+    },
+    {
+      "id": "hl1_023",
+      "time_sec": 808,
+      "time_str": "13:28",
+      "end_sec": 850,
+      "beat_ids": [
+        2,
+        32,
+        15
+      ],
+      "label": "Story Time + Glimpse of Future Events/Locations/Characters/Enemies/Etc (headcrab)",
+      "notes": "",
+      "chapter": "Unforeseen Consequences"
+    },
+    {
+      "id": "hl1_024",
+      "time_sec": 850,
+      "time_str": "14:10",
+      "end_sec": 862,
+      "beat_ids": [
+        46
+      ],
+      "label": "Ally NPC",
+      "notes": "",
+      "chapter": "Unforeseen Consequences"
+    },
+    {
+      "id": "hl1_025",
+      "time_sec": 862,
+      "time_str": "14:22",
+      "end_sec": 883,
+      "beat_ids": [
+        26
+      ],
+      "label": "Suddenly, more explosions!",
+      "notes": "",
+      "chapter": "Unforeseen Consequences"
+    },
+    {
+      "id": "hl1_026",
+      "time_sec": 883,
+      "time_str": "14:43",
+      "end_sec": 889,
+      "beat_ids": [
+        12
+      ],
+      "label": "Unique, One-Time Set Piece/scripted sequence - lasers",
+      "notes": "",
+      "chapter": "Unforeseen Consequences"
+    },
+    {
+      "id": "hl1_027",
+      "time_sec": 889,
+      "time_str": "14:49",
+      "end_sec": 895,
+      "beat_ids": [
+        15
+      ],
+      "label": "New Enemy/Weapon/Item/Character - crowbar",
+      "notes": "",
+      "chapter": "Unforeseen Consequences"
+    },
+    {
+      "id": "hl1_028",
+      "time_sec": 895,
+      "time_str": "14:55",
+      "end_sec": 911,
+      "beat_ids": [
+        26,
+        34
+      ],
+      "label": "Suddenly, falling elevator!",
+      "notes": "",
+      "chapter": "Unforeseen Consequences"
+    },
+    {
+      "id": "hl1_029",
+      "time_sec": 911,
+      "time_str": "15:11",
+      "end_sec": 940,
+      "beat_ids": [
+        46,
+        15
+      ],
+      "label": "Ally NPC + New Enemy - Barney and zombies",
+      "notes": "",
+      "chapter": "Unforeseen Consequences"
+    },
+    {
+      "id": "hl1_030",
+      "time_sec": 940,
+      "time_str": "15:40",
+      "end_sec": 958,
+      "beat_ids": [
+        29,
+        2
+      ],
+      "label": "Optional Adventure/Challenge/Story Beat",
+      "notes": "",
+      "chapter": "Unforeseen Consequences"
+    },
+    {
+      "id": "hl1_031",
+      "time_sec": 958,
+      "time_str": "15:58",
+      "end_sec": 974,
+      "beat_ids": [
+        12,
+        46
+      ],
+      "label": "Unique, One-Time Set Piece/Scripted Sequence - scientist is fighting headcrabs",
+      "notes": "",
+      "chapter": "Unforeseen Consequences"
+    },
+    {
+      "id": "hl1_032",
+      "time_sec": 974,
+      "time_str": "16:14",
+      "end_sec": 991,
+      "beat_ids": [
+        15
+      ],
+      "label": "New Enemy - houndeye",
+      "notes": "",
+      "chapter": "Unforeseen Consequences"
+    },
+    {
+      "id": "hl1_033",
+      "time_sec": 991,
+      "time_str": "16:31",
+      "end_sec": 996,
+      "beat_ids": [
+        15
+      ],
+      "label": "New Enemy - headcrab",
+      "notes": "",
+      "chapter": "Unforeseen Consequences"
+    },
+    {
+      "id": "hl1_034",
+      "time_sec": 996,
+      "time_str": "16:36",
+      "end_sec": 1032,
+      "beat_ids": [
+        39
+      ],
+      "label": "Traps/Environment as an Advantage.",
+      "notes": "",
+      "chapter": "Unforeseen Consequences"
+    },
+    {
+      "id": "hl1_035",
+      "time_sec": 1032,
+      "time_str": "17:12",
+      "end_sec": 1038,
+      "beat_ids": [
+        9
+      ],
+      "label": "New Mechanic/Ability - health charger",
+      "notes": "",
+      "chapter": "Unforeseen Consequences"
+    },
+    {
+      "id": "hl1_036",
+      "time_sec": 1038,
+      "time_str": "17:18",
+      "end_sec": 1047,
+      "beat_ids": [
+        15
+      ],
+      "label": "New Enemy - vortigaunts",
+      "notes": "",
+      "chapter": "Unforeseen Consequences"
+    },
+    {
+      "id": "hl1_037",
+      "time_sec": 1047,
+      "time_str": "17:27",
+      "end_sec": 1078,
+      "beat_ids": [
+        22,
+        34
+      ],
+      "label": "Find The Key/Valve/Card/Switch/Generator + Change of Movement Mechanics (swimming)",
+      "notes": "",
+      "chapter": "Unforeseen Consequences"
+    },
+    {
+      "id": "hl1_038",
+      "time_sec": 1078,
+      "time_str": "17:58",
+      "end_sec": 1129,
+      "beat_ids": [
+        12,
+        13
+      ],
+      "label": "Unique, One-Time Set Piece/Scripted Sequence + Defend The Area against headcrabs",
+      "notes": "",
+      "chapter": "Unforeseen Consequences"
+    },
+    {
+      "id": "hl1_039",
+      "time_sec": 1129,
+      "time_str": "18:49",
+      "end_sec": 1162,
+      "beat_ids": [
+        26,
+        5
+      ],
+      "label": "Suddenly, the bridge collapses!",
+      "notes": "",
+      "chapter": "Unforeseen Consequences"
+    },
+    {
+      "id": "hl1_040",
+      "time_sec": 1162,
+      "time_str": "19:22",
+      "end_sec": 1179,
+      "beat_ids": [
+        15
+      ],
+      "label": "New Enemy bullsquid",
+      "notes": "",
+      "chapter": "Unforeseen Consequences"
+    },
+    {
+      "id": "hl1_041",
+      "time_sec": 1179,
+      "time_str": "19:39",
+      "end_sec": 1225,
+      "beat_ids": [
+        23
+      ],
+      "label": "Platforming",
+      "notes": "",
+      "chapter": "Unforeseen Consequences"
+    },
+    {
+      "id": "hl1_042",
+      "time_sec": 1225,
+      "time_str": "20:25",
+      "end_sec": 1255,
+      "beat_ids": [
+        22
+      ],
+      "label": "turn off electricity",
+      "notes": "",
+      "chapter": "Office Complex"
+    },
+    {
+      "id": "hl1_043",
+      "time_sec": 1255,
+      "time_str": "20:55",
+      "end_sec": 1265,
+      "beat_ids": [
+        3
+      ],
+      "label": "move objects + break windows",
+      "notes": "",
+      "chapter": "Office Complex"
+    },
+    {
+      "id": "hl1_044",
+      "time_sec": 1265,
+      "time_str": "21:05",
+      "end_sec": 1275,
+      "beat_ids": [
+        23
+      ],
+      "label": "\"the floor is lava\" challenge",
+      "notes": "",
+      "chapter": "Office Complex"
+    },
+    {
+      "id": "hl1_045",
+      "time_sec": 1275,
+      "time_str": "21:15",
+      "end_sec": 1300,
+      "beat_ids": [
+        22
+      ],
+      "label": "you can turn the lights on and off",
+      "notes": "",
+      "chapter": "Office Complex"
+    },
+    {
+      "id": "hl1_046",
+      "time_sec": 1300,
+      "time_str": "21:40",
+      "end_sec": 1305,
+      "beat_ids": [
+        25
+      ],
+      "label": "sudden changes of route",
+      "notes": "",
+      "chapter": "Office Complex"
+    },
+    {
+      "id": "hl1_047",
+      "time_sec": 1305,
+      "time_str": "21:45",
+      "end_sec": 1315,
+      "beat_ids": [
+        26
+      ],
+      "label": "suddenly, headcrabs!",
+      "notes": "",
+      "chapter": "Office Complex"
+    },
+    {
+      "id": "hl1_048",
+      "time_sec": 1315,
+      "time_str": "21:55",
+      "end_sec": 1350,
+      "beat_ids": [
+        3
+      ],
+      "label": "move objects to get higher",
+      "notes": "",
+      "chapter": "Office Complex"
+    },
+    {
+      "id": "hl1_049",
+      "time_sec": 1350,
+      "time_str": "22:30",
+      "end_sec": 1365,
+      "beat_ids": [
+        2
+      ],
+      "label": "turrets",
+      "notes": "",
+      "chapter": "Office Complex"
+    },
+    {
+      "id": "hl1_050",
+      "time_sec": 1365,
+      "time_str": "22:45",
+      "end_sec": 1370,
+      "beat_ids": [
+        41
+      ],
+      "label": "NPC fights",
+      "notes": "",
+      "chapter": "Office Complex"
+    },
+    {
+      "id": "hl1_051",
+      "time_sec": 1370,
+      "time_str": "22:50",
+      "end_sec": 1380,
+      "beat_ids": [
+        2
+      ],
+      "label": "scripted sequences (several)",
+      "notes": "",
+      "chapter": "Office Complex"
+    },
+    {
+      "id": "hl1_052",
+      "time_sec": 1380,
+      "time_str": "23:00",
+      "end_sec": 1495,
+      "beat_ids": [
+        16
+      ],
+      "label": "vortigaunts + a great variety of other enemies: headcrabs, zombies, bullsquids, long tongue grabbies",
+      "notes": "",
+      "chapter": "Office Complex"
+    },
+    {
+      "id": "hl1_053",
+      "time_sec": 1495,
+      "time_str": "24:55",
+      "end_sec": 1505,
+      "beat_ids": [
+        2
+      ],
+      "label": "a great deal of destructibility",
+      "notes": "",
+      "chapter": "Office Complex"
+    },
+    {
+      "id": "hl1_054",
+      "time_sec": 1505,
+      "time_str": "25:05",
+      "end_sec": 1545,
+      "beat_ids": [
+        2
+      ],
+      "label": "interesting set of props and enemies that tell stories",
+      "notes": "",
+      "chapter": "Office Complex"
+    },
+    {
+      "id": "hl1_055",
+      "time_sec": 1545,
+      "time_str": "25:45",
+      "end_sec": 1677,
+      "beat_ids": [
+        23
+      ],
+      "label": "platforming and navigation challenge",
+      "notes": "",
+      "chapter": "Office Complex"
+    },
+    {
+      "id": "hl1_056",
+      "time_sec": 1677,
+      "time_str": "27:57",
+      "end_sec": 1710,
+      "beat_ids": [
+        51
+      ],
+      "label": "vents have their own set of enemies and goodies to find",
+      "notes": "",
+      "chapter": "Office Complex"
+    },
+    {
+      "id": "hl1_057",
+      "time_sec": 1710,
+      "time_str": "28:30",
+      "end_sec": 1760,
+      "beat_ids": [
+        12,
+        15
+      ],
+      "label": "new gun + another completely unique scripted sequence",
+      "notes": "",
+      "chapter": "Office Complex"
+    },
+    {
+      "id": "hl1_058",
+      "time_sec": 1760,
+      "time_str": "29:20",
+      "end_sec": 1765,
+      "beat_ids": [
+        12,
+        15,
+        1,
+        27,
+        46
+      ],
+      "label": "Unique, One-Time Set Piece/Scripted Sequence - a zombie is eating that guard + New Enemy/Weapon/Item/Character - tripmine + Tutorial - a scientists teaches us to avoid tripmines",
+      "notes": "",
+      "chapter": "We've Got Hostiles"
+    },
+    {
+      "id": "hl1_059",
+      "time_sec": 1765,
+      "time_str": "29:25",
+      "end_sec": 1795,
+      "beat_ids": [
+        15
+      ],
+      "label": "New Enemy - turret",
+      "notes": "",
+      "chapter": "We've Got Hostiles"
+    },
+    {
+      "id": "hl1_060",
+      "time_sec": 1795,
+      "time_str": "29:55",
+      "end_sec": 1830,
+      "beat_ids": [
+        6
+      ],
+      "label": "Combat",
+      "notes": "",
+      "chapter": "We've Got Hostiles"
+    },
+    {
+      "id": "hl1_061",
+      "time_sec": 1830,
+      "time_str": "30:30",
+      "end_sec": 1866,
+      "beat_ids": [
+        34
+      ],
+      "label": "Change of Movement Mechanics - slippery floors",
+      "notes": "",
+      "chapter": "We've Got Hostiles"
+    },
+    {
+      "id": "hl1_062",
+      "time_sec": 1866,
+      "time_str": "31:06",
+      "end_sec": 1890,
+      "beat_ids": [
+        15
+      ],
+      "label": "New Enemy - HECU marines",
+      "notes": "",
+      "chapter": "We've Got Hostiles"
+    },
+    {
+      "id": "hl1_063",
+      "time_sec": 1890,
+      "time_str": "31:30",
+      "end_sec": 1909,
+      "beat_ids": [
+        6
+      ],
+      "label": "Combat",
+      "notes": "",
+      "chapter": "We've Got Hostiles"
+    },
+    {
+      "id": "hl1_064",
+      "time_sec": 1909,
+      "time_str": "31:49",
+      "end_sec": 1921,
+      "beat_ids": [
+        15,
+        9
+      ],
+      "label": "New Enemy/Weapon/Item/Character - armor charger",
+      "notes": "",
+      "chapter": "We've Got Hostiles"
+    },
+    {
+      "id": "hl1_065",
+      "time_sec": 1921,
+      "time_str": "32:01",
+      "end_sec": 1954,
+      "beat_ids": [
+        15
+      ],
+      "label": "New Enemy - barnacle",
+      "notes": "",
+      "chapter": "We've Got Hostiles"
+    },
+    {
+      "id": "hl1_066",
+      "time_sec": 1954,
+      "time_str": "32:34",
+      "end_sec": 2054,
+      "beat_ids": [
+        6
+      ],
+      "label": "Combat",
+      "notes": "",
+      "chapter": "We've Got Hostiles"
+    },
+    {
+      "id": "hl1_067",
+      "time_sec": 2054,
+      "time_str": "34:14",
+      "end_sec": 2130,
+      "beat_ids": [
+        17,
+        6
+      ],
+      "label": "Change of Atmosphere/Pace/Assets - outside + Combat",
+      "notes": "",
+      "chapter": "We've Got Hostiles"
+    },
+    {
+      "id": "hl1_068",
+      "time_sec": 2130,
+      "time_str": "35:30",
+      "end_sec": 2185,
+      "beat_ids": [
+        23
+      ],
+      "label": "Platforming",
+      "notes": "",
+      "chapter": "We've Got Hostiles"
+    },
+    {
+      "id": "hl1_069",
+      "time_sec": 2185,
+      "time_str": "36:25",
+      "end_sec": 2220,
+      "beat_ids": [
+        34,
+        23
+      ],
+      "label": "Change of Movement Mechanics - lots of crawling",
+      "notes": "",
+      "chapter": "We've Got Hostiles"
+    },
+    {
+      "id": "hl1_070",
+      "time_sec": 2220,
+      "time_str": "37:00",
+      "end_sec": 2237,
+      "beat_ids": [
+        2,
+        7
+      ],
+      "label": "Story Time + the loop is now finished",
+      "notes": "",
+      "chapter": "We've Got Hostiles"
+    },
+    {
+      "id": "hl1_071",
+      "time_sec": 2237,
+      "time_str": "37:17",
+      "end_sec": 2257,
+      "beat_ids": [
+        3,
+        5
+      ],
+      "label": "Delay of Resolution - destroy that obstacle to move forward",
+      "notes": "",
+      "chapter": "Blast Pit"
+    },
+    {
+      "id": "hl1_072",
+      "time_sec": 2257,
+      "time_str": "37:37",
+      "end_sec": 2302,
+      "beat_ids": [
+        26,
+        15
+      ],
+      "label": "Suddenly, zombie!",
+      "notes": "",
+      "chapter": "Blast Pit"
+    },
+    {
+      "id": "hl1_073",
+      "time_sec": 2302,
+      "time_str": "38:22",
+      "end_sec": 2334,
+      "beat_ids": [
+        9
+      ],
+      "label": "New Mechanic - on a rail",
+      "notes": "",
+      "chapter": "Blast Pit"
+    },
+    {
+      "id": "hl1_074",
+      "time_sec": 2334,
+      "time_str": "38:54",
+      "end_sec": 2444,
+      "beat_ids": [
+        23
+      ],
+      "label": "Platforming/Traversal/The Floor is Lava",
+      "notes": "",
+      "chapter": "Blast Pit"
+    },
+    {
+      "id": "hl1_075",
+      "time_sec": 2444,
+      "time_str": "40:44",
+      "end_sec": 2472,
+      "beat_ids": [
+        17
+      ],
+      "label": "Change of Atmosphere/Pace/Assets - the blast pit",
+      "notes": "",
+      "chapter": "Blast Pit"
+    },
+    {
+      "id": "hl1_076",
+      "time_sec": 2472,
+      "time_str": "41:12",
+      "end_sec": 2502,
+      "beat_ids": [
+        26
+      ],
+      "label": "Suddenly, tentacles!",
+      "notes": "",
+      "chapter": "Blast Pit"
+    },
+    {
+      "id": "hl1_077",
+      "time_sec": 2502,
+      "time_str": "41:42",
+      "end_sec": 2620,
+      "beat_ids": [
+        9
+      ],
+      "label": "New Mechanic - throw grenades to bypass them",
+      "notes": "",
+      "chapter": "Blast Pit"
+    },
+    {
+      "id": "hl1_078",
+      "time_sec": 2620,
+      "time_str": "43:40",
+      "end_sec": 2659,
+      "beat_ids": [
+        47,
+        34,
+        22
+      ],
+      "label": "Tasks - activate the ventilator + Change of Movement Mechanics - flying",
+      "notes": "",
+      "chapter": "Blast Pit"
+    },
+    {
+      "id": "hl1_079",
+      "time_sec": 2659,
+      "time_str": "44:19",
+      "end_sec": 2674,
+      "beat_ids": [
+        47,
+        22
+      ],
+      "label": "Tasks - activate water",
+      "notes": "",
+      "chapter": "Blast Pit"
+    },
+    {
+      "id": "hl1_080",
+      "time_sec": 2674,
+      "time_str": "44:34",
+      "end_sec": 2690,
+      "beat_ids": [
+        15
+      ],
+      "label": "I missed the moment where Gordon got his shotgun and grenades",
+      "notes": "",
+      "chapter": "Blast Pit"
+    },
+    {
+      "id": "hl1_081",
+      "time_sec": 2690,
+      "time_str": "44:50",
+      "end_sec": 2825,
+      "beat_ids": [
+        31
+      ],
+      "label": "Backtracking",
+      "notes": "",
+      "chapter": "Blast Pit"
+    },
+    {
+      "id": "hl1_082",
+      "time_sec": 2825,
+      "time_str": "47:05",
+      "end_sec": 2881,
+      "beat_ids": [
+        47,
+        22
+      ],
+      "label": "Tasks - activate something else",
+      "notes": "",
+      "chapter": "Blast Pit"
+    },
+    {
+      "id": "hl1_083",
+      "time_sec": 2881,
+      "time_str": "48:01",
+      "end_sec": 2984,
+      "beat_ids": [
+        27
+      ],
+      "label": "Trap Room",
+      "notes": "",
+      "chapter": "Blast Pit"
+    },
+    {
+      "id": "hl1_084",
+      "time_sec": 2984,
+      "time_str": "49:44",
+      "end_sec": 3038,
+      "beat_ids": [
+        31,
+        35,
+        33
+      ],
+      "label": "Backtracking again + Filler",
+      "notes": "",
+      "chapter": "Blast Pit"
+    },
+    {
+      "id": "hl1_085",
+      "time_sec": 3038,
+      "time_str": "50:38",
+      "end_sec": 3110,
+      "beat_ids": [
+        4,
+        7
+      ],
+      "label": "The loop is finished + Cutscene/Non-Interactive Bit - the tentacles are gone",
+      "notes": "",
+      "chapter": "Blast Pit"
+    },
+    {
+      "id": "hl1_086",
+      "time_sec": 3110,
+      "time_str": "51:50",
+      "end_sec": 3141,
+      "beat_ids": [
+        34
+      ],
+      "label": "Change of Movement Mechanics - swimming",
+      "notes": "",
+      "chapter": "Blast Pit"
+    },
+    {
+      "id": "hl1_087",
+      "time_sec": 3141,
+      "time_str": "52:21",
+      "end_sec": 3163,
+      "beat_ids": [
+        22
+      ],
+      "label": "Find The Key/Valve/Card/Switch/Generator",
+      "notes": "",
+      "chapter": "Blast Pit"
+    },
+    {
+      "id": "hl1_088",
+      "time_sec": 3163,
+      "time_str": "52:43",
+      "end_sec": 3182,
+      "beat_ids": [
+        25
+      ],
+      "label": "Sudden Change of Route",
+      "notes": "",
+      "chapter": "Blast Pit"
+    },
+    {
+      "id": "hl1_089",
+      "time_sec": 3182,
+      "time_str": "53:02",
+      "end_sec": 3203,
+      "beat_ids": [
+        15
+      ],
+      "label": "New Enemy - Gargantua",
+      "notes": "",
+      "chapter": "Power Up"
+    },
+    {
+      "id": "hl1_090",
+      "time_sec": 3203,
+      "time_str": "53:23",
+      "end_sec": 3204,
+      "beat_ids": [
+        6
+      ],
+      "label": "Combat",
+      "notes": "",
+      "chapter": "Power Up"
+    },
+    {
+      "id": "hl1_091",
+      "time_sec": 3204,
+      "time_str": "53:24",
+      "end_sec": 3213,
+      "beat_ids": [
+        6
+      ],
+      "label": "Combat",
+      "notes": "",
+      "chapter": "Power Up"
+    },
+    {
+      "id": "hl1_092",
+      "time_sec": 3213,
+      "time_str": "53:33",
+      "end_sec": 3230,
+      "beat_ids": [
+        26
+      ],
+      "label": "Suddenly, the room collapses!",
+      "notes": "",
+      "chapter": "Power Up"
+    },
+    {
+      "id": "hl1_093",
+      "time_sec": 3230,
+      "time_str": "53:50",
+      "end_sec": 3286,
+      "beat_ids": [
+        3
+      ],
+      "label": "Delay of Resolution",
+      "notes": "",
+      "chapter": "Power Up"
+    },
+    {
+      "id": "hl1_094",
+      "time_sec": 3286,
+      "time_str": "54:46",
+      "end_sec": 3348,
+      "beat_ids": [
+        22
+      ],
+      "label": "Find The Key/Valve",
+      "notes": "",
+      "chapter": "Power Up"
+    },
+    {
+      "id": "hl1_095",
+      "time_sec": 3348,
+      "time_str": "55:48",
+      "end_sec": 3450,
+      "beat_ids": [
+        6
+      ],
+      "label": "Combat",
+      "notes": "",
+      "chapter": "Power Up"
+    },
+    {
+      "id": "hl1_096",
+      "time_sec": 3450,
+      "time_str": "57:30",
+      "end_sec": 3480,
+      "beat_ids": [
+        17,
+        22
+      ],
+      "label": "Change of Atmosphere/Pace/Assets - some generator room",
+      "notes": "",
+      "chapter": "Power Up"
+    },
+    {
+      "id": "hl1_097",
+      "time_sec": 3480,
+      "time_str": "58:00",
+      "end_sec": 3522,
+      "beat_ids": [
+        47,
+        22
+      ],
+      "label": "Tasks - activate the generator",
+      "notes": "",
+      "chapter": "Power Up"
+    },
+    {
+      "id": "hl1_098",
+      "time_sec": 3522,
+      "time_str": "58:42",
+      "end_sec": 3600,
+      "beat_ids": [
+        31
+      ],
+      "label": "Backtracking",
+      "notes": "",
+      "chapter": "Power Up"
+    },
+    {
+      "id": "hl1_099",
+      "time_sec": 3600,
+      "time_str": "1:00:00",
+      "end_sec": 3629,
+      "beat_ids": [
+        39
+      ],
+      "label": "Traps/Environment as an Advantage.",
+      "notes": "",
+      "chapter": "Power Up"
+    },
+    {
+      "id": "hl1_100",
+      "time_sec": 3629,
+      "time_str": "1:00:29",
+      "end_sec": 3674,
+      "beat_ids": [
+        34,
+        3,
+        22
+      ],
+      "label": "Change of Movement Mechanics (monorail) + Delay of Resolution (press a button)",
+      "notes": "",
+      "chapter": "Power Up"
+    },
+    {
+      "id": "hl1_101",
+      "time_sec": 3674,
+      "time_str": "1:01:14",
+      "end_sec": 3770,
+      "beat_ids": [
+        2
+      ],
+      "label": "Story Time",
+      "notes": "",
+      "chapter": "On A Rail"
+    },
+    {
+      "id": "hl1_102",
+      "time_sec": 3770,
+      "time_str": "1:02:50",
+      "end_sec": 3815,
+      "beat_ids": [
+        3
+      ],
+      "label": "Delay of Resolution",
+      "notes": "",
+      "chapter": "On A Rail"
+    },
+    {
+      "id": "hl1_103",
+      "time_sec": 3815,
+      "time_str": "1:03:35",
+      "end_sec": 3832,
+      "beat_ids": [
+        10,
+        6
+      ],
+      "label": "Old Mechanic - New Context/Alternative use of old mechanics - shoot an arrow to change path",
+      "notes": "",
+      "chapter": "On A Rail"
+    },
+    {
+      "id": "hl1_104",
+      "time_sec": 3832,
+      "time_str": "1:03:52",
+      "end_sec": 3921,
+      "beat_ids": [
+        6
+      ],
+      "label": "Combat",
+      "notes": "",
+      "chapter": "On A Rail"
+    },
+    {
+      "id": "hl1_105",
+      "time_sec": 3921,
+      "time_str": "1:05:21",
+      "end_sec": 4032,
+      "beat_ids": [
+        41,
+        6
+      ],
+      "label": "NPCs Fight Each Other.",
+      "notes": "",
+      "chapter": "On A Rail"
+    },
+    {
+      "id": "hl1_106",
+      "time_sec": 4032,
+      "time_str": "1:07:12",
+      "end_sec": 4075,
+      "beat_ids": [
+        5
+      ],
+      "label": "Move Forward",
+      "notes": "",
+      "chapter": "On A Rail"
+    },
+    {
+      "id": "hl1_107",
+      "time_sec": 4075,
+      "time_str": "1:07:55",
+      "end_sec": 4089,
+      "beat_ids": [
+        41,
+        6
+      ],
+      "label": "NPCs Fight Each Other.",
+      "notes": "",
+      "chapter": "On A Rail"
+    },
+    {
+      "id": "hl1_108",
+      "time_sec": 4089,
+      "time_str": "1:08:09",
+      "end_sec": 4109,
+      "beat_ids": [
+        26
+      ],
+      "label": "Suddenly, headcrabs!",
+      "notes": "",
+      "chapter": "On A Rail"
+    },
+    {
+      "id": "hl1_109",
+      "time_sec": 4109,
+      "time_str": "1:08:29",
+      "end_sec": 4165,
+      "beat_ids": [
+        15
+      ],
+      "label": "New Enemy - bunker",
+      "notes": "",
+      "chapter": "On A Rail"
+    },
+    {
+      "id": "hl1_110",
+      "time_sec": 4165,
+      "time_str": "1:09:25",
+      "end_sec": 4220,
+      "beat_ids": [
+        15
+      ],
+      "label": "New Enemy - rockets",
+      "notes": "",
+      "chapter": "On A Rail"
+    },
+    {
+      "id": "hl1_111",
+      "time_sec": 4220,
+      "time_str": "1:10:20",
+      "end_sec": 4308,
+      "beat_ids": [
+        22
+      ],
+      "label": "Find The Key/Valve",
+      "notes": "",
+      "chapter": "On A Rail"
+    },
+    {
+      "id": "hl1_112",
+      "time_sec": 4308,
+      "time_str": "1:11:48",
+      "end_sec": 4460,
+      "beat_ids": [
+        28
+      ],
+      "label": "Difficulty Progression/Advanced Challenge",
+      "notes": "",
+      "chapter": "On A Rail"
+    },
+    {
+      "id": "hl1_113",
+      "time_sec": 4460,
+      "time_str": "1:14:20",
+      "end_sec": 4640,
+      "beat_ids": [
+        3,
+        6
+      ],
+      "label": "Delay of Resolution - avoid electricity and shoot the arrow",
+      "notes": "",
+      "chapter": "On A Rail"
+    },
+    {
+      "id": "hl1_114",
+      "time_sec": 4640,
+      "time_str": "1:17:20",
+      "end_sec": 4696,
+      "beat_ids": [
+        6
+      ],
+      "label": "Combat",
+      "notes": "",
+      "chapter": "On A Rail"
+    },
+    {
+      "id": "hl1_115",
+      "time_sec": 4696,
+      "time_str": "1:18:16",
+      "end_sec": 4816,
+      "beat_ids": [
+        47,
+        6
+      ],
+      "label": "Tasks - shoot the rocket",
+      "notes": "",
+      "chapter": "On A Rail"
+    },
+    {
+      "id": "hl1_116",
+      "time_sec": 4816,
+      "time_str": "1:20:16",
+      "end_sec": 4821,
+      "beat_ids": [
+        12
+      ],
+      "label": "Unique, One-Time Set Piece/Scripted Sequence",
+      "notes": "",
+      "chapter": "Apprehension"
+    },
+    {
+      "id": "hl1_117",
+      "time_sec": 4821,
+      "time_str": "1:20:21",
+      "end_sec": 4840,
+      "beat_ids": [
+        34
+      ],
+      "label": "Movement Mechanics (swimming)",
+      "notes": "",
+      "chapter": "Apprehension"
+    },
+    {
+      "id": "hl1_118",
+      "time_sec": 4840,
+      "time_str": "1:20:40",
+      "end_sec": 4882,
+      "beat_ids": [
+        8
+      ],
+      "label": "Puzzle",
+      "notes": "",
+      "chapter": "Apprehension"
+    },
+    {
+      "id": "hl1_119",
+      "time_sec": 4882,
+      "time_str": "1:21:22",
+      "end_sec": 4930,
+      "beat_ids": [
+        32
+      ],
+      "label": "Glimpse of Future Events/Locations/Characters/Enemies/Etc",
+      "notes": "",
+      "chapter": "Apprehension"
+    },
+    {
+      "id": "hl1_120",
+      "time_sec": 4930,
+      "time_str": "1:22:10",
+      "end_sec": 4978,
+      "beat_ids": [
+        15
+      ],
+      "label": "New Enemy/Weapon",
+      "notes": "",
+      "chapter": "Apprehension"
+    },
+    {
+      "id": "hl1_121",
+      "time_sec": 4978,
+      "time_str": "1:22:58",
+      "end_sec": 5013,
+      "beat_ids": [
+        34
+      ],
+      "label": "Change of Movement Mechanics",
+      "notes": "",
+      "chapter": "Apprehension"
+    },
+    {
+      "id": "hl1_122",
+      "time_sec": 5013,
+      "time_str": "1:23:33",
+      "end_sec": 5053,
+      "beat_ids": [
+        23
+      ],
+      "label": "Platforming",
+      "notes": "",
+      "chapter": "Apprehension"
+    },
+    {
+      "id": "hl1_123",
+      "time_sec": 5053,
+      "time_str": "1:24:13",
+      "end_sec": 5076,
+      "beat_ids": [
+        6
+      ],
+      "label": "Combat",
+      "notes": "",
+      "chapter": "Apprehension"
+    },
+    {
+      "id": "hl1_124",
+      "time_sec": 5076,
+      "time_str": "1:24:36",
+      "end_sec": 5133,
+      "beat_ids": [
+        2
+      ],
+      "label": "Banter/Lore dump",
+      "notes": "",
+      "chapter": "Apprehension"
+    },
+    {
+      "id": "hl1_125",
+      "time_sec": 5133,
+      "time_str": "1:25:33",
+      "end_sec": 5163,
+      "beat_ids": [
+        6
+      ],
+      "label": "Combat",
+      "notes": "",
+      "chapter": "Apprehension"
+    },
+    {
+      "id": "hl1_126",
+      "time_sec": 5163,
+      "time_str": "1:26:03",
+      "end_sec": 5203,
+      "beat_ids": [
+        15
+      ],
+      "label": "New Enemy/Weapon - assassins",
+      "notes": "",
+      "chapter": "Apprehension"
+    },
+    {
+      "id": "hl1_127",
+      "time_sec": 5203,
+      "time_str": "1:26:43",
+      "end_sec": 5240,
+      "beat_ids": [
+        22
+      ],
+      "label": "Find The Key/Valve",
+      "notes": "",
+      "chapter": "Apprehension"
+    },
+    {
+      "id": "hl1_128",
+      "time_sec": 5240,
+      "time_str": "1:27:20",
+      "end_sec": 5254,
+      "beat_ids": [
+        4
+      ],
+      "label": "Cutscene/Non-Interactive Bit",
+      "notes": "",
+      "chapter": "Apprehension"
+    },
+    {
+      "id": "hl1_129",
+      "time_sec": 5254,
+      "time_str": "1:27:34",
+      "end_sec": 5305,
+      "beat_ids": [
+        27,
+        11
+      ],
+      "label": "Trap Room + Take WEAPONS Away From The Player.",
+      "notes": "",
+      "chapter": "Apprehension"
+    },
+    {
+      "id": "hl1_130",
+      "time_sec": 5305,
+      "time_str": "1:28:25",
+      "end_sec": 5337,
+      "beat_ids": [
+        22
+      ],
+      "label": "Find The Key/Valve",
+      "notes": "",
+      "chapter": "Residue Processing"
+    },
+    {
+      "id": "hl1_131",
+      "time_sec": 5337,
+      "time_str": "1:28:57",
+      "end_sec": 5402,
+      "beat_ids": [
+        41,
+        6
+      ],
+      "label": "NPCs Fight Each Other.",
+      "notes": "",
+      "chapter": "Residue Processing"
+    },
+    {
+      "id": "hl1_132",
+      "time_sec": 5402,
+      "time_str": "1:30:02",
+      "end_sec": 5450,
+      "beat_ids": [
+        23
+      ],
+      "label": "Platforming/Traversal/The Floor is Lava",
+      "notes": "",
+      "chapter": "Residue Processing"
+    },
+    {
+      "id": "hl1_133",
+      "time_sec": 5450,
+      "time_str": "1:30:50",
+      "end_sec": 5493,
+      "beat_ids": [
+        28
+      ],
+      "label": "Difficulty Progression/Advanced Challenge",
+      "notes": "",
+      "chapter": "Residue Processing"
+    },
+    {
+      "id": "hl1_134",
+      "time_sec": 5493,
+      "time_str": "1:31:33",
+      "end_sec": 5550,
+      "beat_ids": [
+        34
+      ],
+      "label": "Movement Mechanics (swimming)",
+      "notes": "",
+      "chapter": "Residue Processing"
+    },
+    {
+      "id": "hl1_135",
+      "time_sec": 5550,
+      "time_str": "1:32:30",
+      "end_sec": 5570,
+      "beat_ids": [
+        22
+      ],
+      "label": "Find The Key/Valve/Card/Switch/Generator",
+      "notes": "",
+      "chapter": "Residue Processing"
+    },
+    {
+      "id": "hl1_136",
+      "time_sec": 5570,
+      "time_str": "1:32:50",
+      "end_sec": 5590,
+      "beat_ids": [
+        3
+      ],
+      "label": "Delay of Resolution",
+      "notes": "",
+      "chapter": "Residue Processing"
+    },
+    {
+      "id": "hl1_137",
+      "time_sec": 5590,
+      "time_str": "1:33:10",
+      "end_sec": 5616,
+      "beat_ids": [
+        27
+      ],
+      "label": "Trap Room",
+      "notes": "",
+      "chapter": "Residue Processing"
+    },
+    {
+      "id": "hl1_138",
+      "time_sec": 5616,
+      "time_str": "1:33:36",
+      "end_sec": 5682,
+      "beat_ids": [
+        23
+      ],
+      "label": "Platforming/Traversal/The Floor is Lava",
+      "notes": "",
+      "chapter": "Residue Processing"
+    },
+    {
+      "id": "hl1_139",
+      "time_sec": 5682,
+      "time_str": "1:34:42",
+      "end_sec": 5705,
+      "beat_ids": [
+        6
+      ],
+      "label": "Combat",
+      "notes": "",
+      "chapter": "Questionable Ethics"
+    },
+    {
+      "id": "hl1_140",
+      "time_sec": 5705,
+      "time_str": "1:35:05",
+      "end_sec": 5750,
+      "beat_ids": [
+        17,
+        15
+      ],
+      "label": "Change of Atmosphere/Pace/Assets + New Enemy",
+      "notes": "",
+      "chapter": "Questionable Ethics"
+    },
+    {
+      "id": "hl1_141",
+      "time_sec": 5750,
+      "time_str": "1:35:50",
+      "end_sec": 5778,
+      "beat_ids": [
+        6,
+        7
+      ],
+      "label": "Combat + Loop/Spiral/Hub Chapter",
+      "notes": "",
+      "chapter": "Questionable Ethics"
+    },
+    {
+      "id": "hl1_142",
+      "time_sec": 5778,
+      "time_str": "1:36:18",
+      "end_sec": 5883,
+      "beat_ids": [
+        12
+      ],
+      "label": "Unique, One-Time Set Piece/Scripted Sequence - incinerator",
+      "notes": "",
+      "chapter": "Questionable Ethics"
+    },
+    {
+      "id": "hl1_143",
+      "time_sec": 5883,
+      "time_str": "1:38:03",
+      "end_sec": 5891,
+      "beat_ids": [
+        41,
+        6
+      ],
+      "label": "NPCs Fight Each Other.",
+      "notes": "",
+      "chapter": "Questionable Ethics"
+    },
+    {
+      "id": "hl1_144",
+      "time_sec": 5891,
+      "time_str": "1:38:11",
+      "end_sec": 5972,
+      "beat_ids": [
+        47,
+        22
+      ],
+      "label": "Tasks - activate some laser",
+      "notes": "",
+      "chapter": "Questionable Ethics"
+    },
+    {
+      "id": "hl1_145",
+      "time_sec": 5972,
+      "time_str": "1:39:32",
+      "end_sec": 6013,
+      "beat_ids": [
+        22
+      ],
+      "label": "Find The Key/Valve/Card/Switch/Generator",
+      "notes": "",
+      "chapter": "Questionable Ethics"
+    },
+    {
+      "id": "hl1_146",
+      "time_sec": 6013,
+      "time_str": "1:40:13",
+      "end_sec": 6064,
+      "beat_ids": [
+        12
+      ],
+      "label": "Unique, One-Time Set Piece/Scripted Sequence - surgical whatever",
+      "notes": "",
+      "chapter": "Questionable Ethics"
+    },
+    {
+      "id": "hl1_147",
+      "time_sec": 6064,
+      "time_str": "1:41:04",
+      "end_sec": 6108,
+      "beat_ids": [
+        46
+      ],
+      "label": "Ally NPC",
+      "notes": "",
+      "chapter": "Questionable Ethics"
+    },
+    {
+      "id": "hl1_148",
+      "time_sec": 6108,
+      "time_str": "1:41:48",
+      "end_sec": 6180,
+      "beat_ids": [
+        2,
+        7
+      ],
+      "label": "The loop is complete + Banter/Lore dump",
+      "notes": "",
+      "chapter": "Questionable Ethics"
+    },
+    {
+      "id": "hl1_149",
+      "time_sec": 6180,
+      "time_str": "1:43:00",
+      "end_sec": 6203,
+      "beat_ids": [
+        6
+      ],
+      "label": "Combat",
+      "notes": "",
+      "chapter": "Surface Tension"
+    },
+    {
+      "id": "hl1_150",
+      "time_sec": 6203,
+      "time_str": "1:43:23",
+      "end_sec": 6222,
+      "beat_ids": [
+        15
+      ],
+      "label": "New Enemy",
+      "notes": "",
+      "chapter": "Surface Tension"
+    },
+    {
+      "id": "hl1_151",
+      "time_sec": 6222,
+      "time_str": "1:43:42",
+      "end_sec": 6264,
+      "beat_ids": [
+        22
+      ],
+      "label": "Find The Key/Valve/Card/Switch/Generator",
+      "notes": "",
+      "chapter": "Surface Tension"
+    },
+    {
+      "id": "hl1_152",
+      "time_sec": 6264,
+      "time_str": "1:44:24",
+      "end_sec": 6270,
+      "beat_ids": [
+        33,
+        15
+      ],
+      "label": "Callback - the fish is back",
+      "notes": "",
+      "chapter": "Surface Tension"
+    },
+    {
+      "id": "hl1_153",
+      "time_sec": 6270,
+      "time_str": "1:44:30",
+      "end_sec": 6378,
+      "beat_ids": [
+        22
+      ],
+      "label": "Find The Key/Valve",
+      "notes": "",
+      "chapter": "Surface Tension"
+    },
+    {
+      "id": "hl1_154",
+      "time_sec": 6378,
+      "time_str": "1:46:18",
+      "end_sec": 6403,
+      "beat_ids": [
+        27
+      ],
+      "label": "Trap Room. Minefield qualifies. Why not?",
+      "notes": "",
+      "chapter": "Surface Tension"
+    },
+    {
+      "id": "hl1_155",
+      "time_sec": 6403,
+      "time_str": "1:46:43",
+      "end_sec": 6501,
+      "beat_ids": [
+        22
+      ],
+      "label": "Find The Key/Valve/Card/Switch/Generator",
+      "notes": "",
+      "chapter": "Surface Tension"
+    },
+    {
+      "id": "hl1_156",
+      "time_sec": 6501,
+      "time_str": "1:48:21",
+      "end_sec": 6593,
+      "beat_ids": [
+        23
+      ],
+      "label": "Platforming/Traversal/The Floor is Lava",
+      "notes": "",
+      "chapter": "Surface Tension"
+    },
+    {
+      "id": "hl1_157",
+      "time_sec": 6593,
+      "time_str": "1:49:53",
+      "end_sec": 6640,
+      "beat_ids": [
+        15
+      ],
+      "label": "New Enemy/Weapon/ - RPG",
+      "notes": "",
+      "chapter": "Surface Tension"
+    },
+    {
+      "id": "hl1_158",
+      "time_sec": 6640,
+      "time_str": "1:50:40",
+      "end_sec": 6667,
+      "beat_ids": [
+        26,
+        15
+      ],
+      "label": "Suddenly, headcrab!",
+      "notes": "",
+      "chapter": "Surface Tension"
+    },
+    {
+      "id": "hl1_159",
+      "time_sec": 6667,
+      "time_str": "1:51:07",
+      "end_sec": 6695,
+      "beat_ids": [
+        20,
+        6
+      ],
+      "label": "Big Battle",
+      "notes": "",
+      "chapter": "Surface Tension"
+    },
+    {
+      "id": "hl1_160",
+      "time_sec": 6695,
+      "time_str": "1:51:35",
+      "end_sec": 6900,
+      "beat_ids": [
+        15
+      ],
+      "label": "New Enemy - tank",
+      "notes": "",
+      "chapter": "Surface Tension"
+    },
+    {
+      "id": "hl1_161",
+      "time_sec": 6900,
+      "time_str": "1:55:00",
+      "end_sec": 7029,
+      "beat_ids": [
+        15,
+        14
+      ],
+      "label": "New Enemy - sniper",
+      "notes": "",
+      "chapter": "Surface Tension"
+    },
+    {
+      "id": "hl1_162",
+      "time_sec": 7029,
+      "time_str": "1:57:09",
+      "end_sec": 7074,
+      "beat_ids": [
+        27
+      ],
+      "label": "Trap Room",
+      "notes": "",
+      "chapter": "Surface Tension"
+    },
+    {
+      "id": "hl1_163",
+      "time_sec": 7074,
+      "time_str": "1:57:54",
+      "end_sec": 7107,
+      "beat_ids": [
+        22
+      ],
+      "label": "Find The Key/Valve/Card/Switch/Generator",
+      "notes": "",
+      "chapter": "Surface Tension"
+    },
+    {
+      "id": "hl1_164",
+      "time_sec": 7107,
+      "time_str": "1:58:27",
+      "end_sec": 7200,
+      "beat_ids": [
+        15
+      ],
+      "label": "New Enemy/Weapon/ - fly launcher",
+      "notes": "",
+      "chapter": "Surface Tension"
+    },
+    {
+      "id": "hl1_165",
+      "time_sec": 7200,
+      "time_str": "2:00:00",
+      "end_sec": 7220,
+      "beat_ids": [
+        6
+      ],
+      "label": "Combat",
+      "notes": "",
+      "chapter": "Surface Tension"
+    },
+    {
+      "id": "hl1_166",
+      "time_sec": 7220,
+      "time_str": "2:00:20",
+      "end_sec": 7340,
+      "beat_ids": [
+        46
+      ],
+      "label": "Ally NPC",
+      "notes": "",
+      "chapter": "Surface Tension"
+    },
+    {
+      "id": "hl1_167",
+      "time_sec": 7340,
+      "time_str": "2:02:20",
+      "end_sec": 7398,
+      "beat_ids": [
+        6,
+        12
+      ],
+      "label": "Combat + Unique, One-Time Set Piece/Scripted Sequence",
+      "notes": "",
+      "chapter": "Surface Tension"
+    },
+    {
+      "id": "hl1_168",
+      "time_sec": 7398,
+      "time_str": "2:03:18",
+      "end_sec": 7431,
+      "beat_ids": [
+        10,
+        15
+      ],
+      "label": "- Old Mechanic - New Context/Alternative use of old mechanics - use a turret to open doors",
+      "notes": "",
+      "chapter": "Surface Tension"
+    },
+    {
+      "id": "hl1_169",
+      "time_sec": 7431,
+      "time_str": "2:03:51",
+      "end_sec": 7463,
+      "beat_ids": [
+        14,
+        15
+      ],
+      "label": "Turret/Sniper Section",
+      "notes": "",
+      "chapter": "Surface Tension"
+    },
+    {
+      "id": "hl1_170",
+      "time_sec": 7463,
+      "time_str": "2:04:23",
+      "end_sec": 7510,
+      "beat_ids": [
+        9
+      ],
+      "label": "New Mechanic/Ability - jumping pads",
+      "notes": "",
+      "chapter": "Surface Tension"
+    },
+    {
+      "id": "hl1_171",
+      "time_sec": 7510,
+      "time_str": "2:05:10",
+      "end_sec": 7526,
+      "beat_ids": [
+        15
+      ],
+      "label": "New Enemy/Weapon/ - snarks",
+      "notes": "",
+      "chapter": "Surface Tension"
+    },
+    {
+      "id": "hl1_172",
+      "time_sec": 7526,
+      "time_str": "2:05:26",
+      "end_sec": 7564,
+      "beat_ids": [
+        12
+      ],
+      "label": "Unique, One-Time Set Piece/Scripted Sequence",
+      "notes": "",
+      "chapter": "Surface Tension"
+    },
+    {
+      "id": "hl1_173",
+      "time_sec": 7564,
+      "time_str": "2:06:04",
+      "end_sec": 7601,
+      "beat_ids": [
+        3
+      ],
+      "label": "Delay of Resolution",
+      "notes": "",
+      "chapter": "Surface Tension"
+    },
+    {
+      "id": "hl1_174",
+      "time_sec": 7601,
+      "time_str": "2:06:41",
+      "end_sec": 7681,
+      "beat_ids": [
+        41,
+        6
+      ],
+      "label": "NPCs Fight Each Other.",
+      "notes": "",
+      "chapter": "Surface Tension"
+    },
+    {
+      "id": "hl1_175",
+      "time_sec": 7681,
+      "time_str": "2:08:01",
+      "end_sec": 7771,
+      "beat_ids": [
+        12
+      ],
+      "label": "Unique, One-Time Set Piece/Scripted Sequence",
+      "notes": "",
+      "chapter": "Surface Tension"
+    },
+    {
+      "id": "hl1_176",
+      "time_sec": 7771,
+      "time_str": "2:09:31",
+      "end_sec": 7831,
+      "beat_ids": [
+        46
+      ],
+      "label": "Ally NPC",
+      "notes": "",
+      "chapter": "Surface Tension"
+    },
+    {
+      "id": "hl1_177",
+      "time_sec": 7831,
+      "time_str": "2:10:31",
+      "end_sec": 7853,
+      "beat_ids": [
+        5,
+        15
+      ],
+      "label": "Move Forward/Trail/Run Away from Gargantua",
+      "notes": "",
+      "chapter": "Surface Tension"
+    },
+    {
+      "id": "hl1_178",
+      "time_sec": 7853,
+      "time_str": "2:10:53",
+      "end_sec": 8005,
+      "beat_ids": [
+        12,
+        36
+      ],
+      "label": "Unique, One-Time Set Piece + Minigames and QTEs",
+      "notes": "",
+      "chapter": "Surface Tension"
+    },
+    {
+      "id": "hl1_179",
+      "time_sec": 8005,
+      "time_str": "2:13:25",
+      "end_sec": 8059,
+      "beat_ids": [
+        27
+      ],
+      "label": "Trap Room",
+      "notes": "",
+      "chapter": "Forget About Freeman"
+    },
+    {
+      "id": "hl1_180",
+      "time_sec": 8059,
+      "time_str": "2:14:19",
+      "end_sec": 8100,
+      "beat_ids": [
+        22
+      ],
+      "label": "Find The Key/Valve/",
+      "notes": "",
+      "chapter": "Forget About Freeman"
+    },
+    {
+      "id": "hl1_181",
+      "time_sec": 8100,
+      "time_str": "2:15:00",
+      "end_sec": 8154,
+      "beat_ids": [
+        34
+      ],
+      "label": "Change of Movement Mechanics (swimming)",
+      "notes": "",
+      "chapter": "Forget About Freeman"
+    },
+    {
+      "id": "hl1_182",
+      "time_sec": 8154,
+      "time_str": "2:15:54",
+      "end_sec": 8250,
+      "beat_ids": [
+        6
+      ],
+      "label": "Combat",
+      "notes": "",
+      "chapter": "Forget About Freeman"
+    },
+    {
+      "id": "hl1_183",
+      "time_sec": 8250,
+      "time_str": "2:17:30",
+      "end_sec": 8372,
+      "beat_ids": [
+        41,
+        6
+      ],
+      "label": "NPCs Fight Each Other.",
+      "notes": "",
+      "chapter": "Forget About Freeman"
+    },
+    {
+      "id": "hl1_184",
+      "time_sec": 8372,
+      "time_str": "2:19:32",
+      "end_sec": 8441,
+      "beat_ids": [
+        33,
+        34
+      ],
+      "label": "Callback the Akira elevator is back",
+      "notes": "",
+      "chapter": "Lambda Core"
+    },
+    {
+      "id": "hl1_185",
+      "time_sec": 8441,
+      "time_str": "2:20:41",
+      "end_sec": 8595,
+      "beat_ids": [
+        33
+      ],
+      "label": "Callback the assassins are back",
+      "notes": "",
+      "chapter": "Lambda Core"
+    },
+    {
+      "id": "hl1_186",
+      "time_sec": 8595,
+      "time_str": "2:23:15",
+      "end_sec": 8610,
+      "beat_ids": [
+        28
+      ],
+      "label": "Difficulty Progression/Advanced Challenge",
+      "notes": "",
+      "chapter": "Lambda Core"
+    },
+    {
+      "id": "hl1_187",
+      "time_sec": 8610,
+      "time_str": "2:23:30",
+      "end_sec": 8670,
+      "beat_ids": [
+        2
+      ],
+      "label": "Banter/Lore dump",
+      "notes": "",
+      "chapter": "Lambda Core"
+    },
+    {
+      "id": "hl1_188",
+      "time_sec": 8670,
+      "time_str": "2:24:30",
+      "end_sec": 8760,
+      "beat_ids": [
+        15
+      ],
+      "label": "New Enemy/Weapon",
+      "notes": "",
+      "chapter": "Lambda Core"
+    },
+    {
+      "id": "hl1_189",
+      "time_sec": 8760,
+      "time_str": "2:26:00",
+      "end_sec": 8880,
+      "beat_ids": [
+        6
+      ],
+      "label": "Combat",
+      "notes": "",
+      "chapter": "Lambda Core"
+    },
+    {
+      "id": "hl1_190",
+      "time_sec": 8880,
+      "time_str": "2:28:00",
+      "end_sec": 8994,
+      "beat_ids": [
+        22
+      ],
+      "label": "Find The Key/Valve/",
+      "notes": "",
+      "chapter": "Lambda Core"
+    },
+    {
+      "id": "hl1_191",
+      "time_sec": 8994,
+      "time_str": "2:29:54",
+      "end_sec": 9000,
+      "beat_ids": [
+        34
+      ],
+      "label": "Change of Movement Mechanics (swimming)",
+      "notes": "",
+      "chapter": "Lambda Core"
+    },
+    {
+      "id": "hl1_192",
+      "time_sec": 9000,
+      "time_str": "2:30:00",
+      "end_sec": 9031,
+      "beat_ids": [
+        22
+      ],
+      "label": "Find The Key/Valve/",
+      "notes": "",
+      "chapter": "Lambda Core"
+    },
+    {
+      "id": "hl1_193",
+      "time_sec": 9031,
+      "time_str": "2:30:31",
+      "end_sec": 9135,
+      "beat_ids": [
+        27
+      ],
+      "label": "Trap Room",
+      "notes": "",
+      "chapter": "Lambda Core"
+    },
+    {
+      "id": "hl1_194",
+      "time_sec": 9135,
+      "time_str": "2:32:15",
+      "end_sec": 9180,
+      "beat_ids": [
+        9
+      ],
+      "label": "New Mechanic/Ability - teleportation",
+      "notes": "",
+      "chapter": "Lambda Core"
+    },
+    {
+      "id": "hl1_195",
+      "time_sec": 9180,
+      "time_str": "2:33:00",
+      "end_sec": 9236,
+      "beat_ids": [
+        23
+      ],
+      "label": "Platforming",
+      "notes": "",
+      "chapter": "Lambda Core"
+    },
+    {
+      "id": "hl1_196",
+      "time_sec": 9236,
+      "time_str": "2:33:56",
+      "end_sec": 9316,
+      "beat_ids": [
+        2
+      ],
+      "label": "Story Time/Banter/Lore dump",
+      "notes": "",
+      "chapter": "Lambda Core"
+    },
+    {
+      "id": "hl1_197",
+      "time_sec": 9316,
+      "time_str": "2:35:16",
+      "end_sec": 9397,
+      "beat_ids": [
+        9,
+        23
+      ],
+      "label": "New Mechanic/Ability - double jump",
+      "notes": "",
+      "chapter": "Lambda Core"
+    },
+    {
+      "id": "hl1_198",
+      "time_sec": 9397,
+      "time_str": "2:36:37",
+      "end_sec": 9457,
+      "beat_ids": [
+        15
+      ],
+      "label": "New Enemy - controller",
+      "notes": "",
+      "chapter": "Lambda Core"
+    },
+    {
+      "id": "hl1_199",
+      "time_sec": 9457,
+      "time_str": "2:37:37",
+      "end_sec": 9540,
+      "beat_ids": [
+        23,
+        17
+      ],
+      "label": "Platforming + Change of Atmosphere/Pace/Assets",
+      "notes": "",
+      "chapter": "Xen"
+    },
+    {
+      "id": "hl1_200",
+      "time_sec": 9540,
+      "time_str": "2:39:00",
+      "end_sec": 9580,
+      "beat_ids": [
+        15
+      ],
+      "label": "New Enemy",
+      "notes": "",
+      "chapter": "Xen"
+    },
+    {
+      "id": "hl1_201",
+      "time_sec": 9580,
+      "time_str": "2:39:40",
+      "end_sec": 9737,
+      "beat_ids": [
+        47,
+        22
+      ],
+      "label": "Tasks - activate the teleporter",
+      "notes": "",
+      "chapter": "Xen"
+    },
+    {
+      "id": "hl1_202",
+      "time_sec": 9737,
+      "time_str": "2:42:17",
+      "end_sec": 9893,
+      "beat_ids": [
+        21,
+        6
+      ],
+      "label": "Boss Battle",
+      "notes": "",
+      "chapter": "Gonarch's Lair"
+    },
+    {
+      "id": "hl1_203",
+      "time_sec": 9893,
+      "time_str": "2:44:53",
+      "end_sec": 10050,
+      "beat_ids": [
+        23,
+        6
+      ],
+      "label": "A bit of platforming and shooting",
+      "notes": "",
+      "chapter": "Interloper"
+    },
+    {
+      "id": "hl1_204",
+      "time_sec": 10050,
+      "time_str": "2:47:30",
+      "end_sec": 10101,
+      "beat_ids": [
+        14,
+        15
+      ],
+      "label": "- Turret/Sniper Section",
+      "notes": "",
+      "chapter": "Interloper"
+    },
+    {
+      "id": "hl1_205",
+      "time_sec": 10101,
+      "time_str": "2:48:21",
+      "end_sec": 10135,
+      "beat_ids": [
+        21,
+        6
+      ],
+      "label": "Boss Battle",
+      "notes": "",
+      "chapter": "Interloper"
+    },
+    {
+      "id": "hl1_206",
+      "time_sec": 10135,
+      "time_str": "2:48:55",
+      "end_sec": 10191,
+      "beat_ids": [
+        33
+      ],
+      "label": "Callback",
+      "notes": "",
+      "chapter": "Interloper"
+    },
+    {
+      "id": "hl1_207",
+      "time_sec": 10191,
+      "time_str": "2:49:51",
+      "end_sec": 10342,
+      "beat_ids": [
+        17
+      ],
+      "label": "Change of Atmosphere/Pace/Assets",
+      "notes": "",
+      "chapter": "Interloper"
+    },
+    {
+      "id": "hl1_208",
+      "time_sec": 10342,
+      "time_str": "2:52:22",
+      "end_sec": 10492,
+      "beat_ids": [
+        6
+      ],
+      "label": "Combat",
+      "notes": "",
+      "chapter": "Interloper"
+    },
+    {
+      "id": "hl1_209",
+      "time_sec": 10492,
+      "time_str": "2:54:52",
+      "end_sec": 10522,
+      "beat_ids": [
+        9
+      ],
+      "label": "New Mechanic - healing chambers",
+      "notes": "",
+      "chapter": "Interloper"
+    },
+    {
+      "id": "hl1_210",
+      "time_sec": 10522,
+      "time_str": "2:55:22",
+      "end_sec": 10582,
+      "beat_ids": [
+        21,
+        6
+      ],
+      "label": "Boss Battle (Nihilanth)",
+      "notes": "",
+      "chapter": "Nihilanth"
+    }
+  ]
+}

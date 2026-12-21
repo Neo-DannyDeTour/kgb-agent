@@ -1,4 +1,8 @@
 {
+  "quick_start": {
+    "en": "1. Letters & symbols (A, B, D, F, H, I...) = universal story functions in sequence.\n2. Superscript numbers (A⁹, B⁵, D¹) = specific variations/subtypes of that function (e.g., A = Villainy -> A¹ Abduction, A⁹ Expulsion, A¹⁴ Murder; B = Mediation -> B⁵ Transport of banished hero).\n3. Build a formula in tab 3 by clicking a symbol, then picking its numbered subtype -> send directly to Beat Studio.",
+    "ru": "1. Буквы и символы (A, B, D, F, H, I...) = универсальные функции сюжета по порядку.\n2. Надстрочные номера (A⁹, B⁵, D¹) = конкретные виды/подтипы этой функции (напр., A = Вредительство -> A¹ Похищение, A⁹ Изгнание, A¹⁴ Убийство; B = Посредничество -> B⁵ Увод изгнанного героя).\n3. Соберите формулу во вкладке 3: нажмите символ, выберите его пронумерованный подтип -> отправьте прямо в Студию битов."
+  },
   "archetypes": [
     {
       "id": "villain",
@@ -7,6 +11,13 @@
       "game_examples": [
         "Dr. Breen / Combine (Half-Life 2)",
         "Darth Vader (Star Wars)",
+        "GLaDOS (Portal)"
+      ],
+      "name_ru": "Вредитель (Антагонист)",
+      "role_ru": "Запускает центральное нарушение (A) через кражу, похищение, обман или ущерб; сражается с героем (H) и преследует его при возвращении (Pr).",
+      "game_examples_ru": [
+        "Д-р Брин / Альянс (Half-Life 2)",
+        "Дарт Вейдер (Звёздные войны)",
         "GLaDOS (Portal)"
       ]
     },
@@ -18,6 +29,13 @@
         "Dr. Kleiner & Vortigaunts (Half-Life 2)",
         "Obi-Wan Kenobi (Star Wars)",
         "Baba Yaga (Russian Folktales)"
+      ],
+      "name_ru": "Даритель (Снабдитель)",
+      "role_ru": "Испытывает или расспрашивает героя (D) и вручает волшебное средство, оружие или ключевую способность (F) после прохождения испытания (E).",
+      "game_examples_ru": [
+        "Д-р Кляйнер и Вортигонты (Half-Life 2)",
+        "Оби-Ван Кеноби (Звёздные войны)",
+        "Баба-Яга (русские сказки)"
       ]
     },
     {
@@ -28,6 +46,13 @@
         "Alyx Vance & Dog (Half-Life 2)",
         "R2-D2 & Chewbacca (Star Wars)",
         "The Stove, Apple Tree & River (Swan-Geese)"
+      ],
+      "name_ru": "Помощник",
+      "role_ru": "Показывает путь или переносит героя (G), спасает от погони (Rs), решает трудные задачи (N) или преображает героя (T).",
+      "game_examples_ru": [
+        "Аликс Вэнс и Пёс (Half-Life 2)",
+        "R2-D2 и Чубакка (Звёздные войны)",
+        "Печка, Яблоня и Речка (Гуси-лебеди)"
       ]
     },
     {
@@ -38,6 +63,13 @@
         "Princess Leia & Rebel Alliance (Star Wars)",
         "Eli Vance / Captive Resistance (Half-Life 2)",
         "Princess Zelda (The Legend of Zelda)"
+      ],
+      "name_ru": "Царевна и её отец (Искомый персонаж)",
+      "role_ru": "Цель поисков (a/W), задаёт трудные задачи (M), узнаёт истинного героя (Q) и наказывает ложного героя (U).",
+      "game_examples_ru": [
+        "Принцесса Лея и Альянс повстанцев (Звёздные войны)",
+        "Илай Вэнс / пленённые повстанцы (Half-Life 2)",
+        "Принцесса Зельда (The Legend of Zelda)"
       ]
     },
     {
@@ -48,6 +80,13 @@
         "G-Man & Barney Calhoun (Half-Life 2)",
         "Princess Leia's hologram (Star Wars)",
         "The grieving parents (Swan-Geese)"
+      ],
+      "name_ru": "Отправитель",
+      "role_ru": "Сообщает о беде или недостаче (B) и отправляет героя в путь на поиски.",
+      "game_examples_ru": [
+        "G-Man и Барни Калхаун (Half-Life 2)",
+        "Голограмма принцессы Леи (Звёздные войны)",
+        "Уехавшие родители (Гуси-лебеди)"
       ]
     },
     {
@@ -58,6 +97,13 @@
         "Gordon Freeman (Half-Life 2)",
         "Luke Skywalker (Star Wars)",
         "Alyonushka (Swan-Geese)"
+      ],
+      "name_ru": "Герой",
+      "role_ru": "Искатель или жертва: отправляется в путь (C↑), проходит испытания дарителя (E), побеждает вредителя (I) или решает задачи (N), получает признание (Q/W).",
+      "game_examples_ru": [
+        "Гордон Фримен (Half-Life 2)",
+        "Люк Скайуокер (Звёздные войны)",
+        "Алёнушка (Гуси-лебеди)"
       ]
     },
     {
@@ -68,6 +114,13 @@
         "Wheatley (Portal 2)",
         "General Shepherd (Modern Warfare 2)",
         "The wicked stepsisters (Vasilisa)"
+      ],
+      "name_ru": "Ложный герой",
+      "role_ru": "Предъявляет необоснованные притязания на победу или награду героя (L), затем обличается (Ex) и наказывается (U) перед развязкой.",
+      "game_examples_ru": [
+        "Уитли (Portal 2)",
+        "Генерал Шепард (Modern Warfare 2)",
+        "Злые сёстры (Василиса Прекрасная)"
       ]
     }
   ],
@@ -76,49 +129,73 @@
       "symbol": "α",
       "category": "Initial Situation",
       "meaning": "Introduces the household, world state, and hero before the disruption.",
-      "example": "α: 'Gordon arrives in occupied City 17 on the train.'"
+      "example": "α: 'Gordon arrives in occupied City 17 on the train.'",
+      "category_ru": "Исходная ситуация",
+      "meaning_ru": "Представляет семью, состояние мира и героя до начала беды.",
+      "example_ru": "α: «Гордон прибывает на поезде в оккупированный Сити 17.»"
     },
     {
       "symbol": "β γ δ ε ζ η θ",
       "category": "Preparatory Section (Greek)",
       "meaning": "Lowercase Greek letters encode the setup before the villain strikes: absentation (β), interdiction (γ), violation (δ), reconnaissance (ε), delivery (ζ), trickery (η), complicity (θ).",
-      "example": "β¹ γ¹ δ¹: Parents leave (β¹), forbid leaving yard (γ¹), sister disobeys (δ¹)."
+      "example": "β¹ γ¹ δ¹: Parents leave (β¹), forbid leaving yard (γ¹), sister disobeys (δ¹).",
+      "category_ru": "Подготовительная часть (греческие буквы)",
+      "meaning_ru": "Строчные греческие буквы кодируют завязку до удара вредителя: отлучка (β), запрет (γ), нарушение (δ), выведывание (ε), выдача (ζ), подвох (η), пособничество (θ).",
+      "example_ru": "β¹ γ¹ δ¹: Родители уезжают (β¹), запрещают покидать двор (γ¹), сестра нарушает запрет (δ¹)."
     },
     {
       "symbol": "A / a – W",
       "category": "Main Functions (Latin)",
       "meaning": "Uppercase Latin letters (A–W, plus lowercase a for Lack and o for Unrecognized Arrival) denote the core 24 action functions of the tale.",
-      "example": "A¹ B⁴ C ↑ D¹ E¹ F¹ G² H¹ I¹ K⁴ ↓ Pr¹ Rs⁴ W⁰"
+      "example": "A¹ B⁴ C ↑ D¹ E¹ F¹ G² H¹ I¹ K⁴ ↓ Pr¹ Rs⁴ W⁰",
+      "category_ru": "Основные функции (латинские буквы)",
+      "meaning_ru": "Заглавные латинские буквы (A–W, плюс строчные a — недостача и o — неузнанное прибытие) обозначают ключевые функции действия сказки.",
+      "example_ru": "A¹ B⁴ C ↑ D¹ E¹ F¹ G² H¹ I¹ K⁴ ↓ Pr¹ Rs⁴ W⁰"
     },
     {
       "symbol": "A¹ / A⁵ / H¹ / H²",
       "category": "Superscript Subtypes",
       "meaning": "Arabic superscripts specify the exact species of a function (e.g., A¹ = kidnapping, A⁵ = plundering, H¹ = open combat, H² = contest/riddle).",
-      "example": "A¹ (kidnapping of brother) vs A¹⁴ (murder); D¹ (test) vs D⁷ (request)."
+      "example": "A¹ (kidnapping of brother) vs A¹⁴ (murder); D¹ (test) vs D⁷ (request).",
+      "category_ru": "Надстрочные подтипы",
+      "meaning_ru": "Арабские надстрочные цифры уточняют вид функции (напр., A¹ = похищение, A⁵ = грабёж, H¹ = открытый бой, H² = состязание/загадка).",
+      "example_ru": "A¹ (похищение брата) против A¹⁴ (убийство); D¹ (испытание) против D⁷ (просьба)."
     },
     {
       "symbol": "γ¹δ¹ / η¹θ¹ / H¹I¹ / M-N",
       "category": "Paired Functions",
       "meaning": "Many Propp functions operate as cause-and-effect pairs: Interdiction + Violation (γδ), Trickery + Complicity (ηθ), Struggle + Victory (HI), Difficult Task + Solution (MN), Pursuit + Rescue (PrRs).",
-      "example": "D¹ E¹ F¹ (Donor tests -> Hero passes -> Receives magical weapon)."
+      "example": "D¹ E¹ F¹ (Donor tests -> Hero passes -> Receives magical weapon).",
+      "category_ru": "Парные функции",
+      "meaning_ru": "Многие функции Проппа работают парами «причина—следствие»: Запрет + Нарушение (γδ), Подвох + Пособничество (ηθ), Борьба + Победа (HI), Трудная задача + Решение (MN), Погоня + Спасение (PrRs).",
+      "example_ru": "D¹ E¹ F¹ (Даритель испытывает -> Герой проходит -> Получает волшебное оружие)."
     },
     {
       "symbol": "↑ / ↓",
       "category": "Departure & Return Arrows",
       "meaning": "↑ marks the hero's departure into the unknown / special world; ↓ marks the return journey home after liquidating the lack.",
-      "example": "C ↑ ... K ↓ (Hero commits, departs, fixes lack, returns)."
+      "example": "C ↑ ... K ↓ (Hero commits, departs, fixes lack, returns).",
+      "category_ru": "Стрелки отправки и возвращения",
+      "meaning_ru": "↑ отмечает уход героя в иной/опасный мир; ↓ отмечает путь домой после ликвидации беды или недостачи.",
+      "example_ru": "C ↑ ... K ↓ (Герой решается, уходит, устраняет недостачу, возвращается)."
     },
     {
       "symbol": "×3 / [ ... ]",
       "category": "Trebling & Repetition",
       "meaning": "×3 or bracketed sequences denote rhythmic trebling (three trials, three helpers, three blows) before success or escalation.",
-      "example": "(D¹ E¹ F⁻) × 2 + (D¹ E¹ F¹) — two failed/refused trials, third succeeds."
+      "example": "(D¹ E¹ F⁻) × 2 + (D¹ E¹ F¹) — two failed/refused trials, third succeeds.",
+      "category_ru": "Утроение и повторы",
+      "meaning_ru": "×3 или квадратные скобки обозначают ритмическое утроение (три испытания, три помощника, три удара) перед успехом или кульминацией.",
+      "example_ru": "(D¹ E¹ F⁻) × 2 + (D¹ E¹ F¹) — две неудачные попытки, третья успешна."
     },
     {
       "symbol": "X / §",
       "category": "Bridge & Unclassified Connective",
       "meaning": "Marks transitional scenes, unclear episodes, or connective bridges linking one Proppian 'move' (ход) to a nested sub-move.",
-      "example": "Move I: α β γ δ A ... [X: nested Donor quest] ... K ↓ W."
+      "example": "Move I: α β γ δ A ... [X: nested Donor quest] ... K ↓ W.",
+      "category_ru": "Связка и неклассифицированный переход",
+      "meaning_ru": "Обозначает переходные сцены, неясные эпизоды или связки, соединяющие один «ход» Проппа с вложенным под-ходом.",
+      "example_ru": "Ход I: α β γ δ A ... [X: вложенный квест Дарителя] ... K ↓ W."
     }
   ],
   "functions": [
@@ -129,10 +206,30 @@
       "phase": "Setup",
       "description": "Enumerates family members or introduces the protagonist and status quo.",
       "subtypes": [
-        "α: Family/World portrait",
+        "α: Family/world portrait",
         "α⁰: Peaceful baseline before disruption"
       ],
-      "game_example": "Half-Life 2: 'Point Insertion' train ride through dystopian City 17."
+      "game_example": "Half-Life 2: 'Point Insertion' train ride through dystopian City 17.",
+      "name_ru": "Исходная ситуация",
+      "phase_ru": "Завязка",
+      "description_ru": "Перечисляет членов семьи или представляет героя и мирный порядок до беды.",
+      "game_example_ru": "Half-Life 2: поездка на поезде «Прибытие» через оккупированный Сити 17.",
+      "subtype_details": [
+        {
+          "code": "α",
+          "en": "Family/world portrait",
+          "ru": "Описание семьи и мира"
+        },
+        {
+          "code": "α⁰",
+          "en": "Peaceful baseline before disruption",
+          "ru": "Мирная исходная ситуация до беды"
+        }
+      ],
+      "subtypes_ru": [
+        "α: Описание семьи и мира",
+        "α⁰: Мирная исходная ситуация до беды"
+      ]
     },
     {
       "number": 1,
@@ -141,11 +238,37 @@
       "phase": "Preparatory",
       "description": "A member of the household, protector, or authority leaves home.",
       "subtypes": [
-        "β¹: Elders/parents depart",
+        "β¹: Absentation of elders/parents",
         "β²: Death of parents",
-        "β³: Younger members depart"
+        "β³: Absentation of younger members"
       ],
-      "game_example": "The king/commander leaves; Eli Vance is captured before Gordon reaches him."
+      "game_example": "The king/commander leaves; Eli Vance is captured before Gordon reaches him.",
+      "name_ru": "Отлучка",
+      "phase_ru": "Подготовительная часть",
+      "description_ru": "Кто-то из членов семьи, защитников или власти покидает дом.",
+      "game_example_ru": "Командир уходит; Илая Вэнса захватывают до того, как Гордон успевает добраться.",
+      "subtype_details": [
+        {
+          "code": "β¹",
+          "en": "Absentation of elders/parents",
+          "ru": "Отлучка старших / родителей"
+        },
+        {
+          "code": "β²",
+          "en": "Death of parents",
+          "ru": "Смерть родителей"
+        },
+        {
+          "code": "β³",
+          "en": "Absentation of younger members",
+          "ru": "Отлучка младших членов семьи"
+        }
+      ],
+      "subtypes_ru": [
+        "β¹: Отлучка старших / родителей",
+        "β²: Смерть родителей",
+        "β³: Отлучка младших членов семьи"
+      ]
     },
     {
       "number": 2,
@@ -155,9 +278,29 @@
       "description": "A prohibition or urgent warning is issued to the hero.",
       "subtypes": [
         "γ¹: Direct prohibition ('Do not go there')",
-        "γ²: Inverted order ('Go fetch X')"
+        "γ²: Inverted order / command ('Go fetch X')"
       ],
-      "game_example": "'We don't go to Ravenholm.' / 'Stay in the courtyard and watch your brother.'"
+      "game_example": "'We don't go to Ravenholm.' / 'Stay in the courtyard and watch your brother.'",
+      "name_ru": "Запрет",
+      "phase_ru": "Подготовительная часть",
+      "description_ru": "Герою дают строгий запрет или срочное предупреждение.",
+      "game_example_ru": "«Мы не ходим в Рейвенхольм.» / «Не уходи со двора, береги братца.»",
+      "subtype_details": [
+        {
+          "code": "γ¹",
+          "en": "Direct prohibition ('Do not go there')",
+          "ru": "Прямой запрет («Не ходи туда»)"
+        },
+        {
+          "code": "γ²",
+          "en": "Inverted order / command ('Go fetch X')",
+          "ru": "Приказание / обращённый запрет («Сделай X»)"
+        }
+      ],
+      "subtypes_ru": [
+        "γ¹: Прямой запрет («Не ходи туда»)",
+        "γ²: Приказание / обращённый запрет («Сделай X»)"
+      ]
     },
     {
       "number": 3,
@@ -169,7 +312,27 @@
         "δ¹: Prohibition violated",
         "δ²: Command carried out carelessly"
       ],
-      "game_example": "Combine raids Black Mesa East, forcing Gordon straight into Ravenholm."
+      "game_example": "Combine raids Black Mesa East, forcing Gordon straight into Ravenholm.",
+      "name_ru": "Нарушение запрета",
+      "phase_ru": "Подготовительная часть",
+      "description_ru": "Запрет нарушается, открывая вредителю возможность нанести удар.",
+      "game_example_ru": "Альянс атакует Восточную Чёрную Мезу, вынуждая Гордона бежать в Рейвенхольм.",
+      "subtype_details": [
+        {
+          "code": "δ¹",
+          "en": "Prohibition violated",
+          "ru": "Запрет нарушен"
+        },
+        {
+          "code": "δ²",
+          "en": "Command carried out carelessly",
+          "ru": "Приказание выполнено небрежно"
+        }
+      ],
+      "subtypes_ru": [
+        "δ¹: Запрет нарушен",
+        "δ²: Приказание выполнено небрежно"
+      ]
     },
     {
       "number": 4,
@@ -180,9 +343,35 @@
       "subtypes": [
         "ε¹: Villain seeks victim/treasure",
         "ε²: Inverted — victim questions villain",
-        "ε³: Via spies"
+        "ε³: Reconnaissance via spies/other persons"
       ],
-      "game_example": "City Scanners & Manhacks sweeping alleys to pinpoint Gordon's position."
+      "game_example": "City Scanners & Manhacks sweeping alleys to pinpoint Gordon's position.",
+      "name_ru": "Выведывание",
+      "phase_ru": "Подготовительная часть",
+      "description_ru": "Вредитель пытается узнать место, тайну или слабость жертвы.",
+      "game_example_ru": "Городские сканеры и мэнхэки прочёсывают переулки в поисках Гордона.",
+      "subtype_details": [
+        {
+          "code": "ε¹",
+          "en": "Villain seeks victim/treasure",
+          "ru": "Вредитель выведывает место жертвы/клада"
+        },
+        {
+          "code": "ε²",
+          "en": "Inverted — victim questions villain",
+          "ru": "Обратное: жертва расспрашивает вредителя"
+        },
+        {
+          "code": "ε³",
+          "en": "Reconnaissance via spies/other persons",
+          "ru": "Выведывание через соглядатаев / иных лиц"
+        }
+      ],
+      "subtypes_ru": [
+        "ε¹: Вредитель выведывает место жертвы/клада",
+        "ε²: Обратное: жертва расспрашивает вредителя",
+        "ε³: Выведывание через соглядатаев / иных лиц"
+      ]
     },
     {
       "number": 5,
@@ -191,11 +380,37 @@
       "phase": "Preparatory",
       "description": "The villain obtains information about the intended victim.",
       "subtypes": [
-        "ζ¹: Direct answer given",
-        "ζ²: Accidental/betrayed disclosure",
-        "ζ³: Spy reports"
+        "ζ¹: Direct answer given to villain",
+        "ζ²: Inverted / accidental or betrayed disclosure",
+        "ζ³: Information delivered via spies/other persons"
       ],
-      "game_example": "Dr. Mossman or scanners relay Resistance coordinates to Dr. Breen."
+      "game_example": "Dr. Mossman or scanners relay Resistance coordinates to Dr. Breen.",
+      "name_ru": "Выдача",
+      "phase_ru": "Подготовительная часть",
+      "description_ru": "Вредитель получает сведения о намеченной жертве.",
+      "game_example_ru": "Д-р Моссман или сканеры передают координаты Сопротивления д-ру Брину.",
+      "subtype_details": [
+        {
+          "code": "ζ¹",
+          "en": "Direct answer given to villain",
+          "ru": "Прямой ответ вредителю"
+        },
+        {
+          "code": "ζ²",
+          "en": "Inverted / accidental or betrayed disclosure",
+          "ru": "Случайная или невольная выдача"
+        },
+        {
+          "code": "ζ³",
+          "en": "Information delivered via spies/other persons",
+          "ru": "Передача сведений через других лиц"
+        }
+      ],
+      "subtypes_ru": [
+        "ζ¹: Прямой ответ вредителю",
+        "ζ²: Случайная или невольная выдача",
+        "ζ³: Передача сведений через других лиц"
+      ]
     },
     {
       "number": 6,
@@ -205,10 +420,36 @@
       "description": "The villain attempts to deceive the victim using disguise or persuasion.",
       "subtypes": [
         "η¹: Persuasion",
-        "η²: Magical/technological trap",
-        "η³: Deceptive guise"
+        "η²: Direct application of magical/tech trap",
+        "η³: Deceptive guise / other forms of trickery"
       ],
-      "game_example": "Breen broadcasts propaganda promising safety; Overwatch sets an ambush."
+      "game_example": "Breen broadcasts propaganda promising safety; Overwatch sets an ambush.",
+      "name_ru": "Подвох",
+      "phase_ru": "Подготовительная часть",
+      "description_ru": "Вредитель пытается обмануть жертву с помощью маскировки или уговоров.",
+      "game_example_ru": "Брин вещает пропаганду о безопасности; Патруль готовит засаду.",
+      "subtype_details": [
+        {
+          "code": "η¹",
+          "en": "Persuasion",
+          "ru": "Уговоры"
+        },
+        {
+          "code": "η²",
+          "en": "Direct application of magical/tech trap",
+          "ru": "Применение волшебного/технологического средства"
+        },
+        {
+          "code": "η³",
+          "en": "Deceptive guise / other forms of trickery",
+          "ru": "Обманный вид / иные формы обмана"
+        }
+      ],
+      "subtypes_ru": [
+        "η¹: Уговоры",
+        "η²: Применение волшебного/технологического средства",
+        "η³: Обманный вид / иные формы обмана"
+      ]
     },
     {
       "number": 7,
@@ -217,11 +458,37 @@
       "phase": "Preparatory",
       "description": "The victim falls for the deception and unwittingly helps the enemy.",
       "subtypes": [
-        "θ¹: Hero/victim accepts bait",
-        "θ²: Mechanical/involuntary compliance",
-        "θ³: Preliminary misfortune"
+        "θ¹: Hero/victim agrees to persuasion",
+        "θ²: Mechanical / involuntary compliance",
+        "θ³: Preliminary misfortune / pact with deceit"
       ],
-      "game_example": "Player enters a seemingly safe corridor that springs a Combine lockdown."
+      "game_example": "Player enters a seemingly safe corridor that springs a Combine lockdown.",
+      "name_ru": "Пособничество",
+      "phase_ru": "Подготовительная часть",
+      "description_ru": "Жертва поддаётся обману и невольно помогает врагу.",
+      "game_example_ru": "Игрок входит в якобы безопасный коридор, запуская ловушку Альянса.",
+      "subtype_details": [
+        {
+          "code": "θ¹",
+          "en": "Hero/victim agrees to persuasion",
+          "ru": "Жертва поддаётся уговорам"
+        },
+        {
+          "code": "θ²",
+          "en": "Mechanical / involuntary compliance",
+          "ru": "Механическое / невольное подчинение"
+        },
+        {
+          "code": "θ³",
+          "en": "Preliminary misfortune / pact with deceit",
+          "ru": "Предварительная беда / согласие на обман"
+        }
+      ],
+      "subtypes_ru": [
+        "θ¹: Жертва поддаётся уговорам",
+        "θ²: Механическое / невольное подчинение",
+        "θ³: Предварительная беда / согласие на обман"
+      ]
     },
     {
       "number": 8,
@@ -230,13 +497,194 @@
       "phase": "Complication",
       "description": "The central inciting blow: the villain harms/abducts (A) OR a vital lack triggers the quest (a).",
       "subtypes": [
-        "A¹: Abduction",
-        "A⁵: Plundering",
+        "A¹: Abduction of a person",
+        "A²: Seizure of magical agent/helper",
+        "A³: Pillaging/spoiling of crops",
+        "A⁴: Seizure of daylight",
+        "A⁵: Plundering in other forms",
+        "A⁶: Causing bodily injury/maiming",
+        "A⁷: Sudden disappearance/evocation",
+        "A⁸: Demand for delivery/enticement",
+        "A⁹: Expulsion",
+        "A¹⁰: Casting into the sea",
+        "A¹¹: Casting of a spell / transformation",
+        "A¹²: Substitution",
+        "A¹³: Order to kill",
         "A¹⁴: Murder",
-        "a¹: Lack of ally/bride",
-        "a⁵: Lack of tool/cure"
+        "A¹⁵: Imprisonment / detention",
+        "A¹⁶: Threat of forced matrimony",
+        "A¹⁷: Threat of cannibalism",
+        "A¹⁸: Tormenting at night / vampirism",
+        "A¹⁹: Declaration of war",
+        "a¹: Lack of bride/ally",
+        "a²: Lack of magical agent",
+        "a³: Lack of wondrous object",
+        "a⁴: Lack of egg of death/love",
+        "a⁵: Lack of money/means of existence",
+        "a⁶: Lack in other forms"
       ],
-      "game_example": "A¹: Combine abducts Eli Vance to Nova Prospekt. (Swan-Geese: brother kidnapped)."
+      "game_example": "A¹: Combine abducts Eli Vance to Nova Prospekt. (Swan-Geese: brother kidnapped).",
+      "name_ru": "Вредительство или недостача (A / a)",
+      "phase_ru": "Завязка конфликта",
+      "description_ru": "Главный завязочный удар: вредитель наносит ущерб/похищает (A) ИЛИ возникает острая нехватка (a).",
+      "game_example_ru": "A¹: Альянс похищает Илая Вэнса в Нова Проспект. («Гуси-лебеди»: похищение брата).",
+      "lack_name_ru": "Недостача",
+      "subtype_details": [
+        {
+          "code": "A¹",
+          "en": "Abduction of a person",
+          "ru": "Похищение человека"
+        },
+        {
+          "code": "A²",
+          "en": "Seizure of magical agent/helper",
+          "ru": "Похищение или отнятие волшебного средства/помощника"
+        },
+        {
+          "code": "A³",
+          "en": "Pillaging/spoiling of crops",
+          "ru": "Разорение или порча посевов"
+        },
+        {
+          "code": "A⁴",
+          "en": "Seizure of daylight",
+          "ru": "Похищение дневного света"
+        },
+        {
+          "code": "A⁵",
+          "en": "Plundering in other forms",
+          "ru": "Грабеж / хищение в иных формах"
+        },
+        {
+          "code": "A⁶",
+          "en": "Causing bodily injury/maiming",
+          "ru": "Нанесение телесного повреждения / увечье"
+        },
+        {
+          "code": "A⁷",
+          "en": "Sudden disappearance/evocation",
+          "ru": "Внезапное исчезновение / вызывание"
+        },
+        {
+          "code": "A⁸",
+          "en": "Demand for delivery/enticement",
+          "ru": "Требование выдачи или выманивание"
+        },
+        {
+          "code": "A⁹",
+          "en": "Expulsion",
+          "ru": "Изгнание"
+        },
+        {
+          "code": "A¹⁰",
+          "en": "Casting into the sea",
+          "ru": "Сбрасывание в море"
+        },
+        {
+          "code": "A¹¹",
+          "en": "Casting of a spell / transformation",
+          "ru": "Околдование / превращение"
+        },
+        {
+          "code": "A¹²",
+          "en": "Substitution",
+          "ru": "Подмена"
+        },
+        {
+          "code": "A¹³",
+          "en": "Order to kill",
+          "ru": "Приказ убить"
+        },
+        {
+          "code": "A¹⁴",
+          "en": "Murder",
+          "ru": "Убийство"
+        },
+        {
+          "code": "A¹⁵",
+          "en": "Imprisonment / detention",
+          "ru": "Заключение в темницу / удержание"
+        },
+        {
+          "code": "A¹⁶",
+          "en": "Threat of forced matrimony",
+          "ru": "Угроза насильственного брака"
+        },
+        {
+          "code": "A¹⁷",
+          "en": "Threat of cannibalism",
+          "ru": "Угроза людоедства"
+        },
+        {
+          "code": "A¹⁸",
+          "en": "Tormenting at night / vampirism",
+          "ru": "Вампиризм / ночное мучительство"
+        },
+        {
+          "code": "A¹⁹",
+          "en": "Declaration of war",
+          "ru": "Объявление войны"
+        }
+      ],
+      "lack_subtype_details": [
+        {
+          "code": "a¹",
+          "en": "Lack of bride/ally",
+          "ru": "Нехватка невесты / союзника"
+        },
+        {
+          "code": "a²",
+          "en": "Lack of magical agent",
+          "ru": "Нехватка волшебного средства"
+        },
+        {
+          "code": "a³",
+          "en": "Lack of wondrous object",
+          "ru": "Нехватка диковинки / чудесного предмета"
+        },
+        {
+          "code": "a⁴",
+          "en": "Lack of egg of death/love",
+          "ru": "Нехватка яйца смерти или любви"
+        },
+        {
+          "code": "a⁵",
+          "en": "Lack of money/means of existence",
+          "ru": "Нехватка денег / средств к существованию"
+        },
+        {
+          "code": "a⁶",
+          "en": "Lack in other forms",
+          "ru": "Недостача в иных формах"
+        }
+      ],
+      "subtypes_ru": [
+        "A¹: Похищение человека",
+        "A²: Похищение или отнятие волшебного средства/помощника",
+        "A³: Разорение или порча посевов",
+        "A⁴: Похищение дневного света",
+        "A⁵: Грабеж / хищение в иных формах",
+        "A⁶: Нанесение телесного повреждения / увечье",
+        "A⁷: Внезапное исчезновение / вызывание",
+        "A⁸: Требование выдачи или выманивание",
+        "A⁹: Изгнание",
+        "A¹⁰: Сбрасывание в море",
+        "A¹¹: Околдование / превращение",
+        "A¹²: Подмена",
+        "A¹³: Приказ убить",
+        "A¹⁴: Убийство",
+        "A¹⁵: Заключение в темницу / удержание",
+        "A¹⁶: Угроза насильственного брака",
+        "A¹⁷: Угроза людоедства",
+        "A¹⁸: Вампиризм / ночное мучительство",
+        "A¹⁹: Объявление войны",
+        "a¹: Нехватка невесты / союзника",
+        "a²: Нехватка волшебного средства",
+        "a³: Нехватка диковинки / чудесного предмета",
+        "a⁴: Нехватка яйца смерти или любви",
+        "a⁵: Нехватка денег / средств к существованию",
+        "a⁶: Недостача в иных формах"
+      ]
     },
     {
       "number": 9,
@@ -246,10 +694,64 @@
       "description": "The misfortune or lack is made known; the hero is summoned or dispatched.",
       "subtypes": [
         "B¹: Call for help",
-        "B²: Dispatch of hero",
-        "B⁴: Misfortune announced"
+        "B²: Dispatch of hero directly",
+        "B³: Release / departure allowed",
+        "B⁴: Announcement of misfortune",
+        "B⁵: Transportation of banished hero",
+        "B⁶: Condemned hero is secretly spared",
+        "B⁷: Lament or plaintive song"
       ],
-      "game_example": "Alyx urges Gordon via comms to infiltrate Nova Prospekt and rescue Eli."
+      "game_example": "Alyx urges Gordon via comms to infiltrate Nova Prospekt and rescue Eli.",
+      "name_ru": "Посредничество / Соединительный момент",
+      "phase_ru": "Завязка конфликта",
+      "description_ru": "Беда или недостача становится известной; героя зовут или отправляют в путь.",
+      "game_example_ru": "Аликс по связи просит Гордона проникнуть в Нова Проспект и спасти Илая.",
+      "subtype_details": [
+        {
+          "code": "B¹",
+          "en": "Call for help",
+          "ru": "Клич / просьба о помощи"
+        },
+        {
+          "code": "B²",
+          "en": "Dispatch of hero directly",
+          "ru": "Прямая отсылка героя"
+        },
+        {
+          "code": "B³",
+          "en": "Release / departure allowed",
+          "ru": "Отпуск / разрешение уйти"
+        },
+        {
+          "code": "B⁴",
+          "en": "Announcement of misfortune",
+          "ru": "Сообщение о беде"
+        },
+        {
+          "code": "B⁵",
+          "en": "Transportation of banished hero",
+          "ru": "Увод / вывоз изгнанного героя"
+        },
+        {
+          "code": "B⁶",
+          "en": "Condemned hero is secretly spared",
+          "ru": "Приговорённого героя тайно щадят"
+        },
+        {
+          "code": "B⁷",
+          "en": "Lament or plaintive song",
+          "ru": "Жалобная песнь / плач"
+        }
+      ],
+      "subtypes_ru": [
+        "B¹: Клич / просьба о помощи",
+        "B²: Прямая отсылка героя",
+        "B³: Отпуск / разрешение уйти",
+        "B⁴: Сообщение о беде",
+        "B⁵: Увод / вывоз изгнанного героя",
+        "B⁶: Приговорённого героя тайно щадят",
+        "B⁷: Жалобная песнь / плач"
+      ]
     },
     {
       "number": 10,
@@ -260,7 +762,21 @@
       "subtypes": [
         "C: Verbal/active commitment to counter the threat"
       ],
-      "game_example": "Gordon takes the Scout Car onto Highway 17 toward Nova Prospekt."
+      "game_example": "Gordon takes the Scout Car onto Highway 17 toward Nova Prospekt.",
+      "name_ru": "Начинающееся противодействие",
+      "phase_ru": "Завязка конфликта",
+      "description_ru": "Герой-искатель соглашается или решает действовать против вредителя.",
+      "game_example_ru": "Гордон садится в багги и выезжает по Шоссе 17 к Нова Проспект.",
+      "subtype_details": [
+        {
+          "code": "C",
+          "en": "Verbal/active commitment to counter the threat",
+          "ru": "Согласие или решение противодействовать"
+        }
+      ],
+      "subtypes_ru": [
+        "C: Согласие или решение противодействовать"
+      ]
     },
     {
       "number": 11,
@@ -271,7 +787,21 @@
       "subtypes": [
         "↑: Physical crossing into dangerous territory"
       ],
-      "game_example": "Leaving Black Mesa East / leaving the village in Swan-Geese."
+      "game_example": "Leaving Black Mesa East / leaving the village in Swan-Geese.",
+      "name_ru": "Отправка",
+      "phase_ru": "Завязка конфликта",
+      "description_ru": "Герой покидает дом или безопасный хаб, входя в мир приключений.",
+      "game_example_ru": "Уход из Восточной Чёрной Мезы / выход из деревни в «Гусях-лебедях».",
+      "subtype_details": [
+        {
+          "code": "↑",
+          "en": "Physical crossing into dangerous territory",
+          "ru": "Уход героя в иной / опасный мир"
+        }
+      ],
+      "subtypes_ru": [
+        "↑: Уход героя в иной / опасный мир"
+      ]
     },
     {
       "number": 12,
@@ -280,12 +810,86 @@
       "phase": "Donor Sequence",
       "description": "The hero is tested, interrogated, or attacked by a provider before receiving aid.",
       "subtypes": [
-        "D¹: Donor tests hero",
-        "D²: Greeting/interrogation",
-        "D⁷: Request for mercy/favor",
-        "D⁹: Hostile skirmish"
+        "D¹: Test of hero",
+        "D²: Greeting & interrogation",
+        "D³: Request of dying person",
+        "D⁴: Request of prisoner for freedom",
+        "D⁵: Request for mercy",
+        "D⁶: Request for division of property",
+        "D⁷: Other requests",
+        "D⁸: Attempt to destroy hero",
+        "D⁹: Skirmish with hostile donor",
+        "D¹⁰: Offer of magical agent for exchange"
       ],
-      "game_example": "Vortigaunts test/ally with Gordon; Baba Yaga forces Vasilisa to do chores."
+      "game_example": "Vortigaunts test/ally with Gordon; Baba Yaga forces Vasilisa to do chores.",
+      "name_ru": "Первая функция дарителя",
+      "phase_ru": "Последовательность дарителя",
+      "description_ru": "Даритель испытывает, расспрашивает или атакует героя перед выдачей помощи.",
+      "game_example_ru": "Вортигонты испытывают Гордона; Баба-Яга заставляет Василису выполнять работу.",
+      "subtype_details": [
+        {
+          "code": "D¹",
+          "en": "Test of hero",
+          "ru": "Испытание героя"
+        },
+        {
+          "code": "D²",
+          "en": "Greeting & interrogation",
+          "ru": "Приветствие и выспрашивание"
+        },
+        {
+          "code": "D³",
+          "en": "Request of dying person",
+          "ru": "Просьба умирающего"
+        },
+        {
+          "code": "D⁴",
+          "en": "Request of prisoner for freedom",
+          "ru": "Просьба пленника об освобождении"
+        },
+        {
+          "code": "D⁵",
+          "en": "Request for mercy",
+          "ru": "Просьба о пощаде"
+        },
+        {
+          "code": "D⁶",
+          "en": "Request for division of property",
+          "ru": "Просьба о разделе имущества"
+        },
+        {
+          "code": "D⁷",
+          "en": "Other requests",
+          "ru": "Другие просьбы"
+        },
+        {
+          "code": "D⁸",
+          "en": "Attempt to destroy hero",
+          "ru": "Попытка уничтожить героя"
+        },
+        {
+          "code": "D⁹",
+          "en": "Skirmish with hostile donor",
+          "ru": "Схватка с враждебным дарителем"
+        },
+        {
+          "code": "D¹⁰",
+          "en": "Offer of magical agent for exchange",
+          "ru": "Предложение обменять волшебное средство"
+        }
+      ],
+      "subtypes_ru": [
+        "D¹: Испытание героя",
+        "D²: Приветствие и выспрашивание",
+        "D³: Просьба умирающего",
+        "D⁴: Просьба пленника об освобождении",
+        "D⁵: Просьба о пощаде",
+        "D⁶: Просьба о разделе имущества",
+        "D⁷: Другие просьбы",
+        "D⁸: Попытка уничтожить героя",
+        "D⁹: Схватка с враждебным дарителем",
+        "D¹⁰: Предложение обменять волшебное средство"
+      ]
     },
     {
       "number": 13,
@@ -294,11 +898,93 @@
       "phase": "Donor Sequence",
       "description": "The hero responds positively (or negatively) to the donor's test.",
       "subtypes": [
-        "E¹: Hero withstands test",
-        "E⁷: Hero performs service",
-        "E_neg: Refusal leads to penalty"
+        "E¹: Withstands ordeal",
+        "E²: Friendly response",
+        "E³: Renders service to dead",
+        "E⁴: Frees captive",
+        "E⁵: Shows mercy",
+        "E⁶: Completes apportionment/reconciles disputants",
+        "E⁷: Performs other service",
+        "E⁸: Saves self by turning villain's tactic against them",
+        "E⁹: Vanquishes hostile donor",
+        "E¹⁰: Agrees to exchange but immediately employs magic against donor",
+        "E_neg: Refusal/failure"
       ],
-      "game_example": "Gordon proves skill in Ravenholm/Sandtraps; Alyonushka later helps the oven/tree."
+      "game_example": "Gordon proves skill in Ravenholm/Sandtraps; Alyonushka later helps the oven/tree.",
+      "name_ru": "Реакция героя",
+      "phase_ru": "Последовательность дарителя",
+      "description_ru": "Герой положительно (или отрицательно) реагирует на испытание дарителя.",
+      "game_example_ru": "Гордон проявляет мастерство в Рейвенхольме; Алёнушка помогает печке и яблоне.",
+      "subtype_details": [
+        {
+          "code": "E¹",
+          "en": "Withstands ordeal",
+          "ru": "Выдерживает испытание"
+        },
+        {
+          "code": "E²",
+          "en": "Friendly response",
+          "ru": "Дружелюбный ответ"
+        },
+        {
+          "code": "E³",
+          "en": "Renders service to dead",
+          "ru": "Оказывает услугу умершему"
+        },
+        {
+          "code": "E⁴",
+          "en": "Frees captive",
+          "ru": "Освобождает пленника"
+        },
+        {
+          "code": "E⁵",
+          "en": "Shows mercy",
+          "ru": "Проявляет пощаду"
+        },
+        {
+          "code": "E⁶",
+          "en": "Completes apportionment/reconciles disputants",
+          "ru": "Делит имущество / мирит спорящих"
+        },
+        {
+          "code": "E⁷",
+          "en": "Performs other service",
+          "ru": "Выполняет иную услугу"
+        },
+        {
+          "code": "E⁸",
+          "en": "Saves self by turning villain's tactic against them",
+          "ru": "Спасается, обращая приём врага против него"
+        },
+        {
+          "code": "E⁹",
+          "en": "Vanquishes hostile donor",
+          "ru": "Побеждает враждебного дарителя"
+        },
+        {
+          "code": "E¹⁰",
+          "en": "Agrees to exchange but immediately employs magic against donor",
+          "ru": "Соглашается на обмен, но применяет магию против дарителя"
+        },
+        {
+          "code": "E_neg",
+          "en": "Refusal/failure",
+          "ru": "Отказ / провал испытания"
+        }
+      ],
+      "subtypes_ru": [
+        "E¹: Выдерживает испытание",
+        "E²: Дружелюбный ответ",
+        "E³: Оказывает услугу умершему",
+        "E⁴: Освобождает пленника",
+        "E⁵: Проявляет пощаду",
+        "E⁶: Делит имущество / мирит спорящих",
+        "E⁷: Выполняет иную услугу",
+        "E⁸: Спасается, обращая приём врага против него",
+        "E⁹: Побеждает враждебного дарителя",
+        "E¹⁰: Соглашается на обмен, но применяет магию против дарителя",
+        "E_neg: Отказ / провал испытания"
+      ]
     },
     {
       "number": 14,
@@ -307,12 +993,79 @@
       "phase": "Donor Sequence",
       "description": "The hero acquires a magical weapon, tool, companion, or knowledge.",
       "subtypes": [
-        "F¹: Agent transferred",
+        "F¹: Agent directly transferred",
         "F²: Agent pointed out",
-        "F⁶: Agent suddenly appears",
-        "F⁹: Ally offers service"
+        "F³: Agent prepared",
+        "F⁴: Agent sold/purchased",
+        "F⁵: Agent falls into hands by chance",
+        "F⁶: Agent suddenly appears of its own accord",
+        "F⁷: Agent is eaten or drunk",
+        "F⁸: Agent is seized",
+        "F⁹: Various characters place themselves at hero's disposal"
       ],
-      "game_example": "Receiving the Gravity Gun or Antlion Bugbait (pheropods) from the Vortigaunt."
+      "game_example": "Receiving the Gravity Gun or Antlion Bugbait (pheropods) from the Vortigaunt.",
+      "name_ru": "Получение волшебного средства",
+      "phase_ru": "Последовательность дарителя",
+      "description_ru": "Герой получает волшебное оружие, инструмент, спутника или знание.",
+      "game_example_ru": "Получение гравипушки или фероподов от Вортигонта.",
+      "subtype_details": [
+        {
+          "code": "F¹",
+          "en": "Agent directly transferred",
+          "ru": "Средство передаётся напрямую"
+        },
+        {
+          "code": "F²",
+          "en": "Agent pointed out",
+          "ru": "На средство указывают"
+        },
+        {
+          "code": "F³",
+          "en": "Agent prepared",
+          "ru": "Средство изготавливается"
+        },
+        {
+          "code": "F⁴",
+          "en": "Agent sold/purchased",
+          "ru": "Средство продаётся и покупается"
+        },
+        {
+          "code": "F⁵",
+          "en": "Agent falls into hands by chance",
+          "ru": "Средство попадает в руки случайно"
+        },
+        {
+          "code": "F⁶",
+          "en": "Agent suddenly appears of its own accord",
+          "ru": "Средство появляется само собой"
+        },
+        {
+          "code": "F⁷",
+          "en": "Agent is eaten or drunk",
+          "ru": "Средство съедается или выпивается"
+        },
+        {
+          "code": "F⁸",
+          "en": "Agent is seized",
+          "ru": "Средство похищается / захватывается"
+        },
+        {
+          "code": "F⁹",
+          "en": "Various characters place themselves at hero's disposal",
+          "ru": "Помощники сами поступают в распоряжение героя"
+        }
+      ],
+      "subtypes_ru": [
+        "F¹: Средство передаётся напрямую",
+        "F²: На средство указывают",
+        "F³: Средство изготавливается",
+        "F⁴: Средство продаётся и покупается",
+        "F⁵: Средство попадает в руки случайно",
+        "F⁶: Средство появляется само собой",
+        "F⁷: Средство съедается или выпивается",
+        "F⁸: Средство похищается / захватывается",
+        "F⁹: Помощники сами поступают в распоряжение героя"
+      ]
     },
     {
       "number": 15,
@@ -322,11 +1075,57 @@
       "description": "The hero is transported, guided, or led to the target's location.",
       "subtypes": [
         "G¹: Flies through air",
-        "G²: Travels by ground/water",
+        "G²: Travels on ground/water",
         "G³: Led by guide",
-        "G⁴: Route shown"
+        "G⁴: Route shown",
+        "G⁵: Makes use of stationary means of communication",
+        "G⁶: Follows bloody tracks"
       ],
-      "game_example": "Driving Highway 17 & leading antlions along the coast to Nova Prospekt."
+      "game_example": "Driving Highway 17 & leading antlions along the coast to Nova Prospekt.",
+      "name_ru": "Пространственное перемещение / Руководство",
+      "phase_ru": "Последовательность дарителя",
+      "description_ru": "Герой переносится, провожается или получает путь к цели.",
+      "game_example_ru": "Поездка по Шоссе 17 и ведение муравьиных львов к Нова Проспект.",
+      "subtype_details": [
+        {
+          "code": "G¹",
+          "en": "Flies through air",
+          "ru": "Полёт по воздуху"
+        },
+        {
+          "code": "G²",
+          "en": "Travels on ground/water",
+          "ru": "Езда / путь по земле или воде"
+        },
+        {
+          "code": "G³",
+          "en": "Led by guide",
+          "ru": "Ведёт проводник"
+        },
+        {
+          "code": "G⁴",
+          "en": "Route shown",
+          "ru": "Указывают путь"
+        },
+        {
+          "code": "G⁵",
+          "en": "Makes use of stationary means of communication",
+          "ru": "Использует неподвижные средства связи"
+        },
+        {
+          "code": "G⁶",
+          "en": "Follows bloody tracks",
+          "ru": "Идёт по кровавым следам"
+        }
+      ],
+      "subtypes_ru": [
+        "G¹: Полёт по воздуху",
+        "G²: Езда / путь по земле или воде",
+        "G³: Ведёт проводник",
+        "G⁴: Указывают путь",
+        "G⁵: Использует неподвижные средства связи",
+        "G⁶: Идёт по кровавым следам"
+      ]
     },
     {
       "number": 16,
@@ -335,12 +1134,44 @@
       "phase": "Climax Move I",
       "description": "The hero and villain clash in direct combat, contest, or battle of wits.",
       "subtypes": [
-        "H¹: Open battle",
+        "H¹: Fight in open field",
         "H²: Competition/contest",
-        "H³: Game of chance",
+        "H³: Game of cards/chance",
         "H⁴: Weighing"
       ],
-      "game_example": "Storming Nova Prospekt against Overwatch & Antlion Guards; Citadel showdown."
+      "game_example": "Storming Nova Prospekt against Overwatch & Antlion Guards; Citadel showdown.",
+      "name_ru": "Борьба",
+      "phase_ru": "Кульминация (Ход I)",
+      "description_ru": "Герой и вредитель сходятся в открытом бою, состязании или поединке ума.",
+      "game_example_ru": "Штурм Нова Проспект против Патруля и стражей; финальная схватка в Цитадели.",
+      "subtype_details": [
+        {
+          "code": "H¹",
+          "en": "Fight in open field",
+          "ru": "Бой в открытом поле"
+        },
+        {
+          "code": "H²",
+          "en": "Competition/contest",
+          "ru": "Состязание"
+        },
+        {
+          "code": "H³",
+          "en": "Game of cards/chance",
+          "ru": "Игра в карты / на удачу"
+        },
+        {
+          "code": "H⁴",
+          "en": "Weighing",
+          "ru": "Взвешивание"
+        }
+      ],
+      "subtypes_ru": [
+        "H¹: Бой в открытом поле",
+        "H²: Состязание",
+        "H³: Игра в карты / на удачу",
+        "H⁴: Взвешивание"
+      ]
     },
     {
       "number": 17,
@@ -349,10 +1180,30 @@
       "phase": "Climax Move I",
       "description": "The hero receives a visible mark, scar, ring, or token during struggle.",
       "subtypes": [
-        "J¹: Wound/scar in battle",
-        "J²: Transfer of ring/token"
+        "J¹: Application of a mark/wound to body",
+        "J²: Transference of a ring/towel/token"
       ],
-      "game_example": "Luke loses his hand (ESB) / hero gains signature emblem or battle scar."
+      "game_example": "Luke loses his hand (ESB) / hero gains signature emblem or battle scar.",
+      "name_ru": "Клеймение / Отметка",
+      "phase_ru": "Кульминация (Ход I)",
+      "description_ru": "Герой получает заметный шрам, метку, кольцо или знак во время схватки.",
+      "game_example_ru": "Люк теряет руку (Империя наносит ответный удар) / герой получает знак отличия.",
+      "subtype_details": [
+        {
+          "code": "J¹",
+          "en": "Application of a mark/wound to body",
+          "ru": "Нанесение метки / раны на тело"
+        },
+        {
+          "code": "J²",
+          "en": "Transference of a ring/towel/token",
+          "ru": "Передача кольца / платка / знака"
+        }
+      ],
+      "subtypes_ru": [
+        "J¹: Нанесение метки / раны на тело",
+        "J²: Передача кольца / платка / знака"
+      ]
     },
     {
       "number": 18,
@@ -361,11 +1212,58 @@
       "phase": "Climax Move I",
       "description": "The villain is defeated, slain, banished, or outsmarted.",
       "subtypes": [
-        "I¹: Defeated in open battle",
+        "I¹: Defeated in open combat",
         "I²: Defeated in contest",
-        "I⁵: Slain without fight"
+        "I³: Loses at cards",
+        "I⁴: Loses at weighing",
+        "I⁵: Killed without preliminary fight",
+        "I⁶: Banished directly"
       ],
-      "game_example": "Destroying the Dark Energy Reactor; blowing up the Death Star."
+      "game_example": "Destroying the Dark Energy Reactor; blowing up the Death Star.",
+      "name_ru": "Победа",
+      "phase_ru": "Кульминация (Ход I)",
+      "description_ru": "Вредитель побеждён, убит, изгнан или перехитрён.",
+      "game_example_ru": "Разрушение реактора тёмной энергии; уничтожение Звезды Смерти.",
+      "subtype_details": [
+        {
+          "code": "I¹",
+          "en": "Defeated in open combat",
+          "ru": "Побеждён в открытом бою"
+        },
+        {
+          "code": "I²",
+          "en": "Defeated in contest",
+          "ru": "Побеждён в состязании"
+        },
+        {
+          "code": "I³",
+          "en": "Loses at cards",
+          "ru": "Проигрывает в карты"
+        },
+        {
+          "code": "I⁴",
+          "en": "Loses at weighing",
+          "ru": "Проигрывает во взвешивании"
+        },
+        {
+          "code": "I⁵",
+          "en": "Killed without preliminary fight",
+          "ru": "Убит без предварительного боя"
+        },
+        {
+          "code": "I⁶",
+          "en": "Banished directly",
+          "ru": "Изгнан напрямую"
+        }
+      ],
+      "subtypes_ru": [
+        "I¹: Побеждён в открытом бою",
+        "I²: Побеждён в состязании",
+        "I³: Проигрывает в карты",
+        "I⁴: Проигрывает во взвешивании",
+        "I⁵: Убит без предварительного боя",
+        "I⁶: Изгнан напрямую"
+      ]
     },
     {
       "number": 19,
@@ -374,11 +1272,86 @@
       "phase": "Climax Move I",
       "description": "The initial lack or harm (A/a) is reversed: captive freed, treasure recovered.",
       "subtypes": [
-        "K¹: Object/captive seized by force",
-        "K⁴: Direct consequence of victory",
-        "K⁸: Spell broken"
+        "K¹: Direct acquisition by force/cunning",
+        "K²: Acquisition by several helpers at once",
+        "K³: Acquisition via enticements",
+        "K⁴: Liquidation as immediate result of previous actions",
+        "K⁵: Misfortune liquidated instantly via magical agent",
+        "K⁶: Poverty done away with via magical agent",
+        "K⁷: Object of search captured",
+        "K⁸: Breaking of spell",
+        "K⁹: Resuscitation of slain hero",
+        "K¹⁰: Release from captivity"
       ],
-      "game_example": "Reaching Eli Vance and teleporting out; grabbing the little brother."
+      "game_example": "Reaching Eli Vance and teleporting out; grabbing the little brother.",
+      "name_ru": "Ликвидация беды или недостачи",
+      "phase_ru": "Кульминация (Ход I)",
+      "description_ru": "Исходная беда или нехватка (A/a) устранена: пленник спасён, цель добыта.",
+      "game_example_ru": "Спасение Илая Вэнса и телепортация; спасение младшего брата.",
+      "subtype_details": [
+        {
+          "code": "K¹",
+          "en": "Direct acquisition by force/cunning",
+          "ru": "Добыча силой или хитростью"
+        },
+        {
+          "code": "K²",
+          "en": "Acquisition by several helpers at once",
+          "ru": "Добыча сразу несколькими помощниками"
+        },
+        {
+          "code": "K³",
+          "en": "Acquisition via enticements",
+          "ru": "Добыча с помощью приманок / обмана"
+        },
+        {
+          "code": "K⁴",
+          "en": "Liquidation as immediate result of previous actions",
+          "ru": "Ликвидация как прямой итог прошлых действий"
+        },
+        {
+          "code": "K⁵",
+          "en": "Misfortune liquidated instantly via magical agent",
+          "ru": "Мгновенная ликвидация беды волшебным средством"
+        },
+        {
+          "code": "K⁶",
+          "en": "Poverty done away with via magical agent",
+          "ru": "Устранение бедности волшебным средством"
+        },
+        {
+          "code": "K⁷",
+          "en": "Object of search captured",
+          "ru": "Искомый предмет схвачен / пойман"
+        },
+        {
+          "code": "K⁸",
+          "en": "Breaking of spell",
+          "ru": "Снятие заклятия / расколдование"
+        },
+        {
+          "code": "K⁹",
+          "en": "Resuscitation of slain hero",
+          "ru": "Оживление убитого героя"
+        },
+        {
+          "code": "K¹⁰",
+          "en": "Release from captivity",
+          "ru": "Освобождение из плена"
+        }
+      ],
+      "subtypes_ru": [
+        "K¹: Добыча силой или хитростью",
+        "K²: Добыча сразу несколькими помощниками",
+        "K³: Добыча с помощью приманок / обмана",
+        "K⁴: Ликвидация как прямой итог прошлых действий",
+        "K⁵: Мгновенная ликвидация беды волшебным средством",
+        "K⁶: Устранение бедности волшебным средством",
+        "K⁷: Искомый предмет схвачен / пойман",
+        "K⁸: Снятие заклятия / расколдование",
+        "K⁹: Оживление убитого героя",
+        "K¹⁰: Освобождение из плена"
+      ]
     },
     {
       "number": 20,
@@ -389,7 +1362,21 @@
       "subtypes": [
         "↓: Return journey begins"
       ],
-      "game_example": "Teleporting back to Kleiner's lab; Alyonushka running home with her brother."
+      "game_example": "Teleporting back to Kleiner's lab; Alyonushka running home with her brother.",
+      "name_ru": "Возвращение",
+      "phase_ru": "Возвращение и погоня",
+      "description_ru": "Герой возвращается домой с добычей или спасённым человеком.",
+      "game_example_ru": "Телепортация в лабораторию Кляйнера; Алёнушка бежит домой с братом.",
+      "subtype_details": [
+        {
+          "code": "↓",
+          "en": "Return journey begins",
+          "ru": "Начало обратного пути"
+        }
+      ],
+      "subtypes_ru": [
+        "↓: Начало обратного пути"
+      ]
     },
     {
       "number": 21,
@@ -398,11 +1385,65 @@
       "phase": "Return & Pursuit",
       "description": "The hero is chased relentlessly by the villain or surviving minions.",
       "subtypes": [
-        "Pr¹: Flying pursuit",
-        "Pr²: Demands guilty party",
-        "Pr⁴: Obstacles/ambush"
+        "Pr¹: Flying through air",
+        "Pr²: Demanding guilty person",
+        "Pr³: Pursuit with rapid transformations into animals",
+        "Pr⁴: Pursuit with transformation into enticing objects",
+        "Pr⁵: Attempt to devour hero",
+        "Pr⁶: Attempt to destroy hero",
+        "Pr⁷: Attempt to gnaw through tree"
       ],
-      "game_example": "Swan-Geese chasing Alyonushka; TIE fighters chasing Millennium Falcon."
+      "game_example": "Swan-Geese chasing Alyonushka; TIE fighters chasing Millennium Falcon.",
+      "name_ru": "Преследование / Погоня",
+      "phase_ru": "Возвращение и погоня",
+      "description_ru": "Вредитель или его уцелевшие слуги неотступно преследуют героя.",
+      "game_example_ru": "Гуси-лебеди догоняют Алёнушку; TIE-истребители преследуют «Сокол Тысячелетия».",
+      "subtype_details": [
+        {
+          "code": "Pr¹",
+          "en": "Flying through air",
+          "ru": "Погоня по воздуху"
+        },
+        {
+          "code": "Pr²",
+          "en": "Demanding guilty person",
+          "ru": "Требование выдать виновного"
+        },
+        {
+          "code": "Pr³",
+          "en": "Pursuit with rapid transformations into animals",
+          "ru": "Погоня с быстрыми превращениями в животных"
+        },
+        {
+          "code": "Pr⁴",
+          "en": "Pursuit with transformation into enticing objects",
+          "ru": "Погоня с превращением в соблазнительные предметы"
+        },
+        {
+          "code": "Pr⁵",
+          "en": "Attempt to devour hero",
+          "ru": "Попытка поглотить / съесть героя"
+        },
+        {
+          "code": "Pr⁶",
+          "en": "Attempt to destroy hero",
+          "ru": "Попытка погубить героя"
+        },
+        {
+          "code": "Pr⁷",
+          "en": "Attempt to gnaw through tree",
+          "ru": "Попытка подгрызть дерево"
+        }
+      ],
+      "subtypes_ru": [
+        "Pr¹: Погоня по воздуху",
+        "Pr²: Требование выдать виновного",
+        "Pr³: Погоня с быстрыми превращениями в животных",
+        "Pr⁴: Погоня с превращением в соблазнительные предметы",
+        "Pr⁵: Попытка поглотить / съесть героя",
+        "Pr⁶: Попытка погубить героя",
+        "Pr⁷: Попытка подгрызть дерево"
+      ]
     },
     {
       "number": 22,
@@ -412,10 +1453,78 @@
       "description": "The hero is saved from pursuit via magical obstacles, hiding, or helpers.",
       "subtypes": [
         "Rs¹: Carried through air",
-        "Rs²: Throwing magical obstacles",
-        "Rs⁴: Hidden by helpers"
+        "Rs²: Flees throwing comb/towel obstacles",
+        "Rs³: Flees turning into church/objects",
+        "Rs⁴: Conceals self during flight",
+        "Rs⁵: Concealed by blacksmiths",
+        "Rs⁶: Rapid transformations into animals/stones/plants",
+        "Rs⁷: Avoids temptations of enticing objects",
+        "Rs⁸: Does not allow self to be devoured",
+        "Rs⁹: Rescued from attempt on life"
       ],
-      "game_example": "River, Apple Tree, and Oven hide Alyonushka; Han Solo blasts TIEs."
+      "game_example": "River, Apple Tree, and Oven hide Alyonushka; Han Solo blasts TIEs.",
+      "name_ru": "Спасение",
+      "phase_ru": "Возвращение и погоня",
+      "description_ru": "Герой спасается от погони с помощью магических преград, укрытия или помощников.",
+      "game_example_ru": "Речка, яблоня и печка прячут Алёнушку; Хан Соло сбивает преследователей.",
+      "subtype_details": [
+        {
+          "code": "Rs¹",
+          "en": "Carried through air",
+          "ru": "Спасение бегством по воздуху"
+        },
+        {
+          "code": "Rs²",
+          "en": "Flees throwing comb/towel obstacles",
+          "ru": "Бегство с бросанием преград (гребень, полотенце)"
+        },
+        {
+          "code": "Rs³",
+          "en": "Flees turning into church/objects",
+          "ru": "Бегство с превращением в церковь / предметы"
+        },
+        {
+          "code": "Rs⁴",
+          "en": "Conceals self during flight",
+          "ru": "Скрывается во время бегства"
+        },
+        {
+          "code": "Rs⁵",
+          "en": "Concealed by blacksmiths",
+          "ru": "Прячется у кузнецов"
+        },
+        {
+          "code": "Rs⁶",
+          "en": "Rapid transformations into animals/stones/plants",
+          "ru": "Быстрые превращения в животных / камни / растения"
+        },
+        {
+          "code": "Rs⁷",
+          "en": "Avoids temptations of enticing objects",
+          "ru": "Избегает соблазна заманчивых предметов"
+        },
+        {
+          "code": "Rs⁸",
+          "en": "Does not allow self to be devoured",
+          "ru": "Не даёт себя поглотить / съесть"
+        },
+        {
+          "code": "Rs⁹",
+          "en": "Rescued from attempt on life",
+          "ru": "Спасён от покушения на жизнь"
+        }
+      ],
+      "subtypes_ru": [
+        "Rs¹: Спасение бегством по воздуху",
+        "Rs²: Бегство с бросанием преград (гребень, полотенце)",
+        "Rs³: Бегство с превращением в церковь / предметы",
+        "Rs⁴: Скрывается во время бегства",
+        "Rs⁵: Прячется у кузнецов",
+        "Rs⁶: Быстрые превращения в животных / камни / растения",
+        "Rs⁷: Избегает соблазна заманчивых предметов",
+        "Rs⁸: Не даёт себя поглотить / съесть",
+        "Rs⁹: Спасён от покушения на жизнь"
+      ]
     },
     {
       "number": 23,
@@ -426,7 +1535,21 @@
       "subtypes": [
         "o: Arrives disguised or humble in a strange/home city"
       ],
-      "game_example": "Gordon arrives in City 17 after 1 week teleportation; Odysseus as a beggar."
+      "game_example": "Gordon arrives in City 17 after 1 week teleportation; Odysseus as a beggar.",
+      "name_ru": "Неузнанное прибытие",
+      "phase_ru": "Ход II (Узнавание)",
+      "description_ru": "Герой прибывает домой или в чужой город инкогнито, неузнанным.",
+      "game_example_ru": "Гордон появляется в Сити 17 спустя неделю; Одиссей возвращается нищим.",
+      "subtype_details": [
+        {
+          "code": "o",
+          "en": "Arrives disguised or humble in a strange/home city",
+          "ru": "Прибывает неузнанным домой или в чужую страну"
+        }
+      ],
+      "subtypes_ru": [
+        "o: Прибывает неузнанным домой или в чужую страну"
+      ]
     },
     {
       "number": 24,
@@ -437,7 +1560,21 @@
       "subtypes": [
         "L: Impostor presents fake trophies or lies"
       ],
-      "game_example": "Wheatley claiming the test-chamber triumph in Portal 2."
+      "game_example": "Wheatley claiming the test-chamber triumph in Portal 2.",
+      "name_ru": "Необоснованные притязания",
+      "phase_ru": "Ход II (Узнавание)",
+      "description_ru": "Ложный герой присваивает заслугу победы или награду.",
+      "game_example_ru": "Уитли присваивает победу в камерах испытаний в Portal 2.",
+      "subtype_details": [
+        {
+          "code": "L",
+          "en": "Impostor presents fake trophies or lies",
+          "ru": "Ложный герой предъявляет фальшивые притязания"
+        }
+      ],
+      "subtypes_ru": [
+        "L: Ложный герой предъявляет фальшивые притязания"
+      ]
     },
     {
       "number": 25,
@@ -448,7 +1585,21 @@
       "subtypes": [
         "M: Ordeal by fire/water, impossible crafting, or riddle"
       ],
-      "game_example": "Uprising across City 17 / Citadel final ascent."
+      "game_example": "Uprising across City 17 / Citadel final ascent.",
+      "name_ru": "Трудная задача",
+      "phase_ru": "Ход II (Узнавание)",
+      "description_ru": "Для проверки истинного героя задаётся почти невыполнимое испытание или загадка.",
+      "game_example_ru": "Восстание в Сити 17 / финальный подъём на вершину Цитадели.",
+      "subtype_details": [
+        {
+          "code": "M",
+          "en": "Ordeal by fire/water, impossible crafting, or riddle",
+          "ru": "Невыполнимое испытание, задача или загадка"
+        }
+      ],
+      "subtypes_ru": [
+        "M: Невыполнимое испытание, задача или загадка"
+      ]
     },
     {
       "number": 26,
@@ -459,7 +1610,21 @@
       "subtypes": [
         "N: Task fulfilled decisively"
       ],
-      "game_example": "Destroying the Citadel Dark Fusion Reactor with Super Gravity Gun."
+      "game_example": "Destroying the Citadel Dark Fusion Reactor with Super Gravity Gun.",
+      "name_ru": "Решение",
+      "phase_ru": "Ход II (Узнавание)",
+      "description_ru": "Герой (часто с помощью помощника или средства) решает трудную задачу.",
+      "game_example_ru": "Уничтожение реактора Цитадели усиленной гравипушкой.",
+      "subtype_details": [
+        {
+          "code": "N",
+          "en": "Task fulfilled decisively",
+          "ru": "Трудная задача успешно решена"
+        }
+      ],
+      "subtypes_ru": [
+        "N: Трудная задача успешно решена"
+      ]
     },
     {
       "number": 27,
@@ -470,7 +1635,21 @@
       "subtypes": [
         "Q: Identified by mark, object, or deed"
       ],
-      "game_example": "Resistance rallies around Gordon Freeman as 'The One Free Man'."
+      "game_example": "Resistance rallies around Gordon Freeman as 'The One Free Man'.",
+      "name_ru": "Узнавание",
+      "phase_ru": "Ход II (Узнавание)",
+      "description_ru": "Истинного героя узнают по метке (J), знаку или подвигу (N).",
+      "game_example_ru": "Сопротивление объединяется вокруг Гордона Фримена как «Одного свободного человека».",
+      "subtype_details": [
+        {
+          "code": "Q",
+          "en": "Identified by mark, object, or deed",
+          "ru": "Герой узнан по метке, предмету или подвигу"
+        }
+      ],
+      "subtypes_ru": [
+        "Q: Герой узнан по метке, предмету или подвигу"
+      ]
     },
     {
       "number": 28,
@@ -481,7 +1660,21 @@
       "subtypes": [
         "Ex: Lies dismantled before authority"
       ],
-      "game_example": "Dr. Breen's true betrayal exposed as he flees up the Citadel."
+      "game_example": "Dr. Breen's true betrayal exposed as he flees up the Citadel.",
+      "name_ru": "Обличение",
+      "phase_ru": "Ход II (Узнавание)",
+      "description_ru": "Ложный герой или скрытый вредитель публично разоблачён.",
+      "game_example_ru": "Предательство д-ра Брина раскрыто, когда он бежит вверх по Цитадели.",
+      "subtype_details": [
+        {
+          "code": "Ex",
+          "en": "Lies dismantled before authority",
+          "ru": "Ложный герой или вредитель изобличён"
+        }
+      ],
+      "subtypes_ru": [
+        "Ex: Ложный герой или вредитель изобличён"
+      ]
     },
     {
       "number": 29,
@@ -490,11 +1683,44 @@
       "phase": "Resolution",
       "description": "The hero receives a new appearance, armor, palace, or elevated status.",
       "subtypes": [
-        "T¹: New physical form",
-        "T³: New garments/armor",
-        "T⁴: Humorous/noble upgrade"
+        "T¹: New physical appearance via helper",
+        "T²: Hero builds marvelous palace",
+        "T³: Puts on new garments",
+        "T⁴: Rationalized/humorous forms"
       ],
-      "game_example": "Overcharged HEV suit & Super Gravity Gun; Luke's Rebel medal ceremony."
+      "game_example": "Overcharged HEV suit & Super Gravity Gun; Luke's Rebel medal ceremony.",
+      "name_ru": "Трансфигурация (Преображение)",
+      "phase_ru": "Развязка",
+      "description_ru": "Герой получает новый облик, броню, дворец или высокий статус.",
+      "game_example_ru": "Заряженный костюм HEV и супер-гравипушка; награждение Люка у повстанцев.",
+      "subtype_details": [
+        {
+          "code": "T¹",
+          "en": "New physical appearance via helper",
+          "ru": "Новый облик с помощью помощника"
+        },
+        {
+          "code": "T²",
+          "en": "Hero builds marvelous palace",
+          "ru": "Герой строит чудесный дворец"
+        },
+        {
+          "code": "T³",
+          "en": "Puts on new garments",
+          "ru": "Надевает новые одежды / доспехи"
+        },
+        {
+          "code": "T⁴",
+          "en": "Rationalized/humorous forms",
+          "ru": "Рационализированные / комические формы"
+        }
+      ],
+      "subtypes_ru": [
+        "T¹: Новый облик с помощью помощника",
+        "T²: Герой строит чудесный дворец",
+        "T³: Надевает новые одежды / доспехи",
+        "T⁴: Рационализированные / комические формы"
+      ]
     },
     {
       "number": 30,
@@ -505,7 +1731,21 @@
       "subtypes": [
         "U: Villain punished or destroyed"
       ],
-      "game_example": "Dr. Breen plunges when the reactor shatters; Baba Yaga / False Hero punished."
+      "game_example": "Dr. Breen plunges when the reactor shatters; Baba Yaga / False Hero punished.",
+      "name_ru": "Наказание",
+      "phase_ru": "Развязка",
+      "description_ru": "Вредитель или ложный герой казнён, изгнан или повержен.",
+      "game_example_ru": "Д-р Брин падает при взрыве реактора; наказание Бабы-Яги / ложного героя.",
+      "subtype_details": [
+        {
+          "code": "U",
+          "en": "Villain punished or destroyed",
+          "ru": "Вредитель или ложный герой наказан"
+        }
+      ],
+      "subtypes_ru": [
+        "U: Вредитель или ложный герой наказан"
+      ]
     },
     {
       "number": 31,
@@ -514,10 +1754,44 @@
       "phase": "Resolution",
       "description": "The hero marries the princess and/or ascends the throne; equilibrium restored.",
       "subtypes": [
-        "W*: Marriage and kingdom",
-        "W⁰: Monetary/honor reward or peace restored"
+        "W*: Wedding and accession to throne",
+        "W⁰: Promised marriage",
+        "W¹: Monetary reward/other gain",
+        "W²: Resumed marriage"
       ],
-      "game_example": "Rebels awarded medals (Star Wars); City 17 liberated in uprising."
+      "game_example": "Rebels awarded medals (Star Wars); City 17 liberated in uprising.",
+      "name_ru": "Свадьба / Воцарение",
+      "phase_ru": "Развязка",
+      "description_ru": "Герой женится на царевне и/или всходит на трон; порядок восстановлен.",
+      "game_example_ru": "Награждение повстанцев медалями (Звёздные войны); освобождение Сити 17.",
+      "subtype_details": [
+        {
+          "code": "W*",
+          "en": "Wedding and accession to throne",
+          "ru": "Свадьба и воцарение"
+        },
+        {
+          "code": "W⁰",
+          "en": "Promised marriage",
+          "ru": "Обещанный брак / почётная награда"
+        },
+        {
+          "code": "W¹",
+          "en": "Monetary reward/other gain",
+          "ru": "Денежная награда / иная выгода"
+        },
+        {
+          "code": "W²",
+          "en": "Resumed marriage",
+          "ru": "Возобновлённый брак"
+        }
+      ],
+      "subtypes_ru": [
+        "W*: Свадьба и воцарение",
+        "W⁰: Обещанный брак / почётная награда",
+        "W¹: Денежная награда / иная выгода",
+        "W²: Возобновлённый брак"
+      ]
     }
   ],
   "how_to_write_guide": [
@@ -528,6 +1802,12 @@
       "tips": [
         "In games, γ→δ becomes an interactive warning ('Don't step on the vents' -> player falls through).",
         "Keep α short — 20-40 seconds of readable atmosphere before first disruption."
+      ],
+      "title_ru": "Задайте базовое состояние и подготовку (α -> β–θ)",
+      "guidance_ru": "Начните с понятной исходной ситуации (α). Введите правило или запрет (γ), который неминуемо нарушится (δ), либо покажите выведывание врага (ε–ζ) и ловушку (η–θ).",
+      "tips_ru": [
+        "В играх γ→δ превращается в интерактивное предупреждение («Не вставайте на решётку» -> игрок проваливается).",
+        "Держите α коротким — 20–40 секунд читаемой атмосферы до первого удара."
       ]
     },
     {
@@ -537,6 +1817,12 @@
       "tips": [
         "Map A/a + B + C↑ directly to KGB Beat #47 (Task/Quest) + Beat #2 (Story).",
         "Avoid passive quests: make the hero choose C↑ interactively."
+      ],
+      "title_ru": "Нанесите удар Вредительством (A) или Недостачей (a)",
+      "guidance_ru": "Настоящий сюжет по Проппу стартует лишь с функции 8: A (что-то отнято/разрушено) или a (чего-то не хватает). Свяжите её с Посредничеством (B) и решением героя (C↑).",
+      "tips_ru": [
+        "Сопоставьте A/a + B + C↑ напрямую с битами KGB #47 (Задание) + #2 (История).",
+        "Избегайте пассивных квестов: дайте герою активно выбрать C↑."
       ]
     },
     {
@@ -546,6 +1832,12 @@
       "tips": [
         "Use trebling (×3) or negative-first reactions (D¹ E_neg F_neg -> D¹ E¹ F¹) to build rhythm.",
         "In KGB, D–E–F maps cleanly to Beat #1 (Tutorial) / Beat #8 (Puzzle) -> Beat #9 (New Mechanic)."
+      ],
+      "title_ru": "Заставьте заслужить инструменты у Дарителя (D–E–F)",
+      "guidance_ru": "Не выдавайте оружие или способность бесплатно, если можно добавить испытание Дарителя (D). Когда игрок проходит тест или проявляет характер (E), наградите его (F).",
+      "tips_ru": [
+        "Используйте утроение (×3) или сначала отказ (D¹ E_neg F_neg -> D¹ E¹ F¹) для ритма.",
+        "В KGB связка D–E–F ложится на бит #1 (Обучение) / #8 (Головоломка) -> #9 (Новая механика)."
       ]
     },
     {
@@ -555,6 +1847,12 @@
       "tips": [
         "During Pr–Rs, invert earlier helpers/environmental elements (Callbacks, KGB #33)!",
         "If a first move ends at K↓, open a second move via a new A or Difficult Task (M–N)."
+      ],
+      "title_ru": "Сохраняйте пары кульминации и обратного пути (H–I, K, ↓, Pr–Rs)",
+      "guidance_ru": "Не разрывайте парные функции: Борьба (H) должна вести к Победе (I) и Ликвидации недостачи (K). После Возвращения (↓) давайте Погоню (Pr) и Спасение (Rs).",
+      "tips_ru": [
+        "Во время Pr–Rs переверните роль прошлых помощников и объектов (Отсылка, KGB #33)!",
+        "Если первый ход закончился на K↓, откройте второй ход новой A или Трудной задачей (M–N)."
       ]
     },
     {
@@ -564,6 +1862,12 @@
       "tips": [
         "Keep function order strictly monotonic inside a move (no jumping backward from I to D without a new move).",
         "Feed your validated formula directly into Beat Studio to expand each token into playable KGB beats."
+      ],
+      "title_ru": "Используйте вторые ходы и вложения (X) для больших игр",
+      "guidance_ru": "Полнометражные игры связывают 2–4 хода Проппа: напр., Ход 1 кончается спасением и твистом (A₂), запуская Ход 2 к финалу M–N, Ex, U, W.",
+      "tips_ru": [
+        "Держите порядок функций строго возрастающим внутри одного хода (не прыгайте с I назад к D без нового хода).",
+        "Отправьте проверенную формулу прямо в Студию битов, чтобы раскрыть каждый токен в игровые биты KGB."
       ]
     }
   ],
@@ -3084,51 +4388,78 @@
           "story_text": "Galactic Civil War; Darth Vader captures Princess Leia and steals back toward the Death Star while R2-D2 carries the hidden plans.",
           "formula_token": "α A¹",
           "function_name": "Initial Situation + Villainy (Abduction)",
-          "explanation": "Sets stakes and triggers the abduction of the princess."
+          "explanation": "Sets stakes and triggers the abduction of the princess.",
+          "story_text_ru": "Галактическая гражданская война; Дарт Вейдер захватывает принцессу Лею и увозит на Звезду Смерти, пока R2-D2 прячет чертежи.",
+          "function_name_ru": "Исходная ситуация + Вредительство (Похищение)",
+          "explanation_ru": "Задаёт ставки и запускает похищение принцессы."
         },
         {
           "story_text": "Luke discovers Leia's hologram ('Help me, Obi-Wan Kenobi') via R2-D2.",
           "formula_token": "B¹",
           "function_name": "Mediation (Call for Help)",
-          "explanation": "The misfortune reaches the reluctant hero."
+          "explanation": "The misfortune reaches the reluctant hero.",
+          "story_text_ru": "Люк обнаруживает голограмму Леи («Помоги мне, Оби-Ван Кеноби») в R2-D2.",
+          "function_name_ru": "Посредничество (Клич о помощи)",
+          "explanation_ru": "Беда доходит до колеблющегося героя."
         },
         {
           "story_text": "Stormtroopers murder Luke's aunt and uncle; Luke commits to becoming a Jedi and fighting the Empire (C).",
           "formula_token": "A¹⁴ C",
           "function_name": "Villainy + Beginning Counteraction",
-          "explanation": "Personal loss locks in the hero's decision."
+          "explanation": "Personal loss locks in the hero's decision.",
+          "story_text_ru": "Штурмовики убивают тётю и дядю Люка; Люк решает стать джедаем и сражаться с Империей (C).",
+          "function_name_ru": "Вредительство + Начало противодействия",
+          "explanation_ru": "Личная потеря закрепляет решение героя."
         },
         {
           "story_text": "Obi-Wan tests Luke's readiness (D² E¹) and bestows his father's Lightsaber & Force training (F¹).",
           "formula_token": "D² E¹ F¹",
           "function_name": "Donor Test + Reaction + Magical Agent",
-          "explanation": "Mentor acts as Proppian Donor granting both weapon and mystical system."
+          "explanation": "Mentor acts as Proppian Donor granting both weapon and mystical system.",
+          "story_text_ru": "Оби-Ван проверяет готовность Люка (D² E¹) и вручает световой меч отца и учение о Силе (F¹).",
+          "function_name_ru": "Испытание дарителя + Реакция + Волшебное средство",
+          "explanation_ru": "Наставник выступает дарителем оружия и мистической системы."
         },
         {
           "story_text": "They hire Han Solo & Millennium Falcon (Helper) and leave Tatooine (↑ G³) for Alderaan, only to be pulled into the Death Star.",
           "formula_token": "↑ G³",
           "function_name": "Departure + Spatial Guidance",
-          "explanation": "Transition into the Empire's heartland."
+          "explanation": "Transition into the Empire's heartland.",
+          "story_text_ru": "Они нанимают Хана Соло и «Сокол Тысячелетия» (помощник) и покидают Татуин (↑ G³) ради Альдераана, но попадают на Звезду Смерти.",
+          "function_name_ru": "Отправка + Пространственное руководство",
+          "explanation_ru": "Переход в самое сердце Империи."
         },
         {
           "story_text": "Inside the Death Star, Luke rescues Leia (K¹) while Obi-Wan duels Vader; they escape TIE pursuers (Pr¹ Rs¹) to Yavin 4 (↓).",
           "formula_token": "K¹ Pr¹ Rs¹ ↓",
           "function_name": "Liquidation + Pursuit + Rescue + Return",
-          "explanation": "Captive freed; first climax completes with escape."
+          "explanation": "Captive freed; first climax completes with escape.",
+          "story_text_ru": "Внутри Звезды Смерти Люк спасает Лею (K¹), Оби-Ван сражается с Вейдером; герои уходят от погони TIE-истребителей (Pr¹ Rs¹) на Явин-4 (↓).",
+          "function_name_ru": "Ликвидация + Погоня + Спасение + Возвращение",
+          "explanation_ru": "Пленница освобождена; первый кульминационный блок завершён побегом."
         },
         {
           "story_text": "Death Star approaches Yavin 4 (Pr⁴); Luke flies the trench run (H¹), trusts the Force, and destroys the station (I¹).",
           "formula_token": "Pr⁴ H¹ I¹",
           "function_name": "Final Pursuit + Struggle + Victory",
-          "explanation": "Final aerial battle resolves the existential threat."
+          "explanation": "Final aerial battle resolves the existential threat.",
+          "story_text_ru": "Звезда Смерти приближается к Явину-4 (Pr⁴); Люк летит по траншее (H¹), доверяется Силе и уничтожает станцию (I¹).",
+          "function_name_ru": "Финальная погоня + Борьба + Победа",
+          "explanation_ru": "Финальный воздушный бой устраняет смертельную угрозу."
         },
         {
           "story_text": "Rebel medal ceremony honoring Luke, Han, and Chewbacca.",
           "formula_token": "W⁰",
           "function_name": "Hero Elevated / Reward",
-          "explanation": "Public recognition and restored Rebel hope."
+          "explanation": "Public recognition and restored Rebel hope.",
+          "story_text_ru": "Церемония награждения у повстанцев в честь Люка, Хана и Чубакки.",
+          "function_name_ru": "Возвышение героя / Награда",
+          "explanation_ru": "Публичное признание и возрождение надежды Восстания."
         }
-      ]
+      ],
+      "title_ru": "Звёздные войны: Эпизод IV — Новая надежда",
+      "propp_ref_ru": "Применение к современному кино",
+      "source_ru": "Джордж Лукас (1977) — структурный разбор по Проппу"
     },
     {
       "title": "Half-Life 2 (Interactive Game Design Breakdown)",
@@ -3144,39 +4475,60 @@
           "story_text": "G-Man wakes Gordon onto a train entering occupied City 17 (α). Barney and Kleiner brief him after the teleport accident (B²).",
           "formula_token": "α B²",
           "function_name": "Initial Situation + Mediation",
-          "explanation": "KGB #24 Mood + #30 Freeroam + #15 New Character -> sets the world before firing a shot."
+          "explanation": "KGB #24 Mood + #30 Freeroam + #15 New Character -> sets the world before firing a shot.",
+          "story_text_ru": "G-Man будит Гордона в поезде в оккупированный Сити 17 (α). Барни и Кляйнер инструктируют его после сбоя телепорта (B²).",
+          "function_name_ru": "Исходная ситуация + Посредничество",
+          "explanation_ru": "KGB #24 Настроение + #30 Свободное исследование + #15 Новый персонаж -> мир показан до первого выстрела."
         },
         {
           "story_text": "Gordon dons the HEV suit, gets the crowbar, and commits to fleeing through Route Kanal (C ↑).",
           "formula_token": "C ↑",
           "function_name": "Counteraction + Departure",
-          "explanation": "KGB #5 Escape + #25 Detours + #34 Airboat traversal."
+          "explanation": "KGB #5 Escape + #25 Detours + #34 Airboat traversal.",
+          "story_text_ru": "Гордон надевает костюм HEV, получает монтировку и решает прорываться через Каналы (C ↑).",
+          "function_name_ru": "Противодействие + Отправка",
+          "explanation_ru": "KGB #5 Побег + #25 Обходные пути + #34 Глиссер."
         },
         {
           "story_text": "At Black Mesa East, Alyx & Dog test Gordon in the scrapyard (D¹ E¹) and grant the Gravity Gun (F¹).",
           "formula_token": "D¹ E¹ F¹",
           "function_name": "Donor Test + Reaction + Magical Agent",
-          "explanation": "KGB #1 Tutorial + #9 New Mechanic (Gravity Gun) earned interactively."
+          "explanation": "KGB #1 Tutorial + #9 New Mechanic (Gravity Gun) earned interactively.",
+          "story_text_ru": "В Восточной Чёрной Мезе Аликс и Пёс проверяют Гордона на свалке (D¹ E¹) и выдают гравипушку (F¹).",
+          "function_name_ru": "Испытание дарителя + Реакция + Волшебное средство",
+          "explanation_ru": "KGB #1 Обучение + #9 Новая механика (гравипушка), заслуженная действием."
         },
         {
           "story_text": "Combine raids Black Mesa East and abducts Eli Vance to Nova Prospekt (A¹); Gordon must survive Ravenholm & Highway 17 (G²).",
           "formula_token": "A¹ G²",
           "function_name": "Villainy (Abduction) + Spatial Transference",
-          "explanation": "KGB #17 Atmosphere shift (Ravenholm) + #34 Car + #32 Foreshadowing."
+          "explanation": "KGB #17 Atmosphere shift (Ravenholm) + #34 Car + #32 Foreshadowing.",
+          "story_text_ru": "Альянс штурмует базу и похищает Илая Вэнса в Нова Проспект (A¹); Гордон проходит Рейвенхольм и Шоссе 17 (G²).",
+          "function_name_ru": "Вредительство (Похищение) + Перемещение",
+          "explanation_ru": "KGB #17 Смена атмосферы (Рейвенхольм) + #34 Машина + #32 Предвестие."
         },
         {
           "story_text": "Gordon slays the Antlion Guard and receives Pheropods from a Vortigaunt (F⁹), then storms Nova Prospekt (H¹ I¹) and rescues Eli (K⁴ ↓).",
           "formula_token": "F⁹ H¹ I¹ K⁴ ↓",
           "function_name": "Magical Helper + Struggle + Victory + Return",
-          "explanation": "KGB #21 Boss + #10 Old/New Tool (Antlions) + #13 Defense -> teleport return."
+          "explanation": "KGB #21 Boss + #10 Old/New Tool (Antlions) + #13 Defense -> teleport return.",
+          "story_text_ru": "Гордон побеждает стража муравьиных львов и получает фероподы от Вортигонта (F⁹), штурмует Нова Проспект (H¹ I¹) и спасает Илая (K⁴ ↓).",
+          "function_name_ru": "Волшебный помощник + Борьба + Победа + Возвращение",
+          "explanation_ru": "KGB #21 Босс + #10 Новый/старый инструмент (львы) + #13 Оборона -> возврат телепортом."
         },
         {
           "story_text": "Gordon ascends the Citadel, gets the Super Gravity Gun (T³), shatters the Dark Fusion Reactor (U), and defeats Dr. Breen.",
           "formula_token": "T³ U W⁰",
           "function_name": "Transfiguration + Punishment + Resolution",
-          "explanation": "KGB #9 Super Gravity Gun + #55 Power Reversal + #21 Final Confrontation."
+          "explanation": "KGB #9 Super Gravity Gun + #55 Power Reversal + #21 Final Confrontation.",
+          "story_text_ru": "Гордон поднимается в Цитадель, получает супер-гравипушку (T³), крушит реактор тёмной энергии (U) и побеждает д-ра Брина.",
+          "function_name_ru": "Преображение + Наказание + Развязка",
+          "explanation_ru": "KGB #9 Супер-гравипушка + #55 Переворот сил + #21 Финальная схватка."
         }
-      ]
+      ],
+      "title_ru": "Half-Life 2 (разбор геймдизайна)",
+      "propp_ref_ru": "Применение к интерактивному геймдизайну",
+      "source_ru": "Valve (2004) — формула Проппа на битах KGB"
     }
   ]
 }

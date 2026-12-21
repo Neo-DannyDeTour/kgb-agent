@@ -1,0 +1,103 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/tabs/history_tab.gd" id="1_script"]
+
+[node name="HistoryTab" type="MarginContainer"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 10
+script = ExtResource("1_script")
+
+[node name="RootVBox" type="VBoxContainer" parent="."]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 10
+
+[node name="ToolbarPanel" type="PanelContainer" parent="RootVBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="ToolbarVBox" type="VBoxContainer" parent="RootVBox/ToolbarPanel"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="ToolbarRow" type="HBoxContainer" parent="RootVBox/ToolbarPanel/ToolbarVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="TitleLabel" type="Label" parent="RootVBox/ToolbarPanel/ToolbarVBox/ToolbarRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "Project History"
+
+[node name="TitleSpacer" type="Control" parent="RootVBox/ToolbarPanel/ToolbarVBox/ToolbarRow"]
+custom_minimum_size = Vector2(12, 0)
+layout_mode = 2
+
+[node name="UndoBtn" type="Button" parent="RootVBox/ToolbarPanel/ToolbarVBox/ToolbarRow"]
+layout_mode = 2
+disabled = true
+text = "Undo (Ctrl+Z)"
+
+[node name="RedoBtn" type="Button" parent="RootVBox/ToolbarPanel/ToolbarVBox/ToolbarRow"]
+layout_mode = 2
+disabled = true
+text = "Redo (Ctrl+Y / Ctrl+Shift+Z)"
+
+[node name="RightSpacer" type="Control" parent="RootVBox/ToolbarPanel/ToolbarVBox/ToolbarRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="ClearBtn" type="Button" parent="RootVBox/ToolbarPanel/ToolbarVBox/ToolbarRow"]
+layout_mode = 2
+disabled = true
+text = "Clear Old"
+
+[node name="ShortcutHintLabel" type="Label" parent="RootVBox/ToolbarPanel/ToolbarVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.607843, 0.639216, 0.690196, 1)
+theme_override_font_sizes/font_size = 12
+text = "Shortcuts: Ctrl+Z Undo | Ctrl+Y / Ctrl+Shift+Z Redo"
+
+[node name="TimelinePanel" type="PanelContainer" parent="RootVBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="TimelineVBox" type="VBoxContainer" parent="RootVBox/TimelinePanel"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="EmptyHintLabel" type="Label" parent="RootVBox/TimelinePanel/TimelineVBox"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.607843, 0.639216, 0.690196, 1)
+text = "No history snapshots yet. Edits will appear here."
+autowrap_mode = 3
+
+[node name="TimelineScroll" type="ScrollContainer" parent="RootVBox/TimelinePanel/TimelineVBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="TimelineList" type="VBoxContainer" parent="RootVBox/TimelinePanel/TimelineVBox/TimelineScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="ClearConfirmDialog" type="ConfirmationDialog" parent="."]
+initial_position = 2
+size = Vector2i(420, 120)

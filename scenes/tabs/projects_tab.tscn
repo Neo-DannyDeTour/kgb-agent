@@ -79,6 +79,14 @@ text = "Project Title:"
 layout_mode = 2
 placeholder_text = "e.g., Ravenholm Hydro-Plant Slice"
 
+[node name="FirstChapterLabel" type="Label" parent="MainSplit/NewProjectPanel/NewVBox"]
+layout_mode = 2
+text = "First Chapter:"
+
+[node name="FirstChapterEdit" type="LineEdit" parent="MainSplit/NewProjectPanel/NewVBox"]
+layout_mode = 2
+placeholder_text = "Chapter 1"
+
 [node name="DimsGrid" type="GridContainer" parent="MainSplit/NewProjectPanel/NewVBox"]
 layout_mode = 2
 theme_override_constants/h_separation = 10

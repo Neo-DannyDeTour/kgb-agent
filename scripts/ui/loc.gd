@@ -2,11 +2,14 @@
 class_name Loc
 extends RefCounted
 
+## Additional v2 tab/feature localization keys loaded from [LocV2].
+const LocV2Cls = preload("res://scripts/ui/loc_v2.gd")
+
 ## Bilingual translation table (`key -> {"en": String, "ru": String}`).
 const STRINGS: Dictionary = {
 	"app_title": {
 		"en": "KGB Narrative Studio",
-		"ru": "Нарративная студия КГБ"
+		"ru": "КГБ Студия"
 	},
 	"tab_projects": {
 		"en": "Projects",
@@ -86,7 +89,7 @@ const STRINGS: Dictionary = {
 	},
 	"tab_beat_studio": {
 		"en": "Beat Studio",
-		"ru": "Студия битов"
+		"ru": "Биты"
 	},
 	"tab_55_beats": {
 		"en": "55 Beats",
@@ -94,11 +97,11 @@ const STRINGS: Dictionary = {
 	},
 	"tab_propp_lab": {
 		"en": "Propp Lab",
-		"ru": "Лаборатория Проппа"
+		"ru": "Пропп"
 	},
 	"tab_frameworks_craft": {
 		"en": "Frameworks & Craft",
-		"ru": "Структуры и мастерство"
+		"ru": "Структуры"
 	},
 	"tab_settings": {
 		"en": "Settings",
@@ -753,8 +756,8 @@ const STRINGS: Dictionary = {
 		"ru": "Или свой ID модели:"
 	},
 	"custom_model_ph": {
-		"en": "e.g. gemini-2.5-pro",
-		"ru": "напр. gemini-2.5-pro"
+		"en": "e.g. gemini-4-neon",
+		"ru": "напр. gemini-4-neon"
 	},
 	"use_id_btn": {"en": "Use ID", "ru": "Применить ID"},
 	"test_connection_btn": {
@@ -763,9 +766,9 @@ const STRINGS: Dictionary = {
 	},
 	"not_tested_lbl": {"en": "Not tested.", "ru": "Не проверялось."},
 	"gemini_tip_lbl": {
-		"en": "Tip: Gemini 2.5 Pro and 3.1 Pro Preview handle long "
+		"en": "Tip: Gemini 4 Carbon and Gemini 4 Neon handle long "
 		+ "IF -> BUT -> THEREFORE chains with strong adherence.",
-		"ru": "Совет: Gemini 2.5 Pro и 3.1 Pro Preview хорошо держат длинные "
+		"ru": "Совет: Gemini 4 Carbon и Gemini 4 Neon хорошо держат длинные "
 		+ "цепочки IF -> BUT -> THEREFORE."
 	},
 	"ram_total_fmt": {"en": "%.1f GiB total", "ru": "%.1f ГиБ всего"},
@@ -876,6 +879,8 @@ const CATEGORY_KEYS: Dictionary = {
 static func t(key: String, lang: String = "") -> String:
 	var use_lang: String = DataStore.language if lang.is_empty() else lang
 	var entry_var: Variant = STRINGS.get(key)
+	if entry_var == null:
+		entry_var = LocV2Cls.STRINGS_V2.get(key)
 	if entry_var is Dictionary:
 		var entry: Dictionary = entry_var
 		var localized_var: Variant = entry.get(use_lang)

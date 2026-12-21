@@ -1,4 +1,5 @@
-## Unified AI backend facade managing Ollama and Gemini clients plus narrative prompt builders.
+# gdlint: ignore = max-public-methods
+## Unified AI backend facade managing Ollama, Gemini, Claude, OpenAI, and Custom API clients.
 extends Node
 
 ## Static prompt builder for Stage 1 beat pitching and Stage 2 causal story generation.
@@ -168,9 +169,13 @@ class PromptBuilder:
 		sys_parts.append(ANTI_SLOP_RULES)
 
 		var lines: Array[String] = []
+		_append_lore_section(lines, "CHAPTER", str(lore.get("chapter_title", "")))
 		_append_lore_section(lines, "WORLD & SETTING", str(lore.get("world", "")))
+		_append_lore_section(lines, "CHARACTERS", str(lore.get("characters", "")))
+		_append_lore_section(lines, "ITEMS, WEAPONS & GADGETS", str(lore.get("items", "")))
 		_append_lore_section(lines, "ENEMIES & FACTIONS", str(lore.get("enemies", "")))
 		_append_lore_section(lines, "PROTAGONIST & MECHANICS", str(lore.get("protagonist", "")))
+		_append_lore_section(lines, "CHAPTER MISSION", str(lore.get("mission", "")))
 		_append_lore_section(
 			lines,
 			"EXISTING STORY / MISSION DRAFT",
@@ -209,6 +214,57 @@ class PromptBuilder:
 			"system": sys_str,
 			"user": user_str,
 			"combined_preview": combined
+		}
+
+	## Builds a Fountain-formatted screenplay drafting prompt for a single chapter beat.
+	static func build_screenplay_beat_prompt(
+		beat: Dictionary,
+		chapter_title: String,
+		bible: Dictionary,
+		existing_script: String,
+		lang: String = "en"
+	) -> Dictionary:
+		var target_lang: String = "Russian" if lang == "ru" else "English"
+		var sys_parts: Array[String] = [
+			"You are a senior game screenwriter writing Fountain screenplay scenes in %s."
+			% target_lang,
+			"FORMAT RULES:\n"
+			+ "- Output clean Fountain format (INT./EXT. scene headings, crisp action lines, "
+			+ "UPPERCASE character cues, concise playable dialogue).\n"
+			+ "- Do not wrap output in markdown code fences.\n"
+			+ "- Keep action visual, playable, and tightly focused on this single beat.",
+			ANTI_SLOP_RULES
+		]
+		if bool(bible.get("strict_user_lore", false)):
+			sys_parts.append(
+				"STRICT USER LORE CONSTRAINT: Honor the Game Bible facts below. "
+				+ "Do not invent new factions or lore unless needed for staging."
+			)
+
+		var lines: Array[String] = []
+		_append_lore_section(lines, "CHAPTER", chapter_title)
+		_append_lore_section(lines, "WORLD & SETTING", str(bible.get("world", "")))
+		_append_lore_section(lines, "CHARACTERS", str(bible.get("characters", "")))
+		_append_lore_section(lines, "ITEMS, WEAPONS & GADGETS", str(bible.get("items", "")))
+		_append_lore_section(lines, "ENEMIES & FACTIONS", str(bible.get("enemies", "")))
+		_append_lore_section(lines, "PROTAGONIST & MECHANICS", str(bible.get("protagonist", "")))
+		_append_lore_section(lines, "TONE & CONSTRAINTS", str(bible.get("tone_constraints", "")))
+
+		lines.append("TARGET BEAT:")
+		lines.append(_format_beats_block([beat], lang))
+		var clean_existing: String = existing_script.strip_edges()
+		if not clean_existing.is_empty():
+			lines.append("")
+			lines.append("EXISTING DRAFT FOR THIS BEAT (expand, polish, or continue faithfully):")
+			lines.append(clean_existing)
+		lines.append("")
+		lines.append(
+			"TASK: Write the Fountain screenplay scene for this beat only. "
+			+ "Include concrete staging, environmental storytelling, and player-facing interaction."
+		)
+		return {
+			"system": "\n\n".join(sys_parts),
+			"user": "\n".join(lines)
 		}
 
 	## Appends framework-specific narrative structure instructions to `sys_parts`.
@@ -303,7 +359,9 @@ class PromptBuilder:
 			else:
 				body_str = "(Custom Beat)"
 
-			var row_line: String = "%d. %s" % [idx + 1, body_str]
+			var seq_code: String = str(row.get("seq_code", "")).strip_edges()
+			var seq_prefix: String = "[SEQ. %s] " % seq_code if not seq_code.is_empty() else ""
+			var row_line: String = "%d. %s%s" % [idx + 1, seq_prefix, body_str]
 			var notes: String = str(row.get("notes", "")).strip_edges()
 			if not notes.is_empty():
 				row_line += " | Designer Note: %s" % notes
@@ -311,29 +369,50 @@ class PromptBuilder:
 		return "\n".join(lines)
 
 
+## Preloaded Anthropic Claude REST client script.
+const ClaudeClientCls = preload("res://scripts/ai/claude_client.gd")
+
+## Preloaded OpenAI and OpenAI-compatible REST client script.
+const OpenAIClientCls = preload("res://scripts/ai/openai_client.gd")
+
 ## Child client handling local Ollama communication.
 var ollama: OllamaClient = OllamaClient.new()
 
 ## Child client handling Google AI Studio Gemini REST communication.
 var gemini: GeminiClient = GeminiClient.new()
 
+## Child client handling Anthropic Claude REST communication.
+var claude: ClaudeClientCls = ClaudeClientCls.new()
 
-## Attaches Ollama and Gemini child clients and disables idle frame processing.
+## Child client handling OpenAI Chat Completions REST communication.
+var openai: OpenAIClientCls = OpenAIClientCls.new()
+
+## Child client handling Custom OpenAI-compatible REST communication.
+var custom_openai: OpenAIClientCls = OpenAIClientCls.new()
+
+
+## Attaches all AI provider child clients and disables idle frame processing.
 func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
 	ollama.name = "OllamaClient"
 	gemini.name = "GeminiClient"
+	claude.name = "ClaudeClient"
+	openai.name = "OpenAIClient"
+	custom_openai.name = "CustomOpenAIClient"
 	add_child(ollama)
 	add_child(gemini)
+	add_child(claude)
+	add_child(openai)
+	add_child(custom_openai)
 
 
-## Returns active provider identifier (`"ollama"` or `"gemini"`).
+## Returns active provider identifier (`ollama`, `gemini`, `claude`, `openai`, `custom`).
 func get_active_provider() -> String:
 	return DataStore.provider
 
 
-## Sets active provider (`"ollama"` or `"gemini"`) in [DataStore].
+## Sets active provider (`ollama`, `gemini`, `claude`, `openai`, `custom`) in [DataStore].
 func set_active_provider(provider: String) -> void:
 	DataStore.set_provider(provider)
 
@@ -346,17 +425,30 @@ func get_active_model() -> String:
 ## Updates the active model for the currently selected provider.
 func set_active_model(model_name: String) -> void:
 	var clean_name: String = model_name.strip_edges()
-	if get_active_provider() == "gemini":
-		DataStore.gemini_model = clean_name
-	else:
-		DataStore.ollama_model = clean_name
+	match get_active_provider():
+		"gemini":
+			DataStore.gemini_model = clean_name
+		"claude":
+			DataStore.claude_model = clean_name
+		"openai":
+			DataStore.openai_model = clean_name
+		"custom":
+			DataStore.custom_model = clean_name
+		_:
+			DataStore.ollama_model = clean_name
 	DataStore.save_settings()
 	Events.provider_changed.emit(DataStore.provider, DataStore.get_active_model())
 
 
-## Returns true if either Ollama or Gemini currently has an active generation stream.
+## Returns true if any AI provider client currently has an active generation stream.
 func is_streaming() -> bool:
-	return ollama.is_streaming() or gemini.is_streaming()
+	return (
+		ollama.is_streaming()
+		or gemini.is_streaming()
+		or claude.is_streaming()
+		or openai.is_streaming()
+		or custom_openai.is_streaming()
+	)
 
 
 ## Builds Stage 1 beat pitch prompts via [PromptBuilder].
@@ -500,6 +592,30 @@ func generate_from_edited_prompt(
 	generate_from_prompts(sys_prompt, user_prompt, temperature)
 
 
+## Streams Fountain screenplay drafting for a single beat via the active AI provider.
+func draft_screenplay_beat(
+	beat: Dictionary,
+	chapter_title: String,
+	bible: Dictionary,
+	existing_script: String,
+	lang: String = ""
+) -> void:
+	var use_lang: String = DataStore.language if lang.is_empty() else lang
+	var prompts: Dictionary = PromptBuilder.build_screenplay_beat_prompt(
+		beat,
+		chapter_title,
+		bible,
+		existing_script,
+		use_lang
+	)
+	Events.generation_started.emit("screenplay")
+	generate_from_prompts(
+		str(prompts.get("system", "")),
+		str(prompts.get("user", "")),
+		0.72
+	)
+
+
 ## Dispatches raw system and user prompts to the currently active AI provider.
 func generate_from_prompts(
 	system_prompt: String,
@@ -508,33 +624,68 @@ func generate_from_prompts(
 ) -> void:
 	stop_generation()
 	var provider: String = get_active_provider()
-	if provider == "gemini":
-		gemini.start_chat_stream(
-			DataStore.gemini_api_key,
-			DataStore.gemini_model,
-			system_prompt,
-			user_prompt,
-			temperature
-		)
-	else:
-		var messages: Array[Dictionary] = []
-		if not system_prompt.strip_edges().is_empty():
-			messages.append({"role": "system", "content": system_prompt})
-		messages.append({"role": "user", "content": user_prompt})
-		ollama.start_chat_stream(
-			DataStore.ollama_model,
-			messages,
-			8192,
-			temperature
-		)
+	match provider:
+		"gemini":
+			gemini.start_chat_stream(
+				DataStore.gemini_api_key,
+				DataStore.gemini_model,
+				system_prompt,
+				user_prompt,
+				temperature
+			)
+		"claude":
+			claude.start_chat_stream(
+				DataStore.claude_api_key,
+				DataStore.claude_model,
+				system_prompt,
+				user_prompt,
+				temperature
+			)
+		"openai":
+			openai.start_chat_stream(
+				"openai",
+				OpenAIClientCls.OPENAI_BASE_URL,
+				DataStore.openai_api_key,
+				DataStore.openai_model,
+				system_prompt,
+				user_prompt,
+				temperature
+			)
+		"custom":
+			custom_openai.start_chat_stream(
+				"custom",
+				DataStore.custom_base_url,
+				DataStore.custom_api_key,
+				DataStore.custom_model,
+				system_prompt,
+				user_prompt,
+				temperature
+			)
+		_:
+			var messages: Array[Dictionary] = []
+			if not system_prompt.strip_edges().is_empty():
+				messages.append({"role": "system", "content": system_prompt})
+			messages.append({"role": "user", "content": user_prompt})
+			ollama.start_chat_stream(
+				DataStore.ollama_model,
+				messages,
+				8192,
+				temperature
+			)
 
 
-## Stops any active generation stream on either Ollama or Gemini.
+## Stops any active generation stream across all AI provider clients.
 func stop_generation() -> void:
 	if ollama.is_streaming():
 		ollama.stop_stream()
 	if gemini.is_streaming():
 		gemini.stop_stream()
+	if claude.is_streaming():
+		claude.stop_stream()
+	if openai.is_streaming():
+		openai.stop_stream()
+	if custom_openai.is_streaming():
+		custom_openai.stop_stream()
 
 
 ## Probes local Ollama daemon connectivity and refreshes installed models.
@@ -562,3 +713,35 @@ func test_gemini_connection(api_key: String = "", model_name: String = "") -> vo
 	var use_key: String = DataStore.gemini_api_key if api_key.is_empty() else api_key
 	var use_model: String = DataStore.gemini_model if model_name.is_empty() else model_name
 	gemini.test_connection(use_key, use_model)
+
+
+## Fetches available Gemini models from Google AI Studio using configured or supplied key.
+func fetch_gemini_models(api_key: String = "") -> void:
+	var use_key: String = DataStore.gemini_api_key if api_key.is_empty() else api_key
+	gemini.fetch_models(use_key)
+
+
+## Tests the configured or supplied Anthropic Claude API key and model.
+func test_claude_connection(api_key: String = "", model_name: String = "") -> void:
+	var use_key: String = DataStore.claude_api_key if api_key.is_empty() else api_key
+	var use_model: String = DataStore.claude_model if model_name.is_empty() else model_name
+	claude.test_connection(use_key, use_model)
+
+
+## Tests the configured or supplied OpenAI API key and model.
+func test_openai_connection(api_key: String = "", model_name: String = "") -> void:
+	var use_key: String = DataStore.openai_api_key if api_key.is_empty() else api_key
+	var use_model: String = DataStore.openai_model if model_name.is_empty() else model_name
+	openai.test_connection("openai", OpenAIClientCls.OPENAI_BASE_URL, use_key, use_model)
+
+
+## Tests the configured or supplied Custom OpenAI-compatible endpoint and model.
+func test_custom_connection(
+	base_url: String = "",
+	api_key: String = "",
+	model_name: String = ""
+) -> void:
+	var use_url: String = DataStore.custom_base_url if base_url.is_empty() else base_url
+	var use_key: String = DataStore.custom_api_key if api_key.is_empty() else api_key
+	var use_model: String = DataStore.custom_model if model_name.is_empty() else model_name
+	custom_openai.test_connection("custom", use_url, use_key, use_model)

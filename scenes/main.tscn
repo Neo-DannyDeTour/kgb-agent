@@ -49,7 +49,7 @@ theme_override_constants/margin_bottom = 8
 
 [node name="HeaderHBox" type="HBoxContainer" parent="RootVBox/TopBar/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 6
 
 [node name="AppTitle" type="Label" parent="RootVBox/TopBar/Margin/HeaderHBox"]
 layout_mode = 2
@@ -61,47 +61,72 @@ layout_mode = 2
 
 [node name="NavRow" type="HBoxContainer" parent="RootVBox/TopBar/Margin/HeaderHBox"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 3
 
 [node name="TabProjectsBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox/NavRow"]
 layout_mode = 2
+theme_override_font_sizes/font_size = 13
 toggle_mode = true
 button_pressed = true
 text = "Projects"
 
 [node name="TabStudioBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox/NavRow"]
 layout_mode = 2
+theme_override_font_sizes/font_size = 13
 toggle_mode = true
 text = "Beat Studio"
 
+[node name="TabScriptBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox/NavRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+toggle_mode = true
+text = "Script"
+
+[node name="TabRefBoardBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox/NavRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+toggle_mode = true
+text = "Ref Board"
+
 [node name="TabBeatsBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox/NavRow"]
 layout_mode = 2
+theme_override_font_sizes/font_size = 13
 toggle_mode = true
 text = "55 Beats"
 
 [node name="TabProppBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox/NavRow"]
 layout_mode = 2
+theme_override_font_sizes/font_size = 13
 toggle_mode = true
 text = "Propp Lab"
 
 [node name="TabFrameworksBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox/NavRow"]
 layout_mode = 2
+theme_override_font_sizes/font_size = 13
 toggle_mode = true
 text = "Frameworks & Craft"
 
+[node name="TabHistoryBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox/NavRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+toggle_mode = true
+text = "History"
+
 [node name="TabSettingsBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox/NavRow"]
 layout_mode = 2
+theme_override_font_sizes/font_size = 13
 toggle_mode = true
 text = "Settings"
 
-[node name="Spacer" type="Control" parent="RootVBox/TopBar/Margin/HeaderHBox"]
+[node name="ActiveProjectBadge" type="Label" parent="RootVBox/TopBar/Margin/HeaderHBox"]
+custom_minimum_size = Vector2(90, 0)
 layout_mode = 2
 size_flags_horizontal = 3
-
-[node name="ActiveProjectBadge" type="Label" parent="RootVBox/TopBar/Margin/HeaderHBox"]
-layout_mode = 2
 theme_override_colors/font_color = Color(0.607843, 0.639216, 0.690196, 1)
 text = "Project: No Project"
+horizontal_alignment = 2
+clip_text = true
+text_overrun_behavior = 3
 
 [node name="LangBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox"]
 layout_mode = 2

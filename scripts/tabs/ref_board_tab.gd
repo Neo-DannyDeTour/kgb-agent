@@ -1,0 +1,943 @@
+# gdlint: ignore = max-public-methods
+## Reference board tab with PureRef-style image canvas and external video/audio sidebar.
+class_name RefBoardTab
+extends MarginContainer
+
+## Schema helper preload for chapter lookups and default ref-board dictionaries.
+const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
+
+## Theme helper preload for flat dark StyleBoxes and status accents.
+const ThemeBuilderCls = preload("res://scripts/ui/theme_builder.gd")
+
+## Reference image card class preload.
+const RefImageCardCls = preload("res://scripts/ui/ref_image_card.gd")
+
+## Reference pan/zoom canvas class preload.
+const RefCanvasCls = preload("res://scripts/ui/ref_canvas.gd")
+
+## Horizontal stride between chapter frames in All-Chapters Mega-Board mode.
+const MEGA_FRAME_STRIDE: float = 1400.0
+
+## Width of each chapter frame in All-Chapters Mega-Board mode.
+const MEGA_FRAME_WIDTH: float = 1300.0
+
+## Minimum height of each chapter frame in All-Chapters Mega-Board mode.
+const MEGA_FRAME_MIN_HEIGHT: float = 900.0
+
+## Top label bar height inside each Mega-Board chapter frame.
+const MEGA_HEADER_H: float = 40.0
+
+## Inner padding between a Mega-Board frame border and its child cards.
+const MEGA_PAD: float = 24.0
+
+## Supported image file extensions for canvas import and drag-drop.
+const IMAGE_EXTS: Array[String] = ["png", "jpg", "jpeg", "webp", "bmp", "svg"]
+
+## Supported video file extensions for sidebar import and drag-drop.
+const VIDEO_EXTS: Array[String] = ["mp4", "mkv", "webm", "mov", "avi"]
+
+## Supported audio file extensions for sidebar import and drag-drop.
+const AUDIO_EXTS: Array[String] = ["wav", "mp3", "ogg", "flac", "m4a"]
+
+## Badge color for `[VID]` media reference rows.
+const BADGE_VID_BG: Color = Color(0.145098, 0.388235, 0.921569, 1.0)
+
+## Badge color for `[AUD]` media reference rows.
+const BADGE_AUD_BG: Color = Color(0.486275, 0.227451, 0.929412, 1.0)
+
+## Currently loaded normalized V2 game project dictionary.
+var _project: Dictionary = {}
+
+## True when viewing all chapters side-by-side on the Mega-Board.
+var _all_chapters_mode: bool = false
+
+## Active media list filter (`"all"`, `"video"`, or `"audio"`).
+var _media_filter: String = "all"
+
+## Counter preventing ID collisions when adding multiple items within one second.
+var _uid_counter: int = 0
+
+## Guards programmatic OptionButton updates from re-triggering save handlers.
+var _suppress_ui_events: bool = false
+
+## Cached chapter ID -> world offset mapping in Mega-Board mode.
+var _mega_offsets: Dictionary = {}
+
+## Chapter selection dropdown in the top toolbar.
+@onready var _chapter_opt: OptionButton = $RootVBox/Toolbar/Margin/HBox/ChapterOpt
+
+## Toggle button switching between single-chapter and All-Chapters Mega-Board mode.
+@onready var _all_chapters_btn: Button = $RootVBox/Toolbar/Margin/HBox/AllChaptersBtn
+
+## Button opening the multi-image file picker dialog.
+@onready var _add_images_btn: Button = $RootVBox/Toolbar/Margin/HBox/AddImagesBtn
+
+## Button fitting all visible reference items into the canvas viewport.
+@onready var _fit_btn: Button = $RootVBox/Toolbar/Margin/HBox/FitBtn
+
+## Button resetting canvas zoom back to 100%.
+@onready var _reset_zoom_btn: Button = $RootVBox/Toolbar/Margin/HBox/ResetZoomBtn
+
+## Live zoom percentage readout label.
+@onready var _zoom_lbl: Label = $RootVBox/Toolbar/Margin/HBox/ZoomLbl
+
+## Checkbox controlling whether dropped/added files copy into `user://projects_media/`.
+@onready var _copy_local_chk: CheckBox = $RootVBox/Toolbar/Margin/HBox/CopyLocalChk
+
+## Left sidebar header label for video and audio references.
+@onready var _media_hdr: Label = $RootVBox/MainSplit/MediaSidebar/SidebarVBox/MediaHdr
+
+## Filter toggle button showing all media references.
+@onready var _filter_all_btn: Button = $RootVBox/MainSplit/MediaSidebar/SidebarVBox/FilterRow/AllBtn
+
+## Filter toggle button showing only video references.
+@onready var _filter_video_btn: Button = (
+	$RootVBox/MainSplit/MediaSidebar/SidebarVBox/FilterRow/VideoBtn
+)
+
+## Filter toggle button showing only audio references.
+@onready var _filter_audio_btn: Button = (
+	$RootVBox/MainSplit/MediaSidebar/SidebarVBox/FilterRow/AudioBtn
+)
+
+## Button opening the video/audio file picker dialog.
+@onready var _add_media_btn: Button = $RootVBox/MainSplit/MediaSidebar/SidebarVBox/AddMediaBtn
+
+## Scrollable container holding media reference rows.
+@onready var _media_list: VBoxContainer = (
+	$RootVBox/MainSplit/MediaSidebar/SidebarVBox/MediaScroll/MediaList
+)
+
+## PureRef-style pan/zoom canvas node.
+@onready var _canvas: RefCanvasCls = $RootVBox/MainSplit/CanvasWrap/RefCanvas
+
+## Subtle centered empty-state hint over the canvas.
+@onready var _empty_hint: Label = $RootVBox/MainSplit/CanvasWrap/EmptyHint
+
+## Multi-file dialog for importing reference images.
+@onready var _image_dialog: FileDialog = $ImageFileDialog
+
+## Multi-file dialog for importing external video/audio references.
+@onready var _media_dialog: FileDialog = $MediaFileDialog
+
+
+## Initializes signals, dialogs, localization, and loads the active project.
+func _ready() -> void:
+	set_process(false)
+	set_physics_process(false)
+	_verify_invariants()
+	_configure_dialogs()
+	_connect_signals()
+	_apply_locale()
+	_load_active_project()
+
+
+## Disconnects all global [Events] signals and window file-drop signal.
+func _exit_tree() -> void:
+	if Events.project_opened.is_connected(_on_project_opened):
+		Events.project_opened.disconnect(_on_project_opened)
+	if Events.project_structure_changed.is_connected(_on_project_structure_changed):
+		Events.project_structure_changed.disconnect(_on_project_structure_changed)
+	if Events.active_chapter_changed.is_connected(_on_active_chapter_changed):
+		Events.active_chapter_changed.disconnect(_on_active_chapter_changed)
+	if Events.language_changed.is_connected(_on_language_changed):
+		Events.language_changed.disconnect(_on_language_changed)
+	var win: Window = get_window()
+	if win != null and win.files_dropped.is_connected(_on_files_dropped):
+		win.files_dropped.disconnect(_on_files_dropped)
+
+
+## Verifies mandatory `@onready` node references.
+func _verify_invariants() -> void:
+	assert(_chapter_opt != null)
+	assert(_all_chapters_btn != null)
+	assert(_add_images_btn != null)
+	assert(_fit_btn != null)
+	assert(_reset_zoom_btn != null)
+	assert(_zoom_lbl != null)
+	assert(_copy_local_chk != null)
+	assert(_media_hdr != null)
+	assert(_filter_all_btn != null)
+	assert(_filter_video_btn != null)
+	assert(_filter_audio_btn != null)
+	assert(_add_media_btn != null)
+	assert(_media_list != null)
+	assert(_canvas != null)
+	assert(_empty_hint != null)
+	assert(_image_dialog != null)
+	assert(_media_dialog != null)
+
+
+## Configures extension filters on the image and media file picker dialogs.
+func _configure_dialogs() -> void:
+	_image_dialog.filters = PackedStringArray([
+		"*.png,*.jpg,*.jpeg,*.webp,*.bmp,*.svg ; Images"
+	])
+	_media_dialog.filters = PackedStringArray([
+		"*.mp4,*.mkv,*.webm,*.mov,*.avi,*.wav,*.mp3,*.ogg,*.flac,*.m4a ; Video & Audio",
+		"*.mp4,*.mkv,*.webm,*.mov,*.avi ; Video",
+		"*.wav,*.mp3,*.ogg,*.flac,*.m4a ; Audio"
+	])
+
+
+## Connects UI controls, canvas events, global [Events], and window drop signal.
+func _connect_signals() -> void:
+	_chapter_opt.item_selected.connect(_on_chapter_selected)
+	_all_chapters_btn.toggled.connect(_on_all_chapters_toggled)
+	_add_images_btn.pressed.connect(func() -> void: _image_dialog.popup_centered())
+	_fit_btn.pressed.connect(_on_fit_pressed)
+	_reset_zoom_btn.pressed.connect(_on_reset_zoom_pressed)
+	_filter_all_btn.pressed.connect(func() -> void: _set_media_filter("all"))
+	_filter_video_btn.pressed.connect(func() -> void: _set_media_filter("video"))
+	_filter_audio_btn.pressed.connect(func() -> void: _set_media_filter("audio"))
+	_add_media_btn.pressed.connect(func() -> void: _media_dialog.popup_centered())
+	_image_dialog.files_selected.connect(_on_images_selected)
+	_media_dialog.files_selected.connect(_on_media_selected)
+	_canvas.view_changed.connect(_on_canvas_view_changed)
+	_canvas.zoom_display_changed.connect(func(_z: float) -> void: _update_zoom_label())
+	Events.project_opened.connect(_on_project_opened)
+	Events.project_structure_changed.connect(_on_project_structure_changed)
+	Events.active_chapter_changed.connect(_on_active_chapter_changed)
+	Events.language_changed.connect(_on_language_changed)
+	var win: Window = get_window()
+	if win != null:
+		win.files_dropped.connect(_on_files_dropped)
+
+
+## Updates all chrome labels, buttons, tooltips, and child cards for active language.
+func _apply_locale() -> void:
+	_all_chapters_btn.text = Loc.t("ref_all_chapters_btn")
+	_all_chapters_btn.tooltip_text = "All Chapters (Huge Ref Board)"
+	_add_images_btn.text = Loc.t("ref_add_images_btn")
+	_fit_btn.text = Loc.t("ref_fit_btn")
+	_reset_zoom_btn.text = Loc.t("ref_reset_zoom_btn")
+	_copy_local_chk.text = Loc.t("ref_copy_local_chk")
+	_media_hdr.text = Loc.t("ref_media_hdr")
+	_filter_all_btn.text = Loc.t("ref_filter_all")
+	_filter_video_btn.text = Loc.t("ref_filter_video")
+	_filter_audio_btn.text = Loc.t("ref_filter_audio")
+	_add_media_btn.text = Loc.t("ref_add_media_btn")
+	_empty_hint.text = Loc.t("ref_drop_hint")
+	_update_zoom_label()
+	for child: Node in _canvas.get_world_node().get_children():
+		if child is RefImageCardCls:
+			var card: RefImageCardCls = child
+			card.refresh_locale()
+
+
+## Loads the currently active project from [DataStore] and refreshes all views.
+func _load_active_project() -> void:
+	var pid: String = DataStore.active_project_id
+	_project = DataStore.load_project(pid) if not pid.is_empty() else {}
+	_refresh_all(true)
+
+
+## Rebuilds chapter selector, canvas contents, media list, and toolbar enabled state.
+func _refresh_all(apply_saved_view: bool) -> void:
+	var has_proj: bool = not _project.is_empty()
+	_chapter_opt.disabled = not has_proj
+	_all_chapters_btn.disabled = not has_proj
+	_add_images_btn.disabled = not has_proj
+	_add_media_btn.disabled = not has_proj
+	_fit_btn.disabled = not has_proj
+	_reset_zoom_btn.disabled = not has_proj
+	_populate_chapter_selector()
+	_rebuild_canvas(apply_saved_view)
+	_rebuild_media_list()
+	_update_filter_buttons()
+	_update_zoom_label()
+
+
+## Populates the chapter dropdown matching `_project["chapters"]` and active chapter.
+func _populate_chapter_selector() -> void:
+	_suppress_ui_events = true
+	_chapter_opt.clear()
+	var chapters: Array = _get_chapters()
+	var active_id: String = str(_project.get("active_chapter_id", ""))
+	var sel_idx: int = 0
+	for i: int in range(chapters.size()):
+		var ch_var: Variant = chapters[i]
+		if not (ch_var is Dictionary):
+			continue
+		var ch: Dictionary = ch_var
+		var ch_id: String = str(ch.get("id", ""))
+		var ch_title: String = str(ch.get("title", "Chapter %d" % (i + 1)))
+		_chapter_opt.add_item(ch_title)
+		_chapter_opt.set_item_metadata(_chapter_opt.item_count - 1, ch_id)
+		if ch_id == active_id:
+			sel_idx = _chapter_opt.item_count - 1
+	if _chapter_opt.item_count > 0:
+		_chapter_opt.select(sel_idx)
+	_suppress_ui_events = false
+
+
+## Rebuilds image cards (and optional chapter frames in Mega-Board mode) inside `_canvas`.
+func _rebuild_canvas(apply_saved_view: bool) -> void:
+	_canvas.clear_world()
+	_mega_offsets.clear()
+	if _project.is_empty():
+		_empty_hint.visible = true
+		return
+	var total_cards: int = 0
+	if _all_chapters_mode:
+		total_cards = _build_mega_board()
+		if apply_saved_view:
+			_canvas.call_deferred(&"fit_all")
+	else:
+		var active_ch: Dictionary = ProjectSchemaCls.get_active_chapter(_project)
+		if not active_ch.is_empty():
+			var rb: Dictionary = _get_ref_board(active_ch)
+			total_cards = _spawn_chapter_cards(active_ch, Vector2.ZERO, false)
+			if apply_saved_view:
+				var off_vec: Vector2 = _parse_offset(rb.get("view_offset"))
+				var z_val: float = float(rb.get("zoom", 1.0))
+				_canvas.set_view(off_vec, z_val)
+	_empty_hint.visible = (total_cards == 0)
+
+
+## Builds side-by-side labeled chapter frame regions and spawns every chapter's cards.
+func _build_mega_board() -> int:
+	var chapters: Array = _get_chapters()
+	var active_id: String = str(_project.get("active_chapter_id", ""))
+	var total_cards: int = 0
+	var world: Control = _canvas.get_world_node()
+	for i: int in range(chapters.size()):
+		var ch_var: Variant = chapters[i]
+		if not (ch_var is Dictionary):
+			continue
+		var ch: Dictionary = ch_var
+		var ch_id: String = str(ch.get("id", ""))
+		var ch_num: int = maxi(1, int(ch.get("chapter_num", i + 1)))
+		var ch_title: String = str(ch.get("title", "Chapter %d" % ch_num))
+		var frame_x: float = float(i) * MEGA_FRAME_STRIDE
+		var origin: Vector2 = Vector2(frame_x + MEGA_PAD, MEGA_HEADER_H + MEGA_PAD)
+		_mega_offsets[ch_id] = origin
+		var frame_h: float = _compute_chapter_frame_height(ch)
+		var frame: PanelContainer = _make_chapter_frame(
+			"Ch %d — %s" % [ch_num, ch_title],
+			Vector2(frame_x, 0.0),
+			Vector2(MEGA_FRAME_WIDTH, frame_h),
+			ch_id == active_id
+		)
+		world.add_child(frame)
+		total_cards += _spawn_chapter_cards(ch, origin, true)
+	return total_cards
+
+
+## Creates a non-blocking visual frame panel representing one chapter on the Mega-Board.
+func _make_chapter_frame(
+	title_text: String, pos: Vector2, sz: Vector2, is_active: bool
+) -> PanelContainer:
+	var frame: PanelContainer = PanelContainer.new()
+	frame.position = pos
+	frame.size = sz
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var border_col: Color = ThemeBuilderCls.ACCENT if is_active else ThemeBuilderCls.BORDER
+	var box: StyleBoxFlat = ThemeBuilderCls.make_flat_box(
+		Color(0.086, 0.102, 0.125, 0.42), border_col, 8, 12, 8
+	)
+	box.border_width_left = 2 if is_active else 1
+	box.border_width_top = 2 if is_active else 1
+	box.border_width_right = 2 if is_active else 1
+	box.border_width_bottom = 2 if is_active else 1
+	frame.add_theme_stylebox_override(&"panel", box)
+	var lbl: Label = Label.new()
+	lbl.text = title_text
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.add_theme_font_size_override(&"font_size", 18)
+	lbl.add_theme_color_override(
+		&"font_color", ThemeBuilderCls.ACCENT if is_active else ThemeBuilderCls.TEXT_PRIMARY
+	)
+	lbl.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	frame.add_child(lbl)
+	return frame
+
+
+## Computes a Mega-Board frame height tall enough to enclose all images in `ch`.
+func _compute_chapter_frame_height(ch: Dictionary) -> float:
+	var rb: Dictionary = _get_ref_board(ch)
+	var imgs_var: Variant = rb.get("images")
+	var imgs: Array = imgs_var if imgs_var is Array else []
+	var max_y: float = MEGA_FRAME_MIN_HEIGHT
+	for item_var: Variant in imgs:
+		if not (item_var is Dictionary):
+			continue
+		var d: Dictionary = item_var
+		var bottom: float = (
+			MEGA_HEADER_H + MEGA_PAD + float(d.get("y", 0.0)) + maxf(200.0, float(d.get("h", 0.0)))
+			+ MEGA_PAD
+		)
+		max_y = maxf(max_y, bottom)
+	return max_y
+
+
+## Spawns [RefImageCard] nodes for every image dict inside `ch`'s ref board.
+func _spawn_chapter_cards(ch: Dictionary, origin: Vector2, show_tag: bool) -> int:
+	var rb: Dictionary = _get_ref_board(ch)
+	var imgs_var: Variant = rb.get("images")
+	if not (imgs_var is Array):
+		return 0
+	var ch_id: String = str(ch.get("id", ""))
+	var ch_num: int = maxi(1, int(ch.get("chapter_num", 1)))
+	var ch_tag: String = "Ch %d" % ch_num
+	var imgs: Array = imgs_var
+	var world: Control = _canvas.get_world_node()
+	var count: int = 0
+	for item_var: Variant in imgs:
+		if not (item_var is Dictionary):
+			continue
+		var d: Dictionary = item_var
+		var card: RefImageCardCls = RefImageCardCls.new()
+		var pos: Vector2 = origin + Vector2(float(d.get("x", 0.0)), float(d.get("y", 0.0)))
+		var sz: Vector2 = Vector2(float(d.get("w", 0.0)), float(d.get("h", 0.0)))
+		card.setup(
+			ch_id,
+			str(d.get("id", "")),
+			str(d.get("path", "")),
+			str(d.get("label", "")),
+			pos,
+			sz,
+			Callable(_canvas, &"get_zoom"),
+			ch_tag,
+			show_tag
+		)
+		card.card_changed.connect(_on_card_changed)
+		card.card_deleted.connect(_on_card_deleted)
+		world.add_child(card)
+		count += 1
+	return count
+
+
+## Rebuilds the scrollable left sidebar list of external video/audio references.
+func _rebuild_media_list() -> void:
+	for child: Node in _media_list.get_children():
+		_media_list.remove_child(child)
+		child.queue_free()
+	if _project.is_empty():
+		return
+	var shown: int = 0
+	var source_chapters: Array = (
+		_get_chapters() if _all_chapters_mode
+		else [ProjectSchemaCls.get_active_chapter(_project)]
+	)
+	for ch_var: Variant in source_chapters:
+		if not (ch_var is Dictionary):
+			continue
+		var ch: Dictionary = ch_var
+		if ch.is_empty():
+			continue
+		var ch_id: String = str(ch.get("id", ""))
+		var ch_tag: String = "Ch %d" % maxi(1, int(ch.get("chapter_num", 1)))
+		var rb: Dictionary = _get_ref_board(ch)
+		var refs_var: Variant = rb.get("media_refs")
+		if not (refs_var is Array):
+			continue
+		var refs: Array = refs_var
+		for m_var: Variant in refs:
+			if not (m_var is Dictionary):
+				continue
+			var m: Dictionary = m_var
+			var kind: String = str(m.get("kind", "video")).to_lower()
+			if _media_filter != "all" and kind != _media_filter:
+				continue
+			_media_list.add_child(_build_media_row(ch_id, ch_tag, m, _all_chapters_mode))
+			shown += 1
+	if shown == 0:
+		var empty_lbl: Label = Label.new()
+		empty_lbl.text = "No video/audio references."
+		empty_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty_lbl.add_theme_color_override(&"font_color", ThemeBuilderCls.TEXT_MUTED)
+		empty_lbl.add_theme_font_size_override(&"font_size", 12)
+		_media_list.add_child(empty_lbl)
+
+
+## Builds one media reference card row with badge, OS-player title button, note, and red delete.
+func _build_media_row(
+	ch_id: String, ch_tag: String, m: Dictionary, show_tag: bool
+) -> PanelContainer:
+	var m_id: String = str(m.get("id", ""))
+	var kind: String = str(m.get("kind", "video")).to_lower()
+	var path: String = str(m.get("path", ""))
+	var title: String = str(m.get("title", path.get_file()))
+	var note: String = str(m.get("note", ""))
+
+	var row_panel: PanelContainer = PanelContainer.new()
+	var box: StyleBoxFlat = ThemeBuilderCls.make_flat_box(
+		ThemeBuilderCls.BG_BASE, ThemeBuilderCls.BORDER, 4, 6, 6
+	)
+	row_panel.add_theme_stylebox_override(&"panel", box)
+	var vbox: VBoxContainer = VBoxContainer.new()
+	vbox.add_theme_constant_override(&"separation", 4)
+	row_panel.add_child(vbox)
+
+	var top: HBoxContainer = HBoxContainer.new()
+	top.add_theme_constant_override(&"separation", 4)
+	vbox.add_child(top)
+
+	var badge: Label = Label.new()
+	badge.text = "AUD" if kind == "audio" else "VID"
+	var badge_bg: Color = BADGE_AUD_BG if kind == "audio" else BADGE_VID_BG
+	badge.add_theme_stylebox_override(
+		&"normal", ThemeBuilderCls.make_flat_box(badge_bg, badge_bg, 3, 5, 1)
+	)
+	badge.add_theme_font_size_override(&"font_size", 10)
+	badge.add_theme_color_override(&"font_color", Color.WHITE)
+	top.add_child(badge)
+
+	var title_btn: Button = Button.new()
+	title_btn.text = title
+	title_btn.tooltip_text = "%s\n%s" % [Loc.t("ref_open_external_tip"), path]
+	title_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_btn.clip_text = true
+	title_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	title_btn.add_theme_font_size_override(&"font_size", 12)
+	title_btn.pressed.connect(func() -> void: _open_media_external(path))
+	top.add_child(title_btn)
+
+	if show_tag:
+		var pill: Label = Label.new()
+		pill.text = ch_tag
+		pill.add_theme_stylebox_override(
+			&"normal",
+			ThemeBuilderCls.make_flat_box(
+				Color(0.18, 0.28, 0.48, 0.9), ThemeBuilderCls.ACCENT, 3, 4, 1
+			)
+		)
+		pill.add_theme_font_size_override(&"font_size", 10)
+		pill.add_theme_color_override(&"font_color", Color.WHITE)
+		top.add_child(pill)
+
+	var del_btn: Button = Button.new()
+	del_btn.text = "✕"
+	del_btn.custom_minimum_size = Vector2(24.0, 22.0)
+	del_btn.focus_mode = Control.FOCUS_NONE
+	RefImageCardCls.apply_delete_style(del_btn)
+	del_btn.pressed.connect(func() -> void: _on_media_deleted(ch_id, m_id))
+	top.add_child(del_btn)
+
+	var note_edit: LineEdit = LineEdit.new()
+	note_edit.text = note
+	note_edit.placeholder_text = "Short note..."
+	note_edit.add_theme_font_size_override(&"font_size", 12)
+	note_edit.text_submitted.connect(
+		func(new_txt: String) -> void: _on_media_note_committed(ch_id, m_id, new_txt)
+	)
+	note_edit.focus_exited.connect(
+		func() -> void: _on_media_note_committed(ch_id, m_id, note_edit.text)
+	)
+	vbox.add_child(note_edit)
+	return row_panel
+
+
+## Imports image paths into a target chapter starting at `world_pos`.
+func _add_images_to_chapter(ch_id: String, paths: Array[String], world_pos: Vector2) -> void:
+	var ch: Dictionary = _find_chapter(ch_id)
+	if ch.is_empty() or paths.is_empty():
+		return
+	var rb: Dictionary = _get_ref_board(ch)
+	var imgs_var: Variant = rb.get("images")
+	var imgs: Array = imgs_var if imgs_var is Array else []
+	rb["images"] = imgs
+	var origin: Vector2 = _get_mega_offset(ch_id) if _all_chapters_mode else Vector2.ZERO
+	var rel_start: Vector2 = world_pos - origin
+	for i: int in range(paths.size()):
+		var stored_path: String = _maybe_copy_to_project(paths[i])
+		var pos: Vector2 = rel_start + Vector2(float(i) * 28.0, float(i) * 28.0)
+		imgs.append({
+			"id": _next_uid("img"),
+			"path": stored_path,
+			"label": stored_path.get_file(),
+			"x": pos.x,
+			"y": pos.y,
+			"w": 0.0,
+			"h": 0.0
+		})
+	_save_project("Ref Board: Add Images")
+	_rebuild_canvas(false)
+
+
+## Imports video/audio paths into the specified chapter's `media_refs` list.
+func _add_media_to_chapter(ch_id: String, paths: Array[String]) -> void:
+	var ch: Dictionary = _find_chapter(ch_id)
+	if ch.is_empty() or paths.is_empty():
+		return
+	var rb: Dictionary = _get_ref_board(ch)
+	var refs_var: Variant = rb.get("media_refs")
+	var refs: Array = refs_var if refs_var is Array else []
+	rb["media_refs"] = refs
+	for raw_path: String in paths:
+		var ext: String = raw_path.get_extension().to_lower()
+		var kind: String = "audio" if AUDIO_EXTS.has(ext) else "video"
+		var stored_path: String = _maybe_copy_to_project(raw_path)
+		refs.append({
+			"id": _next_uid("med"),
+			"kind": kind,
+			"path": stored_path,
+			"title": stored_path.get_file(),
+			"note": ""
+		})
+	_save_project("Ref Board: Add Media")
+	_rebuild_media_list()
+
+
+## Copies a file into `user://projects_media/<project_id>/` when checkbox is enabled.
+func _maybe_copy_to_project(src_path: String) -> String:
+	if not _copy_local_chk.button_pressed:
+		return src_path
+	var pid: String = DataStore.active_project_id
+	if pid.is_empty():
+		return src_path
+	var abs_src: String = ProjectSettings.globalize_path(src_path)
+	if not FileAccess.file_exists(abs_src):
+		return src_path
+	var dir_virtual: String = "%s/%s" % [DataStore.PROJECT_MEDIA_DIR, pid]
+	var abs_dir: String = ProjectSettings.globalize_path(dir_virtual)
+	DirAccess.make_dir_recursive_absolute(abs_dir)
+	if abs_src.begins_with(abs_dir + "/"):
+		return dir_virtual.path_join(abs_src.get_file())
+	var fname: String = _make_unique_filename(abs_dir, abs_src.get_file())
+	var abs_dest: String = abs_dir.path_join(fname)
+	if DirAccess.copy_absolute(abs_src, abs_dest) == OK:
+		return dir_virtual.path_join(fname)
+	return src_path
+
+
+## Generates a collision-free filename inside `abs_dir`.
+func _make_unique_filename(abs_dir: String, base_name: String) -> String:
+	var ext: String = base_name.get_extension().to_lower()
+	var stem: String = base_name.get_basename().strip_edges()
+	if stem.is_empty():
+		stem = "ref"
+	var clean_name: String = stem if ext.is_empty() else "%s.%s" % [stem, ext]
+	var suffix: int = 2
+	while FileAccess.file_exists(abs_dir.path_join(clean_name)):
+		clean_name = (
+			"%s_%d" % [stem, suffix] if ext.is_empty() else "%s_%d.%s" % [stem, suffix, ext]
+		)
+		suffix += 1
+	return clean_name
+
+
+## Resolves the target chapter ID for a canvas world drop X coordinate.
+func _resolve_drop_chapter_id(world_x: float) -> String:
+	if not _all_chapters_mode:
+		return str(ProjectSchemaCls.get_active_chapter(_project).get("id", ""))
+	var chapters: Array = _get_chapters()
+	if chapters.is_empty():
+		return ""
+	var idx: int = clampi(int(floor(world_x / MEGA_FRAME_STRIDE)), 0, chapters.size() - 1)
+	var ch_var: Variant = chapters[idx]
+	if ch_var is Dictionary:
+		var ch_d: Dictionary = ch_var
+		return str(ch_d.get("id", ""))
+	return ""
+
+
+## Opens a media reference file in the OS default media player.
+func _open_media_external(path: String) -> void:
+	var abs_path: String = ProjectSettings.globalize_path(path.strip_edges())
+	if not abs_path.is_empty():
+		OS.shell_open(abs_path)
+
+
+## Persists `_project` via [DataStore.save_project] tagged with `"ref_board"`.
+func _save_project(history_label: String) -> void:
+	var pid: String = DataStore.active_project_id
+	if pid.is_empty() or _project.is_empty():
+		return
+	DataStore.save_project(pid, _project, history_label, "ref_board")
+
+
+## Updates the zoom readout label to reflect the current canvas zoom percentage.
+func _update_zoom_label() -> void:
+	_zoom_lbl.text = "%d%%" % roundi(_canvas.get_zoom() * 100.0)
+
+
+## Updates pressed state on the `All` / `Video` / `Audio` filter toggle buttons.
+func _update_filter_buttons() -> void:
+	_filter_all_btn.set_pressed_no_signal(_media_filter == "all")
+	_filter_video_btn.set_pressed_no_signal(_media_filter == "video")
+	_filter_audio_btn.set_pressed_no_signal(_media_filter == "audio")
+
+
+## Switches active media filter and rebuilds the left reference list.
+func _set_media_filter(filter_name: String) -> void:
+	_media_filter = filter_name
+	_update_filter_buttons()
+	_rebuild_media_list()
+
+
+## Returns `_project["chapters"]` array safely.
+func _get_chapters() -> Array:
+	var ch_var: Variant = _project.get("chapters")
+	return ch_var if ch_var is Array else []
+
+
+## Finds and returns the chapter dictionary matching `ch_id`, or `{}`.
+func _find_chapter(ch_id: String) -> Dictionary:
+	var idx: int = ProjectSchemaCls.find_chapter_index(_project, ch_id)
+	if idx < 0:
+		return {}
+	var ch_var: Variant = _get_chapters()[idx]
+	return ch_var if ch_var is Dictionary else {}
+
+
+## Returns (and initializes if missing) a chapter's `ref_board` dictionary.
+func _get_ref_board(ch: Dictionary) -> Dictionary:
+	var rb_var: Variant = ch.get("ref_board")
+	if rb_var is Dictionary:
+		return rb_var
+	var fresh: Dictionary = ProjectSchemaCls.make_default_ref_board()
+	ch["ref_board"] = fresh
+	return fresh
+
+
+## Returns the cached Mega-Board world offset for `ch_id`.
+func _get_mega_offset(ch_id: String) -> Vector2:
+	var off_var: Variant = _mega_offsets.get(ch_id)
+	if off_var is Vector2:
+		var off_vec: Vector2 = off_var
+		return off_vec
+	return Vector2.ZERO
+
+
+## Converts a saved `[x, y]` array into a [Vector2].
+func _parse_offset(off_var: Variant) -> Vector2:
+	if off_var is Array:
+		var arr: Array = off_var
+		if arr.size() >= 2:
+			return Vector2(float(arr[0]), float(arr[1]))
+	return Vector2.ZERO
+
+
+## Generates a collision-safe ID for newly added images or media references.
+func _next_uid(prefix: String) -> String:
+	_uid_counter += 1
+	return "%s_%d_%d" % [prefix, int(Time.get_unix_time_from_system()), _uid_counter]
+
+
+## Switches active chapter when user chooses a different entry in the toolbar dropdown.
+func _on_chapter_selected(idx: int) -> void:
+	if _suppress_ui_events or _project.is_empty():
+		return
+	var meta: Variant = _chapter_opt.get_item_metadata(idx)
+	var ch_id: String = str(meta)
+	if ch_id.is_empty() or ch_id == str(_project.get("active_chapter_id", "")):
+		return
+	_project["active_chapter_id"] = ch_id
+	_save_project("")
+	Events.active_chapter_changed.emit(DataStore.active_project_id, ch_id)
+	_rebuild_canvas(true)
+	_rebuild_media_list()
+	_update_zoom_label()
+
+
+## Toggles between single-chapter view and side-by-side All-Chapters Mega-Board mode.
+func _on_all_chapters_toggled(toggled_on: bool) -> void:
+	_all_chapters_mode = toggled_on
+	_rebuild_canvas(true)
+	_rebuild_media_list()
+	_update_zoom_label()
+
+
+## Fits all visible cards/frames into the canvas viewport.
+func _on_fit_pressed() -> void:
+	_canvas.fit_all()
+
+
+## Resets canvas zoom to 100% anchored at viewport center.
+func _on_reset_zoom_pressed() -> void:
+	_canvas.reset_zoom()
+
+
+## Persists active chapter view offset/zoom and updates zoom readout on canvas pan/zoom.
+func _on_canvas_view_changed(offset: Vector2, zoom: float) -> void:
+	_update_zoom_label()
+	if _all_chapters_mode or _project.is_empty():
+		return
+	var ch: Dictionary = ProjectSchemaCls.get_active_chapter(_project)
+	if ch.is_empty():
+		return
+	var rb: Dictionary = _get_ref_board(ch)
+	rb["view_offset"] = [offset.x, offset.y]
+	rb["zoom"] = zoom
+	var pid: String = DataStore.active_project_id
+	if pid.is_empty():
+		return
+	DataStore.save_project(pid, _project, "", "")
+
+
+## Handles image files selected from the `+ Images` dialog.
+func _on_images_selected(paths: PackedStringArray) -> void:
+	var ch_id: String = str(ProjectSchemaCls.get_active_chapter(_project).get("id", ""))
+	if ch_id.is_empty():
+		return
+	var list: Array[String] = []
+	for p: String in paths:
+		list.append(p)
+	var center_world: Vector2 = _canvas.screen_to_world(_canvas.size * 0.5)
+	_add_images_to_chapter(ch_id, list, center_world)
+
+
+## Handles video/audio files selected from the `+ Add Media` dialog.
+func _on_media_selected(paths: PackedStringArray) -> void:
+	var ch_id: String = str(ProjectSchemaCls.get_active_chapter(_project).get("id", ""))
+	if ch_id.is_empty():
+		return
+	var list: Array[String] = []
+	for p: String in paths:
+		list.append(p)
+	_add_media_to_chapter(ch_id, list)
+
+
+## Routes OS drag-dropped files into canvas images or sidebar video/audio refs.
+func _on_files_dropped(files: PackedStringArray) -> void:
+	if not is_visible_in_tree() or DataStore.active_project_id.is_empty() or _project.is_empty():
+		return
+	var img_paths: Array[String] = []
+	var media_paths: Array[String] = []
+	for raw: String in files:
+		var ext: String = raw.get_extension().to_lower()
+		if IMAGE_EXTS.has(ext):
+			img_paths.append(raw)
+		elif VIDEO_EXTS.has(ext) or AUDIO_EXTS.has(ext):
+			media_paths.append(raw)
+	var local_drop: Vector2 = _canvas.get_local_mouse_position()
+	var world_drop: Vector2 = _canvas.screen_to_world(local_drop)
+	var target_ch: String = _resolve_drop_chapter_id(world_drop.x)
+	if not img_paths.is_empty():
+		_add_images_to_chapter(target_ch, img_paths, world_drop)
+	if not media_paths.is_empty():
+		_add_media_to_chapter(target_ch, media_paths)
+
+
+## Saves updated relative card coordinates and size once after a drag/resize gesture ends.
+func _on_card_changed(ch_id: String, card_id: String, pos: Vector2, sz: Vector2) -> void:
+	var ch: Dictionary = _find_chapter(ch_id)
+	if ch.is_empty():
+		return
+	var rb: Dictionary = _get_ref_board(ch)
+	var imgs_var: Variant = rb.get("images")
+	if not (imgs_var is Array):
+		return
+	var imgs: Array = imgs_var
+	var rel_pos: Vector2 = pos - (_get_mega_offset(ch_id) if _all_chapters_mode else Vector2.ZERO)
+	for item_var: Variant in imgs:
+		if not (item_var is Dictionary):
+			continue
+		var d: Dictionary = item_var
+		if str(d.get("id", "")) == card_id:
+			d["x"] = rel_pos.x
+			d["y"] = rel_pos.y
+			d["w"] = sz.x
+			d["h"] = sz.y
+			_save_project("Ref Board: Move Card")
+			return
+
+
+## Deletes a reference image card from its owning chapter and saves.
+func _on_card_deleted(ch_id: String, card_id: String) -> void:
+	var ch: Dictionary = _find_chapter(ch_id)
+	if ch.is_empty():
+		return
+	var rb: Dictionary = _get_ref_board(ch)
+	var imgs_var: Variant = rb.get("images")
+	if not (imgs_var is Array):
+		return
+	var imgs: Array = imgs_var
+	for i: int in range(imgs.size() - 1, -1, -1):
+		var item_var: Variant = imgs[i]
+		if item_var is Dictionary:
+			var item_d: Dictionary = item_var
+			if str(item_d.get("id", "")) == card_id:
+				imgs.remove_at(i)
+				_save_project("Ref Board: Delete Card")
+				_remove_card_node(ch_id, card_id)
+				return
+
+
+## Removes one matching [RefImageCard] node from the world and updates empty hint visibility.
+func _remove_card_node(ch_id: String, card_id: String) -> void:
+	var world: Control = _canvas.get_world_node()
+	var remaining: int = 0
+	for child: Node in world.get_children():
+		if child is RefImageCardCls:
+			var card: RefImageCardCls = child
+			if card.chapter_id == ch_id and card.card_id == card_id:
+				world.remove_child(card)
+				card.queue_free()
+			else:
+				remaining += 1
+	_empty_hint.visible = (remaining == 0)
+
+
+## Commits an edited note string on a media reference row when changed.
+func _on_media_note_committed(ch_id: String, media_id: String, new_note: String) -> void:
+	var ch: Dictionary = _find_chapter(ch_id)
+	if ch.is_empty():
+		return
+	var rb: Dictionary = _get_ref_board(ch)
+	var refs_var: Variant = rb.get("media_refs")
+	if not (refs_var is Array):
+		return
+	var refs: Array = refs_var
+	for item_var: Variant in refs:
+		if not (item_var is Dictionary):
+			continue
+		var d: Dictionary = item_var
+		if str(d.get("id", "")) == media_id:
+			if str(d.get("note", "")) != new_note:
+				d["note"] = new_note
+				_save_project("Ref Board: Edit Media Note")
+			return
+
+
+## Removes a video/audio reference from its owning chapter and refreshes the sidebar.
+func _on_media_deleted(ch_id: String, media_id: String) -> void:
+	var ch: Dictionary = _find_chapter(ch_id)
+	if ch.is_empty():
+		return
+	var rb: Dictionary = _get_ref_board(ch)
+	var refs_var: Variant = rb.get("media_refs")
+	if not (refs_var is Array):
+		return
+	var refs: Array = refs_var
+	for i: int in range(refs.size() - 1, -1, -1):
+		var item_var: Variant = refs[i]
+		if item_var is Dictionary:
+			var item_d: Dictionary = item_var
+			if str(item_d.get("id", "")) == media_id:
+				refs.remove_at(i)
+				_save_project("Ref Board: Delete Media")
+				_rebuild_media_list()
+				return
+
+
+## Reloads project data when a different project is opened.
+func _on_project_opened(project_id: String) -> void:
+	_project = DataStore.load_project(project_id) if not project_id.is_empty() else {}
+	_refresh_all(true)
+
+
+## Reloads project data when another tab or history undo/redo modifies structure.
+func _on_project_structure_changed(project_id: String, source_tab: String) -> void:
+	if source_tab == "ref_board" or project_id != DataStore.active_project_id:
+		return
+	_project = DataStore.load_project(project_id)
+	_refresh_all(false)
+
+
+## Syncs active chapter selection and board display when another tab switches chapter.
+func _on_active_chapter_changed(project_id: String, chapter_id: String) -> void:
+	if project_id != DataStore.active_project_id or _project.is_empty():
+		return
+	if str(_project.get("active_chapter_id", "")) == chapter_id:
+		return
+	_project["active_chapter_id"] = chapter_id
+	_refresh_all(not _all_chapters_mode)
+
+
+## Re-applies EN/RU localization strings when language toggles.
+func _on_language_changed(_lang_code: String) -> void:
+	_apply_locale()
+	_rebuild_media_list()
