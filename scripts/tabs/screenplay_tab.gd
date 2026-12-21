@@ -25,6 +25,9 @@ const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 ## Preloaded [ScreenplayModel] helper for SEQ codes, Fountain BBCode, and exporters.
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 
+## Shared focus lifecycle helper preload for modal focus management.
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
+
 ## Method name on [AIBackend] used to stream a drafted Fountain scene for a beat.
 const METHOD_AI_DRAFT: StringName = &"draft_screenplay_beat"
 
@@ -773,7 +776,7 @@ func _on_title_page_pressed() -> void:
 	_tp_credit_edit.text = str(tp.get("credit", "Written by"))
 	_tp_author_edit.text = str(tp.get("author", ""))
 	_tp_date_edit.text = str(tp.get("draft_date", ""))
-	_tp_dialog.popup_centered()
+	FocusLifecycleCls.open_modal(_tp_dialog, _tp_title_edit, _title_page_btn)
 
 ## Saves title page fields into `_project["script"]["title_page"]` with a history snapshot.
 func _on_title_page_confirmed() -> void:
@@ -821,7 +824,9 @@ func _commit_credit_bar() -> void:
 func _on_renumber_pressed() -> void:
 	if _project.is_empty():
 		return
-	_renumber_dialog.popup_centered()
+	FocusLifecycleCls.open_modal(
+		_renumber_dialog, _renumber_dialog.get_ok_button(), _renumber_btn
+	)
 
 ## Renumbers SEQ codes cleanly for the scoped (or current beat's) chapter.
 func _on_renumber_confirmed() -> void:

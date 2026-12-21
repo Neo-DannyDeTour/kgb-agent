@@ -24,6 +24,9 @@ const INSPECTOR_PATH: String = "MainSplit/RightEditorPane/InspectorPanel/Inspect
 ## Transient visual feedback helper for flashing the Save button.
 const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
 
+## Shared focus lifecycle helper preload for modal focus management.
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
+
 ## Active video ID currently loaded in the timeline editor.
 var _current_video_id: String = ""
 
@@ -719,7 +722,7 @@ func _on_new_breakdown_pressed() -> void:
 	_dlg_author_edit.text = ""
 	_dlg_url_edit.text = ""
 	_dlg_local_edit.text = ""
-	_new_dialog.popup_centered()
+	FocusLifecycleCls.open_modal(_new_dialog, _dlg_id_edit, _new_btn)
 
 
 ## Creates and saves a new custom video breakdown from dialog inputs.

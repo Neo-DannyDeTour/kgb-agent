@@ -8,6 +8,7 @@ signal slot_saved(coord_key: String, cell_data: Dictionary)
 ## Preloaded widget helper scripts to avoid class_name cache issues in headless runs.
 const BeatMatrixCellCls = preload("res://scripts/ui/beat_matrix_cell.gd")
 const BeatMatrixOpsCls = preload("res://scripts/ui/beat_matrix_ops.gd")
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 
@@ -86,8 +87,7 @@ func open_for_cell(coord_key: String, cell_data: Dictionary, suggested_seq: Stri
 	_apply_localization()
 	_rebuild_chips()
 	_update_picker_list("")
-	popup_centered(size)
-	_beat_input.grab_focus()
+	FocusLifecycleCls.open_modal(self, _beat_input, null, size)
 
 
 ## Populates a macro framework OptionButton preserving active framework ID and subtype.
@@ -272,6 +272,7 @@ static func build_matrix_grid(
 	handler: Object,
 	selected_coords: Array[String] = []
 ) -> Dictionary:
+	var focus_state: Dictionary = FocusLifecycleCls.capture_list_focus(acts_hbox)
 	for child: Node in acts_hbox.get_children():
 		child.queue_free()
 	var act_count: int = clampi(int(matrix.get("act_count", 3)), 1, 5)
@@ -340,7 +341,9 @@ static func build_matrix_grid(
 		add_btn.text = Loc.t("add_beat_slot_btn")
 		add_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		add_btn.pressed.connect(Callable(handler, &"_on_add_beat_slot_requested").bind(act_idx))
+		FocusLifecycleCls.tag_list_control(add_btn, "act_%d_add" % act_idx, "add")
 		act_col.add_child(add_btn)
+	FocusLifecycleCls.restore_list_focus(acts_hbox, focus_state)
 	return {"placed": placed, "has_bt": has_bt}
 
 
@@ -604,6 +607,7 @@ func _build_ui() -> void:
 
 	_beat_input = LineEdit.new()
 	_beat_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_beat_input.gui_input.connect(_on_beat_input_gui_input)
 	_beat_input.text_changed.connect(_on_beat_input_changed)
 	_beat_input.text_submitted.connect(_on_beat_input_submitted)
 	input_row.add_child(_beat_input)
@@ -740,6 +744,36 @@ func _add_beat_id(beat_id: int) -> void:
 		_selected_ids.append(beat_id)
 		_rebuild_chips()
 
+## Forwards Up/Down arrow keys from `_beat_input` into `_beat_list` selection.
+func _on_beat_input_gui_input(event: InputEvent) -> void:
+	if not (event is InputEventKey):
+		return
+	var key_ev: InputEventKey = event
+	if not key_ev.pressed:
+		return
+	if key_ev.keycode != KEY_DOWN and key_ev.keycode != KEY_UP:
+		return
+	if _beat_list.item_count == 0:
+		return
+	if not _beat_list.visible:
+		if key_ev.keycode == KEY_DOWN:
+			_beat_list.visible = true
+			_beat_list.select(0)
+			_beat_list.ensure_current_is_visible()
+			_beat_input.accept_event()
+		return
+	var sel: PackedInt32Array = _beat_list.get_selected_items()
+	var cur: int = sel[0] if not sel.is_empty() else -1
+	var delta: int = 1 if key_ev.keycode == KEY_DOWN else -1
+	var next_idx: int = (
+		clampi(cur + delta, 0, _beat_list.item_count - 1)
+		if cur >= 0 else (0 if delta > 0 else _beat_list.item_count - 1)
+	)
+	_beat_list.select(next_idx)
+	_beat_list.ensure_current_is_visible()
+	_beat_input.accept_event()
+
+
 ## Filters the live beat picker whenever the unified input changes.
 func _on_beat_input_changed(new_text: String) -> void:
 	_update_picker_list(new_text)
@@ -748,6 +782,10 @@ func _on_beat_input_changed(new_text: String) -> void:
 func _on_beat_input_submitted(text: String) -> void:
 	var query: String = text.strip_edges()
 	if query.is_empty():
+		if _beat_list.visible and not _filtered_ids.is_empty():
+			var sel_empty: PackedInt32Array = _beat_list.get_selected_items()
+			if not sel_empty.is_empty() and sel_empty[0] < _filtered_ids.size():
+				_add_beat_id(_filtered_ids[sel_empty[0]])
 		return
 	var shift_held: bool = Input.is_key_pressed(KEY_SHIFT)
 	if not shift_held and not _filtered_ids.is_empty():

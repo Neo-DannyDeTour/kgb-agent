@@ -8,6 +8,9 @@ const ClaudeClientCls = preload("res://scripts/ai/claude_client.gd")
 ## Preloaded OpenAI-compatible client script for model and URL presets.
 const OpenAIClientCls = preload("res://scripts/ai/openai_client.gd")
 
+## Shared focus lifecycle helper preload for ExportDirDialog and catalog rebuilds.
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
+
 ## Shell command copied when the user clicks Copy Install Command for Ollama.
 const OLLAMA_INSTALL_CMD: String = "curl -fsSL https://ollama.com/install.sh | sh"
 
@@ -512,6 +515,7 @@ func _sync_provider_ui() -> void:
 
 ## Rebuilds the tiered narrative model catalog cards from `OllamaClient.NARRATIVE_CATALOG`.
 func _rebuild_narrative_catalog() -> void:
+	var focus_state: Dictionary = FocusLifecycleCls.capture_list_focus(_catalog_vbox)
 	for child: Node in _catalog_vbox.get_children():
 		child.queue_free()
 
@@ -558,8 +562,10 @@ func _rebuild_narrative_catalog() -> void:
 		else:
 			action_btn.text = Loc.t("pull_btn")
 			action_btn.pressed.connect(_on_pull_catalog_model.bind(model_name))
+		FocusLifecycleCls.tag_list_control(action_btn, model_name, "action")
 		row.add_child(action_btn)
 		_catalog_vbox.add_child(card)
+	FocusLifecycleCls.restore_list_focus(_catalog_vbox, focus_state, _refresh_btn)
 
 
 ## Refreshes installed Ollama model dropdown from `_installed_models`.
@@ -936,7 +942,9 @@ func _on_export_dir_submitted(new_dir: String) -> void:
 ## Opens directory picker dialog seeded to the current `.md` export folder.
 func _on_browse_export_dir_pressed() -> void:
 	_export_dir_dialog.current_dir = DataStore.md_export_dir
-	_export_dir_dialog.popup_centered()
+	FocusLifecycleCls.open_modal(
+		_export_dir_dialog, _export_dir_dialog.get_line_edit(), _browse_export_dir_btn
+	)
 
 
 ## Updates and saves `.md` export folder when user picks a directory.

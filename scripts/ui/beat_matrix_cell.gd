@@ -38,6 +38,9 @@ const DRAG_TYPE_MULTI: String = "kgb_matrix_multi"
 ## BeatMatrixOps preload for per-Act slot count iteration.
 const BeatMatrixOpsCls = preload("res://scripts/ui/beat_matrix_ops.gd")
 
+## Shared focus lifecycle helper preload for keyed matrix focus restoration.
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
+
 ## Highlight border color for multi-selected cells (bright cyan).
 const SELECT_BORDER_COLOR: Color = Color(0.22, 0.78, 0.96, 1.0)
 
@@ -234,6 +237,10 @@ func setup(
 	_edit_btn.visible = is_filled
 	_lib_btn.visible = is_filled and primary_beat_id > 0
 	_clear_btn.visible = is_filled or can_delete_slot
+	FocusLifecycleCls.tag_list_control(_empty_btn, coord_key, "empty")
+	FocusLifecycleCls.tag_list_control(_edit_btn, coord_key, "edit")
+	FocusLifecycleCls.tag_list_control(_lib_btn, coord_key, "lib")
+	FocusLifecycleCls.tag_list_control(_clear_btn, coord_key, "clear")
 	_clear_btn.tooltip_text = (
 		Loc.t("delete_empty_slot_tip") if (not is_filled and can_delete_slot) else ""
 	)

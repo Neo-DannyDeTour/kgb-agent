@@ -15,6 +15,9 @@ const RefImageCardCls = preload("res://scripts/ui/ref_image_card.gd")
 ## Reference pan/zoom canvas class preload.
 const RefCanvasCls = preload("res://scripts/ui/ref_canvas.gd")
 
+## Shared focus lifecycle helper preload for image and media file dialogs.
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
+
 ## Horizontal stride between chapter frames in All-Chapters Mega-Board mode.
 const MEGA_FRAME_STRIDE: float = 1400.0
 
@@ -184,13 +187,21 @@ func _configure_dialogs() -> void:
 func _connect_signals() -> void:
 	_chapter_opt.item_selected.connect(_on_chapter_selected)
 	_all_chapters_btn.toggled.connect(_on_all_chapters_toggled)
-	_add_images_btn.pressed.connect(func() -> void: _image_dialog.popup_centered())
+	_add_images_btn.pressed.connect(func() -> void:
+		FocusLifecycleCls.open_modal(
+			_image_dialog, _image_dialog.get_line_edit(), _add_images_btn
+		)
+	)
 	_fit_btn.pressed.connect(_on_fit_pressed)
 	_reset_zoom_btn.pressed.connect(_on_reset_zoom_pressed)
 	_filter_all_btn.pressed.connect(func() -> void: _set_media_filter("all"))
 	_filter_video_btn.pressed.connect(func() -> void: _set_media_filter("video"))
 	_filter_audio_btn.pressed.connect(func() -> void: _set_media_filter("audio"))
-	_add_media_btn.pressed.connect(func() -> void: _media_dialog.popup_centered())
+	_add_media_btn.pressed.connect(func() -> void:
+		FocusLifecycleCls.open_modal(
+			_media_dialog, _media_dialog.get_line_edit(), _add_media_btn
+		)
+	)
 	_image_dialog.files_selected.connect(_on_images_selected)
 	_media_dialog.files_selected.connect(_on_media_selected)
 	_canvas.view_changed.connect(_on_canvas_view_changed)

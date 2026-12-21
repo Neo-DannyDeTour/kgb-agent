@@ -19,6 +19,9 @@ const APP_ICON: Texture2D = preload("res://icon.png")
 ## Schema helper preload for resolving active chapter titles in the header badge.
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 
+## Shared focus lifecycle helper preload for tab handoff.
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
+
 ## Ordered tab scene definitions (`[loc_key, scene_path]`).
 const TAB_DEFS: Array[Array] = [
 	["tab_projects", "res://scenes/tabs/projects_tab.tscn"],
@@ -126,12 +129,24 @@ func _exit_tree() -> void:
 		Events.project_structure_changed.disconnect(_on_project_context_changed)
 
 
-## Handles global Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z undo/redo shortcuts outside text inputs.
+## Handles global tab shortcuts (Ctrl+1..9, Ctrl+Tab) and undo/redo outside text inputs.
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not (event is InputEventKey):
 		return
 	var key_event: InputEventKey = event
 	if not key_event.pressed or key_event.echo or not key_event.ctrl_pressed:
+		return
+	if not key_event.alt_pressed and not key_event.shift_pressed:
+		if key_event.keycode >= KEY_1 and key_event.keycode <= KEY_9:
+			select_tab(key_event.keycode - KEY_1)
+			get_viewport().set_input_as_handled()
+			return
+	if not key_event.alt_pressed and key_event.keycode == KEY_TAB:
+		var count: int = _tab_container.get_tab_count()
+		if count > 0:
+			var step: int = -1 if key_event.shift_pressed else 1
+			select_tab(posmod(_tab_container.current_tab + step, count))
+			get_viewport().set_input_as_handled()
 		return
 	var focus_owner: Control = get_viewport().gui_get_focus_owner()
 	if focus_owner is LineEdit or focus_owner is TextEdit or focus_owner is CodeEdit:
@@ -146,7 +161,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## Switches the active workspace tab and updates navigation button states.
+## Switches the active workspace tab, updates navigation buttons, and moves focus into the tab.
 func select_tab(tab_index: int) -> void:
 	var count: int = _tab_container.get_tab_count()
 	if count == 0:
@@ -155,6 +170,8 @@ func select_tab(tab_index: int) -> void:
 	_tab_container.current_tab = clamped
 	for i: int in range(_nav_buttons.size()):
 		_nav_buttons[i].set_pressed_no_signal(i == clamped)
+	var active_tab: Control = _tab_container.get_tab_control(clamped)
+	FocusLifecycleCls.focus_view(active_tab)
 
 
 ## Verifies mandatory UI node references in `_ready()`.

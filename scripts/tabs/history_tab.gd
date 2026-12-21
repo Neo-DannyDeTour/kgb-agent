@@ -14,6 +14,9 @@ const REDO_ROW_ALPHA: float = 0.55
 ## Transparent color helper for base button overlays.
 const COLOR_CLEAR: Color = Color(0.0, 0.0, 0.0, 0.0)
 
+## Shared focus lifecycle helper preload for modal and timeline list rebuilds.
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
+
 ## Tab title label in the top toolbar.
 @onready var _title_label: Label = $RootVBox/ToolbarPanel/ToolbarVBox/ToolbarRow/TitleLabel
 
@@ -99,6 +102,7 @@ func _apply_localization() -> void:
 
 ## Rebuilds the timeline list newest-first and updates toolbar button states.
 func _refresh_timeline() -> void:
+	var focus_state: Dictionary = FocusLifecycleCls.capture_list_focus(_timeline_list)
 	for child: Node in _timeline_list.get_children():
 		child.queue_free()
 
@@ -114,6 +118,7 @@ func _refresh_timeline() -> void:
 	_empty_hint_label.visible = (not has_project or entries.is_empty())
 
 	if not has_project or entries.is_empty():
+		FocusLifecycleCls.restore_list_focus(_timeline_list, focus_state, _get_toolbar_fallback())
 		return
 
 	var btn_normal: StyleBoxFlat = ThemeBuilder.make_flat_box(COLOR_CLEAR, COLOR_CLEAR, 5, 0, 0)
@@ -130,6 +135,8 @@ func _refresh_timeline() -> void:
 			meta, current_index, btn_normal, btn_hover, btn_press, btn_focus
 		)
 		_timeline_list.add_child(row)
+
+	FocusLifecycleCls.restore_list_focus(_timeline_list, focus_state, _get_toolbar_fallback())
 
 
 ## Builds one clickable timeline snapshot card with active highlight and redo dimming.
@@ -175,6 +182,7 @@ func _build_entry_row(
 	hit_btn.add_theme_stylebox_override(&"pressed", btn_press)
 	hit_btn.add_theme_stylebox_override(&"focus", btn_focus)
 	hit_btn.pressed.connect(_on_entry_clicked.bind(entry_index))
+	FocusLifecycleCls.tag_list_control(hit_btn, str(entry_index), "jump")
 	row_panel.add_child(hit_btn)
 
 	var margin: MarginContainer = MarginContainer.new()
@@ -255,7 +263,17 @@ func _on_redo_pressed() -> void:
 
 ## Opens the confirmation dialog before clearing older snapshots.
 func _on_clear_pressed() -> void:
-	_clear_dialog.popup_centered()
+	FocusLifecycleCls.open_modal(
+		_clear_dialog, _clear_dialog.get_ok_button(), _get_toolbar_fallback()
+	)
+
+
+## Returns the first enabled toolbar button as a safe focus fallback.
+func _get_toolbar_fallback() -> Control:
+	for btn: Button in [_undo_btn, _redo_btn, _clear_btn]:
+		if btn != null and not btn.disabled:
+			return btn
+	return FocusLifecycleCls.find_first_focusable(_timeline_list)
 
 
 ## Clears older snapshots while preserving the current project state.

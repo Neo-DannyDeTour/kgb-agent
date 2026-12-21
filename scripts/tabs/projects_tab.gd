@@ -5,6 +5,9 @@ extends MarginContainer
 ## Schema query helper preload for multi-chapter beat totals and active chapter metadata.
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 
+## Shared focus lifecycle helper preload for modals and project list rebuilds.
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
+
 ## Project ID queued for deletion confirmation.
 var _pending_delete_id: String = ""
 
@@ -123,6 +126,7 @@ func _apply_localization() -> void:
 
 ## Rebuilds the Recent Projects card list filtered by the search query.
 func _refresh_projects_list() -> void:
+	var focus_state: Dictionary = FocusLifecycleCls.capture_list_focus(_projects_list)
 	for child: Node in _projects_list.get_children():
 		child.queue_free()
 
@@ -142,6 +146,7 @@ func _refresh_projects_list() -> void:
 		shown_count += 1
 
 	_empty_hint.visible = (shown_count == 0)
+	FocusLifecycleCls.restore_list_focus(_projects_list, focus_state, _search_edit)
 
 
 ## Builds a single interactive project card with metadata and action buttons.
@@ -212,16 +217,19 @@ func _build_project_card(proj: Dictionary) -> PanelContainer:
 	var open_btn: Button = Button.new()
 	open_btn.text = Loc.t("open_btn")
 	open_btn.pressed.connect(_on_open_project_pressed.bind(proj_id))
+	FocusLifecycleCls.tag_list_control(open_btn, proj_id, "open")
 	btn_row.add_child(open_btn)
 
 	var dup_btn: Button = Button.new()
 	dup_btn.text = Loc.t("duplicate_btn")
 	dup_btn.pressed.connect(_on_duplicate_project_pressed.bind(proj_id))
+	FocusLifecycleCls.tag_list_control(dup_btn, proj_id, "duplicate")
 	btn_row.add_child(dup_btn)
 
 	var export_btn: Button = Button.new()
 	export_btn.text = Loc.t("export_gdd_btn")
 	export_btn.pressed.connect(_on_export_gdd_pressed.bind(proj_id))
+	FocusLifecycleCls.tag_list_control(export_btn, proj_id, "export")
 	btn_row.add_child(export_btn)
 
 	var spacer: Control = Control.new()
@@ -231,6 +239,7 @@ func _build_project_card(proj: Dictionary) -> PanelContainer:
 	var del_btn: Button = Button.new()
 	del_btn.text = Loc.t("delete_btn")
 	del_btn.pressed.connect(_on_delete_project_pressed.bind(proj_id, title))
+	FocusLifecycleCls.tag_list_control(del_btn, proj_id, "delete")
 	btn_row.add_child(del_btn)
 
 	return card
@@ -292,7 +301,7 @@ func _on_delete_project_pressed(proj_id: String, title: String) -> void:
 	_delete_dialog.dialog_text = (
 		msg_fmt % title if msg_fmt.contains("%s") else "%s (%s)" % [msg_fmt, title]
 	)
-	_delete_dialog.popup_centered()
+	FocusLifecycleCls.open_modal(_delete_dialog, _delete_dialog.get_ok_button(), _search_edit)
 
 
 ## Executes confirmed project deletion.
