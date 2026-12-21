@@ -65,7 +65,12 @@ const STRINGS_V2: Dictionary = {
 	"script_preview_btn": {"en": "Preview", "ru": "Предпросмотр"},
 	"script_export_fountain": {"en": "Export .fountain", "ru": "Экспорт .fountain"},
 	"script_export_md": {"en": "Export .md", "ru": "Экспорт .md"},
-	"script_export_html": {"en": "Export HTML/PDF", "ru": "Экспорт HTML/PDF"},
+	"script_export_html": {
+		"en": "Print / Save as PDF (HTML)",
+		"ru": "Печать / PDF (HTML)"
+	},
+	"script_export_json": {"en": "Export JSON", "ru": "Экспорт JSON"},
+	"script_export_csv": {"en": "Export CSV", "ru": "Экспорт CSV"},
 	"script_comments_lbl": {"en": "Beat Notes & Comments", "ru": "Заметки и комментарии"},
 	"script_ai_draft_btn": {"en": "AI Draft Scene", "ru": "Черновик ИИ"},
 	"script_jump_table_btn": {"en": "Open in Table", "ru": "Открыть в таблице"},
@@ -193,5 +198,39 @@ const STRINGS_V2: Dictionary = {
 	"propp_insert_base_fmt": {
 		"en": "Insert Base %s",
 		"ru": "Вставить базовый %s"
+	},
+	"import_project_btn": {"en": "Import Project...", "ru": "Импорт проекта..."},
+	"import_dialog_title": {
+		"en": "Import Project (.kgb.zip, .fountain, .md)",
+		"ru": "Импорт проекта (.kgb.zip, .fountain, .md)"
+	},
+	"import_preview_title": {"en": "Import Preview", "ru": "Предпросмотр импорта"},
+	"import_confirm_btn": {"en": "Import & Open", "ru": "Импортировать и открыть"},
+	"import_preview_summary_fmt": {
+		"en": "Title: %s\nFormat: %s\nChapters: %d | Beats: %d | Media: %d",
+		"ru": "Название: %s\nФормат: %s\nГлав: %d | Битов: %d | Медиа: %d"
+	},
+	"export_bundle_btn": {"en": "Export Bundle", "ru": "Экспорт архива"},
+	"export_json_btn": {"en": "Export JSON", "ru": "Экспорт JSON"},
+	"export_csv_btn": {"en": "Export CSV", "ru": "Экспорт CSV"},
+	"status_exported_bundle": {
+		"en": "Exported bundle: %s",
+		"ru": "Архив экспортирован: %s"
+	},
+	"status_exported_file": {
+		"en": "Exported: %s",
+		"ru": "Экспортировано: %s"
+	},
+	"status_export_failed": {
+		"en": "Export failed: %s",
+		"ru": "Ошибка экспорта: %s"
+	},
+	"status_import_ok": {
+		"en": "Imported project: %s",
+		"ru": "Проект импортирован: %s"
+	},
+	"status_import_failed": {
+		"en": "Import failed: %s",
+		"ru": "Ошибка импорта: %s"
 	}
 }

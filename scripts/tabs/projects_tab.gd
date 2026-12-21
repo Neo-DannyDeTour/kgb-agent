@@ -5,8 +5,20 @@ extends MarginContainer
 ## Schema query helper preload for multi-chapter beat totals and active chapter metadata.
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 
+## Bundle export/import helper preload for `.kgb.zip` previews.
+const ProjectBundleCls = preload("res://scripts/data/project_bundle.gd")
+
+## Script importer helper preload for `.fountain` and `.md` previews.
+const ScriptImporterCls = preload("res://scripts/data/script_importer.gd")
+
+## Screenplay model helper preload for structured JSON and CSV export.
+const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
+
 ## Project ID queued for deletion confirmation.
 var _pending_delete_id: String = ""
+
+## Selected file path queued for import preview confirmation.
+var _pending_import_path: String = ""
 
 ## Left card header label.
 @onready var _new_header: Label = $MainSplit/NewProjectPanel/NewVBox/NewProjectHeader
@@ -37,9 +49,12 @@ var _pending_delete_id: String = ""
 ## Status feedback label inside left panel.
 @onready var _status_label: Label = $MainSplit/NewProjectPanel/NewVBox/StatusLabel
 
-## Right pane header and search input.
+## Right pane header, import button, and search input.
 @onready var _recent_header: Label = (
 	$MainSplit/RecentProjectsPanel/RecentVBox/RecentHeaderRow/RecentHeader
+)
+@onready var _import_btn: Button = (
+	$MainSplit/RecentProjectsPanel/RecentVBox/RecentHeaderRow/ImportProjectBtn
 )
 @onready var _search_edit: LineEdit = (
 	$MainSplit/RecentProjectsPanel/RecentVBox/RecentHeaderRow/SearchEdit
@@ -54,6 +69,11 @@ var _pending_delete_id: String = ""
 ## Confirmation dialog guarding project deletion.
 @onready var _delete_dialog: ConfirmationDialog = $DeleteConfirmDialog
 
+## Native file picker and preview dialog for importing `.kgb.zip`, `.fountain`, and `.md`.
+@onready var _import_dialog: FileDialog = $ImportFileDialog
+@onready var _import_preview_dialog: ConfirmationDialog = $ImportPreviewDialog
+@onready var _import_preview_text: RichTextLabel = $ImportPreviewDialog/PreviewText
+
 
 ## Connects UI and global Events signals, applies localization, and populates projects list.
 func _ready() -> void:
@@ -62,8 +82,17 @@ func _ready() -> void:
 	_verify_invariants()
 
 	_create_open_btn.pressed.connect(_on_create_open_pressed)
+	_import_btn.pressed.connect(_on_import_project_pressed)
+	_import_dialog.file_selected.connect(_on_import_file_selected)
+	_import_preview_dialog.confirmed.connect(_on_import_confirmed)
 	_search_edit.text_changed.connect(_on_search_changed)
 	_delete_dialog.confirmed.connect(_on_delete_confirmed)
+	_import_dialog.filters = PackedStringArray([
+		"*.kgb.zip,*.fountain,*.md ; Supported Imports (*.kgb.zip, *.fountain, *.md)",
+		"*.kgb.zip ; KGB Project Bundle (*.kgb.zip)",
+		"*.fountain ; Fountain Screenplay (*.fountain)",
+		"*.md ; Markdown Outline (*.md)"
+	])
 
 	Events.project_created.connect(_on_projects_changed)
 	Events.project_opened.connect(_on_projects_changed)
@@ -98,8 +127,12 @@ func _verify_invariants() -> void:
 	assert(_rows_spin != null)
 	assert(_premise_edit != null)
 	assert(_create_open_btn != null)
+	assert(_import_btn != null)
 	assert(_projects_list != null)
 	assert(_delete_dialog != null)
+	assert(_import_dialog != null)
+	assert(_import_preview_dialog != null)
+	assert(_import_preview_text != null)
 
 
 ## Applies localized EN/RU labels and placeholders across the Projects tab.
@@ -116,9 +149,13 @@ func _apply_localization() -> void:
 	_premise_edit.placeholder_text = Loc.t("project_premise_ph")
 	_create_open_btn.text = Loc.t("create_open_project_btn")
 	_recent_header.text = Loc.t("recent_projects_hdr")
+	_import_btn.text = Loc.t("import_project_btn")
 	_search_edit.placeholder_text = Loc.t("search_placeholder")
 	_empty_hint.text = Loc.t("no_projects_hint")
 	_delete_dialog.title = Loc.t("delete_btn")
+	_import_dialog.title = Loc.t("import_dialog_title")
+	_import_preview_dialog.title = Loc.t("import_preview_title")
+	_import_preview_dialog.ok_button_text = Loc.t("import_confirm_btn")
 
 
 ## Rebuilds the Recent Projects card list filtered by the search query.
@@ -219,11 +256,6 @@ func _build_project_card(proj: Dictionary) -> PanelContainer:
 	dup_btn.pressed.connect(_on_duplicate_project_pressed.bind(proj_id))
 	btn_row.add_child(dup_btn)
 
-	var export_btn: Button = Button.new()
-	export_btn.text = Loc.t("export_gdd_btn")
-	export_btn.pressed.connect(_on_export_gdd_pressed.bind(proj_id))
-	btn_row.add_child(export_btn)
-
 	var spacer: Control = Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn_row.add_child(spacer)
@@ -232,6 +264,31 @@ func _build_project_card(proj: Dictionary) -> PanelContainer:
 	del_btn.text = Loc.t("delete_btn")
 	del_btn.pressed.connect(_on_delete_project_pressed.bind(proj_id, title))
 	btn_row.add_child(del_btn)
+
+	var exp_row: HFlowContainer = HFlowContainer.new()
+	exp_row.add_theme_constant_override(&"h_separation", 6)
+	exp_row.add_theme_constant_override(&"v_separation", 4)
+	vbox.add_child(exp_row)
+
+	var bundle_btn: Button = Button.new()
+	bundle_btn.text = Loc.t("export_bundle_btn")
+	bundle_btn.pressed.connect(_on_export_bundle_pressed.bind(proj_id))
+	exp_row.add_child(bundle_btn)
+
+	var export_btn: Button = Button.new()
+	export_btn.text = Loc.t("export_gdd_btn")
+	export_btn.pressed.connect(_on_export_gdd_pressed.bind(proj_id))
+	exp_row.add_child(export_btn)
+
+	var json_btn: Button = Button.new()
+	json_btn.text = Loc.t("export_json_btn")
+	json_btn.pressed.connect(_on_export_structured_pressed.bind(proj_id, "json"))
+	exp_row.add_child(json_btn)
+
+	var csv_btn: Button = Button.new()
+	csv_btn.text = Loc.t("export_csv_btn")
+	csv_btn.pressed.connect(_on_export_structured_pressed.bind(proj_id, "csv"))
+	exp_row.add_child(csv_btn)
 
 	return card
 
@@ -283,6 +340,87 @@ func _on_export_gdd_pressed(proj_id: String) -> void:
 	if not out_path.is_empty():
 		var fmt: String = Loc.t("status_exported_md")
 		_status_label.text = fmt % out_path if fmt.contains("%s") else "%s: %s" % [fmt, out_path]
+
+
+## Exports an existing project and its Ref Board media as a `.kgb.zip` bundle.
+func _on_export_bundle_pressed(proj_id: String) -> void:
+	var res: Dictionary = DataStore.export_project_bundle(proj_id)
+	if bool(res.get("ok", false)):
+		_status_label.text = Loc.t("status_exported_bundle") % str(res.get("path", ""))
+	else:
+		_status_label.text = Loc.t("status_export_failed") % str(res.get("error", "bundle"))
+
+
+## Exports an existing project's structured screenplay data as JSON or CSV.
+func _on_export_structured_pressed(proj_id: String, fmt: String) -> void:
+	var proj: Dictionary = DataStore.load_project(proj_id)
+	if proj.is_empty():
+		return
+	var stem: String = str(proj.get("title", proj_id)).strip_edges()
+	var content: String = (
+		ScreenplayModelCls.export_project_json(proj, "", DataStore.language)
+		if fmt == "json" else ScreenplayModelCls.export_project_csv(proj, "", DataStore.language)
+	)
+	var out_path: String = DataStore.export_text_file(stem, fmt, content)
+	if out_path.is_empty():
+		_status_label.text = Loc.t("status_export_failed") % (".%s" % fmt)
+	else:
+		_status_label.text = Loc.t("status_exported_file") % out_path
+
+
+## Opens the native file picker for importing `.kgb.zip`, `.fountain`, or `.md` files.
+func _on_import_project_pressed() -> void:
+	_import_dialog.popup_centered()
+
+
+## Inspects the chosen import file and shows detected chapters/beats before creating the project.
+func _on_import_file_selected(file_path: String) -> void:
+	var lower: String = file_path.strip_edges().to_lower()
+	var preview: Dictionary = (
+		ProjectBundleCls.inspect_bundle(file_path)
+		if (lower.ends_with(".kgb.zip") or lower.ends_with(".zip"))
+		else ScriptImporterCls.parse_file(file_path)
+	)
+	if not bool(preview.get("ok", false)):
+		_status_label.text = Loc.t("status_import_failed") % str(preview.get("error", ""))
+		return
+	_pending_import_path = file_path
+	var header: String = Loc.t("import_preview_summary_fmt") % [
+		str(preview.get("title", "")),
+		str(preview.get("format", "")),
+		int(preview.get("chapters_count", 0)),
+		int(preview.get("beats_count", 0)),
+		int(preview.get("media_count", 0))
+	]
+	var lines: Array[String] = [header, ""]
+	var summaries_var: Variant = preview.get("chapter_summaries")
+	if summaries_var is Array:
+		for ch_sum: Variant in (summaries_var as Array):
+			lines.append("- %s" % str(ch_sum))
+	_import_preview_text.text = "\n".join(lines)
+	_import_preview_dialog.popup_centered()
+
+
+## Executes confirmed import, activates the new project, and opens Beat Studio.
+func _on_import_confirmed() -> void:
+	var path: String = _pending_import_path
+	_pending_import_path = ""
+	if path.is_empty():
+		return
+	var res: Dictionary = DataStore.import_project_file(path)
+	if not bool(res.get("ok", false)):
+		_status_label.text = Loc.t("status_import_failed") % str(res.get("error", ""))
+		return
+	var new_id: String = str(res.get("project_id", ""))
+	var proj_var: Variant = res.get("project")
+	var proj_title: String = (
+		str((proj_var as Dictionary).get("title", new_id)) if proj_var is Dictionary else new_id
+	)
+	_status_label.text = Loc.t("status_import_ok") % proj_title
+	_refresh_projects_list()
+	if not new_id.is_empty():
+		DataStore.set_active_project(new_id)
+		Events.switch_main_tab.emit(1)
 
 
 ## Prompts confirmation before deleting a project.

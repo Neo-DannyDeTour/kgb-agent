@@ -14,10 +14,9 @@ class Tools:
 			var second_id: int = _pick_unique_beat_id(beat_ids) if randf() * 100.0 <= clamped_merge else 0
 			if second_id > 0:
 				beat_ids.append(second_id)
-			var third_id: int = (
-				_pick_unique_beat_id(beat_ids)
-				if second_id > 0 and randf() * 100.0 <= clamped_merge * 0.45 else 0
-			)
+			var third_id: int = _pick_unique_beat_id(beat_ids) if (
+				second_id > 0 and randf() * 100.0 <= clamped_merge * 0.45
+			) else 0
 			if third_id > 0:
 				beat_ids.append(third_id)
 			sequence.append({
@@ -163,6 +162,8 @@ class Tools:
 
 const ProppParserCls = preload("res://scripts/ui/propp_formula_parser.gd")
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
+const ProjectBundleCls = preload("res://scripts/data/project_bundle.gd")
+const ScriptImporterCls = preload("res://scripts/data/script_importer.gd")
 const HistoryManagerCls = preload("res://scripts/data/history_manager.gd")
 const DATA_DIR: String = "res://data/"
 const SETTINGS_PATH: String = "user://settings.cfg"
@@ -296,7 +297,6 @@ func set_provider(new_provider: String) -> void:
 		provider = new_provider
 		save_settings()
 		Events.provider_changed.emit(provider, get_active_model())
-
 ## Sets active language (`"en"` or `"ru"`) and emits [signal Events.language_changed].
 func set_language(lang_code: String) -> void:
 	var norm: String = "ru" if lang_code.to_lower() == "ru" else "en"
@@ -304,21 +304,13 @@ func set_language(lang_code: String) -> void:
 		language = norm
 		save_settings()
 		Events.language_changed.emit(language)
-
 ## Returns the active model name for the currently selected provider.
 func get_active_model() -> String:
-	match provider:
-		"gemini":
-			return gemini_model
-		"claude":
-			return claude_model
-		"openai":
-			return openai_model
-		"custom":
-			return custom_model
-		_:
-			return ollama_model
-
+	var by_prov: Dictionary = {
+		"gemini": gemini_model, "claude": claude_model,
+		"openai": openai_model, "custom": custom_model
+	}
+	return str(by_prov.get(provider, ollama_model))
 ## Returns all 55 beat dictionaries ordered by ID.
 func get_all_beats() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
@@ -329,14 +321,12 @@ func get_all_beats() -> Array[Dictionary]:
 			if item is Dictionary:
 				result.append(item)
 	return result
-
 ## Returns the dictionary for a specific beat ID (1..55), or `{}` if missing.
 func get_beat(beat_id: int) -> Dictionary:
 	for beat_dict: Dictionary in get_all_beats():
 		if int(beat_dict.get("id", -1)) == beat_id:
 			return beat_dict
 	return {}
-
 ## Returns the localized title of a beat ID (1..55).
 func get_beat_title(beat_id: int, lang: String = "") -> String:
 	var use_lang: String = language if lang.is_empty() else lang
@@ -345,7 +335,6 @@ func get_beat_title(beat_id: int, lang: String = "") -> String:
 		return "Beat #%d" % beat_id
 	var out: String = str(beat_dict.get("title_ru", "")) if use_lang == "ru" else ""
 	return str(beat_dict.get("title_en", "Beat #%d" % beat_id)) if out.is_empty() else out
-
 ## Returns the 14 backtracking modifier strings from `kgb_beats.json`.
 func get_backtracking_options() -> Array[String]:
 	var result: Array[String] = []
@@ -426,7 +415,6 @@ func save_session(session_name: String, payload: Dictionary) -> String:
 	data_to_save["session_name"] = safe_name
 	data_to_save["saved_at"] = Time.get_datetime_string_from_system()
 	return file_path if _write_json_file(file_path, data_to_save) == OK else ""
-
 ## Loads a saved Beat Studio session from `user://sessions/`.
 func load_session(session_name_or_path: String) -> Dictionary:
 	var path: String = session_name_or_path
@@ -436,10 +424,12 @@ func load_session(session_name_or_path: String) -> Dictionary:
 			safe_name += ".json"
 		path = "%s/%s" % [SESSIONS_DIR, safe_name]
 	return _load_json_dict(path)
-
 ## Returns sorted list of saved session names (without `.json` extension).
 func list_sessions() -> Array[String]:
 	return _list_json_basenames(SESSIONS_DIR)
+## Exports Markdown text into `md_export_dir` (or explicit path) and returns full saved path.
+func export_markdown(filename: String, content: String) -> String:
+	return export_text_file(filename, "md", content)
 
 ## Creates a new schema v2 game project under `user://projects/` and emits `project_created`.
 func create_project(
@@ -527,11 +517,12 @@ func list_projects() -> Array[Dictionary]:
 	)
 	return projects
 
-## Duplicates an existing project with a new ID and `" (Copy)"` title suffix.
+## Duplicates an existing project (including its Ref Board media) with a new ID.
 func duplicate_project(project_id: String) -> Dictionary:
 	var src: Dictionary = load_project(project_id)
 	if src.is_empty():
 		return {}
+	var src_id: String = _sanitize_filename(str(src.get("id", project_id)))
 	var dup: Dictionary = src.duplicate(true)
 	var new_title: String = "%s (Copy)" % str(src.get("title", "Project")).strip_edges()
 	var new_id: String = _make_unique_project_id(new_title)
@@ -541,12 +532,15 @@ func duplicate_project(project_id: String) -> Dictionary:
 	dup["created_at"] = now_str
 	dup["updated_at"] = now_str
 	dup["updated_ts"] = Time.get_unix_time_from_system()
+	ProjectBundleCls.copy_project_media_dir(src_id, new_id, PROJECT_MEDIA_DIR)
+	ProjectBundleCls.rewrite_project_media_paths(dup, src_id, new_id, PROJECT_MEDIA_DIR)
 	if _write_json_file(_get_project_path(new_id), dup) != OK:
+		ProjectBundleCls.delete_project_media_dir(new_id, PROJECT_MEDIA_DIR)
 		return {}
 	Events.project_created.emit(new_id)
 	return dup
 
-## Deletes a project JSON and its history, clears active if matching, and emits signal.
+## Deletes a project JSON, its history, and its media folder, then emits `project_deleted`.
 func delete_project(project_id: String) -> bool:
 	var safe_id: String = _sanitize_filename(project_id)
 	if safe_id.is_empty():
@@ -556,12 +550,35 @@ func delete_project(project_id: String) -> bool:
 	if FileAccess.file_exists(path):
 		removed = (DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) == OK)
 	history.delete_for_project(safe_id)
+	ProjectBundleCls.delete_project_media_dir(safe_id, PROJECT_MEDIA_DIR)
 	if active_project_id == safe_id:
 		active_project_id = ""
 		save_settings()
 	if removed:
 		Events.project_deleted.emit(safe_id)
 	return removed
+## Exports `project_id` and its local Ref Board media as a `.kgb.zip` bundle into `md_export_dir`.
+func export_project_bundle(project_id: String) -> Dictionary:
+	var proj: Dictionary = load_project(project_id)
+	if proj.is_empty():
+		return {"ok": false, "path": "", "media_count": 0, "error": "Project not found"}
+	var dir_s: String = md_export_dir.strip_edges()
+	return ProjectBundleCls.export_project_to_dir(
+		proj, Tools.get_default_md_export_dir() if dir_s.is_empty() else dir_s
+	)
+## Imports a `.kgb.zip`, `.fountain`, or `.md` file as a new project with a collision-safe ID.
+func import_project_file(file_path: String) -> Dictionary:
+	var res: Dictionary = ProjectBundleCls.import_project_source(
+		file_path, PROJECT_MEDIA_DIR, Callable(self, &"_make_unique_project_id"), ScriptImporterCls
+	)
+	if not bool(res.get("ok", false)):
+		return res
+	var new_id: String = str(res.get("project_id", ""))
+	if _write_json_file(_get_project_path(new_id), res["project"]) != OK:
+		ProjectBundleCls.delete_project_media_dir(new_id, PROJECT_MEDIA_DIR)
+		return {"ok": false, "error": "Failed to save imported project"}
+	Events.project_created.emit(new_id)
+	return res
 
 ## Sets active project ID, loads its history, persists settings, and emits `project_opened`.
 func set_active_project(project_id: String) -> void:
@@ -581,21 +598,18 @@ func undo_project() -> bool:
 		return false
 	var snap: Dictionary = history.undo()
 	return _apply_history_snapshot(snap) if not snap.is_empty() else false
-
 ## Redoes the next history snapshot for the active project.
 func redo_project() -> bool:
 	if active_project_id.is_empty():
 		return false
 	var snap: Dictionary = history.redo()
 	return _apply_history_snapshot(snap) if not snap.is_empty() else false
-
 ## Jumps the active project directly to history snapshot `index`.
 func jump_to_history(index: int) -> bool:
 	if active_project_id.is_empty():
 		return false
 	var snap: Dictionary = history.jump_to(index)
 	return _apply_history_snapshot(snap) if not snap.is_empty() else false
-
 ## Clears earlier history entries for the active project while preserving its current state.
 func clear_project_history() -> void:
 	if active_project_id.is_empty():
@@ -691,7 +705,6 @@ func load_breakdown(video_id: String) -> Dictionary:
 		if not builtin_dict.is_empty():
 			return builtin_dict.duplicate(true)
 	return {}
-
 ## Saves a custom or edited timeline breakdown to `user://breakdowns/<video_id>.json`.
 func save_breakdown(video_id: String, breakdown: Dictionary) -> String:
 	var safe_id: String = _sanitize_filename(video_id)
@@ -702,14 +715,12 @@ func save_breakdown(video_id: String, breakdown: Dictionary) -> String:
 	data_to_save["video_id"] = safe_id
 	data_to_save["updated_at"] = Time.get_datetime_string_from_system()
 	return file_path if _write_json_file(file_path, data_to_save) == OK else ""
-
 ## Removes user override for a breakdown and returns the built-in default if one exists.
 func reset_breakdown(video_id: String) -> Dictionary:
 	var user_path: String = "%s/%s.json" % [BREAKDOWNS_DIR, _sanitize_filename(video_id)]
 	if FileAccess.file_exists(user_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(user_path))
 	return load_breakdown(video_id)
-
 ## Lists available built-in and custom timeline breakdown IDs.
 func list_breakdowns() -> Array[String]:
 	var ids: Array[String] = []
@@ -744,11 +755,6 @@ func export_text_file(filename: String, ext: String, content: String) -> String:
 	file.store_string(content)
 	file.close()
 	return target_path
-
-## Exports Markdown text into `md_export_dir` (or explicit path) and returns full saved path.
-func export_markdown(filename: String, content: String) -> String:
-	return export_text_file(filename, "md", content)
-
 ## Exports all breakdowns as a JSONL training dataset in `user://datasets/`.
 func export_breakdowns_jsonl(output_filename: String = "kgb_breakdowns.jsonl") -> Dictionary:
 	var safe_name: String = _sanitize_filename(output_filename.trim_suffix(".jsonl"))
@@ -849,7 +855,6 @@ func _ensure_user_dirs() -> void:
 		BREAKDOWNS_DIR, CUSTOM_CLIPS_DIR, DATASETS_DIR, EXPORTS_DIR
 	]:
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(d))
-
 ## Idempotently migrates legacy `user://sessions/*.json` into `user://projects/legacy_*.json`.
 func _migrate_legacy_sessions_to_projects() -> void:
 	for sess_name: String in list_sessions():
@@ -945,7 +950,6 @@ func _apply_history_snapshot(snap: Dictionary) -> bool:
 ## Returns full `user://projects/<id>.json` path for a sanitized project ID.
 func _get_project_path(project_id: String) -> String:
 	return "%s/%s.json" % [PROJECTS_DIR, _sanitize_filename(project_id)]
-
 ## Generates a unique sanitized project ID from `title`.
 func _make_unique_project_id(title: String) -> String:
 	var slug: String = _sanitize_filename(title.to_lower().replace(" ", "_")).left(32)
@@ -958,13 +962,11 @@ func _make_unique_project_id(title: String) -> String:
 		_project_seq_counter += 1
 		candidate = "%s_%d_%d" % [slug, ts, _project_seq_counter]
 	return candidate
-
 ## Loads and parses a JSON dictionary file, returning `{}` if missing or invalid.
 func _load_json_dict(path: String) -> Dictionary:
 	var text: String = FileAccess.get_file_as_string(path) if FileAccess.file_exists(path) else ""
 	var parsed: Variant = JSON.parse_string(text) if not text.is_empty() else null
 	return parsed if parsed is Dictionary else {}
-
 ## Serializes a dictionary to formatted JSON on disk.
 func _write_json_file(path: String, data: Dictionary) -> Error:
 	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
@@ -973,7 +975,6 @@ func _write_json_file(path: String, data: Dictionary) -> Error:
 	file.store_string(JSON.stringify(data, "\t"))
 	file.close()
 	return OK
-
 ## Lists `.json` basenames in a `user://` directory, sorted alphabetically.
 func _list_json_basenames(dir_path: String) -> Array[String]:
 	var names: Array[String] = []
@@ -989,7 +990,6 @@ func _list_json_basenames(dir_path: String) -> Array[String]:
 	dir.list_dir_end()
 	names.sort()
 	return names
-
 ## Sanitizes a user-provided filename stem to safe filesystem characters.
 func _sanitize_filename(raw_name: String) -> String:
 	var out: String = raw_name.strip_edges()
