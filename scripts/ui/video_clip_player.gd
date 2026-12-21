@@ -102,6 +102,7 @@ func _ready() -> void:
 	_credit_btn.pressed.connect(_on_credit_pressed)
 	_seek_slider.drag_started.connect(_on_seek_drag_started)
 	_seek_slider.drag_ended.connect(_on_seek_drag_ended)
+	_seek_slider.value_changed.connect(_on_seek_value_changed)
 	_player.finished.connect(_on_video_finished)
 	_file_dialog.file_selected.connect(_on_file_selected)
 	Events.language_changed.connect(_on_language_changed)
@@ -138,7 +139,7 @@ func _process(_delta: float) -> void:
 	var pos: float = _player.stream_position
 	_refresh_length_if_needed()
 	if not _is_seeking_drag:
-		_seek_slider.value = pos
+		_seek_slider.set_value_no_signal(pos)
 	_update_timecode_label(pos, _stream_length)
 	playback_position_changed.emit(pos)
 
@@ -195,7 +196,7 @@ func load_clip(clip_path: String, meta: Dictionary = {}) -> void:
 	_fallback_label.visible = false
 	_stream_length = _player.get_stream_length()
 	_seek_slider.max_value = maxf(_stream_length, 1.0)
-	_seek_slider.value = 0.0
+	_seek_slider.set_value_no_signal(0.0)
 	_update_timecode_label(0.0, _stream_length)
 
 	var should_autoplay: bool = bool(meta.get("autoplay", true))
@@ -245,7 +246,7 @@ func stop() -> void:
 	_player.stop()
 	_player.paused = false
 	_play_btn.text = Loc.t("play_btn")
-	_seek_slider.value = 0.0
+	_seek_slider.set_value_no_signal(0.0)
 	_update_timecode_label(0.0, _stream_length)
 	set_process(false)
 
@@ -258,7 +259,7 @@ func seek(seconds: float) -> void:
 	if _stream_length > 0.0:
 		target = minf(target, _stream_length)
 	_player.stream_position = target
-	_seek_slider.value = target
+	_seek_slider.set_value_no_signal(target)
 	_update_timecode_label(target, _stream_length)
 
 
@@ -471,6 +472,14 @@ func _on_seek_drag_ended(value_changed: bool) -> void:
 	_is_seeking_drag = false
 	if value_changed:
 		seek(_seek_slider.value)
+
+
+## Seeks immediately when the slider changes via keyboard or click outside an active drag.
+func _on_seek_value_changed(new_value: float) -> void:
+	if _is_seeking_drag:
+		_update_timecode_label(new_value, _stream_length)
+		return
+	seek(new_value)
 
 
 ## Resets button state when a non-looping stream finishes.

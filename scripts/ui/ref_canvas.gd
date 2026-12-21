@@ -35,6 +35,12 @@ const LINE_MINOR: Color = Color(0.145098, 0.172549, 0.215686, 0.35)
 ## Major grid line tint.
 const LINE_MAJOR: Color = Color(0.203922, 0.247059, 0.313725, 0.55)
 
+## Screen-space pan distance per arrow key press.
+const PAN_KEY_STEP: float = 48.0
+
+## Focus border accent color (`#4D8BFF`).
+const FOCUS_BORDER_COLOR: Color = Color(0.301961, 0.545098, 1.0, 1.0)
+
 ## Current pan offset in screen pixels.
 var _view_offset: Vector2 = Vector2.ZERO
 
@@ -66,7 +72,9 @@ func _ready() -> void:
 	set_physics_process(false)
 	clip_contents = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	focus_mode = Control.FOCUS_CLICK
+	focus_mode = Control.FOCUS_ALL
+	focus_entered.connect(queue_redraw)
+	focus_exited.connect(queue_redraw)
 	_ensure_world_node()
 	_view_save_timer = Timer.new()
 	_view_save_timer.wait_time = 0.4
@@ -108,6 +116,9 @@ func _draw() -> void:
 			1.0
 		)
 		y += step
+	if has_focus():
+		var border_rect: Rect2 = Rect2(Vector2(1.0, 1.0), size - Vector2(2.0, 2.0))
+		draw_rect(border_rect, FOCUS_BORDER_COLOR, false, 2.0)
 
 
 ## Handles panning (middle, right, Space+left) and cursor-anchored wheel zoom.
@@ -147,6 +158,44 @@ func _gui_input(event: InputEvent) -> void:
 		_view_offset = _pan_start_offset + delta
 		_apply_transform()
 		accept_event()
+	elif event is InputEventKey:
+		_handle_key_input(event)
+
+
+## Handles keyboard pan (arrows), zoom (+/-), and view reset (0) when canvas is focused.
+func _handle_key_input(key_ev: InputEventKey) -> void:
+	if not key_ev.pressed or not has_focus():
+		return
+	if key_ev.ctrl_pressed or key_ev.alt_pressed or key_ev.meta_pressed:
+		return
+	var step: float = PAN_KEY_STEP * (3.0 if key_ev.shift_pressed else 1.0)
+	match key_ev.keycode:
+		KEY_LEFT:
+			_pan_by(Vector2(step, 0.0))
+		KEY_RIGHT:
+			_pan_by(Vector2(-step, 0.0))
+		KEY_UP:
+			_pan_by(Vector2(0.0, step))
+		KEY_DOWN:
+			_pan_by(Vector2(0.0, -step))
+		KEY_EQUAL, KEY_PLUS, KEY_KP_ADD:
+			_zoom_at_screen_pos(size * 0.5, true)
+			accept_event()
+		KEY_MINUS, KEY_KP_SUBTRACT:
+			_zoom_at_screen_pos(size * 0.5, false)
+			accept_event()
+		KEY_0, KEY_KP_0:
+			reset_zoom()
+			accept_event()
+
+
+## Shifts the canvas pan offset by `delta`, redraws, and debounces persistence.
+func _pan_by(delta: Vector2) -> void:
+	_view_offset += delta
+	_apply_transform()
+	if _view_save_timer != null:
+		_view_save_timer.start()
+	accept_event()
 
 
 ## Sets canvas pan offset and zoom (clamped) and schedules a redraw.

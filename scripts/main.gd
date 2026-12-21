@@ -38,6 +38,9 @@ var _ollama_connected: bool = false
 ## True while AI generation is streaming.
 var _is_streaming: bool = false
 
+## True when the user activated StatusDot to pin the status text readout visible.
+var _status_text_pinned: bool = false
+
 ## Ordered navigation buttons in the top bar.
 var _nav_buttons: Array[Button] = []
 
@@ -53,8 +56,8 @@ var _nav_buttons: Array[Button] = []
 ## EN/RU language toggle button.
 @onready var _lang_btn: Button = $RootVBox/TopBar/Margin/HeaderHBox/LangBtn
 
-## Status dot indicator label next to provider badge.
-@onready var _status_dot: Label = $RootVBox/TopBar/Margin/HeaderHBox/StatusDot
+## Focusable status indicator button next to provider badge.
+@onready var _status_dot: Button = $RootVBox/TopBar/Margin/HeaderHBox/StatusDot
 
 ## Provider and active model readout label.
 @onready var _provider_badge: Label = $RootVBox/TopBar/Margin/HeaderHBox/ProviderBadge
@@ -221,6 +224,9 @@ func _make_placeholder_tab(tab_title: String, scene_path: String) -> Control:
 ## Connects header buttons and global [Events] signals.
 func _connect_signals() -> void:
 	_lang_btn.pressed.connect(_on_lang_pressed)
+	_status_dot.focus_entered.connect(_on_status_dot_focus_changed)
+	_status_dot.focus_exited.connect(_on_status_dot_focus_changed)
+	_status_dot.pressed.connect(_on_status_dot_pressed)
 	Events.ollama_status_changed.connect(_on_ollama_status_changed)
 	Events.provider_changed.connect(_on_provider_changed)
 	Events.language_changed.connect(_on_language_changed)
@@ -269,14 +275,12 @@ func _update_active_project_badge() -> void:
 	_active_project_badge.add_theme_color_override(&"font_color", ThemeBuilder.STATUS_OK)
 
 
-## Updates status dot color and localized hover tooltip (model badge stays in Settings).
+## Updates status dot color, tooltip, and keyboard-accessible provider status readout.
 func _update_status_badge() -> void:
 	var prov: String = DataStore.provider
 	var model: String = DataStore.get_active_model()
-	_provider_badge.visible = false
 	if _is_streaming:
-		_status_dot.modulate = ThemeBuilder.STATUS_WARN
-		_status_dot.tooltip_text = Loc.t("status_streaming")
+		_apply_status_indicator(ThemeBuilder.STATUS_WARN, Loc.t("status_streaming"))
 		return
 	var ok: bool = false
 	var ok_key: String = "status_ollama_ok"
@@ -303,10 +307,32 @@ func _update_status_badge() -> void:
 			err_key = "status_custom_err"
 		_:
 			ok = _ollama_connected
-	_status_dot.modulate = ThemeBuilder.STATUS_OK if ok else ThemeBuilder.STATUS_ERR
-	_status_dot.tooltip_text = (
-		"%s (%s)" % [Loc.t(ok_key), model] if ok else Loc.t(err_key)
-	)
+	var status_col: Color = ThemeBuilder.STATUS_OK if ok else ThemeBuilder.STATUS_ERR
+	var status_txt: String = "%s (%s)" % [Loc.t(ok_key), model] if ok else Loc.t(err_key)
+	_apply_status_indicator(status_col, status_txt)
+
+
+## Applies color cues and localized status text to `_status_dot` and `_provider_badge`.
+func _apply_status_indicator(status_col: Color, status_txt: String) -> void:
+	for col_key: StringName in [
+		&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color"
+	]:
+		_status_dot.add_theme_color_override(col_key, status_col)
+	_status_dot.tooltip_text = status_txt
+	_provider_badge.text = status_txt
+	_provider_badge.add_theme_color_override(&"font_color", status_col)
+	_provider_badge.visible = _status_dot.has_focus() or _status_text_pinned
+
+
+## Shows or hides the localized status text readout when `_status_dot` gains or loses focus.
+func _on_status_dot_focus_changed() -> void:
+	_provider_badge.visible = _status_dot.has_focus() or _status_text_pinned
+
+
+## Toggles pinned visibility of the localized AI status text when `_status_dot` is activated.
+func _on_status_dot_pressed() -> void:
+	_status_text_pinned = not _status_text_pinned
+	_provider_badge.visible = _status_dot.has_focus() or _status_text_pinned
 
 
 ## Toggles between English (`"en"`) and Russian (`"ru"`).

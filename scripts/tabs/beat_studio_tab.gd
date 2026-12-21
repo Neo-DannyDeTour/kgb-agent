@@ -99,15 +99,18 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	_bind_global_events(false)
 
-## Clears multi-selection when Escape is pressed while this tab is visible.
+## Clears multi-selection or keyboard pickup when Escape is pressed while visible.
 func _unhandled_input(event: InputEvent) -> void:
-	if not is_visible_in_tree() or _selected_coords.is_empty():
+	var has_kb: bool = BeatMatrixCellCls.has_kb_drag_payload()
+	if not is_visible_in_tree() or (_selected_coords.is_empty() and not has_kb):
 		return
 	if event is InputEventKey:
 		var kev: InputEventKey = event
 		if kev.pressed and not kev.echo and kev.keycode == KEY_ESCAPE:
 			_clear_selection()
 			_rebuild_matrix_ui()
+			if has_kb:
+				_rebuild_bank_ui()
 			get_viewport().set_input_as_handled()
 
 ## Verifies mandatory scene node references.
@@ -690,10 +693,11 @@ func _on_multi_cells_dropped(from_coords: Array[String], to_coord: String) -> vo
 			false, "Move %d beats -> %s" % [from_coords.size(), _fmt_coord(to_coord)]
 		)
 
-## Clears active matrix multi-selection and anchor.
+## Clears active matrix multi-selection, anchor, and keyboard pickup payload.
 func _clear_selection() -> void:
 	_selected_coords.clear()
 	_selection_anchor = ""
+	BeatMatrixCellCls.clear_kb_drag_payload()
 
 ## Drag-forwarding predicate allowing filled matrix cells to drop onto the Beat Bank.
 func _can_drop_on_bank(_at_pos: Vector2, data: Variant) -> bool:

@@ -20,6 +20,9 @@ const DRAG_TYPE_BANK: String = "kgb_bank_card"
 ## Drag payload identifier for a Matrix cell.
 const DRAG_TYPE_CELL: String = "kgb_matrix_cell"
 
+## BeatMatrixCell preload for shared keyboard pick-up/place payload state.
+const BeatMatrixCellCls = preload("res://scripts/ui/beat_matrix_cell.gd")
+
 ## Unique card identifier inside the project's beat bank.
 var card_uid: String = ""
 
@@ -48,13 +51,34 @@ var _beats_label: Label = null
 var _notes_label: Label = null
 
 
-## Disables per-frame processing and configures mouse handling for drag-and-drop.
+## Disables per-frame processing and configures mouse/keyboard handling for drag-and-drop.
 func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	mouse_default_cursor_shape = Control.CURSOR_DRAG
+	focus_mode = Control.FOCUS_ALL
+	focus_entered.connect(_apply_panel_style)
+	focus_exited.connect(_apply_panel_style)
+
+
+## Handles M/Enter to pick up this card or return a carried matrix cell to the bank.
+func _gui_input(event: InputEvent) -> void:
+	if not (event is InputEventKey) or not has_focus():
+		return
+	var key_ev: InputEventKey = event
+	if not key_ev.pressed or key_ev.echo:
+		return
+	if key_ev.ctrl_pressed or key_ev.alt_pressed or key_ev.meta_pressed:
+		return
+	if key_ev.keycode == KEY_M or key_ev.keycode == KEY_ENTER or key_ev.keycode == KEY_KP_ENTER:
+		_handle_pickup_or_return()
+		accept_event()
+	elif key_ev.keycode == KEY_ESCAPE and BeatMatrixCellCls.has_kb_drag_payload():
+		BeatMatrixCellCls.clear_kb_drag_payload()
+		_apply_panel_style()
+		accept_event()
 
 
 ## Returns drag payload when dragging this bank card onto the Act Matrix.
@@ -112,11 +136,50 @@ func setup(card_data: Dictionary) -> void:
 	_notes_label.visible = not notes.is_empty()
 	_notes_label.text = notes
 
-	var border_col: Color = ThemeBuilder.STATUS_WARN if beat_ids.has(31) else ThemeBuilder.BORDER
-	add_theme_stylebox_override(
-		&"panel",
-		ThemeBuilder.make_flat_box(ThemeBuilder.BG_ELEVATED, border_col, 4, 8, 6)
+	_apply_panel_style()
+
+
+## Applies panel border styling for default, focused, backtracking, or picked-up state.
+func _apply_panel_style() -> void:
+	var beat_ids: Array[int] = _extract_beat_ids(_card_data)
+	var picked: bool = _is_kb_pickup_source()
+	var focused: bool = has_focus()
+	var border_col: Color = ThemeBuilder.BORDER
+	if picked or beat_ids.has(31):
+		border_col = ThemeBuilder.STATUS_WARN
+	elif focused:
+		border_col = ThemeBuilder.ACCENT
+	var box: StyleBoxFlat = ThemeBuilder.make_flat_box(ThemeBuilder.BG_ELEVATED, border_col, 4, 8, 6)
+	if picked or focused:
+		box.border_width_left = 2
+		box.border_width_top = 2
+		box.border_width_right = 2
+		box.border_width_bottom = 2
+	add_theme_stylebox_override(&"panel", box)
+
+
+## Returns true if this bank card is currently picked up for keyboard placement.
+func _is_kb_pickup_source() -> bool:
+	var payload: Dictionary = BeatMatrixCellCls.get_kb_drag_payload()
+	return (
+		str(payload.get("type", "")) == DRAG_TYPE_BANK
+		and str(payload.get("uid", "")) == card_uid
 	)
+
+
+## Returns a carried matrix cell to the bank, or picks up / cancels this bank card.
+func _handle_pickup_or_return() -> void:
+	var payload: Dictionary = BeatMatrixCellCls.get_kb_drag_payload()
+	if _can_drop_data(Vector2.ZERO, payload):
+		BeatMatrixCellCls.clear_kb_drag_payload()
+		_drop_data(Vector2.ZERO, payload)
+		return
+	if _is_kb_pickup_source():
+		BeatMatrixCellCls.clear_kb_drag_payload()
+		_apply_panel_style()
+		return
+	BeatMatrixCellCls.set_kb_drag_payload({"type": DRAG_TYPE_BANK, "uid": card_uid})
+	_apply_panel_style()
 
 
 ## Builds internal card widgets once on initial setup.

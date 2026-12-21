@@ -272,6 +272,12 @@ static func build_matrix_grid(
 	handler: Object,
 	selected_coords: Array[String] = []
 ) -> Dictionary:
+	var focus_coord: String = ""
+	var vp: Viewport = acts_hbox.get_viewport()
+	if vp != null:
+		var owner: Control = vp.gui_get_focus_owner()
+		if owner is BeatMatrixCellCls:
+			focus_coord = str(owner.get(&"coord_key"))
 	for child: Node in acts_hbox.get_children():
 		child.queue_free()
 	var act_count: int = clampi(int(matrix.get("act_count", 3)), 1, 5)
@@ -318,6 +324,8 @@ static func build_matrix_grid(
 				&"setup", act_idx, row_idx, col_idx, c_dict,
 				selected_coords.has(key), can_del
 			)
+			if not focus_coord.is_empty() and key == focus_coord:
+				cell_w.call_deferred(&"grab_focus")
 			cell_w.connect(&"edit_requested", Callable(handler, &"_on_cell_edit_requested"))
 			cell_w.connect(&"clear_requested", Callable(handler, &"_on_cell_clear_requested"))
 			cell_w.connect(&"delete_slot_requested", Callable(handler, &"_on_delete_slot_requested"))

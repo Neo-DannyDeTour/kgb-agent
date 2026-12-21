@@ -1,3 +1,4 @@
+# gdlint: ignore = max-file-lines
 ## Interactive video timeline editor with marker drag, wheel zoom/pan, analytics, and JSONL export.
 class_name BeatTimelineEditor
 extends VBoxContainer
@@ -195,6 +196,9 @@ func _ready() -> void:
 	_notes_edit.text_changed.connect(_on_notes_changed)
 	_new_dialog.confirmed.connect(_on_new_dialog_confirmed)
 
+	_timeline_canvas.focus_mode = Control.FOCUS_ALL
+	_timeline_canvas.focus_entered.connect(_timeline_canvas.queue_redraw)
+	_timeline_canvas.focus_exited.connect(_timeline_canvas.queue_redraw)
 	_timeline_canvas.draw.connect(_on_timeline_draw)
 	_timeline_canvas.gui_input.connect(_on_timeline_gui_input)
 	_video_player.playback_position_changed.connect(_on_video_position_changed)
@@ -612,6 +616,9 @@ func _on_timeline_draw() -> void:
 	if _playhead_sec >= _view_start_sec and _playhead_sec <= view_end_sec:
 		var px: float = _sec_to_canvas_x(_playhead_sec, track_w, total_dur)
 		_timeline_canvas.draw_line(Vector2(px, 4.0), Vector2(px, height - 4.0), COLOR_PLAYHEAD, 2.0)
+	if _timeline_canvas.has_focus():
+		var focus_rect: Rect2 = Rect2(Vector2(1.0, 1.0), Vector2(width - 2.0, height - 2.0))
+		_timeline_canvas.draw_rect(focus_rect, COLOR_ACCENT, false, 2.0)
 
 
 ## Handles marker click/drag, double-click seek, wheel zoom, and middle/right-drag pan.
@@ -622,6 +629,8 @@ func _on_timeline_gui_input(event: InputEvent) -> void:
 
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event
+		if mb.pressed:
+			_timeline_canvas.grab_focus()
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
 			_apply_zoom_at_x(_zoom_level * 1.25, mb.position.x, track_w, total_dur)
 			return
@@ -670,6 +679,121 @@ func _on_timeline_gui_input(event: InputEvent) -> void:
 					entry["end_sec"] = new_sec + 10
 				_sync_inspector_from_selected()
 				_timeline_canvas.queue_redraw()
+	elif event is InputEventKey:
+		_handle_timeline_key_input(event, track_w, total_dur)
+
+
+## Handles keyboard marker cycling, Enter seek, Shift+arrow nudge, Alt+arrow pan, and +/-/0 zoom.
+func _handle_timeline_key_input(
+	key_ev: InputEventKey,
+	track_w: float,
+	total_dur: float
+) -> void:
+	if not key_ev.pressed or not _timeline_canvas.has_focus():
+		return
+	if key_ev.ctrl_pressed or key_ev.meta_pressed:
+		return
+	var kc: Key = key_ev.keycode
+	if kc == KEY_LEFT or kc == KEY_RIGHT:
+		var dir: int = -1 if kc == KEY_LEFT else 1
+		if key_ev.alt_pressed:
+			_pan_timeline_by_dir(dir, total_dur)
+		elif key_ev.shift_pressed:
+			_nudge_selected_marker(dir, total_dur)
+		else:
+			_cycle_selected_marker(dir, total_dur)
+		_timeline_canvas.accept_event()
+		return
+	match kc:
+		KEY_ENTER, KEY_KP_ENTER:
+			if _selected_idx >= 0:
+				_seek_and_play_entry(_selected_idx)
+			_timeline_canvas.accept_event()
+		KEY_EQUAL, KEY_PLUS, KEY_KP_ADD:
+			_zoom_timeline_keyboard(1.25, track_w, total_dur)
+			_timeline_canvas.accept_event()
+		KEY_MINUS, KEY_KP_SUBTRACT:
+			_zoom_timeline_keyboard(1.0 / 1.25, track_w, total_dur)
+			_timeline_canvas.accept_event()
+		KEY_0, KEY_KP_0:
+			_on_reset_zoom_pressed()
+			_timeline_canvas.accept_event()
+
+
+## Steps `_selected_idx` forward or backward across timeline markers.
+func _cycle_selected_marker(dir: int, total_dur: float) -> void:
+	var entries: Array = _get_entries()
+	if entries.is_empty():
+		return
+	if _selected_idx < 0:
+		_selected_idx = 0
+	else:
+		_selected_idx = clampi(_selected_idx + dir, 0, entries.size() - 1)
+	_refresh_entries_list()
+	_sync_inspector_from_selected()
+	_ensure_selected_marker_visible(total_dur)
+	_timeline_canvas.queue_redraw()
+
+
+## Nudges the selected marker's timestamp by `delta_sec` seconds and re-sorts entries.
+func _nudge_selected_marker(delta_sec: int, total_dur: float) -> void:
+	var entries: Array = _get_entries()
+	if _selected_idx < 0 or _selected_idx >= entries.size():
+		return
+	if not (entries[_selected_idx] is Dictionary):
+		return
+	var entry: Dictionary = entries[_selected_idx]
+	var cur_sec: int = int(entry.get("time_sec", 0))
+	var new_sec: int = clampi(cur_sec + delta_sec, 0, int(round(total_dur)))
+	entry["time_sec"] = new_sec
+	entry["time_str"] = _format_time_str(new_sec)
+	if int(entry.get("end_sec", 0)) < new_sec:
+		entry["end_sec"] = new_sec + 10
+	_sort_entries_preserving_selection()
+	_refresh_entries_list()
+	_refresh_analytics()
+	_sync_inspector_from_selected()
+	_ensure_selected_marker_visible(total_dur)
+	_timeline_canvas.queue_redraw()
+
+
+## Pans the zoomed timeline window left (`-1`) or right (`+1`).
+func _pan_timeline_by_dir(dir: int, total_dur: float) -> void:
+	if _zoom_level <= 1.01:
+		return
+	var win_dur: float = _get_visible_duration_sec(total_dur)
+	_view_start_sec += float(dir) * win_dur * 0.15
+	_sync_zoom_controls()
+	_timeline_canvas.queue_redraw()
+
+
+## Zooms the timeline anchored on the selected marker (or canvas center if none).
+func _zoom_timeline_keyboard(factor: float, track_w: float, total_dur: float) -> void:
+	var anchor_x: float = _timeline_canvas.size.x * 0.5
+	var entries: Array = _get_entries()
+	if _selected_idx >= 0 and _selected_idx < entries.size() and entries[_selected_idx] is Dictionary:
+		var sel_d: Dictionary = entries[_selected_idx]
+		var mx: float = _sec_to_canvas_x(float(sel_d.get("time_sec", 0)), track_w, total_dur)
+		if mx >= TRACK_PAD_X and mx <= _timeline_canvas.size.x - TRACK_PAD_X:
+			anchor_x = mx
+	_apply_zoom_at_x(_zoom_level * factor, anchor_x, track_w, total_dur)
+
+
+## Adjusts `_view_start_sec` when zoomed in so the selected marker stays visible.
+func _ensure_selected_marker_visible(total_dur: float) -> void:
+	if _zoom_level <= 1.01:
+		return
+	var entries: Array = _get_entries()
+	if _selected_idx < 0 or _selected_idx >= entries.size():
+		return
+	if not (entries[_selected_idx] is Dictionary):
+		return
+	var sel_d: Dictionary = entries[_selected_idx]
+	var t_sec: float = float(sel_d.get("time_sec", 0))
+	var win_dur: float = _get_visible_duration_sec(total_dur)
+	if t_sec < _view_start_sec or t_sec > _view_start_sec + win_dur:
+		_view_start_sec = t_sec - win_dur * 0.5
+		_sync_zoom_controls()
 
 
 ## Applies zoom factor centered around the timestamp under `mouse_x`.

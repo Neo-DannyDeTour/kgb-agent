@@ -132,9 +132,10 @@ text_overrun_behavior = 3
 layout_mode = 2
 text = "Lang: EN"
 
-[node name="StatusDot" type="Label" parent="RootVBox/TopBar/Margin/HeaderHBox"]
+[node name="StatusDot" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox"]
+custom_minimum_size = Vector2(24, 24)
 layout_mode = 2
-mouse_filter = 0
+flat = true
 text = "●"
 
 [node name="ProviderBadge" type="Label" parent="RootVBox/TopBar/Margin/HeaderHBox"]

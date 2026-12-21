@@ -510,7 +510,7 @@ func _build_media_row(
 	var del_btn: Button = Button.new()
 	del_btn.text = "✕"
 	del_btn.custom_minimum_size = Vector2(24.0, 22.0)
-	del_btn.focus_mode = Control.FOCUS_NONE
+	del_btn.tooltip_text = "Delete"
 	RefImageCardCls.apply_delete_style(del_btn)
 	del_btn.pressed.connect(func() -> void: _on_media_deleted(ch_id, m_id))
 	top.add_child(del_btn)
