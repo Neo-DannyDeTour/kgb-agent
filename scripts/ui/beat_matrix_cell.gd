@@ -371,13 +371,29 @@ func _ensure_ui_built() -> void:
 	_seq_label.visible = false
 	badge_row.add_child(_seq_label)
 
+	var compact_normal: StyleBoxFlat = ThemeBuilder.make_flat_box(
+		ThemeBuilder.BG_ELEVATED, ThemeBuilder.BORDER, 4, 3, 2
+	)
+	var compact_hover: StyleBoxFlat = ThemeBuilder.make_flat_box(
+		ThemeBuilder.BG_HOVER, ThemeBuilder.ACCENT, 4, 3, 2
+	)
+	var compact_pressed: StyleBoxFlat = ThemeBuilder.make_flat_box(
+		ThemeBuilder.ACCENT_PRESSED, ThemeBuilder.ACCENT, 4, 3, 2
+	)
+
 	_edit_btn = Button.new()
-	_edit_btn.add_theme_font_size_override(&"font_size", 12)
+	_edit_btn.add_theme_font_size_override(&"font_size", 11)
+	_edit_btn.add_theme_stylebox_override(&"normal", compact_normal)
+	_edit_btn.add_theme_stylebox_override(&"hover", compact_hover)
+	_edit_btn.add_theme_stylebox_override(&"pressed", compact_pressed)
 	_edit_btn.pressed.connect(func() -> void: edit_requested.emit(coord_key))
 	top_row.add_child(_edit_btn)
 
 	_lib_btn = Button.new()
-	_lib_btn.add_theme_font_size_override(&"font_size", 12)
+	_lib_btn.add_theme_font_size_override(&"font_size", 11)
+	_lib_btn.add_theme_stylebox_override(&"normal", compact_normal)
+	_lib_btn.add_theme_stylebox_override(&"hover", compact_hover)
+	_lib_btn.add_theme_stylebox_override(&"pressed", compact_pressed)
 	_lib_btn.pressed.connect(func() -> void:
 		if primary_beat_id > 0:
 			inspect_requested.emit(primary_beat_id)
@@ -409,6 +425,12 @@ func _ensure_ui_built() -> void:
 		_clear_btn.add_theme_font_override(&"font", fv)
 	_clear_btn.pressed.connect(_on_clear_btn_pressed)
 	top_row.add_child(_clear_btn)
+
+	_seq_label = Label.new()
+	_seq_label.add_theme_color_override(&"font_color", ThemeBuilder.STATUS_WARN)
+	_seq_label.add_theme_font_size_override(&"font_size", 10)
+	_seq_label.visible = false
+	root_vbox.add_child(_seq_label)
 
 	_empty_btn = Button.new()
 	_empty_btn.flat = true

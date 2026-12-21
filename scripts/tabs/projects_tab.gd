@@ -313,8 +313,9 @@ func _build_project_card(proj: Dictionary) -> PanelContainer:
 		prem_lbl.add_theme_font_size_override(&"font_size", 13)
 		vbox.add_child(prem_lbl)
 
-	var btn_row: HBoxContainer = HBoxContainer.new()
-	btn_row.add_theme_constant_override(&"separation", 6)
+	var btn_row: HFlowContainer = HFlowContainer.new()
+	btn_row.add_theme_constant_override(&"h_separation", 6)
+	btn_row.add_theme_constant_override(&"v_separation", 4)
 	vbox.add_child(btn_row)
 
 	var open_btn: Button = Button.new()
@@ -331,10 +332,6 @@ func _build_project_card(proj: Dictionary) -> PanelContainer:
 	export_btn.text = Loc.t("export_gdd_btn")
 	export_btn.pressed.connect(_on_export_gdd_pressed.bind(proj_id))
 	btn_row.add_child(export_btn)
-
-	var spacer: Control = Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn_row.add_child(spacer)
 
 	var del_btn: Button = Button.new()
 	del_btn.text = Loc.t("delete_btn")

@@ -164,6 +164,8 @@ func _ready() -> void:
 	_show_key_btn.toggled.connect(_on_show_key_toggled)
 	_save_key_btn.pressed.connect(_on_save_key_pressed)
 	_preset_option.item_selected.connect(_on_preset_selected)
+	ThemeBuilder.bind_option_tooltip(_installed_option)
+	ThemeBuilder.bind_option_tooltip(_preset_option)
 	_fetch_models_btn.pressed.connect(_on_fetch_models_pressed)
 	_apply_custom_model_btn.pressed.connect(_on_apply_custom_model_pressed)
 	_test_gemini_btn.pressed.connect(_on_test_gemini_pressed)
@@ -526,6 +528,7 @@ func _populate_gemini_presets() -> void:
 		_preset_option.add_item(presets[i], i)
 		if presets[i] == DataStore.gemini_model:
 			_preset_option.select(i)
+	ThemeBuilder.sync_option_tooltip(_preset_option)
 	_custom_model_edit.text = DataStore.gemini_model
 	_api_key_edit.text = (
 		"" if DataStore.is_api_key_from_env("gemini_api_key") else DataStore.gemini_api_key
@@ -643,6 +646,7 @@ func _refresh_installed_dropdown() -> void:
 		_installed_option.add_item(Loc.t("no_installed_models"), 0)
 		_installed_option.disabled = true
 		_use_installed_btn.disabled = true
+		ThemeBuilder.sync_option_tooltip(_installed_option)
 		return
 	_installed_option.disabled = false
 	_use_installed_btn.disabled = false
@@ -651,6 +655,7 @@ func _refresh_installed_dropdown() -> void:
 		_installed_option.add_item(tag, i)
 		if tag == DataStore.ollama_model:
 			_installed_option.select(i)
+	ThemeBuilder.sync_option_tooltip(_installed_option)
 
 
 ## Switches active AI provider and selects the corresponding cloud settings tab.
@@ -1000,6 +1005,7 @@ func _on_gemini_models_fetched(
 			matched_idx = i
 	if matched_idx >= 0:
 		_preset_option.select(matched_idx)
+	ThemeBuilder.sync_option_tooltip(_preset_option)
 	_test_status_label.text = Loc.t("fetched_models_fmt") % models.size()
 	_test_status_label.modulate = COLOR_OK
 

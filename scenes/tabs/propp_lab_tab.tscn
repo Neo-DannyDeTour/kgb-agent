@@ -132,6 +132,9 @@ placeholder_text = "Search 31 Propp functions by symbol, name, or game example..
 [node name="PhaseOption" type="OptionButton" parent="MainVBox/SubViewTabs/NotationView/RightFuncsPane/FuncsFilterRow"]
 custom_minimum_size = Vector2(180, 0)
 layout_mode = 2
+clip_text = true
+text_overrun_behavior = 3
+fit_to_longest_item = false
 
 [node name="FuncsScroll" type="ScrollContainer" parent="MainVBox/SubViewTabs/NotationView/RightFuncsPane"]
 layout_mode = 2
@@ -163,6 +166,9 @@ placeholder_text = "Search examples by title, Afanasyev #, Propp ref, or formula
 [node name="ExampleCategoryOption" type="OptionButton" parent="MainVBox/SubViewTabs/ExamplesView/ExamplesFilterRow"]
 custom_minimum_size = Vector2(220, 0)
 layout_mode = 2
+clip_text = true
+text_overrun_behavior = 3
+fit_to_longest_item = false
 
 [node name="ExampleCountLabel" type="Label" parent="MainVBox/SubViewTabs/ExamplesView/ExamplesFilterRow"]
 layout_mode = 2
@@ -180,6 +186,7 @@ text = "Worked Example:"
 custom_minimum_size = Vector2(240, 0)
 layout_mode = 2
 clip_text = true
+text_overrun_behavior = 3
 fit_to_longest_item = false
 
 [node name="SourceLabel" type="Label" parent="MainVBox/SubViewTabs/ExamplesView/ExamplesTopRow"]

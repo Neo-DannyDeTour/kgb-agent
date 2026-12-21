@@ -90,7 +90,7 @@ var _ai_draft_buffer: String = ""
 @onready var _empty_hint: Label = (
 	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/EmptyHintLabel
 )
-@onready var _beat_hdr_row: HBoxContainer = (
+@onready var _beat_hdr_row: HFlowContainer = (
 	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/BeatHeaderRow
 )
 @onready var _seq_edit: LineEdit = (
@@ -199,6 +199,7 @@ func _verify_invariants() -> void:
 ## Connects local UI widget signals to private handlers.
 func _connect_ui_signals() -> void:
 	_scope_opt.item_selected.connect(_on_scope_selected)
+	ThemeBuilder.bind_option_tooltip(_scope_opt)
 	_title_page_btn.pressed.connect(_on_title_page_pressed)
 	_renumber_btn.pressed.connect(_on_renumber_pressed)
 	_preview_toggle_btn.toggled.connect(_on_preview_toggled)
@@ -335,6 +336,7 @@ func _populate_scope_options() -> void:
 			if ch_id == _scope_chapter_id:
 				selected_idx = item_idx
 	_scope_opt.select(selected_idx)
+	ThemeBuilder.sync_option_tooltip(_scope_opt)
 
 ## Filters beats by chapter scope and search query, updates [ItemList], and keeps selection.
 func _rebuild_beat_list(preserve_selection: bool) -> void:

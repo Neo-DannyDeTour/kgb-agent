@@ -146,6 +146,7 @@ func _ready() -> void:
 
 	_search_edit.text_changed.connect(_on_filter_changed)
 	_category_option.item_selected.connect(_on_category_selected)
+	ThemeBuilder.bind_option_tooltip(_category_option)
 	_lang_toggle_btn.toggled.connect(_on_lang_toggled)
 	_beats_list.item_selected.connect(_on_beat_selected)
 	_add_to_studio_btn.pressed.connect(_on_add_to_studio_pressed)
@@ -240,6 +241,7 @@ func _populate_categories() -> void:
 		if cats[i] == prev_cat:
 			select_idx = i + 1
 	_category_option.select(select_idx)
+	ThemeBuilder.sync_option_tooltip(_category_option)
 
 
 ## Filters and populates the left-hand 55 Beats ItemList.
@@ -279,6 +281,7 @@ func _rebuild_beats_list() -> void:
 	else:
 		_beat_title_label.text = Loc.t("no_matching_beats")
 		_category_badge_label.text = ""
+		_category_badge_label.tooltip_text = ""
 		_summary_rich.text = Loc.t("adjust_filters_hint")
 		_game_refs_panel.visible = false
 		_backtracking_panel.visible = false
@@ -319,6 +322,7 @@ func _display_beat_details(beat: Dictionary) -> void:
 	if not alt_title.is_empty() and alt_title != title:
 		_beat_title_label.text += "  (%s)" % alt_title
 	_category_badge_label.text = "[%s]" % Loc.translate_category(cat)
+	_category_badge_label.tooltip_text = Loc.translate_category(cat)
 
 	var summary_main: String = str(beat.get("summary_ru" if is_ru else "summary_en", ""))
 	var summary_alt: String = str(beat.get("summary_en" if is_ru else "summary_ru", ""))
@@ -588,6 +592,7 @@ func _on_open_beat_in_library(beat_id: int) -> void:
 	_switch_sub_view(0)
 	_search_edit.text = ""
 	_category_option.select(0)
+	ThemeBuilder.sync_option_tooltip(_category_option)
 	_rebuild_beats_list()
 
 

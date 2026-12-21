@@ -182,6 +182,8 @@ func _ready() -> void:
 	_verify_invariants()
 
 	_breakdown_option.item_selected.connect(_on_breakdown_selected)
+	ThemeBuilder.bind_option_tooltip(_breakdown_option)
+	ThemeBuilder.bind_option_tooltip(_beat_picker_option)
 	_new_btn.pressed.connect(_on_new_breakdown_pressed)
 	_save_btn.pressed.connect(_on_save_pressed)
 	_reset_btn.pressed.connect(_on_reset_pressed)
@@ -227,6 +229,7 @@ func refresh_breakdowns_list(prefer_id: String = "") -> void:
 	if ids.is_empty():
 		_breakdown_option.add_item(Loc.t("no_breakdowns"), 0)
 		_breakdown_option.disabled = true
+		ThemeBuilder.sync_option_tooltip(_breakdown_option)
 		return
 	_breakdown_option.disabled = false
 	var target_id: String = prefer_id if not prefer_id.is_empty() else _current_video_id
@@ -243,6 +246,7 @@ func refresh_breakdowns_list(prefer_id: String = "") -> void:
 		if vid_id == target_id:
 			select_idx = i
 	_breakdown_option.select(select_idx)
+	ThemeBuilder.sync_option_tooltip(_breakdown_option)
 	_load_breakdown_by_id(target_id)
 
 ## Verifies required child node references.
@@ -312,6 +316,7 @@ func _populate_beat_picker() -> void:
 	_beat_picker_option.clear()
 	for beat_id: int in range(1, 56):
 		_beat_picker_option.add_item("#%d %s" % [beat_id, DataStore.get_beat_title(beat_id)], beat_id)
+	ThemeBuilder.sync_option_tooltip(_beat_picker_option)
 
 ## Loads a breakdown dictionary by video ID and refreshes video + timeline + analytics.
 func _load_breakdown_by_id(video_id: String) -> void:

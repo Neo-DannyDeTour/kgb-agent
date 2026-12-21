@@ -46,13 +46,17 @@ theme_override_constants/margin_top = 6
 theme_override_constants/margin_right = 8
 theme_override_constants/margin_bottom = 6
 
-[node name="HBox" type="HBoxContainer" parent="RootVBox/Toolbar/Margin"]
+[node name="HBox" type="HFlowContainer" parent="RootVBox/Toolbar/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 4
 
 [node name="ChapterOpt" type="OptionButton" parent="RootVBox/Toolbar/Margin/HBox"]
 custom_minimum_size = Vector2(210, 0)
 layout_mode = 2
+clip_text = true
+text_overrun_behavior = 3
+fit_to_longest_item = false
 
 [node name="AllChaptersBtn" type="Button" parent="RootVBox/Toolbar/Margin/HBox"]
 layout_mode = 2
@@ -79,10 +83,6 @@ custom_minimum_size = Vector2(48, 0)
 layout_mode = 2
 text = "100%"
 horizontal_alignment = 1
-
-[node name="ToolbarSpacer" type="Control" parent="RootVBox/Toolbar/Margin/HBox"]
-layout_mode = 2
-size_flags_horizontal = 3
 
 [node name="CopyLocalChk" type="CheckBox" parent="RootVBox/Toolbar/Margin/HBox"]
 layout_mode = 2

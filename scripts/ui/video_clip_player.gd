@@ -126,6 +126,7 @@ func _ready() -> void:
 		win.files_dropped.connect(_on_window_files_dropped)
 
 	_populate_speed_options()
+	ThemeBuilder.bind_option_tooltip(_speed_option)
 	_player.loop = _loop_btn.button_pressed
 	_mute_btn.set_pressed_no_signal(true)
 	_player.volume_db = -80.0
@@ -173,7 +174,6 @@ func load_clip(clip_path: String, meta: Dictionary = {}) -> void:
 
 	_refresh_credit_button_text()
 	_credit_btn.disabled = not SafeLauncherCls.is_valid_web_url(_source_url)
-	_credit_btn.tooltip_text = _source_url
 
 	_caption_label.text = caption
 	_caption_label.visible = not caption.is_empty()
@@ -319,6 +319,7 @@ func set_playback_speed(speed: float) -> void:
 	for i: int in range(SPEED_PRESETS.size()):
 		if is_equal_approx(SPEED_PRESETS[i], _playback_speed):
 			_speed_option.select(i)
+			ThemeBuilder.sync_option_tooltip(_speed_option)
 			break
 
 
@@ -367,6 +368,7 @@ func _populate_speed_options() -> void:
 		var spd: float = SPEED_PRESETS[i]
 		_speed_option.add_item("%.1fx" % spd, i)
 	_speed_option.select(1)
+	ThemeBuilder.sync_option_tooltip(_speed_option)
 
 
 ## Updates localized labels on buttons, credit text, and fallback overlay.
@@ -394,6 +396,10 @@ func _refresh_credit_button_text() -> void:
 		_credit_btn.text = Loc.t("open_yt_btn")
 	else:
 		_credit_btn.text = Loc.t("no_source_btn")
+	_credit_btn.tooltip_text = (
+		"%s\n%s" % [_credit_btn.text, _source_url] if not _source_url.is_empty()
+		else _credit_btn.text
+	)
 
 
 ## Checks inline video playback availability on initial ready.
