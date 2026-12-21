@@ -70,6 +70,9 @@ var _has_custom_status: bool = false
 ## Cached effective timeline duration in seconds to avoid O(E) scans during drag/draw.
 var _cached_duration_sec: float = 60.0
 
+## Last rounded playhead X pixel coordinate drawn on `_playhead_overlay`.
+var _last_playhead_px: int = -1
+
 ## Localized breakdown selector label.
 @onready var _breakdown_label: Label = $TopToolbar/BreakdownLabel
 
@@ -122,6 +125,11 @@ var _cached_duration_sec: float = 60.0
 
 ## Custom-drawn interactive timeline bar with draggable beat markers.
 @onready var _timeline_canvas: Control = $MainSplit/LeftVideoPane/TimelinePanel/TimelineCanvas
+
+## Overlay control drawing only the vertical playhead cursor so markers do not repaint on tick.
+@onready var _playhead_overlay: Control = (
+	$MainSplit/LeftVideoPane/TimelinePanel/TimelineCanvas/PlayheadOverlay
+)
 
 ## Horizontal scrollbar panning the zoomed timeline window.
 @onready var _pan_bar: HScrollBar = $MainSplit/LeftVideoPane/TimelinePanBar
@@ -214,6 +222,8 @@ func _ready() -> void:
 
 	_timeline_canvas.draw.connect(_on_timeline_draw)
 	_timeline_canvas.gui_input.connect(_on_timeline_gui_input)
+	_playhead_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_playhead_overlay.draw.connect(_on_playhead_draw)
 	_video_player.playback_position_changed.connect(_on_video_position_changed)
 	Events.language_changed.connect(_on_language_changed)
 
@@ -259,6 +269,7 @@ func _verify_invariants() -> void:
 	assert(_breakdown_option != null)
 	assert(_video_player != null)
 	assert(_timeline_canvas != null)
+	assert(_playhead_overlay != null)
 	assert(_pan_bar != null)
 	assert(_entries_list != null)
 	assert(_start_spin != null)
@@ -609,9 +620,9 @@ func _seek_and_play_entry(entry_idx: int) -> void:
 	_playhead_sec = t_sec
 	_video_player.seek(t_sec)
 	_video_player.play()
-	_timeline_canvas.queue_redraw()
+	_queue_playhead_redraw()
 
-## Draws zoomed timeline ruler, beat markers, and playhead cursor on `_timeline_canvas`.
+## Draws zoomed timeline ruler and beat markers on `_timeline_canvas`.
 func _on_timeline_draw() -> void:
 	var rect: Rect2 = _timeline_canvas.get_rect()
 	var width: float = rect.size.x
@@ -642,9 +653,22 @@ func _on_timeline_draw() -> void:
 		_timeline_canvas.draw_line(Vector2(mx, 10.0), Vector2(mx, height - 10.0), col, line_w)
 		_timeline_canvas.draw_circle(Vector2(mx, mid_y), radius, col)
 
+## Draws only the vertical playhead cursor on `_playhead_overlay`.
+func _on_playhead_draw() -> void:
+	var rect: Rect2 = _playhead_overlay.get_rect()
+	var track_w: float = maxf(rect.size.x - TRACK_PAD_X * 2.0, 10.0)
+	var total_dur: float = _get_timeline_duration_sec()
+	var view_end_sec: float = _view_start_sec + _get_visible_duration_sec(total_dur)
 	if _playhead_sec >= _view_start_sec and _playhead_sec <= view_end_sec:
 		var px: float = _sec_to_canvas_x(_playhead_sec, track_w, total_dur)
-		_timeline_canvas.draw_line(Vector2(px, 4.0), Vector2(px, height - 4.0), COLOR_PLAYHEAD, 2.0)
+		_playhead_overlay.draw_line(
+			Vector2(px, 4.0), Vector2(px, rect.size.y - 4.0), COLOR_PLAYHEAD, 2.0
+		)
+
+## Resets cached playhead pixel position and queues a playhead overlay redraw.
+func _queue_playhead_redraw() -> void:
+	_last_playhead_px = -1
+	_playhead_overlay.queue_redraw()
 
 ## Handles marker click/drag, double-click seek, wheel zoom, and middle/right-drag pan.
 func _on_timeline_gui_input(event: InputEvent) -> void:
@@ -1012,10 +1036,21 @@ func _on_notes_changed() -> void:
 	if _selected_idx >= 0 and _selected_idx < entries.size() and entries[_selected_idx] is Dictionary:
 		entries[_selected_idx]["notes"] = _notes_edit.text
 
-## Updates playhead position marker when video playback ticks.
+## Updates playhead overlay when visible and rounded pixel X changes by at least 1 pixel.
 func _on_video_position_changed(position_sec: float) -> void:
 	_playhead_sec = position_sec
-	_timeline_canvas.queue_redraw()
+	if not _playhead_overlay.is_visible_in_tree():
+		return
+	var track_w: float = maxf(_playhead_overlay.size.x - TRACK_PAD_X * 2.0, 10.0)
+	var total_dur: float = _get_timeline_duration_sec()
+	var view_end_sec: float = _view_start_sec + _get_visible_duration_sec(total_dur)
+	var next_px: int = -1
+	if _playhead_sec >= _view_start_sec and _playhead_sec <= view_end_sec:
+		next_px = int(round(_sec_to_canvas_x(_playhead_sec, track_w, total_dur)))
+	if next_px == _last_playhead_px:
+		return
+	_last_playhead_px = next_px
+	_playhead_overlay.queue_redraw()
 
 ## Refreshes localized UI chrome and beat titles on global language toggle.
 func _on_language_changed(_lang_code: String) -> void:

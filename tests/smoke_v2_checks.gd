@@ -28,6 +28,9 @@ const SmokeWave1bChecksCls = preload("res://tests/smoke_wave1b_checks.gd")
 ## Wave 1C verification helpers preload.
 const SmokeWave1cChecksCls = preload("res://tests/smoke_wave1c_checks.gd")
 
+## Wave 1C video visibility and timeline playhead checks preload.
+const SmokeVideoPerfChecksCls = preload("res://tests/smoke_video_perf_checks.gd")
+
 ## ThemeBuilder preload for focus ring token verification.
 const ThemeBuilderCls = preload("res://scripts/ui/theme_builder.gd")
 
@@ -882,6 +885,20 @@ static func run_datastore_sanitization_checks(
 	remove_fn: Callable
 ) -> void:
 	SmokeSecurityChecksCls.run_datastore_sanitization_checks(data_store, check_fn, remove_fn)
+
+
+## Runs visibility-gated video playback and timeline playhead overlay checks.
+static func run_visibility_and_timeline_checks(root: Node, check_fn: Callable) -> void:
+	SmokeVideoPerfChecksCls.run_visibility_and_timeline_checks(root, check_fn)
+
+
+## Runs multi-frame timeline draw-count probe before async Ollama checks.
+static func start_timeline_draw_probe(
+	root: Node,
+	check_fn: Callable,
+	on_done: Callable
+) -> void:
+	SmokeVideoPerfChecksCls.start_timeline_draw_probe(root, check_fn, on_done)
 
 
 ## Verifies dark_pro_theme.tres defines distinct high-contrast focus styles on all 12 classes.

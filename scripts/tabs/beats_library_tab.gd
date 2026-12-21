@@ -32,6 +32,12 @@ var _search_index: Dictionary = {}
 ## One-shot debounce timer (120 ms) batching rapid search input keystrokes.
 var _search_debounce_timer: Timer = null
 
+## True when a selected beat clip is waiting for Catalog visibility before loading.
+var _pending_clip_load: bool = false
+
+## True after `_ready()` has settled in the parent container so visibility checks are final.
+var _initial_ready_settled: bool = false
+
 ## Sub-view button for 55 Beats Catalog.
 @onready var _catalog_sub_btn: Button = $MainVBox/SubNavRow/CatalogSubBtn
 
@@ -159,6 +165,7 @@ func _ready() -> void:
 	_lang_toggle_btn.toggled.connect(_on_lang_toggled)
 	_beats_list.item_selected.connect(_on_beat_selected)
 	_add_to_studio_btn.pressed.connect(_on_add_to_studio_pressed)
+	_video_player.visibility_changed.connect(_on_catalog_visibility_changed)
 
 	Events.language_changed.connect(_on_global_language_changed)
 	Events.open_beat_in_library.connect(_on_open_beat_in_library)
@@ -176,6 +183,7 @@ func _ready() -> void:
 	_rebuild_beats_list(true)
 	_populate_video_sources()
 	_switch_sub_view(0)
+	call_deferred(&"_finish_initial_setup")
 
 
 ## Disconnects global [Events] signals on exit tree.
@@ -335,6 +343,7 @@ func _rebuild_beats_list(force_refresh: bool = false) -> void:
 		if force_refresh or _displayed_beat_id != 0:
 			_displayed_beat_id = 0
 			_rebuild_clip_selector([])
+			_pending_clip_load = false
 			_video_player.load_clip("", {"beat_id": 0})
 
 
@@ -400,6 +409,7 @@ func _display_beat_details(beat: Dictionary, force_refresh: bool = false) -> voi
 	var clips: Array[Dictionary] = DataStore.get_beat_clips(b_id)
 	_rebuild_clip_selector(clips)
 	if clips.is_empty():
+		_pending_clip_load = false
 		_video_player.load_clip("", {"beat_id": b_id})
 	else:
 		_select_clip_index(0)
@@ -482,18 +492,46 @@ func _rebuild_clip_selector(clips: Array[Dictionary]) -> void:
 		_clip_buttons.append(btn)
 
 
-## Loads clip at `clip_idx` from `_active_clips` into [VideoClipPlayer].
+## Returns true when BeatsLibraryTab and its Catalog video player are visible in the tree.
+func _is_catalog_visible() -> bool:
+	return _initial_ready_settled and _video_player.is_visible_in_tree()
+
+
+## Loads clip at `clip_idx` from `_active_clips` into [VideoClipPlayer], deferring while hidden.
 func _select_clip_index(clip_idx: int) -> void:
 	if clip_idx < 0 or clip_idx >= _active_clips.size():
 		return
 	_active_clip_idx = clip_idx
 	for i: int in range(_clip_buttons.size()):
 		_clip_buttons[i].set_pressed_no_signal(i == clip_idx)
+	if not _is_catalog_visible():
+		_pending_clip_load = true
+		return
+	_pending_clip_load = false
 	var meta: Dictionary = _active_clips[clip_idx].duplicate(true)
 	meta["beat_id"] = _selected_beat_id
 	meta["loop"] = true
 	meta["autoplay"] = true
 	_video_player.load_clip(str(meta.get("clip_path", "")), meta)
+
+
+## Marks initial container visibility as settled and loads any deferred clip if visible.
+func _finish_initial_setup() -> void:
+	_initial_ready_settled = true
+	_flush_pending_clip_load()
+
+
+## Loads any deferred clip once the Catalog sub-view becomes visible.
+func _flush_pending_clip_load() -> void:
+	if _pending_clip_load and _is_catalog_visible():
+		_select_clip_index(_active_clip_idx)
+
+
+## Triggers deferred clip load when the Catalog video player becomes visible.
+func _on_catalog_visibility_changed() -> void:
+	if _video_player.is_visible_in_tree():
+		_initial_ready_settled = true
+		_flush_pending_clip_load()
 
 
 ## Populates clickable YouTube reference timestamp buttons below the video player.
