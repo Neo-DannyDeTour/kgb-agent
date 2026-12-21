@@ -202,3 +202,17 @@ static func _apply_list_and_scroll_styles(theme: Theme, base_box: StyleBoxFlat) 
 	vsep.thickness = 1
 	vsep.vertical = true
 	theme.set_stylebox(&"separator", &"VSeparator", vsep)
+
+
+## Syncs an [OptionButton]'s hover tooltip to the full text of its currently selected item.
+static func sync_option_tooltip(opt: OptionButton) -> void:
+	if opt != null:
+		opt.tooltip_text = opt.get_item_text(opt.selected) if opt.selected >= 0 else ""
+
+
+## Connects `item_selected` on `opt` so its hover tooltip always mirrors the selected item text.
+static func bind_option_tooltip(opt: OptionButton) -> void:
+	if opt == null:
+		return
+	sync_option_tooltip(opt)
+	opt.item_selected.connect(func(_idx: int) -> void: sync_option_tooltip(opt))

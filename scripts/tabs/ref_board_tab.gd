@@ -183,6 +183,7 @@ func _configure_dialogs() -> void:
 ## Connects UI controls, canvas events, global [Events], and window drop signal.
 func _connect_signals() -> void:
 	_chapter_opt.item_selected.connect(_on_chapter_selected)
+	ThemeBuilder.bind_option_tooltip(_chapter_opt)
 	_all_chapters_btn.toggled.connect(_on_all_chapters_toggled)
 	_add_images_btn.pressed.connect(func() -> void: _image_dialog.popup_centered())
 	_fit_btn.pressed.connect(_on_fit_pressed)
@@ -268,6 +269,7 @@ func _populate_chapter_selector() -> void:
 			sel_idx = _chapter_opt.item_count - 1
 	if _chapter_opt.item_count > 0:
 		_chapter_opt.select(sel_idx)
+	ThemeBuilder.sync_option_tooltip(_chapter_opt)
 	_suppress_ui_events = false
 
 

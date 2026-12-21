@@ -254,6 +254,8 @@ func _ready() -> void:
 	_example_search_edit.text_changed.connect(_on_example_filter_changed)
 	_example_category_option.item_selected.connect(_on_example_category_selected)
 	_example_option.item_selected.connect(_on_example_selected)
+	for opt: OptionButton in [_phase_option, _example_category_option, _example_option]:
+		ThemeBuilder.bind_option_tooltip(opt)
 	_clone_formula_btn.pressed.connect(_on_clone_formula_pressed)
 	_formula_edit.text_changed.connect(_on_formula_text_changed)
 	_clear_formula_btn.pressed.connect(_on_clear_formula_pressed)
@@ -408,7 +410,7 @@ func _populate_phases() -> void:
 					select_idx = idx
 				idx += 1
 	_phase_option.select(select_idx)
-
+	ThemeBuilder.sync_option_tooltip(_phase_option)
 
 ## Filters and renders the sequential 31 Propp functions (+ α).
 func _rebuild_functions_list() -> void:
@@ -515,7 +517,7 @@ func _populate_example_categories() -> void:
 		if cat_val == prev_cat:
 			select_idx = i
 	_example_category_option.select(select_idx)
-
+	ThemeBuilder.sync_option_tooltip(_example_category_option)
 
 ## Caches all worked examples from `propp_data.json` and applies active filters.
 func _populate_worked_examples() -> void:
@@ -573,11 +575,12 @@ func _apply_example_filter() -> void:
 
 	_example_count_label.text = "%d / %d" % [_examples.size(), _all_examples.size()]
 	if _examples.is_empty():
+		_example_option.tooltip_text = ""
 		_load_worked_example(-1)
 	else:
 		_example_option.select(next_idx)
+		ThemeBuilder.sync_option_tooltip(_example_option)
 		_load_worked_example(next_idx)
-
 
 ## Renders the selected worked example in synchronized split-view columns.
 func _load_worked_example(idx: int) -> void:
@@ -909,16 +912,13 @@ func _on_func_filter_changed(_new_text: String) -> void:
 func _on_phase_selected(_index: int) -> void:
 	_rebuild_functions_list()
 
-
 ## Refreshes worked examples list when search query changes.
 func _on_example_filter_changed(_new_text: String) -> void:
 	_apply_example_filter()
 
-
 ## Refreshes worked examples list when category dropdown changes.
 func _on_example_category_selected(_index: int) -> void:
 	_apply_example_filter()
-
 
 ## Loads selected worked example into the synchronized split view.
 func _on_example_selected(index: int) -> void:

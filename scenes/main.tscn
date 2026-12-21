@@ -1,4 +1,4 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Theme" path="res://resources/dark_pro_theme.tres" id="1_theme"]
 [ext_resource type="Script" path="res://scripts/main.gd" id="2_script"]
@@ -7,6 +7,54 @@
 bg_color = Color(0.086275, 0.101961, 0.125490, 1)
 border_width_bottom = 1
 border_color = Color(0.164706, 0.192157, 0.239216, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_nav_normal"]
+content_margin_left = 5.0
+content_margin_top = 6.0
+content_margin_right = 5.0
+content_margin_bottom = 6.0
+bg_color = Color(0.117647, 0.141176, 0.176471, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.164706, 0.192157, 0.239216, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_nav_hover"]
+content_margin_left = 5.0
+content_margin_top = 6.0
+content_margin_right = 5.0
+content_margin_bottom = 6.0
+bg_color = Color(0.141176, 0.168627, 0.211765, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.301961, 0.545098, 1, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_nav_pressed"]
+content_margin_left = 5.0
+content_margin_top = 6.0
+content_margin_right = 5.0
+content_margin_bottom = 6.0
+bg_color = Color(0.207843, 0.439216, 0.878431, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.301961, 0.545098, 1, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
 
 [node name="Main" type="Control"]
 layout_mode = 3
@@ -66,6 +114,10 @@ theme_override_constants/separation = 3
 [node name="TabProjectsBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox/NavRow"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 13
+theme_override_styles/normal = SubResource("StyleBoxFlat_nav_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_nav_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_nav_pressed")
+theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_nav_pressed")
 toggle_mode = true
 button_pressed = true
 text = "Projects"
@@ -73,53 +125,85 @@ text = "Projects"
 [node name="TabStudioBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox/NavRow"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 13
+theme_override_styles/normal = SubResource("StyleBoxFlat_nav_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_nav_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_nav_pressed")
+theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_nav_pressed")
 toggle_mode = true
 text = "Beat Studio"
 
 [node name="TabScriptBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox/NavRow"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 13
+theme_override_styles/normal = SubResource("StyleBoxFlat_nav_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_nav_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_nav_pressed")
+theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_nav_pressed")
 toggle_mode = true
 text = "Script"
 
 [node name="TabRefBoardBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox/NavRow"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 13
+theme_override_styles/normal = SubResource("StyleBoxFlat_nav_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_nav_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_nav_pressed")
+theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_nav_pressed")
 toggle_mode = true
 text = "Ref Board"
 
 [node name="TabBeatsBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox/NavRow"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 13
+theme_override_styles/normal = SubResource("StyleBoxFlat_nav_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_nav_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_nav_pressed")
+theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_nav_pressed")
 toggle_mode = true
 text = "55 Beats"
 
 [node name="TabProppBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox/NavRow"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 13
+theme_override_styles/normal = SubResource("StyleBoxFlat_nav_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_nav_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_nav_pressed")
+theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_nav_pressed")
 toggle_mode = true
 text = "Propp Lab"
 
 [node name="TabFrameworksBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox/NavRow"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 13
+theme_override_styles/normal = SubResource("StyleBoxFlat_nav_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_nav_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_nav_pressed")
+theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_nav_pressed")
 toggle_mode = true
 text = "Frameworks & Craft"
 
 [node name="TabHistoryBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox/NavRow"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 13
+theme_override_styles/normal = SubResource("StyleBoxFlat_nav_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_nav_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_nav_pressed")
+theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_nav_pressed")
 toggle_mode = true
 text = "History"
 
 [node name="TabSettingsBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox/NavRow"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 13
+theme_override_styles/normal = SubResource("StyleBoxFlat_nav_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_nav_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_nav_pressed")
+theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_nav_pressed")
 toggle_mode = true
 text = "Settings"
 
 [node name="ActiveProjectBadge" type="Label" parent="RootVBox/TopBar/Margin/HeaderHBox"]
-custom_minimum_size = Vector2(90, 0)
+custom_minimum_size = Vector2(130, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.607843, 0.639216, 0.690196, 1)
@@ -141,6 +225,8 @@ text = "●"
 visible = false
 layout_mode = 2
 text = "Ollama: qwen2.5:7b"
+clip_text = true
+text_overrun_behavior = 3
 
 [node name="ContentMargin" type="MarginContainer" parent="RootVBox"]
 layout_mode = 2

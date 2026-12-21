@@ -40,6 +40,7 @@ custom_minimum_size = Vector2(210, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 clip_text = true
+text_overrun_behavior = 3
 fit_to_longest_item = false
 
 [node name="NewBreakdownBtn" type="Button" parent="TopToolbar"]
@@ -139,9 +140,10 @@ layout_mode = 2
 max_value = 100.0
 page = 100.0
 
-[node name="TimelineActions" type="HBoxContainer" parent="MainSplit/LeftVideoPane"]
+[node name="TimelineActions" type="HFlowContainer" parent="MainSplit/LeftVideoPane"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 4
 
 [node name="AddAtPlayheadBtn" type="Button" parent="MainSplit/LeftVideoPane/TimelineActions"]
 layout_mode = 2
@@ -156,10 +158,12 @@ layout_mode = 2
 text = "Reset Zoom"
 
 [node name="SelectedMarkerLabel" type="Label" parent="MainSplit/LeftVideoPane/TimelineActions"]
+custom_minimum_size = Vector2(140, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Wheel: zoom | Double-click: seek"
 clip_text = true
+text_overrun_behavior = 3
 
 [node name="RightEditorPane" type="VBoxContainer" parent="MainSplit"]
 custom_minimum_size = Vector2(340, 0)
@@ -186,9 +190,10 @@ theme_override_constants/separation = 6
 layout_mode = 2
 text = "ENTRY EDITOR"
 
-[node name="TimeRow" type="HBoxContainer" parent="MainSplit/RightEditorPane/InspectorPanel/InspectorVBox"]
+[node name="TimeRow" type="HFlowContainer" parent="MainSplit/RightEditorPane/InspectorPanel/InspectorVBox"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 4
 
 [node name="StartLbl" type="Label" parent="MainSplit/RightEditorPane/InspectorPanel/InspectorVBox/TimeRow"]
 layout_mode = 2
@@ -229,9 +234,10 @@ layout_mode = 2
 size_flags_horizontal = 3
 placeholder_text = "Short scene or mechanic description..."
 
-[node name="ComboRow" type="HBoxContainer" parent="MainSplit/RightEditorPane/InspectorPanel/InspectorVBox"]
+[node name="ComboRow" type="HFlowContainer" parent="MainSplit/RightEditorPane/InspectorPanel/InspectorVBox"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 4
 
 [node name="ComboLbl" type="Label" parent="MainSplit/RightEditorPane/InspectorPanel/InspectorVBox/ComboRow"]
 layout_mode = 2
@@ -242,6 +248,7 @@ custom_minimum_size = Vector2(140, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 clip_text = true
+text_overrun_behavior = 3
 fit_to_longest_item = false
 
 [node name="AddTagBtn" type="Button" parent="MainSplit/RightEditorPane/InspectorPanel/InspectorVBox/ComboRow"]

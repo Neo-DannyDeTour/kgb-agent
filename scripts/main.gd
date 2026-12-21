@@ -254,6 +254,7 @@ func _update_active_project_badge() -> void:
 	var pid: String = DataStore.active_project_id
 	if pid.is_empty():
 		_active_project_badge.text = "%s: %s" % [prefix, Loc.t("no_active_project")]
+		_active_project_badge.tooltip_text = _active_project_badge.text
 		_active_project_badge.add_theme_color_override(&"font_color", ThemeBuilder.TEXT_MUTED)
 		return
 	var proj: Dictionary = DataStore.load_project(pid)
@@ -266,6 +267,7 @@ func _update_active_project_badge() -> void:
 		_active_project_badge.text = "%s: %s" % [prefix, proj_title]
 	else:
 		_active_project_badge.text = "%s: %s / %s" % [prefix, proj_title, ch_title]
+	_active_project_badge.tooltip_text = _active_project_badge.text
 	_active_project_badge.add_theme_color_override(&"font_color", ThemeBuilder.STATUS_OK)
 
 
