@@ -20,6 +20,9 @@ var _active_clip_idx: int = 0
 ## Toggle buttons inside `_clip_selector_row`.
 var _clip_buttons: Array[Button] = []
 
+## True once the Video Sources & Credits sub-view has been populated.
+var _sources_populated: bool = false
+
 ## Sub-view button for 55 Beats Catalog.
 @onready var _catalog_sub_btn: Button = $MainVBox/SubNavRow/CatalogSubBtn
 
@@ -154,7 +157,6 @@ func _ready() -> void:
 	_apply_localization()
 	_populate_categories()
 	_rebuild_beats_list()
-	_populate_video_sources()
 	_switch_sub_view(0)
 
 
@@ -185,6 +187,11 @@ func _verify_invariants() -> void:
 ## Switches between Catalog (`0`), Timeline (`1`), and Video Sources (`2`) sub-views.
 func _switch_sub_view(index: int) -> void:
 	var clamped: int = clampi(index, 0, _sub_buttons.size() - 1)
+	if clamped == 1:
+		_timeline_editor.ensure_initialized()
+	elif clamped == 2 and not _sources_populated:
+		_sources_populated = true
+		_populate_video_sources()
 	_sub_view_tabs.current_tab = clamped
 	for i: int in range(_sub_buttons.size()):
 		_sub_buttons[i].set_pressed_no_signal(i == clamped)
@@ -575,7 +582,8 @@ func _on_global_language_changed(_lang_code: String) -> void:
 	_apply_localization()
 	_populate_categories()
 	_rebuild_beats_list()
-	_populate_video_sources()
+	if _sources_populated:
+		_populate_video_sources()
 
 
 ## Opens Catalog sub-view and selects `beat_id` when requested from another tab.

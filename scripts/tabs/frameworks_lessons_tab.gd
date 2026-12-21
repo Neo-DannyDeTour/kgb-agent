@@ -49,6 +49,9 @@ var _cover_cache: Dictionary = {}
 ## Cached parsed contents of `res://data/one_page_gdd.json`.
 var _one_page_gdd_cache: Dictionary = {}
 
+## Tracks which sub-views (`0..4`) have been populated on demand.
+var _populated_sub_views: Array[bool] = [false, false, false, false, false]
+
 ## Sub-view navigation buttons and tab container.
 @onready var _frameworks_sub_btn: Button = %FrameworksSubBtn
 @onready var _craft_sub_btn: Button = %CraftSubBtn
@@ -123,13 +126,7 @@ func _ready() -> void:
 	_copy_template_btn.pressed.connect(_on_gdd_action.bind(false))
 	_export_example_btn.pressed.connect(_on_gdd_action.bind(true))
 
-	_populate_frameworks_list()
-	_populate_craft_topics()
-	_populate_formalist_topics()
-	_populate_book_filters()
-	_rebuild_filtered_books()
 	_apply_localization()
-	_render_gdd_view()
 	_switch_sub_view(0)
 	Events.language_changed.connect(_on_language_changed)
 
@@ -153,9 +150,24 @@ func _verify_invariants() -> void:
 ## Switches among Frameworks (0), Craft (1), Formalists (2), Books (3), and GDD (4).
 func _switch_sub_view(index: int) -> void:
 	var clamped: int = clampi(index, 0, _sub_buttons.size() - 1)
+	_ensure_sub_view_populated(clamped)
 	_sub_view_tabs.current_tab = clamped
 	for i: int in range(_sub_buttons.size()):
 		_sub_buttons[i].set_pressed_no_signal(i == clamped)
+
+## Populates sub-view `index` once on first visit so hidden sub-views stay unloaded.
+func _ensure_sub_view_populated(index: int) -> void:
+	if index < 0 or index >= _populated_sub_views.size() or _populated_sub_views[index]:
+		return
+	_populated_sub_views[index] = true
+	match index:
+		0: _populate_frameworks_list()
+		1: _populate_craft_topics()
+		2: _populate_formalist_topics()
+		3:
+			_populate_book_filters()
+			_rebuild_filtered_books()
+		4: _render_gdd_view()
 
 
 ## Applies localized EN/RU labels across sub-tabs and action controls.
@@ -710,7 +722,6 @@ func _create_book_card(entry: Dictionary) -> PanelContainer:
 	footer_row.add_child(_make_open_btn(str(entry.get("url", "")).strip_edges()))
 	return card
 
-
 ## Renders the One-Page GDD sub-view: 8 template sections, clickable source links, and example.
 func _render_gdd_view() -> void:
 	var gdd: Dictionary = _get_one_page_gdd_data()
@@ -756,7 +767,6 @@ func _render_gdd_view() -> void:
 		ex_lines.append_array(_format_gdd_sections(ex.get("sections"), "body", false))
 	_gdd_example_rich.text = "\n".join(ex_lines)
 
-
 ## Creates one clickable source link row for the One-Page GDD sub-view.
 func _create_gdd_source_row(ref_dict: Dictionary) -> PanelContainer:
 	var row_panel: PanelContainer = PanelContainer.new()
@@ -776,7 +786,6 @@ func _create_gdd_source_row(ref_dict: Dictionary) -> PanelContainer:
 	hbox.add_child(_make_open_btn(str(ref_dict.get("url", "")).strip_edges()))
 	return row_panel
 
-
 ## Returns parsed One-Page GDD dictionary from [DataStore] or `res://data/one_page_gdd.json`.
 func _get_one_page_gdd_data() -> Dictionary:
 	if _one_page_gdd_cache.is_empty():
@@ -790,7 +799,6 @@ func _get_one_page_gdd_data() -> Dictionary:
 			if parsed is Dictionary:
 				_one_page_gdd_cache = parsed
 	return _one_page_gdd_cache
-
 
 ## Builds a Markdown string for either the 8-section template or the filled vertical slice example.
 func _build_gdd_markdown(include_example: bool) -> String:
@@ -809,7 +817,6 @@ func _build_gdd_markdown(include_example: bool) -> String:
 	lines.append("**Logline:** %s\n" % _loc_pair(ex, "logline_en", "logline_ru"))
 	lines.append_array(_format_gdd_sections(ex.get("sections"), "body", true))
 	return "\n".join(lines)
-
 
 ## Formats GDD section arrays as BBCode or Markdown lines.
 func _format_gdd_sections(arr_var: Variant, prefix: String, as_markdown: bool) -> Array[String]:
@@ -830,7 +837,6 @@ func _format_gdd_sections(arr_var: Variant, prefix: String, as_markdown: bool) -
 				out.append("%s\n" % body_str)
 	return out
 
-
 ## Creates a configured Label node for Book Boulevard cards and GDD source rows.
 func _make_label(
 	text_str: String,
@@ -850,7 +856,6 @@ func _make_label(
 		lbl.max_lines_visible = max_lines
 	return lbl
 
-
 ## Creates a localized Open URL button wired to `OS.shell_open`.
 func _make_open_btn(url_str: String) -> Button:
 	var btn: Button = Button.new()
@@ -859,7 +864,6 @@ func _make_open_btn(url_str: String) -> Button:
 	btn.tooltip_text = url_str
 	btn.pressed.connect(func() -> void: OS.shell_open(url_str))
 	return btn
-
 
 ## Loads and caches a book cover texture from packed resources or disk if valid.
 func _load_cover_texture(cover_path: String) -> Texture2D:
@@ -894,7 +898,6 @@ func _load_cover_texture(cover_path: String) -> Texture2D:
 	_cover_cache[cover_path] = tex
 	return tex
 
-
 ## Returns a status badge color for Book Boulevard link verification statuses.
 func _status_badge_color(link_status: String) -> Color:
 	match link_status:
@@ -906,11 +909,9 @@ func _status_badge_color(link_status: String) -> Color:
 			return Color(0.92, 0.42, 0.42, 1.0)
 	return Color(0.62, 0.66, 0.74, 1.0)
 
-
 ## Returns localized `<field>_ru` when Russian is active and present, else `<field>`.
 func _loc_field(dict: Dictionary, base_key: String, fallback: String = "") -> String:
 	return _loc_pair(dict, base_key, "%s_ru" % base_key, fallback)
-
 
 ## Returns localized text from explicit EN and RU keys in a dictionary.
 func _loc_pair(
@@ -923,11 +924,9 @@ func _loc_pair(
 	var en_val: String = str(dict.get(en_key, "")).strip_edges()
 	return en_val if not en_val.is_empty() else fallback
 
-
 ## Returns metadata string for the selected item of an OptionButton.
 func _selected_metadata(opt: OptionButton) -> String:
 	return "" if opt.selected < 0 else str(opt.get_item_metadata(opt.selected))
-
 
 ## Converts a Variant array into a typed array of strings.
 func _to_str_array(arr_var: Variant) -> Array[String]:
@@ -938,13 +937,11 @@ func _to_str_array(arr_var: Variant) -> Array[String]:
 			out.append(str(item))
 	return out
 
-
 ## Re-filters active framework text when search changes.
 func _on_framework_search_changed(_new_text: String) -> void:
 	var fw_var: Variant = DataStore.frameworks_data.get(_selected_framework_id)
 	var fw: Dictionary = fw_var if fw_var is Dictionary else {}
 	_render_framework_body(fw)
-
 
 ## Emits selected framework and subtype to Beat Studio.
 func _on_use_in_studio_pressed() -> void:
@@ -953,12 +950,10 @@ func _on_use_in_studio_pressed() -> void:
 		subtype_str = _framework_subtype_option.get_item_text(_framework_subtype_option.selected)
 	Events.use_framework_in_studio.emit(_selected_framework_id, subtype_str)
 
-
 ## Opens active craft article URL in default browser.
 func _on_craft_open_url_pressed() -> void:
 	if not _active_craft_url.is_empty():
 		OS.shell_open(_active_craft_url)
-
 
 ## Navigates Book Boulevard pages by `delta` (`-1` or `+1`).
 func _on_page_step(delta: int) -> void:
@@ -966,7 +961,6 @@ func _on_page_step(delta: int) -> void:
 	if next_idx >= 0:
 		_book_page_idx = next_idx
 		_render_books_page()
-
 
 ## Copies the One-Page GDD template (`export_example = false`) or exports the example `.md`.
 func _on_gdd_action(export_example: bool) -> void:
@@ -990,10 +984,12 @@ func _on_gdd_action(export_example: bool) -> void:
 			_gdd_status_label.text = ("Экспортировано: %s" if is_ru else "Exported: %s") % saved_path
 	_gdd_status_label.visible = true
 
-
-## Refreshes localized UI labels, framework names/subtypes, books, and GDD view on language toggle.
+## Refreshes localized UI labels and already-populated sub-views on language toggle.
 func _on_language_changed(_lang_code: String) -> void:
 	_apply_localization()
-	_populate_frameworks_list()
-	_render_books_page()
-	_render_gdd_view()
+	if _populated_sub_views[0]:
+		_populate_frameworks_list()
+	if _populated_sub_views[3]:
+		_render_books_page()
+	if _populated_sub_views[4]:
+		_render_gdd_view()

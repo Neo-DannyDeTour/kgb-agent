@@ -236,31 +236,43 @@ var custom_model: String = ""
 var custom_preset_name: String = "OpenRouter"
 var language: String = "en"
 var md_export_dir: String = ""
-var kgb_beats_data: Dictionary = {}
-var video_clips_manifest: Dictionary = {}
-var hl2_ep1_breakdown: Dictionary = {}
-var hl2_ep2_breakdown: Dictionary = {}
-var propp_data: Dictionary = {}
-var frameworks_data: Dictionary = {}
-var formalism_extract: Dictionary = {}
-var craft_lessons: Dictionary = {}
-var book_boulevard: Dictionary = {}
-var video_sources: Dictionary = {}
-var one_page_gdd_data: Dictionary = {}
+var kgb_beats_data: Dictionary:
+	get: return _get_cached_json("kgb_beats_data", "kgb_beats.json")
+var video_clips_manifest: Dictionary:
+	get: return _get_cached_json("video_clips_manifest", "video_clips_manifest.json")
+var hl2_ep1_breakdown: Dictionary:
+	get: return _get_builtin_breakdown("hl2_ep1")
+var hl2_ep2_breakdown: Dictionary:
+	get: return _get_builtin_breakdown("hl2_ep2")
+var propp_data: Dictionary:
+	get: return _get_cached_json("propp_data", "propp_data.json")
+var frameworks_data: Dictionary:
+	get: return _get_cached_json("frameworks_data", "frameworks.json")
+var formalism_extract: Dictionary:
+	get: return _get_cached_json("formalism_extract", "formalism_extract.json")
+var craft_lessons: Dictionary:
+	get: return _get_cached_json("craft_lessons", "craft_lessons.json")
+var book_boulevard: Dictionary:
+	get: return _get_cached_json("book_boulevard", "book_boulevard.json")
+var video_sources: Dictionary:
+	get: return _get_cached_json("video_sources", "video_sources.json")
+var one_page_gdd_data: Dictionary:
+	get: return _get_cached_json("one_page_gdd_data", "one_page_gdd.json")
 var active_project_id: String = ""
 var history: HistoryManagerCls = HistoryManagerCls.new()
 var _config: ConfigFile = ConfigFile.new()
+var _json_cache: Dictionary = {}
 var _builtin_breakdowns: Dictionary = {}
 var _custom_clips: Dictionary = {}
 var _project_seq_counter: int = 0
+var _v2_migrated: bool = false
 
-## Initializes user directories, loads settings, parses JSON data, and migrates legacy data.
+## Initializes user directories, loads settings, and runs one-time legacy migrations.
 func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
 	_ensure_user_dirs()
 	_load_settings()
-	_reload_all_data()
 	_migrate_legacy_sessions_to_projects()
 	_migrate_v1_projects_to_v2()
 	if not active_project_id.is_empty():
@@ -281,7 +293,8 @@ func save_settings() -> Error:
 		["ai", "custom_base_url", custom_base_url], ["ai", "custom_api_key", custom_api_key],
 		["ai", "custom_model", custom_model], ["ai", "custom_preset_name", custom_preset_name],
 		["ui", "language", language], ["export", "md_export_dir", md_export_dir],
-		["project", "last_project_id", active_project_id]
+		["project", "last_project_id", active_project_id],
+		["migration", "v2_migrated", _v2_migrated]
 	]:
 		_config.set_value(str(entry[0]), str(entry[1]), entry[2])
 	if _config.has_section("custom_clips"):
@@ -685,12 +698,8 @@ func load_breakdown(video_id: String) -> Dictionary:
 		var user_dict: Dictionary = _load_json_dict(user_path)
 		if not user_dict.is_empty():
 			return user_dict
-	var builtin_var: Variant = _builtin_breakdowns.get(video_id)
-	if builtin_var is Dictionary:
-		var builtin_dict: Dictionary = builtin_var
-		if not builtin_dict.is_empty():
-			return builtin_dict.duplicate(true)
-	return {}
+	var builtin_dict: Dictionary = _get_builtin_breakdown(video_id)
+	return builtin_dict.duplicate(true) if not builtin_dict.is_empty() else {}
 
 ## Saves a custom or edited timeline breakdown to `user://breakdowns/<video_id>.json`.
 func save_breakdown(video_id: String, breakdown: Dictionary) -> String:
@@ -702,26 +711,23 @@ func save_breakdown(video_id: String, breakdown: Dictionary) -> String:
 	data_to_save["video_id"] = safe_id
 	data_to_save["updated_at"] = Time.get_datetime_string_from_system()
 	return file_path if _write_json_file(file_path, data_to_save) == OK else ""
-
 ## Removes user override for a breakdown and returns the built-in default if one exists.
 func reset_breakdown(video_id: String) -> Dictionary:
 	var user_path: String = "%s/%s.json" % [BREAKDOWNS_DIR, _sanitize_filename(video_id)]
 	if FileAccess.file_exists(user_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(user_path))
 	return load_breakdown(video_id)
-
-## Lists available built-in and custom timeline breakdown IDs.
+## Lists available built-in and custom timeline breakdown IDs without parsing JSON files.
 func list_breakdowns() -> Array[String]:
 	var ids: Array[String] = []
 	for pair: Array in BUILTIN_BREAKDOWN_FILES:
 		var vid: String = str(pair[0])
-		if _builtin_breakdowns.has(vid):
+		if _builtin_breakdowns.has(vid) or FileAccess.file_exists(DATA_DIR + str(pair[1])):
 			ids.append(vid)
 	for custom_id: String in _list_json_basenames(BREAKDOWNS_DIR):
 		if not ids.has(custom_id):
 			ids.append(custom_id)
 	return ids
-
 ## Exports text content with extension `ext` into `md_export_dir` (or explicit path).
 func export_text_file(filename: String, ext: String, content: String) -> String:
 	var clean_ext: String = ext.trim_prefix(".").strip_edges().to_lower()
@@ -744,11 +750,9 @@ func export_text_file(filename: String, ext: String, content: String) -> String:
 	file.store_string(content)
 	file.close()
 	return target_path
-
 ## Exports Markdown text into `md_export_dir` (or explicit path) and returns full saved path.
 func export_markdown(filename: String, content: String) -> String:
 	return export_text_file(filename, "md", content)
-
 ## Exports all breakdowns as a JSONL training dataset in `user://datasets/`.
 func export_breakdowns_jsonl(output_filename: String = "kgb_breakdowns.jsonl") -> Dictionary:
 	var safe_name: String = _sanitize_filename(output_filename.trim_suffix(".jsonl"))
@@ -791,27 +795,27 @@ func export_breakdowns_jsonl(output_filename: String = "kgb_breakdowns.jsonl") -
 		"path": out_path, "global_path": ProjectSettings.globalize_path(out_path),
 		"record_count": record_count, "error": ""
 	}
-
-## Loads all JSON knowledge bases from `res://data/` with graceful empty fallbacks.
-func _reload_all_data() -> void:
-	for pair: Array in [
-		["kgb_beats_data", "kgb_beats.json"], ["video_clips_manifest", "video_clips_manifest.json"],
-		["propp_data", "propp_data.json"], ["frameworks_data", "frameworks.json"],
-		["formalism_extract", "formalism_extract.json"], ["craft_lessons", "craft_lessons.json"],
-		["book_boulevard", "book_boulevard.json"], ["video_sources", "video_sources.json"],
-		["one_page_gdd_data", "one_page_gdd.json"]
-	]:
-		set(StringName(str(pair[0])), _load_json_dict(DATA_DIR + str(pair[1])))
-	_builtin_breakdowns.clear()
+## Lazily parses and caches a static JSON dataset from `res://data/`.
+func _get_cached_json(key: String, filename: String) -> Dictionary:
+	if not _json_cache.has(key):
+		_json_cache[key] = _load_json_dict(DATA_DIR + filename)
+	var cached: Variant = _json_cache[key]
+	return cached if cached is Dictionary else {}
+## Lazily parses and caches a built-in breakdown JSON from `res://data/`.
+func _get_builtin_breakdown(video_id: String) -> Dictionary:
+	if _builtin_breakdowns.has(video_id):
+		var cached: Variant = _builtin_breakdowns[video_id]
+		return cached if cached is Dictionary else {}
 	for pair: Array in BUILTIN_BREAKDOWN_FILES:
-		var loaded: Dictionary = _load_json_dict(DATA_DIR + str(pair[1]))
-		if not loaded.is_empty():
-			_builtin_breakdowns[str(pair[0])] = loaded
-	var ep1_var: Variant = _builtin_breakdowns.get("hl2_ep1")
-	var ep2_var: Variant = _builtin_breakdowns.get("hl2_ep2")
-	hl2_ep1_breakdown = ep1_var if ep1_var is Dictionary else {}
-	hl2_ep2_breakdown = ep2_var if ep2_var is Dictionary else {}
-
+		if str(pair[0]) == video_id:
+			var loaded: Dictionary = _load_json_dict(DATA_DIR + str(pair[1]))
+			_builtin_breakdowns[video_id] = loaded
+			return loaded
+	return {}
+## Clears lazy JSON dataset caches so subsequent accesses reload from disk.
+func _reload_all_data() -> void:
+	_json_cache.clear()
+	_builtin_breakdowns.clear()
 ## Loads user settings from `user://settings.cfg`.
 func _load_settings() -> void:
 	md_export_dir = Tools.get_default_md_export_dir()
@@ -835,13 +839,13 @@ func _load_settings() -> void:
 	if not saved_dir.is_empty():
 		md_export_dir = saved_dir
 	active_project_id = str(_config.get_value("project", "last_project_id", ""))
+	_v2_migrated = bool(_config.get_value("migration", "v2_migrated", false))
 	_custom_clips.clear()
 	if _config.has_section("custom_clips"):
 		for k: String in _config.get_section_keys("custom_clips"):
 			var v: String = str(_config.get_value("custom_clips", k, ""))
 			if not v.is_empty():
 				_custom_clips[k] = v
-
 ## Creates required `user://` subdirectories if they do not exist.
 func _ensure_user_dirs() -> void:
 	for d: String in [
@@ -849,7 +853,6 @@ func _ensure_user_dirs() -> void:
 		BREAKDOWNS_DIR, CUSTOM_CLIPS_DIR, DATASETS_DIR, EXPORTS_DIR
 	]:
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(d))
-
 ## Idempotently migrates legacy `user://sessions/*.json` into `user://projects/legacy_*.json`.
 func _migrate_legacy_sessions_to_projects() -> void:
 	for sess_name: String in list_sessions():
@@ -884,9 +887,10 @@ func _migrate_legacy_sessions_to_projects() -> void:
 			"prompt_text": str(sess.get("prompt_text", "")),
 			"story_text": str(sess.get("story_text", ""))
 		})
-
-## Idempotently migrates V1 project files in `user://projects/` to V2 with `.v1.bak` backups.
+## One-time migration of V1 project files in `user://projects/` to V2 with `.v1.bak` backups.
 func _migrate_v1_projects_to_v2() -> void:
+	if _v2_migrated:
+		return
 	for base_id: String in _list_json_basenames(PROJECTS_DIR):
 		var path: String = _get_project_path(base_id)
 		var raw: Dictionary = _load_json_dict(path)
@@ -902,7 +906,8 @@ func _migrate_v1_projects_to_v2() -> void:
 		if not FileAccess.file_exists(bak_path):
 			_write_json_file(bak_path, raw)
 		_write_json_file(path, ProjectSchemaCls.normalize_project(raw))
-
+	_v2_migrated = true
+	save_settings()
 ## Merges a legacy partial project payload into `merged`'s bible and active chapter.
 func _merge_partial_project_payload(merged: Dictionary, payload: Dictionary) -> void:
 	for top_k: String in ["title", "premise", "active_chapter_id", "bible", "script",
@@ -928,7 +933,6 @@ func _merge_partial_project_payload(merged: Dictionary, payload: Dictionary) -> 
 		merged["bible"] = bible
 		if not active_ch.is_empty() and old_lore.has("story_mission"):
 			active_ch["mission"] = str(old_lore.get("story_mission", ""))
-
 ## Writes a restored history snapshot without pushing a new history entry.
 func _apply_history_snapshot(snap: Dictionary) -> bool:
 	var normalized: Dictionary = ProjectSchemaCls.normalize_project(snap)
@@ -941,11 +945,9 @@ func _apply_history_snapshot(snap: Dictionary) -> bool:
 	Events.project_structure_changed.emit(active_project_id, "history")
 	Events.history_changed.emit(active_project_id)
 	return true
-
 ## Returns full `user://projects/<id>.json` path for a sanitized project ID.
 func _get_project_path(project_id: String) -> String:
 	return "%s/%s.json" % [PROJECTS_DIR, _sanitize_filename(project_id)]
-
 ## Generates a unique sanitized project ID from `title`.
 func _make_unique_project_id(title: String) -> String:
 	var slug: String = _sanitize_filename(title.to_lower().replace(" ", "_")).left(32)
@@ -958,13 +960,11 @@ func _make_unique_project_id(title: String) -> String:
 		_project_seq_counter += 1
 		candidate = "%s_%d_%d" % [slug, ts, _project_seq_counter]
 	return candidate
-
 ## Loads and parses a JSON dictionary file, returning `{}` if missing or invalid.
 func _load_json_dict(path: String) -> Dictionary:
 	var text: String = FileAccess.get_file_as_string(path) if FileAccess.file_exists(path) else ""
 	var parsed: Variant = JSON.parse_string(text) if not text.is_empty() else null
 	return parsed if parsed is Dictionary else {}
-
 ## Serializes a dictionary to formatted JSON on disk.
 func _write_json_file(path: String, data: Dictionary) -> Error:
 	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
@@ -973,7 +973,6 @@ func _write_json_file(path: String, data: Dictionary) -> Error:
 	file.store_string(JSON.stringify(data, "\t"))
 	file.close()
 	return OK
-
 ## Lists `.json` basenames in a `user://` directory, sorted alphabetically.
 func _list_json_basenames(dir_path: String) -> Array[String]:
 	var names: Array[String] = []
@@ -989,7 +988,6 @@ func _list_json_basenames(dir_path: String) -> Array[String]:
 	dir.list_dir_end()
 	names.sort()
 	return names
-
 ## Sanitizes a user-provided filename stem to safe filesystem characters.
 func _sanitize_filename(raw_name: String) -> String:
 	var out: String = raw_name.strip_edges()

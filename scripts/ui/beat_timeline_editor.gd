@@ -63,6 +63,9 @@ var _video_is_local: bool = false
 ## True after a user action has replaced the initial Ready status text.
 var _has_custom_status: bool = false
 
+## True once beat picker and breakdowns list have been initialized on first view.
+var _data_initialized: bool = false
+
 ## Localized breakdown selector label.
 @onready var _breakdown_label: Label = $TopToolbar/BreakdownLabel
 
@@ -202,6 +205,13 @@ func _ready() -> void:
 
 	_video_player.set_allow_custom_drop(false)
 	_apply_localization()
+
+
+## Populates beat picker and breakdowns list once when the Timeline sub-view is first opened.
+func ensure_initialized() -> void:
+	if _data_initialized:
+		return
+	_data_initialized = true
 	_populate_beat_picker()
 	refresh_breakdowns_list()
 
@@ -976,6 +986,8 @@ func _on_video_position_changed(position_sec: float) -> void:
 ## Refreshes localized UI chrome and beat titles on global language toggle.
 func _on_language_changed(_lang_code: String) -> void:
 	_apply_localization()
+	if not _data_initialized:
+		return
 	_populate_beat_picker()
 	_refresh_entries_list()
 	_refresh_analytics()
