@@ -10,6 +10,7 @@ const BeatMatrixCellCls = preload("res://scripts/ui/beat_matrix_cell.gd")
 const BeatMatrixOpsCls = preload("res://scripts/ui/beat_matrix_ops.gd")
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
+const TextEditFocusHelperCls = preload("res://scripts/ui/text_edit_focus_helper.gd")
 
 ## Coordinate key currently open for editing (`a{act}_r{row}_c{col}`).
 var _coord_key: String = ""
@@ -634,6 +635,7 @@ func _build_ui() -> void:
 	_notes_edit.custom_minimum_size = Vector2(0, 140)
 	_notes_edit.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_notes_edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	TextEditFocusHelperCls.install_tab_traversal(_notes_edit)
 	root.add_child(_notes_edit)
 
 ## Updates localized labels, placeholders, and button text from [Loc].

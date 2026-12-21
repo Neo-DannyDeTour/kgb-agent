@@ -4,6 +4,7 @@ extends MarginContainer
 
 ## Schema query helper preload for multi-chapter beat totals and active chapter metadata.
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
+const TextEditFocusHelperCls = preload("res://scripts/ui/text_edit_focus_helper.gd")
 
 ## Project ID queued for deletion confirmation.
 var _pending_delete_id: String = ""
@@ -64,6 +65,7 @@ func _ready() -> void:
 	_create_open_btn.pressed.connect(_on_create_open_pressed)
 	_search_edit.text_changed.connect(_on_search_changed)
 	_delete_dialog.confirmed.connect(_on_delete_confirmed)
+	TextEditFocusHelperCls.install_tab_traversal(_premise_edit)
 
 	Events.project_created.connect(_on_projects_changed)
 	Events.project_opened.connect(_on_projects_changed)

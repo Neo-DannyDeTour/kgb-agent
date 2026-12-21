@@ -24,6 +24,7 @@ const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 
 ## Preloaded [ScreenplayModel] helper for SEQ codes, Fountain BBCode, and exporters.
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
+const TextEditFocusHelperCls = preload("res://scripts/ui/text_edit_focus_helper.gd")
 
 ## Method name on [AIBackend] used to stream a drafted Fountain scene for a beat.
 const METHOD_AI_DRAFT: StringName = &"draft_screenplay_beat"
@@ -859,7 +860,7 @@ func _on_beat_selected(index: int) -> void:
 	_flush_all_dirty()
 	_load_beat_into_editor(_filtered_beats[index])
 
-## Handles Tab line-format cycling and Ctrl+S immediate save inside the screenplay editor.
+## Handles Tab format cycling, Ctrl+S save, and Shift+Tab/Ctrl+Tab/Esc focus exit.
 func _on_script_gui_input(event: InputEvent) -> void:
 	if not (event is InputEventKey):
 		return
@@ -870,13 +871,22 @@ func _on_script_gui_input(event: InputEvent) -> void:
 		_flush_all_dirty()
 		_script_edit.accept_event()
 		return
-	if key_ev.keycode == KEY_TAB and not key_ev.ctrl_pressed and not key_ev.alt_pressed:
-		var line_idx: int = _script_edit.get_caret_line()
-		var next_stage: int = (
-			(_last_cycled_stage + 1) % FMT_COUNT
-			if line_idx == _last_cycled_line else FMT_CHARACTER
-		)
-		_apply_line_format(next_stage)
+	if key_ev.keycode == KEY_ESCAPE and not key_ev.ctrl_pressed and not key_ev.alt_pressed:
+		TextEditFocusHelperCls.move_focus(_script_edit, false)
+		_script_edit.accept_event()
+		return
+	if key_ev.keycode == KEY_TAB and not key_ev.alt_pressed and not key_ev.meta_pressed:
+		if key_ev.shift_pressed:
+			TextEditFocusHelperCls.move_focus(_script_edit, true)
+		elif key_ev.ctrl_pressed:
+			TextEditFocusHelperCls.move_focus(_script_edit, false)
+		else:
+			var line_idx: int = _script_edit.get_caret_line()
+			var next_stage: int = (
+				(_last_cycled_stage + 1) % FMT_COUNT
+				if line_idx == _last_cycled_line else FMT_CHARACTER
+			)
+			_apply_line_format(next_stage)
 		_script_edit.accept_event()
 
 ## Switches to Beat Studio tab and activates the current beat's chapter.

@@ -16,6 +16,9 @@ const BeatMatrixOpsCls = preload("res://scripts/ui/beat_matrix_ops.gd")
 ## Propp formula parser preload.
 const ProppFormulaParserCls = preload("res://scripts/ui/propp_formula_parser.gd")
 
+## TextEdit keyboard focus traversal helper preload.
+const TextEditFocusHelperCls = preload("res://scripts/ui/text_edit_focus_helper.gd")
+
 ## Expected built-in video breakdown IDs in v2.1.
 const EXPECTED_BREAKDOWNS: Array[String] = [
 	"hl2_ep2", "hl2_ep1", "hl2", "hl2_lost_coast",
@@ -67,6 +70,7 @@ static func run_all(
 	_test_all_breakdowns_v21(data_store, check_fn)
 	_test_gemini_and_tabs_v21(check_fn)
 	_test_scene_invariants_v21(root, check_fn)
+	_test_text_edit_focus_traversal(root, check_fn)
 
 
 ## Verifies V1->V2 migration of an in-memory Bella Tunnel Vision project dict.
@@ -678,3 +682,166 @@ static func _test_scene_invariants_v21(root: Node, check_fn: Callable) -> void:
 		sc.free()
 	else:
 		check_fn.call(false, "screenplay_tab.tscn failed to load")
+
+
+## Builds a synthetic key-press InputEventKey for headless focus traversal tests.
+static func _make_key_ev(keycode: Key, shift: bool = false, ctrl: bool = false) -> InputEventKey:
+	var ev: InputEventKey = InputEventKey.new()
+	ev.keycode = keycode
+	ev.physical_keycode = keycode
+	ev.pressed = true
+	ev.echo = false
+	ev.shift_pressed = shift
+	ev.ctrl_pressed = ctrl
+	return ev
+
+
+## Verifies Tab and Shift+Tab move focus away from a form TextEdit without inserting a tab.
+static func _assert_form_text_edit_exits(
+	edit: TextEdit,
+	label: String,
+	check_fn: Callable
+) -> void:
+	if edit == null:
+		check_fn.call(false, "Focus test missing TextEdit: %s" % label)
+		return
+	var vp: Viewport = edit.get_viewport()
+	edit.text = "hello"
+	edit.grab_focus()
+	var had_focus_fwd: bool = edit.has_focus()
+	vp.push_input(_make_key_ev(KEY_TAB, false, false))
+	var fwd_ok: bool = had_focus_fwd and not edit.has_focus() and not edit.text.contains("\t")
+	check_fn.call(fwd_ok, "%s exits focus on Tab without inserting tab" % label)
+	edit.text = "hello"
+	edit.grab_focus()
+	var had_focus_bwd: bool = edit.has_focus()
+	vp.push_input(_make_key_ev(KEY_TAB, true, false))
+	var bwd_ok: bool = had_focus_bwd and not edit.has_focus() and not edit.text.contains("\t")
+	check_fn.call(bwd_ok, "%s exits focus on Shift+Tab without inserting tab" % label)
+
+
+## Verifies keyboard focus exit across ScriptEdit and all 11 form TextEdit controls.
+static func _test_text_edit_focus_traversal(root: Node, check_fn: Callable) -> void:
+	_test_screenplay_focus_exit(root, check_fn)
+	_test_beat_studio_focus_exit(root, check_fn)
+	_test_projects_and_timeline_focus_exit(root, check_fn)
+	_test_beat_slot_dialog_and_fallback_focus(root, check_fn)
+
+
+## Verifies ScriptEdit cycles Fountain format on Tab and exits on Shift+Tab, Ctrl+Tab, and Esc.
+static func _test_screenplay_focus_exit(root: Node, check_fn: Callable) -> void:
+	var sc_res: Resource = ResourceLoader.load("res://scenes/tabs/screenplay_tab.tscn")
+	if not (sc_res is PackedScene):
+		check_fn.call(false, "ScreenplayTab loads for focus test")
+		return
+	var sc: Node = (sc_res as PackedScene).instantiate()
+	root.add_child(sc)
+	sc.set(&"_current_beat", {"chapter_id": "ch_1", "beat_uid": "b_1", "seq_code": "0100"})
+	sc.call(&"_set_editor_enabled", true)
+	var edit: TextEdit = sc.find_child("ScriptEdit", true, false) as TextEdit
+	if edit == null:
+		check_fn.call(false, "ScriptEdit found in ScreenplayTab")
+		root.remove_child(sc)
+		sc.free()
+		return
+	var vp: Viewport = edit.get_viewport()
+	edit.text = "hero"
+	edit.set_caret_line(0)
+	edit.set_caret_column(4)
+	edit.grab_focus()
+	vp.push_input(_make_key_ev(KEY_TAB, false, false))
+	check_fn.call(
+		edit.has_focus() and edit.text == "HERO",
+		"ScriptEdit plain Tab cycles Fountain format and keeps focus (text='%s')" % edit.text
+	)
+	vp.push_input(_make_key_ev(KEY_TAB, true, false))
+	check_fn.call(not edit.has_focus(), "ScriptEdit Shift+Tab moves focus away")
+	edit.grab_focus()
+	vp.push_input(_make_key_ev(KEY_TAB, false, true))
+	check_fn.call(not edit.has_focus(), "ScriptEdit Ctrl+Tab moves focus away")
+	edit.grab_focus()
+	vp.push_input(_make_key_ev(KEY_TAB, true, true))
+	check_fn.call(not edit.has_focus(), "ScriptEdit Ctrl+Shift+Tab moves focus away")
+	edit.grab_focus()
+	vp.push_input(_make_key_ev(KEY_ESCAPE, false, false))
+	check_fn.call(not edit.has_focus(), "ScriptEdit Escape moves focus away")
+	root.remove_child(sc)
+	sc.free()
+
+
+## Verifies all 8 BeatStudioTab form TextEdit controls exit on Tab and Shift+Tab.
+static func _test_beat_studio_focus_exit(root: Node, check_fn: Callable) -> void:
+	var bs_res: Resource = ResourceLoader.load("res://scenes/tabs/beat_studio_tab.tscn")
+	if not (bs_res is PackedScene):
+		check_fn.call(false, "BeatStudioTab loads for focus test")
+		return
+	var bs: Node = (bs_res as PackedScene).instantiate()
+	root.add_child(bs)
+	bs.call(&"_switch_stage", 1, false)
+	for field_name: String in [
+		"CharactersEdit", "WorldEdit", "ItemsEdit", "EnemiesEdit",
+		"ProtagonistEdit", "ToneEdit", "StoryMissionEdit"
+	]:
+		var ed: TextEdit = bs.find_child(field_name, true, false) as TextEdit
+		_assert_form_text_edit_exits(ed, "BeatStudioTab.%s" % field_name, check_fn)
+	bs.call(&"_switch_stage", 2, false)
+	var prompt_ed: TextEdit = bs.find_child("PromptEdit", true, false) as TextEdit
+	_assert_form_text_edit_exits(prompt_ed, "BeatStudioTab.PromptEdit", check_fn)
+	root.remove_child(bs)
+	bs.free()
+
+
+## Verifies ProjectsTab.PremiseEdit and BeatTimelineEditor.NotesEdit exit on Tab and Shift+Tab.
+static func _test_projects_and_timeline_focus_exit(root: Node, check_fn: Callable) -> void:
+	var pr_res: Resource = ResourceLoader.load("res://scenes/tabs/projects_tab.tscn")
+	if pr_res is PackedScene:
+		var pr: Node = (pr_res as PackedScene).instantiate()
+		root.add_child(pr)
+		var premise_ed: TextEdit = pr.find_child("PremiseEdit", true, false) as TextEdit
+		_assert_form_text_edit_exits(premise_ed, "ProjectsTab.PremiseEdit", check_fn)
+		root.remove_child(pr)
+		pr.free()
+	else:
+		check_fn.call(false, "ProjectsTab loads for focus test")
+
+	var tl_res: Resource = ResourceLoader.load("res://scenes/ui/beat_timeline_editor.tscn")
+	if tl_res is PackedScene:
+		var tl: Node = (tl_res as PackedScene).instantiate()
+		root.add_child(tl)
+		var notes_ed: TextEdit = tl.find_child("NotesEdit", true, false) as TextEdit
+		_assert_form_text_edit_exits(notes_ed, "BeatTimelineEditor.NotesEdit", check_fn)
+		root.remove_child(tl)
+		tl.free()
+	else:
+		check_fn.call(false, "BeatTimelineEditor loads for focus test")
+
+
+## Verifies BeatSlotDialog._notes_edit traversal and move_focus release_focus fallback.
+static func _test_beat_slot_dialog_and_fallback_focus(root: Node, check_fn: Callable) -> void:
+	var dlg_res: Resource = ResourceLoader.load("res://scripts/ui/beat_slot_dialog.gd")
+	if dlg_res is GDScript:
+		var dlg_inst: Variant = (dlg_res as GDScript).new()
+		if dlg_inst is ConfirmationDialog:
+			var dlg: ConfirmationDialog = dlg_inst
+			root.add_child(dlg)
+			dlg.visible = true
+			var notes_var: Variant = dlg.get(&"_notes_edit")
+			var notes_ed: TextEdit = notes_var as TextEdit
+			_assert_form_text_edit_exits(notes_ed, "BeatSlotDialog._notes_edit", check_fn)
+			root.remove_child(dlg)
+			dlg.free()
+		else:
+			check_fn.call(false, "BeatSlotDialog instantiates as ConfirmationDialog")
+	else:
+		check_fn.call(false, "BeatSlotDialog script loads for focus test")
+
+	var solo_edit: TextEdit = TextEdit.new()
+	root.add_child(solo_edit)
+	solo_edit.grab_focus()
+	var moved: bool = TextEditFocusHelperCls.move_focus(solo_edit, false)
+	check_fn.call(
+		not moved and not solo_edit.has_focus(),
+		"TextEditFocusHelper.move_focus falls back to release_focus when isolated"
+	)
+	root.remove_child(solo_edit)
+	solo_edit.free()

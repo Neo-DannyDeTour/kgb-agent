@@ -20,6 +20,7 @@ const BeatSlotDialogCls = preload("res://scripts/ui/beat_slot_dialog.gd")
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
+const TextEditFocusHelperCls = preload("res://scripts/ui/text_edit_focus_helper.gd")
 
 var _project: Dictionary = {}
 var _active_stage: int = 0
@@ -183,7 +184,10 @@ func _connect_ui_signals() -> void:
 	]:
 		var edit: TextEdit = pair[0]
 		edit.focus_exited.connect(_on_bible_field_committed.bind(str(pair[1]), edit))
+		TextEditFocusHelperCls.install_tab_traversal(edit)
 	_story_mission_edit.focus_exited.connect(_on_mission_committed)
+	TextEditFocusHelperCls.install_tab_traversal(_story_mission_edit)
+	TextEditFocusHelperCls.install_tab_traversal(_prompt_edit)
 
 ## Connects or disconnects all global [Events] listeners symmetrically.
 func _bind_global_events(do_connect: bool) -> void:
