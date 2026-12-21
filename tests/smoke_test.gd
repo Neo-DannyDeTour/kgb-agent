@@ -520,7 +520,10 @@ func _test_localization() -> void:
 		"tab_projects", "no_active_project", "create_open_project_btn",
 		"roll_to_bank_btn", "export_one_page_gdd_btn", "subtab_gdd", "all_general",
 		"propp_ex_search_ph", "propp_cat_all", "propp_cat_appendix",
-		"propp_cat_folk", "propp_cat_modern", "propp_genre_note_prefix", "propp_no_matches"
+		"propp_cat_folk", "propp_cat_modern", "propp_genre_note_prefix", "propp_no_matches",
+		"card_synopsis_lbl", "synopsis_ph", "color_filter_all", "color_tag_red",
+		"matrix_search_ph", "bulk_send_bank_btn", "bulk_color_btn",
+		"shrink_guard_title", "shrink_guard_confirm_btn", "cancel_btn"
 	]:
 		var en_v: String = str(loc_script.call(&"t", new_key, "en"))
 		var ru_v: String = str(loc_script.call(&"t", new_key, "ru"))

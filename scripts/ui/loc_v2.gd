@@ -509,4 +509,65 @@ const STRINGS_V2: Dictionary = {
 		"en": "No Propp formula attached to this chapter yet (send one from Propp Lab).",
 		"ru": "К этой главе ещё не привязана формула Проппа (отправьте из Лаборатории Проппа)."
 	}
+	"card_synopsis_lbl": {
+		"en": "Card Synopsis:",
+		"ru": "Синопсис карточки:"
+	},
+	"synopsis_ph": {
+		"en": "Short beat synopsis (click to edit inline)...",
+		"ru": "Краткий синопсис бита (клик для правки)..."
+	},
+	"inline_edit_tip": {
+		"en": "Click to edit title or synopsis inline (Enter to save, Esc to cancel)",
+		"ru": "Кликните для быстрой правки названия или синопсиса (Enter — сохранить, Esc — отмена)"
+	},
+	"color_tag_lbl": {"en": "Color Tag:", "ru": "Цветовая метка:"},
+	"color_tag_tip": {"en": "Assign color tag", "ru": "Назначить цвет"},
+	"color_filter_all": {"en": "All Colors", "ru": "Все цвета"},
+	"color_tag_none": {"en": "No Color", "ru": "Без цвета"},
+	"color_tag_red": {"en": "Red", "ru": "Красный"},
+	"color_tag_amber": {"en": "Amber", "ru": "Янтарный"},
+	"color_tag_green": {"en": "Green", "ru": "Зелёный"},
+	"color_tag_blue": {"en": "Blue", "ru": "Синий"},
+	"color_tag_purple": {"en": "Purple", "ru": "Фиолетовый"},
+	"color_tag_teal": {"en": "Teal", "ru": "Бирюзовый"},
+	"matrix_search_ph": {
+		"en": "Filter beats by title, synopsis, tag...",
+		"ru": "Фильтр по названию, синопсису, тегу..."
+	},
+	"bulk_send_bank_btn": {
+		"en": "Send to Bank",
+		"ru": "В банк"
+	},
+	"bulk_send_bank_tip": {
+		"en": "Move selected beat cards to the Beat Bank",
+		"ru": "Перенести выбранные биты в банк"
+	},
+	"bulk_color_btn": {
+		"en": "Tag Color",
+		"ru": "Цвет"
+	},
+	"bulk_color_tip": {
+		"en": "Apply color tag to all selected beat cards",
+		"ru": "Назначить цвет всем выбранным карточкам"
+	},
+	"collapse_act_tip": {
+		"en": "Click to collapse or expand this Act column",
+		"ru": "Нажмите, чтобы свернуть или развернуть столбец акта"
+	},
+	"shrink_guard_title": {
+		"en": "Beats Outside New Grid Bounds",
+		"ru": "Биты вне новых границ таблицы"
+	},
+	"shrink_guard_msg_fmt": {
+		"en": "%d filled beat(s) would fall outside the new grid bounds. "
+		+ "Move them to the Beat Bank and resize?",
+		"ru": "Заполненные биты (%d шт.) выйдут за пределы новой таблицы. "
+		+ "Перенести их в банк битов и изменить размер?"
+	},
+	"shrink_guard_confirm_btn": {
+		"en": "Move to Beat Bank",
+		"ru": "Перенести в банк"
+	},
+	"cancel_btn": {"en": "Cancel", "ru": "Отмена"}
 }

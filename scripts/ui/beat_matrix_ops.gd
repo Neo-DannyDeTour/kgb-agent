@@ -172,6 +172,99 @@ static func move_selected_cells_insert(
 	return true
 
 
+## Builds a Beat Bank card dictionary from a matrix cell preserving `beat_uid` and `seq_code`.
+static func build_bank_card_from_cell(cell: Dictionary, bank_uid: String) -> Dictionary:
+	var synopsis: String = (
+		str(cell.get("synopsis", "")) if cell.has("synopsis") else str(cell.get("notes", ""))
+	)
+	return {
+		"uid": bank_uid,
+		"beat_uid": str(cell.get("beat_uid", "")).strip_edges(),
+		"seq_code": str(cell.get("seq_code", "")).strip_edges(),
+		"custom_title": str(cell.get("custom_title", "")).strip_edges(),
+		"beat_ids": ScreenplayModelCls.extract_beat_ids(cell),
+		"synopsis": synopsis,
+		"notes": str(cell.get("notes", "")),
+		"color_tag": str(cell.get("color_tag", "")).strip_edges().to_lower(),
+		"locked": bool(cell.get("locked", false))
+	}
+
+
+## Moves filled cells at `coords` from `matrix` into `bank`, preserving `beat_uid` and `seq_code`.
+static func move_cells_to_bank(
+	matrix: Dictionary,
+	bank: Array,
+	coords: Array[String],
+	next_uid_fn: Callable
+) -> int:
+	var cols: int = clampi(int(matrix.get("cols_per_act", 3)), 1, 6)
+	var cells: Dictionary = _get_cells_dict(matrix)
+	var sorted_sel: Array[String] = _collect_unique_filled_sorted(cells, coords, cols)
+	var moved: int = 0
+	for coord: String in sorted_sel:
+		var c_var: Variant = cells.get(coord)
+		if not (c_var is Dictionary):
+			continue
+		var bank_uid: String = (
+			str(next_uid_fn.call()) if next_uid_fn.is_valid() else "bank_%d" % moved
+		)
+		bank.append(build_bank_card_from_cell(c_var, bank_uid))
+		cells.erase(coord)
+		moved += 1
+	return moved
+
+
+## Returns sorted filled coords that would fall outside `(new_acts, new_cols)` bounds.
+static func find_out_of_bounds_filled_coords(
+	matrix: Dictionary,
+	new_acts: int,
+	new_cols: int
+) -> Array[String]:
+	var safe_acts: int = clampi(new_acts, 1, 5)
+	var safe_cols: int = clampi(new_cols, 1, 6)
+	var cells: Dictionary = _get_cells_dict(matrix)
+	var out: Array[String] = []
+	for key_var: Variant in cells.keys():
+		var coord: String = str(key_var)
+		var c_var: Variant = cells.get(key_var)
+		if not (c_var is Dictionary) or not ScreenplayModelCls.is_cell_filled(c_var):
+			continue
+		var pos: Vector3i = ScreenplayModelCls.parse_coord(coord)
+		if pos.x < 0 or pos.y < 0 or pos.z < 0:
+			continue
+		if pos.x >= safe_acts or pos.z >= safe_cols:
+			out.append(coord)
+	out.sort_custom(func(a: String, b: String) -> bool:
+		var pa: Vector3i = ScreenplayModelCls.parse_coord(a)
+		var pb: Vector3i = ScreenplayModelCls.parse_coord(b)
+		if pa.x != pb.x:
+			return pa.x < pb.x
+		if pa.y != pb.y:
+			return pa.y < pb.y
+		return pa.z < pb.z
+	)
+	return out
+
+
+## Resizes `matrix` to `(new_acts, new_cols)`, moving any out-of-bounds filled beats to `bank`.
+static func shrink_matrix_moving_overflow(
+	matrix: Dictionary,
+	bank: Array,
+	new_acts: int,
+	new_cols: int,
+	next_uid_fn: Callable
+) -> int:
+	var safe_acts: int = clampi(new_acts, 1, 5)
+	var safe_cols: int = clampi(new_cols, 1, 6)
+	var overflow: Array[String] = find_out_of_bounds_filled_coords(matrix, safe_acts, safe_cols)
+	var moved: int = move_cells_to_bank(matrix, bank, overflow, next_uid_fn)
+	matrix["act_count"] = safe_acts
+	matrix["cols_per_act"] = safe_cols
+	var counts: Array[int] = ensure_act_slot_counts(matrix)
+	_sync_matrix_rows(matrix, counts, safe_cols)
+	return moved
+
+
 ## Returns the `cells` dictionary inside `matrix` (or empty dict if missing).
 static func _get_cells_dict(matrix: Dictionary) -> Dictionary:
 	var cells_var: Variant = matrix.get("cells")

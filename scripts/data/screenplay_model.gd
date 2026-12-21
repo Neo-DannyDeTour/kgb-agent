@@ -10,9 +10,11 @@ const SEQ_SUFFIXES: String = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
 
 
-## Returns true if a matrix cell dict contains a title, any beat IDs, or non-empty notes.
+## Returns true if a matrix cell dict contains a title, beat IDs, synopsis, or notes.
 static func is_cell_filled(cell: Dictionary) -> bool:
 	if not str(cell.get("custom_title", "")).strip_edges().is_empty():
+		return true
+	if not str(cell.get("synopsis", "")).strip_edges().is_empty():
 		return true
 	if not str(cell.get("notes", "")).strip_edges().is_empty():
 		return true
@@ -218,7 +220,12 @@ static func collect_project_beats(
 				"seq_code": str(cell.get("seq_code", "")),
 				"custom_title": str(cell.get("custom_title", "")),
 				"beat_ids": extract_beat_ids(cell),
+				"synopsis": (
+					str(cell.get("synopsis", ""))
+					if cell.has("synopsis") else str(cell.get("notes", ""))
+				),
 				"notes": str(cell.get("notes", "")),
+				"color_tag": str(cell.get("color_tag", "")),
 				"locked": bool(cell.get("locked", false)),
 				"entity_tags": resolved.get("entity_tags", EntityRegistryCls.make_empty_entity_tags()),
 				"entity_slugs": resolved.get("entity_slugs", []),
@@ -372,16 +379,20 @@ static func export_project_markdown(
 			lines.append(tag_line)
 		var skey: String = "%s::%s" % [ch_id, str(beat.get("beat_uid", ""))]
 		var script_body: String = _get_beat_script_text(beat_scripts, skey)
-		var notes: String = str(beat.get("notes", "")).strip_edges()
-		var unified_body: String = script_body if not script_body.is_empty() else notes
+		var synopsis: String = str(beat.get("synopsis", beat.get("notes", ""))).strip_edges()
+		var unified_body: String = script_body if not script_body.is_empty() else synopsis
 		if not unified_body.is_empty():
 			lines.append("")
 			lines.append("```fountain")
 			lines.append(unified_body)
 			lines.append("```")
-		if not notes.is_empty() and notes != unified_body and not unified_body.contains(notes):
+		if (
+			not synopsis.is_empty()
+			and synopsis != unified_body
+			and not unified_body.contains(synopsis)
+		):
 			lines.append("")
-			lines.append("> %s" % notes.replace("\n", "\n> "))
+			lines.append("> %s" % synopsis.replace("\n", "\n> "))
 	return "\n".join(lines).strip_edges() + "\n"
 
 

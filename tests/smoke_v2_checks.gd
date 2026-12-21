@@ -92,6 +92,7 @@ static func run_all(
 	_test_auto_export_rule(check_fn)
 	_test_beat_matrix_ops_v21(check_fn)
 	_test_notes_script_unify_v21(check_fn)
+	_test_beat_studio_matrix_upgrades(root, data_store, check_fn)
 	_test_propp_v21(data_store, check_fn)
 	_test_all_breakdowns_v21(data_store, check_fn)
 	SmokeSecurityChecksCls.test_video_filename_validation(data_store, check_fn)
@@ -636,7 +637,7 @@ static func _test_beat_matrix_ops_v21(check_fn: Callable) -> void:
 	)
 
 
-## Verifies lossless idempotent notes/beat_scripts unification and Markdown de-duplication.
+## Verifies lossless legacy notes->synopsis migration and decoupled beat_scripts independence.
 static func _test_notes_script_unify_v21(check_fn: Callable) -> void:
 	var proj: Dictionary = ProjectSchemaCls.create_game_project("unify_v21", "Unify", "Ch 1")
 	var chs: Array = proj["chapters"]
@@ -674,22 +675,278 @@ static func _test_notes_script_unify_v21(check_fn: Callable) -> void:
 	var c3: Dictionary = n1_cells["a0_r0_c2"]
 	check_fn.call(
 		str(n1_bs.get("ch_1::u1", "")) == "INT. HALL - DAY\nNote only body."
-		and str(c2.get("notes", "")) == "Script only body."
-		and str(c3.get("notes", "")).contains("Alpha note.")
-		and str(c3.get("notes", "")).contains("Beta script.")
-		and str(c1.get("notes", "")) == str(n1_bs.get("ch_1::u1", "")),
-		"ProjectSchema.normalize_project unifies notes & beat_scripts losslessly"
+		and str(c1.get("synopsis", "")) == "INT. HALL - DAY\nNote only body."
+		and str(c2.get("synopsis", "")) == ""
+		and str(n1_bs.get("ch_1::u2", "")) == "Script only body."
+		and str(c3.get("synopsis", "")) == "Alpha note."
+		and str(n1_bs.get("ch_1::u3", "")) == "Beta script.",
+		"ProjectSchema.normalize_project migrates legacy notes and keeps synopsis decoupled"
 	)
+	c3["synopsis"] = "Edited card summary"
+	n1_bs["ch_1::u3"] = "INT. VAULT - NIGHT\nUpdated Fountain."
+	var n3: Dictionary = ProjectSchemaCls.normalize_project(n1)
+	var n3_bs: Dictionary = (n3["script"] as Dictionary)["beat_scripts"]
+	var n3_c3: Dictionary = (((n3["chapters"] as Array)[0] as Dictionary)["matrix"] as Dictionary)[
+		"cells"
+	]["a0_r0_c2"]
 	check_fn.call(
-		str(n1_bs.get("ch_1::u3", "")) == str(n2_bs.get("ch_1::u3", "")),
-		"ProjectSchema.normalize_project notes/script unification is idempotent"
+		str(n3_c3.get("synopsis", "")) == "Edited card summary"
+		and str(n3_bs.get("ch_1::u3", "")) == "INT. VAULT - NIGHT\nUpdated Fountain."
+		and str(n1_bs.get("ch_1::u2", "")) == str(n2_bs.get("ch_1::u2", "")),
+		"Post-migration synopsis & beat_scripts edits stay independent and idempotent"
 	)
-	var md_out: String = ScreenplayModelCls.export_project_markdown(n1, "", "en")
+	var md_out: String = ScreenplayModelCls.export_project_markdown(n2, "", "en")
 	var note_hits: int = md_out.count("Note only body.")
 	check_fn.call(
 		note_hits == 1 and not md_out.contains("> INT. HALL - DAY"),
-		"ScreenplayModel Markdown export avoids duplicate > notes quote (hits=%d)" % note_hits
+		"ScreenplayModel Markdown export avoids duplicate > synopsis quote (hits=%d)" % note_hits
 	)
+
+
+## Verifies Beat Studio insert drag, hover cues, bank UID round-trips, inline edit, & shrink guard.
+static func _test_beat_studio_matrix_upgrades(
+	root: Node,
+	data_store: Node,
+	check_fn: Callable
+) -> void:
+	_check_single_insert_and_hover(root, check_fn)
+	_check_bank_roundtrip_and_multi_drop(check_fn)
+	_check_inline_edit_and_undo(root, data_store, check_fn)
+	_check_grid_shrink_and_org_controls(root, check_fn)
+
+
+## Verifies single-card insert-and-shift drag and BeatMatrixCell drag-hover indicator lifecycle.
+static func _check_single_insert_and_hover(root: Node, check_fn: Callable) -> void:
+	var ch: Dictionary = ProjectSchemaCls.create_chapter(1, "Insert Test", 1, 3, 2)
+	var mat: Dictionary = ch["matrix"]
+	var cells: Dictionary = mat["cells"]
+	cells["a0_r0_c0"] = {"beat_uid": "b1", "seq_code": "0100", "custom_title": "A", "beat_ids": [1]}
+	cells["a0_r0_c1"] = {"beat_uid": "b2", "seq_code": "0110", "custom_title": "B", "beat_ids": [2]}
+	cells["a0_r0_c2"] = {"beat_uid": "b3", "seq_code": "0120", "custom_title": "C", "beat_ids": [3]}
+	var single: Array[String] = ["a0_r0_c2"]
+	var ok: bool = BeatMatrixOpsCls.move_selected_cells_insert(mat, single, "a0_r0_c0")
+	var after: Dictionary = mat["cells"]
+	check_fn.call(
+		ok and str((after.get("a0_r0_c0", {}) as Dictionary).get("beat_uid", "")) == "b3"
+		and str((after.get("a0_r0_c1", {}) as Dictionary).get("beat_uid", "")) == "b1"
+		and str((after.get("a0_r0_c2", {}) as Dictionary).get("beat_uid", "")) == "b2",
+		"Single-card move_selected_cells_insert inserts C before A and shifts A, B right"
+	)
+	var cell_script: GDScript = ResourceLoader.load("res://scripts/ui/beat_matrix_cell.gd")
+	var cell_w: Control = cell_script.new() as Control
+	root.add_child(cell_w)
+	cell_w.call(&"setup", 0, 0, 1, cells["a0_r0_c1"])
+	var can_drop: bool = bool(cell_w.call(
+		&"_can_drop_data", Vector2.ZERO, {"type": "kgb_matrix_cell", "from_coord": "a0_r0_c0"}
+	))
+	var hovered_on: bool = bool(cell_w.get(&"is_drag_hovered"))
+	cell_w.notification(Control.NOTIFICATION_DRAG_END)
+	var hovered_off: bool = bool(cell_w.get(&"is_drag_hovered"))
+	check_fn.call(
+		can_drop and hovered_on and not hovered_off,
+		"BeatMatrixCell shows drop-target hover indicator and clears on drag end"
+	)
+	root.remove_child(cell_w)
+	cell_w.free()
+
+
+## Verifies beat_uid/seq_code/synopsis/color_tag survive Beat Bank round-trips and multi-drops.
+static func _check_bank_roundtrip_and_multi_drop(check_fn: Callable) -> void:
+	var proj: Dictionary = ProjectSchemaCls.create_game_project("rt_mem", "RT", "Ch 1", 2, 2, 2)
+	var ch0: Dictionary = (proj["chapters"] as Array)[0]
+	var mat: Dictionary = ch0["matrix"]
+	var cells: Dictionary = mat["cells"]
+	var bank: Array = ch0["beat_bank"]
+	cells["a0_r0_c0"] = {
+		"beat_uid": "b_42", "seq_code": "0110", "custom_title": "Bridge",
+		"beat_ids": [5], "synopsis": "Cross broken span", "color_tag": "amber", "locked": false
+	}
+	cells["a0_r0_c1"] = {
+		"beat_uid": "b_43", "seq_code": "0120", "custom_title": "Ambush",
+		"beat_ids": [7], "synopsis": "Roof snipers", "color_tag": "red", "locked": false
+	}
+	var bs: Dictionary = (proj["script"] as Dictionary)["beat_scripts"]
+	bs["ch_1::b_42"] = "EXT. BRIDGE - NIGHT\nWind howls."
+	var uid_counter: Array[int] = [0]
+	var uid_fn: Callable = func() -> String:
+		uid_counter[0] += 1
+		return "bk_%d" % uid_counter[0]
+	var colors_script: GDScript = ResourceLoader.load("res://scripts/ui/beat_card_colors.gd")
+	var dialog_script: GDScript = ResourceLoader.load("res://scripts/ui/beat_slot_dialog.gd")
+	var drop_coords: Array[String] = colors_script.call(
+		&"extract_bank_drop_coords",
+		{"type": "kgb_matrix_multi", "from_coords": ["a0_r0_c0", "a0_r0_c1"]}
+	)
+	var moved: int = BeatMatrixOpsCls.move_cells_to_bank(mat, bank, drop_coords, uid_fn)
+	check_fn.call(
+		moved == 2 and bank.size() == 2 and cells.is_empty()
+		and str((bank[0] as Dictionary).get("beat_uid", "")) == "b_42"
+		and str((bank[0] as Dictionary).get("seq_code", "")) == "0110"
+		and str((bank[0] as Dictionary).get("color_tag", "")) == "amber",
+		"Multi-cell return to Beat Bank preserves beat_uid, seq_code, synopsis, and color_tag"
+	)
+	var placed_ok: bool = bool(dialog_script.call(
+		&"place_bank_card_on_cell", proj, ch0, cells, bank, 0, "a1_r0_c0", "bk_disp"
+	))
+	var restored: Dictionary = cells.get("a1_r0_c0", {})
+	var f_out: String = ScreenplayModelCls.export_project_fountain(proj, "", "en")
+	check_fn.call(
+		placed_ok and str(restored.get("beat_uid", "")) == "b_42"
+		and str(restored.get("seq_code", "")) == "0110"
+		and str(restored.get("synopsis", "")) == "Cross broken span"
+		and f_out.contains("Wind howls."),
+		"Beat Bank round-trip retains beat_uid and linked screenplay text"
+	)
+
+
+## Verifies inline editing on BeatMatrixCell & BeatBankCard plus Undo/Redo via DataStore.
+static func _check_inline_edit_and_undo(
+	root: Node,
+	data_store: Node,
+	check_fn: Callable
+) -> void:
+	var cell_script: GDScript = ResourceLoader.load("res://scripts/ui/beat_matrix_cell.gd")
+	var cell_w: Control = cell_script.new() as Control
+	root.add_child(cell_w)
+	cell_w.call(&"setup", 0, 0, 0, {"beat_uid": "b1", "custom_title": "Old", "synopsis": "Old syn"})
+	var got_cell: Array[String] = ["", ""]
+	cell_w.connect(&"inline_edited", func(_c: String, t: String, s: String) -> void:
+		got_cell[0] = t
+		got_cell[1] = s
+	)
+	cell_w.call(&"begin_inline_edit", false)
+	(cell_w.get(&"_title_edit") as LineEdit).text = "New Title"
+	(cell_w.get(&"_synopsis_edit") as TextEdit).text = "New Synopsis"
+	cell_w.call(&"commit_inline_edit")
+	check_fn.call(
+		got_cell[0] == "New Title" and got_cell[1] == "New Synopsis",
+		"BeatMatrixCell inline edit emits updated title and synopsis"
+	)
+	root.remove_child(cell_w)
+	cell_w.free()
+
+	var bank_script: GDScript = ResourceLoader.load("res://scripts/ui/beat_bank_card.gd")
+	var bank_w: Control = bank_script.new() as Control
+	root.add_child(bank_w)
+	bank_w.call(&"setup", {"uid": "bk1", "custom_title": "Bank Old", "synopsis": "Bank syn"})
+	var got_bank: Array[String] = ["", ""]
+	bank_w.connect(&"inline_edited", func(_u: String, t: String, s: String) -> void:
+		got_bank[0] = t
+		got_bank[1] = s
+	)
+	bank_w.call(&"begin_inline_edit", false)
+	(bank_w.get(&"_title_edit") as LineEdit).text = "Bank New"
+	(bank_w.get(&"_synopsis_edit") as TextEdit).text = "Bank New Syn"
+	bank_w.call(&"commit_inline_edit")
+	check_fn.call(
+		got_bank[0] == "Bank New" and got_bank[1] == "Bank New Syn",
+		"BeatBankCard inline edit emits updated title and synopsis"
+	)
+	root.remove_child(bank_w)
+	bank_w.free()
+
+	var prev_active: String = str(data_store.get(&"active_project_id"))
+	var created: Dictionary = data_store.call(&"create_project", "Inline Undo Test", 2, 2, 2)
+	var pid: String = str(created.get("id", ""))
+	if not pid.is_empty():
+		var ch0: Dictionary = (created["chapters"] as Array)[0]
+		((ch0["matrix"] as Dictionary)["cells"] as Dictionary)["a0_r0_c0"] = {
+			"beat_uid": "b_1", "seq_code": "0100", "custom_title": "Start",
+			"beat_ids": [1], "synopsis": "Initial syn"
+		}
+		((created["script"] as Dictionary)["beat_scripts"] as Dictionary)["ch_1::b_1"] = "INT. A"
+		data_store.call(&"save_project", pid, created, "", "")
+		data_store.call(&"set_active_project", pid)
+		var bs_packed: PackedScene = ResourceLoader.load("res://scenes/tabs/beat_studio_tab.tscn")
+		var bs_tab: Node = bs_packed.instantiate()
+		root.add_child(bs_tab)
+		bs_tab.call(&"_on_cell_inline_edited", "a0_r0_c0", "Renamed", "Updated syn")
+		var after_edit: Dictionary = data_store.call(&"load_project", pid)
+		var ae_cell: Dictionary = (((after_edit["chapters"] as Array)[0] as Dictionary)[
+			"matrix"
+		] as Dictionary)["cells"]["a0_r0_c0"]
+		var ae_bs: Dictionary = (after_edit["script"] as Dictionary)["beat_scripts"]
+		var undo_ok: bool = bool(data_store.call(&"undo_project"))
+		var after_undo: Dictionary = data_store.call(&"load_project", pid)
+		var au_cell: Dictionary = (((after_undo["chapters"] as Array)[0] as Dictionary)[
+			"matrix"
+		] as Dictionary)["cells"]["a0_r0_c0"]
+		check_fn.call(
+			str(ae_cell.get("synopsis", "")) == "Updated syn"
+			and str(ae_bs.get("ch_1::b_1", "")) == "INT. A"
+			and undo_ok and str(au_cell.get("synopsis", "")) == "Initial syn",
+			"Inline edit commits undoably via DataStore.save_project without altering beat_scripts"
+		)
+		root.remove_child(bs_tab)
+		bs_tab.free()
+		data_store.call(&"delete_project", pid)
+		data_store.call(&"set_active_project", prev_active)
+
+
+## Verifies grid-shrink overflow guard, color/search filtering, and collapsible Act headers.
+static func _check_grid_shrink_and_org_controls(root: Node, check_fn: Callable) -> void:
+	var ch: Dictionary = ProjectSchemaCls.create_chapter(1, "Shrink Test", 3, 3, 2)
+	var mat: Dictionary = ch["matrix"]
+	var cells: Dictionary = mat["cells"]
+	var bank: Array = ch["beat_bank"]
+	cells["a0_r0_c0"] = {
+		"beat_uid": "k1", "seq_code": "0100", "custom_title": "Keep",
+		"beat_ids": [1], "synopsis": "Intro", "color_tag": "blue"
+	}
+	cells["a0_r0_c2"] = {
+		"beat_uid": "o1", "seq_code": "0110", "custom_title": "ColOverflow",
+		"beat_ids": [2], "synopsis": "Out col", "color_tag": "red"
+	}
+	cells["a2_r0_c0"] = {
+		"beat_uid": "o2", "seq_code": "0120", "custom_title": "ActOverflow",
+		"beat_ids": [3], "synopsis": "Out act", "color_tag": "green"
+	}
+	var oob: Array[String] = BeatMatrixOpsCls.find_out_of_bounds_filled_coords(mat, 2, 2)
+	var moved: int = BeatMatrixOpsCls.shrink_matrix_moving_overflow(
+		mat, bank, 2, 2, func() -> String: return "bk_s"
+	)
+	var exported_coords: Array[String] = ScreenplayModelCls.get_sorted_filled_coords(ch)
+	check_fn.call(
+		oob.size() == 2 and moved == 2 and bank.size() == 2
+		and exported_coords.size() == 1 and exported_coords[0] == "a0_r0_c0",
+		"Grid shrink guard moves overflow beats to Beat Bank leaving zero hidden exported cells"
+	)
+	var colors_script: GDScript = ResourceLoader.load("res://scripts/ui/beat_card_colors.gd")
+	var match_hit: bool = bool(
+		colors_script.call(&"cell_matches_filter", cells["a0_r0_c0"], "intro", "blue")
+	)
+	var match_miss: bool = bool(
+		colors_script.call(&"cell_matches_filter", cells["a0_r0_c0"], "intro", "red")
+	)
+	check_fn.call(
+		match_hit and not match_miss,
+		"BeatCardColors.cell_matches_filter filters by synopsis text and color_tag"
+	)
+	var bs_packed: PackedScene = ResourceLoader.load("res://scenes/tabs/beat_studio_tab.tscn")
+	var bs_tab: Node = bs_packed.instantiate()
+	root.add_child(bs_tab)
+	var toolbar_ok: bool = (
+		bs_tab.find_child("MatrixSearchEdit", true, false) != null
+		and bs_tab.find_child("ColorFilterOption", true, false) != null
+		and bs_tab.find_child("BulkBankBtn", true, false) != null
+		and bs_tab.find_child("BulkColorBtn", true, false) != null
+	)
+	bs_tab.call(&"_on_act_collapse_toggled", 0)
+	var acts_hbox: HBoxContainer = bs_tab.find_child("ActsHBox", true, false) as HBoxContainer
+	var act0_col: Node = (
+		acts_hbox.get_child(0) if acts_hbox != null and acts_hbox.get_child_count() > 0 else null
+	)
+	var act0_grid: Control = (
+		act0_col.get_child(1) as Control
+		if act0_col != null and act0_col.get_child_count() > 1
+		else null
+	)
+	check_fn.call(
+		toolbar_ok and act0_grid != null and not act0_grid.visible,
+		"BeatStudioTab toolbar controls present and collapsible Act 0 header hides its grid"
+	)
+	root.remove_child(bs_tab)
+	bs_tab.free()
 
 
 ## Verifies v2.1 Propp formula decoding (EN/RU) and complete subtype metadata in propp_data.json.
