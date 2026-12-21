@@ -760,6 +760,14 @@ const STRINGS: Dictionary = {
 		"en": "API Key (stored locally in user://settings.cfg):",
 		"ru": "API-ключ (хранится локально в user://settings.cfg):"
 	},
+	"api_key_env_lbl_fmt": {
+		"en": "API Key (from env %s — takes precedence over saved key):",
+		"ru": "API-ключ (из переменной %s — имеет приоритет над сохранённым):"
+	},
+	"api_key_env_ph_fmt": {
+		"en": "Using %s from environment",
+		"ru": "Используется %s из окружения"
+	},
 	"show_btn": {"en": "Show", "ru": "Показать"},
 	"hide_btn": {"en": "Hide", "ru": "Скрыть"},
 	"save_key_btn": {"en": "Save Key", "ru": "Сохранить ключ"},
@@ -842,6 +850,14 @@ const STRINGS: Dictionary = {
 	"pulling_fmt": {"en": "Pulling %s...", "ru": "Скачивание %s..."},
 	"pull_cancelled": {"en": "Pull cancelled.", "ru": "Скачивание отменено."},
 	"api_key_saved": {"en": "API key saved.", "ru": "API-ключ сохранён."},
+	"api_key_env_active_fmt": {
+		"en": "Using %s from environment (not written to disk).",
+		"ru": "Используется %s из окружения (не записывается на диск)."
+	},
+	"api_key_saved_env_note_fmt": {
+		"en": "API key saved (note: %s env var takes precedence on startup while set).",
+		"ru": "API-ключ сохранён (переменная %s имеет приоритет при запуске, пока задана)."
+	},
 	"testing_model_fmt": {"en": "Testing %s...", "ru": "Проверка %s..."},
 	"pulled_ok_fmt": {
 		"en": "Pulled %s successfully!",

@@ -165,6 +165,7 @@ class Tools:
 const ProppParserCls = preload("res://scripts/ui/propp_formula_parser.gd")
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 const HistoryManagerCls = preload("res://scripts/data/history_manager.gd")
+const ApiKeyStoreCls = preload("res://scripts/data/api_key_store.gd")
 const DATA_DIR: String = "res://data/"
 const SETTINGS_PATH: String = "user://settings.cfg"
 const SESSIONS_DIR: String = "user://sessions"
@@ -257,6 +258,7 @@ var _config: ConfigFile = ConfigFile.new()
 var _builtin_breakdowns: Dictionary = {}
 var _custom_clips: Dictionary = {}
 var _project_seq_counter: int = 0
+var _env_api_keys: Dictionary = {}
 
 ## Initializes user directories, loads settings, parses JSON data, and migrates legacy data.
 func _ready() -> void:
@@ -273,26 +275,33 @@ func _ready() -> void:
 		else:
 			active_project_id = ""
 
-## Saves current settings to `user://settings.cfg`.
+## Saves current settings to `user://settings.cfg` with owner-only POSIX permissions.
 func save_settings() -> Error:
 	if md_export_dir.strip_edges().is_empty():
 		md_export_dir = Tools.get_default_md_export_dir()
-	for entry: Array in [
-		["ai", "provider", provider], ["ai", "ollama_model", ollama_model],
-		["ai", "gemini_model", gemini_model], ["ai", "gemini_api_key", gemini_api_key],
-		["ai", "claude_model", claude_model], ["ai", "claude_api_key", claude_api_key],
-		["ai", "openai_model", openai_model], ["ai", "openai_api_key", openai_api_key],
-		["ai", "custom_base_url", custom_base_url], ["ai", "custom_api_key", custom_api_key],
-		["ai", "custom_model", custom_model], ["ai", "custom_preset_name", custom_preset_name],
-		["ui", "language", language], ["export", "md_export_dir", md_export_dir],
-		["project", "last_project_id", active_project_id]
-	]:
-		_config.set_value(str(entry[0]), str(entry[1]), entry[2])
+	ApiKeyStoreCls.write_ai_settings(_config, self, _env_api_keys)
+	_config.set_value("ui", "language", language)
+	_config.set_value("export", "md_export_dir", md_export_dir)
+	_config.set_value("project", "last_project_id", active_project_id)
 	if _config.has_section("custom_clips"):
 		_config.erase_section("custom_clips")
 	for key_var: Variant in _custom_clips.keys():
 		_config.set_value("custom_clips", str(key_var), str(_custom_clips[key_var]))
-	return _config.save(SETTINGS_PATH)
+	var save_err: Error = _config.save(SETTINGS_PATH)
+	if save_err != OK:
+		return save_err
+	ApiKeyStoreCls.restrict_file_permissions(SETTINGS_PATH)
+	return OK
+
+## Returns `true` when `prop_name` is currently loaded from an environment variable.
+func is_api_key_from_env(prop_name: String) -> bool:
+	return _env_api_keys.has(prop_name)
+
+## Explicitly saves an API key from the UI while avoiding persisting env-sourced secrets.
+func save_api_key(prop_name: String, key_value: String) -> Error:
+	var val: String = ApiKeyStoreCls.prepare_key_for_save(prop_name, key_value, _env_api_keys)
+	set(StringName(prop_name), val)
+	return save_settings()
 
 ## Sets active provider (`ollama`, `gemini`, `claude`, `openai`, `custom`) and persists settings.
 func set_provider(new_provider: String) -> void:
@@ -824,24 +833,15 @@ func _reload_all_data() -> void:
 	hl2_ep1_breakdown = ep1_var if ep1_var is Dictionary else {}
 	hl2_ep2_breakdown = ep2_var if ep2_var is Dictionary else {}
 
-## Loads user settings from `user://settings.cfg`.
+## Loads user settings from `user://settings.cfg`, preferring env vars for API keys.
 func _load_settings() -> void:
 	md_export_dir = Tools.get_default_md_export_dir()
+	_env_api_keys.clear()
 	if _config.load(SETTINGS_PATH) != OK:
+		ApiKeyStoreCls.load_ai_settings(_config, self, _env_api_keys, false)
 		save_settings()
 		return
-	provider = str(_config.get_value("ai", "provider", "ollama"))
-	ollama_model = str(_config.get_value("ai", "ollama_model", "qwen2.5:7b"))
-	gemini_model = str(_config.get_value("ai", "gemini_model", "gemini-4-neon"))
-	gemini_api_key = str(_config.get_value("ai", "gemini_api_key", ""))
-	claude_model = str(_config.get_value("ai", "claude_model", "claude-sonnet-4-6"))
-	claude_api_key = str(_config.get_value("ai", "claude_api_key", ""))
-	openai_model = str(_config.get_value("ai", "openai_model", "gpt-4.1"))
-	openai_api_key = str(_config.get_value("ai", "openai_api_key", ""))
-	custom_base_url = str(_config.get_value("ai", "custom_base_url", "https://openrouter.ai/api/v1"))
-	custom_api_key = str(_config.get_value("ai", "custom_api_key", ""))
-	custom_model = str(_config.get_value("ai", "custom_model", ""))
-	custom_preset_name = str(_config.get_value("ai", "custom_preset_name", "OpenRouter"))
+	ApiKeyStoreCls.load_ai_settings(_config, self, _env_api_keys, true)
 	language = str(_config.get_value("ui", "language", "en"))
 	var saved_dir: String = str(_config.get_value("export", "md_export_dir", "")).strip_edges()
 	if not saved_dir.is_empty():

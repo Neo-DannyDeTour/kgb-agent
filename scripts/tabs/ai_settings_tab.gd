@@ -8,6 +8,9 @@ const ClaudeClientCls = preload("res://scripts/ai/claude_client.gd")
 ## Preloaded OpenAI-compatible client script for model and URL presets.
 const OpenAIClientCls = preload("res://scripts/ai/openai_client.gd")
 
+## Preloaded API key environment-variable helper.
+const ApiKeyStoreCls = preload("res://scripts/data/api_key_store.gd")
+
 ## Shell command copied when the user clicks Copy Install Command for Ollama.
 const OLLAMA_INSTALL_CMD: String = "curl -fsSL https://ollama.com/install.sh | sh"
 
@@ -37,6 +40,7 @@ var _has_custom_pull_status: bool = false
 var _has_custom_test_status: bool = false
 var _cloud_ui: Dictionary = {}
 var _cloud_has_status: Dictionary = {}
+var _gemini_key_placeholder: String = ""
 
 @onready var _provider_title_label: Label = get_node(P_ROW + "ProviderTitle") as Label
 @onready var _ollama_mode_btn: Button = get_node(P_ROW + "OllamaModeBtn") as Button
@@ -187,6 +191,7 @@ func _ready() -> void:
 	Events.language_changed.connect(_on_language_changed)
 
 	_export_dir_edit.text = DataStore.md_export_dir
+	_gemini_key_placeholder = _api_key_edit.placeholder_text
 	_apply_localization()
 	_populate_hardware_readout()
 	_populate_gemini_presets()
@@ -336,6 +341,7 @@ func _build_cloud_tab(
 
 	refs["key_lbl"] = key_lbl
 	refs["key_edit"] = key_edit
+	refs["key_placeholder"] = key_placeholder
 	refs["show_btn"] = show_btn
 	refs["save_btn"] = save_btn
 	refs["model_lbl"] = model_lbl
@@ -373,7 +379,7 @@ func _apply_localization() -> void:
 	_cancel_pull_btn.text = Loc.t("cancel_pull_btn")
 	_catalog_header_label.text = Loc.t("catalog_hdr")
 	_gemini_header_label.text = Loc.t("gemini_hdr")
-	_api_key_label.text = Loc.t("api_key_lbl")
+	_apply_key_source_ui("gemini", _api_key_label, _api_key_edit, _gemini_key_placeholder)
 	_show_key_btn.text = Loc.t("hide_btn") if _show_key_btn.button_pressed else Loc.t("show_btn")
 	_save_key_btn.text = Loc.t("save_key_btn")
 	_preset_label.text = Loc.t("model_preset_lbl")
@@ -398,7 +404,12 @@ func _apply_cloud_tabs_localization() -> void:
 		var refs: Dictionary = _cloud_ui[pid]
 		var header_lbl: Label = refs["header_lbl"] as Label
 		header_lbl.text = Loc.t(str(refs.get("header_key", "")))
-		(refs["key_lbl"] as Label).text = Loc.t("api_key_lbl")
+		_apply_key_source_ui(
+			pid,
+			refs["key_lbl"] as Label,
+			refs["key_edit"] as LineEdit,
+			str(refs.get("key_placeholder", ""))
+		)
 		var show_btn: Button = refs["show_btn"] as Button
 		show_btn.text = Loc.t("hide_btn") if show_btn.button_pressed else Loc.t("show_btn")
 		(refs["save_btn"] as Button).text = Loc.t("save_key_btn")
@@ -458,7 +469,9 @@ func _populate_gemini_presets() -> void:
 		if presets[i] == DataStore.gemini_model:
 			_preset_option.select(i)
 	_custom_model_edit.text = DataStore.gemini_model
-	_api_key_edit.text = DataStore.gemini_api_key
+	_api_key_edit.text = (
+		"" if DataStore.is_api_key_from_env("gemini_api_key") else DataStore.gemini_api_key
+	)
 
 
 ## Loads stored keys, URLs, and models into Claude, OpenAI, and Custom API tabs.
@@ -474,7 +487,10 @@ func _sync_cloud_tab_values() -> void:
 ## Populates one dynamic cloud tab's API key, preset dropdown, and model input.
 func _sync_single_cloud_tab(provider_id: String, api_key: String, model_name: String) -> void:
 	var refs: Dictionary = _cloud_ui[provider_id]
-	(refs["key_edit"] as LineEdit).text = api_key
+	var prop_name: String = ApiKeyStoreCls.prop_for_provider(provider_id)
+	(refs["key_edit"] as LineEdit).text = (
+		"" if DataStore.is_api_key_from_env(prop_name) else api_key
+	)
 	(refs["model_edit"] as LineEdit).text = model_name
 	if refs.has("preset_opt"):
 		var opt: OptionButton = refs["preset_opt"] as OptionButton
@@ -678,12 +694,13 @@ func _on_show_key_toggled(pressed: bool) -> void:
 	_show_key_btn.text = Loc.t("hide_btn") if pressed else Loc.t("show_btn")
 
 
-## Saves Gemini API key to `user://settings.cfg`.
+## Saves Gemini API key to `user://settings.cfg` (without persisting env-var secrets).
 func _on_save_key_pressed() -> void:
-	DataStore.gemini_api_key = _api_key_edit.text.strip_edges()
-	DataStore.save_settings()
+	DataStore.save_api_key("gemini_api_key", _api_key_edit.text.strip_edges())
+	_apply_key_source_ui("gemini", _api_key_label, _api_key_edit, _gemini_key_placeholder)
 	_has_custom_test_status = true
-	_test_status_label.text = Loc.t("api_key_saved")
+	_test_status_label.text = _format_key_saved_status("gemini_api_key")
+	_test_status_label.modulate = COLOR_OK
 
 
 ## Selects a Gemini preset model and persists it.
@@ -705,25 +722,20 @@ func _on_apply_custom_model_pressed() -> void:
 	_sync_provider_ui()
 
 
-## Tests the Google AI Studio API key and active/entered Gemini model.
+## Tests the Google AI Studio API key and active/entered Gemini model without saving to disk.
 func _on_test_gemini_pressed() -> void:
 	var key: String = _api_key_edit.text.strip_edges()
 	var model_id: String = _custom_model_edit.text.strip_edges()
 	if model_id.is_empty():
 		model_id = DataStore.gemini_model
-	DataStore.gemini_api_key = key
-	DataStore.gemini_model = model_id
-	DataStore.save_settings()
 	_has_custom_test_status = true
 	_test_status_label.text = Loc.t("testing_model_fmt") % model_id
 	AIBackend.test_gemini_connection(key, model_id)
 
 
-## Requests live Gemini model list from Google AI Studio.
+## Requests live Gemini model list from Google AI Studio without saving to disk.
 func _on_fetch_models_pressed() -> void:
 	var key: String = _api_key_edit.text.strip_edges()
-	DataStore.gemini_api_key = key
-	DataStore.save_settings()
 	_fetch_models_btn.disabled = true
 	_has_custom_test_status = true
 	_test_status_label.text = Loc.t("fetching_models_msg")
@@ -742,16 +754,17 @@ func _on_cloud_show_key_toggled(pressed: bool, provider_id: String) -> void:
 func _on_cloud_save_key_pressed(provider_id: String) -> void:
 	var refs: Dictionary = _cloud_ui[provider_id]
 	var key_val: String = (refs["key_edit"] as LineEdit).text.strip_edges()
-	match provider_id:
-		"claude":
-			DataStore.claude_api_key = key_val
-		"openai":
-			DataStore.openai_api_key = key_val
-		"custom":
-			DataStore.custom_api_key = key_val
-			DataStore.custom_base_url = (refs["url_edit"] as LineEdit).text.strip_edges()
-	DataStore.save_settings()
-	_set_cloud_status(provider_id, Loc.t("api_key_saved"), true)
+	if provider_id == "custom":
+		DataStore.custom_base_url = (refs["url_edit"] as LineEdit).text.strip_edges()
+	var prop_name: String = ApiKeyStoreCls.prop_for_provider(provider_id)
+	DataStore.save_api_key(prop_name, key_val)
+	_apply_key_source_ui(
+		provider_id,
+		refs["key_lbl"] as Label,
+		refs["key_edit"] as LineEdit,
+		str(refs.get("key_placeholder", ""))
+	)
+	_set_cloud_status(provider_id, _format_key_saved_status(prop_name), true)
 
 
 ## Applies selected preset model in Claude or OpenAI tab.
@@ -801,7 +814,7 @@ func _on_custom_url_submitted(new_url: String) -> void:
 	DataStore.save_settings()
 
 
-## Persists fields and triggers live connection test for a cloud provider tab.
+## Triggers live connection test for a cloud provider tab without persisting fields to disk.
 func _on_cloud_test_pressed(provider_id: String) -> void:
 	var refs: Dictionary = _cloud_ui[provider_id]
 	var key_val: String = (refs["key_edit"] as LineEdit).text.strip_edges()
@@ -810,24 +823,39 @@ func _on_cloud_test_pressed(provider_id: String) -> void:
 	_set_cloud_status(provider_id, Loc.t("testing_model_fmt") % test_label, true)
 	match provider_id:
 		"claude":
-			DataStore.claude_api_key = key_val
-			if not model_val.is_empty():
-				DataStore.claude_model = model_val
-			DataStore.save_settings()
 			AIBackend.test_claude_connection(key_val, model_val)
 		"openai":
-			DataStore.openai_api_key = key_val
-			if not model_val.is_empty():
-				DataStore.openai_model = model_val
-			DataStore.save_settings()
 			AIBackend.test_openai_connection(key_val, model_val)
 		"custom":
 			var url_val: String = (refs["url_edit"] as LineEdit).text.strip_edges()
-			DataStore.custom_base_url = url_val
-			DataStore.custom_api_key = key_val
-			DataStore.custom_model = model_val
-			DataStore.save_settings()
 			AIBackend.test_custom_connection(url_val, key_val, model_val)
+
+
+## Updates API key label and placeholder to indicate when a key is loaded from the environment.
+func _apply_key_source_ui(
+	provider_id: String,
+	key_lbl: Label,
+	key_edit: LineEdit,
+	default_ph: String
+) -> void:
+	var prop_name: String = ApiKeyStoreCls.prop_for_provider(provider_id)
+	var env_var: String = ApiKeyStoreCls.get_env_var_name(prop_name)
+	if DataStore.is_api_key_from_env(prop_name):
+		key_lbl.text = Loc.t("api_key_env_lbl_fmt") % env_var
+		key_edit.placeholder_text = Loc.t("api_key_env_ph_fmt") % env_var
+	else:
+		key_lbl.text = Loc.t("api_key_lbl")
+		key_edit.placeholder_text = default_ph
+
+
+## Formats status text after Save Key, noting environment variable precedence when applicable.
+func _format_key_saved_status(prop_name: String) -> String:
+	var env_var: String = ApiKeyStoreCls.get_env_var_name(prop_name)
+	if DataStore.is_api_key_from_env(prop_name):
+		return Loc.t("api_key_env_active_fmt") % env_var
+	if not ApiKeyStoreCls.get_env_value(prop_name).is_empty():
+		return Loc.t("api_key_saved_env_note_fmt") % env_var
+	return Loc.t("api_key_saved")
 
 
 ## Updates a cloud provider tab status label text and tint color.
