@@ -21,6 +21,7 @@ const BOOKS_PER_PAGE: int = 36
 
 ## Bundled JSON path for the One-Page GDD reference and vertical slice example.
 const ONE_PAGE_GDD_PATH: String = "res://data/one_page_gdd.json"
+const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
 
 ## Ordered sub-view navigation buttons.
 var _sub_buttons: Array[Button] = []
@@ -430,7 +431,7 @@ func _display_craft_topic(idx: int) -> void:
 	var d: Dictionary = d_var if d_var is Dictionary else {}
 	var lines: Array[String] = []
 	_active_craft_url = str(d.get("url", ""))
-	_craft_open_url_btn.disabled = _active_craft_url.is_empty()
+	_craft_open_url_btn.disabled = not SafeLauncherCls.is_valid_web_url(_active_craft_url)
 	_craft_open_url_btn.tooltip_text = _active_craft_url
 
 	if kind == "stranger_things":
@@ -851,13 +852,13 @@ func _make_label(
 	return lbl
 
 
-## Creates a localized Open URL button wired to `OS.shell_open`.
+## Creates a localized Open URL button wired to [SafeLauncher.open_web_url].
 func _make_open_btn(url_str: String) -> Button:
 	var btn: Button = Button.new()
 	btn.text = Loc.t("open_link_btn")
-	btn.disabled = url_str.is_empty()
+	btn.disabled = not SafeLauncherCls.is_valid_web_url(url_str)
 	btn.tooltip_text = url_str
-	btn.pressed.connect(func() -> void: OS.shell_open(url_str))
+	btn.pressed.connect(func() -> void: SafeLauncherCls.open_web_url(url_str))
 	return btn
 
 
@@ -956,8 +957,7 @@ func _on_use_in_studio_pressed() -> void:
 
 ## Opens active craft article URL in default browser.
 func _on_craft_open_url_pressed() -> void:
-	if not _active_craft_url.is_empty():
-		OS.shell_open(_active_craft_url)
+	SafeLauncherCls.open_web_url(_active_craft_url)
 
 
 ## Navigates Book Boulevard pages by `delta` (`-1` or `+1`).

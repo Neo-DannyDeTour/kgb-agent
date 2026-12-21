@@ -605,6 +605,10 @@ const STRINGS: Dictionary = {
 		"en": "Opened YouTube @ %s",
 		"ru": "Открыт YouTube @ %s"
 	},
+	"invalid_url_blocked": {
+		"en": "Blocked invalid URL (only http:// and https:// links are allowed).",
+		"ru": "Заблокирована некорректная ссылка (разрешены только http:// и https://)."
+	},
 	"new_beat_default": {"en": "New Beat", "ru": "Новый бит"},
 	"archetypes_hdr": {
 		"en": "7 CHARACTER ARCHETYPES",

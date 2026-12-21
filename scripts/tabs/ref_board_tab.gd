@@ -15,6 +15,9 @@ const RefImageCardCls = preload("res://scripts/ui/ref_image_card.gd")
 ## Reference pan/zoom canvas class preload.
 const RefCanvasCls = preload("res://scripts/ui/ref_canvas.gd")
 
+## Centralized URL and local media launcher preload.
+const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
+
 ## Horizontal stride between chapter frames in All-Chapters Mega-Board mode.
 const MEGA_FRAME_STRIDE: float = 1400.0
 
@@ -487,6 +490,9 @@ func _build_media_row(
 	var title_btn: Button = Button.new()
 	title_btn.text = title
 	title_btn.tooltip_text = "%s\n%s" % [Loc.t("ref_open_external_tip"), path]
+	title_btn.disabled = not SafeLauncherCls.is_valid_media_path(
+		path, SafeLauncherCls.MEDIA_EXTS, true
+	)
 	title_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_btn.clip_text = true
 	title_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -635,9 +641,7 @@ func _resolve_drop_chapter_id(world_x: float) -> String:
 
 ## Opens a media reference file in the OS default media player.
 func _open_media_external(path: String) -> void:
-	var abs_path: String = ProjectSettings.globalize_path(path.strip_edges())
-	if not abs_path.is_empty():
-		OS.shell_open(abs_path)
+	SafeLauncherCls.open_media_file(path, SafeLauncherCls.MEDIA_EXTS)
 
 
 ## Persists `_project` via [DataStore.save_project] tagged with `"ref_board"`.

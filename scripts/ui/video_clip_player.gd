@@ -11,6 +11,9 @@ signal clip_attached(beat_id: int, saved_path: String)
 ## Available playback speed multipliers (`0.5x` through `5.0x`).
 const SPEED_PRESETS: Array[float] = [0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 5.0]
 
+## Centralized URL and local media launcher preload.
+const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
+
 ## Enables drag-drop or file-picker attachment of custom clips onto the player.
 @export var allow_custom_drop: bool = true
 
@@ -157,7 +160,7 @@ func load_clip(clip_path: String, meta: Dictionary = {}) -> void:
 	var caption: String = str(meta.get("caption", ""))
 
 	_refresh_credit_button_text()
-	_credit_btn.disabled = _source_url.is_empty()
+	_credit_btn.disabled = not SafeLauncherCls.is_valid_web_url(_source_url)
 	_credit_btn.tooltip_text = _source_url
 
 	_caption_label.text = caption
@@ -457,8 +460,7 @@ func _on_attach_pressed() -> void:
 
 ## Opens source URL in external browser.
 func _on_credit_pressed() -> void:
-	if not _source_url.is_empty():
-		OS.shell_open(_source_url)
+	SafeLauncherCls.open_web_url(_source_url)
 
 
 ## Pauses slider updates while user drags scrubber.

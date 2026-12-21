@@ -11,6 +11,9 @@ const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 ## Beat matrix ops preload for per-Act slot count normalization (acyclic).
 const BeatMatrixOpsCls = preload("res://scripts/ui/beat_matrix_ops.gd")
 
+## Centralized URL and local media validator preload (acyclic).
+const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
+
 ## Process-local counter ensuring unique IDs when adding multiple chapters in one second.
 static var _chapter_uid_counter: int = 0
 
@@ -356,7 +359,7 @@ static func _normalize_chapters(chapters_var: Variant) -> Array:
 	return out
 
 
-## Ensures a chapter's `ref_board` dictionary contains all expected keys.
+## Ensures a chapter's `ref_board` dictionary contains all expected keys and valid paths.
 static func _normalize_ref_board(rb_var: Variant) -> Dictionary:
 	var out: Dictionary = make_default_ref_board()
 	if rb_var is Dictionary:
@@ -366,10 +369,36 @@ static func _normalize_ref_board(rb_var: Variant) -> Dictionary:
 			var off_arr: Array = off_var
 			out["view_offset"] = [float(off_arr[0]), float(off_arr[1])]
 		out["zoom"] = clampf(float(src.get("zoom", 1.0)), 0.1, 4.0)
-		var imgs_var: Variant = src.get("images")
-		out["images"] = imgs_var if imgs_var is Array else []
-		var media_var: Variant = src.get("media_refs")
-		out["media_refs"] = media_var if media_var is Array else []
+		out["images"] = _normalize_ref_entries(
+			src.get("images"), SafeLauncherCls.IMAGE_EXTS, "images"
+		)
+		out["media_refs"] = _normalize_ref_entries(
+			src.get("media_refs"), SafeLauncherCls.MEDIA_EXTS, "media_refs"
+		)
+	return out
+
+
+## Normalizes `ref_board` image/media entries and flags malformed or disallowed paths on load.
+static func _normalize_ref_entries(
+	arr_var: Variant, allowed_exts: Array[String], section_name: String
+) -> Array:
+	var out: Array = []
+	if not (arr_var is Array):
+		return out
+	var arr: Array = arr_var
+	for item_var: Variant in arr:
+		if not (item_var is Dictionary):
+			continue
+		var entry: Dictionary = (item_var as Dictionary).duplicate(true)
+		var raw_path: String = str(entry.get("path", "")).strip_edges()
+		var is_valid: bool = SafeLauncherCls.is_valid_media_path(raw_path, allowed_exts, false)
+		entry["path"] = raw_path
+		entry["path_valid"] = is_valid
+		if not is_valid:
+			push_warning(
+				"ProjectSchema: flagged invalid ref_board.%s path: %s" % [section_name, raw_path]
+			)
+		out.append(entry)
 	return out
 
 

@@ -14,6 +14,9 @@ signal card_focused(card_id: String)
 ## Theme helper preload for crisp flat dark StyleBoxes.
 const ThemeBuilderCls = preload("res://scripts/ui/theme_builder.gd")
 
+## Centralized URL and local media launcher preload.
+const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
+
 ## Minimum card width in canvas units.
 const MIN_WIDTH: float = 120.0
 
@@ -322,8 +325,12 @@ func _update_header_texts() -> void:
 
 ## Loads cached mipmapped proxy texture for `image_path` and returns default card size.
 func _load_image_texture() -> Vector2:
-	var abs_path: String = _resolve_abs_path()
-	if abs_path.is_empty() or not FileAccess.file_exists(abs_path):
+	var abs_path: String = SafeLauncherCls.validate_media_path(
+		image_path, SafeLauncherCls.IMAGE_EXTS, true
+	)
+	if _open_btn != null:
+		_open_btn.disabled = abs_path.is_empty()
+	if abs_path.is_empty():
 		_show_missing_state()
 		return MISSING_SIZE
 	var mtime: int = int(FileAccess.get_modified_time(abs_path))
@@ -395,6 +402,8 @@ func _show_missing_state() -> void:
 	_texture_rect.visible = false
 	_missing_lbl.visible = true
 	_missing_lbl.text = "%s\n%s" % [Loc.t("ref_missing_file"), image_path.get_file()]
+	if _open_btn != null:
+		_open_btn.disabled = true
 	_aspect_ratio = 1.5
 
 
@@ -505,9 +514,7 @@ func _on_draw_resize_grip() -> void:
 
 ## Opens the image file in the operating system's default viewer.
 func _on_open_external_pressed() -> void:
-	var abs_path: String = _resolve_abs_path()
-	if not abs_path.is_empty() and FileAccess.file_exists(abs_path):
-		OS.shell_open(abs_path)
+	SafeLauncherCls.open_media_file(image_path, SafeLauncherCls.IMAGE_EXTS)
 
 
 ## Requests deletion of this reference card.
