@@ -13,6 +13,9 @@ const HistoryManagerCls = preload("res://scripts/data/history_manager.gd")
 ## Beat matrix operations helper preload.
 const BeatMatrixOpsCls = preload("res://scripts/ui/beat_matrix_ops.gd")
 
+## Beat slot dialog static helper preload.
+const BeatSlotDialogCls = preload("res://scripts/ui/beat_slot_dialog.gd")
+
 ## Propp formula parser preload.
 const ProppFormulaParserCls = preload("res://scripts/ui/propp_formula_parser.gd")
 
@@ -62,7 +65,8 @@ static func run_all(
 	_test_all_scenes_instantiate(root, ai_backend, check_fn)
 	_test_auto_export_rule(check_fn)
 	_test_beat_matrix_ops_v21(check_fn)
-	_test_notes_script_unify_v21(check_fn)
+	_test_notes_script_decouple_v22(check_fn)
+	_test_bank_links_and_seq_guards_v22(check_fn)
 	_test_propp_v21(data_store, check_fn)
 	_test_all_breakdowns_v21(data_store, check_fn)
 	_test_gemini_and_tabs_v21(check_fn)
@@ -452,16 +456,16 @@ static func _test_beat_matrix_ops_v21(check_fn: Callable) -> void:
 	)
 
 
-## Verifies lossless idempotent notes/beat_scripts unification and Markdown de-duplication.
-static func _test_notes_script_unify_v21(check_fn: Callable) -> void:
-	var proj: Dictionary = ProjectSchemaCls.create_game_project("unify_v21", "Unify", "Ch 1")
+## Verifies decoupled notes/beat_scripts preservation on load and clean GDD/Markdown exports.
+static func _test_notes_script_decouple_v22(check_fn: Callable) -> void:
+	var proj: Dictionary = ProjectSchemaCls.create_game_project("decouple_v22", "Decouple", "Ch 1")
 	var chs: Array = proj["chapters"]
 	var ch0: Dictionary = chs[0]
 	var mat: Dictionary = ch0["matrix"]
 	var cells: Dictionary = mat["cells"]
 	cells["a0_r0_c0"] = {
 		"beat_uid": "u1", "seq_code": "0100", "custom_title": "OnlyNote",
-		"beat_ids": [1], "notes": "INT. HALL - DAY\nNote only body."
+		"beat_ids": [1], "notes": "Concise outline note."
 	}
 	cells["a0_r0_c1"] = {
 		"beat_uid": "u2", "seq_code": "0110", "custom_title": "OnlyScript",
@@ -469,42 +473,117 @@ static func _test_notes_script_unify_v21(check_fn: Callable) -> void:
 	}
 	cells["a0_r0_c2"] = {
 		"beat_uid": "u3", "seq_code": "0120", "custom_title": "BothDiff",
-		"beat_ids": [3], "notes": "Alpha note."
+		"beat_ids": [3], "notes": "Short beat summary."
 	}
 	var scr: Dictionary = proj["script"]
 	var bs: Dictionary = scr["beat_scripts"]
-	bs["ch_1::u2"] = "Script only body."
-	bs["ch_1::u3"] = "Beta script."
+	bs["ch_1::u2"] = "INT. BUNKER - NIGHT\n\nScript only body."
+	bs["ch_1::u3"] = "INT. LAB - DAY\n\nFull Fountain scene."
 	var n1: Dictionary = ProjectSchemaCls.normalize_project(proj)
 	var n2: Dictionary = ProjectSchemaCls.normalize_project(n1)
-	var n1_scr: Dictionary = n1["script"]
-	var n1_bs: Dictionary = n1_scr["beat_scripts"]
-	var n2_scr: Dictionary = n2["script"]
-	var n2_bs: Dictionary = n2_scr["beat_scripts"]
-	var n1_chs: Array = n1["chapters"]
-	var n1_ch0: Dictionary = n1_chs[0]
-	var n1_mat: Dictionary = n1_ch0["matrix"]
-	var n1_cells: Dictionary = n1_mat["cells"]
+	var n1_bs: Dictionary = (n1["script"] as Dictionary)["beat_scripts"]
+	var n2_bs: Dictionary = (n2["script"] as Dictionary)["beat_scripts"]
+	var n1_ch0: Dictionary = (n1["chapters"] as Array)[0]
+	var n1_cells: Dictionary = (n1_ch0["matrix"] as Dictionary)["cells"]
 	var c1: Dictionary = n1_cells["a0_r0_c0"]
 	var c2: Dictionary = n1_cells["a0_r0_c1"]
 	var c3: Dictionary = n1_cells["a0_r0_c2"]
 	check_fn.call(
-		str(n1_bs.get("ch_1::u1", "")) == "INT. HALL - DAY\nNote only body."
-		and str(c2.get("notes", "")) == "Script only body."
-		and str(c3.get("notes", "")).contains("Alpha note.")
-		and str(c3.get("notes", "")).contains("Beta script.")
-		and str(c1.get("notes", "")) == str(n1_bs.get("ch_1::u1", "")),
-		"ProjectSchema.normalize_project unifies notes & beat_scripts losslessly"
+		str(c1.get("notes", "")) == "Concise outline note."
+		and not n1_bs.has("ch_1::u1")
+		and str(c2.get("notes", "")) == ""
+		and str(n1_bs.get("ch_1::u2", "")) == "INT. BUNKER - NIGHT\n\nScript only body."
+		and str(c3.get("notes", "")) == "Short beat summary."
+		and str(n1_bs.get("ch_1::u3", "")) == "INT. LAB - DAY\n\nFull Fountain scene.",
+		"ProjectSchema.normalize_project keeps cell notes and beat_scripts decoupled"
 	)
 	check_fn.call(
 		str(n1_bs.get("ch_1::u3", "")) == str(n2_bs.get("ch_1::u3", "")),
-		"ProjectSchema.normalize_project notes/script unification is idempotent"
+		"ProjectSchema.normalize_project decoupled round-trip is idempotent"
+	)
+	var gdd_out: String = ProjectSchemaCls.format_one_page_gdd_markdown(n1, "en")
+	check_fn.call(
+		gdd_out.contains("Short beat summary.") and not gdd_out.contains("Full Fountain scene."),
+		"One-Page GDD keeps concise cell notes instead of Fountain scripts"
 	)
 	var md_out: String = ScreenplayModelCls.export_project_markdown(n1, "", "en")
-	var note_hits: int = md_out.count("Note only body.")
 	check_fn.call(
-		note_hits == 1 and not md_out.contains("> INT. HALL - DAY"),
-		"ScreenplayModel Markdown export avoids duplicate > notes quote (hits=%d)" % note_hits
+		md_out.contains("Full Fountain scene.") and md_out.contains("> Short beat summary."),
+		"ScreenplayModel Markdown export outputs Fountain body with distinct > notes callout"
+	)
+
+
+## Verifies Beat Bank link preservation, SEQ validation, All Chapters renumber, and reorder sync.
+static func _test_bank_links_and_seq_guards_v22(check_fn: Callable) -> void:
+	var proj: Dictionary = ProjectSchemaCls.create_game_project("guards_v22", "Guards", "Ch 1")
+	var chs: Array = proj["chapters"]
+	var ch1: Dictionary = chs[0]
+	var ch2: Dictionary = ProjectSchemaCls.create_chapter(2, "Ch 2", 3, 3, 4)
+	chs.append(ch2)
+	var c1_cells: Dictionary = (ch1["matrix"] as Dictionary)["cells"]
+	c1_cells["a0_r0_c0"] = {
+		"beat_uid": "b_keep", "seq_code": "0100", "custom_title": "Alpha",
+		"beat_ids": [1], "notes": "Alpha note", "locked": false
+	}
+	c1_cells["a0_r0_c1"] = {
+		"beat_uid": "b_other", "seq_code": "0110", "custom_title": "Beta",
+		"beat_ids": [2], "notes": "Beta note", "locked": false
+	}
+	var bank: Array = ch1["beat_bank"]
+	bank.append({
+		"uid": "card_new", "custom_title": "Gamma", "beat_ids": [3],
+		"notes": "Gamma note", "locked": false
+	})
+	var placed: bool = BeatSlotDialogCls.place_bank_card_on_cell(
+		proj, ch1, c1_cells, bank, 0, "a0_r0_c0", "card_disp"
+	)
+	var disp_card: Dictionary = bank[0] if not bank.is_empty() and bank[0] is Dictionary else {}
+	check_fn.call(
+		placed and str(disp_card.get("beat_uid", "")) == "b_keep"
+		and str(disp_card.get("seq_code", "")) == "0100",
+		"Displacing a matrix cell preserves beat_uid and seq_code on the Beat Bank card"
+	)
+	BeatSlotDialogCls.place_bank_card_on_cell(
+		proj, ch1, c1_cells, bank, 0, "a0_r0_c2", "card_unused"
+	)
+	var restored: Dictionary = c1_cells.get("a0_r0_c2", {})
+	check_fn.call(
+		str(restored.get("beat_uid", "")) == "b_keep",
+		"Re-placing a returned Beat Bank card reuses its preserved beat_uid"
+	)
+	var dup_chk: Dictionary = ScreenplayModelCls.validate_seq_code(ch1, "0110", "a0_r0_c2")
+	var empty_chk: Dictionary = ScreenplayModelCls.validate_seq_code(ch1, "   ", "a0_r0_c2")
+	var self_chk: Dictionary = ScreenplayModelCls.validate_seq_code(ch1, "0110", "a0_r0_c1")
+	check_fn.call(
+		not bool(dup_chk.get("ok", true)) and not bool(empty_chk.get("ok", true))
+		and bool(self_chk.get("ok", false)),
+		"ScreenplayModel.validate_seq_code rejects empty/duplicate codes and allows self-save"
+	)
+	var c2_cells: Dictionary = (ch2["matrix"] as Dictionary)["cells"]
+	c2_cells["a0_r0_c0"] = {
+		"beat_uid": "b_c2", "seq_code": "9999", "custom_title": "Ch2 Beat",
+		"beat_ids": [4], "notes": "", "locked": false
+	}
+	var renum_cnt: int = ScreenplayModelCls.renumber_all_chapters_seqs(proj)
+	check_fn.call(
+		renum_cnt == 2
+		and str((c1_cells["a0_r0_c0"] as Dictionary).get("seq_code", "")) == "0100"
+		and str((c2_cells["a0_r0_c0"] as Dictionary).get("seq_code", "")) == "0200",
+		"renumber_all_chapters_seqs updates SEQ codes across every chapter"
+	)
+	BeatSlotDialogCls.swap_or_move_cells(c1_cells, "a0_r0_c0", "a0_r0_c1", ch1)
+	check_fn.call(
+		str((c1_cells["a0_r0_c0"] as Dictionary).get("beat_uid", "")) == "b_other"
+		and str((c1_cells["a0_r0_c0"] as Dictionary).get("seq_code", "")) == "0100"
+		and str((c1_cells["a0_r0_c1"] as Dictionary).get("seq_code", "")) == "0110",
+		"swap_or_move_cells keeps beat_uid attached and reading-order SEQ consistent"
+	)
+	proj["active_chapter_id"] = str(ch1.get("id", ""))
+	BeatSlotDialogCls.move_chapter_in_project(proj, 1)
+	check_fn.call(
+		str((c1_cells["a0_r0_c0"] as Dictionary).get("seq_code", "")) == "0200"
+		and str((c2_cells["a0_r0_c0"] as Dictionary).get("seq_code", "")) == "0100",
+		"move_chapter_in_project synchronizes SEQ chapter prefixes on reorder"
 	)
 
 
@@ -670,9 +749,12 @@ static func _test_scene_invariants_v21(root: Node, check_fn: Callable) -> void:
 		root.add_child(sc)
 		check_fn.call(
 			sc.find_child("NotesEdit", true, false) == null
+			and sc.find_child("BeatNotesPanel", true, false) != null
+			and sc.find_child("CopyNotesBtn", true, false) != null
+			and sc.find_child("SeqErrorLabel", true, false) != null
 			and sc.find_child("CreditEdit", true, false) != null
 			and sc.find_child("AuthorEdit", true, false) != null,
-			"screenplay_tab.tscn has no NotesEdit and has CreditEdit/AuthorEdit"
+			"screenplay_tab.tscn has BeatNotesPanel/CopyNotesBtn/SeqErrorLabel and no NotesEdit"
 		)
 		root.remove_child(sc)
 		sc.free()

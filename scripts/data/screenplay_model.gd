@@ -129,10 +129,41 @@ static func allocate_seq_code_for_coord(chapter: Dictionary, target_coord: Strin
 		return format_seq_code(maxi(max_num, ch_num * 100 - 10) + 10)
 	if prev_num < 0:
 		var before_num: int = next_num - 5 if next_num >= 10 else maxi(1, next_num / 2)
-		return format_seq_code(before_num)
+		var before_code: String = format_seq_code(before_num)
+		if not used_codes.has(before_code):
+			return before_code
+		return _allocate_suffixed_code(before_num, used_codes)
 	if next_num - prev_num >= 2:
-		return format_seq_code((prev_num + next_num) / 2)
+		var mid_code: String = format_seq_code((prev_num + next_num) / 2)
+		if not used_codes.has(mid_code):
+			return mid_code
 	return _allocate_suffixed_code(prev_num, used_codes)
+
+
+## Validates `raw_code` for non-empty format and per-chapter uniqueness (excluding `exclude_coord`).
+static func validate_seq_code(
+	chapter: Dictionary,
+	raw_code: String,
+	exclude_coord: String = ""
+) -> Dictionary:
+	var clean: String = raw_code.strip_edges()
+	if clean.is_empty():
+		return {"ok": false, "error_key": "seq_err_empty", "code": ""}
+	var cells: Dictionary = _get_chapter_cells(chapter)
+	var upper_clean: String = clean.to_upper()
+	for coord_var: Variant in cells.keys():
+		var coord: String = str(coord_var)
+		if coord == exclude_coord:
+			continue
+		var c_var: Variant = cells.get(coord_var)
+		if not (c_var is Dictionary):
+			continue
+		var c_dict: Dictionary = c_var
+		if not is_cell_filled(c_dict):
+			continue
+		if str(c_dict.get("seq_code", "")).strip_edges().to_upper() == upper_clean:
+			return {"ok": false, "error_key": "seq_err_duplicate", "code": clean}
+	return {"ok": true, "error_key": "", "code": clean}
 
 
 ## Reassigns all filled cells in `chapter` to clean `chapter_num * 100 + idx * 10` codes.
@@ -145,6 +176,86 @@ static func renumber_chapter_seqs(chapter: Dictionary) -> void:
 		if cell_var is Dictionary:
 			var cell: Dictionary = cell_var
 			cell["seq_code"] = format_seq_code(ch_num * 100 + idx * 10)
+
+
+## Reassigns all filled cells across every chapter in `project` to `chapter_num * 100 + idx * 10`.
+static func renumber_all_chapters_seqs(project: Dictionary) -> int:
+	var chapters_var: Variant = project.get("chapters")
+	if not (chapters_var is Array):
+		return 0
+	var chapters: Array = chapters_var
+	var count: int = 0
+	for ch_var: Variant in chapters:
+		if ch_var is Dictionary:
+			renumber_chapter_seqs(ch_var)
+			count += 1
+	return count
+
+
+## Synchronizes numeric `seq_code` prefixes when a chapter's `chapter_num` changes.
+static func sync_chapter_seq_prefixes(chapter: Dictionary, old_ch_num: int) -> void:
+	var new_ch_num: int = maxi(1, int(chapter.get("chapter_num", 1)))
+	if old_ch_num <= 0 or old_ch_num == new_ch_num:
+		return
+	var cells: Dictionary = _get_chapter_cells(chapter)
+	var old_min: int = old_ch_num * 100
+	var old_max: int = (old_ch_num + 1) * 100
+	for coord: String in get_sorted_filled_coords(chapter):
+		var c_var: Variant = cells.get(coord)
+		if not (c_var is Dictionary):
+			continue
+		var cell: Dictionary = c_var
+		var code: String = str(cell.get("seq_code", "")).strip_edges()
+		var num: int = parse_seq_num(code)
+		if num >= old_min and num < old_max:
+			var suffix: String = _extract_seq_suffix(code)
+			cell["seq_code"] = format_seq_code(new_ch_num * 100 + (num - old_min)) + suffix
+
+
+## Returns raw screenplay text for `key` (supports String or Dict entries without trimming).
+static func get_beat_script_raw(beat_scripts: Dictionary, key: String) -> String:
+	var val: Variant = beat_scripts.get(key)
+	if val is Dictionary:
+		var d: Dictionary = val
+		return str(d.get("fountain", d.get("text", "")))
+	return str(val) if val != null else ""
+
+
+## Strips common Fountain line prefixes/wrappers to recover raw text for format cycling.
+static func strip_fountain_markers(line: String) -> String:
+	var text: String = line.strip_edges()
+	var up: String = text.to_upper()
+	for prefix: String in ["INT./EXT. ", "INT./EXT.", "INT/EXT ", "INT. ", "EXT. ", "I/E. "]:
+		if up.begins_with(prefix):
+			text = text.substr(prefix.length()).strip_edges()
+			break
+	if text.begins_with(">") and not text.ends_with("<"):
+		text = text.substr(1).strip_edges()
+	if text.begins_with("(") and text.ends_with(")") and text.length() >= 2:
+		text = text.substr(1, text.length() - 2).strip_edges()
+	if text.to_upper().ends_with(" TO:") and text == text.to_upper():
+		text = text.substr(0, text.length() - 4).strip_edges()
+	return text
+
+
+## Returns the matrix cell dict for `(chapter_id, coord)` inside `project`, or `{}` if missing.
+static func get_cell_in_project(
+	project: Dictionary,
+	chapter_id: String,
+	coord: String
+) -> Dictionary:
+	var chapters_var: Variant = project.get("chapters")
+	if not (chapters_var is Array) or chapter_id.is_empty() or coord.is_empty():
+		return {}
+	var chapters: Array = chapters_var
+	for ch_var: Variant in chapters:
+		if not (ch_var is Dictionary):
+			continue
+		var ch: Dictionary = ch_var
+		if str(ch.get("id", "")) == chapter_id:
+			var cell_var: Variant = _get_chapter_cells(ch).get(coord)
+			return cell_var if cell_var is Dictionary else {}
+	return {}
 
 
 ## Formats a beat heading line combining optional `SEQ.` code with custom or KGB beat title.
@@ -428,6 +539,18 @@ static func _pos_is_before(a: Vector3i, b: Vector3i) -> bool:
 	if a.y != b.y:
 		return a.y < b.y
 	return a.z < b.z
+
+
+## Extracts any trailing suffix after the first digit run in a sequence code (e.g. `0100A` -> `A`).
+static func _extract_seq_suffix(code: String) -> String:
+	var started: bool = false
+	for i: int in range(code.length()):
+		var ch: String = code.substr(i, 1)
+		if ch >= "0" and ch <= "9":
+			started = true
+		elif started:
+			return code.substr(i)
+	return ""
 
 
 ## Returns a unique suffixed sequence code (`0100A`..`0100Z`) not already in `used_codes`.

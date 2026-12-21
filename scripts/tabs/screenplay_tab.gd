@@ -78,12 +78,8 @@ var _ai_draft_buffer: String = ""
 @onready var _outline_hdr: Label = $RootVBox/MainSplit/OutlinePanel/OutlineVBox/OutlineHeader
 @onready var _search_edit: LineEdit = $RootVBox/MainSplit/OutlinePanel/OutlineVBox/SearchEdit
 @onready var _beat_list: ItemList = $RootVBox/MainSplit/OutlinePanel/OutlineVBox/BeatList
-@onready var _prev_btn: Button = (
-	$RootVBox/MainSplit/OutlinePanel/OutlineVBox/NavBtnRow/PrevBeatBtn
-)
-@onready var _next_btn: Button = (
-	$RootVBox/MainSplit/OutlinePanel/OutlineVBox/NavBtnRow/NextBeatBtn
-)
+@onready var _prev_btn: Button = $RootVBox/MainSplit/OutlinePanel/OutlineVBox/NavBtnRow/PrevBeatBtn
+@onready var _next_btn: Button = $RootVBox/MainSplit/OutlinePanel/OutlineVBox/NavBtnRow/NextBeatBtn
 @onready var _empty_hint: Label = (
 	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/EmptyHintLabel
 )
@@ -102,8 +98,26 @@ var _ai_draft_buffer: String = ""
 @onready var _jump_btn: Button = (
 	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/BeatHeaderRow/JumpTableBtn
 )
+@onready var _seq_error_lbl: Label = (
+	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/SeqErrorLabel
+)
 @onready var _tags_badge: Label = (
 	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/TagsBadge
+)
+@onready var _notes_panel: PanelContainer = (
+	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/BeatNotesPanel
+)
+@onready var _notes_hdr_lbl: Label = (
+	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/BeatNotesPanel
+	/BeatNotesVBox/BeatNotesHeaderRow/BeatNotesHeaderLabel
+)
+@onready var _copy_notes_btn: Button = (
+	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/BeatNotesPanel
+	/BeatNotesVBox/BeatNotesHeaderRow/CopyNotesBtn
+)
+@onready var _notes_body_lbl: Label = (
+	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/BeatNotesPanel
+	/BeatNotesVBox/BeatNotesBodyLabel
 )
 @onready var _fmt_toolbar: HFlowContainer = (
 	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FountainToolbar
@@ -138,9 +152,7 @@ var _ai_draft_buffer: String = ""
 @onready var _status_lbl: Label = (
 	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/StatusLabel
 )
-@onready var _preview_panel: PanelContainer = (
-	$RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel
-)
+@onready var _preview_panel: PanelContainer = $RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel
 @onready var _preview_title_lbl: Label = (
 	$RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel/PreviewVBox/PreviewHeaderRow
 	/PreviewTitleLabel
@@ -182,7 +194,9 @@ func _verify_invariants() -> void:
 	assert(_exp_html_btn != null and _search_edit != null and _beat_list != null)
 	assert(_prev_btn != null and _next_btn != null and _empty_hint != null)
 	assert(_seq_edit != null and _title_edit != null and _coord_badge != null)
-	assert(_jump_btn != null and _tags_badge != null and _credit_edit != null)
+	assert(_jump_btn != null and _seq_error_lbl != null and _tags_badge != null)
+	assert(_notes_panel != null and _notes_hdr_lbl != null and _copy_notes_btn != null)
+	assert(_notes_body_lbl != null and _credit_edit != null)
 	assert(_author_edit != null and _credit_lbl != null and _author_lbl != null)
 	assert(_ai_draft_btn != null and _script_edit != null and _status_lbl != null)
 	assert(_preview_panel != null and _mode_beat_btn != null and _mode_full_btn != null)
@@ -208,6 +222,7 @@ func _connect_ui_signals() -> void:
 	_title_edit.focus_exited.connect(_commit_title_edit)
 	_title_edit.text_submitted.connect(func(_t: String) -> void: _commit_title_edit())
 	_jump_btn.pressed.connect(_on_jump_to_table_pressed)
+	_copy_notes_btn.pressed.connect(_on_copy_notes_to_script_pressed)
 	_credit_edit.focus_exited.connect(_commit_credit_bar)
 	_credit_edit.text_submitted.connect(func(_t: String) -> void: _commit_credit_bar())
 	_author_edit.focus_exited.connect(_commit_credit_bar)
@@ -263,6 +278,8 @@ func _apply_localization() -> void:
 	_author_lbl.text = Loc.t("script_author_lbl")
 	_author_edit.placeholder_text = Loc.t("script_author_ph")
 	_jump_btn.text = Loc.t("script_jump_table_btn")
+	_notes_hdr_lbl.text = Loc.t("script_beat_notes_hdr")
+	_copy_notes_btn.text = Loc.t("script_copy_notes_btn")
 	_ai_draft_btn.text = "Stop AI" if _ai_draft_active else Loc.t("script_ai_draft_btn")
 	_preview_title_lbl.text = Loc.t("script_preview_btn")
 	_mode_beat_btn.text = Loc.t("script_current_beat_btn")
@@ -388,19 +405,43 @@ func _load_beat_into_editor(beat: Dictionary) -> void:
 	var col_n: int = int(beat.get("col", 0)) + 1
 	_coord_badge.text = "Ch %d • A%d R%dC%d" % [ch_num, act_n, row_n, col_n]
 	_tags_badge.text = _build_kgb_tags_text(beat)
+	_seq_error_lbl.visible = false
 	var skey: String = _get_beat_key(beat)
-	var body: String = _get_script_text_from_dict(_get_beat_scripts_dict(), skey)
-	if body.strip_edges().is_empty():
-		body = str(beat.get("notes", ""))
-	_script_edit.text = body
+	_script_edit.text = _get_script_text_from_dict(_get_beat_scripts_dict(), skey)
+	_update_beat_notes_panel()
 	_loading_ui = false
 	_refresh_preview()
+
+## Updates the read-only beat notes reference panel and Copy-to-Script button state.
+func _update_beat_notes_panel() -> void:
+	var notes: String = str(_current_beat.get("notes", "")).strip_edges()
+	var has_notes: bool = not _current_beat.is_empty() and not notes.is_empty()
+	_notes_panel.visible = has_notes
+	_notes_body_lbl.text = notes
+	_copy_notes_btn.disabled = (not has_notes) or (not _script_edit.text.strip_edges().is_empty())
+
+## Copies the current beat's reference notes into an empty screenplay body when clicked.
+func _on_copy_notes_to_script_pressed() -> void:
+	if _current_beat.is_empty() or not _script_edit.text.strip_edges().is_empty():
+		return
+	var notes: String = str(_current_beat.get("notes", "")).strip_edges()
+	if notes.is_empty():
+		return
+	_script_edit.text = notes
+	_dirty_script = true
+	_commit_script_edit()
+	_update_beat_notes_panel()
+	_refresh_preview()
+	_set_status(Loc.t("status_notes_copied"), false)
 
 ## Toggles editor interactivity and empty-state guidance label.
 func _set_editor_enabled(has_beat: bool) -> void:
 	_empty_hint.visible = not has_beat
 	_beat_hdr_row.visible = has_beat
 	_tags_badge.visible = has_beat
+	if not has_beat:
+		_seq_error_lbl.visible = false
+		_notes_panel.visible = false
 	_fmt_toolbar.visible = has_beat
 	_script_edit.visible = has_beat
 	_prev_btn.disabled = _filtered_beats.size() <= 1
@@ -447,12 +488,29 @@ func _commit_cell_field(field_name: String, new_value: String, history_label: St
 		_refresh_current_outline_label()
 	return not saved.is_empty()
 
-## Commits `seq_code` or `custom_title` edits when changed.
+## Commits `seq_code` (with empty/duplicate guard) or `custom_title` edits when changed.
 func _commit_seq_edit() -> void:
 	if not _dirty_seq or _loading_ui or _current_beat.is_empty():
 		return
 	_dirty_seq = false
-	var clean_seq: String = _seq_edit.text.strip_edges()
+	var ch: Dictionary = _get_chapter_in_project(_project, str(_current_beat.get("chapter_id", "")))
+	var check: Dictionary = ScreenplayModelCls.validate_seq_code(
+		ch, _seq_edit.text, str(_current_beat.get("coord", ""))
+	)
+	if not bool(check.get("ok", false)):
+		var err_tmpl: String = Loc.t(str(check.get("error_key", "seq_err_empty")))
+		var bad_code: String = str(check.get("code", ""))
+		var err_msg: String = err_tmpl % bad_code if err_tmpl.contains("%s") else err_tmpl
+		_loading_ui = true
+		_seq_edit.text = str(_current_beat.get("seq_code", ""))
+		_loading_ui = false
+		_seq_error_lbl.text = err_msg
+		_seq_error_lbl.visible = true
+		_set_status(err_msg, true)
+		_refresh_preview()
+		return
+	_seq_error_lbl.visible = false
+	var clean_seq: String = str(check.get("code", ""))
 	_commit_cell_field("seq_code", clean_seq, "Edit SEQ code (%s)" % clean_seq)
 	_refresh_preview()
 func _commit_title_edit() -> void:
@@ -465,7 +523,7 @@ func _commit_title_edit() -> void:
 	)
 	_refresh_preview()
 
-## Commits unified screenplay body to both `beat_scripts[skey]` and `cell["notes"]`.
+## Commits screenplay body strictly to `beat_scripts[skey]`, leaving `cell["notes"]` unchanged.
 func _commit_script_edit() -> void:
 	if not _dirty_script or _loading_ui or _current_beat.is_empty():
 		return
@@ -476,15 +534,10 @@ func _commit_script_edit() -> void:
 	var skey: String = _get_beat_key(_current_beat)
 	var beat_scripts: Dictionary = _ensure_beat_scripts_dict()
 	var old_text: String = _get_script_text_from_dict(beat_scripts, skey)
-	var cell: Dictionary = _get_cell_in_project(_project, _current_beat)
-	var old_notes: String = str(cell.get("notes", "")) if not cell.is_empty() else ""
 	var new_text: String = _script_edit.text
-	if old_text == new_text and (cell.is_empty() or old_notes == new_text):
+	if old_text == new_text:
 		return
 	beat_scripts[skey] = new_text
-	if not cell.is_empty():
-		cell["notes"] = new_text
-	_current_beat["notes"] = new_text
 	var seq_tag: String = str(_current_beat.get("seq_code", ""))
 	var label: String = "Edit script (SEQ. %s)" % seq_tag
 	var saved: String = DataStore.save_project(pid, _project, label, SOURCE_TAB)
@@ -541,17 +594,14 @@ func _build_live_preview_project_copy() -> Dictionary:
 	var scr_var: Variant = copy_proj.get("script")
 	if scr_var is Dictionary:
 		var scr: Dictionary = scr_var
-		var bs_var: Variant = scr.get("beat_scripts")
-		if bs_var is Dictionary:
-			var bs: Dictionary = bs_var
-			bs[_get_beat_key(_current_beat)] = _script_edit.text
+		if scr.get("beat_scripts") is Dictionary:
+			(scr["beat_scripts"] as Dictionary)[_get_beat_key(_current_beat)] = _script_edit.text
 		else:
 			scr["beat_scripts"] = {_get_beat_key(_current_beat): _script_edit.text}
 	var cell: Dictionary = _get_cell_in_project(copy_proj, _current_beat)
 	if not cell.is_empty():
 		cell["seq_code"] = _seq_edit.text.strip_edges()
 		cell["custom_title"] = _title_edit.text.strip_edges()
-		cell["notes"] = _script_edit.text
 	return copy_proj
 
 ## Formats the current caret line in `_script_edit` to the requested Fountain element stage.
@@ -560,7 +610,7 @@ func _apply_line_format(stage: int) -> void:
 		return
 	var line_idx: int = _script_edit.get_caret_line()
 	var raw: String = _script_edit.get_line(line_idx)
-	var core: String = _strip_fountain_markers(raw)
+	var core: String = ScreenplayModelCls.strip_fountain_markers(raw)
 	var formatted: String = ""
 	match stage:
 		FMT_CHARACTER:
@@ -593,22 +643,6 @@ func _insert_fountain_note() -> void:
 	_script_edit.insert_text_at_caret(insert_txt)
 	_mark_dirty(3)
 
-## Strips common Fountain line prefixes/wrappers to recover raw text for format cycling.
-func _strip_fountain_markers(line: String) -> String:
-	var text: String = line.strip_edges()
-	var up: String = text.to_upper()
-	for prefix: String in ["INT./EXT. ", "INT./EXT.", "INT/EXT ", "INT. ", "EXT. ", "I/E. "]:
-		if up.begins_with(prefix):
-			text = text.substr(prefix.length()).strip_edges()
-			break
-	if text.begins_with(">") and not text.ends_with("<"):
-		text = text.substr(1).strip_edges()
-	if text.begins_with("(") and text.ends_with(")") and text.length() >= 2:
-		text = text.substr(1, text.length() - 2).strip_edges()
-	if text.to_upper().ends_with(" TO:") and text == text.to_upper():
-		text = text.substr(0, text.length() - 4).strip_edges()
-	return text
-
 ## Exports the current scoped project as `.fountain`, `.md`, or printable `.html`.
 func _export_script(fmt: String) -> void:
 	if _project.is_empty():
@@ -616,14 +650,9 @@ func _export_script(fmt: String) -> void:
 	_flush_all_dirty()
 	var stem: String = str(_project.get("title", "screenplay")).strip_edges()
 	if not _scope_chapter_id.is_empty():
-		var ch_idx: int = ProjectSchemaCls.find_chapter_index(_project, _scope_chapter_id)
-		var chapters_var: Variant = _project.get("chapters")
-		if ch_idx >= 0 and chapters_var is Array:
-			var chapters: Array = chapters_var
-			var ch_var: Variant = chapters[ch_idx]
-			if ch_var is Dictionary:
-				var ch_dict: Dictionary = ch_var
-				stem += "_" + str(ch_dict.get("title", "chapter"))
+		var ch_dict: Dictionary = _get_chapter_in_project(_project, _scope_chapter_id)
+		if not ch_dict.is_empty():
+			stem += "_" + str(ch_dict.get("title", "chapter"))
 	var content: String = ""
 	var ext: String = fmt
 	if fmt == "fountain":
@@ -674,9 +703,14 @@ func _mark_dirty(field_idx: int) -> void:
 	if _loading_ui:
 		return
 	match field_idx:
-		0: _dirty_seq = true
-		1: _dirty_title = true
-		3: _dirty_script = true
+		0:
+			_dirty_seq = true
+			_seq_error_lbl.visible = false
+		1:
+			_dirty_title = true
+		3:
+			_dirty_script = true
+			_update_beat_notes_panel()
 	_refresh_preview()
 func _get_beat_key(beat: Dictionary) -> String:
 	return ProjectSchemaCls.make_script_key(
@@ -685,12 +719,10 @@ func _get_beat_key(beat: Dictionary) -> String:
 
 ## Returns a reference to `_project["script"]["beat_scripts"]` (creating containers if missing).
 func _ensure_beat_scripts_dict() -> Dictionary:
-	var scr_var: Variant = _project.get("script")
-	if not (scr_var is Dictionary):
+	if not (_project.get("script") is Dictionary):
 		_project["script"] = ProjectSchemaCls.make_default_script(str(_project.get("title", "")))
 	var scr: Dictionary = _project["script"]
-	var bs_var: Variant = scr.get("beat_scripts")
-	if not (bs_var is Dictionary):
+	if not (scr.get("beat_scripts") is Dictionary):
 		scr["beat_scripts"] = {}
 	return scr["beat_scripts"]
 
@@ -698,43 +730,26 @@ func _ensure_beat_scripts_dict() -> Dictionary:
 func _get_beat_scripts_dict(proj: Dictionary = {}) -> Dictionary:
 	var target: Dictionary = _project if proj.is_empty() else proj
 	var scr_var: Variant = target.get("script")
-	if scr_var is Dictionary:
-		var scr: Dictionary = scr_var
-		var bs_var: Variant = scr.get("beat_scripts")
-		if bs_var is Dictionary:
-			return bs_var
+	if scr_var is Dictionary and (scr_var as Dictionary).get("beat_scripts") is Dictionary:
+		return (scr_var as Dictionary)["beat_scripts"]
 	return {}
 func _get_script_text_from_dict(beat_scripts: Dictionary, key: String) -> String:
-	var val: Variant = beat_scripts.get(key)
-	if val is Dictionary:
-		var d: Dictionary = val
-		return str(d.get("fountain", d.get("text", "")))
-	return str(val) if val != null else ""
+	return ScreenplayModelCls.get_beat_script_raw(beat_scripts, key)
 func _get_cell_in_project(proj: Dictionary, beat: Dictionary) -> Dictionary:
-	var ch_idx: int = ProjectSchemaCls.find_chapter_index(proj, str(beat.get("chapter_id", "")))
+	return ScreenplayModelCls.get_cell_in_project(
+		proj, str(beat.get("chapter_id", "")), str(beat.get("coord", ""))
+	)
+func _get_chapter_in_project(proj: Dictionary, chapter_id: String) -> Dictionary:
+	var ch_idx: int = ProjectSchemaCls.find_chapter_index(proj, chapter_id)
 	var chapters_var: Variant = proj.get("chapters")
 	if ch_idx < 0 or not (chapters_var is Array):
 		return {}
-	var chapters: Array = chapters_var
-	var ch_var: Variant = chapters[ch_idx]
-	if not (ch_var is Dictionary):
-		return {}
-	var ch: Dictionary = ch_var
-	var mat_var: Variant = ch.get("matrix")
-	if not (mat_var is Dictionary):
-		return {}
-	var mat: Dictionary = mat_var
-	var cells_var: Variant = mat.get("cells")
-	if not (cells_var is Dictionary):
-		return {}
-	var cells: Dictionary = cells_var
-	var cell_var: Variant = cells.get(str(beat.get("coord", "")))
-	return cell_var if cell_var is Dictionary else {}
+	var ch_var: Variant = (chapters_var as Array)[ch_idx]
+	return ch_var if ch_var is Dictionary else {}
 func _to_int_array(value: Variant) -> Array[int]:
 	var out: Array[int] = []
 	if value is Array:
-		var arr: Array = value
-		for item: Variant in arr:
+		for item: Variant in (value as Array):
 			out.append(int(item))
 	return out
 
@@ -752,17 +767,15 @@ func _get_title_page_dict(create_if_missing: bool) -> Dictionary:
 			return {}
 		_project["script"] = ProjectSchemaCls.make_default_script(str(_project.get("title", "")))
 	var scr: Dictionary = _project["script"]
-	var tp_var: Variant = scr.get("title_page")
-	if tp_var is Dictionary:
-		return tp_var
+	if scr.get("title_page") is Dictionary:
+		return scr["title_page"]
 	if not create_if_missing:
 		return {}
-	var fresh: Dictionary = {
+	scr["title_page"] = {
 		"title": str(_project.get("title", "")),
 		"credit": "Written by", "author": "", "draft_date": ""
 	}
-	scr["title_page"] = fresh
-	return fresh
+	return scr["title_page"]
 
 ## Opens the title page editor dialog populated with current project metadata.
 func _on_title_page_pressed() -> void:
@@ -817,35 +830,35 @@ func _commit_credit_bar() -> void:
 		_set_status("Saved: Edit author credit", false)
 		_refresh_preview()
 
-## Opens the SEQ renumber confirmation dialog.
+## Opens the SEQ renumber confirmation dialog with scope-appropriate text.
 func _on_renumber_pressed() -> void:
 	if _project.is_empty():
 		return
+	_renumber_dialog.dialog_text = Loc.t(
+		"script_confirm_renumber_all" if _scope_chapter_id.is_empty() else "script_confirm_renumber"
+	)
 	_renumber_dialog.popup_centered()
 
-## Renumbers SEQ codes cleanly for the scoped (or current beat's) chapter.
+## Renumbers SEQ codes across all chapters when All Chapters is selected, or the scoped chapter.
 func _on_renumber_confirmed() -> void:
 	var pid: String = DataStore.active_project_id
 	if pid.is_empty() or _project.is_empty():
 		return
 	_flush_all_dirty()
-	var target_ch_id: String = _scope_chapter_id
-	if target_ch_id.is_empty() and not _current_beat.is_empty():
-		target_ch_id = str(_current_beat.get("chapter_id", ""))
-	if target_ch_id.is_empty():
-		target_ch_id = str(_project.get("active_chapter_id", ""))
-	var ch_idx: int = ProjectSchemaCls.find_chapter_index(_project, target_ch_id)
-	var chapters_var: Variant = _project.get("chapters")
-	if ch_idx < 0 or not (chapters_var is Array):
+	if _scope_chapter_id.is_empty():
+		if ScreenplayModelCls.renumber_all_chapters_seqs(_project) <= 0:
+			return
+		DataStore.save_project(pid, _project, "Renumber all chapters SEQ", SOURCE_TAB)
+		_rebuild_beat_list(true)
+		_set_status(Loc.t("script_renumbered_all_status"), false)
 		return
-	var chapters: Array = chapters_var
-	var ch_var: Variant = chapters[ch_idx]
-	if not (ch_var is Dictionary):
+	var ch: Dictionary = _get_chapter_in_project(_project, _scope_chapter_id)
+	if ch.is_empty():
 		return
-	ScreenplayModelCls.renumber_chapter_seqs(ch_var)
+	ScreenplayModelCls.renumber_chapter_seqs(ch)
 	DataStore.save_project(pid, _project, "Renumber chapter SEQ", SOURCE_TAB)
 	_rebuild_beat_list(true)
-	_set_status("Renumbered chapter SEQ codes", false)
+	_set_status(Loc.t("script_renumbered_chapter_status"), false)
 
 ## Shows/hides preview pane, filters navigator, or selects a beat.
 func _on_preview_toggled(toggled_on: bool) -> void:
@@ -966,12 +979,8 @@ func _on_generation_finished(_full_response: String) -> void:
 	)
 	var beat_scripts: Dictionary = _ensure_beat_scripts_dict()
 	beat_scripts[_ai_draft_key] = combined
-	var draft_cell: Dictionary = _get_cell_in_project(_project, _ai_draft_beat)
-	if not draft_cell.is_empty():
-		draft_cell["notes"] = combined
-	if _get_beat_key(_current_beat) == _ai_draft_key:
-		_current_beat["notes"] = combined
 	_dirty_script = false
+	_update_beat_notes_panel()
 	var pid: String = DataStore.active_project_id
 	if not pid.is_empty():
 		var label: String = "AI draft (SEQ. %s)" % _ai_draft_seq

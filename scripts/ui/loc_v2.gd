@@ -193,5 +193,41 @@ const STRINGS_V2: Dictionary = {
 	"propp_insert_base_fmt": {
 		"en": "Insert Base %s",
 		"ru": "Вставить базовый %s"
+	},
+	"script_beat_notes_hdr": {
+		"en": "Beat Notes (Reference)",
+		"ru": "Заметки бита (справка)"
+	},
+	"script_copy_notes_btn": {
+		"en": "Copy Notes to Script",
+		"ru": "Копировать заметки в сценарий"
+	},
+	"status_notes_copied": {
+		"en": "Copied beat notes into script.",
+		"ru": "Заметки бита скопированы в сценарий."
+	},
+	"seq_err_empty": {
+		"en": "SEQ code cannot be empty.",
+		"ru": "Код SEQ не может быть пустым."
+	},
+	"seq_err_duplicate": {
+		"en": "SEQ code '%s' already exists in this chapter.",
+		"ru": "Код SEQ «%s» уже используется в этой главе."
+	},
+	"script_confirm_renumber_all": {
+		"en": "Renumber all SEQ codes across every chapter sequentially (Ch 1: 0100..., Ch 2: 0200...)?",
+		"ru": "Перенумеровать все коды SEQ во всех главах подряд (Гл. 1: 0100..., Гл. 2: 0200...)?"
+	},
+	"script_renumbered_chapter_status": {
+		"en": "Renumbered chapter SEQ codes.",
+		"ru": "Коды SEQ в главе перенумерованы."
+	},
+	"script_renumbered_all_status": {
+		"en": "Renumbered SEQ codes across all chapters.",
+		"ru": "Коды SEQ перенумерованы во всех главах."
+	},
+	"status_seq_synced": {
+		"en": "Chapters reordered and SEQ prefixes synced.",
+		"ru": "Главы переставлены, префиксы SEQ синхронизированы."
 	}
 }

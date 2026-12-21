@@ -511,7 +511,9 @@ func _on_chapter_selected(index: int) -> void:
 func _on_move_chapter(delta: int) -> void:
 	if BeatSlotDialogCls.move_chapter_in_project(_project, delta):
 		_refresh_chapter_bar()
+		_rebuild_matrix_ui()
 		_save_active_project(false, "Reorder chapters")
+		_status_label.text = Loc.t("status_seq_synced")
 
 ## Deletes active chapter immediately if empty, or asks confirmation if it has beats.
 func _on_delete_chapter_pressed() -> void:
@@ -587,15 +589,17 @@ func _on_clear_bank_pressed() -> void:
 	_rebuild_bank_ui()
 	_save_active_project(false, "Clear bank")
 
-## Opens a cell dialog, saves cell + unified beat script text, or clears a cell.
+## Opens a cell dialog, saves cell metadata/notes without overwriting scripts, or clears a cell.
 func _on_cell_edit_requested(coord_key: String) -> void:
+	var ch: Dictionary = _get_active_chapter()
 	var c_var: Variant = _get_active_cells().get(coord_key)
 	var cell: Dictionary = c_var if c_var is Dictionary else {}
 	var seq: String = str(cell.get("seq_code", "")).strip_edges()
 	if seq.is_empty():
-		seq = ScreenplayModelCls.allocate_seq_code_for_coord(_get_active_chapter(), coord_key)
-	_slot_dialog.call(&"open_for_cell", coord_key, cell, seq)
+		seq = ScreenplayModelCls.allocate_seq_code_for_coord(ch, coord_key)
+	_slot_dialog.call(&"open_for_cell", coord_key, cell, seq, ch)
 func _on_slot_dialog_saved(coord_key: String, cell_data: Dictionary) -> void:
+	var ch: Dictionary = _get_active_chapter()
 	var cells: Dictionary = _get_active_cells()
 	var label: String = "Delete beat %s" % _fmt_coord(coord_key)
 	if not BeatMatrixCellCls.is_cell_filled_dict(cell_data):
@@ -605,17 +609,14 @@ func _on_slot_dialog_saved(coord_key: String, cell_data: Dictionary) -> void:
 			cell_data["beat_uid"] = ProjectSchemaCls.next_beat_uid(_project)
 		var seq: String = str(cell_data.get("seq_code", "")).strip_edges()
 		if seq.is_empty():
-			seq = ScreenplayModelCls.allocate_seq_code_for_coord(_get_active_chapter(), coord_key)
+			seq = ScreenplayModelCls.allocate_seq_code_for_coord(ch, coord_key)
 			cell_data["seq_code"] = seq
+		var check: Dictionary = ScreenplayModelCls.validate_seq_code(ch, seq, coord_key)
+		if not bool(check.get("ok", false)):
+			var err_tmpl: String = Loc.t(str(check.get("error_key", "seq_err_duplicate")))
+			_status_label.text = err_tmpl % seq if err_tmpl.contains("%s") else err_tmpl
+			return
 		cells[coord_key] = cell_data
-		var beat_uid: String = str(cell_data.get("beat_uid", "")).strip_edges()
-		var ch_id: String = str(_get_active_chapter().get("id", ""))
-		if not ch_id.is_empty() and not beat_uid.is_empty():
-			var scr: Dictionary = _ensure_dict(
-				_project, "script", ProjectSchemaCls.make_default_script(str(_project.get("title", "")))
-			)
-			var bs: Dictionary = _ensure_dict(scr, "beat_scripts", {})
-			bs[ProjectSchemaCls.make_script_key(ch_id, beat_uid)] = str(cell_data.get("notes", ""))
 		label = "Edit beat SEQ. %s" % seq
 	_rebuild_matrix_ui()
 	_save_active_project(false, label)
@@ -638,9 +639,10 @@ func _on_bank_card_dropped_on_cell(uid: String, target_coord: String) -> void:
 		_rebuild_bank_ui()
 		_save_active_project(false, "Place beat %s" % _fmt_coord(target_coord))
 
-## Moves or swaps two cells inside the active chapter matrix preserving `beat_uid` & `seq_code`.
+## Moves or swaps two cells inside the active chapter matrix keeping `beat_uid` & SEQ order.
 func _on_cell_moved_or_swapped(from_coord: String, to_coord: String) -> void:
-	if BeatSlotDialogCls.swap_or_move_cells(_get_active_cells(), from_coord, to_coord):
+	var ch: Dictionary = _get_active_chapter()
+	if BeatSlotDialogCls.swap_or_move_cells(_get_active_cells(), from_coord, to_coord, ch):
 		_rebuild_matrix_ui()
 		_save_active_project(
 			false, "Move beat %s -> %s" % [_fmt_coord(from_coord), _fmt_coord(to_coord)]
@@ -722,7 +724,9 @@ func _on_matrix_cell_returned_to_bank(from_coord: String) -> void:
 	var cell: Dictionary = cell_var
 	cells.erase(from_coord)
 	_get_active_bank().append({
-		"uid": _next_bank_uid(), "custom_title": str(cell.get("custom_title", "")).strip_edges(),
+		"uid": _next_bank_uid(), "beat_uid": str(cell.get("beat_uid", "")).strip_edges(),
+		"seq_code": str(cell.get("seq_code", "")).strip_edges(),
+		"custom_title": str(cell.get("custom_title", "")).strip_edges(),
 		"beat_ids": BeatMatrixCellCls.extract_beat_ids(cell),
 		"notes": str(cell.get("notes", "")), "locked": bool(cell.get("locked", false))
 	})

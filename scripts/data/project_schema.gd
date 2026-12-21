@@ -159,7 +159,6 @@ static func normalize_project(raw: Dictionary) -> Dictionary:
 	for ch_var: Variant in chapters:
 		if ch_var is Dictionary:
 			ScreenplayModelCls.ensure_chapter_seq_codes(ch_var, out)
-	_unify_beat_notes_and_scripts(out)
 	return out
 
 
@@ -474,78 +473,6 @@ static func _append_chapter_gdd_lines(
 		lines.append("")
 		lines.append("### %s" % ("Сюжет" if is_ru else "Story Treatment"))
 		lines.append(story_text)
-
-
-## Idempotently merges each filled beat's `notes` and `script.beat_scripts[key]`.
-static func _unify_beat_notes_and_scripts(project: Dictionary) -> void:
-	var chapters_var: Variant = project.get("chapters")
-	if not (chapters_var is Array):
-		return
-	var scr_var: Variant = project.get("script")
-	if not (scr_var is Dictionary):
-		project["script"] = make_default_script(str(project.get("title", "")))
-	var scr: Dictionary = project["script"]
-	var bs_var: Variant = scr.get("beat_scripts")
-	if not (bs_var is Dictionary):
-		scr["beat_scripts"] = {}
-	var beat_scripts: Dictionary = scr["beat_scripts"]
-	var chapters: Array = chapters_var
-	for ch_var: Variant in chapters:
-		if not (ch_var is Dictionary):
-			continue
-		_unify_chapter_beats(ch_var, beat_scripts)
-
-
-## Unifies notes and screenplay text for all filled cells within one chapter.
-static func _unify_chapter_beats(ch: Dictionary, beat_scripts: Dictionary) -> void:
-	var ch_id: String = str(ch.get("id", ""))
-	var mat_var: Variant = ch.get("matrix")
-	if not (mat_var is Dictionary):
-		return
-	var mat: Dictionary = mat_var
-	var cells_var: Variant = mat.get("cells")
-	if not (cells_var is Dictionary):
-		return
-	var cells: Dictionary = cells_var
-	for coord: String in ScreenplayModelCls.get_sorted_filled_coords(ch):
-		var c_var: Variant = cells.get(coord)
-		if not (c_var is Dictionary):
-			continue
-		var cell: Dictionary = c_var
-		var beat_uid: String = str(cell.get("beat_uid", "")).strip_edges()
-		if beat_uid.is_empty():
-			continue
-		var skey: String = make_script_key(ch_id, beat_uid)
-		var notes_raw: String = str(cell.get("notes", ""))
-		var notes_trim: String = notes_raw.strip_edges()
-		var body_raw: String = _extract_script_raw(beat_scripts, skey)
-		var body_trim: String = body_raw.strip_edges()
-		if notes_trim.is_empty() and body_trim.is_empty():
-			continue
-		if notes_trim.is_empty():
-			cell["notes"] = body_raw
-		elif body_trim.is_empty():
-			beat_scripts[skey] = notes_raw
-		elif notes_trim != body_trim:
-			if body_trim.contains(notes_trim):
-				cell["notes"] = body_raw
-			elif notes_trim.contains(body_trim):
-				beat_scripts[skey] = notes_raw
-			else:
-				var merged: String = notes_trim + "\n\n" + body_trim
-				cell["notes"] = merged
-				beat_scripts[skey] = merged
-
-
-## Returns raw script text string for `key` (supports String or Dict entries).
-static func _extract_script_raw(beat_scripts: Dictionary, key: String) -> String:
-	var entry_var: Variant = beat_scripts.get(key)
-	if entry_var is Dictionary:
-		var entry: Dictionary = entry_var
-		return str(entry.get("fountain", entry.get("text", "")))
-	if entry_var != null:
-		return str(entry_var)
-	return ""
 
 
 ## Formats beat titles for a single GDD matrix line.

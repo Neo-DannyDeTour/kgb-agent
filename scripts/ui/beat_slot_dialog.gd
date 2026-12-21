@@ -14,6 +14,12 @@ const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 ## Coordinate key currently open for editing (`a{act}_r{row}_c{col}`).
 var _coord_key: String = ""
 
+## Active chapter reference used for per-chapter SEQ uniqueness validation.
+var _chapter_ref: Dictionary = {}
+
+## Prior sequence code restored if a duplicate or empty edit is rejected.
+var _prior_seq: String = ""
+
 ## Preserved unique beat identifier linking this slot to screenplay text.
 var _preserved_uid: String = ""
 
@@ -32,9 +38,10 @@ var _catalog_expanded: bool = false
 ## Header label showing human-readable coordinate (`A1 R1C1`).
 var _coord_label: Label = null
 
-## Editable sequence code field (`SEQ.`).
+## Editable sequence code field (`SEQ.`) and inline validation error label.
 var _seq_label: Label = null
 var _seq_edit: LineEdit = null
+var _seq_error_label: Label = null
 
 ## Flow container displaying selected KGB beat chips with red remove buttons.
 var _chips_flow: HFlowContainer = null
@@ -66,8 +73,14 @@ func _ready() -> void:
 	confirmed.connect(_on_confirmed)
 
 ## Opens the dialog populated with `cell_data` and `suggested_seq` for `coord_key`.
-func open_for_cell(coord_key: String, cell_data: Dictionary, suggested_seq: String) -> void:
+func open_for_cell(
+	coord_key: String,
+	cell_data: Dictionary,
+	suggested_seq: String,
+	chapter: Dictionary = {}
+) -> void:
 	_coord_key = coord_key
+	_chapter_ref = chapter
 	_preserved_uid = str(cell_data.get("beat_uid", "")).strip_edges()
 	_preserved_locked = bool(cell_data.get("locked", false))
 	_selected_ids = BeatMatrixCellCls.extract_beat_ids(cell_data)
@@ -78,7 +91,8 @@ func open_for_cell(coord_key: String, cell_data: Dictionary, suggested_seq: Stri
 		"A%d R%dC%d" % [pos.x + 1, pos.y + 1, pos.z + 1] if pos.x >= 0 else coord_key
 	)
 	var existing_seq: String = str(cell_data.get("seq_code", "")).strip_edges()
-	_seq_edit.text = existing_seq if not existing_seq.is_empty() else suggested_seq
+	_prior_seq = existing_seq if not existing_seq.is_empty() else suggested_seq
+	_seq_edit.text = _prior_seq
 	_custom_title_edit.text = str(cell_data.get("custom_title", ""))
 	_notes_edit.text = str(cell_data.get("notes", ""))
 	_beat_input.text = ""
@@ -86,6 +100,7 @@ func open_for_cell(coord_key: String, cell_data: Dictionary, suggested_seq: Stri
 	_apply_localization()
 	_rebuild_chips()
 	_update_picker_list("")
+	_validate_seq_input()
 	popup_centered(size)
 	_beat_input.grab_focus()
 
@@ -218,7 +233,7 @@ static func add_chapter_to_project(project: Dictionary, title: String, mat: Dict
 	return new_id
 
 
-## Moves the active chapter by `delta` (`-1` or `+1`) and renumbers chapters.
+## Moves the active chapter by `delta` (`-1` or `+1`), renumbers chapters, and syncs SEQ prefixes.
 static func move_chapter_in_project(project: Dictionary, delta: int) -> bool:
 	var ch_var: Variant = project.get("chapters")
 	if not (ch_var is Array):
@@ -230,10 +245,19 @@ static func move_chapter_in_project(project: Dictionary, delta: int) -> bool:
 	var target: int = idx + delta
 	if idx < 0 or target < 0 or target >= chapters.size():
 		return false
-	var tmp: Variant = chapters[idx]
-	chapters[idx] = chapters[target]
-	chapters[target] = tmp
+	var ch_a_var: Variant = chapters[idx]
+	var ch_b_var: Variant = chapters[target]
+	var old_a: int = maxi(1, int((ch_a_var as Dictionary).get("chapter_num", idx + 1))) \
+		if ch_a_var is Dictionary else idx + 1
+	var old_b: int = maxi(1, int((ch_b_var as Dictionary).get("chapter_num", target + 1))) \
+		if ch_b_var is Dictionary else target + 1
+	chapters[idx] = ch_b_var
+	chapters[target] = ch_a_var
 	_renumber_chapters(chapters)
+	if ch_a_var is Dictionary:
+		ScreenplayModelCls.sync_chapter_seq_prefixes(ch_a_var, old_a)
+	if ch_b_var is Dictionary:
+		ScreenplayModelCls.sync_chapter_seq_prefixes(ch_b_var, old_b)
 	return true
 
 
@@ -477,6 +501,8 @@ static func place_bank_card_on_cell(
 		if BeatMatrixCellCls.is_cell_filled_dict(old_d):
 			bank.insert(card_idx, {
 				"uid": displaced_uid,
+				"beat_uid": str(old_d.get("beat_uid", "")).strip_edges(),
+				"seq_code": str(old_d.get("seq_code", "")).strip_edges(),
 				"custom_title": str(old_d.get("custom_title", "")).strip_edges(),
 				"beat_ids": BeatMatrixCellCls.extract_beat_ids(old_d),
 				"notes": str(old_d.get("notes", "")), "locked": bool(old_d.get("locked", false))
@@ -496,17 +522,34 @@ static func place_bank_card_on_cell(
 	return true
 
 
-## Moves or swaps two cells inside `cells` while preserving `beat_uid` and `seq_code`.
-static func swap_or_move_cells(cells: Dictionary, from_coord: String, to_coord: String) -> bool:
+## Moves or swaps two cells inside `cells`, keeping `beat_uid` attached and SEQ codes in order.
+static func swap_or_move_cells(
+	cells: Dictionary,
+	from_coord: String,
+	to_coord: String,
+	chapter: Dictionary = {}
+) -> bool:
 	if not cells.has(from_coord):
 		return false
 	var from_data: Variant = cells.get(from_coord)
 	if cells.has(to_coord):
-		cells[from_coord] = cells.get(to_coord)
+		var to_data: Variant = cells.get(to_coord)
+		if from_data is Dictionary and to_data is Dictionary:
+			var from_dict: Dictionary = from_data
+			var to_dict: Dictionary = to_data
+			var tmp_seq: String = str(from_dict.get("seq_code", ""))
+			from_dict["seq_code"] = str(to_dict.get("seq_code", ""))
+			to_dict["seq_code"] = tmp_seq
+		cells[from_coord] = to_data
 		cells[to_coord] = from_data
 	else:
 		cells[to_coord] = from_data
 		cells.erase(from_coord)
+		if not chapter.is_empty() and from_data is Dictionary:
+			var moved_dict: Dictionary = from_data
+			moved_dict["seq_code"] = ScreenplayModelCls.allocate_seq_code_for_coord(
+				chapter, to_coord
+			)
 	return true
 
 
@@ -591,7 +634,15 @@ func _build_ui() -> void:
 	_seq_edit = LineEdit.new()
 	_seq_edit.custom_minimum_size = Vector2(96, 0)
 	_seq_edit.placeholder_text = "0100"
+	_seq_edit.text_changed.connect(_on_seq_text_changed)
 	hdr_row.add_child(_seq_edit)
+
+	_seq_error_label = Label.new()
+	_seq_error_label.add_theme_color_override(&"font_color", ThemeBuilder.STATUS_ERR)
+	_seq_error_label.add_theme_font_size_override(&"font_size", 12)
+	_seq_error_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_seq_error_label.visible = false
+	root.add_child(_seq_error_label)
 
 	_chips_flow = HFlowContainer.new()
 	_chips_flow.add_theme_constant_override(&"h_separation", 6)
@@ -625,6 +676,7 @@ func _build_ui() -> void:
 
 	_custom_title_edit = LineEdit.new()
 	_custom_title_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_custom_title_edit.text_changed.connect(_on_seq_text_changed)
 	root.add_child(_custom_title_edit)
 
 	_notes_label = Label.new()
@@ -634,6 +686,7 @@ func _build_ui() -> void:
 	_notes_edit.custom_minimum_size = Vector2(0, 140)
 	_notes_edit.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_notes_edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	_notes_edit.text_changed.connect(_validate_seq_input)
 	root.add_child(_notes_edit)
 
 ## Updates localized labels, placeholders, and button text from [Loc].
@@ -739,6 +792,7 @@ func _add_beat_id(beat_id: int) -> void:
 	if beat_id >= 1 and beat_id <= 55 and not _selected_ids.has(beat_id):
 		_selected_ids.append(beat_id)
 		_rebuild_chips()
+		_validate_seq_input()
 
 ## Filters the live beat picker whenever the unified input changes.
 func _on_beat_input_changed(new_text: String) -> void:
@@ -784,10 +838,51 @@ func _on_beat_list_activated(index: int) -> void:
 func _on_remove_chip_pressed(beat_id: int) -> void:
 	_selected_ids.erase(beat_id)
 	_rebuild_chips()
+	_validate_seq_input()
+
+## Re-validates SEQ code live when the user edits SEQ or title fields.
+func _on_seq_text_changed(_new_text: String) -> void:
+	_validate_seq_input()
+
+## Returns true when the dialog form currently represents a non-empty beat cell.
+func _is_form_filled() -> bool:
+	return (
+		not _selected_ids.is_empty()
+		or not _custom_title_edit.text.strip_edges().is_empty()
+		or not _notes_edit.text.strip_edges().is_empty()
+	)
+
+## Validates `_seq_edit` against `_chapter_ref`, updating inline error label and OK button state.
+func _validate_seq_input() -> bool:
+	var ok_btn: Button = get_ok_button()
+	if not _is_form_filled() or _chapter_ref.is_empty():
+		_seq_error_label.visible = false
+		if ok_btn != null:
+			ok_btn.disabled = false
+		return true
+	var check: Dictionary = ScreenplayModelCls.validate_seq_code(
+		_chapter_ref, _seq_edit.text, _coord_key
+	)
+	if bool(check.get("ok", false)):
+		_seq_error_label.visible = false
+		if ok_btn != null:
+			ok_btn.disabled = false
+		return true
+	var err_key: String = str(check.get("error_key", "seq_err_empty"))
+	var tmpl: String = Loc.t(err_key)
+	var code: String = str(check.get("code", ""))
+	_seq_error_label.text = tmpl % code if tmpl.contains("%s") else tmpl
+	_seq_error_label.visible = true
+	if ok_btn != null:
+		ok_btn.disabled = true
+	return false
 
 ## Emits `slot_saved` with preserved `beat_uid` and `locked` metadata.
 func _on_confirmed() -> void:
 	if _coord_key.is_empty():
+		return
+	if _is_form_filled() and not _validate_seq_input():
+		_seq_edit.text = _prior_seq
 		return
 	var custom_title: String = _custom_title_edit.text.strip_edges()
 	var notes: String = _notes_edit.text.strip_edges()
