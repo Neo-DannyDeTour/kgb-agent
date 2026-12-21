@@ -11,6 +11,9 @@ signal clip_attached(beat_id: int, saved_path: String)
 ## Available playback speed multipliers (`0.5x` through `5.0x`).
 const SPEED_PRESETS: Array[float] = [0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 5.0]
 
+## Preloaded [UIFeedback] helper for viewport-clamped popup dialogs.
+const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
+
 ## Enables drag-drop or file-picker attachment of custom clips onto the player.
 @export var allow_custom_drop: bool = true
 
@@ -452,7 +455,7 @@ func _on_language_changed(_lang_code: String) -> void:
 ## Opens file picker dialog for custom clip attachment.
 func _on_attach_pressed() -> void:
 	if allow_custom_drop and not _is_converting:
-		_file_dialog.popup_centered_ratio(0.65)
+		UIFeedbackCls.popup_clamped(_file_dialog, Vector2i(720, 480))
 
 
 ## Opens source URL in external browser.

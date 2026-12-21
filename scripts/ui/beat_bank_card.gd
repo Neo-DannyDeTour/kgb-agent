@@ -142,7 +142,7 @@ func _ensure_ui_built() -> void:
 
 	_lock_btn = Button.new()
 	_lock_btn.toggle_mode = true
-	_lock_btn.add_theme_font_size_override(&"font_size", 11)
+	_lock_btn.add_theme_font_size_override(&"font_size", 12)
 	_lock_btn.toggled.connect(func(pressed: bool) -> void:
 		lock_toggled.emit(card_uid, pressed)
 	)
@@ -154,7 +154,7 @@ func _ensure_ui_built() -> void:
 	top_row.add_child(spacer)
 
 	_lib_btn = Button.new()
-	_lib_btn.add_theme_font_size_override(&"font_size", 11)
+	_lib_btn.add_theme_font_size_override(&"font_size", 12)
 	_lib_btn.pressed.connect(func() -> void:
 		if primary_beat_id > 0:
 			inspect_requested.emit(primary_beat_id)
@@ -163,7 +163,7 @@ func _ensure_ui_built() -> void:
 
 	_remove_btn = Button.new()
 	_remove_btn.text = "✕"
-	_remove_btn.add_theme_font_size_override(&"font_size", 11)
+	_remove_btn.add_theme_font_size_override(&"font_size", 12)
 	_remove_btn.pressed.connect(func() -> void: remove_requested.emit(card_uid))
 	top_row.add_child(_remove_btn)
 
@@ -176,7 +176,7 @@ func _ensure_ui_built() -> void:
 	_notes_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_notes_label.max_lines_visible = 2
 	_notes_label.add_theme_color_override(&"font_color", ThemeBuilder.TEXT_MUTED)
-	_notes_label.add_theme_font_size_override(&"font_size", 11)
+	_notes_label.add_theme_font_size_override(&"font_size", 12)
 	vbox.add_child(_notes_label)
 
 

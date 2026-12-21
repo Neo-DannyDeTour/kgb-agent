@@ -16,6 +16,19 @@ const TAB_SETTINGS: int = 8
 ## Preloaded application icon texture applied at runtime outside headless mode.
 const APP_ICON: Texture2D = preload("res://icon.png")
 
+## Combined content_scale_factor bounds preventing unusable extremes on misconfigured displays.
+const MIN_CONTENT_SCALE: float = 0.75
+const MAX_CONTENT_SCALE: float = 3.0
+
+## Keyboard zoom step size for Ctrl+= and Ctrl+-.
+const UI_SCALE_STEP: float = 0.10
+
+## Baseline minimum logical window size before clamping against usable screen bounds.
+const BASE_MIN_WINDOW_SIZE: Vector2i = Vector2i(1200, 740)
+
+## Maximum fraction of usable screen dimensions allowed for window min_size.
+const MAX_MIN_SIZE_SCREEN_RATIO: float = 0.90
+
 ## Schema helper preload for resolving active chapter titles in the header badge.
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 
@@ -70,9 +83,7 @@ func _ready() -> void:
 	_verify_invariants()
 
 	if DisplayServer.get_name() != "headless":
-		var win: Window = get_window()
-		if win != null:
-			win.min_size = Vector2i(1200, 740)
+		_apply_window_scale_and_bounds(true)
 		var icon_img: Image = APP_ICON.get_image()
 		if icon_img != null and not icon_img.is_empty():
 			DisplayServer.set_icon(icon_img)
@@ -96,6 +107,8 @@ func _exit_tree() -> void:
 		Events.provider_changed.disconnect(_on_provider_changed)
 	if Events.language_changed.is_connected(_on_language_changed):
 		Events.language_changed.disconnect(_on_language_changed)
+	if Events.ui_scale_changed.is_connected(_on_ui_scale_changed):
+		Events.ui_scale_changed.disconnect(_on_ui_scale_changed)
 	if Events.generation_started.is_connected(_on_generation_started):
 		Events.generation_started.disconnect(_on_generation_started)
 	if Events.generation_finished.is_connected(_on_generation_finished):
@@ -126,12 +139,15 @@ func _exit_tree() -> void:
 		Events.project_structure_changed.disconnect(_on_project_context_changed)
 
 
-## Handles global Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z undo/redo shortcuts outside text inputs.
+## Handles global Ctrl+=/Ctrl+-/Ctrl+0 zoom and Ctrl+Z/Ctrl+Y undo/redo shortcuts.
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not (event is InputEventKey):
 		return
 	var key_event: InputEventKey = event
 	if not key_event.pressed or key_event.echo or not key_event.ctrl_pressed:
+		return
+	if _handle_zoom_shortcut(key_event):
+		get_viewport().set_input_as_handled()
 		return
 	var focus_owner: Control = get_viewport().gui_get_focus_owner()
 	if focus_owner is LineEdit or focus_owner is TextEdit or focus_owner is CodeEdit:
@@ -144,6 +160,27 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	elif key_event.keycode == KEY_Y or (key_event.keycode == KEY_Z and key_event.shift_pressed):
 		DataStore.redo_project()
 		get_viewport().set_input_as_handled()
+
+
+## Computes clamped effective content_scale_factor from OS scale, DPI fallback, and user scale.
+static func compute_effective_scale(
+	screen_scale: float,
+	screen_dpi: int,
+	user_scale: float
+) -> float:
+	var os_scale: float = screen_scale
+	if is_equal_approx(os_scale, 1.0) or os_scale <= 0.0:
+		os_scale = float(screen_dpi) / 96.0 if screen_dpi > 0 else 1.0
+	return clampf(os_scale * user_scale, MIN_CONTENT_SCALE, MAX_CONTENT_SCALE)
+
+
+## Computes responsive window min_size clamped to 90% of `usable_size`.
+static func compute_responsive_min_size(usable_size: Vector2i) -> Vector2i:
+	if usable_size.x <= 0 or usable_size.y <= 0:
+		return BASE_MIN_WINDOW_SIZE
+	var max_w: int = int(floorf(float(usable_size.x) * MAX_MIN_SIZE_SCREEN_RATIO))
+	var max_h: int = int(floorf(float(usable_size.y) * MAX_MIN_SIZE_SCREEN_RATIO))
+	return Vector2i(mini(BASE_MIN_WINDOW_SIZE.x, max_w), mini(BASE_MIN_WINDOW_SIZE.y, max_h))
 
 
 ## Switches the active workspace tab and updates navigation button states.
@@ -224,6 +261,7 @@ func _connect_signals() -> void:
 	Events.ollama_status_changed.connect(_on_ollama_status_changed)
 	Events.provider_changed.connect(_on_provider_changed)
 	Events.language_changed.connect(_on_language_changed)
+	Events.ui_scale_changed.connect(_on_ui_scale_changed)
 	Events.generation_started.connect(_on_generation_started)
 	Events.generation_finished.connect(_on_generation_finished)
 	Events.generation_error.connect(_on_generation_error)
@@ -331,6 +369,46 @@ func _on_language_changed(_lang_code: String) -> void:
 	_apply_localized_header()
 	_update_active_project_badge()
 	_update_status_badge()
+
+
+## Reapplies window content_scale_factor and responsive bounds when UI scale changes.
+func _on_ui_scale_changed(_scale_factor: float) -> void:
+	_apply_window_scale_and_bounds(false)
+
+
+## Applies OS DPI * user scale to Window.content_scale_factor and clamps window bounds.
+func _apply_window_scale_and_bounds(clamp_current_size: bool) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var win: Window = get_window()
+	if win == null:
+		return
+	var screen_idx: int = win.current_screen
+	var screen_scale: float = DisplayServer.screen_get_scale(screen_idx)
+	var screen_dpi: int = DisplayServer.screen_get_dpi(screen_idx)
+	win.content_scale_factor = compute_effective_scale(
+		screen_scale, screen_dpi, DataStore.ui_scale
+	)
+	var usable: Rect2i = DisplayServer.screen_get_usable_rect(screen_idx)
+	win.min_size = compute_responsive_min_size(usable.size)
+	if clamp_current_size and usable.size.x > 0 and usable.size.y > 0:
+		if win.size.x > usable.size.x or win.size.y > usable.size.y:
+			win.size = Vector2i(mini(win.size.x, usable.size.x), mini(win.size.y, usable.size.y))
+
+
+## Processes Ctrl+=, Ctrl+-, and Ctrl+0 global UI scale shortcuts.
+func _handle_zoom_shortcut(key_event: InputEventKey) -> bool:
+	var kc: Key = key_event.keycode
+	if kc == KEY_EQUAL or kc == KEY_PLUS or kc == KEY_KP_ADD:
+		DataStore.set_ui_scale(DataStore.ui_scale + UI_SCALE_STEP)
+		return true
+	if kc == KEY_MINUS or kc == KEY_KP_SUBTRACT:
+		DataStore.set_ui_scale(DataStore.ui_scale - UI_SCALE_STEP)
+		return true
+	if kc == KEY_0 or kc == KEY_KP_0:
+		DataStore.set_ui_scale(DataStore.UI_SCALE_DEFAULT)
+		return true
+	return false
 
 
 ## Refreshes active project badge when a project is created, opened, saved, or deleted.

@@ -25,6 +25,9 @@ const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 ## Preloaded [ScreenplayModel] helper for SEQ codes, Fountain BBCode, and exporters.
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 
+## Preloaded [UIFeedback] helper for viewport-clamped popup dialogs.
+const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
+
 ## Method name on [AIBackend] used to stream a drafted Fountain scene for a beat.
 const METHOD_AI_DRAFT: StringName = &"draft_screenplay_beat"
 
@@ -168,6 +171,7 @@ func _ready() -> void:
 	_verify_invariants()
 	_connect_ui_signals()
 	_bind_event_signals(true)
+	_apply_editor_font_size()
 	_apply_localization()
 	_reload_project(DataStore.active_project_id, true)
 
@@ -235,6 +239,7 @@ func _bind_event_signals(do_connect: bool) -> void:
 		[Events.project_structure_changed, _on_project_structure_changed],
 		[Events.active_chapter_changed, _on_active_chapter_changed],
 		[Events.language_changed, _on_language_changed],
+		[Events.ui_scale_changed, _apply_editor_font_size],
 		[Events.token_received, _on_token_received],
 		[Events.generation_finished, _on_generation_finished],
 		[Events.generation_error, _on_generation_error]
@@ -773,7 +778,7 @@ func _on_title_page_pressed() -> void:
 	_tp_credit_edit.text = str(tp.get("credit", "Written by"))
 	_tp_author_edit.text = str(tp.get("author", ""))
 	_tp_date_edit.text = str(tp.get("draft_date", ""))
-	_tp_dialog.popup_centered()
+	UIFeedbackCls.popup_clamped(_tp_dialog)
 
 ## Saves title page fields into `_project["script"]["title_page"]` with a history snapshot.
 func _on_title_page_confirmed() -> void:
@@ -821,7 +826,12 @@ func _commit_credit_bar() -> void:
 func _on_renumber_pressed() -> void:
 	if _project.is_empty():
 		return
-	_renumber_dialog.popup_centered()
+	UIFeedbackCls.popup_clamped(_renumber_dialog)
+
+## Applies the saved Script Editor font size override independently of global UI scale.
+func _apply_editor_font_size(_scale_factor: float = 1.0) -> void:
+	var sz: int = clampi(DataStore.editor_font_size, 12, 24)
+	_script_edit.add_theme_font_size_override(&"font_size", sz)
 
 ## Renumbers SEQ codes cleanly for the scoped (or current beat's) chapter.
 func _on_renumber_confirmed() -> void:

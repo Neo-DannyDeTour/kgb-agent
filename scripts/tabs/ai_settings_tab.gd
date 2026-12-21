@@ -8,6 +8,12 @@ const ClaudeClientCls = preload("res://scripts/ai/claude_client.gd")
 ## Preloaded OpenAI-compatible client script for model and URL presets.
 const OpenAIClientCls = preload("res://scripts/ai/openai_client.gd")
 
+## Preloaded UI feedback/dialog clamping helper.
+const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
+
+## Presets offered in the UI Scale dropdown (includes 10% keyboard zoom steps and 85%/125%).
+const UI_SCALE_PRESETS: Array[float] = [0.85, 0.90, 1.00, 1.10, 1.20, 1.25, 1.30, 1.40, 1.50]
+
 ## Shell command copied when the user clicks Copy Install Command for Ollama.
 const OLLAMA_INSTALL_CMD: String = "curl -fsSL https://ollama.com/install.sh | sh"
 
@@ -37,6 +43,7 @@ var _has_custom_pull_status: bool = false
 var _has_custom_test_status: bool = false
 var _cloud_ui: Dictionary = {}
 var _cloud_has_status: Dictionary = {}
+var _syncing_display_ui: bool = false
 
 @onready var _provider_title_label: Label = get_node(P_ROW + "ProviderTitle") as Label
 @onready var _ollama_mode_btn: Button = get_node(P_ROW + "OllamaModeBtn") as Button
@@ -55,6 +62,16 @@ var _cloud_has_status: Dictionary = {}
 )
 @onready var _reset_export_dir_btn: Button = (
 	get_node(GEN_BOX + "ExportDirRow/ResetExportDirBtn") as Button
+)
+@onready var _ui_scale_label: Label = get_node(GEN_BOX + "DisplayScaleRow/UiScaleLabel") as Label
+@onready var _ui_scale_option: OptionButton = (
+	get_node(GEN_BOX + "DisplayScaleRow/UiScaleOption") as OptionButton
+)
+@onready var _editor_font_label: Label = (
+	get_node(GEN_BOX + "DisplayScaleRow/EditorFontLabel") as Label
+)
+@onready var _editor_font_spin: SpinBox = (
+	get_node(GEN_BOX + "DisplayScaleRow/EditorFontSpin") as SpinBox
 )
 @onready var _export_dir_dialog: FileDialog = $ExportDirDialog
 @onready var _ollama_header_label: Label = get_node(O_BOX + "OllamaHeader") as Label
@@ -117,7 +134,6 @@ var _cloud_has_status: Dictionary = {}
 	$"MainScroll/MainVBox/SplitRow/CloudTabs/Custom API/CustomVBox"
 )
 
-
 ## Initializes UI controls, populates hardware readout and catalogs, and disables process loops.
 func _ready() -> void:
 	set_process(false)
@@ -145,6 +161,8 @@ func _ready() -> void:
 	_export_dir_edit.text_submitted.connect(_on_export_dir_submitted)
 	_browse_export_dir_btn.pressed.connect(_on_browse_export_dir_pressed)
 	_reset_export_dir_btn.pressed.connect(_on_reset_export_dir_pressed)
+	_ui_scale_option.item_selected.connect(_on_ui_scale_selected)
+	_editor_font_spin.value_changed.connect(_on_editor_font_size_changed)
 	_export_dir_dialog.dir_selected.connect(_on_export_dir_selected)
 
 	_build_cloud_tab(
@@ -185,8 +203,11 @@ func _ready() -> void:
 	Events.gemini_models_fetched.connect(_on_gemini_models_fetched)
 	Events.provider_test_completed.connect(_on_provider_test_completed)
 	Events.language_changed.connect(_on_language_changed)
+	Events.ui_scale_changed.connect(_on_ui_scale_changed)
 
 	_export_dir_edit.text = DataStore.md_export_dir
+	_populate_ui_scale_presets()
+	_sync_display_scale_ui()
 	_apply_localization()
 	_populate_hardware_readout()
 	_populate_gemini_presets()
@@ -195,7 +216,6 @@ func _ready() -> void:
 	_rebuild_narrative_catalog()
 	_installed_models = AIBackend.ollama.get_installed_models()
 	_refresh_installed_dropdown()
-
 
 ## Disconnects global [Events] signals on exit tree.
 func _exit_tree() -> void:
@@ -217,7 +237,8 @@ func _exit_tree() -> void:
 		Events.provider_test_completed.disconnect(_on_provider_test_completed)
 	if Events.language_changed.is_connected(_on_language_changed):
 		Events.language_changed.disconnect(_on_language_changed)
-
+	if Events.ui_scale_changed.is_connected(_on_ui_scale_changed):
+		Events.ui_scale_changed.disconnect(_on_ui_scale_changed)
 
 ## Verifies required scene node references.
 func _verify_invariants() -> void:
@@ -238,8 +259,9 @@ func _verify_invariants() -> void:
 	assert(_openai_vbox != null)
 	assert(_custom_vbox != null)
 	assert(_export_dir_edit != null)
+	assert(_ui_scale_option != null)
+	assert(_editor_font_spin != null)
 	assert(_export_dir_dialog != null)
-
 
 ## Builds standardized cloud provider controls inside a TabContainer VBox.
 func _build_cloud_tab(
@@ -346,7 +368,6 @@ func _build_cloud_tab(
 	_cloud_ui[provider_id] = refs
 	_cloud_has_status[provider_id] = false
 
-
 ## Applies localized EN/RU labels for General, Ollama, and all Cloud API panels.
 func _apply_localization() -> void:
 	_provider_title_label.text = Loc.t("active_provider_hdr")
@@ -359,6 +380,8 @@ func _apply_localization() -> void:
 	_export_dir_label.text = Loc.t("md_export_dir_lbl")
 	_browse_export_dir_btn.text = Loc.t("browse_btn")
 	_reset_export_dir_btn.text = Loc.t("reset_downloads_btn")
+	_ui_scale_label.text = Loc.t("ui_scale_lbl")
+	_editor_font_label.text = Loc.t("editor_font_size_lbl")
 	_export_dir_dialog.title = Loc.t("export_dir_dialog_title")
 	_export_dir_dialog.ok_button_text = Loc.t("select_current_folder")
 	_ollama_header_label.text = Loc.t("ollama_hdr")
@@ -390,7 +413,6 @@ func _apply_localization() -> void:
 	_apply_cloud_tabs_localization()
 	_refresh_daemon_status_label()
 
-
 ## Applies localization text to dynamically built Claude, OpenAI, and Custom API tabs.
 func _apply_cloud_tabs_localization() -> void:
 	for pid_var: Variant in _cloud_ui.keys():
@@ -414,7 +436,6 @@ func _apply_cloud_tabs_localization() -> void:
 		if not bool(_cloud_has_status.get(pid, false)):
 			(refs["status_lbl"] as Label).text = Loc.t("not_tested_lbl")
 
-
 ## Refreshes daemon status label text for cached state on init or language toggle.
 func _refresh_daemon_status_label() -> void:
 	if _daemon_state == -1:
@@ -423,7 +444,6 @@ func _refresh_daemon_status_label() -> void:
 		_daemon_status_label.text = Loc.t("daemon_connected")
 	elif _daemon_state == 0:
 		_daemon_status_label.text = Loc.t("daemon_offline_fmt") % _daemon_error
-
 
 ## Populates OS, RAM, GPU, and recommended tier readout from [OllamaClient].
 func _populate_hardware_readout() -> void:
@@ -448,7 +468,6 @@ func _populate_hardware_readout() -> void:
 
 	_hardware_label.text = Loc.t("hw_readout_fmt") % [os_name, ram_str, gpu_str, tier]
 
-
 ## Populates Google AI Studio preset model options and API key input.
 func _populate_gemini_presets() -> void:
 	_preset_option.clear()
@@ -460,7 +479,6 @@ func _populate_gemini_presets() -> void:
 	_custom_model_edit.text = DataStore.gemini_model
 	_api_key_edit.text = DataStore.gemini_api_key
 
-
 ## Loads stored keys, URLs, and models into Claude, OpenAI, and Custom API tabs.
 func _sync_cloud_tab_values() -> void:
 	_sync_single_cloud_tab("claude", DataStore.claude_api_key, DataStore.claude_model)
@@ -469,7 +487,6 @@ func _sync_cloud_tab_values() -> void:
 	var custom_refs: Dictionary = _cloud_ui["custom"]
 	if custom_refs.has("url_edit"):
 		(custom_refs["url_edit"] as LineEdit).text = DataStore.custom_base_url
-
 
 ## Populates one dynamic cloud tab's API key, preset dropdown, and model input.
 func _sync_single_cloud_tab(provider_id: String, api_key: String, model_name: String) -> void:
@@ -482,7 +499,6 @@ func _sync_single_cloud_tab(provider_id: String, api_key: String, model_name: St
 			if opt.get_item_text(i) == model_name:
 				opt.select(i)
 				break
-
 
 ## Syncs active provider toggle buttons, cloud tab selection, and header readout.
 func _sync_provider_ui() -> void:
@@ -508,7 +524,6 @@ func _sync_provider_ui() -> void:
 		provider_label,
 		DataStore.get_active_model()
 	]
-
 
 ## Rebuilds the tiered narrative model catalog cards from `OllamaClient.NARRATIVE_CATALOG`.
 func _rebuild_narrative_catalog() -> void:
@@ -561,7 +576,6 @@ func _rebuild_narrative_catalog() -> void:
 		row.add_child(action_btn)
 		_catalog_vbox.add_child(card)
 
-
 ## Refreshes installed Ollama model dropdown from `_installed_models`.
 func _refresh_installed_dropdown() -> void:
 	_installed_option.clear()
@@ -578,7 +592,6 @@ func _refresh_installed_dropdown() -> void:
 		if tag == DataStore.ollama_model:
 			_installed_option.select(i)
 
-
 ## Switches active AI provider and selects the corresponding cloud settings tab.
 func _on_provider_btn_pressed(provider_id: String) -> void:
 	AIBackend.set_active_provider(provider_id)
@@ -593,13 +606,11 @@ func _on_provider_btn_pressed(provider_id: String) -> void:
 			_cloud_tabs.current_tab = CLOUD_TAB_CUSTOM
 	_sync_provider_ui()
 
-
 ## Probes Ollama daemon status and refreshes installed models.
 func _on_refresh_pressed() -> void:
 	_daemon_state = 2
 	_daemon_status_label.text = Loc.t("daemon_probing")
 	AIBackend.check_ollama_connection()
-
 
 ## Launches `ollama serve` locally and re-probes connectivity.
 func _on_launch_serve_pressed() -> void:
@@ -610,13 +621,11 @@ func _on_launch_serve_pressed() -> void:
 	else:
 		_daemon_status_label.text = Loc.t("launch_serve_err")
 
-
 ## Copies the Linux Ollama install command to clipboard.
 func _on_copy_install_pressed() -> void:
 	_daemon_state = 2
 	DisplayServer.clipboard_set(OLLAMA_INSTALL_CMD)
 	_daemon_status_label.text = Loc.t("copied_cmd_fmt") % OLLAMA_INSTALL_CMD
-
 
 ## Activates the selected installed Ollama model.
 func _on_use_installed_pressed() -> void:
@@ -625,20 +634,17 @@ func _on_use_installed_pressed() -> void:
 	var tag: String = _installed_option.get_item_text(_installed_option.selected)
 	_on_select_ollama_model(tag)
 
-
 ## Selects an Ollama model and switches provider to Ollama if needed.
 func _on_select_ollama_model(model_tag: String) -> void:
 	DataStore.ollama_model = model_tag
 	DataStore.set_provider("ollama")
 	_sync_provider_ui()
 
-
 ## Immediately evicts the active Ollama model from GPU VRAM (`keep_alive: 0`).
 func _on_evict_vram_pressed() -> void:
 	AIBackend.evict_ollama_vram()
 	_has_custom_pull_status = true
 	_pull_status_label.text = Loc.t("vram_evicted_msg")
-
 
 ## Starts pulling a custom Ollama model tag entered by the user.
 func _on_custom_pull_pressed() -> void:
@@ -649,11 +655,9 @@ func _on_custom_pull_pressed() -> void:
 		return
 	_start_pull_ui(tag)
 
-
 ## Starts pulling a recommended catalog model tag.
 func _on_pull_catalog_model(model_tag: String) -> void:
 	_start_pull_ui(model_tag)
-
 
 ## Initializes progress UI and triggers `AIBackend.pull_ollama_model`.
 func _start_pull_ui(model_tag: String) -> void:
@@ -663,7 +667,6 @@ func _start_pull_ui(model_tag: String) -> void:
 	_cancel_pull_btn.disabled = false
 	AIBackend.pull_ollama_model(model_tag)
 
-
 ## Cancels an active Ollama pull stream.
 func _on_cancel_pull_pressed() -> void:
 	AIBackend.cancel_ollama_pull()
@@ -671,12 +674,10 @@ func _on_cancel_pull_pressed() -> void:
 	_has_custom_pull_status = true
 	_pull_status_label.text = Loc.t("pull_cancelled")
 
-
 ## Toggles Gemini API key secret masking.
 func _on_show_key_toggled(pressed: bool) -> void:
 	_api_key_edit.secret = not pressed
 	_show_key_btn.text = Loc.t("hide_btn") if pressed else Loc.t("show_btn")
-
 
 ## Saves Gemini API key to `user://settings.cfg`.
 func _on_save_key_pressed() -> void:
@@ -684,7 +685,6 @@ func _on_save_key_pressed() -> void:
 	DataStore.save_settings()
 	_has_custom_test_status = true
 	_test_status_label.text = Loc.t("api_key_saved")
-
 
 ## Selects a Gemini preset model and persists it.
 func _on_preset_selected(index: int) -> void:
@@ -694,7 +694,6 @@ func _on_preset_selected(index: int) -> void:
 	DataStore.set_provider("gemini")
 	_sync_provider_ui()
 
-
 ## Applies custom Gemini model ID from the input box.
 func _on_apply_custom_model_pressed() -> void:
 	var model_id: String = _custom_model_edit.text.strip_edges()
@@ -703,7 +702,6 @@ func _on_apply_custom_model_pressed() -> void:
 	DataStore.gemini_model = model_id
 	DataStore.set_provider("gemini")
 	_sync_provider_ui()
-
 
 ## Tests the Google AI Studio API key and active/entered Gemini model.
 func _on_test_gemini_pressed() -> void:
@@ -718,7 +716,6 @@ func _on_test_gemini_pressed() -> void:
 	_test_status_label.text = Loc.t("testing_model_fmt") % model_id
 	AIBackend.test_gemini_connection(key, model_id)
 
-
 ## Requests live Gemini model list from Google AI Studio.
 func _on_fetch_models_pressed() -> void:
 	var key: String = _api_key_edit.text.strip_edges()
@@ -730,13 +727,11 @@ func _on_fetch_models_pressed() -> void:
 	_test_status_label.modulate = Color(0.85, 0.85, 0.85, 1.0)
 	AIBackend.fetch_gemini_models(key)
 
-
 ## Toggles API key masking inside a dynamic cloud provider tab.
 func _on_cloud_show_key_toggled(pressed: bool, provider_id: String) -> void:
 	var refs: Dictionary = _cloud_ui[provider_id]
 	(refs["key_edit"] as LineEdit).secret = not pressed
 	(refs["show_btn"] as Button).text = Loc.t("hide_btn") if pressed else Loc.t("show_btn")
-
 
 ## Persists API key (and custom base URL when applicable) for a cloud provider tab.
 func _on_cloud_save_key_pressed(provider_id: String) -> void:
@@ -936,7 +931,7 @@ func _on_export_dir_submitted(new_dir: String) -> void:
 ## Opens directory picker dialog seeded to the current `.md` export folder.
 func _on_browse_export_dir_pressed() -> void:
 	_export_dir_dialog.current_dir = DataStore.md_export_dir
-	_export_dir_dialog.popup_centered()
+	UIFeedbackCls.popup_clamped(_export_dir_dialog)
 
 
 ## Updates and saves `.md` export folder when user picks a directory.
@@ -961,3 +956,40 @@ func _on_language_changed(_lang_code: String) -> void:
 	_sync_provider_ui()
 	_rebuild_narrative_catalog()
 	_refresh_installed_dropdown()
+
+## Populates UI Scale dropdown presets from `UI_SCALE_PRESETS`.
+func _populate_ui_scale_presets() -> void:
+	_ui_scale_option.clear()
+	for i: int in range(UI_SCALE_PRESETS.size()):
+		var pct: int = int(roundf(UI_SCALE_PRESETS[i] * 100.0))
+		_ui_scale_option.add_item("%d%%" % pct, i)
+		_ui_scale_option.set_item_metadata(i, UI_SCALE_PRESETS[i])
+
+## Syncs UI Scale selector and Script Editor font SpinBox from [DataStore].
+func _sync_display_scale_ui() -> void:
+	_syncing_display_ui = true
+	var best_idx: int = 0
+	var best_diff: float = 999.0
+	for i: int in range(UI_SCALE_PRESETS.size()):
+		var diff: float = absf(UI_SCALE_PRESETS[i] - DataStore.ui_scale)
+		if diff < best_diff:
+			best_diff = diff
+			best_idx = i
+	_ui_scale_option.select(best_idx)
+	_editor_font_spin.value = float(DataStore.editor_font_size)
+	_syncing_display_ui = false
+
+## Persists and broadcasts UI Scale when the user selects a preset.
+func _on_ui_scale_selected(index: int) -> void:
+	if _syncing_display_ui or index < 0:
+		return
+	DataStore.set_ui_scale(float(_ui_scale_option.get_item_metadata(index)))
+
+## Persists and broadcasts Script Editor font size when the user adjusts the SpinBox.
+func _on_editor_font_size_changed(value: float) -> void:
+	if not _syncing_display_ui:
+		DataStore.set_editor_font_size(int(roundf(value)))
+
+## Keeps GeneralPanel controls synced when UI scale changes via keyboard shortcuts.
+func _on_ui_scale_changed(_scale_factor: float) -> void:
+	_sync_display_scale_ui()

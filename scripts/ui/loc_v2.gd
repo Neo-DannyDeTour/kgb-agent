@@ -193,5 +193,13 @@ const STRINGS_V2: Dictionary = {
 	"propp_insert_base_fmt": {
 		"en": "Insert Base %s",
 		"ru": "Вставить базовый %s"
+	},
+	"ui_scale_lbl": {
+		"en": "UI Scale:",
+		"ru": "Масштаб интерфейса:"
+	},
+	"editor_font_size_lbl": {
+		"en": "Script Editor Font Size:",
+		"ru": "Шрифт редактора сценария:"
 	}
 }

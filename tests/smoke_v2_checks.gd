@@ -16,6 +16,12 @@ const BeatMatrixOpsCls = preload("res://scripts/ui/beat_matrix_ops.gd")
 ## Propp formula parser preload.
 const ProppFormulaParserCls = preload("res://scripts/ui/propp_formula_parser.gd")
 
+## MainController preload for DPI scale and responsive bounds checks.
+const MainControllerCls = preload("res://scripts/main.gd")
+
+## UIFeedback preload for viewport-clamped dialog checks.
+const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
+
 ## Expected built-in video breakdown IDs in v2.1.
 const EXPECTED_BREAKDOWNS: Array[String] = [
 	"hl2_ep2", "hl2_ep1", "hl2", "hl2_lost_coast",
@@ -67,6 +73,7 @@ static func run_all(
 	_test_all_breakdowns_v21(data_store, check_fn)
 	_test_gemini_and_tabs_v21(check_fn)
 	_test_scene_invariants_v21(root, check_fn)
+	_test_dpi_scale_and_bounds(root, data_store, check_fn)
 
 
 ## Verifies V1->V2 migration of an in-memory Bella Tunnel Vision project dict.
@@ -678,3 +685,74 @@ static func _test_scene_invariants_v21(root: Node, check_fn: Callable) -> void:
 		sc.free()
 	else:
 		check_fn.call(false, "screenplay_tab.tscn failed to load")
+
+
+## Verifies DPI scaling math, responsive window/dialog bounds, and UI scale settings persistence.
+static func _test_dpi_scale_and_bounds(
+	root: Node,
+	data_store: Node,
+	check_fn: Callable
+) -> void:
+	check_fn.call(
+		is_equal_approx(MainControllerCls.compute_effective_scale(1.0, 96, 1.0), 1.0),
+		"Effective scale 100% display == 1.0"
+	)
+	check_fn.call(
+		is_equal_approx(MainControllerCls.compute_effective_scale(1.0, 144, 1.0), 1.5),
+		"Effective scale falls back to DPI/96.0 when screen_scale == 1.0"
+	)
+	check_fn.call(
+		is_equal_approx(MainControllerCls.compute_effective_scale(2.0, 192, 1.25), 2.5),
+		"Effective scale multiplies OS scale * user scale"
+	)
+	check_fn.call(
+		is_equal_approx(MainControllerCls.compute_effective_scale(2.0, 192, 2.0), 3.0)
+		and is_equal_approx(MainControllerCls.compute_effective_scale(1.0, 48, 0.85), 0.75),
+		"Effective scale clamps to [0.75, 3.0]"
+	)
+	check_fn.call(
+		MainControllerCls.compute_responsive_min_size(Vector2i(1366, 768)) == Vector2i(1200, 691)
+		and MainControllerCls.compute_responsive_min_size(Vector2i(1920, 1080))
+		== Vector2i(1200, 740),
+		"Responsive min_size clamps to 90% of usable screen on 1366x768"
+	)
+	check_fn.call(
+		UIFeedbackCls.compute_clamped_dialog_size(Vector2i(720, 480), Vector2(680.0, 400.0))
+		== Vector2i(612, 360),
+		"Dialog size clamps to 90% of logical viewport dimensions"
+	)
+
+	var orig_scale: float = float(data_store.get(&"ui_scale"))
+	var orig_font: int = int(data_store.get(&"editor_font_size"))
+	data_store.call(&"set_ui_scale", 1.25)
+	data_store.call(&"set_editor_font_size", 18)
+	data_store.call(&"_load_settings")
+	check_fn.call(
+		is_equal_approx(float(data_store.get(&"ui_scale")), 1.25)
+		and int(data_store.get(&"editor_font_size")) == 18,
+		"DataStore persists ui_scale and editor_font_size in [ui]"
+	)
+	data_store.call(&"set_ui_scale", 9.9)
+	data_store.call(&"set_editor_font_size", 4)
+	check_fn.call(
+		is_equal_approx(float(data_store.get(&"ui_scale")), 1.50)
+		and int(data_store.get(&"editor_font_size")) == 12,
+		"DataStore clamps ui_scale [0.85..1.50] and editor_font_size [12..24]"
+	)
+	data_store.call(&"set_ui_scale", orig_scale)
+	data_store.call(&"set_editor_font_size", orig_font)
+
+	var set_res: Resource = ResourceLoader.load("res://scenes/tabs/ai_settings_tab.tscn")
+	if set_res is PackedScene:
+		var set_packed: PackedScene = set_res
+		var set_node: Node = set_packed.instantiate()
+		root.add_child(set_node)
+		check_fn.call(
+			set_node.find_child("UiScaleOption", true, false) != null
+			and set_node.find_child("EditorFontSpin", true, false) != null,
+			"ai_settings_tab.tscn GeneralPanel exposes UiScaleOption and EditorFontSpin"
+		)
+		root.remove_child(set_node)
+		set_node.free()
+	else:
+		check_fn.call(false, "ai_settings_tab.tscn failed to load")

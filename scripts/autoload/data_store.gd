@@ -1,7 +1,6 @@
 # gdlint: ignore = max-public-methods
 ## Persistent data store for JSON knowledge bases, user settings, sessions, and exports.
 extends Node
-
 ## Pure static helpers for beat rolling, Propp formula parsing, and breakdown analytics.
 class Tools:
 	## Rolls a sequence of 1..55 beats with up to 3 merged beats per row (`0..100`%).
@@ -26,14 +25,12 @@ class Tools:
 				"has_backtracking": beat_ids.has(31)
 			})
 		return sequence
-
 	## Returns default OS Downloads folder path for Markdown exports.
 	static func get_default_md_export_dir() -> String:
 		var dl: String = OS.get_system_dir(OS.SYSTEM_DIR_DOWNLOADS)
 		if dl.is_empty():
 			dl = OS.get_environment("HOME").path_join("Downloads")
 		return ProjectSettings.globalize_path(EXPORTS_DIR) if dl.is_empty() else dl
-
 	## Picks a random beat ID in `1..55` not already present in `used_ids`.
 	static func _pick_unique_beat_id(used_ids: Array[int]) -> int:
 		var candidate: int = randi_range(1, 55)
@@ -45,7 +42,6 @@ class Tools:
 	## Parses and validates a Propp algebraic formula into tokens, outline lines, and beat IDs.
 	static func parse_propp_formula(formula_str: String) -> Dictionary:
 		return ProppParserCls.parse(formula_str, PROPP_SYMBOL_FALLBACK, DataStore.propp_data)
-
 	## Computes pacing analytics for a breakdown dictionary.
 	static func compute_breakdown_stats(breakdown: Dictionary) -> Dictionary:
 		var entries_var: Variant = breakdown.get("entries")
@@ -122,7 +118,6 @@ class Tools:
 				if not str(entry.get("notes", "")).is_empty():
 					lines.append("  - %s" % str(entry.get("notes", "")))
 		return "\n".join(lines)
-
 	## Formats a V2/V1 project dictionary as a One-Page Game Design Document in Markdown.
 	static func format_one_page_gdd_markdown(project: Dictionary, lang: String = "en") -> String:
 		return ProjectSchemaCls.format_one_page_gdd_markdown(
@@ -130,7 +125,6 @@ class Tools:
 			Callable(DataStore, &"get_beat_title"),
 			Callable(DataStore, &"get_framework_name")
 		)
-
 	## Maps a flat beat sequence array into `{coord_key: cell_dict}` matrix cells.
 	static func sequence_to_cells(
 		seq_arr: Array, act_count: int, cols_per_act: int, rows: int
@@ -174,7 +168,6 @@ const BREAKDOWNS_DIR: String = "user://breakdowns"
 const CUSTOM_CLIPS_DIR: String = "user://custom_clips"
 const DATASETS_DIR: String = "user://datasets"
 const EXPORTS_DIR: String = "user://exports"
-
 ## Canonical fallback mapping from Propp symbol to function name and suggested KGB beat IDs.
 const PROPP_SYMBOL_FALLBACK: Dictionary = {
 	"α": {"name": "Initial Situation", "beats": [2, 24, 30]},
@@ -212,7 +205,6 @@ const PROPP_SYMBOL_FALLBACK: Dictionary = {
 	"§": {"name": "Connective / Episode Bridge", "beats": [3, 35]},
 	"λ": {"name": "Motif / Structural Variant", "beats": [3, 30]}
 }
-
 ## Ordered built-in timeline breakdown JSON files (`[video_id, filename]`).
 const BUILTIN_BREAKDOWN_FILES: Array[Array] = [
 	["hl2_ep2", "hl2_ep2_breakdown.json"], ["hl2_ep1", "hl2_ep1_breakdown.json"],
@@ -221,6 +213,12 @@ const BUILTIN_BREAKDOWN_FILES: Array[Array] = [
 	["black_mesa", "black_mesa_breakdown.json"], ["journey", "journey_breakdown.json"]
 ]
 
+const UI_SCALE_MIN: float = 0.85
+const UI_SCALE_MAX: float = 1.50
+const UI_SCALE_DEFAULT: float = 1.0
+const EDITOR_FONT_MIN: int = 12
+const EDITOR_FONT_MAX: int = 24
+const EDITOR_FONT_DEFAULT: int = 14
 ## Active configuration, loaded JSON datasets, and project state.
 var provider: String = "ollama"
 var ollama_model: String = "qwen2.5:7b"
@@ -235,6 +233,8 @@ var custom_api_key: String = ""
 var custom_model: String = ""
 var custom_preset_name: String = "OpenRouter"
 var language: String = "en"
+var ui_scale: float = UI_SCALE_DEFAULT
+var editor_font_size: int = EDITOR_FONT_DEFAULT
 var md_export_dir: String = ""
 var kgb_beats_data: Dictionary = {}
 var video_clips_manifest: Dictionary = {}
@@ -253,7 +253,6 @@ var _config: ConfigFile = ConfigFile.new()
 var _builtin_breakdowns: Dictionary = {}
 var _custom_clips: Dictionary = {}
 var _project_seq_counter: int = 0
-
 ## Initializes user directories, loads settings, parses JSON data, and migrates legacy data.
 func _ready() -> void:
 	set_process(false)
@@ -268,7 +267,6 @@ func _ready() -> void:
 			history.load_for_project(active_project_id, load_project(active_project_id))
 		else:
 			active_project_id = ""
-
 ## Saves current settings to `user://settings.cfg`.
 func save_settings() -> Error:
 	if md_export_dir.strip_edges().is_empty():
@@ -280,7 +278,8 @@ func save_settings() -> Error:
 		["ai", "openai_model", openai_model], ["ai", "openai_api_key", openai_api_key],
 		["ai", "custom_base_url", custom_base_url], ["ai", "custom_api_key", custom_api_key],
 		["ai", "custom_model", custom_model], ["ai", "custom_preset_name", custom_preset_name],
-		["ui", "language", language], ["export", "md_export_dir", md_export_dir],
+		["ui", "language", language], ["ui", "ui_scale", ui_scale],
+		["ui", "editor_font_size", editor_font_size], ["export", "md_export_dir", md_export_dir],
 		["project", "last_project_id", active_project_id]
 	]:
 		_config.set_value(str(entry[0]), str(entry[1]), entry[2])
@@ -289,14 +288,12 @@ func save_settings() -> Error:
 	for key_var: Variant in _custom_clips.keys():
 		_config.set_value("custom_clips", str(key_var), str(_custom_clips[key_var]))
 	return _config.save(SETTINGS_PATH)
-
 ## Sets active provider (`ollama`, `gemini`, `claude`, `openai`, `custom`) and persists settings.
 func set_provider(new_provider: String) -> void:
 	if new_provider in ["ollama", "gemini", "claude", "openai", "custom"]:
 		provider = new_provider
 		save_settings()
 		Events.provider_changed.emit(provider, get_active_model())
-
 ## Sets active language (`"en"` or `"ru"`) and emits [signal Events.language_changed].
 func set_language(lang_code: String) -> void:
 	var norm: String = "ru" if lang_code.to_lower() == "ru" else "en"
@@ -304,7 +301,20 @@ func set_language(lang_code: String) -> void:
 		language = norm
 		save_settings()
 		Events.language_changed.emit(language)
-
+## Sets user UI scale (`0.85..1.50`), persists settings, and emits [signal Events.ui_scale_changed].
+func set_ui_scale(new_scale: float) -> void:
+	var clamped: float = snappedf(clampf(new_scale, UI_SCALE_MIN, UI_SCALE_MAX), 0.01)
+	if not is_equal_approx(clamped, ui_scale):
+		ui_scale = clamped
+		save_settings()
+		Events.ui_scale_changed.emit(ui_scale)
+## Sets script editor font size (`12..24`), persists settings, and emits `ui_scale_changed`.
+func set_editor_font_size(new_size: int) -> void:
+	var clamped: int = clampi(new_size, EDITOR_FONT_MIN, EDITOR_FONT_MAX)
+	if clamped != editor_font_size:
+		editor_font_size = clamped
+		save_settings()
+		Events.ui_scale_changed.emit(ui_scale)
 ## Returns the active model name for the currently selected provider.
 func get_active_model() -> String:
 	match provider:
@@ -318,7 +328,6 @@ func get_active_model() -> String:
 			return custom_model
 		_:
 			return ollama_model
-
 ## Returns all 55 beat dictionaries ordered by ID.
 func get_all_beats() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
@@ -329,14 +338,12 @@ func get_all_beats() -> Array[Dictionary]:
 			if item is Dictionary:
 				result.append(item)
 	return result
-
 ## Returns the dictionary for a specific beat ID (1..55), or `{}` if missing.
 func get_beat(beat_id: int) -> Dictionary:
 	for beat_dict: Dictionary in get_all_beats():
 		if int(beat_dict.get("id", -1)) == beat_id:
 			return beat_dict
 	return {}
-
 ## Returns the localized title of a beat ID (1..55).
 func get_beat_title(beat_id: int, lang: String = "") -> String:
 	var use_lang: String = language if lang.is_empty() else lang
@@ -345,7 +352,6 @@ func get_beat_title(beat_id: int, lang: String = "") -> String:
 		return "Beat #%d" % beat_id
 	var out: String = str(beat_dict.get("title_ru", "")) if use_lang == "ru" else ""
 	return str(beat_dict.get("title_en", "Beat #%d" % beat_id)) if out.is_empty() else out
-
 ## Returns the 14 backtracking modifier strings from `kgb_beats.json`.
 func get_backtracking_options() -> Array[String]:
 	var result: Array[String] = []
@@ -355,7 +361,6 @@ func get_backtracking_options() -> Array[String]:
 		for item: Variant in opts_arr:
 			result.append(str(item))
 	return result
-
 ## Returns all available video clips for a beat (custom clip + manifest clips).
 func get_beat_clips(beat_id: int) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
@@ -382,12 +387,10 @@ func get_beat_clips(beat_id: int) -> Array[Dictionary]:
 			elif not str(entry_d.get("clip_path", "")).is_empty():
 				result.append(entry_d.duplicate(true))
 	return result
-
 ## Returns primary video clip metadata for a beat, preferring any user custom clip if attached.
 func get_clip_info(beat_id: int) -> Dictionary:
 	var all_clips: Array[Dictionary] = get_beat_clips(beat_id)
 	return {} if all_clips.is_empty() else all_clips[0]
-
 ## Imports or registers a custom clip for `beat_id` (empty path clears custom override).
 func import_custom_clip(source_path: String, beat_id: int) -> String:
 	var key_str: String = str(beat_id)
@@ -415,7 +418,6 @@ func import_custom_clip(source_path: String, beat_id: int) -> String:
 		save_settings()
 		Events.custom_clip_attached.emit(beat_id, saved_path)
 	return saved_path
-
 ## Saves a Beat Studio session dictionary to `user://sessions/<name>.json`.
 func save_session(session_name: String, payload: Dictionary) -> String:
 	var safe_name: String = _sanitize_filename(session_name)
@@ -426,7 +428,6 @@ func save_session(session_name: String, payload: Dictionary) -> String:
 	data_to_save["session_name"] = safe_name
 	data_to_save["saved_at"] = Time.get_datetime_string_from_system()
 	return file_path if _write_json_file(file_path, data_to_save) == OK else ""
-
 ## Loads a saved Beat Studio session from `user://sessions/`.
 func load_session(session_name_or_path: String) -> Dictionary:
 	var path: String = session_name_or_path
@@ -436,11 +437,9 @@ func load_session(session_name_or_path: String) -> Dictionary:
 			safe_name += ".json"
 		path = "%s/%s" % [SESSIONS_DIR, safe_name]
 	return _load_json_dict(path)
-
 ## Returns sorted list of saved session names (without `.json` extension).
 func list_sessions() -> Array[String]:
 	return _list_json_basenames(SESSIONS_DIR)
-
 ## Creates a new schema v2 game project under `user://projects/` and emits `project_created`.
 func create_project(
 	title: String,
@@ -461,7 +460,6 @@ func create_project(
 		return {}
 	Events.project_created.emit(project_id)
 	return project
-
 ## Saves updated payload for `project_id`, optionally pushing history and broadcasting changes.
 func save_project(
 	project_id: String,
@@ -494,7 +492,6 @@ func save_project(
 	if not source_tab.is_empty():
 		Events.project_structure_changed.emit(safe_id, source_tab)
 	return file_path
-
 ## Loads and normalizes a narrative project dictionary by `project_id` from `user://projects/`.
 func load_project(project_id: String) -> Dictionary:
 	var path: String = project_id
@@ -509,7 +506,6 @@ func load_project(project_id: String) -> Dictionary:
 	if str(loaded.get("id", "")).is_empty():
 		loaded["id"] = path.get_file().trim_suffix(".json")
 	return ProjectSchemaCls.normalize_project(loaded)
-
 ## Lists all saved projects sorted by `updated_at` descending.
 func list_projects() -> Array[Dictionary]:
 	var projects: Array[Dictionary] = []
@@ -526,7 +522,6 @@ func list_projects() -> Array[Dictionary]:
 		)
 	)
 	return projects
-
 ## Duplicates an existing project with a new ID and `" (Copy)"` title suffix.
 func duplicate_project(project_id: String) -> Dictionary:
 	var src: Dictionary = load_project(project_id)
@@ -545,7 +540,6 @@ func duplicate_project(project_id: String) -> Dictionary:
 		return {}
 	Events.project_created.emit(new_id)
 	return dup
-
 ## Deletes a project JSON and its history, clears active if matching, and emits signal.
 func delete_project(project_id: String) -> bool:
 	var safe_id: String = _sanitize_filename(project_id)
@@ -831,6 +825,13 @@ func _load_settings() -> void:
 	custom_model = str(_config.get_value("ai", "custom_model", ""))
 	custom_preset_name = str(_config.get_value("ai", "custom_preset_name", "OpenRouter"))
 	language = str(_config.get_value("ui", "language", "en"))
+	ui_scale = snappedf(clampf(
+		float(_config.get_value("ui", "ui_scale", UI_SCALE_DEFAULT)), UI_SCALE_MIN, UI_SCALE_MAX
+	), 0.01)
+	editor_font_size = clampi(
+		int(_config.get_value("ui", "editor_font_size", EDITOR_FONT_DEFAULT)),
+		EDITOR_FONT_MIN, EDITOR_FONT_MAX
+	)
 	var saved_dir: String = str(_config.get_value("export", "md_export_dir", "")).strip_edges()
 	if not saved_dir.is_empty():
 		md_export_dir = saved_dir

@@ -5,6 +5,12 @@ extends RefCounted
 ## Meta key storing the active save-flash Tween on a button.
 const META_SAVE_FLASH_TWEEN: StringName = &"_save_flash_tween"
 
+## Meta key storing a dialog's original preferred size before viewport clamping.
+const META_ORIG_POPUP_SIZE: StringName = &"_orig_popup_size"
+
+## Maximum fraction of logical viewport dimensions a clamped popup may occupy.
+const MAX_DIALOG_VIEWPORT_RATIO: float = 0.90
+
 ## Green fill color (`#15803D`) used for the temporary Saved flash state.
 const SAVED_BG_COLOR: Color = Color(0.082353, 0.501961, 0.239216, 1.0)
 
@@ -61,3 +67,38 @@ static func _restore_button(btn: Button, default_loc_key: String) -> void:
 	btn.text = Loc.t(default_loc_key)
 	if btn.has_meta(META_SAVE_FLASH_TWEEN):
 		btn.remove_meta(META_SAVE_FLASH_TWEEN)
+
+
+## Clamps `preferred_size` against 90% of `viewport_size` so dialogs stay visible.
+static func compute_clamped_dialog_size(
+	preferred_size: Vector2i,
+	viewport_size: Vector2
+) -> Vector2i:
+	if viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
+		return preferred_size
+	var max_w: int = maxi(240, int(floorf(viewport_size.x * MAX_DIALOG_VIEWPORT_RATIO)))
+	var max_h: int = maxi(120, int(floorf(viewport_size.y * MAX_DIALOG_VIEWPORT_RATIO)))
+	return Vector2i(mini(preferred_size.x, max_w), mini(preferred_size.y, max_h))
+
+
+## Clamps `dialog` size to the current logical viewport and opens it centered.
+static func popup_clamped(dialog: Window, preferred_size: Vector2i = Vector2i.ZERO) -> void:
+	if dialog == null or not is_instance_valid(dialog):
+		return
+	var base_size: Vector2i = preferred_size
+	if base_size.x <= 0 or base_size.y <= 0:
+		if dialog.has_meta(META_ORIG_POPUP_SIZE):
+			var orig_var: Variant = dialog.get_meta(META_ORIG_POPUP_SIZE)
+			base_size = orig_var if orig_var is Vector2i else dialog.size
+		else:
+			base_size = dialog.size
+			dialog.set_meta(META_ORIG_POPUP_SIZE, base_size)
+	var parent_node: Node = dialog.get_parent()
+	var vp: Viewport = parent_node.get_viewport() if parent_node != null else dialog.get_viewport()
+	var clamped: Vector2i = base_size
+	if vp != null:
+		clamped = compute_clamped_dialog_size(base_size, vp.get_visible_rect().size)
+	if DisplayServer.get_name() == "headless":
+		dialog.size = clamped
+		return
+	dialog.popup_centered(clamped)

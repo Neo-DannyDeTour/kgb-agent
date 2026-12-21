@@ -5,6 +5,9 @@ extends MarginContainer
 ## Schema query helper preload for multi-chapter beat totals and active chapter metadata.
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 
+## Preloaded [UIFeedback] helper for viewport-clamped popup dialogs.
+const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
+
 ## Project ID queued for deletion confirmation.
 var _pending_delete_id: String = ""
 
@@ -292,7 +295,7 @@ func _on_delete_project_pressed(proj_id: String, title: String) -> void:
 	_delete_dialog.dialog_text = (
 		msg_fmt % title if msg_fmt.contains("%s") else "%s (%s)" % [msg_fmt, title]
 	)
-	_delete_dialog.popup_centered()
+	UIFeedbackCls.popup_clamped(_delete_dialog)
 
 
 ## Executes confirmed project deletion.
