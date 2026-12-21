@@ -19,6 +19,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 REPO_ROOT = Path("/home/dkd/Documents/kgb-agent")
 KGB_BEATS_PATH = REPO_ROOT / "data" / "kgb_beats.json"
@@ -146,6 +147,51 @@ PRESLICED_OFFSETS: dict[str, int] = {
 }
 
 
+ALLOWED_YOUTUBE_HOSTS = frozenset({
+    "youtube.com",
+    "www.youtube.com",
+    "m.youtube.com",
+    "youtu.be",
+})
+YT_VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
+
+
+def validate_youtube_url(url: str) -> str:
+    """Validate that a video URL is a safe HTTPS YouTube URL without option-injection characters."""
+    if not isinstance(url, str) or not url:
+        raise ValueError(f"Invalid YouTube URL: {url!r}")
+    if url.startswith("-"):
+        raise ValueError(f"Invalid YouTube URL (must not start with '-'): {url!r}")
+    if any(ch.isspace() or ord(ch) < 0x20 or ord(ch) == 0x7F for ch in url):
+        raise ValueError(f"Invalid YouTube URL (contains whitespace or control characters): {url!r}")
+    parsed = urlparse(url)
+    if parsed.scheme != "https":
+        raise ValueError(f"Invalid YouTube URL scheme (expected https): {url!r}")
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError(f"Invalid YouTube URL (userinfo not allowed): {url!r}")
+    if parsed.hostname not in ALLOWED_YOUTUBE_HOSTS:
+        raise ValueError(f"Invalid YouTube URL host: {url!r}")
+    if parsed.port not in (None, 443):
+        raise ValueError(f"Invalid YouTube URL port: {url!r}")
+    return url
+
+
+def resolve_video_url(vid: str, video_sources: dict[str, dict[str, Any]]) -> str:
+    """Resolve and validate a video URL from video_sources, falling back only for valid 11-char IDs."""
+    raw_url = video_sources.get(vid, {}).get("url")
+    if raw_url is not None and raw_url != "":
+        try:
+            return validate_youtube_url(raw_url)
+        except ValueError as exc:
+            print(f"[WARN] Invalid video_sources URL for {vid!r}: {exc}", file=sys.stderr, flush=True)
+            raise
+    if not isinstance(vid, str) or not YT_VIDEO_ID_RE.fullmatch(vid):
+        msg = f"Invalid YouTube video ID for fallback URL: {vid!r}"
+        print(f"[WARN] {msg}", file=sys.stderr, flush=True)
+        raise ValueError(msg)
+    return validate_youtube_url(f"https://www.youtube.com/watch?v={vid}")
+
+
 def extract_yt_id(url: str) -> str:
     """Extract 11-character YouTube video ID from a URL."""
     m = re.search(r"(?:v=|youtu\.be/)([A-Za-z0-9_-]{11})", url or "")
@@ -245,8 +291,15 @@ def encode_clip(src_path: Path, start_sec: int, dur_sec: int, out_path: Path, cr
     tmp_out.replace(out_path)
 
 
-def download_section_to_temp(video_url: str, start_sec: int, dur_sec: int, tmp_path: Path) -> None:
+def download_section_to_temp(
+    video_url: str,
+    start_sec: int,
+    dur_sec: int,
+    tmp_path: Path,
+    allow_remote_components: bool = False,
+) -> None:
     """Download a short timestamped section using yt-dlp --download-sections (preferring HLS m3u8)."""
+    validated_url = validate_youtube_url(video_url)
     if tmp_path.exists():
         tmp_path.unlink()
     end_sec = start_sec + dur_sec + 2
@@ -257,18 +310,23 @@ def download_section_to_temp(video_url: str, start_sec: int, dur_sec: int, tmp_p
         "bestvideo[height<=1080][fps<=60]+bestaudio/"
         "best[height<=1080][ext=mp4]/best[height<=1080]"
     )
+    cmd = [
+        "uvx", "yt-dlp",
+        "--js-runtimes", "node:/usr/bin/node",
+    ]
+    if allow_remote_components:
+        cmd.extend(["--remote-components", "ejs:github"])
+    cmd.extend([
+        "--no-playlist",
+        "-f", fmt,
+        "--download-sections", f"*{start_sec}-{end_sec}",
+        "--merge-output-format", "mp4",
+        "-o", str(tmp_path),
+        "--",
+        validated_url,
+    ])
     subprocess.run(
-        [
-            "uvx", "yt-dlp",
-            "--js-runtimes", "node:/usr/bin/node",
-            "--remote-components", "ejs:github",
-            "--no-playlist",
-            "-f", fmt,
-            "--download-sections", f"*{start_sec}-{end_sec}",
-            "--merge-output-format", "mp4",
-            "-o", str(tmp_path),
-            video_url,
-        ],
+        cmd,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
@@ -430,6 +488,7 @@ def process_one_clip(
     job: dict[str, Any],
     video_sources: dict[str, dict[str, Any]],
     force: bool = False,
+    allow_remote_components: bool = False,
 ) -> tuple[int, dict[str, Any]]:
     """Extract or verify one clip and return (beat_id, clip_manifest_dict)."""
     bid = job["beat_id"]
@@ -459,9 +518,15 @@ def process_one_clip(
                     elif svid == "MgitaUVTLO0" and HL2_EP1_LOCAL.exists():
                         segs.append((HL2_EP1_LOCAL, sts, sdur))
                     else:
-                        surl = video_sources.get(svid, {}).get("url", f"https://www.youtube.com/watch?v={svid}")
+                        surl = resolve_video_url(svid, video_sources)
                         tmp_sec = TMP_SECTIONS_DIR / f"{svid}_{sts}_{sdur}_{bid}_p{idx}.mp4"
-                        download_section_to_temp(surl, sts, sdur, tmp_sec)
+                        download_section_to_temp(
+                            surl,
+                            sts,
+                            sdur,
+                            tmp_sec,
+                            allow_remote_components=allow_remote_components,
+                        )
                         temp_files.append(tmp_sec)
                         segs.append((tmp_sec, 0, sdur))
                 encode_splice(segs, out_path, crf=22)
@@ -477,9 +542,15 @@ def process_one_clip(
             offset = max(0, ts - PRESLICED_OFFSETS.get(vid, 0))
             encode_clip(YT_CACHE_DIR / f"{vid}.mp4", offset, dur, out_path, crf=22)
         else:
-            url = smeta.get("url", f"https://www.youtube.com/watch?v={vid}")
+            url = resolve_video_url(vid, video_sources)
             tmp_sec = TMP_SECTIONS_DIR / f"{vid}_{ts}_{dur}_{bid}.mp4"
-            download_section_to_temp(url, ts, dur, tmp_sec)
+            download_section_to_temp(
+                url,
+                ts,
+                dur,
+                tmp_sec,
+                allow_remote_components=allow_remote_components,
+            )
             try:
                 encode_clip(tmp_sec, 0, dur, out_path, crf=22)
             finally:
@@ -510,6 +581,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Extract multi-game beat clips for KGB Agent.")
     parser.add_argument("--workers", type=int, default=5, help="Parallel workers for remote clips")
     parser.add_argument("--force", action="store_true", help="Re-encode all clips even if present")
+    parser.add_argument(
+        "--allow-remote-components",
+        action="store_true",
+        help="Allow yt-dlp to fetch remote JS solver components (ejs:github)",
+    )
     args = parser.parse_args()
 
     CLIPS_DIR.mkdir(parents=True, exist_ok=True)
@@ -542,7 +618,10 @@ def main() -> int:
 
     # Local encodes with 4 workers
     with ThreadPoolExecutor(max_workers=4) as ex:
-        futs = {ex.submit(process_one_clip, j, video_sources, args.force): j for j in local_jobs}
+        futs = {
+            ex.submit(process_one_clip, j, video_sources, args.force, args.allow_remote_components): j
+            for j in local_jobs
+        }
         for fut in as_completed(futs):
             j = futs[fut]
             try:
@@ -554,7 +633,10 @@ def main() -> int:
 
     # Remote yt-dlp section downloads + encodes
     with ThreadPoolExecutor(max_workers=args.workers) as ex:
-        futs = {ex.submit(process_one_clip, j, video_sources, args.force): j for j in remote_jobs}
+        futs = {
+            ex.submit(process_one_clip, j, video_sources, args.force, args.allow_remote_components): j
+            for j in remote_jobs
+        }
         for fut in as_completed(futs):
             j = futs[fut]
             try:
