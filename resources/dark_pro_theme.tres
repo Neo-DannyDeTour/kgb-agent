@@ -356,6 +356,22 @@ corner_radius_top_right = 4
 corner_radius_bottom_right = 4
 corner_radius_bottom_left = 4
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_code_comp"]
+content_margin_left = 4.0
+content_margin_top = 4.0
+content_margin_right = 4.0
+content_margin_bottom = 4.0
+bg_color = Color(0.117647, 0.141176, 0.176471, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.164706, 0.192157, 0.239216, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
 [sub_resource type="StyleBoxLine" id="StyleBoxLine_2mick"]
 color = Color(0.164706, 0.192157, 0.239216, 1)
 vertical = true
@@ -382,6 +398,22 @@ CheckButton/colors/font_disabled_color = Color(0.607843, 0.639216, 0.690196, 1)
 CheckButton/colors/font_hover_color = Color(0.901961, 0.913725, 0.937255, 1)
 CheckButton/colors/font_hover_pressed_color = Color(0.901961, 0.913725, 0.937255, 1)
 CheckButton/colors/font_pressed_color = Color(0.901961, 0.913725, 0.937255, 1)
+CodeEdit/colors/brace_mismatch_color = Color(0.937255, 0.266667, 0.266667, 1)
+CodeEdit/colors/caret_color = Color(0.301961, 0.545098, 1, 1)
+CodeEdit/colors/completion_background_color = Color(0.117647, 0.141176, 0.176471, 1)
+CodeEdit/colors/completion_existing_color = Color(0.301961, 0.545098, 1, 0.16)
+CodeEdit/colors/completion_scroll_color = Color(0.164706, 0.192157, 0.239216, 1)
+CodeEdit/colors/completion_scroll_hovered_color = Color(0.607843, 0.639216, 0.690196, 1)
+CodeEdit/colors/completion_selected_color = Color(0.301961, 0.545098, 1, 0.28)
+CodeEdit/colors/font_color = Color(0.901961, 0.913725, 0.937255, 1)
+CodeEdit/colors/font_placeholder_color = Color(0.607843, 0.639216, 0.690196, 1)
+CodeEdit/constants/completion_lines = 8
+CodeEdit/constants/completion_max_width = 50
+CodeEdit/constants/completion_scroll_width = 6
+CodeEdit/styles/completion = SubResource("StyleBoxFlat_code_comp")
+CodeEdit/styles/focus = SubResource("StyleBoxFlat_3du0x")
+CodeEdit/styles/normal = SubResource("StyleBoxFlat_2jo2q")
+CodeEdit/styles/read_only = SubResource("StyleBoxFlat_uwlmw")
 HScrollBar/styles/grabber = SubResource("StyleBoxFlat_t4wgr")
 HScrollBar/styles/grabber_highlight = SubResource("StyleBoxFlat_eimkh")
 HScrollBar/styles/grabber_pressed = SubResource("StyleBoxFlat_ynctk")
