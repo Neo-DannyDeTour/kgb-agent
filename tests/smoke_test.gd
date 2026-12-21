@@ -137,6 +137,7 @@ func _run_sync_tests() -> void:
 	_test_session_and_markdown_export()
 	_test_projects_crud_and_gdd_export()
 	_test_jsonl_export()
+	V2ChecksCls.check_theme_focus_styles(_check)
 	V2ChecksCls.run_all(root, _data_store, _ai_backend, _check)
 
 
