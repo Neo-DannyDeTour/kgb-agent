@@ -51,13 +51,21 @@ const DELETE_BORDER: Color = Color(0.862745, 0.149020, 0.149020, 1.0)
 const DELETE_BORDER_HOVER: Color = Color(0.988235, 0.647059, 0.647059, 1.0)
 
 ## Maximum number of proxy textures retained in `_tex_cache`.
-const MAX_CACHE_ENTRIES: int = 128
+const MAX_CACHE_ENTRIES: int = 256
 
 ## Maximum proxy texture edge length in pixels for smooth GPU panning/zooming.
 const MAX_PROXY_DIM: int = 1024
 
-## Path-keyed cache mapping absolute path to `{"tex": ImageTexture, "aspect": float, "mtime": int}`.
+## LRU cache mapping absolute path to `{"tex": ImageTexture, "aspect": float, "mtime": int}`.
 static var _tex_cache: Dictionary = {}
+
+## Shared immutable StyleBoxes preventing redundant per-card allocations and theme churn.
+static var _style_card: StyleBoxFlat = null
+static var _style_pill: StyleBoxFlat = null
+static var _style_open: StyleBoxFlat = null
+static var _style_del_normal: StyleBoxFlat = null
+static var _style_del_hover: StyleBoxFlat = null
+static var _style_del_pressed: StyleBoxFlat = null
 
 ## Card owning chapter ID.
 var chapter_id: String = ""
@@ -104,6 +112,21 @@ var _resize_start_size: Vector2 = Vector2.ZERO
 ## Tracks whether the card actually moved or resized during the current gesture.
 var _gesture_dirty: bool = false
 
+## True when `setup()` received explicit saved width and height (> 0).
+var _has_explicit_size: bool = false
+
+## True when the card had a cache miss and requires background image decoding.
+var _needs_async_load: bool = false
+
+## Cached file modification time from `_tex_cache` for background stat refresh.
+var _cached_mtime: int = -1
+
+## True when the card is currently showing the missing-file fallback message.
+var _is_missing_state: bool = false
+
+## Cached texture waiting to be bound when lazy UI hydration builds `_texture_rect`.
+var _pending_tex: ImageTexture = null
+
 ## Compact top header row container.
 var _header_bar: HBoxContainer = null
 
@@ -132,25 +155,36 @@ var _missing_lbl: Label = null
 var _resize_handle: Control = null
 
 
-## Disables per-frame processing and ensures internal UI hierarchy exists.
+## Disables per-frame processing without forcing eager heavy child construction.
 func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
-	_build_ui()
+
+
+## Lazily initializes shared immutable StyleBoxes once for all reference cards.
+static func _ensure_shared_styles() -> void:
+	if _style_card != null:
+		return
+	_style_card = ThemeBuilderCls.make_flat_box(
+		ThemeBuilderCls.BG_PANEL, ThemeBuilderCls.BORDER, 5, 4, 4
+	)
+	_style_pill = ThemeBuilderCls.make_flat_box(
+		Color(0.18, 0.28, 0.48, 0.9), ThemeBuilderCls.ACCENT, 3, 5, 1
+	)
+	_style_open = ThemeBuilderCls.make_flat_box(
+		ThemeBuilderCls.BG_ELEVATED, ThemeBuilderCls.BORDER, 3, 4, 1
+	)
+	_style_del_normal = ThemeBuilderCls.make_flat_box(DELETE_BG, DELETE_BORDER, 3, 6, 1)
+	_style_del_hover = ThemeBuilderCls.make_flat_box(DELETE_HOVER, DELETE_BORDER_HOVER, 3, 6, 1)
+	_style_del_pressed = ThemeBuilderCls.make_flat_box(DELETE_PRESSED, DELETE_BORDER, 3, 6, 1)
 
 
 ## Applies bold crimson `#B91C1C` / `#EF4444` styling to a `✕` delete button.
 static func apply_delete_style(btn: Button) -> void:
-	var n_box: StyleBoxFlat = ThemeBuilderCls.make_flat_box(DELETE_BG, DELETE_BORDER, 3, 6, 1)
-	var h_box: StyleBoxFlat = ThemeBuilderCls.make_flat_box(
-		DELETE_HOVER, DELETE_BORDER_HOVER, 3, 6, 1
-	)
-	var p_box: StyleBoxFlat = ThemeBuilderCls.make_flat_box(
-		DELETE_PRESSED, DELETE_BORDER, 3, 6, 1
-	)
-	btn.add_theme_stylebox_override(&"normal", n_box)
-	btn.add_theme_stylebox_override(&"hover", h_box)
-	btn.add_theme_stylebox_override(&"pressed", p_box)
+	_ensure_shared_styles()
+	btn.add_theme_stylebox_override(&"normal", _style_del_normal)
+	btn.add_theme_stylebox_override(&"hover", _style_del_hover)
+	btn.add_theme_stylebox_override(&"pressed", _style_del_pressed)
 	btn.add_theme_stylebox_override(&"focus", ThemeBuilderCls.make_focus_box(3, 1.0))
 	btn.add_theme_color_override(&"font_color", Color.WHITE)
 	btn.add_theme_color_override(&"font_hover_color", Color.WHITE)
@@ -159,7 +193,65 @@ static func apply_delete_style(btn: Button) -> void:
 	btn.add_theme_font_size_override(&"font_size", 12)
 
 
-## Configures card identity, image loading, layout geometry, and optional chapter pill.
+## Inserts a proxy texture into `_tex_cache`, evicting the least recently used entry past cap.
+static func store_cached_texture(
+	abs_path: String, tex: ImageTexture, aspect: float, mtime: int
+) -> void:
+	if _tex_cache.has(abs_path):
+		_tex_cache.erase(abs_path)
+	_tex_cache[abs_path] = {
+		"tex": tex,
+		"aspect": aspect,
+		"mtime": mtime
+	}
+	while _tex_cache.size() > MAX_CACHE_ENTRIES:
+		var keys: Array = _tex_cache.keys()
+		_tex_cache.erase(keys[0])
+
+
+## Returns cached entry and promotes `abs_path` to most-recently-used without disk statting.
+static func touch_cached_entry(abs_path: String) -> Dictionary:
+	var cached_var: Variant = _tex_cache.get(abs_path)
+	if not (cached_var is Dictionary):
+		return {}
+	var entry: Dictionary = cached_var
+	var tex_var: Variant = entry.get("tex")
+	if not (tex_var is ImageTexture):
+		_tex_cache.erase(abs_path)
+		return {}
+	_tex_cache.erase(abs_path)
+	_tex_cache[abs_path] = entry
+	return entry
+
+
+## Aliases an existing cached texture under a newly copied local project path.
+static func alias_cached_texture(
+	old_abs_path: String, new_abs_path: String, new_mtime: int
+) -> void:
+	if old_abs_path.is_empty() or new_abs_path.is_empty() or old_abs_path == new_abs_path:
+		return
+	var entry: Dictionary = touch_cached_entry(old_abs_path)
+	if entry.is_empty():
+		return
+	var tex_var: Variant = entry.get("tex")
+	if tex_var is ImageTexture:
+		var tex: ImageTexture = tex_var
+		var aspect: float = maxf(0.05, float(entry.get("aspect", 1.5)))
+		var mtime: int = new_mtime if new_mtime >= 0 else int(entry.get("mtime", -1))
+		store_cached_texture(new_abs_path, tex, aspect, mtime)
+
+
+## Clears all cached proxy textures (used by tests and explicit resets).
+static func clear_tex_cache() -> void:
+	_tex_cache.clear()
+
+
+## Returns cache keys in LRU-to-MRU order (for regression verification).
+static func get_tex_cache_keys() -> Array:
+	return _tex_cache.keys()
+
+
+## Configures card identity, cached texture or placeholder shell, geometry, and chapter pill.
 func setup(
 	ch_id: String,
 	id_val: String,
@@ -178,16 +270,91 @@ func setup(
 	zoom_getter = zoom_fn
 	_chapter_tag = ch_tag.strip_edges()
 	_show_chapter_tag = show_tag
-	_build_ui()
-	_update_header_texts()
-	var loaded_size: Vector2 = _load_image_texture()
-	var target_size: Vector2 = sz if (sz.x > 0.0 and sz.y > 0.0) else loaded_size
+	_has_explicit_size = (sz.x > 0.0 and sz.y > 0.0)
+	_ensure_shared_styles()
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	add_theme_stylebox_override(&"panel", _style_card)
+	var default_size: Vector2 = _init_texture_from_cache_or_placeholder()
+	var target_size: Vector2 = sz if _has_explicit_size else default_size
 	if target_size.x <= 0.0 or target_size.y <= 0.0:
 		target_size = MISSING_SIZE
 	target_size = Vector2(maxf(MIN_WIDTH, target_size.x), maxf(MIN_HEIGHT, target_size.y))
 	position = pos
 	size = target_size
 	custom_minimum_size = Vector2(MIN_WIDTH, MIN_HEIGHT)
+	if _ui_built:
+		_sync_built_ui_state()
+
+
+## Returns true if internal header/body child controls have been built.
+func is_ui_hydrated() -> bool:
+	return _ui_built
+
+
+## Builds internal header/body controls lazily on the main thread within the frame budget.
+func hydrate_ui() -> void:
+	if _ui_built:
+		return
+	_build_ui()
+	_sync_built_ui_state()
+
+
+## Returns true if this card missed the texture cache and needs async WorkerThreadPool decoding.
+func needs_async_load() -> bool:
+	return _needs_async_load
+
+
+## Returns the cached file mtime for background staleness checks, or `-1` on cache miss.
+func get_cached_mtime() -> int:
+	return _cached_mtime
+
+
+## Returns the resolved absolute OS path for `image_path`.
+func get_resolved_abs_path() -> String:
+	return _resolve_abs_path()
+
+
+## Applies a main-thread uploaded [ImageTexture] after async worker decode completes.
+func apply_loaded_texture(tex: ImageTexture, aspect: float, mtime: int = -1) -> void:
+	if tex == null:
+		return
+	if not _ui_built:
+		_build_ui()
+		_update_header_texts()
+	_pending_tex = null
+	_aspect_ratio = maxf(0.05, aspect)
+	_cached_mtime = mtime
+	_needs_async_load = false
+	_is_missing_state = false
+	_texture_rect.texture = tex
+	_texture_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_texture_rect.visible = true
+	_missing_lbl.visible = false
+	if not _has_explicit_size and not _is_resizing and not _is_dragging:
+		size = _compute_default_size(_aspect_ratio)
+
+
+## Applies the missing-file fallback display after async worker decode reports missing/corrupt.
+func apply_missing_state() -> void:
+	if not _ui_built:
+		_build_ui()
+		_update_header_texts()
+	_pending_tex = null
+	_needs_async_load = false
+	_cached_mtime = -1
+	_show_missing_state()
+	if not _has_explicit_size and not _is_resizing and not _is_dragging:
+		size = MISSING_SIZE
+
+
+## Updates `image_path` and header tooltip after a background project copy finishes.
+func update_image_path(new_path: String) -> void:
+	image_path = new_path
+	if not _ui_built:
+		return
+	_update_header_texts()
+	if _is_missing_state and _missing_lbl != null:
+		_missing_lbl.text = "%s\n%s" % [Loc.t("ref_missing_file"), image_path.get_file()]
 
 
 ## Updates localized tooltip and missing-file text when the app language changes.
@@ -196,7 +363,7 @@ func refresh_locale() -> void:
 		return
 	if _open_btn != null:
 		_open_btn.tooltip_text = Loc.t("ref_open_external_tip")
-	if _missing_lbl != null:
+	if _missing_lbl != null and _is_missing_state:
 		_missing_lbl.text = "%s\n%s" % [Loc.t("ref_missing_file"), image_path.get_file()]
 
 
@@ -205,12 +372,10 @@ func _build_ui() -> void:
 	if _ui_built:
 		return
 	_ui_built = true
+	_ensure_shared_styles()
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	custom_minimum_size = Vector2(MIN_WIDTH, MIN_HEIGHT)
-	var card_box: StyleBoxFlat = ThemeBuilderCls.make_flat_box(
-		ThemeBuilderCls.BG_PANEL, ThemeBuilderCls.BORDER, 5, 4, 4
-	)
-	add_theme_stylebox_override(&"panel", card_box)
+	add_theme_stylebox_override(&"panel", _style_card)
 
 	var root_vbox: VBoxContainer = VBoxContainer.new()
 	root_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -232,10 +397,7 @@ func _build_header(parent_vbox: VBoxContainer) -> void:
 	parent_vbox.add_child(_header_bar)
 
 	_tag_pill = Label.new()
-	var pill_box: StyleBoxFlat = ThemeBuilderCls.make_flat_box(
-		Color(0.18, 0.28, 0.48, 0.9), ThemeBuilderCls.ACCENT, 3, 5, 1
-	)
-	_tag_pill.add_theme_stylebox_override(&"normal", pill_box)
+	_tag_pill.add_theme_stylebox_override(&"normal", _style_pill)
 	_tag_pill.add_theme_font_size_override(&"font_size", 12)
 	_tag_pill.add_theme_color_override(&"font_color", Color.WHITE)
 	_tag_pill.visible = false
@@ -256,10 +418,7 @@ func _build_header(parent_vbox: VBoxContainer) -> void:
 	_open_btn.tooltip_text = Loc.t("ref_open_external_tip")
 	_open_btn.focus_mode = Control.FOCUS_NONE
 	_open_btn.add_theme_font_size_override(&"font_size", 12)
-	var open_box: StyleBoxFlat = ThemeBuilderCls.make_flat_box(
-		ThemeBuilderCls.BG_ELEVATED, ThemeBuilderCls.BORDER, 3, 4, 1
-	)
-	_open_btn.add_theme_stylebox_override(&"normal", open_box)
+	_open_btn.add_theme_stylebox_override(&"normal", _style_open)
 	_open_btn.pressed.connect(_on_open_external_pressed)
 	_header_bar.add_child(_open_btn)
 
@@ -325,81 +484,77 @@ func _update_header_texts() -> void:
 		_title_lbl.tooltip_text = image_path
 
 
-## Loads cached mipmapped proxy texture for `image_path` and returns default card size.
-func _load_image_texture() -> Vector2:
+## Resolves cached proxy texture without disk I/O or marks card for async worker decode.
+func _init_texture_from_cache_or_placeholder() -> Vector2:
 	var abs_path: String = SafeLauncherCls.validate_media_path(
 		image_path, SafeLauncherCls.IMAGE_EXTS, true
 	)
 	if _open_btn != null:
 		_open_btn.disabled = abs_path.is_empty()
 	if abs_path.is_empty():
-		_show_missing_state()
+		_needs_async_load = false
+		_cached_mtime = -1
+		_is_missing_state = true
+		_pending_tex = null
 		return MISSING_SIZE
-	var mtime: int = int(FileAccess.get_modified_time(abs_path))
-	var tex: ImageTexture = _get_cached_texture(abs_path, mtime)
-	if tex == null:
-		var img: Image = Image.load_from_file(abs_path)
-		if img == null or img.is_empty():
-			_show_missing_state()
-			return MISSING_SIZE
-		var orig_w: int = img.get_width()
-		var orig_h: int = img.get_height()
-		var img_w: float = maxf(1.0, float(orig_w))
-		var img_h: float = maxf(1.0, float(orig_h))
-		_aspect_ratio = img_w / img_h
-		var max_dim: int = maxi(orig_w, orig_h)
-		if max_dim > MAX_PROXY_DIM:
-			var scale_f: float = float(MAX_PROXY_DIM) / float(max_dim)
-			var tw: int = maxi(1, roundi(img_w * scale_f))
-			var th: int = maxi(1, roundi(img_h * scale_f))
-			img.resize(tw, th, Image.INTERPOLATE_LANCZOS)
-		img.generate_mipmaps()
-		tex = ImageTexture.create_from_image(img)
-		_store_cached_texture(abs_path, tex, _aspect_ratio, mtime)
-	_texture_rect.texture = tex
-	_texture_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	_texture_rect.visible = true
-	_missing_lbl.visible = false
-	var body_h: float = DEFAULT_WIDTH / _aspect_ratio
+	var entry: Dictionary = touch_cached_entry(abs_path)
+	if not entry.is_empty():
+		var tex_var: Variant = entry.get("tex")
+		if tex_var is ImageTexture:
+			var tex: ImageTexture = tex_var
+			_aspect_ratio = maxf(0.05, float(entry.get("aspect", 1.5)))
+			_cached_mtime = int(entry.get("mtime", -1))
+			_needs_async_load = false
+			_is_missing_state = false
+			_pending_tex = tex
+			return _compute_default_size(_aspect_ratio)
+	_needs_async_load = true
+	_cached_mtime = -1
+	_is_missing_state = false
+	_pending_tex = null
+	_aspect_ratio = 1.5
+	return _compute_default_size(1.5)
+
+
+## Synchronizes header labels and body display once internal child controls exist.
+func _sync_built_ui_state() -> void:
+	_update_header_texts()
+	if _pending_tex != null:
+		_texture_rect.texture = _pending_tex
+		_texture_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		_texture_rect.visible = true
+		_missing_lbl.visible = false
+		_pending_tex = null
+	elif _is_missing_state:
+		_show_missing_state()
+	elif _needs_async_load:
+		_show_loading_state()
+
+
+## Computes default card dimensions for a given image aspect ratio.
+func _compute_default_size(aspect: float) -> Vector2:
+	var safe_aspect: float = maxf(0.05, aspect)
+	var body_h: float = DEFAULT_WIDTH / safe_aspect
 	var body_w: float = DEFAULT_WIDTH
 	if body_h > DEFAULT_MAX_HEIGHT:
 		body_h = DEFAULT_MAX_HEIGHT
-		body_w = body_h * _aspect_ratio
+		body_w = body_h * safe_aspect
 	return Vector2(maxf(MIN_WIDTH, body_w + 10.0), maxf(MIN_HEIGHT, body_h + 38.0))
 
 
-## Returns cached [ImageTexture] and restores `_aspect_ratio` if path and mtime match.
-func _get_cached_texture(abs_path: String, mtime: int) -> ImageTexture:
-	var cached_var: Variant = _tex_cache.get(abs_path)
-	if not (cached_var is Dictionary):
-		return null
-	var entry: Dictionary = cached_var
-	if int(entry.get("mtime", -1)) != mtime:
-		return null
-	var tex_var: Variant = entry.get("tex")
-	if not (tex_var is ImageTexture):
-		return null
-	var tex: ImageTexture = tex_var
-	_aspect_ratio = maxf(0.05, float(entry.get("aspect", 1.5)))
-	return tex
-
-
-## Inserts a proxy texture into `_tex_cache`, evicting the oldest entry past `MAX_CACHE_ENTRIES`.
-func _store_cached_texture(abs_path: String, tex: ImageTexture, aspect: float, mtime: int) -> void:
-	if _tex_cache.has(abs_path):
-		_tex_cache.erase(abs_path)
-	_tex_cache[abs_path] = {
-		"tex": tex,
-		"aspect": aspect,
-		"mtime": mtime
-	}
-	while _tex_cache.size() > MAX_CACHE_ENTRIES:
-		var keys: Array = _tex_cache.keys()
-		_tex_cache.erase(keys[0])
+## Switches card display to a non-blocking loading placeholder while worker decode runs.
+func _show_loading_state() -> void:
+	_is_missing_state = false
+	_texture_rect.texture = null
+	_texture_rect.visible = false
+	_missing_lbl.visible = true
+	_missing_lbl.text = "Loading..."
+	_aspect_ratio = 1.5
 
 
 ## Switches card display to the clean `"Missing file"` fallback label.
 func _show_missing_state() -> void:
+	_is_missing_state = true
 	_texture_rect.texture = null
 	_texture_rect.visible = false
 	_missing_lbl.visible = true
@@ -493,10 +648,13 @@ func _on_resize_gui_input(event: InputEvent) -> void:
 
 ## Ends move/resize gesture and emits [signal card_changed] once if geometry changed.
 func _finish_gesture() -> void:
+	var was_resizing: bool = _is_resizing
 	_is_dragging = false
 	_is_resizing = false
 	if _gesture_dirty:
 		_gesture_dirty = false
+		if was_resizing:
+			_has_explicit_size = true
 		card_changed.emit(chapter_id, card_id, position, size)
 
 
