@@ -20,6 +20,7 @@ Usage: ./export.sh [options] [-- <run-args...>]
 Options:
   --target <linux|windows|macos>  Export target platform (default: auto-detected host OS)
   --out-dir <path>                Output directory (default: releases/<target>)
+  --no-clips                      Export lightweight core build without copying assets/clips/*.mp4
   --install-desktop               Install Linux .desktop launchers and icon (Linux only)
   --run                           Launch the exported binary after exporting
   -h, --help                      Show this help message
@@ -31,6 +32,7 @@ EOF
 
 TARGET="$(detect_default_target)"
 OUT_DIR=""
+COPY_CLIPS=1
 INSTALL_DESKTOP=false
 RUN_AFTER=false
 RUN_ARGS=()
@@ -52,6 +54,10 @@ while [[ $# -gt 0 ]]; do
 			fi
 			OUT_DIR="$2"
 			shift 2
+			;;
+		--no-clips)
+			COPY_CLIPS=0
+			shift
 			;;
 		--install-desktop)
 			INSTALL_DESKTOP=true
@@ -143,15 +149,22 @@ if [[ "$TARGET" == "linux" ]]; then
 fi
 
 if [[ "$TARGET" == "linux" || "$TARGET" == "windows" ]]; then
-	mkdir -p "$DEST_DIR/assets/clips"
-	if [[ -d "$CLIPS_SRC_DIR" ]]; then
-		if command -v rsync >/dev/null 2>&1; then
-			rsync -a --delete --include='*.mp4' --exclude='*' "$CLIPS_SRC_DIR/" "$DEST_DIR/assets/clips/"
-		else
-			rm -rf "$DEST_DIR/assets/clips"
+	if [[ "$COPY_CLIPS" -eq 1 ]]; then
+		if [[ -d "$CLIPS_SRC_DIR" ]]; then
 			mkdir -p "$DEST_DIR/assets/clips"
-			find "$CLIPS_SRC_DIR" -maxdepth 1 -type f -name '*.mp4' -exec cp -f {} "$DEST_DIR/assets/clips/" \;
+			if command -v rsync >/dev/null 2>&1; then
+				rsync -a --delete --include='*.mp4' --exclude='*' "$CLIPS_SRC_DIR/" "$DEST_DIR/assets/clips/"
+			else
+				rm -rf "$DEST_DIR/assets/clips"
+				mkdir -p "$DEST_DIR/assets/clips"
+				find "$CLIPS_SRC_DIR" -maxdepth 1 -type f -name '*.mp4' -exec cp -f {} "$DEST_DIR/assets/clips/" \;
+			fi
+		else
+			echo "Note: $CLIPS_SRC_DIR not found; exporting lightweight core build without clips."
 		fi
+	else
+		echo "Skipping assets/clips/*.mp4 (--no-clips lightweight core build)."
+		rm -rf "$DEST_DIR/assets/clips"
 	fi
 fi
 

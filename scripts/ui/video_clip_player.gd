@@ -185,7 +185,10 @@ func load_clip(clip_path: String, meta: Dictionary = {}) -> void:
 		)
 	):
 		_player.stream = null
-		_show_loc_fallback("clip_not_found_fmt", _current_clip_path)
+		if _current_clip_path.begins_with("res://assets/clips/"):
+			_show_loc_fallback("clip_media_pack_missing_fmt", _current_clip_path.get_file())
+		else:
+			_show_loc_fallback("clip_not_found_fmt", _current_clip_path)
 		return
 
 	var stream_obj: Variant = ClassDB.instantiate(&"FFmpegVideoStream")
@@ -392,7 +395,16 @@ func _show_fallback(msg: String) -> void:
 ## Resolves `res://` or `user://` paths to filesystem paths for FFmpeg.
 func _resolve_media_path(raw_path: String) -> String:
 	if raw_path.begins_with("res://"):
-		return _resolve_virtual_path(raw_path, "res://")
+		var res_resolved: String = _resolve_virtual_path(raw_path, "res://")
+		if res_resolved.is_empty():
+			return ""
+		if FileAccess.file_exists(res_resolved):
+			return res_resolved
+		var rel_path: String = raw_path.trim_prefix("res://")
+		var user_fallback: String = _resolve_virtual_path("user://" + rel_path, "user://")
+		if not user_fallback.is_empty() and FileAccess.file_exists(user_fallback):
+			return user_fallback
+		return res_resolved
 	if raw_path.begins_with("user://"):
 		return _resolve_virtual_path(raw_path, "user://")
 	return raw_path
