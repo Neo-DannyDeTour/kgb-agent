@@ -4,6 +4,8 @@ extends Node
 
 ## Static prompt builder for Stage 1 beat pitching and Stage 2 causal story generation.
 class PromptBuilder:
+	const FrameworkCompilerCls = preload("res://scripts/ai/framework_prompt_compiler.gd")
+
 	## Anti-slop and causality guidelines shared across all narrative generation prompts.
 	const ANTI_SLOP_RULES: String = (
 		"ANTI-SLOP & CRAFT RULES:\n"
@@ -23,11 +25,14 @@ class PromptBuilder:
 		lang: String = "en"
 	) -> Dictionary:
 		var target_lang: String = "Russian" if lang == "ru" else "English"
-		var sys_prompt: String = (
+		var sys_parts: Array[String] = [
 			"You are a senior narrative & level designer using the Cinematic Gameplay Base "
-			+ "(KGB 55 Beats). Write concise, actionable gameplay beat pitches in %s.\n%s"
-			% [target_lang, ANTI_SLOP_RULES]
-		)
+			+ "(KGB 55 Beats). Write concise, actionable gameplay beat pitches in %s."
+			% target_lang
+		]
+		_append_framework_system_rule(sys_parts, framework_id, subtype, lang)
+		sys_parts.append(ANTI_SLOP_RULES)
+		var sys_prompt: String = "\n\n".join(sys_parts)
 
 		var lines: Array[String] = []
 		lines.append("GAME / LEVEL CONTEXT:")
@@ -89,9 +94,9 @@ class PromptBuilder:
 		)
 		var use_aristotle_fw: bool = use_aristotle or framework_id.to_lower() == "aristotle"
 		if use_aristotle_fw:
-			_append_framework_system_rule(sys_parts, "aristotle", subtype)
+			_append_framework_system_rule(sys_parts, "aristotle", subtype, lang)
 		elif not framework_id.is_empty() and framework_id.to_lower() != "none":
-			_append_framework_system_rule(sys_parts, framework_id, subtype)
+			_append_framework_system_rule(sys_parts, framework_id, subtype, lang)
 		sys_parts.append(ANTI_SLOP_RULES)
 
 		var lines: Array[String] = []
@@ -158,7 +163,7 @@ class PromptBuilder:
 			+ "- BUT [friction, complication, reversal, or obstacle intervenes],\n"
 			+ "- THEREFORE [player/protagonist is forced into the next beat]."
 		)
-		_append_framework_system_rule(sys_parts, framework_id, subtype)
+		_append_framework_system_rule(sys_parts, framework_id, subtype, lang)
 
 		if strict_lore:
 			sys_parts.append(
@@ -222,7 +227,9 @@ class PromptBuilder:
 		chapter_title: String,
 		bible: Dictionary,
 		existing_script: String,
-		lang: String = "en"
+		lang: String = "en",
+		framework_id: String = "",
+		subtype: String = ""
 	) -> Dictionary:
 		var target_lang: String = "Russian" if lang == "ru" else "English"
 		var sys_parts: Array[String] = [
@@ -232,9 +239,10 @@ class PromptBuilder:
 			+ "- Output clean Fountain format (INT./EXT. scene headings, crisp action lines, "
 			+ "UPPERCASE character cues, concise playable dialogue).\n"
 			+ "- Do not wrap output in markdown code fences.\n"
-			+ "- Keep action visual, playable, and tightly focused on this single beat.",
-			ANTI_SLOP_RULES
+			+ "- Keep action visual, playable, and tightly focused on this single beat."
 		]
+		_append_framework_system_rule(sys_parts, framework_id, subtype, lang)
+		sys_parts.append(ANTI_SLOP_RULES)
 		if bool(bible.get("strict_user_lore", false)):
 			sys_parts.append(
 				"STRICT USER LORE CONSTRAINT: Honor the Game Bible facts below. "
@@ -249,6 +257,13 @@ class PromptBuilder:
 		_append_lore_section(lines, "ENEMIES & FACTIONS", str(bible.get("enemies", "")))
 		_append_lore_section(lines, "PROTAGONIST & MECHANICS", str(bible.get("protagonist", "")))
 		_append_lore_section(lines, "TONE & CONSTRAINTS", str(bible.get("tone_constraints", "")))
+
+		if not framework_id.is_empty() and framework_id.to_lower() != "none":
+			var fw_line: String = "MACRO FRAMEWORK: %s" % framework_id
+			if not subtype.is_empty():
+				fw_line += " — %s" % subtype
+			lines.append(fw_line)
+			lines.append("")
 
 		lines.append("TARGET BEAT:")
 		lines.append(_format_beats_block([beat], lang))
@@ -267,46 +282,21 @@ class PromptBuilder:
 			"user": "\n".join(lines)
 		}
 
-	## Appends framework-specific narrative structure instructions to `sys_parts`.
+	## Appends data-driven framework narrative structure instructions to `sys_parts`.
 	static func _append_framework_system_rule(
 		sys_parts: Array[String],
 		framework_id: String,
-		subtype: String
+		subtype: String,
+		lang: String = "en"
 	) -> void:
-		var fw_lower: String = framework_id.to_lower().strip_edges()
-		if fw_lower == "aristotle":
-			sys_parts.append(
-				"MACRO FRAMEWORK — ARISTOTLE'S 6 ELEMENTS: Structure the treatment explicitly "
-				+ "around Plot (Mythos), Character (Ethos), Theme/Thought (Dianoia), "
-				+ "Dialogue/Diction (Lexis), Audio/Music (Melos), and Visual Spectacle (Opsis)."
-			)
-		elif fw_lower == "save_the_cat":
-			var stc_rule: String = (
-				"MACRO FRAMEWORK — SAVE THE CAT! (15 BEATS & SNYDER RULES): Align pacing across "
-				+ "Opening Image, Catalyst, Debate, Break into Two, Fun & Games, Midpoint, "
-				+ "Bad Guys Close In, All Is Lost, Dark Night of the Soul, Finale, and Final "
-				+ "Image. Apply Snyder craft rules (Save the Cat Moment, Pope in the Pool, "
-				+ "Double Mumbo Jumbo limit, Primal Urge, Laying Pipe)."
-			)
-			if not subtype.is_empty():
-				stc_rule += " Focus Beat/Rule: %s." % subtype
-			sys_parts.append(stc_rule)
-		elif fw_lower == "act_structures":
-			var act_rule: String = (
-				"MACRO FRAMEWORK — 3/4/5-ACT STRUCTURES: Honor clear act turns and structural "
-				+ "functions (3-Act Setup/Confrontation/Resolution, 4-Act Kishotenketsu "
-				+ "Ki-Sho-Ten-Ketsu contrast/twist without forced villainy, or 5-Act Freytag "
-				+ "Exposition/Rising/Climax/Falling/Denouement)."
-			)
-			if not subtype.is_empty():
-				act_rule += " Selected Structure: %s." % subtype
-			sys_parts.append(act_rule)
-		elif not fw_lower.is_empty() and fw_lower != "none":
-			var fw_rule: String = "MACRO FRAMEWORK: Apply '%s'" % framework_id
-			if not subtype.is_empty():
-				fw_rule += " (Subtype: %s)" % subtype
-			fw_rule += " across the beat escalation."
-			sys_parts.append(fw_rule)
+		var compiled: String = FrameworkCompilerCls.compile_framework_rule(
+			DataStore.frameworks_data,
+			framework_id,
+			subtype,
+			lang
+		)
+		if not compiled.is_empty():
+			sys_parts.append(compiled)
 
 	## Appends a labeled lore block to `lines` when non-empty.
 	static func _append_lore_section(lines: Array[String], header: String, body: String) -> void:
@@ -592,21 +582,46 @@ func generate_from_edited_prompt(
 	generate_from_prompts(sys_prompt, user_prompt, temperature)
 
 
+## Builds Fountain screenplay drafting prompts for a single beat via [PromptBuilder].
+func build_screenplay_beat_prompt(
+	beat: Dictionary,
+	chapter_title: String,
+	bible: Dictionary,
+	existing_script: String,
+	lang: String = "",
+	framework_id: String = "",
+	subtype: String = ""
+) -> Dictionary:
+	var use_lang: String = DataStore.language if lang.is_empty() else lang
+	return PromptBuilder.build_screenplay_beat_prompt(
+		beat,
+		chapter_title,
+		bible,
+		existing_script,
+		use_lang,
+		framework_id,
+		subtype
+	)
+
+
 ## Streams Fountain screenplay drafting for a single beat via the active AI provider.
 func draft_screenplay_beat(
 	beat: Dictionary,
 	chapter_title: String,
 	bible: Dictionary,
 	existing_script: String,
-	lang: String = ""
+	lang: String = "",
+	framework_id: String = "",
+	subtype: String = ""
 ) -> void:
-	var use_lang: String = DataStore.language if lang.is_empty() else lang
-	var prompts: Dictionary = PromptBuilder.build_screenplay_beat_prompt(
+	var prompts: Dictionary = build_screenplay_beat_prompt(
 		beat,
 		chapter_title,
 		bible,
 		existing_script,
-		use_lang
+		lang,
+		framework_id,
+		subtype
 	)
 	Events.generation_started.emit("screenplay")
 	generate_from_prompts(

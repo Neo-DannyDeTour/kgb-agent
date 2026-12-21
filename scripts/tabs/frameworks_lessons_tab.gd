@@ -224,35 +224,16 @@ func _display_framework(idx: int) -> void:
 
 
 ## Populates the subtype dropdown for the active framework in the active language.
-func _rebuild_framework_subtypes(fw: Dictionary) -> void:
+func _rebuild_framework_subtypes(_fw: Dictionary) -> void:
 	_framework_subtype_option.clear()
 	_framework_subtype_option.add_item(Loc.t("all_general"), 0)
-	var arr_var: Variant = _get_framework_items_variant(fw, _selected_framework_id)
-	if not (arr_var is Array):
-		return
-	var arr: Array = arr_var
-	var is_ru: bool = (DataStore.language == "ru")
-	for i: int in range(arr.size()):
-		var item_var: Variant = arr[i]
-		if item_var is Dictionary:
-			var d: Dictionary = item_var
-			var title_str: String = _loc_field(d, "title")
-			if d.has("num"):
-				_framework_subtype_option.add_item("#%d %s" % [int(d.get("num", 0)), title_str], i + 1)
-			elif d.has("stage"):
-				var st_lbl: String = "Стадия" if is_ru else "Stage"
-				_framework_subtype_option.add_item(
-					"%s %d: %s" % [st_lbl, int(d.get("stage", 0)), title_str], i + 1
-				)
-			elif d.has("step"):
-				var sp_lbl: String = "Шаг" if is_ru else "Step"
-				_framework_subtype_option.add_item(
-					"%s %d: %s" % [sp_lbl, int(d.get("step", 0)), title_str], i + 1
-				)
-			else:
-				_framework_subtype_option.add_item(title_str, i + 1)
-		elif item_var is String:
-			_framework_subtype_option.add_item(str(item_var), i + 1)
+	_framework_subtype_option.set_item_metadata(0, "")
+	var items: Array[Dictionary] = DataStore.get_framework_subtypes(_selected_framework_id)
+	for i: int in range(items.size()):
+		var sub_id: String = str(items[i].get("id", ""))
+		var label_str: String = str(items[i].get("label", sub_id))
+		_framework_subtype_option.add_item(label_str, i + 1)
+		_framework_subtype_option.set_item_metadata(i + 1, sub_id)
 
 
 ## Returns the array key used inside `frameworks.json` for `fw_id`.
@@ -946,12 +927,14 @@ func _on_framework_search_changed(_new_text: String) -> void:
 	_render_framework_body(fw)
 
 
-## Emits selected framework and subtype to Beat Studio.
+## Emits selected framework and canonical subtype ID to Beat Studio.
 func _on_use_in_studio_pressed() -> void:
-	var subtype_str: String = ""
+	var subtype_id: String = ""
 	if _framework_subtype_option.selected > 0:
-		subtype_str = _framework_subtype_option.get_item_text(_framework_subtype_option.selected)
-	Events.use_framework_in_studio.emit(_selected_framework_id, subtype_str)
+		subtype_id = str(
+			_framework_subtype_option.get_item_metadata(_framework_subtype_option.selected)
+		)
+	Events.use_framework_in_studio.emit(_selected_framework_id, subtype_id)
 
 
 ## Opens active craft article URL in default browser.

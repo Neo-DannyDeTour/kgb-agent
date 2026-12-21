@@ -917,8 +917,20 @@ func _on_ai_draft_pressed() -> void:
 	var bible_var: Variant = _project.get("bible")
 	var bible: Dictionary = bible_var if bible_var is Dictionary else {}
 	var ch_title: String = str(_current_beat.get("chapter_title", "Chapter"))
+	var fw_id: String = ""
+	var sub_id: String = ""
+	var ch_id: String = str(_current_beat.get("chapter_id", _project.get("active_chapter_id", "")))
+	var ch_idx: int = ProjectSchemaCls.find_chapter_index(_project, ch_id)
+	var chapters_var: Variant = _project.get("chapters")
+	if ch_idx >= 0 and chapters_var is Array:
+		var ch_var: Variant = (chapters_var as Array)[ch_idx]
+		if ch_var is Dictionary:
+			var ch_d: Dictionary = ch_var
+			fw_id = str(ch_d.get("framework_id", ""))
+			sub_id = str(ch_d.get("subtype", ""))
 	AIBackend.call(
-		METHOD_AI_DRAFT, _current_beat, ch_title, bible, _ai_draft_prefix, DataStore.language
+		METHOD_AI_DRAFT, _current_beat, ch_title, bible, _ai_draft_prefix,
+		DataStore.language, fw_id, sub_id
 	)
 
 ## Reloads project/chapter or toggles language on global events.

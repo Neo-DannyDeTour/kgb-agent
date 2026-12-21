@@ -131,6 +131,7 @@ static func populate_subtypes_for_framework(
 		return
 	var items: Array[Dictionary] = DataStore.get_framework_subtypes(framework_id)
 	var target_low: String = target_subtype.to_lower().strip_edges()
+	var target_norm: String = target_low.replace("стадия ", "этап ")
 	var sel_idx: int = 1 if target_low == "random" else 0
 	for i: int in range(items.size()):
 		var sub_id: String = str(items[i].get("id", ""))
@@ -138,7 +139,12 @@ static func populate_subtypes_for_framework(
 		sub_opt.add_item(label_str, i + 2)
 		sub_opt.set_item_metadata(i + 2, sub_id)
 		if not target_low.is_empty():
-			if sub_id.to_lower() == target_low or label_str.to_lower() == target_low:
+			var label_low: String = label_str.to_lower()
+			if (
+				sub_id.to_lower() == target_low
+				or label_low == target_low
+				or label_low == target_norm
+			):
 				sel_idx = i + 2
 	sub_opt.select(sel_idx)
 	sub_opt.disabled = items.is_empty()
@@ -537,7 +543,7 @@ static func resolve_and_assemble_prompt(
 		if (not sub_str.is_empty() and sub_opt.selected >= 2) else sub_str
 	)
 	var assembled: Dictionary = AIBackend.assemble_full_prompt(
-		BeatMatrixCellCls.collect_sequence(matrix), lore, fw_id, sub_lbl, bt_mods, DataStore.language
+		BeatMatrixCellCls.collect_sequence(matrix), lore, fw_id, sub_str, bt_mods, DataStore.language
 	)
 	var arg: String = "%s%s" % [
 		DataStore.get_framework_name(fw_id), "" if sub_lbl.is_empty() else " / " + sub_lbl
