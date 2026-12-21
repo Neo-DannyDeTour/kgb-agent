@@ -67,6 +67,7 @@ static func run_all(
 	_test_all_breakdowns_v21(data_store, check_fn)
 	_test_gemini_and_tabs_v21(check_fn)
 	_test_scene_invariants_v21(root, check_fn)
+	_test_media_fallback_and_video_linker(root, data_store, check_fn)
 
 
 ## Verifies V1->V2 migration of an in-memory Bella Tunnel Vision project dict.
@@ -678,3 +679,85 @@ static func _test_scene_invariants_v21(root: Node, check_fn: Callable) -> void:
 		sc.free()
 	else:
 		check_fn.call(false, "screenplay_tab.tscn failed to load")
+
+
+## Verifies creator-friendly media fallbacks, capability checks, and breakdown video linker UI.
+static func _test_media_fallback_and_video_linker(
+	root: Node,
+	data_store: Node,
+	check_fn: Callable
+) -> void:
+	var loc_res: Variant = ResourceLoader.load("res://scripts/ui/loc.gd")
+	var loc_gd: GDScript = loc_res if loc_res is GDScript else null
+	check_fn.call(loc_gd != null, "Loc script loads for media fallback checks")
+	if loc_gd != null:
+		for key: String in [
+			"ffmpeg_missing_fallback", "ffmpeg_unavailable", "ffmpeg_init_failed",
+			"video_none_readonly_yt", "video_none_readonly", "watch_yt_fallback_btn",
+			"link_local_video_btn", "link_video_dialog_title", "link_video_ok_btn",
+			"linked_video_fmt", "link_video_failed", "local_video_missing_no_yt_hint"
+		]:
+			var en_s: String = str(loc_gd.call(&"t", key, "en"))
+			var ru_s: String = str(loc_gd.call(&"t", key, "ru"))
+			var no_dev: bool = (
+				not en_s.contains("GDExtension") and not en_s.contains("addons/ffmpeg/")
+				and not ru_s.contains("GDExtension") and not ru_s.contains("addons/ffmpeg/")
+			)
+			check_fn.call(
+				not en_s.is_empty() and en_s != key and not ru_s.is_empty()
+				and ru_s != en_s and no_dev,
+				"Loc media fallback key '%s' is localized and creator-friendly" % key
+			)
+
+	var has_ff: bool = bool(data_store.call(&"is_inline_video_supported"))
+	check_fn.call(
+		has_ff == ClassDB.class_exists(&"FFmpegVideoStream"),
+		"DataStore.is_inline_video_supported matches ClassDB"
+	)
+	check_fn.call(
+		not bool(data_store.call(&"clip_file_exists", "")),
+		"DataStore.clip_file_exists('') returns false"
+	)
+	check_fn.call(
+		not bool(data_store.call(&"can_play_clip_locally", "res://assets/clips/__missing__.mp4")),
+		"DataStore.can_play_clip_locally returns false for missing file"
+	)
+
+	var vp_res: Resource = ResourceLoader.load("res://scenes/ui/video_clip_player.tscn")
+	if vp_res is PackedScene:
+		var vp_packed: PackedScene = vp_res
+		var vp: Node = vp_packed.instantiate()
+		root.add_child(vp)
+		vp.call(&"set_allow_custom_drop", false)
+		vp.call(&"load_clip", "", {"source_url": "https://www.youtube.com/watch?v=test"})
+		var fb_lbl: Label = vp.get_node_or_null("MainVBox/VideoFrame/FallbackOverlay/FallbackLabel")
+		var fb_btn: Button = vp.get_node_or_null(
+			"MainVBox/VideoFrame/FallbackOverlay/FallbackActionBtn"
+		)
+		check_fn.call(
+			fb_lbl != null and not fb_lbl.text.contains("Drop an MP4")
+			and fb_btn != null and fb_btn.visible,
+			"VideoClipPlayer readonly empty state hides drop prompt and shows YouTube button"
+		)
+		root.remove_child(vp)
+		vp.free()
+
+	var te_res: Resource = ResourceLoader.load("res://scenes/ui/beat_timeline_editor.tscn")
+	if te_res is PackedScene:
+		var te_packed: PackedScene = te_res
+		var te: Node = te_packed.instantiate()
+		root.add_child(te)
+		var link_btn: Button = te.get_node_or_null("TopToolbar/LinkVideoBtn")
+		var link_dlg: FileDialog = te.get_node_or_null("LinkVideoDialog")
+		var yt_btn: Button = te.get_node_or_null("TopToolbar/YouTubeBtn")
+		check_fn.call(
+			link_btn != null and link_dlg != null and yt_btn != null,
+			"BeatTimelineEditor has LinkVideoBtn, LinkVideoDialog, and YouTubeBtn"
+		)
+		te.call(&"_load_breakdown_by_id", "journey")
+		check_fn.call(
+			yt_btn != null and yt_btn.disabled and not yt_btn.tooltip_text.is_empty(),
+			"BeatTimelineEditor disables YouTubeBtn with tooltip for journey breakdown"
+		)
+		root.remove_child(te)
+		te.free()

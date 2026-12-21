@@ -164,6 +164,7 @@ class Tools:
 const ProppParserCls = preload("res://scripts/ui/propp_formula_parser.gd")
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 const HistoryManagerCls = preload("res://scripts/data/history_manager.gd")
+const MediaStoreHelperCls = preload("res://scripts/data/media_store_helper.gd")
 const DATA_DIR: String = "res://data/"
 const SETTINGS_PATH: String = "user://settings.cfg"
 const SESSIONS_DIR: String = "user://sessions"
@@ -172,6 +173,7 @@ const HISTORY_DIR: String = "user://history"
 const PROJECT_MEDIA_DIR: String = "user://projects_media"
 const BREAKDOWNS_DIR: String = "user://breakdowns"
 const CUSTOM_CLIPS_DIR: String = "user://custom_clips"
+const VIDEOS_DIR: String = "user://videos"
 const DATASETS_DIR: String = "user://datasets"
 const EXPORTS_DIR: String = "user://exports"
 
@@ -358,30 +360,23 @@ func get_backtracking_options() -> Array[String]:
 
 ## Returns all available video clips for a beat (custom clip + manifest clips).
 func get_beat_clips(beat_id: int) -> Array[Dictionary]:
-	var result: Array[Dictionary] = []
-	var custom_path: String = str(_custom_clips.get(str(beat_id), ""))
-	if not custom_path.is_empty() and FileAccess.file_exists(custom_path):
-		result.append({
-			"beat_id": beat_id, "clip_path": custom_path, "is_custom": true,
-			"source_author": "Custom Clip", "source_title": "User Attached Clip",
-			"caption": "Custom attached clip for Beat #%d" % beat_id
-		})
-	var clips_var: Variant = video_clips_manifest.get("clips")
-	if clips_var is Dictionary:
-		var clips_d: Dictionary = clips_var
-		var entry_var: Variant = clips_d.get(str(beat_id))
-		if entry_var is Dictionary:
-			var entry_d: Dictionary = entry_var
-			var multi_var: Variant = entry_d.get("clips")
-			if multi_var is Array:
-				var multi_arr: Array = multi_var
-				for item_var: Variant in multi_arr:
-					if item_var is Dictionary:
-						var item_d: Dictionary = item_var
-						result.append(item_d.duplicate(true))
-			elif not str(entry_d.get("clip_path", "")).is_empty():
-				result.append(entry_d.duplicate(true))
-	return result
+	return MediaStoreHelperCls.get_beat_clips(beat_id, _custom_clips, video_clips_manifest)
+
+## Returns true if inline FFmpeg video playback is supported on this platform.
+func is_inline_video_supported() -> bool:
+	return MediaStoreHelperCls.is_inline_video_supported()
+## Resolves a `res://` or `user://` media path to a filesystem path.
+func resolve_media_path(raw_path: String) -> String:
+	return MediaStoreHelperCls.resolve_media_path(raw_path)
+## Returns true if `clip_path` exists on disk.
+func clip_file_exists(clip_path: String) -> bool:
+	return MediaStoreHelperCls.clip_file_exists(clip_path)
+## Returns true if inline video playback is supported and `clip_path` exists on disk.
+func can_play_clip_locally(clip_path: String) -> bool:
+	return MediaStoreHelperCls.can_play_clip_locally(clip_path)
+## Copies or links a local walkthrough video into `user://videos/` and returns its filename.
+func link_breakdown_video(source_path: String, video_id: String) -> String:
+	return MediaStoreHelperCls.link_breakdown_video(source_path, video_id, VIDEOS_DIR)
 
 ## Returns primary video clip metadata for a beat, preferring any user custom clip if attached.
 func get_clip_info(beat_id: int) -> Dictionary:
@@ -397,19 +392,9 @@ func import_custom_clip(source_path: String, beat_id: int) -> String:
 		save_settings()
 		Events.custom_clip_attached.emit(beat_id, "")
 		return ""
-	var saved_path: String = ""
-	if trimmed.begins_with("user://") or trimmed.begins_with("res://"):
-		saved_path = trimmed
-	elif FileAccess.file_exists(trimmed):
-		var ext: String = trimmed.get_extension().to_lower()
-		if ext == "mp4" or ext == "webm" or ext == "ogv":
-			var dest_path: String = "%s/beat_%02d_custom.%s" % [CUSTOM_CLIPS_DIR, beat_id, ext]
-			var bytes: PackedByteArray = FileAccess.get_file_as_bytes(trimmed)
-			var out_file: FileAccess = FileAccess.open(dest_path, FileAccess.WRITE)
-			if not bytes.is_empty() and out_file != null:
-				out_file.store_buffer(bytes)
-				out_file.close()
-				saved_path = dest_path
+	var saved_path: String = MediaStoreHelperCls.import_custom_clip_file(
+		trimmed, beat_id, CUSTOM_CLIPS_DIR
+	)
 	if not saved_path.is_empty():
 		_custom_clips[key_str] = saved_path
 		save_settings()
@@ -846,7 +831,7 @@ func _load_settings() -> void:
 func _ensure_user_dirs() -> void:
 	for d: String in [
 		SESSIONS_DIR, PROJECTS_DIR, HISTORY_DIR, PROJECT_MEDIA_DIR,
-		BREAKDOWNS_DIR, CUSTOM_CLIPS_DIR, DATASETS_DIR, EXPORTS_DIR
+		BREAKDOWNS_DIR, CUSTOM_CLIPS_DIR, VIDEOS_DIR, DATASETS_DIR, EXPORTS_DIR
 	]:
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(d))
 
