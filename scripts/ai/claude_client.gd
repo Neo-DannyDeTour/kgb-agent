@@ -69,6 +69,7 @@ var _saw_stop: bool = false
 func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
+	_test_http.max_redirects = 0
 	add_child(_test_http)
 	_test_http.request_completed.connect(_on_test_completed)
 
