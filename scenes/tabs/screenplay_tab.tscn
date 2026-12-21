@@ -76,6 +76,11 @@ text = "Export .md"
 layout_mode = 2
 text = "Export HTML/PDF"
 
+[node name="ExportEngineBtn" type="MenuButton" parent="RootVBox/TopBar/TopRow"]
+layout_mode = 2
+text = "Export Engine"
+flat = false
+
 [node name="CreditBar" type="HBoxContainer" parent="RootVBox"]
 layout_mode = 2
 theme_override_constants/separation = 8

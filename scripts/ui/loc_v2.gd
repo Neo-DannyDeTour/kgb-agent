@@ -1024,5 +1024,21 @@ const STRINGS_V2: Dictionary = {
 	"script_export_dialog_title": {
 		"en": "Export Screenplay",
 		"ru": "Экспорт сценария"
+	},
+	"script_export_engine": {
+		"en": "Export Engine",
+		"ru": "Экспорт в движок"
+	},
+	"export_engine_btn": {
+		"en": "Export Engine Data",
+		"ru": "Экспорт для движка"
+	},
+	"status_exported_engine": {
+		"en": "Exported: %s",
+		"ru": "Экспортировано: %s"
+	},
+	"status_export_failed": {
+		"en": "Export failed (.%s)",
+		"ru": "Ошибка экспорта (.%s)"
 	}
 }
