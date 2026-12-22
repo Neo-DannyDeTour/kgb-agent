@@ -200,14 +200,44 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 size_flags_stretch_ratio = 0.28
 
-[node name="FormalistScroll" type="ScrollContainer" parent="MainVBox/SubViewTabs/FormalistsView"]
+[node name="FormalistDetailPane" type="VBoxContainer" parent="MainVBox/SubViewTabs/FormalistsView"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 size_flags_stretch_ratio = 0.72
+theme_override_constants/separation = 8
+
+[node name="FormalistActionRow" type="HBoxContainer" parent="MainVBox/SubViewTabs/FormalistsView/FormalistDetailPane"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="FormalistTitleLabel" type="Label" parent="MainVBox/SubViewTabs/FormalistsView/FormalistDetailPane/FormalistActionRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Russian Formalism"
+autowrap_mode = 3
+
+[node name="FormalistRuleOption" type="OptionButton" parent="MainVBox/SubViewTabs/FormalistsView/FormalistDetailPane/FormalistActionRow"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(210, 0)
+layout_mode = 2
+clip_text = true
+fit_to_longest_item = false
+
+[node name="ApplyLensBtn" type="Button" parent="MainVBox/SubViewTabs/FormalistsView/FormalistDetailPane/FormalistActionRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Apply Lens to Studio"
+
+[node name="FormalistScroll" type="ScrollContainer" parent="MainVBox/SubViewTabs/FormalistsView/FormalistDetailPane"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
 horizontal_scroll_mode = 0
 
-[node name="FormalistRich" type="RichTextLabel" parent="MainVBox/SubViewTabs/FormalistsView/FormalistScroll"]
+[node name="FormalistRich" type="RichTextLabel" parent="MainVBox/SubViewTabs/FormalistsView/FormalistDetailPane/FormalistScroll"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
