@@ -11,8 +11,17 @@ signal card_deleted(chapter_id: String, card_id: String)
 ## Emitted when the user clicks or focuses this card.
 signal card_focused(card_id: String)
 
+## Emitted on left-mouse press with Shift/Ctrl modifier state for multi-selection.
+signal card_clicked(card_id: String, shift_held: bool, ctrl_held: bool)
+
+## Emitted incrementally while dragging this card so selected siblings move together.
+signal card_drag_delta(card_id: String, world_delta: Vector2)
+
 ## Theme helper preload for crisp flat dark StyleBoxes.
 const ThemeBuilderCls = preload("res://scripts/ui/theme_builder.gd")
+
+## Centralized URL and local media launcher preload.
+const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
 
 ## Minimum card width in canvas units.
 const MIN_WIDTH: float = 120.0
@@ -35,8 +44,8 @@ const HANDLE_SIZE: float = 16.0
 ## Normal crimson background (`#B91C1C`) for destructive delete buttons.
 const DELETE_BG: Color = Color(0.725490, 0.109804, 0.109804, 1.0)
 
-## Hover crimson background (`#EF4444`) for destructive delete buttons.
-const DELETE_HOVER: Color = Color(0.937255, 0.266667, 0.266667, 1.0)
+## Hover crimson background (`#DC2626`) for destructive delete buttons.
+const DELETE_HOVER: Color = Color(0.862745, 0.149020, 0.149020, 1.0)
 
 ## Pressed crimson background (`#991B1B`) for destructive delete buttons.
 const DELETE_PRESSED: Color = Color(0.600000, 0.105882, 0.105882, 1.0)
@@ -53,11 +62,18 @@ const MAX_CACHE_ENTRIES: int = 256
 ## Maximum proxy texture edge length in pixels for smooth GPU panning/zooming.
 const MAX_PROXY_DIM: int = 1024
 
+## World-space distance moved per arrow key press.
+const NUDGE_STEP: float = 16.0
+
+## World-space size delta per Shift+arrow key press.
+const RESIZE_STEP: float = 16.0
+
 ## LRU cache mapping absolute path to `{"tex": ImageTexture, "aspect": float, "mtime": int}`.
 static var _tex_cache: Dictionary = {}
 
 ## Shared immutable StyleBoxes preventing redundant per-card allocations and theme churn.
 static var _style_card: StyleBoxFlat = null
+static var _style_card_selected: StyleBoxFlat = null
 static var _style_pill: StyleBoxFlat = null
 static var _style_open: StyleBoxFlat = null
 static var _style_del_normal: StyleBoxFlat = null
@@ -75,6 +91,9 @@ var image_path: String = ""
 
 ## Callable returning the owning [RefCanvas] zoom float for drag math.
 var zoom_getter: Callable = Callable()
+
+## Selection state highlighting the card with a 2px [constant ThemeBuilder.ACCENT] border.
+var is_selected: bool = false: set = set_selected
 
 ## Short chapter tag text shown in All-Chapters Mega-Board mode.
 var _chapter_tag: String = ""
@@ -165,6 +184,13 @@ static func _ensure_shared_styles() -> void:
 	_style_card = ThemeBuilderCls.make_flat_box(
 		ThemeBuilderCls.BG_PANEL, ThemeBuilderCls.BORDER, 5, 4, 4
 	)
+	_style_card_selected = ThemeBuilderCls.make_flat_box(
+		ThemeBuilderCls.BG_PANEL, ThemeBuilderCls.ACCENT, 5, 4, 4
+	)
+	_style_card_selected.border_width_left = 2
+	_style_card_selected.border_width_top = 2
+	_style_card_selected.border_width_right = 2
+	_style_card_selected.border_width_bottom = 2
 	_style_pill = ThemeBuilderCls.make_flat_box(
 		Color(0.18, 0.28, 0.48, 0.9), ThemeBuilderCls.ACCENT, 3, 5, 1
 	)
@@ -182,9 +208,11 @@ static func apply_delete_style(btn: Button) -> void:
 	btn.add_theme_stylebox_override(&"normal", _style_del_normal)
 	btn.add_theme_stylebox_override(&"hover", _style_del_hover)
 	btn.add_theme_stylebox_override(&"pressed", _style_del_pressed)
+	btn.add_theme_stylebox_override(&"focus", ThemeBuilderCls.make_focus_box(3, 1.0))
 	btn.add_theme_color_override(&"font_color", Color.WHITE)
 	btn.add_theme_color_override(&"font_hover_color", Color.WHITE)
 	btn.add_theme_color_override(&"font_pressed_color", Color.WHITE)
+	btn.add_theme_color_override(&"font_focus_color", Color.WHITE)
 	btn.add_theme_font_size_override(&"font_size", 12)
 
 
@@ -268,7 +296,7 @@ func setup(
 	_has_explicit_size = (sz.x > 0.0 and sz.y > 0.0)
 	_ensure_shared_styles()
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	add_theme_stylebox_override(&"panel", _style_card)
+	_update_panel_style()
 	var default_size: Vector2 = _init_texture_from_cache_or_placeholder()
 	var target_size: Vector2 = sz if _has_explicit_size else default_size
 	if target_size.x <= 0.0 or target_size.y <= 0.0:
@@ -279,6 +307,14 @@ func setup(
 	custom_minimum_size = Vector2(MIN_WIDTH, MIN_HEIGHT)
 	if _ui_built:
 		_sync_built_ui_state()
+
+
+## Sets selection highlight state and updates the card border style.
+func set_selected(selected: bool) -> void:
+	if is_selected == selected:
+		return
+	is_selected = selected
+	_update_panel_style()
 
 
 ## Returns true if internal header/body child controls have been built.
@@ -369,8 +405,11 @@ func _build_ui() -> void:
 	_ui_built = true
 	_ensure_shared_styles()
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	focus_mode = Control.FOCUS_ALL
 	custom_minimum_size = Vector2(MIN_WIDTH, MIN_HEIGHT)
-	add_theme_stylebox_override(&"panel", _style_card)
+	_update_panel_style()
+	focus_entered.connect(_on_focus_changed)
+	focus_exited.connect(_on_focus_changed)
 
 	var root_vbox: VBoxContainer = VBoxContainer.new()
 	root_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -393,7 +432,7 @@ func _build_header(parent_vbox: VBoxContainer) -> void:
 
 	_tag_pill = Label.new()
 	_tag_pill.add_theme_stylebox_override(&"normal", _style_pill)
-	_tag_pill.add_theme_font_size_override(&"font_size", 10)
+	_tag_pill.add_theme_font_size_override(&"font_size", 12)
 	_tag_pill.add_theme_color_override(&"font_color", Color.WHITE)
 	_tag_pill.visible = false
 	_header_bar.add_child(_tag_pill)
@@ -411,7 +450,6 @@ func _build_header(parent_vbox: VBoxContainer) -> void:
 	_open_btn.text = "↗"
 	_open_btn.custom_minimum_size = Vector2(24.0, 22.0)
 	_open_btn.tooltip_text = Loc.t("ref_open_external_tip")
-	_open_btn.focus_mode = Control.FOCUS_NONE
 	_open_btn.add_theme_font_size_override(&"font_size", 12)
 	_open_btn.add_theme_stylebox_override(&"normal", _style_open)
 	_open_btn.pressed.connect(_on_open_external_pressed)
@@ -421,7 +459,6 @@ func _build_header(parent_vbox: VBoxContainer) -> void:
 	_del_btn.text = "✕"
 	_del_btn.custom_minimum_size = Vector2(24.0, 22.0)
 	_del_btn.tooltip_text = "Delete"
-	_del_btn.focus_mode = Control.FOCUS_NONE
 	apply_delete_style(_del_btn)
 	_del_btn.pressed.connect(_on_delete_pressed)
 	_header_bar.add_child(_del_btn)
@@ -481,7 +518,11 @@ func _update_header_texts() -> void:
 
 ## Resolves cached proxy texture without disk I/O or marks card for async worker decode.
 func _init_texture_from_cache_or_placeholder() -> Vector2:
-	var abs_path: String = _resolve_abs_path()
+	var abs_path: String = SafeLauncherCls.validate_media_path(
+		image_path, SafeLauncherCls.IMAGE_EXTS, true
+	)
+	if _open_btn != null:
+		_open_btn.disabled = abs_path.is_empty()
 	if abs_path.is_empty():
 		_needs_async_load = false
 		_cached_mtime = -1
@@ -550,6 +591,8 @@ func _show_missing_state() -> void:
 	_texture_rect.visible = false
 	_missing_lbl.visible = true
 	_missing_lbl.text = "%s\n%s" % [Loc.t("ref_missing_file"), image_path.get_file()]
+	if _open_btn != null:
+		_open_btn.disabled = true
 	_aspect_ratio = 1.5
 
 
@@ -570,6 +613,61 @@ func _get_zoom() -> float:
 	return 1.0
 
 
+## Handles keyboard nudging, Shift+arrow resizing, Enter to open, and Delete to remove.
+func _gui_input(event: InputEvent) -> void:
+	if not (event is InputEventKey) or not has_focus():
+		return
+	var key_ev: InputEventKey = event
+	if not key_ev.pressed or key_ev.ctrl_pressed or key_ev.alt_pressed or key_ev.meta_pressed:
+		return
+	var dir: Vector2 = _arrow_direction(key_ev.keycode)
+	if dir != Vector2.ZERO:
+		if key_ev.shift_pressed:
+			var new_w: float = maxf(MIN_WIDTH, size.x + dir.x * RESIZE_STEP)
+			var new_h: float = maxf(MIN_HEIGHT, size.y + dir.y * RESIZE_STEP)
+			size = Vector2(new_w, new_h)
+		else:
+			position += dir * NUDGE_STEP
+		card_changed.emit(chapter_id, card_id, position, size)
+		accept_event()
+		return
+	if key_ev.keycode == KEY_ENTER or key_ev.keycode == KEY_KP_ENTER:
+		_on_open_external_pressed()
+		accept_event()
+	elif key_ev.keycode == KEY_DELETE or key_ev.keycode == KEY_BACKSPACE:
+		_on_delete_pressed()
+		accept_event()
+
+
+## Returns unit arrow direction for arrow keycodes, or [constant Vector2.ZERO].
+func _arrow_direction(keycode: Key) -> Vector2:
+	match keycode:
+		KEY_LEFT:
+			return Vector2.LEFT
+		KEY_RIGHT:
+			return Vector2.RIGHT
+		KEY_UP:
+			return Vector2.UP
+		KEY_DOWN:
+			return Vector2.DOWN
+	return Vector2.ZERO
+
+
+## Updates panel border styling to highlight selection or keyboard focus.
+func _update_panel_style() -> void:
+	_ensure_shared_styles()
+	var highlighted: bool = is_selected or has_focus()
+	add_theme_stylebox_override(&"panel", _style_card_selected if highlighted else _style_card)
+
+
+## Brings card to front and refreshes border when keyboard focus changes.
+func _on_focus_changed() -> void:
+	_update_panel_style()
+	if has_focus():
+		move_to_front()
+		card_focused.emit(card_id)
+
+
 ## Handles drag-to-move and double-click-to-open interactions on body/header.
 func _on_body_gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
@@ -579,6 +677,8 @@ func _on_body_gui_input(event: InputEvent) -> void:
 		if mb.pressed:
 			if Input.is_key_pressed(KEY_SPACE):
 				return
+			card_clicked.emit(card_id, mb.shift_pressed, mb.ctrl_pressed or mb.meta_pressed)
+			grab_focus()
 			move_to_front()
 			card_focused.emit(card_id)
 			if mb.double_click:
@@ -594,10 +694,14 @@ func _on_body_gui_input(event: InputEvent) -> void:
 			_finish_gesture()
 			accept_event()
 	elif event is InputEventMouseMotion and _is_dragging:
-		var delta_world: Vector2 = (get_global_mouse_position() - _drag_start_mouse) / _get_zoom()
-		if delta_world.length_squared() > 0.25:
+		var target_pos: Vector2 = (
+			_drag_start_pos + (get_global_mouse_position() - _drag_start_mouse) / _get_zoom()
+		)
+		var step_delta: Vector2 = target_pos - position
+		if step_delta.length_squared() > 0.0001:
 			_gesture_dirty = true
-		position = _drag_start_pos + delta_world
+			position = target_pos
+			card_drag_delta.emit(card_id, step_delta)
 		accept_event()
 
 
@@ -610,6 +714,7 @@ func _on_resize_gui_input(event: InputEvent) -> void:
 		if mb.pressed:
 			if Input.is_key_pressed(KEY_SPACE):
 				return
+			grab_focus()
 			move_to_front()
 			card_focused.emit(card_id)
 			_is_resizing = true
@@ -663,9 +768,7 @@ func _on_draw_resize_grip() -> void:
 
 ## Opens the image file in the operating system's default viewer.
 func _on_open_external_pressed() -> void:
-	var abs_path: String = _resolve_abs_path()
-	if not abs_path.is_empty() and FileAccess.file_exists(abs_path):
-		OS.shell_open(abs_path)
+	SafeLauncherCls.open_media_file(image_path, SafeLauncherCls.IMAGE_EXTS)
 
 
 ## Requests deletion of this reference card.
