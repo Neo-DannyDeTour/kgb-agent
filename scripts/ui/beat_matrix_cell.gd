@@ -8,6 +8,9 @@ signal edit_requested(coord_key: String)
 ## Emitted when the user clears a filled cell.
 signal clear_requested(coord_key: String)
 
+## Emitted when the user toggles the SEQ lock state on a filled cell.
+signal lock_toggled(coord_key: String, locked: bool)
+
 ## Emitted when the user inspects this cell's primary KGB beat in the 55 Beats Library.
 signal inspect_requested(beat_id: int)
 
@@ -20,11 +23,17 @@ signal cell_moved_or_swapped(from_coord: String, to_coord: String)
 ## Emitted when the user deletes an empty slot via its crimson `✕` button.
 signal delete_slot_requested(coord_key: String)
 
-## Emitted on Shift+Left-Click or Ctrl+Left-Click for multi-cell selection.
+## Emitted on Shift+Left-Click or Ctrl/Cmd+Left-Click for multi-cell selection.
 signal cell_clicked(coord_key: String, shift_held: bool, ctrl_held: bool)
 
 ## Emitted when multiple selected cells are dragged and insert-dropped onto this cell.
 signal multi_cells_dropped(from_coords: Array[String], to_coord: String)
+
+## Emitted when the user commits inline edits to this cell's title or synopsis.
+signal inline_edited(coord_key: String, new_title: String, new_synopsis: String)
+
+## Emitted when the user selects a color tag for this cell.
+signal color_tag_changed(coord_key: String, color_tag: String)
 
 ## Drag payload identifier for a Beat Bank card.
 const DRAG_TYPE_BANK: String = "kgb_bank_card"
@@ -38,11 +47,41 @@ const DRAG_TYPE_MULTI: String = "kgb_matrix_multi"
 ## BeatMatrixOps preload for per-Act slot count iteration.
 const BeatMatrixOpsCls = preload("res://scripts/ui/beat_matrix_ops.gd")
 
+## Entity registry helper preload for resolving beat entity tags.
+const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
+## Shared card color helper preload.
+const BeatCardColorsCls = preload("res://scripts/ui/beat_card_colors.gd")
+
+## Shared focus lifecycle helper preload for keyed matrix focus restoration.
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
+
+## Shortcut helper preload for cross-platform Ctrl/Cmd modifier checks.
+const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
+
 ## Highlight border color for multi-selected cells (bright cyan).
 const SELECT_BORDER_COLOR: Color = Color(0.22, 0.78, 0.96, 1.0)
 
-## Highlight background color for multi-selected cells.
-const SELECT_BG_COLOR: Color = Color(0.11, 0.19, 0.28, 1.0)
+## Highlight background color for multi-selected cells (`#14263B`).
+const SELECT_BG_COLOR: Color = Color(0.078431, 0.149020, 0.231373, 1.0)
+
+## Shared immutable StyleBoxFlat and FontVariation resources across all BeatMatrixCell instances.
+static var _clear_normal_box: StyleBoxFlat = null
+static var _clear_hover_box: StyleBoxFlat = null
+static var _clear_pressed_box: StyleBoxFlat = null
+static var _clear_bold_font: FontVariation = null
+static var _panel_selected_box: StyleBoxFlat = null
+static var _panel_empty_box: StyleBoxFlat = null
+static var _panel_filled_box: StyleBoxFlat = null
+static var _panel_bt_box: StyleBoxFlat = null
+
+## Highlight border & left-edge insertion bar color during drag hover.
+const DROP_BORDER_COLOR: Color = Color(0.22, 0.92, 0.78, 1.0)
+
+## Highlight background color during drag hover.
+const DROP_BG_COLOR: Color = Color(0.10, 0.22, 0.24, 1.0)
+
+## Shared keyboard pick-up/place payload matching drag-and-drop dictionary format.
+static var _kb_drag_payload: Dictionary = {}
 
 ## Canonical coordinate key (`a{act}_r{row}_c{col}`).
 var coord_key: String = ""
@@ -55,14 +94,26 @@ var col_index: int = 0
 ## True when this cell currently holds custom text, beat IDs, or notes.
 var is_filled: bool = false
 
+## True when this cell contains Beat #31 (Backtracking).
+var has_backtracking: bool = false
+
 ## Primary KGB beat ID for library inspection (`0` if custom-only).
 var primary_beat_id: int = 0
+
+## True when this empty slot can be deleted (Act has > 1 slot).
+var can_delete_slot: bool = false
 
 ## Optional callback returning currently selected matrix coordinate keys.
 var selected_coords_getter: Callable = Callable()
 
+## True while a valid drag payload hovers over this cell.
+var is_drag_hovered: bool = false
+
 ## Raw cell dictionary backing this widget.
 var _cell_data: Dictionary = {}
+
+## Cached beat IDs for re-applying styles on hover transitions.
+var _cached_beat_ids: Array[int] = []
 
 ## True when this cell is part of the active multi-selection.
 var _is_selected: bool = false
@@ -70,14 +121,29 @@ var _is_selected: bool = false
 ## True when this empty slot can be deleted (Act has > 1 slot).
 var _can_delete_slot: bool = false
 
+## True while inline title/synopsis editors are visible.
+var _editing_inline: bool = false
+
+## Tracks plain left-click press to distinguish click from drag start.
+var _press_pending: bool = false
+var _press_pos: Vector2 = Vector2.ZERO
+
+## Left-edge insertion bar shown while a valid drag hovers over this cell.
+var _drop_bar: ColorRect = null
 ## Header coordinate badge label (`A1 R1C1`).
 var _coord_label: Label = null
 
 ## Subtle amber sequence code badge (`SEQ. 0100`).
 var _seq_label: Label = null
 
+## Compact color tag menu button on filled cells.
+var _color_btn: MenuButton = null
+
 ## Edit button on filled cells.
 var _edit_btn: Button = null
+
+## Lock toggle button on filled cells protecting `seq_code` from renumbering.
+var _lock_btn: Button = null
 
 ## Library inspect button on cells containing KGB beats.
 var _lib_btn: Button = null
@@ -97,8 +163,17 @@ var _title_label: Label = null
 ## Secondary KGB beat chips label.
 var _chips_label: Label = null
 
-## Designer notes preview label.
+## Card synopsis preview label.
 var _notes_label: Label = null
+
+## Resolved entity tags preview label.
+var _entity_tags_label: Label = null
+
+## Inline custom title editor.
+var _title_edit: LineEdit = null
+
+## Inline synopsis editor.
+var _synopsis_edit: TextEdit = null
 
 
 ## Disables per-frame processing and configures default cell dimensions.
@@ -108,21 +183,74 @@ func _ready() -> void:
 	custom_minimum_size = Vector2(168, 128)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	focus_mode = Control.FOCUS_ALL
+	focus_entered.connect(_refresh_panel_style)
+	focus_exited.connect(_refresh_panel_style)
 
 
-## Handles Shift/Ctrl+Left-Click multi-selection on the cell panel background.
+## Clears drag-hover insertion feedback when mouse exits or any drag ends.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_MOUSE_EXIT or what == NOTIFICATION_DRAG_END:
+		if is_drag_hovered:
+			_set_drag_hovered(false)
+
+
+## Handles Shift/Ctrl multi-selection and plain-click inline editing without blocking drag.
 func _gui_input(event: InputEvent) -> void:
-	if not (event is InputEventMouseButton):
+	if event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event
+		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+			if mb.shift_pressed or mb.ctrl_pressed:
+				cell_clicked.emit(coord_key, mb.shift_pressed, mb.ctrl_pressed)
+				accept_event()
 		return
 	var mb: InputEventMouseButton = event
 	if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
-		if mb.shift_pressed or mb.ctrl_pressed:
-			cell_clicked.emit(coord_key, mb.shift_pressed, mb.ctrl_pressed)
+		var primary_mod: bool = ShortcutHelperCls.is_primary_mod_event(mb)
+		if mb.shift_pressed or primary_mod:
+			cell_clicked.emit(coord_key, mb.shift_pressed, primary_mod)
 			accept_event()
+			return
+		if is_filled and not _editing_inline:
+			_press_pending = true
+			_press_pos = mb.position
+	elif _press_pending and is_filled and not _editing_inline:
+		_press_pending = false
+		if _press_pos.distance_to(mb.position) < 8.0 and not mb.shift_pressed and not mb.ctrl_pressed:
+			var focus_syn: bool = (
+				_notes_label != null and _notes_label.visible
+				and mb.position.y >= _notes_label.global_position.y - global_position.y
+			)
+			begin_inline_edit(focus_syn)
+			accept_event()
+
+	if event is InputEventKey:
+		_handle_key_input(event)
+
+
+## Returns the active keyboard pick-up payload dictionary (empty when none).
+static func get_kb_drag_payload() -> Dictionary:
+	return _kb_drag_payload
+
+
+## Stores the active keyboard pick-up payload dictionary.
+static func set_kb_drag_payload(payload: Dictionary) -> void:
+	_kb_drag_payload = payload
+
+
+## Clears any active keyboard pick-up payload.
+static func clear_kb_drag_payload() -> void:
+	_kb_drag_payload = {}
+
+
+## Returns true when a keyboard pick-up payload is active.
+static func has_kb_drag_payload() -> bool:
+	return not _kb_drag_payload.is_empty()
 
 
 ## Returns drag payload when dragging a filled cell or a multi-selected group.
 func _get_drag_data(_at_position: Vector2) -> Variant:
+	_press_pending = false
 	if not is_filled:
 		return null
 	if _is_selected and selected_coords_getter.is_valid():
@@ -155,26 +283,14 @@ func _get_drag_data(_at_position: Vector2) -> Variant:
 
 ## Accepts drag payloads from Beat Bank cards, Matrix cells, or multi-cell selections.
 func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
-	if not (data is Dictionary):
-		return false
-	var d: Dictionary = data
-	var dtype: String = str(d.get("type", ""))
-	if dtype == DRAG_TYPE_BANK:
-		return not str(d.get("uid", "")).is_empty()
-	if dtype == DRAG_TYPE_CELL:
-		var from_coord: String = str(d.get("from_coord", ""))
-		return not from_coord.is_empty() and from_coord != coord_key
-	if dtype == DRAG_TYPE_MULTI:
-		var coords_var: Variant = d.get("from_coords")
-		if coords_var is Array:
-			var coords_arr: Array = coords_var
-			return not coords_arr.is_empty()
-		return false
-	return false
+	var ok: bool = _is_valid_drop_payload(data)
+	_set_drag_hovered(ok)
+	return ok
 
 
 ## Handles drop of a Bank card, Matrix cell, or multi-cell selection onto this cell.
 func _drop_data(_at_position: Vector2, data: Variant) -> void:
+	_set_drag_hovered(false)
 	if not (data is Dictionary):
 		return
 	var d: Dictionary = data
@@ -200,7 +316,8 @@ func setup(
 	col_idx: int,
 	cell_data: Dictionary,
 	is_selected: bool = false,
-	can_delete_slot: bool = false
+	p_can_delete_slot: bool = false,
+	entity_map: Dictionary = {}
 ) -> void:
 	act_index = act_idx
 	row_index = row_idx
@@ -208,37 +325,64 @@ func setup(
 	coord_key = "a%d_r%d_c%d" % [act_idx, row_idx, col_idx]
 	_cell_data = cell_data.duplicate(true)
 	_is_selected = is_selected
-	_can_delete_slot = can_delete_slot
+	can_delete_slot = p_can_delete_slot
+	_can_delete_slot = p_can_delete_slot
+	_editing_inline = false
+	_press_pending = false
+	is_drag_hovered = false
 	_ensure_ui_built()
 
 	var custom_title: String = str(_cell_data.get("custom_title", "")).strip_edges()
-	var notes: String = str(_cell_data.get("notes", "")).strip_edges()
+	var synopsis: String = BeatCardColorsCls.get_cell_synopsis(_cell_data).strip_edges()
 	var beat_ids: Array[int] = extract_beat_ids(_cell_data)
+	_cached_beat_ids = beat_ids
 	primary_beat_id = beat_ids[0] if not beat_ids.is_empty() else 0
 	is_filled = (
 		not custom_title.is_empty()
 		or not beat_ids.is_empty()
-		or not notes.is_empty()
+		or not synopsis.is_empty()
 	)
+	has_backtracking = beat_ids.has(31)
 
+	var is_locked: bool = bool(_cell_data.get("locked", false))
 	_coord_label.text = "A%d R%dC%d" % [act_idx + 1, row_idx + 1, col_idx + 1]
 	var seq_code: String = str(_cell_data.get("seq_code", "")).strip_edges()
-	_seq_label.text = "SEQ. %s" % seq_code if not seq_code.is_empty() else ""
+	var seq_prefix: String = "🔒 SEQ. " if is_locked else "SEQ. "
+	_seq_label.text = "%s%s" % [seq_prefix, seq_code] if not seq_code.is_empty() else ""
 	_seq_label.visible = is_filled and not seq_code.is_empty()
 	_empty_btn.text = Loc.t("click_or_drop_beat")
 	_edit_btn.text = Loc.t("edit_btn")
 	_lib_btn.text = Loc.t("lib_btn")
+	_color_btn.tooltip_text = Loc.t("color_tag_tip")
+	BeatCardColorsCls.populate_color_popup(_color_btn.get_popup())
+	var color_tag: String = BeatCardColorsCls.normalize_tag(_cell_data.get("color_tag", ""))
+	var dot_col: Color = BeatCardColorsCls.get_border_color(color_tag, ThemeBuilder.TEXT_MUTED)
+	_color_btn.add_theme_color_override(&"font_color", dot_col)
+	_color_btn.add_theme_color_override(&"font_hover_color", dot_col)
+	_lock_btn.set_pressed_no_signal(is_locked)
+	_lock_btn.text = "🔒" if is_locked else "🔓"
+	_lock_btn.tooltip_text = Loc.t("beat_unlock_tip") if is_locked else Loc.t("beat_lock_tip")
 
 	_empty_btn.visible = not is_filled
 	_filled_vbox.visible = is_filled
+	_color_btn.visible = is_filled
+	_lock_btn.visible = is_filled
 	_edit_btn.visible = is_filled
 	_lib_btn.visible = is_filled and primary_beat_id > 0
 	_clear_btn.visible = is_filled or can_delete_slot
+	FocusLifecycleCls.tag_list_control(_empty_btn, coord_key, "empty")
+	FocusLifecycleCls.tag_list_control(_edit_btn, coord_key, "edit")
+	FocusLifecycleCls.tag_list_control(_lib_btn, coord_key, "lib")
+	FocusLifecycleCls.tag_list_control(_clear_btn, coord_key, "clear")
 	_clear_btn.tooltip_text = (
 		Loc.t("delete_empty_slot_tip") if (not is_filled and can_delete_slot) else ""
 	)
+	tooltip_text = Loc.t("inline_edit_tip") if is_filled else ""
+	_title_edit.visible = false
+	_synopsis_edit.visible = false
+	_title_label.visible = true
 
-	_apply_panel_style(beat_ids)
+	_apply_panel_style()
 	if not is_filled:
 		return
 
@@ -256,13 +400,87 @@ func setup(
 		if kgb_tags.size() > 1:
 			_chips_label.text = " • ".join(kgb_tags.slice(1))
 	else:
-		_title_label.text = notes
+		_title_label.text = synopsis
 		_chips_label.visible = false
 
-	_notes_label.visible = not notes.is_empty() and (
+	_notes_label.visible = not synopsis.is_empty() and (
 		not custom_title.is_empty() or not kgb_tags.is_empty()
 	)
-	_notes_label.text = notes
+	_notes_label.text = synopsis
+	var resolved: Dictionary = EntityRegistryCls.resolve_entity_tags(
+		entity_map, _cell_data.get("entity_tags")
+	)
+	var ent_names_var: Variant = resolved.get("entity_names")
+	var ent_names: Array[String] = _to_string_array(ent_names_var)
+	_entity_tags_label.visible = not ent_names.is_empty()
+	_entity_tags_label.text = " • ".join(ent_names) if not ent_names.is_empty() else ""
+
+
+## Updates selection highlight state without rebuilding controls or deep-copying `_cell_data`.
+func set_selected(selected: bool) -> void:
+	if _is_selected == selected:
+		return
+	_is_selected = selected
+	if _coord_label != null:
+		_apply_panel_style(_cached_beat_ids)
+
+
+## Activates inline editing of `custom_title` and `synopsis` on a filled card.
+func begin_inline_edit(focus_synopsis: bool = false) -> void:
+	if not is_filled or _editing_inline:
+		return
+	_ensure_ui_built()
+	_editing_inline = true
+	_title_edit.text = str(_cell_data.get("custom_title", ""))
+	_title_edit.placeholder_text = (
+		"#%d %s" % [primary_beat_id, DataStore.get_beat_title(primary_beat_id)]
+		if primary_beat_id > 0 else Loc.t("custom_title_ph")
+	)
+	_synopsis_edit.text = BeatCardColorsCls.get_cell_synopsis(_cell_data)
+	_synopsis_edit.placeholder_text = Loc.t("synopsis_ph")
+	_title_label.visible = false
+	_notes_label.visible = false
+	_title_edit.visible = true
+	_synopsis_edit.visible = true
+	if focus_synopsis:
+		_synopsis_edit.grab_focus()
+	else:
+		_title_edit.grab_focus()
+		_title_edit.select_all()
+
+
+## Commits active inline edits and emits [signal inline_edited] when values changed.
+func commit_inline_edit() -> void:
+	if not _editing_inline:
+		return
+	_editing_inline = false
+	var new_title: String = _title_edit.text.strip_edges()
+	var new_syn: String = _synopsis_edit.text.strip_edges()
+	var old_title: String = str(_cell_data.get("custom_title", "")).strip_edges()
+	var old_syn: String = BeatCardColorsCls.get_cell_synopsis(_cell_data).strip_edges()
+	_title_edit.visible = false
+	_synopsis_edit.visible = false
+	_title_label.visible = true
+	_notes_label.visible = not old_syn.is_empty() and (
+		not old_title.is_empty() or primary_beat_id > 0
+	)
+	if new_title != old_title or new_syn != old_syn:
+		inline_edited.emit(coord_key, new_title, new_syn)
+
+
+## Cancels active inline edits and restores read-only labels without saving.
+func cancel_inline_edit() -> void:
+	if not _editing_inline:
+		return
+	_editing_inline = false
+	_title_edit.visible = false
+	_synopsis_edit.visible = false
+	_title_label.visible = true
+	var old_title: String = str(_cell_data.get("custom_title", "")).strip_edges()
+	var old_syn: String = BeatCardColorsCls.get_cell_synopsis(_cell_data).strip_edges()
+	_notes_label.visible = not old_syn.is_empty() and (
+		not old_title.is_empty() or primary_beat_id > 0
+	)
 
 
 ## Extracts validated integer beat IDs (`1..55`) from a cell, card, or row dictionary.
@@ -282,11 +500,12 @@ static func extract_beat_ids(data_dict: Dictionary) -> Array[int]:
 	return ids
 
 
-## Returns true if a matrix cell dictionary has custom title, beat IDs, or notes.
+## Returns true if a matrix cell dictionary has custom title, beat IDs, synopsis, or notes.
 static func is_cell_filled_dict(cell: Dictionary) -> bool:
 	return (
 		not str(cell.get("custom_title", "")).strip_edges().is_empty()
 		or not extract_beat_ids(cell).is_empty()
+		or not str(cell.get("synopsis", "")).strip_edges().is_empty()
 		or not str(cell.get("notes", "")).strip_edges().is_empty()
 	)
 
@@ -298,8 +517,9 @@ static func collect_sequence(matrix: Dictionary) -> Array[Dictionary]:
 	var cols_per_act: int = clampi(int(matrix.get("cols_per_act", 3)), 1, 6)
 	var cells_var: Variant = matrix.get("cells")
 	var cells: Dictionary = cells_var if cells_var is Dictionary else {}
+	var act_counts: Array[int] = BeatMatrixOpsCls.ensure_act_slot_counts(matrix)
 	for act_idx: int in range(act_count):
-		var slot_count: int = BeatMatrixOpsCls.get_act_slot_count(matrix, act_idx)
+		var slot_count: int = act_counts[act_idx] if act_idx < act_counts.size() else 1
 		for slot_idx: int in range(slot_count):
 			var row_idx: int = slot_idx / cols_per_act
 			var col_idx: int = slot_idx % cols_per_act
@@ -318,9 +538,12 @@ static func collect_sequence(matrix: Dictionary) -> Array[Dictionary]:
 				"beat_uid": str(cell.get("beat_uid", "")).strip_edges(),
 				"seq_code": str(cell.get("seq_code", "")).strip_edges(),
 				"custom_title": custom_title, "beat_ids": extract_beat_ids(cell),
+				"synopsis": BeatCardColorsCls.get_cell_synopsis(cell).strip_edges(),
 				"notes": str(cell.get("notes", "")).strip_edges(),
+				"color_tag": BeatCardColorsCls.normalize_tag(cell.get("color_tag", "")),
 				"locked": bool(cell.get("locked", false)),
-				"is_custom": bool(cell.get("is_custom", not custom_title.is_empty()))
+				"is_custom": bool(cell.get("is_custom", not custom_title.is_empty())),
+				"entity_tags": EntityRegistryCls.normalize_entity_tags(cell.get("entity_tags"))
 			})
 	return seq
 
@@ -342,12 +565,26 @@ func _ensure_ui_built() -> void:
 	if _coord_label != null:
 		return
 
+	var outer_hbox: HBoxContainer = HBoxContainer.new()
+	outer_hbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	outer_hbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	outer_hbox.add_theme_constant_override(&"separation", 4)
+	outer_hbox.mouse_filter = Control.MOUSE_FILTER_PASS
+	add_child(outer_hbox)
+
+	_drop_bar = ColorRect.new()
+	_drop_bar.custom_minimum_size = Vector2(4, 0)
+	_drop_bar.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_drop_bar.color = Color(0.0, 0.0, 0.0, 0.0)
+	_drop_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	outer_hbox.add_child(_drop_bar)
+
 	var root_vbox: VBoxContainer = VBoxContainer.new()
 	root_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	root_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root_vbox.add_theme_constant_override(&"separation", 4)
 	root_vbox.mouse_filter = Control.MOUSE_FILTER_PASS
-	add_child(root_vbox)
+	outer_hbox.add_child(root_vbox)
 
 	var top_row: HBoxContainer = HBoxContainer.new()
 	top_row.add_theme_constant_override(&"separation", 3)
@@ -362,50 +599,71 @@ func _ensure_ui_built() -> void:
 
 	_coord_label = Label.new()
 	_coord_label.add_theme_color_override(&"font_color", ThemeBuilder.TEXT_MUTED)
-	_coord_label.add_theme_font_size_override(&"font_size", 11)
+	_coord_label.add_theme_font_size_override(&"font_size", 12)
 	badge_row.add_child(_coord_label)
 
 	_seq_label = Label.new()
 	_seq_label.add_theme_color_override(&"font_color", ThemeBuilder.STATUS_WARN)
-	_seq_label.add_theme_font_size_override(&"font_size", 10)
+	_seq_label.add_theme_font_size_override(&"font_size", 12)
 	_seq_label.visible = false
 	badge_row.add_child(_seq_label)
 
+	var compact_normal: StyleBoxFlat = ThemeBuilder.make_flat_box(
+		ThemeBuilder.BG_ELEVATED, ThemeBuilder.BORDER, 4, 3, 2
+	)
+	var compact_hover: StyleBoxFlat = ThemeBuilder.make_flat_box(
+		ThemeBuilder.BG_HOVER, ThemeBuilder.ACCENT, 4, 3, 2
+	)
+	var compact_pressed: StyleBoxFlat = ThemeBuilder.make_flat_box(
+		ThemeBuilder.ACCENT_PRESSED, ThemeBuilder.ACCENT, 4, 3, 2
+	)
+	_color_btn = MenuButton.new()
+	_color_btn.text = "●"
+	_color_btn.flat = true
+	_color_btn.add_theme_font_size_override(&"font_size", 12)
+	_color_btn.get_popup().id_pressed.connect(_on_color_popup_id_pressed)
+	top_row.add_child(_color_btn)
+	_lock_btn = Button.new()
+	_lock_btn.toggle_mode = true
+	_lock_btn.add_theme_font_size_override(&"font_size", 11)
+	_lock_btn.toggled.connect(func(pressed: bool) -> void:
+		lock_toggled.emit(coord_key, pressed)
+	)
+	top_row.add_child(_lock_btn)
+
 	_edit_btn = Button.new()
 	_edit_btn.add_theme_font_size_override(&"font_size", 11)
+	_edit_btn.add_theme_stylebox_override(&"normal", compact_normal)
+	_edit_btn.add_theme_stylebox_override(&"hover", compact_hover)
+	_edit_btn.add_theme_stylebox_override(&"pressed", compact_pressed)
 	_edit_btn.pressed.connect(func() -> void: edit_requested.emit(coord_key))
 	top_row.add_child(_edit_btn)
 
 	_lib_btn = Button.new()
 	_lib_btn.add_theme_font_size_override(&"font_size", 11)
+	_lib_btn.add_theme_stylebox_override(&"normal", compact_normal)
+	_lib_btn.add_theme_stylebox_override(&"hover", compact_hover)
+	_lib_btn.add_theme_stylebox_override(&"pressed", compact_pressed)
 	_lib_btn.pressed.connect(func() -> void:
 		if primary_beat_id > 0:
 			inspect_requested.emit(primary_beat_id)
 	)
 	top_row.add_child(_lib_btn)
 
+	_ensure_shared_styles()
 	_clear_btn = Button.new()
 	_clear_btn.text = "✕"
 	_clear_btn.add_theme_font_size_override(&"font_size", 11)
-	_clear_btn.add_theme_stylebox_override(&"normal", ThemeBuilder.make_flat_box(
-		Color(0.72549, 0.109804, 0.109804, 1.0), Color(0.862745, 0.14902, 0.14902, 1.0), 4, 5, 2
-	))
-	_clear_btn.add_theme_stylebox_override(&"hover", ThemeBuilder.make_flat_box(
-		Color(0.937255, 0.266667, 0.266667, 1.0), Color(0.972549, 0.443137, 0.443137, 1.0), 4, 5, 2
-	))
-	_clear_btn.add_theme_stylebox_override(&"pressed", ThemeBuilder.make_flat_box(
-		Color(0.6, 0.105882, 0.105882, 1.0), Color(0.72549, 0.109804, 0.109804, 1.0), 4, 5, 2
-	))
+	_clear_btn.add_theme_stylebox_override(&"normal", _clear_normal_box)
+	_clear_btn.add_theme_stylebox_override(&"hover", _clear_hover_box)
+	_clear_btn.add_theme_stylebox_override(&"pressed", _clear_pressed_box)
+	_clear_btn.add_theme_stylebox_override(&"focus", ThemeBuilder.make_focus_box(4, 1.0))
 	for col_key: StringName in [
 		&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color"
 	]:
 		_clear_btn.add_theme_color_override(col_key, Color.WHITE)
-	var bold_font: Font = ThemeDB.fallback_font
-	if bold_font != null:
-		var fv: FontVariation = FontVariation.new()
-		fv.base_font = bold_font
-		fv.variation_embolden = 0.65
-		_clear_btn.add_theme_font_override(&"font", fv)
+	if _clear_bold_font != null:
+		_clear_btn.add_theme_font_override(&"font", _clear_bold_font)
 	_clear_btn.pressed.connect(_on_clear_btn_pressed)
 	top_row.add_child(_clear_btn)
 
@@ -430,72 +688,286 @@ func _ensure_ui_built() -> void:
 	_title_label = Label.new()
 	_title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_title_label.max_lines_visible = 2
+	_title_label.mouse_filter = Control.MOUSE_FILTER_PASS
 	_title_label.add_theme_font_size_override(&"font_size", 13)
 	_filled_vbox.add_child(_title_label)
+
+	_title_edit = LineEdit.new()
+	_title_edit.visible = false
+	_title_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_title_edit.add_theme_font_size_override(&"font_size", 12)
+	_title_edit.text_submitted.connect(func(_t: String) -> void: commit_inline_edit())
+	_title_edit.focus_exited.connect(_on_inline_focus_exited)
+	_title_edit.gui_input.connect(_on_title_edit_gui_input)
+	_filled_vbox.add_child(_title_edit)
 
 	_chips_label = Label.new()
 	_chips_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_chips_label.max_lines_visible = 2
+	_chips_label.mouse_filter = Control.MOUSE_FILTER_PASS
 	_chips_label.add_theme_color_override(&"font_color", ThemeBuilder.ACCENT)
-	_chips_label.add_theme_font_size_override(&"font_size", 11)
+	_chips_label.add_theme_font_size_override(&"font_size", 12)
 	_filled_vbox.add_child(_chips_label)
 
 	_notes_label = Label.new()
 	_notes_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_notes_label.max_lines_visible = 2
+	_notes_label.max_lines_visible = 3
+	_notes_label.mouse_filter = Control.MOUSE_FILTER_PASS
 	_notes_label.add_theme_color_override(&"font_color", ThemeBuilder.TEXT_MUTED)
-	_notes_label.add_theme_font_size_override(&"font_size", 11)
+	_notes_label.add_theme_font_size_override(&"font_size", 12)
 	_filled_vbox.add_child(_notes_label)
 
+	_entity_tags_label = Label.new()
+	_entity_tags_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_entity_tags_label.max_lines_visible = 1
+	_entity_tags_label.add_theme_color_override(&"font_color", Color(0.22, 0.74, 0.97, 1.0))
+	_entity_tags_label.add_theme_font_size_override(&"font_size", 10)
+	_entity_tags_label.visible = false
+	_filled_vbox.add_child(_entity_tags_label)
+	_synopsis_edit = TextEdit.new()
+	_synopsis_edit.visible = false
+	_synopsis_edit.custom_minimum_size = Vector2(0, 48)
+	_synopsis_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_synopsis_edit.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_synopsis_edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	_synopsis_edit.add_theme_font_size_override(&"font_size", 11)
+	_synopsis_edit.focus_exited.connect(_on_inline_focus_exited)
+	_synopsis_edit.gui_input.connect(_on_synopsis_edit_gui_input)
+	_filled_vbox.add_child(_synopsis_edit)
 
-## Applies panel fill and border style for empty, filled, or multi-selected state.
-func _apply_panel_style(beat_ids: Array[int]) -> void:
-	if _is_selected:
-		var sel_box: StyleBoxFlat = ThemeBuilder.make_flat_box(
-			SELECT_BG_COLOR, SELECT_BORDER_COLOR, 5, 6, 6
+
+## Lazily initializes shared immutable StyleBoxFlat and FontVariation instances once.
+static func _ensure_shared_styles() -> void:
+	if _panel_empty_box != null:
+		return
+	_clear_normal_box = ThemeBuilder.make_flat_box(
+		Color(0.72549, 0.109804, 0.109804, 1.0), Color(0.862745, 0.14902, 0.14902, 1.0), 4, 5, 2
+	)
+	_clear_hover_box = ThemeBuilder.make_flat_box(
+		Color(0.937255, 0.266667, 0.266667, 1.0), Color(0.972549, 0.443137, 0.443137, 1.0), 4, 5, 2
+	)
+	_clear_pressed_box = ThemeBuilder.make_flat_box(
+		Color(0.6, 0.105882, 0.105882, 1.0), Color(0.72549, 0.109804, 0.109804, 1.0), 4, 5, 2
+	)
+	var bold_font: Font = ThemeDB.fallback_font
+	if bold_font != null:
+		var fv: FontVariation = FontVariation.new()
+		fv.base_font = bold_font
+		fv.variation_embolden = 0.65
+		_clear_bold_font = fv
+	var sel_box: StyleBoxFlat = ThemeBuilder.make_flat_box(
+		SELECT_BG_COLOR, SELECT_BORDER_COLOR, 5, 6, 6
+	)
+	sel_box.border_width_left = 2
+	sel_box.border_width_top = 2
+	sel_box.border_width_right = 2
+	sel_box.border_width_bottom = 2
+	_panel_selected_box = sel_box
+	_panel_empty_box = ThemeBuilder.make_flat_box(
+		ThemeBuilder.BG_BASE, ThemeBuilder.BORDER, 5, 6, 6
+	)
+	_panel_filled_box = ThemeBuilder.make_flat_box(
+		ThemeBuilder.BG_ELEVATED, ThemeBuilder.ACCENT, 5, 6, 6
+	)
+	_panel_bt_box = ThemeBuilder.make_flat_box(
+		ThemeBuilder.BG_ELEVATED, ThemeBuilder.STATUS_WARN, 5, 6, 6
+	)
+
+
+## Applies panel fill, border, color tag stripe, and drag-hover indicator styles.
+func _apply_panel_style(beat_ids: Array[int] = []) -> void:
+	_ensure_shared_styles()
+	if _drop_bar != null:
+		_drop_bar.color = DROP_BORDER_COLOR if is_drag_hovered else Color(0.0, 0.0, 0.0, 0.0)
+	if is_drag_hovered:
+		var drop_box: StyleBoxFlat = ThemeBuilder.make_flat_box(
+			DROP_BG_COLOR, DROP_BORDER_COLOR, 5, 6, 6
 		)
-		sel_box.border_width_left = 2
-		sel_box.border_width_top = 2
-		sel_box.border_width_right = 2
-		sel_box.border_width_bottom = 2
-		add_theme_stylebox_override(&"panel", sel_box)
+		drop_box.border_width_left = 3
+		drop_box.border_width_top = 2
+		drop_box.border_width_right = 2
+		drop_box.border_width_bottom = 2
+		add_theme_stylebox_override(&"panel", drop_box)
+		return
+	if _is_selected:
+		add_theme_stylebox_override(&"panel", _panel_selected_box)
 		return
 	if not is_filled:
-		add_theme_stylebox_override(
-			&"panel",
-			ThemeBuilder.make_flat_box(ThemeBuilder.BG_BASE, ThemeBuilder.BORDER, 5, 6, 6)
-		)
+		add_theme_stylebox_override(&"panel", _panel_empty_box)
 		return
-	var has_bt: bool = beat_ids.has(31)
-	var border_col: Color = ThemeBuilder.STATUS_WARN if has_bt else ThemeBuilder.ACCENT
-	add_theme_stylebox_override(
-		&"panel",
-		ThemeBuilder.make_flat_box(ThemeBuilder.BG_ELEVATED, border_col, 5, 6, 6)
+	var color_tag: String = BeatCardColorsCls.normalize_tag(_cell_data.get("color_tag", ""))
+	var default_border: Color = (
+		ThemeBuilder.STATUS_WARN if beat_ids.has(31) else ThemeBuilder.ACCENT
 	)
+	var border_col: Color = BeatCardColorsCls.get_border_color(color_tag, default_border)
+	var bg_col: Color = BeatCardColorsCls.get_bg_color(color_tag, ThemeBuilder.BG_ELEVATED)
+	var box: StyleBoxFlat = ThemeBuilder.make_flat_box(bg_col, border_col, 5, 6, 6)
+	if not color_tag.is_empty():
+		box.border_width_left = 4
+	add_theme_stylebox_override(&"panel", box)
+
+
+## Validates whether `data` is a droppable bank card, matrix cell, or multi-cell selection.
+func _is_valid_drop_payload(data: Variant) -> bool:
+	if not (data is Dictionary):
+		return false
+	var d: Dictionary = data
+	var dtype: String = str(d.get("type", ""))
+	if dtype == DRAG_TYPE_BANK:
+		return not str(d.get("uid", "")).is_empty()
+	if dtype == DRAG_TYPE_CELL:
+		var from_coord: String = str(d.get("from_coord", ""))
+		return not from_coord.is_empty() and from_coord != coord_key
+	if dtype == DRAG_TYPE_MULTI:
+		var coords_var: Variant = d.get("from_coords")
+		return coords_var is Array and not (coords_var as Array).is_empty()
+	return false
+
+
+## Updates drag-hover state and refreshes panel + left-edge insertion bar visuals.
+func _set_drag_hovered(hovered: bool) -> void:
+	if is_drag_hovered == hovered:
+		return
+	is_drag_hovered = hovered
+	_apply_panel_style(_cached_beat_ids)
+
+
+## Emits [signal color_tag_changed] when a color tag is picked from the card popup menu.
+func _on_color_popup_id_pressed(id: int) -> void:
+	var tag: String = BeatCardColorsCls.tag_from_popup_id(id)
+	color_tag_changed.emit(coord_key, tag)
+
+
+## Commits inline edits once focus leaves both inline text fields.
+func _on_inline_focus_exited() -> void:
+	call_deferred(&"_check_inline_focus_lost")
+
+
+## Deferred focus check allowing Tab navigation between title and synopsis editors.
+func _check_inline_focus_lost() -> void:
+	if not _editing_inline:
+		return
+	if not _title_edit.has_focus() and not _synopsis_edit.has_focus():
+		commit_inline_edit()
+
+
+## Cancels inline editing when Escape is pressed in the title editor.
+func _on_title_edit_gui_input(event: InputEvent) -> void:
+	if event is InputEventKey:
+		var kev: InputEventKey = event
+		if kev.pressed and not kev.echo and kev.keycode == KEY_ESCAPE:
+			cancel_inline_edit()
+			_title_edit.accept_event()
+
+
+## Commits on Enter (without Shift) and cancels on Escape inside the synopsis editor.
+func _on_synopsis_edit_gui_input(event: InputEvent) -> void:
+	if event is InputEventKey:
+		var kev: InputEventKey = event
+		if kev.pressed and not kev.echo:
+			if kev.keycode == KEY_ESCAPE:
+				cancel_inline_edit()
+				_synopsis_edit.accept_event()
+			elif (kev.keycode == KEY_ENTER or kev.keycode == KEY_KP_ENTER) and not kev.shift_pressed:
+				commit_inline_edit()
+				_synopsis_edit.accept_event()
+
+## Recomputes panel styling using current cell data and focus/pickup state.
+func _refresh_panel_style() -> void:
+	_apply_panel_style(extract_beat_ids(_cell_data))
+
+
+## Returns true if this cell is currently picked up for a keyboard move.
+func _is_kb_pickup_source() -> bool:
+	if _kb_drag_payload.is_empty():
+		return false
+	var dtype: String = str(_kb_drag_payload.get("type", ""))
+	if dtype == DRAG_TYPE_CELL:
+		return str(_kb_drag_payload.get("from_coord", "")) == coord_key
+	if dtype == DRAG_TYPE_MULTI:
+		return _to_string_array(_kb_drag_payload.get("from_coords")).has(coord_key)
+	return false
+
+
+## Handles Space selection, M/Enter pick-up or place, Escape cancel, and Delete clear.
+func _handle_key_input(key_ev: InputEventKey) -> void:
+	if not key_ev.pressed or key_ev.echo or not has_focus():
+		return
+	if key_ev.ctrl_pressed or key_ev.alt_pressed or key_ev.meta_pressed:
+		return
+	match key_ev.keycode:
+		KEY_SPACE:
+			cell_clicked.emit(coord_key, key_ev.shift_pressed, not key_ev.shift_pressed)
+			accept_event()
+		KEY_M, KEY_ENTER, KEY_KP_ENTER:
+			_handle_pickup_or_place(key_ev.keycode)
+			accept_event()
+		KEY_ESCAPE:
+			if has_kb_drag_payload():
+				clear_kb_drag_payload()
+				_refresh_panel_style()
+				accept_event()
+		KEY_DELETE:
+			if is_filled or _can_delete_slot:
+				_on_clear_btn_pressed()
+				accept_event()
+
+
+## Picks up this cell (or multi-selection) or places the active keyboard payload here.
+func _handle_pickup_or_place(keycode: Key) -> void:
+	if has_kb_drag_payload():
+		var payload: Dictionary = _kb_drag_payload.duplicate(true)
+		var dtype: String = str(payload.get("type", ""))
+		if dtype == DRAG_TYPE_CELL and str(payload.get("from_coord", "")) == coord_key:
+			clear_kb_drag_payload()
+			_refresh_panel_style()
+			return
+		if _can_drop_data(Vector2.ZERO, payload):
+			clear_kb_drag_payload()
+			_drop_data(Vector2.ZERO, payload)
+		return
+	if _is_selected and selected_coords_getter.is_valid():
+		var coords: Array[String] = _to_string_array(selected_coords_getter.call())
+		if coords.size() > 1:
+			set_kb_drag_payload({"type": DRAG_TYPE_MULTI, "from_coords": coords})
+			_refresh_panel_style()
+			return
+	if is_filled:
+		set_kb_drag_payload({
+			"type": DRAG_TYPE_CELL,
+			"from_coord": coord_key,
+			"beat_uid": str(_cell_data.get("beat_uid", "")),
+			"seq_code": str(_cell_data.get("seq_code", ""))
+		})
+		_refresh_panel_style()
+		return
+	if keycode == KEY_ENTER or keycode == KEY_KP_ENTER:
+		edit_requested.emit(coord_key)
 
 
 ## Routes crimson `✕` click to clear filled cell or delete empty slot.
 func _on_clear_btn_pressed() -> void:
 	if is_filled:
 		clear_requested.emit(coord_key)
-	elif _can_delete_slot:
+	elif can_delete_slot:
 		delete_slot_requested.emit(coord_key)
 
 
-## Handles Shift/Ctrl+Left-Click on empty button without opening the edit dialog.
+## Handles Shift or Ctrl/Cmd+Left-Click on empty button without opening the edit dialog.
 func _on_empty_btn_gui_input(event: InputEvent) -> void:
 	if not (event is InputEventMouseButton):
 		return
 	var mb: InputEventMouseButton = event
 	if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
-		if mb.shift_pressed or mb.ctrl_pressed:
-			cell_clicked.emit(coord_key, mb.shift_pressed, mb.ctrl_pressed)
+		var primary_mod: bool = ShortcutHelperCls.is_primary_mod_event(mb)
+		if mb.shift_pressed or primary_mod:
+			cell_clicked.emit(coord_key, mb.shift_pressed, primary_mod)
 			_empty_btn.accept_event()
 
 
 ## Opens slot edit dialog on plain click of an empty cell button.
 func _on_empty_btn_pressed() -> void:
-	if Input.is_key_pressed(KEY_SHIFT) or Input.is_key_pressed(KEY_CTRL):
+	if Input.is_key_pressed(KEY_SHIFT) or ShortcutHelperCls.is_primary_mod_held():
 		return
 	edit_requested.emit(coord_key)
 
@@ -519,4 +991,4 @@ func _get_summary_title() -> String:
 		return custom_title
 	if primary_beat_id > 0:
 		return "#%d %s" % [primary_beat_id, DataStore.get_beat_title(primary_beat_id)]
-	return str(_cell_data.get("notes", ""))
+	return BeatCardColorsCls.get_cell_synopsis(_cell_data)

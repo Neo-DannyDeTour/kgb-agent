@@ -1,0 +1,254 @@
+## Wave 2D smoke checks: Propp Palette, Preview-Before-ADD, Subtype Decoding, and Full PD Tales.
+extends RefCounted
+
+const PROPP_LAB_SCENE_PATH: String = "res://scenes/tabs/propp_lab_tab.tscn"
+const PALETTE_PANEL_PATH: String = "res://scripts/ui/propp_palette_panel.gd"
+const ParserCls = preload("res://scripts/ui/propp_formula_parser.gd")
+
+
+## Executes all Wave 2D Propp Lab verification checks against live autoloads.
+static func run_all(root: Node, data_store: Node, events: Node, check_fn: Callable) -> void:
+	var prev_lang: String = str(data_store.get(&"language"))
+	data_store.set(&"language", "en")
+	var propp_var: Variant = data_store.get(&"propp_data")
+	var propp_d: Dictionary = propp_var if propp_var is Dictionary else {}
+	var palette_cls: GDScript = ResourceLoader.load(PALETTE_PANEL_PATH) as GDScript
+	_check_phase_colors(palette_cls, check_fn)
+	_check_describe_token(propp_d, check_fn)
+	_check_tab_layout_and_preview_add(root, data_store, events, check_fn)
+	_check_lazy_full_tales_and_clone(root, data_store, check_fn)
+	data_store.set(&"language", prev_lang)
+
+
+## Verifies all 8 canonical Propp phases are mapped with distinct non-default colors.
+static func _check_phase_colors(palette_cls: GDScript, check_fn: Callable) -> void:
+	if palette_cls == null:
+		check_fn.call(false, "propp_palette_panel.gd failed to load")
+		return
+	var consts: Dictionary = palette_cls.get_script_constant_map()
+	var order_var: Variant = consts.get("PHASE_ORDER")
+	var colors_var: Variant = consts.get("PHASE_COLORS")
+	var order_arr: Array = order_var if order_var is Array else []
+	var colors_dict: Dictionary = colors_var if colors_var is Dictionary else {}
+	var seen_hex: Dictionary = {}
+	var all_distinct: bool = order_arr.size() == 8
+	for phase_var: Variant in order_arr:
+		var phase_en: String = str(phase_var)
+		var has_key: bool = colors_dict.has(phase_en)
+		var col_var: Variant = palette_cls.call(&"get_phase_color", phase_en)
+		var col: Color = col_var if col_var is Color else Color.BLACK
+		var hex: String = col.to_html(false)
+		if not has_key or seen_hex.has(hex):
+			all_distinct = false
+		seen_hex[hex] = true
+	check_fn.call(
+		all_distinct and seen_hex.size() == 8,
+		"ProppPalettePanel maps all 8 Propp phases to distinct colors"
+	)
+
+
+## Verifies `ProppFormulaParser.describe_token` decodes β³, I², T³, A^xvii in EN and RU.
+static func _check_describe_token(propp_d: Dictionary, check_fn: Callable) -> void:
+	var cases: Array[Array] = [
+		["β³", "younger members", "младших"],
+		["I²", "contest", "состязании"],
+		["T³", "garments", "одежды"],
+		["A^xvii", "cannibalism", "людоедства"],
+		["Rs¹⁰", "trees", "дерева"],
+		["W_*^*", "coronation", "коронация"],
+		["W_neg*", "declined", "Отказ"]
+	]
+	var all_ok: bool = true
+	var bad_msg: String = ""
+	for row: Array in cases:
+		var tok: String = str(row[0])
+		var en_need: String = str(row[1]).to_lower()
+		var ru_need: String = str(row[2]).to_lower()
+		var en_out: String = ParserCls.describe_token(tok, {}, propp_d, "en")
+		var ru_out: String = ParserCls.describe_token(tok, {}, propp_d, "ru")
+		if not en_out.to_lower().contains(en_need) or not ru_out.to_lower().contains(ru_need):
+			all_ok = false
+			bad_msg = "%s -> EN='%s' RU='%s'" % [tok, en_out, ru_out]
+			break
+	check_fn.call(
+		all_ok,
+		"describe_token decodes β³, I², T³, A^xvii, Rs¹⁰, W_*^*, W_neg* in EN+RU (%s)" % bad_msg
+	)
+	var compound_en: String = ParserCls.describe_token("α β³ δ¹", {}, propp_d, "en")
+	var compound_ok: bool = (
+		compound_en.contains("younger members") and compound_en.split("\n").size() == 3
+	)
+	check_fn.call(compound_ok, "describe_token decodes compound segment tokens line by line")
+
+
+## Verifies Tab 0 is Palette & 31 Functions and clicking symbols/subtypes never auto-appends.
+static func _check_tab_layout_and_preview_add(
+	root: Node,
+	data_store: Node,
+	events: Node,
+	check_fn: Callable
+) -> void:
+	var packed: PackedScene = ResourceLoader.load(PROPP_LAB_SCENE_PATH) as PackedScene
+	if packed == null:
+		check_fn.call(false, "propp_lab_tab.tscn failed to load")
+		return
+	var lab: Node = packed.instantiate()
+	root.add_child(lab)
+	var sub_tabs: TabContainer = lab.get_node_or_null("MainVBox/SubViewTabs") as TabContainer
+	var palette: Control = lab.call(&"get_palette_panel") as Control
+	check_fn.call(
+		sub_tabs != null and sub_tabs.current_tab == 0 and palette != null
+		and sub_tabs.get_child(0) == palette,
+		"ProppLabTab Tab 0 is Symbol Palette & 31 Functions"
+	)
+	check_fn.call(
+		not bool(lab.call(&"is_full_tales_loaded")),
+		"propp_tales_full.json is NOT loaded on ProppLabTab _ready()"
+	)
+
+	palette.call(&"set_formula", "α")
+	for sym: String in ["I", "T", "β", "A", "C", "↑", "X"]:
+		palette.call(&"select_symbol_preview", sym)
+	check_fn.call(
+		str(palette.call(&"get_formula")) == "α",
+		"Clicking palette symbols never auto-appends to formula"
+	)
+
+	palette.call(&"select_symbol_preview", "β")
+	palette.call(&"select_subtype_preview", "β³")
+	var preview_lbl: RichTextLabel = palette.find_child(
+		"SubtypePreviewRich", true, false
+	) as RichTextLabel
+	var preview_ok: bool = (
+		preview_lbl != null
+		and preview_lbl.text.to_lower().contains("younger members")
+		and preview_lbl.text.contains("KGB Beats")
+	)
+	check_fn.call(
+		preview_ok and str(palette.call(&"get_formula")) == "α",
+		"Subtype preview shows full meaning + mapped beats without mutating formula"
+	)
+
+	palette.call(&"add_preview_to_formula")
+	check_fn.call(
+		str(palette.call(&"get_formula")) == "α β³",
+		"Clicking + ADD to Formula appends previewed subtype β³"
+	)
+	palette.call(&"add_base_to_formula")
+	check_fn.call(
+		str(palette.call(&"get_formula")) == "α β³ β",
+		"Clicking + ADD Base appends base symbol β"
+	)
+
+	var signal_state: Dictionary = {"fired": false, "payload_ok": false}
+	var cb: Callable = func(
+		beats: Array[int], fw_id: String, _note: String, payload: Dictionary
+	) -> void:
+		signal_state["fired"] = true
+		signal_state["payload_ok"] = (
+			not beats.is_empty() and fw_id == "propp"
+			and payload.has("formula_string") and payload.has("tokens")
+			and payload.has("moves") and payload.has("ordered_beats")
+		)
+	events.connect(&"send_formula_to_studio", cb)
+	var send_btn: Button = palette.find_child("SendToStudioBtn", true, false) as Button
+	if send_btn != null:
+		send_btn.emit_signal(&"pressed")
+	if events.is_connected(&"send_formula_to_studio", cb):
+		events.disconnect(&"send_formula_to_studio", cb)
+	check_fn.call(
+		bool(signal_state["fired"]) and bool(signal_state["payload_ok"]),
+		"Send to Beat Studio emits 4-arg structured Propp payload"
+	)
+	check_fn.call(
+		int(palette.call(&"get_func_card_count")) == 32,
+		"Tab 0 lists all 32 Propp entries (α + 31 functions)"
+	)
+	root.remove_child(lab)
+	lab.queue_free()
+	data_store.set(&"language", "en")
+
+
+## Verifies Tab 1 lazy-loads all 53 PD tales EN+RU, decodes tokens, and Clone switches to Tab 0.
+static func _check_lazy_full_tales_and_clone(
+	root: Node,
+	data_store: Node,
+	check_fn: Callable
+) -> void:
+	var packed: PackedScene = ResourceLoader.load(PROPP_LAB_SCENE_PATH) as PackedScene
+	if packed == null:
+		return
+	var lab: Node = packed.instantiate()
+	root.add_child(lab)
+	lab.call(&"_switch_sub_view", 1)
+	check_fn.call(
+		not bool(lab.call(&"is_full_tales_loaded")),
+		"Switching to Tab 1 Segmented Analysis keeps propp_tales_full.json unloaded"
+	)
+
+	var form_vbox: VBoxContainer = lab.get_node_or_null(
+		"MainVBox/SubViewTabs/ExamplesView/SplitView/FormulaSide/FormulaScroll/FormulaSegmentsVBox"
+	) as VBoxContainer
+	var has_decoded_btn: bool = false
+	if form_vbox != null and form_vbox.get_child_count() > 0:
+		var first_btn: Button = form_vbox.get_child(0) as Button
+		has_decoded_btn = first_btn != null and first_btn.text.contains("—")
+	check_fn.call(
+		has_decoded_btn,
+		"Tab 1 Worked Examples formula buttons display decoded subtype meanings"
+	)
+
+	lab.call(&"set_full_tale_mode", true)
+	var loaded: bool = bool(lab.call(&"is_full_tales_loaded"))
+	var count: int = int(lab.call(&"get_full_tale_count"))
+	check_fn.call(
+		loaded and count == 53,
+		"Full Tale Text toggle lazy-loads all 53 PD Afanasyev tales (got %d)" % count
+	)
+
+	var raw_txt: String = FileAccess.get_file_as_string("res://data/propp_tales_full.json")
+	var parsed: Variant = JSON.parse_string(raw_txt)
+	var all_bilingual: bool = (parsed is Dictionary)
+	if parsed is Dictionary:
+		var tales_d: Dictionary = parsed
+		for k_var: Variant in tales_d.keys():
+			var item_var: Variant = tales_d[k_var]
+			if not (item_var is Dictionary):
+				all_bilingual = false
+				break
+			var item: Dictionary = item_var
+			var en_s: String = str(item.get("en", "")).strip_edges()
+			var ru_s: String = str(item.get("ru", "")).strip_edges()
+			if en_s.is_empty() or ru_s.is_empty():
+				all_bilingual = false
+				break
+	check_fn.call(all_bilingual, "All 53 propp_tales_full.json entries have non-empty EN + RU text")
+
+	var tale_rich: RichTextLabel = lab.get_node_or_null(
+		"MainVBox/SubViewTabs/ExamplesView/FullTalePanel/FullTaleVBox/FullTaleRich"
+	) as RichTextLabel
+	var en_text: String = tale_rich.text if tale_rich != null else ""
+	data_store.set(&"language", "ru")
+	lab.call(&"_on_language_changed", "ru")
+	var ru_text: String = tale_rich.text if tale_rich != null else ""
+	check_fn.call(
+		not en_text.is_empty() and not ru_text.is_empty() and en_text != ru_text,
+		"Full Tale Text switches between EN and RU with DataStore.language"
+	)
+	data_store.set(&"language", "en")
+	lab.call(&"_on_language_changed", "en")
+
+	var clone_btn: Button = lab.get_node_or_null(
+		"MainVBox/SubViewTabs/ExamplesView/ExamplesTopRow/CloneFormulaBtn"
+	) as Button
+	if clone_btn != null:
+		clone_btn.emit_signal(&"pressed")
+	var sub_tabs: TabContainer = lab.get_node_or_null("MainVBox/SubViewTabs") as TabContainer
+	var palette: Control = lab.call(&"get_palette_panel") as Control
+	check_fn.call(
+		sub_tabs != null and sub_tabs.current_tab == 0
+		and palette != null and not str(palette.call(&"get_formula")).is_empty(),
+		"Clone Formula loads formula into ProppPalettePanel and switches to Tab 0"
+	)
+	root.remove_child(lab)
+	lab.queue_free()
