@@ -8,8 +8,20 @@ signal slot_saved(coord_key: String, cell_data: Dictionary)
 ## Preloaded widget helper scripts to avoid class_name cache issues in headless runs.
 const BeatMatrixCellCls = preload("res://scripts/ui/beat_matrix_cell.gd")
 const BeatMatrixOpsCls = preload("res://scripts/ui/beat_matrix_ops.gd")
+const BeatCardColorsCls = preload("res://scripts/ui/beat_card_colors.gd")
+
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
+const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
+const TextEditFocusHelperCls = preload("res://scripts/ui/text_edit_focus_helper.gd")
+const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
+const EntityTagPickerCls = preload("res://scripts/ui/entity_tag_picker.gd")
+
+## Shared immutable StyleBoxFlat for Stage 1 Act header panels.
+static var _act_header_box: StyleBoxFlat = null
+
+const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
 
 ## Coordinate key currently open for editing (`a{act}_r{row}_c{col}`).
 var _coord_key: String = ""
@@ -19,6 +31,11 @@ var _preserved_uid: String = ""
 
 ## Preserved lock flag carried forward when saving slot edits.
 var _preserved_locked: bool = false
+
+## Preserved legacy `notes` string so V1/V2 notes are never lost on dialog save.
+var _preserved_notes: String = ""
+## Active chapter reference used to validate SEQ code uniqueness.
+var _chapter_ref: Dictionary = {}
 
 ## Ordered list of selected KGB beat IDs (`1..55`).
 var _selected_ids: Array[int] = []
@@ -32,9 +49,11 @@ var _catalog_expanded: bool = false
 ## Header label showing human-readable coordinate (`A1 R1C1`).
 var _coord_label: Label = null
 
-## Editable sequence code field (`SEQ.`).
+## Editable sequence code field (`SEQ.`), inline error label, and lock checkbox.
 var _seq_label: Label = null
 var _seq_edit: LineEdit = null
+var _seq_error_label: Label = null
+var _lock_check: CheckBox = null
 
 ## Flow container displaying selected KGB beat chips with red remove buttons.
 var _chips_flow: HFlowContainer = null
@@ -52,24 +71,39 @@ var _beat_list: ItemList = null
 var _custom_title_label: Label = null
 var _custom_title_edit: LineEdit = null
 
-## Notes and comments controls.
+## Color tag selector controls.
+var _color_label: Label = null
+var _color_option: OptionButton = null
+
+## Synopsis controls.
 var _notes_label: Label = null
 var _notes_edit: TextEdit = null
+
+## Searchable entity tag chip picker for characters, locations, items, and enemies.
+var _entity_picker: VBoxContainer = null
 
 ## Disables per-frame processing and builds the dialog UI programmatically.
 func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
 	initial_position = Window.WINDOW_INITIAL_POSITION_CENTER_MAIN_WINDOW_SCREEN
-	size = Vector2i(540, 480)
+	size = Vector2i(560, 580)
 	_build_ui()
 	confirmed.connect(_on_confirmed)
 
 ## Opens the dialog populated with `cell_data` and `suggested_seq` for `coord_key`.
-func open_for_cell(coord_key: String, cell_data: Dictionary, suggested_seq: String) -> void:
+func open_for_cell(
+	coord_key: String,
+	cell_data: Dictionary,
+	suggested_seq: String,
+	project_entities: Array = [],
+	chapter: Dictionary = {}
+) -> void:
 	_coord_key = coord_key
+	_chapter_ref = chapter
 	_preserved_uid = str(cell_data.get("beat_uid", "")).strip_edges()
 	_preserved_locked = bool(cell_data.get("locked", false))
+	_preserved_notes = str(cell_data.get("notes", ""))
 	_selected_ids = BeatMatrixCellCls.extract_beat_ids(cell_data)
 	_catalog_expanded = false
 
@@ -79,15 +113,22 @@ func open_for_cell(coord_key: String, cell_data: Dictionary, suggested_seq: Stri
 	)
 	var existing_seq: String = str(cell_data.get("seq_code", "")).strip_edges()
 	_seq_edit.text = existing_seq if not existing_seq.is_empty() else suggested_seq
+	_seq_error_label.text = ""
+	_seq_error_label.visible = false
+	_lock_check.button_pressed = _preserved_locked
 	_custom_title_edit.text = str(cell_data.get("custom_title", ""))
-	_notes_edit.text = str(cell_data.get("notes", ""))
+	_notes_edit.text = BeatCardColorsCls.get_cell_synopsis(cell_data)
+	BeatCardColorsCls.populate_color_option(
+		_color_option, false, BeatCardColorsCls.normalize_tag(cell_data.get("color_tag", ""))
+	)
 	_beat_input.text = ""
+	if _entity_picker != null:
+		_entity_picker.call(&"setup", project_entities, cell_data.get("entity_tags"))
 
 	_apply_localization()
 	_rebuild_chips()
 	_update_picker_list("")
-	popup_centered(size)
-	_beat_input.grab_focus()
+	FocusLifecycleCls.open_modal(self, _beat_input, null, size)
 
 
 ## Populates a macro framework OptionButton preserving active framework ID and subtype.
@@ -131,6 +172,7 @@ static func populate_subtypes_for_framework(
 		return
 	var items: Array[Dictionary] = DataStore.get_framework_subtypes(framework_id)
 	var target_low: String = target_subtype.to_lower().strip_edges()
+	var target_norm: String = target_low.replace("стадия ", "этап ")
 	var sel_idx: int = 1 if target_low == "random" else 0
 	for i: int in range(items.size()):
 		var sub_id: String = str(items[i].get("id", ""))
@@ -138,7 +180,12 @@ static func populate_subtypes_for_framework(
 		sub_opt.add_item(label_str, i + 2)
 		sub_opt.set_item_metadata(i + 2, sub_id)
 		if not target_low.is_empty():
-			if sub_id.to_lower() == target_low or label_str.to_lower() == target_low:
+			var label_low: String = label_str.to_lower()
+			if (
+				sub_id.to_lower() == target_low
+				or label_low == target_low
+				or label_low == target_norm
+			):
 				sel_idx = i + 2
 	sub_opt.select(sel_idx)
 	sub_opt.disabled = items.is_empty()
@@ -159,6 +206,41 @@ static func select_framework_by_id(
 			return
 	fw_opt.select(0)
 	populate_subtypes_for_framework(sub_opt, "none", "")
+
+
+## Populates the Formalist/Shklovsky craft lens dropdown preserving the active selection.
+static func populate_craft_lens_dropdown(lens_opt: OptionButton, target_id: String = "") -> void:
+	var prev_id: String = target_id.strip_edges().to_lower()
+	if prev_id.is_empty() and lens_opt.selected >= 0:
+		prev_id = str(lens_opt.get_item_metadata(lens_opt.selected)).strip_edges().to_lower()
+	if prev_id.is_empty():
+		prev_id = "none"
+	lens_opt.clear()
+	var lenses: Array[Dictionary] = AIBackend.PromptBuilder.get_available_craft_lenses(
+		DataStore.language
+	)
+	var sel_idx: int = 0
+	for idx: int in range(lenses.size()):
+		var lid: String = str(lenses[idx].get("id", "none"))
+		lens_opt.add_item(str(lenses[idx].get("label", lid)), idx)
+		lens_opt.set_item_metadata(idx, lid)
+		if lid.to_lower() == prev_id:
+			sel_idx = idx
+	if lens_opt.item_count > 0:
+		lens_opt.select(sel_idx)
+
+
+## Selects a craft lens item matching `lens_id` in `lens_opt`, falling back to `none`.
+static func select_craft_lens_by_id(lens_opt: OptionButton, lens_id: String) -> void:
+	var target: String = lens_id.strip_edges().to_lower()
+	if target.is_empty():
+		target = "none"
+	for idx: int in range(lens_opt.item_count):
+		if str(lens_opt.get_item_metadata(idx)).strip_edges().to_lower() == target:
+			lens_opt.select(idx)
+			return
+	if lens_opt.item_count > 0:
+		lens_opt.select(0)
 
 
 ## Reassigns sequential `chapter_num` values across a chapter dictionary array.
@@ -218,7 +300,7 @@ static func add_chapter_to_project(project: Dictionary, title: String, mat: Dict
 	return new_id
 
 
-## Moves the active chapter by `delta` (`-1` or `+1`) and renumbers chapters.
+## Moves the active chapter by `delta` (`-1` or `+1`), renumbers chapters, and reconciles SEQ codes.
 static func move_chapter_in_project(project: Dictionary, delta: int) -> bool:
 	var ch_var: Variant = project.get("chapters")
 	if not (ch_var is Array):
@@ -234,10 +316,14 @@ static func move_chapter_in_project(project: Dictionary, delta: int) -> bool:
 	chapters[idx] = chapters[target]
 	chapters[target] = tmp
 	_renumber_chapters(chapters)
+	if chapters[idx] is Dictionary:
+		ScreenplayModelCls.reconcile_chapter_seqs(chapters[idx])
+	if chapters[target] is Dictionary:
+		ScreenplayModelCls.reconcile_chapter_seqs(chapters[target])
 	return true
 
 
-## Deletes the active chapter if more than one exists, returning `{ok, deleted_title, next_id}`.
+## Deletes the active chapter if more than one exists, prunes orphan scripts, and reconciles SEQ.
 static func delete_active_chapter(project: Dictionary) -> Dictionary:
 	var ch_var: Variant = project.get("chapters")
 	if not (ch_var is Array):
@@ -255,6 +341,10 @@ static func delete_active_chapter(project: Dictionary) -> Dictionary:
 		del_title = str(cur_d.get("title", "Chapter"))
 	chapters.remove_at(idx)
 	_renumber_chapters(chapters)
+	for i: int in range(idx, chapters.size()):
+		if chapters[i] is Dictionary:
+			ScreenplayModelCls.reconcile_chapter_seqs(chapters[i])
+	ProjectSchemaCls.prune_orphaned_beat_scripts(project)
 	var next_var: Variant = chapters[clampi(idx, 0, chapters.size() - 1)]
 	var next_id: String = "ch_1"
 	if next_var is Dictionary:
@@ -264,47 +354,69 @@ static func delete_active_chapter(project: Dictionary) -> Dictionary:
 	return {"ok": true, "deleted_title": del_title, "next_id": next_id}
 
 
-## Rebuilds Stage 1 Act columns and [BeatMatrixCell] widgets, returning `{placed, has_bt}`.
+## Returns the shared immutable StyleBoxFlat for Stage 1 Act header panels.
+static func _get_act_header_box() -> StyleBoxFlat:
+	if _act_header_box == null:
+		_act_header_box = ThemeBuilder.make_flat_box(
+			ThemeBuilder.BG_ELEVATED, ThemeBuilder.BORDER, 4, 10, 6
+		)
+	return _act_header_box
+
+
+## Rebuilds Stage 1 Act columns and cells, returning `{placed, has_bt, bt_count}`.
 static func build_matrix_grid(
 	acts_hbox: HBoxContainer,
 	matrix: Dictionary,
 	cells: Dictionary,
 	handler: Object,
-	selected_coords: Array[String] = []
+	selected_coord_set: Dictionary = {},
+	cells_by_coord: Dictionary = {},
+	entity_map: Dictionary = {},
+	view_opts: Dictionary = {}
 ) -> Dictionary:
+	var focus_state: Dictionary = FocusLifecycleCls.capture_list_focus(acts_hbox)
 	for child: Node in acts_hbox.get_children():
+		acts_hbox.remove_child(child)
 		child.queue_free()
 	var act_count: int = clampi(int(matrix.get("act_count", 3)), 1, 5)
 	var cols_per_act: int = clampi(int(matrix.get("cols_per_act", 3)), 1, 6)
+	var act_counts: Array[int] = BeatMatrixOpsCls.ensure_act_slot_counts(matrix)
 	var placed: int = 0
-	var has_bt: bool = false
+	var focus_coord: String = str(view_opts.get("focus_coord", ""))
+	var bt_count: int = 0
 	var act_tmpl: String = Loc.t("act_hdr_fmt")
+	var hdr_box: StyleBoxFlat = _get_act_header_box()
 	var getter_cb: Callable = Callable(handler, &"_get_selected_coords")
+	var collapsed_var: Variant = view_opts.get("collapsed_acts")
+	var collapsed_acts: Dictionary = collapsed_var if collapsed_var is Dictionary else {}
+	var search_q: String = str(view_opts.get("search_query", "")).strip_edges()
+	var color_f: String = BeatCardColorsCls.normalize_tag(view_opts.get("color_filter", ""))
+	var is_filtering: bool = not search_q.is_empty() or not color_f.is_empty()
 	for act_idx: int in range(act_count):
+		var is_collapsed: bool = bool(collapsed_acts.get(act_idx, false))
 		var act_col: VBoxContainer = VBoxContainer.new()
 		act_col.add_theme_constant_override(&"separation", 8)
 		act_col.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		acts_hbox.add_child(act_col)
 		var hdr: PanelContainer = PanelContainer.new()
-		hdr.add_theme_stylebox_override(
-			&"panel",
-			ThemeBuilder.make_flat_box(ThemeBuilder.BG_ELEVATED, ThemeBuilder.BORDER, 4, 10, 6)
-		)
-		var act_lbl: Label = Label.new()
-		act_lbl.text = (
-			act_tmpl % (act_idx + 1) if act_tmpl.contains("%d") else "Act %d" % (act_idx + 1)
-		)
-		act_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		act_lbl.add_theme_font_size_override(&"font_size", 14)
-		hdr.add_child(act_lbl)
+		hdr.add_theme_stylebox_override(&"panel", hdr_box)
+		var hdr_btn: Button = Button.new()
+		hdr_btn.flat = true
+		hdr_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hdr_btn.tooltip_text = Loc.t("collapse_act_tip")
+		hdr_btn.add_theme_font_size_override(&"font_size", 14)
+		hdr_btn.pressed.connect(Callable(handler, &"_on_act_collapse_toggled").bind(act_idx))
+		hdr.add_child(hdr_btn)
 		act_col.add_child(hdr)
 		var grid: GridContainer = GridContainer.new()
 		grid.columns = cols_per_act
 		grid.add_theme_constant_override(&"h_separation", 6)
 		grid.add_theme_constant_override(&"v_separation", 6)
+		grid.visible = not is_collapsed
 		act_col.add_child(grid)
-		var slot_count: int = BeatMatrixOpsCls.get_act_slot_count(matrix, act_idx)
+		var slot_count: int = act_counts[act_idx] if act_idx < act_counts.size() else 1
 		var can_del: bool = slot_count > 1
+		var act_filled: int = 0
 		for slot_idx: int in range(slot_count):
 			var row_idx: int = slot_idx / cols_per_act
 			var col_idx: int = slot_idx % cols_per_act
@@ -316,13 +428,18 @@ static func build_matrix_grid(
 			cell_w.set(&"selected_coords_getter", getter_cb)
 			cell_w.call(
 				&"setup", act_idx, row_idx, col_idx, c_dict,
-				selected_coords.has(key), can_del
+				selected_coord_set.has(key), can_del, entity_map
 			)
+			if not focus_coord.is_empty() and key == focus_coord:
+				cell_w.call_deferred(&"grab_focus")
 			cell_w.connect(&"edit_requested", Callable(handler, &"_on_cell_edit_requested"))
+			cell_w.connect(&"lock_toggled", Callable(handler, &"_on_cell_lock_toggled"))
 			cell_w.connect(&"clear_requested", Callable(handler, &"_on_cell_clear_requested"))
 			cell_w.connect(&"delete_slot_requested", Callable(handler, &"_on_delete_slot_requested"))
 			cell_w.connect(&"cell_clicked", Callable(handler, &"_on_cell_clicked"))
 			cell_w.connect(&"multi_cells_dropped", Callable(handler, &"_on_multi_cells_dropped"))
+			cell_w.connect(&"inline_edited", Callable(handler, &"_on_cell_inline_edited"))
+			cell_w.connect(&"color_tag_changed", Callable(handler, &"_on_cell_color_tag_changed"))
 			cell_w.connect(
 				&"inspect_requested", Callable(handler, &"_on_inspect_beat_requested")
 			)
@@ -332,16 +449,29 @@ static func build_matrix_grid(
 			cell_w.connect(
 				&"cell_moved_or_swapped", Callable(handler, &"_on_cell_moved_or_swapped")
 			)
-			if bool(cell_w.get(&"is_filled")):
+			var filled: bool = bool(cell_w.get(&"is_filled"))
+			if filled:
 				placed += 1
+				act_filled += 1
 				if BeatMatrixCellCls.extract_beat_ids(c_dict).has(31):
-					has_bt = true
+					bt_count += 1
+			if is_filtering:
+				cell_w.visible = filled and BeatCardColorsCls.cell_matches_filter(
+					c_dict, search_q, color_f
+				)
+		var act_name: String = (
+			act_tmpl % (act_idx + 1) if act_tmpl.contains("%d") else "Act %d" % (act_idx + 1)
+		)
+		hdr_btn.text = "%s %s (%d)" % ["▸" if is_collapsed else "▾", act_name, act_filled]
 		var add_btn: Button = Button.new()
 		add_btn.text = Loc.t("add_beat_slot_btn")
 		add_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		add_btn.visible = not is_collapsed
 		add_btn.pressed.connect(Callable(handler, &"_on_add_beat_slot_requested").bind(act_idx))
+		FocusLifecycleCls.tag_list_control(add_btn, "act_%d_add" % act_idx, "add")
 		act_col.add_child(add_btn)
-	return {"placed": placed, "has_bt": has_bt}
+	FocusLifecycleCls.restore_list_focus(acts_hbox, focus_state)
+	return {"placed": placed, "has_bt": bt_count > 0, "bt_count": bt_count}
 
 
 ## Builds Markdown treatment text for a single chapter's beat sequence and story text.
@@ -359,7 +489,7 @@ static func build_chapter_md_export(
 			str(row.get("seq_code", "")), str(row.get("custom_title", "")),
 			BeatMatrixCellCls.extract_beat_ids(row), DataStore.language
 		)
-		var note: String = str(row.get("notes", "")).strip_edges()
+		var note: String = BeatCardColorsCls.get_cell_synopsis(row).strip_edges()
 		lines.append("%d. [%s] %s%s" % [
 			idx + 1, str(row.get("coord", "")), heading, "" if note.is_empty() else " — " + note
 		])
@@ -390,6 +520,9 @@ static func apply_legacy_session(
 	)
 	ch["prompt_text"] = str(data.get("prompt_text", ""))
 	ch["story_text"] = str(data.get("story_text", ""))
+	var saved_lens: String = str(data.get("craft_lens_id", "none")).strip_edges()
+	ch["craft_lens_id"] = "none" if saved_lens.is_empty() else saved_lens
+	ch["include_beat_examples"] = bool(data.get("include_beat_examples", false))
 
 
 ## Applies EN/RU text labels, placeholders, and tooltips across the Beat Studio scene tree.
@@ -431,12 +564,45 @@ static func apply_studio_localization(root: Node, ch_name_edit: LineEdit) -> voi
 	root.get_node(NodePath("%FrameworkOption")).set(&"tooltip_text", Loc.t("macro_tooltip"))
 	root.get_node(NodePath("%SubtypeLabel")).set(&"tooltip_text", Loc.t("subtype_tooltip"))
 	root.get_node(NodePath("%SubtypeOption")).set(&"tooltip_text", Loc.t("subtype_tooltip"))
+	var lens_lbl: Node = root.get_node_or_null(NodePath("%CraftLensLabel"))
+	if lens_lbl != null:
+		lens_lbl.set(&"text", Loc.t("craft_lens_lbl"))
+		lens_lbl.set(&"tooltip_text", Loc.t("craft_lens_tooltip"))
+	var lens_opt: Node = root.get_node_or_null(NodePath("%CraftLensOption"))
+	if lens_opt != null:
+		lens_opt.set(&"tooltip_text", Loc.t("craft_lens_tooltip"))
+	var rich_chk: Node = root.get_node_or_null(NodePath("%RichBeatExamplesCheck"))
+	if rich_chk != null:
+		rich_chk.set(&"text", Loc.t("rich_beat_examples_check"))
+		rich_chk.set(&"tooltip_text", Loc.t("rich_beat_examples_tooltip"))
 	var rows_node: Node = root.get_node_or_null(NodePath("%RowsLabel"))
 	if rows_node != null:
 		rows_node.set(&"text", Loc.t("rows_lbl"))
 	var hint_node: Node = root.get_node_or_null(NodePath("%MultiSelectHint"))
 	if hint_node != null:
 		hint_node.set(&"text", Loc.t("multi_select_hint"))
+	var search_node: Node = root.get_node_or_null(NodePath("%MatrixSearchEdit"))
+	if search_node != null:
+		search_node.set(&"placeholder_text", Loc.t("matrix_search_ph"))
+	var bulk_bank: Node = root.get_node_or_null(NodePath("%BulkBankBtn"))
+	if bulk_bank != null:
+		bulk_bank.set(&"text", Loc.t("bulk_send_bank_btn"))
+		bulk_bank.set(&"tooltip_text", Loc.t("bulk_send_bank_tip"))
+	var bulk_color: Node = root.get_node_or_null(NodePath("%BulkColorBtn"))
+	if bulk_color is MenuButton:
+		var mb: MenuButton = bulk_color
+		mb.text = Loc.t("bulk_color_btn")
+		mb.tooltip_text = Loc.t("bulk_color_tip")
+		BeatCardColorsCls.populate_color_popup(mb.get_popup())
+	var col_opt: Node = root.get_node_or_null(NodePath("%ColorFilterOption"))
+	if col_opt is OptionButton:
+		var opt: OptionButton = col_opt
+		var prev_tag: String = (
+			str(opt.get_item_metadata(opt.selected)) if opt.selected >= 0 else ""
+		)
+		BeatCardColorsCls.populate_color_option(opt, true, prev_tag)
+
+		hint_node.set(&"text", ShortcutHelperCls.format_shortcut(Loc.t("multi_select_hint")))
 
 
 ## Populates the 14 Backtracking Modifiers checkboxes for Beat #31 and returns references.
@@ -456,7 +622,7 @@ static func populate_backtracking_checklist(list_node: VBoxContainer) -> Array[C
 	return out
 
 
-## Moves a bank card into `target_coord`, returning any displaced filled cell to `bank`.
+## Moves a bank card into `target_coord`, returning any displaced filled cell to `bank` with UID.
 static func place_bank_card_on_cell(
 	project: Dictionary,
 	ch: Dictionary,
@@ -475,29 +641,65 @@ static func place_bank_card_on_cell(
 	if old_var is Dictionary:
 		var old_d: Dictionary = old_var
 		if BeatMatrixCellCls.is_cell_filled_dict(old_d):
-			bank.insert(card_idx, {
-				"uid": displaced_uid,
-				"custom_title": str(old_d.get("custom_title", "")).strip_edges(),
-				"beat_ids": BeatMatrixCellCls.extract_beat_ids(old_d),
-				"notes": str(old_d.get("notes", "")), "locked": bool(old_d.get("locked", false))
-			})
+			var displaced_card: Dictionary = BeatMatrixOpsCls.build_bank_card_from_cell(old_d, displaced_uid)
+			displaced_card["entity_tags"] = EntityRegistryCls.normalize_entity_tags(old_d.get("entity_tags"))
+			var old_beat_uid: String = str(old_d.get("beat_uid", "")).strip_edges()
+			if not old_beat_uid.is_empty():
+				displaced_card["beat_uid"] = old_beat_uid
+			bank.insert(card_idx, displaced_card)
 		cells.erase(target_coord)
 	var custom_title: String = str(card.get("custom_title", "")).strip_edges()
 	var beat_uid: String = str(card.get("beat_uid", "")).strip_edges()
 	if beat_uid.is_empty():
 		beat_uid = ProjectSchemaCls.next_beat_uid(project)
-	var seq: String = ScreenplayModelCls.allocate_seq_code_for_coord(ch, target_coord)
+	var seq: String = str(card.get("seq_code", "")).strip_edges()
+	if seq.is_empty():
+		seq = ScreenplayModelCls.allocate_seq_code_for_coord(ch, target_coord)
+	var synopsis: String = BeatCardColorsCls.get_cell_synopsis(card)
 	cells[target_coord] = {
 		"beat_uid": beat_uid, "seq_code": seq, "custom_title": custom_title,
 		"beat_ids": BeatMatrixCellCls.extract_beat_ids(card),
-		"notes": str(card.get("notes", "")), "locked": bool(card.get("locked", false)),
-		"is_custom": not custom_title.is_empty()
+		"synopsis": synopsis,
+		"notes": str(card.get("notes", "")),
+		"color_tag": BeatCardColorsCls.normalize_tag(card.get("color_tag", "")),
+		"locked": bool(card.get("locked", false)),
+		"is_custom": not custom_title.is_empty(),
+		"entity_tags": EntityRegistryCls.normalize_entity_tags(card.get("entity_tags"))
 	}
 	return true
 
 
-## Moves or swaps two cells inside `cells` while preserving `beat_uid` and `seq_code`.
-static func swap_or_move_cells(cells: Dictionary, from_coord: String, to_coord: String) -> bool:
+## Returns a filled matrix cell at `from_coord` to `bank` while preserving its `beat_uid`.
+static func return_cell_to_bank(
+	cells: Dictionary,
+	bank: Array,
+	from_coord: String,
+	bank_card_uid: String
+) -> bool:
+	var cell_var: Variant = cells.get(from_coord)
+	if not (cell_var is Dictionary):
+		return false
+	var cell: Dictionary = cell_var
+	cells.erase(from_coord)
+	var card: Dictionary = {
+		"uid": bank_card_uid, "custom_title": str(cell.get("custom_title", "")).strip_edges(),
+		"beat_ids": BeatMatrixCellCls.extract_beat_ids(cell),
+		"notes": str(cell.get("notes", "")), "locked": bool(cell.get("locked", false))
+	}
+	var beat_uid: String = str(cell.get("beat_uid", "")).strip_edges()
+	if not beat_uid.is_empty():
+		card["beat_uid"] = beat_uid
+	bank.append(card)
+	return true
+
+
+## Moves or swaps two cells inside `cells` preserving `beat_uid` and reconciling `seq_code`.
+static func swap_or_move_cells(
+	cells: Dictionary,
+	from_coord: String,
+	to_coord: String,
+	chapter: Dictionary = {}
+) -> bool:
 	if not cells.has(from_coord):
 		return false
 	var from_data: Variant = cells.get(from_coord)
@@ -507,7 +709,25 @@ static func swap_or_move_cells(cells: Dictionary, from_coord: String, to_coord: 
 	else:
 		cells[to_coord] = from_data
 		cells.erase(from_coord)
+	if not chapter.is_empty():
+		ScreenplayModelCls.reconcile_chapter_seqs(chapter)
+	else:
+		var ch_num: int = _infer_chapter_num(cells)
+		ScreenplayModelCls.reconcile_chapter_seqs({"chapter_num": ch_num, "matrix": {"cells": cells}})
 	return true
+
+
+## Infers chapter number (`>= 1`) from cell SEQ prefixes when `chapter` is omitted.
+static func _infer_chapter_num(cells: Dictionary) -> int:
+	var min_num: int = -1
+	for c_var: Variant in cells.values():
+		if not (c_var is Dictionary):
+			continue
+		var c_dict: Dictionary = c_var
+		var num: int = ScreenplayModelCls.parse_seq_num(str(c_dict.get("seq_code", "")))
+		if num >= 100 and (min_num < 0 or num < min_num):
+			min_num = num
+	return maxi(1, min_num / 100) if min_num >= 100 else 1
 
 
 ## Resolves `random` macro/subtype selections and assembles Stage 3 AI prompt preview.
@@ -518,7 +738,9 @@ static func resolve_and_assemble_prompt(
 	lore: Dictionary,
 	bt_mods: Array[String],
 	random_ids: Array[String],
-	resolve_ui: bool
+	resolve_ui: bool,
+	craft_lens_id: String = "",
+	include_beat_examples: bool = false
 ) -> Dictionary:
 	var fw_id: String = str(fw_opt.get_item_metadata(maxi(0, fw_opt.selected)))
 	if fw_id == "random":
@@ -536,13 +758,94 @@ static func resolve_and_assemble_prompt(
 		sub_opt.get_item_text(sub_opt.selected)
 		if (not sub_str.is_empty() and sub_opt.selected >= 2) else sub_str
 	)
+	var seq_rows: Array[Dictionary] = BeatMatrixCellCls.collect_sequence(matrix)
+	var ent_map: Dictionary = EntityRegistryCls.build_entity_map({"bible": lore})
+	for row: Dictionary in seq_rows:
+		var res_tags: Dictionary = EntityRegistryCls.resolve_entity_tags(
+			ent_map, row.get("entity_tags")
+		)
+		row["entity_names"] = res_tags.get("entity_names", [])
+		row["entity_slugs"] = res_tags.get("entity_slugs", [])
 	var assembled: Dictionary = AIBackend.assemble_full_prompt(
-		BeatMatrixCellCls.collect_sequence(matrix), lore, fw_id, sub_lbl, bt_mods, DataStore.language
+		seq_rows, lore, fw_id, sub_str, bt_mods,
+		DataStore.language, craft_lens_id, include_beat_examples
 	)
 	var arg: String = "%s%s" % [
 		DataStore.get_framework_name(fw_id), "" if sub_lbl.is_empty() else " / " + sub_lbl
 	]
+	if not craft_lens_id.is_empty() and craft_lens_id.to_lower() != "none":
+		arg += " | Lens: %s" % craft_lens_id
 	return {"prompt": str(assembled.get("combined_preview", "")), "summary": arg}
+
+
+## Instantiates, configures, and connects a single Beat Bank card inside `bank_list`.
+static func _create_bank_card(
+	bank_list: VBoxContainer,
+	card_data: Dictionary,
+	bank_card_script: GDScript,
+	handler: Object
+) -> Control:
+	var w: Control = bank_card_script.new()
+	bank_list.add_child(w)
+	w.call(&"setup", card_data)
+	w.connect(&"lock_toggled", Callable(handler, &"_on_bank_lock_toggled"))
+	w.connect(&"remove_requested", Callable(handler, &"_on_bank_remove_requested"))
+	w.connect(&"inspect_requested", Callable(handler, &"_on_inspect_beat_requested"))
+	w.connect(&"matrix_cell_dropped", Callable(handler, &"_on_matrix_cell_returned_to_bank"))
+	return w
+
+
+## Appends a single Beat Bank card widget into `bank_list` and registers it by UID.
+static func append_bank_card(
+	bank_list: VBoxContainer,
+	bank_cards_by_uid: Dictionary,
+	card_data: Dictionary,
+	bank_card_script: GDScript,
+	handler: Object
+) -> void:
+	var w: Control = _create_bank_card(bank_list, card_data, bank_card_script, handler)
+	var uid: String = str(card_data.get("uid", ""))
+	if not uid.is_empty():
+		bank_cards_by_uid[uid] = w
+
+
+## Removes and frees a single Beat Bank card widget by UID without touching siblings.
+static func remove_bank_card(
+	bank_list: VBoxContainer,
+	bank_cards_by_uid: Dictionary,
+	uid: String
+) -> void:
+	var card_var: Variant = bank_cards_by_uid.get(uid)
+	bank_cards_by_uid.erase(uid)
+	if is_instance_valid(card_var) and card_var is Node:
+		var card_node: Node = card_var
+		if card_node.get_parent() == bank_list:
+			bank_list.remove_child(card_node)
+		card_node.queue_free()
+
+
+## Updates bank UI in-place after a drop onto a matrix cell; returns false if rebuild needed.
+static func update_bank_after_drop(
+	bank_list: VBoxContainer,
+	bank_cards_by_uid: Dictionary,
+	bank: Array,
+	card_idx: int,
+	old_uid: String,
+	displaced_uid: String
+) -> bool:
+	if card_idx < bank.size() and bank[card_idx] is Dictionary:
+		var slot_d: Dictionary = bank[card_idx]
+		if str(slot_d.get("uid", "")) == displaced_uid:
+			var card_var: Variant = bank_cards_by_uid.get(old_uid)
+			bank_cards_by_uid.erase(old_uid)
+			if is_instance_valid(card_var) and card_var is Control:
+				var card_w: Control = card_var
+				card_w.call(&"setup", slot_d)
+				bank_cards_by_uid[displaced_uid] = card_w
+				return true
+			return false
+	remove_bank_card(bank_list, bank_cards_by_uid, old_uid)
+	return true
 
 
 ## Builds a compact bank card list from `bank` connected to handlers on `handler`.
@@ -550,20 +853,23 @@ static func build_bank_cards(
 	bank_list: VBoxContainer,
 	bank: Array,
 	bank_card_script: GDScript,
-	handler: Object
+	handler: Object,
+	bank_cards_by_uid: Dictionary = {}
 ) -> void:
+	bank_cards_by_uid.clear()
 	for child: Node in bank_list.get_children():
+		bank_list.remove_child(child)
 		child.queue_free()
 	for card_var: Variant in bank:
 		if not (card_var is Dictionary):
 			continue
-		var w: Control = bank_card_script.new()
-		bank_list.add_child(w)
-		w.call(&"setup", card_var)
-		w.connect(&"lock_toggled", Callable(handler, &"_on_bank_lock_toggled"))
-		w.connect(&"remove_requested", Callable(handler, &"_on_bank_remove_requested"))
-		w.connect(&"inspect_requested", Callable(handler, &"_on_inspect_beat_requested"))
-		w.connect(&"matrix_cell_dropped", Callable(handler, &"_on_matrix_cell_returned_to_bank"))
+		var card_d: Dictionary = card_var
+		var w: Control = _create_bank_card(bank_list, card_d, bank_card_script, handler)
+		w.connect(&"multi_cells_dropped", Callable(handler, &"_on_multi_cells_returned_to_bank"))
+		w.connect(&"inline_edited", Callable(handler, &"_on_bank_card_inline_edited"))
+		var uid: String = str(card_d.get("uid", ""))
+		if not uid.is_empty():
+			bank_cards_by_uid[uid] = w
 
 ## Builds all dialog controls inside a single root VBoxContainer.
 func _build_ui() -> void:
@@ -591,12 +897,17 @@ func _build_ui() -> void:
 	_seq_edit = LineEdit.new()
 	_seq_edit.custom_minimum_size = Vector2(96, 0)
 	_seq_edit.placeholder_text = "0100"
+	_seq_edit.text_changed.connect(func(_t: String) -> void: _seq_error_label.visible = false)
 	hdr_row.add_child(_seq_edit)
 
-	_chips_flow = HFlowContainer.new()
-	_chips_flow.add_theme_constant_override(&"h_separation", 6)
-	_chips_flow.add_theme_constant_override(&"v_separation", 6)
-	root.add_child(_chips_flow)
+	_lock_check = CheckBox.new()
+	hdr_row.add_child(_lock_check)
+	_seq_error_label = Label.new()
+	_seq_error_label.visible = false
+	_seq_error_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_seq_error_label.add_theme_font_size_override(&"font_size", 12)
+	_seq_error_label.add_theme_color_override(&"font_color", ThemeBuilder.STATUS_ERR)
+	root.add_child(_seq_error_label)
 
 	var input_row: HBoxContainer = HBoxContainer.new()
 	input_row.add_theme_constant_override(&"separation", 6)
@@ -604,6 +915,7 @@ func _build_ui() -> void:
 
 	_beat_input = LineEdit.new()
 	_beat_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_beat_input.gui_input.connect(_on_beat_input_gui_input)
 	_beat_input.text_changed.connect(_on_beat_input_changed)
 	_beat_input.text_submitted.connect(_on_beat_input_submitted)
 	input_row.add_child(_beat_input)
@@ -627,25 +939,50 @@ func _build_ui() -> void:
 	_custom_title_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	root.add_child(_custom_title_edit)
 
+	_chips_flow = HFlowContainer.new()
+	_chips_flow.add_theme_constant_override(&"h_separation", 6)
+	_chips_flow.add_theme_constant_override(&"v_separation", 6)
+	root.add_child(_chips_flow)
+
+	var color_row: HBoxContainer = HBoxContainer.new()
+	color_row.add_theme_constant_override(&"separation", 8)
+	root.add_child(color_row)
+
+	_color_label = Label.new()
+	color_row.add_child(_color_label)
+
+	_color_option = OptionButton.new()
+	_color_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	color_row.add_child(_color_option)
+
+	_entity_picker = EntityTagPickerCls.new()
+	root.add_child(_entity_picker)
+
 	_notes_label = Label.new()
 	root.add_child(_notes_label)
 
 	_notes_edit = TextEdit.new()
-	_notes_edit.custom_minimum_size = Vector2(0, 140)
+	_notes_edit.custom_minimum_size = Vector2(0, 110)
 	_notes_edit.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_notes_edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	TextEditFocusHelperCls.install_tab_traversal(_notes_edit)
 	root.add_child(_notes_edit)
 
 ## Updates localized labels, placeholders, and button text from [Loc].
 func _apply_localization() -> void:
 	title = Loc.t("edit_cell_title")
 	_seq_label.text = Loc.t("seq_code_lbl")
+	_lock_check.text = Loc.t("lock_seq_chk")
+	_lock_check.tooltip_text = Loc.t("beat_lock_tip")
 	_beat_input.placeholder_text = Loc.t("beat_input_ph")
 	_custom_title_label.text = Loc.t("custom_title_lbl")
 	_custom_title_edit.placeholder_text = Loc.t("custom_title_ph")
 	_custom_title_edit.tooltip_text = Loc.t("use_custom_title_hint")
-	_notes_label.text = Loc.t("script_comments_lbl")
-	_notes_edit.placeholder_text = Loc.t("notes_ph")
+	_color_label.text = Loc.t("color_tag_lbl")
+	_notes_label.text = Loc.t("card_synopsis_lbl")
+	_notes_edit.placeholder_text = Loc.t("synopsis_ph")
+	if _entity_picker != null:
+		_entity_picker.call(&"apply_localization")
 	_update_toggle_btn_text()
 
 ## Refreshes the `+ Add` / `Hide List` button label based on catalog state.
@@ -676,7 +1013,7 @@ func _rebuild_chips() -> void:
 
 		var rm_btn: Button = Button.new()
 		rm_btn.text = "✕"
-		rm_btn.add_theme_font_size_override(&"font_size", 11)
+		rm_btn.add_theme_font_size_override(&"font_size", 12)
 		_style_crimson_button(rm_btn)
 		rm_btn.pressed.connect(_on_remove_chip_pressed.bind(beat_id))
 		row.add_child(rm_btn)
@@ -696,6 +1033,7 @@ func _style_crimson_button(btn: Button) -> void:
 	btn.add_theme_stylebox_override(&"normal", n_box)
 	btn.add_theme_stylebox_override(&"hover", h_box)
 	btn.add_theme_stylebox_override(&"pressed", p_box)
+	btn.add_theme_stylebox_override(&"focus", ThemeBuilder.make_focus_box(4, 1.0))
 	for col_key: StringName in [
 		&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color"
 	]:
@@ -740,6 +1078,36 @@ func _add_beat_id(beat_id: int) -> void:
 		_selected_ids.append(beat_id)
 		_rebuild_chips()
 
+## Forwards Up/Down arrow keys from `_beat_input` into `_beat_list` selection.
+func _on_beat_input_gui_input(event: InputEvent) -> void:
+	if not (event is InputEventKey):
+		return
+	var key_ev: InputEventKey = event
+	if not key_ev.pressed:
+		return
+	if key_ev.keycode != KEY_DOWN and key_ev.keycode != KEY_UP:
+		return
+	if _beat_list.item_count == 0:
+		return
+	if not _beat_list.visible:
+		if key_ev.keycode == KEY_DOWN:
+			_beat_list.visible = true
+			_beat_list.select(0)
+			_beat_list.ensure_current_is_visible()
+			_beat_input.accept_event()
+		return
+	var sel: PackedInt32Array = _beat_list.get_selected_items()
+	var cur: int = sel[0] if not sel.is_empty() else -1
+	var delta: int = 1 if key_ev.keycode == KEY_DOWN else -1
+	var next_idx: int = (
+		clampi(cur + delta, 0, _beat_list.item_count - 1)
+		if cur >= 0 else (0 if delta > 0 else _beat_list.item_count - 1)
+	)
+	_beat_list.select(next_idx)
+	_beat_list.ensure_current_is_visible()
+	_beat_input.accept_event()
+
+
 ## Filters the live beat picker whenever the unified input changes.
 func _on_beat_input_changed(new_text: String) -> void:
 	_update_picker_list(new_text)
@@ -748,6 +1116,10 @@ func _on_beat_input_changed(new_text: String) -> void:
 func _on_beat_input_submitted(text: String) -> void:
 	var query: String = text.strip_edges()
 	if query.is_empty():
+		if _beat_list.visible and not _filtered_ids.is_empty():
+			var sel_empty: PackedInt32Array = _beat_list.get_selected_items()
+			if not sel_empty.is_empty() and sel_empty[0] < _filtered_ids.size():
+				_add_beat_id(_filtered_ids[sel_empty[0]])
 		return
 	var shift_held: bool = Input.is_key_pressed(KEY_SHIFT)
 	if not shift_held and not _filtered_ids.is_empty():
@@ -785,20 +1157,45 @@ func _on_remove_chip_pressed(beat_id: int) -> void:
 	_selected_ids.erase(beat_id)
 	_rebuild_chips()
 
-## Emits `slot_saved` with preserved `beat_uid` and `locked` metadata.
+## Validates SEQ code for filled cells and emits `slot_saved` with preserved metadata.
 func _on_confirmed() -> void:
 	if _coord_key.is_empty():
 		return
 	var custom_title: String = _custom_title_edit.text.strip_edges()
-	var notes: String = _notes_edit.text.strip_edges()
+	var synopsis: String = _notes_edit.text.strip_edges()
+	var color_tag: String = (
+		BeatCardColorsCls.normalize_tag(_color_option.get_item_metadata(_color_option.selected))
+		if _color_option.selected >= 0 else ""
+	)
+	var entity_tags: Dictionary = (
+		_entity_picker.call(&"get_entity_tags")
+		if _entity_picker != null else EntityRegistryCls.make_empty_entity_tags()
+	)
 	var out_cell: Dictionary = {
 		"beat_uid": _preserved_uid,
 		"seq_code": _seq_edit.text.strip_edges(),
 		"custom_title": custom_title,
 		"beat_ids": _selected_ids.duplicate(),
-		"notes": notes,
-		"locked": _preserved_locked,
-		"is_custom": not custom_title.is_empty()
+		"synopsis": synopsis,
+		"notes": _preserved_notes,
+		"color_tag": color_tag,
+		"locked": _lock_check.button_pressed if _lock_check != null else _preserved_locked,
+		"is_custom": not custom_title.is_empty(),
+		"entity_tags": entity_tags
 	}
+	if BeatMatrixCellCls.is_cell_filled_dict(out_cell):
+		var vres: Dictionary = ScreenplayModelCls.validate_seq_code(
+			str(out_cell.get("seq_code", "")), _chapter_ref, _coord_key
+		)
+		if not bool(vres.get("valid", false)):
+			_seq_error_label.text = Loc.t(str(vres.get("error_key", "seq_err_format")))
+			_seq_error_label.visible = true
+			if is_inside_tree():
+				popup_centered(size)
+				_seq_edit.grab_focus()
+				_seq_edit.select_all()
+			return
+		out_cell["seq_code"] = str(vres.get("normalized", out_cell["seq_code"]))
+	_seq_error_label.visible = false
 	slot_saved.emit(_coord_key, out_cell)
 	_coord_key = ""

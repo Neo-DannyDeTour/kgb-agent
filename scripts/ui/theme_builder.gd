@@ -29,6 +29,9 @@ const ACCENT: Color = Color(0.301961, 0.545098, 1.0, 1.0)
 ## Pressed accent blue (`#2962CC`).
 const ACCENT_PRESSED: Color = Color(0.160784, 0.384314, 0.800000, 1.0)
 
+## High-contrast keyboard focus ring color (`#BFDBFE`, >= 3.0:1 on dark and colored fills).
+const FOCUS_RING: Color = Color(0.749020, 0.858824, 0.996078, 1.0)
+
 ## Status green (`#34D399`).
 const STATUS_OK: Color = Color(0.203922, 0.827451, 0.600000, 1.0)
 
@@ -46,13 +49,13 @@ static func build_dark_pro_theme() -> Theme:
 
 	var panel_box: StyleBoxFlat = make_flat_box(BG_PANEL, BORDER, 6, 10, 8)
 	var base_box: StyleBoxFlat = make_flat_box(BG_BASE, BORDER, 4, 8, 6)
-	var base_focus_box: StyleBoxFlat = make_flat_box(BG_BASE, ACCENT, 4, 8, 6)
+	var base_focus_box: StyleBoxFlat = make_focus_box(4, 1.0, 8, 6)
 	var btn_normal: StyleBoxFlat = make_flat_box(BG_ELEVATED, BORDER, 4, 10, 6)
 	var btn_hover: StyleBoxFlat = make_flat_box(BG_HOVER, ACCENT, 4, 10, 6)
 	var btn_pressed: StyleBoxFlat = make_flat_box(ACCENT_PRESSED, ACCENT, 4, 10, 6)
 	var btn_disabled: StyleBoxFlat = make_flat_box(BG_PANEL, BORDER, 4, 10, 6)
-	var btn_focus: StyleBoxFlat = make_flat_box(Color(0, 0, 0, 0), ACCENT, 4, 0, 0)
-	btn_focus.draw_center = false
+	var btn_focus: StyleBoxFlat = make_focus_box(4, 1.0, 0, 0)
+	var check_focus: StyleBoxFlat = make_focus_box(4, 1.0, 0, 0)
 
 	theme.set_stylebox(&"panel", &"PanelContainer", panel_box)
 	theme.set_stylebox(&"panel", &"Panel", panel_box)
@@ -72,10 +75,12 @@ static func build_dark_pro_theme() -> Theme:
 		theme.set_color(&"font_disabled_color", btn_type, TEXT_MUTED)
 
 	for check_type: StringName in [&"CheckBox", &"CheckButton"]:
+		theme.set_stylebox(&"focus", check_type, check_focus)
 		theme.set_color(&"font_color", check_type, TEXT_PRIMARY)
 		theme.set_color(&"font_hover_color", check_type, TEXT_PRIMARY)
 		theme.set_color(&"font_pressed_color", check_type, TEXT_PRIMARY)
 		theme.set_color(&"font_hover_pressed_color", check_type, TEXT_PRIMARY)
+		theme.set_color(&"font_focus_color", check_type, TEXT_PRIMARY)
 		theme.set_color(&"font_disabled_color", check_type, TEXT_MUTED)
 
 	theme.set_stylebox(&"normal", &"LineEdit", base_box)
@@ -92,6 +97,28 @@ static func build_dark_pro_theme() -> Theme:
 	theme.set_color(&"font_placeholder_color", &"TextEdit", TEXT_MUTED)
 	theme.set_color(&"caret_color", &"TextEdit", ACCENT)
 
+	var completion_box: StyleBoxFlat = make_flat_box(BG_ELEVATED, BORDER, 4, 4, 4)
+	theme.set_stylebox(&"normal", &"CodeEdit", base_box)
+	theme.set_stylebox(&"focus", &"CodeEdit", base_focus_box)
+	theme.set_stylebox(&"read_only", &"CodeEdit", panel_box)
+	theme.set_stylebox(&"completion", &"CodeEdit", completion_box)
+	theme.set_color(&"font_color", &"CodeEdit", TEXT_PRIMARY)
+	theme.set_color(&"font_placeholder_color", &"CodeEdit", TEXT_MUTED)
+	theme.set_color(&"caret_color", &"CodeEdit", ACCENT)
+	theme.set_color(&"brace_mismatch_color", &"CodeEdit", STATUS_ERR)
+	theme.set_color(&"completion_background_color", &"CodeEdit", BG_ELEVATED)
+	theme.set_color(
+		&"completion_selected_color", &"CodeEdit", Color(0.301961, 0.545098, 1.0, 0.28)
+	)
+	theme.set_color(
+		&"completion_existing_color", &"CodeEdit", Color(0.301961, 0.545098, 1.0, 0.16)
+	)
+	theme.set_color(&"completion_scroll_color", &"CodeEdit", BORDER)
+	theme.set_color(&"completion_scroll_hovered_color", &"CodeEdit", TEXT_MUTED)
+	theme.set_constant(&"completion_lines", &"CodeEdit", 8)
+	theme.set_constant(&"completion_max_width", &"CodeEdit", 50)
+	theme.set_constant(&"completion_scroll_width", &"CodeEdit", 6)
+
 	theme.set_stylebox(&"normal", &"RichTextLabel", base_box)
 	theme.set_stylebox(&"focus", &"RichTextLabel", base_focus_box)
 	theme.set_color(&"default_color", &"RichTextLabel", TEXT_PRIMARY)
@@ -100,17 +127,19 @@ static func build_dark_pro_theme() -> Theme:
 	var tab_sel: StyleBoxFlat = make_flat_box(BG_ELEVATED, ACCENT, 4, 12, 6)
 	var tab_unsel: StyleBoxFlat = make_flat_box(BG_PANEL, BORDER, 4, 12, 6)
 	var tab_hov: StyleBoxFlat = make_flat_box(BG_HOVER, BORDER, 4, 12, 6)
+	var tab_focus: StyleBoxFlat = make_focus_box(4, 1.0, 12, 6)
 
 	for tab_type: StringName in [&"TabContainer", &"TabBar"]:
 		theme.set_stylebox(&"panel", tab_type, tab_panel)
 		theme.set_stylebox(&"tab_selected", tab_type, tab_sel)
 		theme.set_stylebox(&"tab_unselected", tab_type, tab_unsel)
 		theme.set_stylebox(&"tab_hovered", tab_type, tab_hov)
+		theme.set_stylebox(&"tab_focus", tab_type, tab_focus)
 		theme.set_color(&"font_selected_color", tab_type, TEXT_PRIMARY)
 		theme.set_color(&"font_unselected_color", tab_type, TEXT_MUTED)
 		theme.set_color(&"font_hovered_color", tab_type, TEXT_PRIMARY)
 
-	_apply_list_and_scroll_styles(theme, base_box)
+	_apply_list_and_scroll_styles(theme, base_box, base_focus_box)
 	return theme
 
 
@@ -140,6 +169,36 @@ static func make_flat_box(
 	return box
 
 
+## Creates a 2px transparent-center focus ring [StyleBoxFlat] with expand margins.
+static func make_focus_box(
+	radius: int = 4,
+	expand: float = 1.0,
+	pad_h: int = 0,
+	pad_v: int = 0
+) -> StyleBoxFlat:
+	var box: StyleBoxFlat = StyleBoxFlat.new()
+	box.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+	box.draw_center = false
+	box.border_width_left = 2
+	box.border_width_top = 2
+	box.border_width_right = 2
+	box.border_width_bottom = 2
+	box.border_color = FOCUS_RING
+	box.corner_radius_top_left = radius
+	box.corner_radius_top_right = radius
+	box.corner_radius_bottom_right = radius
+	box.corner_radius_bottom_left = radius
+	box.expand_margin_left = expand
+	box.expand_margin_top = expand
+	box.expand_margin_right = expand
+	box.expand_margin_bottom = expand
+	box.content_margin_left = float(pad_h)
+	box.content_margin_right = float(pad_h)
+	box.content_margin_top = float(pad_v)
+	box.content_margin_bottom = float(pad_v)
+	return box
+
+
 ## Generates and saves `res://resources/dark_pro_theme.tres` on disk.
 static func save_theme_resource(
 	target_path: String = "res://resources/dark_pro_theme.tres"
@@ -149,7 +208,11 @@ static func save_theme_resource(
 
 
 ## Applies styles for lists, trees, progress bars, sliders, popups, and scrollbars.
-static func _apply_list_and_scroll_styles(theme: Theme, base_box: StyleBoxFlat) -> void:
+static func _apply_list_and_scroll_styles(
+	theme: Theme,
+	base_box: StyleBoxFlat,
+	base_focus_box: StyleBoxFlat
+) -> void:
 	var sel_box: StyleBoxFlat = make_flat_box(
 		Color(0.301961, 0.545098, 1.0, 0.24),
 		ACCENT,
@@ -157,10 +220,22 @@ static func _apply_list_and_scroll_styles(theme: Theme, base_box: StyleBoxFlat) 
 		6,
 		4
 	)
+	var sel_focus_box: StyleBoxFlat = make_flat_box(
+		Color(0.301961, 0.545098, 1.0, 0.42),
+		FOCUS_RING,
+		3,
+		6,
+		4
+	)
+	sel_focus_box.border_width_left = 2
+	sel_focus_box.border_width_top = 2
+	sel_focus_box.border_width_right = 2
+	sel_focus_box.border_width_bottom = 2
 	for list_type: StringName in [&"ItemList", &"Tree"]:
 		theme.set_stylebox(&"panel", list_type, base_box)
+		theme.set_stylebox(&"focus", list_type, base_focus_box)
 		theme.set_stylebox(&"selected", list_type, sel_box)
-		theme.set_stylebox(&"selected_focus", list_type, sel_box)
+		theme.set_stylebox(&"selected_focus", list_type, sel_focus_box)
 		theme.set_color(&"font_color", list_type, TEXT_PRIMARY)
 		theme.set_color(&"font_selected_color", list_type, TEXT_PRIMARY)
 
@@ -180,9 +255,18 @@ static func _apply_list_and_scroll_styles(theme: Theme, base_box: StyleBoxFlat) 
 
 	var slider_bg: StyleBoxFlat = make_flat_box(BG_ELEVATED, BORDER, 3, 2, 3)
 	var slider_fill: StyleBoxFlat = make_flat_box(ACCENT, ACCENT, 3, 2, 3)
+	var slider_fill_hl: StyleBoxFlat = make_flat_box(ACCENT, FOCUS_RING, 3, 2, 3)
+	slider_fill_hl.border_width_left = 2
+	slider_fill_hl.border_width_top = 2
+	slider_fill_hl.border_width_right = 2
+	slider_fill_hl.border_width_bottom = 2
 	theme.set_stylebox(&"slider", &"HSlider", slider_bg)
 	theme.set_stylebox(&"grabber_area", &"HSlider", slider_fill)
-	theme.set_stylebox(&"grabber_area_highlight", &"HSlider", slider_fill)
+	theme.set_stylebox(&"grabber_area_highlight", &"HSlider", slider_fill_hl)
+	theme.set_icon(&"grabber", &"HSlider", _make_slider_grabber_icon(TEXT_PRIMARY, BORDER, 14))
+	theme.set_icon(
+		&"grabber_highlight", &"HSlider", _make_slider_grabber_icon(ACCENT, FOCUS_RING, 16)
+	)
 
 	var sb_track: StyleBoxFlat = make_flat_box(BG_BASE, BG_BASE, 4, 2, 2)
 	var sb_grab: StyleBoxFlat = make_flat_box(BORDER, BORDER, 4, 2, 2)
@@ -202,3 +286,43 @@ static func _apply_list_and_scroll_styles(theme: Theme, base_box: StyleBoxFlat) 
 	vsep.thickness = 1
 	vsep.vertical = true
 	theme.set_stylebox(&"separator", &"VSeparator", vsep)
+
+
+## Syncs an [OptionButton]'s hover tooltip to the full text of its currently selected item.
+static func sync_option_tooltip(opt: OptionButton) -> void:
+	if opt != null:
+		opt.tooltip_text = opt.get_item_text(opt.selected) if opt.selected >= 0 else ""
+
+
+## Connects `item_selected` on `opt` so its hover tooltip always mirrors the selected item text.
+static func bind_option_tooltip(opt: OptionButton) -> void:
+	if opt == null:
+		return
+	sync_option_tooltip(opt)
+	opt.item_selected.connect(func(_idx: int) -> void: sync_option_tooltip(opt))
+
+
+## Builds a circular radial [GradientTexture2D] grabber icon for sliders.
+static func _make_slider_grabber_icon(
+	fill_color: Color,
+	ring_color: Color,
+	size_px: int
+) -> GradientTexture2D:
+	var grad: Gradient = Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.56, 0.60, 0.86, 0.92, 1.0])
+	grad.colors = PackedColorArray([
+		fill_color,
+		fill_color,
+		ring_color,
+		ring_color,
+		Color(ring_color.r, ring_color.g, ring_color.b, 0.0),
+		Color(0.0, 0.0, 0.0, 0.0)
+	])
+	var tex: GradientTexture2D = GradientTexture2D.new()
+	tex.gradient = grad
+	tex.width = size_px
+	tex.height = size_px
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.0, 0.5)
+	return tex

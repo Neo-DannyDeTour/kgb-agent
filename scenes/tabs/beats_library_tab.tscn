@@ -71,9 +71,10 @@ size_flags_horizontal = 3
 placeholder_text = "Search..."
 
 [node name="CategoryOption" type="OptionButton" parent="MainVBox/SubViewTabs/CatalogView/FilterRow"]
-custom_minimum_size = Vector2(190, 0)
+custom_minimum_size = Vector2(280, 0)
 layout_mode = 2
 clip_text = true
+text_overrun_behavior = 3
 fit_to_longest_item = false
 
 [node name="LangToggleBtn" type="Button" parent="MainVBox/SubViewTabs/CatalogView/FilterRow"]
@@ -106,19 +107,24 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 10
 
-[node name="HeaderRow" type="HBoxContainer" parent="MainVBox/SubViewTabs/CatalogView/CatalogSplit/DetailScroll/DetailVBox"]
+[node name="HeaderRow" type="HFlowContainer" parent="MainVBox/SubViewTabs/CatalogView/CatalogSplit/DetailScroll/DetailVBox"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 4
 
 [node name="BeatTitleLabel" type="Label" parent="MainVBox/SubViewTabs/CatalogView/CatalogSplit/DetailScroll/DetailVBox/HeaderRow"]
+custom_minimum_size = Vector2(160, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "#1 Tutorial"
 autowrap_mode = 3
 
 [node name="CategoryBadgeLabel" type="Label" parent="MainVBox/SubViewTabs/CatalogView/CatalogSplit/DetailScroll/DetailVBox/HeaderRow"]
+custom_minimum_size = Vector2(160, 0)
 layout_mode = 2
 text = "Onboarding & Narrative"
+clip_text = true
+text_overrun_behavior = 3
 
 [node name="AddToStudioBtn" type="Button" parent="MainVBox/SubViewTabs/CatalogView/CatalogSplit/DetailScroll/DetailVBox/HeaderRow"]
 layout_mode = 2

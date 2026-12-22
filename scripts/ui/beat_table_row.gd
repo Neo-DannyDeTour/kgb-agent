@@ -72,7 +72,26 @@ func _ready() -> void:
 	set_physics_process(false)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mouse_filter = Control.MOUSE_FILTER_PASS
+	focus_mode = Control.FOCUS_ALL
 	Events.language_changed.connect(_on_language_changed)
+
+
+## Handles Alt+Up / Alt+Down keyboard reorder parity outside text inputs.
+func _gui_input(event: InputEvent) -> void:
+	if not (event is InputEventKey):
+		return
+	var key_ev: InputEventKey = event
+	if not key_ev.pressed or not key_ev.alt_pressed or key_ev.ctrl_pressed or key_ev.meta_pressed:
+		return
+	var focus_owner: Control = get_viewport().gui_get_focus_owner()
+	if focus_owner is LineEdit or focus_owner is TextEdit or focus_owner is CodeEdit:
+		return
+	if key_ev.keycode == KEY_UP and _up_btn != null and not _up_btn.disabled:
+		move_requested.emit(row_index, -1)
+		accept_event()
+	elif key_ev.keycode == KEY_DOWN and _down_btn != null and not _down_btn.disabled:
+		move_requested.emit(row_index, 1)
+		accept_event()
 
 
 ## Disconnects global [Events] signals on exit tree.

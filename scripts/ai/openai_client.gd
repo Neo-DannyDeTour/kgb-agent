@@ -29,6 +29,10 @@ const CUSTOM_URL_PRESETS: Array[Dictionary] = [
 	{"name": "Mistral", "url": "https://api.mistral.ai/v1"}
 ]
 
+## Shared incremental UTF-8 line buffer preload.
+const Utf8LineBufferCls = preload("res://scripts/ai/utf8_line_buffer.gd")
+const HttpStreamHelperCls = preload("res://scripts/ai/http_stream_helper.gd")
+
 ## Header content type string.
 const HEADER_JSON: String = "Content-Type: application/json"
 
@@ -59,14 +63,20 @@ var _pending_body: String = ""
 ## Active API key (may be empty for local HTTP servers).
 var _active_api_key: String = ""
 
-## Buffer for incoming SSE text chunks.
-var _sse_buffer: String = ""
+## Incremental UTF-8 line buffer for incoming SSE chunks.
+var _sse_buffer: Utf8LineBufferCls = Utf8LineBufferCls.new()
 
-## Buffer for non-200 error response bytes during SSE.
-var _error_body_buffer: String = ""
+## Raw byte buffer for non-200 error responses during SSE.
+var _error_body_bytes: PackedByteArray = PackedByteArray()
 
 ## Accumulated response text for current generation turn.
 var _accumulated_response: String = ""
+
+## Coalesced text deltas buffered for once-per-frame emission.
+var _frame_token_buffer: String = ""
+
+## Latest non-zero completion token count buffered for emission after tokens.
+var _pending_usage_tokens: int = 0
 
 ## Flag indicating active streaming request.
 var _is_streaming: bool = false
@@ -74,39 +84,94 @@ var _is_streaming: bool = false
 ## Flag set when SSE receives `[DONE]`.
 var _saw_done: bool = false
 
+## Timestamp in microseconds when the active streaming request started.
+var _stream_start_usec: int = 0
+
 
 ## Initializes HTTPRequest child node and disables idle processing.
 func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
+	_test_http.max_redirects = 0
 	add_child(_test_http)
 	_test_http.request_completed.connect(_on_test_completed)
 
 
-## Polls non-blocking HTTP/HTTPS SSE client while streaming.
+## Polls non-blocking HTTP/HTTPS SSE client within the per-frame budget while streaming.
 func _process(_delta: float) -> void:
 	if not _is_streaming or _stream_phase == StreamPhase.IDLE:
 		set_process(false)
 		return
 
-	_http_client.poll()
-	var status: HTTPClient.Status = _http_client.get_status()
-
+	var deadline_usec: int = HttpStreamHelperCls.create_deadline_usec()
+	var status: HTTPClient.Status = HTTPClient.STATUS_DISCONNECTED
 	if _stream_phase == StreamPhase.CONNECTING:
-		_poll_connecting(status)
-		return
+		status = HttpStreamHelperCls.advance_connecting(_http_client, deadline_usec)
+		if not _poll_connecting(status):
+			return
+		status = HttpStreamHelperCls.poll_once(_http_client)
+	else:
+		status = HttpStreamHelperCls.poll_once(_http_client)
+
+	if status == HTTPClient.STATUS_BODY:
+		HttpStreamHelperCls.drain_body_chunks(_http_client, _process_sse_chunk, deadline_usec)
+		_flush_frame_updates()
+		if not _is_streaming:
+			return
+		status = _http_client.get_status()
 
 	match status:
-		HTTPClient.STATUS_REQUESTING:
+		HTTPClient.STATUS_REQUESTING, HTTPClient.STATUS_BODY:
 			pass
-		HTTPClient.STATUS_BODY:
-			_read_sse_chunks()
 		HTTPClient.STATUS_CONNECTED:
 			_handle_stream_closed()
 		HTTPClient.STATUS_DISCONNECTED:
 			_handle_stream_closed()
 		HTTPClient.STATUS_CONNECTION_ERROR, HTTPClient.STATUS_TLS_HANDSHAKE_ERROR:
-			_finish_stream(true, _label() + " HTTP connection error")
+			_finish_stream(true, Loc.t("err_provider_connect_fmt") % _label())
+
+
+## Returns true if `model_name` targets an OpenAI reasoning model (e.g. `o1`, `o3-mini`, `o4-mini`).
+static func is_reasoning_model(model_name: String) -> bool:
+	var norm: String = model_name.strip_edges().to_lower()
+	var slash_idx: int = norm.rfind("/")
+	if slash_idx >= 0:
+		norm = norm.substr(slash_idx + 1)
+	return (
+		norm == "o1"
+		or norm.begins_with("o1-")
+		or norm == "o3"
+		or norm.begins_with("o3-")
+		or norm == "o4"
+		or norm.begins_with("o4-")
+	)
+
+
+## Builds the Chat Completions JSON dictionary, omitting `temperature` for reasoning models.
+static func build_chat_payload(
+	provider_id: String,
+	model_name: String,
+	system_prompt: String,
+	user_prompt: String,
+	temperature: float = 0.7
+) -> Dictionary:
+	var reasoning: bool = is_reasoning_model(model_name)
+	var messages: Array[Dictionary] = []
+	if not system_prompt.strip_edges().is_empty():
+		var sys_role: String = "developer" if reasoning else "system"
+		messages.append({"role": sys_role, "content": system_prompt})
+	messages.append({"role": "user", "content": user_prompt})
+
+	var payload: Dictionary = {
+		"model": model_name,
+		"stream": true,
+		"messages": messages
+	}
+	if not reasoning:
+		payload["temperature"] = temperature
+	if provider_id == "openai":
+		payload["stream_options"] = {"include_usage": true}
+	return payload
 
 
 ## Returns true if a request is currently in flight on this client.
@@ -136,41 +201,44 @@ func start_chat_stream(
 	var parsed_url: Dictionary = _parse_base_url(clean_url)
 	var host: String = str(parsed_url.get("host", ""))
 	if host.is_empty():
-		Events.generation_error.emit(_label() + " base URL is invalid or empty.")
+		var parse_err: String = str(parsed_url.get("error", ""))
+		if parse_err.is_empty():
+			Events.generation_error.emit(Loc.t("err_provider_url_invalid_fmt") % _label())
+		else:
+			Events.generation_error.emit("%s: %s" % [_label(), parse_err])
 		return
 
 	var use_tls: bool = bool(parsed_url.get("use_tls", true))
 	if clean_key.is_empty() and (use_tls or _active_provider_id == "openai"):
-		Events.generation_error.emit(_label() + " API key is empty. Set it in AI Settings.")
+		Events.generation_error.emit(Loc.t("err_provider_key_missing_fmt") % _label())
 		return
 
 	if clean_model.is_empty():
 		if _active_provider_id == "openai":
 			clean_model = OPENAI_PRESET_MODELS[1]
 		else:
-			Events.generation_error.emit(_label() + " model ID is empty. Set it in AI Settings.")
+			Events.generation_error.emit(Loc.t("err_provider_model_empty_fmt") % _label())
 			return
 
 	if _is_streaming:
 		stop_stream()
 
 	_active_api_key = clean_key
-	_sse_buffer = ""
-	_error_body_buffer = ""
+	_stream_start_usec = Time.get_ticks_usec()
+	_sse_buffer.clear()
+	_error_body_bytes.clear()
 	_accumulated_response = ""
+	_frame_token_buffer = ""
+	_pending_usage_tokens = 0
 	_saw_done = false
 
-	var messages: Array[Dictionary] = []
-	if not system_prompt.strip_edges().is_empty():
-		messages.append({"role": "system", "content": system_prompt})
-	messages.append({"role": "user", "content": user_prompt})
-
-	var payload: Dictionary = {
-		"model": clean_model,
-		"stream": true,
-		"messages": messages,
-		"temperature": temperature
-	}
+	var payload: Dictionary = build_chat_payload(
+		_active_provider_id,
+		clean_model,
+		system_prompt,
+		user_prompt,
+		temperature
+	)
 	_pending_body = JSON.stringify(payload)
 	var base_path: String = str(parsed_url.get("base_path", ""))
 	_pending_uri = base_path + "/chat/completions"
@@ -179,7 +247,7 @@ func start_chat_stream(
 	var tls_opts: TLSOptions = TLSOptions.client() if use_tls else null
 	var conn_err: Error = _http_client.connect_to_host(host, port, tls_opts)
 	if conn_err != OK:
-		_finish_stream(true, "Failed to initialize connection to " + _label())
+		_finish_stream(true, Loc.t("err_provider_connect_fmt") % _label())
 		return
 
 	_stream_phase = StreamPhase.CONNECTING
@@ -193,6 +261,8 @@ func stop_stream() -> void:
 	if not _is_streaming:
 		return
 	print("OpenAIClient: Stopping active generation")
+	_frame_token_buffer = ""
+	_pending_usage_tokens = 0
 	_finish_stream(false, "")
 
 
@@ -209,18 +279,21 @@ func test_connection(
 	_test_provider_id = pid
 	_test_model_name = model_name.strip_edges()
 
-	var clean_url: String = base_url.strip_edges().trim_suffix("/")
+	var clean_url: String = base_url.strip_edges()
 	if clean_url.is_empty() and pid == "openai":
 		clean_url = OPENAI_BASE_URL
 	var parsed_url: Dictionary = _parse_base_url(clean_url)
 	if str(parsed_url.get("host", "")).is_empty():
-		Events.provider_test_completed.emit(pid, false, "Base URL is invalid or empty")
+		var parse_err: String = str(parsed_url.get("error", ""))
+		if parse_err.is_empty():
+			parse_err = Loc.t("err_base_url_invalid")
+		Events.provider_test_completed.emit(pid, false, parse_err)
 		return
 
 	var clean_key: String = api_key.strip_edges()
 	var use_tls: bool = bool(parsed_url.get("use_tls", true))
 	if clean_key.is_empty() and (use_tls or pid == "openai"):
-		Events.provider_test_completed.emit(pid, false, "API key is empty")
+		Events.provider_test_completed.emit(pid, false, Loc.t("err_api_key_empty"))
 		return
 
 	if _test_http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
@@ -230,28 +303,33 @@ func test_connection(
 	if not clean_key.is_empty():
 		headers.append("Authorization: Bearer " + clean_key)
 
-	var url: String = clean_url + "/models"
+	var url: String = str(parsed_url.get("normalized_url", "")) + "/models"
 	var err: Error = _test_http.request(url, headers, HTTPClient.METHOD_GET)
 	if err != OK:
 		Events.provider_test_completed.emit(pid, false, "HTTP request failed: %d" % err)
 
 
-## Parses `http(s)://host[:port][/base_path]` into connection components.
+## Parses `http(s)://host[:port][/base_path]` into validated connection components.
 func _parse_base_url(raw_url: String) -> Dictionary:
 	var cleaned: String = raw_url.strip_edges()
 	while cleaned.ends_with("/"):
 		cleaned = cleaned.substr(0, cleaned.length() - 1)
 	if cleaned.is_empty():
-		return {"use_tls": true, "host": "", "port": 443, "base_path": ""}
+		return _invalid_url_result("Base URL is empty.")
 
+	var lower_url: String = cleaned.to_lower()
 	var use_tls: bool = true
-	var port: int = 443
-	if cleaned.begins_with("https://"):
+	var default_port: int = 443
+	if lower_url.begins_with("https://"):
 		cleaned = cleaned.substr(8)
-	elif cleaned.begins_with("http://"):
+	elif lower_url.begins_with("http://"):
 		cleaned = cleaned.substr(7)
 		use_tls = false
-		port = 80
+		default_port = 80
+	else:
+		return _invalid_url_result(
+			"Base URL must start with https:// (or http:// for localhost)."
+		)
 
 	var slash_idx: int = cleaned.find("/")
 	var host_port: String = cleaned
@@ -260,29 +338,120 @@ func _parse_base_url(raw_url: String) -> Dictionary:
 		host_port = cleaned.substr(0, slash_idx)
 		base_path = cleaned.substr(slash_idx)
 
-	var host: String = host_port
-	var colon_idx: int = host_port.rfind(":")
-	if colon_idx > 0:
-		var port_str: String = host_port.substr(colon_idx + 1)
-		if port_str.is_valid_int():
-			var parsed_port: int = int(port_str)
-			if parsed_port > 0:
-				port = parsed_port
-				host = host_port.substr(0, colon_idx)
+	var parsed_hp: Dictionary = _parse_host_port(host_port, default_port)
+	var host: String = str(parsed_hp.get("host", ""))
+	if host.is_empty():
+		return _invalid_url_result(str(parsed_hp.get("error", "Base URL is invalid.")))
 
+	if not use_tls and not _is_loopback_host(host):
+		return _invalid_url_result(
+			"Plain http:// is only allowed for loopback hosts "
+			+ "(localhost, 127.0.0.1, [::1]). Use https:// for remote hosts."
+		)
+
+	var port: int = int(parsed_hp.get("port", default_port))
+	var scheme: String = "https" if use_tls else "http"
+	var url_host: String = "[%s]" % host if host.contains(":") else host
+	var port_suffix: String = "" if port == default_port else ":%d" % port
+	var normalized_url: String = "%s://%s%s%s" % [scheme, url_host, port_suffix, base_path]
 	return {
 		"use_tls": use_tls,
-		"host": host.strip_edges(),
+		"host": host,
 		"port": port,
-		"base_path": base_path
+		"base_path": base_path,
+		"normalized_url": normalized_url,
+		"error": ""
 	}
 
 
+## Returns a standardized error dictionary for invalid base URLs.
+func _invalid_url_result(error_msg: String) -> Dictionary:
+	return {
+		"use_tls": true,
+		"host": "",
+		"port": 443,
+		"base_path": "",
+		"normalized_url": "",
+		"error": error_msg
+	}
+
+
+## Parses `host[:port]` or bracketed IPv6 `[host][:port]` into host and port.
+func _parse_host_port(host_port: String, default_port: int) -> Dictionary:
+	var raw_hp: String = host_port.strip_edges()
+	if raw_hp.is_empty() or raw_hp.contains("@") or raw_hp.contains("?") or raw_hp.contains("#"):
+		return {"host": "", "port": default_port, "error": "Base URL host is invalid."}
+	if raw_hp.begins_with("["):
+		return _parse_bracketed_host_port(raw_hp, default_port)
+	return _parse_plain_host_port(raw_hp, default_port)
+
+
+## Parses a bracketed IPv6 authority such as `[::1]` or `[::1]:8080`.
+func _parse_bracketed_host_port(raw_hp: String, default_port: int) -> Dictionary:
+	var close_idx: int = raw_hp.find("]")
+	if close_idx <= 1:
+		return {"host": "", "port": default_port, "error": "Base URL has invalid IPv6 host."}
+	var ipv6_host: String = raw_hp.substr(1, close_idx - 1).strip_edges()
+	var remainder: String = raw_hp.substr(close_idx + 1)
+	if ipv6_host.is_empty() or ipv6_host.contains("[") or ipv6_host.contains("]"):
+		return {"host": "", "port": default_port, "error": "Base URL has invalid IPv6 host."}
+	if remainder.is_empty():
+		return {"host": ipv6_host, "port": default_port, "error": ""}
+	if not remainder.begins_with(":"):
+		return {"host": "", "port": default_port, "error": "Base URL has invalid port."}
+	var parsed_port: int = _parse_port(remainder.substr(1))
+	if parsed_port <= 0:
+		return {"host": "", "port": default_port, "error": "Base URL has invalid port."}
+	return {"host": ipv6_host, "port": parsed_port, "error": ""}
+
+
+## Parses a non-bracketed `host[:port]` authority.
+func _parse_plain_host_port(raw_hp: String, default_port: int) -> Dictionary:
+	var host: String = raw_hp
+	var port: int = default_port
+	var colon_idx: int = raw_hp.rfind(":")
+	if colon_idx == 0:
+		return {"host": "", "port": default_port, "error": "Base URL host is empty."}
+	if colon_idx > 0:
+		var parsed_port: int = _parse_port(raw_hp.substr(colon_idx + 1))
+		if parsed_port <= 0:
+			return {"host": "", "port": default_port, "error": "Base URL has invalid port."}
+		port = parsed_port
+		host = raw_hp.substr(0, colon_idx)
+	host = host.strip_edges()
+	if (
+		host.is_empty()
+		or host.contains(":")
+		or host.contains("[")
+		or host.contains("]")
+		or host.contains(" ")
+	):
+		return {"host": "", "port": default_port, "error": "Base URL host is invalid."}
+	return {"host": host, "port": port, "error": ""}
+
+
+## Parses a TCP port string in range 1..65535, returning -1 if invalid.
+func _parse_port(port_str: String) -> int:
+	if not port_str.is_valid_int():
+		return -1
+	var parsed_port: int = int(port_str)
+	if parsed_port <= 0 or parsed_port > 65535:
+		return -1
+	return parsed_port
+
+
+## Returns true if host is a loopback address permitted for plain HTTP.
+func _is_loopback_host(host: String) -> bool:
+	var lower_host: String = host.strip_edges().to_lower()
+	return lower_host == "localhost" or lower_host == "127.0.0.1" or lower_host == "::1"
+
+
 ## Handles HTTPClient status transitions while establishing connection.
-func _poll_connecting(status: HTTPClient.Status) -> void:
+## Returns true if the request was dispatched and polling should continue this frame.
+func _poll_connecting(status: HTTPClient.Status) -> bool:
 	match status:
 		HTTPClient.STATUS_RESOLVING, HTTPClient.STATUS_CONNECTING:
-			return
+			return false
 		HTTPClient.STATUS_CONNECTED:
 			var headers: PackedStringArray = PackedStringArray([HEADER_JSON])
 			if not _active_api_key.is_empty():
@@ -295,32 +464,31 @@ func _poll_connecting(status: HTTPClient.Status) -> void:
 			)
 			if req_err != OK:
 				_finish_stream(true, "Failed to send " + _label() + " SSE request")
-				return
+				return false
 			_stream_phase = StreamPhase.STREAMING
+			return true
 		HTTPClient.STATUS_TLS_HANDSHAKE_ERROR, HTTPClient.STATUS_CONNECTION_ERROR:
-			_finish_stream(true, _label() + " connection error")
+			_finish_stream(true, Loc.t("err_provider_connect_fmt") % _label())
 		_:
-			_finish_stream(true, "Could not connect to " + _label())
+			_finish_stream(true, Loc.t("err_provider_connect_fmt") % _label())
+	return false
 
 
-## Reads available SSE body bytes and emits parsed delta content tokens.
-func _read_sse_chunks() -> void:
-	var chunk: PackedByteArray = _http_client.read_response_body_chunk()
-	if chunk.size() == 0:
-		return
-
+## Parses a single SSE body chunk. Returns false if streaming ended mid-chunk.
+func _process_sse_chunk(chunk: PackedByteArray) -> bool:
 	var response_code: int = _http_client.get_response_code()
-	var text_chunk: String = chunk.get_string_from_utf8().replace("\r\n", "\n")
 	if response_code >= 400:
-		_error_body_buffer += text_chunk
-		return
+		_error_body_bytes.append_array(chunk)
+		return true
 
-	_sse_buffer += text_chunk
-	while _sse_buffer.contains("\n"):
-		var nl_pos: int = _sse_buffer.find("\n")
-		var line: String = _sse_buffer.substr(0, nl_pos).strip_edges()
-		_sse_buffer = _sse_buffer.substr(nl_pos + 1)
+	_process_sse_lines(_sse_buffer.push_chunk(chunk))
+	return _is_streaming
 
+
+## Parses complete SSE lines and dispatches OpenAI-compatible delta payloads.
+func _process_sse_lines(lines: PackedStringArray) -> bool:
+	for raw_line: String in lines:
+		var line: String = raw_line.strip_edges()
 		if not line.begins_with("data:"):
 			continue
 		var json_part: String = line.substr(5).strip_edges()
@@ -334,13 +502,29 @@ func _read_sse_chunks() -> void:
 		if parsed is Dictionary:
 			var resp_dict: Dictionary = parsed
 			if not _handle_sse_payload(resp_dict):
-				return
+				return false
+	return _is_streaming
+
+
+## Computes streaming throughput in tokens/sec with a 1 ms floor to prevent division by zero.
+static func compute_tokens_per_sec(
+	total_tokens: int,
+	start_usec: int,
+	now_usec: int = -1
+) -> float:
+	if total_tokens <= 0 or start_usec <= 0:
+		return 0.0
+	var end_usec: int = Time.get_ticks_usec() if now_usec < 0 else now_usec
+	var elapsed_sec: float = maxf(float(end_usec - start_usec) / 1000000.0, 0.001)
+	return float(total_tokens) / elapsed_sec
 
 
 ## Processes a single parsed OpenAI SSE chunk payload. Returns false if stream failed.
 func _handle_sse_payload(resp_dict: Dictionary) -> bool:
 	if resp_dict.has("error"):
-		_finish_stream(true, _extract_api_error(JSON.stringify(resp_dict), 500))
+		_flush_frame_updates()
+		if _is_streaming:
+			_finish_stream(true, _extract_api_error(JSON.stringify(resp_dict), 500))
 		return false
 
 	var choices_var: Variant = resp_dict.get("choices")
@@ -356,23 +540,41 @@ func _handle_sse_payload(resp_dict: Dictionary) -> bool:
 					var text_val: String = str(content_var)
 					if not text_val.is_empty():
 						_accumulated_response += text_val
-						Events.token_received.emit(text_val)
+						_frame_token_buffer += text_val
 
 	var usage_var: Variant = resp_dict.get("usage")
 	if usage_var is Dictionary:
 		var usage_dict: Dictionary = usage_var
 		var out_tokens: int = int(usage_dict.get("completion_tokens", 0))
 		if out_tokens > 0:
-			Events.stream_metrics_updated.emit(0.0, out_tokens)
+			_pending_usage_tokens = out_tokens
+			var tok_per_sec: float = compute_tokens_per_sec(out_tokens, _stream_start_usec)
+			Events.stream_metrics_updated.emit(tok_per_sec, out_tokens)
 	return true
+
+
+## Emits coalesced tokens and pending usage metrics for the current frame in strict order.
+func _flush_frame_updates() -> void:
+	if not _frame_token_buffer.is_empty():
+		var batch: String = _frame_token_buffer
+		_frame_token_buffer = ""
+		Events.token_received.emit(batch)
+	if _is_streaming and _pending_usage_tokens > 0:
+		var out_tokens: int = _pending_usage_tokens
+		_pending_usage_tokens = 0
+		Events.stream_metrics_updated.emit(0.0, out_tokens)
 
 
 ## Finalizes stream when connection returns to connected or disconnected state.
 func _handle_stream_closed() -> void:
-	if not _error_body_buffer.is_empty():
+	if not _error_body_bytes.is_empty():
 		var code: int = _http_client.get_response_code()
-		_finish_stream(true, _extract_api_error(_error_body_buffer, code))
-	elif _accumulated_response.length() > 0 or _saw_done:
+		_finish_stream(true, _extract_api_error(_error_body_bytes.get_string_from_utf8(), code))
+		return
+	_process_sse_lines(_sse_buffer.flush())
+	if not _is_streaming:
+		return
+	if _accumulated_response.length() > 0 or _saw_done:
 		_finish_stream(false, "")
 	else:
 		_finish_stream(true, _label() + " SSE closed with empty response")
@@ -385,7 +587,12 @@ func _finish_stream(has_error: bool, error_msg: String) -> void:
 	_pending_body = ""
 	_pending_uri = ""
 	_active_api_key = ""
+	_frame_token_buffer = ""
+	_pending_usage_tokens = 0
 	_saw_done = false
+	_stream_start_usec = 0
+	_sse_buffer.clear()
+	_error_body_bytes.clear()
 	set_process(false)
 	_http_client.close()
 
@@ -398,7 +605,11 @@ func _finish_stream(has_error: bool, error_msg: String) -> void:
 
 ## Returns display label for current active provider ID.
 func _label() -> String:
-	return "OpenAI" if _active_provider_id == "openai" else "Custom API"
+	return (
+		Loc.t("provider_openai_name")
+		if _active_provider_id == "openai"
+		else Loc.t("provider_custom_name")
+	)
 
 
 ## Extracts human-readable error message from OpenAI-compatible JSON error body.

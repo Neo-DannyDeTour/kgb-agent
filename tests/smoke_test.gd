@@ -4,6 +4,8 @@ extends SceneTree
 ## Test phases executed sequentially across process frames.
 enum Phase {
 	INIT,
+	DRAW_PROBE,
+	HARDWARE_PROBE,
 	OLLAMA_TAGS,
 	OLLAMA_STREAM,
 	OLLAMA_EVICT,
@@ -18,45 +20,26 @@ const ASYNC_TIMEOUT_SEC: float = 35.0
 const TEST_OLLAMA_MODEL: String = "qwen2.5-coder:1.5b-base"
 const V2ChecksCls = preload("res://tests/smoke_v2_checks.gd")
 const ThemeContrastCls = preload("res://tests/smoke_theme_contrast.gd")
+const V22BibleChecksCls = preload("res://tests/smoke_v22_bible_checks.gd")
 
-## Current async test phase.
+## Async test phase state, counters, and streaming buffers.
 var _phase: Phase = Phase.INIT
-
-## Elapsed seconds in current async phase.
 var _phase_elapsed: float = 0.0
-
-## Number of failed assertions recorded.
 var _failures: int = 0
-
-## Number of passed assertions recorded.
 var _passes: int = 0
-
-## Number of streamed tokens received from Ollama during chat test.
 var _stream_token_count: int = 0
-
-## Accumulated response text during Ollama chat test.
 var _stream_response_text: String = ""
-
-## Saved user provider to restore after test finishes.
 var _saved_provider: String = "ollama"
-
-## Saved user Ollama model to restore after test finishes.
 var _saved_ollama_model: String = "qwen2.5:7b"
 
-## Reference to Events autoload node.
+## Autoload references and async probe handles.
 var _events: Node = null
-
-## Reference to DataStore autoload node.
 var _data_store: Node = null
-
-## Reference to DataStore.Tools inner GDScript class.
 var _tools_script: GDScript = null
-
-## Reference to AIBackend autoload node.
 var _ai_backend: Node = null
-
-## One-shot HTTPRequest to verify Ollama `/api/ps` after `keep_alive: 0` eviction.
 var _ps_http: HTTPRequest = null
+var _main_thread_id: int = 0
+var _hw_probe_tab: Control = null
 
 
 ## Initializes autoload references; tests start on first `_process` after autoload `_ready()`.
@@ -90,7 +73,8 @@ func _process(delta: float) -> bool:
 			_saved_provider = str(_data_store.get(&"provider"))
 			_saved_ollama_model = str(_data_store.get(&"ollama_model"))
 			_run_sync_tests()
-			_start_ollama_tags_test()
+			_phase = Phase.DRAW_PROBE
+			V2ChecksCls.start_timeline_draw_probe(root, _check, _start_hardware_probe_test)
 		else:
 			_finish_and_quit()
 		return false
@@ -109,6 +93,8 @@ func _process(delta: float) -> bool:
 
 ## Disconnects signal handlers when SceneTree finalizes.
 func _finalize() -> void:
+	V2ChecksCls.cleanup_hardware_probe_tab(_ai_backend, _hw_probe_tab, _on_hardware_probe_ready)
+	_hw_probe_tab = null
 	if _events == null:
 		return
 	if _events.is_connected(&"ollama_status_changed", _on_ollama_status_changed):
@@ -126,6 +112,7 @@ func _finalize() -> void:
 ## Runs synchronous checks covering FFmpeg, DataStore JSONs, tools, and exports.
 func _run_sync_tests() -> void:
 	print("=== KGB Agent Smoke Test ===")
+	V2ChecksCls.test_ai_settings_hidden_startup(root, _ai_backend, _check)
 	_test_ffmpeg_extension()
 	_test_data_store_integrity()
 	_test_beat_roller()
@@ -134,12 +121,16 @@ func _run_sync_tests() -> void:
 	_test_propp_lab_scene()
 	_test_ai_prompt_builder()
 	_test_video_clip_player_defaults()
+	V2ChecksCls.run_visibility_and_timeline_checks(root, _check)
 	_test_pacing_stats()
 	_test_session_and_markdown_export()
 	_test_projects_crud_and_gdd_export()
 	_test_jsonl_export()
 	ThemeContrastCls.run_all(_check)
+	V2ChecksCls.check_theme_focus_styles(_check)
 	V2ChecksCls.run_all(root, _data_store, _ai_backend, _check)
+	V22BibleChecksCls.run_all(root, _ai_backend, _check)
+	V2ChecksCls.run_datastore_sanitization_checks(_data_store, _check, _remove_user_file)
 
 
 ## Verifies FFmpegVideoStream exists and decodes a generated MP4 beat clip cleanly.
@@ -531,7 +522,10 @@ func _test_localization() -> void:
 		"tab_projects", "no_active_project", "create_open_project_btn",
 		"roll_to_bank_btn", "export_one_page_gdd_btn", "subtab_gdd", "all_general",
 		"propp_ex_search_ph", "propp_cat_all", "propp_cat_appendix",
-		"propp_cat_folk", "propp_cat_modern", "propp_genre_note_prefix", "propp_no_matches"
+		"propp_cat_folk", "propp_cat_modern", "propp_genre_note_prefix", "propp_no_matches",
+		"card_synopsis_lbl", "synopsis_ph", "color_filter_all", "color_tag_red",
+		"matrix_search_ph", "bulk_send_bank_btn", "bulk_color_btn",
+		"shrink_guard_title", "shrink_guard_confirm_btn", "cancel_btn"
 	]:
 		var en_v: String = str(loc_script.call(&"t", new_key, "en"))
 		var ru_v: String = str(loc_script.call(&"t", new_key, "ru"))
@@ -568,7 +562,10 @@ func _test_ai_prompt_builder() -> void:
 	var sys_txt: String = str(res.get("system", ""))
 	var usr_txt: String = str(res.get("user", ""))
 	var preview: String = str(res.get("combined_preview", ""))
-	_check(sys_txt.contains("ARISTOTLE"), "assemble_full_prompt activates Aristotle framework")
+	_check(
+		sys_txt.contains("ARISTOTLE") and sys_txt.contains("peripeteia"),
+		"assemble_full_prompt activates Aristotle framework and subtype details"
+	)
 	_check(
 		sys_txt.contains("STRICT USER LORE") and usr_txt.contains("Engineer Volkov"),
 		"assemble_full_prompt preserves user lore under strict_user_lore"
@@ -608,8 +605,9 @@ func _test_ai_prompt_builder() -> void:
 		&"assemble_full_prompt", matrix_rows, lore, "act_structures", "four_act", empty_mods, "en"
 	)
 	var act_res: Dictionary = act_res_v if act_res_v is Dictionary else {}
+	var act_sys: String = str(act_res.get("system", ""))
 	_check(
-		str(act_res.get("system", "")).contains("3/4/5-ACT STRUCTURES"),
+		act_sys.contains("3, 4 & 5-ACT STORY STRUCTURES") and act_sys.contains("Kishotenketsu"),
 		"assemble_full_prompt supports act_structures"
 	)
 
@@ -811,6 +809,31 @@ func _test_jsonl_export() -> void:
 				break
 		_check(parsed_ok, "Every JSONL line parses as a valid JSON object (%d lines)" % lines.size())
 		_remove_user_file(out_path)
+
+
+## Starts async hardware probe verification triggered by AISettingsTab becoming visible.
+func _start_hardware_probe_test() -> void:
+	_phase = Phase.HARDWARE_PROBE
+	_phase_elapsed = 0.0
+	_main_thread_id = OS.get_thread_caller_id()
+	_hw_probe_tab = V2ChecksCls.start_hardware_probe_tab(
+		root, _ai_backend, _on_hardware_probe_ready
+	)
+	if _hw_probe_tab == null and not (_ai_backend.get(&"ollama") is Node):
+		_fail("AIBackend.ollama missing for async hardware probe test")
+		_start_ollama_tags_test()
+
+
+## Verifies async hardware probe delivers snapshot on main thread and populates caches.
+func _on_hardware_probe_ready(snapshot: Dictionary) -> void:
+	if _phase != Phase.HARDWARE_PROBE:
+		return
+	V2ChecksCls.cleanup_hardware_probe_tab(_ai_backend, null, _on_hardware_probe_ready)
+	V2ChecksCls.verify_hardware_probe_ready(
+		root, _ai_backend, _hw_probe_tab, snapshot, _main_thread_id, _check
+	)
+	_hw_probe_tab = null
+	_start_ollama_tags_test()
 
 
 ## Starts live Ollama `/api/tags` probe.
