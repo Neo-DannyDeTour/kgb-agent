@@ -19,7 +19,13 @@ const PORT: int = 443
 const API_VERSION: String = "2023-06-01"
 
 ## Default max output tokens per Messages API request.
-const MAX_TOKENS: int = 4096
+const MAX_TOKENS: int = 8192
+
+## Minimum allowed max_tokens value.
+const MIN_MAX_TOKENS: int = 256
+
+## Maximum allowed max_tokens value.
+const MAX_MAX_TOKENS: int = 65536
 
 ## Preset Claude models exposed in AI Settings.
 const PRESET_MODELS: Array[String] = [
@@ -27,6 +33,10 @@ const PRESET_MODELS: Array[String] = [
 	"claude-opus-4-6",
 	"claude-haiku-4-5"
 ]
+
+## Shared incremental UTF-8 line buffer preload.
+const Utf8LineBufferCls = preload("res://scripts/ai/utf8_line_buffer.gd")
+const HttpStreamHelperCls = preload("res://scripts/ai/http_stream_helper.gd")
 
 ## Header content type string.
 const HEADER_JSON: String = "Content-Type: application/json"
@@ -49,11 +59,11 @@ var _active_api_key: String = ""
 ## Active model ID for current streaming request.
 var _active_model: String = "claude-sonnet-4-6"
 
-## Buffer for incoming SSE text chunks.
-var _sse_buffer: String = ""
+## Incremental UTF-8 line buffer for incoming SSE chunks.
+var _sse_buffer: Utf8LineBufferCls = Utf8LineBufferCls.new()
 
-## Buffer for non-200 error response bytes during SSE.
-var _error_body_buffer: String = ""
+## Raw byte buffer for non-200 error responses during SSE.
+var _error_body_bytes: PackedByteArray = PackedByteArray()
 
 ## Accumulated response text for current generation turn.
 var _accumulated_response: String = ""
@@ -70,11 +80,15 @@ var _is_streaming: bool = false
 ## Flag set when SSE reports `message_stop`.
 var _saw_stop: bool = false
 
+## Timestamp in microseconds when the active streaming request started.
+var _stream_start_usec: int = 0
+
 
 ## Initializes HTTPRequest child node and disables idle processing.
 func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
+	_test_http.max_redirects = 0
 	add_child(_test_http)
 	_test_http.request_completed.connect(_on_test_completed)
 
@@ -85,18 +99,18 @@ func _process(_delta: float) -> void:
 		set_process(false)
 		return
 
-	var deadline_usec: int = HttpStreamHelper.create_deadline_usec()
+	var deadline_usec: int = HttpStreamHelperCls.create_deadline_usec()
 	var status: HTTPClient.Status = HTTPClient.STATUS_DISCONNECTED
 	if _stream_phase == StreamPhase.CONNECTING:
-		status = HttpStreamHelper.advance_connecting(_http_client, deadline_usec)
+		status = HttpStreamHelperCls.advance_connecting(_http_client, deadline_usec)
 		if not _poll_connecting(status):
 			return
-		status = HttpStreamHelper.poll_once(_http_client)
+		status = HttpStreamHelperCls.poll_once(_http_client)
 	else:
-		status = HttpStreamHelper.poll_once(_http_client)
+		status = HttpStreamHelperCls.poll_once(_http_client)
 
 	if status == HTTPClient.STATUS_BODY:
-		HttpStreamHelper.drain_body_chunks(_http_client, _process_sse_chunk, deadline_usec)
+		HttpStreamHelperCls.drain_body_chunks(_http_client, _process_sse_chunk, deadline_usec)
 		_flush_frame_updates()
 		if not _is_streaming:
 			return
@@ -110,7 +124,7 @@ func _process(_delta: float) -> void:
 		HTTPClient.STATUS_DISCONNECTED:
 			_handle_stream_closed("Claude connection closed unexpectedly")
 		HTTPClient.STATUS_CONNECTION_ERROR, HTTPClient.STATUS_TLS_HANDSHAKE_ERROR:
-			_finish_stream(true, "Claude HTTP connection error")
+			_finish_stream(true, Loc.t("err_claude_connect"))
 
 
 ## Returns true if a Claude request is currently in flight.
@@ -124,12 +138,13 @@ func start_chat_stream(
 	model_name: String,
 	system_prompt: String,
 	user_prompt: String,
-	temperature: float = 0.7
+	temperature: float = 0.7,
+	max_tokens: int = MAX_TOKENS
 ) -> void:
 	var clean_key: String = api_key.strip_edges()
 	var clean_model: String = model_name.strip_edges()
 	if clean_key.is_empty():
-		Events.generation_error.emit("Anthropic Claude API key is empty. Set it in AI Settings.")
+		Events.generation_error.emit(Loc.t("err_claude_key_missing"))
 		return
 	if clean_model.is_empty():
 		clean_model = PRESET_MODELS[0]
@@ -139,16 +154,18 @@ func start_chat_stream(
 
 	_active_api_key = clean_key
 	_active_model = clean_model
-	_sse_buffer = ""
-	_error_body_buffer = ""
+	_stream_start_usec = Time.get_ticks_usec()
+	_sse_buffer.clear()
+	_error_body_bytes.clear()
 	_accumulated_response = ""
 	_frame_token_buffer = ""
 	_pending_output_tokens = 0
 	_saw_stop = false
 
+	var resolved_max_tokens: int = clampi(max_tokens, MIN_MAX_TOKENS, MAX_MAX_TOKENS)
 	var payload: Dictionary = {
 		"model": clean_model,
-		"max_tokens": MAX_TOKENS,
+		"max_tokens": resolved_max_tokens,
 		"stream": true,
 		"temperature": temperature,
 		"messages": [
@@ -161,7 +178,7 @@ func start_chat_stream(
 	_pending_body = JSON.stringify(payload)
 	var conn_err: Error = _http_client.connect_to_host(HOST, PORT, TLSOptions.client())
 	if conn_err != OK:
-		_finish_stream(true, "Failed to initialize TLS connection to Anthropic")
+		_finish_stream(true, Loc.t("err_claude_connect"))
 		return
 
 	_stream_phase = StreamPhase.CONNECTING
@@ -184,7 +201,7 @@ func stop_stream() -> void:
 func test_connection(api_key: String, _model_name: String = "") -> void:
 	var clean_key: String = api_key.strip_edges()
 	if clean_key.is_empty():
-		Events.provider_test_completed.emit("claude", false, "API key is empty")
+		Events.provider_test_completed.emit("claude", false, Loc.t("err_api_key_empty"))
 		return
 
 	if _test_http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
@@ -224,26 +241,27 @@ func _poll_connecting(status: HTTPClient.Status) -> bool:
 			_stream_phase = StreamPhase.STREAMING
 			return true
 		HTTPClient.STATUS_TLS_HANDSHAKE_ERROR, HTTPClient.STATUS_CONNECTION_ERROR:
-			_finish_stream(true, "Claude TLS connection error")
+			_finish_stream(true, Loc.t("err_claude_connect"))
 		_:
-			_finish_stream(true, "Could not connect to Anthropic Claude")
+			_finish_stream(true, Loc.t("err_claude_connect"))
 	return false
 
 
 ## Parses a single SSE body chunk. Returns false if streaming ended mid-chunk.
 func _process_sse_chunk(chunk: PackedByteArray) -> bool:
 	var response_code: int = _http_client.get_response_code()
-	var text_chunk: String = chunk.get_string_from_utf8().replace("\r\n", "\n")
 	if response_code >= 400:
-		_error_body_buffer += text_chunk
+		_error_body_bytes.append_array(chunk)
 		return true
 
-	_sse_buffer += text_chunk
-	while _sse_buffer.contains("\n"):
-		var nl_pos: int = _sse_buffer.find("\n")
-		var line: String = _sse_buffer.substr(0, nl_pos).strip_edges()
-		_sse_buffer = _sse_buffer.substr(nl_pos + 1)
+	_process_sse_lines(_sse_buffer.push_chunk(chunk))
+	return _is_streaming
 
+
+## Parses complete SSE lines and dispatches Anthropic event payloads.
+func _process_sse_lines(lines: PackedStringArray) -> bool:
+	for raw_line: String in lines:
+		var line: String = raw_line.strip_edges()
 		if not line.begins_with("data:"):
 			continue
 		var json_part: String = line.substr(5).strip_edges()
@@ -256,6 +274,19 @@ func _process_sse_chunk(chunk: PackedByteArray) -> bool:
 			if not _handle_sse_event(resp_dict):
 				return false
 	return _is_streaming
+
+
+## Computes streaming throughput in tokens/sec with a 1 ms floor to prevent division by zero.
+static func compute_tokens_per_sec(
+	total_tokens: int,
+	start_usec: int,
+	now_usec: int = -1
+) -> float:
+	if total_tokens <= 0 or start_usec <= 0:
+		return 0.0
+	var end_usec: int = Time.get_ticks_usec() if now_usec < 0 else now_usec
+	var elapsed_sec: float = maxf(float(end_usec - start_usec) / 1000000.0, 0.001)
+	return float(total_tokens) / elapsed_sec
 
 
 ## Processes a single parsed Anthropic SSE event dictionary. Returns false if stream failed.
@@ -297,15 +328,20 @@ func _flush_frame_updates() -> void:
 	if _is_streaming and _pending_output_tokens > 0:
 		var out_tokens: int = _pending_output_tokens
 		_pending_output_tokens = 0
-		Events.stream_metrics_updated.emit(0.0, out_tokens)
+		var tok_per_sec: float = compute_tokens_per_sec(out_tokens, _stream_start_usec)
+		Events.stream_metrics_updated.emit(tok_per_sec, out_tokens)
 
 
 ## Finalizes stream when connection returns to connected or disconnected state.
 func _handle_stream_closed(empty_msg: String) -> void:
-	if not _error_body_buffer.is_empty():
+	if not _error_body_bytes.is_empty():
 		var code: int = _http_client.get_response_code()
-		_finish_stream(true, _extract_api_error(_error_body_buffer, code))
-	elif _accumulated_response.length() > 0 or _saw_stop:
+		_finish_stream(true, _extract_api_error(_error_body_bytes.get_string_from_utf8(), code))
+		return
+	_process_sse_lines(_sse_buffer.flush())
+	if not _is_streaming:
+		return
+	if _accumulated_response.length() > 0 or _saw_stop:
 		_finish_stream(false, "")
 	else:
 		_finish_stream(true, empty_msg)
@@ -320,6 +356,9 @@ func _finish_stream(has_error: bool, error_msg: String) -> void:
 	_frame_token_buffer = ""
 	_pending_output_tokens = 0
 	_saw_stop = false
+	_stream_start_usec = 0
+	_sse_buffer.clear()
+	_error_body_bytes.clear()
 	set_process(false)
 	_http_client.close()
 
