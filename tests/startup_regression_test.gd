@@ -200,15 +200,20 @@ func _test_cross_tab_routing_before_mount() -> void:
 	root.add_child(m1)
 	var tc1: TabContainer = m1.get_node("RootVBox/ContentMargin/TabContainer") as TabContainer
 	var formula_beats: Array[int] = [1, 2]
-	_events.emit_signal(&"send_formula_to_studio", formula_beats, "propp", "Propp Note X")
+	var propp_payload: Dictionary = {"formula_string": "A B C", "tokens": ["A", "B", "C"]}
+	_events.emit_signal(
+		&"send_formula_to_studio", formula_beats, "propp", "Propp Note X", propp_payload
+	)
 	var s1: Control = tc1.get_tab_control(1)
 	var bank1_v: Variant = s1.call(&"_get_active_bank")
 	var bank1: Array = bank1_v if bank1_v is Array else []
-	var mission1: TextEdit = s1.get(&"_story_mission_edit") as TextEdit
+	var ch1_v: Variant = s1.call(&"_get_active_chapter")
+	var ch1: Dictionary = ch1_v if ch1_v is Dictionary else {}
+	var ch_propp: Dictionary = ch1.get("propp", {}) if ch1.get("propp") is Dictionary else {}
 	_check(
 		bool(m1.call(&"is_tab_mounted", 1)) and tc1.current_tab == 1 and bank1.size() == 2
-		and mission1.text.contains("Propp Note X"),
-		"send_formula_to_studio mounts Beat Studio and applies 2 beats + note once"
+		and str(ch_propp.get("formula_string", "")) == "A B C",
+		"send_formula_to_studio mounts Beat Studio and applies 2 beats + propp payload once"
 	)
 	root.remove_child(m1)
 	m1.queue_free()
@@ -328,25 +333,25 @@ func _test_beats_library_deferred_sub_views() -> void:
 	tab.queue_free()
 
 
-## Verifies ProppLabTab populates only sub-view 0 at _ready() and defers Examples & Builder.
+## Verifies ProppLabTab populates only sub-view 0 at _ready() and defers Examples & Guide.
 func _test_propp_lab_deferred_sub_views() -> void:
 	var packed: PackedScene = ResourceLoader.load(
 		"res://scenes/tabs/propp_lab_tab.tscn"
 	) as PackedScene
 	var tab: Control = packed.instantiate() as Control
 	root.add_child(tab)
-	var funcs_vbox: VBoxContainer = tab.get(&"_funcs_vbox") as VBoxContainer
+	var palette_panel: Control = tab.get(&"_palette_panel") as Control
 	var all_ex: Array = tab.get(&"_all_examples") as Array
-	var palette: GridContainer = tab.get(&"_symbol_palette_grid") as GridContainer
+	var guide_rich: RichTextLabel = tab.get(&"_guide_rich") as RichTextLabel
 	_check(
-		funcs_vbox.get_child_count() > 0 and all_ex.is_empty() and palette.get_child_count() == 0,
-		"ProppLabTab._ready() populates Notation (0) and defers Worked Examples (1) & Builder (2)"
+		palette_panel != null and all_ex.is_empty() and guide_rich.text.is_empty(),
+		"ProppLabTab._ready() populates Palette (0) and defers Worked Examples (1) & Guide (2)"
 	)
 	tab.call(&"_switch_sub_view", 1)
 	var ex_after: Array = tab.get(&"_all_examples") as Array
 	_check(ex_after.size() >= 45, "ProppLabTab populates worked examples on sub-view 1")
 	tab.call(&"_switch_sub_view", 2)
-	_check(palette.get_child_count() > 0, "ProppLabTab builds symbol palette on sub-view 2")
+	_check(not guide_rich.text.is_empty(), "ProppLabTab populates guide content on sub-view 2")
 	root.remove_child(tab)
 	tab.queue_free()
 

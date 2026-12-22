@@ -1,0 +1,401 @@
+## Headless regression and benchmark suite for RefBoardTab async media I/O and LRU texture cache.
+extends SceneTree
+
+const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
+
+const TEST_PID: String = "__test_ref_board_async_tmp"
+const TEST_TMP_DIR: String = "user://__test_ref_board_async_files"
+
+var _passes: int = 0
+var _failures: int = 0
+var _started: bool = false
+var _card_script: GDScript = null
+
+
+func _process(_delta: float) -> bool:
+	if _started:
+		return true
+	_started = true
+	_run_all_tests()
+	_cleanup_temp_files()
+	print("=== RefBoard Async Suite: %d passed, %d failed ===" % [_passes, _failures])
+	quit(0 if _failures == 0 else 1)
+	return true
+
+
+func _check(cond: bool, msg: String) -> void:
+	if cond:
+		_passes += 1
+		print("[PASS] %s" % msg)
+	else:
+		_failures += 1
+		printerr("[FAIL] %s" % msg)
+
+
+func _run_all_tests() -> void:
+	var ds: Node = root.get_node_or_null("DataStore")
+	_check(ds != null, "DataStore autoload present")
+	if ds == null:
+		return
+	var card_res: Resource = ResourceLoader.load("res://scripts/ui/ref_image_card.gd")
+	_card_script = card_res as GDScript
+	_check(_card_script != null, "Loaded ref_image_card.gd script")
+	if _card_script == null:
+		return
+
+	var saved_active_pid: String = str(ds.get(&"active_project_id"))
+	_test_lru_eviction_and_cap()
+	var abs_tmp: String = ProjectSettings.globalize_path(TEST_TMP_DIR)
+	DirAccess.make_dir_recursive_absolute(abs_tmp)
+	var png_paths: Array[String] = _generate_synthetic_pngs(abs_tmp, 160)
+	_check(png_paths.size() == 160, "Generated 160 synthetic 2048x2048 PNG files")
+
+	var proj: Dictionary = _build_test_project(png_paths.slice(0, 150), png_paths.slice(150, 160))
+	ds.call(&"save_project", TEST_PID, proj, "", "")
+	ds.set(&"active_project_id", "")
+
+	var packed: Resource = ResourceLoader.load("res://scenes/tabs/ref_board_tab.tscn")
+	_check(packed is PackedScene, "Loaded ref_board_tab.tscn")
+	if not (packed is PackedScene):
+		ds.set(&"active_project_id", saved_active_pid)
+		return
+	var ps: PackedScene = packed
+	var tab: Control = ps.instantiate() as Control
+	_check(tab != null and tab.get_script() != null, "Instantiated RefBoardTab with script")
+	if tab == null:
+		ds.set(&"active_project_id", saved_active_pid)
+		return
+	root.add_child(tab)
+	ds.set(&"active_project_id", TEST_PID)
+	tab.set(&"_project", proj)
+
+	_test_benchmark_150_images(tab)
+	_test_incremental_append_and_mega_frame(tab, png_paths.slice(0, 50), png_paths.slice(150, 160))
+	_test_async_100mb_media_copy(tab, abs_tmp)
+	_test_rapid_switching_mid_load(tab)
+
+	root.remove_child(tab)
+	tab.free()
+	_card_script.call(&"clear_tex_cache")
+	ds.set(&"active_project_id", saved_active_pid)
+
+
+func _test_lru_eviction_and_cap() -> void:
+	_card_script.call(&"clear_tex_cache")
+	var consts: Dictionary = _card_script.get_script_constant_map()
+	_check(int(consts.get("MAX_CACHE_ENTRIES", 0)) == 256, "MAX_CACHE_ENTRIES == 256")
+	var tiny_img: Image = Image.create(4, 4, false, Image.FORMAT_RGBA8)
+	tiny_img.fill(Color(0.2, 0.4, 0.8, 1.0))
+	var dummy_tex: ImageTexture = ImageTexture.create_from_image(tiny_img)
+	for i: int in range(256):
+		_card_script.call(&"store_cached_texture", "/fake/img_%03d.png" % i, dummy_tex, 1.0, i)
+	var keys_before_v: Variant = _card_script.call(&"get_tex_cache_keys")
+	var keys_before: Array = keys_before_v if keys_before_v is Array else []
+	_check(keys_before.size() == 256, "LRU cache retains 256 entries without eviction")
+	_check(str(keys_before[0]) == "/fake/img_000.png", "Oldest key initially at index 0")
+
+	var hit_v: Variant = _card_script.call(&"touch_cached_entry", "/fake/img_000.png")
+	var hit: Dictionary = hit_v if hit_v is Dictionary else {}
+	_check(not hit.is_empty(), "touch_cached_entry returns hit for img_000")
+	var keys_touched_v: Variant = _card_script.call(&"get_tex_cache_keys")
+	var keys_touched: Array = keys_touched_v if keys_touched_v is Array else []
+	_check(str(keys_touched[255]) == "/fake/img_000.png", "LRU hit promotes img_000 to MRU tail")
+	_check(str(keys_touched[0]) == "/fake/img_001.png", "img_001 becomes next LRU eviction target")
+
+	_card_script.call(&"store_cached_texture", "/fake/img_256.png", dummy_tex, 1.0, 256)
+	var keys_after_v: Variant = _card_script.call(&"get_tex_cache_keys")
+	var keys_after: Array = keys_after_v if keys_after_v is Array else []
+	_check(keys_after.size() == 256, "LRU cache stays capped at 256 after 257th insert")
+	_check(
+		not keys_after.has("/fake/img_001.png") and keys_after.has("/fake/img_000.png"),
+		"LRU evicted untouched img_001 while preserving recently touched img_000"
+	)
+	_card_script.call(&"clear_tex_cache")
+
+
+func _test_benchmark_150_images(tab: Control) -> void:
+	_card_script.call(&"clear_tex_cache")
+	var t0: int = Time.get_ticks_usec()
+	tab.call(&"_rebuild_canvas", true)
+	var rebuild_ms: float = float(Time.get_ticks_usec() - t0) / 1000.0
+	_check(
+		rebuild_ms < 25.0,
+		"150x 2048x2048 _rebuild_canvas() returned in %.2f ms (< 25 ms)" % rebuild_ms
+	)
+	_check(tab.is_processing(), "_process() enabled while async decode queue is active")
+
+	var max_frame_ms: float = _pump_until_idle(tab, 90000)
+	_check(
+		max_frame_ms < 16.7,
+		"Max per-frame upload drain during 150-image stream: %.2f ms (< 16.7 ms)" % max_frame_ms
+	)
+	_check(not tab.is_processing(), "_process() auto-disabled when queue and tasks complete")
+
+	var cards: Array[Control] = _collect_cards(tab)
+	var textured: int = 0
+	for c: Control in cards:
+		if not bool(c.call(&"needs_async_load")):
+			textured += 1
+	_check(
+		cards.size() == 150 and textured == 150,
+		"All 150 cards completed async decode (got %d/%d)" % [textured, cards.size()]
+	)
+	var cached_keys_v: Variant = _card_script.call(&"get_tex_cache_keys")
+	var cached_keys: Array = cached_keys_v if cached_keys_v is Array else []
+	_check(
+		cached_keys.size() == 150,
+		"All 150 decoded textures cached in 256-entry LRU cache (got %d)" % cached_keys.size()
+	)
+	tab.call(&"_rebuild_canvas", false)
+	var cache_misses_after_switch: int = 0
+	for c: Control in _collect_cards(tab):
+		if bool(c.call(&"needs_async_load")):
+			cache_misses_after_switch += 1
+	_check(
+		cache_misses_after_switch == 0,
+		"Zero cache-eviction re-decodes on rebuild with 150 cached images"
+	)
+	_pump_until_idle(tab, 15000)
+
+
+func _test_incremental_append_and_mega_frame(
+	tab: Control, base_50: Array[String], extra_10: Array[String]
+) -> void:
+	var proj_v: Variant = tab.get(&"_project")
+	var proj: Dictionary = proj_v if proj_v is Dictionary else {}
+	var chs_v: Variant = proj.get("chapters")
+	var chs: Array = chs_v if chs_v is Array else []
+	var ch0: Dictionary = chs[0]
+	var ch0_id: String = str(ch0.get("id", ""))
+	var rb: Dictionary = ch0["ref_board"]
+	var imgs: Array = []
+	for i: int in range(base_50.size()):
+		imgs.append({
+			"id": "base_%d" % i, "path": base_50[i], "label": "base_%d.png" % i,
+			"x": float((i % 10) * 320), "y": float((i / 10) * 240), "w": 300.0, "h": 200.0
+		})
+	rb["images"] = imgs
+	tab.call(&"_rebuild_canvas", false)
+	_pump_until_idle(tab, 15000)
+
+	var before_cards: Array[Control] = _collect_cards(tab)
+	var before_ids: Dictionary = {}
+	for c: Control in before_cards:
+		before_ids[c.get_instance_id()] = true
+	_check(before_ids.size() == 50, "Baseline chapter has 50 card instances")
+
+	var t0: int = Time.get_ticks_usec()
+	tab.call(&"_add_images_to_chapter", ch0_id, extra_10, Vector2(0.0, 1400.0))
+	var append_ms: float = float(Time.get_ticks_usec() - t0) / 1000.0
+	_check(
+		append_ms < 10.0,
+		"Incremental import of 10 images dispatched in %.2f ms (< 10 ms)" % append_ms
+	)
+
+	var after_cards: Array[Control] = _collect_cards(tab)
+	var preserved: int = 0
+	for c: Control in after_cards:
+		if before_ids.has(c.get_instance_id()):
+			preserved += 1
+	_check(
+		after_cards.size() == 60 and preserved == 50,
+		"All 50 existing RefImageCard instances preserved (total=%d, preserved=%d)" % [
+			after_cards.size(), preserved
+		]
+	)
+	_pump_until_idle(tab, 15000)
+
+	tab.call(&"_on_all_chapters_toggled", true)
+	_pump_until_idle(tab, 15000)
+	var frames_v: Variant = tab.get(&"_mega_frames")
+	var frames: Dictionary = frames_v if frames_v is Dictionary else {}
+	var frame: PanelContainer = frames.get(ch0_id) as PanelContainer
+	var h_before: float = frame.size.y if frame != null else 0.0
+	var deep_paths: Array[String] = [extra_10[0]]
+	tab.call(&"_add_images_to_chapter", ch0_id, deep_paths, Vector2(40.0, h_before + 400.0))
+	var h_after: float = frame.size.y if frame != null else 0.0
+	_check(
+		h_after > h_before,
+		"Mega-Board chapter frame height expanded on append (%.1f -> %.1f)" % [h_before, h_after]
+	)
+	_pump_until_idle(tab, 15000)
+	tab.call(&"_on_all_chapters_toggled", false)
+	_pump_until_idle(tab, 15000)
+
+
+func _test_async_100mb_media_copy(tab: Control, abs_tmp: String) -> void:
+	var big_path: String = abs_tmp.path_join("big_media_100mb.mp4")
+	var f: FileAccess = FileAccess.open(big_path, FileAccess.WRITE)
+	_check(f != null, "Created 100 MB test media file handle")
+	if f == null:
+		return
+	var chunk: PackedByteArray = PackedByteArray()
+	chunk.resize(1024 * 1024)
+	chunk.fill(65)
+	for _i: int in range(100):
+		f.store_buffer(chunk)
+	f.close()
+
+	var proj_v: Variant = tab.get(&"_project")
+	var proj: Dictionary = proj_v if proj_v is Dictionary else {}
+	var chs: Array = proj["chapters"]
+	var ch0: Dictionary = chs[0]
+	var ch0_id: String = str(ch0.get("id", ""))
+	var copy_chk: CheckBox = tab.get(&"_copy_local_chk") as CheckBox
+	copy_chk.button_pressed = true
+	var media_paths: Array[String] = [big_path]
+	var t0: int = Time.get_ticks_usec()
+	tab.call(&"_add_media_to_chapter", ch0_id, media_paths)
+	var dispatch_ms: float = float(Time.get_ticks_usec() - t0) / 1000.0
+	_check(
+		dispatch_ms < 10.0,
+		"100 MB _add_media_to_chapter() with local copy returned in %.2f ms (< 10 ms)" % dispatch_ms
+	)
+	_pump_until_idle(tab, 20000)
+
+	var rb: Dictionary = ch0["ref_board"]
+	var refs: Array = rb["media_refs"]
+	var last_ref: Dictionary = refs[refs.size() - 1] if not refs.is_empty() else {}
+	var copied_path: String = str(last_ref.get("path", ""))
+	var abs_copied: String = ProjectSettings.globalize_path(copied_path)
+	_check(
+		copied_path.begins_with("user://projects_media/") and FileAccess.file_exists(abs_copied),
+		"100 MB media file copied on worker thread and media_refs path updated (%s)" % copied_path
+	)
+	copy_chk.button_pressed = false
+
+
+func _test_rapid_switching_mid_load(tab: Control) -> void:
+	_card_script.call(&"clear_tex_cache")
+	var proj_v: Variant = tab.get(&"_project")
+	var proj: Dictionary = proj_v if proj_v is Dictionary else {}
+	var chs: Array = proj["chapters"]
+	var ch0: Dictionary = chs[0]
+	var ch1: Dictionary = chs[1]
+	var ch0_id: String = str(ch0.get("id", ""))
+	var ch1_id: String = str(ch1.get("id", ""))
+
+	proj["active_chapter_id"] = ch0_id
+	tab.call(&"_rebuild_canvas", true)
+	tab.call(&"_on_all_chapters_toggled", true)
+	proj["active_chapter_id"] = ch1_id
+	tab.call(&"_on_all_chapters_toggled", false)
+	tab.call(&"_on_all_chapters_toggled", true)
+	proj["active_chapter_id"] = ch0_id
+	tab.call(&"_on_all_chapters_toggled", false)
+
+	_pump_until_idle(tab, 30000)
+	var cards: Array[Control] = _collect_cards(tab)
+	var wrong_chapter: int = 0
+	var unloaded: int = 0
+	for c: Control in cards:
+		if str(c.get(&"chapter_id")) != ch0_id:
+			wrong_chapter += 1
+		if bool(c.call(&"needs_async_load")):
+			unloaded += 1
+	var loader: Object = tab.get(&"_media_loader") as Object
+	var active_tasks: int = int(loader.call(&"get_active_task_count")) if loader != null else -1
+	_check(
+		wrong_chapter == 0 and unloaded == 0 and active_tasks == 0,
+		"Rapid chapter/Mega-Board switching mid-load: 0 wrong, 0 unloaded, 0 leaked tasks"
+	)
+
+
+func _pump_until_idle(tab: Control, timeout_ms: int) -> float:
+	var start_ms: int = Time.get_ticks_msec()
+	var max_frame_ms: float = 0.0
+	while tab.is_processing():
+		var f0: int = Time.get_ticks_usec()
+		tab.call(&"_process", 0.016)
+		var f_ms: float = float(Time.get_ticks_usec() - f0) / 1000.0
+		if f_ms > max_frame_ms:
+			max_frame_ms = f_ms
+		if Time.get_ticks_msec() - start_ms > timeout_ms:
+			_check(false, "Timed out waiting for RefBoardTab async queue to drain")
+			break
+		OS.delay_msec(4)
+	return max_frame_ms
+
+
+func _collect_cards(tab: Control) -> Array[Control]:
+	var out: Array[Control] = []
+	var canvas: Object = tab.get(&"_canvas") as Object
+	if canvas == null:
+		return out
+	var world: Control = canvas.call(&"get_world_node") as Control
+	if world == null:
+		return out
+	for child: Node in world.get_children():
+		if child.get_script() == _card_script and child is Control:
+			var card: Control = child
+			out.append(card)
+	return out
+
+
+func _generate_synthetic_pngs(abs_dir: String, count: int) -> Array[String]:
+	var out: Array[String] = []
+	var seed_path: String = abs_dir.path_join("img_000.png")
+	var img: Image = Image.create(2048, 2048, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.18, 0.34, 0.56, 1.0))
+	img.save_png(seed_path)
+	out.append(seed_path)
+	for i: int in range(1, count):
+		var dst: String = abs_dir.path_join("img_%03d.png" % i)
+		DirAccess.copy_absolute(seed_path, dst)
+		out.append(dst)
+	return out
+
+
+func _build_test_project(ch1_paths: Array[String], ch2_paths: Array[String]) -> Dictionary:
+	var proj: Dictionary = ProjectSchemaCls.create_game_project(
+		TEST_PID, "Async Bench", "Chapter 1", 3, 3, 4, ""
+	)
+	var ch2: Dictionary = ProjectSchemaCls.create_chapter(2, "Chapter 2", 3, 3, 4, "")
+	var chs: Array = proj["chapters"]
+	chs.append(ch2)
+	var ch1: Dictionary = chs[0]
+	var rb1: Dictionary = ch1["ref_board"]
+	var imgs1: Array = []
+	for i: int in range(ch1_paths.size()):
+		imgs1.append({
+			"id": "c1_%d" % i, "path": ch1_paths[i], "label": "img_%03d.png" % i,
+			"x": float((i % 15) * 320), "y": float((i / 15) * 240), "w": 300.0, "h": 200.0
+		})
+	rb1["images"] = imgs1
+	var rb2: Dictionary = ch2["ref_board"]
+	var imgs2: Array = []
+	for i: int in range(ch2_paths.size()):
+		imgs2.append({
+			"id": "c2_%d" % i, "path": ch2_paths[i], "label": "ch2_%03d.png" % i,
+			"x": float(i * 320), "y": 0.0, "w": 300.0, "h": 200.0
+		})
+	rb2["images"] = imgs2
+	return proj
+
+
+func _cleanup_temp_files() -> void:
+	_rm_dir_recursive(ProjectSettings.globalize_path(TEST_TMP_DIR))
+	_rm_dir_recursive(ProjectSettings.globalize_path("user://projects_media/%s" % TEST_PID))
+	var proj_file: String = ProjectSettings.globalize_path("user://projects/%s.json" % TEST_PID)
+	if FileAccess.file_exists(proj_file):
+		DirAccess.remove_absolute(proj_file)
+
+
+func _rm_dir_recursive(abs_dir: String) -> void:
+	if not DirAccess.dir_exists_absolute(abs_dir):
+		return
+	var d: DirAccess = DirAccess.open(abs_dir)
+	if d == null:
+		return
+	d.list_dir_begin()
+	var fname: String = d.get_next()
+	while not fname.is_empty():
+		if fname != "." and fname != "..":
+			var full: String = abs_dir.path_join(fname)
+			if d.current_is_dir():
+				_rm_dir_recursive(full)
+			else:
+				DirAccess.remove_absolute(full)
+		fname = d.get_next()
+	d.list_dir_end()
+	DirAccess.remove_absolute(abs_dir)
