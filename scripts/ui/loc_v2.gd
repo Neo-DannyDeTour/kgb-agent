@@ -1167,5 +1167,75 @@ const STRINGS_V2: Dictionary = {
 		"en": "Delete group box only (keep cards)",
 		"ru": "Удалить только рамку (карточки останутся)"
 	},
-	"ref_group_color_tip": {"en": "Group color", "ru": "Цвет группы"}
+	"ref_group_color_tip": {"en": "Group color", "ru": "Цвет группы"},
+	"subtab_propp_palette": {
+		"en": "Symbol Palette & 31 Functions",
+		"ru": "Палитра символов и 31 функция"
+	},
+	"subtab_propp_tales": {
+		"en": "Worked Examples & Full Tales",
+		"ru": "Примеры и полные сказки"
+	},
+	"subtab_propp_guide": {
+		"en": "Guide & 7 Archetypes",
+		"ru": "Гид и 7 архетипов"
+	},
+	"propp_phase_legend_hdr": {
+		"en": "8 Propp Phases (click to filter):",
+		"ru": "8 фаз Проппа (клик для фильтра):"
+	},
+	"propp_add_to_formula_btn": {
+		"en": "+ ADD to Formula",
+		"ru": "+ Добавить в формулу"
+	},
+	"propp_add_base_btn_fmt": {
+		"en": "+ ADD Base %s",
+		"ru": "+ Добавить базовый %s"
+	},
+	"propp_inspector_hdr": {
+		"en": "Subtype Inspector (Preview Before ADD)",
+		"ru": "Инспектор подтипов (предпросмотр)"
+	},
+	"propp_inspector_prompt": {
+		"en": "Click any colored symbol or function card to inspect its subtypes. "
+		+ "Nothing is added until you click + ADD to Formula.",
+		"ru": "Нажмите любой символ или карточку функции, чтобы изучить подтипы. "
+		+ "В формулу ничего не добавляется до нажатия «+ Добавить в формулу»."
+	},
+	"propp_inspector_role_lbl": {
+		"en": "Narrative Role:",
+		"ru": "Роль в сюжете:"
+	},
+	"propp_inspector_beats_lbl": {
+		"en": "Mapped KGB Beats:",
+		"ru": "Связанные биты КГБ:"
+	},
+	"propp_inspector_preview_tag": {
+		"en": "PREVIEW ONLY — press + ADD to Formula to append",
+		"ru": "ТОЛЬКО ПРОСМОТР — нажмите «+ Добавить в формулу»"
+	},
+	"propp_utility_phase": {
+		"en": "Utility",
+		"ru": "Служебные"
+	},
+	"propp_view_segmented_btn": {
+		"en": "Segmented Analysis",
+		"ru": "Посегментный разбор"
+	},
+	"propp_view_full_tale_btn": {
+		"en": "Full Tale Text",
+		"ru": "Полный текст сказки"
+	},
+	"propp_full_tale_missing": {
+		"en": "Full public-domain tale text is not available for this modern example.",
+		"ru": "Полный текст сказки (общественное достояние) недоступен для этого примера."
+	},
+	"propp_full_tale_source_fmt": {
+		"en": "Source (Public Domain): %s",
+		"ru": "Источник (общественное достояние): %s"
+	},
+	"propp_decoded_label": {
+		"en": "Decoded Formula Breakdown:",
+		"ru": "Расшифровка формулы:"
+	}
 }
