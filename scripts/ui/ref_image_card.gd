@@ -11,6 +11,12 @@ signal card_deleted(chapter_id: String, card_id: String)
 ## Emitted when the user clicks or focuses this card.
 signal card_focused(card_id: String)
 
+## Emitted on left-mouse press with Shift/Ctrl modifier state for multi-selection.
+signal card_clicked(card_id: String, shift_held: bool, ctrl_held: bool)
+
+## Emitted incrementally while dragging this card so selected siblings move together.
+signal card_drag_delta(card_id: String, world_delta: Vector2)
+
 ## Theme helper preload for crisp flat dark StyleBoxes.
 const ThemeBuilderCls = preload("res://scripts/ui/theme_builder.gd")
 
@@ -67,6 +73,7 @@ static var _tex_cache: Dictionary = {}
 
 ## Shared immutable StyleBoxes preventing redundant per-card allocations and theme churn.
 static var _style_card: StyleBoxFlat = null
+static var _style_card_selected: StyleBoxFlat = null
 static var _style_pill: StyleBoxFlat = null
 static var _style_open: StyleBoxFlat = null
 static var _style_del_normal: StyleBoxFlat = null
@@ -84,6 +91,9 @@ var image_path: String = ""
 
 ## Callable returning the owning [RefCanvas] zoom float for drag math.
 var zoom_getter: Callable = Callable()
+
+## Selection state highlighting the card with a 2px [constant ThemeBuilder.ACCENT] border.
+var is_selected: bool = false: set = set_selected
 
 ## Short chapter tag text shown in All-Chapters Mega-Board mode.
 var _chapter_tag: String = ""
@@ -174,6 +184,13 @@ static func _ensure_shared_styles() -> void:
 	_style_card = ThemeBuilderCls.make_flat_box(
 		ThemeBuilderCls.BG_PANEL, ThemeBuilderCls.BORDER, 5, 4, 4
 	)
+	_style_card_selected = ThemeBuilderCls.make_flat_box(
+		ThemeBuilderCls.BG_PANEL, ThemeBuilderCls.ACCENT, 5, 4, 4
+	)
+	_style_card_selected.border_width_left = 2
+	_style_card_selected.border_width_top = 2
+	_style_card_selected.border_width_right = 2
+	_style_card_selected.border_width_bottom = 2
 	_style_pill = ThemeBuilderCls.make_flat_box(
 		Color(0.18, 0.28, 0.48, 0.9), ThemeBuilderCls.ACCENT, 3, 5, 1
 	)
@@ -279,7 +296,7 @@ func setup(
 	_has_explicit_size = (sz.x > 0.0 and sz.y > 0.0)
 	_ensure_shared_styles()
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	add_theme_stylebox_override(&"panel", _style_card)
+	_update_panel_style()
 	var default_size: Vector2 = _init_texture_from_cache_or_placeholder()
 	var target_size: Vector2 = sz if _has_explicit_size else default_size
 	if target_size.x <= 0.0 or target_size.y <= 0.0:
@@ -290,6 +307,14 @@ func setup(
 	custom_minimum_size = Vector2(MIN_WIDTH, MIN_HEIGHT)
 	if _ui_built:
 		_sync_built_ui_state()
+
+
+## Sets selection highlight state and updates the card border style.
+func set_selected(selected: bool) -> void:
+	if is_selected == selected:
+		return
+	is_selected = selected
+	_update_panel_style()
 
 
 ## Returns true if internal header/body child controls have been built.
@@ -628,19 +653,11 @@ func _arrow_direction(keycode: Key) -> Vector2:
 	return Vector2.ZERO
 
 
-## Updates panel border styling to highlight keyboard focus.
+## Updates panel border styling to highlight selection or keyboard focus.
 func _update_panel_style() -> void:
-	var focused: bool = has_focus()
-	var border_col: Color = ThemeBuilderCls.ACCENT if focused else ThemeBuilderCls.BORDER
-	var card_box: StyleBoxFlat = ThemeBuilderCls.make_flat_box(
-		ThemeBuilderCls.BG_PANEL, border_col, 5, 4, 4
-	)
-	if focused:
-		card_box.border_width_left = 2
-		card_box.border_width_top = 2
-		card_box.border_width_right = 2
-		card_box.border_width_bottom = 2
-	add_theme_stylebox_override(&"panel", card_box)
+	_ensure_shared_styles()
+	var highlighted: bool = is_selected or has_focus()
+	add_theme_stylebox_override(&"panel", _style_card_selected if highlighted else _style_card)
 
 
 ## Brings card to front and refreshes border when keyboard focus changes.
@@ -660,6 +677,7 @@ func _on_body_gui_input(event: InputEvent) -> void:
 		if mb.pressed:
 			if Input.is_key_pressed(KEY_SPACE):
 				return
+			card_clicked.emit(card_id, mb.shift_pressed, mb.ctrl_pressed or mb.meta_pressed)
 			grab_focus()
 			move_to_front()
 			card_focused.emit(card_id)
@@ -676,10 +694,14 @@ func _on_body_gui_input(event: InputEvent) -> void:
 			_finish_gesture()
 			accept_event()
 	elif event is InputEventMouseMotion and _is_dragging:
-		var delta_world: Vector2 = (get_global_mouse_position() - _drag_start_mouse) / _get_zoom()
-		if delta_world.length_squared() > 0.25:
+		var target_pos: Vector2 = (
+			_drag_start_pos + (get_global_mouse_position() - _drag_start_mouse) / _get_zoom()
+		)
+		var step_delta: Vector2 = target_pos - position
+		if step_delta.length_squared() > 0.0001:
 			_gesture_dirty = true
-		position = _drag_start_pos + delta_world
+			position = target_pos
+			card_drag_delta.emit(card_id, step_delta)
 		accept_event()
 
 
