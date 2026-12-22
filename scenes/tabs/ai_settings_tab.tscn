@@ -103,6 +103,29 @@ text = "Browse..."
 layout_mode = 2
 text = "Reset (~/Downloads)"
 
+[node name="DisplayScaleRow" type="HBoxContainer" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="UiScaleLabel" type="Label" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox/DisplayScaleRow"]
+layout_mode = 2
+text = "UI Scale:"
+
+[node name="UiScaleOption" type="OptionButton" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox/DisplayScaleRow"]
+custom_minimum_size = Vector2(100, 0)
+layout_mode = 2
+
+[node name="EditorFontLabel" type="Label" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox/DisplayScaleRow"]
+layout_mode = 2
+text = "Script Editor Font Size:"
+
+[node name="EditorFontSpin" type="SpinBox" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox/DisplayScaleRow"]
+layout_mode = 2
+min_value = 12.0
+max_value = 24.0
+value = 14.0
+suffix = "px"
+
 [node name="ExportDirDialog" type="FileDialog" parent="."]
 title = "Select Markdown Export Directory"
 initial_position = 2
@@ -248,7 +271,7 @@ text = "GOOGLE AI STUDIO (GEMINI)"
 
 [node name="ApiKeyLabel" type="Label" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox"]
 layout_mode = 2
-text = "API Key (stored locally in user://settings.cfg):"
+text = "API Key (encrypted in user://secrets.cfg, or set env var):"
 
 [node name="ApiKeyRow" type="HBoxContainer" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox"]
 layout_mode = 2
@@ -299,7 +322,7 @@ theme_override_constants/separation = 6
 [node name="CustomModelEdit" type="LineEdit" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox/CustomModelRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-placeholder_text = "e.g. gemini-4-neon"
+placeholder_text = "e.g. gemini-2.5-flash"
 
 [node name="ApplyCustomModelBtn" type="Button" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox/CustomModelRow"]
 layout_mode = 2
@@ -321,7 +344,7 @@ autowrap_mode = 3
 
 [node name="GeminiNoteLabel" type="Label" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox"]
 layout_mode = 2
-text = "Tip: Gemini 4 Carbon and Gemini 4 Neon handle long IF -> BUT -> THEREFORE causal story chains with strong instruction adherence."
+text = "Tip: Gemini 2.5 Pro and Gemini 2.5 Flash handle long IF -> BUT -> THEREFORE causal story chains with strong instruction adherence."
 autowrap_mode = 3
 
 [node name="Claude" type="PanelContainer" parent="MainScroll/MainVBox/SplitRow/CloudTabs"]

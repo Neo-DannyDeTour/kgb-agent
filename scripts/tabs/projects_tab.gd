@@ -4,55 +4,134 @@ extends MarginContainer
 
 ## Schema query helper preload for multi-chapter beat totals and active chapter metadata.
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
+const TextEditFocusHelperCls = preload("res://scripts/ui/text_edit_focus_helper.gd")
+
+## Selectable structure presets (`id`, `loc_key`, `acts`, `cols`, `rows`).
+const STRUCTURE_PRESETS: Array[Dictionary] = [
+	{"id": "short_slice", "loc_key": "preset_short_slice", "acts": 1, "cols": 3, "rows": 3},
+	{"id": "standard_3act", "loc_key": "preset_standard_3act", "acts": 3, "cols": 3, "rows": 4},
+	{"id": "extended_3act", "loc_key": "preset_extended_3act", "acts": 3, "cols": 4, "rows": 5},
+	{"id": "campaign_5act", "loc_key": "preset_campaign_5act", "acts": 5, "cols": 3, "rows": 4},
+	{"id": "custom", "loc_key": "preset_custom", "acts": 0, "cols": 0, "rows": 0}
+]
+
+## Default preset index (`standard_3act`).
+const DEFAULT_PRESET_IDX: int = 1
+
+## Preloaded [UIFeedback] helper for viewport-clamped popup dialogs.
+const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
+
+## Shared focus lifecycle helper preload for modals and project list rebuilds.
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
+
+const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
+
+## Unified game-engine narrative exporter preload.
+const NarrativeExporterCls = preload("res://scripts/data/exporters/narrative_exporter.gd")
+
+## Bundle export/import helper preload for `.kgb.zip` previews.
+const ProjectBundleCls = preload("res://scripts/data/project_bundle.gd")
+
+## Script importer helper preload for `.fountain` and `.md` previews.
+const ScriptImporterCls = preload("res://scripts/data/script_importer.gd")
+
+## Screenplay model helper preload for structured JSON and CSV export.
+const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 
 ## Project ID queued for deletion confirmation.
 var _pending_delete_id: String = ""
 
+## Guard preventing recursive preset <-> SpinBox sync loops.
+var _suppress_preset_sync: bool = false
+
+## Top dismissible quick-start strip controls.
+@onready var _quick_start_panel: PanelContainer = $RootVBox/QuickStartPanel
+@onready var _quick_start_title: Label = (
+	$RootVBox/QuickStartPanel/QuickStartHBox/QuickStartTextVBox/QuickStartTitle
+)
+@onready var _quick_start_body: Label = (
+	$RootVBox/QuickStartPanel/QuickStartHBox/QuickStartTextVBox/QuickStartBody
+)
+@onready var _open_starter_btn: Button = $RootVBox/QuickStartPanel/QuickStartHBox/OpenStarterBtn
+@onready var _dismiss_quick_start_btn: Button = (
+	$RootVBox/QuickStartPanel/QuickStartHBox/DismissQuickStartBtn
+)
+
+## Pending export mode (`"json"` or `"gdd"`), project ID, and prepared text payload.
+var _pending_export_mode: String = ""
+var _pending_import_path: String = ""
+var _pending_export_project_id: String = ""
+var _pending_export_content: String = ""
+
 ## Left card header label.
-@onready var _new_header: Label = $MainSplit/NewProjectPanel/NewVBox/NewProjectHeader
+@onready var _new_header: Label = $RootVBox/MainSplit/NewProjectPanel/NewVBox/NewProjectHeader
 
 ## New project title label and input.
-@onready var _title_label: Label = $MainSplit/NewProjectPanel/NewVBox/TitleLabel
-@onready var _title_edit: LineEdit = $MainSplit/NewProjectPanel/NewVBox/TitleEdit
+@onready var _title_label: Label = $RootVBox/MainSplit/NewProjectPanel/NewVBox/TitleLabel
+@onready var _title_edit: LineEdit = $RootVBox/MainSplit/NewProjectPanel/NewVBox/TitleEdit
 
 ## Optional first chapter title label and input.
-@onready var _first_ch_label: Label = $MainSplit/NewProjectPanel/NewVBox/FirstChapterLabel
-@onready var _first_ch_edit: LineEdit = $MainSplit/NewProjectPanel/NewVBox/FirstChapterEdit
+@onready var _first_ch_label: Label = $RootVBox/MainSplit/NewProjectPanel/NewVBox/FirstChapterLabel
+@onready var _first_ch_edit: LineEdit = $RootVBox/MainSplit/NewProjectPanel/NewVBox/FirstChapterEdit
+
+## Structure preset dropdown and collapsible advanced matrix dimensions toggle.
+@onready var _preset_label: Label = $RootVBox/MainSplit/NewProjectPanel/NewVBox/StructurePresetLabel
+@onready var _preset_option: OptionButton = (
+	$RootVBox/MainSplit/NewProjectPanel/NewVBox/StructurePresetOption
+)
+@onready var _advanced_toggle_btn: Button = (
+	$RootVBox/MainSplit/NewProjectPanel/NewVBox/AdvancedToggleBtn
+)
+@onready var _dims_grid: GridContainer = $RootVBox/MainSplit/NewProjectPanel/NewVBox/DimsGrid
 
 ## Matrix dimension labels and SpinBoxes (Acts, Cols/Act, Rows).
-@onready var _acts_label: Label = $MainSplit/NewProjectPanel/NewVBox/DimsGrid/ActsLabel
-@onready var _acts_spin: SpinBox = $MainSplit/NewProjectPanel/NewVBox/DimsGrid/ActsSpin
-@onready var _cols_label: Label = $MainSplit/NewProjectPanel/NewVBox/DimsGrid/ColsLabel
-@onready var _cols_spin: SpinBox = $MainSplit/NewProjectPanel/NewVBox/DimsGrid/ColsSpin
-@onready var _rows_label: Label = $MainSplit/NewProjectPanel/NewVBox/DimsGrid/RowsLabel
-@onready var _rows_spin: SpinBox = $MainSplit/NewProjectPanel/NewVBox/DimsGrid/RowsSpin
+@onready var _acts_label: Label = $RootVBox/MainSplit/NewProjectPanel/NewVBox/DimsGrid/ActsLabel
+@onready var _acts_spin: SpinBox = $RootVBox/MainSplit/NewProjectPanel/NewVBox/DimsGrid/ActsSpin
+@onready var _cols_label: Label = $RootVBox/MainSplit/NewProjectPanel/NewVBox/DimsGrid/ColsLabel
+@onready var _cols_spin: SpinBox = $RootVBox/MainSplit/NewProjectPanel/NewVBox/DimsGrid/ColsSpin
+@onready var _rows_label: Label = $RootVBox/MainSplit/NewProjectPanel/NewVBox/DimsGrid/RowsLabel
+@onready var _rows_spin: SpinBox = $RootVBox/MainSplit/NewProjectPanel/NewVBox/DimsGrid/RowsSpin
 
 ## New project premise label and TextEdit.
-@onready var _premise_label: Label = $MainSplit/NewProjectPanel/NewVBox/PremiseLabel
-@onready var _premise_edit: TextEdit = $MainSplit/NewProjectPanel/NewVBox/PremiseEdit
+@onready var _premise_label: Label = $RootVBox/MainSplit/NewProjectPanel/NewVBox/PremiseLabel
+@onready var _premise_edit: TextEdit = $RootVBox/MainSplit/NewProjectPanel/NewVBox/PremiseEdit
 
 ## Primary CTA button creating and opening the new project in Beat Studio.
-@onready var _create_open_btn: Button = $MainSplit/NewProjectPanel/NewVBox/CreateOpenBtn
+@onready var _create_open_btn: Button = $RootVBox/MainSplit/NewProjectPanel/NewVBox/CreateOpenBtn
 
 ## Status feedback label inside left panel.
-@onready var _status_label: Label = $MainSplit/NewProjectPanel/NewVBox/StatusLabel
+@onready var _status_label: Label = $RootVBox/MainSplit/NewProjectPanel/NewVBox/StatusLabel
 
-## Right pane header and search input.
+## Right pane header, import button, and search input.
 @onready var _recent_header: Label = (
-	$MainSplit/RecentProjectsPanel/RecentVBox/RecentHeaderRow/RecentHeader
+	$RootVBox/MainSplit/RecentProjectsPanel/RecentVBox/RecentHeaderRow/RecentHeader
+)
+@onready var _import_btn: Button = (
+	$RootVBox/MainSplit/RecentProjectsPanel/RecentVBox/RecentHeaderRow/ImportProjectBtn
 )
 @onready var _search_edit: LineEdit = (
-	$MainSplit/RecentProjectsPanel/RecentVBox/RecentHeaderRow/SearchEdit
+	$RootVBox/MainSplit/RecentProjectsPanel/RecentVBox/RecentHeaderRow/SearchEdit
 )
 
 ## Empty list guidance label and projects card container.
-@onready var _empty_hint: Label = $MainSplit/RecentProjectsPanel/RecentVBox/EmptyHintLabel
+@onready var _empty_hint: Label = (
+	$RootVBox/MainSplit/RecentProjectsPanel/RecentVBox/EmptyHintLabel
+)
 @onready var _projects_list: VBoxContainer = (
-	$MainSplit/RecentProjectsPanel/RecentVBox/ProjectsScroll/ProjectsList
+	$RootVBox/MainSplit/RecentProjectsPanel/RecentVBox/ProjectsScroll/ProjectsList
 )
 
 ## Confirmation dialog guarding project deletion.
 @onready var _delete_dialog: ConfirmationDialog = $DeleteConfirmDialog
+
+## OS-native file dialogs for importing project JSON and exporting JSON/Markdown files.
+@onready var _import_dialog: FileDialog = $ImportProjectDialog
+@onready var _export_dialog: FileDialog = $ExportFileDialog
+
+## Native file picker and preview dialog for importing `.kgb.zip`, `.fountain`, and `.md`.
+@onready var _import_file_dialog: FileDialog = $ImportFileDialog
+@onready var _import_preview_dialog: ConfirmationDialog = $ImportPreviewDialog
+@onready var _import_preview_text: RichTextLabel = $ImportPreviewDialog/PreviewText
 
 
 ## Connects UI and global Events signals, applies localization, and populates projects list.
@@ -61,9 +140,34 @@ func _ready() -> void:
 	set_physics_process(false)
 	_verify_invariants()
 
+	_quick_start_panel.add_theme_stylebox_override(
+		&"panel",
+		ThemeBuilder.make_flat_box(ThemeBuilder.BG_ELEVATED, ThemeBuilder.ACCENT, 6, 12, 8)
+	)
+	_quick_start_body.add_theme_color_override(&"font_color", ThemeBuilder.TEXT_MUTED)
+	_quick_start_panel.visible = not DataStore.quick_start_dismissed
+	_dims_grid.visible = false
+	_advanced_toggle_btn.set_pressed_no_signal(false)
+
+	_open_starter_btn.pressed.connect(_on_open_starter_pressed)
+	_dismiss_quick_start_btn.pressed.connect(_on_dismiss_quick_start_pressed)
+	_preset_option.item_selected.connect(_on_preset_selected)
+	_advanced_toggle_btn.toggled.connect(_on_advanced_toggled)
+	for spin: SpinBox in [_acts_spin, _cols_spin, _rows_spin]:
+		spin.value_changed.connect(_on_custom_dim_changed)
 	_create_open_btn.pressed.connect(_on_create_open_pressed)
+	_import_btn.pressed.connect(_on_import_project_pressed)
+	_import_dialog.file_selected.connect(_on_import_file_selected)
+	_import_preview_dialog.confirmed.connect(_on_import_confirmed)
 	_search_edit.text_changed.connect(_on_search_changed)
+	_import_btn.pressed.connect(_on_import_project_pressed)
 	_delete_dialog.confirmed.connect(_on_delete_confirmed)
+	TextEditFocusHelperCls.install_tab_traversal(_premise_edit)
+
+	_import_dialog.filters = PackedStringArray(["*.json ; Project JSON"])
+	_import_dialog.file_selected.connect(_on_import_file_selected)
+	_export_dialog.file_selected.connect(_on_export_file_selected)
+	_export_dialog.canceled.connect(_on_export_dialog_canceled)
 
 	Events.project_created.connect(_on_projects_changed)
 	Events.project_opened.connect(_on_projects_changed)
@@ -71,6 +175,8 @@ func _ready() -> void:
 	Events.project_deleted.connect(_on_projects_changed)
 	Events.language_changed.connect(_on_language_changed)
 
+	_populate_presets(DEFAULT_PRESET_IDX)
+	_apply_preset_index(DEFAULT_PRESET_IDX)
 	_apply_localization()
 	_refresh_projects_list()
 
@@ -91,24 +197,45 @@ func _exit_tree() -> void:
 
 ## Verifies mandatory scene node references.
 func _verify_invariants() -> void:
+	assert(_quick_start_panel != null)
+	assert(_open_starter_btn != null)
+	assert(_dismiss_quick_start_btn != null)
 	assert(_title_edit != null)
 	assert(_first_ch_edit != null)
+	assert(_preset_option != null)
+	assert(_advanced_toggle_btn != null)
+	assert(_dims_grid != null)
 	assert(_acts_spin != null)
 	assert(_cols_spin != null)
 	assert(_rows_spin != null)
 	assert(_premise_edit != null)
 	assert(_create_open_btn != null)
+	assert(_import_btn != null)
 	assert(_projects_list != null)
 	assert(_delete_dialog != null)
+	assert(_import_btn != null)
+	assert(_import_dialog != null)
+	assert(_export_dialog != null)
+
+	assert(_import_dialog != null)
+	assert(_import_preview_dialog != null)
+	assert(_import_preview_text != null)
 
 
 ## Applies localized EN/RU labels and placeholders across the Projects tab.
 func _apply_localization() -> void:
+	_quick_start_title.text = Loc.t("quick_start_title")
+	_quick_start_body.text = Loc.t("quick_start_body")
+	_open_starter_btn.text = Loc.t("open_starter_btn")
+	_dismiss_quick_start_btn.text = Loc.t("dismiss_btn")
 	_new_header.text = Loc.t("projects_new_hdr")
 	_title_label.text = Loc.t("project_title_lbl")
 	_title_edit.placeholder_text = Loc.t("project_title_ph")
 	_first_ch_label.text = Loc.t("first_chapter_lbl")
 	_first_ch_edit.placeholder_text = Loc.t("chapter_name_ph")
+	_preset_label.text = Loc.t("structure_preset_lbl")
+	_populate_presets(maxi(0, _preset_option.selected))
+	_update_advanced_toggle_text()
 	_acts_label.text = Loc.t("project_acts_lbl")
 	_cols_label.text = Loc.t("project_cols_lbl")
 	_rows_label.text = Loc.t("project_rows_lbl")
@@ -116,13 +243,57 @@ func _apply_localization() -> void:
 	_premise_edit.placeholder_text = Loc.t("project_premise_ph")
 	_create_open_btn.text = Loc.t("create_open_project_btn")
 	_recent_header.text = Loc.t("recent_projects_hdr")
+	_import_btn.text = Loc.t("import_project_btn")
 	_search_edit.placeholder_text = Loc.t("search_placeholder")
+	_import_btn.text = Loc.t("import_project_btn")
 	_empty_hint.text = Loc.t("no_projects_hint")
 	_delete_dialog.title = Loc.t("delete_btn")
+	_import_dialog.title = Loc.t("import_project_title")
+	_export_dialog.title = Loc.t("export_project_json_title")
+
+
+## Populates the structure preset OptionButton while preserving `keep_idx`.
+func _populate_presets(keep_idx: int) -> void:
+	_preset_option.clear()
+	for i: int in range(STRUCTURE_PRESETS.size()):
+		var p: Dictionary = STRUCTURE_PRESETS[i]
+		_preset_option.add_item(Loc.t(str(p.get("loc_key", ""))), i)
+		_preset_option.set_item_metadata(i, str(p.get("id", "")))
+	_preset_option.select(clampi(keep_idx, 0, STRUCTURE_PRESETS.size() - 1))
+
+
+## Applies preset dimensions to SpinBoxes, or expands Advanced section when Custom is selected.
+func _apply_preset_index(index: int) -> void:
+	if index < 0 or index >= STRUCTURE_PRESETS.size():
+		return
+	var p: Dictionary = STRUCTURE_PRESETS[index]
+	var preset_id: String = str(p.get("id", ""))
+	if preset_id == "custom":
+		_advanced_toggle_btn.set_pressed_no_signal(true)
+		_dims_grid.visible = true
+		_update_advanced_toggle_text()
+		return
+	_suppress_preset_sync = true
+	_acts_spin.value = float(int(p.get("acts", 3)))
+	_cols_spin.value = float(int(p.get("cols", 3)))
+	_rows_spin.value = float(int(p.get("rows", 4)))
+	_suppress_preset_sync = false
+
+
+## Updates the Advanced Matrix Dimensions toggle arrow text.
+func _update_advanced_toggle_text() -> void:
+	_advanced_toggle_btn.text = Loc.t(
+		"advanced_matrix_expanded" if _dims_grid.visible else "advanced_matrix_collapsed"
+	)
+
+	_import_dialog.title = Loc.t("import_dialog_title")
+	_import_preview_dialog.title = Loc.t("import_preview_title")
+	_import_preview_dialog.ok_button_text = Loc.t("import_confirm_btn")
 
 
 ## Rebuilds the Recent Projects card list filtered by the search query.
 func _refresh_projects_list() -> void:
+	var focus_state: Dictionary = FocusLifecycleCls.capture_list_focus(_projects_list)
 	for child: Node in _projects_list.get_children():
 		child.queue_free()
 
@@ -142,6 +313,7 @@ func _refresh_projects_list() -> void:
 		shown_count += 1
 
 	_empty_hint.visible = (shown_count == 0)
+	FocusLifecycleCls.restore_list_focus(_projects_list, focus_state, _search_edit)
 
 
 ## Builds a single interactive project card with metadata and action buttons.
@@ -213,24 +385,116 @@ func _build_project_card(proj: Dictionary) -> PanelContainer:
 	var open_btn: Button = Button.new()
 	open_btn.text = Loc.t("open_btn")
 	open_btn.pressed.connect(_on_open_project_pressed.bind(proj_id))
+	FocusLifecycleCls.tag_list_control(open_btn, proj_id, "open")
 	btn_row.add_child(open_btn)
 
 	var dup_btn: Button = Button.new()
 	dup_btn.text = Loc.t("duplicate_btn")
 	dup_btn.pressed.connect(_on_duplicate_project_pressed.bind(proj_id))
+	FocusLifecycleCls.tag_list_control(dup_btn, proj_id, "duplicate")
 	btn_row.add_child(dup_btn)
+
+	var export_json_btn: Button = Button.new()
+	export_json_btn.text = Loc.t("export_project_json_btn")
+	export_json_btn.pressed.connect(_on_export_json_pressed.bind(proj_id))
+	btn_row.add_child(export_json_btn)
 
 	var export_btn: Button = Button.new()
 	export_btn.text = Loc.t("export_gdd_btn")
 	export_btn.pressed.connect(_on_export_gdd_pressed.bind(proj_id))
+	FocusLifecycleCls.tag_list_control(export_btn, proj_id, "export")
 	btn_row.add_child(export_btn)
+
+	var engine_btn: MenuButton = MenuButton.new()
+	engine_btn.name = "ExportEngineBtn"
+	engine_btn.text = Loc.t("export_engine_btn")
+	engine_btn.flat = false
+	var engine_popup: PopupMenu = engine_btn.get_popup()
+	NarrativeExporterCls.populate_export_popup(engine_popup, DataStore.language)
+	engine_popup.id_pressed.connect(_on_export_engine_selected.bind(proj_id))
+	btn_row.add_child(engine_btn)
+
+	var spacer: Control = Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_row.add_child(spacer)
 
 	var del_btn: Button = Button.new()
 	del_btn.text = Loc.t("delete_btn")
 	del_btn.pressed.connect(_on_delete_project_pressed.bind(proj_id, title))
+	FocusLifecycleCls.tag_list_control(del_btn, proj_id, "delete")
 	btn_row.add_child(del_btn)
 
+	var exp_row: HFlowContainer = HFlowContainer.new()
+	exp_row.add_theme_constant_override(&"h_separation", 6)
+	exp_row.add_theme_constant_override(&"v_separation", 4)
+	vbox.add_child(exp_row)
+
+	var bundle_btn: Button = Button.new()
+	bundle_btn.text = Loc.t("export_bundle_btn")
+	bundle_btn.pressed.connect(_on_export_bundle_pressed.bind(proj_id))
+	exp_row.add_child(bundle_btn)
+
+	var gdd_btn: Button = Button.new()
+	gdd_btn.text = Loc.t("export_gdd_btn")
+	gdd_btn.pressed.connect(_on_export_gdd_pressed.bind(proj_id))
+	exp_row.add_child(gdd_btn)
+
+	var json_btn: Button = Button.new()
+	json_btn.text = Loc.t("export_json_btn")
+	json_btn.pressed.connect(_on_export_structured_pressed.bind(proj_id, "json"))
+	exp_row.add_child(json_btn)
+
+	var csv_btn: Button = Button.new()
+	csv_btn.text = Loc.t("export_csv_btn")
+	csv_btn.pressed.connect(_on_export_structured_pressed.bind(proj_id, "csv"))
+	exp_row.add_child(csv_btn)
+
 	return card
+
+
+## Opens the bundled starter project in Beat Studio from the Quick-Start strip.
+func _on_open_starter_pressed() -> void:
+	var sid: String = DataStore.open_starter_project()
+	if not sid.is_empty():
+		Events.switch_main_tab.emit(1)
+
+
+## Dismisses the Quick-Start strip and persists the preference.
+func _on_dismiss_quick_start_pressed() -> void:
+	_quick_start_panel.visible = false
+	DataStore.set_quick_start_dismissed(true)
+
+
+## Applies the selected structure preset to the hidden or expanded matrix SpinBoxes.
+func _on_preset_selected(index: int) -> void:
+	_apply_preset_index(index)
+
+
+## Shows or hides the custom matrix dimension SpinBoxes.
+func _on_advanced_toggled(toggled_on: bool) -> void:
+	_dims_grid.visible = toggled_on
+	_update_advanced_toggle_text()
+
+
+## Syncs the preset dropdown when the user manually edits Acts, Cols, or Rows.
+func _on_custom_dim_changed(_val: float) -> void:
+	if _suppress_preset_sync:
+		return
+	var a: int = int(_acts_spin.value)
+	var c: int = int(_cols_spin.value)
+	var r: int = int(_rows_spin.value)
+	var match_idx: int = STRUCTURE_PRESETS.size() - 1
+	for i: int in range(STRUCTURE_PRESETS.size()):
+		var p: Dictionary = STRUCTURE_PRESETS[i]
+		if (
+			str(p.get("id", "")) != "custom"
+			and int(p.get("acts", 0)) == a
+			and int(p.get("cols", 0)) == c
+			and int(p.get("rows", 0)) == r
+		):
+			match_idx = i
+			break
+	_preset_option.select(match_idx)
 
 
 ## Creates a new project from form inputs, activates it, and switches to Beat Studio.
@@ -269,17 +533,196 @@ func _on_duplicate_project_pressed(proj_id: String) -> void:
 	_refresh_projects_list()
 
 
-## Exports an existing project as a One-Page GDD Markdown file.
+## Opens the OS-native dialog to import a portable project `.json` file.
+func _on_import_project_pressed() -> void:
+	_prepare_dialog_dir(_import_dialog)
+	_import_dialog.popup_centered()
+
+
+## Imports the chosen project JSON file and updates status feedback.
+func _on_import_file_selected(path: String) -> void:
+	var imported: Dictionary = DataStore.import_project_json(path)
+	if imported.is_empty():
+		_status_label.text = Loc.t("status_import_project_err")
+		return
+	var title: String = str(imported.get("title", ""))
+	_status_label.text = _format_status("status_imported_project", title)
+	_refresh_projects_list()
+
+
+## Prompts an OS-native save dialog to export a project as portable JSON.
+func _on_export_json_pressed(proj_id: String) -> void:
+	var proj: Dictionary = DataStore.load_project(proj_id)
+	if proj.is_empty():
+		return
+	_pending_export_mode = "json"
+	_pending_export_project_id = proj_id
+	_pending_export_content = ""
+	var stem: String = _sanitize_export_stem(str(proj.get("title", "")), proj_id)
+	_export_dialog.title = Loc.t("export_project_json_title")
+	_export_dialog.filters = PackedStringArray(["*.json ; Project JSON"])
+	_prepare_dialog_dir(_export_dialog)
+	_export_dialog.current_file = "%s.json" % stem
+	_export_dialog.popup_centered()
+
+
+## Prompts an OS-native save dialog to export a project as a One-Page GDD Markdown file.
 func _on_export_gdd_pressed(proj_id: String) -> void:
 	var proj: Dictionary = DataStore.load_project(proj_id)
 	if proj.is_empty():
 		return
-	var md_text: String = DataStore.Tools.format_one_page_gdd_markdown(proj, DataStore.language)
-	var stem: String = "%s_one_page_gdd" % str(proj.get("title", proj_id))
-	var out_path: String = DataStore.export_markdown(stem, md_text)
-	if not out_path.is_empty():
-		var fmt: String = Loc.t("status_exported_md")
-		_status_label.text = fmt % out_path if fmt.contains("%s") else "%s: %s" % [fmt, out_path]
+	_pending_export_mode = "gdd"
+	_pending_export_project_id = proj_id
+	_pending_export_content = DataStore.Tools.format_one_page_gdd_markdown(
+		proj, DataStore.language
+	)
+	var stem: String = "%s_one_page_gdd" % _sanitize_export_stem(
+		str(proj.get("title", "")), proj_id
+	)
+	_export_dialog.title = Loc.t("export_gdd_title")
+	_export_dialog.filters = PackedStringArray(["*.md ; Markdown"])
+	_prepare_dialog_dir(_export_dialog)
+	_export_dialog.current_file = "%s.md" % stem
+	_export_dialog.popup_centered()
+
+
+## Writes the queued JSON or Markdown export to the path selected in the native save dialog.
+func _on_export_file_selected(path: String) -> void:
+	var target_path: String = path.strip_edges()
+	var mode: String = _pending_export_mode
+	var proj_id: String = _pending_export_project_id
+	var content: String = _pending_export_content
+	_clear_pending_export()
+	if target_path.is_empty() or mode.is_empty():
+		return
+	if mode == "json":
+		if not target_path.to_lower().ends_with(".json"):
+			target_path += ".json"
+		var out_json: String = DataStore.export_project_json(proj_id, target_path)
+		if out_json.is_empty():
+			_status_label.text = Loc.t("status_export_failed")
+			return
+		_status_label.text = _format_status("status_exported_json", out_json)
+		return
+	if mode == "gdd":
+		if not target_path.to_lower().ends_with(".md"):
+			target_path += ".md"
+		var out_md: String = DataStore.export_text_file(target_path, "md", content)
+		if out_md.is_empty():
+			_status_label.text = Loc.t("status_export_failed")
+			return
+		_status_label.text = _format_status("status_exported_md", out_md)
+
+
+## Clears pending export state quietly when the user cancels the save dialog.
+func _on_export_dialog_canceled() -> void:
+	_clear_pending_export()
+
+
+## Resets pending export state variables.
+func _clear_pending_export() -> void:
+	_pending_export_mode = ""
+	_pending_export_project_id = ""
+	_pending_export_content = ""
+
+
+## Points a file dialog at `DataStore.md_export_dir` if available.
+func _prepare_dialog_dir(dlg: FileDialog) -> void:
+	var export_dir: String = DataStore.md_export_dir.strip_edges()
+	if export_dir.is_empty():
+		export_dir = DataStore.Tools.get_default_md_export_dir()
+	if not export_dir.is_empty():
+		DirAccess.make_dir_recursive_absolute(export_dir)
+		if DirAccess.dir_exists_absolute(export_dir):
+			dlg.current_dir = export_dir
+
+
+## Sanitizes a suggested filename stem for native save dialogs.
+func _sanitize_export_stem(raw: String, fallback: String) -> String:
+	var out: String = raw.strip_edges()
+	for bad_char: String in ["/", "\\", ":", "*", "?", "\"", "<", ">", "|", ".."]:
+		out = out.replace(bad_char, "_")
+	return out if not out.is_empty() else fallback
+
+
+## Formats a localized status string with a single `%s` argument.
+func _format_status(loc_key: String, value: String) -> String:
+	var fmt: String = Loc.t(loc_key)
+	return fmt % value if fmt.contains("%s") else "%s: %s" % [fmt, value]
+
+
+## Exports an existing project into the selected game-engine narrative format.
+func _on_export_engine_selected(id: int, proj_id: String) -> void:
+	var fmt_id: String = NarrativeExporterCls.get_format_id_by_index(id)
+	if fmt_id.is_empty():
+		return
+	var proj: Dictionary = DataStore.load_project(proj_id)
+	if proj.is_empty():
+		return
+	var ext: String = NarrativeExporterCls.get_format_extension(fmt_id)
+	var content: String = NarrativeExporterCls.export_project(
+		fmt_id, proj, "", DataStore.language
+	)
+	var stem: String = str(proj.get("title", proj_id)).strip_edges()
+	var out_path: String = DataStore.export_text_file(stem, ext, content)
+	if out_path.is_empty():
+		var err_fmt: String = Loc.t("status_export_failed")
+		_status_label.text = (
+			err_fmt % ext if err_fmt.contains("%s") else "Export failed (.%s)" % ext
+		)
+		return
+	var ok_fmt: String = Loc.t("status_exported_engine")
+	_status_label.text = (
+		ok_fmt % out_path if ok_fmt.contains("%s") else "Exported: %s" % out_path
+	)
+
+
+## Exports an existing project and its Ref Board media as a `.kgb.zip` bundle.
+func _on_export_bundle_pressed(proj_id: String) -> void:
+	var res: Dictionary = DataStore.export_project_bundle(proj_id)
+	if bool(res.get("ok", false)):
+		_status_label.text = Loc.t("status_exported_bundle") % str(res.get("path", ""))
+	else:
+		_status_label.text = Loc.t("status_export_failed") % str(res.get("error", "bundle"))
+
+
+## Exports an existing project's structured screenplay data as JSON or CSV.
+func _on_export_structured_pressed(proj_id: String, fmt: String) -> void:
+	var proj: Dictionary = DataStore.load_project(proj_id)
+	if proj.is_empty():
+		return
+	var stem: String = str(proj.get("title", proj_id)).strip_edges()
+	var content: String = (
+		ScreenplayModelCls.export_project_json(proj, "", DataStore.language)
+		if fmt == "json" else ScreenplayModelCls.export_project_csv(proj, "", DataStore.language)
+	)
+	var out_path: String = DataStore.export_text_file(stem, fmt, content)
+	if out_path.is_empty():
+		_status_label.text = Loc.t("status_export_failed") % (".%s" % fmt)
+	else:
+		_status_label.text = Loc.t("status_exported_file") % out_path
+
+
+## Executes confirmed import, activates the new project, and opens Beat Studio.
+func _on_import_confirmed() -> void:
+	var path: String = _pending_import_path
+	_pending_import_path = ""
+	if path.is_empty():
+		return
+	var res: Dictionary = DataStore.import_project_file(path)
+	if not bool(res.get("ok", false)):
+		_status_label.text = Loc.t("status_import_failed") % str(res.get("error", ""))
+		return
+	var new_id: String = str(res.get("project_id", ""))
+	var proj_var: Variant = res.get("project")
+	var proj_title: String = (
+		str((proj_var as Dictionary).get("title", new_id)) if proj_var is Dictionary else new_id
+	)
+	_status_label.text = Loc.t("status_import_ok") % proj_title
+	_refresh_projects_list()
+	if not new_id.is_empty():
+		DataStore.set_active_project(new_id)
+		Events.switch_main_tab.emit(1)
 
 
 ## Prompts confirmation before deleting a project.
@@ -289,7 +732,7 @@ func _on_delete_project_pressed(proj_id: String, title: String) -> void:
 	_delete_dialog.dialog_text = (
 		msg_fmt % title if msg_fmt.contains("%s") else "%s (%s)" % [msg_fmt, title]
 	)
-	_delete_dialog.popup_centered()
+	FocusLifecycleCls.open_modal(_delete_dialog, _delete_dialog.get_ok_button(), _search_edit)
 
 
 ## Executes confirmed project deletion.
@@ -314,3 +757,31 @@ func _on_projects_changed(_project_id: String) -> void:
 func _on_language_changed(_lang_code: String) -> void:
 	_apply_localization()
 	_refresh_projects_list()
+
+
+## Handles centralized desktop shortcuts dispatched from MainController.
+func handle_shortcut_action(action_name: StringName) -> bool:
+	var handled: bool = true
+	if action_name == &"find":
+		ShortcutHelperCls.focus_search_field(_search_edit)
+	elif action_name == &"cancel_or_clear":
+		handled = ShortcutHelperCls.clear_and_blur_search(_search_edit)
+	elif action_name == &"new_item":
+		_title_edit.grab_focus()
+		_title_edit.select_all()
+	elif action_name == &"save":
+		if not _title_edit.text.strip_edges().is_empty():
+			_on_create_open_pressed()
+		elif not DataStore.active_project_id.is_empty():
+			var proj: Dictionary = DataStore.load_project(DataStore.active_project_id)
+			if not proj.is_empty():
+				DataStore.save_project(str(proj.get("id", "")), proj)
+				_status_label.text = Loc.t("status_saved_project")
+	elif action_name == &"export":
+		if not DataStore.active_project_id.is_empty():
+			_on_export_gdd_pressed(DataStore.active_project_id)
+		else:
+			handled = false
+	else:
+		handled = false
+	return handled

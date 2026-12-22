@@ -67,6 +67,10 @@ text = "Export JSONL"
 layout_mode = 2
 text = "YouTube @ Time"
 
+[node name="LinkVideoBtn" type="Button" parent="TopToolbar"]
+layout_mode = 2
+text = "Link Local Video"
+
 [node name="AnalyticsPanel" type="PanelContainer" parent="."]
 layout_mode = 2
 
@@ -133,7 +137,17 @@ custom_minimum_size = Vector2(0, 68)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
+focus_mode = 2
 mouse_default_cursor_shape = 2
+
+[node name="PlayheadOverlay" type="Control" parent="MainSplit/LeftVideoPane/TimelinePanel/TimelineCanvas"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
 
 [node name="TimelinePanBar" type="HScrollBar" parent="MainSplit/LeftVideoPane"]
 layout_mode = 2
@@ -313,3 +327,10 @@ min_value = 30.0
 max_value = 86400.0
 value = 600.0
 prefix = "Duration (s): "
+
+[node name="LinkVideoDialog" type="FileDialog" parent="."]
+title = "Link Local Breakdown Video"
+ok_button_text = "Link Video"
+file_mode = 0
+access = 2
+filters = PackedStringArray("*.mp4, *.webm, *.ogv ; Video Files")
