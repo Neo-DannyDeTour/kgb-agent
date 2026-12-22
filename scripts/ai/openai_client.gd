@@ -31,6 +31,7 @@ const CUSTOM_URL_PRESETS: Array[Dictionary] = [
 
 ## Shared incremental UTF-8 line buffer preload.
 const Utf8LineBufferCls = preload("res://scripts/ai/utf8_line_buffer.gd")
+const HttpStreamHelperCls = preload("res://scripts/ai/http_stream_helper.gd")
 
 ## Header content type string.
 const HEADER_JSON: String = "Content-Type: application/json"
@@ -99,18 +100,18 @@ func _process(_delta: float) -> void:
 		set_process(false)
 		return
 
-	var deadline_usec: int = HttpStreamHelper.create_deadline_usec()
+	var deadline_usec: int = HttpStreamHelperCls.create_deadline_usec()
 	var status: HTTPClient.Status = HTTPClient.STATUS_DISCONNECTED
 	if _stream_phase == StreamPhase.CONNECTING:
-		status = HttpStreamHelper.advance_connecting(_http_client, deadline_usec)
+		status = HttpStreamHelperCls.advance_connecting(_http_client, deadline_usec)
 		if not _poll_connecting(status):
 			return
-		status = HttpStreamHelper.poll_once(_http_client)
+		status = HttpStreamHelperCls.poll_once(_http_client)
 	else:
-		status = HttpStreamHelper.poll_once(_http_client)
+		status = HttpStreamHelperCls.poll_once(_http_client)
 
 	if status == HTTPClient.STATUS_BODY:
-		HttpStreamHelper.drain_body_chunks(_http_client, _process_sse_chunk, deadline_usec)
+		HttpStreamHelperCls.drain_body_chunks(_http_client, _process_sse_chunk, deadline_usec)
 		_flush_frame_updates()
 		if not _is_streaming:
 			return
@@ -470,10 +471,11 @@ func _process_sse_chunk(chunk: PackedByteArray) -> bool:
 		return true
 
 	_process_sse_lines(_sse_buffer.push_chunk(chunk))
+	return _is_streaming
 
 
 ## Parses complete SSE lines and dispatches OpenAI-compatible delta payloads.
-func _process_sse_lines(lines: PackedStringArray) -> void:
+func _process_sse_lines(lines: PackedStringArray) -> bool:
 	for raw_line: String in lines:
 		var line: String = raw_line.strip_edges()
 		if not line.begins_with("data:"):

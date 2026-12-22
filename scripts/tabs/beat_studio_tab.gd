@@ -378,7 +378,7 @@ func _rebuild_matrix_ui() -> void:
 	_apply_matrix_summary()
 func _apply_matrix_summary() -> void:
 	get_node(NodePath("%StageSummaryLabel")).set(
-		&"text", _fmt_loc_int("beats_summary_fmt", _placed_count, "%d beats" % _placed_count)
+		&"text", _fmt_loc("beats_summary_fmt", _placed_count, "%d beats" % _placed_count)
 	)
 	_backtracking_panel.visible = (_bt_count > 0)
 func _refresh_matrix_cell(coord_key: String) -> void:

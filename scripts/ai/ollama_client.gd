@@ -18,6 +18,7 @@ const HardwareProbeCls = preload("res://scripts/ai/hardware_probe.gd")
 
 ## Shared incremental UTF-8 line buffer preload.
 const Utf8LineBufferCls = preload("res://scripts/ai/utf8_line_buffer.gd")
+const HttpStreamHelperCls = preload("res://scripts/ai/http_stream_helper.gd")
 
 ## Default Ollama host endpoint.
 const HOST: String = "127.0.0.1"
@@ -559,11 +560,11 @@ func get_model_memory_info(model_name: String) -> Dictionary:
 
 ## Polls the chat stream HTTPClient state machine within the per-frame budget.
 func _poll_chat_stream() -> void:
-	var deadline_usec: int = HttpStreamHelper.create_deadline_usec()
+	var deadline_usec: int = HttpStreamHelperCls.create_deadline_usec()
 	var status: HTTPClient.Status = HTTPClient.STATUS_DISCONNECTED
 
 	if _stream_phase == StreamPhase.CONNECTING:
-		status = HttpStreamHelper.advance_connecting(_http_client, deadline_usec)
+		status = HttpStreamHelperCls.advance_connecting(_http_client, deadline_usec)
 		match status:
 			HTTPClient.STATUS_RESOLVING, HTTPClient.STATUS_CONNECTING:
 				return
@@ -580,15 +581,15 @@ func _poll_chat_stream() -> void:
 					_finish_stream(true, Loc.t("err_ollama_dispatch"))
 					return
 				_stream_phase = StreamPhase.STREAMING
-				status = HttpStreamHelper.poll_once(_http_client)
+				status = HttpStreamHelperCls.poll_once(_http_client)
 			_:
 				_finish_stream(true, Loc.t("err_ollama_unreachable"))
 				return
 	else:
-		status = HttpStreamHelper.poll_once(_http_client)
+		status = HttpStreamHelperCls.poll_once(_http_client)
 
 	if status == HTTPClient.STATUS_BODY:
-		HttpStreamHelper.drain_body_chunks(_http_client, _process_chat_chunk, deadline_usec)
+		HttpStreamHelperCls.drain_body_chunks(_http_client, _process_chat_chunk, deadline_usec)
 		_flush_frame_tokens()
 		if not _is_streaming:
 			return
@@ -607,11 +608,11 @@ func _poll_chat_stream() -> void:
 
 ## Polls the model pull HTTPClient state machine within the per-frame budget.
 func _poll_pull_stream() -> void:
-	var deadline_usec: int = HttpStreamHelper.create_deadline_usec()
+	var deadline_usec: int = HttpStreamHelperCls.create_deadline_usec()
 	var status: HTTPClient.Status = HTTPClient.STATUS_DISCONNECTED
 
 	if _pull_phase == StreamPhase.CONNECTING:
-		status = HttpStreamHelper.advance_connecting(_pull_client, deadline_usec)
+		status = HttpStreamHelperCls.advance_connecting(_pull_client, deadline_usec)
 		match status:
 			HTTPClient.STATUS_RESOLVING, HTTPClient.STATUS_CONNECTING:
 				return
@@ -628,15 +629,15 @@ func _poll_pull_stream() -> void:
 					_finish_pull(false, "Failed to dispatch model pull request")
 					return
 				_pull_phase = StreamPhase.STREAMING
-				status = HttpStreamHelper.poll_once(_pull_client)
+				status = HttpStreamHelperCls.poll_once(_pull_client)
 			_:
 				_finish_pull(false, "Could not reach Ollama host for pull")
 				return
 	else:
-		status = HttpStreamHelper.poll_once(_pull_client)
+		status = HttpStreamHelperCls.poll_once(_pull_client)
 
 	if status == HTTPClient.STATUS_BODY:
-		HttpStreamHelper.drain_body_chunks(_pull_client, _process_pull_chunk, deadline_usec)
+		HttpStreamHelperCls.drain_body_chunks(_pull_client, _process_pull_chunk, deadline_usec)
 		_flush_pull_progress()
 		if not _is_pulling:
 			return
@@ -669,7 +670,7 @@ func _ingest_chat_chunk(chunk: PackedByteArray, response_code: int) -> void:
 
 
 ## Parses complete NDJSON lines from `/api/chat` and emits tokens, metrics, or errors.
-func _process_chat_lines(lines: PackedStringArray) -> void:
+func _process_chat_lines(lines: PackedStringArray) -> bool:
 	for raw_line: String in lines:
 		var line: String = raw_line.strip_edges()
 		if line.is_empty():
@@ -745,7 +746,7 @@ func _ingest_pull_chunk(chunk: PackedByteArray, response_code: int) -> void:
 
 
 ## Parses complete NDJSON lines from `/api/pull` and emits pull progress or errors.
-func _process_pull_lines(lines: PackedStringArray) -> void:
+func _process_pull_lines(lines: PackedStringArray) -> bool:
 	for raw_line: String in lines:
 		var line: String = raw_line.strip_edges()
 		if line.is_empty():
