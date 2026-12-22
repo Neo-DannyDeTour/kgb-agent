@@ -1,9 +1,9 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/tabs/beat_studio_tab.gd" id="1_script"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_green_normal"]
-bg_color = Color(0.117647, 0.494118, 0.270588, 1)
+bg_color = Color(0.082353, 0.368627, 0.203922, 1)
 border_width_left = 1
 border_width_top = 1
 border_width_right = 1
@@ -19,7 +19,7 @@ content_margin_right = 16.0
 content_margin_bottom = 8.0
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_green_hover"]
-bg_color = Color(0.145098, 0.6, 0.329412, 1)
+bg_color = Color(0.098039, 0.458824, 0.25098, 1)
 border_width_left = 1
 border_width_top = 1
 border_width_right = 1
@@ -33,6 +33,23 @@ content_margin_left = 16.0
 content_margin_top = 8.0
 content_margin_right = 16.0
 content_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_green_focus"]
+bg_color = Color(0, 0, 0, 0)
+draw_center = false
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.74902, 0.858824, 0.996078, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+expand_margin_left = 1.0
+expand_margin_top = 1.0
+expand_margin_right = 1.0
+expand_margin_bottom = 1.0
 
 [node name="BeatStudioTab" type="MarginContainer"]
 anchors_preset = 15
@@ -195,6 +212,27 @@ min_value = 1.0
 max_value = 6.0
 value = 3.0
 
+[node name="DeckOption" type="OptionButton" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(165, 0)
+layout_mode = 2
+clip_text = true
+fit_to_longest_item = false
+
+[node name="SceneTargetSpin" type="SpinBox" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(72, 0)
+layout_mode = 2
+min_value = 1.0
+max_value = 200.0
+value = 36.0
+
+[node name="SceneCountBadge" type="Label" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "0 / 36 scenes"
+
 [node name="ClearMatrixBtn" type="Button" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -235,7 +273,7 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.607843, 0.639216, 0.690196, 1)
 theme_override_font_sizes/font_size = 12
-text = "Shift+Click: range | Ctrl+Click: toggle"
+text = ""
 
 [node name="MatrixScroll" type="ScrollContainer" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane"]
 layout_mode = 2
@@ -343,10 +381,23 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "+5"
 
+[node name="CustomCardBtn" type="Button" parent="RootVBox/Stage1Pane/Stage1Split/BankPane/BankVBox/BankToolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "+ Custom Card"
+
 [node name="ClearBankBtn" type="Button" parent="RootVBox/Stage1Pane/Stage1Split/BankPane/BankVBox/BankToolbar"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Clear Bank"
+
+[node name="DeckHintLabel" type="Label" parent="RootVBox/Stage1Pane/Stage1Split/BankPane/BankVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.607843, 0.639216, 0.690196, 1)
+theme_override_font_sizes/font_size = 11
+text = ""
+autowrap_mode = 3
 
 [node name="BankScroll" type="ScrollContainer" parent="RootVBox/Stage1Pane/Stage1Split/BankPane/BankVBox"]
 unique_name_in_owner = true
@@ -374,6 +425,7 @@ layout_mode = 2
 theme_override_styles/normal = SubResource("StyleBoxFlat_green_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_green_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_green_normal")
+theme_override_styles/focus = SubResource("StyleBoxFlat_green_focus")
 text = "Approve Beats  →"
 
 [node name="Stage2Pane" type="VBoxContainer" parent="RootVBox"]
@@ -409,6 +461,7 @@ theme_override_constants/v_separation = 8
 columns = 2
 
 [node name="CharactersBox" type="VBoxContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid"]
+visible = false
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 4
@@ -443,6 +496,7 @@ placeholder_text = "Location, era, atmosphere, rules of the world..."
 wrap_mode = 1
 
 [node name="ItemsBox" type="VBoxContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid"]
+visible = false
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 4
@@ -460,6 +514,7 @@ placeholder_text = "Key items, weapons, keys, clues, lore objects..."
 wrap_mode = 1
 
 [node name="EnemiesBox" type="VBoxContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid"]
+visible = false
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 4
@@ -477,6 +532,7 @@ placeholder_text = "Antagonists, enemy types, hazards, factions..."
 wrap_mode = 1
 
 [node name="ProtagonistBox" type="VBoxContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid"]
+visible = false
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 4
@@ -508,6 +564,23 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 88)
 layout_mode = 2
 placeholder_text = "Pacing, genre tone, budget/scope constraints..."
+wrap_mode = 1
+
+[node name="MechanicsBox" type="VBoxContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="MechanicsLabel" type="Label" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/MechanicsBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Gameplay Mechanics"
+
+[node name="MechanicsEdit" type="TextEdit" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/MechanicsBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 72)
+layout_mode = 2
+placeholder_text = "Core verbs, traversal, combat tools, rules, resource loops..."
 wrap_mode = 1
 
 [node name="StrictLoreCheck" type="CheckBox" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form"]
@@ -570,6 +643,28 @@ size_flags_horizontal = 3
 clip_text = true
 fit_to_longest_item = false
 
+[node name="CraftRow" type="HBoxContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/MacroPanel/MacroVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="CraftLensLabel" type="Label" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/MacroPanel/MacroVBox/CraftRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Craft Lens:"
+
+[node name="CraftLensOption" type="OptionButton" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/MacroPanel/MacroVBox/CraftRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(240, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+clip_text = true
+fit_to_longest_item = false
+
+[node name="RichBeatExamplesCheck" type="CheckBox" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/MacroPanel/MacroVBox/CraftRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Rich Beat Examples"
+
 [node name="Stage2Footer" type="HBoxContainer" parent="RootVBox/Stage2Pane"]
 layout_mode = 2
 
@@ -583,6 +678,7 @@ layout_mode = 2
 theme_override_styles/normal = SubResource("StyleBoxFlat_green_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_green_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_green_normal")
+theme_override_styles/focus = SubResource("StyleBoxFlat_green_focus")
 text = "Accept World & Macros  →"
 
 [node name="Stage3Pane" type="HSplitContainer" parent="RootVBox"]
@@ -609,6 +705,8 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 text = "AI Prompt Preview (Editable)"
+clip_text = true
+text_overrun_behavior = 3
 
 [node name="RebuildPromptBtn" type="Button" parent="RootVBox/Stage3Pane/PromptPane/PromptToolbar"]
 unique_name_in_owner = true
@@ -636,6 +734,7 @@ layout_mode = 2
 theme_override_styles/normal = SubResource("StyleBoxFlat_green_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_green_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_green_normal")
+theme_override_styles/focus = SubResource("StyleBoxFlat_green_focus")
 text = "Start Writing  →"
 
 [node name="OutputPane" type="VBoxContainer" parent="RootVBox/Stage3Pane"]
@@ -661,6 +760,8 @@ layout_mode = 2
 size_flags_horizontal = 3
 text = "Idle"
 horizontal_alignment = 2
+clip_text = true
+text_overrun_behavior = 3
 
 [node name="StopBtn" type="Button" parent="RootVBox/Stage3Pane/OutputPane/OutputToolbar"]
 unique_name_in_owner = true
@@ -718,12 +819,23 @@ layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 focus_mode = 2
-bbcode_enabled = true
+bbcode_enabled = false
 scroll_following = true
 selection_enabled = true
 
-[node name="StatusLabel" type="Label" parent="RootVBox"]
+[node name="StatusRow" type="HBoxContainer" parent="RootVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="StatusLabel" type="Label" parent="RootVBox/StatusRow"]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
 text = "Ready."
 autowrap_mode = 3
+
+[node name="OpenSettingsBtn" type="Button" parent="RootVBox/StatusRow"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+text = "Open AI Settings"

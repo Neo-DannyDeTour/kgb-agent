@@ -31,6 +31,11 @@ const DRAG_TYPE_CELL: String = "kgb_matrix_cell"
 
 ## Drag payload identifier for a multi-selected group of Matrix cells.
 const DRAG_TYPE_MULTI: String = "kgb_matrix_multi"
+## BeatMatrixCell preload for shared keyboard pick-up/place payload state.
+const BeatMatrixCellCls = preload("res://scripts/ui/beat_matrix_cell.gd")
+## Shared immutable StyleBoxFlat resources across all BeatBankCard instances.
+static var _panel_default_box: StyleBoxFlat = null
+static var _panel_bt_box: StyleBoxFlat = null
 
 ## Unique card identifier inside the project's beat bank.
 var card_uid: String = ""
@@ -73,35 +78,34 @@ var _title_edit: LineEdit = null
 var _synopsis_edit: TextEdit = null
 
 
-## Disables per-frame processing and configures mouse handling for drag-and-drop.
+## Disables per-frame processing and configures mouse/keyboard handling for drag-and-drop.
 func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	mouse_default_cursor_shape = Control.CURSOR_DRAG
+	focus_mode = Control.FOCUS_ALL
+	focus_entered.connect(_apply_panel_style)
+	focus_exited.connect(_apply_panel_style)
 
 
-## Starts inline editing on plain left-click release without blocking drag-and-drop.
+## Handles M/Enter to pick up this card or return a carried matrix cell to the bank.
 func _gui_input(event: InputEvent) -> void:
-	if not (event is InputEventMouseButton):
+	if not (event is InputEventKey) or not has_focus():
 		return
-	var mb: InputEventMouseButton = event
-	if mb.button_index != MOUSE_BUTTON_LEFT:
+	var key_ev: InputEventKey = event
+	if not key_ev.pressed or key_ev.echo:
 		return
-	if mb.pressed:
-		if not _editing_inline:
-			_press_pending = true
-			_press_pos = mb.position
-	elif _press_pending and not _editing_inline:
-		_press_pending = false
-		if _press_pos.distance_to(mb.position) < 8.0:
-			var focus_syn: bool = (
-				_notes_label != null and _notes_label.visible
-				and mb.position.y >= _notes_label.position.y
-			)
-			begin_inline_edit(focus_syn)
-			accept_event()
+	if key_ev.ctrl_pressed or key_ev.alt_pressed or key_ev.meta_pressed:
+		return
+	if key_ev.keycode == KEY_M or key_ev.keycode == KEY_ENTER or key_ev.keycode == KEY_KP_ENTER:
+		_handle_pickup_or_return()
+		accept_event()
+	elif key_ev.keycode == KEY_ESCAPE and BeatMatrixCellCls.has_kb_drag_payload():
+		BeatMatrixCellCls.clear_kb_drag_payload()
+		_apply_panel_style()
+		accept_event()
 
 
 ## Returns drag payload when dragging this bank card onto the Act Matrix.
@@ -184,16 +188,35 @@ func setup(card_data: Dictionary) -> void:
 	_title_edit.visible = false
 	_synopsis_edit.visible = false
 
-	var color_tag: String = BeatCardColorsCls.normalize_tag(_card_data.get("color_tag", ""))
-	var default_border: Color = (
-		ThemeBuilder.STATUS_WARN if beat_ids.has(31) else ThemeBuilder.BORDER
-	)
-	var border_col: Color = BeatCardColorsCls.get_border_color(color_tag, default_border)
-	var bg_col: Color = BeatCardColorsCls.get_bg_color(color_tag, ThemeBuilder.BG_ELEVATED)
-	var box: StyleBoxFlat = ThemeBuilder.make_flat_box(bg_col, border_col, 4, 8, 6)
-	if not color_tag.is_empty():
-		box.border_width_left = 4
+	_apply_panel_style()
+
+
+## Applies panel border styling for default, focused, backtracking, or picked-up state.
+func _apply_panel_style() -> void:
+	var beat_ids: Array[int] = _extract_beat_ids(_card_data)
+	var picked: bool = _is_kb_pickup_source()
+	var focused: bool = has_focus()
+	var border_col: Color = ThemeBuilder.BORDER
+	if picked or beat_ids.has(31):
+		border_col = ThemeBuilder.STATUS_WARN
+	elif focused:
+		border_col = ThemeBuilder.ACCENT
+	var box: StyleBoxFlat = ThemeBuilder.make_flat_box(ThemeBuilder.BG_ELEVATED, border_col, 4, 8, 6)
+	if picked or focused:
+		box.border_width_left = 2
+		box.border_width_top = 2
+		box.border_width_right = 2
+		box.border_width_bottom = 2
 	add_theme_stylebox_override(&"panel", box)
+
+
+## Returns true if this bank card is currently picked up for keyboard placement.
+func _is_kb_pickup_source() -> bool:
+	var payload: Dictionary = BeatMatrixCellCls.get_kb_drag_payload()
+	return (
+		str(payload.get("type", "")) == DRAG_TYPE_BANK
+		and str(payload.get("uid", "")) == card_uid
+	)
 
 
 ## Activates inline editing of this bank card's `custom_title` and `synopsis`.
@@ -245,6 +268,21 @@ func cancel_inline_edit() -> void:
 	_notes_label.visible = not BeatCardColorsCls.get_cell_synopsis(_card_data).strip_edges().is_empty()
 
 
+## Returns a carried matrix cell to the bank, or picks up / cancels this bank card.
+func _handle_pickup_or_return() -> void:
+	var payload: Dictionary = BeatMatrixCellCls.get_kb_drag_payload()
+	if _can_drop_data(Vector2.ZERO, payload):
+		BeatMatrixCellCls.clear_kb_drag_payload()
+		_drop_data(Vector2.ZERO, payload)
+		return
+	if _is_kb_pickup_source():
+		BeatMatrixCellCls.clear_kb_drag_payload()
+		_apply_panel_style()
+		return
+	BeatMatrixCellCls.set_kb_drag_payload({"type": DRAG_TYPE_BANK, "uid": card_uid})
+	_apply_panel_style()
+
+
 ## Builds internal card widgets once on initial setup.
 func _ensure_ui_built() -> void:
 	if _drag_handle != null:
@@ -269,7 +307,7 @@ func _ensure_ui_built() -> void:
 
 	_lock_btn = Button.new()
 	_lock_btn.toggle_mode = true
-	_lock_btn.add_theme_font_size_override(&"font_size", 11)
+	_lock_btn.add_theme_font_size_override(&"font_size", 12)
 	_lock_btn.toggled.connect(func(pressed: bool) -> void:
 		lock_toggled.emit(card_uid, pressed)
 	)
@@ -281,7 +319,7 @@ func _ensure_ui_built() -> void:
 	top_row.add_child(spacer)
 
 	_lib_btn = Button.new()
-	_lib_btn.add_theme_font_size_override(&"font_size", 11)
+	_lib_btn.add_theme_font_size_override(&"font_size", 12)
 	_lib_btn.pressed.connect(func() -> void:
 		if primary_beat_id > 0:
 			inspect_requested.emit(primary_beat_id)
@@ -290,7 +328,7 @@ func _ensure_ui_built() -> void:
 
 	_remove_btn = Button.new()
 	_remove_btn.text = "✕"
-	_remove_btn.add_theme_font_size_override(&"font_size", 11)
+	_remove_btn.add_theme_font_size_override(&"font_size", 12)
 	_remove_btn.pressed.connect(func() -> void: remove_requested.emit(card_uid))
 	top_row.add_child(_remove_btn)
 
@@ -305,7 +343,7 @@ func _ensure_ui_built() -> void:
 	_notes_label.max_lines_visible = 2
 	_notes_label.mouse_filter = Control.MOUSE_FILTER_PASS
 	_notes_label.add_theme_color_override(&"font_color", ThemeBuilder.TEXT_MUTED)
-	_notes_label.add_theme_font_size_override(&"font_size", 11)
+	_notes_label.add_theme_font_size_override(&"font_size", 12)
 	vbox.add_child(_notes_label)
 
 	_title_edit = LineEdit.new()
@@ -374,3 +412,23 @@ func _extract_beat_ids(card_data: Dictionary) -> Array[int]:
 			if b_id >= 1 and b_id <= 55 and not ids.has(b_id):
 				ids.append(b_id)
 	return ids
+
+
+## Updates lock button visual and backing flag without rebuilding or deep-copying card data.
+func set_locked(locked: bool) -> void:
+	_card_data["locked"] = locked
+	if _lock_btn != null:
+		_lock_btn.set_pressed_no_signal(locked)
+		_lock_btn.text = "🔒" if locked else "🔓"
+
+
+## Lazily initializes shared immutable StyleBoxFlat instances once.
+static func _ensure_shared_styles() -> void:
+	if _panel_default_box != null:
+		return
+	_panel_default_box = ThemeBuilder.make_flat_box(
+		ThemeBuilder.BG_ELEVATED, ThemeBuilder.BORDER, 4, 8, 6
+	)
+	_panel_bt_box = ThemeBuilder.make_flat_box(
+		ThemeBuilder.BG_ELEVATED, ThemeBuilder.STATUS_WARN, 4, 8, 6
+	)

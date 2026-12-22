@@ -1,0 +1,504 @@
+## Canonical intermediate narrative model for game-engine exporters.
+class_name NarrativeExportModel
+extends RefCounted
+
+## Canonical intermediate export schema version.
+const EXPORT_SCHEMA_VERSION: int = 1
+
+## ScreenplayModel preload (acyclic: ScreenplayModel does not preload exporters or ProjectSchema).
+const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
+
+
+## Builds a normalized, deterministic narrative dictionary from a V2 project.
+static func build(
+	project: Dictionary,
+	chapter_filter_id: String = "",
+	lang: String = "en"
+) -> Dictionary:
+	var use_lang: String = "ru" if lang == "ru" else "en"
+	var clean_filter: String = chapter_filter_id.strip_edges()
+	var tp: Dictionary = _extract_title_page(project)
+	var proj_title: String = str(tp.get("title", project.get("title", ""))).strip_edges()
+	if proj_title.is_empty():
+		proj_title = str(project.get("title", "Untitled Project")).strip_edges()
+	if proj_title.is_empty():
+		proj_title = "Untitled Project"
+	var chapters_out: Array[Dictionary] = _collect_chapters(project, clean_filter)
+	var chapter_map: Dictionary = {}
+	for ch_dict: Dictionary in chapters_out:
+		chapter_map[str(ch_dict.get("id", ""))] = ch_dict
+	var beat_scripts: Dictionary = _extract_beat_scripts(project)
+	var raw_beats: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(
+		project, clean_filter
+	)
+	var beats_out: Array[Dictionary] = []
+	var raw_links_by_idx: Array[Array] = []
+	var used_node_ids: Dictionary = {}
+	for idx: int in range(raw_beats.size()):
+		var raw_b: Dictionary = raw_beats[idx]
+		var built: Dictionary = _build_beat_entry(
+			raw_b, idx, beat_scripts, use_lang, used_node_ids
+		)
+		beats_out.append(built)
+		var links_var: Variant = raw_b.get("links")
+		raw_links_by_idx.append(links_var if links_var is Array else [])
+		var ch_id: String = str(built.get("chapter_id", ""))
+		if chapter_map.has(ch_id):
+			var ch_entry: Dictionary = chapter_map[ch_id]
+			var uids_var: Variant = ch_entry.get("beat_uids")
+			if uids_var is Array:
+				(uids_var as Array).append(str(built.get("beat_uid", "")))
+	_resolve_beat_links(beats_out, raw_links_by_idx)
+	return {
+		"schema_version": int(project.get("schema_version", 2)),
+		"export_schema_version": EXPORT_SCHEMA_VERSION,
+		"format": "kgb_narrative_v1",
+		"language": use_lang,
+		"scope_chapter_id": clean_filter,
+		"project": {
+			"id": str(project.get("id", "")),
+			"title": proj_title,
+			"premise": str(project.get("premise", "")).strip_edges(),
+			"created_at": str(project.get("created_at", "")),
+			"updated_at": str(project.get("updated_at", "")),
+			"title_page": tp
+		},
+		"bible": _extract_bible(project),
+		"chapters": chapters_out,
+		"beats": beats_out
+	}
+
+
+## Sanitizes an arbitrary string into a lowercase ASCII identifier `[a-z0-9_]`.
+static func sanitize_identifier(raw: String, fallback: String = "id") -> String:
+	var lower: String = raw.strip_edges().to_lower()
+	var out: String = ""
+	var prev_under: bool = false
+	for i: int in range(lower.length()):
+		var code: int = lower.unicode_at(i)
+		var is_alnum: bool = (
+			(code >= 97 and code <= 122) or (code >= 48 and code <= 57)
+		)
+		if is_alnum:
+			out += lower.substr(i, 1)
+			prev_under = false
+		elif not prev_under and not out.is_empty():
+			out += "_"
+			prev_under = true
+	out = out.trim_suffix("_")
+	if out.is_empty():
+		return fallback
+	return out
+
+
+## Builds a deterministic ASCII node/knot/passage identifier from `seq_code` and `beat_uid`.
+static func make_beat_node_id(
+	seq_code: String,
+	beat_uid: String,
+	fallback_index: int = 0
+) -> String:
+	var safe_seq: String = sanitize_identifier(seq_code, "%04d" % ((fallback_index + 1) * 10))
+	var safe_uid: String = sanitize_identifier(beat_uid, "b_%d" % (fallback_index + 1))
+	return "seq_%s_%s" % [safe_seq, safe_uid]
+
+
+## Generates a deterministic uppercase UUID-v4-formatted string from a seed string.
+static func make_deterministic_uuid(seed_text: String) -> String:
+	var hex: String = seed_text.sha256_text().to_upper()
+	if hex.length() < 32:
+		hex = hex.rpad(32, "0")
+	var p1: String = hex.substr(0, 8)
+	var p2: String = hex.substr(8, 4)
+	var p3: String = "4" + hex.substr(13, 3)
+	var p4: String = "8" + hex.substr(17, 3)
+	var p5: String = hex.substr(20, 12)
+	return "%s-%s-%s-%s-%s" % [p1, p2, p3, p4, p5]
+
+
+## Parses Fountain screenplay text into structured typed blocks.
+static func parse_fountain_blocks(fountain_text: String) -> Array[Dictionary]:
+	var blocks: Array[Dictionary] = []
+	var normalized: String = fountain_text.replace("\r\n", "\n").strip_edges()
+	if normalized.is_empty():
+		return blocks
+	var lines: PackedStringArray = normalized.split("\n")
+	var prev_blank: bool = true
+	var in_dialogue: bool = false
+	var current_speaker: String = ""
+	for raw_line: String in lines:
+		var trimmed: String = raw_line.strip_edges()
+		if trimmed.is_empty():
+			in_dialogue = false
+			current_speaker = ""
+			prev_blank = true
+			continue
+		var block: Dictionary = _classify_fountain_line(
+			trimmed, prev_blank, in_dialogue, current_speaker
+		)
+		var b_type: String = str(block.get("type", "action"))
+		if b_type == "character":
+			in_dialogue = true
+			current_speaker = str(block.get("text", ""))
+		elif b_type == "seq_heading" or b_type == "scene_heading" or b_type == "transition":
+			in_dialogue = false
+			current_speaker = ""
+		blocks.append(block)
+		prev_blank = false
+	return blocks
+
+
+## Classifies one non-empty Fountain line into a structured block dictionary.
+static func _classify_fountain_line(
+	trimmed: String,
+	prev_blank: bool,
+	in_dialogue: bool,
+	current_speaker: String
+) -> Dictionary:
+	var result: Dictionary = {"type": "action", "text": trimmed}
+	if trimmed.to_upper().begins_with("SEQ."):
+		result = {"type": "seq_heading", "text": trimmed}
+	elif _is_scene_heading(trimmed):
+		result = {"type": "scene_heading", "text": trimmed}
+	elif _is_transition(trimmed):
+		var clean_tr: String = (
+			trimmed.substr(1).strip_edges() if trimmed.begins_with(">") else trimmed
+		)
+		result = {"type": "transition", "text": clean_tr}
+	elif trimmed.begins_with("=") or (trimmed.begins_with("[[") and trimmed.ends_with("]]")):
+		result = {"type": "note", "text": trimmed}
+	elif _is_character_cue(trimmed, prev_blank):
+		var clean_char: String = trimmed.trim_prefix("@").trim_suffix("^").strip_edges()
+		result = {"type": "character", "text": clean_char}
+	elif in_dialogue and trimmed.begins_with("(") and trimmed.ends_with(")"):
+		result = {"type": "parenthetical", "character": current_speaker, "text": trimmed}
+	elif in_dialogue:
+		result = {"type": "dialogue", "character": current_speaker, "text": trimmed}
+	return result
+
+
+## Builds one normalized beat dictionary and registers its unique `node_id`.
+static func _build_beat_entry(
+	raw_b: Dictionary,
+	idx: int,
+	beat_scripts: Dictionary,
+	use_lang: String,
+	used_node_ids: Dictionary
+) -> Dictionary:
+	var ch_id: String = str(raw_b.get("chapter_id", "")).strip_edges()
+	var ch_num: int = maxi(1, int(raw_b.get("chapter_num", 1)))
+	var ch_title: String = str(raw_b.get("chapter_title", "Chapter %d" % ch_num)).strip_edges()
+	var beat_uid: String = str(raw_b.get("beat_uid", "")).strip_edges()
+	if beat_uid.is_empty():
+		beat_uid = "b_idx_%d" % (idx + 1)
+	var seq_code: String = str(raw_b.get("seq_code", "")).strip_edges()
+	if seq_code.is_empty():
+		seq_code = ScreenplayModelCls.format_seq_code(ch_num * 100 + idx * 10)
+	var base_node_id: String = make_beat_node_id(seq_code, beat_uid, idx)
+	var node_id: String = base_node_id
+	var suffix: int = 2
+	while used_node_ids.has(node_id):
+		node_id = "%s_%d" % [base_node_id, suffix]
+		suffix += 1
+	used_node_ids[node_id] = true
+	var custom_title: String = str(raw_b.get("custom_title", "")).strip_edges()
+	var beat_ids: Array[int] = _to_int_array(raw_b.get("beat_ids"))
+	var kgb_beats: Array[Dictionary] = _build_kgb_beat_refs(beat_ids, use_lang)
+	var heading: String = ScreenplayModelCls.format_beat_heading(
+		seq_code, custom_title, beat_ids, use_lang
+	)
+	var display_title: String = _resolve_display_title(custom_title, kgb_beats, use_lang)
+	var skey: String = "%s::%s" % [ch_id, beat_uid]
+	var script_body: String = _get_beat_script_text(beat_scripts, skey)
+	var notes: String = str(raw_b.get("notes", "")).strip_edges()
+	var unified_body: String = script_body if not script_body.is_empty() else notes
+	var tags: Array[String] = _to_string_array(raw_b.get("tags"))
+	return {
+		"index": idx,
+		"node_id": node_id,
+		"beat_uid": beat_uid,
+		"seq_code": seq_code,
+		"seq_label": "SEQ. %s" % seq_code,
+		"heading": heading,
+		"chapter_id": ch_id,
+		"chapter_num": ch_num,
+		"chapter_title": ch_title,
+		"act": int(raw_b.get("act", 0)),
+		"row": int(raw_b.get("row", 0)),
+		"col": int(raw_b.get("col", 0)),
+		"coord": str(raw_b.get("coord", "")),
+		"custom_title": custom_title,
+		"title": display_title,
+		"beat_ids": beat_ids,
+		"kgb_beats": kgb_beats,
+		"tags": tags,
+		"locked": bool(raw_b.get("locked", false)),
+		"notes": notes,
+		"script_text": unified_body,
+		"blocks": parse_fountain_blocks(unified_body),
+		"links": []
+	}
+
+
+## Resolves explicit cell links or falls back to linear next-beat flow.
+static func _resolve_beat_links(
+	beats_out: Array[Dictionary],
+	raw_links_by_idx: Array[Array]
+) -> void:
+	var by_composite: Dictionary = {}
+	var by_uid: Dictionary = {}
+	var by_node: Dictionary = {}
+	var by_seq: Dictionary = {}
+	for b_dict: Dictionary in beats_out:
+		var ch_id: String = str(b_dict.get("chapter_id", ""))
+		var uid: String = str(b_dict.get("beat_uid", ""))
+		var nid: String = str(b_dict.get("node_id", ""))
+		var seq: String = str(b_dict.get("seq_code", ""))
+		by_composite["%s::%s" % [ch_id, uid]] = b_dict
+		if not by_uid.has(uid):
+			by_uid[uid] = b_dict
+		by_node[nid] = b_dict
+		if not by_seq.has(seq):
+			by_seq[seq] = b_dict
+	for idx: int in range(beats_out.size()):
+		var cur: Dictionary = beats_out[idx]
+		var raw_links: Array = raw_links_by_idx[idx]
+		var resolved: Array[Dictionary] = []
+		if not raw_links.is_empty():
+			for link_var: Variant in raw_links:
+				if not (link_var is Dictionary):
+					continue
+				var link_d: Dictionary = link_var
+				var target_key: String = str(link_d.get("target", "")).strip_edges()
+				var target_b: Dictionary = _lookup_link_target(
+					target_key, str(cur.get("chapter_id", "")),
+					by_composite, by_uid, by_node, by_seq
+				)
+				if not target_b.is_empty():
+					resolved.append({
+						"target_beat_uid": str(target_b.get("beat_uid", "")),
+						"target_node_id": str(target_b.get("node_id", "")),
+						"label": str(link_d.get("label", "")).strip_edges(),
+						"condition": str(link_d.get("condition", "")).strip_edges(),
+						"is_implicit": false
+					})
+		if resolved.is_empty() and raw_links.is_empty() and idx + 1 < beats_out.size():
+			var next_b: Dictionary = beats_out[idx + 1]
+			resolved.append({
+				"target_beat_uid": str(next_b.get("beat_uid", "")),
+				"target_node_id": str(next_b.get("node_id", "")),
+				"label": "",
+				"condition": "",
+				"is_implicit": true
+			})
+		cur["links"] = resolved
+
+
+## Looks up a target beat dictionary from a link reference string.
+static func _lookup_link_target(
+	target_key: String,
+	cur_ch_id: String,
+	by_composite: Dictionary,
+	by_uid: Dictionary,
+	by_node: Dictionary,
+	by_seq: Dictionary
+) -> Dictionary:
+	var found: Dictionary = {}
+	var local_key: String = "%s::%s" % [cur_ch_id, target_key]
+	if target_key.is_empty():
+		return found
+	if by_composite.has(target_key):
+		found = by_composite[target_key]
+	elif by_composite.has(local_key):
+		found = by_composite[local_key]
+	elif by_uid.has(target_key):
+		found = by_uid[target_key]
+	elif by_node.has(target_key):
+		found = by_node[target_key]
+	elif by_seq.has(target_key):
+		found = by_seq[target_key]
+	return found
+
+
+## Collects normalized chapter metadata filtered by optional `chapter_filter_id`.
+static func _collect_chapters(project: Dictionary, chapter_filter_id: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var chapters_var: Variant = project.get("chapters")
+	if not (chapters_var is Array):
+		return out
+	var chapters: Array = chapters_var
+	for ch_var: Variant in chapters:
+		if not (ch_var is Dictionary):
+			continue
+		var ch: Dictionary = ch_var
+		var ch_id: String = str(ch.get("id", "")).strip_edges()
+		if not chapter_filter_id.is_empty() and ch_id != chapter_filter_id:
+			continue
+		var ch_num: int = maxi(1, int(ch.get("chapter_num", 1)))
+		var ch_title: String = str(ch.get("title", "Chapter %d" % ch_num)).strip_edges()
+		out.append({
+			"id": ch_id,
+			"chapter_num": ch_num,
+			"title": ch_title,
+			"mission": str(ch.get("mission", "")).strip_edges(),
+			"framework_id": str(ch.get("framework_id", "none")),
+			"subtype": str(ch.get("subtype", "")),
+			"beat_uids": []
+		})
+	return out
+
+
+## Extracts normalized Game Bible fields from `project`.
+static func _extract_bible(project: Dictionary) -> Dictionary:
+	var out: Dictionary = {
+		"characters": "",
+		"world": "",
+		"items": "",
+		"enemies": "",
+		"protagonist": "",
+		"tone_constraints": "",
+		"strict_user_lore": true
+	}
+	var bible_var: Variant = project.get("bible")
+	if bible_var is Dictionary:
+		var src: Dictionary = bible_var
+		for key: String in [
+			"characters", "world", "items", "enemies", "protagonist", "tone_constraints"
+		]:
+			out[key] = str(src.get(key, "")).strip_edges()
+		out["strict_user_lore"] = bool(src.get("strict_user_lore", true))
+	return out
+
+
+## Extracts normalized title-page metadata from `project["script"]["title_page"]`.
+static func _extract_title_page(project: Dictionary) -> Dictionary:
+	var out: Dictionary = {
+		"title": str(project.get("title", "")).strip_edges(),
+		"credit": "Written by",
+		"author": "",
+		"draft_date": ""
+	}
+	var scr_var: Variant = project.get("script")
+	if scr_var is Dictionary:
+		var scr: Dictionary = scr_var
+		var tp_var: Variant = scr.get("title_page")
+		if tp_var is Dictionary:
+			var tp: Dictionary = tp_var
+			for key: String in ["title", "credit", "author", "draft_date"]:
+				var val: String = str(tp.get(key, out[key])).strip_edges()
+				out[key] = val
+	return out
+
+
+## Extracts `project["script"]["beat_scripts"]` dictionary safely.
+static func _extract_beat_scripts(project: Dictionary) -> Dictionary:
+	var scr_var: Variant = project.get("script")
+	if scr_var is Dictionary:
+		var scr: Dictionary = scr_var
+		var bs_var: Variant = scr.get("beat_scripts")
+		if bs_var is Dictionary:
+			return bs_var
+	return {}
+
+
+## Extracts trimmed script text for a `chapter_id::beat_uid` key.
+static func _get_beat_script_text(beat_scripts: Dictionary, key: String) -> String:
+	var entry_var: Variant = beat_scripts.get(key)
+	if entry_var is Dictionary:
+		var entry: Dictionary = entry_var
+		return str(entry.get("fountain", entry.get("text", ""))).strip_edges()
+	if entry_var != null:
+		return str(entry_var).strip_edges()
+	return ""
+
+
+## Resolves KGB beat titles via DataStore autoload if available in the scene tree.
+static func _build_kgb_beat_refs(beat_ids: Array[int], use_lang: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var ds: Node = null
+	var loop: MainLoop = Engine.get_main_loop()
+	if loop is SceneTree:
+		var tree: SceneTree = loop
+		ds = tree.root.get_node_or_null(^"DataStore")
+	for bid: int in beat_ids:
+		var b_title: String = "Beat #%d" % bid
+		if ds != null and ds.has_method(&"get_beat_title"):
+			b_title = str(ds.call(&"get_beat_title", bid, use_lang))
+		out.append({"id": bid, "title": b_title})
+	return out
+
+
+## Resolves a human-readable beat title from custom title or KGB beat references.
+static func _resolve_display_title(
+	custom_title: String,
+	kgb_beats: Array[Dictionary],
+	use_lang: String
+) -> String:
+	if not custom_title.is_empty():
+		return custom_title
+	if not kgb_beats.is_empty():
+		var parts: Array[String] = []
+		for ref: Dictionary in kgb_beats:
+			parts.append("#%d %s" % [int(ref.get("id", 0)), str(ref.get("title", ""))])
+		return " + ".join(parts)
+	return "Свой бит" if use_lang == "ru" else "Custom Beat"
+
+
+## Returns true if `trimmed` is a Fountain scene heading.
+static func _is_scene_heading(trimmed: String) -> bool:
+	var up: String = trimmed.to_upper()
+	if up.begins_with("INT.") or up.begins_with("EXT.") or up.begins_with("INT./EXT."):
+		return true
+	if up.begins_with("INT/EXT") or up.begins_with("I/E.") or up.begins_with("I/E "):
+		return true
+	return trimmed.begins_with(".") and not trimmed.begins_with("..") and trimmed.length() > 1
+
+
+## Returns true if `trimmed` is a Fountain transition line.
+static func _is_transition(trimmed: String) -> bool:
+	if trimmed.begins_with(">") and not trimmed.ends_with("<"):
+		return true
+	return trimmed.ends_with("TO:") and trimmed == trimmed.to_upper()
+
+
+## Returns true if `trimmed` is a Fountain character cue line.
+static func _is_character_cue(trimmed: String, prev_blank: bool) -> bool:
+	if not prev_blank or trimmed.length() > 48:
+		return false
+	if trimmed.to_upper().begins_with("SEQ.") or _is_scene_heading(trimmed) \
+			or _is_transition(trimmed):
+		return false
+	if trimmed.begins_with("=") or trimmed.begins_with("[[") or trimmed.begins_with("#"):
+		return false
+	if trimmed.begins_with("(") or trimmed.begins_with(">"):
+		return false
+	var stripped: String = trimmed.trim_prefix("@").trim_suffix("^").strip_edges()
+	var has_letter: bool = false
+	for i: int in range(stripped.length()):
+		var ch: String = stripped.substr(i, 1)
+		if ch != ch.to_upper():
+			return false
+		if ch != ch.to_lower():
+			has_letter = true
+	return has_letter
+
+
+## Converts an untyped Variant array into a typed `Array[int]`.
+static func _to_int_array(value: Variant) -> Array[int]:
+	var out: Array[int] = []
+	if value is Array:
+		var arr: Array = value
+		for item: Variant in arr:
+			out.append(int(item))
+	return out
+
+
+## Converts an untyped Variant array into a typed `Array[String]`.
+static func _to_string_array(value: Variant) -> Array[String]:
+	var out: Array[String] = []
+	if value is Array:
+		var arr: Array = value
+		for item: Variant in arr:
+			var s: String = str(item).strip_edges()
+			if not s.is_empty():
+				out.append(s)
+	return out

@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/tabs/propp_lab_tab.gd" id="1_script"]
+[ext_resource type="Script" path="res://scripts/ui/propp_palette_panel.gd" id="2_palette"]
 
 [node name="ProppLabTab" type="MarginContainer"]
 anchors_preset = 15
@@ -26,21 +27,21 @@ theme_override_constants/separation = 8
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="NotationSubBtn" type="Button" parent="MainVBox/SubNavRow"]
+[node name="PaletteSubBtn" type="Button" parent="MainVBox/SubNavRow"]
 layout_mode = 2
 toggle_mode = true
 button_pressed = true
-text = "Notation & 31 Functions"
+text = "Symbol Palette & 31 Functions"
 
 [node name="ExamplesSubBtn" type="Button" parent="MainVBox/SubNavRow"]
 layout_mode = 2
 toggle_mode = true
-text = "Worked Examples (Split View)"
+text = "Worked Examples & Full Tales"
 
-[node name="BuilderSubBtn" type="Button" parent="MainVBox/SubNavRow"]
+[node name="GuideSubBtn" type="Button" parent="MainVBox/SubNavRow"]
 layout_mode = 2
 toggle_mode = true
-text = "How to Write & Formula Builder"
+text = "Guide & 7 Archetypes"
 
 [node name="Spacer" type="Control" parent="MainVBox/SubNavRow"]
 layout_mode = 2
@@ -53,96 +54,11 @@ size_flags_vertical = 3
 current_tab = 0
 tabs_visible = false
 
-[node name="NotationView" type="HSplitContainer" parent="MainVBox/SubViewTabs"]
+[node name="PaletteView" type="MarginContainer" parent="MainVBox/SubViewTabs"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
-
-[node name="LeftRefScroll" type="ScrollContainer" parent="MainVBox/SubViewTabs/NotationView"]
-custom_minimum_size = Vector2(320, 0)
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 3
-size_flags_stretch_ratio = 0.42
-horizontal_scroll_mode = 0
-
-[node name="LeftRefVBox" type="VBoxContainer" parent="MainVBox/SubViewTabs/NotationView/LeftRefScroll"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 8
-
-[node name="QuickStartPanel" type="PanelContainer" parent="MainVBox/SubViewTabs/NotationView/LeftRefScroll/LeftRefVBox"]
-layout_mode = 2
-
-[node name="QuickStartVBox" type="VBoxContainer" parent="MainVBox/SubViewTabs/NotationView/LeftRefScroll/LeftRefVBox/QuickStartPanel"]
-layout_mode = 2
-theme_override_constants/separation = 4
-
-[node name="QuickStartHeader" type="Label" parent="MainVBox/SubViewTabs/NotationView/LeftRefScroll/LeftRefVBox/QuickStartPanel/QuickStartVBox"]
-layout_mode = 2
-text = "QUICK START: HOW PROPP WORKS"
-
-[node name="QuickStartRich" type="RichTextLabel" parent="MainVBox/SubViewTabs/NotationView/LeftRefScroll/LeftRefVBox/QuickStartPanel/QuickStartVBox"]
-layout_mode = 2
-focus_mode = 2
-bbcode_enabled = true
-fit_content = true
-selection_enabled = true
-
-[node name="ArchetypesHeader" type="Label" parent="MainVBox/SubViewTabs/NotationView/LeftRefScroll/LeftRefVBox"]
-layout_mode = 2
-text = "7 CHARACTER ARCHETYPES"
-
-[node name="ArchetypesRich" type="RichTextLabel" parent="MainVBox/SubViewTabs/NotationView/LeftRefScroll/LeftRefVBox"]
-custom_minimum_size = Vector2(0, 220)
-layout_mode = 2
-focus_mode = 2
-bbcode_enabled = true
-fit_content = true
-selection_enabled = true
-
-[node name="NotationHeader" type="Label" parent="MainVBox/SubViewTabs/NotationView/LeftRefScroll/LeftRefVBox"]
-layout_mode = 2
-text = "ALGEBRAIC NOTATION GUIDE"
-
-[node name="NotationRich" type="RichTextLabel" parent="MainVBox/SubViewTabs/NotationView/LeftRefScroll/LeftRefVBox"]
-custom_minimum_size = Vector2(0, 220)
-layout_mode = 2
-focus_mode = 2
-bbcode_enabled = true
-fit_content = true
-selection_enabled = true
-
-[node name="RightFuncsPane" type="VBoxContainer" parent="MainVBox/SubViewTabs/NotationView"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 3
-size_flags_stretch_ratio = 0.58
-theme_override_constants/separation = 8
-
-[node name="FuncsFilterRow" type="HBoxContainer" parent="MainVBox/SubViewTabs/NotationView/RightFuncsPane"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="FuncSearchEdit" type="LineEdit" parent="MainVBox/SubViewTabs/NotationView/RightFuncsPane/FuncsFilterRow"]
-layout_mode = 2
-size_flags_horizontal = 3
-placeholder_text = "Search 31 Propp functions by symbol, name, or game example..."
-
-[node name="PhaseOption" type="OptionButton" parent="MainVBox/SubViewTabs/NotationView/RightFuncsPane/FuncsFilterRow"]
-custom_minimum_size = Vector2(180, 0)
-layout_mode = 2
-
-[node name="FuncsScroll" type="ScrollContainer" parent="MainVBox/SubViewTabs/NotationView/RightFuncsPane"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 3
-horizontal_scroll_mode = 0
-
-[node name="FuncsVBox" type="VBoxContainer" parent="MainVBox/SubViewTabs/NotationView/RightFuncsPane/FuncsScroll"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 6
+script = ExtResource("2_palette")
 
 [node name="ExamplesView" type="VBoxContainer" parent="MainVBox/SubViewTabs"]
 visible = false
@@ -163,6 +79,9 @@ placeholder_text = "Search examples by title, Afanasyev #, Propp ref, or formula
 [node name="ExampleCategoryOption" type="OptionButton" parent="MainVBox/SubViewTabs/ExamplesView/ExamplesFilterRow"]
 custom_minimum_size = Vector2(220, 0)
 layout_mode = 2
+clip_text = true
+text_overrun_behavior = 3
+fit_to_longest_item = false
 
 [node name="ExampleCountLabel" type="Label" parent="MainVBox/SubViewTabs/ExamplesView/ExamplesFilterRow"]
 layout_mode = 2
@@ -180,6 +99,7 @@ text = "Worked Example:"
 custom_minimum_size = Vector2(240, 0)
 layout_mode = 2
 clip_text = true
+text_overrun_behavior = 3
 fit_to_longest_item = false
 
 [node name="SourceLabel" type="Label" parent="MainVBox/SubViewTabs/ExamplesView/ExamplesTopRow"]
@@ -191,6 +111,25 @@ clip_text = true
 [node name="CloneFormulaBtn" type="Button" parent="MainVBox/SubViewTabs/ExamplesView/ExamplesTopRow"]
 layout_mode = 2
 text = "Clone to Formula Builder"
+
+[node name="ViewModeRow" type="HBoxContainer" parent="MainVBox/SubViewTabs/ExamplesView"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="SegmentedViewBtn" type="Button" parent="MainVBox/SubViewTabs/ExamplesView/ViewModeRow"]
+layout_mode = 2
+toggle_mode = true
+button_pressed = true
+text = "Segmented Analysis"
+
+[node name="FullTaleViewBtn" type="Button" parent="MainVBox/SubViewTabs/ExamplesView/ViewModeRow"]
+layout_mode = 2
+toggle_mode = true
+text = "Full Tale Text"
+
+[node name="ModeSpacer" type="Control" parent="MainVBox/SubViewTabs/ExamplesView/ViewModeRow"]
+layout_mode = 2
+size_flags_horizontal = 3
 
 [node name="FormulaBannerPanel" type="PanelContainer" parent="MainVBox/SubViewTabs/ExamplesView"]
 layout_mode = 2
@@ -260,128 +199,119 @@ theme_override_constants/separation = 4
 layout_mode = 2
 
 [node name="SegmentDetailRich" type="RichTextLabel" parent="MainVBox/SubViewTabs/ExamplesView/SegmentDetailPanel"]
-custom_minimum_size = Vector2(0, 62)
+custom_minimum_size = Vector2(0, 78)
 layout_mode = 2
 bbcode_enabled = true
 fit_content = true
 selection_enabled = true
 
-[node name="BuilderView" type="HSplitContainer" parent="MainVBox/SubViewTabs"]
+[node name="FullTalePanel" type="PanelContainer" parent="MainVBox/SubViewTabs/ExamplesView"]
 visible = false
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 
-[node name="GuideScroll" type="ScrollContainer" parent="MainVBox/SubViewTabs/BuilderView"]
+[node name="FullTaleVBox" type="VBoxContainer" parent="MainVBox/SubViewTabs/ExamplesView/FullTalePanel"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 6
+
+[node name="FullTaleSourceLabel" type="Label" parent="MainVBox/SubViewTabs/ExamplesView/FullTalePanel/FullTaleVBox"]
+layout_mode = 2
+text = ""
+autowrap_mode = 3
+
+[node name="FullTaleRich" type="RichTextLabel" parent="MainVBox/SubViewTabs/ExamplesView/FullTalePanel/FullTaleVBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+focus_mode = 2
+bbcode_enabled = false
+selection_enabled = true
+
+[node name="GuideView" type="HSplitContainer" parent="MainVBox/SubViewTabs"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="LeftRefScroll" type="ScrollContainer" parent="MainVBox/SubViewTabs/GuideView"]
 custom_minimum_size = Vector2(320, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
-size_flags_stretch_ratio = 0.44
+size_flags_stretch_ratio = 0.48
 horizontal_scroll_mode = 0
 
-[node name="GuideVBox" type="VBoxContainer" parent="MainVBox/SubViewTabs/BuilderView/GuideScroll"]
+[node name="LeftRefVBox" type="VBoxContainer" parent="MainVBox/SubViewTabs/GuideView/LeftRefScroll"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 8
 
-[node name="GuideHeader" type="Label" parent="MainVBox/SubViewTabs/BuilderView/GuideScroll/GuideVBox"]
+[node name="QuickStartPanel" type="PanelContainer" parent="MainVBox/SubViewTabs/GuideView/LeftRefScroll/LeftRefVBox"]
 layout_mode = 2
-text = "HOW TO WRITE STORIES WITH PROPP ALGEBRA"
 
-[node name="GuideRich" type="RichTextLabel" parent="MainVBox/SubViewTabs/BuilderView/GuideScroll/GuideVBox"]
+[node name="QuickStartVBox" type="VBoxContainer" parent="MainVBox/SubViewTabs/GuideView/LeftRefScroll/LeftRefVBox/QuickStartPanel"]
 layout_mode = 2
-size_flags_vertical = 3
+theme_override_constants/separation = 4
+
+[node name="QuickStartHeader" type="Label" parent="MainVBox/SubViewTabs/GuideView/LeftRefScroll/LeftRefVBox/QuickStartPanel/QuickStartVBox"]
+layout_mode = 2
+text = "QUICK START: HOW PROPP WORKS"
+
+[node name="QuickStartRich" type="RichTextLabel" parent="MainVBox/SubViewTabs/GuideView/LeftRefScroll/LeftRefVBox/QuickStartPanel/QuickStartVBox"]
+layout_mode = 2
 focus_mode = 2
 bbcode_enabled = true
 fit_content = true
 selection_enabled = true
 
-[node name="BuilderPane" type="VBoxContainer" parent="MainVBox/SubViewTabs/BuilderView"]
+[node name="ArchetypesHeader" type="Label" parent="MainVBox/SubViewTabs/GuideView/LeftRefScroll/LeftRefVBox"]
+layout_mode = 2
+text = "7 CHARACTER ARCHETYPES"
+
+[node name="ArchetypesRich" type="RichTextLabel" parent="MainVBox/SubViewTabs/GuideView/LeftRefScroll/LeftRefVBox"]
+custom_minimum_size = Vector2(0, 220)
+layout_mode = 2
+focus_mode = 2
+bbcode_enabled = true
+fit_content = true
+selection_enabled = true
+
+[node name="NotationHeader" type="Label" parent="MainVBox/SubViewTabs/GuideView/LeftRefScroll/LeftRefVBox"]
+layout_mode = 2
+text = "ALGEBRAIC NOTATION GUIDE"
+
+[node name="NotationRich" type="RichTextLabel" parent="MainVBox/SubViewTabs/GuideView/LeftRefScroll/LeftRefVBox"]
+custom_minimum_size = Vector2(0, 220)
+layout_mode = 2
+focus_mode = 2
+bbcode_enabled = true
+fit_content = true
+selection_enabled = true
+
+[node name="GuideScroll" type="ScrollContainer" parent="MainVBox/SubViewTabs/GuideView"]
+custom_minimum_size = Vector2(320, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
-size_flags_stretch_ratio = 0.56
-theme_override_constants/separation = 8
-
-[node name="PaletteHeader" type="Label" parent="MainVBox/SubViewTabs/BuilderView/BuilderPane"]
-layout_mode = 2
-text = "CLICKABLE PROPP SYMBOL PALETTE"
-
-[node name="PaletteSplitRow" type="HBoxContainer" parent="MainVBox/SubViewTabs/BuilderView/BuilderPane"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 8
-
-[node name="SymbolPaletteGrid" type="GridContainer" parent="MainVBox/SubViewTabs/BuilderView/BuilderPane/PaletteSplitRow"]
-layout_mode = 2
-size_flags_vertical = 0
-theme_override_constants/h_separation = 4
-theme_override_constants/v_separation = 4
-columns = 7
-
-[node name="SubtypeDrawerPanel" type="PanelContainer" parent="MainVBox/SubViewTabs/BuilderView/BuilderPane/PaletteSplitRow"]
-custom_minimum_size = Vector2(260, 0)
-layout_mode = 2
-size_flags_horizontal = 3
-
-[node name="SubtypeDrawerVBox" type="VBoxContainer" parent="MainVBox/SubViewTabs/BuilderView/BuilderPane/PaletteSplitRow/SubtypeDrawerPanel"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 3
-theme_override_constants/separation = 6
-
-[node name="SubtypeHeaderLabel" type="Label" parent="MainVBox/SubViewTabs/BuilderView/BuilderPane/PaletteSplitRow/SubtypeDrawerPanel/SubtypeDrawerVBox"]
-layout_mode = 2
-text = "Click any symbol on the left to browse its numbered variations (e.g. A¹..A¹⁹, B¹..B⁷)."
-autowrap_mode = 3
-
-[node name="SubtypeScroll" type="ScrollContainer" parent="MainVBox/SubViewTabs/BuilderView/BuilderPane/PaletteSplitRow/SubtypeDrawerPanel/SubtypeDrawerVBox"]
-custom_minimum_size = Vector2(0, 140)
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 3
+size_flags_stretch_ratio = 0.52
 horizontal_scroll_mode = 0
 
-[node name="SubtypeFlow" type="HFlowContainer" parent="MainVBox/SubViewTabs/BuilderView/BuilderPane/PaletteSplitRow/SubtypeDrawerPanel/SubtypeDrawerVBox/SubtypeScroll"]
+[node name="GuideVBox" type="VBoxContainer" parent="MainVBox/SubViewTabs/GuideView/GuideScroll"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/h_separation = 4
-theme_override_constants/v_separation = 4
+theme_override_constants/separation = 8
 
-[node name="FormulaInputRow" type="HBoxContainer" parent="MainVBox/SubViewTabs/BuilderView/BuilderPane"]
+[node name="GuideHeader" type="Label" parent="MainVBox/SubViewTabs/GuideView/GuideScroll/GuideVBox"]
 layout_mode = 2
-theme_override_constants/separation = 6
+text = "HOW TO WRITE STORIES WITH PROPP ALGEBRA"
 
-[node name="FormulaEdit" type="LineEdit" parent="MainVBox/SubViewTabs/BuilderView/BuilderPane/FormulaInputRow"]
+[node name="GuideRich" type="RichTextLabel" parent="MainVBox/SubViewTabs/GuideView/GuideScroll/GuideVBox"]
 layout_mode = 2
-size_flags_horizontal = 3
-text = "α β γ δ A B C ↑ D E F H I K ↓ Pr Rs W"
-placeholder_text = "Enter Propp formula (e.g. α γ δ A B C ↑ D E F H I K ↓ W)..."
-
-[node name="ClearFormulaBtn" type="Button" parent="MainVBox/SubViewTabs/BuilderView/BuilderPane/FormulaInputRow"]
-layout_mode = 2
-text = "Clear"
-
-[node name="SendToStudioBtn" type="Button" parent="MainVBox/SubViewTabs/BuilderView/BuilderPane/FormulaInputRow"]
-layout_mode = 2
-text = "Send to Beat Studio"
-
-[node name="ParseStatusLabel" type="Label" parent="MainVBox/SubViewTabs/BuilderView/BuilderPane"]
-layout_mode = 2
-text = "Valid formula."
-autowrap_mode = 3
-
-[node name="OutlineScroll" type="ScrollContainer" parent="MainVBox/SubViewTabs/BuilderView/BuilderPane"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 3
-horizontal_scroll_mode = 0
-
-[node name="OutlineRich" type="RichTextLabel" parent="MainVBox/SubViewTabs/BuilderView/BuilderPane/OutlineScroll"]
-layout_mode = 2
-size_flags_horizontal = 3
 size_flags_vertical = 3
 focus_mode = 2
 bbcode_enabled = true
+fit_content = true
 selection_enabled = true
