@@ -16,6 +16,48 @@ const BeatMatrixOpsCls = preload("res://scripts/ui/beat_matrix_ops.gd")
 ## Propp formula parser preload.
 const ProppFormulaParserCls = preload("res://scripts/ui/propp_formula_parser.gd")
 
+## Wave 1A security verification helpers preload.
+const SmokeSecurityChecksCls = preload("res://tests/smoke_security_checks.gd")
+
+## SafeLauncher unit tests preload.
+const SafeLauncherTestsCls = preload("res://tests/test_safe_launcher.gd")
+
+## Wave 1B verification helpers preload.
+const SmokeWave1bChecksCls = preload("res://tests/smoke_wave1b_checks.gd")
+
+## Wave 1C verification helpers preload.
+const SmokeWave1cChecksCls = preload("res://tests/smoke_wave1c_checks.gd")
+const SmokeEntityRegChecksCls = preload("res://tests/smoke_entity_registry_checks.gd")
+const SmokeProppSchemaChecksCls = preload("res://tests/smoke_propp_schema_checks.gd")
+const SmokeIntegrityChecksCls = preload("res://tests/smoke_integrity_checks.gd")
+const SmokeAiClientsChecksCls = preload("res://tests/smoke_ai_clients_checks.gd")
+const SmokeAiRoutingChecksCls = preload("res://tests/smoke_ai_routing_checks.gd")
+const SmokeFwPromptChecksCls = preload("res://tests/smoke_framework_prompt_checks.gd")
+const SmokeValidatorChecksCls = preload("res://tests/smoke_validator_checks.gd")
+const SmokeCodeEditChecksCls = preload("res://tests/smoke_codeedit_checks.gd")
+const SmokeFocusLifecycleChecksCls = preload("res://tests/smoke_focus_lifecycle_checks.gd")
+const SmokeShortcutsChecksCls = preload("res://tests/smoke_shortcuts_checks.gd")
+const SmokeWidgetFocusChecksCls = preload("res://tests/smoke_widget_focus_checks.gd")
+const SmokeExportersChecksCls = preload("res://tests/smoke_exporters_checks.gd")
+const SmokeBundleChecksCls = preload("res://tests/smoke_bundle_checks.gd")
+const SmokeCraftLensChecksCls = preload("res://tests/smoke_craft_lens_checks.gd")
+const SmokeDiffLockChecksCls = preload("res://tests/smoke_diff_lock_checks.gd")
+
+## Wave 1C reliability checks preload.
+const SmokeReliabilityChecksCls = preload("res://tests/smoke_reliability_checks.gd")
+
+## Wave 1C screenplay perf checks preload.
+const SmokeScreenplayPerfChecksCls = preload("res://tests/smoke_screenplay_perf_checks.gd")
+
+## Wave 1C video visibility and timeline playhead checks preload.
+const SmokeVideoPerfChecksCls = preload("res://tests/smoke_video_perf_checks.gd")
+
+## Wave 1C async hardware probe checks preload.
+const SmokeHwProbeChecksCls = preload("res://tests/smoke_hw_probe_checks.gd")
+
+## ThemeBuilder preload for focus ring token verification.
+const ThemeBuilderCls = preload("res://scripts/ui/theme_builder.gd")
+
 ## Expected built-in video breakdown IDs in v2.1.
 const EXPECTED_BREAKDOWNS: Array[String] = [
 	"hl2_ep2", "hl2_ep1", "hl2", "hl2_lost_coast",
@@ -63,13 +105,34 @@ static func run_all(
 	_test_auto_export_rule(check_fn)
 	_test_beat_matrix_ops_v21(check_fn)
 	_test_notes_script_unify_v21(check_fn)
+	_test_beat_studio_matrix_upgrades(root, data_store, check_fn)
 	_test_propp_v21(data_store, check_fn)
 	_test_all_breakdowns_v21(data_store, check_fn)
+	SmokeSecurityChecksCls.test_video_filename_validation(data_store, check_fn)
 	_test_gemini_and_tabs_v21(check_fn)
+	_test_project_json_and_export_safety(data_store, check_fn)
 	_test_scene_invariants_v21(root, check_fn)
-	_test_beat_studio_stream_isolation(root, data_store, check_fn)
-	_test_screenplay_prompt_enrichment(ai_backend, check_fn)
-	_test_screenplay_draft_modes(root, data_store, check_fn)
+	SmokeSecurityChecksCls.test_openai_url_and_redirects(ai_backend, check_fn)
+	SafeLauncherTestsCls.run_checks(root, check_fn)
+	SmokeWave1bChecksCls.run_all(root, data_store, check_fn)
+	SmokeWave1cChecksCls.run_all(root, data_store, ai_backend, check_fn)
+	SmokeReliabilityChecksCls.run_all(root, data_store, check_fn)
+	SmokeScreenplayPerfChecksCls.run_all(root, check_fn)
+	SmokeEntityRegChecksCls.test_entity_registry_and_beat_tags(root, ai_backend, check_fn)
+	SmokeDiffLockChecksCls.run_all(root, data_store, check_fn)
+	SmokeCraftLensChecksCls._test_formalist_lenses_and_antislop(data_store, ai_backend, check_fn)
+	SmokeProppSchemaChecksCls._test_propp_schema_and_prompts_v22(data_store, ai_backend, check_fn)
+	SmokeIntegrityChecksCls._test_seq_lifecycle_v22(root, check_fn)
+	SmokeBundleChecksCls._test_bundles_import_and_structured_exports(data_store, check_fn)
+	SmokeExportersChecksCls._test_narrative_exporters_v22(check_fn)
+	SmokeWidgetFocusChecksCls._test_keyboard_focus_controls(root, check_fn)
+	SmokeShortcutsChecksCls._test_shortcuts_v22(root, check_fn)
+	SmokeFocusLifecycleChecksCls._test_focus_lifecycle(root, check_fn)
+	SmokeCodeEditChecksCls._test_script_code_edit_v22(check_fn)
+	SmokeValidatorChecksCls._test_structural_validator(check_fn)
+	SmokeFwPromptChecksCls._test_framework_compiler_all_ten(ai_backend, check_fn)
+	SmokeAiRoutingChecksCls._test_beat_studio_stream_isolation(root, data_store, check_fn)
+	SmokeAiClientsChecksCls._test_gemini_migration_and_headers(data_store, check_fn)
 
 
 ## Verifies V1->V2 migration of an in-memory Bella Tunnel Vision project dict.
@@ -262,26 +325,41 @@ static func _test_screenplay_model(check_fn: Callable) -> void:
 	var p_chs: Array = proj["chapters"]
 	p_chs[0] = ch
 	var scr: Dictionary = proj["script"]
+	var tp: Dictionary = scr["title_page"]
+	tp["credit"] = "Written by"
+	tp["author"] = "A. Writer"
 	var bs: Dictionary = scr["beat_scripts"]
 	bs["ch_1::b_1"] = sample_fountain
 	var f_out: String = ScreenplayModelCls.export_project_fountain(proj, "", "en")
 	var m_out: String = ScreenplayModelCls.export_project_markdown(proj, "", "en")
 	var h_out: String = ScreenplayModelCls.export_project_printable_html(proj, "", "en")
 	check_fn.call(
-		f_out.contains("Title: Docks Game") and f_out.contains("SEQ. 0110 — First"),
-		"export_project_fountain writes title page and SEQ heading"
+		f_out.contains("Title: Docks Game") and f_out.contains("Credit: Written by")
+		and f_out.contains("Author: A. Writer") and f_out.contains("# Chapter 1 - Docks")
+		and f_out.contains("SEQ. 0110 — First") and f_out.contains("INT. DOCK - NIGHT")
+		and f_out.contains("BELLA") and f_out.contains("(quietly)")
+		and f_out.contains("Keep moving [[note [x]]].") and f_out.contains("> CUT TO:"),
+		"export_project_fountain writes title page, chapter, SEQ, scene, dialogue, and transition"
 	)
 	check_fn.call(
-		m_out.contains("# Docks Game") and m_out.contains("```fountain"),
-		"export_project_markdown writes header and fountain block"
+		m_out.contains("# Docks Game") and m_out.contains("_Written by A. Writer_")
+		and m_out.contains("## Chapter 1 - Docks") and m_out.contains("### SEQ. 0110 — First")
+		and m_out.contains("```fountain") and m_out.contains("INT. DOCK - NIGHT")
+		and m_out.contains("BELLA") and m_out.contains("```\n"),
+		"export_project_markdown writes title, author, chapter, SEQ heading, and fountain fence"
 	)
 	check_fn.call(
-		h_out.contains("Courier New") and h_out.contains("seq-heading"),
-		"export_project_printable_html writes Courier New printable HTML"
+		h_out.contains("<!DOCTYPE html>") and h_out.contains("@page { size: letter;")
+		and h_out.contains("Courier New") and h_out.contains("class=\"title-page\"")
+		and h_out.contains("<h2 class=\"chapter\">Chapter 1 - Docks</h2>")
+		and h_out.contains("seq-heading") and h_out.contains("scene-heading")
+		and h_out.contains("class=\"character\"") and h_out.contains("class=\"parenthetical\"")
+		and h_out.contains("class=\"dialogue\"") and h_out.contains("class=\"transition\""),
+		"export_project_printable_html writes printable US Letter Courier HTML with scene classes"
 	)
 
 
-## Verifies HistoryManager push, undo, redo, jump_to, cap-at-50, persistence, and cleanup.
+## Verifies HistoryManager per-snapshot storage, undo/redo/jump, migration, and directory cleanup.
 static func _test_history_manager(check_fn: Callable) -> void:
 	var hm: HistoryManagerCls = HistoryManagerCls.new()
 	hm.delete_for_project(TEMP_HIST_ID)
@@ -289,30 +367,145 @@ static func _test_history_manager(check_fn: Callable) -> void:
 	check_fn.call(hm.get_entries_meta().size() == 1, "HistoryManager seeds Initial State")
 	for i: int in range(1, 60):
 		hm.push_snapshot("Step %d" % i, {"step": i})
+	hm.flush()
 	var meta_capped: Array[Dictionary] = hm.get_entries_meta()
 	check_fn.call(meta_capped.size() == 50, "HistoryManager caps entries at 50")
+
+	var hist_dir: String = "user://history/%s" % TEMP_HIST_ID
+	var index_path: String = "%s/index.json" % hist_dir
+	var snap_files_before: Array[String] = _list_snapshot_files(hist_dir)
+	check_fn.call(
+		FileAccess.file_exists(index_path) and snap_files_before.size() == 50
+		and not FileAccess.file_exists("%s/snap_1.json" % hist_dir),
+		"HistoryManager writes index.json and caps snap_<seq>.json files at 50"
+	)
+
+	var mtimes_before: Dictionary = _collect_file_mtimes(hist_dir, snap_files_before)
 	var u_snap: Dictionary = hm.undo()
 	check_fn.call(int(u_snap.get("step", -1)) == 58 and hm.can_redo(), "HistoryManager undo OK")
 	var r_snap: Dictionary = hm.redo()
 	check_fn.call(int(r_snap.get("step", -1)) == 59 and not hm.can_redo(), "HistoryManager redo OK")
 	var j_snap: Dictionary = hm.jump_to(0)
 	check_fn.call(int(j_snap.get("step", -1)) == 10, "HistoryManager jump_to(0) hits capped step 10")
+
+	var snap_files_after: Array[String] = _list_snapshot_files(hist_dir)
+	var mtimes_after: Dictionary = _collect_file_mtimes(hist_dir, snap_files_after)
+	check_fn.call(
+		snap_files_after == snap_files_before and mtimes_after == mtimes_before
+		and not HistoryManagerCls._pending_tasks_by_project.has(TEMP_HIST_ID),
+		"HistoryManager undo/redo/jump_to leaves all snap_<seq>.json files untouched"
+	)
+
 	var hm2: HistoryManagerCls = HistoryManagerCls.new()
 	hm2.load_for_project(TEMP_HIST_ID, {})
+	var lazy_snap: Dictionary = hm2.jump_to(0)
 	check_fn.call(
-		hm2.get_entries_meta().size() == 50 and hm2.get_current_index() == 0,
-		"HistoryManager persists entries and current_index across reload"
+		hm2.get_entries_meta().size() == 50 and hm2.get_current_index() == 0
+		and int(lazy_snap.get("step", -1)) == 10,
+		"HistoryManager persists entries, current_index, and lazy-loads snapshots across reload"
 	)
+
+	hm2.jump_to(47)
+	hm2.push_snapshot("Branch Edit", {"step": 999})
+	hm2.flush()
+	check_fn.call(
+		hm2.get_entries_meta().size() == 49 and _list_snapshot_files(hist_dir).size() == 49,
+		"HistoryManager prunes redo-branch snap_<seq>.json files on push_snapshot"
+	)
+
+	hm2.clear_keep_current({"step": 1000})
+	hm2.flush()
+	check_fn.call(
+		hm2.get_entries_meta().size() == 1 and _list_snapshot_files(hist_dir).size() == 1,
+		"HistoryManager clear_keep_current removes older snap_<seq>.json files"
+	)
+
 	hm2.delete_for_project(TEMP_HIST_ID)
-	var hist_path: String = "user://history/%s.history.json" % TEMP_HIST_ID
-	check_fn.call(not FileAccess.file_exists(hist_path), "HistoryManager delete_for_project cleans up")
+	var legacy_path: String = "user://history/%s.history.json" % TEMP_HIST_ID
+	var dir_global: String = ProjectSettings.globalize_path(hist_dir)
+	check_fn.call(
+		not DirAccess.dir_exists_absolute(dir_global) and not FileAccess.file_exists(legacy_path),
+		"HistoryManager delete_for_project cleans up directory and legacy file"
+	)
+
+	_test_history_legacy_migration(check_fn)
 
 
-## Round-trips all 5 AI providers' settings and restores every original field cleanly.
+## Verifies automatic migration from legacy `<project_id>.history.json` into per-snapshot storage.
+static func _test_history_legacy_migration(check_fn: Callable) -> void:
+	var legacy_id: String = TEMP_HIST_ID + "_legacy"
+	var hm: HistoryManagerCls = HistoryManagerCls.new()
+	hm.delete_for_project(legacy_id)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://history"))
+	var legacy_path: String = "user://history/%s.history.json" % legacy_id
+	var legacy_file: FileAccess = FileAccess.open(legacy_path, FileAccess.WRITE)
+	if legacy_file != null:
+		legacy_file.store_string(JSON.stringify({
+			"project_id": legacy_id,
+			"current_index": 1,
+			"entries": [
+				{"label": "Initial State", "time_str": "10:00:00", "ts": 100.0, "snapshot": {"s": 1}},
+				{"label": "Second", "time_str": "10:01:00", "ts": 101.0, "snapshot": {"s": 2}},
+				{"label": "Third", "time_str": "10:02:00", "ts": 102.0, "snapshot": {"s": 3}}
+			]
+		}, "\t"))
+		legacy_file.close()
+	hm.load_for_project(legacy_id, {})
+	var hist_dir: String = "user://history/%s" % legacy_id
+	var mig_ok: bool = (
+		hm.get_entries_meta().size() == 3 and hm.get_current_index() == 1
+		and FileAccess.file_exists("%s/index.json" % hist_dir)
+		and _list_snapshot_files(hist_dir).size() == 3
+		and not FileAccess.file_exists(legacy_path)
+	)
+	var u_mig: Dictionary = hm.undo()
+	var r_mig: Dictionary = hm.redo()
+	check_fn.call(
+		mig_ok and int(u_mig.get("s", -1)) == 1 and int(r_mig.get("s", -1)) == 2,
+		"HistoryManager migrates legacy .history.json and deletes legacy file"
+	)
+	hm.delete_for_project(legacy_id)
+
+
+## Lists sorted `snap_*.json` filenames inside `dir_path`.
+static func _list_snapshot_files(dir_path: String) -> Array[String]:
+	var files: Array[String] = []
+	var dir: DirAccess = DirAccess.open(dir_path)
+	if dir == null:
+		return files
+	dir.list_dir_begin()
+	var entry: String = dir.get_next()
+	while not entry.is_empty():
+		if not dir.current_is_dir() and entry.begins_with("snap_") and entry.ends_with(".json"):
+			files.append(entry)
+		entry = dir.get_next()
+	dir.list_dir_end()
+	files.sort()
+	return files
+
+
+## Maps each filename in `files` under `dir_path` to its OS modification timestamp.
+static func _collect_file_mtimes(dir_path: String, files: Array[String]) -> Dictionary:
+	var mtimes: Dictionary = {}
+	for f: String in files:
+		mtimes[f] = FileAccess.get_modified_time("%s/%s" % [dir_path, f])
+	return mtimes
+
+
+## Round-trips all 5 AI providers' settings, verifies 0600 permissions, and checks env-var keys.
 static func _test_five_provider_settings_roundtrip(data_store: Node, check_fn: Callable) -> void:
 	var backup: Dictionary = {}
 	for prop: String in PROVIDER_PROPS:
 		backup[prop] = str(data_store.get(StringName(prop)))
+	var env_vars: Array[String] = [
+		"GEMINI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "CUSTOM_AI_API_KEY"
+	]
+	var env_backup: Dictionary = {}
+	for env_name: String in env_vars:
+		if OS.has_environment(env_name):
+			env_backup[env_name] = OS.get_environment(env_name)
+		OS.unset_environment(env_name)
+	data_store.call(&"_load_settings")
 	var test_vals: Dictionary = {
 		"ollama_model": "smoke_ollama:1b",
 		"gemini_model": "gemini-smoke",
@@ -341,9 +534,40 @@ static func _test_five_provider_settings_roundtrip(data_store: Node, check_fn: C
 		if str(data_store.get(StringName(prop_name))) != str(test_vals[k_var]):
 			all_fields_ok = false
 	check_fn.call(all_fields_ok, "Settings round-trip preserves all 5 providers' models and keys")
+	if OS.has_feature("linux") or OS.has_feature("macos"):
+		var cfg_global: String = ProjectSettings.globalize_path("user://settings.cfg")
+		var perms: int = FileAccess.get_unix_permissions(cfg_global)
+		var expected_perms: int = FileAccess.UNIX_READ_OWNER | FileAccess.UNIX_WRITE_OWNER
+		check_fn.call(
+			perms == expected_perms,
+			"settings.cfg has 0600 POSIX permissions (got %o)" % perms
+		)
+	var env_secret: String = "gk_env_smoke_secret"
+	OS.set_environment("GEMINI_API_KEY", env_secret)
+	data_store.call(&"_load_settings")
+	check_fn.call(
+		str(data_store.get(&"gemini_api_key")) == env_secret
+		and bool(data_store.call(&"is_api_key_from_env", "gemini_api_key")),
+		"DataStore loads GEMINI_API_KEY from environment"
+	)
+	data_store.call(&"save_settings")
+	var disk_cfg: ConfigFile = ConfigFile.new()
+	var cfg_load_err: Error = disk_cfg.load("user://settings.cfg")
+	var disk_key: String = str(disk_cfg.get_value("ai", "gemini_api_key", ""))
+	var raw_cfg: String = FileAccess.get_file_as_string("user://settings.cfg")
+	check_fn.call(
+		cfg_load_err == OK and disk_key.is_empty() and not raw_cfg.contains(env_secret),
+		"Environment-sourced API key is not written to user://settings.cfg"
+	)
+	for env_name: String in env_vars:
+		if env_backup.has(env_name):
+			OS.set_environment(env_name, str(env_backup[env_name]))
+		else:
+			OS.unset_environment(env_name)
 	for prop: String in PROVIDER_PROPS:
 		data_store.set(StringName(prop), str(backup[prop]))
 	data_store.call(&"save_settings")
+	data_store.call(&"_load_settings")
 
 
 ## Instantiates all 9 tabs plus main.tscn and frees them immediately to verify tree wiring.
@@ -455,7 +679,7 @@ static func _test_beat_matrix_ops_v21(check_fn: Callable) -> void:
 	)
 
 
-## Verifies lossless idempotent notes/beat_scripts unification and Markdown de-duplication.
+## Verifies lossless legacy notes->synopsis migration and decoupled beat_scripts independence.
 static func _test_notes_script_unify_v21(check_fn: Callable) -> void:
 	var proj: Dictionary = ProjectSchemaCls.create_game_project("unify_v21", "Unify", "Ch 1")
 	var chs: Array = proj["chapters"]
@@ -493,22 +717,278 @@ static func _test_notes_script_unify_v21(check_fn: Callable) -> void:
 	var c3: Dictionary = n1_cells["a0_r0_c2"]
 	check_fn.call(
 		str(n1_bs.get("ch_1::u1", "")) == "INT. HALL - DAY\nNote only body."
-		and str(c2.get("notes", "")) == "Script only body."
-		and str(c3.get("notes", "")).contains("Alpha note.")
-		and str(c3.get("notes", "")).contains("Beta script.")
-		and str(c1.get("notes", "")) == str(n1_bs.get("ch_1::u1", "")),
-		"ProjectSchema.normalize_project unifies notes & beat_scripts losslessly"
+		and str(c1.get("synopsis", "")) == "INT. HALL - DAY\nNote only body."
+		and str(c2.get("synopsis", "")) == ""
+		and str(n1_bs.get("ch_1::u2", "")) == "Script only body."
+		and str(c3.get("synopsis", "")) == "Alpha note."
+		and str(n1_bs.get("ch_1::u3", "")) == "Beta script.",
+		"ProjectSchema.normalize_project migrates legacy notes and keeps synopsis decoupled"
 	)
+	c3["synopsis"] = "Edited card summary"
+	n1_bs["ch_1::u3"] = "INT. VAULT - NIGHT\nUpdated Fountain."
+	var n3: Dictionary = ProjectSchemaCls.normalize_project(n1)
+	var n3_bs: Dictionary = (n3["script"] as Dictionary)["beat_scripts"]
+	var n3_c3: Dictionary = (((n3["chapters"] as Array)[0] as Dictionary)["matrix"] as Dictionary)[
+		"cells"
+	]["a0_r0_c2"]
 	check_fn.call(
-		str(n1_bs.get("ch_1::u3", "")) == str(n2_bs.get("ch_1::u3", "")),
-		"ProjectSchema.normalize_project notes/script unification is idempotent"
+		str(n3_c3.get("synopsis", "")) == "Edited card summary"
+		and str(n3_bs.get("ch_1::u3", "")) == "INT. VAULT - NIGHT\nUpdated Fountain."
+		and str(n1_bs.get("ch_1::u2", "")) == str(n2_bs.get("ch_1::u2", "")),
+		"Post-migration synopsis & beat_scripts edits stay independent and idempotent"
 	)
-	var md_out: String = ScreenplayModelCls.export_project_markdown(n1, "", "en")
+	var md_out: String = ScreenplayModelCls.export_project_markdown(n2, "", "en")
 	var note_hits: int = md_out.count("Note only body.")
 	check_fn.call(
 		note_hits == 1 and not md_out.contains("> INT. HALL - DAY"),
-		"ScreenplayModel Markdown export avoids duplicate > notes quote (hits=%d)" % note_hits
+		"ScreenplayModel Markdown export avoids duplicate > synopsis quote (hits=%d)" % note_hits
 	)
+
+
+## Verifies Beat Studio insert drag, hover cues, bank UID round-trips, inline edit, & shrink guard.
+static func _test_beat_studio_matrix_upgrades(
+	root: Node,
+	data_store: Node,
+	check_fn: Callable
+) -> void:
+	_check_single_insert_and_hover(root, check_fn)
+	_check_bank_roundtrip_and_multi_drop(check_fn)
+	_check_inline_edit_and_undo(root, data_store, check_fn)
+	_check_grid_shrink_and_org_controls(root, check_fn)
+
+
+## Verifies single-card insert-and-shift drag and BeatMatrixCell drag-hover indicator lifecycle.
+static func _check_single_insert_and_hover(root: Node, check_fn: Callable) -> void:
+	var ch: Dictionary = ProjectSchemaCls.create_chapter(1, "Insert Test", 1, 3, 2)
+	var mat: Dictionary = ch["matrix"]
+	var cells: Dictionary = mat["cells"]
+	cells["a0_r0_c0"] = {"beat_uid": "b1", "seq_code": "0100", "custom_title": "A", "beat_ids": [1]}
+	cells["a0_r0_c1"] = {"beat_uid": "b2", "seq_code": "0110", "custom_title": "B", "beat_ids": [2]}
+	cells["a0_r0_c2"] = {"beat_uid": "b3", "seq_code": "0120", "custom_title": "C", "beat_ids": [3]}
+	var single: Array[String] = ["a0_r0_c2"]
+	var ok: bool = BeatMatrixOpsCls.move_selected_cells_insert(mat, single, "a0_r0_c0")
+	var after: Dictionary = mat["cells"]
+	check_fn.call(
+		ok and str((after.get("a0_r0_c0", {}) as Dictionary).get("beat_uid", "")) == "b3"
+		and str((after.get("a0_r0_c1", {}) as Dictionary).get("beat_uid", "")) == "b1"
+		and str((after.get("a0_r0_c2", {}) as Dictionary).get("beat_uid", "")) == "b2",
+		"Single-card move_selected_cells_insert inserts C before A and shifts A, B right"
+	)
+	var cell_script: GDScript = ResourceLoader.load("res://scripts/ui/beat_matrix_cell.gd")
+	var cell_w: Control = cell_script.new() as Control
+	root.add_child(cell_w)
+	cell_w.call(&"setup", 0, 0, 1, cells["a0_r0_c1"])
+	var can_drop: bool = bool(cell_w.call(
+		&"_can_drop_data", Vector2.ZERO, {"type": "kgb_matrix_cell", "from_coord": "a0_r0_c0"}
+	))
+	var hovered_on: bool = bool(cell_w.get(&"is_drag_hovered"))
+	cell_w.notification(Control.NOTIFICATION_DRAG_END)
+	var hovered_off: bool = bool(cell_w.get(&"is_drag_hovered"))
+	check_fn.call(
+		can_drop and hovered_on and not hovered_off,
+		"BeatMatrixCell shows drop-target hover indicator and clears on drag end"
+	)
+	root.remove_child(cell_w)
+	cell_w.free()
+
+
+## Verifies beat_uid/seq_code/synopsis/color_tag survive Beat Bank round-trips and multi-drops.
+static func _check_bank_roundtrip_and_multi_drop(check_fn: Callable) -> void:
+	var proj: Dictionary = ProjectSchemaCls.create_game_project("rt_mem", "RT", "Ch 1", 2, 2, 2)
+	var ch0: Dictionary = (proj["chapters"] as Array)[0]
+	var mat: Dictionary = ch0["matrix"]
+	var cells: Dictionary = mat["cells"]
+	var bank: Array = ch0["beat_bank"]
+	cells["a0_r0_c0"] = {
+		"beat_uid": "b_42", "seq_code": "0110", "custom_title": "Bridge",
+		"beat_ids": [5], "synopsis": "Cross broken span", "color_tag": "amber", "locked": false
+	}
+	cells["a0_r0_c1"] = {
+		"beat_uid": "b_43", "seq_code": "0120", "custom_title": "Ambush",
+		"beat_ids": [7], "synopsis": "Roof snipers", "color_tag": "red", "locked": false
+	}
+	var bs: Dictionary = (proj["script"] as Dictionary)["beat_scripts"]
+	bs["ch_1::b_42"] = "EXT. BRIDGE - NIGHT\nWind howls."
+	var uid_counter: Array[int] = [0]
+	var uid_fn: Callable = func() -> String:
+		uid_counter[0] += 1
+		return "bk_%d" % uid_counter[0]
+	var colors_script: GDScript = ResourceLoader.load("res://scripts/ui/beat_card_colors.gd")
+	var dialog_script: GDScript = ResourceLoader.load("res://scripts/ui/beat_slot_dialog.gd")
+	var drop_coords: Array[String] = colors_script.call(
+		&"extract_bank_drop_coords",
+		{"type": "kgb_matrix_multi", "from_coords": ["a0_r0_c0", "a0_r0_c1"]}
+	)
+	var moved: int = BeatMatrixOpsCls.move_cells_to_bank(mat, bank, drop_coords, uid_fn)
+	check_fn.call(
+		moved == 2 and bank.size() == 2 and cells.is_empty()
+		and str((bank[0] as Dictionary).get("beat_uid", "")) == "b_42"
+		and str((bank[0] as Dictionary).get("seq_code", "")) == "0110"
+		and str((bank[0] as Dictionary).get("color_tag", "")) == "amber",
+		"Multi-cell return to Beat Bank preserves beat_uid, seq_code, synopsis, and color_tag"
+	)
+	var placed_ok: bool = bool(dialog_script.call(
+		&"place_bank_card_on_cell", proj, ch0, cells, bank, 0, "a1_r0_c0", "bk_disp"
+	))
+	var restored: Dictionary = cells.get("a1_r0_c0", {})
+	var f_out: String = ScreenplayModelCls.export_project_fountain(proj, "", "en")
+	check_fn.call(
+		placed_ok and str(restored.get("beat_uid", "")) == "b_42"
+		and str(restored.get("seq_code", "")) == "0110"
+		and str(restored.get("synopsis", "")) == "Cross broken span"
+		and f_out.contains("Wind howls."),
+		"Beat Bank round-trip retains beat_uid and linked screenplay text"
+	)
+
+
+## Verifies inline editing on BeatMatrixCell & BeatBankCard plus Undo/Redo via DataStore.
+static func _check_inline_edit_and_undo(
+	root: Node,
+	data_store: Node,
+	check_fn: Callable
+) -> void:
+	var cell_script: GDScript = ResourceLoader.load("res://scripts/ui/beat_matrix_cell.gd")
+	var cell_w: Control = cell_script.new() as Control
+	root.add_child(cell_w)
+	cell_w.call(&"setup", 0, 0, 0, {"beat_uid": "b1", "custom_title": "Old", "synopsis": "Old syn"})
+	var got_cell: Array[String] = ["", ""]
+	cell_w.connect(&"inline_edited", func(_c: String, t: String, s: String) -> void:
+		got_cell[0] = t
+		got_cell[1] = s
+	)
+	cell_w.call(&"begin_inline_edit", false)
+	(cell_w.get(&"_title_edit") as LineEdit).text = "New Title"
+	(cell_w.get(&"_synopsis_edit") as TextEdit).text = "New Synopsis"
+	cell_w.call(&"commit_inline_edit")
+	check_fn.call(
+		got_cell[0] == "New Title" and got_cell[1] == "New Synopsis",
+		"BeatMatrixCell inline edit emits updated title and synopsis"
+	)
+	root.remove_child(cell_w)
+	cell_w.free()
+
+	var bank_script: GDScript = ResourceLoader.load("res://scripts/ui/beat_bank_card.gd")
+	var bank_w: Control = bank_script.new() as Control
+	root.add_child(bank_w)
+	bank_w.call(&"setup", {"uid": "bk1", "custom_title": "Bank Old", "synopsis": "Bank syn"})
+	var got_bank: Array[String] = ["", ""]
+	bank_w.connect(&"inline_edited", func(_u: String, t: String, s: String) -> void:
+		got_bank[0] = t
+		got_bank[1] = s
+	)
+	bank_w.call(&"begin_inline_edit", false)
+	(bank_w.get(&"_title_edit") as LineEdit).text = "Bank New"
+	(bank_w.get(&"_synopsis_edit") as TextEdit).text = "Bank New Syn"
+	bank_w.call(&"commit_inline_edit")
+	check_fn.call(
+		got_bank[0] == "Bank New" and got_bank[1] == "Bank New Syn",
+		"BeatBankCard inline edit emits updated title and synopsis"
+	)
+	root.remove_child(bank_w)
+	bank_w.free()
+
+	var prev_active: String = str(data_store.get(&"active_project_id"))
+	var created: Dictionary = data_store.call(&"create_project", "Inline Undo Test", 2, 2, 2)
+	var pid: String = str(created.get("id", ""))
+	if not pid.is_empty():
+		var ch0: Dictionary = (created["chapters"] as Array)[0]
+		((ch0["matrix"] as Dictionary)["cells"] as Dictionary)["a0_r0_c0"] = {
+			"beat_uid": "b_1", "seq_code": "0100", "custom_title": "Start",
+			"beat_ids": [1], "synopsis": "Initial syn"
+		}
+		((created["script"] as Dictionary)["beat_scripts"] as Dictionary)["ch_1::b_1"] = "INT. A"
+		data_store.call(&"save_project", pid, created, "", "")
+		data_store.call(&"set_active_project", pid)
+		var bs_packed: PackedScene = ResourceLoader.load("res://scenes/tabs/beat_studio_tab.tscn")
+		var bs_tab: Node = bs_packed.instantiate()
+		root.add_child(bs_tab)
+		bs_tab.call(&"_on_cell_inline_edited", "a0_r0_c0", "Renamed", "Updated syn")
+		var after_edit: Dictionary = data_store.call(&"load_project", pid)
+		var ae_cell: Dictionary = (((after_edit["chapters"] as Array)[0] as Dictionary)[
+			"matrix"
+		] as Dictionary)["cells"]["a0_r0_c0"]
+		var ae_bs: Dictionary = (after_edit["script"] as Dictionary)["beat_scripts"]
+		var undo_ok: bool = bool(data_store.call(&"undo_project"))
+		var after_undo: Dictionary = data_store.call(&"load_project", pid)
+		var au_cell: Dictionary = (((after_undo["chapters"] as Array)[0] as Dictionary)[
+			"matrix"
+		] as Dictionary)["cells"]["a0_r0_c0"]
+		check_fn.call(
+			str(ae_cell.get("synopsis", "")) == "Updated syn"
+			and str(ae_bs.get("ch_1::b_1", "")) == "INT. A"
+			and undo_ok and str(au_cell.get("synopsis", "")) == "Initial syn",
+			"Inline edit commits undoably via DataStore.save_project without altering beat_scripts"
+		)
+		root.remove_child(bs_tab)
+		bs_tab.free()
+		data_store.call(&"delete_project", pid)
+		data_store.call(&"set_active_project", prev_active)
+
+
+## Verifies grid-shrink overflow guard, color/search filtering, and collapsible Act headers.
+static func _check_grid_shrink_and_org_controls(root: Node, check_fn: Callable) -> void:
+	var ch: Dictionary = ProjectSchemaCls.create_chapter(1, "Shrink Test", 3, 3, 2)
+	var mat: Dictionary = ch["matrix"]
+	var cells: Dictionary = mat["cells"]
+	var bank: Array = ch["beat_bank"]
+	cells["a0_r0_c0"] = {
+		"beat_uid": "k1", "seq_code": "0100", "custom_title": "Keep",
+		"beat_ids": [1], "synopsis": "Intro", "color_tag": "blue"
+	}
+	cells["a0_r0_c2"] = {
+		"beat_uid": "o1", "seq_code": "0110", "custom_title": "ColOverflow",
+		"beat_ids": [2], "synopsis": "Out col", "color_tag": "red"
+	}
+	cells["a2_r0_c0"] = {
+		"beat_uid": "o2", "seq_code": "0120", "custom_title": "ActOverflow",
+		"beat_ids": [3], "synopsis": "Out act", "color_tag": "green"
+	}
+	var oob: Array[String] = BeatMatrixOpsCls.find_out_of_bounds_filled_coords(mat, 2, 2)
+	var moved: int = BeatMatrixOpsCls.shrink_matrix_moving_overflow(
+		mat, bank, 2, 2, func() -> String: return "bk_s"
+	)
+	var exported_coords: Array[String] = ScreenplayModelCls.get_sorted_filled_coords(ch)
+	check_fn.call(
+		oob.size() == 2 and moved == 2 and bank.size() == 2
+		and exported_coords.size() == 1 and exported_coords[0] == "a0_r0_c0",
+		"Grid shrink guard moves overflow beats to Beat Bank leaving zero hidden exported cells"
+	)
+	var colors_script: GDScript = ResourceLoader.load("res://scripts/ui/beat_card_colors.gd")
+	var match_hit: bool = bool(
+		colors_script.call(&"cell_matches_filter", cells["a0_r0_c0"], "intro", "blue")
+	)
+	var match_miss: bool = bool(
+		colors_script.call(&"cell_matches_filter", cells["a0_r0_c0"], "intro", "red")
+	)
+	check_fn.call(
+		match_hit and not match_miss,
+		"BeatCardColors.cell_matches_filter filters by synopsis text and color_tag"
+	)
+	var bs_packed: PackedScene = ResourceLoader.load("res://scenes/tabs/beat_studio_tab.tscn")
+	var bs_tab: Node = bs_packed.instantiate()
+	root.add_child(bs_tab)
+	var toolbar_ok: bool = (
+		bs_tab.find_child("MatrixSearchEdit", true, false) != null
+		and bs_tab.find_child("ColorFilterOption", true, false) != null
+		and bs_tab.find_child("BulkBankBtn", true, false) != null
+		and bs_tab.find_child("BulkColorBtn", true, false) != null
+	)
+	bs_tab.call(&"_on_act_collapse_toggled", 0)
+	var acts_hbox: HBoxContainer = bs_tab.find_child("ActsHBox", true, false) as HBoxContainer
+	var act0_col: Node = (
+		acts_hbox.get_child(0) if acts_hbox != null and acts_hbox.get_child_count() > 0 else null
+	)
+	var act0_grid: Control = (
+		act0_col.get_child(1) as Control
+		if act0_col != null and act0_col.get_child_count() > 1
+		else null
+	)
+	check_fn.call(
+		toolbar_ok and act0_grid != null and not act0_grid.visible,
+		"BeatStudioTab toolbar controls present and collapsible Act 0 header hides its grid"
+	)
+	root.remove_child(bs_tab)
+	bs_tab.free()
 
 
 ## Verifies v2.1 Propp formula decoding (EN/RU) and complete subtype metadata in propp_data.json.
@@ -603,9 +1083,14 @@ static func _test_all_breakdowns_v21(data_store: Node, check_fn: Callable) -> vo
 			not entries.is_empty() and ids_ok,
 			"Breakdown '%s' has %d entries with valid 1..55 beat IDs" % [bd_id, entries.size()]
 		)
+		var local_name: String = str(bd.get("local_filename", "")).strip_edges()
+		check_fn.call(
+			local_name.is_empty() or bool(data_store.call(&"is_valid_video_filename", local_name)),
+			"Breakdown '%s' local_filename '%s' is empty or valid bare video" % [bd_id, local_name]
+		)
 
 
-## Verifies Gemini 4 preset model list and MainController History/Settings tab indices.
+## Verifies valid Gemini preset list, legacy migration, and MainController tab indices.
 static func _test_gemini_and_tabs_v21(check_fn: Callable) -> void:
 	var gem_res: Resource = ResourceLoader.load("res://scripts/ai/gemini_client.gd")
 	var gem_ok: bool = false
@@ -614,12 +1099,21 @@ static func _test_gemini_and_tabs_v21(check_fn: Callable) -> void:
 		var gem_consts: Dictionary = gem_gd.get_script_constant_map()
 		var presets_var: Variant = gem_consts.get("PRESET_MODELS")
 		var presets: Array = presets_var if presets_var is Array else []
-		var has_old: bool = false
+		var def_model: String = str(gem_consts.get("DEFAULT_MODEL", ""))
+		var has_fictional: bool = false
 		for m_var: Variant in presets:
-			if str(m_var).begins_with("gemini-2.5-"):
-				has_old = true
-		gem_ok = presets.has("gemini-4-carbon") and presets.has("gemini-4-neon") and not has_old
-	check_fn.call(gem_ok, "GeminiClient.PRESET_MODELS has carbon/neon and no gemini-2.5-*")
+			var m_id: String = str(m_var)
+			if m_id.begins_with("gemini-4-") or m_id == "gemini-helium" or m_id == "gemini-3.8-flash":
+				has_fictional = true
+		gem_ok = (
+			presets.has("gemini-2.5-pro")
+			and presets.has("gemini-2.5-flash")
+			and not has_fictional
+			and str(gem_gd.call(&"migrate_legacy_model", "gemini-4-neon")) == def_model
+			and str(gem_gd.call(&"migrate_legacy_model", "gemini-4-carbon")) == def_model
+			and str(gem_gd.call(&"migrate_legacy_model", "gemini-2.5-pro")) == "gemini-2.5-pro"
+		)
+	check_fn.call(gem_ok, "GeminiClient.PRESET_MODELS has valid 2.5 models and migrates gemini-4-*")
 
 	var main_res: Resource = ResourceLoader.load("res://scripts/main.gd")
 	var tabs_ok: bool = false
@@ -633,8 +1127,163 @@ static func _test_gemini_and_tabs_v21(check_fn: Callable) -> void:
 	check_fn.call(tabs_ok, "MainController.TAB_HISTORY == 7 and TAB_SETTINGS == 8")
 
 
-## Verifies v2.1 scene node invariants for Ref Board, Beat Studio, and Screenplay tabs.
+## Verifies portable project JSON export/re-import, malformed JSON rejection, and overwrite safety.
+static func _test_project_json_and_export_safety(data_store: Node, check_fn: Callable) -> void:
+	var created_v: Variant = data_store.call(
+		&"create_project", "Portable Slice", 3, 3, 4, "Escape the harbor", "Chapter 1 - Pier"
+	)
+	var created: Dictionary = created_v if created_v is Dictionary else {}
+	var orig_id: String = str(created.get("id", ""))
+	if not orig_id.is_empty():
+		var bible: Dictionary = created["bible"]
+		bible["protagonist"] = "Inspector Volkov"
+		var chs: Array = created["chapters"]
+		var ch0: Dictionary = chs[0]
+		var mat: Dictionary = ch0["matrix"]
+		var cells: Dictionary = mat["cells"]
+		cells["a0_r0_c0"] = {
+			"beat_uid": "b_port_1", "seq_code": "0100", "custom_title": "Fog Horn",
+			"beat_ids": [4], "notes": "INT. PIER - NIGHT\nFog rolls in.", "locked": false
+		}
+		data_store.call(&"save_project", orig_id, created)
+
+	var exp_path: String = ProjectSettings.globalize_path(
+		"user://exports/__smoke_portable_roundtrip.json"
+	)
+	var written_path: String = str(data_store.call(&"export_project_json", orig_id, exp_path))
+	check_fn.call(
+		written_path == exp_path and FileAccess.file_exists(exp_path),
+		"DataStore.export_project_json writes formatted JSON to explicit path"
+	)
+	var imp_v: Variant = data_store.call(&"import_project_json", exp_path)
+	var imp: Dictionary = imp_v if imp_v is Dictionary else {}
+	var imp_id: String = str(imp.get("id", ""))
+	var imp_bible_v: Variant = imp.get("bible")
+	var imp_bible: Dictionary = imp_bible_v if imp_bible_v is Dictionary else {}
+	var imp_scr_v: Variant = imp.get("script")
+	var imp_scr: Dictionary = imp_scr_v if imp_scr_v is Dictionary else {}
+	var imp_bs_v: Variant = imp_scr.get("beat_scripts")
+	var imp_bs: Dictionary = imp_bs_v if imp_bs_v is Dictionary else {}
+	check_fn.call(
+		not imp_id.is_empty() and imp_id != orig_id
+		and str(imp.get("title", "")) == "Portable Slice"
+		and int(imp.get("schema_version", 0)) == 2
+		and str(imp_bible.get("protagonist", "")) == "Inspector Volkov"
+		and str(imp_bs.get("ch_1::b_port_1", "")).contains("Fog rolls in."),
+		"DataStore.import_project_json round-trips V2 project with fresh ID and preserved data"
+	)
+	if not orig_id.is_empty():
+		data_store.call(&"delete_project", orig_id)
+	if not imp_id.is_empty():
+		data_store.call(&"delete_project", imp_id)
+	if FileAccess.file_exists(exp_path):
+		DirAccess.remove_absolute(exp_path)
+
+	var v1_path: String = ProjectSettings.globalize_path("user://exports/__smoke_v1_import.json")
+	var v1_file: FileAccess = FileAccess.open(v1_path, FileAccess.WRITE)
+	if v1_file != null:
+		v1_file.store_string(JSON.stringify({
+			"id": "legacy_v1_id", "title": "Legacy V1 Harbor", "premise": "Old schema",
+			"matrix": {"act_count": 3, "cols_per_act": 3, "rows": 4, "cells": {}},
+			"lore": {"world": "Coastal town", "story_mission": "Find beacon"}
+		}))
+		v1_file.close()
+	var imp_v1_v: Variant = data_store.call(&"import_project_json", v1_path)
+	var imp_v1: Dictionary = imp_v1_v if imp_v1_v is Dictionary else {}
+	var imp_v1_id: String = str(imp_v1.get("id", ""))
+	check_fn.call(
+		not imp_v1_id.is_empty() and imp_v1_id != "legacy_v1_id"
+		and int(imp_v1.get("schema_version", 0)) == 2
+		and str(imp_v1.get("title", "")) == "Legacy V1 Harbor",
+		"DataStore.import_project_json normalizes V1 project JSON to V2 with fresh ID"
+	)
+	if not imp_v1_id.is_empty():
+		data_store.call(&"delete_project", imp_v1_id)
+	if FileAccess.file_exists(v1_path):
+		DirAccess.remove_absolute(v1_path)
+
+	var before_list_v: Variant = data_store.call(&"list_projects")
+	var before_count: int = (before_list_v as Array).size() if before_list_v is Array else 0
+	var bad_cases: Array[Array] = [
+		["__smoke_bad_syntax.json", "{not valid json"],
+		["__smoke_bad_obj.json", "{\"foo\": \"bar\"}"],
+		["__smoke_bad_arr.json", "[1, 2, 3]"],
+		["__smoke_bad_chs.json", "{\"title\": \"Bad\", \"chapters\": \"oops\"}"]
+	]
+	var all_rejected: bool = true
+	for pair: Array in bad_cases:
+		var bp: String = ProjectSettings.globalize_path("user://exports/" + str(pair[0]))
+		var bf: FileAccess = FileAccess.open(bp, FileAccess.WRITE)
+		if bf != null:
+			bf.store_string(str(pair[1]))
+			bf.close()
+		var bad_res_v: Variant = data_store.call(&"import_project_json", bp)
+		var bad_res: Dictionary = bad_res_v if bad_res_v is Dictionary else {}
+		if not bad_res.is_empty():
+			all_rejected = false
+		if FileAccess.file_exists(bp):
+			DirAccess.remove_absolute(bp)
+	var missing_v: Variant = data_store.call(
+		&"import_project_json", ProjectSettings.globalize_path("user://exports/__nonexistent.json")
+	)
+	if missing_v is Dictionary and not (missing_v as Dictionary).is_empty():
+		all_rejected = false
+	var after_list_v: Variant = data_store.call(&"list_projects")
+	var after_count: int = (after_list_v as Array).size() if after_list_v is Array else 0
+	check_fn.call(
+		all_rejected and before_count == after_count,
+		"DataStore.import_project_json rejects malformed/non-project JSON without side effects"
+	)
+
+	var p1: String = str(data_store.call(&"export_text_file", "__smoke_overwrite_guard", "md", "v1"))
+	var p2: String = str(data_store.call(&"export_text_file", "__smoke_overwrite_guard", "md", "v2"))
+	var p1_txt: String = FileAccess.get_file_as_string(p1) if FileAccess.file_exists(p1) else ""
+	var p2_txt: String = FileAccess.get_file_as_string(p2) if FileAccess.file_exists(p2) else ""
+	check_fn.call(
+		not p1.is_empty() and not p2.is_empty() and p1 != p2
+		and p2.ends_with("_2.md") and p1_txt == "v1" and p2_txt == "v2",
+		"DataStore.export_text_file appends _2 suffix on stem collision without overwriting"
+	)
+	var p1_over: String = str(data_store.call(&"export_text_file", p1, "md", "v1_explicit"))
+	check_fn.call(
+		p1_over == p1 and FileAccess.get_file_as_string(p1) == "v1_explicit",
+		"DataStore.export_text_file writes directly to explicit target path"
+	)
+	check_fn.call(
+		bool(data_store.call(&"_is_explicit_path", "C:\\Exports\\test.md"))
+		and bool(data_store.call(&"_is_explicit_path", "D:/Exports/test.md"))
+		and bool(data_store.call(&"_is_explicit_path", "/tmp/test.md"))
+		and bool(data_store.call(&"_is_explicit_path", "user://exports/test.md"))
+		and not bool(data_store.call(&"_is_explicit_path", "plain_stem.md")),
+		"DataStore._is_explicit_path recognizes Windows, Unix, and user:// paths"
+	)
+	for tmp_p: String in [p1, p2]:
+		if not tmp_p.is_empty() and FileAccess.file_exists(tmp_p):
+			DirAccess.remove_absolute(tmp_p)
+
+
+## Verifies v2.1 scene node invariants for Projects, Ref Board, Beat Studio, and Screenplay tabs.
 static func _test_scene_invariants_v21(root: Node, check_fn: Callable) -> void:
+	var pr_res: Resource = ResourceLoader.load("res://scenes/tabs/projects_tab.tscn")
+	if pr_res is PackedScene:
+		var pr_packed: PackedScene = pr_res
+		var pr: Node = pr_packed.instantiate()
+		root.add_child(pr)
+		var imp_dlg: FileDialog = pr.find_child("ImportProjectDialog", true, false) as FileDialog
+		var exp_dlg: FileDialog = pr.find_child("ExportFileDialog", true, false) as FileDialog
+		var imp_btn: Node = pr.find_child("ImportProjectBtn", true, false)
+		check_fn.call(
+			imp_btn != null and imp_dlg != null and exp_dlg != null
+			and imp_dlg.use_native_dialog and exp_dlg.use_native_dialog
+			and imp_dlg.access == FileDialog.ACCESS_FILESYSTEM
+			and exp_dlg.access == FileDialog.ACCESS_FILESYSTEM,
+			"projects_tab.tscn has ImportProjectBtn and native filesystem FileDialogs"
+		)
+		root.remove_child(pr)
+		pr.free()
+	else:
+		check_fn.call(false, "projects_tab.tscn failed to load")
+
 	var rb_res: Resource = ResourceLoader.load("res://scenes/tabs/ref_board_tab.tscn")
 	if rb_res is PackedScene:
 		var rb_packed: PackedScene = rb_res
@@ -661,6 +1310,21 @@ static func _test_scene_invariants_v21(root: Node, check_fn: Callable) -> void:
 			bs.find_child("RowsSpin", true, false) == null,
 			"beat_studio_tab.tscn has no RowsSpin"
 		)
+		var story_out: RichTextLabel = bs.find_child("StoryOutput", true, false) as RichTextLabel
+		check_fn.call(
+			story_out != null and not story_out.bbcode_enabled,
+			"beat_studio_tab.tscn StoryOutput has bbcode_enabled=false"
+		)
+		var bb_payload: String = "[color=red][b]test[/b][/color]"
+		var parsed_txt: String = ""
+		if story_out != null:
+			story_out.clear()
+			bs.call(&"_on_token_received", bb_payload)
+			parsed_txt = story_out.get_parsed_text()
+		check_fn.call(
+			parsed_txt == bb_payload,
+			"StoryOutput preserves literal BBCode brackets via _on_token_received"
+		)
 		root.remove_child(bs)
 		bs.free()
 	else:
@@ -671,12 +1335,14 @@ static func _test_scene_invariants_v21(root: Node, check_fn: Callable) -> void:
 		var sc_packed: PackedScene = sc_res
 		var sc: Node = sc_packed.instantiate()
 		root.add_child(sc)
+		var sc_exp_dlg: FileDialog = sc.find_child("ExportFileDialog", true, false) as FileDialog
 		check_fn.call(
 			sc.find_child("NotesEdit", true, false) == null
 			and sc.find_child("CreditEdit", true, false) != null
 			and sc.find_child("AuthorEdit", true, false) != null
-			and sc.find_child("AiDraftModeOption", true, false) != null,
-			"screenplay_tab.tscn has no NotesEdit and has CreditEdit/AuthorEdit/AiDraftModeOption"
+			and sc_exp_dlg != null and sc_exp_dlg.use_native_dialog
+			and sc_exp_dlg.access == FileDialog.ACCESS_FILESYSTEM,
+			"screenplay_tab.tscn has CreditEdit/AuthorEdit, no NotesEdit, and native ExportFileDialog"
 		)
 		root.remove_child(sc)
 		sc.free()
@@ -684,297 +1350,150 @@ static func _test_scene_invariants_v21(root: Node, check_fn: Callable) -> void:
 		check_fn.call(false, "screenplay_tab.tscn failed to load")
 
 
-## Returns current history entry count for the active project in `data_store`.
-static func _history_count(data_store: Node) -> int:
-	var hist_v: Variant = data_store.get(&"history")
-	if hist_v != null and hist_v is Object:
-		var meta_v: Variant = (hist_v as Object).call(&"get_entries_meta")
-		if meta_v is Array:
-			return (meta_v as Array).size()
-	return 0
-
-
-## Configures `ScreenplayTab` draft state to simulate an active AI stream without network I/O.
-static func _begin_fake_draft(
-	sc: Node, mode: String, beat: Dictionary, prefix: String
-) -> void:
-	sc.set(&"_ai_draft_active", true)
-	sc.set(&"_ai_draft_mode", mode)
-	sc.set(&"_ai_draft_key", "ch_1::b_m1")
-	sc.set(&"_ai_draft_seq", "0100")
-	sc.set(&"_ai_draft_beat", beat.duplicate(true))
-	sc.set(&"_ai_draft_prefix", prefix)
-	sc.set(&"_ai_draft_buffer", "")
-
-
-## Verifies BeatStudioTab ignores 'screenplay' AI streams and preserves Stage 3 story_text.
-static func _test_beat_studio_stream_isolation(
-	root: Node,
+## Verifies DataStore filename sanitization and directory containment against traversal inputs.
+static func run_datastore_sanitization_checks(
 	data_store: Node,
+	check_fn: Callable,
+	remove_fn: Callable
+) -> void:
+	SmokeSecurityChecksCls.run_datastore_sanitization_checks(data_store, check_fn, remove_fn)
+
+
+## Runs visibility-gated video playback and timeline playhead overlay checks.
+static func run_visibility_and_timeline_checks(root: Node, check_fn: Callable) -> void:
+	SmokeVideoPerfChecksCls.run_visibility_and_timeline_checks(root, check_fn)
+
+
+## Runs multi-frame timeline draw-count probe before async Ollama checks.
+static func start_timeline_draw_probe(
+	root: Node,
+	check_fn: Callable,
+	on_done: Callable
+) -> void:
+	SmokeVideoPerfChecksCls.start_timeline_draw_probe(root, check_fn, on_done)
+
+
+## Delegates hidden AISettingsTab startup hardware probe check.
+static func test_ai_settings_hidden_startup(
+	root: Node,
+	ai_backend: Node,
 	check_fn: Callable
 ) -> void:
-	var events: Node = root.get_node_or_null("Events")
-	if events == null:
-		check_fn.call(false, "Stream isolation test requires Events autoload")
-		return
-	var prev_active: String = str(data_store.get(&"active_project_id"))
-	var created_v: Variant = data_store.call(
-		&"create_project", "Stream Isolation Smoke", 3, 3, 4, "Protect treatment"
-	)
-	var proj: Dictionary = created_v if created_v is Dictionary else {}
-	var proj_id: String = str(proj.get("id", ""))
-	if proj_id.is_empty():
-		check_fn.call(false, "Stream isolation temp project creation failed")
-		return
-	var orig_story: String = "Original Stage 3 treatment must stay intact."
-	var ch0: Dictionary = (proj["chapters"] as Array)[0]
-	ch0["story_text"] = orig_story
-	((ch0["matrix"] as Dictionary)["cells"] as Dictionary)["a0_r0_c0"] = {
-		"beat_uid": "b_iso1", "seq_code": "0100", "custom_title": "Archive Door",
-		"beat_ids": [1], "notes": "Initial beat note.", "locked": false
-	}
-	data_store.call(&"save_project", proj_id, proj, "", "")
-	data_store.call(&"set_active_project", proj_id)
-
-	var bs_packed: PackedScene = ResourceLoader.load("res://scenes/tabs/beat_studio_tab.tscn")
-	if bs_packed == null:
-		data_store.call(&"delete_project", proj_id)
-		data_store.call(&"set_active_project", prev_active)
-		check_fn.call(false, "beat_studio_tab.tscn failed to load for isolation test")
-		return
-	var bs: Node = bs_packed.instantiate()
-	root.add_child(bs)
-	var hist_before: int = _history_count(data_store)
-	events.emit_signal(&"generation_started", "screenplay")
-	events.emit_signal(&"token_received", "INT. CORRIDOR - NIGHT\nLeaked screenplay token.")
-	events.emit_signal(&"stream_metrics_updated", 42.0, 12)
-	events.emit_signal(&"generation_finished", "INT. CORRIDOR - NIGHT\nLeaked screenplay token.")
-
-	var story_out: RichTextLabel = bs.find_child("StoryOutput", true, false) as RichTextLabel
-	var reloaded: Dictionary = data_store.call(&"load_project", proj_id) as Dictionary
-	var r_chs: Array = reloaded.get("chapters", []) as Array
-	var r_ch0: Dictionary = r_chs[0] if not r_chs.is_empty() and r_chs[0] is Dictionary else {}
-	check_fn.call(
-		str(bs.get(&"_story_text")) == orig_story
-		and story_out != null and story_out.text == orig_story
-		and str(r_ch0.get("story_text", "")) == orig_story
-		and not bool(bs.get(&"_owns_ai_stream")),
-		"BeatStudioTab ignores 'screenplay' stream and preserves story_text in UI and on disk"
-	)
-	check_fn.call(
-		_history_count(data_store) == hist_before,
-		"BeatStudioTab saves zero spurious history snapshots during 'screenplay' stream"
-	)
-	events.emit_signal(&"generation_started", "story")
-	events.emit_signal(&"token_received", " [Story OK]")
-	events.emit_signal(&"generation_finished", " [Story OK]")
-	check_fn.call(
-		str(bs.get(&"_story_text")).contains("[Story OK]")
-		and not bool(bs.get(&"_owns_ai_stream")),
-		"BeatStudioTab still accepts 'story' stream and resets ownership on finish"
-	)
-	root.remove_child(bs)
-	bs.free()
-	data_store.call(&"delete_project", proj_id)
-	data_store.call(&"set_active_project", prev_active)
+	SmokeHwProbeChecksCls.test_ai_settings_hidden_startup(root, ai_backend, check_fn)
 
 
-## Verifies ScreenplayModel chapter context extraction and PromptBuilder screenplay enrichment.
-static func _test_screenplay_prompt_enrichment(ai_backend: Node, check_fn: Callable) -> void:
-	var proj: Dictionary = ProjectSchemaCls.create_game_project(
-		"sp_prompt_mem", "Hydro Ops", "Chapter 1 - Sluice", 3, 3, 4, "Flooded hydro station"
-	)
-	var ch0: Dictionary = (proj["chapters"] as Array)[0]
-	ch0["framework_id"] = "save_the_cat"
-	ch0["subtype"] = "Midpoint"
-	ch0["mission"] = "Restore turbine pressure before the lock collapses"
-	ch0["backtracking_mods"] = ["Add new enemies.", "Raise water level."]
-	ch0["story_text"] = "Stage 3 treatment opening. " + "X".repeat(2400)
-	var cells: Dictionary = (ch0["matrix"] as Dictionary)["cells"]
-	cells["a0_r0_c0"] = {
-		"beat_uid": "b_p1", "seq_code": "0100", "custom_title": "Airlock Breach",
-		"beat_ids": [1], "notes": "INT. AIRLOCK - NIGHT\nValve jams.", "locked": false
-	}
-	cells["a0_r0_c1"] = {
-		"beat_uid": "b_p2", "seq_code": "0110", "custom_title": "Turbine Ambush",
-		"beat_ids": [25], "notes": "INT. TURBINE - NIGHT\nOld draft.", "locked": false
-	}
-	cells["a0_r0_c2"] = {
-		"beat_uid": "b_p3", "seq_code": "0120", "custom_title": "Control Escape",
-		"beat_ids": [15], "notes": "INT. CONTROL - NIGHT\nAlarm blares.", "locked": false
-	}
-	var bible: Dictionary = proj["bible"]
-	bible["world"] = "Submerged Soviet hydro-plant"
-	bible["characters"] = "Engineer Volkov"
-	bible["strict_user_lore"] = true
-
-	var beats: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(proj, "ch_1")
-	check_fn.call(beats.size() == 3, "Enrichment test collected 3 ordered chapter beats")
-	if beats.size() < 3:
-		return
-	var ctx_rep: Dictionary = ScreenplayModelCls.build_chapter_draft_context(
-		proj, beats[1], "replace"
-	)
-	var prev_nb: Dictionary = ctx_rep.get("prev_beat", {}) as Dictionary
-	var next_nb: Dictionary = ctx_rep.get("next_beat", {}) as Dictionary
-	check_fn.call(
-		str(ctx_rep.get("framework_id", "")) == "save_the_cat"
-		and str(ctx_rep.get("story_text", "")).length() <= ScreenplayModelCls.MAX_STORY_EXCERPT_CHARS
-		and str(prev_nb.get("seq_code", "")) == "0100"
-		and str(next_nb.get("seq_code", "")) == "0120",
-		"ScreenplayModel.build_chapter_draft_context extracts bounded context and neighbors"
-	)
-
-	var ai_script_v: Variant = ai_backend.get_script()
-	var pb_script: GDScript = null
-	if ai_script_v is GDScript:
-		var pb_v: Variant = (ai_script_v as GDScript).get_script_constant_map().get("PromptBuilder")
-		if pb_v is GDScript:
-			pb_script = pb_v
-	check_fn.call(pb_script != null, "AIBackend.PromptBuilder resolved for screenplay checks")
-	if pb_script == null:
-		return
-
-	var rep: Dictionary = pb_script.call(
-		&"build_screenplay_beat_prompt",
-		beats[1], "Chapter 1 - Sluice", bible, "INT. TURBINE - NIGHT\nOld draft.", "en", ctx_rep
-	) as Dictionary
-	var rep_sys: String = str(rep.get("system", ""))
-	var rep_usr: String = str(rep.get("user", ""))
-	check_fn.call(
-		rep_sys.contains("SAVE THE CAT") and rep_sys.contains("IF -> BUT -> THEREFORE")
-		and rep_sys.contains("STRICT USER LORE"),
-		"Screenplay prompt system includes macro framework, causality rule, and strict lore"
-	)
-	check_fn.call(
-		rep_usr.contains("CHAPTER MISSION") and rep_usr.contains("Restore turbine pressure")
-		and rep_usr.contains("BACKTRACKING RULES APPLIED") and rep_usr.contains("Add new enemies.")
-		and rep_usr.contains("CHAPTER TREATMENT EXCERPT")
-		and rep_usr.contains("PREVIOUS BEAT") and rep_usr.contains("Airlock Breach")
-		and rep_usr.contains("NEXT BEAT") and rep_usr.contains("Control Escape")
-		and rep_usr.contains("replacing the draft above")
-		and not rep_usr.contains("X".repeat(2000)),
-		"Screenplay prompt user includes mission, backtracking, capped treatment, neighbors, Replace"
-	)
-
-	var ctx_app: Dictionary = ScreenplayModelCls.build_chapter_draft_context(
-		proj, beats[1], "append"
-	)
-	var app: Dictionary = pb_script.call(
-		&"build_screenplay_beat_prompt",
-		beats[1], "Chapter 1 - Sluice", bible, "INT. TURBINE - NIGHT\nOld draft.", "en", ctx_app
-	) as Dictionary
-	check_fn.call(
-		str(app.get("user", "")).contains("Output ONLY the new continuation lines"),
-		"Screenplay prompt in Append mode requests continuation lines only"
-	)
-	var legacy: Dictionary = pb_script.call(
-		&"build_screenplay_beat_prompt", beats[1], "Chapter 1 - Sluice", bible, "", "en"
-	) as Dictionary
-	check_fn.call(
-		not str(legacy.get("system", "")).is_empty() and not str(legacy.get("user", "")).is_empty(),
-		"build_screenplay_beat_prompt remains compatible with 5-arg legacy callers"
-	)
-
-
-## Verifies ScreenplayTab Replace commit, cancel restore, Append commit, and single snapshot save.
-static func _test_screenplay_draft_modes(
+## Delegates visible AISettingsTab async hardware probe start.
+static func start_hardware_probe_tab(
 	root: Node,
-	data_store: Node,
+	ai_backend: Node,
+	on_ready_cb: Callable
+) -> Control:
+	return SmokeHwProbeChecksCls.start_hardware_probe_tab(root, ai_backend, on_ready_cb)
+
+
+## Delegates async hardware probe snapshot verification.
+static func verify_hardware_probe_ready(
+	root: Node,
+	ai_backend: Node,
+	tab: Control,
+	snapshot: Dictionary,
+	main_thread_id: int,
 	check_fn: Callable
 ) -> void:
-	var events: Node = root.get_node_or_null("Events")
-	if events == null:
-		check_fn.call(false, "Draft modes test requires Events autoload")
+	SmokeHwProbeChecksCls.verify_hardware_probe_ready(
+		root, ai_backend, tab, snapshot, main_thread_id, check_fn
+	)
+
+
+## Delegates hardware probe test tab cleanup.
+static func cleanup_hardware_probe_tab(
+	ai_backend: Node,
+	tab: Control,
+	on_ready_cb: Callable
+) -> void:
+	SmokeHwProbeChecksCls.cleanup_hardware_probe_tab(ai_backend, tab, on_ready_cb)
+
+
+## Verifies dark_pro_theme.tres defines distinct high-contrast focus styles on all 12 classes.
+static func check_theme_focus_styles(check_fn: Callable) -> void:
+	var theme_res: Resource = ResourceLoader.load("res://resources/dark_pro_theme.tres")
+	check_fn.call(theme_res is Theme, "dark_pro_theme.tres loads as Theme")
+	if not (theme_res is Theme):
 		return
-	var prev_active: String = str(data_store.get(&"active_project_id"))
-	var created_v: Variant = data_store.call(
-		&"create_project", "Draft Modes Smoke", 3, 3, 4, "Test Replace vs Append"
-	)
-	var proj: Dictionary = created_v if created_v is Dictionary else {}
-	var proj_id: String = str(proj.get("id", ""))
-	if proj_id.is_empty():
-		check_fn.call(false, "Draft modes temp project creation failed")
-		return
-	var orig_story: String = "Keep this Stage 3 treatment safe."
-	var orig_scene: String = "INT. DOCK - NIGHT\nOriginal draft line."
-	var ch0: Dictionary = (proj["chapters"] as Array)[0]
-	ch0["story_text"] = orig_story
-	((ch0["matrix"] as Dictionary)["cells"] as Dictionary)["a0_r0_c0"] = {
-		"beat_uid": "b_m1", "seq_code": "0100", "custom_title": "Dock Arrival",
-		"beat_ids": [1], "notes": orig_scene, "locked": false
-	}
-	((proj["script"] as Dictionary)["beat_scripts"] as Dictionary)["ch_1::b_m1"] = orig_scene
-	data_store.call(&"save_project", proj_id, proj, "", "")
-	data_store.call(&"set_active_project", proj_id)
+	var theme: Theme = theme_res
+	var ring_col: Color = ThemeBuilderCls.FOCUS_RING
 
-	var bs_packed: PackedScene = ResourceLoader.load("res://scenes/tabs/beat_studio_tab.tscn")
-	var sc_packed: PackedScene = ResourceLoader.load("res://scenes/tabs/screenplay_tab.tscn")
-	if bs_packed == null or sc_packed == null:
-		data_store.call(&"delete_project", proj_id)
-		data_store.call(&"set_active_project", prev_active)
-		check_fn.call(false, "Failed to load BeatStudioTab/ScreenplayTab scenes")
-		return
-	var bs: Node = bs_packed.instantiate()
-	var sc: Node = sc_packed.instantiate()
-	root.add_child(bs)
-	root.add_child(sc)
+	for cls_name: StringName in [
+		&"Button", &"OptionButton", &"MenuButton",
+		&"LineEdit", &"TextEdit", &"RichTextLabel"
+	]:
+		var has_f: bool = theme.has_stylebox(&"focus", cls_name)
+		var f_box: StyleBox = theme.get_stylebox(&"focus", cls_name) if has_f else null
+		var n_box: StyleBox = theme.get_stylebox(&"normal", cls_name)
+		check_fn.call(
+			has_f and f_box != n_box and _is_focus_ring_box(f_box, ring_col),
+			"Theme %s has distinct high-contrast focus StyleBox" % String(cls_name)
+		)
 
-	var mode_opt: OptionButton = sc.find_child("AiDraftModeOption", true, false) as OptionButton
-	var script_edit: TextEdit = sc.find_child("ScriptEdit", true, false) as TextEdit
+	for check_cls: StringName in [&"CheckBox", &"CheckButton"]:
+		var has_cf: bool = theme.has_stylebox(&"focus", check_cls)
+		var cf_box: StyleBox = theme.get_stylebox(&"focus", check_cls) if has_cf else null
+		check_fn.call(
+			has_cf and _is_focus_ring_box(cf_box, ring_col),
+			"Theme %s has high-contrast focus StyleBox" % String(check_cls)
+		)
+
+	for list_cls: StringName in [&"ItemList", &"Tree"]:
+		var has_lf: bool = theme.has_stylebox(&"focus", list_cls)
+		var lf_box: StyleBox = theme.get_stylebox(&"focus", list_cls) if has_lf else null
+		var lp_box: StyleBox = theme.get_stylebox(&"panel", list_cls)
+		var sel_box: StyleBox = theme.get_stylebox(&"selected", list_cls)
+		var sel_f_box: StyleBox = theme.get_stylebox(&"selected_focus", list_cls)
+		check_fn.call(
+			has_lf and lf_box != lp_box and _is_focus_ring_box(lf_box, ring_col),
+			"Theme %s has distinct high-contrast focus StyleBox" % String(list_cls)
+		)
+		check_fn.call(
+			theme.has_stylebox(&"selected_focus", list_cls) and sel_f_box != sel_box,
+			"Theme %s selected_focus differs from selected" % String(list_cls)
+		)
+
+	for tab_cls: StringName in [&"TabBar", &"TabContainer"]:
+		var has_tf: bool = theme.has_stylebox(&"tab_focus", tab_cls)
+		var tf_box: StyleBox = theme.get_stylebox(&"tab_focus", tab_cls) if has_tf else null
+		var ts_box: StyleBox = theme.get_stylebox(&"tab_selected", tab_cls)
+		var tu_box: StyleBox = theme.get_stylebox(&"tab_unselected", tab_cls)
+		check_fn.call(
+			has_tf and tf_box != ts_box and tf_box != tu_box
+			and _is_focus_ring_box(tf_box, ring_col),
+			"Theme %s has distinct high-contrast tab_focus StyleBox" % String(tab_cls)
+		)
+
+	var ga_box: StyleBox = theme.get_stylebox(&"grabber_area", &"HSlider")
+	var gah_box: StyleBox = theme.get_stylebox(&"grabber_area_highlight", &"HSlider")
 	check_fn.call(
-		mode_opt != null and mode_opt.item_count == 2 and mode_opt.selected == 0,
-		"ScreenplayTab defaults AiDraftModeOption to Replace (index 0) for non-empty beat"
+		theme.has_stylebox(&"grabber_area_highlight", &"HSlider") and gah_box != ga_box,
+		"Theme HSlider grabber_area_highlight differs from grabber_area"
 	)
-	var hist_before: int = _history_count(data_store)
-	var cur_beat: Dictionary = sc.get(&"_current_beat") as Dictionary
-	var polished: String = "INT. DOCK - NIGHT\nPolished replacement scene."
-	_begin_fake_draft(sc, "replace", cur_beat, orig_scene)
-	events.emit_signal(&"generation_started", "screenplay")
-	events.emit_signal(&"token_received", polished)
-	events.emit_signal(&"generation_finished", polished)
-
-	var disk1: Dictionary = data_store.call(&"load_project", proj_id) as Dictionary
-	var d1_bs: Dictionary = (disk1.get("script", {}) as Dictionary).get("beat_scripts", {})
-	var d1_ch0: Dictionary = (disk1.get("chapters", []) as Array)[0]
+	var g_icon: Texture2D = theme.get_icon(&"grabber", &"HSlider")
+	var gh_icon: Texture2D = theme.get_icon(&"grabber_highlight", &"HSlider")
 	check_fn.call(
-		script_edit != null and script_edit.text == polished
-		and str(d1_bs.get("ch_1::b_m1", "")) == polished
-		and not str(d1_bs.get("ch_1::b_m1", "")).contains("Original draft line.")
-		and str(d1_ch0.get("story_text", "")) == orig_story
-		and _history_count(data_store) == hist_before + 1,
-		"Replace mode commits once without duplicating prior text and preserves story_text"
+		theme.has_icon(&"grabber_highlight", &"HSlider")
+		and gh_icon != null and gh_icon != g_icon,
+		"Theme HSlider grabber_highlight icon differs from grabber"
 	)
 
-	_begin_fake_draft(sc, "replace", cur_beat, polished)
-	events.emit_signal(&"generation_started", "screenplay")
-	events.emit_signal(&"token_received", "INT. DOCK - NIGHT\nHalf-streamed...")
-	sc.call(&"_on_ai_draft_pressed")
-	check_fn.call(
-		script_edit != null and script_edit.text == polished
-		and not bool(sc.get(&"_ai_draft_active")),
-		"Cancelling mid-stream in Replace mode restores _ai_draft_prefix"
-	)
 
-	if mode_opt != null:
-		mode_opt.select(1)
-	var cont_text: String = "BELLA\nWe move now."
-	_begin_fake_draft(sc, "append", cur_beat, polished)
-	events.emit_signal(&"generation_started", "screenplay")
-	events.emit_signal(&"token_received", cont_text)
-	events.emit_signal(&"generation_finished", cont_text)
-	var want_append: String = polished + "\n\n" + cont_text
-	var disk2: Dictionary = data_store.call(&"load_project", proj_id) as Dictionary
-	var d2_bs: Dictionary = (disk2.get("script", {}) as Dictionary).get("beat_scripts", {})
-	check_fn.call(
-		script_edit != null and script_edit.text == want_append
-		and str(d2_bs.get("ch_1::b_m1", "")) == want_append,
-		"Append mode concatenates continuation cleanly after existing script"
+## Returns true if `sb` is a transparent-center 2px StyleBoxFlat matching `ring_col`.
+static func _is_focus_ring_box(sb: StyleBox, ring_col: Color) -> bool:
+	if not (sb is StyleBoxFlat):
+		return false
+	var flat: StyleBoxFlat = sb
+	return (
+		not flat.draw_center
+		and flat.border_width_left >= 2
+		and flat.border_width_top >= 2
+		and flat.border_width_right >= 2
+		and flat.border_width_bottom >= 2
+		and flat.border_color.is_equal_approx(ring_col)
 	)
-
-	root.remove_child(sc)
-	root.remove_child(bs)
-	sc.free()
-	bs.free()
-	data_store.call(&"delete_project", proj_id)
-	data_store.call(&"set_active_project", prev_active)
