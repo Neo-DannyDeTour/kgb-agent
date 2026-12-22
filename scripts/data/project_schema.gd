@@ -123,6 +123,8 @@ static func create_chapter(
 			"cols_per_act": safe_cols,
 			"rows": safe_rows,
 			"act_slot_counts": slot_counts,
+			"deck_source": "kgb",
+			"target_scene_count": 0,
 			"cells": {}
 		},
 		"beat_bank": [],
@@ -660,6 +662,12 @@ static func _normalize_chapters(chapters_var: Variant) -> Array:
 			if counts_var is Array:
 				ch_mat["act_slot_counts"] = counts_var
 			BeatMatrixOpsCls.ensure_act_slot_counts(ch_mat)
+			var raw_deck: String = str(mat.get("deck_source", "kgb")).strip_edges().to_lower()
+			ch_mat["deck_source"] = (
+				raw_deck if ["kgb", "custom", "campbell", "propp"].has(raw_deck) else "kgb"
+			)
+			var raw_target: int = int(mat.get("target_scene_count", 0))
+			ch_mat["target_scene_count"] = 0 if raw_target <= 0 else clampi(raw_target, 1, 200)
 			var bank_var: Variant = src.get("beat_bank")
 			ch["beat_bank"] = bank_var if bank_var is Array else []
 			ch["propp"] = normalize_chapter_propp(src.get("propp"))

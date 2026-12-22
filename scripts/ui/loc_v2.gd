@@ -1065,5 +1065,55 @@ const STRINGS_V2: Dictionary = {
 	"status_import_failed": {
 		"en": "Import failed: %s",
 		"ru": "Ошибка импорта: %s"
+	},
+	"deck_kgb": {"en": "KGB 55 Beats", "ru": "КГБ 55 битов"},
+	"deck_custom": {"en": "Custom Cards (70 Scenes)", "ru": "Свои карточки (70 сцен)"},
+	"deck_campbell": {"en": "Campbell (12 Stages)", "ru": "Кэмпбелл (12 этапов)"},
+	"deck_propp": {"en": "Propp (31 Functions)", "ru": "Пропп (31 функция)"},
+	"deck_tooltip": {
+		"en": "Choose card deck source for Beat Bank & scene preset.",
+		"ru": "Выберите источник карточек для банка и шаблона сцен."
+	},
+	"scene_target_tip": {
+		"en": "Target scenes (1-200). Distributes slots evenly without erasing filled beats.",
+		"ru": "Целевое число сцен (1-200). Делит ячейки по актам без удаления заполненных."
+	},
+	"scene_badge_fmt": {"en": "%d / %d scenes", "ru": "%d / %d сцен"},
+	"custom_card_btn": {"en": "+ Custom Card", "ru": "+ Своя карточка"},
+	"custom_card_dlg_title": {"en": "New Custom Index Card", "ru": "Новая своя карточка"},
+	"custom_card_title_lbl": {"en": "Card Title:", "ru": "Заголовок карточки:"},
+	"custom_card_title_ph": {
+		"en": "e.g. Diner confession, corridor ambush...",
+		"ru": "напр. Признание в кафе, засада..."
+	},
+	"custom_card_err_empty": {
+		"en": "Enter a title or synopsis for the card.",
+		"ru": "Введите заголовок или синопсис карточки."
+	},
+	"deck_hint_kgb": {
+		"en": "Tip: Use + Custom Card anytime to mix freeform cards with KGB 55 beats.",
+		"ru": "Совет: нажмите «+ Своя карточка», чтобы добавлять свободные карточки к битам КГБ."
+	},
+	"deck_hint_custom": {
+		"en": "70-scene index cards (Lynch / Frank Daniel). Add custom cards anytime — no KGB IDs.",
+		"ru": "Колода 70 карточек (Линч / Фрэнк Дэниел). Свободные карточки без обязательных ID КГБ."
+	},
+	"deck_hint_campbell": {
+		"en": "Hero's Journey 12 stages. Use + Custom Card anytime alongside Campbell stages.",
+		"ru": "12 этапов Пути Героя. Добавляйте «+ Своя карточка» рядом с этапами Кэмпбелла."
+	},
+	"deck_hint_propp": {
+		"en": "Propp 31 functions. Use + Custom Card anytime alongside Propp functions.",
+		"ru": "31 функция Проппа. Добавляйте «+ Своя карточка» рядом с функциями Проппа."
+	},
+	"custom_scene_fmt": {"en": "Scene %d", "ru": "Сцена %d"},
+	"roll_deck_btn": {"en": "Generate Deck", "ru": "Сгенерировать"},
+	"status_deck_preset_fmt": {
+		"en": "Applied %d-scene layout (%d filled preserved).",
+		"ru": "Применена сетка на %d сцен (сохранено заполненных: %d)."
+	},
+	"status_custom_card_added": {
+		"en": "Added custom index card to Beat Bank.",
+		"ru": "Своя карточка добавлена в банк битов."
 	}
 }
