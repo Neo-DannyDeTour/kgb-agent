@@ -1,0 +1,441 @@
+## Context-aware Fountain autocomplete provider indexing Game Bible and beat scripts.
+class_name FountainAutocompleteProvider
+extends RefCounted
+
+## Shared Fountain classifier preload.
+const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
+
+## Syntax color palette preload for completion item colors.
+const HighlighterCls = preload("res://scripts/ui/fountain_syntax_highlighter.gd")
+
+## Standard Fountain scene heading intro prefixes.
+const SCENE_INTROS: Array[String] = ["INT. ", "EXT. ", "INT./EXT. ", "I/E. "]
+
+## Standard character cue extensions (Final Draft SmartType / Fade In / Beat).
+const CHARACTER_EXTENSIONS: Array[String] = [
+	"V.O.", "O.S.", "O.C.", "CONT'D", "PRE-LAP", "FILTERED", "ON RADIO", "ON SCREEN"
+]
+
+## Standard screenplay time-of-day tags.
+const STANDARD_TIMES: Array[String] = [
+	"DAY", "NIGHT", "CONTINUOUS", "LATER", "MOMENTS LATER",
+	"SAME", "DAWN", "DUSK", "MORNING", "EVENING", "FLASHBACK"
+]
+
+## Standard Fountain transitions.
+const STANDARD_TRANSITIONS: Array[String] = [
+	"CUT TO:", "FADE IN:", "FADE OUT.", "FADE TO BLACK.", "DISSOLVE TO:",
+	"SMASH CUT TO:", "MATCH CUT TO:", "JUMP CUT TO:", "INTERCUT WITH:", "TIME CUT:"
+]
+
+## Common dialogue parenthetical directions.
+const COMMON_PARENTHETICALS: Array[String] = [
+	"beat", "whispering", "softly", "quietly", "shouting", "laughing",
+	"sighs", "sarcastic", "angry", "hesitates", "on radio", "to self", "under breath"
+]
+
+## Indexed uppercase character names from Game Bible and existing scripts.
+var _characters: Array[String] = []
+
+## Indexed uppercase scene locations extracted from existing scripts.
+var _locations: Array[String] = []
+
+## Indexed uppercase time-of-day tags (standard + custom script times).
+var _times: Array[String] = []
+
+## Indexed uppercase transitions (standard + custom script transitions).
+var _transitions: Array[String] = []
+
+
+## Rebuilds completion indices from `project` (`bible` + `script.beat_scripts`) and `extra_text`.
+func rebuild_index(project: Dictionary, extra_text: String = "") -> void:
+	var char_set: Dictionary = {}
+	var loc_set: Dictionary = {}
+	var time_set: Dictionary = {}
+	var trans_set: Dictionary = {}
+	for t: String in STANDARD_TIMES:
+		time_set[t] = true
+	for tr: String in STANDARD_TRANSITIONS:
+		trans_set[tr] = true
+	_index_bible(project, char_set)
+	_index_beat_scripts(project, char_set, loc_set, time_set, trans_set)
+	if not extra_text.strip_edges().is_empty():
+		_index_fountain_text(extra_text, char_set, loc_set, time_set, trans_set)
+	_characters = _sorted_keys(char_set)
+	_locations = _sorted_keys(loc_set)
+	_times = _sorted_keys(time_set)
+	_transitions = _sorted_keys(trans_set)
+
+
+## Returns indexed character names (uppercase, sorted).
+func get_characters() -> Array[String]:
+	return _characters.duplicate()
+
+
+## Returns indexed scene locations (uppercase, sorted).
+func get_locations() -> Array[String]:
+	return _locations.duplicate()
+
+
+## Returns indexed times of day (uppercase, sorted).
+func get_times() -> Array[String]:
+	return _times.duplicate()
+
+
+## Populates native `CodeEdit` completion options for the current caret context.
+func populate_code_edit(edit: CodeEdit, forced: bool = false) -> int:
+	if edit == null:
+		return 0
+	var lines: PackedStringArray = edit.text.replace("\r\n", "\n").split("\n")
+	var line_idx: int = clampi(edit.get_caret_line(), 0, maxi(0, lines.size() - 1))
+	var col: int = edit.get_caret_column()
+	var suggestions: Array[Dictionary] = get_suggestions(lines, line_idx, col, forced)
+	if suggestions.is_empty():
+		edit.cancel_code_completion()
+		return 0
+	for item: Dictionary in suggestions:
+		var kind: CodeEdit.CodeCompletionKind = _to_completion_kind(
+			int(item.get("kind", CodeEdit.KIND_PLAIN_TEXT))
+		)
+		var display_txt: String = str(item.get("display", ""))
+		var insert_txt: String = str(item.get("insert", display_txt))
+		var col_val: Variant = item.get("color")
+		var tint: Color = col_val if col_val is Color else Color(0.901961, 0.913725, 0.937255, 1.0)
+		edit.add_code_completion_option(kind, display_txt, insert_txt, tint)
+	edit.update_code_completion_options(forced)
+	return suggestions.size()
+
+
+## Maps an integer kind constant to a typed `CodeEdit.CodeCompletionKind` without unsafe casts.
+func _to_completion_kind(kind_id: int) -> CodeEdit.CodeCompletionKind:
+	var out: CodeEdit.CodeCompletionKind = CodeEdit.KIND_PLAIN_TEXT
+	match kind_id:
+		CodeEdit.KIND_CLASS:
+			out = CodeEdit.KIND_CLASS
+		CodeEdit.KIND_VARIABLE:
+			out = CodeEdit.KIND_VARIABLE
+		CodeEdit.KIND_ENUM:
+			out = CodeEdit.KIND_ENUM
+		CodeEdit.KIND_CONSTANT:
+			out = CodeEdit.KIND_CONSTANT
+		CodeEdit.KIND_SIGNAL:
+			out = CodeEdit.KIND_SIGNAL
+	return out
+
+
+## Computes context-aware completion entries for `(lines, line_idx, col)`.
+func get_suggestions(
+	lines: PackedStringArray, line_idx: int, col: int, forced: bool = false
+) -> Array[Dictionary]:
+	if lines.is_empty() or line_idx < 0 or line_idx >= lines.size():
+		return []
+	var raw_line: String = lines[line_idx]
+	var safe_col: int = clampi(col, 0, raw_line.length())
+	var before_caret: String = raw_line.substr(0, safe_col)
+	var after_caret: String = raw_line.substr(safe_col)
+	var has_closing_paren: bool = after_caret.begins_with(")")
+	var ctx: Dictionary = _line_context(lines, line_idx)
+	var prev_blank: bool = bool(ctx.get("prev_blank", true))
+	var in_dialogue: bool = bool(ctx.get("in_dialogue", false))
+	var scene_prefix: String = ScreenplayModelCls.extract_scene_prefix(before_caret)
+	if not scene_prefix.is_empty() and _has_scene_prefix_space(before_caret):
+		return _suggest_scene_parts(before_caret)
+	if in_dialogue and before_caret.strip_edges().begins_with("("):
+		return _suggest_parentheticals(before_caret, has_closing_paren)
+	if prev_blank and before_caret.contains("("):
+		return _suggest_char_extensions(before_caret, has_closing_paren)
+	if prev_blank:
+		return _suggest_block_start(before_caret, forced)
+	return []
+
+
+## Suggests scene locations or times of day depending on whether ` - ` precedes the caret.
+func _suggest_scene_parts(before_caret: String) -> Array[Dictionary]:
+	var dash_pos: int = before_caret.rfind(" - ")
+	if dash_pos >= 0:
+		var time_phrase: String = before_caret.substr(dash_pos + 3)
+		return _match_candidates(
+			_times, time_phrase, CodeEdit.KIND_ENUM, HighlighterCls.COLOR_SCENE, true
+		)
+	var loc_start: int = _scene_body_start_col(before_caret)
+	var loc_phrase: String = before_caret.substr(loc_start)
+	return _match_candidates(
+		_locations, loc_phrase, CodeEdit.KIND_CLASS, HighlighterCls.COLOR_SCENE, true
+	)
+
+
+## Suggests common parentheticals inside a dialogue block after `(`.
+func _suggest_parentheticals(before_caret: String, has_closing: bool) -> Array[Dictionary]:
+	var open_pos: int = before_caret.rfind("(")
+	var typed: String = before_caret.substr(open_pos + 1)
+	var suffix: String = "" if has_closing else ")"
+	var out: Array[Dictionary] = []
+	var low_typed: String = typed.to_lower()
+	for p: String in COMMON_PARENTHETICALS:
+		if low_typed.is_empty() or p.to_lower().begins_with(low_typed):
+			var ins: String = _compute_insert_tail(p, typed) + suffix
+			out.append({
+				"display": "(%s)" % p,
+				"insert": ins,
+				"kind": CodeEdit.KIND_PLAIN_TEXT,
+				"color": HighlighterCls.COLOR_PAREN
+			})
+	return out
+
+
+## Suggests character extensions such as `(V.O.)` and `(CONT'D)` after `(` on a character cue.
+func _suggest_char_extensions(before_caret: String, has_closing: bool) -> Array[Dictionary]:
+	var open_pos: int = before_caret.rfind("(")
+	var name_part: String = before_caret.substr(0, open_pos).strip_edges()
+	if name_part.is_empty():
+		return []
+	var typed: String = before_caret.substr(open_pos + 1)
+	var suffix: String = "" if has_closing else ")"
+	var out: Array[Dictionary] = []
+	var up_typed: String = typed.to_upper()
+	for ext: String in CHARACTER_EXTENSIONS:
+		if up_typed.is_empty() or ext.begins_with(up_typed):
+			var ins: String = _compute_insert_tail(ext, typed) + suffix
+			out.append({
+				"display": "(%s)" % ext,
+				"insert": ins,
+				"kind": CodeEdit.KIND_CONSTANT,
+				"color": HighlighterCls.COLOR_PAREN
+			})
+	return out
+
+
+## Suggests character cues, scene intros, and transitions at the start of a new block.
+func _suggest_block_start(before_caret: String, forced: bool) -> Array[Dictionary]:
+	var trimmed: String = before_caret.strip_edges(true, false)
+	if trimmed.begins_with(">"):
+		var tr_typed: String = trimmed.substr(1).strip_edges(true, false)
+		return _match_candidates(
+			_transitions, tr_typed, CodeEdit.KIND_SIGNAL, HighlighterCls.COLOR_TRANSITION, true
+		)
+	if trimmed.is_empty() and not forced:
+		return []
+	var out: Array[Dictionary] = []
+	out.append_array(_match_candidates(
+		_characters, trimmed, CodeEdit.KIND_VARIABLE, HighlighterCls.COLOR_CHARACTER, forced
+	))
+	out.append_array(_match_candidates(
+		SCENE_INTROS, trimmed, CodeEdit.KIND_CLASS, HighlighterCls.COLOR_SCENE, forced
+	))
+	if forced or trimmed.length() >= 2:
+		out.append_array(_match_candidates(
+			_transitions, trimmed, CodeEdit.KIND_SIGNAL, HighlighterCls.COLOR_TRANSITION, forced
+		))
+	return out
+
+
+## Filters `candidates` by case-insensitive prefix `phrase` and computes CodeEdit `insert` text.
+func _match_candidates(
+	candidates: Array[String],
+	phrase: String,
+	kind: int,
+	color: Color,
+	allow_empty: bool
+) -> Array[Dictionary]:
+	var up_phrase: String = phrase.to_upper()
+	if up_phrase.is_empty() and not allow_empty:
+		return []
+	var out: Array[Dictionary] = []
+	for cand: String in candidates:
+		if up_phrase.is_empty() or cand.to_upper().begins_with(up_phrase):
+			if not up_phrase.is_empty() and cand.to_upper() == up_phrase:
+				continue
+			out.append({
+				"display": cand,
+				"insert": _compute_insert_tail(cand, phrase),
+				"kind": kind,
+				"color": color
+			})
+	return out
+
+
+## Strips already-typed non-word prefix before the active word token to avoid duplicate inserts.
+func _compute_insert_tail(candidate: String, typed_phrase: String) -> String:
+	var word_start: int = typed_phrase.length()
+	while word_start > 0 and _is_word_char(typed_phrase.substr(word_start - 1, 1)):
+		word_start -= 1
+	if word_start <= 0:
+		return candidate
+	if candidate.length() >= word_start:
+		var prefix_before_word: String = typed_phrase.substr(0, word_start).to_upper()
+		if candidate.substr(0, word_start).to_upper() == prefix_before_word:
+			return candidate.substr(word_start)
+	return candidate
+
+
+## Returns true if `ch` is an alphanumeric or underscore token char matching CodeEdit word splits.
+func _is_word_char(ch: String) -> bool:
+	if ch.is_empty():
+		return false
+	var code: int = ch.unicode_at(0)
+	var is_num: bool = code >= 48 and code <= 57
+	var is_upper: bool = code >= 65 and code <= 90
+	var is_lower: bool = code >= 97 and code <= 122
+	return is_num or is_upper or is_lower or ch == "_" or code >= 128
+
+
+## Returns true if `before_caret` contains a scene prefix followed by whitespace.
+func _has_scene_prefix_space(before_caret: String) -> bool:
+	var up: String = before_caret.strip_edges(true, false).to_upper()
+	for p: String in ["INT./EXT. ", "INT/EXT ", "I/E. ", "I/E ", "EXT. ", "INT. "]:
+		if up.begins_with(p):
+			return true
+	return false
+
+
+## Returns the column index where the location name begins after a scene prefix.
+func _scene_body_start_col(before_caret: String) -> int:
+	var lead: int = before_caret.length() - before_caret.strip_edges(true, false).length()
+	var up: String = before_caret.substr(lead).to_upper()
+	for p: String in ["INT./EXT. ", "INT/EXT ", "I/E. ", "I/E ", "EXT. ", "INT. "]:
+		if up.begins_with(p):
+			return lead + p.length()
+	return lead
+
+
+## Extracts character names from `_project["bible"]["protagonist"]` and `["characters"]`.
+func _index_bible(project: Dictionary, char_set: Dictionary) -> void:
+	var bible_var: Variant = project.get("bible")
+	if not (bible_var is Dictionary):
+		return
+	var bible: Dictionary = bible_var
+	_extract_names_from_blob(str(bible.get("protagonist", "")), char_set)
+	_extract_names_from_blob(str(bible.get("characters", "")), char_set)
+
+
+## Parses comma/semicolon/newline-separated character lists from freeform Bible fields.
+func _extract_names_from_blob(blob: String, char_set: Dictionary) -> void:
+	var normalized: String = blob.replace("\r\n", "\n").replace(";", "\n").replace(",", "\n")
+	for raw_entry: String in normalized.split("\n"):
+		var entry: String = raw_entry.strip_edges()
+		if entry.is_empty():
+			continue
+		entry = _strip_list_bullet(entry)
+		for sep: String in [":", " — ", " – ", " - ", "("]:
+			var pos: int = entry.find(sep)
+			if pos > 0:
+				entry = entry.substr(0, pos).strip_edges()
+		if entry.length() >= 2 and entry.length() <= 40:
+			char_set[entry.to_upper()] = true
+
+
+## Removes leading markdown/numbered list bullets (`- `, `* `, `• `, `1. `).
+func _strip_list_bullet(entry: String) -> String:
+	var text: String = entry
+	for prefix: String in ["- ", "* ", "• "]:
+		if text.begins_with(prefix):
+			text = text.substr(prefix.length()).strip_edges()
+	var dot_pos: int = text.find(". ")
+	if dot_pos > 0 and dot_pos <= 3 and text.substr(0, dot_pos).is_valid_int():
+		text = text.substr(dot_pos + 2).strip_edges()
+	return text
+
+
+## Indexes cues, locations, times, and transitions across `_project["script"]["beat_scripts"]`.
+func _index_beat_scripts(
+	project: Dictionary,
+	char_set: Dictionary,
+	loc_set: Dictionary,
+	time_set: Dictionary,
+	trans_set: Dictionary
+) -> void:
+	var scr_var: Variant = project.get("script")
+	if not (scr_var is Dictionary):
+		return
+	var scr: Dictionary = scr_var
+	var bs_var: Variant = scr.get("beat_scripts")
+	if not (bs_var is Dictionary):
+		return
+	var beat_scripts: Dictionary = bs_var
+	for val: Variant in beat_scripts.values():
+		var text: String = ""
+		if val is Dictionary:
+			var d: Dictionary = val
+			text = str(d.get("fountain", d.get("text", "")))
+		elif val != null:
+			text = str(val)
+		if not text.strip_edges().is_empty():
+			_index_fountain_text(text, char_set, loc_set, time_set, trans_set)
+
+
+## Scans a Fountain text block for character cues, scene locations, times, and transitions.
+func _index_fountain_text(
+	fountain_text: String,
+	char_set: Dictionary,
+	loc_set: Dictionary,
+	time_set: Dictionary,
+	trans_set: Dictionary
+) -> void:
+	var lines: PackedStringArray = fountain_text.replace("\r\n", "\n").split("\n")
+	var prev_blank: bool = true
+	for raw_line: String in lines:
+		var trimmed: String = raw_line.strip_edges()
+		if trimmed.is_empty():
+			prev_blank = true
+			continue
+		if ScreenplayModelCls.is_scene_heading(trimmed):
+			_index_scene_heading(trimmed, loc_set, time_set)
+		elif ScreenplayModelCls.is_transition(trimmed):
+			var tr: String = trimmed.trim_prefix(">").strip_edges().to_upper()
+			if not tr.is_empty():
+				trans_set[tr] = true
+		elif ScreenplayModelCls.is_character_cue(trimmed, prev_blank):
+			var cue: String = trimmed.trim_prefix("@").trim_suffix("^").strip_edges()
+			var paren_idx: int = cue.find("(")
+			if paren_idx > 0:
+				cue = cue.substr(0, paren_idx).strip_edges()
+			if not cue.is_empty():
+				char_set[cue.to_upper()] = true
+		prev_blank = false
+
+
+## Splits a Fountain scene heading into location and optional time-of-day tag.
+func _index_scene_heading(trimmed: String, loc_set: Dictionary, time_set: Dictionary) -> void:
+	var body: String = trimmed.trim_prefix(".").strip_edges()
+	var up: String = body.to_upper()
+	for p: String in ["INT./EXT. ", "INT./EXT.", "INT/EXT ", "I/E. ", "I/E ", "EXT. ", "INT. "]:
+		if up.begins_with(p):
+			body = body.substr(p.length()).strip_edges()
+			break
+	if body.is_empty():
+		return
+	var dash_pos: int = body.rfind(" - ")
+	if dash_pos > 0:
+		var loc: String = body.substr(0, dash_pos).strip_edges().to_upper()
+		var time_tag: String = body.substr(dash_pos + 3).strip_edges().to_upper()
+		if not loc.is_empty():
+			loc_set[loc] = true
+		if not time_tag.is_empty():
+			time_set[time_tag] = true
+		return
+	loc_set[body.to_upper()] = true
+
+
+## Determines `prev_blank` and `in_dialogue` for `line_idx` inside `lines`.
+func _line_context(lines: PackedStringArray, line_idx: int) -> Dictionary:
+	if line_idx <= 0:
+		return {"prev_blank": true, "in_dialogue": false}
+	if lines[line_idx - 1].strip_edges().is_empty():
+		return {"prev_blank": true, "in_dialogue": false}
+	var block_start: int = line_idx - 1
+	while block_start > 0 and not lines[block_start - 1].strip_edges().is_empty():
+		block_start -= 1
+	var in_dlg: bool = ScreenplayModelCls.is_character_cue(lines[block_start].strip_edges(), true)
+	for k: int in range(block_start + 1, line_idx):
+		if ScreenplayModelCls.is_seq_or_heading_or_transition(lines[k].strip_edges()):
+			in_dlg = false
+	return {"prev_blank": false, "in_dialogue": in_dlg}
+
+
+## Returns sorted string keys from a dictionary set.
+func _sorted_keys(set_dict: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	for k: Variant in set_dict.keys():
+		out.append(str(k))
+	out.sort()
+	return out

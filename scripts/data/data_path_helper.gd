@@ -1,0 +1,66 @@
+## Path sanitization and video filename validation helpers shared by [DataStore].
+class_name DataPathHelper
+extends RefCounted
+
+## Allowlisted video file extensions for breakdown `local_filename` references.
+const ALLOWED_VIDEO_EXTENSIONS: Array[String] = ["mp4", "webm", "ogv", "mkv"]
+
+
+## Sanitizes a user-provided filename stem to safe filesystem characters.
+static func sanitize_filename(raw_name: String) -> String:
+	var out: String = ""
+	for i: int in range(raw_name.length()):
+		var cp: int = raw_name.unicode_at(i)
+		if cp >= 32 and cp != 127:
+			out += raw_name[i]
+	out = out.strip_edges()
+	if out.replace(".", "").strip_edges().is_empty():
+		return ""
+	for bad_char: String in ["/", "\\", ":", "*", "?", "\"", "<", ">", "|"]:
+		out = out.replace(bad_char, "_")
+	while out.contains(".."):
+		out = out.replace("..", "_")
+	out = out.strip_edges()
+	return "" if out.replace(".", "").strip_edges().is_empty() else out
+
+
+## Validates that `raw_name` is a bare video filename with an allowlisted extension.
+static func is_valid_video_filename(raw_name: String) -> bool:
+	var clean: String = raw_name.strip_edges()
+	if clean.is_empty() or clean != clean.get_file():
+		return false
+	if clean.begins_with(".") or clean.ends_with(".") or clean.get_basename().is_empty():
+		return false
+	for bad_tok: String in ["/", "\\", "..", ":", "%"]:
+		if clean.contains(bad_tok):
+			return false
+	return ALLOWED_VIDEO_EXTENSIONS.has(clean.get_extension().to_lower())
+
+
+## Returns a trimmed bare video filename if valid, or `""` otherwise.
+static func sanitize_video_filename(raw_name: String) -> String:
+	var clean: String = raw_name.strip_edges()
+	return clean if is_valid_video_filename(clean) else ""
+
+
+## Resolves and validates a confined export path inside `export_dir`, returning `""` on escape.
+static func resolve_contained_export_path(
+	export_dir: String,
+	filename: String,
+	ext: String
+) -> String:
+	var raw_ext: String = ext.trim_prefix(".").strip_edges().to_lower()
+	var clean_ext: String = sanitize_filename(raw_ext).replace(".", "")
+	clean_ext = "txt" if clean_ext.is_empty() else clean_ext
+	var safe_name: String = sanitize_filename(filename.strip_edges().trim_suffix("." + clean_ext))
+	if safe_name.is_empty():
+		safe_name = "export_%d" % int(Time.get_unix_time_from_system())
+	var res_dir: String = ProjectSettings.globalize_path(export_dir).simplify_path().trim_suffix("/")
+	DirAccess.make_dir_recursive_absolute(res_dir)
+	var out_file: String = "%s.%s" % [safe_name, clean_ext]
+	var target_path: String = export_dir.path_join(out_file)
+	var res_target: String = ProjectSettings.globalize_path(target_path).simplify_path()
+	var res_base: String = res_target.get_base_dir().trim_suffix("/")
+	if res_base != res_dir or res_target.get_file() != out_file:
+		return ""
+	return target_path
