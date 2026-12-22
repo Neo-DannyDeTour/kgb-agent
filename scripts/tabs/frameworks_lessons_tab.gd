@@ -16,39 +16,29 @@ const FRAMEWORK_DEFS: Array[Dictionary] = [
 	{"id": "act_structures", "label": "3, 4 & 5-Act Story Structures"}
 ]
 
-## Maximum Book Boulevard cards rendered per page for smooth 60 FPS scrolling.
+## Book pagination limit, One-Page GDD path, and shortcut helper preload.
 const BOOKS_PER_PAGE: int = 36
-
-## Bundled JSON path for the One-Page GDD reference and vertical slice example.
 const ONE_PAGE_GDD_PATH: String = "res://data/one_page_gdd.json"
+const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
 
-## Ordered sub-view navigation buttons.
+const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
+
+## Sub-view state, cached datasets, and Book Boulevard pagination state.
 var _sub_buttons: Array[Button] = []
-
-## Currently selected framework ID in Story Frameworks sub-view.
 var _selected_framework_id: String = "campbell"
-
-## Ordered craft lesson topics displayed in the Craft sub-view.
 var _craft_topics: Array[Dictionary] = []
-
-## Current active source URL in the Craft sub-view.
 var _active_craft_url: String = ""
-
-## Ordered formalist topics displayed in the Russian Formalists sub-view.
 var _formalist_topics: Array[Dictionary] = []
 var _selected_formalist_lens_id: String = ""
 
 ## Filtered Book Boulevard entry dictionaries.
 var _filtered_books: Array[Dictionary] = []
-
-## Current 0-based page index in Book Boulevard.
 var _book_page_idx: int = 0
-
-## Cached decoded cover textures keyed by `cover_path` to avoid re-reading disk.
 var _cover_cache: Dictionary = {}
-
-## Cached parsed contents of `res://data/one_page_gdd.json`.
 var _one_page_gdd_cache: Dictionary = {}
+
+## Tracks which sub-views (`0..4`) have been populated on demand.
+var _populated_sub_views: Array[bool] = [false, false, false, false, false]
 
 ## Sub-view navigation buttons and tab container.
 @onready var _frameworks_sub_btn: Button = %FrameworksSubBtn
@@ -127,13 +117,7 @@ func _ready() -> void:
 	_copy_template_btn.pressed.connect(_on_gdd_action.bind(false))
 	_export_example_btn.pressed.connect(_on_gdd_action.bind(true))
 
-	_populate_frameworks_list()
-	_populate_craft_topics()
-	_populate_formalist_topics()
-	_populate_book_filters()
-	_rebuild_filtered_books()
 	_apply_localization()
-	_render_gdd_view()
 	_switch_sub_view(0)
 	Events.language_changed.connect(_on_language_changed)
 
@@ -154,9 +138,24 @@ func _verify_invariants() -> void:
 ## Switches among Frameworks (0), Craft (1), Formalists (2), Books (3), and GDD (4).
 func _switch_sub_view(index: int) -> void:
 	var clamped: int = clampi(index, 0, _sub_buttons.size() - 1)
+	_ensure_sub_view_populated(clamped)
 	_sub_view_tabs.current_tab = clamped
 	for i: int in range(_sub_buttons.size()):
 		_sub_buttons[i].set_pressed_no_signal(i == clamped)
+
+## Populates sub-view `index` once on first visit so hidden sub-views stay unloaded.
+func _ensure_sub_view_populated(index: int) -> void:
+	if index < 0 or index >= _populated_sub_views.size() or _populated_sub_views[index]:
+		return
+	_populated_sub_views[index] = true
+	match index:
+		0: _populate_frameworks_list()
+		1: _populate_craft_topics()
+		2: _populate_formalist_topics()
+		3:
+			_populate_book_filters()
+			_rebuild_filtered_books()
+		4: _render_gdd_view()
 
 ## Applies localized EN/RU labels across sub-tabs and action controls.
 func _apply_localization() -> void:
@@ -224,35 +223,16 @@ func _display_framework(idx: int) -> void:
 	_render_framework_body(fw)
 
 ## Populates the subtype dropdown for the active framework in the active language.
-func _rebuild_framework_subtypes(fw: Dictionary) -> void:
+func _rebuild_framework_subtypes(_fw: Dictionary) -> void:
 	_framework_subtype_option.clear()
 	_framework_subtype_option.add_item(Loc.t("all_general"), 0)
-	var arr_var: Variant = _get_framework_items_variant(fw, _selected_framework_id)
-	if not (arr_var is Array):
-		return
-	var arr: Array = arr_var
-	var is_ru: bool = (DataStore.language == "ru")
-	for i: int in range(arr.size()):
-		var item_var: Variant = arr[i]
-		if item_var is Dictionary:
-			var d: Dictionary = item_var
-			var title_str: String = _loc_field(d, "title")
-			if d.has("num"):
-				_framework_subtype_option.add_item("#%d %s" % [int(d.get("num", 0)), title_str], i + 1)
-			elif d.has("stage"):
-				var st_lbl: String = "Стадия" if is_ru else "Stage"
-				_framework_subtype_option.add_item(
-					"%s %d: %s" % [st_lbl, int(d.get("stage", 0)), title_str], i + 1
-				)
-			elif d.has("step"):
-				var sp_lbl: String = "Шаг" if is_ru else "Step"
-				_framework_subtype_option.add_item(
-					"%s %d: %s" % [sp_lbl, int(d.get("step", 0)), title_str], i + 1
-				)
-			else:
-				_framework_subtype_option.add_item(title_str, i + 1)
-		elif item_var is String:
-			_framework_subtype_option.add_item(str(item_var), i + 1)
+	_framework_subtype_option.set_item_metadata(0, "")
+	var items: Array[Dictionary] = DataStore.get_framework_subtypes(_selected_framework_id)
+	for i: int in range(items.size()):
+		var sub_id: String = str(items[i].get("id", ""))
+		var label_str: String = str(items[i].get("label", sub_id))
+		_framework_subtype_option.add_item(label_str, i + 1)
+		_framework_subtype_option.set_item_metadata(i + 1, sub_id)
 
 ## Returns the array key used inside `frameworks.json` for `fw_id`.
 func _get_framework_list_key(fw_id: String) -> String:
@@ -422,7 +402,7 @@ func _display_craft_topic(idx: int) -> void:
 	var d: Dictionary = d_var if d_var is Dictionary else {}
 	var lines: Array[String] = []
 	_active_craft_url = str(d.get("url", ""))
-	_craft_open_url_btn.disabled = _active_craft_url.is_empty()
+	_craft_open_url_btn.disabled = not SafeLauncherCls.is_valid_web_url(_active_craft_url)
 	_craft_open_url_btn.tooltip_text = _active_craft_url
 
 	if kind == "stranger_things":
@@ -843,13 +823,13 @@ func _make_label(
 		lbl.max_lines_visible = max_lines
 	return lbl
 
-## Creates a localized Open URL button wired to `OS.shell_open`.
+## Creates a localized Open URL button wired to [SafeLauncher.open_web_url].
 func _make_open_btn(url_str: String) -> Button:
 	var btn: Button = Button.new()
 	btn.text = Loc.t("open_link_btn")
-	btn.disabled = url_str.is_empty()
+	btn.disabled = not SafeLauncherCls.is_valid_web_url(url_str)
 	btn.tooltip_text = url_str
-	btn.pressed.connect(func() -> void: OS.shell_open(url_str))
+	btn.pressed.connect(func() -> void: SafeLauncherCls.open_web_url(url_str))
 	return btn
 
 ## Loads and caches a book cover texture from packed resources or disk if valid.
@@ -930,12 +910,15 @@ func _on_framework_search_changed(_new_text: String) -> void:
 	var fw: Dictionary = fw_var if fw_var is Dictionary else {}
 	_render_framework_body(fw)
 
-## Emits selected framework and subtype to Beat Studio.
+
+## Emits selected framework and canonical subtype ID to Beat Studio.
 func _on_use_in_studio_pressed() -> void:
-	var subtype_str: String = ""
+	var subtype_id: String = ""
 	if _framework_subtype_option.selected > 0:
-		subtype_str = _framework_subtype_option.get_item_text(_framework_subtype_option.selected)
-	Events.use_framework_in_studio.emit(_selected_framework_id, subtype_str)
+		subtype_id = str(
+			_framework_subtype_option.get_item_metadata(_framework_subtype_option.selected)
+		)
+	Events.use_framework_in_studio.emit(_selected_framework_id, subtype_id)
 
 ## Emits selected Formalist treatise or Shklovsky rule craft lens to Beat Studio.
 func _on_apply_lens_pressed() -> void:
@@ -947,8 +930,7 @@ func _on_apply_lens_pressed() -> void:
 
 ## Opens active craft article URL in default browser.
 func _on_craft_open_url_pressed() -> void:
-	if not _active_craft_url.is_empty():
-		OS.shell_open(_active_craft_url)
+	SafeLauncherCls.open_web_url(_active_craft_url)
 
 ## Navigates Book Boulevard pages by `delta` (`-1` or `+1`).
 func _on_page_step(delta: int) -> void:
@@ -979,9 +961,35 @@ func _on_gdd_action(export_example: bool) -> void:
 			_gdd_status_label.text = ("Экспортировано: %s" if is_ru else "Exported: %s") % saved_path
 	_gdd_status_label.visible = true
 
-## Refreshes localized UI labels, framework names/subtypes, books, and GDD view on language toggle.
+## Refreshes localized UI labels and already-populated sub-views on language toggle.
 func _on_language_changed(_lang_code: String) -> void:
 	_apply_localization()
-	_populate_frameworks_list()
-	_render_books_page()
-	_render_gdd_view()
+	if _populated_sub_views[0]:
+		_populate_frameworks_list()
+	if _populated_sub_views[3]:
+		_render_books_page()
+	if _populated_sub_views[4]:
+		_render_gdd_view()
+
+## Handles centralized desktop shortcuts dispatched from MainController.
+func handle_shortcut_action(action_name: StringName) -> bool:
+	var handled: bool = true
+	if action_name == &"find":
+		if _sub_view_tabs.current_tab == 0:
+			ShortcutHelperCls.focus_search_field(_framework_search_edit)
+		elif _sub_view_tabs.current_tab == 3:
+			ShortcutHelperCls.focus_search_field(_book_search_edit)
+		else:
+			handled = false
+	elif action_name == &"cancel_or_clear":
+		if _framework_search_edit.has_focus():
+			handled = ShortcutHelperCls.clear_and_blur_search(_framework_search_edit)
+		elif _book_search_edit.has_focus():
+			handled = ShortcutHelperCls.clear_and_blur_search(_book_search_edit)
+		else:
+			handled = false
+	elif action_name == &"export" and _sub_view_tabs.current_tab == 4:
+		_on_gdd_action(true)
+	else:
+		handled = false
+	return handled
