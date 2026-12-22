@@ -411,6 +411,7 @@ const STRINGS: Dictionary = {
 	"session_name_ph": {"en": "Session name...", "ru": "Имя сессии..."},
 	"idle_lbl": {"en": "Idle", "ru": "Ожидание"},
 	"streaming_lbl": {"en": "Streaming...", "ru": "Генерация..."},
+	"thinking_lbl": {"en": "Thinking...", "ru": "Думает..."},
 	"export_one_page_gdd_btn": {
 		"en": "Export 1-Page GDD",
 		"ru": "Экспорт 1-стр. GDD"

@@ -298,6 +298,7 @@ func _connect_ui_signals() -> void:
 func _bind_global_events(do_connect: bool) -> void:
 	for pair: Array in [
 		[Events.generation_started, _on_generation_started],
+		[Events.thinking_started, _on_thinking_started],
 		[Events.token_received, _on_token_received],
 		[Events.generation_finished, _on_generation_finished],
 		[Events.generation_error, _on_generation_error],
@@ -1211,9 +1212,18 @@ func _on_generation_started(mode: String) -> void:
 	_stop_btn.disabled = false
 	_open_settings_btn.visible = false
 	_metrics_label.text = Loc.t("streaming_lbl")
+## Updates status labels while a reasoning model streams hidden thinking tokens.
+func _on_thinking_started(_model_name: String) -> void:
+	if not _owns_ai_stream:
+		return
+	_status_label.text = Loc.t("thinking_lbl")
+	_metrics_label.text = Loc.t("thinking_lbl")
 func _on_token_received(token: String) -> void:
 	if not _owns_ai_stream:
 		return
+	if _story_text.is_empty():
+		_status_label.text = Loc.t("streaming_lbl")
+		_metrics_label.text = Loc.t("streaming_lbl")
 	_story_text += token
 	_story_output.add_text(token)
 func _on_generation_finished(full_response: String) -> void:

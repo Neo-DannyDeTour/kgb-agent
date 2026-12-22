@@ -245,7 +245,7 @@ const EDITOR_FONT_DEFAULT: int = 14
 
 ## Active configuration, loaded JSON datasets, and project state.
 var provider: String = "ollama"
-var ollama_model: String = "qwen2.5:7b"
+var ollama_model: String = "gemma4:e4b"
 var gemini_model: String = "gemini-2.5-flash"
 var gemini_api_key: String = ""
 var claude_model: String = "claude-sonnet-4-6"
@@ -1030,7 +1030,7 @@ func _load_settings() -> void:
 		save_settings()
 		return
 	provider = str(_config.get_value("ai", "provider", "ollama"))
-	ollama_model = str(_config.get_value("ai", "ollama_model", "qwen2.5:7b"))
+	ollama_model = str(_config.get_value("ai", "ollama_model", "gemma4:e4b"))
 	var raw_gemini: String = str(_config.get_value("ai", "gemini_model", "gemini-2.5-flash"))
 	gemini_model = SecretStoreCls.migrate_legacy_gemini_model(raw_gemini)
 	claude_model = str(_config.get_value("ai", "claude_model", "claude-sonnet-4-6"))

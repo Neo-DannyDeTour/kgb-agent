@@ -66,6 +66,38 @@ const NARRATIVE_CATALOG: Array[Dictionary] = [
 		"cmd": "ollama pull qwen2.5:3b"
 	},
 	{
+		"name": "gemma4:e4b",
+		"tier": 2,
+		"tag": "E4B (Q4)",
+		"ram": "~4.6 GiB RAM",
+		"desc": "Recommended Google Gemma 4 prose quality with deep thinking and high VRAM headroom.",
+		"cmd": "ollama pull gemma4:e4b"
+	},
+	{
+		"name": "ministral-3:8b",
+		"tier": 2,
+		"tag": "8B (Q4)",
+		"ram": "~5.5 GiB RAM",
+		"desc": "Mistral edge-optimized 8B writer with crisp dialogue and large context support.",
+		"cmd": "ollama pull ministral-3:8b"
+	},
+	{
+		"name": "deepseek-r1:8b",
+		"tier": 2,
+		"tag": "8B (Q4)",
+		"ram": "~5.2 GiB RAM",
+		"desc": "DeepSeek-R1 0528 Qwen3-8B reasoning model for complex plot and causal chains.",
+		"cmd": "ollama pull deepseek-r1:8b"
+	},
+	{
+		"name": "qwen3.5:9b",
+		"tier": 2,
+		"tag": "9B (Q4)",
+		"ram": "~6.2 GiB RAM",
+		"desc": "Strong EN/RU multilingual narrative and reasoning model for 8+ GiB VRAM.",
+		"cmd": "ollama pull qwen3.5:9b"
+	},
+	{
 		"name": "gemma2:9b",
 		"tier": 2,
 		"tag": "9B (Q4)",
@@ -170,7 +202,7 @@ var _preload_http: HTTPRequest = HTTPRequest.new()
 var _evict_http: HTTPRequest = HTTPRequest.new()
 
 ## Active model name used for chat requests.
-var _active_model: String = "qwen2.5:7b"
+var _active_model: String = "gemma4:e4b"
 
 ## Cached list of installed models from last `/api/tags` check.
 var _installed_models: Array[String] = []
@@ -198,6 +230,9 @@ var _frame_token_buffer: String = ""
 
 ## Flag indicating active chat streaming state.
 var _is_streaming: bool = false
+
+## Flag preventing duplicate thinking_started emissions per stream.
+var _thinking_notified: bool = false
 
 ## Cached GPU probe result dictionary.
 var _gpu_info_cache: Dictionary = {}
@@ -364,6 +399,7 @@ func start_chat_stream(
 	_chat_response_code = 0
 	_accumulated_response = ""
 	_frame_token_buffer = ""
+	_thinking_notified = false
 
 	var options_dict: Dictionary = {
 		"num_ctx": num_ctx,
@@ -692,6 +728,15 @@ func _process_chat_lines(lines: PackedStringArray) -> bool:
 			var msg_var: Variant = dict.get("message")
 			if msg_var is Dictionary:
 				var msg_dict: Dictionary = msg_var
+				var thinking_var: Variant = msg_dict.get("thinking")
+				var thinking: String = str(thinking_var) if thinking_var != null else ""
+				if (
+					not thinking.is_empty()
+					and not _thinking_notified
+					and _accumulated_response.is_empty()
+				):
+					_thinking_notified = true
+					Events.thinking_started.emit(_active_model)
 				var content_var: Variant = msg_dict.get("content")
 				var content: String = str(content_var) if content_var != null else ""
 				if not content.is_empty():

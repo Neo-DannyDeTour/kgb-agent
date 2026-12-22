@@ -319,6 +319,7 @@ func _bind_event_signals(do_connect: bool) -> void:
 		[Events.flush_pending_edits_requested, _on_flush_pending_edits_requested],
 		[Events.language_changed, _on_language_changed],
 		[Events.ui_scale_changed, _apply_editor_font_size],
+		[Events.thinking_started, _on_thinking_started],
 		[Events.token_received, _on_token_received],
 		[Events.generation_finished, _on_generation_finished],
 		[Events.generation_error, _on_generation_error]
@@ -1264,10 +1265,18 @@ func _on_flush_pending_edits_requested() -> void:
 	_flush_all_dirty()
 	_commit_credit_bar()
 
+## Displays thinking indicator while a reasoning model plans before emitting text.
+func _on_thinking_started(_model_name: String) -> void:
+	if not _ai_draft_active:
+		return
+	_set_status(Loc.t("thinking_lbl"), false)
+
 ## Buffers streamed AI tokens and flushes them in short batches to `_script_edit`.
 func _on_token_received(token: String) -> void:
 	if not _ai_draft_active:
 		return
+	if _ai_draft_buffer.is_empty():
+		_set_status(Loc.t("streaming_lbl"), false)
 	_ai_draft_buffer += token
 	_ai_pending_tokens += token
 	if _ai_flush_timer != null and _ai_flush_timer.is_stopped():

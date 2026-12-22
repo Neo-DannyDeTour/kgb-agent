@@ -5,6 +5,10 @@ extends Node
 @warning_ignore("unused_signal")
 signal generation_started(mode: String)
 
+## Emitted once when a reasoning model streams thinking tokens before answer text.
+@warning_ignore("unused_signal")
+signal thinking_started(model_name: String)
+
 ## Emitted when a streaming text token arrives from the active AI provider.
 @warning_ignore("unused_signal")
 signal token_received(token: String)
