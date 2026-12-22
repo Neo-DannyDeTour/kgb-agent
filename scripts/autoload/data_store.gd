@@ -166,6 +166,7 @@ const ProppParserCls = preload("res://scripts/ui/propp_formula_parser.gd")
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 const HistoryManagerCls = preload("res://scripts/data/history_manager.gd")
 const ApiKeyStoreCls = preload("res://scripts/data/api_key_store.gd")
+const DataPathHelperCls = preload("res://scripts/data/data_path_helper.gd")
 const DATA_DIR: String = "res://data/"
 const SETTINGS_PATH: String = "user://settings.cfg"
 const SESSIONS_DIR: String = "user://sessions"
@@ -735,22 +736,12 @@ func list_breakdowns() -> Array[String]:
 
 ## Exports text content with extension `ext` into `md_export_dir`.
 func export_text_file(filename: String, ext: String, content: String) -> String:
-	var raw_ext: String = ext.trim_prefix(".").strip_edges().to_lower()
-	var clean_ext: String = _sanitize_filename(raw_ext).replace(".", "")
-	clean_ext = "txt" if clean_ext.is_empty() else clean_ext
-	var safe_name: String = _sanitize_filename(filename.strip_edges().trim_suffix("." + clean_ext))
-	if safe_name.is_empty():
-		safe_name = "export_%d" % int(Time.get_unix_time_from_system())
 	var export_dir: String = md_export_dir.strip_edges()
 	export_dir = Tools.get_default_md_export_dir() if export_dir.is_empty() else export_dir
-	var res_dir: String = ProjectSettings.globalize_path(export_dir).simplify_path()
-	res_dir = res_dir.trim_suffix("/")
-	DirAccess.make_dir_recursive_absolute(res_dir)
-	var out_file: String = "%s.%s" % [safe_name, clean_ext]
-	var target_path: String = export_dir.path_join(out_file)
-	var res_target: String = ProjectSettings.globalize_path(target_path).simplify_path()
-	var res_base: String = res_target.get_base_dir().trim_suffix("/")
-	if res_base != res_dir or res_target.get_file() != out_file:
+	var target_path: String = DataPathHelperCls.resolve_contained_export_path(
+		export_dir, filename, ext
+	)
+	if target_path.is_empty():
 		return ""
 	var file: FileAccess = FileAccess.open(target_path, FileAccess.WRITE)
 	if file == null:
@@ -997,33 +988,12 @@ func _list_json_basenames(dir_path: String) -> Array[String]:
 
 ## Sanitizes a user-provided filename stem to safe filesystem characters.
 func _sanitize_filename(raw_name: String) -> String:
-	var out: String = ""
-	for i: int in range(raw_name.length()):
-		if raw_name.unicode_at(i) >= 32 and raw_name.unicode_at(i) != 127:
-			out += raw_name[i]
-	out = out.strip_edges()
-	if out.replace(".", "").strip_edges().is_empty():
-		return ""
-	for bad_char: String in ["/", "\\", ":", "*", "?", "\"", "<", ">", "|"]:
-		out = out.replace(bad_char, "_")
-	while out.contains(".."):
-		out = out.replace("..", "_")
-	out = out.strip_edges()
-	return "" if out.replace(".", "").strip_edges().is_empty() else out
+	return DataPathHelperCls.sanitize_filename(raw_name)
 
 ## Validates that `raw_name` is a bare video filename with an allowlisted extension.
 func is_valid_video_filename(raw_name: String) -> bool:
-	var clean: String = raw_name.strip_edges()
-	if clean.is_empty() or clean != clean.get_file():
-		return false
-	if clean.begins_with(".") or clean.ends_with(".") or clean.get_basename().is_empty():
-		return false
-	for bad_tok: String in ["/", "\\", "..", ":", "%"]:
-		if clean.contains(bad_tok):
-			return false
-	return ALLOWED_VIDEO_EXTENSIONS.has(clean.get_extension().to_lower())
+	return DataPathHelperCls.is_valid_video_filename(raw_name)
 
 ## Returns a trimmed bare video filename if valid, or `""` otherwise.
 func sanitize_video_filename(raw_name: String) -> String:
-	var clean: String = raw_name.strip_edges()
-	return clean if is_valid_video_filename(clean) else ""
+	return DataPathHelperCls.sanitize_video_filename(raw_name)

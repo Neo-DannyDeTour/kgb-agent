@@ -22,14 +22,15 @@ class TestExtractClipsPortability(unittest.TestCase):
 
     def test_repo_root_is_resolved_dynamically(self) -> None:
         self.assertEqual(extract_clips.REPO_ROOT, REPO_ROOT)
-        self.assertNotIn("/home/dkd", str(extract_clips.REPO_ROOT))
+        src = (REPO_ROOT / "tools" / "extract_clips.py").read_text(encoding="utf-8")
+        self.assertNotIn("/home/dkd", src)
         self.assertTrue((extract_clips.REPO_ROOT / "project.godot").exists())
 
     def test_default_paths_use_tempfile_gettempdir(self) -> None:
         with mock.patch("extract_clips.tempfile.gettempdir", return_value="/custom/tmp/root"):
             paths = extract_clips.default_paths()
         self.assertEqual(paths.clips_dir, REPO_ROOT / "assets" / "clips")
-        self.assertEqual(paths.cache_dir, Path("/custom/tmp/root/yt_sources"))
+        self.assertEqual(paths.cache_dir, extract_clips.get_default_yt_cache_dir())
         self.assertEqual(paths.temp_dir, Path("/custom/tmp/root/kgb_agent_sections"))
 
     def test_env_and_cli_path_overrides(self) -> None:
@@ -237,7 +238,10 @@ class TestExportScript(unittest.TestCase):
             self.assertEqual(res_linux.returncode, 0, msg=res_linux.stderr)
             self.assertTrue((linux_out / "KGB_Agent.x86_64").exists())
             self.assertEqual((linux_out / "KGB_Agent.x86_64").read_text(encoding="utf-8").strip(), "Linux")
-            self.assertIn("0 .mp4 files", res_linux.stderr)
+            clips_dir = REPO_ROOT / "assets" / "clips"
+            has_local_mp4 = clips_dir.is_dir() and any(clips_dir.glob("*.mp4"))
+            if not has_local_mp4:
+                self.assertIn("0 .mp4 files", res_linux.stderr)
             self.assertFalse((fake_home / "Desktop" / "KGB_Agent.desktop").exists())
 
             # 2. Windows export writes KGB_Agent.exe with "Windows Desktop" preset

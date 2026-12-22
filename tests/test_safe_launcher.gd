@@ -7,9 +7,6 @@ const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
 ## Project schema normalizer preload.
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 
-## Reference image card preload.
-const RefImageCardCls = preload("res://scripts/ui/ref_image_card.gd")
-
 ## Temporary isolated directory under `user://projects_media` for media file tests.
 const TEMP_MEDIA_DIR: String = "user://projects_media/__test_safe_launcher"
 
@@ -165,7 +162,9 @@ static func _test_media_file_validation(check_fn: Callable) -> void:
 
 ## Verifies `ProjectSchema._normalize_ref_board` flags malformed or disallowed paths on load.
 static func _test_ref_board_normalization(check_fn: Callable) -> void:
-	var raw_proj: Dictionary = ProjectSchemaCls.create_project("RefBoard Safety Test")
+	var raw_proj: Dictionary = ProjectSchemaCls.create_game_project(
+		"ref_board_safety_test", "RefBoard Safety Test"
+	)
 	var chapters_var: Variant = raw_proj.get("chapters")
 	var chapters: Array = chapters_var if chapters_var is Array else []
 	var ch: Dictionary = chapters[0]
@@ -227,9 +226,15 @@ static func _test_ref_board_normalization(check_fn: Callable) -> void:
 static func _test_ref_image_card_disables_open(root_node: Node, check_fn: Callable) -> void:
 	if root_node == null:
 		return
-	var card: RefImageCardCls = RefImageCardCls.new()
+	var card_res: Resource = ResourceLoader.load("res://scripts/ui/ref_image_card.gd")
+	var card_gd: GDScript = card_res as GDScript
+	check_fn.call(card_gd != null, "RefImageCard script loads for SafeLauncher test")
+	if card_gd == null:
+		return
+	var card: Node = card_gd.new()
 	root_node.add_child(card)
-	card.setup(
+	card.call(
+		&"setup",
 		"ch_1", "img_bad", "user://projects_media/p1/evil.sh", "Evil",
 		Vector2.ZERO, Vector2(200.0, 150.0), Callable()
 	)

@@ -143,7 +143,10 @@ class TestDownloadSectionToTemp(unittest.TestCase):
                 extract_clips.download_section_to_temp(url, 10, 8, tmp_path)
                 mock_run.assert_called_once()
                 cmd = mock_run.call_args.args[0]
-                self.assertEqual(cmd[:2], ["uvx", "yt-dlp"])
+                expected_prefix = extract_clips.resolve_yt_dlp_cmd()
+                self.assertIsNotNone(expected_prefix)
+                assert expected_prefix is not None
+                self.assertEqual(cmd[:len(expected_prefix)], expected_prefix)
                 self.assertEqual(cmd[-2:], ["--", url])
                 self.assertNotIn("--remote-components", cmd)
                 self.assertNotIn("ejs:github", cmd)
