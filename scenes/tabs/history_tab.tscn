@@ -47,12 +47,12 @@ layout_mode = 2
 [node name="UndoBtn" type="Button" parent="RootVBox/ToolbarPanel/ToolbarVBox/ToolbarRow"]
 layout_mode = 2
 disabled = true
-text = "Undo (Ctrl+Z)"
+text = "Undo"
 
 [node name="RedoBtn" type="Button" parent="RootVBox/ToolbarPanel/ToolbarVBox/ToolbarRow"]
 layout_mode = 2
 disabled = true
-text = "Redo (Ctrl+Y / Ctrl+Shift+Z)"
+text = "Redo"
 
 [node name="RightSpacer" type="Control" parent="RootVBox/ToolbarPanel/ToolbarVBox/ToolbarRow"]
 layout_mode = 2
@@ -67,7 +67,7 @@ text = "Clear Old"
 layout_mode = 2
 theme_override_colors/font_color = Color(0.607843, 0.639216, 0.690196, 1)
 theme_override_font_sizes/font_size = 12
-text = "Shortcuts: Ctrl+Z Undo | Ctrl+Y / Ctrl+Shift+Z Redo"
+text = ""
 
 [node name="MainSplit" type="HSplitContainer" parent="RootVBox"]
 layout_mode = 2

@@ -18,10 +18,13 @@ const ROW_PRESSED_COLOR: Color = Color(0.301961, 0.545098, 1.0, 0.16)
 const SELECTED_BORDER_COLOR: Color = Color(0.22, 0.78, 0.96, 1.0)
 
 ## Opacity applied to redo branch rows located ahead of the active snapshot.
-const REDO_ROW_ALPHA: float = 0.55
+const REDO_ROW_ALPHA: float = 0.78
 
 ## Transparent color helper for base button overlays.
 const COLOR_CLEAR: Color = Color(0.0, 0.0, 0.0, 0.0)
+
+## Preloaded [UIFeedback] helper for viewport-clamped popup dialogs.
+const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
 
 ## Currently selected snapshot index for diff preview (`-1` when none selected).
 var _selected_index: int = -1
@@ -37,6 +40,11 @@ var _changed_beats: Array[Dictionary] = []
 
 ## Currently selected beat diff entry (`{}` when viewing all changed beats).
 var _selected_beat_diff: Dictionary = {}
+
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
+
+## Shortcut helper preload for dynamic platform modifier labels.
+const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
 
 ## Tab title label in the top toolbar.
 @onready var _title_label: Label = $RootVBox/ToolbarPanel/ToolbarVBox/ToolbarRow/TitleLabel
@@ -191,10 +199,12 @@ func _verify_invariants() -> void:
 ## Applies localized EN/RU labels across toolbar, inspector, and confirmation dialogs.
 func _apply_localization() -> void:
 	_title_label.text = Loc.t("history_hdr")
-	_undo_btn.text = "%s (Ctrl+Z)" % Loc.t("undo_btn")
-	_redo_btn.text = "%s (Ctrl+Y / Ctrl+Shift+Z)" % Loc.t("redo_btn")
+	_undo_btn.text = "%s (%s)" % [Loc.t("undo_btn"), ShortcutHelperCls.mod_combo("Z")]
+	_redo_btn.text = "%s (%s / %s)" % [
+		Loc.t("redo_btn"), ShortcutHelperCls.mod_combo("Y"), ShortcutHelperCls.mod_combo("Shift+Z")
+	]
 	_clear_btn.text = Loc.t("history_clear_btn")
-	_shortcut_hint_label.text = Loc.t("history_shortcut_hint")
+	_shortcut_hint_label.text = ShortcutHelperCls.format_shortcut(Loc.t("history_shortcut_hint"))
 	_empty_hint_label.text = Loc.t("history_empty_hint")
 	_inspector_title_label.text = Loc.t("history_inspector_hdr")
 	_compare_label.text = Loc.t("history_compare_lbl")
@@ -209,6 +219,10 @@ func _apply_localization() -> void:
 
 ## Rebuilds the timeline list newest-first, updates toolbar states, and refreshes inspector.
 func _refresh_timeline() -> void:
+	var focus_state: Dictionary = FocusLifecycleCls.capture_list_focus(_timeline_list)
+	for child: Node in _timeline_list.get_children():
+		child.queue_free()
+
 	var has_project: bool = not DataStore.active_project_id.is_empty()
 	var entries: Array[Dictionary] = []
 	if has_project:
@@ -250,14 +264,15 @@ func _rebuild_timeline_rows(entries: Array[Dictionary], current_index: int) -> v
 	var btn_press: StyleBoxFlat = ThemeBuilder.make_flat_box(
 		ROW_PRESSED_COLOR, ThemeBuilder.ACCENT, 5, 0, 0
 	)
-	var btn_focus: StyleBoxFlat = ThemeBuilder.make_flat_box(COLOR_CLEAR, ThemeBuilder.ACCENT, 5, 0, 0)
-	btn_focus.draw_center = false
+	var btn_focus: StyleBoxFlat = ThemeBuilder.make_focus_box(5, 1.0)
 
 	for i: int in range(entries.size() - 1, -1, -1):
 		var row: PanelContainer = _build_entry_row(
 			entries[i], current_index, btn_normal, btn_hover, btn_press, btn_focus
 		)
 		_timeline_list.add_child(row)
+
+	FocusLifecycleCls.restore_list_focus(_timeline_list, {}, _get_toolbar_fallback())
 
 
 ## Builds one clickable timeline snapshot card with active and selected highlights.
@@ -304,6 +319,7 @@ func _build_entry_row(
 	hit_btn.add_theme_stylebox_override(&"pressed", btn_press)
 	hit_btn.add_theme_stylebox_override(&"focus", btn_focus)
 	hit_btn.pressed.connect(_on_entry_clicked.bind(entry_index))
+	FocusLifecycleCls.tag_list_control(hit_btn, str(entry_index), "jump")
 	row_panel.add_child(hit_btn)
 
 	var margin: MarginContainer = MarginContainer.new()
@@ -366,7 +382,7 @@ func _build_current_badge() -> PanelContainer:
 	var badge_lbl: Label = Label.new()
 	badge_lbl.text = Loc.t("history_current_tag")
 	badge_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	badge_lbl.add_theme_font_size_override(&"font_size", 11)
+	badge_lbl.add_theme_font_size_override(&"font_size", 12)
 	badge_lbl.add_theme_color_override(&"font_color", ThemeBuilder.BG_BASE)
 	badge.add_child(badge_lbl)
 	return badge
@@ -522,7 +538,9 @@ func _on_redo_pressed() -> void:
 
 ## Opens the confirmation dialog before clearing older snapshots.
 func _on_clear_pressed() -> void:
-	_clear_dialog.popup_centered()
+	UIFeedbackCls.popup_clamped(_clear_dialog)
+
+
 
 
 ## Clears older snapshots while preserving the current project state.
@@ -603,3 +621,11 @@ func _on_history_changed(_project_id: String) -> void:
 func _on_language_changed(_lang_code: String) -> void:
 	_apply_localization()
 	_refresh_timeline()
+
+
+## Returns the first enabled toolbar button as a safe focus fallback.
+func _get_toolbar_fallback() -> Control:
+	for btn: Button in [_undo_btn, _redo_btn, _clear_btn]:
+		if btn != null and not btn.disabled:
+			return btn
+	return FocusLifecycleCls.find_first_focusable(_timeline_list)
