@@ -10,7 +10,6 @@ const StarterProjectLoaderCls = preload("res://scripts/data/starter_project_load
 ## Pure secret store and hardware probe preloads for v2.2 checks.
 const HardwareProbeCls = preload("res://scripts/ai/hardware_probe.gd")
 const SecretStoreCls = preload("res://scripts/data/secret_store.gd")
-const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
 const TextEditFocusHelperCls = preload("res://scripts/ui/text_edit_focus_helper.gd")
 
 ## Provider settings property names round-tripped and restored during testing.
@@ -431,9 +430,14 @@ static func _test_dpi_scale_and_bounds(
 		and min_1920 is Vector2i and Vector2i(min_1920) == Vector2i(1200, 740),
 		"Responsive min_size clamps to 90% of usable screen on 1366x768"
 	)
+	var uif_res: Resource = ResourceLoader.load("res://scripts/ui/ui_feedback.gd")
+	var uif_gd: GDScript = uif_res as GDScript
+	var dlg_sz: Variant = (
+		uif_gd.call(&"compute_clamped_dialog_size", Vector2i(720, 480), Vector2(680.0, 400.0))
+		if uif_gd != null else Vector2i.ZERO
+	)
 	check_fn.call(
-		UIFeedbackCls.compute_clamped_dialog_size(Vector2i(720, 480), Vector2(680.0, 400.0))
-		== Vector2i(612, 360),
+		dlg_sz is Vector2i and Vector2i(dlg_sz) == Vector2i(612, 360),
 		"Dialog size clamps to 90% of logical viewport dimensions"
 	)
 

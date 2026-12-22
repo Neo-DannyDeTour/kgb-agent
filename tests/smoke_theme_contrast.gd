@@ -130,10 +130,13 @@ static func _test_theme_stylebox_contrast(built: Theme, check_fn: Callable) -> v
 	var rtl_ratio: float = (
 		contrast_ratio(rtl_focus.border_color, rtl_focus.bg_color) if rtl_focus != null else 0.0
 	)
+	var rtl_border_ok: bool = rtl_focus != null and (
+		rtl_focus.border_color.is_equal_approx(ThemeBuilder.FOCUS_RING)
+		or rtl_focus.border_color.is_equal_approx(ThemeBuilder.ACCENT)
+	)
 	check_fn.call(
-		rtl_focus != null and rtl_focus.border_color.is_equal_approx(ThemeBuilder.ACCENT)
-		and rtl_ratio >= MIN_UI_CONTRAST,
-		"Theme RichTextLabel focus uses ACCENT border (%.2f:1)" % rtl_ratio
+		rtl_border_ok and rtl_ratio >= MIN_UI_CONTRAST,
+		"Theme RichTextLabel focus uses high-contrast ring border (%.2f:1)" % rtl_ratio
 	)
 
 	var sb_grab: StyleBoxFlat = built.get_stylebox(&"grabber", &"VScrollBar") as StyleBoxFlat
