@@ -113,7 +113,9 @@ static func parse(
 			var fn_name: String = str(fn_info.get("name", base_sym))
 			var beat_list: Array[int] = _collect_beats(fn_info, suggested_beats)
 			var norm_key: String = _normalize_code(norm_part)
-			var sub_desc: String = str(subtype_lookup.get(norm_key, ""))
+			var sub_desc: String = _resolve_subtype_desc(
+				base_sym, norm_key, subtype_lookup, lang
+			)
 			var tok: Dictionary = {
 				"raw": part,
 				"symbol": base_sym,
@@ -162,6 +164,152 @@ static func parse(
 		"ordered_beats": ordered_beats,
 		"errors": errors
 	}
+
+
+## Decodes a single or compound Propp `token_str` into full EN/RU subtype explanations.
+static func describe_token(
+	token_str: String,
+	fallback_map: Dictionary,
+	propp_data: Dictionary,
+	lang: String = "en"
+) -> String:
+	var cleaned: String = token_str.strip_edges()
+	if cleaned.is_empty():
+		return ""
+	var use_ru: bool = (lang == "ru")
+	var lookup: Dictionary = _build_lookup(fallback_map, propp_data, lang)
+	var subtype_lookup: Dictionary = _build_subtype_lookup(propp_data, lang)
+	var segments: Array[Dictionary] = _split_move_segments(cleaned)
+	var lines: Array[String] = []
+	for seg: Dictionary in segments:
+		var body: String = str(seg.get("body", "")).strip_edges()
+		var parts: Array[String] = _split_tokens(body)
+		for part: String in parts:
+			var line: String = _describe_single_part(part, lookup, subtype_lookup, use_ru, lang)
+			if not line.is_empty():
+				lines.append(line)
+	return "\n".join(lines)
+
+
+## Decodes one raw token part (ignoring pure punctuation/brackets/repeats) to a display line.
+static func _describe_single_part(
+	part: String,
+	lookup: Dictionary,
+	subtype_lookup: Dictionary,
+	use_ru: bool,
+	lang: String
+) -> String:
+	var trimmed: String = part.strip_edges()
+	if trimmed.is_empty() or GROUP_OPENERS.contains(trimmed) or GROUP_CLOSERS.contains(trimmed):
+		return ""
+	if trimmed == "{" or trimmed == "}" or trimmed == "..." or trimmed == "…":
+		return ""
+	var norm_part: String = (
+		trimmed.substr(1) if trimmed.begins_with("*") and trimmed.length() > 1 else trimmed
+	)
+	var base_sym: String = _extract_base_symbol(norm_part, lookup)
+	if base_sym.is_empty():
+		return ""
+	var fn_info_var: Variant = lookup.get(base_sym)
+	var fn_info: Dictionary = fn_info_var if fn_info_var is Dictionary else {}
+	var fn_name: String = str(fn_info.get("name", base_sym))
+	var norm_key: String = _normalize_code(norm_part)
+	var sub_desc: String = _resolve_subtype_desc(
+		base_sym, norm_key, subtype_lookup, lang
+	)
+	if trimmed.begins_with("*") and trimmed.length() > 1:
+		var prep_tag: String = " [предварительный]" if use_ru else " [preparatory]"
+		sub_desc = (sub_desc + prep_tag) if not sub_desc.is_empty() else prep_tag.strip_edges()
+	if not sub_desc.is_empty():
+		return "%s — %s: %s" % [trimmed, fn_name, sub_desc]
+	return "%s — %s" % [trimmed, fn_name]
+
+
+## Resolves subtype meaning with fallbacks for case variants, polarity tags, KF, and compounds.
+static func _resolve_subtype_desc(
+	base_sym: String,
+	norm_key: String,
+	subtype_lookup: Dictionary,
+	lang: String
+) -> String:
+	var direct: String = str(subtype_lookup.get(norm_key, ""))
+	if not direct.is_empty():
+		return direct
+	var use_ru: bool = (lang == "ru")
+	var tag_info: Dictionary = _strip_polarity_tag(norm_key, use_ru)
+	var core: String = str(tag_info.get("core", norm_key))
+	var mod_lbl: String = str(tag_info.get("label", ""))
+	var resolved: String = str(subtype_lookup.get(core, ""))
+	if resolved.is_empty():
+		var upper_core: String = _map_variant_base(core, base_sym)
+		resolved = str(subtype_lookup.get(upper_core, ""))
+	if resolved.is_empty() and base_sym == "KF":
+		var f_key: String = "F" + core.substr(2)
+		var f_desc: String = str(subtype_lookup.get(f_key, ""))
+		var k_prefix: String = "Ликвидация + " if use_ru else "Liquidation + "
+		resolved = (k_prefix + f_desc) if not f_desc.is_empty() else ""
+	if resolved.is_empty():
+		resolved = _resolve_compound_digits(core, base_sym, subtype_lookup)
+	if not resolved.is_empty() and not mod_lbl.is_empty():
+		return "%s (%s)" % [resolved, mod_lbl]
+	return resolved
+
+
+## Strips standard polarity tags (`_neg`, `_contr`, `_pos`, `_def`, `_neut`) with localized label.
+static func _strip_polarity_tag(norm_key: String, use_ru: bool) -> Dictionary:
+	var pairs: Array[Array] = [
+		["_neg", "отрицание" if use_ru else "negated"],
+		["_contr", "противоположное" if use_ru else "contrary"],
+		["_pos", "положительное" if use_ru else "positive"],
+		["_def", "отсрочено" if use_ru else "deferred"],
+		["_neut", "нейтрально" if use_ru else "neutral"]
+	]
+	for pair: Array in pairs:
+		var tag: String = str(pair[0])
+		if norm_key.contains(tag):
+			return {"core": norm_key.replace(tag, ""), "label": str(pair[1])}
+	return {"core": norm_key, "label": ""}
+
+
+## Maps lowercase donor/agent/wedding symbols (`d`, `f`, `w`) to uppercase lookup bases.
+static func _map_variant_base(core: String, base_sym: String) -> String:
+	if base_sym == "d" or base_sym == "f" or base_sym == "w":
+		return base_sym.to_upper() + core.substr(base_sym.length())
+	return core
+
+
+## Combines compound sub/super digit subtypes (e.g. `F₉⁶`, `A₁₂¹¹`, `I⁵¹`) into joined meanings.
+static func _resolve_compound_digits(
+	core: String,
+	base_sym: String,
+	subtype_lookup: Dictionary
+) -> String:
+	var suffix: String = core.substr(base_sym.length())
+	if suffix.length() < 2:
+		return ""
+	var lookup_base: String = base_sym.to_upper() if base_sym in ["d", "f", "w"] else base_sym
+	var parts: Array[String] = []
+	var sup_only: String = ""
+	var sub_only: String = ""
+	for i: int in range(suffix.length()):
+		var ch: String = suffix.substr(i, 1)
+		if ASCII_DIGITS.contains(ch):
+			sub_only += ch
+	if sub_only.length() == 2:
+		var d1: String = str(subtype_lookup.get(lookup_base + sub_only.substr(0, 1), ""))
+		var d2: String = str(subtype_lookup.get(lookup_base + sub_only.substr(1, 1), ""))
+		if not d1.is_empty():
+			parts.append(d1)
+		if not d2.is_empty() and d2 != d1:
+			parts.append(d2)
+	elif sub_only.length() == 3:
+		sup_only = str(subtype_lookup.get(lookup_base + sub_only.substr(0, 2), ""))
+		var tail_d: String = str(subtype_lookup.get(lookup_base + sub_only.substr(2, 1), ""))
+		if not sup_only.is_empty():
+			parts.append(sup_only)
+		if not tail_d.is_empty():
+			parts.append(tail_d)
+	return " + ".join(parts)
 
 
 ## Derives localized Propp structural modes (`{id, label}`) from `propp_data["functions"]` phases.
@@ -308,6 +456,36 @@ static func _build_lookup(
 ) -> Dictionary:
 	var lookup: Dictionary = fallback_map.duplicate(true)
 	var use_ru: bool = (lang == "ru")
+	var builtin_en: Dictionary = {
+		"d": "Preparatory / Unfulfilled Donor Function",
+		"f": "Partial / Preparatory Magical Agent",
+		"KF": "Combined Liquidation & Magical Agent",
+		"w": "Reward / Marriage Variant",
+		"X": "Bridge / Connective",
+		"Y": "Connective Sign / Forking Marker",
+		"§": "Unclassified Episode / Connective",
+		"λ": "Motif / Structural Variant"
+	}
+	var builtin_ru: Dictionary = {
+		"d": "Подготовительная функция дарителя",
+		"f": "Частичное волшебное средство",
+		"KF": "Ликвидация и получение средства",
+		"w": "Награда / брак (вариант)",
+		"X": "Связка / переход",
+		"Y": "Маркер ветвления / связка",
+		"§": "Неклассифицированный эпизод",
+		"λ": "Мотив / структурный вариант"
+	}
+	for b_sym_var: Variant in builtin_ru.keys():
+		var b_sym: String = str(b_sym_var)
+		if not lookup.has(b_sym):
+			lookup[b_sym] = {
+				"name": str(builtin_ru[b_sym]) if use_ru else str(builtin_en[b_sym])
+			}
+		elif use_ru:
+			var existing_b: Dictionary = lookup[b_sym]
+			existing_b["name"] = str(builtin_ru[b_sym])
+			lookup[b_sym] = existing_b
 	var funcs_var: Variant = propp_data.get("functions")
 	if funcs_var is Array:
 		var funcs_arr: Array = funcs_var
@@ -339,7 +517,9 @@ static func _build_subtype_lookup(propp_data: Dictionary, lang: String) -> Dicti
 	if not (funcs_var is Array):
 		return out
 	var funcs_arr: Array = funcs_var
-	var keys: Array[String] = ["subtype_details", "lack_subtype_details"]
+	var keys: Array[String] = [
+		"subtype_details", "lack_subtype_details", "variant_subtype_details"
+	]
 	for item_var: Variant in funcs_arr:
 		if not (item_var is Dictionary):
 			continue
