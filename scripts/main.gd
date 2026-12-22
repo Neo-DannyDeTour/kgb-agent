@@ -16,8 +16,47 @@ const TAB_SETTINGS: int = 8
 ## Preloaded application icon texture applied at runtime outside headless mode.
 const APP_ICON: Texture2D = preload("res://icon.png")
 
+## Combined content_scale_factor bounds preventing unusable extremes on misconfigured displays.
+const MIN_CONTENT_SCALE: float = 0.75
+const MAX_CONTENT_SCALE: float = 3.0
+
+## Keyboard zoom step size for Ctrl+= and Ctrl+-.
+const UI_SCALE_STEP: float = 0.10
+
+## Baseline minimum logical window size before clamping against usable screen bounds.
+const BASE_MIN_WINDOW_SIZE: Vector2i = Vector2i(1200, 740)
+
+## Maximum fraction of usable screen dimensions allowed for window min_size.
+const MAX_MIN_SIZE_SCREEN_RATIO: float = 0.90
+
 ## Schema helper preload for resolving active chapter titles in the header badge.
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
+
+## Shared focus lifecycle helper preload for tab handoff.
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
+
+## Shortcut helper preload for cross-platform modifier labels and modal/focus guards.
+const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
+
+## Localized shortcut reference dialog preload.
+const ShortcutHelpDialogCls = preload("res://scripts/ui/shortcut_help_dialog.gd")
+
+## Ordered InputMap action names for direct tab switching (`tab_1` .. `tab_9`).
+const TAB_ACTIONS: Array[StringName] = [
+	&"tab_1", &"tab_2", &"tab_3", &"tab_4", &"tab_5",
+	&"tab_6", &"tab_7", &"tab_8", &"tab_9"
+]
+
+## InputMap actions routed directly to the active tab's `handle_shortcut_action()`.
+const TAB_DISPATCH_ACTIONS: Array[StringName] = [
+	&"save", &"find", &"new_item", &"export", &"zoom_in", &"zoom_out", &"zoom_reset",
+	&"fmt_scene", &"fmt_action", &"fmt_character", &"fmt_paren", &"fmt_dialogue",
+	&"fmt_transition", &"fmt_note", &"beat_prev", &"beat_next", &"toggle_preview",
+	&"cancel_or_clear"
+]
+
+## Non-text-input actions routed to the active tab when no text field owns focus.
+const NON_TEXT_TAB_ACTIONS: Array[StringName] = [&"delete_item", &"duplicate_item"]
 
 ## Ordered tab scene definitions (`[loc_key, scene_path]`).
 const TAB_DEFS: Array[Array] = [
@@ -38,8 +77,15 @@ var _ollama_connected: bool = false
 ## True while AI generation is streaming.
 var _is_streaming: bool = false
 
+## True when the user activated StatusDot to pin the status text readout visible.
+var _status_text_pinned: bool = false
+
 ## Ordered navigation buttons in the top bar.
 var _nav_buttons: Array[Button] = []
+
+## Tracks which workspace tab indices (`0..8`) have mounted their real scene.
+var _tab_loaded: Array[bool] = []
+var _shortcut_dialog: AcceptDialog = null
 
 ## Top bar title label.
 @onready var _app_title: Label = $RootVBox/TopBar/Margin/HeaderHBox/AppTitle
@@ -52,6 +98,12 @@ var _nav_buttons: Array[Button] = []
 
 ## EN/RU language toggle button.
 @onready var _lang_btn: Button = $RootVBox/TopBar/Margin/HeaderHBox/LangBtn
+
+## Clickable AI provider readiness button in the top bar.
+@onready var _ai_status_btn: Button = $RootVBox/TopBar/Margin/HeaderHBox/AiStatusBtn
+
+## Keyboard shortcuts reference button in the top bar.
+@onready var _shortcuts_btn: Button = $RootVBox/TopBar/Margin/HeaderHBox/ShortcutsBtn
 
 ## Status dot indicator label next to provider badge.
 @onready var _status_dot: Label = $RootVBox/TopBar/Margin/HeaderHBox/StatusDot
@@ -70,17 +122,16 @@ func _ready() -> void:
 	_verify_invariants()
 
 	if DisplayServer.get_name() != "headless":
-		var win: Window = get_window()
-		if win != null:
-			win.min_size = Vector2i(1200, 740)
+		_apply_window_scale_and_bounds(true)
 		var icon_img: Image = APP_ICON.get_image()
 		if icon_img != null and not icon_img.is_empty():
 			DisplayServer.set_icon(icon_img)
 
 	_collect_nav_buttons()
 	_mount_tab_scenes()
+	_shortcut_dialog = ShortcutHelpDialogCls.new()
+	add_child(_shortcut_dialog)
 	_connect_signals()
-	_provider_badge.visible = false
 	_apply_localized_header()
 	_update_active_project_badge()
 	_update_status_badge()
@@ -96,6 +147,8 @@ func _exit_tree() -> void:
 		Events.provider_changed.disconnect(_on_provider_changed)
 	if Events.language_changed.is_connected(_on_language_changed):
 		Events.language_changed.disconnect(_on_language_changed)
+	if Events.ui_scale_changed.is_connected(_on_ui_scale_changed):
+		Events.ui_scale_changed.disconnect(_on_ui_scale_changed)
 	if Events.generation_started.is_connected(_on_generation_started):
 		Events.generation_started.disconnect(_on_generation_started)
 	if Events.generation_finished.is_connected(_on_generation_finished):
@@ -106,6 +159,8 @@ func _exit_tree() -> void:
 		Events.send_formula_to_studio.disconnect(_on_route_to_studio_formula)
 	if Events.use_framework_in_studio.is_connected(_on_route_to_studio_framework):
 		Events.use_framework_in_studio.disconnect(_on_route_to_studio_framework)
+	if Events.use_craft_lens_in_studio.is_connected(_on_route_to_studio_craft_lens):
+		Events.use_craft_lens_in_studio.disconnect(_on_route_to_studio_craft_lens)
 	if Events.add_beat_to_studio.is_connected(_on_route_to_studio_beat):
 		Events.add_beat_to_studio.disconnect(_on_route_to_studio_beat)
 	if Events.open_beat_in_library.is_connected(_on_route_to_library):
@@ -126,35 +181,148 @@ func _exit_tree() -> void:
 		Events.project_structure_changed.disconnect(_on_project_context_changed)
 
 
-## Handles global Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z undo/redo shortcuts outside text inputs.
+## Handles global zoom, Ctrl+Z/Y outside text inputs, and Ctrl+Alt+Z/Y project history undo/redo.
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not (event is InputEventKey):
 		return
 	var key_event: InputEventKey = event
-	if not key_event.pressed or key_event.echo or not key_event.ctrl_pressed:
+	if not key_event.pressed or key_event.echo:
+		return
+	if _handle_zoom_shortcut(key_event):
+		get_viewport().set_input_as_handled()
+
+	if not key_event.alt_pressed and not key_event.shift_pressed:
+		if key_event.keycode >= KEY_1 and key_event.keycode <= KEY_9:
+			select_tab(key_event.keycode - KEY_1)
+			get_viewport().set_input_as_handled()
+			return
+	if not key_event.alt_pressed and key_event.keycode == KEY_TAB:
+		var count: int = _tab_container.get_tab_count()
+		if count > 0:
+			var step: int = -1 if key_event.shift_pressed else 1
+			select_tab(posmod(_tab_container.current_tab + step, count))
+			get_viewport().set_input_as_handled()
 		return
 	var focus_owner: Control = get_viewport().gui_get_focus_owner()
 	if focus_owner is LineEdit or focus_owner is TextEdit or focus_owner is CodeEdit:
 		return
-	if DataStore.active_project_id.is_empty():
+	if ShortcutHelperCls.has_open_dialog(self, _shortcut_dialog):
 		return
-	if key_event.keycode == KEY_Z and not key_event.shift_pressed:
-		DataStore.undo_project()
+	if _handle_global_shortcut(key_event):
 		get_viewport().set_input_as_handled()
-	elif key_event.keycode == KEY_Y or (key_event.keycode == KEY_Z and key_event.shift_pressed):
+
+
+## Handles shell-level shortcuts and forwards tab actions to the active workspace tab.
+func _handle_global_shortcut(event: InputEventKey) -> bool:
+	if event.is_action_pressed(&"shortcut_help", false, true):
+		_open_shortcut_help()
+		return true
+	if _handle_tab_switch_shortcut(event):
+		return true
+	var text_focused: bool = ShortcutHelperCls.is_text_input_focused(get_viewport())
+	if not text_focused and _handle_undo_redo_shortcut(event):
+		return true
+	for action_name: StringName in TAB_DISPATCH_ACTIONS:
+		if event.is_action_pressed(action_name, false, true):
+			return _dispatch_to_active_tab(action_name)
+	if not text_focused:
+		for action_name: StringName in NON_TEXT_TAB_ACTIONS:
+			if event.is_action_pressed(action_name, false, true):
+				return _dispatch_to_active_tab(action_name)
+	return false
+
+
+## Handles direct (`tab_1..9`) and cyclic (`tab_next`/`tab_prev`) tab switching shortcuts.
+func _handle_tab_switch_shortcut(event: InputEventKey) -> bool:
+	for idx: int in range(TAB_ACTIONS.size()):
+		if event.is_action_pressed(TAB_ACTIONS[idx], false, true):
+			select_tab(idx)
+			return true
+	var count: int = _tab_container.get_tab_count()
+	if count > 1 and event.is_action_pressed(&"tab_next", false, true):
+		select_tab((_tab_container.current_tab + 1) % count)
+		return true
+	if count > 1 and event.is_action_pressed(&"tab_prev", false, true):
+		select_tab((_tab_container.current_tab - 1 + count) % count)
+		return true
+	return false
+
+
+## Handles project-level undo and redo when focus is outside native text editing controls.
+func _handle_undo_redo_shortcut(event: InputEventKey) -> bool:
+	if DataStore.active_project_id.is_empty():
+		return false
+	var focus_owner: Control = get_viewport().gui_get_focus_owner()
+	var in_text_ctrl: bool = (
+		focus_owner is LineEdit or focus_owner is TextEdit or focus_owner is CodeEdit
+	)
+	if in_text_ctrl and not event.alt_pressed:
+		return false
+	if event.is_action_pressed(&"redo", false, true) or (
+		event.ctrl_pressed and (event.keycode == KEY_Y or (event.keycode == KEY_Z and event.shift_pressed))
+	):
 		DataStore.redo_project()
-		get_viewport().set_input_as_handled()
+		return true
+	if event.is_action_pressed(&"undo", false, true) or (
+		event.ctrl_pressed and event.keycode == KEY_Z and not event.shift_pressed
+	):
+		DataStore.undo_project()
+		return true
+	return false
 
 
-## Switches the active workspace tab and updates navigation button states.
+## Routes an InputMap action name to the active tab's optional `handle_shortcut_action()` method.
+func _dispatch_to_active_tab(action_name: StringName) -> bool:
+	var tab_ctrl: Control = _tab_container.get_current_tab_control()
+	if tab_ctrl != null and tab_ctrl.has_method(&"handle_shortcut_action"):
+		return bool(tab_ctrl.call(&"handle_shortcut_action", action_name))
+	return false
+
+
+## Opens the localized keyboard shortcuts reference dialog centered on screen.
+func _open_shortcut_help() -> void:
+	if _shortcut_dialog != null:
+		_shortcut_dialog.call(&"open_centered")
+
+
+## Computes clamped effective content_scale_factor from OS scale, DPI fallback, and user scale.
+static func compute_effective_scale(
+	screen_scale: float,
+	screen_dpi: int,
+	user_scale: float
+) -> float:
+	var os_scale: float = screen_scale
+	if is_equal_approx(os_scale, 1.0) or os_scale <= 0.0:
+		os_scale = float(screen_dpi) / 96.0 if screen_dpi > 0 else 1.0
+	return clampf(os_scale * user_scale, MIN_CONTENT_SCALE, MAX_CONTENT_SCALE)
+
+
+## Computes responsive window min_size clamped to 90% of `usable_size`.
+static func compute_responsive_min_size(usable_size: Vector2i) -> Vector2i:
+	if usable_size.x <= 0 or usable_size.y <= 0:
+		return BASE_MIN_WINDOW_SIZE
+	var max_w: int = int(floorf(float(usable_size.x) * MAX_MIN_SIZE_SCREEN_RATIO))
+	var max_h: int = int(floorf(float(usable_size.y) * MAX_MIN_SIZE_SCREEN_RATIO))
+	return Vector2i(mini(BASE_MIN_WINDOW_SIZE.x, max_w), mini(BASE_MIN_WINDOW_SIZE.y, max_h))
+
+
+## Switches the active workspace tab, mounting it lazily on first visit, and updates nav buttons.
 func select_tab(tab_index: int) -> void:
 	var count: int = _tab_container.get_tab_count()
 	if count == 0:
 		return
 	var clamped: int = clampi(tab_index, 0, count - 1)
+	_ensure_tab_mounted(clamped)
 	_tab_container.current_tab = clamped
 	for i: int in range(_nav_buttons.size()):
 		_nav_buttons[i].set_pressed_no_signal(i == clamped)
+	var active_tab: Control = _tab_container.get_tab_control(clamped)
+	FocusLifecycleCls.focus_view(active_tab)
+
+
+## Returns true if the workspace tab scene at `tab_index` has been instantiated and mounted.
+func is_tab_mounted(tab_index: int) -> bool:
+	return tab_index >= 0 and tab_index < _tab_loaded.size() and _tab_loaded[tab_index]
 
 
 ## Verifies mandatory UI node references in `_ready()`.
@@ -163,6 +331,9 @@ func _verify_invariants() -> void:
 	assert(_nav_row != null)
 	assert(_active_project_badge != null)
 	assert(_lang_btn != null)
+	assert(_ai_status_btn != null)
+
+	assert(_shortcuts_btn != null)
 	assert(_status_dot != null)
 	assert(_provider_badge != null)
 	assert(_tab_container != null)
@@ -181,30 +352,58 @@ func _collect_nav_buttons() -> void:
 			btn.pressed.connect(func() -> void: select_tab(tab_idx))
 
 
-## Instantiates the 5 workspace tab scenes via threaded ResourceLoader with missing-scene guard.
+## Mounts only `TAB_PROJECTS` at startup and fills slots `1..8` with lightweight placeholders.
 func _mount_tab_scenes() -> void:
-	for tab_def: Array in TAB_DEFS:
-		var tab_title: String = Loc.t(str(tab_def[0]))
-		var scene_path: String = str(tab_def[1])
+	_tab_loaded.clear()
+	for i: int in range(TAB_DEFS.size()):
+		_tab_loaded.append(false)
+		var tab_title: String = Loc.t(str(TAB_DEFS[i][0]))
 		var tab_node: Control = null
-
-		if ResourceLoader.exists(scene_path):
-			var req_err: Error = ResourceLoader.load_threaded_request(scene_path)
-			if req_err == OK:
-				var res: Resource = ResourceLoader.load_threaded_get(scene_path)
-				if res is PackedScene:
-					var packed: PackedScene = res
-					var inst: Node = packed.instantiate()
-					if inst is Control:
-						tab_node = inst
-					elif inst != null:
-						inst.queue_free()
-
-		if tab_node == null:
-			tab_node = _make_placeholder_tab(tab_title, scene_path)
-
+		if i == TAB_PROJECTS:
+			tab_node = _instantiate_tab_scene(i)
+			_tab_loaded[i] = true
+		else:
+			tab_node = Control.new()
+			tab_node.set_meta(&"deferred_tab", true)
 		tab_node.name = tab_title
 		_tab_container.add_child(tab_node)
+
+
+## Instantiates `TAB_DEFS[tab_index][1]` or returns a fallback placeholder if missing on disk.
+func _instantiate_tab_scene(tab_index: int) -> Control:
+	var tab_def: Array = TAB_DEFS[tab_index]
+	var tab_title: String = Loc.t(str(tab_def[0]))
+	var scene_path: String = str(tab_def[1])
+	if ResourceLoader.exists(scene_path):
+		var res: Resource = ResourceLoader.load(scene_path)
+		if res is PackedScene:
+			var packed: PackedScene = res
+			var inst: Node = packed.instantiate()
+			if inst is Control:
+				return inst
+			if inst != null:
+				inst.queue_free()
+	return _make_placeholder_tab(tab_title, scene_path)
+
+
+## Mounts the real scene at `tab_index` on first access, replacing its deferred placeholder.
+func _ensure_tab_mounted(tab_index: int) -> Control:
+	if tab_index < 0 or tab_index >= TAB_DEFS.size():
+		return null
+	if _tab_loaded[tab_index]:
+		return _tab_container.get_tab_control(tab_index)
+	var old_node: Control = _tab_container.get_tab_control(tab_index)
+	if old_node != null:
+		old_node.name = "__deferred_%d" % tab_index
+	var tab_node: Control = _instantiate_tab_scene(tab_index)
+	tab_node.name = Loc.t(str(TAB_DEFS[tab_index][0]))
+	_tab_container.add_child(tab_node)
+	_tab_container.move_child(tab_node, tab_index)
+	if old_node != null and old_node != tab_node:
+		_tab_container.remove_child(old_node)
+		old_node.queue_free()
+	_tab_loaded[tab_index] = true
+	return tab_node
 
 
 ## Creates a fallback placeholder panel if a tab scene is not yet on disk.
@@ -221,14 +420,20 @@ func _make_placeholder_tab(tab_title: String, scene_path: String) -> Control:
 ## Connects header buttons and global [Events] signals.
 func _connect_signals() -> void:
 	_lang_btn.pressed.connect(_on_lang_pressed)
+	_ai_status_btn.pressed.connect(_on_ai_status_pressed)
+
+	_shortcuts_btn.pressed.connect(_open_shortcut_help)
+
 	Events.ollama_status_changed.connect(_on_ollama_status_changed)
 	Events.provider_changed.connect(_on_provider_changed)
 	Events.language_changed.connect(_on_language_changed)
+	Events.ui_scale_changed.connect(_on_ui_scale_changed)
 	Events.generation_started.connect(_on_generation_started)
 	Events.generation_finished.connect(_on_generation_finished)
 	Events.generation_error.connect(_on_generation_error)
 	Events.send_formula_to_studio.connect(_on_route_to_studio_formula)
 	Events.use_framework_in_studio.connect(_on_route_to_studio_framework)
+	Events.use_craft_lens_in_studio.connect(_on_route_to_studio_craft_lens)
 	Events.add_beat_to_studio.connect(_on_route_to_studio_beat)
 	Events.open_beat_in_library.connect(_on_route_to_library)
 	Events.switch_main_tab.connect(select_tab)
@@ -246,6 +451,10 @@ func _apply_localized_header() -> void:
 	for i: int in range(mini(_nav_buttons.size(), TAB_DEFS.size())):
 		_nav_buttons[i].text = Loc.t(str(TAB_DEFS[i][0]))
 	_lang_btn.text = "%s: %s" % [Loc.t("lang_btn_prefix"), DataStore.language.to_upper()]
+	_shortcuts_btn.text = Loc.t("shortcuts_btn")
+	_shortcuts_btn.tooltip_text = ShortcutHelperCls.format_shortcut(Loc.t("shortcuts_btn_tip"))
+	if _shortcut_dialog != null:
+		_shortcut_dialog.call(&"refresh_content")
 
 
 ## Updates the active project badge text and color in the top bar.
@@ -254,6 +463,7 @@ func _update_active_project_badge() -> void:
 	var pid: String = DataStore.active_project_id
 	if pid.is_empty():
 		_active_project_badge.text = "%s: %s" % [prefix, Loc.t("no_active_project")]
+		_active_project_badge.tooltip_text = _active_project_badge.text
 		_active_project_badge.add_theme_color_override(&"font_color", ThemeBuilder.TEXT_MUTED)
 		return
 	var proj: Dictionary = DataStore.load_project(pid)
@@ -266,34 +476,46 @@ func _update_active_project_badge() -> void:
 		_active_project_badge.text = "%s: %s" % [prefix, proj_title]
 	else:
 		_active_project_badge.text = "%s: %s / %s" % [prefix, proj_title, ch_title]
+	_active_project_badge.tooltip_text = _active_project_badge.text
 	_active_project_badge.add_theme_color_override(&"font_color", ThemeBuilder.STATUS_OK)
 
 
-## Updates status dot color and localized hover tooltip (model badge stays in Settings).
+## Updates clickable AI status button text, color, and localized hover tooltip.
 func _update_status_badge() -> void:
 	var prov: String = DataStore.provider
 	var model: String = DataStore.get_active_model()
-	_provider_badge.visible = false
 	if _is_streaming:
-		_status_dot.modulate = ThemeBuilder.STATUS_WARN
-		_status_dot.tooltip_text = Loc.t("status_streaming")
+		_ai_status_btn.text = "● %s" % Loc.t("status_pill_streaming")
+		_apply_status_btn_color(ThemeBuilder.STATUS_WARN)
+		_ai_status_btn.tooltip_text = "%s — %s" % [
+			Loc.t("status_streaming"),
+			Loc.t("open_ai_settings_btn")
+		]
 		return
 	var ok: bool = false
 	var ok_key: String = "status_ollama_ok"
 	var err_key: String = "status_ollama_err"
+	var short_key: String = "provider_short_ollama"
+	var err_pill_key: String = "status_pill_offline"
 	match prov:
 		"gemini":
-			ok = not DataStore.gemini_api_key.strip_edges().is_empty()
+			ok = not DataStore.get_effective_api_key("gemini").is_empty()
 			ok_key = "status_gemini_ok"
 			err_key = "status_gemini_err"
+			short_key = "provider_short_gemini"
+			err_pill_key = "status_pill_no_key"
 		"claude":
-			ok = not DataStore.claude_api_key.strip_edges().is_empty()
+			ok = not DataStore.get_effective_api_key("claude").is_empty()
 			ok_key = "status_claude_ok"
 			err_key = "status_claude_err"
+			short_key = "provider_short_claude"
+			err_pill_key = "status_pill_no_key"
 		"openai":
-			ok = not DataStore.openai_api_key.strip_edges().is_empty()
+			ok = not DataStore.get_effective_api_key("openai").is_empty()
 			ok_key = "status_openai_ok"
 			err_key = "status_openai_err"
+			short_key = "provider_short_openai"
+			err_pill_key = "status_pill_no_key"
 		"custom":
 			ok = (
 				not DataStore.custom_base_url.strip_edges().is_empty()
@@ -301,12 +523,27 @@ func _update_status_badge() -> void:
 			)
 			ok_key = "status_custom_ok"
 			err_key = "status_custom_err"
+			short_key = "provider_short_custom"
+			err_pill_key = "status_pill_setup"
 		_:
 			ok = _ollama_connected
-	_status_dot.modulate = ThemeBuilder.STATUS_OK if ok else ThemeBuilder.STATUS_ERR
-	_status_dot.tooltip_text = (
-		"%s (%s)" % [Loc.t(ok_key), model] if ok else Loc.t(err_key)
-	)
+	var state_text: String = Loc.t("status_pill_ready") if ok else Loc.t(err_pill_key)
+	_ai_status_btn.text = "● %s: %s" % [Loc.t(short_key), state_text]
+	_apply_status_btn_color(ThemeBuilder.STATUS_OK if ok else ThemeBuilder.STATUS_ERR)
+	var detail: String = "%s (%s)" % [Loc.t(ok_key), model] if ok else Loc.t(err_key)
+	_ai_status_btn.tooltip_text = "%s — %s" % [detail, Loc.t("open_ai_settings_btn")]
+
+
+## Applies consistent readiness color overrides to `_ai_status_btn`.
+func _apply_status_btn_color(color: Color) -> void:
+	_ai_status_btn.add_theme_color_override(&"font_color", color)
+	_ai_status_btn.add_theme_color_override(&"font_hover_color", color)
+	_ai_status_btn.add_theme_color_override(&"font_focus_color", color)
+
+
+## Opens AI Settings tab when the top-bar AI status pill is clicked.
+func _on_ai_status_pressed() -> void:
+	select_tab(TAB_SETTINGS)
 
 
 ## Toggles between English (`"en"`) and Russian (`"ru"`).
@@ -331,6 +568,46 @@ func _on_language_changed(_lang_code: String) -> void:
 	_apply_localized_header()
 	_update_active_project_badge()
 	_update_status_badge()
+
+
+## Reapplies window content_scale_factor and responsive bounds when UI scale changes.
+func _on_ui_scale_changed(_scale_factor: float) -> void:
+	_apply_window_scale_and_bounds(false)
+
+
+## Applies OS DPI * user scale to Window.content_scale_factor and clamps window bounds.
+func _apply_window_scale_and_bounds(clamp_current_size: bool) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var win: Window = get_window()
+	if win == null:
+		return
+	var screen_idx: int = win.current_screen
+	var screen_scale: float = DisplayServer.screen_get_scale(screen_idx)
+	var screen_dpi: int = DisplayServer.screen_get_dpi(screen_idx)
+	win.content_scale_factor = compute_effective_scale(
+		screen_scale, screen_dpi, DataStore.ui_scale
+	)
+	var usable: Rect2i = DisplayServer.screen_get_usable_rect(screen_idx)
+	win.min_size = compute_responsive_min_size(usable.size)
+	if clamp_current_size and usable.size.x > 0 and usable.size.y > 0:
+		if win.size.x > usable.size.x or win.size.y > usable.size.y:
+			win.size = Vector2i(mini(win.size.x, usable.size.x), mini(win.size.y, usable.size.y))
+
+
+## Processes Ctrl+=, Ctrl+-, and Ctrl+0 global UI scale shortcuts.
+func _handle_zoom_shortcut(key_event: InputEventKey) -> bool:
+	var kc: Key = key_event.keycode
+	if kc == KEY_EQUAL or kc == KEY_PLUS or kc == KEY_KP_ADD:
+		DataStore.set_ui_scale(DataStore.ui_scale + UI_SCALE_STEP)
+		return true
+	if kc == KEY_MINUS or kc == KEY_KP_SUBTRACT:
+		DataStore.set_ui_scale(DataStore.ui_scale - UI_SCALE_STEP)
+		return true
+	if kc == KEY_0 or kc == KEY_KP_0:
+		DataStore.set_ui_scale(DataStore.UI_SCALE_DEFAULT)
+		return true
+	return false
 
 
 ## Refreshes active project badge when a project is created, opened, saved, or deleted.
@@ -361,26 +638,53 @@ func _on_generation_error(_error_message: String) -> void:
 	_update_status_badge()
 
 
-## Switches to Beat Studio tab when Propp Lab sends a formula.
+## Switches to Beat Studio tab when Propp Lab sends a formula, forwarding if newly mounted.
 func _on_route_to_studio_formula(
-	_beats: Array[int],
-	_framework_id: String,
-	_formula_note: String,
-	_propp_payload: Dictionary = {}
+	beats: Array[int],
+	framework_id: String,
+	formula_note: String,
+	propp_payload: Dictionary = {}
 ) -> void:
+	var was_mounted: bool = is_tab_mounted(TAB_BEAT_STUDIO)
 	select_tab(TAB_BEAT_STUDIO)
+	if not was_mounted:
+		var studio: BeatStudioTab = _tab_container.get_tab_control(TAB_BEAT_STUDIO) as BeatStudioTab
+		if studio != null:
+			studio._on_send_formula_to_studio(beats, framework_id, formula_note)
 
 
-## Switches to Beat Studio tab when Frameworks tab sends a framework.
-func _on_route_to_studio_framework(_framework_id: String, _subtype: String) -> void:
+## Switches to Beat Studio tab when Frameworks tab sends a framework, forwarding if newly mounted.
+func _on_route_to_studio_framework(framework_id: String, subtype: String) -> void:
+	var was_mounted: bool = is_tab_mounted(TAB_BEAT_STUDIO)
 	select_tab(TAB_BEAT_STUDIO)
+	if not was_mounted:
+		var studio: BeatStudioTab = _tab_container.get_tab_control(TAB_BEAT_STUDIO) as BeatStudioTab
+		if studio != null:
+			studio._on_use_framework_in_studio(framework_id, subtype)
 
 
-## Switches to Beat Studio tab when 55 Beats Library appends a beat.
-func _on_route_to_studio_beat(_beat_id: int) -> void:
+## Switches to Beat Studio tab when 55 Beats Library appends a beat, forwarding if newly mounted.
+func _on_route_to_studio_beat(beat_id: int) -> void:
+	var was_mounted: bool = is_tab_mounted(TAB_BEAT_STUDIO)
 	select_tab(TAB_BEAT_STUDIO)
+	if not was_mounted:
+		var studio: BeatStudioTab = _tab_container.get_tab_control(TAB_BEAT_STUDIO) as BeatStudioTab
+		if studio != null:
+			studio._on_add_beat_to_studio(beat_id)
 
 
-## Switches to 55 Beats Library tab when inspecting a beat.
-func _on_route_to_library(_beat_id: int) -> void:
+## Switches to 55 Beats Library tab when inspecting a beat, forwarding if newly mounted.
+func _on_route_to_library(beat_id: int) -> void:
+	var was_mounted: bool = is_tab_mounted(TAB_55_BEATS)
 	select_tab(TAB_55_BEATS)
+	if not was_mounted:
+		var lib: BeatsLibraryTab = _tab_container.get_tab_control(TAB_55_BEATS) as BeatsLibraryTab
+		if lib != null:
+			lib._on_open_beat_in_library(beat_id)
+
+
+## Switches to Beat Studio tab when Frameworks tab sends a Formalist/Shklovsky craft lens.
+func _on_route_to_studio_craft_lens(_lens_id: String) -> void:
+	select_tab(TAB_BEAT_STUDIO)
+
+

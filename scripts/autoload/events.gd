@@ -5,6 +5,10 @@ extends Node
 @warning_ignore("unused_signal")
 signal generation_started(mode: String)
 
+## Emitted once when a reasoning model streams thinking tokens before answer text.
+@warning_ignore("unused_signal")
+signal thinking_started(model_name: String)
+
 ## Emitted when a streaming text token arrives from the active AI provider.
 @warning_ignore("unused_signal")
 signal token_received(token: String)
@@ -16,6 +20,10 @@ signal generation_finished(full_response: String)
 ## Emitted when an AI generation request fails or aborts due to an error.
 @warning_ignore("unused_signal")
 signal generation_error(error_message: String)
+
+## Emitted when Stage 3 prompt markers are missing or malformed during prompt dispatch.
+@warning_ignore("unused_signal")
+signal prompt_warning(warning_message: String)
 
 ## Emitted when streaming speed or token count telemetry updates.
 @warning_ignore("unused_signal")
@@ -57,6 +65,10 @@ signal provider_changed(provider: String, model: String)
 @warning_ignore("unused_signal")
 signal language_changed(lang_code: String)
 
+## Emitted when user UI scale or script editor font size preference changes.
+@warning_ignore("unused_signal")
+signal ui_scale_changed(scale_factor: float)
+
 ## Emitted when a Google AI Studio connection test completes.
 @warning_ignore("unused_signal")
 signal gemini_test_completed(success: bool, message: String)
@@ -77,6 +89,10 @@ signal send_formula_to_studio(
 ## Emitted by Frameworks tab to apply a macro framework and subtype in Beat Studio.
 @warning_ignore("unused_signal")
 signal use_framework_in_studio(framework_id: String, subtype: String)
+
+## Emitted by Frameworks tab to apply a Formalist or Shklovsky craft lens in Beat Studio.
+@warning_ignore("unused_signal")
+signal use_craft_lens_in_studio(lens_id: String)
 
 ## Emitted by 55 Beats Library to append a single beat to Beat Studio.
 @warning_ignore("unused_signal")
@@ -121,6 +137,10 @@ signal active_chapter_changed(project_id: String, chapter_id: String)
 ## Emitted when the active project's undo/redo history stack changes.
 @warning_ignore("unused_signal")
 signal history_changed(project_id: String)
+
+## Emitted before history jumps/restores so editors flush pending dirty edits first.
+@warning_ignore("unused_signal")
+signal flush_pending_edits_requested
 
 ## Emitted when a provider connection test completes (`ollama`, `gemini`, `claude`, etc.).
 @warning_ignore("unused_signal")

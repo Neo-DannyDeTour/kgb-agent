@@ -65,9 +65,16 @@ const STRINGS_V2: Dictionary = {
 	"script_preview_btn": {"en": "Preview", "ru": "Предпросмотр"},
 	"script_export_fountain": {"en": "Export .fountain", "ru": "Экспорт .fountain"},
 	"script_export_md": {"en": "Export .md", "ru": "Экспорт .md"},
-	"script_export_html": {"en": "Export HTML/PDF", "ru": "Экспорт HTML/PDF"},
+	"script_export_html": {
+		"en": "Print / Save as PDF (HTML)",
+		"ru": "Печать / PDF (HTML)"
+	},
+	"script_export_json": {"en": "Export JSON", "ru": "Экспорт JSON"},
+	"script_export_csv": {"en": "Export CSV", "ru": "Экспорт CSV"},
 	"script_comments_lbl": {"en": "Beat Notes & Comments", "ru": "Заметки и комментарии"},
 	"script_ai_draft_btn": {"en": "AI Draft Scene", "ru": "Черновик ИИ"},
+	"script_ai_mode_replace": {"en": "Replace", "ru": "Заменить"},
+	"script_ai_mode_append": {"en": "Append", "ru": "Дописать"},
 	"script_jump_table_btn": {"en": "Open in Table", "ru": "Открыть в таблице"},
 	"script_empty_hint": {
 		"en": "No beats in this chapter yet. Add beats in Beat Studio first.",
@@ -111,14 +118,60 @@ const STRINGS_V2: Dictionary = {
 		"ru": "Снимков истории пока нет. Правки появятся здесь."
 	},
 	"history_shortcut_hint": {
-		"en": "Shortcuts: Ctrl+Z Undo | Ctrl+Y / Ctrl+Shift+Z Redo",
-		"ru": "Клавиши: Ctrl+Z Отмена | Ctrl+Y / Ctrl+Shift+Z Повтор"
+		"en": "Shortcuts: {mod}+Z Undo | {mod}+Y / {mod}+Shift+Z Redo | "
+		+ "In text: {mod}+Alt+Z / {mod}+Alt+Y Project Undo/Redo",
+		"ru": "Клавиши: {mod}+Z Отмена | {mod}+Y / {mod}+Shift+Z Повтор | "
+		+ "В тексте: {mod}+Alt+Z / {mod}+Alt+Y история проекта"
 	},
 	"history_confirm_clear": {
 		"en": "Clear all earlier history snapshots and keep only current state?",
 		"ru": "Удалить все прошлые снимки истории и оставить только текущее состояние?"
 	},
 	"history_initial_state": {"en": "Initial State", "ru": "Начальное состояние"},
+	"history_inspector_hdr": {"en": "Diff Inspector", "ru": "Инспектор изменений"},
+	"history_compare_lbl": {"en": "Compare with:", "ru": "Сравнить с:"},
+	"history_active_project": {"en": "Active Project (Current)", "ru": "Текущий проект"},
+	"history_all_changed_beats": {"en": "All Changed Beats", "ru": "Все изменённые биты"},
+	"history_select_hint": {
+		"en": "Select a snapshot on the left to preview script changes.",
+		"ru": "Выберите снимок слева, чтобы просмотреть изменения сценария."
+	},
+	"history_no_changes": {
+		"en": "No screenplay changes between these snapshots.",
+		"ru": "Изменений в сценарии между этими снимками нет."
+	},
+	"history_diff_summary_fmt": {
+		"en": "%d changed beats (+%d / -%d lines)",
+		"ru": "Изменено битов: %d (+%d / -%d строк)"
+	},
+	"history_restore_beat_btn": {"en": "Restore Beat", "ru": "Восстановить бит"},
+	"history_restore_chapter_btn": {"en": "Restore Chapter", "ru": "Восстановить главу"},
+	"history_restore_script_btn": {"en": "Restore Screenplay", "ru": "Восстановить сценарий"},
+	"history_restore_full_btn": {"en": "Restore Full Project", "ru": "Откатить весь проект"},
+	"history_confirm_full_title": {
+		"en": "Confirm Full Project Rollback",
+		"ru": "Подтверждение полного отката"
+	},
+	"history_confirm_full_body": {
+		"en": "Replace the entire active project (Beat Studio, Game Bible, Ref Board, "
+		+ "and Screenplay) with snapshot #%d (%s)? You can reverse this with Undo.",
+		"ru": "Заменить весь активный проект (Студию битов, Библию игры, Референсы "
+		+ "и Сценарий) снимком #%d (%s)? Это можно вернуть через Отмену."
+	},
+	"history_undo_action_btn": {"en": "History Undo", "ru": "Отмена истории"},
+	"history_undo_action_tip": {
+		"en": "Undo last project history snapshot (Ctrl+Alt+Z while editing text)",
+		"ru": "Отменить последний снимок истории проекта (Ctrl+Alt+Z в редакторе текста)"
+	},
+	"lock_seq_chk": {"en": "Lock SEQ", "ru": "Закрепить SEQ"},
+	"beat_lock_tip": {
+		"en": "Lock SEQ code (protected from Renumber SEQ)",
+		"ru": "Закрепить код SEQ (защита от перенумерации)"
+	},
+	"beat_unlock_tip": {
+		"en": "Unlock SEQ code (allow Renumber SEQ)",
+		"ru": "Разблокировать код SEQ (разрешить перенумерацию)"
+	},
 	"claude_mode_btn": {"en": "Anthropic Claude", "ru": "Anthropic Claude"},
 	"openai_mode_btn": {"en": "OpenAI", "ru": "OpenAI"},
 	"custom_mode_btn": {
@@ -161,8 +214,8 @@ const STRINGS_V2: Dictionary = {
 		"ru": "Удалить пустую ячейку"
 	},
 	"multi_select_hint": {
-		"en": "Shift+Click: range | Ctrl+Click: toggle",
-		"ru": "Shift+Клик: диапазон | Ctrl+Клик: выбор"
+		"en": "Shift+Click: range | {mod}+Click: toggle",
+		"ru": "Shift+Клик: диапазон | {mod}+Клик: выбор"
 	},
 	"script_credit_lbl": {"en": "Credit:", "ru": "Авторство:"},
 	"script_author_lbl": {"en": "Author:", "ru": "Автор:"},
@@ -194,6 +247,300 @@ const STRINGS_V2: Dictionary = {
 		"en": "Insert Base %s",
 		"ru": "Вставить базовый %s"
 	},
+	"draft_project_prefix": {
+		"en": "Draft",
+		"ru": "Черновик"
+	},
+	"structure_preset_lbl": {
+		"en": "Structure Preset:",
+		"ru": "Шаблон структуры:"
+	},
+	"preset_short_slice": {
+		"en": "Short Slice (1 Act · 3×3)",
+		"ru": "Короткий срез (1 акт · 3×3)"
+	},
+	"preset_standard_3act": {
+		"en": "Standard 3-Act (3 Acts · 3×4)",
+		"ru": "Стандарт 3 акта (3 акта · 3×4)"
+	},
+	"preset_extended_3act": {
+		"en": "Extended 3-Act (3 Acts · 4×5)",
+		"ru": "Расширенный 3 акта (3 акта · 4×5)"
+	},
+	"preset_campaign_5act": {
+		"en": "5-Act Campaign (5 Acts · 3×4)",
+		"ru": "Кампания 5 актов (5 актов · 3×4)"
+	},
+	"preset_custom": {
+		"en": "Custom Matrix",
+		"ru": "Своя матрица"
+	},
+	"advanced_matrix_collapsed": {
+		"en": "▸ Advanced Matrix Dimensions",
+		"ru": "▸ Расширенные размеры матрицы"
+	},
+	"advanced_matrix_expanded": {
+		"en": "▾ Advanced Matrix Dimensions",
+		"ru": "▾ Расширенные размеры матрицы"
+	},
+	"quick_start_title": {
+		"en": "Quick Start: Projects → Beat Studio → Script",
+		"ru": "Быстрый старт: Проекты → Биты → Сценарий"
+	},
+	"quick_start_body": {
+		"en": "1. Open the starter slice or pick a preset here  →  "
+		+ "2. Build beats & Game Bible in Beat Studio  →  "
+		+ "3. Draft Fountain scenes in Script (Ref Board & History stay synced).",
+		"ru": "1. Откройте стартовый проект или выберите шаблон  →  "
+		+ "2. Соберите биты и Библию игры в Студии битов  →  "
+		+ "3. Пишите сцены в Сценарии (Референсы и История синхронизированы)."
+	},
+	"open_starter_btn": {
+		"en": "Open Starter Project →",
+		"ru": "Открыть стартовый проект →"
+	},
+	"dismiss_btn": {
+		"en": "Dismiss",
+		"ru": "Скрыть"
+	},
+	"open_ai_settings_btn": {
+		"en": "Open AI Settings",
+		"ru": "Открыть настройки ИИ"
+	},
+	"ai_error_fmt": {
+		"en": "AI Error: %s",
+		"ru": "Ошибка ИИ: %s"
+	},
+	"ai_draft_error_fmt": {
+		"en": "AI draft error: %s",
+		"ru": "Ошибка черновика ИИ: %s"
+	},
+	"status_pill_ready": {"en": "Ready", "ru": "Готово"},
+	"status_pill_offline": {"en": "Offline", "ru": "Офлайн"},
+	"status_pill_no_key": {"en": "No Key", "ru": "Нет ключа"},
+	"status_pill_setup": {"en": "Setup", "ru": "Настройка"},
+	"status_pill_streaming": {"en": "AI: Writing...", "ru": "ИИ: Генерация..."},
+	"provider_short_ollama": {"en": "Ollama", "ru": "Ollama"},
+	"provider_short_gemini": {"en": "Gemini", "ru": "Gemini"},
+	"provider_short_claude": {"en": "Claude", "ru": "Claude"},
+	"provider_short_openai": {"en": "OpenAI", "ru": "OpenAI"},
+	"provider_short_custom": {"en": "Custom", "ru": "Свой API"},
+	"err_api_key_empty": {
+		"en": "API key is empty.",
+		"ru": "API-ключ не задан."
+	},
+	"err_base_url_invalid": {
+		"en": "Base URL is invalid or empty.",
+		"ru": "Базовый URL не задан или некорректен."
+	},
+	"err_gemini_key_missing": {
+		"en": "Google AI Studio API key is empty. Set it in AI Settings.",
+		"ru": "API-ключ Google AI Studio не задан. Укажите его в Настройках ИИ."
+	},
+	"err_claude_key_missing": {
+		"en": "Anthropic Claude API key is empty. Set it in AI Settings.",
+		"ru": "API-ключ Anthropic Claude не задан. Укажите его в Настройках ИИ."
+	},
+	"err_provider_key_missing_fmt": {
+		"en": "%s API key is empty. Set it in AI Settings.",
+		"ru": "API-ключ %s не задан. Укажите его в Настройках ИИ."
+	},
+	"err_provider_url_invalid_fmt": {
+		"en": "%s base URL is invalid or empty.",
+		"ru": "Базовый URL %s не задан или некорректен."
+	},
+	"err_provider_model_empty_fmt": {
+		"en": "%s model ID is empty. Set it in AI Settings.",
+		"ru": "ID модели %s не задан. Укажите его в Настройках ИИ."
+	},
+	"err_ollama_connect_init": {
+		"en": "Failed to connect to local Ollama. Start Ollama or switch provider in AI Settings.",
+		"ru": "Не удалось подключиться к Ollama. Запустите Ollama или смените провайдер в Настройках."
+	},
+	"err_ollama_unreachable": {
+		"en": "Could not reach Ollama (127.0.0.1:11434). Start Ollama or open AI Settings.",
+		"ru": "Ollama (127.0.0.1:11434) недоступна. Запустите Ollama или откройте Настройки ИИ."
+	},
+	"err_ollama_dispatch": {
+		"en": "Failed to send request to Ollama.",
+		"ru": "Не удалось отправить запрос в Ollama."
+	},
+	"err_ollama_closed": {
+		"en": "Ollama connection closed unexpectedly.",
+		"ru": "Соединение с Ollama неожиданно закрылось."
+	},
+	"err_ollama_http": {
+		"en": "Ollama HTTP connection error.",
+		"ru": "Ошибка HTTP-соединения с Ollama."
+	},
+	"err_ollama_daemon_unreachable": {
+		"en": "Ollama daemon unreachable",
+		"ru": "Демон Ollama недоступен"
+	},
+	"err_gemini_connect": {
+		"en": "Could not connect to Google AI Studio.",
+		"ru": "Не удалось подключиться к Google AI Studio."
+	},
+	"err_claude_connect": {
+		"en": "Could not connect to Anthropic Claude.",
+		"ru": "Не удалось подключиться к Anthropic Claude."
+	},
+	"err_provider_connect_fmt": {
+		"en": "Could not connect to %s.",
+		"ru": "Не удалось подключиться к %s."
+	},
+	"ui_scale_lbl": {
+		"en": "UI Scale:",
+		"ru": "Масштаб интерфейса:"
+	},
+	"editor_font_size_lbl": {
+		"en": "Script Editor Font Size:",
+		"ru": "Шрифт редактора сценария:"
+	},
+	"entity_registry_hdr": {
+		"en": "Entity Registry",
+		"ru": "Реестр сущностей"
+	},
+	"entity_add_btn": {
+		"en": "+ Add Entity",
+		"ru": "+ Сущность"
+	},
+	"entity_seed_prose_btn": {
+		"en": "Seed from Prose",
+		"ru": "Из текста библии"
+	},
+	"entity_seed_done_fmt": {
+		"en": "Seeded %d entities from Game Bible prose.",
+		"ru": "Импортировано сущностей из текста: %d."
+	},
+	"entity_seed_none": {
+		"en": "No new entities found in Game Bible prose.",
+		"ru": "Новых сущностей в тексте библии не найдено."
+	},
+	"entity_search_ph": {
+		"en": "Filter entities by name, slug, or alias...",
+		"ru": "Фильтр по имени, слагу или псевдониму..."
+	},
+	"entity_empty_hint": {
+		"en": "No registered entities yet. Add one or seed from Game Bible prose.",
+		"ru": "Сущностей пока нет. Добавьте вручную или импортируйте из текста библии."
+	},
+	"entity_type_all": {
+		"en": "All Types",
+		"ru": "Все типы"
+	},
+	"entity_type_character": {
+		"en": "Character",
+		"ru": "Персонаж"
+	},
+	"entity_type_location": {
+		"en": "Location",
+		"ru": "Локация"
+	},
+	"entity_type_item": {
+		"en": "Item",
+		"ru": "Предмет"
+	},
+	"entity_type_enemy": {
+		"en": "Enemy",
+		"ru": "Враг"
+	},
+	"entity_dialog_add_title": {
+		"en": "Add Entity",
+		"ru": "Новая сущность"
+	},
+	"entity_dialog_edit_title": {
+		"en": "Edit Entity",
+		"ru": "Редактировать сущность"
+	},
+	"entity_type_lbl": {
+		"en": "Type:",
+		"ru": "Тип:"
+	},
+	"entity_name_lbl": {
+		"en": "Display Name:",
+		"ru": "Имя / название:"
+	},
+	"entity_name_ph": {
+		"en": "e.g. Josephine K",
+		"ru": "напр. Джозефина К"
+	},
+	"entity_slug_lbl": {
+		"en": "Unique Slug:",
+		"ru": "Уникальный слаг:"
+	},
+	"entity_slug_ph": {
+		"en": "lowercase_alphanumeric_slug",
+		"ru": "slug_latinitsei_i_podcherkivaniem"
+	},
+	"entity_aliases_lbl": {
+		"en": "Aliases (comma-separated):",
+		"ru": "Псевдонимы (через запятую):"
+	},
+	"entity_aliases_ph": {
+		"en": "e.g. Jo, Detective K",
+		"ru": "напр. Джо, Детектив К"
+	},
+	"entity_summary_lbl": {
+		"en": "Short Summary:",
+		"ru": "Краткое описание:"
+	},
+	"entity_summary_ph": {
+		"en": "Role, traits, or gameplay purpose...",
+		"ru": "Роль, черты или геймплейная функция..."
+	},
+	"entity_err_name_empty": {
+		"en": "Display name is required.",
+		"ru": "Укажите отображаемое имя."
+	},
+	"entity_err_slug_invalid": {
+		"en": "Slug must use lowercase letters, numbers, and underscores only.",
+		"ru": "Слаг может содержать только строчные латинские буквы, цифры и _."
+	},
+	"entity_err_slug_dup": {
+		"en": "This slug is already used by another entity.",
+		"ru": "Этот слаг уже используется другой сущностью."
+	},
+	"entity_delete_title": {
+		"en": "Delete Entity",
+		"ru": "Удалить сущность"
+	},
+	"entity_delete_confirm": {
+		"en": "Delete entity '%s'?",
+		"ru": "Удалить сущность «%s»?"
+	},
+	"entity_delete_referenced_fmt": {
+		"en": "Entity '%s' is referenced by %d beat(s):\n%s\n\nDelete anyway?",
+		"ru": "Сущность «%s» используется в битах (%d):\n%s\n\nВсё равно удалить?"
+	},
+	"entity_delete_cleanup_chk": {
+		"en": "Remove references from affected beats",
+		"ru": "Удалить ссылки из затронутых битов"
+	},
+	"entity_tags_lbl": {
+		"en": "Tagged Entities:",
+		"ru": "Теги сущностей:"
+	},
+	"entity_picker_ph": {
+		"en": "Search entity by name, slug, or type...",
+		"ru": "Поиск сущности по имени, слагу или типу..."
+	},
+	"entity_browse_btn": {
+		"en": "Browse Entities",
+		"ru": "Список сущностей"
+	},
+	"entity_missing_chip_fmt": {
+		"en": "Missing (%s)",
+		"ru": "Удалено (%s)"
+	},
+	"script_validate_ok": {
+		"en": "Validation passed: 0 issues.",
+		"ru": "Проверка пройдена: 0 проблем."
+	},
+	"script_validate_issues_fmt": {
+		"en": "Validation found %d issue(s).",
+		"ru": "Найдено проблем: %d."
+	},
 	"propp_archetypes_hdr": {
 		"en": "Propp 7 Character Archetypes (Shared Game Bible)",
 		"ru": "7 архетипов персонажей Проппа (Библия игры)"
@@ -216,5 +563,679 @@ const STRINGS_V2: Dictionary = {
 	"propp_formula_empty_hint": {
 		"en": "No Propp formula attached to this chapter yet (send one from Propp Lab).",
 		"ru": "К этой главе ещё не привязана формула Проппа (отправьте из Лаборатории Проппа)."
+	},
+	"seq_err_empty": {
+		"en": "SEQ code cannot be empty.",
+		"ru": "Код SEQ не может быть пустым."
+	},
+	"seq_err_format": {
+		"en": "Invalid SEQ code. Use digits with optional A-Z suffix (e.g. 0100, 0100A).",
+		"ru": "Неверный код SEQ. Используйте цифры и опц. букву A-Z (напр. 0100, 0100A)."
+	},
+	"seq_err_duplicate": {
+		"en": "Duplicate SEQ code in this chapter.",
+		"ru": "Дублирующийся код SEQ в этой главе."
+	},
+	"seq_drift_notice": {
+		"en": "Notice: SEQ codes are out of order. Use Renumber SEQ to restore order.",
+		"ru": "Внимание: коды SEQ не по порядку. Нажмите «Перенумеровать SEQ»."
+	},
+	"script_renumber_chapter_btn": {
+		"en": "This Chapter",
+		"ru": "Текущая глава"
+	},
+	"script_renumber_all_btn": {
+		"en": "All Chapters",
+		"ru": "Все главы"
+	},
+	"script_renumbered_chapter": {
+		"en": "Renumbered chapter SEQ codes.",
+		"ru": "Коды SEQ главы перенумерованы."
+	},
+	"script_renumbered_all": {
+		"en": "Renumbered SEQ codes for all chapters.",
+		"ru": "Коды SEQ перенумерованы для всех глав."
+	},
+	"craft_lens_lbl": {
+		"en": "Craft Lens:",
+		"ru": "Линза ремесла:"
+	},
+	"craft_lens_tooltip": {
+		"en": "Inject 3-5 concise Russian Formalist or Shklovsky screenwriting directives "
+		+ "into AI prompts.",
+		"ru": "Добавить 3–5 кратких принципов русского формализма или Шкловского в системный промпт."
+	},
+	"rich_beat_examples_check": {
+		"en": "Rich Beat Examples",
+		"ru": "Примеры битов в промпте"
+	},
+	"rich_beat_examples_tooltip": {
+		"en": "Append each beat's canonical atom, up to 2 localized examples, and 1 concise "
+		+ "game reference from kgb_beats.json.",
+		"ru": "Добавлять к каждому биту канонический атом, до 2 примеров и 1 референс из "
+		+ "kgb_beats.json."
+	},
+	"apply_lens_to_studio_btn": {
+		"en": "Apply Lens to Studio",
+		"ru": "Применить линзу в студии"
+	},
+	"shklovsky_all_rules": {
+		"en": "All Shklovsky Rules (Manual)",
+		"ru": "Все правила Шкловского (учебник)"
+	},
+	"card_synopsis_lbl": {
+		"en": "Card Synopsis:",
+		"ru": "Синопсис карточки:"
+	},
+	"synopsis_ph": {
+		"en": "Short beat synopsis (click to edit inline)...",
+		"ru": "Краткий синопсис бита (клик для правки)..."
+	},
+	"inline_edit_tip": {
+		"en": "Click to edit title or synopsis inline (Enter to save, Esc to cancel)",
+		"ru": "Кликните для быстрой правки названия или синопсиса (Enter — сохранить, Esc — отмена)"
+	},
+	"color_tag_lbl": {"en": "Color Tag:", "ru": "Цветовая метка:"},
+	"color_tag_tip": {"en": "Assign color tag", "ru": "Назначить цвет"},
+	"color_filter_all": {"en": "All Colors", "ru": "Все цвета"},
+	"color_tag_none": {"en": "No Color", "ru": "Без цвета"},
+	"color_tag_red": {"en": "Red", "ru": "Красный"},
+	"color_tag_amber": {"en": "Amber", "ru": "Янтарный"},
+	"color_tag_green": {"en": "Green", "ru": "Зелёный"},
+	"color_tag_blue": {"en": "Blue", "ru": "Синий"},
+	"color_tag_purple": {"en": "Purple", "ru": "Фиолетовый"},
+	"color_tag_teal": {"en": "Teal", "ru": "Бирюзовый"},
+	"matrix_search_ph": {
+		"en": "Filter beats by title, synopsis, tag...",
+		"ru": "Фильтр по названию, синопсису, тегу..."
+	},
+	"bulk_send_bank_btn": {
+		"en": "Send to Bank",
+		"ru": "В банк"
+	},
+	"bulk_send_bank_tip": {
+		"en": "Move selected beat cards to the Beat Bank",
+		"ru": "Перенести выбранные биты в банк"
+	},
+	"bulk_color_btn": {
+		"en": "Tag Color",
+		"ru": "Цвет"
+	},
+	"bulk_color_tip": {
+		"en": "Apply color tag to all selected beat cards",
+		"ru": "Назначить цвет всем выбранным карточкам"
+	},
+	"collapse_act_tip": {
+		"en": "Click to collapse or expand this Act column",
+		"ru": "Нажмите, чтобы свернуть или развернуть столбец акта"
+	},
+	"shrink_guard_title": {
+		"en": "Beats Outside New Grid Bounds",
+		"ru": "Биты вне новых границ таблицы"
+	},
+	"shrink_guard_msg_fmt": {
+		"en": "%d filled beat(s) would fall outside the new grid bounds. "
+		+ "Move them to the Beat Bank and resize?",
+		"ru": "Заполненные биты (%d шт.) выйдут за пределы новой таблицы. "
+		+ "Перенести их в банк битов и изменить размер?"
+	},
+	"shrink_guard_confirm_btn": {
+		"en": "Move to Beat Bank",
+		"ru": "Перенести в банк"
+	},
+	"cancel_btn": {"en": "Cancel", "ru": "Отмена"},
+	"claude_max_tokens_lbl": {
+		"en": "Max Output Tokens:",
+		"ru": "Макс. токенов вывода:"
+	},
+	"val_treatment_hdr": {
+		"en": "Structural Diagnostics",
+		"ru": "Структурная диагностика"
+	},
+	"val_fountain_hdr": {
+		"en": "Fountain Lint",
+		"ru": "Проверка Fountain"
+	},
+	"val_status_idle": {
+		"en": "Not validated yet",
+		"ru": "Ещё не проверено"
+	},
+	"val_status_clean": {
+		"en": "Clean",
+		"ru": "Без замечаний"
+	},
+	"val_status_issues_fmt": {
+		"en": "%d issue(s)",
+		"ru": "Замечаний: %d"
+	},
+	"val_sev_error": {
+		"en": "ERROR",
+		"ru": "ОШИБКА"
+	},
+	"val_sev_warning": {
+		"en": "WARN",
+		"ru": "ПРЕДУПР."
+	},
+	"val_sev_info": {
+		"en": "INFO",
+		"ru": "ИНФО"
+	},
+	"val_strip_fences_btn": {
+		"en": "Strip Fences",
+		"ru": "Убрать ```"
+	},
+	"val_stripped_fences_msg": {
+		"en": "Stripped markdown code fences.",
+		"ru": "Markdown-ограждения удалены."
+	},
+	"val_treatment_summary_fmt": {
+		"en": "Beats: %d/%d  |  BUT: %d  |  THEREFORE: %d  |  Clichés: %d",
+		"ru": "Биты: %d/%d  |  НО: %d  |  ПОЭТОМУ: %d  |  Клише: %d"
+	},
+	"val_fountain_summary_fmt": {
+		"en": "Heading: %s  |  Fences: %s  |  Clichés: %d",
+		"ru": "Заголовок: %s  |  Ограждения ```: %s  |  Клише: %d"
+	},
+	"val_yes": {
+		"en": "Yes",
+		"ru": "Да"
+	},
+	"val_no": {
+		"en": "No",
+		"ru": "Нет"
+	},
+	"val_ok": {
+		"en": "OK",
+		"ru": "ОК"
+	},
+	"val_missing": {
+		"en": "Missing",
+		"ru": "Нет"
+	},
+	"val_issue_empty_treatment": {
+		"en": "Treatment output is empty.",
+		"ru": "Текст тритмента пуст."
+	},
+	"val_issue_missing_beats_fmt": {
+		"en": "Missing planned beat references: %s",
+		"ru": "Не упомянуты запланированные биты: %s"
+	},
+	"val_issue_low_causality_fmt": {
+		"en": "Weak IF -> BUT -> THEREFORE causality (BUT: %d, THEREFORE: %d).",
+		"ru": "Слабая причинность IF -> НО -> ПОЭТОМУ (НО: %d, ПОЭТОМУ: %d)."
+	},
+	"val_issue_and_then_fmt": {
+		"en": "Found %d weak 'and then' connector(s). Replace with BUT / THEREFORE.",
+		"ru": "Найдено слабых связок «а потом / и затем»: %d. Замените на НО / ПОЭТОМУ."
+	},
+	"val_issue_cliches_fmt": {
+		"en": "Anti-slop clichés detected (%d): %s",
+		"ru": "Обнаружены клише (%d): %s"
+	},
+	"val_issue_framework_fmt": {
+		"en": "Missing macro-framework (%s) terms: %s",
+		"ru": "Не хватает терминов макроструктуры (%s): %s"
+	},
+	"val_issue_empty_fountain": {
+		"en": "Scene draft is empty.",
+		"ru": "Черновик сцены пуст."
+	},
+	"val_issue_code_fences_fmt": {
+		"en": "Markdown code fences detected (%d). Click 'Strip Fences' to clean.",
+		"ru": "Найдены markdown-ограждения ``` (%d). Нажмите «Убрать ```»."
+	},
+	"val_issue_missing_heading": {
+		"en": "Missing INT. / EXT. scene heading.",
+		"ru": "Отсутствует заголовок сцены INT. / EXT."
+	},
+	"val_issue_unclosed_paren_fmt": {
+		"en": "Unclosed parenthetical on line(s): %s",
+		"ru": "Незакрытая ремарка в строке(ах): %s"
+	},
+	"val_all_checks_passed": {
+		"en": "All structural checks passed.",
+		"ru": "Все структурные проверки пройдены."
+	},
+	"pacing_bar_title": {
+		"en": "Project Pacing",
+		"ru": "Темп проекта"
+	},
+	"pacing_total_beats_fmt": {
+		"en": "Beats: %d",
+		"ru": "Битов: %d"
+	},
+	"pacing_unique_beats_fmt": {
+		"en": "Unique: %d / 55",
+		"ru": "Уникальных: %d / 55"
+	},
+	"pacing_act_item_fmt": {
+		"en": "A%d: %d",
+		"ru": "А%d: %d"
+	},
+	"pacing_scripted_fmt": {
+		"en": "Scripted: %d/%d (%d%%)",
+		"ru": "Сценарий: %d/%d (%d%%)"
+	},
+	"pacing_empty_hint": {
+		"en": "Place beats in the matrix to see beat frequency bars.",
+		"ru": "Добавьте биты в матрицу, чтобы увидеть распределение."
+	},
+	"script_editor_ph": {
+		"en": "Write Fountain screenplay here... (Tab / Shift+Tab cycles format, {mod}+S saves)",
+		"ru": "Пишите сценарий Fountain... (Tab / Shift+Tab меняет формат, {mod}+S сохраняет)"
+	},
+	"script_saved_editor_hint": {
+		"en": "Saved. {mod}+Z undoes local text edits here; leave editor for project undo.",
+		"ru": "Сохранено. {mod}+Z отменяет текст в поле; вне поля — отмена истории проекта."
+	},
+	"script_saved_clean": {
+		"en": "All changes saved.",
+		"ru": "Все изменения сохранены."
+	},
+	"script_font_size_fmt": {
+		"en": "Editor font size: %dpx",
+		"ru": "Размер шрифта редактора: %dpx"
+	},
+	"settings_saved_msg": {
+		"en": "Settings saved.",
+		"ru": "Настройки сохранены."
+	},
+	"shortcuts_btn": {
+		"en": "?",
+		"ru": "?"
+	},
+	"shortcuts_btn_tip": {
+		"en": "Keyboard Shortcuts (F1 / {mod}+/)",
+		"ru": "Горячие клавиши (F1 / {mod}+/)"
+	},
+	"shortcuts_dialog_title": {
+		"en": "Keyboard Shortcuts",
+		"ru": "Горячие клавиши"
+	},
+	"shortcuts_grp_global": {
+		"en": "Global Workspace",
+		"ru": "Общие команды"
+	},
+	"shortcuts_grp_screenplay": {
+		"en": "Screenplay Editor",
+		"ru": "Редактор сценария"
+	},
+	"shortcuts_grp_beat_studio": {
+		"en": "Beat Studio",
+		"ru": "Студия битов"
+	},
+	"shortcuts_grp_ref_board": {
+		"en": "Reference Board & Timeline",
+		"ru": "Доска референсов и таймлайн"
+	},
+	"sc_save": {
+		"en": "Save pending changes in active tab",
+		"ru": "Сохранить изменения на активной вкладке"
+	},
+	"sc_find": {
+		"en": "Focus search bar in active tab",
+		"ru": "Перейти в строку поиска вкладки"
+	},
+	"sc_undo": {
+		"en": "Undo project change (outside text fields)",
+		"ru": "Отменить изменение проекта (вне текстовых полей)"
+	},
+	"sc_redo": {
+		"en": "Redo project change (outside text fields)",
+		"ru": "Повторить изменение проекта (вне текстовых полей)"
+	},
+	"sc_new_item": {
+		"en": "Create new item in active tab",
+		"ru": "Создать новый элемент на вкладке"
+	},
+	"sc_export": {
+		"en": "Export from active tab",
+		"ru": "Экспорт с активной вкладки"
+	},
+	"sc_switch_tabs": {
+		"en": "Jump directly to workspace tab 1-9",
+		"ru": "Переключиться на вкладку 1-9"
+	},
+	"sc_cycle_tabs": {
+		"en": "Switch to next / previous workspace tab",
+		"ru": "Следующая / предыдущая вкладка"
+	},
+	"sc_cancel_clear": {
+		"en": "Clear & exit search, clear selection, or stop AI",
+		"ru": "Очистить поиск, снять выделение или остановить ИИ"
+	},
+	"sc_help": {
+		"en": "Open keyboard shortcuts reference",
+		"ru": "Открыть справочник горячих клавиш"
+	},
+	"sc_fountain_cycle": {
+		"en": "Cycle Fountain line format forward / backward",
+		"ru": "Переключить формат строки Fountain вперёд / назад"
+	},
+	"sc_fmt_scene": {
+		"en": "Format line as Scene Heading (INT./EXT.)",
+		"ru": "Формат строки: Заголовок сцены (INT./EXT.)"
+	},
+	"sc_fmt_action": {
+		"en": "Format line as Action",
+		"ru": "Формат строки: Действие"
+	},
+	"sc_fmt_character": {
+		"en": "Format line as Character cue",
+		"ru": "Формат строки: Персонаж"
+	},
+	"sc_fmt_paren": {
+		"en": "Format line as Parenthetical",
+		"ru": "Формат строки: Ремарка"
+	},
+	"sc_fmt_dialogue": {
+		"en": "Format line as Dialogue",
+		"ru": "Формат строки: Диалог"
+	},
+	"sc_fmt_transition": {
+		"en": "Format line as Transition",
+		"ru": "Формат строки: Переход"
+	},
+	"sc_fmt_note": {
+		"en": "Insert inline [[Note]] marker",
+		"ru": "Вставить заметку [[Note]]"
+	},
+	"sc_beat_nav": {
+		"en": "Navigate to previous / next beat",
+		"ru": "Перейти к предыдущему / следующему биту"
+	},
+	"sc_toggle_preview": {
+		"en": "Show / hide live Fountain preview pane",
+		"ru": "Показать / скрыть панель предпросмотра"
+	},
+	"sc_editor_zoom": {
+		"en": "Increase / decrease / reset editor font size",
+		"ru": "Увеличить / уменьшить / сбросить шрифт редактора"
+	},
+	"sc_range_select": {
+		"en": "Select range of beat cells",
+		"ru": "Выделить диапазон ячеек битов"
+	},
+	"sc_toggle_select": {
+		"en": "Toggle individual beat cell selection",
+		"ru": "Переключить выделение ячейки бита"
+	},
+	"sc_duplicate_cell": {
+		"en": "Duplicate selected or focused beat cell",
+		"ru": "Дублировать выделенную ячейку бита"
+	},
+	"sc_delete_cell": {
+		"en": "Clear or delete selected beat cell",
+		"ru": "Очистить или удалить выделенную ячейку"
+	},
+	"sc_clear_sel_stop_ai": {
+		"en": "Stop active AI stream or clear cell selection",
+		"ru": "Остановить генерацию ИИ или снять выделение"
+	},
+	"sc_canvas_zoom": {
+		"en": "Zoom in / zoom out / reset zoom to 100%",
+		"ru": "Увеличить / уменьшить / сбросить масштаб до 100%"
+	},
+	"sc_duplicate_card": {
+		"en": "Duplicate focused reference image card",
+		"ru": "Дублировать выбранную карточку референса"
+	},
+	"sc_delete_card": {
+		"en": "Delete focused reference image card",
+		"ru": "Удалить выбранную карточку референса"
+	},
+	"sc_pan_canvas": {
+		"en": "Pan reference canvas",
+		"ru": "Перемещать холст референсов"
+	},
+	"import_project_btn": {"en": "Import Project...", "ru": "Импорт проекта..."},
+	"export_project_json_btn": {
+		"en": "Export JSON",
+		"ru": "Экспорт JSON"
+	},
+	"import_project_title": {
+		"en": "Import Project JSON",
+		"ru": "Импорт проекта JSON"
+	},
+	"export_project_json_title": {
+		"en": "Export Project JSON",
+		"ru": "Экспорт проекта JSON"
+	},
+	"export_gdd_title": {
+		"en": "Export 1-Page GDD",
+		"ru": "Экспорт 1-стр. GDD"
+	},
+	"status_exported_json": {
+		"en": "Exported project JSON: %s",
+		"ru": "Проект экспортирован в JSON: %s"
+	},
+	"status_imported_project": {
+		"en": "Imported project: %s",
+		"ru": "Импортирован проект: %s"
+	},
+	"status_import_project_err": {
+		"en": "Failed to import project JSON (invalid or unreadable file).",
+		"ru": "Не удалось импортировать проект JSON (неверный или нечитаемый файл)."
+	},
+	"status_export_failed": {
+		"en": "Export failed (.%s)",
+		"ru": "Ошибка экспорта (.%s)"
+	},
+	"script_export_dialog_title": {
+		"en": "Export Screenplay",
+		"ru": "Экспорт сценария"
+	},
+	"script_export_engine": {
+		"en": "Export Engine",
+		"ru": "Экспорт в движок"
+	},
+	"export_engine_btn": {
+		"en": "Export Engine Data",
+		"ru": "Экспорт для движка"
+	},
+	"status_exported_engine": {
+		"en": "Exported engine data: %s",
+		"ru": "Экспортированы данные движка: %s"
+	},
+	"import_dialog_title": {
+		"en": "Import Project (.kgb.zip, .fountain, .md)",
+		"ru": "Импорт проекта (.kgb.zip, .fountain, .md)"
+	},
+	"import_preview_title": {"en": "Import Preview", "ru": "Предпросмотр импорта"},
+	"import_confirm_btn": {"en": "Import & Open", "ru": "Импортировать и открыть"},
+	"import_preview_summary_fmt": {
+		"en": "Title: %s\nFormat: %s\nChapters: %d | Beats: %d | Media: %d",
+		"ru": "Название: %s\nФормат: %s\nГлав: %d | Битов: %d | Медиа: %d"
+	},
+	"export_bundle_btn": {"en": "Export Bundle", "ru": "Экспорт архива"},
+	"export_json_btn": {"en": "Export JSON", "ru": "Экспорт JSON"},
+	"export_csv_btn": {"en": "Export CSV", "ru": "Экспорт CSV"},
+	"status_exported_bundle": {
+		"en": "Exported bundle: %s",
+		"ru": "Архив экспортирован: %s"
+	},
+	"status_exported_file": {
+		"en": "Exported: %s",
+		"ru": "Экспортировано: %s"
+	},
+	"status_import_ok": {
+		"en": "Imported project: %s",
+		"ru": "Проект импортирован: %s"
+	},
+	"status_import_failed": {
+		"en": "Import failed: %s",
+		"ru": "Ошибка импорта: %s"
+	},
+	"deck_kgb": {"en": "KGB 55 Beats", "ru": "КГБ 55 битов"},
+	"deck_custom": {"en": "Custom Cards (70 Scenes)", "ru": "Свои карточки (70 сцен)"},
+	"deck_campbell": {"en": "Campbell (12 Stages)", "ru": "Кэмпбелл (12 этапов)"},
+	"deck_propp": {"en": "Propp (31 Functions)", "ru": "Пропп (31 функция)"},
+	"deck_tooltip": {
+		"en": "Choose card deck source for Beat Bank & scene preset.",
+		"ru": "Выберите источник карточек для банка и шаблона сцен."
+	},
+	"scene_target_tip": {
+		"en": "Target scenes (1-200). Distributes slots evenly without erasing filled beats.",
+		"ru": "Целевое число сцен (1-200). Делит ячейки по актам без удаления заполненных."
+	},
+	"scene_badge_fmt": {"en": "%d / %d scenes", "ru": "%d / %d сцен"},
+	"custom_card_btn": {"en": "+ Custom Card", "ru": "+ Своя карточка"},
+	"custom_card_dlg_title": {"en": "New Custom Index Card", "ru": "Новая своя карточка"},
+	"custom_card_title_lbl": {"en": "Card Title:", "ru": "Заголовок карточки:"},
+	"custom_card_title_ph": {
+		"en": "e.g. Diner confession, corridor ambush...",
+		"ru": "напр. Признание в кафе, засада..."
+	},
+	"custom_card_err_empty": {
+		"en": "Enter a title or synopsis for the card.",
+		"ru": "Введите заголовок или синопсис карточки."
+	},
+	"deck_hint_kgb": {
+		"en": "Tip: Use + Custom Card anytime to mix freeform cards with KGB 55 beats.",
+		"ru": "Совет: нажмите «+ Своя карточка», чтобы добавлять свободные карточки к битам КГБ."
+	},
+	"deck_hint_custom": {
+		"en": "70-scene index cards (Lynch / Frank Daniel). Add custom cards anytime — no KGB IDs.",
+		"ru": "Колода 70 карточек (Линч / Фрэнк Дэниел). Свободные карточки без обязательных ID КГБ."
+	},
+	"deck_hint_campbell": {
+		"en": "Hero's Journey 12 stages. Use + Custom Card anytime alongside Campbell stages.",
+		"ru": "12 этапов Пути Героя. Добавляйте «+ Своя карточка» рядом с этапами Кэмпбелла."
+	},
+	"deck_hint_propp": {
+		"en": "Propp 31 functions. Use + Custom Card anytime alongside Propp functions.",
+		"ru": "31 функция Проппа. Добавляйте «+ Своя карточка» рядом с функциями Проппа."
+	},
+	"custom_scene_fmt": {"en": "Scene %d", "ru": "Сцена %d"},
+	"roll_deck_btn": {"en": "Generate Deck", "ru": "Сгенерировать"},
+	"status_deck_preset_fmt": {
+		"en": "Applied %d-scene layout (%d filled preserved).",
+		"ru": "Применена сетка на %d сцен (сохранено заполненных: %d)."
+	},
+	"status_custom_card_added": {
+		"en": "Added custom index card to Beat Bank.",
+		"ru": "Своя карточка добавлена в банк битов."
+	},
+	"bible_characters_hdr": {"en": "Characters", "ru": "Персонажи"},
+	"bible_items_hdr": {"en": "Items & Relics", "ru": "Предметы и артефакты"},
+	"bible_enemies_hdr": {"en": "Enemies & Factions", "ru": "Враги и фракции"},
+	"bible_locations_hdr": {"en": "Locations", "ru": "Локации"},
+	"bible_add_character_btn": {"en": "+ Add Character", "ru": "+ Персонаж"},
+	"bible_add_item_btn": {"en": "+ Add Item", "ru": "+ Предмет"},
+	"bible_add_enemy_btn": {"en": "+ Add Enemy/Faction", "ru": "+ Враг / фракция"},
+	"bible_add_location_btn": {"en": "+ Add Location", "ru": "+ Локация"},
+	"bible_protagonist_badge": {"en": "★ PROTAGONIST", "ru": "★ ПРОТАГОНИСТ"},
+	"bible_protagonist_chk": {
+		"en": "★ Protagonist (pin to top & highlight in prompts/GDD)",
+		"ru": "★ Протагонист (закрепить сверху и выделить в промптах/GDD)"
+	},
+	"bible_protagonist_tip": {
+		"en": "Toggle Protagonist status (pins character to the top)",
+		"ru": "Переключить статус протагониста (закрепляет персонажа сверху)"
+	},
+	"bible_role_lbl": {"en": "Role / Archetype:", "ru": "Роль / архетип:"},
+	"bible_role_ph": {
+		"en": "e.g. Detective, Mentor, Rival, Boss...",
+		"ru": "напр. Детектив, Наставник, Соперник, Босс..."
+	},
+	"bible_desc_lbl": {"en": "Description / Traits:", "ru": "Описание / черты:"},
+	"bible_desc_ph": {
+		"en": "Personality, motives, gameplay function, or traits...",
+		"ru": "Характер, мотивы, игровая функция или черты..."
+	},
+	"bible_section_empty_fmt": {
+		"en": "No %s yet. Click the button above to add a card.",
+		"ru": "Записей пока нет (%s). Нажмите кнопку выше, чтобы добавить карточку."
+	},
+	"bible_mechanics_lbl": {"en": "Gameplay Mechanics", "ru": "Геймплейные механики"},
+	"bible_mechanics_ph": {
+		"en": "Core verbs, traversal, combat tools, rules, resource loops...",
+		"ru": "Ключевые механики, перемещение, оружие, правила, циклы ресурсов..."
+	},
+	"ref_ctx_add_images": {"en": "Add Image(s)...", "ru": "Добавить изображения..."},
+	"ref_ctx_paste": {
+		"en": "Paste from Clipboard (Ctrl+V)",
+		"ru": "Вставить из буфера (Ctrl+V)"
+	},
+	"ref_ctx_group": {"en": "Group Selected (C)", "ru": "Сгруппировать (C)"},
+	"ref_ctx_duplicate": {"en": "Duplicate (Ctrl+D)", "ru": "Дублировать (Ctrl+D)"},
+	"ref_ctx_delete": {"en": "Delete Selected (Del)", "ru": "Удалить выбранное (Del)"},
+	"ref_ctx_fit_all": {"en": "Fit All", "ru": "Вписать всё"},
+	"ref_group_default_title": {"en": "Group", "ru": "Группа"},
+	"ref_group_title_ph": {"en": "Group title...", "ru": "Название группы..."},
+	"ref_group_delete_tip": {
+		"en": "Delete group box only (keep cards)",
+		"ru": "Удалить только рамку (карточки останутся)"
+	},
+	"ref_group_color_tip": {"en": "Group color", "ru": "Цвет группы"},
+	"subtab_propp_palette": {
+		"en": "Symbol Palette & 31 Functions",
+		"ru": "Палитра символов и 31 функция"
+	},
+	"subtab_propp_tales": {
+		"en": "Worked Examples & Full Tales",
+		"ru": "Примеры и полные сказки"
+	},
+	"subtab_propp_guide": {
+		"en": "Guide & 7 Archetypes",
+		"ru": "Гид и 7 архетипов"
+	},
+	"propp_phase_legend_hdr": {
+		"en": "8 Propp Phases (click to filter):",
+		"ru": "8 фаз Проппа (клик для фильтра):"
+	},
+	"propp_add_to_formula_btn": {
+		"en": "+ ADD to Formula",
+		"ru": "+ Добавить в формулу"
+	},
+	"propp_add_base_btn_fmt": {
+		"en": "+ ADD Base %s",
+		"ru": "+ Добавить базовый %s"
+	},
+	"propp_inspector_hdr": {
+		"en": "Subtype Inspector (Preview Before ADD)",
+		"ru": "Инспектор подтипов (предпросмотр)"
+	},
+	"propp_inspector_prompt": {
+		"en": "Click any colored symbol or function card to inspect its subtypes. "
+		+ "Nothing is added until you click + ADD to Formula.",
+		"ru": "Нажмите любой символ или карточку функции, чтобы изучить подтипы. "
+		+ "В формулу ничего не добавляется до нажатия «+ Добавить в формулу»."
+	},
+	"propp_inspector_role_lbl": {
+		"en": "Narrative Role:",
+		"ru": "Роль в сюжете:"
+	},
+	"propp_inspector_beats_lbl": {
+		"en": "Mapped KGB Beats:",
+		"ru": "Связанные биты КГБ:"
+	},
+	"propp_inspector_preview_tag": {
+		"en": "PREVIEW ONLY — press + ADD to Formula to append",
+		"ru": "ТОЛЬКО ПРОСМОТР — нажмите «+ Добавить в формулу»"
+	},
+	"propp_utility_phase": {
+		"en": "Utility",
+		"ru": "Служебные"
+	},
+	"propp_view_segmented_btn": {
+		"en": "Segmented Analysis",
+		"ru": "Посегментный разбор"
+	},
+	"propp_view_full_tale_btn": {
+		"en": "Full Tale Text",
+		"ru": "Полный текст сказки"
+	},
+	"propp_full_tale_missing": {
+		"en": "Full public-domain tale text is not available for this modern example.",
+		"ru": "Полный текст сказки (общественное достояние) недоступен для этого примера."
+	},
+	"propp_full_tale_source_fmt": {
+		"en": "Source (Public Domain): %s",
+		"ru": "Источник (общественное достояние): %s"
+	},
+	"propp_decoded_label": {
+		"en": "Decoded Formula Breakdown:",
+		"ru": "Расшифровка формулы:"
 	}
 }
