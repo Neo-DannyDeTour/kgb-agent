@@ -10,9 +10,19 @@ const SEQ_SUFFIXES: String = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
 
 
-## Returns true if a matrix cell dict contains a title, any beat IDs, or non-empty notes.
+## Maximum characters injected from Stage 3 chapter treatment into screenplay beat prompts.
+const MAX_STORY_EXCERPT_CHARS: int = 1800
+
+## Maximum characters injected from each adjacent beat's script/notes into screenplay prompts.
+const MAX_NEIGHBOR_EXCERPT_CHARS: int = 600
+
+
+
+## Returns true if a matrix cell dict contains a title, beat IDs, synopsis, or notes.
 static func is_cell_filled(cell: Dictionary) -> bool:
 	if not str(cell.get("custom_title", "")).strip_edges().is_empty():
+		return true
+	if not str(cell.get("synopsis", "")).strip_edges().is_empty():
 		return true
 	if not str(cell.get("notes", "")).strip_edges().is_empty():
 		return true
@@ -32,6 +42,47 @@ static func extract_beat_ids(cell: Dictionary) -> Array[int]:
 	return ids
 
 
+## Extracts optional trimmed custom tag strings from a matrix cell dict.
+static func extract_cell_tags(cell: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	var seen: Dictionary = {}
+	var tags_var: Variant = cell.get("tags")
+	if tags_var is Array:
+		var tags_arr: Array = tags_var
+		for t_var: Variant in tags_arr:
+			var clean: String = str(t_var).strip_edges()
+			if not clean.is_empty() and not seen.has(clean):
+				seen[clean] = true
+				out.append(clean)
+	return out
+
+
+## Extracts optional explicit next-beat links from a matrix cell dict.
+static func extract_cell_links(cell: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var links_var: Variant = cell.get("links")
+	if not (links_var is Array):
+		return out
+	var links_arr: Array = links_var
+	for item_var: Variant in links_arr:
+		if item_var is Dictionary:
+			var item: Dictionary = item_var
+			var target: String = str(
+				item.get("target", item.get("target_beat_uid", item.get("to", "")))
+			).strip_edges()
+			if not target.is_empty():
+				out.append({
+					"target": target,
+					"label": str(item.get("label", item.get("text", ""))).strip_edges(),
+					"condition": str(item.get("condition", "")).strip_edges()
+				})
+		elif item_var != null:
+			var target_str: String = str(item_var).strip_edges()
+			if not target_str.is_empty():
+				out.append({"target": target_str, "label": "", "condition": ""})
+	return out
+
+
 ## Parses a matrix coordinate key (`a<act>_r<row>_c<col>`) into `Vector3i(act, row, col)`.
 static func parse_coord(coord: String) -> Vector3i:
 	var parts: PackedStringArray = coord.split("_")
@@ -49,14 +100,18 @@ static func parse_coord(coord: String) -> Vector3i:
 
 ## Returns filled cell coord keys in `chapter` sorted by reading order (`act -> row -> col`).
 static func get_sorted_filled_coords(chapter: Dictionary) -> Array[String]:
-	var coords: Array[String] = []
+	var keyed: Array[Array] = []
 	var cells: Dictionary = _get_chapter_cells(chapter)
 	for key_var: Variant in cells.keys():
 		var coord: String = str(key_var)
 		var cell_var: Variant = cells.get(key_var)
 		if cell_var is Dictionary and is_cell_filled(cell_var):
-			coords.append(coord)
-	coords.sort_custom(_compare_coords)
+			keyed.append([parse_coord(coord), coord])
+	keyed.sort_custom(_compare_parsed_coords)
+	var coords: Array[String] = []
+	coords.resize(keyed.size())
+	for i: int in range(keyed.size()):
+		coords[i] = str(keyed[i][1])
 	return coords
 
 
@@ -138,16 +193,141 @@ static func allocate_seq_code_for_coord(chapter: Dictionary, target_coord: Strin
 	return _allocate_suffixed_code(prev_num, used_codes)
 
 
-## Reassigns all filled cells in `chapter` to clean `chapter_num * 100 + idx * 10` codes.
+## Reassigns unlocked filled cells in `chapter` sequentially while preserving locked `seq_code`s.
 static func renumber_chapter_seqs(chapter: Dictionary) -> void:
 	var ch_num: int = maxi(1, int(chapter.get("chapter_num", 1)))
 	var cells: Dictionary = _get_chapter_cells(chapter)
 	var sorted_coords: Array[String] = get_sorted_filled_coords(chapter)
-	for idx: int in range(sorted_coords.size()):
-		var cell_var: Variant = cells.get(sorted_coords[idx])
-		if cell_var is Dictionary:
-			var cell: Dictionary = cell_var
-			cell["seq_code"] = format_seq_code(ch_num * 100 + idx * 10)
+	var used_codes: Dictionary = {}
+	for coord: String in sorted_coords:
+		var c_var: Variant = cells.get(coord)
+		if c_var is Dictionary:
+			var c_dict: Dictionary = c_var
+			if bool(c_dict.get("locked", false)):
+				var locked_code: String = str(c_dict.get("seq_code", "")).strip_edges()
+				if not locked_code.is_empty():
+					used_codes[locked_code] = true
+	var next_num: int = ch_num * 100
+	for coord: String in sorted_coords:
+		var cell_var: Variant = cells.get(coord)
+		if not (cell_var is Dictionary):
+			continue
+		var cell: Dictionary = cell_var
+		if bool(cell.get("locked", false)):
+			continue
+		var candidate_num: int = next_num
+		var candidate: String = format_seq_code(candidate_num)
+		while used_codes.has(candidate):
+			candidate_num += 10
+			candidate = format_seq_code(candidate_num)
+		cell["seq_code"] = candidate
+		used_codes[candidate] = true
+		next_num = candidate_num + 10
+
+
+## Reconciles `chapter` SEQ codes in reading order after cell moves, inserts, or chapter reorders.
+static func reconcile_chapter_seqs(chapter: Dictionary) -> void:
+	renumber_chapter_seqs(chapter)
+
+
+## Reassigns clean sequential SEQ codes across every chapter in `project`.
+static func renumber_project_seqs(project: Dictionary) -> void:
+	var chapters_var: Variant = project.get("chapters")
+	if not (chapters_var is Array):
+		return
+	var chapters: Array = chapters_var
+	for ch_var: Variant in chapters:
+		if ch_var is Dictionary:
+			renumber_chapter_seqs(ch_var)
+
+
+## Validates a manual SEQ code for digits + optional single A-Z suffix and chapter uniqueness.
+static func validate_seq_code(
+	raw_code: String,
+	chapter: Dictionary,
+	exclude_coord: String = ""
+) -> Dictionary:
+	var trimmed: String = raw_code.strip_edges()
+	if trimmed.is_empty():
+		return {"valid": false, "normalized": "", "error_key": "seq_err_empty"}
+	var parsed: Dictionary = _split_seq_code(trimmed)
+	if not bool(parsed.get("ok", false)):
+		return {"valid": false, "normalized": "", "error_key": "seq_err_format"}
+	var base_num: int = int(parsed.get("num", -1))
+	var suffix: String = str(parsed.get("suffix", ""))
+	var cells: Dictionary = _get_chapter_cells(chapter)
+	for coord: String in get_sorted_filled_coords(chapter):
+		if not exclude_coord.is_empty() and coord == exclude_coord:
+			continue
+		var c_var: Variant = cells.get(coord)
+		if not (c_var is Dictionary):
+			continue
+		var c_dict: Dictionary = c_var
+		var existing: String = str(c_dict.get("seq_code", "")).strip_edges()
+		if existing.is_empty():
+			continue
+		var ex_parsed: Dictionary = _split_seq_code(existing)
+		var same_canonical: bool = (
+			bool(ex_parsed.get("ok", false))
+			and int(ex_parsed.get("num", -1)) == base_num
+			and str(ex_parsed.get("suffix", "")) == suffix
+		)
+		if existing == trimmed or same_canonical:
+			return {"valid": false, "normalized": "", "error_key": "seq_err_duplicate"}
+	return {"valid": true, "normalized": trimmed, "error_key": ""}
+
+
+## Returns true if filled cells in `chapter` have invalid, duplicate, or out-of-order SEQ codes.
+static func detect_seq_drift(chapter: Dictionary) -> bool:
+	var cells: Dictionary = _get_chapter_cells(chapter)
+	var sorted_coords: Array[String] = get_sorted_filled_coords(chapter)
+	var seen: Dictionary = {}
+	var has_prev: bool = false
+	var prev_num: int = -1
+	var prev_suffix: String = ""
+	for coord: String in sorted_coords:
+		var c_var: Variant = cells.get(coord)
+		if not (c_var is Dictionary):
+			continue
+		var c_dict: Dictionary = c_var
+		var code: String = str(c_dict.get("seq_code", "")).strip_edges()
+		var parsed: Dictionary = _split_seq_code(code)
+		if not bool(parsed.get("ok", false)):
+			return true
+		var num: int = int(parsed.get("num", -1))
+		var suffix: String = str(parsed.get("suffix", ""))
+		var canon: String = "%d:%s" % [num, suffix]
+		if seen.has(canon):
+			return true
+		seen[canon] = true
+		if has_prev and (num < prev_num or (num == prev_num and suffix <= prev_suffix)):
+			return true
+		has_prev = true
+		prev_num = num
+		prev_suffix = suffix
+	return false
+
+
+## Splits a strict SEQ code into `{ok, num, suffix}` requiring digits + optional single A-Z letter.
+static func _split_seq_code(code: String) -> Dictionary:
+	if code.is_empty():
+		return {"ok": false, "num": -1, "suffix": ""}
+	var digit_end: int = 0
+	while digit_end < code.length():
+		var ch: String = code.substr(digit_end, 1)
+		if ch >= "0" and ch <= "9":
+			digit_end += 1
+		else:
+			break
+	if digit_end == 0:
+		return {"ok": false, "num": -1, "suffix": ""}
+	var suffix: String = code.substr(digit_end)
+	if not suffix.is_empty() and (suffix.length() != 1 or not SEQ_SUFFIXES.contains(suffix)):
+		return {"ok": false, "num": -1, "suffix": ""}
+	var base_num: int = parse_seq_num(code.substr(0, digit_end))
+	if base_num < 0:
+		return {"ok": false, "num": -1, "suffix": ""}
+	return {"ok": true, "num": base_num, "suffix": suffix}
 
 
 ## Formats a beat heading line combining optional `SEQ.` code with custom or KGB beat title.
@@ -214,7 +394,14 @@ static func collect_project_beats(
 				"seq_code": str(cell.get("seq_code", "")),
 				"custom_title": str(cell.get("custom_title", "")),
 				"beat_ids": extract_beat_ids(cell),
+				"synopsis": (
+					str(cell.get("synopsis", ""))
+					if cell.has("synopsis") else str(cell.get("notes", ""))
+				),
+				"tags": extract_cell_tags(cell),
+				"links": extract_cell_links(cell),
 				"notes": str(cell.get("notes", "")),
+				"color_tag": str(cell.get("color_tag", "")),
 				"locked": bool(cell.get("locked", false)),
 				"entity_tags": resolved.get("entity_tags", EntityRegistryCls.make_empty_entity_tags()),
 				"entity_slugs": resolved.get("entity_slugs", []),
@@ -284,11 +471,13 @@ static func parse_fountain_to_bbcode(fountain_text: String) -> String:
 static func export_project_fountain(
 	project: Dictionary,
 	chapter_filter_id: String = "",
-	lang: String = "en"
+	lang: String = "en",
+	beat_override: Dictionary = {}
 ) -> String:
 	var lines: Array[String] = _build_fountain_title_page(project)
 	var beat_scripts: Dictionary = _get_beat_scripts(project)
 	var beats: Array[Dictionary] = collect_project_beats(project, chapter_filter_id)
+	var ov_key: String = str(beat_override.get("key", ""))
 	var last_ch_id: String = ""
 	for beat: Dictionary in beats:
 		var ch_id: String = str(beat.get("chapter_id", ""))
@@ -297,18 +486,32 @@ static func export_project_fountain(
 			lines.append("# %s" % str(beat.get("chapter_title", "Chapter")))
 			lines.append("")
 			last_ch_id = ch_id
-		var bids: Array[int] = _to_int_array(beat.get("beat_ids"))
-		var heading: String = format_beat_heading(
-			str(beat.get("seq_code", "")), str(beat.get("custom_title", "")), bids, lang
+
+		var skey: String = "%s::%s" % [ch_id, str(beat.get("beat_uid", ""))]
+		var use_ov: bool = not ov_key.is_empty() and skey == ov_key
+		var seq_code: String = (
+			str(beat_override.get("seq_code", "")).strip_edges()
+			if use_ov and beat_override.has("seq_code")
+			else str(beat.get("seq_code", ""))
 		)
+		var custom_title: String = (
+			str(beat_override.get("custom_title", "")).strip_edges()
+			if use_ov and beat_override.has("custom_title")
+			else str(beat.get("custom_title", ""))
+		)
+		var bids: Array[int] = _to_int_array(beat.get("beat_ids"))
+		var heading: String = format_beat_heading(seq_code, custom_title, bids, lang)
 		lines.append(heading)
 		var tag_line: String = str(beat.get("entity_tag_line", "")).strip_edges()
 		if not tag_line.is_empty():
 			lines.append(tag_line)
-		var skey: String = "%s::%s" % [ch_id, str(beat.get("beat_uid", ""))]
-		var script_body: String = _get_beat_script_text(beat_scripts, skey)
-		var notes: String = str(beat.get("notes", "")).strip_edges()
-		var unified_body: String = script_body if not script_body.is_empty() else notes
+		var unified_body: String = ""
+		if use_ov and beat_override.has("body"):
+			unified_body = str(beat_override.get("body", "")).strip_edges()
+		else:
+			var script_body: String = _get_beat_script_text(beat_scripts, skey)
+			var notes: String = str(beat.get("notes", "")).strip_edges()
+			unified_body = script_body if not script_body.is_empty() else notes
 		if not unified_body.is_empty():
 			lines.append("")
 			lines.append(unified_body)
@@ -352,16 +555,20 @@ static func export_project_markdown(
 			lines.append(tag_line)
 		var skey: String = "%s::%s" % [ch_id, str(beat.get("beat_uid", ""))]
 		var script_body: String = _get_beat_script_text(beat_scripts, skey)
-		var notes: String = str(beat.get("notes", "")).strip_edges()
-		var unified_body: String = script_body if not script_body.is_empty() else notes
+		var synopsis: String = str(beat.get("synopsis", beat.get("notes", ""))).strip_edges()
+		var unified_body: String = script_body if not script_body.is_empty() else synopsis
 		if not unified_body.is_empty():
 			lines.append("")
 			lines.append("```fountain")
 			lines.append(unified_body)
 			lines.append("```")
-		if not notes.is_empty() and notes != unified_body and not unified_body.contains(notes):
+		if (
+			not synopsis.is_empty()
+			and synopsis != unified_body
+			and not unified_body.contains(synopsis)
+		):
 			lines.append("")
-			lines.append("> %s" % notes.replace("\n", "\n> "))
+			lines.append("> %s" % synopsis.replace("\n", "\n> "))
 	return "\n".join(lines).strip_edges() + "\n"
 
 
@@ -419,6 +626,237 @@ static func export_project_printable_html(
 	return "\n".join(parts)
 
 
+## Parses Fountain screenplay body text into structured dialogue, action, and heading blocks.
+static func parse_fountain_blocks(fountain_text: String) -> Array[Dictionary]:
+	var lines: PackedStringArray = fountain_text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+	var blocks: Array[Dictionary] = []
+	var prev_blank: bool = true
+	var in_dialogue: bool = false
+	var current_char: String = ""
+	var current_paren: String = ""
+	for raw_line: String in lines:
+		var trimmed: String = raw_line.strip_edges()
+		if trimmed.is_empty():
+			in_dialogue = false
+			current_char = ""
+			current_paren = ""
+			prev_blank = true
+			continue
+		if trimmed.to_upper().begins_with("SEQ."):
+			in_dialogue = false
+			current_char = ""
+			current_paren = ""
+			blocks.append(_make_block("seq_heading", "", "", "", trimmed))
+		elif _is_scene_heading(trimmed):
+			in_dialogue = false
+			current_char = ""
+			current_paren = ""
+			blocks.append(_make_block("scene_heading", "", "", "", trimmed))
+		elif _is_transition(trimmed):
+			in_dialogue = false
+			current_char = ""
+			current_paren = ""
+			blocks.append(_make_block("transition", "", "", "", trimmed))
+		elif trimmed.begins_with("=") or (trimmed.begins_with("[[") and trimmed.ends_with("]]")):
+			blocks.append(_make_block("note", "", "", "", trimmed))
+		elif _is_character_cue(trimmed, prev_blank):
+			in_dialogue = true
+			current_char = trimmed.trim_prefix("@").trim_suffix("^").strip_edges()
+			current_paren = ""
+		elif in_dialogue and trimmed.begins_with("(") and trimmed.ends_with(")"):
+			current_paren = trimmed if current_paren.is_empty() else current_paren + " " + trimmed
+		elif in_dialogue:
+			blocks.append(_make_block("dialogue", current_char, current_paren, trimmed, trimmed))
+			current_paren = ""
+		else:
+			blocks.append(_make_block("action", "", "", "", trimmed))
+		prev_blank = false
+	return blocks
+
+
+## Builds a structured dictionary containing bible, chapters, beats, and parsed dialogue blocks.
+static func export_project_json_dict(
+	project: Dictionary,
+	chapter_filter_id: String = "",
+	lang: String = "en"
+) -> Dictionary:
+	var bible_var: Variant = project.get("bible")
+	var bible: Dictionary = (
+		(bible_var as Dictionary).duplicate(true) if bible_var is Dictionary else {}
+	)
+	var tp: Dictionary = _get_title_page(project).duplicate(true)
+	var beat_scripts: Dictionary = _get_beat_scripts(project)
+	var beats_raw: Array[Dictionary] = collect_project_beats(project, chapter_filter_id)
+	var chapters_out: Array[Dictionary] = _collect_export_chapters(project, chapter_filter_id)
+	var beats_out: Array[Dictionary] = []
+	for beat: Dictionary in beats_raw:
+		var ch_id: String = str(beat.get("chapter_id", ""))
+		var beat_uid: String = str(beat.get("beat_uid", ""))
+		var bids: Array[int] = _to_int_array(beat.get("beat_ids"))
+		var heading: String = format_beat_heading(
+			str(beat.get("seq_code", "")), str(beat.get("custom_title", "")), bids, lang
+		)
+		var skey: String = "%s::%s" % [ch_id, beat_uid]
+		var script_body: String = _get_beat_script_text(beat_scripts, skey)
+		var notes: String = str(beat.get("notes", "")).strip_edges()
+		var unified_body: String = script_body if not script_body.is_empty() else notes
+		var blocks: Array[Dictionary] = parse_fountain_blocks(unified_body)
+		var dialogue: Array[Dictionary] = []
+		for blk: Dictionary in blocks:
+			if str(blk.get("type", "")) == "dialogue":
+				dialogue.append({
+					"character": str(blk.get("character", "")),
+					"parenthetical": str(blk.get("parenthetical", "")),
+					"line": str(blk.get("line", ""))
+				})
+		beats_out.append({
+			"chapter_id": ch_id,
+			"chapter_num": int(beat.get("chapter_num", 1)),
+			"chapter_title": str(beat.get("chapter_title", "")),
+			"act": int(beat.get("act", 0)) + 1,
+			"row": int(beat.get("row", 0)) + 1,
+			"col": int(beat.get("col", 0)) + 1,
+			"coord": str(beat.get("coord", "")),
+			"beat_uid": beat_uid,
+			"seq_code": str(beat.get("seq_code", "")),
+			"custom_title": str(beat.get("custom_title", "")),
+			"heading": heading,
+			"beat_ids": bids,
+			"notes": notes,
+			"script": unified_body,
+			"blocks": blocks,
+			"dialogue": dialogue
+		})
+	return {
+		"export_format": "kgb_screenplay_json",
+		"export_version": 1,
+		"schema_version": int(project.get("schema_version", 2)),
+		"project_id": str(project.get("id", "")),
+		"title": str(project.get("title", "Untitled")),
+		"premise": str(project.get("premise", "")),
+		"title_page": tp,
+		"bible": bible,
+		"chapters": chapters_out,
+		"beats": beats_out
+	}
+
+
+## Exports structured narrative and dialogue data as formatted JSON text.
+static func export_project_json(
+	project: Dictionary,
+	chapter_filter_id: String = "",
+	lang: String = "en"
+) -> String:
+	var payload: Dictionary = export_project_json_dict(project, chapter_filter_id, lang)
+	return JSON.stringify(payload, "\t") + "\n"
+
+
+## Exports ordered beats and parsed Fountain dialogue/action blocks as RFC 4180 CSV text.
+static func export_project_csv(
+	project: Dictionary,
+	chapter_filter_id: String = "",
+	lang: String = "en"
+) -> String:
+	var rows: Array[String] = [
+		"seq_code,beat_uid,chapter,chapter_num,act,beat_ids,block_type,character,parenthetical,text"
+	]
+	var beat_scripts: Dictionary = _get_beat_scripts(project)
+	var beats: Array[Dictionary] = collect_project_beats(project, chapter_filter_id)
+	for beat: Dictionary in beats:
+		var ch_id: String = str(beat.get("chapter_id", ""))
+		var beat_uid: String = str(beat.get("beat_uid", ""))
+		var seq_code: String = str(beat.get("seq_code", ""))
+		var ch_title: String = str(beat.get("chapter_title", ""))
+		var ch_num: String = str(int(beat.get("chapter_num", 1)))
+		var act_num: String = str(int(beat.get("act", 0)) + 1)
+		var bids: Array[int] = _to_int_array(beat.get("beat_ids"))
+		var bid_strs: PackedStringArray = PackedStringArray()
+		for bid: int in bids:
+			bid_strs.append(str(bid))
+		var bid_cell: String = ";".join(bid_strs)
+		var skey: String = "%s::%s" % [ch_id, beat_uid]
+		var script_body: String = _get_beat_script_text(beat_scripts, skey)
+		var notes: String = str(beat.get("notes", "")).strip_edges()
+		var unified_body: String = script_body if not script_body.is_empty() else notes
+		var blocks: Array[Dictionary] = parse_fountain_blocks(unified_body)
+		if blocks.is_empty():
+			var heading: String = format_beat_heading(
+				seq_code, str(beat.get("custom_title", "")), bids, lang
+			)
+			rows.append(_format_csv_row([
+				seq_code, beat_uid, ch_title, ch_num, act_num, bid_cell, "beat", "", "", heading
+			]))
+			continue
+		for blk: Dictionary in blocks:
+			rows.append(_format_csv_row([
+				seq_code, beat_uid, ch_title, ch_num, act_num, bid_cell,
+				str(blk.get("type", "action")), str(blk.get("character", "")),
+				str(blk.get("parenthetical", "")), str(blk.get("text", ""))
+			]))
+	return "\r\n".join(rows) + "\r\n"
+
+
+## Creates a single parsed Fountain block dictionary.
+static func _make_block(
+	block_type: String,
+	character: String,
+	parenthetical: String,
+	line: String,
+	text: String
+) -> Dictionary:
+	return {
+		"type": block_type,
+		"character": character,
+		"parenthetical": parenthetical,
+		"line": line,
+		"text": text
+	}
+
+
+## Collects normalized chapter metadata summaries for structured JSON export.
+static func _collect_export_chapters(
+	project: Dictionary,
+	chapter_filter_id: String
+) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var chapters_var: Variant = project.get("chapters")
+	if not (chapters_var is Array):
+		return out
+	var chapters: Array = chapters_var
+	for ch_var: Variant in chapters:
+		if not (ch_var is Dictionary):
+			continue
+		var ch: Dictionary = ch_var
+		var ch_id: String = str(ch.get("id", ""))
+		if not chapter_filter_id.is_empty() and ch_id != chapter_filter_id:
+			continue
+		out.append({
+			"id": ch_id,
+			"chapter_num": maxi(1, int(ch.get("chapter_num", 1))),
+			"title": str(ch.get("title", "Chapter")),
+			"mission": str(ch.get("mission", "")),
+			"framework_id": str(ch.get("framework_id", "none")),
+			"subtype": str(ch.get("subtype", "")),
+			"beat_count": get_sorted_filled_coords(ch).size()
+		})
+	return out
+
+
+## Formats an array of CSV fields into one RFC 4180 escaped row.
+static func _format_csv_row(fields: Array[String]) -> String:
+	var escaped: PackedStringArray = PackedStringArray()
+	for f: String in fields:
+		escaped.append(_csv_escape(f))
+	return ",".join(escaped)
+
+
+## Escapes a single CSV field according to RFC 4180.
+static func _csv_escape(value: String) -> String:
+	if value.contains(",") or value.contains("\"") or value.contains("\n") or value.contains("\r"):
+		return "\"%s\"" % value.replace("\"", "\"\"")
+	return value
+
+
 ## Returns the cells dictionary from a chapter dict (or empty dict).
 static func _get_chapter_cells(chapter: Dictionary) -> Dictionary:
 	var mat_var: Variant = chapter.get("matrix")
@@ -430,10 +868,10 @@ static func _get_chapter_cells(chapter: Dictionary) -> Dictionary:
 	return {}
 
 
-## Sorts two coordinate keys by `act`, then `row`, then `col`.
-static func _compare_coords(a: String, b: String) -> bool:
-	var pa: Vector3i = parse_coord(a)
-	var pb: Vector3i = parse_coord(b)
+## Sorts two `[Vector3i, String]` coordinate pairs by `act`, then `row`, then `col`.
+static func _compare_parsed_coords(a: Array, b: Array) -> bool:
+	var pa: Vector3i = a[0]
+	var pb: Vector3i = b[0]
 	if pa.x != pb.x:
 		return pa.x < pb.x
 	if pa.y != pb.y:
@@ -507,8 +945,13 @@ static func _lookup_beat_title(beat_id: int, lang: String) -> String:
 	return "Beat #%d" % beat_id
 
 
+## Returns true if `trimmed` is a `SEQ.` sequence header line.
+static func is_seq_heading(trimmed: String) -> bool:
+	return trimmed.to_upper().begins_with("SEQ.")
+
+
 ## Returns true if `trimmed` looks like a Fountain scene heading.
-static func _is_scene_heading(trimmed: String) -> bool:
+static func is_scene_heading(trimmed: String) -> bool:
 	var up: String = trimmed.to_upper()
 	if up.begins_with("INT.") or up.begins_with("EXT.") or up.begins_with("INT./EXT."):
 		return true
@@ -518,26 +961,22 @@ static func _is_scene_heading(trimmed: String) -> bool:
 
 
 ## Returns true if `trimmed` looks like a Fountain transition line.
-static func _is_transition(trimmed: String) -> bool:
+static func is_transition(trimmed: String) -> bool:
 	if trimmed.begins_with(">") and not trimmed.ends_with("<"):
 		return true
 	return trimmed.ends_with("TO:") and trimmed == trimmed.to_upper()
 
 
 ## Returns true if `trimmed` is a `SEQ.`, scene heading, or transition line.
-static func _is_seq_or_heading_or_transition(trimmed: String) -> bool:
-	return (
-		trimmed.to_upper().begins_with("SEQ.")
-		or _is_scene_heading(trimmed)
-		or _is_transition(trimmed)
-	)
+static func is_seq_or_heading_or_transition(trimmed: String) -> bool:
+	return is_seq_heading(trimmed) or is_scene_heading(trimmed) or is_transition(trimmed)
 
 
 ## Returns true if `trimmed` is a Fountain character cue line.
-static func _is_character_cue(trimmed: String, prev_blank: bool) -> bool:
+static func is_character_cue(trimmed: String, prev_blank: bool) -> bool:
 	if not prev_blank or trimmed.length() > 48:
 		return false
-	if _is_seq_or_heading_or_transition(trimmed):
+	if is_seq_or_heading_or_transition(trimmed):
 		return false
 	if trimmed.begins_with("=") or trimmed.begins_with("[[") or trimmed.begins_with("#"):
 		return false
@@ -552,6 +991,68 @@ static func _is_character_cue(trimmed: String, prev_blank: bool) -> bool:
 		if ch != ch.to_lower():
 			has_letter = true
 	return has_letter
+
+
+## Returns true if `trimmed` is a Fountain parenthetical line `(like this)`.
+static func is_parenthetical(trimmed: String) -> bool:
+	return trimmed.begins_with("(") and trimmed.ends_with(")") and trimmed.length() >= 2
+
+
+## Returns true if `trimmed` is a Fountain synopsis line (`= summary`, excluding page breaks).
+static func is_synopsis(trimmed: String) -> bool:
+	return trimmed.begins_with("=") and not trimmed.begins_with("===")
+
+
+## Returns true if `trimmed` is a centered Fountain line (`>text<`).
+static func is_centered(trimmed: String) -> bool:
+	return trimmed.begins_with(">") and trimmed.ends_with("<") and trimmed.length() > 2
+
+
+## Extracts a normalized uppercase scene prefix (`INT. `, `EXT. `, `INT./EXT. `, `I/E. `) or `""`.
+static func extract_scene_prefix(raw_line: String) -> String:
+	var up: String = raw_line.strip_edges().to_upper()
+	if up.begins_with("INT./EXT.") or up.begins_with("INT/EXT ") or up == "INT/EXT":
+		return "INT./EXT. "
+	if up.begins_with("I/E.") or up.begins_with("I/E ") or up == "I/E":
+		return "I/E. "
+	if up.begins_with("EXT.") or up.begins_with("EXT "):
+		return "EXT. "
+	if up.begins_with("INT.") or up.begins_with("INT "):
+		return "INT. "
+	return ""
+
+
+## Converts `text` to sentence case without stripping underscores or title-casing every word.
+static func to_sentence_case(text: String) -> String:
+	if text.is_empty():
+		return ""
+	var lower: String = text.to_lower()
+	for i: int in range(lower.length()):
+		var ch: String = lower.substr(i, 1)
+		var up_ch: String = ch.to_upper()
+		if ch != up_ch:
+			return lower.substr(0, i) + up_ch + lower.substr(i + 1)
+	return lower
+
+
+## Returns true if `trimmed` looks like a Fountain scene heading.
+static func _is_scene_heading(trimmed: String) -> bool:
+	return is_scene_heading(trimmed)
+
+
+## Returns true if `trimmed` looks like a Fountain transition line.
+static func _is_transition(trimmed: String) -> bool:
+	return is_transition(trimmed)
+
+
+## Returns true if `trimmed` is a `SEQ.`, scene heading, or transition line.
+static func _is_seq_or_heading_or_transition(trimmed: String) -> bool:
+	return is_seq_or_heading_or_transition(trimmed)
+
+
+## Returns true if `trimmed` is a Fountain character cue line.
+static func _is_character_cue(trimmed: String, prev_blank: bool) -> bool:
+	return is_character_cue(trimmed, prev_blank)
 
 
 ## Escapes `[` to `[lb]` and wraps inline `[[notes]]` in muted italic green BBCode.
@@ -589,7 +1090,7 @@ static func _style_fountain_line(
 	elif trimmed.begins_with("# ") and trimmed.contains(":"):
 		out = "[color=#38BDF8]%s[/color]" % safe_trim
 	elif trimmed.begins_with("=") and not trimmed.begins_with("==="):
-		out = "[i][color=#6B7280]%s[/color][/i]" % safe_trim
+		out = "[i][color=#858E9D]%s[/color][/i]" % safe_trim
 	elif _is_scene_heading(trimmed):
 		out = "[b][color=#60A5FA]%s[/color][/b]" % safe_trim
 	elif trimmed.begins_with(">") and trimmed.ends_with("<") and trimmed.length() > 2:
@@ -880,3 +1381,103 @@ static func _normalize_speaker_cue(cue_line: String) -> String:
 	if paren_idx > 0:
 		s = s.substr(0, paren_idx).strip_edges()
 	return s.to_upper()
+
+
+## Truncates `text` to `max_chars` cleanly with an ellipsis suffix when exceeding budget.
+static func truncate_excerpt(text: String, max_chars: int) -> String:
+	var clean: String = text.strip_edges()
+	if max_chars <= 0 or clean.length() <= max_chars:
+		return clean
+	var keep: int = maxi(1, max_chars - 3)
+	return clean.substr(0, keep).strip_edges() + "..."
+
+
+## Builds bounded chapter structure and neighboring-beat context for screenplay AI drafting.
+static func build_chapter_draft_context(
+	project: Dictionary,
+	beat: Dictionary,
+	draft_mode: String = "replace"
+) -> Dictionary:
+	var ctx: Dictionary = {
+		"framework_id": "",
+		"subtype": "",
+		"mission": "",
+		"backtracking_mods": [] as Array[String],
+		"story_text": "",
+		"prev_beat": {},
+		"next_beat": {},
+		"draft_mode": "append" if draft_mode == "append" else "replace"
+	}
+	var ch_id: String = str(beat.get("chapter_id", "")).strip_edges()
+	if project.is_empty() or ch_id.is_empty():
+		return ctx
+	var ch: Dictionary = _find_chapter_by_id(project, ch_id)
+	if ch.is_empty():
+		return ctx
+	ctx["framework_id"] = str(ch.get("framework_id", "")).strip_edges()
+	ctx["subtype"] = str(ch.get("subtype", "")).strip_edges()
+	ctx["mission"] = str(ch.get("mission", "")).strip_edges()
+	var mods: Array[String] = []
+	var mods_var: Variant = ch.get("backtracking_mods")
+	if mods_var is Array:
+		var mods_arr: Array = mods_var
+		for m_var: Variant in mods_arr:
+			var m_str: String = str(m_var).strip_edges()
+			if not m_str.is_empty():
+				mods.append(m_str)
+	ctx["backtracking_mods"] = mods
+	ctx["story_text"] = truncate_excerpt(str(ch.get("story_text", "")), MAX_STORY_EXCERPT_CHARS)
+	var ch_beats: Array[Dictionary] = collect_project_beats(project, ch_id)
+	var target_idx: int = _find_beat_index_in_list(ch_beats, beat)
+	var beat_scripts: Dictionary = _get_beat_scripts(project)
+	if target_idx > 0:
+		ctx["prev_beat"] = _build_neighbor_beat_summary(ch_beats[target_idx - 1], beat_scripts)
+	if target_idx >= 0 and target_idx + 1 < ch_beats.size():
+		ctx["next_beat"] = _build_neighbor_beat_summary(ch_beats[target_idx + 1], beat_scripts)
+	return ctx
+
+
+## Finds a chapter dictionary in `project["chapters"]` matching `chapter_id`.
+static func _find_chapter_by_id(project: Dictionary, chapter_id: String) -> Dictionary:
+	var chapters_var: Variant = project.get("chapters")
+	if chapters_var is Array:
+		var chapters: Array = chapters_var
+		for ch_var: Variant in chapters:
+			if ch_var is Dictionary:
+				var ch: Dictionary = ch_var
+				if str(ch.get("id", "")) == chapter_id:
+					return ch
+	return {}
+
+
+## Finds index of `target_beat` inside `beats` matching `beat_uid` or matrix `coord`.
+static func _find_beat_index_in_list(beats: Array[Dictionary], target_beat: Dictionary) -> int:
+	var want_uid: String = str(target_beat.get("beat_uid", "")).strip_edges()
+	var want_coord: String = str(target_beat.get("coord", "")).strip_edges()
+	for idx: int in range(beats.size()):
+		var b: Dictionary = beats[idx]
+		if not want_uid.is_empty() and str(b.get("beat_uid", "")).strip_edges() == want_uid:
+			return idx
+		if not want_coord.is_empty() and str(b.get("coord", "")).strip_edges() == want_coord:
+			return idx
+	return -1
+
+
+## Builds a compact neighboring beat dictionary with bounded script/notes excerpt.
+static func _build_neighbor_beat_summary(
+	beat: Dictionary,
+	beat_scripts: Dictionary
+) -> Dictionary:
+	var ch_id: String = str(beat.get("chapter_id", ""))
+	var b_uid: String = str(beat.get("beat_uid", ""))
+	var skey: String = "%s::%s" % [ch_id, b_uid]
+	var excerpt_src: String = _get_beat_script_text(beat_scripts, skey)
+	if excerpt_src.is_empty():
+		excerpt_src = str(beat.get("notes", "")).strip_edges()
+	return {
+		"seq_code": str(beat.get("seq_code", "")).strip_edges(),
+		"custom_title": str(beat.get("custom_title", "")).strip_edges(),
+		"beat_ids": _to_int_array(beat.get("beat_ids")),
+		"act": int(beat.get("act", -1)),
+		"excerpt": truncate_excerpt(excerpt_src, MAX_NEIGHBOR_EXCERPT_CHARS)
+	}
