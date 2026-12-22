@@ -525,8 +525,6 @@ func get_gpu_info() -> Dictionary:
 	if not _gpu_info_cache.is_empty():
 		return _gpu_info_cache
 	_gpu_info_cache = HardwareProbeCls.get_gpu_info(get_system_total_ram_gib())
-	_gpu_info_cache = _probe_gpu_info(OS.get_name(), RenderingServer.get_video_adapter_name())
->>>>>>> db3314b (perf: run hardware probing asynchronously on AI Settings tab visibility)
 	return _gpu_info_cache
 
 
@@ -732,13 +730,9 @@ func _handle_chat_stream_closed(empty_msg: String) -> void:
 
 
 ## Reads NDJSON lines from `POST /api/pull` and emits pull progress updates.
-func _read_pull_chunks() -> void:
-	var chunk: PackedByteArray = _pull_client.read_response_body_chunk()
-	if chunk.size() == 0:
-		return
+func _process_pull_chunk(chunk: PackedByteArray) -> bool:
 	_ingest_pull_chunk(chunk, _pull_client.get_response_code())
-
->>>>>>> 80effb7 (Buffer UTF-8 AI streams, handle Ollama HTTP/empty errors, and make JSON saves atomic)
+	return _is_pulling
 
 ## Buffers an incoming `/api/pull` chunk, routing HTTP >= 400 bytes to error collection.
 func _ingest_pull_chunk(chunk: PackedByteArray, response_code: int) -> void:

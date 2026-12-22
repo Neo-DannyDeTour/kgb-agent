@@ -182,10 +182,7 @@ static func compute_responsive_min_size(usable_size: Vector2i) -> Vector2i:
 	return Vector2i(mini(BASE_MIN_WINDOW_SIZE.x, max_w), mini(BASE_MIN_WINDOW_SIZE.y, max_h))
 
 
-## Switches the active workspace tab and updates navigation button states.
-=======
 ## Switches the active workspace tab, mounting it lazily on first visit, and updates nav buttons.
->>>>>>> 6ede74e (Defer hidden tabs, static JSON parsing, and one-time V2 migration)
 func select_tab(tab_index: int) -> void:
 	var count: int = _tab_container.get_tab_count()
 	if count == 0:

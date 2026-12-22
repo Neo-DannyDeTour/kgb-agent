@@ -1108,7 +1108,6 @@ func _load_json_dict(path: String) -> Dictionary:
 ## Serializes a dictionary to formatted JSON on disk atomically via a temporary file.
 func _write_json_file(path: String, data: Dictionary) -> Error:
 	return AtomicJsonWriterCls.write_json(path, data, "\t")
->>>>>>> 80effb7 (Buffer UTF-8 AI streams, handle Ollama HTTP/empty errors, and make JSON saves atomic)
 func _list_json_basenames(dir_path: String) -> Array[String]:
 	var names: Array[String] = []
 	var dir: DirAccess = DirAccess.open(dir_path)
