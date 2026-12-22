@@ -442,7 +442,7 @@ static func build_matrix_grid(
 				placed += 1
 				act_filled += 1
 				if BeatMatrixCellCls.extract_beat_ids(c_dict).has(31):
-					has_bt = true
+					bt_count += 1
 			if is_filtering:
 				cell_w.visible = filled and BeatCardColorsCls.cell_matches_filter(
 					c_dict, search_q, color_f

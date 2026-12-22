@@ -389,6 +389,7 @@ const STRINGS_V2: Dictionary = {
 	"editor_font_size_lbl": {
 		"en": "Script Editor Font Size:",
 		"ru": "Шрифт редактора сценария:"
+	},
 	"entity_registry_hdr": {
 		"en": "Entity Registry",
 		"ru": "Реестр сущностей"
@@ -532,6 +533,7 @@ const STRINGS_V2: Dictionary = {
 	"script_validate_issues_fmt": {
 		"en": "Validation found %d issue(s).",
 		"ru": "Найдено проблем: %d."
+	},
 	"propp_archetypes_hdr": {
 		"en": "Propp 7 Character Archetypes (Shared Game Bible)",
 		"ru": "7 архетипов персонажей Проппа (Библия игры)"
@@ -554,6 +556,7 @@ const STRINGS_V2: Dictionary = {
 	"propp_formula_empty_hint": {
 		"en": "No Propp formula attached to this chapter yet (send one from Propp Lab).",
 		"ru": "К этой главе ещё не привязана формула Проппа (отправьте из Лаборатории Проппа)."
+	},
 	"seq_err_empty": {
 		"en": "SEQ code cannot be empty.",
 		"ru": "Код SEQ не может быть пустым."
@@ -585,6 +588,7 @@ const STRINGS_V2: Dictionary = {
 	"script_renumbered_all": {
 		"en": "Renumbered SEQ codes for all chapters.",
 		"ru": "Коды SEQ перенумерованы для всех глав."
+	},
 	"craft_lens_lbl": {
 		"en": "Craft Lens:",
 		"ru": "Линза ремесла:"
@@ -611,7 +615,7 @@ const STRINGS_V2: Dictionary = {
 	"shklovsky_all_rules": {
 		"en": "All Shklovsky Rules (Manual)",
 		"ru": "Все правила Шкловского (учебник)"
-	}
+	},
 	"card_synopsis_lbl": {
 		"en": "Card Synopsis:",
 		"ru": "Синопсис карточки:"

@@ -2,7 +2,6 @@ extends RefCounted
 ## Smoke checks for PR #48 Formalist craft lenses, anti-slop, and beat examples.
 
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
-const CraftLensHelperCls = preload("res://scripts/ai/craft_lens_helper.gd")
 
 
 static func _test_formalist_lenses_and_antislop(
@@ -10,6 +9,7 @@ static func _test_formalist_lenses_and_antislop(
 	ai_backend: Node,
 	check_fn: Callable
 ) -> void:
+	var craftLensHelperCls: GDScript = ResourceLoader.load("res://scripts/ai/craft_lens_helper.gd") as GDScript
 	var beats_rows: Array[Dictionary] = [
 		{"act": 0, "seq_code": "0100", "beat_ids": [1, 3], "notes": "Safe intro + friction"}
 	]
@@ -60,16 +60,16 @@ static func _test_formalist_lenses_and_antislop(
 		"Default/disabled craft lens and rich beat examples stay omitted"
 	)
 
-	var saved_fe: Dictionary = data_store.formalism_extract
-	var saved_cl: Dictionary = data_store.craft_lessons
-	data_store.formalism_extract = {}
-	data_store.craft_lessons = {}
+	var saved_fe: Dictionary = data_store.get(&"formalism_extract") as Dictionary
+	var saved_cl: Dictionary = data_store.get(&"craft_lessons") as Dictionary
+	data_store.set(&"formalism_extract", {})
+	data_store.set(&"craft_lessons", {})
 	var degraded: Dictionary = ai_backend.call(
 		&"assemble_full_prompt", beats_rows, lore, "none", "", empty_mods, "ru",
 		"gogol_overcoat", false
 	)
-	data_store.formalism_extract = saved_fe
-	data_store.craft_lessons = saved_cl
+	data_store.set(&"formalism_extract", saved_fe)
+	data_store.set(&"craft_lessons", saved_cl)
 	check_fn.call(
 		str(degraded.get("system", "")).contains("ПРАВИЛА АНТИ-СЛОПА")
 		and not str(degraded.get("system", "")).contains("CRAFT LENS"),

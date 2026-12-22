@@ -508,10 +508,10 @@ func _on_generation_error(_error_message: String) -> void:
 
 ## Switches to Beat Studio tab when Propp Lab sends a formula, forwarding if newly mounted.
 func _on_route_to_studio_formula(
-	_beats: Array[int],
-	_framework_id: String,
-	_formula_note: String,
-	_propp_payload: Dictionary = {}
+	beats: Array[int],
+	framework_id: String,
+	formula_note: String,
+	propp_payload: Dictionary = {}
 ) -> void:
 	var was_mounted: bool = is_tab_mounted(TAB_BEAT_STUDIO)
 	select_tab(TAB_BEAT_STUDIO)
@@ -549,3 +549,10 @@ func _on_route_to_library(beat_id: int) -> void:
 		var lib: BeatsLibraryTab = _tab_container.get_tab_control(TAB_55_BEATS) as BeatsLibraryTab
 		if lib != null:
 			lib._on_open_beat_in_library(beat_id)
+
+
+## Switches to Beat Studio tab when Frameworks tab sends a Formalist/Shklovsky craft lens.
+func _on_route_to_studio_craft_lens(_lens_id: String) -> void:
+	select_tab(TAB_BEAT_STUDIO)
+
+

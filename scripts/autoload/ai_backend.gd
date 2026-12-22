@@ -302,7 +302,7 @@ class PromptBuilder:
 					+ "do NOT invent extra characters."
 				)
 			sys_parts.append(strict_msg)
-		sys_parts.append(ANTI_SLOP_RULES)
+		sys_parts.append(get_anti_slop_rules(lang))
 
 		var lines: Array[String] = []
 		_append_lore_section(lines, "CHAPTER", chapter_title)
@@ -862,6 +862,7 @@ func build_screenplay_beat_prompt(
 	bible: Dictionary,
 	existing_script: String,
 	lang: String = "",
+	chapter_propp: Dictionary = {},
 	craft_lens_id: String = "",
 	include_beat_examples: bool = false
 ) -> Dictionary:
@@ -872,6 +873,7 @@ func build_screenplay_beat_prompt(
 		bible,
 		existing_script,
 		use_lang,
+		chapter_propp,
 		craft_lens_id,
 		include_beat_examples
 	)
@@ -888,6 +890,7 @@ func draft_screenplay_beat(
 	craft_lens_id: String = "",
 	include_beat_examples: bool = false
 ) -> void:
+	var use_lang: String = DataStore.language if lang.is_empty() else lang
 	var prompts: Dictionary = build_screenplay_beat_prompt(
 		beat,
 		chapter_title,

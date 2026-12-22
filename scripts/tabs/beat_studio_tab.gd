@@ -632,7 +632,7 @@ func _on_matrix_dims_changed(_val: float) -> void:
 		_cols_spin.value = float(clampi(int(mat.get("cols_per_act", 3)), 1, 6))
 		_suppress_matrix_spin = false
 		_shrink_guard_dialog.title = Loc.t("shrink_guard_title")
-		_shrink_guard_dialog.dialog_text = _fmt_loc_int(
+		_shrink_guard_dialog.dialog_text = _fmt_loc(
 			"shrink_guard_msg_fmt", overflow.size(),
 			"%d filled beat(s) would fall outside the new grid bounds." % overflow.size()
 		)
