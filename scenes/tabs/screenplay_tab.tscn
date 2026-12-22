@@ -25,9 +25,10 @@ theme_override_constants/separation = 8
 [node name="TopBar" type="PanelContainer" parent="RootVBox"]
 layout_mode = 2
 
-[node name="TopRow" type="HBoxContainer" parent="RootVBox/TopBar"]
+[node name="TopRow" type="HFlowContainer" parent="RootVBox/TopBar"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 4
 
 [node name="ScopeLabel" type="Label" parent="RootVBox/TopBar/TopRow"]
 layout_mode = 2
@@ -36,6 +37,8 @@ text = "Chapter:"
 [node name="ScopeOption" type="OptionButton" parent="RootVBox/TopBar/TopRow"]
 custom_minimum_size = Vector2(210, 0)
 layout_mode = 2
+clip_text = true
+text_overrun_behavior = 3
 fit_to_longest_item = false
 
 [node name="TitlePageBtn" type="Button" parent="RootVBox/TopBar/TopRow"]
@@ -51,6 +54,11 @@ layout_mode = 2
 toggle_mode = true
 button_pressed = true
 text = "Preview"
+
+[node name="HistoryUndoBtn" type="Button" parent="RootVBox/TopBar/TopRow"]
+layout_mode = 2
+disabled = true
+text = "History Undo"
 
 [node name="Spacer" type="Control" parent="RootVBox/TopBar/TopRow"]
 layout_mode = 2
@@ -75,6 +83,11 @@ text = "Export CSV"
 [node name="ExportHtmlBtn" type="Button" parent="RootVBox/TopBar/TopRow"]
 layout_mode = 2
 text = "Print / Save as PDF (HTML)"
+
+[node name="ExportEngineBtn" type="MenuButton" parent="RootVBox/TopBar/TopRow"]
+layout_mode = 2
+text = "Export Engine"
+flat = false
 
 [node name="CreditBar" type="HBoxContainer" parent="RootVBox"]
 layout_mode = 2
@@ -172,9 +185,10 @@ layout_mode = 2
 text = "No beats in this chapter yet. Add beats in Beat Studio first."
 autowrap_mode = 3
 
-[node name="BeatHeaderRow" type="HBoxContainer" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox"]
+[node name="BeatHeaderRow" type="HFlowContainer" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 4
 
 [node name="SeqPrefixLabel" type="Label" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/BeatHeaderRow"]
 layout_mode = 2
@@ -187,6 +201,7 @@ layout_mode = 2
 placeholder_text = "0100"
 
 [node name="CustomTitleEdit" type="LineEdit" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/BeatHeaderRow"]
+custom_minimum_size = Vector2(120, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 placeholder_text = "Custom scene / beat title..."
@@ -252,19 +267,43 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "AI Draft Scene"
 
-[node name="ScriptEdit" type="TextEdit" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox"]
+[node name="AiDraftModeOption" type="OptionButton" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/FountainToolbar"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+
+[node name="ScriptEdit" type="CodeEdit" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
-placeholder_text = "Write Fountain screenplay here... (Tab cycles element format, Ctrl+S saves)"
+placeholder_text = "Write Fountain screenplay here... (Tab/Shift+Tab cycles format, Ctrl+Space completes, Ctrl+S saves, Esc/Ctrl+Tab exits)"
 wrap_mode = 1
+minimap_draw = false
+gutters_draw_breakpoints_gutter = false
+gutters_draw_bookmarks = false
+gutters_draw_executing_lines = false
+gutters_draw_line_numbers = false
+gutters_draw_fold_gutter = false
+code_completion_enabled = true
+auto_brace_completion_enabled = true
+auto_brace_completion_highlight_matching = true
 
-[node name="StatusLabel" type="Label" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox"]
+[node name="StatusRow" type="HBoxContainer" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox"]
 layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="StatusLabel" type="Label" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/StatusRow"]
+layout_mode = 2
+size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.607843, 0.639216, 0.690196, 1)
 theme_override_font_sizes/font_size = 12
 text = ""
 autowrap_mode = 3
+
+[node name="OpenSettingsBtn" type="Button" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/StatusRow"]
+visible = false
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Open AI Settings"
 
 [node name="PreviewPanel" type="PanelContainer" parent="RootVBox/MainSplit/EditorPreviewSplit"]
 custom_minimum_size = Vector2(280, 0)
@@ -279,9 +318,10 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 theme_override_constants/separation = 6
 
-[node name="PreviewHeaderRow" type="HBoxContainer" parent="RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel/PreviewVBox"]
+[node name="PreviewHeaderRow" type="HFlowContainer" parent="RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel/PreviewVBox"]
 layout_mode = 2
-theme_override_constants/separation = 4
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 4
 
 [node name="PreviewTitleLabel" type="Label" parent="RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel/PreviewVBox/PreviewHeaderRow"]
 layout_mode = 2
@@ -361,3 +401,12 @@ size_flags_horizontal = 3
 title = "Renumber SEQ"
 initial_position = 2
 size = Vector2i(420, 120)
+
+[node name="ExportFileDialog" type="FileDialog" parent="."]
+title = "Export Screenplay"
+initial_position = 2
+size = Vector2i(720, 480)
+ok_button_text = "Save"
+file_mode = 4
+access = 2
+use_native_dialog = true

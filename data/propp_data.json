@@ -1,7 +1,7 @@
 {
   "quick_start": {
-    "en": "1. Letters & symbols (A, B, D, F, H, I...) = universal story functions in sequence.\n2. Superscript numbers (A⁹, B⁵, D¹) = specific variations/subtypes of that function (e.g., A = Villainy -> A¹ Abduction, A⁹ Expulsion, A¹⁴ Murder; B = Mediation -> B⁵ Transport of banished hero).\n3. Build a formula in tab 3 by clicking a symbol, then picking its numbered subtype -> send directly to Beat Studio.",
-    "ru": "1. Буквы и символы (A, B, D, F, H, I...) = универсальные функции сюжета по порядку.\n2. Надстрочные номера (A⁹, B⁵, D¹) = конкретные виды/подтипы этой функции (напр., A = Вредительство -> A¹ Похищение, A⁹ Изгнание, A¹⁴ Убийство; B = Посредничество -> B⁵ Увод изгнанного героя).\n3. Соберите формулу во вкладке 3: нажмите символ, выберите его пронумерованный подтип -> отправьте прямо в Студию битов."
+    "en": "1. Letters & symbols (A, B, D, F, H, I...) = universal story functions in sequence.\n2. Superscript numbers (A⁹, B⁵, D¹) = specific variations/subtypes of that function (e.g., A = Villainy -> A¹ Abduction, A⁹ Expulsion, A¹⁴ Murder; B = Mediation -> B⁵ Transport of banished hero).\n3. Build a formula on Tab 1 (Symbol Palette & 31 Functions): click a symbol, preview its numbered subtype in the Inspector, press + ADD to Formula, then send directly to Beat Studio.",
+    "ru": "1. Буквы и символы (A, B, D, F, H, I...) = универсальные функции сюжета по порядку.\n2. Надстрочные номера (A⁹, B⁵, D¹) = конкретные виды/подтипы этой функции (напр., A = Вредительство -> A¹ Похищение, A⁹ Изгнание, A¹⁴ Убийство; B = Посредничество -> B⁵ Увод изгнанного героя).\n3. Соберите формулу на вкладке 1 (Палитра символов и 31 функция): нажмите символ, изучите его подтип в Инспекторе, нажмите «+ Добавить в формулу» и отправьте прямо в Студию битов."
   },
   "archetypes": [
     {
@@ -684,6 +684,23 @@
         "a⁴: Нехватка яйца смерти или любви",
         "a⁵: Нехватка денег / средств к существованию",
         "a⁶: Недостача в иных формах"
+      ],
+      "variant_subtype_details": [
+        {
+          "code": "A^ii",
+          "en": "Slaughter / killing of magical helper",
+          "ru": "Убиение / заклание волшебного помощника"
+        },
+        {
+          "code": "A^xvi",
+          "en": "Threat of forced or unnatural marriage",
+          "ru": "Угроза насильственного или противоестественного брака"
+        },
+        {
+          "code": "A^xvii",
+          "en": "Threat of cannibalism by a relative",
+          "ru": "Угроза людоедства со стороны родственника"
+        }
       ]
     },
     {
@@ -1065,6 +1082,13 @@
         "F⁷: Средство съедается или выпивается",
         "F⁸: Средство похищается / захватывается",
         "F⁹: Помощники сами поступают в распоряжение героя"
+      ],
+      "variant_subtype_details": [
+        {
+          "code": "F^vi",
+          "en": "Magical agent emerges from the ground / grave",
+          "ru": "Волшебное средство вырастает / появляется из земли или могилы"
+        }
       ]
     },
     {
@@ -1524,6 +1548,13 @@
         "Rs⁷: Избегает соблазна заманчивых предметов",
         "Rs⁸: Не даёт себя поглотить / съесть",
         "Rs⁹: Спасён от покушения на жизнь"
+      ],
+      "variant_subtype_details": [
+        {
+          "code": "Rs¹⁰",
+          "en": "Rescue by leaping across trees",
+          "ru": "Спасение перепрыгиванием с дерева на дерево"
+        }
       ]
     },
     {
@@ -1791,6 +1822,18 @@
         "W⁰: Обещанный брак / почётная награда",
         "W¹: Денежная награда / иная выгода",
         "W²: Возобновлённый брак"
+      ],
+      "variant_subtype_details": [
+        {
+          "code": "W_*^*",
+          "en": "Elevated royal wedding and coronation",
+          "ru": "Торжественная царская свадьба и коронация"
+        },
+        {
+          "code": "W_neg*",
+          "en": "Wedding or royal reward declined",
+          "ru": "Отказ от свадьбы или царской награды"
+        }
       ]
     }
   ],
