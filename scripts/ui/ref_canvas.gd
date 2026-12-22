@@ -8,6 +8,15 @@ signal view_changed(offset: Vector2, zoom: float)
 ## Emitted immediately on wheel zoom for HUD updates without triggering disk saves.
 signal zoom_display_changed(zoom: float)
 
+## Emitted when a left-drag marquee finishes or an empty-canvas click clears selection.
+signal marquee_selected(world_rect: Rect2, additive: bool, toggle: bool)
+
+## Emitted on a short right-click (`travel < 6.0px`) to open the context menu.
+signal context_menu_requested(screen_pos: Vector2, world_pos: Vector2)
+
+## Emitted on a double left-click on empty canvas to add images at `world_pos`.
+signal add_image_requested(world_pos: Vector2)
+
 ## Minimum allowed canvas zoom factor.
 const MIN_ZOOM: float = 0.15
 
@@ -35,6 +44,24 @@ const LINE_MINOR: Color = Color(0.145098, 0.172549, 0.215686, 0.35)
 ## Major grid line tint.
 const LINE_MAJOR: Color = Color(0.203922, 0.247059, 0.313725, 0.55)
 
+## Screen-space pan distance per arrow key press.
+const PAN_KEY_STEP: float = 48.0
+
+## Focus border accent color (`#4D8BFF`).
+const FOCUS_BORDER_COLOR: Color = Color(0.301961, 0.545098, 1.0, 1.0)
+
+## Maximum pointer travel in screen pixels treated as a right-click rather than a pan drag.
+const RIGHT_CLICK_THRESHOLD: float = 6.0
+
+## Minimum screen-pixel drag distance to draw and emit a marquee selection box.
+const MARQUEE_THRESHOLD: float = 4.0
+
+## Translucent fill color for the active marquee selection rectangle.
+const MARQUEE_FILL_COLOR: Color = Color(0.301961, 0.545098, 1.0, 0.16)
+
+## Border accent color for the active marquee selection rectangle.
+const MARQUEE_BORDER_COLOR: Color = Color(0.301961, 0.545098, 1.0, 0.90)
+
 ## Current pan offset in screen pixels.
 var _view_offset: Vector2 = Vector2.ZERO
 
@@ -56,6 +83,21 @@ var _pan_start_offset: Vector2 = Vector2.ZERO
 ## True if pan offset moved during the active pan gesture.
 var _pan_dirty: bool = false
 
+## Mouse button currently driving panning (`MOUSE_BUTTON_RIGHT`, `MIDDLE`, or `LEFT`).
+var _pan_button: MouseButton = MOUSE_BUTTON_NONE
+
+## True while tracking a left-drag marquee rectangle on empty canvas.
+var _is_marquee: bool = false
+
+## Screen-space pointer position when marquee tracking started.
+var _marquee_start_screen: Vector2 = Vector2.ZERO
+
+## Current screen-space pointer position during marquee tracking.
+var _marquee_cur_screen: Vector2 = Vector2.ZERO
+
+## Overlay control drawing the translucent marquee rectangle above `_world` cards.
+var _marquee_overlay: Control = null
+
 ## One-shot timer debouncing disk saves during rapid wheel zoom.
 var _view_save_timer: Timer = null
 
@@ -66,8 +108,11 @@ func _ready() -> void:
 	set_physics_process(false)
 	clip_contents = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	focus_mode = Control.FOCUS_CLICK
+	focus_mode = Control.FOCUS_ALL
+	focus_entered.connect(queue_redraw)
+	focus_exited.connect(queue_redraw)
 	_ensure_world_node()
+	_ensure_marquee_overlay()
 	_view_save_timer = Timer.new()
 	_view_save_timer.wait_time = 0.4
 	_view_save_timer.one_shot = true
@@ -108,45 +153,157 @@ func _draw() -> void:
 			1.0
 		)
 		y += step
+	if has_focus():
+		var border_rect: Rect2 = Rect2(Vector2(1.0, 1.0), size - Vector2(2.0, 2.0))
+		draw_rect(border_rect, FOCUS_BORDER_COLOR, false, 2.0)
 
 
-## Handles panning (middle, right, Space+left) and cursor-anchored wheel zoom.
+## Handles panning (middle, right-drag, Space+left), right-click menu, double-click, and marquee.
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
-		var mb: InputEventMouseButton = event
-		if mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			if mb.pressed:
-				_zoom_at_screen_pos(mb.position, mb.button_index == MOUSE_BUTTON_WHEEL_UP)
-				accept_event()
-			return
-		var is_pan_btn: bool = (
-			mb.button_index == MOUSE_BUTTON_MIDDLE
-			or mb.button_index == MOUSE_BUTTON_RIGHT
-			or (mb.button_index == MOUSE_BUTTON_LEFT and Input.is_key_pressed(KEY_SPACE))
-		)
-		if is_pan_btn:
-			if mb.pressed:
-				grab_focus()
-				_is_panning = true
-				_pan_dirty = false
-				_pan_start_mouse = mb.position
-				_pan_start_offset = _view_offset
-			elif _is_panning:
-				_is_panning = false
-				if _pan_dirty:
-					_pan_dirty = false
-					if _view_save_timer != null:
-						_view_save_timer.stop()
-					view_changed.emit(_view_offset, _zoom)
+		_handle_mouse_button(event)
+	elif event is InputEventMouseMotion:
+		_handle_mouse_motion(event)
+	elif event is InputEventKey:
+		_handle_key_input(event)
+
+
+## Handles mouse button press/release for wheel zoom, pan, right-click menu, double-click, marquee.
+func _handle_mouse_button(mb: InputEventMouseButton) -> void:
+	if mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+		if mb.pressed:
+			_zoom_at_screen_pos(mb.position, mb.button_index == MOUSE_BUTTON_WHEEL_UP)
 			accept_event()
-	elif event is InputEventMouseMotion and _is_panning:
-		var mm: InputEventMouseMotion = event
+		return
+	var is_pan_btn: bool = (
+		mb.button_index == MOUSE_BUTTON_MIDDLE
+		or mb.button_index == MOUSE_BUTTON_RIGHT
+		or (mb.button_index == MOUSE_BUTTON_LEFT and Input.is_key_pressed(KEY_SPACE))
+	)
+	if is_pan_btn:
+		_handle_pan_button(mb)
+		return
+	if mb.button_index == MOUSE_BUTTON_LEFT:
+		_handle_marquee_button(mb)
+
+
+## Handles middle/right/Space+left press and release, separating right-click taps from pan drags.
+func _handle_pan_button(mb: InputEventMouseButton) -> void:
+	if mb.pressed:
+		if is_inside_tree():
+			grab_focus()
+		_is_panning = true
+		_pan_button = mb.button_index
+		_pan_dirty = false
+		_pan_start_mouse = mb.position
+		_pan_start_offset = _view_offset
+		accept_event()
+		return
+	if not _is_panning:
+		return
+	var released_btn: MouseButton = _pan_button
+	var is_tap: bool = is_right_click_tap(_pan_start_mouse, mb.position)
+	var was_dirty: bool = _pan_dirty
+	_is_panning = false
+	_pan_button = MOUSE_BUTTON_NONE
+	_pan_dirty = false
+	if released_btn == MOUSE_BUTTON_RIGHT and is_tap and not was_dirty:
+		context_menu_requested.emit(mb.position, screen_to_world(mb.position))
+	elif was_dirty:
+		if _view_save_timer != null:
+			_view_save_timer.stop()
+		view_changed.emit(_view_offset, _zoom)
+	accept_event()
+
+
+## Handles left-button double-click add-image requests and marquee selection drags.
+func _handle_marquee_button(mb: InputEventMouseButton) -> void:
+	if mb.pressed:
+		if is_inside_tree():
+			grab_focus()
+		if mb.double_click:
+			_is_marquee = false
+			_redraw_marquee()
+			add_image_requested.emit(screen_to_world(mb.position))
+			accept_event()
+			return
+		_is_marquee = true
+		_marquee_start_screen = mb.position
+		_marquee_cur_screen = mb.position
+		_redraw_marquee()
+		accept_event()
+		return
+	if not _is_marquee:
+		return
+	_is_marquee = false
+	_marquee_cur_screen = mb.position
+	_redraw_marquee()
+	var drag_dist: float = _marquee_start_screen.distance_to(_marquee_cur_screen)
+	var additive: bool = mb.shift_pressed
+	var toggle: bool = mb.ctrl_pressed or mb.meta_pressed
+	if drag_dist >= MARQUEE_THRESHOLD:
+		var world_rect: Rect2 = compute_marquee_world_rect(
+			_marquee_start_screen, _marquee_cur_screen
+		)
+		marquee_selected.emit(world_rect, additive, toggle)
+	else:
+		marquee_selected.emit(Rect2(screen_to_world(mb.position), Vector2.ZERO), additive, toggle)
+	accept_event()
+
+
+## Handles pointer motion for active canvas panning or marquee rectangle dragging.
+func _handle_mouse_motion(mm: InputEventMouseMotion) -> void:
+	if _is_panning:
 		var delta: Vector2 = mm.position - _pan_start_mouse
+		if _pan_button == MOUSE_BUTTON_RIGHT and not _pan_dirty:
+			if delta.length() < RIGHT_CLICK_THRESHOLD:
+				accept_event()
+				return
 		if delta.length_squared() > 0.25:
 			_pan_dirty = true
 		_view_offset = _pan_start_offset + delta
 		_apply_transform()
 		accept_event()
+	elif _is_marquee:
+		_marquee_cur_screen = mm.position
+		_redraw_marquee()
+		accept_event()
+
+
+## Handles keyboard pan (arrows), zoom (+/-), and view reset (0) when canvas is focused.
+func _handle_key_input(key_ev: InputEventKey) -> void:
+	if not key_ev.pressed or not has_focus():
+		return
+	if key_ev.ctrl_pressed or key_ev.alt_pressed or key_ev.meta_pressed:
+		return
+	var step: float = PAN_KEY_STEP * (3.0 if key_ev.shift_pressed else 1.0)
+	match key_ev.keycode:
+		KEY_LEFT:
+			_pan_by(Vector2(step, 0.0))
+		KEY_RIGHT:
+			_pan_by(Vector2(-step, 0.0))
+		KEY_UP:
+			_pan_by(Vector2(0.0, step))
+		KEY_DOWN:
+			_pan_by(Vector2(0.0, -step))
+		KEY_EQUAL, KEY_PLUS, KEY_KP_ADD:
+			_zoom_at_screen_pos(size * 0.5, true)
+			accept_event()
+		KEY_MINUS, KEY_KP_SUBTRACT:
+			_zoom_at_screen_pos(size * 0.5, false)
+			accept_event()
+		KEY_0, KEY_KP_0:
+			reset_zoom()
+			accept_event()
+
+
+## Shifts the canvas pan offset by `delta`, redraws, and debounces persistence.
+func _pan_by(delta: Vector2) -> void:
+	_view_offset += delta
+	_apply_transform()
+	if _view_save_timer != null:
+		_view_save_timer.start()
+	accept_event()
 
 
 ## Sets canvas pan offset and zoom (clamped) and schedules a redraw.
@@ -217,9 +374,38 @@ func reset_zoom() -> void:
 	view_changed.emit(_view_offset, _zoom)
 
 
+## Zooms in by one step anchored at the center of the canvas viewport.
+func zoom_in() -> void:
+	_zoom_at_screen_pos(size * 0.5, true)
+
+
+## Zooms out by one step anchored at the center of the canvas viewport.
+func zoom_out() -> void:
+	_zoom_at_screen_pos(size * 0.5, false)
+
+
+## Returns true if pointer travel is below [constant RIGHT_CLICK_THRESHOLD].
+static func is_right_click_tap(start_pos: Vector2, end_pos: Vector2) -> bool:
+	return start_pos.distance_to(end_pos) < RIGHT_CLICK_THRESHOLD
+
+
 ## Converts a local canvas screen coordinate into world-space coordinates.
 func screen_to_world(screen_pos: Vector2) -> Vector2:
 	return (screen_pos - _view_offset) / maxf(0.05, _zoom)
+
+
+## Converts a world-space coordinate into local canvas screen coordinates.
+func world_to_screen(world_pos: Vector2) -> Vector2:
+	return world_pos * _zoom + _view_offset
+
+
+## Computes a normalized world-space selection rectangle from two screen-space corners.
+func compute_marquee_world_rect(start_screen: Vector2, end_screen: Vector2) -> Rect2:
+	var a: Vector2 = screen_to_world(start_screen)
+	var b: Vector2 = screen_to_world(end_screen)
+	var top_left: Vector2 = Vector2(minf(a.x, b.x), minf(a.y, b.y))
+	var bot_right: Vector2 = Vector2(maxf(a.x, b.x), maxf(a.y, b.y))
+	return Rect2(top_left, bot_right - top_left)
 
 
 ## Returns the transformed world container holding cards and chapter frames.
@@ -246,6 +432,44 @@ func _ensure_world_node() -> void:
 	_world.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_world.size = Vector2.ZERO
 	add_child(_world)
+
+
+## Ensures the marquee overlay exists above `_world` so cards never occlude the selection box.
+func _ensure_marquee_overlay() -> void:
+	if _marquee_overlay != null:
+		return
+	_marquee_overlay = Control.new()
+	_marquee_overlay.name = "MarqueeOverlay"
+	_marquee_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_marquee_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_marquee_overlay.z_index = 100
+	_marquee_overlay.draw.connect(_on_draw_marquee_overlay)
+	add_child(_marquee_overlay)
+
+
+## Requests a redraw on the marquee overlay node.
+func _redraw_marquee() -> void:
+	if _marquee_overlay != null:
+		_marquee_overlay.queue_redraw()
+
+
+## Renders the translucent accent marquee rectangle while dragging on empty canvas.
+func _on_draw_marquee_overlay() -> void:
+	if _marquee_overlay == null or not _is_marquee:
+		return
+	if _marquee_start_screen.distance_to(_marquee_cur_screen) < MARQUEE_THRESHOLD:
+		return
+	var top_left: Vector2 = Vector2(
+		minf(_marquee_start_screen.x, _marquee_cur_screen.x),
+		minf(_marquee_start_screen.y, _marquee_cur_screen.y)
+	)
+	var bot_right: Vector2 = Vector2(
+		maxf(_marquee_start_screen.x, _marquee_cur_screen.x),
+		maxf(_marquee_start_screen.y, _marquee_cur_screen.y)
+	)
+	var rect: Rect2 = Rect2(top_left, bot_right - top_left)
+	_marquee_overlay.draw_rect(rect, MARQUEE_FILL_COLOR, true)
+	_marquee_overlay.draw_rect(rect, MARQUEE_BORDER_COLOR, false, 1.5)
 
 
 ## Applies pan/zoom transform to `_world` and triggers a single grid redraw.

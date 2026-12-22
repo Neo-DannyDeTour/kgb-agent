@@ -1,2 +1,5 @@
 # Normalize EOL for all files that Git considers text files.
 * text=auto eol=lf
+
+# Exclude offline Python data-generation scripts from GitHub language statistics.
+tools/** linguist-vendored

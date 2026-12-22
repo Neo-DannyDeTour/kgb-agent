@@ -13,14 +13,20 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
+import shutil
+import stat
 import subprocess
 import sys
+import tempfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
+from urllib.parse import urlparse
 
-REPO_ROOT = Path("/home/dkd/Documents/kgb-agent")
+REPO_ROOT = Path(__file__).resolve().parent.parent
 KGB_BEATS_PATH = REPO_ROOT / "data" / "kgb_beats.json"
 VIDEO_SOURCES_PATH = REPO_ROOT / "data" / "video_sources.json"
 MANIFEST_PATH = REPO_ROOT / "data" / "video_clips_manifest.json"
@@ -29,8 +35,210 @@ CLIPS_DIR = REPO_ROOT / "assets" / "clips"
 VIDEOS_DIR = Path.home() / ".local/share/godot/app_userdata/KGB_Agent/videos"
 HL2_EP2_LOCAL = VIDEOS_DIR / "hl2_ep2_full.mp4"
 HL2_EP1_LOCAL = VIDEOS_DIR / "hl2_ep1_full.mp4"
-TMP_SECTIONS_DIR = VIDEOS_DIR / "tmp_sections"
-YT_CACHE_DIR = Path("/tmp/yt_sources")
+def get_default_yt_cache_dir() -> Path:
+    """Return the per-user cache directory for YouTube source videos."""
+    xdg_cache = os.environ.get("XDG_CACHE_HOME", "").strip()
+    base = Path(xdg_cache) if xdg_cache else (Path.home() / ".cache")
+    return base / "kgb-agent" / "yt_sources"
+
+
+def ensure_private_cache_dir(cache_dir: Path) -> Path:
+    """Ensure cache_dir exists as a non-symlink user-owned directory with mode 0700."""
+    if cache_dir.is_symlink():
+        raise ValueError(f"Refusing to use symlink cache directory: {cache_dir}")
+    cache_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    st = os.lstat(cache_dir)
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode):
+        raise ValueError(f"Cache directory path is not a real directory: {cache_dir}")
+    if hasattr(os, "getuid") and st.st_uid != os.getuid():
+        raise PermissionError(f"Refusing to use cache directory not owned by current user: {cache_dir}")
+    try:
+        os.chmod(cache_dir, 0o700)
+    except OSError:
+        pass
+    return cache_dir
+
+
+def is_safe_cache_file(path: Path) -> bool:
+    """Return True if path is an existing regular non-symlink file owned by the current user."""
+    if path.is_symlink():
+        return False
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
+        return False
+    if hasattr(os, "getuid") and st.st_uid != os.getuid():
+        return False
+    return True
+
+
+def get_cached_video(vid: str, cache_dir: Path | None = None) -> Path | None:
+    """Return a validated cached video path for vid, or None if missing or unsafe."""
+    base = YT_CACHE_DIR if cache_dir is None else cache_dir
+    if base.is_symlink():
+        return None
+    candidate = base / f"{vid}.mp4"
+    if not is_safe_cache_file(candidate):
+        return None
+    return candidate
+
+
+_DEFAULT_TMP_SECTIONS_DIR = Path(tempfile.gettempdir()) / "kgb_agent_sections"
+TMP_SECTIONS_DIR = _DEFAULT_TMP_SECTIONS_DIR
+YT_CACHE_DIR = get_default_yt_cache_dir()
+
+ENV_CLIPS_DIR = "KGB_CLIPS_DIR"
+ENV_VIDEOS_DIR = "KGB_VIDEOS_DIR"
+ENV_CACHE_DIR = "KGB_CACHE_DIR"
+ENV_TEMP_DIR = "KGB_TEMP_DIR"
+
+TOOL_INSTALL_HINTS: dict[str, str] = {
+    "ffmpeg": (
+        "Install FFmpeg (e.g. 'sudo apt install ffmpeg', 'brew install ffmpeg', "
+        "or 'winget install Gyan.FFmpeg') and ensure it is on PATH."
+    ),
+    "ffprobe": (
+        "ffprobe is bundled with FFmpeg. Install FFmpeg and ensure ffprobe is on PATH."
+    ),
+    "yt-dlp": (
+        "Install yt-dlp (e.g. 'pip install yt-dlp', 'brew install yt-dlp', "
+        "'winget install yt-dlp.yt-dlp') or install uv so 'uvx yt-dlp' is available on PATH."
+    ),
+    "node": (
+        "Install Node.js (https://nodejs.org/) if YouTube requires an external JS runtime."
+    ),
+}
+
+
+@dataclass(frozen=True)
+class ExtractPaths:
+    """Resolved filesystem paths used during clip extraction."""
+
+    clips_dir: Path
+    videos_dir: Path
+    cache_dir: Path
+    temp_dir: Path
+
+    @property
+    def hl2_ep2_local(self) -> Path:
+        return self.videos_dir / "hl2_ep2_full.mp4"
+
+    @property
+    def hl2_ep1_local(self) -> Path:
+        return self.videos_dir / "hl2_ep1_full.mp4"
+
+
+def default_paths() -> ExtractPaths:
+    """Return default portable paths based on REPO_ROOT, private cache, and tempfile.gettempdir()."""
+    tmp_root = Path(tempfile.gettempdir())
+    temp_dir = (
+        TMP_SECTIONS_DIR
+        if TMP_SECTIONS_DIR != _DEFAULT_TMP_SECTIONS_DIR
+        else tmp_root / "kgb_agent_sections"
+    )
+    return ExtractPaths(
+        clips_dir=CLIPS_DIR,
+        videos_dir=VIDEOS_DIR,
+        cache_dir=get_default_yt_cache_dir(),
+        temp_dir=temp_dir,
+    )
+
+
+def resolve_paths(
+    clips_dir: str | Path | None = None,
+    videos_dir: str | Path | None = None,
+    cache_dir: str | Path | None = None,
+    temp_dir: str | Path | None = None,
+    env: Mapping[str, str] | None = None,
+) -> ExtractPaths:
+    """Resolve paths with precedence: explicit CLI arg > environment variable > default."""
+    environ = os.environ if env is None else env
+    defaults = default_paths()
+
+    def _pick(cli_val: str | Path | None, env_key: str, default_val: Path) -> Path:
+        if cli_val is not None and str(cli_val).strip():
+            return Path(cli_val).expanduser()
+        env_val = environ.get(env_key, "").strip()
+        if env_val:
+            return Path(env_val).expanduser()
+        return default_val
+
+    return ExtractPaths(
+        clips_dir=_pick(clips_dir, ENV_CLIPS_DIR, defaults.clips_dir),
+        videos_dir=_pick(videos_dir, ENV_VIDEOS_DIR, defaults.videos_dir),
+        cache_dir=_pick(cache_dir, ENV_CACHE_DIR, defaults.cache_dir),
+        temp_dir=_pick(temp_dir, ENV_TEMP_DIR, defaults.temp_dir),
+    )
+
+
+def resolve_yt_dlp_cmd() -> list[str] | None:
+    """Return command prefix to run yt-dlp via direct binary or uvx fallback."""
+    yt_dlp_bin = shutil.which("yt-dlp")
+    if yt_dlp_bin:
+        return [yt_dlp_bin]
+    uvx_bin = shutil.which("uvx")
+    if uvx_bin:
+        return [uvx_bin, "yt-dlp"]
+    return None
+
+
+def check_required_tools(need_remote: bool = True) -> list[str]:
+    """Check required external CLI binaries and return human-readable missing-tool errors."""
+    errors: list[str] = []
+    for tool in ("ffmpeg", "ffprobe"):
+        if not shutil.which(tool):
+            errors.append(f"Missing required binary '{tool}'. {TOOL_INSTALL_HINTS[tool]}")
+    if need_remote and resolve_yt_dlp_cmd() is None:
+        errors.append(
+            f"Missing required binary 'yt-dlp' (or 'uvx'). {TOOL_INSTALL_HINTS['yt-dlp']}"
+        )
+    return errors
+
+
+def build_yt_dlp_command(
+    video_url: str,
+    start_sec: int,
+    dur_sec: int,
+    tmp_path: Path,
+    yt_dlp_cmd: list[str] | None = None,
+    node_bin: str | None = ...,  # type: ignore[assignment]
+    allow_remote_components: bool = False,
+) -> list[str]:
+    """Build the yt-dlp section download command using detected binaries."""
+    validated_url = validate_youtube_url(video_url)
+    prefix = yt_dlp_cmd if yt_dlp_cmd is not None else resolve_yt_dlp_cmd()
+    if not prefix:
+        raise FileNotFoundError(
+            f"Missing required binary 'yt-dlp' (or 'uvx'). {TOOL_INSTALL_HINTS['yt-dlp']}"
+        )
+    resolved_node = shutil.which("node") if node_bin is ... else node_bin
+    end_sec = start_sec + dur_sec + 2
+    fmt = (
+        "312+140/311+140/232+140/"
+        "bestvideo[protocol=m3u8][height<=1080][fps<=60]+bestaudio[ext=m4a]/"
+        "bestvideo[height<=1080][fps<=60][vcodec^=avc1][ext=mp4]+bestaudio[ext=m4a]/"
+        "bestvideo[height<=1080][fps<=60]+bestaudio/"
+        "best[height<=1080][ext=mp4]/best[height<=1080]"
+    )
+    cmd = list(prefix)
+    if resolved_node:
+        cmd.extend(["--js-runtimes", f"node:{resolved_node}"])
+    if allow_remote_components:
+        cmd.extend(["--remote-components", "ejs:github"])
+    cmd.extend(
+        [
+            "--no-playlist",
+            "-f", fmt,
+            "--download-sections", f"*{start_sec}-{end_sec}",
+            "--merge-output-format", "mp4",
+            "-o", str(tmp_path),
+            "--",
+            validated_url,
+        ]
+    )
+    return cmd
 
 # Curated V1 primary clips: (source_video_id, source_game, start_sec, duration_sec, caption)
 V1_PRIMARY_SPECS: dict[int, tuple[str, str, int, int, str]] = {
@@ -146,6 +354,51 @@ PRESLICED_OFFSETS: dict[str, int] = {
 }
 
 
+ALLOWED_YOUTUBE_HOSTS = frozenset({
+    "youtube.com",
+    "www.youtube.com",
+    "m.youtube.com",
+    "youtu.be",
+})
+YT_VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
+
+
+def validate_youtube_url(url: str) -> str:
+    """Validate that a video URL is a safe HTTPS YouTube URL without option-injection characters."""
+    if not isinstance(url, str) or not url:
+        raise ValueError(f"Invalid YouTube URL: {url!r}")
+    if url.startswith("-"):
+        raise ValueError(f"Invalid YouTube URL (must not start with '-'): {url!r}")
+    if any(ch.isspace() or ord(ch) < 0x20 or ord(ch) == 0x7F for ch in url):
+        raise ValueError(f"Invalid YouTube URL (contains whitespace or control characters): {url!r}")
+    parsed = urlparse(url)
+    if parsed.scheme != "https":
+        raise ValueError(f"Invalid YouTube URL scheme (expected https): {url!r}")
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError(f"Invalid YouTube URL (userinfo not allowed): {url!r}")
+    if parsed.hostname not in ALLOWED_YOUTUBE_HOSTS:
+        raise ValueError(f"Invalid YouTube URL host: {url!r}")
+    if parsed.port not in (None, 443):
+        raise ValueError(f"Invalid YouTube URL port: {url!r}")
+    return url
+
+
+def resolve_video_url(vid: str, video_sources: dict[str, dict[str, Any]]) -> str:
+    """Resolve and validate a video URL from video_sources, falling back only for valid 11-char IDs."""
+    raw_url = video_sources.get(vid, {}).get("url")
+    if raw_url is not None and raw_url != "":
+        try:
+            return validate_youtube_url(raw_url)
+        except ValueError as exc:
+            print(f"[WARN] Invalid video_sources URL for {vid!r}: {exc}", file=sys.stderr, flush=True)
+            raise
+    if not isinstance(vid, str) or not YT_VIDEO_ID_RE.fullmatch(vid):
+        msg = f"Invalid YouTube video ID for fallback URL: {vid!r}"
+        print(f"[WARN] {msg}", file=sys.stderr, flush=True)
+        raise ValueError(msg)
+    return validate_youtube_url(f"https://www.youtube.com/watch?v={vid}")
+
+
 def extract_yt_id(url: str) -> str:
     """Extract 11-character YouTube video ID from a URL."""
     m = re.search(r"(?:v=|youtu\.be/)([A-Za-z0-9_-]{11})", url or "")
@@ -245,30 +498,26 @@ def encode_clip(src_path: Path, start_sec: int, dur_sec: int, out_path: Path, cr
     tmp_out.replace(out_path)
 
 
-def download_section_to_temp(video_url: str, start_sec: int, dur_sec: int, tmp_path: Path) -> None:
+def download_section_to_temp(
+    video_url: str,
+    start_sec: int,
+    dur_sec: int,
+    tmp_path: Path,
+    allow_remote_components: bool = False,
+) -> None:
     """Download a short timestamped section using yt-dlp --download-sections (preferring HLS m3u8)."""
+    validated_url = validate_youtube_url(video_url)
     if tmp_path.exists():
         tmp_path.unlink()
-    end_sec = start_sec + dur_sec + 2
-    fmt = (
-        "312+140/311+140/232+140/"
-        "bestvideo[protocol=m3u8][height<=1080][fps<=60]+bestaudio[ext=m4a]/"
-        "bestvideo[height<=1080][fps<=60][vcodec^=avc1][ext=mp4]+bestaudio[ext=m4a]/"
-        "bestvideo[height<=1080][fps<=60]+bestaudio/"
-        "best[height<=1080][ext=mp4]/best[height<=1080]"
+    cmd = build_yt_dlp_command(
+        validated_url,
+        start_sec,
+        dur_sec,
+        tmp_path,
+        allow_remote_components=allow_remote_components,
     )
     subprocess.run(
-        [
-            "uvx", "yt-dlp",
-            "--js-runtimes", "node:/usr/bin/node",
-            "--remote-components", "ejs:github",
-            "--no-playlist",
-            "-f", fmt,
-            "--download-sections", f"*{start_sec}-{end_sec}",
-            "--merge-output-format", "mp4",
-            "-o", str(tmp_path),
-            video_url,
-        ],
+        cmd,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
@@ -319,16 +568,20 @@ def encode_splice(segments: list[tuple[Path, int, int]], out_path: Path, crf: in
 def build_clip_plan(
     beats: list[dict[str, Any]],
     video_sources: dict[str, dict[str, Any]],
+    paths: ExtractPaths | None = None,
+    yt_cache_dir: Path | None = None,
 ) -> dict[int, list[dict[str, Any]]]:
     """Plan up to 3 distinct-game clips for every beat 1..55."""
+    resolved = paths if paths is not None else default_paths()
+    effective_cache_dir = yt_cache_dir if yt_cache_dir is not None else resolved.cache_dir
     plan: dict[int, list[dict[str, Any]]] = {}
 
     def src_priority(vid: str) -> int:
-        if vid == "C5a_TYmiwHg" and HL2_EP2_LOCAL.exists():
+        if vid == "C5a_TYmiwHg" and resolved.hl2_ep2_local.exists():
             return 0
-        if vid == "MgitaUVTLO0" and HL2_EP1_LOCAL.exists():
+        if vid == "MgitaUVTLO0" and resolved.hl2_ep1_local.exists():
             return 1
-        if (YT_CACHE_DIR / f"{vid}.mp4").exists():
+        if get_cached_video(vid, effective_cache_dir) is not None:
             return 2
         if vid in ("ZX-03yBcm3k", "brFEN4x9Xao", "X3qJFHGFl8o", "tOTqN8c8PLg"):
             return 3
@@ -430,13 +683,18 @@ def process_one_clip(
     job: dict[str, Any],
     video_sources: dict[str, dict[str, Any]],
     force: bool = False,
+    paths: ExtractPaths | None = None,
+    allow_remote_components: bool = False,
+    yt_cache_dir: Path | None = None,
 ) -> tuple[int, dict[str, Any]]:
     """Extract or verify one clip and return (beat_id, clip_manifest_dict)."""
+    resolved = paths if paths is not None else default_paths()
+    effective_cache_dir = yt_cache_dir if yt_cache_dir is not None else resolved.cache_dir
     bid = job["beat_id"]
     vid = job["vid"]
     ts = job["ts"]
     dur = job["dur"]
-    out_path = CLIPS_DIR / job["filename"]
+    out_path = resolved.clips_dir / job["filename"]
     smeta = video_sources.get(vid, {})
 
     need_encode = force or not out_path.exists()
@@ -454,14 +712,20 @@ def process_one_clip(
             segs: list[tuple[Path, int, int]] = []
             try:
                 for idx, (svid, sts, sdur) in enumerate(job["splice"]):
-                    if svid == "C5a_TYmiwHg" and HL2_EP2_LOCAL.exists():
-                        segs.append((HL2_EP2_LOCAL, sts, sdur))
-                    elif svid == "MgitaUVTLO0" and HL2_EP1_LOCAL.exists():
-                        segs.append((HL2_EP1_LOCAL, sts, sdur))
+                    if svid == "C5a_TYmiwHg" and resolved.hl2_ep2_local.exists():
+                        segs.append((resolved.hl2_ep2_local, sts, sdur))
+                    elif svid == "MgitaUVTLO0" and resolved.hl2_ep1_local.exists():
+                        segs.append((resolved.hl2_ep1_local, sts, sdur))
                     else:
-                        surl = video_sources.get(svid, {}).get("url", f"https://www.youtube.com/watch?v={svid}")
-                        tmp_sec = TMP_SECTIONS_DIR / f"{svid}_{sts}_{sdur}_{bid}_p{idx}.mp4"
-                        download_section_to_temp(surl, sts, sdur, tmp_sec)
+                        surl = resolve_video_url(svid, video_sources)
+                        tmp_sec = resolved.temp_dir / f"{svid}_{sts}_{sdur}_{bid}_p{idx}.mp4"
+                        download_section_to_temp(
+                            surl,
+                            sts,
+                            sdur,
+                            tmp_sec,
+                            allow_remote_components=allow_remote_components,
+                        )
                         temp_files.append(tmp_sec)
                         segs.append((tmp_sec, 0, sdur))
                 encode_splice(segs, out_path, crf=22)
@@ -469,17 +733,23 @@ def process_one_clip(
                 for tf in temp_files:
                     if tf.exists():
                         tf.unlink()
-        elif vid == "C5a_TYmiwHg" and HL2_EP2_LOCAL.exists():
-            encode_clip(HL2_EP2_LOCAL, ts, dur, out_path, crf=22)
-        elif vid == "MgitaUVTLO0" and HL2_EP1_LOCAL.exists():
-            encode_clip(HL2_EP1_LOCAL, ts, dur, out_path, crf=22)
-        elif (YT_CACHE_DIR / f"{vid}.mp4").exists():
+        elif vid == "C5a_TYmiwHg" and resolved.hl2_ep2_local.exists():
+            encode_clip(resolved.hl2_ep2_local, ts, dur, out_path, crf=22)
+        elif vid == "MgitaUVTLO0" and resolved.hl2_ep1_local.exists():
+            encode_clip(resolved.hl2_ep1_local, ts, dur, out_path, crf=22)
+        elif (cached_video := get_cached_video(vid, effective_cache_dir)) is not None:
             offset = max(0, ts - PRESLICED_OFFSETS.get(vid, 0))
-            encode_clip(YT_CACHE_DIR / f"{vid}.mp4", offset, dur, out_path, crf=22)
+            encode_clip(cached_video, offset, dur, out_path, crf=22)
         else:
-            url = smeta.get("url", f"https://www.youtube.com/watch?v={vid}")
-            tmp_sec = TMP_SECTIONS_DIR / f"{vid}_{ts}_{dur}_{bid}.mp4"
-            download_section_to_temp(url, ts, dur, tmp_sec)
+            url = resolve_video_url(vid, video_sources)
+            tmp_sec = resolved.temp_dir / f"{vid}_{ts}_{dur}_{bid}.mp4"
+            download_section_to_temp(
+                url,
+                ts,
+                dur,
+                tmp_sec,
+                allow_remote_components=allow_remote_components,
+            )
             try:
                 encode_clip(tmp_sec, 0, dur, out_path, crf=22)
             finally:
@@ -506,20 +776,70 @@ def process_one_clip(
     return bid, entry
 
 
-def main() -> int:
+def build_arg_parser() -> argparse.ArgumentParser:
+    """Create the CLI argument parser for extract_clips.py."""
     parser = argparse.ArgumentParser(description="Extract multi-game beat clips for KGB Agent.")
     parser.add_argument("--workers", type=int, default=5, help="Parallel workers for remote clips")
     parser.add_argument("--force", action="store_true", help="Re-encode all clips even if present")
-    args = parser.parse_args()
+    parser.add_argument(
+        "--allow-remote-components",
+        action="store_true",
+        help="Allow yt-dlp to fetch remote JS solver components (ejs:github)",
+    )
+    parser.add_argument(
+        "--clips-dir",
+        type=Path,
+        default=None,
+        help=f"Output directory for extracted MP4 clips (env: {ENV_CLIPS_DIR}, default: <repo>/assets/clips)",
+    )
+    parser.add_argument(
+        "--videos-dir",
+        type=Path,
+        default=None,
+        help=f"Directory containing optional local HL2 walkthrough MP4s (env: {ENV_VIDEOS_DIR})",
+    )
+    parser.add_argument(
+        "--cache-dir",
+        "--yt-cache-dir",
+        dest="cache_dir",
+        type=Path,
+        default=None,
+        help=f"Directory containing cached <video_id>.mp4 files (env: {ENV_CACHE_DIR}, default: ~/.cache/kgb-agent/yt_sources)",
+    )
+    parser.add_argument(
+        "--temp-dir",
+        type=Path,
+        default=None,
+        help=f"Temporary directory for downloaded clip sections (env: {ENV_TEMP_DIR}, default: <temp>/kgb_agent_sections)",
+    )
+    return parser
 
-    CLIPS_DIR.mkdir(parents=True, exist_ok=True)
-    TMP_SECTIONS_DIR.mkdir(parents=True, exist_ok=True)
 
-    beats = json.load(open(KGB_BEATS_PATH, encoding="utf-8"))["beats"]
-    sources_list = json.load(open(VIDEO_SOURCES_PATH, encoding="utf-8")).get("videos", [])
+def main(argv: list[str] | None = None) -> int:
+    parser = build_arg_parser()
+    args = parser.parse_args(argv)
+    paths = resolve_paths(
+        clips_dir=args.clips_dir,
+        videos_dir=args.videos_dir,
+        cache_dir=args.cache_dir,
+        temp_dir=args.temp_dir,
+    )
+
+    paths.clips_dir.mkdir(parents=True, exist_ok=True)
+    paths.temp_dir.mkdir(parents=True, exist_ok=True)
+    yt_cache_dir: Path = paths.cache_dir
+    if yt_cache_dir.is_symlink():
+        raise ValueError(f"Refusing to use symlink cache directory: {yt_cache_dir}")
+    if not yt_cache_dir.exists() or yt_cache_dir == YT_CACHE_DIR:
+        ensure_private_cache_dir(yt_cache_dir)
+
+    with open(KGB_BEATS_PATH, encoding="utf-8") as f:
+        beats = json.load(f)["beats"]
+    with open(VIDEO_SOURCES_PATH, encoding="utf-8") as f:
+        sources_list = json.load(f).get("videos", [])
     video_sources = {v["id"]: v for v in sources_list if "id" in v}
 
-    plan = build_clip_plan(beats, video_sources)
+    plan = build_clip_plan(beats, video_sources, paths=paths, yt_cache_dir=yt_cache_dir)
     all_jobs = []
     for bid in sorted(plan):
         for idx, j in enumerate(plan[bid]):
@@ -531,18 +851,53 @@ def main() -> int:
     results_by_beat: dict[int, list[tuple[int, dict[str, Any]]]] = {bid: [] for bid in plan}
     local_jobs = [
         j for j in all_jobs
-        if (j["vid"] == "C5a_TYmiwHg" and HL2_EP2_LOCAL.exists())
-        or (j["vid"] == "MgitaUVTLO0" and HL2_EP1_LOCAL.exists())
-        or (YT_CACHE_DIR / f"{j['vid']}.mp4").exists()
-        or (CLIPS_DIR / j["filename"]).exists()
+        if (j["vid"] == "C5a_TYmiwHg" and paths.hl2_ep2_local.exists())
+        or (j["vid"] == "MgitaUVTLO0" and paths.hl2_ep1_local.exists())
+        or get_cached_video(j["vid"], yt_cache_dir) is not None
+        or (not args.force and (paths.clips_dir / j["filename"]).exists())
     ]
     remote_jobs = [j for j in all_jobs if j not in local_jobs]
+
+    need_remote = bool(remote_jobs) or any(
+        j.get("splice")
+        and any(
+            not (
+                (svid == "C5a_TYmiwHg" and paths.hl2_ep2_local.exists())
+                or (svid == "MgitaUVTLO0" and paths.hl2_ep1_local.exists())
+            )
+            for svid, _, _ in j["splice"]
+        )
+        for j in local_jobs
+    )
+    tool_errors = check_required_tools(need_remote=need_remote)
+    if tool_errors:
+        for err in tool_errors:
+            print(f"[ERROR] {err}", file=sys.stderr, flush=True)
+        return 1
+
+    if need_remote and not shutil.which("node"):
+        print(
+            f"[INFO] 'node' not found on PATH; omitting --js-runtimes for yt-dlp. {TOOL_INSTALL_HINTS['node']}",
+            file=sys.stderr,
+            flush=True,
+        )
 
     print(f"Processing {len(local_jobs)} local/cached clips and {len(remote_jobs)} remote clips...", flush=True)
 
     # Local encodes with 4 workers
     with ThreadPoolExecutor(max_workers=4) as ex:
-        futs = {ex.submit(process_one_clip, j, video_sources, args.force): j for j in local_jobs}
+        futs = {
+            ex.submit(
+                process_one_clip,
+                j,
+                video_sources,
+                args.force,
+                paths,
+                args.allow_remote_components,
+                yt_cache_dir,
+            ): j
+            for j in local_jobs
+        }
         for fut in as_completed(futs):
             j = futs[fut]
             try:
@@ -554,7 +909,18 @@ def main() -> int:
 
     # Remote yt-dlp section downloads + encodes
     with ThreadPoolExecutor(max_workers=args.workers) as ex:
-        futs = {ex.submit(process_one_clip, j, video_sources, args.force): j for j in remote_jobs}
+        futs = {
+            ex.submit(
+                process_one_clip,
+                j,
+                video_sources,
+                args.force,
+                paths,
+                args.allow_remote_components,
+                yt_cache_dir,
+            ): j
+            for j in remote_jobs
+        }
         for fut in as_completed(futs):
             j = futs[fut]
             try:
