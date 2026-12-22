@@ -971,13 +971,6 @@ func _on_language_changed(_lang_code: String) -> void:
 	if _populated_sub_views[4]:
 		_render_gdd_view()
 
-## Refreshes localized UI labels, framework names/subtypes, books, and GDD view on language toggle.
-func _on_language_changed(_lang_code: String) -> void:
-	_apply_localization()
-	_populate_frameworks_list()
-	_render_books_page()
-	_render_gdd_view()
-
 ## Handles centralized desktop shortcuts dispatched from MainController.
 func handle_shortcut_action(action_name: StringName) -> bool:
 	var handled: bool = true

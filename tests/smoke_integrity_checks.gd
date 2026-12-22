@@ -202,7 +202,7 @@ static func _test_seq_validation_drift_and_loc(
 	root.add_child(dlg)
 	var emitted: Array[bool] = [false]
 	dlg.connect(&"slot_saved", func(_k: String, _d: Dictionary) -> void: emitted[0] = true)
-	dlg.call(&"open_for_cell", "a0_r0_c1", cells1["a0_r0_c1"], "0110", ch1)
+	dlg.call(&"open_for_cell", "a0_r0_c1", cells1["a0_r0_c1"], "0110", [], ch1)
 	var seq_edit: LineEdit = dlg.get(&"_seq_edit") as LineEdit
 	seq_edit.text = "0100"
 	dlg.call(&"_on_confirmed")

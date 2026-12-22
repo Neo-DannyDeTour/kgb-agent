@@ -85,6 +85,7 @@ var _nav_buttons: Array[Button] = []
 
 ## Tracks which workspace tab indices (`0..8`) have mounted their real scene.
 var _tab_loaded: Array[bool] = []
+var _shortcut_dialog: AcceptDialog = null
 
 ## Top bar title label.
 @onready var _app_title: Label = $RootVBox/TopBar/Margin/HeaderHBox/AppTitle
@@ -250,20 +251,21 @@ func _handle_tab_switch_shortcut(event: InputEventKey) -> bool:
 ## Handles project-level undo and redo when focus is outside native text editing controls.
 func _handle_undo_redo_shortcut(event: InputEventKey) -> bool:
 	if DataStore.active_project_id.is_empty():
-		return
+		return false
 	var focus_owner: Control = get_viewport().gui_get_focus_owner()
 	var in_text_ctrl: bool = (
 		focus_owner is LineEdit or focus_owner is TextEdit or focus_owner is CodeEdit
 	)
-	if in_text_ctrl and not key_event.alt_pressed:
-		return
-	if key_event.keycode == KEY_Z and not key_event.shift_pressed:
-		DataStore.undo_project()
-		get_viewport().set_input_as_handled()
-	elif key_event.keycode == KEY_Y or (key_event.keycode == KEY_Z and key_event.shift_pressed):
+	if in_text_ctrl and not event.alt_pressed:
+		return false
+	if event.is_action_pressed(&"redo", false, true) or (
+		event.ctrl_pressed and (event.keycode == KEY_Y or (event.keycode == KEY_Z and event.shift_pressed))
+	):
 		DataStore.redo_project()
 		return true
-	if event.is_action_pressed(&"undo", false, true):
+	if event.is_action_pressed(&"undo", false, true) or (
+		event.ctrl_pressed and event.keycode == KEY_Z and not event.shift_pressed
+	):
 		DataStore.undo_project()
 		return true
 	return false
@@ -280,7 +282,7 @@ func _dispatch_to_active_tab(action_name: StringName) -> bool:
 ## Opens the localized keyboard shortcuts reference dialog centered on screen.
 func _open_shortcut_help() -> void:
 	if _shortcut_dialog != null:
-		_shortcut_dialog.open_centered()
+		_shortcut_dialog.call(&"open_centered")
 
 
 ## Computes clamped effective content_scale_factor from OS scale, DPI fallback, and user scale.
@@ -422,9 +424,6 @@ func _connect_signals() -> void:
 
 	_shortcuts_btn.pressed.connect(_open_shortcut_help)
 
-	_status_dot.focus_entered.connect(_on_status_dot_focus_changed)
-	_status_dot.focus_exited.connect(_on_status_dot_focus_changed)
-	_status_dot.pressed.connect(_on_status_dot_pressed)
 	Events.ollama_status_changed.connect(_on_ollama_status_changed)
 	Events.provider_changed.connect(_on_provider_changed)
 	Events.language_changed.connect(_on_language_changed)
@@ -455,7 +454,7 @@ func _apply_localized_header() -> void:
 	_shortcuts_btn.text = Loc.t("shortcuts_btn")
 	_shortcuts_btn.tooltip_text = ShortcutHelperCls.format_shortcut(Loc.t("shortcuts_btn_tip"))
 	if _shortcut_dialog != null:
-		_shortcut_dialog.refresh_content()
+		_shortcut_dialog.call(&"refresh_content")
 
 
 ## Updates the active project badge text and color in the top bar.

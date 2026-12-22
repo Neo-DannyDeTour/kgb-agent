@@ -373,8 +373,8 @@ class PromptBuilder:
 		var prev_summary: String = _format_neighbor_beat(chapter_context.get("prev_beat"), lang)
 		_append_lore_section(lines, "PREVIOUS BEAT (leads into this scene)", prev_summary)
 
-		if not framework_id.is_empty() and framework_id.to_lower() != "none":
-			var fw_line: String = "MACRO FRAMEWORK: %s" % framework_id
+		if not fw_id.is_empty() and fw_id.to_lower() != "none":
+			var fw_line: String = "MACRO FRAMEWORK: %s" % fw_id
 			if not subtype.is_empty():
 				fw_line += " — %s" % subtype
 			lines.append(fw_line)
@@ -972,7 +972,8 @@ func build_screenplay_beat_prompt(
 	lang: String = "",
 	chapter_propp: Dictionary = {},
 	craft_lens_id: String = "",
-	include_beat_examples: bool = false
+	include_beat_examples: bool = false,
+	chapter_context: Dictionary = {}
 ) -> Dictionary:
 	var use_lang: String = DataStore.language if lang.is_empty() else lang
 	return PromptBuilder.build_screenplay_beat_prompt(
@@ -983,7 +984,8 @@ func build_screenplay_beat_prompt(
 		use_lang,
 		chapter_propp,
 		craft_lens_id,
-		include_beat_examples
+		include_beat_examples,
+		chapter_context
 	)
 
 

@@ -272,7 +272,7 @@ func _rebuild_timeline_rows(entries: Array[Dictionary], current_index: int) -> v
 		)
 		_timeline_list.add_child(row)
 
-	FocusLifecycleCls.restore_list_focus(_timeline_list, focus_state, _get_toolbar_fallback())
+	FocusLifecycleCls.restore_list_focus(_timeline_list, {}, _get_toolbar_fallback())
 
 
 ## Builds one clickable timeline snapshot card with active and selected highlights.
@@ -540,7 +540,7 @@ func _on_redo_pressed() -> void:
 func _on_clear_pressed() -> void:
 	UIFeedbackCls.popup_clamped(_clear_dialog)
 
-const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
+
 
 
 ## Clears older snapshots while preserving the current project state.
@@ -621,3 +621,11 @@ func _on_history_changed(_project_id: String) -> void:
 func _on_language_changed(_lang_code: String) -> void:
 	_apply_localization()
 	_refresh_timeline()
+
+
+## Returns the first enabled toolbar button as a safe focus fallback.
+func _get_toolbar_fallback() -> Control:
+	for btn: Button in [_undo_btn, _redo_btn, _clear_btn]:
+		if btn != null and not btn.disabled:
+			return btn
+	return FocusLifecycleCls.find_first_focusable(_timeline_list)

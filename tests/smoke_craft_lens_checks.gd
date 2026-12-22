@@ -9,7 +9,9 @@ static func _test_formalist_lenses_and_antislop(
 	ai_backend: Node,
 	check_fn: Callable
 ) -> void:
-	var craftLensHelperCls: GDScript = ResourceLoader.load("res://scripts/ai/craft_lens_helper.gd") as GDScript
+	var craft_lens_cls: GDScript = (
+		ResourceLoader.load("res://scripts/ai/craft_lens_helper.gd") as GDScript
+	)
 	var beats_rows: Array[Dictionary] = [
 		{"act": 0, "seq_code": "0100", "beat_ids": [1, 3], "notes": "Safe intro + friction"}
 	]

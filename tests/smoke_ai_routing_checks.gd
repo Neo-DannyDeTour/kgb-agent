@@ -275,3 +275,30 @@ static func _test_screenplay_draft_modes(
 	bs.free()
 	data_store.call(&"delete_project", proj_id)
 	data_store.call(&"set_active_project", prev_active)
+
+
+## Returns current history entry count for the active project in `data_store`.
+static func _history_count(data_store: Node) -> int:
+	var hist_v: Variant = data_store.get(&"history")
+	if hist_v != null and hist_v is Object:
+		var meta_v: Variant = (hist_v as Object).call(&"get_entries_meta")
+		if meta_v is Array:
+			return (meta_v as Array).size()
+	return 0
+
+
+
+
+## Configures `ScreenplayTab` draft state to simulate an active AI stream without network I/O.
+static func _begin_fake_draft(
+	sc: Node, mode: String, beat: Dictionary, prefix: String
+) -> void:
+	sc.set(&"_ai_draft_active", true)
+	sc.set(&"_ai_draft_mode", mode)
+	sc.set(&"_ai_draft_key", "ch_1::b_m1")
+	sc.set(&"_ai_draft_seq", "0100")
+	sc.set(&"_ai_draft_beat", beat.duplicate(true))
+	sc.set(&"_ai_draft_prefix", prefix)
+	sc.set(&"_ai_draft_buffer", "")
+
+

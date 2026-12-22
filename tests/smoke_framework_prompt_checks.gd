@@ -1,4 +1,8 @@
 extends RefCounted
+const ALL_TEN_FRAMEWORKS: Array[String] = [
+	"campbell", "harmon", "propp", "borges", "booker",
+	"vonnegut", "polti", "aristotle", "save_the_cat", "act_structures"
+]
 ## Smoke checks for PR #35 FrameworkPromptCompiler.
 
 

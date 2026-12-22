@@ -206,9 +206,9 @@ static func _test_ai_setup_and_recovery_v22(
 	var oai_ok: bool = false
 	if oai_res is GDScript:
 		var oai_gd: GDScript = oai_res
-		var o3_p: Dictionary = oai_gd.call(&"build_chat_payload", "o3-mini", "sys", "usr", 0.7)
-		var o1_p: Dictionary = oai_gd.call(&"build_chat_payload", "o1", "sys", "usr", 0.7)
-		var gpt_p: Dictionary = oai_gd.call(&"build_chat_payload", "gpt-4.1", "sys", "usr", 0.7)
+		var o3_p: Dictionary = oai_gd.call(&"build_chat_payload", "openai", "o3-mini", "sys", "usr", 0.7)
+		var o1_p: Dictionary = oai_gd.call(&"build_chat_payload", "openai", "o1", "sys", "usr", 0.7)
+		var gpt_p: Dictionary = oai_gd.call(&"build_chat_payload", "openai", "gpt-4.1", "sys", "usr", 0.7)
 		oai_ok = (
 			not o3_p.has("temperature")
 			and not JSON.stringify(o3_p).contains("\"temperature\"")

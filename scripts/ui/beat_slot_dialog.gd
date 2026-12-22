@@ -382,6 +382,7 @@ static func build_matrix_grid(
 	var cols_per_act: int = clampi(int(matrix.get("cols_per_act", 3)), 1, 6)
 	var act_counts: Array[int] = BeatMatrixOpsCls.ensure_act_slot_counts(matrix)
 	var placed: int = 0
+	var focus_coord: String = str(view_opts.get("focus_coord", ""))
 	var bt_count: int = 0
 	var act_tmpl: String = Loc.t("act_hdr_fmt")
 	var hdr_box: StyleBoxFlat = _get_act_header_box()
@@ -470,7 +471,7 @@ static func build_matrix_grid(
 		FocusLifecycleCls.tag_list_control(add_btn, "act_%d_add" % act_idx, "add")
 		act_col.add_child(add_btn)
 	FocusLifecycleCls.restore_list_focus(acts_hbox, focus_state)
-	return {"placed": placed, "has_bt": has_bt}
+	return {"placed": placed, "has_bt": bt_count > 0, "bt_count": bt_count}
 
 
 ## Builds Markdown treatment text for a single chapter's beat sequence and story text.

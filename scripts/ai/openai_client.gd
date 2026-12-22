@@ -149,22 +149,28 @@ static func is_reasoning_model(model_name: String) -> bool:
 
 ## Builds the Chat Completions JSON dictionary, omitting `temperature` for reasoning models.
 static func build_chat_payload(
+	provider_id: String,
 	model_name: String,
 	system_prompt: String,
 	user_prompt: String,
 	temperature: float = 0.7
 ) -> Dictionary:
+	var reasoning: bool = is_reasoning_model(model_name)
 	var messages: Array[Dictionary] = []
 	if not system_prompt.strip_edges().is_empty():
-		messages.append({"role": "system", "content": system_prompt})
+		var sys_role: String = "developer" if reasoning else "system"
+		messages.append({"role": sys_role, "content": system_prompt})
 	messages.append({"role": "user", "content": user_prompt})
+
 	var payload: Dictionary = {
 		"model": model_name,
 		"stream": true,
 		"messages": messages
 	}
-	if not is_reasoning_model(model_name):
+	if not reasoning:
 		payload["temperature"] = temperature
+	if provider_id == "openai":
+		payload["stream_options"] = {"include_usage": true}
 	return payload
 
 
@@ -498,43 +504,6 @@ func _process_sse_lines(lines: PackedStringArray) -> bool:
 			if not _handle_sse_payload(resp_dict):
 				return false
 	return _is_streaming
-
-
-## Returns true for OpenAI reasoning models (o1/o3/o4) that reject temperature and system role.
-static func is_reasoning_model(model_name: String) -> bool:
-	var lower: String = model_name.strip_edges().to_lower()
-	return (
-		lower == "o1" or lower.begins_with("o1-")
-		or lower == "o3" or lower.begins_with("o3-")
-		or lower == "o4" or lower.begins_with("o4-")
-	)
-
-
-## Builds chat completions request payload, adapting reasoning models and OpenAI usage options.
-static func build_chat_payload(
-	provider_id: String,
-	model_name: String,
-	system_prompt: String,
-	user_prompt: String,
-	temperature: float = 0.7
-) -> Dictionary:
-	var reasoning: bool = is_reasoning_model(model_name)
-	var messages: Array[Dictionary] = []
-	if not system_prompt.strip_edges().is_empty():
-		var sys_role: String = "developer" if reasoning else "system"
-		messages.append({"role": sys_role, "content": system_prompt})
-	messages.append({"role": "user", "content": user_prompt})
-
-	var payload: Dictionary = {
-		"model": model_name,
-		"stream": true,
-		"messages": messages
-	}
-	if not reasoning:
-		payload["temperature"] = temperature
-	if provider_id == "openai":
-		payload["stream_options"] = {"include_usage": true}
-	return payload
 
 
 ## Computes streaming throughput in tokens/sec with a 1 ms floor to prevent division by zero.

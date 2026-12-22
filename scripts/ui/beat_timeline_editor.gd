@@ -670,7 +670,7 @@ func _on_playhead_draw() -> void:
 			Vector2(px, 4.0), Vector2(px, rect.size.y - 4.0), COLOR_PLAYHEAD, 2.0
 		)
 	if _timeline_canvas.has_focus():
-		var focus_rect: Rect2 = Rect2(Vector2(1.0, 1.0), Vector2(width - 2.0, height - 2.0))
+		var focus_rect: Rect2 = Rect2(Vector2(1.0, 1.0), Vector2(rect.size.x - 2.0, rect.size.y - 2.0))
 		_timeline_canvas.draw_rect(focus_rect, COLOR_ACCENT, false, 2.0)
 
 ## Resets cached playhead pixel position and queues a playhead overlay redraw.

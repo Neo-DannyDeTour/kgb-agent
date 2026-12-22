@@ -106,13 +106,10 @@ var _pending_export_content: String = ""
 	$RootVBox/MainSplit/RecentProjectsPanel/RecentVBox/RecentHeaderRow/RecentHeader
 )
 @onready var _import_btn: Button = (
-	$MainSplit/RecentProjectsPanel/RecentVBox/RecentHeaderRow/ImportProjectBtn
+	$RootVBox/MainSplit/RecentProjectsPanel/RecentVBox/RecentHeaderRow/ImportProjectBtn
 )
 @onready var _search_edit: LineEdit = (
 	$RootVBox/MainSplit/RecentProjectsPanel/RecentVBox/RecentHeaderRow/SearchEdit
-)
-@onready var _import_btn: Button = (
-	$MainSplit/RecentProjectsPanel/RecentVBox/RecentHeaderRow/ImportProjectBtn
 )
 
 ## Empty list guidance label and projects card container.
@@ -131,7 +128,7 @@ var _pending_export_content: String = ""
 @onready var _export_dialog: FileDialog = $ExportFileDialog
 
 ## Native file picker and preview dialog for importing `.kgb.zip`, `.fountain`, and `.md`.
-@onready var _import_dialog: FileDialog = $ImportFileDialog
+@onready var _import_file_dialog: FileDialog = $ImportFileDialog
 @onready var _import_preview_dialog: ConfirmationDialog = $ImportPreviewDialog
 @onready var _import_preview_text: RichTextLabel = $ImportPreviewDialog/PreviewText
 
@@ -436,10 +433,10 @@ func _build_project_card(proj: Dictionary) -> PanelContainer:
 	bundle_btn.pressed.connect(_on_export_bundle_pressed.bind(proj_id))
 	exp_row.add_child(bundle_btn)
 
-	var export_btn: Button = Button.new()
-	export_btn.text = Loc.t("export_gdd_btn")
-	export_btn.pressed.connect(_on_export_gdd_pressed.bind(proj_id))
-	exp_row.add_child(export_btn)
+	var gdd_btn: Button = Button.new()
+	gdd_btn.text = Loc.t("export_gdd_btn")
+	gdd_btn.pressed.connect(_on_export_gdd_pressed.bind(proj_id))
+	exp_row.add_child(gdd_btn)
 
 	var json_btn: Button = Button.new()
 	json_btn.text = Loc.t("export_json_btn")
@@ -703,39 +700,6 @@ func _on_export_structured_pressed(proj_id: String, fmt: String) -> void:
 		_status_label.text = Loc.t("status_export_failed") % (".%s" % fmt)
 	else:
 		_status_label.text = Loc.t("status_exported_file") % out_path
-
-
-## Opens the native file picker for importing `.kgb.zip`, `.fountain`, or `.md` files.
-func _on_import_project_pressed() -> void:
-	_import_dialog.popup_centered()
-
-
-## Inspects the chosen import file and shows detected chapters/beats before creating the project.
-func _on_import_file_selected(file_path: String) -> void:
-	var lower: String = file_path.strip_edges().to_lower()
-	var preview: Dictionary = (
-		ProjectBundleCls.inspect_bundle(file_path)
-		if (lower.ends_with(".kgb.zip") or lower.ends_with(".zip"))
-		else ScriptImporterCls.parse_file(file_path)
-	)
-	if not bool(preview.get("ok", false)):
-		_status_label.text = Loc.t("status_import_failed") % str(preview.get("error", ""))
-		return
-	_pending_import_path = file_path
-	var header: String = Loc.t("import_preview_summary_fmt") % [
-		str(preview.get("title", "")),
-		str(preview.get("format", "")),
-		int(preview.get("chapters_count", 0)),
-		int(preview.get("beats_count", 0)),
-		int(preview.get("media_count", 0))
-	]
-	var lines: Array[String] = [header, ""]
-	var summaries_var: Variant = preview.get("chapter_summaries")
-	if summaries_var is Array:
-		for ch_sum: Variant in (summaries_var as Array):
-			lines.append("- %s" % str(ch_sum))
-	_import_preview_text.text = "\n".join(lines)
-	_import_preview_dialog.popup_centered()
 
 
 ## Executes confirmed import, activates the new project, and opens Beat Studio.

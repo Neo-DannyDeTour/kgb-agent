@@ -1,6 +1,7 @@
 extends RefCounted
 ## Smoke checks for PR #21 Fountain CodeEdit, highlighting, and completion.
 
+const ThemeBuilderCls = preload("res://scripts/ui/theme_builder.gd")
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 const FountainHighlighterCls = preload("res://scripts/ui/fountain_syntax_highlighter.gd")
 const FountainAutocompleteCls = preload("res://scripts/ui/fountain_autocomplete_provider.gd")
@@ -16,13 +17,13 @@ static func _test_script_code_edit_v22(check_fn: Callable) -> void:
 
 ## Verifies distinct Fountain syntax colors for SEQ, scene, character, paren, transition, and notes.
 static func _test_fountain_highlighter(check_fn: Callable) -> void:
-	var hl: FountainSyntaxHighlighter = FountainHighlighterCls.new()
-	var seq_map: Dictionary = hl.highlight_line_with_context("SEQ. 0100 - INTRO", true, false)
-	var sc_map: Dictionary = hl.highlight_line_with_context("EXT. ALLEY - NIGHT", true, false)
-	var ch_map: Dictionary = hl.highlight_line_with_context("BELLA (V.O.)", true, false)
-	var pa_map: Dictionary = hl.highlight_line_with_context("(whispering)", false, true)
-	var tr_map: Dictionary = hl.highlight_line_with_context("CUT TO:", true, false)
-	var nt_map: Dictionary = hl.highlight_line_with_context("Action [[check pace]]", true, false)
+	var hl: SyntaxHighlighter = FountainHighlighterCls.new()
+	var seq_map: Dictionary = hl.call(&"highlight_line_with_context", "SEQ. 0100 - INTRO", true, false)
+	var sc_map: Dictionary = hl.call(&"highlight_line_with_context", "EXT. ALLEY - NIGHT", true, false)
+	var ch_map: Dictionary = hl.call(&"highlight_line_with_context", "BELLA (V.O.)", true, false)
+	var pa_map: Dictionary = hl.call(&"highlight_line_with_context", "(whispering)", false, true)
+	var tr_map: Dictionary = hl.call(&"highlight_line_with_context", "CUT TO:", true, false)
+	var nt_map: Dictionary = hl.call(&"highlight_line_with_context", "Action [[check pace]]", true, false)
 	var colors_ok: bool = (
 		_span_color(seq_map, 0) == FountainHighlighterCls.COLOR_SEQ
 		and _span_color(sc_map, 0) == FountainHighlighterCls.COLOR_SCENE
@@ -37,7 +38,7 @@ static func _test_fountain_highlighter(check_fn: Callable) -> void:
 
 ## Verifies FountainAutocompleteProvider indexing and context-aware suggestions.
 static func _test_fountain_autocomplete(check_fn: Callable) -> void:
-	var prov: FountainAutocompleteProvider = FountainAutocompleteCls.new()
+	var prov: RefCounted = FountainAutocompleteCls.new()
 	var proj: Dictionary = {
 		"bible": {
 			"protagonist": "Bella Bittersweet - detective",
@@ -49,10 +50,10 @@ static func _test_fountain_autocomplete(check_fn: Callable) -> void:
 			}
 		}
 	}
-	prov.rebuild_index(proj)
-	var chars: Array[String] = prov.get_characters()
-	var locs: Array[String] = prov.get_locations()
-	var times: Array[String] = prov.get_times()
+	prov.call(&"rebuild_index", proj)
+	var chars: Array[String] = prov.call(&"get_characters")
+	var locs: Array[String] = prov.call(&"get_locations")
+	var times: Array[String] = prov.call(&"get_times")
 	check_fn.call(
 		chars.has("BELLA BITTERSWEET")
 		and chars.has("JOSEPHINE K")
@@ -62,18 +63,18 @@ static func _test_fountain_autocomplete(check_fn: Callable) -> void:
 		and times.has("RAIN"),
 		"FountainAutocompleteProvider indexes bible characters, protagonist, cues, locs, times"
 	)
-	var char_sug: Array[Dictionary] = prov.get_suggestions(PackedStringArray(["", "jo"]), 1, 2)
-	var loc_sug: Array[Dictionary] = prov.get_suggestions(PackedStringArray(["EXT. RO"]), 0, 7)
-	var time_sug: Array[Dictionary] = prov.get_suggestions(
+	var char_sug: Array[Dictionary] = prov.call(&"get_suggestions", PackedStringArray(["", "jo"]), 1, 2)
+	var loc_sug: Array[Dictionary] = prov.call(&"get_suggestions", PackedStringArray(["EXT. RO"]), 0, 7)
+	var time_sug: Array[Dictionary] = prov.call(&"get_suggestions", 
 		PackedStringArray(["EXT. ROOFTOP - N"]), 0, 16
 	)
-	var ext_sug: Array[Dictionary] = prov.get_suggestions(
+	var ext_sug: Array[Dictionary] = prov.call(&"get_suggestions", 
 		PackedStringArray(["", "BELLA (V)"]), 1, 8
 	)
-	var par_sug: Array[Dictionary] = prov.get_suggestions(
+	var par_sug: Array[Dictionary] = prov.call(&"get_suggestions", 
 		PackedStringArray(["BELLA", "(wh)"]), 1, 3
 	)
-	var tr_sug: Array[Dictionary] = prov.get_suggestions(PackedStringArray(["", ">CU"]), 1, 3)
+	var tr_sug: Array[Dictionary] = prov.call(&"get_suggestions", PackedStringArray(["", ">CU"]), 1, 3)
 	check_fn.call(
 		_has_display(char_sug, "JOSEPHINE K")
 		and _has_display(loc_sug, "ROOFTOP")

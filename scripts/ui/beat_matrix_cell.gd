@@ -872,55 +872,6 @@ func _on_synopsis_edit_gui_input(event: InputEvent) -> void:
 				commit_inline_edit()
 				_synopsis_edit.accept_event()
 
-## Applies panel fill and border style for empty, filled, focused, or selected state.
-func _apply_panel_style(beat_ids: Array[int]) -> void:
-	var focused: bool = has_focus()
-	if _is_kb_pickup_source():
-		var pick_box: StyleBoxFlat = ThemeBuilder.make_flat_box(
-			ThemeBuilder.BG_ELEVATED, ThemeBuilder.STATUS_WARN, 5, 6, 6
-		)
-		pick_box.border_width_left = 2
-		pick_box.border_width_top = 2
-		pick_box.border_width_right = 2
-		pick_box.border_width_bottom = 2
-		add_theme_stylebox_override(&"panel", pick_box)
-		return
-	if _is_selected:
-		var sel_box: StyleBoxFlat = ThemeBuilder.make_flat_box(
-			SELECT_BG_COLOR, SELECT_BORDER_COLOR, 5, 6, 6
-		)
-		var sel_w: int = 3 if focused else 2
-		sel_box.border_width_left = sel_w
-		sel_box.border_width_top = sel_w
-		sel_box.border_width_right = sel_w
-		sel_box.border_width_bottom = sel_w
-		add_theme_stylebox_override(&"panel", sel_box)
-		return
-	if not is_filled:
-		var empty_col: Color = ThemeBuilder.ACCENT if focused else ThemeBuilder.BORDER
-		var empty_box: StyleBoxFlat = ThemeBuilder.make_flat_box(
-			ThemeBuilder.BG_BASE, empty_col, 5, 6, 6
-		)
-		if focused:
-			empty_box.border_width_left = 2
-			empty_box.border_width_top = 2
-			empty_box.border_width_right = 2
-			empty_box.border_width_bottom = 2
-		add_theme_stylebox_override(&"panel", empty_box)
-		return
-	var has_bt: bool = beat_ids.has(31)
-	var border_col: Color = ThemeBuilder.STATUS_WARN if has_bt else ThemeBuilder.ACCENT
-	var fill_box: StyleBoxFlat = ThemeBuilder.make_flat_box(
-		ThemeBuilder.BG_ELEVATED, border_col, 5, 6, 6
-	)
-	if focused:
-		fill_box.border_width_left = 2
-		fill_box.border_width_top = 2
-		fill_box.border_width_right = 2
-		fill_box.border_width_bottom = 2
-	add_theme_stylebox_override(&"panel", fill_box)
-
-
 ## Recomputes panel styling using current cell data and focus/pickup state.
 func _refresh_panel_style() -> void:
 	_apply_panel_style(extract_beat_ids(_cell_data))

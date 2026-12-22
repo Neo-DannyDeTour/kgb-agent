@@ -1,6 +1,9 @@
 extends RefCounted
 ## Smoke checks for PR #37 InputMap ShortcutHelper and ShortcutHelpDialog.
 
+const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
+
+
 const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
 
 
@@ -43,7 +46,7 @@ static func _test_shortcuts_v22(root: Node, check_fn: Callable) -> void:
 		"ShortcutHelper.format_shortcut replaces {mod} token"
 	)
 
-	var dlg: AcceptDialog = ShortcutHelpDialogCls.new()
+	var dlg: AcceptDialog = (ResourceLoader.load("res://scripts/ui/shortcut_help_dialog.gd") as GDScript).new()
 	root.add_child(dlg)
 	dlg.call(&"refresh_localization")
 	check_fn.call(
@@ -63,7 +66,7 @@ static func _test_shortcuts_v22(root: Node, check_fn: Callable) -> void:
 		"beat_uid": "b_sc1", "seq_code": "0100", "custom_title": "Hero",
 		"beat_ids": [1], "notes": "Note", "locked": false
 	}
-	var dup_cnt: int = BeatMatrixOpsCls.duplicate_coords(proj, ch, mat, ["a0_r0_c0"])
+	var dup_cnt: int = (ResourceLoader.load("res://scripts/ui/beat_matrix_ops.gd") as GDScript).call(&"duplicate_coords", proj, ch, mat, ["a0_r0_c0"])
 	check_fn.call(dup_cnt == 1 and cells.size() == 2, "BeatMatrixOps.duplicate_coords clones cell")
-	var del_cnt: int = BeatMatrixOpsCls.clear_or_delete_coords(mat, ["a0_r0_c0"])
+	var del_cnt: int = (ResourceLoader.load("res://scripts/ui/beat_matrix_ops.gd") as GDScript).call(&"clear_or_delete_coords", mat, ["a0_r0_c0"])
 	check_fn.call(del_cnt == 1 and not cells.has("a0_r0_c0"), "BeatMatrixOps.clear_or_delete_coords")

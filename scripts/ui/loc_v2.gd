@@ -118,12 +118,10 @@ const STRINGS_V2: Dictionary = {
 		"ru": "Снимков истории пока нет. Правки появятся здесь."
 	},
 	"history_shortcut_hint": {
-		"en": "Shortcuts: Ctrl+Z Undo | Ctrl+Y / Ctrl+Shift+Z Redo | "
-		+ "In text: Ctrl+Alt+Z / Ctrl+Alt+Y Project Undo/Redo",
-		"ru": "Клавиши: Ctrl+Z Отмена | Ctrl+Y / Ctrl+Shift+Z Повтор | "
-		+ "В тексте: Ctrl+Alt+Z / Ctrl+Alt+Y история проекта"
-		"en": "Shortcuts: {mod}+Z Undo | {mod}+Y / {mod}+Shift+Z Redo",
-		"ru": "Клавиши: {mod}+Z Отмена | {mod}+Y / {mod}+Shift+Z Повтор"
+		"en": "Shortcuts: {mod}+Z Undo | {mod}+Y / {mod}+Shift+Z Redo | "
+		+ "In text: {mod}+Alt+Z / {mod}+Alt+Y Project Undo/Redo",
+		"ru": "Клавиши: {mod}+Z Отмена | {mod}+Y / {mod}+Shift+Z Повтор | "
+		+ "В тексте: {mod}+Alt+Z / {mod}+Alt+Y история проекта"
 	},
 	"history_confirm_clear": {
 		"en": "Clear all earlier history snapshots and keep only current state?",
@@ -685,7 +683,7 @@ const STRINGS_V2: Dictionary = {
 		"en": "Move to Beat Bank",
 		"ru": "Перенести в банк"
 	},
-	"cancel_btn": {"en": "Cancel", "ru": "Отмена"}
+	"cancel_btn": {"en": "Cancel", "ru": "Отмена"},
 	"claude_max_tokens_lbl": {
 		"en": "Max Output Tokens:",
 		"ru": "Макс. токенов вывода:"
@@ -990,10 +988,7 @@ const STRINGS_V2: Dictionary = {
 		"en": "Pan reference canvas",
 		"ru": "Перемещать холст референсов"
 	},
-	"import_project_btn": {
-		"en": "Import Project",
-		"ru": "Импорт проекта"
-	},
+	"import_project_btn": {"en": "Import Project...", "ru": "Импорт проекта..."},
 	"export_project_json_btn": {
 		"en": "Export JSON",
 		"ru": "Экспорт JSON"
@@ -1023,8 +1018,8 @@ const STRINGS_V2: Dictionary = {
 		"ru": "Не удалось импортировать проект JSON (неверный или нечитаемый файл)."
 	},
 	"status_export_failed": {
-		"en": "Export failed.",
-		"ru": "Ошибка экспорта."
+		"en": "Export failed (.%s)",
+		"ru": "Ошибка экспорта (.%s)"
 	},
 	"script_export_dialog_title": {
 		"en": "Export Screenplay",
@@ -1039,7 +1034,8 @@ const STRINGS_V2: Dictionary = {
 		"ru": "Экспорт для движка"
 	},
 	"status_exported_engine": {
-	"import_project_btn": {"en": "Import Project...", "ru": "Импорт проекта..."},
+		"en": "Exported engine data: %s",
+		"ru": "Экспортированы данные движка: %s"
 	},
 	"import_dialog_title": {
 		"en": "Import Project (.kgb.zip, .fountain, .md)",
@@ -1061,12 +1057,6 @@ const STRINGS_V2: Dictionary = {
 	"status_exported_file": {
 		"en": "Exported: %s",
 		"ru": "Экспортировано: %s"
-	},
-	"status_export_failed": {
-		"en": "Export failed (.%s)",
-		"ru": "Ошибка экспорта (.%s)"
-		"en": "Export failed: %s",
-		"ru": "Ошибка экспорта: %s"
 	},
 	"status_import_ok": {
 		"en": "Imported project: %s",

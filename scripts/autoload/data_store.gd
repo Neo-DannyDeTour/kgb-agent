@@ -283,6 +283,8 @@ var _v2_migrated: bool = false
 var _custom_clips: Dictionary = {}
 var _all_beats_cache: Array[Dictionary] = []
 var _beats_by_id: Dictionary = {}
+## In-memory normalized project cache keyed by sanitized project ID.
+var _project_cache: Dictionary = {}
 var _clip_counts_cache: Dictionary = {}
 var _custom_clip_exists_cache: Dictionary = {}
 var _project_seq_counter: int = 0
@@ -314,9 +316,10 @@ func save_settings() -> Error:
 	if md_export_dir.strip_edges().is_empty():
 		md_export_dir = Tools.get_default_md_export_dir()
 	claude_max_tokens = clampi(claude_max_tokens, 256, 65536)
-	for e: Array in [
+	for entry: Array in [
 		["ai", "provider", provider], ["ai", "ollama_model", ollama_model],
-		["ai", "gemini_model", gemini_model], ["ai", "claude_model", claude_model], ["ai", "claude_max_tokens", claude_max_tokens],
+		["ai", "gemini_model", gemini_model], ["ai", "claude_model", claude_model],
+		["ai", "claude_max_tokens", claude_max_tokens],
 		["ai", "openai_model", openai_model], ["ai", "custom_base_url", custom_base_url],
 		["ai", "custom_model", custom_model], ["ai", "custom_preset_name", custom_preset_name],
 		["ui", "language", language], ["ui", "ui_scale", ui_scale],
@@ -524,6 +527,7 @@ func create_project(
 	)
 	if _write_json_file(_get_project_path(project_id), project) != OK:
 		return {}
+	_project_cache[project_id] = project.duplicate(true)
 	Events.project_created.emit(project_id)
 	return project
 
@@ -536,7 +540,11 @@ func save_project(
 	if safe_id.is_empty():
 		return ""
 	var file_path: String = _get_project_path(safe_id)
-	var merged: Dictionary = ProjectSchemaCls.normalize_project(_load_json_dict(file_path))
+	var merged: Dictionary = (
+		(_project_cache[safe_id] as Dictionary).duplicate(true)
+		if _project_cache.has(safe_id)
+		else ProjectSchemaCls.normalize_project(_load_json_dict(file_path))
+	)
 	if payload.has("chapters"):
 		for key_var: Variant in payload.keys():
 			merged[key_var] = payload[key_var]
@@ -550,6 +558,7 @@ func save_project(
 	merged["updated_ts"] = Time.get_unix_time_from_system()
 	if _write_json_file(file_path, merged) != OK:
 		return ""
+	_project_cache[safe_id] = merged.duplicate(true)
 	Events.project_saved.emit(safe_id)
 	if not history_label.is_empty() and safe_id == active_project_id:
 		history.push_snapshot(history_label, merged)
@@ -561,12 +570,26 @@ func save_project(
 ## Loads and normalizes a narrative project dictionary by `project_id` from `user://projects/`.
 func load_project(project_id: String) -> Dictionary:
 	var sid: String = _sanitize_filename(project_id.strip_edges().trim_suffix(".json"))
-	var loaded: Dictionary = {} if sid.is_empty() else _load_json_dict(_get_project_path(sid))
+	if sid.is_empty():
+		return {}
+	if _project_cache.has(sid):
+		return (_project_cache[sid] as Dictionary).duplicate(true)
+	var loaded: Dictionary = _load_json_dict(_get_project_path(sid))
 	if loaded.is_empty():
 		return {}
 	if str(loaded.get("id", "")).is_empty():
 		loaded["id"] = sid
-	return ProjectSchemaCls.normalize_project(loaded)
+	var norm: Dictionary = ProjectSchemaCls.normalize_project(loaded)
+	_project_cache[sid] = norm.duplicate(true)
+	return norm
+
+## Clears cached normalized project data for `project_id`, or all entries if empty.
+func invalidate_project_cache(project_id: String = "") -> void:
+	if project_id.is_empty():
+		_project_cache.clear()
+		return
+	var sid: String = _sanitize_filename(project_id.strip_edges().trim_suffix(".json"))
+	_project_cache.erase(sid)
 
 ## Lists all saved projects sorted by `updated_at` descending.
 func list_projects() -> Array[Dictionary]:
@@ -605,6 +628,7 @@ func duplicate_project(project_id: String) -> Dictionary:
 	if _write_json_file(_get_project_path(new_id), dup) != OK:
 		ProjectBundleCls.delete_project_media_dir(new_id, PROJECT_MEDIA_DIR)
 		return {}
+	_project_cache[new_id] = dup.duplicate(true)
 	Events.project_created.emit(new_id)
 	return dup
 
@@ -633,6 +657,7 @@ func import_project_json(source_path: String) -> Dictionary:
 	var imported: Dictionary = ProjectSchemaCls.prepare_imported_project(raw, new_id, fallback)
 	if imported.is_empty() or _write_json_file(_get_project_path(new_id), imported) != OK:
 		return {}
+	_project_cache[new_id] = imported.duplicate(true)
 	Events.project_created.emit(new_id)
 	return imported
 
@@ -645,6 +670,7 @@ func delete_project(project_id: String) -> bool:
 	var removed: bool = false
 	if FileAccess.file_exists(path):
 		removed = (DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) == OK)
+	_project_cache.erase(safe_id)
 	history.flush()
 	history.delete_for_project(safe_id)
 	ProjectBundleCls.delete_project_media_dir(safe_id, PROJECT_MEDIA_DIR)
@@ -676,6 +702,7 @@ func import_project_file(file_path: String) -> Dictionary:
 	if _write_json_file(_get_project_path(new_id), res["project"]) != OK:
 		ProjectBundleCls.delete_project_media_dir(new_id, PROJECT_MEDIA_DIR)
 		return {"ok": false, "error": "Failed to save imported project"}
+	_project_cache[new_id] = (res["project"] as Dictionary).duplicate(true)
 	Events.project_created.emit(new_id)
 	return res
 
@@ -858,9 +885,6 @@ func export_text_file(filename: String, ext: String, content: String) -> String:
 	file.close()
 	return target_path
 
-## Exports Markdown text into `md_export_dir` and returns full saved path.
-func export_markdown(filename: String, content: String) -> String:
-	return export_text_file(filename, "md", content)
 func _is_explicit_path(path: String) -> bool:
 	return ProjectSchemaCls.is_explicit_path(path)
 
@@ -1159,6 +1183,7 @@ func _apply_history_snapshot(snap: Dictionary) -> bool:
 	normalized["updated_ts"] = Time.get_unix_time_from_system()
 	if _write_json_file(_get_project_path(active_project_id), normalized) != OK:
 		return false
+	_project_cache[active_project_id] = normalized.duplicate(true)
 	Events.project_saved.emit(active_project_id)
 	Events.project_structure_changed.emit(active_project_id, "history")
 	Events.history_changed.emit(active_project_id)

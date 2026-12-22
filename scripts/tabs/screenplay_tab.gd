@@ -25,8 +25,6 @@ const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
 
 
 ## Preloaded [ProjectSchema], [ScreenplayModel], and Fountain CodeEdit helpers.
-const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
-const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 const FountainHighlighterCls = preload("res://scripts/ui/fountain_syntax_highlighter.gd")
 const FountainAutocompleteCls = preload("res://scripts/ui/fountain_autocomplete_provider.gd")
 const FountainSmartFormatCls = preload("res://scripts/ui/fountain_smart_format.gd")
@@ -40,8 +38,6 @@ const FONT_SIZE_DEFAULT: int = 14
 const FONT_SIZE_MIN: int = 10
 const FONT_SIZE_MAX: int = 28
 const FONT_SIZE_STEP: int = 2
-const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
-const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
 const ED_PATH: String = "RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/"
 const PRV_PATH: String = "RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel/PreviewVBox/"
@@ -64,7 +60,6 @@ const PV_HDR: String = PV_VB + "PreviewHeaderRow/"
 ## Loaded V2 project, chapter scope, filtered beats, active beat, and UI loading/preview state.
 const DiagnosticsPanelCls = preload("res://scripts/ui/structural_diagnostics_panel.gd")
 ## Method name on [AIBackend] used to stream a drafted Fountain scene for a beat.
-const METHOD_AI_DRAFT: StringName = &"draft_screenplay_beat"
 
 ## Currently loaded V2 project, scope filter, beat list, and UI/dirty state flags.
 var _project: Dictionary = {}
@@ -74,20 +69,20 @@ var _current_beat: Dictionary = {}
 var _loading_ui: bool = false
 var _preview_full_mode: bool = false
 var _preview_stale: bool = false
+var _pending_export_ext: String = ""
+var _pending_export_content: String = ""
+var _editor_font_size: int = FONT_SIZE_DEFAULT
 
 ## Dirty flags and Tab line-format cycle state for the active beat.
 var _dirty_seq: bool = false
 var _dirty_title: bool = false
 var _dirty_script: bool = false
 
-var _dirty_seq: bool = false
-var _dirty_title: bool = false
-var _dirty_script: bool = false
 
 ## Line format cycle, autocomplete provider, and re-entrancy guards for `_script_edit`.
 var _last_cycled_line: int = -1
 var _last_cycled_stage: int = -1
-var _autocomplete: FountainAutocompleteProvider = null
+var _autocomplete: RefCounted = null
 var _auto_editing: bool = false
 var _completion_forced: bool = false
 
@@ -144,6 +139,7 @@ var _diag_panel: DiagnosticsPanelCls = null
 @onready var _fmt_trans_btn: Button = get_node(FMT_TB + "FmtTransBtn") as Button
 @onready var _fmt_note_btn: Button = get_node(FMT_TB + "FmtNoteBtn") as Button
 @onready var _ai_draft_btn: Button = get_node(FMT_TB + "AiDraftBtn") as Button
+@onready var _ai_draft_mode_opt: OptionButton = get_node(FMT_TB + "AiDraftModeOption") as OptionButton
 @onready var _script_edit: CodeEdit = get_node(ED_VB + "ScriptEdit") as CodeEdit
 @onready var _status_lbl: Label = get_node(ED_VB + "StatusRow/StatusLabel") as Label
 @onready var _open_settings_btn: Button = get_node(ED_VB + "StatusRow/OpenSettingsBtn") as Button
@@ -596,7 +592,7 @@ func _commit_cell_field(field_name: String, new_value: String, history_label: St
 	return not saved.is_empty()
 
 ## Commits `seq_code` (with format/duplicate validation and drift notice) or `custom_title`.
-func _commit_seq_edit() -> void:
+func _commit_seq_edit() -> bool:
 	if not _dirty_seq or _loading_ui or _current_beat.is_empty():
 		return false
 	_dirty_seq = false
@@ -610,7 +606,7 @@ func _commit_seq_edit() -> void:
 		_loading_ui = false
 		_set_status(Loc.t(str(vres.get("error_key", "seq_err_format"))), true)
 		_refresh_preview()
-		return
+		return false
 	var clean_seq: String = str(vres.get("normalized", ""))
 	var saved: bool = _commit_cell_field("seq_code", clean_seq, "Edit SEQ code (%s)" % clean_seq)
 	if saved and ScreenplayModelCls.detect_seq_drift(ch):
@@ -629,7 +625,7 @@ func _commit_title_edit() -> bool:
 	return saved
 
 ## Commits unified screenplay body to both `beat_scripts[skey]` and `cell["notes"]`.
-func _commit_script_edit(custom_label: String = "") -> void:
+func _commit_script_edit(custom_label: String = "") -> bool:
 	if not _dirty_script or _loading_ui or _current_beat.is_empty():
 		return false
 	_dirty_script = false
@@ -641,7 +637,7 @@ func _commit_script_edit(custom_label: String = "") -> void:
 	var old_text: String = _get_script_text_from_dict(beat_scripts, skey)
 	var new_text: String = _script_edit.text
 	if old_text == new_text:
-		return
+		return false
 	beat_scripts[skey] = new_text
 	var seq_tag: String = str(_current_beat.get("seq_code", ""))
 	var label: String = (
@@ -653,6 +649,7 @@ func _commit_script_edit(custom_label: String = "") -> void:
 		_refresh_current_outline_label()
 	_diag_panel.validate_and_show_fountain(new_text)
 	_refresh_autocomplete_index()
+	return not saved.is_empty()
 
 ## Updates the selected row's label in the navigator list after editing SEQ or title.
 func _refresh_current_outline_label() -> void:
@@ -780,13 +777,17 @@ func _export_script(fmt: String) -> void:
 	var is_eng: bool = NarrativeExporterCls.is_supported_format(fmt)
 	var ext: String = (
 		NarrativeExporterCls.get_format_extension(fmt) if is_eng
-		else ("html" if fmt != "fountain" and fmt != "md" else fmt)
+		else (fmt if fmt in ["fountain", "md", "json", "csv"] else "html")
 	)
 	var filter_str: String = (
 		"*.%s ; %s" % [ext, ext.to_upper()] if is_eng
 		else (
 			"*.fountain ; Fountain Screenplay" if ext == "fountain"
-			else ("*.md ; Markdown" if ext == "md" else "*.html ; Printable HTML")
+			else (
+			"*.md ; Markdown" if ext == "md"
+			else ("*.json ; JSON" if ext == "json"
+				else ("*.csv ; CSV" if ext == "csv" else "*.html ; Printable HTML"))
+		)
 		)
 	)
 	_pending_export_ext = ext
@@ -796,9 +797,16 @@ func _export_script(fmt: String) -> void:
 			ScreenplayModelCls.export_project_fountain(_project, _scope_chapter_id, DataStore.language)
 			if ext == "fountain" else (
 				ScreenplayModelCls.export_project_markdown(_project, _scope_chapter_id, DataStore.language)
-				if ext == "md" else ScreenplayModelCls.export_project_printable_html(
+				if ext == "md" else (
+					ScreenplayModelCls.export_project_json(
+						_project, _scope_chapter_id, DataStore.language
+					) if ext == "json" else (
+						ScreenplayModelCls.export_project_csv(
+							_project, _scope_chapter_id, DataStore.language
+						) if ext == "csv"
+						else ScreenplayModelCls.export_project_printable_html(
 					_project, _scope_chapter_id, DataStore.language
-				)
+				)))
 			)
 		)
 	)
@@ -826,7 +834,7 @@ func _on_export_file_selected(path: String) -> void:
 		return
 	if not target_path.to_lower().ends_with("." + ext):
 		target_path += "." + ext
-	var saved_path: String = DataStore.export_text_file(target_path, ext, content, true)
+	var saved_path: String = DataStore.export_text_file(target_path, ext, content)
 	_set_status(
 		"Export failed (.%s)" % ext if saved_path.is_empty() else "Exported: %s" % saved_path,
 		saved_path.is_empty()
@@ -834,28 +842,6 @@ func _on_export_file_selected(path: String) -> void:
 func _on_export_dialog_canceled() -> void:
 	_pending_export_ext = ""
 	_pending_export_content = ""
-
-				stem += "_" + str((ch_var as Dictionary).get("title", "chapter"))
-	var content: String = ""
-	var ext: String = fmt if fmt in ["fountain", "md", "json", "csv"] else "html"
-	var l: String = DataStore.language
-	if ext == "fountain":
-		content = ScreenplayModelCls.export_project_fountain(_project, _scope_chapter_id, l)
-	elif ext == "md":
-		content = ScreenplayModelCls.export_project_markdown(_project, _scope_chapter_id, l)
-	elif ext == "json":
-		content = ScreenplayModelCls.export_project_json(_project, _scope_chapter_id, l)
-	elif ext == "csv":
-		content = ScreenplayModelCls.export_project_csv(_project, _scope_chapter_id, l)
-	else:
-		content = ScreenplayModelCls.export_project_printable_html(_project, _scope_chapter_id, l)
-	var saved_path: String = DataStore.export_text_file(stem, ext, content)
-	if saved_path.is_empty():
-		_set_status(Loc.t("status_export_failed") % (".%s" % ext), true)
-	else:
-		_set_status(Loc.t("status_exported_file") % saved_path, false)
-		if ext == "html":
-			OS.shell_open(ProjectSettings.globalize_path(saved_path))
 
 ## Steps selection backward or forward in the filtered navigator list.
 func _step_beat(delta: int) -> void:
@@ -1089,7 +1075,7 @@ func _configure_script_edit() -> void:
 	_autocomplete = FountainAutocompleteCls.new()
 func _refresh_autocomplete_index() -> void:
 	if _autocomplete != null:
-		_autocomplete.rebuild_index(_project, _script_edit.text)
+		_autocomplete.call(&"rebuild_index", _project, _script_edit.text)
 func _on_script_text_changed() -> void:
 	if _loading_ui or _auto_editing:
 		return
@@ -1112,7 +1098,7 @@ func _on_code_completion_requested() -> void:
 	if _loading_ui or _ai_draft_active or _autocomplete == null:
 		_script_edit.cancel_code_completion()
 		return
-	_autocomplete.populate_code_edit(_script_edit, forced)
+	_autocomplete.call(&"populate_code_edit", _script_edit, forced)
 
 ## Handles Ctrl+S, Ctrl+Space, Tab/Shift+Tab cycling, and smart Enter inside `_script_edit`.
 func _on_script_gui_input(event: InputEvent) -> void:
@@ -1308,7 +1294,7 @@ func _flush_pending_ai_tokens() -> void:
 	_loading_ui = false
 	_dirty_script = true
 	_schedule_preview_refresh()
-func _on_generation_finished(_full_response: String) -> void:
+func _on_generation_finished(full_response: String) -> void:
 	if not _ai_draft_active:
 		return
 	_flush_pending_ai_tokens()
@@ -1393,3 +1379,18 @@ func _on_renumber_custom_action(action: StringName) -> void:
 	DataStore.save_project(pid, _project, "Renumber all chapters SEQ", SOURCE_TAB)
 	_rebuild_beat_list(true)
 	_set_status(Loc.t("script_renumbered_all"), false)
+
+
+## Applies `_editor_font_size` to `_script_edit` and `_preview_rich`.
+func _apply_editor_font_size() -> void:
+	var clamped: int = clampi(_editor_font_size, FONT_SIZE_MIN, FONT_SIZE_MAX)
+	_editor_font_size = clamped
+	if _script_edit != null:
+		_script_edit.add_theme_font_size_override(&"font_size", clamped)
+
+
+## Exports scoped screenplay via pluggable game-engine exporter popup selection.
+func _on_export_engine_selected(id: int) -> void:
+	var fmt: String = NarrativeExporterCls.get_format_id_by_index(id)
+	if not fmt.is_empty():
+		_export_script(fmt)

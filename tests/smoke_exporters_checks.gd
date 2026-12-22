@@ -1,4 +1,5 @@
 extends RefCounted
+const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 ## Smoke checks for PR #13 pluggable narrative exporters.
 
 const NarrativeExporterCls = preload("res://scripts/data/exporters/narrative_exporter.gd")

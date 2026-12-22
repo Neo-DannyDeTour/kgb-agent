@@ -1,6 +1,8 @@
 extends RefCounted
 ## Smoke checks for PR #34 StructuralValidator and ProjectPacingBar.
 
+const LocV2Cls = preload("res://scripts/ui/loc_v2.gd")
+
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 const StructuralValidatorCls = preload("res://scripts/data/structural_validator.gd")
 

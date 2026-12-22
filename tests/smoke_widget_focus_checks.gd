@@ -3,10 +3,10 @@ extends RefCounted
 
 
 static func _test_keyboard_focus_controls(root: Node, check_fn: Callable) -> void:
-	var RefCardCls: GDScript = preload("res://scripts/ui/ref_image_card.gd")
-	var RefCanvasCls: GDScript = preload("res://scripts/ui/ref_canvas.gd")
-	var MatrixCellCls: GDScript = preload("res://scripts/ui/beat_matrix_cell.gd")
-	var BankCardCls: GDScript = preload("res://scripts/ui/beat_bank_card.gd")
+	var RefCardCls: GDScript = ResourceLoader.load("res://scripts/ui/ref_image_card.gd") as GDScript
+	var RefCanvasCls: GDScript = ResourceLoader.load("res://scripts/ui/ref_canvas.gd") as GDScript
+	var MatrixCellCls: GDScript = ResourceLoader.load("res://scripts/ui/beat_matrix_cell.gd") as GDScript
+	var BankCardCls: GDScript = ResourceLoader.load("res://scripts/ui/beat_bank_card.gd") as GDScript
 
 	var card: Control = RefCardCls.new()
 	root.add_child(card)

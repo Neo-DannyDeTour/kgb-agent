@@ -108,28 +108,6 @@ func _gui_input(event: InputEvent) -> void:
 		accept_event()
 
 
-## Starts inline editing on plain left-click release without blocking drag-and-drop.
-func _gui_input(event: InputEvent) -> void:
-	if not (event is InputEventMouseButton):
-		return
-	var mb: InputEventMouseButton = event
-	if mb.button_index != MOUSE_BUTTON_LEFT:
-		return
-	if mb.pressed:
-		if not _editing_inline:
-			_press_pending = true
-			_press_pos = mb.position
-	elif _press_pending and not _editing_inline:
-		_press_pending = false
-		if _press_pos.distance_to(mb.position) < 8.0:
-			var focus_syn: bool = (
-				_notes_label != null and _notes_label.visible
-				and mb.position.y >= _notes_label.position.y
-			)
-			begin_inline_edit(focus_syn)
-			accept_event()
-
-
 ## Returns drag payload when dragging this bank card onto the Act Matrix.
 func _get_drag_data(_at_position: Vector2) -> Variant:
 	_press_pending = false
@@ -239,12 +217,6 @@ func _is_kb_pickup_source() -> bool:
 		str(payload.get("type", "")) == DRAG_TYPE_BANK
 		and str(payload.get("uid", "")) == card_uid
 	)
-	var border_col: Color = BeatCardColorsCls.get_border_color(color_tag, default_border)
-	var bg_col: Color = BeatCardColorsCls.get_bg_color(color_tag, ThemeBuilder.BG_ELEVATED)
-	var box: StyleBoxFlat = ThemeBuilder.make_flat_box(bg_col, border_col, 4, 8, 6)
-	if not color_tag.is_empty():
-		box.border_width_left = 4
-	add_theme_stylebox_override(&"panel", box)
 
 
 ## Activates inline editing of this bank card's `custom_title` and `synopsis`.
