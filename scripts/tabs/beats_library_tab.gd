@@ -2,6 +2,11 @@
 class_name BeatsLibraryTab
 extends MarginContainer
 
+## Centralized URL and local media launcher preload.
+const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
+
+const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
+
 ## Currently selected beat ID in the 55 Beats Catalog (`1..55`).
 var _selected_beat_id: int = 1
 
@@ -20,11 +25,23 @@ var _active_clip_idx: int = 0
 ## Toggle buttons inside `_clip_selector_row`.
 var _clip_buttons: Array[Button] = []
 
+## Currently displayed beat ID in the detail panel (`-1` uninitialized, `0` empty state).
+var _displayed_beat_id: int = -1
+
+## Precomputed lowercase search text per beat ID.
+var _search_index: Dictionary = {}
+
+## One-shot debounce timer (120 ms) batching rapid search input keystrokes.
+var _search_debounce_timer: Timer = null
+
 ## True when a selected beat clip is waiting for Catalog visibility before loading.
 var _pending_clip_load: bool = false
 
 ## True after `_ready()` has settled in the parent container so visibility checks are final.
 var _initial_ready_settled: bool = false
+
+## True once the Video Sources & Credits sub-view has been populated.
+var _sources_populated: bool = false
 
 ## Sub-view button for 55 Beats Catalog.
 @onready var _catalog_sub_btn: Button = $MainVBox/SubNavRow/CatalogSubBtn
@@ -149,6 +166,7 @@ func _ready() -> void:
 
 	_search_edit.text_changed.connect(_on_filter_changed)
 	_category_option.item_selected.connect(_on_category_selected)
+	ThemeBuilder.bind_option_tooltip(_category_option)
 	_lang_toggle_btn.toggled.connect(_on_lang_toggled)
 	_beats_list.item_selected.connect(_on_beat_selected)
 	_add_to_studio_btn.pressed.connect(_on_add_to_studio_pressed)
@@ -158,10 +176,16 @@ func _ready() -> void:
 	Events.open_beat_in_library.connect(_on_open_beat_in_library)
 	Events.custom_clip_attached.connect(_on_custom_clip_attached)
 
+	_search_debounce_timer = Timer.new()
+	_search_debounce_timer.one_shot = true
+	_search_debounce_timer.wait_time = 0.12
+	_search_debounce_timer.timeout.connect(_on_search_debounce_timeout)
+	add_child(_search_debounce_timer)
+
 	_apply_localization()
+	_build_search_index()
 	_populate_categories()
-	_rebuild_beats_list()
-	_populate_video_sources()
+	_rebuild_beats_list(true)
 	_switch_sub_view(0)
 	call_deferred(&"_finish_initial_setup")
 
@@ -193,6 +217,11 @@ func _verify_invariants() -> void:
 ## Switches between Catalog (`0`), Timeline (`1`), and Video Sources (`2`) sub-views.
 func _switch_sub_view(index: int) -> void:
 	var clamped: int = clampi(index, 0, _sub_buttons.size() - 1)
+	if clamped == 1:
+		_timeline_editor.ensure_initialized()
+	elif clamped == 2 and not _sources_populated:
+		_sources_populated = true
+		_populate_video_sources()
 	_sub_view_tabs.current_tab = clamped
 	for i: int in range(_sub_buttons.size()):
 		_sub_buttons[i].set_pressed_no_signal(i == clamped)
@@ -245,10 +274,38 @@ func _populate_categories() -> void:
 		if cats[i] == prev_cat:
 			select_idx = i + 1
 	_category_option.select(select_idx)
+	ThemeBuilder.sync_option_tooltip(_category_option)
+
+
+## Precomputes lowercase searchable text per beat for O(1) lookup during filtering.
+func _build_search_index() -> void:
+	_search_index.clear()
+	for beat: Dictionary in DataStore.get_all_beats():
+		var b_id: int = int(beat.get("id", 0))
+		_search_index[b_id] = _build_beat_search_text(beat)
+
+
+## Builds the lowercase searchable haystack string for a single beat dictionary.
+func _build_beat_search_text(beat: Dictionary) -> String:
+	var hay_parts: Array[String] = [
+		str(beat.get("id", "")),
+		str(beat.get("title_en", "")),
+		str(beat.get("title_ru", "")),
+		str(beat.get("summary_en", "")),
+		str(beat.get("summary_ru", "")),
+		str(beat.get("category", ""))
+	]
+	for ex_key: String in ["examples_en", "examples_ru"]:
+		var arr_var: Variant = beat.get(ex_key)
+		if arr_var is Array:
+			var arr: Array = arr_var
+			for item: Variant in arr:
+				hay_parts.append(str(item))
+	return " ".join(hay_parts).to_lower()
 
 
 ## Filters and populates the left-hand 55 Beats ItemList.
-func _rebuild_beats_list() -> void:
+func _rebuild_beats_list(force_refresh: bool = false) -> void:
 	var query: String = _search_edit.text.strip_edges().to_lower()
 	var cat_idx: int = _category_option.selected
 	var cat_filter: String = ""
@@ -268,8 +325,8 @@ func _rebuild_beats_list() -> void:
 
 		var b_id: int = int(beat.get("id", 0))
 		var title: String = DataStore.get_beat_title(b_id)
-		var clips: Array[Dictionary] = DataStore.get_beat_clips(b_id)
-		var clip_badge: String = "" if clips.is_empty() else " [%d MP4]" % clips.size()
+		var clip_count: int = DataStore.get_beat_clip_count(b_id)
+		var clip_badge: String = "" if clip_count <= 0 else " [%d MP4]" % clip_count
 		_beats_list.add_item("#%02d  %s%s" % [b_id, title, clip_badge])
 		_filtered_beats.append(beat)
 		if b_id == _selected_beat_id:
@@ -280,42 +337,40 @@ func _rebuild_beats_list() -> void:
 			select_list_idx = 0
 		_beats_list.select(select_list_idx)
 		_beats_list.ensure_current_is_visible()
-		_display_beat_details(_filtered_beats[select_list_idx])
+		var target_beat: Dictionary = _filtered_beats[select_list_idx]
+		var target_id: int = int(target_beat.get("id", 1))
+		_selected_beat_id = target_id
+		if force_refresh or target_id != _displayed_beat_id:
+			_display_beat_details(target_beat, force_refresh)
 	else:
 		_beat_title_label.text = Loc.t("no_matching_beats")
 		_category_badge_label.text = ""
+		_category_badge_label.tooltip_text = ""
 		_summary_rich.text = Loc.t("adjust_filters_hint")
 		_game_refs_panel.visible = false
 		_backtracking_panel.visible = false
-		_rebuild_clip_selector([])
-		_pending_clip_load = false
-		_video_player.load_clip("", {"beat_id": 0})
+		if force_refresh or _displayed_beat_id != 0:
+			_displayed_beat_id = 0
+			_rebuild_clip_selector([])
+			_pending_clip_load = false
+			_video_player.load_clip("", {"beat_id": 0})
 
 
 ## Returns true if `beat` matches the lowercase search string `query`.
 func _beat_matches_query(beat: Dictionary, query: String) -> bool:
-	var hay_parts: Array[String] = [
-		str(beat.get("id", "")),
-		str(beat.get("title_en", "")),
-		str(beat.get("title_ru", "")),
-		str(beat.get("summary_en", "")),
-		str(beat.get("summary_ru", "")),
-		str(beat.get("category", ""))
-	]
-	for ex_key: String in ["examples_en", "examples_ru"]:
-		var arr_var: Variant = beat.get(ex_key)
-		if arr_var is Array:
-			var arr: Array = arr_var
-			for item: Variant in arr:
-				hay_parts.append(str(item))
-	var combined: String = " ".join(hay_parts).to_lower()
+	var b_id: int = int(beat.get("id", 0))
+	var indexed: Variant = _search_index.get(b_id)
+	var combined: String = str(indexed) if indexed is String else _build_beat_search_text(beat)
 	return combined.contains(query)
 
 
 ## Displays full EN/RU explanation, examples, game refs, #31 rules, and multi-clips for `beat`.
-func _display_beat_details(beat: Dictionary) -> void:
+func _display_beat_details(beat: Dictionary, force_refresh: bool = false) -> void:
 	var b_id: int = int(beat.get("id", 1))
 	_selected_beat_id = b_id
+	if not force_refresh and b_id == _displayed_beat_id:
+		return
+	_displayed_beat_id = b_id
 	var is_ru: bool = (DataStore.language == "ru")
 	var title: String = DataStore.get_beat_title(b_id)
 	var alt_title: String = str(beat.get("title_en" if is_ru else "title_ru", ""))
@@ -325,6 +380,7 @@ func _display_beat_details(beat: Dictionary) -> void:
 	if not alt_title.is_empty() and alt_title != title:
 		_beat_title_label.text += "  (%s)" % alt_title
 	_category_badge_label.text = "[%s]" % Loc.translate_category(cat)
+	_category_badge_label.tooltip_text = Loc.translate_category(cat)
 
 	var summary_main: String = str(beat.get("summary_ru" if is_ru else "summary_en", ""))
 	var summary_alt: String = str(beat.get("summary_en" if is_ru else "summary_ru", ""))
@@ -403,11 +459,11 @@ func _rebuild_game_references(beat: Dictionary, is_ru: bool) -> void:
 		row.add_child(lbl)
 
 		var url_str: String = str(ref_d.get("url", "")).strip_edges()
-		if not url_str.is_empty():
+		if SafeLauncherCls.is_valid_web_url(url_str):
 			var btn: Button = Button.new()
 			btn.text = Loc.t("open_yt_btn")
 			btn.tooltip_text = url_str
-			btn.pressed.connect(func() -> void: OS.shell_open(url_str))
+			btn.pressed.connect(func() -> void: SafeLauncherCls.open_web_url(url_str))
 			row.add_child(btn)
 
 		_game_refs_list.add_child(row)
@@ -501,11 +557,12 @@ func _rebuild_video_ref_buttons(beat: Dictionary) -> void:
 	lbl.text = Loc.t("yt_refs_lbl")
 	_refs_row.add_child(lbl)
 	for i: int in range(mini(refs_arr.size(), 4)):
-		var url_str: String = str(refs_arr[i])
+		var url_str: String = str(refs_arr[i]).strip_edges()
 		var btn: Button = Button.new()
 		btn.text = "%s #%d" % [Loc.t("open_yt_btn"), i + 1]
+		btn.disabled = not SafeLauncherCls.is_valid_web_url(url_str)
 		btn.tooltip_text = url_str
-		btn.pressed.connect(func() -> void: OS.shell_open(url_str))
+		btn.pressed.connect(func() -> void: SafeLauncherCls.open_web_url(url_str))
 		_refs_row.add_child(btn)
 
 
@@ -553,12 +610,12 @@ func _populate_video_sources() -> void:
 		meta_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		info_box.add_child(meta_lbl)
 
-		var url_str: String = str(v.get("url", ""))
+		var url_str: String = str(v.get("url", "")).strip_edges()
 		var open_btn: Button = Button.new()
 		open_btn.text = Loc.t("open_yt_btn")
-		open_btn.disabled = url_str.is_empty()
+		open_btn.disabled = not SafeLauncherCls.is_valid_web_url(url_str)
 		open_btn.tooltip_text = url_str
-		open_btn.pressed.connect(func() -> void: OS.shell_open(url_str))
+		open_btn.pressed.connect(func() -> void: SafeLauncherCls.open_web_url(url_str))
 		row.add_child(open_btn)
 
 		_sources_vbox.add_child(card)
@@ -582,13 +639,23 @@ func _on_sub_tab_pressed(index: int) -> void:
 	_switch_sub_view(index)
 
 
-## Rebuilds filtered beat list when search text changes.
+## Debounces filtered beat list rebuilds when search text changes.
 func _on_filter_changed(_new_text: String) -> void:
+	if _search_debounce_timer != null and _search_debounce_timer.is_inside_tree():
+		_search_debounce_timer.start()
+	else:
+		_rebuild_beats_list()
+
+
+## Rebuilds the filtered beat list once search input debounce elapses.
+func _on_search_debounce_timeout() -> void:
 	_rebuild_beats_list()
 
 
 ## Rebuilds filtered beat list when category dropdown changes.
 func _on_category_selected(_index: int) -> void:
+	if _search_debounce_timer != null:
+		_search_debounce_timer.stop()
 	_rebuild_beats_list()
 
 
@@ -610,25 +677,55 @@ func _on_add_to_studio_pressed() -> void:
 
 ## Syncs catalog UI and translations when global language changes.
 func _on_global_language_changed(_lang_code: String) -> void:
+	if _search_debounce_timer != null:
+		_search_debounce_timer.stop()
 	_apply_localization()
 	_populate_categories()
-	_rebuild_beats_list()
-	_populate_video_sources()
+	_rebuild_beats_list(true)
+	if _sources_populated:
+		_populate_video_sources()
 
 
 ## Opens Catalog sub-view and selects `beat_id` when requested from another tab.
 func _on_open_beat_in_library(beat_id: int) -> void:
+	if _search_debounce_timer != null:
+		_search_debounce_timer.stop()
 	_selected_beat_id = clampi(beat_id, 1, 55)
 	_switch_sub_view(0)
 	_search_edit.text = ""
 	_category_option.select(0)
+	ThemeBuilder.sync_option_tooltip(_category_option)
 	_rebuild_beats_list()
 
 
-## Reloads beat clips when a custom MP4/WebM/GIF is attached to the active beat.
+## Reloads beat clips and list badges when a custom clip is attached or cleared.
 func _on_custom_clip_attached(beat_id: int, _clip_path: String) -> void:
+	if _search_debounce_timer != null:
+		_search_debounce_timer.stop()
+	for i: int in range(_filtered_beats.size()):
+		if int(_filtered_beats[i].get("id", 0)) == beat_id:
+			var title: String = DataStore.get_beat_title(beat_id)
+			var clip_count: int = DataStore.get_beat_clip_count(beat_id)
+			var badge: String = "" if clip_count <= 0 else " [%d MP4]" % clip_count
+			_beats_list.set_item_text(i, "#%02d  %s%s" % [beat_id, title, badge])
+			break
 	if beat_id == _selected_beat_id:
 		var clips: Array[Dictionary] = DataStore.get_beat_clips(beat_id)
 		_rebuild_clip_selector(clips)
 		if not clips.is_empty():
 			_select_clip_index(0)
+
+
+## Handles centralized desktop shortcuts dispatched from MainController.
+func handle_shortcut_action(action_name: StringName) -> bool:
+	var handled: bool = false
+	if action_name == &"find":
+		if _sub_view_tabs.current_tab != 0:
+			_switch_sub_view(0)
+		ShortcutHelperCls.focus_search_field(_search_edit)
+		handled = true
+	elif action_name == &"cancel_or_clear":
+		handled = ShortcutHelperCls.clear_and_blur_search(_search_edit)
+	elif _sub_view_tabs.current_tab == 1 and _timeline_editor != null:
+		handled = _timeline_editor.handle_shortcut_action(action_name)
+	return handled
