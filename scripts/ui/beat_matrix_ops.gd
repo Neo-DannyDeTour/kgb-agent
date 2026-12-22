@@ -5,6 +5,9 @@ extends RefCounted
 ## ScreenplayModel preload for coordinate parsing and filled-cell checks.
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 
+## ProjectSchema preload for allocating unique beat IDs when duplicating cells.
+const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
+
 
 ## Initializes or normalizes `matrix["act_slot_counts"]` (one `int >= 1` per Act).
 static func ensure_act_slot_counts(matrix: Dictionary) -> Array[int]:
@@ -178,6 +181,99 @@ static func move_selected_cells_insert(
 	return true
 
 
+## Builds a Beat Bank card dictionary from a matrix cell preserving `beat_uid` and `seq_code`.
+static func build_bank_card_from_cell(cell: Dictionary, bank_uid: String) -> Dictionary:
+	var synopsis: String = (
+		str(cell.get("synopsis", "")) if cell.has("synopsis") else str(cell.get("notes", ""))
+	)
+	return {
+		"uid": bank_uid,
+		"beat_uid": str(cell.get("beat_uid", "")).strip_edges(),
+		"seq_code": str(cell.get("seq_code", "")).strip_edges(),
+		"custom_title": str(cell.get("custom_title", "")).strip_edges(),
+		"beat_ids": ScreenplayModelCls.extract_beat_ids(cell),
+		"synopsis": synopsis,
+		"notes": str(cell.get("notes", "")),
+		"color_tag": str(cell.get("color_tag", "")).strip_edges().to_lower(),
+		"locked": bool(cell.get("locked", false))
+	}
+
+
+## Moves filled cells at `coords` from `matrix` into `bank`, preserving `beat_uid` and `seq_code`.
+static func move_cells_to_bank(
+	matrix: Dictionary,
+	bank: Array,
+	coords: Array[String],
+	next_uid_fn: Callable
+) -> int:
+	var cols: int = clampi(int(matrix.get("cols_per_act", 3)), 1, 6)
+	var cells: Dictionary = _get_cells_dict(matrix)
+	var sorted_sel: Array[String] = _collect_unique_filled_sorted(cells, coords, cols)
+	var moved: int = 0
+	for coord: String in sorted_sel:
+		var c_var: Variant = cells.get(coord)
+		if not (c_var is Dictionary):
+			continue
+		var bank_uid: String = (
+			str(next_uid_fn.call()) if next_uid_fn.is_valid() else "bank_%d" % moved
+		)
+		bank.append(build_bank_card_from_cell(c_var, bank_uid))
+		cells.erase(coord)
+		moved += 1
+	return moved
+
+
+## Returns sorted filled coords that would fall outside `(new_acts, new_cols)` bounds.
+static func find_out_of_bounds_filled_coords(
+	matrix: Dictionary,
+	new_acts: int,
+	new_cols: int
+) -> Array[String]:
+	var safe_acts: int = clampi(new_acts, 1, 5)
+	var safe_cols: int = clampi(new_cols, 1, 6)
+	var cells: Dictionary = _get_cells_dict(matrix)
+	var out: Array[String] = []
+	for key_var: Variant in cells.keys():
+		var coord: String = str(key_var)
+		var c_var: Variant = cells.get(key_var)
+		if not (c_var is Dictionary) or not ScreenplayModelCls.is_cell_filled(c_var):
+			continue
+		var pos: Vector3i = ScreenplayModelCls.parse_coord(coord)
+		if pos.x < 0 or pos.y < 0 or pos.z < 0:
+			continue
+		if pos.x >= safe_acts or pos.z >= safe_cols:
+			out.append(coord)
+	out.sort_custom(func(a: String, b: String) -> bool:
+		var pa: Vector3i = ScreenplayModelCls.parse_coord(a)
+		var pb: Vector3i = ScreenplayModelCls.parse_coord(b)
+		if pa.x != pb.x:
+			return pa.x < pb.x
+		if pa.y != pb.y:
+			return pa.y < pb.y
+		return pa.z < pb.z
+	)
+	return out
+
+
+## Resizes `matrix` to `(new_acts, new_cols)`, moving any out-of-bounds filled beats to `bank`.
+static func shrink_matrix_moving_overflow(
+	matrix: Dictionary,
+	bank: Array,
+	new_acts: int,
+	new_cols: int,
+	next_uid_fn: Callable
+) -> int:
+	var safe_acts: int = clampi(new_acts, 1, 5)
+	var safe_cols: int = clampi(new_cols, 1, 6)
+	var overflow: Array[String] = find_out_of_bounds_filled_coords(matrix, safe_acts, safe_cols)
+	var moved: int = move_cells_to_bank(matrix, bank, overflow, next_uid_fn)
+	matrix["act_count"] = safe_acts
+	matrix["cols_per_act"] = safe_cols
+	var counts: Array[int] = ensure_act_slot_counts(matrix)
+	_sync_matrix_rows(matrix, counts, safe_cols)
+	return moved
+
+
 ## Infers chapter number (`>= 1`) from existing `seq_code` prefixes when chapter dict is omitted.
 static func _infer_chapter_num_from_cells(cells: Dictionary) -> int:
 	var min_num: int = -1
@@ -275,3 +371,146 @@ static func _insert_items_into_act(
 			cells[slot_index_to_coord(target_act, i, cols)] = entry
 			last_filled = i
 	counts[target_act] = maxi(old_count, last_filled + 1)
+
+
+## Diffs old vs next selection sets and calls `set_selected()` only on changed cells.
+static func apply_selection_diff(
+	cells_by_coord: Dictionary,
+	old_set: Dictionary,
+	next_coords: Array[String]
+) -> Dictionary:
+	var next_set: Dictionary = {}
+	for k: String in next_coords:
+		next_set[k] = true
+	for old_var: Variant in old_set.keys():
+		var old_k: String = str(old_var)
+		if not next_set.has(old_k):
+			var old_cell: Variant = cells_by_coord.get(old_k)
+			if is_instance_valid(old_cell) and old_cell is Control:
+				(old_cell as Control).call(&"set_selected", false)
+	for new_var: Variant in next_set.keys():
+		var new_k: String = str(new_var)
+		if not old_set.has(new_k):
+			var new_cell: Variant = cells_by_coord.get(new_k)
+			if is_instance_valid(new_cell) and new_cell is Control:
+				(new_cell as Control).call(&"set_selected", true)
+	return next_set
+
+
+## Refreshes one cell widget in-place; returns `{ok, placed_delta, bt_delta}`.
+static func refresh_matrix_cell(
+	cells_by_coord: Dictionary,
+	cells: Dictionary,
+	coord_key: String,
+	is_selected: bool
+) -> Dictionary:
+	var cell_var: Variant = cells_by_coord.get(coord_key)
+	if not (is_instance_valid(cell_var) and cell_var is Control):
+		return {"ok": false}
+	var cell_w: Control = cell_var
+	var was_filled: bool = bool(cell_w.get(&"is_filled"))
+	var had_bt: bool = bool(cell_w.get(&"has_backtracking"))
+	var c_var: Variant = cells.get(coord_key)
+	var c_dict: Dictionary = c_var if c_var is Dictionary else {}
+	cell_w.call(
+		&"setup", int(cell_w.get(&"act_index")), int(cell_w.get(&"row_index")),
+		int(cell_w.get(&"col_index")), c_dict, is_selected, bool(cell_w.get(&"can_delete_slot"))
+	)
+	return {
+		"ok": true,
+		"placed_delta": int(bool(cell_w.get(&"is_filled"))) - int(was_filled),
+		"bt_delta": int(bool(cell_w.get(&"has_backtracking"))) - int(had_bt)
+	}
+
+
+## Filters a cells dictionary keeping only locked entries.
+static func filter_locked_cells(cells: Dictionary) -> Dictionary:
+	var kept: Dictionary = {}
+	for key_var: Variant in cells.keys():
+		var c_var: Variant = cells[key_var]
+		if c_var is Dictionary and bool((c_var as Dictionary).get("locked", false)):
+			kept[key_var] = c_var
+	return kept
+
+
+## Filters a Beat Bank array keeping only locked cards.
+static func filter_locked_bank(bank: Array) -> Array:
+	var kept: Array = []
+	for card_var: Variant in bank:
+		if card_var is Dictionary and bool((card_var as Dictionary).get("locked", false)):
+			kept.append(card_var)
+	return kept
+
+
+## Returns the `coord_key` of the focused [BeatMatrixCell] ancestor, or `""` if none.
+static func resolve_focused_coord(viewport: Viewport) -> String:
+	if viewport == null:
+		return ""
+	var node: Node = viewport.gui_get_focus_owner()
+	while node != null:
+		if node.get(&"coord_key") is String:
+			var ck: String = str(node.get(&"coord_key")).strip_edges()
+			if not ck.is_empty():
+				return ck
+		node = node.get_parent()
+	return ""
+
+
+
+
+## Duplicates filled cells in `coords` into the next slot after the last selected cell.
+static func duplicate_coords(
+	project: Dictionary,
+	chapter: Dictionary,
+	matrix: Dictionary,
+	coords: Array[String]
+) -> int:
+	var counts: Array[int] = ensure_act_slot_counts(matrix)
+	var cols: int = clampi(int(matrix.get("cols_per_act", 3)), 1, 6)
+	var cells: Dictionary = _get_cells_dict(matrix)
+	var sorted_sel: Array[String] = _collect_unique_filled_sorted(cells, coords, cols)
+	if sorted_sel.is_empty():
+		return 0
+	var last_pos: Vector3i = ScreenplayModelCls.parse_coord(sorted_sel[sorted_sel.size() - 1])
+	if last_pos.x < 0 or last_pos.x >= counts.size():
+		return 0
+	var target_act: int = last_pos.x
+	var insert_slot: int = last_pos.y * cols + last_pos.z + 1
+	var clones: Array[Dictionary] = []
+	for coord: String in sorted_sel:
+		var c_var: Variant = cells.get(coord)
+		if c_var is Dictionary:
+			var clone: Dictionary = (c_var as Dictionary).duplicate(true)
+			clone["beat_uid"] = ProjectSchemaCls.next_beat_uid(project)
+			clone["seq_code"] = ""
+			clones.append(clone)
+	_insert_items_into_act(cells, counts, target_act, insert_slot, cols, clones)
+	matrix["act_slot_counts"] = counts
+	matrix["cells"] = cells
+	_sync_matrix_rows(matrix, counts, cols)
+	for i: int in range(clones.size()):
+		var dest_coord: String = slot_index_to_coord(target_act, insert_slot + i, cols)
+		clones[i]["seq_code"] = ScreenplayModelCls.allocate_seq_code_for_coord(chapter, dest_coord)
+	return clones.size()
+
+
+## Clears filled cells in `coords` (or deletes empty slots if none are filled); returns count.
+static func clear_or_delete_coords(matrix: Dictionary, coords: Array[String]) -> int:
+	if coords.is_empty():
+		return 0
+	var cells: Dictionary = _get_cells_dict(matrix)
+	var cleared: int = 0
+	for coord: String in coords:
+		var c_var: Variant = cells.get(coord)
+		if c_var is Dictionary and ScreenplayModelCls.is_cell_filled(c_var):
+			cells.erase(coord)
+			cleared += 1
+	if cleared > 0:
+		return cleared
+	var deleted: int = 0
+	for i: int in range(coords.size() - 1, -1, -1):
+		if delete_empty_slot(matrix, coords[i]):
+			deleted += 1
+	return deleted
+
+
