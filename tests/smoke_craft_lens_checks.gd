@@ -32,7 +32,7 @@ static func _test_formalist_lenses_and_antislop(
 		"shklovsky_screenwriting", true
 	)
 	var p4: Dictionary = ai_backend.call(
-		&"build_screenplay_beat_prompt", single_beat, "Chapter 1", lore, "", "ru",
+		&"build_screenplay_beat_prompt", single_beat, "Chapter 1", lore, "", "ru", {},
 		"shklovsky:ostranenie", true
 	)
 

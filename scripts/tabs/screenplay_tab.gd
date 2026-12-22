@@ -1080,3 +1080,33 @@ func _on_generation_error(error_message: String) -> void:
 	_ai_editor_initialized = false
 	_ai_draft_btn.text = Loc.t("script_ai_draft_btn")
 	_set_status(Loc.t("ai_draft_error_fmt") % error_message, true, true)
+
+
+func _get_cell_in_project(proj: Dictionary, beat: Dictionary) -> Dictionary:
+	var ch: Dictionary = _get_chapter_for_beat(proj, beat)
+	var mat_var: Variant = ch.get("matrix")
+	if not (mat_var is Dictionary):
+		return {}
+	var mat: Dictionary = mat_var
+	var cells_var: Variant = mat.get("cells")
+	if not (cells_var is Dictionary):
+		return {}
+	var cells: Dictionary = cells_var
+	var cell_var: Variant = cells.get(str(beat.get("coord", "")))
+	return cell_var if cell_var is Dictionary else {}
+
+
+## Handles the project-wide renumber action from the renumber confirmation dialog.
+func _on_renumber_custom_action(action: StringName) -> void:
+	if action != &"renumber_all":
+		return
+	_renumber_dialog.hide()
+	var pid: String = DataStore.active_project_id
+	if pid.is_empty() or _project.is_empty():
+		return
+	_flush_all_dirty()
+	ScreenplayModelCls.renumber_project_seqs(_project)
+	DataStore.save_project(pid, _project, "Renumber all chapters SEQ", SOURCE_TAB)
+	_rebuild_beat_list(true)
+	_set_status(Loc.t("script_renumbered_all"), false)
+

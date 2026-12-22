@@ -7,8 +7,6 @@ const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 
 ## Verifies beat_uid preservation, orphan script pruning, SEQ validation, and reconciliation.
 static func _test_seq_lifecycle_v22(root: Node, check_fn: Callable) -> void:
-	var beatMatrixOpsCls: GDScript = ResourceLoader.load("res://scripts/ui/beat_matrix_ops.gd") as GDScript
-	var beatSlotDialogCls: GDScript = ResourceLoader.load("res://scripts/ui/beat_slot_dialog.gd") as GDScript
 	var dlg_res: Resource = ResourceLoader.load("res://scripts/ui/beat_slot_dialog.gd")
 	var loc_res: Resource = ResourceLoader.load("res://scripts/ui/loc.gd")
 	var dlg_cls: GDScript = dlg_res as GDScript
@@ -51,7 +49,8 @@ static func _test_seq_reconcile_moves_and_chapters(dlg_cls: GDScript, check_fn: 
 		"swap_or_move_cells reconciles SEQ codes monotonically in reading order"
 	)
 	var sel: Array[String] = ["a0_r0_c0", "a0_r0_c1"]
-	var ins_ok: bool = beatMatrixOpsCls.move_selected_cells_insert(mat1, sel, "a1_r0_c0", ch1)
+	var ops_cls: GDScript = ResourceLoader.load("res://scripts/ui/beat_matrix_ops.gd") as GDScript
+	var ins_ok: bool = bool(ops_cls.call(&"move_selected_cells_insert", mat1, sel, "a1_r0_c0", ch1))
 	var beats_after_ins: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(proj, "ch_1")
 	check_fn.call(
 		ins_ok and beats_after_ins.size() == 3

@@ -159,8 +159,6 @@ func _build_dialogs() -> void:
 	_chapter_name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_chapter_name_dialog.add_child(_chapter_name_edit)
 	_chapter_name_dialog.register_text_enter(_chapter_name_edit)
-	_chapter_name_dialog.confirmed.connect(_on_chapter_name_confirmed)
-	add_child(_chapter_name_dialog)
 	_delete_chapter_dialog = BeatCardColorsCls.make_confirm_dialog(
 		self, Vector2i(420, 130), _on_delete_chapter_confirmed
 	)
