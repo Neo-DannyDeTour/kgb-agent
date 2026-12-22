@@ -909,11 +909,6 @@ func _build_ui() -> void:
 	_seq_error_label.add_theme_color_override(&"font_color", ThemeBuilder.STATUS_ERR)
 	root.add_child(_seq_error_label)
 
-	_chips_flow = HFlowContainer.new()
-	_chips_flow.add_theme_constant_override(&"h_separation", 6)
-	_chips_flow.add_theme_constant_override(&"v_separation", 6)
-	root.add_child(_chips_flow)
-
 	var input_row: HBoxContainer = HBoxContainer.new()
 	input_row.add_theme_constant_override(&"separation", 6)
 	root.add_child(input_row)
@@ -943,6 +938,11 @@ func _build_ui() -> void:
 	_custom_title_edit = LineEdit.new()
 	_custom_title_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	root.add_child(_custom_title_edit)
+
+	_chips_flow = HFlowContainer.new()
+	_chips_flow.add_theme_constant_override(&"h_separation", 6)
+	_chips_flow.add_theme_constant_override(&"v_separation", 6)
+	root.add_child(_chips_flow)
 
 	var color_row: HBoxContainer = HBoxContainer.new()
 	color_row.add_theme_constant_override(&"separation", 8)

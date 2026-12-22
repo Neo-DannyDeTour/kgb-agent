@@ -16,6 +16,7 @@ const BeatMatrixCellCls = preload("res://scripts/ui/beat_matrix_cell.gd")
 const BeatMatrixOpsCls = preload("res://scripts/ui/beat_matrix_ops.gd")
 const BeatCardColorsCls = preload("res://scripts/ui/beat_card_colors.gd")
 const BeatBankCardCls = preload("res://scripts/ui/beat_bank_card.gd")
+const BeatDeckControllerCls = preload("res://scripts/ui/beat_deck_controller.gd")
 const BeatSlotDialogCls = preload("res://scripts/ui/beat_slot_dialog.gd")
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
@@ -59,6 +60,7 @@ var _propp_ui: Dictionary = {}
 var _shrink_guard_dialog: ConfirmationDialog = null
 var _pacing_bar: PacingBarCls = null
 var _diag_panel: DiagnosticsPanelCls = null
+var _custom_card_dialog: Dictionary = {}
 
 @onready var _chapter_option: OptionButton = %ChapterOption
 @onready var _undo_btn: Button = %UndoBtn
@@ -68,6 +70,9 @@ var _diag_panel: DiagnosticsPanelCls = null
 @onready var _stage3_pane: HSplitContainer = %Stage3Pane
 @onready var _acts_spin: SpinBox = %ActsSpin
 @onready var _cols_spin: SpinBox = %ColsSpin
+@onready var _deck_option: OptionButton = %DeckOption
+@onready var _scene_target_spin: SpinBox = %SceneTargetSpin
+@onready var _scene_count_badge: Label = %SceneCountBadge
 @onready var _matrix_search_edit: LineEdit = %MatrixSearchEdit
 @onready var _color_filter_option: OptionButton = %ColorFilterOption
 @onready var _bulk_bank_btn: Button = %BulkBankBtn
@@ -78,6 +83,9 @@ var _diag_panel: DiagnosticsPanelCls = null
 @onready var _bank_list: VBoxContainer = %BankList
 @onready var _beat_count_spin: SpinBox = %BeatCountSpin
 @onready var _merge_spin: SpinBox = %MergeSpin
+@onready var _roll_bank_btn: Button = %RollBankBtn
+@onready var _custom_card_btn: Button = %CustomCardBtn
+@onready var _deck_hint_label: Label = %DeckHintLabel
 @onready var _characters_edit: TextEdit = %CharactersEdit
 @onready var _world_edit: TextEdit = %WorldEdit
 @onready var _items_edit: TextEdit = %ItemsEdit
@@ -218,6 +226,9 @@ func _build_dialogs() -> void:
 	)
 	_pacing_bar = PacingBarCls.create_in(_stage1_pane, 0)
 	_diag_panel = DiagnosticsPanelCls.create_in(_story_output.get_parent(), "treatment")
+	_custom_card_dialog = BeatDeckControllerCls.create_custom_card_dialog(
+		self, _on_custom_card_created
+	)
 
 ## Connects chapter bar, Stage 1/2/3 controls, and bank drag-forwarding signals.
 func _connect_ui_signals() -> void:
@@ -234,6 +245,9 @@ func _connect_ui_signals() -> void:
 		["RollBankBtn", func() -> void: _append_rolled_to_bank(int(_beat_count_spin.value), true)],
 		["AddBeatBtn", _append_rolled_to_bank.bind(1, false)],
 		["Add5BeatsBtn", _append_rolled_to_bank.bind(5, false)],
+		["CustomCardBtn", func() -> void: BeatDeckControllerCls.open_custom_card_dialog(
+			_custom_card_dialog
+		)],
 		["ClearBankBtn", _on_clear_bank_pressed],
 		["AcceptWorldBtn", func() -> void: _assemble_and_fill_prompt(true); _switch_stage(2)],
 		["RebuildPromptBtn", _assemble_and_fill_prompt.bind(false)],
@@ -250,6 +264,8 @@ func _connect_ui_signals() -> void:
 	_chapter_option.item_selected.connect(_on_chapter_selected)
 	for spin: SpinBox in [_acts_spin, _cols_spin]:
 		spin.value_changed.connect(_on_matrix_dims_changed)
+	_deck_option.item_selected.connect(_on_deck_source_selected)
+	_scene_target_spin.value_changed.connect(_on_scene_target_changed)
 	_matrix_search_edit.text_changed.connect(_on_matrix_search_changed)
 	_color_filter_option.item_selected.connect(_on_color_filter_selected)
 	_bulk_bank_btn.pressed.connect(_on_bulk_send_to_bank_pressed)
@@ -329,6 +345,10 @@ func _apply_localization() -> void:
 	_open_settings_btn.text = Loc.t("open_ai_settings_btn")
 	_pacing_bar.apply_localization()
 	_diag_panel.apply_localization()
+	BeatDeckControllerCls.apply_localization(
+		_deck_option, _scene_target_spin, _custom_card_btn,
+		_roll_bank_btn, _deck_hint_label, _scene_count_badge, _get_active_matrix()
+	)
 
 ## Returns active chapter dict, matrix dict, cells dict, Bible dict, or bank array.
 func _get_active_chapter() -> Dictionary:
@@ -492,6 +512,10 @@ func _apply_matrix_summary() -> void:
 	_backtracking_panel.visible = (_bt_count > 0)
 	_update_bulk_buttons()
 	_pacing_bar.refresh_from_project(_project)
+	BeatDeckControllerCls.sync_controls(
+		_deck_option, _scene_target_spin, _scene_count_badge,
+		_deck_hint_label, _roll_bank_btn, _get_active_matrix()
+	)
 func _refresh_matrix_cell(coord_key: String) -> void:
 	var res: Dictionary = BeatMatrixOpsCls.refresh_matrix_cell(
 		_cells_by_coord, _get_active_cells(), coord_key, _selected_coord_set.has(coord_key)
@@ -571,20 +595,67 @@ func _update_history_buttons() -> void:
 func _refresh_session_dropdown() -> void:
 	BeatCardColorsCls.refresh_session_dropdown(_load_session_option, _load_session_btn)
 
-## Rolls `count` beats into the active chapter's Beat Bank.
+## Rolls or generates cards into the active chapter's Beat Bank based on deck source.
 func _append_rolled_to_bank(count: int, clear_unlocked: bool) -> void:
-	var rolled: Array[Dictionary] = DataStore.Tools.roll_beat_sequence(count, _merge_spin.value)
+	var deck_src: String = BeatDeckControllerCls.normalize_deck_source(
+		_get_active_matrix().get("deck_source", "kgb")
+	)
 	var next_bank: Array = BeatCardColorsCls.keep_bank_cards(_get_active_bank(), clear_unlocked)
-	for row: Dictionary in rolled:
-		next_bank.append({
-			"uid": _next_bank_uid(), "beat_ids": BeatMatrixCellCls.extract_beat_ids(row),
-			"synopsis": "", "notes": "", "locked": false
-		})
+	var full_deck: bool = clear_unlocked and (deck_src == "campbell" or deck_src == "propp")
+	var cards: Array[Dictionary] = BeatDeckControllerCls.generate_bank_cards(
+		deck_src, count, _merge_spin.value, _next_bank_uid,
+		full_deck, next_bank.size(), DataStore.language
+	)
+	for card_d: Dictionary in cards:
+		next_bank.append(card_d)
 	_get_active_chapter()["beat_bank"] = next_bank
 	if clear_unlocked:
 		ProjectSchemaCls.prune_orphaned_beat_scripts(_project)
 	_rebuild_bank_ui()
 	_save_active_project(false, "Roll beats" if clear_unlocked else "Add bank beats")
+## Handles deck source switching (`kgb`, `custom`, `campbell`, `propp`) and 70-scene preset.
+func _on_deck_source_selected(index: int) -> void:
+	if index < 0:
+		return
+	var mat: Dictionary = _get_active_matrix()
+	var next_src: String = BeatDeckControllerCls.normalize_deck_source(
+		_deck_option.get_item_metadata(index)
+	)
+	if BeatDeckControllerCls.normalize_deck_source(mat.get("deck_source", "kgb")) == next_src:
+		return
+	mat["deck_source"] = next_src
+	if next_src == "custom" and int(mat.get("target_scene_count", 0)) <= 0:
+		var res: Dictionary = BeatDeckControllerCls.apply_scene_target_preset(
+			mat, BeatDeckControllerCls.CUSTOM_DEFAULT_SCENES
+		)
+		_rebuild_matrix_ui()
+		var tmpl: String = Loc.t("status_deck_preset_fmt")
+		_status_label.text = tmpl % [int(res.get("target", 70)), int(res.get("preserved_filled", 0))]
+	else:
+		BeatDeckControllerCls.sync_controls(
+			_deck_option, _scene_target_spin, _scene_count_badge,
+			_deck_hint_label, _roll_bank_btn, mat
+		)
+	_save_active_project(false, "Switch deck %s" % next_src)
+## Redistributes matrix slots evenly for the user-chosen target scene count without wiping beats.
+func _on_scene_target_changed(val: float) -> void:
+	var mat: Dictionary = _get_active_matrix()
+	var res: Dictionary = BeatDeckControllerCls.apply_scene_target_preset(mat, int(val))
+	_rebuild_matrix_ui()
+	var tmpl: String = Loc.t("status_deck_preset_fmt")
+	_status_label.text = tmpl % [int(res.get("target", 0)), int(res.get("preserved_filled", 0))]
+	_save_active_project(false, "Set scene target %d" % int(res.get("target", 0)))
+## Appends a pure custom index card (zero forced KGB beat IDs) into the active Beat Bank.
+func _on_custom_card_created(title: String, synopsis: String, color_tag: String) -> void:
+	var card_data: Dictionary = BeatDeckControllerCls.create_custom_card(
+		_next_bank_uid(), title, synopsis, color_tag
+	)
+	_get_active_bank().append(card_data)
+	BeatSlotDialogCls.append_bank_card(
+		_bank_list, _bank_cards_by_uid, card_data, BeatBankCardCls, self
+	)
+	_status_label.text = Loc.t("status_custom_card_added")
+	_save_active_project(false, "Add custom index card")
 ## Opens the add or rename chapter modal dialog.
 func _open_chapter_dialog(mode: String) -> void:
 	_chapter_dialog_mode = mode
@@ -869,14 +940,18 @@ func _apply_selection_change(next_coords: Array[String]) -> void:
 	)
 	_selected_coords = next_coords
 func _on_delete_slot_requested(coord: String) -> void:
-	if BeatMatrixOpsCls.delete_empty_slot(_get_active_matrix(), coord):
+	var mat: Dictionary = _get_active_matrix()
+	if BeatMatrixOpsCls.delete_empty_slot(mat, coord):
+		BeatDeckControllerCls.adjust_target_on_slot_delta(mat, -1)
 		_selected_coords.erase(coord)
 		_selected_coord_set.erase(coord)
 		_rebuild_matrix_ui()
 		_save_active_project(false, "Delete empty slot %s" % _fmt_coord(coord))
 ## Appends one empty slot to the specified Act column.
 func _on_add_beat_slot_requested(act_idx: int) -> void:
-	if not BeatMatrixOpsCls.add_slot_to_act(_get_active_matrix(), act_idx).is_empty():
+	var mat: Dictionary = _get_active_matrix()
+	if not BeatMatrixOpsCls.add_slot_to_act(mat, act_idx).is_empty():
+		BeatDeckControllerCls.adjust_target_on_slot_delta(mat, 1)
 		_rebuild_matrix_ui()
 		_save_active_project(false, "Add beat slot A%d" % (act_idx + 1))
 ## Insert-moves multiple selected cells starting at `to_coord` without overwriting beats.

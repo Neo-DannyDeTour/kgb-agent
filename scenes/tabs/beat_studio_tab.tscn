@@ -212,6 +212,27 @@ min_value = 1.0
 max_value = 6.0
 value = 3.0
 
+[node name="DeckOption" type="OptionButton" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(165, 0)
+layout_mode = 2
+clip_text = true
+fit_to_longest_item = false
+
+[node name="SceneTargetSpin" type="SpinBox" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(72, 0)
+layout_mode = 2
+min_value = 1.0
+max_value = 200.0
+value = 36.0
+
+[node name="SceneCountBadge" type="Label" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "0 / 36 scenes"
+
 [node name="ClearMatrixBtn" type="Button" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -360,10 +381,23 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "+5"
 
+[node name="CustomCardBtn" type="Button" parent="RootVBox/Stage1Pane/Stage1Split/BankPane/BankVBox/BankToolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "+ Custom Card"
+
 [node name="ClearBankBtn" type="Button" parent="RootVBox/Stage1Pane/Stage1Split/BankPane/BankVBox/BankToolbar"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Clear Bank"
+
+[node name="DeckHintLabel" type="Label" parent="RootVBox/Stage1Pane/Stage1Split/BankPane/BankVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.607843, 0.639216, 0.690196, 1)
+theme_override_font_sizes/font_size = 11
+text = ""
+autowrap_mode = 3
 
 [node name="BankScroll" type="ScrollContainer" parent="RootVBox/Stage1Pane/Stage1Split/BankPane/BankVBox"]
 unique_name_in_owner = true
