@@ -13,6 +13,13 @@ enum StreamPhase {
 	STREAMING
 }
 
+## Cross-platform RAM and GPU probe helper.
+const HardwareProbeCls = preload("res://scripts/ai/hardware_probe.gd")
+
+## Shared incremental UTF-8 line buffer preload.
+const Utf8LineBufferCls = preload("res://scripts/ai/utf8_line_buffer.gd")
+const HttpStreamHelperCls = preload("res://scripts/ai/http_stream_helper.gd")
+
 ## Default Ollama host endpoint.
 const HOST: String = "127.0.0.1"
 
@@ -57,6 +64,38 @@ const NARRATIVE_CATALOG: Array[Dictionary] = [
 		"ram": "~2.5 GiB RAM",
 		"desc": "Crisp instruction following and structured causal outlines on low RAM.",
 		"cmd": "ollama pull qwen2.5:3b"
+	},
+	{
+		"name": "gemma4:e4b",
+		"tier": 2,
+		"tag": "E4B (Q4)",
+		"ram": "~4.6 GiB RAM",
+		"desc": "Recommended Google Gemma 4 prose quality with deep thinking and high VRAM headroom.",
+		"cmd": "ollama pull gemma4:e4b"
+	},
+	{
+		"name": "ministral-3:8b",
+		"tier": 2,
+		"tag": "8B (Q4)",
+		"ram": "~5.5 GiB RAM",
+		"desc": "Mistral edge-optimized 8B writer with crisp dialogue and large context support.",
+		"cmd": "ollama pull ministral-3:8b"
+	},
+	{
+		"name": "deepseek-r1:8b",
+		"tier": 2,
+		"tag": "8B (Q4)",
+		"ram": "~5.2 GiB RAM",
+		"desc": "DeepSeek-R1 0528 Qwen3-8B reasoning model for complex plot and causal chains.",
+		"cmd": "ollama pull deepseek-r1:8b"
+	},
+	{
+		"name": "qwen3.5:9b",
+		"tier": 2,
+		"tag": "9B (Q4)",
+		"ram": "~6.2 GiB RAM",
+		"desc": "Strong EN/RU multilingual narrative and reasoning model for 8+ GiB VRAM.",
+		"cmd": "ollama pull qwen3.5:9b"
 	},
 	{
 		"name": "gemma2:9b",
@@ -132,11 +171,26 @@ var _pending_pull_body: String = ""
 ## Non-blocking HTTPClient for streaming `POST /api/pull`.
 var _pull_client: HTTPClient = HTTPClient.new()
 
-## Buffer for incoming pull NDJSON lines.
-var _pull_buffer: String = ""
+## Incremental UTF-8 line buffer for incoming pull NDJSON lines.
+var _pull_buffer: Utf8LineBufferCls = Utf8LineBufferCls.new()
+
+## Raw byte buffer for HTTP >= 400 error bodies during pull streaming.
+var _pull_error_bytes: PackedByteArray = PackedByteArray()
+
+## Last observed HTTP status code for the active pull stream.
+var _pull_response_code: int = 0
 
 ## Flag indicating active pull stream.
 var _is_pulling: bool = false
+
+## Flag indicating coalesced pull progress is waiting to emit this frame.
+var _has_pending_pull_progress: bool = false
+
+## Latest pull status string buffered for per-frame emission.
+var _pending_pull_status: String = ""
+
+## Latest pull completion percentage buffered for per-frame emission.
+var _pending_pull_pct: float = 0.0
 
 ## One-shot HTTP node for model tags discovery.
 var _tags_http: HTTPRequest = HTTPRequest.new()
@@ -148,7 +202,7 @@ var _preload_http: HTTPRequest = HTTPRequest.new()
 var _evict_http: HTTPRequest = HTTPRequest.new()
 
 ## Active model name used for chat requests.
-var _active_model: String = "qwen2.5:7b"
+var _active_model: String = "gemma4:e4b"
 
 ## Cached list of installed models from last `/api/tags` check.
 var _installed_models: Array[String] = []
@@ -156,14 +210,29 @@ var _installed_models: Array[String] = []
 ## Whether the last `/api/tags` probe succeeded.
 var _daemon_connected: bool = false
 
-## Buffer for incoming chat NDJSON chunks.
-var _stream_buffer: String = ""
+## Incremental UTF-8 line buffer for incoming chat NDJSON chunks.
+var _stream_buffer: Utf8LineBufferCls = Utf8LineBufferCls.new()
+
+## Raw byte buffer for HTTP >= 400 error bodies during chat streaming.
+var _chat_error_bytes: PackedByteArray = PackedByteArray()
+
+## Last observed HTTP status code for the active chat stream.
+var _chat_response_code: int = 0
+
+## Buffer for non-2xx HTTP error response bodies during chat streaming.
+var _error_body_buffer: String = ""
 
 ## Accumulated chat response text for current turn.
 var _accumulated_response: String = ""
 
+## Coalesced chat token deltas buffered for once-per-frame emission.
+var _frame_token_buffer: String = ""
+
 ## Flag indicating active chat streaming state.
 var _is_streaming: bool = false
+
+## Flag preventing duplicate thinking_started emissions per stream.
+var _thinking_notified: bool = false
 
 ## Cached GPU probe result dictionary.
 var _gpu_info_cache: Dictionary = {}
@@ -243,7 +312,7 @@ func check_connection_and_fetch_models() -> void:
 	var err: Error = _tags_http.request(url)
 	if err != OK:
 		_daemon_connected = false
-		Events.ollama_status_changed.emit(false, "Cannot connect to Ollama daemon")
+		Events.ollama_status_changed.emit(false, Loc.t("err_ollama_daemon_unreachable"))
 		var empty_models: Array[String] = []
 		Events.models_loaded.emit(empty_models)
 
@@ -325,8 +394,12 @@ func start_chat_stream(
 		stop_stream()
 
 	_active_model = model_name
-	_stream_buffer = ""
+	_stream_buffer.clear()
+	_chat_error_bytes.clear()
+	_chat_response_code = 0
 	_accumulated_response = ""
+	_frame_token_buffer = ""
+	_thinking_notified = false
 
 	var options_dict: Dictionary = {
 		"num_ctx": num_ctx,
@@ -348,7 +421,7 @@ func start_chat_stream(
 
 	var conn_err: Error = _http_client.connect_to_host(HOST, PORT)
 	if conn_err != OK:
-		Events.generation_error.emit("Failed to initialize connection to Ollama")
+		Events.generation_error.emit(Loc.t("err_ollama_connect_init"))
 		return
 
 	_stream_phase = StreamPhase.CONNECTING
@@ -362,6 +435,7 @@ func stop_stream() -> void:
 	if not _is_streaming:
 		return
 	print("OllamaClient: Stopping active chat stream")
+	_frame_token_buffer = ""
 	_http_client.close()
 	_finish_stream(false, "")
 
@@ -376,7 +450,12 @@ func pull_model(model_tag: String) -> void:
 		cancel_pull()
 
 	_pull_model_tag = clean_tag
-	_pull_buffer = ""
+	_pull_buffer.clear()
+	_pull_error_bytes.clear()
+	_pull_response_code = 0
+	_has_pending_pull_progress = false
+	_pending_pull_status = ""
+	_pending_pull_pct = 0.0
 	var payload: Dictionary = {
 		"model": clean_tag,
 		"stream": true
@@ -399,6 +478,9 @@ func cancel_pull() -> void:
 	if not _is_pulling:
 		return
 	print("OllamaClient: Cancelling model pull ", _pull_model_tag)
+	_has_pending_pull_progress = false
+	_pending_pull_status = ""
+	_pending_pull_pct = 0.0
 	_pull_client.close()
 	_finish_pull(false, "Pull cancelled")
 
@@ -460,7 +542,7 @@ func get_system_total_ram_gib() -> float:
 		return _total_ram_gib_cache
 
 	if OS.get_name() == "Linux":
-		var proc_total: float = _read_proc_meminfo_gib("MemTotal:")
+		var proc_total: float = HardwareProbeCls.read_proc_meminfo_gib("MemTotal:")
 		if proc_total > 0.0:
 			_total_ram_gib_cache = proc_total
 		return proc_total
@@ -468,13 +550,11 @@ func get_system_total_ram_gib() -> float:
 	return -1.0
 
 
-## Queries system available RAM in GiB using cached value or `/proc/meminfo` on Linux.
+## Queries system available RAM in GiB using cached value or HardwareProbe.
 func get_system_available_ram_gib() -> float:
 	if _available_ram_gib_cache > 0.0:
 		return _available_ram_gib_cache
-	if OS.get_name() != "Linux":
-		return -1.0
-	var proc_avail: float = _read_proc_meminfo_gib("MemAvailable:")
+	var proc_avail: float = HardwareProbeCls.get_available_ram_gib()
 	if proc_avail > 0.0:
 		_available_ram_gib_cache = proc_avail
 	return proc_avail
@@ -484,7 +564,7 @@ func get_system_available_ram_gib() -> float:
 func get_gpu_info() -> Dictionary:
 	if not _gpu_info_cache.is_empty():
 		return _gpu_info_cache
-	_gpu_info_cache = _probe_gpu_info(OS.get_name(), RenderingServer.get_video_adapter_name())
+	_gpu_info_cache = HardwareProbeCls.get_gpu_info(get_system_total_ram_gib())
 	return _gpu_info_cache
 
 
@@ -517,12 +597,13 @@ func get_model_memory_info(model_name: String) -> Dictionary:
 	return {}
 
 
-## Polls the chat stream HTTPClient state machine.
+## Polls the chat stream HTTPClient state machine within the per-frame budget.
 func _poll_chat_stream() -> void:
-	_http_client.poll()
-	var status: HTTPClient.Status = _http_client.get_status()
+	var deadline_usec: int = HttpStreamHelperCls.create_deadline_usec()
+	var status: HTTPClient.Status = HTTPClient.STATUS_DISCONNECTED
 
 	if _stream_phase == StreamPhase.CONNECTING:
+		status = HttpStreamHelperCls.advance_connecting(_http_client, deadline_usec)
 		match status:
 			HTTPClient.STATUS_RESOLVING, HTTPClient.STATUS_CONNECTING:
 				return
@@ -536,33 +617,41 @@ func _poll_chat_stream() -> void:
 				)
 				_pending_request_body = ""
 				if req_err != OK:
-					_finish_stream(true, "Failed to dispatch chat request")
+					_finish_stream(true, Loc.t("err_ollama_dispatch"))
 					return
 				_stream_phase = StreamPhase.STREAMING
+				status = HttpStreamHelperCls.poll_once(_http_client)
 			_:
-				_finish_stream(true, "Could not reach Ollama host")
-		return
+				_finish_stream(true, Loc.t("err_ollama_unreachable"))
+				return
+	else:
+		status = HttpStreamHelperCls.poll_once(_http_client)
+
+	if status == HTTPClient.STATUS_BODY:
+		HttpStreamHelperCls.drain_body_chunks(_http_client, _process_chat_chunk, deadline_usec)
+		_flush_frame_tokens()
+		if not _is_streaming:
+			return
+		status = _http_client.get_status()
 
 	match status:
-		HTTPClient.STATUS_REQUESTING:
+		HTTPClient.STATUS_REQUESTING, HTTPClient.STATUS_BODY:
 			pass
-		HTTPClient.STATUS_BODY:
-			_read_chat_chunks()
 		HTTPClient.STATUS_CONNECTED:
-			if _accumulated_response.length() > 0:
-				_finish_stream(false, "")
+			_handle_chat_stream_closed("Ollama stream closed with empty response")
 		HTTPClient.STATUS_DISCONNECTED:
-			_finish_stream(true, "Connection closed unexpectedly")
+			_handle_chat_stream_closed(Loc.t("err_ollama_closed"))
 		HTTPClient.STATUS_CONNECTION_ERROR, HTTPClient.STATUS_TLS_HANDSHAKE_ERROR:
-			_finish_stream(true, "HTTP connection error")
+			_finish_stream(true, Loc.t("err_ollama_http"))
 
 
-## Polls the model pull HTTPClient state machine.
+## Polls the model pull HTTPClient state machine within the per-frame budget.
 func _poll_pull_stream() -> void:
-	_pull_client.poll()
-	var status: HTTPClient.Status = _pull_client.get_status()
+	var deadline_usec: int = HttpStreamHelperCls.create_deadline_usec()
+	var status: HTTPClient.Status = HTTPClient.STATUS_DISCONNECTED
 
 	if _pull_phase == StreamPhase.CONNECTING:
+		status = HttpStreamHelperCls.advance_connecting(_pull_client, deadline_usec)
 		match status:
 			HTTPClient.STATUS_RESOLVING, HTTPClient.STATUS_CONNECTING:
 				return
@@ -579,35 +668,50 @@ func _poll_pull_stream() -> void:
 					_finish_pull(false, "Failed to dispatch model pull request")
 					return
 				_pull_phase = StreamPhase.STREAMING
+				status = HttpStreamHelperCls.poll_once(_pull_client)
 			_:
 				_finish_pull(false, "Could not reach Ollama host for pull")
-		return
+				return
+	else:
+		status = HttpStreamHelperCls.poll_once(_pull_client)
+
+	if status == HTTPClient.STATUS_BODY:
+		HttpStreamHelperCls.drain_body_chunks(_pull_client, _process_pull_chunk, deadline_usec)
+		_flush_pull_progress()
+		if not _is_pulling:
+			return
+		status = _pull_client.get_status()
 
 	match status:
-		HTTPClient.STATUS_REQUESTING:
+		HTTPClient.STATUS_REQUESTING, HTTPClient.STATUS_BODY:
 			pass
-		HTTPClient.STATUS_BODY:
-			_read_pull_chunks()
 		HTTPClient.STATUS_CONNECTED:
-			_finish_pull(true, "")
+			_handle_pull_stream_closed(true, "")
 		HTTPClient.STATUS_DISCONNECTED:
-			_finish_pull(false, "Pull connection closed unexpectedly")
+			_handle_pull_stream_closed(false, "Pull connection closed unexpectedly")
 		HTTPClient.STATUS_CONNECTION_ERROR, HTTPClient.STATUS_TLS_HANDSHAKE_ERROR:
 			_finish_pull(false, "HTTP connection error during pull")
 
 
-## Reads NDJSON lines from `/api/chat` and emits streamed tokens and speed telemetry.
-func _read_chat_chunks() -> void:
-	var chunk: PackedByteArray = _http_client.read_response_body_chunk()
-	if chunk.size() == 0:
+## Parses a single NDJSON chunk from `/api/chat`. Returns false when streaming ends.
+func _process_chat_chunk(chunk: PackedByteArray) -> bool:
+	_ingest_chat_chunk(chunk, _http_client.get_response_code())
+	return _is_streaming
+
+## Buffers an incoming `/api/chat` chunk, routing HTTP >= 400 bytes to error collection.
+func _ingest_chat_chunk(chunk: PackedByteArray, response_code: int) -> void:
+	if response_code > 0:
+		_chat_response_code = response_code
+	if response_code >= 400:
+		_chat_error_bytes.append_array(chunk)
 		return
+	_process_chat_lines(_stream_buffer.push_chunk(chunk))
 
-	_stream_buffer += chunk.get_string_from_utf8()
-	while _stream_buffer.contains("\n"):
-		var newline_pos: int = _stream_buffer.find("\n")
-		var line: String = _stream_buffer.substr(0, newline_pos).strip_edges()
-		_stream_buffer = _stream_buffer.substr(newline_pos + 1)
 
+## Parses complete NDJSON lines from `/api/chat` and emits tokens, metrics, or errors.
+func _process_chat_lines(lines: PackedStringArray) -> bool:
+	for raw_line: String in lines:
+		var line: String = raw_line.strip_edges()
 		if line.is_empty():
 			continue
 
@@ -616,42 +720,83 @@ func _read_chat_chunks() -> void:
 			var dict: Dictionary = parse_res
 			var err_var: Variant = dict.get("error")
 			if err_var != null:
-				_finish_stream(true, str(err_var))
-				return
+				_flush_frame_tokens()
+				if _is_streaming:
+					_finish_stream(true, str(err_var))
+				return false
 
 			var msg_var: Variant = dict.get("message")
 			if msg_var is Dictionary:
 				var msg_dict: Dictionary = msg_var
+				var thinking_var: Variant = msg_dict.get("thinking")
+				var thinking: String = str(thinking_var) if thinking_var != null else ""
+				if (
+					not thinking.is_empty()
+					and not _thinking_notified
+					and _accumulated_response.is_empty()
+				):
+					_thinking_notified = true
+					Events.thinking_started.emit(_active_model)
 				var content_var: Variant = msg_dict.get("content")
 				var content: String = str(content_var) if content_var != null else ""
 				if not content.is_empty():
 					_accumulated_response += content
-					Events.token_received.emit(content)
+					_frame_token_buffer += content
 
 			var done_var: Variant = dict.get("done")
 			var is_done: bool = bool(done_var) if done_var != null else false
 			if is_done:
+				_flush_frame_tokens()
+				if not _is_streaming:
+					return false
 				var eval_count: int = int(dict.get("eval_count", 0))
 				var eval_dur_ns: float = float(dict.get("eval_duration", 0.0))
 				if eval_count > 0 and eval_dur_ns > 0.0:
 					var tok_per_sec: float = float(eval_count) / (eval_dur_ns / 1e9)
 					Events.stream_metrics_updated.emit(tok_per_sec, eval_count)
 				_finish_stream(false, "")
-				return
+				return false
+	return _is_streaming
+
+
+## Flushes trailing chat lines and terminates cleanly on HTTP errors or empty streams.
+func _handle_chat_stream_closed(empty_msg: String) -> void:
+	var code: int = _http_client.get_response_code()
+	if code <= 0:
+		code = _chat_response_code
+	if code >= 400 or not _chat_error_bytes.is_empty():
+		var err_body: String = _chat_error_bytes.get_string_from_utf8()
+		_finish_stream(true, _extract_ollama_error(err_body, code))
+		return
+
+	_process_chat_lines(_stream_buffer.flush())
+	if not _is_streaming:
+		return
+	if _accumulated_response.length() > 0:
+		_finish_stream(false, "")
+	else:
+		_finish_stream(true, empty_msg)
 
 
 ## Reads NDJSON lines from `POST /api/pull` and emits pull progress updates.
-func _read_pull_chunks() -> void:
-	var chunk: PackedByteArray = _pull_client.read_response_body_chunk()
-	if chunk.size() == 0:
+func _process_pull_chunk(chunk: PackedByteArray) -> bool:
+	_ingest_pull_chunk(chunk, _pull_client.get_response_code())
+	return _is_pulling
+
+## Buffers an incoming `/api/pull` chunk, routing HTTP >= 400 bytes to error collection.
+func _ingest_pull_chunk(chunk: PackedByteArray, response_code: int) -> void:
+	if response_code > 0:
+		_pull_response_code = response_code
+	if response_code >= 400:
+		_pull_error_bytes.append_array(chunk)
 		return
+	_process_pull_lines(_pull_buffer.push_chunk(chunk))
 
-	_pull_buffer += chunk.get_string_from_utf8()
-	while _pull_buffer.contains("\n"):
-		var newline_pos: int = _pull_buffer.find("\n")
-		var line: String = _pull_buffer.substr(0, newline_pos).strip_edges()
-		_pull_buffer = _pull_buffer.substr(newline_pos + 1)
 
+## Parses complete NDJSON lines from `/api/pull` and emits pull progress or errors.
+func _process_pull_lines(lines: PackedStringArray) -> bool:
+	for raw_line: String in lines:
+		var line: String = raw_line.strip_edges()
 		if line.is_empty():
 			continue
 
@@ -660,8 +805,10 @@ func _read_pull_chunks() -> void:
 			var dict: Dictionary = parse_res
 			var err_var: Variant = dict.get("error")
 			if err_var != null:
-				_finish_pull(false, str(err_var))
-				return
+				_flush_pull_progress()
+				if _is_pulling:
+					_finish_pull(false, str(err_var))
+				return false
 
 			var status_str: String = str(dict.get("status", ""))
 			var total_bytes: float = float(dict.get("total", 0.0))
@@ -672,10 +819,69 @@ func _read_pull_chunks() -> void:
 			elif status_str == "success":
 				pct = 100.0
 
-			Events.model_pull_progress.emit(_pull_model_tag, status_str, pct)
+			_has_pending_pull_progress = true
+			_pending_pull_status = status_str
+			_pending_pull_pct = pct
 			if status_str == "success":
-				_finish_pull(true, "")
-				return
+				_flush_pull_progress()
+				if _is_pulling:
+					_finish_pull(true, "")
+				return false
+	return _is_pulling
+
+
+## Emits coalesced chat tokens for the current frame if any arrived.
+func _flush_frame_tokens() -> void:
+	if _frame_token_buffer.is_empty():
+		return
+	var batch: String = _frame_token_buffer
+	_frame_token_buffer = ""
+	Events.token_received.emit(batch)
+
+
+## Emits the latest coalesced model pull progress for the current frame if any arrived.
+func _flush_pull_progress() -> void:
+	if not _has_pending_pull_progress:
+		return
+	var status_str: String = _pending_pull_status
+	var pct: float = _pending_pull_pct
+	_has_pending_pull_progress = false
+	_pending_pull_status = ""
+	_pending_pull_pct = 0.0
+	Events.model_pull_progress.emit(_pull_model_tag, status_str, pct)
+
+
+## Flushes trailing pull lines and terminates cleanly on HTTP errors or stream close.
+func _handle_pull_stream_closed(clean_close: bool, disconnect_msg: String) -> void:
+	var code: int = _pull_client.get_response_code()
+	if code <= 0:
+		code = _pull_response_code
+	if code >= 400 or not _pull_error_bytes.is_empty():
+		var err_body: String = _pull_error_bytes.get_string_from_utf8()
+		_finish_pull(false, _extract_ollama_error(err_body, code))
+		return
+
+	_process_pull_lines(_pull_buffer.flush())
+	if not _is_pulling:
+		return
+	if clean_close:
+		_finish_pull(true, "")
+	else:
+		_finish_pull(false, disconnect_msg)
+
+
+## Extracts a human-readable error message from an Ollama HTTP error response body.
+func _extract_ollama_error(raw_body: String, response_code: int) -> String:
+	var trimmed: String = raw_body.strip_edges()
+	var parsed: Variant = JSON.parse_string(trimmed) if not trimmed.is_empty() else null
+	if parsed is Dictionary:
+		var err_dict: Dictionary = parsed
+		var err_var: Variant = err_dict.get("error")
+		if err_var != null and not str(err_var).strip_edges().is_empty():
+			return "Ollama API %d: %s" % [response_code, str(err_var).strip_edges()]
+	if not trimmed.is_empty():
+		return "Ollama API %d: %s" % [response_code, trimmed]
+	return "Ollama API error %d" % response_code
 
 
 ## Finalizes active chat streaming session and emits result or error.
@@ -683,6 +889,10 @@ func _finish_stream(has_error: bool, error_msg: String) -> void:
 	_is_streaming = false
 	_stream_phase = StreamPhase.IDLE
 	_pending_request_body = ""
+	_frame_token_buffer = ""
+	_stream_buffer.clear()
+	_chat_error_bytes.clear()
+	_chat_response_code = 0
 	_http_client.close()
 
 	if has_error:
@@ -699,6 +909,12 @@ func _finish_pull(success: bool, error_msg: String) -> void:
 	_pull_phase = StreamPhase.IDLE
 	_pending_pull_body = ""
 	_pull_model_tag = ""
+	_has_pending_pull_progress = false
+	_pending_pull_status = ""
+	_pending_pull_pct = 0.0
+	_pull_buffer.clear()
+	_pull_error_bytes.clear()
+	_pull_response_code = 0
 	_pull_client.close()
 
 	Events.model_pull_finished.emit(finished_tag, success, error_msg)
@@ -865,7 +1081,7 @@ func _on_tags_request_completed(
 	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
 		_daemon_connected = false
 		_installed_models.clear()
-		Events.ollama_status_changed.emit(false, "Ollama daemon unreachable")
+		Events.ollama_status_changed.emit(false, Loc.t("err_ollama_daemon_unreachable"))
 		var empty_models: Array[String] = []
 		Events.models_loaded.emit(empty_models)
 		Events.model_availability_updated.emit(unavailable_models)
