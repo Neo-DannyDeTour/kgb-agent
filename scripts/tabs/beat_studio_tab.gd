@@ -20,7 +20,7 @@ const BeatSlotDialogCls = preload("res://scripts/ui/beat_slot_dialog.gd")
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
-const EntityRegistryPanelCls = preload("res://scripts/ui/entity_registry_panel.gd")
+const GameBibleCardsPanelCls = preload("res://scripts/ui/game_bible_cards_panel.gd")
 const DiagnosticsPanelCls = preload("res://scripts/ui/structural_diagnostics_panel.gd")
 const PacingBarCls = preload("res://scripts/ui/project_pacing_bar.gd")
 const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
@@ -54,7 +54,7 @@ var _slot_dialog: ConfirmationDialog = null
 var _chapter_name_dialog: ConfirmationDialog = null
 var _chapter_name_edit: LineEdit = null
 var _delete_chapter_dialog: ConfirmationDialog = null
-var _entity_registry_panel: PanelContainer = null
+var _bible_cards_panel: GameBibleCardsPanelCls = null
 var _propp_ui: Dictionary = {}
 var _shrink_guard_dialog: ConfirmationDialog = null
 var _pacing_bar: PacingBarCls = null
@@ -83,6 +83,8 @@ var _diag_panel: DiagnosticsPanelCls = null
 @onready var _items_edit: TextEdit = %ItemsEdit
 @onready var _enemies_edit: TextEdit = %EnemiesEdit
 @onready var _protagonist_edit: TextEdit = %ProtagonistEdit
+@onready var _mechanics_label: Label = %MechanicsLabel
+@onready var _mechanics_edit: TextEdit = %MechanicsEdit
 @onready var _tone_edit: TextEdit = %ToneEdit
 @onready var _strict_lore_check: CheckBox = %StrictLoreCheck
 @onready var _story_mission_edit: TextEdit = %StoryMissionEdit
@@ -194,6 +196,7 @@ func _verify_invariants() -> void:
 	assert(_framework_option != null and _subtype_option != null and _story_output != null)
 	assert(_craft_lens_option != null and _rich_examples_check != null)
 	assert(_characters_edit != null and _items_edit != null and _world_edit != null)
+	assert(_mechanics_edit != null)
 
 ## Instantiates the unified [BeatSlotDialog] and chapter/shrink confirmation dialogs.
 func _build_dialogs() -> void:
@@ -213,7 +216,7 @@ func _build_dialogs() -> void:
 	_shrink_guard_dialog = BeatCardColorsCls.make_confirm_dialog(
 		self, Vector2i(440, 150), _on_shrink_guard_confirmed
 	)
-	_entity_registry_panel = EntityRegistryPanelCls.mount_in_stage2(
+	_bible_cards_panel = GameBibleCardsPanelCls.mount_in_stage2(
 		_stage2_pane, _strict_lore_check, _on_entities_changed
 	)
 	_pacing_bar = PacingBarCls.create_in(_stage1_pane, 0)
@@ -266,7 +269,7 @@ func _connect_ui_signals() -> void:
 	for pair: Array in [
 		[_characters_edit, "characters"], [_world_edit, "world"], [_items_edit, "items"],
 		[_enemies_edit, "enemies"], [_protagonist_edit, "protagonist"],
-		[_tone_edit, "tone_constraints"]
+		[_mechanics_edit, "gameplay_mechanics"], [_tone_edit, "tone_constraints"]
 	]:
 		var edit: TextEdit = pair[0]
 		edit.focus_exited.connect(_on_bible_field_committed.bind(str(pair[1]), edit))
@@ -319,8 +322,10 @@ func _switch_stage(stage_idx: int, auto_save: bool = true) -> void:
 		FocusLifecycleCls.focus_view(panes[_active_stage])
 func _apply_localization() -> void:
 	BeatSlotDialogCls.apply_studio_localization(self, _chapter_name_edit)
-	if _entity_registry_panel != null:
-		_entity_registry_panel.call(&"apply_localization")
+	_mechanics_label.text = Loc.t("bible_mechanics_lbl")
+	_mechanics_edit.placeholder_text = Loc.t("bible_mechanics_ph")
+	if _bible_cards_panel != null:
+		_bible_cards_panel.apply_localization()
 	ProppStudioHelperCls.apply_localization(_propp_ui)
 	ProppStudioHelperCls.refresh_formula_summary(_propp_ui, _get_active_chapter())
 	_delete_chapter_dialog.title = Loc.t("delete_chapter_btn")
@@ -362,6 +367,7 @@ func _reset_empty_workspace() -> void:
 func _load_project_into_ui(proj: Dictionary) -> void:
 	_clear_selection()
 	_project = ProjectSchemaCls.normalize_project(proj)
+	EntityRegistryCls.auto_migrate_bible_prose(_project)
 	_refresh_chapter_bar()
 	_apply_bible_to_ui()
 	_load_active_chapter_into_ui()
@@ -382,10 +388,11 @@ func _apply_bible_to_ui() -> void:
 	_items_edit.text = str(bible.get("items", ""))
 	_enemies_edit.text = str(bible.get("enemies", ""))
 	_protagonist_edit.text = str(bible.get("protagonist", ""))
+	_mechanics_edit.text = str(bible.get("gameplay_mechanics", ""))
 	_tone_edit.text = str(bible.get("tone_constraints", ""))
 	_strict_lore_check.set_pressed_no_signal(bool(bible.get("strict_user_lore", true)))
-	if _entity_registry_panel != null:
-		_entity_registry_panel.call(&"set_project", _project)
+	if _bible_cards_panel != null:
+		_bible_cards_panel.set_project(_project)
 	ProppStudioHelperCls.apply_archetypes_to_ui(_propp_ui, bible)
 
 ## Loads active chapter matrix, bank, mission, framework, prompt, and story into UI.
@@ -434,7 +441,7 @@ func _sync_text_fields_to_project() -> void:
 	for pair: Array in [
 		["characters", _characters_edit], ["world", _world_edit], ["items", _items_edit],
 		["enemies", _enemies_edit], ["protagonist", _protagonist_edit],
-		["tone_constraints", _tone_edit]
+		["gameplay_mechanics", _mechanics_edit], ["tone_constraints", _tone_edit]
 	]:
 		bible[str(pair[0])] = (pair[1] as TextEdit).text
 	bible["strict_user_lore"] = _strict_lore_check.button_pressed
@@ -460,7 +467,8 @@ func _collect_merged_lore_dict() -> Dictionary:
 	return {
 		"characters": _characters_edit.text, "world": _world_edit.text,
 		"items": _items_edit.text, "enemies": _enemies_edit.text,
-		"protagonist": _protagonist_edit.text, "tone_constraints": _tone_edit.text,
+		"protagonist": _protagonist_edit.text, "gameplay_mechanics": _mechanics_edit.text,
+		"tone_constraints": _tone_edit.text,
 		"strict_user_lore": _strict_lore_check.button_pressed,
 		"entities": EntityRegistryCls.get_entities(_project),
 		"propp_archetypes": ProppStudioHelperCls.collect_archetypes_from_ui(_propp_ui),

@@ -209,7 +209,16 @@ class PromptBuilder:
 		)
 		_append_lore_section(lines, "ITEMS, WEAPONS & GADGETS", str(lore.get("items", "")))
 		_append_lore_section(lines, "ENEMIES & FACTIONS", str(lore.get("enemies", "")))
-		_append_lore_section(lines, "PROTAGONIST & MECHANICS", str(lore.get("protagonist", "")))
+		var protag_block: String = EntityRegistryCls.format_protagonists_for_prompt(lore)
+		if not protag_block.is_empty():
+			_append_lore_section(lines, "PROTAGONIST", protag_block)
+		else:
+			_append_lore_section(
+				lines, "PROTAGONIST & MECHANICS", str(lore.get("protagonist", ""))
+			)
+		_append_lore_section(
+			lines, "GAMEPLAY MECHANICS", str(lore.get("gameplay_mechanics", ""))
+		)
 		_append_lore_section(lines, "CHAPTER MISSION", str(lore.get("mission", "")))
 		_append_lore_section(
 			lines,
@@ -330,7 +339,16 @@ class PromptBuilder:
 		)
 		_append_lore_section(lines, "ITEMS, WEAPONS & GADGETS", str(bible.get("items", "")))
 		_append_lore_section(lines, "ENEMIES & FACTIONS", str(bible.get("enemies", "")))
-		_append_lore_section(lines, "PROTAGONIST & MECHANICS", str(bible.get("protagonist", "")))
+		var protag_block: String = EntityRegistryCls.format_protagonists_for_prompt(bible)
+		if not protag_block.is_empty():
+			_append_lore_section(lines, "PROTAGONIST", protag_block)
+		else:
+			_append_lore_section(
+				lines, "PROTAGONIST & MECHANICS", str(bible.get("protagonist", ""))
+			)
+		_append_lore_section(
+			lines, "GAMEPLAY MECHANICS", str(bible.get("gameplay_mechanics", ""))
+		)
 		_append_lore_section(lines, "CHAPTER MISSION", str(chapter_context.get("mission", "")))
 		_append_lore_section(lines, "TONE & CONSTRAINTS", str(bible.get("tone_constraints", "")))
 		_append_lore_section(

@@ -147,14 +147,20 @@ static func normalize_entities(raw_entities: Variant, project: Dictionary) -> Ar
 			if display_name.is_empty():
 				display_name = slug
 			var aliases: Array[String] = _normalize_aliases(src.get("aliases"))
+			var role: String = str(src.get("role", "")).strip_edges()
 			var summary: String = str(src.get("summary", "")).strip_edges()
+			var is_protag: bool = (
+				etype == "character" and bool(src.get("is_protagonist", false))
+			)
 			out.append({
 				"id": eid,
 				"slug": slug,
 				"type": etype,
 				"display_name": display_name,
+				"role": role,
 				"aliases": aliases,
-				"summary": summary
+				"summary": summary,
+				"is_protagonist": is_protag
 			})
 	project["entity_uid_seq"] = seq
 	return out
@@ -181,7 +187,9 @@ static func create_entity(
 	display_name: String,
 	slug: String = "",
 	aliases: Array[String] = [],
-	summary: String = ""
+	summary: String = "",
+	is_protagonist: bool = false,
+	role: String = ""
 ) -> Dictionary:
 	var ents: Array = get_entities(project)
 	var clean_type: String = entity_type.strip_edges().to_lower()
@@ -201,11 +209,50 @@ static func create_entity(
 		"slug": final_slug,
 		"type": clean_type,
 		"display_name": clean_name,
+		"role": role.strip_edges(),
 		"aliases": clean_aliases,
-		"summary": summary.strip_edges()
+		"summary": summary.strip_edges(),
+		"is_protagonist": clean_type == "character" and is_protagonist
 	}
 	ents.append(ent)
 	return ent
+
+
+## Returns entities matching `entity_type` with protagonist characters pinned first.
+static func get_entities_of_type(project: Dictionary, entity_type: String) -> Array[Dictionary]:
+	var clean_type: String = entity_type.strip_edges().to_lower()
+	var protags: Array[Dictionary] = []
+	var others: Array[Dictionary] = []
+	for item_var: Variant in get_entities(project):
+		if not (item_var is Dictionary):
+			continue
+		var ent: Dictionary = item_var
+		if str(ent.get("type", "character")) != clean_type:
+			continue
+		if clean_type == "character" and bool(ent.get("is_protagonist", false)):
+			protags.append(ent)
+		else:
+			others.append(ent)
+	protags.append_array(others)
+	return protags
+
+
+## Returns all character entities flagged `is_protagonist == true` inside `bible_or_lore`.
+static func get_protagonists(bible_or_lore: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var ents_var: Variant = bible_or_lore.get("entities")
+	if not (ents_var is Array):
+		return out
+	for item_var: Variant in (ents_var as Array):
+		if not (item_var is Dictionary):
+			continue
+		var ent: Dictionary = item_var
+		if (
+			str(ent.get("type", "character")) == "character"
+			and bool(ent.get("is_protagonist", false))
+		):
+			out.append(ent)
+	return out
 
 
 ## Builds an `id -> entity Dictionary` lookup map from `project["bible"]["entities"]`.
@@ -394,43 +441,56 @@ static func migrate_entity_type_references(
 
 ## Seeds structured entities from existing Game Bible prose lines without duplicating entries.
 static func seed_entities_from_prose(project: Dictionary) -> int:
+	var sources: Array[Array] = [
+		["protagonist", "character", true],
+		["characters", "character", false],
+		["world", "location", false],
+		["items", "item", false],
+		["enemies", "enemy", false]
+	]
+	return _seed_from_sources(project, sources, false)
+
+
+## Migrates legacy V2 prose (`protagonist`, `characters`, `items`, `enemies`) into structured
+## `bible["entities"]` cards once when `bible["entities"]` is empty, splitting explicit mechanics
+## lines into `bible["gameplay_mechanics"]` without losing data.
+static func auto_migrate_bible_prose(project: Dictionary) -> int:
 	var bible_var: Variant = project.get("bible")
 	if not (bible_var is Dictionary):
 		return 0
 	var bible: Dictionary = bible_var
-	var ents: Array = get_entities(project)
-	var existing_names: Dictionary = {}
-	for item_var: Variant in ents:
-		if item_var is Dictionary:
-			var ent: Dictionary = item_var
-			existing_names[str(ent.get("display_name", "")).strip_edges().to_lower()] = true
-			existing_names[str(ent.get("slug", "")).strip_edges().to_lower()] = true
-	var added: int = 0
+	if not get_entities(project).is_empty():
+		return 0
 	var sources: Array[Array] = [
-		["protagonist", "character"],
-		["characters", "character"],
-		["world", "location"],
-		["items", "item"],
-		["enemies", "enemy"]
+		["protagonist", "character", true],
+		["characters", "character", false],
+		["items", "item", false],
+		["enemies", "enemy", false]
 	]
-	for pair: Array in sources:
-		var raw_prose: String = str(bible.get(str(pair[0]), "")).strip_edges()
-		if raw_prose.is_empty():
-			continue
-		var etype: String = str(pair[1])
-		for entry: Dictionary in _parse_prose_entries(raw_prose):
-			var dname: String = str(entry.get("name", "")).strip_edges()
-			var summary: String = str(entry.get("summary", "")).strip_edges()
-			var slug_cand: String = sanitize_slug(dname)
-			if dname.is_empty() or slug_cand.is_empty():
-				continue
-			if existing_names.has(dname.to_lower()) or existing_names.has(slug_cand):
-				continue
-			var created: Dictionary = create_entity(project, etype, dname, slug_cand, [], summary)
-			existing_names[dname.to_lower()] = true
-			existing_names[str(created.get("slug", "")).to_lower()] = true
-			added += 1
-	return added
+	return _seed_from_sources(project, sources, true)
+
+
+## Formats structured protagonist character entities for AI prompt injection.
+static func format_protagonists_for_prompt(bible_or_lore: Dictionary) -> String:
+	var protags: Array[Dictionary] = get_protagonists(bible_or_lore)
+	if protags.is_empty():
+		return ""
+	var lines: Array[String] = []
+	for ent: Dictionary in protags:
+		var dname: String = str(ent.get("display_name", "")).strip_edges()
+		var slug: String = str(ent.get("slug", "")).strip_edges()
+		var role: String = str(ent.get("role", "")).strip_edges()
+		var summary: String = str(ent.get("summary", "")).strip_edges()
+		var aliases: Array[String] = _normalize_aliases(ent.get("aliases"))
+		var line: String = "- ★ %s (#%s)" % [dname, slug]
+		if not role.is_empty():
+			line += " [%s]" % role
+		if not aliases.is_empty():
+			line += " | Aliases: %s" % ", ".join(aliases)
+		if not summary.is_empty():
+			line += " — %s" % summary
+		lines.append(line)
+	return "\n".join(lines)
 
 
 ## Formats structured `entities` inside a Bible or merged lore dict for AI prompt injection.
@@ -438,7 +498,7 @@ static func format_entities_for_prompt(bible_or_lore: Dictionary) -> String:
 	var ents_var: Variant = bible_or_lore.get("entities")
 	if not (ents_var is Array):
 		return ""
-	var ents: Array = ents_var
+	var ents: Array = _sort_array_protagonist_first(ents_var)
 	if ents.is_empty():
 		return ""
 	var lines: Array[String] = []
@@ -447,11 +507,18 @@ static func format_entities_for_prompt(bible_or_lore: Dictionary) -> String:
 			continue
 		var ent: Dictionary = item_var
 		var etype: String = str(ent.get("type", "character")).to_upper()
+		var is_protag: bool = (
+			etype == "CHARACTER" and bool(ent.get("is_protagonist", false))
+		)
+		var tag_str: String = "CHARACTER ★ PROTAGONIST" if is_protag else etype
 		var dname: String = str(ent.get("display_name", "")).strip_edges()
 		var slug: String = str(ent.get("slug", "")).strip_edges()
+		var role: String = str(ent.get("role", "")).strip_edges()
 		var summary: String = str(ent.get("summary", "")).strip_edges()
 		var aliases: Array[String] = _normalize_aliases(ent.get("aliases"))
-		var line: String = "- [%s] %s (#%s)" % [etype, dname, slug]
+		var line: String = "- [%s] %s (#%s)" % [tag_str, dname, slug]
+		if not role.is_empty():
+			line += " (%s)" % role
 		if not aliases.is_empty():
 			line += " | Aliases: %s" % ", ".join(aliases)
 		if not summary.is_empty():
@@ -466,7 +533,7 @@ static func format_entities_for_gdd(bible: Dictionary, is_ru: bool) -> Array[Str
 	var ents_var: Variant = bible.get("entities")
 	if not (ents_var is Array):
 		return out
-	var ents: Array = ents_var
+	var ents: Array = _sort_array_protagonist_first(ents_var)
 	if ents.is_empty():
 		return out
 	out.append("")
@@ -476,11 +543,20 @@ static func format_entities_for_gdd(bible: Dictionary, is_ru: bool) -> Array[Str
 			continue
 		var ent: Dictionary = item_var
 		var etype: String = str(ent.get("type", "character"))
+		var is_protag: bool = (
+			etype == "character" and bool(ent.get("is_protagonist", false))
+		)
 		var dname: String = str(ent.get("display_name", "")).strip_edges()
 		var slug: String = str(ent.get("slug", "")).strip_edges()
+		var role: String = str(ent.get("role", "")).strip_edges()
 		var summary: String = str(ent.get("summary", "")).strip_edges()
 		var aliases: Array[String] = _normalize_aliases(ent.get("aliases"))
-		var line: String = "- **[%s]** %s (`#%s:%s`)" % [etype, dname, etype, slug]
+		var badge: String = etype
+		if is_protag:
+			badge = "%s ★ %s" % [etype, "ПРОТАГОНИСТ" if is_ru else "PROTAGONIST"]
+		var line: String = "- **[%s]** %s (`#%s:%s`)" % [badge, dname, etype, slug]
+		if not role.is_empty():
+			line += " [%s]" % role
 		if not aliases.is_empty():
 			var al_lbl: String = "Псевдонимы" if is_ru else "Aliases"
 			line += " _(%s: %s)_" % [al_lbl, ", ".join(aliases)]
@@ -488,6 +564,134 @@ static func format_entities_for_gdd(bible: Dictionary, is_ru: bool) -> Array[Str
 			line += " — %s" % summary
 		out.append(line)
 	return out
+
+
+## Shared prose seeder supporting protagonist promotion and optional mechanics extraction.
+static func _seed_from_sources(
+	project: Dictionary,
+	sources: Array[Array],
+	extract_mechanics: bool
+) -> int:
+	var bible_var: Variant = project.get("bible")
+	if not (bible_var is Dictionary):
+		return 0
+	var bible: Dictionary = bible_var
+	var ents: Array = get_entities(project)
+	var by_name: Dictionary = {}
+	var by_slug: Dictionary = {}
+	for item_var: Variant in ents:
+		if item_var is Dictionary:
+			var ent: Dictionary = item_var
+			by_name[str(ent.get("display_name", "")).strip_edges().to_lower()] = ent
+			by_slug[str(ent.get("slug", "")).strip_edges().to_lower()] = ent
+	var added: int = 0
+	for pair: Array in sources:
+		var source_key: String = str(pair[0])
+		var etype: String = str(pair[1])
+		var mark_protag: bool = bool(pair[2])
+		var raw_prose: String = str(bible.get(source_key, "")).strip_edges()
+		if raw_prose.is_empty():
+			continue
+		if extract_mechanics and source_key == "protagonist":
+			var split_res: Dictionary = _split_protagonist_and_mechanics(raw_prose)
+			raw_prose = str(split_res.get("entities_text", "")).strip_edges()
+			var mech_lines_var: Variant = split_res.get("mechanics_lines")
+			if mech_lines_var is Array:
+				_append_unique_mechanics(bible, mech_lines_var as Array)
+			if raw_prose.is_empty():
+				continue
+		for entry: Dictionary in _parse_prose_entries(raw_prose):
+			var dname: String = str(entry.get("name", "")).strip_edges()
+			var summary: String = str(entry.get("summary", "")).strip_edges()
+			var slug_cand: String = sanitize_slug(dname)
+			if dname.is_empty() or slug_cand.is_empty():
+				continue
+			var low_name: String = dname.to_lower()
+			if by_name.has(low_name) or by_slug.has(slug_cand):
+				if mark_protag:
+					var existing_var: Variant = (
+						by_name.get(low_name) if by_name.has(low_name) else by_slug.get(slug_cand)
+					)
+					if existing_var is Dictionary:
+						var ex_ent: Dictionary = existing_var
+						if str(ex_ent.get("type", "")) == "character":
+							ex_ent["is_protagonist"] = true
+				continue
+			var created: Dictionary = create_entity(
+				project, etype, dname, slug_cand, [], summary, mark_protag
+			)
+			by_name[low_name] = created
+			by_slug[str(created.get("slug", "")).to_lower()] = created
+			added += 1
+	return added
+
+
+## Returns a copy of `ents` with protagonist characters placed first, keeping relative order.
+static func _sort_array_protagonist_first(ents: Array) -> Array:
+	var protags: Array = []
+	var others: Array = []
+	for item_var: Variant in ents:
+		if item_var is Dictionary:
+			var ent: Dictionary = item_var
+			if (
+				str(ent.get("type", "character")) == "character"
+				and bool(ent.get("is_protagonist", false))
+			):
+				protags.append(ent)
+				continue
+		others.append(item_var)
+	protags.append_array(others)
+	return protags
+
+
+## Splits explicit mechanics lines out of legacy `protagonist` prose without losing text.
+static func _split_protagonist_and_mechanics(raw_text: String) -> Dictionary:
+	var mech_prefixes: Array[String] = [
+		"mechanics:", "gameplay mechanics:", "gameplay:", "controls:", "verbs:",
+		"abilities:", "tools:", "weapons:", "механики:", "геймплей:", "управление:",
+		"оружие:", "инструменты:"
+	]
+	var entity_lines: Array[String] = []
+	var mech_lines: Array[String] = []
+	for raw_line: String in raw_text.replace("\r\n", "\n").split("\n"):
+		var line: String = raw_line.strip_edges()
+		if line.is_empty():
+			continue
+		var stripped: String = line
+		for bullet: String in ["- ", "* ", "• "]:
+			if stripped.begins_with(bullet):
+				stripped = stripped.substr(bullet.length()).strip_edges()
+				break
+		var low: String = stripped.to_lower()
+		var is_mech: bool = false
+		for pref: String in mech_prefixes:
+			if low.begins_with(pref):
+				is_mech = true
+				break
+		if is_mech:
+			mech_lines.append(stripped)
+		else:
+			entity_lines.append(line)
+	return {
+		"entities_text": "\n".join(entity_lines),
+		"mechanics_lines": mech_lines
+	}
+
+
+## Appends extracted mechanics lines to `bible["gameplay_mechanics"]` if not already present.
+static func _append_unique_mechanics(bible: Dictionary, mech_lines: Array) -> void:
+	var existing: String = str(bible.get("gameplay_mechanics", "")).strip_edges()
+	var additions: Array[String] = []
+	for m_var: Variant in mech_lines:
+		var m_str: String = str(m_var).strip_edges()
+		if m_str.is_empty():
+			continue
+		if not existing.contains(m_str):
+			additions.append(m_str)
+	if additions.is_empty():
+		return
+	var joined: String = "\n".join(additions)
+	bible["gameplay_mechanics"] = joined if existing.is_empty() else "%s\n%s" % [existing, joined]
 
 
 ## Extracts integer suffix from an `ent_<n>` ID, or `0` if non-numeric.
