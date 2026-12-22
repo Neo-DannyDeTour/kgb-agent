@@ -11,8 +11,34 @@ const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 ## Beat matrix ops preload for per-Act slot count normalization (acyclic).
 const BeatMatrixOpsCls = preload("res://scripts/ui/beat_matrix_ops.gd")
 
+## Centralized URL and local media validator preload (acyclic).
+const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
+## Entity registry helper preload (acyclic).
+const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
+## Canonical ordered keys for Vladimir Propp's 7 character archetypes.
+const PROPP_ARCHETYPE_KEYS: Array[String] = [
+	"hero", "villain", "donor", "helper", "princess", "dispatcher", "false_hero"
+]
+
 ## Process-local counter ensuring unique IDs when adding multiple chapters in one second.
 static var _chapter_uid_counter: int = 0
+
+
+## Builds a default dictionary for Propp's 7 character archetype bindings.
+static func make_default_propp_archetypes() -> Dictionary:
+	var out: Dictionary = {}
+	for key: String in PROPP_ARCHETYPE_KEYS:
+		out[key] = ""
+	return out
+
+
+## Builds a default Propp formula container for a chapter.
+static func make_default_chapter_propp() -> Dictionary:
+	return {
+		"formula_string": "",
+		"moves": [],
+		"tokens": []
+	}
 
 
 ## Builds a default Game Bible dictionary shared across all chapters of a project.
@@ -23,8 +49,11 @@ static func make_default_bible(_premise: String = "") -> Dictionary:
 		"items": "",
 		"enemies": "",
 		"protagonist": "",
+		"gameplay_mechanics": "",
 		"tone_constraints": "",
-		"strict_user_lore": true
+		"strict_user_lore": true,
+		"entities": [],
+		"propp_archetypes": make_default_propp_archetypes()
 	}
 
 
@@ -34,7 +63,8 @@ static func make_default_ref_board() -> Dictionary:
 		"view_offset": [0.0, 0.0],
 		"zoom": 1.0,
 		"images": [],
-		"media_refs": []
+		"media_refs": [],
+		"groups": []
 	}
 
 
@@ -87,15 +117,20 @@ static func create_chapter(
 		"mission": mission.strip_edges(),
 		"framework_id": "none",
 		"subtype": "",
+		"craft_lens_id": "none",
+		"include_beat_examples": false,
 		"backtracking_mods": [],
 		"matrix": {
 			"act_count": safe_acts,
 			"cols_per_act": safe_cols,
 			"rows": safe_rows,
 			"act_slot_counts": slot_counts,
+			"deck_source": "kgb",
+			"target_scene_count": 0,
 			"cells": {}
 		},
 		"beat_bank": [],
+		"propp": make_default_chapter_propp(),
 		"prompt_text": "",
 		"story_text": "",
 		"ref_board": make_default_ref_board()
@@ -132,8 +167,81 @@ static func create_game_project(
 		"bible": make_default_bible(clean_premise),
 		"chapters": [ch1],
 		"script": make_default_script(clean_title),
-		"beat_uid_seq": 1
+		"beat_uid_seq": 1,
+		"entity_uid_seq": 1
 	}
+
+
+## Validates that a parsed JSON dictionary has valid V1 or V2 project structure.
+static func is_valid_project_dict(raw: Dictionary) -> bool:
+	var has_project_key: bool = false
+	for key: String in ["chapters", "matrix", "bible", "script", "lore", "beat_bank"]:
+		if raw.has(key):
+			has_project_key = true
+			break
+	if raw.is_empty() or not has_project_key:
+		return false
+	if raw.has("chapters"):
+		var chs_var: Variant = raw.get("chapters")
+		var chs: Array = chs_var if chs_var is Array else []
+		if not (chs_var is Array) or chs.is_empty():
+			return false
+		for item: Variant in chs:
+			if not (item is Dictionary):
+				return false
+	for dict_key: String in ["matrix", "bible", "script", "lore"]:
+		if raw.has(dict_key) and not (raw.get(dict_key) is Dictionary):
+			return false
+	return not raw.has("beat_bank") or (raw.get("beat_bank") is Array)
+
+
+## Normalizes a validated imported project dict and stamps fresh ID, title, and timestamps.
+static func prepare_imported_project(
+	raw: Dictionary, new_id: String, fallback_title: String
+) -> Dictionary:
+	var normalized: Dictionary = normalize_project(raw)
+	if normalized.is_empty():
+		return {}
+	var title: String = str(normalized.get("title", "")).strip_edges()
+	if title.is_empty():
+		title = fallback_title.strip_edges()
+	if title.is_empty():
+		title = "Imported Project"
+	var now_str: String = Time.get_datetime_string_from_system()
+	normalized["id"] = new_id
+	normalized["title"] = title
+	if str(normalized.get("created_at", "")).is_empty():
+		normalized["created_at"] = now_str
+	normalized["updated_at"] = now_str
+	normalized["updated_ts"] = Time.get_unix_time_from_system()
+	return normalized
+
+
+## Returns true if `path` is a `user://`, `res://`, Unix/UNC, or Windows absolute path.
+static func is_explicit_path(path: String) -> bool:
+	if path.begins_with("user://") or path.begins_with("res://"):
+		return true
+	if path.begins_with("/") or path.begins_with("\\"):
+		return true
+	if path.length() >= 3 and path[1] == ":" and (path[2] == "/" or path[2] == "\\"):
+		var drive: int = path.unicode_at(0)
+		return (drive >= 65 and drive <= 90) or (drive >= 97 and drive <= 122)
+	return false
+
+
+## Resolves a non-colliding export path in `export_dir`, appending `_2`, `_3` if needed.
+static func resolve_unique_export_path(
+	export_dir: String, safe_name: String, clean_ext: String, allow_overwrite: bool
+) -> String:
+	var candidate: String = export_dir.path_join("%s.%s" % [safe_name, clean_ext])
+	if allow_overwrite or not FileAccess.file_exists(candidate):
+		return candidate
+	var suffix_idx: int = 2
+	candidate = export_dir.path_join("%s_%d.%s" % [safe_name, suffix_idx, clean_ext])
+	while FileAccess.file_exists(candidate):
+		suffix_idx += 1
+		candidate = export_dir.path_join("%s_%d.%s" % [safe_name, suffix_idx, clean_ext])
+	return candidate
 
 
 ## Idempotently migrates V1 projects and normalizes V2 projects with valid defaults and SEQ codes.
@@ -148,7 +256,8 @@ static func normalize_project(raw: Dictionary) -> Dictionary:
 		out = _migrate_v1_to_v2(out)
 	out["schema_version"] = SCHEMA_VERSION
 	out["beat_uid_seq"] = maxi(1, int(out.get("beat_uid_seq", 1)))
-	out["bible"] = _normalize_bible(out.get("bible"))
+	out["entity_uid_seq"] = maxi(1, int(out.get("entity_uid_seq", 1)))
+	out["bible"] = _normalize_bible(out.get("bible"), out)
 	var chapters: Array = _normalize_chapters(out.get("chapters"))
 	out["chapters"] = chapters
 	var active_id: String = str(out.get("active_chapter_id", "")).strip_edges()
@@ -160,6 +269,7 @@ static func normalize_project(raw: Dictionary) -> Dictionary:
 		if ch_var is Dictionary:
 			ScreenplayModelCls.ensure_chapter_seq_codes(ch_var, out)
 	_unify_beat_notes_and_scripts(out)
+	prune_orphaned_beat_scripts(out)
 	return out
 
 
@@ -202,6 +312,63 @@ static func next_beat_uid(project: Dictionary) -> String:
 ## Builds the composite dictionary key used in `script.beat_scripts`.
 static func make_script_key(chapter_id: String, beat_uid: String) -> String:
 	return "%s::%s" % [chapter_id, beat_uid]
+
+
+## Deletes any `script.beat_scripts` key not referenced by a filled cell or parked Beat Bank card.
+static func prune_orphaned_beat_scripts(project: Dictionary) -> int:
+	var scr_var: Variant = project.get("script")
+	if not (scr_var is Dictionary):
+		return 0
+	var scr: Dictionary = scr_var
+	var bs_var: Variant = scr.get("beat_scripts")
+	if not (bs_var is Dictionary):
+		return 0
+	var beat_scripts: Dictionary = bs_var
+	if beat_scripts.is_empty():
+		return 0
+	var live_keys: Dictionary = {}
+	var chapters_var: Variant = project.get("chapters")
+	if chapters_var is Array:
+		var chapters: Array = chapters_var
+		for ch_var: Variant in chapters:
+			if ch_var is Dictionary:
+				_collect_chapter_live_script_keys(ch_var, live_keys)
+	var to_erase: Array = []
+	for key_var: Variant in beat_scripts.keys():
+		if not live_keys.has(str(key_var)):
+			to_erase.append(key_var)
+	for key_var: Variant in to_erase:
+		beat_scripts.erase(key_var)
+	return to_erase.size()
+
+
+## Records live `chapter_id::beat_uid` keys from filled matrix cells and Beat Bank cards.
+static func _collect_chapter_live_script_keys(ch: Dictionary, live_keys: Dictionary) -> void:
+	var ch_id: String = str(ch.get("id", "")).strip_edges()
+	if ch_id.is_empty():
+		return
+	var mat_var: Variant = ch.get("matrix")
+	if mat_var is Dictionary:
+		var mat: Dictionary = mat_var
+		var cells_var: Variant = mat.get("cells")
+		if cells_var is Dictionary:
+			var cells: Dictionary = cells_var
+			for coord: String in ScreenplayModelCls.get_sorted_filled_coords(ch):
+				var c_var: Variant = cells.get(coord)
+				if c_var is Dictionary:
+					var c_dict: Dictionary = c_var
+					var b_uid: String = str(c_dict.get("beat_uid", "")).strip_edges()
+					if not b_uid.is_empty():
+						live_keys[make_script_key(ch_id, b_uid)] = true
+	var bank_var: Variant = ch.get("beat_bank")
+	if bank_var is Array:
+		var bank: Array = bank_var
+		for card_var: Variant in bank:
+			if card_var is Dictionary:
+				var card: Dictionary = card_var
+				var b_uid: String = str(card.get("beat_uid", "")).strip_edges()
+				if not b_uid.is_empty():
+					live_keys[make_script_key(ch_id, b_uid)] = true
 
 
 ## Counts total filled beat cells across all chapters in `project`.
@@ -313,9 +480,12 @@ static func format_one_page_gdd_markdown(
 		lines.append("## %s" % ("Замысел / Логлайн" if is_ru else "Premise / Logline"))
 		lines.append(premise)
 	_append_bible_gdd_lines(lines, norm.get("bible"), is_ru)
+	var entity_map: Dictionary = EntityRegistryCls.build_entity_map(norm)
 	for ch_var: Variant in chapters:
 		if ch_var is Dictionary:
-			_append_chapter_gdd_lines(lines, ch_var, use_lang, is_ru, beat_title_fn, fw_name_fn)
+			_append_chapter_gdd_lines(
+				lines, ch_var, use_lang, is_ru, beat_title_fn, fw_name_fn, entity_map
+			)
 	return "\n".join(lines)
 
 
@@ -369,19 +539,93 @@ static func _migrate_v1_to_v2(old_proj: Dictionary) -> Dictionary:
 		"bible": bible,
 		"chapters": [ch1],
 		"script": make_default_script(game_title),
-		"beat_uid_seq": 1
+		"beat_uid_seq": 1,
+		"entity_uid_seq": 1
 	}
 
 
-## Ensures `bible` has all expected V2 keys and types.
-static func _normalize_bible(bible_var: Variant) -> Dictionary:
+## Normalizes a Propp archetypes dictionary to guarantee all 7 canonical string keys.
+static func normalize_propp_archetypes(arch_var: Variant) -> Dictionary:
+	var out: Dictionary = make_default_propp_archetypes()
+	if arch_var is Dictionary:
+		var src: Dictionary = arch_var
+		for key: String in PROPP_ARCHETYPE_KEYS:
+			out[key] = str(src.get(key, "")).strip_edges()
+	return out
+
+
+## Normalizes a chapter's `propp` dictionary (`formula_string`, `moves`, `tokens`).
+static func normalize_chapter_propp(propp_var: Variant) -> Dictionary:
+	var out: Dictionary = make_default_chapter_propp()
+	if not (propp_var is Dictionary):
+		return out
+	var src: Dictionary = propp_var
+	out["formula_string"] = str(src.get("formula_string", "")).strip_edges()
+	var norm_tokens: Array = _normalize_propp_token_list(src.get("tokens"))
+	var norm_moves: Array = []
+	var moves_var: Variant = src.get("moves")
+	if moves_var is Array:
+		var moves_arr: Array = moves_var
+		for idx: int in range(moves_arr.size()):
+			var mv_var: Variant = moves_arr[idx]
+			if not (mv_var is Dictionary):
+				continue
+			var mv: Dictionary = mv_var
+			var mv_tokens: Array = _normalize_propp_token_list(mv.get("tokens"))
+			var mv_label: String = str(mv.get("label", "Move %d" % (idx + 1))).strip_edges()
+			if mv_label.is_empty():
+				mv_label = "Move %d" % (idx + 1)
+			norm_moves.append({
+				"index": maxi(1, int(mv.get("index", idx + 1))),
+				"label": mv_label,
+				"tokens": mv_tokens
+			})
+	out["moves"] = norm_moves
+	out["tokens"] = norm_tokens
+	return out
+
+
+## Normalizes an array of parsed Propp token dictionaries.
+static func _normalize_propp_token_list(tokens_var: Variant) -> Array:
+	var out: Array = []
+	if not (tokens_var is Array):
+		return out
+	var arr: Array = tokens_var
+	for item_var: Variant in arr:
+		if not (item_var is Dictionary):
+			continue
+		var tok: Dictionary = item_var
+		var beats_out: Array[int] = []
+		var beats_var: Variant = tok.get("beats")
+		if beats_var is Array:
+			for b_var: Variant in beats_var:
+				var bid: int = int(b_var)
+				if bid >= 1 and bid <= 55:
+					beats_out.append(bid)
+		out.append({
+			"raw": str(tok.get("raw", "")),
+			"symbol": str(tok.get("symbol", "")),
+			"name": str(tok.get("name", "")),
+			"subtype_desc": str(tok.get("subtype_desc", "")),
+			"beats": beats_out,
+			"move_index": maxi(0, int(tok.get("move_index", 0))),
+			"move_label": str(tok.get("move_label", "")),
+			"repeat": maxi(1, int(tok.get("repeat", 1)))
+		})
+	return out
+
+
+## Ensures `bible` has all expected V2 prose keys, `strict_user_lore`, `entities`, and Propp.
+static func _normalize_bible(bible_var: Variant, project: Dictionary = {}) -> Dictionary:
 	var out: Dictionary = make_default_bible()
 	if bible_var is Dictionary:
 		var src: Dictionary = bible_var
 		for k: String in ["characters", "world", "items", "enemies", "protagonist",
-				"tone_constraints"]:
+				"gameplay_mechanics", "tone_constraints"]:
 			out[k] = str(src.get(k, ""))
 		out["strict_user_lore"] = bool(src.get("strict_user_lore", true))
+		out["entities"] = EntityRegistryCls.normalize_entities(src.get("entities"), project)
+		out["propp_archetypes"] = normalize_propp_archetypes(src.get("propp_archetypes"))
 	return out
 
 
@@ -407,17 +651,35 @@ static func _normalize_chapters(chapters_var: Variant) -> Array:
 			var ch_mat: Dictionary = ch["matrix"]
 			var cells_var: Variant = mat.get("cells")
 			if cells_var is Dictionary:
-				ch_mat["cells"] = cells_var
+				var norm_cells: Dictionary = cells_var
+				for c_key: Variant in norm_cells.keys():
+					var c_item: Variant = norm_cells.get(c_key)
+					if c_item is Dictionary:
+						var c_dict: Dictionary = c_item
+						c_dict["entity_tags"] = EntityRegistryCls.normalize_entity_tags(
+							c_dict.get("entity_tags")
+						)
+				ch_mat["cells"] = norm_cells
 			var counts_var: Variant = mat.get("act_slot_counts")
 			if counts_var is Array:
 				ch_mat["act_slot_counts"] = counts_var
 			BeatMatrixOpsCls.ensure_act_slot_counts(ch_mat)
+			var raw_deck: String = str(mat.get("deck_source", "kgb")).strip_edges().to_lower()
+			ch_mat["deck_source"] = (
+				raw_deck if ["kgb", "custom", "campbell", "propp"].has(raw_deck) else "kgb"
+			)
+			var raw_target: int = int(mat.get("target_scene_count", 0))
+			ch_mat["target_scene_count"] = 0 if raw_target <= 0 else clampi(raw_target, 1, 200)
 			var bank_var: Variant = src.get("beat_bank")
 			ch["beat_bank"] = bank_var if bank_var is Array else []
+			ch["propp"] = normalize_chapter_propp(src.get("propp"))
 			var mods_var: Variant = src.get("backtracking_mods")
 			ch["backtracking_mods"] = mods_var if mods_var is Array else []
 			ch["framework_id"] = str(src.get("framework_id", "none"))
 			ch["subtype"] = str(src.get("subtype", ""))
+			var lens_id: String = str(src.get("craft_lens_id", "none")).strip_edges()
+			ch["craft_lens_id"] = "none" if lens_id.is_empty() else lens_id
+			ch["include_beat_examples"] = bool(src.get("include_beat_examples", false))
 			ch["prompt_text"] = str(src.get("prompt_text", ""))
 			ch["story_text"] = str(src.get("story_text", ""))
 			ch["ref_board"] = _normalize_ref_board(src.get("ref_board"))
@@ -427,7 +689,7 @@ static func _normalize_chapters(chapters_var: Variant) -> Array:
 	return out
 
 
-## Ensures a chapter's `ref_board` dictionary contains all expected keys.
+## Ensures a chapter's `ref_board` dictionary contains all expected keys and valid paths.
 static func _normalize_ref_board(rb_var: Variant) -> Dictionary:
 	var out: Dictionary = make_default_ref_board()
 	if rb_var is Dictionary:
@@ -437,10 +699,87 @@ static func _normalize_ref_board(rb_var: Variant) -> Dictionary:
 			var off_arr: Array = off_var
 			out["view_offset"] = [float(off_arr[0]), float(off_arr[1])]
 		out["zoom"] = clampf(float(src.get("zoom", 1.0)), 0.1, 4.0)
-		var imgs_var: Variant = src.get("images")
-		out["images"] = imgs_var if imgs_var is Array else []
-		var media_var: Variant = src.get("media_refs")
-		out["media_refs"] = media_var if media_var is Array else []
+		out["images"] = _normalize_ref_entries(
+			src.get("images"), SafeLauncherCls.IMAGE_EXTS, "images"
+		)
+		out["media_refs"] = _normalize_ref_entries(
+			src.get("media_refs"), SafeLauncherCls.MEDIA_EXTS, "media_refs"
+		)
+		out["groups"] = _normalize_ref_groups(src.get("groups"))
+	return out
+
+
+## Normalizes `ref_board.groups` UE4 comment box dictionaries with safe defaults.
+static func _normalize_ref_groups(arr_var: Variant) -> Array:
+	var out: Array = []
+	if not (arr_var is Array):
+		return out
+	var arr: Array = arr_var
+	for item_var: Variant in arr:
+		if not (item_var is Dictionary):
+			continue
+		var src: Dictionary = item_var
+		var gid: String = str(src.get("id", "")).strip_edges()
+		if gid.is_empty():
+			continue
+		var raw_title: String = str(src.get("title", "Group")).strip_edges()
+		var pos_var: Variant = src.get("pos")
+		var pos_out: Array = [0.0, 0.0]
+		if pos_var is Array and (pos_var as Array).size() >= 2:
+			var p_arr: Array = pos_var
+			pos_out = [float(p_arr[0]), float(p_arr[1])]
+		var sz_var: Variant = src.get("size")
+		var sz_out: Array = [360.0, 260.0]
+		if sz_var is Array and (sz_var as Array).size() >= 2:
+			var s_arr: Array = sz_var
+			sz_out = [maxf(160.0, float(s_arr[0])), maxf(100.0, float(s_arr[1]))]
+		var color_str: String = str(src.get("color", "#4D8BFF")).strip_edges()
+		if color_str.is_empty() or not Color.html_is_valid(color_str):
+			color_str = "#4D8BFF"
+		elif not color_str.begins_with("#"):
+			color_str = "#" + color_str
+		var members_out: Array = []
+		var seen: Dictionary = {}
+		var members_var: Variant = src.get("member_ids")
+		if members_var is Array:
+			var m_arr: Array = members_var
+			for mid_var: Variant in m_arr:
+				var mid: String = str(mid_var).strip_edges()
+				if not mid.is_empty() and not seen.has(mid):
+					seen[mid] = true
+					members_out.append(mid)
+		out.append({
+			"id": gid,
+			"title": raw_title if not raw_title.is_empty() else "Group",
+			"pos": pos_out,
+			"size": sz_out,
+			"color": color_str,
+			"member_ids": members_out
+		})
+	return out
+
+
+## Normalizes `ref_board` image/media entries and flags malformed or disallowed paths on load.
+static func _normalize_ref_entries(
+	arr_var: Variant, allowed_exts: Array[String], section_name: String
+) -> Array:
+	var out: Array = []
+	if not (arr_var is Array):
+		return out
+	var arr: Array = arr_var
+	for item_var: Variant in arr:
+		if not (item_var is Dictionary):
+			continue
+		var entry: Dictionary = (item_var as Dictionary).duplicate(true)
+		var raw_path: String = str(entry.get("path", "")).strip_edges()
+		var is_valid: bool = SafeLauncherCls.is_valid_media_path(raw_path, allowed_exts, false)
+		entry["path"] = raw_path
+		entry["path_valid"] = is_valid
+		if not is_valid:
+			push_warning(
+				"ProjectSchema: flagged invalid ref_board.%s path: %s" % [section_name, raw_path]
+			)
+		out.append(entry)
 	return out
 
 
@@ -463,25 +802,80 @@ static func _normalize_script(script_var: Variant, fallback_title: String) -> Di
 	return out
 
 
-## Appends Game Bible Markdown lines to `lines`.
+## Appends Game Bible Markdown lines (including bound Propp archetypes) to `lines`.
 static func _append_bible_gdd_lines(lines: Array[String], bible_var: Variant, is_ru: bool) -> void:
 	if not (bible_var is Dictionary):
 		return
 	var bible: Dictionary = bible_var
 	var section_lines: Array[String] = []
+	var protag_ents: Array[Dictionary] = EntityRegistryCls.get_protagonists(bible)
+	if not protag_ents.is_empty():
+		var p_labels: Array[String] = []
+		for ent: Dictionary in protag_ents:
+			var pname: String = str(ent.get("display_name", "")).strip_edges()
+			var prole: String = str(ent.get("role", "")).strip_edges()
+			var psum: String = str(ent.get("summary", "")).strip_edges()
+			var item_s: String = "★ %s" % pname
+			if not prole.is_empty():
+				item_s += " [%s]" % prole
+			if not psum.is_empty():
+				item_s += " — %s" % psum
+			p_labels.append(item_s)
+		section_lines.append("- **%s**: %s" % [
+			"Протагонист" if is_ru else "Protagonist", "; ".join(p_labels)
+		])
 	for sec: Array in [
 		["characters", "Персонажи", "Characters"], ["world", "Мир", "World"],
 		["items", "Предметы", "Items"], ["enemies", "Враги", "Enemies"],
 		["protagonist", "Протагонист", "Protagonist"],
+		["gameplay_mechanics", "Геймплейные механики", "Gameplay Mechanics"],
 		["tone_constraints", "Тон и рамки", "Tone & Scope"]
 	]:
-		var body: String = str(bible.get(str(sec[0]), "")).strip_edges()
+		var skey: String = str(sec[0])
+		if skey == "protagonist" and not protag_ents.is_empty():
+			continue
+		var body: String = str(bible.get(skey, "")).strip_edges()
 		if not body.is_empty():
 			section_lines.append("- **%s**: %s" % [str(sec[1] if is_ru else sec[2]), body])
-	if not section_lines.is_empty():
+	var entity_lines: Array[String] = EntityRegistryCls.format_entities_for_gdd(bible, is_ru)
+	var arch_lines: Array[String] = _format_propp_archetypes_gdd_lines(
+		bible.get("propp_archetypes"), is_ru
+	)
+	if not section_lines.is_empty() or not entity_lines.is_empty() or not arch_lines.is_empty():
 		lines.append("")
 		lines.append("## %s" % ("Библия игры" if is_ru else "Game Bible"))
 		lines.append_array(section_lines)
+		lines.append_array(entity_lines)
+		if not arch_lines.is_empty():
+			lines.append("")
+			lines.append("### %s" % (
+				"Архетипы персонажей Проппа" if is_ru else "Propp Character Archetypes"
+			))
+			lines.append_array(arch_lines)
+
+
+## Formats non-empty Propp archetype bindings as Markdown bullet lines.
+static func _format_propp_archetypes_gdd_lines(
+	arch_var: Variant,
+	is_ru: bool
+) -> Array[String]:
+	var out: Array[String] = []
+	if not (arch_var is Dictionary):
+		return out
+	var arch: Dictionary = arch_var
+	for pair: Array in [
+		["hero", "Герой", "Hero"],
+		["villain", "Вредитель", "Villain"],
+		["donor", "Даритель", "Donor"],
+		["helper", "Помощник", "Helper"],
+		["princess", "Царевна и её отец", "Princess & Father"],
+		["dispatcher", "Отправитель", "Dispatcher"],
+		["false_hero", "Ложный герой", "False Hero"]
+	]:
+		var val: String = str(arch.get(str(pair[0]), "")).strip_edges()
+		if not val.is_empty():
+			out.append("- **%s**: %s" % [str(pair[1] if is_ru else pair[2]), val])
+	return out
 
 
 ## Appends one chapter's metadata, beat matrix (with `SEQ.`), and story text to `lines`.
@@ -491,7 +885,8 @@ static func _append_chapter_gdd_lines(
 	use_lang: String,
 	is_ru: bool,
 	beat_title_fn: Callable,
-	fw_name_fn: Callable
+	fw_name_fn: Callable,
+	entity_map: Dictionary = {}
 ) -> void:
 	var ch_num: int = maxi(1, int(ch.get("chapter_num", 1)))
 	var ch_title: String = str(ch.get("title", "Chapter %d" % ch_num))
@@ -514,6 +909,7 @@ static func _append_chapter_gdd_lines(
 	var mission: String = str(ch.get("mission", "")).strip_edges()
 	if not mission.is_empty():
 		lines.append("- **%s**: %s" % ["Миссия" if is_ru else "Mission", mission])
+	_append_chapter_propp_gdd_lines(lines, ch.get("propp"), is_ru)
 	var cells_var: Variant = mat.get("cells")
 	var cells: Dictionary = cells_var if cells_var is Dictionary else {}
 	var sorted_coords: Array[String] = ScreenplayModelCls.get_sorted_filled_coords(ch)
@@ -536,15 +932,67 @@ static func _append_chapter_gdd_lines(
 		var line_s: String = "- **[%sA%d R%dC%d]** %s" % [
 			seq_tag, pos.x + 1, pos.y + 1, pos.z + 1, beat_txt
 		]
-		var notes: String = str(cell.get("notes", "")).strip_edges()
+		var notes: String = (
+			str(cell.get("synopsis", "")).strip_edges()
+			if cell.has("synopsis") else str(cell.get("notes", "")).strip_edges()
+		)
 		if not notes.is_empty():
 			line_s += " — %s" % notes
 		lines.append(line_s)
+		var resolved: Dictionary = EntityRegistryCls.resolve_entity_tags(
+			entity_map, cell.get("entity_tags")
+		)
+		var tag_line: String = str(resolved.get("tag_line", "")).strip_edges()
+		if not tag_line.is_empty():
+			lines.append("  %s" % tag_line)
 	var story_text: String = str(ch.get("story_text", "")).strip_edges()
 	if not story_text.is_empty():
 		lines.append("")
 		lines.append("### %s" % ("Сюжет" if is_ru else "Story Treatment"))
 		lines.append(story_text)
+
+
+## Appends a chapter's Propp formula and move outline to One-Page GDD Markdown `lines`.
+static func _append_chapter_propp_gdd_lines(
+	lines: Array[String],
+	propp_var: Variant,
+	is_ru: bool
+) -> void:
+	if not (propp_var is Dictionary):
+		return
+	var propp: Dictionary = propp_var
+	var formula_str: String = str(propp.get("formula_string", "")).strip_edges()
+	var moves_var: Variant = propp.get("moves")
+	var moves: Array = moves_var if moves_var is Array else []
+	if formula_str.is_empty() and moves.is_empty():
+		return
+	if not formula_str.is_empty():
+		lines.append("- **%s**: `%s`" % [
+			"Формула Проппа" if is_ru else "Propp Formula", formula_str
+		])
+	for mv_var: Variant in moves:
+		if not (mv_var is Dictionary):
+			continue
+		var mv: Dictionary = mv_var
+		var mv_lbl: String = str(mv.get("label", "Move")).strip_edges()
+		var toks_var: Variant = mv.get("tokens")
+		var toks: Array = toks_var if toks_var is Array else []
+		var parts: Array[String] = []
+		for t_var: Variant in toks:
+			if not (t_var is Dictionary):
+				continue
+			var tok: Dictionary = t_var
+			var raw_s: String = str(tok.get("raw", ""))
+			var name_s: String = str(tok.get("name", ""))
+			var sub_s: String = str(tok.get("subtype_desc", "")).strip_edges()
+			var rep: int = int(tok.get("repeat", 1))
+			var rep_s: String = " ×%d" % rep if rep > 1 else ""
+			if not sub_s.is_empty():
+				parts.append("%s%s (%s: %s)" % [raw_s, rep_s, name_s, sub_s])
+			else:
+				parts.append("%s%s (%s)" % [raw_s, rep_s, name_s])
+		if not parts.is_empty():
+			lines.append("  - **%s**: %s" % [mv_lbl, " → ".join(parts)])
 
 
 ## Idempotently merges each filled beat's `notes` and `script.beat_scripts[key]`.
@@ -567,7 +1015,7 @@ static func _unify_beat_notes_and_scripts(project: Dictionary) -> void:
 		_unify_chapter_beats(ch_var, beat_scripts)
 
 
-## Unifies notes and screenplay text for all filled cells within one chapter.
+## Migrates legacy `notes` into decoupled `synopsis` & `beat_scripts` without overwriting either.
 static func _unify_chapter_beats(ch: Dictionary, beat_scripts: Dictionary) -> void:
 	var ch_id: String = str(ch.get("id", ""))
 	var mat_var: Variant = ch.get("matrix")
@@ -587,25 +1035,14 @@ static func _unify_chapter_beats(ch: Dictionary, beat_scripts: Dictionary) -> vo
 		if beat_uid.is_empty():
 			continue
 		var skey: String = make_script_key(ch_id, beat_uid)
+		var had_synopsis: bool = cell.has("synopsis")
 		var notes_raw: String = str(cell.get("notes", ""))
 		var notes_trim: String = notes_raw.strip_edges()
-		var body_raw: String = _extract_script_raw(beat_scripts, skey)
-		var body_trim: String = body_raw.strip_edges()
-		if notes_trim.is_empty() and body_trim.is_empty():
-			continue
-		if notes_trim.is_empty():
-			cell["notes"] = body_raw
-		elif body_trim.is_empty():
-			beat_scripts[skey] = notes_raw
-		elif notes_trim != body_trim:
-			if body_trim.contains(notes_trim):
-				cell["notes"] = body_raw
-			elif notes_trim.contains(body_trim):
+		var body_trim: String = _extract_script_raw(beat_scripts, skey).strip_edges()
+		if not had_synopsis:
+			cell["synopsis"] = notes_raw
+			if body_trim.is_empty() and not notes_trim.is_empty():
 				beat_scripts[skey] = notes_raw
-			else:
-				var merged: String = notes_trim + "\n\n" + body_trim
-				cell["notes"] = merged
-				beat_scripts[skey] = merged
 
 
 ## Returns raw script text string for `key` (supports String or Dict entries).
