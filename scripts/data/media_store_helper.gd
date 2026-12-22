@@ -43,21 +43,47 @@ static func is_inline_video_supported() -> bool:
 	return ClassDB.class_exists(&"FFmpegVideoStream")
 
 
-## Resolves `res://` or `user://` media paths to filesystem paths for FFmpeg and disk checks.
+## Resolves `res://` or `user://` media paths to filesystem paths while blocking traversal.
 static func resolve_media_path(raw_path: String) -> String:
 	var trimmed: String = raw_path.strip_edges()
 	if trimmed.is_empty():
 		return ""
 	if trimmed.begins_with("res://"):
-		if OS.has_feature("standalone"):
-			var exe_dir: String = OS.get_executable_path().get_base_dir()
-			var exe_rel: String = exe_dir.path_join(trimmed.trim_prefix("res://"))
-			if FileAccess.file_exists(exe_rel):
-				return exe_rel
-		return ProjectSettings.globalize_path(trimmed)
+		var res_resolved: String = _resolve_virtual_path(trimmed, "res://")
+		if res_resolved.is_empty():
+			return ""
+		if FileAccess.file_exists(res_resolved):
+			return res_resolved
+		var rel_path: String = trimmed.trim_prefix("res://")
+		var user_fallback: String = _resolve_virtual_path("user://" + rel_path, "user://")
+		if not user_fallback.is_empty() and FileAccess.file_exists(user_fallback):
+			return user_fallback
+		return res_resolved
 	if trimmed.begins_with("user://"):
-		return ProjectSettings.globalize_path(trimmed)
+		return _resolve_virtual_path(trimmed, "user://")
 	return trimmed
+
+
+## Resolves a virtual `res://` or `user://` path while blocking traversal segments.
+static func _resolve_virtual_path(raw_path: String, scheme: String) -> String:
+	var rel: String = raw_path.trim_prefix(scheme)
+	if rel.is_empty() or rel.contains("\\"):
+		return ""
+	for seg: String in rel.split("/"):
+		if seg == "..":
+			return ""
+	if scheme == "res://" and OS.has_feature("standalone"):
+		var exe_dir: String = OS.get_executable_path().get_base_dir().simplify_path()
+		var exe_rel: String = exe_dir.path_join(rel).simplify_path()
+		var exe_prefix: String = exe_dir if exe_dir.ends_with("/") else exe_dir + "/"
+		if exe_rel.begins_with(exe_prefix) and FileAccess.file_exists(exe_rel):
+			return exe_rel
+	var root_dir: String = ProjectSettings.globalize_path(scheme).simplify_path()
+	var global_path: String = ProjectSettings.globalize_path(raw_path).simplify_path()
+	var root_prefix: String = root_dir if root_dir.ends_with("/") else root_dir + "/"
+	if not global_path.begins_with(root_prefix):
+		return ""
+	return global_path
 
 
 ## Returns true if `clip_path` exists on disk (supporting standalone `res://` and `user://`).
@@ -66,9 +92,9 @@ static func clip_file_exists(clip_path: String) -> bool:
 	if trimmed.is_empty():
 		return false
 	var resolved: String = resolve_media_path(trimmed)
-	if not resolved.is_empty() and FileAccess.file_exists(resolved):
-		return true
-	return FileAccess.file_exists(trimmed)
+	if resolved.is_empty():
+		return false
+	return FileAccess.file_exists(resolved) or FileAccess.file_exists(trimmed)
 
 
 ## Returns true if inline video playback is supported and `clip_path` exists on disk.

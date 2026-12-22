@@ -80,8 +80,8 @@ const STRINGS: Dictionary = {
 		"ru": "Экспорт 1-стр. GDD"
 	},
 	"no_projects_hint": {
-		"en": "No projects yet. Create a new project above to begin.",
-		"ru": "Проектов пока нет. Создайте новый проект выше."
+		"en": "No projects yet. Create a new project on the left to begin.",
+		"ru": "Проектов пока нет. Создайте новый проект слева, чтобы начать."
 	},
 	"confirm_delete_project": {
 		"en": "Delete this project? This cannot be undone.",
@@ -411,6 +411,7 @@ const STRINGS: Dictionary = {
 	"session_name_ph": {"en": "Session name...", "ru": "Имя сессии..."},
 	"idle_lbl": {"en": "Idle", "ru": "Ожидание"},
 	"streaming_lbl": {"en": "Streaming...", "ru": "Генерация..."},
+	"thinking_lbl": {"en": "Thinking...", "ru": "Думает..."},
 	"export_one_page_gdd_btn": {
 		"en": "Export 1-Page GDD",
 		"ru": "Экспорт 1-стр. GDD"
@@ -499,6 +500,19 @@ const STRINGS: Dictionary = {
 	"clip_not_found_fmt": {
 		"en": "Clip file not found:\n%s",
 		"ru": "Файл клипа не найден:\n%s"
+	},
+	"clip_media_pack_missing_fmt": {
+		"en": (
+			"Optional media pack not installed (%s).\n"
+			+ "Download KGB_Agent-media-pack-clips.zip from GitHub Releases and extract it "
+			+ "into the app or user data folder, or open the Source link below."
+		),
+		"ru": (
+			"Дополнительный медиапак не установлен (%s).\n"
+			+ "Скачайте KGB_Agent-media-pack-clips.zip со страницы GitHub Releases и "
+			+ "распакуйте в папку приложения или данных пользователя, "
+			+ "либо откройте ссылку источника ниже."
+		)
 	},
 	"ffmpeg_init_failed": {
 		"en": "Could not start inline video playback for this clip.",
@@ -653,6 +667,10 @@ const STRINGS: Dictionary = {
 		"en": "Opened YouTube @ %s",
 		"ru": "Открыт YouTube @ %s"
 	},
+	"invalid_url_blocked": {
+		"en": "Blocked invalid URL (only http:// and https:// links are allowed).",
+		"ru": "Заблокирована некорректная ссылка (разрешены только http:// и https://)."
+	},
 	"new_beat_default": {"en": "New Beat", "ru": "Новый бит"},
 	"archetypes_hdr": {
 		"en": "7 CHARACTER ARCHETYPES",
@@ -792,8 +810,16 @@ const STRINGS: Dictionary = {
 		"ru": "GOOGLE AI STUDIO (GEMINI)"
 	},
 	"api_key_lbl": {
-		"en": "API Key (stored locally in user://settings.cfg):",
-		"ru": "API-ключ (хранится локально в user://settings.cfg):"
+		"en": "API Key (encrypted in user://secrets.cfg, or set env var):",
+		"ru": "API-ключ (шифруется в user://secrets.cfg или через переменную среды):"
+	},
+	"api_key_env_lbl_fmt": {
+		"en": "API Key (from env %s — takes precedence over saved key):",
+		"ru": "API-ключ (из переменной %s — имеет приоритет над сохранённым):"
+	},
+	"api_key_env_ph_fmt": {
+		"en": "Using %s from environment",
+		"ru": "Используется %s из окружения"
 	},
 	"show_btn": {"en": "Show", "ru": "Показать"},
 	"hide_btn": {"en": "Hide", "ru": "Скрыть"},
@@ -804,8 +830,8 @@ const STRINGS: Dictionary = {
 		"ru": "Или свой ID модели:"
 	},
 	"custom_model_ph": {
-		"en": "e.g. gemini-4-neon",
-		"ru": "напр. gemini-4-neon"
+		"en": "e.g. gemini-2.5-flash",
+		"ru": "напр. gemini-2.5-flash"
 	},
 	"use_id_btn": {"en": "Use ID", "ru": "Применить ID"},
 	"test_connection_btn": {
@@ -814,9 +840,9 @@ const STRINGS: Dictionary = {
 	},
 	"not_tested_lbl": {"en": "Not tested.", "ru": "Не проверялось."},
 	"gemini_tip_lbl": {
-		"en": "Tip: Gemini 4 Carbon and Gemini 4 Neon handle long "
+		"en": "Tip: Gemini 2.5 Pro and Gemini 2.5 Flash handle long "
 		+ "IF -> BUT -> THEREFORE chains with strong adherence.",
-		"ru": "Совет: Gemini 4 Carbon и Gemini 4 Neon хорошо держат длинные "
+		"ru": "Совет: Gemini 2.5 Pro и Gemini 2.5 Flash хорошо держат длинные "
 		+ "цепочки IF -> BUT -> THEREFORE."
 	},
 	"ram_total_fmt": {"en": "%.1f GiB total", "ru": "%.1f ГиБ всего"},
@@ -877,6 +903,14 @@ const STRINGS: Dictionary = {
 	"pulling_fmt": {"en": "Pulling %s...", "ru": "Скачивание %s..."},
 	"pull_cancelled": {"en": "Pull cancelled.", "ru": "Скачивание отменено."},
 	"api_key_saved": {"en": "API key saved.", "ru": "API-ключ сохранён."},
+	"api_key_env_active_fmt": {
+		"en": "Using %s from environment (not written to disk).",
+		"ru": "Используется %s из окружения (не записывается на диск)."
+	},
+	"api_key_saved_env_note_fmt": {
+		"en": "API key saved (note: %s env var takes precedence on startup while set).",
+		"ru": "API-ключ сохранён (переменная %s имеет приоритет при запуске, пока задана)."
+	},
 	"testing_model_fmt": {"en": "Testing %s...", "ru": "Проверка %s..."},
 	"pulled_ok_fmt": {
 		"en": "Pulled %s successfully!",

@@ -1,28 +1,24 @@
+# gdlint: ignore = max-file-lines
 ## Interactive video timeline editor with marker drag, wheel zoom/pan, analytics, and JSONL export.
 class_name BeatTimelineEditor
 extends VBoxContainer
 
-## Primary accent color for selected timeline markers.
+## Timeline colors, canvas padding, zoom bounds, inspector path prefix, and UI feedback helper.
 const COLOR_ACCENT: Color = Color(0.302, 0.545, 1.0, 1.0)
-
-## Standard marker color on the timeline bar.
 const COLOR_MARKER: Color = Color(0.55, 0.72, 0.92, 0.85)
-
-## Playhead cursor color on the timeline bar.
 const COLOR_PLAYHEAD: Color = Color(0.95, 0.35, 0.35, 1.0)
-
-## Horizontal padding inside the timeline drawing canvas.
 const TRACK_PAD_X: float = 14.0
-
-## Minimum and maximum timeline zoom multipliers.
 const MIN_ZOOM: float = 1.0
 const MAX_ZOOM: float = 40.0
-
-## Base node path prefix for the right-hand entry inspector controls.
 const INSPECTOR_PATH: String = "MainSplit/RightEditorPane/InspectorPanel/InspectorVBox/"
-
-## Transient visual feedback helper for flashing the Save button.
 const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
+const TextEditFocusHelperCls = preload("res://scripts/ui/text_edit_focus_helper.gd")
+
+## Centralized URL and local media launcher preload.
+const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
+
+## Shared focus lifecycle helper preload for modal focus management.
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
 
 ## Active video ID currently loaded in the timeline editor.
 var _current_video_id: String = ""
@@ -62,6 +58,15 @@ var _video_is_local: bool = false
 
 ## True after a user action has replaced the initial Ready status text.
 var _has_custom_status: bool = false
+
+## Cached effective timeline duration in seconds to avoid O(E) scans during drag/draw.
+var _cached_duration_sec: float = 60.0
+
+## Last rounded playhead X pixel coordinate drawn on `_playhead_overlay`.
+var _last_playhead_px: int = -1
+
+## True once beat picker and breakdowns list have been initialized on first view.
+var _data_initialized: bool = false
 
 ## Localized breakdown selector label.
 @onready var _breakdown_label: Label = $TopToolbar/BreakdownLabel
@@ -115,6 +120,11 @@ var _has_custom_status: bool = false
 
 ## Custom-drawn interactive timeline bar with draggable beat markers.
 @onready var _timeline_canvas: Control = $MainSplit/LeftVideoPane/TimelinePanel/TimelineCanvas
+
+## Overlay control drawing only the vertical playhead cursor so markers do not repaint on tick.
+@onready var _playhead_overlay: Control = (
+	$MainSplit/LeftVideoPane/TimelinePanel/TimelineCanvas/PlayheadOverlay
+)
 
 ## Horizontal scrollbar panning the zoomed timeline window.
 @onready var _pan_bar: HScrollBar = $MainSplit/LeftVideoPane/TimelinePanBar
@@ -179,6 +189,8 @@ func _ready() -> void:
 	_verify_invariants()
 
 	_breakdown_option.item_selected.connect(_on_breakdown_selected)
+	ThemeBuilder.bind_option_tooltip(_breakdown_option)
+	ThemeBuilder.bind_option_tooltip(_beat_picker_option)
 	_new_btn.pressed.connect(_on_new_breakdown_pressed)
 	_save_btn.pressed.connect(_on_save_pressed)
 	_reset_btn.pressed.connect(_on_reset_pressed)
@@ -200,15 +212,28 @@ func _ready() -> void:
 	_add_tag_btn.pressed.connect(_on_add_tag_pressed)
 	_clear_tags_btn.pressed.connect(_on_clear_tags_pressed)
 	_notes_edit.text_changed.connect(_on_notes_changed)
+	TextEditFocusHelperCls.install_tab_traversal(_notes_edit)
 	_new_dialog.confirmed.connect(_on_new_dialog_confirmed)
 
+	_timeline_canvas.focus_mode = Control.FOCUS_ALL
+	_timeline_canvas.focus_entered.connect(_timeline_canvas.queue_redraw)
+	_timeline_canvas.focus_exited.connect(_timeline_canvas.queue_redraw)
 	_timeline_canvas.draw.connect(_on_timeline_draw)
 	_timeline_canvas.gui_input.connect(_on_timeline_gui_input)
+	_playhead_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_playhead_overlay.draw.connect(_on_playhead_draw)
 	_video_player.playback_position_changed.connect(_on_video_position_changed)
 	Events.language_changed.connect(_on_language_changed)
 
 	_video_player.set_allow_custom_drop(false)
 	_apply_localization()
+
+
+## Populates beat picker and breakdowns list once when the Timeline sub-view is first opened.
+func ensure_initialized() -> void:
+	if _data_initialized:
+		return
+	_data_initialized = true
 	_populate_beat_picker()
 	refresh_breakdowns_list()
 
@@ -224,6 +249,7 @@ func refresh_breakdowns_list(prefer_id: String = "") -> void:
 	if ids.is_empty():
 		_breakdown_option.add_item(Loc.t("no_breakdowns"), 0)
 		_breakdown_option.disabled = true
+		ThemeBuilder.sync_option_tooltip(_breakdown_option)
 		return
 	_breakdown_option.disabled = false
 	var target_id: String = prefer_id if not prefer_id.is_empty() else _current_video_id
@@ -240,6 +266,7 @@ func refresh_breakdowns_list(prefer_id: String = "") -> void:
 		if vid_id == target_id:
 			select_idx = i
 	_breakdown_option.select(select_idx)
+	ThemeBuilder.sync_option_tooltip(_breakdown_option)
 	_load_breakdown_by_id(target_id)
 
 ## Verifies required child node references.
@@ -247,6 +274,7 @@ func _verify_invariants() -> void:
 	assert(_breakdown_option != null)
 	assert(_video_player != null)
 	assert(_timeline_canvas != null)
+	assert(_playhead_overlay != null)
 	assert(_pan_bar != null)
 	assert(_entries_list != null)
 	assert(_start_spin != null)
@@ -309,11 +337,13 @@ func _populate_beat_picker() -> void:
 	_beat_picker_option.clear()
 	for beat_id: int in range(1, 56):
 		_beat_picker_option.add_item("#%d %s" % [beat_id, DataStore.get_beat_title(beat_id)], beat_id)
+	ThemeBuilder.sync_option_tooltip(_beat_picker_option)
 
 ## Loads a breakdown dictionary by video ID and refreshes video + timeline + analytics.
 func _load_breakdown_by_id(video_id: String) -> void:
 	_current_video_id = video_id
 	_breakdown = DataStore.load_breakdown(video_id)
+	_recompute_timeline_duration()
 	_selected_idx = 0 if not _get_entries().is_empty() else -1
 	_playhead_sec = 0.0
 	_zoom_level = 1.0
@@ -334,8 +364,9 @@ func _sync_youtube_button() -> void:
 
 ## Loads ONLY the breakdown's own local full video (clears player cleanly if absent).
 func _load_video_for_breakdown() -> void:
-	var local_name: String = str(_breakdown.get("local_filename", "")).strip_edges()
-	if local_name.is_empty():
+	var raw_local: String = str(_breakdown.get("local_filename", "")).strip_edges()
+	var local_name: String = DataStore.sanitize_video_filename(raw_local)
+	if raw_local.is_empty():
 		if _current_video_id == "hl2_ep1":
 			local_name = "hl2_ep1_full.mp4"
 		elif _current_video_id == "hl2_ep2":
@@ -404,16 +435,18 @@ func _format_time_str(total_sec: int) -> String:
 		return "%d:%02d:%02d" % [hours, mins, secs]
 	return "%d:%02d" % [mins, secs]
 
-## Returns effective total timeline duration in seconds.
-func _get_timeline_duration_sec() -> float:
+## Recomputes and caches effective total timeline duration in seconds.
+func _recompute_timeline_duration() -> void:
 	var dur: float = float(_breakdown.get("duration_sec", 0))
-	var entries: Array = _get_entries()
-	for item_var: Variant in entries:
+	for item_var: Variant in _get_entries():
 		if item_var is Dictionary:
 			var d: Dictionary = item_var
 			dur = maxf(dur, float(d.get("end_sec", d.get("time_sec", 0))))
-	return maxf(dur, 60.0)
+	_cached_duration_sec = maxf(dur, 60.0)
 
+## Returns cached effective total timeline duration in seconds.
+func _get_timeline_duration_sec() -> float:
+	return _cached_duration_sec
 ## Returns the visible duration window in seconds at the current zoom level.
 func _get_visible_duration_sec(total_dur: float) -> float:
 	return maxf(total_dur / maxf(_zoom_level, 1.0), 10.0)
@@ -445,6 +478,16 @@ func _sync_zoom_controls() -> void:
 	_pan_bar.visible = (_zoom_level > 1.01)
 	_updating_ui = false
 
+## Formats a single breakdown entry row string matching `_refresh_entries_list()`.
+func _format_entry_row_text(entry: Dictionary) -> String:
+	var time_str: String = str(
+		entry.get("time_str", _format_time_str(int(entry.get("time_sec", 0))))
+	)
+	var label_str: String = str(entry.get("label", ""))
+	var tags: Array[String] = []
+	for b_id: int in _extract_beat_ids(entry):
+		tags.append("#%d %s" % [b_id, DataStore.get_beat_title(b_id)])
+	return "[%s] %s — %s" % [time_str, label_str, " + ".join(tags)]
 ## Rebuilds the right-hand ItemList of breakdown entries.
 func _refresh_entries_list() -> void:
 	_entries_list.clear()
@@ -453,16 +496,7 @@ func _refresh_entries_list() -> void:
 		if not (entries[i] is Dictionary):
 			continue
 		var entry: Dictionary = entries[i]
-		var time_str: String = str(
-			entry.get("time_str", _format_time_str(int(entry.get("time_sec", 0))))
-		)
-		var label_str: String = str(entry.get("label", ""))
-		var beat_ids: Array[int] = _extract_beat_ids(entry)
-		var tags: Array[String] = []
-		for b_id: int in beat_ids:
-			tags.append("#%d %s" % [b_id, DataStore.get_beat_title(b_id)])
-		var row_text: String = "[%s] %s — %s" % [time_str, label_str, " + ".join(tags)]
-		_entries_list.add_item(row_text)
+		_entries_list.add_item(_format_entry_row_text(entry))
 	if _selected_idx >= 0 and _selected_idx < _entries_list.item_count:
 		_entries_list.select(_selected_idx)
 		_entries_list.ensure_current_is_visible()
@@ -555,6 +589,18 @@ func _sync_inspector_from_selected() -> void:
 	_selected_marker_label.text = "[%s] %s" % [_format_time_str(t_sec), sel_lbl]
 	_updating_ui = false
 
+## Updates only timestamp spinboxes and marker label during active marker drag motion.
+func _sync_drag_inspector_timestamps(entry: Dictionary) -> void:
+	_updating_ui = true
+	var t_sec: int = int(entry.get("time_sec", 0))
+	var e_sec: int = int(entry.get("end_sec", t_sec))
+	_start_spin.value = float(t_sec)
+	_end_spin.value = float(e_sec)
+	_selected_marker_label.text = "[%s] %s" % [
+		str(entry.get("time_str", _format_time_str(t_sec))),
+		str(entry.get("label", ""))
+	]
+	_updating_ui = false
 ## Sorts `_breakdown["entries"]` chronologically while keeping `_selected_idx` attached.
 func _sort_entries_preserving_selection() -> void:
 	var entries: Array = _get_entries()
@@ -579,9 +625,9 @@ func _seek_and_play_entry(entry_idx: int) -> void:
 	_playhead_sec = t_sec
 	_video_player.seek(t_sec)
 	_video_player.play()
-	_timeline_canvas.queue_redraw()
+	_queue_playhead_redraw()
 
-## Draws zoomed timeline ruler, beat markers, and playhead cursor on `_timeline_canvas`.
+## Draws zoomed timeline ruler and beat markers on `_timeline_canvas`.
 func _on_timeline_draw() -> void:
 	var rect: Rect2 = _timeline_canvas.get_rect()
 	var width: float = rect.size.x
@@ -591,7 +637,7 @@ func _on_timeline_draw() -> void:
 
 	var p1: Vector2 = Vector2(TRACK_PAD_X, mid_y)
 	var p2: Vector2 = Vector2(width - TRACK_PAD_X, mid_y)
-	_timeline_canvas.draw_line(p1, p2, Color(0.28, 0.33, 0.42, 1.0), 2.0)
+	_timeline_canvas.draw_line(p1, p2, ThemeBuilder.BORDER, 2.0)
 
 	var total_dur: float = _get_timeline_duration_sec()
 	var win_dur: float = _get_visible_duration_sec(total_dur)
@@ -612,9 +658,25 @@ func _on_timeline_draw() -> void:
 		_timeline_canvas.draw_line(Vector2(mx, 10.0), Vector2(mx, height - 10.0), col, line_w)
 		_timeline_canvas.draw_circle(Vector2(mx, mid_y), radius, col)
 
+## Draws only the vertical playhead cursor on `_playhead_overlay`.
+func _on_playhead_draw() -> void:
+	var rect: Rect2 = _playhead_overlay.get_rect()
+	var track_w: float = maxf(rect.size.x - TRACK_PAD_X * 2.0, 10.0)
+	var total_dur: float = _get_timeline_duration_sec()
+	var view_end_sec: float = _view_start_sec + _get_visible_duration_sec(total_dur)
 	if _playhead_sec >= _view_start_sec and _playhead_sec <= view_end_sec:
 		var px: float = _sec_to_canvas_x(_playhead_sec, track_w, total_dur)
-		_timeline_canvas.draw_line(Vector2(px, 4.0), Vector2(px, height - 4.0), COLOR_PLAYHEAD, 2.0)
+		_playhead_overlay.draw_line(
+			Vector2(px, 4.0), Vector2(px, rect.size.y - 4.0), COLOR_PLAYHEAD, 2.0
+		)
+	if _timeline_canvas.has_focus():
+		var focus_rect: Rect2 = Rect2(Vector2(1.0, 1.0), Vector2(rect.size.x - 2.0, rect.size.y - 2.0))
+		_timeline_canvas.draw_rect(focus_rect, COLOR_ACCENT, false, 2.0)
+
+## Resets cached playhead pixel position and queues a playhead overlay redraw.
+func _queue_playhead_redraw() -> void:
+	_last_playhead_px = -1
+	_playhead_overlay.queue_redraw()
 
 ## Handles marker click/drag, double-click seek, wheel zoom, and middle/right-drag pan.
 func _on_timeline_gui_input(event: InputEvent) -> void:
@@ -624,6 +686,8 @@ func _on_timeline_gui_input(event: InputEvent) -> void:
 
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event
+		if mb.pressed:
+			_timeline_canvas.grab_focus()
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
 			_apply_zoom_at_x(_zoom_level * 1.25, mb.position.x, track_w, total_dur)
 			return
@@ -640,13 +704,16 @@ func _on_timeline_gui_input(event: InputEvent) -> void:
 				if hit_idx >= 0:
 					_selected_idx = hit_idx
 					_dragging_idx = -1 if mb.double_click else hit_idx
-					_refresh_entries_list()
+					if _selected_idx < _entries_list.item_count:
+						_entries_list.select(_selected_idx)
+						_entries_list.ensure_current_is_visible()
 					_sync_inspector_from_selected()
 					_timeline_canvas.queue_redraw()
 					if mb.double_click:
 						_seek_and_play_entry(hit_idx)
 			elif _dragging_idx >= 0:
 				_dragging_idx = -1
+				_recompute_timeline_duration()
 				_sort_entries_preserving_selection()
 				_refresh_entries_list()
 				_refresh_analytics()
@@ -670,8 +737,124 @@ func _on_timeline_gui_input(event: InputEvent) -> void:
 				entry["time_str"] = _format_time_str(new_sec)
 				if int(entry.get("end_sec", 0)) < new_sec:
 					entry["end_sec"] = new_sec + 10
-				_sync_inspector_from_selected()
+				_cached_duration_sec = maxf(_cached_duration_sec, float(entry.get("end_sec", new_sec)))
+				_sync_drag_inspector_timestamps(entry)
 				_timeline_canvas.queue_redraw()
+	elif event is InputEventKey:
+		_handle_timeline_key_input(event, track_w, total_dur)
+
+
+## Handles keyboard marker cycling, Enter seek, Shift+arrow nudge, Alt+arrow pan, and +/-/0 zoom.
+func _handle_timeline_key_input(
+	key_ev: InputEventKey,
+	track_w: float,
+	total_dur: float
+) -> void:
+	if not key_ev.pressed or not _timeline_canvas.has_focus():
+		return
+	if key_ev.ctrl_pressed or key_ev.meta_pressed:
+		return
+	var kc: Key = key_ev.keycode
+	if kc == KEY_LEFT or kc == KEY_RIGHT:
+		var dir: int = -1 if kc == KEY_LEFT else 1
+		if key_ev.alt_pressed:
+			_pan_timeline_by_dir(dir, total_dur)
+		elif key_ev.shift_pressed:
+			_nudge_selected_marker(dir, total_dur)
+		else:
+			_cycle_selected_marker(dir, total_dur)
+		_timeline_canvas.accept_event()
+		return
+	match kc:
+		KEY_ENTER, KEY_KP_ENTER:
+			if _selected_idx >= 0:
+				_seek_and_play_entry(_selected_idx)
+			_timeline_canvas.accept_event()
+		KEY_EQUAL, KEY_PLUS, KEY_KP_ADD:
+			_zoom_timeline_keyboard(1.25, track_w, total_dur)
+			_timeline_canvas.accept_event()
+		KEY_MINUS, KEY_KP_SUBTRACT:
+			_zoom_timeline_keyboard(1.0 / 1.25, track_w, total_dur)
+			_timeline_canvas.accept_event()
+		KEY_0, KEY_KP_0:
+			_on_reset_zoom_pressed()
+			_timeline_canvas.accept_event()
+
+
+## Steps `_selected_idx` forward or backward across timeline markers.
+func _cycle_selected_marker(dir: int, total_dur: float) -> void:
+	var entries: Array = _get_entries()
+	if entries.is_empty():
+		return
+	if _selected_idx < 0:
+		_selected_idx = 0
+	else:
+		_selected_idx = clampi(_selected_idx + dir, 0, entries.size() - 1)
+	_refresh_entries_list()
+	_sync_inspector_from_selected()
+	_ensure_selected_marker_visible(total_dur)
+	_timeline_canvas.queue_redraw()
+
+
+## Nudges the selected marker's timestamp by `delta_sec` seconds and re-sorts entries.
+func _nudge_selected_marker(delta_sec: int, total_dur: float) -> void:
+	var entries: Array = _get_entries()
+	if _selected_idx < 0 or _selected_idx >= entries.size():
+		return
+	if not (entries[_selected_idx] is Dictionary):
+		return
+	var entry: Dictionary = entries[_selected_idx]
+	var cur_sec: int = int(entry.get("time_sec", 0))
+	var new_sec: int = clampi(cur_sec + delta_sec, 0, int(round(total_dur)))
+	entry["time_sec"] = new_sec
+	entry["time_str"] = _format_time_str(new_sec)
+	if int(entry.get("end_sec", 0)) < new_sec:
+		entry["end_sec"] = new_sec + 10
+	_sort_entries_preserving_selection()
+	_refresh_entries_list()
+	_refresh_analytics()
+	_sync_inspector_from_selected()
+	_ensure_selected_marker_visible(total_dur)
+	_timeline_canvas.queue_redraw()
+
+
+## Pans the zoomed timeline window left (`-1`) or right (`+1`).
+func _pan_timeline_by_dir(dir: int, total_dur: float) -> void:
+	if _zoom_level <= 1.01:
+		return
+	var win_dur: float = _get_visible_duration_sec(total_dur)
+	_view_start_sec += float(dir) * win_dur * 0.15
+	_sync_zoom_controls()
+	_timeline_canvas.queue_redraw()
+
+
+## Zooms the timeline anchored on the selected marker (or canvas center if none).
+func _zoom_timeline_keyboard(factor: float, track_w: float, total_dur: float) -> void:
+	var anchor_x: float = _timeline_canvas.size.x * 0.5
+	var entries: Array = _get_entries()
+	if _selected_idx >= 0 and _selected_idx < entries.size() and entries[_selected_idx] is Dictionary:
+		var sel_d: Dictionary = entries[_selected_idx]
+		var mx: float = _sec_to_canvas_x(float(sel_d.get("time_sec", 0)), track_w, total_dur)
+		if mx >= TRACK_PAD_X and mx <= _timeline_canvas.size.x - TRACK_PAD_X:
+			anchor_x = mx
+	_apply_zoom_at_x(_zoom_level * factor, anchor_x, track_w, total_dur)
+
+
+## Adjusts `_view_start_sec` when zoomed in so the selected marker stays visible.
+func _ensure_selected_marker_visible(total_dur: float) -> void:
+	if _zoom_level <= 1.01:
+		return
+	var entries: Array = _get_entries()
+	if _selected_idx < 0 or _selected_idx >= entries.size():
+		return
+	if not (entries[_selected_idx] is Dictionary):
+		return
+	var sel_d: Dictionary = entries[_selected_idx]
+	var t_sec: float = float(sel_d.get("time_sec", 0))
+	var win_dur: float = _get_visible_duration_sec(total_dur)
+	if t_sec < _view_start_sec or t_sec > _view_start_sec + win_dur:
+		_view_start_sec = t_sec - win_dur * 0.5
+		_sync_zoom_controls()
 
 ## Applies zoom factor centered around the timestamp under `mouse_x`.
 func _apply_zoom_at_x(
@@ -717,19 +900,21 @@ func _on_new_breakdown_pressed() -> void:
 	_dlg_author_edit.text = ""
 	_dlg_url_edit.text = ""
 	_dlg_local_edit.text = ""
-	_new_dialog.popup_centered()
+	FocusLifecycleCls.open_modal(_new_dialog, _dlg_id_edit, _new_btn)
+
 
 ## Creates and saves a new custom video breakdown from dialog inputs.
 func _on_new_dialog_confirmed() -> void:
 	var vid_id: String = _dlg_id_edit.text.strip_edges().to_lower().replace(" ", "_")
 	if vid_id.is_empty():
 		vid_id = "custom_%d" % int(Time.get_unix_time_from_system())
+	var safe_local: String = DataStore.sanitize_video_filename(_dlg_local_edit.text)
 	var new_bd: Dictionary = {
 		"video_id": vid_id,
 		"title": _dlg_title_edit.text.strip_edges() if not _dlg_title_edit.text.is_empty() else vid_id,
 		"author": _dlg_author_edit.text.strip_edges(),
 		"url": _dlg_url_edit.text.strip_edges(),
-		"local_filename": _dlg_local_edit.text.strip_edges(),
+		"local_filename": safe_local,
 		"duration_sec": int(_dlg_duration_spin.value),
 		"entries": []
 	}
@@ -752,6 +937,7 @@ func _on_reset_pressed() -> void:
 	if _current_video_id.is_empty():
 		return
 	_breakdown = DataStore.reset_breakdown(_current_video_id)
+	_recompute_timeline_duration()
 	_selected_idx = 0 if not _get_entries().is_empty() else -1
 	_load_video_for_breakdown()
 	_refresh_entries_list()
@@ -798,9 +984,11 @@ func _on_youtube_pressed() -> void:
 		t_sec = int(sel_entry.get("time_sec", 0))
 	var sep: String = "&" if base_url.contains("?") else "?"
 	var target_url: String = "%s%st=%ds" % [base_url, sep, t_sec]
-	OS.shell_open(target_url)
 	_has_custom_status = true
-	_status_label.text = Loc.t("opened_yt_fmt") % _format_time_str(t_sec)
+	if SafeLauncherCls.open_web_url(target_url):
+		_status_label.text = Loc.t("opened_yt_fmt") % _format_time_str(t_sec)
+	else:
+		_status_label.text = Loc.t("invalid_url_blocked")
 
 ## Opens the file picker to link a local walkthrough video to the active breakdown.
 func _on_link_video_pressed() -> void:
@@ -838,6 +1026,7 @@ func _on_add_at_playhead_pressed() -> void:
 		"notes": ""
 	}
 	entries.append(new_entry)
+	_recompute_timeline_duration()
 	_selected_idx = entries.size() - 1
 	_sort_entries_preserving_selection()
 	_refresh_entries_list()
@@ -887,6 +1076,7 @@ func _on_start_sec_changed(val: float) -> void:
 		var sec_int: int = int(val)
 		entries[_selected_idx]["time_sec"] = sec_int
 		entries[_selected_idx]["time_str"] = _format_time_str(sec_int)
+		_recompute_timeline_duration()
 		_sort_entries_preserving_selection()
 		_refresh_entries_list()
 		_refresh_analytics()
@@ -899,6 +1089,7 @@ func _on_end_sec_changed(val: float) -> void:
 	var entries: Array = _get_entries()
 	if _selected_idx >= 0 and _selected_idx < entries.size() and entries[_selected_idx] is Dictionary:
 		entries[_selected_idx]["end_sec"] = int(val)
+		_recompute_timeline_duration()
 		_refresh_analytics()
 
 ## Seeks and plays video playhead at selected entry start timestamp.
@@ -911,6 +1102,7 @@ func _on_delete_entry_pressed() -> void:
 	if _selected_idx < 0 or _selected_idx >= entries.size():
 		return
 	entries.remove_at(_selected_idx)
+	_recompute_timeline_duration()
 	if entries.is_empty():
 		_selected_idx = -1
 	else:
@@ -920,14 +1112,18 @@ func _on_delete_entry_pressed() -> void:
 	_sync_inspector_from_selected()
 	_timeline_canvas.queue_redraw()
 
-## Updates selected entry label text.
+## Updates selected entry label text incrementally without rebuilding all rows.
 func _on_entry_label_changed(new_text: String) -> void:
 	if _updating_ui:
 		return
 	var entries: Array = _get_entries()
 	if _selected_idx >= 0 and _selected_idx < entries.size() and entries[_selected_idx] is Dictionary:
-		entries[_selected_idx]["label"] = new_text
-		_refresh_entries_list()
+		var entry: Dictionary = entries[_selected_idx]
+		entry["label"] = new_text
+		if _selected_idx < _entries_list.item_count:
+			_entries_list.set_item_text(_selected_idx, _format_entry_row_text(entry))
+		var t_sec: int = int(entry.get("time_sec", 0))
+		_selected_marker_label.text = "[%s] %s" % [_format_time_str(t_sec), new_text]
 
 ## Appends selected beat ID to the current entry's multi-beat combo array.
 func _on_add_tag_pressed() -> void:
@@ -966,15 +1162,50 @@ func _on_notes_changed() -> void:
 	if _selected_idx >= 0 and _selected_idx < entries.size() and entries[_selected_idx] is Dictionary:
 		entries[_selected_idx]["notes"] = _notes_edit.text
 
-## Updates playhead position marker when video playback ticks.
+## Updates playhead overlay when visible and rounded pixel X changes by at least 1 pixel.
 func _on_video_position_changed(position_sec: float) -> void:
 	_playhead_sec = position_sec
-	_timeline_canvas.queue_redraw()
+	if not _playhead_overlay.is_visible_in_tree():
+		return
+	var track_w: float = maxf(_playhead_overlay.size.x - TRACK_PAD_X * 2.0, 10.0)
+	var total_dur: float = _get_timeline_duration_sec()
+	var view_end_sec: float = _view_start_sec + _get_visible_duration_sec(total_dur)
+	var next_px: int = -1
+	if _playhead_sec >= _view_start_sec and _playhead_sec <= view_end_sec:
+		next_px = int(round(_sec_to_canvas_x(_playhead_sec, track_w, total_dur)))
+	if next_px == _last_playhead_px:
+		return
+	_last_playhead_px = next_px
+	_playhead_overlay.queue_redraw()
 
 ## Refreshes localized UI chrome and beat titles on global language toggle.
 func _on_language_changed(_lang_code: String) -> void:
 	_apply_localization()
+	if not _data_initialized:
+		return
 	_populate_beat_picker()
 	_refresh_entries_list()
 	_refresh_analytics()
 	_sync_inspector_from_selected()
+
+
+## Handles centralized desktop shortcuts dispatched from BeatsLibraryTab.
+func handle_shortcut_action(action_name: StringName) -> bool:
+	var handled: bool = true
+	var track_w: float = maxf(_timeline_canvas.size.x - TRACK_PAD_X * 2.0, 10.0)
+	var mid_x: float = _timeline_canvas.size.x * 0.5
+	if action_name == &"save":
+		_on_save_pressed()
+	elif action_name == &"new_item":
+		_on_add_at_playhead_pressed()
+	elif action_name == &"export":
+		_on_export_md_pressed()
+	elif action_name == &"zoom_in":
+		_apply_zoom_at_x(_zoom_level * 1.25, mid_x, track_w, _get_timeline_duration_sec())
+	elif action_name == &"zoom_out":
+		_apply_zoom_at_x(_zoom_level / 1.25, mid_x, track_w, _get_timeline_duration_sec())
+	elif action_name == &"zoom_reset":
+		_on_reset_zoom_pressed()
+	else:
+		handled = false
+	return handled
