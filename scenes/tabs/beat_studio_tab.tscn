@@ -461,6 +461,7 @@ theme_override_constants/v_separation = 8
 columns = 2
 
 [node name="CharactersBox" type="VBoxContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid"]
+visible = false
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 4
@@ -495,6 +496,7 @@ placeholder_text = "Location, era, atmosphere, rules of the world..."
 wrap_mode = 1
 
 [node name="ItemsBox" type="VBoxContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid"]
+visible = false
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 4
@@ -512,6 +514,7 @@ placeholder_text = "Key items, weapons, keys, clues, lore objects..."
 wrap_mode = 1
 
 [node name="EnemiesBox" type="VBoxContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid"]
+visible = false
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 4
@@ -529,6 +532,7 @@ placeholder_text = "Antagonists, enemy types, hazards, factions..."
 wrap_mode = 1
 
 [node name="ProtagonistBox" type="VBoxContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/LoreGrid"]
+visible = false
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 4
@@ -560,6 +564,23 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 88)
 layout_mode = 2
 placeholder_text = "Pacing, genre tone, budget/scope constraints..."
+wrap_mode = 1
+
+[node name="MechanicsBox" type="VBoxContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="MechanicsLabel" type="Label" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/MechanicsBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Gameplay Mechanics"
+
+[node name="MechanicsEdit" type="TextEdit" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/MechanicsBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 72)
+layout_mode = 2
+placeholder_text = "Core verbs, traversal, combat tools, rules, resource loops..."
 wrap_mode = 1
 
 [node name="StrictLoreCheck" type="CheckBox" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form"]

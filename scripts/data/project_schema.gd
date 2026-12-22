@@ -49,6 +49,7 @@ static func make_default_bible(_premise: String = "") -> Dictionary:
 		"items": "",
 		"enemies": "",
 		"protagonist": "",
+		"gameplay_mechanics": "",
 		"tone_constraints": "",
 		"strict_user_lore": true,
 		"entities": [],
@@ -619,7 +620,7 @@ static func _normalize_bible(bible_var: Variant, project: Dictionary = {}) -> Di
 	if bible_var is Dictionary:
 		var src: Dictionary = bible_var
 		for k: String in ["characters", "world", "items", "enemies", "protagonist",
-				"tone_constraints"]:
+				"gameplay_mechanics", "tone_constraints"]:
 			out[k] = str(src.get(k, ""))
 		out["strict_user_lore"] = bool(src.get("strict_user_lore", true))
 		out["entities"] = EntityRegistryCls.normalize_entities(src.get("entities"), project)
@@ -755,13 +756,33 @@ static func _append_bible_gdd_lines(lines: Array[String], bible_var: Variant, is
 		return
 	var bible: Dictionary = bible_var
 	var section_lines: Array[String] = []
+	var protag_ents: Array[Dictionary] = EntityRegistryCls.get_protagonists(bible)
+	if not protag_ents.is_empty():
+		var p_labels: Array[String] = []
+		for ent: Dictionary in protag_ents:
+			var pname: String = str(ent.get("display_name", "")).strip_edges()
+			var prole: String = str(ent.get("role", "")).strip_edges()
+			var psum: String = str(ent.get("summary", "")).strip_edges()
+			var item_s: String = "★ %s" % pname
+			if not prole.is_empty():
+				item_s += " [%s]" % prole
+			if not psum.is_empty():
+				item_s += " — %s" % psum
+			p_labels.append(item_s)
+		section_lines.append("- **%s**: %s" % [
+			"Протагонист" if is_ru else "Protagonist", "; ".join(p_labels)
+		])
 	for sec: Array in [
 		["characters", "Персонажи", "Characters"], ["world", "Мир", "World"],
 		["items", "Предметы", "Items"], ["enemies", "Враги", "Enemies"],
 		["protagonist", "Протагонист", "Protagonist"],
+		["gameplay_mechanics", "Геймплейные механики", "Gameplay Mechanics"],
 		["tone_constraints", "Тон и рамки", "Tone & Scope"]
 	]:
-		var body: String = str(bible.get(str(sec[0]), "")).strip_edges()
+		var skey: String = str(sec[0])
+		if skey == "protagonist" and not protag_ents.is_empty():
+			continue
+		var body: String = str(bible.get(skey, "")).strip_edges()
 		if not body.is_empty():
 			section_lines.append("- **%s**: %s" % [str(sec[1] if is_ru else sec[2]), body])
 	var entity_lines: Array[String] = EntityRegistryCls.format_entities_for_gdd(bible, is_ru)

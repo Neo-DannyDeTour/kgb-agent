@@ -562,7 +562,7 @@ static func _test_screenplay_focus_exit(root: Node, check_fn: Callable) -> void:
 	sc.free()
 
 
-## Verifies all 8 BeatStudioTab form TextEdit controls exit on Tab and Shift+Tab.
+## Verifies visible BeatStudioTab form TextEdit controls exit on Tab and Shift+Tab.
 static func _test_beat_studio_focus_exit(root: Node, check_fn: Callable) -> void:
 	var bs_res: Resource = ResourceLoader.load("res://scenes/tabs/beat_studio_tab.tscn")
 	if not (bs_res is PackedScene):
@@ -572,8 +572,7 @@ static func _test_beat_studio_focus_exit(root: Node, check_fn: Callable) -> void
 	root.add_child(bs)
 	bs.call(&"_switch_stage", 1, false)
 	for field_name: String in [
-		"CharactersEdit", "WorldEdit", "ItemsEdit", "EnemiesEdit",
-		"ProtagonistEdit", "ToneEdit", "StoryMissionEdit"
+		"WorldEdit", "MechanicsEdit", "ToneEdit", "StoryMissionEdit"
 	]:
 		var ed: TextEdit = bs.find_child(field_name, true, false) as TextEdit
 		_assert_form_text_edit_exits(ed, "BeatStudioTab.%s" % field_name, check_fn)

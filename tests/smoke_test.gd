@@ -20,6 +20,7 @@ const ASYNC_TIMEOUT_SEC: float = 35.0
 const TEST_OLLAMA_MODEL: String = "qwen2.5-coder:1.5b-base"
 const V2ChecksCls = preload("res://tests/smoke_v2_checks.gd")
 const ThemeContrastCls = preload("res://tests/smoke_theme_contrast.gd")
+const V22BibleChecksCls = preload("res://tests/smoke_v22_bible_checks.gd")
 
 ## Async test phase state, counters, and streaming buffers.
 var _phase: Phase = Phase.INIT
@@ -128,6 +129,7 @@ func _run_sync_tests() -> void:
 	ThemeContrastCls.run_all(_check)
 	V2ChecksCls.check_theme_focus_styles(_check)
 	V2ChecksCls.run_all(root, _data_store, _ai_backend, _check)
+	V22BibleChecksCls.run_all(root, _ai_backend, _check)
 	V2ChecksCls.run_datastore_sanitization_checks(_data_store, _check, _remove_user_file)
 
 

@@ -1115,5 +1115,41 @@ const STRINGS_V2: Dictionary = {
 	"status_custom_card_added": {
 		"en": "Added custom index card to Beat Bank.",
 		"ru": "Своя карточка добавлена в банк битов."
+	},
+	"bible_characters_hdr": {"en": "Characters", "ru": "Персонажи"},
+	"bible_items_hdr": {"en": "Items & Relics", "ru": "Предметы и артефакты"},
+	"bible_enemies_hdr": {"en": "Enemies & Factions", "ru": "Враги и фракции"},
+	"bible_locations_hdr": {"en": "Locations", "ru": "Локации"},
+	"bible_add_character_btn": {"en": "+ Add Character", "ru": "+ Персонаж"},
+	"bible_add_item_btn": {"en": "+ Add Item", "ru": "+ Предмет"},
+	"bible_add_enemy_btn": {"en": "+ Add Enemy/Faction", "ru": "+ Враг / фракция"},
+	"bible_add_location_btn": {"en": "+ Add Location", "ru": "+ Локация"},
+	"bible_protagonist_badge": {"en": "★ PROTAGONIST", "ru": "★ ПРОТАГОНИСТ"},
+	"bible_protagonist_chk": {
+		"en": "★ Protagonist (pin to top & highlight in prompts/GDD)",
+		"ru": "★ Протагонист (закрепить сверху и выделить в промптах/GDD)"
+	},
+	"bible_protagonist_tip": {
+		"en": "Toggle Protagonist status (pins character to the top)",
+		"ru": "Переключить статус протагониста (закрепляет персонажа сверху)"
+	},
+	"bible_role_lbl": {"en": "Role / Archetype:", "ru": "Роль / архетип:"},
+	"bible_role_ph": {
+		"en": "e.g. Detective, Mentor, Rival, Boss...",
+		"ru": "напр. Детектив, Наставник, Соперник, Босс..."
+	},
+	"bible_desc_lbl": {"en": "Description / Traits:", "ru": "Описание / черты:"},
+	"bible_desc_ph": {
+		"en": "Personality, motives, gameplay function, or traits...",
+		"ru": "Характер, мотивы, игровая функция или черты..."
+	},
+	"bible_section_empty_fmt": {
+		"en": "No %s yet. Click the button above to add a card.",
+		"ru": "Записей пока нет (%s). Нажмите кнопку выше, чтобы добавить карточку."
+	},
+	"bible_mechanics_lbl": {"en": "Gameplay Mechanics", "ru": "Геймплейные механики"},
+	"bible_mechanics_ph": {
+		"en": "Core verbs, traversal, combat tools, rules, resource loops...",
+		"ru": "Ключевые механики, перемещение, оружие, правила, циклы ресурсов..."
 	}
 }
