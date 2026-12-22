@@ -63,7 +63,8 @@ static func make_default_ref_board() -> Dictionary:
 		"view_offset": [0.0, 0.0],
 		"zoom": 1.0,
 		"images": [],
-		"media_refs": []
+		"media_refs": [],
+		"groups": []
 	}
 
 
@@ -704,6 +705,57 @@ static func _normalize_ref_board(rb_var: Variant) -> Dictionary:
 		out["media_refs"] = _normalize_ref_entries(
 			src.get("media_refs"), SafeLauncherCls.MEDIA_EXTS, "media_refs"
 		)
+		out["groups"] = _normalize_ref_groups(src.get("groups"))
+	return out
+
+
+## Normalizes `ref_board.groups` UE4 comment box dictionaries with safe defaults.
+static func _normalize_ref_groups(arr_var: Variant) -> Array:
+	var out: Array = []
+	if not (arr_var is Array):
+		return out
+	var arr: Array = arr_var
+	for item_var: Variant in arr:
+		if not (item_var is Dictionary):
+			continue
+		var src: Dictionary = item_var
+		var gid: String = str(src.get("id", "")).strip_edges()
+		if gid.is_empty():
+			continue
+		var raw_title: String = str(src.get("title", "Group")).strip_edges()
+		var pos_var: Variant = src.get("pos")
+		var pos_out: Array = [0.0, 0.0]
+		if pos_var is Array and (pos_var as Array).size() >= 2:
+			var p_arr: Array = pos_var
+			pos_out = [float(p_arr[0]), float(p_arr[1])]
+		var sz_var: Variant = src.get("size")
+		var sz_out: Array = [360.0, 260.0]
+		if sz_var is Array and (sz_var as Array).size() >= 2:
+			var s_arr: Array = sz_var
+			sz_out = [maxf(160.0, float(s_arr[0])), maxf(100.0, float(s_arr[1]))]
+		var color_str: String = str(src.get("color", "#4D8BFF")).strip_edges()
+		if color_str.is_empty() or not Color.html_is_valid(color_str):
+			color_str = "#4D8BFF"
+		elif not color_str.begins_with("#"):
+			color_str = "#" + color_str
+		var members_out: Array = []
+		var seen: Dictionary = {}
+		var members_var: Variant = src.get("member_ids")
+		if members_var is Array:
+			var m_arr: Array = members_var
+			for mid_var: Variant in m_arr:
+				var mid: String = str(mid_var).strip_edges()
+				if not mid.is_empty() and not seen.has(mid):
+					seen[mid] = true
+					members_out.append(mid)
+		out.append({
+			"id": gid,
+			"title": raw_title if not raw_title.is_empty() else "Group",
+			"pos": pos_out,
+			"size": sz_out,
+			"color": color_str,
+			"member_ids": members_out
+		})
 	return out
 
 

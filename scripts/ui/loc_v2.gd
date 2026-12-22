@@ -1151,5 +1151,21 @@ const STRINGS_V2: Dictionary = {
 	"bible_mechanics_ph": {
 		"en": "Core verbs, traversal, combat tools, rules, resource loops...",
 		"ru": "Ключевые механики, перемещение, оружие, правила, циклы ресурсов..."
-	}
+	},
+	"ref_ctx_add_images": {"en": "Add Image(s)...", "ru": "Добавить изображения..."},
+	"ref_ctx_paste": {
+		"en": "Paste from Clipboard (Ctrl+V)",
+		"ru": "Вставить из буфера (Ctrl+V)"
+	},
+	"ref_ctx_group": {"en": "Group Selected (C)", "ru": "Сгруппировать (C)"},
+	"ref_ctx_duplicate": {"en": "Duplicate (Ctrl+D)", "ru": "Дублировать (Ctrl+D)"},
+	"ref_ctx_delete": {"en": "Delete Selected (Del)", "ru": "Удалить выбранное (Del)"},
+	"ref_ctx_fit_all": {"en": "Fit All", "ru": "Вписать всё"},
+	"ref_group_default_title": {"en": "Group", "ru": "Группа"},
+	"ref_group_title_ph": {"en": "Group title...", "ru": "Название группы..."},
+	"ref_group_delete_tip": {
+		"en": "Delete group box only (keep cards)",
+		"ru": "Удалить только рамку (карточки останутся)"
+	},
+	"ref_group_color_tip": {"en": "Group color", "ru": "Цвет группы"}
 }
