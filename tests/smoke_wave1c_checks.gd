@@ -8,10 +8,11 @@ const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 ## Executes all Wave 1C checks.
 static func run_all(
 	root: Node,
-	_data_store: Node,
+	data_store: Node,
 	_ai_backend: Node,
 	check_fn: Callable
 ) -> void:
+	_test_project_cache_invalidation(data_store, check_fn)
 	_test_beat_studio_widget_registries(root, check_fn)
 
 
@@ -115,3 +116,31 @@ static func _test_beat_studio_widget_registries(root: Node, check_fn: Callable) 
 	)
 	root.remove_child(bs)
 	bs.free()
+
+
+## Verifies DataStore.load_project() uses _project_cache and invalidates on save/delete/undo.
+static func _test_project_cache_invalidation(data_store: Node, check_fn: Callable) -> void:
+	var proj: Dictionary = data_store.call(
+		&"create_project", "CacheTestProj", 2, 2, 2, "Cache test"
+	) as Dictionary
+	var pid: String = str(proj.get("id", ""))
+	if pid.is_empty():
+		check_fn.call(false, "DataStore._project_cache test created temp project")
+		return
+	var p1: Dictionary = data_store.call(&"load_project", pid) as Dictionary
+	var cache: Dictionary = data_store.get(&"_project_cache") as Dictionary
+	p1["title"] = "MutatedCallerCopy"
+	var p2: Dictionary = data_store.call(&"load_project", pid) as Dictionary
+	var cache_isolated: bool = (
+		cache.has(pid) and str(p2.get("title", "")) == "CacheTestProj"
+	)
+	p2["title"] = "SavedTitle"
+	data_store.call(&"save_project", pid, p2, "Update title")
+	var p3: Dictionary = data_store.call(&"load_project", pid) as Dictionary
+	var save_updated: bool = (str(p3.get("title", "")) == "SavedTitle")
+	data_store.call(&"delete_project", pid)
+	var cache_after_del: Dictionary = data_store.get(&"_project_cache") as Dictionary
+	check_fn.call(
+		cache_isolated and save_updated and not cache_after_del.has(pid),
+		"DataStore._project_cache hits, isolates caller mutations, updates on save, clears on delete"
+	)

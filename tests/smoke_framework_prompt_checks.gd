@@ -82,8 +82,7 @@ static func _test_framework_compiler_all_ten(ai_backend: Node, check_fn: Callabl
 		&"build_screenplay_beat_prompt", beats_rows[0], "Ch 1", lore, "", "en"
 	)
 	var sp_fw_v: Variant = ai_backend.call(
-		&"build_screenplay_beat_prompt", beats_rows[0], "Ch 1", lore, "", "en",
-		"vonnegut", "man_in_hole"
+		&"build_screenplay_beat_prompt", beats_rows[0], "Ch 1", lore, "", "en", {}, "none", false, {"framework_id": "vonnegut", "subtype": "man_in_hole"}
 	)
 	var sp_plain: Dictionary = sp_plain_v if sp_plain_v is Dictionary else {}
 	var sp_fw: Dictionary = sp_fw_v if sp_fw_v is Dictionary else {}

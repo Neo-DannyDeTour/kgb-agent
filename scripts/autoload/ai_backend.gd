@@ -453,8 +453,11 @@ class PromptBuilder:
 		subtype: String,
 		lang: String = "en"
 	) -> void:
+		var fw_dict: Dictionary = DataStore.frameworks_data
+		if fw_dict.is_empty():
+			fw_dict = DataStore._get_cached_json("frameworks_data", "frameworks.json")
 		var compiled: String = FrameworkCompilerCls.compile_framework_rule(
-			DataStore.frameworks_data,
+			fw_dict,
 			framework_id,
 			subtype,
 			lang

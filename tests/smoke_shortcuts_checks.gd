@@ -48,7 +48,7 @@ static func _test_shortcuts_v22(root: Node, check_fn: Callable) -> void:
 
 	var dlg: AcceptDialog = (ResourceLoader.load("res://scripts/ui/shortcut_help_dialog.gd") as GDScript).new()
 	root.add_child(dlg)
-	dlg.call(&"refresh_localization")
+	dlg.call(&"refresh_content")
 	check_fn.call(
 		not dlg.title.is_empty() and dlg.title != "shortcuts_dialog_title",
 		"ShortcutHelpDialog instantiates with localized title"

@@ -59,6 +59,7 @@ var _suppress_preset_sync: bool = false
 
 ## Pending export mode (`"json"` or `"gdd"`), project ID, and prepared text payload.
 var _pending_export_mode: String = ""
+var _pending_import_path: String = ""
 var _pending_export_project_id: String = ""
 var _pending_export_content: String = ""
 
@@ -606,7 +607,7 @@ func _on_export_file_selected(path: String) -> void:
 	if mode == "gdd":
 		if not target_path.to_lower().ends_with(".md"):
 			target_path += ".md"
-		var out_md: String = DataStore.export_text_file(target_path, "md", content, true)
+		var out_md: String = DataStore.export_text_file(target_path, "md", content)
 		if out_md.is_empty():
 			_status_label.text = Loc.t("status_export_failed")
 			return
@@ -774,7 +775,7 @@ func handle_shortcut_action(action_name: StringName) -> bool:
 		elif not DataStore.active_project_id.is_empty():
 			var proj: Dictionary = DataStore.load_project(DataStore.active_project_id)
 			if not proj.is_empty():
-				DataStore.save_project(proj)
+				DataStore.save_project(str(proj.get("id", "")), proj)
 				_status_label.text = Loc.t("status_saved_project")
 	elif action_name == &"export":
 		if not DataStore.active_project_id.is_empty():

@@ -134,7 +134,7 @@ static func _test_screenplay_prompt_enrichment(ai_backend: Node, check_fn: Calla
 
 	var rep: Dictionary = pb_script.call(
 		&"build_screenplay_beat_prompt",
-		beats[1], "Chapter 1 - Sluice", bible, "INT. TURBINE - NIGHT\nOld draft.", "en", ctx_rep
+		beats[1], "Chapter 1 - Sluice", bible, "INT. TURBINE - NIGHT\nOld draft.", "en", {}, "none", false, ctx_rep
 	) as Dictionary
 	var rep_sys: String = str(rep.get("system", ""))
 	var rep_usr: String = str(rep.get("user", ""))
@@ -159,7 +159,7 @@ static func _test_screenplay_prompt_enrichment(ai_backend: Node, check_fn: Calla
 	)
 	var app: Dictionary = pb_script.call(
 		&"build_screenplay_beat_prompt",
-		beats[1], "Chapter 1 - Sluice", bible, "INT. TURBINE - NIGHT\nOld draft.", "en", ctx_app
+		beats[1], "Chapter 1 - Sluice", bible, "INT. TURBINE - NIGHT\nOld draft.", "en", {}, "none", false, ctx_app
 	) as Dictionary
 	check_fn.call(
 		str(app.get("user", "")).contains("Output ONLY the new continuation lines"),
