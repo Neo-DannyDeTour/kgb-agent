@@ -1244,10 +1244,12 @@ static func _test_project_json_and_export_safety(data_store: Node, check_fn: Cal
 		and p2.ends_with("_2.md") and p1_txt == "v1" and p2_txt == "v2",
 		"DataStore.export_text_file appends _2 suffix on stem collision without overwriting"
 	)
-	var p1_over: String = str(data_store.call(&"export_text_file", p1, "md", "v1_explicit"))
+	var p1_over: String = str(
+		data_store.call(&"export_text_file_to_path", p1, "md", "v1_explicit")
+	)
 	check_fn.call(
 		p1_over == p1 and FileAccess.get_file_as_string(p1) == "v1_explicit",
-		"DataStore.export_text_file writes directly to explicit target path"
+		"DataStore.export_text_file_to_path overwrites explicit target path directly"
 	)
 	check_fn.call(
 		bool(data_store.call(&"_is_explicit_path", "C:\\Exports\\test.md"))
@@ -1279,6 +1281,7 @@ static func _test_scene_invariants_v21(root: Node, check_fn: Callable) -> void:
 			and exp_dlg.access == FileDialog.ACCESS_FILESYSTEM,
 			"projects_tab.tscn has ImportProjectBtn and native filesystem FileDialogs"
 		)
+		_verify_projects_tab_explicit_export(root, pr, exp_dlg, check_fn)
 		root.remove_child(pr)
 		pr.free()
 	else:
@@ -1344,10 +1347,121 @@ static func _test_scene_invariants_v21(root: Node, check_fn: Callable) -> void:
 			and sc_exp_dlg.access == FileDialog.ACCESS_FILESYSTEM,
 			"screenplay_tab.tscn has CreditEdit/AuthorEdit, no NotesEdit, and native ExportFileDialog"
 		)
+		_verify_screenplay_tab_explicit_export(root, sc, sc_exp_dlg, check_fn)
 		root.remove_child(sc)
 		sc.free()
 	else:
 		check_fn.call(false, "screenplay_tab.tscn failed to load")
+
+
+## Verifies ProjectsTab ExportFileDialog writes JSON and GDD Markdown outside `md_export_dir`.
+static func _verify_projects_tab_explicit_export(
+	root: Node, pr: Node, exp_dlg: FileDialog, check_fn: Callable
+) -> void:
+	var ds: Node = root.get_node_or_null("DataStore")
+	if ds == null or exp_dlg == null:
+		check_fn.call(false, "ProjectsTab explicit export prerequisites missing")
+		return
+	var raw_md_dir: String = str(ds.get(&"md_export_dir"))
+	var md_dir: String = (
+		ProjectSettings.globalize_path(raw_md_dir).simplify_path().trim_suffix("/")
+	)
+	var ext_dir: String = OS.get_cache_dir().path_join("__kgb_smoke_projects_explicit")
+	var created_v: Variant = ds.call(
+		&"create_project", "Explicit Export Project", 3, 3, 4, "Test premise", "Ch 1"
+	)
+	var created: Dictionary = created_v if created_v is Dictionary else {}
+	var proj_id: String = str(created.get("id", ""))
+	var json_no_ext: String = ext_dir.path_join("proj_out")
+	var json_target: String = json_no_ext + ".json"
+	pr.set(&"_pending_export_mode", "json")
+	pr.set(&"_pending_export_project_id", proj_id)
+	pr.set(&"_pending_export_content", "")
+	exp_dlg.file_selected.emit(json_no_ext)
+	var json_ok: bool = (
+		FileAccess.file_exists(json_target)
+		and json_target.get_base_dir().simplify_path().trim_suffix("/") != md_dir
+		and FileAccess.get_file_as_string(json_target).contains("Explicit Export Project")
+	)
+	check_fn.call(
+		json_ok,
+		"ProjectsTab ExportFileDialog writes project JSON to explicit path outside md_export_dir"
+	)
+	var md_no_ext: String = ext_dir.path_join("gdd_out")
+	var md_target: String = md_no_ext + ".md"
+	pr.set(&"_pending_export_mode", "gdd")
+	pr.set(&"_pending_export_project_id", proj_id)
+	pr.set(&"_pending_export_content", "# Explicit GDD\nBody\n")
+	exp_dlg.file_selected.emit(md_no_ext)
+	var md_ok: bool = (
+		FileAccess.file_exists(md_target)
+		and md_target.get_base_dir().simplify_path().trim_suffix("/") != md_dir
+		and FileAccess.get_file_as_string(md_target) == "# Explicit GDD\nBody\n"
+	)
+	check_fn.call(
+		md_ok,
+		"ProjectsTab ExportFileDialog writes GDD Markdown to explicit path outside md_export_dir"
+	)
+	for fp: String in [json_target, md_target]:
+		if FileAccess.file_exists(fp):
+			DirAccess.remove_absolute(fp)
+	if DirAccess.dir_exists_absolute(ext_dir):
+		DirAccess.remove_absolute(ext_dir)
+	if not proj_id.is_empty():
+		ds.call(&"delete_project", proj_id)
+
+
+## Verifies ScreenplayTab ExportFileDialog signals and explicit-path exports.
+static func _verify_screenplay_tab_explicit_export(
+	root: Node, sc: Node, sc_exp_dlg: FileDialog, check_fn: Callable
+) -> void:
+	var ds: Node = root.get_node_or_null("DataStore")
+	if ds == null or sc_exp_dlg == null:
+		check_fn.call(false, "ScreenplayTab explicit export prerequisites missing")
+		return
+	var sel_connected: bool = sc_exp_dlg.file_selected.is_connected(
+		Callable(sc, &"_on_export_file_selected")
+	)
+	var can_connected: bool = sc_exp_dlg.canceled.is_connected(
+		Callable(sc, &"_on_export_dialog_canceled")
+	)
+	check_fn.call(
+		sel_connected and can_connected,
+		"ScreenplayTab connects ExportFileDialog file_selected and canceled signals"
+	)
+	var raw_md_dir: String = str(ds.get(&"md_export_dir"))
+	var md_dir: String = (
+		ProjectSettings.globalize_path(raw_md_dir).simplify_path().trim_suffix("/")
+	)
+	var ext_dir: String = OS.get_cache_dir().path_join("__kgb_smoke_screenplay_explicit")
+	var out_no_ext: String = ext_dir.path_join("script_out")
+	var out_target: String = out_no_ext + ".fountain"
+	sc.set(&"_pending_export_ext", "fountain")
+	sc.set(&"_pending_export_content", "INT. PIER - NIGHT\nFog rolls in.\n")
+	sc_exp_dlg.file_selected.emit(out_no_ext)
+	var script_ok: bool = (
+		FileAccess.file_exists(out_target)
+		and out_target.get_base_dir().simplify_path().trim_suffix("/") != md_dir
+		and FileAccess.get_file_as_string(out_target) == "INT. PIER - NIGHT\nFog rolls in.\n"
+		and str(sc.get(&"_pending_export_ext")).is_empty()
+		and str(sc.get(&"_pending_export_content")).is_empty()
+	)
+	check_fn.call(
+		script_ok,
+		"ScreenplayTab ExportFileDialog writes screenplay to explicit path outside md_export_dir"
+	)
+	sc.set(&"_pending_export_ext", "md")
+	sc.set(&"_pending_export_content", "# Canceled")
+	sc_exp_dlg.canceled.emit()
+	check_fn.call(
+		str(sc.get(&"_pending_export_ext")).is_empty()
+		and str(sc.get(&"_pending_export_content")).is_empty(),
+		"ScreenplayTab ExportFileDialog canceled clears pending export state"
+	)
+	if FileAccess.file_exists(out_target):
+		DirAccess.remove_absolute(out_target)
+	if DirAccess.dir_exists_absolute(ext_dir):
+		DirAccess.remove_absolute(ext_dir)
 
 
 ## Verifies DataStore filename sanitization and directory containment against traversal inputs.

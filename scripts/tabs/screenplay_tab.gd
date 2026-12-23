@@ -255,7 +255,7 @@ func _verify_invariants() -> void:
 	assert(_ai_draft_btn != null and _script_edit != null and _status_lbl != null)
 	assert(_open_settings_btn != null and _preview_panel != null and _mode_beat_btn != null)
 	assert(_mode_full_btn != null and _preview_rich != null)
-	assert(_tp_dialog != null and _renumber_dialog != null)
+	assert(_tp_dialog != null and _renumber_dialog != null and _export_dialog != null)
 
 ## Connects local UI widget signals to private handlers.
 func _connect_ui_signals() -> void:
@@ -308,6 +308,8 @@ func _connect_ui_signals() -> void:
 	_renumber_dialog.confirmed.connect(_on_renumber_confirmed)
 	_renumber_all_btn = _renumber_dialog.add_button("", false, "renumber_all")
 	_renumber_dialog.custom_action.connect(_on_renumber_custom_action)
+	_export_dialog.file_selected.connect(_on_export_file_selected)
+	_export_dialog.canceled.connect(_on_export_dialog_canceled)
 
 ## Connects or disconnects all global [Events] signals symmetrically.
 func _bind_event_signals(do_connect: bool) -> void:
@@ -835,7 +837,7 @@ func _on_export_file_selected(path: String) -> void:
 		return
 	if not target_path.to_lower().ends_with("." + ext):
 		target_path += "." + ext
-	var saved_path: String = DataStore.export_text_file(target_path, ext, content)
+	var saved_path: String = DataStore.export_text_file_to_path(target_path, ext, content)
 	_set_status(
 		"Export failed (.%s)" % ext if saved_path.is_empty() else "Exported: %s" % saved_path,
 		saved_path.is_empty()

@@ -258,3 +258,31 @@ static func run_datastore_sanitization_checks(
 		var ls: Dictionary = ls_var if ls_var is Dictionary else {}
 		check_fn.call(ls.is_empty(), "load_session rejects traversal/dot-only name: %s" % bad_id)
 	remove_fn.call(leak_user)
+
+	var cfg_before_exp: String = FileAccess.get_file_as_string("user://settings.cfg")
+	var bad_explicit_paths: Array[String] = [
+		"",
+		"relative_file.md",
+		"subdir/relative.md",
+		"../../outside.md",
+		"/tmp/../etc/outside.md",
+		"user://exports/../settings.cfg",
+		"res://evil.md",
+		"res://scripts/autoload/data_store.gd",
+		"user://settings.cfg",
+		"user://projects/evil.json",
+		"/tmp/bad\nfile.md"
+	]
+	for bad_path: String in bad_explicit_paths:
+		var exp_res: String = str(
+			data_store.call(&"export_text_file_to_path", bad_path, "md", "blocked")
+		)
+		check_fn.call(
+			exp_res.is_empty(),
+			"export_text_file_to_path rejects unsafe target path: '%s'" % bad_path.c_escape()
+		)
+	var cfg_after_exp: String = FileAccess.get_file_as_string("user://settings.cfg")
+	check_fn.call(
+		cfg_before_exp == cfg_after_exp,
+		"export_text_file_to_path does not modify user://settings.cfg"
+	)

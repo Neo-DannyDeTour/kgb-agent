@@ -639,9 +639,12 @@ func export_project_json(project_id: String, target_path: String = "") -> String
 		return ""
 	var normalized: Dictionary = ProjectSchemaCls.normalize_project(proj)
 	var dest: String = target_path.strip_edges()
+	var payload: String = JSON.stringify(normalized, "\t")
+	if not dest.is_empty() and _is_explicit_path(dest):
+		return export_text_file_to_path(dest, "json", payload)
 	if dest.is_empty():
 		dest = str(normalized.get("title", project_id))
-	return export_text_file(dest, "json", JSON.stringify(normalized, "\t"))
+	return export_text_file(dest, "json", payload)
 
 ## Imports a portable V1/V2 project JSON file into `user://projects/` with a fresh ID.
 func import_project_json(source_path: String) -> Dictionary:
@@ -884,6 +887,18 @@ func export_text_file(filename: String, ext: String, content: String) -> String:
 	file.store_string(content)
 	file.close()
 	return target_path
+
+## Exports text content with extension `ext` to a validated explicit filesystem path.
+func export_text_file_to_path(target_path: String, ext: String, content: String) -> String:
+	var resolved_path: String = DataPathHelperCls.resolve_explicit_export_path(target_path, ext)
+	if resolved_path.is_empty():
+		return ""
+	var file: FileAccess = FileAccess.open(resolved_path, FileAccess.WRITE)
+	if file == null:
+		return ""
+	file.store_string(content)
+	file.close()
+	return resolved_path
 
 func _is_explicit_path(path: String) -> bool:
 	return ProjectSchemaCls.is_explicit_path(path)
