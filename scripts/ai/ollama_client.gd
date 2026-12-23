@@ -19,6 +19,7 @@ const HardwareProbeCls = preload("res://scripts/ai/hardware_probe.gd")
 ## Shared incremental UTF-8 line buffer preload.
 const Utf8LineBufferCls = preload("res://scripts/ai/utf8_line_buffer.gd")
 const HttpStreamHelperCls = preload("res://scripts/ai/http_stream_helper.gd")
+const ReasoningStreamFilterCls = preload("res://scripts/ai/reasoning_stream_filter.gd")
 
 ## Default Ollama host endpoint.
 const HOST: String = "127.0.0.1"
@@ -234,6 +235,9 @@ var _is_streaming: bool = false
 ## Flag preventing duplicate thinking_started emissions per stream.
 var _thinking_notified: bool = false
 
+## Shared stateful streaming filter for inline `<think>...</think>` tags.
+var _reasoning_filter: ReasoningStreamFilterCls = ReasoningStreamFilterCls.new()
+
 ## Cached GPU probe result dictionary.
 var _gpu_info_cache: Dictionary = {}
 
@@ -381,26 +385,32 @@ func evict_model_from_vram(model_name: String = "") -> void:
 	_evict_http.request(url, headers, HTTPClient.METHOD_POST, JSON.stringify(body_dict))
 
 
-## Starts non-blocking chunked NDJSON streaming chat request via `/api/chat`.
-func start_chat_stream(
+## Returns true if `model_name` belongs to an Ollama reasoning model family supporting `think`.
+static func is_thinking_model(model_name: String) -> bool:
+	var norm: String = model_name.strip_edges().to_lower()
+	var slash_idx: int = norm.rfind("/")
+	if slash_idx >= 0:
+		norm = norm.substr(slash_idx + 1)
+	var colon_idx: int = norm.find(":")
+	var base: String = norm.substr(0, colon_idx) if colon_idx >= 0 else norm
+	for prefix: String in [
+		"gemma4", "deepseek-r1", "qwen3", "qwq", "gpt-oss", "cogito", "magistral", "phi4-reasoning"
+	]:
+		if base == prefix or base.begins_with(prefix + "-") or base.begins_with(prefix + "."):
+			return true
+	return false
+
+
+## Builds the `/api/chat` JSON payload, including `think` only for thinking-capable models.
+static func build_chat_payload(
 	model_name: String,
 	messages: Array[Dictionary],
 	num_ctx: int = 8192,
 	temperature: float = 0.7,
 	top_p: float = 0.9,
-	stop_tokens: Array[String] = []
-) -> void:
-	if _is_streaming:
-		stop_stream()
-
-	_active_model = model_name
-	_stream_buffer.clear()
-	_chat_error_bytes.clear()
-	_chat_response_code = 0
-	_accumulated_response = ""
-	_frame_token_buffer = ""
-	_thinking_notified = false
-
+	stop_tokens: Array[String] = [],
+	think_enabled: bool = true
+) -> Dictionary:
 	var options_dict: Dictionary = {
 		"num_ctx": num_ctx,
 		"temperature": temperature,
@@ -417,6 +427,36 @@ func start_chat_stream(
 		"stream": true,
 		"options": options_dict
 	}
+	if is_thinking_model(model_name):
+		payload_dict["think"] = think_enabled
+	return payload_dict
+
+
+## Starts non-blocking chunked NDJSON streaming chat request via `/api/chat`.
+func start_chat_stream(
+	model_name: String,
+	messages: Array[Dictionary],
+	num_ctx: int = 8192,
+	temperature: float = 0.7,
+	top_p: float = 0.9,
+	stop_tokens: Array[String] = [],
+	think_enabled: bool = true
+) -> void:
+	if _is_streaming:
+		stop_stream()
+
+	_active_model = model_name
+	_stream_buffer.clear()
+	_chat_error_bytes.clear()
+	_chat_response_code = 0
+	_accumulated_response = ""
+	_frame_token_buffer = ""
+	_thinking_notified = false
+	_reasoning_filter.reset()
+
+	var payload_dict: Dictionary = build_chat_payload(
+		model_name, messages, num_ctx, temperature, top_p, stop_tokens, think_enabled
+	)
 	_pending_request_body = JSON.stringify(payload_dict)
 
 	var conn_err: Error = _http_client.connect_to_host(HOST, PORT)
@@ -436,6 +476,7 @@ func stop_stream() -> void:
 		return
 	print("OllamaClient: Stopping active chat stream")
 	_frame_token_buffer = ""
+	_reasoning_filter.reset()
 	_http_client.close()
 	_finish_stream(false, "")
 
@@ -730,22 +771,25 @@ func _process_chat_lines(lines: PackedStringArray) -> bool:
 				var msg_dict: Dictionary = msg_var
 				var thinking_var: Variant = msg_dict.get("thinking")
 				var thinking: String = str(thinking_var) if thinking_var != null else ""
-				if (
-					not thinking.is_empty()
-					and not _thinking_notified
-					and _accumulated_response.is_empty()
-				):
-					_thinking_notified = true
-					Events.thinking_started.emit(_active_model)
+				if not thinking.is_empty():
+					_notify_thinking_started()
 				var content_var: Variant = msg_dict.get("content")
 				var content: String = str(content_var) if content_var != null else ""
 				if not content.is_empty():
-					_accumulated_response += content
-					_frame_token_buffer += content
+					var visible: String = _reasoning_filter.push(content)
+					if _reasoning_filter.has_seen_thinking():
+						_notify_thinking_started()
+					if not visible.is_empty():
+						_accumulated_response += visible
+						_frame_token_buffer += visible
 
 			var done_var: Variant = dict.get("done")
 			var is_done: bool = bool(done_var) if done_var != null else false
 			if is_done:
+				var tail: String = _reasoning_filter.flush(true)
+				if not tail.is_empty():
+					_accumulated_response += tail
+					_frame_token_buffer += tail
 				_flush_frame_tokens()
 				if not _is_streaming:
 					return false
@@ -757,6 +801,13 @@ func _process_chat_lines(lines: PackedStringArray) -> bool:
 				_finish_stream(false, "")
 				return false
 	return _is_streaming
+
+
+## Emits `Events.thinking_started` once per generation turn before visible text arrives.
+func _notify_thinking_started() -> void:
+	if not _thinking_notified and _accumulated_response.is_empty():
+		_thinking_notified = true
+		Events.thinking_started.emit(_active_model)
 
 
 ## Flushes trailing chat lines and terminates cleanly on HTTP errors or empty streams.
@@ -772,6 +823,11 @@ func _handle_chat_stream_closed(empty_msg: String) -> void:
 	_process_chat_lines(_stream_buffer.flush())
 	if not _is_streaming:
 		return
+	var tail: String = _reasoning_filter.flush(true)
+	if not tail.is_empty():
+		_accumulated_response += tail
+		_frame_token_buffer += tail
+	_flush_frame_tokens()
 	if _accumulated_response.length() > 0:
 		_finish_stream(false, "")
 	else:
@@ -890,6 +946,8 @@ func _finish_stream(has_error: bool, error_msg: String) -> void:
 	_stream_phase = StreamPhase.IDLE
 	_pending_request_body = ""
 	_frame_token_buffer = ""
+	_thinking_notified = false
+	_reasoning_filter.reset()
 	_stream_buffer.clear()
 	_chat_error_bytes.clear()
 	_chat_response_code = 0

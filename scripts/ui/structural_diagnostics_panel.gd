@@ -88,6 +88,11 @@ static func strip_fences(text: String) -> String:
 	return StructuralValidatorCls.strip_markdown_fences(text)
 
 
+## Strips `<think>...</think>` blocks from `text` via [StructuralValidator.strip_think_blocks].
+static func strip_think_blocks(text: String) -> String:
+	return StructuralValidatorCls.strip_think_blocks(text)
+
+
 ## Updates the panel with a new validation report dictionary from [StructuralValidator].
 func set_report(report: Dictionary) -> void:
 	_last_report = report.duplicate(true)
@@ -206,8 +211,9 @@ func _render_report() -> void:
 		_badge_lbl.text = Loc.t("val_status_clean")
 		_badge_lbl.add_theme_color_override("font_color", COLOR_OK)
 
-	_strip_btn.visible = (
-		_mode == "fountain" and bool(_last_report.get("has_code_fences", false))
+	_strip_btn.visible = _mode == "fountain" and (
+		bool(_last_report.get("has_code_fences", false))
+		or bool(_last_report.get("has_think_blocks", false))
 	)
 	_summary_lbl.visible = true
 	_summary_lbl.text = _format_summary_line()
@@ -299,6 +305,8 @@ func _format_issue_message(code: String, params_var: Variant) -> String:
 			out = Loc.t("val_issue_missing_heading")
 		"unclosed_parenthetical":
 			out = Loc.t("val_issue_unclosed_paren_fmt") % _join_prefixed_ints(p.get("lines"), "")
+		"leaked_think_blocks":
+			out = Loc.t("val_issue_think_blocks_fmt") % int(p.get("count", 1))
 	return out
 
 

@@ -207,6 +207,11 @@ text = "Use Model"
 layout_mode = 2
 text = "Evict VRAM (keep_alive: 0)"
 
+[node name="OllamaThinkCheck" type="CheckBox" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox"]
+layout_mode = 2
+button_pressed = true
+text = "Enable Thinking (Reasoning Models)"
+
 [node name="CustomPullRow" type="HBoxContainer" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox"]
 layout_mode = 2
 theme_override_constants/separation = 6

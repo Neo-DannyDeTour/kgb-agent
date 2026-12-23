@@ -29,6 +29,7 @@ const PRESET_MODELS: Array[String] = [
 ## Shared incremental UTF-8 line buffer preload.
 const Utf8LineBufferCls = preload("res://scripts/ai/utf8_line_buffer.gd")
 const HttpStreamHelperCls = preload("res://scripts/ai/http_stream_helper.gd")
+const ReasoningStreamFilterCls = preload("res://scripts/ai/reasoning_stream_filter.gd")
 
 ## Header content type string.
 const HEADER_JSON: String = "Content-Type: application/json"
@@ -86,6 +87,12 @@ var _is_streaming: bool = false
 
 ## Flag preventing duplicate fallback requests per turn.
 var _fallback_attempted: bool = false
+
+## Flag preventing duplicate `Events.thinking_started` emissions per turn.
+var _thinking_notified: bool = false
+
+## Shared stateful streaming filter for inline `<think>...</think>` tags.
+var _reasoning_filter: ReasoningStreamFilterCls = ReasoningStreamFilterCls.new()
 
 
 ## Initializes HTTPRequest child nodes and disables idle processing.
@@ -184,6 +191,8 @@ func start_chat_stream(
 	_frame_token_buffer = ""
 	_pending_usage_tokens = 0
 	_fallback_attempted = false
+	_thinking_notified = false
+	_reasoning_filter.reset()
 
 	var payload: Dictionary = {
 		"contents": [
@@ -222,6 +231,7 @@ func stop_stream() -> void:
 	print("GeminiClient: Stopping active generation")
 	_frame_token_buffer = ""
 	_pending_usage_tokens = 0
+	_reasoning_filter.reset()
 	_http_client.close()
 	if _fallback_http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
 		_fallback_http.cancel_request()
@@ -320,8 +330,12 @@ func _process_sse_lines(lines: PackedStringArray) -> bool:
 			var resp_dict: Dictionary = parsed
 			var delta: String = _extract_text_from_response(resp_dict)
 			if not delta.is_empty():
-				_accumulated_response += delta
-				_frame_token_buffer += delta
+				var visible: String = _reasoning_filter.push(delta)
+				if _reasoning_filter.has_seen_thinking():
+					_notify_thinking_started()
+				if not visible.is_empty():
+					_accumulated_response += visible
+					_frame_token_buffer += visible
 			_record_usage_if_present(resp_dict)
 	return _is_streaming
 
@@ -354,6 +368,11 @@ func _handle_stream_closed(empty_msg: String) -> void:
 		_handle_sse_http_error()
 		return
 	_process_sse_lines(_sse_buffer.flush())
+	var tail: String = _reasoning_filter.flush(true)
+	if not tail.is_empty():
+		_accumulated_response += tail
+		_frame_token_buffer += tail
+	_flush_frame_updates()
 	if _accumulated_response.length() > 0:
 		_finish_stream(false, "")
 	else:
@@ -367,8 +386,11 @@ func _trigger_fallback_or_fail(reason: String) -> void:
 		return
 
 	_fallback_attempted = true
+	_accumulated_response = ""
 	_frame_token_buffer = ""
 	_pending_usage_tokens = 0
+	_thinking_notified = false
+	_reasoning_filter.reset()
 	_http_client.close()
 	_stream_phase = StreamPhase.IDLE
 	set_process(false)
@@ -402,6 +424,8 @@ func _finish_stream(has_error: bool, error_msg: String) -> void:
 	_stream_start_usec = 0
 	_frame_token_buffer = ""
 	_pending_usage_tokens = 0
+	_thinking_notified = false
+	_reasoning_filter.reset()
 	_sse_buffer.clear()
 	_error_body_bytes.clear()
 	set_process(false)
@@ -414,7 +438,14 @@ func _finish_stream(has_error: bool, error_msg: String) -> void:
 	print("GeminiClient: Request finished, chars=", _accumulated_response.length())
 
 
-## Extracts generated text from a Gemini candidate payload dictionary.
+## Emits `Events.thinking_started` once per generation turn before visible text arrives.
+func _notify_thinking_started() -> void:
+	if not _thinking_notified and _accumulated_response.is_empty():
+		_thinking_notified = true
+		Events.thinking_started.emit(_active_model)
+
+
+## Extracts visible generated text from a Gemini candidate payload, skipping `thought: true` parts.
 func _extract_text_from_response(resp_dict: Dictionary) -> String:
 	var candidates_var: Variant = resp_dict.get("candidates")
 	if not (candidates_var is Array):
@@ -435,6 +466,9 @@ func _extract_text_from_response(resp_dict: Dictionary) -> String:
 	for part_var: Variant in parts_arr:
 		if part_var is Dictionary:
 			var part_dict: Dictionary = part_var
+			if bool(part_dict.get("thought", false)):
+				_notify_thinking_started()
+				continue
 			var txt_var: Variant = part_dict.get("text")
 			if txt_var != null:
 				out_text += str(txt_var)
@@ -514,7 +548,10 @@ func _on_fallback_completed(
 		_finish_stream(true, "Invalid JSON from Gemini API")
 		return
 	var resp_dict: Dictionary = parsed
-	var text_out: String = _extract_text_from_response(resp_dict)
+	var raw_out: String = _extract_text_from_response(resp_dict)
+	if ReasoningStreamFilterCls.has_think_tags(raw_out):
+		_notify_thinking_started()
+	var text_out: String = ReasoningStreamFilterCls.strip_think_blocks(raw_out)
 	if text_out.is_empty():
 		_finish_stream(true, "Gemini returned empty text")
 		return

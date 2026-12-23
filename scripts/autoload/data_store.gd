@@ -246,6 +246,7 @@ const EDITOR_FONT_DEFAULT: int = 14
 ## Active configuration, loaded JSON datasets, and project state.
 var provider: String = "ollama"
 var ollama_model: String = "gemma4:e4b"
+var ollama_think: bool = true
 var gemini_model: String = "gemini-2.5-flash"
 var gemini_api_key: String = ""
 var claude_model: String = "claude-sonnet-4-6"
@@ -318,6 +319,7 @@ func save_settings() -> Error:
 	claude_max_tokens = clampi(claude_max_tokens, 256, 65536)
 	for entry: Array in [
 		["ai", "provider", provider], ["ai", "ollama_model", ollama_model],
+		["ai", "ollama_think", ollama_think],
 		["ai", "gemini_model", gemini_model], ["ai", "claude_model", claude_model],
 		["ai", "claude_max_tokens", claude_max_tokens],
 		["ai", "openai_model", openai_model], ["ai", "custom_base_url", custom_base_url],
@@ -1031,6 +1033,7 @@ func _load_settings() -> void:
 		return
 	provider = str(_config.get_value("ai", "provider", "ollama"))
 	ollama_model = str(_config.get_value("ai", "ollama_model", "gemma4:e4b"))
+	ollama_think = bool(_config.get_value("ai", "ollama_think", true))
 	var raw_gemini: String = str(_config.get_value("ai", "gemini_model", "gemini-2.5-flash"))
 	gemini_model = SecretStoreCls.migrate_legacy_gemini_model(raw_gemini)
 	claude_model = str(_config.get_value("ai", "claude_model", "claude-sonnet-4-6"))

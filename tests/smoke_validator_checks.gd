@@ -138,6 +138,82 @@ static func _test_structural_validator(check_fn: Callable) -> void:
 		and str(pc_hdr.get("en", "")) != str(pc_hdr.get("ru", "")),
 		"LocV2 provides distinct EN and RU strings for validator and pacing UI"
 	)
+	_test_validator_think_sanitization(check_fn)
+
+
+## Verifies StructuralValidator detects and excludes leaked <think> blocks from all scoring checks.
+static func _test_validator_think_sanitization(check_fn: Callable) -> void:
+	var planned: Array[Dictionary] = [
+		{"beat_ids": [1]},
+		{"beat_ids": [15]}
+	]
+	var leaked_treatment: String = (
+		"<think>Plan Beat #15 with BUT and THEREFORE and then a neon-lit corridor.</think>\n"
+		+ "Beat #1 opens the dockyard patrol cleanly."
+	)
+	var rep_t: Dictionary = StructuralValidatorCls.validate_treatment(
+		leaked_treatment, planned, "none", "en"
+	)
+	var m_t: Dictionary = rep_t.get("metrics", {})
+	var missing_v: Variant = m_t.get("missing_beat_ids")
+	var missing_t: Array = missing_v if missing_v is Array else []
+	var cl_v: Variant = m_t.get("cliche_matches")
+	var cl_t: Array = cl_v if cl_v is Array else []
+	var has_leak_issue: bool = _has_issue_code(rep_t.get("issues"), "leaked_think_blocks")
+	check_fn.call(
+		not bool(rep_t.get("valid", true))
+		and bool(rep_t.get("has_think_blocks", false))
+		and has_leak_issue
+		and int(m_t.get("covered_beats_count", 0)) == 1
+		and missing_t.has(15)
+		and int(m_t.get("but_count", 1)) == 0
+		and int(m_t.get("therefore_count", 1)) == 0
+		and int(m_t.get("and_then_count", 1)) == 0
+		and cl_t.is_empty(),
+		"StructuralValidator.validate_treatment flags <think> and excludes it from scoring"
+	)
+
+	var leaked_fountain: String = (
+		"<think>INT. FAKE - DAY\n(unclosed\nA neon-lit tapestry.\n```</think>\n"
+		+ "INT. SUBWAY LOCK - NIGHT\n\nBELLA\nHold steady.\n"
+	)
+	var rep_f: Dictionary = StructuralValidatorCls.validate_fountain(leaked_fountain)
+	var f_unclosed_v: Variant = rep_f.get("unclosed_parenthetical_lines")
+	var f_unclosed: Array = f_unclosed_v if f_unclosed_v is Array else []
+	var f_cl_v: Variant = rep_f.get("cliche_matches")
+	var f_cl: Array = f_cl_v if f_cl_v is Array else []
+	check_fn.call(
+		not bool(rep_f.get("valid", true))
+		and bool(rep_f.get("has_think_blocks", false))
+		and _has_issue_code(rep_f.get("issues"), "leaked_think_blocks")
+		and bool(rep_f.get("has_scene_heading", false))
+		and not bool(rep_f.get("has_code_fences", true))
+		and f_unclosed.is_empty()
+		and f_cl.is_empty(),
+		"StructuralValidator.validate_fountain flags <think> and excludes it from Fountain lint"
+	)
+
+	var stripped: String = StructuralValidatorCls.strip_think_blocks(leaked_fountain)
+	check_fn.call(
+		not stripped.contains("<think>") and not stripped.contains("FAKE")
+		and stripped.begins_with("INT. SUBWAY LOCK - NIGHT"),
+		"StructuralValidator.strip_think_blocks removes reasoning block cleanly"
+	)
+	var clean_sample: String = "INT. HALL - DAY\n\nDoor opens."
+	check_fn.call(
+		StructuralValidatorCls.strip_think_blocks(clean_sample) == clean_sample,
+		"StructuralValidator.strip_think_blocks is idempotent on clean text"
+	)
+
+
+## Returns true if `issues_var` contains an issue dictionary matching `target_code`.
+static func _has_issue_code(issues_var: Variant, target_code: String) -> bool:
+	if not (issues_var is Array):
+		return false
+	for item_var: Variant in (issues_var as Array):
+		if item_var is Dictionary and str((item_var as Dictionary).get("code", "")) == target_code:
+			return true
+	return false
 
 
 ## Verifies ProjectSchema.compute_project_pacing_stats across a multi-chapter V2 project.

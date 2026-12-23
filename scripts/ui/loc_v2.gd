@@ -792,6 +792,10 @@ const STRINGS_V2: Dictionary = {
 		"en": "Unclosed parenthetical on line(s): %s",
 		"ru": "Незакрытая ремарка в строке(ах): %s"
 	},
+	"val_issue_think_blocks_fmt": {
+		"en": "Leaked model reasoning (<think>) block(s) detected (%d) and excluded from scoring.",
+		"ru": "Обнаружены фрагменты размышлений модели (<think>): %d (исключены из проверки)."
+	},
 	"val_all_checks_passed": {
 		"en": "All structural checks passed.",
 		"ru": "Все структурные проверки пройдены."
@@ -1237,5 +1241,15 @@ const STRINGS_V2: Dictionary = {
 	"propp_decoded_label": {
 		"en": "Decoded Formula Breakdown:",
 		"ru": "Расшифровка формулы:"
+	},
+	"ollama_think_chk": {
+		"en": "Enable Thinking (Reasoning Models)",
+		"ru": "Включить размышление (Reasoning-модели)"
+	},
+	"ollama_think_tip": {
+		"en": "Sends think: true/false to Ollama reasoning models (gemma4, deepseek-r1, qwen3). "
+		+ "Disable for faster local drafts.",
+		"ru": "Передаёт параметр think в Ollama для reasoning-моделей (gemma4, deepseek-r1, qwen3). "
+		+ "Отключите для более быстрых черновиков."
 	}
 }

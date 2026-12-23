@@ -1232,10 +1232,12 @@ func _on_generation_finished(full_response: String) -> void:
 	_owns_ai_stream = false
 	_stop_btn.disabled = true
 	_open_settings_btn.visible = false
-	if _story_text.is_empty():
-		_story_text = full_response
+	var raw_story: String = full_response if _story_text.is_empty() else _story_text
+	var sanitized: String = DiagnosticsPanelCls.strip_think_blocks(raw_story)
+	if _story_text.is_empty() or sanitized != _story_text:
+		_story_text = sanitized
 		_story_output.clear()
-		_story_output.add_text(full_response)
+		_story_output.add_text(_story_text)
 	_status_label.text = Loc.t("status_gen_done")
 	_save_active_project(false, "AI story generation")
 	_run_story_diagnostics()
