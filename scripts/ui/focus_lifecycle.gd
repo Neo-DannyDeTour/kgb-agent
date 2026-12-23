@@ -1,0 +1,456 @@
+## Shared static helper for view focus handoff, modal focus save/restore, and list rebuilds.
+class_name FocusLifecycle
+extends RefCounted
+
+## Metadata key marking a modal Window as wired to close-time focus restoration.
+const META_MODAL_WIRED: StringName = &"_focus_modal_wired"
+
+## Metadata key tracking whether a modal Window currently has an active focus-restore cycle.
+const META_MODAL_ACTIVE: StringName = &"_focus_modal_active"
+
+## Metadata key storing the WeakRef of the Control that triggered a modal Window.
+const META_MODAL_TRIGGER: StringName = &"_focus_modal_trigger"
+
+## Metadata key storing the WeakRef of the fallback Control for a modal Window.
+const META_MODAL_FALLBACK: StringName = &"_focus_modal_fallback"
+
+## Metadata key storing a stable item identifier on dynamic list controls.
+const META_ITEM_KEY: StringName = &"_focus_item_key"
+
+## Metadata key storing an action role (e.g. "edit", "delete") on dynamic list controls.
+const META_ACTION_ROLE: StringName = &"_focus_action_role"
+
+
+## Returns true when `ctrl` is alive, in-tree, visible, enabled, and accepts keyboard focus.
+static func is_focusable(ctrl: Control) -> bool:
+	if ctrl == null or not is_instance_valid(ctrl) or ctrl.is_queued_for_deletion():
+		return false
+	if not ctrl.is_inside_tree() or not ctrl.is_visible_in_tree():
+		return false
+	if ctrl.focus_mode == Control.FOCUS_NONE:
+		return false
+	if ctrl is BaseButton:
+		var btn: BaseButton = ctrl
+		if btn.disabled:
+			return false
+	return true
+
+
+## Moves keyboard focus to `ctrl` (deferred by default) when it is currently focusable.
+static func focus_control(ctrl: Control, deferred: bool = true) -> bool:
+	if not is_focusable(ctrl):
+		return false
+	if deferred:
+		_apply_focus.call_deferred(weakref(ctrl))
+		return true
+	ctrl.grab_focus()
+	return true
+
+
+## Finds the first visible, enabled, focusable [Control] in depth-first order under `root`.
+static func find_first_focusable(root: Node) -> Control:
+	if root == null or not is_instance_valid(root) or root.is_queued_for_deletion():
+		return null
+	if root is CanvasItem:
+		var ci: CanvasItem = root
+		if not ci.visible:
+			return null
+	if root is Control:
+		var ctrl: Control = root
+		if is_focusable(ctrl):
+			return ctrl
+	for child: Node in root.get_children():
+		var found: Control = find_first_focusable(child)
+		if found != null:
+			return found
+	return null
+
+
+## Releases any hidden focus owner and focuses `preferred`, view entry control, or first control.
+static func focus_view(view: Node, preferred: Control = null, deferred: bool = true) -> bool:
+	if view == null or not is_instance_valid(view) or not view.is_inside_tree():
+		return false
+	_release_hidden_focus(_get_host_viewport(view))
+	if deferred:
+		var pref_ref: WeakRef = weakref(preferred) if preferred != null else null
+		_focus_view_deferred.call_deferred(weakref(view), pref_ref)
+		return true
+	var target: Control = _resolve_view_target(view, preferred)
+	if target != null:
+		target.grab_focus()
+		return true
+	return false
+
+
+## Opens a modal [Window], saves its triggering [Control], focuses `initial_focus`, and restores.
+static func open_modal(
+	dialog: Window,
+	initial_focus: Control = null,
+	fallback_focus: Control = null,
+	popup_size: Vector2i = Vector2i.ZERO
+) -> void:
+	if dialog == null or not is_instance_valid(dialog) or not dialog.is_inside_tree():
+		return
+	var host_vp: Viewport = _get_host_viewport(dialog)
+	var trigger: Control = host_vp.gui_get_focus_owner() if host_vp != null else null
+	dialog.set_meta(META_MODAL_TRIGGER, weakref(trigger) if trigger != null else null)
+	dialog.set_meta(
+		META_MODAL_FALLBACK, weakref(fallback_focus) if fallback_focus != null else null
+	)
+	dialog.set_meta(META_MODAL_ACTIVE, true)
+	_wire_modal_close_signals(dialog)
+	if popup_size != Vector2i.ZERO:
+		dialog.popup_centered(popup_size)
+	else:
+		dialog.popup_centered()
+	var init_ref: WeakRef = weakref(initial_focus) if initial_focus != null else null
+	_focus_modal_initial.call_deferred(weakref(dialog), init_ref)
+
+
+## Tags a dynamic list [Control] with a stable `item_key` and optional `action_role`.
+static func tag_list_control(ctrl: Control, item_key: String, action_role: String = "") -> void:
+	if ctrl == null or not is_instance_valid(ctrl):
+		return
+	ctrl.set_meta(META_ITEM_KEY, item_key)
+	if not action_role.is_empty():
+		ctrl.set_meta(META_ACTION_ROLE, action_role)
+
+
+## Captures the focused item key, role, and index inside `container` before `queue_free()`.
+static func capture_list_focus(container: Node) -> Dictionary:
+	if container == null or not is_instance_valid(container) or not container.is_inside_tree():
+		return {"had_focus": false}
+	var host_vp: Viewport = _get_host_viewport(container)
+	var owner: Control = host_vp.gui_get_focus_owner() if host_vp != null else null
+	if owner == null or not is_instance_valid(owner):
+		return {"had_focus": false}
+	if owner != container and not container.is_ancestor_of(owner):
+		return {"had_focus": false}
+	var info: Dictionary = _extract_item_meta(owner, container)
+	var item_key: String = str(info.get("key", ""))
+	var role: String = str(info.get("role", ""))
+	var ordered_keys: Array[String] = []
+	var grouped: Dictionary = {}
+	_collect_tagged_controls(container, ordered_keys, grouped, false)
+	var prev_idx: int = ordered_keys.find(item_key) if not item_key.is_empty() else -1
+	return {
+		"had_focus": true,
+		"key": item_key,
+		"role": role,
+		"index": prev_idx
+	}
+
+
+## Restores keyboard focus after a dynamic list rebuild to the matching item, sibling, or fallback.
+static func restore_list_focus(
+	container: Node,
+	state: Dictionary,
+	fallback: Control = null
+) -> bool:
+	if not bool(state.get("had_focus", false)):
+		return false
+	if container == null or not is_instance_valid(container):
+		return false
+	var fb_ref: WeakRef = weakref(fallback) if fallback != null else null
+	_restore_list_focus_deferred.call_deferred(weakref(container), state, fb_ref)
+	return true
+
+
+## Returns the viewport hosting `node` (parent viewport for sub-windows).
+static func _get_host_viewport(node: Node) -> Viewport:
+	if node == null or not is_instance_valid(node) or not node.is_inside_tree():
+		return null
+	if node is Window:
+		var parent_node: Node = node.get_parent()
+		if parent_node != null and is_instance_valid(parent_node):
+			return parent_node.get_viewport()
+		var tree: SceneTree = node.get_tree()
+		return tree.root if tree != null else null
+	return node.get_viewport()
+
+
+## Releases focus if the current viewport focus owner is hidden or queued for deletion.
+static func _release_hidden_focus(vp: Viewport) -> void:
+	if vp == null or not is_instance_valid(vp):
+		return
+	var owner: Control = vp.gui_get_focus_owner()
+	if owner == null or not is_instance_valid(owner):
+		return
+	if owner.is_queued_for_deletion() or not owner.is_visible_in_tree():
+		owner.release_focus()
+
+
+## Resolves the target focus [Control] for a view pane or tab.
+static func _resolve_view_target(view: Node, preferred: Control) -> Control:
+	if is_focusable(preferred):
+		return preferred
+	if view.has_method(&"get_preferred_focus_control"):
+		var pref_var: Variant = view.call(&"get_preferred_focus_control")
+		if pref_var is Control:
+			var pref_ctrl: Control = pref_var
+			if is_focusable(pref_ctrl):
+				return pref_ctrl
+	return find_first_focusable(view)
+
+
+## Deferred worker applying focus to a [WeakRef]-guarded [Control].
+static func _apply_focus(ctrl_ref: WeakRef) -> void:
+	var ctrl: Control = _deref_control(ctrl_ref)
+	if is_focusable(ctrl):
+		ctrl.grab_focus()
+
+
+## Deferred worker focusing a view pane after layout and visibility updates complete.
+static func _focus_view_deferred(view_ref: WeakRef, pref_ref: WeakRef) -> void:
+	if view_ref == null:
+		return
+	var view_var: Variant = view_ref.get_ref()
+	if not (view_var is Node):
+		return
+	var view: Node = view_var
+	if not is_instance_valid(view) or not view.is_inside_tree():
+		return
+	if view is CanvasItem:
+		var ci: CanvasItem = view
+		if not ci.is_visible_in_tree():
+			return
+	var target: Control = _resolve_view_target(view, _deref_control(pref_ref))
+	if target != null:
+		target.grab_focus()
+
+
+## Deferred worker focusing a modal's initial input or primary action button after popup.
+static func _focus_modal_initial(dialog_ref: WeakRef, init_ref: WeakRef) -> void:
+	var dialog: Window = _deref_window(dialog_ref)
+	if dialog == null or not dialog.visible:
+		return
+	var target: Control = _deref_control(init_ref)
+	if not is_focusable(target):
+		target = _find_modal_default_focus(dialog)
+	if is_focusable(target):
+		target.grab_focus()
+
+
+## Resolves a sensible default focus control inside `dialog` when none was explicitly provided.
+static func _find_modal_default_focus(dialog: Window) -> Control:
+	if dialog is FileDialog:
+		var fd: FileDialog = dialog
+		var le: LineEdit = fd.get_line_edit()
+		if is_focusable(le):
+			return le
+	if dialog is AcceptDialog:
+		var ad: AcceptDialog = dialog
+		var ok_btn: Button = ad.get_ok_button()
+		if is_focusable(ok_btn):
+			return ok_btn
+	return find_first_focusable(dialog)
+
+
+## Connects close signals once on `dialog` (including AcceptDialog and native FileDialog signals).
+static func _wire_modal_close_signals(dialog: Window) -> void:
+	if bool(dialog.get_meta(META_MODAL_WIRED, false)):
+		return
+	dialog.set_meta(META_MODAL_WIRED, true)
+	var d_ref: WeakRef = weakref(dialog)
+	dialog.visibility_changed.connect(_on_modal_visibility_changed.bind(d_ref))
+	if dialog is AcceptDialog:
+		var ad: AcceptDialog = dialog
+		ad.confirmed.connect(_on_modal_closed.bind(d_ref))
+		ad.canceled.connect(_on_modal_closed.bind(d_ref))
+	if dialog is FileDialog:
+		var fd: FileDialog = dialog
+		fd.file_selected.connect(_on_modal_closed_arg.bind(d_ref))
+		fd.files_selected.connect(_on_modal_closed_arg.bind(d_ref))
+		fd.dir_selected.connect(_on_modal_closed_arg.bind(d_ref))
+
+
+## Restores focus to the triggering control (or fallback) when a tracked modal hides.
+static func _on_modal_visibility_changed(dialog_ref: WeakRef) -> void:
+	var dialog: Window = _deref_window(dialog_ref)
+	if dialog == null or dialog.visible:
+		return
+	_on_modal_closed(dialog_ref)
+
+
+## Adapter for 1-argument FileDialog selection signals forwarding to `_on_modal_closed`.
+static func _on_modal_closed_arg(_unused: Variant, dialog_ref: WeakRef) -> void:
+	_on_modal_closed(dialog_ref)
+
+
+## Idempotently schedules focus restoration once per modal open/close cycle.
+static func _on_modal_closed(dialog_ref: WeakRef) -> void:
+	var dialog: Window = _deref_window(dialog_ref)
+	if dialog == null:
+		return
+	if not bool(dialog.get_meta(META_MODAL_ACTIVE, false)):
+		return
+	dialog.set_meta(META_MODAL_ACTIVE, false)
+	var trig_var: Variant = dialog.get_meta(META_MODAL_TRIGGER, null)
+	var fb_var: Variant = dialog.get_meta(META_MODAL_FALLBACK, null)
+	var trig_ref: WeakRef = trig_var if trig_var is WeakRef else null
+	var fb_ref: WeakRef = fb_var if fb_var is WeakRef else null
+	var host_vp: Viewport = _get_host_viewport(dialog)
+	var vp_ref: WeakRef = weakref(host_vp) if host_vp != null else null
+	_restore_modal_focus_deferred.call_deferred(trig_ref, fb_ref, vp_ref)
+
+
+## Deferred worker restoring focus after modal close without clobbering rebuilt list focus.
+static func _restore_modal_focus_deferred(
+	trig_ref: WeakRef,
+	fb_ref: WeakRef,
+	vp_ref: WeakRef
+) -> void:
+	var trigger: Control = _deref_control(trig_ref)
+	if is_focusable(trigger):
+		trigger.grab_focus()
+		return
+	if _viewport_has_valid_focus(vp_ref):
+		return
+	var fallback: Control = _deref_control(fb_ref)
+	if is_focusable(fallback):
+		fallback.grab_focus()
+
+
+## Deferred worker restoring focus inside a rebuilt dynamic list container.
+static func _restore_list_focus_deferred(
+	container_ref: WeakRef,
+	state: Dictionary,
+	fb_ref: WeakRef
+) -> void:
+	if container_ref == null:
+		return
+	var cont_var: Variant = container_ref.get_ref()
+	if not (cont_var is Node):
+		return
+	var container: Node = cont_var
+	if not is_instance_valid(container) or not container.is_inside_tree():
+		return
+	var ordered_keys: Array[String] = []
+	var grouped: Dictionary = {}
+	_collect_tagged_controls(container, ordered_keys, grouped, true)
+	var target: Control = _pick_list_target(
+		ordered_keys, grouped, str(state.get("key", "")),
+		str(state.get("role", "")), int(state.get("index", -1))
+	)
+	if target == null:
+		var fb: Control = _deref_control(fb_ref)
+		target = fb if is_focusable(fb) else find_first_focusable(container)
+	if is_focusable(target):
+		target.grab_focus()
+
+
+## Selects the best focus target from `grouped` by exact key+role, same key, or adjacent row.
+static func _pick_list_target(
+	ordered_keys: Array[String],
+	grouped: Dictionary,
+	item_key: String,
+	role: String,
+	prev_idx: int
+) -> Control:
+	if ordered_keys.is_empty():
+		return null
+	if not item_key.is_empty() and grouped.has(item_key):
+		var exact: Control = _pick_control_by_role(grouped.get(item_key), role)
+		if exact != null:
+			return exact
+	var adj_idx: int = clampi(prev_idx, 0, ordered_keys.size() - 1) if prev_idx >= 0 else 0
+	var adj_key: String = ordered_keys[adj_idx]
+	return _pick_control_by_role(grouped.get(adj_key), role)
+
+
+## Picks the control matching `role` from a group array, or the first focusable control.
+static func _pick_control_by_role(group_var: Variant, role: String) -> Control:
+	if not (group_var is Array):
+		return null
+	var group: Array = group_var
+	var first_ctrl: Control = null
+	for item_var: Variant in group:
+		if not (item_var is Control):
+			continue
+		var ctrl: Control = item_var
+		if not is_focusable(ctrl):
+			continue
+		if first_ctrl == null:
+			first_ctrl = ctrl
+		if not role.is_empty() and str(ctrl.get_meta(META_ACTION_ROLE, "")) == role:
+			return ctrl
+	return first_ctrl
+
+
+## Walks up from `ctrl` to `stop_at` to find item key and action role metadata.
+static func _extract_item_meta(ctrl: Node, stop_at: Node) -> Dictionary:
+	var item_key: String = ""
+	var role: String = ""
+	var cur: Node = ctrl
+	while cur != null and is_instance_valid(cur):
+		if role.is_empty() and cur.has_meta(META_ACTION_ROLE):
+			role = str(cur.get_meta(META_ACTION_ROLE, ""))
+		if item_key.is_empty() and cur.has_meta(META_ITEM_KEY):
+			item_key = str(cur.get_meta(META_ITEM_KEY, ""))
+		if cur == stop_at or (not item_key.is_empty() and not role.is_empty()):
+			break
+		cur = cur.get_parent()
+	return {"key": item_key, "role": role}
+
+
+## Collects tagged controls under `node` in tree order into `ordered_keys` and `grouped`.
+static func _collect_tagged_controls(
+	node: Node,
+	ordered_keys: Array[String],
+	grouped: Dictionary,
+	require_focusable: bool
+) -> void:
+	if node == null or not is_instance_valid(node) or node.is_queued_for_deletion():
+		return
+	if node is Control:
+		var ctrl: Control = node
+		if ctrl.has_meta(META_ITEM_KEY):
+			if not require_focusable or is_focusable(ctrl):
+				var key: String = str(ctrl.get_meta(META_ITEM_KEY, ""))
+				if not key.is_empty():
+					if not grouped.has(key):
+						ordered_keys.append(key)
+						grouped[key] = []
+					var arr_var: Variant = grouped.get(key)
+					if arr_var is Array:
+						var arr: Array = arr_var
+						arr.append(ctrl)
+	for child: Node in node.get_children():
+		_collect_tagged_controls(child, ordered_keys, grouped, require_focusable)
+
+
+## Safely dereferences a [WeakRef] to a live [Control], or returns `null`.
+static func _deref_control(ref: WeakRef) -> Control:
+	if ref == null:
+		return null
+	var obj_var: Variant = ref.get_ref()
+	if obj_var is Control:
+		var ctrl: Control = obj_var
+		if is_instance_valid(ctrl):
+			return ctrl
+	return null
+
+
+## Safely dereferences a [WeakRef] to a live [Window], or returns `null`.
+static func _deref_window(ref: WeakRef) -> Window:
+	if ref == null:
+		return null
+	var obj_var: Variant = ref.get_ref()
+	if obj_var is Window:
+		var win: Window = obj_var
+		if is_instance_valid(win) and win.is_inside_tree():
+			return win
+	return null
+
+
+## Returns true if the viewport referenced by `vp_ref` already has a valid visible focus owner.
+static func _viewport_has_valid_focus(vp_ref: WeakRef) -> bool:
+	if vp_ref == null:
+		return false
+	var vp_var: Variant = vp_ref.get_ref()
+	if not (vp_var is Viewport):
+		return false
+	var vp: Viewport = vp_var
+	if not is_instance_valid(vp):
+		return false
+	return is_focusable(vp.gui_get_focus_owner())

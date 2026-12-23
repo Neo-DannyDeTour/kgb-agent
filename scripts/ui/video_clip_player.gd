@@ -11,6 +11,12 @@ signal clip_attached(beat_id: int, saved_path: String)
 ## Available playback speed multipliers (`0.5x` through `5.0x`).
 const SPEED_PRESETS: Array[float] = [0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 5.0]
 
+## Centralized URL and local media launcher preload.
+const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
+
+## Preloaded [UIFeedback] helper for viewport-clamped popup dialogs.
+const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
+
 ## Enables drag-drop or file-picker attachment of custom clips onto the player.
 @export var allow_custom_drop: bool = true
 
@@ -47,12 +53,26 @@ var _is_converting: bool = false
 ## Current playback speed multiplier (`0.5` to `5.0`).
 var _playback_speed: float = 1.0
 
+## True when active playback was automatically paused because the player became hidden.
+var _paused_by_visibility: bool = false
+
+## True when autoplay or play() was requested while the player was hidden.
+var _pending_autoplay: bool = false
+
 ## Internal VideoStreamPlayer node inside 16:9 AspectRatioContainer.
 @onready var _player: VideoStreamPlayer = \
 	$MainVBox/VideoFrame/AspectContainer/VideoStreamPlayer
 
-## Fallback status label shown when no clip is loaded or FFmpeg extension is missing.
-@onready var _fallback_label: Label = $MainVBox/VideoFrame/FallbackLabel
+## Fallback overlay container holding status label and optional YouTube action button.
+@onready var _fallback_overlay: VBoxContainer = $MainVBox/VideoFrame/FallbackOverlay
+
+## Fallback status label shown when no clip is loaded or inline playback is unavailable.
+@onready var _fallback_label: Label = $MainVBox/VideoFrame/FallbackOverlay/FallbackLabel
+
+## Prominent fallback button that opens the clip's YouTube source URL.
+@onready var _fallback_action_btn: Button = (
+	$MainVBox/VideoFrame/FallbackOverlay/FallbackActionBtn
+)
 
 ## Playback timeline scrubber slider.
 @onready var _seek_slider: HSlider = $MainVBox/SeekRow/SeekSlider
@@ -100,8 +120,10 @@ func _ready() -> void:
 	_speed_option.item_selected.connect(_on_speed_selected)
 	_attach_btn.pressed.connect(_on_attach_pressed)
 	_credit_btn.pressed.connect(_on_credit_pressed)
+	_fallback_action_btn.pressed.connect(_on_credit_pressed)
 	_seek_slider.drag_started.connect(_on_seek_drag_started)
 	_seek_slider.drag_ended.connect(_on_seek_drag_ended)
+	_seek_slider.value_changed.connect(_on_seek_value_changed)
 	_player.finished.connect(_on_video_finished)
 	_file_dialog.file_selected.connect(_on_file_selected)
 	Events.language_changed.connect(_on_language_changed)
@@ -111,6 +133,7 @@ func _ready() -> void:
 		win.files_dropped.connect(_on_window_files_dropped)
 
 	_populate_speed_options()
+	ThemeBuilder.bind_option_tooltip(_speed_option)
 	_player.loop = _loop_btn.button_pressed
 	_mute_btn.set_pressed_no_signal(true)
 	_player.volume_db = -80.0
@@ -130,15 +153,40 @@ func _exit_tree() -> void:
 		Events.language_changed.disconnect(_on_language_changed)
 
 
-## Updates seek slider and timecode readout strictly while video playback is active.
+## Pauses playback when hidden and resumes visibility-paused or deferred playback when shown.
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_VISIBILITY_CHANGED or not is_node_ready():
+		return
+	if is_visible_in_tree():
+		if _paused_by_visibility or _pending_autoplay:
+			_paused_by_visibility = false
+			_pending_autoplay = false
+			if _player.stream != null:
+				play()
+	else:
+		if is_playing():
+			_paused_by_visibility = true
+			_player.paused = true
+			_play_btn.text = Loc.t("play_btn")
+		set_process(false)
+
+
+## Updates seek slider and timecode readout strictly while visible and playing.
 func _process(_delta: float) -> void:
+	if not is_visible_in_tree():
+		if is_playing():
+			_paused_by_visibility = true
+			_player.paused = true
+			_play_btn.text = Loc.t("play_btn")
+		set_process(false)
+		return
 	if not _player.is_playing() or _player.paused:
 		set_process(false)
 		return
 	var pos: float = _player.stream_position
 	_refresh_length_if_needed()
 	if not _is_seeking_drag:
-		_seek_slider.value = pos
+		_seek_slider.set_value_no_signal(pos)
 	_update_timecode_label(pos, _stream_length)
 	playback_position_changed.emit(pos)
 
@@ -157,8 +205,7 @@ func load_clip(clip_path: String, meta: Dictionary = {}) -> void:
 	var caption: String = str(meta.get("caption", ""))
 
 	_refresh_credit_button_text()
-	_credit_btn.disabled = _source_url.is_empty()
-	_credit_btn.tooltip_text = _source_url
+	_credit_btn.disabled = not SafeLauncherCls.is_valid_web_url(_source_url)
 
 	_caption_label.text = caption
 	_caption_label.visible = not caption.is_empty()
@@ -168,16 +215,31 @@ func load_clip(clip_path: String, meta: Dictionary = {}) -> void:
 
 	if _current_clip_path.is_empty():
 		_player.stream = null
-		_show_loc_fallback("clip_none_fallback")
+		if allow_custom_drop:
+			var drop_key: String = (
+				"clip_none_fallback" if DataStore.is_inline_video_supported()
+				else "ffmpeg_unavailable"
+			)
+			_show_loc_fallback(drop_key)
+		else:
+			var empty_key: String = (
+				"video_none_readonly_yt" if not _source_url.is_empty()
+				else "video_none_readonly"
+			)
+			_show_loc_fallback(empty_key)
 		return
 
-	if not ClassDB.class_exists(&"FFmpegVideoStream"):
+	if not DataStore.is_inline_video_supported():
 		_player.stream = null
-		_show_loc_fallback("ffmpeg_missing_fallback")
+		var no_inline_key: String = (
+			"ffmpeg_missing_fallback" if not _source_url.is_empty()
+			else "ffmpeg_unavailable"
+		)
+		_show_loc_fallback(no_inline_key)
 		return
 
 	var resolved_path: String = _resolve_media_path(_current_clip_path)
-	if not FileAccess.file_exists(resolved_path) and not FileAccess.file_exists(_current_clip_path):
+	if resolved_path.is_empty() or not DataStore.clip_file_exists(_current_clip_path):
 		_player.stream = null
 		if _current_clip_path.begins_with("res://assets/clips/"):
 			_show_loc_fallback("clip_media_pack_missing_fmt", _current_clip_path.get_file())
@@ -195,15 +257,21 @@ func load_clip(clip_path: String, meta: Dictionary = {}) -> void:
 	_player.stream = video_stream
 	_fallback_loc_key = ""
 	_fallback_arg = ""
-	_fallback_label.visible = false
+	_fallback_overlay.visible = false
+	_fallback_action_btn.visible = false
 	_stream_length = _player.get_stream_length()
 	_seek_slider.max_value = maxf(_stream_length, 1.0)
-	_seek_slider.value = 0.0
+	_seek_slider.set_value_no_signal(0.0)
 	_update_timecode_label(0.0, _stream_length)
 
 	var should_autoplay: bool = bool(meta.get("autoplay", true))
 	if should_autoplay:
-		play()
+		if is_visible_in_tree():
+			play()
+		else:
+			_pending_autoplay = true
+			_play_btn.text = Loc.t("play_btn")
+			set_process(false)
 	else:
 		_play_btn.text = Loc.t("play_btn")
 
@@ -222,10 +290,18 @@ func load_beat_clip(beat_id: int) -> void:
 	load_clip(str(info.get("clip_path", "")), meta)
 
 
-## Starts or resumes video playback.
+## Starts or resumes video playback, deferring until visible if currently hidden.
 func play() -> void:
 	if _player.stream == null:
 		return
+	if not is_visible_in_tree():
+		_pending_autoplay = true
+		_paused_by_visibility = false
+		_play_btn.text = Loc.t("play_btn")
+		set_process(false)
+		return
+	_paused_by_visibility = false
+	_pending_autoplay = false
 	if _player.paused:
 		_player.paused = false
 	elif not _player.is_playing():
@@ -235,8 +311,10 @@ func play() -> void:
 	set_process(true)
 
 
-## Pauses video playback at the current timestamp.
+## Pauses video playback at the current timestamp and clears visibility resume flags.
 func pause() -> void:
+	_paused_by_visibility = false
+	_pending_autoplay = false
 	if _player.is_playing():
 		_player.paused = true
 	_play_btn.text = Loc.t("play_btn")
@@ -245,10 +323,12 @@ func pause() -> void:
 
 ## Stops video playback and resets position to zero.
 func stop() -> void:
+	_paused_by_visibility = false
+	_pending_autoplay = false
 	_player.stop()
 	_player.paused = false
 	_play_btn.text = Loc.t("play_btn")
-	_seek_slider.value = 0.0
+	_seek_slider.set_value_no_signal(0.0)
 	_update_timecode_label(0.0, _stream_length)
 	set_process(false)
 
@@ -261,7 +341,7 @@ func seek(seconds: float) -> void:
 	if _stream_length > 0.0:
 		target = minf(target, _stream_length)
 	_player.stream_position = target
-	_seek_slider.value = target
+	_seek_slider.set_value_no_signal(target)
 	_update_timecode_label(target, _stream_length)
 
 
@@ -288,6 +368,7 @@ func set_playback_speed(speed: float) -> void:
 	for i: int in range(SPEED_PRESETS.size()):
 		if is_equal_approx(SPEED_PRESETS[i], _playback_speed):
 			_speed_option.select(i)
+			ThemeBuilder.sync_option_tooltip(_speed_option)
 			break
 
 
@@ -314,7 +395,9 @@ func set_allow_custom_drop(enabled: bool, beat_id: int = 0) -> void:
 ## Verifies mandatory child scene nodes in `_ready()`.
 func _verify_invariants() -> void:
 	assert(_player != null)
+	assert(_fallback_overlay != null)
 	assert(_fallback_label != null)
+	assert(_fallback_action_btn != null)
 	assert(_seek_slider != null)
 	assert(_timecode_label != null)
 	assert(_play_btn != null)
@@ -334,6 +417,7 @@ func _populate_speed_options() -> void:
 		var spd: float = SPEED_PRESETS[i]
 		_speed_option.add_item("%.1fx" % spd, i)
 	_speed_option.select(1)
+	ThemeBuilder.sync_option_tooltip(_speed_option)
 
 
 ## Updates localized labels on buttons, credit text, and fallback overlay.
@@ -343,10 +427,11 @@ func _apply_localized_texts() -> void:
 	_mute_btn.text = Loc.t("unmute_btn") if _mute_btn.button_pressed else Loc.t("mute_btn")
 	_speed_label.text = Loc.t("speed_lbl")
 	_attach_btn.text = Loc.t("attach_clip_btn")
+	_fallback_action_btn.text = Loc.t("watch_yt_fallback_btn")
 	_file_dialog.title = Loc.t("attach_dialog_title")
 	_file_dialog.ok_button_text = Loc.t("attach_ok_btn")
 	_refresh_credit_button_text()
-	if _fallback_label.visible and not _fallback_loc_key.is_empty():
+	if _fallback_overlay.visible and not _fallback_loc_key.is_empty():
 		_show_loc_fallback(_fallback_loc_key, _fallback_arg)
 
 
@@ -360,11 +445,15 @@ func _refresh_credit_button_text() -> void:
 		_credit_btn.text = Loc.t("open_yt_btn")
 	else:
 		_credit_btn.text = Loc.t("no_source_btn")
+	_credit_btn.tooltip_text = (
+		"%s\n%s" % [_credit_btn.text, _source_url] if not _source_url.is_empty()
+		else _credit_btn.text
+	)
 
 
-## Checks FFmpegVideoStream availability on initial ready.
+## Checks inline video playback availability on initial ready.
 func _update_ffmpeg_availability_ui() -> void:
-	if not ClassDB.class_exists(&"FFmpegVideoStream"):
+	if not DataStore.is_inline_video_supported():
 		_show_loc_fallback("ffmpeg_unavailable")
 	else:
 		_show_loc_fallback("select_clip_fallback")
@@ -380,31 +469,18 @@ func _show_loc_fallback(loc_key: String, arg: String = "") -> void:
 	_show_fallback(msg)
 
 
-## Shows a clean fallback message over the video frame.
+## Shows a clean fallback message and optional YouTube button over the video frame.
 func _show_fallback(msg: String) -> void:
 	_fallback_label.text = msg
-	_fallback_label.visible = true
+	_fallback_overlay.visible = true
+	var show_yt: bool = (not _source_url.is_empty()) and (not _is_converting)
+	_fallback_action_btn.visible = show_yt
+	_fallback_action_btn.tooltip_text = _source_url if show_yt else ""
 
 
 ## Resolves `res://` or `user://` paths to filesystem paths for FFmpeg.
 func _resolve_media_path(raw_path: String) -> String:
-	if raw_path.begins_with("res://"):
-		var rel_path: String = raw_path.trim_prefix("res://")
-		var res_abs: String = ProjectSettings.globalize_path(raw_path)
-		var candidates: Array[String] = []
-		if OS.has_feature("standalone"):
-			var exe_dir: String = OS.get_executable_path().get_base_dir()
-			candidates.append(exe_dir.path_join(rel_path))
-		else:
-			candidates.append(res_abs)
-		candidates.append(ProjectSettings.globalize_path("user://" + rel_path))
-		for candidate: String in candidates:
-			if FileAccess.file_exists(candidate):
-				return candidate
-		return res_abs
-	if raw_path.begins_with("user://"):
-		return ProjectSettings.globalize_path(raw_path)
-	return raw_path
+	return DataStore.resolve_media_path(raw_path)
 
 
 ## Refreshes cached stream duration if FFmpeg populated length asynchronously.
@@ -462,13 +538,12 @@ func _on_language_changed(_lang_code: String) -> void:
 ## Opens file picker dialog for custom clip attachment.
 func _on_attach_pressed() -> void:
 	if allow_custom_drop and not _is_converting:
-		_file_dialog.popup_centered_ratio(0.65)
+		UIFeedbackCls.popup_clamped(_file_dialog, Vector2i(720, 480))
 
 
 ## Opens source URL in external browser.
 func _on_credit_pressed() -> void:
-	if not _source_url.is_empty():
-		OS.shell_open(_source_url)
+	SafeLauncherCls.open_web_url(_source_url)
 
 
 ## Pauses slider updates while user drags scrubber.
@@ -481,6 +556,14 @@ func _on_seek_drag_ended(value_changed: bool) -> void:
 	_is_seeking_drag = false
 	if value_changed:
 		seek(_seek_slider.value)
+
+
+## Seeks immediately when the slider changes via keyboard or click outside an active drag.
+func _on_seek_value_changed(new_value: float) -> void:
+	if _is_seeking_drag:
+		_update_timecode_label(new_value, _stream_length)
+		return
+	seek(new_value)
 
 
 ## Resets button state when a non-looping stream finishes.
