@@ -307,9 +307,15 @@ func _process(_delta: float) -> void:
 
 
 ## Queries Ollama `/api/tags` endpoint to discover installed models and daemon status.
-func check_connection_and_fetch_models() -> void:
+func check_connection_and_fetch_models(force: bool = false) -> void:
+	if _tags_http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
+		if not force:
+			return
+		_tags_http.cancel_request()
 	var url: String = "http://%s:%d%s" % [HOST, PORT, URI_TAGS]
 	var err: Error = _tags_http.request(url)
+	if err == ERR_BUSY:
+		return
 	if err != OK:
 		_daemon_connected = false
 		Events.ollama_status_changed.emit(false, Loc.t("err_ollama_daemon_unreachable"))
@@ -920,7 +926,7 @@ func _finish_pull(success: bool, error_msg: String) -> void:
 	Events.model_pull_finished.emit(finished_tag, success, error_msg)
 	print("OllamaClient: Pull finished tag=", finished_tag, " success=", success)
 	if success:
-		check_connection_and_fetch_models()
+		check_connection_and_fetch_models(true)
 
 
 ## Extracts physical RAM in GiB from an `OS.get_memory_info()` dictionary.
