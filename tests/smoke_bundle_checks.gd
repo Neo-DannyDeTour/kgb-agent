@@ -138,4 +138,134 @@ static func _test_bundles_import_and_structured_exports(
 		),
 		"delete_project recursively removes user://projects_media/<id>/"
 	)
+	_test_bundle_media_path_validation(data_store, check_fn)
 	data_store.call(&"set_active_project", prev_active)
+
+
+static func _test_bundle_media_path_validation(data_store: Node, check_fn: Callable) -> void:
+	var created_v: Variant = data_store.call(
+		&"create_project", "Bundle Security Test", 3, 3, 4, "Security test", "Chapter 1"
+	)
+	var proj: Dictionary = created_v if created_v is Dictionary else {}
+	var pid: String = str(proj.get("id", ""))
+	var other_v: Variant = data_store.call(
+		&"create_project", "Other Project", 3, 3, 4, "Other", "Chapter 1"
+	)
+	var other_proj: Dictionary = other_v if other_v is Dictionary else {}
+	var other_pid: String = str(other_proj.get("id", ""))
+
+	var media_dir: String = ProjectSettings.globalize_path("user://projects_media/%s" % pid)
+	var other_dir: String = ProjectSettings.globalize_path("user://projects_media/%s" % other_pid)
+	DirAccess.make_dir_recursive_absolute(media_dir)
+	DirAccess.make_dir_recursive_absolute(other_dir)
+
+	var valid_png_virt: String = "user://projects_media/%s/valid_img.png" % pid
+	var valid_mp4_virt: String = "user://projects_media/%s/valid_clip.mp4" % pid
+	var bad_txt_virt: String = "user://projects_media/%s/disallowed.txt" % pid
+	var other_png_virt: String = "user://projects_media/%s/other_img.png" % other_pid
+	var secrets_abs: String = ProjectSettings.globalize_path("user://secrets.cfg")
+	var secrets_existed: bool = FileAccess.file_exists(secrets_abs)
+	var outside_abs: String = ProjectSettings.globalize_path("user://exports/outside_os.png")
+	DirAccess.make_dir_recursive_absolute(outside_abs.get_base_dir())
+
+	var png_hdr: PackedByteArray = PackedByteArray([137, 80, 78, 71])
+	var mp4_hdr: PackedByteArray = PackedByteArray([0, 0, 0, 24])
+	_write_test_bytes(ProjectSettings.globalize_path(valid_png_virt), png_hdr)
+	_write_test_bytes(ProjectSettings.globalize_path(valid_mp4_virt), mp4_hdr)
+	_write_test_bytes(ProjectSettings.globalize_path(bad_txt_virt), "not media".to_utf8_buffer())
+	_write_test_bytes(ProjectSettings.globalize_path(other_png_virt), png_hdr)
+	_write_test_bytes(outside_abs, png_hdr)
+	if not secrets_existed:
+		_write_test_bytes(secrets_abs, "api_key=TOP_SECRET\n".to_utf8_buffer())
+
+	var ch0: Dictionary = (proj["chapters"] as Array)[0]
+	var rb: Dictionary = ch0["ref_board"]
+	rb["images"] = [
+		{"id": "img_ok", "path": valid_png_virt, "label": "valid_img.png"},
+		{"id": "img_secret", "path": "user://secrets.cfg", "label": "secrets"},
+		{"id": "img_os", "path": outside_abs, "label": "outside"},
+		{"id": "img_trav", "path": "user://projects_media/%s/../../secrets.cfg" % pid, "label": "trav"},
+		{"id": "img_other", "path": other_png_virt, "label": "other"},
+		{"id": "img_res", "path": "res://icon.png", "label": "res"},
+		{"id": "img_invalid_flag", "path": outside_abs, "path_valid": false, "label": "flagged"},
+		{"id": "img_txt", "path": bad_txt_virt, "label": "txt"},
+		{"id": "img_wrong_sec", "path": valid_mp4_virt, "label": "mp4_in_images"}
+	]
+	rb["media_refs"] = [
+		{"id": "med_ok", "path": valid_mp4_virt, "label": "valid_clip.mp4"},
+		{"id": "med_secret", "path": "user://secrets.cfg", "label": "secrets"},
+		{"id": "med_png", "path": valid_png_virt, "label": "png_in_media_refs"}
+	]
+
+	var sec_zip: String = ProjectSettings.globalize_path("user://exports/smoke_sec_bundle.kgb.zip")
+	var exp_res: Dictionary = ProjectBundleCls.export_bundle(proj, sec_zip)
+	var packed_media: Array[String] = []
+	var reader: ZIPReader = ZIPReader.new()
+	if reader.open(sec_zip) == OK:
+		for f: String in reader.get_files():
+			if f.begins_with("media/"):
+				packed_media.append(f)
+		reader.close()
+	check_fn.call(
+		bool(exp_res.get("ok", false))
+		and int(exp_res.get("media_count", -1)) == 2
+		and packed_media.size() == 2
+		and packed_media.has("media/valid_img.png")
+		and packed_media.has("media/valid_clip.mp4"),
+		"ProjectBundle.export_bundle packs only validated per-project png/mp4 media"
+	)
+
+	var imp_res: Dictionary = ProjectBundleCls.import_bundle(
+		sec_zip, "smoke_sec_imp", "user://projects_media"
+	)
+	var imp_proj: Dictionary = imp_res.get("project", {})
+	var imp_images: Array = []
+	var imp_media: Array = []
+	if not imp_proj.is_empty():
+		var ich0: Dictionary = (imp_proj["chapters"] as Array)[0]
+		var irb: Dictionary = ich0["ref_board"]
+		imp_images = irb.get("images", [])
+		imp_media = irb.get("media_refs", [])
+	var imp_ok: bool = imp_images.size() == 9 and imp_media.size() == 3
+	if imp_ok:
+		imp_ok = (
+			str((imp_images[0] as Dictionary).get("path", ""))
+			== "user://projects_media/smoke_sec_imp/valid_img.png"
+			and bool((imp_images[0] as Dictionary).get("path_valid", false))
+			and str((imp_media[0] as Dictionary).get("path", ""))
+			== "user://projects_media/smoke_sec_imp/valid_clip.mp4"
+			and bool((imp_media[0] as Dictionary).get("path_valid", false))
+		)
+		for idx: int in range(1, 7):
+			var entry: Dictionary = imp_images[idx]
+			if not str(entry.get("path", "")).is_empty() or bool(entry.get("path_valid", true)):
+				imp_ok = false
+		for idx: int in range(7, imp_images.size()):
+			var entry: Dictionary = imp_images[idx]
+			if bool(entry.get("path_valid", true)):
+				imp_ok = false
+		var med_secret_entry: Dictionary = imp_media[1]
+		var med_png_entry: Dictionary = imp_media[2]
+		if not str(med_secret_entry.get("path", "")).is_empty() \
+				or bool(med_secret_entry.get("path_valid", true)) \
+				or bool(med_png_entry.get("path_valid", true)):
+			imp_ok = false
+	check_fn.call(
+		bool(imp_res.get("ok", false)) and imp_ok,
+		"ProjectBundle.import_bundle clears non-bundle ref_board paths and keeps unpacked media"
+	)
+
+	ProjectBundleCls.delete_project_media_dir("smoke_sec_imp", "user://projects_media")
+	data_store.call(&"delete_project", pid)
+	data_store.call(&"delete_project", other_pid)
+	DirAccess.remove_absolute(sec_zip)
+	DirAccess.remove_absolute(outside_abs)
+	if not secrets_existed:
+		DirAccess.remove_absolute(secrets_abs)
+
+
+static func _write_test_bytes(abs_path: String, bytes: PackedByteArray) -> void:
+	var f: FileAccess = FileAccess.open(abs_path, FileAccess.WRITE)
+	if f != null:
+		f.store_buffer(bytes)
+		f.close()
