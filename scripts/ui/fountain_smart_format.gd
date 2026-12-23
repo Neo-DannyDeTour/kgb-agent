@@ -21,6 +21,9 @@ static func format_line(raw: String, stage: int) -> String:
 	var core: String = strip_fountain_markers(raw)
 	var formatted: String = core
 	match stage:
+		FMT_ACTION:
+			if not core.is_empty() and core == core.to_upper():
+				formatted = ScreenplayModelCls.to_sentence_case(core)
 		FMT_CHARACTER:
 			formatted = core.to_upper() if not core.is_empty() else "CHARACTER"
 		FMT_DIALOGUE:
@@ -30,7 +33,12 @@ static func format_line(raw: String, stage: int) -> String:
 			formatted = "(%s)" % (core.to_lower() if not core.is_empty() else "beat")
 		FMT_TRANSITION:
 			var tr_base: String = core.to_upper() if not core.is_empty() else "CUT"
-			formatted = tr_base if tr_base.ends_with("TO:") else "%s TO:" % tr_base
+			if tr_base.ends_with("TO:"):
+				formatted = tr_base
+			elif tr_base.ends_with(":") or tr_base.ends_with("."):
+				formatted = "> %s" % tr_base
+			else:
+				formatted = "%s TO:" % tr_base
 		FMT_SCENE:
 			var prefix: String = scene_prefix if not scene_prefix.is_empty() else "INT. "
 			var sc_base: String = core.to_upper() if not core.is_empty() else "LOCATION - DAY"
@@ -41,6 +49,14 @@ static func format_line(raw: String, stage: int) -> String:
 ## Strips common Fountain line prefixes/wrappers to recover raw text for format cycling.
 static func strip_fountain_markers(line: String) -> String:
 	var text: String = line.strip_edges()
+	if text.begins_with(">") and text.ends_with("<") and text.length() >= 2:
+		text = text.substr(1, text.length() - 2).strip_edges()
+	if text.begins_with(".") and not text.begins_with(".."):
+		text = text.substr(1).strip_edges()
+	elif text.begins_with("@") or text.begins_with("!") or text.begins_with("~"):
+		text = text.substr(1).strip_edges()
+	if text.ends_with("^"):
+		text = text.substr(0, text.length() - 1).strip_edges()
 	var up: String = text.to_upper()
 	for prefix: String in [
 		"INT./EXT. ", "INT./EXT.", "INT/EXT ", "INT. ", "EXT. ", "I/E. ", "I/E "
@@ -67,13 +83,11 @@ static func next_cycle_stage(
 	prev_blank: bool = true,
 	in_dialogue: bool = false
 ) -> int:
+	var delta: int = -1 if reverse else 1
 	if line_idx == last_line and last_stage >= 0:
-		var delta: int = -1 if reverse else 1
 		return (last_stage + delta + FMT_COUNT) % FMT_COUNT
-	if not reverse:
-		return FMT_CHARACTER
 	var detected: int = detect_line_stage(raw_line, prev_blank, in_dialogue)
-	return (detected - 1 + FMT_COUNT) % FMT_COUNT
+	return (detected + delta + FMT_COUNT) % FMT_COUNT
 
 
 ## Detects the Fountain format stage of `raw_line` given `prev_blank` and `in_dialogue`.

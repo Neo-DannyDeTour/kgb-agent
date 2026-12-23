@@ -142,6 +142,81 @@ static func _test_fountain_smart_format(check_fn: Callable) -> void:
 		and str(auto_up.get("new_line", "")) == "EXT.",
 		"Shift+Tab reverse cycling, smart Enter transitions, and live auto-uppercase work"
 	)
+	var fwd_blank: int = FountainSmartFormatCls.next_cycle_stage(-1, -1, 0, false, "", true, false)
+	var fwd_scene: int = FountainSmartFormatCls.next_cycle_stage(
+		-1, -1, 1, false, "EXT. ALLEY - NIGHT", true, false
+	)
+	var fwd_char: int = FountainSmartFormatCls.next_cycle_stage(
+		-1, -1, 2, false, "BELLA", true, false
+	)
+	var fwd_dlg: int = FountainSmartFormatCls.next_cycle_stage(
+		-1, -1, 3, false, "Hello.", false, true
+	)
+	var fwd_paren: int = FountainSmartFormatCls.next_cycle_stage(
+		-1, -1, 4, false, "(beat)", false, true
+	)
+	var fwd_trans: int = FountainSmartFormatCls.next_cycle_stage(
+		-1, -1, 5, false, "> FADE OUT.", true, false
+	)
+	check_fn.call(
+		fwd_blank == FountainSmartFormatCls.FMT_CHARACTER
+		and fwd_scene == FountainSmartFormatCls.FMT_ACTION
+		and fwd_char == FountainSmartFormatCls.FMT_DIALOGUE
+		and fwd_dlg == FountainSmartFormatCls.FMT_PAREN
+		and fwd_paren == FountainSmartFormatCls.FMT_TRANSITION
+		and fwd_trans == FountainSmartFormatCls.FMT_SCENE,
+		"Forward Tab detects current Fountain element on newly focused lines"
+	)
+	var act_up: String = FountainSmartFormatCls.format_line(
+		"BELLA", FountainSmartFormatCls.FMT_ACTION
+	)
+	var act_mix: String = FountainSmartFormatCls.format_line(
+		"She opens the door.", FountainSmartFormatCls.FMT_ACTION
+	)
+	var tr_fade_out: String = FountainSmartFormatCls.format_line(
+		"FADE OUT.", FountainSmartFormatCls.FMT_TRANSITION
+	)
+	var tr_fade_out_idem: String = FountainSmartFormatCls.format_line(
+		"> FADE OUT.", FountainSmartFormatCls.FMT_TRANSITION
+	)
+	var tr_fade_in: String = FountainSmartFormatCls.format_line(
+		"FADE IN:", FountainSmartFormatCls.FMT_TRANSITION
+	)
+	var tr_cut: String = FountainSmartFormatCls.format_line(
+		"CUT", FountainSmartFormatCls.FMT_TRANSITION
+	)
+	var tr_cut_idem: String = FountainSmartFormatCls.format_line(
+		"CUT TO:", FountainSmartFormatCls.FMT_TRANSITION
+	)
+	check_fn.call(
+		act_up == "Bella"
+		and act_mix == "She opens the door."
+		and tr_fade_out == "> FADE OUT."
+		and tr_fade_out_idem == "> FADE OUT."
+		and tr_fade_in == "> FADE IN:"
+		and tr_cut == "CUT TO:"
+		and tr_cut_idem == "CUT TO:",
+		"FMT_ACTION sentence-cases uppercase text and FMT_TRANSITION handles forced transitions"
+	)
+	var s_scene: String = FountainSmartFormatCls.strip_fountain_markers(".ROOFTOP")
+	var s_ellipsis: String = FountainSmartFormatCls.strip_fountain_markers("...she pauses.")
+	var s_dots: String = FountainSmartFormatCls.strip_fountain_markers("..hmm")
+	var s_char: String = FountainSmartFormatCls.strip_fountain_markers("@McCLANE")
+	var s_dual: String = FountainSmartFormatCls.strip_fountain_markers("@BELLA ^")
+	var s_action: String = FountainSmartFormatCls.strip_fountain_markers("!EXPLOSION")
+	var s_lyric: String = FountainSmartFormatCls.strip_fountain_markers("~La la la")
+	var s_center: String = FountainSmartFormatCls.strip_fountain_markers("> THE END <")
+	check_fn.call(
+		s_scene == "ROOFTOP"
+		and s_ellipsis == "...she pauses."
+		and s_dots == "..hmm"
+		and s_char == "McCLANE"
+		and s_dual == "BELLA"
+		and s_action == "EXPLOSION"
+		and s_lyric == "La la la"
+		and s_center == "THE END",
+		"strip_fountain_markers strips forced Fountain 1.1 markers while preserving ellipses"
+	)
 
 
 ## Verifies ThemeBuilder includes CodeEdit completion popup stylebox and colors.
