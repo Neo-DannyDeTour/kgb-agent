@@ -1,0 +1,386 @@
+name: Release Desktop Core Builds
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Semantic version tag to build (e.g. v1.2.0)"
+        required: true
+        type: string
+      allow_unsigned:
+        description: "Allow unsigned dry-run build when signing secrets are absent (workflow_dispatch only)"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: "4.8"
+  GODOT_RELEASE: "stable"
+  MAX_CORE_ARCHIVE_BYTES: "104857600"
+
+jobs:
+  resolve-tag:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      publish: ${{ steps.meta.outputs.publish }}
+      allow_unsigned: ${{ steps.meta.outputs.allow_unsigned }}
+    steps:
+      - name: Resolve release tag
+        id: meta
+        shell: bash
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            TAG="${{ inputs.tag }}"
+            PUBLISH="false"
+            ALLOW_UNSIGNED="${{ inputs.allow_unsigned }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+            PUBLISH="true"
+            ALLOW_UNSIGNED="false"
+          fi
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then
+            echo "Error: Tag '$TAG' must follow semantic versioning (e.g. v1.2.0)." >&2
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+          echo "allow_unsigned=$ALLOW_UNSIGNED" >> "$GITHUB_OUTPUT"
+
+  build-linux:
+    needs: resolve-tag
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Stamp version into export_presets.cfg
+        run: python3 tools/stamp_export_version.py "${{ needs.resolve-tag.outputs.tag }}"
+
+      - name: Install Godot ${{ env.GODOT_VERSION }}-${{ env.GODOT_RELEASE }} and export templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE_URL="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-${GODOT_RELEASE}"
+          GODOT_ZIP="Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_linux.x86_64.zip"
+          TEMPLATES_TPZ="Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_export_templates.tpz"
+
+          curl -fSL "${BASE_URL}/${GODOT_ZIP}" -o "${RUNNER_TEMP}/${GODOT_ZIP}"
+          unzip -q "${RUNNER_TEMP}/${GODOT_ZIP}" -d "${RUNNER_TEMP}/godot"
+          chmod +x "${RUNNER_TEMP}/godot/Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_linux.x86_64"
+          ln -sf "${RUNNER_TEMP}/godot/Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_linux.x86_64" "${RUNNER_TEMP}/godot/godot"
+          echo "${RUNNER_TEMP}/godot" >> "$GITHUB_PATH"
+
+          curl -fSL "${BASE_URL}/${TEMPLATES_TPZ}" -o "${RUNNER_TEMP}/${TEMPLATES_TPZ}"
+          TEMPLATES_DIR="${HOME}/.local/share/godot/export_templates/${GODOT_VERSION}.${GODOT_RELEASE}"
+          mkdir -p "${TEMPLATES_DIR}"
+          unzip -q "${RUNNER_TEMP}/${TEMPLATES_TPZ}" -d "${RUNNER_TEMP}/templates_extract"
+          mv "${RUNNER_TEMP}/templates_extract/templates/"* "${TEMPLATES_DIR}/"
+
+      - name: Import project resources and export Linux core build
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --import || true
+          mkdir -p dist/KGB_Agent-linux-x86_64
+          godot --headless --export-release "Linux" "dist/KGB_Agent-linux-x86_64/KGB_Agent.x86_64"
+          chmod +x dist/KGB_Agent-linux-x86_64/KGB_Agent.x86_64
+          cp -f icon.png dist/KGB_Agent-linux-x86_64/icon.png
+
+      - name: Package Linux core archive and verify size
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE="KGB_Agent-${{ needs.resolve-tag.outputs.tag }}-linux-x86_64.zip"
+          (cd dist && zip -r "../${ARCHIVE}" KGB_Agent-linux-x86_64)
+          SIZE="$(stat -c%s "${ARCHIVE}")"
+          echo "Linux core archive size: ${SIZE} bytes"
+          if (( SIZE >= MAX_CORE_ARCHIVE_BYTES )); then
+            echo "Error: Linux core archive (${SIZE} bytes) exceeds 100 MB limit." >&2
+            exit 1
+          fi
+
+      - name: Upload Linux core artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kgb-agent-linux
+          path: KGB_Agent-*-linux-x86_64.zip
+          if-no-files-found: error
+
+  build-windows:
+    needs: resolve-tag
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Stamp version into export_presets.cfg
+        shell: pwsh
+        run: python tools/stamp_export_version.py "${{ needs.resolve-tag.outputs.tag }}"
+
+      - name: Install Godot ${{ env.GODOT_VERSION }}-${{ env.GODOT_RELEASE }} and export templates
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $baseUrl = "https://github.com/godotengine/godot-builds/releases/download/$env:GODOT_VERSION-$env:GODOT_RELEASE"
+          $godotZip = "Godot_v$env:GODOT_VERSION-$env:GODOT_RELEASE`_win64.exe.zip"
+          $templatesTpz = "Godot_v$env:GODOT_VERSION-$env:GODOT_RELEASE`_export_templates.tpz"
+
+          Invoke-WebRequest -Uri "$baseUrl/$godotZip" -OutFile "$env:RUNNER_TEMP\$godotZip"
+          Expand-Archive -Path "$env:RUNNER_TEMP\$godotZip" -DestinationPath "$env:RUNNER_TEMP\godot" -Force
+          $godotExe = Join-Path "$env:RUNNER_TEMP\godot" "Godot_v$env:GODOT_VERSION-$env:GODOT_RELEASE`_win64_console.exe"
+          if (-not (Test-Path $godotExe)) {
+            $godotExe = Join-Path "$env:RUNNER_TEMP\godot" "Godot_v$env:GODOT_VERSION-$env:GODOT_RELEASE`_win64.exe"
+          }
+          echo "GODOT_BIN=$godotExe" >> $env:GITHUB_ENV
+
+          Invoke-WebRequest -Uri "$baseUrl/$templatesTpz" -OutFile "$env:RUNNER_TEMP\$templatesTpz"
+          $templatesDir = Join-Path $env:APPDATA "Godot\export_templates\$env:GODOT_VERSION.$env:GODOT_RELEASE"
+          New-Item -ItemType Directory -Force -Path $templatesDir | Out-Null
+          Expand-Archive -Path "$env:RUNNER_TEMP\$templatesTpz" -DestinationPath "$env:RUNNER_TEMP\templates_extract" -Force
+          Move-Item -Path "$env:RUNNER_TEMP\templates_extract\templates\*" -Destination $templatesDir -Force
+
+      - name: Import project resources and export Windows core build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          & "$env:GODOT_BIN" --headless --import
+          New-Item -ItemType Directory -Force -Path "dist\KGB_Agent-windows-x86_64" | Out-Null
+          & "$env:GODOT_BIN" --headless --export-release "Windows Desktop" "dist\KGB_Agent-windows-x86_64\KGB_Agent.exe"
+          if (-not (Test-Path "dist\KGB_Agent-windows-x86_64\KGB_Agent.exe")) {
+            throw "Windows export failed: KGB_Agent.exe not found."
+          }
+
+      - name: Sign and verify Windows executable with Authenticode
+        shell: pwsh
+        env:
+          WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+          WINDOWS_TIMESTAMP_URL: ${{ secrets.WINDOWS_TIMESTAMP_URL }}
+          ALLOW_UNSIGNED: ${{ needs.resolve-tag.outputs.allow_unsigned }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERT_PFX_BASE64) -or [string]::IsNullOrWhiteSpace($env:WINDOWS_CERT_PASSWORD)) {
+            if ($env:ALLOW_UNSIGNED -eq "true") {
+              Write-Warning "Windows signing secrets not set; continuing unsigned due to allow_unsigned=true."
+              exit 0
+            }
+            throw "Missing WINDOWS_CERT_PFX_BASE64 or WINDOWS_CERT_PASSWORD repository secret."
+          }
+
+          $signtool = Get-ChildItem -Path "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1 -ExpandProperty FullName
+          if (-not $signtool) {
+            throw "signtool.exe not found in Windows SDK."
+          }
+
+          $pfxPath = Join-Path $env:RUNNER_TEMP "windows-codesign.pfx"
+          [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:WINDOWS_CERT_PFX_BASE64))
+          $tsUrl = if ([string]::IsNullOrWhiteSpace($env:WINDOWS_TIMESTAMP_URL)) {
+            "http://timestamp.digicert.com"
+          } else {
+            $env:WINDOWS_TIMESTAMP_URL
+          }
+
+          $targetExe = "dist\KGB_Agent-windows-x86_64\KGB_Agent.exe"
+          & $signtool sign /fd SHA256 /tr $tsUrl /td SHA256 /f $pfxPath /p $env:WINDOWS_CERT_PASSWORD $targetExe
+          if ($LASTEXITCODE -ne 0) { throw "signtool sign failed with exit code $LASTEXITCODE" }
+
+          & $signtool verify /pa /v $targetExe
+          if ($LASTEXITCODE -ne 0) { throw "signtool verify /pa failed with exit code $LASTEXITCODE" }
+
+      - name: Clean up Windows signing certificate
+        if: always()
+        shell: pwsh
+        run: |
+          $pfxPath = Join-Path $env:RUNNER_TEMP "windows-codesign.pfx"
+          if (Test-Path $pfxPath) {
+            Remove-Item -Force $pfxPath
+          }
+
+      - name: Package Windows core archive and verify size
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $archive = "KGB_Agent-${{ needs.resolve-tag.outputs.tag }}-windows-x86_64.zip"
+          Compress-Archive -Path "dist\KGB_Agent-windows-x86_64" -DestinationPath $archive -Force
+          $size = (Get-Item $archive).Length
+          Write-Host "Windows core archive size: $size bytes"
+          if ($size -ge [int64]$env:MAX_CORE_ARCHIVE_BYTES) {
+            throw "Windows core archive ($size bytes) exceeds 100 MB limit."
+          }
+
+      - name: Upload Windows core artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kgb-agent-windows
+          path: KGB_Agent-*-windows-x86_64.zip
+          if-no-files-found: error
+
+  build-macos:
+    needs: resolve-tag
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Stamp version into export_presets.cfg
+        run: python3 tools/stamp_export_version.py "${{ needs.resolve-tag.outputs.tag }}"
+
+      - name: Install Godot ${{ env.GODOT_VERSION }}-${{ env.GODOT_RELEASE }} and export templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE_URL="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-${GODOT_RELEASE}"
+          GODOT_ZIP="Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_macos.universal.zip"
+          TEMPLATES_TPZ="Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_export_templates.tpz"
+
+          curl -fSL "${BASE_URL}/${GODOT_ZIP}" -o "${RUNNER_TEMP}/${GODOT_ZIP}"
+          unzip -q "${RUNNER_TEMP}/${GODOT_ZIP}" -d "${RUNNER_TEMP}/godot"
+          echo "GODOT_BIN=${RUNNER_TEMP}/godot/Godot.app/Contents/MacOS/Godot" >> "$GITHUB_ENV"
+
+          curl -fSL "${BASE_URL}/${TEMPLATES_TPZ}" -o "${RUNNER_TEMP}/${TEMPLATES_TPZ}"
+          TEMPLATES_DIR="${HOME}/Library/Application Support/Godot/export_templates/${GODOT_VERSION}.${GODOT_RELEASE}"
+          mkdir -p "${TEMPLATES_DIR}"
+          unzip -q "${RUNNER_TEMP}/${TEMPLATES_TPZ}" -d "${RUNNER_TEMP}/templates_extract"
+          mv "${RUNNER_TEMP}/templates_extract/templates/"* "${TEMPLATES_DIR}/"
+
+      - name: Import project resources and export macOS universal core build
+        shell: bash
+        run: |
+          set -euo pipefail
+          "${GODOT_BIN}" --headless --import || true
+          mkdir -p dist
+          "${GODOT_BIN}" --headless --export-release "macOS" "dist/KGB_Agent.app"
+          test -d "dist/KGB_Agent.app"
+
+      - name: Sign, notarize, staple, and verify macOS app bundle
+        shell: bash
+        env:
+          MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          ALLOW_UNSIGNED: ${{ needs.resolve-tag.outputs.allow_unsigned }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${MACOS_CERT_P12_BASE64}" || -z "${MACOS_CERT_PASSWORD}" || -z "${MACOS_SIGNING_IDENTITY}" || -z "${APPLE_ID}" || -z "${APPLE_TEAM_ID}" || -z "${APPLE_APP_SPECIFIC_PASSWORD}" ]]; then
+            if [[ "${ALLOW_UNSIGNED}" == "true" ]]; then
+              echo "::warning::macOS signing/notarization secrets not set; continuing unsigned due to allow_unsigned=true."
+              exit 0
+            fi
+            echo "Error: Missing macOS Developer ID or Apple notarization secrets." >&2
+            exit 1
+          fi
+
+          KEYCHAIN_PATH="${RUNNER_TEMP}/build.keychain-db"
+          KEYCHAIN_PASS="$(openssl rand -hex 24)"
+          CERT_PATH="${RUNNER_TEMP}/developer-id.p12"
+
+          echo "${MACOS_CERT_P12_BASE64}" | base64 --decode > "${CERT_PATH}"
+
+          security create-keychain -p "${KEYCHAIN_PASS}" "${KEYCHAIN_PATH}"
+          security set-keychain-settings -lut 21600 "${KEYCHAIN_PATH}"
+          security unlock-keychain -p "${KEYCHAIN_PASS}" "${KEYCHAIN_PATH}"
+          security import "${CERT_PATH}" -P "${MACOS_CERT_PASSWORD}" -A -t cert -f pkcs12 -k "${KEYCHAIN_PATH}"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "${KEYCHAIN_PASS}" "${KEYCHAIN_PATH}"
+          security list-keychains -d user -s "${KEYCHAIN_PATH}"
+
+          codesign --deep --force --options runtime --timestamp \
+            --sign "${MACOS_SIGNING_IDENTITY}" \
+            "dist/KGB_Agent.app"
+          codesign --verify --deep --strict --verbose=2 "dist/KGB_Agent.app"
+
+          NOTARY_ZIP="${RUNNER_TEMP}/KGB_Agent-notarize.zip"
+          ditto -c -k --keepParent "dist/KGB_Agent.app" "${NOTARY_ZIP}"
+          xcrun notarytool submit "${NOTARY_ZIP}" \
+            --apple-id "${APPLE_ID}" \
+            --team-id "${APPLE_TEAM_ID}" \
+            --password "${APPLE_APP_SPECIFIC_PASSWORD}" \
+            --wait
+
+          xcrun stapler staple "dist/KGB_Agent.app"
+          spctl --assess --type execute --verbose=4 "dist/KGB_Agent.app"
+
+      - name: Clean up macOS signing keychain and certificate
+        if: always()
+        shell: bash
+        run: |
+          rm -f "${RUNNER_TEMP}/developer-id.p12" "${RUNNER_TEMP}/KGB_Agent-notarize.zip"
+          if [[ -f "${RUNNER_TEMP}/build.keychain-db" ]]; then
+            security delete-keychain "${RUNNER_TEMP}/build.keychain-db" || true
+          fi
+
+      - name: Package macOS core archive and verify size
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE="KGB_Agent-${{ needs.resolve-tag.outputs.tag }}-macos-universal.zip"
+          ditto -c -k --keepParent "dist/KGB_Agent.app" "${ARCHIVE}"
+          SIZE="$(stat -f%z "${ARCHIVE}")"
+          echo "macOS core archive size: ${SIZE} bytes"
+          if (( SIZE >= MAX_CORE_ARCHIVE_BYTES )); then
+            echo "Error: macOS core archive (${SIZE} bytes) exceeds 100 MB limit." >&2
+            exit 1
+          fi
+
+      - name: Upload macOS core artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kgb-agent-macos
+          path: KGB_Agent-*-macos-universal.zip
+          if-no-files-found: error
+
+  publish-release:
+    needs: [resolve-tag, build-linux, build-windows, build-macos]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download platform core archives
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release-assets
+          sha256sum KGB_Agent-*.zip > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Upload combined release bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kgb-agent-release-${{ needs.resolve-tag.outputs.tag }}
+          path: release-assets/*
+
+      - name: Publish GitHub Release
+        if: needs.resolve-tag.outputs.publish == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.resolve-tag.outputs.tag }}
+          name: KGB Agent ${{ needs.resolve-tag.outputs.tag }}
+          generate_release_notes: true
+          body: |
+            ## Lightweight Core Builds (~80 MB each)
+            - **Linux (`x86_64`)**: `KGB_Agent-${{ needs.resolve-tag.outputs.tag }}-linux-x86_64.zip`
+            - **Windows (`x86_64`)**: `KGB_Agent-${{ needs.resolve-tag.outputs.tag }}-windows-x86_64.zip` *(Authenticode-signed)*
+            - **macOS (`universal`)**: `KGB_Agent-${{ needs.resolve-tag.outputs.tag }}-macos-universal.zip` *(Developer ID signed & Apple notarized)*
+            - **Checksums**: `SHA256SUMS.txt`
+
+            ## Optional Video Media Pack (`KGB_Agent-media-pack-clips.zip`)
+            The 165 curated 1080p60 MP4 reference clips (~1.1 GB) are distributed separately as `KGB_Agent-media-pack-clips.zip` so you only download them once across core app updates.
+            Extract `KGB_Agent-media-pack-clips.zip` into your KGB Agent `user://` data directory (recommended — persists across upgrades) or beside the app executable (`assets/clips/`).
+          files: |
+            release-assets/KGB_Agent-*.zip
+            release-assets/SHA256SUMS.txt

@@ -1,9 +1,9 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/tabs/projects_tab.gd" id="1_script"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_green_normal"]
-bg_color = Color(0.117647, 0.494118, 0.270588, 1)
+bg_color = Color(0.082353, 0.368627, 0.203922, 1)
 border_width_left = 1
 border_width_top = 1
 border_width_right = 1
@@ -19,7 +19,7 @@ content_margin_right = 14.0
 content_margin_bottom = 8.0
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_green_hover"]
-bg_color = Color(0.145098, 0.6, 0.329412, 1)
+bg_color = Color(0.098039, 0.458824, 0.25098, 1)
 border_width_left = 1
 border_width_top = 1
 border_width_right = 1
@@ -33,6 +33,23 @@ content_margin_left = 14.0
 content_margin_top = 8.0
 content_margin_right = 14.0
 content_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_green_focus"]
+bg_color = Color(0, 0, 0, 0)
+draw_center = false
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.74902, 0.858824, 0.996078, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+expand_margin_left = 1.0
+expand_margin_top = 1.0
+expand_margin_right = 1.0
+expand_margin_bottom = 1.0
 
 [node name="ProjectsTab" type="MarginContainer"]
 anchors_preset = 15
@@ -201,6 +218,7 @@ layout_mode = 2
 theme_override_styles/normal = SubResource("StyleBoxFlat_green_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_green_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_green_normal")
+theme_override_styles/focus = SubResource("StyleBoxFlat_green_focus")
 text = "Create & Open Project  →"
 
 [node name="StatusLabel" type="Label" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]
@@ -235,6 +253,10 @@ custom_minimum_size = Vector2(220, 0)
 layout_mode = 2
 placeholder_text = "Search..."
 
+[node name="ImportProjectBtn" type="Button" parent="RootVBox/MainSplit/RecentProjectsPanel/RecentVBox/RecentHeaderRow"]
+layout_mode = 2
+text = "Import Project"
+
 [node name="EmptyHintLabel" type="Label" parent="RootVBox/MainSplit/RecentProjectsPanel/RecentVBox"]
 visible = false
 layout_mode = 2
@@ -255,3 +277,43 @@ theme_override_constants/separation = 8
 [node name="DeleteConfirmDialog" type="ConfirmationDialog" parent="."]
 initial_position = 2
 size = Vector2i(380, 120)
+
+[node name="ImportProjectDialog" type="FileDialog" parent="."]
+title = "Import Project JSON"
+
+[node name="ImportFileDialog" type="FileDialog" parent="."]
+title = "Import Project (.kgb.zip, .fountain, .md)"
+initial_position = 2
+size = Vector2i(720, 480)
+file_mode = 0
+access = 2
+use_native_dialog = true
+initial_position = 2
+size = Vector2i(720, 480)
+ok_button_text = "Import"
+file_mode = 0
+access = 2
+use_native_dialog = true
+
+[node name="ExportFileDialog" type="FileDialog" parent="."]
+title = "Export File"
+initial_position = 2
+size = Vector2i(720, 480)
+ok_button_text = "Save"
+file_mode = 4
+access = 2
+use_native_dialog = true
+
+[node name="ImportPreviewDialog" type="ConfirmationDialog" parent="."]
+title = "Import Preview"
+initial_position = 2
+size = Vector2i(480, 280)
+ok_button_text = "Import & Open"
+
+[node name="PreviewText" type="RichTextLabel" parent="ImportPreviewDialog"]
+offset_left = 8.0
+offset_top = 8.0
+offset_right = 472.0
+offset_bottom = 231.0
+focus_mode = 2
+selection_enabled = true
