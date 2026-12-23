@@ -47,10 +47,11 @@ const _ED_PATH: String = "RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/Edit
 const _TB_PATH: String = _ED_PATH + "FountainToolbar/"
 const _PR_PATH: String = "RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel/PreviewVBox/"
 
-## Debounce and batch flush intervals (seconds) for preview, search, and AI streaming.
+## Debounce and batch flush intervals (seconds) for preview, search, autocomplete, and AI.
 const PREVIEW_DEBOUNCE_SEC: float = 0.15
 const SEARCH_DEBOUNCE_SEC: float = 0.15
 const AI_FLUSH_INTERVAL_SEC: float = 0.06
+const AUTOCOMPLETE_DEBOUNCE_SEC: float = 0.25
 const NAV_ROW: String = "RootVBox/MainSplit/OutlinePanel/OutlineVBox/NavBtnRow/"
 const ED_VB: String = "RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/"
 const FMT_TB: String = ED_VB + "FountainToolbar/"
@@ -83,6 +84,7 @@ var _dirty_script: bool = false
 var _last_cycled_line: int = -1
 var _last_cycled_stage: int = -1
 var _autocomplete: RefCounted = null
+var _autocomplete_delta_dirty: bool = false
 var _auto_editing: bool = false
 var _completion_forced: bool = false
 
@@ -99,6 +101,7 @@ var _ai_editor_initialized: bool = false
 var _preview_debounce_timer: Timer = null
 var _search_debounce_timer: Timer = null
 var _ai_flush_timer: Timer = null
+var _autocomplete_debounce_timer: Timer = null
 var _renumber_all_btn: Button = null
 var _diag_panel: DiagnosticsPanelCls = null
 
@@ -178,6 +181,9 @@ func _setup_timers() -> void:
 	_preview_debounce_timer = _make_timer(PREVIEW_DEBOUNCE_SEC, _on_preview_debounce_timeout)
 	_search_debounce_timer = _make_timer(SEARCH_DEBOUNCE_SEC, _on_search_debounce_timeout)
 	_ai_flush_timer = _make_timer(AI_FLUSH_INTERVAL_SEC, _flush_pending_ai_tokens)
+	_autocomplete_debounce_timer = _make_timer(
+		AUTOCOMPLETE_DEBOUNCE_SEC, _on_autocomplete_debounce_timeout
+	)
 func _make_timer(wait_sec: float, cb: Callable) -> Timer:
 	var t: Timer = Timer.new()
 	t.one_shot = true
@@ -186,7 +192,11 @@ func _make_timer(wait_sec: float, cb: Callable) -> Timer:
 	add_child(t)
 	return t
 func _stop_all_timers() -> void:
-	for t: Timer in [_preview_debounce_timer, _search_debounce_timer, _ai_flush_timer]:
+	var timers: Array[Timer] = [
+		_preview_debounce_timer, _search_debounce_timer,
+		_ai_flush_timer, _autocomplete_debounce_timer
+	]
+	for t: Timer in timers:
 		if t != null:
 			t.stop()
 
@@ -396,6 +406,7 @@ func _apply_shortcut_tooltips() -> void:
 ## Loads `project_id` from [DataStore] and rebuilds scope options, navigator, and editor state.
 func _reload_project(project_id: String, reset_scope: bool) -> void:
 	_stop_all_timers()
+	_autocomplete_delta_dirty = false
 	_ai_pending_tokens = ""
 	_ai_editor_initialized = false
 	if project_id.is_empty():
@@ -732,6 +743,7 @@ func _apply_line_format(stage: int) -> void:
 	_last_cycled_line = line_idx
 	_last_cycled_stage = stage
 	_mark_dirty(3)
+	_schedule_autocomplete_delta_refresh()
 
 
 ## Inserts an inline Fountain `[[Note]]` marker at the current caret position.
@@ -1075,8 +1087,30 @@ func _configure_script_edit() -> void:
 	FountainSmartFormatCls.configure_code_edit(_script_edit, FountainHighlighterCls.new())
 	_autocomplete = FountainAutocompleteCls.new()
 func _refresh_autocomplete_index() -> void:
+	if _autocomplete_debounce_timer != null:
+		_autocomplete_debounce_timer.stop()
+	_autocomplete_delta_dirty = false
 	if _autocomplete != null:
-		_autocomplete.call(&"rebuild_index", _project, _script_edit.text)
+		var active_key: String = (
+			_get_beat_key(_current_beat) if not _current_beat.is_empty() else ""
+		)
+		_autocomplete.call(&"rebuild_base_index", _project, active_key, _script_edit.text)
+func _schedule_autocomplete_delta_refresh() -> void:
+	_autocomplete_delta_dirty = true
+	if _autocomplete_debounce_timer != null:
+		_autocomplete_debounce_timer.start()
+	else:
+		_flush_autocomplete_delta()
+func _on_autocomplete_debounce_timeout() -> void:
+	_flush_autocomplete_delta()
+func _flush_autocomplete_delta() -> void:
+	if _autocomplete_debounce_timer != null:
+		_autocomplete_debounce_timer.stop()
+	if not _autocomplete_delta_dirty:
+		return
+	_autocomplete_delta_dirty = false
+	if _autocomplete != null:
+		_autocomplete.call(&"update_active_beat_delta", _script_edit.text)
 func _on_script_text_changed() -> void:
 	if _loading_ui or _auto_editing:
 		return
@@ -1086,7 +1120,7 @@ func _on_script_text_changed() -> void:
 		_auto_editing = false
 	_mark_dirty(3)
 	if not _ai_draft_active:
-		_refresh_autocomplete_index()
+		_schedule_autocomplete_delta_refresh()
 		_request_script_completion(false)
 func _request_script_completion(forced: bool) -> void:
 	if _loading_ui or _ai_draft_active or _current_beat.is_empty():
@@ -1112,7 +1146,7 @@ func _on_script_gui_input(event: InputEvent) -> void:
 		_flush_all_dirty()
 		_script_edit.accept_event()
 	elif key_ev.ctrl_pressed and key_ev.keycode == KEY_SPACE:
-		_refresh_autocomplete_index()
+		_flush_autocomplete_delta()
 		_request_script_completion(true)
 		_script_edit.accept_event()
 	elif not _script_edit.get_code_completion_options().is_empty():

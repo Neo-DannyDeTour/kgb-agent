@@ -46,25 +46,76 @@ var _times: Array[String] = []
 ## Indexed uppercase transitions (standard + custom script transitions).
 var _transitions: Array[String] = []
 
+## Cached project-wide base symbol sets (Game Bible + non-active beat scripts).
+var _base_char_set: Dictionary = {}
+var _base_loc_set: Dictionary = {}
+var _base_time_set: Dictionary = {}
+var _base_trans_set: Dictionary = {}
+
+## Active-beat delta symbol sets refreshed independently from the project base.
+var _delta_char_set: Dictionary = {}
+var _delta_loc_set: Dictionary = {}
+var _delta_time_set: Dictionary = {}
+var _delta_trans_set: Dictionary = {}
+
+## Lightweight invocation counters for regression tests and benchmarks.
+var _bible_index_calls: int = 0
+var _beat_scripts_index_calls: int = 0
+var _delta_index_calls: int = 0
+
 
 ## Rebuilds completion indices from `project` (`bible` + `script.beat_scripts`) and `extra_text`.
 func rebuild_index(project: Dictionary, extra_text: String = "") -> void:
-	var char_set: Dictionary = {}
-	var loc_set: Dictionary = {}
-	var time_set: Dictionary = {}
-	var trans_set: Dictionary = {}
+	rebuild_base_index(project, "", extra_text)
+
+
+## Rebuilds cached base sets (excluding `active_beat_key`) and seeds delta from `active_text`.
+func rebuild_base_index(
+	project: Dictionary, active_beat_key: String = "", active_text: String = ""
+) -> void:
+	_base_char_set.clear()
+	_base_loc_set.clear()
+	_base_time_set.clear()
+	_base_trans_set.clear()
 	for t: String in STANDARD_TIMES:
-		time_set[t] = true
+		_base_time_set[t] = true
 	for tr: String in STANDARD_TRANSITIONS:
-		trans_set[tr] = true
-	_index_bible(project, char_set)
-	_index_beat_scripts(project, char_set, loc_set, time_set, trans_set)
-	if not extra_text.strip_edges().is_empty():
-		_index_fountain_text(extra_text, char_set, loc_set, time_set, trans_set)
-	_characters = _sorted_keys(char_set)
-	_locations = _sorted_keys(loc_set)
-	_times = _sorted_keys(time_set)
-	_transitions = _sorted_keys(trans_set)
+		_base_trans_set[tr] = true
+	_index_bible(project, _base_char_set)
+	_index_beat_scripts(
+		project, _base_char_set, _base_loc_set, _base_time_set, _base_trans_set, active_beat_key
+	)
+	_delta_char_set.clear()
+	_delta_loc_set.clear()
+	_delta_time_set.clear()
+	_delta_trans_set.clear()
+	if not active_text.strip_edges().is_empty():
+		_index_fountain_text(
+			active_text, _delta_char_set, _delta_loc_set, _delta_time_set, _delta_trans_set
+		)
+	_rebuild_merged_lists()
+
+
+## Refreshes only the active-beat delta layer without rescanning the Game Bible or other beats.
+func update_active_beat_delta(active_text: String) -> void:
+	_delta_index_calls += 1
+	_delta_char_set.clear()
+	_delta_loc_set.clear()
+	_delta_time_set.clear()
+	_delta_trans_set.clear()
+	if not active_text.strip_edges().is_empty():
+		_index_fountain_text(
+			active_text, _delta_char_set, _delta_loc_set, _delta_time_set, _delta_trans_set
+		)
+	_rebuild_merged_lists()
+
+
+## Merges cached base sets with active-beat delta sets into sorted completion arrays.
+func _rebuild_merged_lists() -> void:
+	_characters = _merge_sorted_keys(_base_char_set, _delta_char_set)
+	_locations = _merge_sorted_keys(_base_loc_set, _delta_loc_set)
+	_times = _merge_sorted_keys(_base_time_set, _delta_time_set)
+	_transitions = _merge_sorted_keys(_base_trans_set, _delta_trans_set)
 
 
 ## Returns indexed character names (uppercase, sorted).
@@ -82,14 +133,21 @@ func get_times() -> Array[String]:
 	return _times.duplicate()
 
 
-## Populates native `CodeEdit` completion options for the current caret context.
+## Returns indexed transitions (uppercase, sorted).
+func get_transitions() -> Array[String]:
+	return _transitions.duplicate()
+
+
+## Populates native `CodeEdit` completion options using only the current non-blank block lines.
 func populate_code_edit(edit: CodeEdit, forced: bool = false) -> int:
-	if edit == null:
+	if edit == null or edit.get_line_count() <= 0:
 		return 0
-	var lines: PackedStringArray = edit.text.replace("\r\n", "\n").split("\n")
-	var line_idx: int = clampi(edit.get_caret_line(), 0, maxi(0, lines.size() - 1))
+	var caret_line: int = clampi(edit.get_caret_line(), 0, edit.get_line_count() - 1)
 	var col: int = edit.get_caret_column()
-	var suggestions: Array[Dictionary] = get_suggestions(lines, line_idx, col, forced)
+	var local_lines: PackedStringArray = _extract_local_block(edit, caret_line)
+	var suggestions: Array[Dictionary] = get_suggestions(
+		local_lines, local_lines.size() - 1, col, forced
+	)
 	if suggestions.is_empty():
 		edit.cancel_code_completion()
 		return 0
@@ -104,6 +162,26 @@ func populate_code_edit(edit: CodeEdit, forced: bool = false) -> int:
 		edit.add_code_completion_option(kind, display_txt, insert_txt, tint)
 	edit.update_code_completion_options(forced)
 	return suggestions.size()
+
+
+## Extracts only the caret line and preceding non-blank block lines from `edit` via `get_line()`.
+func _extract_local_block(edit: CodeEdit, caret_line: int) -> PackedStringArray:
+	var caret_text: String = edit.get_line(caret_line)
+	if caret_line <= 0:
+		return PackedStringArray([caret_text])
+	var prev_text: String = edit.get_line(caret_line - 1)
+	if prev_text.strip_edges().is_empty():
+		return PackedStringArray([caret_text])
+	var rev_lines: Array[String] = [caret_text, prev_text]
+	var idx: int = caret_line - 1
+	while idx > 0:
+		var candidate: String = edit.get_line(idx - 1)
+		if candidate.strip_edges().is_empty():
+			break
+		rev_lines.append(candidate)
+		idx -= 1
+	rev_lines.reverse()
+	return PackedStringArray(rev_lines)
 
 
 ## Maps an integer kind constant to a typed `CodeEdit.CodeCompletionKind` without unsafe casts.
@@ -300,6 +378,7 @@ func _scene_body_start_col(before_caret: String) -> int:
 
 ## Extracts character names from `_project["bible"]["protagonist"]` and `["characters"]`.
 func _index_bible(project: Dictionary, char_set: Dictionary) -> void:
+	_bible_index_calls += 1
 	var bible_var: Variant = project.get("bible")
 	if not (bible_var is Dictionary):
 		return
@@ -342,8 +421,10 @@ func _index_beat_scripts(
 	char_set: Dictionary,
 	loc_set: Dictionary,
 	time_set: Dictionary,
-	trans_set: Dictionary
+	trans_set: Dictionary,
+	exclude_beat_key: String = ""
 ) -> void:
+	_beat_scripts_index_calls += 1
 	var scr_var: Variant = project.get("script")
 	if not (scr_var is Dictionary):
 		return
@@ -352,7 +433,11 @@ func _index_beat_scripts(
 	if not (bs_var is Dictionary):
 		return
 	var beat_scripts: Dictionary = bs_var
-	for val: Variant in beat_scripts.values():
+	for key_var: Variant in beat_scripts.keys():
+		var beat_key: String = str(key_var)
+		if not exclude_beat_key.is_empty() and beat_key == exclude_beat_key:
+			continue
+		var val: Variant = beat_scripts[key_var]
 		var text: String = ""
 		if val is Dictionary:
 			var d: Dictionary = val
@@ -430,6 +515,16 @@ func _line_context(lines: PackedStringArray, line_idx: int) -> Dictionary:
 		if ScreenplayModelCls.is_seq_or_heading_or_transition(lines[k].strip_edges()):
 			in_dlg = false
 	return {"prev_blank": false, "in_dialogue": in_dlg}
+
+
+## Returns sorted string keys from the union of `base_set` and `delta_set`.
+func _merge_sorted_keys(base_set: Dictionary, delta_set: Dictionary) -> Array[String]:
+	if delta_set.is_empty():
+		return _sorted_keys(base_set)
+	var merged: Dictionary = base_set.duplicate()
+	for k: Variant in delta_set.keys():
+		merged[k] = true
+	return _sorted_keys(merged)
 
 
 ## Returns sorted string keys from a dictionary set.
