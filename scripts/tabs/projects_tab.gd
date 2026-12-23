@@ -157,10 +157,17 @@ func _ready() -> void:
 		spin.value_changed.connect(_on_custom_dim_changed)
 	_create_open_btn.pressed.connect(_on_create_open_pressed)
 	_import_btn.pressed.connect(_on_import_project_pressed)
-	_import_dialog.file_selected.connect(_on_import_file_selected)
+	_import_file_dialog.filters = PackedStringArray([
+		"*.kgb.zip, *.zip, *.json, *.fdx, *.fountain, *.md ; All Supported Projects & Scripts",
+		"*.fdx ; Final Draft (.fdx)",
+		"*.fountain ; Fountain Screenplay (.fountain)",
+		"*.md ; Markdown Outline (.md)",
+		"*.json ; Project JSON (.json)",
+		"*.kgb.zip, *.zip ; KGB Bundle (.kgb.zip)"
+	])
+	_import_file_dialog.file_selected.connect(_on_import_file_selected)
 	_import_preview_dialog.confirmed.connect(_on_import_confirmed)
 	_search_edit.text_changed.connect(_on_search_changed)
-	_import_btn.pressed.connect(_on_import_project_pressed)
 	_delete_dialog.confirmed.connect(_on_delete_confirmed)
 	TextEditFocusHelperCls.install_tab_traversal(_premise_edit)
 
@@ -213,11 +220,9 @@ func _verify_invariants() -> void:
 	assert(_import_btn != null)
 	assert(_projects_list != null)
 	assert(_delete_dialog != null)
-	assert(_import_btn != null)
 	assert(_import_dialog != null)
+	assert(_import_file_dialog != null)
 	assert(_export_dialog != null)
-
-	assert(_import_dialog != null)
 	assert(_import_preview_dialog != null)
 	assert(_import_preview_text != null)
 
@@ -249,6 +254,9 @@ func _apply_localization() -> void:
 	_empty_hint.text = Loc.t("no_projects_hint")
 	_delete_dialog.title = Loc.t("delete_btn")
 	_import_dialog.title = Loc.t("import_project_title")
+	_import_file_dialog.title = Loc.t("import_dialog_title")
+	_import_preview_dialog.title = Loc.t("import_preview_title")
+	_import_preview_dialog.ok_button_text = Loc.t("import_confirm_btn")
 	_export_dialog.title = Loc.t("export_project_json_title")
 
 
@@ -285,10 +293,6 @@ func _update_advanced_toggle_text() -> void:
 	_advanced_toggle_btn.text = Loc.t(
 		"advanced_matrix_expanded" if _dims_grid.visible else "advanced_matrix_collapsed"
 	)
-
-	_import_dialog.title = Loc.t("import_dialog_title")
-	_import_preview_dialog.title = Loc.t("import_preview_title")
-	_import_preview_dialog.ok_button_text = Loc.t("import_confirm_btn")
 
 
 ## Rebuilds the Recent Projects card list filtered by the search query.
@@ -533,21 +537,58 @@ func _on_duplicate_project_pressed(proj_id: String) -> void:
 	_refresh_projects_list()
 
 
-## Opens the OS-native dialog to import a portable project `.json` file.
+## Opens the OS-native multi-format dialog to import `.kgb.zip`, `.json`, `.fdx`, `.fountain`, `.md`.
 func _on_import_project_pressed() -> void:
-	_prepare_dialog_dir(_import_dialog)
-	_import_dialog.popup_centered()
+	_prepare_dialog_dir(_import_file_dialog)
+	_import_file_dialog.popup_centered()
 
 
-## Imports the chosen project JSON file and updates status feedback.
+## Inspects the chosen project/script file and opens the chapter/beat preview confirmation dialog.
 func _on_import_file_selected(path: String) -> void:
-	var imported: Dictionary = DataStore.import_project_json(path)
-	if imported.is_empty():
-		_status_label.text = Loc.t("status_import_project_err")
+	var clean_path: String = path.strip_edges()
+	if clean_path.is_empty():
 		return
-	var title: String = str(imported.get("title", ""))
-	_status_label.text = _format_status("status_imported_project", title)
-	_refresh_projects_list()
+	var preview: Dictionary = _inspect_import_source(clean_path)
+	if not bool(preview.get("ok", false)):
+		var err_msg: String = str(preview.get("error", "Invalid file"))
+		var err_fmt: String = Loc.t("status_import_failed")
+		_status_label.text = (
+			err_fmt % err_msg if err_fmt.contains("%s") else "Import failed: %s" % err_msg
+		)
+		return
+	_pending_import_path = clean_path
+	_import_preview_text.text = _format_import_preview(preview)
+	FocusLifecycleCls.open_modal(
+		_import_preview_dialog, _import_preview_dialog.get_ok_button(), _import_btn
+	)
+
+
+## Inspects any supported import source without mutating disk state.
+func _inspect_import_source(file_path: String) -> Dictionary:
+	var lower: String = file_path.to_lower()
+	if lower.ends_with(".kgb.zip") or lower.ends_with(".zip"):
+		return ProjectBundleCls.inspect_bundle(file_path)
+	if lower.ends_with(".json"):
+		return ProjectBundleCls.inspect_json_project(file_path)
+	return ScriptImporterCls.parse_file(file_path)
+
+
+## Formats a human-readable chapter and beat summary for `_import_preview_text`.
+func _format_import_preview(preview: Dictionary) -> String:
+	var title: String = str(preview.get("title", "Imported Project"))
+	var fmt: String = str(preview.get("format", "")).to_upper()
+	var ch_count: int = int(preview.get("chapters_count", 0))
+	var b_count: int = int(preview.get("beats_count", 0))
+	var m_count: int = int(preview.get("media_count", 0))
+	var summary_fmt: String = Loc.t("import_preview_summary_fmt")
+	var header: String = summary_fmt % [title, fmt, ch_count, b_count, m_count]
+	var lines: Array[String] = [header]
+	var summaries_var: Variant = preview.get("chapter_summaries")
+	if summaries_var is Array and not (summaries_var as Array).is_empty():
+		lines.append("")
+		for item: Variant in summaries_var as Array:
+			lines.append("• %s" % str(item))
+	return "\n".join(lines)
 
 
 ## Prompts an OS-native save dialog to export a project as portable JSON.

@@ -282,12 +282,7 @@ size = Vector2i(380, 120)
 title = "Import Project JSON"
 
 [node name="ImportFileDialog" type="FileDialog" parent="."]
-title = "Import Project (.kgb.zip, .fountain, .md)"
-initial_position = 2
-size = Vector2i(720, 480)
-file_mode = 0
-access = 2
-use_native_dialog = true
+title = "Import Project (.kgb.zip, .json, .fdx, .fountain, .md)"
 initial_position = 2
 size = Vector2i(720, 480)
 ok_button_text = "Import"

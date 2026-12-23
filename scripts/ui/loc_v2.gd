@@ -1038,8 +1038,38 @@ const STRINGS_V2: Dictionary = {
 		"ru": "Экспортированы данные движка: %s"
 	},
 	"import_dialog_title": {
-		"en": "Import Project (.kgb.zip, .fountain, .md)",
-		"ru": "Импорт проекта (.kgb.zip, .fountain, .md)"
+		"en": "Import Project (.kgb.zip, .json, .fdx, .fountain, .md)",
+		"ru": "Импорт проекта (.kgb.zip, .json, .fdx, .fountain, .md)"
+	},
+	"script_export_fdx": {"en": "Export .fdx", "ru": "Экспорт .fdx"},
+	"script_import_btn": {"en": "Import Script", "ru": "Импорт сценария"},
+	"script_import_dialog_title": {
+		"en": "Import Script (.fdx, .fountain, .md)",
+		"ru": "Импорт сценария (.fdx, .fountain, .md)"
+	},
+	"script_import_preview_title": {
+		"en": "Import Script Preview",
+		"ru": "Предпросмотр импорта сценария"
+	},
+	"script_import_merge_btn": {
+		"en": "Merge into Current Project",
+		"ru": "Слить в текущий проект"
+	},
+	"script_import_new_btn": {
+		"en": "Import as New Project",
+		"ru": "Импортировать как новый проект"
+	},
+	"script_import_merge_summary_fmt": {
+		"en": "Matched beats: %d / %d (changes: %d)",
+		"ru": "Совпало битов: %d / %d (изменений: %d)"
+	},
+	"script_import_merged_status_fmt": {
+		"en": "Merged %d updated beat(s) from %s",
+		"ru": "Обновлено битов: %d из %s"
+	},
+	"script_import_no_matches_status": {
+		"en": "No matching beats found to merge; try Import as New Project.",
+		"ru": "Совпадающих битов не найдено; используйте импорт как новый проект."
 	},
 	"import_preview_title": {"en": "Import Preview", "ru": "Предпросмотр импорта"},
 	"import_confirm_btn": {"en": "Import & Open", "ru": "Импортировать и открыть"},

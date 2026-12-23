@@ -467,7 +467,7 @@ static func parse_fountain_to_bbcode(fountain_text: String) -> String:
 	return "\n".join(out)
 
 
-## Exports a project's screenplay as Fountain plain text (optionally filtered to one chapter).
+## Exports a project's screenplay as Fountain 1.1 text with non-printing `[[kgb:...]]` metadata.
 static func export_project_fountain(
 	project: Dictionary,
 	chapter_filter_id: String = "",
@@ -477,6 +477,7 @@ static func export_project_fountain(
 	var lines: Array[String] = _build_fountain_title_page(project)
 	var beat_scripts: Dictionary = _get_beat_scripts(project)
 	var beats: Array[Dictionary] = collect_project_beats(project, chapter_filter_id)
+	var ch_lookup: Dictionary = _build_chapter_map(project)
 	var ov_key: String = str(beat_override.get("key", ""))
 	var last_ch_id: String = ""
 	for beat: Dictionary in beats:
@@ -484,6 +485,9 @@ static func export_project_fountain(
 		if ch_id != last_ch_id:
 			lines.append("")
 			lines.append("# %s" % str(beat.get("chapter_title", "Chapter")))
+			lines.append(_format_kgb_note("chapter", _build_fountain_chapter_meta(
+				ch_lookup, ch_id, beat
+			)))
 			lines.append("")
 			last_ch_id = ch_id
 
@@ -501,17 +505,23 @@ static func export_project_fountain(
 		)
 		var bids: Array[int] = _to_int_array(beat.get("beat_ids"))
 		var heading: String = format_beat_heading(seq_code, custom_title, bids, lang)
-		lines.append(heading)
-		var tag_line: String = str(beat.get("entity_tag_line", "")).strip_edges()
-		if not tag_line.is_empty():
-			lines.append(tag_line)
+		lines.append("## %s" % heading)
+		var notes_orig: String = str(beat.get("notes", "")).strip_edges()
 		var unified_body: String = ""
 		if use_ov and beat_override.has("body"):
 			unified_body = str(beat_override.get("body", "")).strip_edges()
 		else:
 			var script_body: String = _get_beat_script_text(beat_scripts, skey)
-			var notes: String = str(beat.get("notes", "")).strip_edges()
-			unified_body = script_body if not script_body.is_empty() else notes
+			unified_body = script_body if not script_body.is_empty() else notes_orig
+		var synopsis: String = str(beat.get("synopsis", "")).strip_edges()
+		if use_ov and beat_override.has("body") and synopsis == notes_orig:
+			synopsis = unified_body
+		if not synopsis.is_empty() and synopsis != unified_body:
+			var syn_single: String = synopsis.replace("\r\n", "\n").replace("\n", " ").strip_edges()
+			lines.append("= %s" % syn_single)
+		lines.append(_format_kgb_note("beat", _build_fountain_beat_meta(
+			beat, seq_code, custom_title, bids, synopsis
+		)))
 		if not unified_body.is_empty():
 			lines.append("")
 			lines.append(unified_body)
@@ -1085,7 +1095,7 @@ static func _style_fountain_line(
 ) -> String:
 	var safe_trim: String = _escape_and_style_inline(trimmed)
 	var out: String = _escape_and_style_inline(raw_line)
-	if trimmed.to_upper().begins_with("SEQ."):
+	if trimmed.to_upper().begins_with("SEQ.") or trimmed.to_upper().begins_with("## SEQ."):
 		out = "[b][color=#F59E0B]%s[/color][/b]" % safe_trim
 	elif trimmed.begins_with("# ") and trimmed.contains(":"):
 		out = "[color=#38BDF8]%s[/color]" % safe_trim
@@ -1109,23 +1119,95 @@ static func _style_fountain_line(
 	return out
 
 
-## Builds Fountain title-page header lines from project metadata.
+## Builds Fountain 1.1 title-page header lines from project metadata.
 static func _build_fountain_title_page(project: Dictionary) -> Array[String]:
 	var tp: Dictionary = _get_title_page(project)
 	var lines: Array[String] = []
 	var title: String = str(tp.get("title", project.get("title", "Untitled"))).strip_edges()
 	lines.append("Title: %s" % title)
-	var credit: String = str(tp.get("credit", "Written by")).strip_edges()
-	if not credit.is_empty():
-		lines.append("Credit: %s" % credit)
-	var author: String = str(tp.get("author", "")).strip_edges()
-	if not author.is_empty():
-		lines.append("Author: %s" % author)
-	var draft_date: String = str(tp.get("draft_date", "")).strip_edges()
-	if not draft_date.is_empty():
-		lines.append("Draft date: %s" % draft_date)
+	for pair: Array in [
+		["credit", "Credit", "Written by"],
+		["author", "Author", ""],
+		["source", "Source", ""],
+		["draft_date", "Draft date", ""],
+		["contact", "Contact", ""],
+		["notes", "Notes", ""],
+		["copyright", "Copyright", ""]
+	]:
+		var key: String = str(pair[0])
+		var label: String = str(pair[1])
+		var def_val: String = str(pair[2])
+		var val: String = str(tp.get(key, def_val)).strip_edges()
+		if not val.is_empty():
+			lines.append("%s: %s" % [label, val])
 	lines.append("")
 	return lines
+
+
+## Formats a non-printing Fountain 1.1 `[[kgb:<kind> <json>]]` note safely escaping `]]`.
+static func _format_kgb_note(kind: String, payload: Dictionary) -> String:
+	var encoded: String = JSON.stringify(payload).replace("]]", "\\u005d\\u005d")
+	return "[[kgb:%s %s]]" % [kind, encoded]
+
+
+## Builds a chapter ID -> chapter dictionary map for export metadata lookups.
+static func _build_chapter_map(project: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	var chs_var: Variant = project.get("chapters")
+	if chs_var is Array:
+		for ch_var: Variant in chs_var as Array:
+			if ch_var is Dictionary:
+				var ch: Dictionary = ch_var
+				out[str(ch.get("id", ""))] = ch
+	return out
+
+
+## Builds chapter metadata dictionary encoded into `[[kgb:chapter ...]]`.
+static func _build_fountain_chapter_meta(
+	ch_lookup: Dictionary,
+	ch_id: String,
+	beat: Dictionary
+) -> Dictionary:
+	var ch_var: Variant = ch_lookup.get(ch_id)
+	var ch: Dictionary = ch_var if ch_var is Dictionary else {}
+	var mat_var: Variant = ch.get("matrix")
+	var mat: Dictionary = mat_var if mat_var is Dictionary else {}
+	return {
+		"id": ch_id,
+		"chapter_num": maxi(1, int(ch.get("chapter_num", beat.get("chapter_num", 1)))),
+		"act_count": clampi(int(mat.get("act_count", 3)), 1, 5),
+		"cols_per_act": clampi(int(mat.get("cols_per_act", 3)), 1, 6),
+		"rows": maxi(4, int(mat.get("rows", 4)))
+	}
+
+
+## Builds beat metadata dictionary encoded into `[[kgb:beat ...]]`.
+static func _build_fountain_beat_meta(
+	beat: Dictionary,
+	seq_code: String,
+	custom_title: String,
+	beat_ids: Array[int],
+	synopsis: String
+) -> Dictionary:
+	var meta: Dictionary = {
+		"beat_uid": str(beat.get("beat_uid", "")),
+		"seq_code": seq_code,
+		"custom_title": custom_title,
+		"act": int(beat.get("act", 0)),
+		"row": int(beat.get("row", 0)),
+		"col": int(beat.get("col", 0)),
+		"beat_ids": beat_ids,
+		"locked": bool(beat.get("locked", false)),
+		"synopsis": synopsis,
+		"entity_tags": beat.get("entity_tags", EntityRegistryCls.make_empty_entity_tags()),
+		"tags": beat.get("tags", []),
+		"links": beat.get("links", []),
+		"color_tag": str(beat.get("color_tag", ""))
+	}
+	var tag_line: String = str(beat.get("entity_tag_line", "")).strip_edges()
+	if not tag_line.is_empty():
+		meta["entity_tag_line"] = tag_line
+	return meta
 
 
 ## Builds HTML title-page block for printable screenplay export.
@@ -1154,7 +1236,7 @@ static func _fountain_to_html_blocks(fountain_text: String) -> String:
 			prev_blank = true
 			continue
 		var cls: String = "action"
-		if trimmed.to_upper().begins_with("SEQ."):
+		if trimmed.to_upper().begins_with("SEQ.") or trimmed.to_upper().begins_with("## SEQ."):
 			cls = "seq-heading"
 			in_dialogue = false
 		elif _is_scene_heading(trimmed):

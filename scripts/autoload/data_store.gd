@@ -691,7 +691,7 @@ func export_project_bundle(project_id: String) -> Dictionary:
 	return ProjectBundleCls.export_project_to_dir(
 		proj, Tools.get_default_md_export_dir() if dir_s.is_empty() else dir_s
 	)
-## Imports a `.kgb.zip`, `.fountain`, or `.md` file as a new project with a collision-safe ID.
+## Imports a `.kgb.zip`, `.json`, `.fdx`, `.fountain`, or `.md` file as a new project.
 func import_project_file(file_path: String) -> Dictionary:
 	var res: Dictionary = ProjectBundleCls.import_project_source(
 		file_path, PROJECT_MEDIA_DIR, Callable(self, &"_make_unique_project_id"), ScriptImporterCls

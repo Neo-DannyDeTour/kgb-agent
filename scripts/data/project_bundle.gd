@@ -343,7 +343,7 @@ static func _build_chapter_summaries(project: Dictionary) -> Array[String]:
 	return out
 
 
-## Dispatches `.kgb.zip`, `.fountain`, or `.md` import using `make_id_fn` for collision-safe IDs.
+## Dispatches `.kgb.zip`, `.json`, `.fdx`, `.fountain`, or `.md` import with collision-safe IDs.
 static func import_project_source(
 	file_path: String,
 	media_root: String,
@@ -360,6 +360,8 @@ static func import_project_source(
 		if bool(imp.get("ok", false)):
 			imp["project_id"] = new_id
 		return imp
+	if lower.ends_with(".json"):
+		return _import_json_project(file_path, make_id_fn)
 	var parsed: Dictionary = script_importer_cls.call(&"parse_file", file_path)
 	if not bool(parsed.get("ok", false)):
 		return parsed
@@ -367,6 +369,44 @@ static func import_project_source(
 	var new_id2: String = str(make_id_fn.call(str(proj.get("title", "Imported Project"))))
 	proj["id"] = new_id2
 	return {"ok": true, "error": "", "project_id": new_id2, "project": proj, "media_count": 0}
+
+
+## Inspects a portable `.json` project file for preview dialogs without mutating disk state.
+static func inspect_json_project(file_path: String) -> Dictionary:
+	var abs_path: String = ProjectSettings.globalize_path(file_path.strip_edges())
+	if abs_path.is_empty() or not FileAccess.file_exists(abs_path):
+		return {"ok": false, "error": "File not found"}
+	var parsed_var: Variant = JSON.parse_string(FileAccess.get_file_as_string(abs_path))
+	if not (parsed_var is Dictionary):
+		return {"ok": false, "error": "Invalid JSON file"}
+	var raw: Dictionary = parsed_var
+	if not ProjectSchemaCls.is_valid_project_dict(raw):
+		return {"ok": false, "error": "Not a valid KGB Agent project JSON"}
+	var fallback: String = abs_path.get_file().get_basename().strip_edges()
+	var norm: Dictionary = ProjectSchemaCls.prepare_imported_project(raw, "", fallback)
+	var summaries: Array[String] = _build_chapter_summaries(norm)
+	return {
+		"ok": true,
+		"error": "",
+		"format": "json",
+		"title": str(norm.get("title", fallback)),
+		"chapters_count": summaries.size(),
+		"beats_count": ProjectSchemaCls.count_total_beats(norm),
+		"media_count": 0,
+		"chapter_summaries": summaries,
+		"project": norm
+	}
+
+
+## Imports a portable `.json` project file with a fresh collision-safe project ID.
+static func _import_json_project(file_path: String, make_id_fn: Callable) -> Dictionary:
+	var info: Dictionary = inspect_json_project(file_path)
+	if not bool(info.get("ok", false)):
+		return info
+	var proj: Dictionary = info["project"]
+	var new_id: String = str(make_id_fn.call(str(proj.get("title", "Imported Project"))))
+	proj["id"] = new_id
+	return {"ok": true, "error": "", "project_id": new_id, "project": proj, "media_count": 0}
 
 
 ## Writes raw bytes as a single file entry inside an open `ZIPPacker`.

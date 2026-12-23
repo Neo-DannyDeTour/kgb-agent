@@ -17,6 +17,8 @@ const FMT_COUNT: int = 6
 ## Preloaded helpers for chapter lookup, SEQ codes, Fountain BBCode, and diagnostics.
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
+const FdxCodecCls = preload("res://scripts/data/fdx_codec.gd")
+const ScriptImporterCls = preload("res://scripts/data/script_importer.gd")
 const TextEditFocusHelperCls = preload("res://scripts/ui/text_edit_focus_helper.gd")
 const NarrativeExporterCls = preload("res://scripts/data/exporters/narrative_exporter.gd")
 
@@ -100,6 +102,9 @@ var _preview_debounce_timer: Timer = null
 var _search_debounce_timer: Timer = null
 var _ai_flush_timer: Timer = null
 var _renumber_all_btn: Button = null
+var _import_new_proj_btn: Button = null
+var _pending_import_path: String = ""
+var _pending_import_preview: Dictionary = {}
 var _diag_panel: DiagnosticsPanelCls = null
 
 @onready var _scope_lbl: Label = $RootVBox/TopBar/TopRow/ScopeLabel
@@ -108,7 +113,9 @@ var _diag_panel: DiagnosticsPanelCls = null
 @onready var _renumber_btn: Button = $RootVBox/TopBar/TopRow/RenumberBtn
 @onready var _preview_toggle_btn: Button = $RootVBox/TopBar/TopRow/PreviewToggleBtn
 @onready var _history_undo_btn: Button = $RootVBox/TopBar/TopRow/HistoryUndoBtn
+@onready var _import_script_btn: Button = $RootVBox/TopBar/TopRow/ImportScriptBtn
 @onready var _exp_fountain_btn: Button = $RootVBox/TopBar/TopRow/ExportFountainBtn
+@onready var _exp_fdx_btn: Button = $RootVBox/TopBar/TopRow/ExportFdxBtn
 @onready var _exp_md_btn: Button = $RootVBox/TopBar/TopRow/ExportMdBtn
 @onready var _exp_json_btn: Button = $RootVBox/TopBar/TopRow/ExportJsonBtn
 @onready var _exp_csv_btn: Button = $RootVBox/TopBar/TopRow/ExportCsvBtn
@@ -155,6 +162,9 @@ var _diag_panel: DiagnosticsPanelCls = null
 @onready var _tp_date_edit: LineEdit = $TitlePageDialog/TitleForm/TpDateEdit
 @onready var _renumber_dialog: ConfirmationDialog = $RenumberConfirmDialog
 @onready var _export_dialog: FileDialog = $ExportFileDialog
+@onready var _import_script_dialog: FileDialog = $ImportScriptDialog
+@onready var _import_script_preview_dialog: ConfirmationDialog = $ImportScriptPreviewDialog
+@onready var _import_script_preview_text: RichTextLabel = $ImportScriptPreviewDialog/PreviewText
 
 ## Disables frame loops, validates node refs, wires signals, and loads the active project.
 func _ready() -> void:
@@ -256,6 +266,9 @@ func _verify_invariants() -> void:
 	assert(_open_settings_btn != null and _preview_panel != null and _mode_beat_btn != null)
 	assert(_mode_full_btn != null and _preview_rich != null)
 	assert(_tp_dialog != null and _renumber_dialog != null)
+	assert(_exp_fdx_btn != null and _import_script_btn != null)
+	assert(_import_script_dialog != null and _import_script_preview_dialog != null)
+	assert(_import_script_preview_text != null)
 
 ## Connects local UI widget signals to private handlers.
 func _connect_ui_signals() -> void:
@@ -266,7 +279,9 @@ func _connect_ui_signals() -> void:
 	_preview_toggle_btn.toggled.connect(_on_preview_toggled)
 	_history_undo_btn.pressed.connect(func() -> void: DataStore.undo_project())
 	visibility_changed.connect(_on_visibility_changed)
+	_import_script_btn.pressed.connect(_on_import_script_pressed)
 	_exp_fountain_btn.pressed.connect(func() -> void: _export_script("fountain"))
+	_exp_fdx_btn.pressed.connect(func() -> void: _export_script("fdx"))
 	_exp_md_btn.pressed.connect(func() -> void: _export_script("md"))
 	_exp_json_btn.pressed.connect(func() -> void: _export_script("json"))
 	_exp_csv_btn.pressed.connect(func() -> void: _export_script("csv"))
@@ -308,6 +323,18 @@ func _connect_ui_signals() -> void:
 	_renumber_dialog.confirmed.connect(_on_renumber_confirmed)
 	_renumber_all_btn = _renumber_dialog.add_button("", false, "renumber_all")
 	_renumber_dialog.custom_action.connect(_on_renumber_custom_action)
+	_export_dialog.file_selected.connect(_on_export_file_selected)
+	_export_dialog.canceled.connect(_on_export_dialog_canceled)
+	_import_script_dialog.filters = PackedStringArray([
+		"*.fdx, *.fountain, *.md ; Screenplay Files (.fdx, .fountain, .md)",
+		"*.fdx ; Final Draft (.fdx)",
+		"*.fountain ; Fountain Screenplay (.fountain)",
+		"*.md ; Markdown Outline (.md)"
+	])
+	_import_script_dialog.file_selected.connect(_on_import_script_file_selected)
+	_import_script_preview_dialog.confirmed.connect(_on_import_script_merge_confirmed)
+	_import_new_proj_btn = _import_script_preview_dialog.add_button("", false, "import_new_project")
+	_import_script_preview_dialog.custom_action.connect(_on_import_script_custom_action)
 
 ## Connects or disconnects all global [Events] signals symmetrically.
 func _bind_event_signals(do_connect: bool) -> void:
@@ -339,7 +366,9 @@ func _apply_localization() -> void:
 	_preview_toggle_btn.text = Loc.t("script_preview_btn")
 	_history_undo_btn.text = Loc.t("history_undo_action_btn")
 	_history_undo_btn.tooltip_text = Loc.t("history_undo_action_tip")
+	_import_script_btn.text = Loc.t("script_import_btn")
 	_exp_fountain_btn.text = Loc.t("script_export_fountain")
+	_exp_fdx_btn.text = Loc.t("script_export_fdx")
 	_exp_md_btn.text = Loc.t("script_export_md")
 	_exp_json_btn.text = Loc.t("script_export_json")
 	_exp_csv_btn.text = Loc.t("script_export_csv")
@@ -369,6 +398,11 @@ func _apply_localization() -> void:
 	_renumber_dialog.ok_button_text = Loc.t("script_renumber_chapter_btn")
 	if _renumber_all_btn != null:
 		_renumber_all_btn.text = Loc.t("script_renumber_all_btn")
+	_import_script_dialog.title = Loc.t("script_import_dialog_title")
+	_import_script_preview_dialog.title = Loc.t("script_import_preview_title")
+	_import_script_preview_dialog.ok_button_text = Loc.t("script_import_merge_btn")
+	if _import_new_proj_btn != null:
+		_import_new_proj_btn.text = Loc.t("script_import_new_btn")
 	_populate_scope_options()
 	_rebuild_beat_list(false)
 	_refresh_preview()
@@ -761,7 +795,7 @@ func _strip_fountain_markers(line: String) -> String:
 
 ## Exports the current scoped project as screenplay or game-engine narrative format.
 
-## Exports the current scoped project as `.fountain`, `.md`, `.json`, `.csv`, or `.html`.
+## Exports the current scoped project as `.fountain`, `.fdx`, `.md`, `.json`, `.csv`, or `.html`.
 func _export_script(fmt: String) -> void:
 	if _project.is_empty():
 		return
@@ -778,17 +812,20 @@ func _export_script(fmt: String) -> void:
 	var is_eng: bool = NarrativeExporterCls.is_supported_format(fmt)
 	var ext: String = (
 		NarrativeExporterCls.get_format_extension(fmt) if is_eng
-		else (fmt if fmt in ["fountain", "md", "json", "csv"] else "html")
+		else (fmt if fmt in ["fountain", "fdx", "md", "json", "csv"] else "html")
 	)
 	var filter_str: String = (
 		"*.%s ; %s" % [ext, ext.to_upper()] if is_eng
 		else (
 			"*.fountain ; Fountain Screenplay" if ext == "fountain"
 			else (
-			"*.md ; Markdown" if ext == "md"
-			else ("*.json ; JSON" if ext == "json"
-				else ("*.csv ; CSV" if ext == "csv" else "*.html ; Printable HTML"))
-		)
+				"*.fdx ; Final Draft (.fdx)" if ext == "fdx"
+				else (
+					"*.md ; Markdown" if ext == "md"
+					else ("*.json ; JSON" if ext == "json"
+						else ("*.csv ; CSV" if ext == "csv" else "*.html ; Printable HTML"))
+				)
+			)
 		)
 	)
 	_pending_export_ext = ext
@@ -797,17 +834,23 @@ func _export_script(fmt: String) -> void:
 		if is_eng else (
 			ScreenplayModelCls.export_project_fountain(_project, _scope_chapter_id, DataStore.language)
 			if ext == "fountain" else (
-				ScreenplayModelCls.export_project_markdown(_project, _scope_chapter_id, DataStore.language)
-				if ext == "md" else (
-					ScreenplayModelCls.export_project_json(
+				FdxCodecCls.export_project_fdx(_project, _scope_chapter_id, DataStore.language)
+				if ext == "fdx" else (
+					ScreenplayModelCls.export_project_markdown(
 						_project, _scope_chapter_id, DataStore.language
-					) if ext == "json" else (
-						ScreenplayModelCls.export_project_csv(
+					) if ext == "md" else (
+						ScreenplayModelCls.export_project_json(
 							_project, _scope_chapter_id, DataStore.language
-						) if ext == "csv"
-						else ScreenplayModelCls.export_project_printable_html(
-					_project, _scope_chapter_id, DataStore.language
-				)))
+						) if ext == "json" else (
+							ScreenplayModelCls.export_project_csv(
+								_project, _scope_chapter_id, DataStore.language
+							) if ext == "csv"
+							else ScreenplayModelCls.export_project_printable_html(
+								_project, _scope_chapter_id, DataStore.language
+							)
+						)
+					)
+				)
 			)
 		)
 	)
@@ -843,6 +886,119 @@ func _on_export_file_selected(path: String) -> void:
 func _on_export_dialog_canceled() -> void:
 	_pending_export_ext = ""
 	_pending_export_content = ""
+
+
+## Opens the OS-native file picker to import a `.fdx`, `.fountain`, or `.md` script.
+func _on_import_script_pressed() -> void:
+	var export_dir: String = DataStore.md_export_dir.strip_edges()
+	if export_dir.is_empty():
+		export_dir = DataStore.Tools.get_default_md_export_dir()
+	if not export_dir.is_empty() and DirAccess.dir_exists_absolute(export_dir):
+		_import_script_dialog.current_dir = export_dir
+	_import_script_dialog.popup_centered()
+
+
+## Parses the selected script file and displays chapter/beat preview with merge/new-project choices.
+func _on_import_script_file_selected(path: String) -> void:
+	var clean_path: String = path.strip_edges()
+	if clean_path.is_empty():
+		return
+	var parsed: Dictionary = ScriptImporterCls.parse_file(clean_path)
+	if not bool(parsed.get("ok", false)):
+		var err_msg: String = str(parsed.get("error", "Invalid script"))
+		_set_status(Loc.t("status_import_failed") % err_msg, true)
+		return
+	_pending_import_path = clean_path
+	_pending_import_preview = parsed
+	var title: String = str(parsed.get("title", "Imported Script"))
+	var fmt: String = str(parsed.get("format", "")).to_upper()
+	var ch_count: int = int(parsed.get("chapters_count", 0))
+	var b_count: int = int(parsed.get("beats_count", 0))
+	var lines: Array[String] = [
+		Loc.t("import_preview_summary_fmt") % [title, fmt, ch_count, b_count, 0]
+	]
+	if not _project.is_empty() and parsed.get("project") is Dictionary:
+		var dry_copy: Dictionary = _project.duplicate(true)
+		var dry_res: Dictionary = ScriptImporterCls.merge_imported_into_project(
+			dry_copy, parsed["project"]
+		)
+		lines.append(Loc.t("script_import_merge_summary_fmt") % [
+			int(dry_res.get("matched_count", 0)),
+			int(dry_res.get("total_imported", 0)),
+			int(dry_res.get("updated_count", 0))
+		])
+	var summaries_var: Variant = parsed.get("chapter_summaries")
+	if summaries_var is Array and not (summaries_var as Array).is_empty():
+		lines.append("")
+		for item: Variant in summaries_var as Array:
+			lines.append("• %s" % str(item))
+	_import_script_preview_text.text = "\n".join(lines)
+	_import_script_preview_dialog.get_ok_button().disabled = _project.is_empty()
+	FocusLifecycleCls.open_modal(
+		_import_script_preview_dialog,
+		_import_script_preview_dialog.get_ok_button(),
+		_import_script_btn
+	)
+
+
+## Merges revised text from the pending imported script into the active project with undo support.
+func _on_import_script_merge_confirmed() -> void:
+	var path: String = _pending_import_path
+	var preview: Dictionary = _pending_import_preview
+	_pending_import_path = ""
+	_pending_import_preview = {}
+	if path.is_empty() or _project.is_empty():
+		return
+	var parsed_proj_var: Variant = preview.get("project")
+	if not (parsed_proj_var is Dictionary):
+		return
+	merge_imported_project_into_active(parsed_proj_var, path.get_file())
+
+
+## Merges `imported_project` beats into `_project` by `beat_uid` or `seq_code` with an undo snapshot.
+func merge_imported_project_into_active(
+	imported_project: Dictionary,
+	source_label: String = "script"
+) -> Dictionary:
+	var pid: String = DataStore.active_project_id
+	if pid.is_empty() or _project.is_empty() or imported_project.is_empty():
+		return {"ok": false, "matched_count": 0, "updated_count": 0}
+	_flush_all_dirty()
+	var res: Dictionary = ScriptImporterCls.merge_imported_into_project(_project, imported_project)
+	var matched: int = int(res.get("matched_count", 0))
+	var updated: int = int(res.get("updated_count", 0))
+	if matched == 0:
+		_set_status(Loc.t("script_import_no_matches_status"), true)
+		return res
+	var hist_label: String = "Import script merge (%s)" % source_label
+	DataStore.save_project(pid, _project, hist_label, SOURCE_TAB)
+	_reload_project(pid, false)
+	_set_status(Loc.t("script_import_merged_status_fmt") % [updated, source_label], false)
+	return res
+
+
+## Imports the pending script file as a brand-new project and activates it.
+func _on_import_script_custom_action(action: StringName) -> void:
+	if action != &"import_new_project":
+		return
+	_import_script_preview_dialog.hide()
+	var path: String = _pending_import_path
+	_pending_import_path = ""
+	_pending_import_preview = {}
+	if path.is_empty():
+		return
+	var res: Dictionary = DataStore.import_project_file(path)
+	if not bool(res.get("ok", false)):
+		_set_status(Loc.t("status_import_failed") % str(res.get("error", "")), true)
+		return
+	var new_id: String = str(res.get("project_id", ""))
+	var proj_var: Variant = res.get("project")
+	var proj_title: String = (
+		str((proj_var as Dictionary).get("title", new_id)) if proj_var is Dictionary else new_id
+	)
+	if not new_id.is_empty():
+		DataStore.set_active_project(new_id)
+	_set_status(Loc.t("status_import_ok") % proj_title, false)
 
 ## Steps selection backward or forward in the filtered navigator list.
 func _step_beat(delta: int) -> void:
