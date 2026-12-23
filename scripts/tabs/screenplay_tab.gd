@@ -1236,7 +1236,7 @@ func _on_ai_draft_pressed() -> void:
 			craft_lens_id = str(ch_d.get("craft_lens_id", "none"))
 			include_examples = bool(ch_d.get("include_beat_examples", false))
 	var ch_ctx: Dictionary = ScreenplayModelCls.build_chapter_draft_context(
-		_project, _current_beat, _ai_draft_mode
+		_project, _current_beat, _ai_draft_mode, DataStore.language
 	)
 	AIBackend.call(
 		METHOD_AI_DRAFT, _current_beat, ch_title, bible, _ai_draft_prefix,

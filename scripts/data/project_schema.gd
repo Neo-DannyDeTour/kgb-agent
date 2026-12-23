@@ -133,6 +133,7 @@ static func create_chapter(
 		"propp": make_default_chapter_propp(),
 		"prompt_text": "",
 		"story_text": "",
+		"continuity_summary": "",
 		"ref_board": make_default_ref_board()
 	}
 
@@ -682,6 +683,7 @@ static func _normalize_chapters(chapters_var: Variant) -> Array:
 			ch["include_beat_examples"] = bool(src.get("include_beat_examples", false))
 			ch["prompt_text"] = str(src.get("prompt_text", ""))
 			ch["story_text"] = str(src.get("story_text", ""))
+			ch["continuity_summary"] = str(src.get("continuity_summary", ""))
 			ch["ref_board"] = _normalize_ref_board(src.get("ref_board"))
 			out.append(ch)
 	if out.is_empty():

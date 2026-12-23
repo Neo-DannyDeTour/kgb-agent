@@ -9,6 +9,7 @@ class PromptBuilder:
 	## Preloaded Formalist/Shklovsky craft lens and bilingual anti-slop helper.
 	const CraftLensHelperCls = preload("res://scripts/ai/craft_lens_helper.gd")
 	const FrameworkCompilerCls = preload("res://scripts/ai/framework_prompt_compiler.gd")
+	const ChapterContinuityCls = preload("res://scripts/data/chapter_continuity.gd")
 
 	## Returns language-matched anti-slop and craft guardrails with Shklovsky's Anti-Slop Principle.
 	static func get_anti_slop_rules(lang: String = "en") -> String:
@@ -182,13 +183,24 @@ class PromptBuilder:
 			lore.get("propp_archetypes"), lang
 		)
 		var propp_block: String = _format_propp_formula_block(lore.get("propp"), lang)
+		var prior_continuity: String = ChapterContinuityCls.cap_continuity_text(
+			str(lore.get("prior_chapters_continuity", ""))
+		)
 
+		if not prior_continuity.is_empty():
+			sys_parts.append(
+				"CONTINUITY RULE: Continue directly from the prior chapters' outcomes and "
+				+ "character states listed in PRIOR CHAPTERS CONTINUITY; do not reset the story "
+				+ "or contradict established events."
+			)
 		if strict_lore:
 			var strict_msg: String = (
 				"STRICT USER LORE CONSTRAINT: Preserve and iterate strictly on the user's "
 				+ "stated World, Enemies, Protagonist, Mission Draft, and Constraints below. "
 				+ "Do NOT invent new factions, characters, or worldbuilding unless asked."
 			)
+			if not prior_continuity.is_empty():
+				strict_msg += " Honor all prior chapter outcomes without contradicting them."
 			if not arch_block.is_empty():
 				strict_msg += (
 					" Use ONLY the bound Propp character archetypes and stated Bible characters; "
@@ -218,6 +230,11 @@ class PromptBuilder:
 			)
 		_append_lore_section(
 			lines, "GAMEPLAY MECHANICS", str(lore.get("gameplay_mechanics", ""))
+		)
+		_append_lore_section(
+			lines,
+			"КОНТЕКСТ ПРЕДЫДУЩИХ ГЛАВ" if is_ru else "PRIOR CHAPTERS CONTINUITY",
+			prior_continuity
 		)
 		_append_lore_section(lines, "CHAPTER MISSION", str(lore.get("mission", "")))
 		_append_lore_section(
@@ -289,6 +306,9 @@ class PromptBuilder:
 			bible.get("propp_archetypes"), lang
 		)
 		var propp_block: String = _format_propp_formula_block(propp_src, lang)
+		var prior_continuity: String = ChapterContinuityCls.cap_continuity_text(
+			str(chapter_context.get("prior_chapters_continuity", ""))
+		)
 		var fw_id: String = str(chapter_context.get("framework_id", "")).strip_edges()
 		var subtype: String = str(chapter_context.get("subtype", "")).strip_edges()
 		var draft_mode: String = str(
@@ -315,11 +335,18 @@ class PromptBuilder:
 			_append_framework_system_rule(sys_parts, "propp", "", lang)
 		_append_craft_lens_rule(sys_parts, craft_lens_id, lang)
 		sys_parts.append(get_anti_slop_rules(lang))
+		if not prior_continuity.is_empty():
+			sys_parts.append(
+				"CONTINUITY RULE: Maintain strict continuity with prior chapters' outcomes "
+				+ "in PRIOR CHAPTERS CONTINUITY and carry forward seamlessly from PREVIOUS BEAT."
+			)
 		if bool(bible.get("strict_user_lore", false)):
 			var strict_msg: String = (
 				"STRICT USER LORE CONSTRAINT: Honor the Game Bible facts below. "
 				+ "Do not invent new factions or lore unless needed for staging."
 			)
+			if not prior_continuity.is_empty():
+				strict_msg += " Do not contradict prior chapter outcomes."
 			if not arch_block.is_empty():
 				strict_msg += (
 					" Cast ONLY the bound Propp character archetypes and Game Bible characters; "
@@ -348,6 +375,11 @@ class PromptBuilder:
 			)
 		_append_lore_section(
 			lines, "GAMEPLAY MECHANICS", str(bible.get("gameplay_mechanics", ""))
+		)
+		_append_lore_section(
+			lines,
+			"КОНТЕКСТ ПРЕДЫДУЩИХ ГЛАВ" if is_ru else "PRIOR CHAPTERS CONTINUITY",
+			prior_continuity
 		)
 		_append_lore_section(lines, "CHAPTER MISSION", str(chapter_context.get("mission", "")))
 		_append_lore_section(lines, "TONE & CONSTRAINTS", str(bible.get("tone_constraints", "")))
@@ -459,6 +491,13 @@ class PromptBuilder:
 		if nb.is_empty():
 			return ""
 		var nb_line: String = _format_beats_block([nb], lang)
+		if bool(nb.get("cross_chapter", false)):
+			var from_title: String = str(nb.get("from_chapter_title", "")).strip_edges()
+			if not from_title.is_empty():
+				var ch_tag: String = (
+					"[Из главы «%s»] " if lang == "ru" else "[From %s] "
+				) % from_title
+				nb_line = ch_tag + nb_line
 		var excerpt: String = _cap_prompt_text(str(nb.get("excerpt", "")), 600)
 		if not excerpt.is_empty():
 			return "%s\nScene Excerpt:\n%s" % [nb_line, excerpt]
@@ -1039,6 +1078,25 @@ func draft_screenplay_beat(
 		str(prompts.get("system", "")),
 		str(prompts.get("user", "")),
 		0.72
+	)
+
+
+## Streams a concise AI continuity recap for `chapter` using the active AI provider.
+func summarize_chapter_recap(
+	chapter: Dictionary,
+	bible: Dictionary,
+	beats_rows: Array[Dictionary],
+	lang: String = ""
+) -> void:
+	var use_lang: String = DataStore.language if lang.is_empty() else lang
+	var prompts: Dictionary = PromptBuilder.ChapterContinuityCls.build_chapter_recap_prompt(
+		chapter, bible, beats_rows, use_lang
+	)
+	Events.generation_started.emit("recap")
+	generate_from_prompts(
+		str(prompts.get("system", "")),
+		str(prompts.get("user", "")),
+		0.45
 	)
 
 

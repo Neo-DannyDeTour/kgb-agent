@@ -8,6 +8,8 @@ const SEQ_SUFFIXES: String = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 ## Entity registry helper preload (acyclic).
 const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
+## Chapter continuity helper preload (acyclic).
+const ChapterContinuityCls = preload("res://scripts/data/chapter_continuity.gd")
 
 
 ## Maximum characters injected from Stage 3 chapter treatment into screenplay beat prompts.
@@ -1396,7 +1398,8 @@ static func truncate_excerpt(text: String, max_chars: int) -> String:
 static func build_chapter_draft_context(
 	project: Dictionary,
 	beat: Dictionary,
-	draft_mode: String = "replace"
+	draft_mode: String = "replace",
+	lang: String = "en"
 ) -> Dictionary:
 	var ctx: Dictionary = {
 		"framework_id": "",
@@ -1404,6 +1407,7 @@ static func build_chapter_draft_context(
 		"mission": "",
 		"backtracking_mods": [] as Array[String],
 		"story_text": "",
+		"prior_chapters_continuity": "",
 		"prev_beat": {},
 		"next_beat": {},
 		"draft_mode": "append" if draft_mode == "append" else "replace"
@@ -1427,13 +1431,24 @@ static func build_chapter_draft_context(
 				mods.append(m_str)
 	ctx["backtracking_mods"] = mods
 	ctx["story_text"] = truncate_excerpt(str(ch.get("story_text", "")), MAX_STORY_EXCERPT_CHARS)
+	ctx["prior_chapters_continuity"] = ChapterContinuityCls.build_prior_chapters_recap(
+		project, ch_id, lang
+	)
 	var ch_beats: Array[Dictionary] = collect_project_beats(project, ch_id)
 	var target_idx: int = _find_beat_index_in_list(ch_beats, beat)
 	var beat_scripts: Dictionary = _get_beat_scripts(project)
 	if target_idx > 0:
 		ctx["prev_beat"] = _build_neighbor_beat_summary(ch_beats[target_idx - 1], beat_scripts)
+	elif target_idx == 0:
+		ctx["prev_beat"] = ChapterContinuityCls.get_boundary_neighbor_beat(
+			project, ch_id, -1, beat_scripts, collect_project_beats, _build_neighbor_beat_summary
+		)
 	if target_idx >= 0 and target_idx + 1 < ch_beats.size():
 		ctx["next_beat"] = _build_neighbor_beat_summary(ch_beats[target_idx + 1], beat_scripts)
+	elif target_idx >= 0 and target_idx == ch_beats.size() - 1:
+		ctx["next_beat"] = ChapterContinuityCls.get_boundary_neighbor_beat(
+			project, ch_id, 1, beat_scripts, collect_project_beats, _build_neighbor_beat_summary
+		)
 	return ctx
 
 
