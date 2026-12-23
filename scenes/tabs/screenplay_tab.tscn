@@ -80,6 +80,10 @@ text = "Export JSON"
 layout_mode = 2
 text = "Export CSV"
 
+[node name="ExportPdfBtn" type="Button" parent="RootVBox/TopBar/TopRow"]
+layout_mode = 2
+text = "Export PDF"
+
 [node name="ExportHtmlBtn" type="Button" parent="RootVBox/TopBar/TopRow"]
 layout_mode = 2
 text = "Print / Save as PDF (HTML)"
@@ -410,3 +414,35 @@ ok_button_text = "Save"
 file_mode = 4
 access = 2
 use_native_dialog = true
+
+[node name="PdfExportDialog" type="ConfirmationDialog" parent="."]
+title = "Export Screenplay PDF (US Letter, Courier 12pt)"
+initial_position = 2
+size = Vector2i(440, 210)
+ok_button_text = "Export PDF"
+
+[node name="PdfOptionsVBox" type="VBoxContainer" parent="PdfExportDialog"]
+offset_left = 8.0
+offset_top = 8.0
+offset_right = 432.0
+offset_bottom = 161.0
+theme_override_constants/separation = 8
+
+[node name="PdfTitlePageChk" type="CheckBox" parent="PdfExportDialog/PdfOptionsVBox"]
+layout_mode = 2
+button_pressed = true
+text = "Include Title Page"
+
+[node name="PdfSceneNumbersChk" type="CheckBox" parent="PdfExportDialog/PdfOptionsVBox"]
+layout_mode = 2
+button_pressed = true
+text = "Include Dual-Margin Scene Numbers"
+
+[node name="PdfNotesChk" type="CheckBox" parent="PdfExportDialog/PdfOptionsVBox"]
+layout_mode = 2
+text = "Include [[Notes]] & = Synopses"
+
+[node name="PdfHeadingsChk" type="CheckBox" parent="PdfExportDialog/PdfOptionsVBox"]
+layout_mode = 2
+button_pressed = true
+text = "Include Chapter & SEQ Headings"

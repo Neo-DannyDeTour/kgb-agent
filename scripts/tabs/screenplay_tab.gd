@@ -112,6 +112,7 @@ var _diag_panel: DiagnosticsPanelCls = null
 @onready var _exp_md_btn: Button = $RootVBox/TopBar/TopRow/ExportMdBtn
 @onready var _exp_json_btn: Button = $RootVBox/TopBar/TopRow/ExportJsonBtn
 @onready var _exp_csv_btn: Button = $RootVBox/TopBar/TopRow/ExportCsvBtn
+@onready var _exp_pdf_btn: Button = $RootVBox/TopBar/TopRow/ExportPdfBtn
 @onready var _exp_html_btn: Button = $RootVBox/TopBar/TopRow/ExportHtmlBtn
 @onready var _exp_engine_btn: MenuButton = $RootVBox/TopBar/TopRow/ExportEngineBtn
 @onready var _credit_lbl: Label = $RootVBox/CreditBar/CreditLbl
@@ -155,6 +156,11 @@ var _diag_panel: DiagnosticsPanelCls = null
 @onready var _tp_date_edit: LineEdit = $TitlePageDialog/TitleForm/TpDateEdit
 @onready var _renumber_dialog: ConfirmationDialog = $RenumberConfirmDialog
 @onready var _export_dialog: FileDialog = $ExportFileDialog
+@onready var _pdf_export_dialog: ConfirmationDialog = $PdfExportDialog
+@onready var _pdf_title_page_chk: CheckBox = $PdfExportDialog/PdfOptionsVBox/PdfTitlePageChk
+@onready var _pdf_scene_nums_chk: CheckBox = $PdfExportDialog/PdfOptionsVBox/PdfSceneNumbersChk
+@onready var _pdf_notes_chk: CheckBox = $PdfExportDialog/PdfOptionsVBox/PdfNotesChk
+@onready var _pdf_headings_chk: CheckBox = $PdfExportDialog/PdfOptionsVBox/PdfHeadingsChk
 
 ## Disables frame loops, validates node refs, wires signals, and loads the active project.
 func _ready() -> void:
@@ -248,6 +254,7 @@ func _verify_invariants() -> void:
 	assert(_seq_edit != null and _title_edit != null and _coord_badge != null)
 
 	assert(_exp_json_btn != null and _exp_csv_btn != null and _exp_html_btn != null)
+	assert(_exp_pdf_btn != null and _pdf_export_dialog != null)
 	assert(_search_edit != null and _beat_list != null and _prev_btn != null and _next_btn != null)
 	assert(_empty_hint != null and _seq_edit != null and _title_edit != null and _coord_badge != null)
 	assert(_jump_btn != null and _tags_badge != null and _credit_edit != null)
@@ -270,6 +277,7 @@ func _connect_ui_signals() -> void:
 	_exp_md_btn.pressed.connect(func() -> void: _export_script("md"))
 	_exp_json_btn.pressed.connect(func() -> void: _export_script("json"))
 	_exp_csv_btn.pressed.connect(func() -> void: _export_script("csv"))
+	_exp_pdf_btn.pressed.connect(_on_export_pdf_pressed)
 	_exp_html_btn.pressed.connect(func() -> void: _export_script("html"))
 	_exp_engine_btn.get_popup().id_pressed.connect(_on_export_engine_selected)
 	_search_edit.text_changed.connect(_on_search_changed)
@@ -308,6 +316,9 @@ func _connect_ui_signals() -> void:
 	_renumber_dialog.confirmed.connect(_on_renumber_confirmed)
 	_renumber_all_btn = _renumber_dialog.add_button("", false, "renumber_all")
 	_renumber_dialog.custom_action.connect(_on_renumber_custom_action)
+	_export_dialog.file_selected.connect(_on_export_file_selected)
+	_export_dialog.canceled.connect(_on_export_dialog_canceled)
+	_pdf_export_dialog.confirmed.connect(_on_pdf_export_confirmed)
 
 ## Connects or disconnects all global [Events] signals symmetrically.
 func _bind_event_signals(do_connect: bool) -> void:
@@ -343,6 +354,7 @@ func _apply_localization() -> void:
 	_exp_md_btn.text = Loc.t("script_export_md")
 	_exp_json_btn.text = Loc.t("script_export_json")
 	_exp_csv_btn.text = Loc.t("script_export_csv")
+	_exp_pdf_btn.text = Loc.t("script_export_pdf")
 	_exp_html_btn.text = Loc.t("script_export_html")
 	_exp_engine_btn.text = Loc.t("script_export_engine")
 	NarrativeExporterCls.populate_export_popup(_exp_engine_btn.get_popup(), DataStore.language)
@@ -364,6 +376,12 @@ func _apply_localization() -> void:
 		"Навигатор сцен" if DataStore.language == "ru" else "Sequence Navigator"
 	)
 	_tp_dialog.title = Loc.t("script_title_page_btn")
+	_pdf_export_dialog.title = Loc.t("script_pdf_dialog_title")
+	_pdf_export_dialog.ok_button_text = Loc.t("script_pdf_confirm_btn")
+	_pdf_title_page_chk.text = Loc.t("script_pdf_opt_title_page")
+	_pdf_scene_nums_chk.text = Loc.t("script_pdf_opt_scene_numbers")
+	_pdf_notes_chk.text = Loc.t("script_pdf_opt_notes")
+	_pdf_headings_chk.text = Loc.t("script_pdf_opt_headings")
 	_renumber_dialog.title = Loc.t("script_renumber_btn")
 	_renumber_dialog.dialog_text = Loc.t("script_confirm_renumber")
 	_renumber_dialog.ok_button_text = Loc.t("script_renumber_chapter_btn")
@@ -843,6 +861,58 @@ func _on_export_file_selected(path: String) -> void:
 func _on_export_dialog_canceled() -> void:
 	_pending_export_ext = ""
 	_pending_export_content = ""
+
+
+## Opens the native PDF export options dialog.
+func _on_export_pdf_pressed() -> void:
+	if _project.is_empty():
+		return
+	FocusLifecycleCls.open_modal(
+		_pdf_export_dialog, _pdf_export_dialog.get_ok_button(), _exp_pdf_btn
+	)
+
+
+## Generates and writes a native Courier 12pt US Letter PDF via `DataStore.export_binary_file`.
+func _on_pdf_export_confirmed() -> void:
+	if _project.is_empty():
+		return
+	_flush_all_dirty()
+	var opts: Dictionary = {
+		"include_title_page": _pdf_title_page_chk.button_pressed,
+		"include_scene_numbers": _pdf_scene_nums_chk.button_pressed,
+		"include_notes": _pdf_notes_chk.button_pressed,
+		"include_synopses": _pdf_notes_chk.button_pressed,
+		"include_chapter_headings": _pdf_headings_chk.button_pressed,
+		"include_seq_headings": _pdf_headings_chk.button_pressed
+	}
+	var pdf_bytes: PackedByteArray = ScreenplayModelCls.export_project_pdf(
+		_project, _scope_chapter_id, DataStore.language, opts
+	)
+	if pdf_bytes.is_empty():
+		_set_status(Loc.t("status_export_failed") % "pdf", true)
+		return
+	var stem: String = _build_export_stem()
+	var saved_path: String = DataStore.export_binary_file(stem, "pdf", pdf_bytes)
+	_set_status(
+		Loc.t("status_export_failed") % "pdf" if saved_path.is_empty()
+		else Loc.t("status_exported_file") % saved_path,
+		saved_path.is_empty()
+	)
+
+
+## Builds a sanitized export filename stem from project title and optional chapter scope.
+func _build_export_stem() -> String:
+	var stem: String = str(_project.get("title", "screenplay")).strip_edges()
+	if not _scope_chapter_id.is_empty():
+		var ch_idx: int = ProjectSchemaCls.find_chapter_index(_project, _scope_chapter_id)
+		var chapters_var: Variant = _project.get("chapters")
+		if ch_idx >= 0 and chapters_var is Array:
+			var ch_var: Variant = (chapters_var as Array)[ch_idx]
+			if ch_var is Dictionary:
+				stem += "_" + str((ch_var as Dictionary).get("title", "chapter"))
+	for bad_char: String in ["/", "\\", ":", "*", "?", "\"", "<", ">", "|", ".."]:
+		stem = stem.replace(bad_char, "_")
+	return "screenplay" if stem.is_empty() else stem
 
 ## Steps selection backward or forward in the filtered navigator list.
 func _step_beat(delta: int) -> void:
