@@ -275,6 +275,7 @@ var one_page_gdd_data: Dictionary = {}
 var active_project_id: String = ""
 var first_run_seeded: bool = false
 var quick_start_dismissed: bool = false
+var auto_check_updates: bool = false
 var history: HistoryManagerCls = HistoryManagerCls.new()
 var _config: ConfigFile = ConfigFile.new()
 var _builtin_breakdowns: Dictionary = {}
@@ -327,6 +328,7 @@ func save_settings() -> Error:
 		["project", "last_project_id", active_project_id],
 		["migration", "v2_migrated", _v2_migrated],
 		["app", "first_run_seeded", first_run_seeded],
+		["app", "auto_check_updates", auto_check_updates],
 		["ui", "quick_start_dismissed", quick_start_dismissed]
 	]:
 		_config.set_value(str(entry[0]), str(entry[1]), entry[2])
@@ -397,6 +399,11 @@ func set_editor_font_size(new_size: int) -> void:
 func set_quick_start_dismissed(dismissed: bool) -> void:
 	quick_start_dismissed = dismissed
 	save_settings()
+func set_auto_check_updates(enabled: bool) -> void:
+	if auto_check_updates != enabled:
+		auto_check_updates = enabled
+		save_settings()
+		Events.auto_update_setting_changed.emit(auto_check_updates)
 func open_starter_project() -> String:
 	var res: Dictionary = StarterProjectLoaderCls.ensure_starter_file(PROJECTS_DIR, language)
 	var sid: String = str(res.get("id", ""))
@@ -1027,6 +1034,7 @@ func _load_settings() -> void:
 		language = StarterProjectLoaderCls.detect_locale_language(OS.get_locale())
 		first_run_seeded = false
 		quick_start_dismissed = false
+		auto_check_updates = false
 		save_settings()
 		return
 	provider = str(_config.get_value("ai", "provider", "ollama"))
@@ -1048,6 +1056,7 @@ func _load_settings() -> void:
 	)
 	active_project_id = str(_config.get_value("project", "last_project_id", ""))
 	first_run_seeded = bool(_config.get_value("app", "first_run_seeded", false))
+	auto_check_updates = bool(_config.get_value("app", "auto_check_updates", false))
 	quick_start_dismissed = bool(_config.get_value("ui", "quick_start_dismissed", false))
 	_v2_migrated = bool(_config.get_value("migration", "v2_migrated", false))
 	claude_max_tokens = clampi(int(_config.get_value("ai", "claude_max_tokens", 8192)), 256, 65536)

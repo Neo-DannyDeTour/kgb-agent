@@ -1237,5 +1237,129 @@ const STRINGS_V2: Dictionary = {
 	"propp_decoded_label": {
 		"en": "Decoded Formula Breakdown:",
 		"ru": "Расшифровка формулы:"
+	},
+	"about_btn": {
+		"en": "About",
+		"ru": "Инфо"
+	},
+	"about_btn_tip": {
+		"en": "About KGB Agent, Documentation, Updates & Feedback",
+		"ru": "О KGB Agent, документация, обновления и обратная связь"
+	},
+	"about_dialog_title": {
+		"en": "About KGB Agent — Help & Feedback",
+		"ru": "О KGB Agent — Справка и обратная связь"
+	},
+	"about_app_subtitle": {
+		"en": "Kinematic Gameplay Base — Narrative & Game-Design Workstation",
+		"ru": "Kinematic Gameplay Base — студия нарратива и геймдизайна"
+	},
+	"about_runtime_hdr": {
+		"en": "Runtime & Diagnostics",
+		"ru": "Среда и диагностика"
+	},
+	"about_version_fmt": {
+		"en": "Version: v%s",
+		"ru": "Версия: v%s"
+	},
+	"about_os_fmt": {
+		"en": "OS: %s",
+		"ru": "ОС: %s"
+	},
+	"about_engine_fmt": {
+		"en": "Engine: %s",
+		"ru": "Движок: %s"
+	},
+	"about_copy_diag_btn": {
+		"en": "Copy Diagnostics",
+		"ru": "Копировать диагностику"
+	},
+	"about_diag_copied": {
+		"en": "Diagnostics copied to clipboard.",
+		"ru": "Диагностика скопирована в буфер обмена."
+	},
+	"about_updates_hdr": {
+		"en": "Updates (Offline-First)",
+		"ru": "Обновления (офлайн по умолчанию)"
+	},
+	"about_check_updates_btn": {
+		"en": "Check for Updates",
+		"ru": "Проверить обновления"
+	},
+	"about_auto_check_chk": {
+		"en": "Check for updates on startup (opt-in)",
+		"ru": "Проверять обновления при запуске (по желанию)"
+	},
+	"about_privacy_note": {
+		"en": "Disabled by default. Update checks only read public GitHub release tags and never send projects, API keys, or device IDs.",
+		"ru": "Отключено по умолчанию. Проверка читает только публичные теги релизов GitHub и не отправляет проекты, ключи API или идентификаторы."
+	},
+	"about_open_release_btn": {
+		"en": "Open Release Page",
+		"ru": "Открыть страницу релиза"
+	},
+	"about_links_hdr": {
+		"en": "Documentation, Community & Feedback",
+		"ru": "Документация, сообщество и обратная связь"
+	},
+	"about_docs_btn": {
+		"en": "Documentation",
+		"ru": "Документация"
+	},
+	"about_releases_btn": {
+		"en": "Release Notes",
+		"ru": "Список релизов"
+	},
+	"about_discussions_btn": {
+		"en": "Community Discussions",
+		"ru": "Сообщество (Discussions)"
+	},
+	"about_report_bug_btn": {
+		"en": "Report Bug",
+		"ru": "Сообщить об ошибке"
+	},
+	"about_help_settings_btn": {
+		"en": "About & Help...",
+		"ru": "О программе и справка..."
+	},
+	"update_status_idle": {
+		"en": "Not checked yet.",
+		"ru": "Проверка ещё не выполнялась."
+	},
+	"update_status_checking": {
+		"en": "Checking GitHub Releases...",
+		"ru": "Проверка релизов на GitHub..."
+	},
+	"update_status_up_to_date_fmt": {
+		"en": "You are up to date (v%s).",
+		"ru": "У вас установлена актуальная версия (v%s)."
+	},
+	"update_status_available_fmt": {
+		"en": "Update available: v%s (installed: v%s).",
+		"ru": "Доступно обновление: v%s (установлена: v%s)."
+	},
+	"update_status_rate_limited": {
+		"en": "GitHub API rate limit reached. Try again later or open Releases directly.",
+		"ru": "Превышен лимит запросов GitHub API. Попробуйте позже или откройте релизы вручную."
+	},
+	"update_status_timeout": {
+		"en": "Update check timed out. Check your connection and retry.",
+		"ru": "Превышено время ожидания. Проверьте подключение и повторите."
+	},
+	"update_status_error": {
+		"en": "Could not reach GitHub Releases. Please retry later.",
+		"ru": "Не удалось подключиться к GitHub Releases. Повторите позже."
+	},
+	"update_banner_fmt": {
+		"en": "KGB Agent v%s is available (current: v%s).",
+		"ru": "Доступна новая версия KGB Agent v%s (текущая: v%s)."
+	},
+	"update_banner_open_btn": {
+		"en": "View Release",
+		"ru": "Открыть релиз"
+	},
+	"update_banner_dismiss_tip": {
+		"en": "Dismiss update notice",
+		"ru": "Скрыть уведомление об обновлении"
 	}
 }

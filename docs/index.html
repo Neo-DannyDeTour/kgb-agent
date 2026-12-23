@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>KGB Agent — Kinematic Gameplay Base Documentation &amp; Downloads</title>
+  <meta
+    name="description"
+    content="Open-source Godot 4.8 narrative and game-design workstation for gameplay pacing, Beat Studio Act Matrices, Fountain screenwriting, Ref Board, and Propp Lab."
+  />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">KGB Agent <span>— Kinematic Gameplay Base</span></div>
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#downloads">Downloads</a>
+        <a href="#features">Workspaces</a>
+        <a href="#quickstart">Quickstart</a>
+        <a href="https://github.com/Neo-DannyDeTour/kgb-agent/releases">Releases</a>
+        <a href="https://github.com/Neo-DannyDeTour/kgb-agent/discussions">Discussions</a>
+        <a href="https://github.com/Neo-DannyDeTour/kgb-agent/issues">Report Bug</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero" style="border-top: none;">
+      <div class="pill-row">
+        <span class="pill ok">Offline-First &amp; Privacy-Preserving</span>
+        <span class="pill">Godot 4.8 • EN / RU UI</span>
+        <span class="pill">Linux • Windows • macOS</span>
+      </div>
+      <h1>Narrative &amp; Game-Design Workstation for Gameplay Pacing</h1>
+      <p>
+        Design chapter pacing in the <strong>Beat Studio Act Matrix</strong>, write synced
+        <strong>Fountain Screenplays</strong>, curate infinite <strong>Ref Boards</strong>, and
+        analyze <strong>55 Kinematic Gameplay Beats</strong> + <strong>Propp Lab</strong> — with
+        local Ollama or cloud AI.
+      </p>
+      <div class="cta-row">
+        <a class="btn primary" href="https://github.com/Neo-DannyDeTour/kgb-agent/releases/latest">
+          Download Latest Release
+        </a>
+        <a class="btn" href="https://github.com/Neo-DannyDeTour/kgb-agent/discussions">
+          Join Community Discussions
+        </a>
+        <a class="btn" href="https://github.com/Neo-DannyDeTour/kgb-agent">
+          View Source on GitHub
+        </a>
+      </div>
+      <img
+        class="hero-shot"
+        src="media/hero-workspace.png"
+        alt="KGB Agent desktop workspace showing Beat Studio Act Matrix and Saved Generated Beats Bank"
+      />
+    </section>
+
+    <section id="downloads">
+      <h2>Downloads &amp; Package Channels</h2>
+      <p class="section-lead">
+        Core desktop builds (~80 MB) run out of the box with all 9 workspace tabs. Verify archives
+        against <code>SHA256SUMS.txt</code> attached to every release.
+      </p>
+      <div class="grid-3">
+        <div class="card">
+          <h3>GitHub Releases (Direct ZIP)</h3>
+          <p>
+            Official signed Windows, notarized macOS universal, and Linux x86_64 builds plus
+            verified checksums and package manifests.
+          </p>
+          <a href="https://github.com/Neo-DannyDeTour/kgb-agent/releases/latest">
+            Open GitHub Releases &rarr;
+          </a>
+        </div>
+        <div class="card">
+          <h3>itch.io Storefront</h3>
+          <p>
+            Install via the itch desktop app for automatic delta updates powered by
+            <code>butler</code> across Linux, Windows, and macOS.
+          </p>
+          <a href="https://neo-dannydetour.itch.io/kgb-agent">
+            View on itch.io &rarr;
+          </a>
+        </div>
+        <div class="card">
+          <h3>Package Managers</h3>
+          <p>
+            Every tagged release generates verified <strong>Homebrew Cask</strong>,
+            <strong>Winget</strong>, and <strong>Flatpak</strong> manifests in
+            <code>package-manifests.zip</code>.
+          </p>
+          <pre><code># macOS (Homebrew Cask)
+brew install --cask kgb-agent
+
+# Windows (Winget)
+winget install NeoDannyDeTour.KGBAgent</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <section id="features">
+      <h2>Core Workspace Surfaces</h2>
+      <p class="section-lead">
+        Every tool stays synchronized around your Game Bible, chapters, and <code>SEQ. XXXX</code>
+        beat codes.
+      </p>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Beat Studio — Act Matrix</h3>
+          <p>
+            Compose multi-act pacing matrices with <code>SEQ. XXXX</code> codes, multi-cell
+            selection, Backtracking #31 modifiers, and streaming AI writing.
+          </p>
+          <img
+            src="media/surface-beat-studio.png"
+            alt="Beat Studio Act Matrix with selected beat cells"
+          />
+        </div>
+        <div class="card">
+          <h3>Fountain Screenplay Studio</h3>
+          <p>
+            Draft Fountain scripts synced to every beat, with live formatted Courier preview,
+            inline notes, and one-click export to <code>.fountain</code>, <code>.md</code>, and
+            printable HTML/PDF.
+          </p>
+          <img
+            src="media/surface-screenplay-studio.png"
+            alt="Fountain Screenplay Studio with live formatted preview"
+          />
+        </div>
+        <div class="card">
+          <h3>Ref Board</h3>
+          <p>
+            PureRef-style infinite pan/zoom visual moodboard per chapter or project-wide, paired
+            with a tagged Video &amp; Audio Refs sidebar.
+          </p>
+          <img
+            src="media/surface-ref-board.png"
+            alt="Ref Board visual reference canvas"
+          />
+        </div>
+        <div class="card">
+          <h3>Propp Lab &amp; 55 Beats Library</h3>
+          <p>
+            Explore Vladimir Propp's 31 narrative functions and 55 Kinematic Gameplay Beats with
+            optional offline 1080p60 video reference clips.
+          </p>
+          <img
+            src="media/surface-propp-lab.png"
+            alt="Propp Lab Formula Builder"
+          />
+        </div>
+      </div>
+    </section>
+
+    <section id="quickstart">
+      <h2>Quickstart &amp; Privacy</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Optional Video Media Pack</h3>
+          <p>
+            Download <code>KGB_Agent-media-pack-clips.zip</code> once from GitHub Releases and
+            extract it into your KGB Agent <code>user://</code> folder so the 165 clips persist
+            across app upgrades:
+          </p>
+          <pre><code>Linux:   ~/.local/share/godot/app_userdata/KGB_Agent/
+Windows: %APPDATA%\Godot\app_userdata\KGB_Agent\</code></pre>
+        </div>
+        <div class="card">
+          <h3>In-App Updates &amp; Diagnostics</h3>
+          <p>
+            Open <strong>About</strong> in the top bar (or <strong>Settings &rarr; General</strong>)
+            to copy version/OS diagnostics, check GitHub Releases manually, or opt in to startup
+            update notifications. Startup checks are <strong>disabled by default</strong> and never
+            transmit projects, API keys, or unique IDs.
+          </p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      <div class="footer-links">
+        <a href="https://github.com/Neo-DannyDeTour/kgb-agent">GitHub Repository</a>
+        <a href="https://github.com/Neo-DannyDeTour/kgb-agent/releases">Release Notes</a>
+        <a href="https://github.com/Neo-DannyDeTour/kgb-agent/discussions">Community Discussions</a>
+        <a href="https://github.com/Neo-DannyDeTour/kgb-agent/issues/new?template=bug_report.yml">
+          Report a Bug
+        </a>
+      </div>
+      <div>KGB Agent — Open-source Godot 4.8 Narrative &amp; Game-Design Workstation</div>
+    </div>
+  </footer>
+</body>
+</html>

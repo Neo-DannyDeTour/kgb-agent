@@ -2,7 +2,8 @@
 
 **Open-source Godot 4.8 narrative & game-design workstation for gameplay pacing, beat matrices, Fountain screenwriting, visual moodboards, and Proppian narratology.**
 
-[![Release](https://img.shields.io/badge/release-v1.1.0-4D8BFF?style=flat-square)](https://github.com/Neo-DannyDeTour/kgb-agent/releases/tag/v1.1.0)
+[![Release](https://img.shields.io/badge/release-v1.2.0-4D8BFF?style=flat-square)](https://github.com/Neo-DannyDeTour/kgb-agent/releases/latest)
+[![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-34D399?style=flat-square)](https://neo-dannydetour.github.io/kgb-agent/)
 [![Engine](https://img.shields.io/badge/Godot-4.8%20(GDScript)-478CBF?style=flat-square&logo=godotengine&logoColor=white)](https://godotengine.org/)
 [![UI Languages](https://img.shields.io/badge/UI-EN%20%2F%20RU-34D399?style=flat-square)](#key-features)
 [![AI Providers](https://img.shields.io/badge/AI-Ollama%20%7C%20Gemini%20%7C%20Claude%20%7C%20OpenAI%20%7C%20OpenRouter-F59E0B?style=flat-square)](#key-features)
@@ -50,7 +51,9 @@ Design chapter pacing in **Beat Studio** (`SEQ. XXXX` Act Matrix), jump directly
 
 ## Downloads & Running
 
-Download the lightweight core archive (~80 MB) for your platform from the **[Latest GitHub Release](https://github.com/Neo-DannyDeTour/kgb-agent/releases/latest)** (or browse all versions on **[GitHub Releases](https://github.com/Neo-DannyDeTour/kgb-agent/releases)**). Verify downloads with the `SHA256SUMS.txt` file attached to each release.
+Visit the **[Documentation & Download Portal](https://neo-dannydetour.github.io/kgb-agent/)** or download the lightweight core archive (~80 MB) for your platform from the **[Latest GitHub Release](https://github.com/Neo-DannyDeTour/kgb-agent/releases/latest)** (or browse all versions on **[GitHub Releases](https://github.com/Neo-DannyDeTour/kgb-agent/releases)**). Verify downloads with the `SHA256SUMS.txt` file attached to each release.
+
+Tagged releases also publish core builds to **itch.io** (via `butler` when configured) and attach versioned **Homebrew Cask**, **Winget**, and **Flatpak** manifests (`KGB_Agent-<tag>-package-manifests.zip`) tied to `SHA256SUMS.txt`.
 
 All workspace tabs (**Projects**, **Beat Studio**, **Script**, **Ref Board**, **History**, **55 Beats Library**, **Propp Lab**, **Frameworks & Craft**, and **AI Settings**) work out of the box without downloading the optional video media pack.
 
@@ -119,6 +122,8 @@ To enable offline inline playback of all **165 curated 1080p60 MP4 reference cli
 
 ---
 
-## Community & Discussions
+## Community, Documentation & Discussions
 
-Have a question about local Ollama setup, Fountain export, or sharing a custom story framework? Start a thread in **[GitHub Discussions](https://github.com/Neo-DannyDeTour/kgb-agent/discussions)** — or open an **[Issue](https://github.com/Neo-DannyDeTour/kgb-agent/issues)** for bug reports and feature requests.
+- **Documentation & Download Portal**: **[neo-dannydetour.github.io/kgb-agent](https://neo-dannydetour.github.io/kgb-agent/)**
+- **Community Hub**: Have a question about local Ollama setup, Fountain export, or sharing a custom story framework? Start a thread in **[GitHub Discussions](https://github.com/Neo-DannyDeTour/kgb-agent/discussions)**.
+- **Bug Reports & Feature Requests**: Open an **[Issue](https://github.com/Neo-DannyDeTour/kgb-agent/issues/new/choose)** — or use **About → Copy Diagnostics / Report Bug** inside the app.

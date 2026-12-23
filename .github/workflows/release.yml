@@ -60,7 +60,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Stamp version into export_presets.cfg
+      - name: Stamp version into project.godot and export_presets.cfg
         run: python3 tools/stamp_export_version.py "${{ needs.resolve-tag.outputs.tag }}"
 
       - name: Install Godot ${{ env.GODOT_VERSION }}-${{ env.GODOT_RELEASE }} and export templates
@@ -120,7 +120,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Stamp version into export_presets.cfg
+      - name: Stamp version into project.godot and export_presets.cfg
         shell: pwsh
         run: python tools/stamp_export_version.py "${{ needs.resolve-tag.outputs.tag }}"
 
@@ -231,7 +231,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Stamp version into export_presets.cfg
+      - name: Stamp version into project.godot and export_presets.cfg
         run: python3 tools/stamp_export_version.py "${{ needs.resolve-tag.outputs.tag }}"
 
       - name: Install Godot ${{ env.GODOT_VERSION }}-${{ env.GODOT_RELEASE }} and export templates
@@ -344,6 +344,9 @@ jobs:
     needs: [resolve-tag, build-linux, build-windows, build-macos]
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Download platform core archives
         uses: actions/download-artifact@v4
         with:
@@ -358,11 +361,26 @@ jobs:
           sha256sum KGB_Agent-*.zip > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
+      - name: Generate and verify Homebrew, Winget, and Flatpak manifests
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${{ needs.resolve-tag.outputs.tag }}"
+          python3 tools/generate_package_manifests.py \
+            --version "${TAG}" \
+            --checksums release-assets/SHA256SUMS.txt \
+            --output-dir release-assets/manifests \
+            --repo "${{ github.repository }}"
+          (cd release-assets && zip -r "KGB_Agent-${TAG}-package-manifests.zip" manifests)
+
       - name: Upload combined release bundle artifact
         uses: actions/upload-artifact@v4
         with:
           name: kgb-agent-release-${{ needs.resolve-tag.outputs.tag }}
-          path: release-assets/*
+          path: |
+            release-assets/KGB_Agent-*.zip
+            release-assets/SHA256SUMS.txt
+            release-assets/manifests/**
 
       - name: Publish GitHub Release
         if: needs.resolve-tag.outputs.publish == 'true'
@@ -376,6 +394,7 @@ jobs:
             - **Linux (`x86_64`)**: `KGB_Agent-${{ needs.resolve-tag.outputs.tag }}-linux-x86_64.zip`
             - **Windows (`x86_64`)**: `KGB_Agent-${{ needs.resolve-tag.outputs.tag }}-windows-x86_64.zip` *(Authenticode-signed)*
             - **macOS (`universal`)**: `KGB_Agent-${{ needs.resolve-tag.outputs.tag }}-macos-universal.zip` *(Developer ID signed & Apple notarized)*
+            - **Package Manifests (Homebrew Cask, Winget, Flatpak)**: `KGB_Agent-${{ needs.resolve-tag.outputs.tag }}-package-manifests.zip`
             - **Checksums**: `SHA256SUMS.txt`
 
             ## Optional Video Media Pack (`KGB_Agent-media-pack-clips.zip`)
@@ -384,3 +403,36 @@ jobs:
           files: |
             release-assets/KGB_Agent-*.zip
             release-assets/SHA256SUMS.txt
+
+      - name: Publish core archives to itch.io via butler
+        if: needs.resolve-tag.outputs.publish == 'true'
+        shell: bash
+        env:
+          BUTLER_API_KEY: ${{ secrets.ITCH_API_KEY }}
+          ITCH_TARGET: ${{ vars.ITCH_TARGET || 'neo-dannydetour/kgb-agent' }}
+          RELEASE_TAG: ${{ needs.resolve-tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${BUTLER_API_KEY}" ]]; then
+            echo "::warning::ITCH_API_KEY secret is not configured; skipping itch.io butler publish."
+            exit 0
+          fi
+
+          VERSION="${RELEASE_TAG#v}"
+          curl -fSL "https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default" -o "${RUNNER_TEMP}/butler.zip"
+          unzip -q "${RUNNER_TEMP}/butler.zip" -d "${RUNNER_TEMP}/butler"
+          chmod +x "${RUNNER_TEMP}/butler/butler"
+          "${RUNNER_TEMP}/butler/butler" -V
+
+          "${RUNNER_TEMP}/butler/butler" push \
+            "release-assets/KGB_Agent-${RELEASE_TAG}-linux-x86_64.zip" \
+            "${ITCH_TARGET}:linux-x86_64" \
+            --userversion "${VERSION}"
+          "${RUNNER_TEMP}/butler/butler" push \
+            "release-assets/KGB_Agent-${RELEASE_TAG}-windows-x86_64.zip" \
+            "${ITCH_TARGET}:windows-x86_64" \
+            --userversion "${VERSION}"
+          "${RUNNER_TEMP}/butler/butler" push \
+            "release-assets/KGB_Agent-${RELEASE_TAG}-macos-universal.zip" \
+            "${ITCH_TARGET}:macos-universal" \
+            --userversion "${VERSION}"

@@ -22,6 +22,7 @@ const OLLAMA_INSTALL_CMD_WINDOWS: String = "winget install Ollama.Ollama"
 const OLLAMA_DOWNLOAD_URL: String = "https://ollama.com/download"
 
 const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
+const UpdateCheckerCls = preload("res://scripts/data/update_checker.gd")
 
 ## Color used for successful connection or installed status readouts.
 const COLOR_OK: Color = Color(0.45, 0.88, 0.58, 1.0)
@@ -79,6 +80,15 @@ var _hardware_probe_requested: bool = false
 )
 @onready var _editor_font_spin: SpinBox = (
 	get_node(GEN_BOX + "DisplayScaleRow/EditorFontSpin") as SpinBox
+)
+@onready var _app_version_label: Label = (
+	get_node(GEN_BOX + "AppInfoRow/AppVersionLabel") as Label
+)
+@onready var _auto_update_check: CheckBox = (
+	get_node(GEN_BOX + "AppInfoRow/AutoUpdateCheck") as CheckBox
+)
+@onready var _about_help_btn: Button = (
+	get_node(GEN_BOX + "AppInfoRow/AboutHelpBtn") as Button
 )
 @onready var _ollama_header_label: Label = get_node(O_BOX + "OllamaHeader") as Label
 @onready var _hardware_label: Label = get_node(O_BOX + "HardwareLabel") as Label
@@ -173,6 +183,8 @@ func _ready() -> void:
 	_export_dir_dialog.dir_selected.connect(_on_export_dir_selected)
 	_ui_scale_option.item_selected.connect(_on_ui_scale_selected)
 	_editor_font_spin.value_changed.connect(_on_editor_font_size_changed)
+	_auto_update_check.toggled.connect(_on_auto_update_toggled)
+	_about_help_btn.pressed.connect(_on_about_help_pressed)
 
 	_build_cloud_tab(
 		"claude",
@@ -213,6 +225,7 @@ func _ready() -> void:
 	Events.provider_test_completed.connect(_on_provider_test_completed)
 	Events.language_changed.connect(_on_language_changed)
 	Events.ui_scale_changed.connect(_on_ui_scale_changed)
+	Events.auto_update_setting_changed.connect(_on_auto_update_setting_changed)
 	visibility_changed.connect(_on_visibility_changed)
 	AIBackend.ollama.hardware_info_ready.connect(_on_hardware_info_ready)
 
@@ -269,6 +282,8 @@ func _exit_tree() -> void:
 		Events.language_changed.disconnect(_on_language_changed)
 	if Events.ui_scale_changed.is_connected(_on_ui_scale_changed):
 		Events.ui_scale_changed.disconnect(_on_ui_scale_changed)
+	if Events.auto_update_setting_changed.is_connected(_on_auto_update_setting_changed):
+		Events.auto_update_setting_changed.disconnect(_on_auto_update_setting_changed)
 	if AIBackend.ollama.hardware_info_ready.is_connected(_on_hardware_info_ready):
 		AIBackend.ollama.hardware_info_ready.disconnect(_on_hardware_info_ready)
 
@@ -295,6 +310,9 @@ func _verify_invariants() -> void:
 	assert(_export_dir_dialog != null)
 	assert(_ui_scale_option != null)
 	assert(_editor_font_spin != null)
+	assert(_app_version_label != null)
+	assert(_auto_update_check != null)
+	assert(_about_help_btn != null)
 
 
 ## Builds standardized cloud provider controls inside a TabContainer VBox.
@@ -433,6 +451,9 @@ func _apply_localization() -> void:
 	_export_dir_label.text = Loc.t("md_export_dir_lbl")
 	_ui_scale_label.text = Loc.t("ui_scale_lbl")
 	_editor_font_label.text = Loc.t("editor_font_size_lbl")
+	_app_version_label.text = Loc.t("about_version_fmt") % UpdateCheckerCls.get_current_version()
+	_auto_update_check.text = Loc.t("about_auto_check_chk")
+	_about_help_btn.text = Loc.t("about_help_settings_btn")
 	_browse_export_dir_btn.text = Loc.t("browse_btn")
 	_reset_export_dir_btn.text = Loc.t("reset_downloads_btn")
 	_export_dir_dialog.title = Loc.t("export_dir_dialog_title")
@@ -1139,6 +1160,7 @@ func _sync_display_scale_ui() -> void:
 			best_idx = i
 	_ui_scale_option.select(best_idx)
 	_editor_font_spin.value = float(DataStore.editor_font_size)
+	_auto_update_check.button_pressed = DataStore.auto_check_updates
 	_syncing_display_ui = false
 
 
@@ -1158,6 +1180,22 @@ func _on_editor_font_size_changed(value: float) -> void:
 ## Keeps GeneralPanel controls synced when UI scale changes via keyboard shortcuts.
 func _on_ui_scale_changed(_scale_factor: float) -> void:
 	_sync_display_scale_ui()
+
+
+## Persists opt-in startup update check preference from GeneralPanel.
+func _on_auto_update_toggled(toggled_on: bool) -> void:
+	if not _syncing_display_ui:
+		DataStore.set_auto_check_updates(toggled_on)
+
+
+## Keeps GeneralPanel update CheckBox synced when toggled from AboutDialog.
+func _on_auto_update_setting_changed(_enabled: bool) -> void:
+	_sync_display_scale_ui()
+
+
+## Requests MainController to open the localized About, Help & Feedback dialog.
+func _on_about_help_pressed() -> void:
+	Events.open_about_dialog_requested.emit()
 
 ## Handles centralized desktop shortcuts dispatched from MainController.
 func handle_shortcut_action(action_name: StringName) -> bool:

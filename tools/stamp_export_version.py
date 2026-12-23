@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Stamp a semantic release tag into Godot export_presets.cfg.
+"""Stamp a semantic release tag into Godot project.godot and export_presets.cfg.
 
 Updates:
+- project.godot ([application]):
+  - config/version="X.Y.Z"
 - Windows Desktop ([preset.1.options]):
   - application/file_version="X.Y.Z.0"
   - application/product_version="X.Y.Z.0"
@@ -24,7 +26,7 @@ SECTION_RE = re.compile(r"^\[([^\]]+)\]\s*$")
 
 
 def parse_version(raw_tag: str) -> tuple[str, str]:
-    """Return (macos_version, windows_version) from a semantic tag."""
+    """Return (semver_version, windows_version) from a semantic tag."""
     tag = raw_tag.strip()
     match = SEMVER_RE.match(tag)
     if not match:
@@ -32,9 +34,64 @@ def parse_version(raw_tag: str) -> tuple[str, str]:
             f"Invalid semantic version tag '{raw_tag}'. Expected format like 'v1.2.0' or '1.2.0'."
         )
     major, minor, patch = match.groups()
-    macos_ver = f"{major}.{minor}.{patch}"
+    semver = f"{major}.{minor}.{patch}"
     win_ver = f"{major}.{minor}.{patch}.0"
-    return macos_ver, win_ver
+    return semver, win_ver
+
+
+def stamp_project_godot(project_path: Path, raw_tag: str) -> str:
+    """Update or insert config/version under [application] in project.godot."""
+    semver, _ = parse_version(raw_tag)
+    original_text = project_path.read_text(encoding="utf-8")
+    lines = original_text.splitlines(keepends=True)
+
+    current_section = ""
+    found_application = False
+    updated_version = False
+    insert_index: int | None = None
+    out_lines: list[str] = []
+
+    for line in lines:
+        sec_match = SECTION_RE.match(line.strip())
+        if sec_match:
+            if current_section == "application" and not updated_version:
+                if insert_index is not None:
+                    out_lines.insert(insert_index, f'config/version="{semver}"\n')
+                else:
+                    out_lines.append(f'config/version="{semver}"\n')
+                updated_version = True
+            current_section = sec_match.group(1)
+            if current_section == "application":
+                found_application = True
+                insert_index = None
+            out_lines.append(line)
+            continue
+
+        if current_section == "application":
+            if line.startswith("config/version="):
+                out_lines.append(f'config/version="{semver}"\n')
+                updated_version = True
+                continue
+            out_lines.append(line)
+            if line.startswith("config/name="):
+                insert_index = len(out_lines)
+            continue
+
+        out_lines.append(line)
+
+    if not found_application:
+        raise RuntimeError(f"Missing [application] section in {project_path}")
+
+    if not updated_version:
+        if insert_index is not None:
+            out_lines.insert(insert_index, f'config/version="{semver}"\n')
+        else:
+            if out_lines and not out_lines[-1].endswith("\n"):
+                out_lines[-1] += "\n"
+            out_lines.append(f'config/version="{semver}"\n')
+
+    project_path.write_text("".join(out_lines), encoding="utf-8")
+    return semver
 
 
 def stamp_export_presets(cfg_path: Path, raw_tag: str) -> tuple[str, str]:
@@ -103,13 +160,18 @@ def stamp_export_presets(cfg_path: Path, raw_tag: str) -> tuple[str, str]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Stamp semantic tag version into Godot export_presets.cfg."
+        description="Stamp semantic tag version into Godot project.godot and export_presets.cfg."
     )
     parser.add_argument("version", help="Release tag or semantic version (e.g. v1.2.0)")
     parser.add_argument(
         "--config",
         default="export_presets.cfg",
         help="Path to export_presets.cfg (default: export_presets.cfg)",
+    )
+    parser.add_argument(
+        "--project",
+        default=None,
+        help="Path to project.godot (default: project.godot next to --config)",
     )
     args = parser.parse_args(argv)
 
@@ -118,15 +180,25 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Error: {cfg_path} not found.", file=sys.stderr)
         return 1
 
+    project_path = Path(args.project) if args.project is not None else cfg_path.parent / "project.godot"
+    if not project_path.is_file():
+        print(f"Error: {project_path} not found.", file=sys.stderr)
+        return 1
+
     try:
+        app_ver = stamp_project_godot(project_path, args.version)
         macos_ver, win_ver = stamp_export_presets(cfg_path, args.version)
     except (ValueError, RuntimeError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
 
-    print(f"Stamped {cfg_path}: macOS={macos_ver}, Windows={win_ver}")
+    print(
+        f"Stamped {project_path} (config/version={app_ver}) and "
+        f"{cfg_path} (macOS={macos_ver}, Windows={win_ver})"
+    )
     return 0
 
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

@@ -126,6 +126,23 @@ max_value = 24.0
 value = 14.0
 suffix = "px"
 
+[node name="AppInfoRow" type="HBoxContainer" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="AppVersionLabel" type="Label" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox/AppInfoRow"]
+layout_mode = 2
+text = "Version: v1.2.0"
+
+[node name="AutoUpdateCheck" type="CheckBox" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox/AppInfoRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Check for updates on startup (opt-in)"
+
+[node name="AboutHelpBtn" type="Button" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox/AppInfoRow"]
+layout_mode = 2
+text = "About & Help..."
+
 [node name="ExportDirDialog" type="FileDialog" parent="."]
 title = "Select Markdown Export Directory"
 initial_position = 2
