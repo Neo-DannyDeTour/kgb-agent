@@ -1244,10 +1244,44 @@ static func _test_project_json_and_export_safety(data_store: Node, check_fn: Cal
 		and p2.ends_with("_2.md") and p1_txt == "v1" and p2_txt == "v2",
 		"DataStore.export_text_file appends _2 suffix on stem collision without overwriting"
 	)
-	var p1_over: String = str(data_store.call(&"export_text_file", p1, "md", "v1_explicit"))
+	var p1_over: String = str(
+		data_store.call(&"export_text_file", p1, "md", "v1_explicit", true)
+	)
 	check_fn.call(
 		p1_over == p1 and FileAccess.get_file_as_string(p1) == "v1_explicit",
-		"DataStore.export_text_file writes directly to explicit target path"
+		"DataStore.export_text_file writes directly to explicit target path when opted in"
+	)
+	var exp_ext_dir: String = "/tmp/__kgb_smoke_explicit_export"
+	var exp_ext_target: String = exp_ext_dir.path_join("nested/explicit_note")
+	var exp_ext_out: String = str(
+		data_store.call(&"export_text_file", exp_ext_target, "md", "explicit_body", true)
+	)
+	check_fn.call(
+		exp_ext_out == exp_ext_target + ".md"
+		and FileAccess.file_exists(exp_ext_out)
+		and FileAccess.get_file_as_string(exp_ext_out) == "explicit_body",
+		"DataStore.export_text_file creates parent dirs and ensures extension for explicit paths"
+	)
+	if not exp_ext_out.is_empty() and FileAccess.file_exists(exp_ext_out):
+		DirAccess.remove_absolute(exp_ext_out)
+	if DirAccess.dir_exists_absolute(exp_ext_dir.path_join("nested")):
+		DirAccess.remove_absolute(exp_ext_dir.path_join("nested"))
+	if DirAccess.dir_exists_absolute(exp_ext_dir):
+		DirAccess.remove_absolute(exp_ext_dir)
+	var bad_explicit_res: String = str(
+		data_store.call(&"export_text_file", "res://__smoke_forbidden.md", "md", "nope", true)
+	)
+	var bad_explicit_trav: String = str(
+		data_store.call(&"export_text_file", "/tmp/__kgb_bad/../escape.md", "md", "nope", true)
+	)
+	var bad_explicit_empty: String = str(
+		data_store.call(&"export_text_file", "/tmp/__kgb_dir/", "md", "nope", true)
+	)
+	check_fn.call(
+		bad_explicit_res.is_empty()
+		and bad_explicit_trav.is_empty()
+		and bad_explicit_empty.is_empty(),
+		"DataStore.export_text_file rejects res://, '..' segments, and empty basenames in explicit mode"
 	)
 	check_fn.call(
 		bool(data_store.call(&"_is_explicit_path", "C:\\Exports\\test.md"))
@@ -1341,9 +1375,39 @@ static func _test_scene_invariants_v21(root: Node, check_fn: Callable) -> void:
 			and sc.find_child("CreditEdit", true, false) != null
 			and sc.find_child("AuthorEdit", true, false) != null
 			and sc_exp_dlg != null and sc_exp_dlg.use_native_dialog
-			and sc_exp_dlg.access == FileDialog.ACCESS_FILESYSTEM,
-			"screenplay_tab.tscn has CreditEdit/AuthorEdit, no NotesEdit, and native ExportFileDialog"
+			and sc_exp_dlg.access == FileDialog.ACCESS_FILESYSTEM
+			and sc_exp_dlg.file_selected.is_connected(Callable(sc, &"_on_export_file_selected"))
+			and sc_exp_dlg.canceled.is_connected(Callable(sc, &"_on_export_dialog_canceled")),
+			"screenplay_tab.tscn has CreditEdit/AuthorEdit, no NotesEdit, and wired native ExportFileDialog"
 		)
+		if sc_exp_dlg != null:
+			var sc_out_path: String = "/tmp/__kgb_smoke_screenplay_export.fountain"
+			if FileAccess.file_exists(sc_out_path):
+				DirAccess.remove_absolute(sc_out_path)
+			sc.set(&"_pending_export_ext", "fountain")
+			sc.set(&"_pending_export_content", "INT. BUNKER - NIGHT\nSignal connected.\n")
+			sc_exp_dlg.file_selected.emit(sc_out_path)
+			var sc_written: String = (
+				FileAccess.get_file_as_string(sc_out_path)
+				if FileAccess.file_exists(sc_out_path) else ""
+			)
+			check_fn.call(
+				FileAccess.file_exists(sc_out_path)
+				and sc_written == "INT. BUNKER - NIGHT\nSignal connected.\n"
+				and str(sc.get(&"_pending_export_ext")).is_empty()
+				and str(sc.get(&"_pending_export_content")).is_empty(),
+				"ScreenplayTab ExportFileDialog file_selected writes to explicit path and clears buffer"
+			)
+			if FileAccess.file_exists(sc_out_path):
+				DirAccess.remove_absolute(sc_out_path)
+			sc.set(&"_pending_export_ext", "md")
+			sc.set(&"_pending_export_content", "# Stale export")
+			sc_exp_dlg.canceled.emit()
+			check_fn.call(
+				str(sc.get(&"_pending_export_ext")).is_empty()
+				and str(sc.get(&"_pending_export_content")).is_empty(),
+				"ScreenplayTab ExportFileDialog canceled clears pending export buffers"
+			)
 		root.remove_child(sc)
 		sc.free()
 	else:

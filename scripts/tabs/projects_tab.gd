@@ -607,7 +607,7 @@ func _on_export_file_selected(path: String) -> void:
 	if mode == "gdd":
 		if not target_path.to_lower().ends_with(".md"):
 			target_path += ".md"
-		var out_md: String = DataStore.export_text_file(target_path, "md", content)
+		var out_md: String = DataStore.export_text_file(target_path, "md", content, true)
 		if out_md.is_empty():
 			_status_label.text = Loc.t("status_export_failed")
 			return
