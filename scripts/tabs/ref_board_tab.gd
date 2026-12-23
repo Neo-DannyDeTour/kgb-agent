@@ -110,6 +110,9 @@ var _pending_view_save: bool = false
 ## Project ID associated with pending debounced view changes.
 var _pending_view_project_id: String = ""
 
+## True when structural changes occurred while this tab was hidden.
+var _structure_dirty: bool = false
+
 ## Chapter selection dropdown in the top toolbar.
 @onready var _chapter_opt: OptionButton = $RootVBox/Toolbar/Margin/HBox/ChapterOpt
 
@@ -196,12 +199,18 @@ func _process(_delta: float) -> void:
 		set_process(false)
 
 
-## Flushes any pending debounced view changes when hiding the tab or closing the window.
+## Flushes pending view changes on hide/close and reloads deferred structural edits on show.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		_flush_pending_view_save()
-	elif what == NOTIFICATION_VISIBILITY_CHANGED and not visible:
-		_flush_pending_view_save()
+	elif what == NOTIFICATION_VISIBILITY_CHANGED:
+		if not is_visible_in_tree():
+			_flush_pending_view_save()
+		elif _structure_dirty:
+			_structure_dirty = false
+			var pid: String = DataStore.active_project_id
+			_project = DataStore.load_project(pid) if not pid.is_empty() else {}
+			_refresh_all(false)
 
 
 ## Flushes pending saves, stops worker tasks, and disconnects all global signals on exit tree.
@@ -1734,6 +1743,7 @@ func _on_media_deleted(ch_id: String, media_id: String) -> void:
 
 ## Reloads project data when a different project is opened.
 func _on_project_opened(project_id: String) -> void:
+	_structure_dirty = false
 	_flush_pending_view_save()
 	_project = DataStore.load_project(project_id) if not project_id.is_empty() else {}
 	_refresh_all(true)
@@ -1743,6 +1753,10 @@ func _on_project_opened(project_id: String) -> void:
 func _on_project_structure_changed(project_id: String, source_tab: String) -> void:
 	if source_tab == "ref_board" or project_id != DataStore.active_project_id:
 		return
+	if not is_visible_in_tree():
+		_structure_dirty = true
+		return
+	_structure_dirty = false
 	_project = DataStore.load_project(project_id)
 	_refresh_all(false)
 

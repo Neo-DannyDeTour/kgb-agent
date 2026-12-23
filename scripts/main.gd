@@ -29,9 +29,6 @@ const BASE_MIN_WINDOW_SIZE: Vector2i = Vector2i(1200, 740)
 ## Maximum fraction of usable screen dimensions allowed for window min_size.
 const MAX_MIN_SIZE_SCREEN_RATIO: float = 0.90
 
-## Schema helper preload for resolving active chapter titles in the header badge.
-const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
-
 ## Shared focus lifecycle helper preload for tab handoff.
 const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
 
@@ -86,6 +83,8 @@ var _nav_buttons: Array[Button] = []
 ## Tracks which workspace tab indices (`0..8`) have mounted their real scene.
 var _tab_loaded: Array[bool] = []
 var _shortcut_dialog: AcceptDialog = null
+var _badge_update_queued: bool = false
+var _badge_update_count: int = 0
 
 ## Top bar title label.
 @onready var _app_title: Label = $RootVBox/TopBar/Margin/HeaderHBox/AppTitle
@@ -459,6 +458,8 @@ func _apply_localized_header() -> void:
 
 ## Updates the active project badge text and color in the top bar.
 func _update_active_project_badge() -> void:
+	_badge_update_queued = false
+	_badge_update_count += 1
 	var prefix: String = Loc.t("active_project_prefix")
 	var pid: String = DataStore.active_project_id
 	if pid.is_empty():
@@ -466,12 +467,11 @@ func _update_active_project_badge() -> void:
 		_active_project_badge.tooltip_text = _active_project_badge.text
 		_active_project_badge.add_theme_color_override(&"font_color", ThemeBuilder.TEXT_MUTED)
 		return
-	var proj: Dictionary = DataStore.load_project(pid)
-	var proj_title: String = str(proj.get("title", pid)).strip_edges()
+	var summary: Dictionary = DataStore.get_project_summary(pid)
+	var proj_title: String = str(summary.get("title", pid)).strip_edges()
 	if proj_title.is_empty():
 		proj_title = pid
-	var active_ch: Dictionary = ProjectSchemaCls.get_active_chapter(proj)
-	var ch_title: String = str(active_ch.get("title", "")).strip_edges()
+	var ch_title: String = str(summary.get("active_chapter_title", "")).strip_edges()
 	if ch_title.is_empty():
 		_active_project_badge.text = "%s: %s" % [prefix, proj_title]
 	else:
@@ -610,14 +610,32 @@ func _handle_zoom_shortcut(key_event: InputEventKey) -> bool:
 	return false
 
 
+## Coalesces duplicate badge updates from project save and structure signals into one frame flush.
+func _schedule_active_project_badge_update() -> void:
+	if not is_inside_tree():
+		_update_active_project_badge()
+		return
+	if _badge_update_queued:
+		return
+	_badge_update_queued = true
+	call_deferred(&"_flush_active_project_badge")
+
+
+## Flushes a queued deferred active project badge refresh once per frame.
+func _flush_active_project_badge() -> void:
+	if not _badge_update_queued or not is_inside_tree():
+		return
+	_update_active_project_badge()
+
+
 ## Refreshes active project badge when a project is created, opened, saved, or deleted.
 func _on_project_badge_dirty(_project_id: String) -> void:
-	_update_active_project_badge()
+	_schedule_active_project_badge_update()
 
 
 ## Refreshes active project badge when active chapter or project structure changes.
 func _on_project_context_changed(_project_id: String, _detail: String) -> void:
-	_update_active_project_badge()
+	_schedule_active_project_badge_update()
 
 
 ## Shows busy amber indicator when streaming starts.

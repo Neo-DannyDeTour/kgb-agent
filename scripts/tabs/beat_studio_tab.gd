@@ -37,6 +37,7 @@ var _chapter_dialog_mode: String = ""
 var _suppress_matrix_spin: bool = false
 var _suppress_chapter_sel: bool = false
 var _suppress_self_project_open: bool = false
+var _structure_dirty: bool = false
 var _owns_ai_stream: bool = false
 var _backtracking_checks: Array[CheckBox] = []
 var _selected_coords: Array[String] = []
@@ -291,6 +292,7 @@ func _connect_ui_signals() -> void:
 		edit.focus_exited.connect(_on_bible_field_committed.bind(str(pair[1]), edit))
 		TextEditFocusHelperCls.install_tab_traversal(edit)
 	_story_mission_edit.focus_exited.connect(_on_mission_committed)
+	visibility_changed.connect(_on_visibility_changed)
 	TextEditFocusHelperCls.install_tab_traversal(_story_mission_edit)
 	TextEditFocusHelperCls.install_tab_traversal(_prompt_edit)
 
@@ -1303,6 +1305,7 @@ func _on_add_beat_to_studio(beat_id: int) -> void:
 	_status_label.text = "#%d %s" % [clamped, DataStore.get_beat_title(clamped)]
 ## Loads newly activated project from [DataStore] when `project_opened` emits.
 func _on_project_opened(project_id: String) -> void:
+	_structure_dirty = false
 	if _suppress_self_project_open and project_id == str(_project.get("id", "")):
 		_update_history_buttons()
 		return
@@ -1318,7 +1321,23 @@ func _on_project_opened(project_id: String) -> void:
 func _on_project_structure_changed(project_id: String, source_tab: String) -> void:
 	if source_tab == "beat_studio" or project_id != DataStore.active_project_id:
 		return
+	if not is_visible_in_tree():
+		_structure_dirty = true
+		return
+	_structure_dirty = false
 	var proj: Dictionary = DataStore.load_project(project_id)
+	if not proj.is_empty():
+		_load_project_into_ui(proj)
+## Reloads deferred structural changes once when Beat Studio becomes visible again.
+func _on_visibility_changed() -> void:
+	if not is_visible_in_tree() or not _structure_dirty:
+		return
+	_structure_dirty = false
+	var pid: String = DataStore.active_project_id
+	if pid.is_empty():
+		_reset_empty_workspace()
+		return
+	var proj: Dictionary = DataStore.load_project(pid)
 	if not proj.is_empty():
 		_load_project_into_ui(proj)
 ## Syncs chapter selection when another tab switches the active chapter.

@@ -2,9 +2,10 @@
 class_name ProjectsTab
 extends MarginContainer
 
-## Schema query helper preload for multi-chapter beat totals and active chapter metadata.
-const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 const TextEditFocusHelperCls = preload("res://scripts/ui/text_edit_focus_helper.gd")
+
+## Debounce interval in seconds for filtering project cards while typing.
+const SEARCH_DEBOUNCE_SEC: float = 0.15
 
 ## Selectable structure presets (`id`, `loc_key`, `acts`, `cols`, `rows`).
 const STRUCTURE_PRESETS: Array[Dictionary] = [
@@ -43,6 +44,12 @@ var _pending_delete_id: String = ""
 
 ## Guard preventing recursive preset <-> SpinBox sync loops.
 var _suppress_preset_sync: bool = false
+
+## One-shot timer debouncing search keystrokes, plus visibility-gated dirty/coalesce state.
+var _search_debounce_timer: Timer = null
+var _projects_dirty: bool = false
+var _refresh_queued: bool = false
+var _refresh_count: int = 0
 
 ## Top dismissible quick-start strip controls.
 @onready var _quick_start_panel: PanelContainer = $RootVBox/QuickStartPanel
@@ -155,17 +162,22 @@ func _ready() -> void:
 	_advanced_toggle_btn.toggled.connect(_on_advanced_toggled)
 	for spin: SpinBox in [_acts_spin, _cols_spin, _rows_spin]:
 		spin.value_changed.connect(_on_custom_dim_changed)
+	_search_debounce_timer = Timer.new()
+	_search_debounce_timer.one_shot = true
+	_search_debounce_timer.wait_time = SEARCH_DEBOUNCE_SEC
+	_search_debounce_timer.timeout.connect(_on_search_debounce_timeout)
+	add_child(_search_debounce_timer)
+
 	_create_open_btn.pressed.connect(_on_create_open_pressed)
 	_import_btn.pressed.connect(_on_import_project_pressed)
 	_import_dialog.file_selected.connect(_on_import_file_selected)
 	_import_preview_dialog.confirmed.connect(_on_import_confirmed)
 	_search_edit.text_changed.connect(_on_search_changed)
-	_import_btn.pressed.connect(_on_import_project_pressed)
 	_delete_dialog.confirmed.connect(_on_delete_confirmed)
+	visibility_changed.connect(_on_visibility_changed)
 	TextEditFocusHelperCls.install_tab_traversal(_premise_edit)
 
 	_import_dialog.filters = PackedStringArray(["*.json ; Project JSON"])
-	_import_dialog.file_selected.connect(_on_import_file_selected)
 	_export_dialog.file_selected.connect(_on_export_file_selected)
 	_export_dialog.canceled.connect(_on_export_dialog_canceled)
 
@@ -183,6 +195,8 @@ func _ready() -> void:
 
 ## Disconnects global [Events] signals when leaving the scene tree.
 func _exit_tree() -> void:
+	if _search_debounce_timer != null:
+		_search_debounce_timer.stop()
 	if Events.project_created.is_connected(_on_projects_changed):
 		Events.project_created.disconnect(_on_projects_changed)
 	if Events.project_opened.is_connected(_on_projects_changed):
@@ -293,12 +307,17 @@ func _update_advanced_toggle_text() -> void:
 
 ## Rebuilds the Recent Projects card list filtered by the search query.
 func _refresh_projects_list() -> void:
+	_projects_dirty = false
+	_refresh_queued = false
+	if _search_debounce_timer != null:
+		_search_debounce_timer.stop()
+	_refresh_count += 1
 	var focus_state: Dictionary = FocusLifecycleCls.capture_list_focus(_projects_list)
 	for child: Node in _projects_list.get_children():
 		child.queue_free()
 
 	var query: String = _search_edit.text.strip_edges().to_lower()
-	var all_projects: Array[Dictionary] = DataStore.list_projects()
+	var all_projects: Array[Dictionary] = DataStore.list_project_summaries()
 	var shown_count: int = 0
 
 	for proj: Dictionary in all_projects:
@@ -322,14 +341,9 @@ func _build_project_card(proj: Dictionary) -> PanelContainer:
 	var title: String = str(proj.get("title", proj_id))
 	var premise: String = str(proj.get("premise", "")).strip_edges()
 	var updated_at: String = str(proj.get("updated_at", ""))
-	var active_ch: Dictionary = ProjectSchemaCls.get_active_chapter(proj)
-	var fw_id: String = str(active_ch.get("framework_id", proj.get("framework_id", "none")))
-	var chapters_var: Variant = proj.get("chapters")
-	var ch_count: int = 1
-	if chapters_var is Array:
-		var chapters_arr: Array = chapters_var
-		ch_count = chapters_arr.size()
-	var placed_count: int = ProjectSchemaCls.count_total_beats(proj)
+	var fw_id: String = str(proj.get("framework_id", "none"))
+	var ch_count: int = int(proj.get("chapter_count", 1))
+	var placed_count: int = int(proj.get("beat_count", 0))
 
 	var is_active: bool = (proj_id == DataStore.active_project_id and not proj_id.is_empty())
 	var card: PanelContainer = PanelContainer.new()
@@ -527,10 +541,9 @@ func _on_open_project_pressed(proj_id: String) -> void:
 	Events.switch_main_tab.emit(1)
 
 
-## Duplicates an existing project and refreshes the list.
+## Duplicates an existing project (list refreshes via DataStore project_created signal).
 func _on_duplicate_project_pressed(proj_id: String) -> void:
 	DataStore.duplicate_project(proj_id)
-	_refresh_projects_list()
 
 
 ## Opens the OS-native dialog to import a portable project `.json` file.
@@ -547,7 +560,6 @@ func _on_import_file_selected(path: String) -> void:
 		return
 	var title: String = str(imported.get("title", ""))
 	_status_label.text = _format_status("status_imported_project", title)
-	_refresh_projects_list()
 
 
 ## Prompts an OS-native save dialog to export a project as portable JSON.
@@ -719,7 +731,6 @@ func _on_import_confirmed() -> void:
 		str((proj_var as Dictionary).get("title", new_id)) if proj_var is Dictionary else new_id
 	)
 	_status_label.text = Loc.t("status_import_ok") % proj_title
-	_refresh_projects_list()
 	if not new_id.is_empty():
 		DataStore.set_active_project(new_id)
 		Events.switch_main_tab.emit(1)
@@ -735,28 +746,66 @@ func _on_delete_project_pressed(proj_id: String, title: String) -> void:
 	FocusLifecycleCls.open_modal(_delete_dialog, _delete_dialog.get_ok_button(), _search_edit)
 
 
-## Executes confirmed project deletion.
+## Executes confirmed project deletion (list refreshes via DataStore project_deleted signal).
 func _on_delete_confirmed() -> void:
 	if not _pending_delete_id.is_empty():
 		DataStore.delete_project(_pending_delete_id)
 		_pending_delete_id = ""
+
+
+## Schedules a debounced in-memory filter rebuild when search text changes.
+func _on_search_changed(_new_text: String) -> void:
+	if not is_visible_in_tree():
+		_projects_dirty = true
+		return
+	if _search_debounce_timer != null and is_inside_tree():
+		_search_debounce_timer.start()
+	else:
 		_refresh_projects_list()
 
 
-## Re-filters the project list when search text changes.
-func _on_search_changed(_new_text: String) -> void:
+## Flushes debounced search query filtering when the search timer expires.
+func _on_search_debounce_timeout() -> void:
+	if not is_visible_in_tree():
+		_projects_dirty = true
+		return
 	_refresh_projects_list()
+
+
+## Marks project list dirty and coalesces visible refreshes into one deferred rebuild.
+func _request_projects_refresh() -> void:
+	_projects_dirty = true
+	if not is_visible_in_tree():
+		return
+	if _refresh_queued:
+		return
+	_refresh_queued = true
+	call_deferred(&"_flush_projects_refresh")
+
+
+## Flushes a coalesced deferred projects list rebuild if still visible and dirty.
+func _flush_projects_refresh() -> void:
+	_refresh_queued = false
+	if not _projects_dirty or not is_visible_in_tree():
+		return
+	_refresh_projects_list()
+
+
+## Flushes deferred project card rebuilds once when this tab becomes visible again.
+func _on_visibility_changed() -> void:
+	if is_visible_in_tree() and _projects_dirty:
+		_refresh_projects_list()
 
 
 ## Refreshes project cards when project data changes globally.
 func _on_projects_changed(_project_id: String) -> void:
-	_refresh_projects_list()
+	_request_projects_refresh()
 
 
 ## Refreshes localized labels and cards on EN/RU language toggle.
 func _on_language_changed(_lang_code: String) -> void:
 	_apply_localization()
-	_refresh_projects_list()
+	_request_projects_refresh()
 
 
 ## Handles centralized desktop shortcuts dispatched from MainController.

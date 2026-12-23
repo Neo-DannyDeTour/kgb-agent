@@ -77,6 +77,7 @@ var _editor_font_size: int = FONT_SIZE_DEFAULT
 var _dirty_seq: bool = false
 var _dirty_title: bool = false
 var _dirty_script: bool = false
+var _structure_dirty: bool = false
 
 
 ## Line format cycle, autocomplete provider, and re-entrancy guards for `_script_edit`.
@@ -1244,10 +1245,17 @@ func _on_ai_draft_pressed() -> void:
 	)
 
 ## Reloads project/chapter or toggles language on global events.
-func _on_project_opened(project_id: String) -> void: _reload_project(project_id, true)
+func _on_project_opened(project_id: String) -> void:
+	_structure_dirty = false
+	_reload_project(project_id, true)
 func _on_project_structure_changed(project_id: String, source_tab: String) -> void:
-	if project_id == DataStore.active_project_id and source_tab != SOURCE_TAB:
-		_reload_project(project_id, false)
+	if project_id != DataStore.active_project_id or source_tab == SOURCE_TAB:
+		return
+	if not is_visible_in_tree():
+		_structure_dirty = true
+		return
+	_structure_dirty = false
+	_reload_project(project_id, false)
 func _on_active_chapter_changed(project_id: String, chapter_id: String) -> void:
 	if project_id != DataStore.active_project_id: return
 	if not _scope_chapter_id.is_empty() and _scope_chapter_id != chapter_id:
@@ -1260,7 +1268,11 @@ func _on_history_changed(_project_id: String) -> void:
 	var has_proj: bool = not DataStore.active_project_id.is_empty()
 	_history_undo_btn.disabled = not (has_proj and DataStore.history.can_undo())
 func _on_visibility_changed() -> void:
-	if not visible: _on_flush_pending_edits_requested()
+	if not is_visible_in_tree():
+		_on_flush_pending_edits_requested()
+	elif _structure_dirty:
+		_structure_dirty = false
+		_reload_project(DataStore.active_project_id, false)
 func _on_flush_pending_edits_requested() -> void:
 	_flush_all_dirty()
 	_commit_credit_bar()
