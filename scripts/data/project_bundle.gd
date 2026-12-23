@@ -8,6 +8,19 @@ const BUNDLE_VERSION: int = 1
 ## Project schema helper preload for normalization and beat counting.
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 
+## Counter tracking ZIP archive opens via `_open_and_validate_zip` for regression tests.
+static var _zip_open_count: int = 0
+
+
+## Returns the number of ZIP archive opens recorded since the last reset.
+static func get_zip_open_count() -> int:
+	return _zip_open_count
+
+
+## Resets the ZIP archive open counter used by single-pass import tests.
+static func reset_zip_open_count() -> void:
+	_zip_open_count = 0
+
 
 ## Returns true if an archive entry path is relative and free of path traversal segments.
 static func is_safe_archive_path(entry_path: String) -> bool:
@@ -150,7 +163,7 @@ static func inspect_bundle(zip_path: String) -> Dictionary:
 	var norm: Dictionary = ProjectSchemaCls.normalize_project(proj)
 	var media_count: int = 0
 	for f: String in files:
-		if f.begins_with("media/"):
+		if f.begins_with("media/") and not f.ends_with("/"):
 			media_count += 1
 	var summaries: Array[String] = _build_chapter_summaries(norm)
 	return {
@@ -188,6 +201,17 @@ static func import_bundle(
 			"ok": false, "error": "Bundle is missing a valid project.json",
 			"project": {}, "media_count": 0
 		}
+	return _import_open_bundle(reader, files, raw_proj, new_project_id, media_root)
+
+
+## Imports a bundle from an already-open `ZIPReader`, validated `files`, and parsed `raw_proj`.
+static func _import_open_bundle(
+	reader: ZIPReader,
+	files: PackedStringArray,
+	raw_proj: Dictionary,
+	new_project_id: String,
+	media_root: String
+) -> Dictionary:
 	var old_id: String = str(raw_proj.get("id", "")).strip_edges()
 	var unpack_res: Dictionary = _unpack_bundle_media(reader, files, new_project_id, media_root)
 	reader.close()
@@ -220,12 +244,14 @@ static func _open_and_validate_zip(zip_path: String) -> Dictionary:
 	if abs_zip.is_empty() or not FileAccess.file_exists(abs_zip):
 		return {"ok": false, "error": "Bundle file not found"}
 	var reader: ZIPReader = ZIPReader.new()
+	_zip_open_count += 1
 	var open_err: Error = reader.open(abs_zip)
 	if open_err != OK:
 		return {"ok": false, "error": "Could not open ZIP archive (err %d)" % int(open_err)}
 	var files: PackedStringArray = reader.get_files()
 	for entry: String in files:
-		if not is_safe_archive_path(entry):
+		var check_path: String = entry.trim_suffix("/") if entry.ends_with("/") else entry
+		if not is_safe_archive_path(check_path):
 			reader.close()
 			return {"ok": false, "error": "Unsafe archive path blocked: %s" % entry}
 	return {"ok": true, "error": "", "reader": reader, "files": files}
@@ -253,7 +279,7 @@ static func _unpack_bundle_media(
 	var dest_virt_root: String = "%s/%s" % [media_root, new_project_id]
 	var dest_abs_root: String = ProjectSettings.globalize_path(dest_virt_root).replace("\\", "/")
 	for entry: String in files:
-		if not entry.begins_with("media/"):
+		if not entry.begins_with("media/") or entry.ends_with("/"):
 			continue
 		var rel_sub: String = entry.substr("media/".length())
 		if not is_safe_archive_path(rel_sub):
@@ -352,11 +378,20 @@ static func import_project_source(
 ) -> Dictionary:
 	var lower: String = file_path.strip_edges().to_lower()
 	if lower.ends_with(".kgb.zip") or lower.ends_with(".zip"):
-		var preview: Dictionary = inspect_bundle(file_path)
-		if not bool(preview.get("ok", false)):
-			return preview
-		var new_id: String = str(make_id_fn.call(str(preview.get("title", "Imported Project"))))
-		var imp: Dictionary = import_bundle(file_path, new_id, media_root)
+		var read_res: Dictionary = _open_and_validate_zip(file_path)
+		if not bool(read_res.get("ok", false)):
+			return read_res
+		var reader: ZIPReader = read_res["reader"]
+		var files: PackedStringArray = read_res["files"]
+		var raw_proj: Dictionary = _read_bundle_project(reader)
+		if raw_proj.is_empty():
+			reader.close()
+			return {"ok": false, "error": "Bundle is missing a valid project.json"}
+		var title: String = str(raw_proj.get("title", "")).strip_edges()
+		if title.is_empty():
+			title = "Untitled Project"
+		var new_id: String = str(make_id_fn.call(title))
+		var imp: Dictionary = _import_open_bundle(reader, files, raw_proj, new_id, media_root)
 		if bool(imp.get("ok", false)):
 			imp["project_id"] = new_id
 		return imp
