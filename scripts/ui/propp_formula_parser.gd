@@ -36,6 +36,25 @@ const SUBSCRIPT_DIGITS: String = "₀₁₂₃₄₅₆₇₈₉"
 ## ASCII digits corresponding to superscript and subscript numerals.
 const ASCII_DIGITS: String = "0123456789"
 
+## Maximum cached lookup/subtype entries retained across distinct input dictionaries.
+const MAX_CACHE_ENTRIES: int = 16
+
+static var _repeat_rx: RegEx = null
+static var _punct_rx: RegEx = null
+static var _move_rx: RegEx = null
+static var _lookup_cache: Array[Dictionary] = []
+static var _subtype_cache: Array[Dictionary] = []
+static var _regex_compile_count: int = 0
+static var _lookup_build_count: int = 0
+static var _subtype_build_count: int = 0
+static var _describe_token_call_count: int = 0
+
+
+## Clears cached symbol and subtype lookup tables so tests or data reloads rebuild cleanly.
+static func clear_cache() -> void:
+	_lookup_cache.clear()
+	_subtype_cache.clear()
+
 
 ## Parses and validates `formula_str` using `fallback_map`, `propp_data`, and `lang`.
 static func parse(
@@ -64,12 +83,10 @@ static func parse(
 			"errors": errors
 		}
 
-	var lookup: Dictionary = _build_lookup(fallback_map, propp_data, lang)
-	var subtype_lookup: Dictionary = _build_subtype_lookup(propp_data, lang)
-	var repeat_rx: RegEx = RegEx.new()
-	repeat_rx.compile("(?i)^(?:[×x]\\d+|[⁰¹²³⁴⁵⁶⁷⁸⁹]+)$")
-	var punct_rx: RegEx = RegEx.new()
-	punct_rx.compile("^[\\-–—\\.…·]+$")
+	var lookup: Dictionary = _get_cached_lookup(fallback_map, propp_data, lang)
+	var subtype_lookup: Dictionary = _get_cached_subtype_lookup(propp_data, lang)
+	var repeat_rx: RegEx = _get_repeat_rx()
+	var punct_rx: RegEx = _get_punct_rx()
 
 	var segments: Array[Dictionary] = _split_move_segments(cleaned)
 	for seg_idx: int in range(segments.size()):
@@ -173,12 +190,13 @@ static func describe_token(
 	propp_data: Dictionary,
 	lang: String = "en"
 ) -> String:
+	_describe_token_call_count += 1
 	var cleaned: String = token_str.strip_edges()
 	if cleaned.is_empty():
 		return ""
 	var use_ru: bool = (lang == "ru")
-	var lookup: Dictionary = _build_lookup(fallback_map, propp_data, lang)
-	var subtype_lookup: Dictionary = _build_subtype_lookup(propp_data, lang)
+	var lookup: Dictionary = _get_cached_lookup(fallback_map, propp_data, lang)
+	var subtype_lookup: Dictionary = _get_cached_subtype_lookup(propp_data, lang)
 	var segments: Array[Dictionary] = _split_move_segments(cleaned)
 	var lines: Array[String] = []
 	for seg: Dictionary in segments:
@@ -358,8 +376,7 @@ static func get_structural_modes(propp_data: Dictionary, lang: String = "en") ->
 
 ## Splits `cleaned` into ordered move segments (`{label, body}`) using move headers.
 static func _split_move_segments(cleaned: String) -> Array[Dictionary]:
-	var move_rx: RegEx = RegEx.new()
-	move_rx.compile("(?i)\\b(?:move\\s*\\d+(?:\\s*[-–]\\s*\\d+)?|m\\d+)\\s*:")
+	var move_rx: RegEx = _get_move_rx()
 	var matches: Array[RegExMatch] = move_rx.search_all(cleaned)
 	if matches.is_empty():
 		return [{"label": "Move 1", "body": cleaned}]
@@ -446,6 +463,137 @@ static func _collect_beats(fn_info: Dictionary, suggested_beats: Array[int]) -> 
 			if not suggested_beats.has(b_id):
 				suggested_beats.append(b_id)
 	return beat_list
+
+
+## Returns the lazily compiled repeat multiplier regex (`×3`, `x3`, `³`).
+static func _get_repeat_rx() -> RegEx:
+	if _repeat_rx == null:
+		_repeat_rx = RegEx.new()
+		_repeat_rx.compile("(?i)^(?:[×x]\\d+|[⁰¹²³⁴⁵⁶⁷⁸⁹]+)$")
+		_regex_compile_count += 1
+	return _repeat_rx
+
+
+## Returns the lazily compiled pure-punctuation token regex.
+static func _get_punct_rx() -> RegEx:
+	if _punct_rx == null:
+		_punct_rx = RegEx.new()
+		_punct_rx.compile("^[\\-–—\\.…·]+$")
+		_regex_compile_count += 1
+	return _punct_rx
+
+
+## Returns the lazily compiled move header regex (`Move 1:`, `Move 1-2:`, `M1:`).
+static func _get_move_rx() -> RegEx:
+	if _move_rx == null:
+		_move_rx = RegEx.new()
+		_move_rx.compile("(?i)\\b(?:move\\s*\\d+(?:\\s*[-–]\\s*\\d+)?|m\\d+)\\s*:")
+		_regex_compile_count += 1
+	return _move_rx
+
+
+## Returns cached merged symbol lookup keyed by `fallback_map`, `propp_data`, and `lang`.
+static func _get_cached_lookup(
+	fallback_map: Dictionary,
+	propp_data: Dictionary,
+	lang: String
+) -> Dictionary:
+	var fb_empty: bool = fallback_map.is_empty()
+	var fb_size: int = fallback_map.size()
+	var fb_ro: bool = fallback_map.is_read_only()
+	var pd_empty: bool = propp_data.is_empty()
+	var funcs_var: Variant = propp_data.get("functions")
+	var funcs_size: int = (funcs_var as Array).size() if funcs_var is Array else -1
+	for entry: Dictionary in _lookup_cache:
+		if str(entry.get("lang", "")) != lang:
+			continue
+		var pd_match: bool = (
+			(bool(entry.get("pd_empty", false)) and pd_empty)
+			or (
+				is_same(entry.get("pd_ref"), propp_data)
+				and is_same(entry.get("funcs_ref"), funcs_var)
+				and int(entry.get("funcs_size", -2)) == funcs_size
+			)
+		)
+		if not pd_match:
+			continue
+		if _fallback_matches_entry(entry, fallback_map, fb_empty, fb_size, fb_ro):
+			return entry["result"] as Dictionary
+	var built: Dictionary = _build_lookup(fallback_map, propp_data, lang)
+	built.make_read_only()
+	_lookup_build_count += 1
+	if _lookup_cache.size() >= MAX_CACHE_ENTRIES:
+		_lookup_cache.pop_front()
+	_lookup_cache.append({
+		"lang": lang,
+		"fb_empty": fb_empty,
+		"fb_ro": fb_ro,
+		"fb_ref": fallback_map,
+		"fb_refs": [fallback_map],
+		"fb_size": fb_size,
+		"pd_empty": pd_empty,
+		"pd_ref": propp_data,
+		"funcs_ref": funcs_var,
+		"funcs_size": funcs_size,
+		"result": built
+	})
+	return built
+
+
+## Matches `fallback_map` against a lookup cache entry via O(1) identity or read-only aliasing.
+static func _fallback_matches_entry(
+	entry: Dictionary,
+	fallback_map: Dictionary,
+	fb_empty: bool,
+	fb_size: int,
+	fb_ro: bool
+) -> bool:
+	if bool(entry.get("fb_empty", false)) and fb_empty:
+		return true
+	if int(entry.get("fb_size", -1)) != fb_size:
+		return false
+	var refs: Array = entry.get("fb_refs", []) as Array
+	for ref_v: Variant in refs:
+		if is_same(ref_v, fallback_map):
+			return true
+	if fb_ro and bool(entry.get("fb_ro", false)) and entry.get("fb_ref") == fallback_map:
+		refs.append(fallback_map)
+		return true
+	return false
+
+
+## Returns cached normalized subtype lookup keyed by `propp_data` and `lang`.
+static func _get_cached_subtype_lookup(propp_data: Dictionary, lang: String) -> Dictionary:
+	var pd_empty: bool = propp_data.is_empty()
+	var funcs_var: Variant = propp_data.get("functions")
+	var funcs_size: int = (funcs_var as Array).size() if funcs_var is Array else -1
+	for entry: Dictionary in _subtype_cache:
+		if str(entry.get("lang", "")) != lang:
+			continue
+		var pd_match: bool = (
+			(bool(entry.get("pd_empty", false)) and pd_empty)
+			or (
+				is_same(entry.get("pd_ref"), propp_data)
+				and is_same(entry.get("funcs_ref"), funcs_var)
+				and int(entry.get("funcs_size", -2)) == funcs_size
+			)
+		)
+		if pd_match:
+			return entry["result"] as Dictionary
+	var built: Dictionary = _build_subtype_lookup(propp_data, lang)
+	built.make_read_only()
+	_subtype_build_count += 1
+	if _subtype_cache.size() >= MAX_CACHE_ENTRIES:
+		_subtype_cache.pop_front()
+	_subtype_cache.append({
+		"lang": lang,
+		"pd_empty": pd_empty,
+		"pd_ref": propp_data,
+		"funcs_ref": funcs_var,
+		"funcs_size": funcs_size,
+		"result": built
+	})
+	return built
 
 
 ## Builds combined Propp symbol lookup from `fallback_map` and `propp_data["functions"]`.
