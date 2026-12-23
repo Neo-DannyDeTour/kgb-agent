@@ -361,6 +361,7 @@ func apply_loaded_texture(tex: ImageTexture, aspect: float, mtime: int = -1) -> 
 	_texture_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_texture_rect.visible = true
 	_missing_lbl.visible = false
+	_update_open_button_state()
 	if not _has_explicit_size and not _is_resizing and not _is_dragging:
 		size = _compute_default_size(_aspect_ratio)
 
@@ -384,6 +385,7 @@ func update_image_path(new_path: String) -> void:
 	if not _ui_built:
 		return
 	_update_header_texts()
+	_update_open_button_state()
 	if _is_missing_state and _missing_lbl != null:
 		_missing_lbl.text = "%s\n%s" % [Loc.t("ref_missing_file"), image_path.get_file()]
 
@@ -516,13 +518,21 @@ func _update_header_texts() -> void:
 		_title_lbl.tooltip_text = image_path
 
 
+## Enables the external open button only when `image_path` is a safe external raster image.
+func _update_open_button_state() -> void:
+	if _open_btn == null:
+		return
+	_open_btn.disabled = not SafeLauncherCls.is_valid_media_path(
+		image_path, SafeLauncherCls.EXTERNAL_IMAGE_EXTS, true
+	)
+
+
 ## Resolves cached proxy texture without disk I/O or marks card for async worker decode.
 func _init_texture_from_cache_or_placeholder() -> Vector2:
 	var abs_path: String = SafeLauncherCls.validate_media_path(
 		image_path, SafeLauncherCls.IMAGE_EXTS, true
 	)
-	if _open_btn != null:
-		_open_btn.disabled = abs_path.is_empty()
+	_update_open_button_state()
 	if abs_path.is_empty():
 		_needs_async_load = false
 		_cached_mtime = -1
@@ -551,6 +561,7 @@ func _init_texture_from_cache_or_placeholder() -> Vector2:
 ## Synchronizes header labels and body display once internal child controls exist.
 func _sync_built_ui_state() -> void:
 	_update_header_texts()
+	_update_open_button_state()
 	if _pending_tex != null:
 		_texture_rect.texture = _pending_tex
 		_texture_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -768,7 +779,7 @@ func _on_draw_resize_grip() -> void:
 
 ## Opens the image file in the operating system's default viewer.
 func _on_open_external_pressed() -> void:
-	SafeLauncherCls.open_media_file(image_path, SafeLauncherCls.IMAGE_EXTS)
+	SafeLauncherCls.open_media_file(image_path, SafeLauncherCls.EXTERNAL_IMAGE_EXTS)
 
 
 ## Requests deletion of this reference card.
