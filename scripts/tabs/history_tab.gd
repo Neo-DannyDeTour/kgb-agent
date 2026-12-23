@@ -41,6 +41,18 @@ var _changed_beats: Array[Dictionary] = []
 ## Currently selected beat diff entry (`{}` when viewing all changed beats).
 var _selected_beat_diff: Dictionary = {}
 
+## Whether timeline rows and diff inspector need refreshing when visible.
+var _timeline_dirty: bool = false
+
+## Whether localized toolbar/inspector strings need re-applying when visible.
+var _localization_dirty: bool = false
+
+## Whether a coalesced deferred refresh is already scheduled for the current frame.
+var _refresh_queued: bool = false
+
+## Total count of `_refresh_timeline()` executions (used by performance regression tests).
+var _refresh_count: int = 0
+
 const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
 
 ## Shortcut helper preload for dynamic platform modifier labels.
@@ -150,9 +162,13 @@ func _ready() -> void:
 	Events.project_opened.connect(_on_history_changed)
 	Events.project_deleted.connect(_on_history_changed)
 	Events.language_changed.connect(_on_language_changed)
+	visibility_changed.connect(_on_visibility_changed)
 
 	_apply_localization()
-	_refresh_timeline()
+	if is_visible_in_tree():
+		_refresh_timeline()
+	else:
+		_timeline_dirty = true
 
 
 ## Disconnects global [Events] signals when leaving the scene tree.
@@ -219,9 +235,8 @@ func _apply_localization() -> void:
 
 ## Rebuilds the timeline list newest-first, updates toolbar states, and refreshes inspector.
 func _refresh_timeline() -> void:
+	_refresh_count += 1
 	var focus_state: Dictionary = FocusLifecycleCls.capture_list_focus(_timeline_list)
-	for child: Node in _timeline_list.get_children():
-		child.queue_free()
 
 	var has_project: bool = not DataStore.active_project_id.is_empty()
 	var entries: Array[Dictionary] = []
@@ -237,7 +252,7 @@ func _refresh_timeline() -> void:
 	if not has_project or entries.is_empty():
 		_selected_index = -1
 		_compare_index = -1
-		_rebuild_timeline_rows([], -1)
+		_rebuild_timeline_rows([], -1, focus_state)
 		_populate_compare_options([])
 		_refresh_inspector()
 		return
@@ -247,16 +262,27 @@ func _refresh_timeline() -> void:
 	if _compare_index >= entries.size() or _compare_index == _selected_index:
 		_compare_index = -1
 
-	_rebuild_timeline_rows(entries, current_index)
+	_rebuild_timeline_rows(entries, current_index, focus_state)
 	_populate_compare_options(entries)
 	_refresh_inspector()
 
 
 ## Rebuilds the visual row cards inside `_timeline_list`.
-func _rebuild_timeline_rows(entries: Array[Dictionary], current_index: int) -> void:
+func _rebuild_timeline_rows(
+	entries: Array[Dictionary],
+	current_index: int,
+	focus_state: Dictionary = {}
+) -> void:
+	var effective_focus: Dictionary = (
+		focus_state if not focus_state.is_empty()
+		else FocusLifecycleCls.capture_list_focus(_timeline_list)
+	)
 	for child: Node in _timeline_list.get_children():
 		child.queue_free()
 	if entries.is_empty():
+		FocusLifecycleCls.restore_list_focus(
+			_timeline_list, effective_focus, _get_toolbar_fallback()
+		)
 		return
 
 	var btn_normal: StyleBoxFlat = ThemeBuilder.make_flat_box(COLOR_CLEAR, COLOR_CLEAR, 5, 0, 0)
@@ -272,7 +298,9 @@ func _rebuild_timeline_rows(entries: Array[Dictionary], current_index: int) -> v
 		)
 		_timeline_list.add_child(row)
 
-	FocusLifecycleCls.restore_list_focus(_timeline_list, {}, _get_toolbar_fallback())
+	FocusLifecycleCls.restore_list_focus(
+		_timeline_list, effective_focus, _get_toolbar_fallback()
+	)
 
 
 ## Builds one clickable timeline snapshot card with active and selected highlights.
@@ -612,15 +640,52 @@ func _on_full_restore_confirmed() -> void:
 		print("[HistoryTab] Restored full project from snapshot #%d" % (_selected_index + 1))
 
 
-## Refreshes the timeline and diff inspector when project history or active project changes.
+## Flushes pending localization or timeline refreshes when the History tab becomes visible.
+func _on_visibility_changed() -> void:
+	if not is_visible_in_tree():
+		return
+	if _localization_dirty or _timeline_dirty:
+		_flush_pending_refresh()
+
+
+## Schedules a single coalesced deferred refresh for back-to-back signals in one frame.
+func _schedule_refresh() -> void:
+	if _refresh_queued:
+		return
+	_refresh_queued = true
+	call_deferred(&"_flush_pending_refresh")
+
+
+## Applies pending localization and/or timeline refresh once while visible.
+func _flush_pending_refresh() -> void:
+	_refresh_queued = false
+	if not is_visible_in_tree():
+		return
+	var need_localization: bool = _localization_dirty
+	var need_timeline: bool = _timeline_dirty
+	_localization_dirty = false
+	_timeline_dirty = false
+	if need_localization:
+		_apply_localization()
+	if need_timeline:
+		_refresh_timeline()
+
+
+## Marks timeline dirty and defers or coalesces refresh when history or active project changes.
 func _on_history_changed(_project_id: String) -> void:
-	_refresh_timeline()
+	_timeline_dirty = true
+	if not is_visible_in_tree():
+		return
+	_schedule_refresh()
 
 
-## Re-applies translations and rebuilds timeline and inspector on EN/RU language toggle.
+## Marks localization and timeline dirty and defers or coalesces refresh on language toggle.
 func _on_language_changed(_lang_code: String) -> void:
-	_apply_localization()
-	_refresh_timeline()
+	_localization_dirty = true
+	_timeline_dirty = true
+	if not is_visible_in_tree():
+		return
+	_schedule_refresh()
 
 
 ## Returns the first enabled toolbar button as a safe focus fallback.

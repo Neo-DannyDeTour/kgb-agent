@@ -23,6 +23,7 @@ static func run_all(root: Node, data_store: Node, check_fn: Callable) -> void:
 	_test_renumber_locked_seqs(check_fn)
 	_test_lock_ui_controls(root, check_fn)
 	_test_history_tab_and_selective_restore(root, data_store, check_fn)
+	_test_history_tab_hidden_deferral_and_coalescing(root, data_store, check_fn)
 	_test_screenplay_dirty_flush(root, data_store, check_fn)
 	_test_new_localization_keys(check_fn)
 
@@ -244,6 +245,151 @@ static func _test_history_tab_and_selective_restore(
 	root.remove_child(htab)
 	htab.free()
 	data_store.call(&"delete_project", pid)
+	data_store.call(&"set_active_project", prev_active)
+
+
+## Verifies hidden HistoryTab defers edits/language, flushes on show, and coalesces visible signals.
+static func _test_history_tab_hidden_deferral_and_coalescing(
+	root: Node,
+	data_store: Node,
+	check_fn: Callable
+) -> void:
+	var prev_active: String = str(data_store.get(&"active_project_id"))
+	var prev_lang: String = str(data_store.get(&"language"))
+	var c1: Dictionary = data_store.call(&"create_project", "Hist Defer A", 1, 2, 2)
+	var c2: Dictionary = data_store.call(&"create_project", "Hist Defer B", 1, 2, 2)
+	var pid_a: String = str(c1.get("id", ""))
+	var pid_b: String = str(c2.get("id", ""))
+	if pid_a.is_empty() or pid_b.is_empty():
+		check_fn.call(false, "HistoryTab deferral test projects created")
+		return
+
+	var pa: Dictionary = data_store.call(&"load_project", pid_a)
+	var ch_a: Dictionary = (pa["chapters"] as Array)[0]
+	((ch_a["matrix"] as Dictionary)["cells"] as Dictionary)["a0_r0_c0"] = {
+		"beat_uid": "b_1", "seq_code": "0100", "custom_title": "Opening",
+		"beat_ids": [1], "notes": "INITIAL_LINE", "locked": false
+	}
+	(pa["script"] as Dictionary)["beat_scripts"] = {"ch_1::b_1": "INITIAL_LINE"}
+	data_store.call(&"save_project", pid_a, pa, "", "")
+	data_store.call(&"set_active_project", pid_a)
+
+	var tab_container: TabContainer = TabContainer.new()
+	var other_tab: Control = Control.new()
+	other_tab.name = "Editor"
+	var packed: PackedScene = ResourceLoader.load("res://scenes/tabs/history_tab.tscn")
+	var htab: Control = packed.instantiate() as Control
+	htab.name = "History"
+	tab_container.add_child(other_tab)
+	tab_container.add_child(htab)
+	root.add_child(tab_container)
+
+	check_fn.call(
+		int(htab.get(&"_refresh_count")) == 0 and bool(htab.get(&"_timeline_dirty")),
+		"HistoryTab mounted hidden skips initial _refresh_timeline and marks _timeline_dirty"
+	)
+
+	tab_container.current_tab = 1
+	var rc_after_first_show: int = int(htab.get(&"_refresh_count"))
+	check_fn.call(
+		rc_after_first_show == 1 and not bool(htab.get(&"_timeline_dirty")),
+		"HistoryTab flushes initial dirty state once when first shown"
+	)
+
+	htab.call(&"select_snapshot_for_preview", 0)
+	tab_container.current_tab = 0
+
+	var timeline_list: VBoxContainer = (
+		htab.find_child("TimelineList", true, false) as VBoxContainer
+	)
+	var rich: RichTextLabel = htab.find_child("DiffRichText", true, false) as RichTextLabel
+	var title_lbl: Label = htab.find_child("TitleLabel", true, false) as Label
+	var undo_btn: Button = htab.find_child("UndoBtn", true, false) as Button
+	var clear_btn: Button = htab.find_child("ClearBtn", true, false) as Button
+	var compare_opt: OptionButton = (
+		htab.find_child("CompareTargetOption", true, false) as OptionButton
+	)
+	var row_ids_before: Array[int] = []
+	if timeline_list != null:
+		for child: Node in timeline_list.get_children():
+			if not child.is_queued_for_deletion():
+				row_ids_before.append(child.get_instance_id())
+	var title_before: String = title_lbl.text if title_lbl != null else ""
+
+	for i: int in range(1, 4):
+		var pa_edit: Dictionary = data_store.call(&"load_project", pid_a)
+		(pa_edit["script"] as Dictionary)["beat_scripts"] = {
+			"ch_1::b_1": "HIDDEN_EDIT_MARKER_%d" % i
+		}
+		data_store.call(&"save_project", pid_a, pa_edit, "Hidden Edit %d" % i, "test")
+
+	var rows_untouched: bool = timeline_list != null
+	if timeline_list != null:
+		var live_ids: Array[int] = []
+		for child: Node in timeline_list.get_children():
+			if not child.is_queued_for_deletion():
+				live_ids.append(child.get_instance_id())
+		rows_untouched = (live_ids == row_ids_before)
+
+	check_fn.call(
+		int(htab.get(&"_refresh_count")) == rc_after_first_show
+		and bool(htab.get(&"_timeline_dirty"))
+		and rows_untouched
+		and rich != null and not rich.text.contains("HIDDEN_EDIT_MARKER_"),
+		"Hidden HistoryTab skips timeline rebuilds and diffing during saved edits"
+	)
+
+	var alt_lang: String = "ru" if prev_lang != "ru" else "en"
+	data_store.set(&"language", alt_lang)
+	var ev: Node = root.get_node_or_null("Events")
+	if ev != null:
+		ev.emit_signal(&"language_changed", alt_lang)
+	check_fn.call(
+		bool(htab.get(&"_localization_dirty"))
+		and bool(htab.get(&"_timeline_dirty"))
+		and int(htab.get(&"_refresh_count")) == rc_after_first_show
+		and title_lbl != null and title_lbl.text == title_before,
+		"Hidden HistoryTab defers language_changed until visible"
+	)
+
+	tab_container.current_tab = 1
+	var rc_after_reshow: int = int(htab.get(&"_refresh_count"))
+	var loc_script: GDScript = ResourceLoader.load("res://scripts/ui/loc.gd")
+	var expected_title: String = str(loc_script.call(&"t", "history_hdr", alt_lang))
+	check_fn.call(
+		rc_after_reshow == rc_after_first_show + 1
+		and not bool(htab.get(&"_timeline_dirty"))
+		and not bool(htab.get(&"_localization_dirty"))
+		and title_lbl != null and title_lbl.text == expected_title
+		and rich != null and rich.text.contains("HIDDEN_EDIT_MARKER_3")
+		and compare_opt != null and compare_opt.item_count >= 4
+		and undo_btn != null and not undo_btn.disabled
+		and clear_btn != null and not clear_btn.disabled,
+		"Showing HistoryTab flushes pending localization and timeline/diff in one pass"
+	)
+
+	data_store.call(&"set_active_project", pid_b)
+	var queued_on_switch: bool = (
+		bool(htab.get(&"_refresh_queued"))
+		and bool(htab.get(&"_timeline_dirty"))
+		and int(htab.get(&"_refresh_count")) == rc_after_reshow
+	)
+	htab.call(&"_flush_pending_refresh")
+	check_fn.call(
+		queued_on_switch
+		and not bool(htab.get(&"_refresh_queued"))
+		and not bool(htab.get(&"_timeline_dirty"))
+		and int(htab.get(&"_refresh_count")) == rc_after_reshow + 1,
+		"Visible set_active_project coalesces project_opened + history_changed into 1 refresh"
+	)
+
+	root.remove_child(tab_container)
+	tab_container.free()
+	data_store.set(&"language", prev_lang)
+	if ev != null:
+		ev.emit_signal(&"language_changed", prev_lang)
+	data_store.call(&"delete_project", pid_a)
+	data_store.call(&"delete_project", pid_b)
 	data_store.call(&"set_active_project", prev_active)
 
 
