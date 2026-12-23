@@ -20,6 +20,7 @@ static func export_project(
 static func export_model(model: Dictionary) -> String:
 	var beats_var: Variant = model.get("beats")
 	var beats: Array = beats_var if beats_var is Array else []
+	var entity_map: Dictionary = NarrativeExportModelCls.build_entity_map(model)
 	var lines: Array[String] = []
 	if beats.is_empty():
 		lines.append("title: start")
@@ -31,12 +32,16 @@ static func export_model(model: Dictionary) -> String:
 	for beat_var: Variant in beats:
 		if not (beat_var is Dictionary):
 			continue
-		_append_beat_node(lines, beat_var)
+		_append_beat_node(lines, beat_var, entity_map)
 	return "\n".join(lines).strip_edges() + "\n"
 
 
 ## Appends one Yarn Spinner node with metadata headers, `#line:` IDs, and `<<jump>>` transitions.
-static func _append_beat_node(lines: Array[String], beat: Dictionary) -> void:
+static func _append_beat_node(
+	lines: Array[String],
+	beat: Dictionary,
+	entity_map: Dictionary = {}
+) -> void:
 	var node_id: String = str(beat.get("node_id", "seq_0100_b_1"))
 	var seq_code: String = _sanitize_header_val(str(beat.get("seq_code", "")))
 	var seq_label: String = _sanitize_header_val(str(beat.get("seq_label", "")))
@@ -44,12 +49,17 @@ static func _append_beat_node(lines: Array[String], beat: Dictionary) -> void:
 	var ch_id: String = _sanitize_header_val(str(beat.get("chapter_id", "")))
 	var heading: String = _sanitize_single_line(str(beat.get("heading", "")))
 	var safe_uid: String = NarrativeExportModelCls.sanitize_identifier(beat_uid, "b_0")
-	var tag_tokens: Array[String] = _build_node_tags(beat, seq_code, beat_uid, ch_id)
+	var tag_tokens: Array[String] = _build_node_tags(
+		beat, seq_code, beat_uid, ch_id, entity_map
+	)
+	var entity_pairs: Array[String] = _build_entity_header_pairs(beat, entity_map)
 	lines.append("title: %s" % node_id)
 	lines.append("tags: %s" % " ".join(tag_tokens))
 	lines.append("seq: %s" % seq_label)
 	lines.append("beat_uid: %s" % beat_uid)
 	lines.append("chapter: %s" % ch_id)
+	if not entity_pairs.is_empty():
+		lines.append("entities: %s" % " ".join(entity_pairs))
 	lines.append("---")
 	if not heading.is_empty():
 		lines.append("// %s" % heading)
@@ -59,12 +69,13 @@ static func _append_beat_node(lines: Array[String], beat: Dictionary) -> void:
 	lines.append("")
 
 
-## Builds space-separated Yarn node `tags:` tokens for seq, uid, chapter, KGB beats, and cell tags.
+## Builds space-separated Yarn node `tags:` tokens for seq, uid, chapter, KGB beats, and entities.
 static func _build_node_tags(
 	beat: Dictionary,
 	seq_code: String,
 	beat_uid: String,
-	ch_id: String
+	ch_id: String,
+	entity_map: Dictionary = {}
 ) -> Array[String]:
 	var tokens: Array[String] = [
 		"seq_%s" % NarrativeExportModelCls.sanitize_identifier(seq_code, "0000"),
@@ -81,7 +92,40 @@ static func _build_node_tags(
 			var clean_t: String = NarrativeExportModelCls.sanitize_identifier(str(t_var), "")
 			if not clean_t.is_empty() and not tokens.has(clean_t):
 				tokens.append(clean_t)
+	for ent: Dictionary in NarrativeExportModelCls.resolve_beat_entities(beat, entity_map):
+		var etype: String = NarrativeExportModelCls.sanitize_identifier(
+			str(ent.get("type", "character")), "character"
+		)
+		var slug: String = NarrativeExportModelCls.sanitize_identifier(
+			str(ent.get("slug", "")), ""
+		)
+		if slug.is_empty():
+			continue
+		var tok: String = "%s_%s" % [etype, slug]
+		if not tokens.has(tok):
+			tokens.append(tok)
 	return tokens
+
+
+## Builds deduplicated `<type>:<slug>` pairs for the Yarn `entities:` node header.
+static func _build_entity_header_pairs(
+	beat: Dictionary,
+	entity_map: Dictionary
+) -> Array[String]:
+	var pairs: Array[String] = []
+	for ent: Dictionary in NarrativeExportModelCls.resolve_beat_entities(beat, entity_map):
+		var etype: String = NarrativeExportModelCls.sanitize_identifier(
+			str(ent.get("type", "character")), "character"
+		)
+		var slug: String = NarrativeExportModelCls.sanitize_identifier(
+			str(ent.get("slug", "")), ""
+		)
+		if slug.is_empty():
+			continue
+		var pair: String = _sanitize_header_val("%s:%s" % [etype, slug])
+		if not pair.is_empty() and not pairs.has(pair):
+			pairs.append(pair)
+	return pairs
 
 
 ## Appends Fountain blocks as Yarn dialogue/narration lines with unique `#line:<uid>_<idx>` IDs.

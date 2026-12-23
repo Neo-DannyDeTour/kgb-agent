@@ -2,6 +2,7 @@
 extends SceneTree
 
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
+const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 const NarrativeExportModelCls = preload("res://scripts/data/exporters/narrative_export_model.gd")
 const NarrativeExporterCls = preload("res://scripts/data/exporters/narrative_exporter.gd")
@@ -43,6 +44,7 @@ func _run_all_tests() -> void:
 	_test_determinism_and_unicode(proj)
 	_test_chapter_scope_filtering(proj)
 	_test_empty_project_and_beats()
+	_test_structured_entities_suite(proj)
 	_test_existing_exports_regression(proj)
 	_test_ui_integration(proj)
 
@@ -344,6 +346,371 @@ func _test_empty_project_and_beats() -> void:
 			if not (JSON.parse_string(out) is Dictionary):
 				all_ok = false
 	_check(all_ok, "All 5 exporters handle empty projects cleanly with valid syntax")
+
+
+func _test_structured_entities_suite(legacy_proj: Dictionary) -> void:
+	var ent_proj: Dictionary = _build_entity_fixture_project()
+	_test_entity_canonical_model(ent_proj)
+	_test_entity_json_exporter(ent_proj)
+	_test_entity_ink_exporter(ent_proj, legacy_proj)
+	_test_entity_yarn_exporter(ent_proj)
+	_test_entity_twee_exporter(ent_proj, legacy_proj)
+	_test_entity_articy_exporter(ent_proj)
+	_test_entity_determinism_and_chapter_scope(ent_proj)
+
+
+func _build_entity_fixture_project() -> Dictionary:
+	var proj: Dictionary = ProjectSchemaCls.create_game_project(
+		"test_ent_proj",
+		"Submerged Signals",
+		"Chapter 1 - Station",
+		3, 3, 4,
+		"Broadcast the distress beacon from the flooded bunker."
+	)
+	var orlov: Dictionary = EntityRegistryCls.create_entity(
+		proj, "character", "Inspector Orlov", "orlov",
+		["Comrade Orlov", "Орлов"], "Radio officer --- old guard", false, "Ally"
+	)
+	var bella: Dictionary = EntityRegistryCls.create_entity(
+		proj, "character", "Bella Bittersweet", "bella",
+		["Bella", "Agent B"], "Ex-metro engineer\nLine two # safe", true, "Hero"
+	)
+	var metro: Dictionary = EntityRegistryCls.create_entity(
+		proj, "location", "Metro Platform", "metro_platform",
+		["Platform 4"], "Flooded Soviet station ===", false, "Hub"
+	)
+	var revolver: Dictionary = EntityRegistryCls.create_entity(
+		proj, "item", "Silver Revolver", "silver_revolver",
+		[], "Six-shot sidearm", false, "Weapon"
+	)
+	var stalker: Dictionary = EntityRegistryCls.create_entity(
+		proj, "enemy", "Tunnel Stalkers", "tunnel_stalkers",
+		[], "Blind subterranean hunters", false, "Boss"
+	)
+	var orlov_id: String = str(orlov.get("id", ""))
+	var bella_id: String = str(bella.get("id", ""))
+	var metro_id: String = str(metro.get("id", ""))
+	var rev_id: String = str(revolver.get("id", ""))
+	var stalker_id: String = str(stalker.get("id", ""))
+	var ch2: Dictionary = ProjectSchemaCls.create_chapter(
+		2, "Chapter 2 - Control Room", 3, 3, 4, "Power the transmitter", "ch_2"
+	)
+	var chs: Array = proj["chapters"]
+	chs.append(ch2)
+	var ch1: Dictionary = chs[0]
+	var ch1_cells: Dictionary = (ch1["matrix"] as Dictionary)["cells"]
+	ch1_cells["a0_r0_c0"] = {
+		"beat_uid": "b_1",
+		"seq_code": "0100",
+		"custom_title": "Platform Ambush",
+		"beat_ids": [1, 4],
+		"synopsis": "Bella spots stalkers on the platform.",
+		"notes": "Old note fallback",
+		"tags": ["stealth"],
+		"entity_tags": {
+			"character_ids": [bella_id, orlov_id],
+			"location_ids": [metro_id],
+			"item_ids": [rev_id],
+			"enemy_ids": [stalker_id]
+		}
+	}
+	ch1_cells["a0_r0_c1"] = {
+		"beat_uid": "b_2",
+		"seq_code": "0110",
+		"custom_title": "Radio Warning",
+		"beat_ids": [12],
+		"synopsis": "Orlov calls over radio.",
+		"notes": "Ignored when script exists",
+		"entity_tags": {
+			"character_ids": [orlov_id, "ent_dangling"],
+			"location_ids": [metro_id],
+			"item_ids": [],
+			"enemy_ids": []
+		}
+	}
+	ch1_cells["a0_r0_c2"] = {
+		"beat_uid": "b_3",
+		"seq_code": "0120",
+		"custom_title": "Solo Reconnaissance",
+		"beat_ids": [7],
+		"synopsis": "Orlov checks the flooded valve alone.",
+		"notes": "Notes should lose to synopsis",
+		"entity_tags": {
+			"character_ids": [orlov_id],
+			"location_ids": [],
+			"item_ids": [],
+			"enemy_ids": []
+		}
+	}
+	var ch2_cells: Dictionary = (ch2["matrix"] as Dictionary)["cells"]
+	ch2_cells["a0_r0_c0"] = {
+		"beat_uid": "b_4",
+		"seq_code": "0200",
+		"custom_title": "Dual Stand",
+		"beat_ids": [15],
+		"synopsis": "",
+		"notes": "Notes fallback when synopsis and script are empty.",
+		"entity_tags": {
+			"character_ids": [bella_id, orlov_id],
+			"location_ids": [],
+			"item_ids": [rev_id],
+			"enemy_ids": []
+		}
+	}
+	var bs: Dictionary = (proj["script"] as Dictionary)["beat_scripts"]
+	bs["ch_1::b_1"] = (
+		"INT. METRO PLATFORM - NIGHT\n\n"
+		+ "BELLA\nKeep your light down.\n\n"
+		+ "ORLOV\nCopy that."
+	)
+	bs["ch_1::b_2"] = "COMRADE ORLOV (V.O.)\nWater level is rising fast."
+	return ProjectSchemaCls.normalize_project(proj)
+
+
+func _test_entity_canonical_model(ent_proj: Dictionary) -> void:
+	var model: Dictionary = NarrativeExportModelCls.build(ent_proj, "", "en")
+	var bible: Dictionary = model.get("bible", {})
+	var ents: Array = bible.get("entities", [])
+	_check(ents.size() == 5, "Canonical model bible.entities includes all 5 structured entities")
+	if ents.size() >= 2:
+		var first_ent: Dictionary = ents[0]
+		var second_ent: Dictionary = ents[1]
+		_check(
+			str(first_ent.get("slug", "")) == "bella"
+			and bool(first_ent.get("is_protagonist", false))
+			and str(second_ent.get("slug", "")) == "orlov",
+			"Canonical model sorts protagonist character first while preserving relative order"
+		)
+	var beats: Array = model.get("beats", [])
+	_check(beats.size() == 4, "Entity fixture model contains 4 beats")
+	if beats.size() < 4:
+		return
+	var b0: Dictionary = beats[0]
+	var b2: Dictionary = beats[2]
+	var b3: Dictionary = beats[3]
+	var b0_slugs: Array = b0.get("entity_slugs", [])
+	var b0_names: Array = b0.get("entity_names", [])
+	_check(
+		str(b0.get("synopsis", "")) == "Bella spots stalkers on the platform."
+		and b0_slugs.has("bella") and b0_slugs.has("metro_platform")
+		and b0_slugs.has("silver_revolver") and b0_slugs.has("tunnel_stalkers")
+		and b0_names.has("Bella Bittersweet")
+		and str(b0.get("entity_tag_line", "")).contains("# character:bella"),
+		"Canonical model beat preserves synopsis, entity_tags, slugs, names, and entity_tag_line"
+	)
+	_check(
+		str(b2.get("script_text", "")) == "Orlov checks the flooded valve alone.",
+		"Canonical model falls back from empty script_body to synopsis before notes"
+	)
+	_check(
+		str(b3.get("script_text", "")) == "Notes fallback when synopsis and script are empty.",
+		"Canonical model falls back to notes when both script_body and synopsis are empty"
+	)
+
+
+func _test_entity_json_exporter(ent_proj: Dictionary) -> void:
+	var txt: String = NarrativeExporterCls.export_project(
+		NarrativeExporterCls.FMT_JSON, ent_proj, "", "en"
+	)
+	var parsed: Variant = JSON.parse_string(txt)
+	_check(parsed is Dictionary, "JSON export with entities is valid JSON")
+	if not (parsed is Dictionary):
+		return
+	var doc: Dictionary = parsed
+	var bible: Dictionary = doc.get("bible", {})
+	var ents: Array = bible.get("entities", [])
+	var beats: Array = doc.get("beats", [])
+	var b0: Dictionary = beats[0] if not beats.is_empty() else {}
+	_check(
+		ents.size() == 5 and str((ents[0] as Dictionary).get("slug", "")) == "bella"
+		and b0.has("entity_tags") and b0.has("entity_slugs")
+		and b0.has("entity_names") and b0.has("entity_tag_line") and b0.has("synopsis"),
+		"JSON export serializes bible.entities and all per-beat entity and synopsis fields"
+	)
+
+
+func _test_entity_ink_exporter(ent_proj: Dictionary, legacy_proj: Dictionary) -> void:
+	var txt: String = NarrativeExporterCls.export_project(
+		NarrativeExporterCls.FMT_INK, ent_proj, "", "en"
+	)
+	_check(
+		txt.contains("// Game Bible Entities:")
+		and txt.contains("Bella Bittersweet (character:bella) [protagonist]"),
+		"Ink export emits Game Bible entity summary comment block at top of file"
+	)
+	_check(
+		txt.contains("# character:bella") and txt.contains("# location:metro_platform")
+		and txt.contains("# item:silver_revolver") and txt.contains("# enemy:tunnel_stalkers"),
+		"Ink export emits typed # character/location/item/enemy:<slug> tags on beat knots"
+	)
+	var legacy_txt: String = NarrativeExporterCls.export_project(
+		NarrativeExporterCls.FMT_INK, legacy_proj, "", "en"
+	)
+	_check(
+		not legacy_txt.contains("// Game Bible Entities:"),
+		"Ink export omits Game Bible entity comment block when bible.entities is empty"
+	)
+
+
+func _test_entity_yarn_exporter(ent_proj: Dictionary) -> void:
+	var txt: String = NarrativeExporterCls.export_project(
+		NarrativeExporterCls.FMT_YARN, ent_proj, "", "en"
+	)
+	_check(
+		txt.contains("character_bella") and txt.contains("location_metro_platform")
+		and txt.contains("item_silver_revolver") and txt.contains("enemy_tunnel_stalkers"),
+		"Yarn export appends typed <type>_<slug> tokens to node tags header"
+	)
+	_check(
+		txt.contains("entities: character:bella character:orlov location:metro_platform "
+		+ "item:silver_revolver enemy:tunnel_stalkers"),
+		"Yarn export emits entities: header with resolved <type>:<slug> pairs"
+	)
+	_check(
+		txt.count("---") == 4 and txt.count("===") == 4,
+		"Yarn export preserves balanced --- and === delimiters with entity metadata"
+	)
+
+
+func _test_entity_twee_exporter(ent_proj: Dictionary, legacy_proj: Dictionary) -> void:
+	var txt: String = NarrativeExporterCls.export_project(
+		NarrativeExporterCls.FMT_TWEE, ent_proj, "", "en"
+	)
+	_check(
+		txt.contains("character_bella") and txt.contains("location_metro_platform")
+		and txt.contains("item_silver_revolver") and txt.contains("enemy_tunnel_stalkers"),
+		"Twee 3 export adds <type>_<slug> tokens to passage [tags]"
+	)
+	_check(
+		txt.contains("\"entity_tags\":") and txt.contains("\"entity_slugs\":")
+		and txt.contains("\"synopsis\":\"Bella spots stalkers on the platform.\""),
+		"Twee 3 passage header JSON includes entity_tags, entity_slugs, and synopsis"
+	)
+	var gbe_hdr: String = ":: GameBibleEntities [kgb_bible]\n"
+	var gbe_idx: int = txt.find(gbe_hdr)
+	var gbe_valid: bool = false
+	if gbe_idx >= 0:
+		var gbe_body: String = txt.substr(gbe_idx + gbe_hdr.length()).strip_edges()
+		var gbe_parsed: Variant = JSON.parse_string(gbe_body)
+		if gbe_parsed is Dictionary:
+			var gbe_ents: Variant = (gbe_parsed as Dictionary).get("entities")
+			gbe_valid = gbe_ents is Array and (gbe_ents as Array).size() == 5
+	_check(
+		gbe_valid,
+		"Twee 3 export emits parseable :: GameBibleEntities [kgb_bible] JSON passage"
+	)
+	var legacy_txt: String = NarrativeExporterCls.export_project(
+		NarrativeExporterCls.FMT_TWEE, legacy_proj, "", "en"
+	)
+	_check(
+		not legacy_txt.contains(":: GameBibleEntities"),
+		"Twee 3 export omits :: GameBibleEntities when bible.entities is empty"
+	)
+
+
+func _test_entity_articy_exporter(ent_proj: Dictionary) -> void:
+	var txt: String = NarrativeExporterCls.export_project(
+		NarrativeExporterCls.FMT_ARTICY, ent_proj, "", "en"
+	)
+	var parsed: Variant = JSON.parse_string(txt)
+	_check(parsed is Dictionary, "articy export with entities produces valid JSON")
+	if not (parsed is Dictionary):
+		return
+	var doc: Dictionary = parsed
+	var defs: Array = doc.get("ObjectDefinitions", [])
+	var has_entity_def: bool = false
+	for d_var: Variant in defs:
+		if d_var is Dictionary and str((d_var as Dictionary).get("Type", "")) == "Entity":
+			has_entity_def = true
+	_check(has_entity_def, "articy ObjectDefinitions declares Entity type")
+	var pkgs: Array = doc.get("Packages", [])
+	var models: Array = (pkgs[0] as Dictionary).get("Models", []) if not pkgs.is_empty() else []
+	var ent_ids_by_ext: Dictionary = {}
+	var dlg_by_ext: Dictionary = {}
+	var bella_props: Dictionary = {}
+	for m_var: Variant in models:
+		if not (m_var is Dictionary):
+			continue
+		var m: Dictionary = m_var
+		var m_type: String = str(m.get("Type", ""))
+		var props: Dictionary = m.get("Properties", {})
+		if m_type == "Entity":
+			var ext_id: String = str(props.get("ExternalId", ""))
+			ent_ids_by_ext[ext_id] = str(props.get("Id", ""))
+			if str(props.get("DisplayName", "")) == "Bella Bittersweet":
+				bella_props = props
+		elif m_type == "DialogueFragment":
+			dlg_by_ext[str(props.get("ExternalId", ""))] = props
+	_check(
+		ent_ids_by_ext.size() == 5 and bool(bella_props.get("IsProtagonist", false))
+		and str(bella_props.get("EntityType", "")) == "character"
+		and str(bella_props.get("Role", "")) == "Hero"
+		and str(bella_props.get("Id", "")).begins_with("0x01"),
+		"articy Models emits 5 Entity objects with deterministic hex IDs and properties"
+	)
+	var bella_aid: String = str(bella_props.get("Id", ""))
+	var orlov_aid: String = str(ent_ids_by_ext.get("ent_1", ""))
+	var b1_p: Dictionary = dlg_by_ext.get("b_1", {})
+	var b2_p: Dictionary = dlg_by_ext.get("b_2", {})
+	var b3_p: Dictionary = dlg_by_ext.get("b_3", {})
+	var b4_p: Dictionary = dlg_by_ext.get("b_4", {})
+	var b1_refs: Array = b1_p.get("EntityRefs", [])
+	_check(
+		str(b1_p.get("Speaker", "")) == bella_aid and b1_refs.size() == 5
+		and b1_refs.has(bella_aid) and b1_refs.has(orlov_aid),
+		"articy resolves DialogueFragment Speaker from dialogue cue and links EntityRefs"
+	)
+	_check(
+		str(b2_p.get("Speaker", "")) == orlov_aid,
+		"articy resolves DialogueFragment Speaker from alias cue with Fountain (V.O.) extension"
+	)
+	_check(
+		str(b3_p.get("Speaker", "")) == orlov_aid,
+		"articy falls back to sole tagged character entity when beat has no dialogue cue"
+	)
+	_check(
+		str(b4_p.get("Speaker", "")) == "0x0000000000000000",
+		"articy leaves Speaker null when no dialogue cue matches and multiple characters are tagged"
+	)
+
+
+func _test_entity_determinism_and_chapter_scope(ent_proj: Dictionary) -> void:
+	var all_det: bool = true
+	for spec: Dictionary in NarrativeExporterCls.get_format_specs():
+		var fid: String = str(spec.get("id", ""))
+		var a: String = NarrativeExporterCls.export_project(fid, ent_proj, "", "en")
+		var b: String = NarrativeExporterCls.export_project(fid, ent_proj, "", "en")
+		if a != b or a.is_empty():
+			all_det = false
+	_check(all_det, "All 5 exporters remain byte-for-byte deterministic with structured entities")
+	var ch2_articy: String = NarrativeExporterCls.export_project(
+		NarrativeExporterCls.FMT_ARTICY, ent_proj, "ch_2", "en"
+	)
+	var parsed: Variant = JSON.parse_string(ch2_articy)
+	var ch2_refs_valid: bool = false
+	if parsed is Dictionary:
+		var pkgs: Array = (parsed as Dictionary).get("Packages", [])
+		var models: Array = (pkgs[0] as Dictionary).get("Models", []) if not pkgs.is_empty() else []
+		var ent_ids: Dictionary = {}
+		var dlg_count: int = 0
+		var all_refs_found: bool = true
+		for m_var: Variant in models:
+			if not (m_var is Dictionary):
+				continue
+			var m: Dictionary = m_var
+			var props: Dictionary = m.get("Properties", {})
+			if str(m.get("Type", "")) == "Entity":
+				ent_ids[str(props.get("Id", ""))] = true
+			elif str(m.get("Type", "")) == "DialogueFragment":
+				dlg_count += 1
+				for ref_var: Variant in (props.get("EntityRefs", []) as Array):
+					if not ent_ids.has(str(ref_var)):
+						all_refs_found = false
+		ch2_refs_valid = ent_ids.size() == 5 and dlg_count == 1 and all_refs_found
+	_check(
+		ch2_refs_valid,
+		"Chapter-scoped articy export preserves project Entity catalog so EntityRefs never dangle"
+	)
 
 
 func _test_existing_exports_regression(proj: Dictionary) -> void:

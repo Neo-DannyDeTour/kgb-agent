@@ -43,6 +43,8 @@ static func export_model(model: Dictionary) -> String:
 		"start": start_passage,
 		"zoom": 1
 	}
+	var entities: Array[Dictionary] = NarrativeExportModelCls.get_model_entities(model)
+	var entity_map: Dictionary = NarrativeExportModelCls.build_entity_map(model)
 	var lines: Array[String] = [
 		":: StoryTitle",
 		proj_title,
@@ -54,17 +56,37 @@ static func export_model(model: Dictionary) -> String:
 	if beats.is_empty():
 		lines.append(":: start [empty] {\"position\":\"100,100\",\"size\":\"100,100\"}")
 		lines.append("No beats in export scope.")
-		return "\n".join(lines) + "\n"
+		if not entities.is_empty():
+			lines.append("")
+			_append_bible_entities_passage(lines, entities)
+		return "\n".join(lines).strip_edges() + "\n"
 	for idx: int in range(beats.size()):
 		var beat_var: Variant = beats[idx]
 		if not (beat_var is Dictionary):
 			continue
-		_append_beat_passage(lines, beat_var, idx)
+		_append_beat_passage(lines, beat_var, idx, entity_map)
+	if not entities.is_empty():
+		_append_bible_entities_passage(lines, entities)
 	return "\n".join(lines).strip_edges() + "\n"
 
 
+## Appends a structured `:: GameBibleEntities [kgb_bible]` JSON data passage.
+static func _append_bible_entities_passage(
+	lines: Array[String],
+	entities: Array[Dictionary]
+) -> void:
+	lines.append(":: GameBibleEntities [kgb_bible]")
+	lines.append(JSON.stringify({"entities": entities}, "\t", true))
+	lines.append("")
+
+
 ## Appends one Twee 3 passage (`:: Name [tags] {json}`) with body and `[[...]]` links.
-static func _append_beat_passage(lines: Array[String], beat: Dictionary, idx: int) -> void:
+static func _append_beat_passage(
+	lines: Array[String],
+	beat: Dictionary,
+	idx: int,
+	entity_map: Dictionary = {}
+) -> void:
 	var node_id: String = str(beat.get("node_id", "seq_0100_b_1"))
 	var seq_code: String = str(beat.get("seq_code", ""))
 	var seq_label: String = str(beat.get("seq_label", ""))
@@ -81,7 +103,9 @@ static func _append_beat_passage(lines: Array[String], beat: Dictionary, idx: in
 	if pos_x < 100 or pos_y < 100:
 		pos_x = 100 + (idx % 6) * 160
 		pos_y = 100 + (idx / 6) * 140
-	var tags: Array[String] = _build_passage_tags(beat, seq_code, beat_uid, ch_id)
+	var tags: Array[String] = _build_passage_tags(
+		beat, seq_code, beat_uid, ch_id, entity_map
+	)
 	var meta: Dictionary = {
 		"position": "%d,%d" % [pos_x, pos_y],
 		"size": "100,100",
@@ -90,7 +114,10 @@ static func _append_beat_passage(lines: Array[String], beat: Dictionary, idx: in
 		"seq_label": seq_label,
 		"chapter_id": ch_id,
 		"chapter_title": ch_title,
-		"beat_ids": beat.get("beat_ids", [])
+		"beat_ids": beat.get("beat_ids", []),
+		"entity_tags": beat.get("entity_tags", {}),
+		"entity_slugs": beat.get("entity_slugs", []),
+		"synopsis": _sanitize_single_line(str(beat.get("synopsis", "")))
 	}
 	var meta_json: String = JSON.stringify(meta, "", true)
 	lines.append(":: %s [%s] %s" % [node_id, " ".join(tags), meta_json])
@@ -107,7 +134,8 @@ static func _build_passage_tags(
 	beat: Dictionary,
 	seq_code: String,
 	beat_uid: String,
-	ch_id: String
+	ch_id: String,
+	entity_map: Dictionary = {}
 ) -> Array[String]:
 	var tags: Array[String] = [
 		"seq_%s" % NarrativeExportModelCls.sanitize_identifier(seq_code, "0000"),
@@ -124,6 +152,18 @@ static func _build_passage_tags(
 			var clean_t: String = NarrativeExportModelCls.sanitize_identifier(str(t_var), "")
 			if not clean_t.is_empty() and not tags.has(clean_t):
 				tags.append(clean_t)
+	for ent: Dictionary in NarrativeExportModelCls.resolve_beat_entities(beat, entity_map):
+		var etype: String = NarrativeExportModelCls.sanitize_identifier(
+			str(ent.get("type", "character")), "character"
+		)
+		var slug: String = NarrativeExportModelCls.sanitize_identifier(
+			str(ent.get("slug", "")), ""
+		)
+		if slug.is_empty():
+			continue
+		var tok: String = "%s_%s" % [etype, slug]
+		if not tags.has(tok):
+			tags.append(tok)
 	return tags
 
 
