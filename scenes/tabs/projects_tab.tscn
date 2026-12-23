@@ -1,9 +1,9 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/tabs/projects_tab.gd" id="1_script"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_green_normal"]
-bg_color = Color(0.117647, 0.494118, 0.270588, 1)
+bg_color = Color(0.082353, 0.368627, 0.203922, 1)
 border_width_left = 1
 border_width_top = 1
 border_width_right = 1
@@ -19,7 +19,7 @@ content_margin_right = 14.0
 content_margin_bottom = 8.0
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_green_hover"]
-bg_color = Color(0.145098, 0.6, 0.329412, 1)
+bg_color = Color(0.098039, 0.458824, 0.25098, 1)
 border_width_left = 1
 border_width_top = 1
 border_width_right = 1
@@ -33,6 +33,23 @@ content_margin_left = 14.0
 content_margin_top = 8.0
 content_margin_right = 14.0
 content_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_green_focus"]
+bg_color = Color(0, 0, 0, 0)
+draw_center = false
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.74902, 0.858824, 0.996078, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+expand_margin_left = 1.0
+expand_margin_top = 1.0
+expand_margin_right = 1.0
+expand_margin_bottom = 1.0
 
 [node name="ProjectsTab" type="MarginContainer"]
 anchors_preset = 15
@@ -48,154 +65,211 @@ theme_override_constants/margin_right = 10
 theme_override_constants/margin_bottom = 10
 script = ExtResource("1_script")
 
-[node name="MainSplit" type="HSplitContainer" parent="."]
+[node name="RootVBox" type="VBoxContainer" parent="."]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 10
+
+[node name="QuickStartPanel" type="PanelContainer" parent="RootVBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="QuickStartHBox" type="HBoxContainer" parent="RootVBox/QuickStartPanel"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="QuickStartTextVBox" type="VBoxContainer" parent="RootVBox/QuickStartPanel/QuickStartHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="QuickStartTitle" type="Label" parent="RootVBox/QuickStartPanel/QuickStartHBox/QuickStartTextVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "Quick Start: Projects → Beat Studio → Script"
+
+[node name="QuickStartBody" type="Label" parent="RootVBox/QuickStartPanel/QuickStartHBox/QuickStartTextVBox"]
+layout_mode = 2
+text = "1. Open the starter slice or pick a preset here  →  2. Build beats & Game Bible in Beat Studio  →  3. Draft Fountain scenes in Script."
+autowrap_mode = 3
+
+[node name="OpenStarterBtn" type="Button" parent="RootVBox/QuickStartPanel/QuickStartHBox"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_styles/normal = SubResource("StyleBoxFlat_green_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_green_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_green_normal")
+text = "Open Starter Project →"
+
+[node name="DismissQuickStartBtn" type="Button" parent="RootVBox/QuickStartPanel/QuickStartHBox"]
+layout_mode = 2
+size_flags_vertical = 4
+text = "Dismiss"
+
+[node name="MainSplit" type="HSplitContainer" parent="RootVBox"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 
-[node name="NewProjectPanel" type="PanelContainer" parent="MainSplit"]
+[node name="NewProjectPanel" type="PanelContainer" parent="RootVBox/MainSplit"]
 custom_minimum_size = Vector2(360, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 size_flags_stretch_ratio = 0.38
 
-[node name="NewVBox" type="VBoxContainer" parent="MainSplit/NewProjectPanel"]
+[node name="NewVBox" type="VBoxContainer" parent="RootVBox/MainSplit/NewProjectPanel"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 theme_override_constants/separation = 10
 
-[node name="NewProjectHeader" type="Label" parent="MainSplit/NewProjectPanel/NewVBox"]
+[node name="NewProjectHeader" type="Label" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 17
 text = "New Narrative Project"
 
-[node name="TitleLabel" type="Label" parent="MainSplit/NewProjectPanel/NewVBox"]
+[node name="TitleLabel" type="Label" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]
 layout_mode = 2
 text = "Project Title:"
 
-[node name="TitleEdit" type="LineEdit" parent="MainSplit/NewProjectPanel/NewVBox"]
+[node name="TitleEdit" type="LineEdit" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]
 layout_mode = 2
 placeholder_text = "e.g., Ravenholm Hydro-Plant Slice"
 
-[node name="FirstChapterLabel" type="Label" parent="MainSplit/NewProjectPanel/NewVBox"]
+[node name="FirstChapterLabel" type="Label" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]
 layout_mode = 2
 text = "First Chapter:"
 
-[node name="FirstChapterEdit" type="LineEdit" parent="MainSplit/NewProjectPanel/NewVBox"]
+[node name="FirstChapterEdit" type="LineEdit" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]
 layout_mode = 2
 placeholder_text = "Chapter 1"
 
-[node name="DimsGrid" type="GridContainer" parent="MainSplit/NewProjectPanel/NewVBox"]
+[node name="StructurePresetLabel" type="Label" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]
+layout_mode = 2
+text = "Structure Preset:"
+
+[node name="StructurePresetOption" type="OptionButton" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]
+layout_mode = 2
+
+[node name="AdvancedToggleBtn" type="Button" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]
+layout_mode = 2
+toggle_mode = true
+alignment = 0
+text = "▸ Advanced Matrix Dimensions"
+
+[node name="DimsGrid" type="GridContainer" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]
+visible = false
 layout_mode = 2
 theme_override_constants/h_separation = 10
 theme_override_constants/v_separation = 6
 columns = 2
 
-[node name="ActsLabel" type="Label" parent="MainSplit/NewProjectPanel/NewVBox/DimsGrid"]
+[node name="ActsLabel" type="Label" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox/DimsGrid"]
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Acts (1..5):"
 
-[node name="ActsSpin" type="SpinBox" parent="MainSplit/NewProjectPanel/NewVBox/DimsGrid"]
+[node name="ActsSpin" type="SpinBox" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox/DimsGrid"]
 custom_minimum_size = Vector2(90, 0)
 layout_mode = 2
 min_value = 1.0
 max_value = 5.0
 value = 3.0
 
-[node name="ColsLabel" type="Label" parent="MainSplit/NewProjectPanel/NewVBox/DimsGrid"]
+[node name="ColsLabel" type="Label" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox/DimsGrid"]
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Cols per Act (1..6):"
 
-[node name="ColsSpin" type="SpinBox" parent="MainSplit/NewProjectPanel/NewVBox/DimsGrid"]
+[node name="ColsSpin" type="SpinBox" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox/DimsGrid"]
 custom_minimum_size = Vector2(90, 0)
 layout_mode = 2
 min_value = 1.0
 max_value = 6.0
 value = 3.0
 
-[node name="RowsLabel" type="Label" parent="MainSplit/NewProjectPanel/NewVBox/DimsGrid"]
+[node name="RowsLabel" type="Label" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox/DimsGrid"]
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Rows per Act (1..8):"
 
-[node name="RowsSpin" type="SpinBox" parent="MainSplit/NewProjectPanel/NewVBox/DimsGrid"]
+[node name="RowsSpin" type="SpinBox" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox/DimsGrid"]
 custom_minimum_size = Vector2(90, 0)
 layout_mode = 2
 min_value = 1.0
 max_value = 8.0
 value = 4.0
 
-[node name="PremiseLabel" type="Label" parent="MainSplit/NewProjectPanel/NewVBox"]
+[node name="PremiseLabel" type="Label" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]
 layout_mode = 2
 text = "Premise / Logline:"
 
-[node name="PremiseEdit" type="TextEdit" parent="MainSplit/NewProjectPanel/NewVBox"]
+[node name="PremiseEdit" type="TextEdit" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]
 custom_minimum_size = Vector2(0, 120)
 layout_mode = 2
 size_flags_vertical = 3
 placeholder_text = "Core conflict, player fantasy, or vertical slice goal..."
 wrap_mode = 1
 
-[node name="CreateOpenBtn" type="Button" parent="MainSplit/NewProjectPanel/NewVBox"]
+[node name="CreateOpenBtn" type="Button" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]
 layout_mode = 2
 theme_override_styles/normal = SubResource("StyleBoxFlat_green_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_green_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_green_normal")
+theme_override_styles/focus = SubResource("StyleBoxFlat_green_focus")
 text = "Create & Open Project  →"
 
-[node name="StatusLabel" type="Label" parent="MainSplit/NewProjectPanel/NewVBox"]
+[node name="StatusLabel" type="Label" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]
 layout_mode = 2
 autowrap_mode = 3
 
-[node name="RecentProjectsPanel" type="PanelContainer" parent="MainSplit"]
+[node name="RecentProjectsPanel" type="PanelContainer" parent="RootVBox/MainSplit"]
 custom_minimum_size = Vector2(480, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 size_flags_stretch_ratio = 0.62
 
-[node name="RecentVBox" type="VBoxContainer" parent="MainSplit/RecentProjectsPanel"]
+[node name="RecentVBox" type="VBoxContainer" parent="RootVBox/MainSplit/RecentProjectsPanel"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 theme_override_constants/separation = 8
 
-[node name="RecentHeaderRow" type="HBoxContainer" parent="MainSplit/RecentProjectsPanel/RecentVBox"]
+[node name="RecentHeaderRow" type="HBoxContainer" parent="RootVBox/MainSplit/RecentProjectsPanel/RecentVBox"]
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="RecentHeader" type="Label" parent="MainSplit/RecentProjectsPanel/RecentVBox/RecentHeaderRow"]
+[node name="RecentHeader" type="Label" parent="RootVBox/MainSplit/RecentProjectsPanel/RecentVBox/RecentHeaderRow"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 17
 text = "Recent Projects & History"
 
-[node name="SearchEdit" type="LineEdit" parent="MainSplit/RecentProjectsPanel/RecentVBox/RecentHeaderRow"]
+[node name="SearchEdit" type="LineEdit" parent="RootVBox/MainSplit/RecentProjectsPanel/RecentVBox/RecentHeaderRow"]
 custom_minimum_size = Vector2(220, 0)
 layout_mode = 2
 placeholder_text = "Search..."
 
-[node name="ImportProjectBtn" type="Button" parent="MainSplit/RecentProjectsPanel/RecentVBox/RecentHeaderRow"]
+[node name="ImportProjectBtn" type="Button" parent="RootVBox/MainSplit/RecentProjectsPanel/RecentVBox/RecentHeaderRow"]
 layout_mode = 2
 text = "Import Project"
 
-[node name="EmptyHintLabel" type="Label" parent="MainSplit/RecentProjectsPanel/RecentVBox"]
+[node name="EmptyHintLabel" type="Label" parent="RootVBox/MainSplit/RecentProjectsPanel/RecentVBox"]
 visible = false
 layout_mode = 2
-text = "No projects yet. Create one on the left to start planning."
+text = "No projects yet. Create a new project on the left to begin."
 autowrap_mode = 3
 
-[node name="ProjectsScroll" type="ScrollContainer" parent="MainSplit/RecentProjectsPanel/RecentVBox"]
+[node name="ProjectsScroll" type="ScrollContainer" parent="RootVBox/MainSplit/RecentProjectsPanel/RecentVBox"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
 
-[node name="ProjectsList" type="VBoxContainer" parent="MainSplit/RecentProjectsPanel/RecentVBox/ProjectsScroll"]
+[node name="ProjectsList" type="VBoxContainer" parent="RootVBox/MainSplit/RecentProjectsPanel/RecentVBox/ProjectsScroll"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 8
@@ -213,6 +287,14 @@ file_mode = 0
 access = 2
 use_native_dialog = true
 
+[node name="ImportFileDialog" type="FileDialog" parent="."]
+title = "Import Project (.kgb.zip, .fountain, .md)"
+initial_position = 2
+size = Vector2i(720, 480)
+file_mode = 0
+access = 2
+use_native_dialog = true
+
 [node name="ExportFileDialog" type="FileDialog" parent="."]
 title = "Export File"
 initial_position = 2
@@ -221,3 +303,17 @@ ok_button_text = "Save"
 file_mode = 4
 access = 2
 use_native_dialog = true
+
+[node name="ImportPreviewDialog" type="ConfirmationDialog" parent="."]
+title = "Import Preview"
+initial_position = 2
+size = Vector2i(480, 280)
+ok_button_text = "Import & Open"
+
+[node name="PreviewText" type="RichTextLabel" parent="ImportPreviewDialog"]
+offset_left = 8.0
+offset_top = 8.0
+offset_right = 472.0
+offset_bottom = 231.0
+focus_mode = 2
+selection_enabled = true
