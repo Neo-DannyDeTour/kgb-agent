@@ -1380,6 +1380,7 @@ static func test_ai_settings_hidden_startup(
 	check_fn: Callable
 ) -> void:
 	SmokeHwProbeChecksCls.test_ai_settings_hidden_startup(root, ai_backend, check_fn)
+	SmokeHwProbeChecksCls.test_non_blocking_hardware_probe_regressions(root, check_fn)
 
 
 ## Delegates visible AISettingsTab async hardware probe start.

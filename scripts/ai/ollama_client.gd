@@ -207,6 +207,9 @@ var _active_model: String = "gemma4:e4b"
 ## Cached list of installed models from last `/api/tags` check.
 var _installed_models: Array[String] = []
 
+## Cached model byte sizes from last `/api/tags` check (`model_name -> size_bytes`).
+var _installed_model_sizes: Dictionary = {}
+
 ## Whether the last `/api/tags` probe succeeded.
 var _daemon_connected: bool = false
 
@@ -524,6 +527,7 @@ func probe_hardware_async(force_refresh: bool = false) -> void:
 	_hardware_probe_task_id = WorkerThreadPool.add_task(func() -> void:
 		var snapshot: Dictionary = _run_hardware_probe_worker(
 			os_name,
+			mem_info,
 			physical_ram_gib,
 			adapter_name
 		)
@@ -550,22 +554,22 @@ func get_system_total_ram_gib() -> float:
 	return -1.0
 
 
-## Queries system available RAM in GiB using cached value or HardwareProbe.
+## Returns cached available RAM in GiB, or `-1.0` while triggering async probe if unprobed.
 func get_system_available_ram_gib() -> float:
 	if _available_ram_gib_cache > 0.0:
 		return _available_ram_gib_cache
-	var proc_avail: float = HardwareProbeCls.get_available_ram_gib()
-	if proc_avail > 0.0:
-		_available_ram_gib_cache = proc_avail
-	return proc_avail
+	if not _hardware_probed and not _hardware_probe_in_flight:
+		probe_hardware_async()
+	return -1.0
 
 
-## Probes GPU adapter name and VRAM GiB (cached after first call or async probe).
+## Returns cached GPU info dictionary, or `{}` while triggering async probe if unprobed.
 func get_gpu_info() -> Dictionary:
 	if not _gpu_info_cache.is_empty():
-		return _gpu_info_cache
-	_gpu_info_cache = HardwareProbeCls.get_gpu_info(get_system_total_ram_gib())
-	return _gpu_info_cache
+		return _gpu_info_cache.duplicate(true)
+	if not _hardware_probed and not _hardware_probe_in_flight:
+		probe_hardware_async()
+	return {}
 
 
 ## Computes hardware tier (1 = <8 GiB, 2 = 8-16 GiB, 3 = 16+ GiB), cached once computed.
@@ -942,80 +946,25 @@ func _compute_hardware_tier(ram_gib: float) -> int:
 	return 2
 
 
-## Probes GPU adapter name, VRAM GiB, and compute backend safely off or on the main thread.
-func _probe_gpu_info(os_name: String, adapter_name: String) -> Dictionary:
-	var gpu_name: String = adapter_name
-	var vram_gib: float = -1.0
-	var backend: String = "cpu"
-
-	if os_name == "Linux":
-		var output: Array = []
-		var exit_code: int = OS.execute(
-			"nvidia-smi",
-			["--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
-			output,
-			true
-		)
-		if exit_code == 0 and not output.is_empty():
-			var line: String = str(output[0]).strip_edges().split("\n")[0]
-			var parts: PackedStringArray = line.split(",")
-			if parts.size() >= 2:
-				gpu_name = parts[0].strip_edges()
-				vram_gib = float(parts[1].strip_edges()) / 1024.0
-				backend = "cuda"
-
-	if gpu_name.is_empty():
-		gpu_name = "Unknown / Headless"
-
-	return {
-		"name": gpu_name,
-		"vram_gib": vram_gib,
-		"backend": backend
-	}
-
-
-## Reads `MemTotal:` and `MemAvailable:` in GiB from `/proc/meminfo` in a single file pass.
-func _read_proc_meminfo_pair() -> Dictionary:
-	var total_gib: float = -1.0
-	var avail_gib: float = -1.0
-	var file: FileAccess = FileAccess.open("/proc/meminfo", FileAccess.READ)
-	if file == null:
-		return {"total_gib": total_gib, "available_gib": avail_gib}
-	while not file.eof_reached():
-		var line: String = file.get_line()
-		if total_gib < 0.0 and line.begins_with("MemTotal:"):
-			var parts: PackedStringArray = line.split(" ", false)
-			if parts.size() >= 2:
-				var kb_val: float = float(parts[1])
-				if kb_val > 0.0:
-					total_gib = kb_val / (1024.0 * 1024.0)
-		elif avail_gib < 0.0 and line.begins_with("MemAvailable:"):
-			var parts: PackedStringArray = line.split(" ", false)
-			if parts.size() >= 2:
-				var kb_val: float = float(parts[1])
-				if kb_val > 0.0:
-					avail_gib = kb_val / (1024.0 * 1024.0)
-		if total_gib > 0.0 and avail_gib > 0.0:
-			break
-	file.close()
-	return {"total_gib": total_gib, "available_gib": avail_gib}
-
-
-## Executes blocking Linux hardware probes on a WorkerThreadPool thread and returns a snapshot.
+## Executes cross-platform hardware probes on a WorkerThreadPool thread and returns a snapshot.
 func _run_hardware_probe_worker(
 	os_name: String,
+	mem_info: Dictionary,
 	physical_ram_gib: float,
 	adapter_name: String
 ) -> Dictionary:
 	var total_ram_gib: float = physical_ram_gib
-	var available_ram_gib: float = -1.0
-	if os_name == "Linux":
-		var mem_pair: Dictionary = _read_proc_meminfo_pair()
-		if total_ram_gib <= 0.0:
-			total_ram_gib = float(mem_pair.get("total_gib", -1.0))
-		available_ram_gib = float(mem_pair.get("available_gib", -1.0))
-
-	var gpu_info: Dictionary = _probe_gpu_info(os_name, adapter_name)
+	if total_ram_gib <= 0.0 and os_name == "Linux":
+		total_ram_gib = HardwareProbeCls.read_proc_meminfo_gib("MemTotal:")
+	var available_ram_gib: float = HardwareProbeCls.get_available_ram_gib_from_snapshot(
+		os_name,
+		mem_info
+	)
+	var gpu_info: Dictionary = HardwareProbeCls.get_gpu_info_from_snapshot(
+		total_ram_gib,
+		os_name,
+		adapter_name
+	)
 	var tier: int = _compute_hardware_tier(total_ram_gib)
 	return {
 		"os_name": os_name,
@@ -1046,26 +995,27 @@ func _on_hardware_probe_completed(snapshot: Dictionary) -> void:
 	normalized["tier"] = _hardware_tier_cache
 	_hardware_snapshot_cache = normalized
 	_hardware_probed = true
+	if not _installed_model_sizes.is_empty() and _available_ram_gib_cache > 0.0:
+		_evaluate_model_availability(_available_ram_gib_cache)
+		Events.model_availability_updated.emit(unavailable_models)
 	hardware_info_ready.emit(_hardware_snapshot_cache.duplicate(true))
 
 
-## Reads a memory line in GiB from `/proc/meminfo` on Linux.
-func _read_proc_meminfo_gib(prefix: String) -> float:
-	var file: FileAccess = FileAccess.open("/proc/meminfo", FileAccess.READ)
-	if file == null:
-		return -1.0
-	var kb_val: float = -1.0
-	while not file.eof_reached():
-		var line: String = file.get_line()
-		if line.begins_with(prefix):
-			var parts: PackedStringArray = line.split(" ", false)
-			if parts.size() >= 2:
-				kb_val = float(parts[1])
-			break
-	file.close()
-	if kb_val > 0.0:
-		return kb_val / (1024.0 * 1024.0)
-	return -1.0
+## Evaluates `unavailable_models` from cached `_installed_model_sizes` against available RAM.
+func _evaluate_model_availability(avail_ram_gib: float) -> void:
+	unavailable_models.clear()
+	if avail_ram_gib <= 0.0:
+		return
+	for model_name_var: Variant in _installed_model_sizes.keys():
+		var model_name: String = str(model_name_var)
+		var size_bytes: float = float(_installed_model_sizes[model_name_var])
+		var req_gib: float = size_bytes / 1073741824.0
+		if (req_gib * 1.15) > avail_ram_gib:
+			unavailable_models[model_name] = {
+				"required_gib": req_gib,
+				"available_gib": avail_ram_gib,
+				"reason": "Insufficient system RAM"
+			}
 
 
 ## Callback for `/api/tags` response; populates installed models and memory warnings.
@@ -1075,12 +1025,11 @@ func _on_tags_request_completed(
 	_headers: PackedStringArray,
 	body: PackedByteArray
 ) -> void:
-	var avail_ram_gib: float = get_system_available_ram_gib()
 	unavailable_models.clear()
-
 	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
 		_daemon_connected = false
 		_installed_models.clear()
+		_installed_model_sizes.clear()
 		Events.ollama_status_changed.emit(false, Loc.t("err_ollama_daemon_unreachable"))
 		var empty_models: Array[String] = []
 		Events.models_loaded.emit(empty_models)
@@ -1092,6 +1041,7 @@ func _on_tags_request_completed(
 	var body_text: String = body.get_string_from_utf8()
 	var json_res: Variant = JSON.parse_string(body_text)
 	var model_names: Array[String] = []
+	_installed_model_sizes.clear()
 
 	if json_res is Dictionary:
 		var root_dict: Dictionary = json_res
@@ -1106,19 +1056,18 @@ func _on_tags_request_completed(
 						var model_name: String = str(name_var)
 						model_names.append(model_name)
 						var size_var: Variant = model_dict.get("size")
-						if size_var != null and avail_ram_gib > 0.0:
-							var size_bytes: float = float(size_var)
-							var req_gib: float = size_bytes / 1073741824.0
-							if (req_gib * 1.15) > avail_ram_gib:
-								unavailable_models[model_name] = {
-									"required_gib": req_gib,
-									"available_gib": avail_ram_gib,
-									"reason": "Insufficient system RAM"
-								}
+						if size_var != null:
+							_installed_model_sizes[model_name] = float(size_var)
 
 	_installed_models = model_names.duplicate()
-	Events.models_loaded.emit(model_names)
-	Events.model_availability_updated.emit(unavailable_models)
+	if _available_ram_gib_cache > 0.0:
+		_evaluate_model_availability(_available_ram_gib_cache)
+		Events.models_loaded.emit(model_names)
+		Events.model_availability_updated.emit(unavailable_models)
+	else:
+		Events.models_loaded.emit(model_names)
+		Events.model_availability_updated.emit(unavailable_models)
+		probe_hardware_async()
 
 
 ## Callback for preload response, parsing insufficient memory errors.
@@ -1143,11 +1092,15 @@ func _on_preload_request_completed(
 				error_msg = str(err_val)
 
 		var req_gib: float = 0.0
-		var avail_gib: float = get_system_available_ram_gib()
+		var avail_gib: float = -1.0
 		var reg_match: RegExMatch = _memory_regex.search(error_msg)
 		if reg_match != null:
 			req_gib = float(reg_match.get_string(1))
 			avail_gib = float(reg_match.get_string(2))
+		elif _available_ram_gib_cache > 0.0:
+			avail_gib = _available_ram_gib_cache
+		elif not _hardware_probed and not _hardware_probe_in_flight:
+			probe_hardware_async()
 
 		unavailable_models[_active_model] = {
 			"required_gib": req_gib,

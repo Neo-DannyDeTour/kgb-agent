@@ -10,17 +10,22 @@ const KIB_PER_GIB: float = 1048576.0
 
 
 ## Queries available RAM in GiB across Linux, macOS, and Windows.
-static func get_available_ram_gib(os_name: String = "") -> float:
+static func get_available_ram_gib(os_name: String = "", mem_info: Dictionary = {}) -> float:
 	var target_os: String = OS.get_name() if os_name.is_empty() else os_name
-	var mem_info: Dictionary = OS.get_memory_info()
+	var resolved_mem_info: Dictionary = OS.get_memory_info() if mem_info.is_empty() else mem_info
+	return get_available_ram_gib_from_snapshot(target_os, resolved_mem_info)
+
+
+## Worker-safe available RAM query using main-thread-captured `os_name` and `mem_info`.
+static func get_available_ram_gib_from_snapshot(os_name: String, mem_info: Dictionary) -> float:
 	var avail_var: Variant = mem_info.get("available")
 	if avail_var != null and float(avail_var) > 0.0:
 		return float(avail_var) / BYTES_PER_GIB
-	if target_os != "macOS":
+	if os_name != "macOS":
 		var free_var: Variant = mem_info.get("free")
 		if free_var != null and float(free_var) > 0.0:
 			return float(free_var) / BYTES_PER_GIB
-	match target_os:
+	match os_name:
 		"Linux":
 			return read_proc_meminfo_gib("MemAvailable:")
 		"Windows":
@@ -32,16 +37,31 @@ static func get_available_ram_gib(os_name: String = "") -> float:
 
 
 ## Queries GPU adapter name, VRAM/unified memory GiB, backend, and unified_memory flag.
-static func get_gpu_info(total_ram_gib: float = -1.0, os_name: String = "") -> Dictionary:
+static func get_gpu_info(
+	total_ram_gib: float = -1.0,
+	os_name: String = "",
+	adapter_name: String = ""
+) -> Dictionary:
 	var target_os: String = OS.get_name() if os_name.is_empty() else os_name
-	var gpu_name: String = RenderingServer.get_video_adapter_name()
+	var gpu_name: String = (
+		RenderingServer.get_video_adapter_name() if adapter_name.is_empty() else adapter_name
+	)
+	return get_gpu_info_from_snapshot(total_ram_gib, target_os, gpu_name)
+
+
+## Worker-safe cross-platform GPU query using main-thread-captured `os_name` and `adapter_name`.
+static func get_gpu_info_from_snapshot(
+	total_ram_gib: float,
+	os_name: String,
+	adapter_name: String
+) -> Dictionary:
 	var info: Dictionary = {
-		"name": gpu_name,
+		"name": adapter_name,
 		"vram_gib": -1.0,
 		"backend": "cpu",
 		"unified_memory": false
 	}
-	match target_os:
+	match os_name:
 		"Linux":
 			_probe_linux_gpu(info)
 		"Windows":
