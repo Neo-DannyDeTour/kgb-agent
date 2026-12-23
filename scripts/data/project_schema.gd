@@ -75,7 +75,11 @@ static func make_default_script(title: String = "") -> Dictionary:
 			"title": title,
 			"credit": "Written by",
 			"author": "",
-			"draft_date": ""
+			"draft_date": "",
+			"source": "",
+			"contact": "",
+			"copyright": "",
+			"notes": ""
 		},
 		"beat_scripts": {}
 	}
@@ -796,6 +800,10 @@ static func _normalize_script(script_var: Variant, fallback_title: String) -> Di
 			tp_out["credit"] = str(tp_src.get("credit", "Written by"))
 			tp_out["author"] = str(tp_src.get("author", ""))
 			tp_out["draft_date"] = str(tp_src.get("draft_date", ""))
+			tp_out["source"] = str(tp_src.get("source", ""))
+			tp_out["contact"] = str(tp_src.get("contact", ""))
+			tp_out["copyright"] = str(tp_src.get("copyright", ""))
+			tp_out["notes"] = str(tp_src.get("notes", ""))
 		var bs_var: Variant = src.get("beat_scripts")
 		if bs_var is Dictionary:
 			out["beat_scripts"] = bs_var

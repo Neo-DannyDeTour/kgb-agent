@@ -64,13 +64,57 @@ const STRINGS_V2: Dictionary = {
 	"script_renumber_btn": {"en": "Renumber SEQ", "ru": "Перенумеровать SEQ"},
 	"script_preview_btn": {"en": "Preview", "ru": "Предпросмотр"},
 	"script_export_fountain": {"en": "Export .fountain", "ru": "Экспорт .fountain"},
+	"script_export_fdx": {"en": "Export .fdx", "ru": "Экспорт .fdx"},
 	"script_export_md": {"en": "Export .md", "ru": "Экспорт .md"},
 	"script_export_html": {
-		"en": "Print / Save as PDF (HTML)",
-		"ru": "Печать / PDF (HTML)"
+		"en": "Export Print HTML",
+		"ru": "Экспорт HTML (печать)"
 	},
 	"script_export_json": {"en": "Export JSON", "ru": "Экспорт JSON"},
 	"script_export_csv": {"en": "Export CSV", "ru": "Экспорт CSV"},
+	"script_import_btn": {"en": "Import", "ru": "Импорт"},
+	"script_import_dialog_title": {
+		"en": "Import Screenplay (.fountain / .fdx)",
+		"ru": "Импорт сценария (.fountain / .fdx)"
+	},
+	"script_import_mode_title": {
+		"en": "Import Screenplay",
+		"ru": "Импорт сценария"
+	},
+	"script_import_mode_msg": {
+		"en": "Choose where to place %d imported beat(s) without overwriting existing scenes:",
+		"ru": "Куда поместить импортированные биты (%d) без перезаписи существующих сцен?"
+	},
+	"script_import_new_ch_btn": {
+		"en": "New Chapter",
+		"ru": "Новая глава"
+	},
+	"script_import_append_btn": {
+		"en": "Append to Current Chapter",
+		"ru": "Добавить в текущую главу"
+	},
+	"script_imported_fmt": {
+		"en": "Imported %d beat(s) successfully.",
+		"ru": "Импортировано битов: %d."
+	},
+	"script_import_err_fmt": {
+		"en": "Import failed: %s",
+		"ru": "Ошибка импорта: %s"
+	},
+	"script_page_est_fmt": {
+		"en": "~%d pages / ~%d min",
+		"ru": "~%d стр. / ~%d мин"
+	},
+	"script_page_est_one": {
+		"en": "~1 page / ~1 min",
+		"ru": "~1 стр. / ~1 мин"
+	},
+	"script_tp_title_lbl": {"en": "Title:", "ru": "Название:"},
+	"script_tp_date_lbl": {"en": "Draft Date:", "ru": "Дата черновика:"},
+	"script_tp_source_lbl": {"en": "Source:", "ru": "Первоисточник:"},
+	"script_tp_contact_lbl": {"en": "Contact:", "ru": "Контакты:"},
+	"script_tp_copyright_lbl": {"en": "Copyright:", "ru": "Копирайт:"},
+	"script_tp_notes_lbl": {"en": "Notes:", "ru": "Заметки:"},
 	"script_comments_lbl": {"en": "Beat Notes & Comments", "ru": "Заметки и комментарии"},
 	"script_ai_draft_btn": {"en": "AI Draft Scene", "ru": "Черновик ИИ"},
 	"script_ai_mode_replace": {"en": "Replace", "ru": "Заменить"},

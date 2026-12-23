@@ -64,9 +64,17 @@ text = "History Undo"
 layout_mode = 2
 size_flags_horizontal = 3
 
+[node name="ImportScriptBtn" type="Button" parent="RootVBox/TopBar/TopRow"]
+layout_mode = 2
+text = "Import"
+
 [node name="ExportFountainBtn" type="Button" parent="RootVBox/TopBar/TopRow"]
 layout_mode = 2
 text = "Export .fountain"
+
+[node name="ExportFdxBtn" type="Button" parent="RootVBox/TopBar/TopRow"]
+layout_mode = 2
+text = "Export .fdx"
 
 [node name="ExportMdBtn" type="Button" parent="RootVBox/TopBar/TopRow"]
 layout_mode = 2
@@ -82,7 +90,7 @@ text = "Export CSV"
 
 [node name="ExportHtmlBtn" type="Button" parent="RootVBox/TopBar/TopRow"]
 layout_mode = 2
-text = "Print / Save as PDF (HTML)"
+text = "Export Print HTML"
 
 [node name="ExportEngineBtn" type="MenuButton" parent="RootVBox/TopBar/TopRow"]
 layout_mode = 2
@@ -111,6 +119,12 @@ custom_minimum_size = Vector2(220, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 placeholder_text = "Author name..."
+
+[node name="PageCountBadge" type="Label" parent="RootVBox/CreditBar"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.376471, 0.647059, 0.980392, 1)
+theme_override_font_sizes/font_size = 13
+text = "~0 pages / ~0 min"
 
 [node name="MainSplit" type="HSplitContainer" parent="RootVBox"]
 layout_mode = 2
@@ -353,13 +367,13 @@ selection_enabled = true
 [node name="TitlePageDialog" type="ConfirmationDialog" parent="."]
 title = "Title Page"
 initial_position = 2
-size = Vector2i(440, 220)
+size = Vector2i(460, 360)
 
 [node name="TitleForm" type="GridContainer" parent="TitlePageDialog"]
 offset_left = 8.0
 offset_top = 8.0
-offset_right = 432.0
-offset_bottom = 171.0
+offset_right = 452.0
+offset_bottom = 311.0
 theme_override_constants/h_separation = 10
 theme_override_constants/v_separation = 8
 columns = 2
@@ -389,11 +403,43 @@ text = "Author:"
 layout_mode = 2
 size_flags_horizontal = 3
 
+[node name="TpSourceLbl" type="Label" parent="TitlePageDialog/TitleForm"]
+layout_mode = 2
+text = "Source:"
+
+[node name="TpSourceEdit" type="LineEdit" parent="TitlePageDialog/TitleForm"]
+layout_mode = 2
+size_flags_horizontal = 3
+
 [node name="TpDateLbl" type="Label" parent="TitlePageDialog/TitleForm"]
 layout_mode = 2
 text = "Draft Date:"
 
 [node name="TpDateEdit" type="LineEdit" parent="TitlePageDialog/TitleForm"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="TpContactLbl" type="Label" parent="TitlePageDialog/TitleForm"]
+layout_mode = 2
+text = "Contact:"
+
+[node name="TpContactEdit" type="LineEdit" parent="TitlePageDialog/TitleForm"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="TpCopyrightLbl" type="Label" parent="TitlePageDialog/TitleForm"]
+layout_mode = 2
+text = "Copyright:"
+
+[node name="TpCopyrightEdit" type="LineEdit" parent="TitlePageDialog/TitleForm"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="TpNotesLbl" type="Label" parent="TitlePageDialog/TitleForm"]
+layout_mode = 2
+text = "Notes:"
+
+[node name="TpNotesEdit" type="LineEdit" parent="TitlePageDialog/TitleForm"]
 layout_mode = 2
 size_flags_horizontal = 3
 
@@ -410,3 +456,18 @@ ok_button_text = "Save"
 file_mode = 4
 access = 2
 use_native_dialog = true
+
+[node name="ImportFileDialog" type="FileDialog" parent="."]
+title = "Import Screenplay (.fountain / .fdx)"
+initial_position = 2
+size = Vector2i(720, 480)
+ok_button_text = "Open"
+file_mode = 0
+access = 2
+filters = PackedStringArray("*.fountain, *.fdx ; Screenplay Files (*.fountain, *.fdx)", "*.fountain ; Fountain Screenplay", "*.fdx ; Final Draft FDX")
+use_native_dialog = true
+
+[node name="ImportModeDialog" type="ConfirmationDialog" parent="."]
+title = "Import Screenplay"
+initial_position = 2
+size = Vector2i(440, 140)
