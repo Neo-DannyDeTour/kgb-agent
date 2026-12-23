@@ -1271,14 +1271,62 @@ static func _test_scene_invariants_v21(root: Node, check_fn: Callable) -> void:
 		root.add_child(pr)
 		var imp_dlg: FileDialog = pr.find_child("ImportProjectDialog", true, false) as FileDialog
 		var exp_dlg: FileDialog = pr.find_child("ExportFileDialog", true, false) as FileDialog
-		var imp_btn: Node = pr.find_child("ImportProjectBtn", true, false)
+		var imp_btn: Button = pr.find_child("ImportProjectBtn", true, false) as Button
+		var imp_preview_dlg: ConfirmationDialog = (
+			pr.find_child("ImportPreviewDialog", true, false) as ConfirmationDialog
+		)
+		var orphan_dlg: Node = pr.find_child("ImportFileDialog", true, false)
+		var filters_joined: String = " ".join(imp_dlg.filters).to_lower() if imp_dlg != null else ""
 		check_fn.call(
-			imp_btn != null and imp_dlg != null and exp_dlg != null
+			imp_btn != null and imp_dlg != null and exp_dlg != null and imp_preview_dlg != null
+			and orphan_dlg == null
+			and imp_dlg.file_mode == FileDialog.FILE_MODE_OPEN_FILE
 			and imp_dlg.use_native_dialog and exp_dlg.use_native_dialog
 			and imp_dlg.access == FileDialog.ACCESS_FILESYSTEM
-			and exp_dlg.access == FileDialog.ACCESS_FILESYSTEM,
-			"projects_tab.tscn has ImportProjectBtn and native filesystem FileDialogs"
+			and exp_dlg.access == FileDialog.ACCESS_FILESYSTEM
+			and filters_joined.contains("*.json")
+			and filters_joined.contains("*.kgb.zip")
+			and filters_joined.contains("*.fountain")
+			and filters_joined.contains("*.md"),
+			"projects_tab.tscn has unified native multi-format ImportProjectDialog and no orphan"
 		)
+		check_fn.call(
+			imp_btn != null and imp_btn.pressed.get_connections().size() == 1
+			and imp_dlg != null and imp_dlg.file_selected.get_connections().size() == 1
+			and imp_preview_dlg != null
+			and imp_preview_dlg.confirmed.get_connections().size() == 1
+			and imp_preview_dlg.canceled.get_connections().size() == 1,
+			"ProjectsTab connects import button, file dialog, and preview signals exactly once"
+		)
+		var sample_proj: Dictionary = {
+			"id": "p_card_invariants",
+			"title": "Card Invariants",
+			"premise": "Test premise",
+			"chapters": [{"id": "ch_1", "title": "Ch 1", "matrix": {"cells": {}}}]
+		}
+		var card: PanelContainer = pr.call(&"_build_project_card", sample_proj) as PanelContainer
+		var seen_labels: Dictionary = {}
+		var has_dup_label: bool = false
+		var btn_count: int = 0
+		if card != null:
+			var stack: Array[Node] = [card]
+			while not stack.is_empty():
+				var cur: Node = stack.pop_back()
+				if cur is BaseButton:
+					btn_count += 1
+					var lbl: String = (cur as BaseButton).text.strip_edges()
+					if lbl.is_empty() or seen_labels.has(lbl):
+						has_dup_label = true
+					seen_labels[lbl] = true
+				for ch_node: Node in cur.get_children():
+					stack.append(ch_node)
+		check_fn.call(
+			card != null and btn_count >= 9 and not has_dup_label
+			and card.find_child("ExportEngineBtn", true, false) != null,
+			"ProjectsTab._build_project_card renders unique button labels with ExportEngineBtn"
+		)
+		if card != null:
+			card.free()
 		root.remove_child(pr)
 		pr.free()
 	else:

@@ -990,8 +990,8 @@ const STRINGS_V2: Dictionary = {
 	},
 	"import_project_btn": {"en": "Import Project...", "ru": "Импорт проекта..."},
 	"export_project_json_btn": {
-		"en": "Export JSON",
-		"ru": "Экспорт JSON"
+		"en": "Export Project JSON",
+		"ru": "Экспорт проекта JSON"
 	},
 	"import_project_title": {
 		"en": "Import Project JSON",
@@ -1038,8 +1038,8 @@ const STRINGS_V2: Dictionary = {
 		"ru": "Экспортированы данные движка: %s"
 	},
 	"import_dialog_title": {
-		"en": "Import Project (.kgb.zip, .fountain, .md)",
-		"ru": "Импорт проекта (.kgb.zip, .fountain, .md)"
+		"en": "Import Project (.json, .kgb.zip, .fountain, .md)",
+		"ru": "Импорт проекта (.json, .kgb.zip, .fountain, .md)"
 	},
 	"import_preview_title": {"en": "Import Preview", "ru": "Предпросмотр импорта"},
 	"import_confirm_btn": {"en": "Import & Open", "ru": "Импортировать и открыть"},
@@ -1048,7 +1048,10 @@ const STRINGS_V2: Dictionary = {
 		"ru": "Название: %s\nФормат: %s\nГлав: %d | Битов: %d | Медиа: %d"
 	},
 	"export_bundle_btn": {"en": "Export Bundle", "ru": "Экспорт архива"},
-	"export_json_btn": {"en": "Export JSON", "ru": "Экспорт JSON"},
+	"export_json_btn": {
+		"en": "Export Screenplay JSON",
+		"ru": "Экспорт сценария JSON"
+	},
 	"export_csv_btn": {"en": "Export CSV", "ru": "Экспорт CSV"},
 	"status_exported_bundle": {
 		"en": "Exported bundle: %s",
