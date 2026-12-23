@@ -8,6 +8,9 @@ const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 ## ProjectSchema preload for allocating unique beat IDs when duplicating cells.
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 
+## ProppArchetypeLinks preload for preserving card framework_meta.
+const ProppArchetypeLinksCls = preload("res://scripts/data/propp_archetype_links.gd")
+
 
 ## Initializes or normalizes `matrix["act_slot_counts"]` (one `int >= 1` per Act).
 static func ensure_act_slot_counts(matrix: Dictionary) -> Array[int]:
@@ -186,7 +189,7 @@ static func build_bank_card_from_cell(cell: Dictionary, bank_uid: String) -> Dic
 	var synopsis: String = (
 		str(cell.get("synopsis", "")) if cell.has("synopsis") else str(cell.get("notes", ""))
 	)
-	return {
+	var card: Dictionary = {
 		"uid": bank_uid,
 		"beat_uid": str(cell.get("beat_uid", "")).strip_edges(),
 		"seq_code": str(cell.get("seq_code", "")).strip_edges(),
@@ -197,6 +200,11 @@ static func build_bank_card_from_cell(cell: Dictionary, bank_uid: String) -> Dic
 		"color_tag": str(cell.get("color_tag", "")).strip_edges().to_lower(),
 		"locked": bool(cell.get("locked", false))
 	}
+	var tags_var: Variant = cell.get("entity_tags")
+	if tags_var is Dictionary:
+		card["entity_tags"] = (tags_var as Dictionary).duplicate(true)
+	ProppArchetypeLinksCls.copy_framework_meta(cell, card)
+	return card
 
 
 ## Moves filled cells at `coords` from `matrix` into `bank`, preserving `beat_uid` and `seq_code`.

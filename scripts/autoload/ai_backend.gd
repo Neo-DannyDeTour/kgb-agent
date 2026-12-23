@@ -179,7 +179,7 @@ class PromptBuilder:
 		_append_craft_lens_rule(sys_parts, craft_lens_id, lang)
 
 		var arch_block: String = _format_propp_archetypes_block(
-			lore.get("propp_archetypes"), lang
+			lore.get("propp_archetypes"), lang, lore.get("entities")
 		)
 		var propp_block: String = _format_propp_formula_block(lore.get("propp"), lang)
 
@@ -286,7 +286,7 @@ class PromptBuilder:
 		var is_ru: bool = (lang == "ru")
 		var propp_src: Variant = chapter_propp if not chapter_propp.is_empty() else bible.get("propp")
 		var arch_block: String = _format_propp_archetypes_block(
-			bible.get("propp_archetypes"), lang
+			bible.get("propp_archetypes"), lang, bible.get("entities")
 		)
 		var propp_block: String = _format_propp_formula_block(propp_src, lang)
 		var fw_id: String = str(chapter_context.get("framework_id", "")).strip_edges()
@@ -513,12 +513,18 @@ class PromptBuilder:
 				rule += " Structural Phase Focus: %s." % subtype
 		return rule
 
-	## Formats bound Propp character archetypes enriched with localized catalog role summaries.
-	static func _format_propp_archetypes_block(arch_var: Variant, lang: String) -> String:
+	## Formats bound Propp character archetypes enriched with entity details and catalog roles.
+	static func _format_propp_archetypes_block(
+		arch_var: Variant,
+		lang: String,
+		entities_var: Variant = null
+	) -> String:
 		if not (arch_var is Dictionary):
 			return ""
 		var arch: Dictionary = arch_var
 		var is_ru: bool = (lang == "ru")
+		var LinksCls: GDScript = preload("res://scripts/data/propp_archetype_links.gd")
+		var entity_map: Dictionary = LinksCls.call(&"build_entity_map_from_array", entities_var)
 		var catalog: Dictionary = _index_propp_archetypes(DataStore.propp_data)
 		var fallbacks: Dictionary = {
 			"hero": ["Герой", "Hero"],
@@ -533,9 +539,19 @@ class PromptBuilder:
 		for key: String in [
 			"hero", "villain", "donor", "helper", "princess", "dispatcher", "false_hero"
 		]:
-			var bound: String = str(arch.get(key, "")).strip_edges()
+			var raw_val: Variant = arch.get(key, "")
+			var ent_var: Variant = LinksCls.call(&"resolve_entity", raw_val, entity_map)
+			var ent: Dictionary = ent_var if ent_var is Dictionary else {}
+			var bound: String = str(LinksCls.call(&"resolve_display_name", raw_val, entity_map))
 			if bound.is_empty():
 				continue
+			if not ent.is_empty():
+				var e_role: String = str(ent.get("role", "")).strip_edges()
+				var e_sum: String = str(ent.get("summary", "")).strip_edges()
+				if not e_role.is_empty():
+					bound += " [%s]" % e_role
+				if not e_sum.is_empty():
+					bound += " — %s" % e_sum
 			var meta_var: Variant = catalog.get(key)
 			var meta: Dictionary = meta_var if meta_var is Dictionary else {}
 			var fb_pair: Array = fallbacks.get(key, [key, key])

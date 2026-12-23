@@ -1237,5 +1237,33 @@ const STRINGS_V2: Dictionary = {
 	"propp_decoded_label": {
 		"en": "Decoded Formula Breakdown:",
 		"ru": "Расшифровка формулы:"
+	},
+	"propp_archetype_custom_opt": {
+		"en": "Custom text...",
+		"ru": "Свой текст..."
+	},
+	"propp_use_protagonist_btn": {
+		"en": "Use Protagonist",
+		"ru": "Взять протагониста"
+	},
+	"propp_use_protagonist_tip": {
+		"en": "Bind an empty Hero slot to the active Game Bible protagonist.",
+		"ru": "Привязать пустой слот Героя к активному протагонисту Библии игры."
+	},
+	"propp_morph_warnings_hdr": {
+		"en": "Morphology Warnings (Advisory — you may still proceed):",
+		"ru": "Предупреждения морфологии (рекомендации — можно продолжить):"
+	},
+	"propp_valid_warn_fmt": {
+		"en": "Valid formula: %d functions -> %d KGB beats (%d warning(s))",
+		"ru": "Корректная формула: %d функций -> %d битов КГБ (предупреждений: %d)"
+	},
+	"fw_badge_propp": {
+		"en": "Propp",
+		"ru": "Пропп"
+	},
+	"fw_badge_campbell": {
+		"en": "Campbell",
+		"ru": "Кэмпбелл"
 	}
 }

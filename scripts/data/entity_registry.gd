@@ -17,6 +17,9 @@ const TYPE_TO_TAG_KEY: Dictionary = {
 ## Ordered list of typed tag array keys stored in a beat cell's `entity_tags`.
 const TAG_KEYS: Array[String] = ["character_ids", "location_ids", "item_ids", "enemy_ids"]
 
+## Propp archetype link helper preload (acyclic).
+const ProppArchetypeLinksCls = preload("res://scripts/data/propp_archetype_links.gd")
+
 
 ## Returns an empty typed `entity_tags` dictionary for a beat cell.
 static func make_empty_entity_tags() -> Dictionary:
@@ -385,7 +388,64 @@ static func remove_entity_references(project: Dictionary, entity_id: String) -> 
 					while arr.has(entity_id):
 						arr.erase(entity_id)
 						removed += 1
+	removed += clear_propp_archetype_entity_link(project, entity_id)
 	return removed
+
+
+## Refreshes fallback `label` fields on bound Propp archetypes after an entity rename.
+static func sync_propp_archetype_labels(project: Dictionary) -> int:
+	var bible_var: Variant = project.get("bible")
+	if not (bible_var is Dictionary):
+		return 0
+	var bible: Dictionary = bible_var
+	var arch_var: Variant = bible.get("propp_archetypes")
+	if not (arch_var is Dictionary):
+		return 0
+	var arch: Dictionary = arch_var
+	var entity_map: Dictionary = build_entity_map(project)
+	var updated: int = 0
+	for key: String in ProppArchetypeLinksCls.PROPP_ARCHETYPE_KEYS:
+		var parsed: Dictionary = ProppArchetypeLinksCls.parse_binding(arch.get(key))
+		var eid: String = str(parsed.get("entity_id", ""))
+		if eid.is_empty():
+			continue
+		var ent_var: Variant = entity_map.get(eid)
+		if ent_var is Dictionary:
+			var ent: Dictionary = ent_var
+			var dname: String = str(ent.get("display_name", "")).strip_edges()
+			if not dname.is_empty() and dname != str(parsed.get("label", "")):
+				arch[key] = ProppArchetypeLinksCls.make_binding(eid, dname)
+				updated += 1
+	return updated
+
+
+## Clears stale `entity_id` links in `propp_archetypes` while keeping readable fallback text.
+static func clear_propp_archetype_entity_link(
+	project: Dictionary,
+	entity_id: String,
+	fallback_name: String = ""
+) -> int:
+	if entity_id.is_empty():
+		return 0
+	var bible_var: Variant = project.get("bible")
+	if not (bible_var is Dictionary):
+		return 0
+	var bible: Dictionary = bible_var
+	var arch_var: Variant = bible.get("propp_archetypes")
+	if not (arch_var is Dictionary):
+		return 0
+	var arch: Dictionary = arch_var
+	var cleared: int = 0
+	for key: String in ProppArchetypeLinksCls.PROPP_ARCHETYPE_KEYS:
+		var parsed: Dictionary = ProppArchetypeLinksCls.parse_binding(arch.get(key))
+		if str(parsed.get("entity_id", "")) != entity_id:
+			continue
+		var keep_lbl: String = str(parsed.get("label", "")).strip_edges()
+		if keep_lbl.is_empty():
+			keep_lbl = fallback_name.strip_edges()
+		arch[key] = ProppArchetypeLinksCls.make_binding("", keep_lbl)
+		cleared += 1
+	return cleared
 
 
 ## Moves an entity's beat references to the tag array matching `new_type` when its type changes.

@@ -15,6 +15,8 @@ const BeatMatrixOpsCls = preload("res://scripts/ui/beat_matrix_ops.gd")
 const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
 ## Entity registry helper preload (acyclic).
 const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
+## Propp archetype link and framework_meta helper preload (acyclic).
+const ProppArchetypeLinksCls = preload("res://scripts/data/propp_archetype_links.gd")
 ## Canonical ordered keys for Vladimir Propp's 7 character archetypes.
 const PROPP_ARCHETYPE_KEYS: Array[String] = [
 	"hero", "villain", "donor", "helper", "princess", "dispatcher", "false_hero"
@@ -544,13 +546,13 @@ static func _migrate_v1_to_v2(old_proj: Dictionary) -> Dictionary:
 	}
 
 
-## Normalizes a Propp archetypes dictionary to guarantee all 7 canonical string keys.
+## Normalizes a Propp archetypes dictionary for legacy strings and structured entity bindings.
 static func normalize_propp_archetypes(arch_var: Variant) -> Dictionary:
 	var out: Dictionary = make_default_propp_archetypes()
 	if arch_var is Dictionary:
 		var src: Dictionary = arch_var
 		for key: String in PROPP_ARCHETYPE_KEYS:
-			out[key] = str(src.get(key, "")).strip_edges()
+			out[key] = ProppArchetypeLinksCls.normalize_binding(src.get(key, ""))
 	return out
 
 
@@ -659,6 +661,11 @@ static func _normalize_chapters(chapters_var: Variant) -> Array:
 						c_dict["entity_tags"] = EntityRegistryCls.normalize_entity_tags(
 							c_dict.get("entity_tags")
 						)
+						var norm_fm: Dictionary = ProppArchetypeLinksCls.normalize_framework_meta(
+							c_dict.get("framework_meta")
+						)
+						if not norm_fm.is_empty():
+							c_dict["framework_meta"] = norm_fm
 				ch_mat["cells"] = norm_cells
 			var counts_var: Variant = mat.get("act_slot_counts")
 			if counts_var is Array:
@@ -671,7 +678,16 @@ static func _normalize_chapters(chapters_var: Variant) -> Array:
 			var raw_target: int = int(mat.get("target_scene_count", 0))
 			ch_mat["target_scene_count"] = 0 if raw_target <= 0 else clampi(raw_target, 1, 200)
 			var bank_var: Variant = src.get("beat_bank")
-			ch["beat_bank"] = bank_var if bank_var is Array else []
+			var norm_bank: Array = bank_var if bank_var is Array else []
+			for b_item: Variant in norm_bank:
+				if b_item is Dictionary:
+					var b_dict: Dictionary = b_item
+					var b_fm: Dictionary = ProppArchetypeLinksCls.normalize_framework_meta(
+						b_dict.get("framework_meta")
+					)
+					if not b_fm.is_empty():
+						b_dict["framework_meta"] = b_fm
+			ch["beat_bank"] = norm_bank
 			ch["propp"] = normalize_chapter_propp(src.get("propp"))
 			var mods_var: Variant = src.get("backtracking_mods")
 			ch["backtracking_mods"] = mods_var if mods_var is Array else []
@@ -838,8 +854,11 @@ static func _append_bible_gdd_lines(lines: Array[String], bible_var: Variant, is
 		if not body.is_empty():
 			section_lines.append("- **%s**: %s" % [str(sec[1] if is_ru else sec[2]), body])
 	var entity_lines: Array[String] = EntityRegistryCls.format_entities_for_gdd(bible, is_ru)
+	var ent_map: Dictionary = ProppArchetypeLinksCls.build_entity_map_from_array(
+		bible.get("entities")
+	)
 	var arch_lines: Array[String] = _format_propp_archetypes_gdd_lines(
-		bible.get("propp_archetypes"), is_ru
+		bible.get("propp_archetypes"), is_ru, ent_map
 	)
 	if not section_lines.is_empty() or not entity_lines.is_empty() or not arch_lines.is_empty():
 		lines.append("")
@@ -857,7 +876,8 @@ static func _append_bible_gdd_lines(lines: Array[String], bible_var: Variant, is
 ## Formats non-empty Propp archetype bindings as Markdown bullet lines.
 static func _format_propp_archetypes_gdd_lines(
 	arch_var: Variant,
-	is_ru: bool
+	is_ru: bool,
+	entity_map: Dictionary = {}
 ) -> Array[String]:
 	var out: Array[String] = []
 	if not (arch_var is Dictionary):
@@ -872,7 +892,9 @@ static func _format_propp_archetypes_gdd_lines(
 		["dispatcher", "Отправитель", "Dispatcher"],
 		["false_hero", "Ложный герой", "False Hero"]
 	]:
-		var val: String = str(arch.get(str(pair[0]), "")).strip_edges()
+		var val: String = ProppArchetypeLinksCls.resolve_display_name(
+			arch.get(str(pair[0]), ""), entity_map
+		)
 		if not val.is_empty():
 			out.append("- **%s**: %s" % [str(pair[1] if is_ru else pair[2]), val])
 	return out

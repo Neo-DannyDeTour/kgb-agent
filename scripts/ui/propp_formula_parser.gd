@@ -2,6 +2,9 @@
 class_name ProppFormulaParser
 extends RefCounted
 
+## Acyclic Propp archetype links preload for canonical symbol numbering.
+const ProppArchetypeLinksCls = preload("res://scripts/data/propp_archetype_links.gd")
+
 ## Separators dividing tokens in Propp algebraic notation strings (excluding group brackets).
 const TOKEN_SEPARATORS: String = " \t\n\r,;|->+{}/=—–:<>"
 
@@ -50,6 +53,7 @@ static func parse(
 	var suggested_beats: Array[int] = []
 	var ordered_beats: Array[Dictionary] = []
 	var errors: Array[String] = []
+	var warnings: Array[String] = []
 	var cleaned: String = formula_str.strip_edges()
 	if cleaned.is_empty():
 		errors.append("Formula string is empty.")
@@ -61,7 +65,8 @@ static func parse(
 			"outline_lines": outline_lines,
 			"suggested_beats": suggested_beats,
 			"ordered_beats": ordered_beats,
-			"errors": errors
+			"errors": errors,
+			"warnings": warnings
 		}
 
 	var lookup: Dictionary = _build_lookup(fallback_map, propp_data, lang)
@@ -154,6 +159,7 @@ static func parse(
 			"repeat": int(tok.get("repeat", 1))
 		})
 
+	warnings = _validate_morphology(moves, lookup, propp_data, lang)
 	return {
 		"valid": errors.is_empty() and not tokens.is_empty(),
 		"formula_string": cleaned,
@@ -162,7 +168,8 @@ static func parse(
 		"outline_lines": outline_lines,
 		"suggested_beats": suggested_beats,
 		"ordered_beats": ordered_beats,
-		"errors": errors
+		"errors": errors,
+		"warnings": warnings
 	}
 
 
@@ -629,3 +636,140 @@ static func _is_valid_suffix(suffix: String) -> bool:
 		else:
 			return false
 	return true
+
+
+## Validates per-move Propp function order (1..31) and cause-effect chains as advisory warnings.
+static func _validate_morphology(
+	moves: Array[Dictionary],
+	lookup: Dictionary,
+	propp_data: Dictionary,
+	lang: String
+) -> Array[String]:
+	var warnings: Array[String] = []
+	if moves.is_empty():
+		return warnings
+	var num_map: Dictionary = _build_symbol_number_map(propp_data)
+	var use_ru: bool = (lang == "ru")
+	for mv: Dictionary in moves:
+		var mv_label: String = str(mv.get("label", "Move 1")).strip_edges()
+		var toks_var: Variant = mv.get("tokens")
+		if not (toks_var is Array):
+			continue
+		var toks: Array = toks_var
+		_check_move_sequence_order(mv_label, toks, num_map, use_ru, warnings)
+		_check_move_cause_effect_pairs(mv_label, toks, lookup, use_ru, warnings)
+	return warnings
+
+
+## Builds a `symbol -> function number (0..31)` map from `propp_data` with canonical fallbacks.
+static func _build_symbol_number_map(propp_data: Dictionary) -> Dictionary:
+	var out: Dictionary = ProppArchetypeLinksCls.SYMBOL_FUNCTION_NUMBERS.duplicate()
+	var funcs_var: Variant = propp_data.get("functions")
+	if funcs_var is Array:
+		for item_var: Variant in funcs_var as Array:
+			if not (item_var is Dictionary):
+				continue
+			var fn_d: Dictionary = item_var
+			var sym: String = str(fn_d.get("symbol", "")).strip_edges()
+			var num: int = int(fn_d.get("number", -1))
+			if not sym.is_empty() and num >= 0:
+				out[sym] = num
+	return out
+
+
+## Checks monotonic order across Propp functions 1..31 within a single move.
+static func _check_move_sequence_order(
+	mv_label: String,
+	toks: Array,
+	num_map: Dictionary,
+	use_ru: bool,
+	warnings: Array[String]
+) -> void:
+	var max_num: int = 0
+	var max_sym: String = ""
+	for tok_var: Variant in toks:
+		if not (tok_var is Dictionary):
+			continue
+		var tok: Dictionary = tok_var
+		var sym: String = str(tok.get("symbol", "")).strip_edges()
+		var raw_s: String = str(tok.get("raw", sym)).strip_edges()
+		var num: int = int(num_map.get(sym, -1))
+		if num < 1 or num > 31:
+			continue
+		if num < max_num:
+			var msg: String = (
+				"[%s] Нарушен порядок функций: %s (№%d) идёт после %s (№%d)"
+				if use_ru else
+				"[%s] Out-of-order function: %s (#%d) appears after %s (#%d)"
+			) % [mv_label, raw_s, num, max_sym, max_num]
+			warnings.append(msg)
+		elif num > max_num:
+			max_num = num
+			max_sym = raw_s
+
+
+## Checks Propp cause-effect chains (`γ→δ`, `η→θ`, `A/a→K`, `D→E→F`, `H→I`, `Pr→Rs`, `M→N`).
+static func _check_move_cause_effect_pairs(
+	mv_label: String,
+	toks: Array,
+	lookup: Dictionary,
+	use_ru: bool,
+	warnings: Array[String]
+) -> void:
+	var present: Dictionary = {}
+	for tok_var: Variant in toks:
+		if tok_var is Dictionary:
+			var sym: String = str((tok_var as Dictionary).get("symbol", "")).strip_edges()
+			if not sym.is_empty():
+				present[sym] = true
+	var rules: Array[Array] = [
+		[["γ"], ["δ"], "γ", "δ"],
+		[["η"], ["θ"], "η", "θ"],
+		[["A", "a"], ["K", "KF"], "A/a", "K"],
+		[["D", "d"], ["E"], "D", "E"],
+		[["D", "d", "E"], ["F", "f", "KF"], "D/E", "F"],
+		[["H"], ["I"], "H", "I"],
+		[["Pr"], ["Rs"], "Pr", "Rs"],
+		[["M"], ["N"], "M", "N"]
+	]
+	for rule: Array in rules:
+		var triggers: Array = rule[0]
+		var partners: Array = rule[1]
+		var trig_lbl: String = str(rule[2])
+		var partner_sym: String = str(rule[3])
+		if _has_any_symbol(present, triggers) and not _has_any_symbol(present, partners):
+			var partner_name: String = _lookup_partner_name(partner_sym, lookup, use_ru)
+			var msg: String = (
+				"[%s] Незавершённая пара: для %s отсутствует парная функция %s (%s)"
+				if use_ru else
+				"[%s] Incomplete pair: %s is missing partner %s (%s)"
+			) % [mv_label, trig_lbl, partner_sym, partner_name]
+			warnings.append(msg)
+
+
+## Returns true if any symbol in `candidates` is present in `present`.
+static func _has_any_symbol(present: Dictionary, candidates: Array) -> bool:
+	for sym_var: Variant in candidates:
+		if present.has(str(sym_var)):
+			return true
+	return false
+
+
+## Resolves localized display name for a missing partner Propp symbol.
+static func _lookup_partner_name(sym: String, lookup: Dictionary, use_ru: bool) -> String:
+	var info_var: Variant = lookup.get(sym)
+	if info_var is Dictionary:
+		var nm: String = str((info_var as Dictionary).get("name", "")).strip_edges()
+		if not nm.is_empty():
+			return nm
+	var fallback_en: Dictionary = {
+		"δ": "Violation", "θ": "Complicity", "K": "Liquidation",
+		"E": "Hero's Reaction", "F": "Receipt of Magical Agent",
+		"I": "Victory", "Rs": "Rescue", "N": "Solution"
+	}
+	var fallback_ru: Dictionary = {
+		"δ": "Нарушение", "θ": "Пособничество", "K": "Ликвидация беды",
+		"E": "Реакция героя", "F": "Получение волшебного средства",
+		"I": "Победа", "Rs": "Спасение", "N": "Решение задачи"
+	}
+	return str(fallback_ru.get(sym, sym) if use_ru else fallback_en.get(sym, sym))

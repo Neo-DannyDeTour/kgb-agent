@@ -532,6 +532,7 @@ func _on_delete_confirmed() -> void:
 			del_name = str((item_var as Dictionary).get("display_name", _pending_delete_id))
 			ents.remove_at(i)
 			break
+	EntityRegistryCls.clear_propp_archetype_entity_link(_project, _pending_delete_id, del_name)
 	if _del_cleanup_chk.visible and _del_cleanup_chk.button_pressed:
 		EntityRegistryCls.remove_entity_references(_project, _pending_delete_id)
 	_pending_delete_id = ""
