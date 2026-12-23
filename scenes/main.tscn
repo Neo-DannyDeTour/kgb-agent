@@ -90,18 +90,18 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_topbar")
 
 [node name="Margin" type="MarginContainer" parent="RootVBox/TopBar"]
 layout_mode = 2
-theme_override_constants/margin_left = 14
-theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 14
-theme_override_constants/margin_bottom = 8
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 6
 
 [node name="HeaderHBox" type="HBoxContainer" parent="RootVBox/TopBar/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 4
 
 [node name="AppTitle" type="Label" parent="RootVBox/TopBar/Margin/HeaderHBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 14
 text = "KGB Narrative Studio"
 
 [node name="TitleSep" type="VSeparator" parent="RootVBox/TopBar/Margin/HeaderHBox"]
@@ -221,7 +221,6 @@ toggle_mode = true
 text = "Settings"
 
 [node name="ActiveProjectBadge" type="Label" parent="RootVBox/TopBar/Margin/HeaderHBox"]
-custom_minimum_size = Vector2(130, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.607843, 0.639216, 0.690196, 1)
@@ -229,6 +228,17 @@ text = "Project: No Project"
 horizontal_alignment = 2
 clip_text = true
 text_overrun_behavior = 3
+
+[node name="SplitViewBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+theme_override_styles/normal = SubResource("StyleBoxFlat_nav_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_nav_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_nav_pressed")
+theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_nav_pressed")
+toggle_mode = true
+tooltip_text = "Toggle Beat Studio + Script Split View (Ctrl+\\)"
+text = "Split"
 
 [node name="LangBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox"]
 layout_mode = 2
@@ -262,7 +272,21 @@ theme_override_constants/margin_top = 10
 theme_override_constants/margin_right = 10
 theme_override_constants/margin_bottom = 10
 
-[node name="TabContainer" type="TabContainer" parent="RootVBox/ContentMargin"]
+[node name="WorkspaceSplit" type="HSplitContainer" parent="RootVBox/ContentMargin"]
 layout_mode = 2
+size_flags_horizontal = 3
 size_flags_vertical = 3
+
+[node name="TabContainer" type="TabContainer" parent="RootVBox/ContentMargin/WorkspaceSplit"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.52
 tabs_visible = false
+
+[node name="SecondaryDock" type="PanelContainer" parent="RootVBox/ContentMargin/WorkspaceSplit"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.48

@@ -14,6 +14,9 @@ signal lock_toggled(coord_key: String, locked: bool)
 ## Emitted when the user inspects this cell's primary KGB beat in the 55 Beats Library.
 signal inspect_requested(beat_id: int)
 
+## Emitted when the user clicks Open in Script on a filled cell.
+signal script_requested(coord_key: String)
+
 ## Emitted when a card from the Saved Generated Beats Bank is dropped onto this cell.
 signal bank_card_dropped(uid: String, target_coord: String)
 
@@ -147,6 +150,9 @@ var _lock_btn: Button = null
 
 ## Library inspect button on cells containing KGB beats.
 var _lib_btn: Button = null
+
+## Open in Script button on filled cells.
+var _script_btn: Button = null
 
 ## Clear button on filled cells.
 var _clear_btn: Button = null
@@ -353,6 +359,8 @@ func setup(
 	_empty_btn.text = Loc.t("click_or_drop_beat")
 	_edit_btn.text = Loc.t("edit_btn")
 	_lib_btn.text = Loc.t("lib_btn")
+	_script_btn.text = Loc.t("cell_script_btn")
+	_script_btn.tooltip_text = Loc.t("open_in_script_tip")
 	_color_btn.tooltip_text = Loc.t("color_tag_tip")
 	BeatCardColorsCls.populate_color_popup(_color_btn.get_popup())
 	var color_tag: String = BeatCardColorsCls.normalize_tag(_cell_data.get("color_tag", ""))
@@ -369,10 +377,12 @@ func setup(
 	_lock_btn.visible = is_filled
 	_edit_btn.visible = is_filled
 	_lib_btn.visible = is_filled and primary_beat_id > 0
+	_script_btn.visible = is_filled
 	_clear_btn.visible = is_filled or can_delete_slot
 	FocusLifecycleCls.tag_list_control(_empty_btn, coord_key, "empty")
 	FocusLifecycleCls.tag_list_control(_edit_btn, coord_key, "edit")
 	FocusLifecycleCls.tag_list_control(_lib_btn, coord_key, "lib")
+	FocusLifecycleCls.tag_list_control(_script_btn, coord_key, "script")
 	FocusLifecycleCls.tag_list_control(_clear_btn, coord_key, "clear")
 	_clear_btn.tooltip_text = (
 		Loc.t("delete_empty_slot_tip") if (not is_filled and can_delete_slot) else ""
@@ -649,6 +659,17 @@ func _ensure_ui_built() -> void:
 			inspect_requested.emit(primary_beat_id)
 	)
 	top_row.add_child(_lib_btn)
+
+	_script_btn = Button.new()
+	_script_btn.add_theme_font_size_override(&"font_size", 11)
+	_script_btn.add_theme_stylebox_override(&"normal", compact_normal)
+	_script_btn.add_theme_stylebox_override(&"hover", compact_hover)
+	_script_btn.add_theme_stylebox_override(&"pressed", compact_pressed)
+	_script_btn.pressed.connect(func() -> void:
+		if is_filled:
+			script_requested.emit(coord_key)
+	)
+	top_row.add_child(_script_btn)
 
 	_ensure_shared_styles()
 	_clear_btn = Button.new()

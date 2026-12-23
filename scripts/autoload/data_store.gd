@@ -242,6 +242,9 @@ const UI_SCALE_DEFAULT: float = 1.0
 const EDITOR_FONT_MIN: int = 12
 const EDITOR_FONT_MAX: int = 24
 const EDITOR_FONT_DEFAULT: int = 14
+const SPLIT_RATIO_MIN: float = 0.25
+const SPLIT_RATIO_MAX: float = 0.75
+const SPLIT_RATIO_DEFAULT: float = 0.52
 
 ## Active configuration, loaded JSON datasets, and project state.
 var provider: String = "ollama"
@@ -260,6 +263,8 @@ var custom_preset_name: String = "OpenRouter"
 var language: String = "en"
 var ui_scale: float = UI_SCALE_DEFAULT
 var editor_font_size: int = EDITOR_FONT_DEFAULT
+var split_view_enabled: bool = false
+var split_view_ratio: float = SPLIT_RATIO_DEFAULT
 var md_export_dir: String = ""
 var kgb_beats_data: Dictionary = {}
 var video_clips_manifest: Dictionary = {}
@@ -323,7 +328,10 @@ func save_settings() -> Error:
 		["ai", "openai_model", openai_model], ["ai", "custom_base_url", custom_base_url],
 		["ai", "custom_model", custom_model], ["ai", "custom_preset_name", custom_preset_name],
 		["ui", "language", language], ["ui", "ui_scale", ui_scale],
-		["ui", "editor_font_size", editor_font_size], ["export", "md_export_dir", md_export_dir],
+		["ui", "editor_font_size", editor_font_size],
+		["ui", "split_view_enabled", split_view_enabled],
+		["ui", "split_view_ratio", split_view_ratio],
+		["export", "md_export_dir", md_export_dir],
 		["project", "last_project_id", active_project_id],
 		["migration", "v2_migrated", _v2_migrated],
 		["app", "first_run_seeded", first_run_seeded],
@@ -397,6 +405,17 @@ func set_editor_font_size(new_size: int) -> void:
 func set_quick_start_dismissed(dismissed: bool) -> void:
 	quick_start_dismissed = dismissed
 	save_settings()
+## Persists whether the Beat Studio + Script split view is active.
+func set_split_view_enabled(enabled: bool) -> void:
+	if split_view_enabled != enabled:
+		split_view_enabled = enabled
+		save_settings()
+## Persists the clamped horizontal split-pane divider ratio (`0.25..0.75`).
+func set_split_view_ratio(ratio: float) -> void:
+	var clamped: float = snappedf(clampf(ratio, SPLIT_RATIO_MIN, SPLIT_RATIO_MAX), 0.01)
+	if not is_equal_approx(clamped, split_view_ratio):
+		split_view_ratio = clamped
+		save_settings()
 func open_starter_project() -> String:
 	var res: Dictionary = StarterProjectLoaderCls.ensure_starter_file(PROJECTS_DIR, language)
 	var sid: String = str(res.get("id", ""))
@@ -1046,6 +1065,11 @@ func _load_settings() -> void:
 		int(_config.get_value("ui", "editor_font_size", EDITOR_FONT_DEFAULT)),
 		EDITOR_FONT_MIN, EDITOR_FONT_MAX
 	)
+	split_view_enabled = bool(_config.get_value("ui", "split_view_enabled", false))
+	split_view_ratio = snappedf(clampf(
+		float(_config.get_value("ui", "split_view_ratio", SPLIT_RATIO_DEFAULT)),
+		SPLIT_RATIO_MIN, SPLIT_RATIO_MAX
+	), 0.01)
 	active_project_id = str(_config.get_value("project", "last_project_id", ""))
 	first_run_seeded = bool(_config.get_value("app", "first_run_seeded", false))
 	quick_start_dismissed = bool(_config.get_value("ui", "quick_start_dismissed", false))

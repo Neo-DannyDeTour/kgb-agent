@@ -375,6 +375,7 @@ static func build_matrix_grid(
 	view_opts: Dictionary = {}
 ) -> Dictionary:
 	var focus_state: Dictionary = FocusLifecycleCls.capture_list_focus(acts_hbox)
+	cells_by_coord.clear()
 	for child: Node in acts_hbox.get_children():
 		acts_hbox.remove_child(child)
 		child.queue_free()
@@ -425,6 +426,7 @@ static func build_matrix_grid(
 			var c_dict: Dictionary = c_var if c_var is Dictionary else {}
 			var cell_w: Control = BeatMatrixCellCls.new()
 			grid.add_child(cell_w)
+			cells_by_coord[key] = cell_w
 			cell_w.set(&"selected_coords_getter", getter_cb)
 			cell_w.call(
 				&"setup", act_idx, row_idx, col_idx, c_dict,
@@ -442,6 +444,9 @@ static func build_matrix_grid(
 			cell_w.connect(&"color_tag_changed", Callable(handler, &"_on_cell_color_tag_changed"))
 			cell_w.connect(
 				&"inspect_requested", Callable(handler, &"_on_inspect_beat_requested")
+			)
+			cell_w.connect(
+				&"script_requested", Callable(handler, &"_on_cell_script_requested")
 			)
 			cell_w.connect(
 				&"bank_card_dropped", Callable(handler, &"_on_bank_card_dropped_on_cell")
