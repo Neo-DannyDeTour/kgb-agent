@@ -650,7 +650,9 @@ func _on_route_to_studio_formula(
 	if not was_mounted:
 		var studio: BeatStudioTab = _tab_container.get_tab_control(TAB_BEAT_STUDIO) as BeatStudioTab
 		if studio != null:
-			studio._on_send_formula_to_studio(beats, framework_id, formula_note)
+			studio._on_send_formula_to_studio(
+				beats, framework_id, formula_note, propp_payload
+			)
 
 
 ## Switches to Beat Studio tab when Frameworks tab sends a framework, forwarding if newly mounted.

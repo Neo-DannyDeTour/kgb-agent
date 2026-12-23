@@ -493,8 +493,26 @@ static func format_protagonists_for_prompt(bible_or_lore: Dictionary) -> String:
 	return "\n".join(lines)
 
 
+## Returns true when `bible_or_lore["entities"]` has at least one entry of `entity_type`.
+static func has_entities_of_type(bible_or_lore: Dictionary, entity_type: String) -> bool:
+	var ents_var: Variant = bible_or_lore.get("entities")
+	if not (ents_var is Array):
+		return false
+	var target: String = entity_type.strip_edges().to_lower()
+	for item_var: Variant in (ents_var as Array):
+		if not (item_var is Dictionary):
+			continue
+		var ent: Dictionary = item_var
+		if str(ent.get("type", "character")).strip_edges().to_lower() == target:
+			return true
+	return false
+
+
 ## Formats structured `entities` inside a Bible or merged lore dict for AI prompt injection.
-static func format_entities_for_prompt(bible_or_lore: Dictionary) -> String:
+static func format_entities_for_prompt(
+	bible_or_lore: Dictionary,
+	exclude_protagonists: bool = false
+) -> String:
 	var ents_var: Variant = bible_or_lore.get("entities")
 	if not (ents_var is Array):
 		return ""
@@ -510,6 +528,8 @@ static func format_entities_for_prompt(bible_or_lore: Dictionary) -> String:
 		var is_protag: bool = (
 			etype == "CHARACTER" and bool(ent.get("is_protagonist", false))
 		)
+		if exclude_protagonists and is_protag:
+			continue
 		var tag_str: String = "CHARACTER ★ PROTAGONIST" if is_protag else etype
 		var dname: String = str(ent.get("display_name", "")).strip_edges()
 		var slug: String = str(ent.get("slug", "")).strip_edges()

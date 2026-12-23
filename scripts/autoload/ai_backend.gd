@@ -31,13 +31,29 @@ class PromptBuilder:
 		backtracking_mods: Array[String] = [],
 		lang: String = "en",
 		craft_lens_id: String = "",
-		include_beat_examples: bool = false
+		include_beat_examples: bool = false,
+		lore: Dictionary = {}
 	) -> Dictionary:
 		var target_lang: String = "Russian" if lang == "ru" else "English"
+		var is_ru: bool = (lang == "ru")
 		var sys_parts: Array[String] = [
 			"You are a senior narrative & level designer using the Cinematic Gameplay Base "
 			+ "(KGB 55 Beats). Write concise, actionable gameplay beat pitches in %s." % target_lang
 		]
+		_append_framework_system_rule(sys_parts, framework_id, subtype, lang)
+		var arch_block: String = (
+			_format_propp_archetypes_block(lore.get("propp_archetypes"), lang)
+			if not lore.is_empty() else ""
+		)
+		var propp_block: String = (
+			_format_propp_formula_block(lore.get("propp"), lang)
+			if not lore.is_empty() else ""
+		)
+		if (
+			(not arch_block.is_empty() or not propp_block.is_empty())
+			and framework_id.to_lower().strip_edges() != "propp"
+		):
+			_append_framework_system_rule(sys_parts, "propp", "", lang)
 		_append_craft_lens_rule(sys_parts, craft_lens_id, lang)
 		sys_parts.append(get_anti_slop_rules(lang))
 
@@ -48,6 +64,26 @@ class PromptBuilder:
 			context.strip_edges() if not context.strip_edges().is_empty() else default_ctx
 		)
 		lines.append("")
+
+		if not lore.is_empty():
+			var protag_block: String = EntityRegistryCls.format_protagonists_for_prompt(lore)
+			if not protag_block.is_empty():
+				_append_lore_section(lines, "PROTAGONIST", protag_block)
+			_append_lore_section(
+				lines,
+				"REGISTERED ENTITIES",
+				EntityRegistryCls.format_entities_for_prompt(lore, not protag_block.is_empty())
+			)
+			_append_lore_section(
+				lines,
+				"АРХЕТИПЫ ПЕРСОНАЖЕЙ ПРОППА" if is_ru else "PROPP CHARACTER ARCHETYPES",
+				arch_block
+			)
+			_append_lore_section(
+				lines,
+				"ФОРМУЛА И ХОДЫ ПРОППА" if is_ru else "PROPP FORMULA & MOVE OUTLINE",
+				propp_block
+			)
 
 		if not framework_id.is_empty() and framework_id.to_lower() != "none":
 			var fw_line: String = "MACRO FRAMEWORK: %s" % framework_id
@@ -201,14 +237,17 @@ class PromptBuilder:
 		var lines: Array[String] = []
 		_append_lore_section(lines, "CHAPTER", str(lore.get("chapter_title", "")))
 		_append_lore_section(lines, "WORLD & SETTING", str(lore.get("world", "")))
-		_append_lore_section(lines, "CHARACTERS", str(lore.get("characters", "")))
+		if not EntityRegistryCls.has_entities_of_type(lore, "character"):
+			_append_lore_section(lines, "CHARACTERS", str(lore.get("characters", "")))
 		_append_lore_section(
 			lines,
 			"АРХЕТИПЫ ПЕРСОНАЖЕЙ ПРОППА" if is_ru else "PROPP CHARACTER ARCHETYPES",
 			arch_block
 		)
-		_append_lore_section(lines, "ITEMS, WEAPONS & GADGETS", str(lore.get("items", "")))
-		_append_lore_section(lines, "ENEMIES & FACTIONS", str(lore.get("enemies", "")))
+		if not EntityRegistryCls.has_entities_of_type(lore, "item"):
+			_append_lore_section(lines, "ITEMS, WEAPONS & GADGETS", str(lore.get("items", "")))
+		if not EntityRegistryCls.has_entities_of_type(lore, "enemy"):
+			_append_lore_section(lines, "ENEMIES & FACTIONS", str(lore.get("enemies", "")))
 		var protag_block: String = EntityRegistryCls.format_protagonists_for_prompt(lore)
 		if not protag_block.is_empty():
 			_append_lore_section(lines, "PROTAGONIST", protag_block)
@@ -229,7 +268,7 @@ class PromptBuilder:
 		_append_lore_section(
 			lines,
 			"REGISTERED ENTITIES",
-			EntityRegistryCls.format_entities_for_prompt(lore)
+			EntityRegistryCls.format_entities_for_prompt(lore, not protag_block.is_empty())
 		)
 		_append_lore_section(
 			lines,
@@ -311,10 +350,12 @@ class PromptBuilder:
 		]
 		if not fw_id.is_empty():
 			_append_framework_system_rule(sys_parts, fw_id, subtype, lang)
-		if not arch_block.is_empty() or not propp_block.is_empty():
+		if (
+			(not arch_block.is_empty() or not propp_block.is_empty())
+			and fw_id.to_lower() != "propp"
+		):
 			_append_framework_system_rule(sys_parts, "propp", "", lang)
 		_append_craft_lens_rule(sys_parts, craft_lens_id, lang)
-		sys_parts.append(get_anti_slop_rules(lang))
 		if bool(bible.get("strict_user_lore", false)):
 			var strict_msg: String = (
 				"STRICT USER LORE CONSTRAINT: Honor the Game Bible facts below. "
@@ -331,14 +372,17 @@ class PromptBuilder:
 		var lines: Array[String] = []
 		_append_lore_section(lines, "CHAPTER", chapter_title)
 		_append_lore_section(lines, "WORLD & SETTING", str(bible.get("world", "")))
-		_append_lore_section(lines, "CHARACTERS", str(bible.get("characters", "")))
+		if not EntityRegistryCls.has_entities_of_type(bible, "character"):
+			_append_lore_section(lines, "CHARACTERS", str(bible.get("characters", "")))
 		_append_lore_section(
 			lines,
 			"АРХЕТИПЫ ПЕРСОНАЖЕЙ ПРОППА" if is_ru else "PROPP CHARACTER ARCHETYPES",
 			arch_block
 		)
-		_append_lore_section(lines, "ITEMS, WEAPONS & GADGETS", str(bible.get("items", "")))
-		_append_lore_section(lines, "ENEMIES & FACTIONS", str(bible.get("enemies", "")))
+		if not EntityRegistryCls.has_entities_of_type(bible, "item"):
+			_append_lore_section(lines, "ITEMS, WEAPONS & GADGETS", str(bible.get("items", "")))
+		if not EntityRegistryCls.has_entities_of_type(bible, "enemy"):
+			_append_lore_section(lines, "ENEMIES & FACTIONS", str(bible.get("enemies", "")))
 		var protag_block: String = EntityRegistryCls.format_protagonists_for_prompt(bible)
 		if not protag_block.is_empty():
 			_append_lore_section(lines, "PROTAGONIST", protag_block)
@@ -354,7 +398,7 @@ class PromptBuilder:
 		_append_lore_section(
 			lines,
 			"REGISTERED ENTITIES",
-			EntityRegistryCls.format_entities_for_prompt(bible)
+			EntityRegistryCls.format_entities_for_prompt(bible, not protag_block.is_empty())
 		)
 		_append_lore_section(
 			lines,
@@ -390,13 +434,6 @@ class PromptBuilder:
 
 		var prev_summary: String = _format_neighbor_beat(chapter_context.get("prev_beat"), lang)
 		_append_lore_section(lines, "PREVIOUS BEAT (leads into this scene)", prev_summary)
-
-		if not fw_id.is_empty() and fw_id.to_lower() != "none":
-			var fw_line: String = "MACRO FRAMEWORK: %s" % fw_id
-			if not subtype.is_empty():
-				fw_line += " — %s" % subtype
-			lines.append(fw_line)
-			lines.append("")
 
 		lines.append("TARGET BEAT:")
 		lines.append(_format_beats_block([beat], lang, include_beat_examples))
@@ -474,44 +511,18 @@ class PromptBuilder:
 		var fw_dict: Dictionary = DataStore.frameworks_data
 		if fw_dict.is_empty():
 			fw_dict = DataStore._get_cached_json("frameworks_data", "frameworks.json")
+		var propp_dict: Dictionary = DataStore.propp_data
+		if propp_dict.is_empty():
+			propp_dict = DataStore._get_cached_json("propp_data", "propp_data.json")
 		var compiled: String = FrameworkCompilerCls.compile_framework_rule(
 			fw_dict,
 			framework_id,
 			subtype,
-			lang
+			lang,
+			propp_dict
 		)
 		if not compiled.is_empty():
 			sys_parts.append(compiled)
-
-	## Builds localized Vladimir Propp structuralist rules grounded in `DataStore.propp_data`.
-	static func _build_propp_system_rule(subtype: String, lang: String) -> String:
-		var is_ru: bool = (lang == "ru")
-		var rule: String = ""
-		if is_ru:
-			rule = (
-				"МАКРОСТРУКТУРА — МОРФОЛОГИЯ ВЛАДИМИРА ПРОППА (31 ФУНКЦИЯ И 7 АРХЕТИПОВ): "
-				+ "Трактуй каждую функцию Проппа как инвариантное сюжетное действие. "
-				+ "Сохраняй причинно-следственные пары (γδ Запрет→Нарушение, ηθ Подвох→Пособничество, "
-				+ "D-E-F Испытание дарителя→Реакция→Волшебное средство, H-I Борьба→Победа, "
-				+ "Pr-Rs Погоня→Спасение, M-N Трудная задача→Решение). "
-				+ "Соблюдай границы ходов (Move), повторы/утроение (×N), точные подтипы функций "
-				+ "и распределяй действия строго по сферам 7 архетипов персонажей."
-			)
-			if not subtype.is_empty():
-				rule += " Фокус структурной фазы: %s." % subtype
-		else:
-			rule = (
-				"MACRO FRAMEWORK — VLADIMIR PROPP'S MORPHOLOGY (31 FUNCTIONS & 7 ARCHETYPES): "
-				+ "Treat every Propp function as an invariant narrative action. "
-				+ "Preserve paired cause-effect chains (γδ Interdiction→Violation, "
-				+ "ηθ Trickery→Complicity, D-E-F Donor Test→Reaction→Magical Agent, "
-				+ "H-I Struggle→Victory, Pr-Rs Pursuit→Rescue, M-N Task→Solution). "
-				+ "Honor move boundaries, trebling/repetition counts (×N), exact function "
-				+ "subtypes, and assign actions strictly to the 7 character archetype spheres."
-			)
-			if not subtype.is_empty():
-				rule += " Structural Phase Focus: %s." % subtype
-		return rule
 
 	## Formats bound Propp character archetypes enriched with localized catalog role summaries.
 	static func _format_propp_archetypes_block(arch_var: Variant, lang: String) -> String:
@@ -797,7 +808,8 @@ func build_beat_pitch_prompt(
 	backtracking_mods: Array[String] = [],
 	lang: String = "",
 	craft_lens_id: String = "",
-	include_beat_examples: bool = false
+	include_beat_examples: bool = false,
+	lore: Dictionary = {}
 ) -> Dictionary:
 	var use_lang: String = DataStore.language if lang.is_empty() else lang
 	return PromptBuilder.build_beat_pitch_prompt(
@@ -808,7 +820,8 @@ func build_beat_pitch_prompt(
 		backtracking_mods,
 		use_lang,
 		craft_lens_id,
-		include_beat_examples
+		include_beat_examples,
+		lore
 	)
 
 
@@ -849,7 +862,8 @@ func pitch_beats(
 	backtracking_mods: Array[String] = [],
 	lang: String = "",
 	craft_lens_id: String = "",
-	include_beat_examples: bool = false
+	include_beat_examples: bool = false,
+	lore: Dictionary = {}
 ) -> void:
 	var prompts: Dictionary = build_beat_pitch_prompt(
 		beats,
@@ -859,7 +873,8 @@ func pitch_beats(
 		backtracking_mods,
 		lang,
 		craft_lens_id,
-		include_beat_examples
+		include_beat_examples,
+		lore
 	)
 	Events.generation_started.emit("pitch")
 	generate_from_prompts(
