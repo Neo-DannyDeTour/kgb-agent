@@ -21,7 +21,7 @@ const PROVIDER_KEY_PROPS: Dictionary = {
 ## Non-secret AI settings tuples `[property_name, default_value]`.
 const AI_SETTING_DEFAULTS: Array[Array] = [
 	["provider", "ollama"],
-	["ollama_model", "qwen2.5:7b"],
+	["ollama_model", "gemma4:e4b"],
 	["gemini_model", "gemini-4-neon"],
 	["claude_model", "claude-sonnet-4-6"],
 	["openai_model", "gpt-4.1"],

@@ -3309,11 +3309,16 @@ VIDEO_BEAT_MAP: dict[str, list[int]] = {
 }
 
 
+YT_VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
+
+
 def fetch_yt_metadata(vid: str) -> dict[str, Any]:
     """Run yt-dlp --dump-json --no-download for one YouTube video ID."""
+    if not isinstance(vid, str) or not YT_VIDEO_ID_RE.fullmatch(vid):
+        raise ValueError(f"Invalid YouTube video ID: {vid!r}")
     clean_url = f"https://www.youtube.com/watch?v={vid}"
     proc = subprocess.run(
-        ["yt-dlp", "--dump-json", "--no-download", "--no-playlist", clean_url],
+        ["yt-dlp", "--dump-json", "--no-download", "--no-playlist", "--", clean_url],
         capture_output=True,
         text=True,
         timeout=35,
