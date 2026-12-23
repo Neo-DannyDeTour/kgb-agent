@@ -27,7 +27,14 @@
           "Look at the last pages/scene of the chapter and ask: 'What is on this page that will compel my reader to turn the page and begin the next chapter?'",
           "Look at the opening page of the next chapter and ask: 'What is in the opening scene that will push the reader to keep going?'"
         ],
-        "game_design_takeaway": "End missions/levels on a narrative shift or unanswered question (not fake player death), and open the next level with immediate momentum or curiosity."
+        "game_design_takeaway": "End missions/levels on a narrative shift or unanswered question (not fake player death), and open the next level with immediate momentum or curiosity.",
+        "title_ru": "Проектируйте главы так, чтобы удерживать читателя на крючке",
+        "summary_ru": "Стивен Кинг отмечает, что абзац — базовая единица писателя («Как писать книги», с. 134), но глава — базовая единица читателя. В «Очень странных делах» каждый эпизод работает как глава, завершаясь не дешёвым клиффхэнгером со смертельной опасностью (зрители знают, что герои редко гибнут рано), а сюжетным сдвигом или тревожащим вопросом — а следующая глава сразу затягивает ещё глубже.",
+        "editing_goals_ru": [
+          "Посмотрите на финальные страницы/сцену главы и спросите: «Что на этой странице заставит читателя перевернуть её и начать следующую главу?»",
+          "Посмотрите на открывающую страницу следующей главы и спросите: «Что в первой сцене подтолкнёт читателя читать дальше?»"
+        ],
+        "game_design_takeaway_ru": "Завершайте миссии и уровни сюжетным сдвигом или открытым вопросом (а не фальшивой смертью героя), а следующий уровень открывайте немедленным импульсом или интригой."
       },
       {
         "number": 2,
@@ -36,7 +43,13 @@
         "editing_goals": [
           "As often as possible ask: 'What micro-conflict can I drop in, and carry across several chapters, to keep the reader hooked?' Look at relationships, character flaws, new characters, or back-story issues."
         ],
-        "game_design_takeaway": "Pair the main campaign goal (macro) with rotating environmental, tactical, interpersonal, or resource friction (micro-conflicts) across beats."
+        "game_design_takeaway": "Pair the main campaign goal (macro) with rotating environmental, tactical, interpersonal, or resource friction (micro-conflicts) across beats.",
+        "title_ru": "Удерживайте напряжение за счёт сочетания макро- и микроконфликтов",
+        "summary_ru": "Смертный грех художественного текста — создание спокойного мира. Протолкните героя через «дверь без возврата» (Джеймс Скотт Белл, Write Great Fiction – Plot & Structure). В «Очень странных делах» макроцель — спасти пропавшего друга и город, но внимание час за часом держат наслоённые микроконфликты: трения между персонажами, романтическое напряжение, плохая погода, внутренние сомнения и побочные антагонисты.",
+        "editing_goals_ru": [
+          "Как можно чаще спрашивайте: «Какой микроконфликт я могу вбросить и провести через несколько глав, чтобы удержать читателя?» Ищите его в отношениях, изъянах героев, новых персонажах или предыстории."
+        ],
+        "game_design_takeaway_ru": "Сочетайте главную цель кампании (макро) со сменяющимися трениями окружения, тактики, отношений или ресурсов (микроконфликтами) на протяжении битов."
       },
       {
         "number": 3,
@@ -45,7 +58,13 @@
         "editing_goals": [
           "Ask: 'How am I maintaining tension? Can I legitimately push this resolution later without cheapening the story?'"
         ],
-        "game_design_takeaway": "Let secondary threats converge into the climax; delay relief until the final playable beat and make victory carry a visible cost."
+        "game_design_takeaway": "Let secondary threats converge into the climax; delay relief until the final playable beat and make victory carry a visible cost.",
+        "title_ru": "Не давайте развязку слишком рано — заставляйте гадать, чем всё кончится",
+        "summary_ru": "К финалу микроконфликты закручиваются и вливаются в нарастающий макроконфликт. Никогда не решайте сюжет через deus ex machina, скрытые улики или случайных персонажей — держите честное напряжение до последних 10%. Даже если аудитория догадывается, что герои выживут, пусть гадает, кто именно, как и какой ценой. Стройте ритм как американские горки («щёлк, щёлк, щёлк — и резкий срыв к финалу»), а не как плавную посадку самолёта.",
+        "editing_goals_ru": [
+          "Спросите себя: «Как я поддерживаю напряжение? Могу ли я честно отодвинуть эту развязку позже, не обесценив историю?»"
+        ],
+        "game_design_takeaway_ru": "Позвольте второстепенным угрозам сойтись в кульминации; оттягивайте облегчение до финального игрового бита и сделайте цену победы зримой."
       },
       {
         "number": 4,
@@ -54,7 +73,13 @@
         "editing_goals": [
           "Ensure the ending resolves the chapter's promise while leaving one credible forward-facing question."
         ],
-        "game_design_takeaway": "Close the current mission loop cleanly while reframing the next mystery or faction shift."
+        "game_design_takeaway": "Close the current mission loop cleanly while reframing the next mystery or faction shift.",
+        "title_ru": "Бонус: переходы между сезонами и крючки на продолжение",
+        "summary_ru": "Честно завершите текущую арку, одновременно заложив финальный сигнал о том, что впереди ждут новые проблемы, превращая разовое увлечение в долгосрочный интерес к серии.",
+        "editing_goals_ru": [
+          "Убедитесь, что финал выполняет обещание главы, но оставляет один убедительный вопрос, обращённый в будущее."
+        ],
+        "game_design_takeaway_ru": "Чисто закройте текущий цикл миссии, одновременно переосмыслив следующую тайну или сдвиг фракций."
       }
     ],
     "lithub_complement": {
@@ -65,8 +90,18 @@
         "Joyce strand: Frantic mother's domestic quest narrative.",
         "Hopper strand: Hardboiled sheriff investigation battling personal demons.",
         "Structural payoff: Four separate genre POVs investigate different facets of one mystery before converging cleanly in the climax."
+      ],
+      "note_ru": "В XML [104] также упоминается «та статья про Stranger Things с LitHub, если не ошибаюсь». Пока эссе Хилдрета в Writer's Digest даёт конкретный разбор из 3 уроков ремесла, литературная критика (например, LA Review of Books / LitHub) выделяет многолинейную ансамблевую архитектуру сериала.",
+      "multi_strand_architecture_ru": [
+        "Линия детей: приключение взросления с монстром в духе Спилберга и Стивена Кинга.",
+        "Линия подростков: школьная драма Джона Хьюза, сталкивающаяся со слэшер-хоррором.",
+        "Линия Джойс: отчаянный домашний квест матери.",
+        "Линия Хоппера: нуарное расследование шерифа, борющегося с личными демонами.",
+        "Структурная отдача: четыре разных жанровых ракурса исследуют разные грани одной тайны, а в кульминации чисто сходятся воедино."
       ]
-    }
+    },
+    "title_ru": "Чему запойный просмотр «Очень странных дел» (Stranger Things) научил меня в сторителлинге",
+    "core_premise_ru": "У современных читателей и игроков бесконечное число альтернатив на расстоянии одного клика. Сторителлинг должен перенести эффект запойного просмотра («ещё одну серию») в ритм глав и уровней, чтобы аудитория не могла оторваться."
   },
   "literature_sites": [
     {
@@ -106,6 +141,38 @@
           "name": "Draft Fast, Cut Ruthlessly",
           "detail": "Finish a short story in a single sitting before overnight intellectualizing ruins its skin. In Something Wicked This Way Comes, Bradbury cut 50,000 words of rubbish from a 150,000-word first draft."
         }
+      ],
+      "title_ru": "Лучшие писательские советы Рэя Брэдбери (Ray Bradbury's Greatest Writing Advice)",
+      "core_idea_ru": "Писательство — ежедневная спортивная радость, питаемая любопытством, метафорой и междисциплинарным чтением, а не заумное мучение.",
+      "key_lessons_ru": [
+        {
+          "name": "Программа чтения «1000 ночей»",
+          "detail": "Каждый вечер перед сном на протяжении 1000 ночей читайте 1 стихотворение (Шекспир, Поуп, Фрост), 1 рассказ и 1 эссе по археологии, зоологии, биологии, философии и антропологии (Олдос Хаксли, Лорен Айсли). Через 1000 ночей ваша голова будет полна перекрёстно опылённого материала."
+        },
+        {
+          "name": "Количество рождает качество",
+          "detail": "Пишите по одному рассказу в неделю (52 в год). «Спорим, вы не сможете написать 52 плохих рассказа». Практика даёт прорыв примерно на 30–40-й неделе."
+        },
+        {
+          "name": "Не думай — чувствуй («Беги быстро, стой на месте»)",
+          "detail": "Более 25 лет над печатной машинкой Брэдбери висела табличка «Не думай!». Интеллект рационализирует и подражает; быстрое, непосредственное письмо улавливает правду. «В быстроте — истина. В колебании — расчёт»."
+        },
+        {
+          "name": "Писательский блок — это предупреждающий сигнал",
+          "detail": "Если вы застряли, подсознание говорит, что вы выбрали не ту тему. Остановитесь и пишите о том, что искренне волнует или злит вас."
+        },
+        {
+          "name": "Словесные ассоциации на личных существительных",
+          "detail": "Составляйте списки личных существительных (ночь, сверчки, гудок поезда, подвал, фейерверк) и допытывайтесь, почему каждое важно для вас — превращая личную память и опыт искусства в оригинальную метафору."
+        },
+        {
+          "name": "Не пишите ради морали; найдите сначала большую правду",
+          "detail": "Назидательные «поучительные» истории губительны. Найдите большую эмоциональную правду, и мелкие истины притянутся к ней сами; опирайтесь на сильную мифологическую метафору."
+        },
+        {
+          "name": "Пишите черновик быстро, режьте беспощадно",
+          "detail": "Заканчивайте рассказ за один присест, пока ночное мудрствование не испортило его живую кожу. Из 150-тысячного первого черновика «Надвигается беда» Брэдбери вырезал 50 000 лишних слов."
+        }
       ]
     },
     {
@@ -136,6 +203,30 @@
         {
           "name": "Self-Critique & Evolution (Vonnegut, Tolstoy, Gogol, Lem, Butler, James)",
           "detail": "Kurt Vonnegut graded his own novels A+ to D in Palm Sunday; Octavia Butler suppressed Survivor for feeling like 'Star Trek' tropes; Stanislaw Lem disowned The Astronauts as naive utopia; Tolstoy and Gogol renounced earlier masterpieces."
+        }
+      ],
+      "title_ru": "13 писателей, возненавидевших собственные книги (13 Writers Who Grew to Hate Their Own Books)",
+      "core_idea_ru": "Авторы часто отрекаются от своих книг, когда дидактика вытесняет ремесло, персонажи перерастают замысел, коммерческая халтура спорит с настоящим голосом или реальный эффект заставляет пересмотреть этику.",
+      "key_lessons_ru": [
+        {
+          "name": "Показывай, а не поучай (Энтони Бёрджесс — «Заводной апельсин»)",
+          "detail": "Бёрджесс называл свой самый известный роман «слишком дидактичным, чтобы быть искусством», заметив: «Задача романиста — не читать проповеди, а показывать»."
+        },
+        {
+          "name": "Персонажи могут перерасти авторский замысел (Энни Пру — «Горбатая гора»)",
+          "detail": "Оставлять читателю пространство важно, но слишком живые герои могут перехватить тему — Пру отмечала, что читатели восприняли критику общественной морали как простую мелодраму."
+        },
+        {
+          "name": "Коммерческие клише против подлинного ремесла (Дж. Г. Баллард и Джанет Уинтерсон)",
+          "detail": "Баллард написал «Ветер ниоткуда» за 10 дней на одних штампах, чтобы купить себе финансовую свободу для «Затонувшего мира»; Уинтерсон написала Boating for Beginners за 6 недель исключительно ради денег."
+        },
+        {
+          "name": "Неверно понятый замысел и последствия в реальности (Флеминг, Бенчли, Кинг, Пауэлл)",
+          "detail": "Ян Флеминг пытался отозвать «Шпиона, который меня любил», когда читатели не считали сатиру на Бонда; Питер Бенчли жалел о панике вокруг акул после «Челюстей» и стал защитником природы; Стивен Кинг снял с печати «Ярость» после школьных стрельб."
+        },
+        {
+          "name": "Самокритика и эволюция (Воннегут, Толстой, Гоголь, Лем, Батлер, Джеймс)",
+          "detail": "Курт Воннегут выставил своим романам оценки от A+ до D в «Вербном воскресенье»; Октавия Батлер закрыла переиздание Survivor из-за штампов «Звёздного пути»; Станислав Лем отрёкся от «Астронавтов» как от наивной утопии; Толстой и Гоголь отвергали прежние шедевры."
         }
       ]
     },
@@ -168,6 +259,30 @@
           "name": "Collision of Two Unrelated Things",
           "detail": "Combine two elements that do not belong together ('What if a goldfish was bitten by a werewolf? What if a chair was bitten by a werewolf?')."
         }
+      ],
+      "title_ru": "Откуда вы берёте идеи? (Where Do You Get Your Ideas?)",
+      "core_idea_ru": "Идеи дёшевы и неисчерпаемы; ремесло — в умении замечать свои грёзы, задавать вопрос «Что, если?..», сталкивать несвязанные вещи и слово за словом выстраивать правдоподобных героев.",
+      "key_lessons_ru": [
+        {
+          "name": "Идеи — самая малая составляющая",
+          "detail": "Идеи есть у всех. Гораздо труднее создать убедительных людей, действующих последовательно, и садиться ставить слово за словом — «делая это интересным, делая это новым»."
+        },
+        {
+          "name": "Логика сна — не логика истории",
+          "detail": "Сырые пересказы снов лишены причинно-следственной связи, отчего у слушателей мгновенно стекленеют глаза."
+        },
+        {
+          "name": "Мечтательность, скука и наблюдательность",
+          "detail": "Писатели не придумывают иначе, чем остальные; они просто обращают внимание на то, о чём мечтают от скуки или перед дедлайном."
+        },
+        {
+          "name": "Пять вопросов-генераторов идей",
+          "detail": "Спрашивайте: «Что, если?..», «Если бы только...», «Интересно...», «Если так пойдёт и дальше...» и «Разве не было бы любопытно, если...» — а затем прослеживайте цепочку последствий каждого ответа."
+        },
+        {
+          "name": "Столкновение двух несвязанных вещей",
+          "detail": "Соедините два элемента, которые не принадлежат одному миру («Что, если золотую рыбку укусит оборотень? Что, если стул укусит оборотень?»)."
+        }
       ]
     },
     {
@@ -183,17 +298,124 @@
         "The Want & Why: What is their specific external goal and the deeper emotional need driving it?"
       ],
       "key_lessons": [
-        {"step": 1, "act": "Act I", "name": "Character's Overall Want/Need and Why", "detail": "Open by establishing the protagonist's concrete goal and the internal lack motivating it."},
-        {"step": 2, "act": "Act I", "name": "Character Logically Goes For It", "detail": "The protagonist takes clear, rational steps toward achieving the goal."},
-        {"step": 3, "act": "Act I", "name": "Character Is Denied", "detail": "An obstacle or antagonist decisively blocks the initial attempt."},
-        {"step": 4, "act": "Act I", "name": "Character Gets a Second Opportunity", "detail": "A new or alternative path opens, inviting a harder second approach."},
-        {"step": 5, "act": "Act II", "name": "Internal Conflict / Hesitation", "detail": "The protagonist pauses to weigh the risks and doubts whether this new path is right."},
-        {"step": 6, "act": "Act II", "name": "Commitment", "detail": "They push past doubt ('Let's do this!') and commit fully to the second attempt."},
-        {"step": 7, "act": "Act II", "name": "Early Success / Forward Momentum", "detail": "The new plan works at first, building momentum and confidence."},
-        {"step": 8, "act": "Act II", "name": "Everything Falls Apart (Complication)", "detail": "A major reversal hits; obstacles multiply and the plan collapses."},
-        {"step": 9, "act": "Act II", "name": "The Crisis (Rock Bottom)", "detail": "Trapped at their lowest point with no easy exit, the protagonist must find true resolve."},
-        {"step": 10, "act": "Act III", "name": "The Climax", "detail": "One definitive, high-stakes action to achieve the goal or face the ultimate showdown."},
-        {"step": 11, "act": "Act III", "name": "The Truth Comes Out (Resolution)", "detail": "External goal settles (won or lost) and internal transformation is realized."}
+        {
+          "step": 1,
+          "act": "Act I",
+          "name": "Character's Overall Want/Need and Why",
+          "detail": "Open by establishing the protagonist's concrete goal and the internal lack motivating it."
+        },
+        {
+          "step": 2,
+          "act": "Act I",
+          "name": "Character Logically Goes For It",
+          "detail": "The protagonist takes clear, rational steps toward achieving the goal."
+        },
+        {
+          "step": 3,
+          "act": "Act I",
+          "name": "Character Is Denied",
+          "detail": "An obstacle or antagonist decisively blocks the initial attempt."
+        },
+        {
+          "step": 4,
+          "act": "Act I",
+          "name": "Character Gets a Second Opportunity",
+          "detail": "A new or alternative path opens, inviting a harder second approach."
+        },
+        {
+          "step": 5,
+          "act": "Act II",
+          "name": "Internal Conflict / Hesitation",
+          "detail": "The protagonist pauses to weigh the risks and doubts whether this new path is right."
+        },
+        {
+          "step": 6,
+          "act": "Act II",
+          "name": "Commitment",
+          "detail": "They push past doubt ('Let's do this!') and commit fully to the second attempt."
+        },
+        {
+          "step": 7,
+          "act": "Act II",
+          "name": "Early Success / Forward Momentum",
+          "detail": "The new plan works at first, building momentum and confidence."
+        },
+        {
+          "step": 8,
+          "act": "Act II",
+          "name": "Everything Falls Apart (Complication)",
+          "detail": "A major reversal hits; obstacles multiply and the plan collapses."
+        },
+        {
+          "step": 9,
+          "act": "Act II",
+          "name": "The Crisis (Rock Bottom)",
+          "detail": "Trapped at their lowest point with no easy exit, the protagonist must find true resolve."
+        },
+        {
+          "step": 10,
+          "act": "Act III",
+          "name": "The Climax",
+          "detail": "One definitive, high-stakes action to achieve the goal or face the ultimate showdown."
+        },
+        {
+          "step": 11,
+          "act": "Act III",
+          "name": "The Truth Comes Out (Resolution)",
+          "detail": "External goal settles (won or lost) and internal transformation is realized."
+        }
+      ],
+      "title_ru": "Решите проблемы структуры истории за 11 простых шагов (Solve Your Story Structure Problems in Eleven Easy Steps)",
+      "core_idea_ru": "Привяжите весь сюжет к внешнему Желанию (Want) и внутренней эмоциональной Потребности (Need) героя вместо механических схем — это позволяет разобрать целую историю за 60-минутный спринт.",
+      "setup_requirements_ru": [
+        "Трансформация персонажа: кем является герой в начале и кем становится в конце?",
+        "Желание и «зачем»: какова его конкретная внешняя цель и какая глубинная эмоциональная потребность её движет?"
+      ],
+      "key_lessons_ru": [
+        {
+          "name": "Шаг 1 (Акт I) — Общее Желание/Потребность героя и причина",
+          "detail": "Откройте историю, обозначив конкретную цель героя и внутреннюю нехватку, которая ею движет."
+        },
+        {
+          "name": "Шаг 2 (Акт I) — Герой логично идёт к цели",
+          "detail": "Протагонист предпринимает ясные, рациональные шаги для достижения цели."
+        },
+        {
+          "name": "Шаг 3 (Акт I) — Герою отказывают",
+          "detail": "Препятствие или антагонист решительно блокирует первую попытку."
+        },
+        {
+          "name": "Шаг 4 (Акт I) — Герой получает второй шанс",
+          "detail": "Открывается новый или альтернативный путь, требующий более трудного второго подхода."
+        },
+        {
+          "name": "Шаг 5 (Акт II) — Внутренний конфликт / колебания",
+          "detail": "Герой останавливается, взвешивает риски и сомневается, верен ли новый путь."
+        },
+        {
+          "name": "Шаг 6 (Акт II) — Решимость (обязательство)",
+          "detail": "Он преодолевает сомнения («Сделаем это!») и полностью вкладывается во вторую попытку."
+        },
+        {
+          "name": "Шаг 7 (Акт II) — Ранний успех / набор импульса",
+          "detail": "Новый план поначалу срабатывает, наращивая темп и уверенность."
+        },
+        {
+          "name": "Шаг 8 (Акт II) — Всё рушится (осложнение)",
+          "detail": "Происходит крупный перелом: препятствия множатся, а план разваливается."
+        },
+        {
+          "name": "Шаг 9 (Акт II) — Кризис (самое дно)",
+          "detail": "Загнанный в низшую точку без простого выхода, герой должен обрести подлинную решимость."
+        },
+        {
+          "name": "Шаг 10 (Акт III) — Кульминация",
+          "detail": "Одно решающее действие с максимальными ставками ради цели или финальной схватки."
+        },
+        {
+          "name": "Шаг 11 (Акт III) — Правда раскрывается (развязка)",
+          "detail": "Внешняя цель разрешается (победой или поражением), а внутренняя трансформация свершается."
+        }
       ]
     },
     {
@@ -205,28 +427,208 @@
       "xml_reference": "Item [104] (Thesis on Story)",
       "core_idea": "Twenty-two practical story rules emphasizing character struggle, causal Story Spine, ruthless simplification, emotional honesty, and finishing drafts.",
       "key_lessons": [
-        {"num": 1, "name": "Rule 1 — Effort Over Success", "detail": "You admire a character for trying more than for their successes."},
-        {"num": 2, "name": "Rule 2 — Audience Over Author Fun", "detail": "Keep in mind what's interesting to you as an audience, not what's fun to do as a writer."},
-        {"num": 3, "name": "Rule 3 — Discover Theme, Then Rewrite", "detail": "Trying for theme is important, but you won't see what the story is actually about until the end. Now rewrite."},
-        {"num": 4, "name": "Rule 4 — The Story Spine", "detail": "Once upon a time there was ___. Every day, ___. One day ___. Because of that, ___. Because of that, ___. Until finally ___."},
-        {"num": 5, "name": "Rule 5 — Simplify & Cut Detours", "detail": "Simplify. Focus. Combine characters. Hop over detours. You'll feel like you're losing valuable stuff, but it sets you free."},
-        {"num": 6, "name": "Rule 6 — Attack Comfort Zones", "detail": "What is your character good at, comfortable with? Throw the polar opposite at them. Challenge them. How do they deal?"},
-        {"num": 7, "name": "Rule 7 — Nail Ending Before Middle", "detail": "Come up with your ending before you figure out your middle. Endings are hard; get yours working up front."},
-        {"num": 8, "name": "Rule 8 — Finish & Let Go", "detail": "Finish your story, let go even if it's not perfect. Move on and do better next time."},
-        {"num": 9, "name": "Rule 9 — List What Wouldn't Happen", "detail": "When you're stuck, make a list of what WOULDN'T happen next. Lots of times the material to get you unstuck shows up."},
-        {"num": 10, "name": "Rule 10 — Dissect Stories You Love", "detail": "Pull apart the stories you like. What you like in them is a part of you; recognize it before you can use it."},
-        {"num": 11, "name": "Rule 11 — Draft On Paper to Fix", "detail": "Putting it on paper lets you start fixing it. A 'perfect' idea kept in your head can never be shared."},
-        {"num": 12, "name": "Rule 12 — Discard First Five Ideas", "detail": "Discount the 1st thing that comes to mind—and the 2nd, 3rd, 4th, 5th. Get the obvious ones out of the way. Surprise yourself."},
-        {"num": 13, "name": "Rule 13 — Give Characters Opinions", "detail": "Give your characters opinions. Passive/malleable might seem likable as you write, but it's poison to an audience."},
-        {"num": 14, "name": "Rule 14 — Burn With a Core Belief", "detail": "Why must you tell THIS story? What's the belief burning within you that your story feeds off of?"},
-        {"num": 15, "name": "Rule 15 — Emotional Honesty", "detail": "If you were your character, in this situation, how would you feel? Honesty lends credibility to unbelievable situations."},
-        {"num": 16, "name": "Rule 16 — Stack the Odds & Stakes", "detail": "What are the stakes? Give us reason to root for the character. What happens if they don't succeed? Stack the odds against them."},
-        {"num": 17, "name": "Rule 17 — No Work Is Wasted", "detail": "No work is ever wasted. If it's not working, let go and move on—it'll come back around to be useful later."},
-        {"num": 18, "name": "Rule 18 — Testing vs. Fussing", "detail": "You have to know yourself: the difference between doing your best and fussing. Story is testing, not refining."},
-        {"num": 19, "name": "Rule 19 — Coincidences Into Trouble Only", "detail": "Coincidences to get characters into trouble are great; coincidences to get them out of it are cheating."},
-        {"num": 20, "name": "Rule 20 — Remix a Movie You Dislike", "detail": "Exercise: Take the building blocks of a movie you dislike. How do you rearrange them into what you DO like?"},
-        {"num": 21, "name": "Rule 21 — Identify, Don't Just Write 'Cool'", "detail": "You gotta identify with your situation/characters, you can't just write 'cool.' What would make YOU act that way?"},
-        {"num": 22, "name": "Rule 22 — Find the Economical Essence", "detail": "What's the essence of your story? Most economical telling of it? If you know that, you can build out from there."}
+        {
+          "num": 1,
+          "name": "Rule 1 — Effort Over Success",
+          "detail": "You admire a character for trying more than for their successes."
+        },
+        {
+          "num": 2,
+          "name": "Rule 2 — Audience Over Author Fun",
+          "detail": "Keep in mind what's interesting to you as an audience, not what's fun to do as a writer."
+        },
+        {
+          "num": 3,
+          "name": "Rule 3 — Discover Theme, Then Rewrite",
+          "detail": "Trying for theme is important, but you won't see what the story is actually about until the end. Now rewrite."
+        },
+        {
+          "num": 4,
+          "name": "Rule 4 — The Story Spine",
+          "detail": "Once upon a time there was ___. Every day, ___. One day ___. Because of that, ___. Because of that, ___. Until finally ___."
+        },
+        {
+          "num": 5,
+          "name": "Rule 5 — Simplify & Cut Detours",
+          "detail": "Simplify. Focus. Combine characters. Hop over detours. You'll feel like you're losing valuable stuff, but it sets you free."
+        },
+        {
+          "num": 6,
+          "name": "Rule 6 — Attack Comfort Zones",
+          "detail": "What is your character good at, comfortable with? Throw the polar opposite at them. Challenge them. How do they deal?"
+        },
+        {
+          "num": 7,
+          "name": "Rule 7 — Nail Ending Before Middle",
+          "detail": "Come up with your ending before you figure out your middle. Endings are hard; get yours working up front."
+        },
+        {
+          "num": 8,
+          "name": "Rule 8 — Finish & Let Go",
+          "detail": "Finish your story, let go even if it's not perfect. Move on and do better next time."
+        },
+        {
+          "num": 9,
+          "name": "Rule 9 — List What Wouldn't Happen",
+          "detail": "When you're stuck, make a list of what WOULDN'T happen next. Lots of times the material to get you unstuck shows up."
+        },
+        {
+          "num": 10,
+          "name": "Rule 10 — Dissect Stories You Love",
+          "detail": "Pull apart the stories you like. What you like in them is a part of you; recognize it before you can use it."
+        },
+        {
+          "num": 11,
+          "name": "Rule 11 — Draft On Paper to Fix",
+          "detail": "Putting it on paper lets you start fixing it. A 'perfect' idea kept in your head can never be shared."
+        },
+        {
+          "num": 12,
+          "name": "Rule 12 — Discard First Five Ideas",
+          "detail": "Discount the 1st thing that comes to mind—and the 2nd, 3rd, 4th, 5th. Get the obvious ones out of the way. Surprise yourself."
+        },
+        {
+          "num": 13,
+          "name": "Rule 13 — Give Characters Opinions",
+          "detail": "Give your characters opinions. Passive/malleable might seem likable as you write, but it's poison to an audience."
+        },
+        {
+          "num": 14,
+          "name": "Rule 14 — Burn With a Core Belief",
+          "detail": "Why must you tell THIS story? What's the belief burning within you that your story feeds off of?"
+        },
+        {
+          "num": 15,
+          "name": "Rule 15 — Emotional Honesty",
+          "detail": "If you were your character, in this situation, how would you feel? Honesty lends credibility to unbelievable situations."
+        },
+        {
+          "num": 16,
+          "name": "Rule 16 — Stack the Odds & Stakes",
+          "detail": "What are the stakes? Give us reason to root for the character. What happens if they don't succeed? Stack the odds against them."
+        },
+        {
+          "num": 17,
+          "name": "Rule 17 — No Work Is Wasted",
+          "detail": "No work is ever wasted. If it's not working, let go and move on—it'll come back around to be useful later."
+        },
+        {
+          "num": 18,
+          "name": "Rule 18 — Testing vs. Fussing",
+          "detail": "You have to know yourself: the difference between doing your best and fussing. Story is testing, not refining."
+        },
+        {
+          "num": 19,
+          "name": "Rule 19 — Coincidences Into Trouble Only",
+          "detail": "Coincidences to get characters into trouble are great; coincidences to get them out of it are cheating."
+        },
+        {
+          "num": 20,
+          "name": "Rule 20 — Remix a Movie You Dislike",
+          "detail": "Exercise: Take the building blocks of a movie you dislike. How do you rearrange them into what you DO like?"
+        },
+        {
+          "num": 21,
+          "name": "Rule 21 — Identify, Don't Just Write 'Cool'",
+          "detail": "You gotta identify with your situation/characters, you can't just write 'cool.' What would make YOU act that way?"
+        },
+        {
+          "num": 22,
+          "name": "Rule 22 — Find the Economical Essence",
+          "detail": "What's the essence of your story? Most economical telling of it? If you know that, you can build out from there."
+        }
+      ],
+      "title_ru": "22 правила сторителлинга Pixar (Pixar's 22 Rules of Storytelling)",
+      "core_idea_ru": "Двадцать два практических правила: упор на усилия героя, причинный «хребет истории», беспощадное упрощение, эмоциональную честность и доведение черновиков до конца.",
+      "key_lessons_ru": [
+        {
+          "name": "Правило 1 — Усилие важнее успеха",
+          "detail": "Мы восхищаемся персонажем за его попытки больше, чем за его победы."
+        },
+        {
+          "name": "Правило 2 — Интерес зрителя выше веселья автора",
+          "detail": "Держите в уме то, что интересно вам как зрителю, а не то, что забавно придумывать как сценаристу."
+        },
+        {
+          "name": "Правило 3 — Найди тему и перепиши",
+          "detail": "Искать тему важно, но о чём на самом деле история, вы поймёте лишь в конце. Теперь перепишите её."
+        },
+        {
+          "name": "Правило 4 — Хребет истории (Story Spine)",
+          "detail": "Однажды жил-был ___. Каждый день ___. Но однажды ___. Из-за этого ___. Из-за этого ___. Пока наконец ___."
+        },
+        {
+          "name": "Правило 5 — Упрощайте и режьте обходные пути",
+          "detail": "Упрощайте. Фокусируйтесь. Объединяйте персонажей. Перепрыгивайте через отступления. Покажется, что вы теряете ценное, но это освободит вас."
+        },
+        {
+          "name": "Правило 6 — Бейте по зоне комфорта",
+          "detail": "В чём ваш герой хорош и уверен? Бросьте ему полную противоположность. Испытайте его. Как он справится?"
+        },
+        {
+          "name": "Правило 7 — Придумайте финал раньше середины",
+          "detail": "Продумайте концовку прежде, чем разберётесь с серединой. Финалы трудны — заставьте свой работать заранее."
+        },
+        {
+          "name": "Правило 8 — Закончите и отпустите",
+          "detail": "Допишите историю и отпустите её, даже если она не идеальна. Двигайтесь дальше и в следующий раз сделаете лучше."
+        },
+        {
+          "name": "Правило 9 — Составьте список того, что НЕ произойдёт",
+          "detail": "Когда застряли, выпишите всё, что точно НЕ случится дальше. Очень часто именно там прячется выход из тупика."
+        },
+        {
+          "name": "Правило 10 — Разбирайте любимые истории",
+          "detail": "Препарируйте истории, которые вам нравятся. То, что в них цепляет, — часть вас; осознайте это, прежде чем использовать."
+        },
+        {
+          "name": "Правило 11 — Переносите на бумагу, чтобы исправлять",
+          "detail": "Записанное на бумаге можно чинить. «Идеальной» идеей в голове нельзя поделиться ни с кем."
+        },
+        {
+          "name": "Правило 12 — Отбросьте первые пять идей",
+          "detail": "Отметайте первое, что пришло в голову — и второе, третье, четвёртое, пятое. Уберите очевидное с дороги. Удивите себя."
+        },
+        {
+          "name": "Правило 13 — Дайте героям собственное мнение",
+          "detail": "Наделите персонажей позицией. Пассивные и податливые герои могут казаться милыми автору, но для зрителя они — яд."
+        },
+        {
+          "name": "Правило 14 — Горите внутренним убеждением",
+          "detail": "Почему вы обязаны рассказать ИМЕННО ЭТУ историю? Какое убеждение горит внутри вас и питает сюжет?"
+        },
+        {
+          "name": "Правило 15 — Эмоциональная честность",
+          "detail": "Будь вы на месте персонажа в этой ситуации, что бы вы почувствовали? Честность делает правдоподобными самые невероятные обстоятельства."
+        },
+        {
+          "name": "Правило 16 — Повышайте ставки и сгущайте шансы",
+          "detail": "Каковы ставки? Дайте нам причину болеть за героя. Что случится, если он проиграет? Сложите обстоятельства против него."
+        },
+        {
+          "name": "Правило 17 — Никакая работа не пропадает зря",
+          "detail": "Ни один труд не напрасен. Если сцена не работает, отпустите и идите дальше — она пригодится позже."
+        },
+        {
+          "name": "Правило 18 — Проверка против ковыряния",
+          "detail": "Нужно знать себя: где вы выкладываетесь на максимум, а где просто копошитесь. Сюжет — это проверка гипотез, а не бесконечная шлифовка."
+        },
+        {
+          "name": "Правило 19 — Совпадения только ради беды",
+          "detail": "Совпадения, втягивающие героев в неприятности, прекрасны; совпадения, спасающие их из беды, — жульничество."
+        },
+        {
+          "name": "Правило 20 — Пересоберите нелюбимый фильм",
+          "detail": "Упражнение: возьмите строительные блоки фильма, который вам не нравится. Как переставить их так, чтобы он вам ПОНРАВИЛСЯ?"
+        },
+        {
+          "name": "Правило 21 — Проживайте, а не просто пишите «круто»",
+          "detail": "Вы должны отождествляться со своей ситуацией и героями, а не просто писать «эффектно». Что заставило бы ВАС поступить так же?"
+        },
+        {
+          "name": "Правило 22 — Найдите самую экономную суть",
+          "detail": "В чём суть вашей истории? Какой самый короткий способ её рассказать? Зная это, вы сможете выстроить всё остальное."
+        }
       ]
     },
     {
@@ -249,6 +651,22 @@
         {
           "name": "Use 'BUT' (Complication)",
           "detail": "Event A collides with an unexpected obstacle, contradiction, or reversal that forces a pivot."
+        }
+      ],
+      "title_ru": "Правило причинности «НО / ПОЭТОМУ» (The 'BUT / THEREFORE' Causality Rule)",
+      "core_idea_ru": "Замените инертные цепочки битов «А ПОТОМ» на причинные следствия «ПОЭТОМУ» и переломы «НО», чтобы каждая сцена заслуженно рождала следующую.",
+      "key_lessons_ru": [
+        {
+          "name": "Запретите «А потом»",
+          "detail": "Если сцены связаны как «случается это, А ПОТОМ случается то», у вас эпизодический чеклист, а не история. Аудитория мгновенно теряет интерес."
+        },
+        {
+          "name": "Используйте «ПОЭТОМУ» (следствие)",
+          "detail": "Событие А порождает событие Б как логическую реакцию или эскалацию со стороны героя или мира."
+        },
+        {
+          "name": "Используйте «НО» (осложнение)",
+          "detail": "Событие А сталкивается с неожиданным препятствием, противоречием или переворотом, вынуждающим сменить курс."
         }
       ]
     },
@@ -273,6 +691,22 @@
           "name": "Progressive Complications & Turning Points",
           "detail": "Never repeat conflicts at the same intensity; escalate antagonism so each turning point irreversibly shifts the value charge (+ to -, or - to +)."
         }
+      ],
+      "title_ru": "История на миллион долларов (Story: Substance, Structure, Style, and the Principles of Screenwriting)",
+      "core_idea_ru": "Историю движет протагонист, преследующий желание вопреки нарастающим силам антагонизма; правда раскрывается в «разрыве» (The Gap) между ожиданием и реальностью.",
+      "key_lessons_ru": [
+        {
+          "name": "Разрыв (ожидание против результата)",
+          "detail": "Герой действует, ожидая одного исхода; мир отвечает более жёстким, неожиданным результатом. Этот раскол вынуждает к более глубокой адаптации и рискованным решениям."
+        },
+        {
+          "name": "Истинный характер под давлением",
+          "detail": "Характеризация — это внешние черты; истинный характер проявляется только в выборах, которые человек делает под давлением дилеммы."
+        },
+        {
+          "name": "Прогрессирующие осложнения и поворотные пункты",
+          "detail": "Никогда не повторяйте конфликты на одном уровне интенсивности; усиливайте антагонизм так, чтобы каждый поворот необратимо менял ценностный заряд (+ на − или − на +)."
+        }
       ]
     },
     {
@@ -295,6 +729,22 @@
         {
           "name": "Four Core Scene Dynamics",
           "detail": "Every dramatic scene functions as one of four power-shifting dynamics: a Negotiation, a Fight, a Seduction, or a Discovery."
+        }
+      ],
+      "title_ru": "Намерение, препятствие и словесное действие (Intention, Obstacle & Verbal Action)",
+      "core_idea_ru": "Поклоняйтесь алтарю Намерения и Препятствия: каждая сцена — мини-битва, где кто-то отчаянно чего-то хочет, а серьёзное сопротивление преграждает ему путь.",
+      "key_lessons_ru": [
+        {
+          "name": "Намерение + Препятствие = Трение = Драма",
+          "detail": "Без ясного срочного Намерения и сильного Препятствия в каждой сцене текст вырождается в «журналистику». Вырезайте любую сцену, где нет обоих."
+        },
+        {
+          "name": "Диалог — это оружие, а не светская беседа",
+          "detail": "Герои говорят, чтобы победить — обойти или сокрушить препятствие, — а не ради вежливой болтовни или экспозиции. Относитесь к ритму и каденции как к музыке."
+        },
+        {
+          "name": "Четыре базовые динамики сцены",
+          "detail": "Любая драматическая сцена работает как одна из четырёх динамик смены власти: Переговоры, Схватка, Соблазнение или Открытие."
         }
       ]
     },
@@ -322,6 +772,26 @@
         {
           "name": "Show, Don't Tell (Present-Tense Action)",
           "detail": "Write only what the camera can see and microphone can hear; convey psychology through blocking, framing, and environment."
+        }
+      ],
+      "title_ru": "Принципы сценарного мастерства и визуального сторителлинга StudioBinder",
+      "core_idea_ru": "Переводите внутренние дуги персонажей в зримое действие в настоящем времени, пространственную композицию и сцены, насыщенные подтекстом.",
+      "key_lessons_ru": [
+        {
+          "name": "Правило айсберга (подтекст)",
+          "detail": "Лишь около 10% смысла сцены лежит в буквальных репликах; 90% работают под поверхностью как страх, расклад власти и скрытое намерение."
+        },
+        {
+          "name": "История против сюжета",
+          "detail": "История (Story) — внутренний эмоциональный путь (кто/что); Сюжет (Plot) — причинная внешняя механика (как/когда/почему события сцепляются)."
+        },
+        {
+          "name": "Внешнее Желание против внутренней Потребности и типы дуг",
+          "detail": "Разделяйте то, за чем герой гонится вовне (Want), и то, что исцеляет его изъян (Need), в позитивной, плоской (испытывающей мир) или трагической дуге."
+        },
+        {
+          "name": "Показывай, а не рассказывай (действие в настоящем времени)",
+          "detail": "Пишите только то, что видит камера и слышит микрофон; передавайте психологию через мизансцену, кадрирование и окружение."
         }
       ]
     }
@@ -351,7 +821,14 @@
           "Dialogue must act as structural action rather than duplicating what the frame already shows.",
           "Intertitles (надписи) serve as rhythmic pauses, ironic counterpoints, or compact anchors—never lazy crutches for unshown scenes."
         ],
-        "game_design_takeaway": "Show mechanics, environmental clues, and physical reactions through gameplay and level staging before adding exposition text or voiceover."
+        "game_design_takeaway": "Show mechanics, environmental clues, and physical reactions through gameplay and level staging before adding exposition text or voiceover.",
+        "title_ru": "Зримое действие против диалога и надписей",
+        "principle_ru": "Кино строится из зримого действия и монтажных склеек, а не из литературной болтовни. «В кино слов не должно быть много.»",
+        "details_ru": [
+          "Диалог должен работать как структурное действие, а не дублировать то, что уже показано в кадре.",
+          "Надписи (интертитры) служат ритмическими паузами, ироническим контрапунктом или ёмкими якорями — никогда не ленивым костылём для непоказанных сцен."
+        ],
+        "game_design_takeaway_ru": "Показывайте механики, улики окружения и физические реакции через геймплей и постановку уровня раньше, чем добавлять пояснительный текст или закадровый голос."
       },
       {
         "id": "fabula_vs_syuzhet",
@@ -361,7 +838,14 @@
           "Never jump straight from a bare theme to dialogue—write a detailed 10-15 page libretto mapping all event links first.",
           "Linearly retelling raw fabula kills cinema; reorder, delay, and juxtapose events so the material hits sharply."
         ],
-        "game_design_takeaway": "Draft the structural beat sequence (syuzhet/libretto) before writing dialogue or placing props; manipulate reveal order and pacing."
+        "game_design_takeaway": "Draft the structural beat sequence (syuzhet/libretto) before writing dialogue or placing props; manipulate reveal order and pacing.",
+        "title_ru": "Фабула, сюжет и либретто",
+        "principle_ru": "Фабула — сырая хронология событий («что произошло»); сюжет — художественная конструкция («как это переставлено, мотивировано и заторможено»).",
+        "details_ru": [
+          "Никогда не переходите от голой темы сразу к диалогам — сначала напишите подробное либретто на 10–15 страниц, размечающее все связки событий.",
+          "Линейный пересказ сырой фабулы убивает кино; переставляйте, задерживайте и сталкивайте события, чтобы материал бил резко."
+        ],
+        "game_design_takeaway_ru": "Проектируйте структурную последовательность битов (сюжет/либретто) до написания диалогов и расстановки пропсов; управляйте порядком раскрытия и темпом."
       },
       {
         "id": "ostranenie",
@@ -371,7 +855,14 @@
           "Ban cliché shorthand ('he felt scared', 'she cried'). Replace generic labels with strange, concrete, unexpected physical behavior.",
           "Use an outsider's gaze or extreme material detail (rusty water drops, a uniform button, trembling fingers) to wake audience perception."
         ],
-        "game_design_takeaway": "Subvert familiar genre tropes and UI/level patterns so players actively perceive and decode the environment rather than sleepwalking on autopilot."
+        "game_design_takeaway": "Subvert familiar genre tropes and UI/level patterns so players actively perceive and decode the environment rather than sleepwalking on autopilot.",
+        "title_ru": "Остранение (деавтоматизация восприятия)",
+        "principle_ru": "Ломайте автоматизированное узнавание («видение, а не узнавание»): показывайте привычные предметы, жесты и места так, будто их видят впервые.",
+        "details_ru": [
+          "Запретите шаблонные ярлыки («он испугался», «она заплакала»). Заменяйте общие слова странным, конкретным, неожиданным физическим поведением.",
+          "Используйте взгляд со стороны или предельную вещную деталь (ржавые капли воды, пуговица мундира, дрожащие пальцы), чтобы разбудить восприятие зрителя."
+        ],
+        "game_design_takeaway_ru": "Подрывайте привычные жанровые тропы и шаблоны интерфейса/уровней, чтобы игрок активно воспринимал и расшифровывал среду, а не шёл на автопилоте."
       },
       {
         "id": "montage_collision",
@@ -381,7 +872,14 @@
           "Operate on two montage levels: Action Montage (linking large episodes) and Intra-Episode Montage (shifting angles and shot sizes).",
           "Alternate wide orientation shots with extreme close-up 'деталь' (a single object or hand) to replace exposition monologues."
         ],
-        "game_design_takeaway": "Alternate wide spatial vistas/establishers with tight interactive focal details, contrasting adjacent beats for sharp tonal collision."
+        "game_design_takeaway": "Alternate wide spatial vistas/establishers with tight interactive focal details, contrasting adjacent beats for sharp tonal collision.",
+        "title_ru": "Монтажное столкновение и крупность плана (монтаж и деталь)",
+        "principle_ru": "Пишите кадрами и склейками, а не прозаическими абзацами. Смысл высекается из столкновения двух планов.",
+        "details_ru": [
+          "Работайте на двух уровнях монтажа: действенном (стыковка крупных эпизодов) и внутриэпизодном (смена ракурсов и крупностей).",
+          "Чередуйте общие ориентирующие планы с предельно крупной «деталью» (один предмет или рука), заменяя ею экспозиционные монологи."
+        ],
+        "game_design_takeaway_ru": "Чередуйте широкие пространственные панорамы с тесными интерактивными фокусными деталями, сталкивая соседние биты ради острого тонального контраста."
       },
       {
         "id": "obstacle_gag",
@@ -391,7 +889,14 @@
           "Retardation (торможение): delay resolution via counter-obstacles, side lines, and concrete physical labor so the audience experiences the process of overcoming.",
           "The Trick / Gag (трюк): not cheap slapstick, but a structural attraction that breaks routine inertia and forces characters into extreme improvisation."
         ],
-        "game_design_takeaway": "Pair every straight objective with physical/systemic friction (detours, backtracking twists, broken tools) and expectation-breaking level 'tricks'."
+        "game_design_takeaway": "Pair every straight objective with physical/systemic friction (detours, backtracking twists, broken tools) and expectation-breaking level 'tricks'.",
+        "title_ru": "Торможение, препятствие и трюк",
+        "principle_ru": "Закон затруднённой формы: путь к цели должен быть заграждён, замедлен и сломан структурными поворотами.",
+        "details_ru": [
+          "Торможение: оттягивайте развязку через контр-препятствия, побочные линии и конкретный физический труд, чтобы аудитория прожила процесс преодоления.",
+          "Трюк (гэг): не дешёвый буффонадный приём, а структурный аттракцион, ломающий инерцию рутины и вынуждающий героев к предельной импровизации."
+        ],
+        "game_design_takeaway_ru": "Сопровождайте каждую прямую цель физическим или системным трением (обходы, переосмысленный бэктрекинг, сломанные инструменты) и ломающими ожидания «трюками» уровня."
       },
       {
         "id": "tempo_contrast",
@@ -401,8 +906,28 @@
           "Control tempo by distributing obstacles, pauses, and contrasting social/visual planes across the runtime to eliminate sagging middles.",
           "Reject amateur clichés ('самотек') and abstract literary formulas; anchor scenes in concrete material reality and labor."
         ],
-        "game_design_takeaway": "Use contrasting spaces, pacing valleys/spikes, and grounded world mechanics rather than copying formulaic checklists."
+        "game_design_takeaway": "Use contrasting spaces, pacing valleys/spikes, and grounded world mechanics rather than copying formulaic checklists.",
+        "title_ru": "Темп, контраст и отказ от шаблонов",
+        "principle_ru": "Жёстких универсальных законов сценарного мастерства не существует — есть только школы, знание живого материала и выстроенный контраст.",
+        "details_ru": [
+          "Управляйте темпом, распределяя препятствия, паузы и контрастные социальные/визуальные планы по хронометражу, чтобы не провисала середина.",
+          "Отвергайте любительские клише («самотёк») и отвлечённые литературные формулы; привязывайте сцены к конкретной материальной реальности и действию."
+        ],
+        "game_design_takeaway_ru": "Используйте контрастные пространства, спады и пики темпа и приземлённые механики мира вместо механического копирования чеклистов."
       }
+    ],
+    "title_ru": "Как писать сценарии (1931)",
+    "author_ru": "Виктор Шкловский",
+    "note_ru": "Практическое руководство для начинающих сценаристов, переносящее литературную теорию ОПОЯЗа в конструирование кино.",
+    "table_of_contents_ru": [
+      "Вступление",
+      "Сколько нужно сценариев",
+      "Несколько слов о кинопленке и киноаппарате",
+      "Тема",
+      "Либретто",
+      "Сценарий",
+      "Тема и либретто «Бабы рязанские»",
+      "«Дом в сугробах» и разбор образцов сценариев"
     ]
   },
   "thesis_on_story_notes": {
@@ -439,6 +964,40 @@
       "Pat Verducci — Solve Your Story Structure Problems in Eleven Easy Steps",
       "Dieter Rams (design principles)",
       "Scott Hildreth (Writer's Digest) — What Binge-Watching Stranger Things Taught Me About Storytelling"
+    ],
+    "source_post_ru": "WordPress XML [104] — Тезисы о сюжете (post_id 3605)",
+    "core_workflow_ru": "\n1. Исследуйте / учитесь у лучших / стойте на плечах гигантов\n2. Выберите тему, которую хотите улучшить / найдите то единственное, что цепляет вас, где бы вы ни были\n3. Запишите всё. Вообще всё, что приходит в голову. Неважно, что большая часть пока не имеет смысла\n4. Начало и финал. Знайте, где хотите начать и чем закончить историю\n5. Исследование. Задавайте любые вопросы о персонажах, мире и системах\n6. Душа. Глубинный смысл\n7. Мясорубка. Ваши герои обязаны пройти через неё\n8. Связи\n9. Оттягивайте развязку, конфликты и детали\n10. Полировка\n11. Каким бы хорошим ни был ваш план — что-то должно пойти ужасно не так",
+    "writing_routine_ru": "\n1. Выгрузите всё, что есть (мозговой штурм)\n2. От начала до конца (сквозной черновик)\n3. От конца к началу (чтобы проверить цельность, вовремя представить всех и всё, выстроить связи и убедиться, что каждое ружьё выстрелит как надо)",
+    "lynch_quotes_ru": [
+      "Цитата о рабочем пространстве (Setup): «Критически важно иметь подготовленную среду, чтобы в любой момент, когда приходит идея, у тебя были место и инструменты для её воплощения. Если среды нет — идея просто лежит и гниёт».",
+      "Цитата о фрагментах: «Было бы здорово, если бы весь фильм приходил целиком сразу. Но ко мне он приходит фрагментами... В „Синем бархате“ это были красные губы, зелёные газоны и песня Blue Velvet в исполнении Бобби Винтона. А следующим фрагментом стало ухо, лежащее в поле»."
+    ],
+    "referenced_frameworks_and_creators_ru": [
+      "Аристотель — «Поэтика» (Poetics)",
+      "Мэтт Стоун и Трей Паркер — правило «НО / ПОЭТОМУ» (BUT / THEREFORE)",
+      "Индекс ATU (Аарне — Томпсона — Утера)",
+      "Владимир Пропп — «Морфология волшебной сказки»",
+      "Дэн Хармон — Круг истории (Story Circle)",
+      "Джозеф Кэмпбелл — «Тысячеликий герой» (The Hero with a Thousand Faces)",
+      "Жорж Польти — «36 драматических ситуаций»",
+      "Аарон Соркин — Герой чего-то хочет (Намерение и Препятствие)",
+      "Кристофер Букер — «Семь основных сюжетов» (The Seven Basic Plots)",
+      "Курт Воннегут — Формы историй (Shapes of Stories)",
+      "Shooter: Majestic Revelations (GDD Deus Ex)",
+      "Стивен Кинг — «Как писать книги» (On Writing)",
+      "Роберт Макки — «История на миллион долларов» (Story)",
+      "StudioBinder (руководства по сценаристике и сторителлингу)",
+      "Борис Эйхенбаум — «Как сделана „Шинель“ Гоголя»",
+      "Pixar — 22 правила сторителлинга",
+      "Чак Джонс — Манифест Дорожного бегуна (Roadrunner Manifesto)",
+      "Библия сериала «Бэтмен» / «Очень странные дела» / «Хулиганы и ботаны»",
+      "Лекции Брэндона Сандерсона",
+      "Джордж Карлин и Крис Рок (структура комедии)",
+      "Дэвид Линч (рабочая среда и творческие фрагменты)",
+      "Нил Гейман — «Откуда вы берёте идеи?» (Where Do You Get Your Ideas?)",
+      "Пэт Вердуччи — «Решите проблемы структуры истории за 11 простых шагов»",
+      "Дитер Рамс (принципы дизайна)",
+      "Скотт Хилдрет (Writer's Digest) — «Чему запойный просмотр Stranger Things научил меня в сторителлинге»"
     ]
   }
 }

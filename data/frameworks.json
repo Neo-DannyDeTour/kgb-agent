@@ -9,7 +9,10 @@
         "title": "The Call to Adventure",
         "summary": "Hero's ordinary world is disrupted by a herald or discovery.",
         "game_example": "HL2: G-Man awakens Gordon into City 17.",
-        "title_ru": "Зов к приключению"
+        "title_ru": "Зов к приключению",
+        "phase_ru": "Исход",
+        "summary_ru": "Обычный мир героя нарушается вестником или неожиданным открытием.",
+        "game_example_ru": "HL2: G-Man пробуждает Гордона в Сити-17."
       },
       {
         "stage": 2,
@@ -17,7 +20,10 @@
         "title": "Refusal of the Call",
         "summary": "Fear, duty, or doubt makes the hero hesitate before committing.",
         "game_example": "Luke refusing Obi-Wan because of the harvest.",
-        "title_ru": "Отказ от зова"
+        "title_ru": "Отказ от зова",
+        "phase_ru": "Исход",
+        "summary_ru": "Страх, долг или сомнения заставляют героя колебаться перед принятием вызова.",
+        "game_example_ru": "Люк отказывает Оби-Вану из-за сбора урожая."
       },
       {
         "stage": 3,
@@ -25,7 +31,10 @@
         "title": "Supernatural Aid",
         "summary": "A mentor figure equips the hero with an amulet, tool, or wisdom.",
         "game_example": "Kleiner's HEV suit & Alyx's Gravity Gun.",
-        "title_ru": "Сверхъестественная помощь"
+        "title_ru": "Сверхъестественная помощь",
+        "phase_ru": "Исход",
+        "summary_ru": "Наставник снабжает героя амулетом, инструментом или мудростью.",
+        "game_example_ru": "Костюм HEV от Кляйнера и гравипушка от Аликс."
       },
       {
         "stage": 4,
@@ -33,7 +42,10 @@
         "title": "Crossing the First Threshold",
         "summary": "Hero leaves safety and steps into the unknown rules of adventure.",
         "game_example": "Fleeing through Route Kanal's Combine blockade.",
-        "title_ru": "Пересечение первого порога"
+        "title_ru": "Пересечение первого порога",
+        "phase_ru": "Исход",
+        "summary_ru": "Герой покидает безопасный мир и шагает в неведомые правила приключения.",
+        "game_example_ru": "Бегство через блокаду Альянса в Route Kanal."
       },
       {
         "stage": 5,
@@ -41,7 +53,10 @@
         "title": "Belly of the Whale",
         "summary": "Final separation from the old self; willingness to undergo metamorphosis.",
         "game_example": "Entering Ravenholm alone after the raid.",
-        "title_ru": "Во чреве кита"
+        "title_ru": "Во чреве кита",
+        "phase_ru": "Исход",
+        "summary_ru": "Окончательный разрыв с прежним «я»; готовность пройти перерождение.",
+        "game_example_ru": "Вход в Рейвенхолм в одиночку после рейда."
       },
       {
         "stage": 6,
@@ -49,7 +64,10 @@
         "title": "The Road of Trials",
         "summary": "Series of escalating tests, puzzles, and battles shaping competence.",
         "game_example": "Highway 17 bridges, Gunships, and Antlion sands.",
-        "title_ru": "Дорога испытаний"
+        "title_ru": "Дорога испытаний",
+        "phase_ru": "Инициация",
+        "summary_ru": "Серия нарастающих испытаний, головоломок и боёв, закаляющих мастерство.",
+        "game_example_ru": "Мосты Шоссе 17, штурмовики и пески с муравьиными львами."
       },
       {
         "stage": 7,
@@ -57,7 +75,10 @@
         "title": "The Meeting with the Goddess",
         "summary": "Unconditional bond, alliance, or profound emotional anchor.",
         "game_example": "Fighting alongside Alyx Vance & Resistance.",
-        "title_ru": "Встреча с богиней"
+        "title_ru": "Встреча с богиней",
+        "phase_ru": "Инициация",
+        "summary_ru": "Безусловная связь, союз или глубокая эмоциональная опора.",
+        "game_example_ru": "Сражения плечом к плечу с Аликс Вэнс и Сопротивлением."
       },
       {
         "stage": 8,
@@ -65,7 +86,10 @@
         "title": "Woman as the Temptress",
         "summary": "Material lure or compromise threatening to derail the higher mission.",
         "game_example": "Dr. Breen's offer of survival through submission.",
-        "title_ru": "Женщина как искусительница"
+        "title_ru": "Женщина как искусительница",
+        "phase_ru": "Инициация",
+        "summary_ru": "Материальный соблазн или компромисс, грозящий сбить героя с высшей цели.",
+        "game_example_ru": "Предложение доктора Брина выжить ценой подчинения."
       },
       {
         "stage": 9,
@@ -73,7 +97,10 @@
         "title": "Atonement with the Father",
         "summary": "Confronting the supreme authority or source of trauma/power.",
         "game_example": "Infiltrating Nova Prospekt to reach Eli Vance.",
-        "title_ru": "Примирение с отцом"
+        "title_ru": "Примирение с отцом",
+        "phase_ru": "Инициация",
+        "summary_ru": "Столкновение с верховной властью или источником травмы и силы.",
+        "game_example_ru": "Проникновение в Нова Проспект ради спасения Илая Вэнса."
       },
       {
         "stage": 10,
@@ -81,7 +108,10 @@
         "title": "Apotheosis",
         "summary": "Moment of transcendent insight or power transformation.",
         "game_example": "Gaining the Super Gravity Gun in the Citadel.",
-        "title_ru": "Апофеоз"
+        "title_ru": "Апофеоз",
+        "phase_ru": "Инициация",
+        "summary_ru": "Момент высшего прозрения или качественной трансформации силы.",
+        "game_example_ru": "Получение супер-гравипушки в Цитадели."
       },
       {
         "stage": 11,
@@ -89,7 +119,10 @@
         "title": "The Ultimate Boon",
         "summary": "Achieving the core prize, elixir, or decisive objective.",
         "game_example": "Shattering the Citadel's Dark Fusion Reactor.",
-        "title_ru": "Высшая награда"
+        "title_ru": "Высшая награда",
+        "phase_ru": "Инициация",
+        "summary_ru": "Достижение главной награды, эликсира или решающей цели.",
+        "game_example_ru": "Уничтожение реактора тёмной энергии в Цитадели."
       },
       {
         "stage": 12,
@@ -97,7 +130,10 @@
         "title": "Refusal of the Return",
         "summary": "Reluctance to leave the transformed state back to ordinary life.",
         "game_example": "Hero lingering in the epic realm (e.g., Frodo/Odin).",
-        "title_ru": "Отказ от возвращения"
+        "title_ru": "Отказ от возвращения",
+        "phase_ru": "Возвращение",
+        "summary_ru": "Нежелание покидать преображённое состояние ради обычной жизни.",
+        "game_example_ru": "Герой медлит уйти из эпического мира (Фродо / Один)."
       },
       {
         "stage": 13,
@@ -105,7 +141,10 @@
         "title": "The Magic Flight",
         "summary": "High-speed escape with the prize while pursued by surviving foes.",
         "game_example": "HL2:EP1 fleeing collapsing City 17 on the train.",
-        "title_ru": "Волшебное бегство"
+        "title_ru": "Волшебное бегство",
+        "phase_ru": "Возвращение",
+        "summary_ru": "Стремительный побег с добычей под преследованием уцелевших врагов.",
+        "game_example_ru": "HL2:EP1: бегство на поезде из рушащегося Сити-17."
       },
       {
         "stage": 14,
@@ -113,7 +152,10 @@
         "title": "Rescue from Without",
         "summary": "External helper pulls the hero back from the brink of death.",
         "game_example": "Vortigaunts rescuing Gordon & Alyx from the blast.",
-        "title_ru": "Спасение извне"
+        "title_ru": "Спасение извне",
+        "phase_ru": "Возвращение",
+        "summary_ru": "Внешний помощник вытаскивает героя с порога гибели.",
+        "game_example_ru": "Вортигонты спасают Гордона и Аликс от взрыва."
       },
       {
         "stage": 15,
@@ -121,7 +163,10 @@
         "title": "Crossing the Return Threshold",
         "summary": "Reintegrating wisdom gained into the mortal world.",
         "game_example": "Surviving into Episode Two's White Forest.",
-        "title_ru": "Пересечение порога возвращения"
+        "title_ru": "Пересечение порога возвращения",
+        "phase_ru": "Возвращение",
+        "summary_ru": "Возвращение обретённой мудрости в мир людей.",
+        "game_example_ru": "Выживание и путь в Белую Рощу в Episode Two."
       },
       {
         "stage": 16,
@@ -129,7 +174,10 @@
         "title": "Master of Two Worlds",
         "summary": "Harmony between inner mastery and outer reality.",
         "game_example": "Legendary hero respected across both worlds.",
-        "title_ru": "Властелин двух миров"
+        "title_ru": "Властелин двух миров",
+        "phase_ru": "Возвращение",
+        "summary_ru": "Гармония между внутренним мастерством и внешней реальностью.",
+        "game_example_ru": "Легендарный герой, почитаемый в обоих мирах."
       },
       {
         "stage": 17,
@@ -137,7 +185,10 @@
         "title": "Freedom to Live",
         "summary": "Conquering fear of death; living fully in the present moment.",
         "game_example": "Peace restored after final resolution.",
-        "title_ru": "Свобода жить"
+        "title_ru": "Свобода жить",
+        "phase_ru": "Возвращение",
+        "summary_ru": "Победа над страхом смерти; умение жить полно в настоящем.",
+        "game_example_ru": "Восстановленный мир после окончательной развязки."
       }
     ],
     "name_ru": "Мономиф Кэмпбелла (17 стадий)"
@@ -151,56 +202,72 @@
         "title": "YOU",
         "summary": "Establish protagonist in a zone of comfort.",
         "game_example": "Opening walk / peaceful hub (KGB #24, #30).",
-        "title_ru": "ТЫ (Зона комфорта)"
+        "title_ru": "ТЫ (Зона комфорта)",
+        "summary_ru": "Покажите протагониста в привычной зоне комфорта.",
+        "game_example_ru": "Вступительная прогулка / мирный хаб (КГБ #24, #30)."
       },
       {
         "step": 2,
         "title": "NEED",
         "summary": "But they want or need something.",
         "game_example": "Inciting task / goal revealed (KGB #2, #47).",
-        "title_ru": "ПОТРЕБНОСТЬ (Цель / Желание)"
+        "title_ru": "ПОТРЕБНОСТЬ (Цель / Желание)",
+        "summary_ru": "Но он чего-то хочет или в чём-то остро нуждается.",
+        "game_example_ru": "Завязка задачи / раскрытие цели (КГБ #2, #47)."
       },
       {
         "step": 3,
         "title": "GO",
         "summary": "They enter an unfamiliar situation.",
         "game_example": "Cross threshold into new biome/hazard (KGB #17, #25).",
-        "title_ru": "ПУТЬ (Незнакомая ситуация)"
+        "title_ru": "ПУТЬ (Незнакомая ситуация)",
+        "summary_ru": "Он переступает порог и попадает в незнакомую ситуацию.",
+        "game_example_ru": "Переход в новый биом или опасную зону (КГБ #17, #25)."
       },
       {
         "step": 4,
         "title": "SEARCH",
         "summary": "Adapt to it through trials and exploration.",
         "game_example": "Puzzles, skirmishes, new tools (KGB #6, #8, #9).",
-        "title_ru": "ПОИСК (Адаптация и испытания)"
+        "title_ru": "ПОИСК (Адаптация и испытания)",
+        "summary_ru": "Адаптируется к ней через испытания и исследование.",
+        "game_example_ru": "Головоломки, стычки, новые инструменты (КГБ #6, #8, #9)."
       },
       {
         "step": 5,
         "title": "FIND",
         "summary": "Get what they wanted (often with a catch).",
         "game_example": "Acquire key item / win mini-climax (KGB #22, #51).",
-        "title_ru": "НАХОДКА (Получение желаемого)"
+        "title_ru": "НАХОДКА (Получение желаемого)",
+        "summary_ru": "Получает желаемое (часто с подвохом).",
+        "game_example_ru": "Добыча ключевого предмета / победа в мини-кульминации (КГБ #22, #51)."
       },
       {
         "step": 6,
         "title": "TAKE",
         "summary": "Pay a heavy price for it.",
         "game_example": "Trap, ambush, loss of tool/ally (KGB #11, #26, #27).",
-        "title_ru": "ЦЕНА (Тяжёлая расплата)"
+        "title_ru": "ЦЕНА (Тяжёлая расплата)",
+        "summary_ru": "Платит за это тяжёлую цену.",
+        "game_example_ru": "Ловушка, засада, потеря инструмента или союзника (КГБ #11, #26, #27)."
       },
       {
         "step": 7,
         "title": "RETURN",
         "summary": "Return to their familiar situation.",
         "game_example": "Escape sequence / changed backtracking (KGB #5, #31).",
-        "title_ru": "ВОЗВРАЩЕНИЕ (Путь домой)"
+        "title_ru": "ВОЗВРАЩЕНИЕ (Путь домой)",
+        "summary_ru": "Возвращается в привычную обстановку.",
+        "game_example_ru": "Побег / изменённый бэктрекинг (КГБ #5, #31)."
       },
       {
         "step": 8,
         "title": "CHANGE",
         "summary": "Having fundamentally changed.",
         "game_example": "Boss defeated, framework reversed (KGB #21, #55).",
-        "title_ru": "ПЕРЕМЕНА (Трансформация)"
+        "title_ru": "ПЕРЕМЕНА (Трансформация)",
+        "summary_ru": "Но уже необратимо изменившимся.",
+        "game_example_ru": "Босс повержен, фреймворк перевёрнут (КГБ #21, #55)."
       }
     ],
     "name_ru": "Круг историй Дэна Хармона (8 шагов)"
@@ -236,7 +303,13 @@
           "Halo: Reach",
           "Spec Ops / Citadel Defense"
         ],
-        "title_ru": "Осаждённый город (Крепость)"
+        "title_ru": "Осаждённый город (Крепость)",
+        "summary_ru": "Укреплённый город, который обороняют обречённые герои и штурмуют захватчики — по образцу Трои. Благородство проявляют и защитники, и осаждающие.",
+        "examples_ru": [
+          "«Илиада» (The Iliad)",
+          "Halo: Reach",
+          "Spec Ops / Оборона Цитадели"
+        ]
       },
       {
         "id": "return_home",
@@ -247,7 +320,13 @@
           "HL2:EP1 Exit 17",
           "Subnautica / Outer Wilds"
         ],
-        "title_ru": "Возвращение домой"
+        "title_ru": "Возвращение домой",
+        "summary_ru": "Изнурённый странник пробивается сквозь чудовищ и иллюзии лишь ради того, чтобы вернуться домой и вернуть себе имя — по образцу «Одиссеи».",
+        "examples_ru": [
+          "«Одиссея» (The Odyssey)",
+          "HL2:EP1: Выход 17",
+          "Subnautica / Outer Wilds"
+        ]
       },
       {
         "id": "quest",
@@ -258,7 +337,13 @@
           "Shadow of the Colossus",
           "Dark Souls"
         ],
-        "title_ru": "Поиск (Квест)"
+        "title_ru": "Поиск (Квест)",
+        "summary_ru": "Герои отправляются в опасные неведомые земли за священной целью, зная, что сам поиск может погубить их — Ясон и Золотое руно.",
+        "examples_ru": [
+          "Ясон и аргонавты",
+          "Shadow of the Colossus",
+          "Dark Souls"
+        ]
       },
       {
         "id": "sacrifice_god",
@@ -269,7 +354,13 @@
           "Persona 3",
           "Elden Ring / Bloodborne"
         ],
-        "title_ru": "Жертва бога"
+        "title_ru": "Жертва бога",
+        "summary_ru": "Божественная или возвышенная фигура проходит через предательство, гибель и космическое возрождение, чтобы искупить или преобразить мир — Один, Христос, Аттис.",
+        "examples_ru": [
+          "Скандинавский и христианский мифы",
+          "Persona 3",
+          "Elden Ring / Bloodborne"
+        ]
       }
     ],
     "name_ru": "Четыре цикла Борхеса"
@@ -283,49 +374,63 @@
         "title": "Overcoming the Monster",
         "arc": "Anticipation -> Dream -> Frustration -> Nightmare -> Miraculous Escape / Slaying.",
         "game_example": "Resident Evil, Half-Life 1 (Nihilanth), Doom, Monster Hunter.",
-        "title_ru": "Победа над чудовищем"
+        "title_ru": "Победа над чудовищем",
+        "arc_ru": "Предчувствие -> Сон (успех) -> Фрустрация -> Кошмар -> Чудесное спасение / Победа над чудовищем.",
+        "game_example_ru": "Resident Evil, Half-Life 1 (Нихилант), Doom, Monster Hunter."
       },
       {
         "id": "rags_to_riches",
         "title": "Rags to Riches",
         "arc": "Initial wretchedness -> Out into the world -> Initial success -> Crisis -> Final triumph.",
         "game_example": "GTA rags-to-empire arcs, Kingdom Come: Deliverance, RPG zero-to-hero.",
-        "title_ru": "Из грязи в князи"
+        "title_ru": "Из грязи в князи",
+        "arc_ru": "Исходная нищета -> Выход в мир -> Первые успехи -> Кризис -> Окончательный триумф.",
+        "game_example_ru": "Дуги восхождения в GTA, Kingdom Come: Deliverance, классический путь RPG «из грязи в князи»."
       },
       {
         "id": "the_quest",
         "title": "The Quest",
         "arc": "The Call -> The Journey -> Arrival & Frustration -> Final Ordeals -> The Goal.",
         "game_example": "The Last of Us, God of War (2018), Zelda: Ocarina of Time.",
-        "title_ru": "Поиск (Квест)"
+        "title_ru": "Поиск (Квест)",
+        "arc_ru": "Зов -> Путешествие -> Прибытие и разочарование -> Финальные испытания -> Цель.",
+        "game_example_ru": "The Last of Us, God of War (2018), The Legend of Zelda: Ocarina of Time."
       },
       {
         "id": "voyage_and_return",
         "title": "Voyage and Return",
         "arc": "Fall into strange world -> Fascination -> Shadowing threat -> Thrilling Escape -> Return changed.",
         "game_example": "Portal, Alice: Madness Returns, HL1 Xen -> Earth, Silent Hill.",
-        "title_ru": "Путешествие и возвращение"
+        "title_ru": "Путешествие и возвращение",
+        "arc_ru": "Падение в чужой мир -> Очарование -> Нарастающая тень угрозы -> Захватывающий побег -> Возвращение изменённым.",
+        "game_example_ru": "Portal, Alice: Madness Returns, HL1 (Зен -> Земля), Silent Hill."
       },
       {
         "id": "rebirth",
         "title": "Rebirth",
         "arc": "Hero falls under dark spell/curse -> Threat deepens -> Imprisonment -> Miraculous redemption.",
         "game_example": "Red Dead Redemption 2, Disco Elysium, God of War Ragnarok.",
-        "title_ru": "Перерождение"
+        "title_ru": "Перерождение",
+        "arc_ru": "Герой попадает под тёмное проклятие -> Угроза сгущается -> Заточение -> Чудесное искупление.",
+        "game_example_ru": "Red Dead Redemption 2, Disco Elysium, God of War Ragnarök."
       },
       {
         "id": "comedy",
         "title": "Comedy",
         "arc": "Confusion, mistaken identities, and entanglement knot tighter until truth frees everyone.",
         "game_example": "Monkey Island, Portal 2 (Wheatley/GLaDOS farce), Untitled Goose Game.",
-        "title_ru": "Комедия"
+        "title_ru": "Комедия",
+        "arc_ru": "Путаница, подмена личностей и недоразумения затягиваются всё туже, пока правда не освобождает всех.",
+        "game_example_ru": "Monkey Island, Portal 2 (фарс Уитли и GLaDOS), Untitled Goose Game."
       },
       {
         "id": "tragedy",
         "title": "Tragedy",
         "arc": "Anticipation -> Dream -> Frustration -> Nightmare -> Destruction due to fatal flaw.",
         "game_example": "Max Payne 2, Shadow of the Colossus, Spec Ops: The Line.",
-        "title_ru": "Трагедия"
+        "title_ru": "Трагедия",
+        "arc_ru": "Предчувствие -> Сон -> Фрустрация -> Кошмар -> Гибель из-за рокового изъяна.",
+        "game_example_ru": "Max Payne 2, Shadow of the Colossus, Spec Ops: The Line."
       }
     ],
     "name_ru": "Семь основных сюжетов Букера"
@@ -347,7 +452,9 @@
         ],
         "summary": "Someone gets into trouble, then gets out of it smarter and better off.",
         "game_example": "Classic mission-level structure: ambush -> escape -> reward.",
-        "title_ru": "Человек в яме"
+        "title_ru": "Человек в яме",
+        "summary_ru": "Кто-то попадает в беду, а затем выбирается из неё более умным и сильным.",
+        "game_example_ru": "Классическая структура миссии: засада -> побег -> награда."
       },
       {
         "id": "boy_meets_girl",
@@ -362,7 +469,9 @@
         ],
         "summary": "Finds something wonderful, loses it tragically, then wins it back forever.",
         "game_example": "Super Mario Bros / Zelda / Ico.",
-        "title_ru": "Парень встречает девушку"
+        "title_ru": "Парень встречает девушку",
+        "summary_ru": "Герой находит нечто прекрасное, трагически теряет это, а затем возвращает навсегда.",
+        "game_example_ru": "Super Mario Bros / Zelda / Ico."
       },
       {
         "id": "from_bad_to_worse",
@@ -377,7 +486,9 @@
         ],
         "summary": "Things start bleak and spiral steadily down with no rescue (Kafka).",
         "game_example": "Pathologic, Fear & Hunger, Frostpunk worst-case runs.",
-        "title_ru": "От плохого к худшему"
+        "title_ru": "От плохого к худшему",
+        "summary_ru": "Всё начинается мрачно и неуклонно катится вниз без надежды на спасение (Кафка).",
+        "game_example_ru": "«Мор» (Pathologic), Fear & Hunger, худшие прохождения Frostpunk."
       },
       {
         "id": "which_way_is_up",
@@ -392,7 +503,9 @@
         ],
         "summary": "Ambiguous reality: impossible to tell good news from bad news in real time.",
         "game_example": "Signalis, Disco Elysium, Metal Gear Solid 2.",
-        "title_ru": "Где тут верх? (Гамлет)"
+        "title_ru": "Где тут верх? (Гамлет)",
+        "summary_ru": "Неоднозначная реальность: в моменте невозможно отличить добрую весть от дурной.",
+        "game_example_ru": "Signalis, Disco Elysium, Metal Gear Solid 2."
       },
       {
         "id": "creation_story",
@@ -407,7 +520,9 @@
         ],
         "summary": "World/hero rises step by step from nothingness into richness and power.",
         "game_example": "Minecraft, Factorio, Civilization early game.",
-        "title_ru": "История сотворения"
+        "title_ru": "История сотворения",
+        "summary_ru": "Мир или герой шаг за шагом восходит из небытия к богатству и могуществу.",
+        "game_example_ru": "Minecraft, Factorio, ранняя стадия Civilization."
       },
       {
         "id": "old_testament",
@@ -422,7 +537,9 @@
         ],
         "summary": "Steady rise through grace followed by hubris and catastrophic fall.",
         "game_example": "Spec Ops: The Line, Hotline Miami 2.",
-        "title_ru": "Ветхий Завет"
+        "title_ru": "Ветхий Завет",
+        "summary_ru": "Постепенный подъём в благодати, за которым следуют гордыня и катастрофическое падение.",
+        "game_example_ru": "Spec Ops: The Line, Hotline Miami 2."
       },
       {
         "id": "new_testament",
@@ -437,7 +554,9 @@
         ],
         "summary": "Rises, hits crushing catastrophe, then explodes into transcendent salvation.",
         "game_example": "Half-Life 2 Episode 2 -> Citadel/White Forest triumph.",
-        "title_ru": "Новый Завет"
+        "title_ru": "Новый Завет",
+        "summary_ru": "Подъём, сокрушительная катастрофа, а затем взрывной прорыв к высшему спасению.",
+        "game_example_ru": "Half-Life 2: Episode 2 -> триумф в Белой Роще."
       },
       {
         "id": "cinderella",
@@ -452,7 +571,9 @@
         ],
         "summary": "Long misery -> step-by-step rise -> midnight crash -> off-the-charts happiness.",
         "game_example": "Hades (escape attempts -> climax -> family reunion).",
-        "title_ru": "Золушка"
+        "title_ru": "Золушка",
+        "summary_ru": "Долгая нужда -> шаг за шагом подъём -> полуночный крах -> запредельное счастье.",
+        "game_example_ru": "Hades (попытки побега -> кульминация -> воссоединение семьи)."
       }
     ],
     "name_ru": "Формы историй Курта Воннегута (8 дуг)"
@@ -471,7 +592,14 @@
           "Power in Authority"
         ],
         "game_example": "Escorting a wounded ally to a skeptical faction leader.",
-        "title_ru": "Мольба"
+        "title_ru": "Мольба",
+        "dynamic_ru": "Преследователь угрожает Просителю; Власть имущий должен принять решение.",
+        "roles_ru": [
+          "Преследователь",
+          "Проситель",
+          "Власть имущий"
+        ],
+        "game_example_ru": "Сопровождение раненого союзника к недоверчивому лидеру фракции."
       },
       {
         "num": 2,
@@ -483,7 +611,14 @@
           "Deliverer"
         ],
         "game_example": "Vortigaunts rescuing Gordon from G-Man; rescuing Eli in Nova Prospekt.",
-        "title_ru": "Спасение"
+        "title_ru": "Спасение",
+        "dynamic_ru": "Несчастному угрожает Угрожающий, пока не вмешивается Избавитель.",
+        "roles_ru": [
+          "Несчастный",
+          "Угрожающий",
+          "Избавитель"
+        ],
+        "game_example_ru": "Вортигонты спасают Гордона от G-Man; спасение Илая в Нова Проспект."
       },
       {
         "num": 3,
@@ -494,7 +629,13 @@
           "Criminal"
         ],
         "game_example": "Max Payne hunting Horne; Doom Slayer vs Hell.",
-        "title_ru": "Месть за преступление"
+        "title_ru": "Месть за преступление",
+        "dynamic_ru": "Мститель охотится на Преступника за безнаказанное злодеяние.",
+        "roles_ru": [
+          "Мститель",
+          "Преступник"
+        ],
+        "game_example_ru": "Макс Пэйн охотится на Хорн; Палач Рока против Ада."
       },
       {
         "num": 4,
@@ -506,7 +647,14 @@
           "Memory of Victim"
         ],
         "game_example": "Legacy of Kain / God of War family blood feuds.",
-        "title_ru": "Месть родных родным"
+        "title_ru": "Месть родных родным",
+        "dynamic_ru": "Сталкиваются виновный родственник, мстящий родственник и память о жертве.",
+        "roles_ru": [
+          "Мстящий родственник",
+          "Виновный родственник",
+          "Память о жертве"
+        ],
+        "game_example_ru": "Кровная месть в Legacy of Kain / God of War."
       },
       {
         "num": 5,
@@ -517,7 +665,13 @@
           "Fugitive"
         ],
         "game_example": "Route Kanal airboat escape from Combine choppers.",
-        "title_ru": "Преследование"
+        "title_ru": "Преследование",
+        "dynamic_ru": "Беглец спасается от Кары или Преследователя на враждебной территории.",
+        "roles_ru": [
+          "Кара / Преследователь",
+          "Беглец"
+        ],
+        "game_example_ru": "Побег на катере от вертолётов Альянса в Route Kanal."
       },
       {
         "num": 6,
@@ -529,7 +683,14 @@
           "Messenger"
         ],
         "game_example": "HL2:EP1 opening in the shattered Citadel; Reach falling.",
-        "title_ru": "Катастрофа (Бедствие)"
+        "title_ru": "Катастрофа (Бедствие)",
+        "dynamic_ru": "Поверженная Сила рушится перед Победившим Врагом или Вестником.",
+        "roles_ru": [
+          "Поверженная сила",
+          "Победивший враг",
+          "Вестник"
+        ],
+        "game_example_ru": "Начало HL2:EP1 в разрушенной Цитадели; падение Рича."
       },
       {
         "num": 7,
@@ -540,7 +701,13 @@
           "Master"
         ],
         "game_example": "City 17 citizens under Overwatch; BioShock Rapture.",
-        "title_ru": "Жертва жестокости или несчастья"
+        "title_ru": "Жертва жестокости или несчастья",
+        "dynamic_ru": "Несчастный терпит тиранию жестокого Господина.",
+        "roles_ru": [
+          "Несчастный",
+          "Господин"
+        ],
+        "game_example_ru": "Жители Сити-17 под властью Надзора; Восторг в BioShock."
       },
       {
         "num": 8,
@@ -551,7 +718,13 @@
           "Conspirator"
         ],
         "game_example": "City 17 Uprising ('Anticitizen One').",
-        "title_ru": "Бунт (Восстание)"
+        "title_ru": "Бунт (Восстание)",
+        "dynamic_ru": "Заговорщик поднимает восстание против угнетателя-Тирана.",
+        "roles_ru": [
+          "Тиран",
+          "Заговорщик"
+        ],
+        "game_example_ru": "Восстание в Сити-17 («Нарушитель номер один»)."
       },
       {
         "num": 9,
@@ -563,7 +736,14 @@
           "Adversary"
         ],
         "game_example": "Heist mission (Payday, GTA V, Mass Effect 2 Suicide Mission).",
-        "title_ru": "Дерзкое предприятие"
+        "title_ru": "Дерзкое предприятие",
+        "dynamic_ru": "Смелый Вожак идёт против Противника ради захвата охраняемого Объекта.",
+        "roles_ru": [
+          "Смелый вожак",
+          "Объект",
+          "Противник"
+        ],
+        "game_example_ru": "Ограбление или штурм (Payday, GTA V, суицидальная миссия Mass Effect 2)."
       },
       {
         "num": 10,
@@ -575,7 +755,14 @@
           "Guardian"
         ],
         "game_example": "Eli Vance abducted to Nova Prospekt; Ashley abducted in RE4.",
-        "title_ru": "Похищение"
+        "title_ru": "Похищение",
+        "dynamic_ru": "Похититель вырывает Похищенного из рук Хранителя.",
+        "roles_ru": [
+          "Похититель",
+          "Похищенный",
+          "Хранитель"
+        ],
+        "game_example_ru": "Похищение Илая Вэнса в Нова Проспект; похищение Эшли в RE4."
       },
       {
         "num": 11,
@@ -587,7 +774,14 @@
           "Problem"
         ],
         "game_example": "Portal test chambers; Batman Riddler deadly rooms.",
-        "title_ru": "Загадка"
+        "title_ru": "Загадка",
+        "dynamic_ru": "Вопрошающий задаёт Искателю смертельную загадку или головоломку.",
+        "roles_ru": [
+          "Вопрошающий",
+          "Искатель",
+          "Загадка"
+        ],
+        "game_example_ru": "Испытательные камеры Portal; смертельные комнаты Загадочника в Batman."
       },
       {
         "num": 12,
@@ -599,7 +793,14 @@
           "Arbitrator"
         ],
         "game_example": "Fallout / Deus Ex speech-check negotiations.",
-        "title_ru": "Достижение (Получение)"
+        "title_ru": "Достижение (Получение)",
+        "dynamic_ru": "Проситель добивается уступки у Противника или Арбитра переговорами либо силой.",
+        "roles_ru": [
+          "Проситель",
+          "Противник",
+          "Арбитр"
+        ],
+        "game_example_ru": "Переговоры с проверкой красноречия в Fallout / Deus Ex."
       },
       {
         "num": 13,
@@ -610,7 +811,13 @@
           "Hated/Reciprocal Relative"
         ],
         "game_example": "Dante vs Vergil (Devil May Cry).",
-        "title_ru": "Вражда между близкими"
+        "title_ru": "Вражда между близкими",
+        "dynamic_ru": "Злонамеренный и ненавидящий родственники обращаются друг против друга.",
+        "roles_ru": [
+          "Злонамеренный родственник",
+          "Ненавидимый родственник"
+        ],
+        "game_example_ru": "Данте против Вергилия (Devil May Cry)."
       },
       {
         "num": 14,
@@ -622,7 +829,14 @@
           "Object"
         ],
         "game_example": "Two brothers fighting for a throne or inheritance.",
-        "title_ru": "Соперничество близких"
+        "title_ru": "Соперничество близких",
+        "dynamic_ru": "Предпочитаемый и Отвергнутый родственники борются за один Объект.",
+        "roles_ru": [
+          "Предпочитаемый родственник",
+          "Отвергнутый родственник",
+          "Объект"
+        ],
+        "game_example_ru": "Два брата, сражающиеся за трон или наследство."
       },
       {
         "num": 15,
@@ -633,7 +847,13 @@
           "Betrayed Spouse"
         ],
         "game_example": "Noir detective murder mystery cases (L.A. Noire).",
-        "title_ru": "Убийственная измена"
+        "title_ru": "Убийственная измена",
+        "dynamic_ru": "Два заговорщика плетут убийство обманутого супруга.",
+        "roles_ru": [
+          "Два любовника-заговорщика",
+          "Обманутый супруг"
+        ],
+        "game_example_ru": "Нуарные детективные расследования (L.A. Noire)."
       },
       {
         "num": 16,
@@ -644,7 +864,13 @@
           "Victim"
         ],
         "game_example": "Spec Ops: The Line white-phosphorus breakdown; Dead Space.",
-        "title_ru": "Безумие"
+        "title_ru": "Безумие",
+        "dynamic_ru": "Безумец причиняет Жертве необратимый вред.",
+        "roles_ru": [
+          "Безумец",
+          "Жертва"
+        ],
+        "game_example_ru": "Срыв с белым фосфором в Spec Ops: The Line; Dead Space."
       },
       {
         "num": 17,
@@ -655,7 +881,13 @@
           "Victim / Lost Object"
         ],
         "game_example": "Resonance Cascade in Half-Life 1.",
-        "title_ru": "Роковая неосторожность"
+        "title_ru": "Роковая неосторожность",
+        "dynamic_ru": "Любопытство или гордыня Неосторожного героя вызывают катастрофу.",
+        "roles_ru": [
+          "Неосторожный",
+          "Жертва / утраченный объект"
+        ],
+        "game_example_ru": "Каскадный резонанс в Half-Life 1."
       },
       {
         "num": 18,
@@ -667,7 +899,14 @@
           "Revealer"
         ],
         "game_example": "Silent Hill 2 / tragedy reveals.",
-        "title_ru": "Невольное преступление любви"
+        "title_ru": "Невольное преступление любви",
+        "dynamic_ru": "Влюблённые слишком поздно узнают о скрытом табу или роковой личности.",
+        "roles_ru": [
+          "Любящий",
+          "Возлюбленный",
+          "Разоблачитель"
+        ],
+        "game_example_ru": "Трагические откровения в Silent Hill 2."
       },
       {
         "num": 19,
@@ -678,7 +917,13 @@
           "Unrecognized Victim"
         ],
         "game_example": "Masked boss duel revealing a missing sibling/mentor.",
-        "title_ru": "Неузнанное убийство родича"
+        "title_ru": "Неузнанное убийство родича",
+        "dynamic_ru": "Убийца поражает неизвестного врага, который оказывается его близким.",
+        "roles_ru": [
+          "Убийца",
+          "Неузнанная жертва"
+        ],
+        "game_example_ru": "Дуэль с боссом в маске, под которой скрывается пропавший брат или наставник."
       },
       {
         "num": 20,
@@ -690,7 +935,14 @@
           "Creditor/Person Sacrificed"
         ],
         "game_example": "Halo: Reach ('Noble Six'); Eli/Vance sacrifice.",
-        "title_ru": "Самопожертвование ради идеала"
+        "title_ru": "Самопожертвование ради идеала",
+        "dynamic_ru": "Герой отдаёт жизнь, свободу или безопасность ради высшего идеала.",
+        "roles_ru": [
+          "Герой",
+          "Идеал",
+          "Кредитор / приносимое в жертву"
+        ],
+        "game_example_ru": "Halo: Reach («Ноубл-6»); самопожертвование Илая Вэнса."
       },
       {
         "num": 21,
@@ -702,7 +954,14 @@
           "Creditor"
         ],
         "game_example": "Joel's choice / Lee Everett in The Walking Dead.",
-        "title_ru": "Самопожертвование ради близких"
+        "title_ru": "Самопожертвование ради близких",
+        "dynamic_ru": "Герой жертвует собой ради спасения любимого человека или семьи.",
+        "roles_ru": [
+          "Герой",
+          "Близкий",
+          "Кредитор"
+        ],
+        "game_example_ru": "Выбор Джоэла / Ли Эверетт в The Walking Dead."
       },
       {
         "num": 22,
@@ -714,7 +973,14 @@
           "Destroyed Person"
         ],
         "game_example": "Shadow of the Colossus — Wander unleashing Dormin.",
-        "title_ru": "Всё принесено в жертву страсти"
+        "title_ru": "Всё принесено в жертву страсти",
+        "dynamic_ru": "Любящий разрушает долг, честь и целый мир ради одной одержимости.",
+        "roles_ru": [
+          "Любящий",
+          "Объект роковой страсти",
+          "Погубленный"
+        ],
+        "game_example_ru": "Shadow of the Colossus — Вандер освобождает Дормина."
       },
       {
         "num": 23,
@@ -726,7 +992,14 @@
           "Necessity"
         ],
         "game_example": "Telltale moral dilemmas; Shadow of the Colossus.",
-        "title_ru": "Необходимость пожертвовать близкими"
+        "title_ru": "Необходимость пожертвовать близкими",
+        "dynamic_ru": "Герой вынужден пожертвовать дорогим человеком из-за трагического долга.",
+        "roles_ru": [
+          "Герой",
+          "Любимая жертва",
+          "Необходимость"
+        ],
+        "game_example_ru": "Моральные дилеммы игр Telltale; Shadow of the Colossus."
       },
       {
         "num": 24,
@@ -738,7 +1011,14 @@
           "Object"
         ],
         "game_example": "David vs Goliath boss progressions; Sekiro vs Genichiro.",
-        "title_ru": "Соперничество сильного и слабого"
+        "title_ru": "Соперничество сильного и слабого",
+        "dynamic_ru": "Слабый аутсайдер бросает вызов Превосходящему сопернику ради Объекта.",
+        "roles_ru": [
+          "Превосходящий соперник",
+          "Слабый соперник",
+          "Объект"
+        ],
+        "game_example_ru": "Прогрессия боссов «Давид против Голиафа»; Секиро против Гэнитиро."
       },
       {
         "num": 25,
@@ -749,7 +1029,13 @@
           "Two Adulterers"
         ],
         "game_example": "Intrigue/blackmail subquests in Witcher 3 / RPGs.",
-        "title_ru": "Адюльтер (Измена)"
+        "title_ru": "Адюльтер (Измена)",
+        "dynamic_ru": "Обманутый супруг раскрывает измену двоих других.",
+        "roles_ru": [
+          "Обманутый супруг",
+          "Два изменника"
+        ],
+        "game_example_ru": "Побочные квесты с интригами и шантажом в «Ведьмаке 3» и RPG."
       },
       {
         "num": 26,
@@ -760,7 +1046,13 @@
           "Beloved"
         ],
         "game_example": "Forbidden faction romance questlines.",
-        "title_ru": "Преступления любви"
+        "title_ru": "Преступления любви",
+        "dynamic_ru": "Запретная страсть бросает вызов общественному или космическому закону.",
+        "roles_ru": [
+          "Любящий",
+          "Возлюбленный"
+        ],
+        "game_example_ru": "Романтические линии между враждующими фракциями."
       },
       {
         "num": 27,
@@ -771,7 +1063,13 @@
           "Guilty One"
         ],
         "game_example": "BioShock ('Would you kindly'); Mossman's double-cross.",
-        "title_ru": "Открытие бесчестья любимого"
+        "title_ru": "Открытие бесчестья любимого",
+        "dynamic_ru": "Открыватель узнаёт, что доверенный союзник совершил ужасное преступление.",
+        "roles_ru": [
+          "Открыватель",
+          "Виновный"
+        ],
+        "game_example_ru": "BioShock («Будь любезен»); двойная игра Моссман."
       },
       {
         "num": 28,
@@ -783,7 +1081,14 @@
           "Obstacle"
         ],
         "game_example": "Escorting a separated ally across enemy lines.",
-        "title_ru": "Препятствия любви"
+        "title_ru": "Препятствия любви",
+        "dynamic_ru": "Двоих влюблённых разделяют враждующие фракции или непреодолимые преграды.",
+        "roles_ru": [
+          "Любящий",
+          "Возлюбленный",
+          "Препятствие"
+        ],
+        "game_example_ru": "Сопровождение разлучённого союзника через линию фронта."
       },
       {
         "num": 29,
@@ -795,7 +1100,14 @@
           "Hater"
         ],
         "game_example": "Alliance with a former Combine/alien foe.",
-        "title_ru": "Любовь к врагу"
+        "title_ru": "Любовь к врагу",
+        "dynamic_ru": "Любящий влюбляется во Врага, на которого охотится его собственный клан.",
+        "roles_ru": [
+          "Любящий",
+          "Возлюбленный враг",
+          "Ненавистник"
+        ],
+        "game_example_ru": "Союз с бывшим противником из Альянса или чужой расы."
       },
       {
         "num": 30,
@@ -807,7 +1119,14 @@
           "Adversary"
         ],
         "game_example": "Dr. Breen trading Earth's freedom for Administrator status.",
-        "title_ru": "Амбиция (Честолюбие)"
+        "title_ru": "Амбиция (Честолюбие)",
+        "dynamic_ru": "Честолюбивый интриган уничтожает Противника ради захвата власти.",
+        "roles_ru": [
+          "Честолюбец",
+          "Желаемое",
+          "Противник"
+        ],
+        "game_example_ru": "Доктор Брин обменивает свободу Земли на пост Администратора."
       },
       {
         "num": 31,
@@ -818,7 +1137,13 @@
           "Immortal"
         ],
         "game_example": "God of War; Kratos vs Olympus; fighting G-Man's plan.",
-        "title_ru": "Борьба с богом"
+        "title_ru": "Борьба с богом",
+        "dynamic_ru": "Смертный бросает вызов божеству, космической силе или самой судьбе.",
+        "roles_ru": [
+          "Смертный",
+          "Бессмертный"
+        ],
+        "game_example_ru": "God of War (Кратос против Олимпа); борьба с планом G-Man."
       },
       {
         "num": 32,
@@ -831,7 +1156,15 @@
           "Author"
         ],
         "game_example": "Faction infighting triggered by forged intel.",
-        "title_ru": "Ошибочная ревность"
+        "title_ru": "Ошибочная ревность",
+        "dynamic_ru": "Ревнивец, введённый в заблуждение Зачинщиком, причиняет зло невинному.",
+        "roles_ru": [
+          "Ревнивец",
+          "Объект",
+          "Мнимый сообщник",
+          "Зачинщик"
+        ],
+        "game_example_ru": "Междоусобица фракций из-за поддельных разведданных."
       },
       {
         "num": 33,
@@ -844,7 +1177,15 @@
           "True Guilty"
         ],
         "game_example": "False-flag framing mission in Dishonored.",
-        "title_ru": "Ошибочный приговор"
+        "title_ru": "Ошибочный приговор",
+        "dynamic_ru": "Ошибающийся судья осуждает Невиновного из-за Обманщика.",
+        "roles_ru": [
+          "Ошибающийся",
+          "Жертва",
+          "Причина / автор",
+          "Истинный виновник"
+        ],
+        "game_example_ru": "Миссия с подставой под чужим флагом в Dishonored."
       },
       {
         "num": 34,
@@ -856,7 +1197,14 @@
           "Interrogator"
         ],
         "game_example": "Silent Hill 2 James Sunderland; Arthur Morgan redemption.",
-        "title_ru": "Угрызения совести"
+        "title_ru": "Угрызения совести",
+        "dynamic_ru": "Виновник, терзаемый угрызениями совести, сталкивается со Следователем или Жертвой.",
+        "roles_ru": [
+          "Виновник",
+          "Жертва / грех",
+          "Следователь"
+        ],
+        "game_example_ru": "Джеймс Сандерленд в Silent Hill 2; искупление Артура Моргана."
       },
       {
         "num": 35,
@@ -867,7 +1215,13 @@
           "One Found"
         ],
         "game_example": "Reuniting with Alyx, Barney, or Eli.",
-        "title_ru": "Обретение потерянного близкого"
+        "title_ru": "Обретение потерянного близкого",
+        "dynamic_ru": "Искатель находит давно потерянного союзника или члена семьи.",
+        "roles_ru": [
+          "Искатель",
+          "Найденный"
+        ],
+        "game_example_ru": "Воссоединение с Аликс, Барни или Илаем."
       },
       {
         "num": 36,
@@ -879,7 +1233,14 @@
           "Executioner"
         ],
         "game_example": "HL2:EP2 climax in White Forest; Modern Warfare 2 betrayal.",
-        "title_ru": "Потеря любимых"
+        "title_ru": "Потеря любимых",
+        "dynamic_ru": "Свидетель видит гибель близкого от руки Палача.",
+        "roles_ru": [
+          "Убитый близкий",
+          "Свидетель",
+          "Палач"
+        ],
+        "game_example_ru": "Финал HL2:EP2 в Белой Роще; предательство в Modern Warfare 2."
       }
     ],
     "name_ru": "36 драматических ситуаций Польти"
@@ -894,7 +1255,9 @@
         "rank": 1,
         "summary": "The arrangement of incidents with causal necessity (IF -> BUT -> THEREFORE), reversal (peripeteia), and recognition (anagnorisis).",
         "game_application": "Causal mission & beat chain where every setback forces the next gameplay choice.",
-        "title_ru": "Фабула / Сюжет (Миф)"
+        "title_ru": "Фабула / Сюжет (Миф)",
+        "summary_ru": "Выстраивание событий с причинной необходимостью (ЕСЛИ -> НО -> ПОЭТОМУ), переворотом (перипетией) и узнаванием (анагноризисом).",
+        "game_application_ru": "Причинная цепочка миссий и битов, где каждая неудача диктует следующий игровой выбор."
       },
       {
         "id": "character",
@@ -902,7 +1265,9 @@
         "rank": 2,
         "summary": "Moral purpose revealed through choices under pressure — what the protagonist chooses to pursue or avoid.",
         "game_application": "Player verbs, companion reactions (Alyx), and meaningful fork decisions.",
-        "title_ru": "Характер (Этос)"
+        "title_ru": "Характер (Этос)",
+        "summary_ru": "Нравственная цель, раскрывающаяся в выборах под давлением — к чему стремится и чего избегает герой.",
+        "game_application_ru": "Глаголы игрока, реакции спутников (Аликс) и значимые развилки решений."
       },
       {
         "id": "thought",
@@ -910,7 +1275,9 @@
         "rank": 3,
         "summary": "The themes, arguments, and worldview expressed by characters and factions.",
         "game_application": "Breen's transhumanist broadcasts vs Resistance defiance.",
-        "title_ru": "Мысль / Тема (Дианойя)"
+        "title_ru": "Мысль / Тема (Дианойя)",
+        "summary_ru": "Темы, аргументы и мировоззрение, выражаемые персонажами и фракциями.",
+        "game_application_ru": "Трансгуманистические трансляции Брина против неповиновения Сопротивления."
       },
       {
         "id": "diction",
@@ -918,7 +1285,9 @@
         "rank": 4,
         "summary": "Expression of meaning in crisp, distinct, active speech.",
         "game_application": "Sharp radio banter and combat callouts without expository bloat.",
-        "title_ru": "Речь / Диалоги (Лексис)"
+        "title_ru": "Речь / Диалоги (Лексис)",
+        "summary_ru": "Выражение смысла в точной, выразительной и действенной речи.",
+        "game_application_ru": "Острые радиопереговоры и боевые реплики без затянутой экспозиции."
       },
       {
         "id": "music",
@@ -926,7 +1295,9 @@
         "rank": 5,
         "summary": "Rhythm, score, and soundscapes amplifying emotional cadence.",
         "game_application": "Dynamic combat tracks in Big Battles (#20) and eerie ambient cues (#24/#35).",
-        "title_ru": "Музыка / Ритм (Мелос)"
+        "title_ru": "Музыка / Ритм (Мелос)",
+        "summary_ru": "Ритм, музыка и звуковой ландшафт, усиливающие эмоциональную каденцию.",
+        "game_application_ru": "Динамичные боевые темы в Больших битвах (#20) и тревожный эмбиент (#24/#35)."
       },
       {
         "id": "spectacle",
@@ -934,7 +1305,9 @@
         "rank": 6,
         "summary": "Visual staging and theatrical awe — impactful yet subordinate to Plot.",
         "game_application": "Guitar Solo vistas (#12) and Background Chaos (#49) serving the gameplay beat.",
-        "title_ru": "Зрелищность / Постановка (Опсис)"
+        "title_ru": "Зрелищность / Постановка (Опсис)",
+        "summary_ru": "Визуальная постановка и театральное величие — впечатляющее, но подчинённое Сюжету.",
+        "game_application_ru": "Панорамы «Гитарного соло» (#12) и Фоновый хаос (#49), работающие на игровой бит."
       }
     ],
     "name_ru": "6 элементов трагедии Аристотеля"
@@ -953,7 +1326,8 @@
         "title_ru": "Открывающий образ",
         "summary": "A visual snapshot of the protagonist's flawed 'before' world and tone.",
         "summary_ru": "Визуальный снимок исходного мира героя, тона и главной проблемы «до».",
-        "game_example": "HL2: G-Man's train arrival into oppressive City 17 (KGB #24, #4)."
+        "game_example": "HL2: G-Man's train arrival into oppressive City 17 (KGB #24, #4).",
+        "game_example_ru": "HL2: прибытие Гордона на поезде G-Man в угнетённый Сити-17 (КГБ #24, #4)."
       },
       {
         "step": 2,
@@ -962,7 +1336,8 @@
         "title_ru": "Заявление темы",
         "summary": "Someone states the story's moral question or lesson—before the hero grasps it.",
         "summary_ru": "Персонаж озвучивает ключевой моральный вопрос, который герой ещё не понимает.",
-        "game_example": "NPC banter or Breen's broadcast posing the game's core dilemma (KGB #2, #32)."
+        "game_example": "NPC banter or Breen's broadcast posing the game's core dilemma (KGB #2, #32).",
+        "game_example_ru": "Реплики NPC или трансляция Брина, формулирующие главную дилемму игры (КГБ #2, #32)."
       },
       {
         "step": 3,
@@ -971,7 +1346,8 @@
         "title_ru": "Завязка (Установка мира)",
         "summary": "Show the ordinary routine, flaws, allies, and plant early SEEDs ('things that need fixing').",
         "summary_ru": "Быт героя, изъяны, союзники и закладка ранних SEED (что предстоит исправить).",
-        "game_example": "First 10-20 minutes: Kleiner's Lab / free roam + tutorial mechanics (KGB #30, #1)."
+        "game_example": "First 10-20 minutes: Kleiner's Lab / free roam + tutorial mechanics (KGB #30, #1).",
+        "game_example_ru": "Первые 10–20 минут: лаборатория Кляйнера / свободная прогулка + обучение механикам (КГБ #30, #1)."
       },
       {
         "step": 4,
@@ -980,7 +1356,8 @@
         "title_ru": "Катализатор",
         "summary": "Inciting disruption that shatters the status quo (teleporter misfire, ambush, distress call).",
         "summary_ru": "Событие-толчок, разрушающее статус-кво (сбой телепорта, засада, сигнал бедствия).",
-        "game_example": "Teleport fails -> Gordon stranded outside City 17 with Combine alert (KGB #25, #26)."
+        "game_example": "Teleport fails -> Gordon stranded outside City 17 with Combine alert (KGB #25, #26).",
+        "game_example_ru": "Сбой телепорта -> Гордон оказывается снаружи Сити-17 под тревогой Альянса (КГБ #25, #26)."
       },
       {
         "step": 5,
@@ -989,7 +1366,8 @@
         "title_ru": "Сомнения (Дебаты)",
         "summary": "Hero tests options, gathers gear, and asks: 'Can I survive this new quest?'",
         "summary_ru": "Герой оценивает риски, собирает снаряжение и решает, идти ли вперёд.",
-        "game_example": "Barney hands over the crowbar; first Metrocop skirmish & choices (KGB #15, #47)."
+        "game_example": "Barney hands over the crowbar; first Metrocop skirmish & choices (KGB #15, #47).",
+        "game_example_ru": "Барни передаёт монтировку; первая стычка с ГО и первые выборы (КГБ #15, #47)."
       },
       {
         "step": 6,
@@ -998,7 +1376,8 @@
         "title_ru": "Переход ко второму акту",
         "summary": "Protagonist proactively steps through the threshold into the upside-down Act II world.",
         "summary_ru": "Герой осознанно пересекает порог и входит в новый мир второго акта.",
-        "game_example": "Entering Route Kanal / leaving the safe hub behind (KGB #5, #17)."
+        "game_example": "Entering Route Kanal / leaving the safe hub behind (KGB #5, #17).",
+        "game_example_ru": "Вход в Route Kanal / прощание с безопасным хабом (КГБ #5, #17)."
       },
       {
         "step": 7,
@@ -1007,7 +1386,8 @@
         "title_ru": "Сюжетная линия B",
         "summary": "Companion bond, mentor relationship, or thematic subplot carrying the emotional core.",
         "summary_ru": "Линия напарника, наставника или темы, несущая эмоциональный стержень.",
-        "game_example": "Alyx Vance / Ellie & Joel banter developing trust across combat pauses (KGB #46, #2)."
+        "game_example": "Alyx Vance / Ellie & Joel banter developing trust across combat pauses (KGB #46, #2).",
+        "game_example_ru": "Диалоги Аликс Вэнс / Элли и Джоэла, выстраивающие доверие в паузах между боями (КГБ #46, #2)."
       },
       {
         "step": 8,
@@ -1016,7 +1396,8 @@
         "title_ru": "Развлечения и игры (Обещание жанра)",
         "summary": "Deliver the 'promise of the premise'—signature mechanics, set pieces, and level toys.",
         "summary_ru": "Реализация обещания концепта: ключевые механики, вау-сцены и эксперименты.",
-        "game_example": "Gravity Gun puzzles, airboat chase, Ravenholm traps (KGB #8, #9, #12, #39)."
+        "game_example": "Gravity Gun puzzles, airboat chase, Ravenholm traps (KGB #8, #9, #12, #39).",
+        "game_example_ru": "Головоломки с гравипушкой, погоня на катере, ловушки Рейвенхолма (КГБ #8, #9, #12, #39)."
       },
       {
         "step": 9,
@@ -1025,7 +1406,8 @@
         "title_ru": "Мидпойнт (Середина)",
         "summary": "False victory or false defeat that raises stakes, activates a ticking clock, and locks the goal.",
         "summary_ru": "Ложная победа или ложное поражение: ставки растут, включается таймер.",
-        "game_example": "Reaching Eli at Black Mesa East only for the Combine raid & abduction (KGB #26, #38)."
+        "game_example": "Reaching Eli at Black Mesa East only for the Combine raid & abduction (KGB #26, #38).",
+        "game_example_ru": "Прибытие к Илаю в Восточную Чёрную Мезу, обернувшееся рейдом Альянса и похищением (КГБ #26, #38)."
       },
       {
         "step": 10,
@@ -1034,7 +1416,8 @@
         "title_ru": "Плохие парни наступают",
         "summary": "Antagonists regroup with tougher enemy mixes while internal doubts or ally friction grow.",
         "summary_ru": "Враги сжимают кольцо новыми комбинациями; растут внутренние трения и дефицит.",
-        "game_example": "Highway 17 gunships, Nova Prospekt turret defenses, dwindling ammo (KGB #16, #28)."
+        "game_example": "Highway 17 gunships, Nova Prospekt turret defenses, dwindling ammo (KGB #16, #28).",
+        "game_example_ru": "Штурмовики на Шоссе 17, оборона с турелями в Нова Проспект, нехватка патронов (КГБ #16, #28)."
       },
       {
         "step": 11,
@@ -1043,7 +1426,8 @@
         "title_ru": "Всё потеряно",
         "summary": "Total setback, loss of gear/mentor, and 'whiff of death' mirroring the opening problem.",
         "summary_ru": "Сокрушительный провал, потеря союзника или оружия, «дыхание смерти».",
-        "game_example": "Weapon confiscation / capture in the Citadel or Eli taken away (KGB #11, #27)."
+        "game_example": "Weapon confiscation / capture in the Citadel or Eli taken away (KGB #11, #27).",
+        "game_example_ru": "Конфискация оружия / захват в Цитадели или похищение Илая (КГБ #11, #27)."
       },
       {
         "step": 12,
@@ -1052,7 +1436,8 @@
         "title_ru": "Тёмная ночь души",
         "summary": "Quiet low point where the hero confronts failure and recalls an earlier SEED/lesson.",
         "summary_ru": "Тихая точка отчаяния: герой осмысляет провал и находит забытую подсказку (SEED).",
-        "game_example": "Quiet aftermath / realization before the Super Gravity Gun reversal (KGB #33, #24)."
+        "game_example": "Quiet aftermath / realization before the Super Gravity Gun reversal (KGB #33, #24).",
+        "game_example_ru": "Тихое затишье и осознание перед переворотом с супер-гравипушкой (КГБ #33, #24)."
       },
       {
         "step": 13,
@@ -1061,7 +1446,8 @@
         "title_ru": "Переход к третьему акту",
         "summary": "A+B stories fuse: a fresh insight or reclaimed tool unlocks the final assault plan.",
         "summary_ru": "Линии A и B сходятся: новая идея или возвращённый инструмент дают план финала.",
-        "game_example": "Super Gravity Gun empowers Gordon + Resistance uprising converges (KGB #48, #33)."
+        "game_example": "Super Gravity Gun empowers Gordon + Resistance uprising converges (KGB #48, #33).",
+        "game_example_ru": "Супер-гравипушка усиливает Гордона + восстание Сопротивления сходится воедино (КГБ #48, #33)."
       },
       {
         "step": 14,
@@ -1070,7 +1456,8 @@
         "title_ru": "Финал",
         "summary": "Storm the stronghold using every learned skill, defeat lieutenants, and win the boss clash.",
         "summary_ru": "Штурм цитадели с проверкой всех навыков, прорыв и финальная битва с боссом.",
-        "game_example": "Citadel ascent, Big Battle, and Dark Fusion Reactor boss confrontation (KGB #20, #21)."
+        "game_example": "Citadel ascent, Big Battle, and Dark Fusion Reactor boss confrontation (KGB #20, #21).",
+        "game_example_ru": "Восхождение по Цитадели, Большая битва и схватка с боссом у реактора тёмной энергии (КГБ #20, #21)."
       },
       {
         "step": 15,
@@ -1079,7 +1466,8 @@
         "title_ru": "Финальный образ",
         "summary": "Mirror of the Opening Image proving how irreversibly the hero and world have changed.",
         "summary_ru": "Зеркало открывающего образа, доказывающее необратимую перемену героя и мира.",
-        "game_example": "Shattered Citadel skyline & G-Man stasis reversal (KGB #55, #4)."
+        "game_example": "Shattered Citadel skyline & G-Man stasis reversal (KGB #55, #4).",
+        "game_example_ru": "Разрушенный силуэт Цитадели и возврат стазиса G-Man (КГБ #55, #4)."
       }
     ],
     "rules": [

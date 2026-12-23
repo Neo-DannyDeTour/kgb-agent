@@ -394,8 +394,12 @@ func refresh_locale() -> void:
 		return
 	if _open_btn != null:
 		_open_btn.tooltip_text = Loc.t("ref_open_external_tip")
+	if _del_btn != null:
+		_del_btn.tooltip_text = Loc.t("delete_btn")
 	if _missing_lbl != null and _is_missing_state:
 		_missing_lbl.text = "%s\n%s" % [Loc.t("ref_missing_file"), image_path.get_file()]
+	elif _missing_lbl != null and _needs_async_load:
+		_missing_lbl.text = Loc.t("ref_loading")
 
 
 ## Builds the compact card layout once and connects internal interaction signals.
@@ -458,7 +462,7 @@ func _build_header(parent_vbox: VBoxContainer) -> void:
 	_del_btn = Button.new()
 	_del_btn.text = "✕"
 	_del_btn.custom_minimum_size = Vector2(24.0, 22.0)
-	_del_btn.tooltip_text = "Delete"
+	_del_btn.tooltip_text = Loc.t("delete_btn")
 	apply_delete_style(_del_btn)
 	_del_btn.pressed.connect(_on_delete_pressed)
 	_header_bar.add_child(_del_btn)
@@ -580,7 +584,7 @@ func _show_loading_state() -> void:
 	_texture_rect.texture = null
 	_texture_rect.visible = false
 	_missing_lbl.visible = true
-	_missing_lbl.text = "Loading..."
+	_missing_lbl.text = Loc.t("ref_loading")
 	_aspect_ratio = 1.5
 
 

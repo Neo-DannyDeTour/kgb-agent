@@ -18,7 +18,9 @@
       ],
       "label": "We start in our car",
       "notes": "The road is properly made, like a snake. We see Combine transporter and headcrab pods flying",
-      "chapter": "Village & Surface"
+      "chapter": "Village & Surface",
+      "label_ru": "Начинаем в машине",
+      "notes_ru": "Дорога сделана грамотно, змейкой. Видим пролетающий транспорт Альянса и капсулы с хэдкрабами."
     },
     {
       "id": "hl2_df_002",
@@ -30,7 +32,9 @@
       ],
       "label": "the usual road is blocked. Find an alternative path",
       "notes": "",
-      "chapter": "Village & Surface"
+      "chapter": "Village & Surface",
+      "label_ru": "обычная дорога перекрыта — ищем обходной путь",
+      "notes_ru": ""
     },
     {
       "id": "hl2_df_003",
@@ -42,7 +46,9 @@
       ],
       "label": "We see a village but the usual entrance is closed",
       "notes": "",
-      "chapter": "Village & Surface"
+      "chapter": "Village & Surface",
+      "label_ru": "видим деревню, но обычный вход закрыт",
+      "notes_ru": ""
     },
     {
       "id": "hl2_df_004",
@@ -54,7 +60,9 @@
       ],
       "label": "The vista is cool",
       "notes": "",
-      "chapter": "Village & Surface"
+      "chapter": "Village & Surface",
+      "label_ru": "классная панорама (виста)",
+      "notes_ru": ""
     },
     {
       "id": "hl2_df_005",
@@ -66,7 +74,9 @@
       ],
       "label": "we stop right at the end of the map. The exit is blocked.",
       "notes": "",
-      "chapter": "Village & Surface"
+      "chapter": "Village & Surface",
+      "label_ru": "останавливаемся в самом конце карты — выход перекрыт",
+      "notes_ru": ""
     },
     {
       "id": "hl2_df_006",
@@ -78,7 +88,9 @@
       ],
       "label": "let’s enter a house",
       "notes": "",
-      "chapter": "Village & Surface"
+      "chapter": "Village & Surface",
+      "label_ru": "заходим в дом",
+      "notes_ru": ""
     },
     {
       "id": "hl2_df_007",
@@ -91,7 +103,9 @@
       ],
       "label": "Zombies attack. We can kill them with stuff that is lying around.",
       "notes": "",
-      "chapter": "Village & Surface"
+      "chapter": "Village & Surface",
+      "label_ru": "атакуют зомби — можно убивать их подручными предметами",
+      "notes_ru": ""
     },
     {
       "id": "hl2_df_008",
@@ -104,7 +118,9 @@
       ],
       "label": "the door is blocked. We have to find a way to open it",
       "notes": "",
-      "chapter": "Village & Surface"
+      "chapter": "Village & Surface",
+      "label_ru": "дверь заблокирована — нужно найти способ её открыть",
+      "notes_ru": ""
     },
     {
       "id": "hl2_df_009",
@@ -118,7 +134,9 @@
       ],
       "label": "we can go outside. Some optional area",
       "notes": "",
-      "chapter": "Village & Surface"
+      "chapter": "Village & Surface",
+      "label_ru": "можно выйти наружу — опциональная зона",
+      "notes_ru": ""
     },
     {
       "id": "hl2_df_010",
@@ -130,7 +148,9 @@
       ],
       "label": "we go to the second floor. Find another alternative path.",
       "notes": "",
-      "chapter": "Village & Surface"
+      "chapter": "Village & Surface",
+      "label_ru": "поднимаемся на второй этаж — ищем ещё один обходной путь",
+      "notes_ru": ""
     },
     {
       "id": "hl2_df_011",
@@ -144,7 +164,9 @@
       ],
       "label": "i guess we have to go outside",
       "notes": "",
-      "chapter": "Village & Surface"
+      "chapter": "Village & Surface",
+      "label_ru": "похоже, придётся выйти наружу",
+      "notes_ru": ""
     },
     {
       "id": "hl2_df_012",
@@ -157,7 +179,9 @@
       ],
       "label": "Enter another house. Kill more zombies and headcrabs",
       "notes": "",
-      "chapter": "Village & Surface"
+      "chapter": "Village & Surface",
+      "label_ru": "заходим в другой дом — убиваем ещё зомби и хэдкрабов",
+      "notes_ru": ""
     },
     {
       "id": "hl2_df_013",
@@ -171,7 +195,9 @@
       ],
       "label": "This house doesn’t have much",
       "notes": "Just a boss fight and a revolver. So, a lot, actually",
-      "chapter": "Village & Surface"
+      "chapter": "Village & Surface",
+      "label_ru": "в этом доме почти ничего нет",
+      "notes_ru": "Всего лишь босс-файт и револьвер. То есть на самом деле немало."
     },
     {
       "id": "hl2_df_014",
@@ -185,7 +211,9 @@
       ],
       "label": "go outside again",
       "notes": "",
-      "chapter": "Village & Surface"
+      "chapter": "Village & Surface",
+      "label_ru": "снова выходим наружу",
+      "notes_ru": ""
     },
     {
       "id": "hl2_df_015",
@@ -197,7 +225,9 @@
       ],
       "label": "Different combinations of zombies",
       "notes": "",
-      "chapter": "Village & Surface"
+      "chapter": "Village & Surface",
+      "label_ru": "разные комбинации зомби",
+      "notes_ru": ""
     },
     {
       "id": "hl2_df_016",
@@ -210,7 +240,9 @@
       ],
       "label": "we enter the first building but from a different angle and finish the loop. I wonder if we could do that from the beginning?",
       "notes": "6:10 - we could definitely destroy those planks | 6:12 - and kill those zombies | 2:56 - we didn’t have to unlock the door we are going to reach at 6:46. | The whole 7 minutes could have been cut.",
-      "chapter": "Village & Surface"
+      "chapter": "Village & Surface",
+      "label_ru": "входим в первое здание с другого ракурса и замыкаем петлю. Интересно, можно ли было так сразу?",
+      "notes_ru": "6:10 — эти доски точно можно было сломать | 6:12 — и убить тех зомби | 2:56 — не нужно было отпирать дверь, до которой мы дойдём в 6:46. | Целых 7 минут можно было срезать."
     },
     {
       "id": "hl2_df_017",
@@ -222,7 +254,9 @@
       ],
       "label": "when we push the button we immediately see what this button does (open the gate)",
       "notes": "",
-      "chapter": "Village & Surface"
+      "chapter": "Village & Surface",
+      "label_ru": "нажимаем кнопку и сразу видим, что она делает (открывает ворота)",
+      "notes_ru": ""
     },
     {
       "id": "hl2_df_018",
@@ -235,7 +269,9 @@
       ],
       "label": "backtracking is fun because the zombine creates a shortcut",
       "notes": "I was about to bitch about how Gordon is going to reach his car",
-      "chapter": "Village & Surface"
+      "chapter": "Village & Surface",
+      "label_ru": "бэктрекинг весёлый, потому что зомбайн пробивает короткий путь",
+      "notes_ru": "Я уже собирался ворчать, как же Гордон доберётся обратно до машины."
     },
     {
       "id": "hl2_df_019",
@@ -248,7 +284,9 @@
       ],
       "label": "we enter the mines",
       "notes": "",
-      "chapter": "Mines & Outpost"
+      "chapter": "Mines & Outpost",
+      "label_ru": "входим в шахты",
+      "notes_ru": ""
     },
     {
       "id": "hl2_df_020",
@@ -260,7 +298,9 @@
       ],
       "label": "Pretty straightforward stuff",
       "notes": "But killing zombies and barnacles with explosives is always fun",
-      "chapter": "Mines & Outpost"
+      "chapter": "Mines & Outpost",
+      "label_ru": "довольно прямолинейный отрезок",
+      "notes_ru": "Но взрывать зомби и барнаклов всегда весело."
     },
     {
       "id": "hl2_df_021",
@@ -272,7 +312,9 @@
       ],
       "label": "a sniper is introduced",
       "notes": "",
-      "chapter": "Mines & Outpost"
+      "chapter": "Mines & Outpost",
+      "label_ru": "появляется снайпер",
+      "notes_ru": ""
     },
     {
       "id": "hl2_df_022",
@@ -285,7 +327,9 @@
       ],
       "label": "we see where we have to go immediately (Citadel)",
       "notes": "",
-      "chapter": "Mines & Outpost"
+      "chapter": "Mines & Outpost",
+      "label_ru": "сразу видим, куда нужно идти (Цитадель)",
+      "notes_ru": ""
     },
     {
       "id": "hl2_df_023",
@@ -297,7 +341,9 @@
       ],
       "label": "the whole section is really well done.",
       "notes": "Looks realistic as fuck | Has tons of goodies lying around | Introduces new enemies and situations | Is used many times in different contexts",
-      "chapter": "Mines & Outpost"
+      "chapter": "Mines & Outpost",
+      "label_ru": "вся эта секция сделана действительно здорово",
+      "notes_ru": "Выглядит чертовски реалистично | Полно припасов вокруг | Вводит новых врагов и ситуации | Используется многократно в разных контекстах"
     },
     {
       "id": "hl2_df_024",
@@ -309,7 +355,9 @@
       ],
       "label": "that box behind the turret is there for a reason",
       "notes": "Well tested map. Well done",
-      "chapter": "Mines & Outpost"
+      "chapter": "Mines & Outpost",
+      "label_ru": "тот ящик за турелью стоит там не случайно",
+      "notes_ru": "Хорошо протестированная карта. Молодцы."
     },
     {
       "id": "hl2_df_025",
@@ -323,7 +371,9 @@
       ],
       "label": "the loop has started. We have to open that gate",
       "notes": "",
-      "chapter": "Mines & Outpost"
+      "chapter": "Mines & Outpost",
+      "label_ru": "петля началась — нужно открыть те ворота",
+      "notes_ru": ""
     },
     {
       "id": "hl2_df_026",
@@ -335,7 +385,9 @@
       ],
       "label": "don’t be afraid to create several loops at once.",
       "notes": "",
-      "chapter": "Mines & Outpost"
+      "chapter": "Mines & Outpost",
+      "label_ru": "не бойтесь создавать несколько петель одновременно",
+      "notes_ru": ""
     },
     {
       "id": "hl2_df_027",
@@ -347,7 +399,9 @@
       ],
       "label": "unexpected route",
       "notes": "",
-      "chapter": "Mines & Outpost"
+      "chapter": "Mines & Outpost",
+      "label_ru": "неожиданный маршрут",
+      "notes_ru": ""
     },
     {
       "id": "hl2_df_028",
@@ -359,7 +413,9 @@
       ],
       "label": "another unexpected route",
       "notes": "",
-      "chapter": "Mines & Outpost"
+      "chapter": "Mines & Outpost",
+      "label_ru": "ещё один неожиданный маршрут",
+      "notes_ru": ""
     },
     {
       "id": "hl2_df_029",
@@ -371,7 +427,9 @@
       ],
       "label": "a literal hole in the ceiling",
       "notes": "",
-      "chapter": "Mines & Outpost"
+      "chapter": "Mines & Outpost",
+      "label_ru": "буквально дыра в потолке",
+      "notes_ru": ""
     },
     {
       "id": "hl2_df_030",
@@ -383,7 +441,9 @@
       ],
       "label": "One loop is now complete",
       "notes": "",
-      "chapter": "Mines & Outpost"
+      "chapter": "Mines & Outpost",
+      "label_ru": "одна петля теперь замкнута",
+      "notes_ru": ""
     },
     {
       "id": "hl2_df_031",
@@ -395,7 +455,9 @@
       ],
       "label": "we can see that the gate is also open",
       "notes": "",
-      "chapter": "Mines & Outpost"
+      "chapter": "Mines & Outpost",
+      "label_ru": "видим, что ворота тоже открыты",
+      "notes_ru": ""
     },
     {
       "id": "hl2_df_032",
@@ -408,7 +470,9 @@
       ],
       "label": "The antlions open another door so backtracking is cool once again.",
       "notes": "",
-      "chapter": "Mines & Outpost"
+      "chapter": "Mines & Outpost",
+      "label_ru": "муравьиные львы открывают другую дверь, так что бэктрекинг снова классный",
+      "notes_ru": ""
     },
     {
       "id": "hl2_df_033",
@@ -420,7 +484,9 @@
       ],
       "label": "The same map is used in two different fights but because the enemies are different - feels like new",
       "notes": "",
-      "chapter": "Mines & Outpost"
+      "chapter": "Mines & Outpost",
+      "label_ru": "одна и та же карта используется в двух разных боях, но за счёт других врагов ощущается по-новому",
+      "notes_ru": ""
     },
     {
       "id": "hl2_df_034",
@@ -432,7 +498,9 @@
       ],
       "label": "some optional rooms feel like they are going to lead to another part of the map, frankly. Superb job",
       "notes": "",
-      "chapter": "Mines & Outpost"
+      "chapter": "Mines & Outpost",
+      "label_ru": "некоторые опциональные комнаты честно ощущаются как проход в другую часть карты — отличная работа",
+      "notes_ru": ""
     },
     {
       "id": "hl2_df_035",
@@ -444,7 +512,10 @@
       ],
       "label": "the map is now complete.",
       "notes": "I just rewatched the video again and actually no! You can’t access the button without going through the whole map first. Your car can’t get through the gates. Still, there is no reason to open that door at 2:30. We can immediately go outside, never enter the optional house, which is completely useless anyway, unless you are looking for that sweet revolver early on.",
-      "chapter": "Mines & Outpost"
+      "chapter": "Mines & Outpost",
+      "label_ru": "карта пройдена",
+      "notes_ru": "Пересмотрел видео и — нет! К кнопке нельзя добраться, не пройдя всю карту. Машина не проедет через ворота. И всё же нет смысла открывать дверь на 2:30: можно сразу выйти наружу и не заходить в опциональный дом, который всё равно бесполезен, если только не охотиться за револьвером пораньше."
     }
-  ]
+  ],
+  "title_ru": "Half-Life 2: DOWNFALL — Полное прохождение (без комментариев)"
 }

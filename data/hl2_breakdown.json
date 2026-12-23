@@ -16,7 +16,9 @@
       ],
       "label": "HL2 logo",
       "notes": "",
-      "chapter": "Chapter 1: Point Insertion"
+      "chapter": "Chapter 1: Point Insertion",
+      "label_ru": "логотип HL2",
+      "notes_ru": ""
     },
     {
       "id": "hl2_002",
@@ -30,7 +32,9 @@
       ],
       "label": "Gman’s speech",
       "notes": "He shows us the past (Test Chamber) and the future (The Citadel)",
-      "chapter": "Chapter 1: Point Insertion"
+      "chapter": "Chapter 1: Point Insertion",
+      "label_ru": "речь G-Man",
+      "notes_ru": "Он показывает нам прошлое (Испытательную камеру) и будущее (Цитадель)."
     },
     {
       "id": "hl2_003",
@@ -42,7 +46,9 @@
       ],
       "label": "Let’s Game!",
       "notes": "",
-      "chapter": "Chapter 1: Point Insertion"
+      "chapter": "Chapter 1: Point Insertion",
+      "label_ru": "Поехали играть!",
+      "notes_ru": ""
     },
     {
       "id": "hl2_004",
@@ -54,7 +60,9 @@
       ],
       "label": "“Didn’t see you” guy",
       "notes": "",
-      "chapter": "Chapter 1: Point Insertion"
+      "chapter": "Chapter 1: Point Insertion",
+      "label_ru": "парень «не видел, как вы сели»",
+      "notes_ru": ""
     },
     {
       "id": "hl2_005",
@@ -66,7 +74,9 @@
       ],
       "label": "another guy",
       "notes": "",
-      "chapter": "Chapter 1: Point Insertion"
+      "chapter": "Chapter 1: Point Insertion",
+      "label_ru": "ещё один пассажир",
+      "notes_ru": ""
     },
     {
       "id": "hl2_006",
@@ -78,7 +88,9 @@
       ],
       "label": "Breencast",
       "notes": "",
-      "chapter": "Chapter 1: Point Insertion"
+      "chapter": "Chapter 1: Point Insertion",
+      "label_ru": "трансляция Брина (Breencast)",
+      "notes_ru": ""
     },
     {
       "id": "hl2_007",
@@ -91,7 +103,9 @@
       ],
       "label": "metrocop pushes a guy. METROCOP INTRO",
       "notes": "",
-      "chapter": "Chapter 1: Point Insertion"
+      "chapter": "Chapter 1: Point Insertion",
+      "label_ru": "метрокоп толкает горожанина — введение метрокопов",
+      "notes_ru": ""
     },
     {
       "id": "hl2_008",
@@ -103,7 +117,9 @@
       ],
       "label": "lady is waiting for her husband",
       "notes": "",
-      "chapter": "Chapter 1: Point Insertion"
+      "chapter": "Chapter 1: Point Insertion",
+      "label_ru": "женщина ждёт мужа",
+      "notes_ru": ""
     },
     {
       "id": "hl2_009",
@@ -115,7 +131,9 @@
       ],
       "label": "“don’t drink the water” guy",
       "notes": "",
-      "chapter": "Chapter 1: Point Insertion"
+      "chapter": "Chapter 1: Point Insertion",
+      "label_ru": "парень «не пейте воду»",
+      "notes_ru": ""
     },
     {
       "id": "hl2_010",
@@ -127,7 +145,9 @@
       ],
       "label": "guys discussing Breen",
       "notes": "",
-      "chapter": "Chapter 1: Point Insertion"
+      "chapter": "Chapter 1: Point Insertion",
+      "label_ru": "горожане обсуждают Брина",
+      "notes_ru": ""
     },
     {
       "id": "hl2_011",
@@ -139,7 +159,9 @@
       ],
       "label": "Nova Prospekt foreshadowing",
       "notes": "",
-      "chapter": "Chapter 1: Point Insertion"
+      "chapter": "Chapter 1: Point Insertion",
+      "label_ru": "предзнаменование Нова Проспект",
+      "notes_ru": ""
     },
     {
       "id": "hl2_012",
@@ -151,7 +173,9 @@
       ],
       "label": "“I have a standard relocation” guy",
       "notes": "",
-      "chapter": "Chapter 1: Point Insertion"
+      "chapter": "Chapter 1: Point Insertion",
+      "label_ru": "парень со «стандартным купоном на переселение»",
+      "notes_ru": ""
     },
     {
       "id": "hl2_013",
@@ -163,7 +187,9 @@
       ],
       "label": "the bloody chair",
       "notes": "",
-      "chapter": "Chapter 1: Point Insertion"
+      "chapter": "Chapter 1: Point Insertion",
+      "label_ru": "окровавленный стул",
+      "notes_ru": ""
     },
     {
       "id": "hl2_014",
@@ -175,7 +201,9 @@
       ],
       "label": "Barney!",
       "notes": "",
-      "chapter": "Chapter 1: Point Insertion"
+      "chapter": "Chapter 1: Point Insertion",
+      "label_ru": "Барни!",
+      "notes_ru": ""
     },
     {
       "id": "hl2_015",
@@ -187,7 +215,9 @@
       ],
       "label": "Kleiner",
       "notes": "",
-      "chapter": "Chapter 1: Point Insertion"
+      "chapter": "Chapter 1: Point Insertion",
+      "label_ru": "Кляйнер",
+      "notes_ru": ""
     },
     {
       "id": "hl2_016",
@@ -199,7 +229,9 @@
       ],
       "label": "move the boxes",
       "notes": "",
-      "chapter": "Chapter 1: Point Insertion"
+      "chapter": "Chapter 1: Point Insertion",
+      "label_ru": "подвинь ящики",
+      "notes_ru": ""
     },
     {
       "id": "hl2_017",
@@ -211,7 +243,9 @@
       ],
       "label": "“pick up that can”",
       "notes": "",
-      "chapter": "Chapter 1: Point Insertion"
+      "chapter": "Chapter 1: Point Insertion",
+      "label_ru": "«подними эту банку»",
+      "notes_ru": ""
     },
     {
       "id": "hl2_018",
@@ -224,7 +258,9 @@
       ],
       "label": "people waiting for food and the second Breen Speech",
       "notes": "",
-      "chapter": "Chapter 1: Point Insertion"
+      "chapter": "Chapter 1: Point Insertion",
+      "label_ru": "очередь за пайком и вторая речь Брина",
+      "notes_ru": ""
     },
     {
       "id": "hl2_019",
@@ -237,7 +273,9 @@
       ],
       "label": "outside. THE CITADEL",
       "notes": "",
-      "chapter": "Chapter 1: Point Insertion"
+      "chapter": "Chapter 1: Point Insertion",
+      "label_ru": "снаружи — ЦИТАДЕЛЬ",
+      "notes_ru": ""
     },
     {
       "id": "hl2_020",
@@ -249,7 +287,9 @@
       ],
       "label": "oppression",
       "notes": "",
-      "chapter": "Chapter 1: Point Insertion"
+      "chapter": "Chapter 1: Point Insertion",
+      "label_ru": "гнёт и угнетение",
+      "notes_ru": ""
     },
     {
       "id": "hl2_021",
@@ -261,7 +301,9 @@
       ],
       "label": "Strider",
       "notes": "",
-      "chapter": "Chapter 1: Point Insertion"
+      "chapter": "Chapter 1: Point Insertion",
+      "label_ru": "Страйдер",
+      "notes_ru": ""
     },
     {
       "id": "hl2_022",
@@ -274,7 +316,9 @@
       ],
       "label": "guys discussing the metrocop raid",
       "notes": "",
-      "chapter": "Chapter 1: Point Insertion"
+      "chapter": "Chapter 1: Point Insertion",
+      "label_ru": "жители обсуждают рейд метрокопов",
+      "notes_ru": ""
     },
     {
       "id": "hl2_023",
@@ -286,7 +330,9 @@
       ],
       "label": "inside the house",
       "notes": "",
-      "chapter": "Chapter 1: Point Insertion"
+      "chapter": "Chapter 1: Point Insertion",
+      "label_ru": "внутри дома",
+      "notes_ru": ""
     },
     {
       "id": "hl2_024",
@@ -298,7 +344,9 @@
       ],
       "label": "the raid in action",
       "notes": "",
-      "chapter": "Chapter 1: Point Insertion"
+      "chapter": "Chapter 1: Point Insertion",
+      "label_ru": "рейд в разгаре",
+      "notes_ru": ""
     },
     {
       "id": "hl2_025",
@@ -310,7 +358,9 @@
       ],
       "label": "“didn’t know we still had a door” guy",
       "notes": "",
-      "chapter": "Chapter 1: Point Insertion"
+      "chapter": "Chapter 1: Point Insertion",
+      "label_ru": "парень «и не знал, что у нас ещё есть дверь»",
+      "notes_ru": ""
     },
     {
       "id": "hl2_026",
@@ -322,7 +372,9 @@
       ],
       "label": "the raid in action 2",
       "notes": "",
-      "chapter": "Chapter 1: Point Insertion"
+      "chapter": "Chapter 1: Point Insertion",
+      "label_ru": "рейд в разгаре 2",
+      "notes_ru": ""
     },
     {
       "id": "hl2_027",
@@ -334,7 +386,9 @@
       ],
       "label": "depressed people",
       "notes": "",
-      "chapter": "Chapter 1: Point Insertion"
+      "chapter": "Chapter 1: Point Insertion",
+      "label_ru": "подавленные жители",
+      "notes_ru": ""
     },
     {
       "id": "hl2_028",
@@ -346,7 +400,9 @@
       ],
       "label": "combine start beating people",
       "notes": "",
-      "chapter": "Chapter 1: Point Insertion"
+      "chapter": "Chapter 1: Point Insertion",
+      "label_ru": "Альянс начинает избивать людей",
+      "notes_ru": ""
     },
     {
       "id": "hl2_029",
@@ -358,7 +414,9 @@
       ],
       "label": "to the roof",
       "notes": "",
-      "chapter": "Chapter 1: Point Insertion"
+      "chapter": "Chapter 1: Point Insertion",
+      "label_ru": "на крышу",
+      "notes_ru": ""
     },
     {
       "id": "hl2_030",
@@ -371,7 +429,9 @@
       ],
       "label": "outside again",
       "notes": "",
-      "chapter": "Chapter 1: Point Insertion"
+      "chapter": "Chapter 1: Point Insertion",
+      "label_ru": "снова снаружи",
+      "notes_ru": ""
     },
     {
       "id": "hl2_031",
@@ -383,7 +443,9 @@
       ],
       "label": "gunship",
       "notes": "",
-      "chapter": "Chapter 1: Point Insertion"
+      "chapter": "Chapter 1: Point Insertion",
+      "label_ru": "ганшип (штурмовик Альянса)",
+      "notes_ru": ""
     },
     {
       "id": "hl2_032",
@@ -395,7 +457,9 @@
       ],
       "label": "ambush",
       "notes": "",
-      "chapter": "Chapter 1: Point Insertion"
+      "chapter": "Chapter 1: Point Insertion",
+      "label_ru": "засада",
+      "notes_ru": ""
     },
     {
       "id": "hl2_033",
@@ -407,7 +471,9 @@
       ],
       "label": "our goddess has arrived",
       "notes": "",
-      "chapter": "Chapter 1: Point Insertion"
+      "chapter": "Chapter 1: Point Insertion",
+      "label_ru": "является наша спасительница (Аликс)",
+      "notes_ru": ""
     },
     {
       "id": "hl2_034",
@@ -419,7 +485,9 @@
       ],
       "label": "elevator ride",
       "notes": "",
-      "chapter": "Chapter 1: Point Insertion"
+      "chapter": "Chapter 1: Point Insertion",
+      "label_ru": "поездка на лифте",
+      "notes_ru": ""
     },
     {
       "id": "hl2_035",
@@ -432,7 +500,9 @@
       ],
       "label": "Alyx explains the situation",
       "notes": "",
-      "chapter": "Chapter 2: A Red Letter Day"
+      "chapter": "Chapter 2: A Red Letter Day",
+      "label_ru": "Аликс объясняет обстановку",
+      "notes_ru": ""
     },
     {
       "id": "hl2_036",
@@ -445,7 +515,9 @@
       ],
       "label": "the secret entrance",
       "notes": "",
-      "chapter": "Chapter 2: A Red Letter Day"
+      "chapter": "Chapter 2: A Red Letter Day",
+      "label_ru": "тайный вход",
+      "notes_ru": ""
     },
     {
       "id": "hl2_037",
@@ -457,7 +529,9 @@
       ],
       "label": "Kleiner is talking about Lamarr",
       "notes": "",
-      "chapter": "Chapter 2: A Red Letter Day"
+      "chapter": "Chapter 2: A Red Letter Day",
+      "label_ru": "Кляйнер рассказывает о Ламарр",
+      "notes_ru": ""
     },
     {
       "id": "hl2_038",
@@ -469,7 +543,9 @@
       ],
       "label": "Barney shows up",
       "notes": "",
-      "chapter": "Chapter 2: A Red Letter Day"
+      "chapter": "Chapter 2: A Red Letter Day",
+      "label_ru": "появляется Барни",
+      "notes_ru": ""
     },
     {
       "id": "hl2_039",
@@ -481,7 +557,9 @@
       ],
       "label": "the cat",
       "notes": "",
-      "chapter": "Chapter 2: A Red Letter Day"
+      "chapter": "Chapter 2: A Red Letter Day",
+      "label_ru": "кошка",
+      "notes_ru": ""
     },
     {
       "id": "hl2_040",
@@ -494,7 +572,9 @@
       ],
       "label": "Lamarr Intro",
       "notes": "",
-      "chapter": "Chapter 2: A Red Letter Day"
+      "chapter": "Chapter 2: A Red Letter Day",
+      "label_ru": "введение Ламарр",
+      "notes_ru": ""
     },
     {
       "id": "hl2_041",
@@ -506,7 +586,9 @@
       ],
       "label": "Lamarr escapes",
       "notes": "",
-      "chapter": "Chapter 2: A Red Letter Day"
+      "chapter": "Chapter 2: A Red Letter Day",
+      "label_ru": "Ламарр сбегает",
+      "notes_ru": ""
     },
     {
       "id": "hl2_042",
@@ -518,7 +600,9 @@
       ],
       "label": "HEV SUIT",
       "notes": "",
-      "chapter": "Chapter 2: A Red Letter Day"
+      "chapter": "Chapter 2: A Red Letter Day",
+      "label_ru": "костюм HEV",
+      "notes_ru": ""
     },
     {
       "id": "hl2_043",
@@ -530,7 +614,9 @@
       ],
       "label": "the sirens",
       "notes": "",
-      "chapter": "Chapter 2: A Red Letter Day"
+      "chapter": "Chapter 2: A Red Letter Day",
+      "label_ru": "сирены",
+      "notes_ru": ""
     },
     {
       "id": "hl2_044",
@@ -542,7 +628,9 @@
       ],
       "label": "the teleporter",
       "notes": "",
-      "chapter": "Chapter 2: A Red Letter Day"
+      "chapter": "Chapter 2: A Red Letter Day",
+      "label_ru": "телепорт",
+      "notes_ru": ""
     },
     {
       "id": "hl2_045",
@@ -554,7 +642,9 @@
       ],
       "label": "our MIT education to the rescue",
       "notes": "",
-      "chapter": "Chapter 2: A Red Letter Day"
+      "chapter": "Chapter 2: A Red Letter Day",
+      "label_ru": "диплом MIT спешит на помощь",
+      "notes_ru": ""
     },
     {
       "id": "hl2_046",
@@ -566,7 +656,9 @@
       ],
       "label": "successful teleportation",
       "notes": "",
-      "chapter": "Chapter 2: A Red Letter Day"
+      "chapter": "Chapter 2: A Red Letter Day",
+      "label_ru": "удачная телепортация",
+      "notes_ru": ""
     },
     {
       "id": "hl2_047",
@@ -578,7 +670,9 @@
       ],
       "label": "unsuccessful teleportation",
       "notes": "",
-      "chapter": "Chapter 2: A Red Letter Day"
+      "chapter": "Chapter 2: A Red Letter Day",
+      "label_ru": "неудачная телепортация",
+      "notes_ru": ""
     },
     {
       "id": "hl2_048",
@@ -590,7 +684,9 @@
       ],
       "label": "Breen learns about our presence",
       "notes": "",
-      "chapter": "Chapter 2: A Red Letter Day"
+      "chapter": "Chapter 2: A Red Letter Day",
+      "label_ru": "Брин узнаёт о нашем появлении",
+      "notes_ru": ""
     },
     {
       "id": "hl2_049",
@@ -603,7 +699,9 @@
       ],
       "label": "Combine Advisor foreshadowing",
       "notes": "",
-      "chapter": "Chapter 2: A Red Letter Day"
+      "chapter": "Chapter 2: A Red Letter Day",
+      "label_ru": "предзнаменование Советника Альянса",
+      "notes_ru": ""
     },
     {
       "id": "hl2_050",
@@ -615,7 +713,9 @@
       ],
       "label": "teleportation is over",
       "notes": "",
-      "chapter": "Chapter 2: A Red Letter Day"
+      "chapter": "Chapter 2: A Red Letter Day",
+      "label_ru": "телепортация окончена",
+      "notes_ru": ""
     },
     {
       "id": "hl2_051",
@@ -627,7 +727,9 @@
       ],
       "label": "The Citadel is on high alert",
       "notes": "",
-      "chapter": "Chapter 2: A Red Letter Day"
+      "chapter": "Chapter 2: A Red Letter Day",
+      "label_ru": "Цитадель в состоянии боевой тревоги",
+      "notes_ru": ""
     },
     {
       "id": "hl2_052",
@@ -639,7 +741,9 @@
       ],
       "label": "WEAPON 1: CROWBAR. OUR FIRST WEAPON",
       "notes": "",
-      "chapter": "Chapter 2: A Red Letter Day"
+      "chapter": "Chapter 2: A Red Letter Day",
+      "label_ru": "ОРУЖИЕ 1: МОНТИРОВКА — наше первое оружие",
+      "notes_ru": ""
     },
     {
       "id": "hl2_053",
@@ -651,7 +755,9 @@
       ],
       "label": "train tracks right behind the train station",
       "notes": "",
-      "chapter": "Chapter 2: A Red Letter Day"
+      "chapter": "Chapter 2: A Red Letter Day",
+      "label_ru": "железнодорожные пути прямо за вокзалом",
+      "notes_ru": ""
     },
     {
       "id": "hl2_054",
@@ -663,7 +769,9 @@
       ],
       "label": "the train",
       "notes": "",
-      "chapter": "Chapter 2: A Red Letter Day"
+      "chapter": "Chapter 2: A Red Letter Day",
+      "label_ru": "поезд",
+      "notes_ru": ""
     },
     {
       "id": "hl2_055",
@@ -676,7 +784,9 @@
       ],
       "label": "metrocops beating a man.",
       "notes": "",
-      "chapter": "Chapter 3: Route Canal"
+      "chapter": "Chapter 3: Route Canal",
+      "label_ru": "метрокопы избивают человека",
+      "notes_ru": ""
     },
     {
       "id": "hl2_056",
@@ -688,7 +798,9 @@
       ],
       "label": "WEAPON 2: PISTOL",
       "notes": "",
-      "chapter": "Chapter 3: Route Canal"
+      "chapter": "Chapter 3: Route Canal",
+      "label_ru": "ОРУЖИЕ 2: ПИСТОЛЕТ",
+      "notes_ru": ""
     },
     {
       "id": "hl2_057",
@@ -700,7 +812,9 @@
       ],
       "label": "epic shot",
       "notes": "",
-      "chapter": "Chapter 3: Route Canal"
+      "chapter": "Chapter 3: Route Canal",
+      "label_ru": "эпичный выстрел",
+      "notes_ru": ""
     },
     {
       "id": "hl2_058",
@@ -712,7 +826,9 @@
       ],
       "label": "helicopter (I missed this intro completely until now)",
       "notes": "",
-      "chapter": "Chapter 3: Route Canal"
+      "chapter": "Chapter 3: Route Canal",
+      "label_ru": "вертолёт (я раньше полностью пропускал это введение)",
+      "notes_ru": ""
     },
     {
       "id": "hl2_059",
@@ -724,7 +840,9 @@
       ],
       "label": "train stop",
       "notes": "",
-      "chapter": "Chapter 3: Route Canal"
+      "chapter": "Chapter 3: Route Canal",
+      "label_ru": "железнодорожная станция",
+      "notes_ru": ""
     },
     {
       "id": "hl2_060",
@@ -736,7 +854,9 @@
       ],
       "label": "blow up barrels to create a new path",
       "notes": "",
-      "chapter": "Chapter 3: Route Canal"
+      "chapter": "Chapter 3: Route Canal",
+      "label_ru": "взрываем бочки, чтобы открыть новый путь",
+      "notes_ru": ""
     },
     {
       "id": "hl2_061",
@@ -748,7 +868,9 @@
       ],
       "label": "vent",
       "notes": "",
-      "chapter": "Chapter 3: Route Canal"
+      "chapter": "Chapter 3: Route Canal",
+      "label_ru": "вентиляция",
+      "notes_ru": ""
     },
     {
       "id": "hl2_062",
@@ -763,7 +885,9 @@
       ],
       "label": "I just like this moment",
       "notes": "You can shoot the barrel and kill the metrocop or you can wait until it explodes. Completely optional sequence that makes you think about your next move",
-      "chapter": "Chapter 3: Route Canal"
+      "chapter": "Chapter 3: Route Canal",
+      "label_ru": "мне просто нравится этот момент",
+      "notes_ru": "Можно выстрелить в бочку и убить метрокопа, а можно подождать, пока она взорвётся. Полностью опциональная сцена, заставляющая думать о следующем шаге."
     },
     {
       "id": "hl2_063",
@@ -775,7 +899,9 @@
       ],
       "label": "into water",
       "notes": "",
-      "chapter": "Chapter 3: Route Canal"
+      "chapter": "Chapter 3: Route Canal",
+      "label_ru": "в воду",
+      "notes_ru": ""
     },
     {
       "id": "hl2_064",
@@ -787,7 +913,9 @@
       ],
       "label": "NPCs and lore. Vortigaunts are now friendly",
       "notes": "",
-      "chapter": "Chapter 3: Route Canal"
+      "chapter": "Chapter 3: Route Canal",
+      "label_ru": "NPC и лор: вортигонты теперь союзники",
+      "notes_ru": ""
     },
     {
       "id": "hl2_065",
@@ -799,7 +927,9 @@
       ],
       "label": "BARNACLE INTRO",
       "notes": "",
-      "chapter": "Chapter 3: Route Canal"
+      "chapter": "Chapter 3: Route Canal",
+      "label_ru": "введение барнаклов",
+      "notes_ru": ""
     },
     {
       "id": "hl2_066",
@@ -811,7 +941,9 @@
       ],
       "label": "metrocops raid a station",
       "notes": "",
-      "chapter": "Chapter 3: Route Canal"
+      "chapter": "Chapter 3: Route Canal",
+      "label_ru": "метрокопы штурмуют станцию",
+      "notes_ru": ""
     },
     {
       "id": "hl2_067",
@@ -823,7 +955,9 @@
       ],
       "label": "WEAPON 3: TURRET",
       "notes": "",
-      "chapter": "Chapter 3: Route Canal"
+      "chapter": "Chapter 3: Route Canal",
+      "label_ru": "ОРУЖИЕ 3: ТУРЕЛЬ",
+      "notes_ru": ""
     },
     {
       "id": "hl2_068",
@@ -835,7 +969,9 @@
       ],
       "label": "NPC",
       "notes": "",
-      "chapter": "Chapter 3: Route Canal"
+      "chapter": "Chapter 3: Route Canal",
+      "label_ru": "NPC (персонажи)",
+      "notes_ru": ""
     },
     {
       "id": "hl2_069",
@@ -847,7 +983,9 @@
       ],
       "label": "barrels in the water",
       "notes": "",
-      "chapter": "Chapter 3: Route Canal"
+      "chapter": "Chapter 3: Route Canal",
+      "label_ru": "бочки в воде",
+      "notes_ru": ""
     },
     {
       "id": "hl2_070",
@@ -860,7 +998,9 @@
       ],
       "label": "bridge explode",
       "notes": "",
-      "chapter": "Chapter 3: Route Canal"
+      "chapter": "Chapter 3: Route Canal",
+      "label_ru": "взрыв моста",
+      "notes_ru": ""
     },
     {
       "id": "hl2_071",
@@ -872,7 +1012,9 @@
       ],
       "label": "barrel slide",
       "notes": "",
-      "chapter": "Chapter 3: Route Canal"
+      "chapter": "Chapter 3: Route Canal",
+      "label_ru": "скатывающиеся бочки",
+      "notes_ru": ""
     },
     {
       "id": "hl2_072",
@@ -884,7 +1026,9 @@
       ],
       "label": "mini loop",
       "notes": "",
-      "chapter": "Chapter 3: Route Canal"
+      "chapter": "Chapter 3: Route Canal",
+      "label_ru": "мини-петля",
+      "notes_ru": ""
     },
     {
       "id": "hl2_073",
@@ -896,7 +1040,9 @@
       ],
       "label": "physics puzzle",
       "notes": "",
-      "chapter": "Chapter 3: Route Canal"
+      "chapter": "Chapter 3: Route Canal",
+      "label_ru": "физический пазл",
+      "notes_ru": ""
     },
     {
       "id": "hl2_074",
@@ -908,7 +1054,9 @@
       ],
       "label": "helicopter",
       "notes": "",
-      "chapter": "Chapter 3: Route Canal"
+      "chapter": "Chapter 3: Route Canal",
+      "label_ru": "вертолёт",
+      "notes_ru": ""
     },
     {
       "id": "hl2_075",
@@ -920,7 +1068,9 @@
       ],
       "label": "tunnels",
       "notes": "",
-      "chapter": "Chapter 3: Route Canal"
+      "chapter": "Chapter 3: Route Canal",
+      "label_ru": "туннели",
+      "notes_ru": ""
     },
     {
       "id": "hl2_076",
@@ -932,7 +1082,9 @@
       ],
       "label": "NPC and the manhack intro",
       "notes": "",
-      "chapter": "Chapter 3: Route Canal"
+      "chapter": "Chapter 3: Route Canal",
+      "label_ru": "NPC и введение мэнхэков",
+      "notes_ru": ""
     },
     {
       "id": "hl2_077",
@@ -944,7 +1096,9 @@
       ],
       "label": "i just love this loop so much",
       "notes": "You won’t even notice it but they show you where you are going to end up immediately",
-      "chapter": "Chapter 3: Route Canal"
+      "chapter": "Chapter 3: Route Canal",
+      "label_ru": "я просто обожаю эту петлю",
+      "notes_ru": "Ты даже не заметишь, но тебе сразу показывают место, куда ты в итоге придёшь."
     },
     {
       "id": "hl2_078",
@@ -956,7 +1110,9 @@
       ],
       "label": "WEAPON 4: SMG",
       "notes": "",
-      "chapter": "Chapter 3: Route Canal"
+      "chapter": "Chapter 3: Route Canal",
+      "label_ru": "ОРУЖИЕ 4: ПП (SMG)",
+      "notes_ru": ""
     },
     {
       "id": "hl2_079",
@@ -970,7 +1126,9 @@
       ],
       "label": "the loop is complete",
       "notes": "I know it doesn’t look like much but it's a foundational moment to me. Modern games still haven’t learned this level-design trick. Naughty Dog is the only company that consistently uses it. All modern games have only one modus operandi: “Move forward”.",
-      "chapter": "Chapter 3: Route Canal"
+      "chapter": "Chapter 3: Route Canal",
+      "label_ru": "петля замкнулась",
+      "notes_ru": "Знаю, выглядит скромно, но для меня это фундаментальный момент. Современные игры до сих пор не освоили этот приём левел-дизайна (стабильно его использует разве что Naughty Dog). У остальных один режим: «Иди вперёд»."
     },
     {
       "id": "hl2_080",
@@ -982,7 +1140,9 @@
       ],
       "label": "steam tubes (the only place where you can find them apparently)",
       "notes": "",
-      "chapter": "Chapter 3: Route Canal"
+      "chapter": "Chapter 3: Route Canal",
+      "label_ru": "паровые трубы (видимо, единственное место, где они встречаются)",
+      "notes_ru": ""
     },
     {
       "id": "hl2_081",
@@ -994,7 +1154,9 @@
       ],
       "label": "barrel truck",
       "notes": "",
-      "chapter": "Chapter 3: Route Canal"
+      "chapter": "Chapter 3: Route Canal",
+      "label_ru": "грузовик с бочками",
+      "notes_ru": ""
     },
     {
       "id": "hl2_082",
@@ -1006,7 +1168,9 @@
       ],
       "label": "explosive room",
       "notes": "",
-      "chapter": "Chapter 3: Route Canal"
+      "chapter": "Chapter 3: Route Canal",
+      "label_ru": "комната со взрывчаткой",
+      "notes_ru": ""
     },
     {
       "id": "hl2_083",
@@ -1018,7 +1182,9 @@
       ],
       "label": "valve",
       "notes": "",
-      "chapter": "Chapter 3: Route Canal"
+      "chapter": "Chapter 3: Route Canal",
+      "label_ru": "вентиль",
+      "notes_ru": ""
     },
     {
       "id": "hl2_084",
@@ -1030,7 +1196,9 @@
       ],
       "label": "water puzzle",
       "notes": "",
-      "chapter": "Chapter 3: Route Canal"
+      "chapter": "Chapter 3: Route Canal",
+      "label_ru": "водный пазл",
+      "notes_ru": ""
     },
     {
       "id": "hl2_085",
@@ -1042,7 +1210,9 @@
       ],
       "label": "HEADCRABS INTRO",
       "notes": "",
-      "chapter": "Chapter 3: Route Canal"
+      "chapter": "Chapter 3: Route Canal",
+      "label_ru": "введение хэдкрабов",
+      "notes_ru": ""
     },
     {
       "id": "hl2_086",
@@ -1054,7 +1224,9 @@
       ],
       "label": "shells",
       "notes": "",
-      "chapter": "Chapter 3: Route Canal"
+      "chapter": "Chapter 3: Route Canal",
+      "label_ru": "снаряды с хэдкрабами",
+      "notes_ru": ""
     },
     {
       "id": "hl2_087",
@@ -1066,7 +1238,9 @@
       ],
       "label": "the consequence of mistaking your hat for a headcrab",
       "notes": "",
-      "chapter": "Chapter 3: Route Canal"
+      "chapter": "Chapter 3: Route Canal",
+      "label_ru": "последствия путаницы между шляпой и хэдкрабом",
+      "notes_ru": ""
     },
     {
       "id": "hl2_088",
@@ -1078,7 +1252,9 @@
       ],
       "label": "ZOMBIES INTRO",
       "notes": "",
-      "chapter": "Chapter 3: Route Canal"
+      "chapter": "Chapter 3: Route Canal",
+      "label_ru": "введение зомби",
+      "notes_ru": ""
     },
     {
       "id": "hl2_089",
@@ -1090,7 +1266,9 @@
       ],
       "label": "airboat",
       "notes": "",
-      "chapter": "Chapter 3: Route Canal"
+      "chapter": "Chapter 3: Route Canal",
+      "label_ru": "аэроглиссер (катер)",
+      "notes_ru": ""
     },
     {
       "id": "hl2_090",
@@ -1102,7 +1280,9 @@
       ],
       "label": "open the gate",
       "notes": "",
-      "chapter": "Chapter 3: Route Canal"
+      "chapter": "Chapter 3: Route Canal",
+      "label_ru": "открыть ворота",
+      "notes_ru": ""
     },
     {
       "id": "hl2_091",
@@ -1114,7 +1294,9 @@
       ],
       "label": "optional barn with zombies",
       "notes": "",
-      "chapter": "Chapter 4: Water Hazard"
+      "chapter": "Chapter 4: Water Hazard",
+      "label_ru": "опциональный сарай с зомби",
+      "notes_ru": ""
     },
     {
       "id": "hl2_092",
@@ -1127,7 +1309,9 @@
       ],
       "label": "supplies and the physics puzzle",
       "notes": "",
-      "chapter": "Chapter 4: Water Hazard"
+      "chapter": "Chapter 4: Water Hazard",
+      "label_ru": "припасы и физический пазл",
+      "notes_ru": ""
     },
     {
       "id": "hl2_093",
@@ -1139,7 +1323,9 @@
       ],
       "label": "dropship",
       "notes": "",
-      "chapter": "Chapter 4: Water Hazard"
+      "chapter": "Chapter 4: Water Hazard",
+      "label_ru": "дропшип (транспортник)",
+      "notes_ru": ""
     },
     {
       "id": "hl2_094",
@@ -1151,7 +1337,9 @@
       ],
       "label": "first gate",
       "notes": "",
-      "chapter": "Chapter 4: Water Hazard"
+      "chapter": "Chapter 4: Water Hazard",
+      "label_ru": "первые ворота",
+      "notes_ru": ""
     },
     {
       "id": "hl2_095",
@@ -1163,7 +1351,9 @@
       ],
       "label": "Breen Speech",
       "notes": "",
-      "chapter": "Chapter 4: Water Hazard"
+      "chapter": "Chapter 4: Water Hazard",
+      "label_ru": "речь Брина",
+      "notes_ru": ""
     },
     {
       "id": "hl2_096",
@@ -1175,7 +1365,9 @@
       ],
       "label": "WEAPON 5: GRENADES",
       "notes": "",
-      "chapter": "Chapter 4: Water Hazard"
+      "chapter": "Chapter 4: Water Hazard",
+      "label_ru": "ОРУЖИЕ 5: ГРАНАТЫ",
+      "notes_ru": ""
     },
     {
       "id": "hl2_097",
@@ -1187,7 +1379,9 @@
       ],
       "label": "turret",
       "notes": "",
-      "chapter": "Chapter 4: Water Hazard"
+      "chapter": "Chapter 4: Water Hazard",
+      "label_ru": "турель",
+      "notes_ru": ""
     },
     {
       "id": "hl2_098",
@@ -1199,7 +1393,9 @@
       ],
       "label": "open the gate",
       "notes": "",
-      "chapter": "Chapter 4: Water Hazard"
+      "chapter": "Chapter 4: Water Hazard",
+      "label_ru": "открыть ворота",
+      "notes_ru": ""
     },
     {
       "id": "hl2_099",
@@ -1212,7 +1408,9 @@
       ],
       "label": "kill the metrocops",
       "notes": "",
-      "chapter": "Chapter 4: Water Hazard"
+      "chapter": "Chapter 4: Water Hazard",
+      "label_ru": "перебить метрокопов",
+      "notes_ru": ""
     },
     {
       "id": "hl2_100",
@@ -1224,7 +1422,9 @@
       ],
       "label": "armored truck with rockets",
       "notes": "",
-      "chapter": "Chapter 4: Water Hazard"
+      "chapter": "Chapter 4: Water Hazard",
+      "label_ru": "броневик с ракетами",
+      "notes_ru": ""
     },
     {
       "id": "hl2_101",
@@ -1236,7 +1436,9 @@
       ],
       "label": "lots of explosive physics",
       "notes": "",
-      "chapter": "Chapter 4: Water Hazard"
+      "chapter": "Chapter 4: Water Hazard",
+      "label_ru": "много взрывной физики",
+      "notes_ru": ""
     },
     {
       "id": "hl2_102",
@@ -1248,7 +1450,9 @@
       ],
       "label": "gate #2",
       "notes": "",
-      "chapter": "Chapter 4: Water Hazard"
+      "chapter": "Chapter 4: Water Hazard",
+      "label_ru": "ворота № 2",
+      "notes_ru": ""
     },
     {
       "id": "hl2_103",
@@ -1260,7 +1464,9 @@
       ],
       "label": "WEAPON 6: .357 MAGNUM",
       "notes": "",
-      "chapter": "Chapter 4: Water Hazard"
+      "chapter": "Chapter 4: Water Hazard",
+      "label_ru": "ОРУЖИЕ 6: РЕВОЛЬВЕР .357 MAGNUM",
+      "notes_ru": ""
     },
     {
       "id": "hl2_104",
@@ -1273,7 +1479,9 @@
       ],
       "label": "warehouse and the helicopter",
       "notes": "",
-      "chapter": "Chapter 4: Water Hazard"
+      "chapter": "Chapter 4: Water Hazard",
+      "label_ru": "склад и вертолёт",
+      "notes_ru": ""
     },
     {
       "id": "hl2_105",
@@ -1285,7 +1493,9 @@
       ],
       "label": "open the gate",
       "notes": "",
-      "chapter": "Chapter 4: Water Hazard"
+      "chapter": "Chapter 4: Water Hazard",
+      "label_ru": "открыть ворота",
+      "notes_ru": ""
     },
     {
       "id": "hl2_106",
@@ -1297,7 +1507,9 @@
       ],
       "label": "the path back to the airboat should have been shorter",
       "notes": "",
-      "chapter": "Chapter 4: Water Hazard"
+      "chapter": "Chapter 4: Water Hazard",
+      "label_ru": "путь обратно к катеру стоило сделать короче",
+      "notes_ru": ""
     },
     {
       "id": "hl2_107",
@@ -1311,7 +1523,9 @@
       ],
       "label": "the helicopter now drops mines on us",
       "notes": "",
-      "chapter": "Chapter 4: Water Hazard"
+      "chapter": "Chapter 4: Water Hazard",
+      "label_ru": "вертолёт начинает сбрасывать на нас мины",
+      "notes_ru": ""
     },
     {
       "id": "hl2_108",
@@ -1324,7 +1538,9 @@
       ],
       "label": "more mines",
       "notes": "",
-      "chapter": "Chapter 4: Water Hazard"
+      "chapter": "Chapter 4: Water Hazard",
+      "label_ru": "ещё больше мин",
+      "notes_ru": ""
     },
     {
       "id": "hl2_109",
@@ -1336,7 +1552,9 @@
       ],
       "label": "optional barn",
       "notes": "",
-      "chapter": "Chapter 4: Water Hazard"
+      "chapter": "Chapter 4: Water Hazard",
+      "label_ru": "опциональный сарай",
+      "notes_ru": ""
     },
     {
       "id": "hl2_110",
@@ -1348,7 +1566,9 @@
       ],
       "label": "epic destruction",
       "notes": "",
-      "chapter": "Chapter 4: Water Hazard"
+      "chapter": "Chapter 4: Water Hazard",
+      "label_ru": "эпичные разрушения",
+      "notes_ru": ""
     },
     {
       "id": "hl2_111",
@@ -1360,7 +1580,9 @@
       ],
       "label": "physics puzzle",
       "notes": "",
-      "chapter": "Chapter 4: Water Hazard"
+      "chapter": "Chapter 4: Water Hazard",
+      "label_ru": "физический пазл",
+      "notes_ru": ""
     },
     {
       "id": "hl2_112",
@@ -1372,7 +1594,9 @@
       ],
       "label": "rebel base",
       "notes": "",
-      "chapter": "Chapter 4: Water Hazard"
+      "chapter": "Chapter 4: Water Hazard",
+      "label_ru": "база повстанцев",
+      "notes_ru": ""
     },
     {
       "id": "hl2_113",
@@ -1384,7 +1608,9 @@
       ],
       "label": "we are now armed and dangerous",
       "notes": "",
-      "chapter": "Chapter 4: Water Hazard"
+      "chapter": "Chapter 4: Water Hazard",
+      "label_ru": "теперь мы вооружены и опасны",
+      "notes_ru": ""
     },
     {
       "id": "hl2_114",
@@ -1398,7 +1624,9 @@
       ],
       "label": "sudden change of path/mini-loop/ambush",
       "notes": "",
-      "chapter": "Chapter 4: Water Hazard"
+      "chapter": "Chapter 4: Water Hazard",
+      "label_ru": "внезапная смена пути / мини-петля / засада",
+      "notes_ru": ""
     },
     {
       "id": "hl2_115",
@@ -1411,7 +1639,9 @@
       ],
       "label": "optional destruction of a dropship",
       "notes": "",
-      "chapter": "Chapter 4: Water Hazard"
+      "chapter": "Chapter 4: Water Hazard",
+      "label_ru": "опциональное уничтожение дропшипа",
+      "notes_ru": ""
     },
     {
       "id": "hl2_116",
@@ -1423,7 +1653,9 @@
       ],
       "label": "another ambush",
       "notes": "",
-      "chapter": "Chapter 4: Water Hazard"
+      "chapter": "Chapter 4: Water Hazard",
+      "label_ru": "ещё одна засада",
+      "notes_ru": ""
     },
     {
       "id": "hl2_117",
@@ -1436,7 +1668,9 @@
       ],
       "label": "armored cars again",
       "notes": "",
-      "chapter": "Chapter 4: Water Hazard"
+      "chapter": "Chapter 4: Water Hazard",
+      "label_ru": "снова броневики",
+      "notes_ru": ""
     },
     {
       "id": "hl2_118",
@@ -1449,7 +1683,9 @@
       ],
       "label": "boss battle",
       "notes": "",
-      "chapter": "Chapter 4: Water Hazard"
+      "chapter": "Chapter 4: Water Hazard",
+      "label_ru": "битва с боссом",
+      "notes_ru": ""
     },
     {
       "id": "hl2_119",
@@ -1461,7 +1697,9 @@
       ],
       "label": "open the gate",
       "notes": "",
-      "chapter": "Chapter 4: Water Hazard"
+      "chapter": "Chapter 4: Water Hazard",
+      "label_ru": "открыть ворота",
+      "notes_ru": ""
     },
     {
       "id": "hl2_120",
@@ -1473,7 +1711,9 @@
       ],
       "label": "open the door",
       "notes": "",
-      "chapter": "Chapter 4: Water Hazard"
+      "chapter": "Chapter 4: Water Hazard",
+      "label_ru": "открыть дверь",
+      "notes_ru": ""
     },
     {
       "id": "hl2_121",
@@ -1486,7 +1726,9 @@
       ],
       "label": "Mossman intro",
       "notes": "",
-      "chapter": "Chapter 5: Black Mesa East"
+      "chapter": "Chapter 5: Black Mesa East",
+      "label_ru": "введение Моссман",
+      "notes_ru": ""
     },
     {
       "id": "hl2_122",
@@ -1498,7 +1740,9 @@
       ],
       "label": "lore",
       "notes": "",
-      "chapter": "Chapter 5: Black Mesa East"
+      "chapter": "Chapter 5: Black Mesa East",
+      "label_ru": "лор",
+      "notes_ru": ""
     },
     {
       "id": "hl2_123",
@@ -1511,7 +1755,9 @@
       ],
       "label": "Eli intro",
       "notes": "",
-      "chapter": "Chapter 5: Black Mesa East"
+      "chapter": "Chapter 5: Black Mesa East",
+      "label_ru": "введение Илая",
+      "notes_ru": ""
     },
     {
       "id": "hl2_124",
@@ -1524,7 +1770,9 @@
       ],
       "label": "Alyx is back",
       "notes": "",
-      "chapter": "Chapter 5: Black Mesa East"
+      "chapter": "Chapter 5: Black Mesa East",
+      "label_ru": "Аликс вернулась",
+      "notes_ru": ""
     },
     {
       "id": "hl2_125",
@@ -1536,7 +1784,9 @@
       ],
       "label": "still don’t understand this mechanism",
       "notes": "",
-      "chapter": "Chapter 5: Black Mesa East"
+      "chapter": "Chapter 5: Black Mesa East",
+      "label_ru": "до сих пор не понимаю этот механизм",
+      "notes_ru": ""
     },
     {
       "id": "hl2_126",
@@ -1548,7 +1798,9 @@
       ],
       "label": "Ravenholm foreshadowing",
       "notes": "",
-      "chapter": "Chapter 5: Black Mesa East"
+      "chapter": "Chapter 5: Black Mesa East",
+      "label_ru": "предзнаменование Рейвенхолма",
+      "notes_ru": ""
     },
     {
       "id": "hl2_127",
@@ -1560,7 +1812,9 @@
       ],
       "label": "WEAPON 7: GRAVITY GUN",
       "notes": "",
-      "chapter": "Chapter 5: Black Mesa East"
+      "chapter": "Chapter 5: Black Mesa East",
+      "label_ru": "ОРУЖИЕ 7: ГРАВИПУШКА",
+      "notes_ru": ""
     },
     {
       "id": "hl2_128",
@@ -1572,7 +1826,9 @@
       ],
       "label": "D0G",
       "notes": "",
-      "chapter": "Chapter 5: Black Mesa East"
+      "chapter": "Chapter 5: Black Mesa East",
+      "label_ru": "Пёс (D0G)",
+      "notes_ru": ""
     },
     {
       "id": "hl2_129",
@@ -1584,7 +1840,9 @@
       ],
       "label": "shelling",
       "notes": "",
-      "chapter": "Chapter 5: Black Mesa East"
+      "chapter": "Chapter 5: Black Mesa East",
+      "label_ru": "обстрел",
+      "notes_ru": ""
     },
     {
       "id": "hl2_130",
@@ -1596,7 +1854,9 @@
       ],
       "label": "change of route",
       "notes": "",
-      "chapter": "Chapter 5: Black Mesa East"
+      "chapter": "Chapter 5: Black Mesa East",
+      "label_ru": "смена маршрута",
+      "notes_ru": ""
     },
     {
       "id": "hl2_131",
@@ -1608,7 +1868,9 @@
       ],
       "label": "the sawblades",
       "notes": "",
-      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+      "chapter": "Chapter 6: We Don't Go to Ravenholm",
+      "label_ru": "циркулярные пилы",
+      "notes_ru": ""
     },
     {
       "id": "hl2_132",
@@ -1620,7 +1882,9 @@
       ],
       "label": "a trap",
       "notes": "",
-      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+      "chapter": "Chapter 6: We Don't Go to Ravenholm",
+      "label_ru": "ловушка",
+      "notes_ru": ""
     },
     {
       "id": "hl2_133",
@@ -1632,7 +1896,9 @@
       ],
       "label": "Father Grigory",
       "notes": "",
-      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+      "chapter": "Chapter 6: We Don't Go to Ravenholm",
+      "label_ru": "отец Григорий",
+      "notes_ru": ""
     },
     {
       "id": "hl2_134",
@@ -1644,7 +1910,9 @@
       ],
       "label": "fire trap",
       "notes": "",
-      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+      "chapter": "Chapter 6: We Don't Go to Ravenholm",
+      "label_ru": "огненная ловушка",
+      "notes_ru": ""
     },
     {
       "id": "hl2_135",
@@ -1656,7 +1924,9 @@
       ],
       "label": "mini loop",
       "notes": "",
-      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+      "chapter": "Chapter 6: We Don't Go to Ravenholm",
+      "label_ru": "мини-петля",
+      "notes_ru": ""
     },
     {
       "id": "hl2_136",
@@ -1668,7 +1938,9 @@
       ],
       "label": "poison headcrabs",
       "notes": "",
-      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+      "chapter": "Chapter 6: We Don't Go to Ravenholm",
+      "label_ru": "ядовитые хэдкрабы",
+      "notes_ru": ""
     },
     {
       "id": "hl2_137",
@@ -1681,7 +1953,9 @@
       ],
       "label": "car trap",
       "notes": "",
-      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+      "chapter": "Chapter 6: We Don't Go to Ravenholm",
+      "label_ru": "ловушка с машиной",
+      "notes_ru": ""
     },
     {
       "id": "hl2_138",
@@ -1696,7 +1970,9 @@
       ],
       "label": "use traps not only to kill enemies but also to climb higher",
       "notes": "Genius multi-use",
-      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+      "chapter": "Chapter 6: We Don't Go to Ravenholm",
+      "label_ru": "используем ловушки не только против врагов, но и чтобы забраться выше",
+      "notes_ru": "Гениальное многоцелевое использование."
     },
     {
       "id": "hl2_139",
@@ -1708,7 +1984,9 @@
       ],
       "label": "fast headcrabs",
       "notes": "",
-      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+      "chapter": "Chapter 6: We Don't Go to Ravenholm",
+      "label_ru": "быстрые хэдкрабы",
+      "notes_ru": ""
     },
     {
       "id": "hl2_140",
@@ -1720,7 +1998,9 @@
       ],
       "label": "height advantage",
       "notes": "",
-      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+      "chapter": "Chapter 6: We Don't Go to Ravenholm",
+      "label_ru": "преимущество высоты",
+      "notes_ru": ""
     },
     {
       "id": "hl2_141",
@@ -1732,7 +2012,9 @@
       ],
       "label": "fast zombies",
       "notes": "",
-      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+      "chapter": "Chapter 6: We Don't Go to Ravenholm",
+      "label_ru": "быстрые зомби",
+      "notes_ru": ""
     },
     {
       "id": "hl2_142",
@@ -1744,7 +2026,9 @@
       ],
       "label": "WEAPON 8: SHOTGUN",
       "notes": "",
-      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+      "chapter": "Chapter 6: We Don't Go to Ravenholm",
+      "label_ru": "ОРУЖИЕ 8: ДРОБОВИК",
+      "notes_ru": ""
     },
     {
       "id": "hl2_143",
@@ -1756,7 +2040,9 @@
       ],
       "label": "elevator",
       "notes": "",
-      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+      "chapter": "Chapter 6: We Don't Go to Ravenholm",
+      "label_ru": "лифт",
+      "notes_ru": ""
     },
     {
       "id": "hl2_144",
@@ -1768,7 +2054,9 @@
       ],
       "label": "poisonous zombie",
       "notes": "",
-      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+      "chapter": "Chapter 6: We Don't Go to Ravenholm",
+      "label_ru": "ядовитый зомби",
+      "notes_ru": ""
     },
     {
       "id": "hl2_145",
@@ -1780,7 +2068,9 @@
       ],
       "label": "the plaza",
       "notes": "",
-      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+      "chapter": "Chapter 6: We Don't Go to Ravenholm",
+      "label_ru": "площадь",
+      "notes_ru": ""
     },
     {
       "id": "hl2_146",
@@ -1792,7 +2082,9 @@
       ],
       "label": "the cart",
       "notes": "",
-      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+      "chapter": "Chapter 6: We Don't Go to Ravenholm",
+      "label_ru": "вагонетка",
+      "notes_ru": ""
     },
     {
       "id": "hl2_147",
@@ -1804,7 +2096,9 @@
       ],
       "label": "the graveyard",
       "notes": "",
-      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+      "chapter": "Chapter 6: We Don't Go to Ravenholm",
+      "label_ru": "кладбище",
+      "notes_ru": ""
     },
     {
       "id": "hl2_148",
@@ -1817,7 +2111,9 @@
       ],
       "label": "the mines",
       "notes": "",
-      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+      "chapter": "Chapter 6: We Don't Go to Ravenholm",
+      "label_ru": "шахты",
+      "notes_ru": ""
     },
     {
       "id": "hl2_149",
@@ -1830,7 +2126,9 @@
       ],
       "label": "the cart trap",
       "notes": "",
-      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+      "chapter": "Chapter 6: We Don't Go to Ravenholm",
+      "label_ru": "ловушка с вагонеткой",
+      "notes_ru": ""
     },
     {
       "id": "hl2_150",
@@ -1842,7 +2140,9 @@
       ],
       "label": "morning",
       "notes": "",
-      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+      "chapter": "Chapter 6: We Don't Go to Ravenholm",
+      "label_ru": "утро",
+      "notes_ru": ""
     },
     {
       "id": "hl2_151",
@@ -1855,7 +2155,9 @@
       ],
       "label": "SNIPER INTRO",
       "notes": "",
-      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+      "chapter": "Chapter 6: We Don't Go to Ravenholm",
+      "label_ru": "введение снайпера",
+      "notes_ru": ""
     },
     {
       "id": "hl2_152",
@@ -1868,7 +2170,9 @@
       ],
       "label": "sniper is not shooting at you",
       "notes": "",
-      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+      "chapter": "Chapter 6: We Don't Go to Ravenholm",
+      "label_ru": "снайпер не стреляет по тебе",
+      "notes_ru": ""
     },
     {
       "id": "hl2_153",
@@ -1882,7 +2186,9 @@
       ],
       "label": "NPC fight. COMBINE SOLDIER INTRO",
       "notes": "",
-      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+      "chapter": "Chapter 6: We Don't Go to Ravenholm",
+      "label_ru": "схватка NPC — введение солдат Альянса",
+      "notes_ru": ""
     },
     {
       "id": "hl2_154",
@@ -1894,7 +2200,9 @@
       ],
       "label": "WEAPON 9: PULSE RIFLE",
       "notes": "",
-      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+      "chapter": "Chapter 6: We Don't Go to Ravenholm",
+      "label_ru": "ОРУЖИЕ 9: ИМПУЛЬСНАЯ ВИНТОВКА (AR2)",
+      "notes_ru": ""
     },
     {
       "id": "hl2_155",
@@ -1908,7 +2216,9 @@
       ],
       "label": "big fight between Combine and Rebels",
       "notes": "",
-      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+      "chapter": "Chapter 6: We Don't Go to Ravenholm",
+      "label_ru": "большая битва Альянса и повстанцев",
+      "notes_ru": ""
     },
     {
       "id": "hl2_156",
@@ -1922,7 +2232,9 @@
       ],
       "label": "lore, Alyx, new goal",
       "notes": "",
-      "chapter": "Chapter 6: We Don't Go to Ravenholm"
+      "chapter": "Chapter 6: We Don't Go to Ravenholm",
+      "label_ru": "лор, Аликс, новая цель",
+      "notes_ru": ""
     },
     {
       "id": "hl2_157",
@@ -1935,7 +2247,9 @@
       ],
       "label": "ANTLION INTRO, BUGGY",
       "notes": "",
-      "chapter": "Chapter 7: Highway 17"
+      "chapter": "Chapter 7: Highway 17",
+      "label_ru": "введение муравьиных львов, багги",
+      "notes_ru": ""
     },
     {
       "id": "hl2_158",
@@ -1947,7 +2261,9 @@
       ],
       "label": "turbo",
       "notes": "",
-      "chapter": "Chapter 7: Highway 17"
+      "chapter": "Chapter 7: Highway 17",
+      "label_ru": "турбоускорение",
+      "notes_ru": ""
     },
     {
       "id": "hl2_159",
@@ -1959,7 +2275,9 @@
       ],
       "label": "off-road",
       "notes": "",
-      "chapter": "Chapter 7: Highway 17"
+      "chapter": "Chapter 7: Highway 17",
+      "label_ru": "бездорожье",
+      "notes_ru": ""
     },
     {
       "id": "hl2_160",
@@ -1971,7 +2289,9 @@
       ],
       "label": "Combine Thumpers",
       "notes": "",
-      "chapter": "Chapter 7: Highway 17"
+      "chapter": "Chapter 7: Highway 17",
+      "label_ru": "отпугиватели Альянса (тамперы)",
+      "notes_ru": ""
     },
     {
       "id": "hl2_161",
@@ -1983,7 +2303,9 @@
       ],
       "label": "optional houses",
       "notes": "",
-      "chapter": "Chapter 7: Highway 17"
+      "chapter": "Chapter 7: Highway 17",
+      "label_ru": "опциональные дома",
+      "notes_ru": ""
     },
     {
       "id": "hl2_162",
@@ -1995,7 +2317,9 @@
       ],
       "label": "rebel base",
       "notes": "",
-      "chapter": "Chapter 7: Highway 17"
+      "chapter": "Chapter 7: Highway 17",
+      "label_ru": "база повстанцев",
+      "notes_ru": ""
     },
     {
       "id": "hl2_163",
@@ -2007,7 +2331,9 @@
       ],
       "label": "WEAPON 10: RPG",
       "notes": "",
-      "chapter": "Chapter 7: Highway 17"
+      "chapter": "Chapter 7: Highway 17",
+      "label_ru": "ОРУЖИЕ 10: RPG",
+      "notes_ru": ""
     },
     {
       "id": "hl2_164",
@@ -2021,7 +2347,9 @@
       ],
       "label": "gunship boss battle",
       "notes": "",
-      "chapter": "Chapter 7: Highway 17"
+      "chapter": "Chapter 7: Highway 17",
+      "label_ru": "босс-файт с ганшипом",
+      "notes_ru": ""
     },
     {
       "id": "hl2_165",
@@ -2034,7 +2362,9 @@
       ],
       "label": "the dock, NPC fight",
       "notes": "",
-      "chapter": "Chapter 7: Highway 17"
+      "chapter": "Chapter 7: Highway 17",
+      "label_ru": "причал, схватка NPC",
+      "notes_ru": ""
     },
     {
       "id": "hl2_166",
@@ -2048,7 +2378,9 @@
       ],
       "label": "the crane",
       "notes": "Several things to do: kill enemies, lower the bridge, and raise your car",
-      "chapter": "Chapter 7: Highway 17"
+      "chapter": "Chapter 7: Highway 17",
+      "label_ru": "кран",
+      "notes_ru": "Сразу несколько задач: перебить врагов, опустить мост и поднять машину."
     },
     {
       "id": "hl2_167",
@@ -2060,7 +2392,9 @@
       ],
       "label": "Michael Bay moment",
       "notes": "",
-      "chapter": "Chapter 7: Highway 17"
+      "chapter": "Chapter 7: Highway 17",
+      "label_ru": "момент в духе Майкла Бэя",
+      "notes_ru": ""
     },
     {
       "id": "hl2_168",
@@ -2072,7 +2406,9 @@
       ],
       "label": "Cocky Freeman",
       "notes": "",
-      "chapter": "Chapter 7: Highway 17"
+      "chapter": "Chapter 7: Highway 17",
+      "label_ru": "дерзкий Фримен",
+      "notes_ru": ""
     },
     {
       "id": "hl2_169",
@@ -2084,7 +2420,9 @@
       ],
       "label": "clear the path forward",
       "notes": "",
-      "chapter": "Chapter 7: Highway 17"
+      "chapter": "Chapter 7: Highway 17",
+      "label_ru": "расчистить путь вперёд",
+      "notes_ru": ""
     },
     {
       "id": "hl2_170",
@@ -2098,7 +2436,9 @@
       ],
       "label": "ROLLER MINES INTRO",
       "notes": "",
-      "chapter": "Chapter 7: Highway 17"
+      "chapter": "Chapter 7: Highway 17",
+      "label_ru": "введение шаровых мин (роллермины)",
+      "notes_ru": ""
     },
     {
       "id": "hl2_171",
@@ -2110,7 +2450,9 @@
       ],
       "label": "Combine ambush",
       "notes": "",
-      "chapter": "Chapter 7: Highway 17"
+      "chapter": "Chapter 7: Highway 17",
+      "label_ru": "засада Альянса",
+      "notes_ru": ""
     },
     {
       "id": "hl2_172",
@@ -2122,7 +2464,9 @@
       ],
       "label": "another ambush",
       "notes": "",
-      "chapter": "Chapter 7: Highway 17"
+      "chapter": "Chapter 7: Highway 17",
+      "label_ru": "ещё одна засада",
+      "notes_ru": ""
     },
     {
       "id": "hl2_173",
@@ -2134,7 +2478,9 @@
       ],
       "label": "WEAPON 11: CROSSBOW",
       "notes": "",
-      "chapter": "Chapter 7: Highway 17"
+      "chapter": "Chapter 7: Highway 17",
+      "label_ru": "ОРУЖИЕ 11: АРБАЛЕТ",
+      "notes_ru": ""
     },
     {
       "id": "hl2_174",
@@ -2146,7 +2492,9 @@
       ],
       "label": "you are now the hunter",
       "notes": "",
-      "chapter": "Chapter 7: Highway 17"
+      "chapter": "Chapter 7: Highway 17",
+      "label_ru": "теперь ты охотник",
+      "notes_ru": ""
     },
     {
       "id": "hl2_175",
@@ -2158,7 +2506,9 @@
       ],
       "label": "switch off the force field",
       "notes": "",
-      "chapter": "Chapter 7: Highway 17"
+      "chapter": "Chapter 7: Highway 17",
+      "label_ru": "отключить силовое поле",
+      "notes_ru": ""
     },
     {
       "id": "hl2_176",
@@ -2170,7 +2520,9 @@
       ],
       "label": "small town",
       "notes": "",
-      "chapter": "Chapter 7: Highway 17"
+      "chapter": "Chapter 7: Highway 17",
+      "label_ru": "маленький городок",
+      "notes_ru": ""
     },
     {
       "id": "hl2_177",
@@ -2182,7 +2534,9 @@
       ],
       "label": "the bridge sequence",
       "notes": "",
-      "chapter": "Chapter 7: Highway 17"
+      "chapter": "Chapter 7: Highway 17",
+      "label_ru": "эпизод на мосту",
+      "notes_ru": ""
     },
     {
       "id": "hl2_178",
@@ -2194,7 +2548,9 @@
       ],
       "label": "train makes you nervous",
       "notes": "",
-      "chapter": "Chapter 7: Highway 17"
+      "chapter": "Chapter 7: Highway 17",
+      "label_ru": "поезд держит в напряжении",
+      "notes_ru": ""
     },
     {
       "id": "hl2_179",
@@ -2207,7 +2563,9 @@
       ],
       "label": "switch off the force field. Nice loop",
       "notes": "",
-      "chapter": "Chapter 7: Highway 17"
+      "chapter": "Chapter 7: Highway 17",
+      "label_ru": "отключить силовое поле — отличная петля",
+      "notes_ru": ""
     },
     {
       "id": "hl2_180",
@@ -2222,7 +2580,9 @@
       ],
       "label": "we have to use the same path to return back to our buggy",
       "notes": "It’s fine when you reuse the same map when you change the context. Quiet tense moment, becomes explosive tense.",
-      "chapter": "Chapter 7: Highway 17"
+      "chapter": "Chapter 7: Highway 17",
+      "label_ru": "нужно вернуться к багги по тому же пути",
+      "notes_ru": "Повторно использовать ту же карту нормально, если менять контекст: тихое напряжение сменяется взрывным."
     },
     {
       "id": "hl2_181",
@@ -2235,7 +2595,9 @@
       ],
       "label": "butt clenching train sequence",
       "notes": "",
-      "chapter": "Chapter 7: Highway 17"
+      "chapter": "Chapter 7: Highway 17",
+      "label_ru": "напряжённейший эпизод с поездом",
+      "notes_ru": ""
     },
     {
       "id": "hl2_182",
@@ -2248,7 +2610,9 @@
       ],
       "label": "zombie ambush",
       "notes": "",
-      "chapter": "Chapter 8: Sandtraps"
+      "chapter": "Chapter 8: Sandtraps",
+      "label_ru": "засада зомби",
+      "notes_ru": ""
     },
     {
       "id": "hl2_183",
@@ -2260,7 +2624,9 @@
       ],
       "label": "some optional house",
       "notes": "",
-      "chapter": "Chapter 8: Sandtraps"
+      "chapter": "Chapter 8: Sandtraps",
+      "label_ru": "опциональный домик",
+      "notes_ru": ""
     },
     {
       "id": "hl2_184",
@@ -2273,7 +2639,9 @@
       ],
       "label": "combine ambush. They start repeating themselves",
       "notes": "",
-      "chapter": "Chapter 8: Sandtraps"
+      "chapter": "Chapter 8: Sandtraps",
+      "label_ru": "засада Альянса — начинают повторяться",
+      "notes_ru": ""
     },
     {
       "id": "hl2_185",
@@ -2285,7 +2653,9 @@
       ],
       "label": "puzzle",
       "notes": "",
-      "chapter": "Chapter 8: Sandtraps"
+      "chapter": "Chapter 8: Sandtraps",
+      "label_ru": "пазл",
+      "notes_ru": ""
     },
     {
       "id": "hl2_186",
@@ -2298,7 +2668,9 @@
       ],
       "label": "rebel base, dropships",
       "notes": "3 times they repeat the same premise and then gunship shows up",
-      "chapter": "Chapter 8: Sandtraps"
+      "chapter": "Chapter 8: Sandtraps",
+      "label_ru": "база повстанцев, дропшипы",
+      "notes_ru": "Трижды повторяют одну и ту же завязку, а затем появляется ганшип."
     },
     {
       "id": "hl2_187",
@@ -2310,7 +2682,9 @@
       ],
       "label": "gunship",
       "notes": "",
-      "chapter": "Chapter 8: Sandtraps"
+      "chapter": "Chapter 8: Sandtraps",
+      "label_ru": "ганшип (штурмовик Альянса)",
+      "notes_ru": ""
     },
     {
       "id": "hl2_188",
@@ -2322,7 +2696,9 @@
       ],
       "label": "Lazslo",
       "notes": "",
-      "chapter": "Chapter 8: Sandtraps"
+      "chapter": "Chapter 8: Sandtraps",
+      "label_ru": "Ласло",
+      "notes_ru": ""
     },
     {
       "id": "hl2_189",
@@ -2335,7 +2711,9 @@
       ],
       "label": "the floor is lava",
       "notes": "You can skip all that. They should have provided some additional reason to be careful. Rebels are with you, or civilians, or additional supplies that get destroyed if you startle the antlions",
-      "chapter": "Chapter 8: Sandtraps"
+      "chapter": "Chapter 8: Sandtraps",
+      "label_ru": "«пол — это лава»",
+      "notes_ru": "Всё это можно пробежать. Стоило дать дополнительный стимул быть осторожным: союзников, мирных жителей или ценные припасы, которые уничтожаются, если спугнуть муравьиных львов."
     },
     {
       "id": "hl2_190",
@@ -2347,7 +2725,9 @@
       ],
       "label": "ANTLION KING INTRO",
       "notes": "",
-      "chapter": "Chapter 8: Sandtraps"
+      "chapter": "Chapter 8: Sandtraps",
+      "label_ru": "введение короля муравьиных львов",
+      "notes_ru": ""
     },
     {
       "id": "hl2_191",
@@ -2360,7 +2740,9 @@
       ],
       "label": "WEAPON 12: BUGBAIT",
       "notes": "",
-      "chapter": "Chapter 8: Sandtraps"
+      "chapter": "Chapter 8: Sandtraps",
+      "label_ru": "ОРУЖИЕ 12: ФЕРОПОДЫ (приманка)",
+      "notes_ru": ""
     },
     {
       "id": "hl2_192",
@@ -2373,7 +2755,9 @@
       ],
       "label": "tutorial on how to use bugbait",
       "notes": "",
-      "chapter": "Chapter 8: Sandtraps"
+      "chapter": "Chapter 8: Sandtraps",
+      "label_ru": "туториал по использованию фероподов",
+      "notes_ru": ""
     },
     {
       "id": "hl2_193",
@@ -2385,7 +2769,9 @@
       ],
       "label": "more thumpers",
       "notes": "",
-      "chapter": "Chapter 8: Sandtraps"
+      "chapter": "Chapter 8: Sandtraps",
+      "label_ru": "ещё тамперы",
+      "notes_ru": ""
     },
     {
       "id": "hl2_194",
@@ -2397,7 +2783,9 @@
       ],
       "label": "antlions v soldiers",
       "notes": "",
-      "chapter": "Chapter 8: Sandtraps"
+      "chapter": "Chapter 8: Sandtraps",
+      "label_ru": "муравьиные львы против солдат",
+      "notes_ru": ""
     },
     {
       "id": "hl2_195",
@@ -2409,7 +2797,9 @@
       ],
       "label": "bunkers",
       "notes": "",
-      "chapter": "Chapter 8: Sandtraps"
+      "chapter": "Chapter 8: Sandtraps",
+      "label_ru": "бункеры",
+      "notes_ru": ""
     },
     {
       "id": "hl2_196",
@@ -2421,7 +2811,9 @@
       ],
       "label": "dark place",
       "notes": "",
-      "chapter": "Chapter 8: Sandtraps"
+      "chapter": "Chapter 8: Sandtraps",
+      "label_ru": "тёмное место",
+      "notes_ru": ""
     },
     {
       "id": "hl2_197",
@@ -2433,7 +2825,9 @@
       ],
       "label": "go up",
       "notes": "",
-      "chapter": "Chapter 8: Sandtraps"
+      "chapter": "Chapter 8: Sandtraps",
+      "label_ru": "подъём наверх",
+      "notes_ru": ""
     },
     {
       "id": "hl2_198",
@@ -2445,7 +2839,9 @@
       ],
       "label": "inside Nova Prospekt",
       "notes": "",
-      "chapter": "Chapter 8: Sandtraps"
+      "chapter": "Chapter 8: Sandtraps",
+      "label_ru": "внутри Нова Проспект",
+      "notes_ru": ""
     },
     {
       "id": "hl2_199",
@@ -2457,7 +2853,9 @@
       ],
       "label": "gunships",
       "notes": "",
-      "chapter": "Chapter 8: Sandtraps"
+      "chapter": "Chapter 8: Sandtraps",
+      "label_ru": "ганшипы",
+      "notes_ru": ""
     },
     {
       "id": "hl2_200",
@@ -2469,7 +2867,9 @@
       ],
       "label": "TURRETS INTRO",
       "notes": "",
-      "chapter": "Chapter 9: Nova Prospekt"
+      "chapter": "Chapter 9: Nova Prospekt",
+      "label_ru": "введение турелей",
+      "notes_ru": ""
     },
     {
       "id": "hl2_201",
@@ -2481,7 +2881,9 @@
       ],
       "label": "telescreen that shows us where we are going to end up next",
       "notes": "",
-      "chapter": "Chapter 9: Nova Prospekt"
+      "chapter": "Chapter 9: Nova Prospekt",
+      "label_ru": "телеэкран, показывающий, куда мы скоро попадём",
+      "notes_ru": ""
     },
     {
       "id": "hl2_202",
@@ -2493,7 +2895,9 @@
       ],
       "label": "the basement",
       "notes": "",
-      "chapter": "Chapter 9: Nova Prospekt"
+      "chapter": "Chapter 9: Nova Prospekt",
+      "label_ru": "подвал",
+      "notes_ru": ""
     },
     {
       "id": "hl2_203",
@@ -2505,7 +2909,9 @@
       ],
       "label": "antlion king arena",
       "notes": "",
-      "chapter": "Chapter 9: Nova Prospekt"
+      "chapter": "Chapter 9: Nova Prospekt",
+      "label_ru": "арена с королём муравьиных львов",
+      "notes_ru": ""
     },
     {
       "id": "hl2_204",
@@ -2517,7 +2923,9 @@
       ],
       "label": "Combine v Antlions",
       "notes": "",
-      "chapter": "Chapter 9: Nova Prospekt"
+      "chapter": "Chapter 9: Nova Prospekt",
+      "label_ru": "Альянс против муравьиных львов",
+      "notes_ru": ""
     },
     {
       "id": "hl2_205",
@@ -2529,7 +2937,9 @@
       ],
       "label": "dead vortigaunt",
       "notes": "",
-      "chapter": "Chapter 9: Nova Prospekt"
+      "chapter": "Chapter 9: Nova Prospekt",
+      "label_ru": "погибший вортигонт",
+      "notes_ru": ""
     },
     {
       "id": "hl2_206",
@@ -2541,7 +2951,9 @@
       ],
       "label": "tripmines",
       "notes": "",
-      "chapter": "Chapter 9: Nova Prospekt"
+      "chapter": "Chapter 9: Nova Prospekt",
+      "label_ru": "растяжки",
+      "notes_ru": ""
     },
     {
       "id": "hl2_207",
@@ -2553,7 +2965,9 @@
       ],
       "label": "another TV screen",
       "notes": "",
-      "chapter": "Chapter 9: Nova Prospekt"
+      "chapter": "Chapter 9: Nova Prospekt",
+      "label_ru": "ещё один телеэкран",
+      "notes_ru": ""
     },
     {
       "id": "hl2_208",
@@ -2565,7 +2979,9 @@
       ],
       "label": "big ventilator",
       "notes": "",
-      "chapter": "Chapter 9: Nova Prospekt"
+      "chapter": "Chapter 9: Nova Prospekt",
+      "label_ru": "большой вентилятор",
+      "notes_ru": ""
     },
     {
       "id": "hl2_209",
@@ -2577,7 +2993,9 @@
       ],
       "label": "another Breen speech",
       "notes": "",
-      "chapter": "Chapter 9: Nova Prospekt"
+      "chapter": "Chapter 9: Nova Prospekt",
+      "label_ru": "ещё одна речь Брина",
+      "notes_ru": ""
     },
     {
       "id": "hl2_210",
@@ -2589,7 +3007,9 @@
       ],
       "label": "the laundry room",
       "notes": "",
-      "chapter": "Chapter 9: Nova Prospekt"
+      "chapter": "Chapter 9: Nova Prospekt",
+      "label_ru": "прачечная",
+      "notes_ru": ""
     },
     {
       "id": "hl2_211",
@@ -2601,7 +3021,9 @@
       ],
       "label": "kitchen",
       "notes": "",
-      "chapter": "Chapter 9: Nova Prospekt"
+      "chapter": "Chapter 9: Nova Prospekt",
+      "label_ru": "кухня",
+      "notes_ru": ""
     },
     {
       "id": "hl2_212",
@@ -2614,7 +3036,9 @@
       ],
       "label": "NPC fight",
       "notes": "",
-      "chapter": "Chapter 9: Nova Prospekt"
+      "chapter": "Chapter 9: Nova Prospekt",
+      "label_ru": "схватка NPC",
+      "notes_ru": ""
     },
     {
       "id": "hl2_213",
@@ -2626,7 +3050,9 @@
       ],
       "label": "Combine wall",
       "notes": "",
-      "chapter": "Chapter 9: Nova Prospekt"
+      "chapter": "Chapter 9: Nova Prospekt",
+      "label_ru": "стена Альянса",
+      "notes_ru": ""
     },
     {
       "id": "hl2_214",
@@ -2638,7 +3064,9 @@
       ],
       "label": "Alyx",
       "notes": "",
-      "chapter": "Chapter 9A: Entanglement"
+      "chapter": "Chapter 9A: Entanglement",
+      "label_ru": "Аликс",
+      "notes_ru": ""
     },
     {
       "id": "hl2_215",
@@ -2650,7 +3078,9 @@
       ],
       "label": "lore",
       "notes": "",
-      "chapter": "Chapter 9A: Entanglement"
+      "chapter": "Chapter 9A: Entanglement",
+      "label_ru": "лор",
+      "notes_ru": ""
     },
     {
       "id": "hl2_216",
@@ -2662,7 +3092,9 @@
       ],
       "label": "find dad",
       "notes": "",
-      "chapter": "Chapter 9A: Entanglement"
+      "chapter": "Chapter 9A: Entanglement",
+      "label_ru": "найти отца",
+      "notes_ru": ""
     },
     {
       "id": "hl2_217",
@@ -2674,7 +3106,9 @@
       ],
       "label": "talk to dad",
       "notes": "",
-      "chapter": "Chapter 9A: Entanglement"
+      "chapter": "Chapter 9A: Entanglement",
+      "label_ru": "разговор с отцом",
+      "notes_ru": ""
     },
     {
       "id": "hl2_218",
@@ -2686,7 +3120,9 @@
       ],
       "label": "vents. This moment can be cut a bit shorter",
       "notes": "",
-      "chapter": "Chapter 9A: Entanglement"
+      "chapter": "Chapter 9A: Entanglement",
+      "label_ru": "вентиляция — этот отрезок можно было сделать покороче",
+      "notes_ru": ""
     },
     {
       "id": "hl2_219",
@@ -2698,7 +3134,9 @@
       ],
       "label": "trap room",
       "notes": "",
-      "chapter": "Chapter 9A: Entanglement"
+      "chapter": "Chapter 9A: Entanglement",
+      "label_ru": "комната-ловушка",
+      "notes_ru": ""
     },
     {
       "id": "hl2_220",
@@ -2710,7 +3148,9 @@
       ],
       "label": "Combine ambush",
       "notes": "",
-      "chapter": "Chapter 9A: Entanglement"
+      "chapter": "Chapter 9A: Entanglement",
+      "label_ru": "засада Альянса",
+      "notes_ru": ""
     },
     {
       "id": "hl2_221",
@@ -2722,7 +3162,9 @@
       ],
       "label": "Combine force field",
       "notes": "",
-      "chapter": "Chapter 9A: Entanglement"
+      "chapter": "Chapter 9A: Entanglement",
+      "label_ru": "силовое поле Альянса",
+      "notes_ru": ""
     },
     {
       "id": "hl2_222",
@@ -2735,7 +3177,9 @@
       ],
       "label": "turret section",
       "notes": "",
-      "chapter": "Chapter 9A: Entanglement"
+      "chapter": "Chapter 9A: Entanglement",
+      "label_ru": "секция с турелями",
+      "notes_ru": ""
     },
     {
       "id": "hl2_223",
@@ -2748,7 +3192,9 @@
       ],
       "label": "Mossman is a traitor",
       "notes": "",
-      "chapter": "Chapter 9A: Entanglement"
+      "chapter": "Chapter 9A: Entanglement",
+      "label_ru": "Моссман — предательница",
+      "notes_ru": ""
     },
     {
       "id": "hl2_224",
@@ -2760,7 +3206,9 @@
       ],
       "label": "platforming",
       "notes": "",
-      "chapter": "Chapter 9A: Entanglement"
+      "chapter": "Chapter 9A: Entanglement",
+      "label_ru": "платформинг",
+      "notes_ru": ""
     },
     {
       "id": "hl2_225",
@@ -2773,7 +3221,9 @@
       ],
       "label": "turret section #2 (no more than 3 minutes between bits)",
       "notes": "",
-      "chapter": "Chapter 9A: Entanglement"
+      "chapter": "Chapter 9A: Entanglement",
+      "label_ru": "секция с турелями № 2 (не более 3 минут между событиями)",
+      "notes_ru": ""
     },
     {
       "id": "hl2_226",
@@ -2785,7 +3235,9 @@
       ],
       "label": "dark room",
       "notes": "",
-      "chapter": "Chapter 9A: Entanglement"
+      "chapter": "Chapter 9A: Entanglement",
+      "label_ru": "тёмная комната",
+      "notes_ru": ""
     },
     {
       "id": "hl2_227",
@@ -2798,7 +3250,9 @@
       ],
       "label": "find Mossman",
       "notes": "",
-      "chapter": "Chapter 9A: Entanglement"
+      "chapter": "Chapter 9A: Entanglement",
+      "label_ru": "найти Моссман",
+      "notes_ru": ""
     },
     {
       "id": "hl2_228",
@@ -2811,7 +3265,9 @@
       ],
       "label": "teleportation goes not according to plan. Turret section #3",
       "notes": "",
-      "chapter": "Chapter 9A: Entanglement"
+      "chapter": "Chapter 9A: Entanglement",
+      "label_ru": "телепортация идёт не по плану — секция с турелями № 3",
+      "notes_ru": ""
     },
     {
       "id": "hl2_229",
@@ -2825,7 +3281,9 @@
       ],
       "label": "back to Kleiner. D0G is back. Barney",
       "notes": "",
-      "chapter": "Chapter 9A: Entanglement"
+      "chapter": "Chapter 9A: Entanglement",
+      "label_ru": "назад к Кляйнеру; Пёс вернулся; Барни",
+      "notes_ru": ""
     },
     {
       "id": "hl2_230",
@@ -2837,7 +3295,9 @@
       ],
       "label": "D0G wrecks shit",
       "notes": "",
-      "chapter": "Chapter 10: Anticitizen One"
+      "chapter": "Chapter 10: Anticitizen One",
+      "label_ru": "Пёс разносит всё в пух и прах",
+      "notes_ru": ""
     },
     {
       "id": "hl2_231",
@@ -2849,7 +3309,9 @@
       ],
       "label": "new scanners and rebels",
       "notes": "",
-      "chapter": "Chapter 10: Anticitizen One"
+      "chapter": "Chapter 10: Anticitizen One",
+      "label_ru": "новые сканеры и повстанцы",
+      "notes_ru": ""
     },
     {
       "id": "hl2_232",
@@ -2861,7 +3323,9 @@
       ],
       "label": "no more Breencasts",
       "notes": "",
-      "chapter": "Chapter 10: Anticitizen One"
+      "chapter": "Chapter 10: Anticitizen One",
+      "label_ru": "больше никаких трансляций Брина",
+      "notes_ru": ""
     },
     {
       "id": "hl2_233",
@@ -2874,7 +3338,9 @@
       ],
       "label": "mines",
       "notes": "",
-      "chapter": "Chapter 10: Anticitizen One"
+      "chapter": "Chapter 10: Anticitizen One",
+      "label_ru": "мины",
+      "notes_ru": ""
     },
     {
       "id": "hl2_234",
@@ -2886,7 +3352,9 @@
       ],
       "label": "STRIDER",
       "notes": "",
-      "chapter": "Chapter 10: Anticitizen One"
+      "chapter": "Chapter 10: Anticitizen One",
+      "label_ru": "СТРАЙДЕР",
+      "notes_ru": ""
     },
     {
       "id": "hl2_235",
@@ -2898,7 +3366,9 @@
       ],
       "label": "breencast",
       "notes": "",
-      "chapter": "Chapter 10: Anticitizen One"
+      "chapter": "Chapter 10: Anticitizen One",
+      "label_ru": "трансляция Брина",
+      "notes_ru": ""
     },
     {
       "id": "hl2_236",
@@ -2910,7 +3380,9 @@
       ],
       "label": "inside the house",
       "notes": "",
-      "chapter": "Chapter 10: Anticitizen One"
+      "chapter": "Chapter 10: Anticitizen One",
+      "label_ru": "внутри дома",
+      "notes_ru": ""
     },
     {
       "id": "hl2_237",
@@ -2922,7 +3394,9 @@
       ],
       "label": "Combine gate",
       "notes": "",
-      "chapter": "Chapter 10: Anticitizen One"
+      "chapter": "Chapter 10: Anticitizen One",
+      "label_ru": "ворота Альянса",
+      "notes_ru": ""
     },
     {
       "id": "hl2_238",
@@ -2934,7 +3408,9 @@
       ],
       "label": "tunnel",
       "notes": "",
-      "chapter": "Chapter 10: Anticitizen One"
+      "chapter": "Chapter 10: Anticitizen One",
+      "label_ru": "туннель",
+      "notes_ru": ""
     },
     {
       "id": "hl2_239",
@@ -2946,7 +3422,9 @@
       ],
       "label": "defense",
       "notes": "",
-      "chapter": "Chapter 10: Anticitizen One"
+      "chapter": "Chapter 10: Anticitizen One",
+      "label_ru": "оборона",
+      "notes_ru": ""
     },
     {
       "id": "hl2_240",
@@ -2958,7 +3436,9 @@
       ],
       "label": "toxic sludge",
       "notes": "",
-      "chapter": "Chapter 10: Anticitizen One"
+      "chapter": "Chapter 10: Anticitizen One",
+      "label_ru": "токсичная жижа",
+      "notes_ru": ""
     },
     {
       "id": "hl2_241",
@@ -2970,7 +3450,9 @@
       ],
       "label": "shelling",
       "notes": "",
-      "chapter": "Chapter 10: Anticitizen One"
+      "chapter": "Chapter 10: Anticitizen One",
+      "label_ru": "обстрел",
+      "notes_ru": ""
     },
     {
       "id": "hl2_242",
@@ -2982,7 +3464,9 @@
       ],
       "label": "the bridge",
       "notes": "",
-      "chapter": "Chapter 10: Anticitizen One"
+      "chapter": "Chapter 10: Anticitizen One",
+      "label_ru": "мост",
+      "notes_ru": ""
     },
     {
       "id": "hl2_243",
@@ -2994,7 +3478,9 @@
       ],
       "label": "another bridge",
       "notes": "",
-      "chapter": "Chapter 10: Anticitizen One"
+      "chapter": "Chapter 10: Anticitizen One",
+      "label_ru": "ещё один мост",
+      "notes_ru": ""
     },
     {
       "id": "hl2_244",
@@ -3006,7 +3492,9 @@
       ],
       "label": "Alyx shows up",
       "notes": "",
-      "chapter": "Chapter 10: Anticitizen One"
+      "chapter": "Chapter 10: Anticitizen One",
+      "label_ru": "появляется Аликс",
+      "notes_ru": ""
     },
     {
       "id": "hl2_245",
@@ -3018,7 +3506,9 @@
       ],
       "label": "the generator",
       "notes": "",
-      "chapter": "Chapter 10: Anticitizen One"
+      "chapter": "Chapter 10: Anticitizen One",
+      "label_ru": "генератор",
+      "notes_ru": ""
     },
     {
       "id": "hl2_246",
@@ -3031,7 +3521,9 @@
       ],
       "label": "the bridge is not an option",
       "notes": "",
-      "chapter": "Chapter 10: Anticitizen One"
+      "chapter": "Chapter 10: Anticitizen One",
+      "label_ru": "по мосту не пройти",
+      "notes_ru": ""
     },
     {
       "id": "hl2_247",
@@ -3043,7 +3535,9 @@
       ],
       "label": "underground",
       "notes": "",
-      "chapter": "Chapter 10: Anticitizen One"
+      "chapter": "Chapter 10: Anticitizen One",
+      "label_ru": "подземелье",
+      "notes_ru": ""
     },
     {
       "id": "hl2_248",
@@ -3057,7 +3551,9 @@
       ],
       "label": "sewers, NPC fight",
       "notes": "",
-      "chapter": "Chapter 10: Anticitizen One"
+      "chapter": "Chapter 10: Anticitizen One",
+      "label_ru": "канализация, схватка NPC",
+      "notes_ru": ""
     },
     {
       "id": "hl2_249",
@@ -3069,7 +3565,9 @@
       ],
       "label": "platform",
       "notes": "",
-      "chapter": "Chapter 10: Anticitizen One"
+      "chapter": "Chapter 10: Anticitizen One",
+      "label_ru": "платформа",
+      "notes_ru": ""
     },
     {
       "id": "hl2_250",
@@ -3081,7 +3579,9 @@
       ],
       "label": "snipers",
       "notes": "",
-      "chapter": "Chapter 11: Follow Freeman"
+      "chapter": "Chapter 11: Follow Freeman",
+      "label_ru": "снайперы",
+      "notes_ru": ""
     },
     {
       "id": "hl2_251",
@@ -3094,7 +3594,9 @@
       ],
       "label": "NPC fight",
       "notes": "",
-      "chapter": "Chapter 11: Follow Freeman"
+      "chapter": "Chapter 11: Follow Freeman",
+      "label_ru": "схватка NPC",
+      "notes_ru": ""
     },
     {
       "id": "hl2_252",
@@ -3106,7 +3608,9 @@
       ],
       "label": "the suppressor",
       "notes": "",
-      "chapter": "Chapter 11: Follow Freeman"
+      "chapter": "Chapter 11: Follow Freeman",
+      "label_ru": "подавитель",
+      "notes_ru": ""
     },
     {
       "id": "hl2_253",
@@ -3118,7 +3622,9 @@
       ],
       "label": "the suppressor works",
       "notes": "",
-      "chapter": "Chapter 11: Follow Freeman"
+      "chapter": "Chapter 11: Follow Freeman",
+      "label_ru": "подавитель работает",
+      "notes_ru": ""
     },
     {
       "id": "hl2_254",
@@ -3130,7 +3636,9 @@
       ],
       "label": "special turrets",
       "notes": "",
-      "chapter": "Chapter 11: Follow Freeman"
+      "chapter": "Chapter 11: Follow Freeman",
+      "label_ru": "особые турели",
+      "notes_ru": ""
     },
     {
       "id": "hl2_255",
@@ -3142,7 +3650,9 @@
       ],
       "label": "first generator",
       "notes": "",
-      "chapter": "Chapter 11: Follow Freeman"
+      "chapter": "Chapter 11: Follow Freeman",
+      "label_ru": "первый генератор",
+      "notes_ru": ""
     },
     {
       "id": "hl2_256",
@@ -3154,7 +3664,9 @@
       ],
       "label": "trap room",
       "notes": "",
-      "chapter": "Chapter 11: Follow Freeman"
+      "chapter": "Chapter 11: Follow Freeman",
+      "label_ru": "комната-ловушка",
+      "notes_ru": ""
     },
     {
       "id": "hl2_257",
@@ -3166,7 +3678,9 @@
       ],
       "label": "ambush room",
       "notes": "",
-      "chapter": "Chapter 11: Follow Freeman"
+      "chapter": "Chapter 11: Follow Freeman",
+      "label_ru": "комната-засада",
+      "notes_ru": ""
     },
     {
       "id": "hl2_258",
@@ -3178,7 +3692,9 @@
       ],
       "label": "generator 2",
       "notes": "",
-      "chapter": "Chapter 11: Follow Freeman"
+      "chapter": "Chapter 11: Follow Freeman",
+      "label_ru": "генератор 2",
+      "notes_ru": ""
     },
     {
       "id": "hl2_259",
@@ -3190,7 +3706,9 @@
       ],
       "label": "roof",
       "notes": "",
-      "chapter": "Chapter 11: Follow Freeman"
+      "chapter": "Chapter 11: Follow Freeman",
+      "label_ru": "крыша",
+      "notes_ru": ""
     },
     {
       "id": "hl2_260",
@@ -3204,7 +3722,9 @@
       ],
       "label": "strider fight",
       "notes": "",
-      "chapter": "Chapter 11: Follow Freeman"
+      "chapter": "Chapter 11: Follow Freeman",
+      "label_ru": "бой со Страйдером",
+      "notes_ru": ""
     },
     {
       "id": "hl2_261",
@@ -3216,7 +3736,9 @@
       ],
       "label": "destroyed building",
       "notes": "",
-      "chapter": "Chapter 11: Follow Freeman"
+      "chapter": "Chapter 11: Follow Freeman",
+      "label_ru": "разрушенное здание",
+      "notes_ru": ""
     },
     {
       "id": "hl2_262",
@@ -3228,7 +3750,9 @@
       ],
       "label": "LG Orbifold",
       "notes": "",
-      "chapter": "Chapter 11: Follow Freeman"
+      "chapter": "Chapter 11: Follow Freeman",
+      "label_ru": "LG Orbifold (здание / арена)",
+      "notes_ru": ""
     },
     {
       "id": "hl2_263",
@@ -3241,7 +3765,9 @@
       ],
       "label": "the floor explodes",
       "notes": "",
-      "chapter": "Chapter 11: Follow Freeman"
+      "chapter": "Chapter 11: Follow Freeman",
+      "label_ru": "пол взрывается",
+      "notes_ru": ""
     },
     {
       "id": "hl2_264",
@@ -3255,7 +3781,9 @@
       ],
       "label": "strider fight",
       "notes": "",
-      "chapter": "Chapter 11: Follow Freeman"
+      "chapter": "Chapter 11: Follow Freeman",
+      "label_ru": "бой со Страйдером",
+      "notes_ru": ""
     },
     {
       "id": "hl2_265",
@@ -3267,7 +3795,9 @@
       ],
       "label": "D0G shows up",
       "notes": "",
-      "chapter": "Chapter 11: Follow Freeman"
+      "chapter": "Chapter 11: Follow Freeman",
+      "label_ru": "появляется Пёс",
+      "notes_ru": ""
     },
     {
       "id": "hl2_266",
@@ -3280,7 +3810,9 @@
       ],
       "label": "inside the Citadel",
       "notes": "",
-      "chapter": "Chapter 12: Our Benefactors"
+      "chapter": "Chapter 12: Our Benefactors",
+      "label_ru": "внутри Цитадели",
+      "notes_ru": ""
     },
     {
       "id": "hl2_267",
@@ -3292,7 +3824,9 @@
       ],
       "label": "ride",
       "notes": "",
-      "chapter": "Chapter 12: Our Benefactors"
+      "chapter": "Chapter 12: Our Benefactors",
+      "label_ru": "поездка",
+      "notes_ru": ""
     },
     {
       "id": "hl2_268",
@@ -3304,7 +3838,9 @@
       ],
       "label": "stalker",
       "notes": "",
-      "chapter": "Chapter 12: Our Benefactors"
+      "chapter": "Chapter 12: Our Benefactors",
+      "label_ru": "сталкер",
+      "notes_ru": ""
     },
     {
       "id": "hl2_269",
@@ -3316,7 +3852,9 @@
       ],
       "label": "the place the G-Man showed us in the beginning",
       "notes": "",
-      "chapter": "Chapter 12: Our Benefactors"
+      "chapter": "Chapter 12: Our Benefactors",
+      "label_ru": "место, которое G-Man показывал в самом начале",
+      "notes_ru": ""
     },
     {
       "id": "hl2_270",
@@ -3328,7 +3866,9 @@
       ],
       "label": "striders",
       "notes": "",
-      "chapter": "Chapter 12: Our Benefactors"
+      "chapter": "Chapter 12: Our Benefactors",
+      "label_ru": "страйдеры",
+      "notes_ru": ""
     },
     {
       "id": "hl2_271",
@@ -3340,7 +3880,9 @@
       ],
       "label": "gunships",
       "notes": "",
-      "chapter": "Chapter 12: Our Benefactors"
+      "chapter": "Chapter 12: Our Benefactors",
+      "label_ru": "ганшипы",
+      "notes_ru": ""
     },
     {
       "id": "hl2_272",
@@ -3352,7 +3894,9 @@
       ],
       "label": "supercharged Gravity gun.",
       "notes": "",
-      "chapter": "Chapter 12: Our Benefactors"
+      "chapter": "Chapter 12: Our Benefactors",
+      "label_ru": "сверхзаряженная гравипушка",
+      "notes_ru": ""
     },
     {
       "id": "hl2_273",
@@ -3364,7 +3908,9 @@
       ],
       "label": "Breen talks to us directly",
       "notes": "",
-      "chapter": "Chapter 12: Our Benefactors"
+      "chapter": "Chapter 12: Our Benefactors",
+      "label_ru": "Брин обращается к нам напрямую",
+      "notes_ru": ""
     },
     {
       "id": "hl2_274",
@@ -3376,7 +3922,9 @@
       ],
       "label": "another speech",
       "notes": "",
-      "chapter": "Chapter 12: Our Benefactors"
+      "chapter": "Chapter 12: Our Benefactors",
+      "label_ru": "ещё одна речь",
+      "notes_ru": ""
     },
     {
       "id": "hl2_275",
@@ -3389,7 +3937,9 @@
       ],
       "label": "speech and elevator ride",
       "notes": "",
-      "chapter": "Chapter 12: Our Benefactors"
+      "chapter": "Chapter 12: Our Benefactors",
+      "label_ru": "речь и поездка на лифте",
+      "notes_ru": ""
     },
     {
       "id": "hl2_276",
@@ -3401,7 +3951,9 @@
       ],
       "label": "speech",
       "notes": "",
-      "chapter": "Chapter 12: Our Benefactors"
+      "chapter": "Chapter 12: Our Benefactors",
+      "label_ru": "речь",
+      "notes_ru": ""
     },
     {
       "id": "hl2_277",
@@ -3413,7 +3965,9 @@
       ],
       "label": "strider",
       "notes": "",
-      "chapter": "Chapter 12: Our Benefactors"
+      "chapter": "Chapter 12: Our Benefactors",
+      "label_ru": "страйдер",
+      "notes_ru": ""
     },
     {
       "id": "hl2_278",
@@ -3425,7 +3979,9 @@
       ],
       "label": "ride #2",
       "notes": "",
-      "chapter": "Chapter 12: Our Benefactors"
+      "chapter": "Chapter 12: Our Benefactors",
+      "label_ru": "поездка № 2",
+      "notes_ru": ""
     },
     {
       "id": "hl2_279",
@@ -3437,7 +3993,9 @@
       ],
       "label": "synth room",
       "notes": "",
-      "chapter": "Chapter 12: Our Benefactors"
+      "chapter": "Chapter 12: Our Benefactors",
+      "label_ru": "зал синтов",
+      "notes_ru": ""
     },
     {
       "id": "hl2_280",
@@ -3449,7 +4007,9 @@
       ],
       "label": "City 17",
       "notes": "",
-      "chapter": "Chapter 12: Our Benefactors"
+      "chapter": "Chapter 12: Our Benefactors",
+      "label_ru": "Сити-17",
+      "notes_ru": ""
     },
     {
       "id": "hl2_281",
@@ -3461,7 +4021,9 @@
       ],
       "label": "Mossman",
       "notes": "",
-      "chapter": "Chapter 13: Dark Energy"
+      "chapter": "Chapter 13: Dark Energy",
+      "label_ru": "Моссман",
+      "notes_ru": ""
     },
     {
       "id": "hl2_282",
@@ -3473,7 +4035,9 @@
       ],
       "label": "Breen in the flesh",
       "notes": "",
-      "chapter": "Chapter 13: Dark Energy"
+      "chapter": "Chapter 13: Dark Energy",
+      "label_ru": "Брин во плоти",
+      "notes_ru": ""
     },
     {
       "id": "hl2_283",
@@ -3485,7 +4049,9 @@
       ],
       "label": "Alyx is there",
       "notes": "",
-      "chapter": "Chapter 13: Dark Energy"
+      "chapter": "Chapter 13: Dark Energy",
+      "label_ru": "Аликс здесь",
+      "notes_ru": ""
     },
     {
       "id": "hl2_284",
@@ -3498,7 +4064,9 @@
       ],
       "label": "Mossman stops Breen",
       "notes": "",
-      "chapter": "Chapter 13: Dark Energy"
+      "chapter": "Chapter 13: Dark Energy",
+      "label_ru": "Моссман останавливает Брина",
+      "notes_ru": ""
     },
     {
       "id": "hl2_285",
@@ -3510,7 +4078,9 @@
       ],
       "label": "Advisor",
       "notes": "",
-      "chapter": "Chapter 13: Dark Energy"
+      "chapter": "Chapter 13: Dark Energy",
+      "label_ru": "Советник",
+      "notes_ru": ""
     },
     {
       "id": "hl2_286",
@@ -3522,7 +4092,9 @@
       ],
       "label": "Breen is trying to escape",
       "notes": "",
-      "chapter": "Chapter 13: Dark Energy"
+      "chapter": "Chapter 13: Dark Energy",
+      "label_ru": "Брин пытается сбежать",
+      "notes_ru": ""
     },
     {
       "id": "hl2_287",
@@ -3534,7 +4106,9 @@
       ],
       "label": "the portal is opening",
       "notes": "",
-      "chapter": "Chapter 13: Dark Energy"
+      "chapter": "Chapter 13: Dark Energy",
+      "label_ru": "портал открывается",
+      "notes_ru": ""
     },
     {
       "id": "hl2_288",
@@ -3546,7 +4120,10 @@
       ],
       "label": "GMan shows up",
       "notes": "",
-      "chapter": "Chapter 13: Dark Energy"
+      "chapter": "Chapter 13: Dark Energy",
+      "label_ru": "появляется G-Man",
+      "notes_ru": ""
     }
-  ]
+  ],
+  "title_ru": "Half-Life 2 — Полный разбор игры"
 }

@@ -436,10 +436,15 @@ func get_beat_title(beat_id: int, lang: String = "") -> String:
 func get_beat_clip_count(beat_id: int) -> int:
 	return int(_clip_counts_cache.get(beat_id, 0))
 
-## Returns the 14 backtracking modifier strings from `kgb_beats.json`.
-func get_backtracking_options() -> Array[String]:
+## Returns the 14 localized backtracking modifier strings from `kgb_beats.json`.
+func get_backtracking_options(lang: String = "") -> Array[String]:
+	var use_lang: String = language if lang.is_empty() else lang
 	var result: Array[String] = []
-	var opts_var: Variant = kgb_beats_data.get("backtracking_options")
+	var opts_var: Variant = (
+		kgb_beats_data.get("backtracking_options_ru") if use_lang == "ru" else null
+	)
+	if not (opts_var is Array) or (opts_var as Array).is_empty():
+		opts_var = kgb_beats_data.get("backtracking_options")
 	if opts_var is Array:
 		var opts_arr: Array = opts_var
 		for item: Variant in opts_arr:

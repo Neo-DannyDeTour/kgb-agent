@@ -511,7 +511,7 @@ func _refresh_daemon_status_label() -> void:
 ## Formats OS, RAM, GPU, and tier readout from cached snapshot without synchronous probing.
 func _render_hardware_readout() -> void:
 	if _hardware_snapshot.is_empty():
-		_hardware_label.text = "Probing hardware..."
+		_hardware_label.text = Loc.t("hw_probing_status")
 		return
 	var os_name: String = str(_hardware_snapshot.get("os_name", OS.get_name()))
 	var total_ram: float = float(_hardware_snapshot.get("total_ram_gib", -1.0))

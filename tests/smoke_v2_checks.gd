@@ -55,6 +55,9 @@ const SmokeVideoPerfChecksCls = preload("res://tests/smoke_video_perf_checks.gd"
 ## Wave 1C async hardware probe checks preload.
 const SmokeHwProbeChecksCls = preload("res://tests/smoke_hw_probe_checks.gd")
 
+## Bilingual EN/RU localization parity smoke checks preload.
+const SmokeLocalizationChecksCls = preload("res://tests/smoke_localization_checks.gd")
+
 ## ThemeBuilder preload for focus ring token verification.
 const ThemeBuilderCls = preload("res://scripts/ui/theme_builder.gd")
 
@@ -133,6 +136,7 @@ static func run_all(
 	SmokeFwPromptChecksCls._test_framework_compiler_all_ten(ai_backend, check_fn)
 	SmokeAiRoutingChecksCls._test_beat_studio_stream_isolation(root, data_store, check_fn)
 	SmokeAiClientsChecksCls._test_gemini_migration_and_headers(data_store, check_fn)
+	SmokeLocalizationChecksCls.run_all(root, data_store, check_fn)
 
 
 ## Verifies V1->V2 migration of an in-memory Bella Tunnel Vision project dict.
