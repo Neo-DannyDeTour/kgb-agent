@@ -14,7 +14,7 @@ const MAX_EXAMPLE_CHARS: int = 115
 
 ## Returns language-matched anti-slop and craft guardrails with Shklovsky's Anti-Slop Principle.
 static func get_anti_slop_rules(lang: String = "en") -> String:
-	var anti_slop_principle: String = _find_shklovsky_anti_slop_principle()
+	var anti_slop_principle: String = _find_shklovsky_anti_slop_principle(lang)
 	if lang == "ru":
 		var ru_rules: Array[String] = [
 			"ПРАВИЛА АНТИ-СЛОПА И РЕМЕСЛА:",
@@ -26,9 +26,12 @@ static func get_anti_slop_rules(lang: String = "en") -> String:
 			+ "или тактильном последствии."
 		]
 		if not anti_slop_principle.is_empty():
-			ru_rules.append(
-				"- Принцип анти-слопа (Шкловский / Остранение): %s" % anti_slop_principle
-			)
+			if anti_slop_principle.to_lower().begins_with("принцип анти-слопа"):
+				ru_rules.append("- %s" % anti_slop_principle)
+			else:
+				ru_rules.append(
+					"- Принцип анти-слопа (Шкловский / Остранение): %s" % anti_slop_principle
+				)
 		return "\n".join(ru_rules)
 	var en_rules: Array[String] = [
 		"ANTI-SLOP & CRAFT RULES:",
@@ -44,10 +47,11 @@ static func get_anti_slop_rules(lang: String = "en") -> String:
 
 ## Returns available Formalist and Shklovsky craft lens entries (`id`, `label`) from DataStore.
 static func get_available_craft_lenses(lang: String = "en") -> Array[Dictionary]:
+	var is_ru: bool = (lang == "ru")
 	var out: Array[Dictionary] = [
 		{
 			"id": "none",
-			"label": "Нет (без линзы)" if lang == "ru" else "None (No Craft Lens)"
+			"label": "Нет (без линзы)" if is_ru else "None (No Craft Lens)"
 		}
 	]
 	var fe: Dictionary = DataStore.formalism_extract
@@ -55,15 +59,17 @@ static func get_available_craft_lenses(lang: String = "en") -> Array[Dictionary]
 		var item_var: Variant = fe.get(key)
 		if item_var is Dictionary:
 			var d: Dictionary = item_var
-			var title: String = str(d.get("title", key)).strip_edges()
+			var title: String = _loc_str(d, "title", lang, key)
 			out.append({"id": key, "label": trim_text(title, 64)})
 	var shk_var: Variant = DataStore.craft_lessons.get("shklovsky_screenwriting")
 	if shk_var is Dictionary:
 		var shk: Dictionary = shk_var
-		var shk_title: String = str(shk.get("title", "Shklovsky Screenwriting")).strip_edges()
+		var shk_fb: String = "Шкловский: сценаристика" if is_ru else "Shklovsky Screenwriting"
+		var shk_title: String = _loc_str(shk, "title", lang, shk_fb)
+		var shk_pref: String = "Шкловский" if is_ru else "Shklovsky"
 		out.append({
 			"id": "shklovsky_screenwriting",
-			"label": "Shklovsky: %s" % trim_text(shk_title, 54)
+			"label": "%s: %s" % [shk_pref, trim_text(shk_title, 54)]
 		})
 		var rules_var: Variant = shk.get("rules")
 		if rules_var is Array:
@@ -72,10 +78,10 @@ static func get_available_craft_lenses(lang: String = "en") -> Array[Dictionary]
 					var r: Dictionary = r_var
 					var r_id: String = str(r.get("id", "")).strip_edges()
 					if not r_id.is_empty():
-						var r_title: String = str(r.get("title", r_id)).strip_edges()
+						var r_title: String = _loc_str(r, "title", lang, r_id)
 						out.append({
 							"id": "shklovsky:%s" % r_id,
-							"label": "Shklovsky — %s" % trim_text(r_title, 52)
+							"label": "%s — %s" % [shk_pref, trim_text(r_title, 52)]
 						})
 	return out
 
@@ -86,9 +92,9 @@ static func resolve_craft_lens_block(lens_id: String, lang: String = "en") -> St
 	if clean.is_empty() or clean == "none":
 		return ""
 	if clean == "gogol_overcoat" or clean == "formal_method":
-		return _resolve_formalism_treatise_lens(clean)
+		return _resolve_formalism_treatise_lens(clean, lang)
 	if clean == "shklovsky_screenwriting":
-		return _resolve_shklovsky_manual_lens()
+		return _resolve_shklovsky_manual_lens(lang)
 	if clean.begins_with("shklovsky:") or clean.begins_with("shklovsky_screenwriting:"):
 		var sep_idx: int = clean.find(":")
 		var rule_id: String = clean.substr(sep_idx + 1).strip_edges()
@@ -151,43 +157,51 @@ static func trim_text(text: String, max_chars: int) -> String:
 
 
 ## Extracts Shklovsky's Anti-Slop Principle from `DataStore.formalism_extract` when available.
-static func _find_shklovsky_anti_slop_principle() -> String:
+static func _find_shklovsky_anti_slop_principle(lang: String = "en") -> String:
 	var fm_var: Variant = DataStore.formalism_extract.get("formal_method")
 	if not (fm_var is Dictionary):
 		return ""
 	var fm: Dictionary = fm_var
-	var takeaways_var: Variant = fm.get("game_design_takeaways")
+	var takeaways_var: Variant = _loc_array(fm, "game_design_takeaways", lang)
 	if not (takeaways_var is Array):
 		return ""
 	for item_var: Variant in takeaways_var:
 		var text: String = str(item_var).strip_edges()
-		if text.to_lower().contains("anti-slop"):
+		var low: String = text.to_lower()
+		if low.contains("anti-slop") or low.contains("анти-слоп"):
 			return text
 	return ""
 
 
 ## Resolves an Eikhenbaum treatise (`gogol_overcoat` or `formal_method`) into 3-5 bullets.
-static func _resolve_formalism_treatise_lens(treatise_key: String) -> String:
+static func _resolve_formalism_treatise_lens(treatise_key: String, lang: String = "en") -> String:
 	var t_var: Variant = DataStore.formalism_extract.get(treatise_key)
 	if not (t_var is Dictionary):
 		return ""
 	var treatise: Dictionary = t_var
 	var bullets: Array[String] = []
-	_collect_capped_bullets(bullets, treatise.get("core_principles"), 2, 175)
+	_collect_capped_bullets(bullets, _loc_array(treatise, "core_principles", lang), 2, 175)
 	_collect_capped_bullets(
-		bullets, treatise.get("game_design_takeaways"), MAX_LENS_DIRECTIVES - bullets.size(), 175
+		bullets,
+		_loc_array(treatise, "game_design_takeaways", lang),
+		MAX_LENS_DIRECTIVES - bullets.size(),
+		175
 	)
 	if bullets.size() < MAX_LENS_DIRECTIVES:
 		_collect_capped_bullets(
-			bullets, treatise.get("key_techniques"), MAX_LENS_DIRECTIVES - bullets.size(), 175
+			bullets,
+			_loc_array(treatise, "key_techniques", lang),
+			MAX_LENS_DIRECTIVES - bullets.size(),
+			175
 		)
 	if bullets.is_empty():
 		return ""
-	var title: String = str(treatise.get("title", treatise_key)).strip_edges()
-	var author: String = str(treatise.get("author", "")).strip_edges()
+	var title: String = _loc_str(treatise, "title", lang, treatise_key)
+	var author: String = _loc_str(treatise, "author", lang, "")
+	var prefix: String = "ЛИНЗА РЕМЕСЛА" if lang == "ru" else "CRAFT LENS"
 	var header: String = (
-		"CRAFT LENS — %s (%s):" % [title, author] if not author.is_empty()
-		else "CRAFT LENS — %s:" % title
+		"%s — %s (%s):" % [prefix, title, author] if not author.is_empty()
+		else "%s — %s:" % [prefix, title]
 	)
 	var out: Array[String] = [header]
 	out.append_array(bullets)
@@ -195,7 +209,7 @@ static func _resolve_formalism_treatise_lens(treatise_key: String) -> String:
 
 
 ## Resolves Shklovsky's 1931 screenwriting manual into up to 5 concise rule directives.
-static func _resolve_shklovsky_manual_lens() -> String:
+static func _resolve_shklovsky_manual_lens(lang: String = "en") -> String:
 	var shk_var: Variant = DataStore.craft_lessons.get("shklovsky_screenwriting")
 	if not (shk_var is Dictionary):
 		return ""
@@ -210,17 +224,23 @@ static func _resolve_shklovsky_manual_lens() -> String:
 		if not (r_var is Dictionary):
 			continue
 		var r: Dictionary = r_var
-		var r_title: String = trim_text(str(r.get("title", "")).strip_edges(), 52)
-		var takeaway: String = str(r.get("game_design_takeaway", "")).strip_edges()
+		var r_title: String = trim_text(_loc_str(r, "title", lang, ""), 52)
+		var takeaway: String = _loc_str(r, "game_design_takeaway", lang, "")
 		if takeaway.is_empty():
-			takeaway = str(r.get("principle", "")).strip_edges()
+			takeaway = _loc_str(r, "principle", lang, "")
 		if not takeaway.is_empty():
 			bullets.append("- %s: %s" % [r_title, trim_text(takeaway, 145)])
 	if bullets.is_empty():
 		return ""
-	var title: String = str(shk.get("title", "How to Write Screenplays")).strip_edges()
-	var author: String = str(shk.get("author", "Viktor Shklovsky")).strip_edges()
-	var out: Array[String] = ["CRAFT LENS — %s (%s):" % [title, author]]
+	var is_ru: bool = (lang == "ru")
+	var title: String = _loc_str(
+		shk, "title", lang, "Как писать сценарии" if is_ru else "How to Write Screenplays"
+	)
+	var author: String = _loc_str(
+		shk, "author", lang, "Виктор Шкловский" if is_ru else "Viktor Shklovsky"
+	)
+	var prefix: String = "ЛИНЗА РЕМЕСЛА" if is_ru else "CRAFT LENS"
+	var out: Array[String] = ["%s — %s (%s):" % [prefix, title, author]]
 	out.append_array(bullets)
 	return "\n".join(out)
 
@@ -245,13 +265,13 @@ static func _resolve_shklovsky_rule_lens(rule_id: String, lang: String) -> Strin
 		return ""
 	var is_ru: bool = (lang == "ru")
 	var bullets: Array[String] = []
-	var principle: String = str(target_rule.get("principle", "")).strip_edges()
+	var principle: String = _loc_str(target_rule, "principle", lang, "")
 	if not principle.is_empty():
 		bullets.append(
 			"- %s: %s" % ["Принцип" if is_ru else "Principle", trim_text(principle, 165)]
 		)
-	_collect_capped_bullets(bullets, target_rule.get("details"), 2, 165)
-	var takeaway: String = str(target_rule.get("game_design_takeaway", "")).strip_edges()
+	_collect_capped_bullets(bullets, _loc_array(target_rule, "details", lang), 2, 165)
+	var takeaway: String = _loc_str(target_rule, "game_design_takeaway", lang, "")
 	if not takeaway.is_empty() and bullets.size() < MAX_LENS_DIRECTIVES:
 		bullets.append(
 			"- %s: %s" % [
@@ -260,10 +280,33 @@ static func _resolve_shklovsky_rule_lens(rule_id: String, lang: String) -> Strin
 		)
 	if bullets.is_empty():
 		return ""
-	var r_title: String = str(target_rule.get("title", rule_id)).strip_edges()
-	var out: Array[String] = ["CRAFT LENS — Shklovsky: %s:" % r_title]
+	var r_title: String = _loc_str(target_rule, "title", lang, rule_id)
+	var header: String = (
+		"ЛИНЗА РЕМЕСЛА — Шкловский: %s:" % r_title if is_ru
+		else "CRAFT LENS — Shklovsky: %s:" % r_title
+	)
+	var out: Array[String] = [header]
 	out.append_array(bullets)
 	return "\n".join(out)
+
+
+## Returns `<key>_ru` when `lang == "ru"` and non-empty, else `<key>`, else `fallback`.
+static func _loc_str(d: Dictionary, key: String, lang: String, fallback: String = "") -> String:
+	if lang == "ru":
+		var ru_val: String = str(d.get(key + "_ru", "")).strip_edges()
+		if not ru_val.is_empty():
+			return ru_val
+	var en_val: String = str(d.get(key, "")).strip_edges()
+	return en_val if not en_val.is_empty() else fallback
+
+
+## Returns `<key>_ru` array when `lang == "ru"` and non-empty, else `<key>` array.
+static func _loc_array(d: Dictionary, key: String, lang: String) -> Variant:
+	if lang == "ru":
+		var ru_var: Variant = d.get(key + "_ru")
+		if ru_var is Array and not (ru_var as Array).is_empty():
+			return ru_var
+	return d.get(key)
 
 
 ## Appends up to `limit` trimmed bullet lines from a Variant string array.

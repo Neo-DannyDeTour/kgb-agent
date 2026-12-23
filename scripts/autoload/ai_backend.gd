@@ -9,6 +9,7 @@ class PromptBuilder:
 	## Preloaded Formalist/Shklovsky craft lens and bilingual anti-slop helper.
 	const CraftLensHelperCls = preload("res://scripts/ai/craft_lens_helper.gd")
 	const FrameworkCompilerCls = preload("res://scripts/ai/framework_prompt_compiler.gd")
+	const PromptL10nCls = preload("res://scripts/ai/prompt_l10n.gd")
 
 	## Returns language-matched anti-slop and craft guardrails with Shklovsky's Anti-Slop Principle.
 	static func get_anti_slop_rules(lang: String = "en") -> String:
@@ -33,43 +34,50 @@ class PromptBuilder:
 		craft_lens_id: String = "",
 		include_beat_examples: bool = false
 	) -> Dictionary:
-		var target_lang: String = "Russian" if lang == "ru" else "English"
-		var sys_parts: Array[String] = [
-			"You are a senior narrative & level designer using the Cinematic Gameplay Base "
-			+ "(KGB 55 Beats). Write concise, actionable gameplay beat pitches in %s." % target_lang
-		]
+		var is_ru: bool = (lang == "ru")
+		var sys_parts: Array[String] = [PromptL10nCls.pitch_system_role(lang)]
+		if not framework_id.is_empty() and framework_id.to_lower() != "none":
+			_append_framework_system_rule(sys_parts, framework_id, subtype, lang)
 		_append_craft_lens_rule(sys_parts, craft_lens_id, lang)
 		sys_parts.append(get_anti_slop_rules(lang))
 
 		var lines: Array[String] = []
-		lines.append("GAME / LEVEL CONTEXT:")
-		var default_ctx: String = "General action-adventure level."
+		lines.append("КОНТЕКСТ ИГРЫ / УРОВНЯ:" if is_ru else "GAME / LEVEL CONTEXT:")
+		var default_ctx: String = (
+			"Универсальный приключенческий экшен-уровень." if is_ru
+			else "General action-adventure level."
+		)
 		lines.append(
 			context.strip_edges() if not context.strip_edges().is_empty() else default_ctx
 		)
 		lines.append("")
 
 		if not framework_id.is_empty() and framework_id.to_lower() != "none":
-			var fw_line: String = "MACRO FRAMEWORK: %s" % framework_id
+			var fw_hdr: String = "МАКРОСТРУКТУРА" if is_ru else "MACRO FRAMEWORK"
+			var fw_line: String = "%s: %s" % [fw_hdr, framework_id]
 			if not subtype.is_empty():
-				fw_line += " — Subtype/Archetype: %s" % subtype
+				var sub_lbl: String = "Подтип/Архетип" if is_ru else "Subtype/Archetype"
+				fw_line += " — %s: %s" % [sub_lbl, subtype]
 			lines.append(fw_line)
 			lines.append("")
 
-		lines.append("ROLLED BEAT SEQUENCE TO PITCH:")
+		lines.append(
+			"ВЫПАВШАЯ ПОСЛЕДОВАТЕЛЬНОСТЬ БИТОВ ДЛЯ ПИТЧА:" if is_ru
+			else "ROLLED BEAT SEQUENCE TO PITCH:"
+		)
 		lines.append(_format_beats_block(beats, lang, include_beat_examples))
 
 		if not backtracking_mods.is_empty():
 			lines.append("")
-			lines.append("BACKTRACKING MODIFIERS (Beat #31 active — weave these in):")
+			lines.append(
+				"МОДИФИКАТОРЫ БЭКТРЕКИНГА (Бит #31 активен — вплети их):" if is_ru
+				else "BACKTRACKING MODIFIERS (Beat #31 active — weave these in):"
+			)
 			for mod_text: String in backtracking_mods:
 				lines.append("- " + mod_text)
 
 		lines.append("")
-		lines.append(
-			"TASK: For each numbered beat above, pitch 2 concrete, playable options showing "
-			+ "what the player sees, does, and what breaks or shifts. Keep each beat crisp."
-		)
+		lines.append(PromptL10nCls.pitch_task(lang))
 
 		return {
 			"system": "\n\n".join(sys_parts),
@@ -89,18 +97,11 @@ class PromptBuilder:
 		craft_lens_id: String = "",
 		include_beat_examples: bool = false
 	) -> Dictionary:
-		var target_lang: String = "Russian" if lang == "ru" else "English"
-		var sys_parts: Array[String] = []
-		sys_parts.append(
-			"You are a master game narrative designer and screenwriter writing in %s." % target_lang
-		)
-		sys_parts.append(
-			"STRICT CAUSALITY RULE (Stone & Parker): NEVER connect scenes with 'and then'. "
-			+ "Every beat MUST connect to the next via explicit IF -> BUT -> THEREFORE causality:\n"
-			+ "- IF [current beat goal/action succeeds or begins],\n"
-			+ "- BUT [friction, complication, reversal, or obstacle intervenes],\n"
-			+ "- THEREFORE [player/protagonist is forced into the next beat]."
-		)
+		var is_ru: bool = (lang == "ru")
+		var sys_parts: Array[String] = [
+			PromptL10nCls.story_system_role(lang),
+			PromptL10nCls.story_causality_rule(lang)
+		]
 		var use_aristotle_fw: bool = use_aristotle or framework_id.to_lower() == "aristotle"
 		if use_aristotle_fw:
 			_append_framework_system_rule(sys_parts, "aristotle", subtype, lang)
@@ -110,41 +111,48 @@ class PromptBuilder:
 		sys_parts.append(get_anti_slop_rules(lang))
 
 		var lines: Array[String] = []
-		lines.append("GAME / LEVEL CONTEXT:")
-		var default_ctx: String = "General action-adventure level."
+		lines.append("КОНТЕКСТ ИГРЫ / УРОВНЯ:" if is_ru else "GAME / LEVEL CONTEXT:")
+		var default_ctx: String = (
+			"Универсальный приключенческий экшен-уровень." if is_ru
+			else "General action-adventure level."
+		)
 		lines.append(
 			context.strip_edges() if not context.strip_edges().is_empty() else default_ctx
 		)
 		lines.append("")
 
 		if not framework_id.is_empty() and framework_id.to_lower() != "none":
-			var fw_line: String = "MACRO FRAMEWORK: %s" % framework_id
+			var fw_hdr: String = "МАКРОСТРУКТУРА" if is_ru else "MACRO FRAMEWORK"
+			var fw_line: String = "%s: %s" % [fw_hdr, framework_id]
 			if not subtype.is_empty():
 				fw_line += " (%s)" % subtype
 			lines.append(fw_line)
 			lines.append("")
 
-		lines.append("APPROVED BEAT SEQUENCE:")
+		lines.append(
+			"УТВЕРЖДЁННАЯ ПОСЛЕДОВАТЕЛЬНОСТЬ БИТОВ:" if is_ru else "APPROVED BEAT SEQUENCE:"
+		)
 		lines.append(_format_beats_block(beats, lang, include_beat_examples))
 
 		if not backtracking_mods.is_empty():
 			lines.append("")
-			lines.append("BACKTRACKING RULES APPLIED (#31):")
+			lines.append(
+				"ПРИМЕНЁННЫЕ ПРАВИЛА БЭКТРЕКИНГА (#31):" if is_ru
+				else "BACKTRACKING RULES APPLIED (#31):"
+			)
 			for mod_text: String in backtracking_mods:
 				lines.append("- " + mod_text)
 
 		if not pitch_notes.strip_edges().is_empty():
 			lines.append("")
-			lines.append("STAGE 1 PITCH NOTES TO HONOR:")
+			lines.append(
+				"ЗАМЕТКИ ПИТЧА ЭТАПА 1 (ОБЯЗАТЕЛЬНО УЧЕСТЬ):" if is_ru
+				else "STAGE 1 PITCH NOTES TO HONOR:"
+			)
 			lines.append(pitch_notes.strip_edges())
 
 		lines.append("")
-		lines.append(
-			"OUTPUT FORMAT:\n"
-			+ "1. Write a connected playable level/story treatment covering every beat in order.\n"
-			+ "2. Explicitly mark transitions with **BUT** and **THEREFORE** between beats.\n"
-			+ "3. End with a concise pacing & player-agency summary."
-		)
+		lines.append(PromptL10nCls.story_output_format(lang))
 
 		return {
 			"system": "\n\n".join(sys_parts),
@@ -162,19 +170,12 @@ class PromptBuilder:
 		craft_lens_id: String = "",
 		include_beat_examples: bool = false
 	) -> Dictionary:
-		var target_lang: String = "Russian" if lang == "ru" else "English"
+		var is_ru: bool = (lang == "ru")
 		var strict_lore: bool = bool(lore.get("strict_user_lore", false))
-		var sys_parts: Array[String] = []
-		sys_parts.append(
-			"You are a master game narrative designer and screenwriter writing in %s." % target_lang
-		)
-		sys_parts.append(
-			"STRICT CAUSALITY RULE (Stone & Parker): NEVER connect scenes with 'and then'. "
-			+ "Every beat MUST connect to the next via explicit IF -> BUT -> THEREFORE causality:\n"
-			+ "- IF [current beat goal/action succeeds or begins],\n"
-			+ "- BUT [friction, complication, reversal, or obstacle intervenes],\n"
-			+ "- THEREFORE [player/protagonist is forced into the next beat]."
-		)
+		var sys_parts: Array[String] = [
+			PromptL10nCls.story_system_role(lang),
+			PromptL10nCls.story_causality_rule(lang)
+		]
 		_append_framework_system_rule(sys_parts, framework_id, subtype, lang)
 		_append_craft_lens_rule(sys_parts, craft_lens_id, lang)
 
@@ -184,52 +185,67 @@ class PromptBuilder:
 		var propp_block: String = _format_propp_formula_block(lore.get("propp"), lang)
 
 		if strict_lore:
-			var strict_msg: String = (
-				"STRICT USER LORE CONSTRAINT: Preserve and iterate strictly on the user's "
-				+ "stated World, Enemies, Protagonist, Mission Draft, and Constraints below. "
-				+ "Do NOT invent new factions, characters, or worldbuilding unless asked."
+			sys_parts.append(
+				PromptL10nCls.strict_lore_story_rule(lang, not arch_block.is_empty())
 			)
-			if not arch_block.is_empty():
-				strict_msg += (
-					" Use ONLY the bound Propp character archetypes and stated Bible characters; "
-					+ "do NOT invent extra characters to fill unassigned Propp roles."
-				)
-			sys_parts.append(strict_msg)
 		sys_parts.append(get_anti_slop_rules(lang))
 
-		var is_ru: bool = (lang == "ru")
 		var lines: Array[String] = []
-		_append_lore_section(lines, "CHAPTER", str(lore.get("chapter_title", "")))
-		_append_lore_section(lines, "WORLD & SETTING", str(lore.get("world", "")))
-		_append_lore_section(lines, "CHARACTERS", str(lore.get("characters", "")))
+		_append_lore_section(
+			lines, "ГЛАВА" if is_ru else "CHAPTER", str(lore.get("chapter_title", ""))
+		)
+		_append_lore_section(
+			lines, "МИР И СЕТТИНГ" if is_ru else "WORLD & SETTING", str(lore.get("world", ""))
+		)
+		_append_lore_section(
+			lines, "ПЕРСОНАЖИ" if is_ru else "CHARACTERS", str(lore.get("characters", ""))
+		)
 		_append_lore_section(
 			lines,
 			"АРХЕТИПЫ ПЕРСОНАЖЕЙ ПРОППА" if is_ru else "PROPP CHARACTER ARCHETYPES",
 			arch_block
 		)
-		_append_lore_section(lines, "ITEMS, WEAPONS & GADGETS", str(lore.get("items", "")))
-		_append_lore_section(lines, "ENEMIES & FACTIONS", str(lore.get("enemies", "")))
-		var protag_block: String = EntityRegistryCls.format_protagonists_for_prompt(lore)
+		_append_lore_section(
+			lines,
+			"ПРЕДМЕТЫ, ОРУЖИЕ И ГАДЖЕТЫ" if is_ru else "ITEMS, WEAPONS & GADGETS",
+			str(lore.get("items", ""))
+		)
+		_append_lore_section(
+			lines,
+			"ВРАГИ И ФРАКЦИИ" if is_ru else "ENEMIES & FACTIONS",
+			str(lore.get("enemies", ""))
+		)
+		var protag_block: String = EntityRegistryCls.format_protagonists_for_prompt(lore, lang)
 		if not protag_block.is_empty():
-			_append_lore_section(lines, "PROTAGONIST", protag_block)
+			_append_lore_section(lines, "ПРОТАГОНИСТ" if is_ru else "PROTAGONIST", protag_block)
 		else:
 			_append_lore_section(
-				lines, "PROTAGONIST & MECHANICS", str(lore.get("protagonist", ""))
+				lines,
+				"ПРОТАГОНИСТ И МЕХАНИКИ" if is_ru else "PROTAGONIST & MECHANICS",
+				str(lore.get("protagonist", ""))
 			)
 		_append_lore_section(
-			lines, "GAMEPLAY MECHANICS", str(lore.get("gameplay_mechanics", ""))
+			lines,
+			"ГЕЙМПЛЕЙНЫЕ МЕХАНИКИ" if is_ru else "GAMEPLAY MECHANICS",
+			str(lore.get("gameplay_mechanics", ""))
 		)
-		_append_lore_section(lines, "CHAPTER MISSION", str(lore.get("mission", "")))
+		_append_lore_section(
+			lines, "МИССИЯ ГЛАВЫ" if is_ru else "CHAPTER MISSION", str(lore.get("mission", ""))
+		)
 		_append_lore_section(
 			lines,
-			"EXISTING STORY / MISSION DRAFT",
+			"ТЕКУЩИЙ ЧЕРНОВИК ИСТОРИИ / МИССИИ" if is_ru else "EXISTING STORY / MISSION DRAFT",
 			str(lore.get("story_mission", ""))
 		)
-		_append_lore_section(lines, "TONE & CONSTRAINTS", str(lore.get("tone_constraints", "")))
 		_append_lore_section(
 			lines,
-			"REGISTERED ENTITIES",
-			EntityRegistryCls.format_entities_for_prompt(lore)
+			"ТОН И ОГРАНИЧЕНИЯ" if is_ru else "TONE & CONSTRAINTS",
+			str(lore.get("tone_constraints", ""))
+		)
+		_append_lore_section(
+			lines,
+			"ЗАРЕГИСТРИРОВАННЫЕ СУЩНОСТИ" if is_ru else "REGISTERED ENTITIES",
+			EntityRegistryCls.format_entities_for_prompt(lore, lang)
 		)
 		_append_lore_section(
 			lines,
@@ -238,32 +254,37 @@ class PromptBuilder:
 		)
 
 		if not framework_id.is_empty() and framework_id.to_lower() != "none":
-			var fw_line: String = "MACRO FRAMEWORK: %s" % framework_id
+			var fw_hdr: String = "МАКРОСТРУКТУРА" if is_ru else "MACRO FRAMEWORK"
+			var fw_line: String = "%s: %s" % [fw_hdr, framework_id]
 			if not subtype.is_empty():
 				fw_line += " — %s" % subtype
 			lines.append(fw_line)
 			lines.append("")
 
-		lines.append("APPROVED BEAT SEQUENCE:")
+		lines.append(
+			"УТВЕРЖДЁННАЯ ПОСЛЕДОВАТЕЛЬНОСТЬ БИТОВ:" if is_ru else "APPROVED BEAT SEQUENCE:"
+		)
 		lines.append(_format_beats_block(beats_rows, lang, include_beat_examples))
 
 		if not backtracking_mods.is_empty():
 			lines.append("")
-			lines.append("BACKTRACKING RULES APPLIED (#31):")
+			lines.append(
+				"ПРИМЕНЁННЫЕ ПРАВИЛА БЭКТРЕКИНГА (#31):" if is_ru
+				else "BACKTRACKING RULES APPLIED (#31):"
+			)
 			for mod_text: String in backtracking_mods:
 				lines.append("- " + mod_text)
 
 		lines.append("")
-		lines.append(
-			"OUTPUT FORMAT:\n"
-			+ "1. Write a connected playable level/story treatment covering every beat in order.\n"
-			+ "2. Explicitly mark transitions with **BUT** and **THEREFORE** between beats.\n"
-			+ "3. End with a concise pacing & player-agency summary."
-		)
+		lines.append(PromptL10nCls.story_output_format(lang))
 
 		var sys_str: String = "\n\n".join(sys_parts)
 		var user_str: String = "\n".join(lines)
-		var combined: String = "=== SYSTEM ===\n%s\n\n=== USER ===\n%s" % [sys_str, user_str]
+		var preview_tpl: String = (
+			"=== СИСТЕМА ===\n%s\n\n=== ПОЛЬЗОВАТЕЛЬ ===\n%s" if is_ru
+			else "=== SYSTEM ===\n%s\n\n=== USER ===\n%s"
+		)
+		var combined: String = preview_tpl % [sys_str, user_str]
 		return {
 			"system": sys_str,
 			"user": user_str,
@@ -282,7 +303,6 @@ class PromptBuilder:
 		include_beat_examples: bool = false,
 		chapter_context: Dictionary = {}
 	) -> Dictionary:
-		var target_lang: String = "Russian" if lang == "ru" else "English"
 		var is_ru: bool = (lang == "ru")
 		var propp_src: Variant = chapter_propp if not chapter_propp.is_empty() else bible.get("propp")
 		var arch_block: String = _format_propp_archetypes_block(
@@ -295,66 +315,72 @@ class PromptBuilder:
 			chapter_context.get("draft_mode", "replace")
 		).to_lower().strip_edges()
 		var sys_parts: Array[String] = [
-			"You are a senior game screenwriter writing Fountain screenplay scenes in %s."
-			% target_lang,
-			"FORMAT RULES:\n"
-			+ "- Output clean Fountain format (INT./EXT. scene headings, crisp action lines, "
-			+ "UPPERCASE character cues, concise playable dialogue).\n"
-			+ "- Do not wrap output in markdown code fences.\n"
-			+ "- Keep action visual, playable, and tightly focused on this single beat.",
-			"CAUSALITY RULE (Stone & Parker): NEVER connect scenes with 'and then'. "
-			+ "Link the previous beat, this target beat, and the next beat via explicit "
-			+ "IF -> BUT -> THEREFORE causality:\n"
-			+ "- IF [carryover action or state from the previous beat],\n"
-			+ "- BUT [friction, complication, reversal, or obstacle in this target beat],\n"
-			+ "- THEREFORE [consequence that propels the player into the next beat]."
+			PromptL10nCls.screenplay_system_role(lang),
+			PromptL10nCls.screenplay_format_rules(lang),
+			PromptL10nCls.screenplay_causality_rule(lang)
 		]
 		if not fw_id.is_empty():
 			_append_framework_system_rule(sys_parts, fw_id, subtype, lang)
 		if not arch_block.is_empty() or not propp_block.is_empty():
 			_append_framework_system_rule(sys_parts, "propp", "", lang)
 		_append_craft_lens_rule(sys_parts, craft_lens_id, lang)
-		sys_parts.append(get_anti_slop_rules(lang))
 		if bool(bible.get("strict_user_lore", false)):
-			var strict_msg: String = (
-				"STRICT USER LORE CONSTRAINT: Honor the Game Bible facts below. "
-				+ "Do not invent new factions or lore unless needed for staging."
+			sys_parts.append(
+				PromptL10nCls.strict_lore_screenplay_rule(lang, not arch_block.is_empty())
 			)
-			if not arch_block.is_empty():
-				strict_msg += (
-					" Cast ONLY the bound Propp character archetypes and Game Bible characters; "
-					+ "do NOT invent extra characters."
-				)
-			sys_parts.append(strict_msg)
 		sys_parts.append(get_anti_slop_rules(lang))
 
 		var lines: Array[String] = []
-		_append_lore_section(lines, "CHAPTER", chapter_title)
-		_append_lore_section(lines, "WORLD & SETTING", str(bible.get("world", "")))
-		_append_lore_section(lines, "CHARACTERS", str(bible.get("characters", "")))
+		_append_lore_section(lines, "ГЛАВА" if is_ru else "CHAPTER", chapter_title)
+		_append_lore_section(
+			lines, "МИР И СЕТТИНГ" if is_ru else "WORLD & SETTING", str(bible.get("world", ""))
+		)
+		_append_lore_section(
+			lines, "ПЕРСОНАЖИ" if is_ru else "CHARACTERS", str(bible.get("characters", ""))
+		)
 		_append_lore_section(
 			lines,
 			"АРХЕТИПЫ ПЕРСОНАЖЕЙ ПРОППА" if is_ru else "PROPP CHARACTER ARCHETYPES",
 			arch_block
 		)
-		_append_lore_section(lines, "ITEMS, WEAPONS & GADGETS", str(bible.get("items", "")))
-		_append_lore_section(lines, "ENEMIES & FACTIONS", str(bible.get("enemies", "")))
-		var protag_block: String = EntityRegistryCls.format_protagonists_for_prompt(bible)
-		if not protag_block.is_empty():
-			_append_lore_section(lines, "PROTAGONIST", protag_block)
-		else:
-			_append_lore_section(
-				lines, "PROTAGONIST & MECHANICS", str(bible.get("protagonist", ""))
-			)
-		_append_lore_section(
-			lines, "GAMEPLAY MECHANICS", str(bible.get("gameplay_mechanics", ""))
-		)
-		_append_lore_section(lines, "CHAPTER MISSION", str(chapter_context.get("mission", "")))
-		_append_lore_section(lines, "TONE & CONSTRAINTS", str(bible.get("tone_constraints", "")))
 		_append_lore_section(
 			lines,
-			"REGISTERED ENTITIES",
-			EntityRegistryCls.format_entities_for_prompt(bible)
+			"ПРЕДМЕТЫ, ОРУЖИЕ И ГАДЖЕТЫ" if is_ru else "ITEMS, WEAPONS & GADGETS",
+			str(bible.get("items", ""))
+		)
+		_append_lore_section(
+			lines,
+			"ВРАГИ И ФРАКЦИИ" if is_ru else "ENEMIES & FACTIONS",
+			str(bible.get("enemies", ""))
+		)
+		var protag_block: String = EntityRegistryCls.format_protagonists_for_prompt(bible, lang)
+		if not protag_block.is_empty():
+			_append_lore_section(lines, "ПРОТАГОНИСТ" if is_ru else "PROTAGONIST", protag_block)
+		else:
+			_append_lore_section(
+				lines,
+				"ПРОТАГОНИСТ И МЕХАНИКИ" if is_ru else "PROTAGONIST & MECHANICS",
+				str(bible.get("protagonist", ""))
+			)
+		_append_lore_section(
+			lines,
+			"ГЕЙМПЛЕЙНЫЕ МЕХАНИКИ" if is_ru else "GAMEPLAY MECHANICS",
+			str(bible.get("gameplay_mechanics", ""))
+		)
+		_append_lore_section(
+			lines,
+			"МИССИЯ ГЛАВЫ" if is_ru else "CHAPTER MISSION",
+			str(chapter_context.get("mission", ""))
+		)
+		_append_lore_section(
+			lines,
+			"ТОН И ОГРАНИЧЕНИЯ" if is_ru else "TONE & CONSTRAINTS",
+			str(bible.get("tone_constraints", ""))
+		)
+		_append_lore_section(
+			lines,
+			"ЗАРЕГИСТРИРОВАННЫЕ СУЩНОСТИ" if is_ru else "REGISTERED ENTITIES",
+			EntityRegistryCls.format_entities_for_prompt(bible, lang)
 		)
 		_append_lore_section(
 			lines,
@@ -363,7 +389,8 @@ class PromptBuilder:
 		)
 
 		if not fw_id.is_empty() and fw_id.to_lower() != "none":
-			var fw_line: String = "MACRO FRAMEWORK: %s" % fw_id
+			var fw_hdr: String = "МАКРОСТРУКТУРА" if is_ru else "MACRO FRAMEWORK"
+			var fw_line: String = "%s: %s" % [fw_hdr, fw_id]
 			if not subtype.is_empty():
 				fw_line += " — %s" % subtype
 			lines.append(fw_line)
@@ -378,7 +405,10 @@ class PromptBuilder:
 				if not m_str.is_empty():
 					clean_mods.append(m_str)
 			if not clean_mods.is_empty():
-				lines.append("BACKTRACKING RULES APPLIED (#31):")
+				lines.append(
+					"ПРИМЕНЁННЫЕ ПРАВИЛА БЭКТРЕКИНГА (#31):" if is_ru
+					else "BACKTRACKING RULES APPLIED (#31):"
+				)
 				for mod_text: String in clean_mods:
 					lines.append("- " + mod_text)
 				lines.append("")
@@ -386,57 +416,52 @@ class PromptBuilder:
 		var story_excerpt: String = _cap_prompt_text(
 			str(chapter_context.get("story_text", "")), 1800
 		)
-		_append_lore_section(lines, "CHAPTER TREATMENT EXCERPT (STAGE 3)", story_excerpt)
+		_append_lore_section(
+			lines,
+			"ФРАГМЕНТ ТРИТМЕНТА ГЛАВЫ (ЭТАП 3)" if is_ru else "CHAPTER TREATMENT EXCERPT (STAGE 3)",
+			story_excerpt
+		)
 
 		var prev_summary: String = _format_neighbor_beat(chapter_context.get("prev_beat"), lang)
-		_append_lore_section(lines, "PREVIOUS BEAT (leads into this scene)", prev_summary)
+		_append_lore_section(
+			lines,
+			"ПРЕДЫДУЩИЙ БИТ (подводит к этой сцене)" if is_ru
+			else "PREVIOUS BEAT (leads into this scene)",
+			prev_summary
+		)
 
-		if not fw_id.is_empty() and fw_id.to_lower() != "none":
-			var fw_line: String = "MACRO FRAMEWORK: %s" % fw_id
-			if not subtype.is_empty():
-				fw_line += " — %s" % subtype
-			lines.append(fw_line)
-			lines.append("")
-
-		lines.append("TARGET BEAT:")
+		lines.append("ЦЕЛЕВОЙ БИТ:" if is_ru else "TARGET BEAT:")
 		lines.append(_format_beats_block([beat], lang, include_beat_examples))
 
 		var next_summary: String = _format_neighbor_beat(chapter_context.get("next_beat"), lang)
 		if not next_summary.is_empty():
 			lines.append("")
-			_append_lore_section(lines, "NEXT BEAT (this scene must set up)", next_summary)
+			_append_lore_section(
+				lines,
+				"СЛЕДУЮЩИЙ БИТ (к которому должна подвести сцена)" if is_ru
+				else "NEXT BEAT (this scene must set up)",
+				next_summary
+			)
 		var clean_existing: String = existing_script.strip_edges()
 		if not clean_existing.is_empty():
 			lines.append("")
 			if draft_mode == "append":
 				lines.append(
-					"EXISTING DRAFT PREFIX FOR THIS BEAT "
+					"НАЧАЛО ТЕКУЩЕГО ЧЕРНОВИКА ЭТОГО БИТА "
+					+ "(продолжи с конца; НЕ повторяй строки выше):" if is_ru
+					else "EXISTING DRAFT PREFIX FOR THIS BEAT "
 					+ "(continue from the end; do NOT repeat lines above):"
 				)
 			else:
 				lines.append(
-					"EXISTING DRAFT FOR THIS BEAT "
+					"ТЕКУЩИЙ ЧЕРНОВИК ЭТОГО БИТА "
+					+ "(перепиши и отшлифуй в одну цельную сцену):" if is_ru
+					else "EXISTING DRAFT FOR THIS BEAT "
 					+ "(rewrite and polish into one complete scene):"
 				)
 			lines.append(clean_existing)
 		lines.append("")
-		if not clean_existing.is_empty() and draft_mode == "append":
-			lines.append(
-				"TASK: Continue the Fountain screenplay scene from where the existing draft ends. "
-				+ "Output ONLY the new continuation lines without repeating the existing prefix."
-			)
-		elif not clean_existing.is_empty():
-			lines.append(
-				"TASK: Write a complete, polished Fountain screenplay scene for this beat "
-				+ "replacing the draft above. Do not duplicate scenes. Include concrete staging, "
-				+ "environmental storytelling, and player-facing interaction."
-			)
-		else:
-			lines.append(
-				"TASK: Write the Fountain screenplay scene for this beat only. "
-				+ "Include concrete staging, environmental storytelling, "
-				+ "and player-facing interaction."
-			)
+		lines.append(PromptL10nCls.screenplay_task(lang, not clean_existing.is_empty(), draft_mode))
 		return {
 			"system": "\n\n".join(sys_parts),
 			"user": "\n".join(lines)
@@ -461,7 +486,8 @@ class PromptBuilder:
 		var nb_line: String = _format_beats_block([nb], lang)
 		var excerpt: String = _cap_prompt_text(str(nb.get("excerpt", "")), 600)
 		if not excerpt.is_empty():
-			return "%s\nScene Excerpt:\n%s" % [nb_line, excerpt]
+			var exc_lbl: String = "Фрагмент сцены" if lang == "ru" else "Scene Excerpt"
+			return "%s\n%s:\n%s" % [nb_line, exc_lbl, excerpt]
 		return nb_line
 
 	## Appends framework-specific narrative structure instructions to `sys_parts`.
@@ -631,6 +657,7 @@ class PromptBuilder:
 		lang: String,
 		include_examples: bool = false
 	) -> String:
+		var is_ru: bool = (lang == "ru")
 		var lines: Array[String] = []
 		var current_act: int = -1
 		for idx: int in range(beats.size()):
@@ -640,7 +667,8 @@ class PromptBuilder:
 				current_act = act_idx
 				if not lines.is_empty():
 					lines.append("")
-				lines.append("ACT %d:" % (current_act + 1))
+				var act_tpl: String = "АКТ %d:" if is_ru else "ACT %d:"
+				lines.append(act_tpl % (current_act + 1))
 
 			var custom_title: String = str(row.get("custom_title", "")).strip_edges()
 			var beat_ids_var: Variant = row.get("beat_ids")
@@ -676,7 +704,7 @@ class PromptBuilder:
 			elif not labels.is_empty():
 				body_str = " + ".join(labels)
 			else:
-				body_str = "(Custom Beat)"
+				body_str = "(Пользовательский бит)" if is_ru else "(Custom Beat)"
 
 			var seq_code: String = str(row.get("seq_code", "")).strip_edges()
 			var seq_prefix: String = "[SEQ. %s] " % seq_code if not seq_code.is_empty() else ""
@@ -686,20 +714,22 @@ class PromptBuilder:
 				if row.has("synopsis") else str(row.get("notes", "")).strip_edges()
 			)
 			if not notes.is_empty():
-				row_line += " | Designer Note: %s" % notes
+				var note_lbl: String = "Заметка дизайнера" if is_ru else "Designer Note"
+				row_line += " | %s: %s" % [note_lbl, notes]
+			var ent_lbl: String = "Сущности" if is_ru else "Entities"
 			var ent_names_var: Variant = row.get("entity_names")
 			if ent_names_var is Array and not (ent_names_var as Array).is_empty():
 				var enames: Array[String] = []
 				for n_var: Variant in (ent_names_var as Array):
 					enames.append(str(n_var))
-				row_line += " | Entities: %s" % ", ".join(enames)
+				row_line += " | %s: %s" % [ent_lbl, ", ".join(enames)]
 			else:
 				var ent_slugs_var: Variant = row.get("entity_slugs")
 				if ent_slugs_var is Array and not (ent_slugs_var as Array).is_empty():
 					var eslugs: Array[String] = []
 					for s_var: Variant in (ent_slugs_var as Array):
 						eslugs.append("#%s" % str(s_var))
-					row_line += " | Entities: %s" % ", ".join(eslugs)
+					row_line += " | %s: %s" % [ent_lbl, ", ".join(eslugs)]
 			lines.append(row_line)
 			if not rich_lines.is_empty():
 				lines.append_array(rich_lines)
