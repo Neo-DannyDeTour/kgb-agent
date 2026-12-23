@@ -411,7 +411,7 @@ static func collect_project_beats(
 	return result
 
 
-## Validates screenplay cues, duplicate entity slugs, and dangling beat entity IDs.
+## Validates screenplay cues, duplicate entity slugs, dangling entity IDs, and dangling links.
 static func validate_project_screenplay(
 	project: Dictionary,
 	chapter_filter_id: String = ""
@@ -420,14 +420,21 @@ static func validate_project_screenplay(
 	var unknown_speakers: Array[Dictionary] = []
 	var duplicate_slugs: Array[Dictionary] = []
 	var missing_entity_ids: Array[Dictionary] = []
+	var dangling_links: Array[Dictionary] = []
 	var entities: Array = EntityRegistryCls.get_entities(project)
 	var entity_map: Dictionary = EntityRegistryCls.build_entity_map(project)
 	var char_lookup: Dictionary = _build_character_cue_lookup(entities)
 	_check_entity_slug_conflicts(entities, duplicate_slugs, issues)
 	var beat_scripts: Dictionary = _get_beat_scripts(project)
-	var beats: Array[Dictionary] = collect_project_beats(project, chapter_filter_id)
+	var all_beats: Array[Dictionary] = collect_project_beats(project, "")
+	var link_lookup: Dictionary = _build_beat_link_target_lookup(all_beats)
+	var beats: Array[Dictionary] = (
+		all_beats if chapter_filter_id.is_empty()
+		else collect_project_beats(project, chapter_filter_id)
+	)
 	for beat: Dictionary in beats:
 		_check_beat_missing_entities(beat, entity_map, missing_entity_ids, issues)
+		_check_beat_dangling_links(beat, link_lookup, dangling_links, issues)
 		var ch_id: String = str(beat.get("chapter_id", ""))
 		var buid: String = str(beat.get("beat_uid", ""))
 		var skey: String = "%s::%s" % [ch_id, buid]
@@ -440,7 +447,8 @@ static func validate_project_screenplay(
 		"issues": issues,
 		"unknown_speakers": unknown_speakers,
 		"duplicate_slugs": duplicate_slugs,
-		"missing_entity_ids": missing_entity_ids
+		"missing_entity_ids": missing_entity_ids,
+		"dangling_links": dangling_links
 	}
 
 
@@ -1330,6 +1338,80 @@ static func _check_beat_missing_entities(
 			}
 			missing_entity_ids.append(miss)
 			issues.append(miss)
+
+
+## Builds lookup dictionaries of valid link targets across all project beats.
+static func _build_beat_link_target_lookup(all_beats: Array[Dictionary]) -> Dictionary:
+	var by_composite: Dictionary = {}
+	var by_uid: Dictionary = {}
+	var by_seq: Dictionary = {}
+	var by_node: Dictionary = {}
+	for b_dict: Dictionary in all_beats:
+		var ch_id: String = str(b_dict.get("chapter_id", "")).strip_edges()
+		var uid: String = str(b_dict.get("beat_uid", "")).strip_edges()
+		var seq: String = str(b_dict.get("seq_code", "")).strip_edges()
+		if not ch_id.is_empty() and not uid.is_empty():
+			by_composite["%s::%s" % [ch_id, uid]] = true
+		if not uid.is_empty():
+			by_uid[uid] = true
+		if not seq.is_empty():
+			by_seq[seq] = true
+		if not seq.is_empty() and not uid.is_empty():
+			by_node["seq_%s_%s" % [seq.to_lower(), uid.to_lower()]] = true
+	return {
+		"by_composite": by_composite,
+		"by_uid": by_uid,
+		"by_seq": by_seq,
+		"by_node": by_node
+	}
+
+
+## Records any outgoing link in `beat["links"]` whose target does not exist in `link_lookup`.
+static func _check_beat_dangling_links(
+	beat: Dictionary,
+	link_lookup: Dictionary,
+	dangling_links: Array[Dictionary],
+	issues: Array[Dictionary]
+) -> void:
+	var links_var: Variant = beat.get("links")
+	if not (links_var is Array):
+		return
+	var by_composite: Dictionary = link_lookup.get("by_composite", {})
+	var by_uid: Dictionary = link_lookup.get("by_uid", {})
+	var by_seq: Dictionary = link_lookup.get("by_seq", {})
+	var by_node: Dictionary = link_lookup.get("by_node", {})
+	var ch_id: String = str(beat.get("chapter_id", "")).strip_edges()
+	var buid: String = str(beat.get("beat_uid", "")).strip_edges()
+	var seq_code: String = str(beat.get("seq_code", "")).strip_edges()
+	for link_var: Variant in (links_var as Array):
+		if not (link_var is Dictionary):
+			continue
+		var link: Dictionary = link_var
+		var target_key: String = str(link.get("target", "")).strip_edges()
+		if target_key.is_empty():
+			continue
+		var local_key: String = "%s::%s" % [ch_id, target_key]
+		var found: bool = (
+			by_composite.has(target_key)
+			or by_composite.has(local_key)
+			or by_uid.has(target_key)
+			or by_seq.has(target_key)
+			or by_node.has(target_key.to_lower())
+		)
+		if found:
+			continue
+		var diag: Dictionary = {
+			"code": "dangling_link",
+			"severity": "error",
+			"chapter_id": ch_id,
+			"beat_uid": buid,
+			"seq_code": seq_code,
+			"target": target_key,
+			"label": str(link.get("label", "")).strip_edges(),
+			"message": "SEQ. %s links to missing target '%s'" % [seq_code, target_key]
+		}
+		dangling_links.append(diag)
+		issues.append(diag)
 
 
 ## Scans Fountain lines for `_is_character_cue` speakers missing from registered characters.
