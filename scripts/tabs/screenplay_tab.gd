@@ -88,6 +88,7 @@ var _completion_forced: bool = false
 
 ## AI draft streaming state and child one-shot debounce/flush timers.
 var _ai_draft_active: bool = false
+var _ai_repair_active: bool = false
 var _ai_draft_mode: String = "replace"
 var _ai_draft_key: String = ""
 var _ai_draft_seq: String = ""
@@ -164,6 +165,7 @@ func _ready() -> void:
 	_setup_timers()
 	_diag_panel = DiagnosticsPanelCls.create_in(_preview_rich.get_parent(), "fountain")
 	_diag_panel.strip_fences_requested.connect(_on_strip_fences_pressed)
+	_diag_panel.fix_with_ai_requested.connect(_on_fix_fountain_with_ai_pressed)
 	_configure_script_edit()
 	_connect_ui_signals()
 	_bind_event_signals(true)
@@ -527,7 +529,7 @@ func _load_beat_into_editor(beat: Dictionary) -> void:
 	_loading_ui = false
 	_refresh_autocomplete_index()
 	_refresh_preview()
-	_diag_panel.validate_and_show_fountain(body)
+	_run_fountain_diagnostics(body)
 ## Toggles editor interactivity and empty-state guidance label.
 func _set_editor_enabled(has_beat: bool) -> void:
 	_empty_hint.visible = not has_beat
@@ -648,7 +650,7 @@ func _commit_script_edit(custom_label: String = "") -> bool:
 	if not saved.is_empty():
 		_set_status("Saved: %s" % label, false)
 		_refresh_current_outline_label()
-	_diag_panel.validate_and_show_fountain(new_text)
+	_run_fountain_diagnostics(new_text)
 	_refresh_autocomplete_index()
 	return not saved.is_empty()
 
@@ -1191,8 +1193,10 @@ func _on_ai_draft_pressed() -> void:
 		AIBackend.stop_generation()
 		_flush_pending_ai_tokens()
 		_ai_draft_active = false
+		_ai_repair_active = false
 		_ai_editor_initialized = false
 		_ai_draft_btn.text = Loc.t("script_ai_draft_btn")
+		_diag_panel.set_ai_busy(false)
 		_restore_replace_prefix_if_active()
 		_set_status("AI draft cancelled", false)
 		_refresh_preview()
@@ -1204,6 +1208,8 @@ func _on_ai_draft_pressed() -> void:
 		return
 	_flush_all_dirty()
 	_ai_draft_active = true
+	_ai_repair_active = false
+	_diag_panel.set_ai_busy(true)
 	_ai_draft_mode = _get_selected_draft_mode()
 	_ai_draft_key = _get_beat_key(_current_beat)
 	_ai_draft_seq = str(_current_beat.get("seq_code", ""))
@@ -1307,9 +1313,12 @@ func _on_generation_finished(full_response: String) -> void:
 	if not _ai_draft_active:
 		return
 	_flush_pending_ai_tokens()
+	var was_repair: bool = _ai_repair_active
 	_ai_draft_active = false
+	_ai_repair_active = false
 	_ai_editor_initialized = false
 	_ai_draft_btn.text = Loc.t("script_ai_draft_btn")
+	_diag_panel.set_ai_busy(false)
 	if _ai_draft_buffer.is_empty() and not full_response.is_empty():
 		_ai_draft_buffer = full_response
 	var combined: String = _assemble_draft_output(true)
@@ -1327,12 +1336,57 @@ func _on_generation_finished(full_response: String) -> void:
 	_dirty_script = false
 	var pid: String = DataStore.active_project_id
 	if not pid.is_empty():
-		var label: String = "AI draft (SEQ. %s)" % _ai_draft_seq
+		var prefix_lbl: String = "AI structural repair" if was_repair else "AI draft"
+		var label: String = "%s (SEQ. %s)" % [prefix_lbl, _ai_draft_seq]
 		DataStore.save_project(pid, _project, label, SOURCE_TAB)
 		_set_status("Saved: %s" % label, false)
 	_refresh_autocomplete_index()
 	_refresh_preview()
-	_diag_panel.validate_and_show_fountain(combined)
+	_run_fountain_diagnostics(combined)
+## Builds Fountain validation context from active beat, chapter craft lens, and Game Bible lore.
+func _build_fountain_validation_context() -> Dictionary:
+	var bible_var: Variant = _project.get("bible")
+	var bible: Dictionary = bible_var if bible_var is Dictionary else {}
+	var ch: Dictionary = _get_chapter_for_beat(_project, _current_beat)
+	return {
+		"beat": _current_beat,
+		"entities": bible.get("entities", []),
+		"strict_user_lore": bool(bible.get("strict_user_lore", false)),
+		"propp_archetypes": bible.get("propp_archetypes", {}),
+		"propp": ch.get("propp", {}),
+		"craft_lens_id": str(ch.get("craft_lens_id", "none"))
+	}
+func _run_fountain_diagnostics(fountain_text: String) -> void:
+	_diag_panel.validate_and_show_fountain(fountain_text, _build_fountain_validation_context())
+## Streams a single targeted AI repair pass for the active beat's Fountain diagnostics.
+func _on_fix_fountain_with_ai_pressed() -> void:
+	if _ai_draft_active or _current_beat.is_empty() or _project.is_empty():
+		return
+	var current_text: String = _script_edit.text.strip_edges()
+	if current_text.is_empty():
+		return
+	var report: Dictionary = _diag_panel.get_last_report()
+	if not bool(report.get("has_errors", false)) and not bool(report.get("has_warnings", false)):
+		return
+	_flush_all_dirty()
+	_ai_draft_active = true
+	_ai_repair_active = true
+	_ai_draft_mode = "replace"
+	_ai_draft_key = _get_beat_key(_current_beat)
+	_ai_draft_seq = str(_current_beat.get("seq_code", ""))
+	_ai_draft_beat = _current_beat.duplicate(true)
+	_ai_draft_prefix = current_text
+	_ai_draft_buffer = ""
+	_ai_pending_tokens = ""
+	_ai_editor_initialized = false
+	if _ai_flush_timer != null:
+		_ai_flush_timer.stop()
+	_ai_draft_btn.text = "Stop AI"
+	_diag_panel.set_ai_busy(true)
+	_set_status(Loc.t("val_repairing_status"), false)
+	AIBackend.repair_draft(
+		"fountain", current_text, report, _build_fountain_validation_context(), DataStore.language
+	)
 ## Strips markdown code fences from the active beat script while keeping undo history intact.
 func _on_strip_fences_pressed() -> void:
 	if _current_beat.is_empty():
@@ -1348,15 +1402,17 @@ func _on_strip_fences_pressed() -> void:
 	_commit_script_edit("Strip markdown fences (SEQ. %s)" % str(_current_beat.get("seq_code", "")))
 	_set_status(Loc.t("val_stripped_fences_msg"), false)
 	_refresh_preview()
-	_diag_panel.validate_and_show_fountain(cleaned)
+	_run_fountain_diagnostics(cleaned)
 ## Handles AI generation errors while drafting a scene from this tab.
 func _on_generation_error(error_message: String) -> void:
 	if not _ai_draft_active:
 		return
 	_flush_pending_ai_tokens()
 	_ai_draft_active = false
+	_ai_repair_active = false
 	_ai_editor_initialized = false
 	_ai_draft_btn.text = Loc.t("script_ai_draft_btn")
+	_diag_panel.set_ai_busy(false)
 	_restore_replace_prefix_if_active()
 	_set_status(Loc.t("ai_draft_error_fmt") % error_message, true, true)
 

@@ -5,6 +5,9 @@ extends PanelContainer
 ## Emitted when the user clicks the one-click Strip Fences button in Fountain mode.
 signal strip_fences_requested
 
+## Emitted when the user clicks Fix with AI to stream a single targeted repair pass.
+signal fix_with_ai_requested
+
 ## Stateless structural validator preload for synchronous offline checks.
 const StructuralValidatorCls = preload("res://scripts/data/structural_validator.gd")
 
@@ -23,10 +26,14 @@ var _last_report: Dictionary = {}
 ## True when the issue details list is collapsed.
 var _collapsed: bool = false
 
+## True while an AI stream is active (disables Fix with AI button).
+var _ai_busy: bool = false
+
 var _toggle_btn: Button = null
 var _title_lbl: Label = null
 var _badge_lbl: Label = null
 var _strip_btn: Button = null
+var _fix_ai_btn: Button = null
 var _body_vbox: VBoxContainer = null
 var _summary_lbl: Label = null
 var _issues_rich: RichTextLabel = null
@@ -61,26 +68,42 @@ func validate_and_show_treatment(
 	text: String,
 	planned_beats: Array[Dictionary],
 	framework_id: String,
-	lang: String
+	lang: String,
+	context: Dictionary = {}
 ) -> Dictionary:
 	if text.strip_edges().is_empty():
 		clear_report()
 		return {}
 	var rep: Dictionary = StructuralValidatorCls.validate_treatment(
-		text, planned_beats, framework_id, lang
+		text, planned_beats, framework_id, lang, context
 	)
 	set_report(rep)
 	return rep
 
 
 ## Runs Fountain lint validation synchronously and displays the report (or clears when empty).
-func validate_and_show_fountain(fountain_text: String) -> Dictionary:
+func validate_and_show_fountain(
+	fountain_text: String,
+	context: Dictionary = {}
+) -> Dictionary:
 	if fountain_text.strip_edges().is_empty():
 		clear_report()
 		return {}
-	var rep: Dictionary = StructuralValidatorCls.validate_fountain(fountain_text)
+	var rep: Dictionary = StructuralValidatorCls.validate_fountain(fountain_text, context)
 	set_report(rep)
 	return rep
+
+
+## Returns a copy of the most recent validation report dictionary.
+func get_last_report() -> Dictionary:
+	return _last_report.duplicate(true)
+
+
+## Disables or enables the Fix with AI button while an AI stream is active.
+func set_ai_busy(busy: bool) -> void:
+	_ai_busy = busy
+	if _fix_ai_btn != null:
+		_fix_ai_btn.disabled = _ai_busy
 
 
 ## Strips markdown code fences from `text` via [StructuralValidator.strip_markdown_fences].
@@ -112,6 +135,9 @@ func apply_localization() -> void:
 		Loc.t("val_fountain_hdr") if _mode == "fountain" else Loc.t("val_treatment_hdr")
 	)
 	_strip_btn.text = Loc.t("val_strip_fences_btn")
+	if _fix_ai_btn != null:
+		_fix_ai_btn.text = Loc.t("val_fix_ai_btn")
+		_fix_ai_btn.tooltip_text = Loc.t("val_fix_ai_tip")
 	_render_report()
 
 
@@ -149,6 +175,13 @@ func _build_ui() -> void:
 	_strip_btn.pressed.connect(func() -> void: strip_fences_requested.emit())
 	hdr_row.add_child(_strip_btn)
 
+	_fix_ai_btn = Button.new()
+	_fix_ai_btn.visible = false
+	_fix_ai_btn.disabled = _ai_busy
+	_fix_ai_btn.add_theme_font_size_override("font_size", 12)
+	_fix_ai_btn.pressed.connect(func() -> void: fix_with_ai_requested.emit())
+	hdr_row.add_child(_fix_ai_btn)
+
 	_body_vbox = VBoxContainer.new()
 	_body_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_body_vbox.add_theme_constant_override("separation", 3)
@@ -184,6 +217,8 @@ func _render_report() -> void:
 		_badge_lbl.text = Loc.t("val_status_idle")
 		_badge_lbl.add_theme_color_override("font_color", COLOR_MUTED)
 		_strip_btn.visible = false
+		if _fix_ai_btn != null:
+			_fix_ai_btn.visible = false
 		_summary_lbl.text = ""
 		_summary_lbl.visible = false
 		_issues_rich.text = ""
@@ -209,6 +244,9 @@ func _render_report() -> void:
 	_strip_btn.visible = (
 		_mode == "fountain" and bool(_last_report.get("has_code_fences", false))
 	)
+	if _fix_ai_btn != null:
+		_fix_ai_btn.visible = has_err or has_warn
+		_fix_ai_btn.disabled = _ai_busy
 	_summary_lbl.visible = true
 	_summary_lbl.text = _format_summary_line()
 
@@ -277,6 +315,8 @@ func _format_issue_message(code: String, params_var: Variant) -> String:
 			out = Loc.t("val_issue_empty_treatment")
 		"missing_beats":
 			out = Loc.t("val_issue_missing_beats_fmt") % _join_prefixed_ints(p.get("ids"), "#")
+		"missing_cards":
+			out = Loc.t("val_issue_missing_cards_fmt") % _join_strings(p.get("labels"))
 		"low_causality":
 			out = Loc.t("val_issue_low_causality_fmt") % [
 				int(p.get("but_count", 0)), int(p.get("therefore_count", 0))
@@ -290,6 +330,26 @@ func _format_issue_message(code: String, params_var: Variant) -> String:
 		"missing_framework_terms":
 			out = Loc.t("val_issue_framework_fmt") % [
 				str(p.get("framework_id", "")), _join_strings(p.get("terms"))
+			]
+		"missing_propp_moves":
+			out = Loc.t("val_issue_missing_propp_moves_fmt") % [
+				int(p.get("covered", 0)),
+				int(p.get("total", 0)),
+				_join_strings(p.get("missing"))
+			]
+		"missing_propp_archetypes":
+			out = Loc.t("val_issue_missing_propp_arch_fmt") % _join_strings(p.get("missing"))
+		"craft_lens_violation":
+			out = Loc.t("val_issue_craft_lens_fmt") % [
+				str(p.get("lens_id", "")), _join_strings(p.get("matches"))
+			]
+		"missing_tagged_entities":
+			out = Loc.t("val_issue_missing_entities_fmt") % [
+				int(p.get("count", 0)), _join_strings(p.get("names"))
+			]
+		"unregistered_character_cues":
+			out = Loc.t("val_issue_unregistered_cues_fmt") % [
+				int(p.get("count", 0)), _join_strings(p.get("speakers"))
 			]
 		"empty_fountain":
 			out = Loc.t("val_issue_empty_fountain")

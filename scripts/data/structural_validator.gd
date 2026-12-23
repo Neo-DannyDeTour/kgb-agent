@@ -2,6 +2,9 @@
 class_name StructuralValidator
 extends RefCounted
 
+## Data-driven rules helper for 10 frameworks, non-KGB decks, Propp, craft lenses, and entities.
+const RulesCls = preload("res://scripts/data/structural_validator_rules.gd")
+
 ## English anti-slop cliché phrases aligned with AI writer craft guidelines.
 const CLICHES_EN: Array[String] = [
 	"neon-lit",
@@ -33,42 +36,6 @@ const CLICHES_RU: Array[String] = [
 	"погрузиться в глубины"
 ]
 
-## Macro-framework anchor term groups (matched case-insensitively across EN and RU).
-const FRAMEWORK_TERMS: Dictionary = {
-	"aristotle": [
-		{"label": "Mythos", "patterns": ["mythos", "мифос", "сюжет"]},
-		{"label": "Ethos", "patterns": ["ethos", "этос", "характер"]},
-		{"label": "Dianoia", "patterns": ["dianoia", "дианойя", "тема", "мысль"]},
-		{"label": "Lexis", "patterns": ["lexis", "лексис", "речь", "диалог"]},
-		{"label": "Melos", "patterns": ["melos", "мелос", "музыка", "звук"]},
-		{"label": "Opsis", "patterns": ["opsis", "опсис", "зрелище"]}
-	],
-	"save_the_cat": [
-		{"label": "Opening Image", "patterns": ["opening image", "начальный образ"]},
-		{"label": "Catalyst", "patterns": ["catalyst", "катализатор"]},
-		{"label": "Debate", "patterns": ["debate", "дебаты", "сомнения"]},
-		{"label": "Midpoint", "patterns": ["midpoint", "мидпоинт", "поворотная точка"]},
-		{"label": "All Is Lost", "patterns": ["all is lost", "всё потеряно", "все потеряно"]},
-		{"label": "Dark Night", "patterns": ["dark night", "тёмная ночь", "темная ночь"]},
-		{"label": "Finale", "patterns": ["finale", "финал"]}
-	],
-	"act_structures": [
-		{"label": "Act 1 / Setup", "patterns": ["act 1", "act i", "setup", "акт 1", "завязка"]},
-		{
-			"label": "Act 2 / Confrontation",
-			"patterns": ["act 2", "act ii", "confrontation", "акт 2", "конфронтация"]
-		},
-		{
-			"label": "Act 3 / Resolution",
-			"patterns": ["act 3", "act iii", "resolution", "акт 3", "развязка"]
-		},
-		{
-			"label": "Climax / Twist",
-			"patterns": ["climax", "kishotenketsu", "кульминация", "кисётенкецу"]
-		}
-	]
-}
-
 ## Fountain scene heading prefixes accepted by [method validate_fountain].
 const SCENE_HEADING_PREFIXES: Array[String] = [
 	"INT.", "EXT.", "EST.", "INT./EXT.", "INT/EXT.", "INT/EXT", "I/E.", "I/E ",
@@ -76,49 +43,75 @@ const SCENE_HEADING_PREFIXES: Array[String] = [
 ]
 
 
-## Validates a chapter treatment for beat coverage, causality, clichés, and macro-framework terms.
+## Strips inline `<think>...</think>` reasoning blocks before validation or repair prompting.
+static func strip_think_blocks(text: String) -> String:
+	return RulesCls.strip_think_blocks(text)
+
+
+## Validates a chapter treatment for beat/card coverage, causality, clichés, frameworks, Propp,
+## craft lens rules, and tagged entities. Optional `context` preserves backward compatibility.
 static func validate_treatment(
 	text: String,
 	planned_beats: Array[Dictionary],
 	framework_id: String = "none",
-	_lang: String = "en"
+	_lang: String = "en",
+	context: Dictionary = {}
 ) -> Dictionary:
 	var issues: Array[Dictionary] = []
-	var clean_text: String = text.strip_edges()
-	var planned_ids: Array[int] = _collect_planned_beat_ids(planned_beats)
+	var stripped_text: String = RulesCls.strip_think_blocks(text)
+	var think_stripped: bool = stripped_text != text
+	var clean_text: String = stripped_text.strip_edges()
+	var lower_text: String = clean_text.to_lower()
+	var cov: Dictionary = RulesCls.check_beat_coverage(lower_text, planned_beats)
+	var planned_cnt: int = int(cov.get("planned_count", 0))
+	var covered_cnt: int = int(cov.get("covered_count", 0))
+	var missing_ids: Array[int] = _to_int_array(cov.get("missing_kgb_ids"))
+	var missing_cards: Array[String] = _to_str_array(cov.get("missing_card_labels"))
+
 	if clean_text.is_empty():
 		issues.append({"severity": "error", "code": "empty_treatment", "params": {}})
+		var empty_extra: Dictionary = {
+			"missing_card_labels": missing_cards,
+			"missing_propp_moves": [],
+			"missing_propp_archetypes": [],
+			"craft_lens_violations": [],
+			"missing_entities": [],
+			"think_stripped": think_stripped
+		}
 		return _build_treatment_report(
-			issues, planned_ids, [], planned_ids.duplicate(), 0, 0, 0, [], []
+			issues, planned_cnt, 0, missing_ids, 0, 0, 0, [], [], empty_extra
 		)
 
-	var covered_ids: Array[int] = []
-	var missing_ids: Array[int] = []
-	for bid: int in planned_ids:
-		if _text_mentions_beat_id(clean_text, bid):
-			covered_ids.append(bid)
-		else:
-			missing_ids.append(bid)
 	if not missing_ids.is_empty():
 		issues.append({
 			"severity": "warning",
 			"code": "missing_beats",
 			"params": {
 				"ids": missing_ids,
-				"covered": covered_ids.size(),
-				"total": planned_ids.size()
+				"covered": covered_cnt,
+				"total": planned_cnt
+			}
+		})
+	if not missing_cards.is_empty():
+		issues.append({
+			"severity": "warning",
+			"code": "missing_cards",
+			"params": {
+				"labels": missing_cards,
+				"covered": covered_cnt,
+				"total": planned_cnt
 			}
 		})
 
 	var but_count: int = _count_pattern(
-		clean_text, "(?i)(?<![\\p{L}\\p{N}_])(?:but|но)(?![\\p{L}\\p{N}_])"
+		lower_text, "(?<![\\p{L}\\p{N}_])(?:but|но)(?![\\p{L}\\p{N}_])"
 	)
 	var therefore_count: int = _count_pattern(
-		clean_text, "(?i)(?<![\\p{L}\\p{N}_])(?:therefore|поэтому|следовательно)(?![\\p{L}\\p{N}_])"
+		lower_text, "(?<![\\p{L}\\p{N}_])(?:therefore|поэтому|следовательно)(?![\\p{L}\\p{N}_])"
 	)
 	var and_then_count: int = _count_pattern(
-		clean_text,
-		"(?i)(?<![\\p{L}\\p{N}_])(?:and\\s+then|[аи]\\s+(?:потом|затем))(?![\\p{L}\\p{N}_])"
+		lower_text,
+		"(?<![\\p{L}\\p{N}_])(?:and\\s+then|[аи]\\s+(?:потом|затем))(?![\\p{L}\\p{N}_])"
 	)
 	var expected_links: int = maxi(0, planned_beats.size() - 1)
 	if expected_links > 0 and (but_count == 0 or therefore_count == 0):
@@ -146,7 +139,12 @@ static func validate_treatment(
 			"params": {"matches": cliches, "count": cliches.size()}
 		})
 
-	var missing_fw: Array[String] = _check_framework_terms(clean_text, framework_id)
+	var subtype: String = str(context.get("subtype", "")).strip_edges()
+	var fw_override_var: Variant = context.get("frameworks_data")
+	var fw_override: Dictionary = fw_override_var if fw_override_var is Dictionary else {}
+	var missing_fw: Array[String] = RulesCls.check_framework_terms(
+		lower_text, framework_id, subtype, fw_override
+	)
 	if not missing_fw.is_empty():
 		issues.append({
 			"severity": "info",
@@ -154,19 +152,75 @@ static func validate_treatment(
 			"params": {"framework_id": framework_id, "terms": missing_fw}
 		})
 
+	var propp_res: Dictionary = RulesCls.check_propp_constraints(lower_text, clean_text, context)
+	var missing_moves: Array[String] = _to_str_array(propp_res.get("missing_moves"))
+	var missing_arch: Array[String] = _to_str_array(propp_res.get("missing_archetypes"))
+	if not missing_moves.is_empty():
+		issues.append({
+			"severity": "warning",
+			"code": "missing_propp_moves",
+			"params": {
+				"missing": missing_moves.slice(0, mini(8, missing_moves.size())),
+				"covered": int(propp_res.get("covered_moves", 0)),
+				"total": int(propp_res.get("total_moves", 0))
+			}
+		})
+	if not missing_arch.is_empty():
+		issues.append({
+			"severity": "warning",
+			"code": "missing_propp_archetypes",
+			"params": {"missing": missing_arch}
+		})
+
+	var lens_id: String = str(context.get("craft_lens_id", "none")).strip_edges()
+	var lens_res: Dictionary = RulesCls.check_craft_lens(lower_text, clean_text, lens_id, false)
+	var lens_matches: Array[String] = _to_str_array(lens_res.get("matches"))
+	if bool(lens_res.get("violated", false)):
+		issues.append({
+			"severity": "warning",
+			"code": "craft_lens_violation",
+			"params": {"lens_id": lens_id, "matches": lens_matches}
+		})
+
+	var ent_res: Dictionary = RulesCls.check_entity_constraints(
+		lower_text, clean_text, planned_beats, context, false
+	)
+	var missing_ents: Array[String] = _to_str_array(ent_res.get("missing_entities"))
+	if not missing_ents.is_empty():
+		issues.append({
+			"severity": "warning",
+			"code": "missing_tagged_entities",
+			"params": {"names": missing_ents, "count": missing_ents.size()}
+		})
+
+	var extra_metrics: Dictionary = {
+		"missing_card_labels": missing_cards,
+		"missing_propp_moves": missing_moves,
+		"missing_propp_archetypes": missing_arch,
+		"craft_lens_violations": lens_matches,
+		"missing_entities": missing_ents,
+		"think_stripped": think_stripped
+	}
 	return _build_treatment_report(
-		issues, planned_ids, covered_ids, missing_ids,
-		but_count, therefore_count, and_then_count, cliches, missing_fw
+		issues, planned_cnt, covered_cnt, missing_ids,
+		but_count, therefore_count, and_then_count, cliches, missing_fw, extra_metrics
 	)
 
 
-## Validates a Fountain screenplay draft for code fences, headings, parentheticals, and clichés.
-static func validate_fountain(fountain_text: String) -> Dictionary:
+## Validates a Fountain screenplay draft for fences, headings, parentheticals, clichés, craft lens,
+## tagged entities, and strict-lore character cues. Optional `context` preserves compatibility.
+static func validate_fountain(
+	fountain_text: String,
+	context: Dictionary = {}
+) -> Dictionary:
 	var issues: Array[Dictionary] = []
-	var normalized: String = fountain_text.replace("\r\n", "\n")
+	var stripped: String = RulesCls.strip_think_blocks(fountain_text)
+	var think_stripped: bool = stripped != fountain_text
+	var normalized: String = stripped.replace("\r\n", "\n")
 	var clean_text: String = normalized.strip_edges()
+	var lower_text: String = clean_text.to_lower()
 	var empty_lines: Array[int] = []
-	var empty_cliches: Array[String] = []
+	var empty_strs: Array[String] = []
 	if clean_text.is_empty():
 		issues.append({"severity": "info", "code": "empty_fountain", "params": {}})
 		return {
@@ -176,7 +230,11 @@ static func validate_fountain(fountain_text: String) -> Dictionary:
 			"has_code_fences": false,
 			"has_scene_heading": false,
 			"unclosed_parenthetical_lines": empty_lines,
-			"cliche_matches": empty_cliches,
+			"cliche_matches": empty_strs,
+			"missing_entities": empty_strs,
+			"unregistered_speakers": empty_strs,
+			"craft_lens_violations": empty_strs,
+			"think_stripped": think_stripped,
 			"issues": issues
 		}
 
@@ -224,6 +282,35 @@ static func validate_fountain(fountain_text: String) -> Dictionary:
 			"params": {"matches": cliches, "count": cliches.size()}
 		})
 
+	var lens_id: String = str(context.get("craft_lens_id", "none")).strip_edges()
+	var lens_res: Dictionary = RulesCls.check_craft_lens(lower_text, clean_text, lens_id, true)
+	var lens_matches: Array[String] = _to_str_array(lens_res.get("matches"))
+	if bool(lens_res.get("violated", false)):
+		issues.append({
+			"severity": "warning",
+			"code": "craft_lens_violation",
+			"params": {"lens_id": lens_id, "matches": lens_matches}
+		})
+
+	var beat_list: Array[Dictionary] = _collect_context_beats(context)
+	var ent_res: Dictionary = RulesCls.check_entity_constraints(
+		lower_text, clean_text, beat_list, context, true
+	)
+	var missing_ents: Array[String] = _to_str_array(ent_res.get("missing_entities"))
+	var unreg_cues: Array[String] = _to_str_array(ent_res.get("unregistered_cues"))
+	if not missing_ents.is_empty():
+		issues.append({
+			"severity": "warning",
+			"code": "missing_tagged_entities",
+			"params": {"names": missing_ents, "count": missing_ents.size()}
+		})
+	if not unreg_cues.is_empty():
+		issues.append({
+			"severity": "warning",
+			"code": "unregistered_character_cues",
+			"params": {"speakers": unreg_cues, "count": unreg_cues.size()}
+		})
+
 	var flags: Dictionary = _summarize_issue_flags(issues)
 	return {
 		"valid": not bool(flags["has_errors"]) and not bool(flags["has_warnings"]),
@@ -233,6 +320,10 @@ static func validate_fountain(fountain_text: String) -> Dictionary:
 		"has_scene_heading": has_scene_heading,
 		"unclosed_parenthetical_lines": unclosed_parens,
 		"cliche_matches": cliches,
+		"missing_entities": missing_ents,
+		"unregistered_speakers": unreg_cues,
+		"craft_lens_violations": lens_matches,
+		"think_stripped": think_stripped,
 		"issues": issues
 	}
 
@@ -262,10 +353,10 @@ static func detect_cliches(text: String) -> Array[String]:
 	var found: Array[String] = []
 	var lower_text: String = text.to_lower()
 	for phrase: String in CLICHES_EN:
-		if _contains_phrase(lower_text, phrase):
+		if RulesCls.contains_phrase(lower_text, phrase):
 			found.append(phrase)
 	for phrase: String in CLICHES_RU:
-		if _contains_phrase(lower_text, phrase):
+		if RulesCls.contains_phrase(lower_text, phrase):
 			found.append(phrase)
 	return found
 
@@ -273,31 +364,39 @@ static func detect_cliches(text: String) -> Array[String]:
 ## Builds the structured treatment validation report dictionary from computed metrics and issues.
 static func _build_treatment_report(
 	issues: Array[Dictionary],
-	planned_ids: Array[int],
-	covered_ids: Array[int],
+	planned_count: int,
+	covered_count: int,
 	missing_ids: Array[int],
 	but_count: int,
 	therefore_count: int,
 	and_then_count: int,
 	cliches: Array[String],
-	missing_fw: Array[String]
+	missing_fw: Array[String],
+	extra: Dictionary
 ) -> Dictionary:
 	var flags: Dictionary = _summarize_issue_flags(issues)
+	var metrics: Dictionary = {
+		"planned_beats_count": planned_count,
+		"covered_beats_count": covered_count,
+		"missing_beat_ids": missing_ids,
+		"missing_card_labels": extra.get("missing_card_labels", []),
+		"but_count": but_count,
+		"therefore_count": therefore_count,
+		"and_then_count": and_then_count,
+		"cliche_matches": cliches,
+		"missing_framework_terms": missing_fw,
+		"missing_propp_moves": extra.get("missing_propp_moves", []),
+		"missing_propp_archetypes": extra.get("missing_propp_archetypes", []),
+		"craft_lens_violations": extra.get("craft_lens_violations", []),
+		"missing_entities": extra.get("missing_entities", []),
+		"think_stripped": bool(extra.get("think_stripped", false))
+	}
 	return {
 		"valid": not bool(flags["has_errors"]) and not bool(flags["has_warnings"]),
 		"has_errors": bool(flags["has_errors"]),
 		"has_warnings": bool(flags["has_warnings"]),
 		"issues": issues,
-		"metrics": {
-			"planned_beats_count": planned_ids.size(),
-			"covered_beats_count": covered_ids.size(),
-			"missing_beat_ids": missing_ids,
-			"but_count": but_count,
-			"therefore_count": therefore_count,
-			"and_then_count": and_then_count,
-			"cliche_matches": cliches,
-			"missing_framework_terms": missing_fw
-		}
+		"metrics": metrics
 	}
 
 
@@ -314,91 +413,44 @@ static func _summarize_issue_flags(issues: Array[Dictionary]) -> Dictionary:
 	return {"has_errors": has_errors, "has_warnings": has_warnings}
 
 
-## Extracts unique ordered KGB beat IDs (`1..55`) from `planned_beats` rows.
-static func _collect_planned_beat_ids(planned_beats: Array[Dictionary]) -> Array[int]:
-	var out: Array[int] = []
-	for row: Dictionary in planned_beats:
-		var bids_var: Variant = row.get("beat_ids")
-		if bids_var is Array:
-			var bids: Array = bids_var
-			for b_var: Variant in bids:
-				var bid: int = int(b_var)
-				if bid >= 1 and bid <= 55 and not out.has(bid):
-					out.append(bid)
-	return out
-
-
-## Returns true if `text` references KGB beat ID `bid` (e.g. `#12`, `Beat 12`, or `Бит 12`).
-static func _text_mentions_beat_id(text: String, bid: int) -> bool:
-	var lower_text: String = text.to_lower()
-	var rx: RegEx = RegEx.new()
-	var err: Error = rx.compile(
-		"(?:(?<!\\d)#%d(?!\\d)|(?<![\\p{L}\\p{N}_])(?:beat|бит)\\s*#?%d(?!\\d))" % [bid, bid]
-	)
-	if err != OK:
-		return lower_text.contains("#%d" % bid)
-	return rx.search(lower_text) != null
-
-
-## Counts non-overlapping regex matches for `pattern` in `text` (Unicode case-insensitive).
-static func _count_pattern(text: String, pattern: String) -> int:
-	var rx: RegEx = RegEx.new()
-	if rx.compile(pattern) != OK:
+## Counts non-overlapping regex matches for `pattern` in `lower_text`.
+static func _count_pattern(lower_text: String, pattern: String) -> int:
+	var rx: RegEx = RulesCls._get_regex(pattern)
+	if rx == null:
 		return 0
-	return rx.search_all(text.to_lower()).size()
+	return rx.search_all(lower_text).size()
 
 
-## Returns true when `lower_text` contains `phrase` bounded by non-letter/digit characters.
-static func _contains_phrase(lower_text: String, phrase: String) -> bool:
-	var escaped: String = _escape_regex(phrase)
-	var rx: RegEx = RegEx.new()
-	if rx.compile("(?i)(?<![\\p{L}\\p{N}_])%s(?![\\p{L}\\p{N}_])" % escaped) != OK:
-		return lower_text.contains(phrase)
-	return rx.search(lower_text) != null
-
-
-## Escapes regex metacharacters in a literal phrase string.
-static func _escape_regex(literal: String) -> String:
-	var special: String = "\\.^$|?*+()[]{}"
-	var out: String = ""
-	for i: int in range(literal.length()):
-		var ch: String = literal.substr(i, 1)
-		if special.contains(ch):
-			out += "\\" + ch
-		else:
-			out += ch
+## Extracts beat dictionaries from Fountain validation `context` (`beat` or `beats`).
+static func _collect_context_beats(context: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var b_var: Variant = context.get("beat")
+	if b_var is Dictionary and not (b_var as Dictionary).is_empty():
+		out.append(b_var as Dictionary)
+	var arr_var: Variant = context.get("beats")
+	if arr_var is Array:
+		for item_var: Variant in (arr_var as Array):
+			if item_var is Dictionary:
+				out.append(item_var as Dictionary)
 	return out
 
 
-## Checks whether macro-framework anchor terms appear in `text`; returns missing labels if weak.
-static func _check_framework_terms(text: String, framework_id: String) -> Array[String]:
-	var fw_key: String = framework_id.to_lower().strip_edges()
-	var groups_var: Variant = FRAMEWORK_TERMS.get(fw_key)
-	if not (groups_var is Array):
-		return []
-	var lower_text: String = text.to_lower()
-	var groups: Array = groups_var
-	var matched_count: int = 0
-	var missing_labels: Array[String] = []
-	for g_var: Variant in groups:
-		if not (g_var is Dictionary):
-			continue
-		var g: Dictionary = g_var
-		var pats_var: Variant = g.get("patterns")
-		var matched: bool = false
-		if pats_var is Array:
-			var pats: Array = pats_var
-			for p_var: Variant in pats:
-				if _contains_phrase(lower_text, str(p_var)):
-					matched = true
-					break
-		if matched:
-			matched_count += 1
-		else:
-			missing_labels.append(str(g.get("label", "")))
-	if matched_count >= 2:
-		return []
-	return missing_labels
+## Converts a Variant array to `Array[int]`.
+static func _to_int_array(arr_var: Variant) -> Array[int]:
+	var out: Array[int] = []
+	if arr_var is Array:
+		for item_var: Variant in (arr_var as Array):
+			out.append(int(item_var))
+	return out
+
+
+## Converts a Variant array to `Array[String]`.
+static func _to_str_array(arr_var: Variant) -> Array[String]:
+	var out: Array[String] = []
+	if arr_var is Array:
+		for item_var: Variant in (arr_var as Array):
+			out.append(str(item_var))
+	return out
 
 
 ## Returns true if `trimmed` is a Fountain scene heading (`INT.`, `EXT.`, or forced `.HEADING`).

@@ -38,6 +38,8 @@ var _suppress_matrix_spin: bool = false
 var _suppress_chapter_sel: bool = false
 var _suppress_self_project_open: bool = false
 var _owns_ai_stream: bool = false
+var _repair_stream_active: bool = false
+var _repair_backup_text: String = ""
 var _backtracking_checks: Array[CheckBox] = []
 var _selected_coords: Array[String] = []
 var _selected_coord_set: Dictionary = {}
@@ -229,6 +231,7 @@ func _build_dialogs() -> void:
 	)
 	_pacing_bar = PacingBarCls.create_in(_stage1_pane, 0)
 	_diag_panel = DiagnosticsPanelCls.create_in(_story_output.get_parent(), "treatment")
+	_diag_panel.fix_with_ai_requested.connect(_on_fix_story_with_ai_pressed)
 	_custom_card_dialog = BeatDeckControllerCls.create_custom_card_dialog(
 		self, _on_custom_card_created
 	)
@@ -1131,6 +1134,15 @@ func _on_stop_pressed() -> void:
 	_owns_ai_stream = false
 	AIBackend.stop_generation()
 	_stop_btn.disabled = true
+	_diag_panel.set_ai_busy(false)
+	if _repair_stream_active:
+		_repair_stream_active = false
+		if not _repair_backup_text.is_empty():
+			_story_text = _repair_backup_text
+			_story_output.clear()
+			_story_output.add_text(_story_text)
+			_repair_backup_text = ""
+			_run_story_diagnostics()
 	_status_label.text = Loc.t("status_gen_stopped")
 ## Copies Narrative Output text to clipboard.
 func _on_copy_pressed() -> void:
@@ -1206,10 +1218,11 @@ func _on_export_one_page_gdd_pressed() -> void:
 		)
 ## Handles AI streaming start, token, completion, error, and metrics updates.
 func _on_generation_started(mode: String) -> void:
-	_owns_ai_stream = (mode == "story" or mode == "pitch")
+	_owns_ai_stream = (mode == "story" or mode == "pitch" or mode == "repair_treatment")
 	if not _owns_ai_stream:
 		return
 	_stop_btn.disabled = false
+	_diag_panel.set_ai_busy(true)
 	_open_settings_btn.visible = false
 	_metrics_label.text = Loc.t("streaming_lbl")
 ## Updates status labels while a reasoning model streams hidden thinking tokens.
@@ -1230,25 +1243,68 @@ func _on_generation_finished(full_response: String) -> void:
 	if not _owns_ai_stream:
 		return
 	_owns_ai_stream = false
+	var was_repair: bool = _repair_stream_active
+	_repair_stream_active = false
+	_repair_backup_text = ""
 	_stop_btn.disabled = true
+	_diag_panel.set_ai_busy(false)
 	_open_settings_btn.visible = false
 	if _story_text.is_empty():
 		_story_text = full_response
 		_story_output.clear()
 		_story_output.add_text(full_response)
 	_status_label.text = Loc.t("status_gen_done")
-	_save_active_project(false, "AI story generation")
+	_save_active_project(false, "AI structural repair" if was_repair else "AI story generation")
 	_run_story_diagnostics()
+func _build_treatment_validation_context() -> Dictionary:
+	var ch: Dictionary = _get_active_chapter()
+	return {
+		"subtype": str(ch.get("subtype", "")),
+		"propp": ProjectSchemaCls.normalize_chapter_propp(ch.get("propp")),
+		"propp_archetypes": ProppStudioHelperCls.collect_archetypes_from_ui(_propp_ui),
+		"craft_lens_id": _get_selected_craft_lens_id(),
+		"entities": EntityRegistryCls.get_entities(_project),
+		"strict_user_lore": _strict_lore_check.button_pressed
+	}
 func _run_story_diagnostics() -> void:
 	var fw: String = str(_get_active_chapter().get("framework_id", "none"))
 	_diag_panel.validate_and_show_treatment(
-		_story_text, BeatMatrixCellCls.collect_sequence(_get_active_matrix()), fw, DataStore.language
+		_story_text,
+		BeatMatrixCellCls.collect_sequence(_get_active_matrix()),
+		fw,
+		DataStore.language,
+		_build_treatment_validation_context()
+	)
+func _on_fix_story_with_ai_pressed() -> void:
+	if _owns_ai_stream or _story_text.strip_edges().is_empty():
+		return
+	var report: Dictionary = _diag_panel.get_last_report()
+	if not bool(report.get("has_errors", false)) and not bool(report.get("has_warnings", false)):
+		return
+	_repair_backup_text = _story_text
+	_repair_stream_active = true
+	_story_text = ""
+	_story_output.clear()
+	_diag_panel.set_ai_busy(true)
+	_status_label.text = Loc.t("val_repairing_status")
+	AIBackend.repair_draft(
+		"treatment", _repair_backup_text, report,
+		_build_treatment_validation_context(), DataStore.language
 	)
 func _on_generation_error(error_message: String) -> void:
 	if not _owns_ai_stream:
 		return
 	_owns_ai_stream = false
 	_stop_btn.disabled = true
+	_diag_panel.set_ai_busy(false)
+	if _repair_stream_active:
+		_repair_stream_active = false
+		if not _repair_backup_text.is_empty():
+			_story_text = _repair_backup_text
+			_story_output.clear()
+			_story_output.add_text(_story_text)
+			_repair_backup_text = ""
+			_run_story_diagnostics()
 	_status_label.text = Loc.t("ai_error_fmt") % error_message
 	_open_settings_btn.visible = true
 func _on_prompt_warning(warning_message: String) -> void:

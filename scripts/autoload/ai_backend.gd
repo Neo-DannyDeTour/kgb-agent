@@ -9,6 +9,19 @@ class PromptBuilder:
 	## Preloaded Formalist/Shklovsky craft lens and bilingual anti-slop helper.
 	const CraftLensHelperCls = preload("res://scripts/ai/craft_lens_helper.gd")
 	const FrameworkCompilerCls = preload("res://scripts/ai/framework_prompt_compiler.gd")
+	const RepairPromptBuilderCls = preload("res://scripts/ai/repair_prompt_builder.gd")
+
+	## Builds a bounded single-pass AI repair prompt targeting ONLY failed diagnostic issues.
+	static func build_repair_prompt(
+		mode: String,
+		current_draft: String,
+		report: Dictionary,
+		context: Dictionary = {},
+		lang: String = "en"
+	) -> Dictionary:
+		return RepairPromptBuilderCls.build_repair_prompt(
+			mode, current_draft, report, context, lang
+		)
 
 	## Returns language-matched anti-slop and craft guardrails with Shklovsky's Anti-Slop Principle.
 	static func get_anti_slop_rules(lang: String = "en") -> String:
@@ -1039,6 +1052,27 @@ func draft_screenplay_beat(
 		str(prompts.get("system", "")),
 		str(prompts.get("user", "")),
 		0.72
+	)
+
+
+## Streams a single targeted AI repair pass for failed structural diagnostics.
+func repair_draft(
+	mode: String,
+	current_draft: String,
+	report: Dictionary,
+	context: Dictionary = {},
+	lang: String = ""
+) -> void:
+	var use_lang: String = DataStore.language if lang.is_empty() else lang
+	var prompts: Dictionary = PromptBuilder.build_repair_prompt(
+		mode, current_draft, report, context, use_lang
+	)
+	var stream_mode: String = "repair_screenplay" if mode == "fountain" else "repair_treatment"
+	Events.generation_started.emit(stream_mode)
+	generate_from_prompts(
+		str(prompts.get("system", "")),
+		str(prompts.get("user", "")),
+		0.45
 	)
 
 

@@ -728,6 +728,42 @@ const STRINGS_V2: Dictionary = {
 		"en": "Stripped markdown code fences.",
 		"ru": "Markdown-ограждения удалены."
 	},
+	"val_fix_ai_btn": {
+		"en": "Fix with AI",
+		"ru": "Исправить ИИ"
+	},
+	"val_fix_ai_tip": {
+		"en": "Run one targeted AI repair pass for the reported issues",
+		"ru": "Запустить один точечный проход исправления ИИ по замечаниям"
+	},
+	"val_repairing_status": {
+		"en": "AI repairing reported issues...",
+		"ru": "ИИ исправляет найденные замечания..."
+	},
+	"val_issue_missing_cards_fmt": {
+		"en": "Missing planned deck cards: %s",
+		"ru": "Не упомянуты запланированные карточки: %s"
+	},
+	"val_issue_missing_propp_moves_fmt": {
+		"en": "Missing Propp formula functions (%d/%d covered): %s",
+		"ru": "Пропущены функции формулы Проппа (покрыто %d/%d): %s"
+	},
+	"val_issue_missing_propp_arch_fmt": {
+		"en": "Unmentioned bound Propp archetypes: %s",
+		"ru": "Не упомянуты привязанные архетипы Проппа: %s"
+	},
+	"val_issue_craft_lens_fmt": {
+		"en": "Craft lens (%s) anti-abstraction check: %s",
+		"ru": "Линза ремесла (%s) — абстракции вместо действия: %s"
+	},
+	"val_issue_missing_entities_fmt": {
+		"en": "Missing tagged entities (%d): %s",
+		"ru": "Не упомянуты отмеченные сущности (%d): %s"
+	},
+	"val_issue_unregistered_cues_fmt": {
+		"en": "Strict Lore: unregistered character cue(s) (%d): %s",
+		"ru": "Строгий лор: незарегистрированные реплики (%d): %s"
+	},
 	"val_treatment_summary_fmt": {
 		"en": "Beats: %d/%d  |  BUT: %d  |  THEREFORE: %d  |  Clichés: %d",
 		"ru": "Биты: %d/%d  |  НО: %d  |  ПОЭТОМУ: %d  |  Клише: %d"
