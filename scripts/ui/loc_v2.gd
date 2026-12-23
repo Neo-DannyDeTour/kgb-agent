@@ -1226,6 +1226,10 @@ const STRINGS_V2: Dictionary = {
 		"en": "Full Tale Text",
 		"ru": "Полный текст сказки"
 	},
+	"propp_full_tale_loading": {
+		"en": "Loading full tale text...",
+		"ru": "Загрузка полного текста сказки..."
+	},
 	"propp_full_tale_missing": {
 		"en": "Full public-domain tale text is not available for this modern example.",
 		"ru": "Полный текст сказки (общественное достояние) недоступен для этого примера."
