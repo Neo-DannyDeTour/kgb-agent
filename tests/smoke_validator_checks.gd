@@ -139,6 +139,88 @@ static func _test_structural_validator(check_fn: Callable) -> void:
 		"LocV2 provides distinct EN and RU strings for validator and pacing UI"
 	)
 
+	_test_validator_scaling_and_edge_cases(check_fn)
+
+
+## Verifies beat ID boundary rules, 55-beat aristotle parity, and warm-cache latency.
+static func _test_validator_scaling_and_edge_cases(check_fn: Callable) -> void:
+	var edge_planned: Array[Dictionary] = [
+		{"beat_ids": [1]},
+		{"beat_ids": [12]},
+		{"beat_ids": [15]},
+		{"beat_ids": [55]}
+	]
+	var edge_text: String = (
+		"Beat #1 starts near #015 and #123 and 1#15, with beat 015 and upbeat 15 nearby. "
+		+ "BUT the signal fails before beat 123 triggers. "
+		+ "THEREFORE the crew escapes during Бит 55."
+	)
+	var edge_rep: Dictionary = StructuralValidatorCls.validate_treatment(
+		edge_text, edge_planned, "none", "en"
+	)
+	var edge_m: Dictionary = edge_rep.get("metrics", {})
+	var edge_missing_var: Variant = edge_m.get("missing_beat_ids")
+	var edge_missing: Array = edge_missing_var if edge_missing_var is Array else []
+	check_fn.call(
+		int(edge_m.get("covered_beats_count", 0)) == 2
+		and edge_missing.size() == 2
+		and edge_missing.has(12)
+		and edge_missing.has(15)
+		and not edge_missing.has(1)
+		and not edge_missing.has(55),
+		"StructuralValidator preserves beat ID boundaries (#015, #123, 1#15, upbeat 15)"
+	)
+
+	var planned_55: Array[Dictionary] = []
+	var paragraphs: PackedStringArray = PackedStringArray()
+	for bid: int in range(1, 56):
+		planned_55.append({"beat_ids": [bid]})
+		if bid <= 54:
+			var marker: String = "#%d" % bid
+			if bid % 3 == 0:
+				marker = "Beat %d" % bid
+			elif bid % 3 == 2:
+				marker = "Бит #%d" % bid
+			paragraphs.append(
+				"Scene segment for %s unfolds across the rain-slicked harbor district with " % marker
+				+ "tight pacing and clear tactical stakes. BUT the patrol shifts its route, "
+				+ "THEREFORE the protagonist adapts the plan around the lighthouse Mythos and Opsis."
+			)
+	var large_treatment: String = "\n\n".join(paragraphs)
+
+	var rep_first: Dictionary = StructuralValidatorCls.validate_treatment(
+		large_treatment, planned_55, "aristotle", "en"
+	)
+	var t_warm_start: int = Time.get_ticks_usec()
+	var rep_second: Dictionary = StructuralValidatorCls.validate_treatment(
+		large_treatment, planned_55, "aristotle", "en"
+	)
+	var warm_ms: float = float(Time.get_ticks_usec() - t_warm_start) / 1000.0
+
+	var m_large: Dictionary = rep_first.get("metrics", {})
+	var missing_large_var: Variant = m_large.get("missing_beat_ids")
+	var missing_large: Array = missing_large_var if missing_large_var is Array else []
+	var fw_large_var: Variant = m_large.get("missing_framework_terms")
+	var fw_large: Array = fw_large_var if fw_large_var is Array else []
+	check_fn.call(
+		int(m_large.get("planned_beats_count", 0)) == 55
+		and int(m_large.get("covered_beats_count", 0)) == 54
+		and missing_large.size() == 1
+		and int(missing_large[0]) == 55
+		and int(m_large.get("but_count", 0)) == 54
+		and int(m_large.get("therefore_count", 0)) == 54
+		and fw_large.is_empty(),
+		"StructuralValidator validates 55-beat multi-page aristotle treatment accurately"
+	)
+	check_fn.call(
+		rep_first == rep_second,
+		"StructuralValidator returns identical reports across repeated cached calls"
+	)
+	check_fn.call(
+		warm_ms < 25.0,
+		"StructuralValidator 55-beat warm-cache call runs in < 25 ms (took %.2f ms)" % warm_ms
+	)
+
 
 ## Verifies ProjectSchema.compute_project_pacing_stats across a multi-chapter V2 project.
 static func _test_project_pacing_stats(check_fn: Callable) -> void:

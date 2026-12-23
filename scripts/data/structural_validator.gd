@@ -75,6 +75,22 @@ const SCENE_HEADING_PREFIXES: Array[String] = [
 	"ИНТ.", "НАТ.", "ИНТ./НАТ.", "ИНТ/НАТ"
 ]
 
+const _BEAT_ID_PATTERN: String = (
+	"(?:(?<!\\d)#([1-9]\\d?)(?!\\d)|(?<![\\p{L}\\p{N}_])(?:beat|бит)\\s*#?([1-9]\\d?)(?!\\d))"
+)
+const _CAUSALITY_BUT_PATTERN: String = "(?i)(?<![\\p{L}\\p{N}_])(?:but|но)(?![\\p{L}\\p{N}_])"
+const _CAUSALITY_THEREFORE_PATTERN: String = (
+	"(?i)(?<![\\p{L}\\p{N}_])(?:therefore|поэтому|следовательно)(?![\\p{L}\\p{N}_])"
+)
+const _CAUSALITY_AND_THEN_PATTERN: String = (
+	"(?i)(?<![\\p{L}\\p{N}_])(?:and\\s+then|[аи]\\s+(?:потом|затем))(?![\\p{L}\\p{N}_])"
+)
+
+static var _beat_id_regex: RegEx = null
+static var _beat_id_regex_attempted: bool = false
+static var _causality_regex_cache: Dictionary = {}
+static var _phrase_regex_cache: Dictionary = {}
+
 
 ## Validates a chapter treatment for beat coverage, causality, clichés, and macro-framework terms.
 static func validate_treatment(
@@ -92,10 +108,12 @@ static func validate_treatment(
 			issues, planned_ids, [], planned_ids.duplicate(), 0, 0, 0, [], []
 		)
 
+	var lower_text: String = clean_text.to_lower()
+	var mentioned_beats: Dictionary = _extract_mentioned_beat_ids(lower_text, planned_ids)
 	var covered_ids: Array[int] = []
 	var missing_ids: Array[int] = []
 	for bid: int in planned_ids:
-		if _text_mentions_beat_id(clean_text, bid):
+		if mentioned_beats.has(bid):
 			covered_ids.append(bid)
 		else:
 			missing_ids.append(bid)
@@ -110,16 +128,9 @@ static func validate_treatment(
 			}
 		})
 
-	var but_count: int = _count_pattern(
-		clean_text, "(?i)(?<![\\p{L}\\p{N}_])(?:but|но)(?![\\p{L}\\p{N}_])"
-	)
-	var therefore_count: int = _count_pattern(
-		clean_text, "(?i)(?<![\\p{L}\\p{N}_])(?:therefore|поэтому|следовательно)(?![\\p{L}\\p{N}_])"
-	)
-	var and_then_count: int = _count_pattern(
-		clean_text,
-		"(?i)(?<![\\p{L}\\p{N}_])(?:and\\s+then|[аи]\\s+(?:потом|затем))(?![\\p{L}\\p{N}_])"
-	)
+	var but_count: int = _count_pattern(lower_text, _CAUSALITY_BUT_PATTERN)
+	var therefore_count: int = _count_pattern(lower_text, _CAUSALITY_THEREFORE_PATTERN)
+	var and_then_count: int = _count_pattern(lower_text, _CAUSALITY_AND_THEN_PATTERN)
 	var expected_links: int = maxi(0, planned_beats.size() - 1)
 	if expected_links > 0 and (but_count == 0 or therefore_count == 0):
 		issues.append({
@@ -138,7 +149,7 @@ static func validate_treatment(
 			"params": {"count": and_then_count}
 		})
 
-	var cliches: Array[String] = detect_cliches(clean_text)
+	var cliches: Array[String] = _detect_cliches_lower(lower_text)
 	if not cliches.is_empty():
 		issues.append({
 			"severity": "warning",
@@ -146,7 +157,7 @@ static func validate_treatment(
 			"params": {"matches": cliches, "count": cliches.size()}
 		})
 
-	var missing_fw: Array[String] = _check_framework_terms(clean_text, framework_id)
+	var missing_fw: Array[String] = _check_framework_terms(lower_text, framework_id)
 	if not missing_fw.is_empty():
 		issues.append({
 			"severity": "info",
@@ -259,8 +270,12 @@ static func strip_markdown_fences(text: String) -> String:
 
 ## Detects English and Russian anti-slop cliché phrases in `text` (case-insensitive).
 static func detect_cliches(text: String) -> Array[String]:
+	return _detect_cliches_lower(text.to_lower())
+
+
+## Detects English and Russian anti-slop cliché phrases in already-lowercased `lower_text`.
+static func _detect_cliches_lower(lower_text: String) -> Array[String]:
 	var found: Array[String] = []
-	var lower_text: String = text.to_lower()
 	for phrase: String in CLICHES_EN:
 		if _contains_phrase(lower_text, phrase):
 			found.append(phrase)
@@ -328,31 +343,82 @@ static func _collect_planned_beat_ids(planned_beats: Array[Dictionary]) -> Array
 	return out
 
 
-## Returns true if `text` references KGB beat ID `bid` (e.g. `#12`, `Beat 12`, or `Бит 12`).
-static func _text_mentions_beat_id(text: String, bid: int) -> bool:
-	var lower_text: String = text.to_lower()
-	var rx: RegEx = RegEx.new()
-	var err: Error = rx.compile(
-		"(?:(?<!\\d)#%d(?!\\d)|(?<![\\p{L}\\p{N}_])(?:beat|бит)\\s*#?%d(?!\\d))" % [bid, bid]
-	)
-	if err != OK:
-		return lower_text.contains("#%d" % bid)
-	return rx.search(lower_text) != null
+## Returns the lazily compiled regex for extracting beat IDs (`1..55`) from lowercased text.
+static func _get_beat_id_regex() -> RegEx:
+	if not _beat_id_regex_attempted:
+		_beat_id_regex_attempted = true
+		var rx: RegEx = RegEx.new()
+		if rx.compile(_BEAT_ID_PATTERN) == OK:
+			_beat_id_regex = rx
+	return _beat_id_regex
 
 
-## Counts non-overlapping regex matches for `pattern` in `text` (Unicode case-insensitive).
-static func _count_pattern(text: String, pattern: String) -> int:
+## Returns a lazily compiled regex from `cache` for `key` and `pattern`, or `null` on compile error.
+static func _get_cached_regex(cache: Dictionary, key: String, pattern: String) -> RegEx:
+	if cache.has(key):
+		var cached_var: Variant = cache[key]
+		if cached_var is RegEx:
+			var cached_rx: RegEx = cached_var
+			return cached_rx
+		return null
 	var rx: RegEx = RegEx.new()
 	if rx.compile(pattern) != OK:
+		cache[key] = null
+		return null
+	cache[key] = rx
+	return rx
+
+
+## Returns the lazily compiled word-bounded regex for a literal `phrase`.
+static func _get_phrase_regex(phrase: String) -> RegEx:
+	if _phrase_regex_cache.has(phrase):
+		var cached_var: Variant = _phrase_regex_cache[phrase]
+		if cached_var is RegEx:
+			var cached_rx: RegEx = cached_var
+			return cached_rx
+		return null
+	var escaped: String = _escape_regex(phrase)
+	var pattern: String = "(?i)(?<![\\p{L}\\p{N}_])%s(?![\\p{L}\\p{N}_])" % escaped
+	return _get_cached_regex(_phrase_regex_cache, phrase, pattern)
+
+
+## Extracts all mentioned KGB beat IDs (`1..55`) from `lower_text` into a Dictionary set.
+static func _extract_mentioned_beat_ids(
+	lower_text: String,
+	planned_ids: Array[int]
+) -> Dictionary:
+	var mentioned: Dictionary = {}
+	var rx: RegEx = _get_beat_id_regex()
+	if rx == null:
+		for bid: int in planned_ids:
+			if lower_text.contains("#%d" % bid):
+				mentioned[bid] = true
+		return mentioned
+	var matches: Array[RegExMatch] = rx.search_all(lower_text)
+	for m: RegExMatch in matches:
+		var id_str: String = m.get_string(1)
+		if id_str.is_empty():
+			id_str = m.get_string(2)
+		if id_str.is_empty():
+			continue
+		var bid: int = int(id_str)
+		if bid >= 1 and bid <= 55:
+			mentioned[bid] = true
+	return mentioned
+
+
+## Counts non-overlapping regex matches for `pattern` in already-lowercased `lower_text`.
+static func _count_pattern(lower_text: String, pattern: String) -> int:
+	var rx: RegEx = _get_cached_regex(_causality_regex_cache, pattern, pattern)
+	if rx == null:
 		return 0
-	return rx.search_all(text.to_lower()).size()
+	return rx.search_all(lower_text).size()
 
 
 ## Returns true when `lower_text` contains `phrase` bounded by non-letter/digit characters.
 static func _contains_phrase(lower_text: String, phrase: String) -> bool:
-	var escaped: String = _escape_regex(phrase)
-	var rx: RegEx = RegEx.new()
-	if rx.compile("(?i)(?<![\\p{L}\\p{N}_])%s(?![\\p{L}\\p{N}_])" % escaped) != OK:
+	var rx: RegEx = _get_phrase_regex(phrase)
+	if rx == null:
 		return lower_text.contains(phrase)
 	return rx.search(lower_text) != null
 
@@ -370,13 +436,12 @@ static func _escape_regex(literal: String) -> String:
 	return out
 
 
-## Checks whether macro-framework anchor terms appear in `text`; returns missing labels if weak.
-static func _check_framework_terms(text: String, framework_id: String) -> Array[String]:
+## Checks whether macro-framework anchor terms appear in `lower_text`; returns missing labels.
+static func _check_framework_terms(lower_text: String, framework_id: String) -> Array[String]:
 	var fw_key: String = framework_id.to_lower().strip_edges()
 	var groups_var: Variant = FRAMEWORK_TERMS.get(fw_key)
 	if not (groups_var is Array):
 		return []
-	var lower_text: String = text.to_lower()
 	var groups: Array = groups_var
 	var matched_count: int = 0
 	var missing_labels: Array[String] = []

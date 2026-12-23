@@ -1345,10 +1345,13 @@ func _on_strip_fences_pressed() -> void:
 	_script_edit.insert_text_at_caret(cleaned)
 	_loading_ui = false
 	_dirty_script = true
-	_commit_script_edit("Strip markdown fences (SEQ. %s)" % str(_current_beat.get("seq_code", "")))
+	var committed: bool = _commit_script_edit(
+		"Strip markdown fences (SEQ. %s)" % str(_current_beat.get("seq_code", ""))
+	)
 	_set_status(Loc.t("val_stripped_fences_msg"), false)
 	_refresh_preview()
-	_diag_panel.validate_and_show_fountain(cleaned)
+	if not committed:
+		_diag_panel.validate_and_show_fountain(cleaned)
 ## Handles AI generation errors while drafting a scene from this tab.
 func _on_generation_error(error_message: String) -> void:
 	if not _ai_draft_active:
