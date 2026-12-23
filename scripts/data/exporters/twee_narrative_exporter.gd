@@ -51,6 +51,8 @@ static func export_model(model: Dictionary) -> String:
 		JSON.stringify(story_data, "\t", true),
 		""
 	]
+	var chapter_map: Dictionary = _build_chapter_map(model)
+	_append_metadata_passage(lines, model)
 	if beats.is_empty():
 		lines.append(":: start [empty] {\"position\":\"100,100\",\"size\":\"100,100\"}")
 		lines.append("No beats in export scope.")
@@ -59,12 +61,45 @@ static func export_model(model: Dictionary) -> String:
 		var beat_var: Variant = beats[idx]
 		if not (beat_var is Dictionary):
 			continue
-		_append_beat_passage(lines, beat_var, idx)
+		_append_beat_passage(lines, beat_var, idx, chapter_map)
 	return "\n".join(lines).strip_edges() + "\n"
 
 
+## Builds a `chapter_id -> chapter Dictionary` lookup map from `model["chapters"]`.
+static func _build_chapter_map(model: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	var chs_var: Variant = model.get("chapters")
+	if chs_var is Array:
+		for ch_var: Variant in (chs_var as Array):
+			if ch_var is Dictionary:
+				var ch: Dictionary = ch_var
+				var cid: String = str(ch.get("id", ""))
+				if not cid.is_empty():
+					out[cid] = ch
+	return out
+
+
+## Appends a dedicated non-playable JSON metadata passage for Bible v2 and chapter structures.
+static func _append_metadata_passage(lines: Array[String], model: Dictionary) -> void:
+	var payload: Dictionary = {
+		"bible": model.get("bible", {}),
+		"chapters": model.get("chapters", [])
+	}
+	var meta_hdr: String = (
+		":: KGBMetadata [metadata nonplayable] {\"position\":\"100,20\",\"size\":\"100,100\"}"
+	)
+	lines.append(meta_hdr)
+	lines.append(JSON.stringify(payload, "\t", true))
+	lines.append("")
+
+
 ## Appends one Twee 3 passage (`:: Name [tags] {json}`) with body and `[[...]]` links.
-static func _append_beat_passage(lines: Array[String], beat: Dictionary, idx: int) -> void:
+static func _append_beat_passage(
+	lines: Array[String],
+	beat: Dictionary,
+	idx: int,
+	chapter_map: Dictionary
+) -> void:
 	var node_id: String = str(beat.get("node_id", "seq_0100_b_1"))
 	var seq_code: String = str(beat.get("seq_code", ""))
 	var seq_label: String = str(beat.get("seq_label", ""))
@@ -73,6 +108,10 @@ static func _append_beat_passage(lines: Array[String], beat: Dictionary, idx: in
 	var ch_num: int = maxi(1, int(beat.get("chapter_num", 1)))
 	var ch_title: String = str(beat.get("chapter_title", ""))
 	var heading: String = _sanitize_single_line(str(beat.get("heading", "")))
+	var ch_var: Variant = chapter_map.get(ch_id)
+	var ch: Dictionary = ch_var if ch_var is Dictionary else {}
+	var propp_var: Variant = ch.get("propp")
+	var propp: Dictionary = propp_var if propp_var is Dictionary else {}
 	var act: int = int(beat.get("act", 0))
 	var row: int = int(beat.get("row", 0))
 	var col: int = int(beat.get("col", 0))
@@ -81,7 +120,7 @@ static func _append_beat_passage(lines: Array[String], beat: Dictionary, idx: in
 	if pos_x < 100 or pos_y < 100:
 		pos_x = 100 + (idx % 6) * 160
 		pos_y = 100 + (idx / 6) * 140
-	var tags: Array[String] = _build_passage_tags(beat, seq_code, beat_uid, ch_id)
+	var tags: Array[String] = _build_passage_tags(beat, ch, seq_code, beat_uid, ch_id)
 	var meta: Dictionary = {
 		"position": "%d,%d" % [pos_x, pos_y],
 		"size": "100,100",
@@ -90,7 +129,14 @@ static func _append_beat_passage(lines: Array[String], beat: Dictionary, idx: in
 		"seq_label": seq_label,
 		"chapter_id": ch_id,
 		"chapter_title": ch_title,
-		"beat_ids": beat.get("beat_ids", [])
+		"craft_lens_id": str(ch.get("craft_lens_id", "none")),
+		"propp_formula": str(propp.get("formula_string", "")),
+		"backtracking_mods": ch.get("backtracking_mods", []),
+		"beat_ids": beat.get("beat_ids", []),
+		"entity_tags": beat.get("entity_tags", {}),
+		"entity_slugs": beat.get("entity_slugs", []),
+		"entity_names": beat.get("entity_names", []),
+		"entity_tag_line": str(beat.get("entity_tag_line", ""))
 	}
 	var meta_json: String = JSON.stringify(meta, "", true)
 	lines.append(":: %s [%s] %s" % [node_id, " ".join(tags), meta_json])
@@ -105,6 +151,7 @@ static func _append_beat_passage(lines: Array[String], beat: Dictionary, idx: in
 ## Builds space-separated Twee 3 passage tags (no spaces/brackets inside tags).
 static func _build_passage_tags(
 	beat: Dictionary,
+	ch: Dictionary,
 	seq_code: String,
 	beat_uid: String,
 	ch_id: String
@@ -124,6 +171,21 @@ static func _build_passage_tags(
 			var clean_t: String = NarrativeExportModelCls.sanitize_identifier(str(t_var), "")
 			if not clean_t.is_empty() and not tags.has(clean_t):
 				tags.append(clean_t)
+	var lens_id: String = str(ch.get("craft_lens_id", "none")).strip_edges()
+	if not lens_id.is_empty() and lens_id != "none":
+		var clean_lens: String = "lens_%s" % NarrativeExportModelCls.sanitize_identifier(
+			lens_id, "custom"
+		)
+		if not tags.has(clean_lens):
+			tags.append(clean_lens)
+	var slugs_var: Variant = beat.get("entity_slugs")
+	if slugs_var is Array:
+		for slug_var: Variant in (slugs_var as Array):
+			var clean_s: String = NarrativeExportModelCls.sanitize_identifier(str(slug_var), "")
+			if not clean_s.is_empty():
+				var etok: String = "entity_%s" % clean_s
+				if not tags.has(etok):
+					tags.append(etok)
 	return tags
 
 

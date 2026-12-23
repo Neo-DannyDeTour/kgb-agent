@@ -111,6 +111,8 @@ static func _build_chapter_flow_fragment(
 	]
 	var in_pin_id: String = _alloc_articy_id(id_counter)
 	var out_pin_id: String = _alloc_articy_id(id_counter)
+	var propp_var: Variant = ch.get("propp")
+	var propp: Dictionary = propp_var if propp_var is Dictionary else {}
 	return {
 		"Type": "FlowFragment",
 		"Properties": {
@@ -123,6 +125,11 @@ static func _build_chapter_flow_fragment(
 			"ChapterNum": ch_num,
 			"FrameworkId": str(ch.get("framework_id", "none")),
 			"Subtype": str(ch.get("subtype", "")),
+			"CraftLensId": str(ch.get("craft_lens_id", "none")),
+			"StoryText": str(ch.get("story_text", "")),
+			"BacktrackingMods": ch.get("backtracking_mods", []),
+			"Propp": propp,
+			"ProppFormula": str(propp.get("formula_string", "")),
 			"InputPins": [
 				{"Id": in_pin_id, "Owner": obj_id, "Text": "", "Connections": []}
 			],
@@ -179,6 +186,10 @@ static func _build_beat_dialogue_fragment(
 			"ChapterTitle": str(beat.get("chapter_title", "")),
 			"KgbBeatIds": beat.get("beat_ids", []),
 			"Tags": beat.get("tags", []),
+			"EntityTags": beat.get("entity_tags", {}),
+			"EntitySlugs": beat.get("entity_slugs", []),
+			"EntityNames": beat.get("entity_names", []),
+			"EntityTagLine": str(beat.get("entity_tag_line", "")),
 			"InputPins": [
 				{"Id": in_pin_id, "Owner": obj_id, "Text": "", "Connections": []}
 			],
