@@ -17,7 +17,7 @@ on:
         type: boolean
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   GODOT_VERSION: "4.8"
@@ -35,11 +35,14 @@ jobs:
       - name: Resolve release tag
         id: meta
         shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_ALLOW_UNSIGNED: ${{ inputs.allow_unsigned }}
         run: |
           if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
-            TAG="${{ inputs.tag }}"
+            TAG="${INPUT_TAG}"
             PUBLISH="false"
-            ALLOW_UNSIGNED="${{ inputs.allow_unsigned }}"
+            ALLOW_UNSIGNED="${INPUT_ALLOW_UNSIGNED}"
           else
             TAG="${GITHUB_REF_NAME}"
             PUBLISH="true"
@@ -61,7 +64,9 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Stamp version into export_presets.cfg
-        run: python3 tools/stamp_export_version.py "${{ needs.resolve-tag.outputs.tag }}"
+        env:
+          RELEASE_TAG: ${{ needs.resolve-tag.outputs.tag }}
+        run: python3 tools/stamp_export_version.py "${RELEASE_TAG}"
 
       - name: Install Godot ${{ env.GODOT_VERSION }}-${{ env.GODOT_RELEASE }} and export templates
         shell: bash
@@ -95,9 +100,11 @@ jobs:
 
       - name: Package Linux core archive and verify size
         shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.resolve-tag.outputs.tag }}
         run: |
           set -euo pipefail
-          ARCHIVE="KGB_Agent-${{ needs.resolve-tag.outputs.tag }}-linux-x86_64.zip"
+          ARCHIVE="KGB_Agent-${RELEASE_TAG}-linux-x86_64.zip"
           (cd dist && zip -r "../${ARCHIVE}" KGB_Agent-linux-x86_64)
           SIZE="$(stat -c%s "${ARCHIVE}")"
           echo "Linux core archive size: ${SIZE} bytes"
@@ -122,7 +129,9 @@ jobs:
 
       - name: Stamp version into export_presets.cfg
         shell: pwsh
-        run: python tools/stamp_export_version.py "${{ needs.resolve-tag.outputs.tag }}"
+        env:
+          RELEASE_TAG: ${{ needs.resolve-tag.outputs.tag }}
+        run: python tools/stamp_export_version.py "$env:RELEASE_TAG"
 
       - name: Install Godot ${{ env.GODOT_VERSION }}-${{ env.GODOT_RELEASE }} and export templates
         shell: pwsh
@@ -207,9 +216,11 @@ jobs:
 
       - name: Package Windows core archive and verify size
         shell: pwsh
+        env:
+          RELEASE_TAG: ${{ needs.resolve-tag.outputs.tag }}
         run: |
           $ErrorActionPreference = "Stop"
-          $archive = "KGB_Agent-${{ needs.resolve-tag.outputs.tag }}-windows-x86_64.zip"
+          $archive = "KGB_Agent-$env:RELEASE_TAG-windows-x86_64.zip"
           Compress-Archive -Path "dist\KGB_Agent-windows-x86_64" -DestinationPath $archive -Force
           $size = (Get-Item $archive).Length
           Write-Host "Windows core archive size: $size bytes"
@@ -232,7 +243,9 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Stamp version into export_presets.cfg
-        run: python3 tools/stamp_export_version.py "${{ needs.resolve-tag.outputs.tag }}"
+        env:
+          RELEASE_TAG: ${{ needs.resolve-tag.outputs.tag }}
+        run: python3 tools/stamp_export_version.py "${RELEASE_TAG}"
 
       - name: Install Godot ${{ env.GODOT_VERSION }}-${{ env.GODOT_RELEASE }} and export templates
         shell: bash
@@ -322,9 +335,11 @@ jobs:
 
       - name: Package macOS core archive and verify size
         shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.resolve-tag.outputs.tag }}
         run: |
           set -euo pipefail
-          ARCHIVE="KGB_Agent-${{ needs.resolve-tag.outputs.tag }}-macos-universal.zip"
+          ARCHIVE="KGB_Agent-${RELEASE_TAG}-macos-universal.zip"
           ditto -c -k --keepParent "dist/KGB_Agent.app" "${ARCHIVE}"
           SIZE="$(stat -f%z "${ARCHIVE}")"
           echo "macOS core archive size: ${SIZE} bytes"
@@ -343,6 +358,8 @@ jobs:
   publish-release:
     needs: [resolve-tag, build-linux, build-windows, build-macos]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Download platform core archives
         uses: actions/download-artifact@v4
