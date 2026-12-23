@@ -28,10 +28,16 @@ const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
 const TextEditFocusHelperCls = preload("res://scripts/ui/text_edit_focus_helper.gd")
 const ProppStudioHelperCls = preload("res://scripts/ui/propp_studio_helper.gd")
 const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
+const StreamTextBufferCls = preload("res://scripts/ai/stream_text_buffer.gd")
 
 var _project: Dictionary = {}
 var _active_stage: int = 0
-var _story_text: String = ""
+var _story_text_buf: StreamTextBufferCls = StreamTextBufferCls.new()
+var _story_text: String:
+	get:
+		return _story_text_buf.to_text()
+	set(value):
+		_story_text_buf.set_text(value)
 var _bank_uid_counter: int = 0
 var _chapter_dialog_mode: String = ""
 var _suppress_matrix_spin: bool = false
@@ -447,9 +453,9 @@ func _load_active_chapter_into_ui() -> void:
 		cb.button_pressed = saved_mods.has(cb.text)
 	_session_name_edit.text = str(_project.get("title", ""))
 	_prompt_edit.text = str(ch.get("prompt_text", ""))
-	_story_text = str(ch.get("story_text", ""))
+	_story_text_buf.set_text(str(ch.get("story_text", "")))
 	_story_output.clear()
-	_story_output.add_text(_story_text)
+	_story_output.add_text(_story_text_buf.to_text())
 	ProppStudioHelperCls.refresh_formula_summary(_propp_ui, ch)
 	_collapsed_acts.clear()
 	_rebuild_matrix_ui()
@@ -472,7 +478,7 @@ func _sync_text_fields_to_project() -> void:
 		ch["mission"] = _story_mission_edit.text
 		ch["backtracking_mods"] = _get_selected_backtracking_mods()
 		ch["prompt_text"] = _prompt_edit.text
-		ch["story_text"] = _story_text
+		ch["story_text"] = _story_text_buf.to_text()
 		ch["framework_id"] = str(
 			_framework_option.get_item_metadata(maxi(0, _framework_option.selected))
 		)
@@ -1120,7 +1126,7 @@ func _on_start_writing_pressed() -> void:
 		return
 	if _prompt_edit.text.strip_edges().is_empty():
 		_assemble_and_fill_prompt(false)
-	_story_text = ""
+	_story_text_buf.clear()
 	_story_output.clear()
 	_diag_panel.clear_report()
 	_status_label.text = Loc.t("streaming_lbl")
@@ -1134,11 +1140,12 @@ func _on_stop_pressed() -> void:
 	_status_label.text = Loc.t("status_gen_stopped")
 ## Copies Narrative Output text to clipboard.
 func _on_copy_pressed() -> void:
-	if _story_text.is_empty():
+	if _story_text_buf.is_empty():
 		return
-	DisplayServer.clipboard_set(_story_text)
+	var full_story: String = _story_text_buf.to_text()
+	DisplayServer.clipboard_set(full_story)
 	_status_label.text = _fmt_loc(
-		"status_copied_fmt", _story_text.length(), "Copied %d characters." % _story_text.length()
+		"status_copied_fmt", full_story.length(), "Copied %d characters." % full_story.length()
 	)
 ## Saves current chapter snapshot to legacy `user://sessions/`.
 func _on_save_session_pressed() -> void:
@@ -1157,7 +1164,7 @@ func _on_save_session_pressed() -> void:
 		"lore": _collect_merged_lore_dict(),
 		"sequence": BeatMatrixCellCls.collect_sequence(_get_active_matrix()),
 		"backtracking_mods": _get_selected_backtracking_mods(),
-		"prompt_text": _prompt_edit.text, "story_text": _story_text
+		"prompt_text": _prompt_edit.text, "story_text": _story_text_buf.to_text()
 	})
 	if not saved_path.is_empty():
 		_status_label.text = saved_path
@@ -1183,7 +1190,7 @@ func _on_export_md_pressed() -> void:
 		stem = "beat_studio_%d" % int(Time.get_unix_time_from_system())
 	var md: String = BeatSlotDialogCls.build_chapter_md_export(
 		stem, str(_get_active_chapter().get("title", "Chapter 1")),
-		_get_active_matrix(), _story_text
+		_get_active_matrix(), _story_text_buf.to_text()
 	)
 	var out_path: String = DataStore.export_markdown(stem, md)
 	if not out_path.is_empty():
@@ -1221,10 +1228,10 @@ func _on_thinking_started(_model_name: String) -> void:
 func _on_token_received(token: String) -> void:
 	if not _owns_ai_stream:
 		return
-	if _story_text.is_empty():
+	if _story_text_buf.is_empty():
 		_status_label.text = Loc.t("streaming_lbl")
 		_metrics_label.text = Loc.t("streaming_lbl")
-	_story_text += token
+	_story_text_buf.append(token)
 	_story_output.add_text(token)
 func _on_generation_finished(full_response: String) -> void:
 	if not _owns_ai_stream:
@@ -1232,8 +1239,8 @@ func _on_generation_finished(full_response: String) -> void:
 	_owns_ai_stream = false
 	_stop_btn.disabled = true
 	_open_settings_btn.visible = false
-	if _story_text.is_empty():
-		_story_text = full_response
+	if _story_text_buf.is_empty():
+		_story_text_buf.set_text(full_response)
 		_story_output.clear()
 		_story_output.add_text(full_response)
 	_status_label.text = Loc.t("status_gen_done")
@@ -1242,7 +1249,10 @@ func _on_generation_finished(full_response: String) -> void:
 func _run_story_diagnostics() -> void:
 	var fw: String = str(_get_active_chapter().get("framework_id", "none"))
 	_diag_panel.validate_and_show_treatment(
-		_story_text, BeatMatrixCellCls.collect_sequence(_get_active_matrix()), fw, DataStore.language
+		_story_text_buf.to_text(),
+		BeatMatrixCellCls.collect_sequence(_get_active_matrix()),
+		fw,
+		DataStore.language
 	)
 func _on_generation_error(error_message: String) -> void:
 	if not _owns_ai_stream:

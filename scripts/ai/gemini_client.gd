@@ -29,6 +29,7 @@ const PRESET_MODELS: Array[String] = [
 ## Shared incremental UTF-8 line buffer preload.
 const Utf8LineBufferCls = preload("res://scripts/ai/utf8_line_buffer.gd")
 const HttpStreamHelperCls = preload("res://scripts/ai/http_stream_helper.gd")
+const StreamTextBufferCls = preload("res://scripts/ai/stream_text_buffer.gd")
 
 ## Header content type string.
 const HEADER_JSON: String = "Content-Type: application/json"
@@ -72,11 +73,18 @@ var _sse_buffer: Utf8LineBufferCls = Utf8LineBufferCls.new()
 ## Raw byte buffer for non-200 error responses during SSE.
 var _error_body_bytes: PackedByteArray = PackedByteArray()
 
-## Accumulated response text for current generation turn.
-var _accumulated_response: String = ""
+## Accumulated response buffer for current generation turn.
+var _accumulated_response_buf: StreamTextBufferCls = StreamTextBufferCls.new()
+
+## Compatibility property backed by `_accumulated_response_buf` for tests using get/set.
+var _accumulated_response: String:
+	get:
+		return _accumulated_response_buf.to_text()
+	set(value):
+		_accumulated_response_buf.set_text(value)
 
 ## Coalesced text deltas buffered for once-per-frame emission.
-var _frame_token_buffer: String = ""
+var _frame_token_buffer: StreamTextBufferCls = StreamTextBufferCls.new()
 
 ## Latest non-zero candidate token count buffered for emission after tokens.
 var _pending_usage_tokens: int = 0
@@ -180,8 +188,8 @@ func start_chat_stream(
 	_stream_start_usec = Time.get_ticks_usec()
 	_sse_buffer.clear()
 	_error_body_bytes.clear()
-	_accumulated_response = ""
-	_frame_token_buffer = ""
+	_accumulated_response_buf.clear()
+	_frame_token_buffer.clear()
 	_pending_usage_tokens = 0
 	_fallback_attempted = false
 
@@ -220,7 +228,7 @@ func stop_stream() -> void:
 	if not _is_streaming:
 		return
 	print("GeminiClient: Stopping active generation")
-	_frame_token_buffer = ""
+	_frame_token_buffer.clear()
 	_pending_usage_tokens = 0
 	_http_client.close()
 	if _fallback_http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
@@ -320,8 +328,8 @@ func _process_sse_lines(lines: PackedStringArray) -> bool:
 			var resp_dict: Dictionary = parsed
 			var delta: String = _extract_text_from_response(resp_dict)
 			if not delta.is_empty():
-				_accumulated_response += delta
-				_frame_token_buffer += delta
+				_accumulated_response_buf.append(delta)
+				_frame_token_buffer.append(delta)
 			_record_usage_if_present(resp_dict)
 	return _is_streaming
 
@@ -329,9 +337,7 @@ func _process_sse_lines(lines: PackedStringArray) -> bool:
 ## Emits coalesced tokens and pending usage metrics for the current frame in strict order.
 func _flush_frame_updates() -> void:
 	if not _frame_token_buffer.is_empty():
-		var batch: String = _frame_token_buffer
-		_frame_token_buffer = ""
-		Events.token_received.emit(batch)
+		Events.token_received.emit(_frame_token_buffer.take_text())
 	if _is_streaming and _pending_usage_tokens > 0:
 		var total_tokens: int = _pending_usage_tokens
 		_pending_usage_tokens = 0
@@ -354,7 +360,7 @@ func _handle_stream_closed(empty_msg: String) -> void:
 		_handle_sse_http_error()
 		return
 	_process_sse_lines(_sse_buffer.flush())
-	if _accumulated_response.length() > 0:
+	if not _accumulated_response_buf.is_empty():
 		_finish_stream(false, "")
 	else:
 		_trigger_fallback_or_fail(empty_msg)
@@ -367,7 +373,7 @@ func _trigger_fallback_or_fail(reason: String) -> void:
 		return
 
 	_fallback_attempted = true
-	_frame_token_buffer = ""
+	_frame_token_buffer.clear()
 	_pending_usage_tokens = 0
 	_http_client.close()
 	_stream_phase = StreamPhase.IDLE
@@ -400,7 +406,7 @@ func _finish_stream(has_error: bool, error_msg: String) -> void:
 	_pending_uri = ""
 	_active_api_key = ""
 	_stream_start_usec = 0
-	_frame_token_buffer = ""
+	_frame_token_buffer.clear()
 	_pending_usage_tokens = 0
 	_sse_buffer.clear()
 	_error_body_bytes.clear()
@@ -409,9 +415,11 @@ func _finish_stream(has_error: bool, error_msg: String) -> void:
 
 	if has_error:
 		Events.generation_error.emit(error_msg)
+		print("GeminiClient: Request finished, chars=", _accumulated_response_buf.length())
 	else:
-		Events.generation_finished.emit(_accumulated_response)
-	print("GeminiClient: Request finished, chars=", _accumulated_response.length())
+		var final_text: String = _accumulated_response_buf.to_text()
+		Events.generation_finished.emit(final_text)
+		print("GeminiClient: Request finished, chars=", final_text.length())
 
 
 ## Extracts generated text from a Gemini candidate payload dictionary.
@@ -518,7 +526,7 @@ func _on_fallback_completed(
 	if text_out.is_empty():
 		_finish_stream(true, "Gemini returned empty text")
 		return
-	_accumulated_response = text_out
+	_accumulated_response_buf.set_text(text_out)
 	Events.token_received.emit(text_out)
 	_emit_usage_if_present(resp_dict)
 	_finish_stream(false, "")
