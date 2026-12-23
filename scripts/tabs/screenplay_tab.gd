@@ -54,6 +54,7 @@ const AI_FLUSH_INTERVAL_SEC: float = 0.06
 const NAV_ROW: String = "RootVBox/MainSplit/OutlinePanel/OutlineVBox/NavBtnRow/"
 const ED_VB: String = "RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/"
 const FMT_TB: String = ED_VB + "FountainToolbar/"
+const ST_VB: String = ED_VB + "AiSteeringDrawer/SteeringVBox/"
 const PV_VB: String = "RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel/PreviewVBox/"
 const PV_HDR: String = PV_VB + "PreviewHeaderRow/"
 
@@ -96,6 +97,8 @@ var _ai_draft_prefix: String = ""
 var _ai_draft_buffer: String = ""
 var _ai_pending_tokens: String = ""
 var _ai_editor_initialized: bool = false
+var _steering_notes_by_beat: Dictionary = {}
+var _steering_prompt_edited: bool = false
 var _preview_debounce_timer: Timer = null
 var _search_debounce_timer: Timer = null
 var _ai_flush_timer: Timer = null
@@ -139,7 +142,25 @@ var _diag_panel: DiagnosticsPanelCls = null
 @onready var _fmt_trans_btn: Button = get_node(FMT_TB + "FmtTransBtn") as Button
 @onready var _fmt_note_btn: Button = get_node(FMT_TB + "FmtNoteBtn") as Button
 @onready var _ai_draft_btn: Button = get_node(FMT_TB + "AiDraftBtn") as Button
-@onready var _ai_draft_mode_opt: OptionButton = get_node(FMT_TB + "AiDraftModeOption") as OptionButton
+@onready var _ai_draft_mode_opt: OptionButton = (
+	get_node(FMT_TB + "AiDraftModeOption") as OptionButton
+)
+@onready var _ai_steer_toggle_btn: Button = get_node(FMT_TB + "AiSteerToggleBtn") as Button
+@onready var _ai_steering_drawer: PanelContainer = (
+	get_node(ED_VB + "AiSteeringDrawer") as PanelContainer
+)
+@onready var _steering_note_lbl: Label = (
+	get_node(ST_VB + "SteeringHeaderRow/SteeringNoteLabel") as Label
+)
+@onready var _refresh_prompt_btn: Button = (
+	get_node(ST_VB + "SteeringHeaderRow/RefreshPromptBtn") as Button
+)
+@onready var _send_edited_prompt_btn: Button = (
+	get_node(ST_VB + "SteeringHeaderRow/SendEditedPromptBtn") as Button
+)
+@onready var _steering_note_edit: LineEdit = get_node(ST_VB + "SteeringNoteEdit") as LineEdit
+@onready var _prompt_preview_lbl: Label = get_node(ST_VB + "PromptPreviewLabel") as Label
+@onready var _prompt_preview_edit: TextEdit = get_node(ST_VB + "PromptPreviewEdit") as TextEdit
 @onready var _script_edit: CodeEdit = get_node(ED_VB + "ScriptEdit") as CodeEdit
 @onready var _status_lbl: Label = get_node(ED_VB + "StatusRow/StatusLabel") as Label
 @onready var _open_settings_btn: Button = get_node(ED_VB + "StatusRow/OpenSettingsBtn") as Button
@@ -299,6 +320,13 @@ func _connect_ui_signals() -> void:
 	_fmt_trans_btn.pressed.connect(func() -> void: _apply_line_format(FMT_TRANSITION))
 	_fmt_note_btn.pressed.connect(_insert_fountain_note)
 	_ai_draft_btn.pressed.connect(_on_ai_draft_pressed)
+	_ai_draft_mode_opt.item_selected.connect(_on_ai_draft_mode_selected)
+	_ai_steer_toggle_btn.toggled.connect(_on_ai_steer_toggled)
+	_steering_note_edit.text_changed.connect(_on_steering_note_changed)
+	_refresh_prompt_btn.pressed.connect(_on_refresh_prompt_pressed)
+	_send_edited_prompt_btn.pressed.connect(_on_send_edited_prompt_pressed)
+	_prompt_preview_edit.text_changed.connect(_on_prompt_preview_changed)
+	TextEditFocusHelperCls.install_tab_traversal(_prompt_preview_edit)
 	_open_settings_btn.pressed.connect(
 		func() -> void: Events.switch_main_tab.emit(MainController.TAB_SETTINGS)
 	)
@@ -356,6 +384,12 @@ func _apply_localization() -> void:
 	_author_edit.placeholder_text = Loc.t("script_author_ph")
 	_jump_btn.text = Loc.t("script_jump_table_btn")
 	_ai_draft_btn.text = "Stop AI" if _ai_draft_active else Loc.t("script_ai_draft_btn")
+	_ai_steer_toggle_btn.text = Loc.t("script_ai_steer_btn")
+	_steering_note_lbl.text = Loc.t("script_ai_steer_note_lbl")
+	_steering_note_edit.placeholder_text = Loc.t("script_ai_steer_note_ph")
+	_prompt_preview_lbl.text = Loc.t("script_ai_prompt_preview_lbl")
+	_refresh_prompt_btn.text = Loc.t("script_ai_refresh_prompt_btn")
+	_send_edited_prompt_btn.text = Loc.t("script_ai_draft_prompt_btn")
 	_populate_draft_mode_options()
 	_preview_title_lbl.text = Loc.t("script_preview_btn")
 	_mode_beat_btn.text = Loc.t("script_current_beat_btn")
@@ -521,10 +555,14 @@ func _load_beat_into_editor(beat: Dictionary) -> void:
 	var skey: String = _get_beat_key(beat)
 	var body: String = _get_script_text_from_dict(_get_beat_scripts_dict(), skey)
 	_script_edit.text = body
+	_steering_note_edit.text = str(_steering_notes_by_beat.get(skey, ""))
+	_steering_prompt_edited = false
 	if _ai_draft_mode_opt.item_count > 0:
 		_ai_draft_mode_opt.select(0)
 	_script_edit.cancel_code_completion()
 	_loading_ui = false
+	if _ai_steering_drawer.visible:
+		_refresh_steering_prompt_preview()
 	_refresh_autocomplete_index()
 	_refresh_preview()
 	_diag_panel.validate_and_show_fountain(body)
@@ -534,6 +572,7 @@ func _set_editor_enabled(has_beat: bool) -> void:
 	_beat_hdr_row.visible = has_beat
 	_tags_badge.visible = has_beat
 	_fmt_toolbar.visible = has_beat
+	_ai_steering_drawer.visible = has_beat and _ai_steer_toggle_btn.button_pressed
 	_script_edit.visible = has_beat
 	_prev_btn.disabled = _filtered_beats.size() <= 1
 	_next_btn.disabled = _filtered_beats.size() <= 1
@@ -1193,29 +1232,54 @@ func _on_ai_draft_pressed() -> void:
 		_ai_draft_active = false
 		_ai_editor_initialized = false
 		_ai_draft_btn.text = Loc.t("script_ai_draft_btn")
+		_send_edited_prompt_btn.disabled = false
 		_restore_replace_prefix_if_active()
 		_set_status("AI draft cancelled", false)
 		_refresh_preview()
 		return
-	if _current_beat.is_empty() or _project.is_empty():
+	_start_ai_draft(
+		_ai_steering_drawer.visible and _steering_prompt_edited
+		and not _prompt_preview_edit.text.strip_edges().is_empty()
+	)
+
+## Dispatches drafting from the steering drawer using the edited prompt when modified.
+func _on_send_edited_prompt_pressed() -> void:
+	if _ai_draft_active:
 		return
-	if not AIBackend.has_method(METHOD_AI_DRAFT):
-		_set_status("AI draft backend method not available yet", true)
+	var has_prompt: bool = not _prompt_preview_edit.text.strip_edges().is_empty()
+	_start_ai_draft(_steering_prompt_edited and has_prompt)
+
+## Toggles the collapsible steering and prompt preview drawer.
+func _on_ai_steer_toggled(pressed: bool) -> void:
+	_ai_steering_drawer.visible = pressed and not _current_beat.is_empty()
+	if _ai_steering_drawer.visible:
+		_refresh_steering_prompt_preview()
+
+## Stores per-beat steering note in memory and refreshes prompt preview if unedited.
+func _on_steering_note_changed(new_text: String) -> void:
+	if _loading_ui or _current_beat.is_empty():
 		return
-	_flush_all_dirty()
-	_ai_draft_active = true
-	_ai_draft_mode = _get_selected_draft_mode()
-	_ai_draft_key = _get_beat_key(_current_beat)
-	_ai_draft_seq = str(_current_beat.get("seq_code", ""))
-	_ai_draft_beat = _current_beat.duplicate(true)
-	_ai_draft_prefix = _script_edit.text.strip_edges()
-	_ai_draft_buffer = ""
-	_ai_pending_tokens = ""
-	_ai_editor_initialized = false
-	if _ai_flush_timer != null:
-		_ai_flush_timer.stop()
-	_ai_draft_btn.text = "Stop AI"
-	_set_status("Drafting SEQ. %s..." % _ai_draft_seq, false)
+	_steering_notes_by_beat[_get_beat_key(_current_beat)] = new_text
+	if _ai_steering_drawer.visible and not _steering_prompt_edited:
+		_refresh_steering_prompt_preview()
+
+## Marks prompt preview as manually edited when the writer modifies its text.
+func _on_prompt_preview_changed() -> void:
+	if _loading_ui:
+		return
+	_steering_prompt_edited = true
+
+## Rebuilds the prompt preview from current beat, chapter context, and steering note.
+func _on_refresh_prompt_pressed() -> void:
+	_refresh_steering_prompt_preview()
+
+## Updates prompt preview when Replace / Append mode changes while drawer is open.
+func _on_ai_draft_mode_selected(_index: int) -> void:
+	if _ai_steering_drawer.visible and not _steering_prompt_edited:
+		_refresh_steering_prompt_preview()
+
+## Collects bible, chapter metadata, and beat-aligned chapter context for AI drafting.
+func _build_beat_draft_payload(mode: String) -> Dictionary:
 	var bible_var: Variant = _project.get("bible")
 	var bible: Dictionary = bible_var if bible_var is Dictionary else {}
 	var ch_title: String = str(_current_beat.get("chapter_title", "Chapter"))
@@ -1236,11 +1300,94 @@ func _on_ai_draft_pressed() -> void:
 			craft_lens_id = str(ch_d.get("craft_lens_id", "none"))
 			include_examples = bool(ch_d.get("include_beat_examples", false))
 	var ch_ctx: Dictionary = ScreenplayModelCls.build_chapter_draft_context(
-		_project, _current_beat, _ai_draft_mode
+		_project, _current_beat, mode
 	)
+	var steer_note: String = str(
+		_steering_notes_by_beat.get(_get_beat_key(_current_beat), "")
+	).strip_edges()
+	if not steer_note.is_empty():
+		ch_ctx["steering_note"] = steer_note
+	return {
+		"bible": bible,
+		"chapter_title": ch_title,
+		"chapter_propp": ch_propp,
+		"craft_lens_id": craft_lens_id,
+		"include_examples": include_examples,
+		"chapter_context": ch_ctx
+	}
+
+## Populates `_prompt_preview_edit` with the assembled system/user prompt for the active beat.
+func _refresh_steering_prompt_preview() -> void:
+	if _current_beat.is_empty() or _project.is_empty():
+		_loading_ui = true
+		_prompt_preview_edit.text = ""
+		_loading_ui = false
+		_steering_prompt_edited = false
+		return
+	var payload: Dictionary = _build_beat_draft_payload(_get_selected_draft_mode())
+	var prompts: Dictionary = AIBackend.build_screenplay_beat_prompt(
+		_current_beat,
+		str(payload["chapter_title"]),
+		payload["bible"] as Dictionary,
+		_script_edit.text.strip_edges(),
+		DataStore.language,
+		payload["chapter_propp"] as Dictionary,
+		str(payload["craft_lens_id"]),
+		bool(payload["include_examples"]),
+		payload["chapter_context"] as Dictionary
+	)
+	var assembled: String = "=== SYSTEM ===\n%s\n\n=== USER ===\n%s" % [
+		str(prompts.get("system", "")),
+		str(prompts.get("user", ""))
+	]
+	_loading_ui = true
+	_prompt_preview_edit.text = assembled
+	_loading_ui = false
+	_steering_prompt_edited = false
+
+## Begins streaming an AI scene draft, optionally using the user-edited prompt preview.
+func _start_ai_draft(use_edited_prompt: bool) -> void:
+	if _current_beat.is_empty() or _project.is_empty():
+		return
+	if not use_edited_prompt and not AIBackend.has_method(METHOD_AI_DRAFT):
+		_set_status("AI draft backend method not available yet", true)
+		return
+	_flush_all_dirty()
+	_ai_draft_active = true
+	_ai_draft_mode = _get_selected_draft_mode()
+	_ai_draft_key = _get_beat_key(_current_beat)
+	_ai_draft_seq = str(_current_beat.get("seq_code", ""))
+	_ai_draft_beat = _current_beat.duplicate(true)
+	_ai_draft_prefix = _script_edit.text.strip_edges()
+	_ai_draft_buffer = ""
+	_ai_pending_tokens = ""
+	_ai_editor_initialized = false
+	if _ai_flush_timer != null:
+		_ai_flush_timer.stop()
+	_ai_draft_btn.text = "Stop AI"
+	_send_edited_prompt_btn.disabled = true
+	_set_status("Drafting SEQ. %s..." % _ai_draft_seq, false)
+	if use_edited_prompt:
+		var parsed: Dictionary = AIBackend.parse_stage3_prompt(_prompt_preview_edit.text)
+		Events.generation_started.emit("screenplay")
+		AIBackend.generate_from_prompts(
+			str(parsed.get("system", "")),
+			str(parsed.get("user", "")),
+			0.72
+		)
+		return
+	var payload: Dictionary = _build_beat_draft_payload(_ai_draft_mode)
 	AIBackend.call(
-		METHOD_AI_DRAFT, _current_beat, ch_title, bible, _ai_draft_prefix,
-		DataStore.language, ch_propp, craft_lens_id, include_examples, ch_ctx
+		METHOD_AI_DRAFT,
+		_current_beat,
+		str(payload["chapter_title"]),
+		payload["bible"] as Dictionary,
+		_ai_draft_prefix,
+		DataStore.language,
+		payload["chapter_propp"] as Dictionary,
+		str(payload["craft_lens_id"]),
+		bool(payload["include_examples"]),
+		payload["chapter_context"] as Dictionary
 	)
 
 ## Reloads project/chapter or toggles language on global events.
@@ -1295,7 +1442,8 @@ func _flush_pending_ai_tokens() -> void:
 		_ai_editor_initialized = true
 		_script_edit.text = (
 			_ai_draft_prefix + "\n\n" + _ai_draft_buffer
-			if not _ai_draft_prefix.is_empty() else _ai_draft_buffer
+			if (_ai_draft_mode == "append" and not _ai_draft_prefix.is_empty())
+			else _ai_draft_buffer
 		)
 	else:
 		var last_line: int = maxi(0, _script_edit.get_line_count() - 1)
@@ -1310,6 +1458,7 @@ func _on_generation_finished(full_response: String) -> void:
 	_ai_draft_active = false
 	_ai_editor_initialized = false
 	_ai_draft_btn.text = Loc.t("script_ai_draft_btn")
+	_send_edited_prompt_btn.disabled = false
 	if _ai_draft_buffer.is_empty() and not full_response.is_empty():
 		_ai_draft_buffer = full_response
 	var combined: String = _assemble_draft_output(true)
@@ -1357,6 +1506,7 @@ func _on_generation_error(error_message: String) -> void:
 	_ai_draft_active = false
 	_ai_editor_initialized = false
 	_ai_draft_btn.text = Loc.t("script_ai_draft_btn")
+	_send_edited_prompt_btn.disabled = false
 	_restore_replace_prefix_if_active()
 	_set_status(Loc.t("ai_draft_error_fmt") % error_message, true, true)
 

@@ -1237,5 +1237,33 @@ const STRINGS_V2: Dictionary = {
 	"propp_decoded_label": {
 		"en": "Decoded Formula Breakdown:",
 		"ru": "Расшифровка формулы:"
+	},
+	"story_output_ph": {
+		"en": "Write or edit the chapter treatment here, or click Start Writing to generate...",
+		"ru": "Напишите или отредактируйте тритмент главы здесь, либо нажмите «Начать генерацию»..."
+	},
+	"script_ai_steer_btn": {
+		"en": "Steer / Prompt",
+		"ru": "Настройка / Промпт"
+	},
+	"script_ai_steer_note_lbl": {
+		"en": "Direction Note (this beat):",
+		"ru": "Заметка-направление (для бита):"
+	},
+	"script_ai_steer_note_ph": {
+		"en": "Tone, pacing, staging, or dialogue direction for this beat...",
+		"ru": "Тон, темп, мизансцена или направление диалога для этого бита..."
+	},
+	"script_ai_prompt_preview_lbl": {
+		"en": "Prompt Preview (editable — === SYSTEM === / === USER ===):",
+		"ru": "Предпросмотр промпта (редактируемый — === SYSTEM === / === USER ===):"
+	},
+	"script_ai_refresh_prompt_btn": {
+		"en": "Refresh Prompt",
+		"ru": "Обновить промпт"
+	},
+	"script_ai_draft_prompt_btn": {
+		"en": "Draft with Prompt",
+		"ru": "Создать по промпту"
 	}
 }

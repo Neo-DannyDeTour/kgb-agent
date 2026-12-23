@@ -813,15 +813,14 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "Export 1-Page GDD"
 
-[node name="StoryOutput" type="RichTextLabel" parent="RootVBox/Stage3Pane/OutputPane"]
+[node name="StoryOutput" type="TextEdit" parent="RootVBox/Stage3Pane/OutputPane"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 focus_mode = 2
-bbcode_enabled = false
-scroll_following = true
-selection_enabled = true
+placeholder_text = "Write or edit the chapter treatment here, or click Start Writing to generate..."
+wrap_mode = 1
 
 [node name="StatusRow" type="HBoxContainer" parent="RootVBox"]
 layout_mode = 2

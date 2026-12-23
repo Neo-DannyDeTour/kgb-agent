@@ -9,6 +9,9 @@ const SEQ_SUFFIXES: String = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 ## Entity registry helper preload (acyclic).
 const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
 
+## Beat-aligned treatment windowing helper preload (acyclic).
+const TreatmentWindowCls = preload("res://scripts/data/treatment_window.gd")
+
 
 ## Maximum characters injected from Stage 3 chapter treatment into screenplay beat prompts.
 const MAX_STORY_EXCERPT_CHARS: int = 1800
@@ -1426,9 +1429,25 @@ static func build_chapter_draft_context(
 			if not m_str.is_empty():
 				mods.append(m_str)
 	ctx["backtracking_mods"] = mods
-	ctx["story_text"] = truncate_excerpt(str(ch.get("story_text", "")), MAX_STORY_EXCERPT_CHARS)
 	var ch_beats: Array[Dictionary] = collect_project_beats(project, ch_id)
 	var target_idx: int = _find_beat_index_in_list(ch_beats, beat)
+	var mat_var: Variant = ch.get("matrix")
+	var act_count: int = (
+		maxi(1, int((mat_var as Dictionary).get("act_count", 3)))
+		if mat_var is Dictionary else 3
+	)
+	var beat_progress: float = TreatmentWindowCls.compute_beat_progress(
+		ch_beats, target_idx, beat, act_count
+	)
+	ctx["act_count"] = act_count
+	ctx["beat_progress"] = beat_progress
+	ctx["story_text"] = TreatmentWindowCls.extract_beat_aligned_excerpt(
+		str(ch.get("story_text", "")),
+		MAX_STORY_EXCERPT_CHARS,
+		beat_progress,
+		int(beat.get("act", -1)),
+		act_count
+	)
 	var beat_scripts: Dictionary = _get_beat_scripts(project)
 	if target_idx > 0:
 		ctx["prev_beat"] = _build_neighbor_beat_summary(ch_beats[target_idx - 1], beat_scripts)

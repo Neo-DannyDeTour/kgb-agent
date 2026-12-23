@@ -42,6 +42,7 @@ const SmokeExportersChecksCls = preload("res://tests/smoke_exporters_checks.gd")
 const SmokeBundleChecksCls = preload("res://tests/smoke_bundle_checks.gd")
 const SmokeCraftLensChecksCls = preload("res://tests/smoke_craft_lens_checks.gd")
 const SmokeDiffLockChecksCls = preload("res://tests/smoke_diff_lock_checks.gd")
+const SmokeTreatmentSteeringChecksCls = preload("res://tests/smoke_treatment_steering_checks.gd")
 
 ## Wave 1C reliability checks preload.
 const SmokeReliabilityChecksCls = preload("res://tests/smoke_reliability_checks.gd")
@@ -133,6 +134,7 @@ static func run_all(
 	SmokeFwPromptChecksCls._test_framework_compiler_all_ten(ai_backend, check_fn)
 	SmokeAiRoutingChecksCls._test_beat_studio_stream_isolation(root, data_store, check_fn)
 	SmokeAiClientsChecksCls._test_gemini_migration_and_headers(data_store, check_fn)
+	SmokeTreatmentSteeringChecksCls.run_all(root, data_store, ai_backend, check_fn)
 
 
 ## Verifies V1->V2 migration of an in-memory Bella Tunnel Vision project dict.
@@ -1310,17 +1312,20 @@ static func _test_scene_invariants_v21(root: Node, check_fn: Callable) -> void:
 			bs.find_child("RowsSpin", true, false) == null,
 			"beat_studio_tab.tscn has no RowsSpin"
 		)
-		var story_out: RichTextLabel = bs.find_child("StoryOutput", true, false) as RichTextLabel
+		var story_out: TextEdit = bs.find_child("StoryOutput", true, false) as TextEdit
 		check_fn.call(
-			story_out != null and not story_out.bbcode_enabled,
-			"beat_studio_tab.tscn StoryOutput has bbcode_enabled=false"
+			story_out != null and story_out.editable,
+			"beat_studio_tab.tscn StoryOutput is an editable TextEdit"
 		)
 		var bb_payload: String = "[color=red][b]test[/b][/color]"
 		var parsed_txt: String = ""
 		if story_out != null:
-			story_out.clear()
+			story_out.text = ""
+			bs.set(&"_owns_ai_stream", true)
+			bs.set(&"_story_text", "")
 			bs.call(&"_on_token_received", bb_payload)
-			parsed_txt = story_out.get_parsed_text()
+			bs.set(&"_owns_ai_stream", false)
+			parsed_txt = story_out.text
 		check_fn.call(
 			parsed_txt == bb_payload,
 			"StoryOutput preserves literal BBCode brackets via _on_token_received"
