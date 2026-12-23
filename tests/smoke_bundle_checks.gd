@@ -126,6 +126,57 @@ static func _test_bundles_import_and_structured_exports(
 		"export_project_csv outputs RFC 4180 escaped CSV rows"
 	)
 
+	var formula_proj: Dictionary = {
+		"title": "Formula Test",
+		"chapters": [
+			{
+				"id": "ch_f1",
+				"chapter_num": 1,
+				"title": "@SUM(1,1)",
+				"matrix": {
+					"cells": {
+						"a0_r0_c0": {
+							"beat_uid": "\t=1+1",
+							"seq_code": "\r=1+1",
+							"custom_title": "",
+							"beat_ids": [1],
+							"notes": "=1+1\n+1+1\n-1+1\n=1+1,\"a\""
+						},
+						"a0_r0_c1": {
+							"beat_uid": "  =1+1",
+							"seq_code": "0200",
+							"custom_title": "Safe",
+							"beat_ids": [2],
+							"notes": "Normal line\n@SUM(1,1)"
+						}
+					}
+				}
+			}
+		]
+	}
+	var formula_csv: String = ScreenplayModelCls.export_project_csv(formula_proj, "", "en")
+	check_fn.call(
+		formula_csv.contains("\"'\r=1+1\",'\t=1+1,\"'@SUM(1,1)\",1,1,1,note,,,\'=1+1")
+		and formula_csv.contains(",action,,,\'+1+1\r\n")
+		and formula_csv.contains(",action,,,'-1+1\r\n")
+		and formula_csv.contains(",note,,,\"'=1+1,\"\"a\"\"\"\r\n")
+		and formula_csv.contains("0200,'  =1+1,\"'@SUM(1,1)\",1,1,2,action,,,Normal line\r\n")
+		and formula_csv.contains("0200,'  =1+1,\"'@SUM(1,1)\",1,1,2,action,,,\"'@SUM(1,1)\"\r\n"),
+		"export_project_csv neutralizes leading formula trigger prefixes with single quote"
+	)
+	check_fn.call(
+		ScreenplayModelCls._csv_escape("=1+1") == "'=1+1"
+		and ScreenplayModelCls._csv_escape("+1+1") == "'+1+1"
+		and ScreenplayModelCls._csv_escape("-1+1") == "'-1+1"
+		and ScreenplayModelCls._csv_escape("@SUM(1,1)") == "\"'@SUM(1,1)\""
+		and ScreenplayModelCls._csv_escape("\t=1+1") == "'\t=1+1"
+		and ScreenplayModelCls._csv_escape("\r=1+1") == "\"'\r=1+1\""
+		and ScreenplayModelCls._csv_escape("  =1+1") == "'  =1+1"
+		and ScreenplayModelCls._csv_escape("=1+1,\"a\"") == "\"'=1+1,\"\"a\"\"\""
+		and ScreenplayModelCls._csv_escape("0100") == "0100",
+		"ScreenplayModel._csv_escape neutralizes formula triggers while preserving RFC 4180"
+	)
+
 	data_store.call(&"delete_project", pid)
 	data_store.call(&"delete_project", dup_id)
 	if not imp_id.is_empty():
