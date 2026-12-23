@@ -1,0 +1,280 @@
+## Headless unit tests for SafeLauncher URL/media validation, ProjectSchema, and RefImageCard.
+extends SceneTree
+
+## Centralized launcher helper preload.
+const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
+
+## Project schema normalizer preload.
+const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
+
+## Temporary isolated directory under `user://projects_media` for media file tests.
+const TEMP_MEDIA_DIR: String = "user://projects_media/__test_safe_launcher"
+
+## Temporary file outside `user://projects_media` for directory boundary tests.
+const TEMP_OUTSIDE_FILE: String = "user://__test_safe_launcher_outside.png"
+
+## Count of passed assertions in standalone mode.
+var _passes: int = 0
+
+## Count of failed assertions in standalone mode.
+var _failures: int = 0
+
+
+## Runs all SafeLauncher tests in standalone headless mode and exits with status code.
+func _initialize() -> void:
+	run_checks(root, _check)
+	print("SafeLauncher tests finished: %d passed, %d failed." % [_passes, _failures])
+	quit(0 if _failures == 0 else 1)
+
+
+## Executes all URL, media file, schema normalization, and RefImageCard safety assertions.
+static func run_checks(root_node: Node, check_fn: Callable) -> void:
+	_test_web_url_validation(check_fn)
+	_test_media_file_validation(check_fn)
+	_test_ref_board_normalization(check_fn)
+	_test_ref_image_card_disables_open(root_node, check_fn)
+
+
+## Verifies allowed and rejected web URLs for `is_valid_web_url` and `open_web_url`.
+static func _test_web_url_validation(check_fn: Callable) -> void:
+	var valid_urls: Array[String] = [
+		"https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42s",
+		"http://example.com",
+		"HTTPS://YOUTU.BE/abc123",
+		"  https://en.wikipedia.org/wiki/Half-Life_2  ",
+		"http://localhost:8080/docs",
+		"https://[2001:db8::1]:443/path"
+	]
+	for url: String in valid_urls:
+		check_fn.call(
+			SafeLauncherCls.is_valid_web_url(url),
+			"SafeLauncher accepts valid web URL: %s" % url.strip_edges()
+		)
+
+	var invalid_urls: Array[String] = [
+		"",
+		"   ",
+		"file:///etc/passwd",
+		"file://C:/Windows/System32/cmd.exe",
+		"smb://attacker/share/payload.exe",
+		"ms-msdt:id PCWDiagnostic /skip force",
+		"javascript:alert(1)",
+		"data:text/html,<script>alert(1)</script>",
+		"ftp://example.com/archive.zip",
+		"/usr/bin/sh",
+		"C:\\Windows\\System32\\cmd.exe",
+		"https://",
+		"http:///no-host",
+		"http://:80/empty-host",
+		"https://example.com/has space",
+		"https://example.com/has\nnewline",
+		"https://example.com/has\ttab",
+		"https://user:pass@example.com/"
+	]
+	for bad_url: String in invalid_urls:
+		check_fn.call(
+			not SafeLauncherCls.is_valid_web_url(bad_url),
+			"SafeLauncher rejects invalid web URL: %s" % bad_url.c_escape()
+		)
+		check_fn.call(
+			not SafeLauncherCls.open_web_url(bad_url),
+			"SafeLauncher.open_web_url returns false for: %s" % bad_url.c_escape()
+		)
+
+
+## Verifies allowlisted media files pass and executables, scripts, URIs, and traversal fail.
+static func _test_media_file_validation(check_fn: Callable) -> void:
+	var abs_dir: String = ProjectSettings.globalize_path(TEMP_MEDIA_DIR)
+	DirAccess.make_dir_recursive_absolute(abs_dir)
+	var test_files: Array[String] = [
+		"shot.png", "clip.mp4", "sfx.wav",
+		"payload.sh", "payload.bat", "payload.exe", "launcher.desktop", "readme.txt"
+	]
+	for fname: String in test_files:
+		_write_dummy_file(TEMP_MEDIA_DIR.path_join(fname))
+	_write_dummy_file(TEMP_OUTSIDE_FILE)
+
+	var png_path: String = TEMP_MEDIA_DIR.path_join("shot.png")
+	var mp4_path: String = TEMP_MEDIA_DIR.path_join("clip.mp4")
+	var wav_path: String = TEMP_MEDIA_DIR.path_join("sfx.wav")
+
+	check_fn.call(
+		SafeLauncherCls.is_valid_media_path(png_path, SafeLauncherCls.IMAGE_EXTS, true),
+		"SafeLauncher accepts allowlisted PNG image in project media dir"
+	)
+	check_fn.call(
+		SafeLauncherCls.is_valid_media_path(mp4_path, SafeLauncherCls.VIDEO_EXTS, true),
+		"SafeLauncher accepts allowlisted MP4 video in project media dir"
+	)
+	check_fn.call(
+		SafeLauncherCls.is_valid_media_path(wav_path, SafeLauncherCls.AUDIO_EXTS, true),
+		"SafeLauncher accepts allowlisted WAV audio in project media dir"
+	)
+	check_fn.call(
+		SafeLauncherCls.is_valid_media_path("res://icon.png", SafeLauncherCls.IMAGE_EXTS, true),
+		"SafeLauncher accepts bundled res://icon.png image"
+	)
+
+	var blocked_files: Array[String] = [
+		TEMP_MEDIA_DIR.path_join("payload.sh"),
+		TEMP_MEDIA_DIR.path_join("payload.bat"),
+		TEMP_MEDIA_DIR.path_join("payload.exe"),
+		TEMP_MEDIA_DIR.path_join("launcher.desktop"),
+		TEMP_MEDIA_DIR.path_join("readme.txt"),
+		"file:///etc/passwd.png",
+		"https://example.com/shot.png",
+		"smb://host/share/clip.mp4",
+		"ms-msdt:payload.png",
+		"javascript:alert(1).png",
+		TEMP_MEDIA_DIR.path_join("../__test_safe_launcher/shot.png"),
+		"user://projects_media/../../etc/passwd.png",
+		TEMP_OUTSIDE_FILE,
+		TEMP_MEDIA_DIR.path_join("does_not_exist.png"),
+		""
+	]
+	for bad_path: String in blocked_files:
+		check_fn.call(
+			not SafeLauncherCls.open_media_file(bad_path, SafeLauncherCls.IMAGE_EXTS),
+			"SafeLauncher.open_media_file(IMAGE_EXTS) blocks: %s" % bad_path
+		)
+		check_fn.call(
+			not SafeLauncherCls.open_media_file(bad_path, SafeLauncherCls.MEDIA_EXTS),
+			"SafeLauncher.open_media_file(MEDIA_EXTS) blocks: %s" % bad_path
+		)
+
+	check_fn.call(
+		not SafeLauncherCls.is_valid_media_path(mp4_path, SafeLauncherCls.IMAGE_EXTS, true),
+		"SafeLauncher rejects MP4 video when IMAGE_EXTS is required"
+	)
+	check_fn.call(
+		not SafeLauncherCls.is_valid_media_path(png_path, SafeLauncherCls.MEDIA_EXTS, true),
+		"SafeLauncher rejects PNG image when MEDIA_EXTS is required"
+	)
+	check_fn.call(
+		SafeLauncherCls.is_valid_media_path(
+			TEMP_OUTSIDE_FILE, SafeLauncherCls.IMAGE_EXTS, true, true
+		),
+		"SafeLauncher allows outside media dir only when explicitly confirmed"
+	)
+
+	_cleanup_temp_files(test_files)
+
+
+## Verifies `ProjectSchema._normalize_ref_board` flags malformed or disallowed paths on load.
+static func _test_ref_board_normalization(check_fn: Callable) -> void:
+	var raw_proj: Dictionary = ProjectSchemaCls.create_game_project(
+		"ref_board_safety_test", "RefBoard Safety Test"
+	)
+	var chapters_var: Variant = raw_proj.get("chapters")
+	var chapters: Array = chapters_var if chapters_var is Array else []
+	var ch: Dictionary = chapters[0]
+	ch["ref_board"] = {
+		"view_offset": [0.0, 0.0],
+		"zoom": 1.0,
+		"images": [
+			{"id": "img_ok", "path": "user://projects_media/p1/good.png"},
+			{"id": "img_exe", "path": "user://projects_media/p1/evil.exe"},
+			{"id": "img_uri", "path": "file:///etc/passwd"},
+			{"id": "img_trav", "path": "user://projects_media/p1/../../escape.png"}
+		],
+		"media_refs": [
+			{"id": "med_ok", "kind": "video", "path": "user://projects_media/p1/ref.mp4"},
+			{"id": "med_sh", "kind": "video", "path": "user://projects_media/p1/run.sh"},
+			{"id": "med_desk", "kind": "audio", "path": "user://projects_media/p1/app.desktop"}
+		]
+	}
+	var norm: Dictionary = ProjectSchemaCls.normalize_project(raw_proj)
+	var norm_ch: Dictionary = ProjectSchemaCls.get_active_chapter(norm)
+	var rb: Dictionary = norm_ch.get("ref_board", {})
+	var imgs: Array = rb.get("images", [])
+	var meds: Array = rb.get("media_refs", [])
+
+	check_fn.call(imgs.size() == 4, "Normalized ref_board preserves 4 image entries")
+	check_fn.call(
+		bool((imgs[0] as Dictionary).get("path_valid", false)),
+		"Valid image path flagged true"
+	)
+	check_fn.call(
+		not bool((imgs[1] as Dictionary).get("path_valid", true)),
+		".exe image path flagged false"
+	)
+	check_fn.call(
+		not bool((imgs[2] as Dictionary).get("path_valid", true)),
+		"file:// image path flagged false"
+	)
+	check_fn.call(
+		not bool((imgs[3] as Dictionary).get("path_valid", true)),
+		".. traversal image path flagged false"
+	)
+
+	check_fn.call(meds.size() == 3, "Normalized ref_board preserves 3 media_ref entries")
+	check_fn.call(
+		bool((meds[0] as Dictionary).get("path_valid", false)),
+		"Valid video path flagged true"
+	)
+	check_fn.call(
+		not bool((meds[1] as Dictionary).get("path_valid", true)),
+		".sh media path flagged false"
+	)
+	check_fn.call(
+		not bool((meds[2] as Dictionary).get("path_valid", true)),
+		".desktop media path flagged false"
+	)
+
+
+## Verifies `RefImageCard` disables external open when pointing to a disallowed file.
+static func _test_ref_image_card_disables_open(root_node: Node, check_fn: Callable) -> void:
+	if root_node == null:
+		return
+	var card_res: Resource = ResourceLoader.load("res://scripts/ui/ref_image_card.gd")
+	var card_gd: GDScript = card_res as GDScript
+	check_fn.call(card_gd != null, "RefImageCard script loads for SafeLauncher test")
+	if card_gd == null:
+		return
+	var card: Node = card_gd.new()
+	root_node.add_child(card)
+	card.call(
+		&"setup",
+		"ch_1", "img_bad", "user://projects_media/p1/evil.sh", "Evil",
+		Vector2.ZERO, Vector2(200.0, 150.0), Callable()
+	)
+	var open_btn: Button = card.get(&"_open_btn") as Button
+	check_fn.call(
+		open_btn != null and open_btn.disabled,
+		"RefImageCard disables external open button for disallowed .sh path"
+	)
+	card.call(&"_on_open_external_pressed")
+	root_node.remove_child(card)
+	card.free()
+
+
+## Writes a tiny dummy file at `virtual_path` for local media validation tests.
+static func _write_dummy_file(virtual_path: String) -> void:
+	var f: FileAccess = FileAccess.open(virtual_path, FileAccess.WRITE)
+	if f != null:
+		f.store_string("test")
+		f.close()
+
+
+## Removes temporary test files and directory created during media validation tests.
+static func _cleanup_temp_files(test_files: Array[String]) -> void:
+	for fname: String in test_files:
+		var abs_f: String = ProjectSettings.globalize_path(TEMP_MEDIA_DIR.path_join(fname))
+		if FileAccess.file_exists(abs_f):
+			DirAccess.remove_absolute(abs_f)
+	var abs_out: String = ProjectSettings.globalize_path(TEMP_OUTSIDE_FILE)
+	if FileAccess.file_exists(abs_out):
+		DirAccess.remove_absolute(abs_out)
+	var abs_dir: String = ProjectSettings.globalize_path(TEMP_MEDIA_DIR)
+	if DirAccess.dir_exists_absolute(abs_dir):
+		DirAccess.remove_absolute(abs_dir)
+
+
+## Records one pass/fail assertion in standalone test runner mode.
+func _check(cond: bool, label: String) -> void:
+	if cond:
+		_passes += 1
+		print("  [PASS] %s" % label)
+	else:
+		_failures += 1
+		push_error("  [FAIL] %s" % label)
