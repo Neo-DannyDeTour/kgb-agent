@@ -245,10 +245,10 @@ func _apply_localization() -> void:
 	_recent_header.text = Loc.t("recent_projects_hdr")
 	_import_btn.text = Loc.t("import_project_btn")
 	_search_edit.placeholder_text = Loc.t("search_placeholder")
-	_import_btn.text = Loc.t("import_project_btn")
 	_empty_hint.text = Loc.t("no_projects_hint")
 	_delete_dialog.title = Loc.t("delete_btn")
 	_import_dialog.title = Loc.t("import_project_title")
+	_import_file_dialog.title = Loc.t("import_dialog_title")
 	_export_dialog.title = Loc.t("export_project_json_title")
 
 

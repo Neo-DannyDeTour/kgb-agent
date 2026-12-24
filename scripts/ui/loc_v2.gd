@@ -1237,5 +1237,77 @@ const STRINGS_V2: Dictionary = {
 	"propp_decoded_label": {
 		"en": "Decoded Formula Breakdown:",
 		"ru": "Расшифровка формулы:"
+	},
+	"script_credit_ph": {
+		"en": "Written by",
+		"ru": "Автор сценария"
+	},
+	"script_custom_title_ph": {
+		"en": "Custom scene / beat title...",
+		"ru": "Своё название сцены / бита..."
+	},
+	"script_tp_title_lbl": {
+		"en": "Title:",
+		"ru": "Название:"
+	},
+	"script_tp_date_lbl": {
+		"en": "Draft Date:",
+		"ru": "Дата черновика:"
+	},
+	"script_stop_ai_btn": {
+		"en": "Stop AI",
+		"ru": "Остановить ИИ"
+	},
+	"script_chapter_fmt": {
+		"en": "Ch %d — %s",
+		"ru": "Гл. %d — %s"
+	},
+	"script_coord_badge_fmt": {
+		"en": "Ch %d • A%d R%dC%d",
+		"ru": "Гл. %d • А%d Р%dК%d"
+	},
+	"script_outline_hdr": {
+		"en": "Sequence Navigator",
+		"ru": "Навигатор сцен"
+	},
+	"ref_image_dialog_title": {
+		"en": "Add Reference Images",
+		"ru": "Добавить референс-изображения"
+	},
+	"ref_image_dialog_ok": {
+		"en": "Add Images",
+		"ru": "Добавить"
+	},
+	"ref_media_dialog_title": {
+		"en": "Add Video / Audio References",
+		"ru": "Добавить видео / аудио референсы"
+	},
+	"ref_media_dialog_ok": {
+		"en": "Add Media",
+		"ru": "Добавить"
+	},
+	"ref_all_chapters_tip": {
+		"en": "All Chapters (Huge Ref Board)",
+		"ru": "Все главы (общая доска референсов)"
+	},
+	"ref_media_empty": {
+		"en": "No video/audio references.",
+		"ru": "Нет видео- и аудиореференсов."
+	},
+	"ref_badge_aud": {
+		"en": "AUD",
+		"ru": "АУД"
+	},
+	"ref_badge_vid": {
+		"en": "VID",
+		"ru": "ВИД"
+	},
+	"ref_media_note_ph": {
+		"en": "Short note...",
+		"ru": "Краткая заметка..."
+	},
+	"ref_loading": {
+		"en": "Loading...",
+		"ru": "Загрузка..."
 	}
 }

@@ -560,7 +560,7 @@ func _connect_signals() -> void:
 ## Updates all chrome labels, buttons, tooltips, and child cards for active language.
 func _apply_locale() -> void:
 	_all_chapters_btn.text = Loc.t("ref_all_chapters_btn")
-	_all_chapters_btn.tooltip_text = "All Chapters (Huge Ref Board)"
+	_all_chapters_btn.tooltip_text = Loc.t("ref_all_chapters_tip")
 	_add_images_btn.text = Loc.t("ref_add_images_btn")
 	_fit_btn.text = Loc.t("ref_fit_btn")
 	_reset_zoom_btn.text = Loc.t("ref_reset_zoom_btn")
@@ -571,7 +571,12 @@ func _apply_locale() -> void:
 	_filter_audio_btn.text = Loc.t("ref_filter_audio")
 	_add_media_btn.text = Loc.t("ref_add_media_btn")
 	_empty_hint.text = Loc.t("ref_drop_hint")
+	_image_dialog.title = Loc.t("ref_image_dialog_title")
+	_image_dialog.ok_button_text = Loc.t("ref_image_dialog_ok")
+	_media_dialog.title = Loc.t("ref_media_dialog_title")
+	_media_dialog.ok_button_text = Loc.t("ref_media_dialog_ok")
 	_update_zoom_label()
+	_rebuild_media_list()
 	for child: Node in _canvas.get_world_node().get_children():
 		if child is RefImageCardCls:
 			var card: RefImageCardCls = child
@@ -886,7 +891,7 @@ func _rebuild_media_list() -> void:
 			shown += 1
 	if shown == 0:
 		var empty_lbl: Label = Label.new()
-		empty_lbl.text = "No video/audio references."
+		empty_lbl.text = Loc.t("ref_media_empty")
 		empty_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		empty_lbl.add_theme_color_override(&"font_color", ThemeBuilderCls.TEXT_MUTED)
 		empty_lbl.add_theme_font_size_override(&"font_size", 12)
@@ -917,7 +922,7 @@ func _build_media_row(
 	vbox.add_child(top)
 
 	var badge: Label = Label.new()
-	badge.text = "AUD" if kind == "audio" else "VID"
+	badge.text = Loc.t("ref_badge_aud") if kind == "audio" else Loc.t("ref_badge_vid")
 	var badge_bg: Color = BADGE_AUD_BG if kind == "audio" else BADGE_VID_BG
 	badge.add_theme_stylebox_override(
 		&"normal", ThemeBuilderCls.make_flat_box(badge_bg, badge_bg, 3, 5, 1)
@@ -955,14 +960,14 @@ func _build_media_row(
 	var del_btn: Button = Button.new()
 	del_btn.text = "✕"
 	del_btn.custom_minimum_size = Vector2(24.0, 22.0)
-	del_btn.tooltip_text = "Delete"
+	del_btn.tooltip_text = Loc.t("delete_btn")
 	RefImageCardCls.apply_delete_style(del_btn)
 	del_btn.pressed.connect(func() -> void: _on_media_deleted(ch_id, m_id))
 	top.add_child(del_btn)
 
 	var note_edit: LineEdit = LineEdit.new()
 	note_edit.text = note
-	note_edit.placeholder_text = "Short note..."
+	note_edit.placeholder_text = Loc.t("ref_media_note_ph")
 	note_edit.add_theme_font_size_override(&"font_size", 12)
 	note_edit.text_submitted.connect(
 		func(new_txt: String) -> void: _on_media_note_committed(ch_id, m_id, new_txt)

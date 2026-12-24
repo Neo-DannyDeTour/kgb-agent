@@ -372,7 +372,6 @@ const STRINGS: Dictionary = {
 	"clear_bank_btn": {"en": "Clear Bank", "ru": "Очистить банк"},
 	"click_or_drop_beat": {"en": "+ Custom / Drop", "ru": "+ Свой / Бросить"},
 	"edit_cell_title": {"en": "Edit Beat Slot", "ru": "Редактировать ячейку"},
-	"custom_title_lbl": {"en": "Custom Beat Title:", "ru": "Название бита:"},
 	"custom_title_ph": {
 		"en": "Custom beat title (optional if using KGB beats)...",
 		"ru": "Своё название бита (опц., если выбраны биты КГБ)..."

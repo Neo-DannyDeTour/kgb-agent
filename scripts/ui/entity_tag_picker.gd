@@ -53,8 +53,6 @@ func setup(entities: Array, raw_entity_tags: Variant) -> void:
 	if _search_edit != null:
 		_search_edit.text = ""
 	apply_localization()
-	_rebuild_chips()
-	_update_picker_list("")
 
 
 ## Returns a deep copy of the selected typed `entity_tags` dictionary.
@@ -62,13 +60,15 @@ func get_entity_tags() -> Dictionary:
 	return EntityRegistryCls.normalize_entity_tags(_selected_tags)
 
 
-## Applies EN/RU localized labels and placeholders.
+## Applies EN/RU localized labels, placeholders, chips, and picker rows.
 func apply_localization() -> void:
 	if _header_label == null:
 		return
 	_header_label.text = Loc.t("entity_tags_lbl")
 	_search_edit.placeholder_text = Loc.t("entity_picker_ph")
 	_update_toggle_btn_text()
+	_rebuild_chips()
+	_update_picker_list(_search_edit.text)
 
 
 ## Builds the header, chip strip, search input, browse toggle, and ItemList.

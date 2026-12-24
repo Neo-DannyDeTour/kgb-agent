@@ -149,9 +149,13 @@ var _diag_panel: DiagnosticsPanelCls = null
 @onready var _mode_full_btn: Button = get_node(PV_HDR + "ModeFullBtn") as Button
 @onready var _preview_rich: RichTextLabel = get_node(PV_VB + "PreviewRich") as RichTextLabel
 @onready var _tp_dialog: ConfirmationDialog = $TitlePageDialog
+@onready var _tp_title_lbl: Label = $TitlePageDialog/TitleForm/TpTitleLbl
 @onready var _tp_title_edit: LineEdit = $TitlePageDialog/TitleForm/TpTitleEdit
+@onready var _tp_credit_lbl: Label = $TitlePageDialog/TitleForm/TpCreditLbl
 @onready var _tp_credit_edit: LineEdit = $TitlePageDialog/TitleForm/TpCreditEdit
+@onready var _tp_author_lbl: Label = $TitlePageDialog/TitleForm/TpAuthorLbl
 @onready var _tp_author_edit: LineEdit = $TitlePageDialog/TitleForm/TpAuthorEdit
+@onready var _tp_date_lbl: Label = $TitlePageDialog/TitleForm/TpDateLbl
 @onready var _tp_date_edit: LineEdit = $TitlePageDialog/TitleForm/TpDateEdit
 @onready var _renumber_dialog: ConfirmationDialog = $RenumberConfirmDialog
 @onready var _export_dialog: FileDialog = $ExportFileDialog
@@ -352,28 +356,31 @@ func _apply_localization() -> void:
 	_open_settings_btn.text = Loc.t("open_ai_settings_btn")
 	_empty_hint.text = Loc.t("script_empty_hint")
 	_credit_lbl.text = Loc.t("script_credit_lbl")
+	_credit_edit.placeholder_text = Loc.t("script_credit_ph")
 	_author_lbl.text = Loc.t("script_author_lbl")
 	_author_edit.placeholder_text = Loc.t("script_author_ph")
+	_title_edit.placeholder_text = Loc.t("script_custom_title_ph")
 	_jump_btn.text = Loc.t("script_jump_table_btn")
-	_ai_draft_btn.text = "Stop AI" if _ai_draft_active else Loc.t("script_ai_draft_btn")
+	_ai_draft_btn.text = (
+		Loc.t("script_stop_ai_btn") if _ai_draft_active else Loc.t("script_ai_draft_btn")
+	)
 	_populate_draft_mode_options()
 	_preview_title_lbl.text = Loc.t("script_preview_btn")
 	_mode_beat_btn.text = Loc.t("script_current_beat_btn")
 	_mode_full_btn.text = Loc.t("script_full_script_btn")
-	_outline_hdr.text = (
-		"Навигатор сцен" if DataStore.language == "ru" else "Sequence Navigator"
-	)
+	_outline_hdr.text = Loc.t("script_outline_hdr")
 	_tp_dialog.title = Loc.t("script_title_page_btn")
+	_tp_title_lbl.text = Loc.t("script_tp_title_lbl")
+	_tp_credit_lbl.text = Loc.t("script_credit_lbl")
+	_tp_credit_edit.placeholder_text = Loc.t("script_credit_ph")
+	_tp_author_lbl.text = Loc.t("script_author_lbl")
+	_tp_date_lbl.text = Loc.t("script_tp_date_lbl")
 	_renumber_dialog.title = Loc.t("script_renumber_btn")
 	_renumber_dialog.dialog_text = Loc.t("script_confirm_renumber")
 	_renumber_dialog.ok_button_text = Loc.t("script_renumber_chapter_btn")
 	if _renumber_all_btn != null:
 		_renumber_all_btn.text = Loc.t("script_renumber_all_btn")
-	_populate_scope_options()
-	_rebuild_beat_list(false)
-	_refresh_preview()
 	_diag_panel.apply_localization()
-
 	_script_edit.placeholder_text = ShortcutHelperCls.format_shortcut(Loc.t("script_editor_ph"))
 	_apply_shortcut_tooltips()
 	_populate_scope_options()
@@ -438,7 +445,7 @@ func _populate_scope_options() -> void:
 			var ch_num: int = maxi(1, int(ch.get("chapter_num", 1)))
 			var ch_title: String = str(ch.get("title", "Chapter %d" % ch_num))
 			var item_idx: int = _scope_opt.item_count
-			_scope_opt.add_item("Ch %d — %s" % [ch_num, ch_title])
+			_scope_opt.add_item(Loc.t("script_chapter_fmt") % [ch_num, ch_title])
 			_scope_opt.set_item_metadata(item_idx, ch_id)
 			if ch_id == _scope_chapter_id:
 				selected_idx = item_idx
@@ -516,7 +523,7 @@ func _load_beat_into_editor(beat: Dictionary) -> void:
 	var act_n: int = int(beat.get("act", 0)) + 1
 	var row_n: int = int(beat.get("row", 0)) + 1
 	var col_n: int = int(beat.get("col", 0)) + 1
-	_coord_badge.text = "Ch %d • A%d R%dC%d" % [ch_num, act_n, row_n, col_n]
+	_coord_badge.text = Loc.t("script_coord_badge_fmt") % [ch_num, act_n, row_n, col_n]
 	_tags_badge.text = _build_kgb_tags_text(beat)
 	var skey: String = _get_beat_key(beat)
 	var body: String = _get_script_text_from_dict(_get_beat_scripts_dict(), skey)
@@ -1214,7 +1221,7 @@ func _on_ai_draft_pressed() -> void:
 	_ai_editor_initialized = false
 	if _ai_flush_timer != null:
 		_ai_flush_timer.stop()
-	_ai_draft_btn.text = "Stop AI"
+	_ai_draft_btn.text = Loc.t("script_stop_ai_btn")
 	_set_status("Drafting SEQ. %s..." % _ai_draft_seq, false)
 	var bible_var: Variant = _project.get("bible")
 	var bible: Dictionary = bible_var if bible_var is Dictionary else {}
