@@ -852,6 +852,14 @@ const STRINGS_V2: Dictionary = {
 		"en": "Keyboard Shortcuts",
 		"ru": "Горячие клавиши"
 	},
+	"shortcuts_filter_placeholder": {
+		"en": "Filter shortcuts...",
+		"ru": "Фильтр горячих клавиш..."
+	},
+	"shortcuts_no_matches": {
+		"en": "No matching shortcuts.",
+		"ru": "Подходящих горячих клавиш не найдено."
+	},
 	"shortcuts_grp_global": {
 		"en": "Global Workspace",
 		"ru": "Общие команды"
@@ -865,8 +873,12 @@ const STRINGS_V2: Dictionary = {
 		"ru": "Студия битов"
 	},
 	"shortcuts_grp_ref_board": {
-		"en": "Reference Board & Timeline",
-		"ru": "Доска референсов и таймлайн"
+		"en": "Reference Board",
+		"ru": "Доска референсов"
+	},
+	"shortcuts_grp_beat_timeline": {
+		"en": "Beat Timeline",
+		"ru": "Таймлайн битов"
 	},
 	"sc_save": {
 		"en": "Save pending changes in active tab",
@@ -952,6 +964,14 @@ const STRINGS_V2: Dictionary = {
 		"en": "Increase / decrease / reset editor font size",
 		"ru": "Увеличить / уменьшить / сбросить шрифт редактора"
 	},
+	"sc_autocomplete": {
+		"en": "Trigger autocomplete suggestions",
+		"ru": "Открыть автодополнение"
+	},
+	"sc_exit_editor_focus": {
+		"en": "Move keyboard focus out of script editor",
+		"ru": "Убрать фокус клавиатуры из редактора"
+	},
 	"sc_range_select": {
 		"en": "Select range of beat cells",
 		"ru": "Выделить диапазон ячеек битов"
@@ -987,6 +1007,46 @@ const STRINGS_V2: Dictionary = {
 	"sc_pan_canvas": {
 		"en": "Pan reference canvas",
 		"ru": "Перемещать холст референсов"
+	},
+	"sc_group_cards": {
+		"en": "Group selected reference cards",
+		"ru": "Сгруппировать выбранные карточки"
+	},
+	"sc_paste_card": {
+		"en": "Paste image from clipboard onto canvas",
+		"ru": "Вставить изображение из буфера обмена"
+	},
+	"sc_pan_canvas_keys": {
+		"en": "Pan focused canvas (hold Shift for 3x step)",
+		"ru": "Смещать холст в фокусе (с Shift в 3 раза быстрее)"
+	},
+	"sc_nudge_card": {
+		"en": "Nudge focused reference card",
+		"ru": "Сдвинуть выбранную карточку референса"
+	},
+	"sc_resize_card": {
+		"en": "Resize focused reference card",
+		"ru": "Изменить размер выбранной карточки"
+	},
+	"sc_open_card": {
+		"en": "Open focused reference image externally",
+		"ru": "Открыть выбранное изображение во внешнем приложении"
+	},
+	"sc_timeline_save": {
+		"en": "Save beat timeline changes",
+		"ru": "Сохранить изменения таймлайна битов"
+	},
+	"sc_timeline_add": {
+		"en": "Add beat entry at playhead",
+		"ru": "Добавить бит в позицию курсора"
+	},
+	"sc_timeline_export": {
+		"en": "Export beat timeline to Markdown",
+		"ru": "Экспортировать таймлайн битов в Markdown"
+	},
+	"sc_timeline_zoom": {
+		"en": "Zoom in / zoom out / reset timeline zoom",
+		"ru": "Увеличить / уменьшить / сбросить масштаб таймлайна"
 	},
 	"import_project_btn": {"en": "Import Project...", "ru": "Импорт проекта..."},
 	"export_project_json_btn": {
