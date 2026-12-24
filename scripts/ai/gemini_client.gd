@@ -335,7 +335,8 @@ func _flush_frame_updates() -> void:
 	if _is_streaming and _pending_usage_tokens > 0:
 		var total_tokens: int = _pending_usage_tokens
 		_pending_usage_tokens = 0
-		Events.stream_metrics_updated.emit(0.0, total_tokens)
+		var tok_per_sec: float = compute_tokens_per_sec(total_tokens, _stream_start_usec)
+		Events.stream_metrics_updated.emit(tok_per_sec, total_tokens)
 
 
 ## Buffers candidate token count if `usageMetadata` is present in Gemini SSE payload.
@@ -355,6 +356,9 @@ func _handle_stream_closed(empty_msg: String) -> void:
 		return
 	_process_sse_lines(_sse_buffer.flush())
 	if _accumulated_response.length() > 0:
+		_flush_frame_updates()
+		if not _is_streaming:
+			return
 		_finish_stream(false, "")
 	else:
 		_trigger_fallback_or_fail(empty_msg)
