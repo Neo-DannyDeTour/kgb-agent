@@ -33,6 +33,7 @@ static func run_checks(root_node: Node, check_fn: Callable) -> void:
 	_test_media_file_validation(check_fn)
 	_test_ref_board_normalization(check_fn)
 	_test_ref_image_card_disables_open(root_node, check_fn)
+	_test_ref_media_loader_validation(root_node, check_fn)
 
 
 ## Verifies allowed and rejected web URLs for `is_valid_web_url` and `open_web_url`.
@@ -246,6 +247,138 @@ static func _test_ref_image_card_disables_open(root_node: Node, check_fn: Callab
 	card.call(&"_on_open_external_pressed")
 	root_node.remove_child(card)
 	card.free()
+
+
+## Verifies `RefMediaLoader` skips decoding disallowed paths and reloads copied project media.
+static func _test_ref_media_loader_validation(root_node: Node, check_fn: Callable) -> void:
+	if root_node == null:
+		return
+	var card_gd: GDScript = ResourceLoader.load("res://scripts/ui/ref_image_card.gd") as GDScript
+	var loader_gd: GDScript = (
+		ResourceLoader.load("res://scripts/ui/ref_media_loader.gd") as GDScript
+	)
+	check_fn.call(
+		card_gd != null and loader_gd != null,
+		"RefImageCard and RefMediaLoader scripts load for async validation test"
+	)
+	if card_gd == null or loader_gd == null:
+		return
+
+	var abs_dir: String = ProjectSettings.globalize_path(TEMP_MEDIA_DIR)
+	DirAccess.make_dir_recursive_absolute(abs_dir)
+	var test_files: Array[String] = ["valid.png", "bad.tga", "bad.exr", "payload.sh"]
+	var valid_png: String = TEMP_MEDIA_DIR.path_join("valid.png")
+	_write_tiny_png(valid_png)
+	_write_dummy_file(TEMP_MEDIA_DIR.path_join("bad.tga"))
+	_write_dummy_file(TEMP_MEDIA_DIR.path_join("bad.exr"))
+	_write_dummy_file(TEMP_MEDIA_DIR.path_join("payload.sh"))
+	_write_tiny_png(TEMP_OUTSIDE_FILE)
+
+	card_gd.call(&"clear_tex_cache")
+	var loader: RefCounted = loader_gd.new()
+	var blocked_paths: Array[String] = [
+		TEMP_MEDIA_DIR.path_join("../__test_safe_launcher/valid.png"),
+		"user://projects_media/../../etc/passwd.png",
+		TEMP_OUTSIDE_FILE,
+		TEMP_MEDIA_DIR.path_join("bad.tga"),
+		TEMP_MEDIA_DIR.path_join("bad.exr"),
+		TEMP_MEDIA_DIR.path_join("payload.sh")
+	]
+	for bad_path: String in blocked_paths:
+		var card: Node = card_gd.new()
+		root_node.add_child(card)
+		card.call(
+			&"setup",
+			"ch_1", "img_bad", bad_path, "Bad",
+			Vector2.ZERO, Vector2(200.0, 150.0), Callable()
+		)
+		check_fn.call(
+			bool(card.call(&"is_missing_state")),
+			"RefImageCard marks disallowed path as missing state: %s" % bad_path
+		)
+		check_fn.call(
+			str(card.call(&"get_resolved_abs_path")).is_empty(),
+			"RefImageCard returns empty resolved path for disallowed path: %s" % bad_path
+		)
+		loader.call(&"enqueue_card_load", card, 0)
+		check_fn.call(
+			int(loader.call(&"get_active_task_count")) == 0,
+			"RefMediaLoader.enqueue_card_load skips worker decode for: %s" % bad_path
+		)
+		var direct_tid: int = int(
+			loader.call(&"enqueue_image_decode", bad_path, card.get_instance_id(), 0)
+		)
+		var global_tid: int = int(
+			loader.call(
+				&"enqueue_image_decode",
+				ProjectSettings.globalize_path(bad_path),
+				card.get_instance_id(),
+				0
+			)
+		)
+		check_fn.call(
+			direct_tid == -1 and global_tid == -1 and int(loader.call(&"get_active_task_count")) == 0,
+			"RefMediaLoader.enqueue_image_decode rejects disallowed path: %s" % bad_path
+		)
+		root_node.remove_child(card)
+		card.free()
+
+	var ok_card: Node = card_gd.new()
+	root_node.add_child(ok_card)
+	ok_card.call(
+		&"setup",
+		"ch_1", "img_ok", valid_png, "Valid",
+		Vector2.ZERO, Vector2(200.0, 150.0), Callable()
+	)
+	check_fn.call(
+		not bool(ok_card.call(&"is_missing_state"))
+		and not str(ok_card.call(&"get_resolved_abs_path")).is_empty(),
+		"RefImageCard accepts allowlisted PNG inside user://projects_media"
+	)
+	loader.call(&"enqueue_card_load", ok_card, 0)
+	check_fn.call(
+		int(loader.call(&"get_active_task_count")) == 1,
+		"RefMediaLoader.enqueue_card_load queues decode for valid project media PNG"
+	)
+	loader.call(&"shutdown")
+	root_node.remove_child(ok_card)
+	ok_card.free()
+
+	var copy_card: Node = card_gd.new()
+	root_node.add_child(copy_card)
+	copy_card.call(
+		&"setup",
+		"ch_1", "img_copy", TEMP_OUTSIDE_FILE, "Copied",
+		Vector2.ZERO, Vector2(200.0, 150.0), Callable()
+	)
+	check_fn.call(
+		bool(copy_card.call(&"is_missing_state")),
+		"External image card starts in missing state prior to local project copy"
+	)
+	copy_card.call(&"update_image_path", valid_png)
+	check_fn.call(
+		not bool(copy_card.call(&"is_missing_state"))
+		and bool(copy_card.call(&"needs_async_load"))
+		and not str(copy_card.call(&"get_resolved_abs_path")).is_empty(),
+		"update_image_path clears missing state and prepares validated reload after copy"
+	)
+	loader.call(&"enqueue_card_load", copy_card, 0)
+	check_fn.call(
+		int(loader.call(&"get_active_task_count")) == 1,
+		"RefMediaLoader queues decode after update_image_path points to project media"
+	)
+	loader.call(&"shutdown")
+	root_node.remove_child(copy_card)
+	copy_card.free()
+	card_gd.call(&"clear_tex_cache")
+	_cleanup_temp_files(test_files)
+
+
+## Writes a tiny 4x4 PNG image at `virtual_path` for async decode validation tests.
+static func _write_tiny_png(virtual_path: String) -> void:
+	var img: Image = Image.create(4, 4, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.2, 0.5, 0.8, 1.0))
+	img.save_png(ProjectSettings.globalize_path(virtual_path))
 
 
 ## Writes a tiny dummy file at `virtual_path` for local media validation tests.
