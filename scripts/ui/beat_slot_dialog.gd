@@ -641,12 +641,7 @@ static func place_bank_card_on_cell(
 	if old_var is Dictionary:
 		var old_d: Dictionary = old_var
 		if BeatMatrixCellCls.is_cell_filled_dict(old_d):
-			var displaced_card: Dictionary = BeatMatrixOpsCls.build_bank_card_from_cell(old_d, displaced_uid)
-			displaced_card["entity_tags"] = EntityRegistryCls.normalize_entity_tags(old_d.get("entity_tags"))
-			var old_beat_uid: String = str(old_d.get("beat_uid", "")).strip_edges()
-			if not old_beat_uid.is_empty():
-				displaced_card["beat_uid"] = old_beat_uid
-			bank.insert(card_idx, displaced_card)
+			bank.insert(card_idx, BeatMatrixOpsCls.build_bank_card_from_cell(old_d, displaced_uid))
 		cells.erase(target_coord)
 	var custom_title: String = str(card.get("custom_title", "")).strip_edges()
 	var beat_uid: String = str(card.get("beat_uid", "")).strip_edges()
@@ -669,7 +664,7 @@ static func place_bank_card_on_cell(
 	return true
 
 
-## Returns a filled matrix cell at `from_coord` to `bank` while preserving its `beat_uid`.
+## Returns a filled matrix cell at `from_coord` to `bank` preserving all card metadata.
 static func return_cell_to_bank(
 	cells: Dictionary,
 	bank: Array,
@@ -681,15 +676,7 @@ static func return_cell_to_bank(
 		return false
 	var cell: Dictionary = cell_var
 	cells.erase(from_coord)
-	var card: Dictionary = {
-		"uid": bank_card_uid, "custom_title": str(cell.get("custom_title", "")).strip_edges(),
-		"beat_ids": BeatMatrixCellCls.extract_beat_ids(cell),
-		"notes": str(cell.get("notes", "")), "locked": bool(cell.get("locked", false))
-	}
-	var beat_uid: String = str(cell.get("beat_uid", "")).strip_edges()
-	if not beat_uid.is_empty():
-		card["beat_uid"] = beat_uid
-	bank.append(card)
+	bank.append(BeatMatrixOpsCls.build_bank_card_from_cell(cell, bank_card_uid))
 	return true
 
 

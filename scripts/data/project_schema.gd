@@ -671,7 +671,14 @@ static func _normalize_chapters(chapters_var: Variant) -> Array:
 			var raw_target: int = int(mat.get("target_scene_count", 0))
 			ch_mat["target_scene_count"] = 0 if raw_target <= 0 else clampi(raw_target, 1, 200)
 			var bank_var: Variant = src.get("beat_bank")
-			ch["beat_bank"] = bank_var if bank_var is Array else []
+			var norm_bank: Array = bank_var if bank_var is Array else []
+			for b_item: Variant in norm_bank:
+				if b_item is Dictionary:
+					var b_dict: Dictionary = b_item
+					b_dict["entity_tags"] = EntityRegistryCls.normalize_entity_tags(
+						b_dict.get("entity_tags")
+					)
+			ch["beat_bank"] = norm_bank
 			ch["propp"] = normalize_chapter_propp(src.get("propp"))
 			var mods_var: Variant = src.get("backtracking_mods")
 			ch["backtracking_mods"] = mods_var if mods_var is Array else []

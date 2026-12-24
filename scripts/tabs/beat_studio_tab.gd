@@ -815,7 +815,7 @@ func _on_clear_bank_pressed() -> void:
 	_rebuild_bank_ui()
 	_save_active_project(false, "Clear bank")
 
-## Opens a cell dialog, saves cell + unified beat script text, or clears a cell.
+## Opens a cell dialog, saves cell metadata, or clears a cell.
 func _on_cell_edit_requested(coord_key: String) -> void:
 	var c_var: Variant = _get_active_cells().get(coord_key)
 	var cell: Dictionary = c_var if c_var is Dictionary else {}
@@ -846,14 +846,6 @@ func _on_slot_dialog_saved(coord_key: String, cell_data: Dictionary) -> void:
 		if str(cell_data.get("beat_uid", "")).strip_edges().is_empty():
 			cell_data["beat_uid"] = ProjectSchemaCls.next_beat_uid(_project)
 		cells[coord_key] = cell_data
-		var beat_uid: String = str(cell_data.get("beat_uid", "")).strip_edges()
-		var ch_id: String = str(ch.get("id", ""))
-		if not ch_id.is_empty() and not beat_uid.is_empty():
-			var scr: Dictionary = _ensure_dict(
-				_project, "script", ProjectSchemaCls.make_default_script(str(_project.get("title", "")))
-			)
-			var bs: Dictionary = _ensure_dict(scr, "beat_scripts", {})
-			bs[ProjectSchemaCls.make_script_key(ch_id, beat_uid)] = str(cell_data.get("notes", ""))
 		label = "Edit beat SEQ. %s" % seq
 	_refresh_matrix_cell(coord_key)
 	_save_active_project(false, label)

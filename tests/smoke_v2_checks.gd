@@ -801,7 +801,11 @@ static func _check_bank_roundtrip_and_multi_drop(check_fn: Callable) -> void:
 	var bank: Array = ch0["beat_bank"]
 	cells["a0_r0_c0"] = {
 		"beat_uid": "b_42", "seq_code": "0110", "custom_title": "Bridge",
-		"beat_ids": [5], "synopsis": "Cross broken span", "color_tag": "amber", "locked": false
+		"beat_ids": [5], "synopsis": "Cross broken span", "color_tag": "amber", "locked": true,
+		"entity_tags": {
+			"character_ids": ["ent_1", "ent_1"], "location_ids": ["ent_2"],
+			"item_ids": [], "enemy_ids": []
+		}
 	}
 	cells["a0_r0_c1"] = {
 		"beat_uid": "b_43", "seq_code": "0120", "custom_title": "Ambush",
@@ -820,24 +824,37 @@ static func _check_bank_roundtrip_and_multi_drop(check_fn: Callable) -> void:
 		{"type": "kgb_matrix_multi", "from_coords": ["a0_r0_c0", "a0_r0_c1"]}
 	)
 	var moved: int = BeatMatrixOpsCls.move_cells_to_bank(mat, bank, drop_coords, uid_fn)
+	var b0: Dictionary = bank[0] if bank.size() > 0 and bank[0] is Dictionary else {}
+	var b0_tags: Dictionary = b0.get("entity_tags", {}) if b0.get("entity_tags") is Dictionary else {}
 	check_fn.call(
 		moved == 2 and bank.size() == 2 and cells.is_empty()
-		and str((bank[0] as Dictionary).get("beat_uid", "")) == "b_42"
-		and str((bank[0] as Dictionary).get("seq_code", "")) == "0110"
-		and str((bank[0] as Dictionary).get("color_tag", "")) == "amber",
-		"Multi-cell return to Beat Bank preserves beat_uid, seq_code, synopsis, and color_tag"
+		and str(b0.get("beat_uid", "")) == "b_42"
+		and str(b0.get("seq_code", "")) == "0110"
+		and str(b0.get("synopsis", "")) == "Cross broken span"
+		and str(b0.get("color_tag", "")) == "amber"
+		and bool(b0.get("locked", false))
+		and b0_tags.get("character_ids", []) == ["ent_1"]
+		and b0_tags.get("location_ids", []) == ["ent_2"],
+		"Multi-cell return to Beat Bank preserves metadata and normalized entity_tags"
 	)
 	var placed_ok: bool = bool(dialog_script.call(
 		&"place_bank_card_on_cell", proj, ch0, cells, bank, 0, "a1_r0_c0", "bk_disp"
 	))
 	var restored: Dictionary = cells.get("a1_r0_c0", {})
+	var r_tags: Dictionary = (
+		restored.get("entity_tags", {}) if restored.get("entity_tags") is Dictionary else {}
+	)
 	var f_out: String = ScreenplayModelCls.export_project_fountain(proj, "", "en")
 	check_fn.call(
 		placed_ok and str(restored.get("beat_uid", "")) == "b_42"
 		and str(restored.get("seq_code", "")) == "0110"
 		and str(restored.get("synopsis", "")) == "Cross broken span"
+		and str(restored.get("color_tag", "")) == "amber"
+		and bool(restored.get("locked", false))
+		and r_tags.get("character_ids", []) == ["ent_1"]
+		and r_tags.get("location_ids", []) == ["ent_2"]
 		and f_out.contains("Wind howls."),
-		"Beat Bank round-trip retains beat_uid and linked screenplay text"
+		"Beat Bank round-trip retains beat_uid, metadata, entity_tags, and screenplay text"
 	)
 
 
@@ -891,6 +908,7 @@ static func _check_inline_edit_and_undo(
 	var created: Dictionary = data_store.call(&"create_project", "Inline Undo Test", 2, 2, 2)
 	var pid: String = str(created.get("id", ""))
 	if not pid.is_empty():
+		created["beat_uid_seq"] = 2
 		var ch0: Dictionary = (created["chapters"] as Array)[0]
 		((ch0["matrix"] as Dictionary)["cells"] as Dictionary)["a0_r0_c0"] = {
 			"beat_uid": "b_1", "seq_code": "0100", "custom_title": "Start",
@@ -919,6 +937,41 @@ static func _check_inline_edit_and_undo(
 			and undo_ok and str(au_cell.get("synopsis", "")) == "Initial syn",
 			"Inline edit commits undoably via DataStore.save_project without altering beat_scripts"
 		)
+		var slot_dlg: Node = bs_tab.get(&"_slot_dialog") as Node
+		bs_tab.call(&"_on_cell_edit_requested", "a0_r0_c0")
+		(slot_dlg.get(&"_custom_title_edit") as LineEdit).text = "Dialog Renamed"
+		(slot_dlg.get(&"_notes_edit") as TextEdit).text = "Dialog Updated syn"
+		slot_dlg.call(&"_on_confirmed")
+		var after_dlg: Dictionary = data_store.call(&"load_project", pid)
+		var ad_cells: Dictionary = (((after_dlg["chapters"] as Array)[0] as Dictionary)[
+			"matrix"
+		] as Dictionary)["cells"]
+		var ad_cell: Dictionary = ad_cells["a0_r0_c0"]
+		var ad_bs: Dictionary = (after_dlg["script"] as Dictionary)["beat_scripts"]
+		check_fn.call(
+			str(ad_cell.get("custom_title", "")) == "Dialog Renamed"
+			and str(ad_cell.get("synopsis", "")) == "Dialog Updated syn"
+			and str(ad_bs.get("ch_1::b_1", "")) == "INT. A",
+			"BeatSlotDialog save updates metadata without overwriting beat_scripts"
+		)
+		bs_tab.call(&"_on_cell_edit_requested", "a0_r0_c1")
+		(slot_dlg.get(&"_custom_title_edit") as LineEdit).text = "Fresh Beat"
+		(slot_dlg.get(&"_notes_edit") as TextEdit).text = "Fresh syn"
+		slot_dlg.call(&"_on_confirmed")
+		var after_new: Dictionary = data_store.call(&"load_project", pid)
+		var an_cells: Dictionary = (((after_new["chapters"] as Array)[0] as Dictionary)[
+			"matrix"
+		] as Dictionary)["cells"]
+		var an_cell: Dictionary = an_cells.get("a0_r0_c1", {})
+		var an_uid: String = str(an_cell.get("beat_uid", "")).strip_edges()
+		var an_seq: String = str(an_cell.get("seq_code", "")).strip_edges()
+		var an_bs: Dictionary = (after_new["script"] as Dictionary)["beat_scripts"]
+		check_fn.call(
+			not an_uid.is_empty() and not an_seq.is_empty()
+			and not an_bs.has("ch_1::%s" % an_uid)
+			and str(an_bs.get("ch_1::b_1", "")) == "INT. A",
+			"New beat via BeatSlotDialog assigns beat_uid/seq_code without legacy script overwrite"
+		)
 		root.remove_child(bs_tab)
 		bs_tab.free()
 		data_store.call(&"delete_project", pid)
@@ -937,7 +990,11 @@ static func _check_grid_shrink_and_org_controls(root: Node, check_fn: Callable) 
 	}
 	cells["a0_r0_c2"] = {
 		"beat_uid": "o1", "seq_code": "0110", "custom_title": "ColOverflow",
-		"beat_ids": [2], "synopsis": "Out col", "color_tag": "red"
+		"beat_ids": [2], "synopsis": "Out col", "color_tag": "red", "locked": true,
+		"entity_tags": {
+			"character_ids": ["ent_c1"], "location_ids": ["ent_l1"],
+			"item_ids": [], "enemy_ids": []
+		}
 	}
 	cells["a2_r0_c0"] = {
 		"beat_uid": "o2", "seq_code": "0120", "custom_title": "ActOverflow",
@@ -948,10 +1005,21 @@ static func _check_grid_shrink_and_org_controls(root: Node, check_fn: Callable) 
 		mat, bank, 2, 2, func() -> String: return "bk_s"
 	)
 	var exported_coords: Array[String] = ScreenplayModelCls.get_sorted_filled_coords(ch)
+	var ov0: Dictionary = bank[0] if bank.size() > 0 and bank[0] is Dictionary else {}
+	var ov0_tags: Dictionary = (
+		ov0.get("entity_tags", {}) if ov0.get("entity_tags") is Dictionary else {}
+	)
 	check_fn.call(
 		oob.size() == 2 and moved == 2 and bank.size() == 2
-		and exported_coords.size() == 1 and exported_coords[0] == "a0_r0_c0",
-		"Grid shrink guard moves overflow beats to Beat Bank leaving zero hidden exported cells"
+		and exported_coords.size() == 1 and exported_coords[0] == "a0_r0_c0"
+		and str(ov0.get("beat_uid", "")) == "o1"
+		and str(ov0.get("seq_code", "")) == "0110"
+		and str(ov0.get("synopsis", "")) == "Out col"
+		and str(ov0.get("color_tag", "")) == "red"
+		and bool(ov0.get("locked", false))
+		and ov0_tags.get("character_ids", []) == ["ent_c1"]
+		and ov0_tags.get("location_ids", []) == ["ent_l1"],
+		"Grid shrink moves overflow beats to Beat Bank preserving entity_tags and metadata"
 	)
 	var colors_script: GDScript = ResourceLoader.load("res://scripts/ui/beat_card_colors.gd")
 	var match_hit: bool = bool(

@@ -91,7 +91,12 @@ static func _test_bank_roundtrip_and_orphan_pruning(dlg_cls: GDScript, check_fn:
 	var bank1: Array = ch1["beat_bank"]
 	cells1["a0_r0_c0"] = {
 		"beat_uid": "b_1", "seq_code": "0100", "custom_title": "Original",
-		"beat_ids": [5], "notes": "Keep this script"
+		"beat_ids": [5], "synopsis": "Vault breach", "notes": "Keep this script",
+		"color_tag": "teal", "locked": true,
+		"entity_tags": {
+			"character_ids": ["ent_1", "ent_1"], "location_ids": ["ent_9"],
+			"item_ids": ["ent_5"], "enemy_ids": []
+		}
 	}
 	var scr: Dictionary = proj["script"]
 	var bs: Dictionary = scr["beat_scripts"]
@@ -103,10 +108,20 @@ static func _test_bank_roundtrip_and_orphan_pruning(dlg_cls: GDScript, check_fn:
 	))
 	var placed_new: Dictionary = cells1["a0_r0_c0"]
 	var parked_card: Dictionary = bank1[0]
+	var pk_tags: Dictionary = (
+		parked_card.get("entity_tags", {}) if parked_card.get("entity_tags") is Dictionary else {}
+	)
 	check_fn.call(
 		displaced_ok and str(placed_new.get("beat_uid", "")) == "b_10"
-		and str(parked_card.get("beat_uid", "")) == "b_1",
-		"place_bank_card_on_cell mints UID for fresh card and preserves displaced beat_uid"
+		and str(parked_card.get("beat_uid", "")) == "b_1"
+		and str(parked_card.get("seq_code", "")) == "0100"
+		and str(parked_card.get("synopsis", "")) == "Vault breach"
+		and str(parked_card.get("color_tag", "")) == "teal"
+		and bool(parked_card.get("locked", false))
+		and pk_tags.get("character_ids", []) == ["ent_1"]
+		and pk_tags.get("location_ids", []) == ["ent_9"]
+		and pk_tags.get("item_ids", []) == ["ent_5"],
+		"place_bank_card_on_cell mints UID for fresh card and preserves displaced metadata"
 	)
 	var pruned_1: int = ProjectSchemaCls.prune_orphaned_beat_scripts(proj)
 	check_fn.call(
@@ -117,19 +132,55 @@ static func _test_bank_roundtrip_and_orphan_pruning(dlg_cls: GDScript, check_fn:
 		&"place_bank_card_on_cell", proj, ch1, cells1, bank1, 0, "a0_r0_c1", "bk_disp2"
 	))
 	var restored_cell: Dictionary = cells1["a0_r0_c1"]
+	var rs_tags: Dictionary = (
+		restored_cell.get("entity_tags", {})
+		if restored_cell.get("entity_tags") is Dictionary else {}
+	)
 	check_fn.call(
 		restored_ok and str(restored_cell.get("beat_uid", "")) == "b_1"
+		and str(restored_cell.get("seq_code", "")) == "0100"
+		and str(restored_cell.get("synopsis", "")) == "Vault breach"
+		and str(restored_cell.get("color_tag", "")) == "teal"
+		and bool(restored_cell.get("locked", false))
+		and rs_tags.get("character_ids", []) == ["ent_1"]
+		and rs_tags.get("location_ids", []) == ["ent_9"]
+		and rs_tags.get("item_ids", []) == ["ent_5"]
 		and bs.has("ch_1::b_1"),
-		"Re-placing parked bank card reuses original beat_uid and script entry"
+		"Re-placing parked bank card reuses original beat_uid, metadata, entity_tags, and script"
 	)
 	var ret_ok: bool = bool(
 		dlg_cls.call(&"return_cell_to_bank", cells1, bank1, "a0_r0_c1", "bk_ret")
 	)
 	var ret_card: Dictionary = bank1[bank1.size() - 1]
+	var rt_tags: Dictionary = (
+		ret_card.get("entity_tags", {}) if ret_card.get("entity_tags") is Dictionary else {}
+	)
 	check_fn.call(
 		ret_ok and str(ret_card.get("beat_uid", "")) == "b_1"
+		and str(ret_card.get("seq_code", "")) == "0100"
+		and str(ret_card.get("synopsis", "")) == "Vault breach"
+		and str(ret_card.get("color_tag", "")) == "teal"
+		and bool(ret_card.get("locked", false))
+		and rt_tags.get("character_ids", []) == ["ent_1"]
+		and rt_tags.get("location_ids", []) == ["ent_9"]
+		and rt_tags.get("item_ids", []) == ["ent_5"]
 		and ProjectSchemaCls.prune_orphaned_beat_scripts(proj) == 0 and bs.has("ch_1::b_1"),
-		"return_cell_to_bank preserves beat_uid and protects script from pruning"
+		"return_cell_to_bank preserves beat_uid, metadata, entity_tags, and protects script"
+	)
+	bank1.append({
+		"uid": "bk_raw", "beat_uid": "b_raw", "custom_title": "RawBank",
+		"entity_tags": {"character_ids": ["ent_2", "ent_2", ""]}
+	})
+	var norm_proj: Dictionary = ProjectSchemaCls.normalize_project(proj)
+	var norm_bank: Array = ((norm_proj["chapters"] as Array)[0] as Dictionary)["beat_bank"]
+	var norm_raw: Dictionary = norm_bank[norm_bank.size() - 1]
+	var nr_tags: Dictionary = (
+		norm_raw.get("entity_tags", {}) if norm_raw.get("entity_tags") is Dictionary else {}
+	)
+	check_fn.call(
+		nr_tags.get("character_ids", []) == ["ent_2"]
+		and nr_tags.has("location_ids") and nr_tags.has("item_ids") and nr_tags.has("enemy_ids"),
+		"ProjectSchema.normalize_project normalizes entity_tags on parked beat_bank cards"
 	)
 	bank1.clear()
 	var pruned_after_bank: int = ProjectSchemaCls.prune_orphaned_beat_scripts(proj)
