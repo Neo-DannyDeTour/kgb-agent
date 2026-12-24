@@ -210,7 +210,10 @@ static func _build_beat_entry(
 	var skey: String = "%s::%s" % [ch_id, beat_uid]
 	var script_body: String = _get_beat_script_text(beat_scripts, skey)
 	var notes: String = str(raw_b.get("notes", "")).strip_edges()
-	var unified_body: String = script_body if not script_body.is_empty() else notes
+	var synopsis: String = str(raw_b.get("synopsis", "")).strip_edges()
+	if synopsis.is_empty():
+		synopsis = notes
+	var unified_body: String = script_body if not script_body.is_empty() else synopsis
 	var tags: Array[String] = _to_string_array(raw_b.get("tags"))
 	return {
 		"index": idx,
@@ -232,6 +235,7 @@ static func _build_beat_entry(
 		"kgb_beats": kgb_beats,
 		"tags": tags,
 		"locked": bool(raw_b.get("locked", false)),
+		"synopsis": synopsis,
 		"notes": notes,
 		"script_text": unified_body,
 		"blocks": parse_fountain_blocks(unified_body),

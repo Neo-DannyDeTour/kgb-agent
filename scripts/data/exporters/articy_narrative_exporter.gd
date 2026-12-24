@@ -162,6 +162,9 @@ static func _build_beat_dialogue_fragment(
 				"Target": str(beat_ids_map.get(target_nid, "")),
 				"TargetPin": str(beat_in_pin_map.get(target_nid, ""))
 			})
+	var stage_directions: String = str(beat.get("synopsis", "")).strip_edges()
+	if stage_directions.is_empty():
+		stage_directions = str(beat.get("notes", "")).strip_edges()
 	return {
 		"Type": "DialogueFragment",
 		"Properties": {
@@ -170,7 +173,7 @@ static func _build_beat_dialogue_fragment(
 			"Parent": parent_id,
 			"DisplayName": str(beat.get("heading", nid)),
 			"MenuText": str(beat.get("title", "")),
-			"StageDirections": str(beat.get("notes", "")),
+			"StageDirections": stage_directions,
 			"Text": str(beat.get("script_text", "")),
 			"ExternalId": str(beat.get("beat_uid", "")),
 			"SeqCode": str(beat.get("seq_code", "")),
