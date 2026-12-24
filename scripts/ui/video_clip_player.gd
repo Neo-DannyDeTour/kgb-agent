@@ -11,6 +11,15 @@ signal clip_attached(beat_id: int, saved_path: String)
 ## Available playback speed multipliers (`0.5x` through `5.0x`).
 const SPEED_PRESETS: Array[float] = [0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 5.0]
 
+## Standard keyboard seek increment in seconds (`Left` / `Right`).
+const SEEK_STEP_SEC: float = 5.0
+
+## Fine keyboard seek increment in seconds (`Shift + Left` / `Shift + Right`).
+const SEEK_FINE_STEP_SEC: float = 1.0
+
+## Coarse keyboard jump increment in seconds (`J` / `L`).
+const SEEK_JUMP_STEP_SEC: float = 10.0
+
 ## Centralized URL and local media launcher preload.
 const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
 
@@ -58,6 +67,15 @@ var _paused_by_visibility: bool = false
 
 ## True when autoplay or play() was requested while the player was hidden.
 var _pending_autoplay: bool = false
+
+## Cached normal StyleBox for `_video_frame` restored on focus exit.
+var _video_frame_normal_style: StyleBox = null
+
+## High-contrast 2px focus ring StyleBox applied to `_video_frame` on focus enter.
+var _video_frame_focus_style: StyleBoxFlat = null
+
+## Focusable video viewport container.
+@onready var _video_frame: PanelContainer = $MainVBox/VideoFrame
 
 ## Internal VideoStreamPlayer node inside 16:9 AspectRatioContainer.
 @onready var _player: VideoStreamPlayer = \
@@ -124,6 +142,11 @@ func _ready() -> void:
 	_seek_slider.drag_started.connect(_on_seek_drag_started)
 	_seek_slider.drag_ended.connect(_on_seek_drag_ended)
 	_seek_slider.value_changed.connect(_on_seek_value_changed)
+	_seek_slider.gui_input.connect(_on_seek_slider_gui_input)
+	_setup_video_frame_focus_styles()
+	_video_frame.focus_entered.connect(_on_video_frame_focus_entered)
+	_video_frame.focus_exited.connect(_on_video_frame_focus_exited)
+	_video_frame.gui_input.connect(_on_video_frame_gui_input)
 	_player.finished.connect(_on_video_finished)
 	_file_dialog.file_selected.connect(_on_file_selected)
 	Events.language_changed.connect(_on_language_changed)
@@ -394,6 +417,7 @@ func set_allow_custom_drop(enabled: bool, beat_id: int = 0) -> void:
 
 ## Verifies mandatory child scene nodes in `_ready()`.
 func _verify_invariants() -> void:
+	assert(_video_frame != null)
 	assert(_player != null)
 	assert(_fallback_overlay != null)
 	assert(_fallback_label != null)
@@ -564,6 +588,95 @@ func _on_seek_value_changed(new_value: float) -> void:
 		_update_timecode_label(new_value, _stream_length)
 		return
 	seek(new_value)
+
+
+## Prepares normal and 2px focus-ring panel StyleBoxes for `_video_frame`.
+func _setup_video_frame_focus_styles() -> void:
+	_video_frame_normal_style = _video_frame.get_theme_stylebox(&"panel")
+	var focus_box: StyleBoxFlat = null
+	if _video_frame_normal_style is StyleBoxFlat:
+		focus_box = (_video_frame_normal_style as StyleBoxFlat).duplicate() as StyleBoxFlat
+	else:
+		focus_box = StyleBoxFlat.new()
+		focus_box.bg_color = ThemeBuilder.BG_BASE
+		focus_box.corner_radius_top_left = 4
+		focus_box.corner_radius_top_right = 4
+		focus_box.corner_radius_bottom_right = 4
+		focus_box.corner_radius_bottom_left = 4
+	focus_box.border_width_left = 2
+	focus_box.border_width_top = 2
+	focus_box.border_width_right = 2
+	focus_box.border_width_bottom = 2
+	focus_box.border_color = ThemeBuilder.FOCUS_RING
+	_video_frame_focus_style = focus_box
+
+
+## Applies the 2px high-contrast focus ring when `_video_frame` gains keyboard focus.
+func _on_video_frame_focus_entered() -> void:
+	if _video_frame_focus_style != null:
+		_video_frame.add_theme_stylebox_override(&"panel", _video_frame_focus_style)
+
+
+## Restores the default panel border when `_video_frame` loses keyboard focus.
+func _on_video_frame_focus_exited() -> void:
+	if _video_frame_normal_style != null:
+		_video_frame.add_theme_stylebox_override(&"panel", _video_frame_normal_style)
+
+
+## Seeks relative to the current playback or scrubber position.
+func _seek_relative(delta_sec: float) -> void:
+	var cur_pos: float = _player.stream_position if _player.is_playing() else _seek_slider.value
+	seek(cur_pos + delta_sec)
+
+
+## Handles playback keyboard shortcuts when `_video_frame` is focused.
+func _on_video_frame_gui_input(event: InputEvent) -> void:
+	if not (event is InputEventKey):
+		return
+	var key_ev: InputEventKey = event
+	if not key_ev.pressed or key_ev.ctrl_pressed or key_ev.meta_pressed or key_ev.alt_pressed:
+		return
+	match key_ev.keycode:
+		KEY_SPACE, KEY_K:
+			if not key_ev.echo:
+				_on_play_pause_pressed()
+			_video_frame.accept_event()
+		KEY_LEFT:
+			var step_sec: float = SEEK_FINE_STEP_SEC if key_ev.shift_pressed else SEEK_STEP_SEC
+			_seek_relative(-step_sec)
+			_video_frame.accept_event()
+		KEY_RIGHT:
+			var step_sec: float = SEEK_FINE_STEP_SEC if key_ev.shift_pressed else SEEK_STEP_SEC
+			_seek_relative(step_sec)
+			_video_frame.accept_event()
+		KEY_J:
+			_seek_relative(-SEEK_JUMP_STEP_SEC)
+			_video_frame.accept_event()
+		KEY_L:
+			_seek_relative(SEEK_JUMP_STEP_SEC)
+			_video_frame.accept_event()
+		KEY_M:
+			if not key_ev.echo:
+				_mute_btn.button_pressed = not _mute_btn.button_pressed
+			_video_frame.accept_event()
+		KEY_R:
+			if not key_ev.echo:
+				_loop_btn.button_pressed = not _loop_btn.button_pressed
+			_video_frame.accept_event()
+
+
+## Handles Left/Right keyboard scrubbing on `_seek_slider` in practical +/-5s (+/-1s Shift) steps.
+func _on_seek_slider_gui_input(event: InputEvent) -> void:
+	if not (event is InputEventKey):
+		return
+	var key_ev: InputEventKey = event
+	if not key_ev.pressed or key_ev.ctrl_pressed or key_ev.meta_pressed or key_ev.alt_pressed:
+		return
+	if key_ev.keycode == KEY_LEFT or key_ev.keycode == KEY_RIGHT:
+		var dir: float = -1.0 if key_ev.keycode == KEY_LEFT else 1.0
+		var step_sec: float = SEEK_FINE_STEP_SEC if key_ev.shift_pressed else SEEK_STEP_SEC
+		_seek_relative(dir * step_sec)
+		_seek_slider.accept_event()
 
 
 ## Resets button state when a non-looping stream finishes.
