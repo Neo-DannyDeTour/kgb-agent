@@ -324,9 +324,27 @@ static func _test_secret_storage_v22(data_store: Node, check_fn: Callable) -> vo
 		and SecretStoreCls.ENV_KEY_MAP.get("gemini") == "GEMINI_API_KEY"
 		and SecretStoreCls.ENV_KEY_MAP.get("claude") == "ANTHROPIC_API_KEY"
 		and SecretStoreCls.ENV_KEY_MAP.get("openai") == "OPENAI_API_KEY"
-		and SecretStoreCls.ENV_KEY_MAP.get("custom") == "KGB_CUSTOM_API_KEY",
+		and SecretStoreCls.ENV_KEY_MAP.get("custom") == "CUSTOM_AI_API_KEY",
 		"SecretStore resolves local keys first and maps all 4 provider env vars"
 	)
+
+	var had_custom_env: bool = OS.has_environment("CUSTOM_AI_API_KEY")
+	var prev_custom_env: String = OS.get_environment("CUSTOM_AI_API_KEY") if had_custom_env else ""
+	OS.set_environment("CUSTOM_AI_API_KEY", "cust_env_fallback_999")
+	data_store.set(&"custom_api_key", "")
+	check_fn.call(
+		str(data_store.call(&"get_effective_api_key", "custom")) == "cust_env_fallback_999",
+		"DataStore.get_effective_api_key('custom') resolves CUSTOM_AI_API_KEY fallback"
+	)
+	data_store.set(&"custom_api_key", "cust_local_override_999")
+	check_fn.call(
+		str(data_store.call(&"get_effective_api_key", "custom")) == "cust_local_override_999",
+		"DataStore.get_effective_api_key('custom') prefers local key over CUSTOM_AI_API_KEY"
+	)
+	if had_custom_env:
+		OS.set_environment("CUSTOM_AI_API_KEY", prev_custom_env)
+	else:
+		OS.unset_environment("CUSTOM_AI_API_KEY")
 
 	for prop: String in PROVIDER_PROPS:
 		data_store.set(StringName(prop), backup[prop])

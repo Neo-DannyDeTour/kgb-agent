@@ -352,10 +352,14 @@ func save_settings() -> Error:
 func is_api_key_from_env(prop_name: String) -> bool:
 	return _env_api_keys.has(prop_name)
 
-## Explicitly saves an API key from the UI while avoiding persisting env-sourced secrets.
-func save_api_key(prop_name: String, key_value: String) -> Error:
+## Prepares and assigns an API key input in memory without saving to disk yet.
+func prepare_api_key_for_save(prop_name: String, key_value: String) -> void:
 	var val: String = ApiKeyStoreCls.prepare_key_for_save(prop_name, key_value, _env_api_keys)
 	set(StringName(prop_name), val)
+
+## Explicitly saves an API key from the UI while avoiding persisting env-sourced secrets.
+func save_api_key(prop_name: String, key_value: String) -> Error:
+	prepare_api_key_for_save(prop_name, key_value)
 	var err: Error = save_settings()
 	Events.provider_changed.emit(provider, get_active_model())
 	return err
