@@ -214,6 +214,10 @@ func _ready() -> void:
 	_notes_edit.text_changed.connect(_on_notes_changed)
 	TextEditFocusHelperCls.install_tab_traversal(_notes_edit)
 	_new_dialog.confirmed.connect(_on_new_dialog_confirmed)
+	FocusLifecycleCls.register_dialog_line_edits(
+		_new_dialog,
+		[_dlg_id_edit, _dlg_title_edit, _dlg_author_edit, _dlg_url_edit, _dlg_local_edit]
+	)
 
 	_timeline_canvas.focus_mode = Control.FOCUS_ALL
 	_timeline_canvas.focus_entered.connect(_timeline_canvas.queue_redraw)

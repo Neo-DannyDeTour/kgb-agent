@@ -8,6 +8,9 @@ signal entities_changed(history_label: String, status_msg: String)
 ## Entity registry data helper preload.
 const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
 
+## Shared focus lifecycle helper preload.
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
+
 ## Reference to the active V2 project dictionary (mutated in-place on confirmed edits).
 var _project: Dictionary = {}
 
@@ -219,6 +222,9 @@ func _build_dialogs() -> void:
 	form.add_child(_summary_lbl)
 	_summary_edit = LineEdit.new()
 	form.add_child(_summary_edit)
+	FocusLifecycleCls.register_dialog_line_edits(
+		_edit_dialog, [_name_edit, _slug_edit, _aliases_edit, _summary_edit]
+	)
 
 	_err_lbl = Label.new()
 	_err_lbl.add_theme_color_override(&"font_color", ThemeBuilder.STATUS_ERR)
@@ -287,6 +293,7 @@ func _update_header_text() -> void:
 func _refresh_list() -> void:
 	if _list_vbox == null:
 		return
+	var focus_state: Dictionary = FocusLifecycleCls.capture_list_focus(_list_vbox)
 	_update_header_text()
 	_body_vbox.visible = _expanded
 	for child: Node in _list_vbox.get_children():
@@ -307,6 +314,7 @@ func _refresh_list() -> void:
 		_list_vbox.add_child(_build_entity_row(ent))
 		shown += 1
 	_empty_label.visible = (shown == 0)
+	FocusLifecycleCls.restore_list_focus(_list_vbox, focus_state, _search_edit)
 
 
 ## Returns true if `ent` matches active type filter and search query.
@@ -365,12 +373,14 @@ func _build_entity_row(ent: Dictionary) -> PanelContainer:
 	var edit_btn: Button = Button.new()
 	edit_btn.text = Loc.t("edit_btn")
 	edit_btn.add_theme_font_size_override(&"font_size", 11)
+	FocusLifecycleCls.tag_list_control(edit_btn, eid, "edit")
 	edit_btn.pressed.connect(_open_entity_dialog.bind(eid))
 	row.add_child(edit_btn)
 
 	var del_btn: Button = Button.new()
 	del_btn.text = "✕"
 	del_btn.add_theme_font_size_override(&"font_size", 11)
+	FocusLifecycleCls.tag_list_control(del_btn, eid, "delete")
 	del_btn.pressed.connect(_on_delete_requested.bind(eid))
 	row.add_child(del_btn)
 	return card
