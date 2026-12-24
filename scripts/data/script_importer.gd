@@ -8,6 +8,12 @@ const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 ## Screenplay model helper preload for scene heading detection.
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 
+## Entity registry helper preload for initializing beat entity tags.
+const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
+
+## Post-generation extractor preload for non-destructive import entity proposals.
+const PostGenExtractorCls = preload("res://scripts/data/post_gen_extractor.gd")
+
 
 ## Reads a `.fountain` or `.md` file and returns a preview/import result dictionary.
 static func parse_file(file_path: String) -> Dictionary:
@@ -26,6 +32,7 @@ static func parse_file(file_path: String) -> Dictionary:
 		else parse_markdown(text, fallback_title)
 	)
 	var summaries: Array[String] = _build_chapter_summaries(proj)
+	var proposals: Dictionary = extract_import_proposals(proj)
 	return {
 		"ok": true,
 		"error": "",
@@ -35,8 +42,14 @@ static func parse_file(file_path: String) -> Dictionary:
 		"beats_count": ProjectSchemaCls.count_total_beats(proj),
 		"media_count": 0,
 		"chapter_summaries": summaries,
+		"extraction_proposals": proposals,
 		"project": proj
 	}
+
+
+## Extracts proposed characters, locations, and per-beat `entity_tags` from an imported project.
+static func extract_import_proposals(project: Dictionary) -> Dictionary:
+	return PostGenExtractorCls.extract_from_imported_project(project)
 
 
 ## Parses Fountain text into a normalized ProjectSchema v2 dictionary.
@@ -288,7 +301,8 @@ static func _collect_markdown_chapters(
 static func _build_project_from_chapters(
 	title: String,
 	title_page: Dictionary,
-	raw_chapters: Array[Dictionary]
+	raw_chapters: Array[Dictionary],
+	out_proposals: Dictionary = {}
 ) -> Dictionary:
 	var first_title: String = "Chapter 1"
 	if not raw_chapters.is_empty():
@@ -333,6 +347,7 @@ static func _build_project_from_chapters(
 				"custom_title": custom_title,
 				"beat_ids": [],
 				"notes": body,
+				"entity_tags": EntityRegistryCls.make_empty_entity_tags(),
 				"locked": false,
 				"is_custom": true
 			}
@@ -343,7 +358,11 @@ static func _build_project_from_chapters(
 		project["chapters"] = out_chapters
 		var first_ch: Dictionary = out_chapters[0]
 		project["active_chapter_id"] = str(first_ch.get("id", "ch_1"))
-	return ProjectSchemaCls.normalize_project(project)
+	var normalized: Dictionary = ProjectSchemaCls.normalize_project(project)
+	var extracted: Dictionary = PostGenExtractorCls.extract_from_imported_project(normalized)
+	for k_var: Variant in extracted.keys():
+		out_proposals[k_var] = extracted[k_var]
+	return normalized
 
 
 ## Appends a new chapter accumulator to `chapters` and returns it.

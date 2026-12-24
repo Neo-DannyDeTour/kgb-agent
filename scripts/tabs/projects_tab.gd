@@ -38,11 +38,19 @@ const ScriptImporterCls = preload("res://scripts/data/script_importer.gd")
 ## Screenplay model helper preload for structured JSON and CSV export.
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 
+## Post-generation extractor and review dialog preloads for imported script entity sync.
+const PostGenExtractorCls = preload("res://scripts/data/post_gen_extractor.gd")
+const PostGenReviewDialogCls = preload("res://scripts/ui/post_gen_review_dialog.gd")
+
 ## Project ID queued for deletion confirmation.
 var _pending_delete_id: String = ""
 
 ## Guard preventing recursive preset <-> SpinBox sync loops.
 var _suppress_preset_sync: bool = false
+var _review_dialog: PostGenReviewDialogCls = null
+var _pending_import_project_id: String = ""
+var _pending_import_project: Dictionary = {}
+var _pending_import_proposals: Dictionary = {}
 
 ## Top dismissible quick-start strip controls.
 @onready var _quick_start_panel: PanelContainer = $RootVBox/QuickStartPanel
@@ -159,6 +167,10 @@ func _ready() -> void:
 	_import_btn.pressed.connect(_on_import_project_pressed)
 	_import_dialog.file_selected.connect(_on_import_file_selected)
 	_import_preview_dialog.confirmed.connect(_on_import_confirmed)
+	_review_dialog = PostGenReviewDialogCls.new()
+	add_child(_review_dialog)
+	_review_dialog.sync_confirmed.connect(_on_import_sync_confirmed)
+	_review_dialog.canceled.connect(_on_import_sync_canceled)
 	_search_edit.text_changed.connect(_on_search_changed)
 	_import_btn.pressed.connect(_on_import_project_pressed)
 	_delete_dialog.confirmed.connect(_on_delete_confirmed)
@@ -289,6 +301,8 @@ func _update_advanced_toggle_text() -> void:
 	_import_dialog.title = Loc.t("import_dialog_title")
 	_import_preview_dialog.title = Loc.t("import_preview_title")
 	_import_preview_dialog.ok_button_text = Loc.t("import_confirm_btn")
+	if _review_dialog != null:
+		_review_dialog.apply_localization()
 
 
 ## Rebuilds the Recent Projects card list filtered by the search query.
@@ -722,7 +736,47 @@ func _on_import_confirmed() -> void:
 	_refresh_projects_list()
 	if not new_id.is_empty():
 		DataStore.set_active_project(new_id)
+		var prop_var: Variant = res.get("extraction_proposals")
+		if (
+			prop_var is Dictionary
+			and proj_var is Dictionary
+			and PostGenExtractorCls.has_proposals(prop_var as Dictionary)
+			and _review_dialog != null
+		):
+			_pending_import_project_id = new_id
+			_pending_import_project = (proj_var as Dictionary).duplicate(true)
+			_pending_import_proposals = (prop_var as Dictionary).duplicate(true)
+			_review_dialog.open_with_proposals(_pending_import_proposals, _import_btn)
+			return
 		Events.switch_main_tab.emit(1)
+
+
+## Applies confirmed entity/tag extractions from an imported script in one undoable save.
+func _on_import_sync_confirmed(approved: Dictionary) -> void:
+	var pid: String = _pending_import_project_id
+	var proj: Dictionary = _pending_import_project
+	var proposals: Dictionary = _pending_import_proposals
+	_pending_import_project_id = ""
+	_pending_import_project = {}
+	_pending_import_proposals = {}
+	if not pid.is_empty() and not proj.is_empty():
+		var stats: Dictionary = PostGenExtractorCls.apply_approved_sync(proj, proposals, approved)
+		if bool(stats.get("changed", false)):
+			DataStore.save_project(pid, proj, "Sync imported script entities", "projects")
+			var created_arr: Array = stats.get("created_entities", [])
+			_status_label.text = Loc.t("postgen_sync_applied_fmt") % [
+				created_arr.size(), int(stats.get("tags_added", 0)),
+				int(stats.get("beats_updated", 0))
+			]
+	Events.switch_main_tab.emit(1)
+
+
+## Clears pending import sync state when the user skips entity extraction after import.
+func _on_import_sync_canceled() -> void:
+	_pending_import_project_id = ""
+	_pending_import_project = {}
+	_pending_import_proposals = {}
+	Events.switch_main_tab.emit(1)
 
 
 ## Prompts confirmation before deleting a project.

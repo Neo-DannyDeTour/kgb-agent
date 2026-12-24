@@ -59,6 +59,8 @@ const PV_HDR: String = PV_VB + "PreviewHeaderRow/"
 
 ## Loaded V2 project, chapter scope, filtered beats, active beat, and UI loading/preview state.
 const DiagnosticsPanelCls = preload("res://scripts/ui/structural_diagnostics_panel.gd")
+const PostGenExtractorCls = preload("res://scripts/data/post_gen_extractor.gd")
+const PostGenReviewDialogCls = preload("res://scripts/ui/post_gen_review_dialog.gd")
 ## Method name on [AIBackend] used to stream a drafted Fountain scene for a beat.
 
 ## Currently loaded V2 project, scope filter, beat list, and UI/dirty state flags.
@@ -101,6 +103,8 @@ var _search_debounce_timer: Timer = null
 var _ai_flush_timer: Timer = null
 var _renumber_all_btn: Button = null
 var _diag_panel: DiagnosticsPanelCls = null
+var _review_dialog: PostGenReviewDialogCls = null
+var _pending_proposals: Dictionary = {}
 
 @onready var _scope_lbl: Label = $RootVBox/TopBar/TopRow/ScopeLabel
 @onready var _scope_opt: OptionButton = $RootVBox/TopBar/TopRow/ScopeOption
@@ -164,6 +168,9 @@ func _ready() -> void:
 	_setup_timers()
 	_diag_panel = DiagnosticsPanelCls.create_in(_preview_rich.get_parent(), "fountain")
 	_diag_panel.strip_fences_requested.connect(_on_strip_fences_pressed)
+	_review_dialog = PostGenReviewDialogCls.new()
+	add_child(_review_dialog)
+	_review_dialog.sync_confirmed.connect(_on_review_sync_confirmed)
 	_configure_script_edit()
 	_connect_ui_signals()
 	_bind_event_signals(true)
@@ -1256,6 +1263,8 @@ func _on_active_chapter_changed(project_id: String, chapter_id: String) -> void:
 		_rebuild_beat_list(false)
 func _on_language_changed(_lang_code: String) -> void:
 	_apply_localization()
+	if _review_dialog != null:
+		_review_dialog.apply_localization()
 func _on_history_changed(_project_id: String) -> void:
 	var has_proj: bool = not DataStore.active_project_id.is_empty()
 	_history_undo_btn.disabled = not (has_proj and DataStore.history.can_undo())
@@ -1333,6 +1342,40 @@ func _on_generation_finished(full_response: String) -> void:
 	_refresh_autocomplete_index()
 	_refresh_preview()
 	_diag_panel.validate_and_show_fountain(combined)
+	_trigger_post_gen_sync(_ai_draft_beat, combined)
+
+## Extracts unregistered Fountain speakers/locations from `fountain_text` and opens review dialog.
+func _trigger_post_gen_sync(beat: Dictionary, fountain_text: String) -> void:
+	var proposals: Dictionary = PostGenExtractorCls.extract_from_fountain_beat(
+		_project, beat, fountain_text
+	)
+	if not PostGenExtractorCls.has_proposals(proposals):
+		return
+	_pending_proposals = proposals
+	if _review_dialog != null:
+		_review_dialog.open_with_proposals(proposals, _script_edit)
+
+## Applies approved entity/tag sync in one undoable save and refreshes autocomplete and preview.
+func _on_review_sync_confirmed(approved: Dictionary) -> void:
+	var stats: Dictionary = PostGenExtractorCls.apply_approved_sync(
+		_project, _pending_proposals, approved
+	)
+	_pending_proposals = {}
+	if not bool(stats.get("changed", false)):
+		return
+	var pid: String = DataStore.active_project_id
+	if not pid.is_empty():
+		DataStore.save_project(pid, _project, "Sync extracted entities", SOURCE_TAB)
+	_rebuild_beat_list(false)
+	_refresh_autocomplete_index()
+	_refresh_preview()
+	var created_arr: Array = stats.get("created_entities", [])
+	_set_status(
+		Loc.t("postgen_sync_applied_fmt") % [
+			created_arr.size(), int(stats.get("tags_added", 0)), int(stats.get("beats_updated", 0))
+		],
+		false
+	)
 ## Strips markdown code fences from the active beat script while keeping undo history intact.
 func _on_strip_fences_pressed() -> void:
 	if _current_beat.is_empty():
