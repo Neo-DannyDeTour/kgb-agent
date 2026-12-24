@@ -270,11 +270,17 @@ func _handle_mouse_motion(mm: InputEventMouseMotion) -> void:
 		accept_event()
 
 
-## Handles keyboard pan (arrows), zoom (+/-), and view reset (0) when canvas is focused.
+## Handles keyboard pan (arrows), zoom (+/-), view reset (0), and context menu when focused.
 func _handle_key_input(key_ev: InputEventKey) -> void:
 	if not key_ev.pressed or not has_focus():
 		return
 	if key_ev.ctrl_pressed or key_ev.alt_pressed or key_ev.meta_pressed:
+		return
+	if key_ev.keycode == KEY_MENU or (key_ev.keycode == KEY_F10 and key_ev.shift_pressed):
+		if not key_ev.echo:
+			var center_screen: Vector2 = size * 0.5
+			context_menu_requested.emit(center_screen, screen_to_world(center_screen))
+		accept_event()
 		return
 	var step: float = PAN_KEY_STEP * (3.0 if key_ev.shift_pressed else 1.0)
 	match key_ev.keycode:
