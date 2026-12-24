@@ -47,6 +47,14 @@ const DEFAULT_REPEAT_PENALTY: float = 1.15
 ## Default token lookback window for repetition penalty.
 const DEFAULT_REPEAT_LAST_N: int = 128
 
+## Safe bounds and defaults for Ollama context window (`num_ctx`) and output limit (`num_predict`).
+const DEFAULT_NUM_CTX: int = 8192
+const MIN_NUM_CTX: int = 2048
+const MAX_NUM_CTX: int = 131072
+const DEFAULT_NUM_PREDICT: int = 8192
+const MIN_NUM_PREDICT: int = 256
+const MAX_NUM_PREDICT: int = 65536
+
 ## Tiered narrative model catalog recommended for game narrative generation.
 const NARRATIVE_CATALOG: Array[Dictionary] = [
 	{
@@ -234,6 +242,12 @@ var _is_streaming: bool = false
 ## Flag preventing duplicate thinking_started emissions per stream.
 var _thinking_notified: bool = false
 
+## Active output token limit (`num_predict`) for the in-flight chat stream.
+var _active_max_tokens: int = DEFAULT_NUM_PREDICT
+
+## Non-empty stop reason when Ollama reports token-limit truncation (`done_reason == "length"`).
+var _truncated_stop_reason: String = ""
+
 ## Cached GPU probe result dictionary.
 var _gpu_info_cache: Dictionary = {}
 
@@ -381,19 +395,58 @@ func evict_model_from_vram(model_name: String = "") -> void:
 	_evict_http.request(url, headers, HTTPClient.METHOD_POST, JSON.stringify(body_dict))
 
 
+## Builds the `/api/chat` JSON payload dictionary with clamped `num_ctx`, `num_predict`, and `temperature`.
+static func build_chat_payload(
+	model_name: String,
+	messages: Array[Dictionary],
+	num_ctx: int = DEFAULT_NUM_CTX,
+	temperature: float = 0.7,
+	top_p: float = 0.9,
+	stop_tokens: Array[String] = [],
+	num_predict: int = DEFAULT_NUM_PREDICT
+) -> Dictionary:
+	var resolved_ctx: int = clampi(num_ctx, MIN_NUM_CTX, MAX_NUM_CTX)
+	var resolved_predict: int = clampi(num_predict, MIN_NUM_PREDICT, MAX_NUM_PREDICT)
+	var resolved_temp: float = snappedf(clampf(temperature, 0.0, 2.0), 0.01)
+	var options_dict: Dictionary = {
+		"num_ctx": resolved_ctx,
+		"num_predict": resolved_predict,
+		"temperature": resolved_temp,
+		"top_p": top_p,
+		"repeat_penalty": DEFAULT_REPEAT_PENALTY,
+		"repeat_last_n": DEFAULT_REPEAT_LAST_N
+	}
+	if not stop_tokens.is_empty():
+		options_dict["stop"] = stop_tokens
+	return {
+		"model": model_name,
+		"messages": messages,
+		"stream": true,
+		"options": options_dict
+	}
+
+
+## Returns true if an Ollama `done_reason` indicates generation stopped due to a token limit.
+static func is_truncation_stop_reason(done_reason: String) -> bool:
+	return done_reason.strip_edges().to_lower() == "length"
+
+
 ## Starts non-blocking chunked NDJSON streaming chat request via `/api/chat`.
 func start_chat_stream(
 	model_name: String,
 	messages: Array[Dictionary],
-	num_ctx: int = 8192,
+	num_ctx: int = DEFAULT_NUM_CTX,
 	temperature: float = 0.7,
 	top_p: float = 0.9,
-	stop_tokens: Array[String] = []
+	stop_tokens: Array[String] = [],
+	num_predict: int = DEFAULT_NUM_PREDICT
 ) -> void:
 	if _is_streaming:
 		stop_stream()
 
 	_active_model = model_name
+	_active_max_tokens = clampi(num_predict, MIN_NUM_PREDICT, MAX_NUM_PREDICT)
+	_truncated_stop_reason = ""
 	_stream_buffer.clear()
 	_chat_error_bytes.clear()
 	_chat_response_code = 0
@@ -401,22 +454,15 @@ func start_chat_stream(
 	_frame_token_buffer = ""
 	_thinking_notified = false
 
-	var options_dict: Dictionary = {
-		"num_ctx": num_ctx,
-		"temperature": temperature,
-		"top_p": top_p,
-		"repeat_penalty": DEFAULT_REPEAT_PENALTY,
-		"repeat_last_n": DEFAULT_REPEAT_LAST_N
-	}
-	if not stop_tokens.is_empty():
-		options_dict["stop"] = stop_tokens
-
-	var payload_dict: Dictionary = {
-		"model": model_name,
-		"messages": messages,
-		"stream": true,
-		"options": options_dict
-	}
+	var payload_dict: Dictionary = build_chat_payload(
+		model_name,
+		messages,
+		num_ctx,
+		temperature,
+		top_p,
+		stop_tokens,
+		_active_max_tokens
+	)
 	_pending_request_body = JSON.stringify(payload_dict)
 
 	var conn_err: Error = _http_client.connect_to_host(HOST, PORT)
@@ -436,6 +482,7 @@ func stop_stream() -> void:
 		return
 	print("OllamaClient: Stopping active chat stream")
 	_frame_token_buffer = ""
+	_truncated_stop_reason = ""
 	_http_client.close()
 	_finish_stream(false, "")
 
@@ -749,6 +796,11 @@ func _process_chat_lines(lines: PackedStringArray) -> bool:
 				_flush_frame_tokens()
 				if not _is_streaming:
 					return false
+				var done_reason_var: Variant = dict.get("done_reason")
+				if done_reason_var != null:
+					var done_reason: String = str(done_reason_var).strip_edges()
+					if is_truncation_stop_reason(done_reason):
+						_truncated_stop_reason = done_reason
 				var eval_count: int = int(dict.get("eval_count", 0))
 				var eval_dur_ns: float = float(dict.get("eval_duration", 0.0))
 				if eval_count > 0 and eval_dur_ns > 0.0:
@@ -886,10 +938,13 @@ func _extract_ollama_error(raw_body: String, response_code: int) -> String:
 
 ## Finalizes active chat streaming session and emits result or error.
 func _finish_stream(has_error: bool, error_msg: String) -> void:
+	var trunc_reason: String = _truncated_stop_reason
+	var max_tok: int = _active_max_tokens
 	_is_streaming = false
 	_stream_phase = StreamPhase.IDLE
 	_pending_request_body = ""
 	_frame_token_buffer = ""
+	_truncated_stop_reason = ""
 	_stream_buffer.clear()
 	_chat_error_bytes.clear()
 	_chat_response_code = 0
@@ -898,6 +953,8 @@ func _finish_stream(has_error: bool, error_msg: String) -> void:
 	if has_error:
 		Events.generation_error.emit(error_msg)
 	else:
+		if not trunc_reason.is_empty():
+			Events.generation_truncated.emit("ollama", trunc_reason, max_tok)
 		Events.generation_finished.emit(_accumulated_response)
 	print("OllamaClient: Stream finished, chars=", _accumulated_response.length())
 

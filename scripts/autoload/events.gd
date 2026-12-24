@@ -17,6 +17,10 @@ signal token_received(token: String)
 @warning_ignore("unused_signal")
 signal generation_finished(full_response: String)
 
+## Emitted when an AI provider stops generation because of a token limit.
+@warning_ignore("unused_signal")
+signal generation_truncated(provider: String, stop_reason: String, max_tokens: int)
+
 ## Emitted when an AI generation request fails or aborts due to an error.
 @warning_ignore("unused_signal")
 signal generation_error(error_message: String)

@@ -83,6 +83,12 @@ var _saw_stop: bool = false
 ## Timestamp in microseconds when the active streaming request started.
 var _stream_start_usec: int = 0
 
+## Active `max_tokens` cap for the in-flight request.
+var _active_max_tokens: int = MAX_TOKENS
+
+## Non-empty stop reason when Claude reports `stop_reason == "max_tokens"`.
+var _truncated_stop_reason: String = ""
+
 
 ## Initializes HTTPRequest child node and disables idle processing.
 func _ready() -> void:
@@ -132,6 +138,35 @@ func is_streaming() -> bool:
 	return _is_streaming
 
 
+## Builds the Anthropic `/v1/messages` JSON dictionary with clamped `max_tokens` and `temperature`.
+static func build_chat_payload(
+	model_name: String,
+	system_prompt: String,
+	user_prompt: String,
+	temperature: float = 0.7,
+	max_tokens: int = MAX_TOKENS
+) -> Dictionary:
+	var resolved_max_tokens: int = clampi(max_tokens, MIN_MAX_TOKENS, MAX_MAX_TOKENS)
+	var resolved_temp: float = snappedf(clampf(temperature, 0.0, 1.0), 0.01)
+	var payload: Dictionary = {
+		"model": model_name,
+		"max_tokens": resolved_max_tokens,
+		"stream": true,
+		"temperature": resolved_temp,
+		"messages": [
+			{"role": "user", "content": user_prompt}
+		]
+	}
+	if not system_prompt.strip_edges().is_empty():
+		payload["system"] = system_prompt
+	return payload
+
+
+## Returns true if a Claude `stop_reason` indicates generation stopped due to a token limit.
+static func is_truncation_stop_reason(stop_reason: String) -> bool:
+	return stop_reason.strip_edges().to_lower() == "max_tokens"
+
+
 ## Starts streaming generation via `POST /v1/messages` with SSE deltas.
 func start_chat_stream(
 	api_key: String,
@@ -154,6 +189,8 @@ func start_chat_stream(
 
 	_active_api_key = clean_key
 	_active_model = clean_model
+	_active_max_tokens = clampi(max_tokens, MIN_MAX_TOKENS, MAX_MAX_TOKENS)
+	_truncated_stop_reason = ""
 	_stream_start_usec = Time.get_ticks_usec()
 	_sse_buffer.clear()
 	_error_body_bytes.clear()
@@ -162,18 +199,9 @@ func start_chat_stream(
 	_pending_output_tokens = 0
 	_saw_stop = false
 
-	var resolved_max_tokens: int = clampi(max_tokens, MIN_MAX_TOKENS, MAX_MAX_TOKENS)
-	var payload: Dictionary = {
-		"model": clean_model,
-		"max_tokens": resolved_max_tokens,
-		"stream": true,
-		"temperature": temperature,
-		"messages": [
-			{"role": "user", "content": user_prompt}
-		]
-	}
-	if not system_prompt.strip_edges().is_empty():
-		payload["system"] = system_prompt
+	var payload: Dictionary = build_chat_payload(
+		clean_model, system_prompt, user_prompt, temperature, _active_max_tokens
+	)
 
 	_pending_body = JSON.stringify(payload)
 	var conn_err: Error = _http_client.connect_to_host(HOST, PORT, TLSOptions.client())
@@ -194,6 +222,7 @@ func stop_stream() -> void:
 	print("ClaudeClient: Stopping active generation")
 	_frame_token_buffer = ""
 	_pending_output_tokens = 0
+	_truncated_stop_reason = ""
 	_finish_stream(false, "")
 
 
@@ -302,6 +331,14 @@ func _handle_sse_event(resp_dict: Dictionary) -> bool:
 					_accumulated_response += text_val
 					_frame_token_buffer += text_val
 	elif evt_type == "message_delta":
+		var msg_delta_var: Variant = resp_dict.get("delta")
+		if msg_delta_var is Dictionary:
+			var msg_delta_dict: Dictionary = msg_delta_var
+			var stop_reason_var: Variant = msg_delta_dict.get("stop_reason")
+			if stop_reason_var != null:
+				var stop_reason: String = str(stop_reason_var).strip_edges()
+				if is_truncation_stop_reason(stop_reason):
+					_truncated_stop_reason = stop_reason
 		var usage_var: Variant = resp_dict.get("usage")
 		if usage_var is Dictionary:
 			var usage_dict: Dictionary = usage_var
@@ -350,12 +387,15 @@ func _handle_stream_closed(empty_msg: String) -> void:
 
 ## Finalizes active Claude request and emits completion or error signal.
 func _finish_stream(has_error: bool, error_msg: String) -> void:
+	var trunc_reason: String = _truncated_stop_reason
+	var max_tok: int = _active_max_tokens
 	_is_streaming = false
 	_stream_phase = StreamPhase.IDLE
 	_pending_body = ""
 	_active_api_key = ""
 	_frame_token_buffer = ""
 	_pending_output_tokens = 0
+	_truncated_stop_reason = ""
 	_saw_stop = false
 	_stream_start_usec = 0
 	_sse_buffer.clear()
@@ -366,6 +406,8 @@ func _finish_stream(has_error: bool, error_msg: String) -> void:
 	if has_error:
 		Events.generation_error.emit(error_msg)
 	else:
+		if not trunc_reason.is_empty():
+			Events.generation_truncated.emit("claude", trunc_reason, max_tok)
 		Events.generation_finished.emit(_accumulated_response)
 	print("ClaudeClient: Request finished, chars=", _accumulated_response.length())
 

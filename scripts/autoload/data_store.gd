@@ -242,15 +242,33 @@ const UI_SCALE_DEFAULT: float = 1.0
 const EDITOR_FONT_MIN: int = 12
 const EDITOR_FONT_MAX: int = 24
 const EDITOR_FONT_DEFAULT: int = 14
+const OLLAMA_NUM_CTX_MIN: int = 2048
+const OLLAMA_NUM_CTX_MAX: int = 131072
+const OLLAMA_NUM_CTX_DEFAULT: int = 8192
+const MAX_OUTPUT_TOKENS_MIN: int = 256
+const MAX_OUTPUT_TOKENS_MAX: int = 65536
+const MAX_OUTPUT_TOKENS_DEFAULT: int = 8192
+const TEMPERATURE_MIN: float = 0.0
+const TEMPERATURE_MAX: float = 2.0
+const TEMPERATURE_DEFAULT: float = 0.7
 
 ## Active configuration, loaded JSON datasets, and project state.
 var provider: String = "ollama"
 var ollama_model: String = "gemma4:e4b"
+var ollama_num_ctx: int = OLLAMA_NUM_CTX_DEFAULT
+var max_output_tokens: int = MAX_OUTPUT_TOKENS_DEFAULT
+var use_custom_temperature: bool = false
+var temperature: float = TEMPERATURE_DEFAULT
 var gemini_model: String = "gemini-2.5-flash"
 var gemini_api_key: String = ""
 var claude_model: String = "claude-sonnet-4-6"
 var claude_api_key: String = ""
-var claude_max_tokens: int = 8192
+## Backward-compatible alias for `max_output_tokens` so legacy callers and tests keep working.
+var claude_max_tokens: int:
+	get:
+		return max_output_tokens
+	set(value):
+		max_output_tokens = clampi(value, MAX_OUTPUT_TOKENS_MIN, MAX_OUTPUT_TOKENS_MAX)
 var openai_model: String = "gpt-4.1"
 var openai_api_key: String = ""
 var custom_base_url: String = "https://openrouter.ai/api/v1"
@@ -315,11 +333,17 @@ func _notification(what: int) -> void:
 func save_settings() -> Error:
 	if md_export_dir.strip_edges().is_empty():
 		md_export_dir = Tools.get_default_md_export_dir()
-	claude_max_tokens = clampi(claude_max_tokens, 256, 65536)
+	ollama_num_ctx = clampi(ollama_num_ctx, OLLAMA_NUM_CTX_MIN, OLLAMA_NUM_CTX_MAX)
+	max_output_tokens = clampi(max_output_tokens, MAX_OUTPUT_TOKENS_MIN, MAX_OUTPUT_TOKENS_MAX)
+	temperature = snappedf(clampf(temperature, TEMPERATURE_MIN, TEMPERATURE_MAX), 0.01)
 	for entry: Array in [
 		["ai", "provider", provider], ["ai", "ollama_model", ollama_model],
+		["ai", "ollama_num_ctx", ollama_num_ctx],
+		["ai", "max_output_tokens", max_output_tokens],
+		["ai", "use_custom_temperature", use_custom_temperature],
+		["ai", "temperature", temperature],
 		["ai", "gemini_model", gemini_model], ["ai", "claude_model", claude_model],
-		["ai", "claude_max_tokens", claude_max_tokens],
+		["ai", "claude_max_tokens", max_output_tokens],
 		["ai", "openai_model", openai_model], ["ai", "custom_base_url", custom_base_url],
 		["ai", "custom_model", custom_model], ["ai", "custom_preset_name", custom_preset_name],
 		["ui", "language", language], ["ui", "ui_scale", ui_scale],
@@ -1019,6 +1043,7 @@ func _rebuild_clip_caches() -> void:
 func _load_settings() -> void:
 	md_export_dir = Tools.get_default_md_export_dir()
 	_env_api_keys.clear()
+	_config.clear()
 	if _config.load(SETTINGS_PATH) != OK:
 		_custom_clips.clear()
 		_rebuild_clip_caches()
@@ -1050,7 +1075,25 @@ func _load_settings() -> void:
 	first_run_seeded = bool(_config.get_value("app", "first_run_seeded", false))
 	quick_start_dismissed = bool(_config.get_value("ui", "quick_start_dismissed", false))
 	_v2_migrated = bool(_config.get_value("migration", "v2_migrated", false))
-	claude_max_tokens = clampi(int(_config.get_value("ai", "claude_max_tokens", 8192)), 256, 65536)
+	ollama_num_ctx = clampi(
+		int(_config.get_value("ai", "ollama_num_ctx", OLLAMA_NUM_CTX_DEFAULT)),
+		OLLAMA_NUM_CTX_MIN, OLLAMA_NUM_CTX_MAX
+	)
+	var has_max_out: bool = _config.has_section_key("ai", "max_output_tokens")
+	var migrated_max_out: bool = (
+		not has_max_out and _config.has_section_key("ai", "claude_max_tokens")
+	)
+	var raw_max_out: int = (
+		int(_config.get_value("ai", "max_output_tokens", MAX_OUTPUT_TOKENS_DEFAULT))
+		if has_max_out
+		else int(_config.get_value("ai", "claude_max_tokens", MAX_OUTPUT_TOKENS_DEFAULT))
+	)
+	max_output_tokens = clampi(raw_max_out, MAX_OUTPUT_TOKENS_MIN, MAX_OUTPUT_TOKENS_MAX)
+	use_custom_temperature = bool(_config.get_value("ai", "use_custom_temperature", false))
+	temperature = snappedf(clampf(
+		float(_config.get_value("ai", "temperature", TEMPERATURE_DEFAULT)),
+		TEMPERATURE_MIN, TEMPERATURE_MAX
+	), 0.01)
 	var saved_dir: String = str(_config.get_value("export", "md_export_dir", "")).strip_edges()
 	if not saved_dir.is_empty():
 		md_export_dir = saved_dir
@@ -1063,8 +1106,33 @@ func _load_settings() -> void:
 	_rebuild_clip_caches()
 	var mig: Dictionary = SecretStoreCls.load_and_migrate_legacy(_config)
 	_apply_resolved_api_keys(mig["keys"] as Dictionary)
-	if bool(mig.get("migrated", false)) or gemini_model != raw_gemini:
+	if bool(mig.get("migrated", false)) or gemini_model != raw_gemini or migrated_max_out:
 		save_settings()
+
+
+## Returns the clamped Ollama context window size (`num_ctx`).
+func get_effective_ollama_num_ctx() -> int:
+	return clampi(ollama_num_ctx, OLLAMA_NUM_CTX_MIN, OLLAMA_NUM_CTX_MAX)
+
+
+## Returns the clamped universal output token limit for all AI providers.
+func get_effective_max_output_tokens() -> int:
+	return clampi(max_output_tokens, MAX_OUTPUT_TOKENS_MIN, MAX_OUTPUT_TOKENS_MAX)
+
+
+## Returns custom sampling temperature when enabled, otherwise the clamped workflow default.
+func get_effective_temperature(workflow_default: float) -> float:
+	var raw_val: float = temperature if use_custom_temperature else workflow_default
+	return snappedf(clampf(raw_val, TEMPERATURE_MIN, TEMPERATURE_MAX), 0.01)
+
+
+## Resets Ollama context window, output token limit, and temperature override to defaults.
+func reset_generation_settings() -> void:
+	ollama_num_ctx = OLLAMA_NUM_CTX_DEFAULT
+	max_output_tokens = MAX_OUTPUT_TOKENS_DEFAULT
+	use_custom_temperature = false
+	temperature = TEMPERATURE_DEFAULT
+	save_settings()
 
 ## Applies loaded secret keys with environment-variable precedence tracking.
 func _apply_resolved_api_keys(saved_keys: Dictionary) -> void:

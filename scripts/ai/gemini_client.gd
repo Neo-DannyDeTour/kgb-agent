@@ -18,6 +18,11 @@ const PORT: int = 443
 ## Default Google AI Studio model ID.
 const DEFAULT_MODEL: String = "gemini-2.5-flash"
 
+## Safe bounds and default for `generationConfig.maxOutputTokens`.
+const DEFAULT_MAX_OUTPUT_TOKENS: int = 8192
+const MIN_MAX_OUTPUT_TOKENS: int = 256
+const MAX_MAX_OUTPUT_TOKENS: int = 65536
+
 ## Preset Gemini models exposed in AI Settings.
 const PRESET_MODELS: Array[String] = [
 	"gemini-2.5-flash",
@@ -86,6 +91,12 @@ var _is_streaming: bool = false
 
 ## Flag preventing duplicate fallback requests per turn.
 var _fallback_attempted: bool = false
+
+## Active `maxOutputTokens` cap for the in-flight generation request.
+var _active_max_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS
+
+## Non-empty finish reason when Gemini stops due to `MAX_TOKENS`.
+var _truncated_stop_reason: String = ""
 
 
 ## Initializes HTTPRequest child nodes and disables idle processing.
@@ -156,13 +167,62 @@ static func migrate_legacy_model(model_id: String) -> String:
 	return clean
 
 
+## Builds the Gemini `generateContent` / `streamGenerateContent` JSON dictionary.
+static func build_chat_payload(
+	system_prompt: String,
+	user_prompt: String,
+	temperature: float = 0.7,
+	max_output_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS
+) -> Dictionary:
+	var resolved_max_tokens: int = clampi(
+		max_output_tokens, MIN_MAX_OUTPUT_TOKENS, MAX_MAX_OUTPUT_TOKENS
+	)
+	var resolved_temp: float = snappedf(clampf(temperature, 0.0, 2.0), 0.01)
+	var payload: Dictionary = {
+		"contents": [
+			{
+				"role": "user",
+				"parts": [{"text": user_prompt}]
+			}
+		],
+		"generationConfig": {
+			"temperature": resolved_temp,
+			"maxOutputTokens": resolved_max_tokens
+		}
+	}
+	if not system_prompt.strip_edges().is_empty():
+		payload["system_instruction"] = {
+			"parts": [{"text": system_prompt}]
+		}
+	return payload
+
+
+## Extracts `candidates[0].finishReason` from a Gemini response dictionary if present.
+static func extract_finish_reason(resp_dict: Dictionary) -> String:
+	var candidates_var: Variant = resp_dict.get("candidates")
+	if not (candidates_var is Array):
+		return ""
+	var candidates_arr: Array = candidates_var
+	if candidates_arr.is_empty() or not (candidates_arr[0] is Dictionary):
+		return ""
+	var cand: Dictionary = candidates_arr[0]
+	var reason_var: Variant = cand.get("finishReason")
+	return str(reason_var).strip_edges() if reason_var != null else ""
+
+
+## Returns true if a Gemini `finishReason` indicates output stopped due to a token limit.
+static func is_truncation_stop_reason(finish_reason: String) -> bool:
+	return finish_reason.strip_edges().to_upper() == "MAX_TOKENS"
+
+
 ## Starts streaming generation via `streamGenerateContent?alt=sse` with `generateContent` fallback.
 func start_chat_stream(
 	api_key: String,
 	model_name: String,
 	system_prompt: String,
 	user_prompt: String,
-	temperature: float = 0.7
+	temperature: float = 0.7,
+	max_output_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS
 ) -> void:
 	var clean_key: String = api_key.strip_edges()
 	var clean_model: String = migrate_legacy_model(model_name)
@@ -177,6 +237,10 @@ func start_chat_stream(
 
 	_active_api_key = clean_key
 	_active_model = clean_model
+	_active_max_tokens = clampi(
+		max_output_tokens, MIN_MAX_OUTPUT_TOKENS, MAX_MAX_OUTPUT_TOKENS
+	)
+	_truncated_stop_reason = ""
 	_stream_start_usec = Time.get_ticks_usec()
 	_sse_buffer.clear()
 	_error_body_bytes.clear()
@@ -185,21 +249,9 @@ func start_chat_stream(
 	_pending_usage_tokens = 0
 	_fallback_attempted = false
 
-	var payload: Dictionary = {
-		"contents": [
-			{
-				"role": "user",
-				"parts": [{"text": user_prompt}]
-			}
-		],
-		"generationConfig": {
-			"temperature": temperature
-		}
-	}
-	if not system_prompt.strip_edges().is_empty():
-		payload["system_instruction"] = {
-			"parts": [{"text": system_prompt}]
-		}
+	var payload: Dictionary = build_chat_payload(
+		system_prompt, user_prompt, temperature, _active_max_tokens
+	)
 
 	_pending_body = JSON.stringify(payload)
 	_pending_uri = _build_stream_uri(clean_model)
@@ -222,6 +274,7 @@ func stop_stream() -> void:
 	print("GeminiClient: Stopping active generation")
 	_frame_token_buffer = ""
 	_pending_usage_tokens = 0
+	_truncated_stop_reason = ""
 	_http_client.close()
 	if _fallback_http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
 		_fallback_http.cancel_request()
@@ -322,6 +375,9 @@ func _process_sse_lines(lines: PackedStringArray) -> bool:
 			if not delta.is_empty():
 				_accumulated_response += delta
 				_frame_token_buffer += delta
+			var finish_reason: String = extract_finish_reason(resp_dict)
+			if is_truncation_stop_reason(finish_reason):
+				_truncated_stop_reason = finish_reason
 			_record_usage_if_present(resp_dict)
 	return _is_streaming
 
@@ -394,6 +450,8 @@ func _handle_sse_http_error() -> void:
 
 ## Finalizes active Gemini request and emits completion or error signal.
 func _finish_stream(has_error: bool, error_msg: String) -> void:
+	var trunc_reason: String = _truncated_stop_reason
+	var max_tok: int = _active_max_tokens
 	_is_streaming = false
 	_stream_phase = StreamPhase.IDLE
 	_pending_body = ""
@@ -402,6 +460,7 @@ func _finish_stream(has_error: bool, error_msg: String) -> void:
 	_stream_start_usec = 0
 	_frame_token_buffer = ""
 	_pending_usage_tokens = 0
+	_truncated_stop_reason = ""
 	_sse_buffer.clear()
 	_error_body_bytes.clear()
 	set_process(false)
@@ -410,6 +469,8 @@ func _finish_stream(has_error: bool, error_msg: String) -> void:
 	if has_error:
 		Events.generation_error.emit(error_msg)
 	else:
+		if not trunc_reason.is_empty():
+			Events.generation_truncated.emit("gemini", trunc_reason, max_tok)
 		Events.generation_finished.emit(_accumulated_response)
 	print("GeminiClient: Request finished, chars=", _accumulated_response.length())
 
@@ -518,6 +579,9 @@ func _on_fallback_completed(
 	if text_out.is_empty():
 		_finish_stream(true, "Gemini returned empty text")
 		return
+	var finish_reason: String = extract_finish_reason(resp_dict)
+	if is_truncation_stop_reason(finish_reason):
+		_truncated_stop_reason = finish_reason
 	_accumulated_response = text_out
 	Events.token_received.emit(text_out)
 	_emit_usage_if_present(resp_dict)

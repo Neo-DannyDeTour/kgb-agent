@@ -12,6 +12,11 @@ enum StreamPhase {
 ## Default OpenAI API base URL.
 const OPENAI_BASE_URL: String = "https://api.openai.com/v1"
 
+## Safe bounds and default for `max_tokens` / `max_completion_tokens`.
+const DEFAULT_MAX_TOKENS: int = 8192
+const MIN_MAX_TOKENS: int = 256
+const MAX_MAX_TOKENS: int = 65536
+
 ## Preset OpenAI models exposed in AI Settings.
 const OPENAI_PRESET_MODELS: Array[String] = [
 	"gpt-5.2",
@@ -87,6 +92,12 @@ var _saw_done: bool = false
 ## Timestamp in microseconds when the active streaming request started.
 var _stream_start_usec: int = 0
 
+## Active output token limit for the in-flight request.
+var _active_max_tokens: int = DEFAULT_MAX_TOKENS
+
+## Non-empty finish reason when OpenAI/custom stream stops with `finish_reason == "length"`.
+var _truncated_stop_reason: String = ""
+
 
 ## Initializes HTTPRequest child node and disables idle processing.
 func _ready() -> void:
@@ -147,15 +158,18 @@ static func is_reasoning_model(model_name: String) -> bool:
 	)
 
 
-## Builds the Chat Completions JSON dictionary, omitting `temperature` for reasoning models.
+## Builds the Chat Completions JSON dictionary, mapping output caps and reasoning options.
 static func build_chat_payload(
 	provider_id: String,
 	model_name: String,
 	system_prompt: String,
 	user_prompt: String,
-	temperature: float = 0.7
+	temperature: float = 0.7,
+	max_tokens: int = DEFAULT_MAX_TOKENS
 ) -> Dictionary:
 	var reasoning: bool = is_reasoning_model(model_name)
+	var resolved_max_tokens: int = clampi(max_tokens, MIN_MAX_TOKENS, MAX_MAX_TOKENS)
+	var resolved_temp: float = snappedf(clampf(temperature, 0.0, 2.0), 0.01)
 	var messages: Array[Dictionary] = []
 	if not system_prompt.strip_edges().is_empty():
 		var sys_role: String = "developer" if reasoning else "system"
@@ -167,11 +181,19 @@ static func build_chat_payload(
 		"stream": true,
 		"messages": messages
 	}
-	if not reasoning:
-		payload["temperature"] = temperature
+	if reasoning:
+		payload["max_completion_tokens"] = resolved_max_tokens
+	else:
+		payload["temperature"] = resolved_temp
+		payload["max_tokens"] = resolved_max_tokens
 	if provider_id == "openai":
 		payload["stream_options"] = {"include_usage": true}
 	return payload
+
+
+## Returns true if an OpenAI `finish_reason` indicates generation stopped due to a token limit.
+static func is_truncation_stop_reason(finish_reason: String) -> bool:
+	return finish_reason.strip_edges().to_lower() == "length"
 
 
 ## Returns true if a request is currently in flight on this client.
@@ -187,7 +209,8 @@ func start_chat_stream(
 	model_name: String,
 	system_prompt: String,
 	user_prompt: String,
-	temperature: float = 0.7
+	temperature: float = 0.7,
+	max_tokens: int = DEFAULT_MAX_TOKENS
 ) -> void:
 	var clean_url: String = base_url.strip_edges()
 	var clean_key: String = api_key.strip_edges()
@@ -224,6 +247,8 @@ func start_chat_stream(
 		stop_stream()
 
 	_active_api_key = clean_key
+	_active_max_tokens = clampi(max_tokens, MIN_MAX_TOKENS, MAX_MAX_TOKENS)
+	_truncated_stop_reason = ""
 	_stream_start_usec = Time.get_ticks_usec()
 	_sse_buffer.clear()
 	_error_body_bytes.clear()
@@ -237,7 +262,8 @@ func start_chat_stream(
 		clean_model,
 		system_prompt,
 		user_prompt,
-		temperature
+		temperature,
+		_active_max_tokens
 	)
 	_pending_body = JSON.stringify(payload)
 	var base_path: String = str(parsed_url.get("base_path", ""))
@@ -263,6 +289,7 @@ func stop_stream() -> void:
 	print("OpenAIClient: Stopping active generation")
 	_frame_token_buffer = ""
 	_pending_usage_tokens = 0
+	_truncated_stop_reason = ""
 	_finish_stream(false, "")
 
 
@@ -541,6 +568,11 @@ func _handle_sse_payload(resp_dict: Dictionary) -> bool:
 					if not text_val.is_empty():
 						_accumulated_response += text_val
 						_frame_token_buffer += text_val
+			var finish_var: Variant = choice_dict.get("finish_reason")
+			if finish_var != null:
+				var finish_reason: String = str(finish_var).strip_edges()
+				if is_truncation_stop_reason(finish_reason):
+					_truncated_stop_reason = finish_reason
 
 	var usage_var: Variant = resp_dict.get("usage")
 	if usage_var is Dictionary:
@@ -582,6 +614,9 @@ func _handle_stream_closed() -> void:
 
 ## Finalizes active request and emits completion or error signal.
 func _finish_stream(has_error: bool, error_msg: String) -> void:
+	var trunc_reason: String = _truncated_stop_reason
+	var max_tok: int = _active_max_tokens
+	var provider_id: String = _active_provider_id
 	_is_streaming = false
 	_stream_phase = StreamPhase.IDLE
 	_pending_body = ""
@@ -589,6 +624,7 @@ func _finish_stream(has_error: bool, error_msg: String) -> void:
 	_active_api_key = ""
 	_frame_token_buffer = ""
 	_pending_usage_tokens = 0
+	_truncated_stop_reason = ""
 	_saw_done = false
 	_stream_start_usec = 0
 	_sse_buffer.clear()
@@ -599,6 +635,8 @@ func _finish_stream(has_error: bool, error_msg: String) -> void:
 	if has_error:
 		Events.generation_error.emit(error_msg)
 	else:
+		if not trunc_reason.is_empty():
+			Events.generation_truncated.emit(provider_id, trunc_reason, max_tok)
 		Events.generation_finished.emit(_accumulated_response)
 	print("OpenAIClient: Request finished, chars=", _accumulated_response.length())
 

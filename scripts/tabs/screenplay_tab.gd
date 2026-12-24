@@ -88,6 +88,7 @@ var _completion_forced: bool = false
 
 ## AI draft streaming state and child one-shot debounce/flush timers.
 var _ai_draft_active: bool = false
+var _truncation_warning: String = ""
 var _ai_draft_mode: String = "replace"
 var _ai_draft_key: String = ""
 var _ai_draft_seq: String = ""
@@ -321,6 +322,7 @@ func _bind_event_signals(do_connect: bool) -> void:
 		[Events.ui_scale_changed, _apply_editor_font_size],
 		[Events.thinking_started, _on_thinking_started],
 		[Events.token_received, _on_token_received],
+		[Events.generation_truncated, _on_generation_truncated],
 		[Events.generation_finished, _on_generation_finished],
 		[Events.generation_error, _on_generation_error]
 	]:
@@ -1204,6 +1206,7 @@ func _on_ai_draft_pressed() -> void:
 		return
 	_flush_all_dirty()
 	_ai_draft_active = true
+	_truncation_warning = ""
 	_ai_draft_mode = _get_selected_draft_mode()
 	_ai_draft_key = _get_beat_key(_current_beat)
 	_ai_draft_seq = str(_current_beat.get("seq_code", ""))
@@ -1303,12 +1306,19 @@ func _flush_pending_ai_tokens() -> void:
 	_loading_ui = false
 	_dirty_script = true
 	_schedule_preview_refresh()
+func _on_generation_truncated(_provider: String, stop_reason: String, max_tokens: int) -> void:
+	if not _ai_draft_active:
+		return
+	_truncation_warning = Loc.t("status_gen_truncated_fmt") % [max_tokens, stop_reason]
+	_set_status(_truncation_warning, true, true)
 func _on_generation_finished(full_response: String) -> void:
 	if not _ai_draft_active:
 		return
 	_flush_pending_ai_tokens()
 	_ai_draft_active = false
 	_ai_editor_initialized = false
+	var trunc_msg: String = _truncation_warning
+	_truncation_warning = ""
 	_ai_draft_btn.text = Loc.t("script_ai_draft_btn")
 	if _ai_draft_buffer.is_empty() and not full_response.is_empty():
 		_ai_draft_buffer = full_response
@@ -1329,7 +1339,10 @@ func _on_generation_finished(full_response: String) -> void:
 	if not pid.is_empty():
 		var label: String = "AI draft (SEQ. %s)" % _ai_draft_seq
 		DataStore.save_project(pid, _project, label, SOURCE_TAB)
-		_set_status("Saved: %s" % label, false)
+		if trunc_msg.is_empty():
+			_set_status("Saved: %s" % label, false)
+	if not trunc_msg.is_empty():
+		_set_status(trunc_msg, true, true)
 	_refresh_autocomplete_index()
 	_refresh_preview()
 	_diag_panel.validate_and_show_fountain(combined)
@@ -1356,6 +1369,7 @@ func _on_generation_error(error_message: String) -> void:
 	_flush_pending_ai_tokens()
 	_ai_draft_active = false
 	_ai_editor_initialized = false
+	_truncation_warning = ""
 	_ai_draft_btn.text = Loc.t("script_ai_draft_btn")
 	_restore_replace_prefix_if_active()
 	_set_status(Loc.t("ai_draft_error_fmt") % error_message, true, true)

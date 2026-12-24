@@ -688,6 +688,50 @@ const STRINGS_V2: Dictionary = {
 		"en": "Max Output Tokens:",
 		"ru": "Макс. токенов вывода:"
 	},
+	"gen_params_hdr": {
+		"en": "Generation Parameters (All Providers)",
+		"ru": "Параметры генерации (все провайдеры)"
+	},
+	"gen_max_output_tokens_lbl": {
+		"en": "Max Output Tokens:",
+		"ru": "Макс. токенов вывода:"
+	},
+	"gen_max_output_tokens_tip": {
+		"en": "Maximum output tokens requested per generation (256-65536). Mapped to num_predict (Ollama), maxOutputTokens (Gemini), max_tokens (Claude/OpenAI), and max_completion_tokens (OpenAI reasoning).",
+		"ru": "Максимум токенов вывода за генерацию (256-65536). Передаётся как num_predict (Ollama), maxOutputTokens (Gemini), max_tokens (Claude/OpenAI) и max_completion_tokens (reasoning-модели OpenAI)."
+	},
+	"gen_custom_temp_cb": {
+		"en": "Custom Temperature",
+		"ru": "Своя температура"
+	},
+	"gen_custom_temp_tip": {
+		"en": "When unchecked, each workflow uses its built-in default (0.70 Beat Pitch, 0.75 Story, 0.72 Screenplay). OpenAI reasoning models ignore temperature; Claude caps it at 1.0.",
+		"ru": "Если выключено, используются стандартные значения (0.70 питч бита, 0.75 история, 0.72 сценарий). Reasoning-модели OpenAI игнорируют температуру; Claude ограничивает её до 1.0."
+	},
+	"gen_temp_lbl": {
+		"en": "Temperature:",
+		"ru": "Температура:"
+	},
+	"gen_reset_defaults_btn": {
+		"en": "Reset Defaults",
+		"ru": "Сбросить по умолч."
+	},
+	"ollama_num_ctx_lbl": {
+		"en": "Context Window (num_ctx):",
+		"ru": "Контекстное окно (num_ctx):"
+	},
+	"ollama_num_ctx_tip": {
+		"en": "Ollama context window in tokens (2048-131072). Raise to 16384 or 32768 for long Stage 3 prompts and reasoning models.",
+		"ru": "Контекстное окно Ollama в токенах (2048-131072). Увеличьте до 16384 или 32768 для длинных промптов 3-го этапа и reasoning-моделей."
+	},
+	"ollama_ctx_custom_opt": {
+		"en": "Custom",
+		"ru": "Своё значение"
+	},
+	"status_gen_truncated_fmt": {
+		"en": "Warning: Output truncated at %d-token limit (%s). Raise Max Output Tokens in AI Settings.",
+		"ru": "Предупреждение: Вывод обрезан по лимиту %d токенов (%s). Увеличьте «Макс. токенов вывода» в Настройках ИИ."
+	},
 	"val_treatment_hdr": {
 		"en": "Structural Diagnostics",
 		"ru": "Структурная диагностика"

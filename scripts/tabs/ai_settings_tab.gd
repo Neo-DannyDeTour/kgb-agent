@@ -15,6 +15,9 @@ const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
 ## Presets offered in the UI Scale dropdown (includes 10% keyboard zoom steps and 85%/125%).
 const UI_SCALE_PRESETS: Array[float] = [0.85, 0.90, 1.00, 1.10, 1.20, 1.25, 1.30, 1.40, 1.50]
 
+## Presets offered in the Ollama context window (`num_ctx`) dropdown.
+const OLLAMA_CTX_PRESETS: Array[int] = [4096, 8192, 16384, 32768, 65536, 131072]
+
 ## OS-specific Ollama install commands or download links copied by Copy Install Command.
 const OLLAMA_INSTALL_CMD_LINUX: String = "curl -fsSL https://ollama.com/install.sh | sh"
 const OLLAMA_INSTALL_CMD_MACOS: String = "brew install --cask ollama"
@@ -34,6 +37,7 @@ const CLOUD_TAB_CUSTOM: int = 3
 ## Node path prefixes for `@onready` lookups.
 const P_ROW: String = "MainScroll/MainVBox/ProviderPanel/ProviderRow/"
 const GEN_BOX: String = "MainScroll/MainVBox/GeneralPanel/GeneralVBox/"
+const PARAMS_BOX: String = "MainScroll/MainVBox/GenerationPanel/GenerationVBox/"
 const O_BOX: String = "MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/"
 const G_BOX: String = "MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox/"
 
@@ -48,6 +52,7 @@ var _cloud_ui: Dictionary = {}
 var _cloud_has_status: Dictionary = {}
 var _gemini_key_placeholder: String = ""
 var _syncing_display_ui: bool = false
+var _syncing_gen_ui: bool = false
 var _hardware_snapshot: Dictionary = {}
 var _hardware_probe_requested: bool = false
 
@@ -80,6 +85,19 @@ var _hardware_probe_requested: bool = false
 @onready var _editor_font_spin: SpinBox = (
 	get_node(GEN_BOX + "DisplayScaleRow/EditorFontSpin") as SpinBox
 )
+@onready var _gen_header_label: Label = get_node(PARAMS_BOX + "GenerationHeader") as Label
+@onready var _max_output_label: Label = (
+	get_node(PARAMS_BOX + "GenerationRow/MaxOutputLabel") as Label
+)
+@onready var _max_output_spin: SpinBox = (
+	get_node(PARAMS_BOX + "GenerationRow/MaxOutputSpin") as SpinBox
+)
+@onready var _custom_temp_check: CheckBox = (
+	get_node(PARAMS_BOX + "GenerationRow/CustomTempCheck") as CheckBox
+)
+@onready var _temp_label: Label = get_node(PARAMS_BOX + "GenerationRow/TempLabel") as Label
+@onready var _temp_spin: SpinBox = get_node(PARAMS_BOX + "GenerationRow/TempSpin") as SpinBox
+@onready var _reset_gen_btn: Button = get_node(PARAMS_BOX + "GenerationRow/ResetGenBtn") as Button
 @onready var _ollama_header_label: Label = get_node(O_BOX + "OllamaHeader") as Label
 @onready var _hardware_label: Label = get_node(O_BOX + "HardwareLabel") as Label
 @onready var _daemon_status_label: Label = (
@@ -94,6 +112,11 @@ var _hardware_probe_requested: bool = false
 )
 @onready var _use_installed_btn: Button = get_node(O_BOX + "InstalledRow/UseInstalledBtn") as Button
 @onready var _evict_vram_btn: Button = get_node(O_BOX + "InstalledRow/EvictVramBtn") as Button
+@onready var _ollama_ctx_label: Label = get_node(O_BOX + "ContextRow/ContextLbl") as Label
+@onready var _ollama_ctx_option: OptionButton = (
+	get_node(O_BOX + "ContextRow/ContextPresetOption") as OptionButton
+)
+@onready var _ollama_ctx_spin: SpinBox = get_node(O_BOX + "ContextRow/ContextSpin") as SpinBox
 @onready var _custom_pull_edit: LineEdit = (
 	get_node(O_BOX + "CustomPullRow/CustomPullEdit") as LineEdit
 )
@@ -173,6 +196,12 @@ func _ready() -> void:
 	_export_dir_dialog.dir_selected.connect(_on_export_dir_selected)
 	_ui_scale_option.item_selected.connect(_on_ui_scale_selected)
 	_editor_font_spin.value_changed.connect(_on_editor_font_size_changed)
+	_max_output_spin.value_changed.connect(_on_max_output_tokens_changed)
+	_custom_temp_check.toggled.connect(_on_custom_temp_toggled)
+	_temp_spin.value_changed.connect(_on_temperature_changed)
+	_reset_gen_btn.pressed.connect(_on_reset_generation_defaults_pressed)
+	_ollama_ctx_option.item_selected.connect(_on_ollama_ctx_preset_selected)
+	_ollama_ctx_spin.value_changed.connect(_on_ollama_ctx_spin_changed)
 
 	_build_cloud_tab(
 		"claude",
@@ -220,6 +249,8 @@ func _ready() -> void:
 	_gemini_key_placeholder = _api_key_edit.placeholder_text
 	_populate_ui_scale_presets()
 	_sync_display_scale_ui()
+	_populate_ollama_ctx_presets()
+	_sync_generation_controls_ui()
 	_apply_localization()
 	if AIBackend.ollama.has_hardware_info():
 		_hardware_snapshot = AIBackend.ollama.get_cached_hardware_snapshot()
@@ -295,6 +326,12 @@ func _verify_invariants() -> void:
 	assert(_export_dir_dialog != null)
 	assert(_ui_scale_option != null)
 	assert(_editor_font_spin != null)
+	assert(_max_output_spin != null)
+	assert(_custom_temp_check != null)
+	assert(_temp_spin != null)
+	assert(_reset_gen_btn != null)
+	assert(_ollama_ctx_option != null)
+	assert(_ollama_ctx_spin != null)
 
 
 ## Builds standardized cloud provider controls inside a TabContainer VBox.
@@ -379,23 +416,6 @@ func _build_cloud_tab(
 	model_row.add_child(use_btn)
 	parent_vbox.add_child(model_row)
 
-	if provider_id == "claude":
-		var max_tok_row: HBoxContainer = HBoxContainer.new()
-		max_tok_row.add_theme_constant_override(&"separation", 8)
-		var max_tok_lbl: Label = Label.new()
-		var max_tok_spin: SpinBox = SpinBox.new()
-		max_tok_spin.min_value = ClaudeClientCls.MIN_MAX_TOKENS
-		max_tok_spin.max_value = ClaudeClientCls.MAX_MAX_TOKENS
-		max_tok_spin.step = 256
-		max_tok_spin.rounded = true
-		max_tok_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		max_tok_spin.value_changed.connect(_on_claude_max_tokens_changed)
-		max_tok_row.add_child(max_tok_lbl)
-		max_tok_row.add_child(max_tok_spin)
-		parent_vbox.add_child(max_tok_row)
-		refs["max_tokens_lbl"] = max_tok_lbl
-		refs["max_tokens_spin"] = max_tok_spin
-
 	var test_row: HBoxContainer = HBoxContainer.new()
 	test_row.add_theme_constant_override(&"separation", 8)
 	var test_btn: Button = Button.new()
@@ -437,6 +457,23 @@ func _apply_localization() -> void:
 	_reset_export_dir_btn.text = Loc.t("reset_downloads_btn")
 	_export_dir_dialog.title = Loc.t("export_dir_dialog_title")
 	_export_dir_dialog.ok_button_text = Loc.t("select_current_folder")
+	_gen_header_label.text = Loc.t("gen_params_hdr")
+	_max_output_label.text = Loc.t("gen_max_output_tokens_lbl")
+	_max_output_label.tooltip_text = Loc.t("gen_max_output_tokens_tip")
+	_max_output_spin.tooltip_text = Loc.t("gen_max_output_tokens_tip")
+	_custom_temp_check.text = Loc.t("gen_custom_temp_cb")
+	_custom_temp_check.tooltip_text = Loc.t("gen_custom_temp_tip")
+	_temp_label.text = Loc.t("gen_temp_lbl")
+	_temp_label.tooltip_text = Loc.t("gen_custom_temp_tip")
+	_temp_spin.tooltip_text = Loc.t("gen_custom_temp_tip")
+	_reset_gen_btn.text = Loc.t("gen_reset_defaults_btn")
+	_ollama_ctx_label.text = Loc.t("ollama_num_ctx_lbl")
+	_ollama_ctx_label.tooltip_text = Loc.t("ollama_num_ctx_tip")
+	_ollama_ctx_option.tooltip_text = Loc.t("ollama_num_ctx_tip")
+	_ollama_ctx_spin.tooltip_text = Loc.t("ollama_num_ctx_tip")
+	var custom_opt_idx: int = _ollama_ctx_option.item_count - 1
+	if custom_opt_idx >= 0 and int(_ollama_ctx_option.get_item_metadata(custom_opt_idx)) == -1:
+		_ollama_ctx_option.set_item_text(custom_opt_idx, Loc.t("ollama_ctx_custom_opt"))
 	_ollama_header_label.text = Loc.t("ollama_hdr")
 	_refresh_btn.text = Loc.t("refresh_btn")
 	_launch_serve_btn.text = Loc.t("launch_serve_btn")
@@ -577,11 +614,6 @@ func _populate_gemini_presets() -> void:
 ## Loads stored keys, URLs, and models into Claude, OpenAI, and Custom API tabs.
 func _sync_cloud_tab_values() -> void:
 	_sync_single_cloud_tab("claude", DataStore.claude_api_key, DataStore.claude_model)
-	var claude_refs: Dictionary = _cloud_ui["claude"]
-	if claude_refs.has("max_tokens_spin"):
-		(claude_refs["max_tokens_spin"] as SpinBox).set_value_no_signal(
-			float(DataStore.claude_max_tokens)
-		)
 	_sync_single_cloud_tab("openai", DataStore.openai_api_key, DataStore.openai_model)
 	_sync_single_cloud_tab("custom", DataStore.custom_api_key, DataStore.custom_model)
 	var custom_refs: Dictionary = _cloud_ui["custom"]
@@ -864,14 +896,112 @@ func _on_cloud_show_key_toggled(pressed: bool, provider_id: String) -> void:
 	(refs["show_btn"] as Button).text = Loc.t("hide_btn") if pressed else Loc.t("show_btn")
 
 
-## Persists Claude max output tokens when the SpinBox value changes.
-func _on_claude_max_tokens_changed(new_value: float) -> void:
-	DataStore.claude_max_tokens = clampi(
-		int(new_value),
-		ClaudeClientCls.MIN_MAX_TOKENS,
-		ClaudeClientCls.MAX_MAX_TOKENS
+## Populates Ollama context window presets and trailing Custom option.
+func _populate_ollama_ctx_presets() -> void:
+	_ollama_ctx_option.clear()
+	for i: int in range(OLLAMA_CTX_PRESETS.size()):
+		var ctx_val: int = OLLAMA_CTX_PRESETS[i]
+		var k_val: int = int(ctx_val / 1024)
+		_ollama_ctx_option.add_item("%d (%dK)" % [ctx_val, k_val], i)
+		_ollama_ctx_option.set_item_metadata(i, ctx_val)
+	var custom_idx: int = OLLAMA_CTX_PRESETS.size()
+	_ollama_ctx_option.add_item(Loc.t("ollama_ctx_custom_opt"), custom_idx)
+	_ollama_ctx_option.set_item_metadata(custom_idx, -1)
+
+
+## Syncs universal generation controls and Ollama context widgets from [DataStore].
+func _sync_generation_controls_ui() -> void:
+	_syncing_gen_ui = true
+	var cur_max_out: int = DataStore.get_effective_max_output_tokens()
+	_max_output_spin.set_value_no_signal(float(cur_max_out))
+	_custom_temp_check.set_pressed_no_signal(DataStore.use_custom_temperature)
+	_temp_spin.set_value_no_signal(DataStore.temperature)
+	_temp_spin.editable = DataStore.use_custom_temperature
+	var cur_ctx: int = DataStore.get_effective_ollama_num_ctx()
+	_ollama_ctx_spin.set_value_no_signal(float(cur_ctx))
+	_select_ollama_ctx_preset_for_value(cur_ctx)
+	_syncing_gen_ui = false
+
+
+## Selects matching preset in `_ollama_ctx_option`, or `Custom` when non-preset.
+func _select_ollama_ctx_preset_for_value(ctx_val: int) -> void:
+	var matched_idx: int = _ollama_ctx_option.item_count - 1
+	for i: int in range(OLLAMA_CTX_PRESETS.size()):
+		if OLLAMA_CTX_PRESETS[i] == ctx_val:
+			matched_idx = i
+			break
+	if matched_idx >= 0:
+		_ollama_ctx_option.select(matched_idx)
+
+
+## Persists universal max output tokens when the SpinBox value changes.
+func _on_max_output_tokens_changed(new_value: float) -> void:
+	if _syncing_gen_ui:
+		return
+	DataStore.max_output_tokens = clampi(
+		int(roundf(new_value)),
+		DataStore.MAX_OUTPUT_TOKENS_MIN,
+		DataStore.MAX_OUTPUT_TOKENS_MAX
 	)
 	DataStore.save_settings()
+
+
+## Toggles custom sampling temperature override vs workflow defaults.
+func _on_custom_temp_toggled(pressed: bool) -> void:
+	if _syncing_gen_ui:
+		return
+	DataStore.use_custom_temperature = pressed
+	_temp_spin.editable = pressed
+	DataStore.save_settings()
+
+
+## Persists custom sampling temperature when the SpinBox value changes.
+func _on_temperature_changed(new_value: float) -> void:
+	if _syncing_gen_ui:
+		return
+	DataStore.temperature = snappedf(
+		clampf(new_value, DataStore.TEMPERATURE_MIN, DataStore.TEMPERATURE_MAX),
+		0.01
+	)
+	DataStore.save_settings()
+
+
+## Applies selected Ollama context window preset and syncs the custom SpinBox.
+func _on_ollama_ctx_preset_selected(index: int) -> void:
+	if _syncing_gen_ui or index < 0:
+		return
+	var preset_val: int = int(_ollama_ctx_option.get_item_metadata(index))
+	if preset_val <= 0:
+		return
+	_syncing_gen_ui = true
+	_ollama_ctx_spin.set_value_no_signal(float(preset_val))
+	_syncing_gen_ui = false
+	DataStore.ollama_num_ctx = clampi(
+		preset_val, DataStore.OLLAMA_NUM_CTX_MIN, DataStore.OLLAMA_NUM_CTX_MAX
+	)
+	DataStore.save_settings()
+
+
+## Persists custom Ollama `num_ctx` value and syncs preset dropdown selection.
+func _on_ollama_ctx_spin_changed(new_value: float) -> void:
+	if _syncing_gen_ui:
+		return
+	var clamped: int = clampi(
+		int(roundf(new_value)),
+		DataStore.OLLAMA_NUM_CTX_MIN,
+		DataStore.OLLAMA_NUM_CTX_MAX
+	)
+	DataStore.ollama_num_ctx = clamped
+	_syncing_gen_ui = true
+	_select_ollama_ctx_preset_for_value(clamped)
+	_syncing_gen_ui = false
+	DataStore.save_settings()
+
+
+## Resets all generation controls (`num_ctx`, output token limit, temperature) to defaults.
+func _on_reset_generation_defaults_pressed() -> void:
+	DataStore.reset_generation_settings()
+	_sync_generation_controls_ui()
 
 
 ## Persists API key (and custom base URL when applicable) for a cloud provider tab.
@@ -1189,6 +1319,21 @@ func handle_shortcut_action(action_name: StringName) -> bool:
 			if not mod_v.is_empty():
 				DataStore.custom_model = mod_v
 			DataStore.custom_base_url = (refs["url_edit"] as LineEdit).text.strip_edges()
+	DataStore.ollama_num_ctx = clampi(
+		int(roundf(_ollama_ctx_spin.value)),
+		DataStore.OLLAMA_NUM_CTX_MIN,
+		DataStore.OLLAMA_NUM_CTX_MAX
+	)
+	DataStore.max_output_tokens = clampi(
+		int(roundf(_max_output_spin.value)),
+		DataStore.MAX_OUTPUT_TOKENS_MIN,
+		DataStore.MAX_OUTPUT_TOKENS_MAX
+	)
+	DataStore.use_custom_temperature = _custom_temp_check.button_pressed
+	DataStore.temperature = snappedf(
+		clampf(_temp_spin.value, DataStore.TEMPERATURE_MIN, DataStore.TEMPERATURE_MAX),
+		0.01
+	)
 	DataStore.save_settings()
 	_sync_provider_ui()
 	_has_custom_test_status = true
