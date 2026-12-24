@@ -10,6 +10,11 @@ class PromptBuilder:
 	const CraftLensHelperCls = preload("res://scripts/ai/craft_lens_helper.gd")
 	const FrameworkCompilerCls = preload("res://scripts/ai/framework_prompt_compiler.gd")
 
+	## Bounds for multi-branch neighbor serialization to stay within local model context budgets.
+	const MAX_BRANCH_NEIGHBORS: int = 4
+	const MAX_BRANCH_SECTION_CHARS: int = 1400
+	const MAX_BRANCH_LINKS_PER_BEAT: int = 8
+
 	## Returns language-matched anti-slop and craft guardrails with Shklovsky's Anti-Slop Principle.
 	static func get_anti_slop_rules(lang: String = "en") -> String:
 		return CraftLensHelperCls.get_anti_slop_rules(lang)
@@ -139,12 +144,18 @@ class PromptBuilder:
 			lines.append(pitch_notes.strip_edges())
 
 		lines.append("")
-		lines.append(
+		var story_out_fmt: String = (
 			"OUTPUT FORMAT:\n"
 			+ "1. Write a connected playable level/story treatment covering every beat in order.\n"
 			+ "2. Explicitly mark transitions with **BUT** and **THEREFORE** between beats.\n"
 			+ "3. End with a concise pacing & player-agency summary."
 		)
+		if _beats_have_explicit_links(beats):
+			story_out_fmt += (
+				"\n4. Honor every explicit outgoing branch choice, condition, and target beat "
+				+ "listed under linked beats."
+			)
+		lines.append(story_out_fmt)
 
 		return {
 			"system": "\n\n".join(sys_parts),
@@ -254,12 +265,18 @@ class PromptBuilder:
 				lines.append("- " + mod_text)
 
 		lines.append("")
-		lines.append(
+		var full_out_fmt: String = (
 			"OUTPUT FORMAT:\n"
 			+ "1. Write a connected playable level/story treatment covering every beat in order.\n"
 			+ "2. Explicitly mark transitions with **BUT** and **THEREFORE** between beats.\n"
 			+ "3. End with a concise pacing & player-agency summary."
 		)
+		if _beats_have_explicit_links(beats_rows):
+			full_out_fmt += (
+				"\n4. Honor every explicit outgoing branch choice, condition, and target beat "
+				+ "listed under linked beats."
+			)
+		lines.append(full_out_fmt)
 
 		var sys_str: String = "\n\n".join(sys_parts)
 		var user_str: String = "\n".join(lines)
@@ -388,8 +405,19 @@ class PromptBuilder:
 		)
 		_append_lore_section(lines, "CHAPTER TREATMENT EXCERPT (STAGE 3)", story_excerpt)
 
-		var prev_summary: String = _format_neighbor_beat(chapter_context.get("prev_beat"), lang)
-		_append_lore_section(lines, "PREVIOUS BEAT (leads into this scene)", prev_summary)
+		var incoming_var: Variant = chapter_context.get("incoming_beats")
+		if incoming_var is Array and not (incoming_var as Array).is_empty():
+			var incoming_summary: String = _format_branch_neighbors(
+				incoming_var as Array, lang, true
+			)
+			_append_lore_section(
+				lines, "INCOMING BRANCH PREDECESSORS (lead into this scene)", incoming_summary
+			)
+		else:
+			var prev_summary: String = _format_neighbor_beat(
+				chapter_context.get("prev_beat"), lang
+			)
+			_append_lore_section(lines, "PREVIOUS BEAT (leads into this scene)", prev_summary)
 
 		if not fw_id.is_empty() and fw_id.to_lower() != "none":
 			var fw_line: String = "MACRO FRAMEWORK: %s" % fw_id
@@ -401,10 +429,25 @@ class PromptBuilder:
 		lines.append("TARGET BEAT:")
 		lines.append(_format_beats_block([beat], lang, include_beat_examples))
 
-		var next_summary: String = _format_neighbor_beat(chapter_context.get("next_beat"), lang)
-		if not next_summary.is_empty():
-			lines.append("")
-			_append_lore_section(lines, "NEXT BEAT (this scene must set up)", next_summary)
+		var outgoing_var: Variant = chapter_context.get("outgoing_beats")
+		if outgoing_var is Array and not (outgoing_var as Array).is_empty():
+			var outgoing_summary: String = _format_branch_neighbors(
+				outgoing_var as Array, lang, false
+			)
+			if not outgoing_summary.is_empty():
+				lines.append("")
+				_append_lore_section(
+					lines,
+					"OUTGOING BRANCH TARGETS (this scene must set up choices for)",
+					outgoing_summary
+				)
+		else:
+			var next_summary: String = _format_neighbor_beat(
+				chapter_context.get("next_beat"), lang
+			)
+			if not next_summary.is_empty():
+				lines.append("")
+				_append_lore_section(lines, "NEXT BEAT (this scene must set up)", next_summary)
 		var clean_existing: String = existing_script.strip_edges()
 		if not clean_existing.is_empty():
 			lines.append("")
@@ -450,19 +493,70 @@ class PromptBuilder:
 		return clean.substr(0, maxi(1, max_chars - 3)).strip_edges() + "..."
 
 	## Formats a neighboring beat dict or string into a bounded prompt summary line.
-	static func _format_neighbor_beat(neighbor_var: Variant, lang: String) -> String:
+	static func _format_neighbor_beat(
+		neighbor_var: Variant,
+		lang: String,
+		excerpt_budget: int = 600
+	) -> String:
 		if neighbor_var is String:
-			return _cap_prompt_text(str(neighbor_var), 600)
+			return _cap_prompt_text(str(neighbor_var), excerpt_budget)
 		if not (neighbor_var is Dictionary):
 			return ""
 		var nb: Dictionary = neighbor_var
 		if nb.is_empty():
 			return ""
 		var nb_line: String = _format_beats_block([nb], lang)
-		var excerpt: String = _cap_prompt_text(str(nb.get("excerpt", "")), 600)
+		var excerpt: String = _cap_prompt_text(str(nb.get("excerpt", "")), excerpt_budget)
 		if not excerpt.is_empty():
 			return "%s\nScene Excerpt:\n%s" % [nb_line, excerpt]
 		return nb_line
+
+	## Formats bounded incoming or outgoing branch neighbor entries for screenplay prompts.
+	static func _format_branch_neighbors(
+		neighbors: Array,
+		lang: String,
+		is_incoming: bool
+	) -> String:
+		if neighbors.is_empty():
+			return ""
+		var shown_count: int = mini(neighbors.size(), MAX_BRANCH_NEIGHBORS)
+		var per_excerpt: int = maxi(160, int(600 / maxi(1, shown_count)))
+		var blocks: Array[String] = []
+		for idx: int in range(shown_count):
+			var nb_var: Variant = neighbors[idx]
+			if not (nb_var is Dictionary):
+				continue
+			var nb: Dictionary = nb_var
+			var label: String = str(nb.get("link_label", "")).strip_edges()
+			var cond: String = str(nb.get("link_condition", "")).strip_edges()
+			var edge_parts: Array[String] = []
+			if not label.is_empty():
+				edge_parts.append("\"%s\"" % label)
+			if not cond.is_empty():
+				edge_parts.append("[if %s]" % cond)
+			var prefix: String = "From Branch" if is_incoming else "Choice Branch"
+			var header: String = (
+				"- %s %s:" % [prefix, " ".join(edge_parts)]
+				if not edge_parts.is_empty() else "- %s:" % prefix
+			)
+			var body: String = _format_neighbor_beat(nb, lang, per_excerpt)
+			if not body.is_empty():
+				blocks.append("%s\n  %s" % [header, body.replace("\n", "\n  ")])
+		if neighbors.size() > shown_count:
+			blocks.append("... (+%d more branch neighbor(s) omitted)" % (neighbors.size() - shown_count))
+		return _cap_prompt_text("\n".join(blocks), MAX_BRANCH_SECTION_CHARS)
+
+	## Returns true when any beat dictionary in `beats` carries at least one explicit outgoing link.
+	static func _beats_have_explicit_links(beats: Array[Dictionary]) -> bool:
+		for row: Dictionary in beats:
+			var links_var: Variant = row.get("links")
+			if links_var is Array:
+				for item_var: Variant in (links_var as Array):
+					if item_var is Dictionary:
+						var t_str: String = str((item_var as Dictionary).get("target", "")).strip_edges()
+						if not t_str.is_empty():
+							return true
+		return false
 
 	## Appends framework-specific narrative structure instructions to `sys_parts`.
 	static func _append_framework_system_rule(
@@ -632,6 +726,7 @@ class PromptBuilder:
 		include_examples: bool = false
 	) -> String:
 		var lines: Array[String] = []
+		var target_labels: Dictionary = _build_beat_target_labels(beats, lang)
 		var current_act: int = -1
 		for idx: int in range(beats.size()):
 			var row: Dictionary = beats[idx]
@@ -703,7 +798,105 @@ class PromptBuilder:
 			lines.append(row_line)
 			if not rich_lines.is_empty():
 				lines.append_array(rich_lines)
+			var branch_lines: Array[String] = _format_beat_links_lines(row, target_labels)
+			if not branch_lines.is_empty():
+				lines.append_array(branch_lines)
 		return "\n".join(lines)
+
+	## Builds a lookup from beat link keys (`ch::uid`, `uid`, `seq`, `node_id`) to display labels.
+	static func _build_beat_target_labels(beats: Array[Dictionary], lang: String) -> Dictionary:
+		var labels: Dictionary = {}
+		for row: Dictionary in beats:
+			var ch_id: String = str(row.get("chapter_id", "")).strip_edges()
+			var uid: String = str(row.get("beat_uid", "")).strip_edges()
+			var seq: String = str(row.get("seq_code", "")).strip_edges()
+			var title: String = str(row.get("custom_title", "")).strip_edges()
+			if title.is_empty():
+				var bids_var: Variant = row.get("beat_ids")
+				if bids_var is Array and not (bids_var as Array).is_empty():
+					var first_id: int = int((bids_var as Array)[0])
+					if first_id > 0:
+						title = DataStore.get_beat_title(first_id, lang)
+			var display: String = ""
+			if not seq.is_empty() and not title.is_empty():
+				display = "SEQ. %s (%s)" % [seq, title]
+			elif not seq.is_empty():
+				display = "SEQ. %s" % seq
+			elif not title.is_empty():
+				display = title
+			else:
+				display = uid
+			if display.is_empty():
+				continue
+			if not ch_id.is_empty() and not uid.is_empty():
+				labels["%s::%s" % [ch_id, uid]] = display
+			if not uid.is_empty() and not labels.has(uid):
+				labels[uid] = display
+			if not seq.is_empty() and not labels.has(seq):
+				labels[seq] = display
+			if not seq.is_empty() and not uid.is_empty():
+				labels["seq_%s_%s" % [seq.to_lower(), uid.to_lower()]] = display
+		return labels
+
+	## Formats explicit outgoing branch links under a single beat line.
+	static func _format_beat_links_lines(
+		row: Dictionary,
+		target_labels: Dictionary
+	) -> Array[String]:
+		var out: Array[String] = []
+		var links_var: Variant = row.get("links")
+		if not (links_var is Array):
+			return out
+		var links_arr: Array = links_var
+		var cur_ch: String = str(row.get("chapter_id", "")).strip_edges()
+		var rendered: int = 0
+		var total_valid: int = 0
+		for item_var: Variant in links_arr:
+			if not (item_var is Dictionary):
+				continue
+			var link: Dictionary = item_var
+			var target_raw: String = str(link.get("target", "")).strip_edges()
+			if target_raw.is_empty():
+				continue
+			total_valid += 1
+			if rendered >= MAX_BRANCH_LINKS_PER_BEAT:
+				continue
+			rendered += 1
+			var label: String = str(link.get("label", "")).strip_edges()
+			var cond: String = str(link.get("condition", "")).strip_edges()
+			var target_disp: String = _resolve_target_display(target_raw, cur_ch, target_labels)
+			var parts: Array[String] = ["   -> Branch"]
+			if not label.is_empty():
+				parts.append(": \"%s\"" % label)
+			if not cond.is_empty():
+				parts.append(" [if %s]" % cond)
+			parts.append(" => %s" % target_disp)
+			out.append("".join(parts))
+		if total_valid > rendered:
+			out.append("   -> ... (+%d more branch(es))" % (total_valid - rendered))
+		return out
+
+	## Resolves a link target key into a human-readable SEQ/title string using `target_labels`.
+	static func _resolve_target_display(
+		target_raw: String,
+		cur_ch: String,
+		target_labels: Dictionary
+	) -> String:
+		if target_labels.has(target_raw):
+			return str(target_labels.get(target_raw))
+		if not cur_ch.is_empty():
+			var local_key: String = "%s::%s" % [cur_ch, target_raw]
+			if target_labels.has(local_key):
+				return str(target_labels.get(local_key))
+		if target_raw.contains("::"):
+			var sep_idx: int = target_raw.rfind("::")
+			var uid_part: String = target_raw.substr(sep_idx + 2).strip_edges()
+			if target_labels.has(uid_part):
+				return str(target_labels.get(uid_part))
+		var lower_key: String = target_raw.to_lower()
+		if target_labels.has(lower_key):
+			return str(target_labels.get(lower_key))
+		return target_raw
 
 
 ## Preloaded Anthropic Claude REST client script.

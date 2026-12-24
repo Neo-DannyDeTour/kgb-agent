@@ -825,7 +825,7 @@ func _on_cell_edit_requested(coord_key: String) -> void:
 		seq = ScreenplayModelCls.allocate_seq_code_for_coord(_get_active_chapter(), coord_key)
 	_slot_dialog.call(
 		&"open_for_cell", coord_key, cell, seq, EntityRegistryCls.get_entities(_project),
-		_get_active_chapter()
+		ch, _project
 	)
 func _on_slot_dialog_saved(coord_key: String, cell_data: Dictionary) -> void:
 	var cells: Dictionary = _get_active_cells()

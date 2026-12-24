@@ -195,7 +195,8 @@ static func build_bank_card_from_cell(cell: Dictionary, bank_uid: String) -> Dic
 		"synopsis": synopsis,
 		"notes": str(cell.get("notes", "")),
 		"color_tag": str(cell.get("color_tag", "")).strip_edges().to_lower(),
-		"locked": bool(cell.get("locked", false))
+		"locked": bool(cell.get("locked", false)),
+		"links": ProjectSchemaCls.normalize_cell_links(cell.get("links"))
 	}
 
 

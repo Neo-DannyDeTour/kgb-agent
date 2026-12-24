@@ -86,10 +86,24 @@ static func validate_treatment(
 	var issues: Array[Dictionary] = []
 	var clean_text: String = text.strip_edges()
 	var planned_ids: Array[int] = _collect_planned_beat_ids(planned_beats)
+	var branch_stats: Dictionary = _collect_branch_stats(planned_beats)
+	var explicit_branch_count: int = int(branch_stats.get("explicit_branch_count", 0))
+	var expected_links: int = int(branch_stats.get("expected_transitions", 0))
+	var choice_labels_var: Variant = branch_stats.get("choice_labels")
+	var choice_labels: Array[String] = []
+	if choice_labels_var is Array:
+		for lbl_v: Variant in (choice_labels_var as Array):
+			choice_labels.append(str(lbl_v))
 	if clean_text.is_empty():
 		issues.append({"severity": "error", "code": "empty_treatment", "params": {}})
 		return _build_treatment_report(
-			issues, planned_ids, [], planned_ids.duplicate(), 0, 0, 0, [], []
+			issues, planned_ids, [], planned_ids.duplicate(), 0, 0, 0, [], [],
+			{
+				"expected_transitions": expected_links,
+				"explicit_branch_count": explicit_branch_count,
+				"addressed_branch_labels": [] as Array[String],
+				"unaddressed_branch_labels": choice_labels.duplicate()
+			}
 		)
 
 	var covered_ids: Array[int] = []
@@ -120,7 +134,6 @@ static func validate_treatment(
 		clean_text,
 		"(?i)(?<![\\p{L}\\p{N}_])(?:and\\s+then|[аи]\\s+(?:потом|затем))(?![\\p{L}\\p{N}_])"
 	)
-	var expected_links: int = maxi(0, planned_beats.size() - 1)
 	if expected_links > 0 and (but_count == 0 or therefore_count == 0):
 		issues.append({
 			"severity": "warning",
@@ -136,6 +149,25 @@ static func validate_treatment(
 			"severity": "warning",
 			"code": "and_then_connector",
 			"params": {"count": and_then_count}
+		})
+
+	var lower_clean: String = clean_text.to_lower()
+	var addressed_branches: Array[String] = []
+	var unaddressed_branches: Array[String] = []
+	for lbl: String in choice_labels:
+		if lower_clean.contains(lbl.to_lower()):
+			addressed_branches.append(lbl)
+		else:
+			unaddressed_branches.append(lbl)
+	if not unaddressed_branches.is_empty():
+		issues.append({
+			"severity": "warning",
+			"code": "unaddressed_branches",
+			"params": {
+				"labels": unaddressed_branches,
+				"addressed": addressed_branches.size(),
+				"total": choice_labels.size()
+			}
 		})
 
 	var cliches: Array[String] = detect_cliches(clean_text)
@@ -156,7 +188,13 @@ static func validate_treatment(
 
 	return _build_treatment_report(
 		issues, planned_ids, covered_ids, missing_ids,
-		but_count, therefore_count, and_then_count, cliches, missing_fw
+		but_count, therefore_count, and_then_count, cliches, missing_fw,
+		{
+			"expected_transitions": expected_links,
+			"explicit_branch_count": explicit_branch_count,
+			"addressed_branch_labels": addressed_branches,
+			"unaddressed_branch_labels": unaddressed_branches
+		}
 	)
 
 
@@ -280,9 +318,12 @@ static func _build_treatment_report(
 	therefore_count: int,
 	and_then_count: int,
 	cliches: Array[String],
-	missing_fw: Array[String]
+	missing_fw: Array[String],
+	branch_metrics: Dictionary = {}
 ) -> Dictionary:
 	var flags: Dictionary = _summarize_issue_flags(issues)
+	var addr_var: Variant = branch_metrics.get("addressed_branch_labels")
+	var unaddr_var: Variant = branch_metrics.get("unaddressed_branch_labels")
 	return {
 		"valid": not bool(flags["has_errors"]) and not bool(flags["has_warnings"]),
 		"has_errors": bool(flags["has_errors"]),
@@ -296,8 +337,49 @@ static func _build_treatment_report(
 			"therefore_count": therefore_count,
 			"and_then_count": and_then_count,
 			"cliche_matches": cliches,
-			"missing_framework_terms": missing_fw
+			"missing_framework_terms": missing_fw,
+			"expected_transitions": int(branch_metrics.get("expected_transitions", 0)),
+			"explicit_branch_count": int(branch_metrics.get("explicit_branch_count", 0)),
+			"addressed_branch_labels": addr_var if addr_var is Array else [],
+			"unaddressed_branch_labels": unaddr_var if unaddr_var is Array else []
 		}
+	}
+
+
+## Counts explicit outgoing branch transitions, implicit linear transitions, and unique labels.
+static func _collect_branch_stats(planned_beats: Array[Dictionary]) -> Dictionary:
+	var explicit_count: int = 0
+	var implicit_linear: int = 0
+	var choice_labels: Array[String] = []
+	var seen_labels: Dictionary = {}
+	var last_idx: int = planned_beats.size() - 1
+	for idx: int in range(planned_beats.size()):
+		var row: Dictionary = planned_beats[idx]
+		var links_var: Variant = row.get("links")
+		var row_explicit: int = 0
+		if links_var is Array:
+			for link_var: Variant in (links_var as Array):
+				if not (link_var is Dictionary):
+					continue
+				var link: Dictionary = link_var
+				var target: String = str(link.get("target", "")).strip_edges()
+				if target.is_empty():
+					continue
+				row_explicit += 1
+				var lbl: String = str(link.get("label", "")).strip_edges()
+				if not lbl.is_empty():
+					var key: String = lbl.to_lower()
+					if not seen_labels.has(key):
+						seen_labels[key] = true
+						choice_labels.append(lbl)
+		if row_explicit > 0:
+			explicit_count += row_explicit
+		elif idx < last_idx:
+			implicit_linear += 1
+	return {
+		"explicit_branch_count": explicit_count,
+		"expected_transitions": explicit_count + implicit_linear,
+		"choice_labels": choice_labels
 	}
 
 
