@@ -466,6 +466,14 @@ func can_play_clip_locally(clip_path: String) -> bool:
 func link_breakdown_video(source_path: String, video_id: String) -> String:
 	return MediaStoreHelperCls.link_breakdown_video(source_path, video_id, VIDEOS_DIR)
 
+## Validates and prepares source/destination paths for an async breakdown video copy.
+func prepare_breakdown_video_copy(source_path: String, video_id: String) -> Dictionary:
+	return MediaStoreHelperCls.prepare_breakdown_video_copy(source_path, video_id, VIDEOS_DIR)
+
+## Validates and prepares source/destination paths for an async custom clip copy.
+func prepare_custom_clip_copy(source_path: String, beat_id: int) -> Dictionary:
+	return MediaStoreHelperCls.prepare_custom_clip_copy(source_path, beat_id, CUSTOM_CLIPS_DIR)
+
 ## Returns primary video clip metadata for a beat, preferring any user custom clip if attached.
 func get_clip_info(beat_id: int) -> Dictionary:
 	var all_clips: Array[Dictionary] = get_beat_clips(beat_id)

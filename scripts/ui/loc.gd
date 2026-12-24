@@ -538,6 +538,14 @@ const STRINGS: Dictionary = {
 		"en": "GIF conversion failed. Ensure ffmpeg is installed.",
 		"ru": "Ошибка конвертации GIF. Проверьте ffmpeg."
 	},
+	"clip_copying": {
+		"en": "Copying video clip...",
+		"ru": "Копирование видеоклипа..."
+	},
+	"clip_import_failed": {
+		"en": "Failed to import custom video clip.",
+		"ru": "Не удалось импортировать пользовательский видеоклип."
+	},
 	"attach_dialog_title": {
 		"en": "Attach Custom Video or GIF Clip",
 		"ru": "Прикрепить видео или GIF-клип"
@@ -588,6 +596,10 @@ const STRINGS: Dictionary = {
 	"linked_video_fmt": {
 		"en": "Linked local video: %s",
 		"ru": "Привязано локальное видео: %s"
+	},
+	"linking_video_copying": {
+		"en": "Copying local video...",
+		"ru": "Копирование локального видео..."
 	},
 	"link_video_failed": {
 		"en": "Failed to link local video file.",
