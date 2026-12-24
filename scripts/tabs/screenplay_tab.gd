@@ -34,9 +34,6 @@ const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
 
 ## Method name on [AIBackend] used to stream a drafted Fountain scene for a beat.
 
-const FONT_SIZE_DEFAULT: int = 14
-const FONT_SIZE_MIN: int = 10
-const FONT_SIZE_MAX: int = 28
 const FONT_SIZE_STEP: int = 2
 const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
 const ED_PATH: String = "RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/"
@@ -71,7 +68,6 @@ var _preview_full_mode: bool = false
 var _preview_stale: bool = false
 var _pending_export_ext: String = ""
 var _pending_export_content: String = ""
-var _editor_font_size: int = FONT_SIZE_DEFAULT
 
 ## Dirty flags and Tab line-format cycle state for the active beat.
 var _dirty_seq: bool = false
@@ -205,9 +201,9 @@ func handle_shortcut_action(action_name: StringName) -> bool:
 		&"beat_next": _step_beat(1)
 		&"toggle_preview":
 			_preview_toggle_btn.button_pressed = not _preview_toggle_btn.button_pressed
-		&"zoom_in": _set_editor_font_size(_editor_font_size + FONT_SIZE_STEP)
-		&"zoom_out": _set_editor_font_size(_editor_font_size - FONT_SIZE_STEP)
-		&"zoom_reset": _set_editor_font_size(FONT_SIZE_DEFAULT)
+		&"zoom_in": _set_editor_font_size(DataStore.editor_font_size + FONT_SIZE_STEP)
+		&"zoom_out": _set_editor_font_size(DataStore.editor_font_size - FONT_SIZE_STEP)
+		&"zoom_reset": _set_editor_font_size(DataStore.EDITOR_FONT_DEFAULT)
 		_: handled = _handle_format_shortcut(action_name)
 	return handled
 
@@ -233,11 +229,14 @@ func _handle_save_shortcut() -> void:
 	elif not saved_any:
 		_set_status(Loc.t("script_saved_clean"), false)
 
-## Updates `_script_edit` font size within `[FONT_SIZE_MIN, FONT_SIZE_MAX]` and reports status.
+## Updates persisted editor font size within DataStore bounds and reports status.
 func _set_editor_font_size(target_size: int) -> void:
-	_editor_font_size = clampi(target_size, FONT_SIZE_MIN, FONT_SIZE_MAX)
-	_script_edit.add_theme_font_size_override(&"font_size", _editor_font_size)
-	_set_status(Loc.t("script_font_size_fmt") % _editor_font_size, false)
+	var clamped: int = clampi(
+		target_size, DataStore.EDITOR_FONT_MIN, DataStore.EDITOR_FONT_MAX
+	)
+	DataStore.set_editor_font_size(clamped)
+	_apply_editor_font_size()
+	_set_status(Loc.t("script_font_size_fmt") % DataStore.editor_font_size, false)
 
 ## Asserts mandatory @onready UI node references are valid.
 func _verify_invariants() -> void:
@@ -318,7 +317,7 @@ func _bind_event_signals(do_connect: bool) -> void:
 		[Events.history_changed, _on_history_changed],
 		[Events.flush_pending_edits_requested, _on_flush_pending_edits_requested],
 		[Events.language_changed, _on_language_changed],
-		[Events.ui_scale_changed, _apply_editor_font_size],
+		[Events.ui_scale_changed, _on_ui_scale_changed],
 		[Events.thinking_started, _on_thinking_started],
 		[Events.token_received, _on_token_received],
 		[Events.generation_finished, _on_generation_finished],
@@ -1390,12 +1389,27 @@ func _on_renumber_custom_action(action: StringName) -> void:
 	_set_status(Loc.t("script_renumbered_all"), false)
 
 
-## Applies `_editor_font_size` to `_script_edit` and `_preview_rich`.
+## Reapplies editor and preview font sizes when UI scale or editor font preference changes.
+func _on_ui_scale_changed(_scale_factor: float) -> void:
+	_apply_editor_font_size()
+
+
+## Applies `DataStore.editor_font_size` to `_script_edit` and `_preview_rich`.
 func _apply_editor_font_size() -> void:
-	var clamped: int = clampi(_editor_font_size, FONT_SIZE_MIN, FONT_SIZE_MAX)
-	_editor_font_size = clamped
+	var clamped: int = clampi(
+		DataStore.editor_font_size, DataStore.EDITOR_FONT_MIN, DataStore.EDITOR_FONT_MAX
+	)
 	if _script_edit != null:
 		_script_edit.add_theme_font_size_override(&"font_size", clamped)
+	if _preview_rich != null:
+		for size_key: StringName in [
+			&"normal_font_size",
+			&"bold_font_size",
+			&"italics_font_size",
+			&"bold_italics_font_size",
+			&"mono_font_size"
+		]:
+			_preview_rich.add_theme_font_size_override(size_key, clamped)
 
 
 ## Exports scoped screenplay via pluggable game-engine exporter popup selection.
