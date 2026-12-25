@@ -1282,6 +1282,8 @@ func generate_from_prompts(
 	last_user_prompt = user_prompt
 	stop_generation()
 	var provider: String = get_active_provider()
+	var eff_temp: float = DataStore.get_effective_temperature(temperature)
+	var max_out: int = DataStore.get_effective_max_output_tokens()
 	match provider:
 		"gemini":
 			gemini.start_chat_stream(
@@ -1289,7 +1291,8 @@ func generate_from_prompts(
 				DataStore.gemini_model,
 				system_prompt,
 				user_prompt,
-				temperature
+				eff_temp,
+				max_out
 			)
 		"claude":
 			claude.start_chat_stream(
@@ -1297,8 +1300,8 @@ func generate_from_prompts(
 				DataStore.claude_model,
 				system_prompt,
 				user_prompt,
-				temperature,
-				DataStore.claude_max_tokens
+				eff_temp,
+				max_out
 			)
 		"openai":
 			openai.start_chat_stream(
@@ -1308,7 +1311,8 @@ func generate_from_prompts(
 				DataStore.openai_model,
 				system_prompt,
 				user_prompt,
-				temperature
+				eff_temp,
+				max_out
 			)
 		"custom":
 			custom_openai.start_chat_stream(
@@ -1318,21 +1322,24 @@ func generate_from_prompts(
 				DataStore.custom_model,
 				system_prompt,
 				user_prompt,
-				temperature
+				eff_temp,
+				max_out
 			)
 		_:
 			var messages: Array[Dictionary] = []
 			if not system_prompt.strip_edges().is_empty():
 				messages.append({"role": "system", "content": system_prompt})
 			messages.append({"role": "user", "content": user_prompt})
+			var empty_stops: Array[String] = []
 			ollama.start_chat_stream(
 				DataStore.ollama_model,
 				messages,
-				8192,
-				temperature,
+				DataStore.get_effective_ollama_num_ctx(),
+				eff_temp,
 				0.9,
-				[],
-				DataStore.ollama_think
+				empty_stops,
+				DataStore.ollama_think,
+				max_out
 			)
 
 

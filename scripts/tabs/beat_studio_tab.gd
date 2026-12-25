@@ -59,6 +59,7 @@ var _recap_stream_buffer: String = ""
 var _continuity_ui: Dictionary = {}
 var _repair_stream_active: bool = false
 var _repair_backup_text: String = ""
+var _truncation_warning: String = ""
 var _backtracking_checks: Array[CheckBox] = []
 var _selected_coords: Array[String] = []
 var _selected_coord_set: Dictionary = {}
@@ -344,6 +345,7 @@ func _bind_global_events(do_connect: bool) -> void:
 		[Events.generation_started, _on_generation_started],
 		[Events.thinking_started, _on_thinking_started],
 		[Events.token_received, _on_token_received],
+		[Events.generation_truncated, _on_generation_truncated],
 		[Events.generation_finished, _on_generation_finished],
 		[Events.generation_error, _on_generation_error],
 		[Events.prompt_warning, _on_prompt_warning],
@@ -1381,6 +1383,7 @@ func _on_generation_started(mode: String) -> void:
 	if not _owns_ai_stream:
 		return
 	_story_output.editable = false
+	_truncation_warning = ""
 	_stop_btn.disabled = false
 	_diag_panel.set_ai_busy(true)
 	_open_settings_btn.visible = false
@@ -1407,6 +1410,12 @@ func _on_token_received(token: String) -> void:
 		_metrics_label.text = Loc.t("streaming_lbl")
 	_story_text_buf.append(token)
 	_append_story_output_token(token)
+func _on_generation_truncated(_provider: String, stop_reason: String, max_tokens: int) -> void:
+	if not _owns_ai_stream:
+		return
+	_truncation_warning = Loc.t("status_gen_truncated_fmt") % [max_tokens, stop_reason]
+	_status_label.text = _truncation_warning
+	_open_settings_btn.visible = true
 func _on_generation_finished(full_response: String) -> void:
 	if not _owns_ai_stream:
 		return
@@ -1421,7 +1430,10 @@ func _on_generation_finished(full_response: String) -> void:
 	_story_output.editable = true
 	_stop_btn.disabled = true
 	_diag_panel.set_ai_busy(false)
-	_open_settings_btn.visible = false
+	var trunc_msg: String = _truncation_warning
+	_truncation_warning = ""
+	if trunc_msg.is_empty():
+		_open_settings_btn.visible = false
 	ChapterContinuityUICls.set_streaming_state(_continuity_ui, false)
 	if finished_mode == "recap":
 		var final_recap: String = DiagnosticsPanelCls.strip_think_blocks(
@@ -1440,8 +1452,12 @@ func _on_generation_finished(full_response: String) -> void:
 	var sanitized: String = DiagnosticsPanelCls.strip_think_blocks(raw_story)
 	if current_story.is_empty() or sanitized != current_story:
 		_set_story_output_text(sanitized)
-	_status_label.text = Loc.t("status_gen_done")
+	if trunc_msg.is_empty():
+		_status_label.text = Loc.t("status_gen_done")
 	_save_active_project(false, "AI structural repair" if was_repair else "AI story generation")
+	if not trunc_msg.is_empty():
+		_status_label.text = trunc_msg
+		_open_settings_btn.visible = true
 	_run_story_diagnostics()
 func _build_treatment_validation_context() -> Dictionary:
 	var ch: Dictionary = _get_active_chapter()

@@ -95,6 +95,7 @@ var _completion_forced: bool = false
 ## AI draft streaming state and child one-shot debounce/flush timers.
 var _ai_draft_active: bool = false
 var _ai_repair_active: bool = false
+var _truncation_warning: String = ""
 var _ai_draft_mode: String = "replace"
 var _ai_draft_key: String = ""
 var _ai_draft_seq: String = ""
@@ -452,6 +453,7 @@ func _bind_event_signals(do_connect: bool) -> void:
 		[Events.ui_scale_changed, _on_ui_scale_changed],
 		[Events.thinking_started, _on_thinking_started],
 		[Events.token_received, _on_token_received],
+		[Events.generation_truncated, _on_generation_truncated],
 		[Events.generation_finished, _on_generation_finished],
 		[Events.generation_error, _on_generation_error]
 	]:
@@ -1694,6 +1696,8 @@ func _start_ai_draft(use_edited_prompt: bool) -> void:
 		return
 	_flush_all_dirty()
 	_ai_draft_active = true
+	_ai_repair_active = false
+	_truncation_warning = ""
 	_ai_draft_mode = _get_selected_draft_mode()
 	_ai_draft_key = _get_beat_key(_current_beat)
 	_ai_draft_seq = str(_current_beat.get("seq_code", ""))
@@ -1851,6 +1855,11 @@ func _flush_pending_ai_tokens() -> void:
 	_loading_ui = false
 	_dirty_script = true
 	_schedule_preview_refresh()
+func _on_generation_truncated(_provider: String, stop_reason: String, max_tokens: int) -> void:
+	if not _ai_draft_active:
+		return
+	_truncation_warning = Loc.t("status_gen_truncated_fmt") % [max_tokens, stop_reason]
+	_set_status(_truncation_warning, true, true)
 func _on_generation_finished(full_response: String) -> void:
 	if not _ai_draft_active:
 		return
@@ -1859,6 +1868,8 @@ func _on_generation_finished(full_response: String) -> void:
 	_ai_draft_active = false
 	_ai_repair_active = false
 	_ai_editor_initialized = false
+	var trunc_msg: String = _truncation_warning
+	_truncation_warning = ""
 	_ai_draft_btn.text = Loc.t("script_ai_draft_btn")
 	_send_edited_prompt_btn.disabled = false
 	_diag_panel.set_ai_busy(false)
@@ -1886,7 +1897,10 @@ func _on_generation_finished(full_response: String) -> void:
 		var prefix_lbl: String = "AI structural repair" if was_repair else "AI draft"
 		var label: String = "%s (SEQ. %s)" % [prefix_lbl, _ai_draft_seq]
 		DataStore.save_project(pid, _project, label, SOURCE_TAB)
-		_set_status(Loc.t("script_saved_fmt") % label, false)
+		if trunc_msg.is_empty():
+			_set_status(Loc.t("script_saved_fmt") % label, false)
+	if not trunc_msg.is_empty():
+		_set_status(trunc_msg, true, true)
 	_refresh_autocomplete_index()
 	_refresh_preview()
 	_run_fountain_diagnostics(combined)
@@ -1917,6 +1931,8 @@ func _on_fix_fountain_with_ai_pressed() -> void:
 		return
 	_flush_all_dirty()
 	_ai_draft_active = true
+	_ai_repair_active = false
+	_truncation_warning = ""
 	_ai_repair_active = true
 	_ai_draft_mode = "replace"
 	_ai_draft_key = _get_beat_key(_current_beat)
@@ -1962,6 +1978,7 @@ func _on_generation_error(error_message: String) -> void:
 	_ai_draft_active = false
 	_ai_repair_active = false
 	_ai_editor_initialized = false
+	_truncation_warning = ""
 	_ai_draft_btn.text = Loc.t("script_ai_draft_btn")
 	_send_edited_prompt_btn.disabled = false
 	_diag_panel.set_ai_busy(false)
