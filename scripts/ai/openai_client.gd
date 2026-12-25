@@ -548,8 +548,6 @@ func _handle_sse_payload(resp_dict: Dictionary) -> bool:
 		var out_tokens: int = int(usage_dict.get("completion_tokens", 0))
 		if out_tokens > 0:
 			_pending_usage_tokens = out_tokens
-			var tok_per_sec: float = compute_tokens_per_sec(out_tokens, _stream_start_usec)
-			Events.stream_metrics_updated.emit(tok_per_sec, out_tokens)
 	return true
 
 
@@ -562,7 +560,8 @@ func _flush_frame_updates() -> void:
 	if _is_streaming and _pending_usage_tokens > 0:
 		var out_tokens: int = _pending_usage_tokens
 		_pending_usage_tokens = 0
-		Events.stream_metrics_updated.emit(0.0, out_tokens)
+		var tok_per_sec: float = compute_tokens_per_sec(out_tokens, _stream_start_usec)
+		Events.stream_metrics_updated.emit(tok_per_sec, out_tokens)
 
 
 ## Finalizes stream when connection returns to connected or disconnected state.
@@ -572,6 +571,9 @@ func _handle_stream_closed() -> void:
 		_finish_stream(true, _extract_api_error(_error_body_bytes.get_string_from_utf8(), code))
 		return
 	_process_sse_lines(_sse_buffer.flush())
+	if not _is_streaming:
+		return
+	_flush_frame_updates()
 	if not _is_streaming:
 		return
 	if _accumulated_response.length() > 0 or _saw_done:
