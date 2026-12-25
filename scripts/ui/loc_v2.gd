@@ -1384,6 +1384,11 @@ const STRINGS_V2: Dictionary = {
 		"en": "Exported bundle: %s",
 		"ru": "Архив экспортирован: %s"
 	},
+	"status_exported_bundle_skipped": {
+		"en": "Exported bundle: %s (Warning: skipped %d external/invalid Ref Board item(s))",
+		"ru": "Архив экспортирован: %s "
+		+ "(Предупреждение: пропущено %d внешних/некорректных файлов Референсов)"
+	},
 	"status_exporting_bundle": {
 		"en": "Exporting bundle...",
 		"ru": "Экспорт архива..."

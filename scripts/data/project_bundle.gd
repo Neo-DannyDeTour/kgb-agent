@@ -150,46 +150,48 @@ static func export_project_to_dir(project: Dictionary, export_dir: String) -> Di
 ## Packs `project` and all referenced local Ref Board media into a `.kgb.zip` bundle file.
 static func export_bundle(project: Dictionary, output_zip_path: String) -> Dictionary:
 	if project.is_empty() or output_zip_path.strip_edges().is_empty():
-		return {"ok": false, "path": "", "media_count": 0, "error": "Invalid project or path"}
+		return _export_err("Invalid project or path")
 	var norm: Dictionary = ProjectSchemaCls.normalize_project(project)
 	var allowed_root: String = _resolve_export_media_root(str(norm.get("id", "")).strip_edges())
 	var packed_map: Dictionary = {}
 	var used_names: Dictionary = {}
 	var media_entries: Array[Dictionary] = []
+	var skipped_media_count: int = 0
 	for entry: Dictionary in _iter_ref_board_items(norm):
 		var section: String = str(entry["section"])
 		var item: Dictionary = entry["item"]
 		var raw_path: String = str(item.get("path", "")).strip_edges()
 		if raw_path.is_empty():
 			continue
+		var skip_warn: String = ""
+		var abs_src: String = ""
+		var canon_src: String = ""
 		if not bool(item.get("path_valid", false)):
-			push_warning(
-				"ProjectBundle: skipping invalid ref_board.%s path: %s" % [section, raw_path]
+			skip_warn = "ProjectBundle: skipping invalid ref_board.%s path: %s"
+		else:
+			var exts: Array[String] = (
+				SafeLauncherCls.IMAGE_EXTS if section == "images" else SafeLauncherCls.MEDIA_EXTS
 			)
-			continue
-		var allowed_exts: Array[String] = (
-			SafeLauncherCls.IMAGE_EXTS if section == "images" else SafeLauncherCls.MEDIA_EXTS
-		)
-		var abs_src: String = SafeLauncherCls.validate_media_path(
-			raw_path, allowed_exts, true, false
-		)
+			abs_src = SafeLauncherCls.validate_media_path(raw_path, exts, true, false)
+			if abs_src.is_empty():
+				if not SafeLauncherCls.is_valid_media_path(raw_path, exts, false, false):
+					skip_warn = "ProjectBundle: skipping disallowed ref_board.%s path: %s"
+			else:
+				canon_src = _canonicalize_path(abs_src)
+				if allowed_root.is_empty() or not canon_src.begins_with(allowed_root + "/"):
+					skip_warn = "ProjectBundle: skipping out-of-project ref_board.%s path: %s"
+					abs_src = ""
 		if abs_src.is_empty():
-			if not SafeLauncherCls.is_valid_media_path(raw_path, allowed_exts, false, false):
-				push_warning(
-					"ProjectBundle: skipping disallowed ref_board.%s path: %s" % [section, raw_path]
-				)
-			continue
-		var canon_src: String = _canonicalize_path(abs_src)
-		if allowed_root.is_empty() or not canon_src.begins_with(allowed_root + "/"):
-			push_warning(
-				"ProjectBundle: skipping out-of-project ref_board.%s path: %s" % [section, raw_path]
-			)
+			if not skip_warn.is_empty():
+				push_warning(skip_warn % [section, raw_path])
+			item["path"] = ""
+			item["path_valid"] = false
+			skipped_media_count += 1
 			continue
 		if packed_map.has(canon_src):
 			item["path"] = str(packed_map[canon_src])
 			continue
-		var rel_name: String = _make_unique_archive_name(abs_src.get_file(), used_names)
-		var archive_rel: String = "media/%s" % rel_name
+		var archive_rel: String = "media/" + _make_unique_archive_name(abs_src.get_file(), used_names)
 		packed_map[canon_src] = archive_rel
 		media_entries.append({"src": abs_src, "archive_path": archive_rel})
 		item["path"] = archive_rel
@@ -198,28 +200,28 @@ static func export_bundle(project: Dictionary, output_zip_path: String) -> Dicti
 	var packer: ZIPPacker = ZIPPacker.new()
 	var open_err: Error = packer.open(abs_out)
 	if open_err != OK:
-		return {
-			"ok": false, "path": "", "media_count": 0,
-			"error": "Failed to open bundle for writing (err %d)" % int(open_err)
-		}
+		return _export_err("Failed to open bundle for writing (err %d)" % int(open_err))
 	var manifest: Dictionary = {
-		"bundle_version": BUNDLE_VERSION,
-		"schema_version": ProjectSchemaCls.SCHEMA_VERSION,
-		"app": "KGB Agent",
+		"bundle_version": BUNDLE_VERSION, "schema_version": ProjectSchemaCls.SCHEMA_VERSION,
+		"app": "KGB Agent", "project_id": str(norm.get("id", "")),
 		"exported_at": Time.get_datetime_string_from_system(),
-		"project_id": str(norm.get("id", "")),
 		"project_title": str(norm.get("title", "Untitled Project")),
-		"media_count": media_entries.size()
+		"media_count": media_entries.size(), "skipped_media_count": skipped_media_count
 	}
 	_write_zip_bytes(packer, "manifest.json", JSON.stringify(manifest, "\t").to_utf8_buffer())
 	_write_zip_bytes(packer, "project.json", JSON.stringify(norm, "\t").to_utf8_buffer())
 	for entry: Dictionary in media_entries:
-		var bytes: PackedByteArray = FileAccess.get_file_as_bytes(str(entry["src"]))
-		_write_zip_bytes(packer, str(entry["archive_path"]), bytes)
+		var src_bytes: PackedByteArray = FileAccess.get_file_as_bytes(str(entry["src"]))
+		_write_zip_bytes(packer, str(entry["archive_path"]), src_bytes)
 	packer.close()
 	return {
-		"ok": true, "path": abs_out, "media_count": media_entries.size(), "error": ""
+		"ok": true, "path": abs_out, "media_count": media_entries.size(),
+		"skipped_media_count": skipped_media_count, "error": ""
 	}
+
+
+static func _export_err(msg: String) -> Dictionary:
+	return {"ok": false, "path": "", "media_count": 0, "skipped_media_count": 0, "error": msg}
 
 
 ## Validates and previews a `.kgb.zip` archive without writing any files to disk.
