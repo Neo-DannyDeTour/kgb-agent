@@ -1033,7 +1033,16 @@ func _commit_script_edit(custom_label: String = "") -> bool:
 	var committed_body: String = new_text.strip_edges()
 	if committed_body.is_empty():
 		var cell: Dictionary = _get_cell_in_project(_project, _current_beat)
-		committed_body = str(cell.get("notes", _current_beat.get("notes", ""))).strip_edges()
+		var resolved: Dictionary = ScreenplayModelCls.resolve_beat_content(
+			{
+				"chapter_id": str(_current_beat.get("chapter_id", "")),
+				"beat_uid": str(_current_beat.get("beat_uid", "")),
+				"synopsis": cell.get("synopsis", _current_beat.get("synopsis", "")),
+				"notes": cell.get("notes", _current_beat.get("notes", ""))
+			},
+			beat_scripts
+		)
+		committed_body = str(resolved.get("unified_body", ""))
 	_patch_page_estimate_cache_beat(_current_beat, committed_body)
 	_run_fountain_diagnostics(new_text)
 	_refresh_autocomplete_index()
@@ -1982,7 +1991,7 @@ func _on_jump_to_table_pressed() -> void:
 	var coord_key: String = str(_current_beat.get("coord", ""))
 	if not ch_id.is_empty() and str(_project.get("active_chapter_id", "")) != ch_id:
 		_project["active_chapter_id"] = ch_id
-		DataStore.save_project(pid, _project, "", SOURCE_TAB)
+		DataStore.save_project(pid, {"active_chapter_id": ch_id}, "", SOURCE_TAB)
 	Events.active_chapter_changed.emit(pid, ch_id)
 	Events.focus_beat_in_studio.emit(pid, ch_id, coord_key)
 

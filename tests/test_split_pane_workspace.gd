@@ -170,6 +170,68 @@ func _run_all_tests() -> void:
 	var sel_coords: Array = sel_coords_v if sel_coords_v is Array else []
 	_check(str(studio_proj.get("active_chapter_id", "")) == ch2_id, "Open in Table activates beat's chapter in BeatStudioTab")
 	_check(sel_coords.has("a0_r0_c0"), "Open in Table highlights target cell a0_r0_c0 in BeatStudioTab")
+	var persisted_after_jump: Dictionary = _data_store.call(&"load_project", pid) as Dictionary
+	var disk_path: String = str(_data_store.call(&"_get_project_path", pid))
+	var disk_after_jump: Dictionary = _data_store.call(&"_load_json_dict", disk_path) as Dictionary
+	_check(
+		str(persisted_after_jump.get("active_chapter_id", "")) == ch2_id
+		and str(disk_after_jump.get("active_chapter_id", "")) == ch2_id,
+		"Open in Table persists active_chapter_id in DataStore cache and on disk"
+	)
+
+	# Edge case: Jumping to a beat with empty chapter_id must not overwrite active_chapter_id
+	var saved_cur_beat: Dictionary = (script_docked.get(&"_current_beat") as Dictionary).duplicate(true)
+	script_docked.set(&"_current_beat", {"chapter_id": "", "coord": "a0_r0_c0", "beat_uid": "b_empty"})
+	script_docked.call(&"_on_jump_to_table_pressed")
+	var persisted_after_empty_jump: Dictionary = _data_store.call(&"load_project", pid) as Dictionary
+	_check(
+		str(persisted_after_empty_jump.get("active_chapter_id", "")) == ch2_id,
+		"Open in Table with empty chapter_id skips overwriting active_chapter_id"
+	)
+	script_docked.set(&"_current_beat", saved_cur_beat)
+
+	# Stale Screenplay full save must preserve Beat Studio pitch_text, continuity_summary, and active_chapter_id
+	var stale_screenplay_proj: Dictionary = (
+		(_data_store.call(&"load_project", pid) as Dictionary).duplicate(true)
+	)
+	var beat_studio_proj: Dictionary = (
+		(_data_store.call(&"load_project", pid) as Dictionary).duplicate(true)
+	)
+	beat_studio_proj["active_chapter_id"] = ch1_id
+	var bs_chs: Array = beat_studio_proj["chapters"] as Array
+	var bs_ch1: Dictionary = bs_chs[0] as Dictionary
+	bs_ch1["pitch_text"] = "Updated Beat Studio pitch logline"
+	bs_ch1["continuity_summary"] = "Hero injured left arm in Chapter 1"
+	_data_store.call(&"save_project", pid, beat_studio_proj, "Beat Studio chapter meta", "beat_studio")
+
+	# Simulate stale Screenplay full save (e.g. SEQ renumber) with old chapter metadata & ch2 active
+	stale_screenplay_proj["active_chapter_id"] = ch2_id
+	var sp_chs: Array = stale_screenplay_proj["chapters"] as Array
+	var sp_ch1: Dictionary = sp_chs[0] as Dictionary
+	sp_ch1["pitch_text"] = "STALE_PITCH_SHOULD_NOT_OVERWRITE"
+	sp_ch1["continuity_summary"] = "STALE_CONTINUITY_SHOULD_NOT_OVERWRITE"
+	var sp_cells1: Dictionary = (sp_ch1["matrix"] as Dictionary)["cells"] as Dictionary
+	(sp_cells1["a0_r0_c0"] as Dictionary)["seq_code"] = "0105"
+	_data_store.call(&"save_project", pid, stale_screenplay_proj, "Stale SEQ renumber", "screenplay")
+
+	var after_stale_sp: Dictionary = _data_store.call(&"load_project", pid) as Dictionary
+	var merged_ch1: Dictionary = (after_stale_sp["chapters"] as Array)[0] as Dictionary
+	var merged_c0: Dictionary = (
+		((merged_ch1["matrix"] as Dictionary)["cells"] as Dictionary)["a0_r0_c0"] as Dictionary
+	)
+	_check(
+		str(after_stale_sp.get("active_chapter_id", "")) == ch1_id,
+		"Stale Screenplay full save does not revert Beat Studio active_chapter_id"
+	)
+	_check(
+		str(merged_ch1.get("pitch_text", "")) == "Updated Beat Studio pitch logline"
+		and str(merged_ch1.get("continuity_summary", "")) == "Hero injured left arm in Chapter 1"
+		and str(merged_c0.get("seq_code", "")) == "0105",
+		"Stale Screenplay full save preserves pitch_text and continuity_summary while keeping SEQ edit"
+	)
+	# Restore ch2 active_chapter_id and reload studio_tab so Test 4 runs on the expected chapter
+	_data_store.call(&"save_project", pid, {"active_chapter_id": ch2_id}, "", "screenplay")
+	_events.emit_signal(&"active_chapter_changed", pid, ch2_id)
 
 	# Test 4: Cross-pane editing sync without duplicate history entries
 	var hist_node: Object = _data_store.get(&"history")
