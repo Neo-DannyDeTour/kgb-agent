@@ -256,6 +256,7 @@ func _ready() -> void:
 	Events.provider_changed.connect(_on_provider_changed)
 	Events.gemini_test_completed.connect(_on_gemini_test_completed)
 	Events.gemini_models_fetched.connect(_on_gemini_models_fetched)
+	Events.provider_models_fetched.connect(_on_provider_models_fetched)
 	Events.provider_test_completed.connect(_on_provider_test_completed)
 	Events.language_changed.connect(_on_language_changed)
 	Events.ui_scale_changed.connect(_on_ui_scale_changed)
@@ -313,6 +314,8 @@ func _exit_tree() -> void:
 		Events.gemini_test_completed.disconnect(_on_gemini_test_completed)
 	if Events.gemini_models_fetched.is_connected(_on_gemini_models_fetched):
 		Events.gemini_models_fetched.disconnect(_on_gemini_models_fetched)
+	if Events.provider_models_fetched.is_connected(_on_provider_models_fetched):
+		Events.provider_models_fetched.disconnect(_on_provider_models_fetched)
 	if Events.provider_test_completed.is_connected(_on_provider_test_completed):
 		Events.provider_test_completed.disconnect(_on_provider_test_completed)
 	if Events.language_changed.is_connected(_on_language_changed):
@@ -414,18 +417,31 @@ func _build_cloud_tab(
 	key_row.add_child(save_btn)
 	parent_vbox.add_child(key_row)
 
-	if not preset_models.is_empty():
-		var mp_lbl: Label = Label.new()
-		parent_vbox.add_child(mp_lbl)
-		var mp_opt: OptionButton = OptionButton.new()
-		mp_opt.clip_text = true
-		mp_opt.fit_to_longest_item = false
+	var mp_lbl: Label = Label.new()
+	parent_vbox.add_child(mp_lbl)
+	var preset_row: HBoxContainer = HBoxContainer.new()
+	preset_row.add_theme_constant_override(&"separation", 6)
+	var mp_opt: OptionButton = OptionButton.new()
+	mp_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mp_opt.clip_text = true
+	mp_opt.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	mp_opt.fit_to_longest_item = false
+	if preset_models.is_empty():
+		mp_opt.add_item(Loc.t("custom_models_not_fetched"), 0)
+		mp_opt.disabled = true
+	else:
 		for i: int in range(preset_models.size()):
 			mp_opt.add_item(preset_models[i], i)
-		mp_opt.item_selected.connect(_on_cloud_preset_selected.bind(provider_id))
-		parent_vbox.add_child(mp_opt)
-		refs["preset_lbl"] = mp_lbl
-		refs["preset_opt"] = mp_opt
+	mp_opt.item_selected.connect(_on_cloud_preset_selected.bind(provider_id))
+	ThemeBuilder.bind_option_tooltip(mp_opt)
+	var fetch_btn: Button = Button.new()
+	fetch_btn.pressed.connect(_on_cloud_fetch_models_pressed.bind(provider_id))
+	preset_row.add_child(mp_opt)
+	preset_row.add_child(fetch_btn)
+	parent_vbox.add_child(preset_row)
+	refs["preset_lbl"] = mp_lbl
+	refs["preset_opt"] = mp_opt
+	refs["fetch_btn"] = fetch_btn
 
 	var model_lbl: Label = Label.new()
 	parent_vbox.add_child(model_lbl)
@@ -551,6 +567,13 @@ func _apply_cloud_tabs_localization() -> void:
 		(refs["save_btn"] as Button).text = Loc.t("save_key_btn")
 		if refs.has("preset_lbl"):
 			(refs["preset_lbl"] as Label).text = Loc.t("model_preset_lbl")
+		if refs.has("fetch_btn"):
+			(refs["fetch_btn"] as Button).text = Loc.t("fetch_models_btn")
+		if refs.has("preset_opt"):
+			var opt: OptionButton = refs["preset_opt"] as OptionButton
+			if opt.disabled and opt.item_count == 1:
+				opt.set_item_text(0, Loc.t("custom_models_not_fetched"))
+				ThemeBuilder.sync_option_tooltip(opt)
 		if refs.has("url_lbl"):
 			(refs["url_lbl"] as Label).text = Loc.t("base_url_lbl")
 		if refs.has("url_presets_lbl"):
@@ -660,10 +683,12 @@ func _sync_single_cloud_tab(provider_id: String, api_key: String, model_name: St
 	(refs["model_edit"] as LineEdit).text = model_name
 	if refs.has("preset_opt"):
 		var opt: OptionButton = refs["preset_opt"] as OptionButton
-		for i: int in range(opt.item_count):
-			if opt.get_item_text(i) == model_name:
-				opt.select(i)
-				break
+		if not opt.disabled:
+			for i: int in range(opt.item_count):
+				if opt.get_item_text(i) == model_name:
+					opt.select(i)
+					break
+		ThemeBuilder.sync_option_tooltip(opt)
 
 
 ## Syncs active provider toggle buttons, cloud tab selection, and header readout.
@@ -1072,29 +1097,69 @@ func _on_reset_generation_defaults_pressed() -> void:
 	_sync_generation_controls_ui()
 
 
-## Persists API key (and custom base URL when applicable) for a cloud provider tab.
+## Persists API key, model ID, and custom base URL (when applicable) for a cloud provider tab.
 func _on_cloud_save_key_pressed(provider_id: String) -> void:
 	var refs: Dictionary = _cloud_ui[provider_id]
 	var key_val: String = (refs["key_edit"] as LineEdit).text.strip_edges()
+	var model_val: String = (refs["model_edit"] as LineEdit).text.strip_edges()
 	if provider_id == "custom":
 		DataStore.custom_base_url = (refs["url_edit"] as LineEdit).text.strip_edges()
+		DataStore.custom_model = model_val
+	elif provider_id == "claude" and not model_val.is_empty():
+		DataStore.claude_model = model_val
+	elif provider_id == "openai" and not model_val.is_empty():
+		DataStore.openai_model = model_val
 	var prop_name: String = ApiKeyStoreCls.prop_for_provider(provider_id)
 	DataStore.save_api_key(prop_name, key_val)
+	if refs.has("preset_opt") and not model_val.is_empty():
+		var opt: OptionButton = refs["preset_opt"] as OptionButton
+		if not opt.disabled:
+			for i: int in range(opt.item_count):
+				if opt.get_item_text(i) == model_val:
+					opt.select(i)
+					ThemeBuilder.sync_option_tooltip(opt)
+					break
 	_apply_key_source_ui(
 		provider_id,
 		refs["key_lbl"] as Label,
 		refs["key_edit"] as LineEdit,
 		str(refs.get("key_placeholder", ""))
 	)
+	_sync_provider_ui()
 	_set_cloud_status(provider_id, _format_key_saved_status(prop_name), true)
 
 
-## Applies selected preset model in Claude or OpenAI tab.
+## Applies selected preset or fetched model in Claude, OpenAI, or Custom tab.
 func _on_cloud_preset_selected(index: int, provider_id: String) -> void:
 	var refs: Dictionary = _cloud_ui[provider_id]
-	var model_id: String = (refs["preset_opt"] as OptionButton).get_item_text(index)
+	var opt: OptionButton = refs["preset_opt"] as OptionButton
+	if opt.disabled or index < 0 or index >= opt.item_count:
+		return
+	var model_id: String = opt.get_item_text(index).strip_edges()
+	if model_id.is_empty():
+		return
 	(refs["model_edit"] as LineEdit).text = model_id
 	_apply_cloud_model(provider_id, model_id)
+
+
+## Requests live model catalog for a dynamic cloud provider tab without saving to disk.
+func _on_cloud_fetch_models_pressed(provider_id: String) -> void:
+	var refs: Dictionary = _cloud_ui[provider_id]
+	var key_val: String = (refs["key_edit"] as LineEdit).text.strip_edges()
+	var fetch_btn: Button = refs["fetch_btn"] as Button
+	fetch_btn.disabled = true
+	var status_lbl: Label = refs["status_lbl"] as Label
+	_cloud_has_status[provider_id] = true
+	status_lbl.text = Loc.t("fetching_provider_models_msg")
+	status_lbl.modulate = Color(0.85, 0.85, 0.85, 1.0)
+	match provider_id:
+		"claude":
+			AIBackend.fetch_claude_models(key_val)
+		"openai":
+			AIBackend.fetch_openai_models(key_val)
+		"custom":
+			var url_val: String = (refs["url_edit"] as LineEdit).text.strip_edges()
+			AIBackend.fetch_custom_models(url_val, key_val)
 
 
 ## Applies custom model ID entered in a cloud provider tab.
@@ -1285,6 +1350,47 @@ func _on_gemini_models_fetched(
 	ThemeBuilder.sync_option_tooltip(_preset_option)
 	_test_status_label.text = Loc.t("fetched_models_fmt") % models.size()
 	_test_status_label.modulate = COLOR_OK
+
+
+## Populates dynamic cloud tab model dropdown when live model fetch completes.
+func _on_provider_models_fetched(
+	provider_id: String,
+	success: bool,
+	models: Array[String],
+	message: String
+) -> void:
+	if not _cloud_ui.has(provider_id):
+		return
+	var refs: Dictionary = _cloud_ui[provider_id]
+	(refs["fetch_btn"] as Button).disabled = false
+	if not success or models.is_empty():
+		_set_cloud_status(provider_id, message, false)
+		return
+	var saved_model: String = ""
+	match provider_id:
+		"claude":
+			saved_model = DataStore.claude_model
+		"openai":
+			saved_model = DataStore.openai_model
+		"custom":
+			saved_model = DataStore.custom_model
+	var current_sel: String = (refs["model_edit"] as LineEdit).text.strip_edges()
+	if current_sel.is_empty():
+		current_sel = saved_model
+	var opt: OptionButton = refs["preset_opt"] as OptionButton
+	opt.clear()
+	opt.disabled = false
+	var matched_idx: int = -1
+	for i: int in range(models.size()):
+		opt.add_item(models[i], i)
+		if models[i] == current_sel:
+			matched_idx = i
+		elif matched_idx == -1 and models[i] == saved_model:
+			matched_idx = i
+	if matched_idx >= 0:
+		opt.select(matched_idx)
+	ThemeBuilder.sync_option_tooltip(opt)
+	_set_cloud_status(provider_id, Loc.t("fetched_models_fmt") % models.size(), true)
 
 
 ## Displays connection test result emitted by any provider client.

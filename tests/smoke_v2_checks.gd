@@ -151,6 +151,8 @@ static func run_all(
 	SmokeAiClientsChecksCls._test_reasoning_isolation_and_ollama_think(root, data_store, check_fn)
 	SmokeLocalizationChecksCls.run_all(root, data_store, check_fn)
 	SmokeTreatmentSteeringChecksCls.run_all(root, data_store, ai_backend, check_fn)
+	SmokeAiClientsChecksCls._test_cloud_model_verification_and_fetch(root, check_fn)
+	SmokeAiClientsChecksCls._test_custom_save_key_and_fetch_ui(root, data_store, check_fn)
 
 
 ## Verifies V1->V2 migration of an in-memory Bella Tunnel Vision project dict.

@@ -1610,6 +1610,14 @@ func test_claude_connection(api_key: String = "", model_name: String = "") -> vo
 	claude.test_connection(use_key, use_model)
 
 
+## Fetches available Claude models from Anthropic using configured or supplied key.
+func fetch_claude_models(api_key: String = "") -> void:
+	var use_key: String = (
+		DataStore.get_effective_api_key("claude") if api_key.is_empty() else api_key
+	)
+	claude.fetch_models(use_key)
+
+
 ## Tests the configured or supplied OpenAI API key and model.
 func test_openai_connection(api_key: String = "", model_name: String = "") -> void:
 	var use_key: String = (
@@ -1617,6 +1625,14 @@ func test_openai_connection(api_key: String = "", model_name: String = "") -> vo
 	)
 	var use_model: String = DataStore.openai_model if model_name.is_empty() else model_name
 	openai.test_connection("openai", OpenAIClientCls.OPENAI_BASE_URL, use_key, use_model)
+
+
+## Fetches available OpenAI models using configured or supplied key.
+func fetch_openai_models(api_key: String = "") -> void:
+	var use_key: String = (
+		DataStore.get_effective_api_key("openai") if api_key.is_empty() else api_key
+	)
+	openai.fetch_models("openai", OpenAIClientCls.OPENAI_BASE_URL, use_key)
 
 
 ## Tests the configured or supplied Custom OpenAI-compatible endpoint and model.
@@ -1631,3 +1647,12 @@ func test_custom_connection(
 	)
 	var use_model: String = DataStore.custom_model if model_name.is_empty() else model_name
 	custom_openai.test_connection("custom", use_url, use_key, use_model)
+
+
+## Fetches available models from a Custom OpenAI-compatible endpoint.
+func fetch_custom_models(base_url: String = "", api_key: String = "") -> void:
+	var use_url: String = DataStore.custom_base_url if base_url.is_empty() else base_url
+	var use_key: String = (
+		DataStore.get_effective_api_key("custom") if api_key.is_empty() else api_key
+	)
+	custom_openai.fetch_models("custom", use_url, use_key)
