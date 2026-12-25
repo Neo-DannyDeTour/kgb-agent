@@ -39,6 +39,7 @@ func _run_all_tests() -> void:
 	_test_strict_user_lore_review_dialog()
 	_test_script_importer_extraction_hook()
 	_test_single_step_undo_and_ui_sync()
+	_test_pitch_lore_forwarding()
 
 
 func _make_test_project(strict_lore: bool = true) -> Dictionary:
@@ -258,6 +259,10 @@ func _test_single_step_undo_and_ui_sync() -> void:
 	var pid: String = str(created.get("id", ""))
 	var ch0: Dictionary = (created["chapters"] as Array)[0]
 	var cells: Dictionary = (ch0["matrix"] as Dictionary)["cells"]
+	var saved_treatment: String = (
+		"### SEQ. 0100 — Saved Treatment\nOriginal Stage 3 treatment."
+	)
+	ch0["story_text"] = saved_treatment
 	cells["a0_r0_c0"] = {
 		"beat_uid": "b_1", "seq_code": "0100", "custom_title": "Opening",
 		"beat_ids": [1], "notes": "Pre-sync notes",
@@ -276,6 +281,9 @@ func _test_single_step_undo_and_ui_sync() -> void:
 
 	var pitch_btn: Node = studio_tab.get_node_or_null(^"%PitchBeatsBtn")
 	_check(pitch_btn is Button, "BeatStudioTab Stage 1 PitchBeatsBtn exists")
+	var story_out: TextEdit = studio_tab.get_node_or_null(^"%StoryOutput") as TextEdit
+	var status_lbl: Label = studio_tab.get_node_or_null(^"%StatusLabel") as Label
+	var open_settings_btn: Button = studio_tab.get_node_or_null(^"%OpenSettingsBtn") as Button
 
 	# Simulate Stage 1 pitch stream completion and review confirmation.
 	ev.emit_signal(&"generation_started", "pitch")
@@ -291,27 +299,104 @@ func _test_single_step_undo_and_ui_sync() -> void:
 		and (studio_sel.get("beat_updates", []) as Array).size() == 1,
 		"Stage 1 pitch finish populates BeatStudioTab review dialog with beat update"
 	)
+	var after_pitch_finish: Dictionary = ds.call(&"load_project", pid)
+	var finish_story: String = str(
+		((after_pitch_finish["chapters"] as Array)[0] as Dictionary).get("story_text", "")
+	)
+	_check(
+		story_out != null and story_out.editable and story_out.text == saved_treatment
+		and finish_story == saved_treatment,
+		"Stage 1 pitch finish restores Stage 3 treatment and leaves ch['story_text'] intact"
+	)
 	studio_dlg.call(&"confirm_for_test")
 	var after_pitch: Dictionary = ds.call(&"load_project", pid)
 	var p_cell: Dictionary = (
 		(((after_pitch["chapters"] as Array)[0] as Dictionary)["matrix"] as Dictionary)["cells"]
 		as Dictionary
 	)["a0_r0_c0"]
+	var confirm_story: String = str(
+		((after_pitch["chapters"] as Array)[0] as Dictionary).get("story_text", "")
+	)
 	_check(
-		str(p_cell.get("notes", "")).contains("smuggler boat"),
-		"Confirming BeatStudioTab review dialog updates Beat Matrix cell notes"
+		str(p_cell.get("notes", "")).contains("smuggler boat")
+		and confirm_story == saved_treatment,
+		"Confirming BeatStudioTab review dialog updates notes while preserving story_text"
 	)
 
-	# Undo once should restore pre-sync notes.
+	# Undo once should restore pre-sync notes and preserve saved Stage 3 treatment.
 	var undid_pitch: bool = bool(ds.call(&"undo_project"))
 	var reverted_pitch: Dictionary = ds.call(&"load_project", pid)
 	var rev_p_cell: Dictionary = (
 		(((reverted_pitch["chapters"] as Array)[0] as Dictionary)["matrix"] as Dictionary)["cells"]
 		as Dictionary
 	)["a0_r0_c0"]
+	var rev_story: String = str(
+		((reverted_pitch["chapters"] as Array)[0] as Dictionary).get("story_text", "")
+	)
 	_check(
-		undid_pitch and str(rev_p_cell.get("notes", "")) == "Pre-sync notes",
-		"Single Undo restores exact pre-sync beat notes after Stage 1 pitch sync"
+		undid_pitch and str(rev_p_cell.get("notes", "")) == "Pre-sync notes"
+		and rev_story == saved_treatment,
+		"Single Undo restores pre-sync beat notes and preserves Stage 3 treatment"
+	)
+
+	# Truncated pitch restores Stage 3 treatment while keeping truncation warning & settings button.
+	ev.emit_signal(&"generation_started", "pitch")
+	ev.emit_signal(&"token_received", "1. Dock Stakeout: Cut off mid-sentence")
+	ev.emit_signal(&"generation_truncated", "ollama", "length", 256)
+	ev.emit_signal(&"generation_finished", "")
+	var after_trunc: Dictionary = ds.call(&"load_project", pid)
+	var trunc_story: String = str(
+		((after_trunc["chapters"] as Array)[0] as Dictionary).get("story_text", "")
+	)
+	_check(
+		story_out != null and story_out.text == saved_treatment and trunc_story == saved_treatment
+		and open_settings_btn != null and open_settings_btn.visible
+		and status_lbl != null and status_lbl.text.contains("256"),
+		"Truncated Stage 1 pitch restores Stage 3 treatment and preserves truncation warning"
+	)
+	if studio_dlg != null and studio_dlg.visible:
+		studio_dlg.hide()
+
+	# Pitch with no extractable proposals still restores Stage 3 treatment.
+	ev.emit_signal(&"generation_started", "pitch")
+	ev.emit_signal(&"token_received", "Plain prose without any numbered beat items.")
+	ev.emit_signal(&"generation_finished", "")
+	var after_empty_prop: Dictionary = ds.call(&"load_project", pid)
+	var empty_prop_story: String = str(
+		((after_empty_prop["chapters"] as Array)[0] as Dictionary).get("story_text", "")
+	)
+	_check(
+		story_out != null and story_out.text == saved_treatment
+		and empty_prop_story == saved_treatment,
+		"Stage 1 pitch with no proposals restores Stage 3 treatment and preserves story_text"
+	)
+
+	# Stopping a pitch stream restores Stage 3 treatment.
+	ev.emit_signal(&"generation_started", "pitch")
+	ev.emit_signal(&"token_received", "1. Aborted Pitch: partial")
+	studio_tab.call(&"_on_stop_pressed")
+	var after_stop: Dictionary = ds.call(&"load_project", pid)
+	var stop_story: String = str(
+		((after_stop["chapters"] as Array)[0] as Dictionary).get("story_text", "")
+	)
+	_check(
+		story_out != null and story_out.editable and story_out.text == saved_treatment
+		and stop_story == saved_treatment,
+		"Stopping Stage 1 pitch unlocks StoryOutput and preserves Stage 3 treatment"
+	)
+
+	# Pitch stream error restores Stage 3 treatment.
+	ev.emit_signal(&"generation_started", "pitch")
+	ev.emit_signal(&"token_received", "1. Errored Pitch: partial")
+	ev.emit_signal(&"generation_error", "Simulated pitch timeout")
+	var after_err: Dictionary = ds.call(&"load_project", pid)
+	var err_story: String = str(
+		((after_err["chapters"] as Array)[0] as Dictionary).get("story_text", "")
+	)
+	_check(
+		story_out != null and story_out.editable and story_out.text == saved_treatment
+		and err_story == saved_treatment,
+		"Stage 1 pitch AI error unlocks StoryOutput and preserves Stage 3 treatment"
 	)
 
 	# Simulate ScreenplayTab AI draft finish with unregistered speaker + scene heading.
@@ -405,4 +490,64 @@ func _test_single_step_undo_and_ui_sync() -> void:
 	root.remove_child(script_tab)
 	studio_tab.free()
 	script_tab.free()
+	ds.call(&"delete_project", pid)
+
+
+func _test_pitch_lore_forwarding() -> void:
+	var ds: Node = root.get_node_or_null("DataStore")
+	var ab: Node = root.get_node_or_null("AIBackend")
+	if ds == null or ab == null:
+		_check(false, "DataStore and AIBackend autoloads present for pitch lore test")
+		return
+	var prev_prov: String = str(ds.get(&"provider"))
+	var prev_key: String = str(ds.get(&"gemini_api_key"))
+	var created: Dictionary = ds.call(
+		&"create_project", "Pitch Lore Test", 1, 2, 1, "Cold harbor mystery", "Chapter 1"
+	)
+	var pid: String = str(created.get("id", ""))
+	EntityRegistryCls.create_entity(
+		created, "character", "Detective Mira Voss", "MIRA_VOSS", [],
+		"Harbor investigator", true
+	)
+	EntityRegistryCls.create_entity(
+		created, "location", "Sunken Lighthouse", "SUNKEN_LIGHTHOUSE", [], "Flooded beacon tower"
+	)
+	var ch0: Dictionary = (created["chapters"] as Array)[0]
+	var saved_treatment: String = "### SEQ. 0100 — Harbor\nExisting treatment text."
+	ch0["story_text"] = saved_treatment
+	var cells: Dictionary = (ch0["matrix"] as Dictionary)["cells"]
+	cells["a0_r0_c0"] = {
+		"beat_uid": "b_1", "seq_code": "0100", "custom_title": "Opening",
+		"beat_ids": [1], "notes": "Beacon flickers",
+		"entity_tags": EntityRegistryCls.make_empty_entity_tags(),
+		"locked": false, "is_custom": false
+	}
+	ds.call(&"save_project", pid, created, "", "")
+	ds.call(&"set_active_project", pid)
+
+	var studio_scene: PackedScene = load("res://scenes/tabs/beat_studio_tab.tscn")
+	var studio_tab: Control = studio_scene.instantiate()
+	root.add_child(studio_tab)
+	var story_out: TextEdit = studio_tab.get_node_or_null(^"%StoryOutput") as TextEdit
+
+	ds.set(&"provider", "gemini")
+	ds.set(&"gemini_api_key", "")
+	ab.set(&"last_user_prompt", "")
+	studio_tab.call(&"_on_pitch_beats_pressed")
+
+	var sent_user_prompt: String = str(ab.get(&"last_user_prompt"))
+	_check(
+		sent_user_prompt.contains("Detective Mira Voss")
+		and sent_user_prompt.contains("Sunken Lighthouse"),
+		"_on_pitch_beats_pressed forwards merged project lore into build_beat_pitch_prompt"
+	)
+	_check(
+		story_out != null and story_out.editable and story_out.text == saved_treatment,
+		"_on_pitch_beats_pressed rolls back exact Stage 3 treatment on immediate provider error"
+	)
+
+	ds.set(&"provider", prev_prov)
+	ds.set(&"gemini_api_key", prev_key)
+	root.remove_child(studio_tab)
+	studio_tab.free()
 	ds.call(&"delete_project", pid)

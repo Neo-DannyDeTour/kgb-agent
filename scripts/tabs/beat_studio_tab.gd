@@ -1287,6 +1287,7 @@ func _on_pitch_beats_pressed() -> void:
 	if seq.is_empty():
 		_status_label.text = Loc.t("status_stage1_empty")
 		return
+	_commit_story_edit()
 	_sync_text_fields_to_project()
 	var ch: Dictionary = _get_active_chapter()
 	var ctx_parts: Array[String] = []
@@ -1302,13 +1303,16 @@ func _on_pitch_beats_pressed() -> void:
 	var fw_id: String = str(ch.get("framework_id", "none"))
 	var subtype: String = str(ch.get("subtype", ""))
 	_switch_stage(2, false)
-	_story_text = ""
-	_story_output.clear()
+	_story_stream_snapshot = _story_output.text
+	_has_stream_snapshot = true
+	_story_output.editable = false
+	_set_story_output_text("")
 	_diag_panel.clear_report()
 	_status_label.text = Loc.t("streaming_lbl")
 	AIBackend.pitch_beats(
 		seq, " — ".join(ctx_parts), fw_id, subtype, _get_selected_backtracking_mods(),
-		DataStore.language, _get_selected_craft_lens_id(), _rich_examples_check.button_pressed
+		DataStore.language, _get_selected_craft_lens_id(), _rich_examples_check.button_pressed,
+		_collect_merged_lore_dict()
 	)
 
 ## Streams AI generation, aborts, copies output, saves/loads sessions, and exports Markdown/GDD.
@@ -1426,6 +1430,9 @@ func _on_generation_started(mode: String) -> void:
 		return
 	_story_output.editable = false
 	_truncation_warning = ""
+	if mode == "pitch" and not _has_stream_snapshot:
+		_story_stream_snapshot = _story_output.text
+		_has_stream_snapshot = true
 	if mode != "recap":
 		_set_story_output_text("")
 	_stop_btn.disabled = false
@@ -1469,9 +1476,6 @@ func _on_generation_finished(full_response: String) -> void:
 	var was_repair: bool = _repair_stream_active
 	_repair_stream_active = false
 	_repair_backup_text = ""
-	_has_stream_snapshot = false
-	_story_stream_snapshot = ""
-	_story_output.editable = true
 	_stop_btn.disabled = true
 	_diag_panel.set_ai_busy(false)
 	var trunc_msg: String = _truncation_warning
@@ -1479,6 +1483,22 @@ func _on_generation_finished(full_response: String) -> void:
 	if trunc_msg.is_empty():
 		_open_settings_btn.visible = false
 	ChapterContinuityUICls.set_streaming_state(_continuity_ui, false)
+	if finished_mode == "pitch":
+		var current_pitch: String = _story_text_buf.to_text()
+		var raw_pitch: String = full_response if current_pitch.is_empty() else current_pitch
+		var sanitized_pitch: String = DiagnosticsPanelCls.strip_think_blocks(raw_pitch)
+		_restore_story_stream_snapshot()
+		if trunc_msg.is_empty():
+			_status_label.text = Loc.t("status_gen_done")
+		else:
+			_status_label.text = trunc_msg
+			_open_settings_btn.visible = true
+		if not sanitized_pitch.strip_edges().is_empty():
+			_trigger_post_gen_sync("pitch", sanitized_pitch)
+		return
+	_has_stream_snapshot = false
+	_story_stream_snapshot = ""
+	_story_output.editable = true
 	if finished_mode == "recap":
 		var final_recap: String = DiagnosticsPanelCls.strip_think_blocks(
 			_recap_stream_buffer if not _recap_stream_buffer.is_empty() else full_response
@@ -1499,23 +1519,24 @@ func _on_generation_finished(full_response: String) -> void:
 	if trunc_msg.is_empty():
 		_status_label.text = Loc.t("status_gen_done")
 	var hist_lbl: String = (
-		"AI structural repair" if was_repair
-		else ("AI beat pitch" if finished_mode == "pitch" else "AI story generation")
+		"AI structural repair" if was_repair else "AI story generation"
 	)
 	_save_active_project(false, hist_lbl)
 	if not trunc_msg.is_empty():
 		_status_label.text = trunc_msg
 		_open_settings_btn.visible = true
-	if finished_mode != "pitch":
-		_run_story_diagnostics()
+	_run_story_diagnostics()
 	if not was_repair:
 		_trigger_post_gen_sync(finished_mode)
 
 ## Extracts beat pitches/synopses and entities from finished AI output and opens review dialog.
-func _trigger_post_gen_sync(mode: String) -> void:
+func _trigger_post_gen_sync(mode: String, output_override: String = "") -> void:
 	var ch_id: String = str(_get_active_chapter().get("id", ""))
+	var source_text: String = (
+		_story_text_buf.to_text() if output_override.is_empty() else output_override
+	)
 	var proposals: Dictionary = PostGenExtractorCls.extract_from_narrative_output(
-		_project, ch_id, _story_text_buf.to_text(), mode, DataStore.language
+		_project, ch_id, source_text, mode, DataStore.language
 	)
 	if not PostGenExtractorCls.has_proposals(proposals):
 		return
