@@ -5,6 +5,9 @@ extends RefCounted
 ## Shared Fountain classifier preload.
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 
+## Structured Game Bible entity registry preload.
+const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
+
 ## Syntax color palette preload for completion item colors.
 const HighlighterCls = preload("res://scripts/ui/fountain_syntax_highlighter.gd")
 
@@ -46,25 +49,76 @@ var _times: Array[String] = []
 ## Indexed uppercase transitions (standard + custom script transitions).
 var _transitions: Array[String] = []
 
+## Cached project-wide base symbol sets (Game Bible + non-active beat scripts).
+var _base_char_set: Dictionary = {}
+var _base_loc_set: Dictionary = {}
+var _base_time_set: Dictionary = {}
+var _base_trans_set: Dictionary = {}
+
+## Active-beat delta symbol sets refreshed independently from the project base.
+var _delta_char_set: Dictionary = {}
+var _delta_loc_set: Dictionary = {}
+var _delta_time_set: Dictionary = {}
+var _delta_trans_set: Dictionary = {}
+
+## Lightweight invocation counters for regression tests and benchmarks.
+var _bible_index_calls: int = 0
+var _beat_scripts_index_calls: int = 0
+var _delta_index_calls: int = 0
+
 
 ## Rebuilds completion indices from `project` (`bible` + `script.beat_scripts`) and `extra_text`.
 func rebuild_index(project: Dictionary, extra_text: String = "") -> void:
-	var char_set: Dictionary = {}
-	var loc_set: Dictionary = {}
-	var time_set: Dictionary = {}
-	var trans_set: Dictionary = {}
+	rebuild_base_index(project, "", extra_text)
+
+
+## Rebuilds cached base sets (excluding `active_beat_key`) and seeds delta from `active_text`.
+func rebuild_base_index(
+	project: Dictionary, active_beat_key: String = "", active_text: String = ""
+) -> void:
+	_base_char_set.clear()
+	_base_loc_set.clear()
+	_base_time_set.clear()
+	_base_trans_set.clear()
 	for t: String in STANDARD_TIMES:
-		time_set[t] = true
+		_base_time_set[t] = true
 	for tr: String in STANDARD_TRANSITIONS:
-		trans_set[tr] = true
-	_index_bible(project, char_set)
-	_index_beat_scripts(project, char_set, loc_set, time_set, trans_set)
-	if not extra_text.strip_edges().is_empty():
-		_index_fountain_text(extra_text, char_set, loc_set, time_set, trans_set)
-	_characters = _sorted_keys(char_set)
-	_locations = _sorted_keys(loc_set)
-	_times = _sorted_keys(time_set)
-	_transitions = _sorted_keys(trans_set)
+		_base_trans_set[tr] = true
+	_index_bible(project, _base_char_set, _base_loc_set)
+	_index_beat_scripts(
+		project, _base_char_set, _base_loc_set, _base_time_set, _base_trans_set, active_beat_key
+	)
+	_delta_char_set.clear()
+	_delta_loc_set.clear()
+	_delta_time_set.clear()
+	_delta_trans_set.clear()
+	if not active_text.strip_edges().is_empty():
+		_index_fountain_text(
+			active_text, _delta_char_set, _delta_loc_set, _delta_time_set, _delta_trans_set
+		)
+	_rebuild_merged_lists()
+
+
+## Refreshes only the active-beat delta layer without rescanning the Game Bible or other beats.
+func update_active_beat_delta(active_text: String) -> void:
+	_delta_index_calls += 1
+	_delta_char_set.clear()
+	_delta_loc_set.clear()
+	_delta_time_set.clear()
+	_delta_trans_set.clear()
+	if not active_text.strip_edges().is_empty():
+		_index_fountain_text(
+			active_text, _delta_char_set, _delta_loc_set, _delta_time_set, _delta_trans_set
+		)
+	_rebuild_merged_lists()
+
+
+## Merges cached base sets with active-beat delta sets into sorted completion arrays.
+func _rebuild_merged_lists() -> void:
+	_characters = _merge_sorted_keys(_base_char_set, _delta_char_set)
+	_locations = _merge_sorted_keys(_base_loc_set, _delta_loc_set)
+	_times = _merge_sorted_keys(_base_time_set, _delta_time_set)
+	_transitions = _merge_sorted_keys(_base_trans_set, _delta_trans_set)
 
 
 ## Returns indexed character names (uppercase, sorted).
@@ -82,14 +136,21 @@ func get_times() -> Array[String]:
 	return _times.duplicate()
 
 
-## Populates native `CodeEdit` completion options for the current caret context.
+## Returns indexed transitions (uppercase, sorted).
+func get_transitions() -> Array[String]:
+	return _transitions.duplicate()
+
+
+## Populates native `CodeEdit` completion options using only the current non-blank block lines.
 func populate_code_edit(edit: CodeEdit, forced: bool = false) -> int:
-	if edit == null:
+	if edit == null or edit.get_line_count() <= 0:
 		return 0
-	var lines: PackedStringArray = edit.text.replace("\r\n", "\n").split("\n")
-	var line_idx: int = clampi(edit.get_caret_line(), 0, maxi(0, lines.size() - 1))
+	var caret_line: int = clampi(edit.get_caret_line(), 0, edit.get_line_count() - 1)
 	var col: int = edit.get_caret_column()
-	var suggestions: Array[Dictionary] = get_suggestions(lines, line_idx, col, forced)
+	var local_lines: PackedStringArray = _extract_local_block(edit, caret_line)
+	var suggestions: Array[Dictionary] = get_suggestions(
+		local_lines, local_lines.size() - 1, col, forced
+	)
 	if suggestions.is_empty():
 		edit.cancel_code_completion()
 		return 0
@@ -104,6 +165,26 @@ func populate_code_edit(edit: CodeEdit, forced: bool = false) -> int:
 		edit.add_code_completion_option(kind, display_txt, insert_txt, tint)
 	edit.update_code_completion_options(forced)
 	return suggestions.size()
+
+
+## Extracts only the caret line and preceding non-blank block lines from `edit` via `get_line()`.
+func _extract_local_block(edit: CodeEdit, caret_line: int) -> PackedStringArray:
+	var caret_text: String = edit.get_line(caret_line)
+	if caret_line <= 0:
+		return PackedStringArray([caret_text])
+	var prev_text: String = edit.get_line(caret_line - 1)
+	if prev_text.strip_edges().is_empty():
+		return PackedStringArray([caret_text])
+	var rev_lines: Array[String] = [caret_text, prev_text]
+	var idx: int = caret_line - 1
+	while idx > 0:
+		var candidate: String = edit.get_line(idx - 1)
+		if candidate.strip_edges().is_empty():
+			break
+		rev_lines.append(candidate)
+		idx -= 1
+	rev_lines.reverse()
+	return PackedStringArray(rev_lines)
 
 
 ## Maps an integer kind constant to a typed `CodeEdit.CodeCompletionKind` without unsafe casts.
@@ -138,8 +219,12 @@ func get_suggestions(
 	var prev_blank: bool = bool(ctx.get("prev_blank", true))
 	var in_dialogue: bool = bool(ctx.get("in_dialogue", false))
 	var scene_prefix: String = ScreenplayModelCls.extract_scene_prefix(before_caret)
-	if not scene_prefix.is_empty() and _has_scene_prefix_space(before_caret):
-		return _suggest_scene_parts(before_caret)
+	var is_scene: bool = (
+		(not scene_prefix.is_empty() and _has_scene_prefix_space(before_caret))
+		or _is_forced_scene_prefix(before_caret, raw_line)
+	)
+	if is_scene:
+		return _suggest_scene_parts(before_caret, after_caret.begins_with(" "))
 	if in_dialogue and before_caret.strip_edges().begins_with("("):
 		return _suggest_parentheticals(before_caret, has_closing_paren)
 	if prev_blank and before_caret.contains("("):
@@ -149,15 +234,23 @@ func get_suggestions(
 	return []
 
 
-## Suggests scene locations or times of day depending on whether ` - ` precedes the caret.
-func _suggest_scene_parts(before_caret: String) -> Array[Dictionary]:
-	var dash_pos: int = before_caret.rfind(" - ")
-	if dash_pos >= 0:
-		var time_phrase: String = before_caret.substr(dash_pos + 3)
-		return _match_candidates(
+## Suggests scene locations or times of day depending on whether ` - ` or ` -` precedes the caret.
+func _suggest_scene_parts(
+	before_caret: String, has_trailing_space: bool = false
+) -> Array[Dictionary]:
+	var loc_start: int = _scene_body_start_col(before_caret)
+	var dash_pos: int = before_caret.rfind(" -")
+	if dash_pos >= loc_start:
+		var after_dash: String = before_caret.substr(dash_pos + 2)
+		var has_space: bool = after_dash.begins_with(" ")
+		var time_phrase: String = after_dash.substr(1) if has_space else after_dash
+		var matches: Array[Dictionary] = _match_candidates(
 			_times, time_phrase, CodeEdit.KIND_ENUM, HighlighterCls.COLOR_SCENE, true
 		)
-	var loc_start: int = _scene_body_start_col(before_caret)
+		if not has_space and not has_trailing_space and not time_phrase.contains(" "):
+			for item: Dictionary in matches:
+				item["insert"] = " " + str(item.get("insert", ""))
+		return matches
 	var loc_phrase: String = before_caret.substr(loc_start)
 	return _match_candidates(
 		_locations, loc_phrase, CodeEdit.KIND_CLASS, HighlighterCls.COLOR_SCENE, true
@@ -212,6 +305,11 @@ func _suggest_block_start(before_caret: String, forced: bool) -> Array[Dictionar
 		var tr_typed: String = trimmed.substr(1).strip_edges(true, false)
 		return _match_candidates(
 			_transitions, tr_typed, CodeEdit.KIND_SIGNAL, HighlighterCls.COLOR_TRANSITION, true
+		)
+	if trimmed.begins_with("@"):
+		var ch_typed: String = trimmed.substr(1).strip_edges(true, false)
+		return _match_candidates(
+			_characters, ch_typed, CodeEdit.KIND_VARIABLE, HighlighterCls.COLOR_CHARACTER, true
 		)
 	if trimmed.is_empty() and not forced:
 		return []
@@ -288,6 +386,13 @@ func _has_scene_prefix_space(before_caret: String) -> bool:
 	return false
 
 
+## Returns true if `before_caret` starts a forced Fountain scene heading (`.` excluding `..`).
+func _is_forced_scene_prefix(before_caret: String, raw_line: String) -> bool:
+	var trimmed_before: String = before_caret.strip_edges(true, false)
+	var trimmed_line: String = raw_line.strip_edges(true, false)
+	return trimmed_before.begins_with(".") and not trimmed_line.begins_with("..")
+
+
 ## Returns the column index where the location name begins after a scene prefix.
 func _scene_body_start_col(before_caret: String) -> int:
 	var lead: int = before_caret.length() - before_caret.strip_edges(true, false).length()
@@ -295,21 +400,58 @@ func _scene_body_start_col(before_caret: String) -> int:
 	for p: String in ["INT./EXT. ", "INT/EXT ", "I/E. ", "I/E ", "EXT. ", "INT. "]:
 		if up.begins_with(p):
 			return lead + p.length()
+	if up.begins_with(".") and not up.begins_with(".."):
+		var pos: int = lead + 1
+		while pos < before_caret.length() and before_caret.substr(pos, 1) == " ":
+			pos += 1
+		return pos
 	return lead
 
 
-## Extracts character names from `_project["bible"]["protagonist"]` and `["characters"]`.
-func _index_bible(project: Dictionary, char_set: Dictionary) -> void:
+## Extracts characters and locations from structured Game Bible entities and legacy prose fields.
+func _index_bible(project: Dictionary, char_set: Dictionary, loc_set: Dictionary) -> void:
+	_bible_index_calls += 1
 	var bible_var: Variant = project.get("bible")
 	if not (bible_var is Dictionary):
 		return
 	var bible: Dictionary = bible_var
 	_extract_names_from_blob(str(bible.get("protagonist", "")), char_set)
 	_extract_names_from_blob(str(bible.get("characters", "")), char_set)
+	_extract_names_from_blob(str(bible.get("world", "")), loc_set)
+	if not (bible.get("entities") is Array):
+		return
+	for item_var: Variant in EntityRegistryCls.get_entities(project):
+		if not (item_var is Dictionary):
+			continue
+		var ent: Dictionary = item_var
+		var etype: String = str(ent.get("type", "")).strip_edges().to_lower()
+		if etype == "character":
+			_add_entity_names(ent, char_set)
+		elif etype == "location":
+			_add_entity_names(ent, loc_set)
 
 
-## Parses comma/semicolon/newline-separated character lists from freeform Bible fields.
-func _extract_names_from_blob(blob: String, char_set: Dictionary) -> void:
+## Adds an entity's uppercase `display_name` and `aliases` into `target_set`.
+func _add_entity_names(ent: Dictionary, target_set: Dictionary) -> void:
+	var dname: String = str(ent.get("display_name", "")).strip_edges()
+	if not dname.is_empty():
+		target_set[dname.to_upper()] = true
+	var aliases_var: Variant = ent.get("aliases")
+	if aliases_var is Array:
+		var aliases_arr: Array = aliases_var
+		for alias_var: Variant in aliases_arr:
+			var alias: String = str(alias_var).strip_edges()
+			if not alias.is_empty():
+				target_set[alias.to_upper()] = true
+	elif aliases_var is String:
+		for part: String in (aliases_var as String).split(","):
+			var alias: String = part.strip_edges()
+			if not alias.is_empty():
+				target_set[alias.to_upper()] = true
+
+
+## Parses comma/semicolon/newline-separated names from freeform Bible fields.
+func _extract_names_from_blob(blob: String, target_set: Dictionary) -> void:
 	var normalized: String = blob.replace("\r\n", "\n").replace(";", "\n").replace(",", "\n")
 	for raw_entry: String in normalized.split("\n"):
 		var entry: String = raw_entry.strip_edges()
@@ -321,7 +463,7 @@ func _extract_names_from_blob(blob: String, char_set: Dictionary) -> void:
 			if pos > 0:
 				entry = entry.substr(0, pos).strip_edges()
 		if entry.length() >= 2 and entry.length() <= 40:
-			char_set[entry.to_upper()] = true
+			target_set[entry.to_upper()] = true
 
 
 ## Removes leading markdown/numbered list bullets (`- `, `* `, `• `, `1. `).
@@ -342,8 +484,10 @@ func _index_beat_scripts(
 	char_set: Dictionary,
 	loc_set: Dictionary,
 	time_set: Dictionary,
-	trans_set: Dictionary
+	trans_set: Dictionary,
+	exclude_beat_key: String = ""
 ) -> void:
+	_beat_scripts_index_calls += 1
 	var scr_var: Variant = project.get("script")
 	if not (scr_var is Dictionary):
 		return
@@ -352,7 +496,11 @@ func _index_beat_scripts(
 	if not (bs_var is Dictionary):
 		return
 	var beat_scripts: Dictionary = bs_var
-	for val: Variant in beat_scripts.values():
+	for key_var: Variant in beat_scripts.keys():
+		var beat_key: String = str(key_var)
+		if not exclude_beat_key.is_empty() and beat_key == exclude_beat_key:
+			continue
+		var val: Variant = beat_scripts[key_var]
 		var text: String = ""
 		if val is Dictionary:
 			var d: Dictionary = val
@@ -430,6 +578,16 @@ func _line_context(lines: PackedStringArray, line_idx: int) -> Dictionary:
 		if ScreenplayModelCls.is_seq_or_heading_or_transition(lines[k].strip_edges()):
 			in_dlg = false
 	return {"prev_blank": false, "in_dialogue": in_dlg}
+
+
+## Returns sorted string keys from the union of `base_set` and `delta_set`.
+func _merge_sorted_keys(base_set: Dictionary, delta_set: Dictionary) -> Array[String]:
+	if delta_set.is_empty():
+		return _sorted_keys(base_set)
+	var merged: Dictionary = base_set.duplicate()
+	for k: Variant in delta_set.keys():
+		merged[k] = true
+	return _sorted_keys(merged)
 
 
 ## Returns sorted string keys from a dictionary set.

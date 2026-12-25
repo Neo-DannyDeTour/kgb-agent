@@ -68,7 +68,9 @@ static func _test_bundles_import_and_structured_exports(
 		"ProjectBundle.export_bundle packs project.json, manifest.json, and media"
 	)
 
+	ProjectBundleCls.reset_zip_open_count()
 	var imp_res: Dictionary = data_store.call(&"import_project_file", zip_path)
+	var sync_zip_opens: int = ProjectBundleCls.get_zip_open_count()
 	var imp_id: String = str(imp_res.get("project_id", ""))
 	var imp_proj: Dictionary = imp_res.get("project", {})
 	var imp_img_path: String = ""
@@ -80,6 +82,11 @@ static func _test_bundles_import_and_structured_exports(
 		and imp_img_path == "user://projects_media/%s/ref_sample.png" % imp_id
 		and FileAccess.file_exists(ProjectSettings.globalize_path(imp_img_path)),
 		"import_project_file unpacks .kgb.zip media and rewrites ref_board paths"
+	)
+	check_fn.call(
+		sync_zip_opens == 1,
+		"import_project_file opens and parses .kgb.zip archive exactly once (opens=%d)"
+		% sync_zip_opens
 	)
 
 	_test_bundle_media_allowlist_and_refs(data_store, check_fn)
@@ -128,6 +135,57 @@ static func _test_bundles_import_and_structured_exports(
 		"export_project_csv outputs RFC 4180 escaped CSV rows"
 	)
 
+	var formula_proj: Dictionary = {
+		"title": "Formula Test",
+		"chapters": [
+			{
+				"id": "ch_f1",
+				"chapter_num": 1,
+				"title": "@SUM(1,1)",
+				"matrix": {
+					"cells": {
+						"a0_r0_c0": {
+							"beat_uid": "\t=1+1",
+							"seq_code": "\r=1+1",
+							"custom_title": "",
+							"beat_ids": [1],
+							"notes": "=1+1\n+1+1\n-1+1\n=1+1,\"a\""
+						},
+						"a0_r0_c1": {
+							"beat_uid": "  =1+1",
+							"seq_code": "0200",
+							"custom_title": "Safe",
+							"beat_ids": [2],
+							"notes": "Normal line\n@SUM(1,1)"
+						}
+					}
+				}
+			}
+		]
+	}
+	var formula_csv: String = ScreenplayModelCls.export_project_csv(formula_proj, "", "en")
+	check_fn.call(
+		formula_csv.contains("\"'\r=1+1\",'\t=1+1,\"'@SUM(1,1)\",1,1,1,note,,,\'=1+1")
+		and formula_csv.contains(",action,,,\'+1+1\r\n")
+		and formula_csv.contains(",action,,,'-1+1\r\n")
+		and formula_csv.contains(",note,,,\"'=1+1,\"\"a\"\"\"\r\n")
+		and formula_csv.contains("0200,'  =1+1,\"'@SUM(1,1)\",1,1,2,action,,,Normal line\r\n")
+		and formula_csv.contains("0200,'  =1+1,\"'@SUM(1,1)\",1,1,2,action,,,\"'@SUM(1,1)\"\r\n"),
+		"export_project_csv neutralizes leading formula trigger prefixes with single quote"
+	)
+	check_fn.call(
+		ScreenplayModelCls._csv_escape("=1+1") == "'=1+1"
+		and ScreenplayModelCls._csv_escape("+1+1") == "'+1+1"
+		and ScreenplayModelCls._csv_escape("-1+1") == "'-1+1"
+		and ScreenplayModelCls._csv_escape("@SUM(1,1)") == "\"'@SUM(1,1)\""
+		and ScreenplayModelCls._csv_escape("\t=1+1") == "'\t=1+1"
+		and ScreenplayModelCls._csv_escape("\r=1+1") == "\"'\r=1+1\""
+		and ScreenplayModelCls._csv_escape("  =1+1") == "'  =1+1"
+		and ScreenplayModelCls._csv_escape("=1+1,\"a\"") == "\"'=1+1,\"\"a\"\"\""
+		and ScreenplayModelCls._csv_escape("0100") == "0100",
+		"ScreenplayModel._csv_escape neutralizes formula triggers while preserving RFC 4180"
+	)
+
 	data_store.call(&"delete_project", pid)
 	data_store.call(&"delete_project", dup_id)
 	if not imp_id.is_empty():
@@ -140,7 +198,374 @@ static func _test_bundles_import_and_structured_exports(
 		),
 		"delete_project recursively removes user://projects_media/<id>/"
 	)
+	_test_bundle_media_path_validation(data_store, check_fn)
+	_test_bundle_budgets_and_media_allowlists(check_fn)
 	data_store.call(&"set_active_project", prev_active)
+
+
+static func _test_bundle_media_path_validation(data_store: Node, check_fn: Callable) -> void:
+	var created_v: Variant = data_store.call(
+		&"create_project", "Bundle Security Test", 3, 3, 4, "Security test", "Chapter 1"
+	)
+	var proj: Dictionary = created_v if created_v is Dictionary else {}
+	var pid: String = str(proj.get("id", ""))
+	var other_v: Variant = data_store.call(
+		&"create_project", "Other Project", 3, 3, 4, "Other", "Chapter 1"
+	)
+	var other_proj: Dictionary = other_v if other_v is Dictionary else {}
+	var other_pid: String = str(other_proj.get("id", ""))
+
+	var media_dir: String = ProjectSettings.globalize_path("user://projects_media/%s" % pid)
+	var other_dir: String = ProjectSettings.globalize_path("user://projects_media/%s" % other_pid)
+	DirAccess.make_dir_recursive_absolute(media_dir)
+	DirAccess.make_dir_recursive_absolute(other_dir)
+
+	var valid_png_virt: String = "user://projects_media/%s/valid_img.png" % pid
+	var valid_mp4_virt: String = "user://projects_media/%s/valid_clip.mp4" % pid
+	var bad_txt_virt: String = "user://projects_media/%s/disallowed.txt" % pid
+	var other_png_virt: String = "user://projects_media/%s/other_img.png" % other_pid
+	var secrets_abs: String = ProjectSettings.globalize_path("user://secrets.cfg")
+	var secrets_existed: bool = FileAccess.file_exists(secrets_abs)
+	var outside_abs: String = ProjectSettings.globalize_path("user://exports/outside_os.png")
+	DirAccess.make_dir_recursive_absolute(outside_abs.get_base_dir())
+
+	var png_hdr: PackedByteArray = PackedByteArray([137, 80, 78, 71])
+	var mp4_hdr: PackedByteArray = PackedByteArray([0, 0, 0, 24])
+	_write_test_bytes(ProjectSettings.globalize_path(valid_png_virt), png_hdr)
+	_write_test_bytes(ProjectSettings.globalize_path(valid_mp4_virt), mp4_hdr)
+	_write_test_bytes(ProjectSettings.globalize_path(bad_txt_virt), "not media".to_utf8_buffer())
+	_write_test_bytes(ProjectSettings.globalize_path(other_png_virt), png_hdr)
+	_write_test_bytes(outside_abs, png_hdr)
+	if not secrets_existed:
+		_write_test_bytes(secrets_abs, "api_key=TOP_SECRET\n".to_utf8_buffer())
+
+	var ch0: Dictionary = (proj["chapters"] as Array)[0]
+	var rb: Dictionary = ch0["ref_board"]
+	rb["images"] = [
+		{"id": "img_ok", "path": valid_png_virt, "label": "valid_img.png"},
+		{"id": "img_secret", "path": "user://secrets.cfg", "label": "secrets"},
+		{"id": "img_os", "path": outside_abs, "label": "outside"},
+		{"id": "img_trav", "path": "user://projects_media/%s/../../secrets.cfg" % pid, "label": "trav"},
+		{"id": "img_other", "path": other_png_virt, "label": "other"},
+		{"id": "img_res", "path": "res://icon.png", "label": "res"},
+		{"id": "img_invalid_flag", "path": outside_abs, "path_valid": false, "label": "flagged"},
+		{"id": "img_txt", "path": bad_txt_virt, "label": "txt"},
+		{"id": "img_wrong_sec", "path": valid_mp4_virt, "label": "mp4_in_images"}
+	]
+	rb["media_refs"] = [
+		{"id": "med_ok", "path": valid_mp4_virt, "label": "valid_clip.mp4"},
+		{"id": "med_secret", "path": "user://secrets.cfg", "label": "secrets"},
+		{"id": "med_png", "path": valid_png_virt, "label": "png_in_media_refs"}
+	]
+
+	var sec_zip: String = ProjectSettings.globalize_path("user://exports/smoke_sec_bundle.kgb.zip")
+	var exp_res: Dictionary = ProjectBundleCls.export_bundle(proj, sec_zip)
+	var packed_media: Array[String] = []
+	var reader: ZIPReader = ZIPReader.new()
+	if reader.open(sec_zip) == OK:
+		for f: String in reader.get_files():
+			if f.begins_with("media/") and not f.ends_with("/"):
+				packed_media.append(f)
+		reader.close()
+	check_fn.call(
+		bool(exp_res.get("ok", false))
+		and int(exp_res.get("media_count", -1)) == 2
+		and packed_media.size() == 2
+		and packed_media.has("media/valid_img.png")
+		and packed_media.has("media/valid_clip.mp4"),
+		"ProjectBundle.export_bundle packs only validated per-project png/mp4 media"
+	)
+
+	var imp_res: Dictionary = ProjectBundleCls.import_bundle(
+		sec_zip, "smoke_sec_imp", "user://projects_media"
+	)
+	var imp_proj: Dictionary = imp_res.get("project", {})
+	var imp_images: Array = []
+	var imp_media: Array = []
+	if not imp_proj.is_empty():
+		var ich0: Dictionary = (imp_proj["chapters"] as Array)[0]
+		var irb: Dictionary = ich0["ref_board"]
+		imp_images = irb.get("images", [])
+		imp_media = irb.get("media_refs", [])
+	var imp_ok: bool = imp_images.size() == 9 and imp_media.size() == 3
+	if imp_ok:
+		imp_ok = (
+			str((imp_images[0] as Dictionary).get("path", ""))
+			== "user://projects_media/smoke_sec_imp/valid_img.png"
+			and bool((imp_images[0] as Dictionary).get("path_valid", false))
+			and str((imp_media[0] as Dictionary).get("path", ""))
+			== "user://projects_media/smoke_sec_imp/valid_clip.mp4"
+			and bool((imp_media[0] as Dictionary).get("path_valid", false))
+		)
+		for idx: int in range(1, 7):
+			var entry: Dictionary = imp_images[idx]
+			if not str(entry.get("path", "")).is_empty() or bool(entry.get("path_valid", true)):
+				imp_ok = false
+		for idx: int in range(7, imp_images.size()):
+			var entry: Dictionary = imp_images[idx]
+			if bool(entry.get("path_valid", true)):
+				imp_ok = false
+		var med_secret_entry: Dictionary = imp_media[1]
+		var med_png_entry: Dictionary = imp_media[2]
+		if not str(med_secret_entry.get("path", "")).is_empty() \
+				or bool(med_secret_entry.get("path_valid", true)) \
+				or bool(med_png_entry.get("path_valid", true)):
+			imp_ok = false
+	check_fn.call(
+		bool(imp_res.get("ok", false)) and imp_ok,
+		"ProjectBundle.import_bundle clears non-bundle ref_board paths and keeps unpacked media"
+	)
+
+	ProjectBundleCls.delete_project_media_dir("smoke_sec_imp", "user://projects_media")
+	data_store.call(&"delete_project", pid)
+	data_store.call(&"delete_project", other_pid)
+	DirAccess.remove_absolute(sec_zip)
+	DirAccess.remove_absolute(outside_abs)
+	if not secrets_existed:
+		DirAccess.remove_absolute(secrets_abs)
+
+
+static func _write_test_bytes(abs_path: String, bytes: PackedByteArray) -> void:
+	var f: FileAccess = FileAccess.open(abs_path, FileAccess.WRITE)
+	if f != null:
+		f.store_buffer(bytes)
+		f.close()
+
+
+## Regression checks for ZIP budgets, spoofed headers, media allowlists, and trailing comments.
+static func _test_bundle_budgets_and_media_allowlists(check_fn: Callable) -> void:
+	var media_root: String = "user://projects_media"
+	var tmp_dir: String = ProjectSettings.globalize_path("user://exports/smoke_budget_tests")
+	DirAccess.make_dir_recursive_absolute(tmp_dir)
+	var min_proj: PackedByteArray = JSON.stringify(
+		{"id": "orig_id", "title": "Budget Test", "chapters": []}
+	).to_utf8_buffer()
+	var png_bytes: PackedByteArray = PackedByteArray([137, 80, 78, 71, 13, 10, 26, 10])
+
+	_test_media_allowlist_and_extensions(tmp_dir, media_root, min_proj, png_bytes, check_fn)
+	_test_entry_count_and_size_budgets(tmp_dir, media_root, min_proj, png_bytes, check_fn)
+	_test_spoofed_headers_and_cleanup(tmp_dir, media_root, min_proj, png_bytes, check_fn)
+	_test_trailing_comment_and_zip64(tmp_dir, media_root, min_proj, png_bytes, check_fn)
+	ProjectBundleCls._delete_dir_recursive(tmp_dir)
+
+
+## Verifies media extension allowlist helper and rejection of disallowed `media/*` entries.
+static func _test_media_allowlist_and_extensions(
+	tmp_dir: String,
+	media_root: String,
+	min_proj: PackedByteArray,
+	png_bytes: PackedByteArray,
+	check_fn: Callable
+) -> void:
+	check_fn.call(
+		ProjectBundleCls.is_allowed_media_path("ref.png")
+		and ProjectBundleCls.is_allowed_media_path("sub/CLIP.MP4")
+		and ProjectBundleCls.is_allowed_media_path("voice.ogg")
+		and not ProjectBundleCls.is_allowed_media_path("payload.exe")
+		and not ProjectBundleCls.is_allowed_media_path("run.sh")
+		and not ProjectBundleCls.is_allowed_media_path("no_extension"),
+		"ProjectBundle.is_allowed_media_path enforces SafeLauncher image/media extensions"
+	)
+
+	var bad_ext_zip: String = tmp_dir.path_join("bad_ext.kgb.zip")
+	_write_test_zip(bad_ext_zip, {
+		"project.json": min_proj,
+		"media/ok.png": png_bytes,
+		"media/evil.exe": "MZ".to_utf8_buffer()
+	})
+	var bad_ext_id: String = "smoke_bad_ext_proj"
+	var bad_inspect: Dictionary = ProjectBundleCls.inspect_bundle(bad_ext_zip)
+	var bad_import: Dictionary = ProjectBundleCls.import_bundle(bad_ext_zip, bad_ext_id, media_root)
+	var bad_dir_abs: String = ProjectSettings.globalize_path("%s/%s" % [media_root, bad_ext_id])
+	check_fn.call(
+		not bool(bad_inspect.get("ok", true))
+		and not bool(bad_import.get("ok", true))
+		and not DirAccess.dir_exists_absolute(bad_dir_abs),
+		"ProjectBundle rejects disallowed media/* extensions without leaving extracted files"
+	)
+
+
+## Verifies entry count, project.json, media entry, and total uncompressed size budgets.
+static func _test_entry_count_and_size_budgets(
+	tmp_dir: String,
+	media_root: String,
+	min_proj: PackedByteArray,
+	png_bytes: PackedByteArray,
+	check_fn: Callable
+) -> void:
+	var many_entries: Dictionary = {"project.json": min_proj}
+	for i: int in range(ProjectBundleCls.MAX_ARCHIVE_ENTRIES):
+		many_entries["media/f_%04d.png" % i] = png_bytes
+	var many_zip: String = tmp_dir.path_join("too_many_entries.kgb.zip")
+	_write_test_zip(many_zip, many_entries)
+	var many_insp: Dictionary = ProjectBundleCls.inspect_bundle(many_zip)
+	var many_imp: Dictionary = ProjectBundleCls.import_bundle(
+		many_zip, "smoke_many_entries", media_root
+	)
+	check_fn.call(
+		not bool(many_insp.get("ok", true)) and not bool(many_imp.get("ok", true)),
+		"ProjectBundle rejects archives exceeding MAX_ARCHIVE_ENTRIES"
+	)
+
+	var big_json_zip: String = tmp_dir.path_join("big_json.kgb.zip")
+	_write_test_zip(big_json_zip, {"project.json": min_proj})
+	_patch_zip_entry_uncomp_size(
+		big_json_zip, "project.json", ProjectBundleCls.MAX_PROJECT_JSON_BYTES + 1, true
+	)
+	check_fn.call(
+		not bool(ProjectBundleCls.inspect_bundle(big_json_zip).get("ok", true))
+		and not bool(ProjectBundleCls.import_bundle(
+			big_json_zip, "smoke_big_json", media_root
+		).get("ok", true)),
+		"ProjectBundle rejects archives exceeding MAX_PROJECT_JSON_BYTES"
+	)
+
+	var big_media_zip: String = tmp_dir.path_join("big_media.kgb.zip")
+	_write_test_zip(big_media_zip, {"project.json": min_proj, "media/huge.png": png_bytes})
+	_patch_zip_entry_uncomp_size(
+		big_media_zip, "media/huge.png", ProjectBundleCls.MAX_MEDIA_ENTRY_BYTES + 1, true
+	)
+	check_fn.call(
+		not bool(ProjectBundleCls.inspect_bundle(big_media_zip).get("ok", true))
+		and not bool(ProjectBundleCls.import_bundle(
+			big_media_zip, "smoke_big_media", media_root
+		).get("ok", true)),
+		"ProjectBundle rejects archives exceeding MAX_MEDIA_ENTRY_BYTES"
+	)
+
+	var total_entries: Dictionary = {"project.json": min_proj}
+	for j: int in range(6):
+		total_entries["media/part_%d.png" % j] = png_bytes
+	var big_total_zip: String = tmp_dir.path_join("big_total.kgb.zip")
+	_write_test_zip(big_total_zip, total_entries)
+	var chunk_sz: int = 45 * 1024 * 1024
+	for j: int in range(6):
+		_patch_zip_entry_uncomp_size(big_total_zip, "media/part_%d.png" % j, chunk_sz, true)
+	check_fn.call(
+		not bool(ProjectBundleCls.inspect_bundle(big_total_zip).get("ok", true))
+		and not bool(ProjectBundleCls.import_bundle(
+			big_total_zip, "smoke_big_total", media_root
+		).get("ok", true)),
+		"ProjectBundle rejects archives exceeding MAX_TOTAL_UNCOMPRESSED_BYTES"
+	)
+
+
+## Verifies spoofed Central Directory sizes, post-inflation defense in depth, and media cleanup.
+static func _test_spoofed_headers_and_cleanup(
+	tmp_dir: String,
+	media_root: String,
+	min_proj: PackedByteArray,
+	png_bytes: PackedByteArray,
+	check_fn: Callable
+) -> void:
+	var spoof_zip: String = tmp_dir.path_join("spoof_cd.kgb.zip")
+	_write_test_zip(spoof_zip, {"project.json": min_proj, "media/a.png": png_bytes})
+	_patch_zip_entry_uncomp_size(spoof_zip, "project.json", 4, false)
+	check_fn.call(
+		not bool(ProjectBundleCls.inspect_bundle(spoof_zip).get("ok", true))
+		and not bool(ProjectBundleCls.import_bundle(
+			spoof_zip, "smoke_spoof_cd", media_root
+		).get("ok", true)),
+		"ProjectBundle rejects archives with spoofed Central Directory uncompressed sizes"
+	)
+
+	var post_zip: String = tmp_dir.path_join("post_budget.kgb.zip")
+	var medium_blob: PackedByteArray = PackedByteArray()
+	medium_blob.resize(256)
+	medium_blob.fill(65)
+	_write_test_zip(post_zip, {
+		"project.json": min_proj,
+		"media/01_ok.png": png_bytes,
+		"media/02_over.png": medium_blob
+	})
+	var reader: ZIPReader = ZIPReader.new()
+	var opened: bool = reader.open(post_zip) == OK
+	var proj_over: Dictionary = ProjectBundleCls._read_bundle_project(reader, 16)
+	var cleanup_id: String = "smoke_post_cleanup"
+	var tight_budget: Dictionary = ProjectBundleCls._resolve_limits({
+		"max_media_entry_bytes": 512,
+		"max_total_uncompressed_bytes": 120
+	})
+	var post_proj: Dictionary = {
+		"id": "old",
+		"title": "Cleanup Test",
+		"chapters": [{
+			"id": "ch_1",
+			"ref_board": {
+				"images": [
+					{"id": "i1", "path": "media/01_ok.png"},
+					{"id": "i2", "path": "media/02_over.png"}
+				],
+				"media_refs": []
+			}
+		}]
+	}
+	var imp_over: Dictionary = ProjectBundleCls._import_open_bundle(
+		reader, reader.get_files(), post_proj,
+		min_proj.size(), cleanup_id, media_root, tight_budget
+	)
+	var cleanup_abs: String = ProjectSettings.globalize_path("%s/%s" % [media_root, cleanup_id])
+	check_fn.call(
+		opened and not bool(proj_over.get("ok", true))
+		and not bool(imp_over.get("ok", true))
+		and not DirAccess.dir_exists_absolute(cleanup_abs),
+		"Post-inflation byte budgets reject oversized payloads and delete partial media dirs"
+	)
+
+
+## Verifies trailing ZIP comments are accepted and ZIP64 sentinel headers are rejected.
+static func _test_trailing_comment_and_zip64(
+	tmp_dir: String,
+	media_root: String,
+	min_proj: PackedByteArray,
+	png_bytes: PackedByteArray,
+	check_fn: Callable
+) -> void:
+	var comment_zip: String = tmp_dir.path_join("with_comment.kgb.zip")
+	var comment_proj: PackedByteArray = JSON.stringify({
+		"id": "orig_id",
+		"title": "Budget Test",
+		"chapters": [{
+			"id": "ch_1",
+			"ref_board": {"images": [{"id": "i1", "path": "media/ok.png"}], "media_refs": []}
+		}]
+	}).to_utf8_buffer()
+	_write_test_zip(comment_zip, {"project.json": comment_proj, "media/ok.png": png_bytes})
+	_append_zip_comment(comment_zip, "KGB bundle trailing comment")
+	var c_insp: Dictionary = ProjectBundleCls.inspect_bundle(comment_zip)
+	var c_imp: Dictionary = ProjectBundleCls.import_project_source(
+		comment_zip, media_root, func(_title: String) -> String: return "smoke_comment_proj",
+		ScriptImporterCls
+	)
+	var c_id: String = str(c_imp.get("project_id", ""))
+	check_fn.call(
+		bool(c_insp.get("ok", false)) and bool(c_imp.get("ok", false))
+		and c_id == "smoke_comment_proj" and int(c_imp.get("media_count", 0)) == 1,
+		"ProjectBundle accepts valid .kgb.zip archives with trailing ZIP comments"
+	)
+	ProjectBundleCls.delete_project_media_dir("smoke_comment_proj", media_root)
+
+	var zip64_zip: String = tmp_dir.path_join("zip64_sentinel.kgb.zip")
+	_write_test_zip(zip64_zip, {"project.json": min_proj})
+	_patch_eocd_total_entries(zip64_zip, 0xFFFF)
+	check_fn.call(
+		not bool(ProjectBundleCls.inspect_bundle(zip64_zip).get("ok", true)),
+		"ProjectBundle rejects ZIP64 sentinel archives"
+	)
+
+
+## Helper that writes a ZIP file at `abs_path` from a map of `archive_path -> PackedByteArray`.
+static func _write_test_zip(abs_path: String, entries: Dictionary) -> void:
+	var packer: ZIPPacker = ZIPPacker.new()
+	if packer.open(abs_path) != OK:
+		return
+	for key: Variant in entries.keys():
+		var name_str: String = str(key)
+		var payload: PackedByteArray = entries[key]
+		packer.start_file(name_str)
+		packer.write_file(payload)
+		packer.close_file()
+	packer.close()
 
 
 static func _write_test_bundle(
@@ -149,31 +574,54 @@ static func _write_test_bundle(
 	extra_entries: Dictionary
 ) -> void:
 	DirAccess.make_dir_recursive_absolute(zip_path.get_base_dir())
-	var packer: ZIPPacker = ZIPPacker.new()
-	if packer.open(zip_path) != OK:
-		return
-	var manifest: Dictionary = {
-		"bundle_version": ProjectBundleCls.BUNDLE_VERSION,
-		"schema_version": ProjectSchemaCls.SCHEMA_VERSION,
-		"project_id": str(proj.get("id", "")),
-		"project_title": str(proj.get("title", "Test Bundle"))
+	var entries: Dictionary = {
+		"manifest.json": JSON.stringify({
+			"bundle_version": ProjectBundleCls.BUNDLE_VERSION,
+			"schema_version": ProjectSchemaCls.SCHEMA_VERSION,
+			"project_id": str(proj.get("id", "")),
+			"project_title": str(proj.get("title", "Test Bundle"))
+		}).to_utf8_buffer(),
+		"project.json": JSON.stringify(proj).to_utf8_buffer()
 	}
-	packer.start_file("manifest.json")
-	packer.write_file(JSON.stringify(manifest).to_utf8_buffer())
-	packer.close_file()
-	packer.start_file("project.json")
-	packer.write_file(JSON.stringify(proj).to_utf8_buffer())
-	packer.close_file()
 	for entry_key: Variant in extra_entries.keys():
-		var path_s: String = str(entry_key)
 		var bytes_v: Variant = extra_entries[entry_key]
-		var bytes: PackedByteArray = (
+		entries[str(entry_key)] = (
 			bytes_v if bytes_v is PackedByteArray else str(bytes_v).to_utf8_buffer()
 		)
-		packer.start_file(path_s)
-		packer.write_file(bytes)
-		packer.close_file()
-	packer.close()
+	_write_test_zip(zip_path, entries)
+
+
+static func _assert_disallowed_bundle_rejected(
+	data_store: Node,
+	zip_path: String,
+	proj_id: String,
+	img_path: String,
+	entries: Dictionary,
+	canary_name: String,
+	check_fn: Callable
+) -> void:
+	var proj: Dictionary = ProjectSchemaCls.normalize_project({
+		"id": proj_id, "title": "Bad Bundle", "chapters": [{"id": "ch_1", "title": "Ch 1"}]
+	})
+	((proj["chapters"] as Array)[0] as Dictionary)["ref_board"] = {
+		"images": [{"id": "img_1", "path": img_path}], "media_refs": []
+	}
+	_write_test_bundle(zip_path, proj, entries)
+	var target_id: String = "__smoke_bad_%s_target" % proj_id
+	var media_dir: String = ProjectSettings.globalize_path("user://projects_media/%s" % target_id)
+	var insp: Dictionary = ProjectBundleCls.inspect_bundle(zip_path)
+	var imp: Dictionary = ProjectBundleCls.import_bundle(zip_path, target_id, "user://projects_media")
+	var ds_imp: Dictionary = data_store.call(&"import_project_file", zip_path)
+	check_fn.call(
+		not bool(insp.get("ok", false))
+		and str(insp.get("error", "")).contains(canary_name)
+		and not bool(imp.get("ok", false))
+		and str(imp.get("error", "")).contains(canary_name)
+		and not bool(ds_imp.get("ok", false))
+		and not DirAccess.dir_exists_absolute(media_dir),
+		"Bundle with media/%s is rejected before writing to projects_media" % canary_name
+	)
+	DirAccess.remove_absolute(zip_path)
 
 
 static func _test_bundle_media_allowlist_and_refs(
@@ -199,77 +647,25 @@ static func _test_bundle_media_allowlist_and_refs(
 	)
 
 	var png_hdr: PackedByteArray = PackedByteArray([137, 80, 78, 71, 13, 10, 26, 10])
-	var sh_zip: String = ProjectSettings.globalize_path("user://exports/smoke_bad_sh.kgb.zip")
-	var sh_proj: Dictionary = ProjectSchemaCls.normalize_project({
-		"id": "bad_sh_src",
-		"title": "Bad SH Bundle",
-		"chapters": [{"id": "ch_1", "title": "Ch 1"}]
-	})
-	((sh_proj["chapters"] as Array)[0] as Dictionary)["ref_board"] = {
-		"images": [{"id": "img_1", "path": "media/ref_sample.png"}],
-		"media_refs": []
-	}
-	_write_test_bundle(sh_zip, sh_proj, {
-		"media/ref_sample.png": png_hdr,
-		"media/canary_marker.sh": "#!/bin/sh\necho pwned\n".to_utf8_buffer()
-	})
-	var sh_target_id: String = "__smoke_bad_sh_target"
-	var sh_media_dir: String = ProjectSettings.globalize_path(
-		"user://projects_media/%s" % sh_target_id
+	_assert_disallowed_bundle_rejected(
+		data_store, ProjectSettings.globalize_path("user://exports/smoke_bad_sh.kgb.zip"),
+		"bad_sh_src", "media/ref_sample.png",
+		{
+			"media/ref_sample.png": png_hdr,
+			"media/canary_marker.sh": "#!/bin/sh\necho pwned\n".to_utf8_buffer()
+		},
+		"canary_marker.sh", check_fn
 	)
-	var sh_inspect: Dictionary = ProjectBundleCls.inspect_bundle(sh_zip)
-	var sh_imp: Dictionary = ProjectBundleCls.import_bundle(
-		sh_zip, sh_target_id, "user://projects_media"
-	)
-	var sh_ds_imp: Dictionary = data_store.call(&"import_project_file", sh_zip)
-	check_fn.call(
-		not bool(sh_inspect.get("ok", false))
-		and str(sh_inspect.get("error", "")).contains("canary_marker.sh")
-		and not bool(sh_imp.get("ok", false))
-		and str(sh_imp.get("error", "")).contains("canary_marker.sh")
-		and not bool(sh_ds_imp.get("ok", false))
-		and not DirAccess.dir_exists_absolute(sh_media_dir),
-		"Bundle with media/canary_marker.sh is rejected before writing to projects_media"
+	_assert_disallowed_bundle_rejected(
+		data_store, ProjectSettings.globalize_path("user://exports/smoke_bad_html.kgb.zip"),
+		"bad_html_src", "media/canary_marker.html",
+		{"media/canary_marker.html": "<html><body>canary</body></html>".to_utf8_buffer()},
+		"canary_marker.html", check_fn
 	)
 
-	var html_zip: String = ProjectSettings.globalize_path("user://exports/smoke_bad_html.kgb.zip")
-	var html_proj: Dictionary = ProjectSchemaCls.normalize_project({
-		"id": "bad_html_src",
-		"title": "Bad HTML Bundle",
-		"chapters": [{"id": "ch_1", "title": "Ch 1"}]
-	})
-	((html_proj["chapters"] as Array)[0] as Dictionary)["ref_board"] = {
-		"images": [{"id": "img_1", "path": "media/canary_marker.html"}],
-		"media_refs": []
-	}
-	_write_test_bundle(html_zip, html_proj, {
-		"media/canary_marker.html": "<html><body>canary</body></html>".to_utf8_buffer()
-	})
-	var html_target_id: String = "__smoke_bad_html_target"
-	var html_media_dir: String = ProjectSettings.globalize_path(
-		"user://projects_media/%s" % html_target_id
-	)
-	var html_inspect: Dictionary = ProjectBundleCls.inspect_bundle(html_zip)
-	var html_imp: Dictionary = ProjectBundleCls.import_bundle(
-		html_zip, html_target_id, "user://projects_media"
-	)
-	var html_ds_imp: Dictionary = data_store.call(&"import_project_file", html_zip)
-	check_fn.call(
-		not bool(html_inspect.get("ok", false))
-		and str(html_inspect.get("error", "")).contains("canary_marker.html")
-		and not bool(html_imp.get("ok", false))
-		and str(html_imp.get("error", "")).contains("canary_marker.html")
-		and not bool(html_ds_imp.get("ok", false))
-		and not DirAccess.dir_exists_absolute(html_media_dir),
-		"Bundle with media/canary_marker.html is rejected before writing to projects_media"
-	)
-
-	var valid_zip: String = ProjectSettings.globalize_path(
-		"user://exports/smoke_valid_media.kgb.zip"
-	)
+	var valid_zip: String = ProjectSettings.globalize_path("user://exports/smoke_valid_media.kgb.zip")
 	var valid_proj: Dictionary = ProjectSchemaCls.normalize_project({
-		"id": "legacy_src_id",
-		"title": "Valid Media Bundle",
+		"id": "legacy_src_id", "title": "Valid Media Bundle",
 		"chapters": [{"id": "ch_1", "title": "Ch 1"}]
 	})
 	((valid_proj["chapters"] as Array)[0] as Dictionary)["ref_board"] = {
@@ -298,22 +694,292 @@ static func _test_bundle_media_allowlist_and_refs(
 		and int(valid_inspect.get("media_count", 0)) == 4
 		and bool(valid_imp.get("ok", false))
 		and int(valid_imp.get("media_count", 0)) == 4
-		and FileAccess.file_exists(
-			ProjectSettings.globalize_path("%s/ref_sample.PNG" % valid_base)
-		)
+		and FileAccess.file_exists(ProjectSettings.globalize_path("%s/ref_sample.PNG" % valid_base))
 		and FileAccess.file_exists(
 			ProjectSettings.globalize_path("%s/legacy_still.jpg" % valid_base)
 		)
 		and FileAccess.file_exists(ProjectSettings.globalize_path("%s/clip.MP4" % valid_base))
 		and FileAccess.file_exists(ProjectSettings.globalize_path("%s/voice.wav" % valid_base))
-		and not FileAccess.file_exists(
-			ProjectSettings.globalize_path("%s/orphan.png" % valid_base)
-		),
+		and not FileAccess.file_exists(ProjectSettings.globalize_path("%s/orphan.png" % valid_base)),
 		"Valid .png/audio/video/legacy media imports cleanly and skips unreferenced media"
 	)
 
 	if not valid_id.is_empty():
 		data_store.call(&"delete_project", valid_id)
-	DirAccess.remove_absolute(sh_zip)
-	DirAccess.remove_absolute(html_zip)
 	DirAccess.remove_absolute(valid_zip)
+
+
+## Patches the declared uncompressed size of `target_name` in CD (and optionally LFH) for testing.
+static func _patch_zip_entry_uncomp_size(
+	abs_path: String,
+	target_name: String,
+	new_size: int,
+	patch_lfh: bool
+) -> void:
+	var raw: PackedByteArray = FileAccess.get_file_as_bytes(abs_path)
+	var eocd_off: int = ProjectBundleCls._find_eocd_offset(raw)
+	if eocd_off < 0:
+		return
+	var total_entries: int = raw.decode_u16(eocd_off + 10)
+	var pos: int = raw.decode_u32(eocd_off + 16)
+	for _i: int in range(total_entries):
+		var name_len: int = raw.decode_u16(pos + 28)
+		var extra_len: int = raw.decode_u16(pos + 30)
+		var comment_len: int = raw.decode_u16(pos + 32)
+		var entry_name: String = raw.slice(pos + 46, pos + 46 + name_len).get_string_from_utf8()
+		if entry_name == target_name:
+			raw.encode_u32(pos + 24, new_size)
+			if patch_lfh:
+				var lfh_off: int = raw.decode_u32(pos + 42)
+				raw.encode_u32(lfh_off + 22, new_size)
+			break
+		pos += 46 + name_len + extra_len + comment_len
+	var f: FileAccess = FileAccess.open(abs_path, FileAccess.WRITE)
+	if f != null:
+		f.store_buffer(raw)
+		f.close()
+
+
+## Appends a trailing ZIP comment to a standard EOCD record.
+static func _append_zip_comment(abs_path: String, comment: String) -> void:
+	var raw: PackedByteArray = FileAccess.get_file_as_bytes(abs_path)
+	var eocd_off: int = ProjectBundleCls._find_eocd_offset(raw)
+	if eocd_off < 0:
+		return
+	var comment_bytes: PackedByteArray = comment.to_utf8_buffer()
+	raw.encode_u16(eocd_off + 20, comment_bytes.size())
+	raw.append_array(comment_bytes)
+	var f: FileAccess = FileAccess.open(abs_path, FileAccess.WRITE)
+	if f != null:
+		f.store_buffer(raw)
+		f.close()
+
+
+## Patches the EOCD total-entries u16 field (e.g. to `0xFFFF` to simulate a ZIP64 sentinel).
+static func _patch_eocd_total_entries(abs_path: String, value: int) -> void:
+	var raw: PackedByteArray = FileAccess.get_file_as_bytes(abs_path)
+	var eocd_off: int = ProjectBundleCls._find_eocd_offset(raw)
+	if eocd_off < 0:
+		return
+	raw.encode_u16(eocd_off + 10, value)
+	var f: FileAccess = FileAccess.open(abs_path, FileAccess.WRITE)
+	if f != null:
+		f.store_buffer(raw)
+		f.close()
+
+
+## Runs async WorkerThreadPool bundle export/import round-trip, latency, and error-cleanup checks.
+static func run_async_checks(
+	tree: SceneTree,
+	data_store: Node,
+	check_fn: Callable
+) -> void:
+	var prev_active: String = str(data_store.get(&"active_project_id"))
+	var prev_export_dir: String = str(data_store.get(&"md_export_dir"))
+	var tmp_export_dir: String = ProjectSettings.globalize_path(
+		"user://exports/__async_bundle_test"
+	)
+	DirAccess.make_dir_recursive_absolute(tmp_export_dir)
+	data_store.set(&"md_export_dir", tmp_export_dir)
+
+	var created_v: Variant = data_store.call(
+		&"create_project", "Async Bundle Heavy", 3, 3, 4, "Heavy media fixture", "Chapter 1"
+	)
+	var proj: Dictionary = created_v if created_v is Dictionary else {}
+	var pid: String = str(proj.get("id", ""))
+	var media_size: int = 8 * 1024 * 1024
+	var media_virt: String = "user://projects_media/%s/heavy_clip.mp4" % pid
+	var media_abs: String = ProjectSettings.globalize_path(media_virt)
+	DirAccess.make_dir_recursive_absolute(media_abs.get_base_dir())
+	var payload: PackedByteArray = PackedByteArray()
+	payload.resize(media_size)
+	for i: int in range(0, media_size, 4096):
+		payload[i] = (i / 4096) % 251
+	var mf: FileAccess = FileAccess.open(media_abs, FileAccess.WRITE)
+	if mf != null:
+		mf.store_buffer(payload)
+		mf.close()
+	var ch0: Dictionary = (proj["chapters"] as Array)[0]
+	var rb: Dictionary = ch0["ref_board"]
+	rb["media_refs"] = [{"id": "m_1", "path": media_virt, "label": "heavy_clip.mp4"}]
+	data_store.call(&"save_project", pid, proj)
+
+	var exp_state: Dictionary = {"done": false, "res": {}}
+	var on_exp: Callable = func(res: Dictionary) -> void:
+		exp_state["res"] = res
+		exp_state["done"] = true
+	var t_exp0: int = Time.get_ticks_usec()
+	var exp_tid: int = int(data_store.call(&"export_project_bundle_async", pid, on_exp))
+	var exp_dispatch_ms: float = float(Time.get_ticks_usec() - t_exp0) / 1000.0
+	check_fn.call(
+		exp_tid >= 0 and exp_dispatch_ms < 50.0,
+		"export_project_bundle_async dispatches off-thread in constant time (%.2f ms)"
+		% exp_dispatch_ms
+	)
+	await _await_flag(tree, exp_state, 15.0)
+	var exp_res: Dictionary = exp_state["res"]
+	var zip_path: String = str(exp_res.get("path", ""))
+	check_fn.call(
+		bool(exp_state["done"]) and bool(exp_res.get("ok", false))
+		and int(exp_res.get("media_count", 0)) == 1
+		and FileAccess.file_exists(zip_path),
+		"export_project_bundle_async completes with valid 8 MB .kgb.zip bundle"
+	)
+
+	ProjectBundleCls.reset_zip_open_count()
+	var imp_state: Dictionary = {"done": false, "res": {}}
+	var on_imp: Callable = func(res: Dictionary) -> void:
+		imp_state["res"] = res
+		imp_state["done"] = true
+	var t_imp0: int = Time.get_ticks_usec()
+	var imp_tid: int = int(data_store.call(&"import_project_file_async", zip_path, on_imp))
+	var imp_dispatch_ms: float = float(Time.get_ticks_usec() - t_imp0) / 1000.0
+	check_fn.call(
+		imp_tid >= 0 and imp_dispatch_ms < 50.0,
+		"import_project_file_async dispatches off-thread in constant time (%.2f ms)"
+		% imp_dispatch_ms
+	)
+	await _await_flag(tree, imp_state, 15.0)
+	var async_zip_opens: int = ProjectBundleCls.get_zip_open_count()
+	var imp_res: Dictionary = imp_state["res"]
+	var imp_id: String = str(imp_res.get("project_id", ""))
+	var imp_proj: Dictionary = imp_res.get("project", {})
+	var imp_media_path: String = ""
+	if not imp_proj.is_empty():
+		var ich0: Dictionary = (imp_proj["chapters"] as Array)[0]
+		imp_media_path = str(
+			((ich0["ref_board"] as Dictionary)["media_refs"] as Array)[0]["path"]
+		)
+	var imp_media_abs: String = ProjectSettings.globalize_path(imp_media_path)
+	var imp_file_len: int = 0
+	if FileAccess.file_exists(imp_media_abs):
+		var rf: FileAccess = FileAccess.open(imp_media_abs, FileAccess.READ)
+		if rf != null:
+			imp_file_len = rf.get_length()
+			rf.close()
+	check_fn.call(
+		bool(imp_state["done"]) and bool(imp_res.get("ok", false))
+		and not imp_id.is_empty() and imp_id != pid
+		and imp_media_path == "user://projects_media/%s/heavy_clip.mp4" % imp_id
+		and imp_file_len == media_size,
+		"import_project_file_async unpacks 8 MB media, rewrites paths, and registers project"
+	)
+	check_fn.call(
+		async_zip_opens == 1,
+		"import_project_file_async opens and parses .kgb.zip archive exactly once (opens=%d)"
+		% async_zip_opens
+	)
+	check_fn.call(
+		_count_staging_dirs() == 0,
+		"import_project_file_async leaves zero staging directories after success"
+	)
+
+	await _test_async_import_error_cleanup(tree, data_store, tmp_export_dir, check_fn)
+	await _test_projects_tab_async_guard_and_detach(tree, data_store, pid, check_fn)
+
+	data_store.call(&"wait_for_bundle_tasks")
+	data_store.call(&"delete_project", pid)
+	if not imp_id.is_empty():
+		data_store.call(&"delete_project", imp_id)
+	if not zip_path.is_empty() and FileAccess.file_exists(zip_path):
+		DirAccess.remove_absolute(zip_path)
+	ProjectBundleCls._delete_dir_recursive(tmp_export_dir)
+	data_store.set(&"md_export_dir", prev_export_dir)
+	data_store.call(&"set_active_project", prev_active)
+
+
+## Verifies async import cleans up staging directories when archive validation or parsing fails.
+static func _test_async_import_error_cleanup(
+	tree: SceneTree,
+	data_store: Node,
+	tmp_dir: String,
+	check_fn: Callable
+) -> void:
+	var missing_state: Dictionary = {"done": false, "res": {}}
+	var on_missing: Callable = func(res: Dictionary) -> void:
+		missing_state["res"] = res
+		missing_state["done"] = true
+	data_store.call(
+		&"import_project_file_async", tmp_dir.path_join("does_not_exist.kgb.zip"), on_missing
+	)
+	await _await_flag(tree, missing_state, 10.0)
+	var missing_res: Dictionary = missing_state["res"]
+	check_fn.call(
+		bool(missing_state["done"]) and not bool(missing_res.get("ok", true))
+		and _count_staging_dirs() == 0,
+		"import_project_file_async fails cleanly on missing file with zero staging leftovers"
+	)
+
+	var bad_zip: String = tmp_dir.path_join("invalid_no_project.kgb.zip")
+	var packer: ZIPPacker = ZIPPacker.new()
+	if packer.open(bad_zip) == OK:
+		packer.start_file("media/orphan.bin")
+		packer.write_file(PackedByteArray([1, 2, 3, 4]))
+		packer.close_file()
+		packer.close()
+	var bad_state: Dictionary = {"done": false, "res": {}}
+	var on_bad: Callable = func(res: Dictionary) -> void:
+		bad_state["res"] = res
+		bad_state["done"] = true
+	data_store.call(&"import_project_file_async", bad_zip, on_bad)
+	await _await_flag(tree, bad_state, 10.0)
+	var bad_res: Dictionary = bad_state["res"]
+	check_fn.call(
+		bool(bad_state["done"]) and not bool(bad_res.get("ok", true))
+		and _count_staging_dirs() == 0,
+		"import_project_file_async fails cleanly on missing project.json with zero staging leftovers"
+	)
+	DirAccess.remove_absolute(bad_zip)
+
+
+## Verifies ProjectsTab busy guard and stale-callback safety when removed from scene tree.
+static func _test_projects_tab_async_guard_and_detach(
+	tree: SceneTree,
+	data_store: Node,
+	pid: String,
+	check_fn: Callable
+) -> void:
+	var packed: Resource = ResourceLoader.load("res://scenes/tabs/projects_tab.tscn")
+	if not (packed is PackedScene):
+		check_fn.call(false, "Loaded projects_tab.tscn for async UI guard test")
+		return
+	var tab: Control = (packed as PackedScene).instantiate() as Control
+	tree.root.add_child(tab)
+	tab.call(&"_on_export_bundle_pressed", pid)
+	var busy_after_first: bool = bool(tab.get(&"_bundle_op_busy"))
+	tab.call(&"_on_export_bundle_pressed", pid)
+	var status_lbl: Label = tab.get(&"_status_label") as Label
+	var busy_msg_shown: bool = status_lbl != null and not status_lbl.text.is_empty()
+	tree.root.remove_child(tab)
+	tab.free()
+	data_store.call(&"wait_for_bundle_tasks")
+	await tree.process_frame
+	await tree.process_frame
+	check_fn.call(
+		busy_after_first and busy_msg_shown,
+		"ProjectsTab sets busy guard on async bundle export and safely ignores callbacks after free"
+	)
+
+
+## Polls `state["done"]` across process frames until true or `timeout_sec` elapses.
+static func _await_flag(tree: SceneTree, state: Dictionary, timeout_sec: float) -> void:
+	var deadline: int = Time.get_ticks_usec() + int(timeout_sec * 1000000.0)
+	while not bool(state.get("done", false)) and Time.get_ticks_usec() < deadline:
+		await tree.process_frame
+
+
+## Counts any leftover `__import_staging_*` directories under `user://projects_media`.
+static func _count_staging_dirs() -> int:
+	var abs_media: String = ProjectSettings.globalize_path("user://projects_media")
+	var dir: DirAccess = DirAccess.open(abs_media)
+	if dir == null:
+		return 0
+	var count: int = 0
+	dir.list_dir_begin()
+	var name: String = dir.get_next()
+	while not name.is_empty():
+		if dir.current_is_dir() and name.begins_with("__import_staging_"):
+			count += 1
+		name = dir.get_next()
+	dir.list_dir_end()
+	return count

@@ -150,3 +150,75 @@ static func test_entity_registry_and_beat_tags(
 		and usr_prompt.contains("Entities: Captain Volkov"),
 		"AIBackend prompt includes registered entities alongside prose lore"
 	)
+
+	_test_cyrillic_transliteration_and_ru_prompts(check_fn)
+
+
+## Verifies Cyrillic slug transliteration, prose seeding/migration, and Russian prompt badges.
+static func _test_cyrillic_transliteration_and_ru_prompts(check_fn: Callable) -> void:
+	var slug_a: String = EntityRegistryCls.sanitize_slug("Капитан Волков")
+	var slug_b: String = EntityRegistryCls.sanitize_slug("Ёжик в тумане")
+	var slug_c: String = EntityRegistryCls.sanitize_slug("Объект Щит-7")
+	check_fn.call(
+		slug_a == "kapitan_volkov" and slug_b == "yozhik_v_tumane" and slug_c == "obekt_shchit_7"
+		and EntityRegistryCls.is_valid_slug(slug_a)
+		and EntityRegistryCls.is_valid_slug(slug_b)
+		and EntityRegistryCls.is_valid_slug(slug_c),
+		"EntityRegistry.sanitize_slug transliterates Cyrillic to valid ASCII slugs (%s, %s, %s)"
+		% [slug_a, slug_b, slug_c]
+	)
+
+	var ru_seed_proj: Dictionary = ProjectSchemaCls.create_game_project("ru_seed_test", "Русский тест")
+	var seed_bible: Dictionary = ru_seed_proj["bible"]
+	seed_bible["protagonist"] = "Инспектор Орлов — следователь"
+	seed_bible["characters"] = "Механик Щукин — инженер дока"
+	seed_bible["world"] = "Затопленный Док — старый порт"
+	seed_bible["items"] = "Латунный Ключ — открывает шлюз"
+	seed_bible["enemies"] = "Глубоководный Дайвер — враг в броне"
+	var seeded_ru: int = EntityRegistryCls.seed_entities_from_prose(ru_seed_proj)
+	var ru_ents: Array = EntityRegistryCls.get_entities(ru_seed_proj)
+	var all_valid_slugs: bool = (seeded_ru == 5 and ru_ents.size() == 5)
+	for ent_v: Variant in ru_ents:
+		if ent_v is Dictionary:
+			var sl: String = str((ent_v as Dictionary).get("slug", ""))
+			if not EntityRegistryCls.is_valid_slug(sl) or sl.begins_with("entity"):
+				all_valid_slugs = false
+	check_fn.call(
+		all_valid_slugs,
+		"Cyrillic seed_entities_from_prose creates all 5 entities with readable ASCII slugs (%d)"
+		% seeded_ru
+	)
+
+	var ru_mig_proj: Dictionary = ProjectSchemaCls.create_game_project("ru_mig_test", "Миграция")
+	var mig_bible: Dictionary = ru_mig_proj["bible"]
+	mig_bible["protagonist"] = "Капитан Белла — командир\nМеханики: Крюк-кошка и фонарь"
+	mig_bible["characters"] = "Доктор Ежов — учёный"
+	mig_bible["items"] = "Серебряный Револьвер — табельное оружие"
+	mig_bible["enemies"] = "Теневой Страж — патрульный"
+	var mig_cnt: int = EntityRegistryCls.auto_migrate_bible_prose(ru_mig_proj)
+	check_fn.call(
+		mig_cnt == 4 and str(mig_bible.get("gameplay_mechanics", "")).contains("Крюк-кошка"),
+		"Cyrillic auto_migrate_bible_prose migrates all 4 entities and keeps RU mechanics (%d)"
+		% mig_cnt
+	)
+
+	var manual_ru: Dictionary = EntityRegistryCls.create_entity(
+		ru_mig_proj, "character", "Следователь Громов", "", ["Громов"], "Сыщик", true
+	)
+	var man_slug: String = str(manual_ru.get("slug", ""))
+	check_fn.call(
+		man_slug == "sledovatel_gromov",
+		"Manual create_entity on Cyrillic name produces transliterated slug (%s)" % man_slug
+	)
+
+	var ru_protag_txt: String = EntityRegistryCls.format_protagonists_for_prompt(mig_bible, "ru")
+	var ru_ents_txt: String = EntityRegistryCls.format_entities_for_prompt(mig_bible, "ru")
+	check_fn.call(
+		ru_protag_txt.contains("Псевдонимы: Громов")
+		and not ru_protag_txt.contains("Aliases:")
+		and ru_ents_txt.contains("[ПЕРСОНАЖ ★ ПРОТАГОНИСТ]")
+		and ru_ents_txt.contains("[ПРЕДМЕТ]")
+		and ru_ents_txt.contains("[ВРАГ]")
+		and not ru_ents_txt.contains("CHARACTER ★ PROTAGONIST"),
+		"EntityRegistry RU prompt formatters emit Russian type badges and alias labels"
+	)

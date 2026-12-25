@@ -17,7 +17,9 @@
       ],
       "label": "a rocket",
       "notes": "",
-      "chapter": "Chapter 1: Black Mesa Inbound"
+      "chapter": "Chapter 1: Black Mesa Inbound",
+      "label_ru": "ракета",
+      "notes_ru": ""
     },
     {
       "id": "bm_002",
@@ -30,7 +32,9 @@
       ],
       "label": "a helicopter",
       "notes": "",
-      "chapter": "Chapter 1: Black Mesa Inbound"
+      "chapter": "Chapter 1: Black Mesa Inbound",
+      "label_ru": "вертолёт",
+      "notes_ru": ""
     },
     {
       "id": "bm_003",
@@ -43,7 +47,9 @@
       ],
       "label": "we are never going to see that robot again. Missed opportunity",
       "notes": "",
-      "chapter": "Chapter 1: Black Mesa Inbound"
+      "chapter": "Chapter 1: Black Mesa Inbound",
+      "label_ru": "мы больше никогда не увидим этого робота — упущенная возможность",
+      "notes_ru": ""
     },
     {
       "id": "bm_004",
@@ -55,7 +61,9 @@
       ],
       "label": "GMan and radiation",
       "notes": "",
-      "chapter": "Chapter 1: Black Mesa Inbound"
+      "chapter": "Chapter 1: Black Mesa Inbound",
+      "label_ru": "G-Man и радиация",
+      "notes_ru": ""
     },
     {
       "id": "bm_005",
@@ -67,7 +75,9 @@
       ],
       "label": "The Test Chamber",
       "notes": "",
-      "chapter": "Chapter 2: Anomalous Materials"
+      "chapter": "Chapter 2: Anomalous Materials",
+      "label_ru": "испытательная камера",
+      "notes_ru": ""
     },
     {
       "id": "bm_006",
@@ -79,7 +89,9 @@
       ],
       "label": "We see Xen. we are going to get there much later",
       "notes": "",
-      "chapter": "Chapter 2: Anomalous Materials"
+      "chapter": "Chapter 2: Anomalous Materials",
+      "label_ru": "видим Зен — туда мы попадём гораздо позже",
+      "notes_ru": ""
     },
     {
       "id": "bm_007",
@@ -91,7 +103,9 @@
       ],
       "label": "New enemy: vortigaunts",
       "notes": "",
-      "chapter": "Enemy Debuts"
+      "chapter": "Enemy Debuts",
+      "label_ru": "новый враг: вортигонты",
+      "notes_ru": ""
     },
     {
       "id": "bm_008",
@@ -103,7 +117,9 @@
       ],
       "label": "New enemy: headcrab",
       "notes": "",
-      "chapter": "Enemy Debuts"
+      "chapter": "Enemy Debuts",
+      "label_ru": "новый враг: хэдкраб",
+      "notes_ru": ""
     },
     {
       "id": "bm_009",
@@ -115,7 +131,9 @@
       ],
       "label": "New enemy: zombie",
       "notes": "",
-      "chapter": "Enemy Debuts"
+      "chapter": "Enemy Debuts",
+      "label_ru": "новый враг: зомби",
+      "notes_ru": ""
     },
     {
       "id": "bm_010",
@@ -127,7 +145,9 @@
       ],
       "label": "a hole in the wall",
       "notes": "",
-      "chapter": "Chapter 3: Unforeseen Consequences"
+      "chapter": "Chapter 3: Unforeseen Consequences",
+      "label_ru": "дыра в стене",
+      "notes_ru": ""
     },
     {
       "id": "bm_011",
@@ -139,7 +159,9 @@
       ],
       "label": "New enemy: barnacle",
       "notes": "",
-      "chapter": "Enemy Debuts"
+      "chapter": "Enemy Debuts",
+      "label_ru": "новый враг: барнакл",
+      "notes_ru": ""
     },
     {
       "id": "bm_012",
@@ -151,7 +173,9 @@
       ],
       "label": "New enemy: dog",
       "notes": "",
-      "chapter": "Enemy Debuts"
+      "chapter": "Enemy Debuts",
+      "label_ru": "новый враг: хаундай (собака)",
+      "notes_ru": ""
     },
     {
       "id": "bm_013",
@@ -163,7 +187,9 @@
       ],
       "label": "Mini loop. Also, off the road principle. Never a straight way.",
       "notes": "",
-      "chapter": "Chapter 3: Unforeseen Consequences"
+      "chapter": "Chapter 3: Unforeseen Consequences",
+      "label_ru": "мини-петля + принцип «сверни с дороги»: никогда не иди напрямую",
+      "notes_ru": ""
     },
     {
       "id": "bm_014",
@@ -177,7 +203,9 @@
       ],
       "label": "Another mini loop to activate the Akira elevator",
       "notes": "",
-      "chapter": "Chapter 3: Unforeseen Consequences"
+      "chapter": "Chapter 3: Unforeseen Consequences",
+      "label_ru": "ещё одна мини-петля для запуска лифта в духе «Акиры»",
+      "notes_ru": ""
     },
     {
       "id": "bm_015",
@@ -189,7 +217,9 @@
       ],
       "label": "Alternative route.",
       "notes": "",
-      "chapter": "Chapter 3: Unforeseen Consequences"
+      "chapter": "Chapter 3: Unforeseen Consequences",
+      "label_ru": "альтернативный маршрут",
+      "notes_ru": ""
     },
     {
       "id": "bm_016",
@@ -201,7 +231,9 @@
       ],
       "label": "New enemy: there should be a bullsquid. I missed him",
       "notes": "",
-      "chapter": "Enemy Debuts"
+      "chapter": "Enemy Debuts",
+      "label_ru": "новый враг: здесь должен быть буллсквид, я его пропустил",
+      "notes_ru": ""
     },
     {
       "id": "bm_017",
@@ -213,7 +245,9 @@
       ],
       "label": "A platforming section",
       "notes": "",
-      "chapter": "Chapter 3: Unforeseen Consequences"
+      "chapter": "Chapter 3: Unforeseen Consequences",
+      "label_ru": "секция платформинга",
+      "notes_ru": ""
     },
     {
       "id": "bm_018",
@@ -229,7 +263,9 @@
       ],
       "label": "a hole in the wall + loop + alternative path",
       "notes": "You have to switch off the electricity to move forward",
-      "chapter": "Chapter 4: Office Complex"
+      "chapter": "Chapter 4: Office Complex",
+      "label_ru": "дыра в стене + петля + обходной путь",
+      "notes_ru": "Нужно отключить электричество, чтобы пройти дальше."
     },
     {
       "id": "bm_019",
@@ -242,7 +278,9 @@
       ],
       "label": "a change of route. Break the pattern",
       "notes": "",
-      "chapter": "Chapter 4: Office Complex"
+      "chapter": "Chapter 4: Office Complex",
+      "label_ru": "смена маршрута — ломаем шаблон",
+      "notes_ru": ""
     },
     {
       "id": "bm_020",
@@ -254,7 +292,9 @@
       ],
       "label": "New enemy: a turret",
       "notes": "",
-      "chapter": "Enemy Debuts"
+      "chapter": "Enemy Debuts",
+      "label_ru": "новый враг: турель",
+      "notes_ru": ""
     },
     {
       "id": "bm_021",
@@ -270,7 +310,9 @@
       ],
       "label": "a loop and a puzzle",
       "notes": "You have to move the platform to get to the other side",
-      "chapter": "Chapter 4: Office Complex"
+      "chapter": "Chapter 4: Office Complex",
+      "label_ru": "петля и пазл",
+      "notes_ru": "Нужно передвинуть платформу, чтобы перебраться на ту сторону."
     },
     {
       "id": "bm_022",
@@ -282,7 +324,9 @@
       ],
       "label": "interconnectedness and a Citadel",
       "notes": "You can see where you have to go next before you get there",
-      "chapter": "Chapter 4: Office Complex"
+      "chapter": "Chapter 4: Office Complex",
+      "label_ru": "взаимосвязанность уровней и принцип Цитадели",
+      "notes_ru": "Видно, куда нужно идти дальше, ещё до того, как туда доберёшься."
     },
     {
       "id": "bm_023",
@@ -295,7 +339,9 @@
       ],
       "label": "Mines",
       "notes": "",
-      "chapter": "Chapter 5: We've Got Hostiles"
+      "chapter": "Chapter 5: We've Got Hostiles",
+      "label_ru": "мины",
+      "notes_ru": ""
     },
     {
       "id": "bm_024",
@@ -307,7 +353,9 @@
       ],
       "label": "another turret + creating your own path",
       "notes": "",
-      "chapter": "Chapter 5: We've Got Hostiles"
+      "chapter": "Chapter 5: We've Got Hostiles",
+      "label_ru": "ещё одна турель + прокладываем собственный путь",
+      "notes_ru": ""
     },
     {
       "id": "bm_025",
@@ -319,7 +367,9 @@
       ],
       "label": "New enemy: HECU",
       "notes": "",
-      "chapter": "Enemy Debuts"
+      "chapter": "Enemy Debuts",
+      "label_ru": "новый враг: спецназ HECU",
+      "notes_ru": ""
     },
     {
       "id": "bm_026",
@@ -331,7 +381,9 @@
       ],
       "label": "we have a new gun",
       "notes": "",
-      "chapter": "Chapter 5: We've Got Hostiles"
+      "chapter": "Chapter 5: We've Got Hostiles",
+      "label_ru": "новое оружие",
+      "notes_ru": ""
     },
     {
       "id": "bm_027",
@@ -343,7 +395,9 @@
       ],
       "label": "those are big arenas with different levels",
       "notes": "",
-      "chapter": "Chapter 5: We've Got Hostiles"
+      "chapter": "Chapter 5: We've Got Hostiles",
+      "label_ru": "большие многоуровневые арены",
+      "notes_ru": ""
     },
     {
       "id": "bm_028",
@@ -355,7 +409,9 @@
       ],
       "label": "a shotgun",
       "notes": "",
-      "chapter": "Chapter 5: We've Got Hostiles"
+      "chapter": "Chapter 5: We've Got Hostiles",
+      "label_ru": "дробовик",
+      "notes_ru": ""
     },
     {
       "id": "bm_029",
@@ -367,7 +423,9 @@
       ],
       "label": "we see the surface for the first time",
       "notes": "",
-      "chapter": "Chapter 5: We've Got Hostiles"
+      "chapter": "Chapter 5: We've Got Hostiles",
+      "label_ru": "впервые видим поверхность",
+      "notes_ru": ""
     },
     {
       "id": "bm_030",
@@ -379,7 +437,9 @@
       ],
       "label": "the Citadel",
       "notes": "",
-      "chapter": "Chapter 5: We've Got Hostiles"
+      "chapter": "Chapter 5: We've Got Hostiles",
+      "label_ru": "принцип Цитадели (ориентир)",
+      "notes_ru": ""
     },
     {
       "id": "bm_031",
@@ -391,7 +451,9 @@
       ],
       "label": "a train",
       "notes": "",
-      "chapter": "Chapter 6: Blast Pit"
+      "chapter": "Chapter 6: Blast Pit",
+      "label_ru": "поезд",
+      "notes_ru": ""
     },
     {
       "id": "bm_032",
@@ -403,7 +465,9 @@
       ],
       "label": "alternative path",
       "notes": "",
-      "chapter": "Chapter 6: Blast Pit"
+      "chapter": "Chapter 6: Blast Pit",
+      "label_ru": "обходной путь",
+      "notes_ru": ""
     },
     {
       "id": "bm_033",
@@ -415,7 +479,9 @@
       ],
       "label": "a hub",
       "notes": "",
-      "chapter": "Chapter 6: Blast Pit"
+      "chapter": "Chapter 6: Blast Pit",
+      "label_ru": "хаб",
+      "notes_ru": ""
     },
     {
       "id": "bm_034",
@@ -427,7 +493,9 @@
       ],
       "label": "New enemy: that thing",
       "notes": "",
-      "chapter": "Enemy Debuts"
+      "chapter": "Enemy Debuts",
+      "label_ru": "новый враг: эта тварь (тентакли)",
+      "notes_ru": ""
     },
     {
       "id": "bm_035",
@@ -442,7 +510,9 @@
       ],
       "label": "that thing",
       "notes": "Also this is going to be a loop. We have to activate the engine to kill that thing",
-      "chapter": "Chapter 6: Blast Pit"
+      "chapter": "Chapter 6: Blast Pit",
+      "label_ru": "эта тварь (тентакли)",
+      "notes_ru": "Здесь тоже будет петля: нужно запустить двигатель, чтобы убить эту тварь."
     },
     {
       "id": "bm_036",
@@ -454,7 +524,9 @@
       ],
       "label": "We return to the blast pit using a different path. Good",
       "notes": "",
-      "chapter": "Chapter 6: Blast Pit"
+      "chapter": "Chapter 6: Blast Pit",
+      "label_ru": "возвращаемся в ракетную шахту другим путём — хорошо",
+      "notes_ru": ""
     },
     {
       "id": "bm_037",
@@ -466,7 +538,9 @@
       ],
       "label": "activate another mechanism",
       "notes": "",
-      "chapter": "Chapter 6: Blast Pit"
+      "chapter": "Chapter 6: Blast Pit",
+      "label_ru": "активируем ещё один механизм",
+      "notes_ru": ""
     },
     {
       "id": "bm_038",
@@ -478,7 +552,9 @@
       ],
       "label": "we kill it",
       "notes": "",
-      "chapter": "Chapter 6: Blast Pit"
+      "chapter": "Chapter 6: Blast Pit",
+      "label_ru": "убиваем его",
+      "notes_ru": ""
     },
     {
       "id": "bm_039",
@@ -490,7 +566,9 @@
       ],
       "label": "break the pattern",
       "notes": "It can also be called “a vent fall” because it happens often when you are in a vent (HL, HL2, everywhere)",
-      "chapter": "Chapter 6: Blast Pit"
+      "chapter": "Chapter 6: Blast Pit",
+      "label_ru": "ломаем шаблон",
+      "notes_ru": "Это также можно назвать «падением из вентиляции» — такое постоянно случается в вентиляции (HL, HL2, везде)."
     },
     {
       "id": "bm_040",
@@ -503,7 +581,9 @@
       ],
       "label": "the mines",
       "notes": "",
-      "chapter": "Chapter 6: Blast Pit"
+      "chapter": "Chapter 6: Blast Pit",
+      "label_ru": "мины",
+      "notes_ru": ""
     },
     {
       "id": "bm_041",
@@ -515,7 +595,9 @@
       ],
       "label": "New enemy: Gargantua",
       "notes": "",
-      "chapter": "Enemy Debuts"
+      "chapter": "Enemy Debuts",
+      "label_ru": "новый враг: Гаргантюа",
+      "notes_ru": ""
     },
     {
       "id": "bm_042",
@@ -529,7 +611,9 @@
       ],
       "label": "We see a gargantua",
       "notes": "Also, NPC fight. You have to have two types of NPCs fighting. It’s cool to watch",
-      "chapter": "Chapter 7: Power Up"
+      "chapter": "Chapter 7: Power Up",
+      "label_ru": "видим Гаргантюа",
+      "notes_ru": "Ещё и драка NPC: два вида врагов сражаются друг с другом — за этим круто наблюдать."
     },
     {
       "id": "bm_043",
@@ -541,7 +625,9 @@
       ],
       "label": "a fall",
       "notes": "",
-      "chapter": "Chapter 7: Power Up"
+      "chapter": "Chapter 7: Power Up",
+      "label_ru": "падение",
+      "notes_ru": ""
     },
     {
       "id": "bm_044",
@@ -553,7 +639,9 @@
       ],
       "label": "Backtracking",
       "notes": "",
-      "chapter": "Chapter 7: Power Up"
+      "chapter": "Chapter 7: Power Up",
+      "label_ru": "бэктрекинг",
+      "notes_ru": ""
     },
     {
       "id": "bm_045",
@@ -566,7 +654,9 @@
       ],
       "label": "a loop is complete. Gargantua is dead",
       "notes": "",
-      "chapter": "Chapter 7: Power Up"
+      "chapter": "Chapter 7: Power Up",
+      "label_ru": "петля замкнулась — Гаргантюа мёртв",
+      "notes_ru": ""
     },
     {
       "id": "bm_046",
@@ -578,7 +668,9 @@
       ],
       "label": "A train section",
       "notes": "",
-      "chapter": "Chapter 8: On a Rail"
+      "chapter": "Chapter 8: On a Rail",
+      "label_ru": "секция на поезде",
+      "notes_ru": ""
     },
     {
       "id": "bm_047",
@@ -594,7 +686,9 @@
       ],
       "label": "postpone the resolution",
       "notes": "We have to power up the train to move forward",
-      "chapter": "Chapter 8: On a Rail"
+      "chapter": "Chapter 8: On a Rail",
+      "label_ru": "откладываем развязку",
+      "notes_ru": "Нужно подать питание на поезд, чтобы ехать дальше."
     },
     {
       "id": "bm_048",
@@ -607,7 +701,9 @@
       ],
       "label": "another NPC fight",
       "notes": "",
-      "chapter": "Chapter 8: On a Rail"
+      "chapter": "Chapter 8: On a Rail",
+      "label_ru": "ещё одна схватка NPC между собой",
+      "notes_ru": ""
     },
     {
       "id": "bm_049",
@@ -620,7 +716,9 @@
       ],
       "label": "we have to fire the rocket",
       "notes": "The Citadel. The section is built all around that rocket",
-      "chapter": "Chapter 8: On a Rail"
+      "chapter": "Chapter 8: On a Rail",
+      "label_ru": "нужно запустить ракету",
+      "notes_ru": "Принцип Цитадели: вся секция построена вокруг этой ракеты."
     },
     {
       "id": "bm_050",
@@ -633,7 +731,9 @@
       ],
       "label": "another break the pattern moment",
       "notes": "Instead of continuing riding on our bulletproof train, we blow it up",
-      "chapter": "Chapter 9: Apprehension"
+      "chapter": "Chapter 9: Apprehension",
+      "label_ru": "ещё один момент слома шаблона",
+      "notes_ru": "Вместо того чтобы ехать дальше на пуленепробиваемом поезде, мы его взрываем."
     },
     {
       "id": "bm_051",
@@ -645,7 +745,9 @@
       ],
       "label": "We have a fish",
       "notes": "",
-      "chapter": "Chapter 9: Apprehension"
+      "chapter": "Chapter 9: Apprehension",
+      "label_ru": "у нас тут рыба (ихтиозавр)",
+      "notes_ru": ""
     },
     {
       "id": "bm_052",
@@ -657,7 +759,9 @@
       ],
       "label": "New enemy: the fish",
       "notes": "",
-      "chapter": "Enemy Debuts"
+      "chapter": "Enemy Debuts",
+      "label_ru": "новый враг: рыба (ихтиозавр)",
+      "notes_ru": ""
     },
     {
       "id": "bm_053",
@@ -669,7 +773,9 @@
       ],
       "label": "we have a crossbow",
       "notes": "",
-      "chapter": "Chapter 9: Apprehension"
+      "chapter": "Chapter 9: Apprehension",
+      "label_ru": "получаем арбалет",
+      "notes_ru": ""
     },
     {
       "id": "bm_054",
@@ -681,7 +787,9 @@
       ],
       "label": "hole in the wall",
       "notes": "",
-      "chapter": "Chapter 9: Apprehension"
+      "chapter": "Chapter 9: Apprehension",
+      "label_ru": "дыра в стене",
+      "notes_ru": ""
     },
     {
       "id": "bm_055",
@@ -696,7 +804,9 @@
       ],
       "label": "a mini loop",
       "notes": "The space is used twice. Frist to move forward. Then we go to the second floor and activate the press",
-      "chapter": "Chapter 9: Apprehension"
+      "chapter": "Chapter 9: Apprehension",
+      "label_ru": "мини-петля",
+      "notes_ru": "Пространство используется дважды: сперва чтобы пройти вперёд, затем поднимаемся на второй этаж и включаем пресс."
     },
     {
       "id": "bm_056",
@@ -708,7 +818,9 @@
       ],
       "label": "Fucking black ops",
       "notes": "",
-      "chapter": "Chapter 9: Apprehension"
+      "chapter": "Chapter 9: Apprehension",
+      "label_ru": "чёртовы «чёрные оперативники» (Black Ops)",
+      "notes_ru": ""
     },
     {
       "id": "bm_057",
@@ -720,7 +832,9 @@
       ],
       "label": "New enemy: black ops",
       "notes": "",
-      "chapter": "Enemy Debuts"
+      "chapter": "Enemy Debuts",
+      "label_ru": "новый враг: Black Ops",
+      "notes_ru": ""
     },
     {
       "id": "bm_058",
@@ -733,7 +847,9 @@
       ],
       "label": "HECU capture us",
       "notes": "They throw us into the trash compactor. We got Phasma’d",
-      "chapter": "Chapter 9: Apprehension"
+      "chapter": "Chapter 9: Apprehension",
+      "label_ru": "HECU берут нас в плен",
+      "notes_ru": "Нас бросают в мусорный пресс — прямо как Фазму."
     },
     {
       "id": "bm_059",
@@ -746,7 +862,9 @@
       ],
       "label": "Fresh air again",
       "notes": "",
-      "chapter": "Chapter 9: Apprehension"
+      "chapter": "Chapter 9: Apprehension",
+      "label_ru": "снова свежий воздух",
+      "notes_ru": ""
     },
     {
       "id": "bm_060",
@@ -758,7 +876,9 @@
       ],
       "label": "more valves (i also forgot to write about cables)",
       "notes": "",
-      "chapter": "Chapter 10: Residue Processing"
+      "chapter": "Chapter 10: Residue Processing",
+      "label_ru": "ещё вентили (и я забыл написать про кабели)",
+      "notes_ru": ""
     },
     {
       "id": "bm_061",
@@ -770,7 +890,9 @@
       ],
       "label": "More alternative paths",
       "notes": "",
-      "chapter": "Chapter 10: Residue Processing"
+      "chapter": "Chapter 10: Residue Processing",
+      "label_ru": "ещё обходные пути",
+      "notes_ru": ""
     },
     {
       "id": "bm_062",
@@ -782,7 +904,9 @@
       ],
       "label": "it’s more of a navigational puzzle",
       "notes": "To this day, i still don’t know where to go",
-      "chapter": "Chapter 10: Residue Processing"
+      "chapter": "Chapter 10: Residue Processing",
+      "label_ru": "это скорее навигационная головоломка",
+      "notes_ru": "Я до сих пор не понимаю, куда там идти."
     },
     {
       "id": "bm_063",
@@ -796,7 +920,9 @@
       ],
       "label": "a hub and a loop",
       "notes": "We have to go through that door. But we can’t do it without the scientists",
-      "chapter": "Chapter 11: Questionable Ethics"
+      "chapter": "Chapter 11: Questionable Ethics",
+      "label_ru": "хаб и петля",
+      "notes_ru": "Нужно пройти через ту дверь, но без учёных этого не сделать."
     },
     {
       "id": "bm_064",
@@ -808,7 +934,9 @@
       ],
       "label": "New enemy: that big guy",
       "notes": "",
-      "chapter": "Enemy Debuts"
+      "chapter": "Enemy Debuts",
+      "label_ru": "новый враг: этот здоровяк (инопланетный пехотинец)",
+      "notes_ru": ""
     },
     {
       "id": "bm_065",
@@ -820,7 +948,9 @@
       ],
       "label": "BUGS!",
       "notes": "",
-      "chapter": "Chapter 11: Questionable Ethics"
+      "chapter": "Chapter 11: Questionable Ethics",
+      "label_ru": "ЖУКИ (снарки)!",
+      "notes_ru": ""
     },
     {
       "id": "bm_066",
@@ -832,7 +962,9 @@
       ],
       "label": "Gauss gun",
       "notes": "",
-      "chapter": "Chapter 11: Questionable Ethics"
+      "chapter": "Chapter 11: Questionable Ethics",
+      "label_ru": "гаусс-пушка",
+      "notes_ru": ""
     },
     {
       "id": "bm_067",
@@ -846,7 +978,9 @@
       ],
       "label": "Also, we have to activate 3 lasers to move forward",
       "notes": "",
-      "chapter": "Chapter 11: Questionable Ethics"
+      "chapter": "Chapter 11: Questionable Ethics",
+      "label_ru": "также нужно активировать 3 лазера, чтобы пройти дальше",
+      "notes_ru": ""
     },
     {
       "id": "bm_068",
@@ -859,7 +993,9 @@
       ],
       "label": "There was also the Citadel moment",
       "notes": "We saw those scientists early on. We coudn’t get them because of that crazy machine",
-      "chapter": "Chapter 11: Questionable Ethics"
+      "chapter": "Chapter 11: Questionable Ethics",
+      "label_ru": "здесь тоже был момент «Цитадели»",
+      "notes_ru": "Мы видели этих учёных раньше, но не могли до них добраться из-за той безумной машины."
     },
     {
       "id": "bm_069",
@@ -871,7 +1007,9 @@
       ],
       "label": "a literal hole in the wall",
       "notes": "",
-      "chapter": "Chapter 11: Questionable Ethics"
+      "chapter": "Chapter 11: Questionable Ethics",
+      "label_ru": "буквально дыра в стене",
+      "notes_ru": ""
     },
     {
       "id": "bm_070",
@@ -884,7 +1022,9 @@
       ],
       "label": "the loop is complete with a bang. Kill those soldiers",
       "notes": "",
-      "chapter": "Chapter 11: Questionable Ethics"
+      "chapter": "Chapter 11: Questionable Ethics",
+      "label_ru": "петля замыкается эффектно — добиваем солдат",
+      "notes_ru": ""
     },
     {
       "id": "bm_071",
@@ -896,7 +1036,9 @@
       ],
       "label": "Even the simple tunnel still has two floors",
       "notes": "One for cars - the other is for security",
-      "chapter": "Chapter 12: Surface Tension"
+      "chapter": "Chapter 12: Surface Tension",
+      "label_ru": "даже простой туннель всё равно имеет два этажа",
+      "notes_ru": "Один для машин, другой для охраны."
     },
     {
       "id": "bm_072",
@@ -910,7 +1052,9 @@
       ],
       "label": "We have a helicopter boss fight",
       "notes": "",
-      "chapter": "Chapter 12: Surface Tension"
+      "chapter": "Chapter 12: Surface Tension",
+      "label_ru": "босс-файт с вертолётом",
+      "notes_ru": ""
     },
     {
       "id": "bm_073",
@@ -922,7 +1066,9 @@
       ],
       "label": "New enemy: helicopter",
       "notes": "",
-      "chapter": "Enemy Debuts"
+      "chapter": "Enemy Debuts",
+      "label_ru": "новый враг: вертолёт",
+      "notes_ru": ""
     },
     {
       "id": "bm_074",
@@ -934,7 +1080,9 @@
       ],
       "label": "alternative route",
       "notes": "",
-      "chapter": "Chapter 12: Surface Tension"
+      "chapter": "Chapter 12: Surface Tension",
+      "label_ru": "альтернативный маршрут",
+      "notes_ru": ""
     },
     {
       "id": "bm_075",
@@ -946,7 +1094,9 @@
       ],
       "label": "a minefield",
       "notes": "",
-      "chapter": "Chapter 12: Surface Tension"
+      "chapter": "Chapter 12: Surface Tension",
+      "label_ru": "минное поле",
+      "notes_ru": ""
     },
     {
       "id": "bm_076",
@@ -958,7 +1108,9 @@
       ],
       "label": "Lots of twists and turns",
       "notes": "",
-      "chapter": "Chapter 12: Surface Tension"
+      "chapter": "Chapter 12: Surface Tension",
+      "label_ru": "множество поворотов и развилок",
+      "notes_ru": ""
     },
     {
       "id": "bm_077",
@@ -970,7 +1122,9 @@
       ],
       "label": "They found a way to make a simple mountain an interesting and varied place. Natural + manmade. It’s a winning combination",
       "notes": "",
-      "chapter": "Chapter 12: Surface Tension"
+      "chapter": "Chapter 12: Surface Tension",
+      "label_ru": "сумели сделать обычную гору интересной и разнообразной: природа + рукотворное — беспроигрышное сочетание",
+      "notes_ru": ""
     },
     {
       "id": "bm_078",
@@ -982,7 +1136,9 @@
       ],
       "label": "New enemy: a fucking tank",
       "notes": "",
-      "chapter": "Enemy Debuts"
+      "chapter": "Enemy Debuts",
+      "label_ru": "новый враг: чёртов танк",
+      "notes_ru": ""
     },
     {
       "id": "bm_079",
@@ -994,7 +1150,9 @@
       ],
       "label": "New enemy: that flying fuck",
       "notes": "",
-      "chapter": "Enemy Debuts"
+      "chapter": "Enemy Debuts",
+      "label_ru": "новый враг: эта летающая дрянь (Оспри)",
+      "notes_ru": ""
     },
     {
       "id": "bm_080",
@@ -1006,7 +1164,9 @@
       ],
       "label": "Another minefield",
       "notes": "",
-      "chapter": "Chapter 12: Surface Tension"
+      "chapter": "Chapter 12: Surface Tension",
+      "label_ru": "ещё одно минное поле",
+      "notes_ru": ""
     },
     {
       "id": "bm_081",
@@ -1018,7 +1178,9 @@
       ],
       "label": "New enemy: a sniper",
       "notes": "",
-      "chapter": "Enemy Debuts"
+      "chapter": "Enemy Debuts",
+      "label_ru": "новый враг: снайпер",
+      "notes_ru": ""
     },
     {
       "id": "bm_082",
@@ -1030,7 +1192,9 @@
       ],
       "label": "“you’ve got to be kidding me” room",
       "notes": "",
-      "chapter": "Chapter 12: Surface Tension"
+      "chapter": "Chapter 12: Surface Tension",
+      "label_ru": "комната «вы, должно быть, издеваетесь»",
+      "notes_ru": ""
     },
     {
       "id": "bm_083",
@@ -1042,7 +1206,9 @@
       ],
       "label": "the fly gun",
       "notes": "",
-      "chapter": "Chapter 12: Surface Tension"
+      "chapter": "Chapter 12: Surface Tension",
+      "label_ru": "мухопушка (Hivehand)",
+      "notes_ru": ""
     },
     {
       "id": "bm_084",
@@ -1054,7 +1220,9 @@
       ],
       "label": "if you have a long corridor with nothing in it - add a cool scripted scene.",
       "notes": "",
-      "chapter": "Chapter 12: Surface Tension"
+      "chapter": "Chapter 12: Surface Tension",
+      "label_ru": "если есть длинный пустой коридор — добавь крутую скриптованную сцену",
+      "notes_ru": ""
     },
     {
       "id": "bm_085",
@@ -1066,7 +1234,9 @@
       ],
       "label": "the weapon stache room. Nice",
       "notes": "",
-      "chapter": "Chapter 12: Surface Tension"
+      "chapter": "Chapter 12: Surface Tension",
+      "label_ru": "комната-тайник с оружием — найс",
+      "notes_ru": ""
     },
     {
       "id": "bm_086",
@@ -1078,7 +1248,9 @@
       ],
       "label": "more holes in the walls",
       "notes": "",
-      "chapter": "Chapter 12: Surface Tension"
+      "chapter": "Chapter 12: Surface Tension",
+      "label_ru": "ещё дыры в стенах",
+      "notes_ru": ""
     },
     {
       "id": "bm_087",
@@ -1090,7 +1262,9 @@
       ],
       "label": "vent fall",
       "notes": "",
-      "chapter": "Chapter 12: Surface Tension"
+      "chapter": "Chapter 12: Surface Tension",
+      "label_ru": "падение из вентиляции",
+      "notes_ru": ""
     },
     {
       "id": "bm_088",
@@ -1102,7 +1276,9 @@
       ],
       "label": "another NPC war. Everyone is there. Even tanks. Even Allah",
       "notes": "",
-      "chapter": "Chapter 12: Surface Tension"
+      "chapter": "Chapter 12: Surface Tension",
+      "label_ru": "ещё одна война NPC — там все, даже танки, вообще всё подряд",
+      "notes_ru": ""
     },
     {
       "id": "bm_089",
@@ -1114,7 +1290,9 @@
       ],
       "label": "a stealth section",
       "notes": "",
-      "chapter": "Chapter 12: Surface Tension"
+      "chapter": "Chapter 12: Surface Tension",
+      "label_ru": "стелс-секция",
+      "notes_ru": ""
     },
     {
       "id": "bm_090",
@@ -1126,7 +1304,9 @@
       ],
       "label": "It also looks like a loop. We definitely saw that street before.",
       "notes": "",
-      "chapter": "Chapter 12: Surface Tension"
+      "chapter": "Chapter 12: Surface Tension",
+      "label_ru": "тоже похоже на петлю — мы точно уже видели эту улицу",
+      "notes_ru": ""
     },
     {
       "id": "bm_091",
@@ -1140,7 +1320,9 @@
       ],
       "label": "Another Gargantua",
       "notes": "Kill it with rockets. Use rockets to open a door",
-      "chapter": "Chapter 12: Surface Tension"
+      "chapter": "Chapter 12: Surface Tension",
+      "label_ru": "ещё один Гаргантюа",
+      "notes_ru": "Убиваем его ракетами и ракетами же открываем дверь."
     },
     {
       "id": "bm_092",
@@ -1152,7 +1334,9 @@
       ],
       "label": "I just started to suspect something",
       "notes": "Where is that chapter? Here it is",
-      "chapter": "Chapter 13: Forget About Freeman"
+      "chapter": "Chapter 13: Forget About Freeman",
+      "label_ru": "я как раз начал что-то подозревать",
+      "notes_ru": "Где же эта глава? А вот она."
     },
     {
       "id": "bm_093",
@@ -1164,7 +1348,9 @@
       ],
       "label": "It’s cool how bugs, flyguns, and turrets can be used to our advantage",
       "notes": "They reuse the same things for different purposes",
-      "chapter": "Chapter 13: Forget About Freeman"
+      "chapter": "Chapter 13: Forget About Freeman",
+      "label_ru": "круто, как снарков, мухопушку и турели можно использовать себе во благо",
+      "notes_ru": "Они повторно используют одни и те же элементы для разных задач."
     },
     {
       "id": "bm_094",
@@ -1176,7 +1362,9 @@
       ],
       "label": "We get inside the Lambda Lab. the end is nigh",
       "notes": "",
-      "chapter": "Chapter 13: Forget About Freeman"
+      "chapter": "Chapter 13: Forget About Freeman",
+      "label_ru": "попадаем в лабораторию «Лямбда» — финал близок",
+      "notes_ru": ""
     },
     {
       "id": "bm_095",
@@ -1188,7 +1376,9 @@
       ],
       "label": "Another Akira lift",
       "notes": "",
-      "chapter": "Chapter 14: Lambda Core"
+      "chapter": "Chapter 14: Lambda Core",
+      "label_ru": "ещё один лифт в духе «Акиры»",
+      "notes_ru": ""
     },
     {
       "id": "bm_096",
@@ -1198,9 +1388,11 @@
       "beat_ids": [
         9
       ],
-      "label": "пылесос",
+      "label": "vacuum cleaner (suction mechanic)",
       "notes": "",
-      "chapter": "Chapter 14: Lambda Core"
+      "chapter": "Chapter 14: Lambda Core",
+      "label_ru": "пылесос",
+      "notes_ru": ""
     },
     {
       "id": "bm_097",
@@ -1214,7 +1406,9 @@
       ],
       "label": "The Lab is a hub and a loop",
       "notes": "You have to activate something once again",
-      "chapter": "Chapter 14: Lambda Core"
+      "chapter": "Chapter 14: Lambda Core",
+      "label_ru": "лаборатория — это хаб и петля",
+      "notes_ru": "Снова нужно что-то активировать."
     },
     {
       "id": "bm_098",
@@ -1226,7 +1420,9 @@
       ],
       "label": "Lots of shooting and ladders.",
       "notes": "",
-      "chapter": "Chapter 14: Lambda Core"
+      "chapter": "Chapter 14: Lambda Core",
+      "label_ru": "много перестрелок и лестниц",
+      "notes_ru": ""
     },
     {
       "id": "bm_099",
@@ -1238,7 +1434,9 @@
       ],
       "label": "another hole in the wall",
       "notes": "",
-      "chapter": "Chapter 14: Lambda Core"
+      "chapter": "Chapter 14: Lambda Core",
+      "label_ru": "ещё одна дыра в стене",
+      "notes_ru": ""
     },
     {
       "id": "bm_100",
@@ -1250,7 +1448,9 @@
       ],
       "label": "Lambda Core - finally",
       "notes": "",
-      "chapter": "Chapter 14: Lambda Core"
+      "chapter": "Chapter 14: Lambda Core",
+      "label_ru": "ядро «Лямбды» — наконец-то",
+      "notes_ru": ""
     },
     {
       "id": "bm_101",
@@ -1262,7 +1462,9 @@
       ],
       "label": "Another armory",
       "notes": "",
-      "chapter": "Chapter 14: Lambda Core"
+      "chapter": "Chapter 14: Lambda Core",
+      "label_ru": "ещё одна оружейная",
+      "notes_ru": ""
     },
     {
       "id": "bm_102",
@@ -1275,7 +1477,9 @@
       ],
       "label": "a long jump upgrade",
       "notes": "",
-      "chapter": "Chapter 14: Lambda Core"
+      "chapter": "Chapter 14: Lambda Core",
+      "label_ru": "апгрейд длинного прыжка",
+      "notes_ru": ""
     },
     {
       "id": "bm_103",
@@ -1287,7 +1491,9 @@
       ],
       "label": "Another teleport",
       "notes": "",
-      "chapter": "Chapter 14: Lambda Core"
+      "chapter": "Chapter 14: Lambda Core",
+      "label_ru": "ещё один телепорт",
+      "notes_ru": ""
     },
     {
       "id": "bm_104",
@@ -1299,7 +1505,10 @@
       ],
       "label": "New enemy: controller, brainy, fetus motherfuckers",
       "notes": "",
-      "chapter": "Enemy Debuts"
+      "chapter": "Enemy Debuts",
+      "label_ru": "новый враг: контроллеры (летающие мозговитые твари)",
+      "notes_ru": ""
     }
-  ]
+  ],
+  "title_ru": "BLACK MESA — Полное прохождение"
 }

@@ -107,6 +107,17 @@ static func open_modal(
 	_focus_modal_initial.call_deferred(weakref(dialog), init_ref)
 
 
+## Registers an array of [LineEdit] controls on `dialog` so Enter confirms the dialog.
+static func register_dialog_line_edits(dialog: AcceptDialog, line_edits: Array) -> void:
+	if dialog == null or not is_instance_valid(dialog):
+		return
+	for item_var: Variant in line_edits:
+		if item_var is LineEdit:
+			var le: LineEdit = item_var
+			if is_instance_valid(le):
+				dialog.register_text_enter(le)
+
+
 ## Tags a dynamic list [Control] with a stable `item_key` and optional `action_role`.
 static func tag_list_control(ctrl: Control, item_key: String, action_role: String = "") -> void:
 	if ctrl == null or not is_instance_valid(ctrl):

@@ -17,6 +17,26 @@ const TYPE_TO_TAG_KEY: Dictionary = {
 ## Ordered list of typed tag array keys stored in a beat cell's `entity_tags`.
 const TAG_KEYS: Array[String] = ["character_ids", "location_ids", "item_ids", "enemy_ids"]
 
+## Deterministic lowercase Russian Cyrillic-to-Latin transliteration table for ASCII slugs.
+const CYRILLIC_TRANSLIT: Dictionary = {
+	"а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "е": "e", "ё": "yo",
+	"ж": "zh", "з": "z", "и": "i", "й": "y", "к": "k", "л": "l", "м": "m",
+	"н": "n", "о": "o", "п": "p", "р": "r", "с": "s", "т": "t", "у": "u",
+	"ф": "f", "х": "kh", "ц": "ts", "ч": "ch", "ш": "sh", "щ": "shch",
+	"ъ": "", "ы": "y", "ь": "", "э": "e", "ю": "yu", "я": "ya"
+}
+
+## Localized uppercase entity type labels for AI prompt formatting in Russian mode.
+const RU_ENTITY_TYPE_LABELS: Dictionary = {
+	"character": "ПЕРСОНАЖ",
+	"location": "ЛОКАЦИЯ",
+	"item": "ПРЕДМЕТ",
+	"enemy": "ВРАГ"
+}
+
+## Propp archetype link helper preload (acyclic).
+const ProppArchetypeLinksCls = preload("res://scripts/data/propp_archetype_links.gd")
+
 
 ## Returns an empty typed `entity_tags` dictionary for a beat cell.
 static func make_empty_entity_tags() -> Dictionary:
@@ -47,9 +67,21 @@ static func normalize_entity_tags(raw_var: Variant) -> Dictionary:
 	return out
 
 
-## Sanitizes any string into a lowercase `[a-z0-9_]` slug.
+## Transliterates lowercase Russian Cyrillic characters to deterministic ASCII Latin sequences.
+static func _transliterate_cyrillic(low: String) -> String:
+	var out: String = ""
+	for i: int in range(low.length()):
+		var ch: String = low.substr(i, 1)
+		if CYRILLIC_TRANSLIT.has(ch):
+			out += str(CYRILLIC_TRANSLIT[ch])
+		else:
+			out += ch
+	return out
+
+
+## Sanitizes any string into a lowercase `[a-z0-9_]` slug (transliterating Cyrillic first).
 static func sanitize_slug(raw: String) -> String:
-	var low: String = raw.strip_edges().to_lower()
+	var low: String = _transliterate_cyrillic(raw.strip_edges().to_lower())
 	var buf: String = ""
 	var prev_under: bool = false
 	for i: int in range(low.length()):
@@ -385,7 +417,64 @@ static func remove_entity_references(project: Dictionary, entity_id: String) -> 
 					while arr.has(entity_id):
 						arr.erase(entity_id)
 						removed += 1
+	removed += clear_propp_archetype_entity_link(project, entity_id)
 	return removed
+
+
+## Refreshes fallback `label` fields on bound Propp archetypes after an entity rename.
+static func sync_propp_archetype_labels(project: Dictionary) -> int:
+	var bible_var: Variant = project.get("bible")
+	if not (bible_var is Dictionary):
+		return 0
+	var bible: Dictionary = bible_var
+	var arch_var: Variant = bible.get("propp_archetypes")
+	if not (arch_var is Dictionary):
+		return 0
+	var arch: Dictionary = arch_var
+	var entity_map: Dictionary = build_entity_map(project)
+	var updated: int = 0
+	for key: String in ProppArchetypeLinksCls.PROPP_ARCHETYPE_KEYS:
+		var parsed: Dictionary = ProppArchetypeLinksCls.parse_binding(arch.get(key))
+		var eid: String = str(parsed.get("entity_id", ""))
+		if eid.is_empty():
+			continue
+		var ent_var: Variant = entity_map.get(eid)
+		if ent_var is Dictionary:
+			var ent: Dictionary = ent_var
+			var dname: String = str(ent.get("display_name", "")).strip_edges()
+			if not dname.is_empty() and dname != str(parsed.get("label", "")):
+				arch[key] = ProppArchetypeLinksCls.make_binding(eid, dname)
+				updated += 1
+	return updated
+
+
+## Clears stale `entity_id` links in `propp_archetypes` while keeping readable fallback text.
+static func clear_propp_archetype_entity_link(
+	project: Dictionary,
+	entity_id: String,
+	fallback_name: String = ""
+) -> int:
+	if entity_id.is_empty():
+		return 0
+	var bible_var: Variant = project.get("bible")
+	if not (bible_var is Dictionary):
+		return 0
+	var bible: Dictionary = bible_var
+	var arch_var: Variant = bible.get("propp_archetypes")
+	if not (arch_var is Dictionary):
+		return 0
+	var arch: Dictionary = arch_var
+	var cleared: int = 0
+	for key: String in ProppArchetypeLinksCls.PROPP_ARCHETYPE_KEYS:
+		var parsed: Dictionary = ProppArchetypeLinksCls.parse_binding(arch.get(key))
+		if str(parsed.get("entity_id", "")) != entity_id:
+			continue
+		var keep_lbl: String = str(parsed.get("label", "")).strip_edges()
+		if keep_lbl.is_empty():
+			keep_lbl = fallback_name.strip_edges()
+		arch[key] = ProppArchetypeLinksCls.make_binding("", keep_lbl)
+		cleared += 1
+	return cleared
 
 
 ## Moves an entity's beat references to the tag array matching `new_type` when its type changes.
@@ -458,7 +547,6 @@ static func auto_migrate_bible_prose(project: Dictionary) -> int:
 	var bible_var: Variant = project.get("bible")
 	if not (bible_var is Dictionary):
 		return 0
-	var bible: Dictionary = bible_var
 	if not get_entities(project).is_empty():
 		return 0
 	var sources: Array[Array] = [
@@ -471,10 +559,15 @@ static func auto_migrate_bible_prose(project: Dictionary) -> int:
 
 
 ## Formats structured protagonist character entities for AI prompt injection.
-static func format_protagonists_for_prompt(bible_or_lore: Dictionary) -> String:
+static func format_protagonists_for_prompt(
+	bible_or_lore: Dictionary,
+	lang: String = "en"
+) -> String:
 	var protags: Array[Dictionary] = get_protagonists(bible_or_lore)
 	if protags.is_empty():
 		return ""
+	var is_ru: bool = (lang == "ru")
+	var alias_lbl: String = "Псевдонимы" if is_ru else "Aliases"
 	var lines: Array[String] = []
 	for ent: Dictionary in protags:
 		var dname: String = str(ent.get("display_name", "")).strip_edges()
@@ -486,31 +579,59 @@ static func format_protagonists_for_prompt(bible_or_lore: Dictionary) -> String:
 		if not role.is_empty():
 			line += " [%s]" % role
 		if not aliases.is_empty():
-			line += " | Aliases: %s" % ", ".join(aliases)
+			line += " | %s: %s" % [alias_lbl, ", ".join(aliases)]
 		if not summary.is_empty():
 			line += " — %s" % summary
 		lines.append(line)
 	return "\n".join(lines)
 
 
+## Returns true when `bible_or_lore["entities"]` has at least one entry of `entity_type`.
+static func has_entities_of_type(bible_or_lore: Dictionary, entity_type: String) -> bool:
+	var ents_var: Variant = bible_or_lore.get("entities")
+	if not (ents_var is Array):
+		return false
+	var target: String = entity_type.strip_edges().to_lower()
+	for item_var: Variant in (ents_var as Array):
+		if not (item_var is Dictionary):
+			continue
+		var ent: Dictionary = item_var
+		if str(ent.get("type", "character")).strip_edges().to_lower() == target:
+			return true
+	return false
+
+
 ## Formats structured `entities` inside a Bible or merged lore dict for AI prompt injection.
-static func format_entities_for_prompt(bible_or_lore: Dictionary) -> String:
+static func format_entities_for_prompt(
+	bible_or_lore: Dictionary,
+	lang: String = "en",
+	exclude_protagonists: bool = false
+) -> String:
 	var ents_var: Variant = bible_or_lore.get("entities")
 	if not (ents_var is Array):
 		return ""
 	var ents: Array = _sort_array_protagonist_first(ents_var)
 	if ents.is_empty():
 		return ""
+	var is_ru: bool = (lang == "ru")
+	var alias_lbl: String = "Псевдонимы" if is_ru else "Aliases"
 	var lines: Array[String] = []
 	for item_var: Variant in ents:
 		if not (item_var is Dictionary):
 			continue
 		var ent: Dictionary = item_var
-		var etype: String = str(ent.get("type", "character")).to_upper()
+		var raw_type: String = str(ent.get("type", "character")).strip_edges().to_lower()
 		var is_protag: bool = (
-			etype == "CHARACTER" and bool(ent.get("is_protagonist", false))
+			raw_type == "character" and bool(ent.get("is_protagonist", false))
 		)
-		var tag_str: String = "CHARACTER ★ PROTAGONIST" if is_protag else etype
+		if exclude_protagonists and is_protag:
+			continue
+		var tag_str: String = ""
+		if is_ru:
+			var ru_type: String = str(RU_ENTITY_TYPE_LABELS.get(raw_type, raw_type.to_upper()))
+			tag_str = "ПЕРСОНАЖ ★ ПРОТАГОНИСТ" if is_protag else ru_type
+		else:
+			tag_str = "CHARACTER ★ PROTAGONIST" if is_protag else raw_type.to_upper()
 		var dname: String = str(ent.get("display_name", "")).strip_edges()
 		var slug: String = str(ent.get("slug", "")).strip_edges()
 		var role: String = str(ent.get("role", "")).strip_edges()
@@ -520,7 +641,7 @@ static func format_entities_for_prompt(bible_or_lore: Dictionary) -> String:
 		if not role.is_empty():
 			line += " (%s)" % role
 		if not aliases.is_empty():
-			line += " | Aliases: %s" % ", ".join(aliases)
+			line += " | %s: %s" % [alias_lbl, ", ".join(aliases)]
 		if not summary.is_empty():
 			line += " — %s" % summary
 		lines.append(line)

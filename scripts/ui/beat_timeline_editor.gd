@@ -68,6 +68,12 @@ var _last_playhead_px: int = -1
 ## True once beat picker and breakdowns list have been initialized on first view.
 var _data_initialized: bool = false
 
+## True while a background breakdown video file copy is running.
+var _is_linking_video: bool = false
+
+## Active WorkerThreadPool task ID for an in-progress breakdown video copy (`-1` if none).
+var _link_video_task_id: int = -1
+
 ## Localized breakdown selector label.
 @onready var _breakdown_label: Label = $TopToolbar/BreakdownLabel
 
@@ -214,6 +220,10 @@ func _ready() -> void:
 	_notes_edit.text_changed.connect(_on_notes_changed)
 	TextEditFocusHelperCls.install_tab_traversal(_notes_edit)
 	_new_dialog.confirmed.connect(_on_new_dialog_confirmed)
+	FocusLifecycleCls.register_dialog_line_edits(
+		_new_dialog,
+		[_dlg_id_edit, _dlg_title_edit, _dlg_author_edit, _dlg_url_edit, _dlg_local_edit]
+	)
 
 	_timeline_canvas.focus_mode = Control.FOCUS_ALL
 	_timeline_canvas.focus_entered.connect(_timeline_canvas.queue_redraw)
@@ -237,8 +247,12 @@ func ensure_initialized() -> void:
 	_populate_beat_picker()
 	refresh_breakdowns_list()
 
-## Disconnects global [Events] signals on exit tree.
+## Disconnects global [Events] signals and reaps any active video copy task on exit tree.
 func _exit_tree() -> void:
+	if _link_video_task_id >= 0:
+		WorkerThreadPool.wait_for_task_completion(_link_video_task_id)
+		_link_video_task_id = -1
+	_is_linking_video = false
 	if Events.language_changed.is_connected(_on_language_changed):
 		Events.language_changed.disconnect(_on_language_changed)
 
@@ -260,7 +274,7 @@ func refresh_breakdowns_list(prefer_id: String = "") -> void:
 	for i: int in range(ids.size()):
 		var vid_id: String = ids[i]
 		var bd: Dictionary = DataStore.load_breakdown(vid_id)
-		var title_str: String = str(bd.get("title", vid_id))
+		var title_str: String = _get_loc_field(bd, "title", vid_id)
 		_breakdown_option.add_item("%s (%s)" % [vid_id, title_str], i)
 		_breakdown_option.set_item_metadata(i, vid_id)
 		if vid_id == target_id:
@@ -268,6 +282,41 @@ func refresh_breakdowns_list(prefer_id: String = "") -> void:
 	_breakdown_option.select(select_idx)
 	ThemeBuilder.sync_option_tooltip(_breakdown_option)
 	_load_breakdown_by_id(target_id)
+
+## Refreshes breakdown dropdown titles for the active locale without reloading the active video.
+func _refresh_breakdown_option_titles() -> void:
+	for i: int in range(_breakdown_option.item_count):
+		var vid_id: String = str(_breakdown_option.get_item_metadata(i))
+		if vid_id.is_empty():
+			continue
+		var bd: Dictionary = (
+			_breakdown if vid_id == _current_video_id else DataStore.load_breakdown(vid_id)
+		)
+		var title_str: String = _get_loc_field(bd, "title", vid_id)
+		_breakdown_option.set_item_text(i, "%s (%s)" % [vid_id, title_str])
+	ThemeBuilder.sync_option_tooltip(_breakdown_option)
+
+## Resolves a localized string field (`<base>_ru` in RU mode, `<base>` in EN) with safe fallback.
+func _get_loc_field(dict: Dictionary, base_key: String, fallback: String = "") -> String:
+	var ru_key: String = "%s_ru" % base_key
+	if DataStore.language == "ru":
+		var ru_val: String = str(dict.get(ru_key, ""))
+		if not ru_val.is_empty():
+			return ru_val
+	var en_val: String = str(dict.get(base_key, ""))
+	if not en_val.is_empty():
+		return en_val
+	var alt_ru: String = str(dict.get(ru_key, ""))
+	return alt_ru if not alt_ru.is_empty() else fallback
+
+## Writes a user-edited field to the active locale key while keeping legacy user files compatible.
+func _set_loc_field(dict: Dictionary, base_key: String, new_text: String) -> void:
+	if DataStore.language == "ru":
+		dict["%s_ru" % base_key] = new_text
+		if not dict.has(base_key) or str(dict.get(base_key, "")).is_empty():
+			dict[base_key] = new_text
+	else:
+		dict[base_key] = new_text
 
 ## Verifies required child node references.
 func _verify_invariants() -> void:
@@ -372,7 +421,7 @@ func _load_video_for_breakdown() -> void:
 		elif _current_video_id == "hl2_ep2":
 			local_name = "hl2_ep2_full.mp4"
 	var author: String = str(_breakdown.get("author", ""))
-	var title: String = str(_breakdown.get("title", _current_video_id))
+	var title: String = _get_loc_field(_breakdown, "title", _current_video_id)
 	var url: String = str(_breakdown.get("url", "")).strip_edges()
 	_sync_youtube_button()
 
@@ -483,7 +532,7 @@ func _format_entry_row_text(entry: Dictionary) -> String:
 	var time_str: String = str(
 		entry.get("time_str", _format_time_str(int(entry.get("time_sec", 0))))
 	)
-	var label_str: String = str(entry.get("label", ""))
+	var label_str: String = _get_loc_field(entry, "label")
 	var tags: Array[String] = []
 	for b_id: int in _extract_beat_ids(entry):
 		tags.append("#%d %s" % [b_id, DataStore.get_beat_title(b_id)])
@@ -577,15 +626,15 @@ func _sync_inspector_from_selected() -> void:
 	var e_sec: int = int(entry.get("end_sec", t_sec))
 	_start_spin.value = float(t_sec)
 	_end_spin.value = float(e_sec)
-	_entry_label_edit.text = str(entry.get("label", ""))
-	_notes_edit.text = str(entry.get("notes", ""))
+	var sel_lbl: String = _get_loc_field(entry, "label")
+	_entry_label_edit.text = sel_lbl
+	_notes_edit.text = _get_loc_field(entry, "notes")
 
 	var tags: Array[String] = []
 	for b_id: int in _extract_beat_ids(entry):
 		tags.append("#%d %s" % [b_id, DataStore.get_beat_title(b_id)])
 	var tag_str: String = ", ".join(tags) if not tags.is_empty() else Loc.t("none_paren")
 	_active_tags_label.text = "%s %s" % [Loc.t("assigned_lbl"), tag_str]
-	var sel_lbl: String = str(entry.get("label", ""))
 	_selected_marker_label.text = "[%s] %s" % [_format_time_str(t_sec), sel_lbl]
 	_updating_ui = false
 
@@ -598,7 +647,7 @@ func _sync_drag_inspector_timestamps(entry: Dictionary) -> void:
 	_end_spin.value = float(e_sec)
 	_selected_marker_label.text = "[%s] %s" % [
 		str(entry.get("time_str", _format_time_str(t_sec))),
-		str(entry.get("label", ""))
+		_get_loc_field(entry, "label")
 	]
 	_updating_ui = false
 ## Sorts `_breakdown["entries"]` chronologically while keeping `_selected_idx` attached.
@@ -992,23 +1041,78 @@ func _on_youtube_pressed() -> void:
 
 ## Opens the file picker to link a local walkthrough video to the active breakdown.
 func _on_link_video_pressed() -> void:
-	if _current_video_id.is_empty():
+	if _current_video_id.is_empty() or _is_linking_video:
 		return
 	_link_video_dialog.popup_centered_ratio(0.65)
 
 ## Copies or links the chosen local video into `user://videos/`, saves, and reloads player.
 func _on_link_video_selected(file_path: String) -> void:
-	if _current_video_id.is_empty():
+	if _current_video_id.is_empty() or _is_linking_video:
 		return
-	var linked_name: String = DataStore.link_breakdown_video(file_path, _current_video_id)
+	var target_video_id: String = _current_video_id
+	var plan: Dictionary = DataStore.prepare_breakdown_video_copy(file_path, target_video_id)
 	_has_custom_status = true
-	if linked_name.is_empty():
+	if plan.is_empty():
 		_status_label.text = Loc.t("link_video_failed")
 		return
-	_breakdown["local_filename"] = linked_name
-	DataStore.save_breakdown(_current_video_id, _breakdown)
-	_load_video_for_breakdown()
-	_status_label.text = Loc.t("linked_video_fmt") % linked_name
+	var target_name: String = str(plan.get("target_name", ""))
+	if not bool(plan.get("needs_copy", true)):
+		_finalize_linked_video(target_video_id, target_name)
+		return
+	if _video_is_local and _video_status_path == "user://videos/" + target_name:
+		_video_player.release_stream()
+	_is_linking_video = true
+	_link_video_btn.disabled = true
+	_status_label.text = Loc.t("linking_video_copying")
+	var src_abs: String = str(plan.get("src_abs", ""))
+	var dest_abs: String = str(plan.get("dest_abs", ""))
+	_link_video_task_id = WorkerThreadPool.add_task(
+		_worker_link_breakdown_video.bind(src_abs, dest_abs, target_video_id, target_name),
+		false,
+		"BreakdownVideoCopy"
+	)
+
+## Worker routine copying a breakdown video off the main thread.
+func _worker_link_breakdown_video(
+	src_abs: String,
+	dest_abs: String,
+	target_video_id: String,
+	target_name: String
+) -> void:
+	var copy_err: Error = MediaStoreHelper.copy_file_atomic(src_abs, dest_abs)
+	call_deferred(&"_on_link_video_copy_finished", target_video_id, target_name, copy_err == OK)
+
+## Finalizes an async breakdown video copy on the main thread after reaping the worker task.
+func _on_link_video_copy_finished(
+	target_video_id: String,
+	target_name: String,
+	success: bool
+) -> void:
+	if _link_video_task_id >= 0:
+		WorkerThreadPool.wait_for_task_completion(_link_video_task_id)
+		_link_video_task_id = -1
+	_is_linking_video = false
+	if not is_inside_tree():
+		return
+	_link_video_btn.disabled = false
+	_has_custom_status = true
+	if not success:
+		_status_label.text = Loc.t("link_video_failed")
+		return
+	_finalize_linked_video(target_video_id, target_name)
+
+## Persists `local_filename` on `target_video_id` and reloads player only if still active.
+func _finalize_linked_video(target_video_id: String, target_name: String) -> void:
+	if target_video_id == _current_video_id:
+		_breakdown["local_filename"] = target_name
+		DataStore.save_breakdown(target_video_id, _breakdown)
+		_load_video_for_breakdown()
+	else:
+		var target_bd: Dictionary = DataStore.load_breakdown(target_video_id)
+		if not target_bd.is_empty():
+			target_bd["local_filename"] = target_name
+			DataStore.save_breakdown(target_video_id, target_bd)
+	_status_label.text = Loc.t("linked_video_fmt") % target_name
 
 ## Inserts a new beat entry at the current video playhead position.
 func _on_add_at_playhead_pressed() -> void:
@@ -1022,8 +1126,10 @@ func _on_add_at_playhead_pressed() -> void:
 		"time_str": _format_time_str(pos_sec),
 		"end_sec": pos_sec + 15,
 		"beat_ids": [1],
-		"label": Loc.t("new_beat_default"),
-		"notes": ""
+		"label": Loc.t("new_beat_default", "en"),
+		"label_ru": Loc.t("new_beat_default", "ru"),
+		"notes": "",
+		"notes_ru": ""
 	}
 	entries.append(new_entry)
 	_recompute_timeline_duration()
@@ -1119,7 +1225,7 @@ func _on_entry_label_changed(new_text: String) -> void:
 	var entries: Array = _get_entries()
 	if _selected_idx >= 0 and _selected_idx < entries.size() and entries[_selected_idx] is Dictionary:
 		var entry: Dictionary = entries[_selected_idx]
-		entry["label"] = new_text
+		_set_loc_field(entry, "label", new_text)
 		if _selected_idx < _entries_list.item_count:
 			_entries_list.set_item_text(_selected_idx, _format_entry_row_text(entry))
 		var t_sec: int = int(entry.get("time_sec", 0))
@@ -1160,7 +1266,7 @@ func _on_notes_changed() -> void:
 		return
 	var entries: Array = _get_entries()
 	if _selected_idx >= 0 and _selected_idx < entries.size() and entries[_selected_idx] is Dictionary:
-		entries[_selected_idx]["notes"] = _notes_edit.text
+		_set_loc_field(entries[_selected_idx], "notes", _notes_edit.text)
 
 ## Updates playhead overlay when visible and rounded pixel X changes by at least 1 pixel.
 func _on_video_position_changed(position_sec: float) -> void:
@@ -1183,6 +1289,7 @@ func _on_language_changed(_lang_code: String) -> void:
 	_apply_localization()
 	if not _data_initialized:
 		return
+	_refresh_breakdown_option_titles()
 	_populate_beat_picker()
 	_refresh_entries_list()
 	_refresh_analytics()

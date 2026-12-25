@@ -119,6 +119,10 @@ const STRINGS: Dictionary = {
 		"en": "Ollama disconnected",
 		"ru": "Ollama не подключена"
 	},
+	"status_ollama_no_model": {
+		"en": "Ollama connected, no active model installed. Click to pull a model in AI Settings",
+		"ru": "Ollama подключена, активная модель не установлена. Нажмите, чтобы скачать модель"
+	},
 	"status_gemini_ok": {
 		"en": "Google AI Studio key ready",
 		"ru": "Ключ Google AI Studio готов"
@@ -372,7 +376,6 @@ const STRINGS: Dictionary = {
 	"clear_bank_btn": {"en": "Clear Bank", "ru": "Очистить банк"},
 	"click_or_drop_beat": {"en": "+ Custom / Drop", "ru": "+ Свой / Бросить"},
 	"edit_cell_title": {"en": "Edit Beat Slot", "ru": "Редактировать ячейку"},
-	"custom_title_lbl": {"en": "Custom Beat Title:", "ru": "Название бита:"},
 	"custom_title_ph": {
 		"en": "Custom beat title (optional if using KGB beats)...",
 		"ru": "Своё название бита (опц., если выбраны биты КГБ)..."
@@ -538,6 +541,14 @@ const STRINGS: Dictionary = {
 		"en": "GIF conversion failed. Ensure ffmpeg is installed.",
 		"ru": "Ошибка конвертации GIF. Проверьте ffmpeg."
 	},
+	"clip_copying": {
+		"en": "Copying video clip...",
+		"ru": "Копирование видеоклипа..."
+	},
+	"clip_import_failed": {
+		"en": "Failed to import custom video clip.",
+		"ru": "Не удалось импортировать пользовательский видеоклип."
+	},
 	"attach_dialog_title": {
 		"en": "Attach Custom Video or GIF Clip",
 		"ru": "Прикрепить видео или GIF-клип"
@@ -588,6 +599,10 @@ const STRINGS: Dictionary = {
 	"linked_video_fmt": {
 		"en": "Linked local video: %s",
 		"ru": "Привязано локальное видео: %s"
+	},
+	"linking_video_copying": {
+		"en": "Copying local video...",
+		"ru": "Копирование локального видео..."
 	},
 	"link_video_failed": {
 		"en": "Failed to link local video file.",
@@ -866,6 +881,10 @@ const STRINGS: Dictionary = {
 	"no_installed_models": {
 		"en": "(No installed models detected)",
 		"ru": "(Установленные модели не найдены)"
+	},
+	"active_model_missing_fmt": {
+		"en": "(Not installed: %s)",
+		"ru": "(Не установлена: %s)"
 	},
 	"daemon_checking": {
 		"en": "Daemon: Checking...",

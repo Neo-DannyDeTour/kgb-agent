@@ -242,15 +242,37 @@ const UI_SCALE_DEFAULT: float = 1.0
 const EDITOR_FONT_MIN: int = 12
 const EDITOR_FONT_MAX: int = 24
 const EDITOR_FONT_DEFAULT: int = 14
+const SPLIT_RATIO_MIN: float = 0.25
+const SPLIT_RATIO_MAX: float = 0.75
+const SPLIT_RATIO_DEFAULT: float = 0.52
+const OLLAMA_NUM_CTX_MIN: int = 2048
+const OLLAMA_NUM_CTX_MAX: int = 131072
+const OLLAMA_NUM_CTX_DEFAULT: int = 8192
+const MAX_OUTPUT_TOKENS_MIN: int = 256
+const MAX_OUTPUT_TOKENS_MAX: int = 65536
+const MAX_OUTPUT_TOKENS_DEFAULT: int = 8192
+const TEMPERATURE_MIN: float = 0.0
+const TEMPERATURE_MAX: float = 2.0
+const TEMPERATURE_DEFAULT: float = 0.7
 
 ## Active configuration, loaded JSON datasets, and project state.
 var provider: String = "ollama"
 var ollama_model: String = "gemma4:e4b"
+var ollama_think: bool = true
+var ollama_num_ctx: int = OLLAMA_NUM_CTX_DEFAULT
+var max_output_tokens: int = MAX_OUTPUT_TOKENS_DEFAULT
+var use_custom_temperature: bool = false
+var temperature: float = TEMPERATURE_DEFAULT
 var gemini_model: String = "gemini-2.5-flash"
 var gemini_api_key: String = ""
 var claude_model: String = "claude-sonnet-4-6"
 var claude_api_key: String = ""
-var claude_max_tokens: int = 8192
+## Backward-compatible alias for `max_output_tokens` so legacy callers and tests keep working.
+var claude_max_tokens: int:
+	get:
+		return max_output_tokens
+	set(value):
+		max_output_tokens = clampi(value, MAX_OUTPUT_TOKENS_MIN, MAX_OUTPUT_TOKENS_MAX)
 var openai_model: String = "gpt-4.1"
 var openai_api_key: String = ""
 var custom_base_url: String = "https://openrouter.ai/api/v1"
@@ -260,6 +282,8 @@ var custom_preset_name: String = "OpenRouter"
 var language: String = "en"
 var ui_scale: float = UI_SCALE_DEFAULT
 var editor_font_size: int = EDITOR_FONT_DEFAULT
+var split_view_enabled: bool = false
+var split_view_ratio: float = SPLIT_RATIO_DEFAULT
 var md_export_dir: String = ""
 var kgb_beats_data: Dictionary = {}
 var video_clips_manifest: Dictionary = {}
@@ -275,6 +299,7 @@ var one_page_gdd_data: Dictionary = {}
 var active_project_id: String = ""
 var first_run_seeded: bool = false
 var quick_start_dismissed: bool = false
+var auto_check_updates: bool = false
 var history: HistoryManagerCls = HistoryManagerCls.new()
 var _config: ConfigFile = ConfigFile.new()
 var _builtin_breakdowns: Dictionary = {}
@@ -285,10 +310,17 @@ var _all_beats_cache: Array[Dictionary] = []
 var _beats_by_id: Dictionary = {}
 ## In-memory normalized project cache keyed by sanitized project ID.
 var _project_cache: Dictionary = {}
+## In-memory flat project metadata summaries keyed by sanitized project ID.
+var _project_metadata_index: Dictionary = {}
+var _project_index_loaded: bool = false
+var _project_dir_scan_count: int = 0
+var _project_load_count: int = 0
 var _clip_counts_cache: Dictionary = {}
 var _custom_clip_exists_cache: Dictionary = {}
 var _project_seq_counter: int = 0
 var _env_api_keys: Dictionary = {}
+var _bundle_task_ids: Array[int] = []
+var _bundle_staging_seq: int = 0
 
 ## Initializes user directories, loads settings, parses JSON data, and migrates legacy data.
 func _ready() -> void:
@@ -306,27 +338,44 @@ func _ready() -> void:
 		else:
 			active_project_id = ""
 
-## Flushes pending asynchronous history writes before application shutdown.
+## Flushes pending asynchronous history writes and bundle tasks before application shutdown.
 func _notification(what: int) -> void:
-	if (what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE) and history != null:
-		history.flush()
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE:
+		wait_for_bundle_tasks()
+		if history != null:
+			history.flush()
+
+## Waits for any active background bundle worker tasks before leaving the scene tree.
+func _exit_tree() -> void:
+	wait_for_bundle_tasks()
 
 ## Saves non-secret settings to `user://settings.cfg` and keys to encrypted `user://secrets.cfg`.
 func save_settings() -> Error:
 	if md_export_dir.strip_edges().is_empty():
 		md_export_dir = Tools.get_default_md_export_dir()
-	claude_max_tokens = clampi(claude_max_tokens, 256, 65536)
+	ollama_num_ctx = clampi(ollama_num_ctx, OLLAMA_NUM_CTX_MIN, OLLAMA_NUM_CTX_MAX)
+	max_output_tokens = clampi(max_output_tokens, MAX_OUTPUT_TOKENS_MIN, MAX_OUTPUT_TOKENS_MAX)
+	temperature = snappedf(clampf(temperature, TEMPERATURE_MIN, TEMPERATURE_MAX), 0.01)
 	for entry: Array in [
 		["ai", "provider", provider], ["ai", "ollama_model", ollama_model],
+		["ai", "ollama_think", ollama_think],
+		["ai", "ollama_num_ctx", ollama_num_ctx],
+		["ai", "max_output_tokens", max_output_tokens],
+		["ai", "use_custom_temperature", use_custom_temperature],
+		["ai", "temperature", temperature],
 		["ai", "gemini_model", gemini_model], ["ai", "claude_model", claude_model],
-		["ai", "claude_max_tokens", claude_max_tokens],
+		["ai", "claude_max_tokens", max_output_tokens],
 		["ai", "openai_model", openai_model], ["ai", "custom_base_url", custom_base_url],
 		["ai", "custom_model", custom_model], ["ai", "custom_preset_name", custom_preset_name],
 		["ui", "language", language], ["ui", "ui_scale", ui_scale],
-		["ui", "editor_font_size", editor_font_size], ["export", "md_export_dir", md_export_dir],
+		["ui", "editor_font_size", editor_font_size],
+		["ui", "split_view_enabled", split_view_enabled],
+		["ui", "split_view_ratio", split_view_ratio],
+		["export", "md_export_dir", md_export_dir],
 		["project", "last_project_id", active_project_id],
 		["migration", "v2_migrated", _v2_migrated],
 		["app", "first_run_seeded", first_run_seeded],
+		["app", "auto_check_updates", auto_check_updates],
 		["ui", "quick_start_dismissed", quick_start_dismissed]
 	]:
 		_config.set_value(str(entry[0]), str(entry[1]), entry[2])
@@ -352,10 +401,14 @@ func save_settings() -> Error:
 func is_api_key_from_env(prop_name: String) -> bool:
 	return _env_api_keys.has(prop_name)
 
-## Explicitly saves an API key from the UI while avoiding persisting env-sourced secrets.
-func save_api_key(prop_name: String, key_value: String) -> Error:
+## Prepares and assigns an API key input in memory without saving to disk yet.
+func prepare_api_key_for_save(prop_name: String, key_value: String) -> void:
 	var val: String = ApiKeyStoreCls.prepare_key_for_save(prop_name, key_value, _env_api_keys)
 	set(StringName(prop_name), val)
+
+## Explicitly saves an API key from the UI while avoiding persisting env-sourced secrets.
+func save_api_key(prop_name: String, key_value: String) -> Error:
+	prepare_api_key_for_save(prop_name, key_value)
 	var err: Error = save_settings()
 	Events.provider_changed.emit(provider, get_active_model())
 	return err
@@ -397,12 +450,36 @@ func set_editor_font_size(new_size: int) -> void:
 func set_quick_start_dismissed(dismissed: bool) -> void:
 	quick_start_dismissed = dismissed
 	save_settings()
+func set_auto_check_updates(enabled: bool) -> void:
+	if auto_check_updates != enabled:
+		auto_check_updates = enabled
+		save_settings()
+		Events.auto_update_setting_changed.emit(auto_check_updates)
+## Persists whether the Beat Studio + Script split view is active.
+func set_split_view_enabled(enabled: bool) -> void:
+	if split_view_enabled != enabled:
+		split_view_enabled = enabled
+		save_settings()
+## Persists the clamped horizontal split-pane divider ratio (`0.25..0.75`).
+func set_split_view_ratio(ratio: float) -> void:
+	var clamped: float = snappedf(clampf(ratio, SPLIT_RATIO_MIN, SPLIT_RATIO_MAX), 0.01)
+	if not is_equal_approx(clamped, split_view_ratio):
+		split_view_ratio = clamped
+		save_settings()
 func open_starter_project() -> String:
 	var res: Dictionary = StarterProjectLoaderCls.ensure_starter_file(PROJECTS_DIR, language)
 	var sid: String = str(res.get("id", ""))
 	if sid.is_empty():
 		return ""
-	if bool(res.get("created", false)):
+	var created: bool = bool(res.get("created", false))
+	if created:
+		var clean_sid: String = _sanitize_filename(sid)
+		_project_cache.erase(clean_sid)
+		_project_metadata_index.erase(clean_sid)
+	var starter_ref: Dictionary = _load_project_cached_ref(sid)
+	if not starter_ref.is_empty():
+		_upsert_project_summary(sid, starter_ref)
+	if created:
 		Events.project_created.emit(sid)
 	set_active_project(sid)
 	return sid
@@ -436,10 +513,15 @@ func get_beat_title(beat_id: int, lang: String = "") -> String:
 func get_beat_clip_count(beat_id: int) -> int:
 	return int(_clip_counts_cache.get(beat_id, 0))
 
-## Returns the 14 backtracking modifier strings from `kgb_beats.json`.
-func get_backtracking_options() -> Array[String]:
+## Returns the 14 localized backtracking modifier strings from `kgb_beats.json`.
+func get_backtracking_options(lang: String = "") -> Array[String]:
+	var use_lang: String = language if lang.is_empty() else lang
 	var result: Array[String] = []
-	var opts_var: Variant = kgb_beats_data.get("backtracking_options")
+	var opts_var: Variant = (
+		kgb_beats_data.get("backtracking_options_ru") if use_lang == "ru" else null
+	)
+	if not (opts_var is Array) or (opts_var as Array).is_empty():
+		opts_var = kgb_beats_data.get("backtracking_options")
 	if opts_var is Array:
 		var opts_arr: Array = opts_var
 		for item: Variant in opts_arr:
@@ -465,6 +547,14 @@ func can_play_clip_locally(clip_path: String) -> bool:
 ## Copies or links a local walkthrough video into `user://videos/` and returns its filename.
 func link_breakdown_video(source_path: String, video_id: String) -> String:
 	return MediaStoreHelperCls.link_breakdown_video(source_path, video_id, VIDEOS_DIR)
+
+## Validates and prepares source/destination paths for an async breakdown video copy.
+func prepare_breakdown_video_copy(source_path: String, video_id: String) -> Dictionary:
+	return MediaStoreHelperCls.prepare_breakdown_video_copy(source_path, video_id, VIDEOS_DIR)
+
+## Validates and prepares source/destination paths for an async custom clip copy.
+func prepare_custom_clip_copy(source_path: String, beat_id: int) -> Dictionary:
+	return MediaStoreHelperCls.prepare_custom_clip_copy(source_path, beat_id, CUSTOM_CLIPS_DIR)
 
 ## Returns primary video clip metadata for a beat, preferring any user custom clip if attached.
 func get_clip_info(beat_id: int) -> Dictionary:
@@ -528,6 +618,7 @@ func create_project(
 	if _write_json_file(_get_project_path(project_id), project) != OK:
 		return {}
 	_project_cache[project_id] = project.duplicate(true)
+	_upsert_project_summary(project_id, project)
 	Events.project_created.emit(project_id)
 	return project
 
@@ -559,6 +650,7 @@ func save_project(
 	if _write_json_file(file_path, merged) != OK:
 		return ""
 	_project_cache[safe_id] = merged.duplicate(true)
+	_upsert_project_summary(safe_id, merged)
 	Events.project_saved.emit(safe_id)
 	if not history_label.is_empty() and safe_id == active_project_id:
 		history.push_snapshot(history_label, merged)
@@ -572,6 +664,7 @@ func load_project(project_id: String) -> Dictionary:
 	var sid: String = _sanitize_filename(project_id.strip_edges().trim_suffix(".json"))
 	if sid.is_empty():
 		return {}
+	_project_load_count += 1
 	if _project_cache.has(sid):
 		return (_project_cache[sid] as Dictionary).duplicate(true)
 	var loaded: Dictionary = _load_json_dict(_get_project_path(sid))
@@ -581,15 +674,46 @@ func load_project(project_id: String) -> Dictionary:
 		loaded["id"] = sid
 	var norm: Dictionary = ProjectSchemaCls.normalize_project(loaded)
 	_project_cache[sid] = norm.duplicate(true)
+	_upsert_project_summary(sid, norm)
 	return norm
 
-## Clears cached normalized project data for `project_id`, or all entries if empty.
+## Clears cached normalized project data and metadata summaries for `project_id`, or all if empty.
 func invalidate_project_cache(project_id: String = "") -> void:
 	if project_id.is_empty():
 		_project_cache.clear()
+		_project_metadata_index.clear()
+		_project_index_loaded = false
 		return
 	var sid: String = _sanitize_filename(project_id.strip_edges().trim_suffix(".json"))
 	_project_cache.erase(sid)
+	_project_metadata_index.erase(sid)
+	_project_index_loaded = false
+
+## Returns a shallow copy of the indexed metadata summary for `project_id` in O(1), or `{}`.
+func get_project_summary(project_id: String) -> Dictionary:
+	var sid: String = _sanitize_filename(project_id.strip_edges().trim_suffix(".json"))
+	if sid.is_empty():
+		return {}
+	if _project_metadata_index.has(sid):
+		return (_project_metadata_index[sid] as Dictionary).duplicate(false)
+	if _project_index_loaded:
+		return {}
+	var proj_ref: Dictionary = _load_project_cached_ref(sid)
+	if proj_ref.is_empty():
+		return {}
+	var summary: Dictionary = _build_project_summary(sid, proj_ref)
+	_project_metadata_index[sid] = summary
+	return summary.duplicate(false)
+
+## Returns sorted shallow copies of all saved project metadata summaries in O(P log P).
+func list_project_summaries() -> Array[Dictionary]:
+	_ensure_project_metadata_index()
+	var summaries: Array[Dictionary] = []
+	for item_var: Variant in _project_metadata_index.values():
+		if item_var is Dictionary:
+			summaries.append((item_var as Dictionary).duplicate(false))
+	summaries.sort_custom(_compare_projects_desc)
+	return summaries
 
 ## Lists all saved projects sorted by `updated_at` descending.
 func list_projects() -> Array[Dictionary]:
@@ -598,14 +722,7 @@ func list_projects() -> Array[Dictionary]:
 		var proj: Dictionary = load_project(base_id)
 		if not proj.is_empty():
 			projects.append(proj)
-	projects.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		var a_upd: String = str(a.get("updated_at", ""))
-		var b_upd: String = str(b.get("updated_at", ""))
-		return (
-			a_upd > b_upd if a_upd != b_upd
-			else float(a.get("updated_ts", 0.0)) > float(b.get("updated_ts", 0.0))
-		)
-	)
+	projects.sort_custom(_compare_projects_desc)
 	return projects
 
 ## Duplicates an existing project (including its Ref Board media) with a new ID.
@@ -629,6 +746,7 @@ func duplicate_project(project_id: String) -> Dictionary:
 		ProjectBundleCls.delete_project_media_dir(new_id, PROJECT_MEDIA_DIR)
 		return {}
 	_project_cache[new_id] = dup.duplicate(true)
+	_upsert_project_summary(new_id, dup)
 	Events.project_created.emit(new_id)
 	return dup
 
@@ -639,9 +757,10 @@ func export_project_json(project_id: String, target_path: String = "") -> String
 		return ""
 	var normalized: Dictionary = ProjectSchemaCls.normalize_project(proj)
 	var dest: String = target_path.strip_edges()
+	var use_explicit: bool = not dest.is_empty() and _is_explicit_path(dest)
 	if dest.is_empty():
 		dest = str(normalized.get("title", project_id))
-	return export_text_file(dest, "json", JSON.stringify(normalized, "\t"))
+	return export_text_file(dest, "json", JSON.stringify(normalized, "\t"), use_explicit)
 
 ## Imports a portable V1/V2 project JSON file into `user://projects/` with a fresh ID.
 func import_project_json(source_path: String) -> Dictionary:
@@ -658,6 +777,7 @@ func import_project_json(source_path: String) -> Dictionary:
 	if imported.is_empty() or _write_json_file(_get_project_path(new_id), imported) != OK:
 		return {}
 	_project_cache[new_id] = imported.duplicate(true)
+	_upsert_project_summary(new_id, imported)
 	Events.project_created.emit(new_id)
 	return imported
 
@@ -671,6 +791,7 @@ func delete_project(project_id: String) -> bool:
 	if FileAccess.file_exists(path):
 		removed = (DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) == OK)
 	_project_cache.erase(safe_id)
+	_project_metadata_index.erase(safe_id)
 	history.flush()
 	history.delete_for_project(safe_id)
 	ProjectBundleCls.delete_project_media_dir(safe_id, PROJECT_MEDIA_DIR)
@@ -691,6 +812,25 @@ func export_project_bundle(project_id: String) -> Dictionary:
 	return ProjectBundleCls.export_project_to_dir(
 		proj, Tools.get_default_md_export_dir() if dir_s.is_empty() else dir_s
 	)
+## Dispatches `.kgb.zip` bundle export to `WorkerThreadPool` and invokes `on_complete(res)`.
+func export_project_bundle_async(project_id: String, on_complete: Callable = Callable()) -> int:
+	_reap_completed_bundle_tasks()
+	var proj: Dictionary = load_project(project_id)
+	if proj.is_empty():
+		call_deferred(
+			&"_invoke_bundle_callback",
+			{"ok": false, "path": "", "media_count": 0, "error": "Project not found"},
+			on_complete
+		)
+		return -1
+	var proj_copy: Dictionary = proj.duplicate(true)
+	var dir_s: String = md_export_dir.strip_edges()
+	var target_dir: String = Tools.get_default_md_export_dir() if dir_s.is_empty() else dir_s
+	var task_id: int = WorkerThreadPool.add_task(
+		_worker_export_bundle.bind(proj_copy, target_dir, on_complete), false, "BundleExport"
+	)
+	_bundle_task_ids.append(task_id)
+	return task_id
 ## Imports a `.kgb.zip`, `.fountain`, or `.md` file as a new project with a collision-safe ID.
 func import_project_file(file_path: String) -> Dictionary:
 	var res: Dictionary = ProjectBundleCls.import_project_source(
@@ -702,9 +842,145 @@ func import_project_file(file_path: String) -> Dictionary:
 	if _write_json_file(_get_project_path(new_id), res["project"]) != OK:
 		ProjectBundleCls.delete_project_media_dir(new_id, PROJECT_MEDIA_DIR)
 		return {"ok": false, "error": "Failed to save imported project"}
-	_project_cache[new_id] = (res["project"] as Dictionary).duplicate(true)
+	var imported_proj: Dictionary = res["project"] as Dictionary
+	_project_cache[new_id] = imported_proj.duplicate(true)
+	_upsert_project_summary(new_id, imported_proj)
 	Events.project_created.emit(new_id)
 	return res
+## Dispatches `.kgb.zip`, `.fountain`, or `.md` import to `WorkerThreadPool` and finalizes on main.
+func import_project_file_async(file_path: String, on_complete: Callable = Callable()) -> int:
+	_reap_completed_bundle_tasks()
+	var clean_path: String = file_path.strip_edges()
+	if clean_path.is_empty():
+		call_deferred(
+			&"_invoke_bundle_callback",
+			{"ok": false, "error": "Invalid import path", "project": {},
+				"project_id": "", "media_count": 0},
+			on_complete
+		)
+		return -1
+	_bundle_staging_seq += 1
+	var staging_id: String = "__import_staging_%d_%d" % [Time.get_ticks_usec(), _bundle_staging_seq]
+	var task_id: int = WorkerThreadPool.add_task(
+		_worker_import_project_file.bind(clean_path, staging_id, PROJECT_MEDIA_DIR, on_complete),
+		false,
+		"BundleImport"
+	)
+	_bundle_task_ids.append(task_id)
+	return task_id
+## Waits for all active bundle worker tasks to finish and clears tracked task IDs.
+func wait_for_bundle_tasks() -> void:
+	for tid: int in _bundle_task_ids:
+		WorkerThreadPool.wait_for_task_completion(tid)
+	_bundle_task_ids.clear()
+## Reaps completed bundle worker task IDs without blocking the main thread.
+func _reap_completed_bundle_tasks() -> void:
+	for i: int in range(_bundle_task_ids.size() - 1, -1, -1):
+		var tid: int = _bundle_task_ids[i]
+		if WorkerThreadPool.is_task_completed(tid):
+			WorkerThreadPool.wait_for_task_completion(tid)
+			_bundle_task_ids.remove_at(i)
+## Worker task packing a cloned project dictionary and its Ref Board media into `.kgb.zip`.
+func _worker_export_bundle(
+	proj_copy: Dictionary, target_dir: String, on_complete: Callable
+) -> void:
+	var res: Dictionary = ProjectBundleCls.export_project_to_dir(proj_copy, target_dir)
+	call_deferred(&"_finish_export_bundle_async", res, on_complete)
+## Main-thread completion handler for `export_project_bundle_async`.
+func _finish_export_bundle_async(res: Dictionary, on_complete: Callable) -> void:
+	_reap_completed_bundle_tasks()
+	_invoke_bundle_callback(res, on_complete)
+## Worker task unpacking `.kgb.zip` into a staging directory or parsing `.fountain`/`.md`.
+func _worker_import_project_file(
+	file_path: String, staging_id: String, media_root: String, on_complete: Callable
+) -> void:
+	var lower: String = file_path.to_lower()
+	if lower.ends_with(".kgb.zip") or lower.ends_with(".zip"):
+		var imp: Dictionary = ProjectBundleCls.import_bundle(file_path, staging_id, media_root)
+		if not bool(imp.get("ok", false)):
+			ProjectBundleCls.delete_project_media_dir(staging_id, media_root)
+		imp["staging_id"] = staging_id
+		call_deferred(&"_finish_import_project_async", imp, on_complete)
+		return
+	var parsed: Dictionary = ScriptImporterCls.parse_file(file_path)
+	parsed["staging_id"] = ""
+	call_deferred(&"_finish_import_project_async", parsed, on_complete)
+## Main-thread finalizer allocating project ID, renaming staging dir, saving JSON, and signaling.
+func _finish_import_project_async(worker_res: Dictionary, on_complete: Callable) -> void:
+	_reap_completed_bundle_tasks()
+	var staging_id: String = str(worker_res.get("staging_id", ""))
+	if not bool(worker_res.get("ok", false)):
+		_cleanup_import_staging(staging_id)
+		var err_res: Dictionary = worker_res.duplicate()
+		err_res.erase("staging_id")
+		_invoke_bundle_callback(err_res, on_complete)
+		return
+	var proj_var: Variant = worker_res.get("project")
+	if not (proj_var is Dictionary) or (proj_var as Dictionary).is_empty():
+		_cleanup_import_staging(staging_id)
+		_invoke_bundle_callback(
+			{"ok": false, "error": "Invalid imported project data", "project": {},
+				"project_id": "", "media_count": 0},
+			on_complete
+		)
+		return
+	var proj: Dictionary = proj_var
+	var title: String = str(proj.get("title", "")).strip_edges()
+	var new_id: String = _make_unique_project_id(
+		title if not title.is_empty() else "Imported Project"
+	)
+	if not _finalize_staged_media_dir(staging_id, new_id, proj):
+		_invoke_bundle_callback(
+			{"ok": false, "error": "Failed to finalize imported media", "project": {},
+				"project_id": "", "media_count": 0},
+			on_complete
+		)
+		return
+	proj["id"] = new_id
+	if _write_json_file(_get_project_path(new_id), proj) != OK:
+		ProjectBundleCls.delete_project_media_dir(new_id, PROJECT_MEDIA_DIR)
+		_cleanup_import_staging(staging_id)
+		_invoke_bundle_callback(
+			{"ok": false, "error": "Failed to save imported project", "project": {},
+				"project_id": "", "media_count": 0},
+			on_complete
+		)
+		return
+	_project_cache[new_id] = proj.duplicate(true)
+	Events.project_created.emit(new_id)
+	_invoke_bundle_callback(
+		{
+			"ok": true,
+			"error": "",
+			"project_id": new_id,
+			"project": proj,
+			"media_count": int(worker_res.get("media_count", 0))
+		},
+		on_complete
+	)
+## Atomically renames staged media into `PROJECT_MEDIA_DIR/<new_id>` and rewrites media paths.
+func _finalize_staged_media_dir(staging_id: String, new_id: String, proj: Dictionary) -> bool:
+	if staging_id.is_empty():
+		return true
+	var abs_staging: String = ProjectSettings.globalize_path(
+		"%s/%s" % [PROJECT_MEDIA_DIR, staging_id]
+	)
+	var abs_target: String = ProjectSettings.globalize_path("%s/%s" % [PROJECT_MEDIA_DIR, new_id])
+	if DirAccess.dir_exists_absolute(abs_staging):
+		DirAccess.make_dir_recursive_absolute(abs_target.get_base_dir())
+		if DirAccess.rename_absolute(abs_staging, abs_target) != OK:
+			_cleanup_import_staging(staging_id)
+			return false
+	ProjectBundleCls.rewrite_project_media_paths(proj, staging_id, new_id, PROJECT_MEDIA_DIR)
+	return true
+## Deletes a temporary import staging directory if `staging_id` is non-empty.
+func _cleanup_import_staging(staging_id: String) -> void:
+	if not staging_id.is_empty():
+		ProjectBundleCls.delete_project_media_dir(staging_id, PROJECT_MEDIA_DIR)
+## Invokes an async bundle completion callback if it is still valid.
+func _invoke_bundle_callback(res: Dictionary, on_complete: Callable) -> void:
+	if on_complete.is_valid():
+		on_complete.call(res)
 
 ## Sets active project ID, loads its history, persists settings, and emits `project_opened`.
 func set_active_project(project_id: String) -> void:
@@ -869,8 +1145,35 @@ func list_breakdowns() -> Array[String]:
 			ids.append(custom_id)
 	return ids
 
-## Exports text content with extension `ext` into `md_export_dir`.
-func export_text_file(filename: String, ext: String, content: String) -> String:
+## Exports text content with extension `ext` into `md_export_dir` (or an explicit path when opted in).
+func export_text_file(
+	filename: String,
+	ext: String,
+	content: String,
+	allow_explicit_path: bool = false
+) -> String:
+	var clean_name: String = filename.strip_edges()
+	var target_path: String = ""
+	if allow_explicit_path and _is_explicit_path(clean_name):
+		target_path = DataPathHelperCls.resolve_explicit_export_path(clean_name, ext)
+	else:
+		var export_dir: String = md_export_dir.strip_edges()
+		export_dir = Tools.get_default_md_export_dir() if export_dir.is_empty() else export_dir
+		target_path = DataPathHelperCls.resolve_contained_export_path(
+			export_dir, filename, ext
+		)
+	if target_path.is_empty():
+		return ""
+	var file: FileAccess = FileAccess.open(target_path, FileAccess.WRITE)
+	if file == null:
+		return ""
+	file.store_string(content)
+	file.close()
+	return target_path
+
+
+## Exports raw binary bytes with extension `ext` into `md_export_dir`.
+func export_binary_file(filename: String, ext: String, data: PackedByteArray) -> String:
 	var export_dir: String = md_export_dir.strip_edges()
 	export_dir = Tools.get_default_md_export_dir() if export_dir.is_empty() else export_dir
 	var target_path: String = DataPathHelperCls.resolve_contained_export_path(
@@ -881,7 +1184,7 @@ func export_text_file(filename: String, ext: String, content: String) -> String:
 	var file: FileAccess = FileAccess.open(target_path, FileAccess.WRITE)
 	if file == null:
 		return ""
-	file.store_string(content)
+	file.store_buffer(data)
 	file.close()
 	return target_path
 
@@ -1019,6 +1322,7 @@ func _rebuild_clip_caches() -> void:
 func _load_settings() -> void:
 	md_export_dir = Tools.get_default_md_export_dir()
 	_env_api_keys.clear()
+	_config.clear()
 	if _config.load(SETTINGS_PATH) != OK:
 		_custom_clips.clear()
 		_rebuild_clip_caches()
@@ -1027,10 +1331,12 @@ func _load_settings() -> void:
 		language = StarterProjectLoaderCls.detect_locale_language(OS.get_locale())
 		first_run_seeded = false
 		quick_start_dismissed = false
+		auto_check_updates = false
 		save_settings()
 		return
 	provider = str(_config.get_value("ai", "provider", "ollama"))
 	ollama_model = str(_config.get_value("ai", "ollama_model", "gemma4:e4b"))
+	ollama_think = bool(_config.get_value("ai", "ollama_think", true))
 	var raw_gemini: String = str(_config.get_value("ai", "gemini_model", "gemini-2.5-flash"))
 	gemini_model = SecretStoreCls.migrate_legacy_gemini_model(raw_gemini)
 	claude_model = str(_config.get_value("ai", "claude_model", "claude-sonnet-4-6"))
@@ -1046,11 +1352,35 @@ func _load_settings() -> void:
 		int(_config.get_value("ui", "editor_font_size", EDITOR_FONT_DEFAULT)),
 		EDITOR_FONT_MIN, EDITOR_FONT_MAX
 	)
+	split_view_enabled = bool(_config.get_value("ui", "split_view_enabled", false))
+	split_view_ratio = snappedf(clampf(
+		float(_config.get_value("ui", "split_view_ratio", SPLIT_RATIO_DEFAULT)),
+		SPLIT_RATIO_MIN, SPLIT_RATIO_MAX
+	), 0.01)
 	active_project_id = str(_config.get_value("project", "last_project_id", ""))
 	first_run_seeded = bool(_config.get_value("app", "first_run_seeded", false))
+	auto_check_updates = bool(_config.get_value("app", "auto_check_updates", false))
 	quick_start_dismissed = bool(_config.get_value("ui", "quick_start_dismissed", false))
 	_v2_migrated = bool(_config.get_value("migration", "v2_migrated", false))
-	claude_max_tokens = clampi(int(_config.get_value("ai", "claude_max_tokens", 8192)), 256, 65536)
+	ollama_num_ctx = clampi(
+		int(_config.get_value("ai", "ollama_num_ctx", OLLAMA_NUM_CTX_DEFAULT)),
+		OLLAMA_NUM_CTX_MIN, OLLAMA_NUM_CTX_MAX
+	)
+	var has_max_out: bool = _config.has_section_key("ai", "max_output_tokens")
+	var migrated_max_out: bool = (
+		not has_max_out and _config.has_section_key("ai", "claude_max_tokens")
+	)
+	var raw_max_out: int = (
+		int(_config.get_value("ai", "max_output_tokens", MAX_OUTPUT_TOKENS_DEFAULT))
+		if has_max_out
+		else int(_config.get_value("ai", "claude_max_tokens", MAX_OUTPUT_TOKENS_DEFAULT))
+	)
+	max_output_tokens = clampi(raw_max_out, MAX_OUTPUT_TOKENS_MIN, MAX_OUTPUT_TOKENS_MAX)
+	use_custom_temperature = bool(_config.get_value("ai", "use_custom_temperature", false))
+	temperature = snappedf(clampf(
+		float(_config.get_value("ai", "temperature", TEMPERATURE_DEFAULT)),
+		TEMPERATURE_MIN, TEMPERATURE_MAX
+	), 0.01)
 	var saved_dir: String = str(_config.get_value("export", "md_export_dir", "")).strip_edges()
 	if not saved_dir.is_empty():
 		md_export_dir = saved_dir
@@ -1063,8 +1393,33 @@ func _load_settings() -> void:
 	_rebuild_clip_caches()
 	var mig: Dictionary = SecretStoreCls.load_and_migrate_legacy(_config)
 	_apply_resolved_api_keys(mig["keys"] as Dictionary)
-	if bool(mig.get("migrated", false)) or gemini_model != raw_gemini:
+	if bool(mig.get("migrated", false)) or gemini_model != raw_gemini or migrated_max_out:
 		save_settings()
+
+
+## Returns the clamped Ollama context window size (`num_ctx`).
+func get_effective_ollama_num_ctx() -> int:
+	return clampi(ollama_num_ctx, OLLAMA_NUM_CTX_MIN, OLLAMA_NUM_CTX_MAX)
+
+
+## Returns the clamped universal output token limit for all AI providers.
+func get_effective_max_output_tokens() -> int:
+	return clampi(max_output_tokens, MAX_OUTPUT_TOKENS_MIN, MAX_OUTPUT_TOKENS_MAX)
+
+
+## Returns custom sampling temperature when enabled, otherwise the clamped workflow default.
+func get_effective_temperature(workflow_default: float) -> float:
+	var raw_val: float = temperature if use_custom_temperature else workflow_default
+	return snappedf(clampf(raw_val, TEMPERATURE_MIN, TEMPERATURE_MAX), 0.01)
+
+
+## Resets Ollama context window, output token limit, and temperature override to defaults.
+func reset_generation_settings() -> void:
+	ollama_num_ctx = OLLAMA_NUM_CTX_DEFAULT
+	max_output_tokens = MAX_OUTPUT_TOKENS_DEFAULT
+	use_custom_temperature = false
+	temperature = TEMPERATURE_DEFAULT
+	save_settings()
 
 ## Applies loaded secret keys with environment-variable precedence tracking.
 func _apply_resolved_api_keys(saved_keys: Dictionary) -> void:
@@ -1184,6 +1539,7 @@ func _apply_history_snapshot(snap: Dictionary) -> bool:
 	if _write_json_file(_get_project_path(active_project_id), normalized) != OK:
 		return false
 	_project_cache[active_project_id] = normalized.duplicate(true)
+	_upsert_project_summary(active_project_id, normalized)
 	Events.project_saved.emit(active_project_id)
 	Events.project_structure_changed.emit(active_project_id, "history")
 	Events.history_changed.emit(active_project_id)
@@ -1210,7 +1566,68 @@ func _load_json_dict(path: String) -> Dictionary:
 ## Serializes a dictionary to formatted JSON on disk atomically via a temporary file.
 func _write_json_file(path: String, data: Dictionary) -> Error:
 	return AtomicJsonWriterCls.write_json(path, data, "\t")
+## Lazily populates `_project_metadata_index` once from `PROJECTS_DIR` without deep copies.
+func _ensure_project_metadata_index() -> void:
+	if _project_index_loaded:
+		return
+	_project_metadata_index.clear()
+	for base_id: String in _list_json_basenames(PROJECTS_DIR):
+		var sid: String = _sanitize_filename(base_id)
+		if sid.is_empty():
+			continue
+		var proj_ref: Dictionary = _load_project_cached_ref(sid)
+		if not proj_ref.is_empty():
+			_project_metadata_index[sid] = _build_project_summary(sid, proj_ref)
+	_project_index_loaded = true
+## Returns cached normalized project dictionary reference without deep-copying.
+func _load_project_cached_ref(project_id: String) -> Dictionary:
+	var sid: String = _sanitize_filename(project_id.strip_edges().trim_suffix(".json"))
+	if sid.is_empty():
+		return {}
+	if _project_cache.has(sid):
+		return _project_cache[sid] as Dictionary
+	var loaded: Dictionary = _load_json_dict(_get_project_path(sid))
+	if loaded.is_empty():
+		return {}
+	if str(loaded.get("id", "")).is_empty():
+		loaded["id"] = sid
+	var norm: Dictionary = ProjectSchemaCls.normalize_project(loaded)
+	_project_cache[sid] = norm
+	return norm
+## Builds a flat metadata summary dictionary from a normalized project dictionary.
+func _build_project_summary(project_id: String, proj: Dictionary) -> Dictionary:
+	var sid: String = _sanitize_filename(project_id.strip_edges().trim_suffix(".json"))
+	var active_ch: Dictionary = ProjectSchemaCls.get_active_chapter(proj)
+	var chapters_var: Variant = proj.get("chapters")
+	var ch_count: int = (chapters_var as Array).size() if chapters_var is Array else 1
+	return {
+		"id": sid,
+		"title": str(proj.get("title", sid)),
+		"premise": str(proj.get("premise", "")),
+		"updated_at": str(proj.get("updated_at", "")),
+		"updated_ts": float(proj.get("updated_ts", 0.0)),
+		"framework_id": str(active_ch.get("framework_id", proj.get("framework_id", "none"))),
+		"active_chapter_title": str(active_ch.get("title", "")).strip_edges(),
+		"chapter_count": ch_count,
+		"beat_count": ProjectSchemaCls.count_total_beats(proj)
+	}
+## Inserts or updates a project summary in `_project_metadata_index`.
+func _upsert_project_summary(project_id: String, proj: Dictionary) -> void:
+	var sid: String = _sanitize_filename(project_id.strip_edges().trim_suffix(".json"))
+	if sid.is_empty() or proj.is_empty():
+		return
+	_project_metadata_index[sid] = _build_project_summary(sid, proj)
+## Comparator sorting project dictionaries or summaries by `updated_at` then `updated_ts` descending.
+func _compare_projects_desc(a: Dictionary, b: Dictionary) -> bool:
+	var a_upd: String = str(a.get("updated_at", ""))
+	var b_upd: String = str(b.get("updated_at", ""))
+	return (
+		a_upd > b_upd if a_upd != b_upd
+		else float(a.get("updated_ts", 0.0)) > float(b.get("updated_ts", 0.0))
+	)
 func _list_json_basenames(dir_path: String) -> Array[String]:
+	if dir_path == PROJECTS_DIR:
+		_project_dir_scan_count += 1
 	var names: Array[String] = []
 	var dir: DirAccess = DirAccess.open(dir_path)
 	if dir == null: return names

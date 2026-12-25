@@ -84,6 +84,122 @@ static func _test_fountain_autocomplete(check_fn: Callable) -> void:
 		and _has_display(tr_sug, "CUT TO:"),
 		"FountainAutocompleteProvider returns context-aware char/loc/time/ext/paren/trans options"
 	)
+	check_fn.call(
+		not (proj["bible"] as Dictionary).has("entities"),
+		"FountainAutocompleteProvider._index_bible does not mutate legacy bible dictionary"
+	)
+	_test_fountain_autocomplete_entities_and_triggers(check_fn)
+
+
+## Verifies structured entities, world locs, unspaced dash, and forced `.` / `@` triggers.
+static func _test_fountain_autocomplete_entities_and_triggers(check_fn: Callable) -> void:
+	var prov: RefCounted = FountainAutocompleteCls.new()
+	var entity_proj: Dictionary = {
+		"bible": {
+			"protagonist": "",
+			"characters": "",
+			"world": "Old Subway - underground lines\nDockyard: foggy pier",
+			"entities": [
+				{
+					"id": "ent_1",
+					"type": "character",
+					"display_name": "Elena Vance",
+					"aliases": ["The Courier", "Vance"]
+				},
+				{
+					"id": "ent_2",
+					"type": "location",
+					"display_name": "Rooftop Observatory",
+					"aliases": ["Observatory"]
+				},
+				{
+					"id": "ent_3",
+					"type": "item",
+					"display_name": "Cipher Key",
+					"aliases": ["Brass Key"]
+				},
+				{
+					"id": "ent_4",
+					"type": "enemy",
+					"display_name": "Iron Hound",
+					"aliases": ["Sentinel"]
+				}
+			]
+		},
+		"script": {
+			"beat_scripts": {
+				"ch_1::b1": "INT. OFFICE - STORM\n\nAction line."
+			}
+		}
+	}
+	prov.call(&"rebuild_index", entity_proj)
+	var chars: Array[String] = prov.call(&"get_characters")
+	var locs: Array[String] = prov.call(&"get_locations")
+	check_fn.call(
+		chars.has("ELENA VANCE")
+		and chars.has("THE COURIER")
+		and chars.has("VANCE")
+		and not chars.has("CIPHER KEY")
+		and not chars.has("IRON HOUND")
+		and locs.has("ROOFTOP OBSERVATORY")
+		and locs.has("OBSERVATORY")
+		and locs.has("OLD SUBWAY")
+		and locs.has("DOCKYARD")
+		and not locs.has("CIPHER KEY")
+		and not locs.has("IRON HOUND"),
+		"FountainAutocompleteProvider indexes structured entities, aliases, and world locations"
+	)
+	var world_sug: Array[Dictionary] = prov.call(
+		&"get_suggestions", PackedStringArray(["INT. OL"]), 0, 7
+	)
+	var dash_sug: Array[Dictionary] = prov.call(
+		&"get_suggestions", PackedStringArray(["INT. OFFICE -"]), 0, 13
+	)
+	var dot_bare_sug: Array[Dictionary] = prov.call(
+		&"get_suggestions", PackedStringArray(["."]), 0, 1
+	)
+	var dot_loc_sug: Array[Dictionary] = prov.call(
+		&"get_suggestions", PackedStringArray([".RO"]), 0, 3
+	)
+	var dot_time_sug: Array[Dictionary] = prov.call(
+		&"get_suggestions", PackedStringArray([".OFFICE -"]), 0, 9
+	)
+	var double_dot_sug: Array[Dictionary] = prov.call(
+		&"get_suggestions", PackedStringArray([".."]), 0, 2
+	)
+	var ellipsis_sug: Array[Dictionary] = prov.call(
+		&"get_suggestions", PackedStringArray(["..."]), 0, 3
+	)
+	var at_bare_sug: Array[Dictionary] = prov.call(
+		&"get_suggestions", PackedStringArray(["", "@"]), 1, 1
+	)
+	var at_char_sug: Array[Dictionary] = prov.call(
+		&"get_suggestions", PackedStringArray(["", "@EL"]), 1, 3
+	)
+	var at_mid_sug: Array[Dictionary] = prov.call(
+		&"get_suggestions", PackedStringArray(["Action line", "@EL"]), 1, 3
+	)
+	check_fn.call(
+		_has_display(world_sug, "OLD SUBWAY")
+		and _has_display_insert(dash_sug, "DAY", " DAY")
+		and _has_display_insert(dash_sug, "STORM", " STORM")
+		and _has_display(dot_bare_sug, "OBSERVATORY")
+		and _has_display(dot_loc_sug, "ROOFTOP OBSERVATORY")
+		and _has_display_insert(dot_time_sug, "NIGHT", " NIGHT")
+		and double_dot_sug.is_empty()
+		and ellipsis_sug.is_empty()
+		and _has_display(at_bare_sug, "THE COURIER")
+		and _has_display(at_char_sug, "ELENA VANCE")
+		and at_mid_sug.is_empty(),
+		"FountainAutocompleteProvider handles world locs, unspaced dash, and forced . / @ triggers"
+	)
+	var edit: CodeEdit = CodeEdit.new()
+	FountainSmartFormatCls.configure_code_edit(edit, FountainHighlighterCls.new())
+	check_fn.call(
+		edit.code_completion_prefixes.has("@") and edit.code_completion_prefixes.has("."),
+		"FountainSmartFormat.configure_code_edit registers @ and . completion prefixes"
+	)
+	edit.free()
 
 
 ## Verifies FMT_DIALOGUE casing, FMT_SCENE EXT preservation, Shift+Tab, smart Enter, auto-upper.
@@ -142,6 +258,81 @@ static func _test_fountain_smart_format(check_fn: Callable) -> void:
 		and str(auto_up.get("new_line", "")) == "EXT.",
 		"Shift+Tab reverse cycling, smart Enter transitions, and live auto-uppercase work"
 	)
+	var fwd_blank: int = FountainSmartFormatCls.next_cycle_stage(-1, -1, 0, false, "", true, false)
+	var fwd_scene: int = FountainSmartFormatCls.next_cycle_stage(
+		-1, -1, 1, false, "EXT. ALLEY - NIGHT", true, false
+	)
+	var fwd_char: int = FountainSmartFormatCls.next_cycle_stage(
+		-1, -1, 2, false, "BELLA", true, false
+	)
+	var fwd_dlg: int = FountainSmartFormatCls.next_cycle_stage(
+		-1, -1, 3, false, "Hello.", false, true
+	)
+	var fwd_paren: int = FountainSmartFormatCls.next_cycle_stage(
+		-1, -1, 4, false, "(beat)", false, true
+	)
+	var fwd_trans: int = FountainSmartFormatCls.next_cycle_stage(
+		-1, -1, 5, false, "> FADE OUT.", true, false
+	)
+	check_fn.call(
+		fwd_blank == FountainSmartFormatCls.FMT_CHARACTER
+		and fwd_scene == FountainSmartFormatCls.FMT_ACTION
+		and fwd_char == FountainSmartFormatCls.FMT_DIALOGUE
+		and fwd_dlg == FountainSmartFormatCls.FMT_PAREN
+		and fwd_paren == FountainSmartFormatCls.FMT_TRANSITION
+		and fwd_trans == FountainSmartFormatCls.FMT_SCENE,
+		"Forward Tab detects current Fountain element on newly focused lines"
+	)
+	var act_up: String = FountainSmartFormatCls.format_line(
+		"BELLA", FountainSmartFormatCls.FMT_ACTION
+	)
+	var act_mix: String = FountainSmartFormatCls.format_line(
+		"She opens the door.", FountainSmartFormatCls.FMT_ACTION
+	)
+	var tr_fade_out: String = FountainSmartFormatCls.format_line(
+		"FADE OUT.", FountainSmartFormatCls.FMT_TRANSITION
+	)
+	var tr_fade_out_idem: String = FountainSmartFormatCls.format_line(
+		"> FADE OUT.", FountainSmartFormatCls.FMT_TRANSITION
+	)
+	var tr_fade_in: String = FountainSmartFormatCls.format_line(
+		"FADE IN:", FountainSmartFormatCls.FMT_TRANSITION
+	)
+	var tr_cut: String = FountainSmartFormatCls.format_line(
+		"CUT", FountainSmartFormatCls.FMT_TRANSITION
+	)
+	var tr_cut_idem: String = FountainSmartFormatCls.format_line(
+		"CUT TO:", FountainSmartFormatCls.FMT_TRANSITION
+	)
+	check_fn.call(
+		act_up == "Bella"
+		and act_mix == "She opens the door."
+		and tr_fade_out == "> FADE OUT."
+		and tr_fade_out_idem == "> FADE OUT."
+		and tr_fade_in == "> FADE IN:"
+		and tr_cut == "CUT TO:"
+		and tr_cut_idem == "CUT TO:",
+		"FMT_ACTION sentence-cases uppercase text and FMT_TRANSITION handles forced transitions"
+	)
+	var s_scene: String = FountainSmartFormatCls.strip_fountain_markers(".ROOFTOP")
+	var s_ellipsis: String = FountainSmartFormatCls.strip_fountain_markers("...she pauses.")
+	var s_dots: String = FountainSmartFormatCls.strip_fountain_markers("..hmm")
+	var s_char: String = FountainSmartFormatCls.strip_fountain_markers("@McCLANE")
+	var s_dual: String = FountainSmartFormatCls.strip_fountain_markers("@BELLA ^")
+	var s_action: String = FountainSmartFormatCls.strip_fountain_markers("!EXPLOSION")
+	var s_lyric: String = FountainSmartFormatCls.strip_fountain_markers("~La la la")
+	var s_center: String = FountainSmartFormatCls.strip_fountain_markers("> THE END <")
+	check_fn.call(
+		s_scene == "ROOFTOP"
+		and s_ellipsis == "...she pauses."
+		and s_dots == "..hmm"
+		and s_char == "McCLANE"
+		and s_dual == "BELLA"
+		and s_action == "EXPLOSION"
+		and s_lyric == "La la la"
+		and s_center == "THE END",
+		"strip_fountain_markers strips forced Fountain 1.1 markers while preserving ellipses"
+	)
 
 
 ## Verifies ThemeBuilder includes CodeEdit completion popup stylebox and colors.
@@ -171,5 +362,18 @@ static func _span_color(span_map: Dictionary, col: int) -> Color:
 static func _has_display(items: Array[Dictionary], expected: String) -> bool:
 	for item: Dictionary in items:
 		if str(item.get("display", "")) == expected:
+			return true
+	return false
+
+
+## Helper returning true if any completion item matches both `display` and `insert`.
+static func _has_display_insert(
+	items: Array[Dictionary], expected_display: String, expected_insert: String
+) -> bool:
+	for item: Dictionary in items:
+		if (
+			str(item.get("display", "")) == expected_display
+			and str(item.get("insert", "")) == expected_insert
+		):
 			return true
 	return false

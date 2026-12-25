@@ -2,9 +2,10 @@
 class_name ProjectsTab
 extends MarginContainer
 
-## Schema query helper preload for multi-chapter beat totals and active chapter metadata.
-const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 const TextEditFocusHelperCls = preload("res://scripts/ui/text_edit_focus_helper.gd")
+
+## Debounce interval in seconds for filtering project cards while typing.
+const SEARCH_DEBOUNCE_SEC: float = 0.15
 
 ## Selectable structure presets (`id`, `loc_key`, `acts`, `cols`, `rows`).
 const STRUCTURE_PRESETS: Array[Dictionary] = [
@@ -38,11 +39,28 @@ const ScriptImporterCls = preload("res://scripts/data/script_importer.gd")
 ## Screenplay model helper preload for structured JSON and CSV export.
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 
+## Post-generation extractor and review dialog preloads for imported script entity sync.
+const PostGenExtractorCls = preload("res://scripts/data/post_gen_extractor.gd")
+const PostGenReviewDialogCls = preload("res://scripts/ui/post_gen_review_dialog.gd")
+
 ## Project ID queued for deletion confirmation.
 var _pending_delete_id: String = ""
 
 ## Guard preventing recursive preset <-> SpinBox sync loops.
 var _suppress_preset_sync: bool = false
+var _review_dialog: PostGenReviewDialogCls = null
+var _pending_import_project_id: String = ""
+var _pending_import_project: Dictionary = {}
+var _pending_import_proposals: Dictionary = {}
+
+## Guard preventing concurrent async bundle export/import operations.
+var _bundle_op_busy: bool = false
+
+## One-shot timer debouncing search keystrokes, plus visibility-gated dirty/coalesce state.
+var _search_debounce_timer: Timer = null
+var _projects_dirty: bool = false
+var _refresh_queued: bool = false
+var _refresh_count: int = 0
 
 ## Top dismissible quick-start strip controls.
 @onready var _quick_start_panel: PanelContainer = $RootVBox/QuickStartPanel
@@ -124,12 +142,11 @@ var _pending_export_content: String = ""
 ## Confirmation dialog guarding project deletion.
 @onready var _delete_dialog: ConfirmationDialog = $DeleteConfirmDialog
 
-## OS-native file dialogs for importing project JSON and exporting JSON/Markdown files.
+## OS-native file dialogs for importing projects and exporting JSON/Markdown files.
 @onready var _import_dialog: FileDialog = $ImportProjectDialog
 @onready var _export_dialog: FileDialog = $ExportFileDialog
 
-## Native file picker and preview dialog for importing `.kgb.zip`, `.fountain`, and `.md`.
-@onready var _import_file_dialog: FileDialog = $ImportFileDialog
+## Preview confirmation dialog for importing `.kgb.zip`, `.fountain`, and `.md` files.
 @onready var _import_preview_dialog: ConfirmationDialog = $ImportPreviewDialog
 @onready var _import_preview_text: RichTextLabel = $ImportPreviewDialog/PreviewText
 
@@ -155,17 +172,33 @@ func _ready() -> void:
 	_advanced_toggle_btn.toggled.connect(_on_advanced_toggled)
 	for spin: SpinBox in [_acts_spin, _cols_spin, _rows_spin]:
 		spin.value_changed.connect(_on_custom_dim_changed)
+	_search_debounce_timer = Timer.new()
+	_search_debounce_timer.one_shot = true
+	_search_debounce_timer.wait_time = SEARCH_DEBOUNCE_SEC
+	_search_debounce_timer.timeout.connect(_on_search_debounce_timeout)
+	add_child(_search_debounce_timer)
+
 	_create_open_btn.pressed.connect(_on_create_open_pressed)
 	_import_btn.pressed.connect(_on_import_project_pressed)
+	_import_dialog.filters = PackedStringArray([
+		"*.kgb.zip, *.zip, *.fountain, *.md, *.json ; All Supported Projects",
+		"*.kgb.zip, *.zip ; KGB Project Bundle (.kgb.zip)",
+		"*.fountain ; Fountain Screenplay (.fountain)",
+		"*.md ; Markdown Outline (.md)",
+		"*.json ; Project JSON (.json)"
+	])
 	_import_dialog.file_selected.connect(_on_import_file_selected)
 	_import_preview_dialog.confirmed.connect(_on_import_confirmed)
+	_import_preview_dialog.canceled.connect(_on_import_preview_canceled)
+	_review_dialog = PostGenReviewDialogCls.new()
+	add_child(_review_dialog)
+	_review_dialog.sync_confirmed.connect(_on_import_sync_confirmed)
+	_review_dialog.canceled.connect(_on_import_sync_canceled)
 	_search_edit.text_changed.connect(_on_search_changed)
-	_import_btn.pressed.connect(_on_import_project_pressed)
 	_delete_dialog.confirmed.connect(_on_delete_confirmed)
+	visibility_changed.connect(_on_visibility_changed)
 	TextEditFocusHelperCls.install_tab_traversal(_premise_edit)
 
-	_import_dialog.filters = PackedStringArray(["*.json ; Project JSON"])
-	_import_dialog.file_selected.connect(_on_import_file_selected)
 	_export_dialog.file_selected.connect(_on_export_file_selected)
 	_export_dialog.canceled.connect(_on_export_dialog_canceled)
 
@@ -183,6 +216,8 @@ func _ready() -> void:
 
 ## Disconnects global [Events] signals when leaving the scene tree.
 func _exit_tree() -> void:
+	if _search_debounce_timer != null:
+		_search_debounce_timer.stop()
 	if Events.project_created.is_connected(_on_projects_changed):
 		Events.project_created.disconnect(_on_projects_changed)
 	if Events.project_opened.is_connected(_on_projects_changed):
@@ -213,11 +248,8 @@ func _verify_invariants() -> void:
 	assert(_import_btn != null)
 	assert(_projects_list != null)
 	assert(_delete_dialog != null)
-	assert(_import_btn != null)
 	assert(_import_dialog != null)
 	assert(_export_dialog != null)
-
-	assert(_import_dialog != null)
 	assert(_import_preview_dialog != null)
 	assert(_import_preview_text != null)
 
@@ -245,11 +277,14 @@ func _apply_localization() -> void:
 	_recent_header.text = Loc.t("recent_projects_hdr")
 	_import_btn.text = Loc.t("import_project_btn")
 	_search_edit.placeholder_text = Loc.t("search_placeholder")
-	_import_btn.text = Loc.t("import_project_btn")
 	_empty_hint.text = Loc.t("no_projects_hint")
 	_delete_dialog.title = Loc.t("delete_btn")
-	_import_dialog.title = Loc.t("import_project_title")
+	_import_dialog.title = Loc.t("import_dialog_title")
+	_import_preview_dialog.title = Loc.t("import_preview_title")
+	_import_preview_dialog.ok_button_text = Loc.t("import_confirm_btn")
 	_export_dialog.title = Loc.t("export_project_json_title")
+	if _review_dialog != null:
+		_review_dialog.apply_localization()
 
 
 ## Populates the structure preset OptionButton while preserving `keep_idx`.
@@ -286,19 +321,21 @@ func _update_advanced_toggle_text() -> void:
 		"advanced_matrix_expanded" if _dims_grid.visible else "advanced_matrix_collapsed"
 	)
 
-	_import_dialog.title = Loc.t("import_dialog_title")
-	_import_preview_dialog.title = Loc.t("import_preview_title")
-	_import_preview_dialog.ok_button_text = Loc.t("import_confirm_btn")
 
 
 ## Rebuilds the Recent Projects card list filtered by the search query.
 func _refresh_projects_list() -> void:
+	_projects_dirty = false
+	_refresh_queued = false
+	if _search_debounce_timer != null:
+		_search_debounce_timer.stop()
+	_refresh_count += 1
 	var focus_state: Dictionary = FocusLifecycleCls.capture_list_focus(_projects_list)
 	for child: Node in _projects_list.get_children():
 		child.queue_free()
 
 	var query: String = _search_edit.text.strip_edges().to_lower()
-	var all_projects: Array[Dictionary] = DataStore.list_projects()
+	var all_projects: Array[Dictionary] = DataStore.list_project_summaries()
 	var shown_count: int = 0
 
 	for proj: Dictionary in all_projects:
@@ -322,14 +359,9 @@ func _build_project_card(proj: Dictionary) -> PanelContainer:
 	var title: String = str(proj.get("title", proj_id))
 	var premise: String = str(proj.get("premise", "")).strip_edges()
 	var updated_at: String = str(proj.get("updated_at", ""))
-	var active_ch: Dictionary = ProjectSchemaCls.get_active_chapter(proj)
-	var fw_id: String = str(active_ch.get("framework_id", proj.get("framework_id", "none")))
-	var chapters_var: Variant = proj.get("chapters")
-	var ch_count: int = 1
-	if chapters_var is Array:
-		var chapters_arr: Array = chapters_var
-		ch_count = chapters_arr.size()
-	var placed_count: int = ProjectSchemaCls.count_total_beats(proj)
+	var fw_id: String = str(proj.get("framework_id", "none"))
+	var ch_count: int = int(proj.get("chapter_count", 1))
+	var placed_count: int = int(proj.get("beat_count", 0))
 
 	var is_active: bool = (proj_id == DataStore.active_project_id and not proj_id.is_empty())
 	var card: PanelContainer = PanelContainer.new()
@@ -527,27 +559,59 @@ func _on_open_project_pressed(proj_id: String) -> void:
 	Events.switch_main_tab.emit(1)
 
 
-## Duplicates an existing project and refreshes the list.
+## Duplicates an existing project (list refreshes via DataStore project_created signal).
 func _on_duplicate_project_pressed(proj_id: String) -> void:
 	DataStore.duplicate_project(proj_id)
-	_refresh_projects_list()
 
 
-## Opens the OS-native dialog to import a portable project `.json` file.
+## Opens the OS-native dialog to import `.kgb.zip`, `.fountain`, `.md`, or `.json` files.
 func _on_import_project_pressed() -> void:
 	_prepare_dialog_dir(_import_dialog)
 	_import_dialog.popup_centered()
 
 
-## Imports the chosen project JSON file and updates status feedback.
+## Routes the selected file to legacy JSON import or bundle/script preview confirmation.
 func _on_import_file_selected(path: String) -> void:
-	var imported: Dictionary = DataStore.import_project_json(path)
-	if imported.is_empty():
-		_status_label.text = Loc.t("status_import_project_err")
+	var clean_path: String = path.strip_edges()
+	var lower: String = clean_path.to_lower()
+	_pending_import_path = ""
+	if lower.ends_with(".json"):
+		var imported: Dictionary = DataStore.import_project_json(clean_path)
+		if imported.is_empty():
+			_status_label.text = Loc.t("status_import_project_err")
+			return
+		var title: String = str(imported.get("title", ""))
+		_status_label.text = _format_status("status_imported_project", title)
+		_refresh_projects_list()
 		return
-	var title: String = str(imported.get("title", ""))
-	_status_label.text = _format_status("status_imported_project", title)
-	_refresh_projects_list()
+	var preview: Dictionary = (
+		ProjectBundleCls.inspect_bundle(clean_path)
+		if (lower.ends_with(".kgb.zip") or lower.ends_with(".zip"))
+		else ScriptImporterCls.parse_file(clean_path)
+	)
+	if not bool(preview.get("ok", false)):
+		_status_label.text = _format_status("status_import_failed", str(preview.get("error", "")))
+		return
+	_pending_import_path = clean_path
+	var header: String = Loc.t("import_preview_summary_fmt") % [
+		str(preview.get("title", "")),
+		str(preview.get("format", "")),
+		int(preview.get("chapters_count", 0)),
+		int(preview.get("beats_count", 0)),
+		int(preview.get("media_count", 0))
+	]
+	var lines: Array[String] = [header, ""]
+	var summaries_var: Variant = preview.get("chapter_summaries")
+	if summaries_var is Array:
+		for ch_sum: Variant in (summaries_var as Array):
+			lines.append("- %s" % str(ch_sum))
+	_import_preview_text.text = "\n".join(lines)
+	_import_preview_dialog.popup_centered()
+
+
+## Clears pending import path when the user cancels the preview dialog.
+func _on_import_preview_canceled() -> void:
+	_pending_import_path = ""
 
 
 ## Prompts an OS-native save dialog to export a project as portable JSON.
@@ -560,6 +624,8 @@ func _on_export_json_pressed(proj_id: String) -> void:
 	_pending_export_content = ""
 	var stem: String = _sanitize_export_stem(str(proj.get("title", "")), proj_id)
 	_export_dialog.title = Loc.t("export_project_json_title")
+	if _review_dialog != null:
+		_review_dialog.apply_localization()
 	_export_dialog.filters = PackedStringArray(["*.json ; Project JSON"])
 	_prepare_dialog_dir(_export_dialog)
 	_export_dialog.current_file = "%s.json" % stem
@@ -607,7 +673,7 @@ func _on_export_file_selected(path: String) -> void:
 	if mode == "gdd":
 		if not target_path.to_lower().ends_with(".md"):
 			target_path += ".md"
-		var out_md: String = DataStore.export_text_file(target_path, "md", content)
+		var out_md: String = DataStore.export_text_file(target_path, "md", content, true)
 		if out_md.is_empty():
 			_status_label.text = Loc.t("status_export_failed")
 			return
@@ -677,9 +743,21 @@ func _on_export_engine_selected(id: int, proj_id: String) -> void:
 	)
 
 
-## Exports an existing project and its Ref Board media as a `.kgb.zip` bundle.
+## Exports an existing project and its Ref Board media as a `.kgb.zip` bundle asynchronously.
 func _on_export_bundle_pressed(proj_id: String) -> void:
-	var res: Dictionary = DataStore.export_project_bundle(proj_id)
+	if _bundle_op_busy:
+		_status_label.text = Loc.t("status_bundle_busy")
+		return
+	_bundle_op_busy = true
+	_status_label.text = Loc.t("status_exporting_bundle")
+	DataStore.export_project_bundle_async(proj_id, _on_export_bundle_completed)
+
+
+## Updates UI status when asynchronous `.kgb.zip` bundle export completes.
+func _on_export_bundle_completed(res: Dictionary) -> void:
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
+	_bundle_op_busy = false
 	if bool(res.get("ok", false)):
 		_status_label.text = Loc.t("status_exported_bundle") % str(res.get("path", ""))
 	else:
@@ -703,13 +781,25 @@ func _on_export_structured_pressed(proj_id: String, fmt: String) -> void:
 		_status_label.text = Loc.t("status_exported_file") % out_path
 
 
-## Executes confirmed import, activates the new project, and opens Beat Studio.
+## Executes confirmed import asynchronously, activates the new project, and opens Beat Studio.
 func _on_import_confirmed() -> void:
+	if _bundle_op_busy:
+		_status_label.text = Loc.t("status_bundle_busy")
+		return
 	var path: String = _pending_import_path
 	_pending_import_path = ""
 	if path.is_empty():
 		return
-	var res: Dictionary = DataStore.import_project_file(path)
+	_bundle_op_busy = true
+	_status_label.text = Loc.t("status_importing_bundle")
+	DataStore.import_project_file_async(path, _on_import_completed)
+
+
+## Updates UI status, refreshes cards, and switches to Beat Studio after async import finishes.
+func _on_import_completed(res: Dictionary) -> void:
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
+	_bundle_op_busy = false
 	if not bool(res.get("ok", false)):
 		_status_label.text = Loc.t("status_import_failed") % str(res.get("error", ""))
 		return
@@ -719,10 +809,49 @@ func _on_import_confirmed() -> void:
 		str((proj_var as Dictionary).get("title", new_id)) if proj_var is Dictionary else new_id
 	)
 	_status_label.text = Loc.t("status_import_ok") % proj_title
-	_refresh_projects_list()
 	if not new_id.is_empty():
 		DataStore.set_active_project(new_id)
+		var prop_var: Variant = res.get("extraction_proposals")
+		if (
+			prop_var is Dictionary
+			and proj_var is Dictionary
+			and PostGenExtractorCls.has_proposals(prop_var as Dictionary)
+			and _review_dialog != null
+		):
+			_pending_import_project_id = new_id
+			_pending_import_project = (proj_var as Dictionary).duplicate(true)
+			_pending_import_proposals = (prop_var as Dictionary).duplicate(true)
+			_review_dialog.open_with_proposals(_pending_import_proposals, _import_btn)
+			return
 		Events.switch_main_tab.emit(1)
+
+
+## Applies confirmed entity/tag extractions from an imported script in one undoable save.
+func _on_import_sync_confirmed(approved: Dictionary) -> void:
+	var pid: String = _pending_import_project_id
+	var proj: Dictionary = _pending_import_project
+	var proposals: Dictionary = _pending_import_proposals
+	_pending_import_project_id = ""
+	_pending_import_project = {}
+	_pending_import_proposals = {}
+	if not pid.is_empty() and not proj.is_empty():
+		var stats: Dictionary = PostGenExtractorCls.apply_approved_sync(proj, proposals, approved)
+		if bool(stats.get("changed", false)):
+			DataStore.save_project(pid, proj, "Sync imported script entities", "projects")
+			var created_arr: Array = stats.get("created_entities", [])
+			_status_label.text = Loc.t("postgen_sync_applied_fmt") % [
+				created_arr.size(), int(stats.get("tags_added", 0)),
+				int(stats.get("beats_updated", 0))
+			]
+	Events.switch_main_tab.emit(1)
+
+
+## Clears pending import sync state when the user skips entity extraction after import.
+func _on_import_sync_canceled() -> void:
+	_pending_import_project_id = ""
+	_pending_import_project = {}
+	_pending_import_proposals = {}
+	Events.switch_main_tab.emit(1)
 
 
 ## Prompts confirmation before deleting a project.
@@ -735,28 +864,66 @@ func _on_delete_project_pressed(proj_id: String, title: String) -> void:
 	FocusLifecycleCls.open_modal(_delete_dialog, _delete_dialog.get_ok_button(), _search_edit)
 
 
-## Executes confirmed project deletion.
+## Executes confirmed project deletion (list refreshes via DataStore project_deleted signal).
 func _on_delete_confirmed() -> void:
 	if not _pending_delete_id.is_empty():
 		DataStore.delete_project(_pending_delete_id)
 		_pending_delete_id = ""
+
+
+## Schedules a debounced in-memory filter rebuild when search text changes.
+func _on_search_changed(_new_text: String) -> void:
+	if not is_visible_in_tree():
+		_projects_dirty = true
+		return
+	if _search_debounce_timer != null and is_inside_tree():
+		_search_debounce_timer.start()
+	else:
 		_refresh_projects_list()
 
 
-## Re-filters the project list when search text changes.
-func _on_search_changed(_new_text: String) -> void:
+## Flushes debounced search query filtering when the search timer expires.
+func _on_search_debounce_timeout() -> void:
+	if not is_visible_in_tree():
+		_projects_dirty = true
+		return
 	_refresh_projects_list()
+
+
+## Marks project list dirty and coalesces visible refreshes into one deferred rebuild.
+func _request_projects_refresh() -> void:
+	_projects_dirty = true
+	if not is_visible_in_tree():
+		return
+	if _refresh_queued:
+		return
+	_refresh_queued = true
+	call_deferred(&"_flush_projects_refresh")
+
+
+## Flushes a coalesced deferred projects list rebuild if still visible and dirty.
+func _flush_projects_refresh() -> void:
+	_refresh_queued = false
+	if not _projects_dirty or not is_visible_in_tree():
+		return
+	_refresh_projects_list()
+
+
+## Flushes deferred project card rebuilds once when this tab becomes visible again.
+func _on_visibility_changed() -> void:
+	if is_visible_in_tree() and _projects_dirty:
+		_refresh_projects_list()
 
 
 ## Refreshes project cards when project data changes globally.
 func _on_projects_changed(_project_id: String) -> void:
-	_refresh_projects_list()
+	_request_projects_refresh()
 
 
 ## Refreshes localized labels and cards on EN/RU language toggle.
 func _on_language_changed(_lang_code: String) -> void:
 	_apply_localization()
-	_refresh_projects_list()
+	_request_projects_refresh()
 
 
 ## Handles centralized desktop shortcuts dispatched from MainController.

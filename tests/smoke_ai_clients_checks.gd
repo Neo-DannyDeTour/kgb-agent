@@ -198,3 +198,706 @@ static func _test_stage3_prompt_parser(check_fn: Callable) -> void:
 		and str(rev_d.get("warning", "")).contains("out of order"),
 		"AIBackend.parse_stage3_prompt emits warning when markers are out of order"
 	)
+
+
+## Verifies overlapping Ollama `/api/tags` probes coalesce and pull completion refreshes once.
+static func _test_ollama_probe_guard_and_pull_refresh(
+	root: Node,
+	ai_backend: Node,
+	check_fn: Callable
+) -> void:
+	var events: Node = root.get_node_or_null("Events")
+	var ollama_v: Variant = ai_backend.get(&"ollama") if ai_backend != null else null
+	if events == null or not (ollama_v is Node):
+		check_fn.call(false, "Events and AIBackend.ollama available for probe guard test")
+		return
+	var ollama: Node = ollama_v
+	var tags_v: Variant = ollama.get(&"_tags_http")
+	if not (tags_v is HTTPRequest):
+		check_fn.call(false, "OllamaClient._tags_http is an HTTPRequest")
+		return
+	var tags_http: HTTPRequest = tags_v
+
+	var prev_connected: bool = bool(ollama.get(&"_daemon_connected"))
+	var prev_models_v: Variant = ollama.call(&"get_installed_models")
+	var prev_models: Array[String] = prev_models_v if prev_models_v is Array else []
+
+	tags_http.cancel_request()
+	ollama.set(&"_daemon_connected", true)
+
+	var disconnect_emits: Array[String] = []
+	var empty_model_emits: Array[int] = []
+	var loaded_emits: Array[int] = []
+	var on_status: Callable = func(connected: bool, err_msg: String) -> void:
+		if not connected:
+			disconnect_emits.append(err_msg)
+	var on_models: Callable = func(models: Array[String]) -> void:
+		loaded_emits.append(models.size())
+		if models.is_empty():
+			empty_model_emits.append(1)
+
+	events.connect(&"ollama_status_changed", on_status)
+	events.connect(&"models_loaded", on_models)
+
+	ollama.call(&"check_connection_and_fetch_models")
+	ollama.call(&"check_connection_and_fetch_models")
+	check_fn.call(
+		disconnect_emits.is_empty()
+		and empty_model_emits.is_empty()
+		and bool(ollama.get(&"_daemon_connected")),
+		"Overlapping check_connection_and_fetch_models() emits zero disconnects or empty models"
+	)
+
+	ollama.call(&"check_connection_and_fetch_models", true)
+	check_fn.call(
+		disconnect_emits.is_empty() and empty_model_emits.is_empty(),
+		"Forced check_connection_and_fetch_models(true) cancels and re-probes without ERR_BUSY"
+	)
+	tags_http.cancel_request()
+
+	var tab_res: Resource = ResourceLoader.load("res://scenes/tabs/ai_settings_tab.tscn")
+	if not (tab_res is PackedScene):
+		events.disconnect(&"ollama_status_changed", on_status)
+		events.disconnect(&"models_loaded", on_models)
+		check_fn.call(false, "ai_settings_tab.tscn loaded for pull refresh test")
+		return
+	var tab_packed: PackedScene = tab_res
+	var tab_inst: Node = tab_packed.instantiate()
+	root.add_child(tab_inst)
+
+	var catalog_vbox_v: Variant = tab_inst.get(&"_catalog_vbox")
+	var catalog_cards_added: Array[int] = []
+	var on_card_added: Callable = func(_child: Node) -> void:
+		catalog_cards_added.append(1)
+	if catalog_vbox_v is Node:
+		var catalog_vbox: Node = catalog_vbox_v
+		catalog_vbox.child_entered_tree.connect(on_card_added)
+
+	var status_during_pull_signal: Array[int] = []
+	var on_pull_done: Callable = func(_tag: String, _ok: bool, _err: String) -> void:
+		status_during_pull_signal.append(tags_http.get_http_client_status())
+	events.connect(&"model_pull_finished", on_pull_done)
+
+	disconnect_emits.clear()
+	empty_model_emits.clear()
+	loaded_emits.clear()
+	tags_http.cancel_request()
+	ollama.set(&"_daemon_connected", true)
+	ollama.set(&"_pull_model_tag", "gemma4:e4b")
+	ollama.call(&"_finish_pull", true, "")
+
+	var tab_skipped_probe: bool = (
+		status_during_pull_signal.size() == 1
+		and status_during_pull_signal[0] == HTTPClient.STATUS_DISCONNECTED
+	)
+	var client_started_probe: bool = (
+		tags_http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED
+	)
+	check_fn.call(
+		tab_skipped_probe and client_started_probe,
+		"_finish_pull(true) triggers a single /api/tags request owned by OllamaClient"
+	)
+	check_fn.call(
+		disconnect_emits.is_empty() and empty_model_emits.is_empty(),
+		"_finish_pull(true) with AISettingsTab mounted emits zero false disconnects or empty models"
+	)
+
+	tags_http.cancel_request()
+	var payload: PackedByteArray = (
+		"{\"models\":[{\"name\":\"gemma4:e4b\",\"size\":1024}]}"
+	).to_utf8_buffer()
+	ollama.call(
+		&"_on_tags_request_completed",
+		HTTPRequest.RESULT_SUCCESS,
+		200,
+		PackedStringArray(),
+		payload
+	)
+
+	var oll_script_v: Variant = ollama.get_script()
+	var expected_catalog_size: int = 12
+	if oll_script_v is GDScript:
+		var oll_gd: GDScript = oll_script_v
+		var consts: Dictionary = oll_gd.get_script_constant_map()
+		var cat_v: Variant = consts.get("NARRATIVE_CATALOG")
+		if cat_v is Array:
+			var cat_arr: Array = cat_v
+			expected_catalog_size = cat_arr.size()
+	check_fn.call(
+		loaded_emits.size() == 1 and catalog_cards_added.size() == expected_catalog_size,
+		"_finish_pull(true) triggers one models_loaded and one catalog rebuild (%d cards)"
+		% catalog_cards_added.size()
+	)
+
+	events.disconnect(&"model_pull_finished", on_pull_done)
+	events.disconnect(&"ollama_status_changed", on_status)
+	events.disconnect(&"models_loaded", on_models)
+	if catalog_vbox_v is Node:
+		var catalog_vbox: Node = catalog_vbox_v
+		if catalog_vbox.child_entered_tree.is_connected(on_card_added):
+			catalog_vbox.child_entered_tree.disconnect(on_card_added)
+	root.remove_child(tab_inst)
+	tab_inst.free()
+	tags_http.cancel_request()
+	ollama.set(&"_daemon_connected", prev_connected)
+	ollama.set(&"_installed_models", prev_models)
+
+
+## Verifies ReasoningStreamFilter, Gemini/OpenAI/Ollama reasoning isolation, and Ollama think.
+static func _test_reasoning_isolation_and_ollama_think(
+	root: Node,
+	data_store: Node,
+	check_fn: Callable
+) -> void:
+	_test_reasoning_stream_filter(check_fn)
+	_test_gemini_thought_isolation(root, check_fn)
+	_test_openai_reasoning_isolation(root, check_fn)
+	_test_ollama_think_and_isolation(root, data_store, check_fn)
+
+
+## Verifies ReasoningStreamFilter across chunk-split tags, multiple blocks, and unclosed tags.
+static func _test_reasoning_stream_filter(check_fn: Callable) -> void:
+	var flt_res: Resource = ResourceLoader.load("res://scripts/ai/reasoning_stream_filter.gd")
+	if not (flt_res is GDScript):
+		check_fn.call(false, "reasoning_stream_filter.gd loaded")
+		return
+	var flt_gd: GDScript = flt_res
+	var flt: RefCounted = flt_gd.new()
+	var think_signals: Array[int] = [0]
+	flt.connect(&"thinking_started", func() -> void: think_signals[0] += 1)
+
+	var out: String = ""
+	for piece: String in ["<thi", "nk>secret plan</th", "ink>\n\nVisible prose."]:
+		out += str(flt.call(&"push", piece))
+	out += str(flt.call(&"flush", true))
+	check_fn.call(
+		out == "Visible prose." and think_signals[0] == 1,
+		"ReasoningStreamFilter strips chunk-split <think> and emits thinking_started once"
+	)
+
+	var multi: String = ""
+	multi += str(flt.call(&"push", "A <THINK>x</THINK>B<think>y</think>C"))
+	multi += str(flt.call(&"flush", true))
+	check_fn.call(
+		multi == "A BC",
+		"ReasoningStreamFilter strips multiple case-insensitive <think> blocks"
+	)
+
+	var unclosed: String = str(flt.call(&"push", "Story <think>kept prose"))
+	unclosed += str(flt.call(&"flush", true))
+	check_fn.call(
+		unclosed == "Story kept prose",
+		"ReasoningStreamFilter recovers prose on unclosed <think> at stream completion"
+	)
+
+	var aborted: String = str(flt.call(&"push", "<think>partial hidden"))
+	aborted += str(flt.call(&"flush", false))
+	check_fn.call(
+		aborted.is_empty(),
+		"ReasoningStreamFilter discards unclosed <think> on abort flush"
+	)
+
+	var literal_lt: String = str(flt.call(&"push", "a <"))
+	literal_lt += str(flt.call(&"push", " b"))
+	literal_lt += str(flt.call(&"flush", true))
+	check_fn.call(
+		literal_lt == "a < b",
+		"ReasoningStreamFilter preserves literal '<' across chunk boundaries"
+	)
+
+
+## Verifies GeminiClient skips thought: true parts in SSE and fallback and signals thinking once.
+static func _test_gemini_thought_isolation(root: Node, check_fn: Callable) -> void:
+	var gem_res: Resource = ResourceLoader.load("res://scripts/ai/gemini_client.gd")
+	var events: Node = root.get_node_or_null("Events")
+	if not (gem_res is GDScript) or events == null:
+		check_fn.call(false, "GeminiClient and Events available for thought isolation test")
+		return
+	var gem_gd: GDScript = gem_res
+	var client: Node = gem_gd.new()
+	var think_models: Array[String] = []
+	var tokens: Array[String] = []
+	var finished: Array[String] = []
+	var on_think: Callable = func(m: String) -> void: think_models.append(m)
+	var on_tok: Callable = func(t: String) -> void: tokens.append(t)
+	var on_fin: Callable = func(full: String) -> void: finished.append(full)
+	events.connect(&"thinking_started", on_think)
+	events.connect(&"token_received", on_tok)
+	events.connect(&"generation_finished", on_fin)
+
+	client.set(&"_is_streaming", true)
+	client.set(&"_active_model", "gemini-2.5-flash")
+	var sse_lines: PackedStringArray = PackedStringArray([
+		'data: {"candidates":[{"content":{"parts":[{"thought":true,"text":"Plan 1"}]}}]}',
+		'data: {"candidates":[{"content":{"parts":[{"thought":true,"text":"Plan 2"}]}}]}'
+	])
+	client.call(&"_process_sse_lines", sse_lines)
+	client.call(&"_flush_frame_updates")
+	var no_empty_tok: bool = tokens.is_empty()
+	client.call(&"_process_sse_lines", PackedStringArray([
+		'data: {"candidates":[{"content":{"parts":[{"text":"Clean Gemini prose."}]}}]}'
+	]))
+	client.call(&"_flush_frame_updates")
+	check_fn.call(
+		think_models.size() == 1 and think_models[0] == "gemini-2.5-flash"
+		and no_empty_tok and "".join(tokens) == "Clean Gemini prose.",
+		"GeminiClient SSE skips thought: true parts, avoids empty tokens, signals thinking once"
+	)
+
+	think_models.clear()
+	tokens.clear()
+	finished.clear()
+	client.call(&"_finish_stream", false, "")
+	finished.clear()
+	client.set(&"_is_streaming", true)
+	client.set(&"_accumulated_response", "")
+	client.set(&"_active_model", "gemini-2.5-pro")
+	var fb_json: String = (
+		'{"candidates":[{"content":{"parts":['
+		+ '{"thought":true,"text":"Hidden chain"},'
+		+ '{"text":"Fallback clean story."}'
+		+ ']}}]}'
+	)
+	client.call(&"_on_fallback_completed", 0, 200, PackedStringArray(), fb_json.to_utf8_buffer())
+	check_fn.call(
+		think_models.size() == 1 and think_models[0] == "gemini-2.5-pro"
+		and "".join(tokens) == "Fallback clean story."
+		and finished.size() == 1 and finished[0] == "Fallback clean story.",
+		"GeminiClient fallback skips thought: true parts and emits thinking_started once"
+	)
+
+	events.disconnect(&"thinking_started", on_think)
+	events.disconnect(&"token_received", on_tok)
+	events.disconnect(&"generation_finished", on_fin)
+	client.free()
+
+
+## Verifies OpenAIClient isolates reasoning_content, reasoning, and chunk-split <think> tags.
+static func _test_openai_reasoning_isolation(root: Node, check_fn: Callable) -> void:
+	var oai_res: Resource = ResourceLoader.load("res://scripts/ai/openai_client.gd")
+	var events: Node = root.get_node_or_null("Events")
+	if not (oai_res is GDScript) or events == null:
+		check_fn.call(false, "OpenAIClient and Events available for reasoning isolation test")
+		return
+	var oai_gd: GDScript = oai_res
+	var client: Node = oai_gd.new()
+	var think_models: Array[String] = []
+	var tokens: Array[String] = []
+	var finished: Array[String] = []
+	var on_think: Callable = func(m: String) -> void: think_models.append(m)
+	var on_tok: Callable = func(t: String) -> void: tokens.append(t)
+	var on_fin: Callable = func(full: String) -> void: finished.append(full)
+	events.connect(&"thinking_started", on_think)
+	events.connect(&"token_received", on_tok)
+	events.connect(&"generation_finished", on_fin)
+
+	client.set(&"_is_streaming", true)
+	client.set(&"_active_model", "deepseek-reasoner")
+	client.call(&"_process_sse_lines", PackedStringArray([
+		'data: {"choices":[{"delta":{"reasoning_content":"Internal step 1"}}]}',
+		'data: {"choices":[{"delta":{"reasoning":"Internal step 2"}}]}'
+	]))
+	client.call(&"_flush_frame_updates")
+	var no_empty_tok: bool = tokens.is_empty()
+	client.call(&"_process_sse_lines", PackedStringArray([
+		'data: {"choices":[{"delta":{"content":"<thi"}}]}',
+		'data: {"choices":[{"delta":{"content":"nk>inline hidden</th"}}]}',
+		'data: {"choices":[{"delta":{"content":"ink>\\nVisible OpenAI prose."}}]}',
+		'data: [DONE]'
+	]))
+	client.call(&"_handle_stream_closed")
+	check_fn.call(
+		think_models.size() == 1 and think_models[0] == "deepseek-reasoner"
+		and no_empty_tok and "".join(tokens) == "Visible OpenAI prose."
+		and finished.size() == 1 and finished[0] == "Visible OpenAI prose.",
+		"OpenAIClient isolates reasoning_content, reasoning, and chunk-split <think> tags"
+	)
+
+	events.disconnect(&"thinking_started", on_think)
+	events.disconnect(&"token_received", on_tok)
+	events.disconnect(&"generation_finished", on_fin)
+	client.free()
+
+
+## Verifies OllamaClient think payload gating, DataStore persistence, and inline <think> stripping.
+static func _test_ollama_think_and_isolation(
+	root: Node,
+	data_store: Node,
+	check_fn: Callable
+) -> void:
+	var oll_res: Resource = ResourceLoader.load("res://scripts/ai/ollama_client.gd")
+	var events: Node = root.get_node_or_null("Events")
+	if not (oll_res is GDScript) or events == null:
+		check_fn.call(false, "OllamaClient and Events available for think isolation test")
+		return
+	var oll_gd: GDScript = oll_res
+	var msgs: Array[Dictionary] = [{"role": "user", "content": "Draft beat 1"}]
+	var no_stops: Array[String] = []
+	var p_on: Dictionary = oll_gd.call(
+		&"build_chat_payload", "gemma4:e4b", msgs, 8192, 0.7, 0.9, no_stops, true
+	)
+	var p_off: Dictionary = oll_gd.call(
+		&"build_chat_payload", "deepseek-r1:8b", msgs, 8192, 0.7, 0.9, no_stops, false
+	)
+	var p_q3: Dictionary = oll_gd.call(
+		&"build_chat_payload", "qwen3.5:9b", msgs, 8192, 0.7, 0.9, no_stops, false
+	)
+	var p_plain: Dictionary = oll_gd.call(
+		&"build_chat_payload", "llama3.2:3b", msgs, 8192, 0.7, 0.9, no_stops, true
+	)
+	check_fn.call(
+		p_on.has("think") and bool(p_on["think"])
+		and p_off.has("think") and not bool(p_off["think"])
+		and p_q3.has("think") and not bool(p_q3["think"])
+		and not p_plain.has("think"),
+		"OllamaClient.build_chat_payload sets think for reasoning models and omits for non-reasoning"
+	)
+
+	var prev_think: bool = bool(data_store.get(&"ollama_think"))
+	data_store.set(&"ollama_think", false)
+	data_store.call(&"save_settings")
+	data_store.call(&"_load_settings")
+	var persisted_off: bool = not bool(data_store.get(&"ollama_think"))
+	data_store.set(&"ollama_think", prev_think)
+	data_store.call(&"save_settings")
+	check_fn.call(persisted_off, "DataStore.ollama_think round-trips false through settings.cfg")
+
+	var client: Node = oll_gd.new()
+	var think_models: Array[String] = []
+	var tokens: Array[String] = []
+	var finished: Array[String] = []
+	var on_think: Callable = func(m: String) -> void: think_models.append(m)
+	var on_tok: Callable = func(t: String) -> void: tokens.append(t)
+	var on_fin: Callable = func(full: String) -> void: finished.append(full)
+	events.connect(&"thinking_started", on_think)
+	events.connect(&"token_received", on_tok)
+	events.connect(&"generation_finished", on_fin)
+
+	client.set(&"_is_streaming", true)
+	client.set(&"_active_model", "gemma4:e4b")
+	client.call(&"_process_chat_lines", PackedStringArray([
+		'{"message":{"thinking":"pondering beats","content":""},"done":false}',
+		'{"message":{"content":"<thi"},"done":false}',
+		'{"message":{"content":"nk>leaked</th"},"done":false}',
+		'{"message":{"content":"ink>\\nClean Ollama scene."},"done":false}',
+		'{"message":{"content":""},"done":true}'
+	]))
+	check_fn.call(
+		think_models.size() == 1 and think_models[0] == "gemma4:e4b"
+		and "".join(tokens) == "Clean Ollama scene."
+		and finished.size() == 1 and finished[0] == "Clean Ollama scene.",
+		"OllamaClient preserves message.thinking signal and strips inline <think> blocks"
+	)
+
+	events.disconnect(&"thinking_started", on_think)
+	events.disconnect(&"token_received", on_tok)
+	events.disconnect(&"generation_finished", on_fin)
+	client.free()
+
+
+## Verifies model-list parsing, connection test model verification, and fetch_models signals.
+static func _test_cloud_model_verification_and_fetch(root: Node, check_fn: Callable) -> void:
+	var oai_res: Resource = ResourceLoader.load("res://scripts/ai/openai_client.gd")
+	var claude_res: Resource = ResourceLoader.load("res://scripts/ai/claude_client.gd")
+	var events: Node = root.get_node_or_null("Events")
+	if not (oai_res is GDScript) or not (claude_res is GDScript) or events == null:
+		check_fn.call(false, "OpenAIClient, ClaudeClient, and Events available for model checks")
+		return
+
+	var oai_gd: GDScript = oai_res
+	var claude_gd: GDScript = claude_res
+	var oai_json: String = (
+		"{\"data\":[{\"id\":\"gpt-4o\"},{\"id\":\"gpt-4.1\"},"
+		+ "{\"id\":\"gpt-4o\"},{\"id\":\"\"}]}"
+	)
+	var oai_parsed: Dictionary = oai_gd.call(&"parse_models_response", oai_json)
+	var oai_models: Array = oai_parsed.get("models") if oai_parsed.get("models") is Array else []
+	check_fn.call(
+		bool(oai_parsed.get("valid", false))
+		and oai_models.size() == 2
+		and str(oai_models[0]) == "gpt-4.1"
+		and str(oai_models[1]) == "gpt-4o",
+		"OpenAIClient.parse_models_response deduplicates and sorts model IDs"
+	)
+
+	var bad_parsed: Dictionary = oai_gd.call(&"parse_models_response", "not-json")
+	check_fn.call(
+		not bool(bad_parsed.get("valid", true))
+		and (bad_parsed.get("models") as Array).is_empty(),
+		"OpenAIClient.parse_models_response flags non-standard JSON bodies"
+	)
+
+	var claude_json: String = (
+		"{\"data\":[{\"id\":\"claude-sonnet-4-6\"},{\"id\":\"claude-haiku-4-5\"}]}"
+	)
+	var claude_parsed: Dictionary = claude_gd.call(&"parse_models_response", claude_json)
+	var claude_models: Array = (
+		claude_parsed.get("models") if claude_parsed.get("models") is Array else []
+	)
+	check_fn.call(
+		bool(claude_parsed.get("valid", false))
+		and claude_models.size() == 2
+		and str(claude_models[0]) == "claude-sonnet-4-6",
+		"ClaudeClient.parse_models_response extracts Anthropic data[].id entries"
+	)
+
+	var test_events: Array[Dictionary] = []
+	var on_test: Callable = func(p: String, ok: bool, msg: String) -> void:
+		test_events.append({"provider": p, "ok": ok, "msg": msg})
+	var fetch_events: Array[Dictionary] = []
+	var on_fetch: Callable = func(
+		p: String,
+		ok: bool,
+		models: Array[String],
+		msg: String
+	) -> void:
+		fetch_events.append({"provider": p, "ok": ok, "models": models.duplicate(), "msg": msg})
+	events.connect(&"provider_test_completed", on_test)
+	events.connect(&"provider_models_fetched", on_fetch)
+
+	var oai_client: Node = oai_gd.new()
+	var claude_client: Node = claude_gd.new()
+	var ok_headers: PackedStringArray = PackedStringArray()
+
+	# 1. OpenAIClient rejects blank Custom model ID on test_connection and HTTP 200 completion.
+	test_events.clear()
+	oai_client.call(&"test_connection", "custom", "https://openrouter.ai/api/v1", "sk-test", "")
+	check_fn.call(
+		test_events.size() == 1
+		and str(test_events[0].get("provider", "")) == "custom"
+		and not bool(test_events[0].get("ok", true)),
+		"OpenAIClient.test_connection rejects blank Custom model ID"
+	)
+
+	test_events.clear()
+	oai_client.set(&"_test_provider_id", "custom")
+	oai_client.set(&"_test_model_name", "")
+	oai_client.call(
+		&"_on_test_completed",
+		HTTPRequest.RESULT_SUCCESS,
+		200,
+		ok_headers,
+		oai_json.to_utf8_buffer()
+	)
+	check_fn.call(
+		test_events.size() == 1 and not bool(test_events[0].get("ok", true)),
+		"OpenAIClient._on_test_completed rejects blank Custom model ID on HTTP 200"
+	)
+
+	# 2. OpenAIClient rejects missing model ID and accepts present model ID on HTTP 200.
+	test_events.clear()
+	oai_client.set(&"_test_provider_id", "openai")
+	oai_client.set(&"_test_model_name", "gpt-missing-99")
+	oai_client.call(
+		&"_on_test_completed",
+		HTTPRequest.RESULT_SUCCESS,
+		200,
+		ok_headers,
+		oai_json.to_utf8_buffer()
+	)
+	check_fn.call(
+		test_events.size() == 1
+		and not bool(test_events[0].get("ok", true))
+		and str(test_events[0].get("msg", "")).contains("gpt-missing-99"),
+		"OpenAIClient rejects unavailable model ID on HTTP 200"
+	)
+
+	test_events.clear()
+	oai_client.set(&"_test_provider_id", "openai")
+	oai_client.set(&"_test_model_name", "gpt-4.1")
+	oai_client.call(
+		&"_on_test_completed",
+		HTTPRequest.RESULT_SUCCESS,
+		200,
+		ok_headers,
+		oai_json.to_utf8_buffer()
+	)
+	check_fn.call(
+		test_events.size() == 1 and bool(test_events[0].get("ok", false)),
+		"OpenAIClient accepts available model ID on HTTP 200"
+	)
+
+	# 3. Custom gateway with non-standard or empty /models body reports clear unverified warning.
+	test_events.clear()
+	oai_client.set(&"_test_provider_id", "custom")
+	oai_client.set(&"_test_model_name", "deepseek/deepseek-chat")
+	oai_client.call(
+		&"_on_test_completed",
+		HTTPRequest.RESULT_SUCCESS,
+		200,
+		ok_headers,
+		"{\"status\":\"ok\"}".to_utf8_buffer()
+	)
+	var custom_warn_msg: String = (
+		str(test_events[0].get("msg", "")) if not test_events.is_empty() else ""
+	)
+	check_fn.call(
+		test_events.size() == 1
+		and not bool(test_events[0].get("ok", true))
+		and custom_warn_msg.contains("HTTP 200")
+		and custom_warn_msg.contains("deepseek/deepseek-chat"),
+		"OpenAIClient reports clear warning on non-standard Custom /models body"
+	)
+
+	test_events.clear()
+	oai_client.call(
+		&"_on_test_completed",
+		HTTPRequest.RESULT_SUCCESS,
+		200,
+		ok_headers,
+		"{\"data\":[]}".to_utf8_buffer()
+	)
+	check_fn.call(
+		test_events.size() == 1
+		and not bool(test_events[0].get("ok", true))
+		and str(test_events[0].get("msg", "")).contains("HTTP 200"),
+		"OpenAIClient reports clear warning on empty Custom /models data array"
+	)
+
+	# 4. ClaudeClient rejects unavailable model ID and names it; accepts valid model ID.
+	test_events.clear()
+	claude_client.set(&"_test_model_name", "claude-unknown-99")
+	claude_client.call(
+		&"_on_test_completed",
+		HTTPRequest.RESULT_SUCCESS,
+		200,
+		ok_headers,
+		claude_json.to_utf8_buffer()
+	)
+	check_fn.call(
+		test_events.size() == 1
+		and str(test_events[0].get("provider", "")) == "claude"
+		and not bool(test_events[0].get("ok", true))
+		and str(test_events[0].get("msg", "")).contains("claude-unknown-99"),
+		"ClaudeClient rejects unavailable model ID on HTTP 200 and names it"
+	)
+
+	test_events.clear()
+	claude_client.set(&"_test_model_name", "claude-sonnet-4-6")
+	claude_client.call(
+		&"_on_test_completed",
+		HTTPRequest.RESULT_SUCCESS,
+		200,
+		ok_headers,
+		claude_json.to_utf8_buffer()
+	)
+	check_fn.call(
+		test_events.size() == 1 and bool(test_events[0].get("ok", false)),
+		"ClaudeClient accepts available model ID on HTTP 200"
+	)
+
+	# 5. OpenAIClient and ClaudeClient fetch_models emit provider_models_fetched.
+	fetch_events.clear()
+	oai_client.set(&"_models_provider_id", "custom")
+	oai_client.call(
+		&"_on_models_completed",
+		HTTPRequest.RESULT_SUCCESS,
+		200,
+		ok_headers,
+		oai_json.to_utf8_buffer()
+	)
+	claude_client.call(
+		&"_on_models_completed",
+		HTTPRequest.RESULT_SUCCESS,
+		200,
+		ok_headers,
+		claude_json.to_utf8_buffer()
+	)
+	check_fn.call(
+		fetch_events.size() == 2
+		and bool(fetch_events[0].get("ok", false))
+		and (fetch_events[0].get("models") as Array).size() == 2
+		and str(fetch_events[1].get("provider", "")) == "claude"
+		and bool(fetch_events[1].get("ok", false)),
+		"OpenAIClient and ClaudeClient emit provider_models_fetched on HTTP 200"
+	)
+
+	events.disconnect(&"provider_test_completed", on_test)
+	events.disconnect(&"provider_models_fetched", on_fetch)
+	oai_client.free()
+	claude_client.free()
+
+
+## Verifies Custom Save Key persists model_edit, updates status badge, and Fetch Models UI works.
+static func _test_custom_save_key_and_fetch_ui(
+	root: Node,
+	data_store: Node,
+	check_fn: Callable
+) -> void:
+	var events: Node = root.get_node_or_null("Events")
+	var tab_res: Resource = ResourceLoader.load("res://scenes/tabs/ai_settings_tab.tscn")
+	var main_res: Resource = ResourceLoader.load("res://scenes/main.tscn")
+	if not (tab_res is PackedScene) or not (main_res is PackedScene) or events == null:
+		check_fn.call(false, "AI Settings and Main scenes loaded for Save Key checks")
+		return
+
+	var prev_prov: String = str(data_store.get(&"provider"))
+	var prev_url: String = str(data_store.get(&"custom_base_url"))
+	var prev_key: String = str(data_store.get(&"custom_api_key"))
+	var prev_model: String = str(data_store.get(&"custom_model"))
+
+	data_store.set(&"provider", "custom")
+	data_store.set(&"custom_base_url", "")
+	data_store.set(&"custom_api_key", "")
+	data_store.set(&"custom_model", "")
+
+	var tab_node: Control = (tab_res as PackedScene).instantiate() as Control
+	var main_node: Control = (main_res as PackedScene).instantiate() as Control
+	root.add_child(tab_node)
+	root.add_child(main_node)
+
+	var cloud_ui_v: Variant = tab_node.get(&"_cloud_ui")
+	var cloud_ui: Dictionary = cloud_ui_v if cloud_ui_v is Dictionary else {}
+	var has_all_fetch: bool = true
+	for pid: String in ["claude", "openai", "custom"]:
+		var refs: Dictionary = cloud_ui.get(pid, {}) as Dictionary
+		if not refs.has("fetch_btn") or not refs.has("preset_opt"):
+			has_all_fetch = false
+	check_fn.call(
+		has_all_fetch,
+		"AISettingsTab renders Fetch Models button and dropdown on Claude, OpenAI, and Custom"
+	)
+
+	var custom_refs: Dictionary = cloud_ui.get("custom", {}) as Dictionary
+	(custom_refs["url_edit"] as LineEdit).text = "https://openrouter.ai/api/v1"
+	(custom_refs["key_edit"] as LineEdit).text = "sk-or-smoke-key"
+	(custom_refs["model_edit"] as LineEdit).text = "anthropic/claude-sonnet-4"
+
+	var provider_signals: Array[String] = []
+	var on_prov: Callable = func(p: String, m: String) -> void:
+		provider_signals.append("%s:%s" % [p, m])
+	events.connect(&"provider_changed", on_prov)
+	tab_node.call(&"_on_cloud_save_key_pressed", "custom")
+	events.disconnect(&"provider_changed", on_prov)
+
+	var status_btn: Button = main_node.get(&"_ai_status_btn") as Button
+	var status_txt: String = status_btn.text if status_btn != null else ""
+	check_fn.call(
+		str(data_store.get(&"custom_base_url")) == "https://openrouter.ai/api/v1"
+		and str(data_store.get(&"custom_model")) == "anthropic/claude-sonnet-4"
+		and not provider_signals.is_empty()
+		and status_txt.contains("Ready"),
+		"Custom Save Key persists URL/key/model and turns header badge Ready (got: %s)"
+		% status_txt
+	)
+
+	var fetched_list: Array[String] = [
+		"deepseek/deepseek-chat",
+		"anthropic/claude-sonnet-4"
+	]
+	events.emit_signal(&"provider_models_fetched", "custom", true, fetched_list, "Loaded 2")
+	var custom_opt: OptionButton = custom_refs["preset_opt"] as OptionButton
+	check_fn.call(
+		not custom_opt.disabled
+		and custom_opt.item_count == 2
+		and custom_opt.get_item_text(custom_opt.selected) == "anthropic/claude-sonnet-4",
+		"provider_models_fetched populates Custom dropdown and preserves selected model"
+	)
+
+	tab_node.free()
+	main_node.free()
+	data_store.set(&"provider", prev_prov)
+	data_store.set(&"custom_base_url", prev_url)
+	data_store.set(&"custom_api_key", prev_key)
+	data_store.set(&"custom_model", prev_model)
+	data_store.call(&"save_settings")

@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Theme" path="res://resources/dark_pro_theme.tres" id="1_theme"]
 [ext_resource type="Script" path="res://scripts/main.gd" id="2_script"]
@@ -56,6 +56,11 @@ corner_radius_top_right = 4
 corner_radius_bottom_right = 4
 corner_radius_bottom_left = 4
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_update_banner"]
+bg_color = Color(0.117647, 0.160784, 0.239216, 1)
+border_width_bottom = 1
+border_color = Color(0.301961, 0.545098, 1, 1)
+
 [node name="Main" type="Control"]
 layout_mode = 3
 anchors_preset = 15
@@ -90,18 +95,18 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_topbar")
 
 [node name="Margin" type="MarginContainer" parent="RootVBox/TopBar"]
 layout_mode = 2
-theme_override_constants/margin_left = 14
-theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 14
-theme_override_constants/margin_bottom = 8
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 6
 
 [node name="HeaderHBox" type="HBoxContainer" parent="RootVBox/TopBar/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 4
 
 [node name="AppTitle" type="Label" parent="RootVBox/TopBar/Margin/HeaderHBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 14
 text = "KGB Narrative Studio"
 
 [node name="TitleSep" type="VSeparator" parent="RootVBox/TopBar/Margin/HeaderHBox"]
@@ -221,7 +226,6 @@ toggle_mode = true
 text = "Settings"
 
 [node name="ActiveProjectBadge" type="Label" parent="RootVBox/TopBar/Margin/HeaderHBox"]
-custom_minimum_size = Vector2(130, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.607843, 0.639216, 0.690196, 1)
@@ -229,6 +233,17 @@ text = "Project: No Project"
 horizontal_alignment = 2
 clip_text = true
 text_overrun_behavior = 3
+
+[node name="SplitViewBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+theme_override_styles/normal = SubResource("StyleBoxFlat_nav_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_nav_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_nav_pressed")
+theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_nav_pressed")
+toggle_mode = true
+tooltip_text = "Toggle Beat Studio + Script Split View (Ctrl+\\)"
+text = "Split"
 
 [node name="LangBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox"]
 layout_mode = 2
@@ -239,6 +254,11 @@ custom_minimum_size = Vector2(28, 0)
 layout_mode = 2
 tooltip_text = "Keyboard Shortcuts"
 text = "?"
+
+[node name="AboutBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox"]
+layout_mode = 2
+tooltip_text = "About KGB Agent, Documentation, Updates & Feedback"
+text = "About"
 
 [node name="StatusDot" type="Label" parent="RootVBox/TopBar/Margin/HeaderHBox"]
 layout_mode = 2
@@ -254,6 +274,40 @@ mouse_default_cursor_shape = 2
 theme_override_font_sizes/font_size = 12
 text = "● Ollama: Offline"
 
+[node name="UpdateBanner" type="PanelContainer" parent="RootVBox"]
+visible = false
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_update_banner")
+
+[node name="BannerMargin" type="MarginContainer" parent="RootVBox/UpdateBanner"]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 5
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 5
+
+[node name="BannerHBox" type="HBoxContainer" parent="RootVBox/UpdateBanner/BannerMargin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="UpdateBannerLabel" type="Label" parent="RootVBox/UpdateBanner/BannerMargin/BannerHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 13
+text = "Update available"
+
+[node name="UpdateBannerOpenBtn" type="Button" parent="RootVBox/UpdateBanner/BannerMargin/BannerHBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "View Release"
+
+[node name="UpdateBannerDismissBtn" type="Button" parent="RootVBox/UpdateBanner/BannerMargin/BannerHBox"]
+custom_minimum_size = Vector2(26, 0)
+layout_mode = 2
+tooltip_text = "Dismiss update notice"
+theme_override_font_sizes/font_size = 12
+text = "✕"
+
 [node name="ContentMargin" type="MarginContainer" parent="RootVBox"]
 layout_mode = 2
 size_flags_vertical = 3
@@ -262,7 +316,21 @@ theme_override_constants/margin_top = 10
 theme_override_constants/margin_right = 10
 theme_override_constants/margin_bottom = 10
 
-[node name="TabContainer" type="TabContainer" parent="RootVBox/ContentMargin"]
+[node name="WorkspaceSplit" type="HSplitContainer" parent="RootVBox/ContentMargin"]
 layout_mode = 2
+size_flags_horizontal = 3
 size_flags_vertical = 3
+
+[node name="TabContainer" type="TabContainer" parent="RootVBox/ContentMargin/WorkspaceSplit"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.52
 tabs_visible = false
+
+[node name="SecondaryDock" type="PanelContainer" parent="RootVBox/ContentMargin/WorkspaceSplit"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.48

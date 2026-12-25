@@ -53,13 +53,17 @@ func flush() -> PackedStringArray:
 ## Extracts all newline-terminated lines currently buffered, normalizing trailing CR.
 func _extract_complete_lines() -> PackedStringArray:
 	var lines: PackedStringArray = PackedStringArray()
-	while _line_buffer.contains("\n"):
-		var nl_pos: int = _line_buffer.find("\n")
-		var line: String = _line_buffer.substr(0, nl_pos)
-		if line.ends_with("\r"):
-			line = line.left(line.length() - 1)
-		lines.append(line)
-		_line_buffer = _line_buffer.substr(nl_pos + 1)
+	var cursor: int = 0
+	var nl_pos: int = _line_buffer.find("\n", cursor)
+	while nl_pos != -1:
+		var line_len: int = nl_pos - cursor
+		if line_len > 0 and _line_buffer.unicode_at(nl_pos - 1) == 13:
+			line_len -= 1
+		lines.append(_line_buffer.substr(cursor, line_len))
+		cursor = nl_pos + 1
+		nl_pos = _line_buffer.find("\n", cursor)
+	if cursor > 0:
+		_line_buffer = _line_buffer.substr(cursor) if cursor < _line_buffer.length() else ""
 	return lines
 
 

@@ -12,9 +12,11 @@ Sources:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import re
+import secrets
 import shutil
 import stat
 import subprocess
@@ -85,8 +87,24 @@ def get_cached_video(vid: str, cache_dir: Path | None = None) -> Path | None:
     return candidate
 
 
-_DEFAULT_TMP_SECTIONS_DIR = Path(tempfile.gettempdir()) / "kgb_agent_sections"
-TMP_SECTIONS_DIR = _DEFAULT_TMP_SECTIONS_DIR
+def _validate_temp_file_path(tmp_path: Path) -> None:
+    """Validate that tmp_path and its parent directory are private, user-owned, and not symlinks."""
+    ensure_private_cache_dir(tmp_path.parent)
+    if tmp_path.is_symlink():
+        raise ValueError(f"Refusing to use symlink temp file: {tmp_path}")
+    try:
+        st = os.lstat(tmp_path)
+    except FileNotFoundError:
+        return
+    if stat.S_ISLNK(st.st_mode):
+        raise ValueError(f"Refusing to use symlink temp file: {tmp_path}")
+    if not stat.S_ISREG(st.st_mode):
+        raise ValueError(f"Refusing to use non-regular temp file: {tmp_path}")
+    if hasattr(os, "getuid") and st.st_uid != os.getuid():
+        raise PermissionError(f"Refusing to use temp file not owned by current user: {tmp_path}")
+
+
+TMP_SECTIONS_DIR: Path | None = None
 YT_CACHE_DIR = get_default_yt_cache_dir()
 
 ENV_CLIPS_DIR = "KGB_CLIPS_DIR"
@@ -131,12 +149,12 @@ class ExtractPaths:
 
 
 def default_paths() -> ExtractPaths:
-    """Return default portable paths based on REPO_ROOT, private cache, and tempfile.gettempdir()."""
+    """Return default portable paths based on REPO_ROOT, private cache, and a unique temp dir."""
     tmp_root = Path(tempfile.gettempdir())
     temp_dir = (
         TMP_SECTIONS_DIR
-        if TMP_SECTIONS_DIR != _DEFAULT_TMP_SECTIONS_DIR
-        else tmp_root / "kgb_agent_sections"
+        if TMP_SECTIONS_DIR is not None
+        else tmp_root / f"kgb_agent_sections_{os.getpid()}_{secrets.token_hex(6)}"
     )
     return ExtractPaths(
         clips_dir=CLIPS_DIR,
@@ -507,6 +525,7 @@ def download_section_to_temp(
 ) -> None:
     """Download a short timestamped section using yt-dlp --download-sections (preferring HLS m3u8)."""
     validated_url = validate_youtube_url(video_url)
+    _validate_temp_file_path(tmp_path)
     if tmp_path.exists():
         tmp_path.unlink()
     cmd = build_yt_dlp_command(
@@ -719,6 +738,7 @@ def process_one_clip(
                     else:
                         surl = resolve_video_url(svid, video_sources)
                         tmp_sec = resolved.temp_dir / f"{svid}_{sts}_{sdur}_{bid}_p{idx}.mp4"
+                        _validate_temp_file_path(tmp_sec)
                         download_section_to_temp(
                             surl,
                             sts,
@@ -731,7 +751,7 @@ def process_one_clip(
                 encode_splice(segs, out_path, crf=22)
             finally:
                 for tf in temp_files:
-                    if tf.exists():
+                    if not tf.parent.is_symlink() and not tf.is_symlink() and tf.exists():
                         tf.unlink()
         elif vid == "C5a_TYmiwHg" and resolved.hl2_ep2_local.exists():
             encode_clip(resolved.hl2_ep2_local, ts, dur, out_path, crf=22)
@@ -743,6 +763,7 @@ def process_one_clip(
         else:
             url = resolve_video_url(vid, video_sources)
             tmp_sec = resolved.temp_dir / f"{vid}_{ts}_{dur}_{bid}.mp4"
+            _validate_temp_file_path(tmp_sec)
             download_section_to_temp(
                 url,
                 ts,
@@ -753,7 +774,7 @@ def process_one_clip(
             try:
                 encode_clip(tmp_sec, 0, dur, out_path, crf=22)
             finally:
-                if tmp_sec.exists():
+                if not tmp_sec.parent.is_symlink() and not tmp_sec.is_symlink() and tmp_sec.exists():
                     tmp_sec.unlink()
 
     probe = probe_clip(out_path)
@@ -810,7 +831,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--temp-dir",
         type=Path,
         default=None,
-        help=f"Temporary directory for downloaded clip sections (env: {ENV_TEMP_DIR}, default: <temp>/kgb_agent_sections)",
+        help=f"Temporary directory for downloaded clip sections (env: {ENV_TEMP_DIR}, default: per-run private temporary directory)",
     )
     return parser
 
@@ -818,134 +839,145 @@ def build_arg_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_arg_parser()
     args = parser.parse_args(argv)
-    paths = resolve_paths(
-        clips_dir=args.clips_dir,
-        videos_dir=args.videos_dir,
-        cache_dir=args.cache_dir,
-        temp_dir=args.temp_dir,
+    has_explicit_temp_dir = (
+        (args.temp_dir is not None and str(args.temp_dir).strip() != "")
+        or bool(os.environ.get(ENV_TEMP_DIR, "").strip())
+        or TMP_SECTIONS_DIR is not None
     )
+    temp_ctx = (
+        contextlib.nullcontext(None)
+        if has_explicit_temp_dir
+        else tempfile.TemporaryDirectory(prefix="kgb_agent_sections_")
+    )
+    with temp_ctx as managed_temp_dir:
+        paths = resolve_paths(
+            clips_dir=args.clips_dir,
+            videos_dir=args.videos_dir,
+            cache_dir=args.cache_dir,
+            temp_dir=args.temp_dir if has_explicit_temp_dir else managed_temp_dir,
+        )
 
-    paths.clips_dir.mkdir(parents=True, exist_ok=True)
-    paths.temp_dir.mkdir(parents=True, exist_ok=True)
-    yt_cache_dir: Path = paths.cache_dir
-    if yt_cache_dir.is_symlink():
-        raise ValueError(f"Refusing to use symlink cache directory: {yt_cache_dir}")
-    if not yt_cache_dir.exists() or yt_cache_dir == YT_CACHE_DIR:
-        ensure_private_cache_dir(yt_cache_dir)
+        paths.clips_dir.mkdir(parents=True, exist_ok=True)
+        ensure_private_cache_dir(paths.temp_dir)
+        yt_cache_dir: Path = paths.cache_dir
+        if yt_cache_dir.is_symlink():
+            raise ValueError(f"Refusing to use symlink cache directory: {yt_cache_dir}")
+        if not yt_cache_dir.exists() or yt_cache_dir == YT_CACHE_DIR:
+            ensure_private_cache_dir(yt_cache_dir)
 
-    with open(KGB_BEATS_PATH, encoding="utf-8") as f:
-        beats = json.load(f)["beats"]
-    with open(VIDEO_SOURCES_PATH, encoding="utf-8") as f:
-        sources_list = json.load(f).get("videos", [])
-    video_sources = {v["id"]: v for v in sources_list if "id" in v}
+        with open(KGB_BEATS_PATH, encoding="utf-8") as f:
+            beats = json.load(f)["beats"]
+        with open(VIDEO_SOURCES_PATH, encoding="utf-8") as f:
+            sources_list = json.load(f).get("videos", [])
+        video_sources = {v["id"]: v for v in sources_list if "id" in v}
 
-    plan = build_clip_plan(beats, video_sources, paths=paths, yt_cache_dir=yt_cache_dir)
-    all_jobs = []
-    for bid in sorted(plan):
-        for idx, j in enumerate(plan[bid]):
-            j["slot_idx"] = idx
-            all_jobs.append(j)
+        plan = build_clip_plan(beats, video_sources, paths=paths, yt_cache_dir=yt_cache_dir)
+        all_jobs = []
+        for bid in sorted(plan):
+            for idx, j in enumerate(plan[bid]):
+                j["slot_idx"] = idx
+                all_jobs.append(j)
 
-    print(f"Planned {len(all_jobs)} clips across {len(plan)} beats.", flush=True)
+        print(f"Planned {len(all_jobs)} clips across {len(plan)} beats.", flush=True)
 
-    results_by_beat: dict[int, list[tuple[int, dict[str, Any]]]] = {bid: [] for bid in plan}
-    local_jobs = [
-        j for j in all_jobs
-        if (j["vid"] == "C5a_TYmiwHg" and paths.hl2_ep2_local.exists())
-        or (j["vid"] == "MgitaUVTLO0" and paths.hl2_ep1_local.exists())
-        or get_cached_video(j["vid"], yt_cache_dir) is not None
-        or (not args.force and (paths.clips_dir / j["filename"]).exists())
-    ]
-    remote_jobs = [j for j in all_jobs if j not in local_jobs]
+        results_by_beat: dict[int, list[tuple[int, dict[str, Any]]]] = {bid: [] for bid in plan}
+        local_jobs = [
+            j for j in all_jobs
+            if (j["vid"] == "C5a_TYmiwHg" and paths.hl2_ep2_local.exists())
+            or (j["vid"] == "MgitaUVTLO0" and paths.hl2_ep1_local.exists())
+            or get_cached_video(j["vid"], yt_cache_dir) is not None
+            or (not args.force and (paths.clips_dir / j["filename"]).exists())
+        ]
+        remote_jobs = [j for j in all_jobs if j not in local_jobs]
 
-    need_remote = bool(remote_jobs) or any(
-        j.get("splice")
-        and any(
-            not (
-                (svid == "C5a_TYmiwHg" and paths.hl2_ep2_local.exists())
-                or (svid == "MgitaUVTLO0" and paths.hl2_ep1_local.exists())
+        need_remote = bool(remote_jobs) or any(
+            j.get("splice")
+            and any(
+                not (
+                    (svid == "C5a_TYmiwHg" and paths.hl2_ep2_local.exists())
+                    or (svid == "MgitaUVTLO0" and paths.hl2_ep1_local.exists())
+                )
+                for svid, _, _ in j["splice"]
             )
-            for svid, _, _ in j["splice"]
-        )
-        for j in local_jobs
-    )
-    tool_errors = check_required_tools(need_remote=need_remote)
-    if tool_errors:
-        for err in tool_errors:
-            print(f"[ERROR] {err}", file=sys.stderr, flush=True)
-        return 1
-
-    if need_remote and not shutil.which("node"):
-        print(
-            f"[INFO] 'node' not found on PATH; omitting --js-runtimes for yt-dlp. {TOOL_INSTALL_HINTS['node']}",
-            file=sys.stderr,
-            flush=True,
-        )
-
-    print(f"Processing {len(local_jobs)} local/cached clips and {len(remote_jobs)} remote clips...", flush=True)
-
-    # Local encodes with 4 workers
-    with ThreadPoolExecutor(max_workers=4) as ex:
-        futs = {
-            ex.submit(
-                process_one_clip,
-                j,
-                video_sources,
-                args.force,
-                paths,
-                args.allow_remote_components,
-                yt_cache_dir,
-            ): j
             for j in local_jobs
-        }
-        for fut in as_completed(futs):
-            j = futs[fut]
-            try:
-                bid, entry = fut.result()
-                results_by_beat[bid].append((j["slot_idx"], entry))
-                print(f"[OK] {j['filename']} ({entry['source_game']}) {entry['width']}x{entry['height']}@{entry['fps']}", flush=True)
-            except Exception as exc:
-                print(f"[ERR] {j['filename']} ({j['vid']} @ {j['ts']}s): {exc}", file=sys.stderr, flush=True)
+        )
+        tool_errors = check_required_tools(need_remote=need_remote)
+        if tool_errors:
+            for err in tool_errors:
+                print(f"[ERROR] {err}", file=sys.stderr, flush=True)
+            return 1
 
-    # Remote yt-dlp section downloads + encodes
-    with ThreadPoolExecutor(max_workers=args.workers) as ex:
-        futs = {
-            ex.submit(
-                process_one_clip,
-                j,
-                video_sources,
-                args.force,
-                paths,
-                args.allow_remote_components,
-                yt_cache_dir,
-            ): j
-            for j in remote_jobs
-        }
-        for fut in as_completed(futs):
-            j = futs[fut]
-            try:
-                bid, entry = fut.result()
-                results_by_beat[bid].append((j["slot_idx"], entry))
-                print(f"[OK] {j['filename']} ({entry['source_game']}) {entry['width']}x{entry['height']}@{entry['fps']}", flush=True)
-            except Exception as exc:
-                print(f"[WARN] Skipped {j['filename']} ({j['vid']} @ {j['ts']}s): {exc}", file=sys.stderr, flush=True)
+        if need_remote and not shutil.which("node"):
+            print(
+                f"[INFO] 'node' not found on PATH; omitting --js-runtimes for yt-dlp. {TOOL_INSTALL_HINTS['node']}",
+                file=sys.stderr,
+                flush=True,
+            )
 
-    manifest_clips: dict[str, dict[str, Any]] = {}
-    total_clips = 0
-    for bid in sorted(results_by_beat):
-        ordered = [e for _, e in sorted(results_by_beat[bid], key=lambda x: x[0])]
-        if not ordered:
-            continue
-        primary = dict(ordered[0])
-        primary["clips"] = ordered
-        manifest_clips[str(bid)] = primary
-        total_clips += len(ordered)
+        print(f"Processing {len(local_jobs)} local/cached clips and {len(remote_jobs)} remote clips...", flush=True)
 
-    with open(MANIFEST_PATH, "w", encoding="utf-8") as f:
-        json.dump({"clips": manifest_clips}, f, indent=2, ensure_ascii=False)
+        # Local encodes with 4 workers
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            futs = {
+                ex.submit(
+                    process_one_clip,
+                    j,
+                    video_sources,
+                    args.force,
+                    paths,
+                    args.allow_remote_components,
+                    yt_cache_dir,
+                ): j
+                for j in local_jobs
+            }
+            for fut in as_completed(futs):
+                j = futs[fut]
+                try:
+                    bid, entry = fut.result()
+                    results_by_beat[bid].append((j["slot_idx"], entry))
+                    print(f"[OK] {j['filename']} ({entry['source_game']}) {entry['width']}x{entry['height']}@{entry['fps']}", flush=True)
+                except Exception as exc:
+                    print(f"[ERR] {j['filename']} ({j['vid']} @ {j['ts']}s): {exc}", file=sys.stderr, flush=True)
 
-    print(f"Manifest written: {len(manifest_clips)}/55 beats covered, {total_clips} total clips -> {MANIFEST_PATH}")
-    return 0
+        # Remote yt-dlp section downloads + encodes
+        with ThreadPoolExecutor(max_workers=args.workers) as ex:
+            futs = {
+                ex.submit(
+                    process_one_clip,
+                    j,
+                    video_sources,
+                    args.force,
+                    paths,
+                    args.allow_remote_components,
+                    yt_cache_dir,
+                ): j
+                for j in remote_jobs
+            }
+            for fut in as_completed(futs):
+                j = futs[fut]
+                try:
+                    bid, entry = fut.result()
+                    results_by_beat[bid].append((j["slot_idx"], entry))
+                    print(f"[OK] {j['filename']} ({entry['source_game']}) {entry['width']}x{entry['height']}@{entry['fps']}", flush=True)
+                except Exception as exc:
+                    print(f"[WARN] Skipped {j['filename']} ({j['vid']} @ {j['ts']}s): {exc}", file=sys.stderr, flush=True)
+
+        manifest_clips: dict[str, dict[str, Any]] = {}
+        total_clips = 0
+        for bid in sorted(results_by_beat):
+            ordered = [e for _, e in sorted(results_by_beat[bid], key=lambda x: x[0])]
+            if not ordered:
+                continue
+            primary = dict(ordered[0])
+            primary["clips"] = ordered
+            manifest_clips[str(bid)] = primary
+            total_clips += len(ordered)
+
+        with open(MANIFEST_PATH, "w", encoding="utf-8") as f:
+            json.dump({"clips": manifest_clips}, f, indent=2, ensure_ascii=False)
+
+        print(f"Manifest written: {len(manifest_clips)}/55 beats covered, {total_clips} total clips -> {MANIFEST_PATH}")
+        return 0
 
 
 if __name__ == "__main__":

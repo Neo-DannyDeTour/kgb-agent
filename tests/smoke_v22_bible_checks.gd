@@ -195,16 +195,19 @@ static func _test_ai_and_gdd_serialization(ai_backend: Node, check_fn: Callable)
 	)
 	var scr_res: Dictionary = scr_v if scr_v is Dictionary else {}
 	var scr_usr: String = str(scr_res.get("user", ""))
-	var pos_kira_p: int = usr_txt.find("CHARACTER ★ PROTAGONIST] Kira Vance")
+	var pos_kira_p: int = usr_txt.find("★ Kira Vance")
 	var pos_scribe_p: int = usr_txt.find("Old Scribe")
 	check_fn.call(
 		usr_txt.contains("PROTAGONIST:")
 		and usr_txt.contains("★ Kira Vance")
+		and not usr_txt.contains("CHARACTER ★ PROTAGONIST] Kira Vance")
 		and usr_txt.contains("GAMEPLAY MECHANICS:")
 		and usr_txt.contains("Parry window, grapple tether")
 		and not usr_txt.contains("LegacyFallbackHero")
 		and pos_kira_p >= 0 and pos_scribe_p > pos_kira_p
 		and scr_usr.contains("PROTAGONIST:")
+		and scr_usr.contains("★ Kira Vance")
+		and not scr_usr.contains("CHARACTER ★ PROTAGONIST] Kira Vance")
 		and scr_usr.contains("GAMEPLAY MECHANICS:"),
 		"AI prompts serialize protagonist entity prominently and include GAMEPLAY MECHANICS"
 	)

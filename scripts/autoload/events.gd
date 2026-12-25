@@ -17,6 +17,10 @@ signal token_received(token: String)
 @warning_ignore("unused_signal")
 signal generation_finished(full_response: String)
 
+## Emitted when an AI provider stops generation because of a token limit.
+@warning_ignore("unused_signal")
+signal generation_truncated(provider: String, stop_reason: String, max_tokens: int)
+
 ## Emitted when an AI generation request fails or aborts due to an error.
 @warning_ignore("unused_signal")
 signal generation_error(error_message: String)
@@ -32,6 +36,10 @@ signal stream_metrics_updated(tokens_per_sec: float, total_tokens: int)
 ## Emitted when connection status to the local Ollama daemon changes.
 @warning_ignore("unused_signal")
 signal ollama_status_changed(connected: bool, error_message: String)
+
+## Emitted when model-aware Ollama readiness changes (0=OFFLINE, 1=NO_MODEL, 2=READY).
+@warning_ignore("unused_signal")
+signal ollama_readiness_changed(state: int, active_model: String)
 
 ## Emitted when installed models are loaded from the Ollama tags endpoint.
 @warning_ignore("unused_signal")
@@ -77,6 +85,15 @@ signal gemini_test_completed(success: bool, message: String)
 @warning_ignore("unused_signal")
 signal gemini_models_fetched(success: bool, models: Array[String], message: String)
 
+## Emitted when live provider model list fetch completes (`claude`, `openai`, `custom`).
+@warning_ignore("unused_signal")
+signal provider_models_fetched(
+	provider: String,
+	success: bool,
+	models: Array[String],
+	message: String
+)
+
 ## Emitted by Propp Lab to populate Beat Studio with a structured parsed formula payload.
 @warning_ignore("unused_signal")
 signal send_formula_to_studio(
@@ -101,6 +118,23 @@ signal add_beat_to_studio(beat_id: int)
 ## Emitted by Beat Studio or Timeline to inspect a beat in the 55 Beats Library.
 @warning_ignore("unused_signal")
 signal open_beat_in_library(beat_id: int)
+
+## Emitted by Beat Studio to open a specific beat directly in the Script editor.
+@warning_ignore("unused_signal")
+signal open_beat_in_script(
+	project_id: String,
+	chapter_id: String,
+	coord_key: String,
+	beat_uid: String
+)
+
+## Emitted by Script editor to focus and scroll to a specific beat cell in Beat Studio.
+@warning_ignore("unused_signal")
+signal focus_beat_in_studio(
+	project_id: String,
+	chapter_id: String,
+	coord_key: String
+)
 
 ## Emitted to switch the top-level tab index in [MainController].
 @warning_ignore("unused_signal")
@@ -145,6 +179,18 @@ signal flush_pending_edits_requested
 ## Emitted when a provider connection test completes (`ollama`, `gemini`, `claude`, etc.).
 @warning_ignore("unused_signal")
 signal provider_test_completed(provider: String, success: bool, message: String)
+
+## Emitted when any tab requests opening the localized About, Help & Feedback dialog.
+@warning_ignore("unused_signal")
+signal open_about_dialog_requested
+
+## Emitted when the opt-in startup update check preference changes in [DataStore].
+@warning_ignore("unused_signal")
+signal auto_update_setting_changed(enabled: bool)
+
+## Emitted when an update check finishes with a structured status dictionary.
+@warning_ignore("unused_signal")
+signal update_check_completed(status: Dictionary)
 
 
 ## Disables idle frame processing because the event bus is purely signal-driven.
