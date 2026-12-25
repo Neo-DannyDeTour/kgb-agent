@@ -330,6 +330,7 @@ max_value = 100.0
 [node name="PullStatusLabel" type="Label" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/PullProgressRow"]
 custom_minimum_size = Vector2(120, 0)
 layout_mode = 2
+mouse_filter = 1
 text = "Idle"
 clip_text = true
 text_overrun_behavior = 3

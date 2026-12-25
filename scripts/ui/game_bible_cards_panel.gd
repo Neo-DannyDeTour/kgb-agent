@@ -432,9 +432,8 @@ func _build_entity_card(ent: Dictionary, accent: Color) -> PanelContainer:
 		top_row.add_child(role_lbl)
 
 	var slug_lbl: Label = Label.new()
-	slug_lbl.text = "#%s" % slug
 	slug_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	slug_lbl.clip_text = true
+	ThemeBuilder.configure_clipped_label(slug_lbl, "#%s" % slug)
 	slug_lbl.add_theme_font_size_override(&"font_size", 11)
 	slug_lbl.add_theme_color_override(&"font_color", ThemeBuilder.TEXT_MUTED)
 	top_row.add_child(slug_lbl)

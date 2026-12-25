@@ -379,8 +379,10 @@ func _display_beat_details(beat: Dictionary, force_refresh: bool = false) -> voi
 	_beat_title_label.text = "#%d  %s" % [b_id, title]
 	if not alt_title.is_empty() and alt_title != title:
 		_beat_title_label.text += "  (%s)" % alt_title
-	_category_badge_label.text = "[%s]" % Loc.translate_category(cat)
-	_category_badge_label.tooltip_text = Loc.translate_category(cat)
+	var translated_cat: String = Loc.translate_category(cat)
+	ThemeBuilder.configure_clipped_label(
+		_category_badge_label, "[%s]" % translated_cat, translated_cat
+	)
 
 	var summary_main: String = str(beat.get("summary_ru" if is_ru else "summary_en", ""))
 	var summary_alt: String = str(beat.get("summary_en" if is_ru else "summary_ru", ""))

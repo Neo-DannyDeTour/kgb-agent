@@ -167,7 +167,7 @@ func _render_stats() -> void:
 		var lbl: Label = Label.new()
 		lbl.text = "#%d (%d)" % [b_id, cnt]
 		lbl.add_theme_font_size_override("font_size", 11)
-		lbl.tooltip_text = DataStore.get_beat_title(b_id)
+		ThemeBuilder.set_label_tooltip(lbl, DataStore.get_beat_title(b_id))
 		var bar: ProgressBar = ProgressBar.new()
 		bar.custom_minimum_size = Vector2(0, 10)
 		bar.max_value = float(max_count)

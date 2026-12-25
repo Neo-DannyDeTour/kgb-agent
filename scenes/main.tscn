@@ -228,6 +228,7 @@ text = "Settings"
 [node name="ActiveProjectBadge" type="Label" parent="RootVBox/TopBar/Margin/HeaderHBox"]
 layout_mode = 2
 size_flags_horizontal = 3
+mouse_filter = 1
 theme_override_colors/font_color = Color(0.607843, 0.639216, 0.690196, 1)
 text = "Project: No Project"
 horizontal_alignment = 2

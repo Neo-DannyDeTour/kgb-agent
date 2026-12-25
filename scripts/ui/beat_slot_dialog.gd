@@ -598,14 +598,19 @@ static func apply_studio_localization(root: Node, ch_name_edit: LineEdit) -> voi
 	ch_name_edit.placeholder_text = Loc.t("chapter_name_ph")
 	root.get_node(NodePath("%AddBeatBtn")).set(&"text", "+1")
 	root.get_node(NodePath("%Add5BeatsBtn")).set(&"text", "+5")
-	root.get_node(NodePath("%MacroLabel")).set(&"tooltip_text", Loc.t("macro_tooltip"))
+	var macro_lbl: Node = root.get_node_or_null(NodePath("%MacroLabel"))
+	if macro_lbl is Label:
+		ThemeBuilder.set_label_tooltip(macro_lbl as Label, Loc.t("macro_tooltip"))
 	root.get_node(NodePath("%FrameworkOption")).set(&"tooltip_text", Loc.t("macro_tooltip"))
-	root.get_node(NodePath("%SubtypeLabel")).set(&"tooltip_text", Loc.t("subtype_tooltip"))
+	var subtype_lbl: Node = root.get_node_or_null(NodePath("%SubtypeLabel"))
+	if subtype_lbl is Label:
+		ThemeBuilder.set_label_tooltip(subtype_lbl as Label, Loc.t("subtype_tooltip"))
 	root.get_node(NodePath("%SubtypeOption")).set(&"tooltip_text", Loc.t("subtype_tooltip"))
 	var lens_lbl: Node = root.get_node_or_null(NodePath("%CraftLensLabel"))
-	if lens_lbl != null:
-		lens_lbl.set(&"text", Loc.t("craft_lens_lbl"))
-		lens_lbl.set(&"tooltip_text", Loc.t("craft_lens_tooltip"))
+	if lens_lbl is Label:
+		var lens_label: Label = lens_lbl as Label
+		lens_label.text = Loc.t("craft_lens_lbl")
+		ThemeBuilder.set_label_tooltip(lens_label, Loc.t("craft_lens_tooltip"))
 	var lens_opt: Node = root.get_node_or_null(NodePath("%CraftLensOption"))
 	if lens_opt != null:
 		lens_opt.set(&"tooltip_text", Loc.t("craft_lens_tooltip"))

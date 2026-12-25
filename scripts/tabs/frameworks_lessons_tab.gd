@@ -120,6 +120,14 @@ func _ready() -> void:
 	_book_search_edit.text_changed.connect(func(_t: String) -> void: _rebuild_filtered_books())
 	for opt: OptionButton in [_type_option, _section_option, _status_option]:
 		opt.item_selected.connect(func(_i: int) -> void: _rebuild_filtered_books())
+	for opt: OptionButton in [
+		_framework_subtype_option,
+		_formalist_rule_option,
+		_type_option,
+		_section_option,
+		_status_option
+	]:
+		ThemeBuilder.bind_option_tooltip(opt)
 	_prev_page_btn.pressed.connect(_on_page_step.bind(-1))
 	_next_page_btn.pressed.connect(_on_page_step.bind(1))
 	_copy_template_btn.pressed.connect(_on_gdd_action.bind(false))
@@ -185,6 +193,7 @@ func _apply_localization() -> void:
 	_apply_lens_btn.text = Loc.t("apply_lens_to_studio_btn")
 	if _formalist_rule_option.item_count > 0:
 		_formalist_rule_option.set_item_text(0, Loc.t("shklovsky_all_rules"))
+		ThemeBuilder.sync_option_tooltip(_formalist_rule_option)
 	_craft_open_url_btn.text = Loc.t("open_source_btn")
 	_framework_search_edit.placeholder_text = Loc.t("framework_search_ph")
 	_book_search_edit.placeholder_text = Loc.t("book_search_ph")
@@ -199,6 +208,7 @@ func _apply_localization() -> void:
 		var opt: OptionButton = pair[0]
 		if opt.item_count > 0:
 			opt.set_item_text(0, Loc.t(str(pair[1])))
+			ThemeBuilder.sync_option_tooltip(opt)
 	_gdd_sources_header.text = (
 		"Источники и ссылки (кликните для открытия)" if DataStore.language == "ru"
 		else "Sources & References (click to open)"
@@ -250,6 +260,7 @@ func _rebuild_framework_subtypes(_fw: Dictionary) -> void:
 		var label_str: String = str(items[i].get("label", sub_id))
 		_framework_subtype_option.add_item(label_str, i + 1)
 		_framework_subtype_option.set_item_metadata(i + 1, sub_id)
+	ThemeBuilder.sync_option_tooltip(_framework_subtype_option)
 
 ## Returns the array key used inside `frameworks.json` for `fw_id`.
 func _get_framework_list_key(fw_id: String) -> String:
@@ -571,6 +582,7 @@ func _display_formalist_topic(idx: int) -> void:
 						))
 					lines.append("")
 		_formalist_rule_option.select(0)
+		ThemeBuilder.sync_option_tooltip(_formalist_rule_option)
 		_append_formalism_section(
 			lines, Loc.t("formalist_hdr_toc"), _loc_str_array(d, "table_of_contents")
 		)
@@ -623,6 +635,7 @@ func _populate_book_filters() -> void:
 		var opt: OptionButton = spec[0]
 		var seen: Dictionary = spec[3]
 		_fill_sorted_filter_option(opt, seen)
+		ThemeBuilder.sync_option_tooltip(opt)
 
 ## Returns localized display label for a Book Boulevard filter option value.
 func _book_filter_label(field_k: String, raw_val: String, entry: Dictionary) -> String:

@@ -122,6 +122,7 @@ autowrap_mode = 3
 [node name="CategoryBadgeLabel" type="Label" parent="MainVBox/SubViewTabs/CatalogView/CatalogSplit/DetailScroll/DetailVBox/HeaderRow"]
 custom_minimum_size = Vector2(160, 0)
 layout_mode = 2
+mouse_filter = 1
 text = "Onboarding & Narrative"
 clip_text = true
 text_overrun_behavior = 3

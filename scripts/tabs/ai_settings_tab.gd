@@ -560,7 +560,7 @@ func _apply_localization() -> void:
 	_test_gemini_btn.text = Loc.t("test_connection_btn")
 	_gemini_note_label.text = Loc.t("gemini_tip_lbl")
 	if not _has_custom_pull_status:
-		_pull_status_label.text = Loc.t("idle_lbl")
+		ThemeBuilder.configure_clipped_label(_pull_status_label, Loc.t("idle_lbl"))
 	if not _has_custom_test_status:
 		_test_status_label.text = Loc.t("not_tested_lbl")
 	_apply_cloud_tabs_localization()
@@ -905,7 +905,7 @@ func _on_select_ollama_model(model_tag: String) -> void:
 func _on_evict_vram_pressed() -> void:
 	AIBackend.evict_ollama_vram()
 	_has_custom_pull_status = true
-	_pull_status_label.text = Loc.t("vram_evicted_msg")
+	ThemeBuilder.configure_clipped_label(_pull_status_label, Loc.t("vram_evicted_msg"))
 
 
 ## Persists Ollama thinking preference when the user toggles the checkbox.
@@ -919,7 +919,7 @@ func _on_custom_pull_pressed() -> void:
 	var tag: String = _custom_pull_edit.text.strip_edges()
 	if tag.is_empty():
 		_has_custom_pull_status = true
-		_pull_status_label.text = Loc.t("enter_model_tag_hint")
+		ThemeBuilder.configure_clipped_label(_pull_status_label, Loc.t("enter_model_tag_hint"))
 		return
 	_start_pull_ui(tag)
 
@@ -933,7 +933,7 @@ func _on_pull_catalog_model(model_tag: String) -> void:
 func _start_pull_ui(model_tag: String) -> void:
 	_pull_progress_bar.value = 0.0
 	_has_custom_pull_status = true
-	_pull_status_label.text = Loc.t("pulling_fmt") % model_tag
+	ThemeBuilder.configure_clipped_label(_pull_status_label, Loc.t("pulling_fmt") % model_tag)
 	_cancel_pull_btn.disabled = false
 	AIBackend.pull_ollama_model(model_tag)
 
@@ -943,7 +943,7 @@ func _on_cancel_pull_pressed() -> void:
 	AIBackend.cancel_ollama_pull()
 	_cancel_pull_btn.disabled = true
 	_has_custom_pull_status = true
-	_pull_status_label.text = Loc.t("pull_cancelled")
+	ThemeBuilder.configure_clipped_label(_pull_status_label, Loc.t("pull_cancelled"))
 
 
 ## Toggles Gemini API key secret masking.
@@ -1294,7 +1294,9 @@ func _on_models_loaded(models: Array[String]) -> void:
 func _on_model_pull_progress(model: String, status: String, pct: float) -> void:
 	_pull_progress_bar.value = clampf(pct, 0.0, 100.0)
 	_has_custom_pull_status = true
-	_pull_status_label.text = "%s: %s (%.0f%%)" % [model, status, pct]
+	ThemeBuilder.configure_clipped_label(
+		_pull_status_label, "%s: %s (%.0f%%)" % [model, status, pct]
+	)
 
 
 ## Finalizes model pull UI, activates the pulled model when appropriate, and refreshes tags.
@@ -1303,7 +1305,7 @@ func _on_model_pull_finished(model: String, success: bool, error_message: String
 	_has_custom_pull_status = true
 	if success:
 		_pull_progress_bar.value = 100.0
-		_pull_status_label.text = Loc.t("pulled_ok_fmt") % model
+		ThemeBuilder.configure_clipped_label(_pull_status_label, Loc.t("pulled_ok_fmt") % model)
 		var clean_model: String = model.strip_edges()
 		if not clean_model.is_empty():
 			var active_missing: bool = not AIBackend.ollama.is_model_installed(
@@ -1325,7 +1327,9 @@ func _on_model_pull_finished(model: String, success: bool, error_message: String
 			_refresh_installed_dropdown()
 			_rebuild_narrative_catalog()
 	else:
-		_pull_status_label.text = Loc.t("pull_failed_fmt") % [model, error_message]
+		ThemeBuilder.configure_clipped_label(
+			_pull_status_label, Loc.t("pull_failed_fmt") % [model, error_message]
+		)
 
 
 ## Updates active provider UI and installed dropdown when changed externally.
