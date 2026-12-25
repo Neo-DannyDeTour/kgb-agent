@@ -186,12 +186,22 @@ static func export_bundle(project: Dictionary, output_zip_path: String) -> Dicti
 			)
 			continue
 		if packed_map.has(canon_src):
-			item["path"] = str(packed_map[canon_src])
+			var mapped_path: String = str(packed_map[canon_src])
+			item["path"] = mapped_path
+			if mapped_path.is_empty():
+				item["path_valid"] = false
 			continue
-		var rel_name: String = _make_unique_archive_name(abs_src.get_file(), used_names)
-		var archive_rel: String = "media/%s" % rel_name
+		var media_entry: Dictionary = _build_export_media_entry(
+			section, abs_src, raw_path, used_names
+		)
+		if media_entry.is_empty():
+			packed_map[canon_src] = ""
+			item["path"] = ""
+			item["path_valid"] = false
+			continue
+		var archive_rel: String = str(media_entry["archive_path"])
 		packed_map[canon_src] = archive_rel
-		media_entries.append({"src": abs_src, "archive_path": archive_rel})
+		media_entries.append(media_entry)
 		item["path"] = archive_rel
 	var abs_out: String = ProjectSettings.globalize_path(output_zip_path)
 	DirAccess.make_dir_recursive_absolute(abs_out.get_base_dir())
@@ -214,7 +224,11 @@ static func export_bundle(project: Dictionary, output_zip_path: String) -> Dicti
 	_write_zip_bytes(packer, "manifest.json", JSON.stringify(manifest, "\t").to_utf8_buffer())
 	_write_zip_bytes(packer, "project.json", JSON.stringify(norm, "\t").to_utf8_buffer())
 	for entry: Dictionary in media_entries:
-		var bytes: PackedByteArray = FileAccess.get_file_as_bytes(str(entry["src"]))
+		var pre_bytes: Variant = entry.get("bytes")
+		var bytes: PackedByteArray = (
+			pre_bytes if pre_bytes is PackedByteArray
+			else FileAccess.get_file_as_bytes(str(entry["src"]))
+		)
 		_write_zip_bytes(packer, str(entry["archive_path"]), bytes)
 	packer.close()
 	return {
@@ -925,6 +939,36 @@ static func _import_bundle_source(
 	if bool(imp.get("ok", false)):
 		imp["project_id"] = new_id
 	return imp
+
+
+## Builds a `media_entries` record for `abs_src`, rasterizing Ref Board SVGs to PNG bytes.
+static func _build_export_media_entry(
+	section: String,
+	abs_src: String,
+	raw_path: String,
+	used_names: Dictionary
+) -> Dictionary:
+	if section == "images" and abs_src.get_extension().to_lower() == "svg":
+		var png_bytes: PackedByteArray = _rasterize_svg_to_png_bytes(abs_src)
+		if png_bytes.is_empty():
+			push_warning(
+				"ProjectBundle: failed to rasterize ref_board.images SVG: %s" % raw_path
+			)
+			return {}
+		var png_name: String = _make_unique_archive_name(
+			"%s.png" % abs_src.get_file().get_basename(), used_names
+		)
+		return {"src": abs_src, "archive_path": "media/%s" % png_name, "bytes": png_bytes}
+	var rel_name: String = _make_unique_archive_name(abs_src.get_file(), used_names)
+	return {"src": abs_src, "archive_path": "media/%s" % rel_name}
+
+
+## Rasterizes an SVG file on the CPU and returns PNG-encoded bytes, or empty on failure.
+static func _rasterize_svg_to_png_bytes(abs_src: String) -> PackedByteArray:
+	var img: Image = Image.load_from_file(abs_src)
+	if img == null or img.is_empty():
+		return PackedByteArray()
+	return img.save_png_to_buffer()
 
 
 ## Writes raw bytes as a single file entry inside an open `ZIPPacker`.
