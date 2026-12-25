@@ -915,17 +915,11 @@ func _get_chapter_for_beat(proj: Dictionary, beat: Dictionary) -> Dictionary:
 	var chapters_var: Variant = proj.get("chapters")
 	if ch_idx < 0 or not (chapters_var is Array):
 		return {}
-	var ch_var: Variant = (chapters_var as Array)[ch_idx]
-	if not (ch_var is Dictionary):
+	var chapters: Array = chapters_var
+	if ch_idx >= chapters.size():
 		return {}
-	var mat_var: Variant = (ch_var as Dictionary).get("matrix")
-	if not (mat_var is Dictionary):
-		return {}
-	var cells_var: Variant = (mat_var as Dictionary).get("cells")
-	if not (cells_var is Dictionary):
-		return {}
-	var cell_var: Variant = (cells_var as Dictionary).get(str(beat.get("coord", "")))
-	return cell_var if cell_var is Dictionary else {}
+	var ch_var: Variant = chapters[ch_idx]
+	return ch_var if ch_var is Dictionary else {}
 func _to_int_array(value: Variant) -> Array[int]:
 	var out: Array[int] = []
 	if value is Array:
