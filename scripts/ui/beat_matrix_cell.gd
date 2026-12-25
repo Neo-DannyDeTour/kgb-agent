@@ -1,3 +1,4 @@
+# gdlint: ignore = max-file-lines
 ## Single matrix cell in Beat Studio Stage 1 supporting custom beats, KGB tags, and drag-drop.
 class_name BeatMatrixCell
 extends PanelContainer
@@ -13,6 +14,9 @@ signal lock_toggled(coord_key: String, locked: bool)
 
 ## Emitted when the user inspects this cell's primary KGB beat in the 55 Beats Library.
 signal inspect_requested(beat_id: int)
+
+## Emitted when the user clicks Open in Script on a filled cell.
+signal script_requested(coord_key: String)
 
 ## Emitted when a card from the Saved Generated Beats Bank is dropped onto this cell.
 signal bank_card_dropped(uid: String, target_coord: String)
@@ -49,6 +53,9 @@ const BeatMatrixOpsCls = preload("res://scripts/ui/beat_matrix_ops.gd")
 
 ## Entity registry helper preload for resolving beat entity tags.
 const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
+
+## ScreenplayModel preload for extracting explicit outgoing cell links.
+const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 ## Shared card color helper preload.
 const BeatCardColorsCls = preload("res://scripts/ui/beat_card_colors.gd")
 
@@ -57,6 +64,7 @@ const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
 
 ## Shortcut helper preload for cross-platform Ctrl/Cmd modifier checks.
 const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
+const ProppArchetypeLinksCls = preload("res://scripts/data/propp_archetype_links.gd")
 
 ## Highlight border color for multi-selected cells (bright cyan).
 const SELECT_BORDER_COLOR: Color = Color(0.22, 0.78, 0.96, 1.0)
@@ -136,6 +144,9 @@ var _coord_label: Label = null
 ## Subtle amber sequence code badge (`SEQ. 0100`).
 var _seq_label: Label = null
 
+## Compact branching badge (`↗ 2`) shown when a cell has explicit outgoing links.
+var _links_badge_label: Label = null
+
 ## Compact color tag menu button on filled cells.
 var _color_btn: MenuButton = null
 
@@ -147,6 +158,9 @@ var _lock_btn: Button = null
 
 ## Library inspect button on cells containing KGB beats.
 var _lib_btn: Button = null
+
+## Open in Script button on filled cells.
+var _script_btn: Button = null
 
 ## Clear button on filled cells.
 var _clear_btn: Button = null
@@ -166,8 +180,9 @@ var _chips_label: Label = null
 ## Card synopsis preview label.
 var _notes_label: Label = null
 
-## Resolved entity tags preview label.
+## Resolved entity tags preview label and immutable framework badge label.
 var _entity_tags_label: Label = null
+var _fw_badge_label: Label = null
 
 ## Inline custom title editor.
 var _title_edit: LineEdit = null
@@ -259,7 +274,7 @@ func _get_drag_data(_at_position: Vector2) -> Variant:
 		if coords.size() > 1:
 			var multi_preview: PanelContainer = PanelContainer.new()
 			var multi_lbl: Label = Label.new()
-			multi_lbl.text = "[%d beats]" % coords.size()
+			multi_lbl.text = Loc.t("matrix_multi_drag_fmt") % coords.size()
 			multi_preview.add_child(multi_lbl)
 			set_drag_preview(multi_preview)
 			return {"type": DRAG_TYPE_MULTI, "from_coords": coords}
@@ -350,9 +365,17 @@ func setup(
 	var seq_prefix: String = "🔒 SEQ. " if is_locked else "SEQ. "
 	_seq_label.text = "%s%s" % [seq_prefix, seq_code] if not seq_code.is_empty() else ""
 	_seq_label.visible = is_filled and not seq_code.is_empty()
+	var link_count: int = ScreenplayModelCls.extract_cell_links(_cell_data).size()
+	_links_badge_label.text = "↗ %d" % link_count if link_count > 0 else ""
+	_links_badge_label.tooltip_text = (
+		Loc.t("outgoing_links_badge_tip_fmt") % link_count if link_count > 0 else ""
+	)
+	_links_badge_label.visible = is_filled and link_count > 0
 	_empty_btn.text = Loc.t("click_or_drop_beat")
 	_edit_btn.text = Loc.t("edit_btn")
 	_lib_btn.text = Loc.t("lib_btn")
+	_script_btn.text = Loc.t("cell_script_btn")
+	_script_btn.tooltip_text = Loc.t("open_in_script_tip")
 	_color_btn.tooltip_text = Loc.t("color_tag_tip")
 	BeatCardColorsCls.populate_color_popup(_color_btn.get_popup())
 	var color_tag: String = BeatCardColorsCls.normalize_tag(_cell_data.get("color_tag", ""))
@@ -369,10 +392,12 @@ func setup(
 	_lock_btn.visible = is_filled
 	_edit_btn.visible = is_filled
 	_lib_btn.visible = is_filled and primary_beat_id > 0
+	_script_btn.visible = is_filled
 	_clear_btn.visible = is_filled or can_delete_slot
 	FocusLifecycleCls.tag_list_control(_empty_btn, coord_key, "empty")
 	FocusLifecycleCls.tag_list_control(_edit_btn, coord_key, "edit")
 	FocusLifecycleCls.tag_list_control(_lib_btn, coord_key, "lib")
+	FocusLifecycleCls.tag_list_control(_script_btn, coord_key, "script")
 	FocusLifecycleCls.tag_list_control(_clear_btn, coord_key, "clear")
 	_clear_btn.tooltip_text = (
 		Loc.t("delete_empty_slot_tip") if (not is_filled and can_delete_slot) else ""
@@ -414,6 +439,11 @@ func setup(
 	var ent_names: Array[String] = _to_string_array(ent_names_var)
 	_entity_tags_label.visible = not ent_names.is_empty()
 	_entity_tags_label.text = " • ".join(ent_names) if not ent_names.is_empty() else ""
+	var badge_txt: String = ProppArchetypeLinksCls.format_framework_badge(
+		_cell_data.get("framework_meta"), DataStore.language
+	)
+	_fw_badge_label.visible = not badge_txt.is_empty()
+	_fw_badge_label.text = badge_txt
 
 
 ## Updates selection highlight state without rebuilding controls or deep-copying `_cell_data`.
@@ -533,7 +563,7 @@ static func collect_sequence(matrix: Dictionary) -> Array[Dictionary]:
 			if not is_cell_filled_dict(cell):
 				continue
 			var custom_title: String = str(cell.get("custom_title", "")).strip_edges()
-			seq.append({
+			var row_d: Dictionary = {
 				"act": act_idx, "row": row_idx, "col": col_idx, "coord": coord_key,
 				"beat_uid": str(cell.get("beat_uid", "")).strip_edges(),
 				"seq_code": str(cell.get("seq_code", "")).strip_edges(),
@@ -543,8 +573,11 @@ static func collect_sequence(matrix: Dictionary) -> Array[Dictionary]:
 				"color_tag": BeatCardColorsCls.normalize_tag(cell.get("color_tag", "")),
 				"locked": bool(cell.get("locked", false)),
 				"is_custom": bool(cell.get("is_custom", not custom_title.is_empty())),
-				"entity_tags": EntityRegistryCls.normalize_entity_tags(cell.get("entity_tags"))
-			})
+				"entity_tags": EntityRegistryCls.normalize_entity_tags(cell.get("entity_tags")),
+				"links": ScreenplayModelCls.extract_cell_links(cell)
+			}
+			ProppArchetypeLinksCls.copy_framework_meta(cell, row_d)
+			seq.append(row_d)
 	return seq
 
 
@@ -608,6 +641,13 @@ func _ensure_ui_built() -> void:
 	_seq_label.visible = false
 	badge_row.add_child(_seq_label)
 
+	_links_badge_label = Label.new()
+	_links_badge_label.add_theme_color_override(&"font_color", Color(0.38, 0.84, 0.68, 1.0))
+	_links_badge_label.add_theme_font_size_override(&"font_size", 11)
+	_links_badge_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	_links_badge_label.visible = false
+	badge_row.add_child(_links_badge_label)
+
 	var compact_normal: StyleBoxFlat = ThemeBuilder.make_flat_box(
 		ThemeBuilder.BG_ELEVATED, ThemeBuilder.BORDER, 4, 3, 2
 	)
@@ -650,6 +690,17 @@ func _ensure_ui_built() -> void:
 	)
 	top_row.add_child(_lib_btn)
 
+	_script_btn = Button.new()
+	_script_btn.add_theme_font_size_override(&"font_size", 11)
+	_script_btn.add_theme_stylebox_override(&"normal", compact_normal)
+	_script_btn.add_theme_stylebox_override(&"hover", compact_hover)
+	_script_btn.add_theme_stylebox_override(&"pressed", compact_pressed)
+	_script_btn.pressed.connect(func() -> void:
+		if is_filled:
+			script_requested.emit(coord_key)
+	)
+	top_row.add_child(_script_btn)
+
 	_ensure_shared_styles()
 	_clear_btn = Button.new()
 	_clear_btn.text = "✕"
@@ -684,6 +735,12 @@ func _ensure_ui_built() -> void:
 	_filled_vbox.add_theme_constant_override(&"separation", 3)
 	_filled_vbox.mouse_filter = Control.MOUSE_FILTER_PASS
 	root_vbox.add_child(_filled_vbox)
+	_fw_badge_label = Label.new()
+	_fw_badge_label.visible = false
+	_fw_badge_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	_fw_badge_label.add_theme_color_override(&"font_color", Color(0.75, 0.58, 0.98, 1.0))
+	_fw_badge_label.add_theme_font_size_override(&"font_size", 10)
+	_filled_vbox.add_child(_fw_badge_label)
 
 	_title_label = Label.new()
 	_title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

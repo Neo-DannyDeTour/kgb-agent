@@ -79,7 +79,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Введение и плейлисты GDC",
+      "title_ru": "Goodreads: полка по геймдизайну (Goodreads already has a shelf)",
+      "notes_ru": ""
     },
     {
       "id": 2,
@@ -98,7 +101,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Введение и плейлисты GDC",
+      "title_ru": "Плейлист GDC: Сообщество (Community)",
+      "notes_ru": ""
     },
     {
       "id": 3,
@@ -117,7 +123,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Введение и плейлисты GDC",
+      "title_ru": "Плейлист GDC: Продакшен (Production)",
+      "notes_ru": ""
     },
     {
       "id": 4,
@@ -136,7 +145,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Введение и плейлисты GDC",
+      "title_ru": "Плейлист GDC: Игровой продакшен (Game Production)",
+      "notes_ru": ""
     },
     {
       "id": 5,
@@ -155,7 +167,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Введение и плейлисты GDC",
+      "title_ru": "Плейлист GDC: Бизнес (Business)",
+      "notes_ru": ""
     },
     {
       "id": 6,
@@ -174,7 +189,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Введение и плейлисты GDC",
+      "title_ru": "Плейлист GDC: Маркетинг (Marketing)",
+      "notes_ru": ""
     },
     {
       "id": 7,
@@ -193,7 +211,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Введение и плейлисты GDC",
+      "title_ru": "Плейлист GDC: Постмортемы (Postmortems)",
+      "notes_ru": ""
     },
     {
       "id": 8,
@@ -212,7 +233,10 @@
       "isbn_or_asin": "1609018966",
       "cover_path": "res://assets/book_covers/shaping-interior-space.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Введение и плейлисты GDC",
+      "title_ru": "Формирование интерьерного пространства (Shaping Interior Space)",
+      "notes_ru": ""
     },
     {
       "id": 9,
@@ -231,7 +255,10 @@
       "isbn_or_asin": "1466585412",
       "cover_path": "res://assets/book_covers/an-architectural-approach-to-level-design.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Введение и плейлисты GDC",
+      "title_ru": "Архитектурный подход к дизайну уровней (An Architectural Approach to Level Design)",
+      "notes_ru": ""
     },
     {
       "id": 10,
@@ -250,7 +277,10 @@
       "isbn_or_asin": "0123694965",
       "cover_path": "res://assets/book_covers/the-art-of-gamedesign.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Введение и плейлисты GDC",
+      "title_ru": "Искусство геймдизайна (The Art of Game Design)",
+      "notes_ru": ""
     },
     {
       "id": 11,
@@ -269,7 +299,10 @@
       "isbn_or_asin": "0262028514",
       "cover_path": "res://assets/book_covers/aesthetics-of-play.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Введение и плейлисты GDC",
+      "title_ru": "Эстетика игры (Aesthetics of Play)",
+      "notes_ru": ""
     },
     {
       "id": 12,
@@ -288,7 +321,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Введение и плейлисты GDC",
+      "title_ru": "Основы email-маркетинга для видеоигр (Email Marketing Basics For Video Games)",
+      "notes_ru": "бесплатная копия для подписчиков его рассылки"
     },
     {
       "id": 13,
@@ -307,7 +343,10 @@
       "isbn_or_asin": "B00S9OM63S",
       "cover_path": "res://assets/book_covers/designing-the-user-experience-of-game-development-tools.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Введение и плейлисты GDC",
+      "title_ru": "Проектирование UX инструментов разработки игр (Designing The User Experience of Game Development Tools)",
+      "notes_ru": ""
     },
     {
       "id": 14,
@@ -326,7 +365,10 @@
       "isbn_or_asin": "B0042FZVOY",
       "cover_path": "res://assets/book_covers/story.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Введение и плейлисты GDC",
+      "title_ru": "История на миллион долларов (Story)",
+      "notes_ru": ""
     },
     {
       "id": 15,
@@ -345,7 +387,10 @@
       "isbn_or_asin": "0941188248",
       "cover_path": "res://assets/book_covers/directing-actors-creating-memorable-performances-for-film-televi.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Введение и плейлисты GDC",
+      "title_ru": "Работа с актёрами (Directing Actors: Creating Memorable Performances for Film & Television)",
+      "notes_ru": ""
     },
     {
       "id": 16,
@@ -364,7 +409,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Введение и плейлисты GDC",
+      "title_ru": "Образ города (The Image of the City)",
+      "notes_ru": ""
     },
     {
       "id": 17,
@@ -383,7 +431,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Введение и плейлисты GDC",
+      "title_ru": "Архитектура и деталь (Architecture and detail)",
+      "notes_ru": ""
     },
     {
       "id": 18,
@@ -402,7 +453,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Рекомендации Мириам Беллард",
+      "title_ru": "Доклад Мириам Беллард на GDC (Miriam Bellard GDC Talk)",
+      "notes_ru": "Дизайн миров (World Design)"
     },
     {
       "id": 19,
@@ -421,7 +475,10 @@
       "isbn_or_asin": "0817405526",
       "cover_path": "res://assets/book_covers/principles-of-composition-in-photography.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Рекомендации Мириам Беллард",
+      "title_ru": "Принципы композиции в фотографии (Principles of Composition in Photography)",
+      "notes_ru": ""
     },
     {
       "id": 20,
@@ -440,7 +497,10 @@
       "isbn_or_asin": "0393319679",
       "cover_path": "res://assets/book_covers/visual-intelligence.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Рекомендации Мириам Беллард",
+      "title_ru": "Визуальный интеллект (Visual Intelligence)",
+      "notes_ru": ""
     },
     {
       "id": 21,
@@ -459,7 +519,10 @@
       "isbn_or_asin": "113801415X",
       "cover_path": "res://assets/book_covers/the-visual-story.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Рекомендации Мириам Беллард",
+      "title_ru": "Визуальное повествование (The Visual Story)",
+      "notes_ru": ""
     },
     {
       "id": 22,
@@ -478,7 +541,10 @@
       "isbn_or_asin": "1452151997",
       "cover_path": "res://assets/book_covers/picture-this-how-pictures-work.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Рекомендации Мириам Беллард",
+      "title_ru": "Представьте это: как работают изображения (Picture This: How Pictures Work)",
+      "notes_ru": ""
     },
     {
       "id": 23,
@@ -497,7 +563,10 @@
       "isbn_or_asin": "0465050654",
       "cover_path": "res://assets/book_covers/the-design-of-everyday-things.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Рекомендации Мириам Беллард",
+      "title_ru": "Дизайн привычных вещей (The Design of Everyday Things)",
+      "notes_ru": ""
     },
     {
       "id": 24,
@@ -516,7 +585,10 @@
       "isbn_or_asin": "B005GKIYD4",
       "cover_path": "res://assets/book_covers/emotional-design-why-we-love-everyday-things.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Рекомендации Мириам Беллард",
+      "title_ru": "Эмоциональный дизайн (Emotional Design: Why We Love or Hate Everyday Things)",
+      "notes_ru": "или ненавидим (or Hate)"
     },
     {
       "id": 25,
@@ -535,7 +607,10 @@
       "isbn_or_asin": "0520215052",
       "cover_path": "res://assets/book_covers/origins-of-architectural-pleasure.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Рекомендации Мириам Беллард",
+      "title_ru": "Истоки архитектурного удовольствия (Origins of Architectural Pleasure)",
+      "notes_ru": ""
     },
     {
       "id": 26,
@@ -554,7 +629,10 @@
       "isbn_or_asin": "0262680025",
       "cover_path": "res://assets/book_covers/experiencing-architecture.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Рекомендации Мириам Беллард",
+      "title_ru": "Ощущение архитектуры (Experiencing Architecture)",
+      "notes_ru": ""
     },
     {
       "id": 27,
@@ -573,7 +651,10 @@
       "isbn_or_asin": "1118745086",
       "cover_path": "res://assets/book_covers/architecture-form-space-order.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Рекомендации Мириам Беллард",
+      "title_ru": "Архитектура: форма, пространство и порядок (Architecture: Form, Space, & Order)",
+      "notes_ru": ""
     },
     {
       "id": 28,
@@ -592,7 +673,10 @@
       "isbn_or_asin": "0262620014",
       "cover_path": "res://assets/book_covers/the-image-of-the-city-2.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Рекомендации Мириам Беллард",
+      "title_ru": "Образ города (The Image of the City)",
+      "notes_ru": ""
     },
     {
       "id": 29,
@@ -611,7 +695,10 @@
       "isbn_or_asin": "0240806883",
       "cover_path": "res://assets/book_covers/if-it-s-purple-someone-s-gonna-die.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Рекомендации Мириам Беллард",
+      "title_ru": "Если это фиолетовое — кто-то умрёт (If It's Purple, Someone's Gonna Die)",
+      "notes_ru": ""
     },
     {
       "id": 30,
@@ -630,7 +717,10 @@
       "isbn_or_asin": "0465013821",
       "cover_path": "res://assets/book_covers/snoop.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Рекомендации Мириам Беллард",
+      "title_ru": "Шпион: о чём говорят ваши вещи (Snoop)",
+      "notes_ru": ""
     },
     {
       "id": 31,
@@ -649,7 +739,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Дизайн-документ Silent Hill (Silent Hill GDD)",
+      "notes_ru": ""
     },
     {
       "id": 32,
@@ -668,7 +761,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Библия преемственности Deus Ex (Deus Ex Continuity Bible)",
+      "notes_ru": ""
     },
     {
       "id": 33,
@@ -687,7 +783,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Библия Deus Ex (Deus Ex Bible)",
+      "notes_ru": ""
     },
     {
       "id": 34,
@@ -706,7 +805,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Shooter: Majestic Revelations (ранний дизайн-документ Deus Ex)",
+      "notes_ru": "Дизайн-документ Deus Ex"
     },
     {
       "id": 35,
@@ -725,7 +827,10 @@
       "isbn_or_asin": "B0731MCF1R",
       "cover_path": "res://assets/book_covers/blood-sweat-and-pixels-the-triumphant-turbulent-stories-behind-h.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Кровь, пот и пиксели (Blood, Sweat, and Pixels)",
+      "notes_ru": ""
     },
     {
       "id": 36,
@@ -744,7 +849,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Библия Doom (Doom Bible)",
+      "notes_ru": ""
     },
     {
       "id": 37,
@@ -763,7 +871,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Библия Fallout (Fallout Bible)",
+      "notes_ru": ""
     },
     {
       "id": 38,
@@ -782,7 +893,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Концепция видения Fallout (Fallout Vision Statement)",
+      "notes_ru": ""
     },
     {
       "id": 39,
@@ -801,7 +915,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Дизайн-документы Van Buren — оригинального Fallout 3 (Van Buren Design Documents)",
+      "notes_ru": ""
     },
     {
       "id": 40,
@@ -820,7 +937,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Fallout: Brotherhood of Steel",
+      "notes_ru": ""
     },
     {
       "id": 41,
@@ -848,7 +968,10 @@
       "isbn_or_asin": "0761543643",
       "cover_path": "res://assets/book_covers/half-life-2-raising-the-bar.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Half-Life 2: Поднимая планку (Half-Life 2: Raising the Bar)",
+      "notes_ru": "Архив Интернета (Internet Archive)"
     },
     {
       "id": 42,
@@ -867,7 +990,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/reverse-design.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Обратный дизайн (Reverse Design)",
+      "notes_ru": ""
     },
     {
       "id": 43,
@@ -895,7 +1021,10 @@
       "isbn_or_asin": "B07P7VYW6C",
       "cover_path": "res://assets/book_covers/proektirovanie-virtualnykh-mirov-teoriya-i-praktika-dizayna-urov.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Проектирование виртуальных миров: Теория и практика дизайна уровней",
+      "notes_ru": "бесплатно на сайте автора"
     },
     {
       "id": 44,
@@ -914,7 +1043,10 @@
       "isbn_or_asin": "0812972155",
       "cover_path": "res://assets/book_covers/masters-of-doom-how-two-guys-created-an-empire-and-transformed-p.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Повелители Doom (Masters of Doom)",
+      "notes_ru": ""
     },
     {
       "id": 45,
@@ -933,7 +1065,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Охота на Бледную кровь: анализ Bloodborne от Redgrave (The Paleblood Hunt)",
+      "notes_ru": ""
     },
     {
       "id": 46,
@@ -961,7 +1096,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Поэтика (Poetics)",
+      "notes_ru": "Краткая версия"
     },
     {
       "id": 47,
@@ -980,7 +1118,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Сценарий Alice: Asylum (Alice Asylum Script)",
+      "notes_ru": "с иллюстрациями, поворотами и даже АНКЕТОЙ ОБРАТНОЙ СВЯЗИ, которую можно заполнить и отправить автору! Я отправил свой отзыв, Макги. Ответь мне!"
     },
     {
       "id": 48,
@@ -999,7 +1140,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Питч-документ Diablo (Diablo Pitch)",
+      "notes_ru": ""
     },
     {
       "id": 49,
@@ -1018,7 +1162,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Сабреддит с коллекцией дизайн-документов и материалов (Subreddit for GDDs)",
+      "notes_ru": ""
     },
     {
       "id": 50,
@@ -1037,7 +1184,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Дизайн-документ Indiana Jones and the Iron Phoenix",
+      "notes_ru": ""
     },
     {
       "id": 51,
@@ -1073,7 +1223,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Пример пресс-кита (Presskit Example)",
+      "notes_ru": "№ 3"
     },
     {
       "id": 52,
@@ -1101,7 +1254,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Питч-документ BioShock (The BioShock Pitch)",
+      "notes_ru": "№ 2"
     },
     {
       "id": 53,
@@ -1120,7 +1276,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Дизайн-документ Race'n'Chase (ранний GTA)",
+      "notes_ru": ""
     },
     {
       "id": 54,
@@ -1139,7 +1298,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Пример дизайн-документа Криса Тейлора (Game Design Document Example)",
+      "notes_ru": ""
     },
     {
       "id": 55,
@@ -1158,7 +1320,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Дизайн-документ Grim Fandango (Grim Fandango Design Document)",
+      "notes_ru": ""
     },
     {
       "id": 56,
@@ -1177,7 +1342,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Высокоуровневый дизайн Natural Selection 2 (Natural Selection 2 High-Level Design)",
+      "notes_ru": ""
     },
     {
       "id": 57,
@@ -1196,7 +1364,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Питч-деки (Pitch Decks)",
+      "notes_ru": ""
     },
     {
       "id": 58,
@@ -1215,7 +1386,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Генеральный план игры Metal Gear Solid (MGS Grand Game Plan)",
+      "notes_ru": ""
     },
     {
       "id": 59,
@@ -1234,7 +1408,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Архив игровых документов (Game Docs)",
+      "notes_ru": ""
     },
     {
       "id": 60,
@@ -1253,7 +1430,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Справочник для новых сотрудников Valve (Valve Handbook for New Employees)",
+      "notes_ru": ""
     },
     {
       "id": 61,
@@ -1272,7 +1452,10 @@
       "isbn_or_asin": "1324005874",
       "cover_path": "res://assets/book_covers/sid-meier-s-memoir-a-life-in-computer-games.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Мемуары Сида Мейера: жизнь в компьютерных играх (Sid Meier's Memoir!)",
+      "notes_ru": ""
     },
     {
       "id": 62,
@@ -1291,7 +1474,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Книга по дизайну уровней (LevelDesignBook)",
+      "notes_ru": ""
     },
     {
       "id": 63,
@@ -1310,7 +1496,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Дизайн миров (World Design)",
+      "notes_ru": ""
     },
     {
       "id": 64,
@@ -1338,7 +1527,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Библиотека левел-дизайнера",
+      "notes_ru": "обновление"
     },
     {
       "id": 65,
@@ -1357,7 +1549,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Gamedev библиотека — более 150 книг для разработчиков игр",
+      "notes_ru": ""
     },
     {
       "id": 66,
@@ -1376,7 +1571,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Библиотека Левел Дизайнера",
+      "notes_ru": ""
     },
     {
       "id": 67,
@@ -1395,7 +1593,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Шаблон питч-дека (Pitch-Deck Template)",
+      "notes_ru": ""
     },
     {
       "id": 68,
@@ -1414,7 +1615,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Как питчить свою инди-игру (How To Pitch Your Indie Game)",
+      "notes_ru": ""
     },
     {
       "id": 69,
@@ -1433,7 +1637,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Компендиум по дизайну уровней (Level Design Compendium)",
+      "notes_ru": ""
     },
     {
       "id": 70,
@@ -1452,7 +1659,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Все полезные ссылки для игрового сценариста",
+      "notes_ru": "ну почти"
     },
     {
       "id": 71,
@@ -1471,7 +1681,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "60 ошибок игрового маркетинга (60 Game Marketing Mistakes)",
+      "notes_ru": ""
     },
     {
       "id": 72,
@@ -1499,7 +1712,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Одностраничный GDD (One Page GDD)",
+      "notes_ru": "Видео"
     },
     {
       "id": 73,
@@ -1518,7 +1734,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Полезные ссылки для Левел-Дизайнера",
+      "notes_ru": ""
     },
     {
       "id": 74,
@@ -1537,7 +1756,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Инструменты гейм-дизайнера",
+      "notes_ru": ""
     },
     {
       "id": 75,
@@ -1556,7 +1778,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Одностраничный бит-лист (One Beat Sheet)",
+      "notes_ru": ""
     },
     {
       "id": 76,
@@ -1575,7 +1800,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "Дизайн-документ Dirty Bomb (Dirty Bomb GDD)",
+      "notes_ru": ""
     },
     {
       "id": 77,
@@ -1594,7 +1822,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Рекомендации Gamasutra",
+      "title_ru": "7 обязательных книг для геймдизайнеров (7 Must-read Books for Game Designers)",
+      "notes_ru": ""
     },
     {
       "id": 78,
@@ -1613,7 +1844,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Рекомендации Gamasutra",
+      "title_ru": "3 книги, которые должен прочитать каждый продюсер (3 books all Producers should read)",
+      "notes_ru": ""
     },
     {
       "id": 79,
@@ -1632,7 +1866,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Рекомендации Gamasutra",
+      "title_ru": "9 обязательных книг по психологии для разработчиков игр (9 Must-Read Psychology Books)",
+      "notes_ru": ""
     },
     {
       "id": 80,
@@ -1651,7 +1888,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Рекомендации Gamasutra",
+      "title_ru": "10 лучших книг для игровых аналитиков (10 Best Books for Game Analysts)",
+      "notes_ru": ""
     },
     {
       "id": 81,
@@ -1670,7 +1910,10 @@
       "isbn_or_asin": "0240520939",
       "cover_path": "res://assets/book_covers/dream-worlds-production-design-for-animation.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "World of Level Design (мир дизайна уровней)",
+      "title_ru": "Миры мечты: художественное оформление анимации (Dream Worlds: Production Design for Animation)",
+      "notes_ru": ""
     },
     {
       "id": 82,
@@ -1689,7 +1932,10 @@
       "isbn_or_asin": "0743226755",
       "cover_path": "res://assets/book_covers/the-power-of-full-engagement-managing-energy-not-time-is-the-key.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "World of Level Design (мир дизайна уровней)",
+      "title_ru": "Жизнь на полной мощности (The Power of Full Engagement)",
+      "notes_ru": ""
     },
     {
       "id": 83,
@@ -1708,7 +1954,10 @@
       "isbn_or_asin": "0553273817",
       "cover_path": "res://assets/book_covers/a-canticle-for-leibowitz.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Книги, вдохновившие Fallout",
+      "title_ru": "Гимн Лейбовицу (A Canticle for Leibowitz)",
+      "notes_ru": ""
     },
     {
       "id": 84,
@@ -1727,7 +1976,10 @@
       "isbn_or_asin": "B07XB49BG4",
       "cover_path": "res://assets/book_covers/i-am-legend.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Книги, вдохновившие Fallout",
+      "title_ru": "Я — легенда (I Am Legend)",
+      "notes_ru": ""
     },
     {
       "id": 85,
@@ -1746,7 +1998,10 @@
       "isbn_or_asin": "B07N6PGMHW",
       "cover_path": "res://assets/book_covers/on-the-beach.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Книги, вдохновившие Fallout",
+      "title_ru": "На берегу (On The Beach)",
+      "notes_ru": ""
     },
     {
       "id": 86,
@@ -1765,7 +2020,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Как писать игры для интернета",
+      "title_ru": "Как писать игры для интернета и не опозориться (How to Write Games for the Internet without Embarrassing Yourself)",
+      "notes_ru": ""
     },
     {
       "id": 87,
@@ -1784,7 +2042,10 @@
       "isbn_or_asin": "0316066524",
       "cover_path": "res://assets/book_covers/infinite-jest.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Как писать игры для интернета",
+      "title_ru": "Бесконечная шутка (Infinite Jest)",
+      "notes_ru": ""
     },
     {
       "id": 88,
@@ -1803,7 +2064,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/the-passions-of-fatherhood.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Как писать игры для интернета",
+      "title_ru": "Страсти отцовства (The Passions of Fatherhood)",
+      "notes_ru": ""
     },
     {
       "id": 89,
@@ -1822,7 +2086,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/the-other-side-of-silence.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Как писать игры для интернета",
+      "title_ru": "По ту сторону тишины (The Other Side of Silence)",
+      "notes_ru": ""
     },
     {
       "id": 90,
@@ -1841,7 +2108,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/does-this-baby-makes-me-look-straight.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Как писать игры для интернета",
+      "title_ru": "Делает ли этот ребёнок меня натуралом? (Does This Baby Makes Me Look Straight)",
+      "notes_ru": ""
     },
     {
       "id": 91,
@@ -1860,7 +2130,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/dating-for-dads.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Как писать игры для интернета",
+      "title_ru": "Свидания для отцов (Dating for Dads)",
+      "notes_ru": ""
     },
     {
       "id": 92,
@@ -1879,7 +2152,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/the-single-father.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Как писать игры для интернета",
+      "title_ru": "Отец-одиночка (The Single Father)",
+      "notes_ru": ""
     },
     {
       "id": 93,
@@ -1907,7 +2183,10 @@
       "isbn_or_asin": "0441007465",
       "cover_path": "res://assets/book_covers/neuromancer.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Другие подборки",
+      "title_ru": "Нейромант (Neuromancer)",
+      "notes_ru": "вдохновила Deus Ex"
     },
     {
       "id": 94,
@@ -1926,7 +2205,10 @@
       "isbn_or_asin": "015603297X",
       "cover_path": "res://assets/book_covers/foucault-s-pendulum.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Другие подборки",
+      "title_ru": "Маятник Фуко (Foucault's Pendulum)",
+      "notes_ru": "вдохновила Broken Sword"
     },
     {
       "id": 95,
@@ -1945,7 +2227,10 @@
       "isbn_or_asin": "0262539764",
       "cover_path": "res://assets/book_covers/racing-the-beam.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Другие подборки",
+      "title_ru": "Наперегонки с лучом (Racing the Beam)",
+      "notes_ru": "доклад Adventure на GDC"
     },
     {
       "id": 96,
@@ -1964,7 +2249,10 @@
       "isbn_or_asin": "B01K930M5A",
       "cover_path": "res://assets/book_covers/alien-liaison.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Другие подборки",
+      "title_ru": "Связь с пришельцами (Alien Liaison)",
+      "notes_ru": "вдохновила X-COM"
     },
     {
       "id": 97,
@@ -1992,7 +2280,10 @@
       "isbn_or_asin": "1473232287",
       "cover_path": "res://assets/book_covers/the-kingkiller-chronicle.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Другие подборки",
+      "title_ru": "Хроника убийцы короля (The Kingkiller Chronicle)",
+      "notes_ru": "рекомендовано Майклом Баркли"
     },
     {
       "id": 98,
@@ -2011,7 +2302,10 @@
       "isbn_or_asin": "0140080988",
       "cover_path": "res://assets/book_covers/the-memory-palace-of-matteo-ricci.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Другие подборки",
+      "title_ru": "Дворец памяти Маттео Риччи (The Memory Palace of Matteo Ricci)",
+      "notes_ru": "рекомендация Ёко Таро"
     },
     {
       "id": 99,
@@ -2030,7 +2324,10 @@
       "isbn_or_asin": "0814742955",
       "cover_path": "res://assets/book_covers/convergence-culture.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Другие подборки",
+      "title_ru": "Культура конвергенции (Convergence Culture)",
+      "notes_ru": "упоминается в контексте Star Wars Galaxies"
     },
     {
       "id": 100,
@@ -2058,7 +2355,10 @@
       "isbn_or_asin": "B000FC1AO8",
       "cover_path": "res://assets/book_covers/skeletons-on-the-zahara.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Другие подборки",
+      "title_ru": "Скелеты на Захаре (Skeletons on the Zahara)",
+      "notes_ru": "вдохновила Amnesia: Rebirth"
     },
     {
       "id": 101,
@@ -2086,7 +2386,10 @@
       "isbn_or_asin": "1932907009",
       "cover_path": "res://assets/book_covers/save-the-cat.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Другие подборки",
+      "title_ru": "Спасите котика! (Save the Cat)",
+      "notes_ru": "доклад Uncharted на GDC"
     },
     {
       "id": 102,
@@ -2114,7 +2417,10 @@
       "isbn_or_asin": "155111772X",
       "cover_path": "res://assets/book_covers/the-grasshopper-games-life-and-utopia.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Другие подборки",
+      "title_ru": "Кузнечик: игры, жизнь и утопия (The Grasshopper: Games, Life and Utopia)",
+      "notes_ru": "доклад Uncharted на GDC"
     },
     {
       "id": 103,
@@ -2133,7 +2439,10 @@
       "isbn_or_asin": "156458612X",
       "cover_path": "res://assets/book_covers/composition-eyewitness-art.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Другие подборки",
+      "title_ru": "Композиция — серия Eyewitness Art (Composition)",
+      "notes_ru": ""
     },
     {
       "id": 104,
@@ -2152,7 +2461,10 @@
       "isbn_or_asin": "0061339202",
       "cover_path": "res://assets/book_covers/flow-the-psychology-of-optimal-experience.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Другие подборки",
+      "title_ru": "Поток: психология оптимального переживания (Flow)",
+      "notes_ru": ""
     },
     {
       "id": 105,
@@ -2171,7 +2483,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Другие подборки",
+      "title_ru": "Реальность под вопросом (Reality is Broken)",
+      "notes_ru": "доклад «Как преподать 5 семестров геймдизайна за 1 занятие»"
     },
     {
       "id": 106,
@@ -2190,7 +2505,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Другие подборки",
+      "title_ru": "Проектирование игр (Designing Games)",
+      "notes_ru": ""
     },
     {
       "id": 107,
@@ -2209,7 +2527,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/creative-visualization.jpg",
       "in_wp_202": true,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Другие подборки",
+      "title_ru": "Творческая визуализация (Creative Visualization)",
+      "notes_ru": "выбор из библиотеки GDC (с личным комментарием автора списка)"
     },
     {
       "id": 108,
@@ -2228,7 +2549,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/crucial-conversation.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Другие подборки",
+      "title_ru": "Ключевые переговоры (Crucial Conversations)",
+      "notes_ru": ""
     },
     {
       "id": 109,
@@ -2247,7 +2571,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/the-obstacle-is-the-way.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Другие подборки",
+      "title_ru": "Препятствие как путь (The Obstacle Is the Way)",
+      "notes_ru": ""
     },
     {
       "id": 110,
@@ -2266,7 +2593,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/mindset-the-new-psychology-of-success.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Другие подборки",
+      "title_ru": "Гибкое сознание (Mindset — the new psychology of success)",
+      "notes_ru": ""
     },
     {
       "id": 111,
@@ -2285,7 +2615,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/the-power-of-habit.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Другие подборки",
+      "title_ru": "Сила привычки (The Power of Habit)",
+      "notes_ru": ""
     },
     {
       "id": 112,
@@ -2304,7 +2637,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/quiet.jpg",
       "in_wp_202": true,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Другие подборки",
+      "title_ru": "Интроверты / Тишина (Quiet)",
+      "notes_ru": ""
     },
     {
       "id": 113,
@@ -2323,7 +2659,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Другие подборки",
+      "title_ru": "Видео на YouTube (https://www.youtube.com/watch?v=-wpqZRXqkvI)",
+      "notes_ru": ""
     },
     {
       "id": 114,
@@ -2342,7 +2681,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/a-game-of-birds-and-wolves-the-ingenious-young-women-whose-secre.jpg",
       "in_wp_202": true,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Другие подборки",
+      "title_ru": "Игра птиц и волков (A Game of Birds and Wolves)",
+      "notes_ru": ""
     },
     {
       "id": 115,
@@ -2361,7 +2703,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Другие подборки",
+      "title_ru": "150 книг по геймдизайну к прочтению (150 GD books to read)",
+      "notes_ru": ""
     },
     {
       "id": 116,
@@ -2380,7 +2725,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Геймдев без стресса (Stress-Free Gamedev)",
+      "notes_ru": "доклад GDC"
     },
     {
       "id": 117,
@@ -2399,7 +2747,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/devops-handbook.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Руководство по DevOps (DevOps Handbook)",
+      "notes_ru": ""
     },
     {
       "id": 118,
@@ -2418,7 +2769,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/the-phoenix-project.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Проект «Феникс» (The Phoenix Project)",
+      "notes_ru": ""
     },
     {
       "id": 119,
@@ -2437,7 +2791,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/the-theory-of-constraints.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Теория ограничений (The Theory of Constraints)",
+      "notes_ru": ""
     },
     {
       "id": 120,
@@ -2456,7 +2813,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/lean-software-development.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Бережливая разработка ПО (Lean Software Development)",
+      "notes_ru": ""
     },
     {
       "id": 121,
@@ -2475,7 +2835,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/the-three-ways.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Три пути DevOps (The Three Ways)",
+      "notes_ru": ""
     },
     {
       "id": 122,
@@ -2494,7 +2857,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/good-to-great.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "От хорошего к великому (Good to Great)",
+      "notes_ru": "доклад «Лидерство в игровой студии: вы справитесь» (Game Studio Leadership: You Can Do It)"
     },
     {
       "id": 123,
@@ -2513,7 +2879,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/the-advantage.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Преимущество (The Advantage)",
+      "notes_ru": ""
     },
     {
       "id": 124,
@@ -2532,7 +2901,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/super-organism.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Суперорганизм (Super Organism)",
+      "notes_ru": "доклад «Управление игровой студией: делаем его великим» (Game Studio Management: Making It Great)"
     },
     {
       "id": 125,
@@ -2551,7 +2923,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/information-and-the-nature-of-reality.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Информация и природа реальности (Information and the nature of reality)",
+      "notes_ru": ""
     },
     {
       "id": 126,
@@ -2570,7 +2945,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/the-timeless-way-of-building.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Вневременной способ строительства (The Timeless Way of Building)",
+      "notes_ru": ""
     },
     {
       "id": 127,
@@ -2589,7 +2967,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/design-your-self.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Спроектируй себя (Design Your Self)",
+      "notes_ru": ""
     },
     {
       "id": 128,
@@ -2608,7 +2989,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/never-check-e-mail-in-the-morning.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Никогда не проверяйте почту по утрам (Never Check E-Mail in The Morning)",
+      "notes_ru": ""
     },
     {
       "id": 129,
@@ -2627,7 +3011,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/difficult-conversations.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Трудные разговоры (Difficult Conversations)",
+      "notes_ru": ""
     },
     {
       "id": 130,
@@ -2646,7 +3033,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Библия (The Bible)",
+      "notes_ru": ""
     },
     {
       "id": 131,
@@ -2665,7 +3055,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/the-zen-of-creativity.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Дзен творчества (The Zen of Creativity)",
+      "notes_ru": ""
     },
     {
       "id": 132,
@@ -2684,7 +3077,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/the-war-of-art.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Война за креатив (The War of Art)",
+      "notes_ru": "доклад «Борьба с выгоранием: ритуал пет-проектов» (Battling Burnout: The Side Project Ritual)"
     },
     {
       "id": 133,
@@ -2703,7 +3099,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/the-lean-startup.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Бизнес с нуля / Бережливый стартап (The Lean Startup)",
+      "notes_ru": "доклад «Путеводитель по быстрым прототипам» (Hitchhiker's Guide to Rapid Prototypes!)"
     },
     {
       "id": 134,
@@ -2722,7 +3121,10 @@
       "isbn_or_asin": "1442397683",
       "cover_path": "res://assets/book_covers/sprint.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Спринт (Sprint)",
+      "notes_ru": ""
     },
     {
       "id": 135,
@@ -2741,7 +3143,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/never-split-the-difference.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Никаких компромиссов (Never Split the Difference)",
+      "notes_ru": "доклад «Frag you, Pay me»"
     },
     {
       "id": 136,
@@ -2769,7 +3174,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/the-strength-of-weak-ties.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Сила слабых связей (The Strength of Weak Ties)",
+      "notes_ru": "доклад «Этикет нетворкинга в современной игровой индустрии»"
     },
     {
       "id": 137,
@@ -2797,7 +3205,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/blue-ocean-strategy.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Стратегия голубого океана (Blue Ocean Strategy)",
+      "notes_ru": "доклад «Удачный парадокс сочетания бизнес-стратегии и нестандартной разработки игр»"
     },
     {
       "id": 138,
@@ -2816,7 +3227,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/things-fall-apart.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "И пришло разрушение (Things Fall Apart)",
+      "notes_ru": "доклад «Мой список дел: организация работы продюсера»"
     },
     {
       "id": 139,
@@ -2835,7 +3249,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/mythical-man-month.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Мифический человеко-месяц (The Mythical Man-Month)",
+      "notes_ru": ""
     },
     {
       "id": 140,
@@ -2854,7 +3271,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/rapid-development.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Быстрая разработка (Rapid Development)",
+      "notes_ru": ""
     },
     {
       "id": 141,
@@ -2873,7 +3293,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/agile-game-development-with-scrum.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Гибкая разработка игр со Scrum (Agile Game Development with Scrum)",
+      "notes_ru": ""
     },
     {
       "id": 142,
@@ -2892,7 +3315,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/dynamics-of-software-development.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Динамика разработки ПО (Dynamics of Software Development)",
+      "notes_ru": ""
     },
     {
       "id": 143,
@@ -2911,7 +3337,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/science-of-fear.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Наука страха (The Science of Fear)",
+      "notes_ru": ""
     },
     {
       "id": 144,
@@ -2930,7 +3359,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/innumeracy.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Математическая безграмотность (Innumeracy)",
+      "notes_ru": ""
     },
     {
       "id": 145,
@@ -2949,7 +3381,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/don-t-think-of-an-elephant.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Не думай о слоне (Don't Think of an Elephant)",
+      "notes_ru": ""
     },
     {
       "id": 146,
@@ -2968,7 +3403,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/thanks-for-the-feedback.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Спасибо за отзыв (Thanks for the Feedback)",
+      "notes_ru": ""
     },
     {
       "id": 147,
@@ -2987,7 +3425,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/the-7-habits-of-highly-effective-people.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "7 навыков высокоэффективных людей (The 7 Habits of Highly Effective People)",
+      "notes_ru": "доклад «Проклятие всех постмортемов: коммуникация сложна, так что сдавайтесь сразу»"
     },
     {
       "id": 148,
@@ -3006,7 +3447,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/continuous-delivery.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Непрерывная доставка (Continuous Delivery)",
+      "notes_ru": "доклад «Внедрение Continuous Delivery в Sea of Thieves»"
     },
     {
       "id": 149,
@@ -3025,7 +3469,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/the-goal.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Цель (The Goal)",
+      "notes_ru": ""
     },
     {
       "id": 150,
@@ -3044,7 +3491,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/difficult-conversations-2.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Трудные разговоры (Difficult Conversations)",
+      "notes_ru": "доклад «Собирая всё воедино: продакшен в переменчивые времена»"
     },
     {
       "id": 151,
@@ -3063,7 +3513,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/the-culture-map.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Карта культурных различий (The Culture Map)",
+      "notes_ru": "доклад «Культурный интеллект: навыки для успеха в глобальной индустрии»"
     },
     {
       "id": 152,
@@ -3091,7 +3544,10 @@
       "isbn_or_asin": "0735698953",
       "cover_path": "res://assets/book_covers/agile-project-management-with-kanban.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Гибкое управление проектами с Kanban (Agile Project Management with Kanban)",
+      "notes_ru": "Эрик Брехнер | Talks at Google"
     },
     {
       "id": 153,
@@ -3110,7 +3566,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/zen-and-the-art-of-motorcycle-maintenance.jpg",
       "in_wp_202": true,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Дзен и искусство ухода за мотоциклом (Zen and the Art of Motorcycle Maintenance)",
+      "notes_ru": ""
     },
     {
       "id": 154,
@@ -3129,7 +3588,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/drive.jpg",
       "in_wp_202": true,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Драйв: что на самом деле нас мотивирует (Drive)",
+      "notes_ru": ""
     },
     {
       "id": 155,
@@ -3148,7 +3610,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/from-good-to-great.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "От хорошего к великому (From Good to Great)",
+      "notes_ru": ""
     },
     {
       "id": 156,
@@ -3167,7 +3632,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Agile-геймдев и подготовка к продакшену, 6:05 (Agile gamedev and gear up)",
+      "notes_ru": ""
     },
     {
       "id": 157,
@@ -3186,7 +3654,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/leading-teams.jpg",
       "in_wp_202": true,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Управление командами (Leading Teams)",
+      "notes_ru": ""
     },
     {
       "id": 158,
@@ -3205,7 +3676,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/5-dysfunctions-of-a-team.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Пять пороков команды (The Five Dysfunctions of a Team)",
+      "notes_ru": ""
     },
     {
       "id": 159,
@@ -3224,7 +3698,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/12-elements-of-great-managing.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "12 элементов успешного менеджмента (12: The Elements of Great Managing)",
+      "notes_ru": ""
     },
     {
       "id": 160,
@@ -3252,7 +3729,10 @@
       "isbn_or_asin": "0812993012",
       "cover_path": "res://assets/book_covers/creativity-inc.jpg",
       "in_wp_202": true,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Корпорация гениев (Creativity, Inc.)",
+      "notes_ru": "Сооснователь Pixar о сохранении творческой культуры, честной обратной связи Braintrust и преодолении организационных преград на пути оригинальных идей."
     },
     {
       "id": 161,
@@ -3271,7 +3751,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/drive-2.jpg",
       "in_wp_202": true,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Драйв (Drive)",
+      "notes_ru": ""
     },
     {
       "id": 162,
@@ -3290,7 +3773,10 @@
       "isbn_or_asin": "149151423X",
       "cover_path": "res://assets/book_covers/paradox-of-choice.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Парадокс выбора (The Paradox of Choice)",
+      "notes_ru": ""
     },
     {
       "id": 163,
@@ -3309,7 +3795,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/advertised-mind.jpg",
       "in_wp_202": true,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Психология товарного знака (The Advertised Mind)",
+      "notes_ru": ""
     },
     {
       "id": 164,
@@ -3328,7 +3817,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Видеоигры всегда были квирными (Video Games Have Always Been Queer)",
+      "notes_ru": ""
     },
     {
       "id": 165,
@@ -3347,7 +3839,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/gaming-masculinity.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Игровая маскулинность (Gaming Masculinity)",
+      "notes_ru": ""
     },
     {
       "id": 166,
@@ -3366,7 +3861,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/toxic-geek-masculinity.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Токсичная гик-маскулинность (Toxic Geek Masculinity)",
+      "notes_ru": ""
     },
     {
       "id": 167,
@@ -3385,7 +3883,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/the-toxic-meritocracy-of-videogames.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Токсичная меритократия видеоигр (The Toxic Meritocracy of Video Games)",
+      "notes_ru": ""
     },
     {
       "id": 168,
@@ -3404,7 +3905,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/the-no-asshole-rule-building-a-civilized-workplace-and-surviving.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Не работайте с мудаками (The No Asshole Rule)",
+      "notes_ru": ""
     },
     {
       "id": 169,
@@ -3423,7 +3927,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/user-story-mapping.jpg",
       "in_wp_202": true,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Пользовательские истории: искусство гибкой разработки ПО (User Story Mapping)",
+      "notes_ru": ""
     },
     {
       "id": 170,
@@ -3442,7 +3949,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/the-power-of-moments.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Сила моментов (The Power of Moments)",
+      "notes_ru": ""
     },
     {
       "id": 171,
@@ -3461,7 +3971,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/antifragile.jpg",
       "in_wp_202": true,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Антихрупкость (Antifragile)",
+      "notes_ru": ""
     },
     {
       "id": 172,
@@ -3480,7 +3993,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/waltzing-with-bears.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Вальсируя с медведями: управление рисками (Waltzing with Bears)",
+      "notes_ru": ""
     },
     {
       "id": 173,
@@ -3499,7 +4015,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/risk-up-front.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Риски на первом плане (Risk Up Front)",
+      "notes_ru": ""
     },
     {
       "id": 174,
@@ -3518,7 +4037,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Руководство по Scrum (Scrum Guide)",
+      "notes_ru": ""
     },
     {
       "id": 175,
@@ -3537,7 +4059,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Бережливое производство (Lean)",
+      "notes_ru": ""
     },
     {
       "id": 176,
@@ -3556,7 +4081,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Методология DevOps (DevOps)",
+      "notes_ru": ""
     },
     {
       "id": 177,
@@ -3575,7 +4103,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Каскадная модель (Waterfall)",
+      "notes_ru": ""
     },
     {
       "id": 178,
@@ -3594,7 +4125,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Кайдзен (Kaizen)",
+      "notes_ru": ""
     },
     {
       "id": 179,
@@ -3613,7 +4147,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "ТРИЗ / АРИЗ (TRIZ/ARIZ)",
+      "notes_ru": ""
     },
     {
       "id": 180,
@@ -3632,7 +4169,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Теория ограничений (Theory of Constraints)",
+      "notes_ru": ""
     },
     {
       "id": 181,
@@ -3651,7 +4191,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Менеджмент и продакшен",
+      "title_ru": "Потери (Муда) в производстве (Muda of Mine)",
+      "notes_ru": ""
     },
     {
       "id": 182,
@@ -3670,7 +4213,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Презентация Killzone Mercenary",
+      "title_ru": "Презентация Killzone Mercenary (Killzone Mercenary Presentation)",
+      "notes_ru": ""
     },
     {
       "id": 183,
@@ -3689,7 +4235,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/level-up.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Презентация Killzone Mercenary",
+      "title_ru": "Level Up! Руководство по созданию отличных видеоигр (Level Up!)",
+      "notes_ru": ""
     },
     {
       "id": 184,
@@ -3708,7 +4257,10 @@
       "isbn_or_asin": "1423119150",
       "cover_path": "res://assets/book_covers/designing-disney.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Презентация Killzone Mercenary",
+      "title_ru": "Проектируя Дисней (Designing Disney)",
+      "notes_ru": "Также рекомендовано в списке Design Principles Мириам Беллард (https://www.miriambellard.com/design-principles)."
     },
     {
       "id": 185,
@@ -3727,7 +4279,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/the-hows-and-whys-of-level-design.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Презентация Killzone Mercenary",
+      "title_ru": "Как и зачем в дизайне уровней (The Hows and Whys of Level Design)",
+      "notes_ru": ""
     },
     {
       "id": 186,
@@ -3746,7 +4301,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/a-theory-of-fun.jpg",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Презентация Killzone Mercenary",
+      "title_ru": "Теория веселья в геймдизайне (A Theory of Fun)",
+      "notes_ru": ""
     },
     {
       "id": 187,
@@ -3765,7 +4323,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Библиотеки и базы данных",
+      "title_ru": "База данных игровых UI/UX (Game UI/UX Database)",
+      "notes_ru": ""
     },
     {
       "id": 188,
@@ -3784,7 +4345,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Библиотеки и базы данных",
+      "title_ru": "Интерфейсы в играх (Interface in Game)",
+      "notes_ru": ""
     },
     {
       "id": 189,
@@ -3803,7 +4367,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Библиотеки и базы данных",
+      "title_ru": "База инноваций в играх (https://www.gameinnovation.org/)",
+      "notes_ru": ""
     },
     {
       "id": 190,
@@ -3822,7 +4389,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Библиотеки и базы данных",
+      "title_ru": "База доступных игр (Accessible Games Database)",
+      "notes_ru": ""
     },
     {
       "id": 191,
@@ -3841,7 +4411,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Библиотеки и базы данных",
+      "title_ru": "Большая база референсов (Big References database)",
+      "notes_ru": ""
     },
     {
       "id": 192,
@@ -3860,7 +4433,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Библиотеки и базы данных",
+      "title_ru": "Огромная библиотека бесплатных 3D-анимаций персонажей (Massive Library of Free 3D Character Animations)",
+      "notes_ru": ""
     },
     {
       "id": 193,
@@ -3879,7 +4455,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Библиотеки и базы данных",
+      "title_ru": "Игровые фобии (Game Phobias)",
+      "notes_ru": ""
     },
     {
       "id": 194,
@@ -3898,7 +4477,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Библиотеки и базы данных",
+      "title_ru": "Библиотека текстур Texturama (Texturama)",
+      "notes_ru": ""
     },
     {
       "id": 195,
@@ -3917,7 +4499,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Библиотеки и базы данных",
+      "title_ru": "Give a shit for science (база научных материалов)",
+      "notes_ru": ""
     },
     {
       "id": 196,
@@ -3936,7 +4521,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Библиотеки и базы данных",
+      "title_ru": "Секретная колода игровых механик SCVNGR (SCVNGR's Secret Game Mechanics Playdeck)",
+      "notes_ru": ""
     },
     {
       "id": 197,
@@ -3955,7 +4543,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Библиотеки и базы данных",
+      "title_ru": "Триста механик (Three Hundred Mechanics)",
+      "notes_ru": ""
     },
     {
       "id": 198,
@@ -3974,7 +4565,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Библиотеки и базы данных",
+      "title_ru": "Элементы дизайна геймификации (Gamification Design Elements)",
+      "notes_ru": ""
     },
     {
       "id": 199,
@@ -3993,7 +4587,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Библиотеки и базы данных",
+      "title_ru": "Механики настольных игр (Board Game Mechanics)",
+      "notes_ru": ""
     },
     {
       "id": 200,
@@ -4012,7 +4609,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Библиотеки и базы данных",
+      "title_ru": "Концепции GiantBomb (GiantBomb Concepts)",
+      "notes_ru": ""
     },
     {
       "id": 201,
@@ -4031,7 +4631,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Библиотеки и базы данных",
+      "title_ru": "Проект 400 правил геймдизайна (THE 400 PROJECT)",
+      "notes_ru": ""
     },
     {
       "id": 202,
@@ -4050,7 +4653,10 @@
       "isbn_or_asin": "",
       "cover_path": "",
       "in_wp_202": true,
-      "in_gdrive": true
+      "in_gdrive": true,
+      "section_ru": "Библиотеки и базы данных",
+      "title_ru": "База антипаттернов No Twinkie (No Twinkie Database)",
+      "notes_ru": ""
     },
     {
       "id": 203,
@@ -4069,7 +4675,10 @@
       "isbn_or_asin": "0240823753",
       "cover_path": "res://assets/book_covers/filmcraft-production-design.jpg",
       "in_wp_202": false,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Рекомендации Мириам Беллард",
+      "title_ru": "Киномастерство: работа художника-постановщика (Filmcraft: Production Design)",
+      "notes_ru": "В списке Design Principles Мириам Беллард указана как Fionnuala Hannigan; интервью с ведущими художниками-постановщиками кино о визуальном построении миров."
     },
     {
       "id": 204,
@@ -4088,7 +4697,10 @@
       "isbn_or_asin": "006097625X",
       "cover_path": "res://assets/book_covers/understanding-comics-the-invisible-art.jpg",
       "in_wp_202": false,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Рекомендации Мириам Беллард",
+      "title_ru": "Понимание комикса: невидимое искусство (Understanding Comics: The Invisible Art)",
+      "notes_ru": "Рекомендовано в списке Design Principles Мириам Беллард; последовательное визуальное повествование, достраивание (closure), иконография и кадрирование."
     },
     {
       "id": 205,
@@ -4107,7 +4719,10 @@
       "isbn_or_asin": "1405169397",
       "cover_path": "res://assets/book_covers/geographic-thought-a-critical-introduction.jpg",
       "in_wp_202": false,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Рекомендации Мириам Беллард",
+      "title_ru": "Географическая мысль: критическое введение (Geographic Thought: A Critical Introduction)",
+      "notes_ru": "Рекомендовано в списке Design Principles Мириам Беллард; базовые понятия пространства, места, ландшафта и гуманитарной географии."
     },
     {
       "id": 206,
@@ -4126,7 +4741,10 @@
       "isbn_or_asin": "1032236442",
       "cover_path": "res://assets/book_covers/narrative-environments-and-experience-design.jpg",
       "in_wp_202": false,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Рекомендации Мириам Беллард",
+      "title_ru": "Нарративные среды и дизайн впечатлений (Narrative Environments and Experience Design)",
+      "notes_ru": "Рекомендовано в списке Design Principles Мириам Беллард; проектирование физических и пространственных сред, передающих историю."
     },
     {
       "id": 207,
@@ -4145,7 +4763,10 @@
       "isbn_or_asin": "081425263X",
       "cover_path": "res://assets/book_covers/narrating-space-spatializing-narrative.jpg",
       "in_wp_202": false,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Рекомендации Мириам Беллард",
+      "title_ru": "Повествование пространства / Пространственность нарратива (Narrating Space / Spatializing Narrative)",
+      "notes_ru": "Рекомендовано в списке Design Principles Мириам Беллард; пространственная нарратология, когнитивное картирование и сторителлинг средствами географии."
     },
     {
       "id": 208,
@@ -4164,7 +4785,10 @@
       "isbn_or_asin": "0816638772",
       "cover_path": "res://assets/book_covers/space-and-place-the-perspective-of-experience.jpg",
       "in_wp_202": false,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Рекомендации Мириам Беллард",
+      "title_ru": "Пространство и место: перспектива опыта (Space and Place: The Perspective of Experience)",
+      "notes_ru": "Рекомендовано в списке Design Principles Мириам Беллард; как человеческое восприятие, привязанность и память превращают абстрактное пространство в «место»."
     },
     {
       "id": 209,
@@ -4183,7 +4807,10 @@
       "isbn_or_asin": "0415343763",
       "cover_path": "res://assets/book_covers/architecture-and-narrative.jpg",
       "in_wp_202": false,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Рекомендации Мириам Беллард",
+      "title_ru": "Архитектура и нарратив (Architecture and Narrative: The Formation of Space and Cultural Meaning)",
+      "notes_ru": "Рекомендовано в списке Design Principles Мириам Беллард; как пространственная планировка и архитектурная последовательность порождают культурный нарратив."
     },
     {
       "id": 210,
@@ -4202,7 +4829,10 @@
       "isbn_or_asin": "1138216704",
       "cover_path": "res://assets/book_covers/phenomenology-the-basics.jpg",
       "in_wp_202": false,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Рекомендации Мириам Беллард",
+      "title_ru": "Феноменология: основы (Phenomenology: The Basics)",
+      "notes_ru": "Рекомендовано в списке Design Principles Мириам Беллард; доступное введение в проживаемый опыт, интенциональность и восприятие."
     },
     {
       "id": 211,
@@ -4221,7 +4851,10 @@
       "isbn_or_asin": "0143107526",
       "cover_path": "res://assets/book_covers/the-poetics-of-space.jpg",
       "in_wp_202": false,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Рекомендации Мириам Беллард",
+      "title_ru": "Поэтика пространства (The Poetics of Space)",
+      "notes_ru": "Рекомендовано в списке Design Principles Мириам Беллард; феноменологическое исследование домашней архитектуры и интимных пространств."
     },
     {
       "id": 212,
@@ -4240,7 +4873,10 @@
       "isbn_or_asin": "1498775500",
       "cover_path": "res://assets/book_covers/the-gamers-brain.jpg",
       "in_wp_202": false,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Рекомендации Мириам Беллард",
+      "title_ru": "Мозг игрока: нейронаука и UX в геймдизайне (The Gamer's Brain)",
+      "notes_ru": "Рекомендовано в списке Design Principles Мириам Беллард; когнитивная наука, восприятие, внимание, память и принципы игрового UX."
     },
     {
       "id": 213,
@@ -4259,7 +4895,10 @@
       "isbn_or_asin": "038552806X",
       "cover_path": "res://assets/book_covers/you-are-here-colin-ellard.jpg",
       "in_wp_202": false,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Рекомендации Мириам Беллард",
+      "title_ru": "Вы здесь: психология пространственной ориентации (You Are Here)",
+      "notes_ru": "Рекомендовано в списке Design Principles Мириам Беллард; пространственная навигация, когнитивные карты, ориентиры и психология ориентирования."
     },
     {
       "id": 214,
@@ -4278,7 +4917,10 @@
       "isbn_or_asin": "1848725787",
       "cover_path": "res://assets/book_covers/the-ecological-approach-to-visual-perception.jpg",
       "in_wp_202": false,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Рекомендации Мириам Беллард",
+      "title_ru": "Экологический подход к зрительному восприятию (The Ecological Approach to Visual Perception)",
+      "notes_ru": "Рекомендовано в списке Design Principles Мириам Беллард; основополагающая теория аффордансов, оптического потока и прямого зрительного восприятия."
     },
     {
       "id": 215,
@@ -4297,7 +4939,10 @@
       "isbn_or_asin": "0262720213",
       "cover_path": "res://assets/book_covers/the-embodied-mind.jpg",
       "in_wp_202": false,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Рекомендации Мириам Беллард",
+      "title_ru": "Воплощённый разум: когнитивная наука и человеческий опыт (The Embodied Mind)",
+      "notes_ru": "Рекомендовано в списке Design Principles Мириам Беллард; энактивизм и влияние телесного сенсомоторного опыта на познание."
     },
     {
       "id": 216,
@@ -4316,7 +4961,10 @@
       "isbn_or_asin": "0226403181",
       "cover_path": "res://assets/book_covers/the-body-in-the-mind.jpg",
       "in_wp_202": false,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Рекомендации Мириам Беллард",
+      "title_ru": "Тело в разуме: телесная основа смысла, воображения и разума (The Body in the Mind)",
+      "notes_ru": "Рекомендовано в списке Design Principles Мириам Беллард; образные схемы и телесные метафоры, лежащие в основе человеческого мышления."
     },
     {
       "id": 217,
@@ -4335,7 +4983,10 @@
       "isbn_or_asin": "111937720X",
       "cover_path": "res://assets/book_covers/interior-design-illustrated.jpg",
       "in_wp_202": false,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Рекомендации Мириам Беллард",
+      "title_ru": "Иллюстрированный дизайн интерьеров (Interior Design Illustrated)",
+      "notes_ru": "Рекомендовано в списке Design Principles Мириам Беллард; визуальный справочник по организации интерьеров, свету, фактуре и форме."
     },
     {
       "id": 218,
@@ -4354,7 +5005,10 @@
       "isbn_or_asin": "1592535879",
       "cover_path": "res://assets/book_covers/universal-principles-of-design.jpg",
       "in_wp_202": false,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Рекомендации Мириам Беллард",
+      "title_ru": "Универсальные принципы дизайна (Universal Principles of Design)",
+      "notes_ru": "Рекомендовано в списке Design Principles Мириам Беллард; междисциплинарная справочная энциклопедия ключевых принципов дизайна."
     },
     {
       "id": 219,
@@ -4373,7 +5027,10 @@
       "isbn_or_asin": "0740797719",
       "cover_path": "res://assets/book_covers/color-and-light.jpg",
       "in_wp_202": false,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Рекомендации Мириам Беллард",
+      "title_ru": "Цвет и свет: руководство для художника-реалиста (Color and Light)",
+      "notes_ru": "Рекомендовано в списке Design Principles Мириам Беллард; практическое руководство по источникам света, воздушной перспективе, цветовым ключам и пигментам."
     },
     {
       "id": 220,
@@ -4392,7 +5049,10 @@
       "isbn_or_asin": "0887401031",
       "cover_path": "res://assets/book_covers/principles-of-color.jpg",
       "in_wp_202": false,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Рекомендации Мириам Беллард",
+      "title_ru": "Принципы цвета: традиции и современные теории цветовой гармонии (Principles of Color)",
+      "notes_ru": "Рекомендовано в списке Design Principles Мириам Беллард; обзор классических и современных теорий и систем цветовой гармонии."
     },
     {
       "id": 221,
@@ -4411,7 +5071,10 @@
       "isbn_or_asin": "0300179359",
       "cover_path": "res://assets/book_covers/interaction-of-color.jpg",
       "in_wp_202": false,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Рекомендации Мириам Беллард",
+      "title_ru": "Взаимодействие цвета (Interaction of Color)",
+      "notes_ru": "Рекомендовано в списке Design Principles Мириам Беллард; классические упражнения по относительному восприятию цвета, контрасту и оптическим иллюзиям."
     },
     {
       "id": 222,
@@ -4439,7 +5102,10 @@
       "isbn_or_asin": "",
       "cover_path": "res://assets/book_covers/o-scenarnom-masterstve-viktor-shklovsky.jpg",
       "in_wp_202": false,
-      "in_gdrive": false
+      "in_gdrive": false,
+      "section_ru": "Мои дополнения (GDD, библии и книги)",
+      "title_ru": "О сценарном мастерстве (On Screenwriting Craft)",
+      "notes_ru": "Практическое пособие 1931 года («Как писать сценарии», ГИХЛ) о кинодраматургии, роли среды и «работе вещей» в сюжете, отборе деталей и отказе от мёртвых формул."
     }
   ]
 }

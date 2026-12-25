@@ -16,8 +16,11 @@ const FRAMEWORK_DEFS: Array[Dictionary] = [
 	{"id": "act_structures", "label": "3, 4 & 5-Act Story Structures"}
 ]
 
-## Book pagination limit, One-Page GDD path, and shortcut helper preload.
+## Book pagination limit, async cover upload budget, One-Page GDD path, and helper preloads.
 const BOOKS_PER_PAGE: int = 36
+const MAX_COVER_UPLOADS_PER_FRAME: int = 3
+const COVER_UPLOAD_BUDGET_USEC: int = 2500
+const COVER_SLOT_MIN_SIZE: Vector2 = Vector2(0, 150)
 const ONE_PAGE_GDD_PATH: String = "res://data/one_page_gdd.json"
 const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
 
@@ -31,10 +34,15 @@ var _active_craft_url: String = ""
 var _formalist_topics: Array[Dictionary] = []
 var _selected_formalist_lens_id: String = ""
 
-## Filtered Book Boulevard entry dictionaries.
+## Filtered Book Boulevard entry dictionaries and async cover loader state.
 var _filtered_books: Array[Dictionary] = []
 var _book_page_idx: int = 0
 var _cover_cache: Dictionary = {}
+var _cover_mutex: Mutex = Mutex.new()
+var _cover_generation: int = 0
+var _cover_decoded_queue: Array[Dictionary] = []
+var _cover_waiters: Dictionary = {}
+var _cover_task_ids: Array[int] = []
 var _one_page_gdd_cache: Dictionary = {}
 
 ## Tracks which sub-views (`0..4`) have been populated on demand.
@@ -129,8 +137,17 @@ func _ready() -> void:
 	_switch_sub_view(0)
 	Events.language_changed.connect(_on_language_changed)
 
-## Disconnects global [Events] signals when leaving the scene tree.
+## Drains bounded async cover texture uploads and reaps completed worker tasks.
+func _process(_delta: float) -> void:
+	_drain_cover_uploads()
+	_reap_cover_tasks()
+	if not _has_pending_cover_work():
+		set_process(false)
+
+## Stops cover worker tasks and disconnects global [Events] signals when leaving the scene tree.
 func _exit_tree() -> void:
+	set_process(false)
+	_shutdown_cover_workers()
 	if Events.language_changed.is_connected(_on_language_changed):
 		Events.language_changed.disconnect(_on_language_changed)
 
@@ -320,7 +337,8 @@ func _format_framework_entry_bbcode(d: Dictionary) -> String:
 	var st_lbl: String = "Стадия" if is_ru else "Stage"
 	var sp_lbl: String = "Шаг" if is_ru else "Step"
 	if d.has("stage"):
-		heading = "%s %d (%s): %s" % [st_lbl, int(d.get("stage", 0)), str(d.get("phase", "")), heading]
+		var ph: String = _loc_field(d, "phase")
+		heading = "%s %d (%s): %s" % [st_lbl, int(d.get("stage", 0)), ph, heading]
 	elif d.has("step"):
 		var pct: String = str(d.get("pct", "")).strip_edges()
 		var p_txt: String = "" if pct.is_empty() else " [%s]" % pct
@@ -350,13 +368,15 @@ func _format_framework_entry_bbcode(d: Dictionary) -> String:
 		if not val.is_empty():
 			var lbl: String = str(spec[1]) if is_ru else str(spec[2])
 			lines.append("[color=%s]%s %s[/color]" % [str(spec[3]), lbl, val])
-	if d.get("roles") is Array:
+	var roles_arr: Array[String] = _loc_str_array(d, "roles")
+	if not roles_arr.is_empty():
 		lines.append("[color=#9BA3B0]%s %s[/color]" % [
-			"Роли:" if is_ru else "Roles:", ", ".join(_to_str_array(d.get("roles")))
+			"Роли:" if is_ru else "Roles:", ", ".join(roles_arr)
 		])
-	if d.get("examples") is Array:
+	var examples_arr: Array[String] = _loc_str_array(d, "examples")
+	if not examples_arr.is_empty():
 		lines.append("[color=#9BA3B0]%s %s[/color]" % [
-			"Примеры:" if is_ru else "Examples:", ", ".join(_to_str_array(d.get("examples")))
+			"Примеры:" if is_ru else "Examples:", ", ".join(examples_arr)
 		])
 	if d.get("curve") is Array:
 		lines.append("[color=#7CD494]%s %s[/color]" % [
@@ -380,12 +400,12 @@ func _render_ascii_curve(curve_var: Variant) -> String:
 	return " ".join(out)
 
 ## Populates the Stranger Things & Literature Craft topic list from `craft_lessons.json`.
-func _populate_craft_topics() -> void:
+func _populate_craft_topics(keep_idx: int = 0) -> void:
 	_craft_topic_list.clear()
 	_craft_topics.clear()
 	for pair: Array in [
-		["stranger_things", "stranger_things", "Stranger Things: Storytelling Lessons"],
-		["thesis_on_story_notes", "thesis", "Thesis on Story: Craft & Workflow"]
+		["stranger_things", "stranger_things", Loc.t("craft_topic_stranger_things")],
+		["thesis_on_story_notes", "thesis", Loc.t("craft_topic_thesis")]
 	]:
 		var v: Variant = DataStore.craft_lessons.get(str(pair[0]))
 		if v is Dictionary:
@@ -398,10 +418,13 @@ func _populate_craft_topics() -> void:
 			if item_var is Dictionary:
 				var d: Dictionary = item_var
 				_craft_topics.append({"kind": "site", "data": d})
-				_craft_topic_list.add_item("[%s] %s" % [str(d.get("site", "Craft")), str(d.get("title", ""))])
+				_craft_topic_list.add_item(
+					"[%s] %s" % [str(d.get("site", "Craft")), _loc_field(d, "title")]
+				)
 	if _craft_topic_list.item_count > 0:
-		_craft_topic_list.select(0)
-		_display_craft_topic(0)
+		var sel: int = clampi(keep_idx, 0, _craft_topic_list.item_count - 1)
+		_craft_topic_list.select(sel)
+		_display_craft_topic(sel)
 
 ## Renders the selected craft lesson topic into `_craft_detail_rich`.
 func _display_craft_topic(idx: int) -> void:
@@ -418,9 +441,11 @@ func _display_craft_topic(idx: int) -> void:
 
 	if kind == "stranger_things":
 		_craft_title_label.text = "%s (%s)" % [
-			str(d.get("title", "Stranger Things")), str(d.get("author", ""))
+			_loc_field(d, "title", "Stranger Things"), str(d.get("author", ""))
 		]
-		lines.append("[b]Core Premise:[/b] %s\n" % str(d.get("core_premise", "")))
+		lines.append("[b]%s[/b] %s\n" % [
+			Loc.t("craft_hdr_core_premise"), _loc_field(d, "core_premise")
+		])
 		var lessons_var: Variant = d.get("lessons")
 		if lessons_var is Array:
 			var lessons_arr: Array = lessons_var
@@ -428,55 +453,73 @@ func _display_craft_topic(idx: int) -> void:
 				if l_var is Dictionary:
 					var l: Dictionary = l_var
 					lines.append("[b][color=#4D8BFF]%d. %s[/color][/b]" % [
-						int(l.get("number", 0)), str(l.get("title", ""))
+						int(l.get("number", 0)), _loc_field(l, "title")
 					])
-					lines.append(str(l.get("summary", "")))
-					for g: String in _to_str_array(l.get("editing_goals")):
-						lines.append("[color=#9BA3B0]  • Goal: %s[/color]" % g)
-					var gdt: String = str(l.get("game_design_takeaway", ""))
+					lines.append(_loc_field(l, "summary"))
+					for g: String in _loc_str_array(l, "editing_goals"):
+						lines.append("[color=#9BA3B0]  • %s[/color]" % (
+							Loc.t("craft_hdr_goal_fmt") % g
+						))
+					var gdt: String = _loc_field(l, "game_design_takeaway")
 					if not gdt.is_empty():
-						lines.append("[color=#7CD494]  Game Takeaway: %s[/color]" % gdt)
+						lines.append("[color=#7CD494]  %s[/color]" % (
+							Loc.t("craft_hdr_game_takeaway_fmt") % gdt
+						))
 					lines.append("")
 		var lithub_var: Variant = d.get("lithub_complement")
 		if lithub_var is Dictionary:
 			var lithub_dict: Dictionary = lithub_var
-			lines.append("[b]LitHub Note:[/b] %s" % str(lithub_dict.get("note", "")))
+			lines.append("[b]%s[/b] %s" % [
+				Loc.t("craft_hdr_lithub_note"), _loc_field(lithub_dict, "note")
+			])
 	elif kind == "thesis":
-		_craft_title_label.text = str(d.get("source_post", "Thesis on Story"))
-		lines.append("[b]Core Workflow:[/b] %s\n" % str(d.get("core_workflow", "")))
-		lines.append("[b]Writing Routine:[/b] %s\n" % str(d.get("writing_routine", "")))
+		_craft_title_label.text = _loc_field(d, "source_post", Loc.t("craft_topic_thesis"))
+		lines.append("[b]%s[/b] %s\n" % [
+			Loc.t("craft_hdr_core_workflow"), _loc_field(d, "core_workflow")
+		])
+		lines.append("[b]%s[/b] %s\n" % [
+			Loc.t("craft_hdr_writing_routine"), _loc_field(d, "writing_routine")
+		])
 		_append_formalism_section(
-			lines, "Frameworks & Creators", d.get("referenced_frameworks_and_creators")
+			lines, Loc.t("craft_hdr_frameworks_creators"),
+			_loc_str_array(d, "referenced_frameworks_and_creators")
 		)
-		_append_formalism_section(lines, "Notes & Quotes", d.get("lynch_quotes"))
+		_append_formalism_section(
+			lines, Loc.t("craft_hdr_notes_quotes"), _loc_str_array(d, "lynch_quotes")
+		)
 	else:
-		_craft_title_label.text = "%s — %s" % [str(d.get("title", "")), str(d.get("author", ""))]
-		lines.append("[b]Source:[/b] %s (%s)" % [str(d.get("site", "")), str(d.get("xml_reference", ""))])
-		lines.append("[b]Core Idea:[/b] %s\n" % str(d.get("core_idea", "")))
-		var key_var: Variant = d.get("key_lessons")
+		_craft_title_label.text = "%s — %s" % [_loc_field(d, "title"), str(d.get("author", ""))]
+		lines.append("[b]%s[/b] %s (%s)" % [
+			Loc.t("craft_hdr_source"), str(d.get("site", "")), str(d.get("xml_reference", ""))
+		])
+		lines.append("[b]%s[/b] %s\n" % [Loc.t("craft_hdr_core_idea"), _loc_field(d, "core_idea")])
+		var key_var: Variant = (
+			d.get("key_lessons_ru") if (DataStore.language == "ru" and d.has("key_lessons_ru"))
+			else d.get("key_lessons")
+		)
 		if key_var is Array:
 			var key_arr: Array = key_var
 			for item_var: Variant in key_arr:
 				if item_var is Dictionary:
 					var kl: Dictionary = item_var
 					lines.append("[b][color=#4D8BFF]%s[/color][/b]\n%s\n" % [
-						str(kl.get("name", "")), str(kl.get("detail", ""))
+						_loc_field(kl, "name"), _loc_field(kl, "detail")
 					])
 				elif item_var is String:
 					lines.append("• %s" % str(item_var))
 	_craft_detail_rich.text = "\n".join(lines)
 
 ## Populates Russian Formalists & Classics list from `formalism_extract.json` and Shklovsky.
-func _populate_formalist_topics() -> void:
+func _populate_formalist_topics(keep_idx: int = 0) -> void:
 	_formalist_list.clear()
 	_formalist_topics.clear()
 	var sources: Array[Array] = [
 		[DataStore.formalism_extract, "gogol_overcoat", "formalism",
-			"Eikhenbaum: Как сделана «Шинель» Гоголя"],
+			Loc.t("formalist_topic_gogol")],
 		[DataStore.formalism_extract, "formal_method", "formalism",
-			"Russian Formalism: Theory of the Formal Method"],
+			Loc.t("formalist_topic_method")],
 		[DataStore.craft_lessons, "shklovsky_screenwriting", "shklovsky",
-			"Shklovsky: Как писать сценарии (1931)"]
+			Loc.t("formalist_topic_shklovsky")]
 	]
 	for spec: Array in sources:
 		var store: Dictionary = spec[0]
@@ -485,8 +528,9 @@ func _populate_formalist_topics() -> void:
 			_formalist_topics.append({"kind": str(spec[2]), "lens_id": str(spec[1]), "data": val})
 			_formalist_list.add_item(str(spec[3]))
 	if _formalist_list.item_count > 0:
-		_formalist_list.select(0)
-		_display_formalist_topic(0)
+		var sel: int = clampi(keep_idx, 0, _formalist_list.item_count - 1)
+		_formalist_list.select(sel)
+		_display_formalist_topic(sel)
 
 ## Renders the selected Russian Formalist treatise into `_formalist_rich`.
 func _display_formalist_topic(idx: int) -> void:
@@ -497,18 +541,21 @@ func _display_formalist_topic(idx: int) -> void:
 	_selected_formalist_lens_id = str(item.get("lens_id", ""))
 	var d_var: Variant = item.get("data")
 	var d: Dictionary = d_var if d_var is Dictionary else {}
-	_formalist_title_label.text = str(d.get("title", ""))
+	var title_txt: String = _loc_field(d, "title")
+	_formalist_title_label.text = title_txt
 	_apply_lens_btn.disabled = _selected_formalist_lens_id.is_empty()
 	_formalist_rule_option.clear()
 	_formalist_rule_option.visible = (kind == "shklovsky")
 	var lines: Array[String] = [
-		"[b][color=#4D8BFF]%s[/color][/b]" % str(d.get("title", "")),
-		"[color=#9BA3B0]Author: %s[/color]\n" % str(d.get("author", ""))
+		"[b][color=#4D8BFF]%s[/color][/b]" % title_txt,
+		"[color=#9BA3B0]%s[/color]\n" % (
+			Loc.t("formalist_hdr_author_fmt") % _loc_field(d, "author")
+		)
 	]
 	if kind == "shklovsky":
 		_formalist_rule_option.add_item(Loc.t("shklovsky_all_rules"), 0)
 		_formalist_rule_option.set_item_metadata(0, "shklovsky_screenwriting")
-		var note: String = str(d.get("note", ""))
+		var note: String = _loc_field(d, "note")
 		if not note.is_empty():
 			lines.append("%s\n" % note)
 		var rules_var: Variant = d.get("rules")
@@ -519,30 +566,34 @@ func _display_formalist_topic(idx: int) -> void:
 				if r_var is Dictionary:
 					var r: Dictionary = r_var
 					var r_id: String = str(r.get("id", "")).strip_edges()
-					var r_title: String = str(r.get("title", ""))
+					var r_title: String = _loc_field(r, "title")
 					if not r_id.is_empty():
 						var item_idx: int = _formalist_rule_option.item_count
 						_formalist_rule_option.add_item(r_title, item_idx)
 						_formalist_rule_option.set_item_metadata(item_idx, "shklovsky:%s" % r_id)
 					lines.append("[b]%s[/b]" % r_title)
-					lines.append(str(r.get("principle", "")))
-					for det: String in _to_str_array(r.get("details")):
+					lines.append(_loc_field(r, "principle"))
+					for det: String in _loc_str_array(r, "details"):
 						lines.append("  • %s" % det)
-					var gdt: String = str(r.get("game_design_takeaway", ""))
+					var gdt: String = _loc_field(r, "game_design_takeaway")
 					if not gdt.is_empty():
-						lines.append("[color=#7CD494]  Game Takeaway: %s[/color]" % gdt)
+						lines.append("[color=#7CD494]  %s[/color]" % (
+							Loc.t("craft_hdr_game_takeaway_fmt") % gdt
+						))
 					lines.append("")
 		_formalist_rule_option.select(0)
 		ThemeBuilder.sync_option_tooltip(_formalist_rule_option)
-		_append_formalism_section(lines, "Table of Contents", d.get("table_of_contents"))
+		_append_formalism_section(
+			lines, Loc.t("formalist_hdr_toc"), _loc_str_array(d, "table_of_contents")
+		)
 	else:
 		for pair: Array in [
-			["Core Principles", "core_principles"],
-			["Key Techniques", "key_techniques"],
-			["Game Design Takeaways", "game_design_takeaways"],
-			["Notable Quotes", "notable_quotes"]
+			[Loc.t("formalist_hdr_core_principles"), "core_principles"],
+			[Loc.t("formalist_hdr_key_techniques"), "key_techniques"],
+			[Loc.t("formalist_hdr_game_takeaways"), "game_design_takeaways"],
+			[Loc.t("formalist_hdr_notable_quotes"), "notable_quotes"]
 		]:
-			_append_formalism_section(lines, str(pair[0]), d.get(str(pair[1])))
+			_append_formalism_section(lines, str(pair[0]), _loc_str_array(d, str(pair[1])))
 	_formalist_rich.text = "\n".join(lines)
 
 ## Appends a formatted bullet list section for Formalist treatises.
@@ -574,22 +625,38 @@ func _populate_book_filters() -> void:
 			if item_var is Dictionary:
 				var d: Dictionary = item_var
 				for spec: Array in specs:
-					var val: String = str(d.get(str(spec[2]), "")).strip_edges()
+					var field_k: String = str(spec[2])
+					var val: String = str(d.get(field_k, "")).strip_edges()
 					if not val.is_empty():
 						var seen: Dictionary = spec[3]
-						seen[val] = true
+						if not seen.has(val):
+							seen[val] = _book_filter_label(field_k, val, d)
 	for spec: Array in specs:
 		var opt: OptionButton = spec[0]
 		var seen: Dictionary = spec[3]
-		_fill_sorted_filter_option(opt, seen.keys())
+		_fill_sorted_filter_option(opt, seen)
 		ThemeBuilder.sync_option_tooltip(opt)
 
-## Populates an OptionButton with sorted unique string keys starting at index 1.
-func _fill_sorted_filter_option(opt: OptionButton, raw_keys: Array) -> void:
-	var keys: Array[String] = _to_str_array(raw_keys)
+## Returns localized display label for a Book Boulevard filter option value.
+func _book_filter_label(field_k: String, raw_val: String, entry: Dictionary) -> String:
+	if field_k == "section":
+		return _loc_field(entry, "section", raw_val)
+	if field_k == "entry_type":
+		var tk: String = "book_type_%s" % raw_val.to_lower()
+		var loc_t: String = Loc.t(tk)
+		return raw_val if loc_t == tk else loc_t
+	if field_k == "link_status":
+		var sk: String = "book_status_%s" % raw_val.to_lower()
+		var loc_s: String = Loc.t(sk)
+		return raw_val if loc_s == sk else loc_s
+	return raw_val
+
+## Populates an OptionButton with sorted unique keys mapped to localized display labels.
+func _fill_sorted_filter_option(opt: OptionButton, label_map: Dictionary) -> void:
+	var keys: Array[String] = _to_str_array(label_map.keys())
 	keys.sort()
 	for i: int in range(keys.size()):
-		opt.add_item(keys[i], i + 1)
+		opt.add_item(str(label_map.get(keys[i], keys[i])), i + 1)
 		opt.set_item_metadata(i + 1, keys[i])
 
 ## Filters Book Boulevard entries and resets to page 0.
@@ -618,9 +685,11 @@ func _rebuild_filtered_books() -> void:
 			if not matched:
 				continue
 			if not query.is_empty():
-				var hay: String = ("%s %s %s %s" % [
-					str(d.get("title", "")), str(d.get("author", "")),
-					str(d.get("section", "")), str(d.get("notes", ""))
+				var hay: String = ("%s %s %s %s %s %s %s" % [
+					str(d.get("title", "")), str(d.get("title_ru", "")),
+					str(d.get("author", "")),
+					str(d.get("section", "")), str(d.get("section_ru", "")),
+					str(d.get("notes", "")), str(d.get("notes_ru", ""))
 				]).to_lower()
 				if not hay.contains(query):
 					continue
@@ -629,7 +698,9 @@ func _rebuild_filtered_books() -> void:
 
 ## Renders the current page of Book Boulevard cards into `_books_grid`.
 func _render_books_page() -> void:
+	_reset_pending_cover_loads()
 	for child: Node in _books_grid.get_children():
+		_books_grid.remove_child(child)
 		child.queue_free()
 	var total: int = _filtered_books.size()
 	var total_pages: int = maxi(1, ceili(float(total) / float(BOOKS_PER_PAGE)))
@@ -652,35 +723,30 @@ func _create_book_card(entry: Dictionary) -> PanelContainer:
 	vbox.add_theme_constant_override(&"separation", 6)
 	card.add_child(vbox)
 
-	var title_str: String = str(entry.get("title", "Untitled"))
+	var title_str: String = _loc_field(entry, "title", Loc.t("book_untitled"))
 	var author_str: String = str(entry.get("author", ""))
-	var cover_tex: Texture2D = _load_cover_texture(str(entry.get("cover_path", "")).strip_edges())
-	if cover_tex != null:
-		var tex_rect: TextureRect = TextureRect.new()
-		tex_rect.custom_minimum_size = Vector2(0, 150)
-		tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tex_rect.texture = cover_tex
-		vbox.add_child(tex_rect)
+	var cover_path: String = str(entry.get("cover_path", "")).strip_edges()
+	var cover_slot: MarginContainer = MarginContainer.new()
+	cover_slot.name = &"CoverSlot"
+	cover_slot.custom_minimum_size = COVER_SLOT_MIN_SIZE
+	cover_slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vbox.add_child(cover_slot)
+
+	var cached_tex: Texture2D = null
+	var has_cache_entry: bool = (not cover_path.is_empty()) and _cover_cache.has(cover_path)
+	if has_cache_entry:
+		var cached_var: Variant = _cover_cache[cover_path]
+		if cached_var is Texture2D:
+			cached_tex = cached_var
+	if cached_tex != null:
+		cover_slot.add_child(_make_cover_texture_rect(cached_tex))
 	else:
-		var typo_panel: PanelContainer = PanelContainer.new()
-		typo_panel.custom_minimum_size = Vector2(0, 150)
-		var typo_box: VBoxContainer = VBoxContainer.new()
-		typo_box.alignment = BoxContainer.ALIGNMENT_CENTER
-		typo_panel.add_child(typo_box)
-		var entry_type: String = str(entry.get("entry_type", "book")).to_upper()
-		typo_box.add_child(_make_label(
-			"[%s]" % entry_type, false, 0, HORIZONTAL_ALIGNMENT_CENTER, Color(0.45, 0.70, 1.0, 1.0)
-		))
-		typo_box.add_child(_make_label(title_str, true, 3, HORIZONTAL_ALIGNMENT_CENTER))
-		if not author_str.is_empty():
-			typo_box.add_child(_make_label(
-				author_str, false, 0, HORIZONTAL_ALIGNMENT_CENTER, Color(0.65, 0.70, 0.78, 1.0)
-			))
-		vbox.add_child(typo_panel)
+		cover_slot.add_child(_make_cover_fallback(entry, title_str, author_str))
+		if not cover_path.is_empty() and not has_cache_entry:
+			_enqueue_cover_load(cover_path, cover_slot)
 
 	vbox.add_child(_make_label(title_str, true, 2))
-	var sec_str: String = str(entry.get("section", ""))
+	var sec_str: String = _loc_field(entry, "section")
 	var meta_text: String = sec_str if author_str.is_empty() else "%s • %s" % [author_str, sec_str]
 	vbox.add_child(_make_label(
 		meta_text, true, 2, HORIZONTAL_ALIGNMENT_LEFT, Color(0.65, 0.70, 0.78, 1.0)
@@ -695,7 +761,8 @@ func _create_book_card(entry: Dictionary) -> PanelContainer:
 	vbox.add_child(footer_row)
 	var link_status: String = str(entry.get("link_status", "unknown"))
 	var status_lbl: Label = _make_label(
-		link_status.to_upper(), false, 0, HORIZONTAL_ALIGNMENT_LEFT, _status_badge_color(link_status)
+		_book_filter_label("link_status", link_status, entry).to_upper(),
+		false, 0, HORIZONTAL_ALIGNMENT_LEFT, _status_badge_color(link_status)
 	)
 	status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer_row.add_child(status_lbl)
@@ -708,7 +775,7 @@ func _render_gdd_view() -> void:
 	var is_ru: bool = (DataStore.language == "ru")
 	if gdd.is_empty():
 		_gdd_title_label.text = Loc.t("subtab_gdd")
-		_gdd_template_rich.text = "No One-Page GDD data loaded."
+		_gdd_template_rich.text = Loc.t("gdd_no_data")
 		_gdd_example_rich.text = ""
 		return
 	_gdd_title_label.text = _loc_pair(gdd, "title_en", "title_ru", Loc.t("subtab_gdd"))
@@ -845,22 +912,86 @@ func _make_open_btn(url_str: String) -> Button:
 	btn.pressed.connect(func() -> void: SafeLauncherCls.open_web_url(url_str))
 	return btn
 
-## Loads and caches a book cover texture from packed resources or disk if valid.
-func _load_cover_texture(cover_path: String) -> Texture2D:
-	if cover_path.is_empty():
-		return null
-	if _cover_cache.has(cover_path):
-		var cached: Variant = _cover_cache[cover_path]
-		return cached if cached is Texture2D else null
-	if ResourceLoader.exists(cover_path):
-		var res: Resource = ResourceLoader.load(cover_path)
-		if res is Texture2D:
-			_cover_cache[cover_path] = res
-			return res
+## Creates a fixed-height TextureRect displaying a loaded book cover texture.
+func _make_cover_texture_rect(cover_tex: Texture2D) -> TextureRect:
+	var tex_rect: TextureRect = TextureRect.new()
+	tex_rect.custom_minimum_size = COVER_SLOT_MIN_SIZE
+	tex_rect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tex_rect.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tex_rect.texture = cover_tex
+	return tex_rect
+
+## Creates a fixed-height typographic fallback cover panel for uncached or missing covers.
+func _make_cover_fallback(
+	entry: Dictionary, title_str: String, author_str: String
+) -> PanelContainer:
+	var typo_panel: PanelContainer = PanelContainer.new()
+	typo_panel.custom_minimum_size = COVER_SLOT_MIN_SIZE
+	typo_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	typo_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var typo_box: VBoxContainer = VBoxContainer.new()
+	typo_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	typo_panel.add_child(typo_box)
+	var entry_type: String = str(entry.get("entry_type", "book")).to_upper()
+	typo_box.add_child(_make_label(
+		"[%s]" % entry_type, false, 0, HORIZONTAL_ALIGNMENT_CENTER, Color(0.45, 0.70, 1.0, 1.0)
+	))
+	typo_box.add_child(_make_label(title_str, true, 3, HORIZONTAL_ALIGNMENT_CENTER))
+	if not author_str.is_empty():
+		typo_box.add_child(_make_label(
+			author_str, false, 0, HORIZONTAL_ALIGNMENT_CENTER, Color(0.65, 0.70, 0.78, 1.0)
+		))
+	return typo_panel
+
+## Invalidates in-flight cover decode results and clears waiting card slots for a new page.
+func _reset_pending_cover_loads() -> void:
+	_cover_mutex.lock()
+	_cover_generation += 1
+	_cover_decoded_queue.clear()
+	_cover_mutex.unlock()
+	_cover_waiters.clear()
+
+## Returns the current cover decode generation in a thread-safe manner.
+func _get_cover_generation() -> int:
+	_cover_mutex.lock()
+	var gen: int = _cover_generation
+	_cover_mutex.unlock()
+	return gen
+
+## Enqueues one WorkerThreadPool decode job per unique uncached `cover_path`.
+func _enqueue_cover_load(cover_path: String, cover_slot: Control) -> void:
+	var slot_id: int = cover_slot.get_instance_id()
+	if _cover_waiters.has(cover_path):
+		var existing_var: Variant = _cover_waiters[cover_path]
+		if existing_var is Array:
+			var existing: Array = existing_var
+			existing.append(slot_id)
+		set_process(true)
+		return
+	var waiters: Array[int] = [slot_id]
+	_cover_waiters[cover_path] = waiters
+	var abs_path: String = ProjectSettings.globalize_path(cover_path)
+	var gen: int = _get_cover_generation()
+	var task_id: int = WorkerThreadPool.add_task(
+		_worker_decode_cover.bind(cover_path, abs_path, gen),
+		false,
+		"BookCoverDecode"
+	)
+	_cover_task_ids.append(task_id)
+	set_process(true)
+
+## Worker routine reading and decoding a book cover into an Image without touching the main thread.
+func _worker_decode_cover(cover_path: String, abs_path: String, generation: int) -> void:
+	if generation != _get_cover_generation():
+		return
 	var img: Image = Image.new()
 	var loaded: bool = false
 	if FileAccess.file_exists(cover_path):
 		var bytes: PackedByteArray = FileAccess.get_file_as_bytes(cover_path)
+		if generation != _get_cover_generation():
+			return
 		if not bytes.is_empty():
 			var ext: String = cover_path.get_extension().to_lower()
 			var err: Error = (
@@ -869,14 +1000,99 @@ func _load_cover_texture(cover_path: String) -> Texture2D:
 				else (img.load_webp_from_buffer(bytes) if ext == "webp" else ERR_UNAVAILABLE))
 			)
 			loaded = (err == OK and not img.is_empty())
-	if not loaded:
-		var abs_path: String = ProjectSettings.globalize_path(cover_path)
-		if FileAccess.file_exists(abs_path):
-			img = Image.load_from_file(abs_path)
-			loaded = (img != null and not img.is_empty())
-	var tex: ImageTexture = ImageTexture.create_from_image(img) if loaded else null
-	_cover_cache[cover_path] = tex
-	return tex
+	if generation != _get_cover_generation():
+		return
+	if not loaded and not abs_path.is_empty() and FileAccess.file_exists(abs_path):
+		img = Image.load_from_file(abs_path)
+		loaded = (img != null and not img.is_empty())
+	_cover_mutex.lock()
+	if generation == _cover_generation:
+		_cover_decoded_queue.append({
+			"generation": generation,
+			"cover_path": cover_path,
+			"image": img if loaded else null
+		})
+	_cover_mutex.unlock()
+
+## Pops one decoded cover payload from `_cover_decoded_queue`, or `{}` if empty.
+func _pop_decoded_cover() -> Dictionary:
+	_cover_mutex.lock()
+	if _cover_decoded_queue.is_empty():
+		_cover_mutex.unlock()
+		return {}
+	var item: Dictionary = _cover_decoded_queue.pop_front()
+	_cover_mutex.unlock()
+	return item
+
+## Uploads decoded book covers within a per-frame cap and microsecond budget on the main thread.
+func _drain_cover_uploads() -> void:
+	var start_usec: int = Time.get_ticks_usec()
+	var uploaded: int = 0
+	while uploaded < MAX_COVER_UPLOADS_PER_FRAME:
+		if uploaded > 0 and (Time.get_ticks_usec() - start_usec) >= COVER_UPLOAD_BUDGET_USEC:
+			break
+		var res: Dictionary = _pop_decoded_cover()
+		if res.is_empty():
+			break
+		if int(res.get("generation", -1)) != _cover_generation:
+			continue
+		var cover_path: String = str(res.get("cover_path", ""))
+		var tex: Texture2D = null
+		if _cover_cache.has(cover_path):
+			var cached_var: Variant = _cover_cache[cover_path]
+			if cached_var is Texture2D:
+				tex = cached_var
+		else:
+			var img_var: Variant = res.get("image")
+			if img_var is Image:
+				var img: Image = img_var
+				if not img.is_empty():
+					tex = ImageTexture.create_from_image(img)
+			_cover_cache[cover_path] = tex
+		var waiters_var: Variant = _cover_waiters.get(cover_path)
+		_cover_waiters.erase(cover_path)
+		if tex != null and waiters_var is Array:
+			var waiters: Array = waiters_var
+			for slot_id_var: Variant in waiters:
+				var obj: Object = instance_from_id(int(slot_id_var))
+				if is_instance_valid(obj) and obj is Control:
+					var slot: Control = obj
+					_apply_cover_to_slot(slot, tex)
+		uploaded += 1
+
+## Replaces a cover slot's fallback placeholder with a TextureRect displaying `cover_tex`.
+func _apply_cover_to_slot(slot: Control, cover_tex: Texture2D) -> void:
+	for child: Node in slot.get_children():
+		slot.remove_child(child)
+		child.queue_free()
+	slot.add_child(_make_cover_texture_rect(cover_tex))
+
+## Reaps finished WorkerThreadPool cover decode task IDs without leaking handles.
+func _reap_cover_tasks() -> void:
+	for i: int in range(_cover_task_ids.size() - 1, -1, -1):
+		var tid: int = _cover_task_ids[i]
+		if WorkerThreadPool.is_task_completed(tid):
+			WorkerThreadPool.wait_for_task_completion(tid)
+			_cover_task_ids.remove_at(i)
+
+## Returns true while cover worker tasks are running or decoded images await upload.
+func _has_pending_cover_work() -> bool:
+	if not _cover_task_ids.is_empty():
+		return true
+	_cover_mutex.lock()
+	var pending: bool = not _cover_decoded_queue.is_empty()
+	_cover_mutex.unlock()
+	return pending
+
+## Cancels pending cover updates and waits for all active worker tasks to finish.
+func _shutdown_cover_workers() -> void:
+	_reset_pending_cover_loads()
+	for tid: int in _cover_task_ids:
+		WorkerThreadPool.wait_for_task_completion(tid)
+	_cover_task_ids.clear()
+	_cover_mutex.lock()
+	_cover_decoded_queue.clear()
+	_cover_mutex.unlock()
 
 ## Returns a status badge color for Book Boulevard link verification statuses.
 func _status_badge_color(link_status: String) -> Color:
@@ -907,6 +1123,14 @@ func _loc_pair(
 ## Returns metadata string for the selected item of an OptionButton.
 func _selected_metadata(opt: OptionButton) -> String:
 	return "" if opt.selected < 0 else str(opt.get_item_metadata(opt.selected))
+
+## Returns localized `<field>_ru` string array when Russian is active and present, else `<field>`.
+func _loc_str_array(dict: Dictionary, base_key: String) -> Array[String]:
+	if DataStore.language == "ru":
+		var ru_arr: Array[String] = _to_str_array(dict.get("%s_ru" % base_key))
+		if not ru_arr.is_empty():
+			return ru_arr
+	return _to_str_array(dict.get(base_key))
 
 ## Converts a Variant array into a typed array of strings.
 func _to_str_array(arr_var: Variant) -> Array[String]:
@@ -979,7 +1203,14 @@ func _on_language_changed(_lang_code: String) -> void:
 	_apply_localization()
 	if _populated_sub_views[0]:
 		_populate_frameworks_list()
+	if _populated_sub_views[1]:
+		var c_sel: PackedInt32Array = _craft_topic_list.get_selected_items()
+		_populate_craft_topics(c_sel[0] if not c_sel.is_empty() else 0)
+	if _populated_sub_views[2]:
+		var f_sel: PackedInt32Array = _formalist_list.get_selected_items()
+		_populate_formalist_topics(f_sel[0] if not f_sel.is_empty() else 0)
 	if _populated_sub_views[3]:
+		_populate_book_filters()
 		_render_books_page()
 	if _populated_sub_views[4]:
 		_render_gdd_view()

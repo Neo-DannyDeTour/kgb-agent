@@ -138,9 +138,16 @@ static func _test_project_cache_invalidation(data_store: Node, check_fn: Callabl
 	data_store.call(&"save_project", pid, p2, "Update title")
 	var p3: Dictionary = data_store.call(&"load_project", pid) as Dictionary
 	var save_updated: bool = (str(p3.get("title", "")) == "SavedTitle")
+	var sum_v: Variant = data_store.call(&"get_project_summary", pid)
+	var sum_d: Dictionary = sum_v if sum_v is Dictionary else {}
+	var summary_ok: bool = (
+		str(sum_d.get("id", "")) == pid and str(sum_d.get("title", "")) == "SavedTitle"
+	)
 	data_store.call(&"delete_project", pid)
 	var cache_after_del: Dictionary = data_store.get(&"_project_cache") as Dictionary
+	var sum_after_del: Dictionary = data_store.call(&"get_project_summary", pid) as Dictionary
 	check_fn.call(
-		cache_isolated and save_updated and not cache_after_del.has(pid),
-		"DataStore._project_cache hits, isolates caller mutations, updates on save, clears on delete"
+		cache_isolated and save_updated and summary_ok
+		and not cache_after_del.has(pid) and sum_after_del.is_empty(),
+		"DataStore cache & metadata index hit, isolate mutations, update on save, clear on delete"
 	)

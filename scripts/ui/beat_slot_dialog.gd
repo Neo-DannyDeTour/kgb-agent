@@ -17,6 +17,8 @@ const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
 const TextEditFocusHelperCls = preload("res://scripts/ui/text_edit_focus_helper.gd")
 const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
 const EntityTagPickerCls = preload("res://scripts/ui/entity_tag_picker.gd")
+const ProppArchetypeLinksCls = preload("res://scripts/data/propp_archetype_links.gd")
+const BeatLinksEditorCls = preload("res://scripts/ui/beat_links_editor.gd")
 
 ## Shared immutable StyleBoxFlat for Stage 1 Act header panels.
 static var _act_header_box: StyleBoxFlat = null
@@ -34,6 +36,11 @@ var _preserved_locked: bool = false
 
 ## Preserved legacy `notes` string so V1/V2 notes are never lost on dialog save.
 var _preserved_notes: String = ""
+## Preserved immutable `framework_meta` carried forward when saving slot edits.
+var _preserved_framework_meta: Dictionary = {}
+
+## Preserved outgoing links fallback when editor widget is not yet initialized.
+var _preserved_links: Array[Dictionary] = []
 ## Active chapter reference used to validate SEQ code uniqueness.
 var _chapter_ref: Dictionary = {}
 
@@ -82,14 +89,31 @@ var _notes_edit: TextEdit = null
 ## Searchable entity tag chip picker for characters, locations, items, and enemies.
 var _entity_picker: VBoxContainer = null
 
-## Disables per-frame processing and builds the dialog UI programmatically.
+## Outgoing links editor for authoring branching choices, conditions, and jumps.
+var _links_editor: VBoxContainer = null
+
+## Disables per-frame processing, builds the dialog UI, and binds live locale updates.
 func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
 	initial_position = Window.WINDOW_INITIAL_POSITION_CENTER_MAIN_WINDOW_SCREEN
-	size = Vector2i(560, 580)
+	min_size = Vector2i(520, 480)
+	size = Vector2i(640, 680)
 	_build_ui()
 	confirmed.connect(_on_confirmed)
+	if not Events.language_changed.is_connected(_on_language_changed):
+		Events.language_changed.connect(_on_language_changed)
+
+
+## Disconnects global [Events] signals when leaving the scene tree.
+func _exit_tree() -> void:
+	if Events.language_changed.is_connected(_on_language_changed):
+		Events.language_changed.disconnect(_on_language_changed)
+
+
+## Refreshes all visible dialog labels, pickers, and chips on live EN/RU language switches.
+func _on_language_changed(_lang_code: String) -> void:
+	_apply_localization()
 
 ## Opens the dialog populated with `cell_data` and `suggested_seq` for `coord_key`.
 func open_for_cell(
@@ -97,13 +121,18 @@ func open_for_cell(
 	cell_data: Dictionary,
 	suggested_seq: String,
 	project_entities: Array = [],
-	chapter: Dictionary = {}
+	chapter: Dictionary = {},
+	project: Dictionary = {}
 ) -> void:
 	_coord_key = coord_key
 	_chapter_ref = chapter
 	_preserved_uid = str(cell_data.get("beat_uid", "")).strip_edges()
 	_preserved_locked = bool(cell_data.get("locked", false))
 	_preserved_notes = str(cell_data.get("notes", ""))
+	_preserved_framework_meta = ProppArchetypeLinksCls.normalize_framework_meta(
+		cell_data.get("framework_meta")
+	)
+	_preserved_links = ProjectSchemaCls.normalize_cell_links(cell_data.get("links"))
 	_selected_ids = BeatMatrixCellCls.extract_beat_ids(cell_data)
 	_catalog_expanded = false
 
@@ -124,10 +153,14 @@ func open_for_cell(
 	_beat_input.text = ""
 	if _entity_picker != null:
 		_entity_picker.call(&"setup", project_entities, cell_data.get("entity_tags"))
+	if _links_editor != null:
+		var link_project: Dictionary = project
+		if link_project.is_empty() and not chapter.is_empty():
+			link_project = {"chapters": [chapter]}
+		var ch_id: String = str(chapter.get("id", "")).strip_edges()
+		_links_editor.call(&"setup", link_project, ch_id, _preserved_uid, _preserved_links)
 
 	_apply_localization()
-	_rebuild_chips()
-	_update_picker_list("")
 	FocusLifecycleCls.open_modal(self, _beat_input, null, size)
 
 
@@ -271,7 +304,7 @@ static func refresh_chapter_dropdown(
 			continue
 		var ch: Dictionary = item_var
 		var ch_id: String = str(ch.get("id", ""))
-		opt.add_item(str(ch.get("title", "Chapter %d" % (i + 1))), i)
+		opt.add_item(str(ch.get("title", Loc.t("chapter_num_fmt") % (i + 1))), i)
 		opt.set_item_metadata(i, ch_id)
 		if ch_id == active_id:
 			sel_idx = i
@@ -375,6 +408,7 @@ static func build_matrix_grid(
 	view_opts: Dictionary = {}
 ) -> Dictionary:
 	var focus_state: Dictionary = FocusLifecycleCls.capture_list_focus(acts_hbox)
+	cells_by_coord.clear()
 	for child: Node in acts_hbox.get_children():
 		acts_hbox.remove_child(child)
 		child.queue_free()
@@ -425,6 +459,7 @@ static func build_matrix_grid(
 			var c_dict: Dictionary = c_var if c_var is Dictionary else {}
 			var cell_w: Control = BeatMatrixCellCls.new()
 			grid.add_child(cell_w)
+			cells_by_coord[key] = cell_w
 			cell_w.set(&"selected_coords_getter", getter_cb)
 			cell_w.call(
 				&"setup", act_idx, row_idx, col_idx, c_dict,
@@ -442,6 +477,9 @@ static func build_matrix_grid(
 			cell_w.connect(&"color_tag_changed", Callable(handler, &"_on_cell_color_tag_changed"))
 			cell_w.connect(
 				&"inspect_requested", Callable(handler, &"_on_inspect_beat_requested")
+			)
+			cell_w.connect(
+				&"script_requested", Callable(handler, &"_on_cell_script_requested")
 			)
 			cell_w.connect(
 				&"bank_card_dropped", Callable(handler, &"_on_bank_card_dropped_on_cell")
@@ -646,12 +684,7 @@ static func place_bank_card_on_cell(
 	if old_var is Dictionary:
 		var old_d: Dictionary = old_var
 		if BeatMatrixCellCls.is_cell_filled_dict(old_d):
-			var displaced_card: Dictionary = BeatMatrixOpsCls.build_bank_card_from_cell(old_d, displaced_uid)
-			displaced_card["entity_tags"] = EntityRegistryCls.normalize_entity_tags(old_d.get("entity_tags"))
-			var old_beat_uid: String = str(old_d.get("beat_uid", "")).strip_edges()
-			if not old_beat_uid.is_empty():
-				displaced_card["beat_uid"] = old_beat_uid
-			bank.insert(card_idx, displaced_card)
+			bank.insert(card_idx, BeatMatrixOpsCls.build_bank_card_from_cell(old_d, displaced_uid))
 		cells.erase(target_coord)
 	var custom_title: String = str(card.get("custom_title", "")).strip_edges()
 	var beat_uid: String = str(card.get("beat_uid", "")).strip_edges()
@@ -661,7 +694,7 @@ static func place_bank_card_on_cell(
 	if seq.is_empty():
 		seq = ScreenplayModelCls.allocate_seq_code_for_coord(ch, target_coord)
 	var synopsis: String = BeatCardColorsCls.get_cell_synopsis(card)
-	cells[target_coord] = {
+	var new_cell: Dictionary = {
 		"beat_uid": beat_uid, "seq_code": seq, "custom_title": custom_title,
 		"beat_ids": BeatMatrixCellCls.extract_beat_ids(card),
 		"synopsis": synopsis,
@@ -669,12 +702,15 @@ static func place_bank_card_on_cell(
 		"color_tag": BeatCardColorsCls.normalize_tag(card.get("color_tag", "")),
 		"locked": bool(card.get("locked", false)),
 		"is_custom": not custom_title.is_empty(),
-		"entity_tags": EntityRegistryCls.normalize_entity_tags(card.get("entity_tags"))
+		"entity_tags": EntityRegistryCls.normalize_entity_tags(card.get("entity_tags")),
+		"links": ProjectSchemaCls.normalize_cell_links(card.get("links"))
 	}
+	ProppArchetypeLinksCls.copy_framework_meta(card, new_cell)
+	cells[target_coord] = new_cell
 	return true
 
 
-## Returns a filled matrix cell at `from_coord` to `bank` while preserving its `beat_uid`.
+## Returns a filled matrix cell at `from_coord` to `bank` preserving all card metadata.
 static func return_cell_to_bank(
 	cells: Dictionary,
 	bank: Array,
@@ -686,15 +722,7 @@ static func return_cell_to_bank(
 		return false
 	var cell: Dictionary = cell_var
 	cells.erase(from_coord)
-	var card: Dictionary = {
-		"uid": bank_card_uid, "custom_title": str(cell.get("custom_title", "")).strip_edges(),
-		"beat_ids": BeatMatrixCellCls.extract_beat_ids(cell),
-		"notes": str(cell.get("notes", "")), "locked": bool(cell.get("locked", false))
-	}
-	var beat_uid: String = str(cell.get("beat_uid", "")).strip_edges()
-	if not beat_uid.is_empty():
-		card["beat_uid"] = beat_uid
-	bank.append(card)
+	bank.append(BeatMatrixOpsCls.build_bank_card_from_cell(cell, bank_card_uid))
 	return true
 
 
@@ -876,11 +904,24 @@ static func build_bank_cards(
 		if not uid.is_empty():
 			bank_cards_by_uid[uid] = w
 
-## Builds all dialog controls inside a single root VBoxContainer.
+## Builds all dialog controls inside a scrollable root VBoxContainer.
 func _build_ui() -> void:
+	var scroll: ScrollContainer = ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	add_child(scroll)
+
+	var pad: MarginContainer = MarginContainer.new()
+	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pad.add_theme_constant_override(&"margin_right", 8)
+	scroll.add_child(pad)
+
 	var root: VBoxContainer = VBoxContainer.new()
+	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	root.add_theme_constant_override(&"separation", 8)
-	add_child(root)
+	pad.add_child(root)
 
 	var hdr_row: HBoxContainer = HBoxContainer.new()
 	hdr_row.add_theme_constant_override(&"separation", 8)
@@ -943,6 +984,7 @@ func _build_ui() -> void:
 	_custom_title_edit = LineEdit.new()
 	_custom_title_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	root.add_child(_custom_title_edit)
+	FocusLifecycleCls.register_dialog_line_edits(self, [_seq_edit, _custom_title_edit])
 
 	_chips_flow = HFlowContainer.new()
 	_chips_flow.add_theme_constant_override(&"h_separation", 6)
@@ -967,14 +1009,19 @@ func _build_ui() -> void:
 	root.add_child(_notes_label)
 
 	_notes_edit = TextEdit.new()
-	_notes_edit.custom_minimum_size = Vector2(0, 110)
+	_notes_edit.custom_minimum_size = Vector2(0, 76)
 	_notes_edit.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_notes_edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	TextEditFocusHelperCls.install_tab_traversal(_notes_edit)
 	root.add_child(_notes_edit)
 
-## Updates localized labels, placeholders, and button text from [Loc].
+	_links_editor = BeatLinksEditorCls.new()
+	root.add_child(_links_editor)
+
+## Updates localized labels, placeholders, pickers, chips, and button text from [Loc].
 func _apply_localization() -> void:
+	if _seq_label == null:
+		return
 	title = Loc.t("edit_cell_title")
 	_seq_label.text = Loc.t("seq_code_lbl")
 	_lock_check.text = Loc.t("lock_seq_chk")
@@ -984,11 +1031,21 @@ func _apply_localization() -> void:
 	_custom_title_edit.placeholder_text = Loc.t("custom_title_ph")
 	_custom_title_edit.tooltip_text = Loc.t("use_custom_title_hint")
 	_color_label.text = Loc.t("color_tag_lbl")
+	if _color_option != null and _color_option.item_count > 0:
+		var cur_color: String = (
+			BeatCardColorsCls.normalize_tag(_color_option.get_item_metadata(_color_option.selected))
+			if _color_option.selected >= 0 else ""
+		)
+		BeatCardColorsCls.populate_color_option(_color_option, false, cur_color)
 	_notes_label.text = Loc.t("card_synopsis_lbl")
 	_notes_edit.placeholder_text = Loc.t("synopsis_ph")
 	if _entity_picker != null:
 		_entity_picker.call(&"apply_localization")
+	if _links_editor != null:
+		_links_editor.call(&"apply_localization")
 	_update_toggle_btn_text()
+	_rebuild_chips()
+	_update_picker_list(_beat_input.text)
 
 ## Refreshes the `+ Add` / `Hide List` button label based on catalog state.
 func _update_toggle_btn_text() -> void:
@@ -998,6 +1055,7 @@ func _update_toggle_btn_text() -> void:
 
 ## Rebuilds selected KGB beat pill chips with crimson `✕` remove buttons.
 func _rebuild_chips() -> void:
+	var focus_state: Dictionary = FocusLifecycleCls.capture_list_focus(_chips_flow)
 	for child: Node in _chips_flow.get_children():
 		child.queue_free()
 	_chips_flow.visible = not _selected_ids.is_empty()
@@ -1020,9 +1078,11 @@ func _rebuild_chips() -> void:
 		rm_btn.text = "✕"
 		rm_btn.add_theme_font_size_override(&"font_size", 12)
 		_style_crimson_button(rm_btn)
+		FocusLifecycleCls.tag_list_control(rm_btn, str(beat_id), "remove")
 		rm_btn.pressed.connect(_on_remove_chip_pressed.bind(beat_id))
 		row.add_child(rm_btn)
 		_chips_flow.add_child(pill)
+	FocusLifecycleCls.restore_list_focus(_chips_flow, focus_state, _beat_input)
 
 ## Styles a compact button with bold crimson fill and crisp white text.
 func _style_crimson_button(btn: Button) -> void:
@@ -1083,16 +1143,22 @@ func _add_beat_id(beat_id: int) -> void:
 		_selected_ids.append(beat_id)
 		_rebuild_chips()
 
-## Forwards Up/Down arrow keys from `_beat_input` into `_beat_list` selection.
+## Forwards Up/Down navigation and Escape collapse from `_beat_input` into `_beat_list`.
 func _on_beat_input_gui_input(event: InputEvent) -> void:
 	if not (event is InputEventKey):
 		return
 	var key_ev: InputEventKey = event
 	if not key_ev.pressed:
 		return
-	if key_ev.keycode != KEY_DOWN and key_ev.keycode != KEY_UP:
+	if key_ev.keycode == KEY_ESCAPE:
+		if _beat_list.visible:
+			_catalog_expanded = false
+			_beat_list.visible = false
+			_update_toggle_btn_text()
+			_beat_input.accept_event()
 		return
-	if _beat_list.item_count == 0:
+	var is_arrow: bool = key_ev.keycode == KEY_DOWN or key_ev.keycode == KEY_UP
+	if not is_arrow or _beat_list.item_count == 0:
 		return
 	if not _beat_list.visible:
 		if key_ev.keycode == KEY_DOWN:
@@ -1176,6 +1242,10 @@ func _on_confirmed() -> void:
 		_entity_picker.call(&"get_entity_tags")
 		if _entity_picker != null else EntityRegistryCls.make_empty_entity_tags()
 	)
+	var links: Array[Dictionary] = (
+		_links_editor.call(&"get_links")
+		if _links_editor != null else _preserved_links.duplicate(true)
+	)
 	var out_cell: Dictionary = {
 		"beat_uid": _preserved_uid,
 		"seq_code": _seq_edit.text.strip_edges(),
@@ -1186,8 +1256,11 @@ func _on_confirmed() -> void:
 		"color_tag": color_tag,
 		"locked": _lock_check.button_pressed if _lock_check != null else _preserved_locked,
 		"is_custom": not custom_title.is_empty(),
-		"entity_tags": entity_tags
+		"entity_tags": entity_tags,
+		"links": links
 	}
+	if not _preserved_framework_meta.is_empty():
+		out_cell["framework_meta"] = _preserved_framework_meta.duplicate(true)
 	if BeatMatrixCellCls.is_cell_filled_dict(out_cell):
 		var vres: Dictionary = ScreenplayModelCls.validate_seq_code(
 			str(out_cell.get("seq_code", "")), _chapter_ref, _coord_key

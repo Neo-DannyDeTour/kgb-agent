@@ -41,6 +41,18 @@ const STATUS_WARN: Color = Color(0.960784, 0.619608, 0.043137, 1.0)
 ## Status red (`#EF4444`).
 const STATUS_ERR: Color = Color(0.937255, 0.266667, 0.266667, 1.0)
 
+## Ordered cross-platform monospace fallback stack with full Latin and Cyrillic coverage.
+const MONOSPACE_FONT_NAMES: Array[String] = [
+	"Courier Prime",
+	"JetBrains Mono",
+	"Cascadia Mono",
+	"DejaVu Sans Mono",
+	"Liberation Mono",
+	"Menlo",
+	"Consolas",
+	"monospace",
+]
+
 
 ## Constructs the complete flat dark professional [Theme] resource.
 static func build_dark_pro_theme() -> Theme:
@@ -97,7 +109,9 @@ static func build_dark_pro_theme() -> Theme:
 	theme.set_color(&"font_placeholder_color", &"TextEdit", TEXT_MUTED)
 	theme.set_color(&"caret_color", &"TextEdit", ACCENT)
 
+	var mono_regular: SystemFont = make_monospace_font(400, false)
 	var completion_box: StyleBoxFlat = make_flat_box(BG_ELEVATED, BORDER, 4, 4, 4)
+	theme.set_font(&"font", &"CodeEdit", mono_regular)
 	theme.set_stylebox(&"normal", &"CodeEdit", base_box)
 	theme.set_stylebox(&"focus", &"CodeEdit", base_focus_box)
 	theme.set_stylebox(&"read_only", &"CodeEdit", panel_box)
@@ -123,6 +137,13 @@ static func build_dark_pro_theme() -> Theme:
 	theme.set_stylebox(&"focus", &"RichTextLabel", base_focus_box)
 	theme.set_color(&"default_color", &"RichTextLabel", TEXT_PRIMARY)
 
+	theme.set_type_variation(&"ScreenplayPreview", &"RichTextLabel")
+	theme.set_font(&"normal_font", &"ScreenplayPreview", mono_regular)
+	theme.set_font(&"bold_font", &"ScreenplayPreview", make_monospace_font(700, false))
+	theme.set_font(&"italics_font", &"ScreenplayPreview", make_monospace_font(400, true))
+	theme.set_font(&"bold_italics_font", &"ScreenplayPreview", make_monospace_font(700, true))
+	theme.set_font(&"mono_font", &"ScreenplayPreview", mono_regular)
+
 	var tab_panel: StyleBoxFlat = make_flat_box(BG_BASE, BORDER, 4, 8, 8)
 	var tab_sel: StyleBoxFlat = make_flat_box(BG_ELEVATED, ACCENT, 4, 12, 6)
 	var tab_unsel: StyleBoxFlat = make_flat_box(BG_PANEL, BORDER, 4, 12, 6)
@@ -141,6 +162,15 @@ static func build_dark_pro_theme() -> Theme:
 
 	_apply_list_and_scroll_styles(theme, base_box, base_focus_box)
 	return theme
+
+
+## Creates a cross-platform monospace [SystemFont] using the ordered fallback stack.
+static func make_monospace_font(weight: int = 400, italic: bool = false) -> SystemFont:
+	var font: SystemFont = SystemFont.new()
+	font.font_names = PackedStringArray(MONOSPACE_FONT_NAMES)
+	font.font_weight = weight
+	font.font_italic = italic
+	return font
 
 
 ## Creates a crisp flat [StyleBoxFlat] with 1px border and uniform padding.

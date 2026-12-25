@@ -21,6 +21,7 @@ func _process(_delta: float) -> bool:
 	_ran = true
 
 	_test_request_urls_and_headers()
+	_test_sse_poll_connecting_headers()
 	_test_finish_stream_clears_api_key()
 	_test_source_has_no_query_key()
 
@@ -113,6 +114,174 @@ func _test_request_urls_and_headers() -> void:
 	)
 
 	client.free()
+
+
+## Verifies `_poll_connecting` sends `x-goog-api-key` + JSON headers over SSE and guards empty keys.
+func _test_sse_poll_connecting_headers() -> void:
+	var gem_res: Resource = ResourceLoader.load("res://scripts/ai/gemini_client.gd")
+	var gem_gd: GDScript = gem_res as GDScript
+	if gem_gd == null:
+		return
+
+	var server: TCPServer = TCPServer.new()
+	var listen_err: Error = server.listen(0, "127.0.0.1")
+	_check(listen_err == OK, "Loopback TCPServer started for SSE header test")
+	if listen_err != OK:
+		return
+	var port: int = server.get_local_port()
+
+	_test_sse_poll_connecting_valid_key(gem_gd, server, port)
+	_test_sse_poll_connecting_empty_key(gem_gd, server, port)
+	server.stop()
+
+
+## Verifies `_poll_connecting(STATUS_CONNECTED)` dispatches expected headers without `?key=`.
+func _test_sse_poll_connecting_valid_key(
+	gem_gd: GDScript,
+	server: TCPServer,
+	port: int
+) -> void:
+	var client: Node = gem_gd.new()
+	var http_var: Variant = client.get(&"_http_client")
+	var http_client: HTTPClient = http_var as HTTPClient
+	var peer: StreamPeerTCP = _connect_loopback_peer(server, http_client, port)
+	_check(peer != null, "GeminiClient._http_client connected to loopback server")
+	if peer == null:
+		client.free()
+		return
+
+	var uri: String = str(client.call(&"_build_stream_uri", "gemini-2.5-flash"))
+	client.set(&"_active_api_key", TEST_API_KEY)
+	client.set(&"_pending_uri", uri)
+	client.set(&"_pending_body", "{\"contents\":[]}")
+	client.set(&"_is_streaming", true)
+	client.set(&"_stream_phase", 1)
+
+	var dispatched: bool = bool(client.call(&"_poll_connecting", HTTPClient.STATUS_CONNECTED))
+	_check(dispatched, "_poll_connecting dispatches SSE POST when API key is set")
+
+	var raw_req: String = _read_loopback_request(http_client, peer)
+	_check(
+		raw_req.contains("POST /v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse"),
+		"SSE raw HTTP request targets streamGenerateContent?alt=sse"
+	)
+	_check(
+		raw_req.contains("x-goog-api-key: " + TEST_API_KEY),
+		"SSE raw HTTP request includes x-goog-api-key header"
+	)
+	_check(
+		raw_req.contains("Content-Type: application/json"),
+		"SSE raw HTTP request includes Content-Type: application/json header"
+	)
+	_check(
+		not raw_req.contains("key="),
+		"SSE raw HTTP request omits key= query parameter"
+	)
+
+	peer.disconnect_from_host()
+	http_client.close()
+	client.free()
+
+
+## Verifies `_poll_connecting(STATUS_CONNECTED)` fails cleanly when `_active_api_key` is empty.
+func _test_sse_poll_connecting_empty_key(
+	gem_gd: GDScript,
+	server: TCPServer,
+	port: int
+) -> void:
+	var client: Node = gem_gd.new()
+	var http_var: Variant = client.get(&"_http_client")
+	var http_client: HTTPClient = http_var as HTTPClient
+	var peer: StreamPeerTCP = _connect_loopback_peer(server, http_client, port)
+	_check(peer != null, "Loopback server accepted connection for empty-key guard test")
+	if peer == null:
+		client.free()
+		return
+
+	var captured_errors: Array[String] = []
+	var on_gen_error: Callable = func(err_msg: String) -> void:
+		captured_errors.append(err_msg)
+	var events: Node = root.get_node_or_null("Events")
+	if events != null:
+		events.connect(&"generation_error", on_gen_error)
+
+	client.set(&"_active_api_key", "")
+	client.set(&"_pending_uri", str(client.call(&"_build_stream_uri", "gemini-2.5-flash")))
+	client.set(&"_pending_body", "{\"contents\":[]}")
+	client.set(&"_is_streaming", true)
+	client.set(&"_stream_phase", 1)
+
+	var dispatched: bool = bool(client.call(&"_poll_connecting", HTTPClient.STATUS_CONNECTED))
+	_check(not dispatched, "_poll_connecting refuses dispatch when _active_api_key is empty")
+	_check(not bool(client.call(&"is_streaming")), "Empty-key guard ends streaming state")
+	_check(
+		captured_errors.size() == 1 and not captured_errors[0].is_empty(),
+		"Empty-key guard emits generation_error with missing-key message"
+	)
+
+	peer.poll()
+	var peer_bytes: int = 0
+	if peer.get_status() == StreamPeerTCP.STATUS_CONNECTED:
+		peer_bytes = peer.get_available_bytes()
+	_check(peer_bytes == 0, "Empty-key guard sends zero bytes to peer")
+	_check(
+		http_client.get_status() == HTTPClient.STATUS_DISCONNECTED,
+		"Empty-key guard closes HTTPClient"
+	)
+
+	if events != null and events.is_connected(&"generation_error", on_gen_error):
+		events.disconnect(&"generation_error", on_gen_error)
+	peer.disconnect_from_host()
+	http_client.close()
+	client.free()
+
+
+## Connects an HTTPClient to a local TCPServer and returns the accepted peer or null on timeout.
+func _connect_loopback_peer(
+	server: TCPServer,
+	http_client: HTTPClient,
+	port: int
+) -> StreamPeerTCP:
+	if http_client == null:
+		return null
+	if http_client.connect_to_host("127.0.0.1", port) != OK:
+		return null
+	var peer: StreamPeerTCP = null
+	var deadline_msec: int = Time.get_ticks_msec() + 2000
+	while Time.get_ticks_msec() < deadline_msec:
+		http_client.poll()
+		if peer == null and server.is_connection_available():
+			peer = server.take_connection()
+		if peer != null:
+			peer.poll()
+			if (
+				http_client.get_status() == HTTPClient.STATUS_CONNECTED
+				and peer.get_status() == StreamPeerTCP.STATUS_CONNECTED
+			):
+				return peer
+		OS.delay_msec(5)
+	if peer != null:
+		peer.disconnect_from_host()
+	return null
+
+
+## Reads the raw HTTP request headers from a connected loopback peer within a short deadline.
+func _read_loopback_request(http_client: HTTPClient, peer: StreamPeerTCP) -> String:
+	var raw_req: String = ""
+	var deadline_msec: int = Time.get_ticks_msec() + 2000
+	while Time.get_ticks_msec() < deadline_msec:
+		http_client.poll()
+		peer.poll()
+		var avail: int = peer.get_available_bytes()
+		if avail > 0:
+			var got: Array = peer.get_data(avail)
+			if int(got[0]) == OK and got[1] is PackedByteArray:
+				var chunk: PackedByteArray = got[1]
+				raw_req += chunk.get_string_from_utf8()
+				if raw_req.contains("\r\n\r\n"):
+					break
+		OS.delay_msec(5)
+	return raw_req
 
 
 ## Verifies `_finish_stream` clears `_active_api_key` on both success and error completion.

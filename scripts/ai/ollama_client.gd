@@ -13,12 +13,21 @@ enum StreamPhase {
 	STREAMING
 }
 
+## Model-aware readiness state for local Ollama daemon and active model.
+enum ReadinessState {
+	OFFLINE,
+	NO_MODEL,
+	READY
+}
+
 ## Cross-platform RAM and GPU probe helper.
 const HardwareProbeCls = preload("res://scripts/ai/hardware_probe.gd")
 
 ## Shared incremental UTF-8 line buffer preload.
 const Utf8LineBufferCls = preload("res://scripts/ai/utf8_line_buffer.gd")
 const HttpStreamHelperCls = preload("res://scripts/ai/http_stream_helper.gd")
+const StreamTextBufferCls = preload("res://scripts/ai/stream_text_buffer.gd")
+const ReasoningStreamFilterCls = preload("res://scripts/ai/reasoning_stream_filter.gd")
 
 ## Default Ollama host endpoint.
 const HOST: String = "127.0.0.1"
@@ -46,6 +55,14 @@ const DEFAULT_REPEAT_PENALTY: float = 1.15
 
 ## Default token lookback window for repetition penalty.
 const DEFAULT_REPEAT_LAST_N: int = 128
+
+## Safe bounds and defaults for Ollama context window (`num_ctx`) and output limit (`num_predict`).
+const DEFAULT_NUM_CTX: int = 8192
+const MIN_NUM_CTX: int = 2048
+const MAX_NUM_CTX: int = 131072
+const DEFAULT_NUM_PREDICT: int = 8192
+const MIN_NUM_PREDICT: int = 256
+const MAX_NUM_PREDICT: int = 65536
 
 ## Tiered narrative model catalog recommended for game narrative generation.
 const NARRATIVE_CATALOG: Array[Dictionary] = [
@@ -207,8 +224,14 @@ var _active_model: String = "gemma4:e4b"
 ## Cached list of installed models from last `/api/tags` check.
 var _installed_models: Array[String] = []
 
+## Cached model byte sizes from last `/api/tags` check (`model_name -> size_bytes`).
+var _installed_model_sizes: Dictionary = {}
+
 ## Whether the last `/api/tags` probe succeeded.
 var _daemon_connected: bool = false
+
+## Cached model-aware readiness state from the latest probe or model install.
+var _readiness_state: ReadinessState = ReadinessState.OFFLINE
 
 ## Incremental UTF-8 line buffer for incoming chat NDJSON chunks.
 var _stream_buffer: Utf8LineBufferCls = Utf8LineBufferCls.new()
@@ -222,17 +245,33 @@ var _chat_response_code: int = 0
 ## Buffer for non-2xx HTTP error response bodies during chat streaming.
 var _error_body_buffer: String = ""
 
-## Accumulated chat response text for current turn.
-var _accumulated_response: String = ""
+## Accumulated chat response buffer for current turn.
+var _accumulated_response_buf: StreamTextBufferCls = StreamTextBufferCls.new()
+
+## Compatibility property backed by `_accumulated_response_buf` for tests using get/set.
+var _accumulated_response: String:
+	get:
+		return _accumulated_response_buf.to_text()
+	set(value):
+		_accumulated_response_buf.set_text(value)
 
 ## Coalesced chat token deltas buffered for once-per-frame emission.
-var _frame_token_buffer: String = ""
+var _frame_token_buffer: StreamTextBufferCls = StreamTextBufferCls.new()
 
 ## Flag indicating active chat streaming state.
 var _is_streaming: bool = false
 
 ## Flag preventing duplicate thinking_started emissions per stream.
 var _thinking_notified: bool = false
+
+## Shared stateful streaming filter for inline `<think>...</think>` tags.
+var _reasoning_filter: ReasoningStreamFilterCls = ReasoningStreamFilterCls.new()
+
+## Active output token limit (`num_predict`) for the in-flight chat stream.
+var _active_max_tokens: int = DEFAULT_NUM_PREDICT
+
+## Non-empty stop reason when Ollama reports token-limit truncation (`done_reason == "length"`).
+var _truncated_stop_reason: String = ""
 
 ## Cached GPU probe result dictionary.
 var _gpu_info_cache: Dictionary = {}
@@ -307,12 +346,21 @@ func _process(_delta: float) -> void:
 
 
 ## Queries Ollama `/api/tags` endpoint to discover installed models and daemon status.
-func check_connection_and_fetch_models() -> void:
+func check_connection_and_fetch_models(force: bool = false) -> void:
+	if _tags_http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
+		if not force:
+			return
+		_tags_http.cancel_request()
 	var url: String = "http://%s:%d%s" % [HOST, PORT, URI_TAGS]
 	var err: Error = _tags_http.request(url)
+	if err == ERR_BUSY:
+		return
 	if err != OK:
 		_daemon_connected = false
+		_installed_models.clear()
+		_readiness_state = ReadinessState.OFFLINE
 		Events.ollama_status_changed.emit(false, Loc.t("err_ollama_daemon_unreachable"))
+		Events.ollama_readiness_changed.emit(_readiness_state, "")
 		var empty_models: Array[String] = []
 		Events.models_loaded.emit(empty_models)
 
@@ -325,6 +373,77 @@ func is_connected_to_daemon() -> bool:
 ## Returns the list of installed Ollama models discovered in the last check.
 func get_installed_models() -> Array[String]:
 	return _installed_models.duplicate()
+
+
+## Normalizes an Ollama model tag, appending `:latest` when no explicit tag is present.
+static func normalize_model_tag(model_tag: String) -> String:
+	var clean: String = model_tag.strip_edges()
+	if clean.is_empty():
+		return ""
+	if not clean.contains(":"):
+		return clean + ":latest"
+	return clean
+
+
+## Returns true if two Ollama model tags refer to the same model (normalizing `:latest`).
+static func model_tags_match(tag_a: String, tag_b: String) -> bool:
+	var norm_a: String = normalize_model_tag(tag_a)
+	var norm_b: String = normalize_model_tag(tag_b)
+	if norm_a.is_empty() or norm_b.is_empty():
+		return false
+	return norm_a == norm_b
+
+
+## Returns true if `model_tag` matches any tag in `installed_list` (with `:latest` normalization).
+static func has_installed_model(model_tag: String, installed_list: Array[String]) -> bool:
+	var norm_target: String = normalize_model_tag(model_tag)
+	if norm_target.is_empty():
+		return false
+	for tag: String in installed_list:
+		if normalize_model_tag(tag) == norm_target:
+			return true
+	return false
+
+
+## Picks the best installed fallback model, preferring `NARRATIVE_CATALOG` entries for `tier`.
+static func select_fallback_model(installed_list: Array[String], hardware_tier: int) -> String:
+	if installed_list.is_empty():
+		return ""
+	for entry: Dictionary in NARRATIVE_CATALOG:
+		if int(entry.get("tier", 2)) != hardware_tier:
+			continue
+		var catalog_name: String = str(entry.get("name", ""))
+		for installed_tag: String in installed_list:
+			if model_tags_match(installed_tag, catalog_name):
+				return installed_tag
+	return installed_list[0]
+
+
+## Returns true if `model_tag` matches any currently cached installed model tag.
+func is_model_installed(model_tag: String) -> bool:
+	return has_installed_model(model_tag, _installed_models)
+
+
+## Evaluates current model-aware Ollama readiness (`OFFLINE`, `NO_MODEL`, or `READY`).
+func get_readiness_state(model_tag: String = "") -> ReadinessState:
+	if not _daemon_connected:
+		return ReadinessState.OFFLINE
+	var target: String = DataStore.ollama_model if model_tag.is_empty() else model_tag
+	if is_model_installed(target):
+		return ReadinessState.READY
+	return ReadinessState.NO_MODEL
+
+
+## Records a newly pulled model in the local cache and refreshes readiness state.
+func mark_model_installed(model_tag: String) -> void:
+	var clean: String = model_tag.strip_edges()
+	if clean.is_empty():
+		return
+	if not is_model_installed(clean):
+		_installed_models.append(clean)
+	_readiness_state = get_readiness_state()
+	if _daemon_connected:
+		Events.ollama_readiness_changed.emit(_readiness_state, DataStore.ollama_model)
 
 
 ## Returns true if a chat stream is currently active.
@@ -381,42 +500,97 @@ func evict_model_from_vram(model_name: String = "") -> void:
 	_evict_http.request(url, headers, HTTPClient.METHOD_POST, JSON.stringify(body_dict))
 
 
-## Starts non-blocking chunked NDJSON streaming chat request via `/api/chat`.
-func start_chat_stream(
+## Returns true if `model_name` belongs to an Ollama reasoning model family supporting `think`.
+static func is_thinking_model(model_name: String) -> bool:
+	var norm: String = model_name.strip_edges().to_lower()
+	var slash_idx: int = norm.rfind("/")
+	if slash_idx >= 0:
+		norm = norm.substr(slash_idx + 1)
+	var colon_idx: int = norm.find(":")
+	var base: String = norm.substr(0, colon_idx) if colon_idx >= 0 else norm
+	for prefix: String in [
+		"gemma4", "deepseek-r1", "qwen3", "qwq", "gpt-oss", "cogito", "magistral", "phi4-reasoning"
+	]:
+		if base == prefix or base.begins_with(prefix + "-") or base.begins_with(prefix + "."):
+			return true
+	return false
+
+
+## Builds the `/api/chat` JSON payload with clamped `num_ctx`, `num_predict`, `temperature`, and `think`.
+static func build_chat_payload(
 	model_name: String,
 	messages: Array[Dictionary],
-	num_ctx: int = 8192,
+	num_ctx: int = DEFAULT_NUM_CTX,
 	temperature: float = 0.7,
 	top_p: float = 0.9,
-	stop_tokens: Array[String] = []
-) -> void:
-	if _is_streaming:
-		stop_stream()
-
-	_active_model = model_name
-	_stream_buffer.clear()
-	_chat_error_bytes.clear()
-	_chat_response_code = 0
-	_accumulated_response = ""
-	_frame_token_buffer = ""
-	_thinking_notified = false
-
+	stop_tokens: Array[String] = [],
+	think_enabled: bool = true,
+	num_predict: int = DEFAULT_NUM_PREDICT
+) -> Dictionary:
+	var resolved_ctx: int = clampi(num_ctx, MIN_NUM_CTX, MAX_NUM_CTX)
+	var resolved_predict: int = clampi(num_predict, MIN_NUM_PREDICT, MAX_NUM_PREDICT)
+	var resolved_temp: float = snappedf(clampf(temperature, 0.0, 2.0), 0.01)
 	var options_dict: Dictionary = {
-		"num_ctx": num_ctx,
-		"temperature": temperature,
+		"num_ctx": resolved_ctx,
+		"num_predict": resolved_predict,
+		"temperature": resolved_temp,
 		"top_p": top_p,
 		"repeat_penalty": DEFAULT_REPEAT_PENALTY,
 		"repeat_last_n": DEFAULT_REPEAT_LAST_N
 	}
 	if not stop_tokens.is_empty():
 		options_dict["stop"] = stop_tokens
-
 	var payload_dict: Dictionary = {
 		"model": model_name,
 		"messages": messages,
 		"stream": true,
 		"options": options_dict
 	}
+	if is_thinking_model(model_name):
+		payload_dict["think"] = think_enabled
+	return payload_dict
+
+
+## Returns true if an Ollama `done_reason` indicates generation stopped due to a token limit.
+static func is_truncation_stop_reason(done_reason: String) -> bool:
+	return done_reason.strip_edges().to_lower() == "length"
+
+
+## Starts non-blocking chunked NDJSON streaming chat request via `/api/chat`.
+func start_chat_stream(
+	model_name: String,
+	messages: Array[Dictionary],
+	num_ctx: int = DEFAULT_NUM_CTX,
+	temperature: float = 0.7,
+	top_p: float = 0.9,
+	stop_tokens: Array[String] = [],
+	think_enabled: bool = true,
+	num_predict: int = DEFAULT_NUM_PREDICT
+) -> void:
+	if _is_streaming:
+		stop_stream()
+
+	_active_model = model_name
+	_active_max_tokens = clampi(num_predict, MIN_NUM_PREDICT, MAX_NUM_PREDICT)
+	_truncated_stop_reason = ""
+	_stream_buffer.clear()
+	_chat_error_bytes.clear()
+	_chat_response_code = 0
+	_accumulated_response_buf.clear()
+	_frame_token_buffer.clear()
+	_thinking_notified = false
+	_reasoning_filter.reset()
+
+	var payload_dict: Dictionary = build_chat_payload(
+		model_name,
+		messages,
+		num_ctx,
+		temperature,
+		top_p,
+		stop_tokens,
+		think_enabled,
+		_active_max_tokens
+	)
 	_pending_request_body = JSON.stringify(payload_dict)
 
 	var conn_err: Error = _http_client.connect_to_host(HOST, PORT)
@@ -435,7 +609,9 @@ func stop_stream() -> void:
 	if not _is_streaming:
 		return
 	print("OllamaClient: Stopping active chat stream")
-	_frame_token_buffer = ""
+	_frame_token_buffer.clear()
+	_reasoning_filter.reset()
+	_truncated_stop_reason = ""
 	_http_client.close()
 	_finish_stream(false, "")
 
@@ -524,6 +700,7 @@ func probe_hardware_async(force_refresh: bool = false) -> void:
 	_hardware_probe_task_id = WorkerThreadPool.add_task(func() -> void:
 		var snapshot: Dictionary = _run_hardware_probe_worker(
 			os_name,
+			mem_info,
 			physical_ram_gib,
 			adapter_name
 		)
@@ -550,22 +727,22 @@ func get_system_total_ram_gib() -> float:
 	return -1.0
 
 
-## Queries system available RAM in GiB using cached value or HardwareProbe.
+## Returns cached available RAM in GiB, or `-1.0` while triggering async probe if unprobed.
 func get_system_available_ram_gib() -> float:
 	if _available_ram_gib_cache > 0.0:
 		return _available_ram_gib_cache
-	var proc_avail: float = HardwareProbeCls.get_available_ram_gib()
-	if proc_avail > 0.0:
-		_available_ram_gib_cache = proc_avail
-	return proc_avail
+	if not _hardware_probed and not _hardware_probe_in_flight:
+		probe_hardware_async()
+	return -1.0
 
 
-## Probes GPU adapter name and VRAM GiB (cached after first call or async probe).
+## Returns cached GPU info dictionary, or `{}` while triggering async probe if unprobed.
 func get_gpu_info() -> Dictionary:
 	if not _gpu_info_cache.is_empty():
-		return _gpu_info_cache
-	_gpu_info_cache = HardwareProbeCls.get_gpu_info(get_system_total_ram_gib())
-	return _gpu_info_cache
+		return _gpu_info_cache.duplicate(true)
+	if not _hardware_probed and not _hardware_probe_in_flight:
+		probe_hardware_async()
+	return {}
 
 
 ## Computes hardware tier (1 = <8 GiB, 2 = 8-16 GiB, 3 = 16+ GiB), cached once computed.
@@ -730,25 +907,33 @@ func _process_chat_lines(lines: PackedStringArray) -> bool:
 				var msg_dict: Dictionary = msg_var
 				var thinking_var: Variant = msg_dict.get("thinking")
 				var thinking: String = str(thinking_var) if thinking_var != null else ""
-				if (
-					not thinking.is_empty()
-					and not _thinking_notified
-					and _accumulated_response.is_empty()
-				):
-					_thinking_notified = true
-					Events.thinking_started.emit(_active_model)
+				if not thinking.is_empty():
+					_notify_thinking_started()
 				var content_var: Variant = msg_dict.get("content")
 				var content: String = str(content_var) if content_var != null else ""
 				if not content.is_empty():
-					_accumulated_response += content
-					_frame_token_buffer += content
+					var visible: String = _reasoning_filter.push(content)
+					if _reasoning_filter.has_seen_thinking():
+						_notify_thinking_started()
+					if not visible.is_empty():
+						_accumulated_response_buf.append(visible)
+						_frame_token_buffer.append(visible)
 
 			var done_var: Variant = dict.get("done")
 			var is_done: bool = bool(done_var) if done_var != null else false
 			if is_done:
+				var tail: String = _reasoning_filter.flush(true)
+				if not tail.is_empty():
+					_accumulated_response_buf.append(tail)
+					_frame_token_buffer.append(tail)
 				_flush_frame_tokens()
 				if not _is_streaming:
 					return false
+				var done_reason_var: Variant = dict.get("done_reason")
+				if done_reason_var != null:
+					var done_reason: String = str(done_reason_var).strip_edges()
+					if is_truncation_stop_reason(done_reason):
+						_truncated_stop_reason = done_reason
 				var eval_count: int = int(dict.get("eval_count", 0))
 				var eval_dur_ns: float = float(dict.get("eval_duration", 0.0))
 				if eval_count > 0 and eval_dur_ns > 0.0:
@@ -757,6 +942,13 @@ func _process_chat_lines(lines: PackedStringArray) -> bool:
 				_finish_stream(false, "")
 				return false
 	return _is_streaming
+
+
+## Emits `Events.thinking_started` once per generation turn before visible text arrives.
+func _notify_thinking_started() -> void:
+	if not _thinking_notified and _accumulated_response.is_empty():
+		_thinking_notified = true
+		Events.thinking_started.emit(_active_model)
 
 
 ## Flushes trailing chat lines and terminates cleanly on HTTP errors or empty streams.
@@ -772,7 +964,14 @@ func _handle_chat_stream_closed(empty_msg: String) -> void:
 	_process_chat_lines(_stream_buffer.flush())
 	if not _is_streaming:
 		return
-	if _accumulated_response.length() > 0:
+	var tail: String = _reasoning_filter.flush(true)
+	if not tail.is_empty():
+		_accumulated_response_buf.append(tail)
+		_frame_token_buffer.append(tail)
+	_flush_frame_tokens()
+	if not _is_streaming:
+		return
+	if not _accumulated_response_buf.is_empty():
 		_finish_stream(false, "")
 	else:
 		_finish_stream(true, empty_msg)
@@ -834,9 +1033,7 @@ func _process_pull_lines(lines: PackedStringArray) -> bool:
 func _flush_frame_tokens() -> void:
 	if _frame_token_buffer.is_empty():
 		return
-	var batch: String = _frame_token_buffer
-	_frame_token_buffer = ""
-	Events.token_received.emit(batch)
+	Events.token_received.emit(_frame_token_buffer.take_text())
 
 
 ## Emits the latest coalesced model pull progress for the current frame if any arrived.
@@ -886,10 +1083,15 @@ func _extract_ollama_error(raw_body: String, response_code: int) -> String:
 
 ## Finalizes active chat streaming session and emits result or error.
 func _finish_stream(has_error: bool, error_msg: String) -> void:
+	var trunc_reason: String = _truncated_stop_reason
+	var max_tok: int = _active_max_tokens
 	_is_streaming = false
 	_stream_phase = StreamPhase.IDLE
 	_pending_request_body = ""
-	_frame_token_buffer = ""
+	_frame_token_buffer.clear()
+	_thinking_notified = false
+	_reasoning_filter.reset()
+	_truncated_stop_reason = ""
 	_stream_buffer.clear()
 	_chat_error_bytes.clear()
 	_chat_response_code = 0
@@ -897,9 +1099,13 @@ func _finish_stream(has_error: bool, error_msg: String) -> void:
 
 	if has_error:
 		Events.generation_error.emit(error_msg)
+		print("OllamaClient: Stream finished, chars=", _accumulated_response_buf.length())
 	else:
-		Events.generation_finished.emit(_accumulated_response)
-	print("OllamaClient: Stream finished, chars=", _accumulated_response.length())
+		var final_text: String = _accumulated_response_buf.to_text()
+		if not trunc_reason.is_empty():
+			Events.generation_truncated.emit("ollama", trunc_reason, max_tok)
+		Events.generation_finished.emit(final_text)
+		print("OllamaClient: Stream finished, chars=", final_text.length())
 
 
 ## Finalizes active pull session and refreshes installed model list on success.
@@ -920,7 +1126,7 @@ func _finish_pull(success: bool, error_msg: String) -> void:
 	Events.model_pull_finished.emit(finished_tag, success, error_msg)
 	print("OllamaClient: Pull finished tag=", finished_tag, " success=", success)
 	if success:
-		check_connection_and_fetch_models()
+		check_connection_and_fetch_models(true)
 
 
 ## Extracts physical RAM in GiB from an `OS.get_memory_info()` dictionary.
@@ -942,80 +1148,25 @@ func _compute_hardware_tier(ram_gib: float) -> int:
 	return 2
 
 
-## Probes GPU adapter name, VRAM GiB, and compute backend safely off or on the main thread.
-func _probe_gpu_info(os_name: String, adapter_name: String) -> Dictionary:
-	var gpu_name: String = adapter_name
-	var vram_gib: float = -1.0
-	var backend: String = "cpu"
-
-	if os_name == "Linux":
-		var output: Array = []
-		var exit_code: int = OS.execute(
-			"nvidia-smi",
-			["--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
-			output,
-			true
-		)
-		if exit_code == 0 and not output.is_empty():
-			var line: String = str(output[0]).strip_edges().split("\n")[0]
-			var parts: PackedStringArray = line.split(",")
-			if parts.size() >= 2:
-				gpu_name = parts[0].strip_edges()
-				vram_gib = float(parts[1].strip_edges()) / 1024.0
-				backend = "cuda"
-
-	if gpu_name.is_empty():
-		gpu_name = "Unknown / Headless"
-
-	return {
-		"name": gpu_name,
-		"vram_gib": vram_gib,
-		"backend": backend
-	}
-
-
-## Reads `MemTotal:` and `MemAvailable:` in GiB from `/proc/meminfo` in a single file pass.
-func _read_proc_meminfo_pair() -> Dictionary:
-	var total_gib: float = -1.0
-	var avail_gib: float = -1.0
-	var file: FileAccess = FileAccess.open("/proc/meminfo", FileAccess.READ)
-	if file == null:
-		return {"total_gib": total_gib, "available_gib": avail_gib}
-	while not file.eof_reached():
-		var line: String = file.get_line()
-		if total_gib < 0.0 and line.begins_with("MemTotal:"):
-			var parts: PackedStringArray = line.split(" ", false)
-			if parts.size() >= 2:
-				var kb_val: float = float(parts[1])
-				if kb_val > 0.0:
-					total_gib = kb_val / (1024.0 * 1024.0)
-		elif avail_gib < 0.0 and line.begins_with("MemAvailable:"):
-			var parts: PackedStringArray = line.split(" ", false)
-			if parts.size() >= 2:
-				var kb_val: float = float(parts[1])
-				if kb_val > 0.0:
-					avail_gib = kb_val / (1024.0 * 1024.0)
-		if total_gib > 0.0 and avail_gib > 0.0:
-			break
-	file.close()
-	return {"total_gib": total_gib, "available_gib": avail_gib}
-
-
-## Executes blocking Linux hardware probes on a WorkerThreadPool thread and returns a snapshot.
+## Executes cross-platform hardware probes on a WorkerThreadPool thread and returns a snapshot.
 func _run_hardware_probe_worker(
 	os_name: String,
+	mem_info: Dictionary,
 	physical_ram_gib: float,
 	adapter_name: String
 ) -> Dictionary:
 	var total_ram_gib: float = physical_ram_gib
-	var available_ram_gib: float = -1.0
-	if os_name == "Linux":
-		var mem_pair: Dictionary = _read_proc_meminfo_pair()
-		if total_ram_gib <= 0.0:
-			total_ram_gib = float(mem_pair.get("total_gib", -1.0))
-		available_ram_gib = float(mem_pair.get("available_gib", -1.0))
-
-	var gpu_info: Dictionary = _probe_gpu_info(os_name, adapter_name)
+	if total_ram_gib <= 0.0 and os_name == "Linux":
+		total_ram_gib = HardwareProbeCls.read_proc_meminfo_gib("MemTotal:")
+	var available_ram_gib: float = HardwareProbeCls.get_available_ram_gib_from_snapshot(
+		os_name,
+		mem_info
+	)
+	var gpu_info: Dictionary = HardwareProbeCls.get_gpu_info_from_snapshot(
+		total_ram_gib,
+		os_name,
+		adapter_name
+	)
 	var tier: int = _compute_hardware_tier(total_ram_gib)
 	return {
 		"os_name": os_name,
@@ -1046,26 +1197,27 @@ func _on_hardware_probe_completed(snapshot: Dictionary) -> void:
 	normalized["tier"] = _hardware_tier_cache
 	_hardware_snapshot_cache = normalized
 	_hardware_probed = true
+	if not _installed_model_sizes.is_empty() and _available_ram_gib_cache > 0.0:
+		_evaluate_model_availability(_available_ram_gib_cache)
+		Events.model_availability_updated.emit(unavailable_models)
 	hardware_info_ready.emit(_hardware_snapshot_cache.duplicate(true))
 
 
-## Reads a memory line in GiB from `/proc/meminfo` on Linux.
-func _read_proc_meminfo_gib(prefix: String) -> float:
-	var file: FileAccess = FileAccess.open("/proc/meminfo", FileAccess.READ)
-	if file == null:
-		return -1.0
-	var kb_val: float = -1.0
-	while not file.eof_reached():
-		var line: String = file.get_line()
-		if line.begins_with(prefix):
-			var parts: PackedStringArray = line.split(" ", false)
-			if parts.size() >= 2:
-				kb_val = float(parts[1])
-			break
-	file.close()
-	if kb_val > 0.0:
-		return kb_val / (1024.0 * 1024.0)
-	return -1.0
+## Evaluates `unavailable_models` from cached `_installed_model_sizes` against available RAM.
+func _evaluate_model_availability(avail_ram_gib: float) -> void:
+	unavailable_models.clear()
+	if avail_ram_gib <= 0.0:
+		return
+	for model_name_var: Variant in _installed_model_sizes.keys():
+		var model_name: String = str(model_name_var)
+		var size_bytes: float = float(_installed_model_sizes[model_name_var])
+		var req_gib: float = size_bytes / 1073741824.0
+		if (req_gib * 1.15) > avail_ram_gib:
+			unavailable_models[model_name] = {
+				"required_gib": req_gib,
+				"available_gib": avail_ram_gib,
+				"reason": "Insufficient system RAM"
+			}
 
 
 ## Callback for `/api/tags` response; populates installed models and memory warnings.
@@ -1075,23 +1227,23 @@ func _on_tags_request_completed(
 	_headers: PackedStringArray,
 	body: PackedByteArray
 ) -> void:
-	var avail_ram_gib: float = get_system_available_ram_gib()
 	unavailable_models.clear()
-
 	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
 		_daemon_connected = false
 		_installed_models.clear()
+		_installed_model_sizes.clear()
+		_readiness_state = ReadinessState.OFFLINE
 		Events.ollama_status_changed.emit(false, Loc.t("err_ollama_daemon_unreachable"))
+		Events.ollama_readiness_changed.emit(_readiness_state, "")
 		var empty_models: Array[String] = []
 		Events.models_loaded.emit(empty_models)
 		Events.model_availability_updated.emit(unavailable_models)
 		return
 
-	_daemon_connected = true
-	Events.ollama_status_changed.emit(true, "")
 	var body_text: String = body.get_string_from_utf8()
 	var json_res: Variant = JSON.parse_string(body_text)
 	var model_names: Array[String] = []
+	_installed_model_sizes.clear()
 
 	if json_res is Dictionary:
 		var root_dict: Dictionary = json_res
@@ -1106,19 +1258,35 @@ func _on_tags_request_completed(
 						var model_name: String = str(name_var)
 						model_names.append(model_name)
 						var size_var: Variant = model_dict.get("size")
-						if size_var != null and avail_ram_gib > 0.0:
-							var size_bytes: float = float(size_var)
-							var req_gib: float = size_bytes / 1073741824.0
-							if (req_gib * 1.15) > avail_ram_gib:
-								unavailable_models[model_name] = {
-									"required_gib": req_gib,
-									"available_gib": avail_ram_gib,
-									"reason": "Insufficient system RAM"
-								}
+						if size_var != null:
+							_installed_model_sizes[model_name] = float(size_var)
 
+	_daemon_connected = true
 	_installed_models = model_names.duplicate()
-	Events.models_loaded.emit(model_names)
-	Events.model_availability_updated.emit(unavailable_models)
+	if (
+		DataStore.provider == "ollama"
+		and not _installed_models.is_empty()
+		and not is_model_installed(DataStore.ollama_model)
+	):
+		var fallback_model: String = select_fallback_model(
+			_installed_models, get_hardware_tier()
+		)
+		if not fallback_model.is_empty():
+			DataStore.ollama_model = fallback_model
+			DataStore.save_settings()
+			Events.provider_changed.emit(DataStore.provider, DataStore.ollama_model)
+
+	_readiness_state = get_readiness_state()
+	Events.ollama_status_changed.emit(true, "")
+	Events.ollama_readiness_changed.emit(_readiness_state, DataStore.ollama_model)
+	if _available_ram_gib_cache > 0.0:
+		_evaluate_model_availability(_available_ram_gib_cache)
+		Events.models_loaded.emit(model_names)
+		Events.model_availability_updated.emit(unavailable_models)
+	else:
+		Events.models_loaded.emit(model_names)
+		Events.model_availability_updated.emit(unavailable_models)
+		probe_hardware_async()
 
 
 ## Callback for preload response, parsing insufficient memory errors.
@@ -1143,11 +1311,15 @@ func _on_preload_request_completed(
 				error_msg = str(err_val)
 
 		var req_gib: float = 0.0
-		var avail_gib: float = get_system_available_ram_gib()
+		var avail_gib: float = -1.0
 		var reg_match: RegExMatch = _memory_regex.search(error_msg)
 		if reg_match != null:
 			req_gib = float(reg_match.get_string(1))
 			avail_gib = float(reg_match.get_string(2))
+		elif _available_ram_gib_cache > 0.0:
+			avail_gib = _available_ram_gib_cache
+		elif not _hardware_probed and not _hardware_probe_in_flight:
+			probe_hardware_async()
 
 		unavailable_models[_active_model] = {
 			"required_gib": req_gib,

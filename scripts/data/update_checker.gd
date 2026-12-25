@@ -1,0 +1,252 @@
+## Privacy-preserving GitHub Releases update checker with strict semver comparison.
+class_name UpdateChecker
+extends Node
+
+## Emitted whenever an update check completes (startup or manual).
+signal update_check_finished(result: Dictionary)
+
+## Public GitHub Releases latest endpoint (no auth, no user telemetry).
+const LATEST_RELEASE_API_URL: String = (
+	"https://api.github.com/repos/Neo-DannyDeTour/kgb-agent/releases/latest"
+)
+
+## Official GitHub Releases fallback URL when payload omits html_url.
+const RELEASES_FALLBACK_URL: String = (
+	"https://github.com/Neo-DannyDeTour/kgb-agent/releases/latest"
+)
+
+## Allowed release page host prefix to prevent untrusted redirect links.
+const ALLOWED_RELEASE_URL_PREFIX: String = (
+	"https://github.com/Neo-DannyDeTour/kgb-agent/releases"
+)
+
+## Maximum seconds before an update HTTP request times out.
+const REQUEST_TIMEOUT_SEC: float = 10.0
+
+## Preloaded URL safety validator.
+const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
+
+## True while a GitHub Releases HTTP request is currently in flight.
+var _in_flight: bool = false
+
+## True when the current in-flight check was triggered silently at startup.
+var _current_is_startup: bool = false
+
+## Cached result dictionary from the most recent check, if any.
+var _last_result: Dictionary = {}
+
+## Child HTTPRequest node used for one-shot GET checks.
+var _http: HTTPRequest = null
+
+
+## Initializes the child HTTPRequest node and disables idle frame processing.
+func _ready() -> void:
+	set_process(false)
+	set_physics_process(false)
+	_http = HTTPRequest.new()
+	_http.timeout = REQUEST_TIMEOUT_SEC
+	_http.max_redirects = 3
+	add_child(_http)
+	_http.request_completed.connect(_on_request_completed)
+
+
+## Returns true if a release check request is currently active.
+func is_checking() -> bool:
+	return _in_flight
+
+
+## Returns the most recent check result dictionary (empty if never run).
+func get_last_result() -> Dictionary:
+	return _last_result.duplicate(true)
+
+
+## Starts a non-blocking GitHub Releases latest check; returns false if already busy.
+func check_for_updates(is_startup: bool = false) -> bool:
+	if _in_flight or _http == null:
+		return false
+	_in_flight = true
+	_current_is_startup = is_startup
+	var app_ver: String = get_current_version()
+	var headers: PackedStringArray = PackedStringArray([
+		"Accept: application/vnd.github+json",
+		"User-Agent: KGB-Agent/%s" % app_ver
+	])
+	var err: Error = _http.request(LATEST_RELEASE_API_URL, headers, HTTPClient.METHOD_GET)
+	if err != OK:
+		_in_flight = false
+		var fail_res: Dictionary = _make_error_result(app_ver, "network_error", 0, is_startup)
+		_emit_result(fail_res)
+		return false
+	return true
+
+
+## Returns the configured semantic application version from `project.godot`.
+static func get_current_version() -> String:
+	var raw: String = str(
+		ProjectSettings.get_setting("application/config/version", "0.0.0")
+	).strip_edges()
+	return "0.0.0" if raw.is_empty() else raw
+
+
+## Parses `v?MAJOR.MINOR.PATCH[-prerelease][+build]` into structured semver fields.
+static func parse_semver(raw_version: String) -> Dictionary:
+	var cleaned: String = raw_version.strip_edges()
+	if cleaned.begins_with("v") or cleaned.begins_with("V"):
+		cleaned = cleaned.substr(1)
+	var plus_idx: int = cleaned.find("+")
+	if plus_idx >= 0:
+		cleaned = cleaned.substr(0, plus_idx)
+	var prerelease: String = ""
+	var dash_idx: int = cleaned.find("-")
+	if dash_idx >= 0:
+		prerelease = cleaned.substr(dash_idx + 1)
+		cleaned = cleaned.substr(0, dash_idx)
+	var parts: PackedStringArray = cleaned.split(".", false)
+	if parts.size() != 3:
+		return {"valid": false, "major": 0, "minor": 0, "patch": 0, "prerelease": "", "normalized": ""}
+	for part: String in parts:
+		if not part.is_valid_int() or int(part) < 0:
+			return {
+				"valid": false, "major": 0, "minor": 0, "patch": 0,
+				"prerelease": "", "normalized": ""
+			}
+	var maj: int = int(parts[0])
+	var min_v: int = int(parts[1])
+	var pat: int = int(parts[2])
+	return {
+		"valid": true,
+		"major": maj,
+		"minor": min_v,
+		"patch": pat,
+		"prerelease": prerelease,
+		"normalized": "%d.%d.%d" % [maj, min_v, pat]
+	}
+
+
+## Returns true only when `raw_version` is a valid non-draft, non-prerelease stable tag.
+static func is_stable_release(
+	raw_version: String,
+	is_prerelease: bool = false,
+	is_draft: bool = false
+) -> bool:
+	if is_draft or is_prerelease:
+		return false
+	var parsed: Dictionary = parse_semver(raw_version)
+	return bool(parsed.get("valid", false)) and str(parsed.get("prerelease", "")).is_empty()
+
+
+## Compares two semantic version strings; returns -1 if current < latest, 0 equal, 1 greater.
+static func compare_semver(current_ver: String, latest_ver: String) -> int:
+	var cur: Dictionary = parse_semver(current_ver)
+	var lat: Dictionary = parse_semver(latest_ver)
+	if not bool(cur.get("valid", false)) or not bool(lat.get("valid", false)):
+		return 0
+	for field: String in ["major", "minor", "patch"]:
+		var a: int = int(cur.get(field, 0))
+		var b: int = int(lat.get(field, 0))
+		if a < b:
+			return -1
+		if a > b:
+			return 1
+	return 0
+
+
+## Maps HTTPRequest transport result and status code into a normalized error key.
+static func evaluate_http_error(result: int, response_code: int) -> String:
+	if result == HTTPRequest.RESULT_TIMEOUT:
+		return "timeout"
+	if response_code == 403 or response_code == 429:
+		return "rate_limited"
+	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
+		return "network_error"
+	return ""
+
+
+## Evaluates a parsed GitHub Release JSON dictionary against `current_ver`.
+static func evaluate_release_payload(
+	current_ver: String,
+	payload: Dictionary,
+	is_startup: bool = false
+) -> Dictionary:
+	var cur_parsed: Dictionary = parse_semver(current_ver)
+	var cur_norm: String = str(cur_parsed.get("normalized", current_ver))
+	if cur_norm.is_empty():
+		cur_norm = current_ver
+	var tag_name: String = str(payload.get("tag_name", "")).strip_edges()
+	var is_draft: bool = bool(payload.get("draft", false))
+	var is_prerelease: bool = bool(payload.get("prerelease", false))
+	if not is_stable_release(tag_name, is_prerelease, is_draft):
+		return {
+			"state": "up_to_date",
+			"current_version": cur_norm,
+			"latest_version": cur_norm,
+			"release_url": RELEASES_FALLBACK_URL,
+			"error_code": "",
+			"http_code": 200,
+			"silent": is_startup
+		}
+	var lat_parsed: Dictionary = parse_semver(tag_name)
+	var lat_norm: String = str(lat_parsed.get("normalized", tag_name))
+	var raw_url: String = str(payload.get("html_url", "")).strip_edges()
+	var release_url: String = RELEASES_FALLBACK_URL
+	if SafeLauncherCls.is_valid_web_url(raw_url) and raw_url.begins_with(ALLOWED_RELEASE_URL_PREFIX):
+		release_url = raw_url
+	var cmp: int = compare_semver(cur_norm, lat_norm)
+	var state: String = "update_available" if cmp < 0 else "up_to_date"
+	return {
+		"state": state,
+		"current_version": cur_norm,
+		"latest_version": lat_norm,
+		"release_url": release_url,
+		"error_code": "",
+		"http_code": 200,
+		"silent": is_startup
+	}
+
+
+## Handles HTTPRequest completion, parsing GitHub Releases JSON or degrading gracefully.
+func _on_request_completed(
+	result: int,
+	response_code: int,
+	_headers: PackedStringArray,
+	body: PackedByteArray
+) -> void:
+	_in_flight = false
+	var is_startup: bool = _current_is_startup
+	var app_ver: String = get_current_version()
+	var err_code: String = evaluate_http_error(result, response_code)
+	if not err_code.is_empty():
+		_emit_result(_make_error_result(app_ver, err_code, response_code, is_startup))
+		return
+	var text: String = body.get_string_from_utf8()
+	var parsed: Variant = JSON.parse_string(text)
+	if not (parsed is Dictionary):
+		_emit_result(_make_error_result(app_ver, "network_error", response_code, is_startup))
+		return
+	var evaluated: Dictionary = evaluate_release_payload(app_ver, parsed as Dictionary, is_startup)
+	_emit_result(evaluated)
+
+
+## Builds a standardized error status dictionary.
+static func _make_error_result(
+	current_ver: String,
+	error_code: String,
+	http_code: int,
+	is_startup: bool
+) -> Dictionary:
+	return {
+		"state": "error",
+		"current_version": current_ver,
+		"latest_version": "",
+		"release_url": RELEASES_FALLBACK_URL,
+		"error_code": error_code,
+		"http_code": http_code,
+		"silent": is_startup
+	}
+
+
+## Stores and broadcasts the completed update check result.
+func _emit_result(status: Dictionary) -> void:
+	_last_result = status.duplicate(true)
+	update_check_finished.emit(status)
+	Events.update_check_completed.emit(status)

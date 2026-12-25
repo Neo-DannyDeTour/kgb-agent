@@ -126,6 +126,23 @@ max_value = 24.0
 value = 14.0
 suffix = "px"
 
+[node name="AppInfoRow" type="HBoxContainer" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="AppVersionLabel" type="Label" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox/AppInfoRow"]
+layout_mode = 2
+text = "Version: v1.2.0"
+
+[node name="AutoUpdateCheck" type="CheckBox" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox/AppInfoRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Check for updates on startup (opt-in)"
+
+[node name="AboutHelpBtn" type="Button" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox/AppInfoRow"]
+layout_mode = 2
+text = "About & Help..."
+
 [node name="ExportDirDialog" type="FileDialog" parent="."]
 title = "Select Markdown Export Directory"
 initial_position = 2
@@ -133,6 +150,54 @@ size = Vector2i(620, 420)
 ok_button_text = "Select Current Folder"
 file_mode = 2
 access = 2
+
+[node name="GenerationPanel" type="PanelContainer" parent="MainScroll/MainVBox"]
+layout_mode = 2
+
+[node name="GenerationVBox" type="VBoxContainer" parent="MainScroll/MainVBox/GenerationPanel"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="GenerationHeader" type="Label" parent="MainScroll/MainVBox/GenerationPanel/GenerationVBox"]
+layout_mode = 2
+text = "Generation Parameters (All Providers)"
+
+[node name="GenerationRow" type="HFlowContainer" parent="MainScroll/MainVBox/GenerationPanel/GenerationVBox"]
+layout_mode = 2
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 6
+
+[node name="MaxOutputLabel" type="Label" parent="MainScroll/MainVBox/GenerationPanel/GenerationVBox/GenerationRow"]
+layout_mode = 2
+text = "Max Output Tokens:"
+
+[node name="MaxOutputSpin" type="SpinBox" parent="MainScroll/MainVBox/GenerationPanel/GenerationVBox/GenerationRow"]
+custom_minimum_size = Vector2(120, 0)
+layout_mode = 2
+min_value = 256.0
+max_value = 65536.0
+step = 256.0
+value = 8192.0
+rounded = true
+
+[node name="CustomTempCheck" type="CheckBox" parent="MainScroll/MainVBox/GenerationPanel/GenerationVBox/GenerationRow"]
+layout_mode = 2
+text = "Custom Temperature"
+
+[node name="TempLabel" type="Label" parent="MainScroll/MainVBox/GenerationPanel/GenerationVBox/GenerationRow"]
+layout_mode = 2
+text = "Temperature:"
+
+[node name="TempSpin" type="SpinBox" parent="MainScroll/MainVBox/GenerationPanel/GenerationVBox/GenerationRow"]
+custom_minimum_size = Vector2(96, 0)
+layout_mode = 2
+max_value = 2.0
+step = 0.05
+value = 0.7
+
+[node name="ResetGenBtn" type="Button" parent="MainScroll/MainVBox/GenerationPanel/GenerationVBox/GenerationRow"]
+layout_mode = 2
+text = "Reset Defaults"
 
 [node name="SplitRow" type="HBoxContainer" parent="MainScroll/MainVBox"]
 layout_mode = 2
@@ -206,6 +271,33 @@ text = "Use Model"
 [node name="EvictVramBtn" type="Button" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/InstalledRow"]
 layout_mode = 2
 text = "Evict VRAM (keep_alive: 0)"
+
+[node name="OllamaThinkCheck" type="CheckBox" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox"]
+layout_mode = 2
+button_pressed = true
+text = "Enable Thinking (Reasoning Models)"
+
+[node name="ContextRow" type="HFlowContainer" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox"]
+layout_mode = 2
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 4
+
+[node name="ContextLbl" type="Label" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/ContextRow"]
+layout_mode = 2
+text = "Context Window (num_ctx):"
+
+[node name="ContextPresetOption" type="OptionButton" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/ContextRow"]
+custom_minimum_size = Vector2(126, 0)
+layout_mode = 2
+
+[node name="ContextSpin" type="SpinBox" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/ContextRow"]
+custom_minimum_size = Vector2(120, 0)
+layout_mode = 2
+min_value = 2048.0
+max_value = 131072.0
+step = 1024.0
+value = 8192.0
+rounded = true
 
 [node name="CustomPullRow" type="HBoxContainer" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox"]
 layout_mode = 2

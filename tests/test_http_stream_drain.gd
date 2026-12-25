@@ -32,6 +32,7 @@ var _frame_emissions: int = 0
 var _max_emissions_in_frame: int = 0
 var _received_text: String = ""
 var _signal_order: Array[String] = []
+var _metrics_events: Array[Dictionary] = []
 var _last_error: String = ""
 var _last_finished: String = ""
 var _tokens_after_cancel: int = 0
@@ -217,6 +218,7 @@ func _test_claude_and_gemini_coalescing() -> void:
 	root.add_child(claude)
 	_reset_signal_trackers()
 	claude.set(&"_is_streaming", true)
+	claude.set(&"_stream_start_usec", maxi(1, Time.get_ticks_usec() - 100000))
 	var claude_chunk: PackedByteArray = (
 		"data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"A\"}}\n"
 		+ "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"B\"}}\n"
@@ -230,6 +232,12 @@ func _test_claude_and_gemini_coalescing() -> void:
 		_signal_order == ["token", "metrics"],
 		"Claude emits token_received before stream_metrics_updated"
 	)
+	_check(
+		_metrics_events.size() == 1
+		and float(_metrics_events[0]["tps"]) > 0.0
+		and int(_metrics_events[0]["total"]) == 2,
+		"Claude emits single positive tok/s metrics update (got %s)" % str(_metrics_events)
+	)
 	claude.queue_free()
 
 	var gemini_script: GDScript = ResourceLoader.load("res://scripts/ai/gemini_client.gd")
@@ -237,6 +245,7 @@ func _test_claude_and_gemini_coalescing() -> void:
 	root.add_child(gemini)
 	_reset_signal_trackers()
 	gemini.set(&"_is_streaming", true)
+	gemini.set(&"_stream_start_usec", maxi(1, Time.get_ticks_usec() - 100000))
 	var gem_chunk: PackedByteArray = (
 		"data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Hi \"}]}}]}\n"
 		+ "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Gemini\"}]}}],"
@@ -252,6 +261,12 @@ func _test_claude_and_gemini_coalescing() -> void:
 	_check(
 		_signal_order == ["token", "metrics"],
 		"Gemini emits token_received before stream_metrics_updated"
+	)
+	_check(
+		_metrics_events.size() == 1
+		and float(_metrics_events[0]["tps"]) > 0.0
+		and int(_metrics_events[0]["total"]) == 5,
+		"Gemini emits single positive tok/s metrics update (got %s)" % str(_metrics_events)
 	)
 	gemini.queue_free()
 
@@ -401,6 +416,7 @@ func _reset_signal_trackers() -> void:
 	_max_emissions_in_frame = 0
 	_received_text = ""
 	_signal_order.clear()
+	_metrics_events.clear()
 	_last_error = ""
 	_last_finished = ""
 
@@ -419,8 +435,9 @@ func _on_token_received(token: String) -> void:
 		_openai.call(&"stop_stream")
 
 
-func _on_stream_metrics_updated(_tps: float, _total: int) -> void:
+func _on_stream_metrics_updated(tps: float, total: int) -> void:
 	_signal_order.append("metrics")
+	_metrics_events.append({"tps": tps, "total": total})
 
 
 func _on_generation_finished(full_response: String) -> void:
@@ -451,6 +468,13 @@ func _on_generation_finished(full_response: String) -> void:
 		_check(
 			last_tok >= 0 and first_met > last_tok and first_fin > first_met,
 			"Signal order preserved: token -> metrics -> finished (%s)" % str(_signal_order)
+		)
+		_check(
+			_metrics_events.size() == 1
+			and float(_metrics_events[0]["tps"]) > 0.0
+			and int(_metrics_events[0]["total"]) == BURST_CHUNK_COUNT,
+			"OpenAI burst emits single positive tok/s metrics update (got %s)"
+			% str(_metrics_events)
 		)
 		_start_openai_cancel_test()
 

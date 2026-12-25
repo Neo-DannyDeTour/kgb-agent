@@ -8,6 +8,16 @@ const SEQ_SUFFIXES: String = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 ## Entity registry helper preload (acyclic).
 const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
+## Chapter continuity helper preload (acyclic).
+const ChapterContinuityCls = preload("res://scripts/data/chapter_continuity.gd")
+
+## Propp archetype links preload for carrying framework_meta onto screenplay beats.
+const ProppArchetypeLinksCls = preload("res://scripts/data/propp_archetype_links.gd")
+const ScreenplayPaginatorCls = preload("res://scripts/data/screenplay_paginator.gd")
+const PdfWriterCls = preload("res://scripts/data/pdf_writer.gd")
+
+## Beat-aligned treatment windowing helper preload (acyclic).
+const TreatmentWindowCls = preload("res://scripts/data/treatment_window.gd")
 
 
 ## Maximum characters injected from Stage 3 chapter treatment into screenplay beat prompts.
@@ -15,6 +25,9 @@ const MAX_STORY_EXCERPT_CHARS: int = 1800
 
 ## Maximum characters injected from each adjacent beat's script/notes into screenplay prompts.
 const MAX_NEIGHBOR_EXCERPT_CHARS: int = 600
+
+## Leading characters that spreadsheet apps interpret as formula triggers (CWE-1236).
+const CSV_FORMULA_PREFIXES: String = "=+-@\t\r"
 
 
 
@@ -382,7 +395,7 @@ static func collect_project_beats(
 			var resolved: Dictionary = EntityRegistryCls.resolve_entity_tags(
 				entity_map, cell.get("entity_tags")
 			)
-			result.append({
+			var beat_entry: Dictionary = {
 				"chapter_id": ch_id,
 				"chapter_num": ch_num,
 				"chapter_title": ch_title,
@@ -407,11 +420,13 @@ static func collect_project_beats(
 				"entity_slugs": resolved.get("entity_slugs", []),
 				"entity_names": resolved.get("entity_names", []),
 				"entity_tag_line": str(resolved.get("tag_line", ""))
-			})
+			}
+			ProppArchetypeLinksCls.copy_framework_meta(cell, beat_entry)
+			result.append(beat_entry)
 	return result
 
 
-## Validates screenplay cues, duplicate entity slugs, and dangling beat entity IDs.
+## Validates screenplay cues, duplicate entity slugs, dangling entity IDs, and dangling links.
 static func validate_project_screenplay(
 	project: Dictionary,
 	chapter_filter_id: String = ""
@@ -420,14 +435,21 @@ static func validate_project_screenplay(
 	var unknown_speakers: Array[Dictionary] = []
 	var duplicate_slugs: Array[Dictionary] = []
 	var missing_entity_ids: Array[Dictionary] = []
+	var dangling_links: Array[Dictionary] = []
 	var entities: Array = EntityRegistryCls.get_entities(project)
 	var entity_map: Dictionary = EntityRegistryCls.build_entity_map(project)
 	var char_lookup: Dictionary = _build_character_cue_lookup(entities)
 	_check_entity_slug_conflicts(entities, duplicate_slugs, issues)
 	var beat_scripts: Dictionary = _get_beat_scripts(project)
-	var beats: Array[Dictionary] = collect_project_beats(project, chapter_filter_id)
+	var all_beats: Array[Dictionary] = collect_project_beats(project, "")
+	var link_lookup: Dictionary = _build_beat_link_target_lookup(all_beats)
+	var beats: Array[Dictionary] = (
+		all_beats if chapter_filter_id.is_empty()
+		else collect_project_beats(project, chapter_filter_id)
+	)
 	for beat: Dictionary in beats:
 		_check_beat_missing_entities(beat, entity_map, missing_entity_ids, issues)
+		_check_beat_dangling_links(beat, link_lookup, dangling_links, issues)
 		var ch_id: String = str(beat.get("chapter_id", ""))
 		var buid: String = str(beat.get("beat_uid", ""))
 		var skey: String = "%s::%s" % [ch_id, buid]
@@ -440,31 +462,396 @@ static func validate_project_screenplay(
 		"issues": issues,
 		"unknown_speakers": unknown_speakers,
 		"duplicate_slugs": duplicate_slugs,
-		"missing_entity_ids": missing_entity_ids
+		"missing_entity_ids": missing_entity_ids,
+		"dangling_links": dangling_links
 	}
 
 
-## Converts Fountain screenplay text into BBCode with syntax styling and safe `[` escaping.
-static func parse_fountain_to_bbcode(fountain_text: String) -> String:
-	var lines: PackedStringArray = fountain_text.replace("\r\n", "\n").split("\n")
-	var out: Array[String] = []
+## Final Draft US Letter line budget per page (Courier 12pt, 1in top/bottom margins).
+const LINES_PER_PAGE: int = 55
+
+## Extended Fountain 1.1 title-page metadata keys.
+const TITLE_PAGE_KEYS: Array[String] = [
+	"title", "credit", "author", "draft_date", "source", "contact", "copyright", "notes"
+]
+
+
+## Parses Fountain 1.1 text into a typed array of AST element tokens.
+static func parse_fountain_ast(fountain_text: String) -> Array[Dictionary]:
+	var norm: String = fountain_text.replace("\r\n", "\n").replace("\r", "\n")
+	var raw_lines: PackedStringArray = norm.split("\n")
+	var pre_entries: Array[Dictionary] = _strip_boneyard_lines(raw_lines)
+	var tokens: Array[Dictionary] = []
 	var prev_blank: bool = true
 	var in_dialogue: bool = false
-	for raw_line: String in lines:
-		var trimmed: String = raw_line.strip_edges()
+	var current_dual: bool = false
+	var count: int = pre_entries.size()
+	for i: int in range(count):
+		var entry: Dictionary = pre_entries[i]
+		var raw_line: String = str(entry.get("raw", ""))
+		if str(entry.get("kind", "line")) == "boneyard":
+			tokens.append(_make_ast_token("boneyard", "", raw_line, false, 0, false))
+			continue
+		var clean_line: String = str(entry.get("clean", ""))
+		var trimmed: String = clean_line.strip_edges()
 		if trimmed.is_empty():
 			in_dialogue = false
+			current_dual = false
 			prev_blank = true
-			out.append("")
+			tokens.append(_make_ast_token("blank", "", raw_line, false, 0, false))
 			continue
-		var styled: String = _style_fountain_line(raw_line, trimmed, prev_blank, in_dialogue)
-		out.append(styled)
-		if _is_character_cue(trimmed, prev_blank):
-			in_dialogue = true
-		elif _is_seq_or_heading_or_transition(trimmed):
+		var next_non_blank: bool = _has_next_non_blank_line(pre_entries, i)
+		if is_seq_heading(trimmed):
 			in_dialogue = false
+			current_dual = false
+			tokens.append(_make_ast_token("seq_heading", trimmed, raw_line, false, 0, false))
+		elif is_page_break(trimmed):
+			in_dialogue = false
+			current_dual = false
+			tokens.append(_make_ast_token("page_break", "", raw_line, false, 0, false))
+		elif trimmed.begins_with("#"):
+			in_dialogue = false
+			current_dual = false
+			var lvl: int = _count_leading_hashes(trimmed)
+			var sec_text: String = trimmed.substr(lvl).strip_edges()
+			tokens.append(_make_ast_token("section", sec_text, raw_line, false, lvl, false))
+		elif is_synopsis(trimmed):
+			in_dialogue = false
+			current_dual = false
+			tokens.append(
+				_make_ast_token("synopsis", trimmed.substr(1).strip_edges(), raw_line, false, 0, false)
+			)
+		elif _is_standalone_note(trimmed):
+			var note_txt: String = trimmed.substr(2, trimmed.length() - 4).strip_edges()
+			tokens.append(_make_ast_token("note", note_txt, raw_line, false, 0, false))
+		elif trimmed.begins_with("!"):
+			in_dialogue = false
+			current_dual = false
+			var act_txt: String = trimmed.substr(1).strip_edges()
+			tokens.append(_make_ast_token("action", act_txt, raw_line, false, 0, true))
+		elif trimmed.begins_with("~"):
+			in_dialogue = false
+			current_dual = false
+			var lyric_txt: String = trimmed.substr(1).strip_edges()
+			tokens.append(_make_ast_token("lyric", lyric_txt, raw_line, false, 0, true))
+		elif is_centered(trimmed):
+			in_dialogue = false
+			current_dual = false
+			var ctr_txt: String = trimmed.substr(1, trimmed.length() - 2).strip_edges()
+			tokens.append(_make_ast_token("centered", ctr_txt, raw_line, false, 0, true))
+		elif is_scene_heading(trimmed):
+			in_dialogue = false
+			current_dual = false
+			var is_forced_h: bool = trimmed.begins_with(".")
+			var h_txt: String = trimmed.substr(1).strip_edges() if is_forced_h else trimmed
+			tokens.append(_make_ast_token("scene_heading", h_txt, raw_line, false, 0, is_forced_h))
+		elif is_transition(trimmed):
+			in_dialogue = false
+			current_dual = false
+			var is_forced_t: bool = trimmed.begins_with(">")
+			var t_txt: String = trimmed.substr(1).strip_edges() if is_forced_t else trimmed
+			tokens.append(_make_ast_token("transition", t_txt, raw_line, false, 0, is_forced_t))
+		elif is_character_cue(trimmed, prev_blank, next_non_blank):
+			in_dialogue = true
+			var is_forced_c: bool = trimmed.begins_with("@")
+			var c_work: String = trimmed.substr(1).strip_edges() if is_forced_c else trimmed
+			var is_dual_c: bool = c_work.ends_with("^")
+			if is_dual_c:
+				c_work = c_work.substr(0, c_work.length() - 1).strip_edges()
+			current_dual = is_dual_c
+			tokens.append(
+				_make_ast_token("character", c_work, raw_line, is_dual_c, 0, is_forced_c)
+			)
+		elif in_dialogue and is_parenthetical(trimmed):
+			tokens.append(
+				_make_ast_token("parenthetical", trimmed, raw_line, current_dual, 0, false)
+			)
+		elif in_dialogue:
+			tokens.append(_make_ast_token("dialogue", trimmed, raw_line, current_dual, 0, false))
+		else:
+			tokens.append(_make_ast_token("action", trimmed, raw_line, false, 0, false))
 		prev_blank = false
+	return tokens
+
+
+## Converts Fountain screenplay text into BBCode driven by `parse_fountain_ast`.
+static func parse_fountain_to_bbcode(fountain_text: String) -> String:
+	var tokens: Array[Dictionary] = parse_fountain_ast(fountain_text)
+	var out: Array[String] = []
+	for tok: Dictionary in tokens:
+		var ttype: String = str(tok.get("type", "action"))
+		var text: String = str(tok.get("text", ""))
+		var is_dual: bool = bool(tok.get("dual", false))
+		match ttype:
+			"boneyard":
+				continue
+			"blank":
+				out.append("")
+			"seq_heading":
+				out.append("[b][color=#F59E0B]%s[/color][/b]" % _format_inline_bbcode(text))
+			"section":
+				out.append("[b][color=#38BDF8]%s[/color][/b]" % _format_inline_bbcode(text))
+			"synopsis":
+				out.append("[i][color=#858E9D]%s[/color][/i]" % _format_inline_bbcode(text))
+			"note":
+				out.append(
+					"[i][color=#6EE7B7][lb][lb]%s]][/color][/i]" % text.replace("[", "[lb]")
+				)
+			"page_break":
+				out.append("[center][color=#64748B]────────── PAGE BREAK ──────────[/color][/center]")
+			"scene_heading":
+				out.append("[b][color=#60A5FA]%s[/color][/b]" % _format_inline_bbcode(text))
+			"centered":
+				out.append("[center]%s[/center]" % _format_inline_bbcode(text))
+			"lyric":
+				out.append("[indent][i][color=#C084FC]%s[/color][/i][/indent]" % _format_inline_bbcode(text))
+			"transition":
+				out.append("[right][b]%s[/b][/right]" % _format_inline_bbcode(text))
+			"character":
+				var dual_tag: String = " [color=#A78BFA](DUAL)[/color]" if is_dual else ""
+				out.append("[center][b]%s[/b]%s[/center]" % [_format_inline_bbcode(text), dual_tag])
+			"parenthetical":
+				out.append("[center][i][color=#9CA3AF]%s[/color][/i][/center]" % _format_inline_bbcode(text))
+			"dialogue":
+				out.append("[indent]%s[/indent]" % _format_inline_bbcode(text))
+			_:
+				out.append(_format_inline_bbcode(text))
 	return "\n".join(out)
+
+
+## Estimates US Letter page count (55 lines/page) and 1-min/page runtime for Fountain text.
+static func estimate_fountain_pages(fountain_text: String) -> Dictionary:
+	var tokens: Array[Dictionary] = parse_fountain_ast(fountain_text)
+	var total_lines: int = _count_ast_print_lines(tokens)
+	var pages_exact: float = float(total_lines) / float(LINES_PER_PAGE)
+	var display_pages: int = 0 if total_lines <= 0 else maxi(1, int(ceil(pages_exact)))
+	return {
+		"lines": total_lines,
+		"pages": display_pages,
+		"pages_exact": pages_exact,
+		"minutes": display_pages
+	}
+
+
+## Estimates US Letter page count and 1-min/page runtime for a project (or chapter scope).
+static func estimate_project_pages(
+	project: Dictionary,
+	chapter_filter_id: String = "",
+	beat_override: Dictionary = {}
+) -> Dictionary:
+	if project.is_empty():
+		return {"lines": 0, "pages": 0, "pages_exact": 0.0, "minutes": 0}
+	var beat_scripts: Dictionary = _get_beat_scripts(project)
+	var beats: Array[Dictionary] = collect_project_beats(project, chapter_filter_id)
+	var ov_key: String = str(beat_override.get("key", ""))
+	var total_lines: int = 0
+	for beat: Dictionary in beats:
+		var ch_id: String = str(beat.get("chapter_id", ""))
+		var skey: String = "%s::%s" % [ch_id, str(beat.get("beat_uid", ""))]
+		var use_ov: bool = not ov_key.is_empty() and skey == ov_key
+		var unified_body: String = ""
+		if use_ov and beat_override.has("body"):
+			unified_body = str(beat_override.get("body", "")).strip_edges()
+		else:
+			var script_body: String = _get_beat_script_text(beat_scripts, skey)
+			var notes: String = str(beat.get("notes", "")).strip_edges()
+			unified_body = script_body if not script_body.is_empty() else notes
+		if not unified_body.is_empty():
+			total_lines += _count_ast_print_lines(parse_fountain_ast(unified_body))
+	var pages_exact: float = float(total_lines) / float(LINES_PER_PAGE)
+	var display_pages: int = 0 if total_lines <= 0 else maxi(1, int(ceil(pages_exact)))
+	return {
+		"lines": total_lines,
+		"pages": display_pages,
+		"pages_exact": pages_exact,
+		"minutes": display_pages
+	}
+
+
+## Parses a `.fountain` file into title-page metadata and chapter/beat structures for import.
+static func parse_fountain_import(
+	fountain_text: String,
+	fallback_title: String = "Imported Script"
+) -> Dictionary:
+	var norm: String = fountain_text.replace("\r\n", "\n").replace("\r", "\n")
+	var lines: PackedStringArray = norm.split("\n")
+	var meta: Dictionary = _parse_fountain_title_page_block(lines, fallback_title)
+	var tp: Dictionary = meta["title_page"]
+	var start_idx: int = int(meta["body_start"])
+	var body_slice: PackedStringArray = lines.slice(start_idx)
+	var has_seq: bool = false
+	for ln: String in body_slice:
+		if is_seq_heading(ln.strip_edges()):
+			has_seq = true
+			break
+	var chapters: Array[Dictionary] = []
+	var cur_ch: Dictionary = {}
+	var cur_beat: Dictionary = {}
+	for raw_line: String in body_slice:
+		var trimmed: String = raw_line.strip_edges()
+		if trimmed.begins_with("#") and not trimmed.begins_with("##"):
+			var ch_title: String = trimmed.substr(1).strip_edges()
+			if ch_title.is_empty():
+				ch_title = "Chapter %d" % (chapters.size() + 1)
+			cur_ch = {"title": ch_title, "beats": [] as Array[Dictionary]}
+			chapters.append(cur_ch)
+			cur_beat = {}
+			continue
+		if has_seq and is_seq_heading(trimmed):
+			if cur_ch.is_empty():
+				cur_ch = {"title": "Chapter 1", "beats": [] as Array[Dictionary]}
+				chapters.append(cur_ch)
+			var seq_info: Dictionary = _parse_import_seq_line(trimmed)
+			cur_beat = {
+				"seq_code": str(seq_info.get("seq_code", "")),
+				"title": str(seq_info.get("title", "")),
+				"lines": [] as Array[String]
+			}
+			(cur_ch["beats"] as Array).append(cur_beat)
+			continue
+		if not has_seq and (trimmed.begins_with("##") or is_scene_heading(trimmed)):
+			if cur_ch.is_empty():
+				cur_ch = {"title": "Chapter 1", "beats": [] as Array[Dictionary]}
+				chapters.append(cur_ch)
+			var b_title: String = (
+				trimmed.substr(_count_leading_hashes(trimmed)).strip_edges()
+				if trimmed.begins_with("##")
+				else (trimmed.substr(1).strip_edges() if trimmed.begins_with(".") else trimmed)
+			)
+			cur_beat = {"seq_code": "", "title": b_title, "lines": [] as Array[String]}
+			(cur_ch["beats"] as Array).append(cur_beat)
+			if not trimmed.begins_with("##"):
+				(cur_beat["lines"] as Array).append(raw_line)
+			continue
+		if trimmed.is_empty() and cur_beat.is_empty():
+			continue
+		if cur_ch.is_empty():
+			cur_ch = {"title": "Chapter 1", "beats": [] as Array[Dictionary]}
+			chapters.append(cur_ch)
+		if cur_beat.is_empty():
+			cur_beat = {"seq_code": "", "title": "Opening Scene", "lines": [] as Array[String]}
+			(cur_ch["beats"] as Array).append(cur_beat)
+		(cur_beat["lines"] as Array).append(raw_line)
+	var normalized_chapters: Array[Dictionary] = []
+	for ch_d: Dictionary in chapters:
+		var out_beats: Array[Dictionary] = []
+		var raw_beats: Array = ch_d.get("beats", [])
+		for b_var: Variant in raw_beats:
+			if not (b_var is Dictionary):
+				continue
+			var b_d: Dictionary = b_var
+			var b_lines_arr: Array = b_d.get("lines", [])
+			var b_str_lines: PackedStringArray = PackedStringArray()
+			for bl: Variant in b_lines_arr:
+				b_str_lines.append(str(bl))
+			var body_txt: String = "\n".join(b_str_lines).strip_edges()
+			out_beats.append({
+				"seq_code": str(b_d.get("seq_code", "")),
+				"title": str(b_d.get("title", "Scene")),
+				"body": body_txt
+			})
+		if not out_beats.is_empty():
+			normalized_chapters.append({
+				"title": str(ch_d.get("title", "Chapter %d" % (normalized_chapters.size() + 1))),
+				"beats": out_beats
+			})
+	return {
+		"ok": not normalized_chapters.is_empty(),
+		"error": "" if not normalized_chapters.is_empty() else "No scenes or beats found to import",
+		"title_page": tp,
+		"chapters": normalized_chapters
+	}
+
+
+## Applies parsed `.fountain` or `.fdx` import data into `project` without overwriting existing beats.
+static func apply_imported_script_to_project(
+	project: Dictionary,
+	import_data: Dictionary,
+	mode: String = "new_chapter",
+	target_chapter_id: String = ""
+) -> Dictionary:
+	if project.is_empty() or not bool(import_data.get("ok", false)):
+		return {"ok": false, "error": str(import_data.get("error", "Invalid import data"))}
+	var imp_chapters_var: Variant = import_data.get("chapters")
+	if not (imp_chapters_var is Array) or (imp_chapters_var as Array).is_empty():
+		return {"ok": false, "error": "No beats found in imported screenplay"}
+	var imp_chapters: Array = imp_chapters_var
+	var scr_var: Variant = project.get("script")
+	if not (scr_var is Dictionary):
+		project["script"] = {
+			"title_page": _make_empty_title_page(str(project.get("title", ""))),
+			"beat_scripts": {}
+		}
+	var scr: Dictionary = project["script"]
+	if not (scr.get("title_page") is Dictionary):
+		scr["title_page"] = _make_empty_title_page(str(project.get("title", "")))
+	if not (scr.get("beat_scripts") is Dictionary):
+		scr["beat_scripts"] = {}
+	var tp_dst: Dictionary = scr["title_page"]
+	var tp_src_var: Variant = import_data.get("title_page")
+	if tp_src_var is Dictionary:
+		var tp_src: Dictionary = tp_src_var
+		for k: String in TITLE_PAGE_KEYS:
+			var v: String = str(tp_src.get(k, "")).strip_edges()
+			if not v.is_empty():
+				tp_dst[k] = v
+	var beat_scripts: Dictionary = scr["beat_scripts"]
+	var chapters_var: Variant = project.get("chapters")
+	if not (chapters_var is Array):
+		project["chapters"] = []
+	var proj_chapters: Array = project["chapters"]
+	var imported_beats: int = 0
+	var imported_chapters: int = 0
+	var focus_chapter_id: String = target_chapter_id
+	if mode == "append_current":
+		var target_ch: Dictionary = _find_chapter_by_id(project, target_chapter_id)
+		if target_ch.is_empty() and not proj_chapters.is_empty() and proj_chapters[0] is Dictionary:
+			target_ch = proj_chapters[0]
+		if target_ch.is_empty():
+			target_ch = _make_import_chapter(1, "Chapter 1")
+			proj_chapters.append(target_ch)
+			imported_chapters += 1
+		focus_chapter_id = str(target_ch.get("id", ""))
+		var all_beats: Array[Dictionary] = []
+		for ich_var: Variant in imp_chapters:
+			if ich_var is Dictionary:
+				var ibs_var: Variant = (ich_var as Dictionary).get("beats")
+				if ibs_var is Array:
+					for ib_var: Variant in (ibs_var as Array):
+						if ib_var is Dictionary:
+							all_beats.append(ib_var as Dictionary)
+		imported_beats = _append_beats_to_chapter(project, target_ch, beat_scripts, all_beats)
+		ensure_chapter_seq_codes(target_ch, project)
+	else:
+		var next_ch_num: int = proj_chapters.size() + 1
+		for ich_var: Variant in imp_chapters:
+			if not (ich_var is Dictionary):
+				continue
+			var ich: Dictionary = ich_var
+			var ch_title: String = str(ich.get("title", "Chapter %d" % next_ch_num)).strip_edges()
+			if ch_title.is_empty():
+				ch_title = "Chapter %d" % next_ch_num
+			var new_ch: Dictionary = _make_import_chapter(next_ch_num, ch_title)
+			proj_chapters.append(new_ch)
+			if focus_chapter_id.is_empty() or imported_chapters == 0:
+				focus_chapter_id = str(new_ch.get("id", ""))
+			imported_chapters += 1
+			next_ch_num += 1
+			var ibs: Array[Dictionary] = []
+			var ibs_var: Variant = ich.get("beats")
+			if ibs_var is Array:
+				for ib_var: Variant in (ibs_var as Array):
+					if ib_var is Dictionary:
+						ibs.append(ib_var as Dictionary)
+			imported_beats += _append_beats_to_chapter(project, new_ch, beat_scripts, ibs)
+			ensure_chapter_seq_codes(new_ch, project)
+	return {
+		"ok": imported_beats > 0,
+		"error": "" if imported_beats > 0 else "No beats imported",
+		"chapters_added": imported_chapters,
+		"beats_added": imported_beats,
+		"chapter_id": focus_chapter_id
+	}
 
 
 ## Exports a project's screenplay as Fountain plain text (optionally filtered to one chapter).
@@ -586,14 +973,22 @@ static func export_project_printable_html(
 		"@page { size: letter; margin: 1in 1in 1in 1.5in; }",
 		"body { font-family: 'Courier New', Courier, monospace; font-size: 12pt;",
 		" line-height: 1.2; color: #111; max-width: 6in; margin: 0 auto; }",
-		".title-page { text-align: center; padding: 3in 0; page-break-after: always; }",
-		".chapter { font-weight: bold; font-size: 14pt; margin: 1.5em 0 0.8em; }",
-		".seq-heading { font-weight: bold; color: #b45309; margin-top: 1.2em; }",
-		".scene-heading { font-weight: bold; text-transform: uppercase; margin-top: 1em; }",
-		".character { margin-left: 2in; text-transform: uppercase; margin-top: 0.8em; }",
-		".parenthetical { margin-left: 1.5in; font-style: italic; }",
+		".title-page { text-align: center; padding: 3in 0; page-break-after: always; break-after: page; }",
+		".chapter { font-weight: bold; font-size: 14pt; margin: 1.5em 0 0.8em; page-break-after: avoid; break-after: avoid; }",
+		".seq-heading { font-weight: bold; color: #b45309; margin-top: 1.2em; page-break-after: avoid; break-after: avoid; }",
+		".scene-heading { font-weight: bold; text-transform: uppercase; margin-top: 1em; page-break-after: avoid; break-after: avoid; }",
+		".character { margin-left: 2in; margin-top: 0.8em; page-break-after: avoid; break-after: avoid; }",
+		".parenthetical { margin-left: 1.5in; font-style: italic; page-break-after: avoid; break-after: avoid; }",
 		".dialogue { margin-left: 1in; margin-right: 1in; }",
+		".dual-dialogue { display: flex; gap: 0.35in; align-items: flex-start; margin-top: 0.8em; break-inside: avoid; page-break-inside: avoid; }",
+		".dual-column { flex: 1 1 50%; min-width: 0; }",
+		".dual-column .character { margin-left: 0.6in; margin-top: 0; }",
+		".dual-column .parenthetical { margin-left: 0.3in; }",
+		".dual-column .dialogue { margin-left: 0; margin-right: 0; }",
+		".centered { text-align: center; margin-top: 0.8em; }",
+		".lyric { font-style: italic; margin-left: 1in; margin-right: 1in; }",
 		".transition { text-align: right; font-weight: bold; margin-top: 0.8em; }",
+		".page-break { page-break-before: always; break-before: page; height: 0; margin: 0; padding: 0; }",
 		".note { font-style: italic; color: #555; }",
 		"</style></head><body>"
 	]
@@ -626,51 +1021,82 @@ static func export_project_printable_html(
 	return "\n".join(parts)
 
 
+## Paginates a project's screenplay onto US Letter Courier 12pt pages.
+static func paginate_project_screenplay(
+	project: Dictionary,
+	chapter_filter_id: String = "",
+	lang: String = "en",
+	options: Dictionary = {}
+) -> Array[Dictionary]:
+	var tp: Dictionary = _get_title_page(project).duplicate(true)
+	if str(tp.get("title", "")).strip_edges().is_empty():
+		tp["title"] = str(project.get("title", "Untitled")).strip_edges()
+	var beat_scripts: Dictionary = _get_beat_scripts(project)
+	var beats: Array[Dictionary] = collect_project_beats(project, chapter_filter_id)
+	for beat: Dictionary in beats:
+		var bids: Array[int] = _to_int_array(beat.get("beat_ids"))
+		beat["formatted_heading"] = format_beat_heading(
+			str(beat.get("seq_code", "")), str(beat.get("custom_title", "")), bids, lang
+		)
+	var elements: Array[Dictionary] = ScreenplayPaginatorCls.build_project_elements(
+		options, beats, beat_scripts
+	)
+	return ScreenplayPaginatorCls.paginate_elements(elements, tp, options)
+
+
+## Exports a project's screenplay as a native US Letter Courier 12pt PDF 1.4 byte array.
+static func export_project_pdf(
+	project: Dictionary,
+	chapter_filter_id: String = "",
+	lang: String = "en",
+	options: Dictionary = {}
+) -> PackedByteArray:
+	var tp: Dictionary = _get_title_page(project)
+	var title: String = str(tp.get("title", project.get("title", "Untitled"))).strip_edges()
+	var author: String = str(tp.get("author", "")).strip_edges()
+	var pages: Array[Dictionary] = paginate_project_screenplay(
+		project, chapter_filter_id, lang, options
+	)
+	return PdfWriterCls.build_pdf(pages, {
+		"title": title,
+		"author": author,
+		"creator": "KGB Agent"
+	})
+
+
 ## Parses Fountain screenplay body text into structured dialogue, action, and heading blocks.
 static func parse_fountain_blocks(fountain_text: String) -> Array[Dictionary]:
-	var lines: PackedStringArray = fountain_text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+	var tokens: Array[Dictionary] = parse_fountain_ast(fountain_text)
 	var blocks: Array[Dictionary] = []
-	var prev_blank: bool = true
-	var in_dialogue: bool = false
 	var current_char: String = ""
 	var current_paren: String = ""
-	for raw_line: String in lines:
-		var trimmed: String = raw_line.strip_edges()
-		if trimmed.is_empty():
-			in_dialogue = false
-			current_char = ""
-			current_paren = ""
-			prev_blank = true
-			continue
-		if trimmed.to_upper().begins_with("SEQ."):
-			in_dialogue = false
-			current_char = ""
-			current_paren = ""
-			blocks.append(_make_block("seq_heading", "", "", "", trimmed))
-		elif _is_scene_heading(trimmed):
-			in_dialogue = false
-			current_char = ""
-			current_paren = ""
-			blocks.append(_make_block("scene_heading", "", "", "", trimmed))
-		elif _is_transition(trimmed):
-			in_dialogue = false
-			current_char = ""
-			current_paren = ""
-			blocks.append(_make_block("transition", "", "", "", trimmed))
-		elif trimmed.begins_with("=") or (trimmed.begins_with("[[") and trimmed.ends_with("]]")):
-			blocks.append(_make_block("note", "", "", "", trimmed))
-		elif _is_character_cue(trimmed, prev_blank):
-			in_dialogue = true
-			current_char = trimmed.trim_prefix("@").trim_suffix("^").strip_edges()
-			current_paren = ""
-		elif in_dialogue and trimmed.begins_with("(") and trimmed.ends_with(")"):
-			current_paren = trimmed if current_paren.is_empty() else current_paren + " " + trimmed
-		elif in_dialogue:
-			blocks.append(_make_block("dialogue", current_char, current_paren, trimmed, trimmed))
-			current_paren = ""
-		else:
-			blocks.append(_make_block("action", "", "", "", trimmed))
-		prev_blank = false
+	for tok: Dictionary in tokens:
+		var ttype: String = str(tok.get("type", "action"))
+		var text: String = str(tok.get("text", ""))
+		match ttype:
+			"blank":
+				current_char = ""
+				current_paren = ""
+			"boneyard", "section":
+				continue
+			"seq_heading", "scene_heading", "transition", "page_break":
+				current_char = ""
+				current_paren = ""
+				blocks.append(_make_block(ttype, "", "", "", text))
+			"synopsis", "note":
+				blocks.append(_make_block("note", "", "", "", text))
+			"character":
+				current_char = text
+				current_paren = ""
+			"parenthetical":
+				current_paren = text if current_paren.is_empty() else current_paren + " " + text
+			"dialogue":
+				blocks.append(_make_block("dialogue", current_char, current_paren, text, text))
+				current_paren = ""
+			"centered", "lyric", "action":
+				blocks.append(_make_block(ttype, "", "", "", text))
+			_:
+				blocks.append(_make_block("action", "", "", "", text))
 	return blocks
 
 
@@ -850,11 +1276,27 @@ static func _format_csv_row(fields: Array[String]) -> String:
 	return ",".join(escaped)
 
 
-## Escapes a single CSV field according to RFC 4180.
+## Returns true if a CSV field starts with a spreadsheet formula trigger character.
+static func _has_csv_formula_prefix(value: String) -> bool:
+	if value.is_empty():
+		return false
+	if CSV_FORMULA_PREFIXES.contains(value.left(1)):
+		return true
+	var trimmed: String = value.lstrip(" \t")
+	return not trimmed.is_empty() and CSV_FORMULA_PREFIXES.contains(trimmed.left(1))
+
+
+## Escapes a single CSV field according to RFC 4180 and neutralizes formula prefixes.
 static func _csv_escape(value: String) -> String:
-	if value.contains(",") or value.contains("\"") or value.contains("\n") or value.contains("\r"):
-		return "\"%s\"" % value.replace("\"", "\"\"")
-	return value
+	var safe_value: String = "'" + value if _has_csv_formula_prefix(value) else value
+	if (
+		safe_value.contains(",")
+		or safe_value.contains("\"")
+		or safe_value.contains("\n")
+		or safe_value.contains("\r")
+	):
+		return "\"%s\"" % safe_value.replace("\"", "\"\"")
+	return safe_value
 
 
 ## Returns the cells dictionary from a chapter dict (or empty dict).
@@ -950,12 +1392,17 @@ static func is_seq_heading(trimmed: String) -> bool:
 	return trimmed.to_upper().begins_with("SEQ.")
 
 
-## Returns true if `trimmed` looks like a Fountain scene heading.
+## Returns true if `trimmed` looks like a Fountain 1.1 scene heading (EN or RU, incl. `EST.` and forced `.`).
 static func is_scene_heading(trimmed: String) -> bool:
 	var up: String = trimmed.to_upper()
-	if up.begins_with("INT.") or up.begins_with("EXT.") or up.begins_with("INT./EXT."):
-		return true
-	if up.begins_with("INT/EXT") or up.begins_with("I/E.") or up.begins_with("I/E "):
+	for prefix: String in [
+		"INT.", "EXT.", "EST.", "INT ", "EXT ", "EST ",
+		"INT./EXT.", "INT/EXT.", "INT/EXT ", "I/E.", "I/E ",
+		"ИНТ.", "НАТ.", "ИНТ./НАТ.", "ИНТ/НАТ"
+	]:
+		if up.begins_with(prefix):
+			return true
+	if up == "INT/EXT" or up == "I/E":
 		return true
 	return trimmed.begins_with(".") and not trimmed.begins_with("..") and trimmed.length() > 1
 
@@ -972,25 +1419,52 @@ static func is_seq_or_heading_or_transition(trimmed: String) -> bool:
 	return is_seq_heading(trimmed) or is_scene_heading(trimmed) or is_transition(trimmed)
 
 
-## Returns true if `trimmed` is a Fountain character cue line.
-static func is_character_cue(trimmed: String, prev_blank: bool) -> bool:
-	if not prev_blank or trimmed.length() > 48:
+## Returns true if `trimmed` is a Fountain 1.1 character cue (supports `@` forced and lookahead).
+static func is_character_cue(
+	trimmed: String,
+	prev_blank: bool,
+	next_non_blank: bool = true
+) -> bool:
+	if not prev_blank or not next_non_blank or trimmed.is_empty() or trimmed.length() > 64:
 		return false
-	if is_seq_or_heading_or_transition(trimmed):
+	if is_seq_or_heading_or_transition(trimmed) or is_page_break(trimmed) or is_centered(trimmed):
 		return false
-	if trimmed.begins_with("=") or trimmed.begins_with("[[") or trimmed.begins_with("#"):
+	if (
+		trimmed.begins_with("=") or trimmed.begins_with("[[") or trimmed.begins_with("#")
+		or trimmed.begins_with("(") or trimmed.begins_with(">")
+		or trimmed.begins_with("!") or trimmed.begins_with("~")
+	):
 		return false
-	if trimmed.begins_with("(") or trimmed.begins_with(">"):
-		return false
-	var stripped: String = trimmed.trim_prefix("@").trim_suffix("^").strip_edges()
+	if trimmed.begins_with("@"):
+		var forced_name: String = trimmed.substr(1).strip_edges()
+		if forced_name.ends_with("^"):
+			forced_name = forced_name.substr(0, forced_name.length() - 1).strip_edges()
+		return not forced_name.is_empty()
+	var stripped: String = trimmed
+	if stripped.ends_with("^"):
+		stripped = stripped.substr(0, stripped.length() - 1).strip_edges()
+	var paren_idx: int = stripped.find("(")
+	var name_part: String = (
+		stripped.substr(0, paren_idx).strip_edges() if paren_idx > 0 else stripped
+	)
 	var has_letter: bool = false
-	for i: int in range(stripped.length()):
-		var ch: String = stripped.substr(i, 1)
+	for i: int in range(name_part.length()):
+		var ch: String = name_part.substr(i, 1)
 		if ch != ch.to_upper():
 			return false
 		if ch != ch.to_lower():
 			has_letter = true
 	return has_letter
+
+
+## Returns true if `trimmed` is a Fountain page break (`===` or more `=` characters).
+static func is_page_break(trimmed: String) -> bool:
+	if trimmed.length() < 3:
+		return false
+	for i: int in range(trimmed.length()):
+		if trimmed.substr(i, 1) != "=":
+			return false
+	return true
 
 
 ## Returns true if `trimmed` is a Fountain parenthetical line `(like this)`.
@@ -1000,7 +1474,7 @@ static func is_parenthetical(trimmed: String) -> bool:
 
 ## Returns true if `trimmed` is a Fountain synopsis line (`= summary`, excluding page breaks).
 static func is_synopsis(trimmed: String) -> bool:
-	return trimmed.begins_with("=") and not trimmed.begins_with("===")
+	return trimmed.begins_with("=") and not is_page_break(trimmed)
 
 
 ## Returns true if `trimmed` is a centered Fountain line (`>text<`).
@@ -1008,13 +1482,15 @@ static func is_centered(trimmed: String) -> bool:
 	return trimmed.begins_with(">") and trimmed.ends_with("<") and trimmed.length() > 2
 
 
-## Extracts a normalized uppercase scene prefix (`INT. `, `EXT. `, `INT./EXT. `, `I/E. `) or `""`.
+## Extracts a normalized uppercase scene prefix (`INT. `, `EXT. `, `EST. `, `INT./EXT. `, `I/E. `).
 static func extract_scene_prefix(raw_line: String) -> String:
 	var up: String = raw_line.strip_edges().to_upper()
-	if up.begins_with("INT./EXT.") or up.begins_with("INT/EXT ") or up == "INT/EXT":
+	if up.begins_with("INT./EXT.") or up.begins_with("INT/EXT.") or up.begins_with("INT/EXT ") or up == "INT/EXT":
 		return "INT./EXT. "
 	if up.begins_with("I/E.") or up.begins_with("I/E ") or up == "I/E":
 		return "I/E. "
+	if up.begins_with("EST.") or up.begins_with("EST "):
+		return "EST. "
 	if up.begins_with("EXT.") or up.begins_with("EXT "):
 		return "EXT. "
 	if up.begins_with("INT.") or up.begins_with("INT "):
@@ -1055,20 +1531,29 @@ static func _is_character_cue(trimmed: String, prev_blank: bool) -> bool:
 	return is_character_cue(trimmed, prev_blank)
 
 
-## Escapes `[` to `[lb]` and wraps inline `[[notes]]` in muted italic green BBCode.
-static func _escape_and_style_inline(text: String) -> String:
+## Escapes `[` to `[lb]` and formats inline `[[notes]]` and Fountain 1.1 emphasis for BBCode.
+static func _format_inline_bbcode(text: String) -> String:
 	var out: String = ""
 	var idx: int = 0
 	var length: int = text.length()
 	while idx < length:
 		var open_pos: int = text.find("[[", idx)
 		if open_pos < 0:
-			out += text.substr(idx).replace("[", "[lb]")
+			var seg_tail: String = text.substr(idx).replace("[", "[lb]")
+			out += _apply_emphasis_tags(
+				seg_tail, "[b][i]", "[/i][/b]", "[b]", "[/b]", "[i]", "[/i]", "[u]", "[/u]"
+			)
 			break
-		out += text.substr(idx, open_pos - idx).replace("[", "[lb]")
+		var seg_pre: String = text.substr(idx, open_pos - idx).replace("[", "[lb]")
+		out += _apply_emphasis_tags(
+			seg_pre, "[b][i]", "[/i][/b]", "[b]", "[/b]", "[i]", "[/i]", "[u]", "[/u]"
+		)
 		var close_pos: int = text.find("]]", open_pos + 2)
 		if close_pos < 0:
-			out += text.substr(open_pos).replace("[", "[lb]")
+			var seg_rem: String = text.substr(open_pos).replace("[", "[lb]")
+			out += _apply_emphasis_tags(
+				seg_rem, "[b][i]", "[/i][/b]", "[b]", "[/b]", "[i]", "[/i]", "[u]", "[/u]"
+			)
 			break
 		var note_inner: String = text.substr(open_pos + 2, close_pos - open_pos - 2)
 		out += "[i][color=#6EE7B7][lb][lb]%s]][/color][/i]" % note_inner.replace("[", "[lb]")
@@ -1076,40 +1561,212 @@ static func _escape_and_style_inline(text: String) -> String:
 	return out
 
 
-## Styles a single non-blank Fountain line into BBCode.
-static func _style_fountain_line(
-	raw_line: String,
-	trimmed: String,
-	prev_blank: bool,
-	in_dialogue: bool
+## Formats inline Fountain 1.1 emphasis for printable HTML (strips inline `[[notes]]`).
+static func _format_inline_html(text: String) -> String:
+	var no_notes: String = _strip_inline_notes(text)
+	var escaped: String = _escape_html(no_notes)
+	return _apply_emphasis_tags(
+		escaped, "<strong><em>", "</em></strong>", "<strong>", "</strong>",
+		"<em>", "</em>", "<u>", "</u>"
+	)
+
+
+## Removes inline `[[...]]` notes from printable HTML text.
+static func _strip_inline_notes(text: String) -> String:
+	var out: String = ""
+	var idx: int = 0
+	var length: int = text.length()
+	while idx < length:
+		var open_pos: int = text.find("[[", idx)
+		if open_pos < 0:
+			out += text.substr(idx)
+			break
+		out += text.substr(idx, open_pos - idx)
+		var close_pos: int = text.find("]]", open_pos + 2)
+		if close_pos < 0:
+			out += text.substr(open_pos)
+			break
+		idx = close_pos + 2
+	return out.strip_edges()
+
+
+## Converts Fountain inline `***`, `**`, `*`, and `_` emphasis markers into target tags.
+static func _apply_emphasis_tags(
+	text: String,
+	bi_o: String,
+	bi_c: String,
+	b_o: String,
+	b_c: String,
+	i_o: String,
+	i_c: String,
+	u_o: String,
+	u_c: String
 ) -> String:
-	var safe_trim: String = _escape_and_style_inline(trimmed)
-	var out: String = _escape_and_style_inline(raw_line)
-	if trimmed.to_upper().begins_with("SEQ."):
-		out = "[b][color=#F59E0B]%s[/color][/b]" % safe_trim
-	elif trimmed.begins_with("# ") and trimmed.contains(":"):
-		out = "[color=#38BDF8]%s[/color]" % safe_trim
-	elif trimmed.begins_with("=") and not trimmed.begins_with("==="):
-		out = "[i][color=#858E9D]%s[/color][/i]" % safe_trim
-	elif _is_scene_heading(trimmed):
-		out = "[b][color=#60A5FA]%s[/color][/b]" % safe_trim
-	elif trimmed.begins_with(">") and trimmed.ends_with("<") and trimmed.length() > 2:
-		out = "[center]%s[/center]" % _escape_and_style_inline(
-			trimmed.substr(1, trimmed.length() - 2).strip_edges()
-		)
-	elif _is_transition(trimmed):
-		var t_txt: String = trimmed.substr(1).strip_edges() if trimmed.begins_with(">") else trimmed
-		out = "[right][b]%s[/b][/right]" % _escape_and_style_inline(t_txt)
-	elif _is_character_cue(trimmed, prev_blank):
-		out = "[center][b]%s[/b][/center]" % safe_trim
-	elif in_dialogue and trimmed.begins_with("(") and trimmed.ends_with(")"):
-		out = "[center][i][color=#9CA3AF]%s[/color][/i][/center]" % safe_trim
-	elif in_dialogue:
-		out = "[indent]%s[/indent]" % safe_trim
+	var out: String = ""
+	var i: int = 0
+	var n: int = text.length()
+	while i < n:
+		var ch: String = text.substr(i, 1)
+		if ch == "\\" and i + 1 < n:
+			var next_ch: String = text.substr(i + 1, 1)
+			if next_ch == "*" or next_ch == "_":
+				out += next_ch
+				i += 2
+				continue
+		if text.substr(i, 3) == "***":
+			var close_bi: int = text.find("***", i + 3)
+			if close_bi > i + 3:
+				out += bi_o + text.substr(i + 3, close_bi - i - 3) + bi_c
+				i = close_bi + 3
+				continue
+		if text.substr(i, 2) == "**":
+			var close_b: int = text.find("**", i + 2)
+			if close_b > i + 2:
+				out += b_o + text.substr(i + 2, close_b - i - 2) + b_c
+				i = close_b + 2
+				continue
+		if ch == "*":
+			var close_i: int = _find_single_emphasis_close(text, i + 1, "*")
+			if close_i > i + 1:
+				out += i_o + text.substr(i + 1, close_i - i - 1) + i_c
+				i = close_i + 1
+				continue
+		if ch == "_":
+			var prev_word: bool = i > 0 and _is_word_char(text.substr(i - 1, 1))
+			if not prev_word:
+				var close_u: int = _find_underline_close(text, i + 1)
+				if close_u > i + 1:
+					out += u_o + text.substr(i + 1, close_u - i - 1) + u_c
+					i = close_u + 1
+					continue
+		out += ch
+		i += 1
 	return out
 
 
-## Builds Fountain title-page header lines from project metadata.
+## Finds the matching closing `*` skipping escaped `\*` and `**` runs.
+static func _find_single_emphasis_close(text: String, start_idx: int, marker: String) -> int:
+	var n: int = text.length()
+	var j: int = start_idx
+	while j < n:
+		var ch: String = text.substr(j, 1)
+		if ch == "\\" and j + 1 < n:
+			j += 2
+			continue
+		if ch == marker:
+			return j
+		j += 1
+	return -1
+
+
+## Finds the matching closing `_` bounded on the right by end-of-string or non-word char.
+static func _find_underline_close(text: String, start_idx: int) -> int:
+	var n: int = text.length()
+	var j: int = start_idx
+	while j < n:
+		var ch: String = text.substr(j, 1)
+		if ch == "\\" and j + 1 < n:
+			j += 2
+			continue
+		if ch == "_":
+			var next_word: bool = j + 1 < n and _is_word_char(text.substr(j + 1, 1))
+			if not next_word:
+				return j
+		j += 1
+	return -1
+
+
+## Returns true if `ch` is a Unicode letter or ASCII digit.
+static func _is_word_char(ch: String) -> bool:
+	if ch.is_empty():
+		return false
+	if ch != ch.to_lower() or ch != ch.to_upper():
+		return true
+	return ch >= "0" and ch <= "9"
+
+
+## Creates a typed Fountain AST token dictionary.
+static func _make_ast_token(
+	tok_type: String,
+	text: String,
+	raw: String,
+	dual: bool,
+	level: int,
+	forced: bool
+) -> Dictionary:
+	return {
+		"type": tok_type,
+		"text": text,
+		"raw": raw,
+		"dual": dual,
+		"level": level,
+		"forced": forced
+	}
+
+
+## Strips single-line, inline, and multi-line `/* ... */` boneyards before AST classification.
+static func _strip_boneyard_lines(raw_lines: PackedStringArray) -> Array[Dictionary]:
+	var entries: Array[Dictionary] = []
+	var in_boneyard: bool = false
+	for raw_line: String in raw_lines:
+		var had_boneyard: bool = in_boneyard
+		var clean: String = ""
+		var idx: int = 0
+		var n: int = raw_line.length()
+		while idx < n:
+			if in_boneyard:
+				var end_pos: int = raw_line.find("*/", idx)
+				if end_pos < 0:
+					idx = n
+					break
+				in_boneyard = false
+				idx = end_pos + 2
+			else:
+				var start_pos: int = raw_line.find("/*", idx)
+				if start_pos < 0:
+					clean += raw_line.substr(idx)
+					break
+				had_boneyard = true
+				clean += raw_line.substr(idx, start_pos - idx)
+				in_boneyard = true
+				idx = start_pos + 2
+		if had_boneyard and clean.strip_edges().is_empty():
+			entries.append({"kind": "boneyard", "raw": raw_line, "clean": ""})
+		else:
+			entries.append({"kind": "line", "raw": raw_line, "clean": clean})
+	return entries
+
+
+## Returns true if the next non-boneyard line after `idx` exists and is non-blank.
+static func _has_next_non_blank_line(entries: Array[Dictionary], idx: int) -> bool:
+	var j: int = idx + 1
+	var count: int = entries.size()
+	while j < count:
+		var e: Dictionary = entries[j]
+		if str(e.get("kind", "line")) == "boneyard":
+			j += 1
+			continue
+		return not str(e.get("clean", "")).strip_edges().is_empty()
+	return false
+
+
+## Counts leading `#` characters (clamped to 1..6) on a Fountain section heading line.
+static func _count_leading_hashes(trimmed: String) -> int:
+	var lvl: int = 0
+	while lvl < trimmed.length() and lvl < 6 and trimmed.substr(lvl, 1) == "#":
+		lvl += 1
+	return maxi(1, lvl)
+
+
+## Returns true if `trimmed` is a standalone `[[note]]` line without trailing text.
+static func _is_standalone_note(trimmed: String) -> bool:
+	if not trimmed.begins_with("[[") or not trimmed.ends_with("]]") or trimmed.length() < 4:
+		return false
+	var first_close: int = trimmed.find("]]", 2)
+	return first_close == trimmed.length() - 2
+
+
+## Builds Fountain title-page header lines from project metadata (incl. extended Fountain keys).
 static func _build_fountain_title_page(project: Dictionary) -> Array[String]:
 	var tp: Dictionary = _get_title_page(project)
 	var lines: Array[String] = []
@@ -1121,9 +1778,21 @@ static func _build_fountain_title_page(project: Dictionary) -> Array[String]:
 	var author: String = str(tp.get("author", "")).strip_edges()
 	if not author.is_empty():
 		lines.append("Author: %s" % author)
+	var source: String = str(tp.get("source", "")).strip_edges()
+	if not source.is_empty():
+		lines.append("Source: %s" % source)
 	var draft_date: String = str(tp.get("draft_date", "")).strip_edges()
 	if not draft_date.is_empty():
 		lines.append("Draft date: %s" % draft_date)
+	var contact: String = str(tp.get("contact", "")).strip_edges()
+	if not contact.is_empty():
+		lines.append("Contact: %s" % contact)
+	var copyright_s: String = str(tp.get("copyright", "")).strip_edges()
+	if not copyright_s.is_empty():
+		lines.append("Copyright: %s" % copyright_s)
+	var notes_s: String = str(tp.get("notes", "")).strip_edges()
+	if not notes_s.is_empty():
+		lines.append("Notes: %s" % notes_s)
 	lines.append("")
 	return lines
 
@@ -1132,48 +1801,70 @@ static func _build_fountain_title_page(project: Dictionary) -> Array[String]:
 static func _build_html_title_page(tp: Dictionary, title: String) -> String:
 	var credit: String = _escape_html(str(tp.get("credit", "Written by")).strip_edges())
 	var author: String = _escape_html(str(tp.get("author", "")).strip_edges())
+	var source: String = _escape_html(str(tp.get("source", "")).strip_edges())
 	var draft_date: String = _escape_html(str(tp.get("draft_date", "")).strip_edges())
+	var contact: String = _escape_html(str(tp.get("contact", "")).strip_edges())
+	var copyright_s: String = _escape_html(str(tp.get("copyright", "")).strip_edges())
+	var notes_s: String = _escape_html(str(tp.get("notes", "")).strip_edges())
 	var html: String = "<div class=\"title-page\"><h1>%s</h1>" % _escape_html(title)
 	if not author.is_empty():
 		html += "<p>%s</p><p>%s</p>" % [credit, author]
+	if not source.is_empty():
+		html += "<p>%s</p>" % source
 	if not draft_date.is_empty():
 		html += "<p>%s</p>" % draft_date
+	if not contact.is_empty():
+		html += "<p>%s</p>" % contact
+	if not copyright_s.is_empty():
+		html += "<p>%s</p>" % copyright_s
+	if not notes_s.is_empty():
+		html += "<p class=\"note\">%s</p>" % notes_s
 	return html + "</div>"
 
 
-## Converts Fountain body text into HTML paragraphs with screenplay CSS classes.
+## Converts Fountain body text into printable HTML driven by `parse_fountain_ast`.
 static func _fountain_to_html_blocks(fountain_text: String) -> String:
-	var lines: PackedStringArray = fountain_text.replace("\r\n", "\n").split("\n")
+	var tokens: Array[Dictionary] = parse_fountain_ast(fountain_text)
 	var blocks: Array[String] = []
-	var prev_blank: bool = true
-	var in_dialogue: bool = false
-	for raw_line: String in lines:
-		var trimmed: String = raw_line.strip_edges()
-		if trimmed.is_empty():
-			in_dialogue = false
-			prev_blank = true
+	var idx: int = 0
+	var count: int = tokens.size()
+	while idx < count:
+		var tok: Dictionary = tokens[idx]
+		var ttype: String = str(tok.get("type", "action"))
+		if ttype in ["blank", "boneyard", "section", "synopsis", "note"]:
+			idx += 1
 			continue
-		var cls: String = "action"
-		if trimmed.to_upper().begins_with("SEQ."):
-			cls = "seq-heading"
-			in_dialogue = false
-		elif _is_scene_heading(trimmed):
-			cls = "scene-heading"
-			in_dialogue = false
-		elif _is_transition(trimmed):
-			cls = "transition"
-			in_dialogue = false
-		elif trimmed.begins_with("=") or trimmed.begins_with("[["):
-			cls = "note"
-		elif _is_character_cue(trimmed, prev_blank):
-			cls = "character"
-			in_dialogue = true
-		elif in_dialogue and trimmed.begins_with("(") and trimmed.ends_with(")"):
-			cls = "parenthetical"
-		elif in_dialogue:
-			cls = "dialogue"
-		blocks.append("<p class=\"%s\">%s</p>" % [cls, _escape_html(trimmed)])
-		prev_blank = false
+		if ttype == "page_break":
+			blocks.append("<div class=\"page-break\"></div>")
+			idx += 1
+			continue
+		if ttype == "character" and not bool(tok.get("dual", false)):
+			var left_grp: Dictionary = _collect_dialogue_group(tokens, idx)
+			var left_tokens: Array[Dictionary] = left_grp["tokens"]
+			var next_idx: int = int(left_grp["next_idx"])
+			var peek_idx: int = _skip_blank_and_ignored(tokens, next_idx)
+			if (
+				peek_idx < count
+				and str(tokens[peek_idx].get("type", "")) == "character"
+				and bool(tokens[peek_idx].get("dual", false))
+			):
+				var right_grp: Dictionary = _collect_dialogue_group(tokens, peek_idx)
+				var right_tokens: Array[Dictionary] = right_grp["tokens"]
+				var left_html: String = _render_dialogue_group_html(left_tokens)
+				var right_html: String = _render_dialogue_group_html(right_tokens)
+				blocks.append(
+					("<div class=\"dual-dialogue\"><div class=\"dual-column\">%s</div>"
+					+ "<div class=\"dual-column\">%s</div></div>") % [left_html, right_html]
+				)
+				idx = int(right_grp["next_idx"])
+				continue
+			blocks.append(_render_dialogue_group_html(left_tokens))
+			idx = next_idx
+			continue
+		var cls: String = _ast_type_to_html_class(ttype)
+		var text: String = str(tok.get("text", ""))
+		blocks.append("<p class=\"%s\">%s</p>" % [cls, _format_inline_html(text)])
+		idx += 1
 	return "\n".join(blocks)
 
 
@@ -1183,6 +1874,342 @@ static func _escape_html(text: String) -> String:
 		text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 		.replace("\"", "&quot;")
 	)
+
+
+## Collects one character cue plus its contiguous parenthetical/dialogue tokens.
+static func _collect_dialogue_group(tokens: Array[Dictionary], start_idx: int) -> Dictionary:
+	var group: Array[Dictionary] = [tokens[start_idx]]
+	var j: int = start_idx + 1
+	var count: int = tokens.size()
+	while j < count:
+		var ttype: String = str(tokens[j].get("type", ""))
+		if ttype == "parenthetical" or ttype == "dialogue":
+			group.append(tokens[j])
+			j += 1
+		else:
+			break
+	return {"tokens": group, "next_idx": j}
+
+
+## Advances past blank and non-printing tokens (`boneyard`, `section`, `synopsis`, `note`).
+static func _skip_blank_and_ignored(tokens: Array[Dictionary], start_idx: int) -> int:
+	var j: int = start_idx
+	var count: int = tokens.size()
+	while j < count:
+		var ttype: String = str(tokens[j].get("type", ""))
+		if ttype in ["blank", "boneyard", "section", "synopsis", "note"]:
+			j += 1
+		else:
+			break
+	return j
+
+
+## Renders a single character/parenthetical/dialogue token group as HTML paragraphs.
+static func _render_dialogue_group_html(group_tokens: Array[Dictionary]) -> String:
+	var parts: Array[String] = []
+	for tok: Dictionary in group_tokens:
+		var ttype: String = str(tok.get("type", "dialogue"))
+		var cls: String = _ast_type_to_html_class(ttype)
+		parts.append("<p class=\"%s\">%s</p>" % [cls, _format_inline_html(str(tok.get("text", "")))])
+	return "\n".join(parts)
+
+
+## Maps an AST token type string to its printable HTML CSS class name.
+static func _ast_type_to_html_class(ttype: String) -> String:
+	match ttype:
+		"seq_heading": return "seq-heading"
+		"scene_heading": return "scene-heading"
+		"character": return "character"
+		"parenthetical": return "parenthetical"
+		"dialogue": return "dialogue"
+		"transition": return "transition"
+		"centered": return "centered"
+		"lyric": return "lyric"
+		_: return "action"
+
+
+## Counts Final Draft US Letter printable lines from AST tokens (handling dual dialogue and breaks).
+static func _count_ast_print_lines(tokens: Array[Dictionary]) -> int:
+	var total: int = 0
+	var idx: int = 0
+	var count: int = tokens.size()
+	while idx < count:
+		var tok: Dictionary = tokens[idx]
+		var ttype: String = str(tok.get("type", "action"))
+		if ttype in ["blank", "boneyard", "section", "synopsis", "note"]:
+			idx += 1
+			continue
+		if ttype == "page_break":
+			if total > 0:
+				var rem: int = total % LINES_PER_PAGE
+				if rem != 0:
+					total += LINES_PER_PAGE - rem
+			idx += 1
+			continue
+		if ttype == "character" and not bool(tok.get("dual", false)):
+			var left_grp: Dictionary = _collect_dialogue_group(tokens, idx)
+			var left_tokens: Array[Dictionary] = left_grp["tokens"]
+			var next_idx: int = int(left_grp["next_idx"])
+			var peek_idx: int = _skip_blank_and_ignored(tokens, next_idx)
+			if (
+				peek_idx < count
+				and str(tokens[peek_idx].get("type", "")) == "character"
+				and bool(tokens[peek_idx].get("dual", false))
+			):
+				var right_grp: Dictionary = _collect_dialogue_group(tokens, peek_idx)
+				var right_tokens: Array[Dictionary] = right_grp["tokens"]
+				total += 1 + maxi(
+					_count_dialogue_group_lines(left_tokens),
+					_count_dialogue_group_lines(right_tokens)
+				)
+				idx = int(right_grp["next_idx"])
+				continue
+			total += 1 + _count_dialogue_group_lines(left_tokens)
+			idx = next_idx
+			continue
+		var text: String = str(tok.get("text", ""))
+		match ttype:
+			"seq_heading", "scene_heading":
+				total += 1 + _wrapped_line_count(text, 60)
+			"transition":
+				total += 1 + _wrapped_line_count(text, 60)
+			"lyric":
+				total += _wrapped_line_count(text, 35)
+			"centered":
+				total += 1 + _wrapped_line_count(text, 60)
+			"character":
+				total += 1 + _wrapped_line_count(text, 38)
+			"parenthetical":
+				total += _wrapped_line_count(text, 25)
+			"dialogue":
+				total += _wrapped_line_count(text, 35)
+			_:
+				total += 1 + _wrapped_line_count(text, 60)
+		idx += 1
+	return total
+
+
+## Counts wrapped line height of one character/parenthetical/dialogue group.
+static func _count_dialogue_group_lines(group_tokens: Array[Dictionary]) -> int:
+	var lines_sum: int = 0
+	for tok: Dictionary in group_tokens:
+		var ttype: String = str(tok.get("type", "dialogue"))
+		var text: String = str(tok.get("text", ""))
+		if ttype == "character":
+			lines_sum += _wrapped_line_count(text, 38)
+		elif ttype == "parenthetical":
+			lines_sum += _wrapped_line_count(text, 25)
+		else:
+			lines_sum += _wrapped_line_count(text, 35)
+	return lines_sum
+
+
+## Returns how many US Letter Courier 12pt lines `text` occupies at `chars_per_line`.
+static func _wrapped_line_count(text: String, chars_per_line: int) -> int:
+	var clean_len: int = text.strip_edges().length()
+	if clean_len <= 0:
+		return 1
+	return maxi(1, int(ceil(float(clean_len) / float(maxi(1, chars_per_line)))))
+
+
+## Parses Fountain 1.1 title-page key-value block (single-line and indented multi-line values).
+static func _parse_fountain_title_page_block(
+	lines: PackedStringArray,
+	fallback_title: String
+) -> Dictionary:
+	var tp: Dictionary = _make_empty_title_page(fallback_title)
+	var idx: int = 0
+	var matched_any: bool = false
+	var last_key: String = ""
+	while idx < lines.size():
+		var raw: String = lines[idx]
+		var trimmed: String = raw.strip_edges()
+		if trimmed.is_empty():
+			if matched_any:
+				idx += 1
+				break
+			idx += 1
+			continue
+		if (raw.begins_with("   ") or raw.begins_with("\t")) and not last_key.is_empty():
+			var existing: String = str(tp.get(last_key, ""))
+			tp[last_key] = trimmed if existing.is_empty() else (existing + "\n" + trimmed)
+			idx += 1
+			continue
+		var colon: int = trimmed.find(":")
+		if colon <= 0:
+			break
+		var key: String = trimmed.substr(0, colon).strip_edges().to_lower()
+		var val: String = trimmed.substr(colon + 1).strip_edges()
+		var mapped: String = _map_fountain_title_key(key)
+		if mapped.is_empty():
+			break
+		tp[mapped] = val
+		last_key = mapped
+		matched_any = true
+		idx += 1
+	return {"title_page": tp, "body_start": idx if matched_any else 0}
+
+
+## Maps Fountain title-page key names to normalized `script.title_page` dictionary keys.
+static func _map_fountain_title_key(raw_key: String) -> String:
+	match raw_key:
+		"title": return "title"
+		"credit": return "credit"
+		"author", "authors": return "author"
+		"draft date", "date": return "draft_date"
+		"source": return "source"
+		"contact": return "contact"
+		"copyright": return "copyright"
+		"notes": return "notes"
+		_: return ""
+
+
+## Splits a `SEQ. <code> — <title>` heading line into `{seq_code, title}` for import.
+static func _parse_import_seq_line(line: String) -> Dictionary:
+	var rest: String = line.strip_edges().substr(4).strip_edges()
+	if rest.is_empty():
+		return {"seq_code": "", "title": ""}
+	for sep: String in [" — ", "—", " – ", "–", " - ", ": ", ":"]:
+		var sep_idx: int = rest.find(sep)
+		if sep_idx > 0:
+			return {
+				"seq_code": rest.substr(0, sep_idx).strip_edges(),
+				"title": rest.substr(sep_idx + sep.length()).strip_edges()
+			}
+	var sp_idx: int = rest.find(" ")
+	if sp_idx > 0:
+		return {
+			"seq_code": rest.substr(0, sp_idx).strip_edges(),
+			"title": rest.substr(sp_idx + 1).strip_edges()
+		}
+	return {"seq_code": rest, "title": ""}
+
+
+## Builds an empty normalized title-page dictionary without preloading `ProjectSchema`.
+static func _make_empty_title_page(title: String) -> Dictionary:
+	return {
+		"title": title,
+		"credit": "Written by",
+		"author": "",
+		"draft_date": "",
+		"source": "",
+		"contact": "",
+		"copyright": "",
+		"notes": ""
+	}
+
+
+## Builds a new chapter dictionary matching `ProjectSchema.create_chapter` without circular preload.
+static func _make_import_chapter(ch_num: int, title: String) -> Dictionary:
+	var safe_num: int = maxi(1, ch_num)
+	var ch_id: String = "ch_%d_%d" % [safe_num, int(Time.get_ticks_usec())]
+	var slot_counts: Array[int] = [12, 12, 12]
+	return {
+		"id": ch_id,
+		"chapter_num": safe_num,
+		"title": title.strip_edges() if not title.strip_edges().is_empty() else "Chapter %d" % safe_num,
+		"mission": "",
+		"framework_id": "none",
+		"subtype": "",
+		"craft_lens_id": "none",
+		"include_beat_examples": false,
+		"backtracking_mods": [],
+		"matrix": {
+			"act_count": 3,
+			"cols_per_act": 3,
+			"rows": 4,
+			"act_slot_counts": slot_counts,
+			"deck_source": "kgb",
+			"target_scene_count": 0,
+			"cells": {}
+		},
+		"beat_bank": [],
+		"propp": {"formula_string": "", "moves": [], "tokens": []},
+		"prompt_text": "",
+		"story_text": "",
+		"ref_board": {"view_offset": [0.0, 0.0], "zoom": 1.0, "images": [], "media_refs": [], "groups": []}
+	}
+
+
+## Appends imported beat dictionaries into free matrix cells of `chapter`, expanding rows if needed.
+static func _append_beats_to_chapter(
+	project: Dictionary,
+	chapter: Dictionary,
+	beat_scripts: Dictionary,
+	beats: Array[Dictionary]
+) -> int:
+	if beats.is_empty():
+		return 0
+	var mat_var: Variant = chapter.get("matrix")
+	if not (mat_var is Dictionary):
+		chapter["matrix"] = {
+			"act_count": 3, "cols_per_act": 3, "rows": 4,
+			"act_slot_counts": [12, 12, 12], "deck_source": "kgb",
+			"target_scene_count": 0, "cells": {}
+		}
+	var mat: Dictionary = chapter["matrix"]
+	if not (mat.get("cells") is Dictionary):
+		mat["cells"] = {}
+	var cells: Dictionary = mat["cells"]
+	var act_count: int = clampi(int(mat.get("act_count", 3)), 1, 5)
+	var cols: int = clampi(int(mat.get("cols_per_act", 3)), 1, 6)
+	var rows: int = maxi(4, int(mat.get("rows", 4)))
+	var existing_sorted: Array[String] = get_sorted_filled_coords(chapter)
+	var start_act: int = 0
+	var start_slot: int = 0
+	if not existing_sorted.is_empty():
+		var last_pos: Vector3i = parse_coord(existing_sorted[existing_sorted.size() - 1])
+		if last_pos.x >= 0:
+			start_act = clampi(last_pos.x, 0, act_count - 1)
+			start_slot = maxi(0, last_pos.y) * cols + maxi(0, last_pos.z) + 1
+	var uid_seq: int = maxi(1, int(project.get("beat_uid_seq", 1)))
+	var ch_id: String = str(chapter.get("id", ""))
+	var added: int = 0
+	var slot_cursor: int = start_slot
+	for b_dict: Dictionary in beats:
+		var r_idx: int = slot_cursor / cols
+		var c_idx: int = slot_cursor % cols
+		var coord: String = "a%d_r%d_c%d" % [start_act, r_idx, c_idx]
+		while cells.has(coord) and is_cell_filled(cells[coord] as Dictionary):
+			slot_cursor += 1
+			r_idx = slot_cursor / cols
+			c_idx = slot_cursor % cols
+			coord = "a%d_r%d_c%d" % [start_act, r_idx, c_idx]
+		if r_idx + 1 > rows:
+			rows = r_idx + 1
+		var buid: String = "b_%d" % uid_seq
+		uid_seq += 1
+		var b_body: String = str(b_dict.get("body", "")).strip_edges()
+		var b_title: String = str(b_dict.get("title", "Scene %d" % (added + 1))).strip_edges()
+		if b_title.is_empty():
+			b_title = "Scene %d" % (added + 1)
+		var raw_seq: String = str(b_dict.get("seq_code", "")).strip_edges()
+		var use_seq: String = ""
+		if not raw_seq.is_empty():
+			var vres: Dictionary = validate_seq_code(raw_seq, chapter)
+			if bool(vres.get("valid", false)):
+				use_seq = str(vres.get("normalized", ""))
+		cells[coord] = {
+			"beat_uid": buid,
+			"seq_code": use_seq,
+			"custom_title": b_title,
+			"beat_ids": [],
+			"synopsis": "",
+			"notes": b_body,
+			"color_tag": "",
+			"locked": false
+		}
+		if not ch_id.is_empty():
+			beat_scripts["%s::%s" % [ch_id, buid]] = b_body
+		slot_cursor += 1
+		added += 1
+	mat["rows"] = rows
+	var slot_counts: Array[int] = []
+	for _a: int in range(act_count):
+		slot_counts.append(rows * cols)
+	mat["act_slot_counts"] = slot_counts
+	project["beat_uid_seq"] = uid_seq
+	return added
 
 
 ## Extracts the `script.title_page` dictionary from a project.
@@ -1332,7 +2359,7 @@ static func _check_beat_missing_entities(
 			issues.append(miss)
 
 
-## Scans Fountain lines for `_is_character_cue` speakers missing from registered characters.
+## Scans Fountain AST `character` tokens for speakers missing from registered characters.
 static func _check_beat_speaker_cues(
 	beat: Dictionary,
 	body_text: String,
@@ -1345,33 +2372,28 @@ static func _check_beat_speaker_cues(
 	var ch_id: String = str(beat.get("chapter_id", ""))
 	var buid: String = str(beat.get("beat_uid", ""))
 	var seq_code: String = str(beat.get("seq_code", ""))
-	var lines: PackedStringArray = body_text.replace("\r\n", "\n").split("\n")
-	var prev_blank: bool = true
+	var tokens: Array[Dictionary] = parse_fountain_ast(body_text)
 	var flagged_in_beat: Dictionary = {}
-	for raw_line: String in lines:
-		var trimmed: String = raw_line.strip_edges()
-		if trimmed.is_empty():
-			prev_blank = true
+	for tok: Dictionary in tokens:
+		if str(tok.get("type", "")) != "character":
 			continue
-		if _is_character_cue(trimmed, prev_blank):
-			var speaker: String = _normalize_speaker_cue(trimmed)
-			if not speaker.is_empty() and not char_lookup.has(speaker):
-				if not flagged_in_beat.has(speaker):
-					flagged_in_beat[speaker] = true
-					var warn: Dictionary = {
-						"code": "unknown_speaker",
-						"severity": "warning",
-						"chapter_id": ch_id,
-						"beat_uid": buid,
-						"seq_code": seq_code,
-						"speaker": speaker,
-						"message": "SEQ. %s has unregistered speaker cue '%s'" % [
-							seq_code, speaker
-						]
-					}
-					unknown_speakers.append(warn)
-					issues.append(warn)
-		prev_blank = false
+		var speaker: String = _normalize_speaker_cue(str(tok.get("text", "")))
+		if not speaker.is_empty() and not char_lookup.has(speaker):
+			if not flagged_in_beat.has(speaker):
+				flagged_in_beat[speaker] = true
+				var warn: Dictionary = {
+					"code": "unknown_speaker",
+					"severity": "warning",
+					"chapter_id": ch_id,
+					"beat_uid": buid,
+					"seq_code": seq_code,
+					"speaker": speaker,
+					"message": "SEQ. %s has unregistered speaker cue '%s'" % [
+						seq_code, speaker
+					]
+				}
+				unknown_speakers.append(warn)
+				issues.append(warn)
 
 
 ## Strips Fountain `@` / `^` markers and trailing `(V.O.)`-style extensions from a cue line.
@@ -1396,7 +2418,8 @@ static func truncate_excerpt(text: String, max_chars: int) -> String:
 static func build_chapter_draft_context(
 	project: Dictionary,
 	beat: Dictionary,
-	draft_mode: String = "replace"
+	draft_mode: String = "replace",
+	lang: String = "en"
 ) -> Dictionary:
 	var ctx: Dictionary = {
 		"framework_id": "",
@@ -1404,8 +2427,11 @@ static func build_chapter_draft_context(
 		"mission": "",
 		"backtracking_mods": [] as Array[String],
 		"story_text": "",
+		"prior_chapters_continuity": "",
 		"prev_beat": {},
 		"next_beat": {},
+		"incoming_beats": [] as Array[Dictionary],
+		"outgoing_beats": [] as Array[Dictionary],
 		"draft_mode": "append" if draft_mode == "append" else "replace"
 	}
 	var ch_id: String = str(beat.get("chapter_id", "")).strip_edges()
@@ -1426,15 +2452,238 @@ static func build_chapter_draft_context(
 			if not m_str.is_empty():
 				mods.append(m_str)
 	ctx["backtracking_mods"] = mods
-	ctx["story_text"] = truncate_excerpt(str(ch.get("story_text", "")), MAX_STORY_EXCERPT_CHARS)
+	ctx["prior_chapters_continuity"] = ChapterContinuityCls.build_prior_chapters_recap(
+		project, ch_id, lang
+	)
+	var all_beats: Array[Dictionary] = collect_project_beats(project, "")
 	var ch_beats: Array[Dictionary] = collect_project_beats(project, ch_id)
 	var target_idx: int = _find_beat_index_in_list(ch_beats, beat)
+	var mat_var: Variant = ch.get("matrix")
+	var act_count: int = (
+		maxi(1, int((mat_var as Dictionary).get("act_count", 3)))
+		if mat_var is Dictionary else 3
+	)
+	var beat_progress: float = TreatmentWindowCls.compute_beat_progress(
+		ch_beats, target_idx, beat, act_count
+	)
+	ctx["act_count"] = act_count
+	ctx["beat_progress"] = beat_progress
+	ctx["story_text"] = TreatmentWindowCls.extract_beat_aligned_excerpt(
+		str(ch.get("story_text", "")),
+		MAX_STORY_EXCERPT_CHARS,
+		beat_progress,
+		int(beat.get("act", -1)),
+		act_count
+	)
 	var beat_scripts: Dictionary = _get_beat_scripts(project)
-	if target_idx > 0:
+	var link_lookup: Dictionary = _build_beat_link_target_lookup(all_beats)
+	var resolved_beat: Dictionary = ch_beats[target_idx] if target_idx >= 0 else beat
+	var outgoing_beats: Array[Dictionary] = _resolve_outgoing_neighbor_beats(
+		resolved_beat, beat, link_lookup, beat_scripts
+	)
+	var incoming_beats: Array[Dictionary] = _resolve_incoming_neighbor_beats(
+		resolved_beat, all_beats, link_lookup, beat_scripts
+	)
+	ctx["incoming_beats"] = incoming_beats
+	ctx["outgoing_beats"] = outgoing_beats
+	if not incoming_beats.is_empty():
+		ctx["prev_beat"] = incoming_beats[0]
+	elif target_idx > 0:
 		ctx["prev_beat"] = _build_neighbor_beat_summary(ch_beats[target_idx - 1], beat_scripts)
-	if target_idx >= 0 and target_idx + 1 < ch_beats.size():
+	elif target_idx == 0:
+		ctx["prev_beat"] = ChapterContinuityCls.get_boundary_neighbor_beat(
+			project, ch_id, -1, beat_scripts, collect_project_beats, _build_neighbor_beat_summary
+		)
+	if not outgoing_beats.is_empty():
+		ctx["next_beat"] = outgoing_beats[0]
+	elif target_idx >= 0 and target_idx + 1 < ch_beats.size():
 		ctx["next_beat"] = _build_neighbor_beat_summary(ch_beats[target_idx + 1], beat_scripts)
+	elif target_idx >= 0 and target_idx == ch_beats.size() - 1:
+		ctx["next_beat"] = ChapterContinuityCls.get_boundary_neighbor_beat(
+			project, ch_id, 1, beat_scripts, collect_project_beats, _build_neighbor_beat_summary
+		)
 	return ctx
+
+
+## Builds lookup dictionaries mapping link target keys to beat dictionaries across all beats.
+static func _build_beat_link_target_lookup(all_beats: Array[Dictionary]) -> Dictionary:
+	var by_composite: Dictionary = {}
+	var by_uid: Dictionary = {}
+	var by_seq: Dictionary = {}
+	var by_node: Dictionary = {}
+	for b_dict: Dictionary in all_beats:
+		var ch_id: String = str(b_dict.get("chapter_id", "")).strip_edges()
+		var uid: String = str(b_dict.get("beat_uid", "")).strip_edges()
+		var seq: String = str(b_dict.get("seq_code", "")).strip_edges()
+		if not ch_id.is_empty() and not uid.is_empty():
+			by_composite["%s::%s" % [ch_id, uid]] = b_dict
+		if not uid.is_empty() and not by_uid.has(uid):
+			by_uid[uid] = b_dict
+		if not seq.is_empty() and not by_seq.has(seq):
+			by_seq[seq] = b_dict
+		if not seq.is_empty() and not uid.is_empty():
+			by_node["seq_%s_%s" % [seq.to_lower(), uid.to_lower()]] = b_dict
+	return {
+		"by_composite": by_composite,
+		"by_uid": by_uid,
+		"by_seq": by_seq,
+		"by_node": by_node
+	}
+
+
+## Resolves a link target key against `link_lookup`, returning `{}` when not found.
+static func _lookup_beat_by_link_target(
+	target_key: String,
+	cur_ch_id: String,
+	link_lookup: Dictionary
+) -> Dictionary:
+	var clean: String = target_key.strip_edges()
+	if clean.is_empty():
+		return {}
+	var by_composite: Dictionary = link_lookup.get("by_composite", {})
+	var by_uid: Dictionary = link_lookup.get("by_uid", {})
+	var by_seq: Dictionary = link_lookup.get("by_seq", {})
+	var by_node: Dictionary = link_lookup.get("by_node", {})
+	var local_key: String = "%s::%s" % [cur_ch_id, clean]
+	var found_var: Variant = null
+	if by_composite.has(clean):
+		found_var = by_composite.get(clean)
+	elif by_composite.has(local_key):
+		found_var = by_composite.get(local_key)
+	elif by_uid.has(clean):
+		found_var = by_uid.get(clean)
+	elif by_seq.has(clean):
+		found_var = by_seq.get(clean)
+	elif by_node.has(clean.to_lower()):
+		found_var = by_node.get(clean.to_lower())
+	return found_var if found_var is Dictionary else {}
+
+
+## Records any outgoing link in `beat["links"]` whose target does not exist in `link_lookup`.
+static func _check_beat_dangling_links(
+	beat: Dictionary,
+	link_lookup: Dictionary,
+	dangling_links: Array[Dictionary],
+	issues: Array[Dictionary]
+) -> void:
+	var links_var: Variant = beat.get("links")
+	if not (links_var is Array):
+		return
+	var ch_id: String = str(beat.get("chapter_id", "")).strip_edges()
+	var buid: String = str(beat.get("beat_uid", "")).strip_edges()
+	var seq_code: String = str(beat.get("seq_code", "")).strip_edges()
+	for link_var: Variant in (links_var as Array):
+		if not (link_var is Dictionary):
+			continue
+		var link: Dictionary = link_var
+		var target_key: String = str(link.get("target", "")).strip_edges()
+		if target_key.is_empty():
+			continue
+		var resolved: Dictionary = _lookup_beat_by_link_target(target_key, ch_id, link_lookup)
+		if not resolved.is_empty():
+			continue
+		var diag: Dictionary = {
+			"code": "dangling_link",
+			"severity": "error",
+			"chapter_id": ch_id,
+			"beat_uid": buid,
+			"seq_code": seq_code,
+			"target": target_key,
+			"label": str(link.get("label", "")).strip_edges(),
+			"message": "SEQ. %s links to missing target '%s'" % [seq_code, target_key]
+		}
+		dangling_links.append(diag)
+		issues.append(diag)
+
+
+## Resolves explicit outgoing link targets for `resolved_beat` into neighbor summaries.
+static func _resolve_outgoing_neighbor_beats(
+	resolved_beat: Dictionary,
+	input_beat: Dictionary,
+	link_lookup: Dictionary,
+	beat_scripts: Dictionary
+) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var links: Array[Dictionary] = extract_cell_links(input_beat)
+	if links.is_empty():
+		links = extract_cell_links(resolved_beat)
+	if links.is_empty():
+		return out
+	var cur_ch_id: String = str(resolved_beat.get("chapter_id", "")).strip_edges()
+	for link: Dictionary in links:
+		var target_key: String = str(link.get("target", "")).strip_edges()
+		if target_key.is_empty():
+			continue
+		var label: String = str(link.get("label", "")).strip_edges()
+		var cond: String = str(link.get("condition", "")).strip_edges()
+		var target_b: Dictionary = _lookup_beat_by_link_target(target_key, cur_ch_id, link_lookup)
+		var entry: Dictionary = {}
+		if not target_b.is_empty():
+			entry = _build_neighbor_beat_summary(target_b, beat_scripts)
+			entry["chapter_id"] = str(target_b.get("chapter_id", "")).strip_edges()
+			entry["chapter_num"] = int(target_b.get("chapter_num", 1))
+			entry["beat_uid"] = str(target_b.get("beat_uid", "")).strip_edges()
+		else:
+			entry = {
+				"seq_code": "",
+				"custom_title": target_key,
+				"beat_ids": [] as Array[int],
+				"act": -1,
+				"excerpt": "",
+				"missing_target": true
+			}
+		entry["target"] = target_key
+		entry["link_label"] = label
+		entry["link_condition"] = cond
+		out.append(entry)
+	return out
+
+
+## Resolves beats across `all_beats` whose explicit outgoing links point to `target_beat`.
+static func _resolve_incoming_neighbor_beats(
+	target_beat: Dictionary,
+	all_beats: Array[Dictionary],
+	link_lookup: Dictionary,
+	beat_scripts: Dictionary
+) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var target_ch: String = str(target_beat.get("chapter_id", "")).strip_edges()
+	var target_uid: String = str(target_beat.get("beat_uid", "")).strip_edges()
+	var target_key: String = "%s::%s" % [target_ch, target_uid]
+	if target_ch.is_empty() or target_uid.is_empty():
+		return out
+	var seen: Dictionary = {}
+	for src_b: Dictionary in all_beats:
+		var src_links: Array[Dictionary] = extract_cell_links(src_b)
+		if src_links.is_empty():
+			continue
+		var src_ch: String = str(src_b.get("chapter_id", "")).strip_edges()
+		var src_uid: String = str(src_b.get("beat_uid", "")).strip_edges()
+		for link: Dictionary in src_links:
+			var t_ref: String = str(link.get("target", "")).strip_edges()
+			var resolved: Dictionary = _lookup_beat_by_link_target(t_ref, src_ch, link_lookup)
+			if resolved.is_empty():
+				continue
+			var res_key: String = "%s::%s" % [
+				str(resolved.get("chapter_id", "")).strip_edges(),
+				str(resolved.get("beat_uid", "")).strip_edges()
+			]
+			if res_key != target_key:
+				continue
+			var label: String = str(link.get("label", "")).strip_edges()
+			var cond: String = str(link.get("condition", "")).strip_edges()
+			var dedup_key: String = "%s::%s|%s|%s" % [src_ch, src_uid, label, cond]
+			if seen.has(dedup_key):
+				continue
+			seen[dedup_key] = true
+			var entry: Dictionary = _build_neighbor_beat_summary(src_b, beat_scripts)
+			entry["chapter_id"] = src_ch
+			entry["chapter_num"] = int(src_b.get("chapter_num", 1))
+			entry["beat_uid"] = src_uid
+			entry["link_label"] = label
+			entry["link_condition"] = cond
+			out.append(entry)
+	return out
 
 
 ## Finds a chapter dictionary in `project["chapters"]` matching `chapter_id`.

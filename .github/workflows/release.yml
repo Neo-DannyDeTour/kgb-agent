@@ -17,11 +17,16 @@ on:
         type: boolean
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   GODOT_VERSION: "4.8"
   GODOT_RELEASE: "stable"
+  GODOT_LINUX_SHA256: "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893"
+  GODOT_WINDOWS_SHA256: "a7e86c1dcbf8a1846f5f26c3d35a2bdd222459b5fc74c52f13f4422941e38001"
+  GODOT_MACOS_ARM64_SHA256: "dfeed8673bc0795672fd895cec7ec0b0a7fe11185b1bff75cfe9883af6f1868a"
+  GODOT_MACOS_X86_64_SHA256: "257f25b6b488a922db01ada7bb417284d77b8655cde27bb7f52a2835db39fdde"
+  GODOT_TEMPLATES_SHA256: "b8469c093e25fab3b78c8e3e12474cd962550116ba363eac7bb83adc9c730c78"
   MAX_CORE_ARCHIVE_BYTES: "104857600"
 
 jobs:
@@ -35,11 +40,14 @@ jobs:
       - name: Resolve release tag
         id: meta
         shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_ALLOW_UNSIGNED: ${{ inputs.allow_unsigned }}
         run: |
           if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
-            TAG="${{ inputs.tag }}"
+            TAG="${INPUT_TAG}"
             PUBLISH="false"
-            ALLOW_UNSIGNED="${{ inputs.allow_unsigned }}"
+            ALLOW_UNSIGNED="${INPUT_ALLOW_UNSIGNED}"
           else
             TAG="${GITHUB_REF_NAME}"
             PUBLISH="true"
@@ -53,15 +61,29 @@ jobs:
           echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
           echo "allow_unsigned=$ALLOW_UNSIGNED" >> "$GITHUB_OUTPUT"
 
-  build-linux:
-    needs: resolve-tag
+  localization-audit:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Stamp version into export_presets.cfg
-        run: python3 tools/stamp_export_version.py "${{ needs.resolve-tag.outputs.tag }}"
+      - name: Run EN/RU localization parity audit
+        run: python3 tools/audit_localization.py
+
+      - name: Run Python localization unit tests
+        run: python3 -m unittest discover -s tests -p "test_*.py" -v
+
+  build-linux:
+    needs: [resolve-tag, localization-audit]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Stamp version into project.godot and export_presets.cfg
+        env:
+          RELEASE_TAG: ${{ needs.resolve-tag.outputs.tag }}
+        run: python3 tools/stamp_export_version.py "${RELEASE_TAG}"
 
       - name: Install Godot ${{ env.GODOT_VERSION }}-${{ env.GODOT_RELEASE }} and export templates
         shell: bash
@@ -72,12 +94,20 @@ jobs:
           TEMPLATES_TPZ="Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_export_templates.tpz"
 
           curl -fSL "${BASE_URL}/${GODOT_ZIP}" -o "${RUNNER_TEMP}/${GODOT_ZIP}"
+          if ! printf '%s  %s\n' "${GODOT_LINUX_SHA256}" "${RUNNER_TEMP}/${GODOT_ZIP}" | sha256sum -c -; then
+            echo "Error: SHA-256 checksum verification failed for ${GODOT_ZIP}." >&2
+            exit 1
+          fi
           unzip -q "${RUNNER_TEMP}/${GODOT_ZIP}" -d "${RUNNER_TEMP}/godot"
           chmod +x "${RUNNER_TEMP}/godot/Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_linux.x86_64"
           ln -sf "${RUNNER_TEMP}/godot/Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_linux.x86_64" "${RUNNER_TEMP}/godot/godot"
           echo "${RUNNER_TEMP}/godot" >> "$GITHUB_PATH"
 
           curl -fSL "${BASE_URL}/${TEMPLATES_TPZ}" -o "${RUNNER_TEMP}/${TEMPLATES_TPZ}"
+          if ! printf '%s  %s\n' "${GODOT_TEMPLATES_SHA256}" "${RUNNER_TEMP}/${TEMPLATES_TPZ}" | sha256sum -c -; then
+            echo "Error: SHA-256 checksum verification failed for ${TEMPLATES_TPZ}." >&2
+            exit 1
+          fi
           TEMPLATES_DIR="${HOME}/.local/share/godot/export_templates/${GODOT_VERSION}.${GODOT_RELEASE}"
           mkdir -p "${TEMPLATES_DIR}"
           unzip -q "${RUNNER_TEMP}/${TEMPLATES_TPZ}" -d "${RUNNER_TEMP}/templates_extract"
@@ -95,9 +125,11 @@ jobs:
 
       - name: Package Linux core archive and verify size
         shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.resolve-tag.outputs.tag }}
         run: |
           set -euo pipefail
-          ARCHIVE="KGB_Agent-${{ needs.resolve-tag.outputs.tag }}-linux-x86_64.zip"
+          ARCHIVE="KGB_Agent-${RELEASE_TAG}-linux-x86_64.zip"
           (cd dist && zip -r "../${ARCHIVE}" KGB_Agent-linux-x86_64)
           SIZE="$(stat -c%s "${ARCHIVE}")"
           echo "Linux core archive size: ${SIZE} bytes"
@@ -107,22 +139,24 @@ jobs:
           fi
 
       - name: Upload Linux core artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: kgb-agent-linux
           path: KGB_Agent-*-linux-x86_64.zip
           if-no-files-found: error
 
   build-windows:
-    needs: resolve-tag
+    needs: [resolve-tag, localization-audit]
     runs-on: windows-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - name: Stamp version into export_presets.cfg
+      - name: Stamp version into project.godot and export_presets.cfg
         shell: pwsh
-        run: python tools/stamp_export_version.py "${{ needs.resolve-tag.outputs.tag }}"
+        env:
+          RELEASE_TAG: ${{ needs.resolve-tag.outputs.tag }}
+        run: python tools/stamp_export_version.py "$env:RELEASE_TAG"
 
       - name: Install Godot ${{ env.GODOT_VERSION }}-${{ env.GODOT_RELEASE }} and export templates
         shell: pwsh
@@ -133,6 +167,10 @@ jobs:
           $templatesTpz = "Godot_v$env:GODOT_VERSION-$env:GODOT_RELEASE`_export_templates.tpz"
 
           Invoke-WebRequest -Uri "$baseUrl/$godotZip" -OutFile "$env:RUNNER_TEMP\$godotZip"
+          $godotHash = (Get-FileHash -Path "$env:RUNNER_TEMP\$godotZip" -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($godotHash -ne $env:GODOT_WINDOWS_SHA256.ToLowerInvariant()) {
+            throw "SHA-256 checksum verification failed for ${godotZip}: expected $($env:GODOT_WINDOWS_SHA256), got $godotHash"
+          }
           Expand-Archive -Path "$env:RUNNER_TEMP\$godotZip" -DestinationPath "$env:RUNNER_TEMP\godot" -Force
           $godotExe = Join-Path "$env:RUNNER_TEMP\godot" "Godot_v$env:GODOT_VERSION-$env:GODOT_RELEASE`_win64_console.exe"
           if (-not (Test-Path $godotExe)) {
@@ -141,6 +179,10 @@ jobs:
           echo "GODOT_BIN=$godotExe" >> $env:GITHUB_ENV
 
           Invoke-WebRequest -Uri "$baseUrl/$templatesTpz" -OutFile "$env:RUNNER_TEMP\$templatesTpz"
+          $templatesHash = (Get-FileHash -Path "$env:RUNNER_TEMP\$templatesTpz" -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($templatesHash -ne $env:GODOT_TEMPLATES_SHA256.ToLowerInvariant()) {
+            throw "SHA-256 checksum verification failed for ${templatesTpz}: expected $($env:GODOT_TEMPLATES_SHA256), got $templatesHash"
+          }
           $templatesDir = Join-Path $env:APPDATA "Godot\export_templates\$env:GODOT_VERSION.$env:GODOT_RELEASE"
           New-Item -ItemType Directory -Force -Path $templatesDir | Out-Null
           Expand-Archive -Path "$env:RUNNER_TEMP\$templatesTpz" -DestinationPath "$env:RUNNER_TEMP\templates_extract" -Force
@@ -207,9 +249,11 @@ jobs:
 
       - name: Package Windows core archive and verify size
         shell: pwsh
+        env:
+          RELEASE_TAG: ${{ needs.resolve-tag.outputs.tag }}
         run: |
           $ErrorActionPreference = "Stop"
-          $archive = "KGB_Agent-${{ needs.resolve-tag.outputs.tag }}-windows-x86_64.zip"
+          $archive = "KGB_Agent-$env:RELEASE_TAG-windows-x86_64.zip"
           Compress-Archive -Path "dist\KGB_Agent-windows-x86_64" -DestinationPath $archive -Force
           $size = (Get-Item $archive).Length
           Write-Host "Windows core archive size: $size bytes"
@@ -218,35 +262,58 @@ jobs:
           }
 
       - name: Upload Windows core artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: kgb-agent-windows
           path: KGB_Agent-*-windows-x86_64.zip
           if-no-files-found: error
 
   build-macos:
-    needs: resolve-tag
+    needs: [resolve-tag, localization-audit]
     runs-on: macos-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - name: Stamp version into export_presets.cfg
-        run: python3 tools/stamp_export_version.py "${{ needs.resolve-tag.outputs.tag }}"
+      - name: Stamp version into project.godot and export_presets.cfg
+        env:
+          RELEASE_TAG: ${{ needs.resolve-tag.outputs.tag }}
+        run: python3 tools/stamp_export_version.py "${RELEASE_TAG}"
 
       - name: Install Godot ${{ env.GODOT_VERSION }}-${{ env.GODOT_RELEASE }} and export templates
         shell: bash
         run: |
           set -euo pipefail
           BASE_URL="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-${GODOT_RELEASE}"
-          GODOT_ZIP="Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_macos.universal.zip"
+          case "$(uname -m)" in
+            arm64)
+              GODOT_ZIP="Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_macos.arm64.zip"
+              GODOT_MACOS_SHA256="${GODOT_MACOS_ARM64_SHA256}"
+              ;;
+            x86_64)
+              GODOT_ZIP="Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_macos.x86_64.zip"
+              GODOT_MACOS_SHA256="${GODOT_MACOS_X86_64_SHA256}"
+              ;;
+            *)
+              echo "Error: Unsupported macOS architecture: $(uname -m)" >&2
+              exit 1
+              ;;
+          esac
           TEMPLATES_TPZ="Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_export_templates.tpz"
 
           curl -fSL "${BASE_URL}/${GODOT_ZIP}" -o "${RUNNER_TEMP}/${GODOT_ZIP}"
+          if ! printf '%s  %s\n' "${GODOT_MACOS_SHA256}" "${RUNNER_TEMP}/${GODOT_ZIP}" | shasum -a 256 -c -; then
+            echo "Error: SHA-256 checksum verification failed for ${GODOT_ZIP}." >&2
+            exit 1
+          fi
           unzip -q "${RUNNER_TEMP}/${GODOT_ZIP}" -d "${RUNNER_TEMP}/godot"
           echo "GODOT_BIN=${RUNNER_TEMP}/godot/Godot.app/Contents/MacOS/Godot" >> "$GITHUB_ENV"
 
           curl -fSL "${BASE_URL}/${TEMPLATES_TPZ}" -o "${RUNNER_TEMP}/${TEMPLATES_TPZ}"
+          if ! printf '%s  %s\n' "${GODOT_TEMPLATES_SHA256}" "${RUNNER_TEMP}/${TEMPLATES_TPZ}" | shasum -a 256 -c -; then
+            echo "Error: SHA-256 checksum verification failed for ${TEMPLATES_TPZ}." >&2
+            exit 1
+          fi
           TEMPLATES_DIR="${HOME}/Library/Application Support/Godot/export_templates/${GODOT_VERSION}.${GODOT_RELEASE}"
           mkdir -p "${TEMPLATES_DIR}"
           unzip -q "${RUNNER_TEMP}/${TEMPLATES_TPZ}" -d "${RUNNER_TEMP}/templates_extract"
@@ -322,9 +389,11 @@ jobs:
 
       - name: Package macOS core archive and verify size
         shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.resolve-tag.outputs.tag }}
         run: |
           set -euo pipefail
-          ARCHIVE="KGB_Agent-${{ needs.resolve-tag.outputs.tag }}-macos-universal.zip"
+          ARCHIVE="KGB_Agent-${RELEASE_TAG}-macos-universal.zip"
           ditto -c -k --keepParent "dist/KGB_Agent.app" "${ARCHIVE}"
           SIZE="$(stat -f%z "${ARCHIVE}")"
           echo "macOS core archive size: ${SIZE} bytes"
@@ -334,7 +403,7 @@ jobs:
           fi
 
       - name: Upload macOS core artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: kgb-agent-macos
           path: KGB_Agent-*-macos-universal.zip
@@ -343,9 +412,14 @@ jobs:
   publish-release:
     needs: [resolve-tag, build-linux, build-windows, build-macos]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
       - name: Download platform core archives
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: release-assets
           merge-multiple: true
@@ -358,15 +432,32 @@ jobs:
           sha256sum KGB_Agent-*.zip > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
+      - name: Generate and verify Homebrew, Winget, and Flatpak manifests
+        shell: bash
+        env:
+          TAG: ${{ needs.resolve-tag.outputs.tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          python3 tools/generate_package_manifests.py \
+            --version "${TAG}" \
+            --checksums release-assets/SHA256SUMS.txt \
+            --output-dir release-assets/manifests \
+            --repo "${REPO}"
+          (cd release-assets && zip -r "KGB_Agent-${TAG}-package-manifests.zip" manifests)
+
       - name: Upload combined release bundle artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: kgb-agent-release-${{ needs.resolve-tag.outputs.tag }}
-          path: release-assets/*
+          path: |
+            release-assets/KGB_Agent-*.zip
+            release-assets/SHA256SUMS.txt
+            release-assets/manifests/**
 
       - name: Publish GitHub Release
         if: needs.resolve-tag.outputs.publish == 'true'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: ${{ needs.resolve-tag.outputs.tag }}
           name: KGB Agent ${{ needs.resolve-tag.outputs.tag }}
@@ -376,6 +467,7 @@ jobs:
             - **Linux (`x86_64`)**: `KGB_Agent-${{ needs.resolve-tag.outputs.tag }}-linux-x86_64.zip`
             - **Windows (`x86_64`)**: `KGB_Agent-${{ needs.resolve-tag.outputs.tag }}-windows-x86_64.zip` *(Authenticode-signed)*
             - **macOS (`universal`)**: `KGB_Agent-${{ needs.resolve-tag.outputs.tag }}-macos-universal.zip` *(Developer ID signed & Apple notarized)*
+            - **Package Manifests (Homebrew Cask, Winget, Flatpak)**: `KGB_Agent-${{ needs.resolve-tag.outputs.tag }}-package-manifests.zip`
             - **Checksums**: `SHA256SUMS.txt`
 
             ## Optional Video Media Pack (`KGB_Agent-media-pack-clips.zip`)
@@ -384,3 +476,36 @@ jobs:
           files: |
             release-assets/KGB_Agent-*.zip
             release-assets/SHA256SUMS.txt
+
+      - name: Publish core archives to itch.io via butler
+        if: needs.resolve-tag.outputs.publish == 'true'
+        shell: bash
+        env:
+          BUTLER_API_KEY: ${{ secrets.ITCH_API_KEY }}
+          ITCH_TARGET: ${{ vars.ITCH_TARGET || 'neo-dannydetour/kgb-agent' }}
+          RELEASE_TAG: ${{ needs.resolve-tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${BUTLER_API_KEY}" ]]; then
+            echo "::warning::ITCH_API_KEY secret is not configured; skipping itch.io butler publish."
+            exit 0
+          fi
+
+          VERSION="${RELEASE_TAG#v}"
+          curl -fSL "https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default" -o "${RUNNER_TEMP}/butler.zip"
+          unzip -q "${RUNNER_TEMP}/butler.zip" -d "${RUNNER_TEMP}/butler"
+          chmod +x "${RUNNER_TEMP}/butler/butler"
+          "${RUNNER_TEMP}/butler/butler" -V
+
+          "${RUNNER_TEMP}/butler/butler" push \
+            "release-assets/KGB_Agent-${RELEASE_TAG}-linux-x86_64.zip" \
+            "${ITCH_TARGET}:linux-x86_64" \
+            --userversion "${VERSION}"
+          "${RUNNER_TEMP}/butler/butler" push \
+            "release-assets/KGB_Agent-${RELEASE_TAG}-windows-x86_64.zip" \
+            "${ITCH_TARGET}:windows-x86_64" \
+            --userversion "${VERSION}"
+          "${RUNNER_TEMP}/butler/butler" push \
+            "release-assets/KGB_Agent-${RELEASE_TAG}-macos-universal.zip" \
+            "${ITCH_TARGET}:macos-universal" \
+            --userversion "${VERSION}"

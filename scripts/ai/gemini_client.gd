@@ -18,6 +18,11 @@ const PORT: int = 443
 ## Default Google AI Studio model ID.
 const DEFAULT_MODEL: String = "gemini-2.5-flash"
 
+## Safe bounds and default for `generationConfig.maxOutputTokens`.
+const DEFAULT_MAX_OUTPUT_TOKENS: int = 8192
+const MIN_MAX_OUTPUT_TOKENS: int = 256
+const MAX_MAX_OUTPUT_TOKENS: int = 65536
+
 ## Preset Gemini models exposed in AI Settings.
 const PRESET_MODELS: Array[String] = [
 	"gemini-2.5-flash",
@@ -29,6 +34,8 @@ const PRESET_MODELS: Array[String] = [
 ## Shared incremental UTF-8 line buffer preload.
 const Utf8LineBufferCls = preload("res://scripts/ai/utf8_line_buffer.gd")
 const HttpStreamHelperCls = preload("res://scripts/ai/http_stream_helper.gd")
+const StreamTextBufferCls = preload("res://scripts/ai/stream_text_buffer.gd")
+const ReasoningStreamFilterCls = preload("res://scripts/ai/reasoning_stream_filter.gd")
 
 ## Header content type string.
 const HEADER_JSON: String = "Content-Type: application/json"
@@ -72,11 +79,18 @@ var _sse_buffer: Utf8LineBufferCls = Utf8LineBufferCls.new()
 ## Raw byte buffer for non-200 error responses during SSE.
 var _error_body_bytes: PackedByteArray = PackedByteArray()
 
-## Accumulated response text for current generation turn.
-var _accumulated_response: String = ""
+## Accumulated response buffer for current generation turn.
+var _accumulated_response_buf: StreamTextBufferCls = StreamTextBufferCls.new()
+
+## Compatibility property backed by `_accumulated_response_buf` for tests using get/set.
+var _accumulated_response: String:
+	get:
+		return _accumulated_response_buf.to_text()
+	set(value):
+		_accumulated_response_buf.set_text(value)
 
 ## Coalesced text deltas buffered for once-per-frame emission.
-var _frame_token_buffer: String = ""
+var _frame_token_buffer: StreamTextBufferCls = StreamTextBufferCls.new()
 
 ## Latest non-zero candidate token count buffered for emission after tokens.
 var _pending_usage_tokens: int = 0
@@ -86,6 +100,18 @@ var _is_streaming: bool = false
 
 ## Flag preventing duplicate fallback requests per turn.
 var _fallback_attempted: bool = false
+
+## Flag preventing duplicate `Events.thinking_started` emissions per turn.
+var _thinking_notified: bool = false
+
+## Shared stateful streaming filter for inline `<think>...</think>` tags.
+var _reasoning_filter: ReasoningStreamFilterCls = ReasoningStreamFilterCls.new()
+
+## Active `maxOutputTokens` cap for the in-flight generation request.
+var _active_max_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS
+
+## Non-empty finish reason when Gemini stops due to `MAX_TOKENS`.
+var _truncated_stop_reason: String = ""
 
 
 ## Initializes HTTPRequest child nodes and disables idle processing.
@@ -156,13 +182,62 @@ static func migrate_legacy_model(model_id: String) -> String:
 	return clean
 
 
+## Builds the Gemini `generateContent` / `streamGenerateContent` JSON dictionary.
+static func build_chat_payload(
+	system_prompt: String,
+	user_prompt: String,
+	temperature: float = 0.7,
+	max_output_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS
+) -> Dictionary:
+	var resolved_max_tokens: int = clampi(
+		max_output_tokens, MIN_MAX_OUTPUT_TOKENS, MAX_MAX_OUTPUT_TOKENS
+	)
+	var resolved_temp: float = snappedf(clampf(temperature, 0.0, 2.0), 0.01)
+	var payload: Dictionary = {
+		"contents": [
+			{
+				"role": "user",
+				"parts": [{"text": user_prompt}]
+			}
+		],
+		"generationConfig": {
+			"temperature": resolved_temp,
+			"maxOutputTokens": resolved_max_tokens
+		}
+	}
+	if not system_prompt.strip_edges().is_empty():
+		payload["system_instruction"] = {
+			"parts": [{"text": system_prompt}]
+		}
+	return payload
+
+
+## Extracts `candidates[0].finishReason` from a Gemini response dictionary if present.
+static func extract_finish_reason(resp_dict: Dictionary) -> String:
+	var candidates_var: Variant = resp_dict.get("candidates")
+	if not (candidates_var is Array):
+		return ""
+	var candidates_arr: Array = candidates_var
+	if candidates_arr.is_empty() or not (candidates_arr[0] is Dictionary):
+		return ""
+	var cand: Dictionary = candidates_arr[0]
+	var reason_var: Variant = cand.get("finishReason")
+	return str(reason_var).strip_edges() if reason_var != null else ""
+
+
+## Returns true if a Gemini `finishReason` indicates output stopped due to a token limit.
+static func is_truncation_stop_reason(finish_reason: String) -> bool:
+	return finish_reason.strip_edges().to_upper() == "MAX_TOKENS"
+
+
 ## Starts streaming generation via `streamGenerateContent?alt=sse` with `generateContent` fallback.
 func start_chat_stream(
 	api_key: String,
 	model_name: String,
 	system_prompt: String,
 	user_prompt: String,
-	temperature: float = 0.7
+	temperature: float = 0.7,
+	max_output_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS
 ) -> void:
 	var clean_key: String = api_key.strip_edges()
 	var clean_model: String = migrate_legacy_model(model_name)
@@ -177,29 +252,23 @@ func start_chat_stream(
 
 	_active_api_key = clean_key
 	_active_model = clean_model
+	_active_max_tokens = clampi(
+		max_output_tokens, MIN_MAX_OUTPUT_TOKENS, MAX_MAX_OUTPUT_TOKENS
+	)
+	_truncated_stop_reason = ""
 	_stream_start_usec = Time.get_ticks_usec()
 	_sse_buffer.clear()
 	_error_body_bytes.clear()
-	_accumulated_response = ""
-	_frame_token_buffer = ""
+	_accumulated_response_buf.clear()
+	_frame_token_buffer.clear()
 	_pending_usage_tokens = 0
 	_fallback_attempted = false
+	_thinking_notified = false
+	_reasoning_filter.reset()
 
-	var payload: Dictionary = {
-		"contents": [
-			{
-				"role": "user",
-				"parts": [{"text": user_prompt}]
-			}
-		],
-		"generationConfig": {
-			"temperature": temperature
-		}
-	}
-	if not system_prompt.strip_edges().is_empty():
-		payload["system_instruction"] = {
-			"parts": [{"text": system_prompt}]
-		}
+	var payload: Dictionary = build_chat_payload(
+		system_prompt, user_prompt, temperature, _active_max_tokens
+	)
 
 	_pending_body = JSON.stringify(payload)
 	_pending_uri = _build_stream_uri(clean_model)
@@ -220,8 +289,10 @@ func stop_stream() -> void:
 	if not _is_streaming:
 		return
 	print("GeminiClient: Stopping active generation")
-	_frame_token_buffer = ""
+	_frame_token_buffer.clear()
 	_pending_usage_tokens = 0
+	_reasoning_filter.reset()
+	_truncated_stop_reason = ""
 	_http_client.close()
 	if _fallback_http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
 		_fallback_http.cancel_request()
@@ -275,7 +346,11 @@ func _poll_connecting(status: HTTPClient.Status) -> bool:
 		HTTPClient.STATUS_RESOLVING, HTTPClient.STATUS_CONNECTING:
 			return false
 		HTTPClient.STATUS_CONNECTED:
-			var headers: PackedStringArray = PackedStringArray([HEADER_JSON])
+			var clean_key: String = _active_api_key.strip_edges()
+			if clean_key.is_empty():
+				_finish_stream(true, Loc.t("err_gemini_key_missing"))
+				return false
+			var headers: PackedStringArray = _build_auth_headers(clean_key, true)
 			var req_err: Error = _http_client.request(
 				HTTPClient.METHOD_POST,
 				_pending_uri,
@@ -320,8 +395,15 @@ func _process_sse_lines(lines: PackedStringArray) -> bool:
 			var resp_dict: Dictionary = parsed
 			var delta: String = _extract_text_from_response(resp_dict)
 			if not delta.is_empty():
-				_accumulated_response += delta
-				_frame_token_buffer += delta
+				var visible: String = _reasoning_filter.push(delta)
+				if _reasoning_filter.has_seen_thinking():
+					_notify_thinking_started()
+				if not visible.is_empty():
+					_accumulated_response_buf.append(visible)
+					_frame_token_buffer.append(visible)
+			var finish_reason: String = extract_finish_reason(resp_dict)
+			if is_truncation_stop_reason(finish_reason):
+				_truncated_stop_reason = finish_reason
 			_record_usage_if_present(resp_dict)
 	return _is_streaming
 
@@ -329,13 +411,12 @@ func _process_sse_lines(lines: PackedStringArray) -> bool:
 ## Emits coalesced tokens and pending usage metrics for the current frame in strict order.
 func _flush_frame_updates() -> void:
 	if not _frame_token_buffer.is_empty():
-		var batch: String = _frame_token_buffer
-		_frame_token_buffer = ""
-		Events.token_received.emit(batch)
+		Events.token_received.emit(_frame_token_buffer.take_text())
 	if _is_streaming and _pending_usage_tokens > 0:
 		var total_tokens: int = _pending_usage_tokens
 		_pending_usage_tokens = 0
-		Events.stream_metrics_updated.emit(0.0, total_tokens)
+		var tok_per_sec: float = compute_tokens_per_sec(total_tokens, _stream_start_usec)
+		Events.stream_metrics_updated.emit(tok_per_sec, total_tokens)
 
 
 ## Buffers candidate token count if `usageMetadata` is present in Gemini SSE payload.
@@ -354,7 +435,14 @@ func _handle_stream_closed(empty_msg: String) -> void:
 		_handle_sse_http_error()
 		return
 	_process_sse_lines(_sse_buffer.flush())
-	if _accumulated_response.length() > 0:
+	var tail: String = _reasoning_filter.flush(true)
+	if not tail.is_empty():
+		_accumulated_response_buf.append(tail)
+		_frame_token_buffer.append(tail)
+	_flush_frame_updates()
+	if not _is_streaming:
+		return
+	if not _accumulated_response_buf.is_empty():
 		_finish_stream(false, "")
 	else:
 		_trigger_fallback_or_fail(empty_msg)
@@ -367,8 +455,11 @@ func _trigger_fallback_or_fail(reason: String) -> void:
 		return
 
 	_fallback_attempted = true
-	_frame_token_buffer = ""
+	_accumulated_response_buf.clear()
+	_frame_token_buffer.clear()
 	_pending_usage_tokens = 0
+	_thinking_notified = false
+	_reasoning_filter.reset()
 	_http_client.close()
 	_stream_phase = StreamPhase.IDLE
 	set_process(false)
@@ -394,14 +485,19 @@ func _handle_sse_http_error() -> void:
 
 ## Finalizes active Gemini request and emits completion or error signal.
 func _finish_stream(has_error: bool, error_msg: String) -> void:
+	var trunc_reason: String = _truncated_stop_reason
+	var max_tok: int = _active_max_tokens
 	_is_streaming = false
 	_stream_phase = StreamPhase.IDLE
 	_pending_body = ""
 	_pending_uri = ""
 	_active_api_key = ""
 	_stream_start_usec = 0
-	_frame_token_buffer = ""
+	_frame_token_buffer.clear()
 	_pending_usage_tokens = 0
+	_thinking_notified = false
+	_reasoning_filter.reset()
+	_truncated_stop_reason = ""
 	_sse_buffer.clear()
 	_error_body_bytes.clear()
 	set_process(false)
@@ -409,12 +505,23 @@ func _finish_stream(has_error: bool, error_msg: String) -> void:
 
 	if has_error:
 		Events.generation_error.emit(error_msg)
+		print("GeminiClient: Request finished, chars=", _accumulated_response_buf.length())
 	else:
-		Events.generation_finished.emit(_accumulated_response)
-	print("GeminiClient: Request finished, chars=", _accumulated_response.length())
+		var final_text: String = _accumulated_response_buf.to_text()
+		if not trunc_reason.is_empty():
+			Events.generation_truncated.emit("gemini", trunc_reason, max_tok)
+		Events.generation_finished.emit(final_text)
+		print("GeminiClient: Request finished, chars=", final_text.length())
 
 
-## Extracts generated text from a Gemini candidate payload dictionary.
+## Emits `Events.thinking_started` once per generation turn before visible text arrives.
+func _notify_thinking_started() -> void:
+	if not _thinking_notified and _accumulated_response.is_empty():
+		_thinking_notified = true
+		Events.thinking_started.emit(_active_model)
+
+
+## Extracts visible generated text from a Gemini candidate payload, skipping `thought: true` parts.
 func _extract_text_from_response(resp_dict: Dictionary) -> String:
 	var candidates_var: Variant = resp_dict.get("candidates")
 	if not (candidates_var is Array):
@@ -435,6 +542,9 @@ func _extract_text_from_response(resp_dict: Dictionary) -> String:
 	for part_var: Variant in parts_arr:
 		if part_var is Dictionary:
 			var part_dict: Dictionary = part_var
+			if bool(part_dict.get("thought", false)):
+				_notify_thinking_started()
+				continue
 			var txt_var: Variant = part_dict.get("text")
 			if txt_var != null:
 				out_text += str(txt_var)
@@ -514,11 +624,17 @@ func _on_fallback_completed(
 		_finish_stream(true, "Invalid JSON from Gemini API")
 		return
 	var resp_dict: Dictionary = parsed
-	var text_out: String = _extract_text_from_response(resp_dict)
+	var raw_out: String = _extract_text_from_response(resp_dict)
+	if ReasoningStreamFilterCls.has_think_tags(raw_out):
+		_notify_thinking_started()
+	var text_out: String = ReasoningStreamFilterCls.strip_think_blocks(raw_out)
 	if text_out.is_empty():
 		_finish_stream(true, "Gemini returned empty text")
 		return
-	_accumulated_response = text_out
+	var finish_reason: String = extract_finish_reason(resp_dict)
+	if is_truncation_stop_reason(finish_reason):
+		_truncated_stop_reason = finish_reason
+	_accumulated_response_buf.set_text(text_out)
 	Events.token_received.emit(text_out)
 	_emit_usage_if_present(resp_dict)
 	_finish_stream(false, "")

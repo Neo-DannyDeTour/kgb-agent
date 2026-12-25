@@ -47,7 +47,7 @@ static func _test_beat_studio_stream_isolation(
 	events.emit_signal(&"stream_metrics_updated", 42.0, 12)
 	events.emit_signal(&"generation_finished", "INT. CORRIDOR - NIGHT\nLeaked screenplay token.")
 
-	var story_out: RichTextLabel = bs.find_child("StoryOutput", true, false) as RichTextLabel
+	var story_out: TextEdit = bs.find_child("StoryOutput", true, false) as TextEdit
 	var reloaded: Dictionary = data_store.call(&"load_project", proj_id) as Dictionary
 	var r_chs: Array = reloaded.get("chapters", []) as Array
 	var r_ch0: Dictionary = r_chs[0] if not r_chs.is_empty() and r_chs[0] is Dictionary else {}

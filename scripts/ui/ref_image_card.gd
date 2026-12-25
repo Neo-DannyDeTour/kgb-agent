@@ -17,6 +17,9 @@ signal card_clicked(card_id: String, shift_held: bool, ctrl_held: bool)
 ## Emitted incrementally while dragging this card so selected siblings move together.
 signal card_drag_delta(card_id: String, world_delta: Vector2)
 
+## Emitted when the user requests the context menu via keyboard on this card.
+signal card_context_menu_requested(card_id: String, world_pos: Vector2)
+
 ## Theme helper preload for crisp flat dark StyleBoxes.
 const ThemeBuilderCls = preload("res://scripts/ui/theme_builder.gd")
 
@@ -139,6 +142,9 @@ var _cached_mtime: int = -1
 
 ## True when the card is currently showing the missing-file fallback message.
 var _is_missing_state: bool = false
+
+## Cached SafeLauncher-validated absolute OS path from the latest card setup or path update.
+var _validated_abs_path: String = ""
 
 ## Cached texture waiting to be bound when lazy UI hydration builds `_texture_rect`.
 var _pending_tex: ImageTexture = null
@@ -296,6 +302,11 @@ func setup(
 	_has_explicit_size = (sz.x > 0.0 and sz.y > 0.0)
 	_ensure_shared_styles()
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	focus_mode = Control.FOCUS_ALL
+	if not focus_entered.is_connected(_on_focus_changed):
+		focus_entered.connect(_on_focus_changed)
+	if not focus_exited.is_connected(_on_focus_changed):
+		focus_exited.connect(_on_focus_changed)
 	_update_panel_style()
 	var default_size: Vector2 = _init_texture_from_cache_or_placeholder()
 	var target_size: Vector2 = sz if _has_explicit_size else default_size
@@ -335,6 +346,11 @@ func needs_async_load() -> bool:
 	return _needs_async_load
 
 
+## Returns true if this card is in the missing or rejected file state.
+func is_missing_state() -> bool:
+	return _is_missing_state
+
+
 ## Returns the cached file mtime for background staleness checks, or `-1` on cache miss.
 func get_cached_mtime() -> int:
 	return _cached_mtime
@@ -361,6 +377,7 @@ func apply_loaded_texture(tex: ImageTexture, aspect: float, mtime: int = -1) -> 
 	_texture_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_texture_rect.visible = true
 	_missing_lbl.visible = false
+	_update_open_button_state()
 	if not _has_explicit_size and not _is_resizing and not _is_dragging:
 		size = _compute_default_size(_aspect_ratio)
 
@@ -373,29 +390,36 @@ func apply_missing_state() -> void:
 	_pending_tex = null
 	_needs_async_load = false
 	_cached_mtime = -1
+	_validated_abs_path = ""
 	_show_missing_state()
 	if not _has_explicit_size and not _is_resizing and not _is_dragging:
 		size = MISSING_SIZE
 
 
-## Updates `image_path` and header tooltip after a background project copy finishes.
+## Updates `image_path`, re-validates media state, and refreshes header/body UI if built.
 func update_image_path(new_path: String) -> void:
 	image_path = new_path
+	var default_size: Vector2 = _init_texture_from_cache_or_placeholder()
+	if _pending_tex != null and not _has_explicit_size and not _is_resizing and not _is_dragging:
+		size = Vector2(maxf(MIN_WIDTH, default_size.x), maxf(MIN_HEIGHT, default_size.y))
 	if not _ui_built:
 		return
-	_update_header_texts()
-	if _is_missing_state and _missing_lbl != null:
-		_missing_lbl.text = "%s\n%s" % [Loc.t("ref_missing_file"), image_path.get_file()]
+	_sync_built_ui_state()
 
 
-## Updates localized tooltip and missing-file text when the app language changes.
+## Updates localized tooltip, loading, and missing-file text when the app language changes.
 func refresh_locale() -> void:
 	if not _ui_built:
 		return
 	if _open_btn != null:
 		_open_btn.tooltip_text = Loc.t("ref_open_external_tip")
-	if _missing_lbl != null and _is_missing_state:
-		_missing_lbl.text = "%s\n%s" % [Loc.t("ref_missing_file"), image_path.get_file()]
+	if _del_btn != null:
+		_del_btn.tooltip_text = Loc.t("delete_btn")
+	if _missing_lbl != null:
+		if _is_missing_state:
+			_missing_lbl.text = "%s\n%s" % [Loc.t("ref_missing_file"), image_path.get_file()]
+		elif _needs_async_load and _missing_lbl.visible:
+			_missing_lbl.text = Loc.t("ref_loading")
 
 
 ## Builds the compact card layout once and connects internal interaction signals.
@@ -408,8 +432,10 @@ func _build_ui() -> void:
 	focus_mode = Control.FOCUS_ALL
 	custom_minimum_size = Vector2(MIN_WIDTH, MIN_HEIGHT)
 	_update_panel_style()
-	focus_entered.connect(_on_focus_changed)
-	focus_exited.connect(_on_focus_changed)
+	if not focus_entered.is_connected(_on_focus_changed):
+		focus_entered.connect(_on_focus_changed)
+	if not focus_exited.is_connected(_on_focus_changed):
+		focus_exited.connect(_on_focus_changed)
 
 	var root_vbox: VBoxContainer = VBoxContainer.new()
 	root_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -458,7 +484,7 @@ func _build_header(parent_vbox: VBoxContainer) -> void:
 	_del_btn = Button.new()
 	_del_btn.text = "✕"
 	_del_btn.custom_minimum_size = Vector2(24.0, 22.0)
-	_del_btn.tooltip_text = "Delete"
+	_del_btn.tooltip_text = Loc.t("delete_btn")
 	apply_delete_style(_del_btn)
 	_del_btn.pressed.connect(_on_delete_pressed)
 	_header_bar.add_child(_del_btn)
@@ -516,19 +542,29 @@ func _update_header_texts() -> void:
 		ThemeBuilderCls.set_label_tooltip(_title_lbl, image_path)
 
 
+## Enables the external open button only when `image_path` is a safe external raster image.
+func _update_open_button_state() -> void:
+	if _open_btn == null:
+		return
+	_open_btn.disabled = not SafeLauncherCls.is_valid_media_path(
+		image_path, SafeLauncherCls.EXTERNAL_IMAGE_EXTS, true
+	)
+
+
 ## Resolves cached proxy texture without disk I/O or marks card for async worker decode.
 func _init_texture_from_cache_or_placeholder() -> Vector2:
 	var abs_path: String = SafeLauncherCls.validate_media_path(
 		image_path, SafeLauncherCls.IMAGE_EXTS, true
 	)
-	if _open_btn != null:
-		_open_btn.disabled = abs_path.is_empty()
+	_update_open_button_state()
 	if abs_path.is_empty():
 		_needs_async_load = false
 		_cached_mtime = -1
 		_is_missing_state = true
+		_validated_abs_path = ""
 		_pending_tex = null
 		return MISSING_SIZE
+	_validated_abs_path = abs_path
 	var entry: Dictionary = touch_cached_entry(abs_path)
 	if not entry.is_empty():
 		var tex_var: Variant = entry.get("tex")
@@ -551,6 +587,7 @@ func _init_texture_from_cache_or_placeholder() -> Vector2:
 ## Synchronizes header labels and body display once internal child controls exist.
 func _sync_built_ui_state() -> void:
 	_update_header_texts()
+	_update_open_button_state()
 	if _pending_tex != null:
 		_texture_rect.texture = _pending_tex
 		_texture_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -580,7 +617,7 @@ func _show_loading_state() -> void:
 	_texture_rect.texture = null
 	_texture_rect.visible = false
 	_missing_lbl.visible = true
-	_missing_lbl.text = "Loading..."
+	_missing_lbl.text = Loc.t("ref_loading")
 	_aspect_ratio = 1.5
 
 
@@ -596,12 +633,13 @@ func _show_missing_state() -> void:
 	_aspect_ratio = 1.5
 
 
-## Resolves `user://` / `res://` image paths to an absolute OS filesystem path.
+## Resolves `user://` / `res://` image paths to a validated absolute OS filesystem path.
 func _resolve_abs_path() -> String:
-	var trimmed: String = image_path.strip_edges()
-	if trimmed.is_empty():
+	if _is_missing_state:
 		return ""
-	return ProjectSettings.globalize_path(trimmed)
+	if not _validated_abs_path.is_empty():
+		return _validated_abs_path
+	return SafeLauncherCls.validate_media_path(image_path, SafeLauncherCls.IMAGE_EXTS, false)
 
 
 ## Returns the current canvas zoom scale (>= 0.05) used to divide global mouse deltas.
@@ -613,12 +651,23 @@ func _get_zoom() -> float:
 	return 1.0
 
 
-## Handles keyboard nudging, Shift+arrow resizing, Enter to open, and Delete to remove.
+## Handles keyboard selection, menu, nudging, Shift+arrow resizing, Enter, and Delete.
 func _gui_input(event: InputEvent) -> void:
 	if not (event is InputEventKey) or not has_focus():
 		return
 	var key_ev: InputEventKey = event
 	if not key_ev.pressed or key_ev.ctrl_pressed or key_ev.alt_pressed or key_ev.meta_pressed:
+		return
+	if key_ev.keycode == KEY_SPACE:
+		if not key_ev.echo:
+			card_clicked.emit(card_id, key_ev.shift_pressed, not key_ev.shift_pressed)
+			card_focused.emit(card_id)
+		accept_event()
+		return
+	if key_ev.keycode == KEY_MENU or (key_ev.keycode == KEY_F10 and key_ev.shift_pressed):
+		if not key_ev.echo:
+			card_context_menu_requested.emit(card_id, position + size * 0.5)
+		accept_event()
 		return
 	var dir: Vector2 = _arrow_direction(key_ev.keycode)
 	if dir != Vector2.ZERO:
@@ -626,8 +675,11 @@ func _gui_input(event: InputEvent) -> void:
 			var new_w: float = maxf(MIN_WIDTH, size.x + dir.x * RESIZE_STEP)
 			var new_h: float = maxf(MIN_HEIGHT, size.y + dir.y * RESIZE_STEP)
 			size = Vector2(new_w, new_h)
+			_has_explicit_size = true
 		else:
-			position += dir * NUDGE_STEP
+			var step_delta: Vector2 = dir * NUDGE_STEP
+			position += step_delta
+			card_drag_delta.emit(card_id, step_delta)
 		card_changed.emit(chapter_id, card_id, position, size)
 		accept_event()
 		return
@@ -768,7 +820,7 @@ func _on_draw_resize_grip() -> void:
 
 ## Opens the image file in the operating system's default viewer.
 func _on_open_external_pressed() -> void:
-	SafeLauncherCls.open_media_file(image_path, SafeLauncherCls.IMAGE_EXTS)
+	SafeLauncherCls.open_media_file(image_path, SafeLauncherCls.EXTERNAL_IMAGE_EXTS)
 
 
 ## Requests deletion of this reference card.

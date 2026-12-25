@@ -306,6 +306,9 @@ func _build_dialogs() -> void:
 	form.add_child(_aliases_lbl)
 	_aliases_edit = LineEdit.new()
 	form.add_child(_aliases_edit)
+	FocusLifecycleCls.register_dialog_line_edits(
+		_edit_dialog, [_name_edit, _role_edit, _slug_edit, _aliases_edit]
+	)
 
 	_desc_lbl = Label.new()
 	form.add_child(_desc_lbl)
@@ -658,6 +661,7 @@ func _on_delete_confirmed() -> void:
 				del_name = str(item_d.get("display_name", _pending_delete_id))
 				ents.remove_at(i)
 				break
+	EntityRegistryCls.clear_propp_archetype_entity_link(_project, _pending_delete_id, del_name)
 	if _del_cleanup_chk.visible and _del_cleanup_chk.button_pressed:
 		EntityRegistryCls.remove_entity_references(_project, _pending_delete_id)
 	_pending_delete_id = ""

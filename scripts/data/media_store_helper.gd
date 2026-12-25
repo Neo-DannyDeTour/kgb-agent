@@ -102,18 +102,21 @@ static func can_play_clip_locally(clip_path: String) -> bool:
 	return is_inline_video_supported() and clip_file_exists(clip_path)
 
 
-## Copies or links a local MP4/WebM/OGV file into `videos_dir` and returns its filename.
-static func link_breakdown_video(
+## Validates and prepares source/destination paths for copying a breakdown video.
+static func prepare_breakdown_video_copy(
 	source_path: String,
 	video_id: String,
 	videos_dir: String
-) -> String:
+) -> Dictionary:
 	var trimmed: String = source_path.strip_edges()
 	if trimmed.is_empty() or not FileAccess.file_exists(trimmed):
-		return ""
+		return {}
 	var ext: String = trimmed.get_extension().to_lower()
 	if not VIDEO_EXTENSIONS.has(ext):
-		return ""
+		return {}
+	var src_abs: String = resolve_media_path(trimmed)
+	if src_abs.is_empty():
+		return {}
 
 	var videos_abs: String = ProjectSettings.globalize_path(videos_dir)
 	DirAccess.make_dir_recursive_absolute(videos_abs)
@@ -125,10 +128,93 @@ static func link_breakdown_video(
 		stem = "breakdown_video"
 	var target_name: String = "%s.%s" % [stem, ext]
 	var dest_abs: String = videos_abs.path_join(target_name)
+	var needs_copy: bool = src_abs.simplify_path() != dest_abs.simplify_path()
+	return {
+		"target_name": target_name,
+		"src_abs": src_abs,
+		"dest_abs": dest_abs,
+		"needs_copy": needs_copy
+	}
+
+
+## Validates and prepares source/destination paths for copying a custom beat clip.
+static func prepare_custom_clip_copy(
+	source_path: String,
+	beat_id: int,
+	custom_clips_dir: String
+) -> Dictionary:
+	var trimmed: String = source_path.strip_edges()
+	if trimmed.begins_with("user://") or trimmed.begins_with("res://"):
+		return {
+			"dest_path": trimmed,
+			"src_abs": "",
+			"dest_abs": "",
+			"needs_copy": false
+		}
+	if trimmed.is_empty() or not FileAccess.file_exists(trimmed):
+		return {}
+	var ext: String = trimmed.get_extension().to_lower()
+	if not VIDEO_EXTENSIONS.has(ext):
+		return {}
 	var src_abs: String = resolve_media_path(trimmed)
+	if src_abs.is_empty():
+		return {}
+
+	var clips_abs: String = ProjectSettings.globalize_path(custom_clips_dir)
+	DirAccess.make_dir_recursive_absolute(clips_abs)
+
+	var dest_path: String = "%s/beat_%02d_custom.%s" % [custom_clips_dir, beat_id, ext]
+	var dest_abs: String = ProjectSettings.globalize_path(dest_path)
+	var needs_copy: bool = src_abs.simplify_path() != dest_abs.simplify_path()
+	return {
+		"dest_path": dest_path,
+		"src_abs": src_abs,
+		"dest_abs": dest_abs,
+		"needs_copy": needs_copy
+	}
+
+
+## Thread-safely copies `src_abs` to `dest_abs` via a sibling `.tmp` file and atomic rename.
+static func copy_file_atomic(src_abs: String, dest_abs: String) -> Error:
+	if src_abs.is_empty() or dest_abs.is_empty():
+		return ERR_INVALID_PARAMETER
 	if src_abs.simplify_path() == dest_abs.simplify_path():
+		return OK
+	var dest_dir: String = dest_abs.get_base_dir()
+	if not dest_dir.is_empty():
+		DirAccess.make_dir_recursive_absolute(dest_dir)
+	var tmp_abs: String = "%s.%d.%d.tmp" % [
+		dest_abs, OS.get_thread_caller_id(), Time.get_ticks_usec()
+	]
+	var copy_err: Error = DirAccess.copy_absolute(src_abs, tmp_abs)
+	if copy_err != OK:
+		if FileAccess.file_exists(tmp_abs):
+			DirAccess.remove_absolute(tmp_abs)
+		return copy_err
+	var rename_err: Error = DirAccess.rename_absolute(tmp_abs, dest_abs)
+	if rename_err != OK:
+		if FileAccess.file_exists(tmp_abs):
+			DirAccess.remove_absolute(tmp_abs)
+		return rename_err
+	return OK
+
+
+## Copies or links a local MP4/WebM/OGV file into `videos_dir` and returns its filename.
+static func link_breakdown_video(
+	source_path: String,
+	video_id: String,
+	videos_dir: String
+) -> String:
+	var plan: Dictionary = prepare_breakdown_video_copy(source_path, video_id, videos_dir)
+	if plan.is_empty():
+		return ""
+	var target_name: String = str(plan.get("target_name", ""))
+	if not bool(plan.get("needs_copy", true)):
 		return target_name
-	var copy_err: Error = DirAccess.copy_absolute(src_abs, dest_abs)
+	var copy_err: Error = copy_file_atomic(
+		str(plan.get("src_abs", "")),
+		str(plan.get("dest_abs", ""))
+	)
 	return target_name if copy_err == OK else ""
 
 
@@ -138,18 +224,17 @@ static func import_custom_clip_file(
 	beat_id: int,
 	custom_clips_dir: String
 ) -> String:
-	var trimmed: String = source_path.strip_edges()
-	if trimmed.begins_with("user://") or trimmed.begins_with("res://"):
-		return trimmed
-	if not FileAccess.file_exists(trimmed):
+	var plan: Dictionary = prepare_custom_clip_copy(source_path, beat_id, custom_clips_dir)
+	if plan.is_empty():
 		return ""
-	var ext: String = trimmed.get_extension().to_lower()
-	if not VIDEO_EXTENSIONS.has(ext):
-		return ""
-	var dest_path: String = "%s/beat_%02d_custom.%s" % [custom_clips_dir, beat_id, ext]
-	var src_abs: String = resolve_media_path(trimmed)
-	var dest_abs: String = ProjectSettings.globalize_path(dest_path)
-	return dest_path if DirAccess.copy_absolute(src_abs, dest_abs) == OK else ""
+	var dest_path: String = str(plan.get("dest_path", ""))
+	if not bool(plan.get("needs_copy", true)):
+		return dest_path
+	var copy_err: Error = copy_file_atomic(
+		str(plan.get("src_abs", "")),
+		str(plan.get("dest_abs", ""))
+	)
+	return dest_path if copy_err == OK else ""
 
 
 ## Sanitizes a filename stem to safe cross-platform filesystem characters.
