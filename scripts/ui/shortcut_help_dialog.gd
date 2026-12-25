@@ -25,6 +25,7 @@ const SHORTCUT_GROUPS: Array[Array] = [
 			["{mod}+1 .. {mod}+9", "sc_switch_tabs"],
 			["Ctrl+Tab / Ctrl+Shift+Tab", "sc_cycle_tabs"],
 			["{mod}+\\", "sc_toggle_split_view"],
+			["F11 / Alt+Enter", "sc_toggle_fullscreen"],
 			["Escape", "sc_cancel_clear"],
 			["F1 / {mod}+/", "sc_help"]
 		]
@@ -83,6 +84,9 @@ const SHORTCUT_GROUPS: Array[Array] = [
 	]
 ]
 
+## Top header banner title label inside the dialog body.
+var _header_title_label: Label = null
+
 ## Top search input for case-insensitive shortcut and description filtering.
 var _filter_edit: LineEdit = null
 
@@ -104,14 +108,25 @@ func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
 	initial_position = Window.WINDOW_INITIAL_POSITION_CENTER_MAIN_WINDOW_SCREEN
-	size = Vector2i(620, 560)
+	size = Vector2i(660, 580)
+	_apply_dialog_theme()
 	_build_ui()
 	refresh_content()
+
+
+## Applies a sleek dark frosted panel style to the dialog window itself.
+func _apply_dialog_theme() -> void:
+	var win_bg: StyleBoxFlat = ThemeBuilder.make_flat_box(
+		Color(0.067, 0.082, 0.118, 0.96), Color(1.0, 1.0, 1.0, 0.14), 10, 12, 10
+	)
+	add_theme_stylebox_override(&"panel", win_bg)
 
 
 ## Rebuilds all group headers and shortcut rows for the current language and platform.
 func refresh_content() -> void:
 	title = Loc.t("shortcuts_dialog_title")
+	if _header_title_label != null:
+		_header_title_label.text = title
 	if _filter_edit != null:
 		_filter_edit.placeholder_text = Loc.t("shortcuts_filter_placeholder")
 	if _empty_label != null:
@@ -141,18 +156,38 @@ func open_centered() -> void:
 		_filter_edit.call_deferred(&"grab_focus")
 
 
-## Builds the dialog body with a top filter input and focusable scroll container.
+## Builds the dialog body with an accent header, filter input, and focusable scroll container.
 func _build_ui() -> void:
 	var body_vbox: VBoxContainer = VBoxContainer.new()
 	body_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body_vbox.add_theme_constant_override(&"separation", 8)
+	body_vbox.add_theme_constant_override(&"separation", 10)
 	add_child(body_vbox)
+
+	var header_panel: PanelContainer = PanelContainer.new()
+	header_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var hdr_box: StyleBoxFlat = ThemeBuilder.make_flat_box(
+		Color(0.110, 0.141, 0.212, 0.92), Color(0.302, 0.545, 1.0, 0.35), 8, 14, 10
+	)
+	hdr_box.border_width_left = 3
+	hdr_box.border_color = ThemeBuilder.ACCENT
+	header_panel.add_theme_stylebox_override(&"panel", hdr_box)
+	_header_title_label = Label.new()
+	_header_title_label.add_theme_font_size_override(&"font_size", 16)
+	_header_title_label.add_theme_color_override(&"font_color", ThemeBuilder.TEXT_PRIMARY)
+	header_panel.add_child(_header_title_label)
+	body_vbox.add_child(header_panel)
 
 	_filter_edit = LineEdit.new()
 	_filter_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_filter_edit.clear_button_enabled = true
 	_filter_edit.placeholder_text = Loc.t("shortcuts_filter_placeholder")
+	_filter_edit.add_theme_stylebox_override(
+		&"normal",
+		ThemeBuilder.make_flat_box(
+			Color(0.055, 0.067, 0.098, 0.92), Color(1.0, 1.0, 1.0, 0.16), 6, 10, 7
+		)
+	)
 	_filter_edit.text_changed.connect(_on_filter_text_changed)
 	_filter_edit.gui_input.connect(_on_nav_gui_input.bind(_filter_edit))
 	body_vbox.add_child(_filter_edit)
@@ -192,22 +227,36 @@ func _add_group_section(header_key: String, rows_var: Variant) -> Dictionary:
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	panel.add_theme_stylebox_override(
 		&"panel",
-		ThemeBuilder.make_flat_box(ThemeBuilder.BG_PANEL, ThemeBuilder.BORDER, 5, 10, 8)
+		ThemeBuilder.make_flat_box(
+			Color(0.094, 0.114, 0.161, 0.88), Color(1.0, 1.0, 1.0, 0.12), 8, 12, 10
+		)
 	)
 	_content_vbox.add_child(panel)
 
 	var vbox: VBoxContainer = VBoxContainer.new()
 	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vbox.add_theme_constant_override(&"separation", 5)
+	vbox.add_theme_constant_override(&"separation", 3)
 	panel.add_child(vbox)
 
+	var hdr_bar: HBoxContainer = HBoxContainer.new()
+	hdr_bar.add_theme_constant_override(&"separation", 8)
+	var accent_bar: ColorRect = ColorRect.new()
+	accent_bar.color = ThemeBuilder.ACCENT
+	accent_bar.custom_minimum_size = Vector2(3.0, 16.0)
+	hdr_bar.add_child(accent_bar)
 	var hdr: Label = Label.new()
 	hdr.text = Loc.t(header_key)
-	hdr.add_theme_font_size_override(&"font_size", 14)
+	hdr.add_theme_font_size_override(&"font_size", 13)
 	hdr.add_theme_color_override(&"font_color", ThemeBuilder.ACCENT)
-	vbox.add_child(hdr)
+	hdr_bar.add_child(hdr)
+	vbox.add_child(hdr_bar)
+
+	var row_sep: HSeparator = HSeparator.new()
+	row_sep.modulate = Color(1.0, 1.0, 1.0, 0.25)
+	vbox.add_child(row_sep)
 
 	var row_entries: Array[Dictionary] = []
+	var row_idx: int = 0
 	if rows_var is Array:
 		var rows: Array = rows_var
 		for row_var: Variant in rows:
@@ -218,13 +267,14 @@ func _add_group_section(header_key: String, rows_var: Variant) -> Dictionary:
 				continue
 			var combo_text: String = ShortcutHelperCls.format_shortcut(str(row[0]))
 			var desc_text: String = Loc.t(str(row[1]))
-			var row_node: HBoxContainer = _make_shortcut_row(combo_text, desc_text)
+			var row_node: Control = _make_shortcut_row(combo_text, desc_text, row_idx % 2 == 1)
 			vbox.add_child(row_node)
 			row_entries.append({
 				"node": row_node,
 				"combo_lower": combo_text.to_lower(),
 				"desc_lower": desc_text.to_lower()
 			})
+			row_idx += 1
 
 	return {
 		"panel": panel,
@@ -232,28 +282,68 @@ func _add_group_section(header_key: String, rows_var: Variant) -> Dictionary:
 	}
 
 
-## Builds a single horizontal keybinding + localized description row.
-func _make_shortcut_row(combo_text: String, desc_text: String) -> HBoxContainer:
+## Builds a single horizontal keycap pill + localized description row with optional alt tint.
+func _make_shortcut_row(combo_text: String, desc_text: String, alt_bg: bool) -> Control:
+	var row_panel: PanelContainer = PanelContainer.new()
+	row_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var row_box: StyleBoxFlat = StyleBoxFlat.new()
+	row_box.bg_color = Color(1.0, 1.0, 1.0, 0.035) if alt_bg else Color(0.0, 0.0, 0.0, 0.0)
+	row_box.corner_radius_top_left = 4
+	row_box.corner_radius_top_right = 4
+	row_box.corner_radius_bottom_right = 4
+	row_box.corner_radius_bottom_left = 4
+	row_box.content_margin_left = 6.0
+	row_box.content_margin_right = 6.0
+	row_box.content_margin_top = 4.0
+	row_box.content_margin_bottom = 4.0
+	row_panel.add_theme_stylebox_override(&"panel", row_box)
+
 	var hbox: HBoxContainer = HBoxContainer.new()
 	hbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hbox.add_theme_constant_override(&"separation", 12)
+	row_panel.add_child(hbox)
 
-	var key_lbl: Label = Label.new()
-	key_lbl.text = combo_text
-	key_lbl.custom_minimum_size = Vector2(220.0, 0.0)
-	key_lbl.add_theme_font_size_override(&"font_size", 12)
-	key_lbl.add_theme_color_override(&"font_color", ThemeBuilder.STATUS_WARN)
-	hbox.add_child(key_lbl)
+	var key_container: HFlowContainer = HFlowContainer.new()
+	key_container.custom_minimum_size = Vector2(236.0, 0.0)
+	key_container.add_theme_constant_override(&"h_separation", 4)
+	key_container.add_theme_constant_override(&"v_separation", 3)
+	var parts: PackedStringArray = combo_text.split(" / ", false)
+	for i: int in range(parts.size()):
+		if i > 0:
+			var slash_lbl: Label = Label.new()
+			slash_lbl.text = "/"
+			slash_lbl.add_theme_font_size_override(&"font_size", 11)
+			slash_lbl.add_theme_color_override(&"font_color", ThemeBuilder.TEXT_MUTED)
+			key_container.add_child(slash_lbl)
+		key_container.add_child(_make_keycap_pill(parts[i]))
+	hbox.add_child(key_container)
 
 	var desc_lbl: Label = Label.new()
 	desc_lbl.text = desc_text
 	desc_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	desc_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc_lbl.add_theme_font_size_override(&"font_size", 12)
 	desc_lbl.add_theme_color_override(&"font_color", ThemeBuilder.TEXT_PRIMARY)
 	hbox.add_child(desc_lbl)
 
-	return hbox
+	return row_panel
+
+
+## Builds a compact rounded keycap badge panel for a single shortcut chord.
+func _make_keycap_pill(key_text: String) -> PanelContainer:
+	var pill: PanelContainer = PanelContainer.new()
+	var pill_box: StyleBoxFlat = ThemeBuilder.make_flat_box(
+		Color(0.145, 0.176, 0.239, 0.95), Color(1.0, 1.0, 1.0, 0.18), 5, 7, 2
+	)
+	pill_box.border_width_bottom = 2
+	pill.add_theme_stylebox_override(&"panel", pill_box)
+	var lbl: Label = Label.new()
+	lbl.text = key_text
+	lbl.add_theme_font_size_override(&"font_size", 11)
+	lbl.add_theme_color_override(&"font_color", Color(0.95, 0.80, 0.45, 1.0))
+	pill.add_child(lbl)
+	return pill
 
 
 ## Applies live filter text changes and resets scroll to the top of results.

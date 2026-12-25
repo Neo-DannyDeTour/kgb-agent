@@ -87,6 +87,9 @@ var _hardware_probe_requested: bool = false
 @onready var _editor_font_spin: SpinBox = (
 	get_node(GEN_BOX + "DisplayScaleRow/EditorFontSpin") as SpinBox
 )
+@onready var _glass_mode_check: CheckBox = (
+	get_node(GEN_BOX + "DisplayScaleRow/GlassModeCheck") as CheckBox
+)
 @onready var _app_version_label: Label = (
 	get_node(GEN_BOX + "AppInfoRow/AppVersionLabel") as Label
 )
@@ -219,6 +222,7 @@ func _ready() -> void:
 	_export_dir_dialog.dir_selected.connect(_on_export_dir_selected)
 	_ui_scale_option.item_selected.connect(_on_ui_scale_selected)
 	_editor_font_spin.value_changed.connect(_on_editor_font_size_changed)
+	_glass_mode_check.toggled.connect(_on_glass_mode_toggled)
 	_auto_update_check.toggled.connect(_on_auto_update_toggled)
 	_about_help_btn.pressed.connect(_on_about_help_pressed)
 	_max_output_spin.value_changed.connect(_on_max_output_tokens_changed)
@@ -268,6 +272,7 @@ func _ready() -> void:
 	Events.provider_test_completed.connect(_on_provider_test_completed)
 	Events.language_changed.connect(_on_language_changed)
 	Events.ui_scale_changed.connect(_on_ui_scale_changed)
+	Events.glass_mode_changed.connect(_on_glass_mode_changed)
 	Events.auto_update_setting_changed.connect(_on_auto_update_setting_changed)
 	visibility_changed.connect(_on_visibility_changed)
 	AIBackend.ollama.hardware_info_ready.connect(_on_hardware_info_ready)
@@ -330,6 +335,8 @@ func _exit_tree() -> void:
 		Events.language_changed.disconnect(_on_language_changed)
 	if Events.ui_scale_changed.is_connected(_on_ui_scale_changed):
 		Events.ui_scale_changed.disconnect(_on_ui_scale_changed)
+	if Events.glass_mode_changed.is_connected(_on_glass_mode_changed):
+		Events.glass_mode_changed.disconnect(_on_glass_mode_changed)
 	if Events.auto_update_setting_changed.is_connected(_on_auto_update_setting_changed):
 		Events.auto_update_setting_changed.disconnect(_on_auto_update_setting_changed)
 	if AIBackend.ollama.hardware_info_ready.is_connected(_on_hardware_info_ready):
@@ -358,6 +365,7 @@ func _verify_invariants() -> void:
 	assert(_export_dir_dialog != null)
 	assert(_ui_scale_option != null)
 	assert(_editor_font_spin != null)
+	assert(_glass_mode_check != null)
 	assert(_app_version_label != null)
 	assert(_auto_update_check != null)
 	assert(_about_help_btn != null)
@@ -511,6 +519,7 @@ func _apply_localization() -> void:
 	_export_dir_label.text = Loc.t("md_export_dir_lbl")
 	_ui_scale_label.text = Loc.t("ui_scale_lbl")
 	_editor_font_label.text = Loc.t("editor_font_size_lbl")
+	_glass_mode_check.text = Loc.t("settings_glass_mode")
 	_app_version_label.text = Loc.t("about_version_fmt") % UpdateCheckerCls.get_current_version()
 	_auto_update_check.text = Loc.t("about_auto_check_chk")
 	_about_help_btn.text = Loc.t("about_help_settings_btn")
@@ -1486,6 +1495,7 @@ func _sync_display_scale_ui() -> void:
 			best_idx = i
 	_ui_scale_option.select(best_idx)
 	_editor_font_spin.value = float(DataStore.editor_font_size)
+	_glass_mode_check.set_pressed_no_signal(DataStore.glass_mode)
 	_auto_update_check.button_pressed = DataStore.auto_check_updates
 	_syncing_display_ui = false
 
@@ -1505,6 +1515,17 @@ func _on_editor_font_size_changed(value: float) -> void:
 
 ## Keeps GeneralPanel controls synced when UI scale changes via keyboard shortcuts.
 func _on_ui_scale_changed(_scale_factor: float) -> void:
+	_sync_display_scale_ui()
+
+
+## Persists and broadcasts translucent Glass Mode preference from GeneralPanel.
+func _on_glass_mode_toggled(toggled_on: bool) -> void:
+	if not _syncing_display_ui:
+		DataStore.set_glass_mode(toggled_on)
+
+
+## Keeps GeneralPanel Glass Mode CheckBox synced when changed externally.
+func _on_glass_mode_changed(_enabled: bool) -> void:
 	_sync_display_scale_ui()
 
 

@@ -77,6 +77,10 @@ signal language_changed(lang_code: String)
 @warning_ignore("unused_signal")
 signal ui_scale_changed(scale_factor: float)
 
+## Emitted when translucent Glass Mode preference changes in [DataStore].
+@warning_ignore("unused_signal")
+signal glass_mode_changed(enabled: bool)
+
 ## Emitted when a Google AI Studio connection test completes.
 @warning_ignore("unused_signal")
 signal gemini_test_completed(success: bool, message: String)

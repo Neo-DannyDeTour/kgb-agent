@@ -80,6 +80,18 @@ grow_horizontal = 2
 grow_vertical = 2
 color = Color(0.054902, 0.062745, 0.078431, 1)
 
+[node name="BgGradientRect" type="TextureRect" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 6
+
 [node name="RootVBox" type="VBoxContainer" parent="."]
 layout_mode = 1
 anchors_preset = 15
@@ -225,15 +237,10 @@ theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_nav_pressed")
 toggle_mode = true
 text = "Settings"
 
-[node name="ActiveProjectBadge" type="Label" parent="RootVBox/TopBar/Margin/HeaderHBox"]
+[node name="HeaderSpacer" type="Control" parent="RootVBox/TopBar/Margin/HeaderHBox"]
 layout_mode = 2
 size_flags_horizontal = 3
-mouse_filter = 1
-theme_override_colors/font_color = Color(0.607843, 0.639216, 0.690196, 1)
-text = "Project: No Project"
-horizontal_alignment = 2
-clip_text = true
-text_overrun_behavior = 3
+mouse_filter = 2
 
 [node name="SplitViewBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox"]
 layout_mode = 2
@@ -260,14 +267,6 @@ text = "?"
 layout_mode = 2
 tooltip_text = "About KGB Agent, Documentation, Updates & Feedback"
 text = "About"
-
-[node name="StatusDot" type="Label" parent="RootVBox/TopBar/Margin/HeaderHBox"]
-layout_mode = 2
-text = "●"
-
-[node name="ProviderBadge" type="Label" parent="RootVBox/TopBar/Margin/HeaderHBox"]
-layout_mode = 2
-text = ""
 
 [node name="AiStatusBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox"]
 layout_mode = 2
