@@ -285,6 +285,11 @@ var _all_beats_cache: Array[Dictionary] = []
 var _beats_by_id: Dictionary = {}
 ## In-memory normalized project cache keyed by sanitized project ID.
 var _project_cache: Dictionary = {}
+## In-memory flat project metadata summaries keyed by sanitized project ID.
+var _project_metadata_index: Dictionary = {}
+var _project_index_loaded: bool = false
+var _project_dir_scan_count: int = 0
+var _project_load_count: int = 0
 var _clip_counts_cache: Dictionary = {}
 var _custom_clip_exists_cache: Dictionary = {}
 var _project_seq_counter: int = 0
@@ -414,7 +419,15 @@ func open_starter_project() -> String:
 	var sid: String = str(res.get("id", ""))
 	if sid.is_empty():
 		return ""
-	if bool(res.get("created", false)):
+	var created: bool = bool(res.get("created", false))
+	if created:
+		var clean_sid: String = _sanitize_filename(sid)
+		_project_cache.erase(clean_sid)
+		_project_metadata_index.erase(clean_sid)
+	var starter_ref: Dictionary = _load_project_cached_ref(sid)
+	if not starter_ref.is_empty():
+		_upsert_project_summary(sid, starter_ref)
+	if created:
 		Events.project_created.emit(sid)
 	set_active_project(sid)
 	return sid
@@ -545,6 +558,7 @@ func create_project(
 	if _write_json_file(_get_project_path(project_id), project) != OK:
 		return {}
 	_project_cache[project_id] = project.duplicate(true)
+	_upsert_project_summary(project_id, project)
 	Events.project_created.emit(project_id)
 	return project
 
@@ -576,6 +590,7 @@ func save_project(
 	if _write_json_file(file_path, merged) != OK:
 		return ""
 	_project_cache[safe_id] = merged.duplicate(true)
+	_upsert_project_summary(safe_id, merged)
 	Events.project_saved.emit(safe_id)
 	if not history_label.is_empty() and safe_id == active_project_id:
 		history.push_snapshot(history_label, merged)
@@ -589,6 +604,7 @@ func load_project(project_id: String) -> Dictionary:
 	var sid: String = _sanitize_filename(project_id.strip_edges().trim_suffix(".json"))
 	if sid.is_empty():
 		return {}
+	_project_load_count += 1
 	if _project_cache.has(sid):
 		return (_project_cache[sid] as Dictionary).duplicate(true)
 	var loaded: Dictionary = _load_json_dict(_get_project_path(sid))
@@ -598,15 +614,46 @@ func load_project(project_id: String) -> Dictionary:
 		loaded["id"] = sid
 	var norm: Dictionary = ProjectSchemaCls.normalize_project(loaded)
 	_project_cache[sid] = norm.duplicate(true)
+	_upsert_project_summary(sid, norm)
 	return norm
 
-## Clears cached normalized project data for `project_id`, or all entries if empty.
+## Clears cached normalized project data and metadata summaries for `project_id`, or all if empty.
 func invalidate_project_cache(project_id: String = "") -> void:
 	if project_id.is_empty():
 		_project_cache.clear()
+		_project_metadata_index.clear()
+		_project_index_loaded = false
 		return
 	var sid: String = _sanitize_filename(project_id.strip_edges().trim_suffix(".json"))
 	_project_cache.erase(sid)
+	_project_metadata_index.erase(sid)
+	_project_index_loaded = false
+
+## Returns a shallow copy of the indexed metadata summary for `project_id` in O(1), or `{}`.
+func get_project_summary(project_id: String) -> Dictionary:
+	var sid: String = _sanitize_filename(project_id.strip_edges().trim_suffix(".json"))
+	if sid.is_empty():
+		return {}
+	if _project_metadata_index.has(sid):
+		return (_project_metadata_index[sid] as Dictionary).duplicate(false)
+	if _project_index_loaded:
+		return {}
+	var proj_ref: Dictionary = _load_project_cached_ref(sid)
+	if proj_ref.is_empty():
+		return {}
+	var summary: Dictionary = _build_project_summary(sid, proj_ref)
+	_project_metadata_index[sid] = summary
+	return summary.duplicate(false)
+
+## Returns sorted shallow copies of all saved project metadata summaries in O(P log P).
+func list_project_summaries() -> Array[Dictionary]:
+	_ensure_project_metadata_index()
+	var summaries: Array[Dictionary] = []
+	for item_var: Variant in _project_metadata_index.values():
+		if item_var is Dictionary:
+			summaries.append((item_var as Dictionary).duplicate(false))
+	summaries.sort_custom(_compare_projects_desc)
+	return summaries
 
 ## Lists all saved projects sorted by `updated_at` descending.
 func list_projects() -> Array[Dictionary]:
@@ -615,14 +662,7 @@ func list_projects() -> Array[Dictionary]:
 		var proj: Dictionary = load_project(base_id)
 		if not proj.is_empty():
 			projects.append(proj)
-	projects.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		var a_upd: String = str(a.get("updated_at", ""))
-		var b_upd: String = str(b.get("updated_at", ""))
-		return (
-			a_upd > b_upd if a_upd != b_upd
-			else float(a.get("updated_ts", 0.0)) > float(b.get("updated_ts", 0.0))
-		)
-	)
+	projects.sort_custom(_compare_projects_desc)
 	return projects
 
 ## Duplicates an existing project (including its Ref Board media) with a new ID.
@@ -646,6 +686,7 @@ func duplicate_project(project_id: String) -> Dictionary:
 		ProjectBundleCls.delete_project_media_dir(new_id, PROJECT_MEDIA_DIR)
 		return {}
 	_project_cache[new_id] = dup.duplicate(true)
+	_upsert_project_summary(new_id, dup)
 	Events.project_created.emit(new_id)
 	return dup
 
@@ -676,6 +717,7 @@ func import_project_json(source_path: String) -> Dictionary:
 	if imported.is_empty() or _write_json_file(_get_project_path(new_id), imported) != OK:
 		return {}
 	_project_cache[new_id] = imported.duplicate(true)
+	_upsert_project_summary(new_id, imported)
 	Events.project_created.emit(new_id)
 	return imported
 
@@ -689,6 +731,7 @@ func delete_project(project_id: String) -> bool:
 	if FileAccess.file_exists(path):
 		removed = (DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) == OK)
 	_project_cache.erase(safe_id)
+	_project_metadata_index.erase(safe_id)
 	history.flush()
 	history.delete_for_project(safe_id)
 	ProjectBundleCls.delete_project_media_dir(safe_id, PROJECT_MEDIA_DIR)
@@ -739,7 +782,9 @@ func import_project_file(file_path: String) -> Dictionary:
 	if _write_json_file(_get_project_path(new_id), res["project"]) != OK:
 		ProjectBundleCls.delete_project_media_dir(new_id, PROJECT_MEDIA_DIR)
 		return {"ok": false, "error": "Failed to save imported project"}
-	_project_cache[new_id] = (res["project"] as Dictionary).duplicate(true)
+	var imported_proj: Dictionary = res["project"] as Dictionary
+	_project_cache[new_id] = imported_proj.duplicate(true)
+	_upsert_project_summary(new_id, imported_proj)
 	Events.project_created.emit(new_id)
 	return res
 ## Dispatches `.kgb.zip`, `.fountain`, or `.md` import to `WorkerThreadPool` and finalizes on main.
@@ -1365,6 +1410,7 @@ func _apply_history_snapshot(snap: Dictionary) -> bool:
 	if _write_json_file(_get_project_path(active_project_id), normalized) != OK:
 		return false
 	_project_cache[active_project_id] = normalized.duplicate(true)
+	_upsert_project_summary(active_project_id, normalized)
 	Events.project_saved.emit(active_project_id)
 	Events.project_structure_changed.emit(active_project_id, "history")
 	Events.history_changed.emit(active_project_id)
@@ -1391,7 +1437,68 @@ func _load_json_dict(path: String) -> Dictionary:
 ## Serializes a dictionary to formatted JSON on disk atomically via a temporary file.
 func _write_json_file(path: String, data: Dictionary) -> Error:
 	return AtomicJsonWriterCls.write_json(path, data, "\t")
+## Lazily populates `_project_metadata_index` once from `PROJECTS_DIR` without deep copies.
+func _ensure_project_metadata_index() -> void:
+	if _project_index_loaded:
+		return
+	_project_metadata_index.clear()
+	for base_id: String in _list_json_basenames(PROJECTS_DIR):
+		var sid: String = _sanitize_filename(base_id)
+		if sid.is_empty():
+			continue
+		var proj_ref: Dictionary = _load_project_cached_ref(sid)
+		if not proj_ref.is_empty():
+			_project_metadata_index[sid] = _build_project_summary(sid, proj_ref)
+	_project_index_loaded = true
+## Returns cached normalized project dictionary reference without deep-copying.
+func _load_project_cached_ref(project_id: String) -> Dictionary:
+	var sid: String = _sanitize_filename(project_id.strip_edges().trim_suffix(".json"))
+	if sid.is_empty():
+		return {}
+	if _project_cache.has(sid):
+		return _project_cache[sid] as Dictionary
+	var loaded: Dictionary = _load_json_dict(_get_project_path(sid))
+	if loaded.is_empty():
+		return {}
+	if str(loaded.get("id", "")).is_empty():
+		loaded["id"] = sid
+	var norm: Dictionary = ProjectSchemaCls.normalize_project(loaded)
+	_project_cache[sid] = norm
+	return norm
+## Builds a flat metadata summary dictionary from a normalized project dictionary.
+func _build_project_summary(project_id: String, proj: Dictionary) -> Dictionary:
+	var sid: String = _sanitize_filename(project_id.strip_edges().trim_suffix(".json"))
+	var active_ch: Dictionary = ProjectSchemaCls.get_active_chapter(proj)
+	var chapters_var: Variant = proj.get("chapters")
+	var ch_count: int = (chapters_var as Array).size() if chapters_var is Array else 1
+	return {
+		"id": sid,
+		"title": str(proj.get("title", sid)),
+		"premise": str(proj.get("premise", "")),
+		"updated_at": str(proj.get("updated_at", "")),
+		"updated_ts": float(proj.get("updated_ts", 0.0)),
+		"framework_id": str(active_ch.get("framework_id", proj.get("framework_id", "none"))),
+		"active_chapter_title": str(active_ch.get("title", "")).strip_edges(),
+		"chapter_count": ch_count,
+		"beat_count": ProjectSchemaCls.count_total_beats(proj)
+	}
+## Inserts or updates a project summary in `_project_metadata_index`.
+func _upsert_project_summary(project_id: String, proj: Dictionary) -> void:
+	var sid: String = _sanitize_filename(project_id.strip_edges().trim_suffix(".json"))
+	if sid.is_empty() or proj.is_empty():
+		return
+	_project_metadata_index[sid] = _build_project_summary(sid, proj)
+## Comparator sorting project dictionaries or summaries by `updated_at` then `updated_ts` descending.
+func _compare_projects_desc(a: Dictionary, b: Dictionary) -> bool:
+	var a_upd: String = str(a.get("updated_at", ""))
+	var b_upd: String = str(b.get("updated_at", ""))
+	return (
+		a_upd > b_upd if a_upd != b_upd
+		else float(a.get("updated_ts", 0.0)) > float(b.get("updated_ts", 0.0))
+	)
 func _list_json_basenames(dir_path: String) -> Array[String]:
+	if dir_path == PROJECTS_DIR:
+		_project_dir_scan_count += 1
 	var names: Array[String] = []
 	var dir: DirAccess = DirAccess.open(dir_path)
 	if dir == null: return names
