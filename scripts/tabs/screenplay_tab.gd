@@ -75,6 +75,7 @@ var _preview_stale: bool = false
 var _pending_export_ext: String = ""
 var _pending_export_content: String = ""
 var _pending_import_data: Dictionary = {}
+var _pdf_export_busy: bool = false
 
 ## Dirty flags and Tab line-format cycle state for the active beat.
 var _dirty_seq: bool = false
@@ -1059,16 +1060,16 @@ func _on_export_dialog_canceled() -> void:
 
 ## Opens the native PDF export options dialog.
 func _on_export_pdf_pressed() -> void:
-	if _project.is_empty():
+	if _project.is_empty() or _pdf_export_busy:
 		return
 	FocusLifecycleCls.open_modal(
 		_pdf_export_dialog, _pdf_export_dialog.get_ok_button(), _exp_pdf_btn
 	)
 
 
-## Generates and writes a native Courier 12pt US Letter PDF via `DataStore.export_binary_file`.
+## Dispatches native Courier 12pt US Letter PDF generation and disk write to WorkerThreadPool.
 func _on_pdf_export_confirmed() -> void:
-	if _project.is_empty():
+	if _project.is_empty() or _pdf_export_busy:
 		return
 	_flush_all_dirty()
 	var opts: Dictionary = {
@@ -1079,18 +1080,30 @@ func _on_pdf_export_confirmed() -> void:
 		"include_chapter_headings": _pdf_headings_chk.button_pressed,
 		"include_seq_headings": _pdf_headings_chk.button_pressed
 	}
-	var pdf_bytes: PackedByteArray = ScreenplayModelCls.export_project_pdf(
-		_project, _scope_chapter_id, DataStore.language, opts
-	)
-	if pdf_bytes.is_empty():
-		_set_status(Loc.t("status_export_failed") % "pdf", true)
-		return
 	var stem: String = _build_export_stem()
-	var saved_path: String = DataStore.export_binary_file(stem, "pdf", pdf_bytes)
+	_pdf_export_busy = true
+	if is_instance_valid(_exp_pdf_btn):
+		_exp_pdf_btn.disabled = true
+	_set_status(Loc.t("status_exporting_pdf"), false)
+	DataStore.export_screenplay_pdf_async(
+		_project, _scope_chapter_id, DataStore.language, opts, stem, _on_pdf_export_completed
+	)
+
+
+## Updates UI state and status bar when asynchronous PDF export finishes on the main thread.
+func _on_pdf_export_completed(res: Dictionary) -> void:
+	if not is_instance_valid(self):
+		return
+	_pdf_export_busy = false
+	if is_instance_valid(_exp_pdf_btn):
+		_exp_pdf_btn.disabled = false
+	var ok: bool = bool(res.get("ok", false))
+	var saved_path: String = str(res.get("path", ""))
+	var succeeded: bool = ok and not saved_path.is_empty()
 	_set_status(
-		Loc.t("status_export_failed") % "pdf" if saved_path.is_empty()
-		else Loc.t("status_exported_file") % saved_path,
-		saved_path.is_empty()
+		Loc.t("status_exported_file") % saved_path if succeeded
+		else Loc.t("status_export_failed") % "pdf",
+		not succeeded
 	)
 
 

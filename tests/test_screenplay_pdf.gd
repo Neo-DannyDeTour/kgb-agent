@@ -11,8 +11,6 @@ func _process(_delta: float) -> bool:
 		return false
 	_ran = true
 	_run_all_tests()
-	print("SCREENPLAY PDF TESTS: %d passed, %d failed" % [_passed, _failed])
-	quit(0 if _failed == 0 else 1)
 	return false
 
 
@@ -36,18 +34,21 @@ func _run_all_tests() -> void:
 		"res://scripts/data/screenplay_model.gd"
 	) as GDScript
 	_check(paginator_cls != null and pdf_cls != null and model_cls != null, "Load PDF modules")
-	if paginator_cls == null or pdf_cls == null or model_cls == null:
-		return
-	_test_fountain_parsing(paginator_cls)
-	_test_geometry_and_numbering(paginator_cls)
-	_test_orphan_protection(paginator_cls)
-	_test_dialogue_splitting(paginator_cls)
-	_test_special_fountain_elements(paginator_cls)
-	_test_note_and_synopsis_toggles(paginator_cls)
-	_test_pdf_binary_en_and_ru(model_cls)
-	_test_datastore_binary_export(model_cls)
-	_test_performance_120_pages(paginator_cls, pdf_cls)
-	_test_screenplay_tab_ui()
+	if paginator_cls != null and pdf_cls != null and model_cls != null:
+		_test_fountain_parsing(paginator_cls)
+		_test_geometry_and_numbering(paginator_cls)
+		_test_orphan_protection(paginator_cls)
+		_test_dialogue_splitting(paginator_cls)
+		_test_special_fountain_elements(paginator_cls)
+		_test_note_and_synopsis_toggles(paginator_cls)
+		_test_paginator_no_redundant_copies(paginator_cls)
+		_test_pdf_binary_en_and_ru(model_cls)
+		_test_datastore_binary_export(model_cls)
+		_test_performance_120_pages(paginator_cls, pdf_cls)
+		await _test_async_pdf_export(model_cls, pdf_cls)
+		await _test_screenplay_tab_ui()
+	print("SCREENPLAY PDF TESTS: %d passed, %d failed" % [_passed, _failed])
+	quit(0 if _failed == 0 else 1)
 
 
 func _test_fountain_parsing(paginator_cls: GDScript) -> void:
@@ -449,7 +450,7 @@ func _test_datastore_binary_export(model_cls: GDScript) -> void:
 		DirAccess.remove_absolute(glob_escape)
 
 
-func _test_performance_120_pages(paginator_cls: GDScript, pdf_cls: GDScript) -> void:
+func _build_feature_script_120_pages() -> String:
 	var lines: Array[String] = []
 	for s: int in range(260):
 		lines.append("INT. LOCATION %d - DAY" % (s + 1))
@@ -462,7 +463,41 @@ func _test_performance_120_pages(paginator_cls: GDScript, pdf_cls: GDScript) -> 
 		lines.append("PROTAGONIST")
 		lines.append("We keep pushing forward until the final page of the feature script.")
 		lines.append("")
-	var big_script: String = "\n".join(lines)
+	return "\n".join(lines)
+
+
+func _test_paginator_no_redundant_copies(paginator_cls: GDScript) -> void:
+	var script_txt: String = "\n".join([
+		"INT. OFFICE - DAY",
+		"",
+		"DETECTIVE",
+		"(quietly)",
+		"We check the heading chain into dialogue without re-wrapping."
+	])
+	var els: Array[Dictionary] = paginator_cls.call(&"parse_fountain_elements", script_txt, {})
+	var numbered: Array[Dictionary] = paginator_cls.call(&"_assign_scene_numbers", els, true)
+	_check(
+		numbered.size() == els.size() and not is_same(numbered[0], els[0]),
+		"_assign_scene_numbers copies scene_heading element"
+	)
+	_check(
+		not els[0].has("display_scene_number")
+		and str(numbered[0].get("display_scene_number", "")) == "1",
+		"_assign_scene_numbers does not mutate caller scene_heading"
+	)
+	_check(
+		is_same(numbered[1], els[1]),
+		"_assign_scene_numbers avoids copying non-scene-heading elements"
+	)
+	var unnumbered: Array[Dictionary] = paginator_cls.call(&"_assign_scene_numbers", els, false)
+	_check(
+		is_same(unnumbered[0], els[0]),
+		"_assign_scene_numbers returns elements without copying when disabled"
+	)
+
+
+func _test_performance_120_pages(paginator_cls: GDScript, pdf_cls: GDScript) -> void:
+	var big_script: String = _build_feature_script_120_pages()
 	var t0: int = Time.get_ticks_msec()
 	var els: Array[Dictionary] = paginator_cls.call(&"parse_fountain_elements", big_script, {})
 	var pages: Array[Dictionary] = paginator_cls.call(
@@ -478,6 +513,152 @@ func _test_performance_120_pages(paginator_cls: GDScript, pdf_cls: GDScript) -> 
 	)
 
 
+func _await_flag(state: Dictionary, timeout_sec: float) -> void:
+	var deadline: int = Time.get_ticks_msec() + int(timeout_sec * 1000.0)
+	while not bool(state.get("done", false)) and Time.get_ticks_msec() < deadline:
+		await process_frame
+
+
+func _test_async_pdf_export(model_cls: GDScript, pdf_cls: GDScript) -> void:
+	var ds: Node = root.get_node_or_null(^"DataStore")
+	_check(
+		ds != null and ds.has_method(&"export_screenplay_pdf_async"),
+		"DataStore exposes export_screenplay_pdf_async"
+	)
+	if ds == null or not ds.has_method(&"export_screenplay_pdf_async"):
+		return
+	var main_tid: int = OS.get_thread_caller_id()
+	var big_proj: Dictionary = _make_sample_project(
+		"EPIC ASYNC", "Feature Writer", _build_feature_script_120_pages()
+	)
+	var opts: Dictionary = {
+		"include_title_page": true,
+		"include_scene_numbers": true,
+		"include_notes": false,
+		"include_synopses": false,
+		"include_chapter_headings": false,
+		"include_seq_headings": false
+	}
+	var sync_pdf: PackedByteArray = model_cls.call(
+		&"export_project_pdf", big_proj, "", "en", opts
+	)
+
+	# 1. Cold font cache async export on 120-page feature script
+	pdf_cls.call(&"clear_font_cache")
+	var cold_state: Dictionary = {"done": false, "res": {}, "cb_tid": -1}
+	var on_cold: Callable = func(res: Dictionary) -> void:
+		cold_state["res"] = res
+		cold_state["cb_tid"] = OS.get_thread_caller_id()
+		cold_state["done"] = true
+	var t_cold0: int = Time.get_ticks_usec()
+	var cold_tid: int = int(ds.call(
+		&"export_screenplay_pdf_async",
+		big_proj, "", "en", opts, "__test_async_pdf_cold", on_cold
+	))
+	var cold_dispatch_ms: float = float(Time.get_ticks_usec() - t_cold0) / 1000.0
+	_check(
+		cold_tid >= 0 and not bool(cold_state["done"]) and cold_dispatch_ms < 50.0,
+		"export_screenplay_pdf_async dispatches off-thread quickly (%.2f ms, cold cache)"
+		% cold_dispatch_ms
+	)
+	await _await_flag(cold_state, 15.0)
+	var cold_total_ms: float = float(Time.get_ticks_usec() - t_cold0) / 1000.0
+	var cold_res: Dictionary = cold_state["res"]
+	var cold_path: String = str(cold_res.get("path", ""))
+	_check(
+		bool(cold_state["done"]) and int(cold_state["cb_tid"]) == main_tid
+		and bool(cold_res.get("ok", false)) and FileAccess.file_exists(cold_path),
+		"Async 120-page PDF export completes on main thread (%.1f ms total)" % cold_total_ms
+	)
+	var cold_bytes: PackedByteArray = FileAccess.get_file_as_bytes(cold_path)
+	_check(
+		cold_bytes == sync_pdf,
+		"Async 120-page PDF bytes match synchronous export_project_pdf byte-for-byte"
+	)
+	_check(
+		int(ds.call(&"get_active_pdf_export_task_count")) == 0,
+		"WorkerThreadPool task ID reaped cleanly after async PDF export"
+	)
+	if not cold_path.is_empty():
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(cold_path))
+
+	# 2. Concurrent cold-cache async exports to verify Mutex protection on _font_cache
+	pdf_cls.call(&"clear_font_cache")
+	var c1_state: Dictionary = {"done": false, "res": {}}
+	var c2_state: Dictionary = {"done": false, "res": {}}
+	var on_c1: Callable = func(res: Dictionary) -> void:
+		c1_state["res"] = res
+		c1_state["done"] = true
+	var on_c2: Callable = func(res: Dictionary) -> void:
+		c2_state["res"] = res
+		c2_state["done"] = true
+	var small_proj: Dictionary = _make_sample_project(
+		"CONCURRENT", "Tester", "INT. LAB - DAY\n\nALICE\nHello."
+	)
+	var sync_small: PackedByteArray = model_cls.call(
+		&"export_project_pdf", small_proj, "", "en", opts
+	)
+	pdf_cls.call(&"clear_font_cache")
+	ds.call(&"export_screenplay_pdf_async", small_proj, "", "en", opts, "__test_conc_1", on_c1)
+	ds.call(&"export_screenplay_pdf_async", small_proj, "", "en", opts, "__test_conc_2", on_c2)
+	await _await_flag(c1_state, 15.0)
+	await _await_flag(c2_state, 15.0)
+	var c1_path: String = str((c1_state["res"] as Dictionary).get("path", ""))
+	var c2_path: String = str((c2_state["res"] as Dictionary).get("path", ""))
+	_check(
+		bool((c1_state["res"] as Dictionary).get("ok", false))
+		and bool((c2_state["res"] as Dictionary).get("ok", false))
+		and FileAccess.get_file_as_bytes(c1_path) == sync_small
+		and FileAccess.get_file_as_bytes(c2_path) == sync_small,
+		"Concurrent cold-cache async PDF exports succeed with identical bytes"
+	)
+	_check(
+		int(ds.call(&"get_active_pdf_export_task_count")) == 0,
+		"All concurrent PDF worker tasks reaped cleanly"
+	)
+	for p: String in [c1_path, c2_path]:
+		if not p.is_empty():
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+
+	# 3. Path traversal confinement in async export
+	var trav_state: Dictionary = {"done": false, "res": {}}
+	var on_trav: Callable = func(res: Dictionary) -> void:
+		trav_state["res"] = res
+		trav_state["done"] = true
+	ds.call(
+		&"export_screenplay_pdf_async",
+		small_proj, "", "en", opts, "../../outside_async_evil", on_trav
+	)
+	await _await_flag(trav_state, 15.0)
+	var trav_path: String = str((trav_state["res"] as Dictionary).get("path", ""))
+	var md_dir: String = ProjectSettings.globalize_path(
+		str(ds.get(&"md_export_dir")).strip_edges()
+	).simplify_path().trim_suffix("/")
+	var glob_trav: String = ProjectSettings.globalize_path(trav_path).simplify_path()
+	_check(
+		not trav_path.is_empty() and glob_trav.get_base_dir().trim_suffix("/") == md_dir,
+		"export_screenplay_pdf_async confines path traversal inside md_export_dir"
+	)
+	if not trav_path.is_empty():
+		DirAccess.remove_absolute(glob_trav)
+
+	# 4. Empty project error path
+	var empty_state: Dictionary = {"done": false, "res": {}}
+	var on_empty: Callable = func(res: Dictionary) -> void:
+		empty_state["res"] = res
+		empty_state["done"] = true
+	var empty_tid: int = int(ds.call(
+		&"export_screenplay_pdf_async", {}, "", "en", opts, "__test_empty", on_empty
+	))
+	await _await_flag(empty_state, 5.0)
+	_check(
+		empty_tid == -1 and bool(empty_state["done"])
+		and not bool((empty_state["res"] as Dictionary).get("ok", true))
+		and int(ds.call(&"get_active_pdf_export_task_count")) == 0,
+		"export_screenplay_pdf_async handles empty project cleanly without leaking tasks"
+	)
+
+
 func _test_screenplay_tab_ui() -> void:
 	var scene: PackedScene = ResourceLoader.load(
 		"res://scenes/tabs/screenplay_tab.tscn"
@@ -487,7 +668,7 @@ func _test_screenplay_tab_ui() -> void:
 		return
 	var tab: Node = scene.instantiate()
 	root.add_child(tab)
-	var pdf_btn: Node = tab.get_node_or_null(^"RootVBox/TopBar/TopRow/ExportPdfBtn")
+	var pdf_btn: Button = tab.get_node_or_null(^"RootVBox/TopBar/TopRow/ExportPdfBtn") as Button
 	var pdf_dlg: Node = tab.get_node_or_null(^"PdfExportDialog")
 	_check(pdf_btn != null and pdf_dlg != null, "ScreenplayTab has ExportPdfBtn and PdfExportDialog")
 	var loc_cls: GDScript = ResourceLoader.load("res://scripts/ui/loc.gd") as GDScript
@@ -498,7 +679,58 @@ func _test_screenplay_tab_ui() -> void:
 			en_lbl == "Export PDF" and ru_lbl == "Экспорт PDF",
 			"EN/RU localization for Export PDF"
 		)
+	var ds: Node = root.get_node_or_null(^"DataStore")
+	if ds != null and pdf_btn != null:
+		var ui_proj: Dictionary = _make_sample_project(
+			"__test_ui_async_pdf", "UI Tester", "INT. STUDIO - DAY\n\nAction."
+		)
+		tab.set(&"_project", ui_proj)
+		tab.call(&"_on_pdf_export_confirmed")
+		_check(
+			pdf_btn.disabled and bool(tab.get(&"_pdf_export_busy")),
+			"ScreenplayTab disables ExportPdfBtn while async export is in progress"
+		)
+		var deadline: int = Time.get_ticks_msec() + 15000
+		while bool(tab.get(&"_pdf_export_busy")) and Time.get_ticks_msec() < deadline:
+			await process_frame
+		_check(
+			not pdf_btn.disabled and not bool(tab.get(&"_pdf_export_busy")),
+			"ScreenplayTab re-enables ExportPdfBtn after async export completes"
+		)
+		var md_dir: String = str(ds.get(&"md_export_dir")).strip_edges()
+		var expected_file: String = ProjectSettings.globalize_path(
+			md_dir.path_join("__test_ui_async_pdf.pdf")
+		)
+		if FileAccess.file_exists(expected_file):
+			DirAccess.remove_absolute(expected_file)
+
+		# Verify freeing tab mid-export does not crash when deferred callback fires
+		var tab2: Node = scene.instantiate()
+		root.add_child(tab2)
+		var ui_proj2: Dictionary = _make_sample_project(
+			"__test_ui_freed_mid_export", "UI Tester", "INT. STUDIO - NIGHT\n\nAction."
+		)
+		tab2.set(&"_project", ui_proj2)
+		tab2.call(&"_on_pdf_export_confirmed")
+		tab2.queue_free()
+		var freed_deadline: int = Time.get_ticks_msec() + 15000
+		while int(ds.call(&"get_active_pdf_export_task_count")) > 0 and (
+			Time.get_ticks_msec() < freed_deadline
+		):
+			await process_frame
+		await process_frame
+		_check(
+			not is_instance_valid(tab2)
+			and int(ds.call(&"get_active_pdf_export_task_count")) == 0,
+			"Freeing ScreenplayTab mid-export completes safely and reaps worker task"
+		)
+		var expected_file2: String = ProjectSettings.globalize_path(
+			md_dir.path_join("__test_ui_freed_mid_export.pdf")
+		)
+		if FileAccess.file_exists(expected_file2):
+			DirAccess.remove_absolute(expected_file2)
 	tab.queue_free()
+	await process_frame
 
 
 func _make_sample_project(title: String, author: String, fountain_body: String) -> Dictionary:

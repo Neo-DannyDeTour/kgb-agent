@@ -211,7 +211,8 @@ static func paginate_elements(
 		"page_num": 1,
 		"line_idx": 0,
 		"items": _make_empty_items(),
-		"prev_type": ""
+		"prev_type": "",
+		"dialogue_cache": {}
 	}
 	var idx: int = 0
 	var total: int = numbered.size()
@@ -236,7 +237,7 @@ static func paginate_elements(
 			idx = chain_end
 			continue
 		if el_type == "dialogue_group":
-			_place_dialogue_group(state, el)
+			_place_dialogue_group(state, el, idx)
 		elif el_type == "dual_dialogue":
 			_place_dual_dialogue(state, el)
 		else:
@@ -321,7 +322,10 @@ static func _measure_heading_chain(
 		if next_type != "page_break":
 			var sp_next: int = _spacing_before(next_type, sim_prev, sim_line)
 			if next_type == "dialogue_group":
-				total += sp_next + _min_dialogue_lines(next_el)
+				var dlg_entries: Array[Dictionary] = _get_flattened_dialogue_lines(
+					state, end_idx, next_el
+				)
+				total += sp_next + _min_dialogue_lines_from_entries(dlg_entries)
 			elif next_type == "dual_dialogue":
 				total += sp_next + _measure_dual_dialogue(next_el)
 			else:
@@ -331,7 +335,11 @@ static func _measure_heading_chain(
 
 ## Returns minimum lines needed to start a dialogue block without orphaning cue or parenthetical.
 static func _min_dialogue_lines(dlg_el: Dictionary) -> int:
-	var entries: Array[Dictionary] = _flatten_dialogue_lines(dlg_el)
+	return _min_dialogue_lines_from_entries(_flatten_dialogue_lines(dlg_el))
+
+
+## Computes minimum dialogue start lines from already-flattened dialogue entries.
+static func _min_dialogue_lines_from_entries(entries: Array[Dictionary]) -> int:
 	if entries.is_empty():
 		return 1
 	var needed: int = 1
@@ -344,6 +352,22 @@ static func _min_dialogue_lines(dlg_el: Dictionary) -> int:
 	if found_dialogue and needed < entries.size():
 		return needed + 1
 	return entries.size()
+
+
+## Returns cached flattened dialogue entries for `el_idx` within a pagination pass.
+static func _get_flattened_dialogue_lines(
+	state: Dictionary,
+	el_idx: int,
+	dlg_el: Dictionary
+) -> Array[Dictionary]:
+	if el_idx < 0:
+		return _flatten_dialogue_lines(dlg_el)
+	var cache: Dictionary = state["dialogue_cache"]
+	if cache.has(el_idx):
+		return cache[el_idx]
+	var entries: Array[Dictionary] = _flatten_dialogue_lines(dlg_el)
+	cache[el_idx] = entries
+	return entries
 
 
 ## Places a single non-dialogue element onto the current page, turning pages as needed.
@@ -387,15 +411,19 @@ static func _place_simple_element(state: Dictionary, el: Dictionary) -> void:
 
 
 ## Places a dialogue group, preventing orphan cues and splitting across pages with (MORE)/(CONT'D).
-static func _place_dialogue_group(state: Dictionary, dlg_el: Dictionary) -> void:
+static func _place_dialogue_group(
+	state: Dictionary,
+	dlg_el: Dictionary,
+	el_idx: int = -1
+) -> void:
 	var char_name: String = str(dlg_el.get("character", "")).strip_edges()
-	var entries: Array[Dictionary] = _flatten_dialogue_lines(dlg_el)
+	var entries: Array[Dictionary] = _get_flattened_dialogue_lines(state, el_idx, dlg_el)
 	if entries.is_empty():
 		return
 	var spacing: int = _spacing_before(
 		"dialogue_group", str(state["prev_type"]), int(state["line_idx"])
 	)
-	var min_start: int = _min_dialogue_lines(dlg_el)
+	var min_start: int = _min_dialogue_lines_from_entries(entries)
 	if int(state["line_idx"]) > 0 and int(state["line_idx"]) + spacing + min_start > LINES_PER_PAGE:
 		_flush_page(state)
 		spacing = 0
@@ -623,11 +651,15 @@ static func _assign_scene_numbers(
 	elements: Array[Dictionary],
 	include_scene_numbers: bool
 ) -> Array[Dictionary]:
+	if not include_scene_numbers:
+		return elements
 	var out: Array[Dictionary] = []
+	out.resize(elements.size())
 	var auto_num: int = 1
-	for el: Dictionary in elements:
-		var copy_el: Dictionary = el.duplicate(true)
-		if str(copy_el.get("type", "")) == "scene_heading" and include_scene_numbers:
+	for i: int in range(elements.size()):
+		var el: Dictionary = elements[i]
+		if str(el.get("type", "")) == "scene_heading":
+			var copy_el: Dictionary = el.duplicate(false)
 			var explicit: String = str(copy_el.get("scene_number", "")).strip_edges()
 			if not explicit.is_empty():
 				copy_el["display_scene_number"] = explicit
@@ -636,7 +668,9 @@ static func _assign_scene_numbers(
 			else:
 				copy_el["display_scene_number"] = str(auto_num)
 				auto_num += 1
-		out.append(copy_el)
+			out[i] = copy_el
+		else:
+			out[i] = el
 	return out
 
 

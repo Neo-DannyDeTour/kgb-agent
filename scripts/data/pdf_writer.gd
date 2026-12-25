@@ -21,6 +21,7 @@ const DEFAULT_DW: int = 600
 
 ## Static cache of parsed TTF font payloads and cmap dictionaries keyed by style name.
 static var _font_cache: Dictionary = {}
+static var _font_cache_mutex: Mutex = Mutex.new()
 
 
 ## Serializes paginated pages into a valid PDF 1.4 binary byte array.
@@ -61,7 +62,9 @@ static func build_pdf(
 
 ## Clears the static parsed font cache (useful for testing).
 static func clear_font_cache() -> void:
+	_font_cache_mutex.lock()
 	_font_cache.clear()
+	_font_cache_mutex.unlock()
 
 
 ## Collects the ordered list of font styles referenced across all pages.
@@ -382,8 +385,12 @@ static func _compress_flate(raw: PackedByteArray) -> PackedByteArray:
 
 ## Loads, parses, and caches a bundled monospace TrueType font for `style`.
 static func _load_font_data(style: String) -> Dictionary:
+	_font_cache_mutex.lock()
 	if _font_cache.has(style):
-		return _font_cache[style]
+		var cached: Dictionary = _font_cache[style]
+		_font_cache_mutex.unlock()
+		return cached
+	_font_cache_mutex.unlock()
 	var path: String = str(FONT_PATHS.get(style, FONT_PATHS["regular"]))
 	var raw_bytes: PackedByteArray = FileAccess.get_file_as_bytes(path)
 	if raw_bytes.is_empty():
@@ -393,7 +400,13 @@ static func _load_font_data(style: String) -> Dictionary:
 		return {}
 	parsed["raw_length"] = raw_bytes.size()
 	parsed["compressed_ttf"] = _compress_flate(raw_bytes)
+	_font_cache_mutex.lock()
+	if _font_cache.has(style):
+		var existing: Dictionary = _font_cache[style]
+		_font_cache_mutex.unlock()
+		return existing
 	_font_cache[style] = parsed
+	_font_cache_mutex.unlock()
 	return parsed
 
 
