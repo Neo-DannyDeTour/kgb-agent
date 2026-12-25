@@ -79,6 +79,16 @@ const IMPORT_ERROR_CODE_KEYS: Dictionary = {
 	"no_beats_in_script": "script_import_err_no_beats_in_script",
 	"no_beats_imported": "script_import_err_no_beats_imported"
 }
+## Maps standard screenplay export extensions to localization keys for FileDialog filters.
+const EXPORT_FILTER_KEYS: Dictionary = {
+	"pdf": "script_export_filter_pdf",
+	"fountain": "script_export_filter_fountain",
+	"fdx": "script_export_filter_fdx",
+	"md": "script_export_filter_md",
+	"json": "script_export_filter_json",
+	"csv": "script_export_filter_csv",
+	"html": "script_export_filter_html"
+}
 const FMT_TB: String = ED_VB + "FountainToolbar/"
 const ST_VB: String = ED_VB + "AiSteeringDrawer/SteeringVBox/"
 const PV_VB: String = "RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel/PreviewVBox/"
@@ -104,6 +114,7 @@ var _pending_export_binary: PackedByteArray = PackedByteArray()
 var _pending_pdf_opts: Dictionary = {}
 var _pending_import_data: Dictionary = {}
 var _pdf_export_busy: bool = false
+var _restore_export_focus_after_pdf: bool = false
 var _page_est_beat_lines: Dictionary = {}
 var _page_est_total_lines: int = 0
 var _page_est_scope_id: String = ""
@@ -454,6 +465,7 @@ func _connect_ui_signals() -> void:
 	_history_undo_btn.pressed.connect(func() -> void: DataStore.undo_project())
 	visibility_changed.connect(_on_visibility_changed)
 	_import_btn.pressed.connect(_on_import_pressed)
+	_export_menu_btn.focus_mode = Control.FOCUS_ALL
 	_export_menu_btn.get_popup().id_pressed.connect(_on_export_menu_selected)
 	_export_dialog.file_selected.connect(_on_export_file_selected)
 	_export_dialog.canceled.connect(_on_export_dialog_canceled)
@@ -1247,17 +1259,7 @@ func _export_script(fmt: String, force_engine: bool = false) -> void:
 	)
 	var filter_str: String = (
 		"*.%s ; %s" % [ext, ext.to_upper()] if is_eng
-		else (
-			"*.fountain ; Fountain Screenplay" if ext == "fountain"
-			else (
-				"*.fdx ; Final Draft XML" if ext == "fdx"
-				else (
-					"*.md ; Markdown" if ext == "md"
-					else ("*.json ; JSON" if ext == "json"
-						else ("*.csv ; CSV" if ext == "csv" else "*.html ; Printable HTML"))
-				)
-			)
-		)
+		else _build_export_filter_str(ext)
 	)
 	_pending_export_ext = ext
 	_pending_export_binary = PackedByteArray()
@@ -1295,7 +1297,30 @@ func _export_script(fmt: String, force_engine: bool = false) -> void:
 	_export_dialog.title = Loc.t("script_export_dialog_title")
 	_export_dialog.filters = PackedStringArray([filter_str])
 	_export_dialog.current_file = "%s.%s" % [stem, ext]
-	_export_dialog.popup_centered()
+	_open_export_dialog()
+
+## Builds the localized FileDialog filter string for a standard screenplay export extension.
+func _build_export_filter_str(ext: String) -> String:
+	var filter_ext: String = ext if EXPORT_FILTER_KEYS.has(ext) else "html"
+	var label_key: String = str(EXPORT_FILTER_KEYS.get(filter_ext, "script_export_filter_html"))
+	return "*.%s ; %s" % [filter_ext, Loc.t(label_key)]
+
+## Opens `_export_dialog` via FocusLifecycle with a viewport-clamped size and menu fallback.
+func _open_export_dialog() -> void:
+	if not is_instance_valid(_export_dialog):
+		return
+	var base_size: Vector2i = _export_dialog.size
+	if _export_dialog.has_meta(UIFeedbackCls.META_ORIG_POPUP_SIZE):
+		var orig_var: Variant = _export_dialog.get_meta(UIFeedbackCls.META_ORIG_POPUP_SIZE)
+		if orig_var is Vector2i and (orig_var as Vector2i).x > 0 and (orig_var as Vector2i).y > 0:
+			base_size = orig_var
+	elif base_size.x > 0 and base_size.y > 0:
+		_export_dialog.set_meta(UIFeedbackCls.META_ORIG_POPUP_SIZE, base_size)
+	var vp: Viewport = get_viewport()
+	var clamped: Vector2i = base_size
+	if vp != null:
+		clamped = UIFeedbackCls.compute_clamped_dialog_size(base_size, vp.get_visible_rect().size)
+	FocusLifecycleCls.open_modal(_export_dialog, null, _export_menu_btn, clamped)
 
 ## Writes the queued screenplay export (text or async/binary PDF) to the chosen path.
 func _on_export_file_selected(path: String) -> void:
@@ -1316,6 +1341,18 @@ func _on_export_file_selected(path: String) -> void:
 		if _project.is_empty() or _pdf_export_busy:
 			return
 		_pdf_export_busy = true
+		var host_vp: Viewport = get_viewport()
+		var focus_owner: Control = host_vp.gui_get_focus_owner() if host_vp != null else null
+		var export_chain_active: bool = (
+			is_instance_valid(_export_dialog)
+			and bool(_export_dialog.get_meta(FocusLifecycleCls.META_MODAL_ACTIVE, false))
+		)
+		_restore_export_focus_after_pdf = (
+			focus_owner == null
+			or focus_owner == _export_menu_btn
+			or not FocusLifecycleCls.is_focusable(focus_owner)
+			or export_chain_active
+		)
 		if is_instance_valid(_export_menu_btn):
 			_export_menu_btn.disabled = true
 		_set_status(Loc.t("status_exporting_pdf"), false)
@@ -1379,10 +1416,14 @@ func _on_pdf_export_confirmed() -> void:
 		DirAccess.make_dir_recursive_absolute(export_dir)
 		if DirAccess.dir_exists_absolute(export_dir):
 			_export_dialog.current_dir = export_dir
+	if is_instance_valid(_pdf_export_dialog):
+		_pdf_export_dialog.set_meta(FocusLifecycleCls.META_MODAL_ACTIVE, false)
+		if _pdf_export_dialog.visible:
+			_pdf_export_dialog.hide()
 	_export_dialog.title = Loc.t("script_export_dialog_title")
-	_export_dialog.filters = PackedStringArray(["*.pdf ; PDF Screenplay"])
+	_export_dialog.filters = PackedStringArray([_build_export_filter_str("pdf")])
 	_export_dialog.current_file = "%s.pdf" % stem
-	_export_dialog.popup_centered()
+	_open_export_dialog()
 
 
 ## Updates UI state and status bar when asynchronous PDF export finishes on the main thread.
@@ -1390,8 +1431,15 @@ func _on_pdf_export_completed(res: Dictionary) -> void:
 	if not is_instance_valid(self):
 		return
 	_pdf_export_busy = false
+	var should_restore_focus: bool = _restore_export_focus_after_pdf
+	_restore_export_focus_after_pdf = false
 	if is_instance_valid(_export_menu_btn):
 		_export_menu_btn.disabled = false
+		if should_restore_focus and is_visible_in_tree():
+			var vp: Viewport = get_viewport()
+			var cur_owner: Control = vp.gui_get_focus_owner() if vp != null else null
+			if cur_owner == null or not FocusLifecycleCls.is_focusable(cur_owner):
+				FocusLifecycleCls.focus_control(_export_menu_btn)
 	var ok: bool = bool(res.get("ok", false))
 	var saved_path: String = str(res.get("path", ""))
 	var succeeded: bool = ok and not saved_path.is_empty()

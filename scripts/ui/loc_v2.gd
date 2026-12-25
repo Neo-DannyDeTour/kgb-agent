@@ -2238,6 +2238,34 @@ const STRINGS_V2: Dictionary = {
 		"en": "CSV (.csv)",
 		"ru": "CSV (.csv)"
 	},
+	"script_export_filter_pdf": {
+		"en": "PDF Screenplay",
+		"ru": "Сценарий PDF"
+	},
+	"script_export_filter_fountain": {
+		"en": "Fountain Screenplay",
+		"ru": "Сценарий Fountain"
+	},
+	"script_export_filter_fdx": {
+		"en": "Final Draft XML",
+		"ru": "Сценарий Final Draft XML"
+	},
+	"script_export_filter_md": {
+		"en": "Markdown",
+		"ru": "Документ Markdown"
+	},
+	"script_export_filter_json": {
+		"en": "JSON",
+		"ru": "Файл JSON"
+	},
+	"script_export_filter_csv": {
+		"en": "CSV",
+		"ru": "Таблица CSV"
+	},
+	"script_export_filter_html": {
+		"en": "Printable HTML",
+		"ru": "HTML для печати"
+	},
 	"script_export_engines_sep": {
 		"en": "Game Engines",
 		"ru": "Игровые движки"
