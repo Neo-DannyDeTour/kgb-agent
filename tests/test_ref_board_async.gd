@@ -4,7 +4,7 @@ extends SceneTree
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 
 const TEST_PID: String = "__test_ref_board_async_tmp"
-const TEST_TMP_DIR: String = "user://__test_ref_board_async_files"
+const TEST_TMP_DIR: String = "user://projects_media/__test_ref_board_async_files"
 
 var _passes: int = 0
 var _failures: int = 0

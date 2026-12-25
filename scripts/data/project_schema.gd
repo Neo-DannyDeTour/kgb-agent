@@ -15,6 +15,8 @@ const BeatMatrixOpsCls = preload("res://scripts/ui/beat_matrix_ops.gd")
 const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
 ## Entity registry helper preload (acyclic).
 const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
+## Propp archetype link and framework_meta helper preload (acyclic).
+const ProppArchetypeLinksCls = preload("res://scripts/data/propp_archetype_links.gd")
 ## Canonical ordered keys for Vladimir Propp's 7 character archetypes.
 const PROPP_ARCHETYPE_KEYS: Array[String] = [
 	"hero", "villain", "donor", "helper", "princess", "dispatcher", "false_hero"
@@ -75,7 +77,11 @@ static func make_default_script(title: String = "") -> Dictionary:
 			"title": title,
 			"credit": "Written by",
 			"author": "",
-			"draft_date": ""
+			"draft_date": "",
+			"source": "",
+			"contact": "",
+			"copyright": "",
+			"notes": ""
 		},
 		"beat_scripts": {}
 	}
@@ -133,6 +139,7 @@ static func create_chapter(
 		"propp": make_default_chapter_propp(),
 		"prompt_text": "",
 		"story_text": "",
+		"continuity_summary": "",
 		"ref_board": make_default_ref_board()
 	}
 
@@ -544,13 +551,13 @@ static func _migrate_v1_to_v2(old_proj: Dictionary) -> Dictionary:
 	}
 
 
-## Normalizes a Propp archetypes dictionary to guarantee all 7 canonical string keys.
+## Normalizes a Propp archetypes dictionary for legacy strings and structured entity bindings.
 static func normalize_propp_archetypes(arch_var: Variant) -> Dictionary:
 	var out: Dictionary = make_default_propp_archetypes()
 	if arch_var is Dictionary:
 		var src: Dictionary = arch_var
 		for key: String in PROPP_ARCHETYPE_KEYS:
-			out[key] = str(src.get(key, "")).strip_edges()
+			out[key] = ProppArchetypeLinksCls.normalize_binding(src.get(key, ""))
 	return out
 
 
@@ -629,6 +636,31 @@ static func _normalize_bible(bible_var: Variant, project: Dictionary = {}) -> Di
 	return out
 
 
+## Normalizes a cell or bank card `links` array into `{target, label, condition}` string dicts.
+static func normalize_cell_links(links_var: Variant) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if not (links_var is Array):
+		return out
+	var links_arr: Array = links_var
+	for item_var: Variant in links_arr:
+		if item_var is Dictionary:
+			var item: Dictionary = item_var
+			var target: String = str(
+				item.get("target", item.get("target_beat_uid", item.get("to", "")))
+			).strip_edges()
+			if not target.is_empty():
+				out.append({
+					"target": target,
+					"label": str(item.get("label", item.get("text", ""))).strip_edges(),
+					"condition": str(item.get("condition", "")).strip_edges()
+				})
+		elif item_var != null:
+			var target_str: String = str(item_var).strip_edges()
+			if not target_str.is_empty():
+				out.append({"target": target_str, "label": "", "condition": ""})
+	return out
+
+
 ## Ensures `chapters` is a non-empty array of normalized chapter dictionaries.
 static func _normalize_chapters(chapters_var: Variant) -> Array:
 	var out: Array = []
@@ -659,6 +691,12 @@ static func _normalize_chapters(chapters_var: Variant) -> Array:
 						c_dict["entity_tags"] = EntityRegistryCls.normalize_entity_tags(
 							c_dict.get("entity_tags")
 						)
+						var norm_fm: Dictionary = ProppArchetypeLinksCls.normalize_framework_meta(
+							c_dict.get("framework_meta")
+						)
+						if not norm_fm.is_empty():
+							c_dict["framework_meta"] = norm_fm
+						c_dict["links"] = normalize_cell_links(c_dict.get("links"))
 				ch_mat["cells"] = norm_cells
 			var counts_var: Variant = mat.get("act_slot_counts")
 			if counts_var is Array:
@@ -671,7 +709,21 @@ static func _normalize_chapters(chapters_var: Variant) -> Array:
 			var raw_target: int = int(mat.get("target_scene_count", 0))
 			ch_mat["target_scene_count"] = 0 if raw_target <= 0 else clampi(raw_target, 1, 200)
 			var bank_var: Variant = src.get("beat_bank")
-			ch["beat_bank"] = bank_var if bank_var is Array else []
+			var norm_bank: Array = bank_var if bank_var is Array else []
+			for b_item: Variant in norm_bank:
+				if b_item is Dictionary:
+					var b_dict: Dictionary = b_item
+					var b_fm: Dictionary = ProppArchetypeLinksCls.normalize_framework_meta(
+						b_dict.get("framework_meta")
+					)
+					if not b_fm.is_empty():
+						b_dict["framework_meta"] = b_fm
+					b_dict["entity_tags"] = EntityRegistryCls.normalize_entity_tags(
+						b_dict.get("entity_tags")
+					)
+					if b_dict.has("links"):
+						b_dict["links"] = normalize_cell_links(b_dict.get("links"))
+			ch["beat_bank"] = norm_bank
 			ch["propp"] = normalize_chapter_propp(src.get("propp"))
 			var mods_var: Variant = src.get("backtracking_mods")
 			ch["backtracking_mods"] = mods_var if mods_var is Array else []
@@ -682,6 +734,7 @@ static func _normalize_chapters(chapters_var: Variant) -> Array:
 			ch["include_beat_examples"] = bool(src.get("include_beat_examples", false))
 			ch["prompt_text"] = str(src.get("prompt_text", ""))
 			ch["story_text"] = str(src.get("story_text", ""))
+			ch["continuity_summary"] = str(src.get("continuity_summary", ""))
 			ch["ref_board"] = _normalize_ref_board(src.get("ref_board"))
 			out.append(ch)
 	if out.is_empty():
@@ -796,6 +849,10 @@ static func _normalize_script(script_var: Variant, fallback_title: String) -> Di
 			tp_out["credit"] = str(tp_src.get("credit", "Written by"))
 			tp_out["author"] = str(tp_src.get("author", ""))
 			tp_out["draft_date"] = str(tp_src.get("draft_date", ""))
+			tp_out["source"] = str(tp_src.get("source", ""))
+			tp_out["contact"] = str(tp_src.get("contact", ""))
+			tp_out["copyright"] = str(tp_src.get("copyright", ""))
+			tp_out["notes"] = str(tp_src.get("notes", ""))
 		var bs_var: Variant = src.get("beat_scripts")
 		if bs_var is Dictionary:
 			out["beat_scripts"] = bs_var
@@ -838,8 +895,11 @@ static func _append_bible_gdd_lines(lines: Array[String], bible_var: Variant, is
 		if not body.is_empty():
 			section_lines.append("- **%s**: %s" % [str(sec[1] if is_ru else sec[2]), body])
 	var entity_lines: Array[String] = EntityRegistryCls.format_entities_for_gdd(bible, is_ru)
+	var ent_map: Dictionary = ProppArchetypeLinksCls.build_entity_map_from_array(
+		bible.get("entities")
+	)
 	var arch_lines: Array[String] = _format_propp_archetypes_gdd_lines(
-		bible.get("propp_archetypes"), is_ru
+		bible.get("propp_archetypes"), is_ru, ent_map
 	)
 	if not section_lines.is_empty() or not entity_lines.is_empty() or not arch_lines.is_empty():
 		lines.append("")
@@ -857,7 +917,8 @@ static func _append_bible_gdd_lines(lines: Array[String], bible_var: Variant, is
 ## Formats non-empty Propp archetype bindings as Markdown bullet lines.
 static func _format_propp_archetypes_gdd_lines(
 	arch_var: Variant,
-	is_ru: bool
+	is_ru: bool,
+	entity_map: Dictionary = {}
 ) -> Array[String]:
 	var out: Array[String] = []
 	if not (arch_var is Dictionary):
@@ -872,7 +933,9 @@ static func _format_propp_archetypes_gdd_lines(
 		["dispatcher", "Отправитель", "Dispatcher"],
 		["false_hero", "Ложный герой", "False Hero"]
 	]:
-		var val: String = str(arch.get(str(pair[0]), "")).strip_edges()
+		var val: String = ProppArchetypeLinksCls.resolve_display_name(
+			arch.get(str(pair[0]), ""), entity_map
+		)
 		if not val.is_empty():
 			out.append("- **%s**: %s" % [str(pair[1] if is_ru else pair[2]), val])
 	return out

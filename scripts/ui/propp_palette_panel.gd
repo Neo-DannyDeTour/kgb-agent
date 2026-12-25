@@ -40,6 +40,9 @@ const UTILITY_COLOR: Color = Color(0.580, 0.639, 0.722, 1.0)
 ## Default formula loaded in the live formula bar.
 const DEFAULT_FORMULA: String = "α β γ δ A B C ↑ D E F H I K ↓ Pr Rs W"
 
+## One-shot debounce delay (seconds) batching rapid formula bar typing.
+const FORMULA_DEBOUNCE_SEC: float = 0.12
+
 ## Explicit preloads (acyclic).
 const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
 const FormSubmitHelperCls = preload("res://scripts/ui/form_submit_helper.gd")
@@ -61,6 +64,9 @@ const SYMBOL_PHASE_MAP: Dictionary = {
 }
 
 var _built: bool = false
+var _locale_initialized: bool = false
+var _refresh_locale_count: int = 0
+var _formula_parse_pending: bool = false
 var _selected_sym: String = ""
 var _preview_token: String = ""
 var _last_parse_result: Dictionary = {}
@@ -88,6 +94,7 @@ var _clear_btn: Button = null
 var _send_btn: Button = null
 var _parse_status_lbl: Label = null
 var _outline_rich: RichTextLabel = null
+var _formula_debounce_timer: Timer = null
 
 
 ## Returns the high-contrast accent [Color] assigned to `phase_en`.
@@ -125,9 +132,16 @@ func get_formula() -> String:
 	return _formula_edit.text.strip_edges()
 
 
+## Returns true once `refresh_locale()` has completed at least once.
+func is_locale_initialized() -> bool:
+	return _locale_initialized
+
+
 ## Refreshes all localized EN/RU labels, phase chips, palette tooltips, and inspector text.
 func refresh_locale() -> void:
 	_build_ui()
+	_locale_initialized = true
+	_refresh_locale_count += 1
 	_palette_hdr.text = Loc.t("propp_phase_legend_hdr")
 	_inspector_hdr.text = Loc.t("propp_inspector_hdr")
 	_add_formula_btn.text = Loc.t("propp_add_to_formula_btn")
@@ -347,6 +361,13 @@ func _build_formula_section(parent_vbox: VBoxContainer) -> void:
 	_formula_edit.text_changed.connect(_on_formula_text_changed)
 	row.add_child(_formula_edit)
 
+	_formula_debounce_timer = Timer.new()
+	_formula_debounce_timer.name = "FormulaDebounceTimer"
+	_formula_debounce_timer.one_shot = true
+	_formula_debounce_timer.wait_time = FORMULA_DEBOUNCE_SEC
+	_formula_debounce_timer.timeout.connect(_on_formula_debounce_timeout)
+	add_child(_formula_debounce_timer)
+
 	_clear_btn = Button.new()
 	_clear_btn.name = "ClearFormulaBtn"
 	_clear_btn.pressed.connect(_on_clear_formula_pressed)
@@ -355,7 +376,7 @@ func _build_formula_section(parent_vbox: VBoxContainer) -> void:
 	_send_btn = Button.new()
 	_send_btn.name = "SendToStudioBtn"
 	_send_btn.pressed.connect(_on_send_to_studio_pressed)
-	FormSubmitHelperCls.bind_submit(_formula_edit, _on_send_to_studio_pressed, _send_btn, true)
+	FormSubmitHelperCls.bind_submit(_formula_edit, _on_formula_submitted)
 	row.add_child(_send_btn)
 
 	_parse_status_lbl = Label.new()
@@ -728,6 +749,9 @@ func _render_preview_card() -> void:
 
 ## Validates `formula_str` via [ProppFormulaParser.parse] and renders localized decoded breakdown.
 func _parse_and_render_formula(formula_str: String) -> void:
+	if _formula_debounce_timer != null:
+		_formula_debounce_timer.stop()
+	_formula_parse_pending = false
 	_last_parse_result = ParserCls.parse(
 		formula_str,
 		DataStore.PROPP_SYMBOL_FALLBACK,
@@ -736,12 +760,18 @@ func _parse_and_render_formula(formula_str: String) -> void:
 	)
 	var valid: bool = bool(_last_parse_result.get("valid", false))
 	var errors: Array[String] = _variant_to_string_array(_last_parse_result.get("errors"))
+	var warnings: Array[String] = _variant_to_string_array(_last_parse_result.get("warnings"))
 	var outline: Array[String] = _variant_to_string_array(_last_parse_result.get("outline_lines"))
 	var beat_ids: Array[int] = _extract_beat_ids(_last_parse_result.get("suggested_beats"))
 	_send_btn.disabled = beat_ids.is_empty()
 
 	if not errors.is_empty():
 		_parse_status_lbl.text = Loc.t("warnings_prefix") + " | ".join(errors)
+		_parse_status_lbl.modulate = ThemeBuilder.STATUS_ERR
+	elif valid and not warnings.is_empty():
+		_parse_status_lbl.text = (
+			Loc.t("propp_valid_warn_fmt") % [outline.size(), beat_ids.size(), warnings.size()]
+		)
 		_parse_status_lbl.modulate = ThemeBuilder.STATUS_WARN
 	elif valid:
 		_parse_status_lbl.text = Loc.t("propp_valid_fmt") % [outline.size(), beat_ids.size()]
@@ -751,6 +781,11 @@ func _parse_and_render_formula(formula_str: String) -> void:
 		_parse_status_lbl.modulate = ThemeBuilder.TEXT_MUTED
 
 	var bb_lines: Array[String] = []
+	if not warnings.is_empty():
+		bb_lines.append("[b][color=#FBBF24]%s[/color][/b]" % Loc.t("propp_morph_warnings_hdr"))
+		for w_msg: String in warnings:
+			bb_lines.append("[color=#FBBF24]⚠ %s[/color]" % w_msg)
+		bb_lines.append("")
 	if not outline.is_empty():
 		bb_lines.append("[b]%s[/b]" % Loc.t("propp_outline_hdr"))
 		for i: int in range(outline.size()):
@@ -913,9 +948,32 @@ func _on_phase_selected(_index: int) -> void:
 	_rebuild_functions_list()
 
 
-## Re-parses the formula bar live as the user edits it.
+## Debounces live formula bar re-parsing while the user types rapidly.
 func _on_formula_text_changed(new_text: String) -> void:
-	_parse_and_render_formula(new_text)
+	if _formula_debounce_timer != null and _formula_debounce_timer.is_inside_tree():
+		_formula_parse_pending = true
+		_formula_debounce_timer.start()
+	else:
+		_parse_and_render_formula(new_text)
+
+
+## Parses the current formula bar text once the typing debounce elapses.
+func _on_formula_debounce_timeout() -> void:
+	_formula_parse_pending = false
+	if _formula_edit != null:
+		_parse_and_render_formula(_formula_edit.text)
+
+
+## Flushes any pending debounced formula edit so `_last_parse_result` is up to date.
+func _flush_pending_formula_parse() -> void:
+	var had_pending: bool = _formula_parse_pending or (
+		_formula_debounce_timer != null and not _formula_debounce_timer.is_stopped()
+	)
+	if _formula_debounce_timer != null:
+		_formula_debounce_timer.stop()
+	_formula_parse_pending = false
+	if had_pending and _formula_edit != null:
+		_parse_and_render_formula(_formula_edit.text)
 
 
 ## Clears the formula bar and resets parse preview.
@@ -924,8 +982,16 @@ func _on_clear_formula_pressed() -> void:
 	_parse_and_render_formula("")
 
 
+## Flushes pending debounced formula parsing and submits when Send to Studio is enabled.
+func _on_formula_submitted() -> void:
+	_flush_pending_formula_parse()
+	if FormSubmitHelperCls.can_submit(_formula_edit, _send_btn, true):
+		_on_send_to_studio_pressed()
+
+
 ## Emits the structured Propp formula payload to Beat Studio via [Events.send_formula_to_studio].
 func _on_send_to_studio_pressed() -> void:
+	_flush_pending_formula_parse()
 	var beat_ids: Array[int] = _extract_beat_ids(_last_parse_result.get("suggested_beats"))
 	var toks_var: Variant = _last_parse_result.get("tokens")
 	var toks: Array = (toks_var as Array).duplicate(true) if toks_var is Array else []

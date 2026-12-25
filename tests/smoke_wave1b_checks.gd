@@ -25,6 +25,7 @@ static func run_all(root: Node, data_store: Node, check_fn: Callable) -> void:
 	_test_media_fallback_and_video_linker(root, data_store, check_fn)
 	_test_onboarding_and_autosave(root, data_store, check_fn)
 	_test_ai_setup_and_recovery_v22(root, data_store, check_fn)
+	_test_ollama_readiness_and_auto_activate(root, data_store, check_fn)
 	_test_dpi_scale_and_bounds(root, data_store, check_fn)
 	_test_text_edit_focus_traversal(root, check_fn)
 
@@ -324,9 +325,27 @@ static func _test_secret_storage_v22(data_store: Node, check_fn: Callable) -> vo
 		and SecretStoreCls.ENV_KEY_MAP.get("gemini") == "GEMINI_API_KEY"
 		and SecretStoreCls.ENV_KEY_MAP.get("claude") == "ANTHROPIC_API_KEY"
 		and SecretStoreCls.ENV_KEY_MAP.get("openai") == "OPENAI_API_KEY"
-		and SecretStoreCls.ENV_KEY_MAP.get("custom") == "KGB_CUSTOM_API_KEY",
+		and SecretStoreCls.ENV_KEY_MAP.get("custom") == "CUSTOM_AI_API_KEY",
 		"SecretStore resolves local keys first and maps all 4 provider env vars"
 	)
+
+	var had_custom_env: bool = OS.has_environment("CUSTOM_AI_API_KEY")
+	var prev_custom_env: String = OS.get_environment("CUSTOM_AI_API_KEY") if had_custom_env else ""
+	OS.set_environment("CUSTOM_AI_API_KEY", "cust_env_fallback_999")
+	data_store.set(&"custom_api_key", "")
+	check_fn.call(
+		str(data_store.call(&"get_effective_api_key", "custom")) == "cust_env_fallback_999",
+		"DataStore.get_effective_api_key('custom') resolves CUSTOM_AI_API_KEY fallback"
+	)
+	data_store.set(&"custom_api_key", "cust_local_override_999")
+	check_fn.call(
+		str(data_store.call(&"get_effective_api_key", "custom")) == "cust_local_override_999",
+		"DataStore.get_effective_api_key('custom') prefers local key over CUSTOM_AI_API_KEY"
+	)
+	if had_custom_env:
+		OS.set_environment("CUSTOM_AI_API_KEY", prev_custom_env)
+	else:
+		OS.unset_environment("CUSTOM_AI_API_KEY")
 
 	for prop: String in PROVIDER_PROPS:
 		data_store.set(StringName(prop), backup[prop])
@@ -637,3 +656,215 @@ static func _test_beat_slot_dialog_and_fallback_focus(root: Node, check_fn: Call
 	)
 	root.remove_child(solo_edit)
 	solo_edit.free()
+
+
+## Verifies model-aware Ollama readiness states, fallback activation, dropdown sync, and post-pull.
+static func _test_ollama_readiness_and_auto_activate(
+	root: Node,
+	data_store: Node,
+	check_fn: Callable
+) -> void:
+	var loc_gd: GDScript = ResourceLoader.load("res://scripts/ui/loc.gd") as GDScript
+	var theme_gd: GDScript = ResourceLoader.load("res://scripts/ui/theme_builder.gd") as GDScript
+	var ollama_gd: GDScript = ResourceLoader.load("res://scripts/ai/ollama_client.gd") as GDScript
+	check_fn.call(
+		loc_gd != null and theme_gd != null and ollama_gd != null,
+		"Loc, ThemeBuilder, and OllamaClient scripts load for readiness checks"
+	)
+	if loc_gd == null or theme_gd == null or ollama_gd == null:
+		return
+
+	for key: String in [
+		"status_pill_no_model",
+		"status_ollama_no_model",
+		"active_model_missing_fmt"
+	]:
+		var en_s: String = str(loc_gd.call(&"t", key, "en"))
+		var ru_s: String = str(loc_gd.call(&"t", key, "ru"))
+		check_fn.call(
+			not en_s.is_empty() and en_s != key and not ru_s.is_empty() and ru_s != en_s,
+			"Loc Ollama readiness key '%s' has EN and RU translations" % key
+		)
+
+	var latest_tags: Array[String] = ["llama3.2:latest"]
+	var tier2_tags: Array[String] = ["custom-local:latest", "qwen2.5:7b"]
+	var tier1_tags: Array[String] = ["custom-local:latest", "llama3.2:3b"]
+	var custom_tags: Array[String] = ["custom-a:latest", "custom-b:latest"]
+	var empty_tags: Array[String] = []
+	check_fn.call(
+		str(ollama_gd.call(&"normalize_model_tag", "llama3.2")) == "llama3.2:latest"
+		and str(ollama_gd.call(&"normalize_model_tag", "gemma4:e4b")) == "gemma4:e4b"
+		and bool(ollama_gd.call(&"model_tags_match", "llama3.2", "llama3.2:latest"))
+		and bool(ollama_gd.call(&"has_installed_model", "llama3.2", latest_tags))
+		and not bool(ollama_gd.call(&"has_installed_model", "gemma4:e4b", tier1_tags)),
+		"OllamaClient tag normalization matches :latest and rejects missing tags"
+	)
+	check_fn.call(
+		str(ollama_gd.call(&"select_fallback_model", tier2_tags, 2)) == "qwen2.5:7b"
+		and str(ollama_gd.call(&"select_fallback_model", tier1_tags, 1)) == "llama3.2:3b"
+		and str(ollama_gd.call(&"select_fallback_model", custom_tags, 2)) == "custom-a:latest"
+		and str(ollama_gd.call(&"select_fallback_model", empty_tags, 2)).is_empty(),
+		"OllamaClient.select_fallback_model prefers tier catalog model else first installed"
+	)
+
+	var ai_backend: Node = root.get_node_or_null("AIBackend")
+	var events_node: Node = root.get_node_or_null("Events")
+	if ai_backend == null or events_node == null:
+		check_fn.call(false, "AIBackend and Events autoloads present for Ollama readiness tests")
+		return
+	var ollama_node: Node = ai_backend.get(&"ollama") as Node
+	if ollama_node == null:
+		check_fn.call(false, "AIBackend.ollama child node exists")
+		return
+
+	var backup_provider: String = str(data_store.get(&"provider"))
+	var backup_model: String = str(data_store.get(&"ollama_model"))
+	var backup_lang: String = str(data_store.get(&"language"))
+	var backup_connected: bool = bool(ollama_node.get(&"_daemon_connected"))
+	var backup_installed: Variant = ollama_node.call(&"get_installed_models")
+	var backup_readiness: int = int(ollama_node.get(&"_readiness_state"))
+
+	data_store.set(&"language", "en")
+	data_store.set(&"provider", "ollama")
+	data_store.set(&"ollama_model", "gemma4:e4b")
+
+	var main_res: Resource = ResourceLoader.load("res://scenes/main.tscn")
+	var settings_res: Resource = ResourceLoader.load("res://scenes/tabs/ai_settings_tab.tscn")
+	if not (main_res is PackedScene) or not (settings_res is PackedScene):
+		check_fn.call(false, "Main and AISettingsTab scenes load for Ollama readiness checks")
+		return
+
+	var main_inst: Node = (main_res as PackedScene).instantiate()
+	var settings_inst: Node = (settings_res as PackedScene).instantiate()
+	root.add_child(main_inst)
+	root.add_child(settings_inst)
+
+	var status_btn: Button = main_inst.find_child("AiStatusBtn", true, false) as Button
+	var installed_opt: OptionButton = (
+		settings_inst.find_child("InstalledOption", true, false) as OptionButton
+	)
+	var use_btn: Button = settings_inst.find_child("UseInstalledBtn", true, false) as Button
+	var active_lbl: Label = settings_inst.find_child("ActiveModelLabel", true, false) as Label
+
+	var color_err: Color = theme_gd.get(&"STATUS_ERR")
+	var color_warn: Color = theme_gd.get(&"STATUS_WARN")
+	var color_ok: Color = theme_gd.get(&"STATUS_OK")
+	var empty_headers: PackedStringArray = PackedStringArray()
+
+	# 1. Offline state: unreachable daemon -> red Ollama: Offline
+	ollama_node.call(
+		&"_on_tags_request_completed",
+		HTTPRequest.RESULT_CANT_CONNECT,
+		0,
+		empty_headers,
+		PackedByteArray()
+	)
+	check_fn.call(
+		int(ollama_node.call(&"get_readiness_state")) == 0
+		and status_btn != null
+		and status_btn.text.contains("Offline")
+		and status_btn.get_theme_color(&"font_color") == color_err,
+		"Unreachable Ollama daemon shows red Ollama: Offline badge"
+	)
+
+	# 2. No Model state: reachable daemon with empty /api/tags -> amber Ollama: No Model
+	var empty_tags_body: PackedByteArray = "{\"models\":[]}".to_utf8_buffer()
+	ollama_node.call(
+		&"_on_tags_request_completed",
+		HTTPRequest.RESULT_SUCCESS,
+		200,
+		empty_headers,
+		empty_tags_body
+	)
+	check_fn.call(
+		int(ollama_node.call(&"get_readiness_state")) == 1
+		and str(data_store.get(&"ollama_model")) == "gemma4:e4b"
+		and status_btn != null
+		and status_btn.text.contains("No Model")
+		and status_btn.get_theme_color(&"font_color") == color_warn
+		and status_btn.tooltip_text.contains("AI Settings"),
+		"Connected Ollama with 0 models shows amber Ollama: No Model badge and keeps default"
+	)
+
+	# 3. Auto-fallback: gemma4:e4b absent, llama3.2:3b installed -> switches and shows green Ready
+	var llama_tags_body: PackedByteArray = (
+		"{\"models\":[{\"name\":\"llama3.2:3b\",\"size\":2000000000}]}".to_utf8_buffer()
+	)
+	ollama_node.call(
+		&"_on_tags_request_completed",
+		HTTPRequest.RESULT_SUCCESS,
+		200,
+		empty_headers,
+		llama_tags_body
+	)
+	check_fn.call(
+		str(data_store.get(&"ollama_model")) == "llama3.2:3b"
+		and int(ollama_node.call(&"get_readiness_state")) == 2
+		and status_btn != null
+		and status_btn.text.contains("Ready")
+		and status_btn.get_theme_color(&"font_color") == color_ok
+		and status_btn.tooltip_text.contains("llama3.2:3b")
+		and installed_opt != null
+		and installed_opt.get_item_text(installed_opt.selected) == "llama3.2:3b",
+		"Missing gemma4:e4b auto-activates llama3.2:3b and syncs badge and AI Settings dropdown"
+	)
+
+	# 4. Cloud provider guardrail + missing-model placeholder alignment in dropdown
+	data_store.set(&"provider", "gemini")
+	data_store.set(&"ollama_model", "gemma4:e4b")
+	ollama_node.call(
+		&"_on_tags_request_completed",
+		HTTPRequest.RESULT_SUCCESS,
+		200,
+		empty_headers,
+		llama_tags_body
+	)
+	var placeholder_text: String = (
+		installed_opt.get_item_text(installed_opt.selected) if installed_opt != null else ""
+	)
+	settings_inst.call(&"_on_use_installed_pressed")
+	check_fn.call(
+		str(data_store.get(&"ollama_model")) == "gemma4:e4b"
+		and placeholder_text.contains("Not installed")
+		and placeholder_text.contains("gemma4:e4b")
+		and use_btn != null
+		and use_btn.disabled,
+		"Cloud provider keeps ollama_model and dropdown shows missing-model placeholder"
+	)
+
+	# 5. Post-pull activation: pulling llama3.2:3b activates it and updates ActiveModelLabel & badge
+	data_store.set(&"provider", "ollama")
+	data_store.set(&"ollama_model", "gemma4:e4b")
+	ollama_node.call(
+		&"_on_tags_request_completed",
+		HTTPRequest.RESULT_SUCCESS,
+		200,
+		empty_headers,
+		empty_tags_body
+	)
+	events_node.emit_signal(&"model_pull_finished", "llama3.2:3b", true, "")
+	check_fn.call(
+		str(data_store.get(&"ollama_model")) == "llama3.2:3b"
+		and active_lbl != null
+		and active_lbl.text.contains("llama3.2:3b")
+		and status_btn != null
+		and status_btn.text.contains("Ready")
+		and status_btn.get_theme_color(&"font_color") == color_ok
+		and status_btn.tooltip_text.contains("llama3.2:3b")
+		and installed_opt != null
+		and installed_opt.get_item_text(installed_opt.selected) == "llama3.2:3b",
+		"Successful model pull activates pulled model and updates ActiveModelLabel and Ready badge"
+	)
+
+	root.remove_child(settings_inst)
+	settings_inst.free()
+	root.remove_child(main_inst)
+	main_inst.free()
+
+	ollama_node.set(&"_daemon_connected", backup_connected)
+	ollama_node.set(&"_installed_models", backup_installed)
+	ollama_node.set(&"_readiness_state", backup_readiness)
+	data_store.set(&"language", backup_lang)
+	data_store.set(&"provider", backup_provider)
+	data_store.set(&"ollama_model", backup_model)
+	data_store.call(&"save_settings")

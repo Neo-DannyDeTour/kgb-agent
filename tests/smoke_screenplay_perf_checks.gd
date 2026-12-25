@@ -117,6 +117,7 @@ static func _test_screenplay_perf_v22(root: Node, check_fn: Callable) -> void:
 	sc_edit.text = "PREFIX"
 	var cur_b: Dictionary = tab.get(&"_current_beat")
 	tab.set(&"_ai_draft_active", true)
+	tab.set(&"_ai_draft_mode", "append")
 	tab.set(&"_ai_draft_key", str(tab.call(&"_get_beat_key", cur_b)))
 	tab.set(&"_ai_draft_seq", str(cur_b.get("seq_code", "")))
 	tab.set(&"_ai_draft_beat", cur_b.duplicate(true))

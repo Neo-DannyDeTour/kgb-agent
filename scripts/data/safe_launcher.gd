@@ -2,8 +2,16 @@
 class_name SafeLauncher
 extends RefCounted
 
-## Supported image file extensions for Ref Board cards.
+## Supported image file extensions for Ref Board cards (in-app rendering).
 const IMAGE_EXTS: Array[String] = ["png", "jpg", "jpeg", "webp", "bmp", "svg"]
+
+## Raster-only image file extensions safe to launch in external OS viewers.
+const EXTERNAL_IMAGE_EXTS: Array[String] = ["png", "jpg", "jpeg", "webp", "bmp"]
+
+## Active document extensions that must never be passed to `OS.shell_open`.
+const BLOCKED_EXTERNAL_EXTS: Array[String] = [
+	"svg", "svgz", "html", "htm", "xhtml", "mhtml", "xml", "xsl", "xslt"
+]
 
 ## Supported video file extensions for Ref Board media references.
 const VIDEO_EXTS: Array[String] = ["mp4", "mkv", "webm", "mov", "avi"]
@@ -91,11 +99,18 @@ static func open_media_file(
 	allowed_exts: Array[String],
 	allow_outside_media_dir: bool = false
 ) -> bool:
+	var trimmed: String = raw_path.strip_edges()
+	if _is_extension_allowed(trimmed, BLOCKED_EXTERNAL_EXTS):
+		push_warning("SafeLauncher: blocked active format from external open: %s" % trimmed)
+		return false
 	var abs_path: String = validate_media_path(
 		raw_path, allowed_exts, true, allow_outside_media_dir
 	)
 	if abs_path.is_empty():
-		push_warning("SafeLauncher: blocked disallowed media path: %s" % raw_path.strip_edges())
+		push_warning("SafeLauncher: blocked disallowed media path: %s" % trimmed)
+		return false
+	if _is_extension_allowed(abs_path, BLOCKED_EXTERNAL_EXTS):
+		push_warning("SafeLauncher: blocked active format from external open: %s" % trimmed)
 		return false
 	return OS.shell_open(abs_path) == OK
 

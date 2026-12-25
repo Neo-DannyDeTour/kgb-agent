@@ -31,7 +31,9 @@ class TestExtractClipsPortability(unittest.TestCase):
             paths = extract_clips.default_paths()
         self.assertEqual(paths.clips_dir, REPO_ROOT / "assets" / "clips")
         self.assertEqual(paths.cache_dir, extract_clips.get_default_yt_cache_dir())
-        self.assertEqual(paths.temp_dir, Path("/custom/tmp/root/kgb_agent_sections"))
+        self.assertEqual(paths.temp_dir.parent, Path("/custom/tmp/root"))
+        self.assertTrue(paths.temp_dir.name.startswith("kgb_agent_sections_"))
+        self.assertNotEqual(paths.temp_dir, Path("/custom/tmp/root/kgb_agent_sections"))
 
     def test_env_and_cli_path_overrides(self) -> None:
         env = {

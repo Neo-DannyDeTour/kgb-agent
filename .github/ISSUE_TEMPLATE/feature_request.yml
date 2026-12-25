@@ -1,0 +1,35 @@
+name: Feature Request / Story Framework
+description: Suggest an enhancement, craft tool, or new narrative framework for KGB Agent
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Workflow Goal
+      description: Describe the narrative design, screenwriting, or pacing workflow this would improve.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Describe how you envision the feature working inside KGB Agent.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Workspace Area
+      options:
+        - Projects / Game Bible
+        - Beat Studio (Act Matrix)
+        - Script (Fountain Studio)
+        - Ref Board
+        - 55 Beats Library & Video Vault
+        - Propp Lab
+        - Frameworks & Craft
+        - AI Settings / Providers
+        - Packaging / Distribution
+    validations:
+      required: true

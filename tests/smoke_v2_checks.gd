@@ -7,8 +7,14 @@ const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 ## Screenplay model helper preload.
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 
+## Final Draft FDX codec preload.
+const FdxCodecCls = preload("res://scripts/data/fdx_codec.gd")
+
 ## Persistent history manager preload.
 const HistoryManagerCls = preload("res://scripts/data/history_manager.gd")
+
+## Encrypted secret store helper preload.
+const SecretStoreCls = preload("res://scripts/data/secret_store.gd")
 
 ## Beat matrix operations helper preload.
 const BeatMatrixOpsCls = preload("res://scripts/ui/beat_matrix_ops.gd")
@@ -29,6 +35,7 @@ const SmokeWave1bChecksCls = preload("res://tests/smoke_wave1b_checks.gd")
 const SmokeWave1cChecksCls = preload("res://tests/smoke_wave1c_checks.gd")
 const SmokeEntityRegChecksCls = preload("res://tests/smoke_entity_registry_checks.gd")
 const SmokeProppSchemaChecksCls = preload("res://tests/smoke_propp_schema_checks.gd")
+const SmokeProppLinksChecksCls = preload("res://tests/smoke_propp_links_checks.gd")
 const SmokeIntegrityChecksCls = preload("res://tests/smoke_integrity_checks.gd")
 const SmokeAiClientsChecksCls = preload("res://tests/smoke_ai_clients_checks.gd")
 const SmokeAiRoutingChecksCls = preload("res://tests/smoke_ai_routing_checks.gd")
@@ -43,6 +50,7 @@ const SmokeExportersChecksCls = preload("res://tests/smoke_exporters_checks.gd")
 const SmokeBundleChecksCls = preload("res://tests/smoke_bundle_checks.gd")
 const SmokeCraftLensChecksCls = preload("res://tests/smoke_craft_lens_checks.gd")
 const SmokeDiffLockChecksCls = preload("res://tests/smoke_diff_lock_checks.gd")
+const SmokeTreatmentSteeringChecksCls = preload("res://tests/smoke_treatment_steering_checks.gd")
 
 ## Wave 1C reliability checks preload.
 const SmokeReliabilityChecksCls = preload("res://tests/smoke_reliability_checks.gd")
@@ -55,6 +63,9 @@ const SmokeVideoPerfChecksCls = preload("res://tests/smoke_video_perf_checks.gd"
 
 ## Wave 1C async hardware probe checks preload.
 const SmokeHwProbeChecksCls = preload("res://tests/smoke_hw_probe_checks.gd")
+
+## Bilingual EN/RU localization parity smoke checks preload.
+const SmokeLocalizationChecksCls = preload("res://tests/smoke_localization_checks.gd")
 
 ## ThemeBuilder preload for focus ring token verification.
 const ThemeBuilderCls = preload("res://scripts/ui/theme_builder.gd")
@@ -100,8 +111,10 @@ static func run_all(
 	_test_bella_v1_migration(check_fn)
 	_test_multichapter_bible_prompt(ai_backend, check_fn)
 	_test_screenplay_model(check_fn)
+	_test_fountain_1_1_and_fdx_roundtrip(root, check_fn)
 	_test_history_manager(check_fn)
 	_test_five_provider_settings_roundtrip(data_store, check_fn)
+	_test_ctrl_s_api_key_save(root, data_store, check_fn)
 	_test_all_scenes_instantiate(root, ai_backend, check_fn)
 	_test_auto_export_rule(check_fn)
 	_test_beat_matrix_ops_v21(check_fn)
@@ -119,6 +132,7 @@ static func run_all(
 	SmokeWave1cChecksCls.run_all(root, data_store, ai_backend, check_fn)
 	SmokeReliabilityChecksCls.run_all(root, data_store, check_fn)
 	SmokeScreenplayPerfChecksCls.run_all(root, check_fn)
+	SmokeProppLinksChecksCls.run_all(root, data_store, ai_backend, check_fn)
 	SmokeEntityRegChecksCls.test_entity_registry_and_beat_tags(root, ai_backend, check_fn)
 	SmokeDiffLockChecksCls.run_all(root, data_store, check_fn)
 	SmokeCraftLensChecksCls._test_formalist_lenses_and_antislop(data_store, ai_backend, check_fn)
@@ -135,6 +149,12 @@ static func run_all(
 	SmokeFwPromptChecksCls._test_framework_compiler_all_ten(ai_backend, check_fn)
 	SmokeAiRoutingChecksCls._test_beat_studio_stream_isolation(root, data_store, check_fn)
 	SmokeAiClientsChecksCls._test_gemini_migration_and_headers(data_store, check_fn)
+	SmokeAiClientsChecksCls._test_ollama_probe_guard_and_pull_refresh(root, ai_backend, check_fn)
+	SmokeAiClientsChecksCls._test_reasoning_isolation_and_ollama_think(root, data_store, check_fn)
+	SmokeLocalizationChecksCls.run_all(root, data_store, check_fn)
+	SmokeTreatmentSteeringChecksCls.run_all(root, data_store, ai_backend, check_fn)
+	SmokeAiClientsChecksCls._test_cloud_model_verification_and_fetch(root, check_fn)
+	SmokeAiClientsChecksCls._test_custom_save_key_and_fetch_ui(root, data_store, check_fn)
 
 
 ## Verifies V1->V2 migration of an in-memory Bella Tunnel Vision project dict.
@@ -361,6 +381,318 @@ static func _test_screenplay_model(check_fn: Callable) -> void:
 	)
 
 
+## Verifies all 10 Fountain 1.1 elements, print CSS, page estimator, FDX/Fountain round-trip, & UI.
+static func _test_fountain_1_1_and_fdx_roundtrip(root: Node, check_fn: Callable) -> void:
+	# 1. All 10 audited Fountain 1.1 syntax elements in AST, BBCode, and printable HTML.
+	var audit_script: String = "\n".join([
+		"# Act One Section",
+		"",
+		"EST. CITADEL - DAWN",
+		"",
+		".FLASHBACK - ROOFTOP",
+		"",
+		"BOOM!",
+		"",
+		"!INT. NOT A HEADING",
+		"",
+		"@McCLANE",
+		"(whispering)",
+		"We move *now*, **fast**, ***urgent***, and _quietly_ with beat_uid intact.",
+		"",
+		"ALICE",
+		"Cover the door!",
+		"",
+		"BOB ^",
+		"Already on it!",
+		"",
+		"> THE END <",
+		"",
+		"~Wishing you were somehow here again",
+		"",
+		"/*",
+		"Multiline boneyard comment",
+		"should never appear in output",
+		"*/",
+		"",
+		"===",
+		"",
+		"> FADE TO BLACK."
+	])
+	var ast: Array[Dictionary] = ScreenplayModelCls.parse_fountain_ast(audit_script)
+	var by_type: Dictionary = {}
+	for tok: Dictionary in ast:
+		var tt: String = str(tok.get("type", ""))
+		if not by_type.has(tt):
+			by_type[tt] = []
+		(by_type[tt] as Array).append(tok)
+
+	var headings: Array = by_type.get("scene_heading", [])
+	check_fn.call(
+		headings.size() == 2
+		and str((headings[0] as Dictionary).get("text", "")) == "EST. CITADEL - DAWN"
+		and str((headings[1] as Dictionary).get("text", "")) == "FLASHBACK - ROOFTOP",
+		"Fountain 1.1 AST parses EST. and forced . scene headings with sigil stripped"
+	)
+
+	var actions: Array = by_type.get("action", [])
+	var action_texts: Array[String] = []
+	for a_tok: Variant in actions:
+		action_texts.append(str((a_tok as Dictionary).get("text", "")))
+	check_fn.call(
+		action_texts.has("BOOM!") and action_texts.has("INT. NOT A HEADING"),
+		"Fountain 1.1 AST parses standalone BOOM! and forced ! action with sigil stripped"
+	)
+
+	var chars: Array = by_type.get("character", [])
+	check_fn.call(
+		chars.size() == 3
+		and str((chars[0] as Dictionary).get("text", "")) == "McCLANE"
+		and not bool((chars[0] as Dictionary).get("dual", false))
+		and str((chars[1] as Dictionary).get("text", "")) == "ALICE"
+		and str((chars[2] as Dictionary).get("text", "")) == "BOB"
+		and bool((chars[2] as Dictionary).get("dual", false)),
+		"Fountain 1.1 AST parses @McCLANE mixed-case and BOB ^ dual cues with sigils stripped"
+	)
+	check_fn.call(
+		(by_type.get("centered", []) as Array).size() == 1
+		and str(((by_type["centered"] as Array)[0] as Dictionary).get("text", "")) == "THE END"
+		and (by_type.get("lyric", []) as Array).size() == 1
+		and str(((by_type["lyric"] as Array)[0] as Dictionary).get("text", ""))
+			== "Wishing you were somehow here again"
+		and (by_type.get("page_break", []) as Array).size() == 1
+		and (by_type.get("section", []) as Array).size() == 1
+		and (by_type.get("boneyard", []) as Array).size() >= 3
+		and (by_type.get("transition", []) as Array).size() == 1
+		and str(((by_type["transition"] as Array)[0] as Dictionary).get("text", ""))
+			== "FADE TO BLACK.",
+		"Fountain 1.1 AST parses centered, lyric, page_break, section, boneyard, and forced transition"
+	)
+
+	# 2. BBCode preview conformance (no raw sigil leaks, inline emphasis, boneyard omitted).
+	var bb: String = ScreenplayModelCls.parse_fountain_to_bbcode(audit_script)
+	check_fn.call(
+		bb.contains("[b][color=#60A5FA]FLASHBACK - ROOFTOP[/color][/b]")
+		and bb.contains("[center][b]McCLANE[/b][/center]")
+		and not bb.contains("@McCLANE") and not bb.contains("!INT.")
+		and not bb.contains(".FLASHBACK") and not bb.contains("BOB ^")
+		and not bb.contains("~Wishing") and not bb.contains("Multiline boneyard")
+		and bb.contains("[i]now[/i]") and bb.contains("[b]fast[/b]")
+		and bb.contains("[b][i]urgent[/i][/b]") and bb.contains("[u]quietly[/u]")
+		and bb.contains("beat_uid") and bb.contains("[center]THE END[/center]")
+		and bb.contains("PAGE BREAK") and bb.contains("[right][b]FADE TO BLACK.[/b][/right]"),
+		"Fountain 1.1 BBCode preview renders all 10 elements cleanly without leaking raw sigils"
+	)
+
+	# 3. Printable HTML conformance, pagination CSS, dual dialogue, and omitted boneyards/sections.
+	var proj: Dictionary = ProjectSchemaCls.create_game_project(
+		"f11_mem", "Confluence", "Chapter 1"
+	)
+	var ch0: Dictionary = (proj["chapters"] as Array)[0]
+	var cells0: Dictionary = (ch0["matrix"] as Dictionary)["cells"]
+	cells0["a0_r0_c0"] = {
+		"beat_uid": "b_1", "seq_code": "0100", "custom_title": "Audit Scene",
+		"beat_ids": [], "notes": audit_script
+	}
+	var scr: Dictionary = proj["script"]
+	var tp: Dictionary = scr["title_page"]
+	tp["author"] = "Elena Vance"
+	tp["source"] = "Based on the novel"
+	tp["contact"] = "agent@example.com"
+	tp["copyright"] = "2026 Studio"
+	tp["notes"] = "Draft 2"
+	(scr["beat_scripts"] as Dictionary)["ch_1::b_1"] = audit_script
+
+	var html: String = ScreenplayModelCls.export_project_printable_html(proj, "", "en")
+	check_fn.call(
+		html.contains(".scene-heading {") and html.contains("break-after: avoid;")
+		and html.contains("page-break-after: avoid;") and html.contains(".dual-dialogue {")
+		and html.contains(".centered {") and html.contains(".page-break {"),
+		"Printable HTML CSS includes break-after: avoid, dual-dialogue, centered, and page-break"
+	)
+	check_fn.call(
+		html.contains("<div class=\"page-break\"></div>")
+		and not html.contains("<p class=\"note\">===</p>")
+		and not html.contains("Multiline boneyard")
+		and not html.contains("Act One Section")
+		and html.contains("<div class=\"dual-dialogue\">")
+		and html.contains("<p class=\"centered\">THE END</p>")
+		and html.contains("<p class=\"lyric\">Wishing you were somehow here again</p>")
+		and html.contains("<em>now</em>") and html.contains("<strong>fast</strong>")
+		and html.contains("<strong><em>urgent</em></strong>")
+		and html.contains("<u>quietly</u>")
+		and html.contains("Based on the novel") and html.contains("agent@example.com")
+		and not html.contains("@McCLANE") and not html.contains("!INT."),
+		"Printable HTML renders all 10 Fountain 1.1 elements, omits boneyards/# sections, & shows extended TP"
+	)
+
+	# 4. Extended title_page backward compatibility normalization on legacy schema v2 dict.
+	var legacy_v2: Dictionary = {
+		"schema_version": 2, "id": "legacy_tp", "title": "Legacy",
+		"chapters": [ProjectSchemaCls.create_chapter(1, "Ch 1")],
+		"script": {
+			"title_page": {"title": "Legacy", "credit": "By", "author": "Old", "draft_date": "2025"},
+			"beat_scripts": {}
+		}
+	}
+	var norm_legacy: Dictionary = ProjectSchemaCls.normalize_project(legacy_v2)
+	var norm_tp: Dictionary = (norm_legacy["script"] as Dictionary)["title_page"]
+	check_fn.call(
+		norm_tp.has("source") and str(norm_tp["source"]) == ""
+		and norm_tp.has("contact") and str(norm_tp["contact"]) == ""
+		and norm_tp.has("copyright") and str(norm_tp["copyright"]) == ""
+		and norm_tp.has("notes") and str(norm_tp["notes"]) == "",
+		"ProjectSchema.normalize_project defaults missing extended title_page keys to empty strings"
+	)
+
+	# 5. Live page-count and 1-minute-per-page runtime estimator.
+	var est_empty: Dictionary = ScreenplayModelCls.estimate_fountain_pages("")
+	var est_audit: Dictionary = ScreenplayModelCls.estimate_project_pages(proj, "")
+	var long_lines: Array[String] = []
+	for li: int in range(60):
+		long_lines.append("Line %d of action text occupying one full screenplay row." % li)
+	var est_long: Dictionary = ScreenplayModelCls.estimate_fountain_pages("\n\n".join(long_lines))
+	check_fn.call(
+		int(est_empty.get("pages", -1)) == 0
+		and int(est_audit.get("pages", 0)) >= 2
+		and int(est_audit.get("minutes", 0)) == int(est_audit.get("pages", -1))
+		and int(est_long.get("pages", 0)) >= 2,
+		"ScreenplayModel page/runtime estimator computes 55-line US Letter pages and 1-min/page runtime"
+	)
+
+	# 6. Pure-GDScript FDX round-trip (incl. Cyrillic UTF-8, dual dialogue, parenthetical, transition).
+	var fdx_script: String = "\n".join([
+		"INT. BUNKER - NIGHT",
+		"",
+		"Алексей проверяет замок & дверь.",
+		"",
+		"@McCLANE",
+		"(тихо)",
+		"Мы **уходим** сейчас.",
+		"",
+		"ALICE",
+		"Left column line.",
+		"",
+		"BOB ^",
+		"Right column line.",
+		"",
+		"CUT TO:",
+		"",
+		"EXT. ROOFTOP - DAWN",
+		"",
+		"> THE END <"
+	])
+	(scr["beat_scripts"] as Dictionary)["ch_1::b_1"] = fdx_script
+	var fdx_xml: String = FdxCodecCls.export_project_fdx(proj, "", "en")
+	check_fn.call(
+		fdx_xml.contains("<FinalDraft ") and fdx_xml.contains("<DualDialogue>")
+		and fdx_xml.contains("Type=\"Scene Heading\"") and fdx_xml.contains("Type=\"Character\"")
+		and fdx_xml.contains("Type=\"Parenthetical\"") and fdx_xml.contains("Type=\"Dialogue\"")
+		and fdx_xml.contains("Type=\"Transition\"") and fdx_xml.contains("Алексей")
+		and fdx_xml.contains("&amp;"),
+		"FdxCodec.export_project_fdx emits valid Final Draft XML with DualDialogue and UTF-8 escaping"
+	)
+	var fdx_imp: Dictionary = FdxCodecCls.parse_fdx(fdx_xml, "Fallback")
+	var fdx_tp: Dictionary = fdx_imp.get("title_page", {})
+	var fdx_fountain: String = str(fdx_imp.get("fountain", ""))
+	var fdx_ast: Array[Dictionary] = ScreenplayModelCls.parse_fountain_ast(fdx_fountain)
+	var fdx_has_dual: bool = false
+	var fdx_has_mcclane: bool = false
+	var fdx_has_paren: bool = false
+	var fdx_has_trans: bool = false
+	for ftok: Dictionary in fdx_ast:
+		var ft: String = str(ftok.get("type", ""))
+		var fx: String = str(ftok.get("text", ""))
+		if ft == "character" and bool(ftok.get("dual", false)) and fx == "BOB":
+			fdx_has_dual = true
+		if ft == "character" and fx == "McCLANE":
+			fdx_has_mcclane = true
+		if ft == "parenthetical" and fx.contains("тихо"):
+			fdx_has_paren = true
+		if ft == "transition" and fx == "CUT TO:":
+			fdx_has_trans = true
+	check_fn.call(
+		bool(fdx_imp.get("ok", false))
+		and str(fdx_tp.get("title", "")) == "Confluence"
+		and str(fdx_tp.get("author", "")) == "Elena Vance"
+		and str(fdx_tp.get("source", "")) == "Based on the novel"
+		and fdx_fountain.contains("INT. BUNKER - NIGHT")
+		and fdx_fountain.contains("EXT. ROOFTOP - DAWN")
+		and fdx_fountain.contains("Алексей проверяет замок & дверь.")
+		and fdx_has_dual and fdx_has_mcclane and fdx_has_paren and fdx_has_trans,
+		"FdxCodec.parse_fdx round-trips title page, scenes, Cyrillic, @McCLANE, parens, dual, transitions"
+	)
+
+	# 7. .fountain import into project (non-destructive new_chapter & append_current + SEQ/UID).
+	var fountain_file_txt: String = "\n".join([
+		"Title: Imported Noir",
+		"Credit: Written by",
+		"Author: Ivan Petrov",
+		"Source: Original story",
+		"Contact: ivan@example.com",
+		"Copyright: 2026 Noir",
+		"Notes: Shooting draft",
+		"",
+		"# Chapter Two - Rain",
+		"",
+		"INT. ALLEY - NIGHT",
+		"",
+		"Rain pours down.",
+		"",
+		"EXT. PIER - DAWN",
+		"",
+		"Fog lifts."
+	])
+	var f_parsed: Dictionary = ScreenplayModelCls.parse_fountain_import(fountain_file_txt, "Fallback")
+	var imp_proj: Dictionary = ProjectSchemaCls.create_game_project("imp_mem", "Base", "Chapter 1")
+	var base_ch: Dictionary = (imp_proj["chapters"] as Array)[0]
+	((base_ch["matrix"] as Dictionary)["cells"] as Dictionary)["a0_r0_c0"] = {
+		"beat_uid": "b_1", "seq_code": "0100", "custom_title": "Existing Beat",
+		"beat_ids": [], "notes": "Do not overwrite"
+	}
+	var add_ch_res: Dictionary = ScreenplayModelCls.apply_imported_script_to_project(
+		imp_proj, f_parsed, "new_chapter", "ch_1"
+	)
+	var imp_beats_after: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(imp_proj, "")
+	var imp_tp: Dictionary = (imp_proj["script"] as Dictionary)["title_page"]
+	var all_have_uid_seq: bool = true
+	for ib: Dictionary in imp_beats_after:
+		if str(ib.get("beat_uid", "")).is_empty() or str(ib.get("seq_code", "")).is_empty():
+			all_have_uid_seq = false
+	check_fn.call(
+		bool(add_ch_res.get("ok", false))
+		and (imp_proj["chapters"] as Array).size() == 2
+		and imp_beats_after.size() == 3
+		and str(imp_beats_after[0].get("custom_title", "")) == "Existing Beat"
+		and str(imp_tp.get("source", "")) == "Original story"
+		and str(imp_tp.get("contact", "")) == "ivan@example.com"
+		and all_have_uid_seq,
+		"Fountain import populates extended title page, preserves existing beats, assigns beat_uid/seq_code"
+	)
+
+	# 8. ScreenplayTab toolbar & live page count badge check.
+	var sc_res: Resource = ResourceLoader.load("res://scenes/tabs/screenplay_tab.tscn")
+	if sc_res is PackedScene:
+		var tab: Control = (sc_res as PackedScene).instantiate() as Control
+		root.add_child(tab)
+		var html_btn: Button = tab.get(&"_exp_html_btn") as Button
+		var fdx_btn: Button = tab.get(&"_exp_fdx_btn") as Button
+		var imp_btn: Button = tab.get(&"_import_btn") as Button
+		var pg_badge: Label = tab.get(&"_page_count_badge") as Label
+		tab.set(&"_project", proj)
+		tab.set(&"_scope_chapter_id", "")
+		tab.call(&"_populate_scope_options")
+		tab.call(&"_rebuild_beat_list", false)
+		tab.call(&"_refresh_page_estimate")
+		check_fn.call(
+			html_btn != null and html_btn.text == "Export Print HTML"
+			and fdx_btn != null and fdx_btn.text == "Export .fdx"
+			and imp_btn != null and imp_btn.text == "Import"
+			and pg_badge != null and pg_badge.text.contains("min"),
+			"ScreenplayTab shows Export Print HTML, Export .fdx, Import, and live page/runtime badge"
+		)
+		tab.queue_free()
+
+
 ## Verifies HistoryManager per-snapshot storage, undo/redo/jump, migration, and directory cleanup.
 static func _test_history_manager(check_fn: Callable) -> void:
 	var hm: HistoryManagerCls = HistoryManagerCls.new()
@@ -561,6 +893,103 @@ static func _test_five_provider_settings_roundtrip(data_store: Node, check_fn: C
 		cfg_load_err == OK and disk_key.is_empty() and not raw_cfg.contains(env_secret),
 		"Environment-sourced API key is not written to user://settings.cfg"
 	)
+	for env_name: String in env_vars:
+		if env_backup.has(env_name):
+			OS.set_environment(env_name, str(env_backup[env_name]))
+		else:
+			OS.unset_environment(env_name)
+	for prop: String in PROVIDER_PROPS:
+		data_store.set(StringName(prop), str(backup[prop]))
+	data_store.call(&"save_settings")
+	data_store.call(&"_load_settings")
+
+
+## Verifies Ctrl+S preserves env-sourced keys, persists local overrides, and updates key-source UI.
+static func _test_ctrl_s_api_key_save(
+	root: Node,
+	data_store: Node,
+	check_fn: Callable
+) -> void:
+	var backup: Dictionary = {}
+	for prop: String in PROVIDER_PROPS:
+		backup[prop] = str(data_store.get(StringName(prop)))
+	var env_vars: Array[String] = [
+		"GEMINI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "CUSTOM_AI_API_KEY"
+	]
+	var env_backup: Dictionary = {}
+	for env_name: String in env_vars:
+		if OS.has_environment(env_name):
+			env_backup[env_name] = OS.get_environment(env_name)
+		OS.unset_environment(env_name)
+	OS.set_environment("GEMINI_API_KEY", "gk_env_ctrl_s")
+	OS.set_environment("CUSTOM_AI_API_KEY", "cust_env_ctrl_s")
+	data_store.call(&"_load_settings")
+
+	var tab_res: Resource = ResourceLoader.load("res://scenes/tabs/ai_settings_tab.tscn")
+	var tab: Node = (tab_res as PackedScene).instantiate() if tab_res is PackedScene else null
+	check_fn.call(tab != null, "AISettingsTab instantiates for Ctrl+S API key save checks")
+	if tab != null:
+		root.add_child(tab)
+		var gem_edit: LineEdit = tab.get(&"_api_key_edit") as LineEdit
+		var gem_lbl: Label = tab.get(&"_api_key_label") as Label
+		var cloud_ui: Dictionary = tab.get(&"_cloud_ui") as Dictionary
+		var cust_refs: Dictionary = cloud_ui.get("custom", {}) as Dictionary
+		var cust_edit: LineEdit = cust_refs.get("key_edit") as LineEdit
+		var cust_lbl: Label = cust_refs.get("key_lbl") as Label
+		check_fn.call(
+			gem_edit != null and cust_edit != null
+			and gem_edit.text.is_empty() and cust_edit.text.is_empty(),
+			"AISettingsTab leaves env-sourced API key inputs empty on load"
+		)
+
+		var handled_env: bool = bool(tab.call(&"handle_shortcut_action", &"save"))
+		var disk_after_env: Dictionary = SecretStoreCls.load_secrets()
+		check_fn.call(
+			handled_env
+			and str(data_store.get(&"gemini_api_key")) == "gk_env_ctrl_s"
+			and str(data_store.get(&"custom_api_key")) == "cust_env_ctrl_s"
+			and bool(data_store.call(&"is_api_key_from_env", "gemini_api_key"))
+			and bool(data_store.call(&"is_api_key_from_env", "custom_api_key")),
+			"Ctrl+S preserves env-sourced Gemini and Custom API keys in memory"
+		)
+		check_fn.call(
+			str(disk_after_env.get("gemini", "")).is_empty()
+			and str(disk_after_env.get("custom", "")).is_empty(),
+			"Ctrl+S does not write env-sourced API keys to user://secrets.cfg"
+		)
+
+		gem_edit.text = "gk_local_ctrl_s_override"
+		cust_edit.text = "cust_local_ctrl_s_override"
+		var handled_override: bool = bool(tab.call(&"handle_shortcut_action", &"save"))
+		var disk_after_override: Dictionary = SecretStoreCls.load_secrets()
+		check_fn.call(
+			handled_override
+			and str(data_store.get(&"gemini_api_key")) == "gk_local_ctrl_s_override"
+			and str(data_store.get(&"custom_api_key")) == "cust_local_ctrl_s_override"
+			and not bool(data_store.call(&"is_api_key_from_env", "gemini_api_key"))
+			and not bool(data_store.call(&"is_api_key_from_env", "custom_api_key")),
+			"Ctrl+S applies typed local API key overrides and clears env-source tracking"
+		)
+		check_fn.call(
+			str(disk_after_override.get("gemini", "")) == "gk_local_ctrl_s_override"
+			and str(disk_after_override.get("custom", "")) == "cust_local_ctrl_s_override",
+			"Ctrl+S persists typed local API key overrides to user://secrets.cfg"
+		)
+		check_fn.call(
+			gem_lbl != null and cust_lbl != null
+			and not gem_lbl.text.contains("GEMINI_API_KEY")
+			and not cust_lbl.text.contains("CUSTOM_AI_API_KEY"),
+			"Ctrl+S refreshes key-source UI labels after saving local overrides"
+		)
+		root.remove_child(tab)
+		tab.free()
+
+	data_store.set(&"custom_api_key", "")
+	check_fn.call(
+		str(data_store.call(&"get_effective_api_key", "custom")) == "cust_env_ctrl_s",
+		"DataStore.get_effective_api_key('custom') falls back to CUSTOM_AI_API_KEY"
+	)
+
 	for env_name: String in env_vars:
 		if env_backup.has(env_name):
 			OS.set_environment(env_name, str(env_backup[env_name]))
@@ -803,7 +1232,11 @@ static func _check_bank_roundtrip_and_multi_drop(check_fn: Callable) -> void:
 	var bank: Array = ch0["beat_bank"]
 	cells["a0_r0_c0"] = {
 		"beat_uid": "b_42", "seq_code": "0110", "custom_title": "Bridge",
-		"beat_ids": [5], "synopsis": "Cross broken span", "color_tag": "amber", "locked": false
+		"beat_ids": [5], "synopsis": "Cross broken span", "color_tag": "amber", "locked": true,
+		"entity_tags": {
+			"character_ids": ["ent_1", "ent_1"], "location_ids": ["ent_2"],
+			"item_ids": [], "enemy_ids": []
+		}
 	}
 	cells["a0_r0_c1"] = {
 		"beat_uid": "b_43", "seq_code": "0120", "custom_title": "Ambush",
@@ -822,24 +1255,37 @@ static func _check_bank_roundtrip_and_multi_drop(check_fn: Callable) -> void:
 		{"type": "kgb_matrix_multi", "from_coords": ["a0_r0_c0", "a0_r0_c1"]}
 	)
 	var moved: int = BeatMatrixOpsCls.move_cells_to_bank(mat, bank, drop_coords, uid_fn)
+	var b0: Dictionary = bank[0] if bank.size() > 0 and bank[0] is Dictionary else {}
+	var b0_tags: Dictionary = b0.get("entity_tags", {}) if b0.get("entity_tags") is Dictionary else {}
 	check_fn.call(
 		moved == 2 and bank.size() == 2 and cells.is_empty()
-		and str((bank[0] as Dictionary).get("beat_uid", "")) == "b_42"
-		and str((bank[0] as Dictionary).get("seq_code", "")) == "0110"
-		and str((bank[0] as Dictionary).get("color_tag", "")) == "amber",
-		"Multi-cell return to Beat Bank preserves beat_uid, seq_code, synopsis, and color_tag"
+		and str(b0.get("beat_uid", "")) == "b_42"
+		and str(b0.get("seq_code", "")) == "0110"
+		and str(b0.get("synopsis", "")) == "Cross broken span"
+		and str(b0.get("color_tag", "")) == "amber"
+		and bool(b0.get("locked", false))
+		and b0_tags.get("character_ids", []) == ["ent_1"]
+		and b0_tags.get("location_ids", []) == ["ent_2"],
+		"Multi-cell return to Beat Bank preserves metadata and normalized entity_tags"
 	)
 	var placed_ok: bool = bool(dialog_script.call(
 		&"place_bank_card_on_cell", proj, ch0, cells, bank, 0, "a1_r0_c0", "bk_disp"
 	))
 	var restored: Dictionary = cells.get("a1_r0_c0", {})
+	var r_tags: Dictionary = (
+		restored.get("entity_tags", {}) if restored.get("entity_tags") is Dictionary else {}
+	)
 	var f_out: String = ScreenplayModelCls.export_project_fountain(proj, "", "en")
 	check_fn.call(
 		placed_ok and str(restored.get("beat_uid", "")) == "b_42"
 		and str(restored.get("seq_code", "")) == "0110"
 		and str(restored.get("synopsis", "")) == "Cross broken span"
+		and str(restored.get("color_tag", "")) == "amber"
+		and bool(restored.get("locked", false))
+		and r_tags.get("character_ids", []) == ["ent_1"]
+		and r_tags.get("location_ids", []) == ["ent_2"]
 		and f_out.contains("Wind howls."),
-		"Beat Bank round-trip retains beat_uid and linked screenplay text"
+		"Beat Bank round-trip retains beat_uid, metadata, entity_tags, and screenplay text"
 	)
 
 
@@ -893,6 +1339,7 @@ static func _check_inline_edit_and_undo(
 	var created: Dictionary = data_store.call(&"create_project", "Inline Undo Test", 2, 2, 2)
 	var pid: String = str(created.get("id", ""))
 	if not pid.is_empty():
+		created["beat_uid_seq"] = 2
 		var ch0: Dictionary = (created["chapters"] as Array)[0]
 		((ch0["matrix"] as Dictionary)["cells"] as Dictionary)["a0_r0_c0"] = {
 			"beat_uid": "b_1", "seq_code": "0100", "custom_title": "Start",
@@ -921,6 +1368,41 @@ static func _check_inline_edit_and_undo(
 			and undo_ok and str(au_cell.get("synopsis", "")) == "Initial syn",
 			"Inline edit commits undoably via DataStore.save_project without altering beat_scripts"
 		)
+		var slot_dlg: Node = bs_tab.get(&"_slot_dialog") as Node
+		bs_tab.call(&"_on_cell_edit_requested", "a0_r0_c0")
+		(slot_dlg.get(&"_custom_title_edit") as LineEdit).text = "Dialog Renamed"
+		(slot_dlg.get(&"_notes_edit") as TextEdit).text = "Dialog Updated syn"
+		slot_dlg.call(&"_on_confirmed")
+		var after_dlg: Dictionary = data_store.call(&"load_project", pid)
+		var ad_cells: Dictionary = (((after_dlg["chapters"] as Array)[0] as Dictionary)[
+			"matrix"
+		] as Dictionary)["cells"]
+		var ad_cell: Dictionary = ad_cells["a0_r0_c0"]
+		var ad_bs: Dictionary = (after_dlg["script"] as Dictionary)["beat_scripts"]
+		check_fn.call(
+			str(ad_cell.get("custom_title", "")) == "Dialog Renamed"
+			and str(ad_cell.get("synopsis", "")) == "Dialog Updated syn"
+			and str(ad_bs.get("ch_1::b_1", "")) == "INT. A",
+			"BeatSlotDialog save updates metadata without overwriting beat_scripts"
+		)
+		bs_tab.call(&"_on_cell_edit_requested", "a0_r0_c1")
+		(slot_dlg.get(&"_custom_title_edit") as LineEdit).text = "Fresh Beat"
+		(slot_dlg.get(&"_notes_edit") as TextEdit).text = "Fresh syn"
+		slot_dlg.call(&"_on_confirmed")
+		var after_new: Dictionary = data_store.call(&"load_project", pid)
+		var an_cells: Dictionary = (((after_new["chapters"] as Array)[0] as Dictionary)[
+			"matrix"
+		] as Dictionary)["cells"]
+		var an_cell: Dictionary = an_cells.get("a0_r0_c1", {})
+		var an_uid: String = str(an_cell.get("beat_uid", "")).strip_edges()
+		var an_seq: String = str(an_cell.get("seq_code", "")).strip_edges()
+		var an_bs: Dictionary = (after_new["script"] as Dictionary)["beat_scripts"]
+		check_fn.call(
+			not an_uid.is_empty() and not an_seq.is_empty()
+			and not an_bs.has("ch_1::%s" % an_uid)
+			and str(an_bs.get("ch_1::b_1", "")) == "INT. A",
+			"New beat via BeatSlotDialog assigns beat_uid/seq_code without legacy script overwrite"
+		)
 		root.remove_child(bs_tab)
 		bs_tab.free()
 		data_store.call(&"delete_project", pid)
@@ -939,7 +1421,11 @@ static func _check_grid_shrink_and_org_controls(root: Node, check_fn: Callable) 
 	}
 	cells["a0_r0_c2"] = {
 		"beat_uid": "o1", "seq_code": "0110", "custom_title": "ColOverflow",
-		"beat_ids": [2], "synopsis": "Out col", "color_tag": "red"
+		"beat_ids": [2], "synopsis": "Out col", "color_tag": "red", "locked": true,
+		"entity_tags": {
+			"character_ids": ["ent_c1"], "location_ids": ["ent_l1"],
+			"item_ids": [], "enemy_ids": []
+		}
 	}
 	cells["a2_r0_c0"] = {
 		"beat_uid": "o2", "seq_code": "0120", "custom_title": "ActOverflow",
@@ -950,10 +1436,21 @@ static func _check_grid_shrink_and_org_controls(root: Node, check_fn: Callable) 
 		mat, bank, 2, 2, func() -> String: return "bk_s"
 	)
 	var exported_coords: Array[String] = ScreenplayModelCls.get_sorted_filled_coords(ch)
+	var ov0: Dictionary = bank[0] if bank.size() > 0 and bank[0] is Dictionary else {}
+	var ov0_tags: Dictionary = (
+		ov0.get("entity_tags", {}) if ov0.get("entity_tags") is Dictionary else {}
+	)
 	check_fn.call(
 		oob.size() == 2 and moved == 2 and bank.size() == 2
-		and exported_coords.size() == 1 and exported_coords[0] == "a0_r0_c0",
-		"Grid shrink guard moves overflow beats to Beat Bank leaving zero hidden exported cells"
+		and exported_coords.size() == 1 and exported_coords[0] == "a0_r0_c0"
+		and str(ov0.get("beat_uid", "")) == "o1"
+		and str(ov0.get("seq_code", "")) == "0110"
+		and str(ov0.get("synopsis", "")) == "Out col"
+		and str(ov0.get("color_tag", "")) == "red"
+		and bool(ov0.get("locked", false))
+		and ov0_tags.get("character_ids", []) == ["ent_c1"]
+		and ov0_tags.get("location_ids", []) == ["ent_l1"],
+		"Grid shrink moves overflow beats to Beat Bank preserving entity_tags and metadata"
 	)
 	var colors_script: GDScript = ResourceLoader.load("res://scripts/ui/beat_card_colors.gd")
 	var match_hit: bool = bool(
@@ -1246,10 +1743,44 @@ static func _test_project_json_and_export_safety(data_store: Node, check_fn: Cal
 		and p2.ends_with("_2.md") and p1_txt == "v1" and p2_txt == "v2",
 		"DataStore.export_text_file appends _2 suffix on stem collision without overwriting"
 	)
-	var p1_over: String = str(data_store.call(&"export_text_file", p1, "md", "v1_explicit"))
+	var p1_over: String = str(
+		data_store.call(&"export_text_file", p1, "md", "v1_explicit", true)
+	)
 	check_fn.call(
 		p1_over == p1 and FileAccess.get_file_as_string(p1) == "v1_explicit",
-		"DataStore.export_text_file writes directly to explicit target path"
+		"DataStore.export_text_file writes directly to explicit target path when opted in"
+	)
+	var exp_ext_dir: String = "/tmp/__kgb_smoke_explicit_export"
+	var exp_ext_target: String = exp_ext_dir.path_join("nested/explicit_note")
+	var exp_ext_out: String = str(
+		data_store.call(&"export_text_file", exp_ext_target, "md", "explicit_body", true)
+	)
+	check_fn.call(
+		exp_ext_out == exp_ext_target + ".md"
+		and FileAccess.file_exists(exp_ext_out)
+		and FileAccess.get_file_as_string(exp_ext_out) == "explicit_body",
+		"DataStore.export_text_file creates parent dirs and ensures extension for explicit paths"
+	)
+	if not exp_ext_out.is_empty() and FileAccess.file_exists(exp_ext_out):
+		DirAccess.remove_absolute(exp_ext_out)
+	if DirAccess.dir_exists_absolute(exp_ext_dir.path_join("nested")):
+		DirAccess.remove_absolute(exp_ext_dir.path_join("nested"))
+	if DirAccess.dir_exists_absolute(exp_ext_dir):
+		DirAccess.remove_absolute(exp_ext_dir)
+	var bad_explicit_res: String = str(
+		data_store.call(&"export_text_file", "res://__smoke_forbidden.md", "md", "nope", true)
+	)
+	var bad_explicit_trav: String = str(
+		data_store.call(&"export_text_file", "/tmp/__kgb_bad/../escape.md", "md", "nope", true)
+	)
+	var bad_explicit_empty: String = str(
+		data_store.call(&"export_text_file", "/tmp/__kgb_dir/", "md", "nope", true)
+	)
+	check_fn.call(
+		bad_explicit_res.is_empty()
+		and bad_explicit_trav.is_empty()
+		and bad_explicit_empty.is_empty(),
+		"DataStore.export_text_file rejects res://, '..' segments, and empty basenames in explicit mode"
 	)
 	check_fn.call(
 		bool(data_store.call(&"_is_explicit_path", "C:\\Exports\\test.md"))
@@ -1272,15 +1803,89 @@ static func _test_scene_invariants_v21(root: Node, check_fn: Callable) -> void:
 		var pr: Node = pr_packed.instantiate()
 		root.add_child(pr)
 		var imp_dlg: FileDialog = pr.find_child("ImportProjectDialog", true, false) as FileDialog
+		var dup_imp_dlg: Node = pr.find_child("ImportFileDialog", true, false)
 		var exp_dlg: FileDialog = pr.find_child("ExportFileDialog", true, false) as FileDialog
-		var imp_btn: Node = pr.find_child("ImportProjectBtn", true, false)
+		var imp_btn: Button = pr.find_child("ImportProjectBtn", true, false) as Button
+		var prev_dlg: ConfirmationDialog = (
+			pr.find_child("ImportPreviewDialog", true, false) as ConfirmationDialog
+		)
+		var prev_text: RichTextLabel = (
+			pr.find_child("PreviewText", true, false) as RichTextLabel
+		)
 		check_fn.call(
-			imp_btn != null and imp_dlg != null and exp_dlg != null
+			imp_btn != null and imp_dlg != null and dup_imp_dlg == null and exp_dlg != null
+			and prev_dlg != null and prev_text != null
 			and imp_dlg.use_native_dialog and exp_dlg.use_native_dialog
+			and imp_dlg.file_mode == FileDialog.FILE_MODE_OPEN_FILE
+			and imp_dlg.ok_button_text == "Import"
 			and imp_dlg.access == FileDialog.ACCESS_FILESYSTEM
 			and exp_dlg.access == FileDialog.ACCESS_FILESYSTEM,
-			"projects_tab.tscn has ImportProjectBtn and native filesystem FileDialogs"
+			"projects_tab.tscn has single native open-file ImportProjectDialog and ExportFileDialog"
 		)
+		var filter_blob: String = " | ".join(imp_dlg.filters) if imp_dlg != null else ""
+		check_fn.call(
+			filter_blob.contains("*.kgb.zip") and filter_blob.contains("*.zip")
+			and filter_blob.contains("*.fountain") and filter_blob.contains("*.md")
+			and filter_blob.contains("*.json"),
+			"ImportProjectDialog filters include .kgb.zip, .zip, .fountain, .md, and .json"
+		)
+		check_fn.call(
+			imp_btn != null and imp_btn.pressed.get_connections().size() == 1
+			and imp_dlg != null and imp_dlg.file_selected.get_connections().size() == 1
+			and prev_dlg != null and prev_dlg.confirmed.get_connections().size() == 1
+			and prev_dlg.canceled.get_connections().size() == 1,
+			"ProjectsTab connects import button, file dialog, and preview signals once"
+		)
+		if prev_dlg != null and prev_text != null:
+			var tmp_dir: String = ProjectSettings.globalize_path("user://exports")
+			DirAccess.make_dir_recursive_absolute(tmp_dir)
+			var tmp_fountain: String = tmp_dir.path_join("smoke_import_preview.fountain")
+			var ff: FileAccess = FileAccess.open(tmp_fountain, FileAccess.WRITE)
+			if ff != null:
+				ff.store_string("Title: Harbor Echo\n\n# Chapter 1\n\nINT. DOCK - NIGHT\n\nRain falls.\n")
+				ff.close()
+			pr.call(&"_on_import_file_selected", tmp_fountain)
+			var f_preview_ok: bool = (
+				str(pr.get(&"_pending_import_path")) == tmp_fountain
+				and prev_text.text.contains("Harbor Echo")
+				and prev_text.text.contains("fountain")
+				and prev_dlg.visible
+			)
+			prev_dlg.hide()
+			prev_dlg.canceled.emit()
+			var cancel_cleared: bool = str(pr.get(&"_pending_import_path")).is_empty()
+			check_fn.call(
+				f_preview_ok and cancel_cleared,
+				"ProjectsTab previews .fountain import and clears pending path on cancel"
+			)
+
+			var tmp_bundle: String = tmp_dir.path_join("smoke_import_preview.kgb.zip")
+			var sample_proj: Dictionary = ProjectSchemaCls.create_game_project(
+				"smoke_prev_bundle", "Bundle Preview", "Chapter 1 - Docks", 3, 3, 4, "Premise"
+			)
+			var exp_res: Dictionary = SmokeBundleChecksCls.ProjectBundleCls.export_bundle(
+				sample_proj, tmp_bundle
+			)
+			pr.call(&"_on_import_file_selected", tmp_bundle)
+			var b_preview_ok: bool = (
+				bool(exp_res.get("ok", false))
+				and str(pr.get(&"_pending_import_path")) == tmp_bundle
+				and prev_text.text.contains("Bundle Preview")
+				and prev_text.text.contains("kgb.zip")
+				and prev_dlg.visible
+			)
+			prev_dlg.hide()
+			pr.call(&"_on_import_file_selected", tmp_dir.path_join("does_not_exist.fountain"))
+			var fail_closed: bool = (
+				str(pr.get(&"_pending_import_path")).is_empty() and not prev_dlg.visible
+			)
+			check_fn.call(
+				b_preview_ok and fail_closed,
+				"ProjectsTab previews .kgb.zip bundle and keeps preview closed on error"
+			)
+			for tmp_path: String in [tmp_fountain, tmp_bundle]:
+				if FileAccess.file_exists(tmp_path):
+					DirAccess.remove_absolute(tmp_path)
 		root.remove_child(pr)
 		pr.free()
 	else:
@@ -1312,17 +1917,20 @@ static func _test_scene_invariants_v21(root: Node, check_fn: Callable) -> void:
 			bs.find_child("RowsSpin", true, false) == null,
 			"beat_studio_tab.tscn has no RowsSpin"
 		)
-		var story_out: RichTextLabel = bs.find_child("StoryOutput", true, false) as RichTextLabel
+		var story_out: TextEdit = bs.find_child("StoryOutput", true, false) as TextEdit
 		check_fn.call(
-			story_out != null and not story_out.bbcode_enabled,
-			"beat_studio_tab.tscn StoryOutput has bbcode_enabled=false"
+			story_out != null and story_out.editable,
+			"beat_studio_tab.tscn StoryOutput is an editable TextEdit"
 		)
 		var bb_payload: String = "[color=red][b]test[/b][/color]"
 		var parsed_txt: String = ""
 		if story_out != null:
-			story_out.clear()
+			story_out.text = ""
+			bs.set(&"_owns_ai_stream", true)
+			bs.set(&"_story_text", "")
 			bs.call(&"_on_token_received", bb_payload)
-			parsed_txt = story_out.get_parsed_text()
+			bs.set(&"_owns_ai_stream", false)
+			parsed_txt = story_out.text
 		check_fn.call(
 			parsed_txt == bb_payload,
 			"StoryOutput preserves literal BBCode brackets via _on_token_received"
@@ -1343,9 +1951,39 @@ static func _test_scene_invariants_v21(root: Node, check_fn: Callable) -> void:
 			and sc.find_child("CreditEdit", true, false) != null
 			and sc.find_child("AuthorEdit", true, false) != null
 			and sc_exp_dlg != null and sc_exp_dlg.use_native_dialog
-			and sc_exp_dlg.access == FileDialog.ACCESS_FILESYSTEM,
-			"screenplay_tab.tscn has CreditEdit/AuthorEdit, no NotesEdit, and native ExportFileDialog"
+			and sc_exp_dlg.access == FileDialog.ACCESS_FILESYSTEM
+			and sc_exp_dlg.file_selected.is_connected(Callable(sc, &"_on_export_file_selected"))
+			and sc_exp_dlg.canceled.is_connected(Callable(sc, &"_on_export_dialog_canceled")),
+			"screenplay_tab.tscn has CreditEdit/AuthorEdit, no NotesEdit, and wired native ExportFileDialog"
 		)
+		if sc_exp_dlg != null:
+			var sc_out_path: String = "/tmp/__kgb_smoke_screenplay_export.fountain"
+			if FileAccess.file_exists(sc_out_path):
+				DirAccess.remove_absolute(sc_out_path)
+			sc.set(&"_pending_export_ext", "fountain")
+			sc.set(&"_pending_export_content", "INT. BUNKER - NIGHT\nSignal connected.\n")
+			sc_exp_dlg.file_selected.emit(sc_out_path)
+			var sc_written: String = (
+				FileAccess.get_file_as_string(sc_out_path)
+				if FileAccess.file_exists(sc_out_path) else ""
+			)
+			check_fn.call(
+				FileAccess.file_exists(sc_out_path)
+				and sc_written == "INT. BUNKER - NIGHT\nSignal connected.\n"
+				and str(sc.get(&"_pending_export_ext")).is_empty()
+				and str(sc.get(&"_pending_export_content")).is_empty(),
+				"ScreenplayTab ExportFileDialog file_selected writes to explicit path and clears buffer"
+			)
+			if FileAccess.file_exists(sc_out_path):
+				DirAccess.remove_absolute(sc_out_path)
+			sc.set(&"_pending_export_ext", "md")
+			sc.set(&"_pending_export_content", "# Stale export")
+			sc_exp_dlg.canceled.emit()
+			check_fn.call(
+				str(sc.get(&"_pending_export_ext")).is_empty()
+				and str(sc.get(&"_pending_export_content")).is_empty(),
+				"ScreenplayTab ExportFileDialog canceled clears pending export buffers"
+			)
 		root.remove_child(sc)
 		sc.free()
 	else:
@@ -1382,6 +2020,7 @@ static func test_ai_settings_hidden_startup(
 	check_fn: Callable
 ) -> void:
 	SmokeHwProbeChecksCls.test_ai_settings_hidden_startup(root, ai_backend, check_fn)
+	SmokeHwProbeChecksCls.test_non_blocking_hardware_probe_regressions(root, check_fn)
 
 
 ## Delegates visible AISettingsTab async hardware probe start.

@@ -2,12 +2,18 @@
 class_name ProppLabTab
 extends MarginContainer
 
+## Emitted on the main thread when background loading of `propp_tales_full.json` completes.
+signal full_tales_loaded
+
 ## Lazy-loaded public-domain Afanasyev folk tales dataset (53 EN+RU tales).
 const FULL_TALES_PATH: String = "res://data/propp_tales_full.json"
 
 ## Highlight and neutral tints for selected/unselected segment pairs in Split View.
 const HIGHLIGHT_COLOR: Color = Color(0.45, 0.72, 1.0, 1.0)
 const NORMAL_COLOR: Color = Color(0.92, 0.94, 0.98, 1.0)
+
+## One-shot debounce delay (seconds) batching rapid worked-example search typing.
+const EXAMPLE_SEARCH_DEBOUNCE_SEC: float = 0.12
 
 const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
 const ParserCls = preload("res://scripts/ui/propp_formula_parser.gd")
@@ -20,10 +26,16 @@ var _active_example_idx: int = -1
 var _story_buttons: Array[Button] = []
 var _formula_buttons: Array[Button] = []
 var _active_segments: Array[Dictionary] = []
+var _segment_decoded_texts: Array[String] = []
 var _populated_sub_views: Array[bool] = [false, false, false]
 var _full_tale_mode: bool = false
 var _full_tales_loaded: bool = false
+var _full_tales_loading: bool = false
+var _full_tales_task_id: int = -1
 var _full_tales_cache: Dictionary = {}
+var _pending_full_tales: Dictionary = {}
+var _full_tales_mutex: Mutex = Mutex.new()
+var _example_search_debounce_timer: Timer = null
 
 @onready var _palette_sub_btn: Button = $MainVBox/SubNavRow/PaletteSubBtn
 @onready var _examples_sub_btn: Button = $MainVBox/SubNavRow/ExamplesSubBtn
@@ -138,6 +150,12 @@ func _ready() -> void:
 	_guide_sub_btn.pressed.connect(_on_sub_tab_pressed.bind(2))
 
 	_example_search_edit.text_changed.connect(_on_example_filter_changed)
+	_example_search_debounce_timer = Timer.new()
+	_example_search_debounce_timer.name = "ExampleSearchDebounceTimer"
+	_example_search_debounce_timer.one_shot = true
+	_example_search_debounce_timer.wait_time = EXAMPLE_SEARCH_DEBOUNCE_SEC
+	_example_search_debounce_timer.timeout.connect(_on_example_search_debounce_timeout)
+	add_child(_example_search_debounce_timer)
 	_example_category_option.item_selected.connect(_on_example_category_selected)
 	_example_option.item_selected.connect(_on_example_selected)
 	for opt: OptionButton in [_example_category_option, _example_option]:
@@ -151,8 +169,15 @@ func _ready() -> void:
 	_switch_sub_view(0)
 
 
-## Disconnects global [Events] signals on exit tree.
+## Waits for any in-flight tale load and disconnects global [Events] signals on exit tree.
 func _exit_tree() -> void:
+	if _full_tales_task_id != -1:
+		WorkerThreadPool.wait_for_task_completion(_full_tales_task_id)
+		_full_tales_task_id = -1
+	_full_tales_loading = false
+	_full_tales_mutex.lock()
+	_pending_full_tales = {}
+	_full_tales_mutex.unlock()
 	if Events.language_changed.is_connected(_on_language_changed):
 		Events.language_changed.disconnect(_on_language_changed)
 
@@ -170,6 +195,15 @@ func is_full_tales_loaded() -> bool:
 ## Returns the number of cached public-domain tales (0 before first Full Tale toggle).
 func get_full_tale_count() -> int:
 	return _full_tales_cache.size()
+
+
+## Joins any in-flight background full-tale load and applies results idempotently on main thread.
+func wait_for_full_tales_load() -> void:
+	if _full_tales_task_id != -1:
+		WorkerThreadPool.wait_for_task_completion(_full_tales_task_id)
+		_full_tales_task_id = -1
+	if _full_tales_loading:
+		_on_full_tales_loaded()
 
 
 ## Toggles Tab 1 between Segmented Analysis (`false`) and Full Tale Text (`true`).
@@ -243,7 +277,8 @@ func _ensure_sub_view_populated(index: int) -> void:
 	_populated_sub_views[index] = true
 	match index:
 		0:
-			_palette_panel.refresh_locale()
+			if not _palette_panel.is_locale_initialized():
+				_palette_panel.refresh_locale()
 		1:
 			_populate_worked_examples()
 		2:
@@ -271,22 +306,52 @@ func _apply_localization() -> void:
 	_guide_header.text = Loc.t("propp_guide_hdr")
 
 
-## Lazy-loads `res://data/propp_tales_full.json` once into `_full_tales_cache`.
+## Dispatches a background WorkerThreadPool task to load `res://data/propp_tales_full.json` once.
 func _ensure_full_tales_loaded() -> void:
-	if _full_tales_loaded:
+	if _full_tales_loaded or _full_tales_loading:
 		return
+	_full_tales_loading = true
+	_full_tales_task_id = WorkerThreadPool.add_task(func() -> void:
+		var parsed_dict: Dictionary = {}
+		if FileAccess.file_exists(FULL_TALES_PATH):
+			var raw_txt: String = FileAccess.get_file_as_string(FULL_TALES_PATH)
+			var parsed: Variant = JSON.parse_string(raw_txt)
+			if parsed is Dictionary:
+				parsed_dict = parsed
+		_full_tales_mutex.lock()
+		_pending_full_tales = parsed_dict
+		_full_tales_mutex.unlock()
+		call_deferred(&"_on_full_tales_loaded")
+	)
+
+
+## Applies background-parsed full tales on the main thread and refreshes Full Tale view if active.
+func _on_full_tales_loaded() -> void:
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
+	if _full_tales_task_id != -1:
+		WorkerThreadPool.wait_for_task_completion(_full_tales_task_id)
+		_full_tales_task_id = -1
+	if not _full_tales_loading:
+		return
+	_full_tales_mutex.lock()
+	var loaded_dict: Dictionary = _pending_full_tales
+	_pending_full_tales = {}
+	_full_tales_mutex.unlock()
+	_full_tales_cache = loaded_dict
 	_full_tales_loaded = true
-	if not FileAccess.file_exists(FULL_TALES_PATH):
-		return
-	var raw_txt: String = FileAccess.get_file_as_string(FULL_TALES_PATH)
-	var parsed: Variant = JSON.parse_string(raw_txt)
-	if parsed is Dictionary:
-		var dict_data: Dictionary = parsed
-		_full_tales_cache = dict_data
+	_full_tales_loading = false
+	full_tales_loaded.emit()
+	if _full_tale_mode:
+		_render_full_tale()
 
 
 ## Renders the localized public-domain full tale text for the active worked example.
 func _render_full_tale() -> void:
+	if _full_tales_loading:
+		_full_tale_source_lbl.text = ""
+		_full_tale_rich.text = Loc.t("propp_full_tale_loading")
+		return
 	if _active_example_idx < 0 or _active_example_idx >= _examples.size():
 		_full_tale_source_lbl.text = ""
 		_full_tale_rich.text = Loc.t("propp_no_matches")
@@ -351,6 +416,8 @@ func _populate_worked_examples() -> void:
 
 ## Filters `_all_examples` by category metadata and search query, updating dropdown and view.
 func _apply_example_filter() -> void:
+	if _example_search_debounce_timer != null:
+		_example_search_debounce_timer.stop()
 	var prev_title: String = ""
 	if _active_example_idx >= 0 and _active_example_idx < _examples.size():
 		prev_title = str(_examples[_active_example_idx].get("title", ""))
@@ -411,6 +478,7 @@ func _load_worked_example(idx: int) -> void:
 	_story_buttons.clear()
 	_formula_buttons.clear()
 	_active_segments.clear()
+	_segment_decoded_texts.clear()
 
 	if idx < 0 or idx >= _examples.size():
 		_active_example_idx = -1
@@ -429,7 +497,7 @@ func _load_worked_example(idx: int) -> void:
 	var ex: Dictionary = _examples[idx]
 	_source_label.text = _loc_str(ex, "source")
 	_formula_banner_label.text = Loc.t("formula_prefix_fmt") % str(ex.get("formula_string", ""))
-	var genre_note: String = str(ex.get("genre_note", "")).strip_edges()
+	var genre_note: String = _loc_str(ex, "genre_note").strip_edges()
 	_genre_note_panel.visible = not genre_note.is_empty()
 	_genre_note_label.text = (
 		Loc.t("propp_genre_note_prefix") + genre_note if not genre_note.is_empty() else ""
@@ -467,6 +535,7 @@ func _add_segment_row(seg: Dictionary) -> void:
 	var decoded: String = ParserCls.describe_token(
 		raw_tok, DataStore.PROPP_SYMBOL_FALLBACK, DataStore.propp_data, DataStore.language
 	)
+	_segment_decoded_texts.append(decoded)
 	var form_btn: Button = Button.new()
 	form_btn.toggle_mode = true
 	form_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -494,8 +563,9 @@ func _highlight_segment(seg_idx: int) -> void:
 
 	var seg: Dictionary = _active_segments[seg_idx]
 	var raw_tok: String = str(seg.get("formula_token", ""))
-	var decoded: String = ParserCls.describe_token(
-		raw_tok, DataStore.PROPP_SYMBOL_FALLBACK, DataStore.propp_data, DataStore.language
+	var decoded: String = (
+		_segment_decoded_texts[seg_idx]
+		if seg_idx < _segment_decoded_texts.size() else ""
 	)
 	var lines: Array[String] = [
 		"[b][%s] %s[/b]" % [raw_tok, _loc_str(seg, "function_name")]
@@ -601,20 +671,34 @@ func _on_sub_tab_pressed(index: int) -> void:
 	_switch_sub_view(index)
 
 
-## Refreshes worked examples list when search query changes.
+## Debounces worked examples list rebuilds when search query changes.
 func _on_example_filter_changed(_new_text: String) -> void:
+	if not _populated_sub_views[1]:
+		return
+	if _example_search_debounce_timer != null and _example_search_debounce_timer.is_inside_tree():
+		_example_search_debounce_timer.start()
+	else:
+		_apply_example_filter()
+
+
+## Applies worked-example search filter once the typing debounce elapses.
+func _on_example_search_debounce_timeout() -> void:
 	if _populated_sub_views[1]:
 		_apply_example_filter()
 
 
 ## Refreshes worked examples list when category dropdown changes.
 func _on_example_category_selected(_index: int) -> void:
+	if _example_search_debounce_timer != null:
+		_example_search_debounce_timer.stop()
 	if _populated_sub_views[1]:
 		_apply_example_filter()
 
 
 ## Loads selected worked example into split view (and full tale panel if active).
 func _on_example_selected(index: int) -> void:
+	if _example_search_debounce_timer != null:
+		_example_search_debounce_timer.stop()
 	_load_worked_example(index)
 
 

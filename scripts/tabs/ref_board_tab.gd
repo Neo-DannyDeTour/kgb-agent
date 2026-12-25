@@ -110,6 +110,9 @@ var _pending_view_save: bool = false
 ## Project ID associated with pending debounced view changes.
 var _pending_view_project_id: String = ""
 
+## True when structural changes occurred while this tab was hidden.
+var _structure_dirty: bool = false
+
 ## Chapter selection dropdown in the top toolbar.
 @onready var _chapter_opt: OptionButton = $RootVBox/Toolbar/Margin/HBox/ChapterOpt
 
@@ -196,12 +199,18 @@ func _process(_delta: float) -> void:
 		set_process(false)
 
 
-## Flushes any pending debounced view changes when hiding the tab or closing the window.
+## Flushes pending view changes on hide/close and reloads deferred structural edits on show.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		_flush_pending_view_save()
-	elif what == NOTIFICATION_VISIBILITY_CHANGED and not visible:
-		_flush_pending_view_save()
+	elif what == NOTIFICATION_VISIBILITY_CHANGED:
+		if not is_visible_in_tree():
+			_flush_pending_view_save()
+		elif _structure_dirty:
+			_structure_dirty = false
+			var pid: String = DataStore.active_project_id
+			_project = DataStore.load_project(pid) if not pid.is_empty() else {}
+			_refresh_all(false)
 
 
 ## Flushes pending saves, stops worker tasks, and disconnects all global signals on exit tree.
@@ -308,6 +317,16 @@ func _delete_selected_items() -> bool:
 		and not _focused_card_ch_id.is_empty()
 	):
 		card_targets.append({"ch_id": _focused_card_ch_id, "card_id": _focused_card_id})
+	var deleting_keys: Dictionary = {}
+	for target: Dictionary in card_targets:
+		var ch_id: String = str(target.get("ch_id", ""))
+		var c_id: String = str(target.get("card_id", ""))
+		deleting_keys[_make_sel_key(ch_id, c_id)] = true
+	var restore_target: Control = (
+		_pick_card_delete_focus_target(deleting_keys)
+		if not deleting_keys.is_empty() and _is_focus_within_card_keys(deleting_keys)
+		else null
+	)
 	for target: Dictionary in card_targets:
 		var ch_id: String = str(target.get("ch_id", ""))
 		var c_id: String = str(target.get("card_id", ""))
@@ -316,6 +335,8 @@ func _delete_selected_items() -> bool:
 	if deleted_any:
 		_clear_selection()
 		_save_project("Ref Board: Delete Selected")
+		if restore_target != null:
+			FocusLifecycleCls.focus_control(restore_target)
 	return deleted_any
 
 
@@ -368,6 +389,13 @@ func _duplicate_selected_cards() -> bool:
 	_focused_card_id = last_card_id
 	_save_project("Ref Board: Duplicate Card(s)")
 	_rebuild_canvas(false)
+	var dup_key: String = _make_sel_key(last_ch_id, last_card_id)
+	var dup_card_var: Variant = _cards_by_key.get(dup_key)
+	if dup_card_var is RefImageCardCls:
+		var dup_card: RefImageCardCls = dup_card_var
+		FocusLifecycleCls.focus_control(dup_card)
+	else:
+		FocusLifecycleCls.focus_control(_canvas)
 	return true
 
 
@@ -560,7 +588,7 @@ func _connect_signals() -> void:
 ## Updates all chrome labels, buttons, tooltips, and child cards for active language.
 func _apply_locale() -> void:
 	_all_chapters_btn.text = Loc.t("ref_all_chapters_btn")
-	_all_chapters_btn.tooltip_text = "All Chapters (Huge Ref Board)"
+	_all_chapters_btn.tooltip_text = Loc.t("ref_all_chapters_tip")
 	_add_images_btn.text = Loc.t("ref_add_images_btn")
 	_fit_btn.text = Loc.t("ref_fit_btn")
 	_reset_zoom_btn.text = Loc.t("ref_reset_zoom_btn")
@@ -571,7 +599,12 @@ func _apply_locale() -> void:
 	_filter_audio_btn.text = Loc.t("ref_filter_audio")
 	_add_media_btn.text = Loc.t("ref_add_media_btn")
 	_empty_hint.text = Loc.t("ref_drop_hint")
+	_image_dialog.title = Loc.t("ref_image_dialog_title")
+	_image_dialog.ok_button_text = Loc.t("ref_image_dialog_ok")
+	_media_dialog.title = Loc.t("ref_media_dialog_title")
+	_media_dialog.ok_button_text = Loc.t("ref_media_dialog_ok")
 	_update_zoom_label()
+	_rebuild_media_list()
 	for child: Node in _canvas.get_world_node().get_children():
 		if child is RefImageCardCls:
 			var card: RefImageCardCls = child
@@ -579,6 +612,8 @@ func _apply_locale() -> void:
 		elif child is RefGroupBoxCls:
 			var grp: RefGroupBoxCls = child
 			grp.refresh_locale()
+	if _media_list != null:
+		_rebuild_media_list()
 
 
 ## Loads the currently active project from [DataStore] and refreshes all views.
@@ -617,7 +652,7 @@ func _populate_chapter_selector() -> void:
 			continue
 		var ch: Dictionary = ch_var
 		var ch_id: String = str(ch.get("id", ""))
-		var ch_title: String = str(ch.get("title", "Chapter %d" % (i + 1)))
+		var ch_title: String = str(ch.get("title", Loc.t("chapter_num_fmt") % (i + 1)))
 		_chapter_opt.add_item(ch_title)
 		_chapter_opt.set_item_metadata(_chapter_opt.item_count - 1, ch_id)
 		if ch_id == active_id:
@@ -810,6 +845,7 @@ func _spawn_single_card(
 	card.card_focused.connect(_on_card_focused.bind(ch_id))
 	card.card_clicked.connect(_on_card_clicked.bind(ch_id))
 	card.card_drag_delta.connect(_on_card_drag_delta.bind(ch_id))
+	card.card_context_menu_requested.connect(_on_card_context_menu_requested.bind(ch_id))
 	_canvas.get_world_node().add_child(card)
 	_cards_by_key[_make_sel_key(ch_id, card.card_id)] = card
 	if _media_loader.enqueue_card_load(card, _canvas_generation):
@@ -886,7 +922,7 @@ func _rebuild_media_list() -> void:
 			shown += 1
 	if shown == 0:
 		var empty_lbl: Label = Label.new()
-		empty_lbl.text = "No video/audio references."
+		empty_lbl.text = Loc.t("ref_no_media_refs")
 		empty_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		empty_lbl.add_theme_color_override(&"font_color", ThemeBuilderCls.TEXT_MUTED)
 		empty_lbl.add_theme_font_size_override(&"font_size", 12)
@@ -917,7 +953,7 @@ func _build_media_row(
 	vbox.add_child(top)
 
 	var badge: Label = Label.new()
-	badge.text = "AUD" if kind == "audio" else "VID"
+	badge.text = Loc.t("ref_badge_aud") if kind == "audio" else Loc.t("ref_badge_vid")
 	var badge_bg: Color = BADGE_AUD_BG if kind == "audio" else BADGE_VID_BG
 	badge.add_theme_stylebox_override(
 		&"normal", ThemeBuilderCls.make_flat_box(badge_bg, badge_bg, 3, 5, 1)
@@ -955,14 +991,14 @@ func _build_media_row(
 	var del_btn: Button = Button.new()
 	del_btn.text = "✕"
 	del_btn.custom_minimum_size = Vector2(24.0, 22.0)
-	del_btn.tooltip_text = "Delete"
+	del_btn.tooltip_text = Loc.t("delete_btn")
 	RefImageCardCls.apply_delete_style(del_btn)
 	del_btn.pressed.connect(func() -> void: _on_media_deleted(ch_id, m_id))
 	top.add_child(del_btn)
 
 	var note_edit: LineEdit = LineEdit.new()
 	note_edit.text = note
-	note_edit.placeholder_text = "Short note..."
+	note_edit.placeholder_text = Loc.t("ref_short_note_ph")
 	note_edit.add_theme_font_size_override(&"font_size", 12)
 	note_edit.text_submitted.connect(
 		func(new_txt: String) -> void: _on_media_note_committed(ch_id, m_id, new_txt)
@@ -1353,7 +1389,11 @@ func _on_canvas_context_menu(screen_pos: Vector2, world_pos: Vector2) -> void:
 	)
 	_context_menu.add_separator()
 	_context_menu.add_item(Loc.t("ref_ctx_fit_all"), ContextCmd.FIT_ALL)
-	var vp_pt: Vector2 = _canvas.get_global_transform() * screen_pos
+	var clamped_screen: Vector2 = Vector2(
+		clampf(screen_pos.x, 0.0, maxf(0.0, _canvas.size.x)),
+		clampf(screen_pos.y, 0.0, maxf(0.0, _canvas.size.y))
+	)
+	var vp_pt: Vector2 = _canvas.get_global_transform() * clamped_screen
 	var win: Window = get_window()
 	var popup_pt: Vector2i = Vector2i(vp_pt)
 	if win != null and not win.is_embedding_subwindows():
@@ -1361,6 +1401,16 @@ func _on_canvas_context_menu(screen_pos: Vector2, world_pos: Vector2) -> void:
 	_context_menu.position = popup_pt
 	_context_menu.reset_size()
 	_context_menu.popup()
+
+
+## Opens the canvas context menu anchored to a keyboard-focused [RefImageCard].
+func _on_card_context_menu_requested(
+	card_id: String, world_pos: Vector2, ch_id: String
+) -> void:
+	_focused_card_ch_id = ch_id
+	_focused_card_id = card_id
+	var screen_pos: Vector2 = _canvas.world_to_screen(world_pos)
+	_on_canvas_context_menu(screen_pos, world_pos)
 
 
 ## Executes the selected right-click context menu action.
@@ -1618,10 +1668,77 @@ func _on_card_focused(card_id: String, ch_id: String) -> void:
 	_focused_card_id = card_id
 
 
-## Deletes a reference image card from its owning chapter and saves.
+## Deletes a reference image card from its owning chapter, saves, and restores focus.
 func _on_card_deleted(ch_id: String, card_id: String) -> void:
+	var deleting_keys: Dictionary = {_make_sel_key(ch_id, card_id): true}
+	var restore_target: Control = (
+		_pick_card_delete_focus_target(deleting_keys)
+		if _is_focus_within_card_keys(deleting_keys)
+		else null
+	)
 	if _remove_card_data_and_node(ch_id, card_id):
 		_save_project("Ref Board: Delete Card")
+		if restore_target != null:
+			FocusLifecycleCls.focus_control(restore_target)
+
+
+## Returns true if current keyboard focus or tracked focused card is among `deleting_keys`.
+func _is_focus_within_card_keys(deleting_keys: Dictionary) -> bool:
+	var vp: Viewport = get_viewport()
+	var owner: Control = vp.gui_get_focus_owner() if vp != null else null
+	if owner != null and is_instance_valid(owner):
+		for key_var: Variant in deleting_keys.keys():
+			var card_var: Variant = _cards_by_key.get(key_var)
+			if card_var is RefImageCardCls:
+				var card: RefImageCardCls = card_var
+				if is_instance_valid(card) and (owner == card or card.is_ancestor_of(owner)):
+					return true
+	var focused_key: String = _make_sel_key(_focused_card_ch_id, _focused_card_id)
+	return not _focused_card_id.is_empty() and deleting_keys.has(focused_key)
+
+
+## Picks an adjacent remaining [RefImageCard] or `_canvas` to receive focus after card deletion.
+func _pick_card_delete_focus_target(deleting_keys: Dictionary) -> Control:
+	var world: Control = _canvas.get_world_node()
+	var cards: Array[RefImageCardCls] = []
+	for child: Node in world.get_children():
+		if child is RefImageCardCls:
+			var card: RefImageCardCls = child
+			if is_instance_valid(card) and not card.is_queued_for_deletion():
+				cards.append(card)
+	var vp: Viewport = get_viewport()
+	var owner: Control = vp.gui_get_focus_owner() if vp != null else null
+	var focused_key: String = _make_sel_key(_focused_card_ch_id, _focused_card_id)
+	var anchor_idx: int = -1
+	for i: int in range(cards.size()):
+		var c: RefImageCardCls = cards[i]
+		if owner != null and is_instance_valid(owner) and (owner == c or c.is_ancestor_of(owner)):
+			anchor_idx = i
+			break
+		if anchor_idx < 0 and not _focused_card_id.is_empty():
+			if _make_sel_key(c.chapter_id, c.card_id) == focused_key:
+				anchor_idx = i
+	if anchor_idx < 0:
+		for i: int in range(cards.size()):
+			var ck: String = _make_sel_key(cards[i].chapter_id, cards[i].card_id)
+			if deleting_keys.has(ck):
+				anchor_idx = i
+				break
+	if anchor_idx >= 0:
+		for i: int in range(anchor_idx + 1, cards.size()):
+			var ck_next: String = _make_sel_key(cards[i].chapter_id, cards[i].card_id)
+			if not deleting_keys.has(ck_next):
+				return cards[i]
+		for i: int in range(anchor_idx - 1, -1, -1):
+			var ck_prev: String = _make_sel_key(cards[i].chapter_id, cards[i].card_id)
+			if not deleting_keys.has(ck_prev):
+				return cards[i]
+	else:
+		for c: RefImageCardCls in cards:
+			var ck_any: String = _make_sel_key(c.chapter_id, c.card_id)
+			if not deleting_keys.has(ck_any):
+				return c
+	return _canvas
 
 
 ## Removes a card dictionary, strips it from group member lists, and frees its node.
@@ -1734,6 +1851,7 @@ func _on_media_deleted(ch_id: String, media_id: String) -> void:
 
 ## Reloads project data when a different project is opened.
 func _on_project_opened(project_id: String) -> void:
+	_structure_dirty = false
 	_flush_pending_view_save()
 	_project = DataStore.load_project(project_id) if not project_id.is_empty() else {}
 	_refresh_all(true)
@@ -1743,6 +1861,10 @@ func _on_project_opened(project_id: String) -> void:
 func _on_project_structure_changed(project_id: String, source_tab: String) -> void:
 	if source_tab == "ref_board" or project_id != DataStore.active_project_id:
 		return
+	if not is_visible_in_tree():
+		_structure_dirty = true
+		return
+	_structure_dirty = false
 	_project = DataStore.load_project(project_id)
 	_refresh_all(false)
 

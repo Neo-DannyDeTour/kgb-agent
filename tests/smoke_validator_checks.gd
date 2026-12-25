@@ -4,6 +4,7 @@ extends RefCounted
 const LocV2Cls = preload("res://scripts/ui/loc_v2.gd")
 
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
+const RepairPromptBuilderCls = preload("res://scripts/ai/repair_prompt_builder.gd")
 const StructuralValidatorCls = preload("res://scripts/data/structural_validator.gd")
 
 
@@ -138,6 +139,411 @@ static func _test_structural_validator(check_fn: Callable) -> void:
 		and str(pc_hdr.get("en", "")) != str(pc_hdr.get("ru", "")),
 		"LocV2 provides distinct EN and RU strings for validator and pacing UI"
 	)
+	_test_validator_think_sanitization(check_fn)
+	_test_validator_scaling_and_edge_cases(check_fn)
+
+
+## Verifies StructuralValidator detects and excludes leaked <think> blocks from all scoring checks.
+static func _test_validator_think_sanitization(check_fn: Callable) -> void:
+	var planned: Array[Dictionary] = [
+		{"beat_ids": [1]},
+		{"beat_ids": [15]}
+	]
+	var leaked_treatment: String = (
+		"<think>Plan Beat #15 with BUT and THEREFORE and then a neon-lit corridor.</think>\n"
+		+ "Beat #1 opens the dockyard patrol cleanly."
+	)
+	var rep_t: Dictionary = StructuralValidatorCls.validate_treatment(
+		leaked_treatment, planned, "none", "en"
+	)
+	var m_t: Dictionary = rep_t.get("metrics", {})
+	var missing_v: Variant = m_t.get("missing_beat_ids")
+	var missing_t: Array = missing_v if missing_v is Array else []
+	var cl_v: Variant = m_t.get("cliche_matches")
+	var cl_t: Array = cl_v if cl_v is Array else []
+	var has_leak_issue: bool = _has_issue_code(rep_t.get("issues"), "leaked_think_blocks")
+	check_fn.call(
+		not bool(rep_t.get("valid", true))
+		and bool(rep_t.get("has_think_blocks", false))
+		and has_leak_issue
+		and int(m_t.get("covered_beats_count", 0)) == 1
+		and missing_t.has(15)
+		and int(m_t.get("but_count", 1)) == 0
+		and int(m_t.get("therefore_count", 1)) == 0
+		and int(m_t.get("and_then_count", 1)) == 0
+		and cl_t.is_empty(),
+		"StructuralValidator.validate_treatment flags <think> and excludes it from scoring"
+	)
+
+	var leaked_fountain: String = (
+		"<think>INT. FAKE - DAY\n(unclosed\nA neon-lit tapestry.\n```</think>\n"
+		+ "INT. SUBWAY LOCK - NIGHT\n\nBELLA\nHold steady.\n"
+	)
+	var rep_f: Dictionary = StructuralValidatorCls.validate_fountain(leaked_fountain)
+	var f_unclosed_v: Variant = rep_f.get("unclosed_parenthetical_lines")
+	var f_unclosed: Array = f_unclosed_v if f_unclosed_v is Array else []
+	var f_cl_v: Variant = rep_f.get("cliche_matches")
+	var f_cl: Array = f_cl_v if f_cl_v is Array else []
+	check_fn.call(
+		not bool(rep_f.get("valid", true))
+		and bool(rep_f.get("has_think_blocks", false))
+		and _has_issue_code(rep_f.get("issues"), "leaked_think_blocks")
+		and bool(rep_f.get("has_scene_heading", false))
+		and not bool(rep_f.get("has_code_fences", true))
+		and f_unclosed.is_empty()
+		and f_cl.is_empty(),
+		"StructuralValidator.validate_fountain flags <think> and excludes it from Fountain lint"
+	)
+
+	var stripped: String = StructuralValidatorCls.strip_think_blocks(leaked_fountain)
+	check_fn.call(
+		not stripped.contains("<think>") and not stripped.contains("FAKE")
+		and stripped.begins_with("INT. SUBWAY LOCK - NIGHT"),
+		"StructuralValidator.strip_think_blocks removes reasoning block cleanly"
+	)
+	var clean_sample: String = "INT. HALL - DAY\n\nDoor opens."
+	check_fn.call(
+		StructuralValidatorCls.strip_think_blocks(clean_sample) == clean_sample,
+		"StructuralValidator.strip_think_blocks is idempotent on clean text"
+	)
+
+
+## Returns true if `issues_var` contains an issue dictionary matching `target_code`.
+static func _has_issue_code(issues_var: Variant, target_code: String) -> bool:
+	if not (issues_var is Array):
+		return false
+	for item_var: Variant in (issues_var as Array):
+		if item_var is Dictionary and str((item_var as Dictionary).get("code", "")) == target_code:
+			return true
+	return false
+
+
+## Verifies beat ID boundary rules, 55-beat aristotle parity, and warm-cache latency.
+static func _test_validator_scaling_and_edge_cases(check_fn: Callable) -> void:
+	var edge_planned: Array[Dictionary] = [
+		{"beat_ids": [1]},
+		{"beat_ids": [12]},
+		{"beat_ids": [15]},
+		{"beat_ids": [55]}
+	]
+	var edge_text: String = (
+		"Beat #1 starts near #015 and #123 and 1#15, with beat 015 and upbeat 15 nearby. "
+		+ "BUT the signal fails before beat 123 triggers. "
+		+ "THEREFORE the crew escapes during Бит 55."
+	)
+	var edge_rep: Dictionary = StructuralValidatorCls.validate_treatment(
+		edge_text, edge_planned, "none", "en"
+	)
+	var edge_m: Dictionary = edge_rep.get("metrics", {})
+	var edge_missing_var: Variant = edge_m.get("missing_beat_ids")
+	var edge_missing: Array = edge_missing_var if edge_missing_var is Array else []
+	check_fn.call(
+		int(edge_m.get("covered_beats_count", 0)) == 2
+		and edge_missing.size() == 2
+		and edge_missing.has(12)
+		and edge_missing.has(15)
+		and not edge_missing.has(1)
+		and not edge_missing.has(55),
+		"StructuralValidator preserves beat ID boundaries (#015, #123, 1#15, upbeat 15)"
+	)
+
+	var planned_55: Array[Dictionary] = []
+	var paragraphs: PackedStringArray = PackedStringArray()
+	for bid: int in range(1, 56):
+		planned_55.append({"beat_ids": [bid]})
+		if bid <= 54:
+			var marker: String = "#%d" % bid
+			if bid % 3 == 0:
+				marker = "Beat %d" % bid
+			elif bid % 3 == 2:
+				marker = "Бит #%d" % bid
+			paragraphs.append(
+				"Scene segment for %s unfolds across the rain-slicked harbor district with " % marker
+				+ "tight pacing and clear tactical stakes. BUT the patrol shifts its route, "
+				+ "THEREFORE the protagonist adapts the plan around the lighthouse Mythos and Opsis."
+			)
+	var large_treatment: String = "\n\n".join(paragraphs)
+
+	var rep_first: Dictionary = StructuralValidatorCls.validate_treatment(
+		large_treatment, planned_55, "aristotle", "en"
+	)
+	var t_warm_start: int = Time.get_ticks_usec()
+	var rep_second: Dictionary = StructuralValidatorCls.validate_treatment(
+		large_treatment, planned_55, "aristotle", "en"
+	)
+	var warm_ms: float = float(Time.get_ticks_usec() - t_warm_start) / 1000.0
+
+	var m_large: Dictionary = rep_first.get("metrics", {})
+	var missing_large_var: Variant = m_large.get("missing_beat_ids")
+	var missing_large: Array = missing_large_var if missing_large_var is Array else []
+	var fw_large_var: Variant = m_large.get("missing_framework_terms")
+	var fw_large: Array = fw_large_var if fw_large_var is Array else []
+	check_fn.call(
+		int(m_large.get("planned_beats_count", 0)) == 55
+		and int(m_large.get("covered_beats_count", 0)) == 54
+		and missing_large.size() == 1
+		and int(missing_large[0]) == 55
+		and int(m_large.get("but_count", 0)) == 54
+		and int(m_large.get("therefore_count", 0)) == 54
+		and fw_large.is_empty(),
+		"StructuralValidator validates 55-beat multi-page aristotle treatment accurately"
+	)
+	check_fn.call(
+		rep_first == rep_second,
+		"StructuralValidator returns identical reports across repeated cached calls"
+	)
+	check_fn.call(
+		warm_ms < 25.0,
+		"StructuralValidator 55-beat warm-cache call runs in < 25 ms (took %.2f ms)" % warm_ms
+	)
+
+	_test_think_stripping(check_fn)
+	_test_all_ten_frameworks_en_ru(check_fn)
+	_test_non_kgb_decks(check_fn)
+	_test_propp_craft_and_entities(check_fn)
+	_test_repair_prompt_and_loc_v2(check_fn)
+
+
+static func _test_think_stripping(check_fn: Callable) -> void:
+	var planned: Array[Dictionary] = [{"beat_ids": [1]}, {"beat_ids": [2]}]
+	var tr_with_think: String = (
+		"<think>neon-lit tapestry and then Beat #2</think>\n"
+		+ "Beat #1 starts at the rusted gate. BUT the lever snaps. "
+		+ "THEREFORE the scout climbs the pipe."
+	)
+	var rep: Dictionary = StructuralValidatorCls.validate_treatment(tr_with_think, planned)
+	var m: Dictionary = rep.get("metrics", {})
+	var missing_ids: Array = m.get("missing_beat_ids", [])
+	var cliches: Array = m.get("cliche_matches", [])
+	check_fn.call(
+		bool(m.get("think_stripped", false))
+		and cliches.is_empty()
+		and int(m.get("and_then_count", 0)) == 0
+		and missing_ids.has(2),
+		"StructuralValidator strips <think> blocks (no false positives or false negatives)"
+	)
+	var f_with_think: String = "<think>INT. HIDDEN LAB - DAY</think>\nALEX\nWe move now.\n"
+	var f_rep: Dictionary = StructuralValidatorCls.validate_fountain(f_with_think)
+	check_fn.call(
+		bool(f_rep.get("think_stripped", false))
+		and not bool(f_rep.get("has_scene_heading", true)),
+		"StructuralValidator.validate_fountain strips <think> before checking scene headings"
+	)
+
+
+static func _test_all_ten_frameworks_en_ru(check_fn: Callable) -> void:
+	var t0: int = Time.get_ticks_usec()
+	var samples: Dictionary = {
+		"campbell": [
+			"Call to Adventure begins, crossing the First Threshold.",
+			"Зов к приключению и Пересечение первого порога."
+		],
+		"harmon": [
+			"YOU start in comfort, then NEED drives the SEARCH.",
+			"ТЫ в зоне комфорта, ПОТРЕБНОСТЬ толкает на ПОИСК."
+		],
+		"propp": [
+			"Propp functions drive the villainy and hero moves.",
+			"Функции Проппа задают вредительство и ходы героя."
+		],
+		"borges": [
+			"The Besieged City defends while the Return Home looms.",
+			"Осажденный город держится, пока Возвращение домой близко."
+		],
+		"booker": [
+			"Overcoming the Monster pairs with Voyage and Return.",
+			"Победа над чудовищем и Путешествие и возвращение."
+		],
+		"vonnegut": [
+			"Man in Hole rises toward Cinderella triumph.",
+			"Человек в яме выходит к сюжету Золушка."
+		],
+		"polti": [
+			"Supplication escalates into Deliverance at dawn.",
+			"Мольба переходит в Спасение на рассвете."
+		],
+		"aristotle": [
+			"Mythos and Opsis anchor the chapter.",
+			"Сюжет и Зрелищность держат главу."
+		],
+		"save_the_cat": [
+			"Opening Image leads into the Catalyst and Midpoint.",
+			"Открывающий образ и Катализатор задают темп."
+		],
+		"act_structures": [
+			"Act I setup shifts into Act II confrontation.",
+			"Акт I завязка переходит в Акт II конфронтация."
+		]
+	}
+	var generic_text: String = "The courier crosses the bridge and unlocks the valve."
+	var all_flagged: bool = true
+	var all_en_ok: bool = true
+	var all_ru_ok: bool = true
+	for fw_id_var: Variant in samples.keys():
+		var fw_id: String = str(fw_id_var)
+		var pair: Array = samples[fw_id_var]
+		var r_miss: Dictionary = StructuralValidatorCls.validate_treatment(
+			generic_text, [], fw_id, "en"
+		)
+		var r_en: Dictionary = StructuralValidatorCls.validate_treatment(
+			str(pair[0]), [], fw_id, "en"
+		)
+		var r_ru: Dictionary = StructuralValidatorCls.validate_treatment(
+			str(pair[1]), [], fw_id, "ru"
+		)
+		if (r_miss["metrics"]["missing_framework_terms"] as Array).is_empty():
+			all_flagged = false
+		if not (r_en["metrics"]["missing_framework_terms"] as Array).is_empty():
+			all_en_ok = false
+		if not (r_ru["metrics"]["missing_framework_terms"] as Array).is_empty():
+			all_ru_ok = false
+	var sub_miss: Dictionary = StructuralValidatorCls.validate_treatment(
+		"The Return Home ends quietly.", [], "borges", "en", {"subtype": "besieged_city"}
+	)
+	var sub_hit: Dictionary = StructuralValidatorCls.validate_treatment(
+		"The Besieged City holds the eastern wall.", [], "borges", "en",
+		{"subtype": "besieged_city"}
+	)
+	var fw_ms: float = float(Time.get_ticks_usec() - t0) / 1000.0
+	check_fn.call(
+		all_flagged and all_en_ok and all_ru_ok
+		and not (sub_miss["metrics"]["missing_framework_terms"] as Array).is_empty()
+		and (sub_hit["metrics"]["missing_framework_terms"] as Array).is_empty()
+		and fw_ms < 50.0,
+		"StructuralValidator validates all 10 frameworks in EN/RU + subtype in %.2f ms" % fw_ms
+	)
+
+
+static func _test_non_kgb_decks(check_fn: Callable) -> void:
+	var deck_rows: Array[Dictionary] = [
+		{"beat_ids": [], "custom_title": "Scene 1: Dockyard Entry", "seq_code": "0100"},
+		{"beat_ids": [], "custom_title": "2. Call to Adventure", "seq_code": "0110"},
+		{"beat_ids": [], "custom_title": "β Absentation", "seq_code": "0120"}
+	]
+	var partial_text: String = (
+		"In SEQ. 0100 the team enters the dockyard. BUT the Call to Adventure "
+		+ "forces a detour. THEREFORE the pier collapses."
+	)
+	var rep_part: Dictionary = StructuralValidatorCls.validate_treatment(partial_text, deck_rows)
+	var m_p: Dictionary = rep_part.get("metrics", {})
+	var miss_cards: Array = m_p.get("missing_card_labels", [])
+	check_fn.call(
+		int(m_p.get("planned_beats_count", 0)) == 3
+		and int(m_p.get("covered_beats_count", 0)) == 2
+		and miss_cards.size() == 1 and str(miss_cards[0]).contains("Absentation"),
+		"StructuralValidator tracks non-KGB custom/Campbell/Propp/seq_code beat coverage"
+	)
+	var full_text: String = partial_text + " Meanwhile Absentation leaves the post unguarded."
+	var rep_full: Dictionary = StructuralValidatorCls.validate_treatment(full_text, deck_rows)
+	check_fn.call(
+		int(rep_full["metrics"]["covered_beats_count"]) == 3
+		and (rep_full["metrics"]["missing_card_labels"] as Array).is_empty(),
+		"StructuralValidator marks non-KGB deck cards covered when titles/symbols appear"
+	)
+
+
+static func _test_propp_craft_and_entities(check_fn: Callable) -> void:
+	var ents: Array = [
+		{
+			"id": "ent_1", "slug": "josephine_k", "type": "character",
+			"display_name": "Josephine K", "aliases": ["Jo"]
+		},
+		{
+			"id": "ent_2", "slug": "brass_key", "type": "item",
+			"display_name": "Brass Key", "aliases": []
+		}
+	]
+	var beats: Array[Dictionary] = [
+		{
+			"beat_ids": [1],
+			"entity_tags": {"character_ids": ["ent_1"], "item_ids": ["ent_2"]}
+		}
+	]
+	var ctx: Dictionary = {
+		"propp": {
+			"formula_string": "β A",
+			"tokens": [
+				{"raw": "β", "symbol": "β", "name": "Absentation"},
+				{"raw": "A", "symbol": "A", "name": "Villainy"}
+			]
+		},
+		"propp_archetypes": {"hero": "Josephine K", "villain": "Warden Vex"},
+		"craft_lens_id": "shklovsky:ostranenie",
+		"entities": ents,
+		"strict_user_lore": true
+	}
+	var bad_tr: String = (
+		"Beat #1 begins and feels like a sense of inner turmoil as someone waits."
+	)
+	var r_bad: Dictionary = StructuralValidatorCls.validate_treatment(bad_tr, beats, "none", "en", ctx)
+	var mb: Dictionary = r_bad.get("metrics", {})
+	check_fn.call(
+		not (mb.get("missing_propp_moves", []) as Array).is_empty()
+		and not (mb.get("missing_propp_archetypes", []) as Array).is_empty()
+		and not (mb.get("craft_lens_violations", []) as Array).is_empty()
+		and (mb.get("missing_entities", []) as Array).has("Brass Key"),
+		"StructuralValidator flags Propp moves, archetypes, craft lens, and missing entities"
+	)
+
+	var bad_f: String = (
+		"INT. SUBWAY - NIGHT\n\n"
+		+ "Jo feels like the tunnel has emotional weight.\n\n"
+		+ "STRANGER\nWho goes there?\n"
+	)
+	var f_ctx: Dictionary = {
+		"beat": beats[0], "entities": ents, "strict_user_lore": true,
+		"craft_lens_id": "shklovsky:visual_vs_dialogue"
+	}
+	var rf: Dictionary = StructuralValidatorCls.validate_fountain(bad_f, f_ctx)
+	check_fn.call(
+		(rf.get("missing_entities", []) as Array).has("Brass Key")
+		and (rf.get("unregistered_speakers", []) as Array).has("STRANGER")
+		and not (rf.get("craft_lens_violations", []) as Array).is_empty(),
+		"StructuralValidator.validate_fountain flags strict_user_lore cues, entities, craft lens"
+	)
+
+
+static func _test_repair_prompt_and_loc_v2(check_fn: Callable) -> void:
+	var report: Dictionary = {
+		"has_errors": true,
+		"has_warnings": true,
+		"issues": [
+			{"severity": "error", "code": "markdown_code_fences", "params": {"count": 2}},
+			{
+				"severity": "warning",
+				"code": "unregistered_character_cues",
+				"params": {"speakers": ["STRANGER"], "count": 1}
+			}
+		]
+	}
+	var huge_draft: String = "<think>secret</think>\n" + "A".repeat(9000)
+	var prompt: Dictionary = RepairPromptBuilderCls.build_repair_prompt(
+		"fountain", huge_draft, report,
+		{"entities": [{"type": "character", "display_name": "Josephine K"}]}, "en"
+	)
+	var user_s: String = str(prompt.get("user", ""))
+	check_fn.call(
+		not str(prompt.get("system", "")).is_empty()
+		and user_s.length() <= RepairPromptBuilderCls.MAX_USER_CHARS
+		and not user_s.contains("secret")
+		and user_s.contains("STRANGER")
+		and user_s.contains("Josephine K"),
+		"RepairPromptBuilder builds bounded repair prompt with think stripped and failed constraints"
+	)
+
+	var keys_ok: bool = true
+	for k: String in [
+		"val_fix_ai_btn", "val_fix_ai_tip", "val_repairing_status",
+		"val_issue_missing_cards_fmt", "val_issue_missing_propp_moves_fmt",
+		"val_issue_missing_propp_arch_fmt", "val_issue_craft_lens_fmt",
+		"val_issue_missing_entities_fmt", "val_issue_unregistered_cues_fmt"
+	]:
+		var entry: Dictionary = LocV2Cls.STRINGS_V2.get(k, {})
+		var en_v: String = str(entry.get("en", ""))
+		var ru_v: String = str(entry.get("ru", ""))
+		if en_v.is_empty() or ru_v.is_empty() or en_v == ru_v:
+			keys_ok = false
+	check_fn.call(keys_ok, "LocV2 has distinct EN and RU strings for all new validator/repair keys")
 
 
 ## Verifies ProjectSchema.compute_project_pacing_stats across a multi-chapter V2 project.

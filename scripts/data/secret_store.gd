@@ -21,7 +21,7 @@ const ENV_KEY_MAP: Dictionary = {
 	"gemini": "GEMINI_API_KEY",
 	"claude": "ANTHROPIC_API_KEY",
 	"openai": "OPENAI_API_KEY",
-	"custom": "KGB_CUSTOM_API_KEY"
+	"custom": "CUSTOM_AI_API_KEY"
 }
 
 ## Static app salt mixed with machine identity for local ConfigFile encryption.

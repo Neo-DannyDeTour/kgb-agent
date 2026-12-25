@@ -1,0 +1,316 @@
+## Non-destructive review dialog for confirming extracted entities, beat tags, and synopses.
+class_name PostGenReviewDialog
+extends ConfirmationDialog
+
+## Emitted with the user-approved subset of proposals when the writer confirms the sync.
+signal sync_confirmed(approved: Dictionary)
+
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
+
+## Warning accent color for unregistered entities when `strict_user_lore` is enabled.
+const STRICT_LORE_WARN_COLOR: Color = Color(0.98, 0.72, 0.24, 1.0)
+
+var _proposals: Dictionary = {}
+var _strict_banner: PanelContainer = null
+var _strict_label: Label = null
+var _summary_label: Label = null
+var _select_all_btn: Button = null
+var _clear_all_btn: Button = null
+var _sections_vbox: VBoxContainer = null
+var _char_rows: Array[Dictionary] = []
+var _loc_rows: Array[Dictionary] = []
+var _tag_rows: Array[Dictionary] = []
+var _beat_rows: Array[Dictionary] = []
+
+
+## Builds the scrollable review UI and connects confirmation signals.
+func _ready() -> void:
+	size = Vector2i(680, 540)
+	min_size = Vector2i(520, 380)
+	var root_vbox: VBoxContainer = VBoxContainer.new()
+	root_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root_vbox.add_theme_constant_override(&"separation", 8)
+	add_child(root_vbox)
+
+	var top_bar: HBoxContainer = HBoxContainer.new()
+	top_bar.add_theme_constant_override(&"separation", 8)
+	root_vbox.add_child(top_bar)
+	_summary_label = Label.new()
+	_summary_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_summary_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	top_bar.add_child(_summary_label)
+	_select_all_btn = Button.new()
+	_select_all_btn.pressed.connect(_set_all_checked.bind(true))
+	top_bar.add_child(_select_all_btn)
+	_clear_all_btn = Button.new()
+	_clear_all_btn.pressed.connect(_set_all_checked.bind(false))
+	top_bar.add_child(_clear_all_btn)
+
+	_strict_banner = PanelContainer.new()
+	_strict_banner.visible = false
+	var sb_style: StyleBoxFlat = StyleBoxFlat.new()
+	sb_style.bg_color = Color(0.24, 0.16, 0.05, 1.0)
+	sb_style.border_color = STRICT_LORE_WARN_COLOR
+	sb_style.set_border_width_all(1)
+	sb_style.set_corner_radius_all(4)
+	sb_style.set_content_margin_all(8)
+	_strict_banner.add_theme_stylebox_override(&"panel", sb_style)
+	_strict_label = Label.new()
+	_strict_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_strict_label.add_theme_color_override(&"font_color", STRICT_LORE_WARN_COLOR)
+	_strict_banner.add_child(_strict_label)
+	root_vbox.add_child(_strict_banner)
+
+	var scroll: ScrollContainer = ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root_vbox.add_child(scroll)
+
+	_sections_vbox = VBoxContainer.new()
+	_sections_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_sections_vbox.add_theme_constant_override(&"separation", 10)
+	scroll.add_child(_sections_vbox)
+
+	confirmed.connect(_on_confirmed)
+	apply_localization()
+
+
+## Updates localized dialog title, buttons, and static labels.
+func apply_localization() -> void:
+	title = Loc.t("postgen_review_title")
+	ok_button_text = Loc.t("postgen_apply_btn")
+	cancel_button_text = Loc.t("cancel_btn")
+	if _select_all_btn != null:
+		_select_all_btn.text = Loc.t("postgen_select_all_btn")
+	if _clear_all_btn != null:
+		_clear_all_btn.text = Loc.t("postgen_clear_all_btn")
+	if _strict_label != null:
+		_strict_label.text = Loc.t("postgen_strict_lore_warn")
+
+
+## Populates checkboxes from `proposals` and opens the modal dialog.
+func open_with_proposals(proposals: Dictionary, return_focus: Control = null) -> void:
+	populate_proposals(proposals)
+	if is_inside_tree():
+		FocusLifecycleCls.open_modal(self, get_ok_button(), return_focus)
+
+
+## Populates all review sections from `proposals` without opening the popup window.
+func populate_proposals(proposals: Dictionary) -> void:
+	_proposals = proposals.duplicate(true)
+	_char_rows.clear()
+	_loc_rows.clear()
+	_tag_rows.clear()
+	_beat_rows.clear()
+	for child: Node in _sections_vbox.get_children():
+		child.queue_free()
+
+	var strict_lore: bool = bool(_proposals.get("strict_user_lore", false))
+	var new_chars: Array = _as_array(_proposals.get("new_characters"))
+	var new_locs: Array = _as_array(_proposals.get("new_locations"))
+	var beat_tags: Array = _as_array(_proposals.get("beat_entity_tags"))
+	var beat_upds: Array = _as_array(_proposals.get("beat_updates"))
+
+	var has_unreg: bool = not new_chars.is_empty() or not new_locs.is_empty()
+	_strict_banner.visible = strict_lore and has_unreg
+	var total: int = new_chars.size() + new_locs.size() + beat_tags.size() + beat_upds.size()
+	_summary_label.text = Loc.t("postgen_summary_fmt") % total
+
+	if not new_chars.is_empty():
+		_build_entity_section(
+			Loc.t("postgen_sec_characters"), new_chars, _char_rows, strict_lore
+		)
+	if not new_locs.is_empty():
+		_build_entity_section(
+			Loc.t("postgen_sec_locations"), new_locs, _loc_rows, strict_lore
+		)
+	if not beat_tags.is_empty():
+		_build_tags_section(Loc.t("postgen_sec_beat_tags"), beat_tags)
+	if not beat_upds.is_empty():
+		_build_beat_updates_section(Loc.t("postgen_sec_beat_updates"), beat_upds)
+
+
+## Returns true if the `strict_user_lore` warning banner is currently visible.
+func is_strict_lore_warning_visible() -> bool:
+	return _strict_banner != null and _strict_banner.visible
+
+
+## Collects the currently checked items into an approval dictionary for `PostGenExtractor`.
+func get_selected_payload() -> Dictionary:
+	var out_chars: Array[Dictionary] = []
+	for row: Dictionary in _char_rows:
+		var cb: CheckBox = row["check"]
+		if cb.button_pressed:
+			out_chars.append((row["item"] as Dictionary).duplicate(true))
+
+	var out_locs: Array[Dictionary] = []
+	for row: Dictionary in _loc_rows:
+		var cb: CheckBox = row["check"]
+		if cb.button_pressed:
+			out_locs.append((row["item"] as Dictionary).duplicate(true))
+
+	var out_tags: Array[Dictionary] = []
+	for row: Dictionary in _tag_rows:
+		var cb: CheckBox = row["check"]
+		if cb.button_pressed:
+			out_tags.append((row["item"] as Dictionary).duplicate(true))
+
+	var out_beats: Array[Dictionary] = []
+	for row: Dictionary in _beat_rows:
+		var cb: CheckBox = row["check"]
+		if cb.button_pressed:
+			var item: Dictionary = (row["item"] as Dictionary).duplicate(true)
+			var opt_var: Variant = row.get("field_opt")
+			if opt_var is OptionButton:
+				var opt: OptionButton = opt_var
+				var sel: int = maxi(0, opt.selected)
+				item["target_field"] = str(opt.get_item_metadata(sel))
+			out_beats.append(item)
+
+	return {
+		"new_characters": out_chars,
+		"new_locations": out_locs,
+		"beat_entity_tags": out_tags,
+		"beat_updates": out_beats
+	}
+
+
+## Programmatically triggers confirmation (used by headless unit tests).
+func confirm_for_test() -> void:
+	hide()
+	_on_confirmed()
+
+
+## Emits `sync_confirmed` with the user-selected proposals.
+func _on_confirmed() -> void:
+	sync_confirmed.emit(get_selected_payload())
+
+
+## Sets all checkboxes across all sections to `checked`.
+func _set_all_checked(checked: bool) -> void:
+	for rows: Array[Dictionary] in [_char_rows, _loc_rows, _tag_rows, _beat_rows]:
+		for row: Dictionary in rows:
+			var cb: CheckBox = row["check"]
+			cb.button_pressed = checked
+
+
+## Builds a section of proposed new character or location checkboxes.
+func _build_entity_section(
+	header_text: String,
+	items: Array,
+	target_rows: Array[Dictionary],
+	strict_lore: bool
+) -> void:
+	var sec_box: VBoxContainer = _make_section_box(header_text, items.size())
+	for item_var: Variant in items:
+		if not (item_var is Dictionary):
+			continue
+		var item: Dictionary = item_var
+		var dname: String = str(item.get("display_name", ""))
+		var slug: String = str(item.get("slug", ""))
+		var cb: CheckBox = CheckBox.new()
+		cb.button_pressed = true
+		cb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		if strict_lore:
+			cb.text = "%s (%s)  [%s]" % [dname, slug, Loc.t("postgen_unregistered_badge")]
+			cb.add_theme_color_override(&"font_color", STRICT_LORE_WARN_COLOR)
+		else:
+			cb.text = "%s (%s)" % [dname, slug]
+		sec_box.add_child(cb)
+		target_rows.append({"check": cb, "item": item})
+
+
+## Builds the proposed beat `entity_tags` checkbox section.
+func _build_tags_section(header_text: String, items: Array) -> void:
+	var sec_box: VBoxContainer = _make_section_box(header_text, items.size())
+	for item_var: Variant in items:
+		if not (item_var is Dictionary):
+			continue
+		var item: Dictionary = item_var
+		var seq_code: String = str(item.get("seq_code", ""))
+		var dname: String = str(item.get("display_name", ""))
+		var etype: String = str(item.get("entity_type", "character"))
+		var status_tag: String = (
+			Loc.t("postgen_tag_new") if bool(item.get("is_new", false))
+			else Loc.t("postgen_tag_existing")
+		)
+		var cb: CheckBox = CheckBox.new()
+		cb.button_pressed = true
+		cb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		cb.text = "SEQ. %s  +  %s (%s, %s)" % [seq_code, dname, etype, status_tag]
+		sec_box.add_child(cb)
+		_tag_rows.append({"check": cb, "item": item})
+
+
+## Builds the proposed beat synopsis / pitch update section with optional target field picker.
+func _build_beat_updates_section(header_text: String, items: Array) -> void:
+	var sec_box: VBoxContainer = _make_section_box(header_text, items.size())
+	for item_var: Variant in items:
+		if not (item_var is Dictionary):
+			continue
+		var item: Dictionary = item_var
+		var row_vbox: VBoxContainer = VBoxContainer.new()
+		row_vbox.add_theme_constant_override(&"separation", 2)
+		var top_hbox: HBoxContainer = HBoxContainer.new()
+		top_hbox.add_theme_constant_override(&"separation", 8)
+		var seq_code: String = str(item.get("seq_code", ""))
+		var btitle: String = str(item.get("beat_title", ""))
+		var prop_title: String = str(item.get("proposed_title", ""))
+		var cb: CheckBox = CheckBox.new()
+		cb.button_pressed = true
+		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cb.text = (
+			"SEQ. %s — %s" % [seq_code, btitle] if not btitle.is_empty()
+			else "SEQ. %s" % seq_code
+		)
+		top_hbox.add_child(cb)
+
+		var field_opt: OptionButton = null
+		if not prop_title.is_empty():
+			field_opt = OptionButton.new()
+			field_opt.add_item(Loc.t("postgen_field_notes"), 0)
+			field_opt.set_item_metadata(0, "notes")
+			field_opt.add_item(Loc.t("postgen_field_title"), 1)
+			field_opt.set_item_metadata(1, "custom_title")
+			field_opt.add_item(Loc.t("postgen_field_both"), 2)
+			field_opt.set_item_metadata(2, "both")
+			field_opt.select(0)
+			top_hbox.add_child(field_opt)
+		row_vbox.add_child(top_hbox)
+
+		var preview: Label = Label.new()
+		preview.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		preview.add_theme_font_size_override(&"font_size", 11)
+		preview.add_theme_color_override(&"font_color", Color(0.75, 0.78, 0.84, 1.0))
+		var excerpt: String = str(item.get("proposed_notes", "")).strip_edges()
+		if excerpt.length() > 160:
+			excerpt = excerpt.substr(0, 157).strip_edges() + "..."
+		preview.text = (
+			"%s: %s\n%s" % [Loc.t("postgen_field_title"), prop_title, excerpt]
+			if not prop_title.is_empty() else excerpt
+		)
+		row_vbox.add_child(preview)
+		sec_box.add_child(row_vbox)
+		_beat_rows.append({"check": cb, "item": item, "field_opt": field_opt})
+
+
+## Creates a styled section container with a bold header label.
+func _make_section_box(header_text: String, count: int) -> VBoxContainer:
+	var panel: PanelContainer = PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var inner: VBoxContainer = VBoxContainer.new()
+	inner.add_theme_constant_override(&"separation", 4)
+	panel.add_child(inner)
+	var hdr: Label = Label.new()
+	hdr.text = "%s (%d)" % [header_text, count]
+	hdr.add_theme_font_size_override(&"font_size", 13)
+	inner.add_child(hdr)
+	_sections_vbox.add_child(panel)
+	return inner
+
+
+## Safely unwraps a Variant into an Array.
+static func _as_array(raw_var: Variant) -> Array:
+	return raw_var as Array if raw_var is Array else []

@@ -9,6 +9,27 @@ class PromptBuilder:
 	## Preloaded Formalist/Shklovsky craft lens and bilingual anti-slop helper.
 	const CraftLensHelperCls = preload("res://scripts/ai/craft_lens_helper.gd")
 	const FrameworkCompilerCls = preload("res://scripts/ai/framework_prompt_compiler.gd")
+	const PromptL10nCls = preload("res://scripts/ai/prompt_l10n.gd")
+	const ChapterContinuityCls = preload("res://scripts/data/chapter_continuity.gd")
+	const TreatmentWindowCls = preload("res://scripts/data/treatment_window.gd")
+	const RepairPromptBuilderCls = preload("res://scripts/ai/repair_prompt_builder.gd")
+
+	## Builds a bounded single-pass AI repair prompt targeting ONLY failed diagnostic issues.
+	static func build_repair_prompt(
+		mode: String,
+		current_draft: String,
+		report: Dictionary,
+		context: Dictionary = {},
+		lang: String = "en"
+	) -> Dictionary:
+		return RepairPromptBuilderCls.build_repair_prompt(
+			mode, current_draft, report, context, lang
+		)
+
+	## Bounds for multi-branch neighbor serialization to stay within local model context budgets.
+	const MAX_BRANCH_NEIGHBORS: int = 4
+	const MAX_BRANCH_SECTION_CHARS: int = 1400
+	const MAX_BRANCH_LINKS_PER_BEAT: int = 8
 
 	## Returns language-matched anti-slop and craft guardrails with Shklovsky's Anti-Slop Principle.
 	static func get_anti_slop_rules(lang: String = "en") -> String:
@@ -31,45 +52,89 @@ class PromptBuilder:
 		backtracking_mods: Array[String] = [],
 		lang: String = "en",
 		craft_lens_id: String = "",
-		include_beat_examples: bool = false
+		include_beat_examples: bool = false,
+		lore: Dictionary = {}
 	) -> Dictionary:
-		var target_lang: String = "Russian" if lang == "ru" else "English"
-		var sys_parts: Array[String] = [
-			"You are a senior narrative & level designer using the Cinematic Gameplay Base "
-			+ "(KGB 55 Beats). Write concise, actionable gameplay beat pitches in %s." % target_lang
-		]
+		var is_ru: bool = (lang == "ru")
+		var sys_parts: Array[String] = [PromptL10nCls.pitch_system_role(lang)]
+		_append_framework_system_rule(sys_parts, framework_id, subtype, lang)
+		var arch_block: String = (
+			_format_propp_archetypes_block(lore.get("propp_archetypes"), lang, lore.get("entities"))
+			if not lore.is_empty() else ""
+		)
+		var propp_block: String = (
+			_format_propp_formula_block(lore.get("propp"), lang)
+			if not lore.is_empty() else ""
+		)
+		if (
+			(not arch_block.is_empty() or not propp_block.is_empty())
+			and framework_id.to_lower().strip_edges() != "propp"
+		):
+			_append_framework_system_rule(sys_parts, "propp", "", lang)
 		_append_craft_lens_rule(sys_parts, craft_lens_id, lang)
 		sys_parts.append(get_anti_slop_rules(lang))
 
 		var lines: Array[String] = []
-		lines.append("GAME / LEVEL CONTEXT:")
-		var default_ctx: String = "General action-adventure level."
+		lines.append("КОНТЕКСТ ИГРЫ / УРОВНЯ:" if is_ru else "GAME / LEVEL CONTEXT:")
+		var default_ctx: String = (
+			"Универсальный приключенческий экшен-уровень." if is_ru
+			else "General action-adventure level."
+		)
 		lines.append(
 			context.strip_edges() if not context.strip_edges().is_empty() else default_ctx
 		)
 		lines.append("")
 
+		if not lore.is_empty():
+			var protag_block: String = EntityRegistryCls.format_protagonists_for_prompt(lore, lang)
+			if not protag_block.is_empty():
+				_append_lore_section(
+					lines, "ПРОТАГОНИСТ" if is_ru else "PROTAGONIST", protag_block
+				)
+			_append_lore_section(
+				lines,
+				"ЗАРЕГИСТРИРОВАННЫЕ СУЩНОСТИ" if is_ru else "REGISTERED ENTITIES",
+				EntityRegistryCls.format_entities_for_prompt(
+					lore, lang, not protag_block.is_empty()
+				)
+			)
+			_append_lore_section(
+				lines,
+				"АРХЕТИПЫ ПЕРСОНАЖЕЙ ПРОППА" if is_ru else "PROPP CHARACTER ARCHETYPES",
+				arch_block
+			)
+			_append_lore_section(
+				lines,
+				"ФОРМУЛА И ХОДЫ ПРОППА" if is_ru else "PROPP FORMULA & MOVE OUTLINE",
+				propp_block
+			)
+
 		if not framework_id.is_empty() and framework_id.to_lower() != "none":
-			var fw_line: String = "MACRO FRAMEWORK: %s" % framework_id
+			var fw_hdr: String = "МАКРОСТРУКТУРА" if is_ru else "MACRO FRAMEWORK"
+			var fw_line: String = "%s: %s" % [fw_hdr, framework_id]
 			if not subtype.is_empty():
-				fw_line += " — Subtype/Archetype: %s" % subtype
+				var sub_lbl: String = "Подтип/Архетип" if is_ru else "Subtype/Archetype"
+				fw_line += " — %s: %s" % [sub_lbl, subtype]
 			lines.append(fw_line)
 			lines.append("")
 
-		lines.append("ROLLED BEAT SEQUENCE TO PITCH:")
+		lines.append(
+			"ВЫПАВШАЯ ПОСЛЕДОВАТЕЛЬНОСТЬ БИТОВ ДЛЯ ПИТЧА:" if is_ru
+			else "ROLLED BEAT SEQUENCE TO PITCH:"
+		)
 		lines.append(_format_beats_block(beats, lang, include_beat_examples))
 
 		if not backtracking_mods.is_empty():
 			lines.append("")
-			lines.append("BACKTRACKING MODIFIERS (Beat #31 active — weave these in):")
+			lines.append(
+				"МОДИФИКАТОРЫ БЭКТРЕКИНГА (Бит #31 активен — вплети их):" if is_ru
+				else "BACKTRACKING MODIFIERS (Beat #31 active — weave these in):"
+			)
 			for mod_text: String in backtracking_mods:
 				lines.append("- " + mod_text)
 
 		lines.append("")
-		lines.append(
-			"TASK: For each numbered beat above, pitch 2 concrete, playable options showing "
-			+ "what the player sees, does, and what breaks or shifts. Keep each beat crisp."
-		)
+		lines.append(PromptL10nCls.pitch_task(lang))
 
 		return {
 			"system": "\n\n".join(sys_parts),
@@ -89,18 +154,11 @@ class PromptBuilder:
 		craft_lens_id: String = "",
 		include_beat_examples: bool = false
 	) -> Dictionary:
-		var target_lang: String = "Russian" if lang == "ru" else "English"
-		var sys_parts: Array[String] = []
-		sys_parts.append(
-			"You are a master game narrative designer and screenwriter writing in %s." % target_lang
-		)
-		sys_parts.append(
-			"STRICT CAUSALITY RULE (Stone & Parker): NEVER connect scenes with 'and then'. "
-			+ "Every beat MUST connect to the next via explicit IF -> BUT -> THEREFORE causality:\n"
-			+ "- IF [current beat goal/action succeeds or begins],\n"
-			+ "- BUT [friction, complication, reversal, or obstacle intervenes],\n"
-			+ "- THEREFORE [player/protagonist is forced into the next beat]."
-		)
+		var is_ru: bool = (lang == "ru")
+		var sys_parts: Array[String] = [
+			PromptL10nCls.story_system_role(lang),
+			PromptL10nCls.story_causality_rule(lang)
+		]
 		var use_aristotle_fw: bool = use_aristotle or framework_id.to_lower() == "aristotle"
 		if use_aristotle_fw:
 			_append_framework_system_rule(sys_parts, "aristotle", subtype, lang)
@@ -110,41 +168,59 @@ class PromptBuilder:
 		sys_parts.append(get_anti_slop_rules(lang))
 
 		var lines: Array[String] = []
-		lines.append("GAME / LEVEL CONTEXT:")
-		var default_ctx: String = "General action-adventure level."
+		lines.append("КОНТЕКСТ ИГРЫ / УРОВНЯ:" if is_ru else "GAME / LEVEL CONTEXT:")
+		var default_ctx: String = (
+			"Универсальный приключенческий экшен-уровень." if is_ru
+			else "General action-adventure level."
+		)
 		lines.append(
 			context.strip_edges() if not context.strip_edges().is_empty() else default_ctx
 		)
 		lines.append("")
 
 		if not framework_id.is_empty() and framework_id.to_lower() != "none":
-			var fw_line: String = "MACRO FRAMEWORK: %s" % framework_id
+			var fw_hdr: String = "МАКРОСТРУКТУРА" if is_ru else "MACRO FRAMEWORK"
+			var fw_line: String = "%s: %s" % [fw_hdr, framework_id]
 			if not subtype.is_empty():
 				fw_line += " (%s)" % subtype
 			lines.append(fw_line)
 			lines.append("")
 
-		lines.append("APPROVED BEAT SEQUENCE:")
+		lines.append(
+			"УТВЕРЖДЁННАЯ ПОСЛЕДОВАТЕЛЬНОСТЬ БИТОВ:" if is_ru else "APPROVED BEAT SEQUENCE:"
+		)
 		lines.append(_format_beats_block(beats, lang, include_beat_examples))
 
 		if not backtracking_mods.is_empty():
 			lines.append("")
-			lines.append("BACKTRACKING RULES APPLIED (#31):")
+			lines.append(
+				"ПРИМЕНЁННЫЕ ПРАВИЛА БЭКТРЕКИНГА (#31):" if is_ru
+				else "BACKTRACKING RULES APPLIED (#31):"
+			)
 			for mod_text: String in backtracking_mods:
 				lines.append("- " + mod_text)
 
 		if not pitch_notes.strip_edges().is_empty():
 			lines.append("")
-			lines.append("STAGE 1 PITCH NOTES TO HONOR:")
+			lines.append(
+				"ЗАМЕТКИ ПИТЧА ЭТАПА 1 (ОБЯЗАТЕЛЬНО УЧЕСТЬ):" if is_ru
+				else "STAGE 1 PITCH NOTES TO HONOR:"
+			)
 			lines.append(pitch_notes.strip_edges())
 
 		lines.append("")
-		lines.append(
-			"OUTPUT FORMAT:\n"
-			+ "1. Write a connected playable level/story treatment covering every beat in order.\n"
-			+ "2. Explicitly mark transitions with **BUT** and **THEREFORE** between beats.\n"
-			+ "3. End with a concise pacing & player-agency summary."
-		)
+		var story_out_fmt: String = PromptL10nCls.story_output_format(lang)
+		if _beats_have_explicit_links(beats):
+			story_out_fmt += (
+				"\n4. Учитывай каждый явный исходящий переход, условие и целевой бит "
+				+ "из списка связанных битов."
+				if is_ru
+				else (
+					"\n4. Honor every explicit outgoing branch choice, condition, and target beat "
+					+ "listed under linked beats."
+				)
+			)
+		lines.append(story_out_fmt)
 
 		return {
 			"system": "\n\n".join(sys_parts),
@@ -162,74 +238,108 @@ class PromptBuilder:
 		craft_lens_id: String = "",
 		include_beat_examples: bool = false
 	) -> Dictionary:
-		var target_lang: String = "Russian" if lang == "ru" else "English"
+		var is_ru: bool = (lang == "ru")
 		var strict_lore: bool = bool(lore.get("strict_user_lore", false))
-		var sys_parts: Array[String] = []
-		sys_parts.append(
-			"You are a master game narrative designer and screenwriter writing in %s." % target_lang
-		)
-		sys_parts.append(
-			"STRICT CAUSALITY RULE (Stone & Parker): NEVER connect scenes with 'and then'. "
-			+ "Every beat MUST connect to the next via explicit IF -> BUT -> THEREFORE causality:\n"
-			+ "- IF [current beat goal/action succeeds or begins],\n"
-			+ "- BUT [friction, complication, reversal, or obstacle intervenes],\n"
-			+ "- THEREFORE [player/protagonist is forced into the next beat]."
-		)
+		var sys_parts: Array[String] = [
+			PromptL10nCls.story_system_role(lang),
+			PromptL10nCls.story_causality_rule(lang)
+		]
 		_append_framework_system_rule(sys_parts, framework_id, subtype, lang)
 		_append_craft_lens_rule(sys_parts, craft_lens_id, lang)
 
 		var arch_block: String = _format_propp_archetypes_block(
-			lore.get("propp_archetypes"), lang
+			lore.get("propp_archetypes"), lang, lore.get("entities")
 		)
 		var propp_block: String = _format_propp_formula_block(lore.get("propp"), lang)
+		var prior_continuity: String = ChapterContinuityCls.cap_continuity_text(
+			str(lore.get("prior_chapters_continuity", ""))
+		)
 
-		if strict_lore:
-			var strict_msg: String = (
-				"STRICT USER LORE CONSTRAINT: Preserve and iterate strictly on the user's "
-				+ "stated World, Enemies, Protagonist, Mission Draft, and Constraints below. "
-				+ "Do NOT invent new factions, characters, or worldbuilding unless asked."
+		if not prior_continuity.is_empty():
+			sys_parts.append(
+				"CONTINUITY RULE: Continue directly from the prior chapters' outcomes and "
+				+ "character states listed in PRIOR CHAPTERS CONTINUITY; do not reset the story "
+				+ "or contradict established events."
 			)
-			if not arch_block.is_empty():
+		if strict_lore:
+			var strict_msg: String = PromptL10nCls.strict_lore_story_rule(
+				lang, not arch_block.is_empty()
+			)
+			if not prior_continuity.is_empty():
 				strict_msg += (
-					" Use ONLY the bound Propp character archetypes and stated Bible characters; "
-					+ "do NOT invent extra characters to fill unassigned Propp roles."
+					" Учитывай все исходы предыдущих глав без противоречий."
+					if is_ru
+					else " Honor all prior chapter outcomes without contradicting them."
 				)
 			sys_parts.append(strict_msg)
 		sys_parts.append(get_anti_slop_rules(lang))
 
-		var is_ru: bool = (lang == "ru")
 		var lines: Array[String] = []
-		_append_lore_section(lines, "CHAPTER", str(lore.get("chapter_title", "")))
-		_append_lore_section(lines, "WORLD & SETTING", str(lore.get("world", "")))
-		_append_lore_section(lines, "CHARACTERS", str(lore.get("characters", "")))
+		_append_lore_section(
+			lines, "ГЛАВА" if is_ru else "CHAPTER", str(lore.get("chapter_title", ""))
+		)
+		_append_lore_section(
+			lines, "МИР И СЕТТИНГ" if is_ru else "WORLD & SETTING", str(lore.get("world", ""))
+		)
+		if not EntityRegistryCls.has_entities_of_type(lore, "character"):
+			_append_lore_section(
+				lines, "ПЕРСОНАЖИ" if is_ru else "CHARACTERS", str(lore.get("characters", ""))
+			)
 		_append_lore_section(
 			lines,
 			"АРХЕТИПЫ ПЕРСОНАЖЕЙ ПРОППА" if is_ru else "PROPP CHARACTER ARCHETYPES",
 			arch_block
 		)
-		_append_lore_section(lines, "ITEMS, WEAPONS & GADGETS", str(lore.get("items", "")))
-		_append_lore_section(lines, "ENEMIES & FACTIONS", str(lore.get("enemies", "")))
-		var protag_block: String = EntityRegistryCls.format_protagonists_for_prompt(lore)
+		if not EntityRegistryCls.has_entities_of_type(lore, "item"):
+			_append_lore_section(
+				lines,
+				"ПРЕДМЕТЫ, ОРУЖИЕ И ГАДЖЕТЫ" if is_ru else "ITEMS, WEAPONS & GADGETS",
+				str(lore.get("items", ""))
+			)
+		if not EntityRegistryCls.has_entities_of_type(lore, "enemy"):
+			_append_lore_section(
+				lines,
+				"ВРАГИ И ФРАКЦИИ" if is_ru else "ENEMIES & FACTIONS",
+				str(lore.get("enemies", ""))
+			)
+		var protag_block: String = EntityRegistryCls.format_protagonists_for_prompt(lore, lang)
 		if not protag_block.is_empty():
-			_append_lore_section(lines, "PROTAGONIST", protag_block)
+			_append_lore_section(lines, "ПРОТАГОНИСТ" if is_ru else "PROTAGONIST", protag_block)
 		else:
 			_append_lore_section(
-				lines, "PROTAGONIST & MECHANICS", str(lore.get("protagonist", ""))
+				lines,
+				"ПРОТАГОНИСТ И МЕХАНИКИ" if is_ru else "PROTAGONIST & MECHANICS",
+				str(lore.get("protagonist", ""))
 			)
 		_append_lore_section(
-			lines, "GAMEPLAY MECHANICS", str(lore.get("gameplay_mechanics", ""))
+			lines,
+			"ГЕЙМПЛЕЙНЫЕ МЕХАНИКИ" if is_ru else "GAMEPLAY MECHANICS",
+			str(lore.get("gameplay_mechanics", ""))
 		)
-		_append_lore_section(lines, "CHAPTER MISSION", str(lore.get("mission", "")))
 		_append_lore_section(
 			lines,
-			"EXISTING STORY / MISSION DRAFT",
+			"КОНТЕКСТ ПРЕДЫДУЩИХ ГЛАВ" if is_ru else "PRIOR CHAPTERS CONTINUITY",
+			prior_continuity
+		)
+		_append_lore_section(
+			lines, "МИССИЯ ГЛАВЫ" if is_ru else "CHAPTER MISSION", str(lore.get("mission", ""))
+		)
+		_append_lore_section(
+			lines,
+			"ТЕКУЩИЙ ЧЕРНОВИК ИСТОРИИ / МИССИИ" if is_ru else "EXISTING STORY / MISSION DRAFT",
 			str(lore.get("story_mission", ""))
 		)
-		_append_lore_section(lines, "TONE & CONSTRAINTS", str(lore.get("tone_constraints", "")))
 		_append_lore_section(
 			lines,
-			"REGISTERED ENTITIES",
-			EntityRegistryCls.format_entities_for_prompt(lore)
+			"ТОН И ОГРАНИЧЕНИЯ" if is_ru else "TONE & CONSTRAINTS",
+			str(lore.get("tone_constraints", ""))
+		)
+		_append_lore_section(
+			lines,
+			"ЗАРЕГИСТРИРОВАННЫЕ СУЩНОСТИ" if is_ru else "REGISTERED ENTITIES",
+			EntityRegistryCls.format_entities_for_prompt(
+				lore, lang, not protag_block.is_empty()
+			)
 		)
 		_append_lore_section(
 			lines,
@@ -238,32 +348,48 @@ class PromptBuilder:
 		)
 
 		if not framework_id.is_empty() and framework_id.to_lower() != "none":
-			var fw_line: String = "MACRO FRAMEWORK: %s" % framework_id
+			var fw_hdr: String = "МАКРОСТРУКТУРА" if is_ru else "MACRO FRAMEWORK"
+			var fw_line: String = "%s: %s" % [fw_hdr, framework_id]
 			if not subtype.is_empty():
 				fw_line += " — %s" % subtype
 			lines.append(fw_line)
 			lines.append("")
 
-		lines.append("APPROVED BEAT SEQUENCE:")
+		lines.append(
+			"УТВЕРЖДЁННАЯ ПОСЛЕДОВАТЕЛЬНОСТЬ БИТОВ:" if is_ru else "APPROVED BEAT SEQUENCE:"
+		)
 		lines.append(_format_beats_block(beats_rows, lang, include_beat_examples))
 
 		if not backtracking_mods.is_empty():
 			lines.append("")
-			lines.append("BACKTRACKING RULES APPLIED (#31):")
+			lines.append(
+				"ПРИМЕНЁННЫЕ ПРАВИЛА БЭКТРЕКИНГА (#31):" if is_ru
+				else "BACKTRACKING RULES APPLIED (#31):"
+			)
 			for mod_text: String in backtracking_mods:
 				lines.append("- " + mod_text)
 
 		lines.append("")
-		lines.append(
-			"OUTPUT FORMAT:\n"
-			+ "1. Write a connected playable level/story treatment covering every beat in order.\n"
-			+ "2. Explicitly mark transitions with **BUT** and **THEREFORE** between beats.\n"
-			+ "3. End with a concise pacing & player-agency summary."
-		)
+		var full_out_fmt: String = PromptL10nCls.story_output_format(lang)
+		if _beats_have_explicit_links(beats_rows):
+			full_out_fmt += (
+				"\n4. Учитывай каждый явный исходящий переход, условие и целевой бит "
+				+ "из списка связанных битов."
+				if is_ru
+				else (
+					"\n4. Honor every explicit outgoing branch choice, condition, and target beat "
+					+ "listed under linked beats."
+				)
+			)
+		lines.append(full_out_fmt)
 
 		var sys_str: String = "\n\n".join(sys_parts)
 		var user_str: String = "\n".join(lines)
-		var combined: String = "=== SYSTEM ===\n%s\n\n=== USER ===\n%s" % [sys_str, user_str]
+		var preview_tpl: String = (
+			"=== СИСТЕМА ===\n%s\n\n=== ПОЛЬЗОВАТЕЛЬ ===\n%s" if is_ru
+			else "=== SYSTEM ===\n%s\n\n=== USER ===\n%s"
+		)
+		var combined: String = preview_tpl % [sys_str, user_str]
 		return {
 			"system": sys_str,
 			"user": user_str,
@@ -282,79 +408,119 @@ class PromptBuilder:
 		include_beat_examples: bool = false,
 		chapter_context: Dictionary = {}
 	) -> Dictionary:
-		var target_lang: String = "Russian" if lang == "ru" else "English"
 		var is_ru: bool = (lang == "ru")
 		var propp_src: Variant = chapter_propp if not chapter_propp.is_empty() else bible.get("propp")
 		var arch_block: String = _format_propp_archetypes_block(
-			bible.get("propp_archetypes"), lang
+			bible.get("propp_archetypes"), lang, bible.get("entities")
 		)
 		var propp_block: String = _format_propp_formula_block(propp_src, lang)
+		var prior_continuity: String = ChapterContinuityCls.cap_continuity_text(
+			str(chapter_context.get("prior_chapters_continuity", ""))
+		)
 		var fw_id: String = str(chapter_context.get("framework_id", "")).strip_edges()
 		var subtype: String = str(chapter_context.get("subtype", "")).strip_edges()
 		var draft_mode: String = str(
 			chapter_context.get("draft_mode", "replace")
 		).to_lower().strip_edges()
 		var sys_parts: Array[String] = [
-			"You are a senior game screenwriter writing Fountain screenplay scenes in %s."
-			% target_lang,
-			"FORMAT RULES:\n"
-			+ "- Output clean Fountain format (INT./EXT. scene headings, crisp action lines, "
-			+ "UPPERCASE character cues, concise playable dialogue).\n"
-			+ "- Do not wrap output in markdown code fences.\n"
-			+ "- Keep action visual, playable, and tightly focused on this single beat.",
-			"CAUSALITY RULE (Stone & Parker): NEVER connect scenes with 'and then'. "
-			+ "Link the previous beat, this target beat, and the next beat via explicit "
-			+ "IF -> BUT -> THEREFORE causality:\n"
-			+ "- IF [carryover action or state from the previous beat],\n"
-			+ "- BUT [friction, complication, reversal, or obstacle in this target beat],\n"
-			+ "- THEREFORE [consequence that propels the player into the next beat]."
+			PromptL10nCls.screenplay_system_role(lang),
+			PromptL10nCls.screenplay_format_rules(lang),
+			PromptL10nCls.screenplay_causality_rule(lang)
 		]
 		if not fw_id.is_empty():
 			_append_framework_system_rule(sys_parts, fw_id, subtype, lang)
-		if not arch_block.is_empty() or not propp_block.is_empty():
+		if (
+			(not arch_block.is_empty() or not propp_block.is_empty())
+			and fw_id.to_lower() != "propp"
+		):
 			_append_framework_system_rule(sys_parts, "propp", "", lang)
 		_append_craft_lens_rule(sys_parts, craft_lens_id, lang)
-		sys_parts.append(get_anti_slop_rules(lang))
-		if bool(bible.get("strict_user_lore", false)):
-			var strict_msg: String = (
-				"STRICT USER LORE CONSTRAINT: Honor the Game Bible facts below. "
-				+ "Do not invent new factions or lore unless needed for staging."
-			)
-			if not arch_block.is_empty():
-				strict_msg += (
-					" Cast ONLY the bound Propp character archetypes and Game Bible characters; "
-					+ "do NOT invent extra characters."
+		if not prior_continuity.is_empty():
+			sys_parts.append(
+				(
+					"ПРАВИЛО СВЯЗНОСТИ: Строго соблюдай связность с исходами предыдущих глав "
+					+ "из блока КОНТЕКСТ ПРЕДЫДУЩИХ ГЛАВ и плавно продолжай ПРЕДЫДУЩИЙ БИТ."
 				)
-			sys_parts.append(strict_msg)
+				if is_ru
+				else (
+					"CONTINUITY RULE: Maintain strict continuity with prior chapters' outcomes "
+					+ "in PRIOR CHAPTERS CONTINUITY and carry forward seamlessly from PREVIOUS BEAT."
+				)
+			)
+		if bool(bible.get("strict_user_lore", false)):
+			var strict_sc_msg: String = PromptL10nCls.strict_lore_screenplay_rule(
+				lang, not arch_block.is_empty()
+			)
+			if not prior_continuity.is_empty():
+				strict_sc_msg += (
+					" Не противоречь исходам предыдущих глав."
+					if is_ru
+					else " Do not contradict prior chapter outcomes."
+				)
+			sys_parts.append(strict_sc_msg)
 		sys_parts.append(get_anti_slop_rules(lang))
 
 		var lines: Array[String] = []
-		_append_lore_section(lines, "CHAPTER", chapter_title)
-		_append_lore_section(lines, "WORLD & SETTING", str(bible.get("world", "")))
-		_append_lore_section(lines, "CHARACTERS", str(bible.get("characters", "")))
+		_append_lore_section(lines, "ГЛАВА" if is_ru else "CHAPTER", chapter_title)
+		_append_lore_section(
+			lines, "МИР И СЕТТИНГ" if is_ru else "WORLD & SETTING", str(bible.get("world", ""))
+		)
+		if not EntityRegistryCls.has_entities_of_type(bible, "character"):
+			_append_lore_section(
+				lines, "ПЕРСОНАЖИ" if is_ru else "CHARACTERS", str(bible.get("characters", ""))
+			)
 		_append_lore_section(
 			lines,
 			"АРХЕТИПЫ ПЕРСОНАЖЕЙ ПРОППА" if is_ru else "PROPP CHARACTER ARCHETYPES",
 			arch_block
 		)
-		_append_lore_section(lines, "ITEMS, WEAPONS & GADGETS", str(bible.get("items", "")))
-		_append_lore_section(lines, "ENEMIES & FACTIONS", str(bible.get("enemies", "")))
-		var protag_block: String = EntityRegistryCls.format_protagonists_for_prompt(bible)
+		if not EntityRegistryCls.has_entities_of_type(bible, "item"):
+			_append_lore_section(
+				lines,
+				"ПРЕДМЕТЫ, ОРУЖИЕ И ГАДЖЕТЫ" if is_ru else "ITEMS, WEAPONS & GADGETS",
+				str(bible.get("items", ""))
+			)
+		if not EntityRegistryCls.has_entities_of_type(bible, "enemy"):
+			_append_lore_section(
+				lines,
+				"ВРАГИ И ФРАКЦИИ" if is_ru else "ENEMIES & FACTIONS",
+				str(bible.get("enemies", ""))
+			)
+		var protag_block: String = EntityRegistryCls.format_protagonists_for_prompt(bible, lang)
 		if not protag_block.is_empty():
-			_append_lore_section(lines, "PROTAGONIST", protag_block)
+			_append_lore_section(lines, "ПРОТАГОНИСТ" if is_ru else "PROTAGONIST", protag_block)
 		else:
 			_append_lore_section(
-				lines, "PROTAGONIST & MECHANICS", str(bible.get("protagonist", ""))
+				lines,
+				"ПРОТАГОНИСТ И МЕХАНИКИ" if is_ru else "PROTAGONIST & MECHANICS",
+				str(bible.get("protagonist", ""))
 			)
 		_append_lore_section(
-			lines, "GAMEPLAY MECHANICS", str(bible.get("gameplay_mechanics", ""))
+			lines,
+			"ГЕЙМПЛЕЙНЫЕ МЕХАНИКИ" if is_ru else "GAMEPLAY MECHANICS",
+			str(bible.get("gameplay_mechanics", ""))
 		)
-		_append_lore_section(lines, "CHAPTER MISSION", str(chapter_context.get("mission", "")))
-		_append_lore_section(lines, "TONE & CONSTRAINTS", str(bible.get("tone_constraints", "")))
 		_append_lore_section(
 			lines,
-			"REGISTERED ENTITIES",
-			EntityRegistryCls.format_entities_for_prompt(bible)
+			"КОНТЕКСТ ПРЕДЫДУЩИХ ГЛАВ" if is_ru else "PRIOR CHAPTERS CONTINUITY",
+			prior_continuity
+		)
+		_append_lore_section(
+			lines,
+			"МИССИЯ ГЛАВЫ" if is_ru else "CHAPTER MISSION",
+			str(chapter_context.get("mission", ""))
+		)
+		_append_lore_section(
+			lines,
+			"ТОН И ОГРАНИЧЕНИЯ" if is_ru else "TONE & CONSTRAINTS",
+			str(bible.get("tone_constraints", ""))
+		)
+		_append_lore_section(
+			lines,
+			"ЗАРЕГИСТРИРОВАННЫЕ СУЩНОСТИ" if is_ru else "REGISTERED ENTITIES",
+			EntityRegistryCls.format_entities_for_prompt(
+				bible, lang, not protag_block.is_empty()
+			)
 		)
 		_append_lore_section(
 			lines,
@@ -363,7 +529,8 @@ class PromptBuilder:
 		)
 
 		if not fw_id.is_empty() and fw_id.to_lower() != "none":
-			var fw_line: String = "MACRO FRAMEWORK: %s" % fw_id
+			var fw_hdr: String = "МАКРОСТРУКТУРА" if is_ru else "MACRO FRAMEWORK"
+			var fw_line: String = "%s: %s" % [fw_hdr, fw_id]
 			if not subtype.is_empty():
 				fw_line += " — %s" % subtype
 			lines.append(fw_line)
@@ -378,65 +545,103 @@ class PromptBuilder:
 				if not m_str.is_empty():
 					clean_mods.append(m_str)
 			if not clean_mods.is_empty():
-				lines.append("BACKTRACKING RULES APPLIED (#31):")
+				lines.append(
+					"ПРИМЕНЁННЫЕ ПРАВИЛА БЭКТРЕКИНГА (#31):" if is_ru
+					else "BACKTRACKING RULES APPLIED (#31):"
+				)
 				for mod_text: String in clean_mods:
 					lines.append("- " + mod_text)
 				lines.append("")
 
-		var story_excerpt: String = _cap_prompt_text(
-			str(chapter_context.get("story_text", "")), 1800
+		var story_excerpt: String = TreatmentWindowCls.extract_beat_aligned_excerpt(
+			str(chapter_context.get("story_text", "")),
+			1800,
+			float(chapter_context.get("beat_progress", -1.0)),
+			int(beat.get("act", -1)),
+			int(chapter_context.get("act_count", 3))
 		)
-		_append_lore_section(lines, "CHAPTER TREATMENT EXCERPT (STAGE 3)", story_excerpt)
+		_append_lore_section(
+			lines,
+			"ФРАГМЕНТ ТРИТМЕНТА ГЛАВЫ (ЭТАП 3)" if is_ru else "CHAPTER TREATMENT EXCERPT (STAGE 3)",
+			story_excerpt
+		)
 
-		var prev_summary: String = _format_neighbor_beat(chapter_context.get("prev_beat"), lang)
-		_append_lore_section(lines, "PREVIOUS BEAT (leads into this scene)", prev_summary)
+		var incoming_var: Variant = chapter_context.get("incoming_beats")
+		if incoming_var is Array and not (incoming_var as Array).is_empty():
+			var incoming_summary: String = _format_branch_neighbors(
+				incoming_var as Array, lang, true
+			)
+			_append_lore_section(
+				lines,
+				"ВХОДЯЩИЕ ВЕТКИ (подводят к этой сцене)" if is_ru
+				else "INCOMING BRANCH PREDECESSORS (lead into this scene)",
+				incoming_summary
+			)
+		else:
+			var prev_summary: String = _format_neighbor_beat(
+				chapter_context.get("prev_beat"), lang
+			)
+			_append_lore_section(
+				lines,
+				"ПРЕДЫДУЩИЙ БИТ (подводит к этой сцене)" if is_ru
+				else "PREVIOUS BEAT (leads into this scene)",
+				prev_summary
+			)
 
-		if not fw_id.is_empty() and fw_id.to_lower() != "none":
-			var fw_line: String = "MACRO FRAMEWORK: %s" % fw_id
-			if not subtype.is_empty():
-				fw_line += " — %s" % subtype
-			lines.append(fw_line)
-			lines.append("")
-
-		lines.append("TARGET BEAT:")
+		lines.append("ЦЕЛЕВОЙ БИТ:" if is_ru else "TARGET BEAT:")
 		lines.append(_format_beats_block([beat], lang, include_beat_examples))
 
-		var next_summary: String = _format_neighbor_beat(chapter_context.get("next_beat"), lang)
-		if not next_summary.is_empty():
-			lines.append("")
-			_append_lore_section(lines, "NEXT BEAT (this scene must set up)", next_summary)
+		var outgoing_var: Variant = chapter_context.get("outgoing_beats")
+		if outgoing_var is Array and not (outgoing_var as Array).is_empty():
+			var outgoing_summary: String = _format_branch_neighbors(
+				outgoing_var as Array, lang, false
+			)
+			if not outgoing_summary.is_empty():
+				lines.append("")
+				_append_lore_section(
+					lines,
+					"ИСХОДЯЩИЕ ВЕТКИ (эта сцена должна подготовить выборы)" if is_ru
+					else "OUTGOING BRANCH TARGETS (this scene must set up choices for)",
+					outgoing_summary
+				)
+		else:
+			var next_summary: String = _format_neighbor_beat(
+				chapter_context.get("next_beat"), lang
+			)
+			if not next_summary.is_empty():
+				lines.append("")
+				_append_lore_section(
+					lines,
+					"СЛЕДУЮЩИЙ БИТ (к которому должна подвести сцена)" if is_ru
+					else "NEXT BEAT (this scene must set up)",
+					next_summary
+				)
 		var clean_existing: String = existing_script.strip_edges()
 		if not clean_existing.is_empty():
 			lines.append("")
 			if draft_mode == "append":
 				lines.append(
-					"EXISTING DRAFT PREFIX FOR THIS BEAT "
+					"НАЧАЛО ТЕКУЩЕГО ЧЕРНОВИКА ЭТОГО БИТА "
+					+ "(продолжи с конца; НЕ повторяй строки выше):" if is_ru
+					else "EXISTING DRAFT PREFIX FOR THIS BEAT "
 					+ "(continue from the end; do NOT repeat lines above):"
 				)
 			else:
 				lines.append(
-					"EXISTING DRAFT FOR THIS BEAT "
+					"ТЕКУЩИЙ ЧЕРНОВИК ЭТОГО БИТА "
+					+ "(перепиши и отшлифуй в одну цельную сцену):" if is_ru
+					else "EXISTING DRAFT FOR THIS BEAT "
 					+ "(rewrite and polish into one complete scene):"
 				)
 			lines.append(clean_existing)
+		var steering_note: String = str(chapter_context.get("steering_note", "")).strip_edges()
+		if not steering_note.is_empty():
+			lines.append("")
+			_append_lore_section(
+				lines, "WRITER STEERING NOTE (PRIORITY DIRECTION)", steering_note
+			)
 		lines.append("")
-		if not clean_existing.is_empty() and draft_mode == "append":
-			lines.append(
-				"TASK: Continue the Fountain screenplay scene from where the existing draft ends. "
-				+ "Output ONLY the new continuation lines without repeating the existing prefix."
-			)
-		elif not clean_existing.is_empty():
-			lines.append(
-				"TASK: Write a complete, polished Fountain screenplay scene for this beat "
-				+ "replacing the draft above. Do not duplicate scenes. Include concrete staging, "
-				+ "environmental storytelling, and player-facing interaction."
-			)
-		else:
-			lines.append(
-				"TASK: Write the Fountain screenplay scene for this beat only. "
-				+ "Include concrete staging, environmental storytelling, "
-				+ "and player-facing interaction."
-			)
+		lines.append(PromptL10nCls.screenplay_task(lang, not clean_existing.is_empty(), draft_mode))
 		return {
 			"system": "\n\n".join(sys_parts),
 			"user": "\n".join(lines)
@@ -450,19 +655,78 @@ class PromptBuilder:
 		return clean.substr(0, maxi(1, max_chars - 3)).strip_edges() + "..."
 
 	## Formats a neighboring beat dict or string into a bounded prompt summary line.
-	static func _format_neighbor_beat(neighbor_var: Variant, lang: String) -> String:
+	static func _format_neighbor_beat(
+		neighbor_var: Variant,
+		lang: String,
+		excerpt_budget: int = 600
+	) -> String:
 		if neighbor_var is String:
-			return _cap_prompt_text(str(neighbor_var), 600)
+			return _cap_prompt_text(str(neighbor_var), excerpt_budget)
 		if not (neighbor_var is Dictionary):
 			return ""
 		var nb: Dictionary = neighbor_var
 		if nb.is_empty():
 			return ""
 		var nb_line: String = _format_beats_block([nb], lang)
-		var excerpt: String = _cap_prompt_text(str(nb.get("excerpt", "")), 600)
+		if bool(nb.get("cross_chapter", false)):
+			var from_title: String = str(nb.get("from_chapter_title", "")).strip_edges()
+			if not from_title.is_empty():
+				var ch_tag: String = (
+					"[Из главы «%s»] " if lang == "ru" else "[From %s] "
+				) % from_title
+				nb_line = ch_tag + nb_line
+		var excerpt: String = _cap_prompt_text(str(nb.get("excerpt", "")), excerpt_budget)
 		if not excerpt.is_empty():
-			return "%s\nScene Excerpt:\n%s" % [nb_line, excerpt]
+			var exc_lbl: String = "Фрагмент сцены" if lang == "ru" else "Scene Excerpt"
+			return "%s\n%s:\n%s" % [nb_line, exc_lbl, excerpt]
 		return nb_line
+
+	## Formats bounded incoming or outgoing branch neighbor entries for screenplay prompts.
+	static func _format_branch_neighbors(
+		neighbors: Array,
+		lang: String,
+		is_incoming: bool
+	) -> String:
+		if neighbors.is_empty():
+			return ""
+		var shown_count: int = mini(neighbors.size(), MAX_BRANCH_NEIGHBORS)
+		var per_excerpt: int = maxi(160, int(600 / maxi(1, shown_count)))
+		var blocks: Array[String] = []
+		for idx: int in range(shown_count):
+			var nb_var: Variant = neighbors[idx]
+			if not (nb_var is Dictionary):
+				continue
+			var nb: Dictionary = nb_var
+			var label: String = str(nb.get("link_label", "")).strip_edges()
+			var cond: String = str(nb.get("link_condition", "")).strip_edges()
+			var edge_parts: Array[String] = []
+			if not label.is_empty():
+				edge_parts.append("\"%s\"" % label)
+			if not cond.is_empty():
+				edge_parts.append("[if %s]" % cond)
+			var prefix: String = "From Branch" if is_incoming else "Choice Branch"
+			var header: String = (
+				"- %s %s:" % [prefix, " ".join(edge_parts)]
+				if not edge_parts.is_empty() else "- %s:" % prefix
+			)
+			var body: String = _format_neighbor_beat(nb, lang, per_excerpt)
+			if not body.is_empty():
+				blocks.append("%s\n  %s" % [header, body.replace("\n", "\n  ")])
+		if neighbors.size() > shown_count:
+			blocks.append("... (+%d more branch neighbor(s) omitted)" % (neighbors.size() - shown_count))
+		return _cap_prompt_text("\n".join(blocks), MAX_BRANCH_SECTION_CHARS)
+
+	## Returns true when any beat dictionary in `beats` carries at least one explicit outgoing link.
+	static func _beats_have_explicit_links(beats: Array[Dictionary]) -> bool:
+		for row: Dictionary in beats:
+			var links_var: Variant = row.get("links")
+			if links_var is Array:
+				for item_var: Variant in (links_var as Array):
+					if item_var is Dictionary:
+						var t_str: String = str((item_var as Dictionary).get("target", "")).strip_edges()
+						if not t_str.is_empty():
+							return true
+		return false
 
 	## Appends framework-specific narrative structure instructions to `sys_parts`.
 	static func _append_framework_system_rule(
@@ -474,11 +738,15 @@ class PromptBuilder:
 		var fw_dict: Dictionary = DataStore.frameworks_data
 		if fw_dict.is_empty():
 			fw_dict = DataStore._get_cached_json("frameworks_data", "frameworks.json")
+		var propp_dict: Dictionary = DataStore.propp_data
+		if propp_dict.is_empty():
+			propp_dict = DataStore._get_cached_json("propp_data", "propp_data.json")
 		var compiled: String = FrameworkCompilerCls.compile_framework_rule(
 			fw_dict,
 			framework_id,
 			subtype,
-			lang
+			lang,
+			propp_dict
 		)
 		if not compiled.is_empty():
 			sys_parts.append(compiled)
@@ -513,12 +781,18 @@ class PromptBuilder:
 				rule += " Structural Phase Focus: %s." % subtype
 		return rule
 
-	## Formats bound Propp character archetypes enriched with localized catalog role summaries.
-	static func _format_propp_archetypes_block(arch_var: Variant, lang: String) -> String:
+	## Formats bound Propp character archetypes enriched with entity details and catalog roles.
+	static func _format_propp_archetypes_block(
+		arch_var: Variant,
+		lang: String,
+		entities_var: Variant = null
+	) -> String:
 		if not (arch_var is Dictionary):
 			return ""
 		var arch: Dictionary = arch_var
 		var is_ru: bool = (lang == "ru")
+		var LinksCls: GDScript = preload("res://scripts/data/propp_archetype_links.gd")
+		var entity_map: Dictionary = LinksCls.call(&"build_entity_map_from_array", entities_var)
 		var catalog: Dictionary = _index_propp_archetypes(DataStore.propp_data)
 		var fallbacks: Dictionary = {
 			"hero": ["Герой", "Hero"],
@@ -533,9 +807,19 @@ class PromptBuilder:
 		for key: String in [
 			"hero", "villain", "donor", "helper", "princess", "dispatcher", "false_hero"
 		]:
-			var bound: String = str(arch.get(key, "")).strip_edges()
+			var raw_val: Variant = arch.get(key, "")
+			var ent_var: Variant = LinksCls.call(&"resolve_entity", raw_val, entity_map)
+			var ent: Dictionary = ent_var if ent_var is Dictionary else {}
+			var bound: String = str(LinksCls.call(&"resolve_display_name", raw_val, entity_map))
 			if bound.is_empty():
 				continue
+			if not ent.is_empty():
+				var e_role: String = str(ent.get("role", "")).strip_edges()
+				var e_sum: String = str(ent.get("summary", "")).strip_edges()
+				if not e_role.is_empty():
+					bound += " [%s]" % e_role
+				if not e_sum.is_empty():
+					bound += " — %s" % e_sum
 			var meta_var: Variant = catalog.get(key)
 			var meta: Dictionary = meta_var if meta_var is Dictionary else {}
 			var fb_pair: Array = fallbacks.get(key, [key, key])
@@ -631,7 +915,9 @@ class PromptBuilder:
 		lang: String,
 		include_examples: bool = false
 	) -> String:
+		var is_ru: bool = (lang == "ru")
 		var lines: Array[String] = []
+		var target_labels: Dictionary = _build_beat_target_labels(beats, lang)
 		var current_act: int = -1
 		for idx: int in range(beats.size()):
 			var row: Dictionary = beats[idx]
@@ -640,7 +926,8 @@ class PromptBuilder:
 				current_act = act_idx
 				if not lines.is_empty():
 					lines.append("")
-				lines.append("ACT %d:" % (current_act + 1))
+				var act_tpl: String = "АКТ %d:" if is_ru else "ACT %d:"
+				lines.append(act_tpl % (current_act + 1))
 
 			var custom_title: String = str(row.get("custom_title", "")).strip_edges()
 			var beat_ids_var: Variant = row.get("beat_ids")
@@ -676,7 +963,7 @@ class PromptBuilder:
 			elif not labels.is_empty():
 				body_str = " + ".join(labels)
 			else:
-				body_str = "(Custom Beat)"
+				body_str = "(Пользовательский бит)" if is_ru else "(Custom Beat)"
 
 			var seq_code: String = str(row.get("seq_code", "")).strip_edges()
 			var seq_prefix: String = "[SEQ. %s] " % seq_code if not seq_code.is_empty() else ""
@@ -686,24 +973,124 @@ class PromptBuilder:
 				if row.has("synopsis") else str(row.get("notes", "")).strip_edges()
 			)
 			if not notes.is_empty():
-				row_line += " | Designer Note: %s" % notes
+				var note_lbl: String = "Заметка дизайнера" if is_ru else "Designer Note"
+				row_line += " | %s: %s" % [note_lbl, notes]
+			var ent_lbl: String = "Сущности" if is_ru else "Entities"
 			var ent_names_var: Variant = row.get("entity_names")
 			if ent_names_var is Array and not (ent_names_var as Array).is_empty():
 				var enames: Array[String] = []
 				for n_var: Variant in (ent_names_var as Array):
 					enames.append(str(n_var))
-				row_line += " | Entities: %s" % ", ".join(enames)
+				row_line += " | %s: %s" % [ent_lbl, ", ".join(enames)]
 			else:
 				var ent_slugs_var: Variant = row.get("entity_slugs")
 				if ent_slugs_var is Array and not (ent_slugs_var as Array).is_empty():
 					var eslugs: Array[String] = []
 					for s_var: Variant in (ent_slugs_var as Array):
 						eslugs.append("#%s" % str(s_var))
-					row_line += " | Entities: %s" % ", ".join(eslugs)
+					row_line += " | %s: %s" % [ent_lbl, ", ".join(eslugs)]
 			lines.append(row_line)
 			if not rich_lines.is_empty():
 				lines.append_array(rich_lines)
+			var branch_lines: Array[String] = _format_beat_links_lines(row, target_labels)
+			if not branch_lines.is_empty():
+				lines.append_array(branch_lines)
 		return "\n".join(lines)
+
+	## Builds a lookup from beat link keys (`ch::uid`, `uid`, `seq`, `node_id`) to display labels.
+	static func _build_beat_target_labels(beats: Array[Dictionary], lang: String) -> Dictionary:
+		var labels: Dictionary = {}
+		for row: Dictionary in beats:
+			var ch_id: String = str(row.get("chapter_id", "")).strip_edges()
+			var uid: String = str(row.get("beat_uid", "")).strip_edges()
+			var seq: String = str(row.get("seq_code", "")).strip_edges()
+			var title: String = str(row.get("custom_title", "")).strip_edges()
+			if title.is_empty():
+				var bids_var: Variant = row.get("beat_ids")
+				if bids_var is Array and not (bids_var as Array).is_empty():
+					var first_id: int = int((bids_var as Array)[0])
+					if first_id > 0:
+						title = DataStore.get_beat_title(first_id, lang)
+			var display: String = ""
+			if not seq.is_empty() and not title.is_empty():
+				display = "SEQ. %s (%s)" % [seq, title]
+			elif not seq.is_empty():
+				display = "SEQ. %s" % seq
+			elif not title.is_empty():
+				display = title
+			else:
+				display = uid
+			if display.is_empty():
+				continue
+			if not ch_id.is_empty() and not uid.is_empty():
+				labels["%s::%s" % [ch_id, uid]] = display
+			if not uid.is_empty() and not labels.has(uid):
+				labels[uid] = display
+			if not seq.is_empty() and not labels.has(seq):
+				labels[seq] = display
+			if not seq.is_empty() and not uid.is_empty():
+				labels["seq_%s_%s" % [seq.to_lower(), uid.to_lower()]] = display
+		return labels
+
+	## Formats explicit outgoing branch links under a single beat line.
+	static func _format_beat_links_lines(
+		row: Dictionary,
+		target_labels: Dictionary
+	) -> Array[String]:
+		var out: Array[String] = []
+		var links_var: Variant = row.get("links")
+		if not (links_var is Array):
+			return out
+		var links_arr: Array = links_var
+		var cur_ch: String = str(row.get("chapter_id", "")).strip_edges()
+		var rendered: int = 0
+		var total_valid: int = 0
+		for item_var: Variant in links_arr:
+			if not (item_var is Dictionary):
+				continue
+			var link: Dictionary = item_var
+			var target_raw: String = str(link.get("target", "")).strip_edges()
+			if target_raw.is_empty():
+				continue
+			total_valid += 1
+			if rendered >= MAX_BRANCH_LINKS_PER_BEAT:
+				continue
+			rendered += 1
+			var label: String = str(link.get("label", "")).strip_edges()
+			var cond: String = str(link.get("condition", "")).strip_edges()
+			var target_disp: String = _resolve_target_display(target_raw, cur_ch, target_labels)
+			var parts: Array[String] = ["   -> Branch"]
+			if not label.is_empty():
+				parts.append(": \"%s\"" % label)
+			if not cond.is_empty():
+				parts.append(" [if %s]" % cond)
+			parts.append(" => %s" % target_disp)
+			out.append("".join(parts))
+		if total_valid > rendered:
+			out.append("   -> ... (+%d more branch(es))" % (total_valid - rendered))
+		return out
+
+	## Resolves a link target key into a human-readable SEQ/title string using `target_labels`.
+	static func _resolve_target_display(
+		target_raw: String,
+		cur_ch: String,
+		target_labels: Dictionary
+	) -> String:
+		if target_labels.has(target_raw):
+			return str(target_labels.get(target_raw))
+		if not cur_ch.is_empty():
+			var local_key: String = "%s::%s" % [cur_ch, target_raw]
+			if target_labels.has(local_key):
+				return str(target_labels.get(local_key))
+		if target_raw.contains("::"):
+			var sep_idx: int = target_raw.rfind("::")
+			var uid_part: String = target_raw.substr(sep_idx + 2).strip_edges()
+			if target_labels.has(uid_part):
+				return str(target_labels.get(uid_part))
+		var lower_key: String = target_raw.to_lower()
+		if target_labels.has(lower_key):
+			return str(target_labels.get(lower_key))
+		return target_raw
 
 
 ## Preloaded Anthropic Claude REST client script.
@@ -726,6 +1113,12 @@ var openai: OpenAIClientCls = OpenAIClientCls.new()
 
 ## Child client handling Custom OpenAI-compatible REST communication.
 var custom_openai: OpenAIClientCls = OpenAIClientCls.new()
+
+## Last system prompt dispatched through [method generate_from_prompts] (for diagnostics/tests).
+var last_system_prompt: String = ""
+
+## Last user prompt dispatched through [method generate_from_prompts] (for diagnostics/tests).
+var last_user_prompt: String = ""
 
 
 ## Attaches all AI provider child clients and disables idle frame processing.
@@ -797,7 +1190,8 @@ func build_beat_pitch_prompt(
 	backtracking_mods: Array[String] = [],
 	lang: String = "",
 	craft_lens_id: String = "",
-	include_beat_examples: bool = false
+	include_beat_examples: bool = false,
+	lore: Dictionary = {}
 ) -> Dictionary:
 	var use_lang: String = DataStore.language if lang.is_empty() else lang
 	return PromptBuilder.build_beat_pitch_prompt(
@@ -808,7 +1202,8 @@ func build_beat_pitch_prompt(
 		backtracking_mods,
 		use_lang,
 		craft_lens_id,
-		include_beat_examples
+		include_beat_examples,
+		lore
 	)
 
 
@@ -849,7 +1244,8 @@ func pitch_beats(
 	backtracking_mods: Array[String] = [],
 	lang: String = "",
 	craft_lens_id: String = "",
-	include_beat_examples: bool = false
+	include_beat_examples: bool = false,
+	lore: Dictionary = {}
 ) -> void:
 	var prompts: Dictionary = build_beat_pitch_prompt(
 		beats,
@@ -859,7 +1255,8 @@ func pitch_beats(
 		backtracking_mods,
 		lang,
 		craft_lens_id,
-		include_beat_examples
+		include_beat_examples,
+		lore
 	)
 	Events.generation_started.emit("pitch")
 	generate_from_prompts(
@@ -1042,14 +1439,58 @@ func draft_screenplay_beat(
 	)
 
 
+## Streams a concise AI continuity recap for `chapter` using the active AI provider.
+func summarize_chapter_recap(
+	chapter: Dictionary,
+	bible: Dictionary,
+	beats_rows: Array[Dictionary],
+	lang: String = ""
+) -> void:
+	var use_lang: String = DataStore.language if lang.is_empty() else lang
+	var prompts: Dictionary = PromptBuilder.ChapterContinuityCls.build_chapter_recap_prompt(
+		chapter, bible, beats_rows, use_lang
+	)
+	Events.generation_started.emit("recap")
+	generate_from_prompts(
+		str(prompts.get("system", "")),
+		str(prompts.get("user", "")),
+		0.45
+	)
+
+
+## Streams a single targeted AI repair pass for failed structural diagnostics.
+func repair_draft(
+	mode: String,
+	current_draft: String,
+	report: Dictionary,
+	context: Dictionary = {},
+	lang: String = ""
+) -> void:
+	var use_lang: String = DataStore.language if lang.is_empty() else lang
+	var prompts: Dictionary = PromptBuilder.build_repair_prompt(
+		mode, current_draft, report, context, use_lang
+	)
+	var stream_mode: String = "repair_screenplay" if mode == "fountain" else "repair_treatment"
+	Events.generation_started.emit(stream_mode)
+	generate_from_prompts(
+		str(prompts.get("system", "")),
+		str(prompts.get("user", "")),
+		0.45
+	)
+
+
 ## Dispatches raw system and user prompts to the currently active AI provider.
 func generate_from_prompts(
 	system_prompt: String,
 	user_prompt: String,
 	temperature: float = 0.7
 ) -> void:
+	last_system_prompt = system_prompt
+	last_user_prompt = user_prompt
 	stop_generation()
 	var provider: String = get_active_provider()
+	var eff_temp: float = DataStore.get_effective_temperature(temperature)
+	var max_out: int = DataStore.get_effective_max_output_tokens()
 	match provider:
 		"gemini":
 			gemini.start_chat_stream(
@@ -1057,7 +1498,8 @@ func generate_from_prompts(
 				DataStore.gemini_model,
 				system_prompt,
 				user_prompt,
-				temperature
+				eff_temp,
+				max_out
 			)
 		"claude":
 			claude.start_chat_stream(
@@ -1065,8 +1507,8 @@ func generate_from_prompts(
 				DataStore.claude_model,
 				system_prompt,
 				user_prompt,
-				temperature,
-				DataStore.claude_max_tokens
+				eff_temp,
+				max_out
 			)
 		"openai":
 			openai.start_chat_stream(
@@ -1076,7 +1518,8 @@ func generate_from_prompts(
 				DataStore.openai_model,
 				system_prompt,
 				user_prompt,
-				temperature
+				eff_temp,
+				max_out
 			)
 		"custom":
 			custom_openai.start_chat_stream(
@@ -1086,18 +1529,24 @@ func generate_from_prompts(
 				DataStore.custom_model,
 				system_prompt,
 				user_prompt,
-				temperature
+				eff_temp,
+				max_out
 			)
 		_:
 			var messages: Array[Dictionary] = []
 			if not system_prompt.strip_edges().is_empty():
 				messages.append({"role": "system", "content": system_prompt})
 			messages.append({"role": "user", "content": user_prompt})
+			var empty_stops: Array[String] = []
 			ollama.start_chat_stream(
 				DataStore.ollama_model,
 				messages,
-				8192,
-				temperature
+				DataStore.get_effective_ollama_num_ctx(),
+				eff_temp,
+				0.9,
+				empty_stops,
+				DataStore.ollama_think,
+				max_out
 			)
 
 
@@ -1161,6 +1610,14 @@ func test_claude_connection(api_key: String = "", model_name: String = "") -> vo
 	claude.test_connection(use_key, use_model)
 
 
+## Fetches available Claude models from Anthropic using configured or supplied key.
+func fetch_claude_models(api_key: String = "") -> void:
+	var use_key: String = (
+		DataStore.get_effective_api_key("claude") if api_key.is_empty() else api_key
+	)
+	claude.fetch_models(use_key)
+
+
 ## Tests the configured or supplied OpenAI API key and model.
 func test_openai_connection(api_key: String = "", model_name: String = "") -> void:
 	var use_key: String = (
@@ -1168,6 +1625,14 @@ func test_openai_connection(api_key: String = "", model_name: String = "") -> vo
 	)
 	var use_model: String = DataStore.openai_model if model_name.is_empty() else model_name
 	openai.test_connection("openai", OpenAIClientCls.OPENAI_BASE_URL, use_key, use_model)
+
+
+## Fetches available OpenAI models using configured or supplied key.
+func fetch_openai_models(api_key: String = "") -> void:
+	var use_key: String = (
+		DataStore.get_effective_api_key("openai") if api_key.is_empty() else api_key
+	)
+	openai.fetch_models("openai", OpenAIClientCls.OPENAI_BASE_URL, use_key)
 
 
 ## Tests the configured or supplied Custom OpenAI-compatible endpoint and model.
@@ -1182,3 +1647,12 @@ func test_custom_connection(
 	)
 	var use_model: String = DataStore.custom_model if model_name.is_empty() else model_name
 	custom_openai.test_connection("custom", use_url, use_key, use_model)
+
+
+## Fetches available models from a Custom OpenAI-compatible endpoint.
+func fetch_custom_models(base_url: String = "", api_key: String = "") -> void:
+	var use_url: String = DataStore.custom_base_url if base_url.is_empty() else base_url
+	var use_key: String = (
+		DataStore.get_effective_api_key("custom") if api_key.is_empty() else api_key
+	)
+	custom_openai.fetch_models("custom", use_url, use_key)

@@ -11,6 +11,15 @@ signal clip_attached(beat_id: int, saved_path: String)
 ## Available playback speed multipliers (`0.5x` through `5.0x`).
 const SPEED_PRESETS: Array[float] = [0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 5.0]
 
+## Standard keyboard seek increment in seconds (`Left` / `Right`).
+const SEEK_STEP_SEC: float = 5.0
+
+## Fine keyboard seek increment in seconds (`Shift + Left` / `Shift + Right`).
+const SEEK_FINE_STEP_SEC: float = 1.0
+
+## Coarse keyboard jump increment in seconds (`J` / `L`).
+const SEEK_JUMP_STEP_SEC: float = 10.0
+
 ## Centralized URL and local media launcher preload.
 const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
 
@@ -47,8 +56,11 @@ var _stream_length: float = 0.0
 ## True while the user is actively dragging the seek slider.
 var _is_seeking_drag: bool = false
 
-## True while a background ffmpeg GIF-to-MP4 conversion is running.
+## True while a background ffmpeg GIF-to-MP4 conversion or custom clip copy is running.
 var _is_converting: bool = false
+
+## Tracked WorkerThreadPool task IDs for active background clip copy or GIF conversion jobs.
+var _active_task_ids: Array[int] = []
 
 ## Current playback speed multiplier (`0.5` to `5.0`).
 var _playback_speed: float = 1.0
@@ -58,6 +70,15 @@ var _paused_by_visibility: bool = false
 
 ## True when autoplay or play() was requested while the player was hidden.
 var _pending_autoplay: bool = false
+
+## Cached normal StyleBox for `_video_frame` restored on focus exit.
+var _video_frame_normal_style: StyleBox = null
+
+## High-contrast 2px focus ring StyleBox applied to `_video_frame` on focus enter.
+var _video_frame_focus_style: StyleBoxFlat = null
+
+## Focusable video viewport container.
+@onready var _video_frame: PanelContainer = $MainVBox/VideoFrame
 
 ## Internal VideoStreamPlayer node inside 16:9 AspectRatioContainer.
 @onready var _player: VideoStreamPlayer = \
@@ -124,6 +145,11 @@ func _ready() -> void:
 	_seek_slider.drag_started.connect(_on_seek_drag_started)
 	_seek_slider.drag_ended.connect(_on_seek_drag_ended)
 	_seek_slider.value_changed.connect(_on_seek_value_changed)
+	_seek_slider.gui_input.connect(_on_seek_slider_gui_input)
+	_setup_video_frame_focus_styles()
+	_video_frame.focus_entered.connect(_on_video_frame_focus_entered)
+	_video_frame.focus_exited.connect(_on_video_frame_focus_exited)
+	_video_frame.gui_input.connect(_on_video_frame_gui_input)
 	_player.finished.connect(_on_video_finished)
 	_file_dialog.file_selected.connect(_on_file_selected)
 	Events.language_changed.connect(_on_language_changed)
@@ -144,8 +170,10 @@ func _ready() -> void:
 	_update_ffmpeg_availability_ui()
 
 
-## Disconnects window drag-drop and language signals on exit tree.
+## Disconnects window drag-drop and language signals and reaps worker tasks on exit tree.
 func _exit_tree() -> void:
+	_reap_worker_tasks()
+	_is_converting = false
 	var win: Window = get_window()
 	if win != null and win.files_dropped.is_connected(_on_window_files_dropped):
 		win.files_dropped.disconnect(_on_window_files_dropped)
@@ -333,6 +361,12 @@ func stop() -> void:
 	set_process(false)
 
 
+## Stops playback and clears the active stream handle so the underlying file can be overwritten.
+func release_stream() -> void:
+	stop()
+	_player.stream = null
+
+
 ## Seeks playback to `seconds` when supported by the active stream.
 func seek(seconds: float) -> void:
 	if _player.stream == null:
@@ -394,6 +428,7 @@ func set_allow_custom_drop(enabled: bool, beat_id: int = 0) -> void:
 
 ## Verifies mandatory child scene nodes in `_ready()`.
 func _verify_invariants() -> void:
+	assert(_video_frame != null)
 	assert(_player != null)
 	assert(_fallback_overlay != null)
 	assert(_fallback_label != null)
@@ -566,6 +601,95 @@ func _on_seek_value_changed(new_value: float) -> void:
 	seek(new_value)
 
 
+## Prepares normal and 2px focus-ring panel StyleBoxes for `_video_frame`.
+func _setup_video_frame_focus_styles() -> void:
+	_video_frame_normal_style = _video_frame.get_theme_stylebox(&"panel")
+	var focus_box: StyleBoxFlat = null
+	if _video_frame_normal_style is StyleBoxFlat:
+		focus_box = (_video_frame_normal_style as StyleBoxFlat).duplicate() as StyleBoxFlat
+	else:
+		focus_box = StyleBoxFlat.new()
+		focus_box.bg_color = ThemeBuilder.BG_BASE
+		focus_box.corner_radius_top_left = 4
+		focus_box.corner_radius_top_right = 4
+		focus_box.corner_radius_bottom_right = 4
+		focus_box.corner_radius_bottom_left = 4
+	focus_box.border_width_left = 2
+	focus_box.border_width_top = 2
+	focus_box.border_width_right = 2
+	focus_box.border_width_bottom = 2
+	focus_box.border_color = ThemeBuilder.FOCUS_RING
+	_video_frame_focus_style = focus_box
+
+
+## Applies the 2px high-contrast focus ring when `_video_frame` gains keyboard focus.
+func _on_video_frame_focus_entered() -> void:
+	if _video_frame_focus_style != null:
+		_video_frame.add_theme_stylebox_override(&"panel", _video_frame_focus_style)
+
+
+## Restores the default panel border when `_video_frame` loses keyboard focus.
+func _on_video_frame_focus_exited() -> void:
+	if _video_frame_normal_style != null:
+		_video_frame.add_theme_stylebox_override(&"panel", _video_frame_normal_style)
+
+
+## Seeks relative to the current playback or scrubber position.
+func _seek_relative(delta_sec: float) -> void:
+	var cur_pos: float = _player.stream_position if _player.is_playing() else _seek_slider.value
+	seek(cur_pos + delta_sec)
+
+
+## Handles playback keyboard shortcuts when `_video_frame` is focused.
+func _on_video_frame_gui_input(event: InputEvent) -> void:
+	if not (event is InputEventKey):
+		return
+	var key_ev: InputEventKey = event
+	if not key_ev.pressed or key_ev.ctrl_pressed or key_ev.meta_pressed or key_ev.alt_pressed:
+		return
+	match key_ev.keycode:
+		KEY_SPACE, KEY_K:
+			if not key_ev.echo:
+				_on_play_pause_pressed()
+			_video_frame.accept_event()
+		KEY_LEFT:
+			var step_sec: float = SEEK_FINE_STEP_SEC if key_ev.shift_pressed else SEEK_STEP_SEC
+			_seek_relative(-step_sec)
+			_video_frame.accept_event()
+		KEY_RIGHT:
+			var step_sec: float = SEEK_FINE_STEP_SEC if key_ev.shift_pressed else SEEK_STEP_SEC
+			_seek_relative(step_sec)
+			_video_frame.accept_event()
+		KEY_J:
+			_seek_relative(-SEEK_JUMP_STEP_SEC)
+			_video_frame.accept_event()
+		KEY_L:
+			_seek_relative(SEEK_JUMP_STEP_SEC)
+			_video_frame.accept_event()
+		KEY_M:
+			if not key_ev.echo:
+				_mute_btn.button_pressed = not _mute_btn.button_pressed
+			_video_frame.accept_event()
+		KEY_R:
+			if not key_ev.echo:
+				_loop_btn.button_pressed = not _loop_btn.button_pressed
+			_video_frame.accept_event()
+
+
+## Handles Left/Right keyboard scrubbing on `_seek_slider` in practical +/-5s (+/-1s Shift) steps.
+func _on_seek_slider_gui_input(event: InputEvent) -> void:
+	if not (event is InputEventKey):
+		return
+	var key_ev: InputEventKey = event
+	if not key_ev.pressed or key_ev.ctrl_pressed or key_ev.meta_pressed or key_ev.alt_pressed:
+		return
+	if key_ev.keycode == KEY_LEFT or key_ev.keycode == KEY_RIGHT:
+		var dir: float = -1.0 if key_ev.keycode == KEY_LEFT else 1.0
+		var step_sec: float = SEEK_FINE_STEP_SEC if key_ev.shift_pressed else SEEK_STEP_SEC
+		_seek_relative(dir * step_sec)
+		_seek_slider.accept_event()
+
+
 ## Resets button state when a non-looping stream finishes.
 func _on_video_finished() -> void:
 	if not _player.loop:
@@ -588,28 +712,57 @@ func _on_file_selected(file_path: String) -> void:
 	_handle_custom_clip_file(file_path)
 
 
-## Imports MP4/WebM directly or converts GIF to MP4 off the main thread via ffmpeg.
+## Imports MP4/WebM/OGV off the main thread or converts GIF to MP4 via ffmpeg.
 func _handle_custom_clip_file(source_path: String) -> void:
 	if _is_converting or active_beat_id <= 0:
 		return
 	var ext: String = source_path.get_extension().to_lower()
 	if ext == "mp4" or ext == "webm" or ext == "ogv":
-		var saved: String = DataStore.import_custom_clip(source_path, active_beat_id)
-		if not saved.is_empty():
-			clip_attached.emit(active_beat_id, saved)
-			load_beat_clip(active_beat_id)
+		_start_video_clip_import(source_path)
 		return
-
 	if ext == "gif":
-		_is_converting = true
-		_show_loc_fallback("gif_converting")
-		var target_beat: int = active_beat_id
-		var out_user_path: String = "%s/beat_%02d_custom.mp4" % [
-			DataStore.CUSTOM_CLIPS_DIR,
-			target_beat
-		]
-		var out_abs_path: String = ProjectSettings.globalize_path(out_user_path)
-		WorkerThreadPool.add_task(func() -> void:
+		_start_gif_clip_conversion(source_path)
+
+
+## Prepares and dispatches an async custom video clip copy onto WorkerThreadPool.
+func _start_video_clip_import(source_path: String) -> void:
+	var target_beat: int = active_beat_id
+	var plan: Dictionary = DataStore.prepare_custom_clip_copy(source_path, target_beat)
+	if plan.is_empty():
+		_show_loc_fallback("clip_import_failed")
+		return
+	var dest_user_path: String = str(plan.get("dest_path", ""))
+	if not bool(plan.get("needs_copy", true)):
+		_finalize_custom_clip(target_beat, dest_user_path)
+		return
+	var src_abs: String = str(plan.get("src_abs", ""))
+	var dest_abs: String = str(plan.get("dest_abs", ""))
+	if _is_path_currently_loaded(dest_user_path, dest_abs):
+		release_stream()
+	_is_converting = true
+	_show_loc_fallback("clip_copying")
+	var task_id: int = WorkerThreadPool.add_task(
+		_worker_copy_custom_clip.bind(src_abs, dest_abs, target_beat, dest_user_path),
+		false,
+		"CustomClipCopy"
+	)
+	_active_task_ids.append(task_id)
+
+
+## Dispatches an async GIF-to-MP4 ffmpeg conversion onto WorkerThreadPool.
+func _start_gif_clip_conversion(source_path: String) -> void:
+	var target_beat: int = active_beat_id
+	var out_user_path: String = "%s/beat_%02d_custom.mp4" % [
+		DataStore.CUSTOM_CLIPS_DIR,
+		target_beat
+	]
+	var out_abs_path: String = ProjectSettings.globalize_path(out_user_path)
+	if _is_path_currently_loaded(out_user_path, out_abs_path):
+		release_stream()
+	_is_converting = true
+	_show_loc_fallback("gif_converting")
+	var task_id: int = WorkerThreadPool.add_task(
+		func() -> void:
 			var args: PackedStringArray = PackedStringArray([
 				"-y",
 				"-i", source_path,
@@ -620,18 +773,75 @@ func _handle_custom_clip_file(source_path: String) -> void:
 			])
 			var output: Array = []
 			var code: int = OS.execute("ffmpeg", args, output, true)
-			call_deferred(&"_on_gif_conversion_finished", target_beat, out_user_path, code == 0)
-		)
+			call_deferred(&"_on_gif_conversion_finished", target_beat, out_user_path, code == 0),
+		false,
+		"GifClipConvert"
+	)
+	_active_task_ids.append(task_id)
+
+
+## Worker routine copying a custom beat clip off the main thread.
+func _worker_copy_custom_clip(
+	src_abs: String,
+	dest_abs: String,
+	target_beat: int,
+	dest_user_path: String
+) -> void:
+	var copy_err: Error = MediaStoreHelper.copy_file_atomic(src_abs, dest_abs)
+	call_deferred(&"_on_custom_clip_copy_finished", target_beat, dest_user_path, copy_err == OK)
+
+
+## Finalizes background custom video clip copy on the main thread.
+func _on_custom_clip_copy_finished(
+	beat_id: int, dest_user_path: String, success: bool
+) -> void:
+	_reap_worker_tasks()
+	_is_converting = false
+	if not is_inside_tree():
+		return
+	if not success or not FileAccess.file_exists(dest_user_path):
+		if beat_id == active_beat_id:
+			_show_loc_fallback("clip_import_failed")
+		return
+	_finalize_custom_clip(beat_id, dest_user_path)
 
 
 ## Finalizes background GIF-to-MP4 conversion on the main thread.
 func _on_gif_conversion_finished(beat_id: int, out_user_path: String, success: bool) -> void:
+	_reap_worker_tasks()
 	_is_converting = false
-	if not success or not FileAccess.file_exists(out_user_path):
-		_show_loc_fallback("gif_convert_failed")
+	if not is_inside_tree():
 		return
-	var saved: String = DataStore.import_custom_clip(out_user_path, beat_id)
+	if not success or not FileAccess.file_exists(out_user_path):
+		if beat_id == active_beat_id:
+			_show_loc_fallback("gif_convert_failed")
+		return
+	_finalize_custom_clip(beat_id, out_user_path)
+
+
+## Registers a copied/converted `user://` clip with DataStore and reloads if beat is active.
+func _finalize_custom_clip(beat_id: int, dest_user_path: String) -> void:
+	var saved: String = DataStore.import_custom_clip(dest_user_path, beat_id)
 	if not saved.is_empty():
 		clip_attached.emit(beat_id, saved)
 		if beat_id == active_beat_id:
 			load_beat_clip(beat_id)
+	elif beat_id == active_beat_id:
+		_show_loc_fallback("clip_import_failed")
+
+
+## Returns true if the currently loaded stream matches the given destination clip path.
+func _is_path_currently_loaded(dest_user_path: String, dest_abs: String) -> bool:
+	if _current_clip_path.is_empty():
+		return false
+	if _current_clip_path == dest_user_path:
+		return true
+	var cur_abs: String = _resolve_media_path(_current_clip_path)
+	return not cur_abs.is_empty() and cur_abs.simplify_path() == dest_abs.simplify_path()
+
+
+## Waits for and clears all tracked WorkerThreadPool task IDs.
+func _reap_worker_tasks() -> void:
+	for tid: int in _active_task_ids:
+		WorkerThreadPool.wait_for_task_completion(tid)
+	_active_task_ids.clear()

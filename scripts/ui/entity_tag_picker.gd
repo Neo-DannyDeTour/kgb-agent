@@ -5,6 +5,9 @@ extends VBoxContainer
 ## Entity registry helper preload.
 const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
 
+## Shared focus lifecycle helper preload.
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
+
 ## Project entities available for selection (`bible["entities"]`).
 var _entities: Array = []
 
@@ -53,8 +56,6 @@ func setup(entities: Array, raw_entity_tags: Variant) -> void:
 	if _search_edit != null:
 		_search_edit.text = ""
 	apply_localization()
-	_rebuild_chips()
-	_update_picker_list("")
 
 
 ## Returns a deep copy of the selected typed `entity_tags` dictionary.
@@ -62,13 +63,15 @@ func get_entity_tags() -> Dictionary:
 	return EntityRegistryCls.normalize_entity_tags(_selected_tags)
 
 
-## Applies EN/RU localized labels and placeholders.
+## Applies EN/RU localized labels, placeholders, chips, and picker rows.
 func apply_localization() -> void:
 	if _header_label == null:
 		return
 	_header_label.text = Loc.t("entity_tags_lbl")
 	_search_edit.placeholder_text = Loc.t("entity_picker_ph")
 	_update_toggle_btn_text()
+	_rebuild_chips()
+	_update_picker_list(_search_edit.text)
 
 
 ## Builds the header, chip strip, search input, browse toggle, and ItemList.
@@ -87,6 +90,7 @@ func _build_ui() -> void:
 
 	_search_edit = LineEdit.new()
 	_search_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_search_edit.gui_input.connect(_on_search_gui_input)
 	_search_edit.text_changed.connect(_on_search_changed)
 	_search_edit.text_submitted.connect(_on_search_submitted)
 	input_row.add_child(_search_edit)
@@ -115,6 +119,7 @@ func _update_toggle_btn_text() -> void:
 func _rebuild_chips() -> void:
 	if _chips_flow == null:
 		return
+	var focus_state: Dictionary = FocusLifecycleCls.capture_list_focus(_chips_flow)
 	for child: Node in _chips_flow.get_children():
 		child.queue_free()
 	var total: int = 0
@@ -129,6 +134,7 @@ func _rebuild_chips() -> void:
 			_chips_flow.add_child(_make_entity_chip(tag_key, eid))
 			total += 1
 	_chips_flow.visible = (total > 0)
+	FocusLifecycleCls.restore_list_focus(_chips_flow, focus_state, _search_edit)
 
 
 ## Creates a single entity pill chip with type-colored border and crimson `✕` remove button.
@@ -163,6 +169,7 @@ func _make_entity_chip(tag_key: String, entity_id: String) -> PanelContainer:
 	var rm_btn: Button = Button.new()
 	rm_btn.text = "✕"
 	rm_btn.add_theme_font_size_override(&"font_size", 11)
+	FocusLifecycleCls.tag_list_control(rm_btn, "%s:%s" % [tag_key, entity_id], "remove")
 	rm_btn.pressed.connect(_on_remove_chip.bind(tag_key, entity_id))
 	row.add_child(rm_btn)
 	return pill
@@ -218,6 +225,42 @@ func _add_entity(ent: Dictionary) -> void:
 		arr.append(eid)
 		_selected_tags[tag_key] = arr
 		_rebuild_chips()
+
+
+## Handles Up/Down navigation and Escape collapse from `_search_edit` into `_entity_list`.
+func _on_search_gui_input(event: InputEvent) -> void:
+	if not (event is InputEventKey):
+		return
+	var key_ev: InputEventKey = event
+	if not key_ev.pressed:
+		return
+	if key_ev.keycode == KEY_ESCAPE:
+		if _entity_list.visible:
+			_list_expanded = false
+			_entity_list.visible = false
+			_update_toggle_btn_text()
+			_search_edit.accept_event()
+		return
+	var is_arrow: bool = key_ev.keycode == KEY_DOWN or key_ev.keycode == KEY_UP
+	if not is_arrow or _entity_list.item_count == 0:
+		return
+	if not _entity_list.visible:
+		if key_ev.keycode == KEY_DOWN:
+			_entity_list.visible = true
+			_entity_list.select(0)
+			_entity_list.ensure_current_is_visible()
+			_search_edit.accept_event()
+		return
+	var sel: PackedInt32Array = _entity_list.get_selected_items()
+	var cur: int = sel[0] if not sel.is_empty() else -1
+	var delta: int = 1 if key_ev.keycode == KEY_DOWN else -1
+	var next_idx: int = (
+		clampi(cur + delta, 0, _entity_list.item_count - 1)
+		if cur >= 0 else (0 if delta > 0 else _entity_list.item_count - 1)
+	)
+	_entity_list.select(next_idx)
+	_entity_list.ensure_current_is_visible()
+	_search_edit.accept_event()
 
 
 ## Handles search text changes.

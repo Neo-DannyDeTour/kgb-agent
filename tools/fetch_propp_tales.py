@@ -29,20 +29,107 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import html as html_lib
 import json
 import os
 from pathlib import Path
 import re
+import stat
 import statistics
 import sys
+import tempfile
 from typing import Dict, List, Optional, Tuple
 import requests
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PROPP_DATA_PATH = REPO_ROOT / "data" / "propp_data.json"
 OUTPUT_PATH = REPO_ROOT / "data" / "propp_tales_full.json"
-DEFAULT_CACHE_DIR = Path("/tmp/propp_tales_cache")
+
+
+def get_default_cache_dir() -> Path:
+    """Return the per-user cache directory for Propp folktale downloads."""
+    xdg_cache = os.environ.get("XDG_CACHE_HOME", "").strip()
+    base = Path(xdg_cache) if xdg_cache else (Path.home() / ".cache")
+    return base / "kgb-agent" / "propp_tales"
+
+
+def ensure_private_cache_dir(cache_dir: Path) -> Path:
+    """Ensure cache_dir exists as a non-symlink user-owned directory with mode 0700."""
+    if cache_dir.is_symlink():
+        raise ValueError(f"Refusing to use symlink cache directory: {cache_dir}")
+    cache_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    st = os.lstat(cache_dir)
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode):
+        raise ValueError(f"Cache directory path is not a real directory: {cache_dir}")
+    if hasattr(os, "getuid") and st.st_uid != os.getuid():
+        raise PermissionError(f"Refusing to use cache directory not owned by current user: {cache_dir}")
+    try:
+        os.chmod(cache_dir, 0o700)
+    except OSError:
+        pass
+    return cache_dir
+
+
+def validate_cache_file(cache_path: Path) -> os.stat_result | None:
+    """Validate that cache_path is not a symlink and, if present, is a user-owned regular file."""
+    if cache_path.is_symlink():
+        raise ValueError(f"Refusing to use symlink cache file: {cache_path}")
+    try:
+        st = os.lstat(cache_path)
+    except FileNotFoundError:
+        return None
+    if stat.S_ISLNK(st.st_mode):
+        raise ValueError(f"Refusing to use symlink cache file: {cache_path}")
+    if not stat.S_ISREG(st.st_mode):
+        raise ValueError(f"Refusing to use non-regular cache file: {cache_path}")
+    if hasattr(os, "getuid") and st.st_uid != os.getuid():
+        raise PermissionError(f"Refusing to use cache file not owned by current user: {cache_path}")
+    return st
+
+
+def _read_verified_cache_text(cache_path: Path) -> str:
+    """Read cache_path without following symlinks and verify ownership on the open descriptor."""
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(cache_path, flags)
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise ValueError(f"Refusing to use non-regular cache file: {cache_path}")
+        if hasattr(os, "getuid") and st.st_uid != os.getuid():
+            raise PermissionError(f"Refusing to use cache file not owned by current user: {cache_path}")
+        with os.fdopen(fd, "r", encoding="utf-8") as f:
+            fd = -1
+            return f.read()
+    finally:
+        if fd >= 0:
+            os.close(fd)
+
+
+def _write_verified_cache_text(cache_dir: Path, cache_file: Path, text: str) -> None:
+    """Atomically write text to cache_file inside a verified private cache_dir."""
+    ensure_private_cache_dir(cache_dir)
+    validate_cache_file(cache_file)
+    with tempfile.TemporaryDirectory(dir=cache_dir, prefix=".propp_cache_") as tmp_dir:
+        tmp_path = Path(tmp_dir) / cache_file.name
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+        fd = os.open(tmp_path, flags, 0o600)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                fd = -1
+                f.write(text)
+        finally:
+            if fd >= 0:
+                os.close(fd)
+        try:
+            os.chmod(tmp_path, 0o600)
+        except OSError:
+            pass
+        validate_cache_file(cache_file)
+        os.replace(tmp_path, cache_file)
+
+
+DEFAULT_CACHE_DIR = get_default_cache_dir()
 
 USER_AGENT = (
     "Mozilla/5.0 (X11; Linux x86_64) "
@@ -52,6 +139,13 @@ USER_AGENT = (
 RU_VOL_URLS: Dict[int, str] = {
     1: "http://az.lib.ru/a/afanasxew_a_n/text_1855_skazki1.shtml",
     2: "http://az.lib.ru/a/afanasxew_a_n/text_1855_skazki2.shtml",
+}
+
+# az.lib.ru does not serve HTTPS; pin SHA-256 digests of the raw HTTP responses
+# to protect against in-transit tampering.
+RU_VOL_SHA256: Dict[int, str] = {
+    1: "9c466af8bf5d0ccd3728550363ec926188a5c3aaec67f114a7dd988a60de5cb3",
+    2: "33bff67d5007a0303380c28fdba6d2b74540c5e7e9cc68566611f6dbf48571e6",
 }
 
 PG_BOOKS: Dict[str, Tuple[int, str]] = {
@@ -225,19 +319,28 @@ def _fetch_ru_volume(
     cache_dir: Path,
     use_cache: bool,
 ) -> str:
+    ensure_private_cache_dir(cache_dir)
     cache_file = cache_dir / f"afanasyev_ru_vol{vol}.html"
-    if use_cache and cache_file.exists():
-        return cache_file.read_text(encoding="utf-8")
+    st = validate_cache_file(cache_file)
+    if use_cache and st is not None:
+        return _read_verified_cache_text(cache_file)
 
     url = RU_VOL_URLS[vol]
     resp = session.get(url, timeout=60)
     resp.raise_for_status()
     raw = resp.content
+    expected_sha256 = RU_VOL_SHA256.get(vol)
+    if expected_sha256 is not None:
+        actual_sha256 = hashlib.sha256(raw).hexdigest()
+        if actual_sha256 != expected_sha256:
+            raise ValueError(
+                f"SHA-256 mismatch for Russian volume {vol} ({url}): "
+                f"expected {expected_sha256}, got {actual_sha256}"
+            )
     t_cp = raw[:4000].decode("windows-1251", errors="replace")
     enc = "windows-1251" if "Народные" in t_cp else "koi8-r"
     text = raw.decode(enc, errors="replace")
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    cache_file.write_text(text, encoding="utf-8")
+    _write_verified_cache_text(cache_dir, cache_file, text)
     return text
 
 
@@ -319,16 +422,17 @@ def _fetch_pg_book(
     use_cache: bool,
 ) -> str:
     gid, _ = PG_BOOKS[book_key]
+    ensure_private_cache_dir(cache_dir)
     cache_file = cache_dir / f"{book_key}_pg{gid}.txt"
-    if use_cache and cache_file.exists():
-        raw = cache_file.read_text(encoding="utf-8")
+    st = validate_cache_file(cache_file)
+    if use_cache and st is not None:
+        raw = _read_verified_cache_text(cache_file)
     else:
         url = f"https://www.gutenberg.org/cache/epub/{gid}/pg{gid}.txt"
         resp = session.get(url, timeout=60)
         resp.raise_for_status()
         raw = resp.text
-        cache_dir.mkdir(parents=True, exist_ok=True)
-        cache_file.write_text(raw, encoding="utf-8")
+        _write_verified_cache_text(cache_dir, cache_file, raw)
 
     raw = raw.replace("\r\n", "\n")
     m1 = re.search(r"\*\*\* START OF (?:THE|THIS) PROJECT GUTENBERG EBOOK.*?\*\*\*", raw)
@@ -562,7 +666,12 @@ FAITHFUL_EN_TRANSLATIONS: Dict[int, str] = {
 def main() -> int:
     parser = argparse.ArgumentParser(description="Fetch/build full PD Propp folktales JSON.")
     parser.add_argument("--no-cache", action="store_true", help="Ignore cached downloads.")
-    parser.add_argument("--cache-dir", type=Path, default=DEFAULT_CACHE_DIR)
+    parser.add_argument(
+        "--cache-dir",
+        type=Path,
+        default=None,
+        help="Private cache directory for downloaded source texts (default: ~/.cache/kgb-agent/propp_tales)",
+    )
     parser.add_argument("--check-only", action="store_true", help="Validate existing JSON only.")
     args = parser.parse_args()
 
@@ -571,7 +680,8 @@ def main() -> int:
         validate_output(data)
         return 0
 
-    data = build(cache_dir=args.cache_dir, use_cache=not args.no_cache)
+    cache_dir = args.cache_dir if args.cache_dir is not None else get_default_cache_dir()
+    data = build(cache_dir=cache_dir, use_cache=not args.no_cache)
     validate_output(data)
     OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT_PATH.write_text(

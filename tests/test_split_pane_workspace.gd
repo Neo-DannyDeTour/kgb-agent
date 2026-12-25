@@ -1,0 +1,264 @@
+## Headless test suite verifying Split View host, live reparenting, shortcuts, persistence, and sync.
+extends SceneTree
+
+var _passes: int = 0
+var _failures: int = 0
+var _data_store: Node = null
+var _events: Node = null
+var _done: bool = false
+
+
+func _initialize() -> void:
+	_events = root.get_node_or_null("Events")
+	_data_store = root.get_node_or_null("DataStore")
+
+
+func _process(_delta: float) -> bool:
+	if _done:
+		return true
+	_done = true
+	print("=== KGB Agent Split-Pane Workspace Test Suite ===")
+	_check(_events != null and _data_store != null, "Autoloads Events and DataStore present")
+	if _events != null and _data_store != null:
+		_run_all_tests()
+	print("=== Split-Pane Summary: %d passed, %d failed ===" % [_passes, _failures])
+	quit(0 if _failures == 0 else 1)
+	return true
+
+
+func _check(cond: bool, label: String) -> void:
+	if cond:
+		_passes += 1
+		print("[PASS] %s" % label)
+	else:
+		_failures += 1
+		print("[FAIL] %s" % label)
+
+
+func _run_all_tests() -> void:
+	var prev_active: String = str(_data_store.get(&"active_project_id"))
+	var prev_split: bool = bool(_data_store.get(&"split_view_enabled"))
+	var prev_ratio: float = float(_data_store.get(&"split_view_ratio"))
+	var prev_lang: String = str(_data_store.get(&"language"))
+
+	# Reset split preference before creating MainController
+	_data_store.call(&"set_split_view_enabled", false)
+	_data_store.call(&"set_split_view_ratio", 0.52)
+
+	# Create a multi-chapter test project with populated beats and scripts
+	var schema_cls: GDScript = ResourceLoader.load("res://scripts/data/project_schema.gd") as GDScript
+	var created_v: Variant = _data_store.call(&"create_project", "_SplitPaneTestProj", 3, 3, 4, "Test")
+	var proj: Dictionary = created_v if created_v is Dictionary else {}
+	var pid: String = str(proj.get("id", ""))
+	_check(not pid.is_empty(), "Created temporary test project")
+
+	var chs_v: Variant = proj.get("chapters")
+	var chs: Array = chs_v if chs_v is Array else []
+	var ch1: Dictionary = chs[0] as Dictionary
+	var ch1_id: String = str(ch1.get("id", "ch_1"))
+	var ch2: Dictionary = schema_cls.call(&"create_chapter", 2, "Chapter 2 - Dock", 3, 3, 4) as Dictionary
+	var ch2_id: String = str(ch2.get("id", "ch_2"))
+	chs.append(ch2)
+	proj["chapters"] = chs
+
+	var mat1: Dictionary = ch1["matrix"] as Dictionary
+	var cells1: Dictionary = mat1["cells"] as Dictionary
+	cells1["a0_r0_c0"] = {
+		"beat_uid": "b_sp_1", "seq_code": "0100", "custom_title": "Opening Ambush",
+		"beat_ids": [1], "synopsis": "Player enters courtyard", "notes": "Note 1", "locked": false
+	}
+	cells1["a1_r0_c1"] = {
+		"beat_uid": "b_sp_2", "seq_code": "0110", "custom_title": "Midpoint Reveal",
+		"beat_ids": [15], "synopsis": "Hidden vault opens", "notes": "Note 2", "locked": false
+	}
+	var mat2: Dictionary = ch2["matrix"] as Dictionary
+	var cells2: Dictionary = mat2["cells"] as Dictionary
+	cells2["a0_r0_c0"] = {
+		"beat_uid": "b_sp_3", "seq_code": "0200", "custom_title": "Chapter 2 Bridge",
+		"beat_ids": [31], "synopsis": "Return across broken bridge", "notes": "Note 3", "locked": false
+	}
+	var scr: Dictionary = proj["script"] as Dictionary
+	var bs: Dictionary = scr["beat_scripts"] as Dictionary
+	bs["%s::b_sp_1" % ch1_id] = "INT. COURTYARD - NIGHT\n\nRain hammers the stone."
+	bs["%s::b_sp_2" % ch1_id] = "INT. VAULT - NIGHT\n\nThe door groans open."
+	bs["%s::b_sp_3" % ch2_id] = "EXT. BRIDGE - DAWN\n\nFog blankets the canyon."
+	_data_store.call(&"save_project", pid, proj, "Seed split test", "test")
+	_data_store.call(&"set_active_project", pid)
+
+	var main_packed: PackedScene = ResourceLoader.load("res://scenes/main.tscn") as PackedScene
+	var main_ui: Control = main_packed.instantiate() as Control
+	root.add_child(main_ui)
+
+	var ws_split: HSplitContainer = main_ui.get_node("RootVBox/ContentMargin/WorkspaceSplit") as HSplitContainer
+	var tc: TabContainer = main_ui.get_node("RootVBox/ContentMargin/WorkspaceSplit/TabContainer") as TabContainer
+	var dock: PanelContainer = main_ui.get_node("RootVBox/ContentMargin/WorkspaceSplit/SecondaryDock") as PanelContainer
+	var split_btn: Button = main_ui.get_node("RootVBox/TopBar/Margin/HeaderHBox/SplitViewBtn") as Button
+
+	_check(ws_split != null and tc != null and dock != null, "WorkspaceSplit, TabContainer, and SecondaryDock exist")
+	_check(not dock.visible and not bool(main_ui.call(&"is_split_mode_active")), "Split mode starts disabled when setting is false")
+	_check(tc.get_tab_count() == 9, "TabContainer has 9 tabs before split")
+
+	# Test 1: Activate split mode, verify single-instance live reparenting & compact layout
+	main_ui.call(&"select_tab", 2) # Mount Script tab first
+	var script_before: Control = main_ui.call(&"get_workspace_tab", 2) as Control
+	var script_edit: CodeEdit = script_before.get(&"_script_edit") as CodeEdit
+	var preview_panel: PanelContainer = script_before.get(&"_preview_panel") as PanelContainer
+	_check(preview_panel.visible, "PreviewPanel starts visible before split mode")
+
+	# Make an unsaved edit in Script tab before toggling split mode
+	script_edit.text = "INT. COURTYARD - NIGHT\n\nUNSAVED EDIT LINE"
+	script_before.set(&"_dirty_script", true)
+
+	main_ui.call(&"set_split_mode", true, true)
+	_check(bool(main_ui.call(&"is_split_mode_active")), "set_split_mode(true) activates split view")
+	_check(dock.visible and split_btn.button_pressed, "SecondaryDock visible and SplitViewBtn pressed")
+	_check(tc.current_tab == 1, "Left pane displays TAB_BEAT_STUDIO (1)")
+	_check(tc.get_tab_count() == 9, "TabContainer preserves 9 slots via placeholder while docked")
+	var script_docked: Control = main_ui.call(&"get_workspace_tab", 2) as Control
+	_check(script_docked == script_before, "Live ScreenplayTab instance is reused (no duplicate)")
+	_check(script_docked.get_parent() == dock and script_docked.visible, "ScreenplayTab reparented into SecondaryDock and visible")
+	_check(script_edit.text.contains("UNSAVED EDIT LINE"), "Unsaved edits preserved when activating split view")
+	_check(not preview_panel.visible, "PreviewPanel auto-collapses when docked in split mode")
+
+	# Check compact minimum widths fit inside 1200x740
+	var studio_tab: Control = main_ui.call(&"get_workspace_tab", 1) as Control
+	var matrix_pane: Control = studio_tab.get(&"_matrix_pane") as Control
+	var bank_pane: Control = studio_tab.get(&"_bank_pane") as Control
+	var outline_panel: Control = script_docked.get(&"_outline_panel") as Control
+	var editor_panel: Control = script_docked.get(&"_editor_panel") as Control
+	var combined_min_w: float = (
+		matrix_pane.custom_minimum_size.x + bank_pane.custom_minimum_size.x
+		+ outline_panel.custom_minimum_size.x + editor_panel.custom_minimum_size.x
+	)
+	_check(
+		combined_min_w <= 1120.0,
+		"Compact split minimum widths fit inside 1200x740 (sum=%.0fpx)" % combined_min_w
+	)
+
+	# Test 2: BeatMatrixCell Open in Script button loads exact beat in ScreenplayTab without changing left pane
+	var cells_map: Dictionary = studio_tab.get(&"_cells_by_coord") as Dictionary
+	var cell_a1: Control = cells_map.get("a1_r0_c1") as Control
+	_check(cell_a1 != null, "BeatStudioTab._cells_by_coord populated for a1_r0_c1")
+	if cell_a1 != null:
+		var cell_script_btn: Button = cell_a1.get(&"_script_btn") as Button
+		_check(cell_script_btn != null and cell_script_btn.visible, "Filled BeatMatrixCell shows Open in Script button")
+		cell_script_btn.pressed.emit()
+		var seq_edit: LineEdit = script_docked.get(&"_seq_edit") as LineEdit
+		var title_edit: LineEdit = script_docked.get(&"_title_edit") as LineEdit
+		_check(seq_edit.text == "0110", "Clicking Open in Script loads SEQ. 0110 (got '%s')" % seq_edit.text)
+		_check(title_edit.text == "Midpoint Reveal", "Clicking Open in Script loads beat title (got '%s')" % title_edit.text)
+		_check(script_edit.text.contains("The door groans open."), "Clicking Open in Script loads Fountain body")
+		_check(tc.current_tab == 1, "Left pane remains on Beat Studio while in split mode")
+
+	# Test 3: Open in Table in ScreenplayTab switches chapter, selects cell, and scrolls in BeatStudioTab
+	_events.emit_signal(&"open_beat_in_script", pid, ch2_id, "a0_r0_c0", "b_sp_3")
+	var seq_edit2: LineEdit = script_docked.get(&"_seq_edit") as LineEdit
+	_check(seq_edit2.text == "0200", "open_beat_in_script switches to Chapter 2 beat SEQ. 0200")
+	script_docked.call(&"_on_jump_to_table_pressed")
+	var studio_proj: Dictionary = studio_tab.get(&"_project") as Dictionary
+	var sel_coords_v: Variant = studio_tab.get(&"_selected_coords")
+	var sel_coords: Array = sel_coords_v if sel_coords_v is Array else []
+	_check(str(studio_proj.get("active_chapter_id", "")) == ch2_id, "Open in Table activates beat's chapter in BeatStudioTab")
+	_check(sel_coords.has("a0_r0_c0"), "Open in Table highlights target cell a0_r0_c0 in BeatStudioTab")
+
+	# Test 4: Cross-pane editing sync without duplicate history entries
+	var hist_node: Object = _data_store.get(&"history")
+	var count_before: int = int(hist_node.call(&"get_entry_count")) if hist_node.has_method(&"get_entry_count") else 0
+	studio_tab.call(&"_on_cell_inline_edited", "a0_r0_c0", "Chapter 2 Bridge Revised", "Updated synopsis")
+	var title_after_studio: LineEdit = script_docked.get(&"_title_edit") as LineEdit
+	_check(
+		title_after_studio.text == "Chapter 2 Bridge Revised",
+		"Editing beat in BeatStudioTab updates ScreenplayTab cleanly (got '%s')" % title_after_studio.text
+	)
+	script_edit.text = "EXT. BRIDGE - DAWN\n\nFog clears over the ravine."
+	script_docked.set(&"_dirty_script", true)
+	script_docked.call(&"_commit_script_edit")
+	var count_after: int = int(hist_node.call(&"get_entry_count")) if hist_node.has_method(&"get_entry_count") else 0
+	_check(
+		count_after <= count_before + 2,
+		"Cross-pane edits do not cause reload loops or duplicate history entries (%d -> %d)" % [count_before, count_after]
+	)
+
+	# Test 5: Closing split mode reparents ScreenplayTab back to TabContainer[2] and restores preview
+	script_edit.text = "EXT. BRIDGE - DAWN\n\nKEEP ACROSS UNSPLIT"
+	script_docked.set(&"_dirty_script", true)
+	main_ui.call(&"set_split_mode", false, true)
+	_check(not bool(main_ui.call(&"is_split_mode_active")), "set_split_mode(false) closes split view")
+	_check(not dock.visible and not split_btn.button_pressed, "SecondaryDock hidden and SplitViewBtn unpressed")
+	_check(tc.get_tab_count() == 9 and tc.get_tab_control(2) == script_before, "ScreenplayTab reparented back to TabContainer index 2")
+	_check(script_edit.text.contains("KEEP ACROSS UNSPLIT"), "Unsaved edits preserved when closing split view")
+	_check(preview_panel.visible, "PreviewPanel visibility restored when leaving split mode")
+
+	# Test 6: Keyboard shortcuts Ctrl+1..9, text-input guard, and Ctrl+\
+	var k_tab4: InputEventKey = InputEventKey.new()
+	k_tab4.pressed = true
+	k_tab4.ctrl_pressed = true
+	k_tab4.keycode = KEY_4
+	k_tab4.physical_keycode = KEY_4
+	main_ui.call(&"_unhandled_key_input", k_tab4)
+	_check(tc.current_tab == 3, "Ctrl+4 switches to tab index 3 (Ref Board)")
+
+	# Focus a LineEdit and verify Ctrl+1 does NOT hijack text input
+	var tmp_edit: LineEdit = LineEdit.new()
+	main_ui.add_child(tmp_edit)
+	tmp_edit.grab_focus()
+	var k_tab1: InputEventKey = InputEventKey.new()
+	k_tab1.pressed = true
+	k_tab1.ctrl_pressed = true
+	k_tab1.keycode = KEY_1
+	k_tab1.physical_keycode = KEY_1
+	main_ui.call(&"_unhandled_key_input", k_tab1)
+	_check(tc.current_tab == 3, "Ctrl+1 does not switch tabs while LineEdit owns focus")
+	tmp_edit.release_focus()
+	main_ui.remove_child(tmp_edit)
+	tmp_edit.queue_free()
+
+	# Ctrl+\ toggles split mode on and off
+	var k_split: InputEventKey = InputEventKey.new()
+	k_split.pressed = true
+	k_split.ctrl_pressed = true
+	k_split.keycode = KEY_BACKSLASH
+	k_split.physical_keycode = KEY_BACKSLASH
+	main_ui.call(&"_unhandled_key_input", k_split)
+	_check(bool(main_ui.call(&"is_split_mode_active")), "Ctrl+\\ activates split mode")
+	main_ui.call(&"_unhandled_key_input", k_split)
+	_check(not bool(main_ui.call(&"is_split_mode_active")), "Ctrl+\\ toggles split mode off")
+
+	# Test 7: Persistence to user://settings.cfg and restore in a fresh MainController
+	main_ui.call(&"set_split_mode", true, true)
+	_data_store.call(&"set_split_view_ratio", 0.61)
+	var cfg: ConfigFile = ConfigFile.new()
+	var err: Error = cfg.load("user://settings.cfg")
+	_check(
+		err == OK
+		and bool(cfg.get_value("ui", "split_view_enabled", false)) == true
+		and is_equal_approx(float(cfg.get_value("ui", "split_view_ratio", 0.0)), 0.61),
+		"split_view_enabled and split_view_ratio persisted in user://settings.cfg"
+	)
+
+	root.remove_child(main_ui)
+	main_ui.queue_free()
+
+	# Reload fresh MainController and confirm it restores split mode and ratio
+	var main_ui2: Control = main_packed.instantiate() as Control
+	root.add_child(main_ui2)
+	var tc2: TabContainer = main_ui2.get_node("RootVBox/ContentMargin/WorkspaceSplit/TabContainer") as TabContainer
+	_check(bool(main_ui2.call(&"is_split_mode_active")), "Fresh MainController restores saved split_view_enabled=true")
+	_check(is_equal_approx(tc2.size_flags_stretch_ratio, 0.61), "Fresh MainController restores saved split_view_ratio=0.61")
+
+	# Verify EN/RU localization keys exist
+	_data_store.call(&"set_language", "ru")
+	var split_btn2: Button = main_ui2.get_node("RootVBox/TopBar/Margin/HeaderHBox/SplitViewBtn") as Button
+	_check(split_btn2.text == "Сплит", "SplitViewBtn localizes to Russian ('Сплит')")
+	_data_store.call(&"set_language", "en")
+	_check(split_btn2.text == "Split", "SplitViewBtn localizes to English ('Split')")
+
+	root.remove_child(main_ui2)
+	main_ui2.queue_free()
+
+	# Cleanup temporary project and restore original settings
+	_data_store.call(&"delete_project", pid)
+	_data_store.call(&"set_language", prev_lang)
+	_data_store.call(&"set_split_view_enabled", prev_split)
+	_data_store.call(&"set_split_view_ratio", prev_ratio)
+	_data_store.call(&"set_active_project", prev_active)

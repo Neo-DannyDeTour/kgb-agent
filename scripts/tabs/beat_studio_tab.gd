@@ -29,16 +29,41 @@ const TextEditFocusHelperCls = preload("res://scripts/ui/text_edit_focus_helper.
 const FormSubmitHelperCls = preload("res://scripts/ui/form_submit_helper.gd")
 const ProppStudioHelperCls = preload("res://scripts/ui/propp_studio_helper.gd")
 const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
+const ChapterContinuityCls = preload("res://scripts/data/chapter_continuity.gd")
+const ChapterContinuityUICls = preload("res://scripts/ui/chapter_continuity_ui.gd")
+const StreamTextBufferCls = preload("res://scripts/ai/stream_text_buffer.gd")
+const PostGenExtractorCls = preload("res://scripts/data/post_gen_extractor.gd")
+const PostGenReviewDialogCls = preload("res://scripts/ui/post_gen_review_dialog.gd")
+const STORY_EDIT_DEBOUNCE_SEC: float = 0.6
 
 var _project: Dictionary = {}
 var _active_stage: int = 0
-var _story_text: String = ""
+var _story_text_buf: StreamTextBufferCls = StreamTextBufferCls.new()
+var _story_text: String:
+	get:
+		return _story_text_buf.to_text()
+	set(value):
+		_story_text_buf.set_text(value)
+var _loading_story_ui: bool = false
+var _story_dirty: bool = false
+var _story_edit_timer: Timer = null
+var _story_stream_snapshot: String = ""
+var _has_stream_snapshot: bool = false
 var _bank_uid_counter: int = 0
 var _chapter_dialog_mode: String = ""
 var _suppress_matrix_spin: bool = false
 var _suppress_chapter_sel: bool = false
 var _suppress_self_project_open: bool = false
+var _structure_dirty: bool = false
 var _owns_ai_stream: bool = false
+var _ai_stream_mode: String = ""
+var _recap_stream_chapter_id: String = ""
+var _recap_stream_buffer: String = ""
+var _continuity_ui: Dictionary = {}
+var _repair_stream_active: bool = false
+var _repair_backup_text: String = ""
+var _truncation_warning: String = ""
+var _pending_proposals: Dictionary = {}
 var _backtracking_checks: Array[CheckBox] = []
 var _selected_coords: Array[String] = []
 var _selected_coord_set: Dictionary = {}
@@ -62,6 +87,7 @@ var _shrink_guard_dialog: ConfirmationDialog = null
 var _pacing_bar: PacingBarCls = null
 var _diag_panel: DiagnosticsPanelCls = null
 var _custom_card_dialog: Dictionary = {}
+var _review_dialog: PostGenReviewDialogCls = null
 
 @onready var _chapter_option: OptionButton = %ChapterOption
 @onready var _undo_btn: Button = %UndoBtn
@@ -79,6 +105,11 @@ var _custom_card_dialog: Dictionary = {}
 @onready var _bulk_bank_btn: Button = %BulkBankBtn
 @onready var _bulk_color_btn: MenuButton = %BulkColorBtn
 @onready var _acts_hbox: HBoxContainer = %ActsHBox
+@onready var _matrix_scroll: ScrollContainer = $RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixScroll
+@onready var _matrix_pane: VBoxContainer = $RootVBox/Stage1Pane/Stage1Split/MatrixPane
+@onready var _bank_pane: PanelContainer = %BankPane
+@onready var _prompt_pane: VBoxContainer = $RootVBox/Stage3Pane/PromptPane
+@onready var _output_pane: VBoxContainer = $RootVBox/Stage3Pane/OutputPane
 @onready var _backtracking_panel: PanelContainer = %BacktrackingPanel
 @onready var _backtracking_list: VBoxContainer = %BacktrackingList
 @onready var _bank_list: VBoxContainer = %BankList
@@ -86,6 +117,7 @@ var _custom_card_dialog: Dictionary = {}
 @onready var _merge_spin: SpinBox = %MergeSpin
 @onready var _roll_bank_btn: Button = %RollBankBtn
 @onready var _custom_card_btn: Button = %CustomCardBtn
+@onready var _pitch_beats_btn: Button = %PitchBeatsBtn
 @onready var _deck_hint_label: Label = %DeckHintLabel
 @onready var _characters_edit: TextEdit = %CharactersEdit
 @onready var _world_edit: TextEdit = %WorldEdit
@@ -107,7 +139,7 @@ var _custom_card_dialog: Dictionary = {}
 @onready var _session_name_edit: LineEdit = %SessionNameEdit
 @onready var _load_session_option: OptionButton = %LoadSessionOption
 @onready var _load_session_btn: Button = %LoadSessionBtn
-@onready var _story_output: RichTextLabel = %StoryOutput
+@onready var _story_output: TextEdit = %StoryOutput
 @onready var _status_label: Label = %StatusLabel
 @onready var _open_settings_btn: Button = %OpenSettingsBtn
 
@@ -116,11 +148,22 @@ func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
 	_verify_invariants()
+	_story_edit_timer = Timer.new()
+	_story_edit_timer.one_shot = true
+	_story_edit_timer.wait_time = STORY_EDIT_DEBOUNCE_SEC
+	_story_edit_timer.timeout.connect(_commit_story_edit)
+	add_child(_story_edit_timer)
 	_build_dialogs()
 	_propp_ui = ProppStudioHelperCls.build_stage2_propp_ui(
 		_stage2_pane.get_node("Stage2Scroll/Stage2Form") as VBoxContainer,
 		_stage2_pane.get_node("Stage2Scroll/Stage2Form/MacroPanel/MacroVBox") as VBoxContainer,
-		_on_propp_archetype_committed
+		_on_propp_archetype_committed,
+		_on_use_protagonist_for_hero
+	)
+	_continuity_ui = ChapterContinuityUICls.build_stage2_continuity_ui(
+		_stage2_pane.get_node("Stage2Scroll/Stage2Form") as VBoxContainer,
+		_on_continuity_recap_committed,
+		_on_summarize_recap_pressed
 	)
 	_connect_ui_signals()
 	_bind_global_events(true)
@@ -144,6 +187,8 @@ func _ready() -> void:
 	_status_label.text = Loc.t("status_ready")
 ## Disconnects all global [Events] signals when leaving the scene tree.
 func _exit_tree() -> void:
+	if _story_edit_timer != null:
+		_story_edit_timer.stop()
 	_bind_global_events(false)
 ## Clears multi-selection when Escape is pressed while this tab is visible.
 func _unhandled_input(event: InputEvent) -> void:
@@ -230,9 +275,13 @@ func _build_dialogs() -> void:
 	)
 	_pacing_bar = PacingBarCls.create_in(_stage1_pane, 0)
 	_diag_panel = DiagnosticsPanelCls.create_in(_story_output.get_parent(), "treatment")
+	_diag_panel.fix_with_ai_requested.connect(_on_fix_story_with_ai_pressed)
 	_custom_card_dialog = BeatDeckControllerCls.create_custom_card_dialog(
 		self, _on_custom_card_created
 	)
+	_review_dialog = PostGenReviewDialogCls.new()
+	add_child(_review_dialog)
+	_review_dialog.sync_confirmed.connect(_on_review_sync_confirmed)
 
 ## Connects chapter bar, Stage 1/2/3 controls, and bank drag-forwarding signals.
 func _connect_ui_signals() -> void:
@@ -245,7 +294,8 @@ func _connect_ui_signals() -> void:
 		["UndoBtn", DataStore.undo_project], ["RedoBtn", DataStore.redo_project],
 		["Stage1Btn", _switch_stage.bind(0)], ["Stage2Btn", _switch_stage.bind(1)],
 		["Stage3Btn", _switch_stage.bind(2)], ["ClearMatrixBtn", _on_clear_matrix_pressed],
-		["SaveProjectBtn", _on_save_project_pressed], ["ApproveBeatsBtn", _switch_stage.bind(1)],
+		["SaveProjectBtn", _on_save_project_pressed], ["PitchBeatsBtn", _on_pitch_beats_pressed],
+		["ApproveBeatsBtn", _switch_stage.bind(1)],
 		["RollBankBtn", func() -> void: _append_rolled_to_bank(int(_beat_count_spin.value), true)],
 		["AddBeatBtn", _append_rolled_to_bank.bind(1, false)],
 		["Add5BeatsBtn", _append_rolled_to_bank.bind(5, false)],
@@ -296,8 +346,12 @@ func _connect_ui_signals() -> void:
 		edit.focus_exited.connect(_on_bible_field_committed.bind(str(pair[1]), edit))
 		TextEditFocusHelperCls.install_tab_traversal(edit)
 	_story_mission_edit.focus_exited.connect(_on_mission_committed)
+	visibility_changed.connect(_on_visibility_changed)
 	TextEditFocusHelperCls.install_tab_traversal(_story_mission_edit)
 	TextEditFocusHelperCls.install_tab_traversal(_prompt_edit)
+	_story_output.text_changed.connect(_on_story_output_text_changed)
+	_story_output.focus_exited.connect(_commit_story_edit)
+	TextEditFocusHelperCls.install_tab_traversal(_story_output)
 
 ## Connects or disconnects all global [Events] listeners symmetrically.
 func _bind_global_events(do_connect: bool) -> void:
@@ -305,6 +359,7 @@ func _bind_global_events(do_connect: bool) -> void:
 		[Events.generation_started, _on_generation_started],
 		[Events.thinking_started, _on_thinking_started],
 		[Events.token_received, _on_token_received],
+		[Events.generation_truncated, _on_generation_truncated],
 		[Events.generation_finished, _on_generation_finished],
 		[Events.generation_error, _on_generation_error],
 		[Events.prompt_warning, _on_prompt_warning],
@@ -316,7 +371,9 @@ func _bind_global_events(do_connect: bool) -> void:
 		[Events.language_changed, _on_language_changed],
 		[Events.project_opened, _on_project_opened], [Events.history_changed, _on_history_changed],
 		[Events.project_structure_changed, _on_project_structure_changed],
-		[Events.active_chapter_changed, _on_active_chapter_changed]
+		[Events.active_chapter_changed, _on_active_chapter_changed],
+		[Events.focus_beat_in_studio, _on_focus_beat_in_studio],
+		[Events.flush_pending_edits_requested, _commit_story_edit]
 	]:
 		var sig: Signal = pair[0]
 		var cb: Callable = pair[1]
@@ -326,6 +383,7 @@ func _bind_global_events(do_connect: bool) -> void:
 			sig.disconnect(cb)
 ## Switches stages, applies localization, syncs Bible/chapter fields, and builds UI lists.
 func _switch_stage(stage_idx: int, auto_save: bool = true) -> void:
+	_commit_story_edit()
 	_sync_text_fields_to_project()
 	_active_stage = clampi(stage_idx, 0, 2)
 	_stage1_pane.visible = (_active_stage == 0)
@@ -346,6 +404,7 @@ func _apply_localization() -> void:
 	BeatSlotDialogCls.apply_studio_localization(self, _chapter_name_edit)
 	_mechanics_label.text = Loc.t("bible_mechanics_lbl")
 	_mechanics_edit.placeholder_text = Loc.t("bible_mechanics_ph")
+	_story_output.placeholder_text = Loc.t("story_output_ph")
 	if _bible_cards_panel != null:
 		_bible_cards_panel.apply_localization()
 	ProppStudioHelperCls.apply_localization(_propp_ui)
@@ -354,8 +413,12 @@ func _apply_localization() -> void:
 	_delete_chapter_dialog.dialog_text = Loc.t("confirm_delete_chapter")
 	_metrics_label.text = Loc.t("streaming_lbl") if AIBackend.is_streaming() else Loc.t("idle_lbl")
 	_open_settings_btn.text = Loc.t("open_ai_settings_btn")
+	_pitch_beats_btn.text = Loc.t("stage1_pitch_beats_btn")
+	if _review_dialog != null:
+		_review_dialog.apply_localization()
 	_pacing_bar.apply_localization()
 	_diag_panel.apply_localization()
+	ChapterContinuityUICls.apply_localization(_continuity_ui)
 	BeatDeckControllerCls.apply_localization(
 		_deck_option, _scene_target_spin, _custom_card_btn,
 		_roll_bank_btn, _deck_hint_label, _scene_count_badge, _get_active_matrix()
@@ -452,10 +515,12 @@ func _load_active_chapter_into_ui() -> void:
 		cb.button_pressed = saved_mods.has(cb.text)
 	_session_name_edit.text = str(_project.get("title", ""))
 	_prompt_edit.text = str(ch.get("prompt_text", ""))
-	_story_text = str(ch.get("story_text", ""))
-	_story_output.clear()
-	_story_output.add_text(_story_text)
+	if _story_edit_timer != null:
+		_story_edit_timer.stop()
+	_story_dirty = false
+	_set_story_output_text(str(ch.get("story_text", "")))
 	ProppStudioHelperCls.refresh_formula_summary(_propp_ui, ch)
+	ChapterContinuityUICls.refresh_from_project(_continuity_ui, _project, ch, DataStore.language)
 	_collapsed_acts.clear()
 	_rebuild_matrix_ui()
 	_rebuild_bank_ui()
@@ -477,7 +542,9 @@ func _sync_text_fields_to_project() -> void:
 		ch["mission"] = _story_mission_edit.text
 		ch["backtracking_mods"] = _get_selected_backtracking_mods()
 		ch["prompt_text"] = _prompt_edit.text
-		ch["story_text"] = _story_text
+		if _story_output != null:
+			_story_text = _story_output.text
+		ch["story_text"] = _story_text_buf.to_text()
 		ch["framework_id"] = str(
 			_framework_option.get_item_metadata(maxi(0, _framework_option.selected))
 		)
@@ -487,6 +554,7 @@ func _sync_text_fields_to_project() -> void:
 ## Builds merged lore dict (shared Bible + Propp archetypes + chapter propp) for AI prompts.
 		ch["craft_lens_id"] = _get_selected_craft_lens_id()
 		ch["include_beat_examples"] = _rich_examples_check.button_pressed
+		ChapterContinuityUICls.sync_to_chapter(_continuity_ui, ch)
 ## Builds merged lore dict (shared Bible + active chapter title & mission) for AI prompts.
 func _collect_merged_lore_dict() -> Dictionary:
 	var ch: Dictionary = _get_active_chapter()
@@ -500,7 +568,10 @@ func _collect_merged_lore_dict() -> Dictionary:
 		"propp_archetypes": ProppStudioHelperCls.collect_archetypes_from_ui(_propp_ui),
 		"propp": ProjectSchemaCls.normalize_chapter_propp(ch.get("propp")),
 		"chapter_title": str(ch.get("title", "")),
-		"story_mission": _story_mission_edit.text
+		"story_mission": _story_mission_edit.text,
+		"prior_chapters_continuity": ChapterContinuityCls.build_prior_chapters_recap(
+			_project, str(ch.get("id", "")), DataStore.language
+		)
 	}
 ## Populates the 14 Backtracking Modifiers checkboxes for Beat #31.
 func _populate_backtracking_checklist() -> void:
@@ -680,7 +751,7 @@ func _open_chapter_dialog(mode: String) -> void:
 			var ch_arr: Array = ch_var
 			count = ch_arr.size()
 		_chapter_name_dialog.title = Loc.t("new_chapter_title")
-		_chapter_name_edit.text = "Chapter %d" % (count + 1)
+		_chapter_name_edit.text = Loc.t("chapter_num_fmt") % (count + 1)
 	else:
 		_chapter_name_dialog.title = Loc.t("rename_chapter_title")
 		_chapter_name_edit.text = str(_get_active_chapter().get("title", ""))
@@ -726,6 +797,9 @@ func _on_chapter_selected(index: int) -> void:
 func _on_move_chapter(delta: int) -> void:
 	if BeatSlotDialogCls.move_chapter_in_project(_project, delta):
 		_refresh_chapter_bar()
+		ChapterContinuityUICls.refresh_from_project(
+			_continuity_ui, _project, _get_active_chapter(), DataStore.language
+		)
 		_rebuild_matrix_ui()
 		_save_active_project(false, "Reorder chapters")
 ## Deletes active chapter immediately if empty, or asks confirmation if it has beats.
@@ -820,7 +894,7 @@ func _on_clear_bank_pressed() -> void:
 	_rebuild_bank_ui()
 	_save_active_project(false, "Clear bank")
 
-## Opens a cell dialog, saves cell + unified beat script text, or clears a cell.
+## Opens a cell dialog, saves cell metadata, or clears a cell.
 func _on_cell_edit_requested(coord_key: String) -> void:
 	var c_var: Variant = _get_active_cells().get(coord_key)
 	var cell: Dictionary = c_var if c_var is Dictionary else {}
@@ -830,7 +904,7 @@ func _on_cell_edit_requested(coord_key: String) -> void:
 		seq = ScreenplayModelCls.allocate_seq_code_for_coord(_get_active_chapter(), coord_key)
 	_slot_dialog.call(
 		&"open_for_cell", coord_key, cell, seq, EntityRegistryCls.get_entities(_project),
-		_get_active_chapter()
+		ch, _project
 	)
 func _on_slot_dialog_saved(coord_key: String, cell_data: Dictionary) -> void:
 	var cells: Dictionary = _get_active_cells()
@@ -850,15 +924,12 @@ func _on_slot_dialog_saved(coord_key: String, cell_data: Dictionary) -> void:
 		cell_data["seq_code"] = seq
 		if str(cell_data.get("beat_uid", "")).strip_edges().is_empty():
 			cell_data["beat_uid"] = ProjectSchemaCls.next_beat_uid(_project)
+		var prev_cell_var: Variant = cells.get(coord_key)
+		if prev_cell_var is Dictionary and not cell_data.has("framework_meta"):
+			var prev_fm: Variant = (prev_cell_var as Dictionary).get("framework_meta")
+			if prev_fm is Dictionary and not (prev_fm as Dictionary).is_empty():
+				cell_data["framework_meta"] = (prev_fm as Dictionary).duplicate(true)
 		cells[coord_key] = cell_data
-		var beat_uid: String = str(cell_data.get("beat_uid", "")).strip_edges()
-		var ch_id: String = str(ch.get("id", ""))
-		if not ch_id.is_empty() and not beat_uid.is_empty():
-			var scr: Dictionary = _ensure_dict(
-				_project, "script", ProjectSchemaCls.make_default_script(str(_project.get("title", "")))
-			)
-			var bs: Dictionary = _ensure_dict(scr, "beat_scripts", {})
-			bs[ProjectSchemaCls.make_script_key(ch_id, beat_uid)] = str(cell_data.get("notes", ""))
 		label = "Edit beat SEQ. %s" % seq
 	_refresh_matrix_cell(coord_key)
 	_save_active_project(false, label)
@@ -1071,25 +1142,122 @@ func _on_bank_remove_requested(uid: String) -> void:
 		_save_active_project(false, "Remove bank beat")
 func _on_inspect_beat_requested(beat_id: int) -> void:
 	Events.open_beat_in_library.emit(beat_id)
+## Emits [signal Events.open_beat_in_script] for the filled matrix cell at `coord_key`.
+func _on_cell_script_requested(coord_key: String) -> void:
+	var pid: String = str(_project.get("id", DataStore.active_project_id))
+	if pid.is_empty():
+		return
+	var ch: Dictionary = _get_active_chapter()
+	var ch_id: String = str(ch.get("id", ""))
+	var cells: Dictionary = _get_active_cells()
+	var cell_var: Variant = cells.get(coord_key)
+	if not (cell_var is Dictionary):
+		return
+	var cell: Dictionary = cell_var
+	if not BeatMatrixCellCls.is_cell_filled_dict(cell):
+		return
+	var beat_uid: String = str(cell.get("beat_uid", "")).strip_edges()
+	Events.open_beat_in_script.emit(pid, ch_id, coord_key, beat_uid)
+## Adapts minimum pane widths for compact side-by-side split view at 1200x740.
+func set_split_mode(enabled: bool) -> void:
+	if _matrix_pane != null:
+		_matrix_pane.custom_minimum_size.x = 300.0 if enabled else 560.0
+	if _bank_pane != null:
+		_bank_pane.custom_minimum_size.x = 180.0 if enabled else 260.0
+	if _prompt_pane != null:
+		_prompt_pane.custom_minimum_size.x = 220.0 if enabled else 400.0
+	if _output_pane != null:
+		_output_pane.custom_minimum_size.x = 220.0 if enabled else 420.0
+## Switches to the target chapter/stage, highlights `coord_key`, and scrolls it into view.
+func _on_focus_beat_in_studio(
+	project_id: String,
+	chapter_id: String,
+	coord_key: String
+) -> void:
+	if not project_id.is_empty() and project_id != str(_project.get("id", "")):
+		var proj: Dictionary = DataStore.load_project(project_id)
+		if not proj.is_empty():
+			_load_project_into_ui(proj)
+	if not chapter_id.is_empty() and chapter_id != str(_project.get("active_chapter_id", "")):
+		_clear_selection()
+		_project["active_chapter_id"] = chapter_id
+		_refresh_chapter_bar()
+		_load_active_chapter_into_ui()
+	if _active_stage != 0:
+		_switch_stage(0, false)
+	if coord_key.is_empty():
+		return
+	var needs_rebuild: bool = false
+	var pos: Vector3i = ScreenplayModelCls.parse_coord(coord_key)
+	if pos.x >= 0 and bool(_collapsed_acts.get(pos.x, false)):
+		_collapsed_acts[pos.x] = false
+		needs_rebuild = true
+	if not _search_query.is_empty() or not _color_filter.is_empty():
+		var cell_v: Variant = _get_active_cells().get(coord_key)
+		var cell_d: Dictionary = cell_v if cell_v is Dictionary else {}
+		if not BeatCardColorsCls.cell_matches_filter(cell_d, _search_query, _color_filter):
+			_search_query = ""
+			_color_filter = ""
+			_matrix_search_edit.text = ""
+			_color_filter_option.select(0)
+			needs_rebuild = true
+	if needs_rebuild:
+		_rebuild_matrix_ui()
+	_selection_anchor = coord_key
+	_apply_selection_change([coord_key])
+	_update_bulk_buttons()
+	_scroll_to_cell(coord_key)
+	call_deferred(&"_scroll_to_cell", coord_key)
+## Scrolls `_matrix_scroll` so the cell widget at `coord_key` is visible and focused.
+func _scroll_to_cell(coord_key: String) -> void:
+	if _matrix_scroll == null or coord_key.is_empty():
+		return
+	var cell_var: Variant = _cells_by_coord.get(coord_key)
+	if is_instance_valid(cell_var) and cell_var is Control:
+		var cell_ctrl: Control = cell_var
+		if cell_ctrl.is_inside_tree():
+			_matrix_scroll.ensure_control_visible(cell_ctrl)
+			if cell_ctrl.is_visible_in_tree():
+				cell_ctrl.grab_focus()
 func _on_bible_field_committed(field_key: String, edit: TextEdit) -> void:
 	var bible: Dictionary = _get_bible()
 	if str(bible.get(field_key, "")) != edit.text:
 		bible[field_key] = edit.text
 		_save_active_project(false, "Edit Game Bible")
-func _on_propp_archetype_committed(role_key: String, edit: LineEdit) -> void:
-	if ProppStudioHelperCls.commit_archetype_edit(_get_bible(), role_key, edit):
+func _on_propp_archetype_committed(role_key: String) -> void:
+	if ProppStudioHelperCls.commit_archetype_control(_get_bible(), _propp_ui, role_key):
 		_save_active_project(false, "Edit Propp archetypes")
+func _on_use_protagonist_for_hero() -> void:
+	if ProppStudioHelperCls.default_empty_hero_to_protagonist(_get_bible()):
+		ProppStudioHelperCls.apply_archetypes_to_ui(_propp_ui, _get_bible())
+		_save_active_project(false, "Bind Hero to protagonist")
 func _on_mission_committed() -> void:
 	var ch: Dictionary = _get_active_chapter()
 	if str(ch.get("mission", "")) != _story_mission_edit.text:
 		ch["mission"] = _story_mission_edit.text
 		_save_active_project(false, "Edit chapter mission")
+func _on_continuity_recap_committed() -> void:
+	if ChapterContinuityUICls.commit_recap_edit(_continuity_ui, _get_active_chapter()):
+		_save_active_project(false, "Edit chapter continuity recap")
+func _on_summarize_recap_pressed() -> void:
+	_sync_text_fields_to_project()
+	var ch: Dictionary = _get_active_chapter()
+	var seq_rows: Array[Dictionary] = BeatMatrixCellCls.collect_sequence(_get_active_matrix())
+	if not ChapterContinuityCls.has_summarizable_content(ch, seq_rows):
+		_status_label.text = Loc.t("status_recap_empty_source")
+		return
+	_recap_stream_chapter_id = str(ch.get("id", ""))
+	_recap_stream_buffer = ""
+	_status_label.text = Loc.t("streaming_lbl")
+	AIBackend.summarize_chapter_recap(ch, _get_bible(), seq_rows, DataStore.language)
 func _on_strict_lore_toggled(pressed: bool) -> void:
 	var bible: Dictionary = _get_bible()
 	if bool(bible.get("strict_user_lore", true)) != pressed:
 		bible["strict_user_lore"] = pressed
 		_save_active_project(false, "Toggle strict lore")
 func _on_entities_changed(history_label: String, status_msg: String) -> void:
+	EntityRegistryCls.sync_propp_archetype_labels(_project)
+	ProppStudioHelperCls.apply_archetypes_to_ui(_propp_ui, _get_bible())
 	_rebuild_matrix_ui()
 	if not history_label.is_empty():
 		_save_active_project(false, history_label)
@@ -1118,6 +1286,36 @@ func _get_selected_craft_lens_id() -> String:
 	var idx: int = _craft_lens_option.selected
 	return "none" if idx < 0 else str(_craft_lens_option.get_item_metadata(idx))
 
+## Launches Stage 1 AI beat pitching via `AIBackend.pitch_beats` and streams into Stage 3.
+func _on_pitch_beats_pressed() -> void:
+	var seq: Array[Dictionary] = BeatMatrixCellCls.collect_sequence(_get_active_matrix())
+	if seq.is_empty():
+		_status_label.text = Loc.t("status_stage1_empty")
+		return
+	_sync_text_fields_to_project()
+	var ch: Dictionary = _get_active_chapter()
+	var ctx_parts: Array[String] = []
+	var ch_title: String = str(ch.get("title", "")).strip_edges()
+	var mission: String = _story_mission_edit.text.strip_edges()
+	var premise: String = str(_project.get("premise", "")).strip_edges()
+	if not ch_title.is_empty():
+		ctx_parts.append(ch_title)
+	if not mission.is_empty():
+		ctx_parts.append(mission)
+	elif not premise.is_empty():
+		ctx_parts.append(premise)
+	var fw_id: String = str(ch.get("framework_id", "none"))
+	var subtype: String = str(ch.get("subtype", ""))
+	_switch_stage(2, false)
+	_story_text = ""
+	_story_output.clear()
+	_diag_panel.clear_report()
+	_status_label.text = Loc.t("streaming_lbl")
+	AIBackend.pitch_beats(
+		seq, " — ".join(ctx_parts), fw_id, subtype, _get_selected_backtracking_mods(),
+		DataStore.language, _get_selected_craft_lens_id(), _rich_examples_check.button_pressed
+	)
+
 ## Streams AI generation, aborts, copies output, saves/loads sessions, and exports Markdown/GDD.
 func _on_start_writing_pressed() -> void:
 	if BeatMatrixCellCls.collect_sequence(_get_active_matrix()).is_empty():
@@ -1125,8 +1323,11 @@ func _on_start_writing_pressed() -> void:
 		return
 	if _prompt_edit.text.strip_edges().is_empty():
 		_assemble_and_fill_prompt(false)
-	_story_text = ""
-	_story_output.clear()
+	_commit_story_edit()
+	_story_stream_snapshot = _story_output.text
+	_has_stream_snapshot = true
+	_story_output.editable = false
+	_set_story_output_text("")
 	_diag_panel.clear_report()
 	_status_label.text = Loc.t("streaming_lbl")
 	AIBackend.generate_from_edited_prompt(_prompt_edit.text.strip_edges())
@@ -1134,16 +1335,27 @@ func _on_start_writing_pressed() -> void:
 ## Aborts active AI stream or copies Narrative Output text to clipboard.
 func _on_stop_pressed() -> void:
 	_owns_ai_stream = false
+	_ai_stream_mode = ""
+	ChapterContinuityUICls.set_streaming_state(_continuity_ui, false)
 	AIBackend.stop_generation()
 	_stop_btn.disabled = true
+	_diag_panel.set_ai_busy(false)
+	if _repair_stream_active:
+		_repair_stream_active = false
+		if not _repair_backup_text.is_empty():
+			_set_story_output_text(_repair_backup_text)
+			_repair_backup_text = ""
+			_run_story_diagnostics()
+	_restore_story_stream_snapshot()
 	_status_label.text = Loc.t("status_gen_stopped")
 ## Copies Narrative Output text to clipboard.
 func _on_copy_pressed() -> void:
-	if _story_text.is_empty():
+	if _story_text_buf.is_empty():
 		return
-	DisplayServer.clipboard_set(_story_text)
+	var full_story: String = _story_text_buf.to_text()
+	DisplayServer.clipboard_set(full_story)
 	_status_label.text = _fmt_loc(
-		"status_copied_fmt", _story_text.length(), "Copied %d characters." % _story_text.length()
+		"status_copied_fmt", full_story.length(), "Copied %d characters." % full_story.length()
 	)
 ## Saves current chapter snapshot to legacy `user://sessions/`.
 func _on_save_session_pressed() -> void:
@@ -1162,7 +1374,7 @@ func _on_save_session_pressed() -> void:
 		"lore": _collect_merged_lore_dict(),
 		"sequence": BeatMatrixCellCls.collect_sequence(_get_active_matrix()),
 		"backtracking_mods": _get_selected_backtracking_mods(),
-		"prompt_text": _prompt_edit.text, "story_text": _story_text
+		"prompt_text": _prompt_edit.text, "story_text": _story_text_buf.to_text()
 	})
 	if not saved_path.is_empty():
 		_status_label.text = saved_path
@@ -1188,7 +1400,7 @@ func _on_export_md_pressed() -> void:
 		stem = "beat_studio_%d" % int(Time.get_unix_time_from_system())
 	var md: String = BeatSlotDialogCls.build_chapter_md_export(
 		stem, str(_get_active_chapter().get("title", "Chapter 1")),
-		_get_active_matrix(), _story_text
+		_get_active_matrix(), _story_text_buf.to_text()
 	)
 	var out_path: String = DataStore.export_markdown(stem, md)
 	if not out_path.is_empty():
@@ -1211,12 +1423,21 @@ func _on_export_one_page_gdd_pressed() -> void:
 		)
 ## Handles AI streaming start, token, completion, error, and metrics updates.
 func _on_generation_started(mode: String) -> void:
-	_owns_ai_stream = (mode == "story" or mode == "pitch")
+	_ai_stream_mode = mode
+	_owns_ai_stream = (
+		mode == "story" or mode == "pitch" or mode == "recap" or mode == "repair_treatment"
+	)
 	if not _owns_ai_stream:
 		return
+	_story_output.editable = false
+	_truncation_warning = ""
+	if mode != "recap":
+		_set_story_output_text("")
 	_stop_btn.disabled = false
+	_diag_panel.set_ai_busy(true)
 	_open_settings_btn.visible = false
 	_metrics_label.text = Loc.t("streaming_lbl")
+	ChapterContinuityUICls.set_streaming_state(_continuity_ui, mode == "recap")
 ## Updates status labels while a reasoning model streams hidden thinking tokens.
 func _on_thinking_started(_model_name: String) -> void:
 	if not _owns_ai_stream:
@@ -1226,42 +1447,228 @@ func _on_thinking_started(_model_name: String) -> void:
 func _on_token_received(token: String) -> void:
 	if not _owns_ai_stream:
 		return
-	if _story_text.is_empty():
+	if _ai_stream_mode == "recap":
+		_recap_stream_buffer += token
+		var recap_edit: TextEdit = _continuity_ui.get("recap_edit") as TextEdit
+		var active_id: String = str(_get_active_chapter().get("id", ""))
+		if recap_edit != null and active_id == _recap_stream_chapter_id:
+			recap_edit.text = _recap_stream_buffer
+		return
+	if _story_text_buf.is_empty():
 		_status_label.text = Loc.t("streaming_lbl")
 		_metrics_label.text = Loc.t("streaming_lbl")
-	_story_text += token
-	_story_output.add_text(token)
+	_story_text_buf.append(token)
+	_append_story_output_token(token)
+func _on_generation_truncated(_provider: String, stop_reason: String, max_tokens: int) -> void:
+	if not _owns_ai_stream:
+		return
+	_truncation_warning = Loc.t("status_gen_truncated_fmt") % [max_tokens, stop_reason]
+	_status_label.text = _truncation_warning
+	_open_settings_btn.visible = true
 func _on_generation_finished(full_response: String) -> void:
 	if not _owns_ai_stream:
 		return
+	var finished_mode: String = _ai_stream_mode
 	_owns_ai_stream = false
+	_ai_stream_mode = ""
+	var was_repair: bool = _repair_stream_active
+	_repair_stream_active = false
+	_repair_backup_text = ""
+	_has_stream_snapshot = false
+	_story_stream_snapshot = ""
+	_story_output.editable = true
 	_stop_btn.disabled = true
-	_open_settings_btn.visible = false
-	if _story_text.is_empty():
-		_story_text = full_response
-		_story_output.clear()
-		_story_output.add_text(full_response)
-	_status_label.text = Loc.t("status_gen_done")
-	_save_active_project(false, "AI story generation")
-	_run_story_diagnostics()
+	_diag_panel.set_ai_busy(false)
+	var trunc_msg: String = _truncation_warning
+	_truncation_warning = ""
+	if trunc_msg.is_empty():
+		_open_settings_btn.visible = false
+	ChapterContinuityUICls.set_streaming_state(_continuity_ui, false)
+	if finished_mode == "recap":
+		var final_recap: String = DiagnosticsPanelCls.strip_think_blocks(
+			_recap_stream_buffer if not _recap_stream_buffer.is_empty() else full_response
+		).strip_edges()
+		if str(_get_active_chapter().get("id", "")) == _recap_stream_chapter_id:
+			_get_active_chapter()["continuity_summary"] = final_recap
+			var recap_edit: TextEdit = _continuity_ui.get("recap_edit") as TextEdit
+			if recap_edit != null:
+				recap_edit.text = final_recap
+		_status_label.text = Loc.t("status_recap_done")
+		_save_active_project(false, "AI summarize chapter recap")
+		return
+	var current_story: String = _story_text_buf.to_text()
+	var raw_story: String = full_response if current_story.is_empty() else current_story
+	var sanitized: String = DiagnosticsPanelCls.strip_think_blocks(raw_story)
+	if current_story.is_empty() or sanitized != current_story:
+		_set_story_output_text(sanitized)
+	if trunc_msg.is_empty():
+		_status_label.text = Loc.t("status_gen_done")
+	var hist_lbl: String = (
+		"AI structural repair" if was_repair
+		else ("AI beat pitch" if finished_mode == "pitch" else "AI story generation")
+	)
+	_save_active_project(false, hist_lbl)
+	if not trunc_msg.is_empty():
+		_status_label.text = trunc_msg
+		_open_settings_btn.visible = true
+	if finished_mode != "pitch":
+		_run_story_diagnostics()
+	if not was_repair:
+		_trigger_post_gen_sync(finished_mode)
+
+## Extracts beat pitches/synopses and entities from finished AI output and opens review dialog.
+func _trigger_post_gen_sync(mode: String) -> void:
+	var ch_id: String = str(_get_active_chapter().get("id", ""))
+	var proposals: Dictionary = PostGenExtractorCls.extract_from_narrative_output(
+		_project, ch_id, _story_text_buf.to_text(), mode, DataStore.language
+	)
+	if not PostGenExtractorCls.has_proposals(proposals):
+		return
+	_pending_proposals = proposals
+	if _review_dialog != null:
+		_review_dialog.open_with_proposals(proposals, _story_output)
+
+## Applies confirmed review dialog updates in one undoable save and refreshes Bible & Matrix UI.
+func _on_review_sync_confirmed(approved: Dictionary) -> void:
+	var stats: Dictionary = PostGenExtractorCls.apply_approved_sync(
+		_project, _pending_proposals, approved
+	)
+	_pending_proposals = {}
+	if not bool(stats.get("changed", false)):
+		return
+	if _bible_cards_panel != null:
+		_bible_cards_panel.refresh()
+	_rebuild_matrix_ui()
+	_save_active_project(false, "Sync extracted entities & beats")
+	var created_arr: Array = stats.get("created_entities", [])
+	_status_label.text = Loc.t("postgen_sync_applied_fmt") % [
+		created_arr.size(), int(stats.get("tags_added", 0)), int(stats.get("beats_updated", 0))
+	]
+func _build_treatment_validation_context() -> Dictionary:
+	var ch: Dictionary = _get_active_chapter()
+	return {
+		"subtype": str(ch.get("subtype", "")),
+		"propp": ProjectSchemaCls.normalize_chapter_propp(ch.get("propp")),
+		"propp_archetypes": ProppStudioHelperCls.collect_archetypes_from_ui(_propp_ui),
+		"craft_lens_id": _get_selected_craft_lens_id(),
+		"entities": EntityRegistryCls.get_entities(_project),
+		"strict_user_lore": _strict_lore_check.button_pressed
+	}
 func _run_story_diagnostics() -> void:
 	var fw: String = str(_get_active_chapter().get("framework_id", "none"))
 	_diag_panel.validate_and_show_treatment(
-		_story_text, BeatMatrixCellCls.collect_sequence(_get_active_matrix()), fw, DataStore.language
+		_story_text_buf.to_text(),
+		BeatMatrixCellCls.collect_sequence(_get_active_matrix()),
+		fw,
+		DataStore.language,
+		_build_treatment_validation_context()
+	)
+func _on_fix_story_with_ai_pressed() -> void:
+	if _owns_ai_stream or _story_text_buf.to_text().strip_edges().is_empty():
+		return
+	var report: Dictionary = _diag_panel.get_last_report()
+	if not bool(report.get("has_errors", false)) and not bool(report.get("has_warnings", false)):
+		return
+	_repair_backup_text = _story_text_buf.to_text()
+	_repair_stream_active = true
+	_set_story_output_text("")
+	_diag_panel.set_ai_busy(true)
+	_status_label.text = Loc.t("val_repairing_status")
+	AIBackend.repair_draft(
+		"treatment", _repair_backup_text, report,
+		_build_treatment_validation_context(), DataStore.language
 	)
 func _on_generation_error(error_message: String) -> void:
 	if not _owns_ai_stream:
 		return
 	_owns_ai_stream = false
+	_ai_stream_mode = ""
 	_stop_btn.disabled = true
+	_diag_panel.set_ai_busy(false)
+	ChapterContinuityUICls.set_streaming_state(_continuity_ui, false)
+	if _repair_stream_active:
+		_repair_stream_active = false
+		if not _repair_backup_text.is_empty():
+			_set_story_output_text(_repair_backup_text)
+			_repair_backup_text = ""
+			_run_story_diagnostics()
+	_restore_story_stream_snapshot()
 	_status_label.text = Loc.t("ai_error_fmt") % error_message
 	_open_settings_btn.visible = true
+
+## Programmatically sets Stage 3 treatment text without marking manual edit dirty.
+func _set_story_output_text(text: String) -> void:
+	_story_text = text
+	if _story_output == null:
+		return
+	_loading_story_ui = true
+	_story_output.text = text
+	_loading_story_ui = false
+
+## Appends a streamed AI token into `_story_output` and scrolls to the bottom.
+func _append_story_output_token(token: String) -> void:
+	if _story_output == null or token.is_empty():
+		return
+	_loading_story_ui = true
+	var last_line: int = maxi(0, _story_output.get_line_count() - 1)
+	_story_output.insert_text(token, last_line, _story_output.get_line(last_line).length())
+	_story_output.scroll_vertical = _story_output.get_line_count()
+	_loading_story_ui = false
+
+## Tracks manual Stage 3 treatment edits and schedules debounced persistence + diagnostics.
+func _on_story_output_text_changed() -> void:
+	if _loading_story_ui or _owns_ai_stream:
+		return
+	_story_text = _story_output.text
+	_story_dirty = true
+	if _story_edit_timer != null:
+		_story_edit_timer.start()
+
+## Persists pending manual Stage 3 edits to DataStore undo history and refreshes diagnostics.
+func _commit_story_edit() -> void:
+	if _story_edit_timer != null:
+		_story_edit_timer.stop()
+	if not _story_dirty or _owns_ai_stream or _story_output == null:
+		return
+	_story_dirty = false
+	_story_text = _story_output.text
+	var ch: Dictionary = _get_active_chapter()
+	if not ch.is_empty() and str(ch.get("story_text", "")) != _story_text:
+		ch["story_text"] = _story_text
+		_save_active_project(false, "Edit story treatment")
+	_run_story_diagnostics()
+
+## Restores pre-stream Stage 3 treatment snapshot and diagnostics after Stop or AI error.
+func _restore_story_stream_snapshot() -> void:
+	if _story_output != null:
+		_story_output.editable = true
+	if _has_stream_snapshot:
+		_set_story_output_text(_story_stream_snapshot)
+		_has_stream_snapshot = false
+		_story_stream_snapshot = ""
+		_run_story_diagnostics()
+
+## Flushes pending manual treatment edits when hidden, or reloads deferred structure when shown.
+func _on_visibility_changed() -> void:
+	if not is_visible_in_tree():
+		_commit_story_edit()
+		return
+	if not _structure_dirty:
+		return
+	_structure_dirty = false
+	var pid: String = DataStore.active_project_id
+	if pid.is_empty():
+		_reset_empty_workspace()
+		return
+	var proj: Dictionary = DataStore.load_project(pid)
+	if not proj.is_empty():
+		_load_project_into_ui(proj)
 func _on_prompt_warning(warning_message: String) -> void:
-	_status_label.text = "Warning: %s" % warning_message
+	_status_label.text = Loc.t("status_warning_fmt") % warning_message
 func _on_stream_metrics_updated(tokens_per_sec: float, total_tokens: int) -> void:
 	if not _owns_ai_stream:
 		return
-	_metrics_label.text = "%.1f tok/s | %d tokens" % [tokens_per_sec, total_tokens]
+	_metrics_label.text = Loc.t("stream_metrics_fmt") % [tokens_per_sec, total_tokens]
 
 ## Stores structured Propp formula on active chapter, adds ordered Bank cards, and saves.
 func _on_send_formula_to_studio(
@@ -1270,7 +1677,7 @@ func _on_send_formula_to_studio(
 	var ch: Dictionary = _get_active_chapter()
 	ch["propp"] = ProjectSchemaCls.normalize_chapter_propp(propp_payload)
 	ProppStudioHelperCls.append_formula_cards_to_bank(
-		_get_active_bank(), beats, propp_payload, _next_bank_uid
+		_get_active_bank(), beats, propp_payload, _next_bank_uid, _get_bible()
 	)
 	BeatSlotDialogCls.select_framework_by_id(_framework_option, _subtype_option, framework_id)
 	ProppStudioHelperCls.refresh_formula_summary(_propp_ui, ch)
@@ -1308,6 +1715,7 @@ func _on_add_beat_to_studio(beat_id: int) -> void:
 	_status_label.text = "#%d %s" % [clamped, DataStore.get_beat_title(clamped)]
 ## Loads newly activated project from [DataStore] when `project_opened` emits.
 func _on_project_opened(project_id: String) -> void:
+	_structure_dirty = false
 	if _suppress_self_project_open and project_id == str(_project.get("id", "")):
 		_update_history_buttons()
 		return
@@ -1323,6 +1731,10 @@ func _on_project_opened(project_id: String) -> void:
 func _on_project_structure_changed(project_id: String, source_tab: String) -> void:
 	if source_tab == "beat_studio" or project_id != DataStore.active_project_id:
 		return
+	if not is_visible_in_tree():
+		_structure_dirty = true
+		return
+	_structure_dirty = false
 	var proj: Dictionary = DataStore.load_project(project_id)
 	if not proj.is_empty():
 		_load_project_into_ui(proj)
@@ -1341,6 +1753,9 @@ func _on_history_changed(_project_id: String) -> void:
 	_update_history_buttons()
 func _on_language_changed(_lang_code: String) -> void:
 	_apply_localization()
+	ChapterContinuityUICls.refresh_from_project(
+		_continuity_ui, _project, _get_active_chapter(), DataStore.language
+	)
 	BeatSlotDialogCls.populate_framework_dropdown(
 		_framework_option, _subtype_option, FRAMEWORK_CHOICES
 	)

@@ -35,11 +35,26 @@ var _compare_index: int = -1
 ## Cached diff result dictionary for `_selected_index` vs `_compare_index`.
 var _current_diff: Dictionary = {}
 
-## Cached list of changed beat diff dictionaries currently shown in `_changed_beats_list`.
-var _changed_beats: Array[Dictionary] = []
+## Cached list of changed sections (Bible, chapter treatment/structure, beats) in the list.
+var _changed_sections: Array[Dictionary] = []
 
-## Currently selected beat diff entry (`{}` when viewing all changed beats).
+## Currently selected section entry (`{}` when viewing all changes).
+var _selected_section: Dictionary = {}
+
+## Currently selected beat diff entry (`{}` when viewing all changes or a non-beat section).
 var _selected_beat_diff: Dictionary = {}
+
+## Whether timeline rows and diff inspector need refreshing when visible.
+var _timeline_dirty: bool = false
+
+## Whether localized toolbar/inspector strings need re-applying when visible.
+var _localization_dirty: bool = false
+
+## Whether a coalesced deferred refresh is already scheduled for the current frame.
+var _refresh_queued: bool = false
+
+## Total count of `_refresh_timeline()` executions (used by performance regression tests).
+var _refresh_count: int = 0
 
 const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
 
@@ -150,9 +165,13 @@ func _ready() -> void:
 	Events.project_opened.connect(_on_history_changed)
 	Events.project_deleted.connect(_on_history_changed)
 	Events.language_changed.connect(_on_language_changed)
+	visibility_changed.connect(_on_visibility_changed)
 
 	_apply_localization()
-	_refresh_timeline()
+	if is_visible_in_tree():
+		_refresh_timeline()
+	else:
+		_timeline_dirty = true
 
 
 ## Disconnects global [Events] signals when leaving the scene tree.
@@ -219,9 +238,8 @@ func _apply_localization() -> void:
 
 ## Rebuilds the timeline list newest-first, updates toolbar states, and refreshes inspector.
 func _refresh_timeline() -> void:
+	_refresh_count += 1
 	var focus_state: Dictionary = FocusLifecycleCls.capture_list_focus(_timeline_list)
-	for child: Node in _timeline_list.get_children():
-		child.queue_free()
 
 	var has_project: bool = not DataStore.active_project_id.is_empty()
 	var entries: Array[Dictionary] = []
@@ -237,7 +255,7 @@ func _refresh_timeline() -> void:
 	if not has_project or entries.is_empty():
 		_selected_index = -1
 		_compare_index = -1
-		_rebuild_timeline_rows([], -1)
+		_rebuild_timeline_rows([], -1, focus_state)
 		_populate_compare_options([])
 		_refresh_inspector()
 		return
@@ -247,16 +265,27 @@ func _refresh_timeline() -> void:
 	if _compare_index >= entries.size() or _compare_index == _selected_index:
 		_compare_index = -1
 
-	_rebuild_timeline_rows(entries, current_index)
+	_rebuild_timeline_rows(entries, current_index, focus_state)
 	_populate_compare_options(entries)
 	_refresh_inspector()
 
 
 ## Rebuilds the visual row cards inside `_timeline_list`.
-func _rebuild_timeline_rows(entries: Array[Dictionary], current_index: int) -> void:
+func _rebuild_timeline_rows(
+	entries: Array[Dictionary],
+	current_index: int,
+	focus_state: Dictionary = {}
+) -> void:
+	var effective_focus: Dictionary = (
+		focus_state if not focus_state.is_empty()
+		else FocusLifecycleCls.capture_list_focus(_timeline_list)
+	)
 	for child: Node in _timeline_list.get_children():
 		child.queue_free()
 	if entries.is_empty():
+		FocusLifecycleCls.restore_list_focus(
+			_timeline_list, effective_focus, _get_toolbar_fallback()
+		)
 		return
 
 	var btn_normal: StyleBoxFlat = ThemeBuilder.make_flat_box(COLOR_CLEAR, COLOR_CLEAR, 5, 0, 0)
@@ -272,7 +301,9 @@ func _rebuild_timeline_rows(entries: Array[Dictionary], current_index: int) -> v
 		)
 		_timeline_list.add_child(row)
 
-	FocusLifecycleCls.restore_list_focus(_timeline_list, {}, _get_toolbar_fallback())
+	FocusLifecycleCls.restore_list_focus(
+		_timeline_list, effective_focus, _get_toolbar_fallback()
+	)
 
 
 ## Builds one clickable timeline snapshot card with active and selected highlights.
@@ -409,8 +440,9 @@ func _populate_compare_options(entries: Array[Dictionary]) -> void:
 
 ## Computes and renders the diff between `_selected_index` and `_compare_index` (or active project).
 func _refresh_inspector() -> void:
-	_changed_beats.clear()
+	_changed_sections.clear()
 	_changed_beats_list.clear()
+	_selected_section = {}
 	_selected_beat_diff = {}
 	_current_diff = {}
 
@@ -434,42 +466,76 @@ func _refresh_inspector() -> void:
 		return
 
 	_current_diff = ScriptDiffCls.diff_projects(base_snap, target_snap)
-	var beats_var: Variant = _current_diff.get("changed_beats")
-	if beats_var is Array:
-		var arr: Array = beats_var
-		for item_var: Variant in arr:
-			if item_var is Dictionary:
-				_changed_beats.append(item_var)
+	_populate_changed_sections()
 
-	var changed_count: int = int(_current_diff.get("changed_beat_count", 0))
+	var total_changes: int = int(_current_diff.get("total_change_count", _changed_sections.size()))
 	var add_lines: int = int(_current_diff.get("added_lines", 0))
 	var del_lines: int = int(_current_diff.get("removed_lines", 0))
 	_diff_summary_label.text = (
 		Loc.t("history_no_changes")
-		if changed_count == 0
-		else Loc.t("history_diff_summary_fmt") % [changed_count, add_lines, del_lines]
+		if total_changes == 0
+		else Loc.t("history_diff_summary_fmt") % [total_changes, add_lines, del_lines]
 	)
 
 	_changed_beats_list.add_item(Loc.t("history_all_changed_beats"))
-	for beat_diff: Dictionary in _changed_beats:
-		_changed_beats_list.add_item(_format_beat_list_label(beat_diff))
+	for sec: Dictionary in _changed_sections:
+		_changed_beats_list.add_item(_format_section_list_label(sec))
 	_changed_beats_list.select(0)
 	_render_selected_diff(0)
 	_update_restore_buttons()
 
 
-## Renders either the full project diff (index 0) or a single beat diff (index >= 1).
+## Builds the unified `_changed_sections` array from `_current_diff`.
+func _populate_changed_sections() -> void:
+	var bible_var: Variant = _current_diff.get("bible_diff")
+	if bible_var is Dictionary and not (bible_var as Dictionary).is_empty():
+		_changed_sections.append({"kind": "bible", "chapter_id": "", "data": bible_var})
+	var chs_var: Variant = _current_diff.get("changed_chapters")
+	if chs_var is Array:
+		for ch_var: Variant in (chs_var as Array):
+			if ch_var is Dictionary:
+				var ch_d: Dictionary = ch_var
+				_changed_sections.append({
+					"kind": "chapter",
+					"chapter_id": str(ch_d.get("chapter_id", "")),
+					"data": ch_d
+				})
+	var beats_var: Variant = _current_diff.get("changed_beats")
+	if beats_var is Array:
+		for b_var: Variant in (beats_var as Array):
+			if b_var is Dictionary:
+				var b_d: Dictionary = b_var
+				_changed_sections.append({
+					"kind": "beat",
+					"chapter_id": str(b_d.get("chapter_id", "")),
+					"data": b_d
+				})
+
+
+## Renders either the full project diff (index 0) or a single changed section (index >= 1).
 func _render_selected_diff(list_idx: int) -> void:
-	if list_idx <= 0 or list_idx - 1 >= _changed_beats.size():
+	if list_idx <= 0 or list_idx - 1 >= _changed_sections.size():
+		_selected_section = {}
 		_selected_beat_diff = {}
 		_diff_rich_text.text = ScriptDiffCls.format_project_diff_bbcode(
 			_current_diff, DataStore.language
 		)
 	else:
-		_selected_beat_diff = _changed_beats[list_idx - 1]
-		_diff_rich_text.text = ScriptDiffCls.format_beat_diff_bbcode(
-			_selected_beat_diff, DataStore.language
-		)
+		_selected_section = _changed_sections[list_idx - 1]
+		var kind: String = str(_selected_section.get("kind", "beat"))
+		var data_var: Variant = _selected_section.get("data")
+		var data: Dictionary = data_var if data_var is Dictionary else {}
+		if kind == "bible":
+			_selected_beat_diff = {}
+			_diff_rich_text.text = ScriptDiffCls.format_bible_diff_bbcode(data, DataStore.language)
+		elif kind == "chapter":
+			_selected_beat_diff = {}
+			_diff_rich_text.text = ScriptDiffCls.format_chapter_diff_bbcode(
+				data, DataStore.language
+			)
+		else:
+			_selected_beat_diff = data
+			_diff_rich_text.text = ScriptDiffCls.format_beat_diff_bbcode(data, DataStore.language)
 	_update_restore_buttons()
 
 
@@ -487,10 +553,13 @@ func _update_restore_buttons() -> void:
 	_restore_full_btn.disabled = not has_snap
 
 
-## Resolves the chapter ID to restore from the selected beat or first affected chapter.
+## Resolves the chapter ID to restore from the selected section or first affected chapter.
 func _resolve_restore_chapter_id() -> String:
-	if not _selected_beat_diff.is_empty():
-		return str(_selected_beat_diff.get("chapter_id", ""))
+	if not _selected_section.is_empty():
+		var kind: String = str(_selected_section.get("kind", ""))
+		if kind == "bible":
+			return ""
+		return str(_selected_section.get("chapter_id", ""))
 	var chs_var: Variant = _current_diff.get("chapters_affected")
 	if chs_var is Array:
 		var chs: Array = chs_var
@@ -503,6 +572,26 @@ func _resolve_restore_chapter_id() -> String:
 func _format_entry_label(meta: Dictionary) -> String:
 	var raw_label: String = str(meta.get("label", "Edit"))
 	return Loc.t("history_initial_state") if raw_label == "Initial State" else raw_label
+
+
+## Formats one unified changed section row inside `_changed_beats_list`.
+func _format_section_list_label(sec: Dictionary) -> String:
+	var kind: String = str(sec.get("kind", "beat"))
+	var data_var: Variant = sec.get("data")
+	var data: Dictionary = data_var if data_var is Dictionary else {}
+	if kind == "bible":
+		var add_b: int = int(data.get("added_count", 0))
+		var del_b: int = int(data.get("removed_count", 0))
+		return "%s (+%d/-%d)" % [Loc.t("history_section_bible"), add_b, del_b]
+	if kind == "chapter":
+		var ch_num: int = int(data.get("chapter_num", 1))
+		var ch_title: String = str(data.get("chapter_title", "Chapter %d" % ch_num))
+		var add_c: int = int(data.get("added_count", 0))
+		var del_c: int = int(data.get("removed_count", 0))
+		return "[Ch %d] %s — %s (+%d/-%d)" % [
+			ch_num, ch_title, Loc.t("history_section_chapter_meta"), add_c, del_c
+		]
+	return _format_beat_list_label(data)
 
 
 ## Formats one changed beat row inside `_changed_beats_list`.
@@ -612,15 +701,52 @@ func _on_full_restore_confirmed() -> void:
 		print("[HistoryTab] Restored full project from snapshot #%d" % (_selected_index + 1))
 
 
-## Refreshes the timeline and diff inspector when project history or active project changes.
+## Flushes pending localization or timeline refreshes when the History tab becomes visible.
+func _on_visibility_changed() -> void:
+	if not is_visible_in_tree():
+		return
+	if _localization_dirty or _timeline_dirty:
+		_flush_pending_refresh()
+
+
+## Schedules a single coalesced deferred refresh for back-to-back signals in one frame.
+func _schedule_refresh() -> void:
+	if _refresh_queued:
+		return
+	_refresh_queued = true
+	call_deferred(&"_flush_pending_refresh")
+
+
+## Applies pending localization and/or timeline refresh once while visible.
+func _flush_pending_refresh() -> void:
+	_refresh_queued = false
+	if not is_visible_in_tree():
+		return
+	var need_localization: bool = _localization_dirty
+	var need_timeline: bool = _timeline_dirty
+	_localization_dirty = false
+	_timeline_dirty = false
+	if need_localization:
+		_apply_localization()
+	if need_timeline:
+		_refresh_timeline()
+
+
+## Marks timeline dirty and defers or coalesces refresh when history or active project changes.
 func _on_history_changed(_project_id: String) -> void:
-	_refresh_timeline()
+	_timeline_dirty = true
+	if not is_visible_in_tree():
+		return
+	_schedule_refresh()
 
 
-## Re-applies translations and rebuilds timeline and inspector on EN/RU language toggle.
+## Marks localization and timeline dirty and defers or coalesces refresh on language toggle.
 func _on_language_changed(_lang_code: String) -> void:
-	_apply_localization()
-	_refresh_timeline()
+	_localization_dirty = true
+	_timeline_dirty = true
+	if not is_visible_in_tree():
+		return
+	_schedule_refresh()
 
 
 ## Returns the first enabled toolbar button as a safe focus fallback.

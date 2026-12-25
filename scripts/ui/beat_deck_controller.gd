@@ -34,6 +34,7 @@ const BeatMatrixCellCls = preload("res://scripts/ui/beat_matrix_cell.gd")
 const BeatMatrixOpsCls = preload("res://scripts/ui/beat_matrix_ops.gd")
 const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
+const ProppArchetypeLinksCls = preload("res://scripts/data/propp_archetype_links.gd")
 
 ## Classic 12-stage Hero's Journey (Campbell / Vogler) index card definitions.
 const CAMPBELL_12_STAGES: Array[Dictionary] = [
@@ -167,10 +168,11 @@ static func create_custom_card(
 	uid: String,
 	title: String,
 	synopsis: String = "",
-	color_tag: String = ""
+	color_tag: String = "",
+	framework_meta: Dictionary = {}
 ) -> Dictionary:
 	var empty_beats: Array[int] = []
-	return {
+	var card: Dictionary = {
 		"uid": uid,
 		"beat_ids": empty_beats,
 		"custom_title": title.strip_edges(),
@@ -180,6 +182,10 @@ static func create_custom_card(
 		"locked": false,
 		"is_custom": true
 	}
+	var norm_meta: Dictionary = ProppArchetypeLinksCls.normalize_framework_meta(framework_meta)
+	if not norm_meta.is_empty():
+		card["framework_meta"] = norm_meta
+	return card
 
 
 ## Generates Beat Bank card dictionaries tailored to the active `deck_source`.
@@ -469,13 +475,23 @@ static func _build_campbell_cards(
 	for i: int in range(take):
 		var stage_idx: int = (start_offset + i) % total
 		var stage: Dictionary = CAMPBELL_12_STAGES[stage_idx]
+		var stage_num: int = int(stage.get("num", stage_idx + 1))
 		var title_s: String = "%d. %s" % [
-			int(stage.get("num", stage_idx + 1)),
+			stage_num,
 			str(stage.get("title_ru" if is_ru else "title_en", ""))
 		]
 		var syn_s: String = str(stage.get("syn_ru" if is_ru else "syn_en", ""))
+		var fw_meta: Dictionary = {
+			"framework_id": "campbell",
+			"stage_id": "campbell_%d" % stage_num,
+			"propp_symbol": "",
+			"propp_subtype": "",
+			"move_index": 0,
+			"move_label": "",
+			"repeat": 1
+		}
 		out.append(create_custom_card(
-			str(next_uid_fn.call()), title_s, syn_s, str(stage.get("color", "blue"))
+			str(next_uid_fn.call()), title_s, syn_s, str(stage.get("color", "blue")), fw_meta
 		))
 	return out
 
@@ -507,8 +523,18 @@ static func _build_propp_cards(
 		).strip_edges()
 		if syn_s.is_empty():
 			syn_s = str(fn_d.get("description", "")).strip_edges()
+		var fn_num: int = int(fn_d.get("number", 1))
+		var fw_meta: Dictionary = {
+			"framework_id": "propp",
+			"stage_id": "propp_%d" % fn_num,
+			"propp_symbol": sym,
+			"propp_subtype": "",
+			"move_index": 0,
+			"move_label": "",
+			"repeat": 1
+		}
 		out.append(create_custom_card(
-			str(next_uid_fn.call()), title_s, syn_s, _propp_color_for_num(int(fn_d.get("number", 1)))
+			str(next_uid_fn.call()), title_s, syn_s, _propp_color_for_num(fn_num), fw_meta
 		))
 	return out
 

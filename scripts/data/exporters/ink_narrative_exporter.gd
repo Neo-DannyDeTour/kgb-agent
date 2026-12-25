@@ -21,10 +21,17 @@ static func export_model(model: Dictionary) -> String:
 	var proj_var: Variant = model.get("project")
 	var proj: Dictionary = proj_var if proj_var is Dictionary else {}
 	var proj_title: String = _sanitize_single_line(str(proj.get("title", "Untitled Project")))
+	var entities: Array[Dictionary] = NarrativeExportModelCls.get_model_entities(model)
+	var entity_map: Dictionary = NarrativeExportModelCls.build_entity_map(model)
 	var lines: Array[String] = [
-		"// Exported from KGB Agent — %s" % proj_title,
-		""
+		"// Exported from KGB Agent — %s" % proj_title
 	]
+	var chapter_map: Dictionary = _build_chapter_map(model)
+	_append_metadata_header(lines, model)
+	if not entities.is_empty():
+		_append_bible_entities_comment(lines, entities)
+	else:
+		lines.append("")
 	var beats_var: Variant = model.get("beats")
 	var beats: Array = beats_var if beats_var is Array else []
 	if beats.is_empty():
@@ -39,19 +46,121 @@ static func export_model(model: Dictionary) -> String:
 	for beat_var: Variant in beats:
 		if not (beat_var is Dictionary):
 			continue
-		_append_beat_knot(lines, beat_var)
+		_append_beat_knot(lines, beat_var, chapter_map, entity_map)
 	return "\n".join(lines).strip_edges() + "\n"
 
 
+## Builds a `chapter_id -> chapter Dictionary` lookup map from `model["chapters"]`.
+static func _build_chapter_map(model: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	var chs_var: Variant = model.get("chapters")
+	if chs_var is Array:
+		for ch_var: Variant in (chs_var as Array):
+			if ch_var is Dictionary:
+				var ch: Dictionary = ch_var
+				var cid: String = str(ch.get("id", ""))
+				if not cid.is_empty():
+					out[cid] = ch
+	return out
+
+
+## Appends structured single-line header comments for Bible v2 metadata and chapter treatments.
+static func _append_metadata_header(lines: Array[String], model: Dictionary) -> void:
+	var bible_var: Variant = model.get("bible")
+	var bible: Dictionary = bible_var if bible_var is Dictionary else {}
+	var mech: String = _sanitize_comment(str(bible.get("gameplay_mechanics", "")))
+	if not mech.is_empty():
+		lines.append("// @kgb.bible.gameplay_mechanics: %s" % mech)
+	var arch_var: Variant = bible.get("propp_archetypes")
+	if arch_var is Dictionary:
+		var arch: Dictionary = arch_var
+		for key: String in NarrativeExportModelCls.PROPP_ARCHETYPE_KEYS:
+			var val: String = _sanitize_comment(str(arch.get(key, "")))
+			if not val.is_empty():
+				lines.append("// @kgb.bible.propp_archetype.%s: %s" % [key, val])
+	var ents_var: Variant = bible.get("entities")
+	if ents_var is Array:
+		for ent_var: Variant in (ents_var as Array):
+			if ent_var is Dictionary:
+				lines.append("// @kgb.bible.entity: %s" % _format_entity_comment(ent_var))
+	var chs_var: Variant = model.get("chapters")
+	if chs_var is Array:
+		for ch_var: Variant in (chs_var as Array):
+			if not (ch_var is Dictionary):
+				continue
+			var ch: Dictionary = ch_var
+			var cid: String = _sanitize_tag(str(ch.get("id", "")))
+			var treatment: String = _sanitize_comment(str(ch.get("story_text", "")))
+			if not cid.is_empty() and not treatment.is_empty():
+				lines.append("// @kgb.chapter.%s.story_text: %s" % [cid, treatment])
+
+
+## Formats one Bible v2 entity dictionary as a sanitized single-line comment payload.
+static func _format_entity_comment(ent: Dictionary) -> String:
+	var etype: String = _sanitize_tag(str(ent.get("type", "character")))
+	var slug: String = _sanitize_tag(str(ent.get("slug", "")))
+	var dname: String = _sanitize_comment(str(ent.get("display_name", slug)))
+	var parts: Array[String] = ["%s:%s" % [etype, slug], dname]
+	var role: String = _sanitize_comment(str(ent.get("role", "")))
+	if not role.is_empty():
+		parts.append("role=%s" % role)
+	var summary: String = _sanitize_comment(str(ent.get("summary", "")))
+	if not summary.is_empty():
+		parts.append("summary=%s" % summary)
+	if bool(ent.get("is_protagonist", false)):
+		parts.append("protagonist=true")
+	return " | ".join(parts)
+
+
+## Appends a sanitized top-of-file comment block summarizing structured Game Bible entities.
+static func _append_bible_entities_comment(
+	lines: Array[String],
+	entities: Array[Dictionary]
+) -> void:
+	lines.append("// Game Bible Entities:")
+	for ent: Dictionary in entities:
+		var etype: String = NarrativeExportModelCls.sanitize_identifier(
+			str(ent.get("type", "character")), "character"
+		)
+		var slug: String = NarrativeExportModelCls.sanitize_identifier(
+			str(ent.get("slug", "")), ""
+		)
+		if slug.is_empty():
+			continue
+		var dname: String = _sanitize_single_line(str(ent.get("display_name", slug)))
+		var role: String = _sanitize_single_line(str(ent.get("role", "")))
+		var summary: String = _sanitize_single_line(str(ent.get("summary", "")))
+		var is_protag: bool = (
+			etype == "character" and bool(ent.get("is_protagonist", false))
+		)
+		var line: String = "// - [%s] %s (%s:%s)" % [etype, dname, etype, slug]
+		if is_protag:
+			line += " [protagonist]"
+		if not role.is_empty():
+			line += " [%s]" % role
+		if not summary.is_empty():
+			line += " — %s" % summary
+		lines.append(line)
+	lines.append("")
+
+
 ## Appends one sanitized Ink knot (`=== knot ===`) with metadata tags, body, and diverts.
-static func _append_beat_knot(lines: Array[String], beat: Dictionary) -> void:
+static func _append_beat_knot(
+	lines: Array[String],
+	beat: Dictionary,
+	chapter_map: Dictionary = {},
+	entity_map: Dictionary = {}
+) -> void:
 	var node_id: String = str(beat.get("node_id", "seq_0100_b_1"))
 	var seq_code: String = _sanitize_tag(str(beat.get("seq_code", "")))
 	var seq_label: String = _sanitize_tag(str(beat.get("seq_label", "")))
 	var beat_uid: String = _sanitize_tag(str(beat.get("beat_uid", "")))
-	var ch_id: String = _sanitize_tag(str(beat.get("chapter_id", "")))
+	var raw_ch_id: String = str(beat.get("chapter_id", ""))
+	var ch_id: String = _sanitize_tag(raw_ch_id)
 	var ch_title: String = _sanitize_tag(str(beat.get("chapter_title", "")))
-	var heading: String = _sanitize_single_line(str(beat.get("heading", "")))
+	var heading: String = _sanitize_comment(str(beat.get("heading", "")))
+	var ch_var: Variant = chapter_map.get(raw_ch_id)
+	var ch: Dictionary = ch_var if ch_var is Dictionary else {}
 	lines.append("=== %s ===" % node_id)
 	if not heading.is_empty():
 		lines.append("// %s" % heading)
@@ -75,9 +184,54 @@ static func _append_beat_knot(lines: Array[String], beat: Dictionary) -> void:
 			var clean_tag: String = _sanitize_tag(str(tag_var))
 			if not clean_tag.is_empty():
 				lines.append("# tag:%s" % clean_tag)
+	_append_structuralist_tags(lines, beat, ch)
+	var seen_ent_tags: Dictionary = {}
+	for ent: Dictionary in NarrativeExportModelCls.resolve_beat_entities(beat, entity_map):
+		var etype: String = _sanitize_tag(NarrativeExportModelCls.sanitize_identifier(
+			str(ent.get("type", "character")), "character"
+		))
+		var slug: String = _sanitize_tag(NarrativeExportModelCls.sanitize_identifier(
+			str(ent.get("slug", "")), ""
+		))
+		if slug.is_empty():
+			continue
+		var tag_str: String = "%s:%s" % [etype, slug]
+		if not seen_ent_tags.has(tag_str):
+			seen_ent_tags[tag_str] = true
+			lines.append("# %s" % tag_str)
 	_append_beat_blocks(lines, beat)
 	_append_beat_transitions(lines, beat)
 	lines.append("")
+
+
+## Appends chapter structuralist tags and per-beat entity slug tags to an Ink knot.
+static func _append_structuralist_tags(
+	lines: Array[String],
+	beat: Dictionary,
+	ch: Dictionary
+) -> void:
+	var lens_id: String = _sanitize_tag(str(ch.get("craft_lens_id", "none")))
+	if not lens_id.is_empty() and lens_id != "none":
+		lines.append("# craft_lens:%s" % lens_id)
+	var propp_var: Variant = ch.get("propp")
+	if propp_var is Dictionary:
+		var formula: String = _sanitize_tag(
+			str((propp_var as Dictionary).get("formula_string", ""))
+		)
+		if not formula.is_empty():
+			lines.append("# propp_formula:%s" % formula)
+	var mods_var: Variant = ch.get("backtracking_mods")
+	if mods_var is Array:
+		for mod_var: Variant in (mods_var as Array):
+			var clean_mod: String = _sanitize_tag(str(mod_var))
+			if not clean_mod.is_empty():
+				lines.append("# backtracking_mod:%s" % clean_mod)
+	var slugs_var: Variant = beat.get("entity_slugs")
+	if slugs_var is Array:
+		for slug_var: Variant in (slugs_var as Array):
+			var clean_slug: String = _sanitize_tag(str(slug_var))
+			if not clean_slug.is_empty():
+				lines.append("# entity:%s" % clean_slug)
 
 
 ## Appends structured Fountain blocks formatted as valid Ink prose/dialogue lines.
@@ -170,9 +324,22 @@ static func _escape_ink_choice(text: String) -> String:
 	return _escape_ink_text(text).replace("[", "(").replace("]", ")")
 
 
-## Sanitizes text for an Ink `# key:value` tag (single line, no `#` or `//`).
+## Sanitizes text for an Ink `# key:value` tag (single line, no format-reserved tokens).
 static func _sanitize_tag(text: String) -> String:
-	return _sanitize_single_line(text).replace("#", "").replace("//", "/")
+	var s: String = _sanitize_single_line(text)
+	s = s.replace("#", "").replace("//", "/").replace("/*", "/").replace("*/", "/")
+	s = s.replace("---", "-").replace("===", "=").replace("::", ":")
+	s = s.replace("[", "(").replace("]", ")")
+	return s.strip_edges()
+
+
+## Sanitizes text for a single-line Ink `//` comment without format-reserved tokens.
+static func _sanitize_comment(text: String) -> String:
+	var s: String = _sanitize_single_line(text)
+	s = s.replace("//", "/").replace("/*", "/").replace("*/", "/").replace("#", "")
+	s = s.replace("---", "-").replace("===", "=").replace("::", ":")
+	s = s.replace("[", "(").replace("]", ")")
+	return s.strip_edges()
 
 
 ## Collapses newlines and trims whitespace to a safe single line.

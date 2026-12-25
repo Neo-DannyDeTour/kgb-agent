@@ -16,7 +16,9 @@
       ],
       "label": "Barney",
       "notes": "",
-      "chapter": "Black Mesa Inbound"
+      "chapter": "Black Mesa Inbound",
+      "label_ru": "Барни",
+      "notes_ru": ""
     },
     {
       "id": "hl1_002",
@@ -28,7 +30,9 @@
       ],
       "label": "scientists",
       "notes": "",
-      "chapter": "Black Mesa Inbound"
+      "chapter": "Black Mesa Inbound",
+      "label_ru": "учёные",
+      "notes_ru": ""
     },
     {
       "id": "hl1_003",
@@ -40,7 +44,9 @@
       ],
       "label": "robots",
       "notes": "",
-      "chapter": "Black Mesa Inbound"
+      "chapter": "Black Mesa Inbound",
+      "label_ru": "роботы",
+      "notes_ru": ""
     },
     {
       "id": "hl1_004",
@@ -52,7 +58,9 @@
       ],
       "label": "the rocket",
       "notes": "",
-      "chapter": "Black Mesa Inbound"
+      "chapter": "Black Mesa Inbound",
+      "label_ru": "ракета",
+      "notes_ru": ""
     },
     {
       "id": "hl1_005",
@@ -64,7 +72,9 @@
       ],
       "label": "helicopter",
       "notes": "",
-      "chapter": "Black Mesa Inbound"
+      "chapter": "Black Mesa Inbound",
+      "label_ru": "вертолёт",
+      "notes_ru": ""
     },
     {
       "id": "hl1_006",
@@ -76,7 +86,9 @@
       ],
       "label": "weird machines",
       "notes": "",
-      "chapter": "Black Mesa Inbound"
+      "chapter": "Black Mesa Inbound",
+      "label_ru": "странные механизмы",
+      "notes_ru": ""
     },
     {
       "id": "hl1_007",
@@ -88,7 +100,9 @@
       ],
       "label": "cool robot who's there just because",
       "notes": "",
-      "chapter": "Black Mesa Inbound"
+      "chapter": "Black Mesa Inbound",
+      "label_ru": "крутой робот, который тут просто так",
+      "notes_ru": ""
     },
     {
       "id": "hl1_008",
@@ -100,7 +114,9 @@
       ],
       "label": "G-Man",
       "notes": "",
-      "chapter": "Black Mesa Inbound"
+      "chapter": "Black Mesa Inbound",
+      "label_ru": "G-Man (Джи-мен)",
+      "notes_ru": ""
     },
     {
       "id": "hl1_009",
@@ -112,7 +128,9 @@
       ],
       "label": "Banter",
       "notes": "",
-      "chapter": "Black Mesa Inbound"
+      "chapter": "Black Mesa Inbound",
+      "label_ru": "болтовня / диалоги",
+      "notes_ru": ""
     },
     {
       "id": "hl1_010",
@@ -124,7 +142,9 @@
       ],
       "label": "Story Time",
       "notes": "",
-      "chapter": "Anomalous Materials"
+      "chapter": "Anomalous Materials",
+      "label_ru": "сюжетный момент",
+      "notes_ru": ""
     },
     {
       "id": "hl1_011",
@@ -136,7 +156,9 @@
       ],
       "label": "New Enemy/Weapon/Item/Character - HEV",
       "notes": "",
-      "chapter": "Anomalous Materials"
+      "chapter": "Anomalous Materials",
+      "label_ru": "новый предмет — костюм HEV",
+      "notes_ru": ""
     },
     {
       "id": "hl1_012",
@@ -149,7 +171,9 @@
       ],
       "label": "New Enemy/Weapon/Item/Character - Armor + Banter/Lore dump",
       "notes": "",
-      "chapter": "Anomalous Materials"
+      "chapter": "Anomalous Materials",
+      "label_ru": "новый предмет — броня + диалоги / лор",
+      "notes_ru": ""
     },
     {
       "id": "hl1_013",
@@ -161,7 +185,9 @@
       ],
       "label": "Backtracking",
       "notes": "",
-      "chapter": "Anomalous Materials"
+      "chapter": "Anomalous Materials",
+      "label_ru": "бэктрекинг",
+      "notes_ru": ""
     },
     {
       "id": "hl1_014",
@@ -173,7 +199,9 @@
       ],
       "label": "elevator",
       "notes": "",
-      "chapter": "Anomalous Materials"
+      "chapter": "Anomalous Materials",
+      "label_ru": "лифт",
+      "notes_ru": ""
     },
     {
       "id": "hl1_015",
@@ -185,7 +213,9 @@
       ],
       "label": "Story Time",
       "notes": "",
-      "chapter": "Anomalous Materials"
+      "chapter": "Anomalous Materials",
+      "label_ru": "сюжетный момент",
+      "notes_ru": ""
     },
     {
       "id": "hl1_016",
@@ -197,7 +227,9 @@
       ],
       "label": "Move Forward/Trail/Run Away and see what's happening around you",
       "notes": "",
-      "chapter": "Anomalous Materials"
+      "chapter": "Anomalous Materials",
+      "label_ru": "двигаемся вперёд / след / бегство и наблюдаем за происходящим вокруг",
+      "notes_ru": ""
     },
     {
       "id": "hl1_017",
@@ -209,7 +241,9 @@
       ],
       "label": "Story Time",
       "notes": "",
-      "chapter": "Anomalous Materials"
+      "chapter": "Anomalous Materials",
+      "label_ru": "сюжетный момент",
+      "notes_ru": ""
     },
     {
       "id": "hl1_018",
@@ -221,7 +255,9 @@
       ],
       "label": "Establishing Moment/Mood",
       "notes": "",
-      "chapter": "Anomalous Materials"
+      "chapter": "Anomalous Materials",
+      "label_ru": "создание настроения / экспозиция",
+      "notes_ru": ""
     },
     {
       "id": "hl1_019",
@@ -233,7 +269,9 @@
       ],
       "label": "Suddenly, unforeseen consequences!",
       "notes": "",
-      "chapter": "Anomalous Materials"
+      "chapter": "Anomalous Materials",
+      "label_ru": "Внезапно — непредвиденные последствия!",
+      "notes_ru": ""
     },
     {
       "id": "hl1_020",
@@ -245,7 +283,9 @@
       ],
       "label": "Backtracking",
       "notes": "Make it interesting by changing the context. The lab is now destroyed and full of enemies",
-      "chapter": "Unforeseen Consequences"
+      "chapter": "Unforeseen Consequences",
+      "label_ru": "бэктрекинг",
+      "notes_ru": "Сделай повтор интересным за счёт смены контекста: лаборатория теперь разрушена и полна врагов."
     },
     {
       "id": "hl1_021",
@@ -258,7 +298,9 @@
       ],
       "label": "Establishing Moment/Mood - a scientist is helping a guard",
       "notes": "",
-      "chapter": "Unforeseen Consequences"
+      "chapter": "Unforeseen Consequences",
+      "label_ru": "создание настроения — учёный помогает охраннику",
+      "notes_ru": ""
     },
     {
       "id": "hl1_022",
@@ -270,7 +312,9 @@
       ],
       "label": "Suddenly, explosions!",
       "notes": "",
-      "chapter": "Unforeseen Consequences"
+      "chapter": "Unforeseen Consequences",
+      "label_ru": "Внезапно — взрывы!",
+      "notes_ru": ""
     },
     {
       "id": "hl1_023",
@@ -284,7 +328,9 @@
       ],
       "label": "Story Time + Glimpse of Future Events/Locations/Characters/Enemies/Etc (headcrab)",
       "notes": "",
-      "chapter": "Unforeseen Consequences"
+      "chapter": "Unforeseen Consequences",
+      "label_ru": "сюжет + предзнаменование будущих событий/врагов (хэдкраб)",
+      "notes_ru": ""
     },
     {
       "id": "hl1_024",
@@ -296,7 +342,9 @@
       ],
       "label": "Ally NPC",
       "notes": "",
-      "chapter": "Unforeseen Consequences"
+      "chapter": "Unforeseen Consequences",
+      "label_ru": "союзный NPC",
+      "notes_ru": ""
     },
     {
       "id": "hl1_025",
@@ -308,7 +356,9 @@
       ],
       "label": "Suddenly, more explosions!",
       "notes": "",
-      "chapter": "Unforeseen Consequences"
+      "chapter": "Unforeseen Consequences",
+      "label_ru": "Внезапно — ещё больше взрывов!",
+      "notes_ru": ""
     },
     {
       "id": "hl1_026",
@@ -320,7 +370,9 @@
       ],
       "label": "Unique, One-Time Set Piece/scripted sequence - lasers",
       "notes": "",
-      "chapter": "Unforeseen Consequences"
+      "chapter": "Unforeseen Consequences",
+      "label_ru": "уникальная разовая сцена / скрипт — лазеры",
+      "notes_ru": ""
     },
     {
       "id": "hl1_027",
@@ -332,7 +384,9 @@
       ],
       "label": "New Enemy/Weapon/Item/Character - crowbar",
       "notes": "",
-      "chapter": "Unforeseen Consequences"
+      "chapter": "Unforeseen Consequences",
+      "label_ru": "новое оружие — монтировка",
+      "notes_ru": ""
     },
     {
       "id": "hl1_028",
@@ -345,7 +399,9 @@
       ],
       "label": "Suddenly, falling elevator!",
       "notes": "",
-      "chapter": "Unforeseen Consequences"
+      "chapter": "Unforeseen Consequences",
+      "label_ru": "Внезапно — падающий лифт!",
+      "notes_ru": ""
     },
     {
       "id": "hl1_029",
@@ -358,7 +414,9 @@
       ],
       "label": "Ally NPC + New Enemy - Barney and zombies",
       "notes": "",
-      "chapter": "Unforeseen Consequences"
+      "chapter": "Unforeseen Consequences",
+      "label_ru": "союзный NPC + новый враг — Барни и зомби",
+      "notes_ru": ""
     },
     {
       "id": "hl1_030",
@@ -371,7 +429,9 @@
       ],
       "label": "Optional Adventure/Challenge/Story Beat",
       "notes": "",
-      "chapter": "Unforeseen Consequences"
+      "chapter": "Unforeseen Consequences",
+      "label_ru": "опциональное приключение / испытание / сюжетный бит",
+      "notes_ru": ""
     },
     {
       "id": "hl1_031",
@@ -384,7 +444,9 @@
       ],
       "label": "Unique, One-Time Set Piece/Scripted Sequence - scientist is fighting headcrabs",
       "notes": "",
-      "chapter": "Unforeseen Consequences"
+      "chapter": "Unforeseen Consequences",
+      "label_ru": "уникальная разовая сцена — учёный отбивается от хэдкрабов",
+      "notes_ru": ""
     },
     {
       "id": "hl1_032",
@@ -396,7 +458,9 @@
       ],
       "label": "New Enemy - houndeye",
       "notes": "",
-      "chapter": "Unforeseen Consequences"
+      "chapter": "Unforeseen Consequences",
+      "label_ru": "новый враг — хаундай",
+      "notes_ru": ""
     },
     {
       "id": "hl1_033",
@@ -408,7 +472,9 @@
       ],
       "label": "New Enemy - headcrab",
       "notes": "",
-      "chapter": "Unforeseen Consequences"
+      "chapter": "Unforeseen Consequences",
+      "label_ru": "новый враг — хэдкраб",
+      "notes_ru": ""
     },
     {
       "id": "hl1_034",
@@ -420,7 +486,9 @@
       ],
       "label": "Traps/Environment as an Advantage.",
       "notes": "",
-      "chapter": "Unforeseen Consequences"
+      "chapter": "Unforeseen Consequences",
+      "label_ru": "ловушки и окружение в помощь",
+      "notes_ru": ""
     },
     {
       "id": "hl1_035",
@@ -432,7 +500,9 @@
       ],
       "label": "New Mechanic/Ability - health charger",
       "notes": "",
-      "chapter": "Unforeseen Consequences"
+      "chapter": "Unforeseen Consequences",
+      "label_ru": "новая механика — станция лечения",
+      "notes_ru": ""
     },
     {
       "id": "hl1_036",
@@ -444,7 +514,9 @@
       ],
       "label": "New Enemy - vortigaunts",
       "notes": "",
-      "chapter": "Unforeseen Consequences"
+      "chapter": "Unforeseen Consequences",
+      "label_ru": "новый враг — вортигонты",
+      "notes_ru": ""
     },
     {
       "id": "hl1_037",
@@ -457,7 +529,9 @@
       ],
       "label": "Find The Key/Valve/Card/Switch/Generator + Change of Movement Mechanics (swimming)",
       "notes": "",
-      "chapter": "Unforeseen Consequences"
+      "chapter": "Unforeseen Consequences",
+      "label_ru": "найди ключ/вентиль/переключатель + смена механики передвижения (плавание)",
+      "notes_ru": ""
     },
     {
       "id": "hl1_038",
@@ -470,7 +544,9 @@
       ],
       "label": "Unique, One-Time Set Piece/Scripted Sequence + Defend The Area against headcrabs",
       "notes": "",
-      "chapter": "Unforeseen Consequences"
+      "chapter": "Unforeseen Consequences",
+      "label_ru": "уникальная разовая сцена + оборона от хэдкрабов",
+      "notes_ru": ""
     },
     {
       "id": "hl1_039",
@@ -483,7 +559,9 @@
       ],
       "label": "Suddenly, the bridge collapses!",
       "notes": "",
-      "chapter": "Unforeseen Consequences"
+      "chapter": "Unforeseen Consequences",
+      "label_ru": "Внезапно — обрушение моста!",
+      "notes_ru": ""
     },
     {
       "id": "hl1_040",
@@ -495,7 +573,9 @@
       ],
       "label": "New Enemy bullsquid",
       "notes": "",
-      "chapter": "Unforeseen Consequences"
+      "chapter": "Unforeseen Consequences",
+      "label_ru": "новый враг — буллсквид",
+      "notes_ru": ""
     },
     {
       "id": "hl1_041",
@@ -507,7 +587,9 @@
       ],
       "label": "Platforming",
       "notes": "",
-      "chapter": "Unforeseen Consequences"
+      "chapter": "Unforeseen Consequences",
+      "label_ru": "платформинг",
+      "notes_ru": ""
     },
     {
       "id": "hl1_042",
@@ -519,7 +601,9 @@
       ],
       "label": "turn off electricity",
       "notes": "",
-      "chapter": "Office Complex"
+      "chapter": "Office Complex",
+      "label_ru": "отключить электричество",
+      "notes_ru": ""
     },
     {
       "id": "hl1_043",
@@ -531,7 +615,9 @@
       ],
       "label": "move objects + break windows",
       "notes": "",
-      "chapter": "Office Complex"
+      "chapter": "Office Complex",
+      "label_ru": "двигать объекты + разбивать окна",
+      "notes_ru": ""
     },
     {
       "id": "hl1_044",
@@ -543,7 +629,9 @@
       ],
       "label": "\"the floor is lava\" challenge",
       "notes": "",
-      "chapter": "Office Complex"
+      "chapter": "Office Complex",
+      "label_ru": "испытание «пол — это лава»",
+      "notes_ru": ""
     },
     {
       "id": "hl1_045",
@@ -555,7 +643,9 @@
       ],
       "label": "you can turn the lights on and off",
       "notes": "",
-      "chapter": "Office Complex"
+      "chapter": "Office Complex",
+      "label_ru": "можно включать и выключать свет",
+      "notes_ru": ""
     },
     {
       "id": "hl1_046",
@@ -567,7 +657,9 @@
       ],
       "label": "sudden changes of route",
       "notes": "",
-      "chapter": "Office Complex"
+      "chapter": "Office Complex",
+      "label_ru": "внезапные смены маршрута",
+      "notes_ru": ""
     },
     {
       "id": "hl1_047",
@@ -579,7 +671,9 @@
       ],
       "label": "suddenly, headcrabs!",
       "notes": "",
-      "chapter": "Office Complex"
+      "chapter": "Office Complex",
+      "label_ru": "внезапно — хэдкрабы!",
+      "notes_ru": ""
     },
     {
       "id": "hl1_048",
@@ -591,7 +685,9 @@
       ],
       "label": "move objects to get higher",
       "notes": "",
-      "chapter": "Office Complex"
+      "chapter": "Office Complex",
+      "label_ru": "двигать объекты, чтобы забраться выше",
+      "notes_ru": ""
     },
     {
       "id": "hl1_049",
@@ -603,7 +699,9 @@
       ],
       "label": "turrets",
       "notes": "",
-      "chapter": "Office Complex"
+      "chapter": "Office Complex",
+      "label_ru": "турели",
+      "notes_ru": ""
     },
     {
       "id": "hl1_050",
@@ -615,7 +713,9 @@
       ],
       "label": "NPC fights",
       "notes": "",
-      "chapter": "Office Complex"
+      "chapter": "Office Complex",
+      "label_ru": "схватки NPC между собой",
+      "notes_ru": ""
     },
     {
       "id": "hl1_051",
@@ -627,7 +727,9 @@
       ],
       "label": "scripted sequences (several)",
       "notes": "",
-      "chapter": "Office Complex"
+      "chapter": "Office Complex",
+      "label_ru": "скриптовые сцены (несколько)",
+      "notes_ru": ""
     },
     {
       "id": "hl1_052",
@@ -639,7 +741,9 @@
       ],
       "label": "vortigaunts + a great variety of other enemies: headcrabs, zombies, bullsquids, long tongue grabbies",
       "notes": "",
-      "chapter": "Office Complex"
+      "chapter": "Office Complex",
+      "label_ru": "вортигонты + большое разнообразие врагов: хэдкрабы, зомби, буллсквиды, барнаклы",
+      "notes_ru": ""
     },
     {
       "id": "hl1_053",
@@ -651,7 +755,9 @@
       ],
       "label": "a great deal of destructibility",
       "notes": "",
-      "chapter": "Office Complex"
+      "chapter": "Office Complex",
+      "label_ru": "высокая разрушаемость окружения",
+      "notes_ru": ""
     },
     {
       "id": "hl1_054",
@@ -663,7 +769,9 @@
       ],
       "label": "interesting set of props and enemies that tell stories",
       "notes": "",
-      "chapter": "Office Complex"
+      "chapter": "Office Complex",
+      "label_ru": "выразительные пропсы и враги, рассказывающие историю",
+      "notes_ru": ""
     },
     {
       "id": "hl1_055",
@@ -675,7 +783,9 @@
       ],
       "label": "platforming and navigation challenge",
       "notes": "",
-      "chapter": "Office Complex"
+      "chapter": "Office Complex",
+      "label_ru": "платформинг и навигационное испытание",
+      "notes_ru": ""
     },
     {
       "id": "hl1_056",
@@ -687,7 +797,9 @@
       ],
       "label": "vents have their own set of enemies and goodies to find",
       "notes": "",
-      "chapter": "Office Complex"
+      "chapter": "Office Complex",
+      "label_ru": "в вентиляции свой набор врагов и припасов",
+      "notes_ru": ""
     },
     {
       "id": "hl1_057",
@@ -700,7 +812,9 @@
       ],
       "label": "new gun + another completely unique scripted sequence",
       "notes": "",
-      "chapter": "Office Complex"
+      "chapter": "Office Complex",
+      "label_ru": "новое оружие + ещё одна уникальная скриптовая сцена",
+      "notes_ru": ""
     },
     {
       "id": "hl1_058",
@@ -716,7 +830,9 @@
       ],
       "label": "Unique, One-Time Set Piece/Scripted Sequence - a zombie is eating that guard + New Enemy/Weapon/Item/Character - tripmine + Tutorial - a scientists teaches us to avoid tripmines",
       "notes": "",
-      "chapter": "We've Got Hostiles"
+      "chapter": "We've Got Hostiles",
+      "label_ru": "уникальная сцена (зомби ест охранника) + новый элемент (растяжка) + туториал от учёного",
+      "notes_ru": ""
     },
     {
       "id": "hl1_059",
@@ -728,7 +844,9 @@
       ],
       "label": "New Enemy - turret",
       "notes": "",
-      "chapter": "We've Got Hostiles"
+      "chapter": "We've Got Hostiles",
+      "label_ru": "новый враг — турель",
+      "notes_ru": ""
     },
     {
       "id": "hl1_060",
@@ -740,7 +858,9 @@
       ],
       "label": "Combat",
       "notes": "",
-      "chapter": "We've Got Hostiles"
+      "chapter": "We've Got Hostiles",
+      "label_ru": "бой",
+      "notes_ru": ""
     },
     {
       "id": "hl1_061",
@@ -752,7 +872,9 @@
       ],
       "label": "Change of Movement Mechanics - slippery floors",
       "notes": "",
-      "chapter": "We've Got Hostiles"
+      "chapter": "We've Got Hostiles",
+      "label_ru": "смена механики передвижения — скользкие полы",
+      "notes_ru": ""
     },
     {
       "id": "hl1_062",
@@ -764,7 +886,9 @@
       ],
       "label": "New Enemy - HECU marines",
       "notes": "",
-      "chapter": "We've Got Hostiles"
+      "chapter": "We've Got Hostiles",
+      "label_ru": "новый враг — морпехи HECU",
+      "notes_ru": ""
     },
     {
       "id": "hl1_063",
@@ -776,7 +900,9 @@
       ],
       "label": "Combat",
       "notes": "",
-      "chapter": "We've Got Hostiles"
+      "chapter": "We've Got Hostiles",
+      "label_ru": "бой",
+      "notes_ru": ""
     },
     {
       "id": "hl1_064",
@@ -789,7 +915,9 @@
       ],
       "label": "New Enemy/Weapon/Item/Character - armor charger",
       "notes": "",
-      "chapter": "We've Got Hostiles"
+      "chapter": "We've Got Hostiles",
+      "label_ru": "новый элемент — зарядник брони",
+      "notes_ru": ""
     },
     {
       "id": "hl1_065",
@@ -801,7 +929,9 @@
       ],
       "label": "New Enemy - barnacle",
       "notes": "",
-      "chapter": "We've Got Hostiles"
+      "chapter": "We've Got Hostiles",
+      "label_ru": "новый враг — барнакл",
+      "notes_ru": ""
     },
     {
       "id": "hl1_066",
@@ -813,7 +943,9 @@
       ],
       "label": "Combat",
       "notes": "",
-      "chapter": "We've Got Hostiles"
+      "chapter": "We've Got Hostiles",
+      "label_ru": "бой",
+      "notes_ru": ""
     },
     {
       "id": "hl1_067",
@@ -826,7 +958,9 @@
       ],
       "label": "Change of Atmosphere/Pace/Assets - outside + Combat",
       "notes": "",
-      "chapter": "We've Got Hostiles"
+      "chapter": "We've Got Hostiles",
+      "label_ru": "смена атмосферы/темпа/ассетов — выход наружу + бой",
+      "notes_ru": ""
     },
     {
       "id": "hl1_068",
@@ -838,7 +972,9 @@
       ],
       "label": "Platforming",
       "notes": "",
-      "chapter": "We've Got Hostiles"
+      "chapter": "We've Got Hostiles",
+      "label_ru": "платформинг",
+      "notes_ru": ""
     },
     {
       "id": "hl1_069",
@@ -851,7 +987,9 @@
       ],
       "label": "Change of Movement Mechanics - lots of crawling",
       "notes": "",
-      "chapter": "We've Got Hostiles"
+      "chapter": "We've Got Hostiles",
+      "label_ru": "смена механики передвижения — много ползания",
+      "notes_ru": ""
     },
     {
       "id": "hl1_070",
@@ -864,7 +1002,9 @@
       ],
       "label": "Story Time + the loop is now finished",
       "notes": "",
-      "chapter": "We've Got Hostiles"
+      "chapter": "We've Got Hostiles",
+      "label_ru": "сюжетный момент + петля замкнулась",
+      "notes_ru": ""
     },
     {
       "id": "hl1_071",
@@ -877,7 +1017,9 @@
       ],
       "label": "Delay of Resolution - destroy that obstacle to move forward",
       "notes": "",
-      "chapter": "Blast Pit"
+      "chapter": "Blast Pit",
+      "label_ru": "отсрочка развязки — уничтожь преграду, чтобы пройти дальше",
+      "notes_ru": ""
     },
     {
       "id": "hl1_072",
@@ -890,7 +1032,9 @@
       ],
       "label": "Suddenly, zombie!",
       "notes": "",
-      "chapter": "Blast Pit"
+      "chapter": "Blast Pit",
+      "label_ru": "Внезапно — зомби!",
+      "notes_ru": ""
     },
     {
       "id": "hl1_073",
@@ -902,7 +1046,9 @@
       ],
       "label": "New Mechanic - on a rail",
       "notes": "",
-      "chapter": "Blast Pit"
+      "chapter": "Blast Pit",
+      "label_ru": "новая механика — поездка по рельсам",
+      "notes_ru": ""
     },
     {
       "id": "hl1_074",
@@ -914,7 +1060,9 @@
       ],
       "label": "Platforming/Traversal/The Floor is Lava",
       "notes": "",
-      "chapter": "Blast Pit"
+      "chapter": "Blast Pit",
+      "label_ru": "платформинг / перемещение / «пол — это лава»",
+      "notes_ru": ""
     },
     {
       "id": "hl1_075",
@@ -926,7 +1074,9 @@
       ],
       "label": "Change of Atmosphere/Pace/Assets - the blast pit",
       "notes": "",
-      "chapter": "Blast Pit"
+      "chapter": "Blast Pit",
+      "label_ru": "смена атмосферы/темпа — ракетная шахта (Blast Pit)",
+      "notes_ru": ""
     },
     {
       "id": "hl1_076",
@@ -938,7 +1088,9 @@
       ],
       "label": "Suddenly, tentacles!",
       "notes": "",
-      "chapter": "Blast Pit"
+      "chapter": "Blast Pit",
+      "label_ru": "Внезапно — тентакли!",
+      "notes_ru": ""
     },
     {
       "id": "hl1_077",
@@ -950,7 +1102,9 @@
       ],
       "label": "New Mechanic - throw grenades to bypass them",
       "notes": "",
-      "chapter": "Blast Pit"
+      "chapter": "Blast Pit",
+      "label_ru": "новая механика — отвлекаем их гранатами",
+      "notes_ru": ""
     },
     {
       "id": "hl1_078",
@@ -964,7 +1118,9 @@
       ],
       "label": "Tasks - activate the ventilator + Change of Movement Mechanics - flying",
       "notes": "",
-      "chapter": "Blast Pit"
+      "chapter": "Blast Pit",
+      "label_ru": "задача — включить вентилятор + смена передвижения (полёт)",
+      "notes_ru": ""
     },
     {
       "id": "hl1_079",
@@ -977,7 +1133,9 @@
       ],
       "label": "Tasks - activate water",
       "notes": "",
-      "chapter": "Blast Pit"
+      "chapter": "Blast Pit",
+      "label_ru": "задача — подать воду",
+      "notes_ru": ""
     },
     {
       "id": "hl1_080",
@@ -989,7 +1147,9 @@
       ],
       "label": "I missed the moment where Gordon got his shotgun and grenades",
       "notes": "",
-      "chapter": "Blast Pit"
+      "chapter": "Blast Pit",
+      "label_ru": "я пропустил момент, где Гордон получил дробовик и гранаты",
+      "notes_ru": ""
     },
     {
       "id": "hl1_081",
@@ -1001,7 +1161,9 @@
       ],
       "label": "Backtracking",
       "notes": "",
-      "chapter": "Blast Pit"
+      "chapter": "Blast Pit",
+      "label_ru": "бэктрекинг",
+      "notes_ru": ""
     },
     {
       "id": "hl1_082",
@@ -1014,7 +1176,9 @@
       ],
       "label": "Tasks - activate something else",
       "notes": "",
-      "chapter": "Blast Pit"
+      "chapter": "Blast Pit",
+      "label_ru": "задача — активировать ещё один механизм",
+      "notes_ru": ""
     },
     {
       "id": "hl1_083",
@@ -1026,7 +1190,9 @@
       ],
       "label": "Trap Room",
       "notes": "",
-      "chapter": "Blast Pit"
+      "chapter": "Blast Pit",
+      "label_ru": "комната-ловушка",
+      "notes_ru": ""
     },
     {
       "id": "hl1_084",
@@ -1040,7 +1206,9 @@
       ],
       "label": "Backtracking again + Filler",
       "notes": "",
-      "chapter": "Blast Pit"
+      "chapter": "Blast Pit",
+      "label_ru": "снова бэктрекинг + филлер",
+      "notes_ru": ""
     },
     {
       "id": "hl1_085",
@@ -1053,7 +1221,9 @@
       ],
       "label": "The loop is finished + Cutscene/Non-Interactive Bit - the tentacles are gone",
       "notes": "",
-      "chapter": "Blast Pit"
+      "chapter": "Blast Pit",
+      "label_ru": "петля замкнулась + катсцена — тентакли уничтожены",
+      "notes_ru": ""
     },
     {
       "id": "hl1_086",
@@ -1065,7 +1235,9 @@
       ],
       "label": "Change of Movement Mechanics - swimming",
       "notes": "",
-      "chapter": "Blast Pit"
+      "chapter": "Blast Pit",
+      "label_ru": "смена механики передвижения — плавание",
+      "notes_ru": ""
     },
     {
       "id": "hl1_087",
@@ -1077,7 +1249,9 @@
       ],
       "label": "Find The Key/Valve/Card/Switch/Generator",
       "notes": "",
-      "chapter": "Blast Pit"
+      "chapter": "Blast Pit",
+      "label_ru": "найди ключ / вентиль / карту / переключатель / генератор",
+      "notes_ru": ""
     },
     {
       "id": "hl1_088",
@@ -1089,7 +1263,9 @@
       ],
       "label": "Sudden Change of Route",
       "notes": "",
-      "chapter": "Blast Pit"
+      "chapter": "Blast Pit",
+      "label_ru": "внезапная смена маршрута",
+      "notes_ru": ""
     },
     {
       "id": "hl1_089",
@@ -1101,7 +1277,9 @@
       ],
       "label": "New Enemy - Gargantua",
       "notes": "",
-      "chapter": "Power Up"
+      "chapter": "Power Up",
+      "label_ru": "новый враг — Гаргантюа",
+      "notes_ru": ""
     },
     {
       "id": "hl1_090",
@@ -1113,7 +1291,9 @@
       ],
       "label": "Combat",
       "notes": "",
-      "chapter": "Power Up"
+      "chapter": "Power Up",
+      "label_ru": "бой",
+      "notes_ru": ""
     },
     {
       "id": "hl1_091",
@@ -1125,7 +1305,9 @@
       ],
       "label": "Combat",
       "notes": "",
-      "chapter": "Power Up"
+      "chapter": "Power Up",
+      "label_ru": "бой",
+      "notes_ru": ""
     },
     {
       "id": "hl1_092",
@@ -1137,7 +1319,9 @@
       ],
       "label": "Suddenly, the room collapses!",
       "notes": "",
-      "chapter": "Power Up"
+      "chapter": "Power Up",
+      "label_ru": "Внезапно — комната обрушивается!",
+      "notes_ru": ""
     },
     {
       "id": "hl1_093",
@@ -1149,7 +1333,9 @@
       ],
       "label": "Delay of Resolution",
       "notes": "",
-      "chapter": "Power Up"
+      "chapter": "Power Up",
+      "label_ru": "отсрочка развязки",
+      "notes_ru": ""
     },
     {
       "id": "hl1_094",
@@ -1161,7 +1347,9 @@
       ],
       "label": "Find The Key/Valve",
       "notes": "",
-      "chapter": "Power Up"
+      "chapter": "Power Up",
+      "label_ru": "найди ключ / вентиль",
+      "notes_ru": ""
     },
     {
       "id": "hl1_095",
@@ -1173,7 +1361,9 @@
       ],
       "label": "Combat",
       "notes": "",
-      "chapter": "Power Up"
+      "chapter": "Power Up",
+      "label_ru": "бой",
+      "notes_ru": ""
     },
     {
       "id": "hl1_096",
@@ -1186,7 +1376,9 @@
       ],
       "label": "Change of Atmosphere/Pace/Assets - some generator room",
       "notes": "",
-      "chapter": "Power Up"
+      "chapter": "Power Up",
+      "label_ru": "смена атмосферы — генераторный зал",
+      "notes_ru": ""
     },
     {
       "id": "hl1_097",
@@ -1199,7 +1391,9 @@
       ],
       "label": "Tasks - activate the generator",
       "notes": "",
-      "chapter": "Power Up"
+      "chapter": "Power Up",
+      "label_ru": "задача — запустить генератор",
+      "notes_ru": ""
     },
     {
       "id": "hl1_098",
@@ -1211,7 +1405,9 @@
       ],
       "label": "Backtracking",
       "notes": "",
-      "chapter": "Power Up"
+      "chapter": "Power Up",
+      "label_ru": "бэктрекинг",
+      "notes_ru": ""
     },
     {
       "id": "hl1_099",
@@ -1223,7 +1419,9 @@
       ],
       "label": "Traps/Environment as an Advantage.",
       "notes": "",
-      "chapter": "Power Up"
+      "chapter": "Power Up",
+      "label_ru": "ловушки и окружение в помощь",
+      "notes_ru": ""
     },
     {
       "id": "hl1_100",
@@ -1237,7 +1435,9 @@
       ],
       "label": "Change of Movement Mechanics (monorail) + Delay of Resolution (press a button)",
       "notes": "",
-      "chapter": "Power Up"
+      "chapter": "Power Up",
+      "label_ru": "смена передвижения (монорельс) + отсрочка развязки (нажми кнопку)",
+      "notes_ru": ""
     },
     {
       "id": "hl1_101",
@@ -1249,7 +1449,9 @@
       ],
       "label": "Story Time",
       "notes": "",
-      "chapter": "On A Rail"
+      "chapter": "On A Rail",
+      "label_ru": "сюжетный момент",
+      "notes_ru": ""
     },
     {
       "id": "hl1_102",
@@ -1261,7 +1463,9 @@
       ],
       "label": "Delay of Resolution",
       "notes": "",
-      "chapter": "On A Rail"
+      "chapter": "On A Rail",
+      "label_ru": "отсрочка развязки",
+      "notes_ru": ""
     },
     {
       "id": "hl1_103",
@@ -1274,7 +1478,9 @@
       ],
       "label": "Old Mechanic - New Context/Alternative use of old mechanics - shoot an arrow to change path",
       "notes": "",
-      "chapter": "On A Rail"
+      "chapter": "On A Rail",
+      "label_ru": "старая механика в новом контексте — стреляй в стрелку, чтобы сменить путь",
+      "notes_ru": ""
     },
     {
       "id": "hl1_104",
@@ -1286,7 +1492,9 @@
       ],
       "label": "Combat",
       "notes": "",
-      "chapter": "On A Rail"
+      "chapter": "On A Rail",
+      "label_ru": "бой",
+      "notes_ru": ""
     },
     {
       "id": "hl1_105",
@@ -1299,7 +1507,9 @@
       ],
       "label": "NPCs Fight Each Other.",
       "notes": "",
-      "chapter": "On A Rail"
+      "chapter": "On A Rail",
+      "label_ru": "NPC сражаются друг с другом",
+      "notes_ru": ""
     },
     {
       "id": "hl1_106",
@@ -1311,7 +1521,9 @@
       ],
       "label": "Move Forward",
       "notes": "",
-      "chapter": "On A Rail"
+      "chapter": "On A Rail",
+      "label_ru": "двигаемся вперёд",
+      "notes_ru": ""
     },
     {
       "id": "hl1_107",
@@ -1324,7 +1536,9 @@
       ],
       "label": "NPCs Fight Each Other.",
       "notes": "",
-      "chapter": "On A Rail"
+      "chapter": "On A Rail",
+      "label_ru": "NPC сражаются друг с другом",
+      "notes_ru": ""
     },
     {
       "id": "hl1_108",
@@ -1336,7 +1550,9 @@
       ],
       "label": "Suddenly, headcrabs!",
       "notes": "",
-      "chapter": "On A Rail"
+      "chapter": "On A Rail",
+      "label_ru": "Внезапно — хэдкрабы!",
+      "notes_ru": ""
     },
     {
       "id": "hl1_109",
@@ -1348,7 +1564,9 @@
       ],
       "label": "New Enemy - bunker",
       "notes": "",
-      "chapter": "On A Rail"
+      "chapter": "On A Rail",
+      "label_ru": "новый враг — бункер",
+      "notes_ru": ""
     },
     {
       "id": "hl1_110",
@@ -1360,7 +1578,9 @@
       ],
       "label": "New Enemy - rockets",
       "notes": "",
-      "chapter": "On A Rail"
+      "chapter": "On A Rail",
+      "label_ru": "новый враг — ракеты",
+      "notes_ru": ""
     },
     {
       "id": "hl1_111",
@@ -1372,7 +1592,9 @@
       ],
       "label": "Find The Key/Valve",
       "notes": "",
-      "chapter": "On A Rail"
+      "chapter": "On A Rail",
+      "label_ru": "найди ключ / вентиль",
+      "notes_ru": ""
     },
     {
       "id": "hl1_112",
@@ -1384,7 +1606,9 @@
       ],
       "label": "Difficulty Progression/Advanced Challenge",
       "notes": "",
-      "chapter": "On A Rail"
+      "chapter": "On A Rail",
+      "label_ru": "рост сложности / продвинутое испытание",
+      "notes_ru": ""
     },
     {
       "id": "hl1_113",
@@ -1397,7 +1621,9 @@
       ],
       "label": "Delay of Resolution - avoid electricity and shoot the arrow",
       "notes": "",
-      "chapter": "On A Rail"
+      "chapter": "On A Rail",
+      "label_ru": "отсрочка развязки — избегай электричества и стреляй в стрелку",
+      "notes_ru": ""
     },
     {
       "id": "hl1_114",
@@ -1409,7 +1635,9 @@
       ],
       "label": "Combat",
       "notes": "",
-      "chapter": "On A Rail"
+      "chapter": "On A Rail",
+      "label_ru": "бой",
+      "notes_ru": ""
     },
     {
       "id": "hl1_115",
@@ -1422,7 +1650,9 @@
       ],
       "label": "Tasks - shoot the rocket",
       "notes": "",
-      "chapter": "On A Rail"
+      "chapter": "On A Rail",
+      "label_ru": "задача — запустить ракету",
+      "notes_ru": ""
     },
     {
       "id": "hl1_116",
@@ -1434,7 +1664,9 @@
       ],
       "label": "Unique, One-Time Set Piece/Scripted Sequence",
       "notes": "",
-      "chapter": "Apprehension"
+      "chapter": "Apprehension",
+      "label_ru": "уникальная разовая сцена / скрипт",
+      "notes_ru": ""
     },
     {
       "id": "hl1_117",
@@ -1446,7 +1678,9 @@
       ],
       "label": "Movement Mechanics (swimming)",
       "notes": "",
-      "chapter": "Apprehension"
+      "chapter": "Apprehension",
+      "label_ru": "механика передвижения (плавание)",
+      "notes_ru": ""
     },
     {
       "id": "hl1_118",
@@ -1458,7 +1692,9 @@
       ],
       "label": "Puzzle",
       "notes": "",
-      "chapter": "Apprehension"
+      "chapter": "Apprehension",
+      "label_ru": "пазл",
+      "notes_ru": ""
     },
     {
       "id": "hl1_119",
@@ -1470,7 +1706,9 @@
       ],
       "label": "Glimpse of Future Events/Locations/Characters/Enemies/Etc",
       "notes": "",
-      "chapter": "Apprehension"
+      "chapter": "Apprehension",
+      "label_ru": "предзнаменование будущих событий / локаций / врагов",
+      "notes_ru": ""
     },
     {
       "id": "hl1_120",
@@ -1482,7 +1720,9 @@
       ],
       "label": "New Enemy/Weapon",
       "notes": "",
-      "chapter": "Apprehension"
+      "chapter": "Apprehension",
+      "label_ru": "новый враг / оружие",
+      "notes_ru": ""
     },
     {
       "id": "hl1_121",
@@ -1494,7 +1734,9 @@
       ],
       "label": "Change of Movement Mechanics",
       "notes": "",
-      "chapter": "Apprehension"
+      "chapter": "Apprehension",
+      "label_ru": "смена механики передвижения",
+      "notes_ru": ""
     },
     {
       "id": "hl1_122",
@@ -1506,7 +1748,9 @@
       ],
       "label": "Platforming",
       "notes": "",
-      "chapter": "Apprehension"
+      "chapter": "Apprehension",
+      "label_ru": "платформинг",
+      "notes_ru": ""
     },
     {
       "id": "hl1_123",
@@ -1518,7 +1762,9 @@
       ],
       "label": "Combat",
       "notes": "",
-      "chapter": "Apprehension"
+      "chapter": "Apprehension",
+      "label_ru": "бой",
+      "notes_ru": ""
     },
     {
       "id": "hl1_124",
@@ -1530,7 +1776,9 @@
       ],
       "label": "Banter/Lore dump",
       "notes": "",
-      "chapter": "Apprehension"
+      "chapter": "Apprehension",
+      "label_ru": "диалоги / подача лора",
+      "notes_ru": ""
     },
     {
       "id": "hl1_125",
@@ -1542,7 +1790,9 @@
       ],
       "label": "Combat",
       "notes": "",
-      "chapter": "Apprehension"
+      "chapter": "Apprehension",
+      "label_ru": "бой",
+      "notes_ru": ""
     },
     {
       "id": "hl1_126",
@@ -1554,7 +1804,9 @@
       ],
       "label": "New Enemy/Weapon - assassins",
       "notes": "",
-      "chapter": "Apprehension"
+      "chapter": "Apprehension",
+      "label_ru": "новый враг — ассасины (Black Ops)",
+      "notes_ru": ""
     },
     {
       "id": "hl1_127",
@@ -1566,7 +1818,9 @@
       ],
       "label": "Find The Key/Valve",
       "notes": "",
-      "chapter": "Apprehension"
+      "chapter": "Apprehension",
+      "label_ru": "найди ключ / вентиль",
+      "notes_ru": ""
     },
     {
       "id": "hl1_128",
@@ -1578,7 +1832,9 @@
       ],
       "label": "Cutscene/Non-Interactive Bit",
       "notes": "",
-      "chapter": "Apprehension"
+      "chapter": "Apprehension",
+      "label_ru": "катсцена / неинтерактивный фрагмент",
+      "notes_ru": ""
     },
     {
       "id": "hl1_129",
@@ -1591,7 +1847,9 @@
       ],
       "label": "Trap Room + Take WEAPONS Away From The Player.",
       "notes": "",
-      "chapter": "Apprehension"
+      "chapter": "Apprehension",
+      "label_ru": "комната-ловушка + отбираем ОРУЖИЕ у игрока",
+      "notes_ru": ""
     },
     {
       "id": "hl1_130",
@@ -1603,7 +1861,9 @@
       ],
       "label": "Find The Key/Valve",
       "notes": "",
-      "chapter": "Residue Processing"
+      "chapter": "Residue Processing",
+      "label_ru": "найди ключ / вентиль",
+      "notes_ru": ""
     },
     {
       "id": "hl1_131",
@@ -1616,7 +1876,9 @@
       ],
       "label": "NPCs Fight Each Other.",
       "notes": "",
-      "chapter": "Residue Processing"
+      "chapter": "Residue Processing",
+      "label_ru": "NPC сражаются друг с другом",
+      "notes_ru": ""
     },
     {
       "id": "hl1_132",
@@ -1628,7 +1890,9 @@
       ],
       "label": "Platforming/Traversal/The Floor is Lava",
       "notes": "",
-      "chapter": "Residue Processing"
+      "chapter": "Residue Processing",
+      "label_ru": "платформинг / перемещение / «пол — это лава»",
+      "notes_ru": ""
     },
     {
       "id": "hl1_133",
@@ -1640,7 +1904,9 @@
       ],
       "label": "Difficulty Progression/Advanced Challenge",
       "notes": "",
-      "chapter": "Residue Processing"
+      "chapter": "Residue Processing",
+      "label_ru": "рост сложности / продвинутое испытание",
+      "notes_ru": ""
     },
     {
       "id": "hl1_134",
@@ -1652,7 +1918,9 @@
       ],
       "label": "Movement Mechanics (swimming)",
       "notes": "",
-      "chapter": "Residue Processing"
+      "chapter": "Residue Processing",
+      "label_ru": "механика передвижения (плавание)",
+      "notes_ru": ""
     },
     {
       "id": "hl1_135",
@@ -1664,7 +1932,9 @@
       ],
       "label": "Find The Key/Valve/Card/Switch/Generator",
       "notes": "",
-      "chapter": "Residue Processing"
+      "chapter": "Residue Processing",
+      "label_ru": "найди ключ / вентиль / карту / переключатель / генератор",
+      "notes_ru": ""
     },
     {
       "id": "hl1_136",
@@ -1676,7 +1946,9 @@
       ],
       "label": "Delay of Resolution",
       "notes": "",
-      "chapter": "Residue Processing"
+      "chapter": "Residue Processing",
+      "label_ru": "отсрочка развязки",
+      "notes_ru": ""
     },
     {
       "id": "hl1_137",
@@ -1688,7 +1960,9 @@
       ],
       "label": "Trap Room",
       "notes": "",
-      "chapter": "Residue Processing"
+      "chapter": "Residue Processing",
+      "label_ru": "комната-ловушка",
+      "notes_ru": ""
     },
     {
       "id": "hl1_138",
@@ -1700,7 +1974,9 @@
       ],
       "label": "Platforming/Traversal/The Floor is Lava",
       "notes": "",
-      "chapter": "Residue Processing"
+      "chapter": "Residue Processing",
+      "label_ru": "платформинг / перемещение / «пол — это лава»",
+      "notes_ru": ""
     },
     {
       "id": "hl1_139",
@@ -1712,7 +1988,9 @@
       ],
       "label": "Combat",
       "notes": "",
-      "chapter": "Questionable Ethics"
+      "chapter": "Questionable Ethics",
+      "label_ru": "бой",
+      "notes_ru": ""
     },
     {
       "id": "hl1_140",
@@ -1725,7 +2003,9 @@
       ],
       "label": "Change of Atmosphere/Pace/Assets + New Enemy",
       "notes": "",
-      "chapter": "Questionable Ethics"
+      "chapter": "Questionable Ethics",
+      "label_ru": "смена атмосферы/темпа + новый враг",
+      "notes_ru": ""
     },
     {
       "id": "hl1_141",
@@ -1738,7 +2018,9 @@
       ],
       "label": "Combat + Loop/Spiral/Hub Chapter",
       "notes": "",
-      "chapter": "Questionable Ethics"
+      "chapter": "Questionable Ethics",
+      "label_ru": "бой + петля / спираль / хаб",
+      "notes_ru": ""
     },
     {
       "id": "hl1_142",
@@ -1750,7 +2032,9 @@
       ],
       "label": "Unique, One-Time Set Piece/Scripted Sequence - incinerator",
       "notes": "",
-      "chapter": "Questionable Ethics"
+      "chapter": "Questionable Ethics",
+      "label_ru": "уникальная разовая сцена — мусоросжигатель",
+      "notes_ru": ""
     },
     {
       "id": "hl1_143",
@@ -1763,7 +2047,9 @@
       ],
       "label": "NPCs Fight Each Other.",
       "notes": "",
-      "chapter": "Questionable Ethics"
+      "chapter": "Questionable Ethics",
+      "label_ru": "NPC сражаются друг с другом",
+      "notes_ru": ""
     },
     {
       "id": "hl1_144",
@@ -1776,7 +2062,9 @@
       ],
       "label": "Tasks - activate some laser",
       "notes": "",
-      "chapter": "Questionable Ethics"
+      "chapter": "Questionable Ethics",
+      "label_ru": "задача — активировать лазер",
+      "notes_ru": ""
     },
     {
       "id": "hl1_145",
@@ -1788,7 +2076,9 @@
       ],
       "label": "Find The Key/Valve/Card/Switch/Generator",
       "notes": "",
-      "chapter": "Questionable Ethics"
+      "chapter": "Questionable Ethics",
+      "label_ru": "найди ключ / вентиль / карту / переключатель / генератор",
+      "notes_ru": ""
     },
     {
       "id": "hl1_146",
@@ -1800,7 +2090,9 @@
       ],
       "label": "Unique, One-Time Set Piece/Scripted Sequence - surgical whatever",
       "notes": "",
-      "chapter": "Questionable Ethics"
+      "chapter": "Questionable Ethics",
+      "label_ru": "уникальная разовая сцена — хирургическая установка",
+      "notes_ru": ""
     },
     {
       "id": "hl1_147",
@@ -1812,7 +2104,9 @@
       ],
       "label": "Ally NPC",
       "notes": "",
-      "chapter": "Questionable Ethics"
+      "chapter": "Questionable Ethics",
+      "label_ru": "союзный NPC",
+      "notes_ru": ""
     },
     {
       "id": "hl1_148",
@@ -1825,7 +2119,9 @@
       ],
       "label": "The loop is complete + Banter/Lore dump",
       "notes": "",
-      "chapter": "Questionable Ethics"
+      "chapter": "Questionable Ethics",
+      "label_ru": "петля замкнулась + диалоги / лор",
+      "notes_ru": ""
     },
     {
       "id": "hl1_149",
@@ -1837,7 +2133,9 @@
       ],
       "label": "Combat",
       "notes": "",
-      "chapter": "Surface Tension"
+      "chapter": "Surface Tension",
+      "label_ru": "бой",
+      "notes_ru": ""
     },
     {
       "id": "hl1_150",
@@ -1849,7 +2147,9 @@
       ],
       "label": "New Enemy",
       "notes": "",
-      "chapter": "Surface Tension"
+      "chapter": "Surface Tension",
+      "label_ru": "новый враг",
+      "notes_ru": ""
     },
     {
       "id": "hl1_151",
@@ -1861,7 +2161,9 @@
       ],
       "label": "Find The Key/Valve/Card/Switch/Generator",
       "notes": "",
-      "chapter": "Surface Tension"
+      "chapter": "Surface Tension",
+      "label_ru": "найди ключ / вентиль / карту / переключатель / генератор",
+      "notes_ru": ""
     },
     {
       "id": "hl1_152",
@@ -1874,7 +2176,9 @@
       ],
       "label": "Callback - the fish is back",
       "notes": "",
-      "chapter": "Surface Tension"
+      "chapter": "Surface Tension",
+      "label_ru": "напоминание — рыба (ихтиозавр) вернулась",
+      "notes_ru": ""
     },
     {
       "id": "hl1_153",
@@ -1886,7 +2190,9 @@
       ],
       "label": "Find The Key/Valve",
       "notes": "",
-      "chapter": "Surface Tension"
+      "chapter": "Surface Tension",
+      "label_ru": "найди ключ / вентиль",
+      "notes_ru": ""
     },
     {
       "id": "hl1_154",
@@ -1898,7 +2204,9 @@
       ],
       "label": "Trap Room. Minefield qualifies. Why not?",
       "notes": "",
-      "chapter": "Surface Tension"
+      "chapter": "Surface Tension",
+      "label_ru": "комната-ловушка: минное поле вполне подходит, почему бы и нет?",
+      "notes_ru": ""
     },
     {
       "id": "hl1_155",
@@ -1910,7 +2218,9 @@
       ],
       "label": "Find The Key/Valve/Card/Switch/Generator",
       "notes": "",
-      "chapter": "Surface Tension"
+      "chapter": "Surface Tension",
+      "label_ru": "найди ключ / вентиль / карту / переключатель / генератор",
+      "notes_ru": ""
     },
     {
       "id": "hl1_156",
@@ -1922,7 +2232,9 @@
       ],
       "label": "Platforming/Traversal/The Floor is Lava",
       "notes": "",
-      "chapter": "Surface Tension"
+      "chapter": "Surface Tension",
+      "label_ru": "платформинг / перемещение / «пол — это лава»",
+      "notes_ru": ""
     },
     {
       "id": "hl1_157",
@@ -1934,7 +2246,9 @@
       ],
       "label": "New Enemy/Weapon/ - RPG",
       "notes": "",
-      "chapter": "Surface Tension"
+      "chapter": "Surface Tension",
+      "label_ru": "новое оружие — RPG",
+      "notes_ru": ""
     },
     {
       "id": "hl1_158",
@@ -1947,7 +2261,9 @@
       ],
       "label": "Suddenly, headcrab!",
       "notes": "",
-      "chapter": "Surface Tension"
+      "chapter": "Surface Tension",
+      "label_ru": "Внезапно — хэдкраб!",
+      "notes_ru": ""
     },
     {
       "id": "hl1_159",
@@ -1960,7 +2276,9 @@
       ],
       "label": "Big Battle",
       "notes": "",
-      "chapter": "Surface Tension"
+      "chapter": "Surface Tension",
+      "label_ru": "большая битва",
+      "notes_ru": ""
     },
     {
       "id": "hl1_160",
@@ -1972,7 +2290,9 @@
       ],
       "label": "New Enemy - tank",
       "notes": "",
-      "chapter": "Surface Tension"
+      "chapter": "Surface Tension",
+      "label_ru": "новый враг — танк",
+      "notes_ru": ""
     },
     {
       "id": "hl1_161",
@@ -1985,7 +2305,9 @@
       ],
       "label": "New Enemy - sniper",
       "notes": "",
-      "chapter": "Surface Tension"
+      "chapter": "Surface Tension",
+      "label_ru": "новый враг — снайпер",
+      "notes_ru": ""
     },
     {
       "id": "hl1_162",
@@ -1997,7 +2319,9 @@
       ],
       "label": "Trap Room",
       "notes": "",
-      "chapter": "Surface Tension"
+      "chapter": "Surface Tension",
+      "label_ru": "комната-ловушка",
+      "notes_ru": ""
     },
     {
       "id": "hl1_163",
@@ -2009,7 +2333,9 @@
       ],
       "label": "Find The Key/Valve/Card/Switch/Generator",
       "notes": "",
-      "chapter": "Surface Tension"
+      "chapter": "Surface Tension",
+      "label_ru": "найди ключ / вентиль / карту / переключатель / генератор",
+      "notes_ru": ""
     },
     {
       "id": "hl1_164",
@@ -2021,7 +2347,9 @@
       ],
       "label": "New Enemy/Weapon/ - fly launcher",
       "notes": "",
-      "chapter": "Surface Tension"
+      "chapter": "Surface Tension",
+      "label_ru": "новое оружие — мухопушка (Hivehand)",
+      "notes_ru": ""
     },
     {
       "id": "hl1_165",
@@ -2033,7 +2361,9 @@
       ],
       "label": "Combat",
       "notes": "",
-      "chapter": "Surface Tension"
+      "chapter": "Surface Tension",
+      "label_ru": "бой",
+      "notes_ru": ""
     },
     {
       "id": "hl1_166",
@@ -2045,7 +2375,9 @@
       ],
       "label": "Ally NPC",
       "notes": "",
-      "chapter": "Surface Tension"
+      "chapter": "Surface Tension",
+      "label_ru": "союзный NPC",
+      "notes_ru": ""
     },
     {
       "id": "hl1_167",
@@ -2058,7 +2390,9 @@
       ],
       "label": "Combat + Unique, One-Time Set Piece/Scripted Sequence",
       "notes": "",
-      "chapter": "Surface Tension"
+      "chapter": "Surface Tension",
+      "label_ru": "бой + уникальная разовая сцена",
+      "notes_ru": ""
     },
     {
       "id": "hl1_168",
@@ -2071,7 +2405,9 @@
       ],
       "label": "- Old Mechanic - New Context/Alternative use of old mechanics - use a turret to open doors",
       "notes": "",
-      "chapter": "Surface Tension"
+      "chapter": "Surface Tension",
+      "label_ru": "старая механика в новом контексте — используем турель, чтобы открыть двери",
+      "notes_ru": ""
     },
     {
       "id": "hl1_169",
@@ -2084,7 +2420,9 @@
       ],
       "label": "Turret/Sniper Section",
       "notes": "",
-      "chapter": "Surface Tension"
+      "chapter": "Surface Tension",
+      "label_ru": "секция с турелью / снайпером",
+      "notes_ru": ""
     },
     {
       "id": "hl1_170",
@@ -2096,7 +2434,9 @@
       ],
       "label": "New Mechanic/Ability - jumping pads",
       "notes": "",
-      "chapter": "Surface Tension"
+      "chapter": "Surface Tension",
+      "label_ru": "новая механика — трамплины",
+      "notes_ru": ""
     },
     {
       "id": "hl1_171",
@@ -2108,7 +2448,9 @@
       ],
       "label": "New Enemy/Weapon/ - snarks",
       "notes": "",
-      "chapter": "Surface Tension"
+      "chapter": "Surface Tension",
+      "label_ru": "новое оружие — снарки",
+      "notes_ru": ""
     },
     {
       "id": "hl1_172",
@@ -2120,7 +2462,9 @@
       ],
       "label": "Unique, One-Time Set Piece/Scripted Sequence",
       "notes": "",
-      "chapter": "Surface Tension"
+      "chapter": "Surface Tension",
+      "label_ru": "уникальная разовая сцена / скрипт",
+      "notes_ru": ""
     },
     {
       "id": "hl1_173",
@@ -2132,7 +2476,9 @@
       ],
       "label": "Delay of Resolution",
       "notes": "",
-      "chapter": "Surface Tension"
+      "chapter": "Surface Tension",
+      "label_ru": "отсрочка развязки",
+      "notes_ru": ""
     },
     {
       "id": "hl1_174",
@@ -2145,7 +2491,9 @@
       ],
       "label": "NPCs Fight Each Other.",
       "notes": "",
-      "chapter": "Surface Tension"
+      "chapter": "Surface Tension",
+      "label_ru": "NPC сражаются друг с другом",
+      "notes_ru": ""
     },
     {
       "id": "hl1_175",
@@ -2157,7 +2505,9 @@
       ],
       "label": "Unique, One-Time Set Piece/Scripted Sequence",
       "notes": "",
-      "chapter": "Surface Tension"
+      "chapter": "Surface Tension",
+      "label_ru": "уникальная разовая сцена / скрипт",
+      "notes_ru": ""
     },
     {
       "id": "hl1_176",
@@ -2169,7 +2519,9 @@
       ],
       "label": "Ally NPC",
       "notes": "",
-      "chapter": "Surface Tension"
+      "chapter": "Surface Tension",
+      "label_ru": "союзный NPC",
+      "notes_ru": ""
     },
     {
       "id": "hl1_177",
@@ -2182,7 +2534,9 @@
       ],
       "label": "Move Forward/Trail/Run Away from Gargantua",
       "notes": "",
-      "chapter": "Surface Tension"
+      "chapter": "Surface Tension",
+      "label_ru": "двигаемся вперёд / убегаем от Гаргантюа",
+      "notes_ru": ""
     },
     {
       "id": "hl1_178",
@@ -2195,7 +2549,9 @@
       ],
       "label": "Unique, One-Time Set Piece + Minigames and QTEs",
       "notes": "",
-      "chapter": "Surface Tension"
+      "chapter": "Surface Tension",
+      "label_ru": "уникальная разовая сцена + мини-игры и QTE",
+      "notes_ru": ""
     },
     {
       "id": "hl1_179",
@@ -2207,7 +2563,9 @@
       ],
       "label": "Trap Room",
       "notes": "",
-      "chapter": "Forget About Freeman"
+      "chapter": "Forget About Freeman",
+      "label_ru": "комната-ловушка",
+      "notes_ru": ""
     },
     {
       "id": "hl1_180",
@@ -2219,7 +2577,9 @@
       ],
       "label": "Find The Key/Valve/",
       "notes": "",
-      "chapter": "Forget About Freeman"
+      "chapter": "Forget About Freeman",
+      "label_ru": "найди ключ / вентиль",
+      "notes_ru": ""
     },
     {
       "id": "hl1_181",
@@ -2231,7 +2591,9 @@
       ],
       "label": "Change of Movement Mechanics (swimming)",
       "notes": "",
-      "chapter": "Forget About Freeman"
+      "chapter": "Forget About Freeman",
+      "label_ru": "смена механики передвижения (плавание)",
+      "notes_ru": ""
     },
     {
       "id": "hl1_182",
@@ -2243,7 +2605,9 @@
       ],
       "label": "Combat",
       "notes": "",
-      "chapter": "Forget About Freeman"
+      "chapter": "Forget About Freeman",
+      "label_ru": "бой",
+      "notes_ru": ""
     },
     {
       "id": "hl1_183",
@@ -2256,7 +2620,9 @@
       ],
       "label": "NPCs Fight Each Other.",
       "notes": "",
-      "chapter": "Forget About Freeman"
+      "chapter": "Forget About Freeman",
+      "label_ru": "NPC сражаются друг с другом",
+      "notes_ru": ""
     },
     {
       "id": "hl1_184",
@@ -2269,7 +2635,9 @@
       ],
       "label": "Callback the Akira elevator is back",
       "notes": "",
-      "chapter": "Lambda Core"
+      "chapter": "Lambda Core",
+      "label_ru": "напоминание — лифт в духе «Акиры» вернулся",
+      "notes_ru": ""
     },
     {
       "id": "hl1_185",
@@ -2281,7 +2649,9 @@
       ],
       "label": "Callback the assassins are back",
       "notes": "",
-      "chapter": "Lambda Core"
+      "chapter": "Lambda Core",
+      "label_ru": "напоминание — ассасины вернулись",
+      "notes_ru": ""
     },
     {
       "id": "hl1_186",
@@ -2293,7 +2663,9 @@
       ],
       "label": "Difficulty Progression/Advanced Challenge",
       "notes": "",
-      "chapter": "Lambda Core"
+      "chapter": "Lambda Core",
+      "label_ru": "рост сложности / продвинутое испытание",
+      "notes_ru": ""
     },
     {
       "id": "hl1_187",
@@ -2305,7 +2677,9 @@
       ],
       "label": "Banter/Lore dump",
       "notes": "",
-      "chapter": "Lambda Core"
+      "chapter": "Lambda Core",
+      "label_ru": "диалоги / подача лора",
+      "notes_ru": ""
     },
     {
       "id": "hl1_188",
@@ -2317,7 +2691,9 @@
       ],
       "label": "New Enemy/Weapon",
       "notes": "",
-      "chapter": "Lambda Core"
+      "chapter": "Lambda Core",
+      "label_ru": "новый враг / оружие",
+      "notes_ru": ""
     },
     {
       "id": "hl1_189",
@@ -2329,7 +2705,9 @@
       ],
       "label": "Combat",
       "notes": "",
-      "chapter": "Lambda Core"
+      "chapter": "Lambda Core",
+      "label_ru": "бой",
+      "notes_ru": ""
     },
     {
       "id": "hl1_190",
@@ -2341,7 +2719,9 @@
       ],
       "label": "Find The Key/Valve/",
       "notes": "",
-      "chapter": "Lambda Core"
+      "chapter": "Lambda Core",
+      "label_ru": "найди ключ / вентиль",
+      "notes_ru": ""
     },
     {
       "id": "hl1_191",
@@ -2353,7 +2733,9 @@
       ],
       "label": "Change of Movement Mechanics (swimming)",
       "notes": "",
-      "chapter": "Lambda Core"
+      "chapter": "Lambda Core",
+      "label_ru": "смена механики передвижения (плавание)",
+      "notes_ru": ""
     },
     {
       "id": "hl1_192",
@@ -2365,7 +2747,9 @@
       ],
       "label": "Find The Key/Valve/",
       "notes": "",
-      "chapter": "Lambda Core"
+      "chapter": "Lambda Core",
+      "label_ru": "найди ключ / вентиль",
+      "notes_ru": ""
     },
     {
       "id": "hl1_193",
@@ -2377,7 +2761,9 @@
       ],
       "label": "Trap Room",
       "notes": "",
-      "chapter": "Lambda Core"
+      "chapter": "Lambda Core",
+      "label_ru": "комната-ловушка",
+      "notes_ru": ""
     },
     {
       "id": "hl1_194",
@@ -2389,7 +2775,9 @@
       ],
       "label": "New Mechanic/Ability - teleportation",
       "notes": "",
-      "chapter": "Lambda Core"
+      "chapter": "Lambda Core",
+      "label_ru": "новая механика — телепортация",
+      "notes_ru": ""
     },
     {
       "id": "hl1_195",
@@ -2401,7 +2789,9 @@
       ],
       "label": "Platforming",
       "notes": "",
-      "chapter": "Lambda Core"
+      "chapter": "Lambda Core",
+      "label_ru": "платформинг",
+      "notes_ru": ""
     },
     {
       "id": "hl1_196",
@@ -2413,7 +2803,9 @@
       ],
       "label": "Story Time/Banter/Lore dump",
       "notes": "",
-      "chapter": "Lambda Core"
+      "chapter": "Lambda Core",
+      "label_ru": "сюжет / диалоги / лор",
+      "notes_ru": ""
     },
     {
       "id": "hl1_197",
@@ -2426,7 +2818,9 @@
       ],
       "label": "New Mechanic/Ability - double jump",
       "notes": "",
-      "chapter": "Lambda Core"
+      "chapter": "Lambda Core",
+      "label_ru": "новая механика — двойной прыжок",
+      "notes_ru": ""
     },
     {
       "id": "hl1_198",
@@ -2438,7 +2832,9 @@
       ],
       "label": "New Enemy - controller",
       "notes": "",
-      "chapter": "Lambda Core"
+      "chapter": "Lambda Core",
+      "label_ru": "новый враг — контроллер",
+      "notes_ru": ""
     },
     {
       "id": "hl1_199",
@@ -2451,7 +2847,9 @@
       ],
       "label": "Platforming + Change of Atmosphere/Pace/Assets",
       "notes": "",
-      "chapter": "Xen"
+      "chapter": "Xen",
+      "label_ru": "платформинг + смена атмосферы/темпа",
+      "notes_ru": ""
     },
     {
       "id": "hl1_200",
@@ -2463,7 +2861,9 @@
       ],
       "label": "New Enemy",
       "notes": "",
-      "chapter": "Xen"
+      "chapter": "Xen",
+      "label_ru": "новый враг",
+      "notes_ru": ""
     },
     {
       "id": "hl1_201",
@@ -2476,7 +2876,9 @@
       ],
       "label": "Tasks - activate the teleporter",
       "notes": "",
-      "chapter": "Xen"
+      "chapter": "Xen",
+      "label_ru": "задача — активировать телепорт",
+      "notes_ru": ""
     },
     {
       "id": "hl1_202",
@@ -2489,7 +2891,9 @@
       ],
       "label": "Boss Battle",
       "notes": "",
-      "chapter": "Gonarch's Lair"
+      "chapter": "Gonarch's Lair",
+      "label_ru": "битва с боссом",
+      "notes_ru": ""
     },
     {
       "id": "hl1_203",
@@ -2502,7 +2906,9 @@
       ],
       "label": "A bit of platforming and shooting",
       "notes": "",
-      "chapter": "Interloper"
+      "chapter": "Interloper",
+      "label_ru": "немного платформинга и стрельбы",
+      "notes_ru": ""
     },
     {
       "id": "hl1_204",
@@ -2515,7 +2921,9 @@
       ],
       "label": "- Turret/Sniper Section",
       "notes": "",
-      "chapter": "Interloper"
+      "chapter": "Interloper",
+      "label_ru": "секция с турелью / снайпером",
+      "notes_ru": ""
     },
     {
       "id": "hl1_205",
@@ -2528,7 +2936,9 @@
       ],
       "label": "Boss Battle",
       "notes": "",
-      "chapter": "Interloper"
+      "chapter": "Interloper",
+      "label_ru": "битва с боссом",
+      "notes_ru": ""
     },
     {
       "id": "hl1_206",
@@ -2540,7 +2950,9 @@
       ],
       "label": "Callback",
       "notes": "",
-      "chapter": "Interloper"
+      "chapter": "Interloper",
+      "label_ru": "напоминание (колбэк)",
+      "notes_ru": ""
     },
     {
       "id": "hl1_207",
@@ -2552,7 +2964,9 @@
       ],
       "label": "Change of Atmosphere/Pace/Assets",
       "notes": "",
-      "chapter": "Interloper"
+      "chapter": "Interloper",
+      "label_ru": "смена атмосферы / темпа / ассетов",
+      "notes_ru": ""
     },
     {
       "id": "hl1_208",
@@ -2564,7 +2978,9 @@
       ],
       "label": "Combat",
       "notes": "",
-      "chapter": "Interloper"
+      "chapter": "Interloper",
+      "label_ru": "бой",
+      "notes_ru": ""
     },
     {
       "id": "hl1_209",
@@ -2576,7 +2992,9 @@
       ],
       "label": "New Mechanic - healing chambers",
       "notes": "",
-      "chapter": "Interloper"
+      "chapter": "Interloper",
+      "label_ru": "новая механика — целительные бассейны",
+      "notes_ru": ""
     },
     {
       "id": "hl1_210",
@@ -2589,7 +3007,10 @@
       ],
       "label": "Boss Battle (Nihilanth)",
       "notes": "",
-      "chapter": "Nihilanth"
+      "chapter": "Nihilanth",
+      "label_ru": "битва с боссом (Нихилант)",
+      "notes_ru": ""
     }
-  ]
+  ],
+  "title_ru": "HALF-LIFE — Полное прохождение игры"
 }

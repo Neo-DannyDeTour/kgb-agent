@@ -1,0 +1,49 @@
+name: Bug Report
+description: Report a bug, crash, or unexpected behavior in KGB Agent
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Tip: In KGB Agent, open **About** from the top bar and click **Copy Diagnostics** to paste your version and OS info below.
+  - type: input
+    id: version
+    attributes:
+      label: KGB Agent Version
+      description: Release version shown in the About dialog (e.g. v1.2.0)
+      placeholder: "v1.2.0"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating System
+      description: Your OS and architecture (e.g. Linux x86_64, Windows 11, macOS arm64)
+      placeholder: "Linux / Windows / macOS"
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and what you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: Minimal steps to trigger the issue.
+      placeholder: |
+        1. Open Beat Studio...
+        2. Click...
+        3. Observe...
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics & Logs (Optional)
+      description: Paste output from About -> Copy Diagnostics or relevant console errors (never include API keys).
+      render: text

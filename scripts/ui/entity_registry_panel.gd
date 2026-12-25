@@ -8,6 +8,9 @@ signal entities_changed(history_label: String, status_msg: String)
 ## Entity registry data helper preload.
 const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
 
+## Shared focus lifecycle helper preload.
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
+
 ## Reference to the active V2 project dictionary (mutated in-place on confirmed edits).
 var _project: Dictionary = {}
 
@@ -64,8 +67,20 @@ func _ready() -> void:
 	)
 	_build_ui()
 	_build_dialogs()
+	if not Events.language_changed.is_connected(_on_language_changed):
+		Events.language_changed.connect(_on_language_changed)
 	apply_localization()
-	_refresh_list()
+
+
+## Disconnects global [Events] signals when leaving the scene tree.
+func _exit_tree() -> void:
+	if Events.language_changed.is_connected(_on_language_changed):
+		Events.language_changed.disconnect(_on_language_changed)
+
+
+## Refreshes all visible panel and dialog labels on live EN/RU language switches.
+func _on_language_changed(_lang_code: String) -> void:
+	apply_localization()
 
 
 ## Binds this panel to `project` and refreshes the displayed entity list.
@@ -112,6 +127,10 @@ func apply_localization() -> void:
 	_aliases_edit.placeholder_text = Loc.t("entity_aliases_ph")
 	_summary_lbl.text = Loc.t("entity_summary_lbl")
 	_summary_edit.placeholder_text = Loc.t("entity_summary_ph")
+	if _edit_dialog != null:
+		_edit_dialog.title = Loc.t(
+			"entity_dialog_add_title" if _editing_id.is_empty() else "entity_dialog_edit_title"
+		)
 	_del_dialog.title = Loc.t("entity_delete_title")
 	_del_cleanup_chk.text = Loc.t("entity_delete_cleanup_chk")
 	_refresh_list()
@@ -219,6 +238,9 @@ func _build_dialogs() -> void:
 	form.add_child(_summary_lbl)
 	_summary_edit = LineEdit.new()
 	form.add_child(_summary_edit)
+	FocusLifecycleCls.register_dialog_line_edits(
+		_edit_dialog, [_name_edit, _slug_edit, _aliases_edit, _summary_edit]
+	)
 
 	_err_lbl = Label.new()
 	_err_lbl.add_theme_color_override(&"font_color", ThemeBuilder.STATUS_ERR)
@@ -287,6 +309,7 @@ func _update_header_text() -> void:
 func _refresh_list() -> void:
 	if _list_vbox == null:
 		return
+	var focus_state: Dictionary = FocusLifecycleCls.capture_list_focus(_list_vbox)
 	_update_header_text()
 	_body_vbox.visible = _expanded
 	for child: Node in _list_vbox.get_children():
@@ -307,6 +330,7 @@ func _refresh_list() -> void:
 		_list_vbox.add_child(_build_entity_row(ent))
 		shown += 1
 	_empty_label.visible = (shown == 0)
+	FocusLifecycleCls.restore_list_focus(_list_vbox, focus_state, _search_edit)
 
 
 ## Returns true if `ent` matches active type filter and search query.
@@ -365,12 +389,14 @@ func _build_entity_row(ent: Dictionary) -> PanelContainer:
 	var edit_btn: Button = Button.new()
 	edit_btn.text = Loc.t("edit_btn")
 	edit_btn.add_theme_font_size_override(&"font_size", 11)
+	FocusLifecycleCls.tag_list_control(edit_btn, eid, "edit")
 	edit_btn.pressed.connect(_open_entity_dialog.bind(eid))
 	row.add_child(edit_btn)
 
 	var del_btn: Button = Button.new()
 	del_btn.text = "✕"
 	del_btn.add_theme_font_size_override(&"font_size", 11)
+	FocusLifecycleCls.tag_list_control(del_btn, eid, "delete")
 	del_btn.pressed.connect(_on_delete_requested.bind(eid))
 	row.add_child(del_btn)
 	return card
@@ -532,6 +558,7 @@ func _on_delete_confirmed() -> void:
 			del_name = str((item_var as Dictionary).get("display_name", _pending_delete_id))
 			ents.remove_at(i)
 			break
+	EntityRegistryCls.clear_propp_archetype_entity_link(_project, _pending_delete_id, del_name)
 	if _del_cleanup_chk.visible and _del_cleanup_chk.button_pressed:
 		EntityRegistryCls.remove_entity_references(_project, _pending_delete_id)
 	_pending_delete_id = ""
