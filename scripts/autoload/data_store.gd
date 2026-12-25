@@ -176,6 +176,7 @@ const StarterProjectLoaderCls = preload("res://scripts/data/starter_project_load
 const SecretStoreCls = preload("res://scripts/data/secret_store.gd")
 const AtomicJsonWriterCls = preload("res://scripts/data/atomic_json_writer.gd")
 const ScriptDiffCls = preload("res://scripts/data/script_diff.gd")
+const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 const DATA_DIR: String = "res://data/"
 const SETTINGS_PATH: String = "user://settings.cfg"
 const SESSIONS_DIR: String = "user://sessions"
@@ -321,6 +322,7 @@ var _project_seq_counter: int = 0
 var _env_api_keys: Dictionary = {}
 var _bundle_task_ids: Array[int] = []
 var _bundle_staging_seq: int = 0
+var _pdf_export_task_ids: Array[int] = []
 
 ## Initializes user directories, loads settings, parses JSON data, and migrates legacy data.
 func _ready() -> void:
@@ -342,12 +344,14 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE:
 		wait_for_bundle_tasks()
+		wait_for_pdf_export_tasks()
 		if history != null:
 			history.flush()
 
 ## Waits for any active background bundle worker tasks before leaving the scene tree.
 func _exit_tree() -> void:
 	wait_for_bundle_tasks()
+	wait_for_pdf_export_tasks()
 
 ## Saves non-secret settings to `user://settings.cfg` and keys to encrypted `user://secrets.cfg`.
 func save_settings() -> Error:
@@ -1187,6 +1191,141 @@ func export_binary_file(filename: String, ext: String, data: PackedByteArray) ->
 	file.store_buffer(data)
 	file.close()
 	return target_path
+
+
+## Dispatches screenplay PDF generation and binary write to `WorkerThreadPool`.
+func export_screenplay_pdf_async(
+	project: Dictionary,
+	chapter_filter_id: String = "",
+	lang: String = "",
+	options: Dictionary = {},
+	filename_stem: String = "",
+	on_complete: Callable = Callable()
+) -> int:
+	_reap_completed_pdf_export_tasks()
+	if project.is_empty():
+		call_deferred(
+			&"_invoke_pdf_export_callback",
+			{"ok": false, "path": "", "error": "Empty project"},
+			on_complete
+		)
+		return -1
+	var proj_copy: Dictionary = project.duplicate(true)
+	var opts_copy: Dictionary = options.duplicate(true)
+	var use_lang: String = language if lang.is_empty() else lang
+	var stem: String = filename_stem.strip_edges()
+	if stem.is_empty():
+		stem = str(proj_copy.get("title", "screenplay")).strip_edges()
+	var dir_s: String = md_export_dir.strip_edges()
+	var target_dir: String = Tools.get_default_md_export_dir() if dir_s.is_empty() else dir_s
+	var task_ref: Dictionary = {"id": -1}
+	var task_id: int = WorkerThreadPool.add_task(
+		_worker_export_screenplay_pdf.bind(
+			proj_copy, chapter_filter_id, use_lang, opts_copy,
+			target_dir, stem, on_complete, task_ref
+		),
+		false,
+		"ScreenplayPdfExport"
+	)
+	task_ref["id"] = task_id
+	_pdf_export_task_ids.append(task_id)
+	return task_id
+
+
+## Waits for all active PDF export worker tasks to finish and clears tracked task IDs.
+func wait_for_pdf_export_tasks() -> void:
+	for tid: int in _pdf_export_task_ids:
+		WorkerThreadPool.wait_for_task_completion(tid)
+	_pdf_export_task_ids.clear()
+
+
+## Returns the number of currently tracked PDF export worker tasks.
+func get_active_pdf_export_task_count() -> int:
+	_reap_completed_pdf_export_tasks()
+	return _pdf_export_task_ids.size()
+
+
+## Reaps completed PDF export worker task IDs without blocking the main thread.
+func _reap_completed_pdf_export_tasks() -> void:
+	for i: int in range(_pdf_export_task_ids.size() - 1, -1, -1):
+		var tid: int = _pdf_export_task_ids[i]
+		if WorkerThreadPool.is_task_completed(tid):
+			WorkerThreadPool.wait_for_task_completion(tid)
+			_pdf_export_task_ids.remove_at(i)
+
+
+## Worker task paginating screenplay, generating PDF bytes, and writing confined file to disk.
+func _worker_export_screenplay_pdf(
+	proj_copy: Dictionary,
+	chapter_filter_id: String,
+	use_lang: String,
+	opts_copy: Dictionary,
+	target_dir: String,
+	stem: String,
+	on_complete: Callable,
+	task_ref: Dictionary
+) -> void:
+	var pdf_bytes: PackedByteArray = ScreenplayModelCls.export_project_pdf(
+		proj_copy, chapter_filter_id, use_lang, opts_copy
+	)
+	if pdf_bytes.is_empty():
+		call_deferred(
+			&"_finish_export_screenplay_pdf_async",
+			{"ok": false, "path": "", "error": "PDF generation failed"},
+			on_complete,
+			task_ref
+		)
+		return
+	var target_path: String = DataPathHelperCls.resolve_contained_export_path(
+		target_dir, stem, "pdf"
+	)
+	if target_path.is_empty():
+		call_deferred(
+			&"_finish_export_screenplay_pdf_async",
+			{"ok": false, "path": "", "error": "Invalid export path"},
+			on_complete,
+			task_ref
+		)
+		return
+	var file: FileAccess = FileAccess.open(target_path, FileAccess.WRITE)
+	if file == null:
+		call_deferred(
+			&"_finish_export_screenplay_pdf_async",
+			{"ok": false, "path": "", "error": "Failed to open export file"},
+			on_complete,
+			task_ref
+		)
+		return
+	file.store_buffer(pdf_bytes)
+	file.close()
+	call_deferred(
+		&"_finish_export_screenplay_pdf_async",
+		{"ok": true, "path": target_path, "error": ""},
+		on_complete,
+		task_ref
+	)
+
+
+## Main-thread completion handler for `export_screenplay_pdf_async`.
+func _finish_export_screenplay_pdf_async(
+	res: Dictionary,
+	on_complete: Callable,
+	task_ref: Dictionary
+) -> void:
+	_reap_completed_pdf_export_tasks()
+	var tid: int = int(task_ref.get("id", -1))
+	if tid >= 0:
+		var idx: int = _pdf_export_task_ids.find(tid)
+		if idx >= 0:
+			WorkerThreadPool.wait_for_task_completion(tid)
+			_pdf_export_task_ids.remove_at(idx)
+	_invoke_pdf_export_callback(res, on_complete)
+
+
+## Invokes an async PDF export completion callback if it is still valid.
+func _invoke_pdf_export_callback(res: Dictionary, on_complete: Callable) -> void:
+	if on_complete.is_valid():
+		on_complete.call(res)
 
 func _is_explicit_path(path: String) -> bool:
 	return ProjectSchemaCls.is_explicit_path(path)
