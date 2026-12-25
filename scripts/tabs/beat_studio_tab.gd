@@ -94,6 +94,10 @@ var _pacing_bar: PacingBarCls = null
 var _diag_panel: DiagnosticsPanelCls = null
 var _custom_card_dialog: Dictionary = {}
 var _review_dialog: PostGenReviewDialogCls = null
+var _default_matrix_min_w: float = 420.0
+var _default_bank_min_w: float = 220.0
+var _default_prompt_min_w: float = 320.0
+var _default_output_min_w: float = 340.0
 
 @onready var _chapter_option: OptionButton = %ChapterOption
 @onready var _undo_btn: Button = %UndoBtn
@@ -159,6 +163,10 @@ func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
 	_verify_invariants()
+	_default_matrix_min_w = _matrix_pane.custom_minimum_size.x
+	_default_bank_min_w = _bank_pane.custom_minimum_size.x
+	_default_prompt_min_w = _prompt_pane.custom_minimum_size.x
+	_default_output_min_w = _output_pane.custom_minimum_size.x
 	_story_edit_timer = Timer.new()
 	_story_edit_timer.one_shot = true
 	_story_edit_timer.wait_time = STORY_EDIT_DEBOUNCE_SEC
@@ -1228,13 +1236,13 @@ func _on_cell_script_requested(coord_key: String) -> void:
 ## Adapts minimum pane widths for compact side-by-side split view at 1200x740.
 func set_split_mode(enabled: bool) -> void:
 	if _matrix_pane != null:
-		_matrix_pane.custom_minimum_size.x = 300.0 if enabled else 560.0
+		_matrix_pane.custom_minimum_size.x = 300.0 if enabled else _default_matrix_min_w
 	if _bank_pane != null:
-		_bank_pane.custom_minimum_size.x = 180.0 if enabled else 260.0
+		_bank_pane.custom_minimum_size.x = 180.0 if enabled else _default_bank_min_w
 	if _prompt_pane != null:
-		_prompt_pane.custom_minimum_size.x = 220.0 if enabled else 400.0
+		_prompt_pane.custom_minimum_size.x = 220.0 if enabled else _default_prompt_min_w
 	if _output_pane != null:
-		_output_pane.custom_minimum_size.x = 220.0 if enabled else 420.0
+		_output_pane.custom_minimum_size.x = 220.0 if enabled else _default_output_min_w
 ## Switches to the target chapter/stage, highlights `coord_key`, and scrolls it into view.
 func _on_focus_beat_in_studio(
 	project_id: String,

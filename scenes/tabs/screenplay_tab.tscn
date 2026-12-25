@@ -362,8 +362,12 @@ theme_override_font_sizes/font_size = 12
 text = "AI Draft Scene"
 
 [node name="AiDraftModeOption" type="OptionButton" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorCenterMargin/EditorVBox/FountainToolbar"]
+custom_minimum_size = Vector2(104, 0)
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
+clip_text = true
+text_overrun_behavior = 3
+fit_to_longest_item = false
 
 [node name="AiSteerToggleBtn" type="Button" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorCenterMargin/EditorVBox/FountainToolbar"]
 layout_mode = 2
