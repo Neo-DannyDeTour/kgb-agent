@@ -321,71 +321,24 @@ static func _is_entity_tag_line(line: String) -> bool:
 
 ## Converts Fountain inline emphasis (`***`, `**`, `*`, `_`) into FDX `<Text>` runs.
 static func _fountain_inline_to_fdx_runs(text: String) -> String:
-	var runs: Array[String] = []
-	var plain_buf: String = ""
-	var i: int = 0
-	var n: int = text.length()
-	while i < n:
-		var ch: String = text.substr(i, 1)
-		if ch == "\\" and i + 1 < n:
-			var nxt: String = text.substr(i + 1, 1)
-			if nxt == "*" or nxt == "_":
-				plain_buf += nxt
-				i += 2
-				continue
-		if text.substr(i, 3) == "***":
-			var c_bi: int = text.find("***", i + 3)
-			if c_bi > i + 3:
-				if not plain_buf.is_empty():
-					runs.append("<Text>%s</Text>" % _escape_xml(plain_buf))
-					plain_buf = ""
-				runs.append(
-					"<Text Style=\"Bold+Italic\">%s</Text>"
-					% _escape_xml(text.substr(i + 3, c_bi - i - 3))
-				)
-				i = c_bi + 3
-				continue
-		if text.substr(i, 2) == "**":
-			var c_b: int = text.find("**", i + 2)
-			if c_b > i + 2:
-				if not plain_buf.is_empty():
-					runs.append("<Text>%s</Text>" % _escape_xml(plain_buf))
-					plain_buf = ""
-				runs.append(
-					"<Text Style=\"Bold\">%s</Text>" % _escape_xml(text.substr(i + 2, c_b - i - 2))
-				)
-				i = c_b + 2
-				continue
-		if ch == "*":
-			var c_i: int = text.find("*", i + 1)
-			if c_i > i + 1:
-				if not plain_buf.is_empty():
-					runs.append("<Text>%s</Text>" % _escape_xml(plain_buf))
-					plain_buf = ""
-				runs.append(
-					"<Text Style=\"Italic\">%s</Text>" % _escape_xml(text.substr(i + 1, c_i - i - 1))
-				)
-				i = c_i + 1
-				continue
-		if ch == "_":
-			var prev_ok: bool = i == 0 or not _is_alnum(text.substr(i - 1, 1))
-			if prev_ok:
-				var c_u: int = _find_close_underscore(text, i + 1)
-				if c_u > i + 1:
-					if not plain_buf.is_empty():
-						runs.append("<Text>%s</Text>" % _escape_xml(plain_buf))
-						plain_buf = ""
-					runs.append(
-						"<Text Style=\"Underline\">%s</Text>"
-						% _escape_xml(text.substr(i + 1, c_u - i - 1))
-					)
-					i = c_u + 1
-					continue
-		plain_buf += ch
-		i += 1
-	if not plain_buf.is_empty() or runs.is_empty():
-		runs.append("<Text>%s</Text>" % _escape_xml(plain_buf))
-	return "".join(runs)
+	var runs: Array[Dictionary] = ScreenplayModelCls.parse_inline_emphasis_runs(text)
+	if runs.is_empty():
+		return "<Text></Text>"
+	var parts: PackedStringArray = PackedStringArray()
+	for run: Dictionary in runs:
+		var escaped: String = _escape_xml(str(run.get("text", "")))
+		var styles: PackedStringArray = PackedStringArray()
+		if bool(run.get("bold", false)):
+			styles.append("Bold")
+		if bool(run.get("italic", false)):
+			styles.append("Italic")
+		if bool(run.get("underline", false)):
+			styles.append("Underline")
+		if styles.is_empty():
+			parts.append("<Text>%s</Text>" % escaped)
+		else:
+			parts.append("<Text Style=\"%s\">%s</Text>" % ["+".join(styles), escaped])
+	return "".join(parts)
 
 
 ## Builds the `<TitlePage>` XML block from extended title-page metadata.
@@ -669,25 +622,6 @@ static func _unescape_xml(text: String) -> String:
 		.replace("&lt;", "<")
 		.replace("&amp;", "&")
 	)
-
-
-## Finds closing `_` bounded on the right by end-of-string or non-alphanumeric char.
-static func _find_close_underscore(text: String, start_idx: int) -> int:
-	var n: int = text.length()
-	for j: int in range(start_idx, n):
-		if text.substr(j, 1) == "_":
-			if j + 1 >= n or not _is_alnum(text.substr(j + 1, 1)):
-				return j
-	return -1
-
-
-## Returns true if `ch` is a Unicode letter or ASCII digit.
-static func _is_alnum(ch: String) -> bool:
-	if ch.is_empty():
-		return false
-	if ch != ch.to_lower() or ch != ch.to_upper():
-		return true
-	return ch >= "0" and ch <= "9"
 
 
 ## Extracts `script.title_page` safely from a project dict.
