@@ -147,6 +147,40 @@ func _test_openai_payload_and_reasoning() -> void:
 		"OpenAIClient reasoning model sets max_completion_tokens and omits temperature"
 	)
 
+	var gpt5_cases: Array[Array] = [
+		["openai", "gpt-5.2"],
+		["openai", "gpt-5-mini"],
+		["openai", "gpt-5"],
+		["custom", "openai/gpt-5.2"]
+	]
+	for case_pair: Array in gpt5_cases:
+		var prov: String = str(case_pair[0])
+		var model: String = str(case_pair[1])
+		var g5_v: Variant = oai_gd.call(
+			&"build_chat_payload", prov, model, "Sys", "Usr", 1.1, 16000
+		)
+		var g5_d: Dictionary = g5_v if g5_v is Dictionary else {}
+		var g5_msgs: Array = g5_d.get("messages") if g5_d.get("messages") is Array else []
+		var g5_role: String = (
+			str((g5_msgs[0] as Dictionary).get("role", ""))
+			if not g5_msgs.is_empty() and g5_msgs[0] is Dictionary
+			else ""
+		)
+		_check(
+			int(g5_d.get("max_completion_tokens", 0)) == 16000
+			and g5_role == "developer"
+			and not g5_d.has("max_tokens")
+			and not g5_d.has("temperature"),
+			"OpenAIClient %s uses max_completion_tokens, developer role, no max_tokens/temp"
+			% model
+		)
+
+	var non_gpt5: bool = bool(oai_gd.call(&"is_reasoning_model", "gpt-50"))
+	_check(
+		not non_gpt5,
+		"OpenAIClient.is_reasoning_model does not match unrelated gpt-50 prefix"
+	)
+
 
 func _test_claude_payload_and_clamping() -> void:
 	var claude_gd: GDScript = ResourceLoader.load("res://scripts/ai/claude_client.gd") as GDScript
