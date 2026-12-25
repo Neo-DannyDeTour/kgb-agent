@@ -497,7 +497,7 @@ func _load_worked_example(idx: int) -> void:
 	var ex: Dictionary = _examples[idx]
 	_source_label.text = _loc_str(ex, "source")
 	_formula_banner_label.text = Loc.t("formula_prefix_fmt") % str(ex.get("formula_string", ""))
-	var genre_note: String = str(ex.get("genre_note", "")).strip_edges()
+	var genre_note: String = _loc_str(ex, "genre_note").strip_edges()
 	_genre_note_panel.visible = not genre_note.is_empty()
 	_genre_note_label.text = (
 		Loc.t("propp_genre_note_prefix") + genre_note if not genre_note.is_empty() else ""

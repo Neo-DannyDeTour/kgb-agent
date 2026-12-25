@@ -1590,5 +1590,135 @@ const STRINGS_V2: Dictionary = {
 	"update_banner_dismiss_tip": {
 		"en": "Dismiss update notice",
 		"ru": "Скрыть уведомление об обновлении"
-	}
+	},
+	"chapter_num_fmt": {"en": "Chapter %d", "ru": "Глава %d"},
+	"script_stop_ai_btn": {"en": "Stop AI", "ru": "Остановить ИИ"},
+	"script_seq_navigator_hdr": {"en": "Sequence Navigator", "ru": "Навигатор сцен"},
+	"script_scope_ch_fmt": {"en": "Ch %d — %s", "ru": "Гл. %d — %s"},
+	"script_coord_badge_fmt": {
+		"en": "Ch %d • A%d R%dC%d",
+		"ru": "Гл. %d • А%d С%dК%d"
+	},
+	"script_saved_fmt": {"en": "Saved: %s", "ru": "Сохранено: %s"},
+	"script_saved_title_page": {
+		"en": "Saved: Edit title page",
+		"ru": "Сохранено: титульный лист"
+	},
+	"script_saved_author_credit": {
+		"en": "Saved: Edit author credit",
+		"ru": "Сохранено: автор и титры"
+	},
+	"script_renumbered_status": {
+		"en": "Renumbered chapter SEQ codes",
+		"ru": "Коды SEQ в главе перенумерованы"
+	},
+	"script_ai_draft_cancelled": {
+		"en": "AI draft cancelled",
+		"ru": "Генерация черновика ИИ отменена"
+	},
+	"script_ai_draft_unavailable": {
+		"en": "AI draft backend method not available yet",
+		"ru": "Метод черновика ИИ пока недоступен"
+	},
+	"script_ai_drafting_fmt": {
+		"en": "Drafting SEQ. %s...",
+		"ru": "Черновик SEQ. %s..."
+	},
+	"script_entities_prefix": {"en": "Entities: ", "ru": "Сущности: "},
+	"ref_all_chapters_tip": {
+		"en": "All Chapters (Huge Ref Board)",
+		"ru": "Все главы (общая доска референсов)"
+	},
+	"ref_no_media_refs": {
+		"en": "No video/audio references.",
+		"ru": "Нет видео- и аудиореференсов."
+	},
+	"ref_badge_aud": {"en": "AUD", "ru": "АУД"},
+	"ref_badge_vid": {"en": "VID", "ru": "ВИД"},
+	"ref_short_note_ph": {"en": "Short note...", "ru": "Короткая заметка..."},
+	"ref_loading": {"en": "Loading...", "ru": "Загрузка..."},
+	"status_warning_fmt": {"en": "Warning: %s", "ru": "Предупреждение: %s"},
+	"stream_metrics_fmt": {
+		"en": "%.1f tok/s | %d tokens",
+		"ru": "%.1f ток/с | %d токенов"
+	},
+	"matrix_multi_drag_fmt": {"en": "[%d beats]", "ru": "[Битов: %d]"},
+	"hw_probing_status": {
+		"en": "Probing hardware...",
+		"ru": "Определение оборудования..."
+	},
+	"gdd_no_data": {
+		"en": "No One-Page GDD data loaded.",
+		"ru": "Данные одностраничного GDD не загружены."
+	},
+	"craft_topic_stranger_things": {
+		"en": "Stranger Things: Storytelling Lessons",
+		"ru": "Очень странные дела: уроки сторителлинга"
+	},
+	"craft_topic_thesis": {
+		"en": "Thesis on Story: Craft & Workflow",
+		"ru": "Тезисы о сюжете: ремесло и процесс"
+	},
+	"craft_hdr_core_premise": {"en": "Core Premise:", "ru": "Основной тезис:"},
+	"craft_hdr_goal_fmt": {"en": "Goal: %s", "ru": "Цель: %s"},
+	"craft_hdr_game_takeaway_fmt": {
+		"en": "Game Takeaway: %s",
+		"ru": "Вывод для геймдизайна: %s"
+	},
+	"craft_hdr_lithub_note": {"en": "LitHub Note:", "ru": "Заметка LitHub:"},
+	"craft_hdr_core_workflow": {
+		"en": "Core Workflow:",
+		"ru": "Основной рабочий процесс:"
+	},
+	"craft_hdr_writing_routine": {
+		"en": "Writing Routine:",
+		"ru": "Писательская рутина:"
+	},
+	"craft_hdr_frameworks_creators": {
+		"en": "Frameworks & Creators",
+		"ru": "Фреймворки и авторы"
+	},
+	"craft_hdr_notes_quotes": {"en": "Notes & Quotes", "ru": "Заметки и цитаты"},
+	"craft_hdr_source": {"en": "Source:", "ru": "Источник:"},
+	"craft_hdr_core_idea": {"en": "Core Idea:", "ru": "Главная идея:"},
+	"formalist_topic_gogol": {
+		"en": "Eikhenbaum: How Gogol's Overcoat Is Made",
+		"ru": "Эйхенбаум: Как сделана «Шинель» Гоголя"
+	},
+	"formalist_topic_method": {
+		"en": "Russian Formalism: Theory of the Formal Method",
+		"ru": "Русский формализм: Теория формального метода"
+	},
+	"formalist_topic_shklovsky": {
+		"en": "Shklovsky: How to Write Screenplays (1931)",
+		"ru": "Шкловский: Как писать сценарии (1931)"
+	},
+	"formalist_hdr_author_fmt": {"en": "Author: %s", "ru": "Автор: %s"},
+	"formalist_hdr_toc": {"en": "Table of Contents", "ru": "Оглавление"},
+	"formalist_hdr_core_principles": {
+		"en": "Core Principles",
+		"ru": "Ключевые принципы"
+	},
+	"formalist_hdr_key_techniques": {
+		"en": "Key Techniques",
+		"ru": "Основные приёмы"
+	},
+	"formalist_hdr_game_takeaways": {
+		"en": "Game Design Takeaways",
+		"ru": "Выводы для геймдизайна"
+	},
+	"formalist_hdr_notable_quotes": {
+		"en": "Notable Quotes",
+		"ru": "Ключевые цитаты"
+	},
+	"book_type_article": {"en": "Article", "ru": "Статья"},
+	"book_type_book": {"en": "Book", "ru": "Книга"},
+	"book_type_database": {"en": "Database", "ru": "База данных"},
+	"book_type_gdd": {"en": "GDD", "ru": "GDD"},
+	"book_type_playlist": {"en": "Playlist", "ru": "Плейлист"},
+	"book_type_video": {"en": "Video", "ru": "Видео"},
+	"book_status_verified": {"en": "Verified", "ru": "Проверено"},
+	"book_status_unreachable": {"en": "Unreachable", "ru": "Недоступно"},
+	"book_status_no_url": {"en": "No URL", "ru": "Нет ссылки"},
+	"book_untitled": {"en": "Untitled", "ru": "Без названия"}
 }

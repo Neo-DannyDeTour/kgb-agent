@@ -267,7 +267,7 @@ func _get_drag_data(_at_position: Vector2) -> Variant:
 		if coords.size() > 1:
 			var multi_preview: PanelContainer = PanelContainer.new()
 			var multi_lbl: Label = Label.new()
-			multi_lbl.text = "[%d beats]" % coords.size()
+			multi_lbl.text = Loc.t("matrix_multi_drag_fmt") % coords.size()
 			multi_preview.add_child(multi_lbl)
 			set_drag_preview(multi_preview)
 			return {"type": DRAG_TYPE_MULTI, "from_coords": coords}

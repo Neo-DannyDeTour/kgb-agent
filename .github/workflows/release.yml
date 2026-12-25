@@ -61,8 +61,20 @@ jobs:
           echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
           echo "allow_unsigned=$ALLOW_UNSIGNED" >> "$GITHUB_OUTPUT"
 
+  localization-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run EN/RU localization parity audit
+        run: python3 tools/audit_localization.py
+
+      - name: Run Python localization unit tests
+        run: python3 -m unittest discover -s tests -p "test_*.py" -v
+
   build-linux:
-    needs: resolve-tag
+    needs: [resolve-tag, localization-audit]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -134,7 +146,7 @@ jobs:
           if-no-files-found: error
 
   build-windows:
-    needs: resolve-tag
+    needs: [resolve-tag, localization-audit]
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -257,7 +269,7 @@ jobs:
           if-no-files-found: error
 
   build-macos:
-    needs: resolve-tag
+    needs: [resolve-tag, localization-audit]
     runs-on: macos-latest
     steps:
       - name: Checkout repository

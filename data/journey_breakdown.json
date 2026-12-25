@@ -1,6 +1,6 @@
 {
   "video_id": "journey",
-  "title": "Journey — KGB Breakdown (ЛВЛ-01 to ЛВЛ-08)",
+  "title": "Journey — KGB Breakdown (LVL-01 to LVL-08)",
   "author": "Danny Detour",
   "url": "",
   "local_filename": "",
@@ -14,9 +14,11 @@
       "beat_ids": [
         4
       ],
-      "label": "катсцена",
-      "notes": "Музыка играет. Пески. Какие-то надгробия. Просыпаемся мы. | В начале игры очень важно расставить ключи к пониманию всей истории, чтобы в конце игроки удивлялись тому, как маленькие, \"неважные\" детали из первого акта играют ключевую роль в третьем. | Мой любимый пример: Сид и его лупа из Toy Story. В начале второго акта Сид чуть не прожигает дыру на лбу Вуди, а в третьем акте Вуди использует эффект линзы от шлема База, чтобы зажечь ракету и вернуться к Энди. | Die Hard: дело разворачивается на рождество. Узнав, что у Джона почти не осталось патронов он использует рождественские скотчи и обои, чтобы приклеить пистолет к спине. Также ракетницу террористов показывают в начале операции. | Dark Knight: Джокер берет дробаш у банкира в начале, а потом заявляется с ним на вечеринку Уэйна. | Или когда Чеченец приходит к Джокеру, он приводит с собой собак. Джокер в конце использует их против Бэтса. | Само ограбление - это тоже огромный ключ к пониманию Джокера. Он настраивает всех против всех. | Одних криминальных авторитетов против других. | Бэтса против Дента. | Бэтса против Готэма.",
-      "chapter": "ЛВЛ-01"
+      "label": "cutscene",
+      "notes": "Music plays. Sands. Strange gravestones. We wake up. | At the start of a game it is crucial to plant keys to the whole story so players are amazed in Act 3 by how small, \"unimportant\" details from Act 1 pay off. | Favorite example: Sid and his magnifying glass in Toy Story — early in Act 2 Sid nearly burns Woody's forehead, and in Act 3 Woody uses Buzz's helmet visor as a lens to light the rocket and return to Andy. | Die Hard: set at Christmas — almost out of ammo, John uses Christmas tape to strap his gun to his back; the terrorists' rocket launcher is also shown early on. | The Dark Knight: the Joker takes a shotgun from the banker early and brings it to Wayne's party; the Chechen brings dogs that the Joker later uses against Batman; the heist itself is a master key to the Joker, turning everyone against everyone — mob bosses against each other, Batman against Dent, Batman against Gotham.",
+      "chapter": "ЛВЛ-01",
+      "label_ru": "катсцена",
+      "notes_ru": "Музыка играет. Пески. Какие-то надгробия. Просыпаемся мы. | В начале игры очень важно расставить ключи к пониманию всей истории, чтобы в конце игроки удивлялись тому, как маленькие, \"неважные\" детали из первого акта играют ключевую роль в третьем. | Мой любимый пример: Сид и его лупа из Toy Story. В начале второго акта Сид чуть не прожигает дыру на лбу Вуди, а в третьем акте Вуди использует эффект линзы от шлема База, чтобы зажечь ракету и вернуться к Энди. | Die Hard: дело разворачивается на рождество. Узнав, что у Джона почти не осталось патронов он использует рождественские скотчи и обои, чтобы приклеить пистолет к спине. Также ракетницу террористов показывают в начале операции. | Dark Knight: Джокер берет дробаш у банкира в начале, а потом заявляется с ним на вечеринку Уэйна. | Или когда Чеченец приходит к Джокеру, он приводит с собой собак. Джокер в конце использует их против Бэтса. | Само ограбление - это тоже огромный ключ к пониманию Джокера. Он настраивает всех против всех. | Одних криминальных авторитетов против других. | Бэтса против Дента. | Бэтса против Готэма."
     },
     {
       "id": "jrn_002",
@@ -27,9 +29,11 @@
         1,
         5
       ],
-      "label": "туториал + идем вперед. Учимся ходить и посылать сигналы",
+      "label": "tutorial + move forward. Learning to walk and chirp",
       "notes": "",
-      "chapter": "ЛВЛ-01"
+      "chapter": "ЛВЛ-01",
+      "label_ru": "туториал + идем вперед. Учимся ходить и посылать сигналы",
+      "notes_ru": ""
     },
     {
       "id": "jrn_003",
@@ -39,9 +43,11 @@
       "beat_ids": [
         47
       ],
-      "label": "задача. Добраться до вершины",
+      "label": "objective. Reach the summit",
       "notes": "",
-      "chapter": "ЛВЛ-01"
+      "chapter": "ЛВЛ-01",
+      "label_ru": "задача. Добраться до вершины",
+      "notes_ru": ""
     },
     {
       "id": "jrn_004",
@@ -51,9 +57,11 @@
       "beat_ids": [
         9
       ],
-      "label": "новая механика. Скользим по песку",
+      "label": "new mechanic. Sand surfing",
       "notes": "",
-      "chapter": "ЛВЛ-01"
+      "chapter": "ЛВЛ-01",
+      "label_ru": "новая механика. Скользим по песку",
+      "notes_ru": ""
     },
     {
       "id": "jrn_005",
@@ -63,9 +71,11 @@
       "beat_ids": [
         37
       ],
-      "label": "Коллекционирование. Надо собрать эти летающие шарфики",
+      "label": "Collectibles. Gather these flying scarf glyphs",
       "notes": "",
-      "chapter": "ЛВЛ-01"
+      "chapter": "ЛВЛ-01",
+      "label_ru": "Коллекционирование. Надо собрать эти летающие шарфики",
+      "notes_ru": ""
     },
     {
       "id": "jrn_006",
@@ -75,9 +85,11 @@
       "beat_ids": [
         29
       ],
-      "label": "Опциональный контент",
-      "notes": "Можно отклоняться от главного пути, чтобы найти дополнительную информацию",
-      "chapter": "ЛВЛ-01"
+      "label": "Optional content",
+      "notes": "You can stray off the main path to discover extra lore.",
+      "chapter": "ЛВЛ-01",
+      "label_ru": "Опциональный контент",
+      "notes_ru": "Можно отклоняться от главного пути, чтобы найти дополнительную информацию"
     },
     {
       "id": "jrn_007",
@@ -88,9 +100,11 @@
         37,
         47
       ],
-      "label": "Задача - собрать иероглифы и выпустить шарфы",
+      "label": "Objective — gather glyphs and release scarf cloths",
       "notes": "",
-      "chapter": "ЛВЛ-01"
+      "chapter": "ЛВЛ-01",
+      "label_ru": "Задача - собрать иероглифы и выпустить шарфы",
+      "notes_ru": ""
     },
     {
       "id": "jrn_008",
@@ -101,9 +115,11 @@
         4,
         37
       ],
-      "label": "касцена",
-      "notes": "С помощью шарфов эти люди построили огромную цивилизацию. | Такие истории легко создаются с помощью списка возможностей. | Люди нашли ресурс -\\> Люди построили ништяки -\\> НО они решили не останавливаться и продолжали строить, пока не наступил полярный и пушистый -\\> все умерли. | Вы сами можете поэкспериментировать с разными предпосылками. | 2 мужика на маяке. Они либо убьют друг друга, либо гомосятина, либо погибнут в битве против сосущих русалок. | Надо пойти туда -\\> там живет Царевна -\\> Царевна от вас что-то хочет -\\> идем еще куда-то -\\> там у всех свои закидоны -\\> дальше по настроению | Надо вернуться обратно -\\> читайте Одиссею для вдохновения. Даже если вы и вернетесь обратно, перерезать еще голов придется порядочно. | Постоянно говорите себе \"НО ПОТОМ...\", 3+ сторон конфликта, после окончания написания первого черновика вернитесь в самое начало и расставьте в начале отсылки к будущим событиям",
-      "chapter": "ЛВЛ-01"
+      "label": "cutscene",
+      "notes": "Using cloth scarves, these people built a vast civilization. | Stories like this are easy to build from a possibility list: People found a resource -> built wonders -> BUT refused to stop and kept building until disaster struck -> everyone died. | You can experiment with different premises: two guys on a lighthouse (they kill each other, fall for each other, or die fighting sirens); go there -> meet the Princess -> she wants something -> go elsewhere -> everyone has their quirks -> improvise; need to return home -> read The Odyssey for inspiration (even getting back takes plenty more fighting). | Keep saying \"BUT THEN...\", include 3+ sides to the conflict, and after finishing the first draft go back to the beginning and plant foreshadowing for future events.",
+      "chapter": "ЛВЛ-01",
+      "label_ru": "касцена",
+      "notes_ru": "С помощью шарфов эти люди построили огромную цивилизацию. | Такие истории легко создаются с помощью списка возможностей. | Люди нашли ресурс -\\> Люди построили ништяки -\\> НО они решили не останавливаться и продолжали строить, пока не наступил полярный и пушистый -\\> все умерли. | Вы сами можете поэкспериментировать с разными предпосылками. | 2 мужика на маяке. Они либо убьют друг друга, либо гомосятина, либо погибнут в битве против сосущих русалок. | Надо пойти туда -\\> там живет Царевна -\\> Царевна от вас что-то хочет -\\> идем еще куда-то -\\> там у всех свои закидоны -\\> дальше по настроению | Надо вернуться обратно -\\> читайте Одиссею для вдохновения. Даже если вы и вернетесь обратно, перерезать еще голов придется порядочно. | Постоянно говорите себе \"НО ПОТОМ...\", 3+ сторон конфликта, после окончания написания первого черновика вернитесь в самое начало и расставьте в начале отсылки к будущим событиям"
     },
     {
       "id": "jrn_009",
@@ -114,9 +130,11 @@
         7,
         47
       ],
-      "label": "Петля/Спираль/Хаб + задача",
-      "notes": "Мы можем спокойно идти куда вздумается. Наша задача - построить мост",
-      "chapter": "ЛВЛ-02"
+      "label": "Loop/Spiral/Hub + objective",
+      "notes": "We are free to roam anywhere. Our objective is to build the bridge.",
+      "chapter": "ЛВЛ-02",
+      "label_ru": "Петля/Спираль/Хаб + задача",
+      "notes_ru": "Мы можем спокойно идти куда вздумается. Наша задача - построить мост"
     },
     {
       "id": "jrn_010",
@@ -127,9 +145,11 @@
         37,
         29
       ],
-      "label": "Опциональный контент. Шарфики, иероглифы, мурал",
+      "label": "Optional content. Scarves, glyphs, mural",
       "notes": "",
-      "chapter": "ЛВЛ-02"
+      "chapter": "ЛВЛ-02",
+      "label_ru": "Опциональный контент. Шарфики, иероглифы, мурал",
+      "notes_ru": ""
     },
     {
       "id": "jrn_011",
@@ -139,9 +159,11 @@
       "beat_ids": [
         9
       ],
-      "label": "новая механика. На коврах можно летать быстрее",
+      "label": "new mechanic. Flying carpets let you glide faster",
       "notes": "",
-      "chapter": "ЛВЛ-02"
+      "chapter": "ЛВЛ-02",
+      "label_ru": "новая механика. На коврах можно летать быстрее",
+      "notes_ru": ""
     },
     {
       "id": "jrn_012",
@@ -151,9 +173,11 @@
       "beat_ids": [
         4
       ],
-      "label": "катсцена",
+      "label": "cutscene",
       "notes": "",
-      "chapter": "ЛВЛ-02"
+      "chapter": "ЛВЛ-02",
+      "label_ru": "катсцена",
+      "notes_ru": ""
     },
     {
       "id": "jrn_013",
@@ -163,9 +187,11 @@
       "beat_ids": [
         15
       ],
-      "label": "новый персонаж. Воздушный змей",
+      "label": "new character. Cloth kite creature",
       "notes": "",
-      "chapter": "ЛВЛ-03"
+      "chapter": "ЛВЛ-03",
+      "label_ru": "новый персонаж. Воздушный змей",
+      "notes_ru": ""
     },
     {
       "id": "jrn_014",
@@ -177,9 +203,11 @@
         29,
         5
       ],
-      "label": "идем вперед + Опциональный контент",
-      "notes": "иероглиф + освобождаем больше змеев",
-      "chapter": "ЛВЛ-03"
+      "label": "move forward + optional content",
+      "notes": "glyph + freeing more cloth kites",
+      "chapter": "ЛВЛ-03",
+      "label_ru": "идем вперед + Опциональный контент",
+      "notes_ru": "иероглиф + освобождаем больше змеев"
     },
     {
       "id": "jrn_015",
@@ -189,9 +217,11 @@
       "beat_ids": [
         29
       ],
-      "label": "мурал",
+      "label": "mural",
       "notes": "",
-      "chapter": "ЛВЛ-03"
+      "chapter": "ЛВЛ-03",
+      "label_ru": "мурал",
+      "notes_ru": ""
     },
     {
       "id": "jrn_016",
@@ -201,9 +231,11 @@
       "beat_ids": [
         49
       ],
-      "label": "Активность на фоне. Падающая звезда",
+      "label": "Background activity. Falling star",
       "notes": "",
-      "chapter": "ЛВЛ-03"
+      "chapter": "ЛВЛ-03",
+      "label_ru": "Активность на фоне. Падающая звезда",
+      "notes_ru": ""
     },
     {
       "id": "jrn_017",
@@ -214,9 +246,11 @@
         9,
         37
       ],
-      "label": "апгрейд. Шарфики позволяют вам дольше находиться в воздухе",
+      "label": "upgrade. Scarves let you stay airborne longer",
       "notes": "",
-      "chapter": "ЛВЛ-03"
+      "chapter": "ЛВЛ-03",
+      "label_ru": "апгрейд. Шарфики позволяют вам дольше находиться в воздухе",
+      "notes_ru": ""
     },
     {
       "id": "jrn_018",
@@ -226,9 +260,11 @@
       "beat_ids": [
         37
       ],
-      "label": "Коллекционирование",
+      "label": "Collectibles",
       "notes": "",
-      "chapter": "ЛВЛ-03"
+      "chapter": "ЛВЛ-03",
+      "label_ru": "Коллекционирование",
+      "notes_ru": ""
     },
     {
       "id": "jrn_019",
@@ -238,9 +274,11 @@
       "beat_ids": [
         29
       ],
-      "label": "мурал",
+      "label": "mural",
       "notes": "",
-      "chapter": "ЛВЛ-03"
+      "chapter": "ЛВЛ-03",
+      "label_ru": "мурал",
+      "notes_ru": ""
     },
     {
       "id": "jrn_020",
@@ -250,9 +288,11 @@
       "beat_ids": [
         9
       ],
-      "label": "новая механика. На змеях можно летать",
+      "label": "new mechanic. You can ride the cloth kites",
       "notes": "",
-      "chapter": "ЛВЛ-03"
+      "chapter": "ЛВЛ-03",
+      "label_ru": "новая механика. На змеях можно летать",
+      "notes_ru": ""
     },
     {
       "id": "jrn_021",
@@ -263,9 +303,11 @@
         19,
         17
       ],
-      "label": "смена атмосферы. песчаная буря",
+      "label": "atmosphere shift. Sandstorm",
       "notes": "",
-      "chapter": "ЛВЛ-03"
+      "chapter": "ЛВЛ-03",
+      "label_ru": "смена атмосферы. песчаная буря",
+      "notes_ru": ""
     },
     {
       "id": "jrn_022",
@@ -275,9 +317,11 @@
       "beat_ids": [
         4
       ],
-      "label": "катсцена",
+      "label": "cutscene",
       "notes": "",
-      "chapter": "ЛВЛ-03"
+      "chapter": "ЛВЛ-03",
+      "label_ru": "катсцена",
+      "notes_ru": ""
     },
     {
       "id": "jrn_023",
@@ -287,9 +331,11 @@
       "beat_ids": [
         18
       ],
-      "label": "Смена жанра. Вместо размеренного исследования у нас теперь гонка",
+      "label": "Genre shift. Instead of calm exploration, we now have a downhill race",
       "notes": "",
-      "chapter": "ЛВЛ-04"
+      "chapter": "ЛВЛ-04",
+      "label_ru": "Смена жанра. Вместо размеренного исследования у нас теперь гонка",
+      "notes_ru": ""
     },
     {
       "id": "jrn_024",
@@ -299,9 +345,11 @@
       "beat_ids": [
         37
       ],
-      "label": "Коллекционирование. Не забываем коллекционировать иероглифы...",
+      "label": "Collectibles. Don't forget to collect glyphs...",
       "notes": "",
-      "chapter": "ЛВЛ-04"
+      "chapter": "ЛВЛ-04",
+      "label_ru": "Коллекционирование. Не забываем коллекционировать иероглифы...",
+      "notes_ru": ""
     },
     {
       "id": "jrn_025",
@@ -311,9 +359,11 @@
       "beat_ids": [
         37
       ],
-      "label": "и шарфы..",
+      "label": "and scarves...",
       "notes": "",
-      "chapter": "ЛВЛ-04"
+      "chapter": "ЛВЛ-04",
+      "label_ru": "и шарфы..",
+      "notes_ru": ""
     },
     {
       "id": "jrn_026",
@@ -323,9 +373,11 @@
       "beat_ids": [
         29
       ],
-      "label": "и муралы",
+      "label": "and murals",
       "notes": "",
-      "chapter": "ЛВЛ-04"
+      "chapter": "ЛВЛ-04",
+      "label_ru": "и муралы",
+      "notes_ru": ""
     },
     {
       "id": "jrn_027",
@@ -336,9 +388,11 @@
         12,
         32
       ],
-      "label": "очень красивая композиция",
-      "notes": "А также очередное упоминание будущих событий/локаций",
-      "chapter": "ЛВЛ-04"
+      "label": "gorgeous composition",
+      "notes": "Plus another foreshadowing of future events/locations",
+      "chapter": "ЛВЛ-04",
+      "label_ru": "очень красивая композиция",
+      "notes_ru": "А также очередное упоминание будущих событий/локаций"
     },
     {
       "id": "jrn_028",
@@ -348,9 +402,11 @@
       "beat_ids": [
         4
       ],
-      "label": "катсцена",
+      "label": "cutscene",
       "notes": "",
-      "chapter": "ЛВЛ-04"
+      "chapter": "ЛВЛ-04",
+      "label_ru": "катсцена",
+      "notes_ru": ""
     },
     {
       "id": "jrn_029",
@@ -360,9 +416,11 @@
       "beat_ids": [
         17
       ],
-      "label": "смена атмосферы. Темно и страшно",
+      "label": "atmosphere shift. Dark and scary",
       "notes": "",
-      "chapter": "ЛВЛ-05"
+      "chapter": "ЛВЛ-05",
+      "label_ru": "смена атмосферы. Темно и страшно",
+      "notes_ru": ""
     },
     {
       "id": "jrn_030",
@@ -372,9 +430,11 @@
       "beat_ids": [
         5
       ],
-      "label": "идем вперед",
+      "label": "move forward",
       "notes": "",
-      "chapter": "ЛВЛ-05"
+      "chapter": "ЛВЛ-05",
+      "label_ru": "идем вперед",
+      "notes_ru": ""
     },
     {
       "id": "jrn_031",
@@ -384,9 +444,11 @@
       "beat_ids": [
         9
       ],
-      "label": "новая механика. Появляются медузы. На них можно прыгать высоко",
+      "label": "new mechanic. Jellyfish appear — bounce high off them",
       "notes": "",
-      "chapter": "ЛВЛ-05"
+      "chapter": "ЛВЛ-05",
+      "label_ru": "новая механика. Появляются медузы. На них можно прыгать высоко",
+      "notes_ru": ""
     },
     {
       "id": "jrn_032",
@@ -397,9 +459,11 @@
         26,
         15
       ],
-      "label": "Внезапно! Новый враг",
+      "label": "Suddenly! New enemy",
       "notes": "",
-      "chapter": "ЛВЛ-05"
+      "chapter": "ЛВЛ-05",
+      "label_ru": "Внезапно! Новый враг",
+      "notes_ru": ""
     },
     {
       "id": "jrn_033",
@@ -409,9 +473,11 @@
       "beat_ids": [
         18
       ],
-      "label": "Смена жанра. Игра превращается в самый настоящий хоррор",
+      "label": "Genre shift. The game turns into genuine horror",
       "notes": "",
-      "chapter": "ЛВЛ-05"
+      "chapter": "ЛВЛ-05",
+      "label_ru": "Смена жанра. Игра превращается в самый настоящий хоррор",
+      "notes_ru": ""
     },
     {
       "id": "jrn_034",
@@ -422,9 +488,11 @@
         37,
         29
       ],
-      "label": "Не забываем собирать иероглифы и муралы",
+      "label": "Don't forget to collect glyphs and murals",
       "notes": "",
-      "chapter": "ЛВЛ-05"
+      "chapter": "ЛВЛ-05",
+      "label_ru": "Не забываем собирать иероглифы и муралы",
+      "notes_ru": ""
     },
     {
       "id": "jrn_035",
@@ -434,9 +502,11 @@
       "beat_ids": [
         4
       ],
-      "label": "катсцена",
+      "label": "cutscene",
       "notes": "",
-      "chapter": "ЛВЛ-05"
+      "chapter": "ЛВЛ-05",
+      "label_ru": "катсцена",
+      "notes_ru": ""
     },
     {
       "id": "jrn_036",
@@ -446,9 +516,11 @@
       "beat_ids": [
         7
       ],
-      "label": "Спираль. Нам надо забраться выше",
+      "label": "Spiral. We need to climb higher",
       "notes": "",
-      "chapter": "ЛВЛ-06"
+      "chapter": "ЛВЛ-06",
+      "label_ru": "Спираль. Нам надо забраться выше",
+      "notes_ru": ""
     },
     {
       "id": "jrn_037",
@@ -458,9 +530,11 @@
       "beat_ids": [
         37
       ],
-      "label": "коллекционирование",
+      "label": "collectibles",
       "notes": "",
-      "chapter": "ЛВЛ-06"
+      "chapter": "ЛВЛ-06",
+      "label_ru": "коллекционирование",
+      "notes_ru": ""
     },
     {
       "id": "jrn_038",
@@ -470,9 +544,11 @@
       "beat_ids": [
         2
       ],
-      "label": "Поднимаясь все выше и выше наши возможности передвижения расширяются",
-      "notes": "Возвращаются все механики, с которыми мы повстречались до сих пор: ковры, змеи, медузы",
-      "chapter": "ЛВЛ-06"
+      "label": "As we climb higher and higher, our movement options expand",
+      "notes": "Every mechanic encountered so far returns: carpets, kites, jellyfish.",
+      "chapter": "ЛВЛ-06",
+      "label_ru": "Поднимаясь все выше и выше наши возможности передвижения расширяются",
+      "notes_ru": "Возвращаются все механики, с которыми мы повстречались до сих пор: ковры, змеи, медузы"
     },
     {
       "id": "jrn_039",
@@ -482,9 +558,11 @@
       "beat_ids": [
         15
       ],
-      "label": "Новый персонаж. Гигантский змей",
+      "label": "New character. Giant cloth whale",
       "notes": "",
-      "chapter": "ЛВЛ-06"
+      "chapter": "ЛВЛ-06",
+      "label_ru": "Новый персонаж. Гигантский змей",
+      "notes_ru": ""
     },
     {
       "id": "jrn_040",
@@ -494,9 +572,11 @@
       "beat_ids": [
         4
       ],
-      "label": "катсцена",
+      "label": "cutscene",
       "notes": "",
-      "chapter": "ЛВЛ-06"
+      "chapter": "ЛВЛ-06",
+      "label_ru": "катсцена",
+      "notes_ru": ""
     },
     {
       "id": "jrn_041",
@@ -506,9 +586,11 @@
       "beat_ids": [
         17
       ],
-      "label": "смена атмосферы. Снег",
+      "label": "atmosphere shift. Snow",
       "notes": "",
-      "chapter": "ЛВЛ-07"
+      "chapter": "ЛВЛ-07",
+      "label_ru": "смена атмосферы. Снег",
+      "notes_ru": ""
     },
     {
       "id": "jrn_042",
@@ -519,9 +601,11 @@
         33,
         5
       ],
-      "label": "Напоминание + Идем вперед. Монстр из пещеры все еще рядом",
+      "label": "Callback + move forward. The cave monster is still nearby",
       "notes": "",
-      "chapter": "ЛВЛ-07"
+      "chapter": "ЛВЛ-07",
+      "label_ru": "Напоминание + Идем вперед. Монстр из пещеры все еще рядом",
+      "notes_ru": ""
     },
     {
       "id": "jrn_043",
@@ -532,9 +616,11 @@
         9,
         19
       ],
-      "label": "новая механика + от укрытия к укрытию. Буря",
+      "label": "new mechanic + cover-to-cover. Blizzard",
       "notes": "",
-      "chapter": "ЛВЛ-07"
+      "chapter": "ЛВЛ-07",
+      "label_ru": "новая механика + от укрытия к укрытию. Буря",
+      "notes_ru": ""
     },
     {
       "id": "jrn_044",
@@ -544,9 +630,11 @@
       "beat_ids": [
         11
       ],
-      "label": "Отберите что-то у игрока",
-      "notes": "Мы больше не можем быстро передвигаться по уровню",
-      "chapter": "ЛВЛ-07"
+      "label": "Strip something away from the player",
+      "notes": "We can no longer move quickly across the level.",
+      "chapter": "ЛВЛ-07",
+      "label_ru": "Отберите что-то у игрока",
+      "notes_ru": "Мы больше не можем быстро передвигаться по уровню"
     },
     {
       "id": "jrn_045",
@@ -556,9 +644,11 @@
       "beat_ids": [
         37
       ],
-      "label": "коллекционирование",
+      "label": "collectibles",
       "notes": "",
-      "chapter": "ЛВЛ-07"
+      "chapter": "ЛВЛ-07",
+      "label_ru": "коллекционирование",
+      "notes_ru": ""
     },
     {
       "id": "jrn_046",
@@ -568,9 +658,11 @@
       "beat_ids": [
         18
       ],
-      "label": "смена жанра. теперь это стелс",
+      "label": "genre shift. Now it's stealth",
       "notes": "",
-      "chapter": "ЛВЛ-07"
+      "chapter": "ЛВЛ-07",
+      "label_ru": "смена жанра. теперь это стелс",
+      "notes_ru": ""
     },
     {
       "id": "jrn_047",
@@ -580,9 +672,11 @@
       "beat_ids": [
         33
       ],
-      "label": "Напоминание. По этим водорослям можно взбираться наверх",
+      "label": "Callback. You can climb up these kelp ribbons",
       "notes": "",
-      "chapter": "ЛВЛ-07"
+      "chapter": "ЛВЛ-07",
+      "label_ru": "Напоминание. По этим водорослям можно взбираться наверх",
+      "notes_ru": ""
     },
     {
       "id": "jrn_048",
@@ -593,9 +687,11 @@
         19,
         33
       ],
-      "label": "Напоминание + от укрытия к укрытию. Буря",
+      "label": "Callback + cover-to-cover. Blizzard",
       "notes": "",
-      "chapter": "ЛВЛ-07"
+      "chapter": "ЛВЛ-07",
+      "label_ru": "Напоминание + от укрытия к укрытию. Буря",
+      "notes_ru": ""
     },
     {
       "id": "jrn_049",
@@ -605,9 +701,11 @@
       "beat_ids": [
         4
       ],
-      "label": "катсцена",
+      "label": "cutscene",
       "notes": "",
-      "chapter": "ЛВЛ-07"
+      "chapter": "ЛВЛ-07",
+      "label_ru": "катсцена",
+      "notes_ru": ""
     },
     {
       "id": "jrn_050",
@@ -617,9 +715,11 @@
       "beat_ids": [
         17
       ],
-      "label": "Смена атмосферы. Все теперь очень яркое и позитивное",
+      "label": "Atmosphere shift. Everything is now bright and uplifting",
       "notes": "",
-      "chapter": "ЛВЛ-08"
+      "chapter": "ЛВЛ-08",
+      "label_ru": "Смена атмосферы. Все теперь очень яркое и позитивное",
+      "notes_ru": ""
     },
     {
       "id": "jrn_051",
@@ -629,9 +729,11 @@
       "beat_ids": [
         9
       ],
-      "label": "Новая механика - мы теперь можем летать совершенно спокойно",
+      "label": "New mechanic — we can now fly freely",
       "notes": "",
-      "chapter": "ЛВЛ-08"
+      "chapter": "ЛВЛ-08",
+      "label_ru": "Новая механика - мы теперь можем летать совершенно спокойно",
+      "notes_ru": ""
     },
     {
       "id": "jrn_052",
@@ -641,9 +743,12 @@
       "beat_ids": [
         5
       ],
-      "label": "Двигаемся вперед используя все выученные приемы",
+      "label": "Moving forward using every technique we've learned",
       "notes": "",
-      "chapter": "ЛВЛ-08"
+      "chapter": "ЛВЛ-08",
+      "label_ru": "Двигаемся вперед используя все выученные приемы",
+      "notes_ru": ""
     }
-  ]
+  ],
+  "title_ru": "Journey — Разбор KGB (ЛВЛ-01 — ЛВЛ-08)"
 }

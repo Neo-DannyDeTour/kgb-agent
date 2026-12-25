@@ -277,7 +277,7 @@ static func refresh_chapter_dropdown(
 			continue
 		var ch: Dictionary = item_var
 		var ch_id: String = str(ch.get("id", ""))
-		opt.add_item(str(ch.get("title", "Chapter %d" % (i + 1))), i)
+		opt.add_item(str(ch.get("title", Loc.t("chapter_num_fmt") % (i + 1))), i)
 		opt.set_item_metadata(i, ch_id)
 		if ch_id == active_id:
 			sel_idx = i

@@ -274,7 +274,7 @@ func refresh_breakdowns_list(prefer_id: String = "") -> void:
 	for i: int in range(ids.size()):
 		var vid_id: String = ids[i]
 		var bd: Dictionary = DataStore.load_breakdown(vid_id)
-		var title_str: String = str(bd.get("title", vid_id))
+		var title_str: String = _get_loc_field(bd, "title", vid_id)
 		_breakdown_option.add_item("%s (%s)" % [vid_id, title_str], i)
 		_breakdown_option.set_item_metadata(i, vid_id)
 		if vid_id == target_id:
@@ -282,6 +282,41 @@ func refresh_breakdowns_list(prefer_id: String = "") -> void:
 	_breakdown_option.select(select_idx)
 	ThemeBuilder.sync_option_tooltip(_breakdown_option)
 	_load_breakdown_by_id(target_id)
+
+## Refreshes breakdown dropdown titles for the active locale without reloading the active video.
+func _refresh_breakdown_option_titles() -> void:
+	for i: int in range(_breakdown_option.item_count):
+		var vid_id: String = str(_breakdown_option.get_item_metadata(i))
+		if vid_id.is_empty():
+			continue
+		var bd: Dictionary = (
+			_breakdown if vid_id == _current_video_id else DataStore.load_breakdown(vid_id)
+		)
+		var title_str: String = _get_loc_field(bd, "title", vid_id)
+		_breakdown_option.set_item_text(i, "%s (%s)" % [vid_id, title_str])
+	ThemeBuilder.sync_option_tooltip(_breakdown_option)
+
+## Resolves a localized string field (`<base>_ru` in RU mode, `<base>` in EN) with safe fallback.
+func _get_loc_field(dict: Dictionary, base_key: String, fallback: String = "") -> String:
+	var ru_key: String = "%s_ru" % base_key
+	if DataStore.language == "ru":
+		var ru_val: String = str(dict.get(ru_key, ""))
+		if not ru_val.is_empty():
+			return ru_val
+	var en_val: String = str(dict.get(base_key, ""))
+	if not en_val.is_empty():
+		return en_val
+	var alt_ru: String = str(dict.get(ru_key, ""))
+	return alt_ru if not alt_ru.is_empty() else fallback
+
+## Writes a user-edited field to the active locale key while keeping legacy user files compatible.
+func _set_loc_field(dict: Dictionary, base_key: String, new_text: String) -> void:
+	if DataStore.language == "ru":
+		dict["%s_ru" % base_key] = new_text
+		if not dict.has(base_key) or str(dict.get(base_key, "")).is_empty():
+			dict[base_key] = new_text
+	else:
+		dict[base_key] = new_text
 
 ## Verifies required child node references.
 func _verify_invariants() -> void:
@@ -386,7 +421,7 @@ func _load_video_for_breakdown() -> void:
 		elif _current_video_id == "hl2_ep2":
 			local_name = "hl2_ep2_full.mp4"
 	var author: String = str(_breakdown.get("author", ""))
-	var title: String = str(_breakdown.get("title", _current_video_id))
+	var title: String = _get_loc_field(_breakdown, "title", _current_video_id)
 	var url: String = str(_breakdown.get("url", "")).strip_edges()
 	_sync_youtube_button()
 
@@ -497,7 +532,7 @@ func _format_entry_row_text(entry: Dictionary) -> String:
 	var time_str: String = str(
 		entry.get("time_str", _format_time_str(int(entry.get("time_sec", 0))))
 	)
-	var label_str: String = str(entry.get("label", ""))
+	var label_str: String = _get_loc_field(entry, "label")
 	var tags: Array[String] = []
 	for b_id: int in _extract_beat_ids(entry):
 		tags.append("#%d %s" % [b_id, DataStore.get_beat_title(b_id)])
@@ -591,15 +626,15 @@ func _sync_inspector_from_selected() -> void:
 	var e_sec: int = int(entry.get("end_sec", t_sec))
 	_start_spin.value = float(t_sec)
 	_end_spin.value = float(e_sec)
-	_entry_label_edit.text = str(entry.get("label", ""))
-	_notes_edit.text = str(entry.get("notes", ""))
+	var sel_lbl: String = _get_loc_field(entry, "label")
+	_entry_label_edit.text = sel_lbl
+	_notes_edit.text = _get_loc_field(entry, "notes")
 
 	var tags: Array[String] = []
 	for b_id: int in _extract_beat_ids(entry):
 		tags.append("#%d %s" % [b_id, DataStore.get_beat_title(b_id)])
 	var tag_str: String = ", ".join(tags) if not tags.is_empty() else Loc.t("none_paren")
 	_active_tags_label.text = "%s %s" % [Loc.t("assigned_lbl"), tag_str]
-	var sel_lbl: String = str(entry.get("label", ""))
 	_selected_marker_label.text = "[%s] %s" % [_format_time_str(t_sec), sel_lbl]
 	_updating_ui = false
 
@@ -612,7 +647,7 @@ func _sync_drag_inspector_timestamps(entry: Dictionary) -> void:
 	_end_spin.value = float(e_sec)
 	_selected_marker_label.text = "[%s] %s" % [
 		str(entry.get("time_str", _format_time_str(t_sec))),
-		str(entry.get("label", ""))
+		_get_loc_field(entry, "label")
 	]
 	_updating_ui = false
 ## Sorts `_breakdown["entries"]` chronologically while keeping `_selected_idx` attached.
@@ -1091,8 +1126,10 @@ func _on_add_at_playhead_pressed() -> void:
 		"time_str": _format_time_str(pos_sec),
 		"end_sec": pos_sec + 15,
 		"beat_ids": [1],
-		"label": Loc.t("new_beat_default"),
-		"notes": ""
+		"label": Loc.t("new_beat_default", "en"),
+		"label_ru": Loc.t("new_beat_default", "ru"),
+		"notes": "",
+		"notes_ru": ""
 	}
 	entries.append(new_entry)
 	_recompute_timeline_duration()
@@ -1188,7 +1225,7 @@ func _on_entry_label_changed(new_text: String) -> void:
 	var entries: Array = _get_entries()
 	if _selected_idx >= 0 and _selected_idx < entries.size() and entries[_selected_idx] is Dictionary:
 		var entry: Dictionary = entries[_selected_idx]
-		entry["label"] = new_text
+		_set_loc_field(entry, "label", new_text)
 		if _selected_idx < _entries_list.item_count:
 			_entries_list.set_item_text(_selected_idx, _format_entry_row_text(entry))
 		var t_sec: int = int(entry.get("time_sec", 0))
@@ -1229,7 +1266,7 @@ func _on_notes_changed() -> void:
 		return
 	var entries: Array = _get_entries()
 	if _selected_idx >= 0 and _selected_idx < entries.size() and entries[_selected_idx] is Dictionary:
-		entries[_selected_idx]["notes"] = _notes_edit.text
+		_set_loc_field(entries[_selected_idx], "notes", _notes_edit.text)
 
 ## Updates playhead overlay when visible and rounded pixel X changes by at least 1 pixel.
 func _on_video_position_changed(position_sec: float) -> void:
@@ -1252,6 +1289,7 @@ func _on_language_changed(_lang_code: String) -> void:
 	_apply_localization()
 	if not _data_initialized:
 		return
+	_refresh_breakdown_option_titles()
 	_populate_beat_picker()
 	_refresh_entries_list()
 	_refresh_analytics()

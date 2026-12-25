@@ -707,7 +707,7 @@ func _open_chapter_dialog(mode: String) -> void:
 			var ch_arr: Array = ch_var
 			count = ch_arr.size()
 		_chapter_name_dialog.title = Loc.t("new_chapter_title")
-		_chapter_name_edit.text = "Chapter %d" % (count + 1)
+		_chapter_name_edit.text = Loc.t("chapter_num_fmt") % (count + 1)
 	else:
 		_chapter_name_dialog.title = Loc.t("rename_chapter_title")
 		_chapter_name_edit.text = str(_get_active_chapter().get("title", ""))
@@ -1413,11 +1413,11 @@ func _on_generation_error(error_message: String) -> void:
 	_status_label.text = Loc.t("ai_error_fmt") % error_message
 	_open_settings_btn.visible = true
 func _on_prompt_warning(warning_message: String) -> void:
-	_status_label.text = "Warning: %s" % warning_message
+	_status_label.text = Loc.t("status_warning_fmt") % warning_message
 func _on_stream_metrics_updated(tokens_per_sec: float, total_tokens: int) -> void:
 	if not _owns_ai_stream:
 		return
-	_metrics_label.text = "%.1f tok/s | %d tokens" % [tokens_per_sec, total_tokens]
+	_metrics_label.text = Loc.t("stream_metrics_fmt") % [tokens_per_sec, total_tokens]
 
 ## Stores structured Propp formula on active chapter, adds ordered Bank cards, and saves.
 func _on_send_formula_to_studio(

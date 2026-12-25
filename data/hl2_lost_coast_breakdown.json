@@ -16,7 +16,9 @@
       ],
       "label": "we wake up in the same place where the level is going to end",
       "notes": "",
-      "chapter": "Lost Coast"
+      "chapter": "Lost Coast",
+      "label_ru": "мы просыпаемся в том же месте, где закончится уровень",
+      "notes_ru": ""
     },
     {
       "id": "hl2_lc_002",
@@ -28,7 +30,9 @@
       ],
       "label": "we find some resources if we go in the opposite direction",
       "notes": "",
-      "chapter": "Lost Coast"
+      "chapter": "Lost Coast",
+      "label_ru": "находим ресурсы, если пойти в противоположную сторону",
+      "notes_ru": ""
     },
     {
       "id": "hl2_lc_003",
@@ -40,7 +44,9 @@
       ],
       "label": "our first NPC",
       "notes": "",
-      "chapter": "Lost Coast"
+      "chapter": "Lost Coast",
+      "label_ru": "наш первый NPC",
+      "notes_ru": ""
     },
     {
       "id": "hl2_lc_004",
@@ -52,7 +58,9 @@
       ],
       "label": "more resources if you look around",
       "notes": "",
-      "chapter": "Lost Coast"
+      "chapter": "Lost Coast",
+      "label_ru": "ещё больше ресурсов, если осмотреться",
+      "notes_ru": ""
     },
     {
       "id": "hl2_lc_005",
@@ -65,7 +73,9 @@
       ],
       "label": "we are never going to visit that town Combine tries to zombify",
       "notes": "At least we can sneak up on them",
-      "chapter": "Lost Coast"
+      "chapter": "Lost Coast",
+      "label_ru": "мы так и не попадём в тот городок, который Альянс пытается зомбифицировать",
+      "notes_ru": "По крайней мере, мы можем подкрасться к ним"
     },
     {
       "id": "hl2_lc_006",
@@ -77,7 +87,9 @@
       ],
       "label": "lots of optional places you can find.",
       "notes": "",
-      "chapter": "Lost Coast"
+      "chapter": "Lost Coast",
+      "label_ru": "множество опциональных мест, которые можно найти",
+      "notes_ru": ""
     },
     {
       "id": "hl2_lc_007",
@@ -89,7 +101,9 @@
       ],
       "label": "the usual route is destroyed (alternative route)",
       "notes": "",
-      "chapter": "Lost Coast"
+      "chapter": "Lost Coast",
+      "label_ru": "обычный путь разрушен (альтернативный маршрут)",
+      "notes_ru": ""
     },
     {
       "id": "hl2_lc_008",
@@ -101,7 +115,9 @@
       ],
       "label": "enemies spawn where you should go",
       "notes": "",
-      "chapter": "Lost Coast"
+      "chapter": "Lost Coast",
+      "label_ru": "враги появляются там, куда нужно идти",
+      "notes_ru": ""
     },
     {
       "id": "hl2_lc_009",
@@ -113,7 +129,9 @@
       ],
       "label": "we see the end of the path that was destroyed",
       "notes": "",
-      "chapter": "Lost Coast"
+      "chapter": "Lost Coast",
+      "label_ru": "видим конец разрушенного пути",
+      "notes_ru": ""
     },
     {
       "id": "hl2_lc_010",
@@ -125,7 +143,9 @@
       ],
       "label": "through the tunnel",
       "notes": "",
-      "chapter": "Lost Coast"
+      "chapter": "Lost Coast",
+      "label_ru": "через туннель",
+      "notes_ru": ""
     },
     {
       "id": "hl2_lc_011",
@@ -137,7 +157,9 @@
       ],
       "label": "arena",
       "notes": "",
-      "chapter": "Lost Coast"
+      "chapter": "Lost Coast",
+      "label_ru": "арена",
+      "notes_ru": ""
     },
     {
       "id": "hl2_lc_012",
@@ -149,7 +171,9 @@
       ],
       "label": "inside the church",
       "notes": "",
-      "chapter": "Lost Coast"
+      "chapter": "Lost Coast",
+      "label_ru": "внутри церкви",
+      "notes_ru": ""
     },
     {
       "id": "hl2_lc_013",
@@ -161,7 +185,9 @@
       ],
       "label": "we destroy the weapon. Headcrabs show up",
       "notes": "",
-      "chapter": "Lost Coast"
+      "chapter": "Lost Coast",
+      "label_ru": "уничтожаем орудие; появляются хэдкрабы",
+      "notes_ru": ""
     },
     {
       "id": "hl2_lc_014",
@@ -173,7 +199,9 @@
       ],
       "label": "helicopter shows up",
       "notes": "",
-      "chapter": "Lost Coast"
+      "chapter": "Lost Coast",
+      "label_ru": "появляется вертолёт",
+      "notes_ru": ""
     },
     {
       "id": "hl2_lc_015",
@@ -185,7 +213,10 @@
       ],
       "label": "the loop is over exactly where we started",
       "notes": "",
-      "chapter": "Lost Coast"
+      "chapter": "Lost Coast",
+      "label_ru": "петля замыкается ровно там, где мы начали",
+      "notes_ru": ""
     }
-  ]
+  ],
+  "title_ru": "Half-Life 2: Lost Coast — Разбор уровня"
 }

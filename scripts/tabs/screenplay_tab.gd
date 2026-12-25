@@ -472,14 +472,14 @@ func _apply_localization() -> void:
 	_author_lbl.text = Loc.t("script_author_lbl")
 	_author_edit.placeholder_text = Loc.t("script_author_ph")
 	_jump_btn.text = Loc.t("script_jump_table_btn")
-	_ai_draft_btn.text = "Stop AI" if _ai_draft_active else Loc.t("script_ai_draft_btn")
+	_ai_draft_btn.text = (
+		Loc.t("script_stop_ai_btn") if _ai_draft_active else Loc.t("script_ai_draft_btn")
+	)
 	_populate_draft_mode_options()
 	_preview_title_lbl.text = Loc.t("script_preview_btn")
 	_mode_beat_btn.text = Loc.t("script_current_beat_btn")
 	_mode_full_btn.text = Loc.t("script_full_script_btn")
-	_outline_hdr.text = (
-		"Навигатор сцен" if DataStore.language == "ru" else "Sequence Navigator"
-	)
+	_outline_hdr.text = Loc.t("script_seq_navigator_hdr")
 	_tp_dialog.title = Loc.t("script_title_page_btn")
 	_pdf_export_dialog.title = Loc.t("script_pdf_dialog_title")
 	_pdf_export_dialog.ok_button_text = Loc.t("script_pdf_confirm_btn")
@@ -563,9 +563,9 @@ func _populate_scope_options() -> void:
 			var ch: Dictionary = ch_var
 			var ch_id: String = str(ch.get("id", ""))
 			var ch_num: int = maxi(1, int(ch.get("chapter_num", 1)))
-			var ch_title: String = str(ch.get("title", "Chapter %d" % ch_num))
+			var ch_title: String = str(ch.get("title", Loc.t("chapter_num_fmt") % ch_num))
 			var item_idx: int = _scope_opt.item_count
-			_scope_opt.add_item("Ch %d — %s" % [ch_num, ch_title])
+			_scope_opt.add_item(Loc.t("script_scope_ch_fmt") % [ch_num, ch_title])
 			_scope_opt.set_item_metadata(item_idx, ch_id)
 			if ch_id == _scope_chapter_id:
 				selected_idx = item_idx
@@ -643,7 +643,7 @@ func _load_beat_into_editor(beat: Dictionary) -> void:
 	var act_n: int = int(beat.get("act", 0)) + 1
 	var row_n: int = int(beat.get("row", 0)) + 1
 	var col_n: int = int(beat.get("col", 0)) + 1
-	_coord_badge.text = "Ch %d • A%d R%dC%d" % [ch_num, act_n, row_n, col_n]
+	_coord_badge.text = Loc.t("script_coord_badge_fmt") % [ch_num, act_n, row_n, col_n]
 	_tags_badge.text = _build_kgb_tags_text(beat)
 	var skey: String = _get_beat_key(beat)
 	var body: String = _get_script_text_from_dict(_get_beat_scripts_dict(), skey)
@@ -684,7 +684,7 @@ func _build_kgb_tags_text(beat: Dictionary) -> String:
 		var enames: Array[String] = []
 		for n_var: Variant in (names_var as Array):
 			enames.append(str(n_var))
-		parts.append("Entities: " + "  •  ".join(enames))
+		parts.append(Loc.t("script_entities_prefix") + "  •  ".join(enames))
 	return "   |   ".join(parts)
 
 ## Flushes pending edits across all fields and clears dirty flags; returns true if anything saved.
@@ -716,7 +716,7 @@ func _commit_cell_field(field_name: String, new_value: String, history_label: St
 	_current_beat[field_name] = new_value
 	var saved: String = DataStore.save_project(pid, _project, history_label, SOURCE_TAB)
 	if not saved.is_empty():
-		_set_status("Saved: %s" % history_label, false)
+		_set_status(Loc.t("script_saved_fmt") % history_label, false)
 		_refresh_current_outline_label()
 	return not saved.is_empty()
 
@@ -774,7 +774,7 @@ func _commit_script_edit(custom_label: String = "") -> bool:
 	)
 	var saved: String = DataStore.save_project(pid, _project, label, SOURCE_TAB)
 	if not saved.is_empty():
-		_set_status("Saved: %s" % label, false)
+		_set_status(Loc.t("script_saved_fmt") % label, false)
 		_refresh_current_outline_label()
 	_diag_panel.validate_and_show_fountain(new_text)
 	_refresh_autocomplete_index()
@@ -1299,7 +1299,7 @@ func _on_title_page_confirmed() -> void:
 	var saved: String = DataStore.save_project(pid, _project, "Edit title page", SOURCE_TAB)
 	if not saved.is_empty():
 		_sync_credit_bar_from_project()
-		_set_status("Saved: Edit title page", false)
+		_set_status(Loc.t("script_saved_title_page"), false)
 		_refresh_preview()
 
 ## Populates inline Credit and Author LineEdits from `_project["script"]["title_page"]`.
@@ -1325,7 +1325,7 @@ func _commit_credit_bar() -> bool:
 	tp["author"] = new_author
 	var saved: String = DataStore.save_project(pid, _project, "Edit author credit", SOURCE_TAB)
 	if not saved.is_empty():
-		_set_status("Saved: Edit author credit", false)
+		_set_status(Loc.t("script_saved_author_credit"), false)
 		_refresh_preview()
 	return not saved.is_empty()
 
@@ -1359,7 +1359,7 @@ func _on_renumber_confirmed() -> void:
 	ScreenplayModelCls.renumber_chapter_seqs(ch_var)
 	DataStore.save_project(pid, _project, "Renumber chapter SEQ", SOURCE_TAB)
 	_rebuild_beat_list(true, true)
-	_set_status("Renumbered chapter SEQ codes", false)
+	_set_status(Loc.t("script_renumbered_status"), false)
 
 ## Shows/hides preview pane, debounces navigator search, or selects a beat.
 func _on_preview_toggled(toggled_on: bool) -> void:
@@ -1531,13 +1531,13 @@ func _on_ai_draft_pressed() -> void:
 		_ai_editor_initialized = false
 		_ai_draft_btn.text = Loc.t("script_ai_draft_btn")
 		_restore_replace_prefix_if_active()
-		_set_status("AI draft cancelled", false)
+		_set_status(Loc.t("script_ai_draft_cancelled"), false)
 		_refresh_preview()
 		return
 	if _current_beat.is_empty() or _project.is_empty():
 		return
 	if not AIBackend.has_method(METHOD_AI_DRAFT):
-		_set_status("AI draft backend method not available yet", true)
+		_set_status(Loc.t("script_ai_draft_unavailable"), true)
 		return
 	_flush_all_dirty()
 	_ai_draft_active = true
@@ -1551,8 +1551,8 @@ func _on_ai_draft_pressed() -> void:
 	_ai_editor_initialized = false
 	if _ai_flush_timer != null:
 		_ai_flush_timer.stop()
-	_ai_draft_btn.text = "Stop AI"
-	_set_status("Drafting SEQ. %s..." % _ai_draft_seq, false)
+	_ai_draft_btn.text = Loc.t("script_stop_ai_btn")
+	_set_status(Loc.t("script_ai_drafting_fmt") % _ai_draft_seq, false)
 	var bible_var: Variant = _project.get("bible")
 	var bible: Dictionary = bible_var if bible_var is Dictionary else {}
 	var ch_title: String = str(_current_beat.get("chapter_title", "Chapter"))
@@ -1726,7 +1726,7 @@ func _on_generation_finished(full_response: String) -> void:
 	if not pid.is_empty():
 		var label: String = "AI draft (SEQ. %s)" % _ai_draft_seq
 		DataStore.save_project(pid, _project, label, SOURCE_TAB)
-		_set_status("Saved: %s" % label, false)
+		_set_status(Loc.t("script_saved_fmt") % label, false)
 	_refresh_autocomplete_index()
 	_refresh_preview()
 	_diag_panel.validate_and_show_fountain(combined)
