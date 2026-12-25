@@ -1377,7 +1377,7 @@ func _on_generation_finished(full_response: String) -> void:
 	_open_settings_btn.visible = false
 	ChapterContinuityUICls.set_streaming_state(_continuity_ui, false)
 	if finished_mode == "recap":
-		var final_recap: String = (
+		var final_recap: String = DiagnosticsPanelCls.strip_think_blocks(
 			_recap_stream_buffer if not _recap_stream_buffer.is_empty() else full_response
 		).strip_edges()
 		if str(_get_active_chapter().get("id", "")) == _recap_stream_chapter_id:
@@ -1388,10 +1388,13 @@ func _on_generation_finished(full_response: String) -> void:
 		_status_label.text = Loc.t("status_recap_done")
 		_save_active_project(false, "AI summarize chapter recap")
 		return
-	if _story_text_buf.is_empty():
-		_story_text_buf.set_text(full_response)
+	var current_story: String = _story_text_buf.to_text()
+	var raw_story: String = full_response if current_story.is_empty() else current_story
+	var sanitized: String = DiagnosticsPanelCls.strip_think_blocks(raw_story)
+	if current_story.is_empty() or sanitized != current_story:
+		_story_text_buf.set_text(sanitized)
 		_story_output.clear()
-		_story_output.add_text(full_response)
+		_story_output.add_text(sanitized)
 	_status_label.text = Loc.t("status_gen_done")
 	_save_active_project(false, "AI story generation")
 	_run_story_diagnostics()

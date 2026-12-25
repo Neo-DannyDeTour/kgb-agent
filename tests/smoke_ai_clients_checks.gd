@@ -341,3 +341,255 @@ static func _test_ollama_probe_guard_and_pull_refresh(
 	tags_http.cancel_request()
 	ollama.set(&"_daemon_connected", prev_connected)
 	ollama.set(&"_installed_models", prev_models)
+
+
+## Verifies ReasoningStreamFilter, Gemini/OpenAI/Ollama reasoning isolation, and Ollama think.
+static func _test_reasoning_isolation_and_ollama_think(
+	root: Node,
+	data_store: Node,
+	check_fn: Callable
+) -> void:
+	_test_reasoning_stream_filter(check_fn)
+	_test_gemini_thought_isolation(root, check_fn)
+	_test_openai_reasoning_isolation(root, check_fn)
+	_test_ollama_think_and_isolation(root, data_store, check_fn)
+
+
+## Verifies ReasoningStreamFilter across chunk-split tags, multiple blocks, and unclosed tags.
+static func _test_reasoning_stream_filter(check_fn: Callable) -> void:
+	var flt_res: Resource = ResourceLoader.load("res://scripts/ai/reasoning_stream_filter.gd")
+	if not (flt_res is GDScript):
+		check_fn.call(false, "reasoning_stream_filter.gd loaded")
+		return
+	var flt_gd: GDScript = flt_res
+	var flt: RefCounted = flt_gd.new()
+	var think_signals: Array[int] = [0]
+	flt.connect(&"thinking_started", func() -> void: think_signals[0] += 1)
+
+	var out: String = ""
+	for piece: String in ["<thi", "nk>secret plan</th", "ink>\n\nVisible prose."]:
+		out += str(flt.call(&"push", piece))
+	out += str(flt.call(&"flush", true))
+	check_fn.call(
+		out == "Visible prose." and think_signals[0] == 1,
+		"ReasoningStreamFilter strips chunk-split <think> and emits thinking_started once"
+	)
+
+	var multi: String = ""
+	multi += str(flt.call(&"push", "A <THINK>x</THINK>B<think>y</think>C"))
+	multi += str(flt.call(&"flush", true))
+	check_fn.call(
+		multi == "A BC",
+		"ReasoningStreamFilter strips multiple case-insensitive <think> blocks"
+	)
+
+	var unclosed: String = str(flt.call(&"push", "Story <think>kept prose"))
+	unclosed += str(flt.call(&"flush", true))
+	check_fn.call(
+		unclosed == "Story kept prose",
+		"ReasoningStreamFilter recovers prose on unclosed <think> at stream completion"
+	)
+
+	var aborted: String = str(flt.call(&"push", "<think>partial hidden"))
+	aborted += str(flt.call(&"flush", false))
+	check_fn.call(
+		aborted.is_empty(),
+		"ReasoningStreamFilter discards unclosed <think> on abort flush"
+	)
+
+	var literal_lt: String = str(flt.call(&"push", "a <"))
+	literal_lt += str(flt.call(&"push", " b"))
+	literal_lt += str(flt.call(&"flush", true))
+	check_fn.call(
+		literal_lt == "a < b",
+		"ReasoningStreamFilter preserves literal '<' across chunk boundaries"
+	)
+
+
+## Verifies GeminiClient skips thought: true parts in SSE and fallback and signals thinking once.
+static func _test_gemini_thought_isolation(root: Node, check_fn: Callable) -> void:
+	var gem_res: Resource = ResourceLoader.load("res://scripts/ai/gemini_client.gd")
+	var events: Node = root.get_node_or_null("Events")
+	if not (gem_res is GDScript) or events == null:
+		check_fn.call(false, "GeminiClient and Events available for thought isolation test")
+		return
+	var gem_gd: GDScript = gem_res
+	var client: Node = gem_gd.new()
+	var think_models: Array[String] = []
+	var tokens: Array[String] = []
+	var finished: Array[String] = []
+	var on_think: Callable = func(m: String) -> void: think_models.append(m)
+	var on_tok: Callable = func(t: String) -> void: tokens.append(t)
+	var on_fin: Callable = func(full: String) -> void: finished.append(full)
+	events.connect(&"thinking_started", on_think)
+	events.connect(&"token_received", on_tok)
+	events.connect(&"generation_finished", on_fin)
+
+	client.set(&"_is_streaming", true)
+	client.set(&"_active_model", "gemini-2.5-flash")
+	var sse_lines: PackedStringArray = PackedStringArray([
+		'data: {"candidates":[{"content":{"parts":[{"thought":true,"text":"Plan 1"}]}}]}',
+		'data: {"candidates":[{"content":{"parts":[{"thought":true,"text":"Plan 2"}]}}]}'
+	])
+	client.call(&"_process_sse_lines", sse_lines)
+	client.call(&"_flush_frame_updates")
+	var no_empty_tok: bool = tokens.is_empty()
+	client.call(&"_process_sse_lines", PackedStringArray([
+		'data: {"candidates":[{"content":{"parts":[{"text":"Clean Gemini prose."}]}}]}'
+	]))
+	client.call(&"_flush_frame_updates")
+	check_fn.call(
+		think_models.size() == 1 and think_models[0] == "gemini-2.5-flash"
+		and no_empty_tok and "".join(tokens) == "Clean Gemini prose.",
+		"GeminiClient SSE skips thought: true parts, avoids empty tokens, signals thinking once"
+	)
+
+	think_models.clear()
+	tokens.clear()
+	finished.clear()
+	client.call(&"_finish_stream", false, "")
+	finished.clear()
+	client.set(&"_is_streaming", true)
+	client.set(&"_accumulated_response", "")
+	client.set(&"_active_model", "gemini-2.5-pro")
+	var fb_json: String = (
+		'{"candidates":[{"content":{"parts":['
+		+ '{"thought":true,"text":"Hidden chain"},'
+		+ '{"text":"Fallback clean story."}'
+		+ ']}}]}'
+	)
+	client.call(&"_on_fallback_completed", 0, 200, PackedStringArray(), fb_json.to_utf8_buffer())
+	check_fn.call(
+		think_models.size() == 1 and think_models[0] == "gemini-2.5-pro"
+		and "".join(tokens) == "Fallback clean story."
+		and finished.size() == 1 and finished[0] == "Fallback clean story.",
+		"GeminiClient fallback skips thought: true parts and emits thinking_started once"
+	)
+
+	events.disconnect(&"thinking_started", on_think)
+	events.disconnect(&"token_received", on_tok)
+	events.disconnect(&"generation_finished", on_fin)
+	client.free()
+
+
+## Verifies OpenAIClient isolates reasoning_content, reasoning, and chunk-split <think> tags.
+static func _test_openai_reasoning_isolation(root: Node, check_fn: Callable) -> void:
+	var oai_res: Resource = ResourceLoader.load("res://scripts/ai/openai_client.gd")
+	var events: Node = root.get_node_or_null("Events")
+	if not (oai_res is GDScript) or events == null:
+		check_fn.call(false, "OpenAIClient and Events available for reasoning isolation test")
+		return
+	var oai_gd: GDScript = oai_res
+	var client: Node = oai_gd.new()
+	var think_models: Array[String] = []
+	var tokens: Array[String] = []
+	var finished: Array[String] = []
+	var on_think: Callable = func(m: String) -> void: think_models.append(m)
+	var on_tok: Callable = func(t: String) -> void: tokens.append(t)
+	var on_fin: Callable = func(full: String) -> void: finished.append(full)
+	events.connect(&"thinking_started", on_think)
+	events.connect(&"token_received", on_tok)
+	events.connect(&"generation_finished", on_fin)
+
+	client.set(&"_is_streaming", true)
+	client.set(&"_active_model", "deepseek-reasoner")
+	client.call(&"_process_sse_lines", PackedStringArray([
+		'data: {"choices":[{"delta":{"reasoning_content":"Internal step 1"}}]}',
+		'data: {"choices":[{"delta":{"reasoning":"Internal step 2"}}]}'
+	]))
+	client.call(&"_flush_frame_updates")
+	var no_empty_tok: bool = tokens.is_empty()
+	client.call(&"_process_sse_lines", PackedStringArray([
+		'data: {"choices":[{"delta":{"content":"<thi"}}]}',
+		'data: {"choices":[{"delta":{"content":"nk>inline hidden</th"}}]}',
+		'data: {"choices":[{"delta":{"content":"ink>\\nVisible OpenAI prose."}}]}',
+		'data: [DONE]'
+	]))
+	client.call(&"_handle_stream_closed")
+	check_fn.call(
+		think_models.size() == 1 and think_models[0] == "deepseek-reasoner"
+		and no_empty_tok and "".join(tokens) == "Visible OpenAI prose."
+		and finished.size() == 1 and finished[0] == "Visible OpenAI prose.",
+		"OpenAIClient isolates reasoning_content, reasoning, and chunk-split <think> tags"
+	)
+
+	events.disconnect(&"thinking_started", on_think)
+	events.disconnect(&"token_received", on_tok)
+	events.disconnect(&"generation_finished", on_fin)
+	client.free()
+
+
+## Verifies OllamaClient think payload gating, DataStore persistence, and inline <think> stripping.
+static func _test_ollama_think_and_isolation(
+	root: Node,
+	data_store: Node,
+	check_fn: Callable
+) -> void:
+	var oll_res: Resource = ResourceLoader.load("res://scripts/ai/ollama_client.gd")
+	var events: Node = root.get_node_or_null("Events")
+	if not (oll_res is GDScript) or events == null:
+		check_fn.call(false, "OllamaClient and Events available for think isolation test")
+		return
+	var oll_gd: GDScript = oll_res
+	var msgs: Array[Dictionary] = [{"role": "user", "content": "Draft beat 1"}]
+	var no_stops: Array[String] = []
+	var p_on: Dictionary = oll_gd.call(
+		&"build_chat_payload", "gemma4:e4b", msgs, 8192, 0.7, 0.9, no_stops, true
+	)
+	var p_off: Dictionary = oll_gd.call(
+		&"build_chat_payload", "deepseek-r1:8b", msgs, 8192, 0.7, 0.9, no_stops, false
+	)
+	var p_q3: Dictionary = oll_gd.call(
+		&"build_chat_payload", "qwen3.5:9b", msgs, 8192, 0.7, 0.9, no_stops, false
+	)
+	var p_plain: Dictionary = oll_gd.call(
+		&"build_chat_payload", "llama3.2:3b", msgs, 8192, 0.7, 0.9, no_stops, true
+	)
+	check_fn.call(
+		p_on.has("think") and bool(p_on["think"])
+		and p_off.has("think") and not bool(p_off["think"])
+		and p_q3.has("think") and not bool(p_q3["think"])
+		and not p_plain.has("think"),
+		"OllamaClient.build_chat_payload sets think for reasoning models and omits for non-reasoning"
+	)
+
+	var prev_think: bool = bool(data_store.get(&"ollama_think"))
+	data_store.set(&"ollama_think", false)
+	data_store.call(&"save_settings")
+	data_store.call(&"_load_settings")
+	var persisted_off: bool = not bool(data_store.get(&"ollama_think"))
+	data_store.set(&"ollama_think", prev_think)
+	data_store.call(&"save_settings")
+	check_fn.call(persisted_off, "DataStore.ollama_think round-trips false through settings.cfg")
+
+	var client: Node = oll_gd.new()
+	var think_models: Array[String] = []
+	var tokens: Array[String] = []
+	var finished: Array[String] = []
+	var on_think: Callable = func(m: String) -> void: think_models.append(m)
+	var on_tok: Callable = func(t: String) -> void: tokens.append(t)
+	var on_fin: Callable = func(full: String) -> void: finished.append(full)
+	events.connect(&"thinking_started", on_think)
+	events.connect(&"token_received", on_tok)
+	events.connect(&"generation_finished", on_fin)
+
+	client.set(&"_is_streaming", true)
+	client.set(&"_active_model", "gemma4:e4b")
+	client.call(&"_process_chat_lines", PackedStringArray([
+		'{"message":{"thinking":"pondering beats","content":""},"done":false}',
+		'{"message":{"content":"<thi"},"done":false}',
+		'{"message":{"content":"nk>leaked</th"},"done":false}',
+		'{"message":{"content":"ink>\\nClean Ollama scene."},"done":false}',
+		'{"message":{"content":""},"done":true}'
+	]))
+	check_fn.call(
+		think_models.size() == 1 and think_models[0] == "gemma4:e4b"
+		and "".join(tokens) == "Clean Ollama scene."
+		and finished.size() == 1 and finished[0] == "Clean Ollama scene.",
+		"OllamaClient preserves message.thinking signal and strips inline <think> blocks"
+	)
+
+	events.disconnect(&"thinking_started", on_think)
+	events.disconnect(&"token_received", on_tok)
+	events.disconnect(&"generation_finished", on_fin)
+	client.free()

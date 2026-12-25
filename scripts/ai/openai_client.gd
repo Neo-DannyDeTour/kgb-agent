@@ -33,6 +33,7 @@ const CUSTOM_URL_PRESETS: Array[Dictionary] = [
 const Utf8LineBufferCls = preload("res://scripts/ai/utf8_line_buffer.gd")
 const HttpStreamHelperCls = preload("res://scripts/ai/http_stream_helper.gd")
 const StreamTextBufferCls = preload("res://scripts/ai/stream_text_buffer.gd")
+const ReasoningStreamFilterCls = preload("res://scripts/ai/reasoning_stream_filter.gd")
 
 ## Header content type string.
 const HEADER_JSON: String = "Content-Type: application/json"
@@ -48,6 +49,9 @@ var _test_http: HTTPRequest = HTTPRequest.new()
 
 ## Active provider identifier (`"openai"` or `"custom"`).
 var _active_provider_id: String = "openai"
+
+## Active model identifier for the current streaming request.
+var _active_model: String = ""
 
 ## Provider identifier for in-flight connection test.
 var _test_provider_id: String = "openai"
@@ -94,6 +98,12 @@ var _saw_done: bool = false
 
 ## Timestamp in microseconds when the active streaming request started.
 var _stream_start_usec: int = 0
+
+## Flag preventing duplicate `Events.thinking_started` emissions per turn.
+var _thinking_notified: bool = false
+
+## Shared stateful streaming filter for inline `<think>...</think>` tags.
+var _reasoning_filter: ReasoningStreamFilterCls = ReasoningStreamFilterCls.new()
 
 
 ## Initializes HTTPRequest child node and disables idle processing.
@@ -232,6 +242,7 @@ func start_chat_stream(
 		stop_stream()
 
 	_active_api_key = clean_key
+	_active_model = clean_model
 	_stream_start_usec = Time.get_ticks_usec()
 	_sse_buffer.clear()
 	_error_body_bytes.clear()
@@ -239,6 +250,8 @@ func start_chat_stream(
 	_frame_token_buffer.clear()
 	_pending_usage_tokens = 0
 	_saw_done = false
+	_thinking_notified = false
+	_reasoning_filter.reset()
 
 	var payload: Dictionary = build_chat_payload(
 		_active_provider_id,
@@ -271,6 +284,7 @@ func stop_stream() -> void:
 	print("OpenAIClient: Stopping active generation")
 	_frame_token_buffer.clear()
 	_pending_usage_tokens = 0
+	_reasoning_filter.reset()
 	_finish_stream(false, "")
 
 
@@ -543,12 +557,21 @@ func _handle_sse_payload(resp_dict: Dictionary) -> bool:
 			var delta_var: Variant = choice_dict.get("delta")
 			if delta_var is Dictionary:
 				var delta_dict: Dictionary = delta_var
+				if (
+					_has_non_empty_field(delta_dict, "reasoning_content")
+					or _has_non_empty_field(delta_dict, "reasoning")
+				):
+					_notify_thinking_started()
 				var content_var: Variant = delta_dict.get("content")
 				if content_var != null:
 					var text_val: String = str(content_var)
 					if not text_val.is_empty():
-						_accumulated_response_buf.append(text_val)
-						_frame_token_buffer.append(text_val)
+						var visible: String = _reasoning_filter.push(text_val)
+						if _reasoning_filter.has_seen_thinking():
+							_notify_thinking_started()
+						if not visible.is_empty():
+							_accumulated_response_buf.append(visible)
+							_frame_token_buffer.append(visible)
 
 	var usage_var: Variant = resp_dict.get("usage")
 	if usage_var is Dictionary:
@@ -570,6 +593,19 @@ func _flush_frame_updates() -> void:
 		Events.stream_metrics_updated.emit(tok_per_sec, out_tokens)
 
 
+## Returns true if `dict[key]` exists, is non-null, and converts to a non-empty string.
+static func _has_non_empty_field(dict: Dictionary, key: String) -> bool:
+	var val: Variant = dict.get(key)
+	return val != null and not str(val).is_empty()
+
+
+## Emits `Events.thinking_started` once per generation turn before visible text arrives.
+func _notify_thinking_started() -> void:
+	if not _thinking_notified and _accumulated_response_buf.is_empty():
+		_thinking_notified = true
+		Events.thinking_started.emit(_active_model)
+
+
 ## Finalizes stream when connection returns to connected or disconnected state.
 func _handle_stream_closed() -> void:
 	if not _error_body_bytes.is_empty():
@@ -579,6 +615,10 @@ func _handle_stream_closed() -> void:
 	_process_sse_lines(_sse_buffer.flush())
 	if not _is_streaming:
 		return
+	var tail: String = _reasoning_filter.flush(true)
+	if not tail.is_empty():
+		_accumulated_response_buf.append(tail)
+		_frame_token_buffer.append(tail)
 	_flush_frame_updates()
 	if not _is_streaming:
 		return
@@ -599,6 +639,8 @@ func _finish_stream(has_error: bool, error_msg: String) -> void:
 	_pending_usage_tokens = 0
 	_saw_done = false
 	_stream_start_usec = 0
+	_thinking_notified = false
+	_reasoning_filter.reset()
 	_sse_buffer.clear()
 	_error_body_bytes.clear()
 	set_process(false)

@@ -147,6 +147,7 @@ static func run_all(
 	SmokeAiRoutingChecksCls._test_beat_studio_stream_isolation(root, data_store, check_fn)
 	SmokeAiClientsChecksCls._test_gemini_migration_and_headers(data_store, check_fn)
 	SmokeAiClientsChecksCls._test_ollama_probe_guard_and_pull_refresh(root, ai_backend, check_fn)
+	SmokeAiClientsChecksCls._test_reasoning_isolation_and_ollama_think(root, data_store, check_fn)
 	SmokeLocalizationChecksCls.run_all(root, data_store, check_fn)
 
 

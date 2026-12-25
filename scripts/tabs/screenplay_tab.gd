@@ -1708,6 +1708,10 @@ func _on_generation_finished(full_response: String) -> void:
 	_ai_draft_btn.text = Loc.t("script_ai_draft_btn")
 	if _ai_draft_buffer_buf.is_empty() and not full_response.is_empty():
 		_ai_draft_buffer_buf.set_text(full_response)
+	var sanitized_draft: String = DiagnosticsPanelCls.strip_think_blocks(
+		_ai_draft_buffer_buf.to_text()
+	)
+	_ai_draft_buffer_buf.set_text(sanitized_draft)
 	var combined: String = _assemble_draft_output(true)
 	var beat_scripts: Dictionary = _ensure_beat_scripts_dict()
 	beat_scripts[_ai_draft_key] = combined
@@ -1733,7 +1737,9 @@ func _on_generation_finished(full_response: String) -> void:
 func _on_strip_fences_pressed() -> void:
 	if _current_beat.is_empty():
 		return
-	var cleaned: String = DiagnosticsPanelCls.strip_fences(_script_edit.text)
+	var cleaned: String = DiagnosticsPanelCls.strip_think_blocks(
+		DiagnosticsPanelCls.strip_fences(_script_edit.text)
+	)
 	if cleaned == _script_edit.text:
 		return
 	_loading_ui = true

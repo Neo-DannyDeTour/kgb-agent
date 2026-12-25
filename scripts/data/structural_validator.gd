@@ -2,6 +2,9 @@
 class_name StructuralValidator
 extends RefCounted
 
+## Shared reasoning stream filter preload for deterministic `<think>` tag detection and stripping.
+const ReasoningStreamFilterCls = preload("res://scripts/ai/reasoning_stream_filter.gd")
+
 ## English anti-slop cliché phrases aligned with AI writer craft guidelines.
 const CLICHES_EN: Array[String] = [
 	"neon-lit",
@@ -100,12 +103,21 @@ static func validate_treatment(
 	_lang: String = "en"
 ) -> Dictionary:
 	var issues: Array[Dictionary] = []
-	var clean_text: String = text.strip_edges()
+	var think_count: int = count_think_blocks(text)
+	var has_think: bool = think_count > 0
+	if has_think:
+		issues.append({
+			"severity": "warning",
+			"code": "leaked_think_blocks",
+			"params": {"count": think_count}
+		})
+	var visible_text: String = strip_think_blocks(text) if has_think else text
+	var clean_text: String = visible_text.strip_edges()
 	var planned_ids: Array[int] = _collect_planned_beat_ids(planned_beats)
 	if clean_text.is_empty():
 		issues.append({"severity": "error", "code": "empty_treatment", "params": {}})
 		return _build_treatment_report(
-			issues, planned_ids, [], planned_ids.duplicate(), 0, 0, 0, [], []
+			issues, planned_ids, [], planned_ids.duplicate(), 0, 0, 0, [], [], has_think
 		)
 
 	var lower_text: String = clean_text.to_lower()
@@ -167,24 +179,35 @@ static func validate_treatment(
 
 	return _build_treatment_report(
 		issues, planned_ids, covered_ids, missing_ids,
-		but_count, therefore_count, and_then_count, cliches, missing_fw
+		but_count, therefore_count, and_then_count, cliches, missing_fw, has_think
 	)
 
 
 ## Validates a Fountain screenplay draft for code fences, headings, parentheticals, and clichés.
 static func validate_fountain(fountain_text: String) -> Dictionary:
 	var issues: Array[Dictionary] = []
-	var normalized: String = fountain_text.replace("\r\n", "\n")
+	var think_count: int = count_think_blocks(fountain_text)
+	var has_think: bool = think_count > 0
+	if has_think:
+		issues.append({
+			"severity": "warning",
+			"code": "leaked_think_blocks",
+			"params": {"count": think_count}
+		})
+	var visible_text: String = strip_think_blocks(fountain_text) if has_think else fountain_text
+	var normalized: String = visible_text.replace("\r\n", "\n")
 	var clean_text: String = normalized.strip_edges()
 	var empty_lines: Array[int] = []
 	var empty_cliches: Array[String] = []
 	if clean_text.is_empty():
 		issues.append({"severity": "info", "code": "empty_fountain", "params": {}})
+		var empty_flags: Dictionary = _summarize_issue_flags(issues)
 		return {
-			"valid": true,
-			"has_errors": false,
-			"has_warnings": false,
+			"valid": not bool(empty_flags["has_errors"]) and not bool(empty_flags["has_warnings"]),
+			"has_errors": bool(empty_flags["has_errors"]),
+			"has_warnings": bool(empty_flags["has_warnings"]),
 			"has_code_fences": false,
+			"has_think_blocks": has_think,
 			"has_scene_heading": false,
 			"unclosed_parenthetical_lines": empty_lines,
 			"cliche_matches": empty_cliches,
@@ -241,11 +264,22 @@ static func validate_fountain(fountain_text: String) -> Dictionary:
 		"has_errors": bool(flags["has_errors"]),
 		"has_warnings": bool(flags["has_warnings"]),
 		"has_code_fences": has_fences,
+		"has_think_blocks": has_think,
 		"has_scene_heading": has_scene_heading,
 		"unclosed_parenthetical_lines": unclosed_parens,
 		"cliche_matches": cliches,
 		"issues": issues
 	}
+
+
+## Deterministically strips `<think>...</think>` blocks and orphaned think tags from `text`.
+static func strip_think_blocks(text: String) -> String:
+	return ReasoningStreamFilterCls.strip_think_blocks(text)
+
+
+## Counts leaked `<think>` blocks or orphaned think tags in `text`.
+static func count_think_blocks(text: String) -> int:
+	return ReasoningStreamFilterCls.count_think_blocks(text)
 
 
 ## Deterministically strips markdown code fence lines (` ```... `) while preserving scene content.
@@ -295,13 +329,15 @@ static func _build_treatment_report(
 	therefore_count: int,
 	and_then_count: int,
 	cliches: Array[String],
-	missing_fw: Array[String]
+	missing_fw: Array[String],
+	has_think_blocks: bool = false
 ) -> Dictionary:
 	var flags: Dictionary = _summarize_issue_flags(issues)
 	return {
 		"valid": not bool(flags["has_errors"]) and not bool(flags["has_warnings"]),
 		"has_errors": bool(flags["has_errors"]),
 		"has_warnings": bool(flags["has_warnings"]),
+		"has_think_blocks": has_think_blocks,
 		"issues": issues,
 		"metrics": {
 			"planned_beats_count": planned_ids.size(),
@@ -311,7 +347,8 @@ static func _build_treatment_report(
 			"therefore_count": therefore_count,
 			"and_then_count": and_then_count,
 			"cliche_matches": cliches,
-			"missing_framework_terms": missing_fw
+			"missing_framework_terms": missing_fw,
+			"has_think_blocks": has_think_blocks
 		}
 	}
 

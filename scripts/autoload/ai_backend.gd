@@ -1276,7 +1276,10 @@ func generate_from_prompts(
 				DataStore.ollama_model,
 				messages,
 				8192,
-				temperature
+				temperature,
+				0.9,
+				[],
+				DataStore.ollama_think
 			)
 
 

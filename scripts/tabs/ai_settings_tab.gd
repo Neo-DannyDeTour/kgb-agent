@@ -104,6 +104,9 @@ var _hardware_probe_requested: bool = false
 )
 @onready var _use_installed_btn: Button = get_node(O_BOX + "InstalledRow/UseInstalledBtn") as Button
 @onready var _evict_vram_btn: Button = get_node(O_BOX + "InstalledRow/EvictVramBtn") as Button
+@onready var _ollama_think_check: CheckBox = (
+	get_node(O_BOX + "OllamaThinkCheck") as CheckBox
+)
 @onready var _custom_pull_edit: LineEdit = (
 	get_node(O_BOX + "CustomPullRow/CustomPullEdit") as LineEdit
 )
@@ -167,6 +170,7 @@ func _ready() -> void:
 	_copy_install_btn.pressed.connect(_on_copy_install_pressed)
 	_use_installed_btn.pressed.connect(_on_use_installed_pressed)
 	_evict_vram_btn.pressed.connect(_on_evict_vram_pressed)
+	_ollama_think_check.toggled.connect(_on_ollama_think_toggled)
 	_custom_pull_btn.pressed.connect(_on_custom_pull_pressed)
 	_cancel_pull_btn.pressed.connect(_on_cancel_pull_pressed)
 	_show_key_btn.toggled.connect(_on_show_key_toggled)
@@ -230,6 +234,7 @@ func _ready() -> void:
 	AIBackend.ollama.hardware_info_ready.connect(_on_hardware_info_ready)
 
 	_export_dir_edit.text = DataStore.md_export_dir
+	_ollama_think_check.set_pressed_no_signal(DataStore.ollama_think)
 	_gemini_key_placeholder = _api_key_edit.placeholder_text
 	_populate_ui_scale_presets()
 	_sync_display_scale_ui()
@@ -465,6 +470,8 @@ func _apply_localization() -> void:
 	_installed_label.text = Loc.t("installed_lbl")
 	_use_installed_btn.text = Loc.t("use_model_btn")
 	_evict_vram_btn.text = Loc.t("evict_vram_btn")
+	_ollama_think_check.text = Loc.t("ollama_think_chk")
+	_ollama_think_check.tooltip_text = Loc.t("ollama_think_tip")
 	_custom_pull_edit.placeholder_text = Loc.t("custom_pull_ph")
 	_custom_pull_btn.text = Loc.t("pull_tag_btn")
 	_cancel_pull_btn.text = Loc.t("cancel_pull_btn")
@@ -790,6 +797,12 @@ func _on_evict_vram_pressed() -> void:
 	AIBackend.evict_ollama_vram()
 	_has_custom_pull_status = true
 	_pull_status_label.text = Loc.t("vram_evicted_msg")
+
+
+## Persists Ollama thinking preference when the user toggles the checkbox.
+func _on_ollama_think_toggled(pressed: bool) -> void:
+	DataStore.ollama_think = pressed
+	DataStore.save_settings()
 
 
 ## Starts pulling a custom Ollama model tag entered by the user.
