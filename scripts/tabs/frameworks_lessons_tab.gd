@@ -16,11 +16,12 @@ const FRAMEWORK_DEFS: Array[Dictionary] = [
 	{"id": "act_structures", "label": "3, 4 & 5-Act Story Structures"}
 ]
 
-## Book pagination limit, async cover upload budget, One-Page GDD path, and helper preloads.
+## Book pagination limit, async cover upload budget, search debounce, and helper preloads.
 const BOOKS_PER_PAGE: int = 36
 const MAX_COVER_UPLOADS_PER_FRAME: int = 3
 const COVER_UPLOAD_BUDGET_USEC: int = 2500
 const COVER_SLOT_MIN_SIZE: Vector2 = Vector2(0, 150)
+const SEARCH_DEBOUNCE_SEC: float = 0.15
 const ONE_PAGE_GDD_PATH: String = "res://data/one_page_gdd.json"
 const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
 
@@ -34,8 +35,9 @@ var _active_craft_url: String = ""
 var _formalist_topics: Array[Dictionary] = []
 var _selected_formalist_lens_id: String = ""
 
-## Filtered Book Boulevard entry dictionaries and async cover loader state.
+## Filtered Book Boulevard entry dictionaries, search cache, and async cover loader state.
 var _filtered_books: Array[Dictionary] = []
+var _book_search_index: Array[String] = []
 var _book_page_idx: int = 0
 var _cover_cache: Dictionary = {}
 var _cover_mutex: Mutex = Mutex.new()
@@ -44,6 +46,12 @@ var _cover_decoded_queue: Array[Dictionary] = []
 var _cover_waiters: Dictionary = {}
 var _cover_task_ids: Array[int] = []
 var _one_page_gdd_cache: Dictionary = {}
+
+## One-shot search debounce timers and lightweight rebuild/render telemetry counters.
+var _book_search_debounce_timer: Timer = null
+var _framework_search_debounce_timer: Timer = null
+var _book_rebuild_count: int = 0
+var _framework_render_count: int = 0
 
 ## Tracks which sub-views (`0..4`) have been populated on demand.
 var _populated_sub_views: Array[bool] = [false, false, false, false, false]
@@ -110,6 +118,18 @@ func _ready() -> void:
 	for i: int in range(_sub_buttons.size()):
 		_sub_buttons[i].pressed.connect(_switch_sub_view.bind(i))
 
+	_book_search_debounce_timer = Timer.new()
+	_book_search_debounce_timer.one_shot = true
+	_book_search_debounce_timer.wait_time = SEARCH_DEBOUNCE_SEC
+	_book_search_debounce_timer.timeout.connect(_on_book_search_debounce_timeout)
+	add_child(_book_search_debounce_timer)
+
+	_framework_search_debounce_timer = Timer.new()
+	_framework_search_debounce_timer.one_shot = true
+	_framework_search_debounce_timer.wait_time = SEARCH_DEBOUNCE_SEC
+	_framework_search_debounce_timer.timeout.connect(_on_framework_search_debounce_timeout)
+	add_child(_framework_search_debounce_timer)
+
 	_frameworks_list.item_selected.connect(_display_framework)
 	_framework_search_edit.text_changed.connect(_on_framework_search_changed)
 	_use_in_studio_btn.pressed.connect(_on_use_in_studio_pressed)
@@ -117,7 +137,7 @@ func _ready() -> void:
 	_craft_open_url_btn.pressed.connect(_on_craft_open_url_pressed)
 	_formalist_list.item_selected.connect(_display_formalist_topic)
 	_apply_lens_btn.pressed.connect(_on_apply_lens_pressed)
-	_book_search_edit.text_changed.connect(func(_t: String) -> void: _rebuild_filtered_books())
+	_book_search_edit.text_changed.connect(_on_book_search_changed)
 	for opt: OptionButton in [_type_option, _section_option, _status_option]:
 		opt.item_selected.connect(func(_i: int) -> void: _rebuild_filtered_books())
 	for opt: OptionButton in [
@@ -144,8 +164,12 @@ func _process(_delta: float) -> void:
 	if not _has_pending_cover_work():
 		set_process(false)
 
-## Stops cover worker tasks and disconnects global [Events] signals when leaving the scene tree.
+## Stops debounce timers, cover worker tasks, and global [Events] signals on tree exit.
 func _exit_tree() -> void:
+	if _book_search_debounce_timer != null:
+		_book_search_debounce_timer.stop()
+	if _framework_search_debounce_timer != null:
+		_framework_search_debounce_timer.stop()
 	set_process(false)
 	_shutdown_cover_workers()
 	if Events.language_changed.is_connected(_on_language_changed):
@@ -239,6 +263,8 @@ func _populate_frameworks_list() -> void:
 func _display_framework(idx: int) -> void:
 	if idx < 0 or idx >= FRAMEWORK_DEFS.size():
 		return
+	if _framework_search_debounce_timer != null:
+		_framework_search_debounce_timer.stop()
 	_selected_framework_id = str(FRAMEWORK_DEFS[idx].get("id", "campbell"))
 	var fw_var: Variant = DataStore.frameworks_data.get(_selected_framework_id)
 	var fw: Dictionary = fw_var if fw_var is Dictionary else {}
@@ -283,6 +309,7 @@ func _get_framework_items_variant(fw: Dictionary, fw_id: String) -> Variant:
 
 ## Renders filtered entries for the active framework into `_framework_detail_rich`.
 func _render_framework_body(fw: Dictionary) -> void:
+	_framework_render_count += 1
 	var query: String = _framework_search_edit.text.strip_edges().to_lower()
 	var lines: Array[String] = []
 	var is_ru: bool = (DataStore.language == "ru")
@@ -659,8 +686,30 @@ func _fill_sorted_filter_option(opt: OptionButton, label_map: Dictionary) -> voi
 		opt.add_item(str(label_map.get(keys[i], keys[i])), i + 1)
 		opt.set_item_metadata(i + 1, keys[i])
 
+## Builds or refreshes the cached lowercased 7-field search haystack per Book Boulevard entry.
+func _ensure_book_search_index(entries_arr: Array) -> void:
+	if _book_search_index.size() == entries_arr.size():
+		return
+	_book_search_index.clear()
+	_book_search_index.resize(entries_arr.size())
+	for idx: int in range(entries_arr.size()):
+		var item_var: Variant = entries_arr[idx]
+		if not (item_var is Dictionary):
+			_book_search_index[idx] = ""
+			continue
+		var d: Dictionary = item_var
+		_book_search_index[idx] = ("%s %s %s %s %s %s %s" % [
+			str(d.get("title", "")), str(d.get("title_ru", "")),
+			str(d.get("author", "")),
+			str(d.get("section", "")), str(d.get("section_ru", "")),
+			str(d.get("notes", "")), str(d.get("notes_ru", ""))
+		]).to_lower()
+
 ## Filters Book Boulevard entries and resets to page 0.
 func _rebuild_filtered_books() -> void:
+	if _book_search_debounce_timer != null:
+		_book_search_debounce_timer.stop()
+	_book_rebuild_count += 1
 	_filtered_books.clear()
 	_book_page_idx = 0
 	var query: String = _book_search_edit.text.strip_edges().to_lower()
@@ -672,7 +721,10 @@ func _rebuild_filtered_books() -> void:
 	var entries_var: Variant = DataStore.book_boulevard.get("entries")
 	if entries_var is Array:
 		var entries_arr: Array = entries_var
-		for item_var: Variant in entries_arr:
+		if not query.is_empty():
+			_ensure_book_search_index(entries_arr)
+		for idx: int in range(entries_arr.size()):
+			var item_var: Variant = entries_arr[idx]
 			if not (item_var is Dictionary):
 				continue
 			var d: Dictionary = item_var
@@ -684,15 +736,8 @@ func _rebuild_filtered_books() -> void:
 					break
 			if not matched:
 				continue
-			if not query.is_empty():
-				var hay: String = ("%s %s %s %s %s %s %s" % [
-					str(d.get("title", "")), str(d.get("title_ru", "")),
-					str(d.get("author", "")),
-					str(d.get("section", "")), str(d.get("section_ru", "")),
-					str(d.get("notes", "")), str(d.get("notes_ru", ""))
-				]).to_lower()
-				if not hay.contains(query):
-					continue
+			if not query.is_empty() and not _book_search_index[idx].contains(query):
+				continue
 			_filtered_books.append(d)
 	_render_books_page()
 
@@ -1141,8 +1186,26 @@ func _to_str_array(arr_var: Variant) -> Array[String]:
 			out.append(str(item))
 	return out
 
-## Re-filters active framework text when search changes.
+## Schedules a debounced Book Boulevard filter rebuild when search text changes.
+func _on_book_search_changed(_new_text: String) -> void:
+	if _book_search_debounce_timer != null and is_inside_tree():
+		_book_search_debounce_timer.start()
+	else:
+		_rebuild_filtered_books()
+
+## Flushes debounced Book Boulevard search filtering when the timer expires.
+func _on_book_search_debounce_timeout() -> void:
+	_rebuild_filtered_books()
+
+## Schedules a debounced Story Frameworks body re-render when search text changes.
 func _on_framework_search_changed(_new_text: String) -> void:
+	if _framework_search_debounce_timer != null and is_inside_tree():
+		_framework_search_debounce_timer.start()
+	else:
+		_on_framework_search_debounce_timeout()
+
+## Flushes debounced Story Frameworks search filtering when the timer expires.
+func _on_framework_search_debounce_timeout() -> void:
 	var fw_var: Variant = DataStore.frameworks_data.get(_selected_framework_id)
 	var fw: Dictionary = fw_var if fw_var is Dictionary else {}
 	_render_framework_body(fw)
