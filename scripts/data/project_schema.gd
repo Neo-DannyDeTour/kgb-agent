@@ -297,14 +297,18 @@ static func _extract_beat_uid_num(buid: String) -> int:
 
 
 ## Scans all cells, beat bank cards, and `script.beat_scripts` keys for `b_<n>` IDs,
-## deduplicates colliding beat UIDs, and advances `beat_uid_seq` to at least `max_id + 1`.
+## deduplicates colliding beat UIDs, migrates scripts and links, and advances `beat_uid_seq`.
 static func _normalize_beat_uids(project: Dictionary) -> void:
 	var uid_seq: int = maxi(1, int(project.get("beat_uid_seq", 1)))
+	var has_beat_scripts: bool = false
+	var beat_scripts: Dictionary = {}
 	var scr_var: Variant = project.get("script")
 	if scr_var is Dictionary:
 		var bs_var: Variant = (scr_var as Dictionary).get("beat_scripts")
 		if bs_var is Dictionary:
-			for raw_k: Variant in (bs_var as Dictionary).keys():
+			has_beat_scripts = true
+			beat_scripts = bs_var
+			for raw_k: Variant in beat_scripts.keys():
 				var skey: String = str(raw_k).strip_edges()
 				var sep_idx: int = skey.rfind("::")
 				var buid: String = (
@@ -336,10 +340,15 @@ static func _normalize_beat_uids(project: Dictionary) -> void:
 					).strip_edges()
 					uid_seq = maxi(uid_seq, _extract_beat_uid_num(buid) + 1)
 	var seen_uids: Dictionary = {}
+	var kept_keys: Dictionary = {}
+	var kept_seq_codes: Dictionary = {}
+	var remapped_keys: Dictionary = {}
+	var legacy_candidates: Array[Dictionary] = []
 	for ch_var: Variant in chapters:
 		if not (ch_var is Dictionary):
 			continue
 		var ch: Dictionary = ch_var
+		var ch_id: String = str(ch.get("id", "")).strip_edges()
 		var mat_var: Variant = ch.get("matrix")
 		if mat_var is Dictionary:
 			var cells_var: Variant = (mat_var as Dictionary).get("cells")
@@ -358,39 +367,190 @@ static func _normalize_beat_uids(project: Dictionary) -> void:
 					if not (c_var is Dictionary):
 						continue
 					var c_dict: Dictionary = c_var
-					var buid: String = str(c_dict.get("beat_uid", "")).strip_edges()
-					if buid.is_empty():
-						continue
-					if seen_uids.has(buid):
-						var fresh_uid: String = "b_%d" % uid_seq
-						uid_seq += 1
-						while seen_uids.has(fresh_uid):
-							fresh_uid = "b_%d" % uid_seq
-							uid_seq += 1
-						c_dict["beat_uid"] = fresh_uid
-						seen_uids[fresh_uid] = true
-					else:
-						seen_uids[buid] = true
+					uid_seq = _dedup_single_beat_uid(
+						c_dict, ch_id, uid_seq, seen_uids, kept_keys, kept_seq_codes,
+						remapped_keys, legacy_candidates, has_beat_scripts, beat_scripts
+					)
 		var bank_var: Variant = ch.get("beat_bank")
 		if bank_var is Array:
 			for card_var: Variant in (bank_var as Array):
 				if not (card_var is Dictionary):
 					continue
 				var card: Dictionary = card_var
-				var buid: String = str(card.get("beat_uid", "")).strip_edges()
-				if buid.is_empty():
-					continue
-				if seen_uids.has(buid):
-					var fresh_uid: String = "b_%d" % uid_seq
-					uid_seq += 1
-					while seen_uids.has(fresh_uid):
-						fresh_uid = "b_%d" % uid_seq
-						uid_seq += 1
-					card["beat_uid"] = fresh_uid
-					seen_uids[fresh_uid] = true
-				else:
-					seen_uids[buid] = true
+				uid_seq = _dedup_single_beat_uid(
+					card, ch_id, uid_seq, seen_uids, kept_keys, kept_seq_codes,
+					remapped_keys, legacy_candidates, has_beat_scripts, beat_scripts
+				)
 	project["beat_uid_seq"] = uid_seq
+	var legacy_remap: Dictionary = _build_legacy_link_remap(legacy_candidates, kept_seq_codes)
+	if not remapped_keys.is_empty() or not legacy_remap.is_empty():
+		_rewrite_project_remapped_links(chapters, remapped_keys, legacy_remap)
+
+
+## Deduplicates one matrix cell or beat_bank card's `beat_uid`, migrating `beat_scripts` if needed.
+static func _dedup_single_beat_uid(
+	beat_dict: Dictionary,
+	ch_id: String,
+	uid_seq: int,
+	seen_uids: Dictionary,
+	kept_keys: Dictionary,
+	kept_seq_codes: Dictionary,
+	remapped_keys: Dictionary,
+	legacy_candidates: Array[Dictionary],
+	has_beat_scripts: bool,
+	beat_scripts: Dictionary
+) -> int:
+	var buid: String = str(beat_dict.get("beat_uid", "")).strip_edges()
+	if buid.is_empty():
+		return uid_seq
+	var seq_code: String = str(beat_dict.get("seq_code", "")).strip_edges()
+	if seen_uids.has(buid):
+		var next_seq: int = uid_seq
+		var fresh_uid: String = "b_%d" % next_seq
+		next_seq += 1
+		while seen_uids.has(fresh_uid):
+			fresh_uid = "b_%d" % next_seq
+			next_seq += 1
+		beat_dict["beat_uid"] = fresh_uid
+		seen_uids[fresh_uid] = true
+		if not ch_id.is_empty():
+			var old_key: String = make_script_key(ch_id, buid)
+			var new_key: String = make_script_key(ch_id, fresh_uid)
+			if not kept_keys.has(old_key) and not remapped_keys.has(old_key):
+				remapped_keys[old_key] = new_key
+				if (
+					has_beat_scripts
+					and beat_scripts.has(old_key)
+					and not beat_scripts.has(new_key)
+				):
+					beat_scripts[new_key] = beat_scripts[old_key]
+					beat_scripts.erase(old_key)
+			if not seq_code.is_empty():
+				legacy_candidates.append({
+					"seq_code": seq_code,
+					"old_uid": buid,
+					"new_key": new_key
+				})
+		return next_seq
+	seen_uids[buid] = true
+	if not ch_id.is_empty():
+		kept_keys[make_script_key(ch_id, buid)] = true
+	if not seq_code.is_empty():
+		kept_seq_codes[seq_code.to_lower()] = true
+		kept_seq_codes[_sanitize_legacy_token(seq_code, "0000")] = true
+	return uid_seq
+
+
+## Sanitizes an arbitrary string into a lowercase ASCII identifier `[a-z0-9_]` for legacy link keys.
+static func _sanitize_legacy_token(raw: String, fallback: String) -> String:
+	var lower: String = raw.strip_edges().to_lower()
+	var out: String = ""
+	var prev_under: bool = false
+	for i: int in range(lower.length()):
+		var code: int = lower.unicode_at(i)
+		var is_alnum: bool = (
+			(code >= 97 and code <= 122) or (code >= 48 and code <= 57)
+		)
+		if is_alnum:
+			out += lower.substr(i, 1)
+			prev_under = false
+		elif not prev_under and not out.is_empty():
+			out += "_"
+			prev_under = true
+	out = out.trim_suffix("_")
+	if out.is_empty():
+		return fallback
+	return out
+
+
+## Builds an unambiguous `seq_<seq>_<old_uid> -> chapter_id::new_uid` remap dictionary.
+static func _build_legacy_link_remap(
+	legacy_candidates: Array[Dictionary],
+	kept_seq_codes: Dictionary
+) -> Dictionary:
+	var remap: Dictionary = {}
+	for cand: Dictionary in legacy_candidates:
+		var seq_code: String = str(cand.get("seq_code", "")).strip_edges()
+		var old_uid: String = str(cand.get("old_uid", "")).strip_edges()
+		var new_key: String = str(cand.get("new_key", "")).strip_edges()
+		if seq_code.is_empty() or old_uid.is_empty() or new_key.is_empty():
+			continue
+		var seq_lower: String = seq_code.to_lower()
+		var seq_san: String = _sanitize_legacy_token(seq_code, "0000")
+		if kept_seq_codes.has(seq_lower) or kept_seq_codes.has(seq_san):
+			continue
+		var legacy_raw: String = "seq_%s_%s" % [seq_lower, old_uid.to_lower()]
+		var legacy_san: String = "seq_%s_%s" % [
+			seq_san, _sanitize_legacy_token(old_uid, "b_0")
+		]
+		var keys_to_map: Array[String] = [legacy_raw]
+		if legacy_san != legacy_raw:
+			keys_to_map.append(legacy_san)
+		for lkey: String in keys_to_map:
+			if remap.has(lkey):
+				if str(remap[lkey]) != new_key:
+					remap[lkey] = ""
+			else:
+				remap[lkey] = new_key
+	return remap
+
+
+## Rewrites link targets across all matrix cells and beat_bank cards for remapped beat UIDs.
+static func _rewrite_project_remapped_links(
+	chapters: Array,
+	remapped_keys: Dictionary,
+	legacy_remap: Dictionary
+) -> void:
+	for ch_var: Variant in chapters:
+		if not (ch_var is Dictionary):
+			continue
+		var ch: Dictionary = ch_var
+		var ch_id: String = str(ch.get("id", "")).strip_edges()
+		var mat_var: Variant = ch.get("matrix")
+		if mat_var is Dictionary:
+			var cells_var: Variant = (mat_var as Dictionary).get("cells")
+			if cells_var is Dictionary:
+				for c_var: Variant in (cells_var as Dictionary).values():
+					if c_var is Dictionary:
+						_rewrite_beat_links(c_var, ch_id, remapped_keys, legacy_remap)
+		var bank_var: Variant = ch.get("beat_bank")
+		if bank_var is Array:
+			for card_var: Variant in (bank_var as Array):
+				if card_var is Dictionary:
+					_rewrite_beat_links(card_var, ch_id, remapped_keys, legacy_remap)
+
+
+## Rewrites canonical, same-chapter shorthand, and unambiguous legacy targets on one beat dict.
+static func _rewrite_beat_links(
+	beat_dict: Dictionary,
+	source_ch_id: String,
+	remapped_keys: Dictionary,
+	legacy_remap: Dictionary
+) -> void:
+	var links_var: Variant = beat_dict.get("links")
+	if not (links_var is Array):
+		return
+	var links_arr: Array = links_var
+	for item_var: Variant in links_arr:
+		if not (item_var is Dictionary):
+			continue
+		var item: Dictionary = item_var
+		var target: String = str(item.get("target", "")).strip_edges()
+		if target.is_empty():
+			continue
+		if remapped_keys.has(target):
+			item["target"] = str(remapped_keys[target])
+			continue
+		if not source_ch_id.is_empty() and target.find("::") < 0:
+			var local_key: String = make_script_key(source_ch_id, target)
+			if remapped_keys.has(local_key):
+				item["target"] = str(remapped_keys[local_key])
+				continue
+		var target_lower: String = target.to_lower()
+		if legacy_remap.has(target_lower):
+			var mapped_legacy: String = str(legacy_remap[target_lower])
+			if not mapped_legacy.is_empty():
+				item["target"] = mapped_legacy
 
 
 ## Returns the index of `chapter_id` inside `project["chapters"]`, or `-1` if missing.
