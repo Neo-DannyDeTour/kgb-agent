@@ -7,6 +7,9 @@ const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 ## Screenplay model helper preload.
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 
+## Final Draft FDX codec preload.
+const FdxCodecCls = preload("res://scripts/data/fdx_codec.gd")
+
 ## Persistent history manager preload.
 const HistoryManagerCls = preload("res://scripts/data/history_manager.gd")
 
@@ -103,6 +106,7 @@ static func run_all(
 	_test_bella_v1_migration(check_fn)
 	_test_multichapter_bible_prompt(ai_backend, check_fn)
 	_test_screenplay_model(check_fn)
+	_test_fountain_1_1_and_fdx_roundtrip(root, check_fn)
 	_test_history_manager(check_fn)
 	_test_five_provider_settings_roundtrip(data_store, check_fn)
 	_test_ctrl_s_api_key_save(root, data_store, check_fn)
@@ -364,6 +368,318 @@ static func _test_screenplay_model(check_fn: Callable) -> void:
 		and h_out.contains("class=\"dialogue\"") and h_out.contains("class=\"transition\""),
 		"export_project_printable_html writes printable US Letter Courier HTML with scene classes"
 	)
+
+
+## Verifies all 10 Fountain 1.1 elements, print CSS, page estimator, FDX/Fountain round-trip, & UI.
+static func _test_fountain_1_1_and_fdx_roundtrip(root: Node, check_fn: Callable) -> void:
+	# 1. All 10 audited Fountain 1.1 syntax elements in AST, BBCode, and printable HTML.
+	var audit_script: String = "\n".join([
+		"# Act One Section",
+		"",
+		"EST. CITADEL - DAWN",
+		"",
+		".FLASHBACK - ROOFTOP",
+		"",
+		"BOOM!",
+		"",
+		"!INT. NOT A HEADING",
+		"",
+		"@McCLANE",
+		"(whispering)",
+		"We move *now*, **fast**, ***urgent***, and _quietly_ with beat_uid intact.",
+		"",
+		"ALICE",
+		"Cover the door!",
+		"",
+		"BOB ^",
+		"Already on it!",
+		"",
+		"> THE END <",
+		"",
+		"~Wishing you were somehow here again",
+		"",
+		"/*",
+		"Multiline boneyard comment",
+		"should never appear in output",
+		"*/",
+		"",
+		"===",
+		"",
+		"> FADE TO BLACK."
+	])
+	var ast: Array[Dictionary] = ScreenplayModelCls.parse_fountain_ast(audit_script)
+	var by_type: Dictionary = {}
+	for tok: Dictionary in ast:
+		var tt: String = str(tok.get("type", ""))
+		if not by_type.has(tt):
+			by_type[tt] = []
+		(by_type[tt] as Array).append(tok)
+
+	var headings: Array = by_type.get("scene_heading", [])
+	check_fn.call(
+		headings.size() == 2
+		and str((headings[0] as Dictionary).get("text", "")) == "EST. CITADEL - DAWN"
+		and str((headings[1] as Dictionary).get("text", "")) == "FLASHBACK - ROOFTOP",
+		"Fountain 1.1 AST parses EST. and forced . scene headings with sigil stripped"
+	)
+
+	var actions: Array = by_type.get("action", [])
+	var action_texts: Array[String] = []
+	for a_tok: Variant in actions:
+		action_texts.append(str((a_tok as Dictionary).get("text", "")))
+	check_fn.call(
+		action_texts.has("BOOM!") and action_texts.has("INT. NOT A HEADING"),
+		"Fountain 1.1 AST parses standalone BOOM! and forced ! action with sigil stripped"
+	)
+
+	var chars: Array = by_type.get("character", [])
+	check_fn.call(
+		chars.size() == 3
+		and str((chars[0] as Dictionary).get("text", "")) == "McCLANE"
+		and not bool((chars[0] as Dictionary).get("dual", false))
+		and str((chars[1] as Dictionary).get("text", "")) == "ALICE"
+		and str((chars[2] as Dictionary).get("text", "")) == "BOB"
+		and bool((chars[2] as Dictionary).get("dual", false)),
+		"Fountain 1.1 AST parses @McCLANE mixed-case and BOB ^ dual cues with sigils stripped"
+	)
+	check_fn.call(
+		(by_type.get("centered", []) as Array).size() == 1
+		and str(((by_type["centered"] as Array)[0] as Dictionary).get("text", "")) == "THE END"
+		and (by_type.get("lyric", []) as Array).size() == 1
+		and str(((by_type["lyric"] as Array)[0] as Dictionary).get("text", ""))
+			== "Wishing you were somehow here again"
+		and (by_type.get("page_break", []) as Array).size() == 1
+		and (by_type.get("section", []) as Array).size() == 1
+		and (by_type.get("boneyard", []) as Array).size() >= 3
+		and (by_type.get("transition", []) as Array).size() == 1
+		and str(((by_type["transition"] as Array)[0] as Dictionary).get("text", ""))
+			== "FADE TO BLACK.",
+		"Fountain 1.1 AST parses centered, lyric, page_break, section, boneyard, and forced transition"
+	)
+
+	# 2. BBCode preview conformance (no raw sigil leaks, inline emphasis, boneyard omitted).
+	var bb: String = ScreenplayModelCls.parse_fountain_to_bbcode(audit_script)
+	check_fn.call(
+		bb.contains("[b][color=#60A5FA]FLASHBACK - ROOFTOP[/color][/b]")
+		and bb.contains("[center][b]McCLANE[/b][/center]")
+		and not bb.contains("@McCLANE") and not bb.contains("!INT.")
+		and not bb.contains(".FLASHBACK") and not bb.contains("BOB ^")
+		and not bb.contains("~Wishing") and not bb.contains("Multiline boneyard")
+		and bb.contains("[i]now[/i]") and bb.contains("[b]fast[/b]")
+		and bb.contains("[b][i]urgent[/i][/b]") and bb.contains("[u]quietly[/u]")
+		and bb.contains("beat_uid") and bb.contains("[center]THE END[/center]")
+		and bb.contains("PAGE BREAK") and bb.contains("[right][b]FADE TO BLACK.[/b][/right]"),
+		"Fountain 1.1 BBCode preview renders all 10 elements cleanly without leaking raw sigils"
+	)
+
+	# 3. Printable HTML conformance, pagination CSS, dual dialogue, and omitted boneyards/sections.
+	var proj: Dictionary = ProjectSchemaCls.create_game_project(
+		"f11_mem", "Confluence", "Chapter 1"
+	)
+	var ch0: Dictionary = (proj["chapters"] as Array)[0]
+	var cells0: Dictionary = (ch0["matrix"] as Dictionary)["cells"]
+	cells0["a0_r0_c0"] = {
+		"beat_uid": "b_1", "seq_code": "0100", "custom_title": "Audit Scene",
+		"beat_ids": [], "notes": audit_script
+	}
+	var scr: Dictionary = proj["script"]
+	var tp: Dictionary = scr["title_page"]
+	tp["author"] = "Elena Vance"
+	tp["source"] = "Based on the novel"
+	tp["contact"] = "agent@example.com"
+	tp["copyright"] = "2026 Studio"
+	tp["notes"] = "Draft 2"
+	(scr["beat_scripts"] as Dictionary)["ch_1::b_1"] = audit_script
+
+	var html: String = ScreenplayModelCls.export_project_printable_html(proj, "", "en")
+	check_fn.call(
+		html.contains(".scene-heading {") and html.contains("break-after: avoid;")
+		and html.contains("page-break-after: avoid;") and html.contains(".dual-dialogue {")
+		and html.contains(".centered {") and html.contains(".page-break {"),
+		"Printable HTML CSS includes break-after: avoid, dual-dialogue, centered, and page-break"
+	)
+	check_fn.call(
+		html.contains("<div class=\"page-break\"></div>")
+		and not html.contains("<p class=\"note\">===</p>")
+		and not html.contains("Multiline boneyard")
+		and not html.contains("Act One Section")
+		and html.contains("<div class=\"dual-dialogue\">")
+		and html.contains("<p class=\"centered\">THE END</p>")
+		and html.contains("<p class=\"lyric\">Wishing you were somehow here again</p>")
+		and html.contains("<em>now</em>") and html.contains("<strong>fast</strong>")
+		and html.contains("<strong><em>urgent</em></strong>")
+		and html.contains("<u>quietly</u>")
+		and html.contains("Based on the novel") and html.contains("agent@example.com")
+		and not html.contains("@McCLANE") and not html.contains("!INT."),
+		"Printable HTML renders all 10 Fountain 1.1 elements, omits boneyards/# sections, & shows extended TP"
+	)
+
+	# 4. Extended title_page backward compatibility normalization on legacy schema v2 dict.
+	var legacy_v2: Dictionary = {
+		"schema_version": 2, "id": "legacy_tp", "title": "Legacy",
+		"chapters": [ProjectSchemaCls.create_chapter(1, "Ch 1")],
+		"script": {
+			"title_page": {"title": "Legacy", "credit": "By", "author": "Old", "draft_date": "2025"},
+			"beat_scripts": {}
+		}
+	}
+	var norm_legacy: Dictionary = ProjectSchemaCls.normalize_project(legacy_v2)
+	var norm_tp: Dictionary = (norm_legacy["script"] as Dictionary)["title_page"]
+	check_fn.call(
+		norm_tp.has("source") and str(norm_tp["source"]) == ""
+		and norm_tp.has("contact") and str(norm_tp["contact"]) == ""
+		and norm_tp.has("copyright") and str(norm_tp["copyright"]) == ""
+		and norm_tp.has("notes") and str(norm_tp["notes"]) == "",
+		"ProjectSchema.normalize_project defaults missing extended title_page keys to empty strings"
+	)
+
+	# 5. Live page-count and 1-minute-per-page runtime estimator.
+	var est_empty: Dictionary = ScreenplayModelCls.estimate_fountain_pages("")
+	var est_audit: Dictionary = ScreenplayModelCls.estimate_project_pages(proj, "")
+	var long_lines: Array[String] = []
+	for li: int in range(60):
+		long_lines.append("Line %d of action text occupying one full screenplay row." % li)
+	var est_long: Dictionary = ScreenplayModelCls.estimate_fountain_pages("\n\n".join(long_lines))
+	check_fn.call(
+		int(est_empty.get("pages", -1)) == 0
+		and int(est_audit.get("pages", 0)) >= 2
+		and int(est_audit.get("minutes", 0)) == int(est_audit.get("pages", -1))
+		and int(est_long.get("pages", 0)) >= 2,
+		"ScreenplayModel page/runtime estimator computes 55-line US Letter pages and 1-min/page runtime"
+	)
+
+	# 6. Pure-GDScript FDX round-trip (incl. Cyrillic UTF-8, dual dialogue, parenthetical, transition).
+	var fdx_script: String = "\n".join([
+		"INT. BUNKER - NIGHT",
+		"",
+		"Алексей проверяет замок & дверь.",
+		"",
+		"@McCLANE",
+		"(тихо)",
+		"Мы **уходим** сейчас.",
+		"",
+		"ALICE",
+		"Left column line.",
+		"",
+		"BOB ^",
+		"Right column line.",
+		"",
+		"CUT TO:",
+		"",
+		"EXT. ROOFTOP - DAWN",
+		"",
+		"> THE END <"
+	])
+	(scr["beat_scripts"] as Dictionary)["ch_1::b_1"] = fdx_script
+	var fdx_xml: String = FdxCodecCls.export_project_fdx(proj, "", "en")
+	check_fn.call(
+		fdx_xml.contains("<FinalDraft ") and fdx_xml.contains("<DualDialogue>")
+		and fdx_xml.contains("Type=\"Scene Heading\"") and fdx_xml.contains("Type=\"Character\"")
+		and fdx_xml.contains("Type=\"Parenthetical\"") and fdx_xml.contains("Type=\"Dialogue\"")
+		and fdx_xml.contains("Type=\"Transition\"") and fdx_xml.contains("Алексей")
+		and fdx_xml.contains("&amp;"),
+		"FdxCodec.export_project_fdx emits valid Final Draft XML with DualDialogue and UTF-8 escaping"
+	)
+	var fdx_imp: Dictionary = FdxCodecCls.parse_fdx(fdx_xml, "Fallback")
+	var fdx_tp: Dictionary = fdx_imp.get("title_page", {})
+	var fdx_fountain: String = str(fdx_imp.get("fountain", ""))
+	var fdx_ast: Array[Dictionary] = ScreenplayModelCls.parse_fountain_ast(fdx_fountain)
+	var fdx_has_dual: bool = false
+	var fdx_has_mcclane: bool = false
+	var fdx_has_paren: bool = false
+	var fdx_has_trans: bool = false
+	for ftok: Dictionary in fdx_ast:
+		var ft: String = str(ftok.get("type", ""))
+		var fx: String = str(ftok.get("text", ""))
+		if ft == "character" and bool(ftok.get("dual", false)) and fx == "BOB":
+			fdx_has_dual = true
+		if ft == "character" and fx == "McCLANE":
+			fdx_has_mcclane = true
+		if ft == "parenthetical" and fx.contains("тихо"):
+			fdx_has_paren = true
+		if ft == "transition" and fx == "CUT TO:":
+			fdx_has_trans = true
+	check_fn.call(
+		bool(fdx_imp.get("ok", false))
+		and str(fdx_tp.get("title", "")) == "Confluence"
+		and str(fdx_tp.get("author", "")) == "Elena Vance"
+		and str(fdx_tp.get("source", "")) == "Based on the novel"
+		and fdx_fountain.contains("INT. BUNKER - NIGHT")
+		and fdx_fountain.contains("EXT. ROOFTOP - DAWN")
+		and fdx_fountain.contains("Алексей проверяет замок & дверь.")
+		and fdx_has_dual and fdx_has_mcclane and fdx_has_paren and fdx_has_trans,
+		"FdxCodec.parse_fdx round-trips title page, scenes, Cyrillic, @McCLANE, parens, dual, transitions"
+	)
+
+	# 7. .fountain import into project (non-destructive new_chapter & append_current + SEQ/UID).
+	var fountain_file_txt: String = "\n".join([
+		"Title: Imported Noir",
+		"Credit: Written by",
+		"Author: Ivan Petrov",
+		"Source: Original story",
+		"Contact: ivan@example.com",
+		"Copyright: 2026 Noir",
+		"Notes: Shooting draft",
+		"",
+		"# Chapter Two - Rain",
+		"",
+		"INT. ALLEY - NIGHT",
+		"",
+		"Rain pours down.",
+		"",
+		"EXT. PIER - DAWN",
+		"",
+		"Fog lifts."
+	])
+	var f_parsed: Dictionary = ScreenplayModelCls.parse_fountain_import(fountain_file_txt, "Fallback")
+	var imp_proj: Dictionary = ProjectSchemaCls.create_game_project("imp_mem", "Base", "Chapter 1")
+	var base_ch: Dictionary = (imp_proj["chapters"] as Array)[0]
+	((base_ch["matrix"] as Dictionary)["cells"] as Dictionary)["a0_r0_c0"] = {
+		"beat_uid": "b_1", "seq_code": "0100", "custom_title": "Existing Beat",
+		"beat_ids": [], "notes": "Do not overwrite"
+	}
+	var add_ch_res: Dictionary = ScreenplayModelCls.apply_imported_script_to_project(
+		imp_proj, f_parsed, "new_chapter", "ch_1"
+	)
+	var imp_beats_after: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(imp_proj, "")
+	var imp_tp: Dictionary = (imp_proj["script"] as Dictionary)["title_page"]
+	var all_have_uid_seq: bool = true
+	for ib: Dictionary in imp_beats_after:
+		if str(ib.get("beat_uid", "")).is_empty() or str(ib.get("seq_code", "")).is_empty():
+			all_have_uid_seq = false
+	check_fn.call(
+		bool(add_ch_res.get("ok", false))
+		and (imp_proj["chapters"] as Array).size() == 2
+		and imp_beats_after.size() == 3
+		and str(imp_beats_after[0].get("custom_title", "")) == "Existing Beat"
+		and str(imp_tp.get("source", "")) == "Original story"
+		and str(imp_tp.get("contact", "")) == "ivan@example.com"
+		and all_have_uid_seq,
+		"Fountain import populates extended title page, preserves existing beats, assigns beat_uid/seq_code"
+	)
+
+	# 8. ScreenplayTab toolbar & live page count badge check.
+	var sc_res: Resource = ResourceLoader.load("res://scenes/tabs/screenplay_tab.tscn")
+	if sc_res is PackedScene:
+		var tab: Control = (sc_res as PackedScene).instantiate() as Control
+		root.add_child(tab)
+		var html_btn: Button = tab.get(&"_exp_html_btn") as Button
+		var fdx_btn: Button = tab.get(&"_exp_fdx_btn") as Button
+		var imp_btn: Button = tab.get(&"_import_btn") as Button
+		var pg_badge: Label = tab.get(&"_page_count_badge") as Label
+		tab.set(&"_project", proj)
+		tab.set(&"_scope_chapter_id", "")
+		tab.call(&"_populate_scope_options")
+		tab.call(&"_rebuild_beat_list", false)
+		tab.call(&"_refresh_page_estimate")
+		check_fn.call(
+			html_btn != null and html_btn.text == "Export Print HTML"
+			and fdx_btn != null and fdx_btn.text == "Export .fdx"
+			and imp_btn != null and imp_btn.text == "Import"
+			and pg_badge != null and pg_badge.text.contains("min"),
+			"ScreenplayTab shows Export Print HTML, Export .fdx, Import, and live page/runtime badge"
+		)
+		tab.queue_free()
 
 
 ## Verifies HistoryManager per-snapshot storage, undo/redo/jump, migration, and directory cleanup.

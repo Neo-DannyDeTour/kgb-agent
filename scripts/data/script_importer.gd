@@ -101,7 +101,11 @@ static func _parse_fountain_title_page(
 		"title": fallback_title,
 		"credit": "Written by",
 		"author": "",
-		"draft_date": ""
+		"draft_date": "",
+		"source": "",
+		"contact": "",
+		"copyright": "",
+		"notes": ""
 	}
 	var idx: int = 0
 	var matched_any: bool = false
@@ -131,6 +135,7 @@ static func _parse_fountain_title_page(
 			tp["draft_date"] = val
 			matched_any = true
 		elif key in ["source", "notes", "contact", "copyright"]:
+			tp[key] = val
 			matched_any = true
 		else:
 			break
