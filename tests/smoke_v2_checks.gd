@@ -1374,15 +1374,89 @@ static func _test_scene_invariants_v21(root: Node, check_fn: Callable) -> void:
 		var pr: Node = pr_packed.instantiate()
 		root.add_child(pr)
 		var imp_dlg: FileDialog = pr.find_child("ImportProjectDialog", true, false) as FileDialog
+		var dup_imp_dlg: Node = pr.find_child("ImportFileDialog", true, false)
 		var exp_dlg: FileDialog = pr.find_child("ExportFileDialog", true, false) as FileDialog
-		var imp_btn: Node = pr.find_child("ImportProjectBtn", true, false)
+		var imp_btn: Button = pr.find_child("ImportProjectBtn", true, false) as Button
+		var prev_dlg: ConfirmationDialog = (
+			pr.find_child("ImportPreviewDialog", true, false) as ConfirmationDialog
+		)
+		var prev_text: RichTextLabel = (
+			pr.find_child("PreviewText", true, false) as RichTextLabel
+		)
 		check_fn.call(
-			imp_btn != null and imp_dlg != null and exp_dlg != null
+			imp_btn != null and imp_dlg != null and dup_imp_dlg == null and exp_dlg != null
+			and prev_dlg != null and prev_text != null
 			and imp_dlg.use_native_dialog and exp_dlg.use_native_dialog
+			and imp_dlg.file_mode == FileDialog.FILE_MODE_OPEN_FILE
+			and imp_dlg.ok_button_text == "Import"
 			and imp_dlg.access == FileDialog.ACCESS_FILESYSTEM
 			and exp_dlg.access == FileDialog.ACCESS_FILESYSTEM,
-			"projects_tab.tscn has ImportProjectBtn and native filesystem FileDialogs"
+			"projects_tab.tscn has single native open-file ImportProjectDialog and ExportFileDialog"
 		)
+		var filter_blob: String = " | ".join(imp_dlg.filters) if imp_dlg != null else ""
+		check_fn.call(
+			filter_blob.contains("*.kgb.zip") and filter_blob.contains("*.zip")
+			and filter_blob.contains("*.fountain") and filter_blob.contains("*.md")
+			and filter_blob.contains("*.json"),
+			"ImportProjectDialog filters include .kgb.zip, .zip, .fountain, .md, and .json"
+		)
+		check_fn.call(
+			imp_btn != null and imp_btn.pressed.get_connections().size() == 1
+			and imp_dlg != null and imp_dlg.file_selected.get_connections().size() == 1
+			and prev_dlg != null and prev_dlg.confirmed.get_connections().size() == 1
+			and prev_dlg.canceled.get_connections().size() == 1,
+			"ProjectsTab connects import button, file dialog, and preview signals once"
+		)
+		if prev_dlg != null and prev_text != null:
+			var tmp_dir: String = ProjectSettings.globalize_path("user://exports")
+			DirAccess.make_dir_recursive_absolute(tmp_dir)
+			var tmp_fountain: String = tmp_dir.path_join("smoke_import_preview.fountain")
+			var ff: FileAccess = FileAccess.open(tmp_fountain, FileAccess.WRITE)
+			if ff != null:
+				ff.store_string("Title: Harbor Echo\n\n# Chapter 1\n\nINT. DOCK - NIGHT\n\nRain falls.\n")
+				ff.close()
+			pr.call(&"_on_import_file_selected", tmp_fountain)
+			var f_preview_ok: bool = (
+				str(pr.get(&"_pending_import_path")) == tmp_fountain
+				and prev_text.text.contains("Harbor Echo")
+				and prev_text.text.contains("fountain")
+				and prev_dlg.visible
+			)
+			prev_dlg.hide()
+			prev_dlg.canceled.emit()
+			var cancel_cleared: bool = str(pr.get(&"_pending_import_path")).is_empty()
+			check_fn.call(
+				f_preview_ok and cancel_cleared,
+				"ProjectsTab previews .fountain import and clears pending path on cancel"
+			)
+
+			var tmp_bundle: String = tmp_dir.path_join("smoke_import_preview.kgb.zip")
+			var sample_proj: Dictionary = ProjectSchemaCls.create_game_project(
+				"smoke_prev_bundle", "Bundle Preview", "Chapter 1 - Docks", 3, 3, 4, "Premise"
+			)
+			var exp_res: Dictionary = SmokeBundleChecksCls.ProjectBundleCls.export_bundle(
+				sample_proj, tmp_bundle
+			)
+			pr.call(&"_on_import_file_selected", tmp_bundle)
+			var b_preview_ok: bool = (
+				bool(exp_res.get("ok", false))
+				and str(pr.get(&"_pending_import_path")) == tmp_bundle
+				and prev_text.text.contains("Bundle Preview")
+				and prev_text.text.contains("kgb.zip")
+				and prev_dlg.visible
+			)
+			prev_dlg.hide()
+			pr.call(&"_on_import_file_selected", tmp_dir.path_join("does_not_exist.fountain"))
+			var fail_closed: bool = (
+				str(pr.get(&"_pending_import_path")).is_empty() and not prev_dlg.visible
+			)
+			check_fn.call(
+				b_preview_ok and fail_closed,
+				"ProjectsTab previews .kgb.zip bundle and keeps preview closed on error"
+			)
+			for tmp_path: String in [tmp_fountain, tmp_bundle]:
+				if FileAccess.file_exists(tmp_path):
+					DirAccess.remove_absolute(tmp_path)
 		root.remove_child(pr)
 		pr.free()
 	else:

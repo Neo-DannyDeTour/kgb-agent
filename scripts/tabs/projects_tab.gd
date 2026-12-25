@@ -124,12 +124,11 @@ var _pending_export_content: String = ""
 ## Confirmation dialog guarding project deletion.
 @onready var _delete_dialog: ConfirmationDialog = $DeleteConfirmDialog
 
-## OS-native file dialogs for importing project JSON and exporting JSON/Markdown files.
+## OS-native file dialogs for importing projects and exporting JSON/Markdown files.
 @onready var _import_dialog: FileDialog = $ImportProjectDialog
 @onready var _export_dialog: FileDialog = $ExportFileDialog
 
-## Native file picker and preview dialog for importing `.kgb.zip`, `.fountain`, and `.md`.
-@onready var _import_file_dialog: FileDialog = $ImportFileDialog
+## Preview confirmation dialog for importing `.kgb.zip`, `.fountain`, and `.md` files.
 @onready var _import_preview_dialog: ConfirmationDialog = $ImportPreviewDialog
 @onready var _import_preview_text: RichTextLabel = $ImportPreviewDialog/PreviewText
 
@@ -157,15 +156,20 @@ func _ready() -> void:
 		spin.value_changed.connect(_on_custom_dim_changed)
 	_create_open_btn.pressed.connect(_on_create_open_pressed)
 	_import_btn.pressed.connect(_on_import_project_pressed)
+	_import_dialog.filters = PackedStringArray([
+		"*.kgb.zip, *.zip, *.fountain, *.md, *.json ; All Supported Projects",
+		"*.kgb.zip, *.zip ; KGB Project Bundle (.kgb.zip)",
+		"*.fountain ; Fountain Screenplay (.fountain)",
+		"*.md ; Markdown Outline (.md)",
+		"*.json ; Project JSON (.json)"
+	])
 	_import_dialog.file_selected.connect(_on_import_file_selected)
 	_import_preview_dialog.confirmed.connect(_on_import_confirmed)
+	_import_preview_dialog.canceled.connect(_on_import_preview_canceled)
 	_search_edit.text_changed.connect(_on_search_changed)
-	_import_btn.pressed.connect(_on_import_project_pressed)
 	_delete_dialog.confirmed.connect(_on_delete_confirmed)
 	TextEditFocusHelperCls.install_tab_traversal(_premise_edit)
 
-	_import_dialog.filters = PackedStringArray(["*.json ; Project JSON"])
-	_import_dialog.file_selected.connect(_on_import_file_selected)
 	_export_dialog.file_selected.connect(_on_export_file_selected)
 	_export_dialog.canceled.connect(_on_export_dialog_canceled)
 
@@ -213,11 +217,8 @@ func _verify_invariants() -> void:
 	assert(_import_btn != null)
 	assert(_projects_list != null)
 	assert(_delete_dialog != null)
-	assert(_import_btn != null)
 	assert(_import_dialog != null)
 	assert(_export_dialog != null)
-
-	assert(_import_dialog != null)
 	assert(_import_preview_dialog != null)
 	assert(_import_preview_text != null)
 
@@ -245,10 +246,11 @@ func _apply_localization() -> void:
 	_recent_header.text = Loc.t("recent_projects_hdr")
 	_import_btn.text = Loc.t("import_project_btn")
 	_search_edit.placeholder_text = Loc.t("search_placeholder")
-	_import_btn.text = Loc.t("import_project_btn")
 	_empty_hint.text = Loc.t("no_projects_hint")
 	_delete_dialog.title = Loc.t("delete_btn")
-	_import_dialog.title = Loc.t("import_project_title")
+	_import_dialog.title = Loc.t("import_dialog_title")
+	_import_preview_dialog.title = Loc.t("import_preview_title")
+	_import_preview_dialog.ok_button_text = Loc.t("import_confirm_btn")
 	_export_dialog.title = Loc.t("export_project_json_title")
 
 
@@ -285,10 +287,6 @@ func _update_advanced_toggle_text() -> void:
 	_advanced_toggle_btn.text = Loc.t(
 		"advanced_matrix_expanded" if _dims_grid.visible else "advanced_matrix_collapsed"
 	)
-
-	_import_dialog.title = Loc.t("import_dialog_title")
-	_import_preview_dialog.title = Loc.t("import_preview_title")
-	_import_preview_dialog.ok_button_text = Loc.t("import_confirm_btn")
 
 
 ## Rebuilds the Recent Projects card list filtered by the search query.
@@ -533,21 +531,54 @@ func _on_duplicate_project_pressed(proj_id: String) -> void:
 	_refresh_projects_list()
 
 
-## Opens the OS-native dialog to import a portable project `.json` file.
+## Opens the OS-native dialog to import `.kgb.zip`, `.fountain`, `.md`, or `.json` files.
 func _on_import_project_pressed() -> void:
 	_prepare_dialog_dir(_import_dialog)
 	_import_dialog.popup_centered()
 
 
-## Imports the chosen project JSON file and updates status feedback.
+## Routes the selected file to legacy JSON import or bundle/script preview confirmation.
 func _on_import_file_selected(path: String) -> void:
-	var imported: Dictionary = DataStore.import_project_json(path)
-	if imported.is_empty():
-		_status_label.text = Loc.t("status_import_project_err")
+	var clean_path: String = path.strip_edges()
+	var lower: String = clean_path.to_lower()
+	_pending_import_path = ""
+	if lower.ends_with(".json"):
+		var imported: Dictionary = DataStore.import_project_json(clean_path)
+		if imported.is_empty():
+			_status_label.text = Loc.t("status_import_project_err")
+			return
+		var title: String = str(imported.get("title", ""))
+		_status_label.text = _format_status("status_imported_project", title)
+		_refresh_projects_list()
 		return
-	var title: String = str(imported.get("title", ""))
-	_status_label.text = _format_status("status_imported_project", title)
-	_refresh_projects_list()
+	var preview: Dictionary = (
+		ProjectBundleCls.inspect_bundle(clean_path)
+		if (lower.ends_with(".kgb.zip") or lower.ends_with(".zip"))
+		else ScriptImporterCls.parse_file(clean_path)
+	)
+	if not bool(preview.get("ok", false)):
+		_status_label.text = _format_status("status_import_failed", str(preview.get("error", "")))
+		return
+	_pending_import_path = clean_path
+	var header: String = Loc.t("import_preview_summary_fmt") % [
+		str(preview.get("title", "")),
+		str(preview.get("format", "")),
+		int(preview.get("chapters_count", 0)),
+		int(preview.get("beats_count", 0)),
+		int(preview.get("media_count", 0))
+	]
+	var lines: Array[String] = [header, ""]
+	var summaries_var: Variant = preview.get("chapter_summaries")
+	if summaries_var is Array:
+		for ch_sum: Variant in (summaries_var as Array):
+			lines.append("- %s" % str(ch_sum))
+	_import_preview_text.text = "\n".join(lines)
+	_import_preview_dialog.popup_centered()
+
+
+## Clears pending import path when the user cancels the preview dialog.
+func _on_import_preview_canceled() -> void:
+	_pending_import_path = ""
 
 
 ## Prompts an OS-native save dialog to export a project as portable JSON.

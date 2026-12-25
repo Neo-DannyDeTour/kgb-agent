@@ -1038,8 +1038,8 @@ const STRINGS_V2: Dictionary = {
 		"ru": "Экспортированы данные движка: %s"
 	},
 	"import_dialog_title": {
-		"en": "Import Project (.kgb.zip, .fountain, .md)",
-		"ru": "Импорт проекта (.kgb.zip, .fountain, .md)"
+		"en": "Import Project (.kgb.zip, .fountain, .md, .json)",
+		"ru": "Импорт проекта (.kgb.zip, .fountain, .md, .json)"
 	},
 	"import_preview_title": {"en": "Import Preview", "ru": "Предпросмотр импорта"},
 	"import_confirm_btn": {"en": "Import & Open", "ru": "Импортировать и открыть"},
