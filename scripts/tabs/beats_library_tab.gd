@@ -6,6 +6,7 @@ extends MarginContainer
 const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
 
 const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
 
 ## Currently selected beat ID in the 55 Beats Catalog (`1..55`).
 var _selected_beat_id: int = 1
@@ -428,20 +429,25 @@ func _display_beat_details(beat: Dictionary, force_refresh: bool = false) -> voi
 
 ## Renders analyzed multi-game references (`game_references` array) for the selected beat.
 func _rebuild_game_references(beat: Dictionary, is_ru: bool) -> void:
+	var focus_state: Dictionary = FocusLifecycleCls.capture_list_focus(_game_refs_list)
 	for child: Node in _game_refs_list.get_children():
+		_game_refs_list.remove_child(child)
 		child.queue_free()
 
 	var refs_var: Variant = beat.get("game_references")
 	if not (refs_var is Array):
 		_game_refs_panel.visible = false
+		FocusLifecycleCls.restore_list_focus(_game_refs_list, focus_state, _beats_list)
 		return
 	var refs_arr: Array = refs_var
 	if refs_arr.is_empty():
 		_game_refs_panel.visible = false
+		FocusLifecycleCls.restore_list_focus(_game_refs_list, focus_state, _beats_list)
 		return
 
 	_game_refs_panel.visible = true
-	for item_var: Variant in refs_arr:
+	for ref_idx: int in range(refs_arr.size()):
+		var item_var: Variant = refs_arr[ref_idx]
 		if not (item_var is Dictionary):
 			continue
 		var ref_d: Dictionary = item_var
@@ -466,14 +472,18 @@ func _rebuild_game_references(beat: Dictionary, is_ru: bool) -> void:
 			btn.text = Loc.t("open_yt_btn")
 			btn.tooltip_text = url_str
 			btn.pressed.connect(func() -> void: SafeLauncherCls.open_web_url(url_str))
+			FocusLifecycleCls.tag_list_control(btn, "%d:%s" % [ref_idx, url_str], "open")
 			row.add_child(btn)
 
 		_game_refs_list.add_child(row)
+	FocusLifecycleCls.restore_list_focus(_game_refs_list, focus_state, _beats_list)
 
 
 ## Builds multi-clip selector buttons (`Clip 1 (Game A) | Clip 2 (Game B) ...`).
 func _rebuild_clip_selector(clips: Array[Dictionary]) -> void:
+	var focus_state: Dictionary = FocusLifecycleCls.capture_list_focus(_clip_selector_row)
 	for child: Node in _clip_selector_row.get_children():
+		_clip_selector_row.remove_child(child)
 		child.queue_free()
 	_clip_buttons.clear()
 	_active_clips = clips.duplicate(true)
@@ -499,8 +509,15 @@ func _rebuild_clip_selector(clips: Array[Dictionary]) -> void:
 		]
 		var idx_copy: int = i
 		btn.pressed.connect(func() -> void: _select_clip_index(idx_copy))
+		var clip_key: String = str(clip_d.get("clip_path", "")).strip_edges()
+		if clip_key.is_empty():
+			clip_key = str(clip_d.get("source_url", "")).strip_edges()
+		if clip_key.is_empty():
+			clip_key = str(i)
+		FocusLifecycleCls.tag_list_control(btn, clip_key, "select")
 		_clip_selector_row.add_child(btn)
 		_clip_buttons.append(btn)
+	FocusLifecycleCls.restore_list_focus(_clip_selector_row, focus_state, _beats_list)
 
 
 ## Returns true when BeatsLibraryTab and its Catalog video player are visible in the tree.
@@ -547,13 +564,17 @@ func _on_catalog_visibility_changed() -> void:
 
 ## Populates clickable YouTube reference timestamp buttons below the video player.
 func _rebuild_video_ref_buttons(beat: Dictionary) -> void:
+	var focus_state: Dictionary = FocusLifecycleCls.capture_list_focus(_refs_row)
 	for child: Node in _refs_row.get_children():
+		_refs_row.remove_child(child)
 		child.queue_free()
 	var refs_var: Variant = beat.get("video_refs")
 	if not (refs_var is Array):
+		FocusLifecycleCls.restore_list_focus(_refs_row, focus_state, _beats_list)
 		return
 	var refs_arr: Array = refs_var
 	if refs_arr.is_empty():
+		FocusLifecycleCls.restore_list_focus(_refs_row, focus_state, _beats_list)
 		return
 	var lbl: Label = Label.new()
 	lbl.text = Loc.t("yt_refs_lbl")
@@ -565,21 +586,28 @@ func _rebuild_video_ref_buttons(beat: Dictionary) -> void:
 		btn.disabled = not SafeLauncherCls.is_valid_web_url(url_str)
 		btn.tooltip_text = url_str
 		btn.pressed.connect(func() -> void: SafeLauncherCls.open_web_url(url_str))
+		var ref_key: String = url_str if not url_str.is_empty() else str(i)
+		FocusLifecycleCls.tag_list_control(btn, ref_key, "open")
 		_refs_row.add_child(btn)
+	FocusLifecycleCls.restore_list_focus(_refs_row, focus_state, _beats_list)
 
 
 ## Populates the Video Sources & Credits table from [DataStore.video_sources].
 func _populate_video_sources() -> void:
+	var focus_state: Dictionary = FocusLifecycleCls.capture_list_focus(_sources_vbox)
 	for child: Node in _sources_vbox.get_children():
+		_sources_vbox.remove_child(child)
 		child.queue_free()
 	var videos_var: Variant = DataStore.video_sources.get("videos")
 	if not (videos_var is Array):
 		_sources_count_label.text = Loc.t("videos_count_fmt") % 0
+		FocusLifecycleCls.restore_list_focus(_sources_vbox, focus_state, _sources_sub_btn)
 		return
 	var videos_arr: Array = videos_var
 	_sources_count_label.text = Loc.t("videos_count_fmt") % videos_arr.size()
 
-	for item_var: Variant in videos_arr:
+	for src_idx: int in range(videos_arr.size()):
+		var item_var: Variant = videos_arr[src_idx]
 		if not (item_var is Dictionary):
 			continue
 		var v: Dictionary = item_var
@@ -618,9 +646,14 @@ func _populate_video_sources() -> void:
 		open_btn.disabled = not SafeLauncherCls.is_valid_web_url(url_str)
 		open_btn.tooltip_text = url_str
 		open_btn.pressed.connect(func() -> void: SafeLauncherCls.open_web_url(url_str))
+		var src_key: String = str(v.get("id", "")).strip_edges()
+		if src_key.is_empty():
+			src_key = url_str if not url_str.is_empty() else str(src_idx)
+		FocusLifecycleCls.tag_list_control(open_btn, src_key, "open")
 		row.add_child(open_btn)
 
 		_sources_vbox.add_child(card)
+	FocusLifecycleCls.restore_list_focus(_sources_vbox, focus_state, _sources_sub_btn)
 
 
 ## Formats an array of beat IDs as a concise comma-separated tag list.

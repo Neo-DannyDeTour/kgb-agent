@@ -47,6 +47,36 @@ static func focus_control(ctrl: Control, deferred: bool = true) -> bool:
 	return true
 
 
+## Updates a [BaseButton] disabled state and hands off focus if a focused button becomes disabled.
+static func set_button_disabled(
+	btn: BaseButton,
+	is_disabled: bool,
+	fallbacks: Array = [],
+	deferred: bool = true
+) -> bool:
+	if btn == null or not is_instance_valid(btn):
+		return false
+	var had_focus: bool = btn.has_focus()
+	btn.disabled = is_disabled
+	if not is_disabled or not had_focus:
+		return false
+	if deferred:
+		var fb_refs: Array[WeakRef] = []
+		for item_var: Variant in fallbacks:
+			if item_var is Node:
+				var fb_node: Node = item_var
+				if is_instance_valid(fb_node):
+					fb_refs.append(weakref(fb_node))
+		_apply_fallback_focus.call_deferred(weakref(btn), fb_refs)
+		return true
+	var target: Control = _resolve_fallback_control(fallbacks, btn)
+	if is_focusable(target):
+		target.grab_focus()
+	elif btn.has_focus():
+		btn.release_focus()
+	return true
+
+
 ## Finds the first visible, enabled, focusable [Control] in depth-first order under `root`.
 static func find_first_focusable(root: Node) -> Control:
 	if root == null or not is_instance_valid(root) or root.is_queued_for_deletion():
@@ -202,6 +232,42 @@ static func _resolve_view_target(view: Node, preferred: Control) -> Control:
 			if is_focusable(pref_ctrl):
 				return pref_ctrl
 	return find_first_focusable(view)
+
+
+## Deferred worker transferring focus away from a disabled button to the first focusable fallback.
+static func _apply_fallback_focus(btn_ref: WeakRef, fb_refs: Array[WeakRef]) -> void:
+	var btn: Control = _deref_control(btn_ref)
+	if btn != null and is_focusable(btn):
+		return
+	var target: Control = _resolve_fallback_control(fb_refs, btn)
+	if is_focusable(target):
+		target.grab_focus()
+	elif btn != null and btn.has_focus():
+		btn.release_focus()
+
+
+## Resolves the first focusable [Control] from an ordered list of controls, containers, or WeakRefs.
+static func _resolve_fallback_control(fallbacks: Array, exclude: Control = null) -> Control:
+	for item_var: Variant in fallbacks:
+		var node: Node = null
+		if item_var is WeakRef:
+			var ref_obj: Variant = (item_var as WeakRef).get_ref()
+			if ref_obj is Node:
+				node = ref_obj
+		elif item_var is Node:
+			node = item_var
+		if node == null or not is_instance_valid(node) or node.is_queued_for_deletion():
+			continue
+		if node == exclude:
+			continue
+		if node is Control:
+			var ctrl: Control = node
+			if is_focusable(ctrl):
+				return ctrl
+		var nested: Control = find_first_focusable(node)
+		if nested != null and nested != exclude:
+			return nested
+	return null
 
 
 ## Deferred worker applying focus to a [WeakRef]-guarded [Control].

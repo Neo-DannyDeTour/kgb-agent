@@ -54,6 +54,11 @@ static func _test_focus_lifecycle(root: Node, check_fn: Callable) -> void:
 	_test_entity_tag_picker_keys_and_focus(root, check_fn)
 	_test_beat_slot_dialog_picker_and_chips(root, check_fn)
 	_test_entity_registry_panel_focus(root, check_fn)
+	_test_disabled_button_handoff(root, check_fn)
+	_test_frameworks_books_focus(root, check_fn)
+	_test_ref_board_media_list_focus(root, check_fn)
+	_test_beats_library_focus(root, check_fn)
+	_test_propp_lab_focus(root, check_fn)
 
 
 static func _make_key_event(keycode: Key) -> InputEventKey:
@@ -85,20 +90,25 @@ static func _all_registered(dlg: AcceptDialog, edits: Array) -> bool:
 	return true
 
 
-static func _find_tagged_button(root: Node, item_key: String, role: String) -> Button:
+static func _find_tagged_control(root: Node, item_key: String, role: String) -> Control:
 	if root == null or not is_instance_valid(root) or root.is_queued_for_deletion():
 		return null
-	if root is Button:
-		var btn: Button = root
-		var key_ok: bool = str(btn.get_meta(FocusLifecycleCls.META_ITEM_KEY, "")) == item_key
-		var role_ok: bool = str(btn.get_meta(FocusLifecycleCls.META_ACTION_ROLE, "")) == role
+	if root is Control:
+		var ctrl: Control = root
+		var key_ok: bool = str(ctrl.get_meta(FocusLifecycleCls.META_ITEM_KEY, "")) == item_key
+		var role_ok: bool = str(ctrl.get_meta(FocusLifecycleCls.META_ACTION_ROLE, "")) == role
 		if key_ok and role_ok:
-			return btn
+			return ctrl
 	for child: Node in root.get_children():
-		var found: Button = _find_tagged_button(child, item_key, role)
+		var found: Control = _find_tagged_control(child, item_key, role)
 		if found != null:
 			return found
 	return null
+
+
+static func _find_tagged_button(root: Node, item_key: String, role: String) -> Button:
+	var ctrl: Control = _find_tagged_control(root, item_key, role)
+	return ctrl as Button if ctrl is Button else null
 
 
 static func _test_register_dialog_line_edits(root: Node, check_fn: Callable) -> void:
@@ -545,4 +555,428 @@ static func _test_entity_registry_panel_focus(root: Node, check_fn: Callable) ->
 		)
 	root.remove_child(panel)
 	panel.free()
+
+
+static func _test_disabled_button_handoff(root: Node, check_fn: Callable) -> void:
+	var box: VBoxContainer = VBoxContainer.new()
+	var primary: Button = Button.new()
+	var disabled_fb: Button = Button.new()
+	disabled_fb.disabled = true
+	var container_fb: VBoxContainer = VBoxContainer.new()
+	var nested_btn: Button = Button.new()
+	container_fb.add_child(nested_btn)
+	var search_fb: LineEdit = LineEdit.new()
+	var unrelated: Button = Button.new()
+	for ctrl: Control in [primary, disabled_fb, container_fb, search_fb, unrelated]:
+		box.add_child(ctrl)
+	root.add_child(box)
+
+	primary.grab_focus()
+	var moved_nested: bool = FocusLifecycleCls.set_button_disabled(
+		primary, true, [disabled_fb, container_fb, search_fb], false
+	)
+	check_fn.call(
+		moved_nested and primary.disabled and box.get_viewport().gui_get_focus_owner() == nested_btn,
+		"FocusLifecycle.set_button_disabled skips disabled fallback and focuses container child"
+	)
+
+	primary.disabled = false
+	nested_btn.disabled = true
+	primary.grab_focus()
+	FocusLifecycleCls.set_button_disabled(
+		primary, true, [disabled_fb, container_fb, search_fb], false
+	)
+	check_fn.call(
+		box.get_viewport().gui_get_focus_owner() == search_fb,
+		"FocusLifecycle.set_button_disabled falls back to trailing LineEdit when container empty"
+	)
+
+	primary.disabled = false
+	unrelated.grab_focus()
+	var stole_focus: bool = FocusLifecycleCls.set_button_disabled(
+		primary, true, [search_fb], false
+	)
+	check_fn.call(
+		not stole_focus and primary.disabled
+		and box.get_viewport().gui_get_focus_owner() == unrelated,
+		"FocusLifecycle.set_button_disabled does not steal focus when button was unfocused"
+	)
+
+	var reenabled: bool = FocusLifecycleCls.set_button_disabled(primary, false, [search_fb], false)
+	check_fn.call(
+		not reenabled and not primary.disabled
+		and box.get_viewport().gui_get_focus_owner() == unrelated,
+		"FocusLifecycle.set_button_disabled re-enables button without moving focus"
+	)
+
+	root.remove_child(box)
+	box.free()
+
+
+static func _test_frameworks_books_focus(root: Node, check_fn: Callable) -> void:
+	var fl_res: Resource = ResourceLoader.load("res://scenes/tabs/frameworks_lessons_tab.tscn")
+	if not (fl_res is PackedScene):
+		check_fn.call(false, "frameworks_lessons_tab.tscn failed to load for focus check")
+		return
+	var tab: Control = (fl_res as PackedScene).instantiate() as Control
+	root.add_child(tab)
+	tab.call(&"_switch_sub_view", 3)
+	var books_grid: GridContainer = tab.get(&"_books_grid") as GridContainer
+	var prev_btn: Button = tab.get(&"_prev_page_btn") as Button
+	var next_btn: Button = tab.get(&"_next_page_btn") as Button
+	var search_edit: LineEdit = tab.get(&"_book_search_edit") as LineEdit
+
+	var books: Array[Dictionary] = []
+	for i: int in range(38):
+		books.append({
+			"id": "book_%d" % i,
+			"title": "Book %d" % i,
+			"author": "Author %d" % i,
+			"section": "Design",
+			"url": "https://example.com/book/%d" % i,
+			"link_status": "verified"
+		})
+	tab.set(&"_filtered_books", books)
+	tab.set(&"_book_page_idx", 0)
+	tab.call(&"_render_books_page")
+
+	var open0: Button = _find_tagged_button(books_grid, "book_0", "open")
+	var open1: Button = _find_tagged_button(books_grid, "book_1", "open")
+	check_fn.call(open0 != null and open1 != null, "FrameworksLessonsTab tags Book Boulevard Open")
+
+	next_btn.grab_focus()
+	tab.call(&"_on_page_step", 1)
+	FocusLifecycleCls._apply_fallback_focus(
+		weakref(next_btn), [weakref(prev_btn), weakref(books_grid), weakref(search_edit)]
+	)
+	check_fn.call(
+		next_btn.disabled and not prev_btn.disabled
+		and tab.get_viewport().gui_get_focus_owner() == prev_btn,
+		"FrameworksLessonsTab last-page step hands focus from disabled _next_page_btn to _prev"
+	)
+
+	prev_btn.grab_focus()
+	tab.call(&"_on_page_step", -1)
+	FocusLifecycleCls._apply_fallback_focus(
+		weakref(prev_btn), [weakref(next_btn), weakref(books_grid), weakref(search_edit)]
+	)
+	check_fn.call(
+		prev_btn.disabled and not next_btn.disabled
+		and tab.get_viewport().gui_get_focus_owner() == next_btn,
+		"FrameworksLessonsTab first-page step hands focus from disabled _prev_page_btn to _next"
+	)
+
+	var two_books: Array[Dictionary] = [books[0], books[1]]
+	tab.set(&"_filtered_books", two_books)
+	next_btn.grab_focus()
+	tab.call(&"_render_books_page")
+	FocusLifecycleCls._apply_fallback_focus(
+		weakref(next_btn), [weakref(prev_btn), weakref(books_grid), weakref(search_edit)]
+	)
+	var first_card_btn: Button = _find_tagged_button(books_grid, "book_0", "open")
+	check_fn.call(
+		prev_btn.disabled and next_btn.disabled and first_card_btn != null
+		and tab.get_viewport().gui_get_focus_owner() == first_card_btn,
+		"FrameworksLessonsTab single-page boundary hands focus to first card Open button"
+	)
+
+	var second_card_btn: Button = _find_tagged_button(books_grid, "book_1", "open")
+	if second_card_btn != null:
+		second_card_btn.grab_focus()
+		var st_book: Dictionary = FocusLifecycleCls.capture_list_focus(books_grid)
+		tab.call(&"_render_books_page")
+		FocusLifecycleCls._restore_list_focus_deferred(
+			weakref(books_grid), st_book, weakref(search_edit)
+		)
+		var rebuilt_btn: Button = _find_tagged_button(books_grid, "book_1", "open")
+		check_fn.call(
+			rebuilt_btn != null and tab.get_viewport().gui_get_focus_owner() == rebuilt_btn,
+			"FrameworksLessonsTab _render_books_page restores focus to matching book Open button"
+		)
+
+	var empty_books: Array[Dictionary] = []
+	tab.set(&"_filtered_books", empty_books)
+	next_btn.disabled = false
+	next_btn.grab_focus()
+	tab.call(&"_render_books_page")
+	FocusLifecycleCls._apply_fallback_focus(
+		weakref(next_btn), [weakref(prev_btn), weakref(books_grid), weakref(search_edit)]
+	)
+	check_fn.call(
+		tab.get_viewport().gui_get_focus_owner() == search_edit,
+		"FrameworksLessonsTab empty page falls back to _book_search_edit"
+	)
+
+	root.remove_child(tab)
+	tab.free()
+
+
+static func _test_ref_board_media_list_focus(root: Node, check_fn: Callable) -> void:
+	var rb_res: Resource = ResourceLoader.load("res://scenes/tabs/ref_board_tab.tscn")
+	if not (rb_res is PackedScene):
+		check_fn.call(false, "ref_board_tab.tscn failed to load for focus check")
+		return
+	var tab: Control = (rb_res as PackedScene).instantiate() as Control
+	root.add_child(tab)
+	var media_list: VBoxContainer = tab.get(&"_media_list") as VBoxContainer
+	var add_btn: Button = tab.get(&"_add_media_btn") as Button
+	add_btn.disabled = false
+	var project: Dictionary = {
+		"id": "",
+		"active_chapter_id": "ch_1",
+		"chapters": [{
+			"id": "ch_1",
+			"chapter_num": 1,
+			"ref_board": {
+				"media_refs": [
+					{"id": "m_1", "kind": "video", "title": "Clip A", "path": "", "note": "Note A"},
+					{"id": "m_2", "kind": "audio", "title": "Clip B", "path": "", "note": "Note B"}
+				]
+			}
+		}]
+	}
+	tab.set(&"_project", project)
+	tab.call(&"_rebuild_media_list")
+
+	var open1: Button = _find_tagged_button(media_list, "ch_1:m_1", "open")
+	var del1: Button = _find_tagged_button(media_list, "ch_1:m_1", "delete")
+	var note1: Control = _find_tagged_control(media_list, "ch_1:m_1", "note")
+	check_fn.call(
+		open1 != null and del1 != null and note1 is LineEdit,
+		"RefBoardTab _build_media_row tags title_btn, del_btn, and note_edit with ch_id:m_id"
+	)
+
+	if note1 != null:
+		note1.grab_focus()
+		var st_note: Dictionary = FocusLifecycleCls.capture_list_focus(media_list)
+		tab.call(&"_rebuild_media_list")
+		FocusLifecycleCls._restore_list_focus_deferred(
+			weakref(media_list), st_note, weakref(add_btn)
+		)
+		var note1_new: Control = _find_tagged_control(media_list, "ch_1:m_1", "note")
+		check_fn.call(
+			note1_new != null and tab.get_viewport().gui_get_focus_owner() == note1_new,
+			"RefBoardTab _rebuild_media_list restores focus to matching note_edit"
+		)
+
+	var ds: Node = root.get_node_or_null("DataStore")
+	var prev_pid: String = str(ds.get(&"active_project_id")) if ds != null else ""
+	if ds != null:
+		ds.set(&"active_project_id", "")
+
+	var del1_cur: Button = _find_tagged_button(media_list, "ch_1:m_1", "delete")
+	if del1_cur != null:
+		del1_cur.grab_focus()
+		var st_del1: Dictionary = FocusLifecycleCls.capture_list_focus(media_list)
+		tab.call(&"_on_media_deleted", "ch_1", "m_1")
+		FocusLifecycleCls._restore_list_focus_deferred(
+			weakref(media_list), st_del1, weakref(add_btn)
+		)
+		var del2_new: Button = _find_tagged_button(media_list, "ch_1:m_2", "delete")
+		check_fn.call(
+			del2_new != null and tab.get_viewport().gui_get_focus_owner() == del2_new,
+			"RefBoardTab deleting media row moves focus to adjacent row delete button"
+		)
+		var st_del2: Dictionary = FocusLifecycleCls.capture_list_focus(media_list)
+		tab.call(&"_on_media_deleted", "ch_1", "m_2")
+		FocusLifecycleCls._restore_list_focus_deferred(
+			weakref(media_list), st_del2, weakref(add_btn)
+		)
+		check_fn.call(
+			tab.get_viewport().gui_get_focus_owner() == add_btn,
+			"RefBoardTab deleting final media row falls back to _add_media_btn"
+		)
+
+	if ds != null:
+		ds.set(&"active_project_id", prev_pid)
+
+	root.remove_child(tab)
+	tab.free()
+
+
+static func _test_beats_library_focus(root: Node, check_fn: Callable) -> void:
+	var bl_res: Resource = ResourceLoader.load("res://scenes/tabs/beats_library_tab.tscn")
+	if not (bl_res is PackedScene):
+		check_fn.call(false, "beats_library_tab.tscn failed to load for focus check")
+		return
+	var tab: Control = (bl_res as PackedScene).instantiate() as Control
+	root.add_child(tab)
+	var beats_list: ItemList = tab.get(&"_beats_list") as ItemList
+	var game_refs_list: VBoxContainer = tab.get(&"_game_refs_list") as VBoxContainer
+	var clip_row: Container = tab.get(&"_clip_selector_row") as Container
+	var refs_row: Container = tab.get(&"_refs_row") as Container
+	var sources_vbox: VBoxContainer = tab.get(&"_sources_vbox") as VBoxContainer
+	var sources_btn: Button = tab.get(&"_sources_sub_btn") as Button
+
+	var beat_d: Dictionary = {
+		"game_references": [
+			{"game": "HL2", "timestamp": "1:00", "note_en": "A", "url": "https://youtu.be/aaa"},
+			{"game": "Portal", "timestamp": "2:00", "note_en": "B", "url": "https://youtu.be/bbb"}
+		],
+		"video_refs": ["https://youtu.be/v1", "https://youtu.be/v2"]
+	}
+	tab.call(&"_rebuild_game_references", beat_d, false)
+	var gref_btn: Button = _find_tagged_button(game_refs_list, "1:https://youtu.be/bbb", "open")
+	if gref_btn != null:
+		gref_btn.grab_focus()
+		var st_gr: Dictionary = FocusLifecycleCls.capture_list_focus(game_refs_list)
+		tab.call(&"_rebuild_game_references", beat_d, true)
+		FocusLifecycleCls._restore_list_focus_deferred(
+			weakref(game_refs_list), st_gr, weakref(beats_list)
+		)
+		var gref_new: Button = _find_tagged_button(game_refs_list, "1:https://youtu.be/bbb", "open")
+		check_fn.call(
+			gref_new != null and tab.get_viewport().gui_get_focus_owner() == gref_new,
+			"BeatsLibraryTab _rebuild_game_references restores focus to matching ref button"
+		)
+		var st_gr_empty: Dictionary = FocusLifecycleCls.capture_list_focus(game_refs_list)
+		tab.call(&"_rebuild_game_references", {"game_references": []}, false)
+		FocusLifecycleCls._restore_list_focus_deferred(
+			weakref(game_refs_list), st_gr_empty, weakref(beats_list)
+		)
+		check_fn.call(
+			tab.get_viewport().gui_get_focus_owner() == beats_list,
+			"BeatsLibraryTab empty _rebuild_game_references falls back to _beats_list"
+		)
+	else:
+		check_fn.call(false, "BeatsLibraryTab _rebuild_game_references tags open buttons")
+
+	var clips_init: Array[Dictionary] = [
+		{"clip_path": "res://assets/clips/a.mp4", "source_game": "HL2"},
+		{"clip_path": "res://assets/clips/b.mp4", "source_game": "Portal"}
+	]
+	tab.call(&"_rebuild_clip_selector", clips_init)
+	var clip_b: Button = _find_tagged_button(clip_row, "res://assets/clips/b.mp4", "select")
+	if clip_b != null:
+		clip_b.grab_focus()
+		var st_clip: Dictionary = FocusLifecycleCls.capture_list_focus(clip_row)
+		var clips_custom: Array[Dictionary] = [
+			{"clip_path": "/tmp/custom.mp4", "is_custom": true},
+			clips_init[0],
+			clips_init[1]
+		]
+		tab.call(&"_rebuild_clip_selector", clips_custom)
+		FocusLifecycleCls._restore_list_focus_deferred(
+			weakref(clip_row), st_clip, weakref(beats_list)
+		)
+		var clip_b_new: Button = _find_tagged_button(clip_row, "res://assets/clips/b.mp4", "select")
+		check_fn.call(
+			clip_b_new != null and tab.get_viewport().gui_get_focus_owner() == clip_b_new,
+			"BeatsLibraryTab _rebuild_clip_selector preserves focus on matching clip after attach"
+		)
+		var st_clip_rm: Dictionary = FocusLifecycleCls.capture_list_focus(clip_row)
+		var clips_after_rm: Array[Dictionary] = [clips_custom[0], clips_init[0]]
+		tab.call(&"_rebuild_clip_selector", clips_after_rm)
+		FocusLifecycleCls._restore_list_focus_deferred(
+			weakref(clip_row), st_clip_rm, weakref(beats_list)
+		)
+		var clip_a_new: Button = _find_tagged_button(clip_row, "res://assets/clips/a.mp4", "select")
+		check_fn.call(
+			clip_a_new != null and tab.get_viewport().gui_get_focus_owner() == clip_a_new,
+			"BeatsLibraryTab _rebuild_clip_selector moves focus to adjacent clip when removed"
+		)
+	else:
+		check_fn.call(false, "BeatsLibraryTab _rebuild_clip_selector tags clip buttons")
+
+	tab.call(&"_rebuild_video_ref_buttons", beat_d)
+	var vref_btn: Button = _find_tagged_button(refs_row, "https://youtu.be/v2", "open")
+	if vref_btn != null:
+		vref_btn.grab_focus()
+		var st_vr: Dictionary = FocusLifecycleCls.capture_list_focus(refs_row)
+		tab.call(&"_rebuild_video_ref_buttons", beat_d)
+		FocusLifecycleCls._restore_list_focus_deferred(
+			weakref(refs_row), st_vr, weakref(beats_list)
+		)
+		var vref_new: Button = _find_tagged_button(refs_row, "https://youtu.be/v2", "open")
+		check_fn.call(
+			vref_new != null and tab.get_viewport().gui_get_focus_owner() == vref_new,
+			"BeatsLibraryTab _rebuild_video_ref_buttons restores focus to matching button"
+		)
+	else:
+		check_fn.call(false, "BeatsLibraryTab _rebuild_video_ref_buttons tags ref buttons")
+
+	tab.call(&"_switch_sub_view", 2)
+	var first_src: Control = FocusLifecycleCls.find_first_focusable(sources_vbox)
+	if first_src != null:
+		var src_key: String = str(first_src.get_meta(FocusLifecycleCls.META_ITEM_KEY, ""))
+		first_src.grab_focus()
+		var st_src: Dictionary = FocusLifecycleCls.capture_list_focus(sources_vbox)
+		tab.call(&"_populate_video_sources")
+		FocusLifecycleCls._restore_list_focus_deferred(
+			weakref(sources_vbox), st_src, weakref(sources_btn)
+		)
+		var src_new: Button = _find_tagged_button(sources_vbox, src_key, "open")
+		check_fn.call(
+			not src_key.is_empty() and src_new != null
+			and tab.get_viewport().gui_get_focus_owner() == src_new,
+			"BeatsLibraryTab _populate_video_sources restores focus to matching source button"
+		)
+	else:
+		check_fn.call(false, "BeatsLibraryTab _populate_video_sources creates focusable source btn")
+
+	root.remove_child(tab)
+	tab.free()
+
+
+static func _test_propp_lab_focus(root: Node, check_fn: Callable) -> void:
+	var pl_res: Resource = ResourceLoader.load("res://scenes/tabs/propp_lab_tab.tscn")
+	if not (pl_res is PackedScene):
+		check_fn.call(false, "propp_lab_tab.tscn failed to load for focus check")
+		return
+	var tab: Control = (pl_res as PackedScene).instantiate() as Control
+	root.add_child(tab)
+	tab.call(&"_switch_sub_view", 1)
+	var story_vbox: VBoxContainer = tab.get(&"_story_segments_vbox") as VBoxContainer
+	var formula_vbox: VBoxContainer = tab.get(&"_formula_segments_vbox") as VBoxContainer
+	var ex_opt: OptionButton = tab.get(&"_example_option") as OptionButton
+
+	var story1: Button = _find_tagged_button(story_vbox, "1", "story")
+	var formula1: Button = _find_tagged_button(formula_vbox, "1", "formula")
+	check_fn.call(
+		story1 != null and formula1 != null,
+		"ProppLabTab _add_segment_row tags story and formula buttons by index and role"
+	)
+
+	if story1 != null:
+		story1.grab_focus()
+		var st_story: Dictionary = FocusLifecycleCls.capture_list_focus(story_vbox)
+		tab.call(&"_load_worked_example", 0)
+		FocusLifecycleCls._restore_list_focus_deferred(
+			weakref(story_vbox), st_story, weakref(ex_opt)
+		)
+		var story1_new: Button = _find_tagged_button(story_vbox, "1", "story")
+		check_fn.call(
+			story1_new != null and tab.get_viewport().gui_get_focus_owner() == story1_new,
+			"ProppLabTab _load_worked_example restores focus to matching story segment button"
+		)
+
+	var formula1_cur: Button = _find_tagged_button(formula_vbox, "1", "formula")
+	if formula1_cur != null:
+		formula1_cur.grab_focus()
+		var st_form: Dictionary = FocusLifecycleCls.capture_list_focus(formula_vbox)
+		tab.call(&"_load_worked_example", 0)
+		FocusLifecycleCls._restore_list_focus_deferred(
+			weakref(formula_vbox), st_form, weakref(ex_opt)
+		)
+		var formula1_new: Button = _find_tagged_button(formula_vbox, "1", "formula")
+		check_fn.call(
+			formula1_new != null and tab.get_viewport().gui_get_focus_owner() == formula1_new,
+			"ProppLabTab _load_worked_example restores focus to matching formula segment button"
+		)
+
+	var story0: Button = _find_tagged_button(story_vbox, "0", "story")
+	if story0 != null:
+		story0.grab_focus()
+		var st_empty: Dictionary = FocusLifecycleCls.capture_list_focus(story_vbox)
+		tab.call(&"_load_worked_example", -1)
+		FocusLifecycleCls._restore_list_focus_deferred(
+			weakref(story_vbox), st_empty, weakref(ex_opt)
+		)
+		check_fn.call(
+			tab.get_viewport().gui_get_focus_owner() == ex_opt,
+			"ProppLabTab empty worked example falls back to _example_option"
+		)
+
+	root.remove_child(tab)
+	tab.free()
 
