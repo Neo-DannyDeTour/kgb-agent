@@ -8,13 +8,63 @@ const FormSubmitHelperCls = preload("res://scripts/ui/form_submit_helper.gd")
 ## Debounce interval in seconds for filtering project cards while typing.
 const SEARCH_DEBOUNCE_SEC: float = 0.15
 
-## Selectable structure presets (`id`, `loc_key`, `acts`, `cols`, `rows`).
+## Selectable structure presets (`id`, `loc_key`, `acts`, `cols`, `rows`, EN+RU hover metadata).
 const STRUCTURE_PRESETS: Array[Dictionary] = [
-	{"id": "short_slice", "loc_key": "preset_short_slice", "acts": 1, "cols": 3, "rows": 3},
-	{"id": "standard_3act", "loc_key": "preset_standard_3act", "acts": 3, "cols": 3, "rows": 4},
-	{"id": "extended_3act", "loc_key": "preset_extended_3act", "acts": 3, "cols": 4, "rows": 5},
-	{"id": "campaign_5act", "loc_key": "preset_campaign_5act", "acts": 5, "cols": 3, "rows": 4},
-	{"id": "custom", "loc_key": "preset_custom", "acts": 0, "cols": 0, "rows": 0}
+	{
+		"id": "short_slice",
+		"loc_key": "preset_short_slice",
+		"acts": 1, "cols": 3, "rows": 3,
+		"creator": "Vertical Slice / Aristotle Unity",
+		"creator_ru": "Вертикальный срез / единство Аристотеля",
+		"problem_solved": "Prevents scope creep by locking one tight, playable loop with unified stakes.",
+		"problem_solved_ru": "Предотвращает раздувание масштаба, удерживая один плотный игровой цикл с единой ставкой.",
+		"best_for": "Game jams, demos, single-mission slices, and prototype pitches.",
+		"best_for_ru": "Геймджемы, демо, одиночные миссии и питчи прототипов."
+	},
+	{
+		"id": "standard_3act",
+		"loc_key": "preset_standard_3act",
+		"acts": 3, "cols": 3, "rows": 4,
+		"creator": "Aristotle & Syd Field",
+		"creator_ru": "Аристотель и Сид Филд",
+		"problem_solved": "Balances setup, rising confrontation, and resolution without sagging middle pacing.",
+		"problem_solved_ru": "Балансирует завязку, конфронтацию и развязку без провисания середины.",
+		"best_for": "Classic narrative campaigns, indie RPGs, and 6–12 hour story games.",
+		"best_for_ru": "Классические сюжетные кампании, инди-RPG и игры на 6–12 часов."
+	},
+	{
+		"id": "extended_3act",
+		"loc_key": "preset_extended_3act",
+		"acts": 3, "cols": 4, "rows": 5,
+		"creator": "Kristin Thompson / Blake Snyder (4-Part / Save the Cat)",
+		"creator_ru": "Кристин Томпсон / Блейк Снайдер (4 части / Save the Cat)",
+		"problem_solved": "Splits the long Act II in half with a clear midpoint turn so progression stays sharp.",
+		"problem_solved_ru": "Делит длинный второй акт пополам чётким мидпоинтом, сохраняя динамику прогрессии.",
+		"best_for": "Deep branching quests, character-driven adventures, and multi-biome arcs.",
+		"best_for_ru": "Глубокие ветвящиеся квесты, персонажные приключения и арки с несколькими биомами."
+	},
+	{
+		"id": "campaign_5act",
+		"loc_key": "preset_campaign_5act",
+		"acts": 5, "cols": 3, "rows": 4,
+		"creator": "Gustav Freytag (Freytag's Pyramid)",
+		"creator_ru": "Густав Фрейтаг (пирамида Фрейтага)",
+		"problem_solved": "Gives dramatic space for escalation, true climax, fallout, and catastrophe/denouement.",
+		"problem_solved_ru": "Даёт драматическое пространство для эскалации, кульминации, спада и развязки.",
+		"best_for": "Epic multi-chapter campaigns, tragedies, live-service seasons, and grand finales.",
+		"best_for_ru": "Эпические многоглавные кампании, трагедии, сезоны и масштабные финалы."
+	},
+	{
+		"id": "custom",
+		"loc_key": "preset_custom",
+		"acts": 0, "cols": 0, "rows": 0,
+		"creator": "Freeform / Experimental",
+		"creator_ru": "Свободная форма / Экспериментальная",
+		"problem_solved": "Removes rigid template assumptions when your game uses bespoke pacing or loops.",
+		"problem_solved_ru": "Убирает жёсткие рамки шаблонов для нестандартного темпа или игровых циклов.",
+		"best_for": "Anthologies, roguelike narratives, non-linear mysteries, and custom pipelines.",
+		"best_for_ru": "Антологии, нарратив в рогаликах, нелинейные детективы и собственные пайплайны."
+	}
 ]
 
 ## Default preset index (`standard_3act`).
@@ -47,6 +97,11 @@ const StarterProjectLoaderCls = preload("res://scripts/data/starter_project_load
 
 ## Project ID queued for deletion confirmation.
 var _pending_delete_id: String = ""
+
+## Project ID queued for rename confirmation.
+var _pending_rename_id: String = ""
+var _preset_info_pinned: bool = false
+var _hovered_preset_idx: int = -1
 
 ## Guard preventing recursive preset <-> SpinBox sync loops.
 var _suppress_preset_sync: bool = false
@@ -95,10 +150,19 @@ var _pending_export_content: String = ""
 @onready var _first_ch_label: Label = $RootVBox/MainSplit/NewProjectPanel/NewVBox/FirstChapterLabel
 @onready var _first_ch_edit: LineEdit = $RootVBox/MainSplit/NewProjectPanel/NewVBox/FirstChapterEdit
 
-## Structure preset dropdown and collapsible advanced matrix dimensions toggle.
+## Structure preset dropdown, info badge/hover panel, and collapsible matrix dims toggle.
 @onready var _preset_label: Label = $RootVBox/MainSplit/NewProjectPanel/NewVBox/StructurePresetLabel
 @onready var _preset_option: OptionButton = (
-	$RootVBox/MainSplit/NewProjectPanel/NewVBox/StructurePresetOption
+	$RootVBox/MainSplit/NewProjectPanel/NewVBox/PresetRow/StructurePresetOption
+)
+@onready var _preset_info_badge: Button = (
+	$RootVBox/MainSplit/NewProjectPanel/NewVBox/PresetRow/PresetInfoBadge
+)
+@onready var _preset_info_panel: PanelContainer = (
+	$RootVBox/MainSplit/NewProjectPanel/NewVBox/PresetInfoPanel
+)
+@onready var _preset_info_rich: RichTextLabel = (
+	$RootVBox/MainSplit/NewProjectPanel/NewVBox/PresetInfoPanel/PresetInfoRich
 )
 @onready var _advanced_toggle_btn: Button = (
 	$RootVBox/MainSplit/NewProjectPanel/NewVBox/AdvancedToggleBtn
@@ -142,7 +206,9 @@ var _pending_export_content: String = ""
 	$RootVBox/MainSplit/RecentProjectsPanel/RecentVBox/ProjectsScroll/ProjectsList
 )
 
-## Confirmation dialog guarding project deletion.
+## Confirmation dialogs guarding project rename, deletion, and starter reset.
+@onready var _rename_dialog: ConfirmationDialog = $RenameProjectDialog
+@onready var _rename_edit: LineEdit = $RenameProjectDialog/RenameEdit
 @onready var _delete_dialog: ConfirmationDialog = $DeleteConfirmDialog
 @onready var _reset_starter_dialog: ConfirmationDialog = $ResetStarterConfirmDialog
 
@@ -174,6 +240,19 @@ func _ready() -> void:
 	_reset_starter_btn.pressed.connect(_on_reset_starter_pressed.bind(_reset_starter_btn))
 	_dismiss_quick_start_btn.pressed.connect(_on_dismiss_quick_start_pressed)
 	_preset_option.item_selected.connect(_on_preset_selected)
+	_preset_option.mouse_entered.connect(_on_preset_hover_entered)
+	_preset_option.mouse_exited.connect(_on_preset_hover_exited)
+	_preset_info_badge.mouse_entered.connect(_on_preset_hover_entered)
+	_preset_info_badge.mouse_exited.connect(_on_preset_hover_exited)
+	_preset_info_badge.toggled.connect(_on_preset_info_badge_toggled)
+	_preset_info_panel.add_theme_stylebox_override(
+		&"panel",
+		ThemeBuilder.make_flat_box(ThemeBuilder.BG_ELEVATED, ThemeBuilder.ACCENT.darkened(0.15), 5, 10, 8)
+	)
+	_preset_info_badge.add_theme_color_override(&"font_color", ThemeBuilder.ACCENT)
+	var preset_popup: PopupMenu = _preset_option.get_popup()
+	preset_popup.id_focused.connect(_on_preset_popup_id_focused)
+	preset_popup.popup_hide.connect(_on_preset_popup_hidden)
 	_advanced_toggle_btn.toggled.connect(_on_advanced_toggled)
 	for spin: SpinBox in [_acts_spin, _cols_spin, _rows_spin]:
 		spin.value_changed.connect(_on_custom_dim_changed)
@@ -204,6 +283,8 @@ func _ready() -> void:
 	_review_dialog.sync_confirmed.connect(_on_import_sync_confirmed)
 	_review_dialog.canceled.connect(_on_import_sync_canceled)
 	_search_edit.text_changed.connect(_on_search_changed)
+	_rename_dialog.confirmed.connect(_on_rename_confirmed)
+	FormSubmitHelperCls.bind_submit(_rename_edit, _on_rename_edit_submitted)
 	_delete_dialog.confirmed.connect(_on_delete_confirmed)
 	_reset_starter_dialog.confirmed.connect(_on_reset_starter_confirmed)
 	visibility_changed.connect(_on_visibility_changed)
@@ -249,6 +330,9 @@ func _verify_invariants() -> void:
 	assert(_title_edit != null)
 	assert(_first_ch_edit != null)
 	assert(_preset_option != null)
+	assert(_preset_info_badge != null)
+	assert(_preset_info_panel != null)
+	assert(_preset_info_rich != null)
 	assert(_advanced_toggle_btn != null)
 	assert(_dims_grid != null)
 	assert(_acts_spin != null)
@@ -258,6 +342,8 @@ func _verify_invariants() -> void:
 	assert(_create_open_btn != null)
 	assert(_import_btn != null)
 	assert(_projects_list != null)
+	assert(_rename_dialog != null)
+	assert(_rename_edit != null)
 	assert(_delete_dialog != null)
 	assert(_reset_starter_dialog != null)
 	assert(_import_dialog != null)
@@ -291,6 +377,17 @@ func _apply_localization() -> void:
 	_import_btn.text = Loc.t("import_project_btn")
 	_search_edit.placeholder_text = Loc.t("search_placeholder")
 	_empty_hint.text = Loc.t("no_projects_hint")
+	_rename_dialog.title = _loc_fallback("rename_project_title", "Rename Project", "Переименовать проект")
+	_rename_dialog.ok_button_text = _loc_fallback("rename_btn", "Rename", "Переименовать")
+	_rename_edit.placeholder_text = _loc_fallback(
+		"rename_project_ph", "Enter new project title...", "Введите новое название проекта..."
+	)
+	_preset_info_badge.tooltip_text = _loc_fallback(
+		"preset_info_tooltip",
+		"Hover or click for structure preset details",
+		"Наведите или нажмите для описания пресета"
+	)
+	_update_preset_info_panel(maxi(0, _preset_option.selected))
 	_delete_dialog.title = Loc.t("delete_btn")
 	_reset_starter_dialog.title = Loc.t("reset_starter_confirm_title")
 	_reset_starter_dialog.dialog_text = Loc.t("reset_starter_confirm_body")
@@ -303,14 +400,63 @@ func _apply_localization() -> void:
 		_review_dialog.apply_localization()
 
 
-## Populates the structure preset OptionButton while preserving `keep_idx`.
+## Populates the structure preset OptionButton and rich popup tooltips while preserving `keep_idx`.
 func _populate_presets(keep_idx: int) -> void:
 	_preset_option.clear()
+	var popup: PopupMenu = _preset_option.get_popup()
 	for i: int in range(STRUCTURE_PRESETS.size()):
 		var p: Dictionary = STRUCTURE_PRESETS[i]
 		_preset_option.add_item(Loc.t(str(p.get("loc_key", ""))), i)
 		_preset_option.set_item_metadata(i, str(p.get("id", "")))
-	_preset_option.select(clampi(keep_idx, 0, STRUCTURE_PRESETS.size() - 1))
+		popup.set_item_tooltip(i, _format_preset_tooltip(p))
+	var clamped: int = clampi(keep_idx, 0, STRUCTURE_PRESETS.size() - 1)
+	_preset_option.select(clamped)
+	_preset_option.tooltip_text = _format_preset_tooltip(STRUCTURE_PRESETS[clamped])
+
+
+## Returns localized text from [Loc] or fallback EN/RU text if the key is not yet registered.
+func _loc_fallback(key: String, en_text: String, ru_text: String) -> String:
+	var val: String = Loc.t(key)
+	if val != key:
+		return val
+	return ru_text if DataStore.language == "ru" else en_text
+
+
+## Formats plain-text rich tooltip for a structure preset dropdown item.
+func _format_preset_tooltip(p: Dictionary) -> String:
+	var use_ru: bool = (DataStore.language == "ru")
+	var creator: String = str(p.get("creator_ru" if use_ru else "creator", p.get("creator", "")))
+	var problem: String = str(
+		p.get("problem_solved_ru" if use_ru else "problem_solved", p.get("problem_solved", ""))
+	)
+	var best: String = str(p.get("best_for_ru" if use_ru else "best_for", p.get("best_for", "")))
+	var c_lbl: String = _loc_fallback("preset_creator_lbl", "Creator", "Автор")
+	var p_lbl: String = _loc_fallback("preset_problem_lbl", "Problem Solved", "Решает задачу")
+	var b_lbl: String = _loc_fallback("preset_best_for_lbl", "Best For", "Лучше всего для")
+	return "%s: %s\n%s: %s\n%s: %s" % [c_lbl, creator, p_lbl, problem, b_lbl, best]
+
+
+## Updates the inline hover info panel with rich BBCode metadata for preset at `idx`.
+func _update_preset_info_panel(idx: int) -> void:
+	if idx < 0 or idx >= STRUCTURE_PRESETS.size():
+		return
+	var p: Dictionary = STRUCTURE_PRESETS[idx]
+	var use_ru: bool = (DataStore.language == "ru")
+	var title: String = Loc.t(str(p.get("loc_key", "")))
+	var creator: String = str(p.get("creator_ru" if use_ru else "creator", p.get("creator", "")))
+	var problem: String = str(
+		p.get("problem_solved_ru" if use_ru else "problem_solved", p.get("problem_solved", ""))
+	)
+	var best: String = str(p.get("best_for_ru" if use_ru else "best_for", p.get("best_for", "")))
+	var c_lbl: String = _loc_fallback("preset_creator_lbl", "Creator", "Автор")
+	var p_lbl: String = _loc_fallback("preset_problem_lbl", "Problem Solved", "Решает задачу")
+	var b_lbl: String = _loc_fallback("preset_best_for_lbl", "Best For", "Лучше всего для")
+	_preset_info_rich.text = (
+		"[b][color=#7DD3FC]%s[/color][/b]\n"
+		+ "[b]%s:[/b] %s\n"
+		+ "[b]%s:[/b] %s\n"
+		+ "[b]%s:[/b] %s"
+	) % [title, c_lbl, creator, p_lbl, problem, b_lbl, best]
 
 
 ## Applies preset dimensions to SpinBoxes, or expands Advanced section when Custom is selected.
@@ -439,31 +585,37 @@ func _build_project_card(proj: Dictionary) -> PanelContainer:
 	FocusLifecycleCls.tag_list_control(open_btn, proj_id, "open")
 	btn_row.add_child(open_btn)
 
-	var dup_btn: Button = Button.new()
-	dup_btn.text = Loc.t("duplicate_btn")
-	dup_btn.pressed.connect(_on_duplicate_project_pressed.bind(proj_id))
-	FocusLifecycleCls.tag_list_control(dup_btn, proj_id, "duplicate")
-	btn_row.add_child(dup_btn)
+	var rename_btn: Button = Button.new()
+	rename_btn.name = "RenameProjectBtn"
+	rename_btn.text = _loc_fallback("rename_btn", "Rename", "Переименовать")
+	rename_btn.pressed.connect(_on_rename_project_pressed.bind(proj_id, title, rename_btn))
+	FocusLifecycleCls.tag_list_control(rename_btn, proj_id, "rename")
+	btn_row.add_child(rename_btn)
 
-	var export_json_btn: Button = Button.new()
-	export_json_btn.text = Loc.t("export_project_json_btn")
-	export_json_btn.pressed.connect(_on_export_json_pressed.bind(proj_id))
-	btn_row.add_child(export_json_btn)
-
-	var export_btn: Button = Button.new()
-	export_btn.text = Loc.t("export_gdd_btn")
-	export_btn.pressed.connect(_on_export_gdd_pressed.bind(proj_id))
-	FocusLifecycleCls.tag_list_control(export_btn, proj_id, "export")
-	btn_row.add_child(export_btn)
-
-	var engine_btn: MenuButton = MenuButton.new()
-	engine_btn.name = "ExportEngineBtn"
-	engine_btn.text = Loc.t("export_engine_btn")
-	engine_btn.flat = false
-	var engine_popup: PopupMenu = engine_btn.get_popup()
-	NarrativeExporterCls.populate_export_popup(engine_popup, DataStore.language)
-	engine_popup.id_pressed.connect(_on_export_engine_selected.bind(proj_id))
-	btn_row.add_child(engine_btn)
+	var export_menu_btn: MenuButton = MenuButton.new()
+	export_menu_btn.name = "ExportMenuBtn"
+	export_menu_btn.text = _loc_fallback("export_menu_btn", "Export ▾", "Экспорт ▾")
+	export_menu_btn.flat = false
+	var export_popup: PopupMenu = export_menu_btn.get_popup()
+	export_popup.add_item(_loc_fallback("export_item_bundle", "Bundle .kgb.zip", "Архив .kgb.zip"), 0)
+	export_popup.add_item(_loc_fallback("export_item_gdd", "One-Page GDD .md", "GDD на 1 стр. .md"), 1)
+	export_popup.add_item(_loc_fallback("export_item_project_json", "Project JSON", "JSON проекта"), 2)
+	export_popup.add_item(_loc_fallback("export_item_script_json", "Script JSON", "JSON сценария"), 3)
+	export_popup.add_item(_loc_fallback("export_item_csv", "CSV", "CSV"), 4)
+	export_popup.add_separator()
+	var engine_submenu: PopupMenu = PopupMenu.new()
+	engine_submenu.name = "ExportEngineSubmenu"
+	NarrativeExporterCls.populate_export_popup(engine_submenu, DataStore.language)
+	engine_submenu.id_pressed.connect(_on_export_engine_selected.bind(proj_id))
+	export_popup.add_child(engine_submenu)
+	export_popup.add_submenu_node_item(
+		_loc_fallback("export_item_engines", "Game Engines...", "Игровые движки..."),
+		engine_submenu,
+		5
+	)
+	export_popup.id_pressed.connect(_on_export_menu_selected.bind(proj_id))
+	FocusLifecycleCls.tag_list_control(export_menu_btn, proj_id, "export")
+	btn_row.add_child(export_menu_btn)
 
 	var spacer: Control = Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -477,36 +629,17 @@ func _build_project_card(proj: Dictionary) -> PanelContainer:
 		FocusLifecycleCls.tag_list_control(reset_btn, proj_id, "reset_starter")
 		btn_row.add_child(reset_btn)
 
-	var del_btn: Button = Button.new()
-	del_btn.text = Loc.t("delete_btn")
-	del_btn.pressed.connect(_on_delete_project_pressed.bind(proj_id, title))
-	FocusLifecycleCls.tag_list_control(del_btn, proj_id, "delete")
-	btn_row.add_child(del_btn)
-
-	var exp_row: HFlowContainer = HFlowContainer.new()
-	exp_row.add_theme_constant_override(&"h_separation", 6)
-	exp_row.add_theme_constant_override(&"v_separation", 4)
-	vbox.add_child(exp_row)
-
-	var bundle_btn: Button = Button.new()
-	bundle_btn.text = Loc.t("export_bundle_btn")
-	bundle_btn.pressed.connect(_on_export_bundle_pressed.bind(proj_id))
-	exp_row.add_child(bundle_btn)
-
-	var gdd_btn: Button = Button.new()
-	gdd_btn.text = Loc.t("export_gdd_btn")
-	gdd_btn.pressed.connect(_on_export_gdd_pressed.bind(proj_id))
-	exp_row.add_child(gdd_btn)
-
-	var json_btn: Button = Button.new()
-	json_btn.text = Loc.t("export_json_btn")
-	json_btn.pressed.connect(_on_export_structured_pressed.bind(proj_id, "json"))
-	exp_row.add_child(json_btn)
-
-	var csv_btn: Button = Button.new()
-	csv_btn.text = Loc.t("export_csv_btn")
-	csv_btn.pressed.connect(_on_export_structured_pressed.bind(proj_id, "csv"))
-	exp_row.add_child(csv_btn)
+	var more_btn: MenuButton = MenuButton.new()
+	more_btn.name = "MoreActionsBtn"
+	more_btn.text = "⋯"
+	more_btn.flat = false
+	more_btn.custom_minimum_size = Vector2(32, 0)
+	var more_popup: PopupMenu = more_btn.get_popup()
+	more_popup.add_item(Loc.t("duplicate_btn"), 0)
+	more_popup.add_item(Loc.t("delete_btn"), 1)
+	more_popup.id_pressed.connect(_on_more_action_selected.bind(proj_id, title))
+	FocusLifecycleCls.tag_list_control(more_btn, proj_id, "more")
+	btn_row.add_child(more_btn)
 
 	return card
 
@@ -543,6 +676,45 @@ func _on_dismiss_quick_start_pressed() -> void:
 ## Applies the selected structure preset to the hidden or expanded matrix SpinBoxes.
 func _on_preset_selected(index: int) -> void:
 	_apply_preset_index(index)
+	if index >= 0 and index < STRUCTURE_PRESETS.size():
+		_preset_option.tooltip_text = _format_preset_tooltip(STRUCTURE_PRESETS[index])
+	_update_preset_info_panel(index)
+
+
+## Shows structure preset hover metadata panel while hovering preset dropdown or info badge.
+func _on_preset_hover_entered() -> void:
+	var idx: int = _hovered_preset_idx if _hovered_preset_idx >= 0 else maxi(0, _preset_option.selected)
+	_update_preset_info_panel(idx)
+	_preset_info_panel.visible = true
+
+
+## Hides structure preset hover metadata panel unless pinned via the info badge button.
+func _on_preset_hover_exited() -> void:
+	if not _preset_info_pinned and not _preset_option.get_popup().visible:
+		_preset_info_panel.visible = false
+
+
+## Pins or unpins the structure preset info panel when clicking the ⓘ badge.
+func _on_preset_info_badge_toggled(toggled_on: bool) -> void:
+	_preset_info_pinned = toggled_on
+	if toggled_on:
+		_update_preset_info_panel(maxi(0, _preset_option.selected))
+	_preset_info_panel.visible = toggled_on
+
+
+## Dynamically updates the preset info panel as the user hovers items inside the open popup.
+func _on_preset_popup_id_focused(id: int) -> void:
+	_hovered_preset_idx = id
+	_update_preset_info_panel(id)
+	_preset_info_panel.visible = true
+
+
+## Restores selected preset info when the preset dropdown popup closes.
+func _on_preset_popup_hidden() -> void:
+	_hovered_preset_idx = -1
+	_update_preset_info_panel(maxi(0, _preset_option.selected))
+	if not _preset_info_pinned:
+		_preset_info_panel.visible = false
 
 
 ## Shows or hides the custom matrix dimension SpinBoxes.
@@ -897,6 +1069,74 @@ func _on_import_sync_canceled() -> void:
 	_pending_import_project = {}
 	_pending_import_proposals = {}
 	Events.switch_main_tab.emit(1)
+
+
+## Routes selections from the unified `Export ▾` card menu button.
+func _on_export_menu_selected(id: int, proj_id: String) -> void:
+	match id:
+		0:
+			_on_export_bundle_pressed(proj_id)
+		1:
+			_on_export_gdd_pressed(proj_id)
+		2:
+			_on_export_json_pressed(proj_id)
+		3:
+			_on_export_structured_pressed(proj_id, "json")
+		4:
+			_on_export_structured_pressed(proj_id, "csv")
+
+
+## Routes selections from the compact `⋯` card actions menu button.
+func _on_more_action_selected(id: int, proj_id: String, title: String) -> void:
+	match id:
+		0:
+			_on_duplicate_project_pressed(proj_id)
+		1:
+			_on_delete_project_pressed(proj_id, title)
+
+
+## Opens the rename confirmation dialog prefilled with the project's current title.
+func _on_rename_project_pressed(
+	proj_id: String, current_title: String, fallback_ctrl: Control = null
+) -> void:
+	_pending_rename_id = proj_id
+	_rename_edit.text = current_title
+	var fallback: Control = fallback_ctrl if fallback_ctrl != null else _search_edit
+	FocusLifecycleCls.open_modal(_rename_dialog, _rename_edit, fallback)
+	_rename_edit.select_all()
+
+
+## Confirms rename when the user presses Enter inside the rename LineEdit.
+func _on_rename_edit_submitted() -> void:
+	_rename_dialog.hide()
+	_on_rename_confirmed()
+
+
+## Updates project title (and matching/empty screenplay title page) and persists via DataStore.
+func _on_rename_confirmed() -> void:
+	var pid: String = _pending_rename_id
+	var new_title: String = _rename_edit.text.strip_edges()
+	_pending_rename_id = ""
+	if pid.is_empty() or new_title.is_empty():
+		return
+	var proj: Dictionary = DataStore.load_project(pid)
+	if proj.is_empty():
+		return
+	var old_title: String = str(proj.get("title", "")).strip_edges()
+	proj["title"] = new_title
+	var script_var: Variant = proj.get("script")
+	if script_var is Dictionary:
+		var script_d: Dictionary = script_var
+		var tp_var: Variant = script_d.get("title_page")
+		if tp_var is Dictionary:
+			var tp_d: Dictionary = tp_var
+			var tp_title: String = str(tp_d.get("title", "")).strip_edges()
+			if tp_title.is_empty() or tp_title == old_title:
+				tp_d["title"] = new_title
+				script_d["title_page"] = tp_d
+				proj["script"] = script_d
+	DataStore.save_project(pid, proj, "Rename project", "projects")
+	_request_projects_refresh()
 
 
 ## Prompts confirmation before deleting a project.

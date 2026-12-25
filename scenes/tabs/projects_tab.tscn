@@ -155,11 +155,34 @@ placeholder_text = "Chapter 1"
 layout_mode = 2
 text = "Structure Preset:"
 
-[node name="StructurePresetOption" type="OptionButton" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]
+[node name="PresetRow" type="HBoxContainer" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]
 layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="StructurePresetOption" type="OptionButton" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox/PresetRow"]
+layout_mode = 2
+size_flags_horizontal = 3
 clip_text = true
 text_overrun_behavior = 3
 fit_to_longest_item = false
+
+[node name="PresetInfoBadge" type="Button" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox/PresetRow"]
+custom_minimum_size = Vector2(28, 0)
+layout_mode = 2
+focus_mode = 2
+toggle_mode = true
+flat = true
+text = "ⓘ"
+
+[node name="PresetInfoPanel" type="PanelContainer" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]
+visible = false
+layout_mode = 2
+
+[node name="PresetInfoRich" type="RichTextLabel" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox/PresetInfoPanel"]
+layout_mode = 2
+bbcode_enabled = true
+fit_content = true
+scroll_active = false
 
 [node name="AdvancedToggleBtn" type="Button" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]
 layout_mode = 2
@@ -282,6 +305,19 @@ horizontal_scroll_mode = 0
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 8
+
+[node name="RenameProjectDialog" type="ConfirmationDialog" parent="."]
+title = "Rename Project"
+initial_position = 2
+size = Vector2i(420, 120)
+ok_button_text = "Rename"
+
+[node name="RenameEdit" type="LineEdit" parent="RenameProjectDialog"]
+offset_left = 8.0
+offset_top = 8.0
+offset_right = 412.0
+offset_bottom = 44.0
+placeholder_text = "Enter new project title..."
 
 [node name="DeleteConfirmDialog" type="ConfirmationDialog" parent="."]
 initial_position = 2
