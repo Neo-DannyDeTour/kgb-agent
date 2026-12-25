@@ -315,7 +315,9 @@ static func _escape_ink_text(text: String) -> String:
 	s = s.replace("\\", "\\\\")
 	s = s.replace("{", "\\{").replace("}", "\\}").replace("|", "\\|")
 	s = s.replace("#", "\\#").replace("//", "\\/\\/").replace("/*", "\\/*")
-	s = s.replace("->", "-\\>")
+	s = s.replace("->", "-\\>").replace("<>", "<\\>")
+	if s.begins_with("*") or s.begins_with("+") or s.begins_with("-") or s.begins_with("~"):
+		s = "\\" + s
 	return s
 
 
