@@ -1119,6 +1119,23 @@ func export_text_file(
 	file.close()
 	return target_path
 
+
+## Exports raw binary bytes with extension `ext` into `md_export_dir`.
+func export_binary_file(filename: String, ext: String, data: PackedByteArray) -> String:
+	var export_dir: String = md_export_dir.strip_edges()
+	export_dir = Tools.get_default_md_export_dir() if export_dir.is_empty() else export_dir
+	var target_path: String = DataPathHelperCls.resolve_contained_export_path(
+		export_dir, filename, ext
+	)
+	if target_path.is_empty():
+		return ""
+	var file: FileAccess = FileAccess.open(target_path, FileAccess.WRITE)
+	if file == null:
+		return ""
+	file.store_buffer(data)
+	file.close()
+	return target_path
+
 func _is_explicit_path(path: String) -> bool:
 	return ProjectSchemaCls.is_explicit_path(path)
 

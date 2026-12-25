@@ -70,6 +70,28 @@ const STRINGS_V2: Dictionary = {
 		"en": "Export Print HTML",
 		"ru": "Экспорт HTML (печать)"
 	},
+	"script_export_pdf": {"en": "Export PDF", "ru": "Экспорт PDF"},
+	"script_pdf_dialog_title": {
+		"en": "Export Screenplay PDF (US Letter, Courier 12pt)",
+		"ru": "Экспорт сценария в PDF (US Letter, Courier 12pt)"
+	},
+	"script_pdf_confirm_btn": {"en": "Export PDF", "ru": "Экспортировать PDF"},
+	"script_pdf_opt_title_page": {
+		"en": "Include Title Page",
+		"ru": "Включить титульный лист"
+	},
+	"script_pdf_opt_scene_numbers": {
+		"en": "Include Dual-Margin Scene Numbers",
+		"ru": "Нумерация сцен на обоих полях"
+	},
+	"script_pdf_opt_notes": {
+		"en": "Include [[Notes]] & = Synopses",
+		"ru": "Включить [[заметки]] и = синопсисы"
+	},
+	"script_pdf_opt_headings": {
+		"en": "Include Chapter & SEQ Headings",
+		"ru": "Включить заголовки глав и SEQ"
+	},
 	"script_export_json": {"en": "Export JSON", "ru": "Экспорт JSON"},
 	"script_export_csv": {"en": "Export CSV", "ru": "Экспорт CSV"},
 	"script_import_btn": {"en": "Import", "ru": "Импорт"},

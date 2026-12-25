@@ -13,6 +13,8 @@ const ChapterContinuityCls = preload("res://scripts/data/chapter_continuity.gd")
 
 ## Propp archetype links preload for carrying framework_meta onto screenplay beats.
 const ProppArchetypeLinksCls = preload("res://scripts/data/propp_archetype_links.gd")
+const ScreenplayPaginatorCls = preload("res://scripts/data/screenplay_paginator.gd")
+const PdfWriterCls = preload("res://scripts/data/pdf_writer.gd")
 
 
 ## Maximum characters injected from Stage 3 chapter treatment into screenplay beat prompts.
@@ -1006,6 +1008,49 @@ static func export_project_printable_html(
 			parts.append(_fountain_to_html_blocks(unified_body))
 	parts.append("</body></html>")
 	return "\n".join(parts)
+
+
+## Paginates a project's screenplay onto US Letter Courier 12pt pages.
+static func paginate_project_screenplay(
+	project: Dictionary,
+	chapter_filter_id: String = "",
+	lang: String = "en",
+	options: Dictionary = {}
+) -> Array[Dictionary]:
+	var tp: Dictionary = _get_title_page(project).duplicate(true)
+	if str(tp.get("title", "")).strip_edges().is_empty():
+		tp["title"] = str(project.get("title", "Untitled")).strip_edges()
+	var beat_scripts: Dictionary = _get_beat_scripts(project)
+	var beats: Array[Dictionary] = collect_project_beats(project, chapter_filter_id)
+	for beat: Dictionary in beats:
+		var bids: Array[int] = _to_int_array(beat.get("beat_ids"))
+		beat["formatted_heading"] = format_beat_heading(
+			str(beat.get("seq_code", "")), str(beat.get("custom_title", "")), bids, lang
+		)
+	var elements: Array[Dictionary] = ScreenplayPaginatorCls.build_project_elements(
+		options, beats, beat_scripts
+	)
+	return ScreenplayPaginatorCls.paginate_elements(elements, tp, options)
+
+
+## Exports a project's screenplay as a native US Letter Courier 12pt PDF 1.4 byte array.
+static func export_project_pdf(
+	project: Dictionary,
+	chapter_filter_id: String = "",
+	lang: String = "en",
+	options: Dictionary = {}
+) -> PackedByteArray:
+	var tp: Dictionary = _get_title_page(project)
+	var title: String = str(tp.get("title", project.get("title", "Untitled"))).strip_edges()
+	var author: String = str(tp.get("author", "")).strip_edges()
+	var pages: Array[Dictionary] = paginate_project_screenplay(
+		project, chapter_filter_id, lang, options
+	)
+	return PdfWriterCls.build_pdf(pages, {
+		"title": title,
+		"author": author,
+		"creator": "KGB Agent"
+	})
 
 
 ## Parses Fountain screenplay body text into structured dialogue, action, and heading blocks.
