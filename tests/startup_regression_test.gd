@@ -6,6 +6,13 @@ var _failures: int = 0
 var _data_store: Node = null
 var _events: Node = null
 var _done: bool = false
+var _snapshot_taken: bool = false
+var _cleanup_done: bool = false
+var _saved_active_project_id: String = ""
+var _saved_settings_existed: bool = false
+var _saved_settings_bytes: PackedByteArray = PackedByteArray()
+var _initial_project_ids: Array[String] = []
+var _initial_history_ids: Array[String] = []
 
 
 func _initialize() -> void:
@@ -20,6 +27,7 @@ func _process(_delta: float) -> bool:
 	print("=== KGB Agent Startup Regression Test ===")
 	_check(_events != null and _data_store != null, "Autoloads Events and DataStore present")
 	if _events != null and _data_store != null:
+		_snapshot_user_state()
 		_test_lazy_data_store_and_breakdowns()
 		_test_v2_migration_flag_and_on_demand_load()
 		_test_main_lazy_tabs_and_return_visits()
@@ -27,9 +35,110 @@ func _process(_delta: float) -> bool:
 		_test_frameworks_deferred_sub_views()
 		_test_beats_library_deferred_sub_views()
 		_test_propp_lab_deferred_sub_views()
+		_restore_and_cleanup_user_state()
 	print("=== Startup Regression Summary: %d passed, %d failed ===" % [_passes, _failures])
 	quit(0 if _failures == 0 else 1)
 	return true
+
+
+## Safety net restoring user state if the tree finalizes early.
+func _finalize() -> void:
+	_restore_and_cleanup_user_state()
+
+
+## Snapshots existing project IDs, history dirs, active project, and settings.cfg bytes.
+func _snapshot_user_state() -> void:
+	if _snapshot_taken or _data_store == null:
+		return
+	_snapshot_taken = true
+	_saved_active_project_id = str(_data_store.get(&"active_project_id"))
+	_initial_project_ids = _list_project_json_ids()
+	_initial_history_ids = _list_history_dir_ids()
+	var settings_abs: String = ProjectSettings.globalize_path("user://settings.cfg")
+	_saved_settings_existed = FileAccess.file_exists(settings_abs)
+	if _saved_settings_existed:
+		_saved_settings_bytes = FileAccess.get_file_as_bytes(settings_abs)
+
+
+## Deletes projects/history created during tests and restores settings.cfg verbatim.
+func _restore_and_cleanup_user_state() -> void:
+	if _cleanup_done or not _snapshot_taken:
+		return
+	_cleanup_done = true
+	for pid: String in _list_project_json_ids():
+		if not _initial_project_ids.has(pid):
+			if _data_store != null:
+				_data_store.call(&"delete_project", pid)
+			var proj_abs: String = ProjectSettings.globalize_path("user://projects/%s.json" % pid)
+			if FileAccess.file_exists(proj_abs):
+				DirAccess.remove_absolute(proj_abs)
+			_remove_dir_recursive(ProjectSettings.globalize_path("user://history/%s" % pid))
+	for hid: String in _list_history_dir_ids():
+		if not _initial_history_ids.has(hid):
+			_remove_dir_recursive(ProjectSettings.globalize_path("user://history/%s" % hid))
+	if _data_store != null:
+		_data_store.set(&"active_project_id", _saved_active_project_id)
+	var settings_abs: String = ProjectSettings.globalize_path("user://settings.cfg")
+	if _saved_settings_existed:
+		var f: FileAccess = FileAccess.open(settings_abs, FileAccess.WRITE)
+		if f != null:
+			f.store_buffer(_saved_settings_bytes)
+			f.close()
+	elif FileAccess.file_exists(settings_abs):
+		DirAccess.remove_absolute(settings_abs)
+
+
+## Returns project IDs (filename stems) currently present in `user://projects/`.
+func _list_project_json_ids() -> Array[String]:
+	var ids: Array[String] = []
+	var d: DirAccess = DirAccess.open("user://projects")
+	if d == null:
+		return ids
+	d.list_dir_begin()
+	var fname: String = d.get_next()
+	while not fname.is_empty():
+		if not d.current_is_dir() and fname.ends_with(".json"):
+			ids.append(fname.trim_suffix(".json"))
+		fname = d.get_next()
+	d.list_dir_end()
+	return ids
+
+
+## Returns project history directory names currently present in `user://history/`.
+func _list_history_dir_ids() -> Array[String]:
+	var ids: Array[String] = []
+	var d: DirAccess = DirAccess.open("user://history")
+	if d == null:
+		return ids
+	d.list_dir_begin()
+	var fname: String = d.get_next()
+	while not fname.is_empty():
+		if d.current_is_dir() and fname != "." and fname != "..":
+			ids.append(fname)
+		fname = d.get_next()
+	d.list_dir_end()
+	return ids
+
+
+## Recursively removes an absolute directory path if it exists.
+func _remove_dir_recursive(abs_dir: String) -> void:
+	if not DirAccess.dir_exists_absolute(abs_dir):
+		return
+	var d: DirAccess = DirAccess.open(abs_dir)
+	if d == null:
+		return
+	d.list_dir_begin()
+	var fname: String = d.get_next()
+	while not fname.is_empty():
+		if fname != "." and fname != "..":
+			var full: String = abs_dir.path_join(fname)
+			if d.current_is_dir():
+				_remove_dir_recursive(full)
+			else:
+				DirAccess.remove_absolute(full)
+		fname = d.get_next()
+	d.list_dir_end()
+	DirAccess.remove_absolute(abs_dir)
 
 
 func _check(cond: bool, label: String) -> void:

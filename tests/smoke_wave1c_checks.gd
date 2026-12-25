@@ -61,10 +61,7 @@ static func _test_beat_studio_widget_registries(root: Node, check_fn: Callable) 
 		"BeatMatrixCell reuses shared static StyleBoxFlat across empty cells"
 	)
 	bs.call(&"_on_cell_clicked", "a0_r0_c0", false, true)
-	var esc: InputEventKey = InputEventKey.new()
-	esc.keycode = KEY_ESCAPE
-	esc.pressed = true
-	bs.call(&"_unhandled_input", esc)
+	bs.call(&"handle_shortcut_action", &"cancel_or_clear")
 	check_fn.call(
 		(cells_map.get("a0_r0_c0") as Object).get_instance_id() == c0_id
 		and (cells_map.get("a0_r0_c1") as Object).get_instance_id() == c1_id,

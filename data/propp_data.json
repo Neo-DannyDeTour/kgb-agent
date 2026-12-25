@@ -229,7 +229,9 @@
       "subtypes_ru": [
         "α: Описание семьи и мира",
         "α⁰: Мирная исходная ситуация до беды"
-      ]
+      ],
+      "propp_example": "In The Swan-Geese (Afanasyev #113), Propp notes the family portrait introducing the old man, his wife, their daughter, and her little brother before any conflict starts.",
+      "propp_example_ru": "В сказке «Гуси-лебеди» (Афанасьев №113) Пропп отмечает исходное описание семьи: жили мужик да баба, у них были дочка да сынок маленький — мирный уклад до начала беды."
     },
     {
       "number": 1,
@@ -268,7 +270,9 @@
         "β¹: Отлучка старших / родителей",
         "β²: Смерть родителей",
         "β³: Отлучка младших членов семьи"
-      ]
+      ],
+      "propp_example": "In The Swan-Geese (Afanasyev #113), the parents leave for the market town, creating the vulnerability that enables the abduction.",
+      "propp_example_ru": "В сказке «Гуси-лебеди» (Афанасьев №113) родители уезжают в город на рынок, оставляя детей без присмотра и открывая путь беде."
     },
     {
       "number": 2,
@@ -300,7 +304,9 @@
       "subtypes_ru": [
         "γ¹: Прямой запрет («Не ходи туда»)",
         "γ²: Приказание / обращённый запрет («Сделай X»)"
-      ]
+      ],
+      "propp_example": "In The Frog Princess (Afanasyev #267) and Sister Alyonushka (Afanasyev #260), elders forbid burning the frog skin or drinking from a hoofprint.",
+      "propp_example_ru": "В сказках «Царевна-лягушка» (Афанасьев №267) и «Сестрица Алёнушка и братец Иванушка» (Афанасьев №260) героям строго запрещают сжигать лягушачью кожу или пить из копытца."
     },
     {
       "number": 3,
@@ -332,7 +338,9 @@
       "subtypes_ru": [
         "δ¹: Запрет нарушен",
         "δ²: Приказание выполнено небрежно"
-      ]
+      ],
+      "propp_example": "In Sister Alyonushka (Afanasyev #260), Ivanushka disobeys his sister and drinks from the goat's hoofprint, immediately turning into a kid.",
+      "propp_example_ru": "В сказке «Сестрица Алёнушка и братец Иванушка» (Афанасьев №260) Иванушка нарушает запрет сестры и пьёт из козьего копытца, превращаясь в козлёночка."
     },
     {
       "number": 4,
@@ -371,7 +379,9 @@
         "ε¹: Вредитель выведывает место жертвы/клада",
         "ε²: Обратное: жертва расспрашивает вредителя",
         "ε³: Выведывание через соглядатаев / иных лиц"
-      ]
+      ],
+      "propp_example": "In Baba Yaga (Afanasyev #102) and The Witch and the Sun's Sister (Afanasyev #93), the antagonist spies on the hero or asks servants where the victim has gone.",
+      "propp_example_ru": "В сказках «Баба-яга» (Афанасьев №102) и «Ведьма и Солнцева сестра» (Афанасьев №93) антагонист выведывает, где находится жертва или как её заманить."
     },
     {
       "number": 5,
@@ -410,7 +420,9 @@
         "ζ¹: Прямой ответ вредителю",
         "ζ²: Случайная или невольная выдача",
         "ζ³: Передача сведений через других лиц"
-      ]
+      ],
+      "propp_example": "In Morozko (Afanasyev #95), the evil stepmother reveals the stepdaughter's gentle disposition, while in The Firebird (Afanasyev #168), informants report who stole the golden apples.",
+      "propp_example_ru": "В сказке «Морозко» (Афанасьев №95) мачеха выдаёт судьбу падчерицы, а в «Жар-птице» (Афанасьев №168) доносители сообщают о пропаже золотых яблок."
     },
     {
       "number": 6,
@@ -449,7 +461,9 @@
         "η¹: Уговоры",
         "η²: Применение волшебного/технологического средства",
         "η³: Обманный вид / иные формы обмана"
-      ]
+      ],
+      "propp_example": "In The Wolf and the Kids (Afanasyev #53), the wolf disguises his voice to deceive the kids; in The Witch and the Sun's Sister (Afanasyev #93), the witch lures the prince with deceit.",
+      "propp_example_ru": "В сказке «Волк и коза» (Афанасьев №53) волк подделывает голос, чтобы обмануть козлят; в «Ведьме и Солнцевой сестре» (Афанасьев №93) ведьма заманивает царевича хитростью."
     },
     {
       "number": 7,
@@ -488,7 +502,9 @@
         "θ¹: Жертва поддаётся уговорам",
         "θ²: Механическое / невольное подчинение",
         "θ³: Предварительная беда / согласие на обман"
-      ]
+      ],
+      "propp_example": "In Marya Morevna (Afanasyev #159), Ivan opens the forbidden closet out of curiosity and gives Koschei water, unwittingly aiding his own enemy.",
+      "propp_example_ru": "В сказке «Марья Моревна» (Афанасьев №159) Иван из любопытства открывает запретный чулан и подаёт Кощею воды, невольно помогая врагу."
     },
     {
       "number": 8,
@@ -701,7 +717,9 @@
           "en": "Threat of cannibalism by a relative",
           "ru": "Угроза людоедства со стороны родственника"
         }
-      ]
+      ],
+      "propp_example": "In The Three Kingdoms (Afanasyev #128) and Tsarevich Ivan and the Gray Wolf (Afanasyev #168), the dragon abducts the princess or the Firebird steals golden apples, setting the quest in motion.",
+      "propp_example_ru": "В «Трёх царствах» (Афанасьев №128) и «Иване-царевиче и Сером Волке» (Афанасьев №168) змей похищает царевну или жар-птица ворует золотые яблоки, запуская действие сказки."
     },
     {
       "number": 9,
@@ -768,7 +786,9 @@
         "B⁵: Увод / вывоз изгнанного героя",
         "B⁶: Приговорённого героя тайно щадят",
         "B⁷: Жалобная песнь / плач"
-      ]
+      ],
+      "propp_example": "In Nikita the Tanner (Afanasyev #148), the tsar summons Nikita after a dragon demands tribute; in The Swan-Geese (Afanasyev #113), the girl discovers her brother is gone and sets out.",
+      "propp_example_ru": "В сказке «Никита Кожемяка» (Афанасьев №148) царь призывает Никиту после требования змея; в «Гусях-лебедях» (Афанасьев №113) девочка обнаруживает пропажу брата и бежит вслед."
     },
     {
       "number": 10,
@@ -793,7 +813,9 @@
       ],
       "subtypes_ru": [
         "C: Согласие или решение противодействовать"
-      ]
+      ],
+      "propp_example": "In The Three Kingdoms (Afanasyev #128), the youngest brother declares he will descend underground and rescue the abducted princesses himself.",
+      "propp_example_ru": "В «Трёх царствах» (Афанасьев №128) младший брат решается спуститься под землю и сам вызволить похищенных царевен."
     },
     {
       "number": 11,
@@ -818,7 +840,9 @@
       ],
       "subtypes_ru": [
         "↑: Уход героя в иной / опасный мир"
-      ]
+      ],
+      "propp_example": "In Vasilisa the Beautiful (Afanasyev #104), Vasilisa leaves home into the dark forest toward Baba Yaga's hut; Propp classifies this as the spatial dispatch starting the quest.",
+      "propp_example_ru": "В «Василисе Прекрасной» (Афанасьев №104) Василиса уходит из дома в дремучий лес к избушке Бабы-яги; Пропп классифицирует это как отправку героя из дома."
     },
     {
       "number": 12,
@@ -906,7 +930,9 @@
         "D⁸: Попытка уничтожить героя",
         "D⁹: Схватка с враждебным дарителем",
         "D¹⁰: Предложение обменять волшебное средство"
-      ]
+      ],
+      "propp_example": "In Morozko (Afanasyev #95), Father Frost asks the stepdaughter three times whether she is warm; in The Swan-Geese (Afanasyev #113), the stove, apple tree, and river ask the girl to help.",
+      "propp_example_ru": "В «Морозко» (Афанасьев №95) Морозко трижды спрашивает падчерицу, тепло ли ей; в «Гусях-лебедях» (Афанасьев №113) печка, яблоня и речка просят девочку помочь."
     },
     {
       "number": 13,
@@ -1001,7 +1027,9 @@
         "E⁹: Побеждает враждебного дарителя",
         "E¹⁰: Соглашается на обмен, но применяет магию против дарителя",
         "E_neg: Отказ / провал испытания"
-      ]
+      ],
+      "propp_example": "In Morozko (Afanasyev #95), the stepdaughter answers politely ('Warm, Morozko!'), earning rich gifts, whereas her rude sister freezes — a textbook E¹ vs E_neg pair.",
+      "propp_example_ru": "В «Морозко» (Афанасьев №95) падчерица отвечает вежливо («Тепло, Морозко!») и получает дары, тогда как грубая сестра замерзает — эталонная пара E¹ и E_neg."
     },
     {
       "number": 14,
@@ -1089,7 +1117,9 @@
           "en": "Magical agent emerges from the ground / grave",
           "ru": "Волшебное средство вырастает / появляется из земли или могилы"
         }
-      ]
+      ],
+      "propp_example": "In Vasilisa the Beautiful (Afanasyev #104), Baba Yaga grants Vasilisa the glowing skull on a stick; in Tsarevich Ivan (Afanasyev #168), the Gray Wolf offers himself as helper.",
+      "propp_example_ru": "В «Василисе Прекрасной» (Афанасьев №104) Баба-яга даёт Василисе горящий череп на палке; в «Иване-царевиче» (Афанасьев №168) Серый Волк сам предлагает свою службу."
     },
     {
       "number": 15,
@@ -1149,7 +1179,9 @@
         "G⁴: Указывают путь",
         "G⁵: Использует неподвижные средства связи",
         "G⁶: Идёт по кровавым следам"
-      ]
+      ],
+      "propp_example": "In The Firebird / Gray Wolf (Afanasyev #168), the Gray Wolf carries Ivan across kingdoms; in The Three Kingdoms (Afanasyev #128), Ivan descends underground on a rope.",
+      "propp_example_ru": "В «Иване-царевиче и Сером Волке» (Афанасьев №168) волк мчит героя через царства; в «Трёх царствах» (Афанасьев №128) Иван спускается под землю по канату."
     },
     {
       "number": 16,
@@ -1195,7 +1227,9 @@
         "H²: Состязание",
         "H³: Игра в карты / на удачу",
         "H⁴: Взвешивание"
-      ]
+      ],
+      "propp_example": "In Storm-Bogatyr (Afanasyev #136) and Nikita the Tanner (Afanasyev #148), the hero battles multi-headed dragons on the Kalinov Bridge or in an open field.",
+      "propp_example_ru": "В «Буре-богатыре» (Афанасьев №136) и «Никите Кожемяке» (Афанасьев №148) герой сражается со змеем на Калиновом мосту или в чистом поле."
     },
     {
       "number": 17,
@@ -1227,7 +1261,9 @@
       "subtypes_ru": [
         "J¹: Нанесение метки / раны на тело",
         "J²: Передача кольца / платка / знака"
-      ]
+      ],
+      "propp_example": "In Sivko-Burko (Afanasyev #179), the princess stamps a ring-mark on the leaping hero's forehead; in dragon-slayer tales, the hero takes a handkerchief or receives a scar.",
+      "propp_example_ru": "В «Сивке-Бурке» (Афанасьев №179) царевна ставит герою на лоб печать перстнем; в сказках о змееборцах герой получает рану или платок на память."
     },
     {
       "number": 18,
@@ -1287,7 +1323,9 @@
         "I⁴: Проигрывает во взвешивании",
         "I⁵: Убит без предварительного боя",
         "I⁶: Изгнан напрямую"
-      ]
+      ],
+      "propp_example": "In Nikita the Tanner (Afanasyev #148), Nikita throws the dragon to the ground and forces him to plow a furrow dividing the land.",
+      "propp_example_ru": "В «Никите Кожемяке» (Афанасьев №148) Никита одолевает змея и заставляет его пропахать борозду, разделяющую землю."
     },
     {
       "number": 19,
@@ -1375,7 +1413,9 @@
         "K⁸: Снятие заклятия / расколдование",
         "K⁹: Оживление убитого героя",
         "K¹⁰: Освобождение из плена"
-      ]
+      ],
+      "propp_example": "In Koschei the Deathless (Afanasyev #156), snapping the needle kills Koschei and breaks the spell; in The Swan-Geese (Afanasyev #113), the girl pulls her brother free from Baba Yaga's hut.",
+      "propp_example_ru": "В «Кощее Бессмертном» (Афанасьев №156) переломленная игла губит Кощея и снимает чары; в «Гусях-лебедях» (Афанасьев №113) девочка забирает братца из избы Бабы-яги."
     },
     {
       "number": 20,
@@ -1400,7 +1440,9 @@
       ],
       "subtypes_ru": [
         "↓: Начало обратного пути"
-      ]
+      ],
+      "propp_example": "In The Swan-Geese (Afanasyev #113) and Tsarevich Ivan and the Gray Wolf (Afanasyev #168), the hero starts the perilous road home after seizing the captive or treasure.",
+      "propp_example_ru": "В «Гусях-лебедях» (Афанасьев №113) и «Иване-царевиче и Сером Волке» (Афанасьев №168) герой пускается в обратный путь с добычей или спасённой жертвой."
     },
     {
       "number": 21,
@@ -1467,7 +1509,9 @@
         "Pr⁵: Попытка поглотить / съесть героя",
         "Pr⁶: Попытка погубить героя",
         "Pr⁷: Попытка подгрызть дерево"
-      ]
+      ],
+      "propp_example": "In The Swan-Geese (Afanasyev #113), the geese relentlessly chase the children; in The Witch and the Sun's Sister (Afanasyev #93), the witch pursues Ivan, snapping trees behind him.",
+      "propp_example_ru": "В «Гусях-лебедях» (Афанасьев №113) гуси-лебеди гонятся за детьми; в «Ведьме и Солнцевой сестре» (Афанасьев №93) ведьма преследует Ивана, грызя деревья."
     },
     {
       "number": 22,
@@ -1555,7 +1599,9 @@
           "en": "Rescue by leaping across trees",
           "ru": "Спасение перепрыгиванием с дерева на дерево"
         }
-      ]
+      ],
+      "propp_example": "In The Swan-Geese (Afanasyev #113), the milk river, apple tree, and stove hide the children; in Baba Yaga (Afanasyev #102), throwing a comb and towel creates a forest and river.",
+      "propp_example_ru": "В «Гусях-лебедях» (Афанасьев №113) речка, яблоня и печка прячут детей; в «Бабе-яге» (Афанасьев №102) брошенный гребень и полотенце образуют лес и реку."
     },
     {
       "number": 23,
@@ -1580,7 +1626,9 @@
       ],
       "subtypes_ru": [
         "o: Прибывает неузнанным домой или в чужую страну"
-      ]
+      ],
+      "propp_example": "In The Three Kingdoms (Afanasyev #128) and Sivko-Burko (Afanasyev #179), the hero enters the capital disguised as a ragged apprentice or soot-faced fool.",
+      "propp_example_ru": "В «Трёх царствах» (Афанасьев №128) и «Сивке-Бурке» (Афанасьев №179) герой является в столицу неузнанным — в обличье бедного подмастерья или замарашки."
     },
     {
       "number": 24,
@@ -1605,7 +1653,9 @@
       ],
       "subtypes_ru": [
         "L: Ложный герой предъявляет фальшивые притязания"
-      ]
+      ],
+      "propp_example": "In The Three Kingdoms (Afanasyev #128), the treacherous older brothers cut the rope and falsely claim they rescued the princesses themselves.",
+      "propp_example_ru": "В «Трёх царствах» (Афанасьев №128) коварные старшие братья обрубают канат и ложно присваивают спасение царевен."
     },
     {
       "number": 25,
@@ -1630,7 +1680,9 @@
       ],
       "subtypes_ru": [
         "M: Невыполнимое испытание, задача или загадка"
-      ]
+      ],
+      "propp_example": "In The Frog Princess (Afanasyev #267), the tsar sets three impossible bridal tasks — shirt, bread, and carpet; in The Flying Ship (Afanasyev #144), the king demands miraculous feats.",
+      "propp_example_ru": "В «Царевне-лягушке» (Афанасьев №267) царь задаёт невесткам три трудные задачи — рубашку, хлеб и ковёр; в «Летучем корабле» (Афанасьев №144) царь требует невозможного."
     },
     {
       "number": 26,
@@ -1655,7 +1707,9 @@
       ],
       "subtypes_ru": [
         "N: Трудная задача успешно решена"
-      ]
+      ],
+      "propp_example": "In The Frog Princess (Afanasyev #267), Vasilisa weaves the ornate carpet overnight while Ivan sleeps — textbook magical solution of the difficult task.",
+      "propp_example_ru": "В «Царевне-лягушке» (Афанасьев №267) Василиса за ночь ткёт чудесный ковёр, пока Иван спит — классическое решение трудной задачи."
     },
     {
       "number": 27,
@@ -1680,7 +1734,9 @@
       ],
       "subtypes_ru": [
         "Q: Герой узнан по метке, предмету или подвигу"
-      ]
+      ],
+      "propp_example": "In Sivko-Burko (Afanasyev #179), the princess spots the golden ring-stamp on Ivanushka's brow beneath his cloth bandage and recognizes him instantly.",
+      "propp_example_ru": "В «Сивке-Бурке» (Афанасьев №179) царевна замечает золотую печать перстня на лбу Иванушки под повязкой и тут же узнаёт героя."
     },
     {
       "number": 28,
@@ -1705,7 +1761,9 @@
       ],
       "subtypes_ru": [
         "Ex: Ложный герой или вредитель изобличён"
-      ]
+      ],
+      "propp_example": "In The Three Kingdoms (Afanasyev #128) and Truth and Falsehood (Afanasyev #115), the rescued princesses reveal the older brothers' betrayal before the tsar.",
+      "propp_example_ru": "В «Трёх царствах» (Афанасьев №128) и «Правде и Кривде» (Афанасьев №115) спасённые царевны обличают ложь старших братьев перед царём."
     },
     {
       "number": 29,
@@ -1751,7 +1809,9 @@
         "T²: Герой строит чудесный дворец",
         "T³: Надевает новые одежды / доспехи",
         "T⁴: Рационализированные / комические формы"
-      ]
+      ],
+      "propp_example": "In Sivko-Burko (Afanasyev #179), Ivan crawls into his horse's ear and emerges as a dazzling handsome prince; in The Frog Princess (Afanasyev #267), Vasilisa sheds her frog skin.",
+      "propp_example_ru": "В «Сивке-Бурке» (Афанасьев №179) Иванушка влезает в ухо коня и выходит добрым молодцем; в «Царевне-лягушке» (Афанасьев №267) Василиса сбрасывает лягушачью кожу."
     },
     {
       "number": 30,
@@ -1776,7 +1836,9 @@
       ],
       "subtypes_ru": [
         "U: Вредитель или ложный герой наказан"
-      ]
+      ],
+      "propp_example": "In Vasilisa the Beautiful (Afanasyev #104), the glowing skull burns the cruel stepmother and stepsisters to ashes; in Sister Alyonushka (Afanasyev #260), the witch is executed.",
+      "propp_example_ru": "В «Василисе Прекрасной» (Афанасьев №104) огненный череп сжигает злую мачеху и её дочерей; в «Сестрице Алёнушке» (Афанасьев №260) ведьма несёт кару."
     },
     {
       "number": 31,
@@ -1834,7 +1896,9 @@
           "en": "Wedding or royal reward declined",
           "ru": "Отказ от свадьбы или царской награды"
         }
-      ]
+      ],
+      "propp_example": "In The Three Kingdoms (Afanasyev #128) and Tsarevich Ivan and the Gray Wolf (Afanasyev #168), the hero marries the rescued princess and ascends the throne.",
+      "propp_example_ru": "В «Трёх царствах» (Афанасьев №128) и «Иване-царевиче и Сером Волке» (Афанасьев №168) герой женится на спасённой царевне и получает полцарства."
     }
   ],
   "how_to_write_guide": [
