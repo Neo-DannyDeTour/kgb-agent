@@ -139,6 +139,7 @@ var _ai_draft_key: String = ""
 var _ai_draft_seq: String = ""
 var _ai_draft_beat: Dictionary = {}
 var _ai_draft_prefix: String = ""
+var _ai_draft_original_text: String = ""
 var _ai_draft_buffer_buf: StreamTextBufferCls = StreamTextBufferCls.new()
 var _ai_draft_buffer: String:
 	get:
@@ -2011,11 +2012,16 @@ func _assemble_draft_output(final_trim: bool) -> String:
 		return _ai_draft_prefix if (final_trim and buf.is_empty()) else _ai_draft_prefix + "\n\n" + buf
 	return buf
 
-## Restores `_ai_draft_prefix` when a Replace-mode draft is cancelled or errors mid-stream.
+## Restores pre-draft text when a Replace or Append draft is cancelled or errors mid-stream.
 func _restore_replace_prefix_if_active() -> void:
-	if _ai_draft_mode == "replace" and _get_beat_key(_current_beat) == _ai_draft_key:
+	if _ai_editor_initialized and _get_beat_key(_current_beat) == _ai_draft_key:
+		var restore_text: String = (
+			_ai_draft_original_text
+			if _ai_draft_original_text.strip_edges() == _ai_draft_prefix
+			else _ai_draft_prefix
+		)
 		_loading_ui = true
-		_script_edit.text = _ai_draft_prefix
+		_script_edit.text = restore_text
 		_loading_ui = false
 		_dirty_script = false
 		_refresh_preview()
@@ -2024,14 +2030,19 @@ func _restore_replace_prefix_if_active() -> void:
 func _on_ai_draft_pressed() -> void:
 	if _ai_draft_active:
 		AIBackend.stop_generation()
-		_flush_pending_ai_tokens()
+		if _ai_flush_timer != null:
+			_ai_flush_timer.stop()
+		_ai_pending_tokens_buf.clear()
+		_ai_draft_buffer_buf.clear()
 		_ai_draft_active = false
 		_ai_repair_active = false
-		_ai_editor_initialized = false
+		_truncation_warning = ""
 		_ai_draft_btn.text = Loc.t("script_ai_draft_btn")
 		_send_edited_prompt_btn.disabled = false
 		_diag_panel.set_ai_busy(false)
 		_restore_replace_prefix_if_active()
+		_ai_editor_initialized = false
+		_ai_draft_original_text = ""
 		_set_status(Loc.t("script_ai_draft_cancelled"), false)
 		_refresh_preview()
 		return
@@ -2174,6 +2185,7 @@ func _start_ai_draft(use_edited_prompt: bool) -> void:
 	_ai_draft_key = _get_beat_key(_current_beat)
 	_ai_draft_seq = str(_current_beat.get("seq_code", ""))
 	_ai_draft_beat = _current_beat.duplicate(true)
+	_ai_draft_original_text = _script_edit.text
 	_ai_draft_prefix = _script_edit.text.strip_edges()
 	_ai_draft_buffer = ""
 	_ai_pending_tokens = ""
@@ -2359,13 +2371,15 @@ func _on_generation_finished(full_response: String) -> void:
 	var draft_cell: Dictionary = _get_cell_in_project(_project, _ai_draft_beat)
 	if not draft_cell.is_empty():
 		draft_cell["notes"] = combined
-	if _get_beat_key(_current_beat) == _ai_draft_key:
+	var is_active_draft_beat: bool = _get_beat_key(_current_beat) == _ai_draft_key
+	if is_active_draft_beat:
 		_current_beat["notes"] = combined
 		if _script_edit.text != combined:
 			_loading_ui = true
 			_script_edit.text = combined
 			_loading_ui = false
-	_dirty_script = false
+		_dirty_script = false
+	_ai_draft_original_text = ""
 	var pid: String = DataStore.active_project_id
 	if not pid.is_empty():
 		var prefix_lbl: String = "AI structural repair" if was_repair else "AI draft"
@@ -2379,7 +2393,8 @@ func _on_generation_finished(full_response: String) -> void:
 	_refresh_autocomplete_index()
 	_refresh_preview(false)
 	_refresh_page_estimate()
-	_run_fountain_diagnostics(combined)
+	if is_active_draft_beat:
+		_run_fountain_diagnostics(combined)
 	if not was_repair:
 		_trigger_post_gen_sync(_ai_draft_beat, combined)
 ## Builds Fountain validation context from active beat, chapter craft lens, and Game Bible lore.
@@ -2415,6 +2430,7 @@ func _on_fix_fountain_with_ai_pressed() -> void:
 	_ai_draft_key = _get_beat_key(_current_beat)
 	_ai_draft_seq = str(_current_beat.get("seq_code", ""))
 	_ai_draft_beat = _current_beat.duplicate(true)
+	_ai_draft_original_text = _script_edit.text
 	_ai_draft_prefix = current_text
 	_ai_draft_buffer = ""
 	_ai_pending_tokens = ""
@@ -2485,15 +2501,19 @@ func _on_strip_fences_pressed() -> void:
 func _on_generation_error(error_message: String) -> void:
 	if not _ai_draft_active:
 		return
-	_flush_pending_ai_tokens()
+	if _ai_flush_timer != null:
+		_ai_flush_timer.stop()
+	_ai_pending_tokens_buf.clear()
+	_ai_draft_buffer_buf.clear()
 	_ai_draft_active = false
 	_ai_repair_active = false
-	_ai_editor_initialized = false
 	_truncation_warning = ""
 	_ai_draft_btn.text = Loc.t("script_ai_draft_btn")
 	_send_edited_prompt_btn.disabled = false
 	_diag_panel.set_ai_busy(false)
 	_restore_replace_prefix_if_active()
+	_ai_editor_initialized = false
+	_ai_draft_original_text = ""
 	_set_status(Loc.t("ai_draft_error_fmt") % error_message, true, true)
 
 
