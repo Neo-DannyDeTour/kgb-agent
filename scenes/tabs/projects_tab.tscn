@@ -113,7 +113,7 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 
 [node name="NewProjectPanel" type="PanelContainer" parent="RootVBox/MainSplit"]
-custom_minimum_size = Vector2(360, 0)
+custom_minimum_size = Vector2(260, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -152,6 +152,9 @@ text = "Structure Preset:"
 
 [node name="StructurePresetOption" type="OptionButton" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]
 layout_mode = 2
+clip_text = true
+text_overrun_behavior = 3
+fit_to_longest_item = false
 
 [node name="AdvancedToggleBtn" type="Button" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]
 layout_mode = 2
@@ -226,7 +229,7 @@ layout_mode = 2
 autowrap_mode = 3
 
 [node name="RecentProjectsPanel" type="PanelContainer" parent="RootVBox/MainSplit"]
-custom_minimum_size = Vector2(480, 0)
+custom_minimum_size = Vector2(380, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -238,9 +241,10 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 theme_override_constants/separation = 8
 
-[node name="RecentHeaderRow" type="HBoxContainer" parent="RootVBox/MainSplit/RecentProjectsPanel/RecentVBox"]
+[node name="RecentHeaderRow" type="HFlowContainer" parent="RootVBox/MainSplit/RecentProjectsPanel/RecentVBox"]
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 4
 
 [node name="RecentHeader" type="Label" parent="RootVBox/MainSplit/RecentProjectsPanel/RecentVBox/RecentHeaderRow"]
 layout_mode = 2
@@ -249,7 +253,7 @@ theme_override_font_sizes/font_size = 17
 text = "Recent Projects & History"
 
 [node name="SearchEdit" type="LineEdit" parent="RootVBox/MainSplit/RecentProjectsPanel/RecentVBox/RecentHeaderRow"]
-custom_minimum_size = Vector2(220, 0)
+custom_minimum_size = Vector2(140, 0)
 layout_mode = 2
 placeholder_text = "Search..."
 

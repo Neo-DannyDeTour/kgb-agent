@@ -352,6 +352,8 @@ func _build_project_card(proj: Dictionary) -> PanelContainer:
 	var title_lbl: Label = Label.new()
 	title_lbl.text = title
 	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_lbl.clip_text = true
+	title_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	title_lbl.add_theme_font_size_override(&"font_size", 15)
 	top_row.add_child(title_lbl)
 
@@ -364,6 +366,7 @@ func _build_project_card(proj: Dictionary) -> PanelContainer:
 	)
 	var fw_txt: String = DataStore.get_framework_name(fw_id)
 	meta_lbl.text = "%s  |  %s  |  %s  |  %s" % [ch_txt, beats_txt, fw_txt, updated_at]
+	meta_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	meta_lbl.add_theme_color_override(&"font_color", ThemeBuilder.TEXT_MUTED)
 	meta_lbl.add_theme_font_size_override(&"font_size", 12)
 	vbox.add_child(meta_lbl)

@@ -174,7 +174,7 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 
 [node name="MatrixPane" type="VBoxContainer" parent="RootVBox/Stage1Pane/Stage1Split"]
-custom_minimum_size = Vector2(560, 0)
+custom_minimum_size = Vector2(420, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -316,7 +316,7 @@ theme_override_constants/separation = 2
 
 [node name="BankPane" type="PanelContainer" parent="RootVBox/Stage1Pane/Stage1Split"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(260, 0)
+custom_minimum_size = Vector2(220, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -624,7 +624,7 @@ text = "Macro Framework:"
 
 [node name="FrameworkOption" type="OptionButton" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/MacroPanel/MacroVBox/MacroRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(200, 0)
+custom_minimum_size = Vector2(150, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 clip_text = true
@@ -637,7 +637,7 @@ text = "Subtype / Variant:"
 
 [node name="SubtypeOption" type="OptionButton" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/MacroPanel/MacroVBox/MacroRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(220, 0)
+custom_minimum_size = Vector2(150, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 clip_text = true
@@ -689,7 +689,7 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 
 [node name="PromptPane" type="VBoxContainer" parent="RootVBox/Stage3Pane"]
-custom_minimum_size = Vector2(400, 0)
+custom_minimum_size = Vector2(320, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -738,7 +738,7 @@ theme_override_styles/focus = SubResource("StyleBoxFlat_green_focus")
 text = "Start Writing  →"
 
 [node name="OutputPane" type="VBoxContainer" parent="RootVBox/Stage3Pane"]
-custom_minimum_size = Vector2(420, 0)
+custom_minimum_size = Vector2(340, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3

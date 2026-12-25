@@ -141,7 +141,7 @@ size_flags_vertical = 3
 theme_override_constants/separation = 12
 
 [node name="OllamaPanel" type="PanelContainer" parent="MainScroll/MainVBox/SplitRow"]
-custom_minimum_size = Vector2(380, 0)
+custom_minimum_size = Vector2(320, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -230,13 +230,13 @@ layout_mode = 2
 theme_override_constants/separation = 8
 
 [node name="PullProgressBar" type="ProgressBar" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/PullProgressRow"]
-custom_minimum_size = Vector2(160, 18)
+custom_minimum_size = Vector2(120, 18)
 layout_mode = 2
 size_flags_horizontal = 3
 max_value = 100.0
 
 [node name="PullStatusLabel" type="Label" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/PullProgressRow"]
-custom_minimum_size = Vector2(160, 0)
+custom_minimum_size = Vector2(120, 0)
 layout_mode = 2
 text = "Idle"
 clip_text = true
@@ -251,7 +251,7 @@ layout_mode = 2
 theme_override_constants/separation = 6
 
 [node name="CloudTabs" type="TabContainer" parent="MainScroll/MainVBox/SplitRow"]
-custom_minimum_size = Vector2(360, 0)
+custom_minimum_size = Vector2(320, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_stretch_ratio = 0.44
@@ -272,6 +272,7 @@ text = "GOOGLE AI STUDIO (GEMINI)"
 [node name="ApiKeyLabel" type="Label" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox"]
 layout_mode = 2
 text = "API Key (encrypted in user://secrets.cfg, or set env var):"
+autowrap_mode = 3
 
 [node name="ApiKeyRow" type="HBoxContainer" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox"]
 layout_mode = 2

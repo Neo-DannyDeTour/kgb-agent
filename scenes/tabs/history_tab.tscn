@@ -76,7 +76,7 @@ size_flags_vertical = 3
 split_offset = 380
 
 [node name="TimelinePanel" type="PanelContainer" parent="RootVBox/MainSplit"]
-custom_minimum_size = Vector2(300, 0)
+custom_minimum_size = Vector2(240, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -107,7 +107,7 @@ size_flags_horizontal = 3
 theme_override_constants/separation = 6
 
 [node name="InspectorPanel" type="PanelContainer" parent="RootVBox/MainSplit"]
-custom_minimum_size = Vector2(420, 0)
+custom_minimum_size = Vector2(360, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -119,9 +119,10 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 theme_override_constants/separation = 8
 
-[node name="InspectorHeaderRow" type="HBoxContainer" parent="RootVBox/MainSplit/InspectorPanel/InspectorVBox"]
+[node name="InspectorHeaderRow" type="HFlowContainer" parent="RootVBox/MainSplit/InspectorPanel/InspectorVBox"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 4
 
 [node name="InspectorTitleLabel" type="Label" parent="RootVBox/MainSplit/InspectorPanel/InspectorVBox/InspectorHeaderRow"]
 layout_mode = 2
@@ -135,8 +136,10 @@ theme_override_colors/font_color = Color(0.607843, 0.639216, 0.690196, 1)
 text = "Compare with:"
 
 [node name="CompareTargetOption" type="OptionButton" parent="RootVBox/MainSplit/InspectorPanel/InspectorVBox/InspectorHeaderRow"]
-custom_minimum_size = Vector2(220, 0)
+custom_minimum_size = Vector2(160, 0)
 layout_mode = 2
+clip_text = true
+text_overrun_behavior = 3
 fit_to_longest_item = false
 
 [node name="DiffSummaryLabel" type="Label" parent="RootVBox/MainSplit/InspectorPanel/InspectorVBox"]
@@ -152,7 +155,7 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 
 [node name="ChangedBeatsList" type="ItemList" parent="RootVBox/MainSplit/InspectorPanel/InspectorVBox/InspectorSplit"]
-custom_minimum_size = Vector2(210, 0)
+custom_minimum_size = Vector2(160, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -167,9 +170,10 @@ focus_mode = 2
 bbcode_enabled = true
 selection_enabled = true
 
-[node name="RestoreRow" type="HBoxContainer" parent="RootVBox/MainSplit/InspectorPanel/InspectorVBox"]
+[node name="RestoreRow" type="HFlowContainer" parent="RootVBox/MainSplit/InspectorPanel/InspectorVBox"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 4
 
 [node name="RestoreBeatBtn" type="Button" parent="RootVBox/MainSplit/InspectorPanel/InspectorVBox/RestoreRow"]
 layout_mode = 2
