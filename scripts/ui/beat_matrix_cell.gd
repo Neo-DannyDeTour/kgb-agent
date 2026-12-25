@@ -659,6 +659,7 @@ func _ensure_ui_built() -> void:
 	_color_btn = MenuButton.new()
 	_color_btn.text = "●"
 	_color_btn.flat = true
+	_color_btn.focus_mode = Control.FOCUS_ALL
 	_color_btn.add_theme_font_size_override(&"font_size", 12)
 	_color_btn.get_popup().id_pressed.connect(_on_color_popup_id_pressed)
 	top_row.add_child(_color_btn)
