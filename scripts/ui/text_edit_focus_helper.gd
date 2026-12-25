@@ -17,6 +17,25 @@ static func move_focus(ctrl: Control, backward: bool) -> bool:
 	return false
 
 
+## Escapes focus from a CodeEdit/TextEdit on Ctrl+Tab (forward) or Ctrl+Shift+Tab (backward).
+static func handle_ctrl_tab_escape(event: InputEvent, edit: TextEdit) -> bool:
+	if edit == null or not is_instance_valid(edit) or not (event is InputEventKey):
+		return false
+	var key_ev: InputEventKey = event
+	if not key_ev.pressed or key_ev.echo:
+		return false
+	if (
+		key_ev.keycode == KEY_TAB
+		and key_ev.ctrl_pressed
+		and not key_ev.alt_pressed
+		and not key_ev.meta_pressed
+	):
+		move_focus(edit, key_ev.shift_pressed)
+		edit.accept_event()
+		return true
+	return false
+
+
 ## Installs Tab / Shift+Tab focus traversal on a form TextEdit without intercepting Escape.
 static func install_tab_traversal(edit: TextEdit) -> void:
 	if edit == null or not is_instance_valid(edit):

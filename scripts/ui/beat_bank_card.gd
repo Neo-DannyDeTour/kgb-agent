@@ -95,8 +95,37 @@ func _ready() -> void:
 	focus_exited.connect(_apply_panel_style)
 
 
-## Handles M/Enter to pick up this card or return a carried matrix cell to the bank.
+## Handles click-vs-drag inline edit, F2/E edit, M/Enter pickup, and Escape cancel.
 func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event
+		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+			if (
+				not _editing_inline
+				and not mb.shift_pressed
+				and not mb.ctrl_pressed
+				and not mb.alt_pressed
+				and not mb.meta_pressed
+			):
+				_press_pending = true
+				_press_pos = mb.position
+		elif mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
+			if _press_pending and not _editing_inline:
+				_press_pending = false
+				if (
+					_press_pos.distance_to(mb.position) < 8.0
+					and not mb.shift_pressed
+					and not mb.ctrl_pressed
+					and not mb.alt_pressed
+					and not mb.meta_pressed
+				):
+					var focus_syn: bool = (
+						_notes_label != null and _notes_label.visible
+						and mb.position.y >= _notes_label.global_position.y - global_position.y
+					)
+					begin_inline_edit(focus_syn)
+					accept_event()
+		return
 	if not (event is InputEventKey) or not has_focus():
 		return
 	var key_ev: InputEventKey = event
@@ -104,7 +133,10 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if key_ev.ctrl_pressed or key_ev.alt_pressed or key_ev.meta_pressed:
 		return
-	if key_ev.keycode == KEY_M or key_ev.keycode == KEY_ENTER or key_ev.keycode == KEY_KP_ENTER:
+	if (key_ev.keycode == KEY_F2 or key_ev.keycode == KEY_E) and not key_ev.shift_pressed:
+		begin_inline_edit(false)
+		accept_event()
+	elif key_ev.keycode == KEY_M or key_ev.keycode == KEY_ENTER or key_ev.keycode == KEY_KP_ENTER:
 		_handle_pickup_or_return()
 		accept_event()
 	elif key_ev.keycode == KEY_ESCAPE and BeatMatrixCellCls.has_kb_drag_payload():
@@ -263,6 +295,8 @@ func commit_inline_edit() -> void:
 	_synopsis_edit.visible = false
 	_beats_label.visible = true
 	_notes_label.visible = not old_syn.is_empty()
+	if is_inside_tree():
+		grab_focus()
 	if new_title != old_title or new_syn != old_syn:
 		inline_edited.emit(card_uid, new_title, new_syn)
 
@@ -276,6 +310,8 @@ func cancel_inline_edit() -> void:
 	_synopsis_edit.visible = false
 	_beats_label.visible = true
 	_notes_label.visible = not BeatCardColorsCls.get_cell_synopsis(_card_data).strip_edges().is_empty()
+	if is_inside_tree():
+		grab_focus()
 
 
 ## Returns a carried matrix cell to the bank, or picks up / cancels this bank card.

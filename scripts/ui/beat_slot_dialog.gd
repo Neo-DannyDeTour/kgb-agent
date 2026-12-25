@@ -845,10 +845,15 @@ static func _create_bank_card(
 	var w: Control = bank_card_script.new()
 	bank_list.add_child(w)
 	w.call(&"setup", card_data)
+	var uid: String = str(card_data.get("uid", ""))
+	if not uid.is_empty():
+		FocusLifecycleCls.tag_list_control(w, uid)
 	w.connect(&"lock_toggled", Callable(handler, &"_on_bank_lock_toggled"))
 	w.connect(&"remove_requested", Callable(handler, &"_on_bank_remove_requested"))
 	w.connect(&"inspect_requested", Callable(handler, &"_on_inspect_beat_requested"))
 	w.connect(&"matrix_cell_dropped", Callable(handler, &"_on_matrix_cell_returned_to_bank"))
+	w.connect(&"multi_cells_dropped", Callable(handler, &"_on_multi_cells_returned_to_bank"))
+	w.connect(&"inline_edited", Callable(handler, &"_on_bank_card_inline_edited"))
 	return w
 
 
@@ -898,6 +903,8 @@ static func update_bank_after_drop(
 			if is_instance_valid(card_var) and card_var is Control:
 				var card_w: Control = card_var
 				card_w.call(&"setup", slot_d)
+				if not displaced_uid.is_empty():
+					FocusLifecycleCls.tag_list_control(card_w, displaced_uid)
 				bank_cards_by_uid[displaced_uid] = card_w
 				return true
 			return false
@@ -922,8 +929,6 @@ static func build_bank_cards(
 			continue
 		var card_d: Dictionary = card_var
 		var w: Control = _create_bank_card(bank_list, card_d, bank_card_script, handler)
-		w.connect(&"multi_cells_dropped", Callable(handler, &"_on_multi_cells_returned_to_bank"))
-		w.connect(&"inline_edited", Callable(handler, &"_on_bank_card_inline_edited"))
 		var uid: String = str(card_d.get("uid", ""))
 		if not uid.is_empty():
 			bank_cards_by_uid[uid] = w
