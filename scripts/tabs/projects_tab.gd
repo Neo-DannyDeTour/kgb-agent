@@ -3,6 +3,7 @@ class_name ProjectsTab
 extends MarginContainer
 
 const TextEditFocusHelperCls = preload("res://scripts/ui/text_edit_focus_helper.gd")
+const FormSubmitHelperCls = preload("res://scripts/ui/form_submit_helper.gd")
 
 ## Debounce interval in seconds for filtering project cards while typing.
 const SEARCH_DEBOUNCE_SEC: float = 0.15
@@ -183,6 +184,10 @@ func _ready() -> void:
 	add_child(_search_debounce_timer)
 
 	_create_open_btn.pressed.connect(_on_create_open_pressed)
+	FormSubmitHelperCls.bind_submit(_title_edit, _on_create_open_pressed, _create_open_btn, true)
+	FormSubmitHelperCls.bind_submit(
+		_first_ch_edit, _on_create_open_pressed, _create_open_btn, true, _title_edit
+	)
 	_import_btn.pressed.connect(_on_import_project_pressed)
 	_import_dialog.filters = PackedStringArray([
 		"*.kgb.zip, *.zip, *.fountain, *.md, *.json ; All Supported Projects",

@@ -25,6 +25,7 @@ const OLLAMA_INSTALL_CMD_WINDOWS: String = "winget install Ollama.Ollama"
 const OLLAMA_DOWNLOAD_URL: String = "https://ollama.com/download"
 
 const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
+const FormSubmitHelperCls = preload("res://scripts/ui/form_submit_helper.gd")
 const UpdateCheckerCls = preload("res://scripts/data/update_checker.gd")
 
 ## Color used for successful connection or installed status readouts.
@@ -196,14 +197,21 @@ func _ready() -> void:
 	_evict_vram_btn.pressed.connect(_on_evict_vram_pressed)
 	_ollama_think_check.toggled.connect(_on_ollama_think_toggled)
 	_custom_pull_btn.pressed.connect(_on_custom_pull_pressed)
+	FormSubmitHelperCls.bind_submit(
+		_custom_pull_edit, _on_custom_pull_pressed, _custom_pull_btn, true
+	)
 	_cancel_pull_btn.pressed.connect(_on_cancel_pull_pressed)
 	_show_key_btn.toggled.connect(_on_show_key_toggled)
 	_save_key_btn.pressed.connect(_on_save_key_pressed)
+	FormSubmitHelperCls.bind_submit(_api_key_edit, _on_save_key_pressed, _save_key_btn)
 	_preset_option.item_selected.connect(_on_preset_selected)
 	ThemeBuilder.bind_option_tooltip(_installed_option)
 	ThemeBuilder.bind_option_tooltip(_preset_option)
 	_fetch_models_btn.pressed.connect(_on_fetch_models_pressed)
 	_apply_custom_model_btn.pressed.connect(_on_apply_custom_model_pressed)
+	FormSubmitHelperCls.bind_submit(
+		_custom_model_edit, _on_apply_custom_model_pressed, _apply_custom_model_btn, true
+	)
 	_test_gemini_btn.pressed.connect(_on_test_gemini_pressed)
 	_export_dir_edit.text_submitted.connect(_on_export_dir_submitted)
 	_browse_export_dir_btn.pressed.connect(_on_browse_export_dir_pressed)
@@ -412,6 +420,9 @@ func _build_cloud_tab(
 	show_btn.toggled.connect(_on_cloud_show_key_toggled.bind(provider_id))
 	var save_btn: Button = Button.new()
 	save_btn.pressed.connect(_on_cloud_save_key_pressed.bind(provider_id))
+	FormSubmitHelperCls.bind_submit(
+		key_edit, _on_cloud_save_key_pressed.bind(provider_id), save_btn
+	)
 	key_row.add_child(key_edit)
 	key_row.add_child(show_btn)
 	key_row.add_child(save_btn)
@@ -452,6 +463,9 @@ func _build_cloud_tab(
 	model_edit.placeholder_text = model_placeholder
 	var use_btn: Button = Button.new()
 	use_btn.pressed.connect(_on_cloud_apply_model_pressed.bind(provider_id))
+	FormSubmitHelperCls.bind_submit(
+		model_edit, _on_cloud_apply_model_pressed.bind(provider_id), use_btn, true
+	)
 	model_row.add_child(model_edit)
 	model_row.add_child(use_btn)
 	parent_vbox.add_child(model_row)

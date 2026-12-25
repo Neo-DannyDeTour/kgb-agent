@@ -26,6 +26,7 @@ const DiagnosticsPanelCls = preload("res://scripts/ui/structural_diagnostics_pan
 const PacingBarCls = preload("res://scripts/ui/project_pacing_bar.gd")
 const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
 const TextEditFocusHelperCls = preload("res://scripts/ui/text_edit_focus_helper.gd")
+const FormSubmitHelperCls = preload("res://scripts/ui/form_submit_helper.gd")
 const ProppStudioHelperCls = preload("res://scripts/ui/propp_studio_helper.gd")
 const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
 const ChapterContinuityCls = preload("res://scripts/data/chapter_continuity.gd")
@@ -315,6 +316,10 @@ func _connect_ui_signals() -> void:
 		var btn_node: Node = get_node(NodePath("%" + str(pair[0])))
 		if btn_node is Button:
 			(btn_node as Button).pressed.connect(pair[1])
+	var save_session_btn: Button = get_node(NodePath("%SaveSessionBtn")) as Button
+	FormSubmitHelperCls.bind_submit(
+		_session_name_edit, _on_save_session_pressed, save_session_btn, true
+	)
 	_chapter_option.item_selected.connect(_on_chapter_selected)
 	for spin: SpinBox in [_acts_spin, _cols_spin]:
 		spin.value_changed.connect(_on_matrix_dims_changed)

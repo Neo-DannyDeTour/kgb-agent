@@ -45,6 +45,7 @@ const FORMULA_DEBOUNCE_SEC: float = 0.12
 
 ## Explicit preloads (acyclic).
 const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
+const FormSubmitHelperCls = preload("res://scripts/ui/form_submit_helper.gd")
 const ParserCls = preload("res://scripts/ui/propp_formula_parser.gd")
 
 ## Symbol-to-phase lookup table built once for all palette symbols.
@@ -375,6 +376,7 @@ func _build_formula_section(parent_vbox: VBoxContainer) -> void:
 	_send_btn = Button.new()
 	_send_btn.name = "SendToStudioBtn"
 	_send_btn.pressed.connect(_on_send_to_studio_pressed)
+	FormSubmitHelperCls.bind_submit(_formula_edit, _on_formula_submitted)
 	row.add_child(_send_btn)
 
 	_parse_status_lbl = Label.new()
@@ -978,6 +980,13 @@ func _flush_pending_formula_parse() -> void:
 func _on_clear_formula_pressed() -> void:
 	_formula_edit.text = ""
 	_parse_and_render_formula("")
+
+
+## Flushes pending debounced formula parsing and submits when Send to Studio is enabled.
+func _on_formula_submitted() -> void:
+	_flush_pending_formula_parse()
+	if FormSubmitHelperCls.can_submit(_formula_edit, _send_btn, true):
+		_on_send_to_studio_pressed()
 
 
 ## Emits the structured Propp formula payload to Beat Studio via [Events.send_formula_to_studio].
