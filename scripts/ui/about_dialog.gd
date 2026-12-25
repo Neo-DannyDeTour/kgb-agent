@@ -6,9 +6,9 @@ extends AcceptDialog
 signal check_updates_requested
 
 ## Official external documentation, release, community, and issue links.
-const DOCS_URL: String = "https://neo-dannydetour.github.io/kgb-agent/"
+const DOCS_URL: String = "https://github.com/Neo-DannyDeTour/kgb-agent#readme"
 const RELEASES_URL: String = "https://github.com/Neo-DannyDeTour/kgb-agent/releases"
-const DISCUSSIONS_URL: String = "https://github.com/Neo-DannyDeTour/kgb-agent/discussions"
+const DISCUSSIONS_URL: String = "https://github.com/Neo-DannyDeTour/kgb-agent/issues"
 const BUG_REPORT_BASE_URL: String = (
 	"https://github.com/Neo-DannyDeTour/kgb-agent/issues/new?template=bug_report.yml"
 )
@@ -262,7 +262,7 @@ func _build_updates_section(parent_vbox: VBoxContainer) -> void:
 	vbox.add_child(_privacy_note_lbl)
 
 
-## Builds the Documentation, Release Notes, Discussions, and Report Bug links section.
+## Builds the Documentation, Release Notes, Community/Issues, and Report Bug links section.
 func _build_links_section(parent_vbox: VBoxContainer) -> void:
 	var vbox: VBoxContainer = _make_section_panel(parent_vbox)
 	_links_hdr_lbl = _make_section_header(vbox)
