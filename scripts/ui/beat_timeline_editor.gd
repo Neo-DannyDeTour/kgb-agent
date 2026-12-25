@@ -68,6 +68,12 @@ var _last_playhead_px: int = -1
 ## True once beat picker and breakdowns list have been initialized on first view.
 var _data_initialized: bool = false
 
+## True while a background breakdown video file copy is running.
+var _is_linking_video: bool = false
+
+## Active WorkerThreadPool task ID for an in-progress breakdown video copy (`-1` if none).
+var _link_video_task_id: int = -1
+
 ## Localized breakdown selector label.
 @onready var _breakdown_label: Label = $TopToolbar/BreakdownLabel
 
@@ -237,8 +243,12 @@ func ensure_initialized() -> void:
 	_populate_beat_picker()
 	refresh_breakdowns_list()
 
-## Disconnects global [Events] signals on exit tree.
+## Disconnects global [Events] signals and reaps any active video copy task on exit tree.
 func _exit_tree() -> void:
+	if _link_video_task_id >= 0:
+		WorkerThreadPool.wait_for_task_completion(_link_video_task_id)
+		_link_video_task_id = -1
+	_is_linking_video = false
 	if Events.language_changed.is_connected(_on_language_changed):
 		Events.language_changed.disconnect(_on_language_changed)
 
@@ -992,23 +1002,78 @@ func _on_youtube_pressed() -> void:
 
 ## Opens the file picker to link a local walkthrough video to the active breakdown.
 func _on_link_video_pressed() -> void:
-	if _current_video_id.is_empty():
+	if _current_video_id.is_empty() or _is_linking_video:
 		return
 	_link_video_dialog.popup_centered_ratio(0.65)
 
 ## Copies or links the chosen local video into `user://videos/`, saves, and reloads player.
 func _on_link_video_selected(file_path: String) -> void:
-	if _current_video_id.is_empty():
+	if _current_video_id.is_empty() or _is_linking_video:
 		return
-	var linked_name: String = DataStore.link_breakdown_video(file_path, _current_video_id)
+	var target_video_id: String = _current_video_id
+	var plan: Dictionary = DataStore.prepare_breakdown_video_copy(file_path, target_video_id)
 	_has_custom_status = true
-	if linked_name.is_empty():
+	if plan.is_empty():
 		_status_label.text = Loc.t("link_video_failed")
 		return
-	_breakdown["local_filename"] = linked_name
-	DataStore.save_breakdown(_current_video_id, _breakdown)
-	_load_video_for_breakdown()
-	_status_label.text = Loc.t("linked_video_fmt") % linked_name
+	var target_name: String = str(plan.get("target_name", ""))
+	if not bool(plan.get("needs_copy", true)):
+		_finalize_linked_video(target_video_id, target_name)
+		return
+	if _video_is_local and _video_status_path == "user://videos/" + target_name:
+		_video_player.release_stream()
+	_is_linking_video = true
+	_link_video_btn.disabled = true
+	_status_label.text = Loc.t("linking_video_copying")
+	var src_abs: String = str(plan.get("src_abs", ""))
+	var dest_abs: String = str(plan.get("dest_abs", ""))
+	_link_video_task_id = WorkerThreadPool.add_task(
+		_worker_link_breakdown_video.bind(src_abs, dest_abs, target_video_id, target_name),
+		false,
+		"BreakdownVideoCopy"
+	)
+
+## Worker routine copying a breakdown video off the main thread.
+func _worker_link_breakdown_video(
+	src_abs: String,
+	dest_abs: String,
+	target_video_id: String,
+	target_name: String
+) -> void:
+	var copy_err: Error = MediaStoreHelper.copy_file_atomic(src_abs, dest_abs)
+	call_deferred(&"_on_link_video_copy_finished", target_video_id, target_name, copy_err == OK)
+
+## Finalizes an async breakdown video copy on the main thread after reaping the worker task.
+func _on_link_video_copy_finished(
+	target_video_id: String,
+	target_name: String,
+	success: bool
+) -> void:
+	if _link_video_task_id >= 0:
+		WorkerThreadPool.wait_for_task_completion(_link_video_task_id)
+		_link_video_task_id = -1
+	_is_linking_video = false
+	if not is_inside_tree():
+		return
+	_link_video_btn.disabled = false
+	_has_custom_status = true
+	if not success:
+		_status_label.text = Loc.t("link_video_failed")
+		return
+	_finalize_linked_video(target_video_id, target_name)
+
+## Persists `local_filename` on `target_video_id` and reloads player only if still active.
+func _finalize_linked_video(target_video_id: String, target_name: String) -> void:
+	if target_video_id == _current_video_id:
+		_breakdown["local_filename"] = target_name
+		DataStore.save_breakdown(target_video_id, _breakdown)
+		_load_video_for_breakdown()
+	else:
+		var target_bd: Dictionary = DataStore.load_breakdown(target_video_id)
+		if not target_bd.is_empty():
+			target_bd["local_filename"] = target_name
+			DataStore.save_breakdown(target_video_id, target_bd)
+	_status_label.text = Loc.t("linked_video_fmt") % target_name
 
 ## Inserts a new beat entry at the current video playhead position.
 func _on_add_at_playhead_pressed() -> void:

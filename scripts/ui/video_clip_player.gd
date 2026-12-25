@@ -47,8 +47,11 @@ var _stream_length: float = 0.0
 ## True while the user is actively dragging the seek slider.
 var _is_seeking_drag: bool = false
 
-## True while a background ffmpeg GIF-to-MP4 conversion is running.
+## True while a background ffmpeg GIF-to-MP4 conversion or custom clip copy is running.
 var _is_converting: bool = false
+
+## Tracked WorkerThreadPool task IDs for active background clip copy or GIF conversion jobs.
+var _active_task_ids: Array[int] = []
 
 ## Current playback speed multiplier (`0.5` to `5.0`).
 var _playback_speed: float = 1.0
@@ -144,8 +147,10 @@ func _ready() -> void:
 	_update_ffmpeg_availability_ui()
 
 
-## Disconnects window drag-drop and language signals on exit tree.
+## Disconnects window drag-drop and language signals and reaps worker tasks on exit tree.
 func _exit_tree() -> void:
+	_reap_worker_tasks()
+	_is_converting = false
 	var win: Window = get_window()
 	if win != null and win.files_dropped.is_connected(_on_window_files_dropped):
 		win.files_dropped.disconnect(_on_window_files_dropped)
@@ -331,6 +336,12 @@ func stop() -> void:
 	_seek_slider.set_value_no_signal(0.0)
 	_update_timecode_label(0.0, _stream_length)
 	set_process(false)
+
+
+## Stops playback and clears the active stream handle so the underlying file can be overwritten.
+func release_stream() -> void:
+	stop()
+	_player.stream = null
 
 
 ## Seeks playback to `seconds` when supported by the active stream.
@@ -588,28 +599,57 @@ func _on_file_selected(file_path: String) -> void:
 	_handle_custom_clip_file(file_path)
 
 
-## Imports MP4/WebM directly or converts GIF to MP4 off the main thread via ffmpeg.
+## Imports MP4/WebM/OGV off the main thread or converts GIF to MP4 via ffmpeg.
 func _handle_custom_clip_file(source_path: String) -> void:
 	if _is_converting or active_beat_id <= 0:
 		return
 	var ext: String = source_path.get_extension().to_lower()
 	if ext == "mp4" or ext == "webm" or ext == "ogv":
-		var saved: String = DataStore.import_custom_clip(source_path, active_beat_id)
-		if not saved.is_empty():
-			clip_attached.emit(active_beat_id, saved)
-			load_beat_clip(active_beat_id)
+		_start_video_clip_import(source_path)
 		return
-
 	if ext == "gif":
-		_is_converting = true
-		_show_loc_fallback("gif_converting")
-		var target_beat: int = active_beat_id
-		var out_user_path: String = "%s/beat_%02d_custom.mp4" % [
-			DataStore.CUSTOM_CLIPS_DIR,
-			target_beat
-		]
-		var out_abs_path: String = ProjectSettings.globalize_path(out_user_path)
-		WorkerThreadPool.add_task(func() -> void:
+		_start_gif_clip_conversion(source_path)
+
+
+## Prepares and dispatches an async custom video clip copy onto WorkerThreadPool.
+func _start_video_clip_import(source_path: String) -> void:
+	var target_beat: int = active_beat_id
+	var plan: Dictionary = DataStore.prepare_custom_clip_copy(source_path, target_beat)
+	if plan.is_empty():
+		_show_loc_fallback("clip_import_failed")
+		return
+	var dest_user_path: String = str(plan.get("dest_path", ""))
+	if not bool(plan.get("needs_copy", true)):
+		_finalize_custom_clip(target_beat, dest_user_path)
+		return
+	var src_abs: String = str(plan.get("src_abs", ""))
+	var dest_abs: String = str(plan.get("dest_abs", ""))
+	if _is_path_currently_loaded(dest_user_path, dest_abs):
+		release_stream()
+	_is_converting = true
+	_show_loc_fallback("clip_copying")
+	var task_id: int = WorkerThreadPool.add_task(
+		_worker_copy_custom_clip.bind(src_abs, dest_abs, target_beat, dest_user_path),
+		false,
+		"CustomClipCopy"
+	)
+	_active_task_ids.append(task_id)
+
+
+## Dispatches an async GIF-to-MP4 ffmpeg conversion onto WorkerThreadPool.
+func _start_gif_clip_conversion(source_path: String) -> void:
+	var target_beat: int = active_beat_id
+	var out_user_path: String = "%s/beat_%02d_custom.mp4" % [
+		DataStore.CUSTOM_CLIPS_DIR,
+		target_beat
+	]
+	var out_abs_path: String = ProjectSettings.globalize_path(out_user_path)
+	if _is_path_currently_loaded(out_user_path, out_abs_path):
+		release_stream()
+	_is_converting = true
+	_show_loc_fallback("gif_converting")
+	var task_id: int = WorkerThreadPool.add_task(
+		func() -> void:
 			var args: PackedStringArray = PackedStringArray([
 				"-y",
 				"-i", source_path,
@@ -620,18 +660,75 @@ func _handle_custom_clip_file(source_path: String) -> void:
 			])
 			var output: Array = []
 			var code: int = OS.execute("ffmpeg", args, output, true)
-			call_deferred(&"_on_gif_conversion_finished", target_beat, out_user_path, code == 0)
-		)
+			call_deferred(&"_on_gif_conversion_finished", target_beat, out_user_path, code == 0),
+		false,
+		"GifClipConvert"
+	)
+	_active_task_ids.append(task_id)
+
+
+## Worker routine copying a custom beat clip off the main thread.
+func _worker_copy_custom_clip(
+	src_abs: String,
+	dest_abs: String,
+	target_beat: int,
+	dest_user_path: String
+) -> void:
+	var copy_err: Error = MediaStoreHelper.copy_file_atomic(src_abs, dest_abs)
+	call_deferred(&"_on_custom_clip_copy_finished", target_beat, dest_user_path, copy_err == OK)
+
+
+## Finalizes background custom video clip copy on the main thread.
+func _on_custom_clip_copy_finished(
+	beat_id: int, dest_user_path: String, success: bool
+) -> void:
+	_reap_worker_tasks()
+	_is_converting = false
+	if not is_inside_tree():
+		return
+	if not success or not FileAccess.file_exists(dest_user_path):
+		if beat_id == active_beat_id:
+			_show_loc_fallback("clip_import_failed")
+		return
+	_finalize_custom_clip(beat_id, dest_user_path)
 
 
 ## Finalizes background GIF-to-MP4 conversion on the main thread.
 func _on_gif_conversion_finished(beat_id: int, out_user_path: String, success: bool) -> void:
+	_reap_worker_tasks()
 	_is_converting = false
-	if not success or not FileAccess.file_exists(out_user_path):
-		_show_loc_fallback("gif_convert_failed")
+	if not is_inside_tree():
 		return
-	var saved: String = DataStore.import_custom_clip(out_user_path, beat_id)
+	if not success or not FileAccess.file_exists(out_user_path):
+		if beat_id == active_beat_id:
+			_show_loc_fallback("gif_convert_failed")
+		return
+	_finalize_custom_clip(beat_id, out_user_path)
+
+
+## Registers a copied/converted `user://` clip with DataStore and reloads if beat is active.
+func _finalize_custom_clip(beat_id: int, dest_user_path: String) -> void:
+	var saved: String = DataStore.import_custom_clip(dest_user_path, beat_id)
 	if not saved.is_empty():
 		clip_attached.emit(beat_id, saved)
 		if beat_id == active_beat_id:
 			load_beat_clip(beat_id)
+	elif beat_id == active_beat_id:
+		_show_loc_fallback("clip_import_failed")
+
+
+## Returns true if the currently loaded stream matches the given destination clip path.
+func _is_path_currently_loaded(dest_user_path: String, dest_abs: String) -> bool:
+	if _current_clip_path.is_empty():
+		return false
+	if _current_clip_path == dest_user_path:
+		return true
+	var cur_abs: String = _resolve_media_path(_current_clip_path)
+	return not cur_abs.is_empty() and cur_abs.simplify_path() == dest_abs.simplify_path()
+
+
+## Waits for and clears all tracked WorkerThreadPool task IDs.
+func _reap_worker_tasks() -> void:
+	for tid: int in _active_task_ids:
+		WorkerThreadPool.wait_for_task_completion(tid)
+	_active_task_ids.clear()
