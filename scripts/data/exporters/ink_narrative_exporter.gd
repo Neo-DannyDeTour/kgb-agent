@@ -20,13 +20,18 @@ static func export_project(
 static func export_model(model: Dictionary) -> String:
 	var proj_var: Variant = model.get("project")
 	var proj: Dictionary = proj_var if proj_var is Dictionary else {}
-	var proj_title: String = _sanitize_comment(str(proj.get("title", "Untitled Project")))
+	var proj_title: String = _sanitize_single_line(str(proj.get("title", "Untitled Project")))
+	var entities: Array[Dictionary] = NarrativeExportModelCls.get_model_entities(model)
+	var entity_map: Dictionary = NarrativeExportModelCls.build_entity_map(model)
 	var lines: Array[String] = [
 		"// Exported from KGB Agent — %s" % proj_title
 	]
 	var chapter_map: Dictionary = _build_chapter_map(model)
 	_append_metadata_header(lines, model)
-	lines.append("")
+	if not entities.is_empty():
+		_append_bible_entities_comment(lines, entities)
+	else:
+		lines.append("")
 	var beats_var: Variant = model.get("beats")
 	var beats: Array = beats_var if beats_var is Array else []
 	if beats.is_empty():
@@ -41,7 +46,7 @@ static func export_model(model: Dictionary) -> String:
 	for beat_var: Variant in beats:
 		if not (beat_var is Dictionary):
 			continue
-		_append_beat_knot(lines, beat_var, chapter_map)
+		_append_beat_knot(lines, beat_var, chapter_map, entity_map)
 	return "\n".join(lines).strip_edges() + "\n"
 
 
@@ -107,11 +112,44 @@ static func _format_entity_comment(ent: Dictionary) -> String:
 	return " | ".join(parts)
 
 
+## Appends a sanitized top-of-file comment block summarizing structured Game Bible entities.
+static func _append_bible_entities_comment(
+	lines: Array[String],
+	entities: Array[Dictionary]
+) -> void:
+	lines.append("// Game Bible Entities:")
+	for ent: Dictionary in entities:
+		var etype: String = NarrativeExportModelCls.sanitize_identifier(
+			str(ent.get("type", "character")), "character"
+		)
+		var slug: String = NarrativeExportModelCls.sanitize_identifier(
+			str(ent.get("slug", "")), ""
+		)
+		if slug.is_empty():
+			continue
+		var dname: String = _sanitize_single_line(str(ent.get("display_name", slug)))
+		var role: String = _sanitize_single_line(str(ent.get("role", "")))
+		var summary: String = _sanitize_single_line(str(ent.get("summary", "")))
+		var is_protag: bool = (
+			etype == "character" and bool(ent.get("is_protagonist", false))
+		)
+		var line: String = "// - [%s] %s (%s:%s)" % [etype, dname, etype, slug]
+		if is_protag:
+			line += " [protagonist]"
+		if not role.is_empty():
+			line += " [%s]" % role
+		if not summary.is_empty():
+			line += " — %s" % summary
+		lines.append(line)
+	lines.append("")
+
+
 ## Appends one sanitized Ink knot (`=== knot ===`) with metadata tags, body, and diverts.
 static func _append_beat_knot(
 	lines: Array[String],
 	beat: Dictionary,
-	chapter_map: Dictionary
+	chapter_map: Dictionary = {},
+	entity_map: Dictionary = {}
 ) -> void:
 	var node_id: String = str(beat.get("node_id", "seq_0100_b_1"))
 	var seq_code: String = _sanitize_tag(str(beat.get("seq_code", "")))
@@ -147,6 +185,20 @@ static func _append_beat_knot(
 			if not clean_tag.is_empty():
 				lines.append("# tag:%s" % clean_tag)
 	_append_structuralist_tags(lines, beat, ch)
+	var seen_ent_tags: Dictionary = {}
+	for ent: Dictionary in NarrativeExportModelCls.resolve_beat_entities(beat, entity_map):
+		var etype: String = _sanitize_tag(NarrativeExportModelCls.sanitize_identifier(
+			str(ent.get("type", "character")), "character"
+		))
+		var slug: String = _sanitize_tag(NarrativeExportModelCls.sanitize_identifier(
+			str(ent.get("slug", "")), ""
+		))
+		if slug.is_empty():
+			continue
+		var tag_str: String = "%s:%s" % [etype, slug]
+		if not seen_ent_tags.has(tag_str):
+			seen_ent_tags[tag_str] = true
+			lines.append("# %s" % tag_str)
 	_append_beat_blocks(lines, beat)
 	_append_beat_transitions(lines, beat)
 	lines.append("")

@@ -8,14 +8,13 @@ const EXPORT_SCHEMA_VERSION: int = 1
 ## ScreenplayModel preload (acyclic: ScreenplayModel does not preload exporters or ProjectSchema).
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 
-## EntityRegistry preload (acyclic: EntityRegistry does not preload exporters).
+## EntityRegistry preload (acyclic: EntityRegistry has no preloads).
 const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
 
 ## Canonical ordered keys for Vladimir Propp's 7 character archetypes.
 const PROPP_ARCHETYPE_KEYS: Array[String] = [
 	"hero", "villain", "donor", "helper", "princess", "dispatcher", "false_hero"
 ]
-
 
 ## Builds a normalized, deterministic narrative dictionary from a V2 project.
 static func build(
@@ -217,8 +216,13 @@ static func _build_beat_entry(
 	var display_title: String = _resolve_display_title(custom_title, kgb_beats, use_lang)
 	var skey: String = "%s::%s" % [ch_id, beat_uid]
 	var script_body: String = _get_beat_script_text(beat_scripts, skey)
+	var synopsis: String = str(raw_b.get("synopsis", "")).strip_edges()
 	var notes: String = str(raw_b.get("notes", "")).strip_edges()
-	var unified_body: String = script_body if not script_body.is_empty() else notes
+	var unified_body: String = script_body
+	if unified_body.is_empty():
+		unified_body = synopsis
+	if unified_body.is_empty():
+		unified_body = notes
 	var tags: Array[String] = _to_string_array(raw_b.get("tags"))
 	var entity_tags: Dictionary = EntityRegistryCls.normalize_entity_tags(
 		raw_b.get("entity_tags")
@@ -245,12 +249,13 @@ static func _build_beat_entry(
 		"beat_ids": beat_ids,
 		"kgb_beats": kgb_beats,
 		"tags": tags,
+		"locked": bool(raw_b.get("locked", false)),
+		"synopsis": synopsis,
+		"notes": notes,
 		"entity_tags": entity_tags,
 		"entity_slugs": entity_slugs,
 		"entity_names": entity_names,
 		"entity_tag_line": entity_tag_line,
-		"locked": bool(raw_b.get("locked", false)),
-		"notes": notes,
 		"script_text": unified_body,
 		"blocks": parse_fountain_blocks(unified_body),
 		"links": []
@@ -435,6 +440,58 @@ static func _extract_propp_tokens(tokens_var: Variant) -> Array[Dictionary]:
 	return out
 
 
+## Returns normalized Game Bible entities from a built canonical export `model`.
+static func get_model_entities(model: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var bible_var: Variant = model.get("bible")
+	if not (bible_var is Dictionary):
+		return out
+	var bible: Dictionary = bible_var
+	var ents_var: Variant = bible.get("entities")
+	if not (ents_var is Array):
+		return out
+	for item_var: Variant in (ents_var as Array):
+		if item_var is Dictionary:
+			out.append(item_var as Dictionary)
+	return out
+
+
+## Builds an `entity_id -> entity Dictionary` lookup map from a built canonical export `model`.
+static func build_entity_map(model: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	for ent: Dictionary in get_model_entities(model):
+		var eid: String = str(ent.get("id", "")).strip_edges()
+		if not eid.is_empty():
+			out[eid] = ent
+	return out
+
+
+## Resolves tagged entities on `beat` in canonical type order, skipping dangling IDs.
+static func resolve_beat_entities(
+	beat: Dictionary,
+	entity_map: Dictionary
+) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var tags_var: Variant = beat.get("entity_tags")
+	if not (tags_var is Dictionary):
+		return out
+	var tags: Dictionary = tags_var
+	var seen: Dictionary = {}
+	for key: String in EntityRegistryCls.TAG_KEYS:
+		var ids_var: Variant = tags.get(key)
+		if not (ids_var is Array):
+			continue
+		for id_var: Variant in (ids_var as Array):
+			var eid: String = str(id_var).strip_edges()
+			if eid.is_empty() or seen.has(eid) or not entity_map.has(eid):
+				continue
+			var ent_var: Variant = entity_map.get(eid)
+			if ent_var is Dictionary:
+				seen[eid] = true
+				out.append(ent_var as Dictionary)
+	return out
+
+
 ## Extracts normalized Game Bible fields (legacy prose + V2 structuralist registries).
 static func _extract_bible(project: Dictionary) -> Dictionary:
 	var out: Dictionary = {
@@ -511,6 +568,55 @@ static func _extract_propp_archetypes(arch_var: Variant) -> Dictionary:
 	for key: String in PROPP_ARCHETYPE_KEYS:
 		out[key] = str(src.get(key, "")).strip_edges()
 	return out
+
+
+## Extracts normalized entities from `EntityRegistry.get_entities`, protagonists first.
+static func _extract_bible_entities(project: Dictionary) -> Array[Dictionary]:
+	var protags: Array[Dictionary] = []
+	var others: Array[Dictionary] = []
+	var raw_entities: Array = EntityRegistryCls.get_entities(project)
+	var seen_ids: Dictionary = {}
+	for idx: int in range(raw_entities.size()):
+		var item_var: Variant = raw_entities[idx]
+		if not (item_var is Dictionary):
+			continue
+		var src: Dictionary = item_var
+		var eid: String = str(src.get("id", "")).strip_edges()
+		if eid.is_empty() or seen_ids.has(eid):
+			eid = "ent_%d" % (idx + 1)
+		seen_ids[eid] = true
+		var etype: String = str(src.get("type", "character")).strip_edges().to_lower()
+		if not EntityRegistryCls.ENTITY_TYPES.has(etype):
+			etype = "character"
+		var display_name: String = str(src.get("display_name", "")).strip_edges()
+		var slug: String = EntityRegistryCls.sanitize_slug(str(src.get("slug", "")))
+		if slug.is_empty():
+			slug = EntityRegistryCls.sanitize_slug(
+				display_name if not display_name.is_empty() else eid
+			)
+		if slug.is_empty():
+			slug = sanitize_identifier(eid, "entity_%d" % (idx + 1))
+		if display_name.is_empty():
+			display_name = slug
+		var is_protag: bool = (
+			etype == "character" and bool(src.get("is_protagonist", false))
+		)
+		var norm: Dictionary = {
+			"id": eid,
+			"slug": slug,
+			"type": etype,
+			"display_name": display_name,
+			"role": str(src.get("role", "")).strip_edges(),
+			"aliases": _to_string_array(src.get("aliases")),
+			"summary": str(src.get("summary", "")).strip_edges(),
+			"is_protagonist": is_protag
+		}
+		if is_protag:
+			protags.append(norm)
+		else:
+			others.append(norm)
+	protags.append_array(others)
+	return protags
 
 
 ## Extracts normalized title-page metadata from `project["script"]["title_page"]`.

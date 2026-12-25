@@ -21,6 +21,7 @@ static func export_model(model: Dictionary) -> String:
 	var beats_var: Variant = model.get("beats")
 	var beats: Array = beats_var if beats_var is Array else []
 	var chapter_map: Dictionary = _build_chapter_map(model)
+	var entity_map: Dictionary = NarrativeExportModelCls.build_entity_map(model)
 	var lines: Array[String] = []
 	_append_metadata_block(lines, model)
 	if beats.is_empty():
@@ -33,7 +34,7 @@ static func export_model(model: Dictionary) -> String:
 	for beat_var: Variant in beats:
 		if not (beat_var is Dictionary):
 			continue
-		_append_beat_node(lines, beat_var, chapter_map)
+		_append_beat_node(lines, beat_var, chapter_map, entity_map)
 	return "\n".join(lines).strip_edges() + "\n"
 
 
@@ -110,7 +111,8 @@ static func _format_entity_comment(ent: Dictionary) -> String:
 static func _append_beat_node(
 	lines: Array[String],
 	beat: Dictionary,
-	chapter_map: Dictionary
+	chapter_map: Dictionary = {},
+	entity_map: Dictionary = {}
 ) -> void:
 	var node_id: String = str(beat.get("node_id", "seq_0100_b_1"))
 	var seq_code: String = _sanitize_header_val(str(beat.get("seq_code", "")))
@@ -122,13 +124,18 @@ static func _append_beat_node(
 	var safe_uid: String = NarrativeExportModelCls.sanitize_identifier(beat_uid, "b_0")
 	var ch_var: Variant = chapter_map.get(raw_ch_id)
 	var ch: Dictionary = ch_var if ch_var is Dictionary else {}
-	var tag_tokens: Array[String] = _build_node_tags(beat, ch, seq_code, beat_uid, ch_id)
+	var tag_tokens: Array[String] = _build_node_tags(
+		beat, ch, seq_code, beat_uid, ch_id, entity_map
+	)
+	var entity_pairs: Array[String] = _build_entity_header_pairs(beat, entity_map)
 	lines.append("title: %s" % node_id)
 	lines.append("tags: %s" % " ".join(tag_tokens))
 	lines.append("seq: %s" % seq_label)
 	lines.append("beat_uid: %s" % beat_uid)
 	lines.append("chapter: %s" % ch_id)
 	_append_structuralist_headers(lines, beat, ch)
+	if not entity_pairs.is_empty():
+		lines.append("entities: %s" % " ".join(entity_pairs))
 	lines.append("---")
 	if not heading.is_empty():
 		lines.append("// %s" % heading)
@@ -163,24 +170,16 @@ static func _append_structuralist_headers(
 				clean_mods.append(cm)
 		if not clean_mods.is_empty():
 			lines.append("backtracking_mods: %s" % "; ".join(clean_mods))
-	var slugs_var: Variant = beat.get("entity_slugs")
-	if slugs_var is Array and not (slugs_var as Array).is_empty():
-		var clean_slugs: Array[String] = []
-		for slug_var: Variant in (slugs_var as Array):
-			var cs: String = NarrativeExportModelCls.sanitize_identifier(str(slug_var), "")
-			if not cs.is_empty() and not clean_slugs.has(cs):
-				clean_slugs.append(cs)
-		if not clean_slugs.is_empty():
-			lines.append("entities: %s" % " ".join(clean_slugs))
 
 
-## Builds space-separated Yarn node `tags:` tokens for beat, chapter, and entity metadata.
+## Builds space-separated Yarn node `tags:` tokens for seq, uid, chapter, KGB beats, and entities.
 static func _build_node_tags(
 	beat: Dictionary,
 	ch: Dictionary,
 	seq_code: String,
 	beat_uid: String,
-	ch_id: String
+	ch_id: String,
+	entity_map: Dictionary = {}
 ) -> Array[String]:
 	var tokens: Array[String] = [
 		"seq_%s" % NarrativeExportModelCls.sanitize_identifier(seq_code, "0000"),
@@ -212,7 +211,40 @@ static func _build_node_tags(
 				var etok: String = "entity_%s" % clean_s
 				if not tokens.has(etok):
 					tokens.append(etok)
+	for ent: Dictionary in NarrativeExportModelCls.resolve_beat_entities(beat, entity_map):
+		var etype: String = NarrativeExportModelCls.sanitize_identifier(
+			str(ent.get("type", "character")), "character"
+		)
+		var slug: String = NarrativeExportModelCls.sanitize_identifier(
+			str(ent.get("slug", "")), ""
+		)
+		if slug.is_empty():
+			continue
+		var tok: String = "%s_%s" % [etype, slug]
+		if not tokens.has(tok):
+			tokens.append(tok)
 	return tokens
+
+
+## Builds deduplicated `<type>:<slug>` pairs for the Yarn `entities:` node header.
+static func _build_entity_header_pairs(
+	beat: Dictionary,
+	entity_map: Dictionary
+) -> Array[String]:
+	var pairs: Array[String] = []
+	for ent: Dictionary in NarrativeExportModelCls.resolve_beat_entities(beat, entity_map):
+		var etype: String = NarrativeExportModelCls.sanitize_identifier(
+			str(ent.get("type", "character")), "character"
+		)
+		var slug: String = NarrativeExportModelCls.sanitize_identifier(
+			str(ent.get("slug", "")), ""
+		)
+		if slug.is_empty():
+			continue
+		var pair: String = _sanitize_header_val("%s:%s" % [etype, slug])
+		if not pair.is_empty() and not pairs.has(pair):
+			pairs.append(pair)
+	return pairs
 
 
 ## Appends Fountain blocks as Yarn dialogue/narration lines with unique `#line:<uid>_<idx>` IDs.
