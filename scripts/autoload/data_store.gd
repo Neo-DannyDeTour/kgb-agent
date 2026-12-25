@@ -637,8 +637,7 @@ func save_project(
 		else ProjectSchemaCls.normalize_project(_load_json_dict(file_path))
 	)
 	if payload.has("chapters"):
-		for key_var: Variant in payload.keys():
-			merged[key_var] = payload[key_var]
+		_merge_full_project_payload(merged, payload, source_tab)
 	else:
 		_merge_partial_project_payload(merged, payload)
 	merged = ProjectSchemaCls.normalize_project(merged)
@@ -1504,6 +1503,104 @@ func _migrate_v1_projects_to_v2() -> void:
 		_write_json_file(path, ProjectSchemaCls.normalize_project(raw))
 	_v2_migrated = true
 	save_settings()
+
+## Merges a full project payload into `merged` while preserving fields owned by other split panes.
+func _merge_full_project_payload(
+	merged: Dictionary, payload: Dictionary, source_tab: String
+) -> void:
+	if source_tab == "beat_studio":
+		var existing_script: Dictionary = (
+			(merged["script"] as Dictionary).duplicate(true)
+			if merged.get("script") is Dictionary else {}
+		)
+		for key_var: Variant in payload.keys():
+			merged[key_var] = payload[key_var]
+		if not existing_script.is_empty():
+			merged["script"] = _merge_script_for_beat_studio(existing_script, payload.get("script"))
+		return
+	if source_tab == "screenplay":
+		_merge_screenplay_full_payload(merged, payload)
+		return
+	for key_var: Variant in payload.keys():
+		merged[key_var] = payload[key_var]
+
+
+## Preserves authoritative screenplay `beat_scripts` and `title_page` across Beat Studio saves.
+func _merge_script_for_beat_studio(
+	existing_script: Dictionary, incoming_var: Variant
+) -> Dictionary:
+	var result: Dictionary = existing_script.duplicate(true)
+	if not (incoming_var is Dictionary):
+		return result
+	var incoming: Dictionary = incoming_var
+	var res_bs: Dictionary = (
+		result["beat_scripts"] as Dictionary if result.get("beat_scripts") is Dictionary else {}
+	)
+	var inc_bs: Dictionary = (
+		incoming["beat_scripts"] as Dictionary if incoming.get("beat_scripts") is Dictionary else {}
+	)
+	for k_var: Variant in inc_bs.keys():
+		if not res_bs.has(k_var):
+			res_bs[k_var] = inc_bs[k_var]
+	result["beat_scripts"] = res_bs
+	var res_tp: Dictionary = (
+		result["title_page"] as Dictionary if result.get("title_page") is Dictionary else {}
+	)
+	var inc_tp: Dictionary = (
+		incoming["title_page"] as Dictionary if incoming.get("title_page") is Dictionary else {}
+	)
+	var cur_title: String = str(res_tp.get("title", "")).strip_edges()
+	var inc_title: String = str(inc_tp.get("title", "")).strip_edges()
+	if cur_title in ["", "Untitled Project"] and not inc_title.is_empty():
+		res_tp["title"] = inc_title
+		result["title_page"] = res_tp
+	return result
+
+
+## Merges a Screenplay save without overwriting Beat Studio chapter treatment/bank/bible fields.
+func _merge_screenplay_full_payload(merged: Dictionary, payload: Dictionary) -> void:
+	var existing_chapters_by_id: Dictionary = {}
+	var existing_chs_var: Variant = merged.get("chapters")
+	if existing_chs_var is Array:
+		for ch_var: Variant in existing_chs_var:
+			if ch_var is Dictionary:
+				var ch_id: String = str((ch_var as Dictionary).get("id", ""))
+				if not ch_id.is_empty():
+					existing_chapters_by_id[ch_id] = (ch_var as Dictionary).duplicate(true)
+	var existing_bible: Dictionary = (
+		(merged["bible"] as Dictionary).duplicate(true)
+		if merged.get("bible") is Dictionary else {}
+	)
+	var existing_active_ch: String = str(merged.get("active_chapter_id", ""))
+	for key_var: Variant in payload.keys():
+		if str(key_var) == "active_chapter_id" and not existing_active_ch.is_empty():
+			continue
+		merged[key_var] = payload[key_var]
+	if not existing_bible.is_empty() and merged.get("bible") is Dictionary:
+		var incoming_bible: Dictionary = merged["bible"] as Dictionary
+		var merged_bible: Dictionary = existing_bible.duplicate(true)
+		if incoming_bible.has("entities"):
+			merged_bible["entities"] = incoming_bible["entities"]
+		merged["bible"] = merged_bible
+	var merged_chs_var: Variant = merged.get("chapters")
+	if merged_chs_var is Array and not existing_chapters_by_id.is_empty():
+		var preserved_keys: Array[String] = [
+			"title", "mission", "framework_id", "subtype", "craft_lens_id",
+			"include_beat_examples", "backtracking_mods", "prompt_text",
+			"story_text", "beat_bank", "propp", "continuity", "ref_board"
+		]
+		for ch_var: Variant in merged_chs_var:
+			if not (ch_var is Dictionary):
+				continue
+			var ch: Dictionary = ch_var
+			var ch_id: String = str(ch.get("id", ""))
+			if not existing_chapters_by_id.has(ch_id):
+				continue
+			var prev_ch: Dictionary = existing_chapters_by_id[ch_id] as Dictionary
+			for pk: String in preserved_keys:
+				if prev_ch.has(pk):
+					ch[pk] = prev_ch[pk]
+
 
 ## Merges a legacy partial project payload into `merged`'s bible and active chapter.
 func _merge_partial_project_payload(merged: Dictionary, payload: Dictionary) -> void:

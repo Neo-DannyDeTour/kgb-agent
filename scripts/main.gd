@@ -98,6 +98,7 @@ var _shortcut_dialog: AcceptDialog = null
 var _badge_update_queued: bool = false
 var _badge_update_count: int = 0
 var _about_dialog: AcceptDialog = null
+var _split_script_focused: bool = false
 var _update_checker: Node = null
 var _latest_release_url: String = ""
 var _banner_latest_version: String = ""
@@ -179,6 +180,9 @@ func _ready() -> void:
 	_update_checker = UpdateCheckerCls.new()
 	add_child(_update_checker)
 	_connect_signals()
+	var vp: Viewport = get_viewport()
+	if vp != null and not vp.gui_focus_changed.is_connected(_on_gui_focus_changed):
+		vp.gui_focus_changed.connect(_on_gui_focus_changed)
 	_ollama_connected = AIBackend.ollama.is_connected_to_daemon()
 	_ollama_readiness = AIBackend.ollama.get_readiness_state()
 	_apply_localized_header()
@@ -196,6 +200,9 @@ func _ready() -> void:
 
 ## Disconnects global Events signals on exit tree.
 func _exit_tree() -> void:
+	var vp: Viewport = get_viewport()
+	if vp != null and vp.gui_focus_changed.is_connected(_on_gui_focus_changed):
+		vp.gui_focus_changed.disconnect(_on_gui_focus_changed)
 	if Events.ollama_status_changed.is_connected(_on_ollama_status_changed):
 		Events.ollama_status_changed.disconnect(_on_ollama_status_changed)
 	if Events.ollama_readiness_changed.is_connected(_on_ollama_readiness_changed):
@@ -317,15 +324,34 @@ func _handle_tab_switch_shortcut(event: InputEventKey) -> bool:
 		event.is_action_pressed(&"tab_next", false, true)
 		or (event.ctrl_pressed and not event.alt_pressed and not event.shift_pressed and event.keycode == KEY_TAB)
 	):
-		select_tab((_tab_container.current_tab + 1) % count)
+		var cur_idx: int = _get_active_cycle_tab_index()
+		select_tab((cur_idx + 1) % count)
 		return true
 	if count > 1 and (
 		event.is_action_pressed(&"tab_prev", false, true)
 		or (event.ctrl_pressed and not event.alt_pressed and event.shift_pressed and event.keycode == KEY_TAB)
 	):
-		select_tab((_tab_container.current_tab - 1 + count) % count)
+		var cur_idx: int = _get_active_cycle_tab_index()
+		select_tab((cur_idx - 1 + count) % count)
 		return true
 	return false
+
+
+## Returns the logical active tab index for cyclic `Ctrl+Tab` navigation, including docked Script.
+func _get_active_cycle_tab_index() -> int:
+	if _split_mode_active and _docked_script_tab != null and _split_script_focused:
+		return TAB_SCRIPT
+	return _tab_container.current_tab
+
+
+## Tracks whether keyboard focus moved into the docked Script pane or primary tabs in split mode.
+func _on_gui_focus_changed(control: Control) -> void:
+	if not _split_mode_active or _docked_script_tab == null or control == null:
+		return
+	if control == _docked_script_tab or _docked_script_tab.is_ancestor_of(control):
+		_split_script_focused = true
+	elif _tab_container.is_ancestor_of(control):
+		_split_script_focused = false
 
 
 ## Handles project-level undo and redo when focus is outside native text editing controls.
@@ -406,9 +432,11 @@ func select_tab(tab_index: int) -> void:
 		return
 	var clamped: int = clampi(tab_index, 0, count - 1)
 	if _split_mode_active and clamped == TAB_SCRIPT and _docked_script_tab != null:
+		_split_script_focused = true
 		_sync_nav_buttons()
 		FocusLifecycleCls.focus_view(_docked_script_tab)
 		return
+	_split_script_focused = false
 	_ensure_tab_mounted(clamped)
 	_tab_container.current_tab = clamped
 	_sync_nav_buttons()
@@ -448,6 +476,7 @@ func set_split_mode(enabled: bool, persist: bool = true) -> void:
 			_split_btn.set_pressed_no_signal(false)
 			return
 		_split_mode_active = true
+		_split_script_focused = false
 		_docked_script_tab = script_tab
 		_script_dock_placeholder = Control.new()
 		_script_dock_placeholder.name = "__script_docked_placeholder"
@@ -471,6 +500,7 @@ func set_split_mode(enabled: bool, persist: bool = true) -> void:
 		_sync_nav_buttons()
 	else:
 		_split_mode_active = false
+		_split_script_focused = false
 		var studio_tab: Control = get_workspace_tab(TAB_BEAT_STUDIO)
 		if studio_tab != null and studio_tab.has_method(&"set_split_mode"):
 			studio_tab.call(&"set_split_mode", false)
