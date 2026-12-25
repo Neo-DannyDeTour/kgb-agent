@@ -189,19 +189,6 @@ func _exit_tree() -> void:
 	if _story_edit_timer != null:
 		_story_edit_timer.stop()
 	_bind_global_events(false)
-## Clears multi-selection when Escape is pressed while this tab is visible.
-func _unhandled_input(event: InputEvent) -> void:
-	var has_kb: bool = BeatMatrixCellCls.has_kb_drag_payload()
-	if not is_visible_in_tree() or (_selected_coords.is_empty() and not has_kb):
-		return
-	if event is InputEventKey:
-		var kev: InputEventKey = event
-		if kev.pressed and not kev.echo and kev.keycode == KEY_ESCAPE:
-			_apply_selection_change([])
-			_selection_anchor = ""
-			get_viewport().set_input_as_handled()
-
-
 ## Handles centralized InputMap actions dispatched from [MainController].
 func handle_shortcut_action(action_name: StringName) -> bool:
 	var handled: bool = true
@@ -213,9 +200,11 @@ func handle_shortcut_action(action_name: StringName) -> bool:
 			else: handled = false
 		&"cancel_or_clear":
 			if AIBackend.is_streaming(): _on_stop_pressed()
-			elif not _selected_coords.is_empty():
-				_clear_selection()
-				_rebuild_matrix_ui()
+			elif not _selected_coords.is_empty() or BeatMatrixCellCls.has_kb_drag_payload():
+				_apply_selection_change([])
+				_selection_anchor = ""
+				BeatMatrixCellCls.clear_kb_drag_payload()
+				_update_bulk_buttons()
 			else: handled = false
 		&"delete_item": handled = _handle_matrix_shortcut_op(false)
 		&"duplicate_item": handled = _handle_matrix_shortcut_op(true)
