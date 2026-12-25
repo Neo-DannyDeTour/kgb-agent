@@ -289,6 +289,8 @@ var _clip_counts_cache: Dictionary = {}
 var _custom_clip_exists_cache: Dictionary = {}
 var _project_seq_counter: int = 0
 var _env_api_keys: Dictionary = {}
+var _bundle_task_ids: Array[int] = []
+var _bundle_staging_seq: int = 0
 
 ## Initializes user directories, loads settings, parses JSON data, and migrates legacy data.
 func _ready() -> void:
@@ -306,10 +308,16 @@ func _ready() -> void:
 		else:
 			active_project_id = ""
 
-## Flushes pending asynchronous history writes before application shutdown.
+## Flushes pending asynchronous history writes and bundle tasks before application shutdown.
 func _notification(what: int) -> void:
-	if (what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE) and history != null:
-		history.flush()
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE:
+		wait_for_bundle_tasks()
+		if history != null:
+			history.flush()
+
+## Waits for any active background bundle worker tasks before leaving the scene tree.
+func _exit_tree() -> void:
+	wait_for_bundle_tasks()
 
 ## Saves non-secret settings to `user://settings.cfg` and keys to encrypted `user://secrets.cfg`.
 func save_settings() -> Error:
@@ -701,6 +709,25 @@ func export_project_bundle(project_id: String) -> Dictionary:
 	return ProjectBundleCls.export_project_to_dir(
 		proj, Tools.get_default_md_export_dir() if dir_s.is_empty() else dir_s
 	)
+## Dispatches `.kgb.zip` bundle export to `WorkerThreadPool` and invokes `on_complete(res)`.
+func export_project_bundle_async(project_id: String, on_complete: Callable = Callable()) -> int:
+	_reap_completed_bundle_tasks()
+	var proj: Dictionary = load_project(project_id)
+	if proj.is_empty():
+		call_deferred(
+			&"_invoke_bundle_callback",
+			{"ok": false, "path": "", "media_count": 0, "error": "Project not found"},
+			on_complete
+		)
+		return -1
+	var proj_copy: Dictionary = proj.duplicate(true)
+	var dir_s: String = md_export_dir.strip_edges()
+	var target_dir: String = Tools.get_default_md_export_dir() if dir_s.is_empty() else dir_s
+	var task_id: int = WorkerThreadPool.add_task(
+		_worker_export_bundle.bind(proj_copy, target_dir, on_complete), false, "BundleExport"
+	)
+	_bundle_task_ids.append(task_id)
+	return task_id
 ## Imports a `.kgb.zip`, `.fountain`, or `.md` file as a new project with a collision-safe ID.
 func import_project_file(file_path: String) -> Dictionary:
 	var res: Dictionary = ProjectBundleCls.import_project_source(
@@ -715,6 +742,140 @@ func import_project_file(file_path: String) -> Dictionary:
 	_project_cache[new_id] = (res["project"] as Dictionary).duplicate(true)
 	Events.project_created.emit(new_id)
 	return res
+## Dispatches `.kgb.zip`, `.fountain`, or `.md` import to `WorkerThreadPool` and finalizes on main.
+func import_project_file_async(file_path: String, on_complete: Callable = Callable()) -> int:
+	_reap_completed_bundle_tasks()
+	var clean_path: String = file_path.strip_edges()
+	if clean_path.is_empty():
+		call_deferred(
+			&"_invoke_bundle_callback",
+			{"ok": false, "error": "Invalid import path", "project": {},
+				"project_id": "", "media_count": 0},
+			on_complete
+		)
+		return -1
+	_bundle_staging_seq += 1
+	var staging_id: String = "__import_staging_%d_%d" % [Time.get_ticks_usec(), _bundle_staging_seq]
+	var task_id: int = WorkerThreadPool.add_task(
+		_worker_import_project_file.bind(clean_path, staging_id, PROJECT_MEDIA_DIR, on_complete),
+		false,
+		"BundleImport"
+	)
+	_bundle_task_ids.append(task_id)
+	return task_id
+## Waits for all active bundle worker tasks to finish and clears tracked task IDs.
+func wait_for_bundle_tasks() -> void:
+	for tid: int in _bundle_task_ids:
+		WorkerThreadPool.wait_for_task_completion(tid)
+	_bundle_task_ids.clear()
+## Reaps completed bundle worker task IDs without blocking the main thread.
+func _reap_completed_bundle_tasks() -> void:
+	for i: int in range(_bundle_task_ids.size() - 1, -1, -1):
+		var tid: int = _bundle_task_ids[i]
+		if WorkerThreadPool.is_task_completed(tid):
+			WorkerThreadPool.wait_for_task_completion(tid)
+			_bundle_task_ids.remove_at(i)
+## Worker task packing a cloned project dictionary and its Ref Board media into `.kgb.zip`.
+func _worker_export_bundle(
+	proj_copy: Dictionary, target_dir: String, on_complete: Callable
+) -> void:
+	var res: Dictionary = ProjectBundleCls.export_project_to_dir(proj_copy, target_dir)
+	call_deferred(&"_finish_export_bundle_async", res, on_complete)
+## Main-thread completion handler for `export_project_bundle_async`.
+func _finish_export_bundle_async(res: Dictionary, on_complete: Callable) -> void:
+	_reap_completed_bundle_tasks()
+	_invoke_bundle_callback(res, on_complete)
+## Worker task unpacking `.kgb.zip` into a staging directory or parsing `.fountain`/`.md`.
+func _worker_import_project_file(
+	file_path: String, staging_id: String, media_root: String, on_complete: Callable
+) -> void:
+	var lower: String = file_path.to_lower()
+	if lower.ends_with(".kgb.zip") or lower.ends_with(".zip"):
+		var imp: Dictionary = ProjectBundleCls.import_bundle(file_path, staging_id, media_root)
+		if not bool(imp.get("ok", false)):
+			ProjectBundleCls.delete_project_media_dir(staging_id, media_root)
+		imp["staging_id"] = staging_id
+		call_deferred(&"_finish_import_project_async", imp, on_complete)
+		return
+	var parsed: Dictionary = ScriptImporterCls.parse_file(file_path)
+	parsed["staging_id"] = ""
+	call_deferred(&"_finish_import_project_async", parsed, on_complete)
+## Main-thread finalizer allocating project ID, renaming staging dir, saving JSON, and signaling.
+func _finish_import_project_async(worker_res: Dictionary, on_complete: Callable) -> void:
+	_reap_completed_bundle_tasks()
+	var staging_id: String = str(worker_res.get("staging_id", ""))
+	if not bool(worker_res.get("ok", false)):
+		_cleanup_import_staging(staging_id)
+		var err_res: Dictionary = worker_res.duplicate()
+		err_res.erase("staging_id")
+		_invoke_bundle_callback(err_res, on_complete)
+		return
+	var proj_var: Variant = worker_res.get("project")
+	if not (proj_var is Dictionary) or (proj_var as Dictionary).is_empty():
+		_cleanup_import_staging(staging_id)
+		_invoke_bundle_callback(
+			{"ok": false, "error": "Invalid imported project data", "project": {},
+				"project_id": "", "media_count": 0},
+			on_complete
+		)
+		return
+	var proj: Dictionary = proj_var
+	var title: String = str(proj.get("title", "")).strip_edges()
+	var new_id: String = _make_unique_project_id(
+		title if not title.is_empty() else "Imported Project"
+	)
+	if not _finalize_staged_media_dir(staging_id, new_id, proj):
+		_invoke_bundle_callback(
+			{"ok": false, "error": "Failed to finalize imported media", "project": {},
+				"project_id": "", "media_count": 0},
+			on_complete
+		)
+		return
+	proj["id"] = new_id
+	if _write_json_file(_get_project_path(new_id), proj) != OK:
+		ProjectBundleCls.delete_project_media_dir(new_id, PROJECT_MEDIA_DIR)
+		_cleanup_import_staging(staging_id)
+		_invoke_bundle_callback(
+			{"ok": false, "error": "Failed to save imported project", "project": {},
+				"project_id": "", "media_count": 0},
+			on_complete
+		)
+		return
+	_project_cache[new_id] = proj.duplicate(true)
+	Events.project_created.emit(new_id)
+	_invoke_bundle_callback(
+		{
+			"ok": true,
+			"error": "",
+			"project_id": new_id,
+			"project": proj,
+			"media_count": int(worker_res.get("media_count", 0))
+		},
+		on_complete
+	)
+## Atomically renames staged media into `PROJECT_MEDIA_DIR/<new_id>` and rewrites media paths.
+func _finalize_staged_media_dir(staging_id: String, new_id: String, proj: Dictionary) -> bool:
+	if staging_id.is_empty():
+		return true
+	var abs_staging: String = ProjectSettings.globalize_path(
+		"%s/%s" % [PROJECT_MEDIA_DIR, staging_id]
+	)
+	var abs_target: String = ProjectSettings.globalize_path("%s/%s" % [PROJECT_MEDIA_DIR, new_id])
+	if DirAccess.dir_exists_absolute(abs_staging):
+		DirAccess.make_dir_recursive_absolute(abs_target.get_base_dir())
+		if DirAccess.rename_absolute(abs_staging, abs_target) != OK:
+			_cleanup_import_staging(staging_id)
+			return false
+	ProjectBundleCls.rewrite_project_media_paths(proj, staging_id, new_id, PROJECT_MEDIA_DIR)
+	return true
+## Deletes a temporary import staging directory if `staging_id` is non-empty.
+func _cleanup_import_staging(staging_id: String) -> void:
+	if not staging_id.is_empty():
+		ProjectBundleCls.delete_project_media_dir(staging_id, PROJECT_MEDIA_DIR)
+## Invokes an async bundle completion callback if it is still valid.
+func _invoke_bundle_callback(res: Dictionary, on_complete: Callable) -> void:
+	if on_complete.is_valid():
+		on_complete.call(res)
 
 ## Sets active project ID, loads its history, persists settings, and emits `project_opened`.
 func set_active_project(project_id: String) -> void:

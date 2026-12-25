@@ -38,6 +38,19 @@ const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 ## Centralized media path and extension allowlist validator.
 const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
 
+## Counter tracking ZIP archive opens via `_open_and_validate_zip` for regression tests.
+static var _zip_open_count: int = 0
+
+
+## Returns the number of ZIP archive opens recorded since the last reset.
+static func get_zip_open_count() -> int:
+	return _zip_open_count
+
+
+## Resets the ZIP archive open counter used by single-pass import tests.
+static func reset_zip_open_count() -> void:
+	_zip_open_count = 0
+
 
 ## Returns true if `entry_path` has a lowercase extension allowed for Ref Board media.
 static func is_allowed_media_path(entry_path: String) -> bool:
@@ -325,6 +338,7 @@ static func _open_and_validate_zip(zip_path: String, budget: Dictionary) -> Dict
 	if not bool(header_res.get("ok", false)):
 		return header_res
 	var reader: ZIPReader = ZIPReader.new()
+	_zip_open_count += 1
 	var open_err: Error = reader.open(abs_zip)
 	if open_err != OK:
 		return {"ok": false, "error": "Could not open ZIP archive (err %d)" % int(open_err)}

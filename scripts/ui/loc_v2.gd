@@ -1054,6 +1054,18 @@ const STRINGS_V2: Dictionary = {
 		"en": "Exported bundle: %s",
 		"ru": "Архив экспортирован: %s"
 	},
+	"status_exporting_bundle": {
+		"en": "Exporting bundle...",
+		"ru": "Экспорт архива..."
+	},
+	"status_importing_bundle": {
+		"en": "Importing project...",
+		"ru": "Импорт проекта..."
+	},
+	"status_bundle_busy": {
+		"en": "Another export/import is already in progress.",
+		"ru": "Другой экспорт или импорт уже выполняется."
+	},
 	"status_exported_file": {
 		"en": "Exported: %s",
 		"ru": "Экспортировано: %s"

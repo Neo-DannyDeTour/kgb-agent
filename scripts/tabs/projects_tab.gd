@@ -44,6 +44,9 @@ var _pending_delete_id: String = ""
 ## Guard preventing recursive preset <-> SpinBox sync loops.
 var _suppress_preset_sync: bool = false
 
+## Guard preventing concurrent async bundle export/import operations.
+var _bundle_op_busy: bool = false
+
 ## Top dismissible quick-start strip controls.
 @onready var _quick_start_panel: PanelContainer = $RootVBox/QuickStartPanel
 @onready var _quick_start_title: Label = (
@@ -708,9 +711,21 @@ func _on_export_engine_selected(id: int, proj_id: String) -> void:
 	)
 
 
-## Exports an existing project and its Ref Board media as a `.kgb.zip` bundle.
+## Exports an existing project and its Ref Board media as a `.kgb.zip` bundle asynchronously.
 func _on_export_bundle_pressed(proj_id: String) -> void:
-	var res: Dictionary = DataStore.export_project_bundle(proj_id)
+	if _bundle_op_busy:
+		_status_label.text = Loc.t("status_bundle_busy")
+		return
+	_bundle_op_busy = true
+	_status_label.text = Loc.t("status_exporting_bundle")
+	DataStore.export_project_bundle_async(proj_id, _on_export_bundle_completed)
+
+
+## Updates UI status when asynchronous `.kgb.zip` bundle export completes.
+func _on_export_bundle_completed(res: Dictionary) -> void:
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
+	_bundle_op_busy = false
 	if bool(res.get("ok", false)):
 		_status_label.text = Loc.t("status_exported_bundle") % str(res.get("path", ""))
 	else:
@@ -734,13 +749,25 @@ func _on_export_structured_pressed(proj_id: String, fmt: String) -> void:
 		_status_label.text = Loc.t("status_exported_file") % out_path
 
 
-## Executes confirmed import, activates the new project, and opens Beat Studio.
+## Executes confirmed import asynchronously, activates the new project, and opens Beat Studio.
 func _on_import_confirmed() -> void:
+	if _bundle_op_busy:
+		_status_label.text = Loc.t("status_bundle_busy")
+		return
 	var path: String = _pending_import_path
 	_pending_import_path = ""
 	if path.is_empty():
 		return
-	var res: Dictionary = DataStore.import_project_file(path)
+	_bundle_op_busy = true
+	_status_label.text = Loc.t("status_importing_bundle")
+	DataStore.import_project_file_async(path, _on_import_completed)
+
+
+## Updates UI status, refreshes cards, and switches to Beat Studio after async import finishes.
+func _on_import_completed(res: Dictionary) -> void:
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
+	_bundle_op_busy = false
 	if not bool(res.get("ok", false)):
 		_status_label.text = Loc.t("status_import_failed") % str(res.get("error", ""))
 		return
