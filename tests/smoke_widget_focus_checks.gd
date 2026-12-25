@@ -240,6 +240,17 @@ static func _test_beat_matrix_cell_gui_input(
 
 	matrix_cell_cls.call(&"clear_kb_drag_payload")
 	cell.grab_focus()
+	var focus_sb: StyleBoxFlat = cell.get_theme_stylebox(&"panel") as StyleBoxFlat
+	check_fn.call(
+		focus_sb != null
+		and focus_sb.border_width_left == 2
+		and focus_sb.border_width_top == 2
+		and focus_sb.border_width_right == 2
+		and focus_sb.border_width_bottom == 2
+		and focus_sb.border_color.is_equal_approx(ThemeBuilder.FOCUS_RING),
+		"BeatMatrixCell applies 2px FOCUS_RING border when focused"
+	)
+
 	cell._gui_input(_make_key_event(KEY_SPACE))
 	check_fn.call(
 		clicks.size() == 3
@@ -249,15 +260,72 @@ static func _test_beat_matrix_cell_gui_input(
 		"BeatMatrixCell._gui_input routes KEY_SPACE to cell_clicked when focused"
 	)
 
+	var listener_events: Array[Dictionary] = []
+	var listener_cb: Callable = func(old_p: Dictionary, new_p: Dictionary) -> void:
+		listener_events.append({"old": old_p, "new": new_p})
+	matrix_cell_cls.call(&"set_kb_drag_payload_listener", listener_cb)
+
 	cell._gui_input(_make_key_event(KEY_M))
 	var kb_payload_var: Variant = matrix_cell_cls.call(&"get_kb_drag_payload")
 	var kb_payload: Dictionary = kb_payload_var if kb_payload_var is Dictionary else {}
+	var pickup_sb: StyleBoxFlat = cell.get_theme_stylebox(&"panel") as StyleBoxFlat
 	check_fn.call(
 		bool(matrix_cell_cls.call(&"has_kb_drag_payload"))
 		and str(kb_payload.get("from_coord", "")) == "a0_r0_c0",
 		"BeatMatrixCell._gui_input routes KEY_M to keyboard pick-up when focused"
 	)
+	check_fn.call(
+		pickup_sb != null
+		and pickup_sb.border_width_left == 2
+		and pickup_sb.border_width_top == 2
+		and pickup_sb.border_width_right == 2
+		and pickup_sb.border_width_bottom == 2
+		and pickup_sb.border_color.is_equal_approx(ThemeBuilder.STATUS_WARN),
+		"BeatMatrixCell applies 2px STATUS_WARN border when picked up"
+	)
+
+	# Selected + color-tagged cell keeps SELECT_BG_COLOR and 4px left stripe while picked up or focused.
+	cell.call(&"setup", 0, 0, 0, {
+		"custom_title": "Tagged Hook",
+		"synopsis": "Scene summary",
+		"beat_ids": [1],
+		"color_tag": "blue"
+	})
+	cell.call(&"set_selected", true)
+	cell.call(&"refresh_panel_style")
+	var tagged_pickup_sb: StyleBoxFlat = cell.get_theme_stylebox(&"panel") as StyleBoxFlat
+	var sel_bg: Color = matrix_cell_cls.get(&"SELECT_BG_COLOR") as Color
+	check_fn.call(
+		tagged_pickup_sb != null
+		and tagged_pickup_sb.bg_color.is_equal_approx(sel_bg)
+		and tagged_pickup_sb.border_color.is_equal_approx(ThemeBuilder.STATUS_WARN)
+		and tagged_pickup_sb.border_width_left == 4
+		and tagged_pickup_sb.border_width_top == 2,
+		"BeatMatrixCell keeps SELECT_BG_COLOR and 4px left stripe when selected, color-tagged, and picked up"
+	)
+
 	matrix_cell_cls.call(&"clear_kb_drag_payload")
+	cell.call(&"refresh_panel_style")
+	var tagged_focus_sb: StyleBoxFlat = cell.get_theme_stylebox(&"panel") as StyleBoxFlat
+	check_fn.call(
+		tagged_focus_sb != null
+		and tagged_focus_sb.bg_color.is_equal_approx(sel_bg)
+		and tagged_focus_sb.border_color.is_equal_approx(ThemeBuilder.FOCUS_RING)
+		and tagged_focus_sb.border_width_left == 4
+		and tagged_focus_sb.border_width_top == 2,
+		"BeatMatrixCell keeps SELECT_BG_COLOR and 4px left stripe when selected, color-tagged, and focused"
+	)
+	check_fn.call(
+		listener_events.size() == 2
+		and (listener_events[0]["old"] as Dictionary).is_empty()
+		and str((listener_events[0]["new"] as Dictionary).get("from_coord", "")) == "a0_r0_c0"
+		and str((listener_events[1]["old"] as Dictionary).get("from_coord", "")) == "a0_r0_c0"
+		and (listener_events[1]["new"] as Dictionary).is_empty(),
+		"BeatMatrixCell payload listener receives old and new payloads on set and clear"
+	)
+	matrix_cell_cls.call(&"clear_kb_drag_payload_listener", listener_cb)
+	cell.call(&"set_selected", false)
+	cell.release_focus()
 
 
 static func _make_mouse_btn_event(

@@ -91,6 +91,9 @@ const DROP_BG_COLOR: Color = Color(0.10, 0.22, 0.24, 1.0)
 ## Shared keyboard pick-up/place payload matching drag-and-drop dictionary format.
 static var _kb_drag_payload: Dictionary = {}
 
+## Optional static callback invoked with `(old_payload, new_payload)` on pickup changes.
+static var _kb_drag_payload_listener: Callable = Callable()
+
 ## Canonical coordinate key (`a{act}_r{row}_c{col}`).
 var coord_key: String = ""
 
@@ -247,14 +250,33 @@ static func get_kb_drag_payload() -> Dictionary:
 	return _kb_drag_payload
 
 
-## Stores the active keyboard pick-up payload dictionary.
+## Registers a listener notified with `(old_payload, new_payload)` on pickup changes.
+static func set_kb_drag_payload_listener(listener: Callable) -> void:
+	_kb_drag_payload_listener = listener
+
+
+## Clears the pickup listener unconditionally or only when it matches `listener`.
+static func clear_kb_drag_payload_listener(listener: Callable = Callable()) -> void:
+	if not listener.is_valid() or _kb_drag_payload_listener == listener:
+		_kb_drag_payload_listener = Callable()
+
+
+## Stores the active keyboard pick-up payload dictionary and notifies any listener.
 static func set_kb_drag_payload(payload: Dictionary) -> void:
-	_kb_drag_payload = payload
+	var prev_payload: Dictionary = _kb_drag_payload.duplicate(true)
+	_kb_drag_payload = payload.duplicate(true)
+	if _kb_drag_payload_listener.is_valid():
+		_kb_drag_payload_listener.call(prev_payload, _kb_drag_payload.duplicate(true))
 
 
-## Clears any active keyboard pick-up payload.
+## Clears any active keyboard pick-up payload and notifies any listener.
 static func clear_kb_drag_payload() -> void:
+	if _kb_drag_payload.is_empty():
+		return
+	var prev_payload: Dictionary = _kb_drag_payload.duplicate(true)
 	_kb_drag_payload = {}
+	if _kb_drag_payload_listener.is_valid():
+		_kb_drag_payload_listener.call(prev_payload, {})
 
 
 ## Returns true when a keyboard pick-up payload is active.
@@ -830,7 +852,7 @@ static func _ensure_shared_styles() -> void:
 	)
 
 
-## Applies panel fill, border, color tag stripe, and drag-hover indicator styles.
+## Applies panel fill, border, color tag stripe, focus/pickup, and drag-hover styles.
 func _apply_panel_style(beat_ids: Array[int] = []) -> void:
 	_ensure_shared_styles()
 	if _drop_bar != null:
@@ -845,13 +867,37 @@ func _apply_panel_style(beat_ids: Array[int] = []) -> void:
 		drop_box.border_width_bottom = 2
 		add_theme_stylebox_override(&"panel", drop_box)
 		return
+	var color_tag: String = (
+		BeatCardColorsCls.normalize_tag(_cell_data.get("color_tag", ""))
+		if is_filled
+		else ""
+	)
+	var picked: bool = _is_kb_pickup_source()
+	var focused: bool = has_focus()
+	if picked or focused:
+		var state_border: Color = (
+			ThemeBuilder.STATUS_WARN if picked else ThemeBuilder.FOCUS_RING
+		)
+		var state_bg: Color = ThemeBuilder.BG_BASE
+		if _is_selected:
+			state_bg = SELECT_BG_COLOR
+		elif is_filled:
+			state_bg = BeatCardColorsCls.get_bg_color(color_tag, ThemeBuilder.BG_ELEVATED)
+		var state_box: StyleBoxFlat = ThemeBuilder.make_flat_box(
+			state_bg, state_border, 5, 6, 6
+		)
+		state_box.border_width_left = 4 if not color_tag.is_empty() else 2
+		state_box.border_width_top = 2
+		state_box.border_width_right = 2
+		state_box.border_width_bottom = 2
+		add_theme_stylebox_override(&"panel", state_box)
+		return
 	if _is_selected:
 		add_theme_stylebox_override(&"panel", _panel_selected_box)
 		return
 	if not is_filled:
 		add_theme_stylebox_override(&"panel", _panel_empty_box)
 		return
-	var color_tag: String = BeatCardColorsCls.normalize_tag(_cell_data.get("color_tag", ""))
 	var default_border: Color = (
 		ThemeBuilder.STATUS_WARN if beat_ids.has(31) else ThemeBuilder.ACCENT
 	)
@@ -927,6 +973,11 @@ func _on_synopsis_edit_gui_input(event: InputEvent) -> void:
 			elif (kev.keycode == KEY_ENTER or kev.keycode == KEY_KP_ENTER) and not kev.shift_pressed:
 				commit_inline_edit()
 				_synopsis_edit.accept_event()
+
+## Public wrapper refreshing panel styling for current cell, focus, and pickup state.
+func refresh_panel_style() -> void:
+	_refresh_panel_style()
+
 
 ## Recomputes panel styling using current cell data and focus/pickup state.
 func _refresh_panel_style() -> void:

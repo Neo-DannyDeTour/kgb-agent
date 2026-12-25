@@ -484,6 +484,105 @@ func _test_split_keyboard_workflows(
 		"Escape with focus inside BeatStudioTab clears standalone kb drag payload"
 	)
 
+	# Picking up bank cards, switching pickup, and Escape on another card/tab refreshes source borders
+	var active_bank: Array = studio_tab.call(&"_get_active_bank") as Array
+	active_bank.append({
+		"uid": "bk_test_1", "beat_ids": [1], "custom_title": "Bank Card 1",
+		"synopsis": "First bank card", "notes": "", "locked": false
+	})
+	active_bank.append({
+		"uid": "bk_test_2", "beat_ids": [2], "custom_title": "Bank Card 2",
+		"synopsis": "Second bank card", "notes": "", "locked": false
+	})
+	studio_tab.call(&"_rebuild_bank_ui")
+	var bank_map: Dictionary = studio_tab.get(&"_bank_cards_by_uid") as Dictionary
+	var card1: Control = bank_map.get("bk_test_1") as Control
+	var card2: Control = bank_map.get("bk_test_2") as Control
+	_check(card1 != null and card2 != null, "Seeded two BeatBankCard instances in BeatStudioTab")
+	if card1 != null and card2 != null:
+		card1.grab_focus()
+		card1._gui_input(_make_key(KEY_M))
+		var c1_picked_sb: StyleBoxFlat = card1.get_theme_stylebox(&"panel") as StyleBoxFlat
+		_check(
+			c1_picked_sb != null
+			and c1_picked_sb.border_width_left == 2
+			and c1_picked_sb.border_color.is_equal_approx(ThemeBuilder.STATUS_WARN),
+			"Picked-up BeatBankCard shows 2px STATUS_WARN border"
+		)
+
+		# Switching pickup directly to card2 clears card1's warning border
+		card2.grab_focus()
+		card2._gui_input(_make_key(KEY_M))
+		var c1_after_switch: StyleBoxFlat = card1.get_theme_stylebox(&"panel") as StyleBoxFlat
+		var c2_picked_sb: StyleBoxFlat = card2.get_theme_stylebox(&"panel") as StyleBoxFlat
+		_check(
+			c1_after_switch != null
+			and c1_after_switch.border_width_left == 1
+			and not c1_after_switch.border_color.is_equal_approx(ThemeBuilder.STATUS_WARN)
+			and c2_picked_sb != null
+			and c2_picked_sb.border_width_left == 2
+			and c2_picked_sb.border_color.is_equal_approx(ThemeBuilder.STATUS_WARN),
+			"Switching pickup between BeatBankCards refreshes previous source card border"
+		)
+
+		# Pressing Escape on card1 clears card2's warning border
+		card1.grab_focus()
+		card1._gui_input(_make_key(KEY_ESCAPE))
+		var c2_after_card_esc: StyleBoxFlat = card2.get_theme_stylebox(&"panel") as StyleBoxFlat
+		_check(
+			not bool(cell_cls.call(&"has_kb_drag_payload"))
+			and c2_after_card_esc != null
+			and c2_after_card_esc.border_width_left == 1
+			and not c2_after_card_esc.border_color.is_equal_approx(ThemeBuilder.STATUS_WARN),
+			"Escape on another BeatBankCard clears original source card warning border"
+		)
+
+		# Picking up card1 then pressing Escape on another BeatStudioTab control clears card1 border
+		card1.grab_focus()
+		card1._gui_input(_make_key(KEY_M))
+		if studio_focus_ctrl != null:
+			studio_focus_ctrl.grab_focus()
+		root.push_input(_make_key(KEY_ESCAPE))
+		var c1_after_tab_esc: StyleBoxFlat = card1.get_theme_stylebox(&"panel") as StyleBoxFlat
+		_check(
+			not bool(cell_cls.call(&"has_kb_drag_payload"))
+			and c1_after_tab_esc != null
+			and c1_after_tab_esc.border_width_left == 1
+			and not c1_after_tab_esc.border_color.is_equal_approx(ThemeBuilder.STATUS_WARN),
+			"Escape routed through BeatStudioTab clears source BeatBankCard warning border"
+		)
+
+	# Multi-cell pickup refreshes all source cells on set and Escape clear
+	var cells_map: Dictionary = studio_tab.get(&"_cells_by_coord") as Dictionary
+	var mcell_a: Control = cells_map.get("a0_r0_c0") as Control
+	var mcell_b: Control = cells_map.get("a0_r0_c1") as Control
+	if mcell_a != null and mcell_b != null:
+		var multi_coords: Array[String] = ["a0_r0_c0", "a0_r0_c1"]
+		studio_tab.call(&"_apply_selection_change", multi_coords)
+		cell_cls.call(&"set_kb_drag_payload", {
+			"type": str(cell_cls.get(&"DRAG_TYPE_MULTI")),
+			"from_coords": multi_coords
+		})
+		var sb_a_pick: StyleBoxFlat = mcell_a.get_theme_stylebox(&"panel") as StyleBoxFlat
+		var sb_b_pick: StyleBoxFlat = mcell_b.get_theme_stylebox(&"panel") as StyleBoxFlat
+		_check(
+			sb_a_pick != null and sb_b_pick != null
+			and sb_a_pick.border_color.is_equal_approx(ThemeBuilder.STATUS_WARN)
+			and sb_b_pick.border_color.is_equal_approx(ThemeBuilder.STATUS_WARN),
+			"Multi-cell keyboard pickup highlights all source BeatMatrixCells with STATUS_WARN"
+		)
+		if studio_focus_ctrl != null:
+			studio_focus_ctrl.grab_focus()
+		root.push_input(_make_key(KEY_ESCAPE))
+		var sb_a_clr: StyleBoxFlat = mcell_a.get_theme_stylebox(&"panel") as StyleBoxFlat
+		var sb_b_clr: StyleBoxFlat = mcell_b.get_theme_stylebox(&"panel") as StyleBoxFlat
+		_check(
+			sb_a_clr != null and sb_b_clr != null
+			and not (sb_a_clr.border_width_top == 2 and sb_a_clr.border_color.is_equal_approx(ThemeBuilder.STATUS_WARN))
+			and not (sb_b_clr.border_width_top == 2 and sb_b_clr.border_color.is_equal_approx(ThemeBuilder.STATUS_WARN)),
+			"Escape clears multi-cell pickup warning borders across all source BeatMatrixCells"
+		)
+
 	# Closing split mode via Ctrl+\ when focus is in docked ScreenplayTab moves focus to visible primary tab
 	if script_focus_ctrl != null:
 		script_focus_ctrl.grab_focus()
