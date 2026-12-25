@@ -17,8 +17,17 @@ static func export_project_fdx(
 	var beats: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(
 		project, chapter_filter_id
 	)
-	var bodies: Array[String] = []
+	var content_lines: Array[String] = []
+	var last_ch_id: String = ""
 	for beat: Dictionary in beats:
+		var ch_id: String = str(beat.get("chapter_id", ""))
+		if ch_id != last_ch_id:
+			var ch_num: int = maxi(1, int(beat.get("chapter_num", 1)))
+			var ch_title: String = str(beat.get("chapter_title", "Chapter %d" % ch_num)).strip_edges()
+			if ch_title.is_empty():
+				ch_title = "Chapter %d" % ch_num
+			content_lines.append(_format_fdx_meta_paragraph("chapter_heading", ch_title, "    "))
+			last_ch_id = ch_id
 		var resolved: Dictionary = ScreenplayModelCls.resolve_beat_content(beat, beat_scripts)
 		var unified: String = str(resolved.get("unified_body", ""))
 		var seq_code: String = str(beat.get("seq_code", "")).strip_edges()
@@ -38,9 +47,8 @@ static func export_project_fdx(
 				beat_lines.append("")
 			beat_lines.append(unified)
 		if not beat_lines.is_empty():
-			bodies.append("\n".join(beat_lines))
-	var combined_fountain: String = "\n\n".join(bodies)
-	return export_fountain_to_fdx(combined_fountain, tp)
+			content_lines.append_array(_fountain_to_fdx_content_lines("\n".join(beat_lines)))
+	return _wrap_fdx_document(content_lines, tp)
 
 
 ## Exports Fountain screenplay text and title-page metadata to Final Draft `.fdx` XML.
@@ -48,12 +56,31 @@ static func export_fountain_to_fdx(
 	fountain_text: String,
 	title_page: Dictionary = {}
 ) -> String:
-	var tokens: Array[Dictionary] = ScreenplayModelCls.parse_fountain_ast(fountain_text)
+	var content_lines: Array[String] = _fountain_to_fdx_content_lines(fountain_text)
+	return _wrap_fdx_document(content_lines, title_page)
+
+
+## Wraps FDX `<Content>` lines and title-page metadata in a Final Draft Version 4 document.
+static func _wrap_fdx_document(
+	content_lines: Array[String],
+	title_page: Dictionary
+) -> String:
 	var lines: Array[String] = [
 		"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\" ?>",
 		"<FinalDraft DocumentType=\"Script\" Template=\"No\" Version=\"4\">",
 		"  <Content>"
 	]
+	lines.append_array(content_lines)
+	lines.append("  </Content>")
+	lines.append_array(_build_fdx_title_page(title_page))
+	lines.append("</FinalDraft>")
+	return "\n".join(lines) + "\n"
+
+
+## Converts Fountain screenplay text into FDX `<Content>` child XML lines.
+static func _fountain_to_fdx_content_lines(fountain_text: String) -> Array[String]:
+	var tokens: Array[Dictionary] = ScreenplayModelCls.parse_fountain_ast(fountain_text)
+	var lines: Array[String] = []
 	var pending_page_break: bool = false
 	var idx: int = 0
 	var count: int = tokens.size()
@@ -70,9 +97,20 @@ static func export_fountain_to_fdx(
 			var raw_sec: String = str(tok.get("raw", "")).strip_edges()
 			if _is_entity_tag_line(raw_sec):
 				lines.append(_format_fdx_meta_paragraph("entity_tags", raw_sec, "    "))
+			elif not raw_sec.is_empty():
+				lines.append(_format_fdx_meta_paragraph("section", raw_sec, "    "))
 			idx += 1
 			continue
-		if ttype in ["blank", "boneyard", "synopsis", "note"]:
+		if ttype == "synopsis" or ttype == "note":
+			var meta_txt: String = str(tok.get("text", "")).strip_edges()
+			if not meta_txt.is_empty():
+				lines.append(
+					_format_fdx_meta_paragraph("synopsis", meta_txt, "    ")
+					if ttype == "synopsis" else _format_fdx_script_note(meta_txt, "    ")
+				)
+			idx += 1
+			continue
+		if ttype in ["blank", "boneyard"]:
 			idx += 1
 			continue
 		if ttype == "page_break":
@@ -113,10 +151,7 @@ static func export_fountain_to_fdx(
 		lines.append(_format_fdx_paragraph(tok, pending_page_break, "    "))
 		pending_page_break = false
 		idx += 1
-	lines.append("  </Content>")
-	lines.append_array(_build_fdx_title_page(title_page))
-	lines.append("</FinalDraft>")
-	return "\n".join(lines) + "\n"
+	return lines
 
 
 ## Parses a Final Draft `.fdx` XML string using Godot's `XMLParser` into importable chapter/beats.
@@ -153,7 +188,11 @@ static func parse_fdx(
 	var in_title_page: bool = false
 	var in_dual: bool = false
 	var dual_speaker_idx: int = 0
-	var in_paragraph: bool = false
+	var para_depth: int = 0
+	var outer_para_depth: int = 0
+	var note_depth: int = 0
+	var note_paras: Array[String] = []
+	var note_cur_buf: String = ""
 	var in_text: bool = false
 	var cur_para: Dictionary = {}
 	var cur_style: String = ""
@@ -172,17 +211,32 @@ static func parse_fdx(
 			elif ename == "DualDialogue" and not is_empty_el:
 				in_dual = true
 				dual_speaker_idx = 0
+			elif ename == "ScriptNote" and not is_empty_el:
+				note_depth += 1
+				if note_depth == 1:
+					note_paras = []
+					note_cur_buf = ""
 			elif ename == "Paragraph":
+				if is_empty_el:
+					continue
+				para_depth += 1
+				if note_depth > 0:
+					if note_depth == 1:
+						note_cur_buf = ""
+					continue
+				if not in_title_page and not in_content:
+					continue
+				if outer_para_depth > 0:
+					continue
 				var p_type: String = _get_attr(parser, "Type", "")
 				var p_align: String = _get_attr(parser, "Alignment", "")
 				var p_pb: bool = _get_attr(parser, "StartsNewPage", "").to_lower() == "yes"
 				var p_field: String = _get_attr(parser, "KgbField", "")
-				if is_empty_el:
-					continue
+				var p_num: String = _get_attr(parser, "Number", "").strip_edges()
 				if not in_title_page and p_type.is_empty() and not in_dual:
 					# Outer wrapper <Paragraph> around <DualDialogue>
 					continue
-				in_paragraph = true
+				outer_para_depth = para_depth
 				cur_runs = []
 				var is_dual_second: bool = false
 				if in_dual and p_type == "Character":
@@ -193,36 +247,67 @@ static func parse_fdx(
 					"alignment": p_align,
 					"starts_new_page": p_pb,
 					"dual_second": is_dual_second,
-					"kgb_field": p_field
+					"kgb_field": p_field,
+					"number": p_num,
+					"notes": [] as Array[String]
 				}
-			elif ename == "Text" and in_paragraph and not is_empty_el:
+			elif ename == "Text" and not is_empty_el and (outer_para_depth > 0 or note_depth > 0):
 				in_text = true
 				cur_style = _get_attr(parser, "Style", "")
 		elif ntype == XMLParser.NODE_TEXT or ntype == XMLParser.NODE_CDATA:
-			if in_paragraph and in_text:
+			if in_text:
 				var txt: String = _unescape_xml(parser.get_node_data())
 				if not txt.is_empty():
-					cur_runs.append({"text": txt, "style": cur_style})
+					if note_depth > 0:
+						note_cur_buf += txt
+					elif outer_para_depth > 0:
+						cur_runs.append({"text": txt, "style": cur_style})
 		elif ntype == XMLParser.NODE_ELEMENT_END:
 			var end_name: String = parser.get_node_name()
 			if end_name == "Text":
 				in_text = false
 				cur_style = ""
-			elif end_name == "Paragraph" and in_paragraph:
-				in_paragraph = false
-				if in_title_page:
-					cur_para["text"] = _join_text_runs_plain(cur_runs)
-					tp_paragraphs.append(cur_para)
-				elif in_content:
-					var kgb_f: String = str(cur_para.get("kgb_field", "")).strip_edges()
-					cur_para["text"] = (
-						_join_text_runs_plain(cur_runs)
-						if not kgb_f.is_empty()
-						else _join_text_runs_to_fountain(cur_runs)
-					)
-					raw_paragraphs.append(cur_para)
-				cur_para = {}
-				cur_runs = []
+			elif end_name == "ScriptNote" and note_depth > 0:
+				note_depth -= 1
+				if note_depth == 0:
+					var rem_note: String = _normalize_note_line(note_cur_buf)
+					if not rem_note.is_empty():
+						note_paras.append(rem_note)
+					note_cur_buf = ""
+					if not note_paras.is_empty() and not in_title_page:
+						if outer_para_depth > 0:
+							var p_notes_arr: Array[String] = cur_para["notes"]
+							p_notes_arr.append_array(note_paras)
+						elif in_content:
+							raw_paragraphs.append({
+								"type": "General", "alignment": "", "starts_new_page": false,
+								"dual_second": false, "kgb_field": "", "number": "",
+								"text": "", "notes": note_paras.duplicate()
+							})
+					note_paras = []
+			elif end_name == "Paragraph" and para_depth > 0:
+				if note_depth > 0:
+					if note_depth == 1:
+						var clean_np: String = _normalize_note_line(note_cur_buf)
+						if not clean_np.is_empty():
+							note_paras.append(clean_np)
+						note_cur_buf = ""
+				elif outer_para_depth > 0 and para_depth == outer_para_depth:
+					outer_para_depth = 0
+					if in_title_page:
+						cur_para["text"] = _join_text_runs_plain(cur_runs)
+						tp_paragraphs.append(cur_para)
+					elif in_content:
+						var kgb_f: String = str(cur_para.get("kgb_field", "")).strip_edges()
+						cur_para["text"] = (
+							_join_text_runs_plain(cur_runs)
+							if not kgb_f.is_empty()
+							else _join_text_runs_to_fountain(cur_runs)
+						)
+						raw_paragraphs.append(cur_para)
+					cur_para = {}
+					cur_runs = []
+				para_depth -= 1
 			elif end_name == "DualDialogue":
 				in_dual = false
 				dual_speaker_idx = 0
@@ -239,21 +324,28 @@ static func parse_fdx(
 			"error_code": "fdx_no_paragraphs"
 		}
 
-	var scenes: Array[Dictionary] = _group_fdx_paragraphs_into_beats(raw_paragraphs)
-	var all_fountain_parts: Array[String] = []
-	for sc: Dictionary in scenes:
-		var b_body: String = str(sc.get("body", "")).strip_edges()
-		if not b_body.is_empty():
-			all_fountain_parts.append(b_body)
 	var ch_title: String = str(tp.get("title", fallback_title)).strip_edges()
 	if ch_title.is_empty():
 		ch_title = "Imported FDX"
+	var chapters: Array[Dictionary] = _group_fdx_paragraphs_into_chapters(raw_paragraphs, ch_title)
+	var all_fountain_parts: Array[String] = []
+	var total_beats: int = 0
+	for ch_d: Dictionary in chapters:
+		var ch_beats: Array = ch_d.get("beats", [])
+		total_beats += ch_beats.size()
+		for sc_var: Variant in ch_beats:
+			if not (sc_var is Dictionary):
+				continue
+			var b_body: String = str((sc_var as Dictionary).get("body", "")).strip_edges()
+			if not b_body.is_empty():
+				all_fountain_parts.append(b_body)
+	var has_beats: bool = total_beats > 0
 	return {
-		"ok": not scenes.is_empty(),
-		"error": "" if not scenes.is_empty() else "No beats parsed from FDX",
-		"error_code": "" if not scenes.is_empty() else "fdx_no_beats",
+		"ok": has_beats,
+		"error": "" if has_beats else "No beats parsed from FDX",
+		"error_code": "" if has_beats else "fdx_no_beats",
 		"title_page": tp,
-		"chapters": [{"title": ch_title, "beats": scenes}],
+		"chapters": chapters,
 		"fountain": "\n\n".join(all_fountain_parts)
 	}
 
@@ -269,7 +361,13 @@ static func _format_fdx_paragraph(
 	var fdx_type: String = "Action"
 	var extra_attrs: String = ""
 	match ttype:
-		"scene_heading": fdx_type = "Scene Heading"
+		"scene_heading":
+			fdx_type = "Scene Heading"
+			var sn: Dictionary = _split_fountain_scene_number(text)
+			text = str(sn.get("heading", text))
+			var scene_num: String = str(sn.get("number", ""))
+			if not scene_num.is_empty():
+				extra_attrs += " Number=\"%s\"" % _escape_xml(scene_num)
 		"character": fdx_type = "Character"
 		"parenthetical": fdx_type = "Parenthetical"
 		"dialogue": fdx_type = "Dialogue"
@@ -298,6 +396,35 @@ static func _format_fdx_meta_paragraph(
 	)
 
 
+## Formats a Fountain note as a Final Draft-compatible `<ScriptNote>` paragraph.
+static func _format_fdx_script_note(text: String, indent: String) -> String:
+	return (
+		"%s<Paragraph Type=\"General\"><ScriptNote>"
+		+ "<Paragraph><Text>%s</Text></Paragraph></ScriptNote></Paragraph>"
+	) % [indent, _escape_xml(text)]
+
+
+## Splits a trailing Fountain `#scene_number#` suffix from a scene heading line.
+static func _split_fountain_scene_number(text: String) -> Dictionary:
+	var trimmed: String = text.strip_edges()
+	if not trimmed.ends_with("#") or trimmed.length() < 4:
+		return {"heading": text, "number": ""}
+	var open_idx: int = trimmed.rfind("#", trimmed.length() - 2)
+	if open_idx <= 0 or open_idx >= trimmed.length() - 2:
+		return {"heading": text, "number": ""}
+	var before_ch: String = trimmed.substr(open_idx - 1, 1)
+	if before_ch != " " and before_ch != "\t":
+		return {"heading": text, "number": ""}
+	var num: String = trimmed.substr(open_idx + 1, trimmed.length() - open_idx - 2).strip_edges()
+	if num.is_empty():
+		return {"heading": text, "number": ""}
+	for i: int in range(num.length()):
+		var c: String = num.substr(i, 1)
+		if not (_is_alnum(c) or c == "-" or c == "." or c == "_"):
+			return {"heading": text, "number": ""}
+	return {"heading": trimmed.substr(0, open_idx).strip_edges(), "number": num}
+
+
 ## Returns true if `line` is a `# <type>:<slug>` Game Bible entity tag line.
 static func _is_entity_tag_line(line: String) -> bool:
 	var trimmed: String = line.strip_edges()
@@ -321,7 +448,37 @@ static func _is_entity_tag_line(line: String) -> bool:
 
 ## Converts Fountain inline emphasis (`***`, `**`, `*`, `_`) into FDX `<Text>` runs.
 static func _fountain_inline_to_fdx_runs(text: String) -> String:
+	var run_dicts: Array[Dictionary] = []
+	_collect_fountain_inline_runs(text, false, false, false, run_dicts)
+	if run_dicts.is_empty():
+		return "<Text></Text>"
 	var runs: Array[String] = []
+	for rd: Dictionary in run_dicts:
+		var r_txt: String = str(rd.get("text", ""))
+		var style_parts: Array[String] = []
+		if bool(rd.get("bold", false)):
+			style_parts.append("Bold")
+		if bool(rd.get("italic", false)):
+			style_parts.append("Italic")
+		if bool(rd.get("underline", false)):
+			style_parts.append("Underline")
+		if style_parts.is_empty():
+			runs.append("<Text>%s</Text>" % _escape_xml(r_txt))
+		else:
+			runs.append(
+				"<Text Style=\"%s\">%s</Text>" % ["+".join(style_parts), _escape_xml(r_txt)]
+			)
+	return "".join(runs)
+
+
+## Recursively parses nested Fountain inline emphasis spans into styled run dictionaries.
+static func _collect_fountain_inline_runs(
+	text: String,
+	is_bold: bool,
+	is_italic: bool,
+	is_underline: bool,
+	out_runs: Array[Dictionary]
+) -> void:
 	var plain_buf: String = ""
 	var i: int = 0
 	var n: int = text.length()
@@ -333,59 +490,91 @@ static func _fountain_inline_to_fdx_runs(text: String) -> String:
 				plain_buf += nxt
 				i += 2
 				continue
-		if text.substr(i, 3) == "***":
+		if not (is_bold and is_italic) and text.substr(i, 3) == "***":
 			var c_bi: int = text.find("***", i + 3)
 			if c_bi > i + 3:
-				if not plain_buf.is_empty():
-					runs.append("<Text>%s</Text>" % _escape_xml(plain_buf))
+				var inner_bi: String = text.substr(i + 3, c_bi - i - 3)
+				if _is_valid_emphasis_inner(inner_bi):
+					_append_styled_run(out_runs, plain_buf, is_bold, is_italic, is_underline)
 					plain_buf = ""
-				runs.append(
-					"<Text Style=\"Bold+Italic\">%s</Text>"
-					% _escape_xml(text.substr(i + 3, c_bi - i - 3))
-				)
-				i = c_bi + 3
-				continue
-		if text.substr(i, 2) == "**":
+					_collect_fountain_inline_runs(inner_bi, true, true, is_underline, out_runs)
+					i = c_bi + 3
+					continue
+		if not is_bold and text.substr(i, 2) == "**":
 			var c_b: int = text.find("**", i + 2)
 			if c_b > i + 2:
-				if not plain_buf.is_empty():
-					runs.append("<Text>%s</Text>" % _escape_xml(plain_buf))
+				var inner_b: String = text.substr(i + 2, c_b - i - 2)
+				if _is_valid_emphasis_inner(inner_b):
+					_append_styled_run(out_runs, plain_buf, is_bold, is_italic, is_underline)
 					plain_buf = ""
-				runs.append(
-					"<Text Style=\"Bold\">%s</Text>" % _escape_xml(text.substr(i + 2, c_b - i - 2))
-				)
-				i = c_b + 2
-				continue
-		if ch == "*":
-			var c_i: int = text.find("*", i + 1)
+					_collect_fountain_inline_runs(inner_b, true, is_italic, is_underline, out_runs)
+					i = c_b + 2
+					continue
+		if not is_italic and ch == "*" and text.substr(i, 2) != "**":
+			var c_i: int = _find_close_single_star(text, i + 1)
 			if c_i > i + 1:
-				if not plain_buf.is_empty():
-					runs.append("<Text>%s</Text>" % _escape_xml(plain_buf))
+				var inner_i: String = text.substr(i + 1, c_i - i - 1)
+				if _is_valid_emphasis_inner(inner_i):
+					_append_styled_run(out_runs, plain_buf, is_bold, is_italic, is_underline)
 					plain_buf = ""
-				runs.append(
-					"<Text Style=\"Italic\">%s</Text>" % _escape_xml(text.substr(i + 1, c_i - i - 1))
-				)
-				i = c_i + 1
-				continue
-		if ch == "_":
+					_collect_fountain_inline_runs(inner_i, is_bold, true, is_underline, out_runs)
+					i = c_i + 1
+					continue
+		if not is_underline and ch == "_":
 			var prev_ok: bool = i == 0 or not _is_alnum(text.substr(i - 1, 1))
 			if prev_ok:
 				var c_u: int = _find_close_underscore(text, i + 1)
 				if c_u > i + 1:
-					if not plain_buf.is_empty():
-						runs.append("<Text>%s</Text>" % _escape_xml(plain_buf))
+					var inner_u: String = text.substr(i + 1, c_u - i - 1)
+					if _is_valid_emphasis_inner(inner_u):
+						_append_styled_run(out_runs, plain_buf, is_bold, is_italic, is_underline)
 						plain_buf = ""
-					runs.append(
-						"<Text Style=\"Underline\">%s</Text>"
-						% _escape_xml(text.substr(i + 1, c_u - i - 1))
-					)
-					i = c_u + 1
-					continue
+						_collect_fountain_inline_runs(inner_u, is_bold, is_italic, true, out_runs)
+						i = c_u + 1
+						continue
 		plain_buf += ch
 		i += 1
-	if not plain_buf.is_empty() or runs.is_empty():
-		runs.append("<Text>%s</Text>" % _escape_xml(plain_buf))
-	return "".join(runs)
+	_append_styled_run(out_runs, plain_buf, is_bold, is_italic, is_underline)
+
+
+## Appends a non-empty styled run dictionary to `out_runs`.
+static func _append_styled_run(
+	out_runs: Array[Dictionary],
+	txt: String,
+	is_bold: bool,
+	is_italic: bool,
+	is_underline: bool
+) -> void:
+	if not txt.is_empty():
+		out_runs.append({
+			"text": txt, "bold": is_bold, "italic": is_italic, "underline": is_underline
+		})
+
+
+## Returns true if `inner` satisfies Fountain emphasis boundary rules (no leading/trailing space).
+static func _is_valid_emphasis_inner(inner: String) -> bool:
+	if inner.is_empty():
+		return false
+	var first_ch: String = inner.substr(0, 1)
+	var last_ch: String = inner.substr(inner.length() - 1, 1)
+	return first_ch != " " and first_ch != "\t" and last_ch != " " and last_ch != "\t"
+
+
+## Finds a closing single `*` not belonging to an interior `**` pair.
+static func _find_close_single_star(text: String, start_idx: int) -> int:
+	var n: int = text.length()
+	var j: int = start_idx
+	while j < n:
+		if text.substr(j, 1) == "\\":
+			j += 2
+			continue
+		if text.substr(j, 2) == "**" and text.substr(j, 3) != "***":
+			j += 2
+			continue
+		if text.substr(j, 1) == "*":
+			return j
+		j += 1
+	return -1
 
 
 ## Builds the `<TitlePage>` XML block from extended title-page metadata.
@@ -452,6 +641,45 @@ static func _populate_title_page_from_fdx(
 			tp["author"] = non_empty[1]
 
 
+## Splits parsed FDX `<Content>` paragraphs into chapter dicts using `chapter_heading` markers.
+static func _group_fdx_paragraphs_into_chapters(
+	paragraphs: Array[Dictionary],
+	default_ch_title: String
+) -> Array[Dictionary]:
+	var has_ch_markers: bool = false
+	for p: Dictionary in paragraphs:
+		if str(p.get("kgb_field", "")).strip_edges() == "chapter_heading":
+			has_ch_markers = true
+			break
+	if not has_ch_markers:
+		var single_beats: Array[Dictionary] = _group_fdx_paragraphs_into_beats(paragraphs)
+		if single_beats.is_empty():
+			return []
+		return [{"title": default_ch_title, "beats": single_beats}]
+	var raw_groups: Array[Dictionary] = []
+	var cur_group: Dictionary = {}
+	for p: Dictionary in paragraphs:
+		if str(p.get("kgb_field", "")).strip_edges() == "chapter_heading":
+			var ch_t: String = str(p.get("text", "")).strip_edges()
+			if ch_t.is_empty():
+				ch_t = "Chapter %d" % (raw_groups.size() + 1)
+			cur_group = {"title": ch_t, "paragraphs": [] as Array[Dictionary]}
+			raw_groups.append(cur_group)
+			continue
+		if cur_group.is_empty():
+			cur_group = {"title": default_ch_title, "paragraphs": [] as Array[Dictionary]}
+			raw_groups.append(cur_group)
+		var grp_paras: Array[Dictionary] = cur_group["paragraphs"]
+		grp_paras.append(p)
+	var chapters: Array[Dictionary] = []
+	for grp: Dictionary in raw_groups:
+		var grp_paras: Array[Dictionary] = grp["paragraphs"]
+		var ch_beats: Array[Dictionary] = _group_fdx_paragraphs_into_beats(grp_paras)
+		if not ch_beats.is_empty():
+			chapters.append({"title": str(grp.get("title", default_ch_title)), "beats": ch_beats})
+	return chapters
+
+
 ## Converts parsed FDX `<Content>` paragraphs into beat dicts grouped by KGB seq or Scene Heading.
 static func _group_fdx_paragraphs_into_beats(paragraphs: Array[Dictionary]) -> Array[Dictionary]:
 	var beats: Array[Dictionary] = []
@@ -467,8 +695,11 @@ static func _group_fdx_paragraphs_into_beats(paragraphs: Array[Dictionary]) -> A
 		var p_pb: bool = bool(p.get("starts_new_page", false))
 		var dual_second: bool = bool(p.get("dual_second", false))
 		var p_field: String = str(p.get("kgb_field", "")).strip_edges()
+		var p_num: String = str(p.get("number", "")).strip_edges()
 		var text: String = str(p.get("text", "")).strip_edges()
-		if text.is_empty():
+		var notes_var: Variant = p.get("notes")
+		var p_notes: Array = notes_var if notes_var is Array else []
+		if text.is_empty() and p_notes.is_empty():
 			continue
 		if p_field == "seq_heading":
 			if not cur_lines.is_empty() or has_beat_header or not cur_entity_tag_line.is_empty():
@@ -492,8 +723,26 @@ static func _group_fdx_paragraphs_into_beats(paragraphs: Array[Dictionary]) -> A
 				else "%s %s" % [cur_entity_tag_line, text]
 			)
 			continue
-		if p_type == "Scene Heading":
+		if p_field == "synopsis":
 			if not cur_lines.is_empty():
+				cur_lines.append("")
+			cur_lines.append("= %s" % text)
+			prev_type = "Synopsis"
+			continue
+		if p_field == "section":
+			if not cur_lines.is_empty():
+				cur_lines.append("")
+			cur_lines.append(text if text.begins_with("#") else "# %s" % text)
+			prev_type = "Section"
+			continue
+		if text.is_empty() and not p_notes.is_empty():
+			if not cur_lines.is_empty():
+				cur_lines.append("")
+			_append_fountain_notes(cur_lines, p_notes)
+			prev_type = "Note"
+			continue
+		if p_type == "Scene Heading":
+			if not has_beat_header and not cur_lines.is_empty():
 				beats.append({
 					"seq_code": cur_seq_code,
 					"title": cur_title if not cur_title.is_empty() else "Opening Scene",
@@ -505,6 +754,8 @@ static func _group_fdx_paragraphs_into_beats(paragraphs: Array[Dictionary]) -> A
 				cur_entity_tag_line = ""
 				cur_lines = []
 				has_beat_header = false
+			elif not cur_lines.is_empty():
+				cur_lines.append("")
 			if cur_title.is_empty():
 				cur_title = text
 			if p_pb:
@@ -513,7 +764,10 @@ static func _group_fdx_paragraphs_into_beats(paragraphs: Array[Dictionary]) -> A
 			var sh_line: String = (
 				text if ScreenplayModelCls.is_scene_heading(text) else ".%s" % text
 			)
+			if not p_num.is_empty() and not sh_line.ends_with("#%s#" % p_num):
+				sh_line = "%s #%s#" % [sh_line, p_num]
 			cur_lines.append(sh_line)
+			_append_fountain_notes(cur_lines, p_notes)
 			prev_type = p_type
 			continue
 		if p_pb:
@@ -559,6 +813,7 @@ static func _group_fdx_paragraphs_into_beats(paragraphs: Array[Dictionary]) -> A
 					cur_lines.append("!%s" % text)
 				else:
 					cur_lines.append(text)
+		_append_fountain_notes(cur_lines, p_notes)
 		prev_type = p_type
 	if not cur_lines.is_empty() or has_beat_header or not cur_entity_tag_line.is_empty():
 		beats.append({
@@ -570,6 +825,20 @@ static func _group_fdx_paragraphs_into_beats(paragraphs: Array[Dictionary]) -> A
 	return beats
 
 
+## Appends extracted `<ScriptNote>` lines as Fountain `[[note]]` syntax to `cur_lines`.
+static func _append_fountain_notes(cur_lines: Array[String], notes: Array) -> void:
+	for n_var: Variant in notes:
+		var clean_n: String = str(n_var).strip_edges()
+		if not clean_n.is_empty():
+			cur_lines.append("[[%s]]" % clean_n)
+
+
+## Normalizes raw `<ScriptNote>` paragraph text into a safe single-line Fountain note string.
+static func _normalize_note_line(raw_note: String) -> String:
+	var single: String = raw_note.replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
+	return single.replace("]]", "] ]").strip_edges()
+
+
 ## Joins FDX `<Text>` runs into plain text (used for `<TitlePage>` metadata).
 static func _join_text_runs_plain(runs: Array[Dictionary]) -> String:
 	var out: String = ""
@@ -578,7 +847,7 @@ static func _join_text_runs_plain(runs: Array[Dictionary]) -> String:
 	return out
 
 
-## Joins FDX `<Text>` runs into Fountain inline emphasis syntax.
+## Joins FDX `<Text>` runs into Fountain inline emphasis syntax with spaces outside markers.
 static func _join_text_runs_to_fountain(runs: Array[Dictionary]) -> String:
 	var out: String = ""
 	for r: Dictionary in runs:
@@ -587,16 +856,31 @@ static func _join_text_runs_to_fountain(runs: Array[Dictionary]) -> String:
 		var has_b: bool = style.contains("bold")
 		var has_i: bool = style.contains("italic")
 		var has_u: bool = style.contains("underline")
-		if has_b and has_i:
-			out += "***%s***" % txt
-		elif has_b:
-			out += "**%s**" % txt
-		elif has_i:
-			out += "*%s*" % txt
-		elif has_u:
-			out += "_%s_" % txt
-		else:
+		if not (has_b or has_i or has_u):
 			out += txt
+			continue
+		var n: int = txt.length()
+		var start_i: int = 0
+		while start_i < n and (txt.substr(start_i, 1) == " " or txt.substr(start_i, 1) == "\t"):
+			start_i += 1
+		var end_i: int = n - 1
+		while end_i >= start_i and (txt.substr(end_i, 1) == " " or txt.substr(end_i, 1) == "\t"):
+			end_i -= 1
+		if start_i > end_i:
+			out += txt
+			continue
+		var lead: String = txt.substr(0, start_i)
+		var core: String = txt.substr(start_i, end_i - start_i + 1)
+		var trail: String = txt.substr(end_i + 1)
+		if has_b and has_i:
+			core = "***%s***" % core
+		elif has_b:
+			core = "**%s**" % core
+		elif has_i:
+			core = "*%s*" % core
+		if has_u:
+			core = "_%s_" % core
+		out += lead + core + trail
 	return out
 
 

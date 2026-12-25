@@ -1,4 +1,4 @@
-## Importer for `.fountain` screenplays and `.md` outlines into ProjectSchema v2 projects.
+## Importer for `.fountain`, `.fdx` screenplays, and `.md` outlines into ProjectSchema v2 projects.
 class_name ScriptImporter
 extends RefCounted
 
@@ -8,6 +8,9 @@ const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 ## Screenplay model helper preload for scene heading detection.
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 
+## Final Draft codec preload for `.fdx` project import (acyclic).
+const FdxCodecCls = preload("res://scripts/data/fdx_codec.gd")
+
 ## Entity registry helper preload for initializing beat entity tags.
 const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
 
@@ -15,22 +18,35 @@ const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
 const PostGenExtractorCls = preload("res://scripts/data/post_gen_extractor.gd")
 
 
-## Reads a `.fountain` or `.md` file and returns a preview/import result dictionary.
+## Reads a `.fountain`, `.fdx`, or `.md` file and returns a preview/import result dictionary.
 static func parse_file(file_path: String) -> Dictionary:
 	var abs_path: String = ProjectSettings.globalize_path(file_path.strip_edges())
 	if abs_path.is_empty() or not FileAccess.file_exists(abs_path):
 		return {"ok": false, "error": "File not found"}
 	var ext: String = abs_path.get_extension().to_lower()
-	if ext != "fountain" and ext != "md":
+	if ext != "fountain" and ext != "md" and ext != "fdx":
 		return {"ok": false, "error": "Unsupported script format: .%s" % ext}
 	var text: String = FileAccess.get_file_as_string(abs_path)
 	var fallback_title: String = abs_path.get_file().get_basename().replace("_", " ").strip_edges()
 	if fallback_title.is_empty():
 		fallback_title = "Imported Project"
-	var proj: Dictionary = (
-		parse_fountain(text, fallback_title) if ext == "fountain"
-		else parse_markdown(text, fallback_title)
-	)
+	var proj: Dictionary = {}
+	if ext == "fdx":
+		var fdx_parsed: Dictionary = FdxCodecCls.parse_fdx(text, fallback_title)
+		if not bool(fdx_parsed.get("ok", false)):
+			var err_out: Dictionary = {
+				"ok": false,
+				"error": str(fdx_parsed.get("error", "Failed to parse FDX")),
+				"error_code": str(fdx_parsed.get("error_code", ""))
+			}
+			if fdx_parsed.has("error_args"):
+				err_out["error_args"] = fdx_parsed["error_args"]
+			return err_out
+		proj = _build_project_from_fdx(fdx_parsed, fallback_title)
+	elif ext == "fountain":
+		proj = parse_fountain(text, fallback_title)
+	else:
+		proj = parse_markdown(text, fallback_title)
 	var summaries: Array[String] = _build_chapter_summaries(proj)
 	var proposals: Dictionary = extract_import_proposals(proj)
 	return {
@@ -63,6 +79,50 @@ static func parse_fountain(text: String, fallback_title: String = "Imported Scri
 	var proj_title: String = str(title_page.get("title", fallback_title)).strip_edges()
 	if proj_title.is_empty():
 		proj_title = fallback_title
+	return _build_project_from_chapters(proj_title, title_page, raw_chapters)
+
+
+## Converts a parsed `FdxCodec.parse_fdx` payload into a normalized ProjectSchema v2 dictionary.
+static func _build_project_from_fdx(
+	fdx_parsed: Dictionary,
+	fallback_title: String = "Imported Script"
+) -> Dictionary:
+	var tp_var: Variant = fdx_parsed.get("title_page")
+	var title_page: Dictionary = (
+		tp_var if tp_var is Dictionary
+		else {"title": fallback_title, "credit": "Written by", "author": "", "draft_date": ""}
+	)
+	var proj_title: String = str(title_page.get("title", fallback_title)).strip_edges()
+	if proj_title.is_empty():
+		proj_title = fallback_title
+	var raw_chapters: Array[Dictionary] = []
+	var fdx_chs_var: Variant = fdx_parsed.get("chapters")
+	if fdx_chs_var is Array:
+		for ch_var: Variant in (fdx_chs_var as Array):
+			if not (ch_var is Dictionary):
+				continue
+			var ch_d: Dictionary = ch_var
+			var out_beats: Array[Dictionary] = []
+			var bs_var: Variant = ch_d.get("beats")
+			if bs_var is Array:
+				for b_var: Variant in (bs_var as Array):
+					if not (b_var is Dictionary):
+						continue
+					var b_d: Dictionary = b_var
+					var b_body: String = str(b_d.get("body", ""))
+					var b_lines: Array[String] = []
+					if not b_body.is_empty():
+						for ln: String in b_body.split("\n"):
+							b_lines.append(ln)
+					out_beats.append({
+						"seq_code": str(b_d.get("seq_code", "")),
+						"title": str(b_d.get("title", "")),
+						"lines": b_lines
+					})
+			raw_chapters.append({
+				"title": str(ch_d.get("title", "Chapter %d" % (raw_chapters.size() + 1))),
+				"beats": out_beats
+			})
 	return _build_project_from_chapters(proj_title, title_page, raw_chapters)
 
 

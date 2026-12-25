@@ -216,7 +216,7 @@ var _pending_export_content: String = ""
 @onready var _import_dialog: FileDialog = $ImportProjectDialog
 @onready var _export_dialog: FileDialog = $ExportFileDialog
 
-## Preview confirmation dialog for importing `.kgb.zip`, `.fountain`, and `.md` files.
+## Preview confirmation dialog for importing `.kgb.zip`, `.fountain`, `.fdx`, and `.md` files.
 @onready var _import_preview_dialog: ConfirmationDialog = $ImportPreviewDialog
 @onready var _import_preview_text: RichTextLabel = $ImportPreviewDialog/PreviewText
 
@@ -269,9 +269,10 @@ func _ready() -> void:
 	)
 	_import_btn.pressed.connect(_on_import_project_pressed)
 	_import_dialog.filters = PackedStringArray([
-		"*.kgb.zip, *.zip, *.fountain, *.md, *.json ; All Supported Projects",
+		"*.kgb.zip, *.zip, *.fountain, *.fdx, *.md, *.json ; All Supported Projects",
 		"*.kgb.zip, *.zip ; KGB Project Bundle (.kgb.zip)",
 		"*.fountain ; Fountain Screenplay (.fountain)",
+		"*.fdx ; Final Draft Screenplay (.fdx)",
 		"*.md ; Markdown Outline (.md)",
 		"*.json ; Project JSON (.json)"
 	])
@@ -779,7 +780,7 @@ func _on_duplicate_project_pressed(proj_id: String) -> void:
 	DataStore.duplicate_project(proj_id)
 
 
-## Opens the OS-native dialog to import `.kgb.zip`, `.fountain`, `.md`, or `.json` files.
+## Opens the OS-native dialog to import `.kgb.zip`, `.fountain`, `.fdx`, `.md`, or `.json` files.
 func _on_import_project_pressed() -> void:
 	_prepare_dialog_dir(_import_dialog)
 	FocusLifecycleCls.open_modal(_import_dialog, null, _import_btn)
