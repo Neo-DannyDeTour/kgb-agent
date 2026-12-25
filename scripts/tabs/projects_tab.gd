@@ -498,6 +498,7 @@ func _refresh_projects_list() -> void:
 
 	var query: String = _search_edit.text.strip_edges().to_lower()
 	var all_projects: Array[Dictionary] = DataStore.list_project_summaries()
+	var starter_id: String = StarterProjectLoaderCls.get_starter_project_id()
 	var shown_count: int = 0
 
 	for proj: Dictionary in all_projects:
@@ -508,7 +509,7 @@ func _refresh_projects_list() -> void:
 			var hay: String = (title + " " + premise + " " + fw_id).to_lower()
 			if not hay.contains(query):
 				continue
-		_projects_list.add_child(_build_project_card(proj))
+		_projects_list.add_child(_build_project_card(proj, starter_id))
 		shown_count += 1
 
 	_empty_hint.visible = (shown_count == 0)
@@ -516,7 +517,7 @@ func _refresh_projects_list() -> void:
 
 
 ## Builds a single interactive project card with metadata and action buttons.
-func _build_project_card(proj: Dictionary) -> PanelContainer:
+func _build_project_card(proj: Dictionary, starter_id: String = "") -> PanelContainer:
 	var proj_id: String = str(proj.get("id", ""))
 	var title: String = str(proj.get("title", proj_id))
 	var premise: String = str(proj.get("premise", "")).strip_edges()
@@ -621,7 +622,11 @@ func _build_project_card(proj: Dictionary) -> PanelContainer:
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn_row.add_child(spacer)
 
-	if proj_id == StarterProjectLoaderCls.get_starter_project_id():
+	var resolved_starter_id: String = (
+		starter_id if not starter_id.is_empty()
+		else StarterProjectLoaderCls.get_starter_project_id()
+	)
+	if proj_id == resolved_starter_id:
 		var reset_btn: Button = Button.new()
 		reset_btn.name = "ResetStarterCardBtn"
 		reset_btn.text = Loc.t("reset_starter_btn")
