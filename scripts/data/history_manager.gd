@@ -150,6 +150,30 @@ func clear_keep_current(current_snapshot: Dictionary) -> void:
 		_save_index_to_disk()
 
 
+## Replaces all history for `project_id` with ordered `{label, snapshot}` entries and flushes.
+func seed_snapshots(project_id: String, entries: Array[Dictionary]) -> void:
+	var safe_id: String = _sanitize_id(project_id)
+	if safe_id.is_empty():
+		return
+	if not _project_id.is_empty() and _project_id != safe_id:
+		_flush_project(_project_id)
+	delete_for_project(safe_id)
+	_project_id = safe_id
+	_entries.clear()
+	_current_index = -1
+	_next_seq = 1
+	for item: Dictionary in entries:
+		var snap_var: Variant = item.get("snapshot")
+		if not (snap_var is Dictionary):
+			continue
+		var snap: Dictionary = snap_var
+		if snap.is_empty():
+			continue
+		var label: String = str(item.get("label", "Initial State")).strip_edges()
+		push_snapshot(label if not label.is_empty() else "Initial State", snap)
+	flush()
+
+
 ## Returns lightweight metadata dictionaries (`index`, `label`, `time_str`, `ts`) for all entries.
 func get_entries_meta() -> Array[Dictionary]:
 	var meta: Array[Dictionary] = []

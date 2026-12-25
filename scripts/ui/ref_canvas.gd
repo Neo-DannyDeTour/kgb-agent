@@ -435,6 +435,7 @@ func _ensure_world_node() -> void:
 		return
 	_world = Control.new()
 	_world.name = "World"
+	_world.z_index = 2
 	_world.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_world.size = Vector2.ZERO
 	add_child(_world)

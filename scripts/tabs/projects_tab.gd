@@ -42,6 +42,7 @@ const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 ## Post-generation extractor and review dialog preloads for imported script entity sync.
 const PostGenExtractorCls = preload("res://scripts/data/post_gen_extractor.gd")
 const PostGenReviewDialogCls = preload("res://scripts/ui/post_gen_review_dialog.gd")
+const StarterProjectLoaderCls = preload("res://scripts/data/starter_project_loader.gd")
 
 ## Project ID queued for deletion confirmation.
 var _pending_delete_id: String = ""
@@ -71,6 +72,7 @@ var _refresh_count: int = 0
 	$RootVBox/QuickStartPanel/QuickStartHBox/QuickStartTextVBox/QuickStartBody
 )
 @onready var _open_starter_btn: Button = $RootVBox/QuickStartPanel/QuickStartHBox/OpenStarterBtn
+@onready var _reset_starter_btn: Button = $RootVBox/QuickStartPanel/QuickStartHBox/ResetStarterBtn
 @onready var _dismiss_quick_start_btn: Button = (
 	$RootVBox/QuickStartPanel/QuickStartHBox/DismissQuickStartBtn
 )
@@ -141,6 +143,7 @@ var _pending_export_content: String = ""
 
 ## Confirmation dialog guarding project deletion.
 @onready var _delete_dialog: ConfirmationDialog = $DeleteConfirmDialog
+@onready var _reset_starter_dialog: ConfirmationDialog = $ResetStarterConfirmDialog
 
 ## OS-native file dialogs for importing projects and exporting JSON/Markdown files.
 @onready var _import_dialog: FileDialog = $ImportProjectDialog
@@ -167,6 +170,7 @@ func _ready() -> void:
 	_advanced_toggle_btn.set_pressed_no_signal(false)
 
 	_open_starter_btn.pressed.connect(_on_open_starter_pressed)
+	_reset_starter_btn.pressed.connect(_on_reset_starter_pressed.bind(_reset_starter_btn))
 	_dismiss_quick_start_btn.pressed.connect(_on_dismiss_quick_start_pressed)
 	_preset_option.item_selected.connect(_on_preset_selected)
 	_advanced_toggle_btn.toggled.connect(_on_advanced_toggled)
@@ -196,6 +200,7 @@ func _ready() -> void:
 	_review_dialog.canceled.connect(_on_import_sync_canceled)
 	_search_edit.text_changed.connect(_on_search_changed)
 	_delete_dialog.confirmed.connect(_on_delete_confirmed)
+	_reset_starter_dialog.confirmed.connect(_on_reset_starter_confirmed)
 	visibility_changed.connect(_on_visibility_changed)
 	TextEditFocusHelperCls.install_tab_traversal(_premise_edit)
 
@@ -234,6 +239,7 @@ func _exit_tree() -> void:
 func _verify_invariants() -> void:
 	assert(_quick_start_panel != null)
 	assert(_open_starter_btn != null)
+	assert(_reset_starter_btn != null)
 	assert(_dismiss_quick_start_btn != null)
 	assert(_title_edit != null)
 	assert(_first_ch_edit != null)
@@ -248,6 +254,7 @@ func _verify_invariants() -> void:
 	assert(_import_btn != null)
 	assert(_projects_list != null)
 	assert(_delete_dialog != null)
+	assert(_reset_starter_dialog != null)
 	assert(_import_dialog != null)
 	assert(_export_dialog != null)
 	assert(_import_preview_dialog != null)
@@ -259,6 +266,7 @@ func _apply_localization() -> void:
 	_quick_start_title.text = Loc.t("quick_start_title")
 	_quick_start_body.text = Loc.t("quick_start_body")
 	_open_starter_btn.text = Loc.t("open_starter_btn")
+	_reset_starter_btn.text = Loc.t("reset_starter_btn")
 	_dismiss_quick_start_btn.text = Loc.t("dismiss_btn")
 	_new_header.text = Loc.t("projects_new_hdr")
 	_title_label.text = Loc.t("project_title_lbl")
@@ -279,6 +287,9 @@ func _apply_localization() -> void:
 	_search_edit.placeholder_text = Loc.t("search_placeholder")
 	_empty_hint.text = Loc.t("no_projects_hint")
 	_delete_dialog.title = Loc.t("delete_btn")
+	_reset_starter_dialog.title = Loc.t("reset_starter_confirm_title")
+	_reset_starter_dialog.dialog_text = Loc.t("reset_starter_confirm_body")
+	_reset_starter_dialog.ok_button_text = Loc.t("reset_starter_confirm_ok")
 	_import_dialog.title = Loc.t("import_dialog_title")
 	_import_preview_dialog.title = Loc.t("import_preview_title")
 	_import_preview_dialog.ok_button_text = Loc.t("import_confirm_btn")
@@ -450,6 +461,14 @@ func _build_project_card(proj: Dictionary) -> PanelContainer:
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn_row.add_child(spacer)
 
+	if proj_id == StarterProjectLoaderCls.get_starter_project_id():
+		var reset_btn: Button = Button.new()
+		reset_btn.name = "ResetStarterCardBtn"
+		reset_btn.text = Loc.t("reset_starter_btn")
+		reset_btn.pressed.connect(_on_reset_starter_pressed.bind(reset_btn))
+		FocusLifecycleCls.tag_list_control(reset_btn, proj_id, "reset_starter")
+		btn_row.add_child(reset_btn)
+
 	var del_btn: Button = Button.new()
 	del_btn.text = Loc.t("delete_btn")
 	del_btn.pressed.connect(_on_delete_project_pressed.bind(proj_id, title))
@@ -489,6 +508,22 @@ func _on_open_starter_pressed() -> void:
 	var sid: String = DataStore.open_starter_project()
 	if not sid.is_empty():
 		Events.switch_main_tab.emit(1)
+
+
+## Prompts confirmation before overwriting the starter project and clearing its history.
+func _on_reset_starter_pressed(fallback_ctrl: Control = null) -> void:
+	var fallback: Control = fallback_ctrl if fallback_ctrl != null else _search_edit
+	FocusLifecycleCls.open_modal(
+		_reset_starter_dialog, _reset_starter_dialog.get_ok_button(), fallback
+	)
+
+
+## Re-seeds the starter project in the active language after user confirmation.
+func _on_reset_starter_confirmed() -> void:
+	var sid: String = DataStore.reset_starter_project(false)
+	if not sid.is_empty():
+		_status_label.text = Loc.t("status_starter_reset")
+		_request_projects_refresh()
 
 
 ## Dismisses the Quick-Start strip and persists the preference.

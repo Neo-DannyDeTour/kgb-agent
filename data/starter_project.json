@@ -8,12 +8,145 @@
 		"active_chapter_id": "ch_1",
 		"bible": {
 			"characters": "MIRA VANCE (34) — Calm, methodical relay technician with a dry sense of humor.\nDISPATCHER ORLOV (voice on radio) — Veteran harbor controller losing signal as the storm intensifies.",
-			"world": "A rusting concrete-and-steel coastal relay tower rising out of a storm-lashed northern sea. Lower decks are flooded; upper catwalks sway in gale-force wind.",
+			"world": "A rusting concrete-and-steel coastal relay tower rising out of a storm-lashed northern sea. Lower decks are flooded; upper catwalks sway in gale-force wind. A submerged concrete causeway links Tower 09 to East Relay Tower 10.",
 			"items": "Magnetic Grapple Wrench (opens rusted hatches and redirects fuse arcs), Shortwave Handset (tracks signal harmonics), Emergency Flare Pack.",
 			"enemies": "Autonomous Salvage Drones (blind in heavy rain, lock onto electrical noise and flare heat) and Collapsed Floodgate Hazards.",
 			"protagonist": "Mira Vance — fragile in direct combat; relies on environmental timing, fuse routing, and acoustic decoys to bypass drones.",
+			"gameplay_mechanics": "Pry-and-route fuse puzzles with the Magnetic Grapple Wrench, acoustic/thermal flare decoys to misdirect Salvage Drones in heavy rain, and shortwave harmonic triangulation across flooded coastal infrastructure.",
 			"tone_constraints": "Tactile industrial tension inspired by Half-Life 2 coastal chapters. Grounded physics, diegetic radio chatter, zero exposition dumps.",
-			"strict_user_lore": true
+			"strict_user_lore": true,
+			"entities": [
+				{
+					"id": "ent_1",
+					"slug": "mira_vance",
+					"type": "character",
+					"display_name": "Mira Vance",
+					"role": "Relay Technician",
+					"aliases": ["MIRA", "VANCE"],
+					"summary": "Calm, methodical coastal relay technician who relies on environmental timing, fuse routing, and acoustic decoys instead of direct combat.",
+					"is_protagonist": true
+				},
+				{
+					"id": "ent_2",
+					"slug": "dispatcher_orlov",
+					"type": "character",
+					"display_name": "Dispatcher Orlov",
+					"role": "Harbor Controller",
+					"aliases": ["ORLOV"],
+					"summary": "Veteran coastal harbor dispatcher guiding Mira over a storm-degraded shortwave channel while tracking freighter traffic.",
+					"is_protagonist": false
+				},
+				{
+					"id": "ent_3",
+					"slug": "signal_tower_09_pier",
+					"type": "location",
+					"display_name": "Signal Tower 09 Pier",
+					"role": "Flooded Entry Dock",
+					"aliases": ["LOWER PUMP ROOM", "TOWER 09 PIER"],
+					"summary": "Slick concrete mooring dock and knee-deep flooded lower pump room beneath Signal Tower 09.",
+					"is_protagonist": false
+				},
+				{
+					"id": "ent_4",
+					"slug": "switchgear_gallery",
+					"type": "location",
+					"display_name": "Switchgear Gallery",
+					"role": "Upper Power & Beacon Deck",
+					"aliases": ["TURBINE SHAFT", "TRANSMITTER DECK"],
+					"summary": "Chain-link high-voltage relay gallery and storm-swept upper transmitter deck crowned by the hijacked distress dish.",
+					"is_protagonist": false
+				},
+				{
+					"id": "ent_5",
+					"slug": "submerged_causeway",
+					"type": "location",
+					"display_name": "Submerged Causeway",
+					"role": "East Relay Crossing",
+					"aliases": ["TOWER 10", "EAST RELAY"],
+					"summary": "Wave-battered concrete sea causeway and maintenance culvert linking Tower 09 to the awakening East Relay Tower 10.",
+					"is_protagonist": false
+				},
+				{
+					"id": "ent_6",
+					"slug": "magnetic_grapple_wrench",
+					"type": "item",
+					"display_name": "Magnetic Grapple Wrench",
+					"role": "Core Utility Tool",
+					"aliases": ["MAGNETIC WRENCH"],
+					"summary": "Heavy insulated pry wrench with an electromagnetic clamp that forces rusted bulkheads and bridges high-voltage fuse arcs.",
+					"is_protagonist": false
+				},
+				{
+					"id": "ent_7",
+					"slug": "shortwave_handset",
+					"type": "item",
+					"display_name": "Shortwave Handset",
+					"role": "Signal Tracker & Radio",
+					"aliases": ["HANDSET", "RADIO"],
+					"summary": "Waterproof maritime transceiver tuned to Orlov's harbor frequency and capable of isolating spoofed beacon harmonics.",
+					"is_protagonist": false
+				},
+				{
+					"id": "ent_8",
+					"slug": "emergency_flare_pack",
+					"type": "item",
+					"display_name": "Emergency Flare Pack",
+					"role": "Thermal Decoy",
+					"aliases": ["FLARE", "FLARES"],
+					"summary": "Salt-sealed magnesium flares that burn through storm rain to lure heat-seeking Salvage Drones off patrol routes.",
+					"is_protagonist": false
+				},
+				{
+					"id": "ent_9",
+					"slug": "salvage_drone",
+					"type": "enemy",
+					"display_name": "Autonomous Salvage Drone",
+					"role": "Acoustic/Thermal Hunter",
+					"aliases": ["SALVAGE DRONE", "DRONES"],
+					"summary": "Heavy industrial cutting drone blinded by driving rain; locks onto electrical arc noise and magnesium flare heat.",
+					"is_protagonist": false
+				},
+				{
+					"id": "ent_10",
+					"slug": "floodgate_hazard",
+					"type": "enemy",
+					"display_name": "Collapsed Floodgate Hazard",
+					"role": "Environmental Threat",
+					"aliases": ["FLOODGATE", "STORM SURGE"],
+					"summary": "Corroded tidal bulkheads and surging sea swells that seal lower compartments and energize standing water.",
+					"is_protagonist": false
+				}
+			],
+			"propp_archetypes": {
+				"hero": {
+					"entity_id": "ent_1",
+					"label": "Mira Vance"
+				},
+				"villain": {
+					"entity_id": "ent_9",
+					"label": "Autonomous Salvage Drone"
+				},
+				"donor": {
+					"entity_id": "ent_6",
+					"label": "Magnetic Grapple Wrench"
+				},
+				"helper": {
+					"entity_id": "ent_7",
+					"label": "Shortwave Handset"
+				},
+				"princess": {
+					"entity_id": "",
+					"label": "Coastal Shipping Lane"
+				},
+				"dispatcher": {
+					"entity_id": "ent_2",
+					"label": "Dispatcher Orlov"
+				},
+				"false_hero": {
+					"entity_id": "",
+					"label": "Hijacked Distress Beacon"
+				}
+			}
 		},
 		"chapters": [
 			{
@@ -24,6 +157,7 @@
 				"framework_id": "act_structures",
 				"subtype": "three_act",
 				"backtracking_mods": [],
+				"continuity_summary": "Mira Vance docked at Signal Tower 09 during the storm blackout, lost the central elevator in the turbine shaft, bypassed patrolling Salvage Drones in the Switchgear Gallery using emergency flares, and silenced the hijacked beacon at dawn—only for Dispatcher Orlov to spot East Relay Tower 10 lighting up on the same spoofed frequency.",
 				"matrix": {
 					"act_count": 3,
 					"cols_per_act": 3,
@@ -36,7 +170,20 @@
 							"custom_title": "Docking in the Squall",
 							"beat_ids": [24],
 							"notes": "EXT. SIGNAL TOWER 09 PIER - NIGHT\n\nRain lashes the rusted mooring pilings. The tower's red warning beacon strobes erratically through the fog.\n\nMIRA climbs onto the slick concrete dock, clipping her Magnetic Wrench to her belt.\n\nORLOV (V.O.)\n(static)\nMira, the beacon's pulling every salvage rig on the coast. Kill the dish before the tide locks the bulkhead.",
-							"locked": false
+							"locked": false,
+							"entity_tags": {
+								"character_ids": ["ent_1", "ent_2"],
+								"location_ids": ["ent_3"],
+								"item_ids": ["ent_6", "ent_7"],
+								"enemy_ids": []
+							},
+							"links": [
+								{
+									"target": "ch_1::b_2",
+									"label": "Enter lower pump room",
+									"condition": ""
+								}
+							]
 						},
 						"a0_r0_c1": {
 							"beat_uid": "b_2",
@@ -44,7 +191,14 @@
 							"custom_title": "Rusted Bulkhead Tutorial",
 							"beat_ids": [1, 2],
 							"notes": "INT. LOWER PUMP ROOM - NIGHT\n\nKnee-deep seawater sloshes around a jammed pressure hatch. A live junction box sparks beside the wheel.\n\nMira tests the Magnetic Wrench on the breaker bar, teaching the player pry-and-route timing while Orlov warns about salvage drones nesting upstairs.",
-							"locked": false
+							"locked": false,
+							"entity_tags": {
+								"character_ids": ["ent_1", "ent_2"],
+								"location_ids": ["ent_3"],
+								"item_ids": ["ent_6"],
+								"enemy_ids": ["ent_10"]
+							},
+							"links": []
 						},
 						"a1_r0_c0": {
 							"beat_uid": "b_3",
@@ -52,7 +206,14 @@
 							"custom_title": "Collapsed Catwalk Detour",
 							"beat_ids": [25, 3],
 							"notes": "INT. TURBINE SHAFT - NIGHT\n\nMira reaches the central elevator—BUT a snapped counterweight shears the cables, plunging the lift into the flooded sump.\n\nShe is forced onto the narrow maintenance gantry hugging the outer glass wall.",
-							"locked": false
+							"locked": false,
+							"entity_tags": {
+								"character_ids": ["ent_1"],
+								"location_ids": ["ent_4"],
+								"item_ids": ["ent_6"],
+								"enemy_ids": ["ent_10"]
+							},
+							"links": []
 						},
 						"a1_r0_c1": {
 							"beat_uid": "b_4",
@@ -60,7 +221,20 @@
 							"custom_title": "Fuse Relay Puzzle",
 							"beat_ids": [8, 22],
 							"notes": "INT. SWITCHGEAR GALLERY - NIGHT\n\nThree storm-damaged relays hum behind chain-link cages. Mira must toss a flare to lure a patrolling Salvage Drone away from Relay B, pull the brass breaker, and reroute power to the roof hatch.",
-							"locked": false
+							"locked": false,
+							"entity_tags": {
+								"character_ids": ["ent_1"],
+								"location_ids": ["ent_4"],
+								"item_ids": ["ent_6", "ent_8"],
+								"enemy_ids": ["ent_9"]
+							},
+							"links": [
+								{
+									"target": "ch_1::b_5",
+									"label": "Roof hatch unlatches",
+									"condition": "relays_powered"
+								}
+							]
 						},
 						"a2_r0_c0": {
 							"beat_uid": "b_5",
@@ -68,7 +242,14 @@
 							"custom_title": "Beacon Deck Ambush",
 							"beat_ids": [6, 13],
 							"notes": "EXT. TRANSMITTER DECK - NIGHT\n\nWind howls across the grated platform. The hijacked beacon shrieks, drawing two Salvage Drones out of the clouds.\n\nMira holds the manual override console while deflecting drone arcs into the lightning rods.",
-							"locked": false
+							"locked": false,
+							"entity_tags": {
+								"character_ids": ["ent_1"],
+								"location_ids": ["ent_4"],
+								"item_ids": ["ent_6", "ent_8"],
+								"enemy_ids": ["ent_9"]
+							},
+							"links": []
 						},
 						"a2_r0_c1": {
 							"beat_uid": "b_6",
@@ -76,7 +257,20 @@
 							"custom_title": "Silence on the Horizon",
 							"beat_ids": [12, 2],
 							"notes": "EXT. TRANSMITTER DECK - DAWN\n\nThe beacon powers down with a heavy metallic thud. Through the parting storm clouds, distant freighters veer safely away from the reef.\n\nORLOV (V.O.)\nSignal's clean, Mira. Good work. Now look east—Tower 10 just lit up.",
-							"locked": false
+							"locked": false,
+							"entity_tags": {
+								"character_ids": ["ent_1", "ent_2"],
+								"location_ids": ["ent_4", "ent_5"],
+								"item_ids": ["ent_7"],
+								"enemy_ids": []
+							},
+							"links": [
+								{
+									"target": "ch_2::b_7",
+									"label": "Cross to East Relay",
+									"condition": "beacon_silenced"
+								}
+							]
 						}
 					}
 				},
@@ -100,7 +294,168 @@
 					"view_offset": [0.0, 0.0],
 					"zoom": 1.0,
 					"images": [],
-					"media_refs": []
+					"media_refs": [],
+					"groups": [
+						{
+							"id": "grp_ch1_lighting",
+							"title": "Act 1 — Storm Pier & Flooded Lighting",
+							"pos": [40.0, 40.0],
+							"size": [380.0, 260.0],
+							"color": "#4D8BFF",
+							"member_ids": []
+						},
+						{
+							"id": "grp_ch1_switchgear",
+							"title": "Act 2 — Switchgear Gallery & Drone Patrol",
+							"pos": [460.0, 40.0],
+							"size": [380.0, 260.0],
+							"color": "#F59E0B",
+							"member_ids": []
+						},
+						{
+							"id": "grp_ch1_beacon",
+							"title": "Act 3 — Transmitter Deck Silhouette",
+							"pos": [880.0, 40.0],
+							"size": [360.0, 260.0],
+							"color": "#EF4444",
+							"member_ids": []
+						}
+					]
+				}
+			},
+			{
+				"id": "ch_2",
+				"chapter_num": 2,
+				"title": "Chapter 2 — East Relay",
+				"mission": "Cross the submerged causeway to Tower 10 before high tide, trace the spoofed carrier wave into the relay vault, and sever the automated salvage swarm loop.",
+				"framework_id": "act_structures",
+				"subtype": "three_act",
+				"backtracking_mods": [],
+				"continuity_summary": "",
+				"matrix": {
+					"act_count": 3,
+					"cols_per_act": 3,
+					"rows": 4,
+					"act_slot_counts": [12, 12, 12],
+					"cells": {
+						"a0_r0_c0": {
+							"beat_uid": "b_7",
+							"seq_code": "0200",
+							"custom_title": "Causeway Low-Tide Crossing",
+							"beat_ids": [24, 10],
+							"notes": "EXT. SUBMERGED CAUSEWAY - DAWN\n\nFog curls over broken concrete pylons linking Tower 09 to Tower 10. Cold waves surge across the ankle-deep roadbed.\n\nMIRA tunes her Shortwave Handset. The spoofed distress harmonic pulses stronger from the eastern culvert.\n\nORLOV (V.O.)\nYou have twenty minutes before the swell buries that causeway, Mira.",
+							"locked": false,
+							"entity_tags": {
+								"character_ids": ["ent_1", "ent_2"],
+								"location_ids": ["ent_5"],
+								"item_ids": ["ent_7"],
+								"enemy_ids": ["ent_10"]
+							},
+							"links": [
+								{
+									"target": "ch_2::b_8",
+									"label": "Take flooded culvert",
+									"condition": "low_tide"
+								},
+								{
+									"target": "ch_2::b_9",
+									"label": "Climb upper cableway",
+									"condition": "wrench_charged"
+								}
+							]
+						},
+						"a1_r0_c0": {
+							"beat_uid": "b_8",
+							"seq_code": "0210",
+							"custom_title": "Culvert Floodgate Timing",
+							"beat_ids": [8, 25],
+							"notes": "INT. SEA CULVERT - DAY\n\nRhythmic storm swells hammer a half-sheared tidal floodgate. Mira pries the manual lock with her Magnetic Wrench between wave troughs while sparks dance along the wet conduit.",
+							"locked": false,
+							"entity_tags": {
+								"character_ids": ["ent_1"],
+								"location_ids": ["ent_5"],
+								"item_ids": ["ent_6"],
+								"enemy_ids": ["ent_10"]
+							},
+							"links": [
+								{
+									"target": "ch_2::b_9",
+									"label": "Reach relay vault",
+									"condition": ""
+								}
+							]
+						},
+						"a1_r0_c1": {
+							"beat_uid": "b_9",
+							"seq_code": "0220",
+							"custom_title": "Swarm Nest in the Vault",
+							"beat_ids": [6, 22],
+							"notes": "INT. TOWER 10 RELAY VAULT - DAY\n\nThree Salvage Drones hang dormant from charging rails around a hijacked telemetry rack. Mira pops a flare into the drainage trench to pull the pack clear of the master cutoff bus.",
+							"locked": false,
+							"entity_tags": {
+								"character_ids": ["ent_1"],
+								"location_ids": ["ent_5"],
+								"item_ids": ["ent_6", "ent_8"],
+								"enemy_ids": ["ent_9"]
+							},
+							"links": [
+								{
+									"target": "ch_2::b_10",
+									"label": "Pull master cutoff",
+									"condition": "drones_distracted"
+								}
+							]
+						},
+						"a2_r0_c0": {
+							"beat_uid": "b_10",
+							"seq_code": "0230",
+							"custom_title": "Carrier Wave Severed",
+							"beat_ids": [13, 12],
+							"notes": "INT. TOWER 10 RELAY VAULT - DAY\n\nMira clamps the Magnetic Wrench across the copper busbar and yanks the spoofed carrier cartridge free. The vault plunges into quiet emergency amber light.\n\nORLOV (V.O.)\nThat did it—the whole coastal grid just dropped back to green. Come home, Mira.",
+							"locked": false,
+							"entity_tags": {
+								"character_ids": ["ent_1", "ent_2"],
+								"location_ids": ["ent_5"],
+								"item_ids": ["ent_6", "ent_7"],
+								"enemy_ids": ["ent_9"]
+							},
+							"links": []
+						}
+					}
+				},
+				"beat_bank": [
+					{
+						"uid": "starter_bank_3",
+						"beat_ids": [16],
+						"notes": "Optional harmonic trace mini-puzzle inside the flooded culvert.",
+						"locked": false
+					}
+				],
+				"prompt_text": "",
+				"story_text": "Picking up from the Tower 10 cliffhanger, Mira races the rising tide across the Submerged Causeway, navigates the storm-battered sea culvert, and infiltrates the Tower 10 Relay Vault to sever the spoofed carrier wave driving the Salvage Drone swarm.",
+				"ref_board": {
+					"view_offset": [0.0, 0.0],
+					"zoom": 1.0,
+					"images": [],
+					"media_refs": [],
+					"groups": [
+						{
+							"id": "grp_ch2_causeway",
+							"title": "Causeway Fog & Rising Tide Mood",
+							"pos": [40.0, 40.0],
+							"size": [400.0, 260.0],
+							"color": "#34D399",
+							"member_ids": []
+						},
+						{
+							"id": "grp_ch2_vault",
+							"title": "Tower 10 Relay Vault & Amber Emergency Light",
+							"pos": [480.0, 40.0],
+							"size": [420.0, 260.0],
+							"color": "#A78BFA",
+							"member_ids": []
+						}
+					]
 				}
 			}
 		],
@@ -117,10 +472,15 @@
 				"ch_1::b_3": "INT. TURBINE SHAFT - NIGHT\n\nMira reaches the central elevator—BUT a snapped counterweight shears the cables, plunging the lift into the flooded sump.\n\nShe is forced onto the narrow maintenance gantry hugging the outer glass wall.",
 				"ch_1::b_4": "INT. SWITCHGEAR GALLERY - NIGHT\n\nThree storm-damaged relays hum behind chain-link cages. Mira must toss a flare to lure a patrolling Salvage Drone away from Relay B, pull the brass breaker, and reroute power to the roof hatch.",
 				"ch_1::b_5": "EXT. TRANSMITTER DECK - NIGHT\n\nWind howls across the grated platform. The hijacked beacon shrieks, drawing two Salvage Drones out of the clouds.\n\nMira holds the manual override console while deflecting drone arcs into the lightning rods.",
-				"ch_1::b_6": "EXT. TRANSMITTER DECK - DAWN\n\nThe beacon powers down with a heavy metallic thud. Through the parting storm clouds, distant freighters veer safely away from the reef.\n\nORLOV (V.O.)\nSignal's clean, Mira. Good work. Now look east—Tower 10 just lit up."
+				"ch_1::b_6": "EXT. TRANSMITTER DECK - DAWN\n\nThe beacon powers down with a heavy metallic thud. Through the parting storm clouds, distant freighters veer safely away from the reef.\n\nORLOV (V.O.)\nSignal's clean, Mira. Good work. Now look east—Tower 10 just lit up.",
+				"ch_2::b_7": "EXT. SUBMERGED CAUSEWAY - DAWN\n\nFog curls over broken concrete pylons linking Tower 09 to Tower 10. Cold waves surge across the ankle-deep roadbed.\n\nMIRA tunes her Shortwave Handset. The spoofed distress harmonic pulses stronger from the eastern culvert.\n\nORLOV (V.O.)\nYou have twenty minutes before the swell buries that causeway, Mira.",
+				"ch_2::b_8": "INT. SEA CULVERT - DAY\n\nRhythmic storm swells hammer a half-sheared tidal floodgate. Mira pries the manual lock with her Magnetic Wrench between wave troughs while sparks dance along the wet conduit.",
+				"ch_2::b_9": "INT. TOWER 10 RELAY VAULT - DAY\n\nThree Salvage Drones hang dormant from charging rails around a hijacked telemetry rack. Mira pops a flare into the drainage trench to pull the pack clear of the master cutoff bus.",
+				"ch_2::b_10": "INT. TOWER 10 RELAY VAULT - DAY\n\nMira clamps the Magnetic Wrench across the copper busbar and yanks the spoofed carrier cartridge free. The vault plunges into quiet emergency amber light.\n\nORLOV (V.O.)\nThat did it—the whole coastal grid just dropped back to green. Come home, Mira."
 			}
 		},
-		"beat_uid_seq": 7
+		"beat_uid_seq": 11,
+		"entity_uid_seq": 11
 	},
 	"ru": {
 		"schema_version": 2,
@@ -130,12 +490,145 @@
 		"active_chapter_id": "ch_1",
 		"bible": {
 			"characters": "МИРА ВАНС (34) — Спокойный, методичный техник связи с сухим чувством юмора.\nДИСПЕТЧЕР ОРЛОВ (голос по рации) — Опытный начальник гавани, связь с которым рвётся из-за бури.",
-			"world": "Ржавеющая бетонно-стальная прибрежная башня связи посреди штормового северного моря. Нижние отсеки затоплены, верхние мостики раскачиваются на ветру.",
+			"world": "Ржавеющая бетонно-стальная прибрежная башня связи посреди штормового северного моря. Нижние отсеки затоплены, верхние мостики раскачиваются на ветру. Затопленная дамба соединяет Башню 09 с Восточным ретранслятором Башни 10.",
 			"items": "Магнитный ключ-захват (вскрывает ржавые люки и перенаправляет дуги щитков), УКВ-рация (ловит гармоники сигнала), набор сигнальных фальшфейеров.",
 			"enemies": "Автономные дроны-утилизаторы (слепнут в ливень, реагируют на электрический шум и тепло ракет) и аварийные шлюзы.",
 			"protagonist": "Мира Ванс — уязвима в прямом бою; полагается на физику окружения, переброс питания и звуковые приманки.",
+			"gameplay_mechanics": "Пазлы со взломом и перебросом питания Магнитным ключом-захватом, тепловые и звуковые приманки фальшфейерами против дронов-утилизаторов в ливень, а также пеленгация гармоник сигнала по УКВ-рации.",
 			"tone_constraints": "Тактильное индустриальное напряжение в духе прибрежных глав Half-Life 2. Приземлённая физика, живые переговоры по рации, без стен экспозиции.",
-			"strict_user_lore": true
+			"strict_user_lore": true,
+			"entities": [
+				{
+					"id": "ent_1",
+					"slug": "mira_vance",
+					"type": "character",
+					"display_name": "Мира Ванс",
+					"role": "Техник связи",
+					"aliases": ["МИРА", "ВАНС"],
+					"summary": "Спокойный, методичный прибрежный техник связи; вместо прямого боя использует тайминг окружения, переброс питания и приманки.",
+					"is_protagonist": true
+				},
+				{
+					"id": "ent_2",
+					"slug": "dispatcher_orlov",
+					"type": "character",
+					"display_name": "Диспетчер Орлов",
+					"role": "Начальник гавани",
+					"aliases": ["ОРЛОВ"],
+					"summary": "Опытный портовый диспетчер, ведущий Миру по штормовой УКВ-частоте и отводящий сухогрузы от рифов.",
+					"is_protagonist": false
+				},
+				{
+					"id": "ent_3",
+					"slug": "signal_tower_09_pier",
+					"type": "location",
+					"display_name": "Причал башни 09",
+					"role": "Затопленный входной пирс",
+					"aliases": ["НИЖНЯЯ НАСОСНАЯ", "ПРИЧАЛ"],
+					"summary": "Скользкий бетонный пирс и затопленная по колено нижняя насосная в основании Сигнальной башни 09.",
+					"is_protagonist": false
+				},
+				{
+					"id": "ent_4",
+					"slug": "switchgear_gallery",
+					"type": "location",
+					"display_name": "Галерея рубильников",
+					"role": "Верхние щитки и палуба маяка",
+					"aliases": ["ТУРБИННАЯ ШАХТА", "ПАЛУБА ПЕРЕДАТЧИКА"],
+					"summary": "Высоковольтная галерея реле за сетчатыми кожухами и продуваемая ветром верхняя палуба передатчика.",
+					"is_protagonist": false
+				},
+				{
+					"id": "ent_5",
+					"slug": "submerged_causeway",
+					"type": "location",
+					"display_name": "Затопленная дамба",
+					"role": "Переход к Восточному ретранслятору",
+					"aliases": ["БАШНЯ 10", "ВОСТОЧНЫЙ РЕТРАНСЛЯТОР"],
+					"summary": "Разбитая волнами бетонная дамба и морской коллектор, ведущие от Башни 09 к проснувшейся Башне 10.",
+					"is_protagonist": false
+				},
+				{
+					"id": "ent_6",
+					"slug": "magnetic_grapple_wrench",
+					"type": "item",
+					"display_name": "Магнитный ключ-захват",
+					"role": "Основной инструмент",
+					"aliases": ["МАГНИТНЫЙ КЛЮЧ"],
+					"summary": "Тяжёлый изолированный ключ с электромагнитным зажимом для вскрытия ржавых шлюзов и переброса электрических дуг.",
+					"is_protagonist": false
+				},
+				{
+					"id": "ent_7",
+					"slug": "shortwave_handset",
+					"type": "item",
+					"display_name": "УКВ-рация",
+					"role": "Пеленгатор и связь",
+					"aliases": ["РАЦИЯ"],
+					"summary": "Водонепроницаемая морская рация на частоте Орлова, позволяющая ловить гармоники ложного маяка.",
+					"is_protagonist": false
+				},
+				{
+					"id": "ent_8",
+					"slug": "emergency_flare_pack",
+					"type": "item",
+					"display_name": "Набор фальшфейеров",
+					"role": "Тепловая приманка",
+					"aliases": ["ФАЛЬШФЕЙЕР", "ФАЛЬШФЕЙЕРЫ"],
+					"summary": "Герметичные магниевые шашки, горящие под ливнем и уводящие дронов-утилизаторов с маршрута патруля.",
+					"is_protagonist": false
+				},
+				{
+					"id": "ent_9",
+					"slug": "salvage_drone",
+					"type": "enemy",
+					"display_name": "Автономный дрон-утилизатор",
+					"role": "Акустический/тепловой охотник",
+					"aliases": ["ДРОН-УТИЛИЗАТОР", "ДРОНЫ"],
+					"summary": "Тяжёлый промышленный дрон, слепнущий в ливень и наводящийся на треск проводки и жар фальшфейеров.",
+					"is_protagonist": false
+				},
+				{
+					"id": "ent_10",
+					"slug": "floodgate_hazard",
+					"type": "enemy",
+					"display_name": "Аварийный шлюз",
+					"role": "Угроза окружения",
+					"aliases": ["ШЛЮЗ", "ПРИЛИВ"],
+					"summary": "Проржавевшие приливные гермодвери и штормовые валы, блокирующие нижние отсеки и замыкающие проводку.",
+					"is_protagonist": false
+				}
+			],
+			"propp_archetypes": {
+				"hero": {
+					"entity_id": "ent_1",
+					"label": "Мира Ванс"
+				},
+				"villain": {
+					"entity_id": "ent_9",
+					"label": "Автономный дрон-утилизатор"
+				},
+				"donor": {
+					"entity_id": "ent_6",
+					"label": "Магнитный ключ-захват"
+				},
+				"helper": {
+					"entity_id": "ent_7",
+					"label": "УКВ-рация"
+				},
+				"princess": {
+					"entity_id": "",
+					"label": "Прибрежный фарватер"
+				},
+				"dispatcher": {
+					"entity_id": "ent_2",
+					"label": "Диспетчер Орлов"
+				},
+				"false_hero": {
+					"entity_id": "",
+					"label": "Перехваченный аварийный маяк"
+				}
+			}
 		},
 		"chapters": [
 			{
@@ -146,6 +639,7 @@
 				"framework_id": "act_structures",
 				"subtype": "three_act",
 				"backtracking_mods": [],
+				"continuity_summary": "Мира Ванс пришвартовалась у Сигнальной башни 09 во время штормового блэкаута, потеряла центральный лифт в турбинной шахте, обошла дронов-утилизаторов в Галерее рубильников с помощью фальшфейеров и отключила ложный маяк на рассвете — но Диспетчер Орлов заметил, что на той же частоте загорелась Башня 10.",
 				"matrix": {
 					"act_count": 3,
 					"cols_per_act": 3,
@@ -158,7 +652,20 @@
 							"custom_title": "Швартовка в шквал",
 							"beat_ids": [24],
 							"notes": "НАТ. ПРИЧАЛ БАШНИ 09 - НОЧЬ\n\nЛивень хлещет по ржавым сваям. Красный маяк на вершине башни судорожно мигает сквозь туман.\n\nМИРА выбирается на скользкий бетонный пирс и пристёгивает Магнитный ключ к поясу.\n\nОРЛОВ (ЗА КАДРОМ)\n(помехи)\nМира, маяк стягивает к рифам все дроны побережья. Гаси антенну, пока прилив не заблокировал шлюз.",
-							"locked": false
+							"locked": false,
+							"entity_tags": {
+								"character_ids": ["ent_1", "ent_2"],
+								"location_ids": ["ent_3"],
+								"item_ids": ["ent_6", "ent_7"],
+								"enemy_ids": []
+							},
+							"links": [
+								{
+									"target": "ch_1::b_2",
+									"label": "Войти в нижнюю насосную",
+									"condition": ""
+								}
+							]
 						},
 						"a0_r0_c1": {
 							"beat_uid": "b_2",
@@ -166,7 +673,14 @@
 							"custom_title": "Туториал: ржавый шлюз",
 							"beat_ids": [1, 2],
 							"notes": "ИНТ. НИЖНЯЯ НАСОСНАЯ - НОЧЬ\n\nМорская вода по колено плещется у заклинившей гермодвери. Рядом искрит распределительный щиток.\n\nМира применяет Магнитный ключ на рычаге, обучая игрока таймингу переброса энергии, пока Орлов предупреждает о дронах на верхних ярусах.",
-							"locked": false
+							"locked": false,
+							"entity_tags": {
+								"character_ids": ["ent_1", "ent_2"],
+								"location_ids": ["ent_3"],
+								"item_ids": ["ent_6"],
+								"enemy_ids": ["ent_10"]
+							},
+							"links": []
 						},
 						"a1_r0_c0": {
 							"beat_uid": "b_3",
@@ -174,7 +688,14 @@
 							"custom_title": "Обрушение мостика и обход",
 							"beat_ids": [25, 3],
 							"notes": "ИНТ. ТУРБИННАЯ ШАХТА - НОЧЬ\n\nМира доходит до центрального лифта — НО сорвавшийся противовес перерубает тросы, и кабина уходит под воду.\n\nПриходится идти в обход по узкому сервисному настилу вдоль внешнего остекления.",
-							"locked": false
+							"locked": false,
+							"entity_tags": {
+								"character_ids": ["ent_1"],
+								"location_ids": ["ent_4"],
+								"item_ids": ["ent_6"],
+								"enemy_ids": ["ent_10"]
+							},
+							"links": []
 						},
 						"a1_r0_c1": {
 							"beat_uid": "b_4",
@@ -182,7 +703,20 @@
 							"custom_title": "Пазл с реле питания",
 							"beat_ids": [8, 22],
 							"notes": "ИНТ. ГАЛЕРЕЯ РУБИЛЬНИКОВ - НОЧЬ\n\nЗа сеткой гудят три повреждённых реле. Мира бросает фальшфейер, чтобы увести патрульного дрона от реле Б, выдёргивает латунный рубильник и подаёт ток на люк крыши.",
-							"locked": false
+							"locked": false,
+							"entity_tags": {
+								"character_ids": ["ent_1"],
+								"location_ids": ["ent_4"],
+								"item_ids": ["ent_6", "ent_8"],
+								"enemy_ids": ["ent_9"]
+							},
+							"links": [
+								{
+									"target": "ch_1::b_5",
+									"label": "Люк крыши разблокирован",
+									"condition": "relays_powered"
+								}
+							]
 						},
 						"a2_r0_c0": {
 							"beat_uid": "b_5",
@@ -190,7 +724,14 @@
 							"custom_title": "Засада на палубе маяка",
 							"beat_ids": [6, 13],
 							"notes": "НАТ. ПАЛУБА ПЕРЕДАТЧИКА - НОЧЬ\n\nВетер ревёт над решётчатым настилом. Ложный маяк воет, выманивая из туч двух дронов-утилизаторов.\n\nМира удерживает консоль ручного сброса, отводя разряды дронов в громоотводы.",
-							"locked": false
+							"locked": false,
+							"entity_tags": {
+								"character_ids": ["ent_1"],
+								"location_ids": ["ent_4"],
+								"item_ids": ["ent_6", "ent_8"],
+								"enemy_ids": ["ent_9"]
+							},
+							"links": []
 						},
 						"a2_r0_c1": {
 							"beat_uid": "b_6",
@@ -198,7 +739,20 @@
 							"custom_title": "Тишина на горизонте",
 							"beat_ids": [12, 2],
 							"notes": "НАТ. ПАЛУБА ПЕРЕДАТЧИКА - РАССВЕТ\n\nМаяк глохнет с тяжёлым металлическим щелчком. В разрыве туч видно, как дальние сухогрузы безопасно отворачивают от рифов.\n\nОРЛОВ (ЗА КАДРОМ)\nЧастота чиста, Мира. Отличная работа. А теперь глянь на восток — зажглась Башня 10.",
-							"locked": false
+							"locked": false,
+							"entity_tags": {
+								"character_ids": ["ent_1", "ent_2"],
+								"location_ids": ["ent_4", "ent_5"],
+								"item_ids": ["ent_7"],
+								"enemy_ids": []
+							},
+							"links": [
+								{
+									"target": "ch_2::b_7",
+									"label": "Перейти к Восточному ретранслятору",
+									"condition": "beacon_silenced"
+								}
+							]
 						}
 					}
 				},
@@ -222,7 +776,168 @@
 					"view_offset": [0.0, 0.0],
 					"zoom": 1.0,
 					"images": [],
-					"media_refs": []
+					"media_refs": [],
+					"groups": [
+						{
+							"id": "grp_ch1_lighting",
+							"title": "Акт 1 — Штормовой пирс и свет воды",
+							"pos": [40.0, 40.0],
+							"size": [380.0, 260.0],
+							"color": "#4D8BFF",
+							"member_ids": []
+						},
+						{
+							"id": "grp_ch1_switchgear",
+							"title": "Акт 2 — Галерея рубильников и патруль дронов",
+							"pos": [460.0, 40.0],
+							"size": [380.0, 260.0],
+							"color": "#F59E0B",
+							"member_ids": []
+						},
+						{
+							"id": "grp_ch1_beacon",
+							"title": "Акт 3 — Силуэт палубы передатчика",
+							"pos": [880.0, 40.0],
+							"size": [360.0, 260.0],
+							"color": "#EF4444",
+							"member_ids": []
+						}
+					]
+				}
+			},
+			{
+				"id": "ch_2",
+				"chapter_num": 2,
+				"title": "Глава 2 — Восточный ретранслятор",
+				"mission": "Пересечь затопленную дамбу к Башне 10 до прилива, отследить подменённую несущую волну в узле ретрансляции и разорвать цикл роя утилизаторов.",
+				"framework_id": "act_structures",
+				"subtype": "three_act",
+				"backtracking_mods": [],
+				"continuity_summary": "",
+				"matrix": {
+					"act_count": 3,
+					"cols_per_act": 3,
+					"rows": 4,
+					"act_slot_counts": [12, 12, 12],
+					"cells": {
+						"a0_r0_c0": {
+							"beat_uid": "b_7",
+							"seq_code": "0200",
+							"custom_title": "Переход по дамбе в отлив",
+							"beat_ids": [24, 10],
+							"notes": "НАТ. ЗАТОПЛЕННАЯ ДАМБА - РАССВЕТ\n\nТуман стелется над разбитыми бетонными быками между Башней 09 и Башней 10. Холодные волны перекатываются через дорожное полотно.\n\nМИРА подстраивает УКВ-рацию. Ложная гармоника бедствия бьёт сильнее из восточного коллектора.\n\nОРЛОВ (ЗА КАДРОМ)\nУ тебя двадцать минут, Мира, потом прилив полностью скроет дамбу.",
+							"locked": false,
+							"entity_tags": {
+								"character_ids": ["ent_1", "ent_2"],
+								"location_ids": ["ent_5"],
+								"item_ids": ["ent_7"],
+								"enemy_ids": ["ent_10"]
+							},
+							"links": [
+								{
+									"target": "ch_2::b_8",
+									"label": "Пройти через затопленный коллектор",
+									"condition": "low_tide"
+								},
+								{
+									"target": "ch_2::b_9",
+									"label": "Подняться по кабельной эстакаде",
+									"condition": "wrench_charged"
+								}
+							]
+						},
+						"a1_r0_c0": {
+							"beat_uid": "b_8",
+							"seq_code": "0210",
+							"custom_title": "Тайминг приливного шлюза",
+							"beat_ids": [8, 25],
+							"notes": "ИНТ. МОРСКОЙ КОЛЛЕКТОР - ДЕНЬ\n\nРитмичные штормовые валы бьют в сорванный приливной шлюз. Мира отжимает ручной запор Магнитным ключом в паузах между волнами, пока вдоль мокрого короба сыплются искры.",
+							"locked": false,
+							"entity_tags": {
+								"character_ids": ["ent_1"],
+								"location_ids": ["ent_5"],
+								"item_ids": ["ent_6"],
+								"enemy_ids": ["ent_10"]
+							},
+							"links": [
+								{
+									"target": "ch_2::b_9",
+									"label": "Выйти к узлу ретрансляции",
+									"condition": ""
+								}
+							]
+						},
+						"a1_r0_c1": {
+							"beat_uid": "b_9",
+							"seq_code": "0220",
+							"custom_title": "Гнездо роя в аппаратной",
+							"beat_ids": [6, 22],
+							"notes": "ИНТ. АППАРАТНАЯ БАШНИ 10 - ДЕНЬ\n\nТри дрона-утилизатора дремлют на зарядных шинах вокруг взломанной стойки телеметрии. Мира закатывает фальшфейер в дренажную канаву, уводя стаю от главного рубильника.",
+							"locked": false,
+							"entity_tags": {
+								"character_ids": ["ent_1"],
+								"location_ids": ["ent_5"],
+								"item_ids": ["ent_6", "ent_8"],
+								"enemy_ids": ["ent_9"]
+							},
+							"links": [
+								{
+									"target": "ch_2::b_10",
+									"label": "Сбросить главный рубильник",
+									"condition": "drones_distracted"
+								}
+							]
+						},
+						"a2_r0_c0": {
+							"beat_uid": "b_10",
+							"seq_code": "0230",
+							"custom_title": "Несущая волна разорвана",
+							"beat_ids": [13, 12],
+							"notes": "ИНТ. АППАРАТНАЯ БАШНИ 10 - ДЕНЬ\n\nМира фиксирует Магнитный ключ на медной шине и выдёргивает подменённый картридж несущей частоты. Аппаратная погружается в спокойный янтарный аварийный свет.\n\nОРЛОВ (ЗА КАДРОМ)\nСработало — вся береговая сеть снова в зелёной зоне. Возвращайся домой, Мира.",
+							"locked": false,
+							"entity_tags": {
+								"character_ids": ["ent_1", "ent_2"],
+								"location_ids": ["ent_5"],
+								"item_ids": ["ent_6", "ent_7"],
+								"enemy_ids": ["ent_9"]
+							},
+							"links": []
+						}
+					}
+				},
+				"beat_bank": [
+					{
+						"uid": "starter_bank_3",
+						"beat_ids": [16],
+						"notes": "Опциональный мини-пазл с пеленгацией гармоники в затопленном коллекторе.",
+						"locked": false
+					}
+				],
+				"prompt_text": "",
+				"story_text": "Продолжая клиффхэнгер с Башней 10, Мира наперегонки с приливом пересекает Затопленную дамбу, проходит штормовой морской коллектор и пробирается в аппаратную Башни 10, чтобы разорвать ложную несущую волну роя утилизаторов.",
+				"ref_board": {
+					"view_offset": [0.0, 0.0],
+					"zoom": 1.0,
+					"images": [],
+					"media_refs": [],
+					"groups": [
+						{
+							"id": "grp_ch2_causeway",
+							"title": "Туман над дамбой и атмосфера прилива",
+							"pos": [40.0, 40.0],
+							"size": [400.0, 260.0],
+							"color": "#34D399",
+							"member_ids": []
+						},
+						{
+							"id": "grp_ch2_vault",
+							"title": "Аппаратная Башни 10 и янтарный аварийный свет",
+							"pos": [480.0, 40.0],
+							"size": [420.0, 260.0],
+							"color": "#A78BFA",
+							"member_ids": []
+						}
+					]
 				}
 			}
 		],
@@ -239,9 +954,14 @@
 				"ch_1::b_3": "ИНТ. ТУРБИННАЯ ШАХТА - НОЧЬ\n\nМира доходит до центрального лифта — НО сорвавшийся противовес перерубает тросы, и кабина уходит под воду.\n\nПриходится идти в обход по узкому сервисному настилу вдоль внешнего остекления.",
 				"ch_1::b_4": "ИНТ. ГАЛЕРЕЯ РУБИЛЬНИКОВ - НОЧЬ\n\nЗа сеткой гудят три повреждённых реле. Мира бросает фальшфейер, чтобы увести патрульного дрона от реле Б, выдёргивает латунный рубильник и подаёт ток на люк крыши.",
 				"ch_1::b_5": "НАТ. ПАЛУБА ПЕРЕДАТЧИКА - НОЧЬ\n\nВетер ревёт над решётчатым настилом. Ложный маяк воет, выманивая из туч двух дронов-утилизаторов.\n\nМира удерживает консоль ручного сброса, отводя разряды дронов в громоотводы.",
-				"ch_1::b_6": "НАТ. ПАЛУБА ПЕРЕДАТЧИКА - РАССВЕТ\n\nМаяк глохнет с тяжёлым металлическим щелчком. В разрыве туч видно, как дальние сухогрузы безопасно отворачивают от рифов.\n\nОРЛОВ (ЗА КАДРОМ)\nЧастота чиста, Мира. Отличная работа. А теперь глянь на восток — зажглась Башня 10."
+				"ch_1::b_6": "НАТ. ПАЛУБА ПЕРЕДАТЧИКА - РАССВЕТ\n\nМаяк глохнет с тяжёлым металлическим щелчком. В разрыве туч видно, как дальние сухогрузы безопасно отворачивают от рифов.\n\nОРЛОВ (ЗА КАДРОМ)\nЧастота чиста, Мира. Отличная работа. А теперь глянь на восток — зажглась Башня 10.",
+				"ch_2::b_7": "НАТ. ЗАТОПЛЕННАЯ ДАМБА - РАССВЕТ\n\nТуман стелется над разбитыми бетонными быками между Башней 09 и Башней 10. Холодные волны перекатываются через дорожное полотно.\n\nМИРА подстраивает УКВ-рацию. Ложная гармоника бедствия бьёт сильнее из восточного коллектора.\n\nОРЛОВ (ЗА КАДРОМ)\nУ тебя двадцать минут, Мира, потом прилив полностью скроет дамбу.",
+				"ch_2::b_8": "ИНТ. МОРСКОЙ КОЛЛЕКТОР - ДЕНЬ\n\nРитмичные штормовые валы бьют в сорванный приливной шлюз. Мира отжимает ручной запор Магнитным ключом в паузах между волнами, пока вдоль мокрого короба сыплются искры.",
+				"ch_2::b_9": "ИНТ. АППАРАТНАЯ БАШНИ 10 - ДЕНЬ\n\nТри дрона-утилизатора дремлют на зарядных шинах вокруг взломанной стойки телеметрии. Мира закатывает фальшфейер в дренажную канаву, уводя стаю от главного рубильника.",
+				"ch_2::b_10": "ИНТ. АППАРАТНАЯ БАШНИ 10 - ДЕНЬ\n\nМира фиксирует Магнитный ключ на медной шине и выдёргивает подменённый картридж несущей частоты. Аппаратная погружается в спокойный янтарный аварийный свет.\n\nОРЛОВ (ЗА КАДРОМ)\nСработало — вся береговая сеть снова в зелёной зоне. Возвращайся домой, Мира."
 			}
 		},
-		"beat_uid_seq": 7
+		"beat_uid_seq": 11,
+		"entity_uid_seq": 11
 	}
 }
