@@ -38,17 +38,20 @@ static func compile_framework_rule(
 	if clean_sub.to_lower() == "random" or clean_sub.to_lower() == "none":
 		clean_sub = ""
 
+	var is_ru: bool = (use_lang == "ru")
 	var lines: Array[String] = []
 	var fw_name: String = _loc_str(fw, "name", use_lang)
 	var source: String = str(fw.get("source", "")).strip_edges()
-	var header: String = "MACRO FRAMEWORK — %s" % fw_name.to_upper()
+	var fw_prefix: String = "МАКРОСТРУКТУРА" if is_ru else "MACRO FRAMEWORK"
+	var header: String = "%s — %s" % [fw_prefix, fw_name.to_upper()]
 	if not source.is_empty():
 		header += " (%s)" % source
 	lines.append(header + ":")
 
 	var overview: String = _loc_str(fw, "summary", use_lang)
 	if not overview.is_empty():
-		lines.append("Overview: %s" % overview)
+		var ov_lbl: String = "Обзор" if is_ru else "Overview"
+		lines.append("%s: %s" % [ov_lbl, overview])
 
 	if fw_id == "propp":
 		_append_propp_body(lines, fw, clean_sub, use_lang)
@@ -73,7 +76,8 @@ static func _append_propp_body(
 	if matched_idx >= 0:
 		var ru_val: String = ru_arr[matched_idx] if matched_idx < ru_arr.size() else ""
 		var text: String = ru_val if (lang == "ru" and not ru_val.is_empty()) else en_arr[matched_idx]
-		lines.append("Focus Concept: %s" % text)
+		var fc_lbl: String = "Фокус концепции" if lang == "ru" else "Focus Concept"
+		lines.append("%s: %s" % [fc_lbl, text])
 		return
 	for i: int in range(en_arr.size()):
 		var ru_val: String = ru_arr[i] if i < ru_arr.size() else ""
@@ -88,6 +92,7 @@ static func _append_save_the_cat_body(
 	subtype: String,
 	lang: String
 ) -> void:
+	var is_ru: bool = (lang == "ru")
 	var beats: Array[Dictionary] = _to_dict_array(fw.get("beats"))
 	var rules: Array[Dictionary] = _to_dict_array(fw.get("rules"))
 
@@ -106,22 +111,30 @@ static func _append_save_the_cat_body(
 		else:
 			arc_parts.append("%d. %s (%s)" % [step_num, b_title, pct])
 	if not arc_parts.is_empty():
-		lines.append("15 Beats: %s" % " | ".join(arc_parts))
+		var beats_lbl: String = "15 битов" if is_ru else "15 Beats"
+		lines.append("%s: %s" % [beats_lbl, " | ".join(arc_parts)])
 
 	if not matched_beat.is_empty():
-		lines.append("Focus Beat: %s" % _format_entry_detail(matched_beat, lang))
+		var fb_lbl: String = "Фокусный бит" if is_ru else "Focus Beat"
+		lines.append("%s: %s" % [fb_lbl, _format_entry_detail(matched_beat, lang)])
 	elif not matched_rule.is_empty():
-		lines.append("Focus Rule: %s" % _format_entry_detail(matched_rule, lang))
+		var fr_lbl: String = "Фокусное правило" if is_ru else "Focus Rule"
+		lines.append("%s: %s" % [fr_lbl, _format_entry_detail(matched_rule, lang)])
 
 	if not rules.is_empty():
-		lines.append("Snyder Rules (%d):" % rules.size())
+		var sr_hdr: String = (
+			"Правила Снайдера (%d):" % rules.size() if is_ru
+			else "Snyder Rules (%d):" % rules.size()
+		)
+		lines.append(sr_hdr)
+		var gm_lbl: String = "В игре" if is_ru else "Game"
 		for r: Dictionary in rules:
 			var r_title: String = _loc_str(r, "title", lang)
 			var r_sum: String = _loc_str(r, "summary", lang)
 			var r_app: String = _loc_str(r, "game_application", lang)
 			var rule_line: String = "- %s: %s" % [r_title, r_sum]
 			if not r_app.is_empty():
-				rule_line += " [Game: %s]" % r_app
+				rule_line += " [%s: %s]" % [gm_lbl, r_app]
 			lines.append(rule_line)
 
 
@@ -137,31 +150,36 @@ static func _append_standard_body(
 	var entries: Array[Dictionary] = _to_dict_array(fw.get(list_key))
 	if entries.is_empty():
 		return
+	var is_ru: bool = (lang == "ru")
 
 	if not subtype.is_empty():
+		var fs_lbl: String = "Фокусный подтип" if is_ru else "Focus Subtype"
 		var matched: Dictionary = _find_matching_entry(entries, subtype)
 		if not matched.is_empty():
-			lines.append("Focus Subtype: %s" % _format_entry_detail(matched, lang))
+			lines.append("%s: %s" % [fs_lbl, _format_entry_detail(matched, lang)])
 			return
-		lines.append("Focus Subtype: %s" % subtype)
+		lines.append("%s: %s" % [fs_lbl, subtype])
 
 	if fw_id == "polti":
 		var titles: Array[String] = []
 		for item: Dictionary in entries:
 			titles.append("#%d %s" % [int(item.get("num", 0)), _loc_str(item, "title", lang)])
-		lines.append(
-			"36 Dramatic Situations (pick one core conflict & roles): %s" % ", ".join(titles)
+		var polti_hdr: String = (
+			"36 драматических ситуаций (выбери один ключевой конфликт и роли): %s" if is_ru
+			else "36 Dramatic Situations (pick one core conflict & roles): %s"
 		)
+		lines.append(polti_hdr % ", ".join(titles))
 		return
 
 	if fw_id == "campbell":
 		var stage_parts: Array[String] = []
 		for item: Dictionary in entries:
 			var st_num: int = int(item.get("stage", 0))
-			var ph: String = str(item.get("phase", "")).strip_edges()
+			var ph: String = _loc_str(item, "phase", lang)
 			var st_title: String = _loc_str(item, "title", lang)
 			stage_parts.append("%d. %s [%s]" % [st_num, st_title, ph])
-		lines.append("17 Monomyth Stages: %s" % " -> ".join(stage_parts))
+		var camp_hdr: String = "17 этапов мономифа: %s" if is_ru else "17 Monomyth Stages: %s"
+		lines.append(camp_hdr % " -> ".join(stage_parts))
 		return
 
 	for item: Dictionary in entries:
@@ -170,76 +188,79 @@ static func _append_standard_body(
 
 ## Formats full focused guidance for a single matched framework entry.
 static func _format_entry_detail(d: Dictionary, lang: String) -> String:
+	var is_ru: bool = (lang == "ru")
 	var parts: Array[String] = [_format_entry_label(d, lang)]
 	var meta_bits: Array[String] = []
-	var phase: String = str(d.get("phase", "")).strip_edges()
+	var phase: String = _loc_str(d, "phase", lang)
 	if not phase.is_empty():
-		meta_bits.append("Phase: %s" % phase)
+		meta_bits.append("%s: %s" % ["Фаза" if is_ru else "Phase", phase])
 	var pct: String = str(d.get("pct", "")).strip_edges()
 	if not pct.is_empty():
-		meta_bits.append("Timing: %s" % pct)
+		meta_bits.append("%s: %s" % ["Тайминг" if is_ru else "Timing", pct])
 	if d.has("rank"):
-		meta_bits.append("Rank #%d" % int(d.get("rank", 0)))
+		var rank_lbl: String = "Ранг #%d" if is_ru else "Rank #%d"
+		meta_bits.append(rank_lbl % int(d.get("rank", 0)))
 	if not meta_bits.is_empty():
 		parts[0] += " (%s)" % ", ".join(meta_bits)
 
 	var summary: String = _loc_str(d, "summary", lang)
 	if not summary.is_empty():
 		parts.append(summary)
-	var arc: String = str(d.get("arc", "")).strip_edges()
+	var arc: String = _loc_str(d, "arc", lang)
 	if not arc.is_empty():
-		parts.append("Arc: %s" % arc)
-	var dynamic_str: String = str(d.get("dynamic", "")).strip_edges()
+		parts.append("%s: %s" % ["Арка" if is_ru else "Arc", arc])
+	var dynamic_str: String = _loc_str(d, "dynamic", lang)
 	if not dynamic_str.is_empty():
-		parts.append("Dynamic: %s" % dynamic_str)
-	var roles: Array[String] = _to_str_array(d.get("roles"))
+		parts.append("%s: %s" % ["Динамика" if is_ru else "Dynamic", dynamic_str])
+	var roles: Array[String] = _loc_str_array(d, "roles", lang)
 	if not roles.is_empty():
-		parts.append("Roles: %s" % ", ".join(roles))
+		parts.append("%s: %s" % ["Роли" if is_ru else "Roles", ", ".join(roles)])
 	var curve_str: String = _format_curve(d.get("curve"))
 	if not curve_str.is_empty():
-		parts.append("Emotional Curve: %s" % curve_str)
+		parts.append("%s: %s" % ["Эмоциональная кривая" if is_ru else "Emotional Curve", curve_str])
 	var acts: Array[String] = _loc_str_array(d, "acts", lang)
 	if not acts.is_empty():
-		parts.append("Acts: %s" % " | ".join(acts))
+		parts.append("%s: %s" % ["Акты" if is_ru else "Acts", " | ".join(acts)])
 	var when_str: String = _loc_str(d, "when_to_use", lang)
 	if not when_str.is_empty():
-		parts.append("When to use: %s" % when_str)
+		parts.append("%s: %s" % ["Когда использовать" if is_ru else "When to use", when_str])
 	var app_str: String = _loc_str(d, "game_application", lang)
 	if not app_str.is_empty():
-		parts.append("Game Application: %s" % app_str)
-	var ex_str: String = str(d.get("game_example", "")).strip_edges()
+		parts.append("%s: %s" % ["Применение в игре" if is_ru else "Game Application", app_str])
+	var ex_str: String = _loc_str(d, "game_example", lang)
 	if not ex_str.is_empty():
-		parts.append("Game Example: %s" % ex_str)
-	var examples: Array[String] = _to_str_array(d.get("examples"))
+		parts.append("%s: %s" % ["Игровой пример" if is_ru else "Game Example", ex_str])
+	var examples: Array[String] = _loc_str_array(d, "examples", lang)
 	if not examples.is_empty():
-		parts.append("Examples: %s" % ", ".join(examples))
+		parts.append("%s: %s" % ["Примеры" if is_ru else "Examples", ", ".join(examples)])
 	var kgb_map: String = _loc_str(d, "kgb_beat_mapping", lang)
 	if not kgb_map.is_empty():
-		parts.append("KGB Beat Mapping: %s" % kgb_map)
+		parts.append("%s: %s" % ["Привязка к битам КГБ" if is_ru else "KGB Beat Mapping", kgb_map])
 	return " ".join(parts)
 
 
 ## Formats a concise one-line summary for an entry in `All / General` mode.
 static func _format_entry_compact(d: Dictionary, lang: String) -> String:
+	var is_ru: bool = (lang == "ru")
 	var bits: Array[String] = [_format_entry_label(d, lang)]
 	var core: String = _loc_str(d, "summary", lang)
 	if core.is_empty():
-		core = str(d.get("arc", "")).strip_edges()
+		core = _loc_str(d, "arc", lang)
 	if core.is_empty():
-		core = str(d.get("dynamic", "")).strip_edges()
+		core = _loc_str(d, "dynamic", lang)
 	if not core.is_empty():
 		bits.append(core)
 	var curve_str: String = _format_curve(d.get("curve"))
 	if not curve_str.is_empty():
-		bits.append("Curve: %s" % curve_str)
+		bits.append("%s: %s" % ["Кривая" if is_ru else "Curve", curve_str])
 	var app_str: String = _loc_str(d, "game_application", lang)
 	if app_str.is_empty():
-		app_str = str(d.get("game_example", "")).strip_edges()
+		app_str = _loc_str(d, "game_example", lang)
 	if not app_str.is_empty():
-		bits.append("Game: %s" % app_str)
+		bits.append("%s: %s" % ["В игре" if is_ru else "Game", app_str])
 	var kgb_map: String = _loc_str(d, "kgb_beat_mapping", lang)
 	if not kgb_map.is_empty():
-		bits.append("KGB Map: %s" % kgb_map)
+		bits.append("%s: %s" % ["Биты КГБ" if is_ru else "KGB Map", kgb_map])
 	return " — ".join(bits)
 
 

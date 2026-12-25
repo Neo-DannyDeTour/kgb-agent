@@ -328,10 +328,13 @@
   ],
   "shklovsky_screenwriting": {
     "title": "Как писать сценарии (How to Write Screenplays)",
+    "title_ru": "Как писать сценарии (1931)",
     "author": "Viktor Shklovsky (Виктор Шкловский)",
+    "author_ru": "Виктор Шкловский",
     "year": 1931,
     "movement": "Russian Formalism / OPOYAZ",
     "note": "Practical manual for beginning screenwriters transferring OPOYAZ literary theory into film construction.",
+    "note_ru": "Практическое руководство для начинающих сценаристов, переносящее литературную теорию ОПОЯЗ в киноконструкцию.",
     "table_of_contents": [
       "Вступление",
       "Сколько нужно сценариев",
@@ -346,62 +349,104 @@
       {
         "id": "visual_vs_dialogue",
         "title": "Visual Action vs. Dialogue & Intertitles (Надпись и диалог)",
+        "title_ru": "Зримое действие против диалога и надписей",
         "principle": "Cinema is constructed from visible action and cuts, not literary chatter. 'В кино слов не должно быть много.'",
+        "principle_ru": "Кино строится из зримого действия и монтажных стыков, а не литературной болтовни. «В кино слов не должно быть много».",
         "details": [
           "Dialogue must act as structural action rather than duplicating what the frame already shows.",
           "Intertitles (надписи) serve as rhythmic pauses, ironic counterpoints, or compact anchors—never lazy crutches for unshown scenes."
         ],
-        "game_design_takeaway": "Show mechanics, environmental clues, and physical reactions through gameplay and level staging before adding exposition text or voiceover."
+        "details_ru": [
+          "Диалог должен работать как структурное действие, а не дублировать то, что уже показано в кадре.",
+          "Надписи служат ритмическими паузами, ироническим контрапунктом или точными якорями — но не костылями для непоказанных сцен."
+        ],
+        "game_design_takeaway": "Show mechanics, environmental clues, and physical reactions through gameplay and level staging before adding exposition text or voiceover.",
+        "game_design_takeaway_ru": "Показывай механики, улики окружения и физические реакции через геймплей и мизансцену уровня прежде, чем добавлять текст или озвучку."
       },
       {
         "id": "fabula_vs_syuzhet",
         "title": "Fabula vs. Syuzhet & The Libretto (Фабула, сюжет и либретто)",
+        "title_ru": "Фабула, сюжет и либретто",
         "principle": "Fabula is raw chronological events ('what happened'); Syuzhet is artistic construction ('how it is rearranged, motivated, and impeded').",
+        "principle_ru": "Фабула — сырая хронология событий («что случилось»); сюжет — художественная конструкция («как события переставлены, мотивированы и заторможены»).",
         "details": [
           "Never jump straight from a bare theme to dialogue—write a detailed 10-15 page libretto mapping all event links first.",
           "Linearly retelling raw fabula kills cinema; reorder, delay, and juxtapose events so the material hits sharply."
         ],
-        "game_design_takeaway": "Draft the structural beat sequence (syuzhet/libretto) before writing dialogue or placing props; manipulate reveal order and pacing."
+        "details_ru": [
+          "Не прыгай от голой темы сразу к диалогам — сначала собери подробное либретто со всеми связками событий.",
+          "Линейный пересказ сырой фабулы убивает кино; переставляй, задерживай и сталкивай события, чтобы материал бил точно в цель."
+        ],
+        "game_design_takeaway": "Draft the structural beat sequence (syuzhet/libretto) before writing dialogue or placing props; manipulate reveal order and pacing.",
+        "game_design_takeaway_ru": "Сначала выстрой структурную цепочку битов (сюжет/либретто), и лишь потом пиши реплики и расставляй реквизит; управляй порядком раскрытия и темпом."
       },
       {
         "id": "ostranenie",
         "title": "Ostranenie / Defamiliarization (Остранение)",
+        "title_ru": "Остранение (видение, а не узнавание)",
         "principle": "Break automated recognition ('видение, а не узнавание'): present familiar objects, gestures, and places as if seen for the very first time.",
+        "principle_ru": "Ломай автоматическое «узнавание» ради живого «видения»: показывай знакомые предметы, жесты и пространства так, будто их видят впервые.",
         "details": [
           "Ban cliché shorthand ('he felt scared', 'she cried'). Replace generic labels with strange, concrete, unexpected physical behavior.",
           "Use an outsider's gaze or extreme material detail (rusty water drops, a uniform button, trembling fingers) to wake audience perception."
         ],
-        "game_design_takeaway": "Subvert familiar genre tropes and UI/level patterns so players actively perceive and decode the environment rather than sleepwalking on autopilot."
+        "details_ru": [
+          "Запрети клишированные ярлыки («он испугался», «она заплакала»). Заменяй их странным, конкретным, неожиданным физическим действием.",
+          "Используй взгляд постороннего или крупную материальную деталь (капли ржавой воды, пуговица мундира, дрожащие пальцы), чтобы разбудить восприятие."
+        ],
+        "game_design_takeaway": "Subvert familiar genre tropes and UI/level patterns so players actively perceive and decode the environment rather than sleepwalking on autopilot.",
+        "game_design_takeaway_ru": "Подрывай привычные жанровые тропы и шаблоны уровней, чтобы игрок активно считывал пространство, а не шёл на автопилоте."
       },
       {
         "id": "montage_collision",
         "title": "Montage Collision & Shot Scale (Монтаж и деталь)",
+        "title_ru": "Монтажное столкновение и крупная деталь",
         "principle": "Write in camera shots and cuts, not prose paragraphs. Meaning sparks from colliding two frames together.",
+        "principle_ru": "Пиши кадрами и монтажными стыками, а не прозаическими абзацами. Смысл вспыхивает от столкновения двух кадров.",
         "details": [
           "Operate on two montage levels: Action Montage (linking large episodes) and Intra-Episode Montage (shifting angles and shot sizes).",
           "Alternate wide orientation shots with extreme close-up 'деталь' (a single object or hand) to replace exposition monologues."
         ],
-        "game_design_takeaway": "Alternate wide spatial vistas/establishers with tight interactive focal details, contrasting adjacent beats for sharp tonal collision."
+        "details_ru": [
+          "Работай на двух уровнях монтажа: действенном (стык крупных эпизодов) и внутриэпизодном (смена ракурсов и крупностей).",
+          "Чередуй общие ориентирующие планы с сверхкрупной «деталью» (один предмет или рука), заменяя ею экспозиционные монологи."
+        ],
+        "game_design_takeaway": "Alternate wide spatial vistas/establishers with tight interactive focal details, contrasting adjacent beats for sharp tonal collision.",
+        "game_design_takeaway_ru": "Чередуй широкие пространственные панорамы с плотными интерактивными деталями, сталкивая соседние биты ради острого тонального контраста."
       },
       {
         "id": "obstacle_gag",
         "title": "Obstacle, Retardation & Gag Construction (Торможение, препятствие и трюк)",
+        "title_ru": "Торможение, препятствие и трюк",
         "principle": "Law of impeded form (затруднённая форма): the path to the goal must be obstructed, delayed, and broken by structural twists.",
+        "principle_ru": "Закон затруднённой формы: путь к цели обязан быть преграждён, заторможен и сломан структурными поворотами.",
         "details": [
           "Retardation (торможение): delay resolution via counter-obstacles, side lines, and concrete physical labor so the audience experiences the process of overcoming.",
           "The Trick / Gag (трюк): not cheap slapstick, but a structural attraction that breaks routine inertia and forces characters into extreme improvisation."
         ],
-        "game_design_takeaway": "Pair every straight objective with physical/systemic friction (detours, backtracking twists, broken tools) and expectation-breaking level 'tricks'."
+        "details_ru": [
+          "Торможение: оттягивай развязку контрпрепятствиями, боковыми линиями и конкретным физическим усилием, чтобы зритель пережил само преодоление.",
+          "Трюк: не дешёвый гэп, а структурный аттракцион, ломающий инерцию и вынуждающий героя к предельной импровизации."
+        ],
+        "game_design_takeaway": "Pair every straight objective with physical/systemic friction (detours, backtracking twists, broken tools) and expectation-breaking level 'tricks'.",
+        "game_design_takeaway_ru": "Соединяй каждую прямую цель с физическим или системным трением (обходы, повороты бэктрекинга, сломанные инструменты) и трюками уровня."
       },
       {
         "id": "tempo_contrast",
         "title": "Tempo, Contrast & Anti-Dogma (Темп, контраст и отказ от шаблонов)",
+        "title_ru": "Темп, контраст и отказ от шаблонов",
         "principle": "No rigid universal screenwriting laws exist—only schools, real-world material knowledge, and engineered contrast.",
+        "principle_ru": "Не существует вечных догматических законов сценария — есть школы, знание живого материала и выстроенный контраст.",
         "details": [
           "Control tempo by distributing obstacles, pauses, and contrasting social/visual planes across the runtime to eliminate sagging middles.",
           "Reject amateur clichés ('самотек') and abstract literary formulas; anchor scenes in concrete material reality and labor."
         ],
-        "game_design_takeaway": "Use contrasting spaces, pacing valleys/spikes, and grounded world mechanics rather than copying formulaic checklists."
+        "details_ru": [
+          "Управляй темпом, распределяя препятствия, паузы и контрастные визуальные планы по всей длине, чтобы середина не провисала.",
+          "Отбрасывай «самотёк» и абстрактные литературные формулы; заземляй сцены в конкретной материальной реальности и труде."
+        ],
+        "game_design_takeaway": "Use contrasting spaces, pacing valleys/spikes, and grounded world mechanics rather than copying formulaic checklists.",
+        "game_design_takeaway_ru": "Используй контрастные пространства, перепады темпа и осязаемые механики мира вместо копирования формальных чек-листов."
       }
     ]
   },

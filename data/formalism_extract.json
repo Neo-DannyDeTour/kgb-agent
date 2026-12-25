@@ -1,7 +1,9 @@
 {
   "gogol_overcoat": {
     "title": "The Structure of Gogol's \"The Overcoat\" (Как сделана «Шинель» Гоголя, 1918)",
+    "title_ru": "Как сделана «Шинель» Гоголя (1918)",
     "author": "Boris Eikhenbaum",
+    "author_ru": "Борис Эйхенбаум",
     "source_post": {
       "index": 225,
       "title": "The Structure of Gogol's \"The Overcoat\"",
@@ -13,6 +15,12 @@
       "Contrasting tonal layers (comic punning/anecdotes colliding with sentimental melodrama) produce the grotesque.",
       "Every small detail ('little things' — names, sound gestures, digressions) holds the structure together; remove them and the work disintegrates."
     ],
+    "core_principles_ru": [
+      "Повествование — это сконструированный артефакт («сделанная вещь»), а не магия и не сырая психологическая исповедь.",
+      "Когда фабула минимальна или статична, центр тяжести смещается в «сказ» — мимическую, акустическую и жестикуляционную подачу рассказчика.",
+      "Столкновение контрастных тональных слоёв (комического каламбура и анекдота с сентиментальной мелодрамой) рождает гротеск.",
+      "Каждая «мелочь» (имена, звуковые жесты, отступления) скрепляет конструкцию; убери их — и произведение распадётся."
+    ],
     "key_techniques": [
       "Skaz (Narrating vs Reproducing): Shifting from smooth joke-telling to vocal mimicry, articulation games, and dramatic pauses.",
       "Sound Semantics & Naming: Choosing names (Akaky Akakievich Bashmachkin) and words ('hemoroidal'/'sanguine') for acoustic weight over literal logic.",
@@ -20,20 +28,39 @@
       "Grotesque Juxtaposition: Interrupting comic absurdity with the famous sentimental 'humane' plea ('Leave me alone!'), then snapping straight back to petty puns.",
       "Reverse Grotesque Finale: Ending with a ghostly anecdote that loops back into comic storytelling rather than naive realism."
     ],
+    "key_techniques_ru": [
+      "Сказ (повествовательный и воспроизводящий): переход от гладкого пересказа к голосовой мимике, артикуляционной игре и драматическим паузам.",
+      "Звуковая семантика и имена: выбор имён (Акакий Акакиевич Башмачкин) и слов ради акустической выразительности, а не буквальной логики.",
+      "Асимметричное напряжение периода: нагнетание торжественной синтаксической волны и резкий прокол бытовым антиклимаксом.",
+      "Гротескное сопоставление: врезание сентиментального «гуманного места» («Оставьте меня!») в комический абсурд с мгновенным возвратом к каламбуру.",
+      "Обратный гротескный финал: завершение фантастическим анекдотом, возвращающим текст к игровой сказовой интонации вместо наивного реализма."
+    ],
     "game_design_takeaways": [
       "Weak or simple macro-plots (e.g., rescue Eli, survive City 17) become unforgettable when packed with tactile micro-craft ('little things' = KGB #3 Friction, #50 Optional Interactivity, #12 Guitar Solos).",
       "Contrast drives engagement: pair grim horror/melodrama with sharp humor or playful absurdity (#17 Atmosphere shift, #55 Framework shift).",
       "Pacing relies on rhythmic buildup and deliberate subversion — build expectation with solemn staging, then break the pattern (#25/#26/#43)."
     ],
+    "game_design_takeaways_ru": [
+      "Даже простой макросюжет становится незабываемым, если насытить его тактильным микроремеслом («мелочами»: КГБ #3 Трение, #50 Опциональная интерактивность, #12 Соло на гитаре).",
+      "Контраст удерживает вовлечённость: сталкивай мрачный хоррор или мелодраму с острым юмором и игровым абсурдом (#17 Смена атмосферы, #55 Смена фреймворка).",
+      "Темп строится на ритмическом нагнетании и намеренном сломе ожидания: возведи торжественную мизансцену, а затем разрушь шаблон (#25/#26/#43)."
+    ],
     "notable_quotes": [
       "A work of art is always something made, designed, invented — not only artful, but also artificial in the good sense of the word.",
       "The real dynamic, and thus the composition of his things, is in the construction of a tale, in the word play.",
       "The result is a grotesque, in which the mimicry of laughter is replaced by the mimicry of grief — both have the form of a game."
+    ],
+    "notable_quotes_ru": [
+      "Произведение искусства всегда сделано, оформлено, придумано — не только искусно, но и искусственно в хорошем смысле слова.",
+      "Настоящая динамика, а тем самым и композиция его вещей — в построении сказа, в игре словом.",
+      "Получается гротеск, в котором мимика смеха сменяется мимикой скорби — и то, и другое имеет вид игры."
     ]
   },
   "formal_method": {
     "title": "Theory of the \"Formal Method\" (Теория «формального метода», 1925)",
+    "title_ru": "Теория «формального метода» (1925)",
     "author": "Boris Eikhenbaum (summarizing OPOYAZ: Shklovsky, Jakobson, Tynyanov, Brik, Tomashevsky)",
+    "author_ru": "Борис Эйхенбаум (ОПОЯЗ: Шкловский, Якобсон, Тынянов, Брик, Томашевский)",
     "source_post": {
       "index": 90,
       "title": "Theory of the \"Formal Method\"",
@@ -46,6 +73,13 @@
       "Fabula vs Syuzhet: Fabula is raw chronological events; Syuzhet is the artistic arrangement, retardation, framing, and digressions that create meaning.",
       "Dialectical Evolution: New forms arise not to express 'new content', but to replace exhausted, automatized old forms through struggle and parody."
     ],
+    "core_principles_ru": [
+      "Наука о литературе изучает «литературность» (Якобсон) — конкретные конструктивные приёмы, делающие произведение искусством, а не вторичную социологию.",
+      "Отказ от метафоры «форма как сосуд для содержания»: форма есть сама динамическая целостная конструкция, а материал существует только внутри функции.",
+      "Остранение (Шкловский): привычка рождает автоматизированное «узнавание»; искусство возвращает ощутимое «видение», затрудняя и продлевая восприятие.",
+      "Фабула и сюжет: фабула — сырая хронология событий; сюжет — художественная перестановка, торможение, обрамление и отступления, создающие смысл.",
+      "Диалектическая эволюция: новая форма возникает не ради «нового содержания», а чтобы сменить автоматизированную старую форму через борьбу и пародию."
+    ],
     "key_techniques": [
       "Palpability of Construction (Ощутимость формы): Slowing down, fracturing, or exposing devices so the audience actively experiences the craft.",
       "Stepwise Construction & Retardation (Ступенчатое построение и торможение): Delaying resolution via obstacles, trebling (×3), and parallel subplots.",
@@ -53,17 +87,36 @@
       "Dominant & Material Deformation (Tynyanov): One constructive element dominates a work and subordinates/deforms all others.",
       "Canonization of the Junior Line: Revitalizing high art by pulling vibrant tricks from low/pulp genres (vaudeville, adventure serials, pulp fiction)."
     ],
+    "key_techniques_ru": [
+      "Ощутимость формы: замедление, дробление или заострение приёмов, чтобы игрок/зритель активно переживал саму конструкцию.",
+      "Ступенчатое построение и торможение: отсрочка развязки через препятствия, утроение (×3) и параллельные линии.",
+      "Мотивировка и обнажение приёма: либо маскировка приёма в реалистической логике, либо намеренное обнажение самой игровой механики.",
+      "Доминанта и деформация материала (Тынянов): один конструктивный фактор главенствует и подчиняет себе все остальные элементы.",
+      "Канонизация младшей линии: обновление больших форм за счёт ярких приёмов из «низких» и нишевых жанров (водевиль, палп, аркады)."
+    ],
     "game_design_takeaways": [
       "Anti-Slop Principle: Modern AAA games feel boring because their 5-beat loop became automatized ('recognition' instead of 'vision'). KGB restores defamiliarization every ~40 seconds.",
       "Syuzhet = Level Pacing: A game's lore/story (Fabula) matters far less than its Syuzhet — how friction (#3), detours (#25), and callbacks (#33) retard and shape the player's journey.",
       "Retardation ('Delay of Resolution'): Blocking the obvious door, adding a puzzle or ambush (#3/#25/#26), makes reaching the objective dramatically more rewarding.",
       "Form Evolves Against Clichés: Combine genres (#18) and pull mechanics from weird arcade/indie games (#52) rather than copying stale AAA templates."
     ],
+    "game_design_takeaways_ru": [
+      "Принцип анти-слопа: шаблонные AAA-игры скучны, потому что их 5-битовый цикл автоматизировался («узнавание» вместо «видения»). КГБ возвращает остранение каждые ~40 секунд.",
+      "Сюжет = темп уровня: лор (фабула) куда менее важен, чем сюжет — то, как трение (#3), обходы (#25) и коллбэки (#33) тормозят и оформляют путь игрока.",
+      "Торможение («отсрочка развязки»): запертая очевидная дверь, головоломка или засада (#3/#25/#26) делают достижение цели ощутимо весомее.",
+      "Форма развивается против штампов: скрещивай жанры (#18) и заимствуй механики из смелых аркад и инди-игр (#52) вместо копирования усталых шаблонов."
+    ],
     "notable_quotes": [
       "Artistic perception is a perception in which form is experienced (Shklovsky, 1914).",
       "The new form appears not in order to express a new content, but in order to replace the old form, which has already lost its artistry.",
       "The purpose of the image is not to bring its meaning closer to our understanding, but to create a special perception of the object, to create a 'vision' of it, and not 'recognition'.",
       "Theory is necessary because it is in its light that facts become visible. Theories die or change, and the facts confirmed with their help remain."
+    ],
+    "notable_quotes_ru": [
+      "Художественное восприятие — это такое восприятие, при котором переживается форма (Шкловский, 1914).",
+      "Новая форма является не для того, чтобы выразить новое содержание, а для того, чтобы заменить старую форму, уже потерявшую свою художественность.",
+      "Целью образа является не приближение значения его к нашему пониманию, а создание особого восприятия предмета — создание «видения» его, а не «узнавания».",
+      "Теория необходима потому, что в её свете становятся видны факты. Теории умирают или меняются, а подтверждённые с их помощью факты остаются."
     ]
   }
 }

@@ -72,17 +72,58 @@ static func _test_framework_compiler_all_ten(ai_backend: Node, check_fn: Callabl
 	var ru_camp_d: Dictionary = ru_camp_v if ru_camp_v is Dictionary else {}
 	var ru_camp_sys: String = str(ru_camp_d.get("system", ""))
 	check_fn.call(
-		ru_camp_sys.contains("МОНОМИФ КЭМПБЕЛЛА")
-		and ru_camp_sys.contains("Этап 1: Зов к приключению")
-		and ru_camp_sys.contains("HL2: G-Man"),
-		"Russian campbell subtype uses RU title/label and preserves game example"
+		ru_camp_sys.contains("МАКРОСТРУКТУРА — МОНОМИФ КЭМПБЕЛЛА")
+		and ru_camp_sys.contains("Фокусный подтип: Этап 1: Зов к приключению")
+		and ru_camp_sys.contains("Фаза: Исход")
+		and ru_camp_sys.contains("Игровой пример: HL2: G-Man")
+		and not ru_camp_sys.contains("MACRO FRAMEWORK —"),
+		"Russian campbell subtype uses RU headers, labels, phase, and preserves game example"
+	)
+
+	var all_ru_fw_ok: bool = true
+	for fw_id: String in ALL_TEN_FRAMEWORKS:
+		var ru_v: Variant = ai_backend.call(
+			&"assemble_full_prompt", beats_rows, lore, fw_id, "", empty_mods, "ru"
+		)
+		var ru_d: Dictionary = ru_v if ru_v is Dictionary else {}
+		var ru_sys: String = str(ru_d.get("system", ""))
+		var ok_ru: bool = (
+			ru_sys.contains("МАКРОСТРУКТУРА —")
+			and not ru_sys.contains("MACRO FRAMEWORK —")
+			and not ru_sys.contains("Snyder Rules")
+			and not ru_sys.contains("17 Monomyth Stages:")
+			and not ru_sys.contains("36 Dramatic Situations")
+		)
+		if not ok_ru:
+			all_ru_fw_ok = false
+			check_fn.call(false, "Russian framework '%s' leaked English headers/labels" % fw_id)
+	check_fn.call(
+		all_ru_fw_ok,
+		"All 10 frameworks emit Russian headers and localized rule bodies in RU mode"
+	)
+
+	var ru_polti_v: Variant = ai_backend.call(
+		&"assemble_full_prompt", beats_rows, lore, "polti", "Supplication", empty_mods, "ru"
+	)
+	var ru_polti_sys: String = str(
+		(ru_polti_v as Dictionary).get("system", "") if ru_polti_v is Dictionary else ""
+	)
+	check_fn.call(
+		ru_polti_sys.contains("Фокусный подтип: #1 Мольба")
+		and ru_polti_sys.contains("Динамика:")
+		and ru_polti_sys.contains("Роли:")
+		and ru_polti_sys.contains("Игровой пример:")
+		and not ru_polti_sys.contains("Dynamic:"),
+		"Russian polti subtype localizes dynamic, roles, and game_example"
 	)
 
 	var sp_plain_v: Variant = ai_backend.call(
 		&"build_screenplay_beat_prompt", beats_rows[0], "Ch 1", lore, "", "en"
 	)
+	var sp_fw_ctx: Dictionary = {"framework_id": "vonnegut", "subtype": "man_in_hole"}
 	var sp_fw_v: Variant = ai_backend.call(
-		&"build_screenplay_beat_prompt", beats_rows[0], "Ch 1", lore, "", "en", {}, "none", false, {"framework_id": "vonnegut", "subtype": "man_in_hole"}
+		&"build_screenplay_beat_prompt", beats_rows[0], "Ch 1", lore, "", "en", {},
+		"none", false, sp_fw_ctx
 	)
 	var sp_plain: Dictionary = sp_plain_v if sp_plain_v is Dictionary else {}
 	var sp_fw: Dictionary = sp_fw_v if sp_fw_v is Dictionary else {}
