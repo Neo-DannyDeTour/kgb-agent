@@ -43,6 +43,7 @@ func _run_all_tests() -> void:
 	_test_determinism_and_unicode(proj)
 	_test_chapter_scope_filtering(proj)
 	_test_empty_project_and_beats()
+	_test_legacy_project_compatibility()
 	_test_existing_exports_regression(proj)
 	_test_ui_integration(proj)
 
@@ -61,13 +62,126 @@ func _build_fixture_project() -> Dictionary:
 	bible["items"] = "Silver Revolver, Brass Key"
 	bible["enemies"] = "Tunnel Stalkers"
 	bible["protagonist"] = "Bella Bittersweet"
+	bible["gameplay_mechanics"] = "Stealth oxygen gauge & flood-valve puzzles"
 	bible["tone_constraints"] = "Noir industrial tension"
+	bible["propp_archetypes"] = {
+		"hero": "Bella Bittersweet",
+		"villain": "Tunnel Stalker Alpha",
+		"donor": "Orlov (Chief Engineer)",
+		"helper": "Brass Master Key",
+		"princess": "Surface Evacuation",
+		"dispatcher": "Station Distress Beacon",
+		"false_hero": "Inspector Voronov"
+	}
+	bible["entities"] = [
+		{
+			"id": "ent_1",
+			"slug": "bella_bittersweet",
+			"type": "character",
+			"display_name": "Белла Bittersweet",
+			"role": "Protagonist [Lead]",
+			"aliases": ["BELLA", "Agent B"],
+			"summary": "Diver navigating flooded tunnels // stealth #1",
+			"is_protagonist": true
+		},
+		{
+			"id": "ent_2",
+			"slug": "metro_platform",
+			"type": "location",
+			"display_name": "Metro Platform #4",
+			"role": "Hub",
+			"aliases": ["Platform"],
+			"summary": "Submerged station --- sodium lamps",
+			"is_protagonist": false
+		},
+		{
+			"id": "ent_3",
+			"slug": "silver_revolver",
+			"type": "item",
+			"display_name": "Silver Revolver",
+			"role": "Key Weapon",
+			"aliases": ["Revolver"],
+			"summary": "Six-shot relic :: engraved",
+			"is_protagonist": false
+		},
+		{
+			"id": "ent_4",
+			"slug": "tunnel_stalker",
+			"type": "enemy",
+			"display_name": "Tunnel Stalker",
+			"role": "Apex Predator",
+			"aliases": ["Stalker"],
+			"summary": "Hunts by vibration === silent footsteps",
+			"is_protagonist": false
+		}
+	]
 	var ch2: Dictionary = ProjectSchemaCls.create_chapter(
 		2, "Chapter 2 - Floodgate", 3, 3, 4, "Drain the lock", "ch_2"
 	)
 	var chs: Array = proj["chapters"]
 	chs.append(ch2)
 	var ch1: Dictionary = chs[0]
+	ch1["craft_lens_id"] = "shklovsky_defamiliarization"
+	ch1["story_text"] = (
+		"Глава 1: Погружение в метро.\n"
+		+ "Reserved tokens test: #tag // comment --- === :: [bracket]"
+	)
+	ch1["backtracking_mods"] = [
+		"Raise water level #flood",
+		"Add stalker patrol // night"
+	]
+	ch1["propp"] = {
+		"formula_string": "α β^1 A^1 ↑ H^1-I^1",
+		"moves": [
+			{
+				"index": 1,
+				"label": "Move 1: Descent",
+				"tokens": [
+					{
+						"raw": "A^1",
+						"symbol": "A",
+						"name": "Villainy",
+						"subtype_desc": "Flood sabotage",
+						"beats": [1, 4],
+						"move_index": 1,
+						"move_label": "Move 1: Descent",
+						"repeat": 1
+					}
+				]
+			}
+		],
+		"tokens": [
+			{
+				"raw": "A^1",
+				"symbol": "A",
+				"name": "Villainy",
+				"subtype_desc": "Flood sabotage",
+				"beats": [1, 4],
+				"move_index": 1,
+				"move_label": "Move 1: Descent",
+				"repeat": 1
+			}
+		]
+	}
+	ch2["craft_lens_id"] = "campbell_threshold"
+	ch2["story_text"] = "Second chapter treatment — floodgate breach."
+	ch2["backtracking_mods"] = ["Seal north bulkhead"]
+	ch2["propp"] = {
+		"formula_string": "K^1 ↓ Pr^1-Rs^1",
+		"moves": [],
+		"tokens": [
+			{
+				"raw": "K^1",
+				"symbol": "K",
+				"name": "Liquidation",
+				"subtype_desc": "Drain lock",
+				"beats": [15],
+				"move_index": 1,
+				"move_label": "Move 1",
+				"repeat": 1
+			}
+		]
+	}
 	var ch1_mat: Dictionary = ch1["matrix"]
 	var ch1_cells: Dictionary = ch1_mat["cells"]
 	ch1_cells["a0_r0_c0"] = {
@@ -76,6 +190,12 @@ func _build_fixture_project() -> Dictionary:
 		"custom_title": "Заголовок сцены",
 		"beat_ids": [1, 4],
 		"tags": ["stealth", "intro"],
+		"entity_tags": {
+			"character_ids": ["ent_1"],
+			"location_ids": ["ent_2"],
+			"item_ids": ["ent_3"],
+			"enemy_ids": []
+		},
 		"notes": "",
 		"locked": false
 	}
@@ -106,6 +226,12 @@ func _build_fixture_project() -> Dictionary:
 		"seq_code": "0200",
 		"custom_title": "Sluice Gate",
 		"beat_ids": [15],
+		"entity_tags": {
+			"character_ids": [],
+			"location_ids": [],
+			"item_ids": [],
+			"enemy_ids": ["ent_4"]
+		},
 		"notes": "Floodwater rises.",
 		"locked": false
 	}
@@ -128,13 +254,41 @@ func _test_canonical_model(proj: Dictionary) -> void:
 	var beats: Array = model.get("beats", [])
 	_check(chapters.size() == 2 and beats.size() == 4, "Model collects 2 chapters and 4 beats")
 	var bible: Dictionary = model.get("bible", {})
+	var bible_ents: Array = bible.get("entities", [])
+	var bible_arch: Dictionary = bible.get("propp_archetypes", {})
 	_check(
 		str(bible.get("characters", "")).contains("Bella")
-		and str(bible.get("items", "")).contains("Silver Revolver"),
-		"Model preserves Game Bible fields"
+		and str(bible.get("items", "")).contains("Silver Revolver")
+		and str(bible.get("gameplay_mechanics", "")).contains("Stealth oxygen")
+		and bible_ents.size() == 4
+		and str(bible_arch.get("hero", "")) == "Bella Bittersweet",
+		"Model preserves Game Bible v2 fields (prose, gameplay_mechanics, entities, propp_archetypes)"
+	)
+	var ch0: Dictionary = chapters[0]
+	var ch0_propp: Dictionary = ch0.get("propp", {})
+	var ch0_mods: Array = ch0.get("backtracking_mods", [])
+	_check(
+		str(ch0.get("craft_lens_id", "")) == "shklovsky_defamiliarization"
+		and str(ch0.get("story_text", "")).contains("Погружение в метро")
+		and ch0_mods.size() == 2
+		and str(ch0_propp.get("formula_string", "")) == "α β^1 A^1 ↑ H^1-I^1"
+		and (ch0_propp.get("moves", []) as Array).size() == 1
+		and (ch0_propp.get("tokens", []) as Array).size() == 1,
+		"Model preserves chapter Propp, craft_lens_id, story_text, and backtracking_mods"
 	)
 	var b0: Dictionary = beats[0]
 	var b1: Dictionary = beats[1]
+	var b0_etags: Dictionary = b0.get("entity_tags", {})
+	var b0_eslugs: Array = b0.get("entity_slugs", [])
+	var b0_enames: Array = b0.get("entity_names", [])
+	_check(
+		(b0_etags.get("character_ids", []) as Array).has("ent_1")
+		and b0_eslugs.has("bella_bittersweet")
+		and b0_eslugs.has("metro_platform")
+		and b0_enames.has("Белла Bittersweet")
+		and str(b0.get("entity_tag_line", "")).contains("# character:bella_bittersweet"),
+		"Model preserves resolved beat entity_tags, entity_slugs, entity_names, and entity_tag_line"
+	)
 	_check(
 		str(b0.get("beat_uid", "")) == "b_1"
 		and str(b0.get("seq_code", "")) == "0100"
@@ -180,10 +334,26 @@ func _test_json_exporter(proj: Dictionary) -> void:
 	if not (parsed is Dictionary):
 		return
 	var d: Dictionary = parsed
+	var jbible: Dictionary = d.get("bible", {})
+	var jchs: Array = d.get("chapters", [])
+	var jbeats: Array = d.get("beats", [])
+	var jch0: Dictionary = jchs[0] if not jchs.is_empty() else {}
+	var jb0: Dictionary = jbeats[0] if not jbeats.is_empty() else {}
 	_check(
 		int(d.get("schema_version", 0)) == 2 and d.has("chapters") and d.has("beats")
 		and d.has("bible"),
 		"JSON export contains schema_version, chapters, beats, and bible"
+	)
+	_check(
+		str(jbible.get("gameplay_mechanics", "")).contains("Stealth oxygen")
+		and (jbible.get("entities", []) as Array).size() == 4
+		and str((jbible.get("propp_archetypes", {}) as Dictionary).get("villain", ""))
+			== "Tunnel Stalker Alpha"
+		and str(jch0.get("craft_lens_id", "")) == "shklovsky_defamiliarization"
+		and str((jch0.get("propp", {}) as Dictionary).get("formula_string", ""))
+			== "α β^1 A^1 ↑ H^1-I^1"
+		and (jb0.get("entity_slugs", []) as Array).has("bella_bittersweet"),
+		"JSON export serializes all V2 structuralist Bible, chapter, and beat fields"
 	)
 
 
@@ -199,6 +369,25 @@ func _test_ink_exporter(proj: Dictionary) -> void:
 		"Ink export preserves seq, beat_uid, chapter, and KGB beat tags"
 	)
 	_check(txt.contains("# tag:stealth"), "Ink export preserves custom cell tags")
+	_check(
+		txt.contains("// @kgb.bible.gameplay_mechanics: Stealth oxygen")
+		and txt.contains("// @kgb.bible.propp_archetype.hero: Bella Bittersweet")
+		and txt.contains("// @kgb.bible.entity: character:bella_bittersweet")
+		and txt.contains("// @kgb.chapter.ch_1.story_text: Глава 1: Погружение в метро."),
+		"Ink export emits structured header comments for Bible v2 and chapter treatments"
+	)
+	_check(
+		txt.contains("# craft_lens:shklovsky_defamiliarization")
+		and txt.contains("# propp_formula:α β^1 A^1 ↑ H^1-I^1")
+		and txt.contains("# backtracking_mod:Raise water level flood")
+		and txt.contains("# entity:bella_bittersweet")
+		and txt.contains("# entity:silver_revolver"),
+		"Ink export emits chapter craft_lens, propp_formula, backtracking_mod, and entity tags"
+	)
+	_check(
+		not txt.contains("--- ===") and not txt.contains(":: [bracket]"),
+		"Ink export sanitizes format-reserved tokens in treatments and metadata"
+	)
 	_check(
 		txt.contains("BELLA: Stay low. Listen for the rails."),
 		"Ink export formats Fountain dialogue line"
@@ -230,6 +419,23 @@ func _test_yarn_exporter(proj: Dictionary) -> void:
 		"Yarn export emits <<jump>> transitions for linear and branching links"
 	)
 	_check(
+		txt.contains("// @kgb_metadata_start")
+		and txt.contains("// @kgb.bible.gameplay_mechanics: Stealth oxygen")
+		and txt.contains("// @kgb.bible.entity: character:bella_bittersweet")
+		and txt.contains("// @kgb.chapter.ch_1.story_text: Глава 1: Погружение в метро.")
+		and txt.contains("// @kgb_metadata_end"),
+		"Yarn export emits non-playable metadata block for Bible v2 and chapter treatments"
+	)
+	_check(
+		txt.contains("craft_lens: shklovsky_defamiliarization")
+		and txt.contains("propp_formula: α β^1 A^1 ↑ H^1-I^1")
+		and txt.contains("backtracking_mods: Raise water level flood; Add stalker patrol / night")
+		and txt.contains("entities: bella_bittersweet metro_platform silver_revolver")
+		and txt.contains("lens_shklovsky_defamiliarization")
+		and txt.contains("entity_bella_bittersweet"),
+		"Yarn export emits structuralist v2 headers and sanitized tags tokens"
+	)
+	_check(
 		txt.count("---") == 4 and txt.count("===") == 4,
 		"Yarn export has balanced --- and === node delimiters for 4 beats"
 	)
@@ -255,9 +461,29 @@ func _test_twee_exporter(proj: Dictionary) -> void:
 		"Twee 3 StoryData is valid JSON with IFID and start passage"
 	)
 	_check(
+		txt.contains(":: KGBMetadata [metadata nonplayable]"),
+		"Twee 3 export emits dedicated non-playable KGBMetadata passage"
+	)
+	var km_idx: int = txt.find(":: KGBMetadata [metadata nonplayable]")
+	var km_body_start: int = txt.find("\n", km_idx) + 1
+	var km_next: int = txt.find("\n:: ", km_body_start)
+	var km_json_str: String = txt.substr(km_body_start, km_next - km_body_start).strip_edges()
+	var km_parsed: Variant = JSON.parse_string(km_json_str)
+	_check(
+		km_parsed is Dictionary
+		and ((km_parsed as Dictionary).get("bible", {}) as Dictionary).has("entities")
+		and ((km_parsed as Dictionary).get("chapters", []) as Array).size() == 2,
+		"Twee 3 KGBMetadata passage contains valid JSON for Bible v2 and chapters"
+	)
+	_check(
 		txt.contains(":: seq_0100_b_1 [") and txt.contains("\"beat_uid\":\"b_1\"")
-		and txt.contains("\"seq_label\":\"SEQ. 0100\""),
-		"Twee 3 passage header contains tags and valid JSON metadata"
+		and txt.contains("\"seq_label\":\"SEQ. 0100\"")
+		and txt.contains("\"craft_lens_id\":\"shklovsky_defamiliarization\"")
+		and txt.contains("\"propp_formula\":\"α β^1 A^1 ↑ H^1-I^1\"")
+		and txt.contains("\"entity_slugs\":[\"bella_bittersweet\"")
+		and txt.contains("entity_bella_bittersweet")
+		and txt.contains("lens_shklovsky_defamiliarization"),
+		"Twee 3 passage header contains structuralist tags and valid JSON metadata"
 	)
 	_check(
 		txt.contains("[[Force the hatch->seq_0120_b_3]]")
@@ -275,6 +501,15 @@ func _test_articy_exporter(proj: Dictionary) -> void:
 	if not (parsed is Dictionary):
 		return
 	var doc: Dictionary = parsed
+	var art_proj: Dictionary = doc.get("Project", {})
+	var art_bible: Dictionary = art_proj.get("Bible", {})
+	_check(
+		str(art_bible.get("gameplay_mechanics", "")).contains("Stealth oxygen")
+		and (art_bible.get("entities", []) as Array).size() == 4
+		and str((art_bible.get("propp_archetypes", {}) as Dictionary).get("hero", ""))
+			== "Bella Bittersweet",
+		"articy JSON Project.Bible preserves full V2 Bible fields"
+	)
 	var pkgs: Array = doc.get("Packages", [])
 	_check(pkgs.size() == 1, "articy JSON contains Main package")
 	var models: Array = (pkgs[0] as Dictionary).get("Models", [])
@@ -282,6 +517,8 @@ func _test_articy_exporter(proj: Dictionary) -> void:
 	var dlg_count: int = 0
 	var conn_count: int = 0
 	var found_b1: bool = false
+	var found_ch1_struct: bool = false
+	var found_b1_entities: bool = false
 	for m_var: Variant in models:
 		if not (m_var is Dictionary):
 			continue
@@ -290,12 +527,24 @@ func _test_articy_exporter(proj: Dictionary) -> void:
 		var props: Dictionary = m.get("Properties", {})
 		if m_type == "FlowFragment":
 			flow_count += 1
+			if str(props.get("ExternalId", "")) == "ch_1" \
+					and str(props.get("CraftLensId", "")) == "shklovsky_defamiliarization" \
+					and str(props.get("ProppFormula", "")) == "α β^1 A^1 ↑ H^1-I^1" \
+					and str(props.get("StoryText", "")).contains("Погружение в метро") \
+					and (props.get("BacktrackingMods", []) as Array).size() == 2:
+				found_ch1_struct = true
 		elif m_type == "DialogueFragment":
 			dlg_count += 1
 			if str(props.get("TechnicalName", "")) == "seq_0100_b_1" \
 					and str(props.get("ExternalId", "")) == "b_1" \
 					and str(props.get("SeqLabel", "")) == "SEQ. 0100":
 				found_b1 = true
+				if (props.get("EntitySlugs", []) as Array).has("bella_bittersweet") \
+						and (props.get("EntityNames", []) as Array).has("Белла Bittersweet") \
+						and str(props.get("EntityTagLine", "")).contains(
+							"# character:bella_bittersweet"
+						):
+					found_b1_entities = true
 			var out_pins: Array = props.get("OutputPins", [])
 			if not out_pins.is_empty() and out_pins[0] is Dictionary:
 				var conns: Array = (out_pins[0] as Dictionary).get("Connections", [])
@@ -303,6 +552,10 @@ func _test_articy_exporter(proj: Dictionary) -> void:
 	_check(
 		flow_count == 2 and dlg_count == 4 and found_b1 and conn_count >= 3,
 		"articy JSON maps 2 chapters->FlowFragment, 4 beats->DialogueFragment, and Connections"
+	)
+	_check(
+		found_ch1_struct and found_b1_entities,
+		"articy JSON writes chapter structuralist properties and beat entity bindings"
 	)
 
 
@@ -319,6 +572,7 @@ func _test_determinism_and_unicode(proj: Dictionary) -> void:
 
 func _test_chapter_scope_filtering(proj: Dictionary) -> void:
 	var all_ok: bool = true
+	var struct_scope_ok: bool = true
 	for spec: Dictionary in NarrativeExporterCls.get_format_specs():
 		var fid: String = str(spec.get("id", ""))
 		var ch1_out: String = NarrativeExporterCls.export_project(fid, proj, "ch_1", "en")
@@ -327,7 +581,17 @@ func _test_chapter_scope_filtering(proj: Dictionary) -> void:
 			all_ok = false
 		if not ch2_out.contains("seq_0200_b_4") or ch2_out.contains("seq_0100_b_1"):
 			all_ok = false
+		if not ch1_out.contains("shklovsky_defamiliarization") \
+				or ch1_out.contains("campbell_threshold"):
+			struct_scope_ok = false
+		if not ch2_out.contains("campbell_threshold") \
+				or ch2_out.contains("shklovsky_defamiliarization"):
+			struct_scope_ok = false
 	_check(all_ok, "Chapter scope filtering restricts all 5 formats to the selected chapter")
+	_check(
+		struct_scope_ok,
+		"Chapter scope filtering scopes chapter structuralist metadata across all 5 formats"
+	)
 
 
 func _test_empty_project_and_beats() -> void:
@@ -344,6 +608,69 @@ func _test_empty_project_and_beats() -> void:
 			if not (JSON.parse_string(out) is Dictionary):
 				all_ok = false
 	_check(all_ok, "All 5 exporters handle empty projects cleanly with valid syntax")
+
+
+func _test_legacy_project_compatibility() -> void:
+	var legacy: Dictionary = {
+		"schema_version": 2,
+		"id": "legacy_proj",
+		"title": "Legacy Noir",
+		"premise": "Old prose-only project",
+		"bible": {
+			"characters": "Detective",
+			"world": "Rainy city",
+			"items": "Fedora",
+			"enemies": "Syndicate",
+			"protagonist": "Detective",
+			"tone_constraints": "Classic noir",
+			"strict_user_lore": true
+		},
+		"chapters": [
+			{
+				"id": "ch_1",
+				"chapter_num": 1,
+				"title": "Chapter 1",
+				"mission": "Find the clue",
+				"framework_id": "none",
+				"subtype": "",
+				"matrix": {
+					"cells": {
+						"a0_r0_c0": {
+							"beat_uid": "b_1",
+							"seq_code": "0100",
+							"custom_title": "Opening",
+							"beat_ids": [1],
+							"notes": "Rain falls on cobblestones."
+						}
+					}
+				}
+			}
+		],
+		"script": {"title_page": {"title": "Legacy Noir"}, "beat_scripts": {}}
+	}
+	var ink_out: String = NarrativeExporterCls.export_project(
+		NarrativeExporterCls.FMT_INK, legacy, "", "en"
+	)
+	var yarn_out: String = NarrativeExporterCls.export_project(
+		NarrativeExporterCls.FMT_YARN, legacy, "", "en"
+	)
+	var twee_out: String = NarrativeExporterCls.export_project(
+		NarrativeExporterCls.FMT_TWEE, legacy, "", "en"
+	)
+	var json_out: String = NarrativeExporterCls.export_project(
+		NarrativeExporterCls.FMT_JSON, legacy, "", "en"
+	)
+	var articy_out: String = NarrativeExporterCls.export_project(
+		NarrativeExporterCls.FMT_ARTICY, legacy, "", "en"
+	)
+	_check(
+		not ink_out.contains("# craft_lens:") and not ink_out.contains("# entity:")
+		and not yarn_out.contains("@kgb_metadata_start") and not yarn_out.contains("craft_lens:")
+		and twee_out.contains(":: seq_0100_b_1")
+		and JSON.parse_string(json_out) is Dictionary
+		and JSON.parse_string(articy_out) is Dictionary,
+		"Legacy prose-only projects export cleanly with omitted optional structuralist metadata"
+	)
 
 
 func _test_existing_exports_regression(proj: Dictionary) -> void:

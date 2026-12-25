@@ -20,7 +20,9 @@ static func export_project(
 static func export_model(model: Dictionary) -> String:
 	var beats_var: Variant = model.get("beats")
 	var beats: Array = beats_var if beats_var is Array else []
+	var chapter_map: Dictionary = _build_chapter_map(model)
 	var lines: Array[String] = []
+	_append_metadata_block(lines, model)
 	if beats.is_empty():
 		lines.append("title: start")
 		lines.append("tags: empty")
@@ -31,25 +33,102 @@ static func export_model(model: Dictionary) -> String:
 	for beat_var: Variant in beats:
 		if not (beat_var is Dictionary):
 			continue
-		_append_beat_node(lines, beat_var)
+		_append_beat_node(lines, beat_var, chapter_map)
 	return "\n".join(lines).strip_edges() + "\n"
 
 
+## Builds a `chapter_id -> chapter Dictionary` lookup map from `model["chapters"]`.
+static func _build_chapter_map(model: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	var chs_var: Variant = model.get("chapters")
+	if chs_var is Array:
+		for ch_var: Variant in (chs_var as Array):
+			if ch_var is Dictionary:
+				var ch: Dictionary = ch_var
+				var cid: String = str(ch.get("id", ""))
+				if not cid.is_empty():
+					out[cid] = ch
+	return out
+
+
+## Appends a non-playable file-level comment block for Bible v2 and chapter treatments.
+static func _append_metadata_block(lines: Array[String], model: Dictionary) -> void:
+	var meta_lines: Array[String] = []
+	var bible_var: Variant = model.get("bible")
+	var bible: Dictionary = bible_var if bible_var is Dictionary else {}
+	var mech: String = _sanitize_header_val(str(bible.get("gameplay_mechanics", "")))
+	if not mech.is_empty():
+		meta_lines.append("// @kgb.bible.gameplay_mechanics: %s" % mech)
+	var arch_var: Variant = bible.get("propp_archetypes")
+	if arch_var is Dictionary:
+		var arch: Dictionary = arch_var
+		for key: String in NarrativeExportModelCls.PROPP_ARCHETYPE_KEYS:
+			var val: String = _sanitize_header_val(str(arch.get(key, "")))
+			if not val.is_empty():
+				meta_lines.append("// @kgb.bible.propp_archetype.%s: %s" % [key, val])
+	var ents_var: Variant = bible.get("entities")
+	if ents_var is Array:
+		for ent_var: Variant in (ents_var as Array):
+			if ent_var is Dictionary:
+				meta_lines.append("// @kgb.bible.entity: %s" % _format_entity_comment(ent_var))
+	var chs_var: Variant = model.get("chapters")
+	if chs_var is Array:
+		for ch_var: Variant in (chs_var as Array):
+			if not (ch_var is Dictionary):
+				continue
+			var ch: Dictionary = ch_var
+			var cid: String = _sanitize_header_val(str(ch.get("id", "")))
+			var treatment: String = _sanitize_header_val(str(ch.get("story_text", "")))
+			if not cid.is_empty() and not treatment.is_empty():
+				meta_lines.append("// @kgb.chapter.%s.story_text: %s" % [cid, treatment])
+	if meta_lines.is_empty():
+		return
+	lines.append("// @kgb_metadata_start")
+	lines.append_array(meta_lines)
+	lines.append("// @kgb_metadata_end")
+	lines.append("")
+
+
+## Formats one Bible v2 entity dictionary as a sanitized single-line Yarn comment payload.
+static func _format_entity_comment(ent: Dictionary) -> String:
+	var etype: String = _sanitize_header_val(str(ent.get("type", "character")))
+	var slug: String = _sanitize_header_val(str(ent.get("slug", "")))
+	var dname: String = _sanitize_header_val(str(ent.get("display_name", slug)))
+	var parts: Array[String] = ["%s:%s" % [etype, slug], dname]
+	var role: String = _sanitize_header_val(str(ent.get("role", "")))
+	if not role.is_empty():
+		parts.append("role=%s" % role)
+	var summary: String = _sanitize_header_val(str(ent.get("summary", "")))
+	if not summary.is_empty():
+		parts.append("summary=%s" % summary)
+	if bool(ent.get("is_protagonist", false)):
+		parts.append("protagonist=true")
+	return " | ".join(parts)
+
+
 ## Appends one Yarn Spinner node with metadata headers, `#line:` IDs, and `<<jump>>` transitions.
-static func _append_beat_node(lines: Array[String], beat: Dictionary) -> void:
+static func _append_beat_node(
+	lines: Array[String],
+	beat: Dictionary,
+	chapter_map: Dictionary
+) -> void:
 	var node_id: String = str(beat.get("node_id", "seq_0100_b_1"))
 	var seq_code: String = _sanitize_header_val(str(beat.get("seq_code", "")))
 	var seq_label: String = _sanitize_header_val(str(beat.get("seq_label", "")))
 	var beat_uid: String = _sanitize_header_val(str(beat.get("beat_uid", "")))
-	var ch_id: String = _sanitize_header_val(str(beat.get("chapter_id", "")))
-	var heading: String = _sanitize_single_line(str(beat.get("heading", "")))
+	var raw_ch_id: String = str(beat.get("chapter_id", ""))
+	var ch_id: String = _sanitize_header_val(raw_ch_id)
+	var heading: String = _sanitize_header_val(str(beat.get("heading", "")))
 	var safe_uid: String = NarrativeExportModelCls.sanitize_identifier(beat_uid, "b_0")
-	var tag_tokens: Array[String] = _build_node_tags(beat, seq_code, beat_uid, ch_id)
+	var ch_var: Variant = chapter_map.get(raw_ch_id)
+	var ch: Dictionary = ch_var if ch_var is Dictionary else {}
+	var tag_tokens: Array[String] = _build_node_tags(beat, ch, seq_code, beat_uid, ch_id)
 	lines.append("title: %s" % node_id)
 	lines.append("tags: %s" % " ".join(tag_tokens))
 	lines.append("seq: %s" % seq_label)
 	lines.append("beat_uid: %s" % beat_uid)
 	lines.append("chapter: %s" % ch_id)
+	_append_structuralist_headers(lines, beat, ch)
 	lines.append("---")
 	if not heading.is_empty():
 		lines.append("// %s" % heading)
@@ -59,9 +138,46 @@ static func _append_beat_node(lines: Array[String], beat: Dictionary) -> void:
 	lines.append("")
 
 
-## Builds space-separated Yarn node `tags:` tokens for seq, uid, chapter, KGB beats, and cell tags.
+## Appends optional Yarn v2 custom headers for chapter structuralist metadata and beat entities.
+static func _append_structuralist_headers(
+	lines: Array[String],
+	beat: Dictionary,
+	ch: Dictionary
+) -> void:
+	var lens_id: String = _sanitize_header_val(str(ch.get("craft_lens_id", "none")))
+	if not lens_id.is_empty() and lens_id != "none":
+		lines.append("craft_lens: %s" % lens_id)
+	var propp_var: Variant = ch.get("propp")
+	if propp_var is Dictionary:
+		var formula: String = _sanitize_header_val(
+			str((propp_var as Dictionary).get("formula_string", ""))
+		)
+		if not formula.is_empty():
+			lines.append("propp_formula: %s" % formula)
+	var mods_var: Variant = ch.get("backtracking_mods")
+	if mods_var is Array and not (mods_var as Array).is_empty():
+		var clean_mods: Array[String] = []
+		for mod_var: Variant in (mods_var as Array):
+			var cm: String = _sanitize_header_val(str(mod_var))
+			if not cm.is_empty():
+				clean_mods.append(cm)
+		if not clean_mods.is_empty():
+			lines.append("backtracking_mods: %s" % "; ".join(clean_mods))
+	var slugs_var: Variant = beat.get("entity_slugs")
+	if slugs_var is Array and not (slugs_var as Array).is_empty():
+		var clean_slugs: Array[String] = []
+		for slug_var: Variant in (slugs_var as Array):
+			var cs: String = NarrativeExportModelCls.sanitize_identifier(str(slug_var), "")
+			if not cs.is_empty() and not clean_slugs.has(cs):
+				clean_slugs.append(cs)
+		if not clean_slugs.is_empty():
+			lines.append("entities: %s" % " ".join(clean_slugs))
+
+
+## Builds space-separated Yarn node `tags:` tokens for beat, chapter, and entity metadata.
 static func _build_node_tags(
 	beat: Dictionary,
+	ch: Dictionary,
 	seq_code: String,
 	beat_uid: String,
 	ch_id: String
@@ -81,6 +197,21 @@ static func _build_node_tags(
 			var clean_t: String = NarrativeExportModelCls.sanitize_identifier(str(t_var), "")
 			if not clean_t.is_empty() and not tokens.has(clean_t):
 				tokens.append(clean_t)
+	var lens_id: String = str(ch.get("craft_lens_id", "none")).strip_edges()
+	if not lens_id.is_empty() and lens_id != "none":
+		var clean_lens: String = "lens_%s" % NarrativeExportModelCls.sanitize_identifier(
+			lens_id, "custom"
+		)
+		if not tokens.has(clean_lens):
+			tokens.append(clean_lens)
+	var slugs_var: Variant = beat.get("entity_slugs")
+	if slugs_var is Array:
+		for slug_var: Variant in (slugs_var as Array):
+			var clean_s: String = NarrativeExportModelCls.sanitize_identifier(str(slug_var), "")
+			if not clean_s.is_empty():
+				var etok: String = "entity_%s" % clean_s
+				if not tokens.has(etok):
+					tokens.append(etok)
 	return tokens
 
 
@@ -177,9 +308,12 @@ static func _escape_yarn_text(text: String) -> String:
 	return s
 
 
-## Sanitizes a Yarn header value so it cannot break header parsing or delimiters.
+## Sanitizes a Yarn header or comment value so it cannot break header parsing or delimiters.
 static func _sanitize_header_val(text: String) -> String:
-	return _sanitize_single_line(text).replace("---", "-").replace("===", "=")
+	var s: String = _sanitize_single_line(text)
+	s = s.replace("---", "-").replace("===", "=").replace("//", "/").replace("#", "")
+	s = s.replace("::", ":").replace("[", "(").replace("]", ")")
+	return s.strip_edges()
 
 
 ## Collapses newlines and trims whitespace to a single line.

@@ -8,6 +8,14 @@ const EXPORT_SCHEMA_VERSION: int = 1
 ## ScreenplayModel preload (acyclic: ScreenplayModel does not preload exporters or ProjectSchema).
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 
+## EntityRegistry preload (acyclic: EntityRegistry does not preload exporters).
+const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
+
+## Canonical ordered keys for Vladimir Propp's 7 character archetypes.
+const PROPP_ARCHETYPE_KEYS: Array[String] = [
+	"hero", "villain", "donor", "helper", "princess", "dispatcher", "false_hero"
+]
+
 
 ## Builds a normalized, deterministic narrative dictionary from a V2 project.
 static func build(
@@ -212,6 +220,12 @@ static func _build_beat_entry(
 	var notes: String = str(raw_b.get("notes", "")).strip_edges()
 	var unified_body: String = script_body if not script_body.is_empty() else notes
 	var tags: Array[String] = _to_string_array(raw_b.get("tags"))
+	var entity_tags: Dictionary = EntityRegistryCls.normalize_entity_tags(
+		raw_b.get("entity_tags")
+	)
+	var entity_slugs: Array[String] = _to_string_array(raw_b.get("entity_slugs"))
+	var entity_names: Array[String] = _to_string_array(raw_b.get("entity_names"))
+	var entity_tag_line: String = str(raw_b.get("entity_tag_line", "")).strip_edges()
 	return {
 		"index": idx,
 		"node_id": node_id,
@@ -231,6 +245,10 @@ static func _build_beat_entry(
 		"beat_ids": beat_ids,
 		"kgb_beats": kgb_beats,
 		"tags": tags,
+		"entity_tags": entity_tags,
+		"entity_slugs": entity_slugs,
+		"entity_names": entity_names,
+		"entity_tag_line": entity_tag_line,
 		"locked": bool(raw_b.get("locked", false)),
 		"notes": notes,
 		"script_text": unified_body,
@@ -335,6 +353,9 @@ static func _collect_chapters(project: Dictionary, chapter_filter_id: String) ->
 			continue
 		var ch_num: int = maxi(1, int(ch.get("chapter_num", 1)))
 		var ch_title: String = str(ch.get("title", "Chapter %d" % ch_num)).strip_edges()
+		var lens_id: String = str(ch.get("craft_lens_id", "none")).strip_edges()
+		if lens_id.is_empty():
+			lens_id = "none"
 		out.append({
 			"id": ch_id,
 			"chapter_num": ch_num,
@@ -342,12 +363,79 @@ static func _collect_chapters(project: Dictionary, chapter_filter_id: String) ->
 			"mission": str(ch.get("mission", "")).strip_edges(),
 			"framework_id": str(ch.get("framework_id", "none")),
 			"subtype": str(ch.get("subtype", "")),
+			"craft_lens_id": lens_id,
+			"story_text": str(ch.get("story_text", "")).strip_edges(),
+			"backtracking_mods": _to_string_array(ch.get("backtracking_mods")),
+			"propp": _extract_chapter_propp(ch.get("propp")),
 			"beat_uids": []
 		})
 	return out
 
 
-## Extracts normalized Game Bible fields from `project`.
+## Extracts normalized chapter Propp morphology (`formula_string`, `moves`, `tokens`).
+static func _extract_chapter_propp(propp_var: Variant) -> Dictionary:
+	var out: Dictionary = {
+		"formula_string": "",
+		"moves": [] as Array[Dictionary],
+		"tokens": [] as Array[Dictionary]
+	}
+	if not (propp_var is Dictionary):
+		return out
+	var src: Dictionary = propp_var
+	out["formula_string"] = str(src.get("formula_string", "")).strip_edges()
+	out["tokens"] = _extract_propp_tokens(src.get("tokens"))
+	var norm_moves: Array[Dictionary] = []
+	var moves_var: Variant = src.get("moves")
+	if moves_var is Array:
+		var moves_arr: Array = moves_var
+		for idx: int in range(moves_arr.size()):
+			var mv_var: Variant = moves_arr[idx]
+			if not (mv_var is Dictionary):
+				continue
+			var mv: Dictionary = mv_var
+			var mv_label: String = str(mv.get("label", "Move %d" % (idx + 1))).strip_edges()
+			if mv_label.is_empty():
+				mv_label = "Move %d" % (idx + 1)
+			norm_moves.append({
+				"index": maxi(1, int(mv.get("index", idx + 1))),
+				"label": mv_label,
+				"tokens": _extract_propp_tokens(mv.get("tokens"))
+			})
+	out["moves"] = norm_moves
+	return out
+
+
+## Extracts a normalized array of Propp token dictionaries.
+static func _extract_propp_tokens(tokens_var: Variant) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if not (tokens_var is Array):
+		return out
+	var arr: Array = tokens_var
+	for item_var: Variant in arr:
+		if not (item_var is Dictionary):
+			continue
+		var tok: Dictionary = item_var
+		var beats_out: Array[int] = []
+		var beats_var: Variant = tok.get("beats")
+		if beats_var is Array:
+			for b_var: Variant in (beats_var as Array):
+				var bid: int = int(b_var)
+				if bid >= 1 and bid <= 55:
+					beats_out.append(bid)
+		out.append({
+			"raw": str(tok.get("raw", "")),
+			"symbol": str(tok.get("symbol", "")),
+			"name": str(tok.get("name", "")),
+			"subtype_desc": str(tok.get("subtype_desc", "")),
+			"beats": beats_out,
+			"move_index": maxi(0, int(tok.get("move_index", 0))),
+			"move_label": str(tok.get("move_label", "")),
+			"repeat": maxi(1, int(tok.get("repeat", 1)))
+		})
+	return out
+
+
+## Extracts normalized Game Bible fields (legacy prose + V2 structuralist registries).
 static func _extract_bible(project: Dictionary) -> Dictionary:
 	var out: Dictionary = {
 		"characters": "",
@@ -355,17 +443,73 @@ static func _extract_bible(project: Dictionary) -> Dictionary:
 		"items": "",
 		"enemies": "",
 		"protagonist": "",
+		"gameplay_mechanics": "",
 		"tone_constraints": "",
-		"strict_user_lore": true
+		"strict_user_lore": true,
+		"entities": [] as Array[Dictionary],
+		"propp_archetypes": _extract_propp_archetypes(null)
 	}
 	var bible_var: Variant = project.get("bible")
 	if bible_var is Dictionary:
 		var src: Dictionary = bible_var
 		for key: String in [
-			"characters", "world", "items", "enemies", "protagonist", "tone_constraints"
+			"characters", "world", "items", "enemies",
+			"protagonist", "gameplay_mechanics", "tone_constraints"
 		]:
 			out[key] = str(src.get(key, "")).strip_edges()
 		out["strict_user_lore"] = bool(src.get("strict_user_lore", true))
+		out["entities"] = _extract_bible_entities(src.get("entities"))
+		out["propp_archetypes"] = _extract_propp_archetypes(src.get("propp_archetypes"))
+	return out
+
+
+## Extracts normalized V2 Bible entity dictionaries without mutating the source project.
+static func _extract_bible_entities(raw_entities: Variant) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if not (raw_entities is Array):
+		return out
+	var arr: Array = raw_entities
+	var seq: int = 1
+	var seen_ids: Dictionary = {}
+	for item_var: Variant in arr:
+		if not (item_var is Dictionary):
+			continue
+		var src: Dictionary = item_var
+		var eid: String = str(src.get("id", "")).strip_edges()
+		if eid.is_empty() or seen_ids.has(eid):
+			eid = "ent_%d" % seq
+			seq += 1
+		seen_ids[eid] = true
+		var etype: String = str(src.get("type", "character")).strip_edges().to_lower()
+		if not EntityRegistryCls.ENTITY_TYPES.has(etype):
+			etype = "character"
+		var dname: String = str(src.get("display_name", "")).strip_edges()
+		var slug: String = EntityRegistryCls.sanitize_slug(str(src.get("slug", "")))
+		if slug.is_empty():
+			slug = EntityRegistryCls.sanitize_slug(dname if not dname.is_empty() else eid)
+		if slug.is_empty():
+			slug = sanitize_identifier(eid, "entity")
+		if dname.is_empty():
+			dname = slug
+		out.append({
+			"id": eid,
+			"slug": slug,
+			"type": etype,
+			"display_name": dname,
+			"role": str(src.get("role", "")).strip_edges(),
+			"aliases": _to_string_array(src.get("aliases")),
+			"summary": str(src.get("summary", "")).strip_edges(),
+			"is_protagonist": etype == "character" and bool(src.get("is_protagonist", false))
+		})
+	return out
+
+
+## Extracts normalized Propp archetype bindings with all 7 canonical keys.
+static func _extract_propp_archetypes(arch_var: Variant) -> Dictionary:
+	var out: Dictionary = {}
+	var src: Dictionary = arch_var if arch_var is Dictionary else {}
+	for key: String in PROPP_ARCHETYPE_KEYS:
+		out[key] = str(src.get(key, "")).strip_edges()
 	return out
 
 
