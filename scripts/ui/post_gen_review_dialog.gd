@@ -280,7 +280,7 @@ func _build_beat_updates_section(header_text: String, items: Array) -> void:
 		if not prop_title.is_empty():
 			field_opt = OptionButton.new()
 			field_opt.add_item(Loc.t("postgen_field_notes"), 0)
-			field_opt.set_item_metadata(0, "notes")
+			field_opt.set_item_metadata(0, "synopsis")
 			field_opt.add_item(Loc.t("postgen_field_title"), 1)
 			field_opt.set_item_metadata(1, "custom_title")
 			field_opt.add_item(Loc.t("postgen_field_both"), 2)

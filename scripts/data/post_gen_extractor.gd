@@ -90,7 +90,7 @@ static func extract_from_narrative_output(
 		var proposed_title: String = str(seg.get("title", "")).strip_edges()
 		if proposed_notes.is_empty() and proposed_title.is_empty():
 			continue
-		var cur_notes: String = str(cell.get("notes", "")).strip_edges()
+		var cur_notes: String = _get_cell_synopsis(cell).strip_edges()
 		var cur_title: String = str(cell.get("custom_title", "")).strip_edges()
 		if proposed_notes == cur_notes and (proposed_title.is_empty() or proposed_title == cur_title):
 			continue
@@ -104,7 +104,7 @@ static func extract_from_narrative_output(
 			"current_notes": cur_notes,
 			"proposed_title": proposed_title,
 			"proposed_notes": proposed_notes,
-			"target_field": "notes",
+			"target_field": "synopsis",
 			"source_mode": clean_mode
 		})
 		var beat_ref: Dictionary = {
@@ -615,6 +615,16 @@ static func _match_beat_by_id_or_ordinal(
 	return _match_beat_by_kgb_id(num, planned_beats)
 
 
+## Returns the effective card synopsis via `BeatCardColors.get_cell_synopsis` (runtime load).
+static func _get_cell_synopsis(cell: Dictionary) -> String:
+	var colors_res: Resource = ResourceLoader.load("res://scripts/ui/beat_card_colors.gd")
+	if colors_res is GDScript:
+		return str((colors_res as GDScript).call(&"get_cell_synopsis", cell))
+	if cell.has("synopsis"):
+		return str(cell.get("synopsis", ""))
+	return str(cell.get("notes", ""))
+
+
 ## Applies one approved beat update to `project` in place.
 static func _apply_beat_update(project: Dictionary, upd: Dictionary) -> bool:
 	var ch_id: String = str(upd.get("chapter_id", ""))
@@ -622,20 +632,15 @@ static func _apply_beat_update(project: Dictionary, upd: Dictionary) -> bool:
 	var cell: Dictionary = _find_cell_in_project(project, ch_id, coord)
 	if cell.is_empty():
 		return false
-	var target_field: String = str(upd.get("target_field", "notes")).strip_edges().to_lower()
+	var target_field: String = str(upd.get("target_field", "synopsis")).strip_edges().to_lower()
+	if target_field == "notes":
+		target_field = "synopsis"
 	var prop_notes: String = str(upd.get("proposed_notes", "")).strip_edges()
 	var prop_title: String = str(upd.get("proposed_title", "")).strip_edges()
 	var changed: bool = false
-	if (target_field == "notes" or target_field == "both") and not prop_notes.is_empty():
-		if str(cell.get("notes", "")).strip_edges() != prop_notes:
-			cell["notes"] = prop_notes
-			var buid: String = str(cell.get("beat_uid", "")).strip_edges()
-			var scr_var: Variant = project.get("script")
-			if not buid.is_empty() and scr_var is Dictionary:
-				var bs_var: Variant = (scr_var as Dictionary).get("beat_scripts")
-				var skey: String = "%s::%s" % [ch_id, buid]
-				if bs_var is Dictionary and (bs_var as Dictionary).has(skey):
-					(bs_var as Dictionary)[skey] = prop_notes
+	if (target_field == "synopsis" or target_field == "both") and not prop_notes.is_empty():
+		if _get_cell_synopsis(cell).strip_edges() != prop_notes:
+			cell["synopsis"] = prop_notes
 			changed = true
 	if (target_field == "custom_title" or target_field == "both") and not prop_title.is_empty():
 		if str(cell.get("custom_title", "")).strip_edges() != prop_title:

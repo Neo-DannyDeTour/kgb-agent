@@ -2356,11 +2356,7 @@ func _on_generation_finished(full_response: String) -> void:
 	var combined: String = _assemble_draft_output(true)
 	var beat_scripts: Dictionary = _ensure_beat_scripts_dict()
 	beat_scripts[_ai_draft_key] = combined
-	var draft_cell: Dictionary = _get_cell_in_project(_project, _ai_draft_beat)
-	if not draft_cell.is_empty():
-		draft_cell["notes"] = combined
 	if _get_beat_key(_current_beat) == _ai_draft_key:
-		_current_beat["notes"] = combined
 		if _script_edit.text != combined:
 			_loading_ui = true
 			_script_edit.text = combined
@@ -2370,7 +2366,7 @@ func _on_generation_finished(full_response: String) -> void:
 	if not pid.is_empty():
 		var prefix_lbl: String = "AI structural repair" if was_repair else "AI draft"
 		var label: String = "%s (SEQ. %s)" % [prefix_lbl, _ai_draft_seq]
-		DataStore.save_project(pid, _project, label, SOURCE_TAB)
+		DataStore.save_project(pid, {"script": _project["script"]}, label, SOURCE_TAB)
 		if trunc_msg.is_empty():
 			_set_status(Loc.t("script_saved_fmt") % label, false)
 	if not trunc_msg.is_empty():
