@@ -1015,14 +1015,13 @@ func _on_model_pull_progress(model: String, status: String, pct: float) -> void:
 	_pull_status_label.text = "%s: %s (%.0f%%)" % [model, status, pct]
 
 
-## Finalizes model pull UI and refreshes installed tags on success.
+## Finalizes model pull UI when `/api/pull` completes; `OllamaClient` triggers the tag refresh.
 func _on_model_pull_finished(model: String, success: bool, error_message: String) -> void:
 	_cancel_pull_btn.disabled = true
 	_has_custom_pull_status = true
 	if success:
 		_pull_progress_bar.value = 100.0
 		_pull_status_label.text = Loc.t("pulled_ok_fmt") % model
-		AIBackend.check_ollama_connection()
 	else:
 		_pull_status_label.text = Loc.t("pull_failed_fmt") % [model, error_message]
 

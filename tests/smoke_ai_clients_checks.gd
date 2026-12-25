@@ -198,3 +198,146 @@ static func _test_stage3_prompt_parser(check_fn: Callable) -> void:
 		and str(rev_d.get("warning", "")).contains("out of order"),
 		"AIBackend.parse_stage3_prompt emits warning when markers are out of order"
 	)
+
+
+## Verifies overlapping Ollama `/api/tags` probes coalesce and pull completion refreshes once.
+static func _test_ollama_probe_guard_and_pull_refresh(
+	root: Node,
+	ai_backend: Node,
+	check_fn: Callable
+) -> void:
+	var events: Node = root.get_node_or_null("Events")
+	var ollama_v: Variant = ai_backend.get(&"ollama") if ai_backend != null else null
+	if events == null or not (ollama_v is Node):
+		check_fn.call(false, "Events and AIBackend.ollama available for probe guard test")
+		return
+	var ollama: Node = ollama_v
+	var tags_v: Variant = ollama.get(&"_tags_http")
+	if not (tags_v is HTTPRequest):
+		check_fn.call(false, "OllamaClient._tags_http is an HTTPRequest")
+		return
+	var tags_http: HTTPRequest = tags_v
+
+	var prev_connected: bool = bool(ollama.get(&"_daemon_connected"))
+	var prev_models_v: Variant = ollama.call(&"get_installed_models")
+	var prev_models: Array[String] = prev_models_v if prev_models_v is Array else []
+
+	tags_http.cancel_request()
+	ollama.set(&"_daemon_connected", true)
+
+	var disconnect_emits: Array[String] = []
+	var empty_model_emits: Array[int] = []
+	var loaded_emits: Array[int] = []
+	var on_status: Callable = func(connected: bool, err_msg: String) -> void:
+		if not connected:
+			disconnect_emits.append(err_msg)
+	var on_models: Callable = func(models: Array[String]) -> void:
+		loaded_emits.append(models.size())
+		if models.is_empty():
+			empty_model_emits.append(1)
+
+	events.connect(&"ollama_status_changed", on_status)
+	events.connect(&"models_loaded", on_models)
+
+	ollama.call(&"check_connection_and_fetch_models")
+	ollama.call(&"check_connection_and_fetch_models")
+	check_fn.call(
+		disconnect_emits.is_empty()
+		and empty_model_emits.is_empty()
+		and bool(ollama.get(&"_daemon_connected")),
+		"Overlapping check_connection_and_fetch_models() emits zero disconnects or empty models"
+	)
+
+	ollama.call(&"check_connection_and_fetch_models", true)
+	check_fn.call(
+		disconnect_emits.is_empty() and empty_model_emits.is_empty(),
+		"Forced check_connection_and_fetch_models(true) cancels and re-probes without ERR_BUSY"
+	)
+	tags_http.cancel_request()
+
+	var tab_res: Resource = ResourceLoader.load("res://scenes/tabs/ai_settings_tab.tscn")
+	if not (tab_res is PackedScene):
+		events.disconnect(&"ollama_status_changed", on_status)
+		events.disconnect(&"models_loaded", on_models)
+		check_fn.call(false, "ai_settings_tab.tscn loaded for pull refresh test")
+		return
+	var tab_packed: PackedScene = tab_res
+	var tab_inst: Node = tab_packed.instantiate()
+	root.add_child(tab_inst)
+
+	var catalog_vbox_v: Variant = tab_inst.get(&"_catalog_vbox")
+	var catalog_cards_added: Array[int] = []
+	var on_card_added: Callable = func(_child: Node) -> void:
+		catalog_cards_added.append(1)
+	if catalog_vbox_v is Node:
+		var catalog_vbox: Node = catalog_vbox_v
+		catalog_vbox.child_entered_tree.connect(on_card_added)
+
+	var status_during_pull_signal: Array[int] = []
+	var on_pull_done: Callable = func(_tag: String, _ok: bool, _err: String) -> void:
+		status_during_pull_signal.append(tags_http.get_http_client_status())
+	events.connect(&"model_pull_finished", on_pull_done)
+
+	disconnect_emits.clear()
+	empty_model_emits.clear()
+	loaded_emits.clear()
+	tags_http.cancel_request()
+	ollama.set(&"_daemon_connected", true)
+	ollama.set(&"_pull_model_tag", "gemma4:e4b")
+	ollama.call(&"_finish_pull", true, "")
+
+	var tab_skipped_probe: bool = (
+		status_during_pull_signal.size() == 1
+		and status_during_pull_signal[0] == HTTPClient.STATUS_DISCONNECTED
+	)
+	var client_started_probe: bool = (
+		tags_http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED
+	)
+	check_fn.call(
+		tab_skipped_probe and client_started_probe,
+		"_finish_pull(true) triggers a single /api/tags request owned by OllamaClient"
+	)
+	check_fn.call(
+		disconnect_emits.is_empty() and empty_model_emits.is_empty(),
+		"_finish_pull(true) with AISettingsTab mounted emits zero false disconnects or empty models"
+	)
+
+	tags_http.cancel_request()
+	var payload: PackedByteArray = (
+		"{\"models\":[{\"name\":\"gemma4:e4b\",\"size\":1024}]}"
+	).to_utf8_buffer()
+	ollama.call(
+		&"_on_tags_request_completed",
+		HTTPRequest.RESULT_SUCCESS,
+		200,
+		PackedStringArray(),
+		payload
+	)
+
+	var oll_script_v: Variant = ollama.get_script()
+	var expected_catalog_size: int = 12
+	if oll_script_v is GDScript:
+		var oll_gd: GDScript = oll_script_v
+		var consts: Dictionary = oll_gd.get_script_constant_map()
+		var cat_v: Variant = consts.get("NARRATIVE_CATALOG")
+		if cat_v is Array:
+			var cat_arr: Array = cat_v
+			expected_catalog_size = cat_arr.size()
+	check_fn.call(
+		loaded_emits.size() == 1 and catalog_cards_added.size() == expected_catalog_size,
+		"_finish_pull(true) triggers one models_loaded and one catalog rebuild (%d cards)"
+		% catalog_cards_added.size()
+	)
+
+	events.disconnect(&"model_pull_finished", on_pull_done)
+	events.disconnect(&"ollama_status_changed", on_status)
+	events.disconnect(&"models_loaded", on_models)
+	if catalog_vbox_v is Node:
+		var catalog_vbox: Node = catalog_vbox_v
+		if catalog_vbox.child_entered_tree.is_connected(on_card_added):
+			catalog_vbox.child_entered_tree.disconnect(on_card_added)
+	root.remove_child(tab_inst)
+	tab_inst.free()
+	tags_http.cancel_request()
+	ollama.set(&"_daemon_connected", prev_connected)
+	ollama.set(&"_installed_models", prev_models)
