@@ -119,7 +119,8 @@ func _ready() -> void:
 	_propp_ui = ProppStudioHelperCls.build_stage2_propp_ui(
 		_stage2_pane.get_node("Stage2Scroll/Stage2Form") as VBoxContainer,
 		_stage2_pane.get_node("Stage2Scroll/Stage2Form/MacroPanel/MacroVBox") as VBoxContainer,
-		_on_propp_archetype_committed
+		_on_propp_archetype_committed,
+		_on_use_protagonist_for_hero
 	)
 	_connect_ui_signals()
 	_bind_global_events(true)
@@ -845,6 +846,11 @@ func _on_slot_dialog_saved(coord_key: String, cell_data: Dictionary) -> void:
 		cell_data["seq_code"] = seq
 		if str(cell_data.get("beat_uid", "")).strip_edges().is_empty():
 			cell_data["beat_uid"] = ProjectSchemaCls.next_beat_uid(_project)
+		var prev_cell_var: Variant = cells.get(coord_key)
+		if prev_cell_var is Dictionary and not cell_data.has("framework_meta"):
+			var prev_fm: Variant = (prev_cell_var as Dictionary).get("framework_meta")
+			if prev_fm is Dictionary and not (prev_fm as Dictionary).is_empty():
+				cell_data["framework_meta"] = (prev_fm as Dictionary).duplicate(true)
 		cells[coord_key] = cell_data
 		var beat_uid: String = str(cell_data.get("beat_uid", "")).strip_edges()
 		var ch_id: String = str(ch.get("id", ""))
@@ -1071,9 +1077,13 @@ func _on_bible_field_committed(field_key: String, edit: TextEdit) -> void:
 	if str(bible.get(field_key, "")) != edit.text:
 		bible[field_key] = edit.text
 		_save_active_project(false, "Edit Game Bible")
-func _on_propp_archetype_committed(role_key: String, edit: LineEdit) -> void:
-	if ProppStudioHelperCls.commit_archetype_edit(_get_bible(), role_key, edit):
+func _on_propp_archetype_committed(role_key: String) -> void:
+	if ProppStudioHelperCls.commit_archetype_control(_get_bible(), _propp_ui, role_key):
 		_save_active_project(false, "Edit Propp archetypes")
+func _on_use_protagonist_for_hero() -> void:
+	if ProppStudioHelperCls.default_empty_hero_to_protagonist(_get_bible()):
+		ProppStudioHelperCls.apply_archetypes_to_ui(_propp_ui, _get_bible())
+		_save_active_project(false, "Bind Hero to protagonist")
 func _on_mission_committed() -> void:
 	var ch: Dictionary = _get_active_chapter()
 	if str(ch.get("mission", "")) != _story_mission_edit.text:
@@ -1085,6 +1095,8 @@ func _on_strict_lore_toggled(pressed: bool) -> void:
 		bible["strict_user_lore"] = pressed
 		_save_active_project(false, "Toggle strict lore")
 func _on_entities_changed(history_label: String, status_msg: String) -> void:
+	EntityRegistryCls.sync_propp_archetype_labels(_project)
+	ProppStudioHelperCls.apply_archetypes_to_ui(_propp_ui, _get_bible())
 	_rebuild_matrix_ui()
 	if not history_label.is_empty():
 		_save_active_project(false, history_label)
@@ -1265,7 +1277,7 @@ func _on_send_formula_to_studio(
 	var ch: Dictionary = _get_active_chapter()
 	ch["propp"] = ProjectSchemaCls.normalize_chapter_propp(propp_payload)
 	ProppStudioHelperCls.append_formula_cards_to_bank(
-		_get_active_bank(), beats, propp_payload, _next_bank_uid
+		_get_active_bank(), beats, propp_payload, _next_bank_uid, _get_bible()
 	)
 	BeatSlotDialogCls.select_framework_by_id(_framework_option, _subtype_option, framework_id)
 	ProppStudioHelperCls.refresh_formula_summary(_propp_ui, ch)

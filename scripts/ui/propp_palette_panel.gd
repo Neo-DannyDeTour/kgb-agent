@@ -734,12 +734,18 @@ func _parse_and_render_formula(formula_str: String) -> void:
 	)
 	var valid: bool = bool(_last_parse_result.get("valid", false))
 	var errors: Array[String] = _variant_to_string_array(_last_parse_result.get("errors"))
+	var warnings: Array[String] = _variant_to_string_array(_last_parse_result.get("warnings"))
 	var outline: Array[String] = _variant_to_string_array(_last_parse_result.get("outline_lines"))
 	var beat_ids: Array[int] = _extract_beat_ids(_last_parse_result.get("suggested_beats"))
 	_send_btn.disabled = beat_ids.is_empty()
 
 	if not errors.is_empty():
 		_parse_status_lbl.text = Loc.t("warnings_prefix") + " | ".join(errors)
+		_parse_status_lbl.modulate = ThemeBuilder.STATUS_ERR
+	elif valid and not warnings.is_empty():
+		_parse_status_lbl.text = (
+			Loc.t("propp_valid_warn_fmt") % [outline.size(), beat_ids.size(), warnings.size()]
+		)
 		_parse_status_lbl.modulate = ThemeBuilder.STATUS_WARN
 	elif valid:
 		_parse_status_lbl.text = Loc.t("propp_valid_fmt") % [outline.size(), beat_ids.size()]
@@ -749,6 +755,11 @@ func _parse_and_render_formula(formula_str: String) -> void:
 		_parse_status_lbl.modulate = ThemeBuilder.TEXT_MUTED
 
 	var bb_lines: Array[String] = []
+	if not warnings.is_empty():
+		bb_lines.append("[b][color=#FBBF24]%s[/color][/b]" % Loc.t("propp_morph_warnings_hdr"))
+		for w_msg: String in warnings:
+			bb_lines.append("[color=#FBBF24]⚠ %s[/color]" % w_msg)
+		bb_lines.append("")
 	if not outline.is_empty():
 		bb_lines.append("[b]%s[/b]" % Loc.t("propp_outline_hdr"))
 		for i: int in range(outline.size()):

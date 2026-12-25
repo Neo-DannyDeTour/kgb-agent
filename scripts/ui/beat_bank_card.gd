@@ -33,6 +33,8 @@ const DRAG_TYPE_CELL: String = "kgb_matrix_cell"
 const DRAG_TYPE_MULTI: String = "kgb_matrix_multi"
 ## BeatMatrixCell preload for shared keyboard pick-up/place payload state.
 const BeatMatrixCellCls = preload("res://scripts/ui/beat_matrix_cell.gd")
+## Propp archetype links preload for immutable framework_meta badge formatting.
+const ProppArchetypeLinksCls = preload("res://scripts/data/propp_archetype_links.gd")
 ## Shared immutable StyleBoxFlat resources across all BeatBankCard instances.
 static var _panel_default_box: StyleBoxFlat = null
 static var _panel_bt_box: StyleBoxFlat = null
@@ -67,6 +69,9 @@ var _remove_btn: Button = null
 
 ## Beat tags label.
 var _beats_label: Label = null
+
+## Immutable framework metadata badge label.
+var _fw_badge_label: Label = null
 
 ## Optional synopsis preview label.
 var _notes_label: Label = null
@@ -181,6 +186,11 @@ func setup(card_data: Dictionary) -> void:
 		parts.append("#%d %s" % [b_id, DataStore.get_beat_title(b_id)])
 	_beats_label.text = " + ".join(parts) if not parts.is_empty() else card_uid
 	_beats_label.visible = true
+	var badge_txt: String = ProppArchetypeLinksCls.format_framework_badge(
+		_card_data.get("framework_meta"), DataStore.language
+	)
+	_fw_badge_label.visible = not badge_txt.is_empty()
+	_fw_badge_label.text = badge_txt
 
 	var synopsis: String = BeatCardColorsCls.get_cell_synopsis(_card_data).strip_edges()
 	_notes_label.visible = not synopsis.is_empty()
@@ -331,6 +341,13 @@ func _ensure_ui_built() -> void:
 	_remove_btn.add_theme_font_size_override(&"font_size", 12)
 	_remove_btn.pressed.connect(func() -> void: remove_requested.emit(card_uid))
 	top_row.add_child(_remove_btn)
+
+	_fw_badge_label = Label.new()
+	_fw_badge_label.visible = false
+	_fw_badge_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	_fw_badge_label.add_theme_color_override(&"font_color", Color(0.75, 0.58, 0.98, 1.0))
+	_fw_badge_label.add_theme_font_size_override(&"font_size", 10)
+	vbox.add_child(_fw_badge_label)
 
 	_beats_label = Label.new()
 	_beats_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

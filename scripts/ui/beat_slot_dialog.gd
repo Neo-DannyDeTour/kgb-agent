@@ -17,6 +17,7 @@ const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
 const TextEditFocusHelperCls = preload("res://scripts/ui/text_edit_focus_helper.gd")
 const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
 const EntityTagPickerCls = preload("res://scripts/ui/entity_tag_picker.gd")
+const ProppArchetypeLinksCls = preload("res://scripts/data/propp_archetype_links.gd")
 
 ## Shared immutable StyleBoxFlat for Stage 1 Act header panels.
 static var _act_header_box: StyleBoxFlat = null
@@ -34,6 +35,8 @@ var _preserved_locked: bool = false
 
 ## Preserved legacy `notes` string so V1/V2 notes are never lost on dialog save.
 var _preserved_notes: String = ""
+## Preserved immutable `framework_meta` carried forward when saving slot edits.
+var _preserved_framework_meta: Dictionary = {}
 ## Active chapter reference used to validate SEQ code uniqueness.
 var _chapter_ref: Dictionary = {}
 
@@ -104,6 +107,9 @@ func open_for_cell(
 	_preserved_uid = str(cell_data.get("beat_uid", "")).strip_edges()
 	_preserved_locked = bool(cell_data.get("locked", false))
 	_preserved_notes = str(cell_data.get("notes", ""))
+	_preserved_framework_meta = ProppArchetypeLinksCls.normalize_framework_meta(
+		cell_data.get("framework_meta")
+	)
 	_selected_ids = BeatMatrixCellCls.extract_beat_ids(cell_data)
 	_catalog_expanded = false
 
@@ -656,7 +662,7 @@ static func place_bank_card_on_cell(
 	if seq.is_empty():
 		seq = ScreenplayModelCls.allocate_seq_code_for_coord(ch, target_coord)
 	var synopsis: String = BeatCardColorsCls.get_cell_synopsis(card)
-	cells[target_coord] = {
+	var new_cell: Dictionary = {
 		"beat_uid": beat_uid, "seq_code": seq, "custom_title": custom_title,
 		"beat_ids": BeatMatrixCellCls.extract_beat_ids(card),
 		"synopsis": synopsis,
@@ -666,6 +672,8 @@ static func place_bank_card_on_cell(
 		"is_custom": not custom_title.is_empty(),
 		"entity_tags": EntityRegistryCls.normalize_entity_tags(card.get("entity_tags"))
 	}
+	ProppArchetypeLinksCls.copy_framework_meta(card, new_cell)
+	cells[target_coord] = new_cell
 	return true
 
 
@@ -684,8 +692,13 @@ static func return_cell_to_bank(
 	var card: Dictionary = {
 		"uid": bank_card_uid, "custom_title": str(cell.get("custom_title", "")).strip_edges(),
 		"beat_ids": BeatMatrixCellCls.extract_beat_ids(cell),
-		"notes": str(cell.get("notes", "")), "locked": bool(cell.get("locked", false))
+		"synopsis": BeatCardColorsCls.get_cell_synopsis(cell),
+		"notes": str(cell.get("notes", "")),
+		"color_tag": BeatCardColorsCls.normalize_tag(cell.get("color_tag", "")),
+		"locked": bool(cell.get("locked", false)),
+		"entity_tags": EntityRegistryCls.normalize_entity_tags(cell.get("entity_tags"))
 	}
+	ProppArchetypeLinksCls.copy_framework_meta(cell, card)
 	var beat_uid: String = str(cell.get("beat_uid", "")).strip_edges()
 	if not beat_uid.is_empty():
 		card["beat_uid"] = beat_uid
@@ -1183,6 +1196,8 @@ func _on_confirmed() -> void:
 		"is_custom": not custom_title.is_empty(),
 		"entity_tags": entity_tags
 	}
+	if not _preserved_framework_meta.is_empty():
+		out_cell["framework_meta"] = _preserved_framework_meta.duplicate(true)
 	if BeatMatrixCellCls.is_cell_filled_dict(out_cell):
 		var vres: Dictionary = ScreenplayModelCls.validate_seq_code(
 			str(out_cell.get("seq_code", "")), _chapter_ref, _coord_key

@@ -9,6 +9,9 @@ const SEQ_SUFFIXES: String = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 ## Entity registry helper preload (acyclic).
 const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
 
+## Propp archetype links preload for carrying framework_meta onto screenplay beats.
+const ProppArchetypeLinksCls = preload("res://scripts/data/propp_archetype_links.gd")
+
 
 ## Maximum characters injected from Stage 3 chapter treatment into screenplay beat prompts.
 const MAX_STORY_EXCERPT_CHARS: int = 1800
@@ -385,7 +388,7 @@ static func collect_project_beats(
 			var resolved: Dictionary = EntityRegistryCls.resolve_entity_tags(
 				entity_map, cell.get("entity_tags")
 			)
-			result.append({
+			var beat_entry: Dictionary = {
 				"chapter_id": ch_id,
 				"chapter_num": ch_num,
 				"chapter_title": ch_title,
@@ -410,7 +413,9 @@ static func collect_project_beats(
 				"entity_slugs": resolved.get("entity_slugs", []),
 				"entity_names": resolved.get("entity_names", []),
 				"entity_tag_line": str(resolved.get("tag_line", ""))
-			})
+			}
+			ProppArchetypeLinksCls.copy_framework_meta(cell, beat_entry)
+			result.append(beat_entry)
 	return result
 
 

@@ -57,6 +57,7 @@ const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
 
 ## Shortcut helper preload for cross-platform Ctrl/Cmd modifier checks.
 const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
+const ProppArchetypeLinksCls = preload("res://scripts/data/propp_archetype_links.gd")
 
 ## Highlight border color for multi-selected cells (bright cyan).
 const SELECT_BORDER_COLOR: Color = Color(0.22, 0.78, 0.96, 1.0)
@@ -166,8 +167,9 @@ var _chips_label: Label = null
 ## Card synopsis preview label.
 var _notes_label: Label = null
 
-## Resolved entity tags preview label.
+## Resolved entity tags preview label and immutable framework badge label.
 var _entity_tags_label: Label = null
+var _fw_badge_label: Label = null
 
 ## Inline custom title editor.
 var _title_edit: LineEdit = null
@@ -414,6 +416,11 @@ func setup(
 	var ent_names: Array[String] = _to_string_array(ent_names_var)
 	_entity_tags_label.visible = not ent_names.is_empty()
 	_entity_tags_label.text = " • ".join(ent_names) if not ent_names.is_empty() else ""
+	var badge_txt: String = ProppArchetypeLinksCls.format_framework_badge(
+		_cell_data.get("framework_meta"), DataStore.language
+	)
+	_fw_badge_label.visible = not badge_txt.is_empty()
+	_fw_badge_label.text = badge_txt
 
 
 ## Updates selection highlight state without rebuilding controls or deep-copying `_cell_data`.
@@ -533,7 +540,7 @@ static func collect_sequence(matrix: Dictionary) -> Array[Dictionary]:
 			if not is_cell_filled_dict(cell):
 				continue
 			var custom_title: String = str(cell.get("custom_title", "")).strip_edges()
-			seq.append({
+			var row_d: Dictionary = {
 				"act": act_idx, "row": row_idx, "col": col_idx, "coord": coord_key,
 				"beat_uid": str(cell.get("beat_uid", "")).strip_edges(),
 				"seq_code": str(cell.get("seq_code", "")).strip_edges(),
@@ -544,7 +551,9 @@ static func collect_sequence(matrix: Dictionary) -> Array[Dictionary]:
 				"locked": bool(cell.get("locked", false)),
 				"is_custom": bool(cell.get("is_custom", not custom_title.is_empty())),
 				"entity_tags": EntityRegistryCls.normalize_entity_tags(cell.get("entity_tags"))
-			})
+			}
+			ProppArchetypeLinksCls.copy_framework_meta(cell, row_d)
+			seq.append(row_d)
 	return seq
 
 
@@ -684,6 +693,12 @@ func _ensure_ui_built() -> void:
 	_filled_vbox.add_theme_constant_override(&"separation", 3)
 	_filled_vbox.mouse_filter = Control.MOUSE_FILTER_PASS
 	root_vbox.add_child(_filled_vbox)
+	_fw_badge_label = Label.new()
+	_fw_badge_label.visible = false
+	_fw_badge_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	_fw_badge_label.add_theme_color_override(&"font_color", Color(0.75, 0.58, 0.98, 1.0))
+	_fw_badge_label.add_theme_font_size_override(&"font_size", 10)
+	_filled_vbox.add_child(_fw_badge_label)
 
 	_title_label = Label.new()
 	_title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
