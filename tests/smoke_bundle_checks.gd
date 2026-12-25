@@ -305,6 +305,7 @@ static func _test_bundles_import_and_structured_exports(
 		"delete_project recursively removes user://projects_media/<id>/"
 	)
 	_test_bundle_media_path_validation(data_store, check_fn)
+	_test_bundle_svg_rasterization_roundtrip(data_store, check_fn)
 	_test_bundle_budgets_and_media_allowlists(check_fn)
 	data_store.call(&"set_active_project", prev_active)
 
@@ -429,6 +430,99 @@ static func _test_bundle_media_path_validation(data_store: Node, check_fn: Calla
 	DirAccess.remove_absolute(outside_abs)
 	if not secrets_existed:
 		DirAccess.remove_absolute(secrets_abs)
+
+
+static func _test_bundle_svg_rasterization_roundtrip(
+	data_store: Node,
+	check_fn: Callable
+) -> void:
+	var created_v: Variant = data_store.call(
+		&"create_project", "Bundle SVG Test", 3, 3, 4, "SVG rasterization test", "Chapter 1"
+	)
+	var proj: Dictionary = created_v if created_v is Dictionary else {}
+	var pid: String = str(proj.get("id", ""))
+	var media_dir: String = ProjectSettings.globalize_path("user://projects_media/%s" % pid)
+	DirAccess.make_dir_recursive_absolute(media_dir)
+
+	var valid_svg_virt: String = "user://projects_media/%s/vector_art.svg" % pid
+	var bad_svg_virt: String = "user://projects_media/%s/broken_art.svg" % pid
+	var svg_xml: String = (
+		"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\">"
+		+ "<rect width=\"16\" height=\"16\" fill=\"#cc3344\"/></svg>"
+	)
+	_write_test_bytes(ProjectSettings.globalize_path(valid_svg_virt), svg_xml.to_utf8_buffer())
+	_write_test_bytes(
+		ProjectSettings.globalize_path(bad_svg_virt),
+		"<<<not valid svg xml>>>".to_utf8_buffer()
+	)
+
+	var ch0: Dictionary = (proj["chapters"] as Array)[0]
+	var rb: Dictionary = ch0["ref_board"]
+	rb["images"] = [
+		{"id": "svg_1", "path": valid_svg_virt, "label": "vector_art.svg"},
+		{"id": "svg_dup", "path": valid_svg_virt, "label": "vector_art_dup.svg"},
+		{"id": "svg_bad", "path": bad_svg_virt, "label": "broken_art.svg"}
+	]
+
+	var svg_zip: String = ProjectSettings.globalize_path("user://exports/smoke_svg_bundle.kgb.zip")
+	var exp_res: Dictionary = ProjectBundleCls.export_bundle(proj, svg_zip)
+	var packed_media: Array[String] = []
+	var reader: ZIPReader = ZIPReader.new()
+	if reader.open(svg_zip) == OK:
+		for f: String in reader.get_files():
+			if f.begins_with("media/") and not f.ends_with("/"):
+				packed_media.append(f)
+		reader.close()
+	check_fn.call(
+		bool(exp_res.get("ok", false))
+		and int(exp_res.get("media_count", -1)) == 1
+		and packed_media.size() == 1
+		and packed_media.has("media/vector_art.png")
+		and not ProjectBundleCls.is_allowed_media_entry("media/vector.svg"),
+		"ProjectBundle.export_bundle rasterizes Ref Board SVG to deduplicated PNG and skips bad SVG"
+	)
+
+	var insp_res: Dictionary = ProjectBundleCls.inspect_bundle(svg_zip)
+	var imp_id: String = "smoke_svg_imp"
+	var imp_res: Dictionary = ProjectBundleCls.import_bundle(
+		svg_zip, imp_id, "user://projects_media"
+	)
+	var imp_proj: Dictionary = imp_res.get("project", {})
+	var imp_images: Array = []
+	if not imp_proj.is_empty():
+		var ich0: Dictionary = (imp_proj["chapters"] as Array)[0]
+		var irb: Dictionary = ich0["ref_board"]
+		imp_images = irb.get("images", [])
+	var expected_png_virt: String = "user://projects_media/%s/vector_art.png" % imp_id
+	var expected_png_abs: String = ProjectSettings.globalize_path(expected_png_virt)
+	var decoded_img: Image = (
+		Image.load_from_file(expected_png_abs) if FileAccess.file_exists(expected_png_abs) else null
+	)
+	var imp_ok: bool = imp_images.size() == 3 and decoded_img != null and not decoded_img.is_empty()
+	if imp_ok:
+		var img0: Dictionary = imp_images[0]
+		var img1: Dictionary = imp_images[1]
+		var img2: Dictionary = imp_images[2]
+		imp_ok = (
+			str(img0.get("path", "")) == expected_png_virt
+			and bool(img0.get("path_valid", false))
+			and str(img1.get("path", "")) == expected_png_virt
+			and bool(img1.get("path_valid", false))
+			and str(img2.get("path", "")).is_empty()
+			and not bool(img2.get("path_valid", true))
+		)
+	check_fn.call(
+		bool(insp_res.get("ok", false))
+		and int(insp_res.get("media_count", -1)) == 1
+		and bool(imp_res.get("ok", false))
+		and int(imp_res.get("media_count", -1)) == 1
+		and imp_ok,
+		"ProjectBundle inspects and imports rasterized SVG bundle with intact PNG and cleared bad SVG"
+	)
+
+	ProjectBundleCls.delete_project_media_dir(imp_id, "user://projects_media")
+	data_store.call(&"delete_project", pid)
+	DirAccess.remove_absolute(svg_zip)
 
 
 static func _write_test_bytes(abs_path: String, bytes: PackedByteArray) -> void:
