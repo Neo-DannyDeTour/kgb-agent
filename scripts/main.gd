@@ -29,6 +29,9 @@ const BASE_MIN_WINDOW_SIZE: Vector2i = Vector2i(1200, 740)
 ## Maximum fraction of usable screen dimensions allowed for window min_size.
 const MAX_MIN_SIZE_SCREEN_RATIO: float = 0.90
 
+## Debounce delay in seconds before persisting split divider drag changes.
+const SPLIT_RATIO_SAVE_DEBOUNCE_SEC: float = 0.25
+
 ## Shared focus lifecycle helper preload for tab handoff.
 const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
 
@@ -105,6 +108,9 @@ var _banner_current_version: String = ""
 var _split_mode_active: bool = false
 var _docked_script_tab: Control = null
 var _script_dock_placeholder: Control = null
+var _split_ratio_save_timer: Timer = null
+var _pending_split_ratio: float = 0.55
+var _has_pending_split_ratio: bool = false
 
 ## Top bar title label.
 @onready var _app_title: Label = $RootVBox/TopBar/Margin/HeaderHBox/AppTitle
@@ -178,6 +184,11 @@ func _ready() -> void:
 	add_child(_about_dialog)
 	_update_checker = UpdateCheckerCls.new()
 	add_child(_update_checker)
+	_split_ratio_save_timer = Timer.new()
+	_split_ratio_save_timer.wait_time = SPLIT_RATIO_SAVE_DEBOUNCE_SEC
+	_split_ratio_save_timer.one_shot = true
+	_split_ratio_save_timer.timeout.connect(_flush_pending_split_ratio)
+	add_child(_split_ratio_save_timer)
 	_connect_signals()
 	_ollama_connected = AIBackend.ollama.is_connected_to_daemon()
 	_ollama_readiness = AIBackend.ollama.get_readiness_state()
@@ -196,6 +207,7 @@ func _ready() -> void:
 
 ## Disconnects global Events signals on exit tree.
 func _exit_tree() -> void:
+	_flush_pending_split_ratio()
 	if Events.ollama_status_changed.is_connected(_on_ollama_status_changed):
 		Events.ollama_status_changed.disconnect(_on_ollama_status_changed)
 	if Events.ollama_readiness_changed.is_connected(_on_ollama_readiness_changed):
@@ -244,6 +256,12 @@ func _exit_tree() -> void:
 		Events.open_about_dialog_requested.disconnect(_open_about_dialog)
 	if Events.update_check_completed.is_connected(_on_update_check_completed):
 		Events.update_check_completed.disconnect(_on_update_check_completed)
+
+
+## Flushes pending split divider ratio changes before application window shutdown.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_flush_pending_split_ratio()
 
 
 ## Routes unhandled key presses through the modal guard, split toggle, and InputMap dispatcher.
@@ -436,6 +454,7 @@ func toggle_split_mode() -> void:
 
 ## Activates or closes side-by-side split view by reparenting the single live `TAB_SCRIPT` instance.
 func set_split_mode(enabled: bool, persist: bool = true) -> void:
+	_flush_pending_split_ratio()
 	if _split_mode_active == enabled:
 		_split_btn.set_pressed_no_signal(_split_mode_active)
 		if persist:
@@ -513,7 +532,7 @@ func _apply_split_ratio(ratio: float) -> void:
 	_workspace_split.split_offset = 0
 
 
-## Persists updated split divider ratio when the user drags `_workspace_split`.
+## Debounces split divider ratio persistence while the user drags `_workspace_split`.
 func _on_workspace_split_dragged(_offset: int) -> void:
 	if not _split_mode_active:
 		return
@@ -523,7 +542,25 @@ func _on_workspace_split_dragged(_offset: int) -> void:
 	var left_w: float = _tab_container.size.x
 	if left_w <= 0.0:
 		return
-	var ratio: float = clampf(left_w / total_w, DataStore.SPLIT_RATIO_MIN, DataStore.SPLIT_RATIO_MAX)
+	var ratio: float = clampf(
+		left_w / total_w, DataStore.SPLIT_RATIO_MIN, DataStore.SPLIT_RATIO_MAX
+	)
+	_pending_split_ratio = ratio
+	_has_pending_split_ratio = true
+	if not is_inside_tree() or _split_ratio_save_timer == null:
+		_flush_pending_split_ratio()
+	else:
+		_split_ratio_save_timer.start()
+
+
+## Flushes any debounced split divider ratio change to [DataStore] immediately.
+func _flush_pending_split_ratio() -> void:
+	if _split_ratio_save_timer != null:
+		_split_ratio_save_timer.stop()
+	if not _has_pending_split_ratio:
+		return
+	var ratio: float = _pending_split_ratio
+	_has_pending_split_ratio = false
 	DataStore.set_split_view_ratio(ratio)
 
 
