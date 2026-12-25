@@ -409,7 +409,7 @@ func _open_shortcut_help() -> void:
 ## Opens the localized About, Help, Updates & Feedback dialog centered on screen.
 func _open_about_dialog() -> void:
 	if _about_dialog != null:
-		_about_dialog.call(&"open_centered")
+		_about_dialog.call(&"open_centered", _about_btn)
 
 
 ## Computes clamped effective content_scale_factor from OS scale, DPI fallback, and user scale.
@@ -1069,9 +1069,19 @@ func _on_update_banner_open_pressed() -> void:
 	SafeLauncherCls.open_web_url(target)
 
 
-## Hides the update notification banner for the current session.
+## Returns the currently active workspace view (docked Script pane in split mode, or current tab).
+func _get_active_workspace_view() -> Control:
+	if _split_mode_active and _docked_script_tab != null and _split_script_focused:
+		return _docked_script_tab
+	return _tab_container.get_current_tab_control()
+
+
+## Hides the update notification banner for the current session and hands off keyboard focus.
 func _on_update_banner_dismiss_pressed() -> void:
 	_update_banner.visible = false
+	var active_view: Control = _get_active_workspace_view()
+	if active_view != null:
+		FocusLifecycleCls.focus_view(active_view)
 
 
 ## Routes Beat Studio's Open in Script request without changing the left pane in split mode.

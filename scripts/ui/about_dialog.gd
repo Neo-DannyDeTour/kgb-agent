@@ -13,9 +13,13 @@ const BUG_REPORT_BASE_URL: String = (
 	"https://github.com/Neo-DannyDeTour/kgb-agent/issues/new?template=bug_report.yml"
 )
 
-## Preloaded URL safety launcher and update checker helpers.
+## Preferred logical dialog dimensions before viewport clamping.
+const PREFERRED_SIZE: Vector2i = Vector2i(600, 560)
+
+## Preloaded URL safety launcher, update checker, and focus lifecycle helpers.
 const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
 const UpdateCheckerCls = preload("res://scripts/data/update_checker.gd")
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
 
 ## Cached update check status dictionary rendered in the Updates panel.
 var _update_status: Dictionary = {}
@@ -56,7 +60,7 @@ func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
 	initial_position = Window.WINDOW_INITIAL_POSITION_CENTER_MAIN_WINDOW_SCREEN
-	size = Vector2i(600, 560)
+	size = PREFERRED_SIZE
 	_build_ui()
 	Events.auto_update_setting_changed.connect(_on_auto_update_setting_changed)
 	refresh_content()
@@ -145,12 +149,12 @@ func refresh_content() -> void:
 	_render_update_status()
 
 
-## Opens the dialog centered with freshly localized content.
-func open_centered() -> void:
+## Opens the dialog centered with freshly localized content and managed modal focus.
+func open_centered(fallback_focus: Control = null) -> void:
 	if _diag_feedback_lbl != null:
 		_diag_feedback_lbl.text = ""
 	refresh_content()
-	popup_centered(size)
+	FocusLifecycleCls.open_modal(self, get_ok_button(), fallback_focus, PREFERRED_SIZE)
 
 
 ## Marks the update check UI as in-progress while awaiting GitHub Releases response.
@@ -223,6 +227,7 @@ func _build_identity_section(parent_vbox: VBoxContainer) -> void:
 
 	_diag_feedback_lbl = Label.new()
 	_diag_feedback_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_diag_feedback_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_diag_feedback_lbl.add_theme_font_size_override(&"font_size", 12)
 	_diag_feedback_lbl.add_theme_color_override(&"font_color", ThemeBuilder.STATUS_OK)
 	diag_row.add_child(_diag_feedback_lbl)
@@ -233,8 +238,10 @@ func _build_updates_section(parent_vbox: VBoxContainer) -> void:
 	var vbox: VBoxContainer = _make_section_panel(parent_vbox)
 	_updates_hdr_lbl = _make_section_header(vbox)
 
-	var btn_row: HBoxContainer = HBoxContainer.new()
-	btn_row.add_theme_constant_override(&"separation", 8)
+	var btn_row: HFlowContainer = HFlowContainer.new()
+	btn_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_row.add_theme_constant_override(&"h_separation", 8)
+	btn_row.add_theme_constant_override(&"v_separation", 8)
 	vbox.add_child(btn_row)
 
 	_check_updates_btn = Button.new()
@@ -252,12 +259,14 @@ func _build_updates_section(parent_vbox: VBoxContainer) -> void:
 	vbox.add_child(_update_status_lbl)
 
 	_auto_check_box = CheckBox.new()
+	_auto_check_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_auto_check_box.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_auto_check_box.toggled.connect(_on_auto_check_toggled)
 	vbox.add_child(_auto_check_box)
 
 	_privacy_note_lbl = Label.new()
 	_privacy_note_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_privacy_note_lbl.add_theme_font_size_override(&"font_size", 11)
+	_privacy_note_lbl.add_theme_font_size_override(&"font_size", 12)
 	_privacy_note_lbl.add_theme_color_override(&"font_color", ThemeBuilder.TEXT_MUTED)
 	vbox.add_child(_privacy_note_lbl)
 
@@ -310,6 +319,7 @@ func _make_section_panel(parent_vbox: VBoxContainer) -> VBoxContainer:
 ## Creates an accent-colored section header label.
 func _make_section_header(parent_vbox: VBoxContainer) -> Label:
 	var lbl: Label = Label.new()
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lbl.add_theme_font_size_override(&"font_size", 14)
 	lbl.add_theme_color_override(&"font_color", ThemeBuilder.ACCENT)
 	parent_vbox.add_child(lbl)
@@ -319,6 +329,7 @@ func _make_section_header(parent_vbox: VBoxContainer) -> Label:
 ## Creates a standard runtime info label.
 func _make_info_label(parent_vbox: VBoxContainer) -> Label:
 	var lbl: Label = Label.new()
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lbl.add_theme_font_size_override(&"font_size", 12)
 	lbl.add_theme_color_override(&"font_color", ThemeBuilder.TEXT_PRIMARY)
 	parent_vbox.add_child(lbl)
