@@ -970,6 +970,11 @@ static func _normalize_script(script_var: Variant, fallback_title: String) -> Di
 			tp_out["contact"] = str(tp_src.get("contact", ""))
 			tp_out["copyright"] = str(tp_src.get("copyright", ""))
 			tp_out["notes"] = str(tp_src.get("notes", ""))
+			for k_var: Variant in tp_src.keys():
+				var k_str: String = str(k_var).strip_edges()
+				if k_str.is_empty() or tp_out.has(k_str):
+					continue
+				tp_out[k_str] = str(tp_src[k_var])
 		var bs_var: Variant = src.get("beat_scripts")
 		if bs_var is Dictionary:
 			out["beat_scripts"] = bs_var

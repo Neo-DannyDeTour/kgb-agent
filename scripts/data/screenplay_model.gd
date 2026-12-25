@@ -2182,44 +2182,66 @@ static func format_title_page_fountain(project: Dictionary) -> String:
 	return "\n".join(_build_fountain_title_page(project))
 
 
-## Builds Fountain title-page header lines from project metadata (incl. extended Fountain keys).
+## Builds Fountain title-page header lines from project metadata (incl. extended and custom keys).
 static func _build_fountain_title_page(project: Dictionary) -> Array[String]:
 	var tp: Dictionary = _get_title_page(project)
 	var lines: Array[String] = []
 	var title: String = str(tp.get("title", project.get("title", "Untitled"))).strip_edges()
-	lines.append("Title: %s" % title)
-	var credit: String = str(tp.get("credit", "Written by")).strip_edges()
-	if not credit.is_empty():
-		lines.append("Credit: %s" % credit)
-	var author: String = str(tp.get("author", "")).strip_edges()
-	if not author.is_empty():
-		lines.append("Author: %s" % author)
-	var screenplay_by: String = str(tp.get("screenplay_by", "")).strip_edges()
-	if not screenplay_by.is_empty():
-		lines.append("Screenplay by: %s" % screenplay_by)
-	var story_by: String = str(tp.get("story_by", "")).strip_edges()
-	if not story_by.is_empty():
-		lines.append("Story by: %s" % story_by)
-	var based_on: String = str(tp.get("based_on", "")).strip_edges()
-	if not based_on.is_empty():
-		lines.append("Based on: %s" % based_on)
-	var source: String = str(tp.get("source", "")).strip_edges()
-	if not source.is_empty():
-		lines.append("Source: %s" % source)
-	var draft_date: String = str(tp.get("draft_date", "")).strip_edges()
-	if not draft_date.is_empty():
-		lines.append("Draft date: %s" % draft_date)
-	var contact: String = str(tp.get("contact", "")).strip_edges()
-	if not contact.is_empty():
-		lines.append("Contact: %s" % contact)
-	var copyright_s: String = str(tp.get("copyright", "")).strip_edges()
-	if not copyright_s.is_empty():
-		lines.append("Copyright: %s" % copyright_s)
-	var notes_s: String = str(tp.get("notes", "")).strip_edges()
-	if not notes_s.is_empty():
-		lines.append("Notes: %s" % notes_s)
+	_append_fountain_title_field(lines, "Title", title, true)
+	const STANDARD_FIELDS: Array = [
+		["credit", "Credit", "Written by"],
+		["author", "Author", ""],
+		["screenplay_by", "Screenplay by", ""],
+		["story_by", "Story by", ""],
+		["based_on", "Based on", ""],
+		["source", "Source", ""],
+		["draft_date", "Draft date", ""],
+		["contact", "Contact", ""],
+		["copyright", "Copyright", ""],
+		["notes", "Notes", ""]
+	]
+	var handled_keys: Dictionary = {"title": true}
+	for field_spec: Array in STANDARD_FIELDS:
+		var fkey: String = str(field_spec[0])
+		var flabel: String = str(field_spec[1])
+		var fdef: String = str(field_spec[2])
+		handled_keys[fkey] = true
+		var val: String = str(tp.get(fkey, fdef)).strip_edges()
+		if not val.is_empty():
+			_append_fountain_title_field(lines, flabel, val, false)
+	var extra_keys: Array[String] = []
+	for k_var: Variant in tp.keys():
+		var k_str: String = str(k_var).strip_edges()
+		if not k_str.is_empty() and not handled_keys.has(k_str):
+			extra_keys.append(k_str)
+	extra_keys.sort()
+	for extra_k: String in extra_keys:
+		var extra_v: String = str(tp.get(extra_k, "")).strip_edges()
+		if not extra_v.is_empty():
+			var extra_label: String = to_sentence_case(extra_k.replace("_", " "))
+			_append_fountain_title_field(lines, extra_label, extra_v, false)
 	lines.append("")
 	return lines
+
+
+## Appends a single-line or Fountain-indented multi-line title-page field to `lines`.
+static func _append_fountain_title_field(
+	lines: Array[String],
+	label: String,
+	value: String,
+	allow_empty: bool = false
+) -> void:
+	var norm_val: String = value.replace("\r\n", "\n").replace("\r", "\n").strip_edges()
+	if norm_val.is_empty():
+		if allow_empty:
+			lines.append("%s:" % label)
+		return
+	var parts: PackedStringArray = norm_val.split("\n")
+	lines.append("%s: %s" % [label, parts[0].strip_edges()])
+	for i: int in range(1, parts.size()):
+		var cont: String = parts[i].strip_edges()
+		if not cont.is_empty():
+			lines.append("   %s" % cont)
 
 
 ## Builds HTML title-page block for printable screenplay export.
@@ -2469,17 +2491,32 @@ static func _parse_fountain_title_page_block(
 				break
 			idx += 1
 			continue
-		if (raw.begins_with("   ") or raw.begins_with("\t")) and not last_key.is_empty():
+		if (raw.begins_with(" ") or raw.begins_with("\t")) and not last_key.is_empty():
 			var existing: String = str(tp.get(last_key, ""))
 			tp[last_key] = trimmed if existing.is_empty() else (existing + "\n" + trimmed)
 			idx += 1
 			continue
+		if is_seq_or_heading_or_transition(trimmed):
+			break
+		if trimmed.begins_with("#") or trimmed.begins_with("=") or trimmed.begins_with("[["):
+			break
 		var colon: int = trimmed.find(":")
 		if colon <= 0:
 			break
 		var key: String = trimmed.substr(0, colon).strip_edges().to_lower()
 		var val: String = trimmed.substr(colon + 1).strip_edges()
+		if not matched_any and val.is_empty():
+			var has_cont: bool = (
+				idx + 1 < lines.size()
+				and not lines[idx + 1].strip_edges().is_empty()
+				and (lines[idx + 1].begins_with(" ") or lines[idx + 1].begins_with("\t"))
+			)
+			if not has_cont:
+				break
 		var mapped: String = _map_fountain_title_key(key)
+		if mapped.is_empty():
+			var parts: PackedStringArray = key.split(" ", false)
+			mapped = "_".join(parts)
 		if mapped.is_empty():
 			break
 		tp[mapped] = val
