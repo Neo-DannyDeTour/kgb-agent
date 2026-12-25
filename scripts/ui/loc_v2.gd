@@ -604,6 +604,54 @@ const STRINGS_V2: Dictionary = {
 		"en": "Missing (%s)",
 		"ru": "Удалено (%s)"
 	},
+	"outgoing_links_hdr_fmt": {
+		"en": "Outgoing Links (%d)",
+		"ru": "Исходящие переходы (%d)"
+	},
+	"outgoing_links_add_btn": {
+		"en": "+ Add Link",
+		"ru": "+ Добавить переход"
+	},
+	"outgoing_links_filter_ph": {
+		"en": "Filter target beats by chapter, SEQ, or title...",
+		"ru": "Фильтр целевых битов по главе, SEQ или названию..."
+	},
+	"outgoing_links_label_ph": {
+		"en": "Choice label (optional)...",
+		"ru": "Текст выбора (необяз.)..."
+	},
+	"outgoing_links_cond_ph": {
+		"en": "Condition (optional, e.g. has_key)...",
+		"ru": "Условие (необяз., напр. has_key)..."
+	},
+	"outgoing_links_empty_hint": {
+		"en": "Linear flow (falls through to next beat). Click + Add Link to branch.",
+		"ru": "Линейный переход к следующему биту. Нажмите «+ Добавить переход» для ветвления."
+	},
+	"outgoing_links_missing_fmt": {
+		"en": "Missing target (%s)",
+		"ru": "Цель не найдена (%s)"
+	},
+	"outgoing_links_no_targets": {
+		"en": "(No filled beats available)",
+		"ru": "(Нет заполненных битов)"
+	},
+	"outgoing_links_up_tip": {
+		"en": "Move link up",
+		"ru": "Поднять переход выше"
+	},
+	"outgoing_links_down_tip": {
+		"en": "Move link down",
+		"ru": "Опустить переход ниже"
+	},
+	"outgoing_links_remove_tip": {
+		"en": "Remove link",
+		"ru": "Удалить переход"
+	},
+	"outgoing_links_badge_tip_fmt": {
+		"en": "%d explicit outgoing link(s)",
+		"ru": "Явных исходящих переходов: %d"
+	},
 	"script_validate_ok": {
 		"en": "Validation passed: 0 issues.",
 		"ru": "Проверка пройдена: 0 проблем."
@@ -926,6 +974,10 @@ const STRINGS_V2: Dictionary = {
 	"val_issue_framework_fmt": {
 		"en": "Missing macro-framework (%s) terms: %s",
 		"ru": "Не хватает терминов макроструктуры (%s): %s"
+	},
+	"val_issue_unaddressed_branches_fmt": {
+		"en": "Unaddressed outgoing branch choice(s): %s",
+		"ru": "Не упомянуты исходящие ветки выбора: %s"
 	},
 	"val_issue_empty_fountain": {
 		"en": "Scene draft is empty.",

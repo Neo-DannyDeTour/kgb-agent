@@ -1,3 +1,4 @@
+# gdlint: ignore = max-file-lines
 ## Single matrix cell in Beat Studio Stage 1 supporting custom beats, KGB tags, and drag-drop.
 class_name BeatMatrixCell
 extends PanelContainer
@@ -52,6 +53,9 @@ const BeatMatrixOpsCls = preload("res://scripts/ui/beat_matrix_ops.gd")
 
 ## Entity registry helper preload for resolving beat entity tags.
 const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
+
+## ScreenplayModel preload for extracting explicit outgoing cell links.
+const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 ## Shared card color helper preload.
 const BeatCardColorsCls = preload("res://scripts/ui/beat_card_colors.gd")
 
@@ -139,6 +143,9 @@ var _coord_label: Label = null
 
 ## Subtle amber sequence code badge (`SEQ. 0100`).
 var _seq_label: Label = null
+
+## Compact branching badge (`↗ 2`) shown when a cell has explicit outgoing links.
+var _links_badge_label: Label = null
 
 ## Compact color tag menu button on filled cells.
 var _color_btn: MenuButton = null
@@ -358,6 +365,12 @@ func setup(
 	var seq_prefix: String = "🔒 SEQ. " if is_locked else "SEQ. "
 	_seq_label.text = "%s%s" % [seq_prefix, seq_code] if not seq_code.is_empty() else ""
 	_seq_label.visible = is_filled and not seq_code.is_empty()
+	var link_count: int = ScreenplayModelCls.extract_cell_links(_cell_data).size()
+	_links_badge_label.text = "↗ %d" % link_count if link_count > 0 else ""
+	_links_badge_label.tooltip_text = (
+		Loc.t("outgoing_links_badge_tip_fmt") % link_count if link_count > 0 else ""
+	)
+	_links_badge_label.visible = is_filled and link_count > 0
 	_empty_btn.text = Loc.t("click_or_drop_beat")
 	_edit_btn.text = Loc.t("edit_btn")
 	_lib_btn.text = Loc.t("lib_btn")
@@ -560,7 +573,8 @@ static func collect_sequence(matrix: Dictionary) -> Array[Dictionary]:
 				"color_tag": BeatCardColorsCls.normalize_tag(cell.get("color_tag", "")),
 				"locked": bool(cell.get("locked", false)),
 				"is_custom": bool(cell.get("is_custom", not custom_title.is_empty())),
-				"entity_tags": EntityRegistryCls.normalize_entity_tags(cell.get("entity_tags"))
+				"entity_tags": EntityRegistryCls.normalize_entity_tags(cell.get("entity_tags")),
+				"links": ScreenplayModelCls.extract_cell_links(cell)
 			}
 			ProppArchetypeLinksCls.copy_framework_meta(cell, row_d)
 			seq.append(row_d)
@@ -626,6 +640,13 @@ func _ensure_ui_built() -> void:
 	_seq_label.add_theme_font_size_override(&"font_size", 12)
 	_seq_label.visible = false
 	badge_row.add_child(_seq_label)
+
+	_links_badge_label = Label.new()
+	_links_badge_label.add_theme_color_override(&"font_color", Color(0.38, 0.84, 0.68, 1.0))
+	_links_badge_label.add_theme_font_size_override(&"font_size", 11)
+	_links_badge_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	_links_badge_label.visible = false
+	badge_row.add_child(_links_badge_label)
 
 	var compact_normal: StyleBoxFlat = ThemeBuilder.make_flat_box(
 		ThemeBuilder.BG_ELEVATED, ThemeBuilder.BORDER, 4, 3, 2

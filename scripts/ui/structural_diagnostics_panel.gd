@@ -357,6 +357,8 @@ func _format_issue_message(code: String, params_var: Variant) -> String:
 			out = Loc.t("val_issue_unregistered_cues_fmt") % [
 				int(p.get("count", 0)), _join_strings(p.get("speakers"))
 			]
+		"unaddressed_branches":
+			out = Loc.t("val_issue_unaddressed_branches_fmt") % _join_strings(p.get("labels"))
 		"empty_fountain":
 			out = Loc.t("val_issue_empty_fountain")
 		"markdown_code_fences":

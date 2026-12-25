@@ -1,0 +1,415 @@
+## Outgoing links editor widget for BeatSlotDialog supporting choices, conditions, and jumps.
+class_name BeatLinksEditor
+extends VBoxContainer
+
+## Data model preloads (acyclic).
+const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
+const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
+
+## Ordered list of outgoing link dictionaries (`{target, label, condition}`).
+var _links: Array[Dictionary] = []
+
+## Available target beats across all project chapters.
+var _target_options: Array[Dictionary] = []
+
+## Active beat chapter ID and UID used for default target selection and local resolution.
+var _current_chapter_id: String = ""
+var _current_beat_uid: String = ""
+
+## True when the outgoing links body is expanded.
+var _expanded: bool = false
+
+## Current lowercase search query filtering target beat dropdowns.
+var _filter_query: String = ""
+
+## UI controls.
+var _toggle_btn: Button = null
+var _add_btn: Button = null
+var _body_vbox: VBoxContainer = null
+var _filter_edit: LineEdit = null
+var _empty_hint_label: Label = null
+var _rows_vbox: VBoxContainer = null
+
+
+## Builds controls once on enter.
+func _ready() -> void:
+	set_process(false)
+	set_physics_process(false)
+	add_theme_constant_override(&"separation", 6)
+	_build_ui()
+	apply_localization()
+
+
+## Populates target beats from `project` and initializes editable rows from `raw_links`.
+func setup(
+	project: Dictionary,
+	current_chapter_id: String,
+	current_beat_uid: String,
+	raw_links: Variant
+) -> void:
+	_current_chapter_id = current_chapter_id.strip_edges()
+	_current_beat_uid = current_beat_uid.strip_edges()
+	_build_target_options(project)
+	_links.clear()
+	for link_d: Dictionary in ProjectSchemaCls.normalize_cell_links(raw_links):
+		var raw_target: String = str(link_d.get("target", "")).strip_edges()
+		if raw_target.is_empty():
+			continue
+		_links.append({
+			"target": _canonicalize_target(raw_target),
+			"label": str(link_d.get("label", "")).strip_edges(),
+			"condition": str(link_d.get("condition", "")).strip_edges()
+		})
+	_filter_query = ""
+	if _filter_edit != null:
+		_filter_edit.text = ""
+	_expanded = not _links.is_empty()
+	apply_localization()
+	_rebuild_rows()
+
+
+## Returns normalized outgoing links (`target`, `label`, `condition`) in display order.
+func get_links() -> Array[Dictionary]:
+	return ProjectSchemaCls.normalize_cell_links(_links)
+
+
+## Returns a deep copy of all available cross-chapter target beat option dictionaries.
+func get_target_options() -> Array[Dictionary]:
+	return _target_options.duplicate(true)
+
+
+## Appends a link row (auto-picking the next beat when `target` is empty) and expands editor.
+func add_link(target: String = "", label: String = "", condition: String = "") -> void:
+	var clean_target: String = target.strip_edges()
+	if clean_target.is_empty():
+		clean_target = _pick_default_target()
+	else:
+		clean_target = _canonicalize_target(clean_target)
+	_links.append({
+		"target": clean_target,
+		"label": label.strip_edges(),
+		"condition": condition.strip_edges()
+	})
+	_expanded = true
+	_update_header_text()
+	_rebuild_rows()
+
+
+## Removes the link row at `index` if in range.
+func remove_link_at(index: int) -> void:
+	if index < 0 or index >= _links.size():
+		return
+	_links.remove_at(index)
+	_update_header_text()
+	_rebuild_rows()
+
+
+## Reorders a link row from `from_index` to `to_index`.
+func move_link(from_index: int, to_index: int) -> void:
+	if from_index < 0 or from_index >= _links.size():
+		return
+	if to_index < 0 or to_index >= _links.size() or from_index == to_index:
+		return
+	var moved: Dictionary = _links[from_index]
+	_links.remove_at(from_index)
+	_links.insert(to_index, moved)
+	_rebuild_rows()
+
+
+## Updates an existing link row in-place and refreshes controls.
+func update_link_at(index: int, target: String, label: String, condition: String) -> void:
+	if index < 0 or index >= _links.size():
+		return
+	_links[index] = {
+		"target": _canonicalize_target(target.strip_edges()),
+		"label": label.strip_edges(),
+		"condition": condition.strip_edges()
+	}
+	_rebuild_rows()
+
+
+## Applies EN/RU localized strings to header, buttons, filter, and existing rows.
+func apply_localization() -> void:
+	if _toggle_btn == null:
+		return
+	_update_header_text()
+	_add_btn.text = Loc.t("outgoing_links_add_btn")
+	_filter_edit.placeholder_text = Loc.t("outgoing_links_filter_ph")
+	_empty_hint_label.text = Loc.t("outgoing_links_empty_hint")
+
+
+## Builds header row, collapsible body, target filter, empty hint, and rows container.
+func _build_ui() -> void:
+	var hdr_row: HBoxContainer = HBoxContainer.new()
+	hdr_row.add_theme_constant_override(&"separation", 6)
+	add_child(hdr_row)
+
+	_toggle_btn = Button.new()
+	_toggle_btn.flat = true
+	_toggle_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_toggle_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_toggle_btn.pressed.connect(_on_toggle_pressed)
+	hdr_row.add_child(_toggle_btn)
+
+	_add_btn = Button.new()
+	_add_btn.pressed.connect(func() -> void: add_link())
+	hdr_row.add_child(_add_btn)
+
+	_body_vbox = VBoxContainer.new()
+	_body_vbox.add_theme_constant_override(&"separation", 6)
+	_body_vbox.visible = false
+	add_child(_body_vbox)
+
+	_filter_edit = LineEdit.new()
+	_filter_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_filter_edit.text_changed.connect(_on_filter_changed)
+	_body_vbox.add_child(_filter_edit)
+
+	_empty_hint_label = Label.new()
+	_empty_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_empty_hint_label.add_theme_font_size_override(&"font_size", 12)
+	_empty_hint_label.add_theme_color_override(&"font_color", ThemeBuilder.TEXT_MUTED)
+	_body_vbox.add_child(_empty_hint_label)
+
+	_rows_vbox = VBoxContainer.new()
+	_rows_vbox.add_theme_constant_override(&"separation", 6)
+	_body_vbox.add_child(_rows_vbox)
+
+
+## Updates the collapsible section header text with disclosure arrow and link count.
+func _update_header_text() -> void:
+	if _toggle_btn == null:
+		return
+	var arrow: String = "▾ " if _expanded else "▸ "
+	_toggle_btn.text = arrow + (Loc.t("outgoing_links_hdr_fmt") % _links.size())
+
+
+## Collects all filled beats across project chapters into selectable target options.
+func _build_target_options(project: Dictionary) -> void:
+	_target_options.clear()
+	var beats: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(project, "")
+	var lang: String = DataStore.language if DataStore != null else "en"
+	for b_dict: Dictionary in beats:
+		var ch_id: String = str(b_dict.get("chapter_id", "")).strip_edges()
+		var ch_num: int = maxi(1, int(b_dict.get("chapter_num", 1)))
+		var uid: String = str(b_dict.get("beat_uid", "")).strip_edges()
+		var seq: String = str(b_dict.get("seq_code", "")).strip_edges()
+		if ch_id.is_empty() or uid.is_empty():
+			continue
+		var custom_title: String = str(b_dict.get("custom_title", "")).strip_edges()
+		var beat_ids: Array[int] = _to_int_array(b_dict.get("beat_ids"))
+		var heading: String = ScreenplayModelCls.format_beat_heading(
+			seq, custom_title, beat_ids, lang
+		)
+		var display: String = "Ch %d · %s" % [ch_num, heading]
+		var target_key: String = "%s::%s" % [ch_id, uid]
+		_target_options.append({
+			"target": target_key,
+			"label": display,
+			"chapter_id": ch_id,
+			"chapter_num": ch_num,
+			"beat_uid": uid,
+			"seq_code": seq,
+			"search_text": ("%s %s %s %s" % [display, ch_id, uid, seq]).to_lower()
+		})
+
+
+## Resolves shorthand link targets (`beat_uid`, `seq_code`) to canonical `chapter_id::beat_uid`.
+func _canonicalize_target(raw_target: String) -> String:
+	if raw_target.is_empty():
+		return ""
+	var local_key: String = "%s::%s" % [_current_chapter_id, raw_target]
+	for opt: Dictionary in _target_options:
+		var t_key: String = str(opt.get("target", ""))
+		if t_key == raw_target or t_key == local_key:
+			return t_key
+	for opt: Dictionary in _target_options:
+		if str(opt.get("beat_uid", "")) == raw_target or str(opt.get("seq_code", "")) == raw_target:
+			return str(opt.get("target", ""))
+	return raw_target
+
+
+## Picks a sensible default target beat (next beat in reading order, else first non-self beat).
+func _pick_default_target() -> String:
+	if _target_options.is_empty():
+		return ""
+	var self_key: String = "%s::%s" % [_current_chapter_id, _current_beat_uid]
+	for idx: int in range(_target_options.size()):
+		if str(_target_options[idx].get("target", "")) == self_key:
+			if idx + 1 < _target_options.size():
+				return str(_target_options[idx + 1].get("target", ""))
+			break
+	for opt: Dictionary in _target_options:
+		var cand: String = str(opt.get("target", ""))
+		if cand != self_key:
+			return cand
+	return str(_target_options[0].get("target", ""))
+
+
+## Rebuilds all link row widgets inside `_rows_vbox`.
+func _rebuild_rows() -> void:
+	if _rows_vbox == null:
+		return
+	for child: Node in _rows_vbox.get_children():
+		_rows_vbox.remove_child(child)
+		child.queue_free()
+	_body_vbox.visible = _expanded
+	_filter_edit.visible = _expanded and not _target_options.is_empty() and not _links.is_empty()
+	_empty_hint_label.visible = _expanded and _links.is_empty()
+	_update_header_text()
+	for idx: int in range(_links.size()):
+		_rows_vbox.add_child(_build_link_row(idx))
+
+
+## Builds one editable link row with target selector, reorder buttons, remove, label, condition.
+func _build_link_row(idx: int) -> PanelContainer:
+	var link_d: Dictionary = _links[idx]
+	var cur_target: String = str(link_d.get("target", "")).strip_edges()
+	var card: PanelContainer = PanelContainer.new()
+	card.add_theme_stylebox_override(
+		&"panel",
+		ThemeBuilder.make_flat_box(ThemeBuilder.BG_ELEVATED, ThemeBuilder.BORDER, 6, 8, 6)
+	)
+	var vbox: VBoxContainer = VBoxContainer.new()
+	vbox.add_theme_constant_override(&"separation", 5)
+	card.add_child(vbox)
+
+	var top_row: HBoxContainer = HBoxContainer.new()
+	top_row.add_theme_constant_override(&"separation", 4)
+	vbox.add_child(top_row)
+
+	var target_opt: OptionButton = OptionButton.new()
+	target_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	target_opt.clip_text = true
+	target_opt.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_populate_target_dropdown(target_opt, cur_target)
+	target_opt.item_selected.connect(_on_row_target_selected.bind(idx, target_opt))
+	top_row.add_child(target_opt)
+
+	var up_btn: Button = Button.new()
+	up_btn.text = "↑"
+	up_btn.disabled = (idx == 0)
+	up_btn.tooltip_text = Loc.t("outgoing_links_up_tip")
+	up_btn.pressed.connect(func() -> void: move_link(idx, idx - 1))
+	top_row.add_child(up_btn)
+
+	var down_btn: Button = Button.new()
+	down_btn.text = "↓"
+	down_btn.disabled = (idx >= _links.size() - 1)
+	down_btn.tooltip_text = Loc.t("outgoing_links_down_tip")
+	down_btn.pressed.connect(func() -> void: move_link(idx, idx + 1))
+	top_row.add_child(down_btn)
+
+	var rm_btn: Button = Button.new()
+	rm_btn.text = "✕"
+	rm_btn.tooltip_text = Loc.t("outgoing_links_remove_tip")
+	_style_remove_button(rm_btn)
+	rm_btn.pressed.connect(func() -> void: remove_link_at(idx))
+	top_row.add_child(rm_btn)
+
+	var fields_row: HBoxContainer = HBoxContainer.new()
+	fields_row.add_theme_constant_override(&"separation", 6)
+	vbox.add_child(fields_row)
+
+	var label_edit: LineEdit = LineEdit.new()
+	label_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label_edit.placeholder_text = Loc.t("outgoing_links_label_ph")
+	label_edit.text = str(link_d.get("label", ""))
+	label_edit.text_changed.connect(_on_row_label_changed.bind(idx))
+	fields_row.add_child(label_edit)
+
+	var cond_edit: LineEdit = LineEdit.new()
+	cond_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cond_edit.placeholder_text = Loc.t("outgoing_links_cond_ph")
+	cond_edit.text = str(link_d.get("condition", ""))
+	cond_edit.text_changed.connect(_on_row_condition_changed.bind(idx))
+	fields_row.add_child(cond_edit)
+
+	return card
+
+
+## Populates a row's target OptionButton honoring `_filter_query` while keeping `cur_target`.
+func _populate_target_dropdown(opt: OptionButton, cur_target: String) -> void:
+	opt.clear()
+	var sel_idx: int = -1
+	var matched_cur: bool = false
+	for item: Dictionary in _target_options:
+		var t_key: String = str(item.get("target", ""))
+		var is_cur: bool = (t_key == cur_target)
+		if not is_cur and not _filter_query.is_empty():
+			if not str(item.get("search_text", "")).contains(_filter_query):
+				continue
+		var item_idx: int = opt.item_count
+		opt.add_item(str(item.get("label", t_key)), item_idx)
+		opt.set_item_metadata(item_idx, t_key)
+		if is_cur:
+			sel_idx = item_idx
+			matched_cur = true
+	if not cur_target.is_empty() and not matched_cur:
+		var miss_idx: int = opt.item_count
+		opt.add_item("⚠ " + (Loc.t("outgoing_links_missing_fmt") % cur_target), miss_idx)
+		opt.set_item_metadata(miss_idx, cur_target)
+		sel_idx = miss_idx
+	if opt.item_count == 0:
+		opt.add_item(Loc.t("outgoing_links_no_targets"), 0)
+		opt.set_item_metadata(0, "")
+		opt.select(0)
+		return
+	opt.select(maxi(0, sel_idx))
+
+
+## Styles a compact crimson remove button matching BeatSlotDialog chips.
+func _style_remove_button(btn: Button) -> void:
+	var n_box: StyleBoxFlat = ThemeBuilder.make_flat_box(
+		Color(0.72549, 0.109804, 0.109804, 1.0), Color(0.862745, 0.14902, 0.14902, 1.0), 4, 6, 2
+	)
+	var h_box: StyleBoxFlat = ThemeBuilder.make_flat_box(
+		Color(0.862745, 0.149020, 0.149020, 1.0), Color(0.972549, 0.443137, 0.443137, 1.0), 4, 6, 2
+	)
+	btn.add_theme_stylebox_override(&"normal", n_box)
+	btn.add_theme_stylebox_override(&"hover", h_box)
+	btn.add_theme_stylebox_override(&"focus", ThemeBuilder.make_focus_box(4, 1.0))
+	for col_key: StringName in [
+		&"font_color", &"font_hover_color", &"font_pressed_color", &"font_focus_color"
+	]:
+		btn.add_theme_color_override(col_key, Color.WHITE)
+
+
+## Toggles outgoing links section visibility.
+func _on_toggle_pressed() -> void:
+	_expanded = not _expanded
+	_rebuild_rows()
+
+
+## Filters target beat dropdowns as the user types in the search box.
+func _on_filter_changed(new_text: String) -> void:
+	_filter_query = new_text.strip_edges().to_lower()
+	_rebuild_rows()
+
+
+## Updates the stored target when the user selects a beat from a row's OptionButton.
+func _on_row_target_selected(item_idx: int, row_idx: int, opt: OptionButton) -> void:
+	if row_idx < 0 or row_idx >= _links.size() or item_idx < 0:
+		return
+	_links[row_idx]["target"] = str(opt.get_item_metadata(item_idx)).strip_edges()
+
+
+## Updates the stored choice label for a link row.
+func _on_row_label_changed(new_text: String, row_idx: int) -> void:
+	if row_idx >= 0 and row_idx < _links.size():
+		_links[row_idx]["label"] = new_text.strip_edges()
+
+
+## Updates the stored condition expression for a link row.
+func _on_row_condition_changed(new_text: String, row_idx: int) -> void:
+	if row_idx >= 0 and row_idx < _links.size():
+		_links[row_idx]["condition"] = new_text.strip_edges()
+
+
+## Converts a Variant Array into a typed `Array[int]`.
+static func _to_int_array(value: Variant) -> Array[int]:
+	var out: Array[int] = []
+	if value is Array:
+		for item: Variant in (value as Array):
+			out.append(int(item))
+	return out

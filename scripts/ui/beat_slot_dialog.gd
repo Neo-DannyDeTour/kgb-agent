@@ -18,6 +18,7 @@ const TextEditFocusHelperCls = preload("res://scripts/ui/text_edit_focus_helper.
 const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
 const EntityTagPickerCls = preload("res://scripts/ui/entity_tag_picker.gd")
 const ProppArchetypeLinksCls = preload("res://scripts/data/propp_archetype_links.gd")
+const BeatLinksEditorCls = preload("res://scripts/ui/beat_links_editor.gd")
 
 ## Shared immutable StyleBoxFlat for Stage 1 Act header panels.
 static var _act_header_box: StyleBoxFlat = null
@@ -37,6 +38,9 @@ var _preserved_locked: bool = false
 var _preserved_notes: String = ""
 ## Preserved immutable `framework_meta` carried forward when saving slot edits.
 var _preserved_framework_meta: Dictionary = {}
+
+## Preserved outgoing links fallback when editor widget is not yet initialized.
+var _preserved_links: Array[Dictionary] = []
 ## Active chapter reference used to validate SEQ code uniqueness.
 var _chapter_ref: Dictionary = {}
 
@@ -85,12 +89,16 @@ var _notes_edit: TextEdit = null
 ## Searchable entity tag chip picker for characters, locations, items, and enemies.
 var _entity_picker: VBoxContainer = null
 
+## Outgoing links editor for authoring branching choices, conditions, and jumps.
+var _links_editor: VBoxContainer = null
+
 ## Disables per-frame processing, builds the dialog UI, and binds live locale updates.
 func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
 	initial_position = Window.WINDOW_INITIAL_POSITION_CENTER_MAIN_WINDOW_SCREEN
-	size = Vector2i(560, 580)
+	min_size = Vector2i(520, 480)
+	size = Vector2i(640, 680)
 	_build_ui()
 	confirmed.connect(_on_confirmed)
 	if not Events.language_changed.is_connected(_on_language_changed):
@@ -113,7 +121,8 @@ func open_for_cell(
 	cell_data: Dictionary,
 	suggested_seq: String,
 	project_entities: Array = [],
-	chapter: Dictionary = {}
+	chapter: Dictionary = {},
+	project: Dictionary = {}
 ) -> void:
 	_coord_key = coord_key
 	_chapter_ref = chapter
@@ -123,6 +132,7 @@ func open_for_cell(
 	_preserved_framework_meta = ProppArchetypeLinksCls.normalize_framework_meta(
 		cell_data.get("framework_meta")
 	)
+	_preserved_links = ProjectSchemaCls.normalize_cell_links(cell_data.get("links"))
 	_selected_ids = BeatMatrixCellCls.extract_beat_ids(cell_data)
 	_catalog_expanded = false
 
@@ -143,6 +153,12 @@ func open_for_cell(
 	_beat_input.text = ""
 	if _entity_picker != null:
 		_entity_picker.call(&"setup", project_entities, cell_data.get("entity_tags"))
+	if _links_editor != null:
+		var link_project: Dictionary = project
+		if link_project.is_empty() and not chapter.is_empty():
+			link_project = {"chapters": [chapter]}
+		var ch_id: String = str(chapter.get("id", "")).strip_edges()
+		_links_editor.call(&"setup", link_project, ch_id, _preserved_uid, _preserved_links)
 
 	_apply_localization()
 	FocusLifecycleCls.open_modal(self, _beat_input, null, size)
@@ -681,7 +697,8 @@ static func place_bank_card_on_cell(
 		"color_tag": BeatCardColorsCls.normalize_tag(card.get("color_tag", "")),
 		"locked": bool(card.get("locked", false)),
 		"is_custom": not custom_title.is_empty(),
-		"entity_tags": EntityRegistryCls.normalize_entity_tags(card.get("entity_tags"))
+		"entity_tags": EntityRegistryCls.normalize_entity_tags(card.get("entity_tags")),
+		"links": ProjectSchemaCls.normalize_cell_links(card.get("links"))
 	}
 	ProppArchetypeLinksCls.copy_framework_meta(card, new_cell)
 	cells[target_coord] = new_cell
@@ -882,11 +899,24 @@ static func build_bank_cards(
 		if not uid.is_empty():
 			bank_cards_by_uid[uid] = w
 
-## Builds all dialog controls inside a single root VBoxContainer.
+## Builds all dialog controls inside a scrollable root VBoxContainer.
 func _build_ui() -> void:
+	var scroll: ScrollContainer = ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	add_child(scroll)
+
+	var pad: MarginContainer = MarginContainer.new()
+	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pad.add_theme_constant_override(&"margin_right", 8)
+	scroll.add_child(pad)
+
 	var root: VBoxContainer = VBoxContainer.new()
+	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	root.add_theme_constant_override(&"separation", 8)
-	add_child(root)
+	pad.add_child(root)
 
 	var hdr_row: HBoxContainer = HBoxContainer.new()
 	hdr_row.add_theme_constant_override(&"separation", 8)
@@ -974,11 +1004,14 @@ func _build_ui() -> void:
 	root.add_child(_notes_label)
 
 	_notes_edit = TextEdit.new()
-	_notes_edit.custom_minimum_size = Vector2(0, 110)
+	_notes_edit.custom_minimum_size = Vector2(0, 76)
 	_notes_edit.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_notes_edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	TextEditFocusHelperCls.install_tab_traversal(_notes_edit)
 	root.add_child(_notes_edit)
+
+	_links_editor = BeatLinksEditorCls.new()
+	root.add_child(_links_editor)
 
 ## Updates localized labels, placeholders, pickers, chips, and button text from [Loc].
 func _apply_localization() -> void:
@@ -1003,6 +1036,8 @@ func _apply_localization() -> void:
 	_notes_edit.placeholder_text = Loc.t("synopsis_ph")
 	if _entity_picker != null:
 		_entity_picker.call(&"apply_localization")
+	if _links_editor != null:
+		_links_editor.call(&"apply_localization")
 	_update_toggle_btn_text()
 	_rebuild_chips()
 	_update_picker_list(_beat_input.text)
@@ -1202,6 +1237,10 @@ func _on_confirmed() -> void:
 		_entity_picker.call(&"get_entity_tags")
 		if _entity_picker != null else EntityRegistryCls.make_empty_entity_tags()
 	)
+	var links: Array[Dictionary] = (
+		_links_editor.call(&"get_links")
+		if _links_editor != null else _preserved_links.duplicate(true)
+	)
 	var out_cell: Dictionary = {
 		"beat_uid": _preserved_uid,
 		"seq_code": _seq_edit.text.strip_edges(),
@@ -1212,7 +1251,8 @@ func _on_confirmed() -> void:
 		"color_tag": color_tag,
 		"locked": _lock_check.button_pressed if _lock_check != null else _preserved_locked,
 		"is_custom": not custom_title.is_empty(),
-		"entity_tags": entity_tags
+		"entity_tags": entity_tags,
+		"links": links
 	}
 	if not _preserved_framework_meta.is_empty():
 		out_cell["framework_meta"] = _preserved_framework_meta.duplicate(true)

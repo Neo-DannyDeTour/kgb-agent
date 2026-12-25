@@ -426,7 +426,7 @@ static func collect_project_beats(
 	return result
 
 
-## Validates screenplay cues, duplicate entity slugs, and dangling beat entity IDs.
+## Validates screenplay cues, duplicate entity slugs, dangling entity IDs, and dangling links.
 static func validate_project_screenplay(
 	project: Dictionary,
 	chapter_filter_id: String = ""
@@ -435,14 +435,21 @@ static func validate_project_screenplay(
 	var unknown_speakers: Array[Dictionary] = []
 	var duplicate_slugs: Array[Dictionary] = []
 	var missing_entity_ids: Array[Dictionary] = []
+	var dangling_links: Array[Dictionary] = []
 	var entities: Array = EntityRegistryCls.get_entities(project)
 	var entity_map: Dictionary = EntityRegistryCls.build_entity_map(project)
 	var char_lookup: Dictionary = _build_character_cue_lookup(entities)
 	_check_entity_slug_conflicts(entities, duplicate_slugs, issues)
 	var beat_scripts: Dictionary = _get_beat_scripts(project)
-	var beats: Array[Dictionary] = collect_project_beats(project, chapter_filter_id)
+	var all_beats: Array[Dictionary] = collect_project_beats(project, "")
+	var link_lookup: Dictionary = _build_beat_link_target_lookup(all_beats)
+	var beats: Array[Dictionary] = (
+		all_beats if chapter_filter_id.is_empty()
+		else collect_project_beats(project, chapter_filter_id)
+	)
 	for beat: Dictionary in beats:
 		_check_beat_missing_entities(beat, entity_map, missing_entity_ids, issues)
+		_check_beat_dangling_links(beat, link_lookup, dangling_links, issues)
 		var ch_id: String = str(beat.get("chapter_id", ""))
 		var buid: String = str(beat.get("beat_uid", ""))
 		var skey: String = "%s::%s" % [ch_id, buid]
@@ -455,7 +462,8 @@ static func validate_project_screenplay(
 		"issues": issues,
 		"unknown_speakers": unknown_speakers,
 		"duplicate_slugs": duplicate_slugs,
-		"missing_entity_ids": missing_entity_ids
+		"missing_entity_ids": missing_entity_ids,
+		"dangling_links": dangling_links
 	}
 
 
@@ -2422,6 +2430,8 @@ static func build_chapter_draft_context(
 		"prior_chapters_continuity": "",
 		"prev_beat": {},
 		"next_beat": {},
+		"incoming_beats": [] as Array[Dictionary],
+		"outgoing_beats": [] as Array[Dictionary],
 		"draft_mode": "append" if draft_mode == "append" else "replace"
 	}
 	var ch_id: String = str(beat.get("chapter_id", "")).strip_edges()
@@ -2445,6 +2455,7 @@ static func build_chapter_draft_context(
 	ctx["prior_chapters_continuity"] = ChapterContinuityCls.build_prior_chapters_recap(
 		project, ch_id, lang
 	)
+	var all_beats: Array[Dictionary] = collect_project_beats(project, "")
 	var ch_beats: Array[Dictionary] = collect_project_beats(project, ch_id)
 	var target_idx: int = _find_beat_index_in_list(ch_beats, beat)
 	var mat_var: Variant = ch.get("matrix")
@@ -2465,19 +2476,214 @@ static func build_chapter_draft_context(
 		act_count
 	)
 	var beat_scripts: Dictionary = _get_beat_scripts(project)
-	if target_idx > 0:
+	var link_lookup: Dictionary = _build_beat_link_target_lookup(all_beats)
+	var resolved_beat: Dictionary = ch_beats[target_idx] if target_idx >= 0 else beat
+	var outgoing_beats: Array[Dictionary] = _resolve_outgoing_neighbor_beats(
+		resolved_beat, beat, link_lookup, beat_scripts
+	)
+	var incoming_beats: Array[Dictionary] = _resolve_incoming_neighbor_beats(
+		resolved_beat, all_beats, link_lookup, beat_scripts
+	)
+	ctx["incoming_beats"] = incoming_beats
+	ctx["outgoing_beats"] = outgoing_beats
+	if not incoming_beats.is_empty():
+		ctx["prev_beat"] = incoming_beats[0]
+	elif target_idx > 0:
 		ctx["prev_beat"] = _build_neighbor_beat_summary(ch_beats[target_idx - 1], beat_scripts)
 	elif target_idx == 0:
 		ctx["prev_beat"] = ChapterContinuityCls.get_boundary_neighbor_beat(
 			project, ch_id, -1, beat_scripts, collect_project_beats, _build_neighbor_beat_summary
 		)
-	if target_idx >= 0 and target_idx + 1 < ch_beats.size():
+	if not outgoing_beats.is_empty():
+		ctx["next_beat"] = outgoing_beats[0]
+	elif target_idx >= 0 and target_idx + 1 < ch_beats.size():
 		ctx["next_beat"] = _build_neighbor_beat_summary(ch_beats[target_idx + 1], beat_scripts)
 	elif target_idx >= 0 and target_idx == ch_beats.size() - 1:
 		ctx["next_beat"] = ChapterContinuityCls.get_boundary_neighbor_beat(
 			project, ch_id, 1, beat_scripts, collect_project_beats, _build_neighbor_beat_summary
 		)
 	return ctx
+
+
+## Builds lookup dictionaries mapping link target keys to beat dictionaries across all beats.
+static func _build_beat_link_target_lookup(all_beats: Array[Dictionary]) -> Dictionary:
+	var by_composite: Dictionary = {}
+	var by_uid: Dictionary = {}
+	var by_seq: Dictionary = {}
+	var by_node: Dictionary = {}
+	for b_dict: Dictionary in all_beats:
+		var ch_id: String = str(b_dict.get("chapter_id", "")).strip_edges()
+		var uid: String = str(b_dict.get("beat_uid", "")).strip_edges()
+		var seq: String = str(b_dict.get("seq_code", "")).strip_edges()
+		if not ch_id.is_empty() and not uid.is_empty():
+			by_composite["%s::%s" % [ch_id, uid]] = b_dict
+		if not uid.is_empty() and not by_uid.has(uid):
+			by_uid[uid] = b_dict
+		if not seq.is_empty() and not by_seq.has(seq):
+			by_seq[seq] = b_dict
+		if not seq.is_empty() and not uid.is_empty():
+			by_node["seq_%s_%s" % [seq.to_lower(), uid.to_lower()]] = b_dict
+	return {
+		"by_composite": by_composite,
+		"by_uid": by_uid,
+		"by_seq": by_seq,
+		"by_node": by_node
+	}
+
+
+## Resolves a link target key against `link_lookup`, returning `{}` when not found.
+static func _lookup_beat_by_link_target(
+	target_key: String,
+	cur_ch_id: String,
+	link_lookup: Dictionary
+) -> Dictionary:
+	var clean: String = target_key.strip_edges()
+	if clean.is_empty():
+		return {}
+	var by_composite: Dictionary = link_lookup.get("by_composite", {})
+	var by_uid: Dictionary = link_lookup.get("by_uid", {})
+	var by_seq: Dictionary = link_lookup.get("by_seq", {})
+	var by_node: Dictionary = link_lookup.get("by_node", {})
+	var local_key: String = "%s::%s" % [cur_ch_id, clean]
+	var found_var: Variant = null
+	if by_composite.has(clean):
+		found_var = by_composite.get(clean)
+	elif by_composite.has(local_key):
+		found_var = by_composite.get(local_key)
+	elif by_uid.has(clean):
+		found_var = by_uid.get(clean)
+	elif by_seq.has(clean):
+		found_var = by_seq.get(clean)
+	elif by_node.has(clean.to_lower()):
+		found_var = by_node.get(clean.to_lower())
+	return found_var if found_var is Dictionary else {}
+
+
+## Records any outgoing link in `beat["links"]` whose target does not exist in `link_lookup`.
+static func _check_beat_dangling_links(
+	beat: Dictionary,
+	link_lookup: Dictionary,
+	dangling_links: Array[Dictionary],
+	issues: Array[Dictionary]
+) -> void:
+	var links_var: Variant = beat.get("links")
+	if not (links_var is Array):
+		return
+	var ch_id: String = str(beat.get("chapter_id", "")).strip_edges()
+	var buid: String = str(beat.get("beat_uid", "")).strip_edges()
+	var seq_code: String = str(beat.get("seq_code", "")).strip_edges()
+	for link_var: Variant in (links_var as Array):
+		if not (link_var is Dictionary):
+			continue
+		var link: Dictionary = link_var
+		var target_key: String = str(link.get("target", "")).strip_edges()
+		if target_key.is_empty():
+			continue
+		var resolved: Dictionary = _lookup_beat_by_link_target(target_key, ch_id, link_lookup)
+		if not resolved.is_empty():
+			continue
+		var diag: Dictionary = {
+			"code": "dangling_link",
+			"severity": "error",
+			"chapter_id": ch_id,
+			"beat_uid": buid,
+			"seq_code": seq_code,
+			"target": target_key,
+			"label": str(link.get("label", "")).strip_edges(),
+			"message": "SEQ. %s links to missing target '%s'" % [seq_code, target_key]
+		}
+		dangling_links.append(diag)
+		issues.append(diag)
+
+
+## Resolves explicit outgoing link targets for `resolved_beat` into neighbor summaries.
+static func _resolve_outgoing_neighbor_beats(
+	resolved_beat: Dictionary,
+	input_beat: Dictionary,
+	link_lookup: Dictionary,
+	beat_scripts: Dictionary
+) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var links: Array[Dictionary] = extract_cell_links(input_beat)
+	if links.is_empty():
+		links = extract_cell_links(resolved_beat)
+	if links.is_empty():
+		return out
+	var cur_ch_id: String = str(resolved_beat.get("chapter_id", "")).strip_edges()
+	for link: Dictionary in links:
+		var target_key: String = str(link.get("target", "")).strip_edges()
+		if target_key.is_empty():
+			continue
+		var label: String = str(link.get("label", "")).strip_edges()
+		var cond: String = str(link.get("condition", "")).strip_edges()
+		var target_b: Dictionary = _lookup_beat_by_link_target(target_key, cur_ch_id, link_lookup)
+		var entry: Dictionary = {}
+		if not target_b.is_empty():
+			entry = _build_neighbor_beat_summary(target_b, beat_scripts)
+			entry["chapter_id"] = str(target_b.get("chapter_id", "")).strip_edges()
+			entry["chapter_num"] = int(target_b.get("chapter_num", 1))
+			entry["beat_uid"] = str(target_b.get("beat_uid", "")).strip_edges()
+		else:
+			entry = {
+				"seq_code": "",
+				"custom_title": target_key,
+				"beat_ids": [] as Array[int],
+				"act": -1,
+				"excerpt": "",
+				"missing_target": true
+			}
+		entry["target"] = target_key
+		entry["link_label"] = label
+		entry["link_condition"] = cond
+		out.append(entry)
+	return out
+
+
+## Resolves beats across `all_beats` whose explicit outgoing links point to `target_beat`.
+static func _resolve_incoming_neighbor_beats(
+	target_beat: Dictionary,
+	all_beats: Array[Dictionary],
+	link_lookup: Dictionary,
+	beat_scripts: Dictionary
+) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var target_ch: String = str(target_beat.get("chapter_id", "")).strip_edges()
+	var target_uid: String = str(target_beat.get("beat_uid", "")).strip_edges()
+	var target_key: String = "%s::%s" % [target_ch, target_uid]
+	if target_ch.is_empty() or target_uid.is_empty():
+		return out
+	var seen: Dictionary = {}
+	for src_b: Dictionary in all_beats:
+		var src_links: Array[Dictionary] = extract_cell_links(src_b)
+		if src_links.is_empty():
+			continue
+		var src_ch: String = str(src_b.get("chapter_id", "")).strip_edges()
+		var src_uid: String = str(src_b.get("beat_uid", "")).strip_edges()
+		for link: Dictionary in src_links:
+			var t_ref: String = str(link.get("target", "")).strip_edges()
+			var resolved: Dictionary = _lookup_beat_by_link_target(t_ref, src_ch, link_lookup)
+			if resolved.is_empty():
+				continue
+			var res_key: String = "%s::%s" % [
+				str(resolved.get("chapter_id", "")).strip_edges(),
+				str(resolved.get("beat_uid", "")).strip_edges()
+			]
+			if res_key != target_key:
+				continue
+			var label: String = str(link.get("label", "")).strip_edges()
+			var cond: String = str(link.get("condition", "")).strip_edges()
+			var dedup_key: String = "%s::%s|%s|%s" % [src_ch, src_uid, label, cond]
+			if seen.has(dedup_key):
+				continue
+			seen[dedup_key] = true
+			var entry: Dictionary = _build_neighbor_beat_summary(src_b, beat_scripts)
+			entry["chapter_id"] = src_ch
+			entry["chapter_num"] = int(src_b.get("chapter_num", 1))
+			entry["beat_uid"] = src_uid
+			entry["link_label"] = label
+			entry["link_condition"] = cond
+			out.append(entry)
+	return out
 
 
 ## Finds a chapter dictionary in `project["chapters"]` matching `chapter_id`.

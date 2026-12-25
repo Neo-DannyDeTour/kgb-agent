@@ -202,7 +202,8 @@ static func build_bank_card_from_cell(cell: Dictionary, bank_uid: String) -> Dic
 		"notes": str(cell.get("notes", "")),
 		"color_tag": str(cell.get("color_tag", "")).strip_edges().to_lower(),
 		"locked": bool(cell.get("locked", false)),
-		"entity_tags": EntityRegistryCls.normalize_entity_tags(cell.get("entity_tags"))
+		"entity_tags": EntityRegistryCls.normalize_entity_tags(cell.get("entity_tags")),
+		"links": ProjectSchemaCls.normalize_cell_links(cell.get("links"))
 	}
 	ProppArchetypeLinksCls.copy_framework_meta(cell, card)
 	return card

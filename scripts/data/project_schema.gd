@@ -636,6 +636,31 @@ static func _normalize_bible(bible_var: Variant, project: Dictionary = {}) -> Di
 	return out
 
 
+## Normalizes a cell or bank card `links` array into `{target, label, condition}` string dicts.
+static func normalize_cell_links(links_var: Variant) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if not (links_var is Array):
+		return out
+	var links_arr: Array = links_var
+	for item_var: Variant in links_arr:
+		if item_var is Dictionary:
+			var item: Dictionary = item_var
+			var target: String = str(
+				item.get("target", item.get("target_beat_uid", item.get("to", "")))
+			).strip_edges()
+			if not target.is_empty():
+				out.append({
+					"target": target,
+					"label": str(item.get("label", item.get("text", ""))).strip_edges(),
+					"condition": str(item.get("condition", "")).strip_edges()
+				})
+		elif item_var != null:
+			var target_str: String = str(item_var).strip_edges()
+			if not target_str.is_empty():
+				out.append({"target": target_str, "label": "", "condition": ""})
+	return out
+
+
 ## Ensures `chapters` is a non-empty array of normalized chapter dictionaries.
 static func _normalize_chapters(chapters_var: Variant) -> Array:
 	var out: Array = []
@@ -671,6 +696,7 @@ static func _normalize_chapters(chapters_var: Variant) -> Array:
 						)
 						if not norm_fm.is_empty():
 							c_dict["framework_meta"] = norm_fm
+						c_dict["links"] = normalize_cell_links(c_dict.get("links"))
 				ch_mat["cells"] = norm_cells
 			var counts_var: Variant = mat.get("act_slot_counts")
 			if counts_var is Array:
@@ -695,6 +721,8 @@ static func _normalize_chapters(chapters_var: Variant) -> Array:
 					b_dict["entity_tags"] = EntityRegistryCls.normalize_entity_tags(
 						b_dict.get("entity_tags")
 					)
+					if b_dict.has("links"):
+						b_dict["links"] = normalize_cell_links(b_dict.get("links"))
 			ch["beat_bank"] = norm_bank
 			ch["propp"] = normalize_chapter_propp(src.get("propp"))
 			var mods_var: Variant = src.get("backtracking_mods")
