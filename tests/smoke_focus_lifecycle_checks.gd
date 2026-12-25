@@ -272,6 +272,99 @@ static func _test_screenplay_steering_and_imports(root: Node, check_fn: Callable
 		"ScreenplayTab ImportFileDialog cancel restores focus to _import_btn"
 	)
 
+	var export_btn: Button = sp_inst.get(&"_export_menu_btn") as Button
+	var export_dlg: FileDialog = sp_inst.get(&"_export_dialog") as FileDialog
+	var pdf_dlg: ConfirmationDialog = sp_inst.get(&"_pdf_export_dialog") as ConfirmationDialog
+	var uif_cls: GDScript = ResourceLoader.load("res://scripts/ui/ui_feedback.gd") as GDScript
+	export_btn.grab_focus()
+	sp_inst.call(&"_export_script", "fountain")
+	var exp_fb: Control = _deref_meta_control(export_dlg, FocusLifecycleCls.META_MODAL_FALLBACK)
+	var exp_trig: Control = _deref_meta_control(export_dlg, FocusLifecycleCls.META_MODAL_TRIGGER)
+	var vp_sz: Vector2 = sp_inst.get_viewport().get_visible_rect().size
+	var max_clamped: Vector2i = uif_cls.call(
+		&"compute_clamped_dialog_size", Vector2i(720, 480), vp_sz
+	)
+	var min_dlg: Vector2i = Vector2i(export_dlg.get_contents_minimum_size())
+	var expected_max: Vector2i = Vector2i(
+		maxi(max_clamped.x, min_dlg.x), maxi(max_clamped.y, min_dlg.y)
+	)
+	check_fn.call(
+		bool(export_dlg.get_meta(FocusLifecycleCls.META_MODAL_WIRED, false))
+		and bool(export_dlg.get_meta(FocusLifecycleCls.META_MODAL_ACTIVE, false))
+		and exp_fb == export_btn and exp_trig == export_btn
+		and export_dlg.size.x <= expected_max.x and export_dlg.size.y <= expected_max.y,
+		"ScreenplayTab _export_script opens ExportFileDialog via FocusLifecycle with clamped size"
+	)
+	search_edit.grab_focus()
+	export_dlg.canceled.emit()
+	export_dlg.hide()
+	FocusLifecycleCls._restore_modal_focus_deferred(
+		weakref(exp_trig), weakref(exp_fb), weakref(sp_inst.get_viewport())
+	)
+	check_fn.call(
+		not bool(export_dlg.get_meta(FocusLifecycleCls.META_MODAL_ACTIVE, false))
+		and sp_inst.get_viewport().gui_get_focus_owner() == export_btn,
+		"ScreenplayTab ExportFileDialog cancel restores focus to _export_menu_btn"
+	)
+
+	export_btn.grab_focus()
+	sp_inst.call(&"_on_export_pdf_pressed")
+	sp_inst.call(&"_on_pdf_export_confirmed")
+	var pdf_exp_fb: Control = _deref_meta_control(export_dlg, FocusLifecycleCls.META_MODAL_FALLBACK)
+	check_fn.call(
+		not bool(pdf_dlg.get_meta(FocusLifecycleCls.META_MODAL_ACTIVE, false))
+		and bool(export_dlg.get_meta(FocusLifecycleCls.META_MODAL_ACTIVE, false))
+		and pdf_exp_fb == export_btn,
+		"ScreenplayTab chained PDF confirm clears PdfExportDialog state and opens ExportFileDialog"
+	)
+	export_dlg.hide()
+	pdf_dlg.hide()
+
+	export_btn.release_focus()
+	export_btn.disabled = true
+	sp_inst.set(&"_pdf_export_busy", true)
+	sp_inst.set(&"_restore_export_focus_after_pdf", true)
+	sp_inst.call(&"_on_pdf_export_completed", {"ok": true, "path": "/tmp/mock.pdf"})
+	FocusLifecycleCls._apply_focus(weakref(export_btn))
+	check_fn.call(
+		not export_btn.disabled
+		and sp_inst.get_viewport().gui_get_focus_owner() == export_btn,
+		"ScreenplayTab _on_pdf_export_completed re-enables and restores focus when stranded"
+	)
+
+	search_edit.grab_focus()
+	export_btn.disabled = true
+	sp_inst.set(&"_pdf_export_busy", true)
+	sp_inst.set(&"_restore_export_focus_after_pdf", true)
+	sp_inst.call(&"_on_pdf_export_completed", {"ok": true, "path": "/tmp/mock.pdf"})
+	check_fn.call(
+		not export_btn.disabled
+		and sp_inst.get_viewport().gui_get_focus_owner() == search_edit,
+		"ScreenplayTab _on_pdf_export_completed does not steal focus from another focused control"
+	)
+
+	var ds: Node = root.get_node_or_null(^"DataStore")
+	if ds != null:
+		var prev_lang: String = str(ds.get(&"language"))
+		ds.set(&"language", "ru")
+		sp_inst.call(&"_on_pdf_export_confirmed")
+		var ru_pdf_flt: String = export_dlg.filters[0] if export_dlg.filters.size() > 0 else ""
+		export_dlg.hide()
+		sp_inst.call(&"_export_script", "html")
+		var ru_html_flt: String = export_dlg.filters[0] if export_dlg.filters.size() > 0 else ""
+		export_dlg.hide()
+		ds.set(&"language", "en")
+		sp_inst.call(&"_on_pdf_export_confirmed")
+		var en_pdf_flt: String = export_dlg.filters[0] if export_dlg.filters.size() > 0 else ""
+		export_dlg.hide()
+		ds.set(&"language", prev_lang)
+		check_fn.call(
+			ru_pdf_flt == "*.pdf ; Сценарий PDF"
+			and ru_html_flt == "*.html ; HTML для печати"
+			and en_pdf_flt == "*.pdf ; PDF Screenplay",
+			"ScreenplayTab export filters localize cleanly between EN and RU"
+		)
+
 	root.remove_child(sp_inst)
 	sp_inst.free()
 
