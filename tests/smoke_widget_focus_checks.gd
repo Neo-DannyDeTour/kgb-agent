@@ -44,10 +44,11 @@ static func _test_keyboard_focus_controls(root: Node, check_fn: Callable) -> voi
 	if main_res is PackedScene:
 		var main_inst: Node = (main_res as PackedScene).instantiate()
 		root.add_child(main_inst)
-		var dot: Node = main_inst.find_child("StatusDot", true, false)
+		var ai_btn: Node = main_inst.find_child("AiStatusBtn", true, false)
 		check_fn.call(
-			dot is Button and (dot as Button).focus_mode == Control.FOCUS_ALL,
-			"Main StatusDot is a focusable Button"
+			ai_btn is Button and (ai_btn as Button).focus_mode == Control.FOCUS_ALL
+			and main_inst.find_child("StatusDot", true, false) == null,
+			"Main AiStatusBtn is a focusable Button and legacy StatusDot is removed"
 		)
 		root.remove_child(main_inst)
 		main_inst.free()

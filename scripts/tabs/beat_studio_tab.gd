@@ -338,11 +338,15 @@ func _connect_ui_signals() -> void:
 	)
 	_matrix_tools_toggle_btn.toggled.connect(func(pressed: bool) -> void:
 		_matrix_secondary_row.visible = pressed
-		_matrix_tools_toggle_btn.text = "Tools %s" % ("▾" if pressed else "▸")
+		_matrix_tools_toggle_btn.text = "%s %s" % [
+			Loc.t("matrix_tools_toggle_btn"), "▾" if pressed else "▸"
+		]
 	)
 	_bank_options_toggle_btn.toggled.connect(func(pressed: bool) -> void:
 		_bank_options_row.visible = pressed
-		_bank_options_toggle_btn.text = "Roll/Merge %s" % ("▾" if pressed else "▸")
+		_bank_options_toggle_btn.text = "%s %s" % [
+			Loc.t("bank_options_toggle_btn"), "▾" if pressed else "▸"
+		]
 	)
 	for ctrl_name: String in ["BankPane", "BankScroll", "BankList"]:
 		var ctrl_node: Node = get_node(NodePath("%" + ctrl_name))
@@ -430,6 +434,13 @@ func _apply_localization() -> void:
 	_metrics_label.text = Loc.t("streaming_lbl") if AIBackend.is_streaming() else Loc.t("idle_lbl")
 	_open_settings_btn.text = Loc.t("open_ai_settings_btn")
 	_pitch_beats_btn.text = Loc.t("stage1_pitch_beats_btn")
+	_pacing_toggle_btn.text = Loc.t("pacing_toggle_btn")
+	_matrix_tools_toggle_btn.text = "%s %s" % [
+		Loc.t("matrix_tools_toggle_btn"), "▾" if _matrix_tools_toggle_btn.button_pressed else "▸"
+	]
+	_bank_options_toggle_btn.text = "%s %s" % [
+		Loc.t("bank_options_toggle_btn"), "▾" if _bank_options_toggle_btn.button_pressed else "▸"
+	]
 	if _review_dialog != null:
 		_review_dialog.apply_localization()
 	_pacing_bar.apply_localization()

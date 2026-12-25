@@ -59,19 +59,18 @@ static func _check_theme_builder_helpers(check_fn: Callable) -> void:
 	opt.free()
 
 
-## Verifies ActiveProjectBadge in main.tscn and CategoryBadgeLabel in beats_library_tab.tscn.
+## Verifies AiStatusBtn tooltip in main.tscn and CategoryBadgeLabel in beats_library_tab.tscn.
 static func _check_main_and_library_scenes(root: Node, check_fn: Callable) -> void:
 	var main_res: Resource = ResourceLoader.load("res://scenes/main.tscn")
 	if main_res is PackedScene:
 		var main_inst: Node = (main_res as PackedScene).instantiate()
 		root.add_child(main_inst)
-		var badge: Label = main_inst.find_child("ActiveProjectBadge", true, false) as Label
+		var ai_btn: Button = main_inst.find_child("AiStatusBtn", true, false) as Button
 		check_fn.call(
-			badge != null
-			and badge.mouse_filter == Control.MOUSE_FILTER_PASS
-			and badge.text_overrun_behavior == TextServer.OVERRUN_TRIM_ELLIPSIS
-			and not badge.tooltip_text.is_empty(),
-			"Main ActiveProjectBadge uses MOUSE_FILTER_PASS, ellipsis, and tooltip_text"
+			ai_btn != null
+			and not ai_btn.tooltip_text.is_empty()
+			and main_inst.find_child("ActiveProjectBadge", true, false) == null,
+			"Main AiStatusBtn provides tooltip_text and removed ActiveProjectBadge is absent"
 		)
 		root.remove_child(main_inst)
 		main_inst.free()

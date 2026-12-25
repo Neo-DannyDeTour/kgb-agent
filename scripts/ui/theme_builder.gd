@@ -241,6 +241,8 @@ static func save_theme_resource(
 static func apply_glass_mode(theme: Theme, enabled: bool) -> void:
 	if theme == null:
 		return
+	var prev_block: bool = theme.is_blocking_signals()
+	theme.set_block_signals(true)
 	if enabled:
 		var spec_border: Color = Color(1.0, 1.0, 1.0, 0.14)
 		var spec_border_dim: Color = Color(1.0, 1.0, 1.0, 0.08)
@@ -290,31 +292,33 @@ static func apply_glass_mode(theme: Theme, enabled: bool) -> void:
 		theme.set_stylebox(&"hover", &"PopupMenu", popup_hover)
 		theme.set_stylebox(&"embedded_border", &"Window", win_border)
 		theme.set_stylebox(&"embedded_unfocused_border", &"Window", win_border)
-		return
-
-	var solid_panel: StyleBoxFlat = make_flat_box(BG_PANEL, BORDER, 6, 10, 8)
-	var solid_base: StyleBoxFlat = make_flat_box(BG_BASE, BORDER, 4, 8, 6)
-	var solid_btn_normal: StyleBoxFlat = make_flat_box(BG_ELEVATED, BORDER, 4, 10, 6)
-	var solid_btn_hover: StyleBoxFlat = make_flat_box(BG_HOVER, ACCENT, 4, 10, 6)
-	var solid_btn_pressed: StyleBoxFlat = make_flat_box(ACCENT_PRESSED, ACCENT, 4, 10, 6)
-	var solid_btn_disabled: StyleBoxFlat = make_flat_box(BG_PANEL, BORDER, 4, 10, 6)
-	var solid_popup: StyleBoxFlat = make_flat_box(BG_ELEVATED, BORDER, 4, 6, 6)
-	var solid_popup_hover: StyleBoxFlat = make_flat_box(ACCENT_PRESSED, ACCENT, 3, 6, 4)
-	theme.set_stylebox(&"panel", &"PanelContainer", solid_panel)
-	theme.set_stylebox(&"panel", &"Panel", solid_panel)
-	for btn_type: StringName in [&"Button", &"OptionButton", &"MenuButton"]:
-		theme.set_stylebox(&"normal", btn_type, solid_btn_normal)
-		theme.set_stylebox(&"hover", btn_type, solid_btn_hover)
-		theme.set_stylebox(&"pressed", btn_type, solid_btn_pressed)
-		theme.set_stylebox(&"disabled", btn_type, solid_btn_disabled)
-	for edit_type: StringName in [&"LineEdit", &"TextEdit", &"CodeEdit"]:
-		theme.set_stylebox(&"normal", edit_type, solid_base)
-		theme.set_stylebox(&"read_only", edit_type, solid_panel)
-	theme.set_stylebox(&"panel", &"PopupMenu", solid_popup)
-	theme.set_stylebox(&"panel", &"PopupPanel", solid_popup)
-	theme.set_stylebox(&"hover", &"PopupMenu", solid_popup_hover)
-	theme.set_stylebox(&"embedded_border", &"Window", solid_panel)
-	theme.set_stylebox(&"embedded_unfocused_border", &"Window", solid_panel)
+	else:
+		var solid_panel: StyleBoxFlat = make_flat_box(BG_PANEL, BORDER, 6, 10, 8)
+		var solid_base: StyleBoxFlat = make_flat_box(BG_BASE, BORDER, 4, 8, 6)
+		var solid_btn_normal: StyleBoxFlat = make_flat_box(BG_ELEVATED, BORDER, 4, 10, 6)
+		var solid_btn_hover: StyleBoxFlat = make_flat_box(BG_HOVER, ACCENT, 4, 10, 6)
+		var solid_btn_pressed: StyleBoxFlat = make_flat_box(ACCENT_PRESSED, ACCENT, 4, 10, 6)
+		var solid_btn_disabled: StyleBoxFlat = make_flat_box(BG_PANEL, BORDER, 4, 10, 6)
+		var solid_popup: StyleBoxFlat = make_flat_box(BG_ELEVATED, BORDER, 4, 6, 6)
+		var solid_popup_hover: StyleBoxFlat = make_flat_box(ACCENT_PRESSED, ACCENT, 3, 6, 4)
+		theme.set_stylebox(&"panel", &"PanelContainer", solid_panel)
+		theme.set_stylebox(&"panel", &"Panel", solid_panel)
+		for btn_type: StringName in [&"Button", &"OptionButton", &"MenuButton"]:
+			theme.set_stylebox(&"normal", btn_type, solid_btn_normal)
+			theme.set_stylebox(&"hover", btn_type, solid_btn_hover)
+			theme.set_stylebox(&"pressed", btn_type, solid_btn_pressed)
+			theme.set_stylebox(&"disabled", btn_type, solid_btn_disabled)
+		for edit_type: StringName in [&"LineEdit", &"TextEdit", &"CodeEdit"]:
+			theme.set_stylebox(&"normal", edit_type, solid_base)
+			theme.set_stylebox(&"read_only", edit_type, solid_panel)
+		theme.set_stylebox(&"panel", &"PopupMenu", solid_popup)
+		theme.set_stylebox(&"panel", &"PopupPanel", solid_popup)
+		theme.set_stylebox(&"hover", &"PopupMenu", solid_popup_hover)
+		theme.set_stylebox(&"embedded_border", &"Window", solid_panel)
+		theme.set_stylebox(&"embedded_unfocused_border", &"Window", solid_panel)
+	theme.set_block_signals(prev_block)
+	if not prev_block:
+		theme.emit_changed()
 
 
 ## Builds a subtle dark slate/indigo diagonal backdrop texture for Glass Mode depth.

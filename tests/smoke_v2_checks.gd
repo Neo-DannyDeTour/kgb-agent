@@ -808,8 +808,17 @@ static func _test_fountain_1_1_and_fdx_roundtrip(root: Node, check_fn: Callable)
 	if sc_res is PackedScene:
 		var tab: Control = (sc_res as PackedScene).instantiate() as Control
 		root.add_child(tab)
-		var html_btn: Button = tab.get(&"_exp_html_btn") as Button
-		var fdx_btn: Button = tab.get(&"_exp_fdx_btn") as Button
+		var exp_menu_btn: MenuButton = tab.get(&"_export_menu_btn") as MenuButton
+		var exp_popup: PopupMenu = exp_menu_btn.get_popup() if exp_menu_btn != null else null
+		var has_html_item: bool = false
+		var has_fdx_item: bool = false
+		if exp_popup != null:
+			for idx: int in range(exp_popup.item_count):
+				var item_txt: String = exp_popup.get_item_text(idx)
+				if item_txt.contains(".html"):
+					has_html_item = true
+				elif item_txt.contains(".fdx"):
+					has_fdx_item = true
 		var imp_btn: Button = tab.get(&"_import_btn") as Button
 		var pg_badge: Label = tab.get(&"_page_count_badge") as Label
 		tab.set(&"_project", proj)
@@ -818,11 +827,10 @@ static func _test_fountain_1_1_and_fdx_roundtrip(root: Node, check_fn: Callable)
 		tab.call(&"_rebuild_beat_list", false)
 		tab.call(&"_refresh_page_estimate")
 		check_fn.call(
-			html_btn != null and html_btn.text == "Export Print HTML"
-			and fdx_btn != null and fdx_btn.text == "Export .fdx"
+			exp_menu_btn != null and has_html_item and has_fdx_item
 			and imp_btn != null and imp_btn.text == "Import"
 			and pg_badge != null and pg_badge.text.contains("min"),
-			"ScreenplayTab shows Export Print HTML, Export .fdx, Import, and live page/runtime badge"
+			"ScreenplayTab shows Export menu (.html/.fdx), Import, and live page/runtime badge"
 		)
 		tab.queue_free()
 
@@ -1607,18 +1615,12 @@ static func _check_grid_shrink_and_org_controls(root: Node, check_fn: Callable) 
 		and bs_tab.find_child("BulkColorBtn", true, false) != null
 	)
 	bs_tab.call(&"_on_act_collapse_toggled", 0)
-	var acts_hbox: HBoxContainer = bs_tab.find_child("ActsHBox", true, false) as HBoxContainer
-	var act0_col: Node = (
-		acts_hbox.get_child(0) if acts_hbox != null and acts_hbox.get_child_count() > 0 else null
-	)
-	var act0_grid: Control = (
-		act0_col.get_child(1) as Control
-		if act0_col != null and act0_col.get_child_count() > 1
-		else null
-	)
+	var acts_vbox: VBoxContainer = bs_tab.find_child("ActsVBox", true, false) as VBoxContainer
+	var act_bodies: Dictionary = bs_tab.get(&"_act_bodies") as Dictionary
+	var act0_body: Control = act_bodies.get(0) as Control
 	check_fn.call(
-		toolbar_ok and act0_grid != null and not act0_grid.visible,
-		"BeatStudioTab toolbar controls present and collapsible Act 0 header hides its grid"
+		toolbar_ok and acts_vbox != null and act0_body != null and not act0_body.visible,
+		"BeatStudioTab toolbar controls present and collapsible Act 0 header hides its body"
 	)
 	root.remove_child(bs_tab)
 	bs_tab.free()
@@ -2082,13 +2084,13 @@ static func _test_scene_invariants_v21(root: Node, check_fn: Callable) -> void:
 		var sc_exp_dlg: FileDialog = sc.find_child("ExportFileDialog", true, false) as FileDialog
 		check_fn.call(
 			sc.find_child("NotesEdit", true, false) == null
-			and sc.find_child("CreditEdit", true, false) != null
-			and sc.find_child("AuthorEdit", true, false) != null
+			and sc.find_child("InlineTpCreditEdit", true, false) != null
+			and sc.find_child("InlineTpAuthorEdit", true, false) != null
 			and sc_exp_dlg != null and sc_exp_dlg.use_native_dialog
 			and sc_exp_dlg.access == FileDialog.ACCESS_FILESYSTEM
 			and sc_exp_dlg.file_selected.is_connected(Callable(sc, &"_on_export_file_selected"))
 			and sc_exp_dlg.canceled.is_connected(Callable(sc, &"_on_export_dialog_canceled")),
-			"screenplay_tab.tscn has CreditEdit/AuthorEdit, no NotesEdit, and wired native ExportFileDialog"
+			"screenplay_tab.tscn has inline Title & Credits, no NotesEdit, and wired native ExportFileDialog"
 		)
 		if sc_exp_dlg != null:
 			var sc_out_path: String = "/tmp/__kgb_smoke_screenplay_export.fountain"

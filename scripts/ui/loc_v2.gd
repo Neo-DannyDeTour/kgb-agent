@@ -2125,5 +2125,153 @@ const STRINGS_V2: Dictionary = {
 	"script_import_err_no_beats_imported": {
 		"en": "No beats imported",
 		"ru": "Биты не были импортированы"
+	},
+	"pacing_toggle_btn": {
+		"en": "Pacing",
+		"ru": "Темп"
+	},
+	"matrix_tools_toggle_btn": {
+		"en": "Tools",
+		"ru": "Инструменты"
+	},
+	"bank_options_toggle_btn": {
+		"en": "Roll/Merge",
+		"ru": "Бросок/Слияние"
+	},
+	"rename_btn": {
+		"en": "Rename",
+		"ru": "Переименовать"
+	},
+	"rename_project_title": {
+		"en": "Rename Project",
+		"ru": "Переименовать проект"
+	},
+	"rename_project_ph": {
+		"en": "Enter new project title...",
+		"ru": "Введите новое название проекта..."
+	},
+	"export_menu_btn": {
+		"en": "Export ▾",
+		"ru": "Экспорт ▾"
+	},
+	"export_item_bundle": {
+		"en": "Bundle .kgb.zip",
+		"ru": "Архив .kgb.zip"
+	},
+	"export_item_gdd": {
+		"en": "One-Page GDD .md",
+		"ru": "GDD на 1 стр. .md"
+	},
+	"export_item_project_json": {
+		"en": "Project JSON",
+		"ru": "JSON проекта"
+	},
+	"export_item_script_json": {
+		"en": "Script JSON",
+		"ru": "JSON сценария"
+	},
+	"export_item_csv": {
+		"en": "CSV",
+		"ru": "CSV"
+	},
+	"export_item_engines": {
+		"en": "Game Engines...",
+		"ru": "Игровые движки..."
+	},
+	"preset_info_tooltip": {
+		"en": "Hover or click for structure preset details",
+		"ru": "Наведите или нажмите для описания пресета"
+	},
+	"preset_creator_lbl": {
+		"en": "Creator",
+		"ru": "Автор"
+	},
+	"preset_problem_lbl": {
+		"en": "Problem Solved",
+		"ru": "Решает задачу"
+	},
+	"preset_best_for_lbl": {
+		"en": "Best For",
+		"ru": "Лучше всего для"
+	},
+	"settings_glass_mode": {
+		"en": "Glass Mode",
+		"ru": "Режим стекла"
+	},
+	"sc_toggle_fullscreen": {
+		"en": "Toggle fullscreen",
+		"ru": "Полноэкранный режим"
+	},
+	"script_navigator_toggle_btn": {
+		"en": "Navigator",
+		"ru": "Навигатор"
+	},
+	"script_export_menu_btn": {
+		"en": "Export ▾",
+		"ru": "Экспорт ▾"
+	},
+	"script_export_menu_pdf": {
+		"en": "PDF Screenplay (.pdf)",
+		"ru": "Сценарий PDF (.pdf)"
+	},
+	"script_export_menu_html": {
+		"en": "HTML Printable (.html)",
+		"ru": "HTML для печати (.html)"
+	},
+	"script_export_menu_fountain": {
+		"en": "Fountain (.fountain)",
+		"ru": "Fountain (.fountain)"
+	},
+	"script_export_menu_fdx": {
+		"en": "Final Draft (.fdx)",
+		"ru": "Final Draft (.fdx)"
+	},
+	"script_export_menu_md": {
+		"en": "Markdown (.md)",
+		"ru": "Markdown (.md)"
+	},
+	"script_export_menu_json": {
+		"en": "JSON (.json)",
+		"ru": "JSON (.json)"
+	},
+	"script_export_menu_csv": {
+		"en": "CSV (.csv)",
+		"ru": "CSV (.csv)"
+	},
+	"script_export_engines_sep": {
+		"en": "Game Engines",
+		"ru": "Игровые движки"
+	},
+	"script_new_beat_btn": {
+		"en": "+ New Beat",
+		"ru": "+ Новый бит"
+	},
+	"script_new_beat_default_title": {
+		"en": "New Beat",
+		"ru": "Новый бит"
+	},
+	"script_beat_added_fmt": {
+		"en": "Added SEQ. %s",
+		"ru": "Добавлен SEQ. %s"
+	},
+	"script_title_credits_item": {
+		"en": "Title & Credits",
+		"ru": "Титульный лист и авторы"
+	},
+	"script_title_credits_hint": {
+		"en": "Saved with the project and emitted in Fountain, Printable HTML, and PDF exports.",
+		"ru": "Сохраняется в проекте и попадает в экспорт Fountain, HTML и PDF."
+	},
+	"script_tp_screenplay_lbl": {
+		"en": "Screenplay by:",
+		"ru": "Сценарий:"
+	},
+	"script_tp_story_lbl": {
+		"en": "Story by:",
+		"ru": "Сюжет:"
+	},
+	"script_tp_based_on_lbl": {
+		"en": "Based on:",
+		"ru": "По мотивам:"
 	}
 }

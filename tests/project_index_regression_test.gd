@@ -228,10 +228,14 @@ func _test_benchmark_50_projects_and_tab_gating() -> void:
 	var primed: Array = _data_store.call(&"list_project_summaries") as Array
 	_check(primed.size() >= 50, "Benchmark seeded >= 50 projects (count=%d)" % primed.size())
 
+	var prev_split: bool = bool(_data_store.get(&"split_view_enabled"))
+	_data_store.call(&"set_split_view_enabled", false)
 	var main_packed: PackedScene = ResourceLoader.load("res://scenes/main.tscn") as PackedScene
 	var main_ui: Control = main_packed.instantiate() as Control
 	root.add_child(main_ui)
-	var tc: TabContainer = main_ui.get_node("RootVBox/ContentMargin/TabContainer") as TabContainer
+	var tc: TabContainer = (
+		main_ui.get_node("RootVBox/ContentMargin/WorkspaceSplit/TabContainer") as TabContainer
+	)
 
 	# Mount BeatStudio(1), Screenplay(2), RefBoard(3) so they stay mounted when hidden
 	main_ui.call(&"select_tab", 1)
@@ -252,7 +256,6 @@ func _test_benchmark_50_projects_and_tab_gating() -> void:
 	var scans_before: int = int(_data_store.get(&"_project_dir_scan_count"))
 	var loads_before: int = int(_data_store.get(&"_project_load_count"))
 	var pt_refreshes_before: int = int(projects_tab.get(&"_refresh_count"))
-	var badge_before: int = int(main_ui.get(&"_badge_update_count"))
 
 	var t0: int = Time.get_ticks_usec()
 	for i: int in range(5):
@@ -266,9 +269,8 @@ func _test_benchmark_50_projects_and_tab_gating() -> void:
 	var scans_delta: int = int(_data_store.get(&"_project_dir_scan_count")) - scans_before
 	var loads_delta: int = int(_data_store.get(&"_project_load_count")) - loads_before
 	var pt_refreshes_delta: int = int(projects_tab.get(&"_refresh_count")) - pt_refreshes_before
-	var badge_delta: int = int(main_ui.get(&"_badge_update_count")) - badge_before
-	print("[BENCH] 50-project save_project x10 (5 plain + 5 structural): %.2f ms (scans=%d, loads=%d, pt_rebuilds=%d, badge_updates=%d)" % [
-		elapsed_ms, scans_delta, loads_delta, pt_refreshes_delta, badge_delta
+	print("[BENCH] 50-project save_project x10 (5 plain + 5 structural): %.2f ms (scans=%d, loads=%d, pt_rebuilds=%d)" % [
+		elapsed_ms, scans_delta, loads_delta, pt_refreshes_delta
 	])
 
 	_check(
@@ -279,14 +281,11 @@ func _test_benchmark_50_projects_and_tab_gating() -> void:
 		pt_refreshes_delta == 0 and bool(projects_tab.get(&"_projects_dirty")),
 		"Hidden ProjectsTab executes 0 card rebuilds on save and sets _projects_dirty = true"
 	)
+	var updated_sum: Dictionary = _data_store.call(&"get_project_summary", active_pid) as Dictionary
 	_check(
-		badge_delta == 1,
-		"MainController coalesces project_saved + project_structure_changed into 1 badge update (got %d)" % badge_delta
-	)
-	var badge_lbl: Label = main_ui.get(&"_active_project_badge") as Label
-	_check(
-		badge_lbl.text.contains("BenchProj_49") and badge_lbl.text.contains("Ch 1 Structural Edit"),
-		"MainController header badge updates immediately from get_project_summary()"
+		str(updated_sum.get("title", "")).contains("BenchProj_49")
+		and str(updated_sum.get("active_chapter_title", "")).contains("Ch 1 Structural Edit"),
+		"DataStore.get_project_summary() updates immediately after structural save"
 	)
 	_check(
 		bool(beat_studio_tab.get(&"_structure_dirty"))
@@ -343,18 +342,23 @@ func _test_benchmark_50_projects_and_tab_gating() -> void:
 		"Returning to ProjectsTab flushes dirty cards once with 0 disk scans and 0 deep copies"
 	)
 
-	# Verify RU badge formatting
+	# Verify RU locale preserves project summary and AI status tooltip
 	_data_store.call(&"set_language", "ru")
 	await process_frame
+	var ru_sum: Dictionary = _data_store.call(&"get_project_summary", active_pid) as Dictionary
+	var ai_btn: Button = main_ui.find_child("AiStatusBtn", true, false) as Button
 	_check(
-		badge_lbl.text.contains("BenchProj_49") and badge_lbl.text.contains("Ch 1 Structural Edit"),
-		"MainController header badge preserves formatting in Russian locale"
+		str(ru_sum.get("title", "")).contains("BenchProj_49")
+		and str(ru_sum.get("active_chapter_title", "")).contains("Ch 1 Structural Edit")
+		and ai_btn != null and not ai_btn.tooltip_text.is_empty(),
+		"Summary and MainController AiStatusBtn preserve formatting in Russian locale"
 	)
 	_data_store.call(&"set_language", "en")
 	await process_frame
 
 	root.remove_child(main_ui)
 	main_ui.free()
+	_data_store.call(&"set_split_view_enabled", prev_split)
 
 
 func _test_projects_tab_cards_crud_and_search_debounce() -> void:

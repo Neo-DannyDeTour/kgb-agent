@@ -108,6 +108,7 @@ var _split_ratio_save_timer: Timer = null
 var _pending_split_ratio: float = 0.55
 var _has_pending_split_ratio: bool = false
 var _glass_backdrop_tex: GradientTexture2D = null
+var _glass_mode_applied: bool = false
 
 ## Optional gradient backdrop shown behind frosted surfaces when Glass Mode is enabled.
 @onready var _bg_gradient_rect: TextureRect = $BgGradientRect
@@ -901,8 +902,9 @@ func _on_language_changed(_lang_code: String) -> void:
 
 ## Applies or removes frosted Glass Mode styling on the shell theme and backdrop.
 func _apply_glass_mode(enabled: bool) -> void:
-	if theme != null:
+	if theme != null and (enabled or _glass_mode_applied):
 		ThemeBuilder.apply_glass_mode(theme, enabled)
+		_glass_mode_applied = enabled
 	_top_bar.add_theme_stylebox_override(&"panel", ThemeBuilder.make_topbar_style(enabled))
 	if enabled:
 		if _glass_backdrop_tex == null:

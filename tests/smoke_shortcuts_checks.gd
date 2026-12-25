@@ -170,6 +170,10 @@ static func _test_shortcuts_v22(root: Node, check_fn: Callable) -> void:
 		"ShortcutHelpDialog Escape clears non-empty filter and restores groups"
 	)
 
+	dlg.popup_centered()
+	var vbar: VScrollBar = scroll.get_v_scroll_bar()
+	if vbar != null and vbar.max_value <= 0.0:
+		vbar.max_value = 1000.0
 	scroll.scroll_vertical = 0
 	dlg.call(&"_on_nav_gui_input", _make_key_event(KEY_DOWN), filter_edit)
 	var after_down: int = scroll.scroll_vertical
@@ -193,6 +197,7 @@ static func _test_shortcuts_v22(root: Node, check_fn: Callable) -> void:
 		scroll.scroll_vertical == 0,
 		"ShortcutHelpDialog KEY_PAGEUP from ScrollContainer scrolls back to top"
 	)
+	dlg.hide()
 
 	root.remove_child(dlg)
 	dlg.free()
@@ -267,8 +272,10 @@ static func _test_main_unhandled_key_dispatch(root: Node, check_fn: Callable) ->
 		return
 	var ds: Node = root.get_node_or_null("/root/DataStore")
 	var orig_scale: float = float(ds.get(&"ui_scale")) if ds != null else 1.0
+	var orig_split: bool = bool(ds.get(&"split_view_enabled")) if ds != null else false
 	if ds != null:
 		ds.call(&"set_ui_scale", 1.0)
+		ds.call(&"set_split_view_enabled", false)
 
 	var main_inst: Control = (main_res as PackedScene).instantiate() as Control
 	root.add_child(main_inst)
@@ -332,16 +339,17 @@ static func _test_main_unhandled_key_dispatch(root: Node, check_fn: Callable) ->
 	var screenplay_tab: Control = tab_container.get_tab_control(2)
 	var script_edit: CodeEdit = screenplay_tab.get(&"_script_edit") as CodeEdit
 	var search_edit: LineEdit = screenplay_tab.get(&"_search_edit") as LineEdit
-	if script_edit != null:
-		var font_before: int = int(screenplay_tab.get(&"_editor_font_size"))
+	if script_edit != null and ds != null:
+		var font_before: int = int(ds.get(&"editor_font_size"))
 		script_edit.grab_focus()
 		main_inst.call(&"_unhandled_key_input", _make_key_event(KEY_EQUAL, KEY_EQUAL, true))
-		var font_after: int = int(screenplay_tab.get(&"_editor_font_size"))
-		var ui_scale_after: float = float(ds.get(&"ui_scale")) if ds != null else 1.0
+		var font_after: int = int(ds.get(&"editor_font_size"))
+		var ui_scale_after: float = float(ds.get(&"ui_scale"))
 		check_fn.call(
 			font_after > font_before and is_equal_approx(ui_scale_after, 1.0),
 			"ScreenplayTab local zoom_in fires during CodeEdit focus without scaling global UI"
 		)
+		ds.call(&"set_editor_font_size", font_before)
 	if search_edit != null:
 		search_edit.text = "needle"
 		search_edit.grab_focus()
@@ -396,3 +404,4 @@ static func _test_main_unhandled_key_dispatch(root: Node, check_fn: Callable) ->
 	main_inst.free()
 	if ds != null:
 		ds.call(&"set_ui_scale", orig_scale)
+		ds.call(&"set_split_view_enabled", orig_split)

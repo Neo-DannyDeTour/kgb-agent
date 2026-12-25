@@ -110,7 +110,10 @@ func _run_all_tests() -> void:
 	var script_before: Control = main_ui.call(&"get_workspace_tab", 2) as Control
 	var script_edit: CodeEdit = script_before.get(&"_script_edit") as CodeEdit
 	var preview_panel: PanelContainer = script_before.get(&"_preview_panel") as PanelContainer
-	_check(preview_panel.visible, "PreviewPanel starts visible before split mode")
+	var preview_btn: Button = script_before.get(&"_preview_toggle_btn") as Button
+	_check(not preview_panel.visible, "PreviewPanel starts hidden by default before split mode")
+	preview_btn.button_pressed = true
+	_check(preview_panel.visible, "PreviewPanel opens when toggled on before split mode")
 
 	# Make an unsaved edit in Script tab before toggling split mode
 	script_edit.text = "INT. COURTYARD - NIGHT\n\nUNSAVED EDIT LINE"

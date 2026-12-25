@@ -1299,27 +1299,34 @@ func _test_ui_integration(proj: Dictionary) -> void:
 	if sc_res is PackedScene:
 		var sc: Node = (sc_res as PackedScene).instantiate()
 		root.add_child(sc)
-		var eng_btn: MenuButton = sc.find_child("ExportEngineBtn", true, false) as MenuButton
+		var exp_btn: MenuButton = sc.find_child("ExportPdfBtn", true, false) as MenuButton
+		var exp_popup: PopupMenu = exp_btn.get_popup() if exp_btn != null else null
+		var eng_count: int = 0
+		if exp_popup != null:
+			for idx: int in range(exp_popup.item_count):
+				if exp_popup.get_item_id(idx) >= 100:
+					eng_count += 1
 		_check(
-			eng_btn != null and eng_btn.get_popup().item_count == 5,
-			"ScreenplayTab has ExportEngineBtn with 5 format entries"
+			exp_btn != null and eng_count == 5,
+			"ScreenplayTab consolidated Export menu has 5 Game Engine format entries"
 		)
 		sc.set(&"_project", proj)
 		sc.set(&"_scope_chapter_id", "ch_2")
-		sc.call(&"_on_export_engine_selected", 1)
+		sc.call(&"_on_export_menu_selected", 100)
+		var sc_target: String = tmp_dir.path_join("screenplay_ch2_test.ink")
+		sc.call(&"_on_export_file_selected", sc_target)
 		var sc_status: Label = sc.find_child("StatusLabel", true, false) as Label
 		var sc_msg: String = sc_status.text if sc_status != null else ""
-		var sc_path: String = sc_msg.trim_prefix("Exported: ").strip_edges()
 		var sc_txt: String = (
-			FileAccess.get_file_as_string(sc_path) if FileAccess.file_exists(sc_path) else ""
+			FileAccess.get_file_as_string(sc_target) if FileAccess.file_exists(sc_target) else ""
 		)
 		_check(
-			sc_msg.begins_with("Exported:") and sc_path.ends_with(".ink")
+			sc_msg.begins_with("Exported:") and FileAccess.file_exists(sc_target)
 			and sc_txt.contains("beat_b_4") and not sc_txt.contains("beat_b_1"),
 			"ScreenplayTab Export Engine honors chapter filter and reports saved path in status bar"
 		)
-		if FileAccess.file_exists(sc_path):
-			created_paths.append(sc_path)
+		if FileAccess.file_exists(sc_target):
+			created_paths.append(sc_target)
 		root.remove_child(sc)
 		sc.free()
 	var pr_res: Resource = ResourceLoader.load("res://scenes/tabs/projects_tab.tscn")
@@ -1327,10 +1334,14 @@ func _test_ui_integration(proj: Dictionary) -> void:
 		var pr: Node = (pr_res as PackedScene).instantiate()
 		root.add_child(pr)
 		var card: PanelContainer = pr.call(&"_build_project_card", proj)
-		var card_btn: MenuButton = card.find_child("ExportEngineBtn", true, false) as MenuButton
+		var card_menu: MenuButton = card.find_child("ExportMenuBtn", true, false) as MenuButton
+		var eng_sub: PopupMenu = (
+			card_menu.get_popup().get_node_or_null("ExportEngineSubmenu") as PopupMenu
+			if card_menu != null else null
+		)
 		_check(
-			card_btn != null and card_btn.get_popup().item_count == 5,
-			"ProjectsTab project card has ExportEngineBtn with 5 format entries"
+			card_menu != null and eng_sub != null and eng_sub.item_count == 5,
+			"ProjectsTab project card has ExportMenuBtn with 5-item ExportEngineSubmenu"
 		)
 		card.free()
 		var tmp_pid: String = "test_proj_tab_exp"
