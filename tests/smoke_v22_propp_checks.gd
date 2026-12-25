@@ -198,13 +198,42 @@ static func _check_lazy_full_tales_and_clone(
 		"Tab 1 Worked Examples formula buttons display decoded subtype meanings"
 	)
 
+	var load_sig_state: Dictionary = {"count": 0}
+	var on_loaded_cb: Callable = func() -> void:
+		load_sig_state["count"] = int(load_sig_state["count"]) + 1
+	lab.connect(&"full_tales_loaded", on_loaded_cb)
 	lab.call(&"set_full_tale_mode", true)
+	var first_task_id: int = int(lab.get(&"_full_tales_task_id"))
+	var loading_before_wait: bool = bool(lab.get(&"_full_tales_loading"))
+	var tale_rich: RichTextLabel = lab.get_node_or_null(
+		"MainVBox/SubViewTabs/ExamplesView/FullTalePanel/FullTaleVBox/FullTaleRich"
+	) as RichTextLabel
+	var loading_text: String = tale_rich.text if tale_rich != null else ""
+	lab.call(&"set_full_tale_mode", false)
+	lab.call(&"set_full_tale_mode", true)
+	var repeat_task_id: int = int(lab.get(&"_full_tales_task_id"))
+	var expected_loading_en: String = "Loading full tale text..."
+	check_fn.call(
+		loading_before_wait and first_task_id != -1 and repeat_task_id == first_task_id
+		and loading_text == expected_loading_en,
+		"Repeated Full Tale toggles while loading reuse in-flight task and show loading notice"
+	)
+	lab.call(&"wait_for_full_tales_load")
+	lab.call(&"wait_for_full_tales_load")
 	var loaded: bool = bool(lab.call(&"is_full_tales_loaded"))
 	var count: int = int(lab.call(&"get_full_tale_count"))
 	check_fn.call(
-		loaded and count == 53,
+		loaded and count == 53 and int(load_sig_state["count"]) == 1,
 		"Full Tale Text toggle lazy-loads all 53 PD Afanasyev tales (got %d)" % count
 	)
+	lab.call(&"set_full_tale_mode", false)
+	lab.call(&"set_full_tale_mode", true)
+	check_fn.call(
+		int(lab.get(&"_full_tales_task_id")) == -1 and not bool(lab.get(&"_full_tales_loading")),
+		"Repeated Full Tale toggles after load do not spawn duplicate WorkerThreadPool tasks"
+	)
+	if lab.is_connected(&"full_tales_loaded", on_loaded_cb):
+		lab.disconnect(&"full_tales_loaded", on_loaded_cb)
 
 	var raw_txt: String = FileAccess.get_file_as_string("res://data/propp_tales_full.json")
 	var parsed: Variant = JSON.parse_string(raw_txt)
@@ -224,15 +253,13 @@ static func _check_lazy_full_tales_and_clone(
 				break
 	check_fn.call(all_bilingual, "All 53 propp_tales_full.json entries have non-empty EN + RU text")
 
-	var tale_rich: RichTextLabel = lab.get_node_or_null(
-		"MainVBox/SubViewTabs/ExamplesView/FullTalePanel/FullTaleVBox/FullTaleRich"
-	) as RichTextLabel
 	var en_text: String = tale_rich.text if tale_rich != null else ""
 	data_store.set(&"language", "ru")
 	lab.call(&"_on_language_changed", "ru")
 	var ru_text: String = tale_rich.text if tale_rich != null else ""
 	check_fn.call(
-		not en_text.is_empty() and not ru_text.is_empty() and en_text != ru_text,
+		not en_text.is_empty() and not ru_text.is_empty() and en_text != ru_text
+		and en_text != expected_loading_en,
 		"Full Tale Text switches between EN and RU with DataStore.language"
 	)
 	data_store.set(&"language", "en")

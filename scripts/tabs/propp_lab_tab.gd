@@ -2,6 +2,9 @@
 class_name ProppLabTab
 extends MarginContainer
 
+## Emitted on the main thread when background loading of `propp_tales_full.json` completes.
+signal full_tales_loaded
+
 ## Lazy-loaded public-domain Afanasyev folk tales dataset (53 EN+RU tales).
 const FULL_TALES_PATH: String = "res://data/propp_tales_full.json"
 
@@ -23,7 +26,11 @@ var _active_segments: Array[Dictionary] = []
 var _populated_sub_views: Array[bool] = [false, false, false]
 var _full_tale_mode: bool = false
 var _full_tales_loaded: bool = false
+var _full_tales_loading: bool = false
+var _full_tales_task_id: int = -1
 var _full_tales_cache: Dictionary = {}
+var _pending_full_tales: Dictionary = {}
+var _full_tales_mutex: Mutex = Mutex.new()
 
 @onready var _palette_sub_btn: Button = $MainVBox/SubNavRow/PaletteSubBtn
 @onready var _examples_sub_btn: Button = $MainVBox/SubNavRow/ExamplesSubBtn
@@ -151,8 +158,15 @@ func _ready() -> void:
 	_switch_sub_view(0)
 
 
-## Disconnects global [Events] signals on exit tree.
+## Waits for any in-flight tale load and disconnects global [Events] signals on exit tree.
 func _exit_tree() -> void:
+	if _full_tales_task_id != -1:
+		WorkerThreadPool.wait_for_task_completion(_full_tales_task_id)
+		_full_tales_task_id = -1
+	_full_tales_loading = false
+	_full_tales_mutex.lock()
+	_pending_full_tales = {}
+	_full_tales_mutex.unlock()
 	if Events.language_changed.is_connected(_on_language_changed):
 		Events.language_changed.disconnect(_on_language_changed)
 
@@ -170,6 +184,15 @@ func is_full_tales_loaded() -> bool:
 ## Returns the number of cached public-domain tales (0 before first Full Tale toggle).
 func get_full_tale_count() -> int:
 	return _full_tales_cache.size()
+
+
+## Joins any in-flight background full-tale load and applies results idempotently on main thread.
+func wait_for_full_tales_load() -> void:
+	if _full_tales_task_id != -1:
+		WorkerThreadPool.wait_for_task_completion(_full_tales_task_id)
+		_full_tales_task_id = -1
+	if _full_tales_loading:
+		_on_full_tales_loaded()
 
 
 ## Toggles Tab 1 between Segmented Analysis (`false`) and Full Tale Text (`true`).
@@ -271,22 +294,52 @@ func _apply_localization() -> void:
 	_guide_header.text = Loc.t("propp_guide_hdr")
 
 
-## Lazy-loads `res://data/propp_tales_full.json` once into `_full_tales_cache`.
+## Dispatches a background WorkerThreadPool task to load `res://data/propp_tales_full.json` once.
 func _ensure_full_tales_loaded() -> void:
-	if _full_tales_loaded:
+	if _full_tales_loaded or _full_tales_loading:
 		return
+	_full_tales_loading = true
+	_full_tales_task_id = WorkerThreadPool.add_task(func() -> void:
+		var parsed_dict: Dictionary = {}
+		if FileAccess.file_exists(FULL_TALES_PATH):
+			var raw_txt: String = FileAccess.get_file_as_string(FULL_TALES_PATH)
+			var parsed: Variant = JSON.parse_string(raw_txt)
+			if parsed is Dictionary:
+				parsed_dict = parsed
+		_full_tales_mutex.lock()
+		_pending_full_tales = parsed_dict
+		_full_tales_mutex.unlock()
+		call_deferred(&"_on_full_tales_loaded")
+	)
+
+
+## Applies background-parsed full tales on the main thread and refreshes Full Tale view if active.
+func _on_full_tales_loaded() -> void:
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
+	if _full_tales_task_id != -1:
+		WorkerThreadPool.wait_for_task_completion(_full_tales_task_id)
+		_full_tales_task_id = -1
+	if not _full_tales_loading:
+		return
+	_full_tales_mutex.lock()
+	var loaded_dict: Dictionary = _pending_full_tales
+	_pending_full_tales = {}
+	_full_tales_mutex.unlock()
+	_full_tales_cache = loaded_dict
 	_full_tales_loaded = true
-	if not FileAccess.file_exists(FULL_TALES_PATH):
-		return
-	var raw_txt: String = FileAccess.get_file_as_string(FULL_TALES_PATH)
-	var parsed: Variant = JSON.parse_string(raw_txt)
-	if parsed is Dictionary:
-		var dict_data: Dictionary = parsed
-		_full_tales_cache = dict_data
+	_full_tales_loading = false
+	full_tales_loaded.emit()
+	if _full_tale_mode:
+		_render_full_tale()
 
 
 ## Renders the localized public-domain full tale text for the active worked example.
 func _render_full_tale() -> void:
+	if _full_tales_loading:
+		_full_tale_source_lbl.text = ""
+		_full_tale_rich.text = Loc.t("propp_full_tale_loading")
+		return
 	if _active_example_idx < 0 or _active_example_idx >= _examples.size():
 		_full_tale_source_lbl.text = ""
 		_full_tale_rich.text = Loc.t("propp_no_matches")
