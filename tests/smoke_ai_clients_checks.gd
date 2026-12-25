@@ -38,7 +38,7 @@ static func _test_gemini_migration_and_headers(data_store: Node, check_fn: Calla
 	data_store.call(&"save_settings")
 
 
-## Verifies OpenAI o3-mini reasoning payload construction and stream_options scoping.
+## Verifies OpenAI reasoning payload construction (o3-mini, gpt-5.2) and stream_options scoping.
 static func _test_openai_reasoning_and_usage(check_fn: Callable) -> void:
 	var oai_res: Resource = ResourceLoader.load("res://scripts/ai/openai_client.gd")
 	if not (oai_res is GDScript):
@@ -58,6 +58,22 @@ static func _test_openai_reasoning_and_usage(check_fn: Callable) -> void:
 		not o3_d.has("temperature") and o3_role == "developer"
 		and bool(o3_so.get("include_usage", false)),
 		"OpenAIClient o3-mini omits temperature, uses developer role, and sets include_usage"
+	)
+
+	for pair: Array in [["openai", "gpt-5.2"], ["custom", "openai/gpt-5.2"]]:
+		var g5_d: Dictionary = oai_gd.call(
+			&"build_chat_payload", str(pair[0]), str(pair[1]), "Sys", "Usr", 0.7
+		)
+		var g5_msgs: Array = g5_d.get("messages", [])
+		var g5_role: String = str((g5_msgs[0] as Dictionary).get("role", "")) if g5_msgs else ""
+		check_fn.call(
+			not g5_d.has("temperature") and not g5_d.has("max_tokens")
+			and g5_d.has("max_completion_tokens") and g5_role == "developer",
+			"OpenAIClient %s uses max_completion_tokens, developer role, no temperature" % pair[1]
+		)
+	check_fn.call(
+		not bool(oai_gd.call(&"is_reasoning_model", "gpt-50")),
+		"OpenAIClient.is_reasoning_model rejects non-GPT-5 prefix gpt-50"
 	)
 
 	var gpt_v: Variant = oai_gd.call(&"build_chat_payload", "openai", "gpt-4.1", "Sys", "Usr", 0.7)
@@ -693,7 +709,7 @@ static func _test_cloud_model_verification_and_fetch(root: Node, check_fn: Calla
 	)
 
 	var claude_json: String = (
-		"{\"data\":[{\"id\":\"claude-sonnet-4-6\"},{\"id\":\"claude-haiku-4-5\"}]}"
+		"{\"data\":[{\"id\":\"claude-sonnet-4-6\"},{\"id\":\"claude-haiku-4-5-20251001\"}]}"
 	)
 	var claude_parsed: Dictionary = claude_gd.call(&"parse_models_response", claude_json)
 	var claude_models: Array = (
@@ -849,6 +865,16 @@ static func _test_cloud_model_verification_and_fetch(root: Node, check_fn: Calla
 	check_fn.call(
 		test_events.size() == 1 and bool(test_events[0].get("ok", false)),
 		"ClaudeClient accepts available model ID on HTTP 200"
+	)
+
+	test_events.clear()
+	claude_client.set(&"_test_model_name", "claude-haiku-4-5")
+	claude_client.call(&"_on_test_completed", 0, 200, ok_headers, claude_json.to_utf8_buffer())
+	var pro_models: Array[String] = ["claude-haiku-4-5-pro"]
+	check_fn.call(
+		test_events.size() == 1 and bool(test_events[0].get("ok", false))
+		and not bool(claude_gd.call(&"matches_available_model", pro_models, "claude-haiku-4-5")),
+		"ClaudeClient accepts dated alias claude-haiku-4-5 and rejects non-date suffix"
 	)
 
 	# 5. OpenAIClient and ClaudeClient fetch_models emit provider_models_fetched.
