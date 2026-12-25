@@ -1058,6 +1058,62 @@ const STRINGS_V2: Dictionary = {
 		"en": "Unique: %d / 55",
 		"ru": "Уникальных: %d / 55"
 	},
+	"pacing_unique_beats_ratio_fmt": {
+		"en": "Unique: %d / %d",
+		"ru": "Уникальных: %d / %d"
+	},
+	"pacing_unique_beats_plain_fmt": {
+		"en": "Unique: %d",
+		"ru": "Уникальных: %d"
+	},
+	"pacing_deck_kgb": {
+		"en": "KGB 55 Deck",
+		"ru": "Колода КГБ 55"
+	},
+	"pacing_deck_propp": {
+		"en": "Propp 31 Deck",
+		"ru": "Колода Проппа 31"
+	},
+	"pacing_deck_campbell": {
+		"en": "Campbell 12 Deck",
+		"ru": "Колода Кэмпбелла 12"
+	},
+	"pacing_deck_custom": {
+		"en": "Custom Deck",
+		"ru": "Своя колода"
+	},
+	"pacing_deck_mixed": {
+		"en": "Mixed Decks",
+		"ru": "Смешанные колоды"
+	},
+	"pacing_branching_title": {
+		"en": "Branching:",
+		"ru": "Ветвление:"
+	},
+	"pacing_branch_links_fmt": {
+		"en": "Links: %d",
+		"ru": "Связей: %d"
+	},
+	"pacing_branch_beats_fmt": {
+		"en": "Branches: %d",
+		"ru": "Развилок: %d"
+	},
+	"pacing_branch_max_fanout_fmt": {
+		"en": "Max fan-out: %d",
+		"ru": "Макс. ветвлений: %d"
+	},
+	"pacing_branch_dangling_fmt": {
+		"en": "Dangling: %d",
+		"ru": "Битых: %d"
+	},
+	"pacing_branch_unreachable_fmt": {
+		"en": "Unreachable: %d",
+		"ru": "Недостижимых: %d"
+	},
+	"pacing_branch_dead_ends_fmt": {
+		"en": "Dead ends: %d",
+		"ru": "Тупиков: %d"
+	},
 	"pacing_act_item_fmt": {
 		"en": "A%d: %d",
 		"ru": "А%d: %d"
