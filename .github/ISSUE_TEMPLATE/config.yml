@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Community Discussions & Workflow Q&A
+    url: https://github.com/Neo-DannyDeTour/kgb-agent/discussions
+    about: Ask questions about local Ollama setup, Fountain export, Propp Lab, or share custom story frameworks.
+  - name: Documentation & Download Portal
+    url: https://neo-dannydetour.github.io/kgb-agent/
+    about: Browse setup guides, platform downloads, and workspace reference docs.

@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Theme" path="res://resources/dark_pro_theme.tres" id="1_theme"]
 [ext_resource type="Script" path="res://scripts/main.gd" id="2_script"]
@@ -55,6 +55,11 @@ corner_radius_top_left = 4
 corner_radius_top_right = 4
 corner_radius_bottom_right = 4
 corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_update_banner"]
+bg_color = Color(0.117647, 0.160784, 0.239216, 1)
+border_width_bottom = 1
+border_color = Color(0.301961, 0.545098, 1, 1)
 
 [node name="Main" type="Control"]
 layout_mode = 3
@@ -240,6 +245,11 @@ layout_mode = 2
 tooltip_text = "Keyboard Shortcuts"
 text = "?"
 
+[node name="AboutBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox"]
+layout_mode = 2
+tooltip_text = "About KGB Agent, Documentation, Updates & Feedback"
+text = "About"
+
 [node name="StatusDot" type="Label" parent="RootVBox/TopBar/Margin/HeaderHBox"]
 layout_mode = 2
 text = "●"
@@ -253,6 +263,40 @@ layout_mode = 2
 mouse_default_cursor_shape = 2
 theme_override_font_sizes/font_size = 12
 text = "● Ollama: Offline"
+
+[node name="UpdateBanner" type="PanelContainer" parent="RootVBox"]
+visible = false
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_update_banner")
+
+[node name="BannerMargin" type="MarginContainer" parent="RootVBox/UpdateBanner"]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 5
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 5
+
+[node name="BannerHBox" type="HBoxContainer" parent="RootVBox/UpdateBanner/BannerMargin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="UpdateBannerLabel" type="Label" parent="RootVBox/UpdateBanner/BannerMargin/BannerHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 13
+text = "Update available"
+
+[node name="UpdateBannerOpenBtn" type="Button" parent="RootVBox/UpdateBanner/BannerMargin/BannerHBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "View Release"
+
+[node name="UpdateBannerDismissBtn" type="Button" parent="RootVBox/UpdateBanner/BannerMargin/BannerHBox"]
+custom_minimum_size = Vector2(26, 0)
+layout_mode = 2
+tooltip_text = "Dismiss update notice"
+theme_override_font_sizes/font_size = 12
+text = "✕"
 
 [node name="ContentMargin" type="MarginContainer" parent="RootVBox"]
 layout_mode = 2

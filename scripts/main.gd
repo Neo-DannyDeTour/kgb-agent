@@ -38,6 +38,15 @@ const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
 ## Localized shortcut reference dialog preload.
 const ShortcutHelpDialogCls = preload("res://scripts/ui/shortcut_help_dialog.gd")
 
+## Localized About, Help, Update Check, and Feedback dialog preload.
+const AboutDialogCls = preload("res://scripts/ui/about_dialog.gd")
+
+## Opt-in GitHub Releases update checker preload.
+const UpdateCheckerCls = preload("res://scripts/data/update_checker.gd")
+
+## Safe external URL launcher preload.
+const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
+
 ## Ordered InputMap action names for direct tab switching (`tab_1` .. `tab_9`).
 const TAB_ACTIONS: Array[StringName] = [
 	&"tab_1", &"tab_2", &"tab_3", &"tab_4", &"tab_5",
@@ -85,6 +94,11 @@ var _tab_loaded: Array[bool] = []
 var _shortcut_dialog: AcceptDialog = null
 var _badge_update_queued: bool = false
 var _badge_update_count: int = 0
+var _about_dialog: AcceptDialog = null
+var _update_checker: Node = null
+var _latest_release_url: String = ""
+var _banner_latest_version: String = ""
+var _banner_current_version: String = ""
 
 ## Top bar title label.
 @onready var _app_title: Label = $RootVBox/TopBar/Margin/HeaderHBox/AppTitle
@@ -103,6 +117,21 @@ var _badge_update_count: int = 0
 
 ## Keyboard shortcuts reference button in the top bar.
 @onready var _shortcuts_btn: Button = $RootVBox/TopBar/Margin/HeaderHBox/ShortcutsBtn
+
+## About, Help, Updates & Feedback button in the top bar.
+@onready var _about_btn: Button = $RootVBox/TopBar/Margin/HeaderHBox/AboutBtn
+
+## Dismissible non-blocking update notification banner.
+@onready var _update_banner: PanelContainer = $RootVBox/UpdateBanner
+@onready var _update_banner_label: Label = (
+	$RootVBox/UpdateBanner/BannerMargin/BannerHBox/UpdateBannerLabel
+)
+@onready var _update_banner_open_btn: Button = (
+	$RootVBox/UpdateBanner/BannerMargin/BannerHBox/UpdateBannerOpenBtn
+)
+@onready var _update_banner_dismiss_btn: Button = (
+	$RootVBox/UpdateBanner/BannerMargin/BannerHBox/UpdateBannerDismissBtn
+)
 
 ## Status dot indicator label next to provider badge.
 @onready var _status_dot: Label = $RootVBox/TopBar/Margin/HeaderHBox/StatusDot
@@ -130,12 +159,18 @@ func _ready() -> void:
 	_mount_tab_scenes()
 	_shortcut_dialog = ShortcutHelpDialogCls.new()
 	add_child(_shortcut_dialog)
+	_about_dialog = AboutDialogCls.new()
+	add_child(_about_dialog)
+	_update_checker = UpdateCheckerCls.new()
+	add_child(_update_checker)
 	_connect_signals()
 	_apply_localized_header()
 	_update_active_project_badge()
 	_update_status_badge()
 	select_tab(0)
 	AIBackend.check_ollama_connection()
+	if DataStore.auto_check_updates:
+		_update_checker.call(&"check_for_updates", true)
 
 
 ## Disconnects global Events signals on exit tree.
@@ -178,6 +213,10 @@ func _exit_tree() -> void:
 		Events.active_chapter_changed.disconnect(_on_project_context_changed)
 	if Events.project_structure_changed.is_connected(_on_project_context_changed):
 		Events.project_structure_changed.disconnect(_on_project_context_changed)
+	if Events.open_about_dialog_requested.is_connected(_open_about_dialog):
+		Events.open_about_dialog_requested.disconnect(_open_about_dialog)
+	if Events.update_check_completed.is_connected(_on_update_check_completed):
+		Events.update_check_completed.disconnect(_on_update_check_completed)
 
 
 ## Routes unhandled key presses through the modal guard and centralized InputMap dispatcher.
@@ -268,6 +307,12 @@ func _open_shortcut_help() -> void:
 		_shortcut_dialog.call(&"open_centered")
 
 
+## Opens the localized About, Help, Updates & Feedback dialog centered on screen.
+func _open_about_dialog() -> void:
+	if _about_dialog != null:
+		_about_dialog.call(&"open_centered")
+
+
 ## Computes clamped effective content_scale_factor from OS scale, DPI fallback, and user scale.
 static func compute_effective_scale(
 	screen_scale: float,
@@ -317,6 +362,11 @@ func _verify_invariants() -> void:
 	assert(_ai_status_btn != null)
 
 	assert(_shortcuts_btn != null)
+	assert(_about_btn != null)
+	assert(_update_banner != null)
+	assert(_update_banner_label != null)
+	assert(_update_banner_open_btn != null)
+	assert(_update_banner_dismiss_btn != null)
 	assert(_status_dot != null)
 	assert(_provider_badge != null)
 	assert(_tab_container != null)
@@ -406,6 +456,11 @@ func _connect_signals() -> void:
 	_ai_status_btn.pressed.connect(_on_ai_status_pressed)
 
 	_shortcuts_btn.pressed.connect(_open_shortcut_help)
+	_about_btn.pressed.connect(_open_about_dialog)
+	_update_banner_open_btn.pressed.connect(_on_update_banner_open_pressed)
+	_update_banner_dismiss_btn.pressed.connect(_on_update_banner_dismiss_pressed)
+	if _about_dialog != null:
+		_about_dialog.connect(&"check_updates_requested", _on_manual_update_check_requested)
 
 	Events.ollama_status_changed.connect(_on_ollama_status_changed)
 	Events.provider_changed.connect(_on_provider_changed)
@@ -426,6 +481,8 @@ func _connect_signals() -> void:
 	Events.project_saved.connect(_on_project_badge_dirty)
 	Events.active_chapter_changed.connect(_on_project_context_changed)
 	Events.project_structure_changed.connect(_on_project_context_changed)
+	Events.open_about_dialog_requested.connect(_open_about_dialog)
+	Events.update_check_completed.connect(_on_update_check_completed)
 
 
 ## Updates top-bar title, tab buttons, and EN/RU toggle label to match current language.
@@ -436,8 +493,21 @@ func _apply_localized_header() -> void:
 	_lang_btn.text = "%s: %s" % [Loc.t("lang_btn_prefix"), DataStore.language.to_upper()]
 	_shortcuts_btn.text = Loc.t("shortcuts_btn")
 	_shortcuts_btn.tooltip_text = ShortcutHelperCls.format_shortcut(Loc.t("shortcuts_btn_tip"))
+	_about_btn.text = Loc.t("about_btn")
+	_about_btn.tooltip_text = "%s (v%s)" % [
+		Loc.t("about_btn_tip"),
+		UpdateCheckerCls.get_current_version()
+	]
+	_update_banner_open_btn.text = Loc.t("update_banner_open_btn")
+	_update_banner_dismiss_btn.tooltip_text = Loc.t("update_banner_dismiss_tip")
+	if not _banner_latest_version.is_empty():
+		_update_banner_label.text = Loc.t("update_banner_fmt") % [
+			_banner_latest_version, _banner_current_version
+		]
 	if _shortcut_dialog != null:
 		_shortcut_dialog.call(&"refresh_content")
+	if _about_dialog != null:
+		_about_dialog.call(&"refresh_content")
 
 
 ## Updates the active project badge text and color in the top bar.
@@ -689,5 +759,46 @@ func _on_route_to_library(beat_id: int) -> void:
 ## Switches to Beat Studio tab when Frameworks tab sends a Formalist/Shklovsky craft lens.
 func _on_route_to_studio_craft_lens(_lens_id: String) -> void:
 	select_tab(TAB_BEAT_STUDIO)
+
+
+## Starts a manual GitHub Releases check requested from [AboutDialog].
+func _on_manual_update_check_requested() -> void:
+	if _update_checker != null:
+		_update_checker.call(&"check_for_updates", false)
+
+
+## Applies completed update check results to [AboutDialog] and the top update banner.
+func _on_update_check_completed(status: Dictionary) -> void:
+	var state: String = str(status.get("state", ""))
+	var silent: bool = bool(status.get("silent", false))
+	if _about_dialog != null and (not silent or state == "update_available"):
+		_about_dialog.call(&"apply_update_status", status)
+	if state == "update_available":
+		_banner_latest_version = str(status.get("latest_version", ""))
+		_banner_current_version = str(
+			status.get("current_version", UpdateCheckerCls.get_current_version())
+		)
+		_latest_release_url = str(
+			status.get("release_url", UpdateCheckerCls.RELEASES_FALLBACK_URL)
+		)
+		_update_banner_label.text = Loc.t("update_banner_fmt") % [
+			_banner_latest_version, _banner_current_version
+		]
+		_update_banner.visible = true
+
+
+## Opens the official release page from the dismissible top update banner.
+func _on_update_banner_open_pressed() -> void:
+	var target: String = (
+		UpdateCheckerCls.RELEASES_FALLBACK_URL
+		if _latest_release_url.is_empty()
+		else _latest_release_url
+	)
+	SafeLauncherCls.open_web_url(target)
+
+
+## Hides the update notification banner for the current session.
+func _on_update_banner_dismiss_pressed() -> void:
+	_update_banner.visible = false
 
 

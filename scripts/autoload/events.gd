@@ -146,6 +146,18 @@ signal flush_pending_edits_requested
 @warning_ignore("unused_signal")
 signal provider_test_completed(provider: String, success: bool, message: String)
 
+## Emitted when any tab requests opening the localized About, Help & Feedback dialog.
+@warning_ignore("unused_signal")
+signal open_about_dialog_requested
+
+## Emitted when the opt-in startup update check preference changes in [DataStore].
+@warning_ignore("unused_signal")
+signal auto_update_setting_changed(enabled: bool)
+
+## Emitted when an update check finishes with a structured status dictionary.
+@warning_ignore("unused_signal")
+signal update_check_completed(status: Dictionary)
+
 
 ## Disables idle frame processing because the event bus is purely signal-driven.
 func _ready() -> void:
