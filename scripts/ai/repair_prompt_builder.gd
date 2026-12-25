@@ -143,6 +143,8 @@ static func _describe_issue(code: String, p: Dictionary) -> String:
 			out = "Strict lore violation — unregistered character cues: %s" % _join_strs(
 				p.get("speakers")
 			)
+		"unaddressed_branches":
+			out = "Unaddressed outgoing branch choice labels: %s" % _join_strs(p.get("labels"))
 		"markdown_code_fences":
 			out = "Remove all markdown ``` code fences."
 		"missing_scene_heading":
@@ -200,6 +202,13 @@ static func _constraint_for_issue(
 			out = "STRICT USER LORE: Use ONLY registered characters (%s). Remove/rename: %s." % [
 				_format_allowed_characters(context), _join_strs(p.get("speakers"))
 			]
+		"unaddressed_branches":
+			var b_labels: String = _join_strs(p.get("labels"))
+			out = (
+				"Явно подведи сцену к каждому из пропущенных выборов ветвления (%s)." % b_labels
+				if is_ru else
+				"Explicitly set up every missing outgoing branch choice (%s)." % b_labels
+			)
 		"markdown_code_fences", "missing_scene_heading", "unclosed_parenthetical":
 			out = "Use strict Fountain syntax: INT./EXT. heading, closed (parentheticals), no ```."
 	return out
