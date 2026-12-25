@@ -35,6 +35,9 @@ const CSV_FORMULA_PREFIXES: String = "=+-@\t\r"
 ## Instrumentation counter incremented on each `parse_fountain_ast()` call (used by perf tests).
 static var _parse_fountain_ast_calls: int = 0
 
+## Instrumentation counter incremented when emphasis scanning runs (plain fast-path skips it).
+static var _parse_emphasis_scan_calls: int = 0
+
 
 
 ## Returns true if a matrix cell dict contains a title, beat IDs, synopsis, or notes.
@@ -1838,61 +1841,104 @@ static func _is_character_cue(trimmed: String, prev_blank: bool) -> bool:
 
 ## Escapes `[` to `[lb]` and formats inline `[[notes]]` and Fountain 1.1 emphasis for BBCode.
 static func _format_inline_bbcode(text: String) -> String:
-	var out: String = ""
+	var parts: PackedStringArray = PackedStringArray()
 	var idx: int = 0
 	var length: int = text.length()
 	while idx < length:
 		var open_pos: int = text.find("[[", idx)
 		if open_pos < 0:
-			var seg_tail: String = text.substr(idx).replace("[", "[lb]")
-			out += _apply_emphasis_tags(
-				seg_tail, "[b][i]", "[/i][/b]", "[b]", "[/b]", "[i]", "[/i]", "[u]", "[/u]"
-			)
+			var seg_tail: String = text if idx == 0 else text.substr(idx)
+			_append_bbcode_runs(parts, seg_tail)
 			break
-		var seg_pre: String = text.substr(idx, open_pos - idx).replace("[", "[lb]")
-		out += _apply_emphasis_tags(
-			seg_pre, "[b][i]", "[/i][/b]", "[b]", "[/b]", "[i]", "[/i]", "[u]", "[/u]"
-		)
+		if open_pos > idx:
+			_append_bbcode_runs(parts, text.substr(idx, open_pos - idx))
 		var close_pos: int = text.find("]]", open_pos + 2)
 		if close_pos < 0:
-			var seg_rem: String = text.substr(open_pos).replace("[", "[lb]")
-			out += _apply_emphasis_tags(
-				seg_rem, "[b][i]", "[/i][/b]", "[b]", "[/b]", "[i]", "[/i]", "[u]", "[/u]"
-			)
+			_append_bbcode_runs(parts, text.substr(open_pos))
 			break
 		var note_inner: String = text.substr(open_pos + 2, close_pos - open_pos - 2)
-		out += "[i][color=#6EE7B7][lb][lb]%s]][/color][/i]" % note_inner.replace("[", "[lb]")
+		parts.append("[i][color=#6EE7B7][lb][lb]%s]][/color][/i]" % note_inner.replace("[", "[lb]"))
 		idx = close_pos + 2
-	return out
+	return "".join(parts)
+
+
+## Appends BBCode-escaped and styled emphasis runs for a non-note segment into `parts`.
+static func _append_bbcode_runs(parts: PackedStringArray, seg: String) -> void:
+	var runs: Array[Dictionary] = parse_inline_emphasis_runs(seg)
+	for run: Dictionary in runs:
+		var escaped: String = str(run.get("text", "")).replace("[", "[lb]")
+		var is_b: bool = bool(run.get("bold", false))
+		var is_i: bool = bool(run.get("italic", false))
+		var is_u: bool = bool(run.get("underline", false))
+		if not is_b and not is_i and not is_u:
+			parts.append(escaped)
+			continue
+		if is_b:
+			parts.append("[b]")
+		if is_i:
+			parts.append("[i]")
+		if is_u:
+			parts.append("[u]")
+		parts.append(escaped)
+		if is_u:
+			parts.append("[/u]")
+		if is_i:
+			parts.append("[/i]")
+		if is_b:
+			parts.append("[/b]")
 
 
 ## Formats inline Fountain 1.1 emphasis for printable HTML (strips inline `[[notes]]`).
 static func _format_inline_html(text: String) -> String:
 	var no_notes: String = _strip_inline_notes(text)
-	var escaped: String = _escape_html(no_notes)
-	return _apply_emphasis_tags(
-		escaped, "<strong><em>", "</em></strong>", "<strong>", "</strong>",
-		"<em>", "</em>", "<u>", "</u>"
-	)
+	var runs: Array[Dictionary] = parse_inline_emphasis_runs(no_notes)
+	if runs.is_empty():
+		return ""
+	var parts: PackedStringArray = PackedStringArray()
+	for run: Dictionary in runs:
+		var escaped: String = _escape_html(str(run.get("text", "")))
+		var is_b: bool = bool(run.get("bold", false))
+		var is_i: bool = bool(run.get("italic", false))
+		var is_u: bool = bool(run.get("underline", false))
+		if not is_b and not is_i and not is_u:
+			parts.append(escaped)
+			continue
+		if is_b:
+			parts.append("<strong>")
+		if is_i:
+			parts.append("<em>")
+		if is_u:
+			parts.append("<u>")
+		parts.append(escaped)
+		if is_u:
+			parts.append("</u>")
+		if is_i:
+			parts.append("</em>")
+		if is_b:
+			parts.append("</strong>")
+	return "".join(parts)
 
 
 ## Removes inline `[[...]]` notes from printable HTML text.
 static func _strip_inline_notes(text: String) -> String:
-	var out: String = ""
+	if not text.contains("[["):
+		return text.strip_edges()
+	var parts: PackedStringArray = PackedStringArray()
 	var idx: int = 0
 	var length: int = text.length()
 	while idx < length:
 		var open_pos: int = text.find("[[", idx)
 		if open_pos < 0:
-			out += text.substr(idx)
+			parts.append(text.substr(idx))
 			break
-		out += text.substr(idx, open_pos - idx)
+		if open_pos > idx:
+			parts.append(text.substr(idx, open_pos - idx))
 		var close_pos: int = text.find("]]", open_pos + 2)
 		if close_pos < 0:
-			out += text.substr(open_pos)
+			parts.append(text.substr(open_pos))
 			break
 		idx = close_pos + 2
-	return out.strip_edges()
+	return "".join(parts).strip_edges()
 
 
 ## Tokenizes Fountain inline emphasis (`***`, `**`, `*`, `_`, `\*`, `\_`) into ordered style runs.
@@ -1915,63 +1961,103 @@ static func _parse_emphasis_into(
 	depth: int,
 	runs: Array[Dictionary]
 ) -> void:
-	var plain_buf: String = ""
+	if depth > 0 and not text.contains("*") and not text.contains("_") and not text.contains("\\"):
+		_push_style_run(runs, text, bold, italic, underline)
+		return
+	_parse_emphasis_scan_calls += 1
+	var plain_chunks: PackedStringArray = PackedStringArray()
+	var plain_start: int = 0
 	var i: int = 0
 	var n: int = text.length()
 	while i < n:
-		var ch: String = text.substr(i, 1)
-		if ch == "\\" and i + 1 < n:
-			var next_ch: String = text.substr(i + 1, 1)
-			if next_ch == "*" or next_ch == "_":
-				plain_buf += next_ch
+		var code: int = text.unicode_at(i)
+		if code == 92 and i + 1 < n:
+			var next_code: int = text.unicode_at(i + 1)
+			if next_code == 42 or next_code == 95:
+				if i > plain_start:
+					plain_chunks.append(text.substr(plain_start, i - plain_start))
+				plain_start = i + 1
 				i += 2
 				continue
 		if depth < 4:
-			if text.substr(i, 3) == "***":
-				var close_bi: int = text.find("***", i + 3)
-				if close_bi > i + 3:
-					_push_style_run(runs, plain_buf, bold, italic, underline)
-					plain_buf = ""
-					_parse_emphasis_into(
-						text.substr(i + 3, close_bi - i - 3), true, true, underline, depth + 1, runs
-					)
-					i = close_bi + 3
-					continue
-			if text.substr(i, 2) == "**":
-				var close_b: int = text.find("**", i + 2)
-				if close_b > i + 2:
-					_push_style_run(runs, plain_buf, bold, italic, underline)
-					plain_buf = ""
-					_parse_emphasis_into(
-						text.substr(i + 2, close_b - i - 2), true, italic, underline, depth + 1, runs
-					)
-					i = close_b + 2
-					continue
-			if ch == "*":
+			if code == 42:
+				if (
+					i + 2 < n
+					and text.unicode_at(i + 1) == 42
+					and text.unicode_at(i + 2) == 42
+				):
+					var close_bi: int = text.find("***", i + 3)
+					if close_bi > i + 3:
+						_flush_plain_chunks(
+							text, plain_start, i, plain_chunks, runs, bold, italic, underline
+						)
+						_parse_emphasis_into(
+							text.substr(i + 3, close_bi - i - 3),
+							true, true, underline, depth + 1, runs
+						)
+						i = close_bi + 3
+						plain_start = i
+						continue
+				if i + 1 < n and text.unicode_at(i + 1) == 42:
+					var close_b: int = text.find("**", i + 2)
+					if close_b > i + 2:
+						_flush_plain_chunks(
+							text, plain_start, i, plain_chunks, runs, bold, italic, underline
+						)
+						_parse_emphasis_into(
+							text.substr(i + 2, close_b - i - 2),
+							true, italic, underline, depth + 1, runs
+						)
+						i = close_b + 2
+						plain_start = i
+						continue
 				var close_i: int = _find_single_emphasis_close(text, i + 1, "*")
 				if close_i > i + 1:
-					_push_style_run(runs, plain_buf, bold, italic, underline)
-					plain_buf = ""
+					_flush_plain_chunks(
+						text, plain_start, i, plain_chunks, runs, bold, italic, underline
+					)
 					_parse_emphasis_into(
-						text.substr(i + 1, close_i - i - 1), bold, true, underline, depth + 1, runs
+						text.substr(i + 1, close_i - i - 1),
+						bold, true, underline, depth + 1, runs
 					)
 					i = close_i + 1
+					plain_start = i
 					continue
-			if ch == "_":
+			elif code == 95:
 				var prev_word: bool = i > 0 and _is_word_char(text.substr(i - 1, 1))
 				if not prev_word:
 					var close_u: int = _find_underline_close(text, i + 1)
 					if close_u > i + 1:
-						_push_style_run(runs, plain_buf, bold, italic, underline)
-						plain_buf = ""
+						_flush_plain_chunks(
+							text, plain_start, i, plain_chunks, runs, bold, italic, underline
+						)
 						_parse_emphasis_into(
-							text.substr(i + 1, close_u - i - 1), bold, italic, true, depth + 1, runs
+							text.substr(i + 1, close_u - i - 1),
+							bold, italic, true, depth + 1, runs
 						)
 						i = close_u + 1
+						plain_start = i
 						continue
-		plain_buf += ch
 		i += 1
-	_push_style_run(runs, plain_buf, bold, italic, underline)
+	_flush_plain_chunks(text, plain_start, n, plain_chunks, runs, bold, italic, underline)
+
+
+## Flushes accumulated plain slice chunks into `runs` and clears `plain_chunks`.
+static func _flush_plain_chunks(
+	text: String,
+	plain_start: int,
+	plain_end: int,
+	plain_chunks: PackedStringArray,
+	runs: Array[Dictionary],
+	bold: bool,
+	italic: bool,
+	underline: bool
+) -> void:
+	if plain_end > plain_start:
+		plain_chunks.append(text.substr(plain_start, plain_end - plain_start))
+	if not plain_chunks.is_empty():
+		_push_style_run(runs, "".join(plain_chunks), bold, italic, underline)
+		plain_chunks.clear()
 
 
 ## Appends a non-empty style run to `runs`, merging with the previous run if styles match.
@@ -2001,70 +2087,17 @@ static func _push_style_run(
 	})
 
 
-## Converts Fountain inline `***`, `**`, `*`, and `_` emphasis markers into target tags.
-static func _apply_emphasis_tags(
-	text: String,
-	bi_o: String,
-	bi_c: String,
-	b_o: String,
-	b_c: String,
-	i_o: String,
-	i_c: String,
-	u_o: String,
-	u_c: String
-) -> String:
-	var out: String = ""
-	var i: int = 0
-	var n: int = text.length()
-	while i < n:
-		var ch: String = text.substr(i, 1)
-		if ch == "\\" and i + 1 < n:
-			var next_ch: String = text.substr(i + 1, 1)
-			if next_ch == "*" or next_ch == "_":
-				out += next_ch
-				i += 2
-				continue
-		if text.substr(i, 3) == "***":
-			var close_bi: int = text.find("***", i + 3)
-			if close_bi > i + 3:
-				out += bi_o + text.substr(i + 3, close_bi - i - 3) + bi_c
-				i = close_bi + 3
-				continue
-		if text.substr(i, 2) == "**":
-			var close_b: int = text.find("**", i + 2)
-			if close_b > i + 2:
-				out += b_o + text.substr(i + 2, close_b - i - 2) + b_c
-				i = close_b + 2
-				continue
-		if ch == "*":
-			var close_i: int = _find_single_emphasis_close(text, i + 1, "*")
-			if close_i > i + 1:
-				out += i_o + text.substr(i + 1, close_i - i - 1) + i_c
-				i = close_i + 1
-				continue
-		if ch == "_":
-			var prev_word: bool = i > 0 and _is_word_char(text.substr(i - 1, 1))
-			if not prev_word:
-				var close_u: int = _find_underline_close(text, i + 1)
-				if close_u > i + 1:
-					out += u_o + text.substr(i + 1, close_u - i - 1) + u_c
-					i = close_u + 1
-					continue
-		out += ch
-		i += 1
-	return out
-
-
 ## Finds the matching closing `*` skipping escaped `\*` and `**` runs.
 static func _find_single_emphasis_close(text: String, start_idx: int, marker: String) -> int:
 	var n: int = text.length()
+	var marker_code: int = marker.unicode_at(0)
 	var j: int = start_idx
 	while j < n:
-		var ch: String = text.substr(j, 1)
-		if ch == "\\" and j + 1 < n:
+		var code: int = text.unicode_at(j)
+		if code == 92 and j + 1 < n:
 			j += 2
 			continue
-		if ch == marker:
+		if code == marker_code:
 			return j
 		j += 1
 	return -1
@@ -2075,11 +2108,11 @@ static func _find_underline_close(text: String, start_idx: int) -> int:
 	var n: int = text.length()
 	var j: int = start_idx
 	while j < n:
-		var ch: String = text.substr(j, 1)
-		if ch == "\\" and j + 1 < n:
+		var code: int = text.unicode_at(j)
+		if code == 92 and j + 1 < n:
 			j += 2
 			continue
-		if ch == "_":
+		if code == 95:
 			var next_word: bool = j + 1 < n and _is_word_char(text.substr(j + 1, 1))
 			if not next_word:
 				return j
