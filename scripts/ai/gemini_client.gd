@@ -275,7 +275,11 @@ func _poll_connecting(status: HTTPClient.Status) -> bool:
 		HTTPClient.STATUS_RESOLVING, HTTPClient.STATUS_CONNECTING:
 			return false
 		HTTPClient.STATUS_CONNECTED:
-			var headers: PackedStringArray = PackedStringArray([HEADER_JSON])
+			var clean_key: String = _active_api_key.strip_edges()
+			if clean_key.is_empty():
+				_finish_stream(true, Loc.t("err_gemini_key_missing"))
+				return false
+			var headers: PackedStringArray = _build_auth_headers(clean_key, true)
 			var req_err: Error = _http_client.request(
 				HTTPClient.METHOD_POST,
 				_pending_uri,
