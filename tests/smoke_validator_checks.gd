@@ -3,6 +3,7 @@ extends RefCounted
 
 const LocV2Cls = preload("res://scripts/ui/loc_v2.gd")
 
+const ProjectPacingBarCls = preload("res://scripts/ui/project_pacing_bar.gd")
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 const RepairPromptBuilderCls = preload("res://scripts/ai/repair_prompt_builder.gd")
 const StructuralValidatorCls = preload("res://scripts/data/structural_validator.gd")
@@ -666,3 +667,276 @@ static func _test_project_pacing_stats(check_fn: Callable) -> void:
 		and absf(float(stats.get("scripted_coverage_pct", 0.0)) - 66.6667) < 0.1,
 		"Project pacing computes scripted beat coverage (2/3 = 66.7%)"
 	)
+	var kgb_br: Dictionary = stats.get("branching", {})
+	check_fn.call(
+		str(stats.get("framework_mix", "")) == "kgb"
+		and int(stats.get("unique_beats_max", 0)) == 55
+		and not bool(kgb_br.get("has_branching", true))
+		and int(kgb_br.get("total_links", -1)) == 0,
+		"Pure KGB linear project reports framework_mix='kgb', max=55, and no branching"
+	)
+	_test_multi_framework_and_branching_pacing(check_fn)
+
+
+## Verifies Propp, Campbell, Custom, Mixed, and branching pacing stats + ProjectPacingBar UI.
+static func _test_multi_framework_and_branching_pacing(check_fn: Callable) -> void:
+	var propp_proj: Dictionary = ProjectSchemaCls.create_game_project(
+		"pacing_propp", "Propp Pacing", "Chapter 1", 3, 3, 4
+	)
+	var propp_ch: Dictionary = (propp_proj["chapters"] as Array)[0]
+	(propp_ch["matrix"] as Dictionary)["deck_source"] = "propp"
+	var p_cells: Dictionary = (propp_ch["matrix"] as Dictionary)["cells"]
+	p_cells["a0_r0_c0"] = {
+		"beat_uid": "b_1", "seq_code": "0100", "beat_ids": [],
+		"custom_title": "β Absentation",
+		"framework_meta": {
+			"framework_id": "propp", "stage_id": "propp_1", "propp_symbol": "β"
+		}
+	}
+	p_cells["a0_r0_c1"] = {
+		"beat_uid": "b_2", "seq_code": "0110", "beat_ids": [],
+		"custom_title": "A Villainy",
+		"framework_meta": {
+			"framework_id": "propp", "stage_id": "propp_8", "propp_symbol": "A"
+		}
+	}
+	p_cells["a0_r0_c2"] = {
+		"beat_uid": "b_3", "seq_code": "0120", "beat_ids": [],
+		"custom_title": "A Villainy",
+		"framework_meta": {
+			"framework_id": "propp", "stage_id": "propp_8", "propp_symbol": "A"
+		}
+	}
+	p_cells["a1_r0_c0"] = {
+		"beat_uid": "b_4", "seq_code": "0130", "beat_ids": [],
+		"custom_title": "β Absentation",
+		"framework_meta": {
+			"framework_id": "propp", "stage_id": "propp_1", "propp_symbol": "β"
+		}
+	}
+	p_cells["a1_r0_c1"] = {
+		"beat_uid": "b_5", "seq_code": "0140", "beat_ids": [],
+		"custom_title": "↑ Departure",
+		"framework_meta": {
+			"framework_id": "propp", "stage_id": "propp_11", "propp_symbol": "↑"
+		}
+	}
+	var p_stats: Dictionary = ProjectSchemaCls.compute_project_pacing_stats(propp_proj)
+	var p_entries: Array = p_stats.get("frequency_entries", [])
+	check_fn.call(
+		int(p_stats.get("total_beats", 0)) == 5
+		and int(p_stats.get("unique_beats_count", 0)) == 3
+		and int(p_stats.get("unique_beats_max", 0)) == 31
+		and str(p_stats.get("framework_mix", "")) == "propp"
+		and p_entries.size() == 3
+		and str((p_entries[0] as Dictionary).get("label", "")) == "β"
+		and not str((p_entries[0] as Dictionary).get("tooltip", "")).is_empty(),
+		"Propp project reports 5 beats, 3/31 unique, and 3 labeled frequency entries"
+	)
+
+	var camp_proj: Dictionary = ProjectSchemaCls.create_game_project(
+		"pacing_camp", "Campbell Pacing", "Chapter 1", 3, 3, 4
+	)
+	var camp_ch: Dictionary = (camp_proj["chapters"] as Array)[0]
+	(camp_ch["matrix"] as Dictionary)["deck_source"] = "campbell"
+	var c_cells: Dictionary = (camp_ch["matrix"] as Dictionary)["cells"]
+	c_cells["a0_r0_c0"] = {
+		"beat_uid": "b_1", "seq_code": "0100", "beat_ids": [],
+		"custom_title": "1. Ordinary World",
+		"framework_meta": {"framework_id": "campbell", "stage_id": "campbell_1"}
+	}
+	c_cells["a0_r0_c1"] = {
+		"beat_uid": "b_2", "seq_code": "0110", "beat_ids": [],
+		"custom_title": "2. Call to Adventure",
+		"framework_meta": {"framework_id": "campbell", "stage_id": "campbell_2"}
+	}
+	var c_stats: Dictionary = ProjectSchemaCls.compute_project_pacing_stats(camp_proj)
+	check_fn.call(
+		int(c_stats.get("total_beats", 0)) == 2
+		and int(c_stats.get("unique_beats_count", 0)) == 2
+		and int(c_stats.get("unique_beats_max", 0)) == 12
+		and str(c_stats.get("framework_mix", "")) == "campbell",
+		"Campbell project reports 2 beats, 2/12 unique, and framework_mix='campbell'"
+	)
+
+	var cust_proj: Dictionary = ProjectSchemaCls.create_game_project(
+		"pacing_cust", "Custom Pacing", "Chapter 1", 3, 3, 4
+	)
+	var cust_ch: Dictionary = (cust_proj["chapters"] as Array)[0]
+	(cust_ch["matrix"] as Dictionary)["deck_source"] = "custom"
+	var u_cells: Dictionary = (cust_ch["matrix"] as Dictionary)["cells"]
+	u_cells["a0_r0_c0"] = {
+		"beat_uid": "b_1", "seq_code": "0100", "beat_ids": [], "custom_title": "Bridge Ambush"
+	}
+	u_cells["a0_r0_c1"] = {
+		"beat_uid": "b_2", "seq_code": "0110", "beat_ids": [], "custom_title": "  bridge ambush  "
+	}
+	u_cells["a0_r0_c2"] = {
+		"beat_uid": "b_3", "seq_code": "0120", "beat_ids": [], "custom_title": "Vault Escape"
+	}
+	var u_stats: Dictionary = ProjectSchemaCls.compute_project_pacing_stats(cust_proj)
+	check_fn.call(
+		int(u_stats.get("total_beats", 0)) == 3
+		and int(u_stats.get("unique_beats_count", 0)) == 2
+		and int(u_stats.get("unique_beats_max", -1)) == 0
+		and str(u_stats.get("framework_mix", "")) == "custom",
+		"Custom project deduplicates normalized titles and omits fixed denominator (max=0)"
+	)
+
+	var mix_proj: Dictionary = ProjectSchemaCls.create_game_project(
+		"pacing_mix", "Mixed Pacing", "Chapter 1", 3, 3, 4
+	)
+	var mix_ch: Dictionary = (mix_proj["chapters"] as Array)[0]
+	var m_cells: Dictionary = (mix_ch["matrix"] as Dictionary)["cells"]
+	m_cells["a0_r0_c0"] = {
+		"beat_uid": "b_1", "seq_code": "0100", "beat_ids": [1], "custom_title": ""
+	}
+	m_cells["a0_r0_c1"] = {
+		"beat_uid": "b_2", "seq_code": "0110", "beat_ids": [],
+		"custom_title": "A Villainy",
+		"framework_meta": {
+			"framework_id": "propp", "stage_id": "propp_8", "propp_symbol": "A"
+		}
+	}
+	var m_stats: Dictionary = ProjectSchemaCls.compute_project_pacing_stats(mix_proj)
+	check_fn.call(
+		int(m_stats.get("total_beats", 0)) == 2
+		and int(m_stats.get("unique_beats_count", 0)) == 2
+		and int(m_stats.get("unique_beats_max", -1)) == 0
+		and str(m_stats.get("framework_mix", "")) == "mixed",
+		"Mixed-deck project reports framework_mix='mixed' and no fixed denominator (max=0)"
+	)
+
+	var br_proj: Dictionary = ProjectSchemaCls.create_game_project(
+		"pacing_branch", "Branching Pacing", "Chapter 1", 3, 3, 4
+	)
+	var br_ch: Dictionary = (br_proj["chapters"] as Array)[0]
+	var b_cells: Dictionary = (br_ch["matrix"] as Dictionary)["cells"]
+	b_cells["a0_r0_c0"] = {
+		"beat_uid": "b_1", "seq_code": "0100", "beat_ids": [1],
+		"links": [
+			{"target": "b_2", "label": "Left"},
+			{"target": "b_3", "label": "Right"},
+			{"target": "missing_999", "label": "Broken"}
+		]
+	}
+	b_cells["a0_r0_c1"] = {
+		"beat_uid": "b_2", "seq_code": "0110", "beat_ids": [4],
+		"links": [{"target": "b_4", "label": "Continue"}]
+	}
+	b_cells["a1_r0_c0"] = {
+		"beat_uid": "b_3", "seq_code": "0120", "beat_ids": [7], "links": []
+	}
+	b_cells["a1_r0_c1"] = {
+		"beat_uid": "b_4", "seq_code": "0130", "beat_ids": [12],
+		"links": [{"target": "b_2", "label": "Loop"}]
+	}
+	b_cells["a2_r0_c0"] = {
+		"beat_uid": "b_5", "seq_code": "0140", "beat_ids": [15], "links": []
+	}
+	var br_stats: Dictionary = ProjectSchemaCls.compute_project_pacing_stats(br_proj)
+	var br: Dictionary = br_stats.get("branching", {})
+	check_fn.call(
+		bool(br.get("has_branching", false))
+		and int(br.get("total_links", 0)) == 5
+		and int(br.get("branching_beats_count", 0)) == 1
+		and int(br.get("max_fan_out", 0)) == 3
+		and int(br.get("dangling_links_count", 0)) == 1
+		and int(br.get("unreachable_beats_count", 0)) == 1
+		and int(br.get("dead_end_beats_count", 0)) == 1,
+		"Branching health computes links, branches, fan-out, dangling, unreachable, dead-ends"
+	)
+
+	var loc_ok: bool = true
+	for lk: String in [
+		"pacing_unique_beats_ratio_fmt", "pacing_unique_beats_plain_fmt",
+		"pacing_deck_kgb", "pacing_deck_propp", "pacing_deck_campbell",
+		"pacing_deck_custom", "pacing_deck_mixed", "pacing_branching_title",
+		"pacing_branch_links_fmt", "pacing_branch_beats_fmt",
+		"pacing_branch_max_fanout_fmt", "pacing_branch_dangling_fmt",
+		"pacing_branch_unreachable_fmt", "pacing_branch_dead_ends_fmt"
+	]:
+		var entry: Dictionary = LocV2Cls.STRINGS_V2.get(lk, {})
+		var en_s: String = str(entry.get("en", ""))
+		var ru_s: String = str(entry.get("ru", ""))
+		if en_s.is_empty() or ru_s.is_empty() or en_s == ru_s:
+			loc_ok = false
+	check_fn.call(loc_ok, "LocV2 has distinct EN and RU strings for all pacing & branching keys")
+
+	var main_loop: MainLoop = Engine.get_main_loop()
+	if main_loop is SceneTree:
+		_test_pacing_bar_ui_states(
+			(main_loop as SceneTree).root,
+			propp_proj, camp_proj, cust_proj, br_proj, check_fn
+		)
+
+
+## Verifies ProjectPacingBar rendering across Propp, Campbell, Custom, Branching, and EN/RU toggle.
+static func _test_pacing_bar_ui_states(
+	root: Node,
+	propp_proj: Dictionary,
+	camp_proj: Dictionary,
+	cust_proj: Dictionary,
+	br_proj: Dictionary,
+	check_fn: Callable
+) -> void:
+	var prev_lang: String = Loc.lang
+	Loc.set_lang("en")
+	var bar: PanelContainer = ProjectPacingBarCls.new()
+	root.add_child(bar)
+
+	bar.refresh_from_project(propp_proj)
+	var total_lbl: Label = bar.get(&"_total_lbl") as Label
+	var unique_lbl: Label = bar.get(&"_unique_lbl") as Label
+	var hist_row: HBoxContainer = bar.get(&"_histogram_row") as HBoxContainer
+	var br_row: HFlowContainer = bar.get(&"_branching_row") as HFlowContainer
+	check_fn.call(
+		total_lbl.text == "Beats: 5"
+		and unique_lbl.text == "Unique: 3 / 31"
+		and not br_row.visible,
+		"ProjectPacingBar renders Propp 'Beats: 5', 'Unique: 3 / 31', and hides branching row"
+	)
+
+	bar.refresh_from_project(camp_proj)
+	check_fn.call(
+		unique_lbl.text == "Unique: 2 / 12",
+		"ProjectPacingBar renders Campbell 'Unique: 2 / 12'"
+	)
+
+	bar.refresh_from_project(cust_proj)
+	check_fn.call(
+		unique_lbl.text == "Unique: 2" and not unique_lbl.text.contains("/ 55"),
+		"ProjectPacingBar renders Custom 'Unique: 2' without / 55 denominator"
+	)
+
+	bar.refresh_from_project(br_proj)
+	var live_badges: int = 0
+	for br_child: Node in br_row.get_children():
+		if not br_child.is_queued_for_deletion():
+			live_badges += 1
+	check_fn.call(
+		br_row.visible and live_badges == 7,
+		"ProjectPacingBar shows branching health row with 7 badges when links exist"
+	)
+
+	bar.call(&"_on_toggle_pressed")
+	check_fn.call(
+		not hist_row.visible and not br_row.visible,
+		"ProjectPacingBar toggle collapses both histogram and branching rows"
+	)
+	bar.call(&"_on_toggle_pressed")
+	check_fn.call(
+		hist_row.visible and br_row.visible,
+		"ProjectPacingBar toggle expands both histogram and branching rows"
+	)
+
+	Loc.set_lang("ru")
+	bar.apply_localization()
+	check_fn.call(
+		total_lbl.text.begins_with("Битов:") and unique_lbl.text.begins_with("Уникальных:"),
+		"ProjectPacingBar apply_localization re-renders RU labels without recomputing stats"
+	)
+
+	Loc.set_lang(prev_lang)
+	root.remove_child(bar)
+	bar.free()
