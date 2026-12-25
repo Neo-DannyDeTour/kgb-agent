@@ -576,6 +576,7 @@ func _test_localization_keys() -> void:
 		"outgoing_links_empty_hint",
 		"outgoing_links_missing_fmt",
 		"outgoing_links_no_targets",
+		"outgoing_links_target_fmt",
 		"outgoing_links_badge_tip_fmt",
 		"val_issue_unaddressed_branches_fmt"
 	]
@@ -587,3 +588,87 @@ func _test_localization_keys() -> void:
 		if en_s.is_empty() or ru_s.is_empty() or en_s == ru_s:
 			all_ok = false
 	_check(all_ok, "LocV2 provides distinct EN and RU strings for all new link & validator keys")
+
+	var ds: Node = root.get_node_or_null("/root/DataStore")
+	var prev_lang: String = str(ds.get(&"language")) if ds != null else "en"
+	var ble_gd: GDScript = ResourceLoader.load("res://scripts/ui/beat_links_editor.gd") as GDScript
+	var editor: VBoxContainer = ble_gd.new()
+	root.add_child(editor)
+	var proj: Dictionary = _make_branching_project()
+	if ds != null:
+		ds.set(&"language", "en")
+	editor.call(
+		&"setup", proj, "ch_1", "b_3",
+		[{"target": "ch_1::b_4", "label": "Force the hatch", "condition": "has_crowbar"}]
+	)
+	var rows_vbox: VBoxContainer = editor.get(&"_rows_vbox") as VBoxContainer
+	var en_opts: Array = editor.call(&"get_target_options")
+	var en_lbl: String = (
+		str((en_opts[0] as Dictionary).get("label", "")) if not en_opts.is_empty() else ""
+	)
+	var en_tips_ok: bool = _check_row_tooltips(
+		rows_vbox,
+		str((LocV2Cls.STRINGS_V2["outgoing_links_up_tip"] as Dictionary)["en"]),
+		str((LocV2Cls.STRINGS_V2["outgoing_links_down_tip"] as Dictionary)["en"]),
+		str((LocV2Cls.STRINGS_V2["outgoing_links_remove_tip"] as Dictionary)["en"])
+	)
+	_check(
+		en_lbl.begins_with("Ch 1 · ") and en_tips_ok,
+		"BeatLinksEditor formats EN target labels with 'Ch %d' and EN row tooltips"
+	)
+
+	if ds != null:
+		ds.set(&"language", "ru")
+	editor.call(&"apply_localization")
+	var ru_opts: Array = editor.call(&"get_target_options")
+	var ru_lbl: String = (
+		str((ru_opts[0] as Dictionary).get("label", "")) if not ru_opts.is_empty() else ""
+	)
+	var ru_search: String = (
+		str((ru_opts[0] as Dictionary).get("search_text", "")) if not ru_opts.is_empty() else ""
+	)
+	var ru_tips_ok: bool = _check_row_tooltips(
+		rows_vbox,
+		str((LocV2Cls.STRINGS_V2["outgoing_links_up_tip"] as Dictionary)["ru"]),
+		str((LocV2Cls.STRINGS_V2["outgoing_links_down_tip"] as Dictionary)["ru"]),
+		str((LocV2Cls.STRINGS_V2["outgoing_links_remove_tip"] as Dictionary)["ru"])
+	)
+	var serialized: Array = editor.call(&"get_links")
+	var clean_keys: bool = (
+		serialized.size() == 1
+		and not (serialized[0] as Dictionary).has("_row_key")
+		and (serialized[0] as Dictionary).size() == 3
+	)
+	_check(
+		ru_lbl.begins_with("Гл. 1 · ") and ru_search.contains("гл. 1") and ru_tips_ok and clean_keys,
+		"BeatLinksEditor updates RU target labels, search_text, and tooltips on apply_localization()"
+	)
+
+	if ds != null:
+		ds.set(&"language", prev_lang)
+	root.remove_child(editor)
+	editor.free()
+
+
+func _check_row_tooltips(
+	rows_vbox: VBoxContainer, up_tip: String, down_tip: String, rm_tip: String
+) -> bool:
+	if rows_vbox == null or rows_vbox.get_child_count() == 0:
+		return false
+	var found_up: bool = false
+	var found_down: bool = false
+	var found_rm: bool = false
+	var stack: Array[Node] = [rows_vbox]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is Button:
+			var btn: Button = cur
+			if btn.text == "↑" and btn.tooltip_text == up_tip:
+				found_up = true
+			elif btn.text == "↓" and btn.tooltip_text == down_tip:
+				found_down = true
+			elif btn.text == "✕" and btn.tooltip_text == rm_tip:
+				found_rm = true
+		for child: Node in cur.get_children():
+			stack.append(child)
+	return found_up and found_down and found_rm
