@@ -62,6 +62,23 @@ static func test_about_and_updates(root: Node, data_store: Node, check_fn: Calla
 		"DataStore.auto_check_updates defaults to false (offline-first)"
 	)
 
+	var docs_url: String = AboutDialogCls.DOCS_URL
+	var community_url: String = AboutDialogCls.DISCUSSIONS_URL
+	check_fn.call(
+		SafeLauncherCls.is_valid_web_url(docs_url)
+		and docs_url.begins_with("https://github.com/Neo-DannyDeTour/kgb-agent")
+		and not docs_url.contains("neo-dannydetour.github.io")
+		and not docs_url.contains("/discussions"),
+		"AboutDialog.DOCS_URL targets live GitHub repository docs"
+	)
+	check_fn.call(
+		SafeLauncherCls.is_valid_web_url(community_url)
+		and community_url == "https://github.com/Neo-DannyDeTour/kgb-agent/issues"
+		and not community_url.contains("neo-dannydetour.github.io")
+		and not community_url.contains("/discussions"),
+		"AboutDialog.DISCUSSIONS_URL targets live GitHub Issues page"
+	)
+
 	var bug_url: String = AboutDialogCls.build_bug_report_url("1.2.0", "Linux")
 	check_fn.call(
 		SafeLauncherCls.is_valid_web_url(bug_url) and bug_url.contains("version=v1.2.0"),
