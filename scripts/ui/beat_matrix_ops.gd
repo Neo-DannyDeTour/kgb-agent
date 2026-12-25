@@ -11,6 +11,9 @@ const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 ## ProppArchetypeLinks preload for preserving card framework_meta.
 const ProppArchetypeLinksCls = preload("res://scripts/data/propp_archetype_links.gd")
 
+## EntityRegistry preload for normalizing linked Game Bible entity tags.
+const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
+
 
 ## Initializes or normalizes `matrix["act_slot_counts"]` (one `int >= 1` per Act).
 static func ensure_act_slot_counts(matrix: Dictionary) -> Array[int]:
@@ -184,7 +187,7 @@ static func move_selected_cells_insert(
 	return true
 
 
-## Builds a Beat Bank card dictionary from a matrix cell preserving `beat_uid` and `seq_code`.
+## Builds a Beat Bank card dictionary from a matrix cell preserving metadata and `entity_tags`.
 static func build_bank_card_from_cell(cell: Dictionary, bank_uid: String) -> Dictionary:
 	var synopsis: String = (
 		str(cell.get("synopsis", "")) if cell.has("synopsis") else str(cell.get("notes", ""))
@@ -198,11 +201,9 @@ static func build_bank_card_from_cell(cell: Dictionary, bank_uid: String) -> Dic
 		"synopsis": synopsis,
 		"notes": str(cell.get("notes", "")),
 		"color_tag": str(cell.get("color_tag", "")).strip_edges().to_lower(),
-		"locked": bool(cell.get("locked", false))
+		"locked": bool(cell.get("locked", false)),
+		"entity_tags": EntityRegistryCls.normalize_entity_tags(cell.get("entity_tags"))
 	}
-	var tags_var: Variant = cell.get("entity_tags")
-	if tags_var is Dictionary:
-		card["entity_tags"] = (tags_var as Dictionary).duplicate(true)
 	ProppArchetypeLinksCls.copy_framework_meta(cell, card)
 	return card
 

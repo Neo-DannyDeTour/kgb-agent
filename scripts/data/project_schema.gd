@@ -688,6 +688,9 @@ static func _normalize_chapters(chapters_var: Variant) -> Array:
 					)
 					if not b_fm.is_empty():
 						b_dict["framework_meta"] = b_fm
+					b_dict["entity_tags"] = EntityRegistryCls.normalize_entity_tags(
+						b_dict.get("entity_tags")
+					)
 			ch["beat_bank"] = norm_bank
 			ch["propp"] = normalize_chapter_propp(src.get("propp"))
 			var mods_var: Variant = src.get("backtracking_mods")

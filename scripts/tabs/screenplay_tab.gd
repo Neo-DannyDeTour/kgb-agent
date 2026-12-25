@@ -627,7 +627,7 @@ func _commit_title_edit() -> bool:
 	_refresh_preview()
 	return saved
 
-## Commits unified screenplay body to both `beat_scripts[skey]` and `cell["notes"]`.
+## Commits Fountain screenplay body to `beat_scripts[skey]` without modifying `cell["notes"]`.
 func _commit_script_edit(custom_label: String = "") -> bool:
 	if not _dirty_script or _loading_ui or _current_beat.is_empty():
 		return false
