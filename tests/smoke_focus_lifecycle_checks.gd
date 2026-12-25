@@ -54,6 +54,7 @@ static func _test_focus_lifecycle(root: Node, check_fn: Callable) -> void:
 	_test_entity_tag_picker_keys_and_focus(root, check_fn)
 	_test_beat_slot_dialog_picker_and_chips(root, check_fn)
 	_test_entity_registry_panel_focus(root, check_fn)
+	_test_sub_view_focus_handoff(root, check_fn)
 
 
 static func _make_key_event(keycode: Key) -> InputEventKey:
@@ -545,4 +546,157 @@ static func _test_entity_registry_panel_focus(root: Node, check_fn: Callable) ->
 		)
 	root.remove_child(panel)
 	panel.free()
+
+
+static func _is_descendant_or_self(ancestor: Node, node: Node) -> bool:
+	if ancestor == null or node == null:
+		return false
+	return node == ancestor or ancestor.is_ancestor_of(node)
+
+
+static func _test_sub_view_focus_handoff(root: Node, check_fn: Callable) -> void:
+	_test_propp_lab_sub_view_focus(root, check_fn)
+	_test_beats_library_sub_view_focus(root, check_fn)
+	_test_frameworks_sub_view_focus(root, check_fn)
+
+
+static func _test_propp_lab_sub_view_focus(root: Node, check_fn: Callable) -> void:
+	var res: Resource = ResourceLoader.load("res://scenes/tabs/propp_lab_tab.tscn")
+	if not (res is PackedScene):
+		check_fn.call(false, "propp_lab_tab.tscn failed to load for sub-view focus check")
+		return
+	var external_btn: Button = Button.new()
+	root.add_child(external_btn)
+	var tab: Control = (res as PackedScene).instantiate() as Control
+	root.add_child(tab)
+	var sub_tabs: TabContainer = tab.get(&"_sub_view_tabs") as TabContainer
+	var clone_btn: Button = tab.get(&"_clone_formula_btn") as Button
+	var vp: Viewport = tab.get_viewport()
+
+	external_btn.grab_focus()
+	tab.visible = false
+	tab.call(&"_switch_sub_view", 1)
+	check_fn.call(
+		vp.gui_get_focus_owner() == external_btn,
+		"ProppLabTab _switch_sub_view does not steal focus when parent tab is hidden"
+	)
+
+	tab.visible = true
+	tab.call(&"_switch_sub_view", 1)
+	clone_btn.grab_focus()
+	tab.call(&"_on_clone_formula_pressed")
+	var released_hidden: bool = vp.gui_get_focus_owner() != clone_btn
+	var pane0: Control = sub_tabs.get_tab_control(0)
+	FocusLifecycleCls._focus_view_deferred(weakref(pane0), null)
+	var owner0: Control = vp.gui_get_focus_owner()
+	check_fn.call(
+		sub_tabs.current_tab == 0
+		and released_hidden
+		and FocusLifecycleCls.is_focusable(owner0)
+		and _is_descendant_or_self(pane0, owner0),
+		"ProppLabTab _on_clone_formula_pressed releases hidden focus and focuses PaletteView"
+	)
+
+	tab.call(&"_switch_sub_view", 2)
+	var released_tab0: bool = vp.gui_get_focus_owner() != owner0
+	var pane2: Control = sub_tabs.get_tab_control(2)
+	FocusLifecycleCls._focus_view_deferred(weakref(pane2), null)
+	var owner2: Control = vp.gui_get_focus_owner()
+	check_fn.call(
+		sub_tabs.current_tab == 2
+		and released_tab0
+		and FocusLifecycleCls.is_focusable(owner2)
+		and _is_descendant_or_self(pane2, owner2),
+		"ProppLabTab _switch_sub_view(2) releases hidden focus and focuses GuideView"
+	)
+
+	root.remove_child(tab)
+	tab.free()
+	root.remove_child(external_btn)
+	external_btn.free()
+
+
+static func _test_beats_library_sub_view_focus(root: Node, check_fn: Callable) -> void:
+	var res: Resource = ResourceLoader.load("res://scenes/tabs/beats_library_tab.tscn")
+	if not (res is PackedScene):
+		check_fn.call(false, "beats_library_tab.tscn failed to load for sub-view focus check")
+		return
+	var tab: Control = (res as PackedScene).instantiate() as Control
+	root.add_child(tab)
+	var sub_tabs: TabContainer = tab.get(&"_sub_view_tabs") as TabContainer
+	var search_edit: LineEdit = tab.get(&"_search_edit") as LineEdit
+	var vp: Viewport = tab.get_viewport()
+
+	tab.call(&"_switch_sub_view", 1)
+	var pane1: Control = sub_tabs.get_tab_control(1)
+	var tl_ctrl: Control = FocusLifecycleCls.find_first_focusable(pane1)
+	if tl_ctrl != null:
+		tl_ctrl.grab_focus()
+	tab.call(&"_on_open_beat_in_library", 1)
+	var released_hidden: bool = tl_ctrl == null or vp.gui_get_focus_owner() != tl_ctrl
+	var pane0: Control = sub_tabs.get_tab_control(0)
+	FocusLifecycleCls._focus_view_deferred(weakref(pane0), null)
+	var owner0: Control = vp.gui_get_focus_owner()
+	check_fn.call(
+		sub_tabs.current_tab == 0
+		and released_hidden
+		and FocusLifecycleCls.is_focusable(owner0)
+		and _is_descendant_or_self(pane0, owner0),
+		"BeatsLibraryTab _on_open_beat_in_library releases hidden focus and focuses CatalogView"
+	)
+
+	tab.call(&"_switch_sub_view", 2)
+	var handled: bool = bool(tab.call(&"handle_shortcut_action", &"find"))
+	check_fn.call(
+		handled
+		and sub_tabs.current_tab == 0
+		and vp.gui_get_focus_owner() == search_edit,
+		"BeatsLibraryTab handle_shortcut_action(find) switches to Catalog and focuses _search_edit"
+	)
+
+	root.remove_child(tab)
+	tab.free()
+
+
+static func _test_frameworks_sub_view_focus(root: Node, check_fn: Callable) -> void:
+	var res: Resource = ResourceLoader.load("res://scenes/tabs/frameworks_lessons_tab.tscn")
+	if not (res is PackedScene):
+		check_fn.call(false, "frameworks_lessons_tab.tscn failed to load for sub-view focus check")
+		return
+	var tab: Control = (res as PackedScene).instantiate() as Control
+	root.add_child(tab)
+	var sub_tabs: TabContainer = tab.get(&"_sub_view_tabs") as TabContainer
+	var fw_search: LineEdit = tab.get(&"_framework_search_edit") as LineEdit
+	var craft_btn: Button = tab.get(&"_craft_sub_btn") as Button
+	var vp: Viewport = tab.get_viewport()
+
+	fw_search.grab_focus()
+	craft_btn.pressed.emit()
+	var released_hidden: bool = vp.gui_get_focus_owner() != fw_search
+	var pane1: Control = sub_tabs.get_tab_control(1)
+	FocusLifecycleCls._focus_view_deferred(weakref(pane1), null)
+	var owner1: Control = vp.gui_get_focus_owner()
+	check_fn.call(
+		sub_tabs.current_tab == 1
+		and released_hidden
+		and FocusLifecycleCls.is_focusable(owner1)
+		and _is_descendant_or_self(pane1, owner1),
+		"FrameworksLessonsTab sub-tab button releases hidden focus and focuses CraftView"
+	)
+
+	tab.call(&"_switch_sub_view", 3)
+	var released_pane1: bool = vp.gui_get_focus_owner() != owner1
+	var pane3: Control = sub_tabs.get_tab_control(3)
+	FocusLifecycleCls._focus_view_deferred(weakref(pane3), null)
+	var owner3: Control = vp.gui_get_focus_owner()
+	check_fn.call(
+		sub_tabs.current_tab == 3
+		and released_pane1
+		and FocusLifecycleCls.is_focusable(owner3)
+		and _is_descendant_or_self(pane3, owner3),
+		"FrameworksLessonsTab _switch_sub_view(3) releases hidden focus and focuses BooksView"
+	)
+
+	root.remove_child(tab)
+	tab.free()
 

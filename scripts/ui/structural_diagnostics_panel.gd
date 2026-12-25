@@ -203,6 +203,7 @@ func _build_ui() -> void:
 	_issues_rich.fit_content = false
 	_issues_rich.scroll_active = true
 	_issues_rich.selection_enabled = true
+	_issues_rich.focus_mode = Control.FOCUS_ALL
 	_issues_rich.custom_minimum_size = Vector2(0, 76)
 	_issues_rich.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_issues_rich.add_theme_font_size_override("normal_font_size", 12)
