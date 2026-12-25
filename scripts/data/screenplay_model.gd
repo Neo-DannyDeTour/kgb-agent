@@ -29,6 +29,9 @@ const MAX_NEIGHBOR_EXCERPT_CHARS: int = 600
 ## Leading characters that spreadsheet apps interpret as formula triggers (CWE-1236).
 const CSV_FORMULA_PREFIXES: String = "=+-@\t\r"
 
+## Instrumentation counter incremented on each `parse_fountain_ast()` call (used by perf tests).
+static var _parse_fountain_ast_calls: int = 0
+
 
 
 ## Returns true if a matrix cell dict contains a title, beat IDs, synopsis, or notes.
@@ -478,6 +481,7 @@ const TITLE_PAGE_KEYS: Array[String] = [
 
 ## Parses Fountain 1.1 text into a typed array of AST element tokens.
 static func parse_fountain_ast(fountain_text: String) -> Array[Dictionary]:
+	_parse_fountain_ast_calls += 1
 	var norm: String = fountain_text.replace("\r\n", "\n").replace("\r", "\n")
 	var raw_lines: PackedStringArray = norm.split("\n")
 	var pre_entries: Array[Dictionary] = _strip_boneyard_lines(raw_lines)
@@ -619,18 +623,74 @@ static func parse_fountain_to_bbcode(fountain_text: String) -> String:
 	return "\n".join(out)
 
 
-## Estimates US Letter page count (55 lines/page) and 1-min/page runtime for Fountain text.
-static func estimate_fountain_pages(fountain_text: String) -> Dictionary:
-	var tokens: Array[Dictionary] = parse_fountain_ast(fountain_text)
-	var total_lines: int = _count_ast_print_lines(tokens)
-	var pages_exact: float = float(total_lines) / float(LINES_PER_PAGE)
-	var display_pages: int = 0 if total_lines <= 0 else maxi(1, int(ceil(pages_exact)))
+## Counts printable US Letter lines for a single beat's Fountain body (0 when blank).
+static func estimate_beat_print_lines(fountain_body: String) -> int:
+	var clean: String = fountain_body.strip_edges()
+	if clean.is_empty():
+		return 0
+	return _count_ast_print_lines(parse_fountain_ast(clean))
+
+
+## Formats a total print-line count into US Letter page and 1-min/page runtime metrics.
+static func format_page_estimate(total_lines: int) -> Dictionary:
+	var clamped_lines: int = maxi(0, total_lines)
+	var pages_exact: float = float(clamped_lines) / float(LINES_PER_PAGE)
+	var display_pages: int = 0 if clamped_lines <= 0 else maxi(1, int(ceil(pages_exact)))
 	return {
-		"lines": total_lines,
+		"lines": clamped_lines,
 		"pages": display_pages,
 		"pages_exact": pages_exact,
 		"minutes": display_pages
 	}
+
+
+## Estimates US Letter page count (55 lines/page) and 1-min/page runtime for Fountain text.
+static func estimate_fountain_pages(fountain_text: String) -> Dictionary:
+	return format_page_estimate(estimate_beat_print_lines(fountain_text))
+
+
+## Builds a per-beat print-line cache by walking filled chapter cells without sorting or entities.
+static func build_project_page_cache(
+	project: Dictionary,
+	chapter_filter_id: String = ""
+) -> Dictionary:
+	var beat_lines: Dictionary = {}
+	var total_lines: int = 0
+	if project.is_empty():
+		return {"beat_lines": beat_lines, "total_lines": 0}
+	var chapters_var: Variant = project.get("chapters")
+	if not (chapters_var is Array):
+		return {"beat_lines": beat_lines, "total_lines": 0}
+	var beat_scripts: Dictionary = _get_beat_scripts(project)
+	var chapters: Array = chapters_var
+	for ch_var: Variant in chapters:
+		if not (ch_var is Dictionary):
+			continue
+		var ch: Dictionary = ch_var
+		var ch_id: String = str(ch.get("id", ""))
+		if not chapter_filter_id.is_empty() and ch_id != chapter_filter_id:
+			continue
+		var cells: Dictionary = _get_chapter_cells(ch)
+		for coord_var: Variant in cells.keys():
+			var cell_var: Variant = cells.get(coord_var)
+			if not (cell_var is Dictionary):
+				continue
+			var cell: Dictionary = cell_var
+			if not is_cell_filled(cell):
+				continue
+			var coord: String = str(coord_var)
+			var buid: String = str(cell.get("beat_uid", ""))
+			var skey: String = "%s::%s" % [ch_id, buid]
+			var cache_key: String = "%s::%s" % [ch_id, buid if not buid.is_empty() else coord]
+			if beat_lines.has(cache_key):
+				cache_key = "%s::%s" % [ch_id, coord]
+			var script_body: String = _get_beat_script_text(beat_scripts, skey)
+			var notes: String = str(cell.get("notes", "")).strip_edges()
+			var unified_body: String = script_body if not script_body.is_empty() else notes
+			var lines: int = estimate_beat_print_lines(unified_body)
+			beat_lines[cache_key] = lines
+			total_lines += lines
+	return {"beat_lines": beat_lines, "total_lines": total_lines}
 
 
 ## Estimates US Letter page count and 1-min/page runtime for a project (or chapter scope).
@@ -640,32 +700,41 @@ static func estimate_project_pages(
 	beat_override: Dictionary = {}
 ) -> Dictionary:
 	if project.is_empty():
-		return {"lines": 0, "pages": 0, "pages_exact": 0.0, "minutes": 0}
+		return format_page_estimate(0)
+	var chapters_var: Variant = project.get("chapters")
+	if not (chapters_var is Array):
+		return format_page_estimate(0)
 	var beat_scripts: Dictionary = _get_beat_scripts(project)
-	var beats: Array[Dictionary] = collect_project_beats(project, chapter_filter_id)
 	var ov_key: String = str(beat_override.get("key", ""))
+	var has_ov_body: bool = beat_override.has("body")
 	var total_lines: int = 0
-	for beat: Dictionary in beats:
-		var ch_id: String = str(beat.get("chapter_id", ""))
-		var skey: String = "%s::%s" % [ch_id, str(beat.get("beat_uid", ""))]
-		var use_ov: bool = not ov_key.is_empty() and skey == ov_key
-		var unified_body: String = ""
-		if use_ov and beat_override.has("body"):
-			unified_body = str(beat_override.get("body", "")).strip_edges()
-		else:
-			var script_body: String = _get_beat_script_text(beat_scripts, skey)
-			var notes: String = str(beat.get("notes", "")).strip_edges()
-			unified_body = script_body if not script_body.is_empty() else notes
-		if not unified_body.is_empty():
-			total_lines += _count_ast_print_lines(parse_fountain_ast(unified_body))
-	var pages_exact: float = float(total_lines) / float(LINES_PER_PAGE)
-	var display_pages: int = 0 if total_lines <= 0 else maxi(1, int(ceil(pages_exact)))
-	return {
-		"lines": total_lines,
-		"pages": display_pages,
-		"pages_exact": pages_exact,
-		"minutes": display_pages
-	}
+	var chapters: Array = chapters_var
+	for ch_var: Variant in chapters:
+		if not (ch_var is Dictionary):
+			continue
+		var ch: Dictionary = ch_var
+		var ch_id: String = str(ch.get("id", ""))
+		if not chapter_filter_id.is_empty() and ch_id != chapter_filter_id:
+			continue
+		var cells: Dictionary = _get_chapter_cells(ch)
+		for coord_var: Variant in cells.keys():
+			var cell_var: Variant = cells.get(coord_var)
+			if not (cell_var is Dictionary):
+				continue
+			var cell: Dictionary = cell_var
+			if not is_cell_filled(cell):
+				continue
+			var skey: String = "%s::%s" % [ch_id, str(cell.get("beat_uid", ""))]
+			var use_ov: bool = not ov_key.is_empty() and skey == ov_key
+			var unified_body: String = ""
+			if use_ov and has_ov_body:
+				unified_body = str(beat_override.get("body", "")).strip_edges()
+			else:
+				var script_body: String = _get_beat_script_text(beat_scripts, skey)
+				var notes: String = str(cell.get("notes", "")).strip_edges()
+				unified_body = script_body if not script_body.is_empty() else notes
+			total_lines += estimate_beat_print_lines(unified_body)
+	return format_page_estimate(total_lines)
 
 
 ## Parses a `.fountain` file into title-page metadata and chapter/beat structures for import.

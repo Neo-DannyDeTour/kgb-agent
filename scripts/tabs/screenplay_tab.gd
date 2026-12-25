@@ -76,6 +76,11 @@ var _pending_export_ext: String = ""
 var _pending_export_content: String = ""
 var _pending_import_data: Dictionary = {}
 var _pdf_export_busy: bool = false
+var _page_est_beat_lines: Dictionary = {}
+var _page_est_total_lines: int = 0
+var _page_est_scope_id: String = ""
+var _page_est_cache_valid: bool = false
+var _page_est_rebuild_calls: int = 0
 
 ## Dirty flags and Tab line-format cycle state for the active beat.
 var _dirty_seq: bool = false
@@ -546,7 +551,7 @@ func _apply_localization() -> void:
 	_apply_shortcut_tooltips()
 	_populate_scope_options()
 	_rebuild_beat_list(false)
-	_refresh_preview()
+	_refresh_preview(false)
 	_refresh_page_estimate()
 
 
@@ -565,6 +570,7 @@ func _apply_shortcut_tooltips() -> void:
 ## Loads `project_id` from [DataStore] and rebuilds scope options, navigator, and editor state.
 func _reload_project(project_id: String, reset_scope: bool) -> void:
 	_stop_all_timers()
+	_invalidate_page_estimate_cache()
 	_autocomplete_delta_dirty = false
 	_ai_pending_tokens_buf.clear()
 	_ai_editor_initialized = false
@@ -576,7 +582,7 @@ func _reload_project(project_id: String, reset_scope: bool) -> void:
 		_populate_scope_options()
 		_rebuild_beat_list(false)
 		_set_editor_enabled(false)
-		_refresh_preview()
+		_refresh_preview(false)
 		_refresh_page_estimate()
 		return
 	var loaded: Dictionary = DataStore.load_project(project_id)
@@ -595,6 +601,7 @@ func _reload_project(project_id: String, reset_scope: bool) -> void:
 
 ## Populates the chapter scope dropdown with `All Chapters` followed by each project chapter.
 func _populate_scope_options() -> void:
+	_invalidate_page_estimate_cache()
 	_scope_opt.clear()
 	_scope_opt.add_item(Loc.t("script_all_chapters"))
 	_scope_opt.set_item_metadata(0, "")
@@ -702,7 +709,7 @@ func _load_beat_into_editor(beat: Dictionary) -> void:
 	if _ai_steering_drawer.visible:
 		_refresh_steering_prompt_preview()
 	_refresh_autocomplete_index()
-	_refresh_preview()
+	_refresh_preview(false)
 	_refresh_page_estimate()
 	_run_fountain_diagnostics(body)
 ## Toggles editor interactivity and empty-state guidance label.
@@ -816,6 +823,7 @@ func _commit_script_edit(custom_label: String = "") -> bool:
 	var old_text: String = _get_script_text_from_dict(beat_scripts, skey)
 	var new_text: String = _script_edit.text
 	if old_text == new_text:
+		_refresh_page_estimate()
 		return false
 	beat_scripts[skey] = new_text
 	var seq_tag: String = str(_current_beat.get("seq_code", ""))
@@ -826,6 +834,11 @@ func _commit_script_edit(custom_label: String = "") -> bool:
 	if not saved.is_empty():
 		_set_status(Loc.t("script_saved_fmt") % label, false)
 		_refresh_current_outline_label()
+	var committed_body: String = new_text.strip_edges()
+	if committed_body.is_empty():
+		var cell: Dictionary = _get_cell_in_project(_project, _current_beat)
+		committed_body = str(cell.get("notes", _current_beat.get("notes", ""))).strip_edges()
+	_patch_page_estimate_cache_beat(_current_beat, committed_body)
 	_run_fountain_diagnostics(new_text)
 	_refresh_autocomplete_index()
 	_refresh_page_estimate()
@@ -843,7 +856,7 @@ func _refresh_current_outline_label() -> void:
 			break
 
 ## Renders live Fountain BBCode preview for either the current beat or the full scoped script.
-func _refresh_preview() -> void:
+func _refresh_preview(update_page_est: bool = true) -> void:
 	if _preview_debounce_timer != null:
 		_preview_debounce_timer.stop()
 	if not _preview_panel.visible:
@@ -868,7 +881,8 @@ func _refresh_preview() -> void:
 	else:
 		fountain_src = _build_current_beat_preview_fountain()
 	_preview_rich.text = ScreenplayModelCls.parse_fountain_to_bbcode(fountain_src)
-	_refresh_page_estimate()
+	if update_page_est:
+		_refresh_page_estimate()
 func _schedule_preview_refresh() -> void:
 	if not _preview_panel.visible:
 		_preview_stale = true
@@ -883,22 +897,73 @@ func _on_preview_debounce_timeout() -> void:
 	_refresh_preview()
 
 
+## Clears the cached per-beat print-line totals so the next refresh rebuilds from `_project`.
+func _invalidate_page_estimate_cache() -> void:
+	_page_est_cache_valid = false
+	_page_est_beat_lines.clear()
+	_page_est_total_lines = 0
+	_page_est_scope_id = ""
+
+
+## Rebuilds the per-beat print-line cache for `_project` under `_scope_chapter_id`.
+func _rebuild_page_estimate_cache() -> void:
+	_page_est_rebuild_calls += 1
+	var cache: Dictionary = ScreenplayModelCls.build_project_page_cache(
+		_project, _scope_chapter_id
+	)
+	var lines_var: Variant = cache.get("beat_lines")
+	_page_est_beat_lines = lines_var if lines_var is Dictionary else {}
+	_page_est_total_lines = int(cache.get("total_lines", 0))
+	_page_est_scope_id = _scope_chapter_id
+	_page_est_cache_valid = true
+
+
+## Returns the per-beat page-estimate cache key (`chapter_id::beat_uid` or `chapter_id::coord`).
+func _get_page_cache_key(beat: Dictionary) -> String:
+	var ch_id: String = str(beat.get("chapter_id", ""))
+	var buid: String = str(beat.get("beat_uid", ""))
+	if not buid.is_empty():
+		var primary: String = "%s::%s" % [ch_id, buid]
+		if _page_est_beat_lines.has(primary) or str(beat.get("coord", "")).is_empty():
+			return primary
+	return "%s::%s" % [ch_id, str(beat.get("coord", ""))]
+
+
+## Updates a single beat's cached print-line count and adjusts `_page_est_total_lines` in place.
+func _patch_page_estimate_cache_beat(beat: Dictionary, effective_body: String) -> void:
+	if not _page_est_cache_valid or _page_est_scope_id != _scope_chapter_id:
+		return
+	if beat.is_empty():
+		return
+	var ch_id: String = str(beat.get("chapter_id", ""))
+	if not _scope_chapter_id.is_empty() and ch_id != _scope_chapter_id:
+		return
+	var ckey: String = _get_page_cache_key(beat)
+	var old_lines: int = int(_page_est_beat_lines.get(ckey, 0))
+	var new_lines: int = ScreenplayModelCls.estimate_beat_print_lines(effective_body)
+	_page_est_beat_lines[ckey] = new_lines
+	_page_est_total_lines = maxi(0, _page_est_total_lines - old_lines + new_lines)
+
+
 ## Recomputes and displays live US Letter page-count and 1-min/page runtime estimate.
 func _refresh_page_estimate() -> void:
 	if _page_count_badge == null:
 		return
 	if _project.is_empty():
+		_invalidate_page_estimate_cache()
 		_page_count_badge.text = Loc.t("script_page_est_fmt") % [0, 0]
 		return
-	var beat_override: Dictionary = {}
-	if not _current_beat.is_empty() and (_dirty_script or _dirty_seq or _dirty_title):
-		beat_override = {
-			"key": _get_beat_key(_current_beat),
-			"body": _script_edit.text
-		}
-	var est: Dictionary = ScreenplayModelCls.estimate_project_pages(
-		_project, _scope_chapter_id, beat_override
-	)
+	if not _page_est_cache_valid or _page_est_scope_id != _scope_chapter_id:
+		_rebuild_page_estimate_cache()
+	var total_lines: int = _page_est_total_lines
+	if not _current_beat.is_empty() and _dirty_script:
+		var cur_ch_id: String = str(_current_beat.get("chapter_id", ""))
+		if _scope_chapter_id.is_empty() or cur_ch_id == _scope_chapter_id:
+			var ckey: String = _get_page_cache_key(_current_beat)
+			var base_lines: int = int(_page_est_beat_lines.get(ckey, 0))
+			var live_lines: int = ScreenplayModelCls.estimate_beat_print_lines(_script_edit.text)
+			total_lines = maxi(0, _page_est_total_lines - base_lines + live_lines)
+	var est: Dictionary = ScreenplayModelCls.format_page_estimate(total_lines)
 	var pages: int = int(est.get("pages", 0))
 	var mins: int = int(est.get("minutes", 0))
 	if pages == 1 and mins == 1:
@@ -1209,9 +1274,10 @@ func _to_int_array(value: Variant) -> Array[int]:
 func _on_scope_selected(index: int) -> void:
 	_flush_all_dirty()
 	_scope_chapter_id = str(_scope_opt.get_item_metadata(index))
+	_invalidate_page_estimate_cache()
 	_rebuild_beat_list(true)
 	if _preview_full_mode:
-		_refresh_preview()
+		_refresh_preview(false)
 	_refresh_page_estimate()
 
 
@@ -1302,6 +1368,7 @@ func _apply_pending_import(mode: String) -> void:
 		var focus_ch: String = str(res.get("chapter_id", ""))
 		if not focus_ch.is_empty() and mode == "new_chapter":
 			_scope_chapter_id = focus_ch
+		_invalidate_page_estimate_cache()
 		_sync_credit_bar_from_project()
 		_populate_scope_options()
 		_rebuild_beat_list(false, true)
@@ -1923,8 +1990,10 @@ func _on_generation_finished(full_response: String) -> void:
 			_set_status(Loc.t("script_saved_fmt") % label, false)
 	if not trunc_msg.is_empty():
 		_set_status(trunc_msg, true, true)
+	_patch_page_estimate_cache_beat(_ai_draft_beat, combined)
 	_refresh_autocomplete_index()
-	_refresh_preview()
+	_refresh_preview(false)
+	_refresh_page_estimate()
 	_run_fountain_diagnostics(combined)
 	if not was_repair:
 		_trigger_post_gen_sync(_ai_draft_beat, combined)
@@ -1996,6 +2065,7 @@ func _on_review_sync_confirmed(approved: Dictionary) -> void:
 	var pid: String = DataStore.active_project_id
 	if not pid.is_empty():
 		DataStore.save_project(pid, _project, "Sync extracted entities", SOURCE_TAB)
+	_invalidate_page_estimate_cache()
 	_rebuild_beat_list(false)
 	_refresh_autocomplete_index()
 	_refresh_preview()
@@ -2024,7 +2094,7 @@ func _on_strip_fences_pressed() -> void:
 		"Strip markdown fences (SEQ. %s)" % str(_current_beat.get("seq_code", ""))
 	)
 	_set_status(Loc.t("val_stripped_fences_msg"), false)
-	_refresh_preview()
+	_refresh_preview(false)
 	_run_fountain_diagnostics(cleaned)
 ## Handles AI generation errors while drafting a scene from this tab.
 func _on_generation_error(error_message: String) -> void:
