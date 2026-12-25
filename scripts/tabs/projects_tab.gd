@@ -5,6 +5,7 @@ extends MarginContainer
 ## Schema query helper preload for multi-chapter beat totals and active chapter metadata.
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 const TextEditFocusHelperCls = preload("res://scripts/ui/text_edit_focus_helper.gd")
+const FormSubmitHelperCls = preload("res://scripts/ui/form_submit_helper.gd")
 
 ## Selectable structure presets (`id`, `loc_key`, `acts`, `cols`, `rows`).
 const STRUCTURE_PRESETS: Array[Dictionary] = [
@@ -156,6 +157,10 @@ func _ready() -> void:
 	for spin: SpinBox in [_acts_spin, _cols_spin, _rows_spin]:
 		spin.value_changed.connect(_on_custom_dim_changed)
 	_create_open_btn.pressed.connect(_on_create_open_pressed)
+	FormSubmitHelperCls.bind_submit(_title_edit, _on_create_open_pressed, _create_open_btn, true)
+	FormSubmitHelperCls.bind_submit(
+		_first_ch_edit, _on_create_open_pressed, _create_open_btn, true, _title_edit
+	)
 	_import_btn.pressed.connect(_on_import_project_pressed)
 	_import_dialog.file_selected.connect(_on_import_file_selected)
 	_import_preview_dialog.confirmed.connect(_on_import_confirmed)

@@ -42,6 +42,7 @@ const DEFAULT_FORMULA: String = "α β γ δ A B C ↑ D E F H I K ↓ Pr Rs W"
 
 ## Explicit preloads (acyclic).
 const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
+const FormSubmitHelperCls = preload("res://scripts/ui/form_submit_helper.gd")
 const ParserCls = preload("res://scripts/ui/propp_formula_parser.gd")
 
 ## Symbol-to-phase lookup table built once for all palette symbols.
@@ -354,6 +355,7 @@ func _build_formula_section(parent_vbox: VBoxContainer) -> void:
 	_send_btn = Button.new()
 	_send_btn.name = "SendToStudioBtn"
 	_send_btn.pressed.connect(_on_send_to_studio_pressed)
+	FormSubmitHelperCls.bind_submit(_formula_edit, _on_send_to_studio_pressed, _send_btn, true)
 	row.add_child(_send_btn)
 
 	_parse_status_lbl = Label.new()
