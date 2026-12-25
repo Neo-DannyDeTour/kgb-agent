@@ -283,6 +283,7 @@ text = "Send to Bank"
 [node name="BulkColorBtn" type="MenuButton" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixSecondaryRow"]
 unique_name_in_owner = true
 layout_mode = 2
+focus_mode = 2
 disabled = true
 flat = false
 text = "Tag Color"

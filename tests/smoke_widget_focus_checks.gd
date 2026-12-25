@@ -31,6 +31,11 @@ static func _test_keyboard_focus_controls(root: Node, check_fn: Callable) -> voi
 	root.add_child(cell)
 	check_fn.call(cell.focus_mode == Control.FOCUS_ALL, "BeatMatrixCell uses FOCUS_ALL")
 	_test_beat_matrix_cell_gui_input(cell, MatrixCellCls, check_fn)
+	var color_btn: MenuButton = cell.get(&"_color_btn") as MenuButton
+	check_fn.call(
+		color_btn != null and color_btn.focus_mode == Control.FOCUS_ALL,
+		"BeatMatrixCell _color_btn MenuButton uses FOCUS_ALL"
+	)
 	root.remove_child(cell)
 	cell.free()
 
@@ -177,6 +182,58 @@ static func _test_keyboard_focus_controls(root: Node, check_fn: Callable) -> voi
 			)
 		root.remove_child(vp_inst)
 		vp_inst.free()
+
+	var sp_res: Resource = ResourceLoader.load("res://scenes/tabs/screenplay_tab.tscn")
+	if sp_res is PackedScene:
+		var sp_inst: Node = (sp_res as PackedScene).instantiate()
+		root.add_child(sp_inst)
+		var exp_pdf_btn: MenuButton = sp_inst.find_child("ExportPdfBtn", true, false) as MenuButton
+		check_fn.call(
+			exp_pdf_btn != null and exp_pdf_btn.focus_mode == Control.FOCUS_ALL,
+			"ScreenplayTab ExportPdfBtn MenuButton uses FOCUS_ALL"
+		)
+		root.remove_child(sp_inst)
+		sp_inst.free()
+
+	var bs_res: Resource = ResourceLoader.load("res://scenes/tabs/beat_studio_tab.tscn")
+	if bs_res is PackedScene:
+		var bs_inst: Node = (bs_res as PackedScene).instantiate()
+		root.add_child(bs_inst)
+		var bulk_color_btn: MenuButton = bs_inst.find_child("BulkColorBtn", true, false) as MenuButton
+		check_fn.call(
+			bulk_color_btn != null and bulk_color_btn.focus_mode == Control.FOCUS_ALL,
+			"BeatStudioTab BulkColorBtn MenuButton uses FOCUS_ALL"
+		)
+		root.remove_child(bs_inst)
+		bs_inst.free()
+
+	var pt_res: Resource = ResourceLoader.load("res://scenes/tabs/projects_tab.tscn")
+	if pt_res is PackedScene:
+		var pt_inst: Node = (pt_res as PackedScene).instantiate()
+		root.add_child(pt_inst)
+		var sample_card: PanelContainer = pt_inst.call(&"_build_project_card", {
+			"id": "__smoke_widget_card",
+			"title": "Smoke Card",
+			"updated_at": "",
+			"chapters": []
+		}) as PanelContainer
+		var card_exp: MenuButton = (
+			sample_card.find_child("ExportMenuBtn", true, false) as MenuButton
+			if sample_card != null else null
+		)
+		var card_more: MenuButton = (
+			sample_card.find_child("MoreActionsBtn", true, false) as MenuButton
+			if sample_card != null else null
+		)
+		check_fn.call(
+			card_exp != null and card_exp.focus_mode == Control.FOCUS_ALL
+			and card_more != null and card_more.focus_mode == Control.FOCUS_ALL,
+			"ProjectsTab card ExportMenuBtn and MoreActionsBtn MenuButtons use FOCUS_ALL"
+		)
+		if sample_card != null:
+			sample_card.free()
+		root.remove_child(pt_inst)
+		pt_inst.free()
 
 
 static func _test_beat_matrix_cell_gui_input(

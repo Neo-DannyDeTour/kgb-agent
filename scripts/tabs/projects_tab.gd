@@ -596,6 +596,7 @@ func _build_project_card(proj: Dictionary) -> PanelContainer:
 	export_menu_btn.name = "ExportMenuBtn"
 	export_menu_btn.text = _loc_fallback("export_menu_btn", "Export ▾", "Экспорт ▾")
 	export_menu_btn.flat = false
+	export_menu_btn.focus_mode = Control.FOCUS_ALL
 	var export_popup: PopupMenu = export_menu_btn.get_popup()
 	export_popup.add_item(_loc_fallback("export_item_bundle", "Bundle .kgb.zip", "Архив .kgb.zip"), 0)
 	export_popup.add_item(_loc_fallback("export_item_gdd", "One-Page GDD .md", "GDD на 1 стр. .md"), 1)
@@ -633,6 +634,7 @@ func _build_project_card(proj: Dictionary) -> PanelContainer:
 	more_btn.name = "MoreActionsBtn"
 	more_btn.text = "⋯"
 	more_btn.flat = false
+	more_btn.focus_mode = Control.FOCUS_ALL
 	more_btn.custom_minimum_size = Vector2(32, 0)
 	var more_popup: PopupMenu = more_btn.get_popup()
 	more_popup.add_item(Loc.t("duplicate_btn"), 0)
