@@ -301,6 +301,7 @@ static func _test_validator_scaling_and_edge_cases(check_fn: Callable) -> void:
 	_test_all_ten_frameworks_en_ru(check_fn)
 	_test_non_kgb_decks(check_fn)
 	_test_propp_craft_and_entities(check_fn)
+	_test_propp_validation_scoping(check_fn)
 	_test_repair_prompt_and_loc_v2(check_fn)
 
 
@@ -569,6 +570,161 @@ static func _test_propp_craft_and_entities(check_fn: Callable) -> void:
 		and unscoped_arch.has("Josephine K (hero)")
 		and unscoped_arch.has("Warden Vex (villain)"),
 		"validate_fountain falls back to full Propp context and resolves structured entity names"
+	)
+
+
+static func _test_propp_validation_scoping(check_fn: Callable) -> void:
+	var ents: Array = [
+		{
+			"id": "ent_1", "slug": "mira_vance", "type": "character",
+			"display_name": "Mira Vance", "aliases": ["Mira"]
+		}
+	]
+	var full_arch: Dictionary = {
+		"hero": {"entity_id": "ent_1", "label": "Mira Vance"},
+		"villain": {"entity_id": "", "label": "Warden Vex"},
+		"donor": {"entity_id": "", "label": "Brass Lantern"},
+		"helper": {"entity_id": "", "label": "Radio Handset"},
+		"princess": {"entity_id": "", "label": "Harbor Beacon"},
+		"dispatcher": {"entity_id": "", "label": "Captain Orlov"},
+		"false_hero": {"entity_id": "", "label": "Decoy Signal"}
+	}
+	var empty_norm_propp: Dictionary = ProjectSchemaCls.normalize_chapter_propp({})
+	var non_propp_beats: Array[Dictionary] = [{"beat_ids": [1]}]
+	var tr_text: String = (
+		"Beat #1 opens at the pier. BUT the gate jams. THEREFORE the crew climbs the ladder."
+	)
+	var tr_ctx: Dictionary = {
+		"subtype": "three_act",
+		"propp": empty_norm_propp,
+		"propp_archetypes": full_arch,
+		"entities": ents
+	}
+	var rep_non_propp: Dictionary = StructuralValidatorCls.validate_treatment(
+		tr_text, non_propp_beats, "act_structures", "en", tr_ctx
+	)
+	var m_np: Dictionary = rep_non_propp.get("metrics", {})
+	check_fn.call(
+		not empty_norm_propp.is_empty()
+		and (m_np.get("missing_propp_moves", []) as Array).is_empty()
+		and (m_np.get("missing_propp_archetypes", []) as Array).is_empty(),
+		"validate_treatment skips Propp archetypes when normalized chapter propp has zero tokens"
+	)
+
+	var propp_chapter: Dictionary = {
+		"formula_string": "β A",
+		"tokens": [
+			{"raw": "β", "symbol": "β", "name": "Absentation"},
+			{"raw": "A", "symbol": "A", "name": "Villainy"}
+		]
+	}
+	var plain_beat: Dictionary = {"beat_ids": [1]}
+	var campbell_beat: Dictionary = {
+		"beat_ids": [2],
+		"framework_meta": {"framework_id": "campbell", "stage_id": "campbell_1"}
+	}
+	var scene_txt: String = (
+		"INT. TOWER PIER - NIGHT\n\nRain hammers the steel walkway.\n\n"
+		+ "WARDEN VEX\nHold the floodgate.\n"
+	)
+	var rf_plain: Dictionary = StructuralValidatorCls.validate_fountain(
+		scene_txt,
+		{
+			"beat": plain_beat,
+			"entities": ents,
+			"strict_user_lore": true,
+			"propp": propp_chapter,
+			"propp_archetypes": full_arch
+		}
+	)
+	var rf_campbell: Dictionary = StructuralValidatorCls.validate_fountain(
+		scene_txt,
+		{
+			"beat": campbell_beat,
+			"entities": ents,
+			"strict_user_lore": true,
+			"propp": propp_chapter,
+			"propp_archetypes": full_arch
+		}
+	)
+	check_fn.call(
+		(rf_plain.get("missing_propp_moves", []) as Array).is_empty()
+		and (rf_plain.get("missing_propp_archetypes", []) as Array).is_empty()
+		and (rf_plain.get("unregistered_speakers", []) as Array).is_empty()
+		and (rf_campbell.get("missing_propp_moves", []) as Array).is_empty()
+		and (rf_campbell.get("missing_propp_archetypes", []) as Array).is_empty(),
+		"validate_fountain skips Propp checks on non-Propp beats while keeping strict-lore cues"
+	)
+
+	var starter_file: FileAccess = FileAccess.open("res://data/starter_project.json", FileAccess.READ)
+	var starter_ok: bool = false
+	if starter_file != null:
+		var parsed: Variant = JSON.parse_string(starter_file.get_as_text())
+		if parsed is Dictionary:
+			var raw_proj_var: Variant = (parsed as Dictionary).get("en")
+			if raw_proj_var is Dictionary:
+				var starter: Dictionary = ProjectSchemaCls.normalize_project(
+					(raw_proj_var as Dictionary).duplicate(true)
+				)
+				var s_bible: Dictionary = starter.get("bible", {}) as Dictionary
+				var s_ents: Array = s_bible.get("entities", []) as Array
+				var s_arch: Dictionary = s_bible.get("propp_archetypes", {}) as Dictionary
+				var scenes_checked: int = 0
+				var propp_warns: int = 0
+				for ch_var: Variant in (starter.get("chapters", []) as Array):
+					if not (ch_var is Dictionary):
+						continue
+					var ch: Dictionary = ch_var
+					var ch_propp: Dictionary = ProjectSchemaCls.normalize_chapter_propp(
+						ch.get("propp")
+					)
+					var mat: Dictionary = ch.get("matrix", {}) as Dictionary
+					var cells: Dictionary = mat.get("cells", {}) as Dictionary
+					var ch_beats: Array[Dictionary] = []
+					for cell_var: Variant in cells.values():
+						if not (cell_var is Dictionary):
+							continue
+						var cell: Dictionary = cell_var
+						ch_beats.append(cell)
+						var notes: String = str(cell.get("notes", "")).strip_edges()
+						if notes.is_empty():
+							continue
+						scenes_checked += 1
+						var rep_s: Dictionary = StructuralValidatorCls.validate_fountain(
+							notes,
+							{
+								"beat": cell,
+								"entities": s_ents,
+								"propp_archetypes": s_arch,
+								"propp": ch_propp,
+								"strict_user_lore": bool(s_bible.get("strict_user_lore", false))
+							}
+						)
+						if not (rep_s.get("missing_propp_moves", []) as Array).is_empty():
+							propp_warns += 1
+						if not (rep_s.get("missing_propp_archetypes", []) as Array).is_empty():
+							propp_warns += 1
+					var rep_tr: Dictionary = StructuralValidatorCls.validate_treatment(
+						str(ch.get("continuity_summary", "")),
+						ch_beats,
+						str(ch.get("framework_id", "none")),
+						"en",
+						{
+							"subtype": str(ch.get("subtype", "")),
+							"propp": ch_propp,
+							"propp_archetypes": s_arch,
+							"entities": s_ents
+						}
+					)
+					var m_tr: Dictionary = rep_tr.get("metrics", {})
+					if not (m_tr.get("missing_propp_moves", []) as Array).is_empty():
+						propp_warns += 1
+					if not (m_tr.get("missing_propp_archetypes", []) as Array).is_empty():
+						propp_warns += 1
+				starter_ok = scenes_checked >= 10 and propp_warns == 0
+	check_fn.call(
+		starter_ok,
+		"starter_project.json non-Propp scenes and treatments emit zero Propp warnings"
 	)
 
 
