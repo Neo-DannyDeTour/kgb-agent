@@ -12,6 +12,9 @@ const FULL_TALES_PATH: String = "res://data/propp_tales_full.json"
 const HIGHLIGHT_COLOR: Color = Color(0.45, 0.72, 1.0, 1.0)
 const NORMAL_COLOR: Color = Color(0.92, 0.94, 0.98, 1.0)
 
+## One-shot debounce delay (seconds) batching rapid worked-example search typing.
+const EXAMPLE_SEARCH_DEBOUNCE_SEC: float = 0.12
+
 const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
 const ParserCls = preload("res://scripts/ui/propp_formula_parser.gd")
 const PalettePanelCls = preload("res://scripts/ui/propp_palette_panel.gd")
@@ -23,6 +26,7 @@ var _active_example_idx: int = -1
 var _story_buttons: Array[Button] = []
 var _formula_buttons: Array[Button] = []
 var _active_segments: Array[Dictionary] = []
+var _segment_decoded_texts: Array[String] = []
 var _populated_sub_views: Array[bool] = [false, false, false]
 var _full_tale_mode: bool = false
 var _full_tales_loaded: bool = false
@@ -31,6 +35,7 @@ var _full_tales_task_id: int = -1
 var _full_tales_cache: Dictionary = {}
 var _pending_full_tales: Dictionary = {}
 var _full_tales_mutex: Mutex = Mutex.new()
+var _example_search_debounce_timer: Timer = null
 
 @onready var _palette_sub_btn: Button = $MainVBox/SubNavRow/PaletteSubBtn
 @onready var _examples_sub_btn: Button = $MainVBox/SubNavRow/ExamplesSubBtn
@@ -145,6 +150,12 @@ func _ready() -> void:
 	_guide_sub_btn.pressed.connect(_on_sub_tab_pressed.bind(2))
 
 	_example_search_edit.text_changed.connect(_on_example_filter_changed)
+	_example_search_debounce_timer = Timer.new()
+	_example_search_debounce_timer.name = "ExampleSearchDebounceTimer"
+	_example_search_debounce_timer.one_shot = true
+	_example_search_debounce_timer.wait_time = EXAMPLE_SEARCH_DEBOUNCE_SEC
+	_example_search_debounce_timer.timeout.connect(_on_example_search_debounce_timeout)
+	add_child(_example_search_debounce_timer)
 	_example_category_option.item_selected.connect(_on_example_category_selected)
 	_example_option.item_selected.connect(_on_example_selected)
 	for opt: OptionButton in [_example_category_option, _example_option]:
@@ -266,7 +277,8 @@ func _ensure_sub_view_populated(index: int) -> void:
 	_populated_sub_views[index] = true
 	match index:
 		0:
-			_palette_panel.refresh_locale()
+			if not _palette_panel.is_locale_initialized():
+				_palette_panel.refresh_locale()
 		1:
 			_populate_worked_examples()
 		2:
@@ -404,6 +416,8 @@ func _populate_worked_examples() -> void:
 
 ## Filters `_all_examples` by category metadata and search query, updating dropdown and view.
 func _apply_example_filter() -> void:
+	if _example_search_debounce_timer != null:
+		_example_search_debounce_timer.stop()
 	var prev_title: String = ""
 	if _active_example_idx >= 0 and _active_example_idx < _examples.size():
 		prev_title = str(_examples[_active_example_idx].get("title", ""))
@@ -464,6 +478,7 @@ func _load_worked_example(idx: int) -> void:
 	_story_buttons.clear()
 	_formula_buttons.clear()
 	_active_segments.clear()
+	_segment_decoded_texts.clear()
 
 	if idx < 0 or idx >= _examples.size():
 		_active_example_idx = -1
@@ -520,6 +535,7 @@ func _add_segment_row(seg: Dictionary) -> void:
 	var decoded: String = ParserCls.describe_token(
 		raw_tok, DataStore.PROPP_SYMBOL_FALLBACK, DataStore.propp_data, DataStore.language
 	)
+	_segment_decoded_texts.append(decoded)
 	var form_btn: Button = Button.new()
 	form_btn.toggle_mode = true
 	form_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -547,8 +563,9 @@ func _highlight_segment(seg_idx: int) -> void:
 
 	var seg: Dictionary = _active_segments[seg_idx]
 	var raw_tok: String = str(seg.get("formula_token", ""))
-	var decoded: String = ParserCls.describe_token(
-		raw_tok, DataStore.PROPP_SYMBOL_FALLBACK, DataStore.propp_data, DataStore.language
+	var decoded: String = (
+		_segment_decoded_texts[seg_idx]
+		if seg_idx < _segment_decoded_texts.size() else ""
 	)
 	var lines: Array[String] = [
 		"[b][%s] %s[/b]" % [raw_tok, _loc_str(seg, "function_name")]
@@ -654,20 +671,34 @@ func _on_sub_tab_pressed(index: int) -> void:
 	_switch_sub_view(index)
 
 
-## Refreshes worked examples list when search query changes.
+## Debounces worked examples list rebuilds when search query changes.
 func _on_example_filter_changed(_new_text: String) -> void:
+	if not _populated_sub_views[1]:
+		return
+	if _example_search_debounce_timer != null and _example_search_debounce_timer.is_inside_tree():
+		_example_search_debounce_timer.start()
+	else:
+		_apply_example_filter()
+
+
+## Applies worked-example search filter once the typing debounce elapses.
+func _on_example_search_debounce_timeout() -> void:
 	if _populated_sub_views[1]:
 		_apply_example_filter()
 
 
 ## Refreshes worked examples list when category dropdown changes.
 func _on_example_category_selected(_index: int) -> void:
+	if _example_search_debounce_timer != null:
+		_example_search_debounce_timer.stop()
 	if _populated_sub_views[1]:
 		_apply_example_filter()
 
 
 ## Loads selected worked example into split view (and full tale panel if active).
 func _on_example_selected(index: int) -> void:
+	if _example_search_debounce_timer != null:
+		_example_search_debounce_timer.stop()
 	_load_worked_example(index)
 
 
