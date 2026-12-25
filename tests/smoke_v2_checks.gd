@@ -212,8 +212,8 @@ static func _test_bella_v1_migration(check_fn: Callable) -> void:
 	var cells_v: Variant = mat.get("cells")
 	var cells: Dictionary = cells_v if cells_v is Dictionary else {}
 	var expected: Array[Array] = [
-		["a0_r0_c0", "0100"], ["a0_r0_c1", "0110"],
-		["a2_r7_c1", "0120"], ["a2_r7_c2", "0130"]
+		["a0_r0_c0", "1000"], ["a0_r0_c1", "1010"],
+		["a2_r7_c1", "1020"], ["a2_r7_c2", "1030"]
 	]
 	for pair: Array in expected:
 		var coord: String = str(pair[0])
