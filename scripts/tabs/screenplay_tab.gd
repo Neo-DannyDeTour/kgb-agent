@@ -586,7 +586,9 @@ func _apply_shortcut_tooltips() -> void:
 		btn.tooltip_text = ShortcutHelperCls.format_shortcut(str(pair[1]))
 
 ## Loads `project_id` from [DataStore] and rebuilds scope options, navigator, and editor state.
-func _reload_project(project_id: String, reset_scope: bool) -> void:
+func _reload_project(
+	project_id: String, reset_scope: bool, preserve_dirty: bool = false
+) -> void:
 	_stop_all_timers()
 	_invalidate_page_estimate_cache()
 	_autocomplete_delta_dirty = false
@@ -610,10 +612,10 @@ func _reload_project(project_id: String, reset_scope: bool) -> void:
 	elif not _scope_chapter_id.is_empty():
 		if ProjectSchemaCls.find_chapter_index(_project, _scope_chapter_id) < 0:
 			_scope_chapter_id = ""
-	_sync_credit_bar_from_project()
+	_sync_credit_bar_from_project(preserve_dirty)
 	_populate_scope_options()
 	_refresh_autocomplete_index()
-	_rebuild_beat_list(true, true)
+	_rebuild_beat_list(true, true, preserve_dirty)
 	_refresh_page_estimate()
 	_history_undo_btn.disabled = not DataStore.history.can_undo()
 
@@ -643,7 +645,9 @@ func _populate_scope_options() -> void:
 	ThemeBuilder.sync_option_tooltip(_scope_opt)
 
 ## Filters beats by chapter scope and search query, updates [ItemList], and keeps selection.
-func _rebuild_beat_list(preserve_selection: bool, force_reload_current: bool = false) -> void:
+func _rebuild_beat_list(
+	preserve_selection: bool, force_reload_current: bool = false, preserve_dirty: bool = false
+) -> void:
 	var prev_key: String = _get_beat_key(_current_beat) if preserve_selection else ""
 	_filtered_beats.clear()
 	_beat_list.clear()
@@ -673,7 +677,8 @@ func _rebuild_beat_list(preserve_selection: bool, force_reload_current: bool = f
 	if preserve_selection and not force_reload_current and restore_idx >= 0:
 		_set_editor_enabled(true)
 		return
-	_load_beat_into_editor(_filtered_beats[target_idx])
+	var keep_dirty: bool = preserve_dirty and preserve_selection and restore_idx >= 0
+	_load_beat_into_editor(_filtered_beats[target_idx], keep_dirty)
 ## Returns true if `beat` or its script matches the lowercase search substring `query`.
 func _beat_matches_query(
 	beat: Dictionary, beat_scripts: Dictionary, query: String, heading_label: String = ""
@@ -699,16 +704,24 @@ func _format_outline_item(beat: Dictionary) -> String:
 	return "%s[Ch %d] %s" % [lock_prefix, ch_num, heading]
 
 ## Loads `beat` fields and screenplay body into center editor controls without marking dirty.
-func _load_beat_into_editor(beat: Dictionary) -> void:
+func _load_beat_into_editor(beat: Dictionary, preserve_dirty: bool = false) -> void:
+	var keep_seq: bool = preserve_dirty and _dirty_seq
+	var keep_title: bool = preserve_dirty and _dirty_title
+	var keep_script: bool = preserve_dirty and _dirty_script
 	_loading_ui = true
 	_ai_editor_initialized = false
 	_current_beat = beat.duplicate(true)
-	_clear_dirty_flags()
-	_last_cycled_line = -1
-	_last_cycled_stage = -1
+	if not preserve_dirty:
+		_clear_dirty_flags()
+		_last_cycled_line = -1
+		_last_cycled_stage = -1
 	_set_editor_enabled(true)
-	_seq_edit.text = str(beat.get("seq_code", ""))
-	_title_edit.text = str(beat.get("custom_title", ""))
+	var next_seq: String = str(beat.get("seq_code", ""))
+	if not keep_seq and _seq_edit.text != next_seq:
+		_seq_edit.text = next_seq
+	var next_title: String = str(beat.get("custom_title", ""))
+	if not keep_title and _title_edit.text != next_title:
+		_title_edit.text = next_title
 	var ch_num: int = maxi(1, int(beat.get("chapter_num", 1)))
 	var act_n: int = int(beat.get("act", 0)) + 1
 	var row_n: int = int(beat.get("row", 0)) + 1
@@ -717,19 +730,22 @@ func _load_beat_into_editor(beat: Dictionary) -> void:
 	_tags_badge.text = _build_kgb_tags_text(beat)
 	var skey: String = _get_beat_key(beat)
 	var body: String = _get_script_text_from_dict(_get_beat_scripts_dict(), skey)
-	_script_edit.text = body
-	_steering_note_edit.text = str(_steering_notes_by_beat.get(skey, ""))
-	_steering_prompt_edited = false
-	if _ai_draft_mode_opt.item_count > 0:
-		_ai_draft_mode_opt.select(0)
-	_script_edit.cancel_code_completion()
+	if not keep_script and _script_edit.text != body:
+		_script_edit.text = body
+	if not preserve_dirty:
+		_steering_note_edit.text = str(_steering_notes_by_beat.get(skey, ""))
+		_steering_prompt_edited = false
+		if _ai_draft_mode_opt.item_count > 0:
+			_ai_draft_mode_opt.select(0)
+	if not preserve_dirty or not _script_edit.has_focus():
+		_script_edit.cancel_code_completion()
 	_loading_ui = false
 	if _ai_steering_drawer.visible:
 		_refresh_steering_prompt_preview()
 	_refresh_autocomplete_index()
 	_refresh_preview(false)
 	_refresh_page_estimate()
-	_run_fountain_diagnostics(body)
+	_run_fountain_diagnostics(_script_edit.text if keep_script else body)
 ## Toggles editor interactivity and empty-state guidance label.
 func _set_editor_enabled(has_beat: bool) -> void:
 	_empty_hint.visible = not has_beat
@@ -789,7 +805,15 @@ func _commit_cell_field(field_name: String, new_value: String, history_label: St
 		return false
 	cell[field_name] = new_value
 	_current_beat[field_name] = new_value
-	var saved: String = DataStore.save_project(pid, _project, history_label, SOURCE_TAB)
+	var latest: Dictionary = DataStore.load_project(pid)
+	var save_payload: Dictionary = _project
+	if not latest.is_empty():
+		var latest_cell: Dictionary = _get_cell_in_project(latest, _current_beat)
+		if not latest_cell.is_empty():
+			latest_cell[field_name] = new_value
+			latest["script"] = _project.get("script", latest.get("script", {}))
+			save_payload = latest
+	var saved: String = DataStore.save_project(pid, save_payload, history_label, SOURCE_TAB)
 	if not saved.is_empty():
 		_set_status(Loc.t("script_saved_fmt") % history_label, false)
 		_refresh_current_outline_label()
@@ -848,7 +872,9 @@ func _commit_script_edit(custom_label: String = "") -> bool:
 	var label: String = (
 		custom_label if not custom_label.is_empty() else "Edit script (SEQ. %s)" % seq_tag
 	)
-	var saved: String = DataStore.save_project(pid, _project, label, SOURCE_TAB)
+	var saved: String = DataStore.save_project(
+		pid, {"script": _project["script"]}, label, SOURCE_TAB
+	)
 	if not saved.is_empty():
 		_set_status(Loc.t("script_saved_fmt") % label, false)
 		_refresh_current_outline_label()
@@ -1510,19 +1536,25 @@ func _on_title_page_confirmed() -> void:
 	tp["contact"] = _tp_contact_edit.text.strip_edges()
 	tp["copyright"] = _tp_copyright_edit.text.strip_edges()
 	tp["notes"] = _tp_notes_edit.text.strip_edges()
-	var saved: String = DataStore.save_project(pid, _project, "Edit title page", SOURCE_TAB)
+	var saved: String = DataStore.save_project(
+		pid, {"script": _project["script"]}, "Edit title page", SOURCE_TAB
+	)
 	if not saved.is_empty():
 		_sync_credit_bar_from_project()
 		_set_status(Loc.t("script_saved_title_page"), false)
 		_refresh_preview()
 
 ## Populates inline Credit and Author LineEdits from `_project["script"]["title_page"]`.
-func _sync_credit_bar_from_project() -> void:
+func _sync_credit_bar_from_project(preserve_focused: bool = false) -> void:
 	var prev_load: bool = _loading_ui
 	_loading_ui = true
 	var tp: Dictionary = _get_title_page_dict(false)
-	_credit_edit.text = str(tp.get("credit", "Written by"))
-	_author_edit.text = str(tp.get("author", ""))
+	var next_credit: String = str(tp.get("credit", "Written by"))
+	if not (preserve_focused and _credit_edit.has_focus()) and _credit_edit.text != next_credit:
+		_credit_edit.text = next_credit
+	var next_author: String = str(tp.get("author", ""))
+	if not (preserve_focused and _author_edit.has_focus()) and _author_edit.text != next_author:
+		_author_edit.text = next_author
 	_loading_ui = prev_load
 
 ## Commits inline CreditBar edits to `_project["script"]["title_page"]` when modified.
@@ -1537,7 +1569,9 @@ func _commit_credit_bar() -> bool:
 		return false
 	tp["credit"] = new_credit
 	tp["author"] = new_author
-	var saved: String = DataStore.save_project(pid, _project, "Edit author credit", SOURCE_TAB)
+	var saved: String = DataStore.save_project(
+		pid, {"script": _project["script"]}, "Edit author credit", SOURCE_TAB
+	)
 	if not saved.is_empty():
 		_set_status(Loc.t("script_saved_author_credit"), false)
 		_refresh_preview()
@@ -1933,7 +1967,7 @@ func _on_project_structure_changed(project_id: String, source_tab: String) -> vo
 		_structure_dirty = true
 		return
 	_structure_dirty = false
-	_reload_project(project_id, false)
+	_reload_project(project_id, false, source_tab != "history")
 func _on_active_chapter_changed(project_id: String, chapter_id: String) -> void:
 	if project_id != DataStore.active_project_id: return
 	if not _scope_chapter_id.is_empty() and _scope_chapter_id != chapter_id:

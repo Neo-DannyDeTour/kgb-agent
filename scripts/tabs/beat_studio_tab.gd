@@ -56,6 +56,9 @@ var _suppress_matrix_spin: bool = false
 var _suppress_chapter_sel: bool = false
 var _suppress_self_project_open: bool = false
 var _structure_dirty: bool = false
+var _deferred_reload_queued: bool = false
+var _deferred_reload_project_id: String = ""
+var _deferred_reload_sources: Dictionary = {}
 var _owns_ai_stream: bool = false
 var _ai_stream_mode: String = ""
 var _recap_stream_chapter_id: String = ""
@@ -190,6 +193,9 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if _story_edit_timer != null:
 		_story_edit_timer.stop()
+	_deferred_reload_queued = false
+	_deferred_reload_project_id = ""
+	_deferred_reload_sources.clear()
 	_bind_global_events(false)
 ## Handles centralized InputMap actions dispatched from [MainController].
 func handle_shortcut_action(action_name: StringName) -> bool:
@@ -443,13 +449,30 @@ func _get_active_bank() -> Array:
 func _reset_empty_workspace() -> void:
 	_load_project_into_ui(ProjectSchemaCls.create_game_project("", "Untitled Project", "Chapter 1"))
 ## Loads a V2 project dictionary into the chapter bar and all 3 stages.
-func _load_project_into_ui(proj: Dictionary) -> void:
-	_clear_selection()
-	_project = ProjectSchemaCls.normalize_project(proj)
+func _load_project_into_ui(proj: Dictionary, preserve_ui_state: bool = false) -> void:
+	var prev_pid: String = str(_project.get("id", ""))
+	var prev_ch_id: String = str(_project.get("active_chapter_id", ""))
+	var norm: Dictionary = ProjectSchemaCls.normalize_project(proj)
+	if (
+		preserve_ui_state
+		and not prev_ch_id.is_empty()
+		and prev_pid == str(norm.get("id", ""))
+		and ProjectSchemaCls.find_chapter_index(norm, prev_ch_id) >= 0
+	):
+		norm["active_chapter_id"] = prev_ch_id
+	var same_chapter: bool = (
+		preserve_ui_state
+		and not prev_pid.is_empty()
+		and prev_pid == str(norm.get("id", ""))
+		and prev_ch_id == str(norm.get("active_chapter_id", ""))
+	)
+	if not same_chapter:
+		_clear_selection()
+	_project = norm
 	EntityRegistryCls.auto_migrate_bible_prose(_project)
 	_refresh_chapter_bar()
 	_apply_bible_to_ui()
-	_load_active_chapter_into_ui()
+	_load_active_chapter_into_ui(same_chapter)
 ## Rebuilds the Chapter switcher dropdown and updates Up/Down/Delete button states.
 func _refresh_chapter_bar() -> void:
 	_suppress_chapter_sel = true
@@ -475,7 +498,7 @@ func _apply_bible_to_ui() -> void:
 	ProppStudioHelperCls.apply_archetypes_to_ui(_propp_ui, bible)
 
 ## Loads active chapter matrix, bank, mission, framework, prompt, and story into UI.
-func _load_active_chapter_into_ui() -> void:
+func _load_active_chapter_into_ui(preserve_ui_state: bool = false) -> void:
 	var ch: Dictionary = _get_active_chapter()
 	var mat: Dictionary = _get_active_matrix()
 	_suppress_matrix_spin = true
@@ -505,14 +528,22 @@ func _load_active_chapter_into_ui() -> void:
 		cb.button_pressed = saved_mods.has(cb.text)
 	_session_name_edit.text = str(_project.get("title", ""))
 	_prompt_edit.text = str(ch.get("prompt_text", ""))
-	if _story_edit_timer != null:
-		_story_edit_timer.stop()
-	_story_dirty = false
-	_showing_pitch_output = false
-	_set_story_output_text(str(ch.get("story_text", "")))
+	if preserve_ui_state and _story_dirty and _story_output != null and not _owns_ai_stream:
+		_story_text = _story_output.text
+		if _showing_pitch_output:
+			ch["pitch_text"] = _story_text
+		else:
+			ch["story_text"] = _story_text
+	else:
+		if _story_edit_timer != null:
+			_story_edit_timer.stop()
+		_story_dirty = false
+		_showing_pitch_output = false
+		_set_story_output_text(str(ch.get("story_text", "")))
 	ProppStudioHelperCls.refresh_formula_summary(_propp_ui, ch)
 	ChapterContinuityUICls.refresh_from_project(_continuity_ui, _project, ch, DataStore.language)
-	_collapsed_acts.clear()
+	if not preserve_ui_state:
+		_collapsed_acts.clear()
 	_rebuild_matrix_ui()
 	_rebuild_bank_ui()
 	_run_story_diagnostics()
@@ -1731,6 +1762,9 @@ func _on_add_beat_to_studio(beat_id: int) -> void:
 ## Loads newly activated project from [DataStore] when `project_opened` emits.
 func _on_project_opened(project_id: String) -> void:
 	_structure_dirty = false
+	_deferred_reload_queued = false
+	_deferred_reload_project_id = ""
+	_deferred_reload_sources.clear()
 	if _suppress_self_project_open and project_id == str(_project.get("id", "")):
 		_update_history_buttons()
 		return
@@ -1742,7 +1776,7 @@ func _on_project_opened(project_id: String) -> void:
 			_load_project_into_ui(proj)
 			_switch_stage(0, false)
 	_update_history_buttons()
-## Reloads project when another tab (e.g. Script, History, Ref Board) modifies it.
+## Defers and coalesces cross-pane reloads so mouse-down focus exits never free controls mid-click.
 func _on_project_structure_changed(project_id: String, source_tab: String) -> void:
 	if source_tab == "beat_studio" or project_id != DataStore.active_project_id:
 		return
@@ -1750,9 +1784,106 @@ func _on_project_structure_changed(project_id: String, source_tab: String) -> vo
 		_structure_dirty = true
 		return
 	_structure_dirty = false
+	_deferred_reload_project_id = project_id
+	_deferred_reload_sources[source_tab] = true
+	if not _deferred_reload_queued:
+		_deferred_reload_queued = true
+		call_deferred(&"_apply_deferred_structure_reload")
+## Applies a coalesced cross-pane structure reload on idle without disrupting active interactions.
+func _apply_deferred_structure_reload() -> void:
+	_deferred_reload_queued = false
+	var project_id: String = _deferred_reload_project_id
+	var sources: Dictionary = _deferred_reload_sources.duplicate(true)
+	_deferred_reload_project_id = ""
+	_deferred_reload_sources.clear()
+	if not is_inside_tree() or project_id.is_empty() or project_id != DataStore.active_project_id:
+		return
+	if not is_visible_in_tree():
+		_structure_dirty = true
+		return
 	var proj: Dictionary = DataStore.load_project(project_id)
-	if not proj.is_empty():
-		_load_project_into_ui(proj)
+	if proj.is_empty():
+		return
+	if sources.size() == 1 and sources.has("screenplay"):
+		if _try_apply_incremental_screenplay_sync(proj):
+			return
+	_load_project_into_ui(proj, not sources.has("history"))
+## Applies screenplay-only updates in place or skips rebuilds when matrix/bank structure is intact.
+func _try_apply_incremental_screenplay_sync(incoming: Dictionary) -> bool:
+	var norm: Dictionary = ProjectSchemaCls.normalize_project(incoming)
+	var cur_pid: String = str(_project.get("id", ""))
+	if cur_pid.is_empty() or cur_pid != str(norm.get("id", "")):
+		return false
+	var cur_ch_id: String = str(_project.get("active_chapter_id", ""))
+	if cur_ch_id.is_empty() or ProjectSchemaCls.find_chapter_index(norm, cur_ch_id) < 0:
+		return false
+	norm["active_chapter_id"] = cur_ch_id
+	var old_chs_var: Variant = _project.get("chapters")
+	var new_chs_var: Variant = norm.get("chapters")
+	if not (old_chs_var is Array) or not (new_chs_var is Array):
+		return false
+	var old_chs: Array = old_chs_var
+	var new_chs: Array = new_chs_var
+	if old_chs.size() != new_chs.size():
+		return false
+	for i: int in range(old_chs.size()):
+		if not (old_chs[i] is Dictionary) or not (new_chs[i] is Dictionary):
+			return false
+		var old_id: String = str((old_chs[i] as Dictionary).get("id", ""))
+		var new_id: String = str((new_chs[i] as Dictionary).get("id", ""))
+		if old_id != new_id:
+			return false
+	if _project.get("bible") != norm.get("bible"):
+		return false
+	var old_ch: Dictionary = _get_active_chapter()
+	var new_ch: Dictionary = ProjectSchemaCls.get_active_chapter(norm)
+	if old_ch.get("beat_bank") != new_ch.get("beat_bank"):
+		return false
+	var old_mat: Dictionary = _get_active_matrix()
+	var new_mat_var: Variant = new_ch.get("matrix")
+	if not (new_mat_var is Dictionary):
+		return false
+	var new_mat: Dictionary = new_mat_var
+	for dim_k: String in ["act_count", "cols_per_act", "rows", "act_slot_counts"]:
+		if old_mat.get(dim_k) != new_mat.get(dim_k):
+			return false
+	var old_cells: Dictionary = _get_active_cells()
+	var new_cells_var: Variant = new_mat.get("cells")
+	var new_cells: Dictionary = new_cells_var if new_cells_var is Dictionary else {}
+	var changed_coords: Array[String] = _diff_matrix_cells(old_cells, new_cells)
+	_project = norm
+	if _story_dirty and _story_output != null and not _owns_ai_stream:
+		_story_text = _story_output.text
+		_get_active_chapter()["story_text"] = _story_text
+	if changed_coords.is_empty():
+		return true
+	var needs_rebuild: bool = false
+	var is_filtered: bool = not _search_query.is_empty() or not _color_filter.is_empty()
+	for coord_key: String in changed_coords:
+		if _cells_by_coord.has(coord_key):
+			_refresh_matrix_cell(coord_key)
+		else:
+			var pos: Vector3i = ScreenplayModelCls.parse_coord(coord_key)
+			var act_collapsed: bool = pos.x >= 0 and bool(_collapsed_acts.get(pos.x, false))
+			if not act_collapsed and not is_filtered:
+				needs_rebuild = true
+	if needs_rebuild:
+		_rebuild_matrix_ui()
+	return true
+## Returns coordinate keys whose cell dictionary was added, removed, or modified.
+func _diff_matrix_cells(old_cells: Dictionary, new_cells: Dictionary) -> Array[String]:
+	var changed: Array[String] = []
+	var seen: Dictionary = {}
+	for k_var: Variant in old_cells.keys():
+		var k: String = str(k_var)
+		seen[k] = true
+		if not new_cells.has(k_var) or old_cells.get(k_var) != new_cells.get(k_var):
+			changed.append(k)
+	for k_var: Variant in new_cells.keys():
+		var k: String = str(k_var)
+		if not seen.has(k):
+			changed.append(k)
+	return changed
 ## Syncs chapter selection when another tab switches the active chapter.
 func _on_active_chapter_changed(project_id: String, chapter_id: String) -> void:
 	if project_id != DataStore.active_project_id or chapter_id.is_empty():

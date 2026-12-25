@@ -380,25 +380,28 @@ func _test_split_keyboard_workflows(
 		"Ctrl+\\ enabling split mode leaves focus on a visible focusable control (owner=%s)" % str(owner_after_ctrl_on)
 	)
 
-	# Cyclic Ctrl+Tab from TAB_BEAT_STUDIO (1) skips TAB_SCRIPT (2) and wraps across all primary tabs
+	# Cyclic Ctrl+Tab from TAB_BEAT_STUDIO (1) visits docked TAB_SCRIPT (2) and all primary tabs
 	var k_next: InputEventKey = _make_key(KEY_TAB, true, false)
 	var k_prev: InputEventKey = _make_key(KEY_TAB, true, true)
-	var expected_forward: Array[int] = [3, 4, 5, 6, 7, 8, 0, 1]
+	var expected_forward: Array[int] = [2, 3, 4, 5, 6, 7, 8, 0, 1]
 	var forward_actual: Array[int] = []
 	for _i: int in range(expected_forward.size()):
 		main_ui.call(&"_unhandled_key_input", k_next)
-		forward_actual.append(tc.current_tab)
+		var is_script_focused: bool = bool(main_ui.get(&"_split_script_focused"))
+		forward_actual.append(2 if is_script_focused else tc.current_tab)
 	_check(
 		forward_actual == expected_forward,
-		"Ctrl+Tab in split mode skips TAB_SCRIPT and cycles all primary tabs (%s)" % str(forward_actual)
+		"Ctrl+Tab in split mode visits docked TAB_SCRIPT and cycles all tabs (%s)" % str(forward_actual)
 	)
 
-	# Cyclic Ctrl+Shift+Tab from TAB_REF_BOARD (3) skips TAB_SCRIPT (2) back to TAB_BEAT_STUDIO (1)
+	# Cyclic Ctrl+Shift+Tab from TAB_REF_BOARD (3) visits docked TAB_SCRIPT (2) then TAB_BEAT_STUDIO (1)
 	main_ui.call(&"select_tab", 3)
 	main_ui.call(&"_unhandled_key_input", k_prev)
+	var prev_first_is_script: bool = bool(main_ui.get(&"_split_script_focused"))
+	main_ui.call(&"_unhandled_key_input", k_prev)
 	_check(
-		tc.current_tab == 1,
-		"Ctrl+Shift+Tab from TAB_REF_BOARD (3) opens TAB_BEAT_STUDIO (1) without stalling (got %d)" % tc.current_tab
+		prev_first_is_script and tc.current_tab == 1,
+		"Ctrl+Shift+Tab from TAB_REF_BOARD (3) visits TAB_SCRIPT (2) then TAB_BEAT_STUDIO (1) (got %d)" % tc.current_tab
 	)
 
 	# Direct Ctrl+3 focuses the docked ScreenplayTab without switching left pane
