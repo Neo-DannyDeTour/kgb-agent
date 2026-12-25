@@ -17,6 +17,9 @@ signal card_clicked(card_id: String, shift_held: bool, ctrl_held: bool)
 ## Emitted incrementally while dragging this card so selected siblings move together.
 signal card_drag_delta(card_id: String, world_delta: Vector2)
 
+## Emitted when the user requests the context menu via keyboard on this card.
+signal card_context_menu_requested(card_id: String, world_pos: Vector2)
+
 ## Theme helper preload for crisp flat dark StyleBoxes.
 const ThemeBuilderCls = preload("res://scripts/ui/theme_builder.gd")
 
@@ -299,6 +302,11 @@ func setup(
 	_has_explicit_size = (sz.x > 0.0 and sz.y > 0.0)
 	_ensure_shared_styles()
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	focus_mode = Control.FOCUS_ALL
+	if not focus_entered.is_connected(_on_focus_changed):
+		focus_entered.connect(_on_focus_changed)
+	if not focus_exited.is_connected(_on_focus_changed):
+		focus_exited.connect(_on_focus_changed)
 	_update_panel_style()
 	var default_size: Vector2 = _init_texture_from_cache_or_placeholder()
 	var target_size: Vector2 = sz if _has_explicit_size else default_size
@@ -419,8 +427,10 @@ func _build_ui() -> void:
 	focus_mode = Control.FOCUS_ALL
 	custom_minimum_size = Vector2(MIN_WIDTH, MIN_HEIGHT)
 	_update_panel_style()
-	focus_entered.connect(_on_focus_changed)
-	focus_exited.connect(_on_focus_changed)
+	if not focus_entered.is_connected(_on_focus_changed):
+		focus_entered.connect(_on_focus_changed)
+	if not focus_exited.is_connected(_on_focus_changed):
+		focus_exited.connect(_on_focus_changed)
 
 	var root_vbox: VBoxContainer = VBoxContainer.new()
 	root_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -636,12 +646,23 @@ func _get_zoom() -> float:
 	return 1.0
 
 
-## Handles keyboard nudging, Shift+arrow resizing, Enter to open, and Delete to remove.
+## Handles keyboard selection, menu, nudging, Shift+arrow resizing, Enter, and Delete.
 func _gui_input(event: InputEvent) -> void:
 	if not (event is InputEventKey) or not has_focus():
 		return
 	var key_ev: InputEventKey = event
 	if not key_ev.pressed or key_ev.ctrl_pressed or key_ev.alt_pressed or key_ev.meta_pressed:
+		return
+	if key_ev.keycode == KEY_SPACE:
+		if not key_ev.echo:
+			card_clicked.emit(card_id, key_ev.shift_pressed, not key_ev.shift_pressed)
+			card_focused.emit(card_id)
+		accept_event()
+		return
+	if key_ev.keycode == KEY_MENU or (key_ev.keycode == KEY_F10 and key_ev.shift_pressed):
+		if not key_ev.echo:
+			card_context_menu_requested.emit(card_id, position + size * 0.5)
+		accept_event()
 		return
 	var dir: Vector2 = _arrow_direction(key_ev.keycode)
 	if dir != Vector2.ZERO:
@@ -649,8 +670,11 @@ func _gui_input(event: InputEvent) -> void:
 			var new_w: float = maxf(MIN_WIDTH, size.x + dir.x * RESIZE_STEP)
 			var new_h: float = maxf(MIN_HEIGHT, size.y + dir.y * RESIZE_STEP)
 			size = Vector2(new_w, new_h)
+			_has_explicit_size = true
 		else:
-			position += dir * NUDGE_STEP
+			var step_delta: Vector2 = dir * NUDGE_STEP
+			position += step_delta
+			card_drag_delta.emit(card_id, step_delta)
 		card_changed.emit(chapter_id, card_id, position, size)
 		accept_event()
 		return
