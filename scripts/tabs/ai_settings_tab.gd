@@ -722,11 +722,12 @@ func _on_provider_btn_pressed(provider_id: String) -> void:
 	_sync_provider_ui()
 
 
-## Probes Ollama daemon status and refreshes installed models.
+## Probes Ollama daemon status and refreshes installed models and hardware readout.
 func _on_refresh_pressed() -> void:
 	_daemon_state = 2
 	_daemon_status_label.text = Loc.t("daemon_probing")
 	AIBackend.check_ollama_connection()
+	AIBackend.ollama.probe_hardware_async(true)
 
 
 ## Launches `ollama serve` locally and re-probes connectivity.
