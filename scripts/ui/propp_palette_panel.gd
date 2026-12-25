@@ -46,6 +46,9 @@ const DEFAULT_FORMULA: String = "α β γ δ A B C ↑ D E F H I K ↓ Pr Rs W"
 ## One-shot debounce delay (seconds) batching rapid formula bar typing.
 const FORMULA_DEBOUNCE_SEC: float = 0.12
 
+## One-shot debounce delay (seconds) batching rapid 31-functions search typing.
+const FUNC_SEARCH_DEBOUNCE_SEC: float = 0.12
+
 ## Explicit preloads (acyclic).
 const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
 const FormSubmitHelperCls = preload("res://scripts/ui/form_submit_helper.gd")
@@ -76,6 +79,9 @@ var _last_parse_result: Dictionary = {}
 var _palette_buttons: Dictionary = {}
 var _legend_buttons: Dictionary = {}
 var _func_cards: Dictionary = {}
+var _func_card_entries: Array[Dictionary] = []
+var _func_card_normal_styles: Dictionary = {}
+var _func_card_active_styles: Dictionary = {}
 var _subtype_buttons: Dictionary = {}
 var _tale_lookup_built: bool = false
 var _tale_by_afanasyev: Dictionary = {}
@@ -92,6 +98,7 @@ var _add_formula_btn: Button = null
 var _add_base_btn: Button = null
 
 var _func_search_edit: LineEdit = null
+var _func_search_debounce_timer: Timer = null
 var _phase_option: OptionButton = null
 var _funcs_scroll: ScrollContainer = null
 var _funcs_vbox: VBoxContainer = null
@@ -241,7 +248,11 @@ func get_palette_button(sym: String) -> Button:
 func get_func_card_count() -> int:
 	if _funcs_vbox == null:
 		return 0
-	return _funcs_vbox.get_child_count()
+	var visible_count: int = 0
+	for child: Node in _funcs_vbox.get_children():
+		if child is Control and (child as Control).visible:
+			visible_count += 1
+	return visible_count
 
 
 ## Constructs the split Tab 0 layout once (left: Palette + Inspector + Formula, right: 31 funcs).
@@ -434,6 +445,13 @@ func _build_functions_pane(split: HSplitContainer) -> void:
 	_func_search_edit.text_changed.connect(_on_func_filter_changed)
 	filter_row.add_child(_func_search_edit)
 
+	_func_search_debounce_timer = Timer.new()
+	_func_search_debounce_timer.name = "FuncSearchDebounceTimer"
+	_func_search_debounce_timer.one_shot = true
+	_func_search_debounce_timer.wait_time = FUNC_SEARCH_DEBOUNCE_SEC
+	_func_search_debounce_timer.timeout.connect(_on_func_search_debounce_timeout)
+	add_child(_func_search_debounce_timer)
+
 	_phase_option = OptionButton.new()
 	_phase_option.name = "PhaseOption"
 	_phase_option.custom_minimum_size = Vector2(130, 0)
@@ -558,14 +576,15 @@ func _populate_phases() -> void:
 	ThemeBuilder.sync_option_tooltip(_phase_option)
 
 
-## Renders filtered function cards in `_funcs_vbox`, clickable to sync with palette + inspector.
+## Pre-builds all localized function cards once per locale and applies active filters and styles.
 func _rebuild_functions_list() -> void:
+	if _func_search_debounce_timer != null:
+		_func_search_debounce_timer.stop()
 	for child: Node in _funcs_vbox.get_children():
 		_funcs_vbox.remove_child(child)
 		child.queue_free()
 	_func_cards.clear()
-	var query: String = _func_search_edit.text.strip_edges().to_lower()
-	var phase_filter: String = _get_active_phase_filter()
+	_func_card_entries.clear()
 	var funcs_var: Variant = DataStore.propp_data.get("functions")
 	if not (funcs_var is Array):
 		return
@@ -574,21 +593,24 @@ func _rebuild_functions_list() -> void:
 		if not (item_var is Dictionary):
 			continue
 		var fn_dict: Dictionary = item_var
-		var phase: String = str(fn_dict.get("phase", ""))
-		if not phase_filter.is_empty() and phase != phase_filter:
-			continue
-		if not query.is_empty() and not _function_matches_query(fn_dict, query):
-			continue
 		var sym: String = str(fn_dict.get("symbol", ""))
+		var phase_en: String = str(fn_dict.get("phase", ""))
 		var card: PanelContainer = _build_function_card(fn_dict)
 		_funcs_vbox.add_child(card)
 		_func_cards[sym] = card
+		_func_card_entries.append({
+			"symbol": sym,
+			"phase_en": phase_en,
+			"haystack_lower": _build_function_haystack(fn_dict),
+			"card": card
+		})
+	_apply_func_filter()
 	_refresh_func_card_styles(false)
 
 
-## Checks whether `fn_dict` matches search query across EN/RU fields and examples.
-func _function_matches_query(fn_dict: Dictionary, query: String) -> bool:
-	var hay: String = ("%s %s %s %s %s %s %s %s" % [
+## Builds a lowercase eight-field search haystack for one Propp function dictionary.
+func _build_function_haystack(fn_dict: Dictionary) -> String:
+	return ("%s %s %s %s %s %s %s %s" % [
 		str(fn_dict.get("number", "")),
 		str(fn_dict.get("symbol", "")),
 		str(fn_dict.get("name", "")),
@@ -598,7 +620,38 @@ func _function_matches_query(fn_dict: Dictionary, query: String) -> bool:
 		str(fn_dict.get("game_example", "")),
 		str(fn_dict.get("game_example_ru", ""))
 	]).to_lower()
-	return hay.contains(query)
+
+
+## Toggles cached function card visibility from the current search query and phase filter.
+func _apply_func_filter() -> void:
+	if _func_search_edit == null:
+		return
+	var query: String = _func_search_edit.text.strip_edges().to_lower()
+	var phase_filter: String = _get_active_phase_filter()
+	for entry: Dictionary in _func_card_entries:
+		var card: PanelContainer = entry.get("card") as PanelContainer
+		if card == null:
+			continue
+		var phase_en: String = str(entry.get("phase_en", ""))
+		var phase_ok: bool = phase_filter.is_empty() or phase_en == phase_filter
+		var hay: String = str(entry.get("haystack_lower", ""))
+		var query_ok: bool = query.is_empty() or hay.contains(query)
+		card.visible = phase_ok and query_ok
+
+
+## Returns a shared cached normal or active [StyleBoxFlat] for `phase_en`.
+func _get_func_card_style(phase_en: String, active: bool) -> StyleBoxFlat:
+	var cache: Dictionary = _func_card_active_styles if active else _func_card_normal_styles
+	var cached_var: Variant = cache.get(phase_en)
+	if cached_var is StyleBoxFlat:
+		return cached_var as StyleBoxFlat
+	var col: Color = get_phase_color(phase_en)
+	var bg: Color = ThemeBuilder.BG_ELEVATED.lerp(col, 0.22) if active else ThemeBuilder.BG_PANEL
+	var border: Color = col if active else col.darkened(0.35)
+	var box: StyleBoxFlat = ThemeBuilder.make_flat_box(bg, border, 5, 10, 7)
+	box.border_width_left = 4 if active else 3
+	cache[phase_en] = box
+	return box
 
 
 ## Creates a color-accented clickable card for one Propp function dictionary.
@@ -655,14 +708,9 @@ func _refresh_func_card_styles(scroll_to_selected: bool) -> void:
 		if card == null:
 			continue
 		var phase_en: String = str(card.get_meta(&"phase_en", ""))
-		var col: Color = get_phase_color(phase_en)
 		var active: bool = (sym == target_sym)
-		var bg: Color = ThemeBuilder.BG_ELEVATED.lerp(col, 0.22) if active else ThemeBuilder.BG_PANEL
-		var border: Color = col if active else col.darkened(0.35)
-		var box: StyleBoxFlat = ThemeBuilder.make_flat_box(bg, border, 5, 10, 7)
-		box.border_width_left = 4 if active else 3
-		card.add_theme_stylebox_override(&"panel", box)
-		if active and scroll_to_selected and is_inside_tree():
+		card.add_theme_stylebox_override(&"panel", _get_func_card_style(phase_en, active))
+		if active and scroll_to_selected and card.visible and is_inside_tree():
 			_funcs_scroll.ensure_control_visible(card)
 
 
@@ -948,6 +996,8 @@ func _on_func_card_gui_input(event: InputEvent, sym: String) -> void:
 
 ## Handles phase legend chip toggle by syncing `_phase_option` and refiltering cards.
 func _on_legend_phase_pressed(phase_en: String) -> void:
+	if _func_search_debounce_timer != null:
+		_func_search_debounce_timer.stop()
 	var target: String = "" if _get_active_phase_filter() == phase_en else phase_en
 	for i: int in range(_phase_option.item_count):
 		if str(_phase_option.get_item_metadata(i)) == target:
@@ -955,18 +1005,28 @@ func _on_legend_phase_pressed(phase_en: String) -> void:
 			ThemeBuilder.sync_option_tooltip(_phase_option)
 			break
 	_rebuild_legend_strip()
-	_rebuild_functions_list()
+	_apply_func_filter()
 
 
-## Rebuilds function cards when the search query changes.
+## Debounces function card filtering while the user types in the search box.
 func _on_func_filter_changed(_new_text: String) -> void:
-	_rebuild_functions_list()
+	if _func_search_debounce_timer != null and _func_search_debounce_timer.is_inside_tree():
+		_func_search_debounce_timer.start()
+	else:
+		_apply_func_filter()
 
 
-## Rebuilds legend highlights and function cards when phase dropdown changes.
+## Applies function card visibility filtering once the typing debounce elapses.
+func _on_func_search_debounce_timeout() -> void:
+	_apply_func_filter()
+
+
+## Rebuilds legend highlights and applies phase filtering immediately when dropdown changes.
 func _on_phase_selected(_index: int) -> void:
+	if _func_search_debounce_timer != null:
+		_func_search_debounce_timer.stop()
 	_rebuild_legend_strip()
-	_rebuild_functions_list()
+	_apply_func_filter()
 
 
 ## Debounces live formula bar re-parsing while the user types rapidly.
