@@ -976,9 +976,17 @@ const CATEGORY_KEYS: Dictionary = {
 }
 
 
-## Returns localized text for `key` in `lang` (defaults to [member DataStore.language]).
+## Returns localized text for `key` in `lang` (defaults to active `DataStore.language`).
 static func t(key: String, lang: String = "") -> String:
-	var use_lang: String = DataStore.language if lang.is_empty() else lang
+	var use_lang: String = lang
+	if use_lang.is_empty():
+		var loop: MainLoop = Engine.get_main_loop()
+		if loop is SceneTree:
+			var ds: Node = (loop as SceneTree).root.get_node_or_null(^"DataStore")
+			if ds != null:
+				use_lang = str(ds.get(&"language"))
+		if use_lang.is_empty():
+			use_lang = "en"
 	var entry_var: Variant = STRINGS.get(key)
 	if entry_var == null:
 		entry_var = LocV2Cls.STRINGS_V2.get(key)
