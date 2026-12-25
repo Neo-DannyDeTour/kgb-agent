@@ -1172,13 +1172,23 @@ func export_text_file(
 	return target_path
 
 
-## Exports raw binary bytes with extension `ext` into `md_export_dir`.
-func export_binary_file(filename: String, ext: String, data: PackedByteArray) -> String:
-	var export_dir: String = md_export_dir.strip_edges()
-	export_dir = Tools.get_default_md_export_dir() if export_dir.is_empty() else export_dir
-	var target_path: String = DataPathHelperCls.resolve_contained_export_path(
-		export_dir, filename, ext
-	)
+## Exports raw binary bytes with extension `ext` into `md_export_dir` (or an explicit path when opted in).
+func export_binary_file(
+	filename: String,
+	ext: String,
+	data: PackedByteArray,
+	allow_explicit_path: bool = false
+) -> String:
+	var clean_name: String = filename.strip_edges()
+	var target_path: String = ""
+	if allow_explicit_path and _is_explicit_path(clean_name):
+		target_path = DataPathHelperCls.resolve_explicit_export_path(clean_name, ext)
+	else:
+		var export_dir: String = md_export_dir.strip_edges()
+		export_dir = Tools.get_default_md_export_dir() if export_dir.is_empty() else export_dir
+		target_path = DataPathHelperCls.resolve_contained_export_path(
+			export_dir, filename, ext
+		)
 	if target_path.is_empty():
 		return ""
 	var file: FileAccess = FileAccess.open(target_path, FileAccess.WRITE)

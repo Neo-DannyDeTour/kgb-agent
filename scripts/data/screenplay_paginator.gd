@@ -49,6 +49,18 @@ const GRAY_BLACK: float = 0.0
 const GRAY_MUTED: float = 0.42
 const HEADING_TYPES: Array[String] = ["chapter_heading", "seq_heading", "scene_heading"]
 
+## Lazy cached ScreenplayModel script reference (avoids cyclic preload with ScreenplayModel).
+static var _screenplay_model_cls: GDScript = null
+
+
+## Returns the cached `ScreenplayModel` GDScript without introducing a compile-time preload cycle.
+static func _get_screenplay_model_cls() -> GDScript:
+	if _screenplay_model_cls == null:
+		_screenplay_model_cls = ResourceLoader.load(
+			"res://scripts/data/screenplay_model.gd"
+		) as GDScript
+	return _screenplay_model_cls
+
 
 ## Returns normalized pagination options with industry defaults.
 static func normalize_options(options: Dictionary = {}) -> Dictionary:
@@ -65,7 +77,7 @@ static func normalize_options(options: Dictionary = {}) -> Dictionary:
 	}
 
 
-## Parses Fountain text into structured screenplay elements including dual dialogue and page breaks.
+## Parses Fountain text into screenplay elements via `ScreenplayModel.parse_fountain_ast`.
 static func parse_fountain_elements(
 	fountain_text: String,
 	options: Dictionary = {}
@@ -74,85 +86,112 @@ static func parse_fountain_elements(
 	var include_notes: bool = bool(opts.get("include_notes", false))
 	var include_synopses: bool = bool(opts.get("include_synopses", false))
 	var include_seq: bool = bool(opts.get("include_seq_headings", true))
-	var lines: PackedStringArray = fountain_text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+	var model_cls: GDScript = _get_screenplay_model_cls()
+	var tokens: Array[Dictionary] = (
+		model_cls.call(&"parse_fountain_ast", fountain_text) if model_cls != null else []
+	)
 	var elements: Array[Dictionary] = []
-	var prev_blank: bool = true
-	var i: int = 0
-	var count: int = lines.size()
-	while i < count:
-		var trimmed: String = lines[i].strip_edges()
-		if trimmed.is_empty():
-			prev_blank = true
-			i += 1
-			continue
-		if _is_page_break(trimmed):
-			elements.append({"type": "page_break", "text": ""})
-			prev_blank = true
-			i += 1
-			continue
-		if _is_synopsis_line(trimmed):
-			if include_synopses:
-				elements.append({"type": "synopsis", "text": trimmed.trim_prefix("=").strip_edges()})
-			prev_blank = false
-			i += 1
-			continue
-		if _is_full_note_line(trimmed):
-			if include_notes:
-				elements.append({"type": "note", "text": trimmed})
-			prev_blank = false
-			i += 1
-			continue
-		if _is_seq_line(trimmed):
-			if include_seq:
-				elements.append({"type": "seq_heading", "text": trimmed})
-			prev_blank = false
-			i += 1
-			continue
-		if _is_scene_heading_line(trimmed):
-			var sh: Dictionary = _parse_scene_heading(trimmed)
-			elements.append({
-				"type": "scene_heading",
-				"text": str(sh.get("text", "")),
-				"scene_number": str(sh.get("scene_number", ""))
-			})
-			prev_blank = false
-			i += 1
-			continue
-		if _is_centered_line(trimmed):
-			var center_txt: String = trimmed.substr(1, trimmed.length() - 2).strip_edges()
-			center_txt = _filter_inline_notes(center_txt, include_notes)
-			if not center_txt.is_empty():
-				elements.append({"type": "centered", "text": center_txt})
-			prev_blank = false
-			i += 1
-			continue
-		if _is_transition_line(trimmed):
-			var tr_txt: String = trimmed.substr(1).strip_edges() if trimmed.begins_with(">") else trimmed
-			elements.append({"type": "transition", "text": tr_txt.to_upper()})
-			prev_blank = false
-			i += 1
-			continue
-		if _is_character_cue_line(trimmed, prev_blank):
-			var parsed_dlg: Dictionary = _consume_dialogue_group(lines, i, include_notes)
-			i = int(parsed_dlg.get("next_idx", i + 1))
-			prev_blank = false
-			var dlg_el: Dictionary = parsed_dlg.get("element", {})
-			if bool(dlg_el.get("is_dual", false)) and _can_merge_dual(elements):
-				var left_el: Dictionary = elements.pop_back()
+	var cur_dlg: Dictionary = {}
+	for tok: Dictionary in tokens:
+		var ttype: String = str(tok.get("type", "action"))
+		var text: String = str(tok.get("text", ""))
+		match ttype:
+			"boneyard", "section":
+				continue
+			"blank":
+				_flush_dialogue_group(elements, cur_dlg)
+				cur_dlg = {}
+			"page_break":
+				_flush_dialogue_group(elements, cur_dlg)
+				cur_dlg = {}
+				elements.append({"type": "page_break", "text": ""})
+			"synopsis":
+				_flush_dialogue_group(elements, cur_dlg)
+				cur_dlg = {}
+				if include_synopses and not text.is_empty():
+					elements.append({"type": "synopsis", "text": text})
+			"note":
+				var note_txt: String = "[[%s]]" % text
+				if not cur_dlg.is_empty():
+					if include_notes:
+						(cur_dlg["parts"] as Array).append({"kind": "dialogue", "text": note_txt})
+				elif include_notes:
+					elements.append({"type": "note", "text": note_txt})
+			"seq_heading":
+				_flush_dialogue_group(elements, cur_dlg)
+				cur_dlg = {}
+				if include_seq and not text.is_empty():
+					elements.append({"type": "seq_heading", "text": text})
+			"scene_heading":
+				_flush_dialogue_group(elements, cur_dlg)
+				cur_dlg = {}
+				var sh: Dictionary = _parse_scene_heading(text)
 				elements.append({
-					"type": "dual_dialogue",
-					"left": left_el,
-					"right": dlg_el
+					"type": "scene_heading",
+					"text": str(sh.get("text", "")),
+					"scene_number": str(sh.get("scene_number", ""))
 				})
-			else:
-				elements.append(dlg_el)
-			continue
-		var act_txt: String = _filter_inline_notes(trimmed, include_notes)
-		if not act_txt.is_empty():
-			elements.append({"type": "action", "text": act_txt})
-		prev_blank = false
-		i += 1
+			"centered":
+				_flush_dialogue_group(elements, cur_dlg)
+				cur_dlg = {}
+				var center_txt: String = _filter_inline_notes(text, include_notes)
+				if not center_txt.is_empty():
+					elements.append({"type": "centered", "text": center_txt})
+			"transition":
+				_flush_dialogue_group(elements, cur_dlg)
+				cur_dlg = {}
+				elements.append({"type": "transition", "text": text.to_upper()})
+			"lyric":
+				_flush_dialogue_group(elements, cur_dlg)
+				cur_dlg = {}
+				var lyric_txt: String = _filter_inline_notes(text, include_notes)
+				if not lyric_txt.is_empty():
+					elements.append({"type": "lyric", "text": lyric_txt})
+			"character":
+				_flush_dialogue_group(elements, cur_dlg)
+				cur_dlg = {
+					"type": "dialogue_group",
+					"character": text,
+					"is_dual": bool(tok.get("dual", false)),
+					"parts": []
+				}
+			"parenthetical":
+				if not cur_dlg.is_empty():
+					(cur_dlg["parts"] as Array).append({"kind": "parenthetical", "text": text})
+				else:
+					var p_act: String = _filter_inline_notes(text, include_notes)
+					if not p_act.is_empty():
+						elements.append({"type": "action", "text": p_act})
+			"dialogue":
+				var dlg_txt: String = _filter_inline_notes(text, include_notes)
+				if not cur_dlg.is_empty():
+					if not dlg_txt.is_empty():
+						(cur_dlg["parts"] as Array).append({"kind": "dialogue", "text": dlg_txt})
+				elif not dlg_txt.is_empty():
+					elements.append({"type": "action", "text": dlg_txt})
+			_:
+				_flush_dialogue_group(elements, cur_dlg)
+				cur_dlg = {}
+				var act_txt: String = _filter_inline_notes(text, include_notes)
+				if not act_txt.is_empty():
+					elements.append({"type": "action", "text": act_txt})
+	_flush_dialogue_group(elements, cur_dlg)
 	return elements
+
+
+## Appends a completed dialogue group to `elements`, merging `^` cues into `dual_dialogue`.
+static func _flush_dialogue_group(elements: Array[Dictionary], cur_dlg: Dictionary) -> void:
+	if cur_dlg.is_empty():
+		return
+	if bool(cur_dlg.get("is_dual", false)) and _can_merge_dual(elements):
+		var left_el: Dictionary = elements.pop_back()
+		elements.append({
+			"type": "dual_dialogue",
+			"left": left_el,
+			"right": cur_dlg
+		})
+	else:
+		elements.append(cur_dlg)
 
 
 ## Collects and parses all screenplay elements for a project (or filtered chapter).
@@ -279,6 +318,52 @@ static func wrap_text(text: String, max_chars: int) -> Array[String]:
 	return lines
 
 
+## Wraps styled runs `{text, bold, italic, underline}` by visible character count at word bounds.
+static func wrap_styled_runs(runs: Array[Dictionary], max_chars: int) -> Array[Array]:
+	var limit: int = maxi(4, max_chars)
+	var words: Array[Dictionary] = _split_runs_into_words(runs)
+	if words.is_empty():
+		return []
+	var lines: Array[Array] = []
+	var cur_runs: Array[Dictionary] = []
+	var cur_len: int = 0
+	for word: Dictionary in words:
+		var w_len: int = int(word["len"])
+		var w_runs: Array[Dictionary] = word["runs"]
+		if cur_len == 0:
+			if w_len <= limit:
+				_append_runs(cur_runs, w_runs)
+				cur_len = w_len
+			else:
+				var hard: Array[Array] = _hard_wrap_word_runs(w_runs, limit)
+				for h_i: int in range(hard.size() - 1):
+					lines.append(hard[h_i])
+				cur_runs = hard[hard.size() - 1]
+				cur_len = _visible_runs_length(cur_runs)
+		elif cur_len + 1 + w_len <= limit:
+			var sp: Dictionary = word["space_style"]
+			_push_merged_run(
+				cur_runs, " ", bool(sp["bold"]), bool(sp["italic"]), bool(sp["underline"])
+			)
+			_append_runs(cur_runs, w_runs)
+			cur_len += 1 + w_len
+		else:
+			lines.append(cur_runs)
+			cur_runs = []
+			if w_len <= limit:
+				_append_runs(cur_runs, w_runs)
+				cur_len = w_len
+			else:
+				var hard_next: Array[Array] = _hard_wrap_word_runs(w_runs, limit)
+				for h_i: int in range(hard_next.size() - 1):
+					lines.append(hard_next[h_i])
+				cur_runs = hard_next[hard_next.size() - 1]
+				cur_len = _visible_runs_length(cur_runs)
+	if not cur_runs.is_empty():
+		lines.append(cur_runs)
+	return lines
+
+
 ## Converts a 0-based page line index into a PDF Y baseline coordinate (points from bottom).
 static func line_index_to_y(line_idx: int) -> float:
 	return PAGE_HEIGHT_PT - MARGIN_TOP_PT - float(line_idx + 1) * LINE_HEIGHT_PT + 2.0
@@ -311,7 +396,12 @@ static func _measure_heading_chain(
 		var h_el: Dictionary = elements[i]
 		var h_type: String = str(h_el.get("type", ""))
 		var sp: int = _spacing_before(h_type, sim_prev, sim_line)
-		var h_lines: int = maxi(1, wrap_text(str(h_el.get("text", "")), MAX_ACTION_CHARS).size())
+		var h_lines: int = maxi(
+			1,
+			_wrap_element_lines(
+				str(h_el.get("text", "")), MAX_ACTION_CHARS, _font_for_element(h_type)
+			).size()
+		)
 		total += sp + h_lines
 		sim_line += sp + h_lines
 		sim_prev = h_type
@@ -350,7 +440,8 @@ static func _min_dialogue_lines(dlg_el: Dictionary) -> int:
 static func _place_simple_element(state: Dictionary, el: Dictionary) -> void:
 	var el_type: String = str(el.get("type", "action"))
 	var raw_text: String = str(el.get("text", ""))
-	var wrapped: Array[String] = wrap_text(raw_text, MAX_ACTION_CHARS)
+	var font_name: String = _font_for_element(el_type)
+	var wrapped: Array[Dictionary] = _wrap_element_lines(raw_text, MAX_ACTION_CHARS, font_name)
 	if wrapped.is_empty():
 		return
 	var spacing: int = _spacing_before(el_type, str(state["prev_type"]), int(state["line_idx"]))
@@ -362,9 +453,10 @@ static func _place_simple_element(state: Dictionary, el: Dictionary) -> void:
 	for l_idx: int in range(wrapped.size()):
 		if int(state["line_idx"]) >= LINES_PER_PAGE:
 			_flush_page(state)
-		var line_txt: String = wrapped[l_idx]
+		var line_entry: Dictionary = wrapped[l_idx]
+		var line_txt: String = str(line_entry["text"])
+		var line_runs: Array = line_entry["runs"]
 		var y_pt: float = line_index_to_y(int(state["line_idx"]))
-		var font_name: String = _font_for_element(el_type)
 		var gray: float = GRAY_MUTED if (el_type == "note" or el_type == "synopsis") else GRAY_BLACK
 		var x_pt: float = X_ACTION_PT
 		if el_type == "transition":
@@ -372,7 +464,7 @@ static func _place_simple_element(state: Dictionary, el: Dictionary) -> void:
 		elif el_type == "centered":
 			var w_pt: float = float(line_txt.length()) * CHAR_WIDTH_PT
 			x_pt = MARGIN_LEFT_PT + maxf(0.0, (CONTENT_WIDTH_PT - w_pt) * 0.5)
-		_add_item(state, line_txt, x_pt, y_pt, font_name, gray, el_type)
+		_add_item(state, line_txt, x_pt, y_pt, font_name, gray, el_type, line_runs)
 		if l_idx == 0 and el_type == "scene_heading" and not scene_num.is_empty():
 			_add_item(
 				state, scene_num, X_SCENE_NUM_LEFT_PT, y_pt,
@@ -459,13 +551,15 @@ static func _place_dual_dialogue(state: Dictionary, dual_el: Dictionary) -> void
 			var l_item: Dictionary = left_lines[row]
 			_add_item(
 				state, str(l_item["text"]), float(l_item["x"]), y_pt,
-				str(l_item["font"]), float(l_item["gray"]), str(l_item["kind"])
+				str(l_item["font"]), float(l_item["gray"]), str(l_item["kind"]),
+				l_item.get("runs", []) as Array
 			)
 		if row < right_lines.size():
 			var r_item: Dictionary = right_lines[row]
 			_add_item(
 				state, str(r_item["text"]), float(r_item["x"]), y_pt,
-				str(r_item["font"]), float(r_item["gray"]), str(r_item["kind"])
+				str(r_item["font"]), float(r_item["gray"]), str(r_item["kind"]),
+				r_item.get("runs", []) as Array
 			)
 		state["line_idx"] = int(state["line_idx"]) + 1
 	state["prev_type"] = "dual_dialogue"
@@ -504,7 +598,8 @@ static func _emit_dialogue_entries(state: Dictionary, entries: Array[Dictionary]
 		var y_pt: float = line_index_to_y(int(state["line_idx"]))
 		_add_item(
 			state, str(item["text"]), float(item["x"]), y_pt,
-			str(item["font"]), float(item["gray"]), str(item["kind"])
+			str(item["font"]), float(item["gray"]), str(item["kind"]),
+			item.get("runs", []) as Array
 		)
 		state["line_idx"] = int(state["line_idx"]) + 1
 
@@ -516,7 +611,7 @@ static func _flatten_dialogue_lines(dlg_el: Dictionary) -> Array[Dictionary]:
 	for c_line: String in wrap_text(char_name, MAX_CHARACTER_CHARS):
 		out.append({
 			"kind": "character", "text": c_line, "x": X_CHARACTER_PT,
-			"font": "regular", "gray": GRAY_BLACK
+			"font": "regular", "gray": GRAY_BLACK, "runs": []
 		})
 	var parts_var: Variant = dlg_el.get("parts")
 	if parts_var is Array:
@@ -529,10 +624,10 @@ static func _flatten_dialogue_lines(dlg_el: Dictionary) -> Array[Dictionary]:
 			var is_paren: bool = p_kind == "parenthetical"
 			var max_w: int = MAX_PAREN_CHARS if is_paren else MAX_DIALOGUE_CHARS
 			var x_pt: float = X_PAREN_PT if is_paren else X_DIALOGUE_PT
-			for w_line: String in wrap_text(p_text, max_w):
+			for w_entry: Dictionary in _wrap_element_lines(p_text, max_w, "regular"):
 				out.append({
-					"kind": p_kind, "text": w_line, "x": x_pt,
-					"font": "regular", "gray": GRAY_BLACK
+					"kind": p_kind, "text": str(w_entry["text"]), "x": x_pt,
+					"font": "regular", "gray": GRAY_BLACK, "runs": w_entry["runs"]
 				})
 	return out
 
@@ -547,7 +642,7 @@ static func _flatten_dual_column(dlg_el: Dictionary, is_left: bool) -> Array[Dic
 	for c_line: String in wrap_text(char_name, DUAL_CHAR_CHARS):
 		out.append({
 			"kind": "dual_character", "text": c_line, "x": x_char,
-			"font": "regular", "gray": GRAY_BLACK
+			"font": "regular", "gray": GRAY_BLACK, "runs": []
 		})
 	var parts_var: Variant = dlg_el.get("parts")
 	if parts_var is Array:
@@ -560,15 +655,15 @@ static func _flatten_dual_column(dlg_el: Dictionary, is_left: bool) -> Array[Dic
 			var max_w: int = DUAL_PAREN_CHARS if is_paren else DUAL_DLG_CHARS
 			var x_pt: float = x_paren if is_paren else x_dlg
 			var out_kind: String = "dual_parenthetical" if is_paren else "dual_dialogue"
-			for w_line: String in wrap_text(str(part.get("text", "")), max_w):
+			for w_entry: Dictionary in _wrap_element_lines(str(part.get("text", "")), max_w, "regular"):
 				out.append({
-					"kind": out_kind, "text": w_line, "x": x_pt,
-					"font": "regular", "gray": GRAY_BLACK
+					"kind": out_kind, "text": str(w_entry["text"]), "x": x_pt,
+					"font": "regular", "gray": GRAY_BLACK, "runs": w_entry["runs"]
 				})
 	return out
 
 
-## Builds the unnumbered title page dictionary.
+## Builds the unnumbered title page dictionary rendering all 8 `ScreenplayModel.TITLE_PAGE_KEYS`.
 static func _build_title_page(tp: Dictionary) -> Dictionary:
 	var items: Array[Dictionary] = []
 	var title: String = str(tp.get("title", "UNTITLED")).strip_edges()
@@ -576,45 +671,83 @@ static func _build_title_page(tp: Dictionary) -> Dictionary:
 		title = "UNTITLED"
 	var credit: String = str(tp.get("credit", "Written by")).strip_edges()
 	var author: String = str(tp.get("author", "")).strip_edges()
+	var source: String = str(tp.get("source", "")).strip_edges()
 	var draft_date: String = str(tp.get("draft_date", "")).strip_edges()
-	var title_lines: Array[String] = wrap_text(title.to_upper(), MAX_TITLE_CHARS)
+	var contact: String = str(tp.get("contact", "")).strip_edges()
+	var copyright_s: String = str(tp.get("copyright", "")).strip_edges()
+	var notes_s: String = str(tp.get("notes", "")).strip_edges()
 	var cur_y: float = 540.0
-	for t_line: String in title_lines:
-		var tw: float = float(t_line.length()) * CHAR_WIDTH_PT
-		var tx: float = MARGIN_LEFT_PT + maxf(0.0, (CONTENT_WIDTH_PT - tw) * 0.5)
-		items.append({
-			"text": t_line, "x": tx, "y": cur_y, "font": "bold",
-			"size": FONT_SIZE_PT, "gray": GRAY_BLACK, "kind": "title_page"
-		})
+	for t_line: String in wrap_text(title.to_upper(), MAX_TITLE_CHARS):
+		items.append(_make_centered_title_item(t_line, cur_y, "bold"))
 		cur_y -= LINE_HEIGHT_PT
-	if not author.is_empty():
+	if not author.is_empty() or (tp.has("credit") and not credit.is_empty()):
 		cur_y -= LINE_HEIGHT_PT * 2.0
 		if not credit.is_empty():
-			var cw: float = float(credit.length()) * CHAR_WIDTH_PT
-			var cx: float = MARGIN_LEFT_PT + maxf(0.0, (CONTENT_WIDTH_PT - cw) * 0.5)
-			items.append({
-				"text": credit, "x": cx, "y": cur_y, "font": "regular",
-				"size": FONT_SIZE_PT, "gray": GRAY_BLACK, "kind": "title_page"
-			})
-			cur_y -= LINE_HEIGHT_PT * 2.0
-		for a_line: String in wrap_text(author, MAX_TITLE_CHARS):
-			var aw: float = float(a_line.length()) * CHAR_WIDTH_PT
-			var ax: float = MARGIN_LEFT_PT + maxf(0.0, (CONTENT_WIDTH_PT - aw) * 0.5)
-			items.append({
-				"text": a_line, "x": ax, "y": cur_y, "font": "regular",
-				"size": FONT_SIZE_PT, "gray": GRAY_BLACK, "kind": "title_page"
-			})
+			for c_line: String in wrap_text(credit, MAX_TITLE_CHARS):
+				items.append(_make_centered_title_item(c_line, cur_y, "regular"))
+				cur_y -= LINE_HEIGHT_PT
 			cur_y -= LINE_HEIGHT_PT
-	if not draft_date.is_empty():
-		items.append({
-			"text": draft_date, "x": MARGIN_LEFT_PT, "y": 108.0, "font": "regular",
-			"size": FONT_SIZE_PT, "gray": GRAY_BLACK, "kind": "title_page"
-		})
+		for a_line: String in wrap_text(author, MAX_TITLE_CHARS):
+			items.append(_make_centered_title_item(a_line, cur_y, "regular"))
+			cur_y -= LINE_HEIGHT_PT
+	if not source.is_empty():
+		cur_y -= LINE_HEIGHT_PT * 2.0
+		for s_line: String in wrap_text(source, MAX_TITLE_CHARS):
+			items.append(_make_centered_title_item(s_line, cur_y, "regular"))
+			cur_y -= LINE_HEIGHT_PT
+	var bottom_rows: Array[Dictionary] = []
+	var bottom_fields: Array[Array] = [
+		[draft_date, "regular", GRAY_BLACK],
+		[contact, "regular", GRAY_BLACK],
+		[copyright_s, "regular", GRAY_BLACK],
+		[notes_s, "italic", GRAY_MUTED]
+	]
+	for f_spec: Array in bottom_fields:
+		var val: String = str(f_spec[0])
+		if val.is_empty():
+			continue
+		if not bottom_rows.is_empty():
+			bottom_rows.append({"blank": true})
+		var f_font: String = str(f_spec[1])
+		var f_gray: float = float(f_spec[2])
+		for raw_sub: String in val.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+			for w_line: String in wrap_text(raw_sub, MAX_ACTION_CHARS):
+				bottom_rows.append({"blank": false, "text": w_line, "font": f_font, "gray": f_gray})
+	if not bottom_rows.is_empty():
+		var bottom_top_y: float = maxf(
+			108.0, MARGIN_BOTTOM_PT + float(bottom_rows.size() - 1) * LINE_HEIGHT_PT
+		)
+		var max_allowed_y: float = cur_y - LINE_HEIGHT_PT * 2.0
+		if bottom_top_y > max_allowed_y:
+			bottom_top_y = max_allowed_y
+		for row_i: int in range(bottom_rows.size()):
+			var row: Dictionary = bottom_rows[row_i]
+			if bool(row.get("blank", false)):
+				continue
+			items.append({
+				"text": str(row["text"]),
+				"x": MARGIN_LEFT_PT,
+				"y": bottom_top_y - float(row_i) * LINE_HEIGHT_PT,
+				"font": str(row["font"]),
+				"size": FONT_SIZE_PT,
+				"gray": float(row["gray"]),
+				"kind": "title_page"
+			})
 	return {
 		"page_number": 0,
 		"is_title_page": true,
 		"show_page_number": false,
 		"items": items
+	}
+
+
+## Creates a horizontally centered title-page text item at `y_pt`.
+static func _make_centered_title_item(text: String, y_pt: float, font_name: String) -> Dictionary:
+	var w_pt: float = float(text.length()) * CHAR_WIDTH_PT
+	var x_pt: float = MARGIN_LEFT_PT + maxf(0.0, (CONTENT_WIDTH_PT - w_pt) * 0.5)
+	return {
+		"text": text, "x": x_pt, "y": y_pt, "font": font_name,
+		"size": FONT_SIZE_PT, "gray": GRAY_BLACK, "kind": "title_page"
 	}
 
 
@@ -665,7 +798,7 @@ static func _flush_page(state: Dictionary) -> void:
 	state["prev_type"] = ""
 
 
-## Appends a single positioned text item to the active page state.
+## Appends a single positioned text item (with optional inline style runs) to the active page state.
 static func _add_item(
 	state: Dictionary,
 	text: String,
@@ -673,10 +806,11 @@ static func _add_item(
 	y_pt: float,
 	font_name: String,
 	gray: float,
-	kind: String
+	kind: String,
+	runs: Array = []
 ) -> void:
 	var items: Array[Dictionary] = state["items"]
-	items.append({
+	var entry: Dictionary = {
 		"text": text,
 		"x": x_pt,
 		"y": y_pt,
@@ -684,51 +818,172 @@ static func _add_item(
 		"size": FONT_SIZE_PT,
 		"gray": gray,
 		"kind": kind
-	})
-
-
-## Consumes a character cue and its following parenthetical/dialogue lines.
-static func _consume_dialogue_group(
-	lines: PackedStringArray,
-	start_idx: int,
-	include_notes: bool
-) -> Dictionary:
-	var raw_cue: String = lines[start_idx].strip_edges()
-	var is_dual: bool = raw_cue.ends_with("^")
-	var clean_cue: String = raw_cue.trim_prefix("@").trim_suffix("^").strip_edges()
-	var parts: Array[Dictionary] = []
-	var idx: int = start_idx + 1
-	var count: int = lines.size()
-	while idx < count:
-		var trimmed: String = lines[idx].strip_edges()
-		if trimmed.is_empty():
-			break
-		if _is_page_break(trimmed) or _is_seq_line(trimmed) or _is_scene_heading_line(trimmed):
-			break
-		if _is_full_note_line(trimmed):
-			if include_notes:
-				parts.append({"kind": "dialogue", "text": trimmed})
-			idx += 1
-			continue
-		if _is_synopsis_line(trimmed):
-			idx += 1
-			continue
-		if trimmed.begins_with("(") and trimmed.ends_with(")") and trimmed.length() >= 2:
-			parts.append({"kind": "parenthetical", "text": trimmed})
-		else:
-			var dlg_txt: String = _filter_inline_notes(trimmed, include_notes)
-			if not dlg_txt.is_empty():
-				parts.append({"kind": "dialogue", "text": dlg_txt})
-		idx += 1
-	return {
-		"next_idx": idx,
-		"element": {
-			"type": "dialogue_group",
-			"character": clean_cue,
-			"is_dual": is_dual,
-			"parts": parts
-		}
 	}
+	if not runs.is_empty():
+		entry["runs"] = runs
+	items.append(entry)
+
+
+## Wraps element text into `{text, runs}` lines, tokenizing inline emphasis when present.
+static func _wrap_element_lines(
+	raw_text: String,
+	max_chars: int,
+	base_font: String
+) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if not raw_text.contains("*") and not raw_text.contains("_") and not raw_text.contains("\\"):
+		for line: String in wrap_text(raw_text, max_chars):
+			out.append({"text": line, "runs": []})
+		return out
+	var model_cls: GDScript = _get_screenplay_model_cls()
+	var parsed_runs: Array[Dictionary] = (
+		model_cls.call(&"parse_inline_emphasis_runs", raw_text) if model_cls != null else []
+	)
+	var wrapped_lines: Array[Array] = wrap_styled_runs(parsed_runs, max_chars)
+	var base_bold: bool = base_font == "bold" or base_font == "bold_italic"
+	var base_italic: bool = base_font == "italic" or base_font == "bold_italic"
+	for line_runs: Array in wrapped_lines:
+		var plain_parts: PackedStringArray = PackedStringArray()
+		var pdf_runs: Array[Dictionary] = []
+		var has_style_diff: bool = false
+		for r_var: Variant in line_runs:
+			var r: Dictionary = r_var
+			var r_text: String = str(r.get("text", ""))
+			if r_text.is_empty():
+				continue
+			plain_parts.append(r_text)
+			var eff_bold: bool = base_bold or bool(r.get("bold", false))
+			var eff_italic: bool = base_italic or bool(r.get("italic", false))
+			var eff_under: bool = bool(r.get("underline", false))
+			var r_font: String = _resolve_font_name(eff_bold, eff_italic)
+			if r_font != base_font or eff_under:
+				has_style_diff = true
+			pdf_runs.append({"text": r_text, "font": r_font, "underline": eff_under})
+		var plain_line: String = "".join(plain_parts)
+		if not plain_line.is_empty():
+			out.append({
+				"text": plain_line,
+				"runs": pdf_runs if has_style_diff else []
+			})
+	return out
+
+
+## Resolves PDF font style key from effective bold/italic flags.
+static func _resolve_font_name(is_bold: bool, is_italic: bool) -> String:
+	if is_bold and is_italic:
+		return "bold_italic"
+	if is_bold:
+		return "bold"
+	if is_italic:
+		return "italic"
+	return "regular"
+
+
+## Splits styled runs into word tokens while recording the style of spaces preceding each word.
+static func _split_runs_into_words(runs: Array[Dictionary]) -> Array[Dictionary]:
+	var words: Array[Dictionary] = []
+	var cur_word_runs: Array[Dictionary] = []
+	var cur_word_len: int = 0
+	var pending_space: Dictionary = {"bold": false, "italic": false, "underline": false}
+	var word_space: Dictionary = {"bold": false, "italic": false, "underline": false}
+	for r: Dictionary in runs:
+		var r_text: String = str(r.get("text", ""))
+		var r_bold: bool = bool(r.get("bold", false))
+		var r_italic: bool = bool(r.get("italic", false))
+		var r_under: bool = bool(r.get("underline", false))
+		var n: int = r_text.length()
+		var seg_start: int = 0
+		for i: int in range(n):
+			if r_text.substr(i, 1) == " ":
+				if i > seg_start:
+					var chunk: String = r_text.substr(seg_start, i - seg_start)
+					if cur_word_len == 0:
+						word_space = pending_space
+					_push_merged_run(cur_word_runs, chunk, r_bold, r_italic, r_under)
+					cur_word_len += chunk.length()
+				if cur_word_len > 0:
+					words.append({
+						"len": cur_word_len, "runs": cur_word_runs, "space_style": word_space
+					})
+					cur_word_runs = []
+					cur_word_len = 0
+				pending_space = {"bold": r_bold, "italic": r_italic, "underline": r_under}
+				seg_start = i + 1
+		if seg_start < n:
+			var tail: String = r_text.substr(seg_start)
+			if cur_word_len == 0:
+				word_space = pending_space
+			_push_merged_run(cur_word_runs, tail, r_bold, r_italic, r_under)
+			cur_word_len += tail.length()
+	if cur_word_len > 0:
+		words.append({"len": cur_word_len, "runs": cur_word_runs, "space_style": word_space})
+	return words
+
+
+## Hard-wraps a single styled word exceeding `limit` visible characters into lines.
+static func _hard_wrap_word_runs(word_runs: Array[Dictionary], limit: int) -> Array[Array]:
+	var lines: Array[Array] = []
+	var cur_line: Array[Dictionary] = []
+	var cur_len: int = 0
+	for r: Dictionary in word_runs:
+		var txt: String = str(r["text"])
+		var r_bold: bool = bool(r["bold"])
+		var r_italic: bool = bool(r["italic"])
+		var r_under: bool = bool(r["underline"])
+		var pos: int = 0
+		var total: int = txt.length()
+		while pos < total:
+			var room: int = limit - cur_len
+			if room <= 0:
+				lines.append(cur_line)
+				cur_line = []
+				cur_len = 0
+				room = limit
+			var take: int = mini(room, total - pos)
+			_push_merged_run(cur_line, txt.substr(pos, take), r_bold, r_italic, r_under)
+			cur_len += take
+			pos += take
+	if not cur_line.is_empty():
+		lines.append(cur_line)
+	return lines
+
+
+## Appends all runs in `src` into `dst`, merging adjacent runs with matching style flags.
+static func _append_runs(dst: Array[Dictionary], src: Array[Dictionary]) -> void:
+	for r: Dictionary in src:
+		_push_merged_run(
+			dst, str(r["text"]), bool(r["bold"]), bool(r["italic"]), bool(r["underline"])
+		)
+
+
+## Pushes a text chunk into `runs`, merging with the previous entry if style flags match.
+static func _push_merged_run(
+	runs: Array[Dictionary],
+	text: String,
+	is_bold: bool,
+	is_italic: bool,
+	is_under: bool
+) -> void:
+	if text.is_empty():
+		return
+	if not runs.is_empty():
+		var prev: Dictionary = runs[runs.size() - 1]
+		if (
+			bool(prev["bold"]) == is_bold
+			and bool(prev["italic"]) == is_italic
+			and bool(prev["underline"]) == is_under
+		):
+			prev["text"] = str(prev["text"]) + text
+			return
+	runs.append({"text": text, "bold": is_bold, "italic": is_italic, "underline": is_under})
+
+
+## Returns total visible character length across `runs`.
+static func _visible_runs_length(runs: Array[Dictionary]) -> int:
+	var total: int = 0
+	for r: Dictionary in runs:
+		total += str(r.get("text", "")).length()
+	return total
 
 
 ## Extracts display text and optional `#1#` explicit scene number from a scene heading line.
@@ -791,7 +1046,7 @@ static func _append_hard_wrapped(lines: Array[String], word: String, limit: int)
 static func _font_for_element(el_type: String) -> String:
 	if el_type == "scene_heading" or el_type == "chapter_heading" or el_type == "seq_heading":
 		return "bold"
-	if el_type == "note" or el_type == "synopsis":
+	if el_type == "note" or el_type == "synopsis" or el_type == "lyric":
 		return "italic"
 	return "regular"
 
@@ -818,75 +1073,3 @@ static func _get_script_text(beat_scripts: Dictionary, key: String) -> String:
 	if entry_var != null:
 		return str(entry_var).strip_edges()
 	return ""
-
-
-## Returns true if `trimmed` is a Fountain `===` page break (3+ `=` characters only).
-static func _is_page_break(trimmed: String) -> bool:
-	if trimmed.length() < 3:
-		return false
-	for i: int in range(trimmed.length()):
-		if trimmed.substr(i, 1) != "=":
-			return false
-	return true
-
-
-## Returns true if `trimmed` is a Fountain `=` synopsis line (excluding `===` page breaks).
-static func _is_synopsis_line(trimmed: String) -> bool:
-	return trimmed.begins_with("=") and not _is_page_break(trimmed)
-
-
-## Returns true if `trimmed` is a standalone `[[note]]` line.
-static func _is_full_note_line(trimmed: String) -> bool:
-	return trimmed.begins_with("[[") and trimmed.ends_with("]]") and trimmed.length() >= 4
-
-
-## Returns true if `trimmed` is a `SEQ.` heading line.
-static func _is_seq_line(trimmed: String) -> bool:
-	return trimmed.to_upper().begins_with("SEQ.")
-
-
-## Returns true if `trimmed` is a Fountain scene heading (EN or RU prefixes, or forced `.`).
-static func _is_scene_heading_line(trimmed: String) -> bool:
-	var up: String = trimmed.to_upper()
-	if (
-		up.begins_with("INT.") or up.begins_with("EXT.") or up.begins_with("INT./EXT.")
-		or up.begins_with("INT/EXT") or up.begins_with("I/E.") or up.begins_with("I/E ")
-		or up.begins_with("ИНТ.") or up.begins_with("НАТ.") or up.begins_with("ИНТ./НАТ.")
-	):
-		return true
-	return trimmed.begins_with(".") and not trimmed.begins_with("..") and trimmed.length() > 1
-
-
-## Returns true if `trimmed` is a centered Fountain line (`>text<`).
-static func _is_centered_line(trimmed: String) -> bool:
-	return trimmed.begins_with(">") and trimmed.ends_with("<") and trimmed.length() > 2
-
-
-## Returns true if `trimmed` is a Fountain transition line.
-static func _is_transition_line(trimmed: String) -> bool:
-	if trimmed.begins_with(">") and not trimmed.ends_with("<"):
-		return true
-	return trimmed.ends_with("TO:") and trimmed == trimmed.to_upper()
-
-
-## Returns true if `trimmed` is a Fountain character cue line (supports Latin and Cyrillic).
-static func _is_character_cue_line(trimmed: String, prev_blank: bool) -> bool:
-	var disqualified: bool = (
-		not prev_blank or trimmed.length() > 48
-		or _is_seq_line(trimmed) or _is_scene_heading_line(trimmed) or _is_transition_line(trimmed)
-		or trimmed.begins_with("=") or trimmed.begins_with("[[") or trimmed.begins_with("#")
-		or trimmed.begins_with("(") or trimmed.begins_with(">")
-	)
-	if disqualified:
-		return false
-	if trimmed.begins_with("@"):
-		return trimmed.length() > 1
-	var stripped: String = trimmed.trim_suffix("^").strip_edges()
-	var has_letter: bool = false
-	for i: int in range(stripped.length()):
-		var ch: String = stripped.substr(i, 1)
-		if ch != ch.to_upper():
-			return false
-		if ch != ch.to_lower():
-			has_letter = true
-	return has_letter

@@ -74,6 +74,7 @@ var _preview_full_mode: bool = false
 var _preview_stale: bool = false
 var _pending_export_ext: String = ""
 var _pending_export_content: String = ""
+var _pending_export_binary: PackedByteArray = PackedByteArray()
 var _pending_import_data: Dictionary = {}
 
 ## Dirty flags and Tab line-format cycle state for the active beat.
@@ -999,6 +1000,7 @@ func _export_script(fmt: String) -> void:
 		)
 	)
 	_pending_export_ext = ext
+	_pending_export_binary = PackedByteArray()
 	_pending_export_content = (
 		NarrativeExporterCls.export_project(fmt, _project, _scope_chapter_id, DataStore.language)
 		if is_eng else (
@@ -1037,16 +1039,25 @@ func _export_script(fmt: String) -> void:
 	_export_dialog.current_file = "%s.%s" % ["screenplay" if stem.is_empty() else stem, ext]
 	_export_dialog.popup_centered()
 
-## Writes the queued screenplay export to the path chosen in the native save dialog.
+## Writes the queued screenplay export (text or binary PDF) to the path chosen in the save dialog.
 func _on_export_file_selected(path: String) -> void:
 	var target_path: String = path.strip_edges()
 	var ext: String = _pending_export_ext
 	var content: String = _pending_export_content
+	var binary_data: PackedByteArray = _pending_export_binary
 	_on_export_dialog_canceled()
 	if target_path.is_empty() or ext.is_empty():
 		return
 	if not target_path.to_lower().ends_with("." + ext):
 		target_path += "." + ext
+	if ext == "pdf" or not binary_data.is_empty():
+		var saved_bin: String = DataStore.export_binary_file(target_path, ext, binary_data, true)
+		_set_status(
+			Loc.t("status_export_failed") % ext if saved_bin.is_empty()
+			else Loc.t("status_exported_file") % saved_bin,
+			saved_bin.is_empty()
+		)
+		return
 	var saved_path: String = DataStore.export_text_file(target_path, ext, content, true)
 	_set_status(
 		"Export failed (.%s)" % ext if saved_path.is_empty() else "Exported: %s" % saved_path,
@@ -1055,6 +1066,7 @@ func _on_export_file_selected(path: String) -> void:
 func _on_export_dialog_canceled() -> void:
 	_pending_export_ext = ""
 	_pending_export_content = ""
+	_pending_export_binary = PackedByteArray()
 
 
 ## Opens the native PDF export options dialog.
@@ -1066,7 +1078,7 @@ func _on_export_pdf_pressed() -> void:
 	)
 
 
-## Generates and writes a native Courier 12pt US Letter PDF via `DataStore.export_binary_file`.
+## Generates a native Courier 12pt US Letter PDF and opens the save dialog to choose destination.
 func _on_pdf_export_confirmed() -> void:
 	if _project.is_empty():
 		return
@@ -1085,13 +1097,21 @@ func _on_pdf_export_confirmed() -> void:
 	if pdf_bytes.is_empty():
 		_set_status(Loc.t("status_export_failed") % "pdf", true)
 		return
+	_pending_export_ext = "pdf"
+	_pending_export_content = ""
+	_pending_export_binary = pdf_bytes
 	var stem: String = _build_export_stem()
-	var saved_path: String = DataStore.export_binary_file(stem, "pdf", pdf_bytes)
-	_set_status(
-		Loc.t("status_export_failed") % "pdf" if saved_path.is_empty()
-		else Loc.t("status_exported_file") % saved_path,
-		saved_path.is_empty()
-	)
+	var export_dir: String = DataStore.md_export_dir.strip_edges()
+	if export_dir.is_empty():
+		export_dir = DataStore.Tools.get_default_md_export_dir()
+	if not export_dir.is_empty():
+		DirAccess.make_dir_recursive_absolute(export_dir)
+		if DirAccess.dir_exists_absolute(export_dir):
+			_export_dialog.current_dir = export_dir
+	_export_dialog.title = Loc.t("script_export_dialog_title")
+	_export_dialog.filters = PackedStringArray(["*.pdf ; PDF Screenplay"])
+	_export_dialog.current_file = "%s.pdf" % stem
+	_export_dialog.popup_centered()
 
 
 ## Builds a sanitized export filename stem from project title and optional chapter scope.

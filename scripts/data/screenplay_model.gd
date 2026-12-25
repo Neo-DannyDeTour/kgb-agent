@@ -1590,6 +1590,112 @@ static func _strip_inline_notes(text: String) -> String:
 	return out.strip_edges()
 
 
+## Tokenizes Fountain inline emphasis (`***`, `**`, `*`, `_`, `\*`, `\_`) into ordered style runs.
+static func parse_inline_emphasis_runs(text: String) -> Array[Dictionary]:
+	if text.is_empty():
+		return []
+	if not text.contains("*") and not text.contains("_") and not text.contains("\\"):
+		return [{"text": text, "bold": false, "italic": false, "underline": false}]
+	var runs: Array[Dictionary] = []
+	_parse_emphasis_into(text, false, false, false, 0, runs)
+	return runs
+
+
+## Recursively parses Fountain emphasis markers into `runs` with inherited style flags.
+static func _parse_emphasis_into(
+	text: String,
+	bold: bool,
+	italic: bool,
+	underline: bool,
+	depth: int,
+	runs: Array[Dictionary]
+) -> void:
+	var plain_buf: String = ""
+	var i: int = 0
+	var n: int = text.length()
+	while i < n:
+		var ch: String = text.substr(i, 1)
+		if ch == "\\" and i + 1 < n:
+			var next_ch: String = text.substr(i + 1, 1)
+			if next_ch == "*" or next_ch == "_":
+				plain_buf += next_ch
+				i += 2
+				continue
+		if depth < 4:
+			if text.substr(i, 3) == "***":
+				var close_bi: int = text.find("***", i + 3)
+				if close_bi > i + 3:
+					_push_style_run(runs, plain_buf, bold, italic, underline)
+					plain_buf = ""
+					_parse_emphasis_into(
+						text.substr(i + 3, close_bi - i - 3), true, true, underline, depth + 1, runs
+					)
+					i = close_bi + 3
+					continue
+			if text.substr(i, 2) == "**":
+				var close_b: int = text.find("**", i + 2)
+				if close_b > i + 2:
+					_push_style_run(runs, plain_buf, bold, italic, underline)
+					plain_buf = ""
+					_parse_emphasis_into(
+						text.substr(i + 2, close_b - i - 2), true, italic, underline, depth + 1, runs
+					)
+					i = close_b + 2
+					continue
+			if ch == "*":
+				var close_i: int = _find_single_emphasis_close(text, i + 1, "*")
+				if close_i > i + 1:
+					_push_style_run(runs, plain_buf, bold, italic, underline)
+					plain_buf = ""
+					_parse_emphasis_into(
+						text.substr(i + 1, close_i - i - 1), bold, true, underline, depth + 1, runs
+					)
+					i = close_i + 1
+					continue
+			if ch == "_":
+				var prev_word: bool = i > 0 and _is_word_char(text.substr(i - 1, 1))
+				if not prev_word:
+					var close_u: int = _find_underline_close(text, i + 1)
+					if close_u > i + 1:
+						_push_style_run(runs, plain_buf, bold, italic, underline)
+						plain_buf = ""
+						_parse_emphasis_into(
+							text.substr(i + 1, close_u - i - 1), bold, italic, true, depth + 1, runs
+						)
+						i = close_u + 1
+						continue
+		plain_buf += ch
+		i += 1
+	_push_style_run(runs, plain_buf, bold, italic, underline)
+
+
+## Appends a non-empty style run to `runs`, merging with the previous run if styles match.
+static func _push_style_run(
+	runs: Array[Dictionary],
+	text: String,
+	bold: bool,
+	italic: bool,
+	underline: bool
+) -> void:
+	if text.is_empty():
+		return
+	if not runs.is_empty():
+		var prev: Dictionary = runs[runs.size() - 1]
+		if (
+			bool(prev.get("bold", false)) == bold
+			and bool(prev.get("italic", false)) == italic
+			and bool(prev.get("underline", false)) == underline
+		):
+			prev["text"] = str(prev.get("text", "")) + text
+			return
+	runs.append({
+		"text": text,
+		"bold": bold,
+		"italic": italic,
+		"underline": underline
+	})
+
+
 ## Converts Fountain inline `***`, `**`, `*`, and `_` emphasis markers into target tags.
 static func _apply_emphasis_tags(
 	text: String,

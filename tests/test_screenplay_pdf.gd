@@ -44,6 +44,9 @@ func _run_all_tests() -> void:
 	_test_dialogue_splitting(paginator_cls)
 	_test_special_fountain_elements(paginator_cls)
 	_test_note_and_synopsis_toggles(paginator_cls)
+	_test_ast_emphasis_boneyard_and_pdf_runs(model_cls, paginator_cls, pdf_cls)
+	_test_lowercase_cue_extensions_unified(paginator_cls)
+	_test_title_page_all_eight_fields(paginator_cls)
 	_test_pdf_binary_en_and_ru(model_cls)
 	_test_datastore_binary_export(model_cls)
 	_test_performance_120_pages(paginator_cls, pdf_cls)
@@ -317,6 +320,219 @@ func _test_note_and_synopsis_toggles(paginator_cls: GDScript) -> void:
 	)
 
 
+func _test_ast_emphasis_boneyard_and_pdf_runs(
+	model_cls: GDScript,
+	paginator_cls: GDScript,
+	pdf_cls: GDScript
+) -> void:
+	var script_txt: String = "\n".join([
+		"/* Hidden multi-line",
+		"boneyard comment */",
+		"",
+		"# Act One Section Heading",
+		"",
+		"INT. ARCHIVE - NIGHT",
+		"",
+		"!FORCED ACTION WITH ***bold italic***, **bold**, *italic*, _underline_, and \\*literal\\*.",
+		"",
+		"~A haunting melody echoes /* inline boneyard */ down the hall.",
+		"",
+		"ЕЛЕНА",
+		"Это ***жирный курсив*** и _подчёркнутый текст_ с \\_символом\\_."
+	])
+	var els: Array[Dictionary] = paginator_cls.call(&"parse_fountain_elements", script_txt, {})
+	var el_types: Array[String] = []
+	for el: Dictionary in els:
+		el_types.append(str(el.get("type", "")))
+	_check(el_types.has("scene_heading"), "AST adapter parses scene_heading")
+	_check(el_types.has("action"), "AST adapter parses !Forced action as action")
+	_check(el_types.has("lyric"), "AST adapter parses ~Lyric as lyric")
+	_check(not el_types.has("section"), "AST adapter strips # Section heading")
+	_check(not el_types.has("boneyard"), "AST adapter strips /* boneyard */")
+
+	var pages: Array[Dictionary] = paginator_cls.call(
+		&"paginate_elements", els, {}, {"include_title_page": false}
+	)
+	var all_text: String = _collect_page_text(pages)
+	var flat_text: String = all_text.replace("\n", " ")
+	_check(not all_text.contains("boneyard"), "No boneyard text leaks into paginated pages")
+	_check(not all_text.contains("Act One Section"), "No # Section text leaks into paginated pages")
+	_check(not all_text.contains("!FORCED"), "Leading ! stripped from forced action")
+	_check(not all_text.contains("~A haunting"), "Leading ~ stripped from lyric")
+	_check(
+		flat_text.contains("FORCED ACTION WITH bold italic, bold, italic, underline, and *literal*."),
+		"Inline emphasis delimiters stripped and \\*literal\\* preserved"
+	)
+	_check(
+		flat_text.contains("жирный курсив") and flat_text.contains("подчёркнутый текст")
+		and flat_text.contains("_символом_"),
+		"Russian Cyrillic inline emphasis and escaped \\_ preserved"
+	)
+
+	var saw_bold_italic: bool = false
+	var saw_bold: bool = false
+	var saw_italic: bool = false
+	var saw_underline: bool = false
+	var saw_lyric_italic: bool = false
+	for item: Dictionary in (pages[0].get("items", []) as Array[Dictionary]):
+		if str(item.get("kind", "")) == "lyric" and str(item.get("font", "")) == "italic":
+			saw_lyric_italic = true
+		var runs_var: Variant = item.get("runs")
+		if runs_var is Array:
+			for r_var: Variant in (runs_var as Array):
+				var r: Dictionary = r_var
+				var rf: String = str(r.get("font", ""))
+				if rf == "bold_italic":
+					saw_bold_italic = true
+				elif rf == "bold":
+					saw_bold = true
+				elif rf == "italic":
+					saw_italic = true
+				if bool(r.get("underline", false)):
+					saw_underline = true
+	_check(
+		saw_bold_italic and saw_bold and saw_italic,
+		"Paginated runs include bold_italic, bold, italic"
+	)
+	_check(saw_underline, "Paginated runs preserve underline flag")
+	_check(saw_lyric_italic, "Lyric element renders in italic")
+
+	var runs_test: Array[Dictionary] = model_cls.call(
+		&"parse_inline_emphasis_runs", "**word1** _underlined phrase here_ *word2*"
+	)
+	var wrapped_runs: Array[Array] = paginator_cls.call(&"wrap_styled_runs", runs_test, 18)
+	_check(wrapped_runs.size() >= 2, "wrap_styled_runs wraps by visible character count")
+	var max_vis: int = 0
+	for wline: Array in wrapped_runs:
+		var vis_len: int = 0
+		for wr: Dictionary in wline:
+			vis_len += str(wr.get("text", "")).length()
+		max_vis = maxi(max_vis, vis_len)
+	_check(max_vis <= 18, "wrap_styled_runs respects max_chars visible width (%d <= 18)" % max_vis)
+
+	var styled_pdf: PackedByteArray = pdf_cls.call(&"build_pdf", pages, {"title": "Styled"})
+	_verify_pdf_bytes(styled_pdf, "Styled Emphasis PDF")
+	_check(
+		_bytes_contain_ascii(styled_pdf, "LiberationMono-BoldItalic"),
+		"Styled PDF embeds LiberationMono-BoldItalic when bold_italic run is present"
+	)
+
+	var plain_els: Array[Dictionary] = paginator_cls.call(
+		&"parse_fountain_elements", "INT. ROOM - DAY\n\nPlain action only.", {}
+	)
+	var plain_pages: Array[Dictionary] = paginator_cls.call(
+		&"paginate_elements", plain_els, {}, {"include_title_page": false}
+	)
+	var plain_pdf: PackedByteArray = pdf_cls.call(&"build_pdf", plain_pages, {"title": "Plain"})
+	_check(
+		not _bytes_contain_ascii(plain_pdf, "LiberationMono-BoldItalic"),
+		"Plain PDF omits LiberationMono-BoldItalic when unused (zero overhead)"
+	)
+
+	var font_records: Dictionary = {
+		"regular": pdf_cls.call(&"_load_font_data", "regular"),
+		"bold": pdf_cls.call(&"_load_font_data", "bold"),
+		"italic": pdf_cls.call(&"_load_font_data", "italic"),
+		"bold_italic": pdf_cls.call(&"_load_font_data", "bold_italic")
+	}
+	var font_aliases: Dictionary = {
+		"regular": "F1", "bold": "F2", "italic": "F3", "bold_italic": "F4"
+	}
+	var used_gids: Dictionary = {"regular": {}, "bold": {}, "italic": {}, "bold_italic": {}}
+	var raw_stream: PackedByteArray = pdf_cls.call(
+		&"_build_page_content_stream", pages[0], font_records, font_aliases, used_gids
+	)
+	var stream_txt: String = raw_stream.get_string_from_utf8()
+	_check(
+		stream_txt.contains("0.75 w") and stream_txt.contains(" l S Q"),
+		"PDF content stream emits underline stroke operators for underlined runs"
+	)
+	var styled_file: FileAccess = FileAccess.open(
+		"/tmp/sample_styled_screenplay.pdf", FileAccess.WRITE
+	)
+	if styled_file != null:
+		styled_file.store_buffer(styled_pdf)
+		styled_file.close()
+
+
+func _test_lowercase_cue_extensions_unified(paginator_cls: GDScript) -> void:
+	var script_txt: String = "\n".join([
+		"/* Boneyard note should disappear */",
+		"",
+		"INT. OFFICE - NIGHT",
+		"",
+		"IVAN (cont'd)",
+		"We already checked the cipher.",
+		"",
+		"ELENA (v.o.)",
+		"Check it again."
+	])
+	var els: Array[Dictionary] = paginator_cls.call(&"parse_fountain_elements", script_txt, {})
+	var dlg_chars: Array[String] = []
+	for el: Dictionary in els:
+		if str(el.get("type", "")) == "dialogue_group":
+			dlg_chars.append(str(el.get("character", "")))
+	_check(
+		dlg_chars.has("IVAN (cont'd)") and dlg_chars.has("ELENA (v.o.)"),
+		"ScreenplayPaginator classifies lowercase cue extensions as dialogue_group"
+	)
+
+	var nem_cls: GDScript = ResourceLoader.load(
+		"res://scripts/data/exporters/narrative_export_model.gd"
+	) as GDScript
+	_check(nem_cls != null, "Load NarrativeExportModel")
+	if nem_cls != null:
+		var blocks: Array[Dictionary] = nem_cls.call(&"parse_fountain_blocks", script_txt)
+		var dlg_speakers: Array[String] = []
+		var leaked_boneyard: bool = false
+		for blk: Dictionary in blocks:
+			if str(blk.get("text", "")).contains("Boneyard"):
+				leaked_boneyard = true
+			if str(blk.get("type", "")) == "dialogue":
+				dlg_speakers.append(str(blk.get("character", "")))
+		_check(
+			dlg_speakers.has("IVAN (cont'd)") and dlg_speakers.has("ELENA (v.o.)"),
+			"NarrativeExportModel classifies lowercase cue extensions as dialogue with speaker"
+		)
+		_check(not leaked_boneyard, "NarrativeExportModel strips /* boneyard */ comments")
+
+
+func _test_title_page_all_eight_fields(paginator_cls: GDScript) -> void:
+	var tp: Dictionary = {
+		"title": "COLD SIGNAL",
+		"credit": "Written by",
+		"author": "Jane Doe",
+		"source": "Based on the Cold War archives",
+		"draft_date": "December 25, 2026",
+		"contact": "agent@example.com\n+1-555-0100",
+		"copyright": "Copyright 2026 KGB Agent Studio",
+		"notes": "Production draft with full metadata"
+	}
+	var empty_els: Array[Dictionary] = []
+	var pages: Array[Dictionary] = paginator_cls.call(
+		&"paginate_elements", empty_els, tp, {"include_title_page": true}
+	)
+	_check(pages.size() >= 1 and bool(pages[0].get("is_title_page", false)), "Title page generated")
+	var tp_items: Array[Dictionary] = pages[0].get("items", [])
+	var tp_text: String = _collect_page_text([pages[0]])
+	for expected: String in [
+		"COLD SIGNAL", "Written by", "Jane Doe", "Based on the Cold War archives",
+		"December 25, 2026", "agent@example.com", "Copyright 2026 KGB Agent Studio",
+		"Production draft with full metadata"
+	]:
+		_check(tp_text.contains(expected), "Title page contains '%s'" % expected)
+	var ys: Array[float] = []
+	for item: Dictionary in tp_items:
+		ys.append(float(item.get("y", 0.0)))
+	ys.sort()
+	var overlaps: bool = false
+	for i: int in range(1, ys.size()):
+		if ys[i] - ys[i - 1] < 11.9:
+			overlaps = true
+			break
+	_check(not overlaps, "All 8 title page fields render with non-overlapping Y baselines")
+
+
 func _test_pdf_binary_en_and_ru(model_cls: GDScript) -> void:
 	var en_proj: Dictionary = _make_sample_project(
 		"COLD SIGNAL", "Jane Doe",
@@ -448,6 +664,21 @@ func _test_datastore_binary_export(model_cls: GDScript) -> void:
 	if not escape_path.is_empty():
 		DirAccess.remove_absolute(glob_escape)
 
+	var explicit_target: String = "/tmp/__test_explicit_pdf_export.pdf"
+	if FileAccess.file_exists(explicit_target):
+		DirAccess.remove_absolute(explicit_target)
+	var explicit_saved: String = str(
+		ds.call(&"export_binary_file", explicit_target, "pdf", pdf, true)
+	)
+	_check(
+		explicit_saved == explicit_target and FileAccess.file_exists(explicit_target),
+		"DataStore.export_binary_file writes to explicit path when allow_explicit_path=true"
+	)
+	var explicit_read: PackedByteArray = FileAccess.get_file_as_bytes(explicit_target)
+	_check(explicit_read == pdf, "Explicit binary export bytes match generated PDF exactly")
+	if FileAccess.file_exists(explicit_target):
+		DirAccess.remove_absolute(explicit_target)
+
 
 func _test_performance_120_pages(paginator_cls: GDScript, pdf_cls: GDScript) -> void:
 	var lines: Array[String] = []
@@ -489,7 +720,44 @@ func _test_screenplay_tab_ui() -> void:
 	root.add_child(tab)
 	var pdf_btn: Node = tab.get_node_or_null(^"RootVBox/TopBar/TopRow/ExportPdfBtn")
 	var pdf_dlg: Node = tab.get_node_or_null(^"PdfExportDialog")
-	_check(pdf_btn != null and pdf_dlg != null, "ScreenplayTab has ExportPdfBtn and PdfExportDialog")
+	var exp_dlg: FileDialog = tab.get_node_or_null(^"ExportFileDialog") as FileDialog
+	_check(
+		pdf_btn != null and pdf_dlg != null and exp_dlg != null,
+		"ScreenplayTab has ExportPdfBtn, PdfExportDialog, and ExportFileDialog"
+	)
+	var proj: Dictionary = _make_sample_project(
+		"Dialog Test", "Tester", "INT. ROOM - DAY\n\n**Bold** and _underlined_."
+	)
+	tab.set(&"_project", proj)
+	tab.call(&"_on_pdf_export_confirmed")
+	var filters: PackedStringArray = exp_dlg.filters
+	var has_pdf_filter: bool = filters.size() > 0 and filters[0].contains("*.pdf")
+	var pending_bytes: PackedByteArray = tab.get(&"_pending_export_binary")
+	_check(
+		has_pdf_filter and str(tab.get(&"_pending_export_ext")) == "pdf"
+		and pending_bytes.size() > 10000,
+		"Confirming PDF options opens _export_dialog with *.pdf filter and queues PDF bytes"
+	)
+	tab.call(&"_on_export_dialog_canceled")
+	var cleared_bytes: PackedByteArray = tab.get(&"_pending_export_binary")
+	_check(
+		cleared_bytes.is_empty() and str(tab.get(&"_pending_export_ext")).is_empty(),
+		"Canceling _export_dialog discards pending PDF bytes"
+	)
+	var save_target: String = "/tmp/__test_screenplay_tab_save.pdf"
+	if FileAccess.file_exists(save_target):
+		DirAccess.remove_absolute(save_target)
+	tab.call(&"_on_pdf_export_confirmed")
+	tab.call(&"_on_export_file_selected", save_target)
+	var written_bytes: PackedByteArray = FileAccess.get_file_as_bytes(save_target)
+	_check(
+		FileAccess.file_exists(save_target) and written_bytes.size() > 10000,
+		"Selecting a file in _export_dialog writes PDF bytes to chosen destination"
+	)
+	var post_save_bytes: PackedByteArray = tab.get(&"_pending_export_binary")
+	_check(post_save_bytes.is_empty(), "Pending PDF bytes cleared after file selection")
+	if FileAccess.file_exists(save_target):
+		DirAccess.remove_absolute(save_target)
 	var loc_cls: GDScript = ResourceLoader.load("res://scripts/ui/loc.gd") as GDScript
 	if loc_cls != null:
 		var en_lbl: String = str(loc_cls.call(&"t", "script_export_pdf", "en"))
