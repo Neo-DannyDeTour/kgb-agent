@@ -201,6 +201,7 @@ layout_mode = 2
 [node name="SegmentDetailRich" type="RichTextLabel" parent="MainVBox/SubViewTabs/ExamplesView/SegmentDetailPanel"]
 custom_minimum_size = Vector2(0, 78)
 layout_mode = 2
+focus_mode = 2
 bbcode_enabled = true
 fit_content = true
 selection_enabled = true

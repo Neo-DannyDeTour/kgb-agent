@@ -178,6 +178,8 @@ static func _test_keyboard_focus_controls(root: Node, check_fn: Callable) -> voi
 		root.remove_child(vp_inst)
 		vp_inst.free()
 
+	_test_richtext_focus_modes(root, check_fn)
+
 
 static func _test_beat_matrix_cell_gui_input(
 	cell: Control,
@@ -291,3 +293,72 @@ static func _make_key_event(
 	ev.shift_pressed = shift_pressed
 	ev.ctrl_pressed = ctrl_pressed
 	return ev
+
+
+static func _test_richtext_focus_modes(root: Node, check_fn: Callable) -> void:
+	var palette_cls: GDScript = (
+		ResourceLoader.load("res://scripts/ui/propp_palette_panel.gd") as GDScript
+	)
+	var palette: Control = palette_cls.new()
+	root.add_child(palette)
+	var preview_rich: RichTextLabel = (
+		palette.find_child("SubtypePreviewRich", true, false) as RichTextLabel
+	)
+	var outline_rich: RichTextLabel = (
+		palette.find_child("OutlineRich", true, false) as RichTextLabel
+	)
+	check_fn.call(
+		preview_rich != null and preview_rich.focus_mode == Control.FOCUS_ALL,
+		"ProppPalettePanel SubtypePreviewRich uses FOCUS_ALL"
+	)
+	check_fn.call(
+		outline_rich != null and outline_rich.focus_mode == Control.FOCUS_ALL,
+		"ProppPalettePanel OutlineRich uses FOCUS_ALL"
+	)
+	root.remove_child(palette)
+	palette.free()
+
+	var diag_cls: GDScript = (
+		ResourceLoader.load("res://scripts/ui/structural_diagnostics_panel.gd") as GDScript
+	)
+	var diag: Control = diag_cls.new()
+	root.add_child(diag)
+	var issues_rich: RichTextLabel = diag.get(&"_issues_rich") as RichTextLabel
+	check_fn.call(
+		issues_rich != null and issues_rich.focus_mode == Control.FOCUS_ALL,
+		"StructuralDiagnosticsPanel _issues_rich uses FOCUS_ALL"
+	)
+	root.remove_child(diag)
+	diag.free()
+
+	var bl_res: Resource = ResourceLoader.load("res://scenes/tabs/beats_library_tab.tscn")
+	if bl_res is PackedScene:
+		var bl_inst: Node = (bl_res as PackedScene).instantiate()
+		root.add_child(bl_inst)
+		var bt_rich: RichTextLabel = (
+			bl_inst.find_child("BacktrackingRichLabel", true, false) as RichTextLabel
+		)
+		check_fn.call(
+			bt_rich != null and bt_rich.focus_mode == Control.FOCUS_ALL,
+			"BeatsLibraryTab BacktrackingRichLabel uses FOCUS_ALL"
+		)
+		root.remove_child(bl_inst)
+		bl_inst.free()
+	else:
+		check_fn.call(false, "beats_library_tab.tscn failed to load for RichTextLabel focus check")
+
+	var pl_res: Resource = ResourceLoader.load("res://scenes/tabs/propp_lab_tab.tscn")
+	if pl_res is PackedScene:
+		var pl_inst: Node = (pl_res as PackedScene).instantiate()
+		root.add_child(pl_inst)
+		var seg_rich: RichTextLabel = (
+			pl_inst.find_child("SegmentDetailRich", true, false) as RichTextLabel
+		)
+		check_fn.call(
+			seg_rich != null and seg_rich.focus_mode == Control.FOCUS_ALL,
+			"ProppLabTab SegmentDetailRich uses FOCUS_ALL"
+		)
+		root.remove_child(pl_inst)
+		pl_inst.free()
+	else:
+		check_fn.call(false, "propp_lab_tab.tscn failed to load for RichTextLabel focus check")

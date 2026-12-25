@@ -25,6 +25,7 @@ const ONE_PAGE_GDD_PATH: String = "res://data/one_page_gdd.json"
 const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
 
 const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
 
 ## Sub-view state, cached datasets, and Book Boulevard pagination state.
 var _sub_buttons: Array[Button] = []
@@ -161,12 +162,14 @@ func _verify_invariants() -> void:
 		assert(req != null)
 
 ## Switches among Frameworks (0), Craft (1), Formalists (2), Books (3), and GDD (4).
-func _switch_sub_view(index: int) -> void:
+func _switch_sub_view(index: int, move_focus: bool = true) -> void:
 	var clamped: int = clampi(index, 0, _sub_buttons.size() - 1)
 	_ensure_sub_view_populated(clamped)
 	_sub_view_tabs.current_tab = clamped
 	for i: int in range(_sub_buttons.size()):
 		_sub_buttons[i].set_pressed_no_signal(i == clamped)
+	if move_focus and is_visible_in_tree():
+		FocusLifecycleCls.focus_view(_sub_view_tabs.get_tab_control(clamped))
 
 ## Populates sub-view `index` once on first visit so hidden sub-views stay unloaded.
 func _ensure_sub_view_populated(index: int) -> void:

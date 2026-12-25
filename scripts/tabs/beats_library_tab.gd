@@ -6,6 +6,7 @@ extends MarginContainer
 const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
 
 const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
 
 ## Currently selected beat ID in the 55 Beats Catalog (`1..55`).
 var _selected_beat_id: int = 1
@@ -215,7 +216,7 @@ func _verify_invariants() -> void:
 
 
 ## Switches between Catalog (`0`), Timeline (`1`), and Video Sources (`2`) sub-views.
-func _switch_sub_view(index: int) -> void:
+func _switch_sub_view(index: int, move_focus: bool = true) -> void:
 	var clamped: int = clampi(index, 0, _sub_buttons.size() - 1)
 	if clamped == 1:
 		_timeline_editor.ensure_initialized()
@@ -225,6 +226,8 @@ func _switch_sub_view(index: int) -> void:
 	_sub_view_tabs.current_tab = clamped
 	for i: int in range(_sub_buttons.size()):
 		_sub_buttons[i].set_pressed_no_signal(i == clamped)
+	if move_focus and is_visible_in_tree():
+		FocusLifecycleCls.focus_view(_sub_view_tabs.get_tab_control(clamped))
 
 
 ## Applies localized EN/RU labels across the library UI.
@@ -723,7 +726,7 @@ func handle_shortcut_action(action_name: StringName) -> bool:
 	var handled: bool = false
 	if action_name == &"find":
 		if _sub_view_tabs.current_tab != 0:
-			_switch_sub_view(0)
+			_switch_sub_view(0, false)
 		ShortcutHelperCls.focus_search_field(_search_edit)
 		handled = true
 	elif action_name == &"cancel_or_clear":

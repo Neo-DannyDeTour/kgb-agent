@@ -164,6 +164,7 @@ layout_mode = 2
 
 [node name="BacktrackingRichLabel" type="RichTextLabel" parent="MainVBox/SubViewTabs/CatalogView/CatalogSplit/DetailScroll/DetailVBox/BacktrackingPanel"]
 layout_mode = 2
+focus_mode = 2
 bbcode_enabled = true
 fit_content = true
 selection_enabled = true

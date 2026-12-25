@@ -16,6 +16,7 @@ const NORMAL_COLOR: Color = Color(0.92, 0.94, 0.98, 1.0)
 const EXAMPLE_SEARCH_DEBOUNCE_SEC: float = 0.12
 
 const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
 const ParserCls = preload("res://scripts/ui/propp_formula_parser.gd")
 const PalettePanelCls = preload("res://scripts/ui/propp_palette_panel.gd")
 
@@ -266,12 +267,14 @@ func _verify_invariants() -> void:
 
 
 ## Switches between Palette (`0`), Worked Examples (`1`), and Guide (`2`).
-func _switch_sub_view(index: int) -> void:
+func _switch_sub_view(index: int, move_focus: bool = true) -> void:
 	var clamped: int = clampi(index, 0, _sub_buttons.size() - 1)
 	_ensure_sub_view_populated(clamped)
 	_sub_view_tabs.current_tab = clamped
 	for i: int in range(_sub_buttons.size()):
 		_sub_buttons[i].set_pressed_no_signal(i == clamped)
+	if move_focus and is_visible_in_tree():
+		FocusLifecycleCls.focus_view(_sub_view_tabs.get_tab_control(clamped))
 
 
 ## Populates sub-view `index` once on first visit so hidden sub-views stay deferred.
