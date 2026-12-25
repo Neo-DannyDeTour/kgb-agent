@@ -567,7 +567,7 @@ func _on_duplicate_project_pressed(proj_id: String) -> void:
 ## Opens the OS-native dialog to import `.kgb.zip`, `.fountain`, `.md`, or `.json` files.
 func _on_import_project_pressed() -> void:
 	_prepare_dialog_dir(_import_dialog)
-	_import_dialog.popup_centered()
+	FocusLifecycleCls.open_modal(_import_dialog, null, _import_btn)
 
 
 ## Routes the selected file to legacy JSON import or bundle/script preview confirmation.
@@ -606,7 +606,9 @@ func _on_import_file_selected(path: String) -> void:
 		for ch_sum: Variant in (summaries_var as Array):
 			lines.append("- %s" % str(ch_sum))
 	_import_preview_text.text = "\n".join(lines)
-	_import_preview_dialog.popup_centered()
+	FocusLifecycleCls.open_modal(
+		_import_preview_dialog, _import_preview_dialog.get_ok_button(), _import_btn
+	)
 
 
 ## Clears pending import path when the user cancels the preview dialog.

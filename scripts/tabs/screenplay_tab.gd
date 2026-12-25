@@ -429,6 +429,7 @@ func _connect_ui_signals() -> void:
 	_ai_draft_mode_opt.item_selected.connect(_on_ai_draft_mode_selected)
 	_ai_steer_toggle_btn.toggled.connect(_on_ai_steer_toggled)
 	_steering_note_edit.text_changed.connect(_on_steering_note_changed)
+	_steering_note_edit.text_submitted.connect(_on_steering_note_submitted)
 	_refresh_prompt_btn.pressed.connect(_on_refresh_prompt_pressed)
 	_send_edited_prompt_btn.pressed.connect(_on_send_edited_prompt_pressed)
 	_prompt_preview_edit.text_changed.connect(_on_prompt_preview_changed)
@@ -440,7 +441,10 @@ func _connect_ui_signals() -> void:
 	_mode_full_btn.pressed.connect(func() -> void: _set_preview_mode(true))
 	_tp_dialog.confirmed.connect(_on_title_page_confirmed)
 	FocusLifecycleCls.register_dialog_line_edits(
-		_tp_dialog, [_tp_title_edit, _tp_credit_edit, _tp_author_edit, _tp_date_edit]
+		_tp_dialog, [
+			_tp_title_edit, _tp_credit_edit, _tp_author_edit, _tp_source_edit,
+			_tp_date_edit, _tp_contact_edit, _tp_copyright_edit, _tp_notes_edit
+		]
 	)
 	_renumber_dialog.confirmed.connect(_on_renumber_confirmed)
 	_renumber_all_btn = _renumber_dialog.add_button("", false, "renumber_all")
@@ -1211,7 +1215,7 @@ func _on_import_pressed() -> void:
 	if not export_dir.is_empty() and DirAccess.dir_exists_absolute(export_dir):
 		_import_dialog.current_dir = export_dir
 	_import_dialog.title = Loc.t("script_import_dialog_title")
-	_import_dialog.popup_centered()
+	FocusLifecycleCls.open_modal(_import_dialog, null, _import_btn)
 
 
 ## Parses the selected `.fountain` or `.fdx` file and prompts for New Chapter vs Append.
@@ -1600,9 +1604,25 @@ func _on_send_edited_prompt_pressed() -> void:
 
 ## Toggles the collapsible steering and prompt preview drawer.
 func _on_ai_steer_toggled(pressed: bool) -> void:
+	var was_visible: bool = _ai_steering_drawer.visible
+	var vp: Viewport = get_viewport()
+	var focus_owner: Control = vp.gui_get_focus_owner() if vp != null else null
+	var focus_in_drawer: bool = (
+		focus_owner != null
+		and (focus_owner == _ai_steering_drawer or _ai_steering_drawer.is_ancestor_of(focus_owner))
+	)
 	_ai_steering_drawer.visible = pressed and not _current_beat.is_empty()
 	if _ai_steering_drawer.visible:
 		_refresh_steering_prompt_preview()
+		FocusLifecycleCls.focus_control(_steering_note_edit)
+	elif was_visible and focus_in_drawer:
+		FocusLifecycleCls.focus_control(_ai_steer_toggle_btn)
+
+## Submits the active steering prompt when Enter is pressed in `_steering_note_edit`.
+func _on_steering_note_submitted(_new_text: String) -> void:
+	if _ai_draft_active:
+		return
+	_on_send_edited_prompt_pressed()
 
 ## Stores per-beat steering note in memory and refreshes prompt preview if unedited.
 func _on_steering_note_changed(new_text: String) -> void:

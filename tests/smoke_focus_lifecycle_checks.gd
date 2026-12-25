@@ -49,6 +49,8 @@ static func _test_focus_lifecycle(root: Node, check_fn: Callable) -> void:
 	box.free()
 
 	_test_register_dialog_line_edits(root, check_fn)
+	_test_screenplay_steering_and_imports(root, check_fn)
+	_test_projects_import_modals(root, check_fn)
 	_test_entity_tag_picker_keys_and_focus(root, check_fn)
 	_test_beat_slot_dialog_picker_and_chips(root, check_fn)
 	_test_entity_registry_panel_focus(root, check_fn)
@@ -145,9 +147,13 @@ static func _test_register_dialog_line_edits(root: Node, check_fn: Callable) -> 
 				sp_inst.get(&"_tp_title_edit"),
 				sp_inst.get(&"_tp_credit_edit"),
 				sp_inst.get(&"_tp_author_edit"),
-				sp_inst.get(&"_tp_date_edit")
+				sp_inst.get(&"_tp_source_edit"),
+				sp_inst.get(&"_tp_date_edit"),
+				sp_inst.get(&"_tp_contact_edit"),
+				sp_inst.get(&"_tp_copyright_edit"),
+				sp_inst.get(&"_tp_notes_edit")
 			]),
-			"ScreenplayTab TitlePageDialog registers all four LineEdits for Enter"
+			"ScreenplayTab TitlePageDialog registers all eight LineEdits for Enter"
 		)
 		root.remove_child(sp_inst)
 		sp_inst.free()
@@ -169,6 +175,185 @@ static func _test_register_dialog_line_edits(root: Node, check_fn: Callable) -> 
 		)
 		root.remove_child(tl_inst)
 		tl_inst.free()
+
+
+static func _deref_meta_control(node: Node, meta_key: StringName) -> Control:
+	if node == null or not node.has_meta(meta_key):
+		return null
+	var ref_var: Variant = node.get_meta(meta_key, null)
+	if ref_var is WeakRef:
+		var obj_var: Variant = (ref_var as WeakRef).get_ref()
+		if obj_var is Control and is_instance_valid(obj_var):
+			return obj_var as Control
+	return null
+
+
+static func _test_screenplay_steering_and_imports(root: Node, check_fn: Callable) -> void:
+	var sp_res: Resource = ResourceLoader.load("res://scenes/tabs/screenplay_tab.tscn")
+	if not (sp_res is PackedScene):
+		check_fn.call(false, "screenplay_tab.tscn failed to load for steering/import check")
+		return
+	var sp_inst: Control = (sp_res as PackedScene).instantiate() as Control
+	root.add_child(sp_inst)
+	var steer_edit: LineEdit = sp_inst.get(&"_steering_note_edit") as LineEdit
+	var steer_drawer: PanelContainer = sp_inst.get(&"_ai_steering_drawer") as PanelContainer
+	var steer_btn: Button = sp_inst.get(&"_ai_steer_toggle_btn") as Button
+	var import_btn: Button = sp_inst.get(&"_import_btn") as Button
+	var import_dlg: FileDialog = sp_inst.get(&"_import_dialog") as FileDialog
+	var search_edit: LineEdit = sp_inst.get(&"_search_edit") as LineEdit
+
+	var submit_cb: Callable = Callable(sp_inst, &"_on_steering_note_submitted")
+	check_fn.call(
+		steer_edit != null and steer_edit.text_submitted.is_connected(submit_cb),
+		"ScreenplayTab connects _steering_note_edit.text_submitted to _on_steering_note_submitted"
+	)
+
+	var sample_beat: Dictionary = {
+		"chapter_id": "ch_1",
+		"chapter_title": "Chapter 1",
+		"coord": "0_0_0",
+		"seq_code": "0010",
+		"custom_title": "Opening",
+		"beat_ids": [1]
+	}
+	var sample_proj: Dictionary = {
+		"id": "focus_test_proj",
+		"title": "Focus Test",
+		"active_chapter_id": "ch_1",
+		"bible": {},
+		"chapters": [{"id": "ch_1", "title": "Chapter 1", "grid": {}}],
+		"script": {"title_page": {}, "beats": {}}
+	}
+	sp_inst.set(&"_project", sample_proj)
+	sp_inst.set(&"_current_beat", sample_beat)
+	sp_inst.call(&"_set_editor_enabled", true)
+
+	sp_inst.call(&"_on_ai_steer_toggled", true)
+	check_fn.call(
+		steer_drawer.visible and FocusLifecycleCls.is_focusable(steer_edit),
+		"ScreenplayTab _on_ai_steer_toggled(true) reveals drawer with focusable SteeringNoteEdit"
+	)
+	steer_edit.grab_focus()
+	sp_inst.set(&"_ai_draft_active", true)
+	sp_inst.set(&"_ai_draft_key", "guard_sentinel")
+	steer_edit.text_submitted.emit("Keep tension tight")
+	check_fn.call(
+		bool(sp_inst.get(&"_ai_draft_active"))
+		and str(sp_inst.get(&"_ai_draft_key")) == "guard_sentinel",
+		"ScreenplayTab SteeringNoteEdit Enter preserves _ai_draft_active guard"
+	)
+	sp_inst.set(&"_ai_draft_active", false)
+
+	sp_inst.call(&"_on_ai_steer_toggled", false)
+	check_fn.call(
+		not steer_drawer.visible and FocusLifecycleCls.is_focusable(steer_btn),
+		"ScreenplayTab _on_ai_steer_toggled(false) hides drawer with focusable toggle button"
+	)
+
+	import_btn.grab_focus()
+	sp_inst.call(&"_on_import_pressed")
+	var sp_fb: Control = _deref_meta_control(import_dlg, FocusLifecycleCls.META_MODAL_FALLBACK)
+	var sp_trig: Control = _deref_meta_control(import_dlg, FocusLifecycleCls.META_MODAL_TRIGGER)
+	check_fn.call(
+		bool(import_dlg.get_meta(FocusLifecycleCls.META_MODAL_WIRED, false))
+		and bool(import_dlg.get_meta(FocusLifecycleCls.META_MODAL_ACTIVE, false))
+		and sp_fb == import_btn and sp_trig == import_btn,
+		"ScreenplayTab _on_import_pressed opens ImportFileDialog via FocusLifecycle.open_modal"
+	)
+	search_edit.grab_focus()
+	import_dlg.canceled.emit()
+	import_dlg.hide()
+	FocusLifecycleCls._restore_modal_focus_deferred(
+		weakref(sp_trig), weakref(sp_fb), weakref(sp_inst.get_viewport())
+	)
+	check_fn.call(
+		not bool(import_dlg.get_meta(FocusLifecycleCls.META_MODAL_ACTIVE, false))
+		and sp_inst.get_viewport().gui_get_focus_owner() == import_btn,
+		"ScreenplayTab ImportFileDialog cancel restores focus to _import_btn"
+	)
+
+	root.remove_child(sp_inst)
+	sp_inst.free()
+
+
+static func _test_projects_import_modals(root: Node, check_fn: Callable) -> void:
+	var pt_res: Resource = ResourceLoader.load("res://scenes/tabs/projects_tab.tscn")
+	if not (pt_res is PackedScene):
+		check_fn.call(false, "projects_tab.tscn failed to load for import modal check")
+		return
+	var pt_inst: Control = (pt_res as PackedScene).instantiate() as Control
+	root.add_child(pt_inst)
+	var import_btn: Button = pt_inst.get(&"_import_btn") as Button
+	var search_edit: LineEdit = pt_inst.get(&"_search_edit") as LineEdit
+	var import_dlg: FileDialog = pt_inst.get(&"_import_dialog") as FileDialog
+	var preview_dlg: ConfirmationDialog = pt_inst.get(&"_import_preview_dialog") as ConfirmationDialog
+	var preview_txt: RichTextLabel = pt_inst.get(&"_import_preview_text") as RichTextLabel
+
+	import_btn.grab_focus()
+	pt_inst.call(&"_on_import_project_pressed")
+	var pt_fb: Control = _deref_meta_control(import_dlg, FocusLifecycleCls.META_MODAL_FALLBACK)
+	var pt_trig: Control = _deref_meta_control(import_dlg, FocusLifecycleCls.META_MODAL_TRIGGER)
+	check_fn.call(
+		bool(import_dlg.get_meta(FocusLifecycleCls.META_MODAL_WIRED, false))
+		and bool(import_dlg.get_meta(FocusLifecycleCls.META_MODAL_ACTIVE, false))
+		and pt_fb == import_btn and pt_trig == import_btn,
+		"ProjectsTab _on_import_project_pressed opens ImportProjectDialog via FocusLifecycle"
+	)
+	search_edit.grab_focus()
+	import_dlg.canceled.emit()
+	import_dlg.hide()
+	FocusLifecycleCls._restore_modal_focus_deferred(
+		weakref(pt_trig), weakref(pt_fb), weakref(pt_inst.get_viewport())
+	)
+	check_fn.call(
+		not bool(import_dlg.get_meta(FocusLifecycleCls.META_MODAL_ACTIVE, false))
+		and pt_inst.get_viewport().gui_get_focus_owner() == import_btn,
+		"ProjectsTab ImportProjectDialog cancel restores focus to _import_btn"
+	)
+
+	var tmp_path: String = "user://_tmp_focus_preview_test.fountain"
+	var abs_path: String = ProjectSettings.globalize_path(tmp_path)
+	var f: FileAccess = FileAccess.open(abs_path, FileAccess.WRITE)
+	if f != null:
+		f.store_string("Title: Focus Smoke\n\nINT. LAB - DAY\n\nA beat plays.\n")
+		f.close()
+	import_btn.grab_focus()
+	pt_inst.call(&"_on_import_file_selected", abs_path)
+	var pv_fb: Control = _deref_meta_control(preview_dlg, FocusLifecycleCls.META_MODAL_FALLBACK)
+	var pv_trig: Control = _deref_meta_control(preview_dlg, FocusLifecycleCls.META_MODAL_TRIGGER)
+	FocusLifecycleCls._focus_modal_initial(
+		weakref(preview_dlg), weakref(preview_dlg.get_ok_button())
+	)
+	check_fn.call(
+		preview_dlg.visible
+		and bool(preview_dlg.get_meta(FocusLifecycleCls.META_MODAL_WIRED, false))
+		and bool(preview_dlg.get_meta(FocusLifecycleCls.META_MODAL_ACTIVE, false))
+		and pv_fb == import_btn and pv_trig == import_btn
+		and preview_dlg.gui_get_focus_owner() == preview_dlg.get_ok_button(),
+		"ProjectsTab ImportPreviewDialog opens via FocusLifecycle with OK focused"
+	)
+	check_fn.call(
+		preview_txt != null
+		and preview_txt.focus_mode == Control.FOCUS_ALL
+		and FocusLifecycleCls.is_focusable(preview_txt),
+		"ProjectsTab ImportPreviewDialog/PreviewText remains Tab-focusable for keyboard scrolling"
+	)
+	search_edit.grab_focus()
+	preview_dlg.canceled.emit()
+	preview_dlg.hide()
+	FocusLifecycleCls._restore_modal_focus_deferred(
+		weakref(pv_trig), weakref(pv_fb), weakref(pt_inst.get_viewport())
+	)
+	check_fn.call(
+		not bool(preview_dlg.get_meta(FocusLifecycleCls.META_MODAL_ACTIVE, false))
+		and pt_inst.get_viewport().gui_get_focus_owner() == import_btn,
+		"ProjectsTab ImportPreviewDialog cancel restores focus to _import_btn"
+	)
+	if FileAccess.file_exists(abs_path):
+		DirAccess.remove_absolute(abs_path)
+
+	root.remove_child(pt_inst)
+	pt_inst.free()
 
 
 static func _test_entity_tag_picker_keys_and_focus(root: Node, check_fn: Callable) -> void:
