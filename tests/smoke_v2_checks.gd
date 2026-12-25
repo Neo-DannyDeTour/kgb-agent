@@ -10,6 +10,9 @@ const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 ## Final Draft FDX codec preload.
 const FdxCodecCls = preload("res://scripts/data/fdx_codec.gd")
 
+## Script importer preload for `.fountain`, `.fdx`, and `.md` project import checks.
+const ScriptImporterCls = preload("res://scripts/data/script_importer.gd")
+
 ## Persistent history manager preload.
 const HistoryManagerCls = preload("res://scripts/data/history_manager.gd")
 
@@ -756,6 +759,8 @@ static func _test_fountain_1_1_and_fdx_roundtrip(root: Node, check_fn: Callable)
 		"FdxCodec.parse_fdx round-trips title page, scenes, Cyrillic, @McCLANE, parens, dual, transitions"
 	)
 
+	_test_fdx_full_roundtrip_and_project_import(root, check_fn)
+
 	# 7. .fountain import into project (non-destructive new_chapter & append_current + SEQ/UID).
 	var fountain_file_txt: String = "\n".join([
 		"Title: Imported Noir",
@@ -833,6 +838,195 @@ static func _test_fountain_1_1_and_fdx_roundtrip(root: Node, check_fn: Callable)
 			"ScreenplayTab shows Export menu (.html/.fdx), Import, and live page/runtime badge"
 		)
 		tab.queue_free()
+
+
+## Verifies nested ScriptNote parsing, multi-chapter/multi-scene FDX round-trip, emphasis, and import.
+static func _test_fdx_full_roundtrip_and_project_import(root: Node, check_fn: Callable) -> void:
+	# 1. Nested <ScriptNote> with untyped and typed <Paragraph> nodes preserves outer <Text>.
+	var nested_note_fdx: String = "\n".join([
+		"<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+		"<FinalDraft DocumentType=\"Script\" Template=\"No\" Version=\"4\">",
+		"  <Content>",
+		"    <Paragraph Type=\"Scene Heading\" Number=\"42\"><Text>INT. VAULT - NIGHT</Text></Paragraph>",
+		"    <Paragraph Type=\"Action\">",
+		"      <Text>Outer start. </Text>",
+		"      <ScriptNote>",
+		"        <Paragraph><Text>Untyped note paragraph</Text></Paragraph>",
+		"        <Paragraph Type=\"Action\"><Text>Typed note paragraph</Text></Paragraph>",
+		"      </ScriptNote>",
+		"      <Text>Outer trailing run.</Text>",
+		"    </Paragraph>",
+		"  </Content>",
+		"</FinalDraft>"
+	])
+	var note_imp: Dictionary = FdxCodecCls.parse_fdx(nested_note_fdx, "Note Script")
+	var note_fountain: String = str(note_imp.get("fountain", ""))
+	var note_ast: Array[Dictionary] = ScreenplayModelCls.parse_fountain_ast(note_fountain)
+	var note_tok_count: int = 0
+	for ntok: Dictionary in note_ast:
+		if str(ntok.get("type", "")) == "note":
+			note_tok_count += 1
+	check_fn.call(
+		bool(note_imp.get("ok", false))
+		and note_fountain.contains("INT. VAULT - NIGHT #42#")
+		and note_fountain.contains("Outer start. Outer trailing run.")
+		and note_fountain.contains("[[Untyped note paragraph]]")
+		and note_fountain.contains("[[Typed note paragraph]]")
+		and note_tok_count == 2,
+		"FdxCodec.parse_fdx preserves outer runs across nested ScriptNote paragraphs and emits [[note]]"
+	)
+
+	# 2. Combined inline emphasis with surrounding spaces round-trips cleanly.
+	var style_fdx: String = "\n".join([
+		"<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+		"<FinalDraft DocumentType=\"Script\" Template=\"No\" Version=\"4\">",
+		"  <Content>",
+		"    <Paragraph Type=\"Action\">",
+		"      <Text>Keep</Text>",
+		"      <Text Style=\"Bold+Underline\"> sharp </Text>",
+		"      <Text>and</Text>",
+		"      <Text Style=\"Bold+Italic+Underline\">  alert! </Text>",
+		"      <Text>plus</Text>",
+		"      <Text Style=\"Italic+Underline\"> calm </Text>",
+		"    </Paragraph>",
+		"  </Content>",
+		"</FinalDraft>"
+	])
+	var style_imp: Dictionary = FdxCodecCls.parse_fdx(style_fdx, "Style Script")
+	var style_fountain: String = str(style_imp.get("fountain", ""))
+	var style_reexport: String = FdxCodecCls.export_fountain_to_fdx(style_fountain, {"title": "S"})
+	check_fn.call(
+		bool(style_imp.get("ok", false))
+		and style_fountain.contains("Keep _**sharp**_ and  _***alert!***_ plus _*calm*_")
+		and style_reexport.contains("Style=\"Bold+Underline\"")
+		and style_reexport.contains("Style=\"Bold+Italic+Underline\"")
+		and style_reexport.contains("Style=\"Italic+Underline\""),
+		"FdxCodec round-trips Bold+Underline and Bold+Italic+Underline with spaces outside markers"
+	)
+
+	# 3. 2-chapter project with 2-scene beat, locked scene numbers 42/42A, note, synopsis, section, tags.
+	var mc_proj: Dictionary = ProjectSchemaCls.create_game_project(
+		"fdx_mc_rt", "Multi-Chapter Test", "Act I: Arrival", 1, 2, 2, ""
+	)
+	var ch2: Dictionary = ProjectSchemaCls.create_chapter(2, "Act II: Escape", 1, 2, 2, "", "ch_2")
+	(mc_proj["chapters"] as Array).append(ch2)
+	var ch1: Dictionary = (mc_proj["chapters"] as Array)[0]
+	var c1_cells: Dictionary = (ch1["matrix"] as Dictionary)["cells"]
+	c1_cells["a0_r0_c0"] = {
+		"beat_uid": "b_1", "seq_code": "1000", "custom_title": "Bunker Breach",
+		"beat_ids": [], "notes": "", "locked": false,
+		"entity_tags": {"character_ids": ["ent_hero"], "location_ids": [], "item_ids": [], "enemy_ids": []}
+	}
+	(mc_proj["bible"] as Dictionary)["entities"] = [
+		{"id": "ent_hero", "type": "character", "slug": "hero", "display_name": "Hero"}
+	]
+	var c2_cells: Dictionary = (ch2["matrix"] as Dictionary)["cells"]
+	c2_cells["a0_r0_c0"] = {
+		"beat_uid": "b_2", "seq_code": "2000", "custom_title": "Sewer Escape",
+		"beat_ids": [], "notes": "", "locked": false
+	}
+	var mc_bs: Dictionary = (mc_proj["script"] as Dictionary)["beat_scripts"]
+	mc_bs["ch_1::b_1"] = "\n".join([
+		"= Hero infiltrates the bunker.",
+		"[[Check lighting continuity]]",
+		"## Rooftop Turn",
+		"",
+		"INT. BUNKER - NIGHT #42#",
+		"",
+		"Hero opens the hatch.",
+		"",
+		"EXT. ROOFTOP - DAWN #42A#",
+		"",
+		"Flare illuminates the skyline."
+	])
+	mc_bs["ch_2::b_2"] = "INT. TUNNEL - NIGHT\n\nWater rushes past."
+	var mc_xml: String = FdxCodecCls.export_project_fdx(mc_proj, "", "en")
+	var mc_imp: Dictionary = FdxCodecCls.parse_fdx(mc_xml, "Fallback")
+	var mc_chs: Array = mc_imp.get("chapters", []) as Array
+	var mc_ch1: Dictionary = mc_chs[0] as Dictionary if mc_chs.size() >= 1 else {}
+	var mc_ch2: Dictionary = mc_chs[1] as Dictionary if mc_chs.size() >= 2 else {}
+	var mc_ch1_beats: Array = mc_ch1.get("beats", []) as Array
+	var mc_ch2_beats: Array = mc_ch2.get("beats", []) as Array
+	var mc_b0: Dictionary = mc_ch1_beats[0] as Dictionary if mc_ch1_beats.size() >= 1 else {}
+	var mc_b1: Dictionary = mc_ch2_beats[0] as Dictionary if mc_ch2_beats.size() >= 1 else {}
+	var b0_body: String = str(mc_b0.get("body", ""))
+	check_fn.call(
+		mc_xml.contains("Version=\"4\"")
+		and mc_xml.contains("KgbField=\"chapter_heading\"")
+		and mc_xml.contains("Number=\"42\"")
+		and mc_xml.contains("Number=\"42A\"")
+		and mc_xml.contains("<ScriptNote>")
+		and mc_xml.contains("KgbField=\"synopsis\"")
+		and mc_xml.contains("KgbField=\"section\"")
+		and bool(mc_imp.get("ok", false))
+		and mc_chs.size() == 2
+		and str(mc_ch1.get("title", "")) == "Act I: Arrival"
+		and str(mc_ch2.get("title", "")) == "Act II: Escape"
+		and mc_ch1_beats.size() == 1
+		and mc_ch2_beats.size() == 1
+		and str(mc_b0.get("seq_code", "")) == "1000"
+		and str(mc_b0.get("entity_tag_line", "")).contains("# character:hero")
+		and b0_body.contains("INT. BUNKER - NIGHT #42#")
+		and b0_body.contains("EXT. ROOFTOP - DAWN #42A#")
+		and b0_body.contains("[[Check lighting continuity]]")
+		and b0_body.contains("= Hero infiltrates the bunker.")
+		and b0_body.contains("## Rooftop Turn")
+		and str(mc_b1.get("seq_code", "")) == "2000",
+		"FdxCodec round-trips 2 chapters, multi-scene beat, seq_code, entity tags, scene numbers, notes, synopses"
+	)
+
+	# 4. External FDX without KgbField metadata still groups into 1 chapter split by Scene Heading.
+	var ext_fdx: String = "\n".join([
+		"<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+		"<FinalDraft DocumentType=\"Script\" Template=\"No\" Version=\"4\">",
+		"  <Content>",
+		"    <Paragraph Type=\"Scene Heading\"><Text>INT. CAFE - DAY</Text></Paragraph>",
+		"    <Paragraph Type=\"Action\"><Text>Steam rises.</Text></Paragraph>",
+		"    <Paragraph Type=\"Scene Heading\"><Text>EXT. STREET - DAY</Text></Paragraph>",
+		"    <Paragraph Type=\"Action\"><Text>Traffic honks.</Text></Paragraph>",
+		"  </Content>",
+		"</FinalDraft>"
+	])
+	var ext_imp: Dictionary = FdxCodecCls.parse_fdx(ext_fdx, "External Script")
+	var ext_chs: Array = ext_imp.get("chapters", []) as Array
+	var ext_beats: Array = (
+		(ext_chs[0] as Dictionary).get("beats", []) as Array if ext_chs.size() == 1 else []
+	)
+	check_fn.call(
+		bool(ext_imp.get("ok", false)) and ext_chs.size() == 1 and ext_beats.size() == 2,
+		"External FDX without KgbField groups into 1 chapter with beats split by Scene Heading"
+	)
+
+	# 5. End-to-end ScriptImporter.parse_file on .fdx file + ProjectsTab *.fdx filter.
+	var tmp_fdx: String = ProjectSettings.globalize_path("user://tmp_smoke_v2_import.fdx")
+	var wf: FileAccess = FileAccess.open(tmp_fdx, FileAccess.WRITE)
+	if wf != null:
+		wf.store_string(mc_xml)
+		wf.close()
+	var parsed_proj: Dictionary = ScriptImporterCls.parse_file(tmp_fdx)
+	DirAccess.remove_absolute(tmp_fdx)
+	check_fn.call(
+		bool(parsed_proj.get("ok", false))
+		and str(parsed_proj.get("format", "")) == "fdx"
+		and int(parsed_proj.get("chapters_count", 0)) == 2
+		and int(parsed_proj.get("beats_count", 0)) == 2,
+		"ScriptImporter.parse_file imports .fdx into normalized ProjectSchema v2 project"
+	)
+
+	if root != null:
+		var pt_res: Resource = ResourceLoader.load("res://scenes/tabs/projects_tab.tscn")
+		if pt_res is PackedScene:
+			var ptab: Control = (pt_res as PackedScene).instantiate() as Control
+			root.add_child(ptab)
+			var dlg: FileDialog = ptab.get(&"_import_dialog") as FileDialog
+			var has_fdx_filter: bool = false
+			if dlg != null:
+				for flt: String in dlg.filters:
+					if flt.contains("*.fdx"):
+						has_fdx_filter = true
+						break
+			check_fn.call(has_fdx_filter, "ProjectsTab import dialog filters include *.fdx")
+			ptab.queue_free()
 
 
 ## Verifies HistoryManager per-snapshot storage, undo/redo/jump, migration, and directory cleanup.

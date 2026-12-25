@@ -4,6 +4,7 @@ extends SceneTree
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 const ScriptDiffCls = preload("res://scripts/data/script_diff.gd")
 const FdxCodecCls = preload("res://scripts/data/fdx_codec.gd")
+const ScriptImporterCls = preload("res://scripts/data/script_importer.gd")
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 const PostGenReviewDialogCls = preload("res://scripts/ui/post_gen_review_dialog.gd")
 const ScreenplayTabCls = preload("res://scripts/tabs/screenplay_tab.gd")
@@ -41,6 +42,7 @@ func _run_all_tests() -> void:
 	_test_post_gen_review_dialog_ru(ds)
 	_test_script_diff_bbcode_and_restore_labels()
 	_test_history_tab_entry_and_section_labels(ds)
+	_test_fdx_project_import_and_roundtrip()
 	_test_screenplay_import_error_localization(ds)
 	if ds != null:
 		ds.set("language", prev_lang)
@@ -239,6 +241,121 @@ func _test_history_tab_entry_and_section_labels(ds: Node) -> void:
 
 	root.remove_child(htab)
 	htab.free()
+
+
+func _test_fdx_project_import_and_roundtrip() -> void:
+	# 1. Nested <ScriptNote> with untyped and typed <Paragraph> nodes preserves outer <Text>.
+	var note_fdx: String = "\n".join([
+		"<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+		"<FinalDraft DocumentType=\"Script\" Template=\"No\" Version=\"4\">",
+		"  <Content>",
+		"    <Paragraph Type=\"Scene Heading\" Number=\"42\"><Text>INT. ARCHIVE - NIGHT</Text></Paragraph>",
+		"    <Paragraph Type=\"Action\">",
+		"      <Text>Before note. </Text>",
+		"      <ScriptNote>",
+		"        <Paragraph><Text>Untyped note body</Text></Paragraph>",
+		"        <Paragraph Type=\"Action\"><Text>Typed note body</Text></Paragraph>",
+		"      </ScriptNote>",
+		"      <Text>After note.</Text>",
+		"    </Paragraph>",
+		"    <Paragraph Type=\"Dialogue\">",
+		"      <Text>Say</Text>",
+		"      <Text Style=\"Bold+Underline\"> now </Text>",
+		"      <Text>and</Text>",
+		"      <Text Style=\"Bold+Italic+Underline\">  loud! </Text>",
+		"    </Paragraph>",
+		"  </Content>",
+		"</FinalDraft>"
+	])
+	var parsed_note: Dictionary = FdxCodecCls.parse_fdx(note_fdx, "Note Test")
+	var note_fountain: String = str(parsed_note.get("fountain", ""))
+	_check(
+		bool(parsed_note.get("ok", false))
+		and note_fountain.contains("INT. ARCHIVE - NIGHT #42#")
+		and note_fountain.contains("Before note. After note.")
+		and note_fountain.contains("[[Untyped note body]]")
+		and note_fountain.contains("[[Typed note body]]")
+		and note_fountain.contains("Say _**now**_ and  _***loud!***_"),
+		"FdxCodec.parse_fdx preserves outer runs across ScriptNote, scene Number, and combined styles"
+	)
+
+	# 2. Multi-chapter round-trip + ScriptImporter.parse_file end-to-end .fdx import.
+	var proj: Dictionary = ProjectSchemaCls.create_game_project(
+		"fdx_imp_rt", "Two Chapter Film", "Act I: Arrival", 1, 2, 2, ""
+	)
+	var ch2: Dictionary = ProjectSchemaCls.create_chapter(2, "Act II: Escape", 1, 2, 2, "", "ch_2")
+	(proj["chapters"] as Array).append(ch2)
+	var ch1: Dictionary = (proj["chapters"] as Array)[0]
+	var c1_cells: Dictionary = (ch1["matrix"] as Dictionary)["cells"]
+	c1_cells["a0_r0_c0"] = {
+		"beat_uid": "b_1", "seq_code": "1000", "custom_title": "Bunker Infiltration",
+		"beat_ids": [], "notes": "", "locked": false,
+		"entity_tags": {"character_ids": ["ent_hero"], "location_ids": [], "item_ids": [], "enemy_ids": []}
+	}
+	(proj["bible"] as Dictionary)["entities"] = [
+		{"id": "ent_hero", "type": "character", "slug": "hero", "display_name": "Hero"}
+	]
+	var c2_cells: Dictionary = (ch2["matrix"] as Dictionary)["cells"]
+	c2_cells["a0_r0_c0"] = {
+		"beat_uid": "b_2", "seq_code": "2000", "custom_title": "Tunnel Escape",
+		"beat_ids": [], "notes": "", "locked": false
+	}
+	var bs: Dictionary = (proj["script"] as Dictionary)["beat_scripts"]
+	bs["ch_1::b_1"] = "\n".join([
+		"= Hero infiltrates the bunker.",
+		"[[Check lighting continuity]]",
+		"## Rooftop Turn",
+		"",
+		"INT. BUNKER - NIGHT #42#",
+		"",
+		"Hero checks _**vital**_ and _***classified***_ files.",
+		"",
+		"EXT. ROOFTOP - DAWN #42A#",
+		"",
+		"Signal flare rises."
+	])
+	bs["ch_2::b_2"] = "INT. TUNNEL - NIGHT\n\nHero runs."
+	var exported_xml: String = FdxCodecCls.export_project_fdx(proj, "", "en")
+	var tmp_fdx: String = ProjectSettings.globalize_path("user://tmp_test_project_import.fdx")
+	var wf: FileAccess = FileAccess.open(tmp_fdx, FileAccess.WRITE)
+	if wf != null:
+		wf.store_string(exported_xml)
+		wf.close()
+	var imp_res: Dictionary = ScriptImporterCls.parse_file(tmp_fdx)
+	DirAccess.remove_absolute(tmp_fdx)
+
+	var imp_proj: Dictionary = imp_res.get("project", {}) as Dictionary
+	var imp_chs: Array = imp_proj.get("chapters", []) as Array
+	var imp_bs: Dictionary = (imp_proj.get("script", {}) as Dictionary).get("beat_scripts", {}) as Dictionary
+	var first_body: String = str(imp_bs.get("ch_1::b_1", ""))
+	_check(
+		bool(imp_res.get("ok", false))
+		and str(imp_res.get("format", "")) == "fdx"
+		and int(imp_res.get("chapters_count", 0)) == 2
+		and int(imp_res.get("beats_count", 0)) == 2
+		and imp_chs.size() == 2
+		and str((imp_chs[0] as Dictionary).get("title", "")) == "Act I: Arrival"
+		and str((imp_chs[1] as Dictionary).get("title", "")) == "Act II: Escape"
+		and first_body.contains("INT. BUNKER - NIGHT #42#")
+		and first_body.contains("EXT. ROOFTOP - DAWN #42A#")
+		and first_body.contains("[[Check lighting continuity]]")
+		and first_body.contains("= Hero infiltrates the bunker.")
+		and first_body.contains("## Rooftop Turn"),
+		"ScriptImporter.parse_file imports multi-chapter .fdx with multi-scene beats and metadata"
+	)
+
+	var empty_fdx: String = ProjectSettings.globalize_path("user://tmp_test_empty.fdx")
+	var ef: FileAccess = FileAccess.open(empty_fdx, FileAccess.WRITE)
+	if ef != null:
+		ef.store_string("   ")
+		ef.close()
+	var empty_res: Dictionary = ScriptImporterCls.parse_file(empty_fdx)
+	DirAccess.remove_absolute(empty_fdx)
+	_check(
+		not bool(empty_res.get("ok", true))
+		and str(empty_res.get("error_code", "")) == "empty_fdx",
+		"ScriptImporter.parse_file propagates FdxCodec error_code on empty .fdx"
+	)
 
 
 func _test_screenplay_import_error_localization(ds: Node) -> void:
