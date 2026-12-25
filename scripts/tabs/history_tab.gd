@@ -314,6 +314,7 @@ func _build_entry_row(
 	hit_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hit_btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	hit_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	hit_btn.tooltip_text = display_label
 	hit_btn.add_theme_stylebox_override(&"normal", btn_normal)
 	hit_btn.add_theme_stylebox_override(&"hover", btn_hover)
 	hit_btn.add_theme_stylebox_override(&"pressed", btn_press)
@@ -352,6 +353,7 @@ func _build_entry_row(
 	action_lbl.text = display_label
 	action_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	action_lbl.clip_text = true
+	action_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	action_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	action_lbl.add_theme_color_override(
 		&"font_color", ThemeBuilder.TEXT_MUTED if is_redo else ThemeBuilder.TEXT_PRIMARY

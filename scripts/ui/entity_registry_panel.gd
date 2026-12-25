@@ -356,9 +356,8 @@ func _build_entity_row(ent: Dictionary) -> PanelContainer:
 	var info_txt: String = "%s  (#%s)" % [dname, slug]
 	if not summary.is_empty():
 		info_txt += " — %s" % summary
-	info_lbl.text = info_txt
 	info_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info_lbl.clip_text = true
+	ThemeBuilder.configure_clipped_label(info_lbl, info_txt)
 	info_lbl.add_theme_font_size_override(&"font_size", 12)
 	row.add_child(info_lbl)
 

@@ -142,7 +142,7 @@ func setup(idx: int, total_count: int, row_data: Dictionary) -> void:
 	var is_locked: bool = bool(row_data.get("locked", false))
 	_lock_btn.set_pressed_no_signal(is_locked)
 	_lock_btn.text = Loc.t("lock_short") if is_locked else Loc.t("unlock_short")
-	_drag_handle.tooltip_text = Loc.t("drag_row_tip")
+	ThemeBuilder.set_label_tooltip(_drag_handle, Loc.t("drag_row_tip"))
 	_notes_edit.placeholder_text = Loc.t("notes_ph")
 
 	_populate_slot_option(_slot_options[0], primary_beat_id, false)
@@ -176,7 +176,7 @@ func _ensure_ui_built() -> void:
 	_drag_handle.text = "⠿"
 	_drag_handle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_drag_handle.mouse_default_cursor_shape = Control.CURSOR_DRAG
-	_drag_handle.tooltip_text = Loc.t("drag_row_tip")
+	ThemeBuilder.set_label_tooltip(_drag_handle, Loc.t("drag_row_tip"))
 	hbox.add_child(_drag_handle)
 
 	_lock_btn = Button.new()
@@ -198,6 +198,7 @@ func _ensure_ui_built() -> void:
 		opt.item_selected.connect(func(item_idx: int) -> void:
 			beat_slot_changed.emit(row_index, s_idx, opt.get_item_id(item_idx))
 		)
+		ThemeBuilder.bind_option_tooltip(opt)
 		hbox.add_child(opt)
 		_slot_options.append(opt)
 
@@ -254,6 +255,7 @@ func _populate_slot_option(opt: OptionButton, selected_id: int, allow_none: bool
 			select_idx = item_pos
 		item_pos += 1
 	opt.select(select_idx)
+	ThemeBuilder.sync_option_tooltip(opt)
 
 
 ## Extracts integer beat IDs from `row_data`.
@@ -274,7 +276,7 @@ func _on_language_changed(_lang_code: String) -> void:
 	if _index_label == null:
 		return
 	_lock_btn.text = Loc.t("lock_short") if _lock_btn.button_pressed else Loc.t("unlock_short")
-	_drag_handle.tooltip_text = Loc.t("drag_row_tip")
+	ThemeBuilder.set_label_tooltip(_drag_handle, Loc.t("drag_row_tip"))
 	_notes_edit.placeholder_text = Loc.t("notes_ph")
 	_reroll_btn.text = Loc.t("reroll_btn")
 	_lib_btn.text = Loc.t("lib_btn")

@@ -443,7 +443,7 @@ func _build_header(parent_vbox: VBoxContainer) -> void:
 	_title_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_title_lbl.add_theme_font_size_override(&"font_size", 12)
 	_title_lbl.add_theme_color_override(&"font_color", ThemeBuilderCls.TEXT_PRIMARY)
-	_title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_title_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 	_header_bar.add_child(_title_lbl)
 
 	_open_btn = Button.new()
@@ -513,7 +513,7 @@ func _update_header_texts() -> void:
 	if _title_lbl != null:
 		var display: String = _label_text if not _label_text.is_empty() else image_path.get_file()
 		_title_lbl.text = display
-		_title_lbl.tooltip_text = image_path
+		ThemeBuilderCls.set_label_tooltip(_title_lbl, image_path)
 
 
 ## Resolves cached proxy texture without disk I/O or marks card for async worker decode.

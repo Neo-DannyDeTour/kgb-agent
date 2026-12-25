@@ -101,9 +101,11 @@ text = "Avg Pacing: 0.0s / beat"
 [node name="VideoSourceInfoLabel" type="Label" parent="AnalyticsPanel/AnalyticsVBox/StatsRow"]
 layout_mode = 2
 size_flags_horizontal = 3
+mouse_filter = 1
 text = ""
 horizontal_alignment = 2
 clip_text = true
+text_overrun_behavior = 3
 
 [node name="HistogramRow" type="HBoxContainer" parent="AnalyticsPanel/AnalyticsVBox"]
 layout_mode = 2
@@ -175,6 +177,7 @@ text = "Reset Zoom"
 custom_minimum_size = Vector2(140, 0)
 layout_mode = 2
 size_flags_horizontal = 3
+mouse_filter = 1
 text = "Wheel: zoom | Double-click: seek"
 clip_text = true
 text_overrun_behavior = 3
@@ -286,8 +289,10 @@ wrap_mode = 1
 
 [node name="StatusLabel" type="Label" parent="."]
 layout_mode = 2
+mouse_filter = 1
 text = "Ready."
 clip_text = true
+text_overrun_behavior = 3
 
 [node name="NewBreakdownDialog" type="ConfirmationDialog" parent="."]
 title = "New Video Breakdown"

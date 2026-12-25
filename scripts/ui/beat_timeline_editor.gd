@@ -313,7 +313,7 @@ func _apply_localization() -> void:
 	_clear_tags_btn.text = Loc.t("clear_btn")
 	_notes_edit.placeholder_text = Loc.t("entry_notes_ph")
 	if not _has_custom_status:
-		_status_label.text = Loc.t("status_ready")
+		ThemeBuilder.configure_clipped_label(_status_label, Loc.t("status_ready"))
 	_new_dialog.title = Loc.t("new_breakdown_title")
 	_dlg_id_edit.placeholder_text = Loc.t("bd_id_ph")
 	_dlg_title_edit.placeholder_text = Loc.t("bd_title_ph")
@@ -328,9 +328,13 @@ func _refresh_video_info_label() -> void:
 	if _video_status_path.is_empty():
 		return
 	if _video_is_local:
-		_video_info_label.text = Loc.t("full_video_fmt") % _video_status_path
+		ThemeBuilder.configure_clipped_label(
+			_video_info_label, Loc.t("full_video_fmt") % _video_status_path
+		)
 	else:
-		_video_info_label.text = Loc.t("video_not_local_fmt") % _video_status_path
+		ThemeBuilder.configure_clipped_label(
+			_video_info_label, Loc.t("video_not_local_fmt") % _video_status_path
+		)
 
 ## Populates the 55-beat dropdown used to tag breakdown entries.
 func _populate_beat_picker() -> void:
@@ -538,7 +542,7 @@ func _refresh_analytics() -> void:
 		bar_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var lbl: Label = Label.new()
 		lbl.text = "#%d (%d)" % [b_id, cnt]
-		lbl.tooltip_text = DataStore.get_beat_title(b_id)
+		ThemeBuilder.set_label_tooltip(lbl, DataStore.get_beat_title(b_id))
 		var bar: ProgressBar = ProgressBar.new()
 		bar.custom_minimum_size = Vector2(0, 10)
 		bar.max_value = float(max_count)
@@ -568,7 +572,7 @@ func _sync_inspector_from_selected() -> void:
 		_entry_label_edit.text = ""
 		_notes_edit.text = ""
 		_active_tags_label.text = "%s %s" % [Loc.t("assigned_lbl"), Loc.t("none_paren")]
-		_selected_marker_label.text = Loc.t("timeline_hint")
+		ThemeBuilder.configure_clipped_label(_selected_marker_label, Loc.t("timeline_hint"))
 		_updating_ui = false
 		return
 
@@ -586,7 +590,9 @@ func _sync_inspector_from_selected() -> void:
 	var tag_str: String = ", ".join(tags) if not tags.is_empty() else Loc.t("none_paren")
 	_active_tags_label.text = "%s %s" % [Loc.t("assigned_lbl"), tag_str]
 	var sel_lbl: String = str(entry.get("label", ""))
-	_selected_marker_label.text = "[%s] %s" % [_format_time_str(t_sec), sel_lbl]
+	ThemeBuilder.configure_clipped_label(
+		_selected_marker_label, "[%s] %s" % [_format_time_str(t_sec), sel_lbl]
+	)
 	_updating_ui = false
 
 ## Updates only timestamp spinboxes and marker label during active marker drag motion.
@@ -596,10 +602,13 @@ func _sync_drag_inspector_timestamps(entry: Dictionary) -> void:
 	var e_sec: int = int(entry.get("end_sec", t_sec))
 	_start_spin.value = float(t_sec)
 	_end_spin.value = float(e_sec)
-	_selected_marker_label.text = "[%s] %s" % [
-		str(entry.get("time_str", _format_time_str(t_sec))),
-		str(entry.get("label", ""))
-	]
+	ThemeBuilder.configure_clipped_label(
+		_selected_marker_label,
+		"[%s] %s" % [
+			str(entry.get("time_str", _format_time_str(t_sec))),
+			str(entry.get("label", ""))
+		]
+	)
 	_updating_ui = false
 ## Sorts `_breakdown["entries"]` chronologically while keeping `_selected_idx` attached.
 func _sort_entries_preserving_selection() -> void:
@@ -921,7 +930,7 @@ func _on_new_dialog_confirmed() -> void:
 	DataStore.save_breakdown(vid_id, new_bd)
 	refresh_breakdowns_list(vid_id)
 	_has_custom_status = true
-	_status_label.text = Loc.t("created_breakdown_fmt") % vid_id
+	ThemeBuilder.configure_clipped_label(_status_label, Loc.t("created_breakdown_fmt") % vid_id)
 
 ## Saves active breakdown edits to `user://breakdowns/`.
 func _on_save_pressed() -> void:
@@ -929,7 +938,7 @@ func _on_save_pressed() -> void:
 		return
 	var saved_path: String = DataStore.save_breakdown(_current_video_id, _breakdown)
 	_has_custom_status = true
-	_status_label.text = Loc.t("saved_breakdown_fmt") % saved_path
+	ThemeBuilder.configure_clipped_label(_status_label, Loc.t("saved_breakdown_fmt") % saved_path)
 	UIFeedbackCls.flash_saved_button(_save_btn, self, "save_btn")
 
 ## Resets active breakdown to built-in default if available.
@@ -946,7 +955,9 @@ func _on_reset_pressed() -> void:
 	_sync_inspector_from_selected()
 	_timeline_canvas.queue_redraw()
 	_has_custom_status = true
-	_status_label.text = Loc.t("reset_breakdown_fmt") % _current_video_id
+	ThemeBuilder.configure_clipped_label(
+		_status_label, Loc.t("reset_breakdown_fmt") % _current_video_id
+	)
 
 ## Exports current breakdown as formatted Markdown into `DataStore.md_export_dir`.
 func _on_export_md_pressed() -> void:
@@ -955,7 +966,7 @@ func _on_export_md_pressed() -> void:
 	var md_text: String = DataStore.Tools.format_breakdown_markdown(_breakdown)
 	var out_path: String = DataStore.export_markdown(_current_video_id + "_breakdown", md_text)
 	_has_custom_status = true
-	_status_label.text = Loc.t("exported_md_fmt") % out_path
+	ThemeBuilder.configure_clipped_label(_status_label, Loc.t("exported_md_fmt") % out_path)
 
 ## Exports all breakdowns to a JSONL training dataset in `user://datasets/`.
 func _on_export_jsonl_pressed() -> void:
@@ -963,19 +974,22 @@ func _on_export_jsonl_pressed() -> void:
 	var err_msg: String = str(result.get("error", ""))
 	_has_custom_status = true
 	if not err_msg.is_empty():
-		_status_label.text = Loc.t("jsonl_error_fmt") % err_msg
+		ThemeBuilder.configure_clipped_label(_status_label, Loc.t("jsonl_error_fmt") % err_msg)
 		return
-	_status_label.text = Loc.t("jsonl_exported_fmt") % [
-		int(result.get("record_count", 0)),
-		str(result.get("global_path", ""))
-	]
+	ThemeBuilder.configure_clipped_label(
+		_status_label,
+		Loc.t("jsonl_exported_fmt") % [
+			int(result.get("record_count", 0)),
+			str(result.get("global_path", ""))
+		]
+	)
 
 ## Opens the active video's YouTube URL at the selected entry's timestamp.
 func _on_youtube_pressed() -> void:
 	var base_url: String = str(_breakdown.get("url", "")).strip_edges()
 	if base_url.is_empty():
 		_has_custom_status = true
-		_status_label.text = Loc.t("no_yt_url")
+		ThemeBuilder.configure_clipped_label(_status_label, Loc.t("no_yt_url"))
 		return
 	var entries: Array = _get_entries()
 	var t_sec: int = 0
@@ -986,9 +1000,11 @@ func _on_youtube_pressed() -> void:
 	var target_url: String = "%s%st=%ds" % [base_url, sep, t_sec]
 	_has_custom_status = true
 	if SafeLauncherCls.open_web_url(target_url):
-		_status_label.text = Loc.t("opened_yt_fmt") % _format_time_str(t_sec)
+		ThemeBuilder.configure_clipped_label(
+			_status_label, Loc.t("opened_yt_fmt") % _format_time_str(t_sec)
+		)
 	else:
-		_status_label.text = Loc.t("invalid_url_blocked")
+		ThemeBuilder.configure_clipped_label(_status_label, Loc.t("invalid_url_blocked"))
 
 ## Opens the file picker to link a local walkthrough video to the active breakdown.
 func _on_link_video_pressed() -> void:
@@ -1003,12 +1019,12 @@ func _on_link_video_selected(file_path: String) -> void:
 	var linked_name: String = DataStore.link_breakdown_video(file_path, _current_video_id)
 	_has_custom_status = true
 	if linked_name.is_empty():
-		_status_label.text = Loc.t("link_video_failed")
+		ThemeBuilder.configure_clipped_label(_status_label, Loc.t("link_video_failed"))
 		return
 	_breakdown["local_filename"] = linked_name
 	DataStore.save_breakdown(_current_video_id, _breakdown)
 	_load_video_for_breakdown()
-	_status_label.text = Loc.t("linked_video_fmt") % linked_name
+	ThemeBuilder.configure_clipped_label(_status_label, Loc.t("linked_video_fmt") % linked_name)
 
 ## Inserts a new beat entry at the current video playhead position.
 func _on_add_at_playhead_pressed() -> void:
@@ -1123,7 +1139,9 @@ func _on_entry_label_changed(new_text: String) -> void:
 		if _selected_idx < _entries_list.item_count:
 			_entries_list.set_item_text(_selected_idx, _format_entry_row_text(entry))
 		var t_sec: int = int(entry.get("time_sec", 0))
-		_selected_marker_label.text = "[%s] %s" % [_format_time_str(t_sec), new_text]
+		ThemeBuilder.configure_clipped_label(
+			_selected_marker_label, "[%s] %s" % [_format_time_str(t_sec), new_text]
+		)
 
 ## Appends selected beat ID to the current entry's multi-beat combo array.
 func _on_add_tag_pressed() -> void:

@@ -288,6 +288,24 @@ static func _apply_list_and_scroll_styles(
 	theme.set_stylebox(&"separator", &"VSeparator", vsep)
 
 
+## Assigns `text` as a [Label]'s hover tooltip and ensures hover events can reach it.
+static func set_label_tooltip(lbl: Label, text: String) -> void:
+	if lbl == null:
+		return
+	lbl.tooltip_text = text
+	lbl.mouse_filter = Control.MOUSE_FILTER_PASS
+
+
+## Configures a clipped [Label] with ellipsis trimming, `text`, and a synced hover tooltip.
+static func configure_clipped_label(lbl: Label, text: String, tooltip: String = "") -> void:
+	if lbl == null:
+		return
+	lbl.clip_text = true
+	lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	lbl.text = text
+	set_label_tooltip(lbl, tooltip if not tooltip.is_empty() else text)
+
+
 ## Syncs an [OptionButton]'s hover tooltip to the full text of its currently selected item.
 static func sync_option_tooltip(opt: OptionButton) -> void:
 	if opt != null:
@@ -298,6 +316,8 @@ static func sync_option_tooltip(opt: OptionButton) -> void:
 static func bind_option_tooltip(opt: OptionButton) -> void:
 	if opt == null:
 		return
+	if opt.clip_text:
+		opt.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	sync_option_tooltip(opt)
 	opt.item_selected.connect(func(_idx: int) -> void: sync_option_tooltip(opt))
 

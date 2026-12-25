@@ -620,6 +620,7 @@ theme_override_constants/separation = 8
 [node name="MacroLabel" type="Label" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/MacroPanel/MacroVBox/MacroRow"]
 unique_name_in_owner = true
 layout_mode = 2
+mouse_filter = 1
 text = "Macro Framework:"
 
 [node name="FrameworkOption" type="OptionButton" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/MacroPanel/MacroVBox/MacroRow"]
@@ -633,6 +634,7 @@ fit_to_longest_item = false
 [node name="SubtypeLabel" type="Label" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/MacroPanel/MacroVBox/MacroRow"]
 unique_name_in_owner = true
 layout_mode = 2
+mouse_filter = 1
 text = "Subtype / Variant:"
 
 [node name="SubtypeOption" type="OptionButton" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/MacroPanel/MacroVBox/MacroRow"]
@@ -650,6 +652,7 @@ theme_override_constants/separation = 8
 [node name="CraftLensLabel" type="Label" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/MacroPanel/MacroVBox/CraftRow"]
 unique_name_in_owner = true
 layout_mode = 2
+mouse_filter = 1
 text = "Craft Lens:"
 
 [node name="CraftLensOption" type="OptionButton" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/MacroPanel/MacroVBox/CraftRow"]
