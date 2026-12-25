@@ -86,6 +86,7 @@ horizontal_alignment = 1
 
 [node name="CopyLocalChk" type="CheckBox" parent="RootVBox/Toolbar/Margin/HBox"]
 layout_mode = 2
+button_pressed = true
 text = "Copy files into project folder"
 
 [node name="MainSplit" type="HSplitContainer" parent="RootVBox"]

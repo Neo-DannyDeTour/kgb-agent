@@ -64,6 +64,7 @@ static func _test_bundles_import_and_structured_exports(
 	)
 	check_fn.call(
 		bool(exp_res.get("ok", false)) and int(exp_res.get("media_count", 0)) == 1
+		and int(exp_res.get("skipped_media_count", -1)) == 0
 		and FileAccess.file_exists(zip_path),
 		"ProjectBundle.export_bundle packs project.json, manifest.json, and media"
 	)
@@ -367,19 +368,63 @@ static func _test_bundle_media_path_validation(data_store: Node, check_fn: Calla
 	var sec_zip: String = ProjectSettings.globalize_path("user://exports/smoke_sec_bundle.kgb.zip")
 	var exp_res: Dictionary = ProjectBundleCls.export_bundle(proj, sec_zip)
 	var packed_media: Array[String] = []
+	var manifest_d: Dictionary = {}
+	var exported_proj: Dictionary = {}
 	var reader: ZIPReader = ZIPReader.new()
 	if reader.open(sec_zip) == OK:
 		for f: String in reader.get_files():
 			if f.begins_with("media/") and not f.ends_with("/"):
 				packed_media.append(f)
+		var m_v: Variant = JSON.parse_string(reader.read_file("manifest.json").get_string_from_utf8())
+		if m_v is Dictionary:
+			manifest_d = m_v
+		var p_v: Variant = JSON.parse_string(reader.read_file("project.json").get_string_from_utf8())
+		if p_v is Dictionary:
+			exported_proj = p_v
 		reader.close()
 	check_fn.call(
 		bool(exp_res.get("ok", false))
 		and int(exp_res.get("media_count", -1)) == 2
+		and int(exp_res.get("skipped_media_count", -1)) == 10
+		and int(manifest_d.get("media_count", -1)) == 2
+		and int(manifest_d.get("skipped_media_count", -1)) == 10
 		and packed_media.size() == 2
 		and packed_media.has("media/valid_img.png")
 		and packed_media.has("media/valid_clip.mp4"),
 		"ProjectBundle.export_bundle packs only validated per-project png/mp4 media"
+	)
+	var scrub_ok: bool = not exported_proj.is_empty()
+	if scrub_ok:
+		var ech0: Dictionary = (exported_proj["chapters"] as Array)[0]
+		var erb: Dictionary = ech0["ref_board"]
+		var e_imgs: Array = erb.get("images", [])
+		var e_meds: Array = erb.get("media_refs", [])
+		scrub_ok = e_imgs.size() == 9 and e_meds.size() == 3
+		if scrub_ok:
+			scrub_ok = (
+				str((e_imgs[0] as Dictionary).get("path", "")) == "media/valid_img.png"
+				and bool((e_imgs[0] as Dictionary).get("path_valid", false))
+				and str((e_meds[0] as Dictionary).get("path", "")) == "media/valid_clip.mp4"
+				and bool((e_meds[0] as Dictionary).get("path_valid", false))
+			)
+			for idx: int in range(1, e_imgs.size()):
+				var entry: Dictionary = e_imgs[idx]
+				if not str(entry.get("path", "")).is_empty() or bool(entry.get("path_valid", true)):
+					scrub_ok = false
+			for idx: int in range(1, e_meds.size()):
+				var entry: Dictionary = e_meds[idx]
+				if not str(entry.get("path", "")).is_empty() or bool(entry.get("path_valid", true)):
+					scrub_ok = false
+	var live_imgs: Array = rb.get("images", [])
+	var live_unmutated: bool = (
+		live_imgs.size() == 9
+		and str((live_imgs[1] as Dictionary).get("path", "")) == "user://secrets.cfg"
+		and str((live_imgs[2] as Dictionary).get("path", "")) == outside_abs
+		and str((live_imgs[4] as Dictionary).get("path", "")) == other_png_virt
+	)
+	check_fn.call(
+		scrub_ok and live_unmutated,
+		"ProjectBundle.export_bundle scrubs skipped paths in project.json without mutating live project"
 	)
 
 	var imp_res: Dictionary = ProjectBundleCls.import_bundle(
@@ -982,6 +1027,9 @@ static func run_async_checks(
 
 	await _test_async_import_error_cleanup(tree, data_store, tmp_export_dir, check_fn)
 	await _test_projects_tab_async_guard_and_detach(tree, data_store, pid, check_fn)
+	await _test_default_ref_board_copy_and_export_warning(
+		tree, data_store, tmp_export_dir, check_fn
+	)
 
 	data_store.call(&"wait_for_bundle_tasks")
 	data_store.call(&"delete_project", pid)
@@ -1065,6 +1113,191 @@ static func _test_projects_tab_async_guard_and_detach(
 		busy_after_first and busy_msg_shown,
 		"ProjectsTab sets busy guard on async bundle export and safely ignores callbacks after free"
 	)
+
+
+## Verifies default RefBoard copy-to-project, export scrubbing on unchecked refs, and UI warnings.
+static func _test_default_ref_board_copy_and_export_warning(
+	tree: SceneTree,
+	data_store: Node,
+	tmp_dir: String,
+	check_fn: Callable
+) -> void:
+	var rb_packed: Resource = ResourceLoader.load("res://scenes/tabs/ref_board_tab.tscn")
+	var pt_packed: Resource = ResourceLoader.load("res://scenes/tabs/projects_tab.tscn")
+	if not (rb_packed is PackedScene) or not (pt_packed is PackedScene):
+		check_fn.call(false, "Loaded ref_board_tab.tscn and projects_tab.tscn for default copy checks")
+		return
+
+	var src_dir: String = tmp_dir.path_join("default_ref_src")
+	DirAccess.make_dir_recursive_absolute(src_dir)
+	var ext_png1: String = src_dir.path_join("ref_default_1.png")
+	var ext_png2: String = src_dir.path_join("ref_external_2.png")
+	var ext_mp4: String = src_dir.path_join("ref_default_clip.mp4")
+	var tiny_img: Image = Image.create(4, 4, false, Image.FORMAT_RGBA8)
+	tiny_img.fill(Color(0.3, 0.6, 0.9, 1.0))
+	tiny_img.save_png(ext_png1)
+	tiny_img.save_png(ext_png2)
+	_write_test_bytes(ext_mp4, PackedByteArray([0, 0, 0, 24, 102, 116, 121, 112]))
+
+	var created_v: Variant = data_store.call(
+		&"create_project", "Default Copy Export Test", 3, 3, 4, "Premise", "Chapter 1"
+	)
+	var proj: Dictionary = created_v if created_v is Dictionary else {}
+	var pid: String = str(proj.get("id", ""))
+	data_store.call(&"set_active_project", pid)
+
+	var rb_tab: Control = (rb_packed as PackedScene).instantiate() as Control
+	tree.root.add_child(rb_tab)
+	await tree.process_frame
+	var copy_chk: CheckBox = rb_tab.get(&"_copy_local_chk") as CheckBox
+	check_fn.call(
+		copy_chk != null and copy_chk.button_pressed,
+		"RefBoardTab CopyLocalChk is checked by default"
+	)
+
+	var ch0_id: String = str(((proj["chapters"] as Array)[0] as Dictionary).get("id", ""))
+	var img1_arr: Array[String] = [ext_png1]
+	var mp4_arr: Array[String] = [ext_mp4]
+	rb_tab.call(&"_add_images_to_chapter", ch0_id, img1_arr, Vector2(40.0, 40.0))
+	rb_tab.call(&"_add_media_to_chapter", ch0_id, mp4_arr)
+	var loader: Object = rb_tab.get(&"_media_loader") as Object
+	var deadline: int = Time.get_ticks_usec() + 10000000
+	while loader != null and bool(loader.call(&"has_pending_work")) \
+			and Time.get_ticks_usec() < deadline:
+		await tree.process_frame
+	await tree.process_frame
+
+	var saved_default: Dictionary = data_store.call(&"load_project", pid)
+	var def_rb: Dictionary = ((saved_default["chapters"] as Array)[0] as Dictionary)["ref_board"]
+	var def_img_path: String = str(((def_rb["images"] as Array)[0] as Dictionary).get("path", ""))
+	var def_mp4_path: String = str(((def_rb["media_refs"] as Array)[0] as Dictionary).get("path", ""))
+	var expected_prefix: String = "user://projects_media/%s/" % pid
+	check_fn.call(
+		def_img_path.begins_with(expected_prefix)
+		and FileAccess.file_exists(ProjectSettings.globalize_path(def_img_path))
+		and def_mp4_path.begins_with(expected_prefix)
+		and FileAccess.file_exists(ProjectSettings.globalize_path(def_mp4_path)),
+		"Default RefBoardTab ingestion copies added image and media into user://projects_media/<pid>/"
+	)
+
+	var clean_zip: String = tmp_dir.path_join("default_copy_clean.kgb.zip")
+	var clean_exp: Dictionary = ProjectBundleCls.export_bundle(saved_default, clean_zip)
+	var clean_imp: Dictionary = ProjectBundleCls.import_bundle(
+		clean_zip, "smoke_def_imp", "user://projects_media"
+	)
+	var clean_imp_proj: Dictionary = clean_imp.get("project", {})
+	var clean_imp_ok: bool = false
+	if bool(clean_imp.get("ok", false)) and not clean_imp_proj.is_empty():
+		var irb: Dictionary = ((clean_imp_proj["chapters"] as Array)[0] as Dictionary)["ref_board"]
+		var i_img: String = str(((irb["images"] as Array)[0] as Dictionary).get("path", ""))
+		var i_mp4: String = str(((irb["media_refs"] as Array)[0] as Dictionary).get("path", ""))
+		clean_imp_ok = (
+			i_img.begins_with("user://projects_media/smoke_def_imp/")
+			and FileAccess.file_exists(ProjectSettings.globalize_path(i_img))
+			and i_mp4.begins_with("user://projects_media/smoke_def_imp/")
+			and FileAccess.file_exists(ProjectSettings.globalize_path(i_mp4))
+		)
+	check_fn.call(
+		bool(clean_exp.get("ok", false))
+		and int(clean_exp.get("media_count", -1)) == 2
+		and int(clean_exp.get("skipped_media_count", -1)) == 0
+		and clean_imp_ok,
+		"Default RefBoardTab assets export with skipped_media_count=0 and import intact"
+	)
+
+	if copy_chk != null:
+		copy_chk.button_pressed = false
+	var img2_arr: Array[String] = [ext_png2]
+	rb_tab.call(&"_add_images_to_chapter", ch0_id, img2_arr, Vector2(120.0, 40.0))
+	await tree.process_frame
+
+	var saved_mixed: Dictionary = data_store.call(&"load_project", pid)
+	var mixed_imgs: Array = (
+		((saved_mixed["chapters"] as Array)[0] as Dictionary)["ref_board"] as Dictionary
+	)["images"]
+	var ext_stored: String = (
+		str((mixed_imgs[1] as Dictionary).get("path", "")) if mixed_imgs.size() >= 2 else ""
+	)
+	var mixed_zip: String = tmp_dir.path_join("default_copy_mixed.kgb.zip")
+	var mixed_exp: Dictionary = ProjectBundleCls.export_bundle(saved_mixed, mixed_zip)
+	var m_manifest: Dictionary = {}
+	var m_proj: Dictionary = {}
+	var zr: ZIPReader = ZIPReader.new()
+	if zr.open(mixed_zip) == OK:
+		var mv: Variant = JSON.parse_string(zr.read_file("manifest.json").get_string_from_utf8())
+		if mv is Dictionary:
+			m_manifest = mv
+		var pv: Variant = JSON.parse_string(zr.read_file("project.json").get_string_from_utf8())
+		if pv is Dictionary:
+			m_proj = pv
+		zr.close()
+	var scrubbed_ext: bool = false
+	if not m_proj.is_empty():
+		var e_imgs: Array = (
+			((m_proj["chapters"] as Array)[0] as Dictionary)["ref_board"] as Dictionary
+		)["images"]
+		if e_imgs.size() >= 2:
+			var e2: Dictionary = e_imgs[1]
+			scrubbed_ext = str(e2.get("path", "")).is_empty() and not bool(e2.get("path_valid", true))
+	var reloaded_after_exp: Dictionary = data_store.call(&"load_project", pid)
+	var disk_imgs: Array = (
+		((reloaded_after_exp["chapters"] as Array)[0] as Dictionary)["ref_board"] as Dictionary
+	)["images"]
+	var disk_retained: bool = (
+		disk_imgs.size() >= 2 and str((disk_imgs[1] as Dictionary).get("path", "")) == ext_png2
+	)
+	check_fn.call(
+		ext_stored == ext_png2
+		and bool(mixed_exp.get("ok", false))
+		and int(mixed_exp.get("media_count", -1)) == 2
+		and int(mixed_exp.get("skipped_media_count", -1)) == 1
+		and int(m_manifest.get("skipped_media_count", -1)) == 1
+		and scrubbed_ext and disk_retained,
+		"Unchecked CopyLocalChk keeps local path on disk, scrubs exported project.json, and reports skipped_media_count=1"
+	)
+
+	var prev_lang: String = str(data_store.get(&"language"))
+	var pt_tab: Control = (pt_packed as PackedScene).instantiate() as Control
+	tree.root.add_child(pt_tab)
+	var status_lbl: Label = pt_tab.get(&"_status_label") as Label
+	data_store.set(&"language", "en")
+	pt_tab.call(
+		&"_on_export_bundle_completed",
+		{"ok": true, "path": "/tmp/demo.kgb.zip", "media_count": 2, "skipped_media_count": 0}
+	)
+	var ok_en: String = status_lbl.text if status_lbl != null else ""
+	pt_tab.call(
+		&"_on_export_bundle_completed",
+		{"ok": true, "path": "/tmp/demo.kgb.zip", "media_count": 2, "skipped_media_count": 3}
+	)
+	var warn_en: String = status_lbl.text if status_lbl != null else ""
+	data_store.set(&"language", "ru")
+	pt_tab.call(
+		&"_on_export_bundle_completed",
+		{"ok": true, "path": "/tmp/demo.kgb.zip", "media_count": 2, "skipped_media_count": 3}
+	)
+	var warn_ru: String = status_lbl.text if status_lbl != null else ""
+	data_store.set(&"language", prev_lang)
+	check_fn.call(
+		ok_en.contains("/tmp/demo.kgb.zip") and not ok_en.contains("Warning")
+		and warn_en.contains("/tmp/demo.kgb.zip") and warn_en.contains("3")
+		and warn_en.contains("Warning")
+		and warn_ru.contains("/tmp/demo.kgb.zip") and warn_ru.contains("3")
+		and warn_ru.contains("Предупреждение"),
+		"ProjectsTab._on_export_bundle_completed shows localized skipped-media warnings in EN and RU"
+	)
+
+	tree.root.remove_child(pt_tab)
+	pt_tab.free()
+	tree.root.remove_child(rb_tab)
+	rb_tab.free()
+	ProjectBundleCls.delete_project_media_dir("smoke_def_imp", "user://projects_media")
+	data_store.call(&"delete_project", pid)
+	if FileAccess.file_exists(clean_zip):
+		DirAccess.remove_absolute(clean_zip)
+	if FileAccess.file_exists(mixed_zip):
+		DirAccess.remove_absolute(mixed_zip)
+	ProjectBundleCls._delete_dir_recursive(src_dir)
 
 
 ## Polls `state["done"]` across process frames until true or `timeout_sec` elapses.

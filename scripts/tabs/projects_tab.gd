@@ -976,7 +976,12 @@ func _on_export_bundle_completed(res: Dictionary) -> void:
 		return
 	_bundle_op_busy = false
 	if bool(res.get("ok", false)):
-		_status_label.text = Loc.t("status_exported_bundle") % str(res.get("path", ""))
+		var out_path: String = str(res.get("path", ""))
+		var skipped: int = int(res.get("skipped_media_count", 0))
+		if skipped > 0:
+			_status_label.text = Loc.t("status_exported_bundle_skipped") % [out_path, skipped]
+		else:
+			_status_label.text = Loc.t("status_exported_bundle") % out_path
 	else:
 		_status_label.text = Loc.t("status_export_failed") % str(res.get("error", "bundle"))
 
