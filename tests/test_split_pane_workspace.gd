@@ -6,6 +6,7 @@ var _failures: int = 0
 var _data_store: Node = null
 var _events: Node = null
 var _done: bool = false
+var _started: bool = false
 
 
 func _initialize() -> void:
@@ -16,14 +17,20 @@ func _initialize() -> void:
 func _process(_delta: float) -> bool:
 	if _done:
 		return true
-	_done = true
+	if not _started:
+		_started = true
+		_run_and_quit()
+	return false
+
+
+func _run_and_quit() -> void:
 	print("=== KGB Agent Split-Pane Workspace Test Suite ===")
 	_check(_events != null and _data_store != null, "Autoloads Events and DataStore present")
 	if _events != null and _data_store != null:
-		_run_all_tests()
+		await _run_all_tests()
 	print("=== Split-Pane Summary: %d passed, %d failed ===" % [_passes, _failures])
+	_done = true
 	quit(0 if _failures == 0 else 1)
-	return true
 
 
 func _check(cond: bool, label: String) -> void:
@@ -224,6 +231,11 @@ func _run_all_tests() -> void:
 	main_ui.call(&"_unhandled_key_input", k_split)
 	_check(not bool(main_ui.call(&"is_split_mode_active")), "Ctrl+\\ toggles split mode off")
 
+	# Test 8: Split-mode cyclic tab switching, Ctrl+3 docked focus, Escape routing, and focus handoff
+	var focus_cls: GDScript = ResourceLoader.load("res://scripts/ui/focus_lifecycle.gd") as GDScript
+	var cell_cls: GDScript = ResourceLoader.load("res://scripts/ui/beat_matrix_cell.gd") as GDScript
+	await _test_split_keyboard_workflows(main_ui, tc, split_btn, focus_cls, cell_cls)
+
 	# Test 7: Persistence to user://settings.cfg and restore in a fresh MainController
 	main_ui.call(&"set_split_mode", true, true)
 	_data_store.call(&"set_split_view_ratio", 0.61)
@@ -334,3 +346,169 @@ func _run_all_tests() -> void:
 	_data_store.call(&"set_split_view_enabled", prev_split)
 	_data_store.call(&"set_split_view_ratio", prev_ratio)
 	_data_store.call(&"set_active_project", prev_active)
+
+
+func _make_key(kc: Key, ctrl: bool = false, shift: bool = false) -> InputEventKey:
+	var ev: InputEventKey = InputEventKey.new()
+	ev.pressed = true
+	ev.echo = false
+	ev.keycode = kc
+	ev.physical_keycode = kc
+	ev.ctrl_pressed = ctrl
+	ev.shift_pressed = shift
+	return ev
+
+
+func _test_split_keyboard_workflows(
+	main_ui: Control,
+	tc: TabContainer,
+	split_btn: Button,
+	focus_cls: GDScript,
+	cell_cls: GDScript
+) -> void:
+	# Advance past frame-1 _process so subsequent await process_frame flushes call_deferred
+	await process_frame
+
+	# Enable split mode via Ctrl+\ and verify focus lands on a visible focusable control
+	var k_split: InputEventKey = _make_key(KEY_BACKSLASH, true, false)
+	main_ui.call(&"_unhandled_key_input", k_split)
+	await process_frame
+	var owner_after_ctrl_on: Control = root.gui_get_focus_owner()
+	_check(
+		bool(main_ui.call(&"is_split_mode_active"))
+		and bool(focus_cls.call(&"is_focusable", owner_after_ctrl_on)),
+		"Ctrl+\\ enabling split mode leaves focus on a visible focusable control (owner=%s)" % str(owner_after_ctrl_on)
+	)
+
+	# Cyclic Ctrl+Tab from TAB_BEAT_STUDIO (1) skips TAB_SCRIPT (2) and wraps across all primary tabs
+	var k_next: InputEventKey = _make_key(KEY_TAB, true, false)
+	var k_prev: InputEventKey = _make_key(KEY_TAB, true, true)
+	var expected_forward: Array[int] = [3, 4, 5, 6, 7, 8, 0, 1]
+	var forward_actual: Array[int] = []
+	for _i: int in range(expected_forward.size()):
+		main_ui.call(&"_unhandled_key_input", k_next)
+		forward_actual.append(tc.current_tab)
+	_check(
+		forward_actual == expected_forward,
+		"Ctrl+Tab in split mode skips TAB_SCRIPT and cycles all primary tabs (%s)" % str(forward_actual)
+	)
+
+	# Cyclic Ctrl+Shift+Tab from TAB_REF_BOARD (3) skips TAB_SCRIPT (2) back to TAB_BEAT_STUDIO (1)
+	main_ui.call(&"select_tab", 3)
+	main_ui.call(&"_unhandled_key_input", k_prev)
+	_check(
+		tc.current_tab == 1,
+		"Ctrl+Shift+Tab from TAB_REF_BOARD (3) opens TAB_BEAT_STUDIO (1) without stalling (got %d)" % tc.current_tab
+	)
+
+	# Direct Ctrl+3 focuses the docked ScreenplayTab without switching left pane
+	var script_docked: Control = main_ui.call(&"get_workspace_tab", 2) as Control
+	var studio_tab: Control = main_ui.call(&"get_workspace_tab", 1) as Control
+	main_ui.call(&"_unhandled_key_input", _make_key(KEY_3, true, false))
+	await process_frame
+	var owner_ctrl3: Control = root.gui_get_focus_owner()
+	_check(
+		tc.current_tab == 1
+		and owner_ctrl3 != null
+		and (owner_ctrl3 == script_docked or script_docked.is_ancestor_of(owner_ctrl3)),
+		"Ctrl+3 in split mode focuses docked ScreenplayTab without switching left pane"
+	)
+
+	# Escape in docked ScreenplayTab clears search and preserves BeatStudioTab selection and kb drag
+	var seed_sel: Array[String] = ["a0_r0_c0", "a1_r0_c1"]
+	studio_tab.call(&"_apply_selection_change", seed_sel)
+	cell_cls.call(&"set_kb_drag_payload", {"type": "matrix_cell", "coord": "a0_r0_c0"})
+	var search_edit: LineEdit = script_docked.get(&"_search_edit") as LineEdit
+	search_edit.text = "bridge"
+	search_edit.grab_focus()
+	main_ui.call(&"_unhandled_key_input", _make_key(KEY_ESCAPE))
+	var sel_after_script_esc: Array = studio_tab.get(&"_selected_coords") as Array
+	_check(
+		search_edit.text.is_empty()
+		and not search_edit.has_focus()
+		and sel_after_script_esc.size() == 2
+		and bool(cell_cls.call(&"has_kb_drag_payload")),
+		"Escape in docked ScreenplayTab clears search and preserves BeatStudioTab selection and kb drag"
+	)
+
+	# Full viewport push_input Escape in docked ScreenplayTab stops AI drafting without BeatStudioTab intercepting
+	var script_focus_ctrl: Control = focus_cls.call(&"find_first_focusable", script_docked) as Control
+	var beat_list: Control = script_docked.get(&"_beat_list") as Control
+	if beat_list != null:
+		beat_list.grab_focus()
+	elif script_focus_ctrl != null:
+		script_focus_ctrl.grab_focus()
+	script_docked.set(&"_ai_draft_active", true)
+	root.push_input(_make_key(KEY_ESCAPE))
+	var sel_after_draft_esc: Array = studio_tab.get(&"_selected_coords") as Array
+	_check(
+		not bool(script_docked.get(&"_ai_draft_active"))
+		and sel_after_draft_esc.size() == 2
+		and bool(cell_cls.call(&"has_kb_drag_payload")),
+		"Viewport push_input Escape in docked ScreenplayTab stops AI drafting and keeps BeatStudioTab selection"
+	)
+
+	# Escape while focus is on TopBar does not dispatch to unfocused BeatStudioTab
+	split_btn.grab_focus()
+	root.push_input(_make_key(KEY_ESCAPE))
+	var sel_after_topbar_esc: Array = studio_tab.get(&"_selected_coords") as Array
+	_check(
+		sel_after_topbar_esc.size() == 2 and bool(cell_cls.call(&"has_kb_drag_payload")),
+		"Escape while focus is on TopBar does not clear unfocused BeatStudioTab selection"
+	)
+
+	# Escape with focus inside BeatStudioTab clears _selected_coords and keyboard drag payload
+	var studio_focus_ctrl: Control = focus_cls.call(&"find_first_focusable", studio_tab) as Control
+	if studio_focus_ctrl != null:
+		studio_focus_ctrl.grab_focus()
+	root.push_input(_make_key(KEY_ESCAPE))
+	var sel_after_studio_esc: Array = studio_tab.get(&"_selected_coords") as Array
+	_check(
+		sel_after_studio_esc.is_empty() and not bool(cell_cls.call(&"has_kb_drag_payload")),
+		"Escape with focus inside BeatStudioTab clears _selected_coords and kb drag payload"
+	)
+
+	# Escape with focus inside BeatStudioTab also clears kb drag payload when selection is empty
+	cell_cls.call(&"set_kb_drag_payload", {"type": "matrix_cell", "coord": "a0_r0_c0"})
+	if studio_focus_ctrl != null:
+		studio_focus_ctrl.grab_focus()
+	root.push_input(_make_key(KEY_ESCAPE))
+	_check(
+		not bool(cell_cls.call(&"has_kb_drag_payload")),
+		"Escape with focus inside BeatStudioTab clears standalone kb drag payload"
+	)
+
+	# Closing split mode via Ctrl+\ when focus is in docked ScreenplayTab moves focus to visible primary tab
+	if script_focus_ctrl != null:
+		script_focus_ctrl.grab_focus()
+	main_ui.call(&"_unhandled_key_input", k_split)
+	await process_frame
+	var owner_after_ctrl_off: Control = root.gui_get_focus_owner()
+	_check(
+		not bool(main_ui.call(&"is_split_mode_active"))
+		and bool(focus_cls.call(&"is_focusable", owner_after_ctrl_off))
+		and (owner_after_ctrl_off == studio_tab or studio_tab.is_ancestor_of(owner_after_ctrl_off)),
+		"Ctrl+\\ closing split mode moves focus out of hidden SecondaryDock into active primary tab"
+	)
+
+	# Toggling split mode on and off via SplitViewBtn always leaves focus on a visible focusable control
+	split_btn.grab_focus()
+	split_btn.button_pressed = true
+	await process_frame
+	var owner_btn_on: Control = root.gui_get_focus_owner()
+	_check(
+		bool(main_ui.call(&"is_split_mode_active"))
+		and bool(focus_cls.call(&"is_focusable", owner_btn_on)),
+		"SplitViewBtn enabling split mode leaves focus on a visible focusable control"
+	)
+	if script_focus_ctrl != null:
+		script_focus_ctrl.grab_focus()
+	split_btn.button_pressed = false
+	await process_frame
+	var owner_btn_off: Control = root.gui_get_focus_owner()
+	_check(
+		not bool(main_ui.call(&"is_split_mode_active"))
+		and bool(focus_cls.call(&"is_focusable", owner_btn_off))
+		and (owner_btn_off == studio_tab or studio_tab.is_ancestor_of(owner_btn_off)),
+		"SplitViewBtn closing split mode moves focus to a visible focusable control in active primary tab"
+	)

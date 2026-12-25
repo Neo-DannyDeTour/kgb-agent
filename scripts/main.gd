@@ -335,15 +335,26 @@ func _handle_tab_switch_shortcut(event: InputEventKey) -> bool:
 		event.is_action_pressed(&"tab_next", false, true)
 		or (event.ctrl_pressed and not event.alt_pressed and not event.shift_pressed and event.keycode == KEY_TAB)
 	):
-		select_tab((_tab_container.current_tab + 1) % count)
+		select_tab(_resolve_cycled_tab_index(1))
 		return true
 	if count > 1 and (
 		event.is_action_pressed(&"tab_prev", false, true)
 		or (event.ctrl_pressed and not event.alt_pressed and event.shift_pressed and event.keycode == KEY_TAB)
 	):
-		select_tab((_tab_container.current_tab - 1 + count) % count)
+		select_tab(_resolve_cycled_tab_index(-1))
 		return true
 	return false
+
+
+## Resolves the next primary tab index for cyclic switching, skipping the docked Script slot.
+func _resolve_cycled_tab_index(step: int) -> int:
+	var count: int = _tab_container.get_tab_count()
+	if count <= 1:
+		return _tab_container.current_tab
+	var next_idx: int = (_tab_container.current_tab + step + count) % count
+	if _split_mode_active and next_idx == TAB_SCRIPT and count > 2:
+		next_idx = (next_idx + step + count) % count
+	return next_idx
 
 
 ## Handles project-level undo and redo when focus is outside native text editing controls.
@@ -371,14 +382,17 @@ func _handle_undo_redo_shortcut(event: InputEventKey) -> bool:
 
 ## Routes an InputMap action name to the focused docked tab or active primary workspace tab.
 func _dispatch_to_active_tab(action_name: StringName) -> bool:
+	var focus_owner: Control = get_viewport().gui_get_focus_owner()
 	if _split_mode_active and _docked_script_tab != null:
-		var focus_owner: Control = get_viewport().gui_get_focus_owner()
 		if focus_owner != null and (
 			focus_owner == _docked_script_tab or _docked_script_tab.is_ancestor_of(focus_owner)
 		):
 			if _docked_script_tab.has_method(&"handle_shortcut_action"):
 				return bool(_docked_script_tab.call(&"handle_shortcut_action", action_name))
 	var tab_ctrl: Control = _tab_container.get_current_tab_control()
+	if action_name == &"cancel_or_clear" and focus_owner != null and tab_ctrl != null:
+		if focus_owner != tab_ctrl and not tab_ctrl.is_ancestor_of(focus_owner):
+			return false
 	if tab_ctrl != null and tab_ctrl.has_method(&"handle_shortcut_action"):
 		return bool(tab_ctrl.call(&"handle_shortcut_action", action_name))
 	return false
@@ -488,6 +502,7 @@ func set_split_mode(enabled: bool, persist: bool = true) -> void:
 		_tab_container.current_tab = TAB_BEAT_STUDIO
 		_split_btn.set_pressed_no_signal(true)
 		_sync_nav_buttons()
+		FocusLifecycleCls.focus_view(studio_tab)
 	else:
 		_split_mode_active = false
 		var studio_tab: Control = get_workspace_tab(TAB_BEAT_STUDIO)
@@ -511,6 +526,7 @@ func set_split_mode(enabled: bool, persist: bool = true) -> void:
 		_secondary_dock.visible = false
 		_split_btn.set_pressed_no_signal(false)
 		_sync_nav_buttons()
+		FocusLifecycleCls.focus_view(_tab_container.get_current_tab_control())
 	if persist:
 		DataStore.set_split_view_enabled(enabled)
 
