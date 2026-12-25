@@ -5,6 +5,7 @@ const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 const ProjectBundleCls = preload("res://scripts/data/project_bundle.gd")
 const ScriptImporterCls = preload("res://scripts/data/script_importer.gd")
+const PostGenExtractorCls = preload("res://scripts/data/post_gen_extractor.gd")
 
 
 static func _test_bundles_import_and_structured_exports(
@@ -933,6 +934,7 @@ static func run_async_checks(
 	)
 
 	ProjectBundleCls.reset_zip_open_count()
+	data_store.call(&"list_project_summaries")
 	var imp_state: Dictionary = {"done": false, "res": {}}
 	var on_imp: Callable = func(res: Dictionary) -> void:
 		imp_state["res"] = res
@@ -950,6 +952,12 @@ static func run_async_checks(
 	var imp_res: Dictionary = imp_state["res"]
 	var imp_id: String = str(imp_res.get("project_id", ""))
 	var imp_proj: Dictionary = imp_res.get("project", {})
+	var imp_props_v: Variant = imp_res.get("extraction_proposals")
+	var imp_summary_v: Variant = data_store.call(&"get_project_summary", imp_id)
+	var imp_summary: Dictionary = imp_summary_v if imp_summary_v is Dictionary else {}
+	var imp_in_list: bool = _summaries_contain_id(
+		data_store.call(&"list_project_summaries"), imp_id
+	)
 	var imp_media_path: String = ""
 	if not imp_proj.is_empty():
 		var ich0: Dictionary = (imp_proj["chapters"] as Array)[0]
@@ -967,8 +975,10 @@ static func run_async_checks(
 		bool(imp_state["done"]) and bool(imp_res.get("ok", false))
 		and not imp_id.is_empty() and imp_id != pid
 		and imp_media_path == "user://projects_media/%s/heavy_clip.mp4" % imp_id
-		and imp_file_len == media_size,
-		"import_project_file_async unpacks 8 MB media, rewrites paths, and registers project"
+		and imp_file_len == media_size
+		and imp_props_v is Dictionary and (imp_props_v as Dictionary).is_empty()
+		and str(imp_summary.get("id", "")) == imp_id and imp_in_list,
+		"import_project_file_async unpacks 8 MB media, rewrites paths, and syncs metadata index"
 	)
 	check_fn.call(
 		async_zip_opens == 1,
@@ -980,8 +990,12 @@ static func run_async_checks(
 		"import_project_file_async leaves zero staging directories after success"
 	)
 
+	await _test_async_script_import_proposals_and_index(tree, data_store, tmp_export_dir, check_fn)
+	await _test_async_bundle_explicit_target_path(tree, data_store, pid, tmp_export_dir, check_fn)
 	await _test_async_import_error_cleanup(tree, data_store, tmp_export_dir, check_fn)
-	await _test_projects_tab_async_guard_and_detach(tree, data_store, pid, check_fn)
+	await _test_projects_tab_async_guard_and_detach(
+		tree, data_store, pid, tmp_export_dir, check_fn
+	)
 
 	data_store.call(&"wait_for_bundle_tasks")
 	data_store.call(&"delete_project", pid)
@@ -1038,11 +1052,115 @@ static func _test_async_import_error_cleanup(
 	DirAccess.remove_absolute(bad_zip)
 
 
-## Verifies ProjectsTab busy guard and stale-callback safety when removed from scene tree.
+## Returns true if `summaries_v` contains a project summary dictionary matching `project_id`.
+static func _summaries_contain_id(summaries_v: Variant, project_id: String) -> bool:
+	if not (summaries_v is Array) or project_id.is_empty():
+		return false
+	for item_v: Variant in (summaries_v as Array):
+		if item_v is Dictionary and str((item_v as Dictionary).get("id", "")) == project_id:
+			return true
+	return false
+
+
+## Verifies async `.fountain` import forwards `extraction_proposals` and updates metadata index.
+static func _test_async_script_import_proposals_and_index(
+	tree: SceneTree,
+	data_store: Node,
+	tmp_dir: String,
+	check_fn: Callable
+) -> void:
+	data_store.call(&"list_project_summaries")
+	var fountain_path: String = tmp_dir.path_join("async_proposal_script.fountain")
+	var fountain_txt: String = (
+		"Title: Async Fountain Probe\n\n"
+		+ "INT. ARCHIVE VAULT - NIGHT\n\n"
+		+ "VIKTOR\n"
+		+ "We lock the dossier before dawn.\n\n"
+		+ "ELENA\n"
+		+ "Then leave no trace behind.\n"
+	)
+	var f: FileAccess = FileAccess.open(fountain_path, FileAccess.WRITE)
+	if f != null:
+		f.store_string(fountain_txt)
+		f.close()
+	var state: Dictionary = {"done": false, "res": {}}
+	var on_done: Callable = func(res: Dictionary) -> void:
+		state["res"] = res
+		state["done"] = true
+	data_store.call(&"import_project_file_async", fountain_path, on_done)
+	await _await_flag(tree, state, 10.0)
+	var res: Dictionary = state["res"]
+	var new_id: String = str(res.get("project_id", ""))
+	var props_v: Variant = res.get("extraction_proposals")
+	var has_props: bool = (
+		props_v is Dictionary and PostGenExtractorCls.has_proposals(props_v as Dictionary)
+	)
+	var summary_v: Variant = data_store.call(&"get_project_summary", new_id)
+	var summary: Dictionary = summary_v if summary_v is Dictionary else {}
+	var in_list: bool = _summaries_contain_id(data_store.call(&"list_project_summaries"), new_id)
+	check_fn.call(
+		bool(state["done"]) and bool(res.get("ok", false))
+		and not new_id.is_empty() and has_props
+		and str(summary.get("id", "")) == new_id
+		and str(summary.get("title", "")) == "Async Fountain Probe"
+		and in_list,
+		"import_project_file_async preserves .fountain extraction_proposals and updates index"
+	)
+	if not new_id.is_empty():
+		data_store.call(&"delete_project", new_id)
+	if FileAccess.file_exists(fountain_path):
+		DirAccess.remove_absolute(fountain_path)
+
+
+## Verifies `export_project_bundle_async` explicit `target_path` normalization and validation.
+static func _test_async_bundle_explicit_target_path(
+	tree: SceneTree,
+	data_store: Node,
+	pid: String,
+	tmp_dir: String,
+	check_fn: Callable
+) -> void:
+	var raw_target: String = tmp_dir.path_join("custom_named_bundle")
+	var expected_zip: String = raw_target + ".kgb.zip"
+	var ok_state: Dictionary = {"done": false, "res": {}}
+	var on_ok: Callable = func(res: Dictionary) -> void:
+		ok_state["res"] = res
+		ok_state["done"] = true
+	var ok_tid: int = int(
+		data_store.call(&"export_project_bundle_async", pid, on_ok, raw_target)
+	)
+	await _await_flag(tree, ok_state, 15.0)
+	var ok_res: Dictionary = ok_state["res"]
+	check_fn.call(
+		ok_tid >= 0 and bool(ok_state["done"]) and bool(ok_res.get("ok", false))
+		and str(ok_res.get("path", "")) == expected_zip
+		and FileAccess.file_exists(expected_zip),
+		"export_project_bundle_async normalizes missing .kgb.zip on explicit target_path"
+	)
+	if FileAccess.file_exists(expected_zip):
+		DirAccess.remove_absolute(expected_zip)
+
+	var bad_state: Dictionary = {"done": false, "res": {}}
+	var on_bad: Callable = func(res: Dictionary) -> void:
+		bad_state["res"] = res
+		bad_state["done"] = true
+	var bad_tid: int = int(
+		data_store.call(&"export_project_bundle_async", pid, on_bad, "res://disallowed_bundle")
+	)
+	await _await_flag(tree, bad_state, 5.0)
+	var bad_res: Dictionary = bad_state["res"]
+	check_fn.call(
+		bad_tid < 0 and bool(bad_state["done"]) and not bool(bad_res.get("ok", true)),
+		"export_project_bundle_async rejects res:// explicit target_path cleanly"
+	)
+
+
+## Verifies ProjectsTab save-dialog bundle export, invalid-path reset, busy guard, and detach.
 static func _test_projects_tab_async_guard_and_detach(
 	tree: SceneTree,
 	data_store: Node,
 	pid: String,
+	tmp_dir: String,
 	check_fn: Callable
 ) -> void:
 	var packed: Resource = ResourceLoader.load("res://scenes/tabs/projects_tab.tscn")
@@ -1052,7 +1170,24 @@ static func _test_projects_tab_async_guard_and_detach(
 	var tab: Control = (packed as PackedScene).instantiate() as Control
 	tree.root.add_child(tab)
 	tab.call(&"_on_export_bundle_pressed", pid)
-	var busy_after_first: bool = bool(tab.get(&"_bundle_op_busy"))
+	var dlg: FileDialog = tab.get(&"_export_dialog") as FileDialog
+	var mode_after_press: String = str(tab.get(&"_pending_export_mode"))
+	var busy_before_select: bool = bool(tab.get(&"_bundle_op_busy"))
+	var suggested_ok: bool = dlg != null and dlg.current_file.ends_with(".kgb.zip")
+	if dlg != null:
+		dlg.hide()
+	tab.call(&"_on_export_file_selected", "res://forbidden_bundle")
+	await tree.process_frame
+	await tree.process_frame
+	var busy_after_invalid: bool = bool(tab.get(&"_bundle_op_busy"))
+
+	var dialog_target: String = tmp_dir.path_join("dialog_exported_bundle")
+	var expected_dialog_zip: String = dialog_target + ".kgb.zip"
+	tab.call(&"_on_export_bundle_pressed", pid)
+	if dlg != null:
+		dlg.hide()
+	tab.call(&"_on_export_file_selected", dialog_target)
+	var busy_after_select: bool = bool(tab.get(&"_bundle_op_busy"))
 	tab.call(&"_on_export_bundle_pressed", pid)
 	var status_lbl: Label = tab.get(&"_status_label") as Label
 	var busy_msg_shown: bool = status_lbl != null and not status_lbl.text.is_empty()
@@ -1061,9 +1196,13 @@ static func _test_projects_tab_async_guard_and_detach(
 	data_store.call(&"wait_for_bundle_tasks")
 	await tree.process_frame
 	await tree.process_frame
+	var exported_ok: bool = FileAccess.file_exists(expected_dialog_zip)
+	if exported_ok:
+		DirAccess.remove_absolute(expected_dialog_zip)
 	check_fn.call(
-		busy_after_first and busy_msg_shown,
-		"ProjectsTab sets busy guard on async bundle export and safely ignores callbacks after free"
+		mode_after_press == "bundle" and not busy_before_select and suggested_ok
+		and not busy_after_invalid and busy_after_select and busy_msg_shown and exported_ok,
+		"ProjectsTab routes bundle export via save dialog, resets on invalid path, and guards busy"
 	)
 
 

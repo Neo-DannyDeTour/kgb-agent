@@ -871,7 +871,9 @@ func export_project_bundle(project_id: String) -> Dictionary:
 		proj, Tools.get_default_md_export_dir() if dir_s.is_empty() else dir_s
 	)
 ## Dispatches `.kgb.zip` bundle export to `WorkerThreadPool` and invokes `on_complete(res)`.
-func export_project_bundle_async(project_id: String, on_complete: Callable = Callable()) -> int:
+func export_project_bundle_async(
+	project_id: String, on_complete: Callable = Callable(), target_path: String = ""
+) -> int:
 	_reap_completed_bundle_tasks()
 	var proj: Dictionary = load_project(project_id)
 	if proj.is_empty():
@@ -881,11 +883,26 @@ func export_project_bundle_async(project_id: String, on_complete: Callable = Cal
 			on_complete
 		)
 		return -1
+	var explicit_path: String = target_path.strip_edges()
+	var resolved_target_path: String = ""
+	if not explicit_path.is_empty():
+		resolved_target_path = DataPathHelperCls.resolve_explicit_export_path(
+			explicit_path, "kgb.zip"
+		)
+		if resolved_target_path.is_empty():
+			call_deferred(
+				&"_invoke_bundle_callback",
+				{"ok": false, "path": "", "media_count": 0, "error": "Invalid export path"},
+				on_complete
+			)
+			return -1
 	var proj_copy: Dictionary = proj.duplicate(true)
 	var dir_s: String = md_export_dir.strip_edges()
 	var target_dir: String = Tools.get_default_md_export_dir() if dir_s.is_empty() else dir_s
 	var task_id: int = WorkerThreadPool.add_task(
-		_worker_export_bundle.bind(proj_copy, target_dir, on_complete), false, "BundleExport"
+		_worker_export_bundle.bind(proj_copy, target_dir, resolved_target_path, on_complete),
+		false,
+		"BundleExport"
 	)
 	_bundle_task_ids.append(task_id)
 	return task_id
@@ -940,9 +957,13 @@ func _reap_completed_bundle_tasks() -> void:
 			_bundle_task_ids.remove_at(i)
 ## Worker task packing a cloned project dictionary and its Ref Board media into `.kgb.zip`.
 func _worker_export_bundle(
-	proj_copy: Dictionary, target_dir: String, on_complete: Callable
+	proj_copy: Dictionary, target_dir: String, target_path: String, on_complete: Callable
 ) -> void:
-	var res: Dictionary = ProjectBundleCls.export_project_to_dir(proj_copy, target_dir)
+	var res: Dictionary = (
+		ProjectBundleCls.export_bundle(proj_copy, target_path)
+		if not target_path.is_empty()
+		else ProjectBundleCls.export_project_to_dir(proj_copy, target_dir)
+	)
 	call_deferred(&"_finish_export_bundle_async", res, on_complete)
 ## Main-thread completion handler for `export_project_bundle_async`.
 func _finish_export_bundle_async(res: Dictionary, on_complete: Callable) -> void:
@@ -1005,14 +1026,18 @@ func _finish_import_project_async(worker_res: Dictionary, on_complete: Callable)
 		)
 		return
 	_project_cache[new_id] = proj.duplicate(true)
+	_upsert_project_summary(new_id, proj)
 	Events.project_created.emit(new_id)
+	var proposals_var: Variant = worker_res.get("extraction_proposals")
+	var proposals: Dictionary = proposals_var if proposals_var is Dictionary else {}
 	_invoke_bundle_callback(
 		{
 			"ok": true,
 			"error": "",
 			"project_id": new_id,
 			"project": proj,
-			"media_count": int(worker_res.get("media_count", 0))
+			"media_count": int(worker_res.get("media_count", 0)),
+			"extraction_proposals": proposals
 		},
 		on_complete
 	)
