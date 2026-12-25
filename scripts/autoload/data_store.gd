@@ -1073,7 +1073,7 @@ func _restore_from_history(idx: int, mode: String, ch_id: String, beat_uid: Stri
 	Events.flush_pending_edits_requested.emit()
 	var active: Dictionary = {} if mode == "full" else load_project(active_project_id)
 	var res: Dictionary = ScriptDiffCls.build_restore_result(
-		active, history.get_snapshot_at(idx), idx, mode, ch_id, beat_uid
+		active, history.get_snapshot_at(idx), idx, mode, ch_id, beat_uid, language
 	)
 	if res.is_empty(): return false
 	return not save_project(

@@ -8,6 +8,9 @@ const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 ## Preloaded screenplay helper for ordered beat collection and headings.
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 
+## Preloaded localization table helper for EN/RU restore and chapter fallback labels.
+const LocCls = preload("res://scripts/ui/loc.gd")
+
 ## Maximum DP cell count for exact LCS before falling back to linear matching.
 const MAX_LCS_CELLS: int = 250000
 
@@ -67,7 +70,8 @@ const FIELD_LABELS: Dictionary = {
 	"beat_ids": ["Beat IDs", "Биты КГБ"],
 	"tags": ["Tags", "Теги"],
 	"links": ["Links", "Связи"],
-	"entity_tags": ["Entity Tags", "Теги сущностей"]
+	"entity_tags": ["Entity Tags", "Теги сущностей"],
+	"title": ["Title", "Название"]
 }
 
 
@@ -161,10 +165,12 @@ static func diff_projects(base_project: Dictionary, target_project: Dictionary) 
 ## Formats line diff ops into safe BBCode (blue additions, red strikethrough deletions).
 static func format_line_diff_bbcode(
 	line_ops: Array[Dictionary],
-	context_lines: int = 3
+	context_lines: int = 3,
+	lang: String = "en"
 ) -> String:
 	if line_ops.is_empty():
-		return "[i][color=%s](empty)[/color][/i]" % COLOR_MUTED_HEX
+		var empty_lbl: String = "(пусто)" if lang == "ru" else "(empty)"
+		return "[i][color=%s]%s[/color][/i]" % [COLOR_MUTED_HEX, empty_lbl]
 	var visible_flags: Array[bool] = _compute_visible_lines(line_ops, context_lines)
 	var out: Array[String] = []
 	var hidden_run: int = 0
@@ -214,7 +220,9 @@ static func format_beat_diff_bbcode(beat_diff: Dictionary, lang: String = "en") 
 	var b_title: String = str(beat_diff.get("base_title", ""))
 	var t_title: String = str(beat_diff.get("target_title", ""))
 	if b_title != t_title and status == "MODIFIED":
-		lines.append(_format_scalar_transition("Title", b_title, t_title, lang))
+		lines.append(_format_scalar_transition(
+			_get_field_label("title", lang), b_title, t_title, lang
+		))
 		has_meta = true
 	for struct_field: Dictionary in _to_dict_array(beat_diff.get("structural_fields")):
 		_append_field_diff_bbcode(lines, struct_field, lang)
@@ -223,7 +231,7 @@ static func format_beat_diff_bbcode(beat_diff: Dictionary, lang: String = "en") 
 	var t_text: String = str(beat_diff.get("target_text", ""))
 	var ops: Array[Dictionary] = _to_dict_array(beat_diff.get("line_ops"))
 	if status != "MODIFIED" or b_text != t_text or not has_meta:
-		lines.append(format_line_diff_bbcode(ops))
+		lines.append(format_line_diff_bbcode(ops, 3, lang))
 	return "\n".join(lines)
 
 
@@ -245,7 +253,9 @@ static func format_bible_diff_bbcode(bible_diff: Dictionary, lang: String = "en"
 ## Formats a chapter treatment and structural metadata diff dictionary into safe BBCode.
 static func format_chapter_diff_bbcode(chapter_diff: Dictionary, lang: String = "en") -> String:
 	var ch_num: int = int(chapter_diff.get("chapter_num", 1))
-	var ch_title: String = str(chapter_diff.get("chapter_title", "Chapter %d" % ch_num))
+	var ch_title: String = _resolve_chapter_title(
+		str(chapter_diff.get("chapter_title", "")), ch_num, lang
+	)
 	var status: String = str(chapter_diff.get("status", "modified")).to_upper()
 	var add_c: int = int(chapter_diff.get("added_count", 0))
 	var del_c: int = int(chapter_diff.get("removed_count", 0))
@@ -422,30 +432,35 @@ static func build_restore_result(
 	snapshot_index: int,
 	mode: String,
 	chapter_id: String = "",
-	beat_uid: String = ""
+	beat_uid: String = "",
+	lang: String = "en"
 ) -> Dictionary:
 	if source_snap.is_empty():
 		return {}
 	if mode == "full":
 		return {
 			"project": source_snap.duplicate(true),
-			"label": "Restore full project (snapshot #%d)" % (snapshot_index + 1)
+			"label": LocCls.t("history_restore_full_label_fmt", lang) % (snapshot_index + 1)
 		}
 	if active_proj.is_empty():
 		return {}
 	if mode == "beat":
 		return {
 			"project": apply_beat_restore(active_proj, source_snap, chapter_id, beat_uid),
-			"label": "Restore beat %s (snapshot #%d)" % [beat_uid, snapshot_index + 1]
+			"label": LocCls.t("history_restore_beat_label_fmt", lang) % [
+				beat_uid, snapshot_index + 1
+			]
 		}
 	if mode == "chapter":
 		return {
 			"project": apply_chapter_restore(active_proj, source_snap, chapter_id),
-			"label": "Restore chapter %s (snapshot #%d)" % [chapter_id, snapshot_index + 1]
+			"label": LocCls.t("history_restore_chapter_label_fmt", lang) % [
+				chapter_id, snapshot_index + 1
+			]
 		}
 	return {
 		"project": apply_screenplay_restore(active_proj, source_snap),
-		"label": "Restore screenplay (snapshot #%d)" % (snapshot_index + 1)
+		"label": LocCls.t("history_restore_script_label_fmt", lang) % (snapshot_index + 1)
 	}
 
 
@@ -784,7 +799,7 @@ static func _diff_chapters(
 			status = "removed"
 		var ref: Dictionary = t_ch if has_t else b_ch
 		var ch_num: int = maxi(1, int(ref.get("chapter_num", 1)))
-		var ch_title: String = str(ref.get("title", "Chapter %d" % ch_num))
+		var ch_title: String = str(ref.get("title", "")).strip_edges()
 		_record_affected_chapter(ch_id, chapters_seen, chapters_affected)
 		var counts: Vector2i = _sum_field_counts(fields)
 		out.append({
@@ -884,7 +899,7 @@ static func _diff_beats(
 			"key": key,
 			"chapter_id": ch_id,
 			"chapter_num": int(ref.get("chapter_num", 1)),
-			"chapter_title": str(ref.get("chapter_title", "Chapter 1")),
+			"chapter_title": str(ref.get("chapter_title", "")).strip_edges(),
 			"beat_uid": str(ref.get("beat_uid", "")),
 			"coord": str(ref.get("coord", "")),
 			"seq_code": str(ref.get("seq_code", "")),
@@ -1034,7 +1049,9 @@ static func _append_field_diff_bbcode(
 	var kind: String = str(field_diff.get("kind", "scalar"))
 	if kind == "multiline":
 		lines.append("[b][color=%s]%s[/color][/b]" % [COLOR_SUBHEADER_HEX, escape_bbcode(label)])
-		lines.append(format_line_diff_bbcode(_to_dict_array(field_diff.get("line_ops"))))
+		lines.append(
+			format_line_diff_bbcode(_to_dict_array(field_diff.get("line_ops")), 3, lang)
+		)
 	else:
 		lines.append(_format_scalar_transition(
 			label, str(field_diff.get("old_value", "")), str(field_diff.get("new_value", "")), lang
@@ -1059,6 +1076,14 @@ static func _get_field_label(key: String, lang: String) -> String:
 		var pair: Array = FIELD_LABELS[key]
 		return str(pair[1] if lang == "ru" else pair[0])
 	return key
+
+
+## Returns `raw_title` when non-empty, or a localized `Chapter N` / `Глава N` fallback.
+static func _resolve_chapter_title(raw_title: String, ch_num: int, lang: String) -> String:
+	var clean: String = raw_title.strip_edges()
+	if clean.is_empty():
+		return LocCls.t("history_chapter_fallback_fmt", lang) % ch_num
+	return clean
 
 
 ## Serializes `bible["entities"]` into deterministic one-entity-per-line text.

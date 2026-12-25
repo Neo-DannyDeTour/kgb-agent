@@ -1,0 +1,308 @@
+## Headless EN/RU localization regression tests for review, diff, history, and import flows.
+extends SceneTree
+
+const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
+const ScriptDiffCls = preload("res://scripts/data/script_diff.gd")
+const FdxCodecCls = preload("res://scripts/data/fdx_codec.gd")
+const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
+const PostGenReviewDialogCls = preload("res://scripts/ui/post_gen_review_dialog.gd")
+const ScreenplayTabCls = preload("res://scripts/tabs/screenplay_tab.gd")
+
+var _ran: bool = false
+var _passes: int = 0
+var _failures: int = 0
+
+
+func _process(_delta: float) -> bool:
+	if _ran:
+		return true
+	_ran = true
+	_run_all_tests()
+	print("=== Localization Review/Diff/Import Tests: %d passed, %d failed ===" % [
+		_passes, _failures
+	])
+	quit(0 if _failures == 0 else 1)
+	return true
+
+
+func _check(cond: bool, label: String) -> void:
+	if cond:
+		_passes += 1
+		print("[PASS] %s" % label)
+	else:
+		_failures += 1
+		push_error("[FAIL] %s" % label)
+		print("[FAIL] %s" % label)
+
+
+func _run_all_tests() -> void:
+	var ds: Node = root.get_node_or_null("DataStore")
+	var prev_lang: String = str(ds.get("language")) if ds != null else "en"
+	_test_post_gen_review_dialog_ru(ds)
+	_test_script_diff_bbcode_and_restore_labels()
+	_test_history_tab_entry_and_section_labels(ds)
+	_test_screenplay_import_error_localization(ds)
+	if ds != null:
+		ds.set("language", prev_lang)
+
+
+func _test_post_gen_review_dialog_ru(ds: Node) -> void:
+	if ds != null:
+		ds.set("language", "ru")
+	var dlg: ConfirmationDialog = PostGenReviewDialogCls.new()
+	root.add_child(dlg)
+	var proposals: Dictionary = {
+		"strict_user_lore": false,
+		"new_characters": [],
+		"new_locations": [],
+		"beat_entity_tags": [
+			{"seq_code": "0100", "display_name": "Волков", "entity_type": "character", "is_new": true},
+			{"seq_code": "0100", "display_name": "Док", "entity_type": "location", "is_new": false},
+			{"seq_code": "0100", "display_name": "Ключ", "entity_type": "item", "is_new": false},
+			{"seq_code": "0100", "display_name": "Дрон", "entity_type": "enemy", "is_new": true},
+			{"seq_code": "0100", "display_name": "Босс", "entity_type": "custom_boss", "is_new": true}
+		],
+		"beat_updates": [
+			{
+				"seq_code": "0100",
+				"beat_title": "Пролог",
+				"proposed_title": "Засада в доке",
+				"proposed_notes": "Краткий синопсис сцены."
+			}
+		]
+	}
+	dlg.call(&"populate_proposals", proposals)
+	var tag_rows: Array = dlg.get(&"_tag_rows") as Array
+	var tag_texts: Array[String] = []
+	for row_v: Variant in tag_rows:
+		var cb: CheckBox = (row_v as Dictionary)["check"] as CheckBox
+		tag_texts.append(cb.text)
+	_check(
+		tag_texts.size() == 5
+		and tag_texts[0].contains("Персонаж") and not tag_texts[0].contains("character")
+		and tag_texts[1].contains("Локация") and not tag_texts[1].contains("location")
+		and tag_texts[2].contains("Предмет") and not tag_texts[2].contains("item")
+		and tag_texts[3].contains("Враг") and not tag_texts[3].contains("enemy")
+		and tag_texts[4].contains("custom_boss"),
+		"PostGenReviewDialog localizes RU entity types and falls back for unknown types"
+	)
+
+	var sections_vbox: VBoxContainer = dlg.get(&"_sections_vbox") as VBoxContainer
+	var found_preview_size: int = -1
+	if sections_vbox != null:
+		var stack: Array[Node] = [sections_vbox]
+		while not stack.is_empty():
+			var node: Node = stack.pop_back()
+			if node is Label and (node as Label).text.contains("Засада в доке"):
+				found_preview_size = (node as Label).get_theme_font_size(&"font_size")
+				break
+			for child: Node in node.get_children():
+				stack.append(child)
+	_check(
+		found_preview_size == 12,
+		"PostGenReviewDialog beat update preview Label uses font_size 12 (got %d)" % found_preview_size
+	)
+	root.remove_child(dlg)
+	dlg.free()
+
+
+func _test_script_diff_bbcode_and_restore_labels() -> void:
+	var empty_ops: Array[Dictionary] = []
+	var en_empty: String = ScriptDiffCls.format_line_diff_bbcode(empty_ops)
+	var ru_empty: String = ScriptDiffCls.format_line_diff_bbcode(empty_ops, 3, "ru")
+	_check(
+		en_empty.contains("(empty)") and ru_empty.contains("(пусто)"),
+		"ScriptDiff.format_line_diff_bbcode localizes empty marker for EN and RU"
+	)
+
+	var beat_diff: Dictionary = {
+		"chapter_num": 1,
+		"seq_code": "0100",
+		"custom_title": "Новый заголовок",
+		"beat_ids": [1],
+		"status": "modified",
+		"base_seq": "0100",
+		"target_seq": "0100",
+		"base_title": "Старый",
+		"target_title": "Новый заголовок",
+		"base_text": "",
+		"target_text": "",
+		"structural_fields": [],
+		"added_count": 1,
+		"removed_count": 1,
+		"line_ops": []
+	}
+	var ru_beat_bb: String = ScriptDiffCls.format_beat_diff_bbcode(beat_diff, "ru")
+	var en_beat_bb: String = ScriptDiffCls.format_beat_diff_bbcode(beat_diff, "en")
+	_check(
+		ru_beat_bb.contains("Название:") and not ru_beat_bb.contains("Title:")
+		and en_beat_bb.contains("Title:"),
+		"ScriptDiff.format_beat_diff_bbcode localizes Title scalar transition"
+	)
+
+	var ch_diff: Dictionary = {
+		"chapter_num": 2,
+		"chapter_title": "",
+		"status": "modified",
+		"fields": [],
+		"added_count": 0,
+		"removed_count": 0
+	}
+	var ru_ch_bb: String = ScriptDiffCls.format_chapter_diff_bbcode(ch_diff, "ru")
+	var en_ch_bb: String = ScriptDiffCls.format_chapter_diff_bbcode(ch_diff, "en")
+	_check(
+		ru_ch_bb.contains("Глава 2") and not ru_ch_bb.contains("Chapter 2")
+		and en_ch_bb.contains("Chapter 2"),
+		"ScriptDiff.format_chapter_diff_bbcode localizes empty chapter_title fallback"
+	)
+
+	var proj: Dictionary = ProjectSchemaCls.create_game_project(
+		"proj_diff_loc", "Diff Loc", "Chapter 1", 1, 2, 1, ""
+	)
+	var snap: Dictionary = proj.duplicate(true)
+	var res_full_en: Dictionary = ScriptDiffCls.build_restore_result(proj, snap, 1, "full")
+	var res_full_ru: Dictionary = ScriptDiffCls.build_restore_result(
+		proj, snap, 1, "full", "", "", "ru"
+	)
+	var res_beat_ru: Dictionary = ScriptDiffCls.build_restore_result(
+		proj, snap, 2, "beat", "ch_1", "b_1", "ru"
+	)
+	var res_ch_ru: Dictionary = ScriptDiffCls.build_restore_result(
+		proj, snap, 3, "chapter", "ch_1", "", "ru"
+	)
+	var res_scr_ru: Dictionary = ScriptDiffCls.build_restore_result(
+		proj, snap, 4, "script", "", "", "ru"
+	)
+	_check(
+		str(res_full_en.get("label", "")) == "Restore full project (snapshot #2)"
+		and str(res_full_ru.get("label", "")) == "Восстановление всего проекта (снимок #2)"
+		and str(res_beat_ru.get("label", "")) == "Восстановление бита b_1 (снимок #3)"
+		and str(res_ch_ru.get("label", "")) == "Восстановление главы ch_1 (снимок #4)"
+		and str(res_scr_ru.get("label", "")) == "Восстановление сценария (снимок #5)",
+		"ScriptDiff.build_restore_result outputs EN defaults and localized RU restore labels"
+	)
+
+
+func _test_history_tab_entry_and_section_labels(ds: Node) -> void:
+	var packed: PackedScene = ResourceLoader.load("res://scenes/tabs/history_tab.tscn")
+	var htab: Node = packed.instantiate()
+	root.add_child(htab)
+
+	if ds != null:
+		ds.set("language", "ru")
+	var l_full: String = str(htab.call(
+		&"_format_entry_label", {"label": "Restore full project (snapshot #2)"}, "ru"
+	))
+	var l_beat: String = str(htab.call(
+		&"_format_entry_label", {"label": "Restore beat b_9 (snapshot #3)"}, "ru"
+	))
+	var l_ch: String = str(htab.call(
+		&"_format_entry_label", {"label": "Restore chapter ch_2 (snapshot #4)"}, "ru"
+	))
+	var l_scr: String = str(htab.call(
+		&"_format_entry_label", {"label": "Restore screenplay (snapshot #5)"}, "ru"
+	))
+	var l_imp: String = str(htab.call(
+		&"_format_entry_label", {"label": "Import screenplay (4 beats)"}, "ru"
+	))
+	_check(
+		l_full == "Восстановление всего проекта (снимок #2)"
+		and l_beat == "Восстановление бита b_9 (снимок #3)"
+		and l_ch == "Восстановление главы ch_2 (снимок #4)"
+		and l_scr == "Восстановление сценария (снимок #5)"
+		and l_imp == "Импорт сценария (битов: 4)",
+		"HistoryTab._format_entry_label translates legacy EN restore and import labels into RU"
+	)
+
+	var l_back_en: String = str(htab.call(
+		&"_format_entry_label", {"label": "Импорт сценария (битов: 7)"}, "en"
+	))
+	var l_custom: String = str(htab.call(&"_format_entry_label", {"label": "Custom Note"}, "ru"))
+	_check(
+		l_back_en == "Import screenplay (7 beats)" and l_custom == "Custom Note",
+		"HistoryTab._format_entry_label translates RU labels back to EN and keeps custom labels"
+	)
+
+	var ch_sec: Dictionary = {
+		"kind": "chapter",
+		"chapter_id": "ch_3",
+		"data": {"chapter_num": 3, "chapter_title": "", "added_count": 2, "removed_count": 1}
+	}
+	var ru_sec_lbl: String = str(htab.call(&"_format_section_list_label", ch_sec))
+	if ds != null:
+		ds.set("language", "en")
+	var en_sec_lbl: String = str(htab.call(&"_format_section_list_label", ch_sec))
+	_check(
+		ru_sec_lbl.contains("Глава 3") and en_sec_lbl.contains("Chapter 3"),
+		"HistoryTab._format_section_list_label localizes missing chapter_title fallback"
+	)
+
+	root.remove_child(htab)
+	htab.free()
+
+
+func _test_screenplay_import_error_localization(ds: Node) -> void:
+	var fdx_empty: Dictionary = FdxCodecCls.parse_fdx("")
+	var fdx_no_para: Dictionary = FdxCodecCls.parse_fdx(
+		"<?xml version=\"1.0\"?><FinalDraft><Content></Content></FinalDraft>"
+	)
+	var ftn_empty: Dictionary = ScreenplayModelCls.parse_fountain_import("")
+	var app_invalid: Dictionary = ScreenplayModelCls.apply_imported_script_to_project(
+		{}, {"ok": false}
+	)
+	var app_no_beats: Dictionary = ScreenplayModelCls.apply_imported_script_to_project(
+		{"title": "T"}, {"ok": true, "chapters": []}
+	)
+	_check(
+		str(fdx_empty.get("error", "")) == "Empty FDX file"
+		and str(fdx_empty.get("error_code", "")) == "empty_fdx"
+		and str(fdx_no_para.get("error_code", "")) == "fdx_no_paragraphs"
+		and str(ftn_empty.get("error_code", "")) == "no_scenes_or_beats"
+		and str(app_invalid.get("error_code", "")) == "invalid_import_data"
+		and str(app_no_beats.get("error_code", "")) == "no_beats_in_script",
+		"FdxCodec and ScreenplayModel return machine-readable error_code alongside EN error"
+	)
+
+	var ru_empty_msg: String = ScreenplayTabCls._format_import_error(
+		fdx_empty, "script_import_err_parse", "ru"
+	)
+	var ru_xml_msg: String = ScreenplayTabCls._format_import_error(
+		{"ok": false, "error_code": "fdx_xml_open_error", "error_args": [7]},
+		"script_import_err_parse",
+		"ru"
+	)
+	var ru_fallback_msg: String = ScreenplayTabCls._format_import_error(
+		{"ok": false}, "script_import_err_failed", "ru"
+	)
+	_check(
+		ru_empty_msg == "Пустой файл FDX"
+		and ru_xml_msg == "Не удалось открыть FDX XML (ошибка 7)"
+		and ru_fallback_msg == "Не удалось выполнить импорт",
+		"ScreenplayTab._format_import_error formats localized RU messages from error_code"
+	)
+
+	if ds != null:
+		ds.set("language", "ru")
+	var packed: PackedScene = ResourceLoader.load("res://scenes/tabs/screenplay_tab.tscn")
+	var stab: Node = packed.instantiate()
+	root.add_child(stab)
+	stab.call(&"_on_import_file_selected", "/nonexistent/path/missing_script.fountain")
+	var status_lbl: Label = stab.find_child("StatusLabel", true, false) as Label
+	var missing_txt: String = status_lbl.text if status_lbl != null else ""
+
+	var tmp_txt_path: String = ProjectSettings.globalize_path("user://tmp_unsupported_import.txt")
+	var f: FileAccess = FileAccess.open(tmp_txt_path, FileAccess.WRITE)
+	if f != null:
+		f.store_string("hello")
+		f.close()
+	stab.call(&"_on_import_file_selected", tmp_txt_path)
+	var unsup_txt: String = status_lbl.text if status_lbl != null else ""
+	DirAccess.remove_absolute(tmp_txt_path)
+
+	_check(
+		missing_txt == "Ошибка импорта: Файл не найден"
+		and unsup_txt == "Ошибка импорта: Неподдерживаемый формат .txt",
+		"ScreenplayTab._on_import_file_selected displays localized RU status errors"
+	)
+	root.remove_child(stab)
+	stab.free()

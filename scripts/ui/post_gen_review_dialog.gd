@@ -10,6 +10,14 @@ const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
 ## Warning accent color for unregistered entities when `strict_user_lore` is enabled.
 const STRICT_LORE_WARN_COLOR: Color = Color(0.98, 0.72, 0.24, 1.0)
 
+## Maps canonical entity types to their EN/RU localization keys in [LocV2].
+const ENTITY_TYPE_LOC_KEYS: Dictionary = {
+	"character": "entity_type_character",
+	"location": "entity_type_location",
+	"item": "entity_type_item",
+	"enemy": "entity_type_enemy"
+}
+
 var _proposals: Dictionary = {}
 var _strict_banner: PanelContainer = null
 var _strict_label: Label = null
@@ -232,6 +240,7 @@ func _build_tags_section(header_text: String, items: Array) -> void:
 		var seq_code: String = str(item.get("seq_code", ""))
 		var dname: String = str(item.get("display_name", ""))
 		var etype: String = str(item.get("entity_type", "character"))
+		var etype_label: String = _localize_entity_type(etype)
 		var status_tag: String = (
 			Loc.t("postgen_tag_new") if bool(item.get("is_new", false))
 			else Loc.t("postgen_tag_existing")
@@ -239,7 +248,7 @@ func _build_tags_section(header_text: String, items: Array) -> void:
 		var cb: CheckBox = CheckBox.new()
 		cb.button_pressed = true
 		cb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		cb.text = "SEQ. %s  +  %s (%s, %s)" % [seq_code, dname, etype, status_tag]
+		cb.text = "SEQ. %s  +  %s (%s, %s)" % [seq_code, dname, etype_label, status_tag]
 		sec_box.add_child(cb)
 		_tag_rows.append({"check": cb, "item": item})
 
@@ -282,7 +291,7 @@ func _build_beat_updates_section(header_text: String, items: Array) -> void:
 
 		var preview: Label = Label.new()
 		preview.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		preview.add_theme_font_size_override(&"font_size", 11)
+		preview.add_theme_font_size_override(&"font_size", 12)
 		preview.add_theme_color_override(&"font_color", Color(0.75, 0.78, 0.84, 1.0))
 		var excerpt: String = str(item.get("proposed_notes", "")).strip_edges()
 		if excerpt.length() > 160:
@@ -309,6 +318,14 @@ func _make_section_box(header_text: String, count: int) -> VBoxContainer:
 	inner.add_child(hdr)
 	_sections_vbox.add_child(panel)
 	return inner
+
+
+## Returns the localized display name for `entity_type`, falling back to the raw value.
+static func _localize_entity_type(entity_type: String, lang: String = "") -> String:
+	var key_var: Variant = ENTITY_TYPE_LOC_KEYS.get(entity_type.strip_edges().to_lower())
+	if key_var != null:
+		return Loc.t(str(key_var), lang)
+	return entity_type
 
 
 ## Safely unwraps a Variant into an Array.
