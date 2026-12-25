@@ -11,6 +11,9 @@ const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 ## EntityRegistry preload (acyclic: EntityRegistry has no preloads).
 const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
 
+## ProppArchetypeLinks preload (acyclic: no preloads of exporters or ProjectSchema).
+const ProppArchetypeLinksCls = preload("res://scripts/data/propp_archetype_links.gd")
+
 ## Canonical ordered keys for Vladimir Propp's 7 character archetypes.
 const PROPP_ARCHETYPE_KEYS: Array[String] = [
 	"hero", "villain", "donor", "helper", "princess", "dispatcher", "false_hero"
@@ -210,7 +213,7 @@ static func _build_beat_entry(
 	var entity_slugs: Array[String] = _to_string_array(raw_b.get("entity_slugs"))
 	var entity_names: Array[String] = _to_string_array(raw_b.get("entity_names"))
 	var entity_tag_line: String = str(raw_b.get("entity_tag_line", "")).strip_edges()
-	return {
+	var beat_entry: Dictionary = {
 		"index": idx,
 		"node_id": node_id,
 		"beat_uid": beat_uid,
@@ -240,6 +243,8 @@ static func _build_beat_entry(
 		"blocks": parse_fountain_blocks(unified_body),
 		"links": []
 	}
+	ProppArchetypeLinksCls.copy_framework_meta(raw_b, beat_entry)
+	return beat_entry
 
 
 ## Resolves explicit cell links or falls back to linear next-beat flow.
@@ -522,7 +527,8 @@ static func _extract_bible(project: Dictionary) -> Dictionary:
 		"tone_constraints": "",
 		"strict_user_lore": true,
 		"entities": [] as Array[Dictionary],
-		"propp_archetypes": _extract_propp_archetypes(null)
+		"propp_archetypes": _extract_propp_archetypes(null, {}),
+		"propp_archetype_links": _extract_propp_archetype_links(null, {})
 	}
 	var bible_var: Variant = project.get("bible")
 	if bible_var is Dictionary:
@@ -533,17 +539,54 @@ static func _extract_bible(project: Dictionary) -> Dictionary:
 		]:
 			out[key] = str(src.get(key, "")).strip_edges()
 		out["strict_user_lore"] = bool(src.get("strict_user_lore", true))
-		out["entities"] = _extract_bible_entities(project)
-		out["propp_archetypes"] = _extract_propp_archetypes(src.get("propp_archetypes"))
+		var norm_entities: Array[Dictionary] = _extract_bible_entities(project)
+		out["entities"] = norm_entities
+		var entity_map: Dictionary = ProppArchetypeLinksCls.build_entity_map_from_array(
+			norm_entities
+		)
+		var raw_arch: Variant = src.get("propp_archetypes")
+		out["propp_archetypes"] = _extract_propp_archetypes(raw_arch, entity_map)
+		out["propp_archetype_links"] = _extract_propp_archetype_links(raw_arch, entity_map)
 	return out
 
 
-## Extracts normalized Propp archetype bindings with all 7 canonical keys.
-static func _extract_propp_archetypes(arch_var: Variant) -> Dictionary:
+## Extracts resolved Propp archetype display names with all 7 canonical keys.
+static func _extract_propp_archetypes(
+	arch_var: Variant,
+	entity_map: Dictionary = {}
+) -> Dictionary:
 	var out: Dictionary = {}
 	var src: Dictionary = arch_var if arch_var is Dictionary else {}
 	for key: String in PROPP_ARCHETYPE_KEYS:
-		out[key] = str(src.get(key, "")).strip_edges()
+		out[key] = ProppArchetypeLinksCls.resolve_display_name(
+			src.get(key, ""), entity_map
+		)
+	return out
+
+
+## Extracts structured Propp archetype link records `{entity_id, entity_slug, display_name, label}`.
+static func _extract_propp_archetype_links(
+	arch_var: Variant,
+	entity_map: Dictionary = {}
+) -> Dictionary:
+	var out: Dictionary = {}
+	var src: Dictionary = arch_var if arch_var is Dictionary else {}
+	for key: String in PROPP_ARCHETYPE_KEYS:
+		var raw_val: Variant = src.get(key, "")
+		var parsed: Dictionary = ProppArchetypeLinksCls.parse_binding(raw_val)
+		var eid: String = str(parsed.get("entity_id", "")).strip_edges()
+		var label: String = str(parsed.get("label", "")).strip_edges()
+		var ent: Dictionary = ProppArchetypeLinksCls.resolve_entity(raw_val, entity_map)
+		var slug: String = str(ent.get("slug", "")).strip_edges()
+		var display_name: String = ProppArchetypeLinksCls.resolve_display_name(
+			raw_val, entity_map
+		)
+		out[key] = {
+			"entity_id": eid,
+			"entity_slug": slug,
+			"display_name": display_name,
+			"label": label
+		}
 	return out
 
 

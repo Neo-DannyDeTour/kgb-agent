@@ -3,6 +3,7 @@ extends SceneTree
 
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
+const ProppArchetypeLinksCls = preload("res://scripts/data/propp_archetype_links.gd")
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 const NarrativeExportModelCls = preload("res://scripts/data/exporters/narrative_export_model.gd")
 const NarrativeExporterCls = preload("res://scripts/data/exporters/narrative_exporter.gd")
@@ -47,6 +48,7 @@ func _run_all_tests() -> void:
 	_test_empty_project_and_beats()
 	_test_legacy_project_compatibility()
 	_test_structured_entities_suite(proj)
+	_test_propp_archetype_links_and_framework_meta()
 	_test_synopsis_export_mapping()
 	_test_existing_exports_regression(proj)
 	_test_ui_integration(proj)
@@ -1039,6 +1041,301 @@ func _test_entity_determinism_and_chapter_scope(ent_proj: Dictionary) -> void:
 	_check(
 		ch2_refs_valid,
 		"Chapter-scoped articy export preserves project Entity catalog so EntityRefs never dangle"
+	)
+
+
+func _build_propp_links_and_meta_fixture() -> Dictionary:
+	var proj: Dictionary = ProjectSchemaCls.create_game_project(
+		"test_propp_links_proj",
+		"Structuralist Export Verification",
+		"Chapter 1 - Morphology",
+		3, 3, 4,
+		"Verify resolved Propp archetypes, structured links, and beat framework_meta."
+	)
+	var hero_ent: Dictionary = EntityRegistryCls.create_entity(
+		proj, "character", "Commander Bella", "commander_bella",
+		["Bella"], "Renamed protagonist", true, "Hero"
+	)
+	var villain_ent: Dictionary = EntityRegistryCls.create_entity(
+		proj, "enemy", "Abyssal Stalker", "abyssal_stalker",
+		["Stalker"], "Flooded tunnel predator", false, "Antagonist"
+	)
+	var hero_id: String = str(hero_ent.get("id", ""))
+	var villain_id: String = str(villain_ent.get("id", ""))
+	var bible: Dictionary = proj["bible"]
+	bible["propp_archetypes"] = {
+		"hero": ProppArchetypeLinksCls.make_binding(hero_id, "Old Bella Name"),
+		"villain": ProppArchetypeLinksCls.make_binding(villain_id, "Abyssal Stalker"),
+		"donor": "Chief Engineer Orlov",
+		"helper": ProppArchetypeLinksCls.make_binding("ent_deleted_99", "Ghost Key"),
+		"princess": "",
+		"dispatcher": "",
+		"false_hero": ""
+	}
+	var chs: Array = proj["chapters"]
+	var ch1: Dictionary = chs[0]
+	var cells: Dictionary = (ch1["matrix"] as Dictionary)["cells"]
+	cells["a0_r0_c0"] = {
+		"beat_uid": "b_propp_a",
+		"seq_code": "0100",
+		"custom_title": "Sabotage",
+		"beat_ids": [1],
+		"synopsis": "The stalker floods the lower bulkhead.",
+		"framework_meta": {
+			"framework_id": "propp",
+			"stage_id": "propp_8",
+			"propp_symbol": "A",
+			"propp_subtype": "A⁹",
+			"move_index": 1,
+			"move_label": "Move 1: Descent",
+			"repeat": 3
+		}
+	}
+	cells["a0_r0_c1"] = {
+		"beat_uid": "b_propp_dep",
+		"seq_code": "0110",
+		"custom_title": "Departure",
+		"beat_ids": [4],
+		"synopsis": "Commander Bella dives into the tunnel.",
+		"framework_meta": {
+			"framework_id": "propp",
+			"stage_id": "propp_11",
+			"propp_symbol": "↑",
+			"propp_subtype": "",
+			"move_index": 2,
+			"move_label": "Move 2 // #test --- ===",
+			"repeat": 1
+		}
+	}
+	cells["a0_r0_c2"] = {
+		"beat_uid": "b_campbell",
+		"seq_code": "0120",
+		"custom_title": "Ordinary World",
+		"beat_ids": [2],
+		"synopsis": "Quiet watch before the sirens.",
+		"framework_meta": {
+			"framework_id": "campbell",
+			"stage_id": "campbell_1",
+			"propp_symbol": "",
+			"propp_subtype": "",
+			"move_index": 0,
+			"move_label": "",
+			"repeat": 1
+		}
+	}
+	cells["a0_r0_c3"] = {
+		"beat_uid": "b_plain",
+		"seq_code": "0130",
+		"custom_title": "Unbound Interlude",
+		"beat_ids": [7],
+		"synopsis": "A plain beat without framework metadata."
+	}
+	return ProjectSchemaCls.normalize_project(proj)
+
+
+func _test_propp_archetype_links_and_framework_meta() -> void:
+	var proj: Dictionary = _build_propp_links_and_meta_fixture()
+	var model: Dictionary = NarrativeExportModelCls.build(proj, "", "en")
+	var bible: Dictionary = model.get("bible", {})
+	var arch: Dictionary = bible.get("propp_archetypes", {})
+	var arch_links: Dictionary = bible.get("propp_archetype_links", {})
+	var hero_link: Dictionary = arch_links.get("hero", {})
+	var donor_link: Dictionary = arch_links.get("donor", {})
+	var helper_link: Dictionary = arch_links.get("helper", {})
+	var no_raw_dict: bool = true
+	for k: String in NarrativeExportModelCls.PROPP_ARCHETYPE_KEYS:
+		var v: String = str(arch.get(k, ""))
+		if v.contains("{") or v.contains("entity_id"):
+			no_raw_dict = false
+	_check(
+		no_raw_dict
+		and str(arch.get("hero", "")) == "Commander Bella"
+		and str(arch.get("villain", "")) == "Abyssal Stalker"
+		and str(arch.get("donor", "")) == "Chief Engineer Orlov"
+		and str(arch.get("helper", "")) == "Ghost Key",
+		"Model resolves live entity display_name, legacy plain strings, and deleted-entity fallback"
+	)
+	_check(
+		str(hero_link.get("entity_id", "")) == "ent_1"
+		and str(hero_link.get("entity_slug", "")) == "commander_bella"
+		and str(hero_link.get("display_name", "")) == "Commander Bella"
+		and str(hero_link.get("label", "")) == "Old Bella Name"
+		and str(donor_link.get("entity_id", "")) == ""
+		and str(donor_link.get("display_name", "")) == "Chief Engineer Orlov"
+		and str(helper_link.get("entity_id", "")) == "ent_deleted_99"
+		and str(helper_link.get("entity_slug", "")) == "",
+		"Model populates bible.propp_archetype_links with entity_id, entity_slug, display_name, label"
+	)
+	var beats: Array = model.get("beats", [])
+	var b0_fm: Dictionary = (beats[0] as Dictionary).get("framework_meta", {})
+	var b2_fm: Dictionary = (beats[2] as Dictionary).get("framework_meta", {})
+	var b3: Dictionary = beats[3] as Dictionary
+	_check(
+		str(b0_fm.get("framework_id", "")) == "propp"
+		and str(b0_fm.get("stage_id", "")) == "propp_8"
+		and str(b0_fm.get("propp_symbol", "")) == "A"
+		and str(b0_fm.get("propp_subtype", "")) == "A⁹"
+		and int(b0_fm.get("move_index", 0)) == 1
+		and str(b0_fm.get("move_label", "")) == "Move 1: Descent"
+		and int(b0_fm.get("repeat", 0)) == 3
+		and str(b2_fm.get("framework_id", "")) == "campbell"
+		and str(b2_fm.get("stage_id", "")) == "campbell_1"
+		and not b3.has("framework_meta"),
+		"Model preserves all 7 framework_meta fields on Propp/Campbell beats and omits on plain beats"
+	)
+
+	var json_out: String = NarrativeExporterCls.export_project(
+		NarrativeExporterCls.FMT_JSON, proj, "", "en"
+	)
+	var jparsed: Variant = JSON.parse_string(json_out)
+	_check(
+		jparsed is Dictionary,
+		"JSON export with entity-bound archetypes and framework_meta is valid"
+	)
+	if jparsed is Dictionary:
+		var jd: Dictionary = jparsed
+		var jbible: Dictionary = jd.get("bible", {})
+		var jarch: Dictionary = jbible.get("propp_archetypes", {})
+		var jlinks: Dictionary = jbible.get("propp_archetype_links", {})
+		var jbeats: Array = jd.get("beats", [])
+		var jb0_fm: Dictionary = (jbeats[0] as Dictionary).get("framework_meta", {})
+		_check(
+			str(jarch.get("hero", "")) == "Commander Bella"
+			and not str(jarch.get("hero", "")).contains("entity_id")
+			and str((jlinks.get("hero", {}) as Dictionary).get("entity_slug", ""))
+				== "commander_bella"
+			and str(jb0_fm.get("propp_subtype", "")) == "A⁹"
+			and not (jbeats[3] as Dictionary).has("framework_meta"),
+			"JSON export emits resolved archetypes, propp_archetype_links, and beat framework_meta"
+		)
+
+	var ink_out: String = NarrativeExporterCls.export_project(
+		NarrativeExporterCls.FMT_INK, proj, "", "en"
+	)
+	_check(
+		ink_out.contains("// @kgb.bible.propp_archetype.hero: Commander Bella")
+		and not ink_out.contains("// @kgb.bible.propp_archetype.hero: {")
+		and ink_out.contains(
+			"// @kgb.bible.propp_archetype_link.hero: entity_id=ent_1 | "
+			+ "entity_slug=commander_bella | display_name=Commander Bella"
+		)
+		and not ink_out.contains("// @kgb.bible.propp_archetype_link.donor:")
+		and ink_out.contains("# framework:propp")
+		and ink_out.contains("# framework_stage:propp_8")
+		and ink_out.contains("# propp_symbol:A")
+		and ink_out.contains("# propp_subtype:A⁹")
+		and ink_out.contains("# propp_move:Move 1: Descent")
+		and ink_out.contains("# propp_repeat:3")
+		and ink_out.contains("# framework:campbell")
+		and ink_out.contains("# framework_stage:campbell_1")
+		and not ink_out.contains("--- ==="),
+		"Ink export emits resolved archetypes, bound archetype links, and sanitized framework_meta tags"
+	)
+
+	var yarn_out: String = NarrativeExporterCls.export_project(
+		NarrativeExporterCls.FMT_YARN, proj, "", "en"
+	)
+	_check(
+		yarn_out.contains("// @kgb.bible.propp_archetype.hero: Commander Bella")
+		and not yarn_out.contains("// @kgb.bible.propp_archetype.hero: {")
+		and yarn_out.contains(
+			"// @kgb.bible.propp_archetype_link.hero: entity_id=ent_1 | "
+			+ "entity_slug=commander_bella | display_name=Commander Bella"
+		)
+		and not yarn_out.contains("// @kgb.bible.propp_archetype_link.donor:")
+		and yarn_out.contains("framework_id: propp")
+		and yarn_out.contains("framework_stage: propp_8")
+		and yarn_out.contains("propp_symbol: A")
+		and yarn_out.contains("propp_subtype: A⁹")
+		and yarn_out.contains("propp_move: Move 1: Descent")
+		and yarn_out.contains("propp_repeat: 3")
+		and yarn_out.contains("framework_id: campbell")
+		and yarn_out.contains("framework_stage: campbell_1")
+		and yarn_out.count("---") == 4 and yarn_out.count("===") == 4,
+		"Yarn export emits resolved archetypes, bound links, framework headers, and balanced delimiters"
+	)
+
+	var twee_out: String = NarrativeExporterCls.export_project(
+		NarrativeExporterCls.FMT_TWEE, proj, "", "en"
+	)
+	var km_idx: int = twee_out.find(":: KGBMetadata [metadata nonplayable]")
+	var km_start: int = twee_out.find("\n", km_idx) + 1
+	var km_next: int = twee_out.find("\n:: ", km_start)
+	var km_parsed: Variant = JSON.parse_string(
+		twee_out.substr(km_start, km_next - km_start).strip_edges()
+	)
+	var twee_meta_ok: bool = false
+	if km_parsed is Dictionary:
+		var tbible: Dictionary = (km_parsed as Dictionary).get("bible", {})
+		var tarch: Dictionary = tbible.get("propp_archetypes", {})
+		var tlinks: Dictionary = tbible.get("propp_archetype_links", {})
+		twee_meta_ok = (
+			str(tarch.get("hero", "")) == "Commander Bella"
+			and str((tlinks.get("hero", {}) as Dictionary).get("entity_slug", "")) == "commander_bella"
+		)
+	_check(
+		twee_meta_ok
+		and twee_out.contains("framework_propp")
+		and twee_out.contains("stage_propp_8")
+		and twee_out.contains("propp_a")
+		and twee_out.contains("propp_fn_11")
+		and twee_out.contains("move_1")
+		and twee_out.contains("framework_campbell")
+		and twee_out.contains("stage_campbell_1")
+		and twee_out.contains("\"framework_meta\":")
+		and twee_out.contains("\"propp_subtype\":\"A⁹\""),
+		"Twee 3 export emits propp_archetype_links in KGBMetadata and framework_meta in tags/JSON"
+	)
+
+	var articy_out: String = NarrativeExporterCls.export_project(
+		NarrativeExporterCls.FMT_ARTICY, proj, "", "en"
+	)
+	var aparsed: Variant = JSON.parse_string(articy_out)
+	var articy_ok: bool = false
+	if aparsed is Dictionary:
+		var adoc: Dictionary = aparsed
+		var abible: Dictionary = (adoc.get("Project", {}) as Dictionary).get("Bible", {})
+		var aarch: Dictionary = abible.get("propp_archetypes", {})
+		var alinks: Dictionary = abible.get("propp_archetype_links", {})
+		var pkgs: Array = adoc.get("Packages", [])
+		var models: Array = (pkgs[0] as Dictionary).get("Models", []) if not pkgs.is_empty() else []
+		var dlg_by_uid: Dictionary = {}
+		for m_var: Variant in models:
+			if m_var is Dictionary and str((m_var as Dictionary).get("Type", "")) == "DialogueFragment":
+				var mprops: Dictionary = (m_var as Dictionary).get("Properties", {})
+				dlg_by_uid[str(mprops.get("ExternalId", ""))] = mprops
+		var pa: Dictionary = dlg_by_uid.get("b_propp_a", {})
+		var pc: Dictionary = dlg_by_uid.get("b_campbell", {})
+		var pp: Dictionary = dlg_by_uid.get("b_plain", {})
+		var pa_fm: Dictionary = pa.get("FrameworkMeta", {})
+		var pc_fm: Dictionary = pc.get("FrameworkMeta", {})
+		articy_ok = (
+			str(aarch.get("hero", "")) == "Commander Bella"
+			and str((alinks.get("hero", {}) as Dictionary).get("entity_id", "")) == "ent_1"
+			and str(pa_fm.get("propp_subtype", "")) == "A⁹"
+			and int(pa_fm.get("repeat", 0)) == 3
+			and str(pc_fm.get("framework_id", "")) == "campbell"
+			and not pp.has("FrameworkMeta")
+		)
+	_check(
+		articy_ok,
+		"articy:draft export emits Project.Bible archetype links and DialogueFragment FrameworkMeta"
+	)
+
+	# Verify live entity rename propagates to all 5 formats even with stale binding label.
+	var ents_arr: Array = (proj["bible"] as Dictionary)["entities"]
+	for e_var: Variant in ents_arr:
+		if e_var is Dictionary and str((e_var as Dictionary).get("id", "")) == "ent_1":
+			(e_var as Dictionary)["display_name"] = "Admiral Bella"
+	var rename_ok: bool = true
+	for spec: Dictionary in NarrativeExporterCls.get_format_specs():
+		var fid: String = str(spec.get("id", ""))
+		var out: String = NarrativeExporterCls.export_project(fid, proj, "", "en")
+		if not out.contains("Admiral Bella") or out.contains("propp_archetype.hero: {"):
+			rename_ok = false
+	_check(
+		rename_ok,
+		"Renaming a linked entity propagates live display_name across all 5 export formats"
 	)
 
 

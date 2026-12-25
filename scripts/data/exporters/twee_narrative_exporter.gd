@@ -5,6 +5,9 @@ extends RefCounted
 ## Canonical model preload.
 const NarrativeExportModelCls = preload("res://scripts/data/exporters/narrative_export_model.gd")
 
+## ProppArchetypeLinks preload for non-ASCII Propp symbol number lookup in tags.
+const ProppArchetypeLinksCls = preload("res://scripts/data/propp_archetype_links.gd")
+
 ## Default Twine 2 story format metadata emitted in `:: StoryData`.
 const STORY_FORMAT: String = "Harlowe"
 const STORY_FORMAT_VERSION: String = "3.3.9"
@@ -159,6 +162,9 @@ static func _append_beat_passage(
 		"entity_tag_line": str(beat.get("entity_tag_line", "")),
 		"synopsis": _sanitize_single_line(str(beat.get("synopsis", "")))
 	}
+	var fmeta_var: Variant = beat.get("framework_meta")
+	if fmeta_var is Dictionary and not (fmeta_var as Dictionary).is_empty():
+		meta["framework_meta"] = fmeta_var
 	var meta_json: String = JSON.stringify(meta, "", true)
 	lines.append(":: %s [%s] %s" % [node_id, " ".join(tags), meta_json])
 	if not heading.is_empty():
@@ -220,6 +226,39 @@ static func _build_passage_tags(
 		var tok: String = "%s_%s" % [etype, slug]
 		if not tags.has(tok):
 			tags.append(tok)
+	var fmeta_var: Variant = beat.get("framework_meta")
+	if fmeta_var is Dictionary:
+		var fmeta: Dictionary = fmeta_var
+		var fw_id: String = NarrativeExportModelCls.sanitize_identifier(
+			str(fmeta.get("framework_id", "")), ""
+		)
+		if not fw_id.is_empty():
+			var fw_tok: String = "framework_%s" % fw_id
+			if not tags.has(fw_tok):
+				tags.append(fw_tok)
+			var stage_id: String = NarrativeExportModelCls.sanitize_identifier(
+				str(fmeta.get("stage_id", "")), ""
+			)
+			if not stage_id.is_empty():
+				var st_tok: String = "stage_%s" % stage_id
+				if not tags.has(st_tok):
+					tags.append(st_tok)
+			var raw_sym: String = str(fmeta.get("propp_symbol", "")).strip_edges()
+			if not raw_sym.is_empty():
+				var clean_sym: String = NarrativeExportModelCls.sanitize_identifier(raw_sym, "")
+				if clean_sym.is_empty():
+					var fn_num: int = ProppArchetypeLinksCls.get_symbol_number(raw_sym)
+					if fn_num >= 0:
+						clean_sym = "fn_%d" % fn_num
+				if not clean_sym.is_empty():
+					var sym_tok: String = "propp_%s" % clean_sym
+					if not tags.has(sym_tok):
+						tags.append(sym_tok)
+			var mv_idx: int = maxi(0, int(fmeta.get("move_index", 0)))
+			if mv_idx > 0:
+				var mv_tok: String = "move_%d" % mv_idx
+				if not tags.has(mv_tok):
+					tags.append(mv_tok)
 	return tags
 
 

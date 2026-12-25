@@ -67,6 +67,27 @@ static func _append_metadata_block(lines: Array[String], model: Dictionary) -> v
 			var val: String = _sanitize_header_val(str(arch.get(key, "")))
 			if not val.is_empty():
 				meta_lines.append("// @kgb.bible.propp_archetype.%s: %s" % [key, val])
+	var arch_links_var: Variant = bible.get("propp_archetype_links")
+	if arch_links_var is Dictionary:
+		var arch_links: Dictionary = arch_links_var
+		for key: String in NarrativeExportModelCls.PROPP_ARCHETYPE_KEYS:
+			var link_var: Variant = arch_links.get(key)
+			if not (link_var is Dictionary):
+				continue
+			var link: Dictionary = link_var
+			var eid: String = _sanitize_header_val(str(link.get("entity_id", "")))
+			if eid.is_empty():
+				continue
+			var parts: Array[String] = ["entity_id=%s" % eid]
+			var slug: String = _sanitize_header_val(str(link.get("entity_slug", "")))
+			if not slug.is_empty():
+				parts.append("entity_slug=%s" % slug)
+			var dname: String = _sanitize_header_val(str(link.get("display_name", "")))
+			if not dname.is_empty():
+				parts.append("display_name=%s" % dname)
+			meta_lines.append(
+				"// @kgb.bible.propp_archetype_link.%s: %s" % [key, " | ".join(parts)]
+			)
 	var ents_var: Variant = bible.get("entities")
 	if ents_var is Array:
 		for ent_var: Variant in (ents_var as Array):
@@ -170,6 +191,32 @@ static func _append_structuralist_headers(
 				clean_mods.append(cm)
 		if not clean_mods.is_empty():
 			lines.append("backtracking_mods: %s" % "; ".join(clean_mods))
+	var fmeta_var: Variant = beat.get("framework_meta")
+	if fmeta_var is Dictionary:
+		var fmeta: Dictionary = fmeta_var
+		var fw_id: String = _sanitize_header_val(str(fmeta.get("framework_id", "")))
+		if not fw_id.is_empty():
+			lines.append("framework_id: %s" % fw_id)
+			var stage_id: String = _sanitize_header_val(str(fmeta.get("stage_id", "")))
+			if not stage_id.is_empty():
+				lines.append("framework_stage: %s" % stage_id)
+			var sym: String = _sanitize_header_val(str(fmeta.get("propp_symbol", "")))
+			if not sym.is_empty():
+				lines.append("propp_symbol: %s" % sym)
+			var sub: String = _sanitize_header_val(str(fmeta.get("propp_subtype", "")))
+			if not sub.is_empty():
+				lines.append("propp_subtype: %s" % sub)
+			var mv_idx: int = maxi(0, int(fmeta.get("move_index", 0)))
+			var mv_lbl: String = _sanitize_header_val(str(fmeta.get("move_label", "")))
+			if not mv_lbl.is_empty():
+				lines.append("propp_move: %s" % mv_lbl)
+			elif mv_idx > 0:
+				lines.append("propp_move: Move %d" % mv_idx)
+			if mv_idx > 0:
+				lines.append("propp_move_index: %d" % mv_idx)
+			var rep: int = maxi(1, int(fmeta.get("repeat", 1)))
+			if rep > 1:
+				lines.append("propp_repeat: %d" % rep)
 
 
 ## Builds space-separated Yarn node `tags:` tokens for seq, uid, chapter, KGB beats, and entities.
