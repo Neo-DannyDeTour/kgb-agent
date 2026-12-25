@@ -1146,6 +1146,14 @@ const STRINGS_V2: Dictionary = {
 		"en": "Redo project change (outside text fields)",
 		"ru": "Повторить изменение проекта (вне текстовых полей)"
 	},
+	"sc_undo_in_text": {
+		"en": "Undo project change (inside text fields)",
+		"ru": "Отменить изменение проекта (в текстовых полях)"
+	},
+	"sc_redo_in_text": {
+		"en": "Redo project change (inside text fields)",
+		"ru": "Повторить изменение проекта (в текстовых полях)"
+	},
 	"sc_new_item": {
 		"en": "Create new item in active tab",
 		"ru": "Создать новый элемент на вкладке"
