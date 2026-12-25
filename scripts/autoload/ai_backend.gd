@@ -12,6 +12,19 @@ class PromptBuilder:
 	const PromptL10nCls = preload("res://scripts/ai/prompt_l10n.gd")
 	const ChapterContinuityCls = preload("res://scripts/data/chapter_continuity.gd")
 	const TreatmentWindowCls = preload("res://scripts/data/treatment_window.gd")
+	const RepairPromptBuilderCls = preload("res://scripts/ai/repair_prompt_builder.gd")
+
+	## Builds a bounded single-pass AI repair prompt targeting ONLY failed diagnostic issues.
+	static func build_repair_prompt(
+		mode: String,
+		current_draft: String,
+		report: Dictionary,
+		context: Dictionary = {},
+		lang: String = "en"
+	) -> Dictionary:
+		return RepairPromptBuilderCls.build_repair_prompt(
+			mode, current_draft, report, context, lang
+		)
 
 	## Returns language-matched anti-slop and craft guardrails with Shklovsky's Anti-Slop Principle.
 	static func get_anti_slop_rules(lang: String = "en") -> String:
@@ -1231,6 +1244,27 @@ func summarize_chapter_recap(
 		chapter, bible, beats_rows, use_lang
 	)
 	Events.generation_started.emit("recap")
+	generate_from_prompts(
+		str(prompts.get("system", "")),
+		str(prompts.get("user", "")),
+		0.45
+	)
+
+
+## Streams a single targeted AI repair pass for failed structural diagnostics.
+func repair_draft(
+	mode: String,
+	current_draft: String,
+	report: Dictionary,
+	context: Dictionary = {},
+	lang: String = ""
+) -> void:
+	var use_lang: String = DataStore.language if lang.is_empty() else lang
+	var prompts: Dictionary = PromptBuilder.build_repair_prompt(
+		mode, current_draft, report, context, use_lang
+	)
+	var stream_mode: String = "repair_screenplay" if mode == "fountain" else "repair_treatment"
+	Events.generation_started.emit(stream_mode)
 	generate_from_prompts(
 		str(prompts.get("system", "")),
 		str(prompts.get("user", "")),
