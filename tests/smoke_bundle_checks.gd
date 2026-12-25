@@ -95,23 +95,40 @@ static func _test_bundles_import_and_structured_exports(
 	var f_txt: String = ScreenplayModelCls.export_project_fountain(loaded_proj, "", "en")
 	var f_imp: Dictionary = ScriptImporterCls.parse_fountain(f_txt, "Fallback")
 	var f_beats: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(f_imp, "")
+	var f_scripts: Dictionary = (f_imp.get("script", {}) as Dictionary).get("beat_scripts", {})
+	var f_skey: String = (
+		ProjectSchemaCls.make_script_key(
+			str(f_beats[0].get("chapter_id", "")), str(f_beats[0].get("beat_uid", ""))
+		) if not f_beats.is_empty() else ""
+	)
 	check_fn.call(
 		f_beats.size() == 1 and str(f_beats[0].get("seq_code", "")) == "0100"
 		and str(f_beats[0].get("chapter_title", "")) == "Chapter 1 - Docks"
-		and str(f_beats[0].get("notes", "")).contains("INT. DOCK - NIGHT"),
-		"ScriptImporter.parse_fountain round-trips export_project_fountain losslessly"
+		and str(f_scripts.get(f_skey, "")).contains("INT. DOCK - NIGHT")
+		and str(f_beats[0].get("notes", "")).is_empty()
+		and str(f_beats[0].get("synopsis", "")).is_empty(),
+		"ScriptImporter.parse_fountain round-trips export_project_fountain into beat_scripts"
 	)
 
 	var md_sample: String = "# Outline Game\n\n## Chapter 1 - Harbor\n\n### SEQ. 0100 — Fog\n" \
 		+ "```fountain\nEXT. HARBOR - DAWN\n```\n"
 	var md_imp: Dictionary = ScriptImporterCls.parse_markdown(md_sample, "Fallback")
 	var md_beats: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(md_imp, "")
+	var md_scripts: Dictionary = (md_imp.get("script", {}) as Dictionary).get("beat_scripts", {})
+	var md_skey: String = (
+		ProjectSchemaCls.make_script_key(
+			str(md_beats[0].get("chapter_id", "")), str(md_beats[0].get("beat_uid", ""))
+		) if not md_beats.is_empty() else ""
+	)
 	check_fn.call(
 		str(md_imp.get("title", "")) == "Outline Game" and md_beats.size() == 1
 		and str(md_beats[0].get("seq_code", "")) == "0100"
-		and str(md_beats[0].get("notes", "")).contains("EXT. HARBOR - DAWN"),
+		and str(md_scripts.get(md_skey, "")).contains("EXT. HARBOR - DAWN")
+		and str(md_beats[0].get("notes", "")).is_empty(),
 		"ScriptImporter.parse_markdown parses chapters, SEQ headings, and fenced blocks"
 	)
+
+	_test_fountain_importer_enhancements(check_fn)
 
 	var json_str: String = ScreenplayModelCls.export_project_json(loaded_proj, "", "en")
 	var json_v: Variant = JSON.parse_string(json_str)
@@ -1089,3 +1106,169 @@ static func _count_staging_dirs() -> int:
 		name = dir.get_next()
 	dir.list_dir_end()
 	return count
+
+
+## Verifies multi-line/custom title pages, 3-act placement, act headers, entity tags, and synopses.
+static func _test_fountain_importer_enhancements(check_fn: Callable) -> void:
+	# 1. Multi-line title-page continuations, extended keys, custom keys, and round-trip export.
+	var tp_fountain: String = "\n".join([
+		"Title: Cold Harbor",
+		"Credit: Written by",
+		"Author:",
+		"   Jane Doe",
+		"   John Smith",
+		"Source: Original dossier",
+		"Notes: Shooting draft",
+		"   Rev 2",
+		"Contact:",
+		"\t123 Pier Ave",
+		"\tSuite 4",
+		"Copyright: 2026 Noir",
+		"Revision: Blue Draft",
+		"Production Code: KGB-42",
+		"",
+		"# Chapter 1 - Harbor",
+		"",
+		"SEQ. 0100 — Arrival",
+		"# character:bella # location:docks",
+		"[[Entities: Bella, Docks]]",
+		"= Bella sneaks past the harbor sentry.",
+		"",
+		"INT. DOCK - NIGHT",
+		"",
+		"Rain lashes the pilings.",
+		"",
+		"SEQ. 0200",
+		"",
+		"EXT. PIER - DAWN",
+		"",
+		"Fog lifts over the water."
+	])
+	var tp_proj: Dictionary = ScriptImporterCls.parse_fountain(tp_fountain, "Fallback")
+	var tp_dict: Dictionary = (tp_proj.get("script", {}) as Dictionary).get("title_page", {})
+	var tp_beats: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(tp_proj, "")
+	var tp_scripts: Dictionary = (tp_proj.get("script", {}) as Dictionary).get("beat_scripts", {})
+	var b0_key: String = ProjectSchemaCls.make_script_key(
+		str(tp_beats[0].get("chapter_id", "")), str(tp_beats[0].get("beat_uid", ""))
+	) if tp_beats.size() >= 1 else ""
+	var b1_key: String = ProjectSchemaCls.make_script_key(
+		str(tp_beats[1].get("chapter_id", "")), str(tp_beats[1].get("beat_uid", ""))
+	) if tp_beats.size() >= 2 else ""
+	var b0_body: String = str(tp_scripts.get(b0_key, ""))
+	check_fn.call(
+		str(tp_dict.get("title", "")) == "Cold Harbor"
+		and str(tp_dict.get("author", "")) == "Jane Doe\nJohn Smith"
+		and str(tp_dict.get("source", "")) == "Original dossier"
+		and str(tp_dict.get("notes", "")) == "Shooting draft\nRev 2"
+		and str(tp_dict.get("contact", "")) == "123 Pier Ave\nSuite 4"
+		and str(tp_dict.get("copyright", "")) == "2026 Noir"
+		and str(tp_dict.get("revision", "")) == "Blue Draft"
+		and str(tp_dict.get("production_code", "")) == "KGB-42"
+		and not b0_body.contains("Blue Draft") and not b0_body.contains("Jane Doe"),
+		"ScriptImporter parses multi-line and custom Fountain title-page keys without leaking"
+	)
+
+	var rt_txt: String = ScreenplayModelCls.export_project_fountain(tp_proj, "", "en")
+	var rt_proj: Dictionary = ScriptImporterCls.parse_fountain(rt_txt, "Fallback")
+	var rt_tp: Dictionary = (rt_proj.get("script", {}) as Dictionary).get("title_page", {})
+	check_fn.call(
+		str(rt_tp.get("author", "")) == "Jane Doe\nJohn Smith"
+		and str(rt_tp.get("contact", "")) == "123 Pier Ave\nSuite 4"
+		and str(rt_tp.get("revision", "")) == "Blue Draft"
+		and str(rt_tp.get("production_code", "")) == "KGB-42",
+		"Fountain title-page multi-line and custom keys round-trip through export and import"
+	)
+
+	check_fn.call(
+		(tp_proj.get("chapters", []) as Array).size() == 1
+		and tp_beats.size() == 2
+		and not b0_body.contains("# character:bella")
+		and not b0_body.contains("[[Entities:")
+		and str(tp_beats[0].get("synopsis", "")) == "Bella sneaks past the harbor sentry."
+		and str(tp_beats[0].get("notes", "")).is_empty()
+		and b0_body.contains("INT. DOCK - NIGHT")
+		and str(tp_beats[1].get("synopsis", "")).is_empty()
+		and str(tp_beats[1].get("notes", "")).is_empty()
+		and str(tp_beats[1].get("custom_title", "")) == "Beat 2"
+		and str(tp_scripts.get(b1_key, "")).contains("EXT. PIER - DAWN"),
+		"ScriptImporter strips entity tags, extracts = synopsis, clears notes, sets fallback title"
+	)
+
+	# 2. Scene heading or transition with colon at line 0 must not be mistaken for title-page keys.
+	var colon_scene: String = "INT. OFFICE: DESK - NIGHT\n\nA lamp flickers.\n"
+	var colon_proj: Dictionary = ScriptImporterCls.parse_fountain(colon_scene, "ColonFallback")
+	var colon_beats: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(colon_proj, "")
+	var colon_scripts: Dictionary = (
+		colon_proj.get("script", {}) as Dictionary
+	).get("beat_scripts", {})
+	var colon_key: String = ProjectSchemaCls.make_script_key(
+		str(colon_beats[0].get("chapter_id", "")), str(colon_beats[0].get("beat_uid", ""))
+	) if not colon_beats.is_empty() else ""
+	var fade_in_script: String = "FADE IN:\n\nEXT. STREET - DAY\n\nCars pass.\n"
+	var fade_proj: Dictionary = ScriptImporterCls.parse_fountain(fade_in_script, "FadeFallback")
+	var fade_tp: Dictionary = (fade_proj.get("script", {}) as Dictionary).get("title_page", {})
+	check_fn.call(
+		str(colon_proj.get("title", "")) == "ColonFallback"
+		and colon_beats.size() == 1
+		and str(colon_scripts.get(colon_key, "")).contains("INT. OFFICE: DESK - NIGHT")
+		and str(fade_proj.get("title", "")) == "FadeFallback"
+		and not fade_tp.has("fade_in"),
+		"Line-0 scene headings and transitions containing colons are not parsed as title-page keys"
+	)
+
+	# 3. Balanced 3-act distribution without act headers (6 beats -> 2/2/2, <3 beats -> order).
+	var six_lines: Array[String] = ["Title: Balanced Six", ""]
+	for i: int in range(1, 7):
+		six_lines.append("INT. ROOM %d - NIGHT" % i)
+		six_lines.append("Action %d." % i)
+		six_lines.append("")
+	var six_proj: Dictionary = ScriptImporterCls.parse_fountain("\n".join(six_lines), "Fallback")
+	var six_beats: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(six_proj, "")
+	var six_acts: Array[int] = [0, 0, 0]
+	for sb: Dictionary in six_beats:
+		var ai: int = int(sb.get("act", -1))
+		if ai >= 0 and ai < 3:
+			six_acts[ai] += 1
+	var two_proj: Dictionary = ScriptImporterCls.parse_fountain(
+		"INT. A - DAY\n\nOne.\n\nINT. B - NIGHT\n\nTwo.\n", "TwoBeats"
+	)
+	var two_beats: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(two_proj, "")
+	check_fn.call(
+		six_beats.size() == 6 and six_acts == [2, 2, 2]
+		and (two_proj.get("chapters", []) as Array).size() == 1
+		and two_beats.size() == 2
+		and int(two_beats[0].get("act", -1)) == 0
+		and int(two_beats[1].get("act", -1)) == 1,
+		"ScriptImporter balances unmarked chapters across Acts 1-3 and handles <3 beats cleanly"
+	)
+
+	# 4. Explicit # Act headings and row expansion for >12 beats in a single act.
+	var act_lines: Array[String] = ["Title: Explicit Acts", "", "# Chapter 1 - Operations", "# Act 1"]
+	for j: int in range(1, 15):
+		act_lines.append("INT. CELL %d - NIGHT" % j)
+		act_lines.append("Beat %d." % j)
+		act_lines.append("")
+	act_lines.append("# Act II - Escalation")
+	act_lines.append("EXT. ROOF - NIGHT")
+	act_lines.append("Midpoint.")
+	act_lines.append("")
+	act_lines.append("# Act 3 - Finale")
+	act_lines.append("INT. VAULT - DAWN")
+	act_lines.append("Resolution.")
+	var act_proj: Dictionary = ScriptImporterCls.parse_fountain("\n".join(act_lines), "Fallback")
+	var act_chapters: Array = act_proj.get("chapters", [])
+	var act_ch0: Dictionary = act_chapters[0] if not act_chapters.is_empty() else {}
+	var act_rows: int = int((act_ch0.get("matrix", {}) as Dictionary).get("rows", 0))
+	var act_beats: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(act_proj, "")
+	var act_counts: Array[int] = [0, 0, 0]
+	for ab: Dictionary in act_beats:
+		var a_i: int = int(ab.get("act", -1))
+		if a_i >= 0 and a_i < 3:
+			act_counts[a_i] += 1
+	check_fn.call(
+		act_chapters.size() == 1
+		and act_beats.size() == 16
+		and act_counts == [14, 1, 1]
+		and act_rows == 5,
+		"ScriptImporter respects explicit # Act headers and expands rows for >12 beats per act"
+	)

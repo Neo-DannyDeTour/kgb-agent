@@ -105,7 +105,7 @@ static func parse_seq_heading(line: String) -> Dictionary:
 	return {"seq_code": rest, "title": ""}
 
 
-## Extracts Fountain title page key-value lines (`Title:`, `Credit:`, `Author:`, `Draft date:`).
+## Extracts Fountain title-page key-value lines including multi-line continuations and custom keys.
 static func _parse_fountain_title_page(
 	lines: PackedStringArray,
 	fallback_title: String
@@ -114,6 +114,9 @@ static func _parse_fountain_title_page(
 		"title": fallback_title,
 		"credit": "Written by",
 		"author": "",
+		"screenplay_by": "",
+		"story_by": "",
+		"based_on": "",
 		"draft_date": "",
 		"source": "",
 		"contact": "",
@@ -122,38 +125,113 @@ static func _parse_fountain_title_page(
 	}
 	var idx: int = 0
 	var matched_any: bool = false
+	var last_key: String = ""
 	while idx < lines.size():
-		var trimmed: String = lines[idx].strip_edges()
+		var raw: String = lines[idx]
+		var trimmed: String = raw.strip_edges()
 		if trimmed.is_empty():
 			if matched_any:
 				idx += 1
 				break
 			idx += 1
 			continue
-		var colon: int = trimmed.find(":")
-		if colon <= 0:
+		if not last_key.is_empty() and (raw.begins_with(" ") or raw.begins_with("\t")):
+			var existing: String = str(tp.get(last_key, ""))
+			tp[last_key] = trimmed if existing.is_empty() else (existing + "\n" + trimmed)
+			idx += 1
+			continue
+		var parsed_kv: Dictionary = _parse_title_page_kv(lines, idx, matched_any)
+		if parsed_kv.is_empty():
 			break
-		var key: String = trimmed.substr(0, colon).strip_edges().to_lower()
-		var val: String = trimmed.substr(colon + 1).strip_edges()
-		if key == "title":
-			tp["title"] = val
-			matched_any = true
-		elif key == "credit":
-			tp["credit"] = val
-			matched_any = true
-		elif key == "author" or key == "authors":
-			tp["author"] = val
-			matched_any = true
-		elif key == "draft date" or key == "date":
-			tp["draft_date"] = val
-			matched_any = true
-		elif key in ["source", "notes", "contact", "copyright"]:
-			tp[key] = val
-			matched_any = true
-		else:
-			break
+		var mapped_key: String = str(parsed_kv["key"])
+		tp[mapped_key] = str(parsed_kv["value"])
+		last_key = mapped_key
+		matched_any = true
 		idx += 1
 	return {"title_page": tp, "body_start": idx if matched_any else 0}
+
+
+## Parses a single Fountain title-page `Key: Value` line or returns `{}` if not a title-page entry.
+static func _parse_title_page_kv(
+	lines: PackedStringArray,
+	idx: int,
+	matched_any: bool
+) -> Dictionary:
+	var trimmed: String = lines[idx].strip_edges()
+	if ScreenplayModelCls.is_seq_or_heading_or_transition(trimmed):
+		return {}
+	if _starts_with_fountain_body_marker(trimmed):
+		return {}
+	var colon: int = trimmed.find(":")
+	if colon <= 0:
+		return {}
+	var raw_key: String = trimmed.substr(0, colon).strip_edges()
+	if not _is_valid_title_page_key(raw_key):
+		return {}
+	var val: String = trimmed.substr(colon + 1).strip_edges()
+	if not matched_any and val.is_empty() and not _has_indented_continuation(lines, idx + 1):
+		return {}
+	var mapped: String = _map_title_page_key(raw_key)
+	return {"key": mapped, "value": val}
+
+
+## Returns true if `trimmed` starts with a Fountain body/markup prefix rather than a title key.
+static func _starts_with_fountain_body_marker(trimmed: String) -> bool:
+	for prefix: String in ["#", "=", "[[", ">", ".", "!", "@", "~"]:
+		if trimmed.begins_with(prefix):
+			return true
+	return false
+
+
+## Returns true if `raw_key` contains only valid Fountain title-page key characters.
+static func _is_valid_title_page_key(raw_key: String) -> bool:
+	if raw_key.is_empty() or raw_key.length() > 64:
+		return false
+	for i: int in range(raw_key.length()):
+		var ch: String = raw_key.substr(i, 1)
+		var code: int = ch.unicode_at(0)
+		var is_alpha: bool = (code >= 65 and code <= 90) or (code >= 97 and code <= 122)
+		var is_digit: bool = code >= 48 and code <= 57
+		var is_sep: bool = ch == " " or ch == "_" or ch == "-" or ch == "/"
+		if not (is_alpha or is_digit or is_sep):
+			return false
+	return true
+
+
+## Returns true if `lines[next_idx]` is a non-empty indented continuation line.
+static func _has_indented_continuation(lines: PackedStringArray, next_idx: int) -> bool:
+	if next_idx < 0 or next_idx >= lines.size():
+		return false
+	var next_raw: String = lines[next_idx]
+	if next_raw.strip_edges().is_empty():
+		return false
+	return next_raw.begins_with(" ") or next_raw.begins_with("\t")
+
+
+## Maps standard or custom Fountain title-page keys to normalized `title_page` dictionary keys.
+static func _map_title_page_key(raw_key: String) -> String:
+	var lower: String = raw_key.strip_edges().to_lower()
+	const KNOWN_KEYS: Dictionary = {
+		"title": "title",
+		"credit": "credit",
+		"author": "author",
+		"authors": "author",
+		"screenplay by": "screenplay_by",
+		"screenplay": "screenplay_by",
+		"story by": "story_by",
+		"story": "story_by",
+		"based on": "based_on",
+		"draft date": "draft_date",
+		"date": "draft_date",
+		"source": "source",
+		"notes": "notes",
+		"contact": "contact",
+		"copyright": "copyright"
+	}
+	if KNOWN_KEYS.has(lower):
+		return str(KNOWN_KEYS[lower])
+	var parts: PackedStringArray = lower.split(" ", false)
+	return "_".join(parts)
 
 
 ## Returns true if any line from `start_idx` onward starts with `SEQ.`.
@@ -173,13 +251,24 @@ static func _collect_fountain_chapters(
 	var chapters: Array[Dictionary] = []
 	var cur_ch: Dictionary = {}
 	var cur_beat: Dictionary = {}
+	var cur_act_index: int = -1
 	for i: int in range(start_idx, lines.size()):
 		var raw: String = lines[i]
 		var trimmed: String = raw.strip_edges()
+		if _is_entity_tag_line(trimmed):
+			continue
+		var act_idx: int = _parse_act_heading(trimmed)
+		if act_idx >= 0:
+			if cur_ch.is_empty():
+				cur_ch = _start_chapter(chapters, "Chapter 1")
+			cur_act_index = act_idx
+			cur_beat = {}
+			continue
 		if trimmed.begins_with("#") and not trimmed.begins_with("##"):
 			var ch_title: String = trimmed.trim_prefix("#").strip_edges()
 			cur_ch = _start_chapter(chapters, ch_title)
 			cur_beat = {}
+			cur_act_index = -1
 			continue
 		if has_seq and trimmed.to_upper().begins_with("SEQ."):
 			if cur_ch.is_empty():
@@ -187,7 +276,7 @@ static func _collect_fountain_chapters(
 			var parsed_seq: Dictionary = parse_seq_heading(trimmed)
 			var seq_code: String = str(parsed_seq["seq_code"])
 			var b_title: String = str(parsed_seq["title"])
-			cur_beat = _start_beat(cur_ch, seq_code, b_title)
+			cur_beat = _start_beat(cur_ch, seq_code, b_title, cur_act_index)
 			continue
 		if not has_seq and _is_non_seq_beat_boundary(trimmed):
 			if cur_ch.is_empty():
@@ -195,7 +284,7 @@ static func _collect_fountain_chapters(
 			var beat_title: String = (
 				trimmed.trim_prefix("##").strip_edges() if trimmed.begins_with("##") else trimmed
 			)
-			cur_beat = _start_beat(cur_ch, "", beat_title)
+			cur_beat = _start_beat(cur_ch, "", beat_title, cur_act_index)
 			if not trimmed.begins_with("##"):
 				var b_lines: Array = cur_beat["lines"]
 				b_lines.append(raw)
@@ -205,10 +294,71 @@ static func _collect_fountain_chapters(
 		if cur_ch.is_empty():
 			cur_ch = _start_chapter(chapters, "Chapter 1")
 		if cur_beat.is_empty():
-			cur_beat = _start_beat(cur_ch, "", "Opening Beat")
+			cur_beat = _start_beat(cur_ch, "", "Opening Beat", cur_act_index)
 		var beat_lines: Array = cur_beat["lines"]
 		beat_lines.append(raw)
 	return chapters
+
+
+## Returns true if `trimmed` is an exported `# <type>:<slug>` tag line or `[[Entities: ...]]` note.
+static func _is_entity_tag_line(trimmed: String) -> bool:
+	if trimmed.begins_with("[[") and trimmed.ends_with("]]") and trimmed.length() > 4:
+		var inner: String = trimmed.substr(2, trimmed.length() - 4).strip_edges().to_lower()
+		return inner.begins_with("entities:")
+	if not trimmed.begins_with("#") or trimmed.begins_with("##"):
+		return false
+	var segments: PackedStringArray = trimmed.split("#", false)
+	var valid: bool = not segments.is_empty()
+	for seg: String in segments:
+		var token: String = seg.strip_edges()
+		var colon: int = token.find(":")
+		if colon <= 0:
+			valid = false
+			break
+		var etype: String = token.substr(0, colon).strip_edges().to_lower()
+		var slug: String = token.substr(colon + 1).strip_edges()
+		if (
+			not EntityRegistryCls.ENTITY_TYPES.has(etype)
+			or slug.is_empty() or slug.contains(" ") or slug.contains("\t")
+		):
+			valid = false
+			break
+	return valid
+
+
+## Parses an explicit Fountain act heading (`# Act 1`, `# Act II`, `## Act 3`) to a 0-based index.
+static func _parse_act_heading(trimmed: String) -> int:
+	if not trimmed.begins_with("#") or trimmed.begins_with("###"):
+		return -1
+	var heading: String = trimmed
+	while heading.begins_with("#"):
+		heading = heading.substr(1)
+	var lower: String = heading.strip_edges().to_lower()
+	var rest: String = ""
+	if lower.begins_with("act "):
+		rest = lower.substr(4).strip_edges()
+	elif lower.begins_with("акт "):
+		rest = lower.substr(4).strip_edges()
+	else:
+		return -1
+	if rest.is_empty():
+		return -1
+	var token: String = ""
+	for i: int in range(rest.length()):
+		var ch: String = rest.substr(i, 1)
+		if ch in [" ", ":", "-", "—", "–", "."]:
+			break
+		token += ch
+	const ACT_MAP: Dictionary = {
+		"1": 0, "i": 0, "one": 0,
+		"2": 1, "ii": 1, "two": 1,
+		"3": 2, "iii": 2, "three": 2,
+		"4": 3, "iv": 3, "four": 3,
+		"5": 4, "v": 4, "five": 4
+	}
+	if ACT_MAP.has(token):
+		return int(ACT_MAP[token])
+	return -1
 
 
 ## Returns true if `trimmed` starts a new beat in a Fountain script without `SEQ.` headings.
@@ -324,34 +474,41 @@ static func _build_project_from_chapters(
 		var ch_num: int = ch_idx + 1
 		var ch_id: String = "ch_1" if ch_num == 1 else "ch_%d" % ch_num
 		var raw_beats: Array = raw_ch.get("beats", [])
-		var act_count: int = 3
 		var cols_per_act: int = 3
-		var rows: int = maxi(4, ceili(float(raw_beats.size()) / float(act_count * cols_per_act)))
+		var placement: Dictionary = _plan_chapter_act_placement(raw_beats, cols_per_act)
+		var act_count: int = int(placement["act_count"])
+		var rows: int = int(placement["rows"])
+		var beat_acts: Array[int] = placement["beat_acts"]
 		var ch: Dictionary = ProjectSchemaCls.create_chapter(
 			ch_num, str(raw_ch.get("title", "Chapter %d" % ch_num)),
 			act_count, cols_per_act, rows, "", ch_id
 		)
 		var mat: Dictionary = ch["matrix"]
 		var cells: Dictionary = mat["cells"]
-		var cells_per_act: int = rows * cols_per_act
+		var act_cursors: Array[int] = []
+		for _a: int in range(act_count):
+			act_cursors.append(0)
 		for b_idx: int in range(raw_beats.size()):
 			var rb: Dictionary = raw_beats[b_idx]
-			var act_i: int = mini(b_idx / cells_per_act, act_count - 1)
-			var rem: int = b_idx % cells_per_act
-			var coord: String = "a%d_r%d_c%d" % [act_i, rem / cols_per_act, rem % cols_per_act]
+			var act_i: int = beat_acts[b_idx]
+			var slot_i: int = act_cursors[act_i]
+			act_cursors[act_i] = slot_i + 1
+			var coord: String = "a%d_r%d_c%d" % [act_i, slot_i / cols_per_act, slot_i % cols_per_act]
 			var beat_uid: String = ProjectSchemaCls.next_beat_uid(project)
 			var body_lines: Array = rb.get("lines", [])
 			var body: String = _join_and_trim_lines(body_lines)
+			var synopsis: String = _extract_fountain_synopsis(body_lines)
 			var seq_code: String = str(rb.get("seq_code", "")).strip_edges()
 			var custom_title: String = str(rb.get("title", "")).strip_edges()
-			if custom_title.is_empty() and body.is_empty():
+			if custom_title.is_empty():
 				custom_title = "Beat %d" % (b_idx + 1)
 			cells[coord] = {
 				"beat_uid": beat_uid,
 				"seq_code": seq_code,
 				"custom_title": custom_title,
 				"beat_ids": [],
-				"notes": body,
+				"synopsis": synopsis,
+				"notes": "",
 				"entity_tags": EntityRegistryCls.make_empty_entity_tags(),
 				"locked": false,
 				"is_custom": true
@@ -370,6 +527,57 @@ static func _build_project_from_chapters(
 	return normalized
 
 
+## Computes act assignments, act count, and row count for a chapter's beats without collisions.
+static func _plan_chapter_act_placement(raw_beats: Array, cols_per_act: int) -> Dictionary:
+	var has_explicit_act: bool = false
+	var max_explicit_act: int = 2
+	for rb_var: Variant in raw_beats:
+		if rb_var is Dictionary:
+			var a_idx: int = int((rb_var as Dictionary).get("act_index", -1))
+			if a_idx >= 0:
+				has_explicit_act = true
+				if a_idx > max_explicit_act:
+					max_explicit_act = a_idx
+	var act_count: int = clampi(max_explicit_act + 1, 3, 5)
+	var beat_acts: Array[int] = []
+	var act_counts: Array[int] = []
+	for _a: int in range(act_count):
+		act_counts.append(0)
+	if has_explicit_act:
+		for rb_var: Variant in raw_beats:
+			var raw_a: int = int((rb_var as Dictionary).get("act_index", -1)) if rb_var is Dictionary else -1
+			var act_i: int = clampi(raw_a if raw_a >= 0 else 0, 0, act_count - 1)
+			beat_acts.append(act_i)
+			act_counts[act_i] += 1
+	else:
+		var total: int = raw_beats.size()
+		var base_per_act: int = total / act_count
+		var rem: int = total % act_count
+		for a_i: int in range(act_count):
+			var quota: int = base_per_act + (1 if a_i < rem else 0)
+			for _q: int in range(quota):
+				beat_acts.append(a_i)
+			act_counts[a_i] = quota
+	var max_per_act: int = 0
+	for cnt: int in act_counts:
+		if cnt > max_per_act:
+			max_per_act = cnt
+	var rows: int = maxi(4, ceili(float(max_per_act) / float(maxi(1, cols_per_act))))
+	return {"act_count": act_count, "rows": rows, "beat_acts": beat_acts}
+
+
+## Extracts Fountain `= synopsis` lines from `lines_arr`, returning `""` when none are present.
+static func _extract_fountain_synopsis(lines_arr: Array) -> String:
+	var out: PackedStringArray = PackedStringArray()
+	for item: Variant in lines_arr:
+		var trimmed: String = str(item).strip_edges()
+		if ScreenplayModelCls.is_synopsis(trimmed):
+			var text: String = trimmed.substr(1).strip_edges()
+			if not text.is_empty():
+				out.append(text)
+	return "\n".join(out)
+
+
 ## Appends a new chapter accumulator to `chapters` and returns it.
 static func _start_chapter(chapters: Array[Dictionary], raw_title: String) -> Dictionary:
 	var clean: String = raw_title.strip_edges()
@@ -381,10 +589,16 @@ static func _start_chapter(chapters: Array[Dictionary], raw_title: String) -> Di
 
 
 ## Appends a new beat accumulator to `chapter["beats"]` and returns it.
-static func _start_beat(chapter: Dictionary, seq_code: String, title: String) -> Dictionary:
+static func _start_beat(
+	chapter: Dictionary,
+	seq_code: String,
+	title: String,
+	act_index: int = -1
+) -> Dictionary:
 	var beat: Dictionary = {
 		"seq_code": seq_code.strip_edges(),
 		"title": title.strip_edges(),
+		"act_index": act_index,
 		"lines": []
 	}
 	var beats_arr: Array = chapter["beats"]
