@@ -11,6 +11,7 @@ class PromptBuilder:
 	const FrameworkCompilerCls = preload("res://scripts/ai/framework_prompt_compiler.gd")
 	const PromptL10nCls = preload("res://scripts/ai/prompt_l10n.gd")
 	const ChapterContinuityCls = preload("res://scripts/data/chapter_continuity.gd")
+	const TreatmentWindowCls = preload("res://scripts/data/treatment_window.gd")
 
 	## Returns language-matched anti-slop and craft guardrails with Shklovsky's Anti-Slop Principle.
 	static func get_anti_slop_rules(lang: String = "en") -> String:
@@ -512,8 +513,12 @@ class PromptBuilder:
 					lines.append("- " + mod_text)
 				lines.append("")
 
-		var story_excerpt: String = _cap_prompt_text(
-			str(chapter_context.get("story_text", "")), 1800
+		var story_excerpt: String = TreatmentWindowCls.extract_beat_aligned_excerpt(
+			str(chapter_context.get("story_text", "")),
+			1800,
+			float(chapter_context.get("beat_progress", -1.0)),
+			int(beat.get("act", -1)),
+			int(chapter_context.get("act_count", 3))
 		)
 		_append_lore_section(
 			lines,
@@ -559,6 +564,12 @@ class PromptBuilder:
 					+ "(rewrite and polish into one complete scene):"
 				)
 			lines.append(clean_existing)
+		var steering_note: String = str(chapter_context.get("steering_note", "")).strip_edges()
+		if not steering_note.is_empty():
+			lines.append("")
+			_append_lore_section(
+				lines, "WRITER STEERING NOTE (PRIORITY DIRECTION)", steering_note
+			)
 		lines.append("")
 		lines.append(PromptL10nCls.screenplay_task(lang, not clean_existing.is_empty(), draft_mode))
 		return {
@@ -882,6 +893,12 @@ var openai: OpenAIClientCls = OpenAIClientCls.new()
 
 ## Child client handling Custom OpenAI-compatible REST communication.
 var custom_openai: OpenAIClientCls = OpenAIClientCls.new()
+
+## Last system prompt dispatched through [method generate_from_prompts] (for diagnostics/tests).
+var last_system_prompt: String = ""
+
+## Last user prompt dispatched through [method generate_from_prompts] (for diagnostics/tests).
+var last_user_prompt: String = ""
 
 
 ## Attaches all AI provider child clients and disables idle frame processing.
@@ -1227,6 +1244,8 @@ func generate_from_prompts(
 	user_prompt: String,
 	temperature: float = 0.7
 ) -> void:
+	last_system_prompt = system_prompt
+	last_user_prompt = user_prompt
 	stop_generation()
 	var provider: String = get_active_provider()
 	match provider:
