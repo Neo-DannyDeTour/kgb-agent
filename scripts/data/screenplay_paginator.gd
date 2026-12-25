@@ -699,7 +699,7 @@ static func _flatten_dual_column(dlg_el: Dictionary, is_left: bool) -> Array[Dic
 	return out
 
 
-## Builds the unnumbered title page dictionary rendering all 8 `ScreenplayModel.TITLE_PAGE_KEYS`.
+## Builds the unnumbered title page dictionary rendering all `ScreenplayModel.TITLE_PAGE_KEYS`.
 static func _build_title_page(tp: Dictionary) -> Dictionary:
 	var items: Array[Dictionary] = []
 	var title: String = str(tp.get("title", "UNTITLED")).strip_edges()
@@ -707,6 +707,9 @@ static func _build_title_page(tp: Dictionary) -> Dictionary:
 		title = "UNTITLED"
 	var credit: String = str(tp.get("credit", "Written by")).strip_edges()
 	var author: String = str(tp.get("author", "")).strip_edges()
+	var screenplay_by: String = str(tp.get("screenplay_by", "")).strip_edges()
+	var story_by: String = str(tp.get("story_by", "")).strip_edges()
+	var based_on: String = str(tp.get("based_on", "")).strip_edges()
 	var source: String = str(tp.get("source", "")).strip_edges()
 	var draft_date: String = str(tp.get("draft_date", "")).strip_edges()
 	var contact: String = str(tp.get("contact", "")).strip_edges()
@@ -725,6 +728,29 @@ static func _build_title_page(tp: Dictionary) -> Dictionary:
 			cur_y -= LINE_HEIGHT_PT
 		for a_line: String in wrap_text(author, MAX_TITLE_CHARS):
 			items.append(_make_centered_title_item(a_line, cur_y, "regular"))
+			cur_y -= LINE_HEIGHT_PT
+	if not screenplay_by.is_empty():
+		cur_y -= LINE_HEIGHT_PT * 2.0
+		items.append(_make_centered_title_item("Screenplay by", cur_y, "regular"))
+		cur_y -= LINE_HEIGHT_PT * 2.0
+		for sp_line: String in wrap_text(screenplay_by, MAX_TITLE_CHARS):
+			items.append(_make_centered_title_item(sp_line, cur_y, "regular"))
+			cur_y -= LINE_HEIGHT_PT
+	if not story_by.is_empty():
+		cur_y -= LINE_HEIGHT_PT * 2.0
+		items.append(_make_centered_title_item("Story by", cur_y, "regular"))
+		cur_y -= LINE_HEIGHT_PT * 2.0
+		for st_line: String in wrap_text(story_by, MAX_TITLE_CHARS):
+			items.append(_make_centered_title_item(st_line, cur_y, "regular"))
+			cur_y -= LINE_HEIGHT_PT
+	if not based_on.is_empty():
+		cur_y -= LINE_HEIGHT_PT * 2.0
+		var based_txt: String = (
+			based_on if based_on.to_lower().begins_with("based on")
+			else "Based on %s" % based_on
+		)
+		for b_line: String in wrap_text(based_txt, MAX_TITLE_CHARS):
+			items.append(_make_centered_title_item(b_line, cur_y, "regular"))
 			cur_y -= LINE_HEIGHT_PT
 	if not source.is_empty():
 		cur_y -= LINE_HEIGHT_PT * 2.0

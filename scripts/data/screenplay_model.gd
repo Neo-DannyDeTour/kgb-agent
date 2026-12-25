@@ -553,7 +553,8 @@ const LINES_PER_PAGE: int = 55
 
 ## Extended Fountain 1.1 title-page metadata keys.
 const TITLE_PAGE_KEYS: Array[String] = [
-	"title", "credit", "author", "draft_date", "source", "contact", "copyright", "notes"
+	"title", "credit", "author", "screenplay_by", "story_by", "based_on",
+	"draft_date", "source", "contact", "copyright", "notes"
 ]
 
 
@@ -2176,6 +2177,11 @@ static func _is_standalone_note(trimmed: String) -> bool:
 	return first_close == trimmed.length() - 2
 
 
+## Formats a project's title page metadata as Fountain header lines.
+static func format_title_page_fountain(project: Dictionary) -> String:
+	return "\n".join(_build_fountain_title_page(project))
+
+
 ## Builds Fountain title-page header lines from project metadata (incl. extended Fountain keys).
 static func _build_fountain_title_page(project: Dictionary) -> Array[String]:
 	var tp: Dictionary = _get_title_page(project)
@@ -2188,6 +2194,15 @@ static func _build_fountain_title_page(project: Dictionary) -> Array[String]:
 	var author: String = str(tp.get("author", "")).strip_edges()
 	if not author.is_empty():
 		lines.append("Author: %s" % author)
+	var screenplay_by: String = str(tp.get("screenplay_by", "")).strip_edges()
+	if not screenplay_by.is_empty():
+		lines.append("Screenplay by: %s" % screenplay_by)
+	var story_by: String = str(tp.get("story_by", "")).strip_edges()
+	if not story_by.is_empty():
+		lines.append("Story by: %s" % story_by)
+	var based_on: String = str(tp.get("based_on", "")).strip_edges()
+	if not based_on.is_empty():
+		lines.append("Based on: %s" % based_on)
 	var source: String = str(tp.get("source", "")).strip_edges()
 	if not source.is_empty():
 		lines.append("Source: %s" % source)
@@ -2211,6 +2226,10 @@ static func _build_fountain_title_page(project: Dictionary) -> Array[String]:
 static func _build_html_title_page(tp: Dictionary, title: String) -> String:
 	var credit: String = _escape_html(str(tp.get("credit", "Written by")).strip_edges())
 	var author: String = _escape_html(str(tp.get("author", "")).strip_edges())
+	var screenplay_by: String = _escape_html(str(tp.get("screenplay_by", "")).strip_edges())
+	var story_by: String = _escape_html(str(tp.get("story_by", "")).strip_edges())
+	var based_on_raw: String = str(tp.get("based_on", "")).strip_edges()
+	var based_on: String = _escape_html(based_on_raw)
 	var source: String = _escape_html(str(tp.get("source", "")).strip_edges())
 	var draft_date: String = _escape_html(str(tp.get("draft_date", "")).strip_edges())
 	var contact: String = _escape_html(str(tp.get("contact", "")).strip_edges())
@@ -2219,6 +2238,16 @@ static func _build_html_title_page(tp: Dictionary, title: String) -> String:
 	var html: String = "<div class=\"title-page\"><h1>%s</h1>" % _escape_html(title)
 	if not author.is_empty():
 		html += "<p>%s</p><p>%s</p>" % [credit, author]
+	if not screenplay_by.is_empty():
+		html += "<p>Screenplay by</p><p>%s</p>" % screenplay_by
+	if not story_by.is_empty():
+		html += "<p>Story by</p><p>%s</p>" % story_by
+	if not based_on.is_empty():
+		var based_lbl: String = (
+			based_on if based_on_raw.to_lower().begins_with("based on")
+			else "Based on %s" % based_on
+		)
+		html += "<p>%s</p>" % based_lbl
 	if not source.is_empty():
 		html += "<p>%s</p>" % source
 	if not draft_date.is_empty():
@@ -2466,6 +2495,9 @@ static func _map_fountain_title_key(raw_key: String) -> String:
 		"title": return "title"
 		"credit": return "credit"
 		"author", "authors": return "author"
+		"screenplay by", "screenplay": return "screenplay_by"
+		"story by", "story": return "story_by"
+		"based on": return "based_on"
 		"draft date", "date": return "draft_date"
 		"source": return "source"
 		"contact": return "contact"
@@ -2501,12 +2533,192 @@ static func _make_empty_title_page(title: String) -> Dictionary:
 		"title": title,
 		"credit": "Written by",
 		"author": "",
+		"screenplay_by": "",
+		"story_by": "",
+		"based_on": "",
 		"draft_date": "",
 		"source": "",
 		"contact": "",
 		"copyright": "",
 		"notes": ""
 	}
+
+
+## Inserts a new blank beat immediately after `after_coord` in `chapter_id`, auto-adding a row if full.
+static func insert_new_beat_after(
+	project: Dictionary,
+	chapter_id: String,
+	after_coord: String = "",
+	default_title: String = "New Beat"
+) -> Dictionary:
+	if project.is_empty():
+		return {"ok": false}
+	var ch: Dictionary = _find_chapter_by_id(project, chapter_id)
+	if ch.is_empty():
+		var chs_var: Variant = project.get("chapters")
+		if chs_var is Array and not (chs_var as Array).is_empty() and (chs_var as Array)[0] is Dictionary:
+			ch = (chs_var as Array)[0]
+		else:
+			return {"ok": false}
+	var ch_id: String = str(ch.get("id", "")).strip_edges()
+	var mat_var: Variant = ch.get("matrix")
+	if not (mat_var is Dictionary):
+		ch["matrix"] = {
+			"act_count": 3, "cols_per_act": 3, "rows": 4,
+			"act_slot_counts": [12, 12, 12], "deck_source": "kgb",
+			"target_scene_count": 0, "cells": {}
+		}
+	var mat: Dictionary = ch["matrix"]
+	if not (mat.get("cells") is Dictionary):
+		mat["cells"] = {}
+	var cells: Dictionary = mat["cells"]
+	var act_count: int = clampi(int(mat.get("act_count", 3)), 1, 5)
+	var cols: int = clampi(int(mat.get("cols_per_act", 3)), 1, 6)
+	var rows: int = maxi(1, int(mat.get("rows", 4)))
+	var counts: Array[int] = _ensure_matrix_act_counts(mat, act_count, cols, rows)
+
+	var target_act: int = 0
+	var insert_slot: int = 0
+	var after_pos: Vector3i = parse_coord(after_coord)
+	if after_pos.x >= 0 and after_pos.y >= 0 and after_pos.z >= 0:
+		target_act = clampi(after_pos.x, 0, act_count - 1)
+		insert_slot = after_pos.y * cols + after_pos.z + 1
+	else:
+		var sorted_coords: Array[String] = get_sorted_filled_coords(ch)
+		if not sorted_coords.is_empty():
+			var last_pos: Vector3i = parse_coord(sorted_coords[sorted_coords.size() - 1])
+			if last_pos.x >= 0:
+				target_act = clampi(last_pos.x, 0, act_count - 1)
+				insert_slot = maxi(0, last_pos.y) * cols + maxi(0, last_pos.z) + 1
+
+	var uid_info: Dictionary = _scan_used_beat_uids(project, ch)
+	var used_uids: Dictionary = (
+		uid_info.get("used") if uid_info.get("used") is Dictionary else {}
+	)
+	var uid_seq: int = maxi(
+		maxi(1, int(project.get("beat_uid_seq", 1))),
+		int(uid_info.get("next_seq", 1))
+	)
+	var beat_uid: String = "b_%d" % uid_seq
+	uid_seq += 1
+	while used_uids.has(beat_uid):
+		beat_uid = "b_%d" % uid_seq
+		uid_seq += 1
+	project["beat_uid_seq"] = uid_seq
+
+	var clean_title: String = default_title.strip_edges()
+	if clean_title.is_empty():
+		clean_title = "New Beat"
+	var new_cell: Dictionary = {
+		"beat_uid": beat_uid,
+		"seq_code": "",
+		"custom_title": clean_title,
+		"beat_ids": [],
+		"synopsis": "",
+		"notes": "",
+		"color_tag": "",
+		"locked": false,
+		"entity_tags": EntityRegistryCls.make_empty_entity_tags(),
+		"links": []
+	}
+
+	var dest_coord: String = "a%d_r%d_c%d" % [target_act, insert_slot / cols, insert_slot % cols]
+	var dest_var: Variant = cells.get(dest_coord)
+	var dest_filled: bool = dest_var is Dictionary and is_cell_filled(dest_var as Dictionary)
+	if insert_slot < counts[target_act] and not dest_filled:
+		cells[dest_coord] = new_cell
+	elif insert_slot >= counts[target_act]:
+		var needed_rows: int = (insert_slot / cols) + 1
+		counts[target_act] = maxi(counts[target_act] + cols, needed_rows * cols)
+		cells[dest_coord] = new_cell
+	else:
+		var old_count: int = counts[target_act]
+		var max_slot: int = maxi(old_count, insert_slot)
+		var by_slot: Dictionary = {}
+		var to_erase: Array[String] = []
+		for key_var: Variant in cells.keys():
+			var k_str: String = str(key_var)
+			var k_pos: Vector3i = parse_coord(k_str)
+			if k_pos.x != target_act or k_pos.y < 0 or k_pos.z < 0:
+				continue
+			var k_slot: int = k_pos.y * cols + k_pos.z
+			by_slot[k_slot] = cells.get(key_var)
+			max_slot = maxi(max_slot, k_slot + 1)
+			to_erase.append(k_str)
+		for k_str: String in to_erase:
+			cells.erase(k_str)
+		var shifted: Array[Variant] = []
+		for i: int in range(insert_slot):
+			shifted.append(by_slot.get(i))
+		shifted.append(new_cell)
+		for i: int in range(insert_slot, max_slot):
+			shifted.append(by_slot.get(i))
+		var last_filled: int = insert_slot
+		for i: int in range(shifted.size()):
+			var entry: Variant = shifted[i]
+			if entry is Dictionary:
+				var slot_coord: String = "a%d_r%d_c%d" % [target_act, i / cols, i % cols]
+				cells[slot_coord] = entry
+				if is_cell_filled(entry as Dictionary):
+					last_filled = maxi(last_filled, i)
+		if last_filled >= counts[target_act]:
+			var next_rows: int = (last_filled / cols) + 1
+			counts[target_act] = maxi(old_count + cols, next_rows * cols)
+
+	mat["act_slot_counts"] = counts
+	var max_rows: int = 1
+	for c: int in counts:
+		max_rows = maxi(max_rows, int(ceil(float(maxi(1, c)) / float(cols))))
+	mat["rows"] = max_rows
+
+	var seq_code: String = allocate_seq_code_for_coord(ch, dest_coord, project)
+	new_cell["seq_code"] = seq_code
+
+	var scr_var: Variant = project.get("script")
+	if not (scr_var is Dictionary):
+		project["script"] = {
+			"title_page": _make_empty_title_page(str(project.get("title", ""))),
+			"beat_scripts": {}
+		}
+	var scr: Dictionary = project["script"]
+	if not (scr.get("beat_scripts") is Dictionary):
+		scr["beat_scripts"] = {}
+	if not ch_id.is_empty():
+		(scr["beat_scripts"] as Dictionary)["%s::%s" % [ch_id, beat_uid]] = ""
+
+	return {
+		"ok": true,
+		"chapter_id": ch_id,
+		"coord": dest_coord,
+		"beat_uid": beat_uid,
+		"seq_code": seq_code
+	}
+
+
+## Normalizes per-act slot counts inside `mat` without preloading `BeatMatrixOps`.
+static func _ensure_matrix_act_counts(
+	mat: Dictionary, act_count: int, cols: int, rows: int
+) -> Array[int]:
+	var default_count: int = maxi(1, rows * cols)
+	var counts: Array[int] = []
+	var raw_var: Variant = mat.get("act_slot_counts")
+	if raw_var is Array:
+		var raw_arr: Array = raw_var
+		for i: int in range(act_count):
+			counts.append(maxi(1, int(raw_arr[i])) if i < raw_arr.size() else default_count)
+	else:
+		for _i: int in range(act_count):
+			counts.append(default_count)
+	var cells_var: Variant = mat.get("cells")
+	if cells_var is Dictionary:
+		for key_var: Variant in (cells_var as Dictionary).keys():
+			var c_var: Variant = (cells_var as Dictionary).get(key_var)
+			if c_var is Dictionary and is_cell_filled(c_var as Dictionary):
+				var pos: Vector3i = parse_coord(str(key_var))
+				if pos.x >= 0 and pos.x < act_count and pos.y >= 0 and pos.z >= 0:
+					counts[pos.x] = maxi(counts[pos.x], pos.y * cols + pos.z + 1)
+	mat["act_slot_counts"] = counts
+	return counts
 
 
 ## Builds a new chapter dictionary matching `ProjectSchema.create_chapter` without circular preload.

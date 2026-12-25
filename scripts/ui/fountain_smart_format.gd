@@ -15,6 +15,22 @@ const FMT_SCENE: int = 5
 const FMT_COUNT: int = 6
 
 
+## Standard uppercase transitions without `TO:` recognized for smart Enter and format cycling.
+const KNOWN_TRANSITIONS: Array[String] = [
+	"FADE IN:", "FADE OUT.", "FADE TO BLACK.", "FADE FROM BLACK.",
+	"CUT TO BLACK.", "FADE TO WHITE.", "BACK TO SCENE", "INTERCUT:",
+	"TIME CUT:", "FLASHBACK:", "END FLASHBACK.", "MONTAGE:",
+	"END MONTAGE.", "SERIES OF SHOTS:", "TITLE CARD:", "SUPER:", "CHYRON:"
+]
+
+
+## Returns true if `trimmed` is a Fountain transition or a known standard screenplay transition.
+static func _is_transition_line(trimmed: String) -> bool:
+	if ScreenplayModelCls.is_transition(trimmed):
+		return true
+	return not trimmed.is_empty() and trimmed == trimmed.to_upper() and KNOWN_TRANSITIONS.has(trimmed)
+
+
 ## Formats `raw` line text to the requested Fountain element `stage`.
 static func format_line(raw: String, stage: int) -> String:
 	var scene_prefix: String = ScreenplayModelCls.extract_scene_prefix(raw)
@@ -35,7 +51,7 @@ static func format_line(raw: String, stage: int) -> String:
 			var tr_base: String = core.to_upper() if not core.is_empty() else "CUT"
 			if tr_base.ends_with("TO:"):
 				formatted = tr_base
-			elif tr_base.ends_with(":") or tr_base.ends_with("."):
+			elif tr_base.ends_with(":") or tr_base.ends_with(".") or KNOWN_TRANSITIONS.has(tr_base):
 				formatted = "> %s" % tr_base
 			else:
 				formatted = "%s TO:" % tr_base
@@ -97,7 +113,7 @@ static func detect_line_stage(raw_line: String, prev_blank: bool, in_dialogue: b
 		return FMT_ACTION
 	if ScreenplayModelCls.is_scene_heading(trimmed):
 		return FMT_SCENE
-	if ScreenplayModelCls.is_transition(trimmed):
+	if _is_transition_line(trimmed):
 		return FMT_TRANSITION
 	if ScreenplayModelCls.is_character_cue(trimmed, prev_blank):
 		return FMT_CHARACTER
@@ -137,7 +153,7 @@ static func _compute_eol_enter_action(
 		if in_dialogue:
 			return {"handled": true, "move_to_eol": false, "insert_text": "\n"}
 		return {"handled": false, "move_to_eol": false, "insert_text": "\n"}
-	if ScreenplayModelCls.is_scene_heading(trimmed) or ScreenplayModelCls.is_transition(trimmed):
+	if ScreenplayModelCls.is_scene_heading(trimmed) or _is_transition_line(trimmed):
 		return {"handled": true, "move_to_eol": false, "insert_text": "\n\n"}
 	if ScreenplayModelCls.is_character_cue(trimmed, prev_blank):
 		return {"handled": true, "move_to_eol": false, "insert_text": "\n"}
