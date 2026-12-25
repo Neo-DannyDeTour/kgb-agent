@@ -1650,7 +1650,14 @@ func _on_fix_story_with_ai_pressed() -> void:
 	var report: Dictionary = _diag_panel.get_last_report()
 	if not bool(report.get("has_errors", false)) and not bool(report.get("has_warnings", false)):
 		return
-	_repair_backup_text = _story_text_buf.to_text()
+	var raw_draft: String = _story_text_buf.to_text()
+	var clean_len: int = DiagnosticsPanelCls.strip_think_blocks(raw_draft).strip_edges().length()
+	var max_chars: int = AIBackend.get_repair_max_draft_chars()
+	if clean_len > max_chars:
+		_status_label.text = Loc.t("val_repair_too_long_fmt") % [clean_len, max_chars]
+		_open_settings_btn.visible = true
+		return
+	_repair_backup_text = raw_draft
 	_repair_stream_active = true
 	_set_story_output_text("")
 	_diag_panel.set_ai_busy(true)

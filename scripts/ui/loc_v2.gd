@@ -946,6 +946,16 @@ const STRINGS_V2: Dictionary = {
 		"en": "AI repairing reported issues...",
 		"ru": "ИИ исправляет найденные замечания..."
 	},
+	"val_repair_too_long_fmt": {
+		"en": (
+			"Draft is too long for safe single-pass AI repair (%d / %d chars). "
+			+ "Raise context size in AI Settings or shorten the draft."
+		),
+		"ru": (
+			"Черновик слишком длинный для безопасного исправления ИИ за один проход "
+			+ "(%d / %d симв.). Увеличьте размер контекста в Настройках ИИ или сократите текст."
+		)
+	},
 	"val_issue_missing_cards_fmt": {
 		"en": "Missing planned deck cards: %s",
 		"ru": "Не упомянуты запланированные карточки: %s"
