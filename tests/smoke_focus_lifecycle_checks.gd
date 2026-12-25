@@ -54,6 +54,7 @@ static func _test_focus_lifecycle(root: Node, check_fn: Callable) -> void:
 	_test_entity_tag_picker_keys_and_focus(root, check_fn)
 	_test_beat_slot_dialog_picker_and_chips(root, check_fn)
 	_test_entity_registry_panel_focus(root, check_fn)
+	_test_beat_links_editor_focus_and_layout(root, check_fn)
 
 
 static func _make_key_event(keycode: Key) -> InputEventKey:
@@ -545,4 +546,114 @@ static func _test_entity_registry_panel_focus(root: Node, check_fn: Callable) ->
 		)
 	root.remove_child(panel)
 	panel.free()
+
+
+static func _test_beat_links_editor_focus_and_layout(root: Node, check_fn: Callable) -> void:
+	var ble_cls: GDScript = ResourceLoader.load("res://scripts/ui/beat_links_editor.gd") as GDScript
+	var editor: VBoxContainer = ble_cls.new()
+	root.add_child(editor)
+
+	var long_title: String = (
+		"An Extraordinarily Long Beat Heading That Would Otherwise Expand OptionButton Past Dialog"
+	)
+	var proj: Dictionary = {
+		"chapters": [{
+			"id": "ch_1",
+			"number": 1,
+			"title": "Chapter 1",
+			"matrix": {
+				"acts": 1,
+				"rows": 1,
+				"cols": 2,
+				"cells": {
+					"a0_r0_c0": {
+						"beat_uid": "b_1",
+						"seq_code": "0100",
+						"custom_title": long_title,
+						"beat_ids": [1]
+					},
+					"a0_r0_c1": {
+						"beat_uid": "b_2",
+						"seq_code": "0110",
+						"custom_title": "Short Target",
+						"beat_ids": [2]
+					}
+				}
+			}
+		}]
+	}
+	var dup_links: Array = [
+		{"target": "ch_1::b_1", "label": "First", "condition": ""},
+		{"target": "ch_1::b_1", "label": "Second", "condition": ""}
+	]
+	editor.call(&"setup", proj, "ch_1", "b_0", dup_links)
+	var rows_vbox: VBoxContainer = editor.get(&"_rows_vbox") as VBoxContainer
+	var add_btn: Button = editor.get(&"_add_btn") as Button
+	var filter_edit: LineEdit = editor.get(&"_filter_edit") as LineEdit
+	var raw_links: Array = editor.get(&"_links") as Array
+	var k0: String = str((raw_links[0] as Dictionary).get("_row_key", ""))
+	var k1: String = str((raw_links[1] as Dictionary).get("_row_key", ""))
+	check_fn.call(
+		not k0.is_empty() and not k1.is_empty() and k0 != k1,
+		"BeatLinksEditor assigns unique row keys even for duplicate target beats"
+	)
+
+	var opt0: OptionButton = _find_tagged_button(rows_vbox, k0, "target") as OptionButton
+	var opt1: OptionButton = _find_tagged_button(rows_vbox, k1, "target") as OptionButton
+	check_fn.call(
+		opt0 != null and opt1 != null
+		and not opt0.fit_to_longest_item and not opt1.fit_to_longest_item,
+		"BeatLinksEditor sets target_opt.fit_to_longest_item = false to prevent overflow"
+	)
+
+	var up1: Button = _find_tagged_button(rows_vbox, k1, "move_up")
+	check_fn.call(up1 != null and not up1.disabled, "BeatLinksEditor tags row 1 move_up button")
+	if up1 != null:
+		up1.grab_focus()
+		var st_up: Dictionary = FocusLifecycleCls.capture_list_focus(rows_vbox)
+		editor.call(&"move_link", 1, 0)
+		FocusLifecycleCls._restore_list_focus_deferred(
+			weakref(rows_vbox), st_up, weakref(add_btn)
+		)
+		var focus_after_up: Control = editor.get_viewport().gui_get_focus_owner()
+		check_fn.call(
+			focus_after_up != null
+			and rows_vbox.is_ancestor_of(focus_after_up)
+			and str(focus_after_up.get_meta(FocusLifecycleCls.META_ITEM_KEY, "")) == k1,
+			"BeatLinksEditor move_link(1, 0) preserves focus inside moved row when up_btn disables"
+		)
+
+		var rm0: Button = _find_tagged_button(rows_vbox, k1, "remove")
+		rm0.grab_focus()
+		var st_rm1: Dictionary = FocusLifecycleCls.capture_list_focus(rows_vbox)
+		editor.call(&"remove_link_at", 0)
+		FocusLifecycleCls._restore_list_focus_deferred(
+			weakref(rows_vbox), st_rm1, weakref(add_btn)
+		)
+		var rem_rm: Button = _find_tagged_button(rows_vbox, k0, "remove")
+		check_fn.call(
+			rem_rm != null and editor.get_viewport().gui_get_focus_owner() == rem_rm,
+			"BeatLinksEditor remove_link_at moves focus to adjacent row remove button"
+		)
+
+		var st_rm_last: Dictionary = FocusLifecycleCls.capture_list_focus(rows_vbox)
+		editor.call(&"remove_link_at", 0)
+		FocusLifecycleCls._restore_list_focus_deferred(
+			weakref(rows_vbox), st_rm_last, weakref(add_btn)
+		)
+		check_fn.call(
+			editor.get_viewport().gui_get_focus_owner() == add_btn,
+			"BeatLinksEditor removing last row falls back focus to _add_btn"
+		)
+
+	editor.call(&"add_link", "ch_1::b_1", "Back", "")
+	filter_edit.grab_focus()
+	editor.call(&"_on_filter_changed", "short")
+	check_fn.call(
+		editor.get_viewport().gui_get_focus_owner() == filter_edit,
+		"BeatLinksEditor typing in _filter_edit keeps focus on _filter_edit"
+	)
+
+	root.remove_child(editor)
+	editor.free()
 
