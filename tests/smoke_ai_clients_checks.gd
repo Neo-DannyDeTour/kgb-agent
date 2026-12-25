@@ -198,3 +198,311 @@ static func _test_stage3_prompt_parser(check_fn: Callable) -> void:
 		and str(rev_d.get("warning", "")).contains("out of order"),
 		"AIBackend.parse_stage3_prompt emits warning when markers are out of order"
 	)
+
+
+## Verifies model-list parsing, connection test model verification, and fetch_models signals.
+static func _test_cloud_model_verification_and_fetch(root: Node, check_fn: Callable) -> void:
+	var oai_res: Resource = ResourceLoader.load("res://scripts/ai/openai_client.gd")
+	var claude_res: Resource = ResourceLoader.load("res://scripts/ai/claude_client.gd")
+	var events: Node = root.get_node_or_null("Events")
+	if not (oai_res is GDScript) or not (claude_res is GDScript) or events == null:
+		check_fn.call(false, "OpenAIClient, ClaudeClient, and Events available for model checks")
+		return
+
+	var oai_gd: GDScript = oai_res
+	var claude_gd: GDScript = claude_res
+	var oai_json: String = (
+		"{\"data\":[{\"id\":\"gpt-4o\"},{\"id\":\"gpt-4.1\"},"
+		+ "{\"id\":\"gpt-4o\"},{\"id\":\"\"}]}"
+	)
+	var oai_parsed: Dictionary = oai_gd.call(&"parse_models_response", oai_json)
+	var oai_models: Array = oai_parsed.get("models") if oai_parsed.get("models") is Array else []
+	check_fn.call(
+		bool(oai_parsed.get("valid", false))
+		and oai_models.size() == 2
+		and str(oai_models[0]) == "gpt-4.1"
+		and str(oai_models[1]) == "gpt-4o",
+		"OpenAIClient.parse_models_response deduplicates and sorts model IDs"
+	)
+
+	var bad_parsed: Dictionary = oai_gd.call(&"parse_models_response", "not-json")
+	check_fn.call(
+		not bool(bad_parsed.get("valid", true))
+		and (bad_parsed.get("models") as Array).is_empty(),
+		"OpenAIClient.parse_models_response flags non-standard JSON bodies"
+	)
+
+	var claude_json: String = (
+		"{\"data\":[{\"id\":\"claude-sonnet-4-6\"},{\"id\":\"claude-haiku-4-5\"}]}"
+	)
+	var claude_parsed: Dictionary = claude_gd.call(&"parse_models_response", claude_json)
+	var claude_models: Array = (
+		claude_parsed.get("models") if claude_parsed.get("models") is Array else []
+	)
+	check_fn.call(
+		bool(claude_parsed.get("valid", false))
+		and claude_models.size() == 2
+		and str(claude_models[0]) == "claude-sonnet-4-6",
+		"ClaudeClient.parse_models_response extracts Anthropic data[].id entries"
+	)
+
+	var test_events: Array[Dictionary] = []
+	var on_test: Callable = func(p: String, ok: bool, msg: String) -> void:
+		test_events.append({"provider": p, "ok": ok, "msg": msg})
+	var fetch_events: Array[Dictionary] = []
+	var on_fetch: Callable = func(
+		p: String,
+		ok: bool,
+		models: Array[String],
+		msg: String
+	) -> void:
+		fetch_events.append({"provider": p, "ok": ok, "models": models.duplicate(), "msg": msg})
+	events.connect(&"provider_test_completed", on_test)
+	events.connect(&"provider_models_fetched", on_fetch)
+
+	var oai_client: Node = oai_gd.new()
+	var claude_client: Node = claude_gd.new()
+	var ok_headers: PackedStringArray = PackedStringArray()
+
+	# 1. OpenAIClient rejects blank Custom model ID on test_connection and HTTP 200 completion.
+	test_events.clear()
+	oai_client.call(&"test_connection", "custom", "https://openrouter.ai/api/v1", "sk-test", "")
+	check_fn.call(
+		test_events.size() == 1
+		and str(test_events[0].get("provider", "")) == "custom"
+		and not bool(test_events[0].get("ok", true)),
+		"OpenAIClient.test_connection rejects blank Custom model ID"
+	)
+
+	test_events.clear()
+	oai_client.set(&"_test_provider_id", "custom")
+	oai_client.set(&"_test_model_name", "")
+	oai_client.call(
+		&"_on_test_completed",
+		HTTPRequest.RESULT_SUCCESS,
+		200,
+		ok_headers,
+		oai_json.to_utf8_buffer()
+	)
+	check_fn.call(
+		test_events.size() == 1 and not bool(test_events[0].get("ok", true)),
+		"OpenAIClient._on_test_completed rejects blank Custom model ID on HTTP 200"
+	)
+
+	# 2. OpenAIClient rejects missing model ID and accepts present model ID on HTTP 200.
+	test_events.clear()
+	oai_client.set(&"_test_provider_id", "openai")
+	oai_client.set(&"_test_model_name", "gpt-missing-99")
+	oai_client.call(
+		&"_on_test_completed",
+		HTTPRequest.RESULT_SUCCESS,
+		200,
+		ok_headers,
+		oai_json.to_utf8_buffer()
+	)
+	check_fn.call(
+		test_events.size() == 1
+		and not bool(test_events[0].get("ok", true))
+		and str(test_events[0].get("msg", "")).contains("gpt-missing-99"),
+		"OpenAIClient rejects unavailable model ID on HTTP 200"
+	)
+
+	test_events.clear()
+	oai_client.set(&"_test_provider_id", "openai")
+	oai_client.set(&"_test_model_name", "gpt-4.1")
+	oai_client.call(
+		&"_on_test_completed",
+		HTTPRequest.RESULT_SUCCESS,
+		200,
+		ok_headers,
+		oai_json.to_utf8_buffer()
+	)
+	check_fn.call(
+		test_events.size() == 1 and bool(test_events[0].get("ok", false)),
+		"OpenAIClient accepts available model ID on HTTP 200"
+	)
+
+	# 3. Custom gateway with non-standard or empty /models body reports clear unverified warning.
+	test_events.clear()
+	oai_client.set(&"_test_provider_id", "custom")
+	oai_client.set(&"_test_model_name", "deepseek/deepseek-chat")
+	oai_client.call(
+		&"_on_test_completed",
+		HTTPRequest.RESULT_SUCCESS,
+		200,
+		ok_headers,
+		"{\"status\":\"ok\"}".to_utf8_buffer()
+	)
+	var custom_warn_msg: String = (
+		str(test_events[0].get("msg", "")) if not test_events.is_empty() else ""
+	)
+	check_fn.call(
+		test_events.size() == 1
+		and not bool(test_events[0].get("ok", true))
+		and custom_warn_msg.contains("HTTP 200")
+		and custom_warn_msg.contains("deepseek/deepseek-chat"),
+		"OpenAIClient reports clear warning on non-standard Custom /models body"
+	)
+
+	test_events.clear()
+	oai_client.call(
+		&"_on_test_completed",
+		HTTPRequest.RESULT_SUCCESS,
+		200,
+		ok_headers,
+		"{\"data\":[]}".to_utf8_buffer()
+	)
+	check_fn.call(
+		test_events.size() == 1
+		and not bool(test_events[0].get("ok", true))
+		and str(test_events[0].get("msg", "")).contains("HTTP 200"),
+		"OpenAIClient reports clear warning on empty Custom /models data array"
+	)
+
+	# 4. ClaudeClient rejects unavailable model ID and names it; accepts valid model ID.
+	test_events.clear()
+	claude_client.set(&"_test_model_name", "claude-unknown-99")
+	claude_client.call(
+		&"_on_test_completed",
+		HTTPRequest.RESULT_SUCCESS,
+		200,
+		ok_headers,
+		claude_json.to_utf8_buffer()
+	)
+	check_fn.call(
+		test_events.size() == 1
+		and str(test_events[0].get("provider", "")) == "claude"
+		and not bool(test_events[0].get("ok", true))
+		and str(test_events[0].get("msg", "")).contains("claude-unknown-99"),
+		"ClaudeClient rejects unavailable model ID on HTTP 200 and names it"
+	)
+
+	test_events.clear()
+	claude_client.set(&"_test_model_name", "claude-sonnet-4-6")
+	claude_client.call(
+		&"_on_test_completed",
+		HTTPRequest.RESULT_SUCCESS,
+		200,
+		ok_headers,
+		claude_json.to_utf8_buffer()
+	)
+	check_fn.call(
+		test_events.size() == 1 and bool(test_events[0].get("ok", false)),
+		"ClaudeClient accepts available model ID on HTTP 200"
+	)
+
+	# 5. OpenAIClient and ClaudeClient fetch_models emit provider_models_fetched.
+	fetch_events.clear()
+	oai_client.set(&"_models_provider_id", "custom")
+	oai_client.call(
+		&"_on_models_completed",
+		HTTPRequest.RESULT_SUCCESS,
+		200,
+		ok_headers,
+		oai_json.to_utf8_buffer()
+	)
+	claude_client.call(
+		&"_on_models_completed",
+		HTTPRequest.RESULT_SUCCESS,
+		200,
+		ok_headers,
+		claude_json.to_utf8_buffer()
+	)
+	check_fn.call(
+		fetch_events.size() == 2
+		and bool(fetch_events[0].get("ok", false))
+		and (fetch_events[0].get("models") as Array).size() == 2
+		and str(fetch_events[1].get("provider", "")) == "claude"
+		and bool(fetch_events[1].get("ok", false)),
+		"OpenAIClient and ClaudeClient emit provider_models_fetched on HTTP 200"
+	)
+
+	events.disconnect(&"provider_test_completed", on_test)
+	events.disconnect(&"provider_models_fetched", on_fetch)
+	oai_client.free()
+	claude_client.free()
+
+
+## Verifies Custom Save Key persists model_edit, updates status badge, and Fetch Models UI works.
+static func _test_custom_save_key_and_fetch_ui(
+	root: Node,
+	data_store: Node,
+	check_fn: Callable
+) -> void:
+	var events: Node = root.get_node_or_null("Events")
+	var tab_res: Resource = ResourceLoader.load("res://scenes/tabs/ai_settings_tab.tscn")
+	var main_res: Resource = ResourceLoader.load("res://scenes/main.tscn")
+	if not (tab_res is PackedScene) or not (main_res is PackedScene) or events == null:
+		check_fn.call(false, "AI Settings and Main scenes loaded for Save Key checks")
+		return
+
+	var prev_prov: String = str(data_store.get(&"provider"))
+	var prev_url: String = str(data_store.get(&"custom_base_url"))
+	var prev_key: String = str(data_store.get(&"custom_api_key"))
+	var prev_model: String = str(data_store.get(&"custom_model"))
+
+	data_store.set(&"provider", "custom")
+	data_store.set(&"custom_base_url", "")
+	data_store.set(&"custom_api_key", "")
+	data_store.set(&"custom_model", "")
+
+	var tab_node: Control = (tab_res as PackedScene).instantiate() as Control
+	var main_node: Control = (main_res as PackedScene).instantiate() as Control
+	root.add_child(tab_node)
+	root.add_child(main_node)
+
+	var cloud_ui_v: Variant = tab_node.get(&"_cloud_ui")
+	var cloud_ui: Dictionary = cloud_ui_v if cloud_ui_v is Dictionary else {}
+	var has_all_fetch: bool = true
+	for pid: String in ["claude", "openai", "custom"]:
+		var refs: Dictionary = cloud_ui.get(pid, {}) as Dictionary
+		if not refs.has("fetch_btn") or not refs.has("preset_opt"):
+			has_all_fetch = false
+	check_fn.call(
+		has_all_fetch,
+		"AISettingsTab renders Fetch Models button and dropdown on Claude, OpenAI, and Custom"
+	)
+
+	var custom_refs: Dictionary = cloud_ui.get("custom", {}) as Dictionary
+	(custom_refs["url_edit"] as LineEdit).text = "https://openrouter.ai/api/v1"
+	(custom_refs["key_edit"] as LineEdit).text = "sk-or-smoke-key"
+	(custom_refs["model_edit"] as LineEdit).text = "anthropic/claude-sonnet-4"
+
+	var provider_signals: Array[String] = []
+	var on_prov: Callable = func(p: String, m: String) -> void:
+		provider_signals.append("%s:%s" % [p, m])
+	events.connect(&"provider_changed", on_prov)
+	tab_node.call(&"_on_cloud_save_key_pressed", "custom")
+	events.disconnect(&"provider_changed", on_prov)
+
+	var status_btn: Button = main_node.get(&"_ai_status_btn") as Button
+	var status_txt: String = status_btn.text if status_btn != null else ""
+	check_fn.call(
+		str(data_store.get(&"custom_base_url")) == "https://openrouter.ai/api/v1"
+		and str(data_store.get(&"custom_model")) == "anthropic/claude-sonnet-4"
+		and not provider_signals.is_empty()
+		and status_txt.contains("Ready"),
+		"Custom Save Key persists URL/key/model and turns header badge Ready (got: %s)"
+		% status_txt
+	)
+
+	var fetched_list: Array[String] = [
+		"deepseek/deepseek-chat",
+		"anthropic/claude-sonnet-4"
+	]
+	events.emit_signal(&"provider_models_fetched", "custom", true, fetched_list, "Loaded 2")
+	var custom_opt: OptionButton = custom_refs["preset_opt"] as OptionButton
+	check_fn.call(
+		not custom_opt.disabled
+		and custom_opt.item_count == 2
+		and custom_opt.get_item_text(custom_opt.selected) == "anthropic/claude-sonnet-4",
+		"provider_models_fetched populates Custom dropdown and preserves selected model"
+	)
+
+	tab_node.free()
+	main_node.free()
+	data_store.set(&"provider", prev_prov)
+	data_store.set(&"custom_base_url", prev_url)
+	data_store.set(&"custom_api_key", prev_key)
+	data_store.set(&"custom_model", prev_model)
+	data_store.call(&"save_settings")

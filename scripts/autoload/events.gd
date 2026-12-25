@@ -77,6 +77,15 @@ signal gemini_test_completed(success: bool, message: String)
 @warning_ignore("unused_signal")
 signal gemini_models_fetched(success: bool, models: Array[String], message: String)
 
+## Emitted when live provider model list fetch completes (`claude`, `openai`, `custom`).
+@warning_ignore("unused_signal")
+signal provider_models_fetched(
+	provider: String,
+	success: bool,
+	models: Array[String],
+	message: String
+)
+
 ## Emitted by Propp Lab to populate Beat Studio with a structured parsed formula payload.
 @warning_ignore("unused_signal")
 signal send_formula_to_studio(

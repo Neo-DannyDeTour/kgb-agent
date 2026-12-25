@@ -225,9 +225,29 @@ const STRINGS_V2: Dictionary = {
 		"en": "Fetching live Gemini models...",
 		"ru": "Загрузка списка моделей Gemini..."
 	},
+	"fetching_provider_models_msg": {
+		"en": "Fetching live models...",
+		"ru": "Загрузка списка моделей..."
+	},
+	"custom_models_not_fetched": {
+		"en": "Click Fetch Models to load list...",
+		"ru": "Нажмите «Загрузить модели»..."
+	},
 	"fetched_models_fmt": {
 		"en": "Loaded %d live models.",
 		"ru": "Загружено моделей: %d."
+	},
+	"err_model_not_found_fmt": {
+		"en": "Model '%s' not found on this endpoint. Pick a valid ID or click Fetch Models.",
+		"ru": "Модель «%s» не найдена на эндпоинте. Выберите валидный ID или загрузите модели."
+	},
+	"warn_custom_model_unverified_fmt": {
+		"en": "Endpoint responded (HTTP 200), but model '%s' could not be verified from /models.",
+		"ru": "Эндпоинт ответил (HTTP 200), но модель «%s» не удалось проверить через /models."
+	},
+	"err_no_models_returned": {
+		"en": "Endpoint returned no models.",
+		"ru": "Эндпоинт не вернул список моделей."
 	},
 	"propp_quickstart_hdr": {
 		"en": "QUICK START: HOW PROPP WORKS",

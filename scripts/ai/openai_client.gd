@@ -45,11 +45,17 @@ var _http_client: HTTPClient = HTTPClient.new()
 ## One-shot HTTPRequest for API key and endpoint verification.
 var _test_http: HTTPRequest = HTTPRequest.new()
 
+## One-shot HTTPRequest for live model catalog fetches.
+var _models_http: HTTPRequest = HTTPRequest.new()
+
 ## Active provider identifier (`"openai"` or `"custom"`).
 var _active_provider_id: String = "openai"
 
 ## Provider identifier for in-flight connection test.
 var _test_provider_id: String = "openai"
+
+## Provider identifier for in-flight model list fetch.
+var _models_provider_id: String = "openai"
 
 ## Model name displayed in connection test success feedback.
 var _test_model_name: String = ""
@@ -95,6 +101,9 @@ func _ready() -> void:
 	_test_http.max_redirects = 0
 	add_child(_test_http)
 	_test_http.request_completed.connect(_on_test_completed)
+	_models_http.max_redirects = 0
+	add_child(_models_http)
+	_models_http.request_completed.connect(_on_models_completed)
 
 
 ## Polls non-blocking HTTP/HTTPS SSE client within the per-frame budget while streaming.
@@ -266,7 +275,7 @@ func stop_stream() -> void:
 	_finish_stream(false, "")
 
 
-## Verifies endpoint via `GET <base_url>/models` and emits [signal Events.provider_test_completed].
+## Verifies endpoint and model availability via `GET <base_url>/models`.
 func test_connection(
 	provider_id: String,
 	base_url: String,
@@ -296,6 +305,14 @@ func test_connection(
 		Events.provider_test_completed.emit(pid, false, Loc.t("err_api_key_empty"))
 		return
 
+	if _test_model_name.is_empty():
+		Events.provider_test_completed.emit(
+			pid,
+			false,
+			Loc.t("err_provider_model_empty_fmt") % _label_for(pid)
+		)
+		return
+
 	if _test_http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
 		_test_http.cancel_request()
 
@@ -307,6 +324,73 @@ func test_connection(
 	var err: Error = _test_http.request(url, headers, HTTPClient.METHOD_GET)
 	if err != OK:
 		Events.provider_test_completed.emit(pid, false, "HTTP request failed: %d" % err)
+
+
+## Fetches live model IDs via `GET <base_url>/models` and emits `provider_models_fetched`.
+func fetch_models(provider_id: String, base_url: String, api_key: String) -> void:
+	var pid: String = provider_id.strip_edges()
+	if pid.is_empty():
+		pid = "openai"
+	_models_provider_id = pid
+	var empty_models: Array[String] = []
+
+	var clean_url: String = base_url.strip_edges()
+	if clean_url.is_empty() and pid == "openai":
+		clean_url = OPENAI_BASE_URL
+	var parsed_url: Dictionary = _parse_base_url(clean_url)
+	if str(parsed_url.get("host", "")).is_empty():
+		var parse_err: String = str(parsed_url.get("error", ""))
+		if parse_err.is_empty():
+			parse_err = Loc.t("err_base_url_invalid")
+		Events.provider_models_fetched.emit(pid, false, empty_models, parse_err)
+		return
+
+	var clean_key: String = api_key.strip_edges()
+	var use_tls: bool = bool(parsed_url.get("use_tls", true))
+	if clean_key.is_empty() and (use_tls or pid == "openai"):
+		Events.provider_models_fetched.emit(pid, false, empty_models, Loc.t("err_api_key_empty"))
+		return
+
+	if _models_http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
+		_models_http.cancel_request()
+
+	var headers: PackedStringArray = PackedStringArray()
+	if not clean_key.is_empty():
+		headers.append("Authorization: Bearer " + clean_key)
+
+	var url: String = str(parsed_url.get("normalized_url", "")) + "/models"
+	var err: Error = _models_http.request(url, headers, HTTPClient.METHOD_GET)
+	if err != OK:
+		Events.provider_models_fetched.emit(
+			pid,
+			false,
+			empty_models,
+			"HTTP request failed: %d" % err
+		)
+
+
+## Parses an OpenAI-compatible `/models` JSON response into `{"valid": bool, "models": Array}`.
+static func parse_models_response(raw_body: String) -> Dictionary:
+	var models: Array[String] = []
+	var json: JSON = JSON.new()
+	if json.parse(raw_body) != OK or not (json.data is Dictionary):
+		return {"valid": false, "models": models}
+	var root: Dictionary = json.data as Dictionary
+	var data_var: Variant = root.get("data")
+	if not (data_var is Array):
+		return {"valid": false, "models": models}
+	var seen: Dictionary = {}
+	var data_arr: Array = data_var
+	for item_var: Variant in data_arr:
+		if not (item_var is Dictionary):
+			continue
+		var entry: Dictionary = item_var
+		var model_id: String = str(entry.get("id", "")).strip_edges()
+		if not model_id.is_empty() and not seen.has(model_id):
+			seen[model_id] = true
+			models.append(model_id)
+	models.sort()
+	return {"valid": true, "models": models}
 
 
 ## Parses `http(s)://host[:port][/base_path]` into validated connection components.
@@ -605,15 +689,25 @@ func _finish_stream(has_error: bool, error_msg: String) -> void:
 
 ## Returns display label for current active provider ID.
 func _label() -> String:
+	return _label_for(_active_provider_id)
+
+
+## Returns display label for a given provider ID (`"openai"` or `"custom"`).
+func _label_for(provider_id: String) -> String:
 	return (
 		Loc.t("provider_openai_name")
-		if _active_provider_id == "openai"
+		if provider_id == "openai"
 		else Loc.t("provider_custom_name")
 	)
 
 
 ## Extracts human-readable error message from OpenAI-compatible JSON error body.
-func _extract_api_error(raw_body: String, response_code: int) -> String:
+func _extract_api_error(
+	raw_body: String,
+	response_code: int,
+	provider_id: String = ""
+) -> String:
+	var lbl: String = _label() if provider_id.is_empty() else _label_for(provider_id)
 	var parsed: Variant = JSON.parse_string(raw_body)
 	if parsed is Dictionary:
 		var root: Dictionary = parsed
@@ -622,10 +716,10 @@ func _extract_api_error(raw_body: String, response_code: int) -> String:
 			var err_dict: Dictionary = err_var
 			var msg_var: Variant = err_dict.get("message")
 			if msg_var != null:
-				return "%s API %d: %s" % [_label(), response_code, str(msg_var)]
+				return "%s API %d: %s" % [lbl, response_code, str(msg_var)]
 		elif err_var != null:
-			return "%s API %d: %s" % [_label(), response_code, str(err_var)]
-	return "%s API error %d" % [_label(), response_code]
+			return "%s API %d: %s" % [lbl, response_code, str(err_var)]
+	return "%s API error %d" % [lbl, response_code]
 
 
 ## Handles connection test completion for OpenAI or Custom endpoint verification.
@@ -643,16 +737,94 @@ func _on_test_completed(
 		)
 		return
 	var body_str: String = body.get_string_from_utf8()
-	if response_code == 200:
-		var ok_msg: String = "Connected to %s" % (
-			"OpenAI" if _test_provider_id == "openai" else "Custom API"
-		)
-		if not _test_model_name.is_empty():
-			ok_msg += " (%s)" % _test_model_name
-		Events.provider_test_completed.emit(_test_provider_id, true, ok_msg)
-	else:
-		var prev_id: String = _active_provider_id
-		_active_provider_id = _test_provider_id
-		var err_msg: String = _extract_api_error(body_str, response_code)
-		_active_provider_id = prev_id
+	if response_code != 200:
+		var err_msg: String = _extract_api_error(body_str, response_code, _test_provider_id)
 		Events.provider_test_completed.emit(_test_provider_id, false, err_msg)
+		return
+
+	var target_model: String = _test_model_name.strip_edges()
+	if target_model.is_empty():
+		Events.provider_test_completed.emit(
+			_test_provider_id,
+			false,
+			Loc.t("err_provider_model_empty_fmt") % _label_for(_test_provider_id)
+		)
+		return
+
+	var parsed: Dictionary = parse_models_response(body_str)
+	var models: Array[String] = []
+	var models_var: Variant = parsed.get("models")
+	if models_var is Array:
+		models.assign(models_var as Array)
+	if models.is_empty():
+		if _test_provider_id == "custom":
+			Events.provider_test_completed.emit(
+				_test_provider_id,
+				false,
+				Loc.t("warn_custom_model_unverified_fmt") % target_model
+			)
+		else:
+			Events.provider_test_completed.emit(
+				_test_provider_id,
+				false,
+				Loc.t("err_model_not_found_fmt") % target_model
+			)
+		return
+
+	if not models.has(target_model):
+		Events.provider_test_completed.emit(
+			_test_provider_id,
+			false,
+			Loc.t("err_model_not_found_fmt") % target_model
+		)
+		return
+
+	var ok_msg: String = "Connected to %s (%s)" % [
+		"OpenAI" if _test_provider_id == "openai" else "Custom API",
+		target_model
+	]
+	Events.provider_test_completed.emit(_test_provider_id, true, ok_msg)
+
+
+## Handles live `/models` catalog fetch completion for OpenAI or Custom endpoints.
+func _on_models_completed(
+	result: int,
+	response_code: int,
+	_headers: PackedStringArray,
+	body: PackedByteArray
+) -> void:
+	var empty_models: Array[String] = []
+	if result != HTTPRequest.RESULT_SUCCESS:
+		Events.provider_models_fetched.emit(
+			_models_provider_id,
+			false,
+			empty_models,
+			"Network failure (code %d)" % result
+		)
+		return
+	var body_str: String = body.get_string_from_utf8()
+	if response_code != 200:
+		var err_msg: String = _extract_api_error(body_str, response_code, _models_provider_id)
+		Events.provider_models_fetched.emit(_models_provider_id, false, empty_models, err_msg)
+		return
+
+	var parsed: Dictionary = parse_models_response(body_str)
+	var models: Array[String] = []
+	var models_var: Variant = parsed.get("models")
+	if models_var is Array:
+		models.assign(models_var as Array)
+	if models.is_empty():
+		Events.provider_models_fetched.emit(
+			_models_provider_id,
+			false,
+			empty_models,
+			Loc.t("err_no_models_returned")
+		)
+		return
+
+	Events.provider_models_fetched.emit(
+		_models_provider_id,
+		true,
+		models,
+		Loc.t("fetched_models_fmt") % models.size()
+	)

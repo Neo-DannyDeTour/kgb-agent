@@ -133,6 +133,8 @@ static func run_all(
 	SmokeFwPromptChecksCls._test_framework_compiler_all_ten(ai_backend, check_fn)
 	SmokeAiRoutingChecksCls._test_beat_studio_stream_isolation(root, data_store, check_fn)
 	SmokeAiClientsChecksCls._test_gemini_migration_and_headers(data_store, check_fn)
+	SmokeAiClientsChecksCls._test_cloud_model_verification_and_fetch(root, check_fn)
+	SmokeAiClientsChecksCls._test_custom_save_key_and_fetch_ui(root, data_store, check_fn)
 
 
 ## Verifies V1->V2 migration of an in-memory Bella Tunnel Vision project dict.

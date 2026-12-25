@@ -50,6 +50,12 @@ var _http_client: HTTPClient = HTTPClient.new()
 ## One-shot HTTPRequest for API key verification against `/v1/models`.
 var _test_http: HTTPRequest = HTTPRequest.new()
 
+## One-shot HTTPRequest for live Claude model catalog fetches.
+var _models_http: HTTPRequest = HTTPRequest.new()
+
+## Requested model ID for in-flight connection test.
+var _test_model_name: String = ""
+
 ## Pending JSON request body.
 var _pending_body: String = ""
 
@@ -91,6 +97,9 @@ func _ready() -> void:
 	_test_http.max_redirects = 0
 	add_child(_test_http)
 	_test_http.request_completed.connect(_on_test_completed)
+	_models_http.max_redirects = 0
+	add_child(_models_http)
+	_models_http.request_completed.connect(_on_models_completed)
 
 
 ## Polls non-blocking TLS SSE client within the per-frame budget while streaming.
@@ -197,17 +206,25 @@ func stop_stream() -> void:
 	_finish_stream(false, "")
 
 
-## Verifies API key via `GET /v1/models` and emits [signal Events.provider_test_completed].
-func test_connection(api_key: String, _model_name: String = "") -> void:
+## Verifies API key and model availability via `GET /v1/models`.
+func test_connection(api_key: String, model_name: String = "") -> void:
 	var clean_key: String = api_key.strip_edges()
+	_test_model_name = model_name.strip_edges()
 	if clean_key.is_empty():
 		Events.provider_test_completed.emit("claude", false, Loc.t("err_api_key_empty"))
+		return
+	if _test_model_name.is_empty():
+		Events.provider_test_completed.emit(
+			"claude",
+			false,
+			Loc.t("err_provider_model_empty_fmt") % Loc.t("provider_claude_name")
+		)
 		return
 
 	if _test_http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
 		_test_http.cancel_request()
 
-	var url: String = "https://%s/v1/models" % HOST
+	var url: String = "https://%s/v1/models?limit=100" % HOST
 	var headers: PackedStringArray = PackedStringArray([
 		"x-api-key: " + clean_key,
 		"anthropic-version: " + API_VERSION
@@ -215,6 +232,55 @@ func test_connection(api_key: String, _model_name: String = "") -> void:
 	var err: Error = _test_http.request(url, headers, HTTPClient.METHOD_GET)
 	if err != OK:
 		Events.provider_test_completed.emit("claude", false, "HTTP request failed: %d" % err)
+
+
+## Fetches live Claude models via `GET /v1/models` and emits `provider_models_fetched`.
+func fetch_models(api_key: String) -> void:
+	var clean_key: String = api_key.strip_edges()
+	var empty_models: Array[String] = []
+	if clean_key.is_empty():
+		Events.provider_models_fetched.emit("claude", false, empty_models, Loc.t("err_api_key_empty"))
+		return
+
+	if _models_http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
+		_models_http.cancel_request()
+
+	var url: String = "https://%s/v1/models?limit=100" % HOST
+	var headers: PackedStringArray = PackedStringArray([
+		"x-api-key: " + clean_key,
+		"anthropic-version: " + API_VERSION
+	])
+	var err: Error = _models_http.request(url, headers, HTTPClient.METHOD_GET)
+	if err != OK:
+		Events.provider_models_fetched.emit(
+			"claude",
+			false,
+			empty_models,
+			"HTTP request failed: %d" % err
+		)
+
+
+## Parses Anthropic `/v1/models` JSON response into `{"valid": bool, "models": Array}`.
+static func parse_models_response(raw_body: String) -> Dictionary:
+	var models: Array[String] = []
+	var json: JSON = JSON.new()
+	if json.parse(raw_body) != OK or not (json.data is Dictionary):
+		return {"valid": false, "models": models}
+	var root: Dictionary = json.data as Dictionary
+	var data_var: Variant = root.get("data")
+	if not (data_var is Array):
+		return {"valid": false, "models": models}
+	var seen: Dictionary = {}
+	var data_arr: Array = data_var
+	for item_var: Variant in data_arr:
+		if not (item_var is Dictionary):
+			continue
+		var entry: Dictionary = item_var
+		var model_id: String = str(entry.get("id", "")).strip_edges()
+		if not model_id.is_empty() and not seen.has(model_id):
+			seen[model_id] = true
+			models.append(model_id)
+	return {"valid": true, "models": models}
 
 
 ## Handles HTTPClient status transitions while establishing TLS connection.
@@ -384,7 +450,7 @@ func _extract_api_error(raw_body: String, response_code: int) -> String:
 	return "Claude API error %d" % response_code
 
 
-## Handles connection test completion for Anthropic API key verification.
+## Handles connection test completion for Anthropic API key and model verification.
 func _on_test_completed(
 	result: int,
 	response_code: int,
@@ -395,11 +461,86 @@ func _on_test_completed(
 		Events.provider_test_completed.emit("claude", false, "Network failure (code %d)" % result)
 		return
 	var body_str: String = body.get_string_from_utf8()
-	if response_code == 200:
-		Events.provider_test_completed.emit("claude", true, "Connected to Anthropic Claude")
-	else:
+	if response_code != 200:
 		Events.provider_test_completed.emit(
 			"claude",
 			false,
 			_extract_api_error(body_str, response_code)
 		)
+		return
+
+	var target_model: String = _test_model_name.strip_edges()
+	if target_model.is_empty():
+		Events.provider_test_completed.emit(
+			"claude",
+			false,
+			Loc.t("err_provider_model_empty_fmt") % Loc.t("provider_claude_name")
+		)
+		return
+
+	var parsed: Dictionary = parse_models_response(body_str)
+	var models: Array[String] = []
+	var models_var: Variant = parsed.get("models")
+	if models_var is Array:
+		models.assign(models_var as Array)
+	if not models.has(target_model):
+		Events.provider_test_completed.emit(
+			"claude",
+			false,
+			Loc.t("err_model_not_found_fmt") % target_model
+		)
+		return
+
+	Events.provider_test_completed.emit(
+		"claude",
+		true,
+		"Connected to Anthropic Claude (%s)" % target_model
+	)
+
+
+## Handles live `/v1/models` catalog fetch completion for Anthropic Claude.
+func _on_models_completed(
+	result: int,
+	response_code: int,
+	_headers: PackedStringArray,
+	body: PackedByteArray
+) -> void:
+	var empty_models: Array[String] = []
+	if result != HTTPRequest.RESULT_SUCCESS:
+		Events.provider_models_fetched.emit(
+			"claude",
+			false,
+			empty_models,
+			"Network failure (code %d)" % result
+		)
+		return
+	var body_str: String = body.get_string_from_utf8()
+	if response_code != 200:
+		Events.provider_models_fetched.emit(
+			"claude",
+			false,
+			empty_models,
+			_extract_api_error(body_str, response_code)
+		)
+		return
+
+	var parsed: Dictionary = parse_models_response(body_str)
+	var models: Array[String] = []
+	var models_var: Variant = parsed.get("models")
+	if models_var is Array:
+		models.assign(models_var as Array)
+	if models.is_empty():
+		Events.provider_models_fetched.emit(
+			"claude",
+			false,
+			empty_models,
+			Loc.t("err_no_models_returned")
+		)
+		return
+
+	Events.provider_models_fetched.emit(
+		"claude",
+		true,
+		models,
+		Loc.t("fetched_models_fmt") % models.size()
+	)
