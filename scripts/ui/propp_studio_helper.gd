@@ -28,22 +28,27 @@ static func build_stage2_propp_ui(
 ) -> Dictionary:
 	var arch_panel: PanelContainer = PanelContainer.new()
 	arch_panel.name = "ProppArchetypesPanel"
+	arch_panel.clip_contents = true
 	arch_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	arch_panel.add_theme_stylebox_override(
 		&"panel",
 		ThemeBuilder.make_flat_box(ThemeBuilder.BG_ELEVATED, ThemeBuilder.BORDER, 4, 10, 8)
 	)
 	var arch_vbox: VBoxContainer = VBoxContainer.new()
+	arch_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	arch_vbox.add_theme_constant_override(&"separation", 6)
 	arch_panel.add_child(arch_vbox)
 
 	var hdr_row: HBoxContainer = HBoxContainer.new()
+	hdr_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hdr_row.add_theme_constant_override(&"separation", 8)
 	arch_vbox.add_child(hdr_row)
 
 	var arch_hdr: Label = Label.new()
 	arch_hdr.name = "ProppArchetypesHeader"
 	arch_hdr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	arch_hdr.clip_text = true
+	arch_hdr.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	arch_hdr.add_theme_font_size_override(&"font_size", 14)
 	hdr_row.add_child(arch_hdr)
 
@@ -70,14 +75,19 @@ static func build_stage2_propp_ui(
 		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_theme_constant_override(&"separation", 6)
 		var lbl: Label = Label.new()
-		lbl.custom_minimum_size = Vector2(124, 0)
+		lbl.custom_minimum_size = Vector2(110, 0)
+		lbl.clip_text = true
+		lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		lbl.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		lbl.add_theme_font_size_override(&"font_size", 12)
 		row.add_child(lbl)
 
 		var picker: OptionButton = OptionButton.new()
 		picker.name = "ProppArchetypePicker_%s" % key
-		picker.custom_minimum_size = Vector2(150, 0)
+		picker.custom_minimum_size = Vector2(100, 0)
 		picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		picker.clip_text = true
+		picker.fit_to_longest_item = false
 		picker.add_theme_font_size_override(&"font_size", 12)
 		picker.add_item("", 0)
 		picker.set_item_metadata(0, "")
@@ -85,6 +95,7 @@ static func build_stage2_propp_ui(
 
 		var edit: LineEdit = LineEdit.new()
 		edit.name = "ProppArchetype_%s" % key
+		edit.custom_minimum_size = Vector2(80, 0)
 		edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		edit.add_theme_font_size_override(&"font_size", 12)
 		row.add_child(edit)
@@ -108,12 +119,15 @@ static func build_stage2_propp_ui(
 	var sum_panel: PanelContainer = PanelContainer.new()
 	sum_panel.name = "ProppFormulaSummaryPanel"
 	sum_panel.visible = false
+	sum_panel.clip_contents = true
+	sum_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sum_panel.add_theme_stylebox_override(
 		&"panel",
 		ThemeBuilder.make_flat_box(ThemeBuilder.BG_ELEVATED, ThemeBuilder.ACCENT, 4, 8, 6)
 	)
 	var sum_lbl: Label = Label.new()
 	sum_lbl.name = "ProppFormulaSummaryLabel"
+	sum_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sum_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sum_lbl.add_theme_font_size_override(&"font_size", 12)
 	sum_panel.add_child(sum_lbl)

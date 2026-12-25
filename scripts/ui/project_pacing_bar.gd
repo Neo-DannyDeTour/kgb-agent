@@ -29,6 +29,7 @@ var _histogram_row: HBoxContainer = null
 func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
+	clip_contents = true
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_build_ui()
 	apply_localization()

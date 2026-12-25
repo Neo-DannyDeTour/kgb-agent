@@ -183,7 +183,7 @@ theme_override_constants/separation = 6
 
 [node name="MatrixToolbar" type="HFlowContainer" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane"]
 layout_mode = 2
-theme_override_constants/h_separation = 8
+theme_override_constants/h_separation = 6
 theme_override_constants/v_separation = 4
 
 [node name="ActsLabel" type="Label" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
@@ -193,7 +193,7 @@ text = "Acts:"
 
 [node name="ActsSpin" type="SpinBox" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(68, 0)
+custom_minimum_size = Vector2(64, 0)
 layout_mode = 2
 min_value = 1.0
 max_value = 5.0
@@ -206,7 +206,7 @@ text = "Cols/Act:"
 
 [node name="ColsSpin" type="SpinBox" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(68, 0)
+custom_minimum_size = Vector2(64, 0)
 layout_mode = 2
 min_value = 1.0
 max_value = 6.0
@@ -214,12 +214,48 @@ value = 3.0
 
 [node name="DeckOption" type="OptionButton" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(165, 0)
+custom_minimum_size = Vector2(140, 0)
 layout_mode = 2
 clip_text = true
 fit_to_longest_item = false
 
-[node name="SceneTargetSpin" type="SpinBox" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
+[node name="MatrixSearchEdit" type="LineEdit" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(150, 0)
+layout_mode = 2
+placeholder_text = "Filter beats by title, synopsis, tag..."
+clear_button_enabled = true
+
+[node name="ColorFilterOption" type="OptionButton" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(100, 0)
+layout_mode = 2
+
+[node name="PacingToggleBtn" type="Button" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+text = "Pacing"
+
+[node name="MatrixToolsToggleBtn" type="Button" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+text = "Tools ▸"
+
+[node name="SaveProjectBtn" type="Button" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Save Project"
+
+[node name="MatrixSecondaryRow" type="HFlowContainer" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 4
+
+[node name="SceneTargetSpin" type="SpinBox" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixSecondaryRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(72, 0)
 layout_mode = 2
@@ -227,48 +263,31 @@ min_value = 1.0
 max_value = 200.0
 value = 36.0
 
-[node name="SceneCountBadge" type="Label" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
+[node name="SceneCountBadge" type="Label" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixSecondaryRow"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "0 / 36 scenes"
 
-[node name="ClearMatrixBtn" type="Button" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
+[node name="ClearMatrixBtn" type="Button" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixSecondaryRow"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Clear Table"
 
-[node name="SaveProjectBtn" type="Button" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "Save Project"
-
-[node name="MatrixSearchEdit" type="LineEdit" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(165, 0)
-layout_mode = 2
-placeholder_text = "Filter beats by title, synopsis, tag..."
-clear_button_enabled = true
-
-[node name="ColorFilterOption" type="OptionButton" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(110, 0)
-layout_mode = 2
-
-[node name="BulkBankBtn" type="Button" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
+[node name="BulkBankBtn" type="Button" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixSecondaryRow"]
 unique_name_in_owner = true
 layout_mode = 2
 disabled = true
 text = "Send to Bank"
 
-[node name="BulkColorBtn" type="MenuButton" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
+[node name="BulkColorBtn" type="MenuButton" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixSecondaryRow"]
 unique_name_in_owner = true
 layout_mode = 2
 disabled = true
 flat = false
 text = "Tag Color"
 
-[node name="MultiSelectHint" type="Label" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
+[node name="MultiSelectHint" type="Label" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixSecondaryRow"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.607843, 0.639216, 0.690196, 1)
@@ -279,13 +298,14 @@ text = ""
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
+horizontal_scroll_mode = 0
 
-[node name="ActsHBox" type="HBoxContainer" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixScroll"]
+[node name="ActsVBox" type="VBoxContainer" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixScroll"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
-theme_override_constants/separation = 26
+theme_override_constants/separation = 12
 
 [node name="BacktrackingPanel" type="PanelContainer" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane"]
 unique_name_in_owner = true
@@ -339,33 +359,6 @@ layout_mode = 2
 theme_override_constants/h_separation = 6
 theme_override_constants/v_separation = 4
 
-[node name="CountLabel" type="Label" parent="RootVBox/Stage1Pane/Stage1Split/BankPane/BankVBox/BankToolbar"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "Beats:"
-
-[node name="BeatCountSpin" type="SpinBox" parent="RootVBox/Stage1Pane/Stage1Split/BankPane/BankVBox/BankToolbar"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(68, 0)
-layout_mode = 2
-min_value = 1.0
-max_value = 55.0
-value = 6.0
-
-[node name="MergeLabel" type="Label" parent="RootVBox/Stage1Pane/Stage1Split/BankPane/BankVBox/BankToolbar"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "Merge%:"
-
-[node name="MergeSpin" type="SpinBox" parent="RootVBox/Stage1Pane/Stage1Split/BankPane/BankVBox/BankToolbar"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(74, 0)
-layout_mode = 2
-max_value = 100.0
-step = 5.0
-value = 25.0
-suffix = "%"
-
 [node name="RollBankBtn" type="Button" parent="RootVBox/Stage1Pane/Stage1Split/BankPane/BankVBox/BankToolbar"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -386,7 +379,47 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "+ Custom Card"
 
-[node name="ClearBankBtn" type="Button" parent="RootVBox/Stage1Pane/Stage1Split/BankPane/BankVBox/BankToolbar"]
+[node name="BankOptionsToggleBtn" type="Button" parent="RootVBox/Stage1Pane/Stage1Split/BankPane/BankVBox/BankToolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+text = "Roll/Merge ▸"
+
+[node name="BankOptionsRow" type="HFlowContainer" parent="RootVBox/Stage1Pane/Stage1Split/BankPane/BankVBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 4
+
+[node name="CountLabel" type="Label" parent="RootVBox/Stage1Pane/Stage1Split/BankPane/BankVBox/BankOptionsRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Beats:"
+
+[node name="BeatCountSpin" type="SpinBox" parent="RootVBox/Stage1Pane/Stage1Split/BankPane/BankVBox/BankOptionsRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(68, 0)
+layout_mode = 2
+min_value = 1.0
+max_value = 55.0
+value = 6.0
+
+[node name="MergeLabel" type="Label" parent="RootVBox/Stage1Pane/Stage1Split/BankPane/BankVBox/BankOptionsRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Merge%:"
+
+[node name="MergeSpin" type="SpinBox" parent="RootVBox/Stage1Pane/Stage1Split/BankPane/BankVBox/BankOptionsRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(74, 0)
+layout_mode = 2
+max_value = 100.0
+step = 5.0
+value = 25.0
+suffix = "%"
+
+[node name="ClearBankBtn" type="Button" parent="RootVBox/Stage1Pane/Stage1Split/BankPane/BankVBox/BankOptionsRow"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Clear Bank"
@@ -437,12 +470,14 @@ text = "Approve Beats  →"
 [node name="Stage2Pane" type="VBoxContainer" parent="RootVBox"]
 unique_name_in_owner = true
 visible = false
+clip_contents = true
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 theme_override_constants/separation = 8
 
 [node name="Stage2Scroll" type="ScrollContainer" parent="RootVBox/Stage2Pane"]
+clip_contents = true
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -613,15 +648,20 @@ placeholder_text = "Paste existing plot outline, level flow, or Propp formula no
 wrap_mode = 1
 
 [node name="MacroPanel" type="PanelContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form"]
+clip_contents = true
 layout_mode = 2
+size_flags_horizontal = 3
 
 [node name="MacroVBox" type="VBoxContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/MacroPanel"]
 layout_mode = 2
+size_flags_horizontal = 3
 theme_override_constants/separation = 6
 
-[node name="MacroRow" type="HBoxContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/MacroPanel/MacroVBox"]
+[node name="MacroRow" type="HFlowContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/MacroPanel/MacroVBox"]
 layout_mode = 2
-theme_override_constants/separation = 8
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 6
 
 [node name="MacroLabel" type="Label" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/MacroPanel/MacroVBox/MacroRow"]
 unique_name_in_owner = true
@@ -631,7 +671,7 @@ text = "Macro Framework:"
 
 [node name="FrameworkOption" type="OptionButton" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/MacroPanel/MacroVBox/MacroRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(150, 0)
+custom_minimum_size = Vector2(140, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 clip_text = true
@@ -645,15 +685,17 @@ text = "Subtype / Variant:"
 
 [node name="SubtypeOption" type="OptionButton" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/MacroPanel/MacroVBox/MacroRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(150, 0)
+custom_minimum_size = Vector2(140, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 clip_text = true
 fit_to_longest_item = false
 
-[node name="CraftRow" type="HBoxContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/MacroPanel/MacroVBox"]
+[node name="CraftRow" type="HFlowContainer" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/MacroPanel/MacroVBox"]
 layout_mode = 2
-theme_override_constants/separation = 8
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 6
 
 [node name="CraftLensLabel" type="Label" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/MacroPanel/MacroVBox/CraftRow"]
 unique_name_in_owner = true
@@ -663,7 +705,7 @@ text = "Craft Lens:"
 
 [node name="CraftLensOption" type="OptionButton" parent="RootVBox/Stage2Pane/Stage2Scroll/Stage2Form/MacroPanel/MacroVBox/CraftRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(240, 0)
+custom_minimum_size = Vector2(160, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 clip_text = true

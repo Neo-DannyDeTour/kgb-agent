@@ -77,6 +77,8 @@ var _bank_cards_by_uid: Dictionary = {}
 var _placed_count: int = 0
 var _bt_count: int = 0
 var _collapsed_acts: Dictionary = {}
+var _act_headers: Dictionary = {}
+var _act_bodies: Dictionary = {}
 var _search_query: String = ""
 var _color_filter: String = ""
 var _pending_shrink_acts: int = 3
@@ -108,7 +110,12 @@ var _review_dialog: PostGenReviewDialogCls = null
 @onready var _color_filter_option: OptionButton = %ColorFilterOption
 @onready var _bulk_bank_btn: Button = %BulkBankBtn
 @onready var _bulk_color_btn: MenuButton = %BulkColorBtn
-@onready var _acts_hbox: HBoxContainer = %ActsHBox
+@onready var _acts_vbox: VBoxContainer = %ActsVBox
+@onready var _pacing_toggle_btn: Button = %PacingToggleBtn
+@onready var _matrix_tools_toggle_btn: Button = %MatrixToolsToggleBtn
+@onready var _matrix_secondary_row: HFlowContainer = %MatrixSecondaryRow
+@onready var _bank_options_toggle_btn: Button = %BankOptionsToggleBtn
+@onready var _bank_options_row: HFlowContainer = %BankOptionsRow
 @onready var _matrix_scroll: ScrollContainer = $RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixScroll
 @onready var _matrix_pane: VBoxContainer = $RootVBox/Stage1Pane/Stage1Split/MatrixPane
 @onready var _bank_pane: PanelContainer = %BankPane
@@ -242,7 +249,7 @@ func _handle_matrix_shortcut_op(do_dup: bool) -> bool:
 func _verify_invariants() -> void:
 	assert(_chapter_option != null and _undo_btn != null and _redo_btn != null)
 	assert(_stage1_pane != null and _stage2_pane != null and _stage3_pane != null)
-	assert(_acts_hbox != null and _bank_list != null and _prompt_edit != null)
+	assert(_acts_vbox != null and _bank_list != null and _prompt_edit != null)
 	assert(_framework_option != null and _subtype_option != null and _story_output != null)
 	assert(_craft_lens_option != null and _rich_examples_check != null)
 	assert(_characters_edit != null and _items_edit != null and _world_edit != null)
@@ -270,6 +277,7 @@ func _build_dialogs() -> void:
 		_stage2_pane, _strict_lore_check, _on_entities_changed
 	)
 	_pacing_bar = PacingBarCls.create_in(_stage1_pane, 0)
+	_pacing_bar.visible = false
 	_diag_panel = DiagnosticsPanelCls.create_in(_story_output.get_parent(), "treatment")
 	_diag_panel.fix_with_ai_requested.connect(_on_fix_story_with_ai_pressed)
 	_custom_card_dialog = BeatDeckControllerCls.create_custom_card_dialog(
@@ -324,6 +332,18 @@ func _connect_ui_signals() -> void:
 	_color_filter_option.item_selected.connect(_on_color_filter_selected)
 	_bulk_bank_btn.pressed.connect(_on_bulk_send_to_bank_pressed)
 	_bulk_color_btn.get_popup().id_pressed.connect(_on_bulk_color_selected)
+	_pacing_toggle_btn.toggled.connect(func(pressed: bool) -> void:
+		if _pacing_bar != null:
+			_pacing_bar.visible = pressed
+	)
+	_matrix_tools_toggle_btn.toggled.connect(func(pressed: bool) -> void:
+		_matrix_secondary_row.visible = pressed
+		_matrix_tools_toggle_btn.text = "Tools %s" % ("▾" if pressed else "▸")
+	)
+	_bank_options_toggle_btn.toggled.connect(func(pressed: bool) -> void:
+		_bank_options_row.visible = pressed
+		_bank_options_toggle_btn.text = "Roll/Merge %s" % ("▾" if pressed else "▸")
+	)
 	for ctrl_name: String in ["BankPane", "BankScroll", "BankList"]:
 		var ctrl_node: Node = get_node(NodePath("%" + ctrl_name))
 		if ctrl_node is Control:
@@ -609,8 +629,9 @@ func _rebuild_matrix_ui() -> void:
 		"color_filter": _color_filter
 	}
 	var stats: Dictionary = BeatSlotDialogCls.build_matrix_grid(
-		_acts_hbox, _get_active_matrix(), _get_active_cells(), self,
-		_selected_coord_set, _cells_by_coord, EntityRegistryCls.build_entity_map(_project), view_opts
+		_acts_vbox, _get_active_matrix(), _get_active_cells(), self,
+		_selected_coord_set, _cells_by_coord, EntityRegistryCls.build_entity_map(_project),
+		view_opts, _act_headers, _act_bodies
 	)
 	_placed_count = int(stats.get("placed", 0))
 	_bt_count = int(stats.get("bt_count", 0))
@@ -1110,10 +1131,20 @@ func _on_multi_cells_returned_to_bank(from_coords: Array[String]) -> void:
 		_rebuild_bank_ui()
 		_save_active_project(false, "Move %d beats to bank" % moved)
 
-## Handles Act header collapse, search/color filters, bulk selection actions, and bank edits.
+## Handles Act header collapse instantly (0ms) without rebuilding matrix cells.
 func _on_act_collapse_toggled(act_idx: int) -> void:
-	_collapsed_acts[act_idx] = not bool(_collapsed_acts.get(act_idx, false))
-	_rebuild_matrix_ui()
+	var collapsed: bool = not bool(_collapsed_acts.get(act_idx, false))
+	_collapsed_acts[act_idx] = collapsed
+	var body_var: Variant = _act_bodies.get(act_idx)
+	if is_instance_valid(body_var) and body_var is Control:
+		(body_var as Control).visible = not collapsed
+	var hdr_var: Variant = _act_headers.get(act_idx)
+	if is_instance_valid(hdr_var) and hdr_var is Button:
+		var hdr_btn: Button = hdr_var
+		var rest: String = hdr_btn.text
+		if rest.begins_with("▾") or rest.begins_with("▸"):
+			rest = rest.substr(1).strip_edges()
+		hdr_btn.text = "%s %s" % ["▸" if collapsed else "▾", rest]
 func _on_matrix_search_changed(new_text: String) -> void:
 	_search_query = new_text.strip_edges()
 	_rebuild_matrix_ui()
@@ -1215,8 +1246,7 @@ func _on_focus_beat_in_studio(
 	var needs_rebuild: bool = false
 	var pos: Vector3i = ScreenplayModelCls.parse_coord(coord_key)
 	if pos.x >= 0 and bool(_collapsed_acts.get(pos.x, false)):
-		_collapsed_acts[pos.x] = false
-		needs_rebuild = true
+		_on_act_collapse_toggled(pos.x)
 	if not _search_query.is_empty() or not _color_filter.is_empty():
 		var cell_v: Variant = _get_active_cells().get(coord_key)
 		var cell_d: Dictionary = cell_v if cell_v is Dictionary else {}

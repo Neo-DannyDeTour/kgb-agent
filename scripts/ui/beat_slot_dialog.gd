@@ -396,21 +396,25 @@ static func _get_act_header_box() -> StyleBoxFlat:
 	return _act_header_box
 
 
-## Rebuilds Stage 1 Act columns and cells, returning `{placed, has_bt, bt_count}`.
+## Rebuilds Stage 1 vertical collapsible Act accordions with responsive HFlowContainer wrapping.
 static func build_matrix_grid(
-	acts_hbox: HBoxContainer,
+	acts_container: BoxContainer,
 	matrix: Dictionary,
 	cells: Dictionary,
 	handler: Object,
 	selected_coord_set: Dictionary = {},
 	cells_by_coord: Dictionary = {},
 	entity_map: Dictionary = {},
-	view_opts: Dictionary = {}
+	view_opts: Dictionary = {},
+	act_headers: Dictionary = {},
+	act_bodies: Dictionary = {}
 ) -> Dictionary:
-	var focus_state: Dictionary = FocusLifecycleCls.capture_list_focus(acts_hbox)
+	var focus_state: Dictionary = FocusLifecycleCls.capture_list_focus(acts_container)
 	cells_by_coord.clear()
-	for child: Node in acts_hbox.get_children():
-		acts_hbox.remove_child(child)
+	act_headers.clear()
+	act_bodies.clear()
+	for child: Node in acts_container.get_children():
+		acts_container.remove_child(child)
 		child.queue_free()
 	var act_count: int = clampi(int(matrix.get("act_count", 3)), 1, 5)
 	var cols_per_act: int = clampi(int(matrix.get("cols_per_act", 3)), 1, 6)
@@ -429,25 +433,41 @@ static func build_matrix_grid(
 	for act_idx: int in range(act_count):
 		var is_collapsed: bool = bool(collapsed_acts.get(act_idx, false))
 		var act_col: VBoxContainer = VBoxContainer.new()
-		act_col.add_theme_constant_override(&"separation", 8)
-		act_col.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		acts_hbox.add_child(act_col)
+		act_col.add_theme_constant_override(&"separation", 6)
+		act_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		acts_container.add_child(act_col)
 		var hdr: PanelContainer = PanelContainer.new()
+		hdr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		hdr.add_theme_stylebox_override(&"panel", hdr_box)
+		var hdr_row: HBoxContainer = HBoxContainer.new()
+		hdr_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hdr_row.add_theme_constant_override(&"separation", 8)
+		hdr.add_child(hdr_row)
 		var hdr_btn: Button = Button.new()
 		hdr_btn.flat = true
+		hdr_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		hdr_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hdr_btn.clip_text = true
+		hdr_btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		hdr_btn.tooltip_text = Loc.t("collapse_act_tip")
 		hdr_btn.add_theme_font_size_override(&"font_size", 14)
 		hdr_btn.pressed.connect(Callable(handler, &"_on_act_collapse_toggled").bind(act_idx))
-		hdr.add_child(hdr_btn)
+		hdr_row.add_child(hdr_btn)
+		var add_btn: Button = Button.new()
+		add_btn.text = Loc.t("add_beat_slot_btn")
+		add_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
+		add_btn.pressed.connect(Callable(handler, &"_on_add_beat_slot_requested").bind(act_idx))
+		FocusLifecycleCls.tag_list_control(add_btn, "act_%d_add" % act_idx, "add")
+		hdr_row.add_child(add_btn)
 		act_col.add_child(hdr)
-		var grid: GridContainer = GridContainer.new()
-		grid.columns = cols_per_act
-		grid.add_theme_constant_override(&"h_separation", 6)
-		grid.add_theme_constant_override(&"v_separation", 6)
-		grid.visible = not is_collapsed
-		act_col.add_child(grid)
+		var body_flow: HFlowContainer = HFlowContainer.new()
+		body_flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		body_flow.add_theme_constant_override(&"h_separation", 8)
+		body_flow.add_theme_constant_override(&"v_separation", 8)
+		body_flow.visible = not is_collapsed
+		act_col.add_child(body_flow)
+		act_headers[act_idx] = hdr_btn
+		act_bodies[act_idx] = body_flow
 		var slot_count: int = act_counts[act_idx] if act_idx < act_counts.size() else 1
 		var can_del: bool = slot_count > 1
 		var act_filled: int = 0
@@ -458,7 +478,7 @@ static func build_matrix_grid(
 			var c_var: Variant = cells.get(key)
 			var c_dict: Dictionary = c_var if c_var is Dictionary else {}
 			var cell_w: Control = BeatMatrixCellCls.new()
-			grid.add_child(cell_w)
+			body_flow.add_child(cell_w)
 			cells_by_coord[key] = cell_w
 			cell_w.set(&"selected_coords_getter", getter_cb)
 			cell_w.call(
@@ -500,16 +520,18 @@ static func build_matrix_grid(
 		var act_name: String = (
 			act_tmpl % (act_idx + 1) if act_tmpl.contains("%d") else "Act %d" % (act_idx + 1)
 		)
-		hdr_btn.text = "%s %s (%d)" % ["▸" if is_collapsed else "▾", act_name, act_filled]
-		var add_btn: Button = Button.new()
-		add_btn.text = Loc.t("add_beat_slot_btn")
-		add_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		add_btn.visible = not is_collapsed
-		add_btn.pressed.connect(Callable(handler, &"_on_add_beat_slot_requested").bind(act_idx))
-		FocusLifecycleCls.tag_list_control(add_btn, "act_%d_add" % act_idx, "add")
-		act_col.add_child(add_btn)
-	FocusLifecycleCls.restore_list_focus(acts_hbox, focus_state)
+		var beats_lbl: String = _fmt_act_beats_count(act_filled)
+		hdr_btn.text = "%s %s — %s" % ["▸" if is_collapsed else "▾", act_name, beats_lbl]
+	FocusLifecycleCls.restore_list_focus(acts_container, focus_state)
 	return {"placed": placed, "has_bt": bt_count > 0, "bt_count": bt_count}
+
+
+## Formats localized beat count label for Stage 1 Act accordion header.
+static func _fmt_act_beats_count(count: int) -> String:
+	var tmpl: String = Loc.t("beats_summary_fmt")
+	if tmpl != "beats_summary_fmt" and tmpl.contains("%d"):
+		return tmpl % count
+	return "%d beats" % count
 
 
 ## Builds Markdown treatment text for a single chapter's beat sequence and story text.

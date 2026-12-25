@@ -204,6 +204,7 @@ func _build_sections() -> void:
 		var accent: Color = accent_var if accent_var is Color else ThemeBuilder.ACCENT
 		var panel: PanelContainer = PanelContainer.new()
 		panel.name = "BibleSection_%s" % etype
+		panel.clip_contents = true
 		panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		panel.add_theme_stylebox_override(
 			&"panel",
@@ -217,6 +218,7 @@ func _build_sections() -> void:
 		panel.add_child(root)
 
 		var hdr_row: HBoxContainer = HBoxContainer.new()
+		hdr_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		hdr_row.add_theme_constant_override(&"separation", 8)
 		root.add_child(hdr_row)
 
@@ -224,6 +226,8 @@ func _build_sections() -> void:
 		toggle_btn.flat = true
 		toggle_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		toggle_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		toggle_btn.clip_text = true
+		toggle_btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		toggle_btn.add_theme_font_size_override(&"font_size", 14)
 		toggle_btn.add_theme_color_override(&"font_color", accent)
 		toggle_btn.pressed.connect(_on_section_toggled.bind(etype))
@@ -231,6 +235,7 @@ func _build_sections() -> void:
 
 		var add_btn: Button = Button.new()
 		add_btn.name = "Add_%s_Btn" % etype
+		add_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
 		add_btn.pressed.connect(_open_entity_dialog.bind("", etype))
 		hdr_row.add_child(add_btn)
 
@@ -382,6 +387,7 @@ func _build_entity_card(ent: Dictionary, accent: Color) -> PanelContainer:
 
 	var card: PanelContainer = PanelContainer.new()
 	card.name = "Card_%s" % eid
+	card.clip_contents = true
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var bg_col: Color = PROTAGONIST_BG if is_protag else ThemeBuilder.BG_BASE
 	var border_col: Color = PROTAGONIST_GOLD if is_protag else ThemeBuilder.BORDER
@@ -390,10 +396,12 @@ func _build_entity_card(ent: Dictionary, accent: Color) -> PanelContainer:
 	)
 
 	var outer: VBoxContainer = VBoxContainer.new()
+	outer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	outer.add_theme_constant_override(&"separation", 3)
 	card.add_child(outer)
 
 	var top_row: HBoxContainer = HBoxContainer.new()
+	top_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_row.add_theme_constant_override(&"separation", 6)
 	outer.add_child(top_row)
 
@@ -420,6 +428,8 @@ func _build_entity_card(ent: Dictionary, accent: Color) -> PanelContainer:
 
 	var name_lbl: Label = Label.new()
 	name_lbl.text = dname
+	name_lbl.clip_text = true
+	name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name_lbl.add_theme_font_size_override(&"font_size", 13)
 	name_lbl.add_theme_color_override(&"font_color", ThemeBuilder.TEXT_PRIMARY)
 	top_row.add_child(name_lbl)
@@ -427,6 +437,8 @@ func _build_entity_card(ent: Dictionary, accent: Color) -> PanelContainer:
 	if not role.is_empty():
 		var role_lbl: Label = Label.new()
 		role_lbl.text = "[%s]" % role
+		role_lbl.clip_text = true
+		role_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		role_lbl.add_theme_font_size_override(&"font_size", 12)
 		role_lbl.add_theme_color_override(&"font_color", accent)
 		top_row.add_child(role_lbl)
