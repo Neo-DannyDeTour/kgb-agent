@@ -48,6 +48,7 @@ var _story_dirty: bool = false
 var _story_edit_timer: Timer = null
 var _story_stream_snapshot: String = ""
 var _has_stream_snapshot: bool = false
+var _showing_pitch_output: bool = false
 var _bank_uid_counter: int = 0
 var _chapter_dialog_mode: String = ""
 var _suppress_matrix_spin: bool = false
@@ -513,6 +514,7 @@ func _load_active_chapter_into_ui() -> void:
 	if _story_edit_timer != null:
 		_story_edit_timer.stop()
 	_story_dirty = false
+	_showing_pitch_output = false
 	_set_story_output_text(str(ch.get("story_text", "")))
 	ProppStudioHelperCls.refresh_formula_summary(_propp_ui, ch)
 	ChapterContinuityUICls.refresh_from_project(_continuity_ui, _project, ch, DataStore.language)
@@ -539,7 +541,10 @@ func _sync_text_fields_to_project() -> void:
 		ch["prompt_text"] = _prompt_edit.text
 		if _story_output != null:
 			_story_text = _story_output.text
-		ch["story_text"] = _story_text_buf.to_text()
+		if _showing_pitch_output:
+			ch["pitch_text"] = _story_text_buf.to_text()
+		elif not (_owns_ai_stream and _ai_stream_mode == "pitch"):
+			ch["story_text"] = _story_text_buf.to_text()
 		ch["framework_id"] = str(
 			_framework_option.get_item_metadata(maxi(0, _framework_option.selected))
 		)
@@ -1287,6 +1292,7 @@ func _on_pitch_beats_pressed() -> void:
 	if seq.is_empty():
 		_status_label.text = Loc.t("status_stage1_empty")
 		return
+	_commit_story_edit()
 	_sync_text_fields_to_project()
 	var ch: Dictionary = _get_active_chapter()
 	var ctx_parts: Array[String] = []
@@ -1302,13 +1308,18 @@ func _on_pitch_beats_pressed() -> void:
 	var fw_id: String = str(ch.get("framework_id", "none"))
 	var subtype: String = str(ch.get("subtype", ""))
 	_switch_stage(2, false)
-	_story_text = ""
-	_story_output.clear()
+	_story_stream_snapshot = (
+		str(ch.get("story_text", "")) if _showing_pitch_output else _story_output.text
+	)
+	_has_stream_snapshot = true
+	_story_output.editable = false
+	_set_story_output_text("")
 	_diag_panel.clear_report()
 	_status_label.text = Loc.t("streaming_lbl")
 	AIBackend.pitch_beats(
 		seq, " — ".join(ctx_parts), fw_id, subtype, _get_selected_backtracking_mods(),
-		DataStore.language, _get_selected_craft_lens_id(), _rich_examples_check.button_pressed
+		DataStore.language, _get_selected_craft_lens_id(), _rich_examples_check.button_pressed,
+		_collect_merged_lore_dict()
 	)
 
 ## Streams AI generation, aborts, copies output, saves/loads sessions, and exports Markdown/GDD.
@@ -1319,7 +1330,11 @@ func _on_start_writing_pressed() -> void:
 	if _prompt_edit.text.strip_edges().is_empty():
 		_assemble_and_fill_prompt(false)
 	_commit_story_edit()
-	_story_stream_snapshot = _story_output.text
+	var ch: Dictionary = _get_active_chapter()
+	_story_stream_snapshot = (
+		str(ch.get("story_text", "")) if _showing_pitch_output else _story_output.text
+	)
+	_showing_pitch_output = false
 	_has_stream_snapshot = true
 	_story_output.editable = false
 	_set_story_output_text("")
@@ -1496,17 +1511,22 @@ func _on_generation_finished(full_response: String) -> void:
 	var sanitized: String = DiagnosticsPanelCls.strip_think_blocks(raw_story)
 	if current_story.is_empty() or sanitized != current_story:
 		_set_story_output_text(sanitized)
+	var is_pitch: bool = (finished_mode == "pitch")
+	_showing_pitch_output = is_pitch
+	var active_ch: Dictionary = _get_active_chapter()
+	if is_pitch and not active_ch.is_empty():
+		active_ch["pitch_text"] = sanitized
 	if trunc_msg.is_empty():
 		_status_label.text = Loc.t("status_gen_done")
 	var hist_lbl: String = (
 		"AI structural repair" if was_repair
-		else ("AI beat pitch" if finished_mode == "pitch" else "AI story generation")
+		else ("AI beat pitch" if is_pitch else "AI story generation")
 	)
 	_save_active_project(false, hist_lbl)
 	if not trunc_msg.is_empty():
 		_status_label.text = trunc_msg
 		_open_settings_btn.visible = true
-	if finished_mode != "pitch":
+	if not is_pitch:
 		_run_story_diagnostics()
 	if not was_repair:
 		_trigger_post_gen_sync(finished_mode)
@@ -1628,6 +1648,11 @@ func _commit_story_edit() -> void:
 	_story_dirty = false
 	_story_text = _story_output.text
 	var ch: Dictionary = _get_active_chapter()
+	if _showing_pitch_output:
+		if not ch.is_empty() and str(ch.get("pitch_text", "")) != _story_text:
+			ch["pitch_text"] = _story_text
+			_save_active_project(false, "Edit beat pitch")
+		return
 	if not ch.is_empty() and str(ch.get("story_text", "")) != _story_text:
 		ch["story_text"] = _story_text
 		_save_active_project(false, "Edit story treatment")
@@ -1638,6 +1663,7 @@ func _restore_story_stream_snapshot() -> void:
 	if _story_output != null:
 		_story_output.editable = true
 	if _has_stream_snapshot:
+		_showing_pitch_output = false
 		_set_story_output_text(_story_stream_snapshot)
 		_has_stream_snapshot = false
 		_story_stream_snapshot = ""

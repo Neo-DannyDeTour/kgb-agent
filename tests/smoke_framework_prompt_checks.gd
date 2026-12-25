@@ -304,6 +304,9 @@ static func _test_framework_compiler_all_ten(ai_backend: Node, check_fn: Callabl
 		all_8_ok,
 		"All 8 Propp phase slugs compile focused phase guidance and symbols in EN and RU"
 	)
+	var root: Node = ai_backend.get_node_or_null("/root")
+	if root != null and data_store != null:
+		_test_stage1_pitch_lore_snapshot_isolation(root, data_store, ai_backend, check_fn)
 
 
 ## Verifies Russian Campbell 17-stage handoff parity from FrameworksLessonsTab to BeatSlotDialog.
@@ -354,5 +357,200 @@ static func _test_ru_campbell_handoff_parity(
 	dst_opt.free()
 	root.remove_child(fw_tab)
 	fw_tab.free()
+	data_store.set("language", prev_lang)
+
+
+## Verifies Stage 1 pitch lore forwarding, rollback on stop/error, and pitch_text isolation.
+static func _test_stage1_pitch_lore_snapshot_isolation(
+	root: Node,
+	data_store: Node,
+	ai_backend: Node,
+	check_fn: Callable
+) -> void:
+	var events: Node = root.get_node_or_null("Events")
+	var schema_res: Resource = ResourceLoader.load("res://scripts/data/project_schema.gd")
+	var bs_res: Resource = ResourceLoader.load("res://scenes/tabs/beat_studio_tab.tscn")
+	if events == null or not (schema_res is GDScript) or not (bs_res is PackedScene):
+		check_fn.call(false, "Stage 1 pitch isolation test failed to load dependencies")
+		return
+	var schema_cls: GDScript = schema_res
+	var fresh_ch: Dictionary = schema_cls.call(&"create_chapter", 1, "Ch 1") as Dictionary
+	var legacy_proj: Dictionary = {
+		"schema_version": 2,
+		"id": "pitch_norm_mem",
+		"title": "Pitch Norm",
+		"chapters": [{"id": "ch_1", "title": "Ch 1", "story_text": "Saved treatment"}]
+	}
+	var norm_proj: Dictionary = schema_cls.call(&"normalize_project", legacy_proj) as Dictionary
+	var norm_ch0: Dictionary = (norm_proj.get("chapters", []) as Array)[0] as Dictionary
+	check_fn.call(
+		fresh_ch.has("pitch_text") and str(fresh_ch.get("pitch_text", "x")) == ""
+		and norm_ch0.has("pitch_text") and str(norm_ch0.get("pitch_text", "x")) == ""
+		and str(norm_ch0.get("story_text", "")) == "Saved treatment",
+		"ProjectSchema initializes and defaults chapter pitch_text without touching story_text"
+	)
+
+	var prev_active: String = str(data_store.get(&"active_project_id"))
+	var prev_lang: String = str(data_store.get(&"language"))
+	data_store.set("language", "en")
+	var created_v: Variant = data_store.call(
+		&"create_project", "Stage1 Pitch Isolation Smoke", 3, 3, 4, "Flooded dockyard mission"
+	)
+	var proj: Dictionary = created_v if created_v is Dictionary else {}
+	var proj_id: String = str(proj.get("id", ""))
+	if proj_id.is_empty():
+		data_store.set("language", prev_lang)
+		check_fn.call(false, "Stage 1 pitch isolation temp project creation failed")
+		return
+
+	var orig_story: String = "Original Stage 3 treatment must stay intact across pitch."
+	var bible: Dictionary = proj["bible"] as Dictionary
+	bible["world"] = "Flooded dockyard"
+	bible["protagonist"] = "Kira Vance"
+	bible["propp_archetypes"] = {"hero": "Kira Vance", "villain": "Bio Diver"}
+	bible["entities"] = [
+		{
+			"id": "ent_1", "type": "character", "display_name": "Kira Vance",
+			"slug": "kira_vance", "is_protagonist": true, "role": "Hero", "summary": "Diver"
+		},
+		{
+			"id": "ent_2", "type": "item", "display_name": "Brass Key",
+			"slug": "brass_key", "is_protagonist": false, "summary": "Opens dock lock"
+		},
+		{
+			"id": "ent_3", "type": "enemy", "display_name": "Bio Diver",
+			"slug": "bio_diver", "is_protagonist": false, "summary": "Armored threat"
+		}
+	]
+	var ch0: Dictionary = (proj["chapters"] as Array)[0] as Dictionary
+	ch0["story_text"] = orig_story
+	ch0["propp"] = {
+		"formula_string": "A1 B4 C",
+		"moves": [
+			{"label": "Move 1", "tokens": [{"raw": "A1", "name": "Villainy", "repeat": 1}]}
+		],
+		"tokens": [{"raw": "A1", "name": "Villainy", "repeat": 1}]
+	}
+	((ch0["matrix"] as Dictionary)["cells"] as Dictionary)["a0_r0_c0"] = {
+		"beat_uid": "b_pitch1", "seq_code": "0100", "custom_title": "Harbor Ambush",
+		"beat_ids": [1], "notes": "Initial beat note.", "locked": false
+	}
+	data_store.call(&"save_project", proj_id, proj, "", "")
+	data_store.call(&"set_active_project", proj_id)
+
+	var bs: Node = (bs_res as PackedScene).instantiate()
+	root.add_child(bs)
+	var story_out: TextEdit = bs.find_child("StoryOutput", true, false) as TextEdit
+
+	bs.call(&"_on_pitch_beats_pressed")
+	var last_sys: String = str(ai_backend.get(&"last_system_prompt"))
+	var last_usr: String = str(ai_backend.get(&"last_user_prompt"))
+	check_fn.call(
+		last_usr.contains("PROTAGONIST:") and last_usr.contains("Kira Vance")
+		and last_usr.contains("REGISTERED ENTITIES:") and last_usr.contains("Brass Key")
+		and last_usr.contains("PROPP CHARACTER ARCHETYPES:")
+		and last_usr.contains("PROPP FORMULA & MOVE OUTLINE:")
+		and last_sys.contains("MACRO FRAMEWORK —"),
+		"_on_pitch_beats_pressed forwards merged Bible and Propp lore to AIBackend.pitch_beats"
+	)
+	check_fn.call(
+		bool(bs.get(&"_has_stream_snapshot"))
+		and str(bs.get(&"_story_stream_snapshot")) == orig_story
+		and not bool(bs.get(&"_story_dirty"))
+		and story_out != null and not story_out.editable and story_out.text == "",
+		"_on_pitch_beats_pressed snapshots treatment, locks editor, and clears without dirtying"
+	)
+
+	events.emit_signal(&"token_received", "Partial pitch draft...")
+	bs.call(&"_on_stop_pressed")
+	check_fn.call(
+		story_out != null and story_out.text == orig_story and story_out.editable
+		and str(bs.get(&"_story_text")) == orig_story
+		and not bool(bs.get(&"_has_stream_snapshot"))
+		and not bool(bs.get(&"_showing_pitch_output")),
+		"Stopping a Stage 1 pitch restores the Stage 3 treatment snapshot cleanly"
+	)
+
+	bs.call(&"_on_pitch_beats_pressed")
+	events.emit_signal(&"token_received", "Half pitch before error...")
+	events.emit_signal(&"generation_error", "Simulated pitch failure")
+	ai_backend.call(&"stop_generation")
+	check_fn.call(
+		story_out != null and story_out.text == orig_story and story_out.editable
+		and not bool(bs.get(&"_has_stream_snapshot"))
+		and not bool(bs.get(&"_showing_pitch_output")),
+		"Stage 1 pitch error restores the Stage 3 treatment snapshot cleanly"
+	)
+
+	bs.call(&"_on_pitch_beats_pressed")
+	var pitch_body: String = (
+		"### Beat 1: Harbor Ambush\nKira sneaks past the Bio Diver with the Brass Key."
+	)
+	events.emit_signal(&"token_received", pitch_body)
+	events.emit_signal(&"generation_finished", pitch_body)
+	ai_backend.call(&"stop_generation")
+	var after_pitch: Dictionary = data_store.call(&"load_project", proj_id) as Dictionary
+	var ap_ch0: Dictionary = (after_pitch.get("chapters", []) as Array)[0] as Dictionary
+	check_fn.call(
+		bool(bs.get(&"_showing_pitch_output"))
+		and story_out != null and story_out.text == pitch_body
+		and str(ap_ch0.get("pitch_text", "")) == pitch_body
+		and str(ap_ch0.get("story_text", "")) == orig_story,
+		"Completed Stage 1 pitch writes to chapter pitch_text and preserves story_text"
+	)
+
+	if story_out != null:
+		story_out.text = pitch_body + "\nEdited pitch note."
+		bs.call(&"_on_story_output_text_changed")
+		bs.call(&"_commit_story_edit")
+	var after_edit: Dictionary = data_store.call(&"load_project", proj_id) as Dictionary
+	var ae_ch0: Dictionary = (after_edit.get("chapters", []) as Array)[0] as Dictionary
+	check_fn.call(
+		str(ae_ch0.get("story_text", "")) == orig_story
+		and str(ae_ch0.get("pitch_text", "")).contains("Edited pitch note."),
+		"Manual edits while viewing pitch persist to pitch_text without overwriting story_text"
+	)
+
+	var pending_v: Variant = bs.get(&"_pending_proposals")
+	var pending: Dictionary = pending_v if pending_v is Dictionary else {}
+	var updates_v: Variant = pending.get("beat_updates", [])
+	var updates: Array = updates_v if updates_v is Array else []
+	if not updates.is_empty():
+		var approved: Dictionary = {
+			"new_characters": [], "new_locations": [], "beat_entity_tags": [],
+			"beat_updates": updates
+		}
+		bs.call(&"_on_review_sync_confirmed", approved)
+	var after_sync: Dictionary = data_store.call(&"load_project", proj_id) as Dictionary
+	var as_ch0: Dictionary = (after_sync.get("chapters", []) as Array)[0] as Dictionary
+	var synced_cell: Dictionary = (
+		((as_ch0.get("matrix", {}) as Dictionary).get("cells", {}) as Dictionary).get(
+			"a0_r0_c0", {}
+		) as Dictionary
+	)
+	check_fn.call(
+		not updates.is_empty()
+		and str(synced_cell.get("notes", "")).contains("Kira sneaks past")
+		and str(as_ch0.get("story_text", "")) == orig_story,
+		"Approving post-gen pitch sync updates beat notes while preserving chapter story_text"
+	)
+
+	bs.call(&"_on_start_writing_pressed")
+	check_fn.call(
+		not bool(bs.get(&"_showing_pitch_output"))
+		and str(bs.get(&"_story_stream_snapshot")) == orig_story,
+		"Start Writing while viewing pitch snapshots chapter story_text rather than pitch text"
+	)
+	bs.call(&"_on_stop_pressed")
+	check_fn.call(
+		story_out != null and story_out.text == orig_story,
+		"Stopping Start Writing started from pitch view restores chapter story_text"
+	)
+
+	ai_backend.call(&"stop_generation")
+	root.remove_child(bs)
+	bs.free()
+	data_store.call(&"delete_project", proj_id)
+	data_store.call(&"set_active_project", prev_active)
 	data_store.set("language", prev_lang)
 
