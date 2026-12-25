@@ -450,6 +450,7 @@ func set_language(lang_code: String) -> void:
 	if norm != language:
 		language = norm
 		save_settings()
+		_refresh_unmodified_starter_for_language()
 		Events.language_changed.emit(language)
 ## Sets user UI scale (`0.85..1.50`), persists settings, and emits [signal Events.ui_scale_changed].
 func set_ui_scale(new_scale: float) -> void:
@@ -498,8 +499,40 @@ func open_starter_project() -> String:
 	if not starter_ref.is_empty():
 		_upsert_project_summary(sid, starter_ref)
 	if created:
+		_seed_starter_history(sid, starter_ref, language)
 		Events.project_created.emit(sid)
 	set_active_project(sid)
+	return sid
+## Overwrites the starter project in the active language, clears caches/history, and re-seeds.
+func reset_starter_project(open_after_reset: bool = false) -> String:
+	var target_sid: String = _sanitize_filename(StarterProjectLoaderCls.get_starter_project_id())
+	var existed: bool = (
+		not target_sid.is_empty() and FileAccess.file_exists(_get_project_path(target_sid))
+	)
+	var res: Dictionary = StarterProjectLoaderCls.reset_starter_project(PROJECTS_DIR, language)
+	var sid: String = _sanitize_filename(str(res.get("id", "")))
+	var proj_var: Variant = res.get("project")
+	if sid.is_empty() or not (proj_var is Dictionary):
+		return ""
+	var proj: Dictionary = proj_var
+	invalidate_project_cache(sid)
+	ProjectBundleCls.delete_project_media_dir(sid, PROJECT_MEDIA_DIR)
+	_project_cache[sid] = proj.duplicate(true)
+	_upsert_project_summary(sid, proj)
+	_seed_starter_history(sid, proj, language)
+	if not existed:
+		Events.project_created.emit(sid)
+	if open_after_reset:
+		set_active_project(sid)
+		Events.project_saved.emit(sid)
+		Events.project_structure_changed.emit(sid, "starter_reset")
+	elif active_project_id == sid:
+		Events.project_opened.emit(sid)
+		Events.project_saved.emit(sid)
+		Events.project_structure_changed.emit(sid, "starter_reset")
+		Events.history_changed.emit(sid)
+	else:
+		Events.project_saved.emit(sid)
 	return sid
 func get_active_model() -> String:
 	match provider:
@@ -1607,12 +1640,48 @@ func _seed_starter_project_if_needed() -> void:
 	if first_run_seeded:
 		return
 	if _list_json_basenames(PROJECTS_DIR).is_empty():
-		var sid: String = StarterProjectLoaderCls.write_starter_project(PROJECTS_DIR, language)
-		if sid.is_empty():
+		var res: Dictionary = StarterProjectLoaderCls.reset_starter_project(PROJECTS_DIR, language)
+		var sid: String = _sanitize_filename(str(res.get("id", "")))
+		var proj_var: Variant = res.get("project")
+		if sid.is_empty() or not (proj_var is Dictionary):
 			return
+		_seed_starter_history(sid, proj_var as Dictionary, language)
 		active_project_id = sid
 	first_run_seeded = true
 	save_settings()
+## Seeds two ordered history snapshots (baseline outline + V2 showcase) for the starter project.
+func _seed_starter_history(project_id: String, final_project: Dictionary, lang: String) -> void:
+	var clean_sid: String = _sanitize_filename(project_id)
+	if clean_sid.is_empty():
+		return
+	var entries: Array[Dictionary] = StarterProjectLoaderCls.build_starter_history_entries(
+		lang, final_project
+	)
+	if entries.is_empty():
+		return
+	history.flush()
+	if active_project_id == clean_sid:
+		history.seed_snapshots(clean_sid, entries)
+	else:
+		history.delete_for_project(clean_sid)
+		var temp_history: HistoryManagerCls = HistoryManagerCls.new()
+		temp_history.seed_snapshots(clean_sid, entries)
+## Refreshes the starter project on language change only if the on-disk file is unmodified.
+func _refresh_unmodified_starter_for_language() -> void:
+	var sid: String = _sanitize_filename(StarterProjectLoaderCls.get_starter_project_id())
+	if sid.is_empty():
+		return
+	var path: String = _get_project_path(sid)
+	if not FileAccess.file_exists(path):
+		return
+	var existing: Dictionary = _load_json_dict(path)
+	if existing.is_empty():
+		return
+	if not StarterProjectLoaderCls.is_unmodified_starter(existing):
+		return
+	if StarterProjectLoaderCls.matches_starter_language(existing, language):
+		return
+	reset_starter_project(false)
 func _ensure_user_dirs() -> void:
 	for d: String in [
 		SESSIONS_DIR, PROJECTS_DIR, HISTORY_DIR, PROJECT_MEDIA_DIR,

@@ -102,6 +102,11 @@ theme_override_styles/hover = SubResource("StyleBoxFlat_green_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_green_normal")
 text = "Open Starter Project →"
 
+[node name="ResetStarterBtn" type="Button" parent="RootVBox/QuickStartPanel/QuickStartHBox"]
+layout_mode = 2
+size_flags_vertical = 4
+text = "Reset Starter"
+
 [node name="DismissQuickStartBtn" type="Button" parent="RootVBox/QuickStartPanel/QuickStartHBox"]
 layout_mode = 2
 size_flags_vertical = 4
@@ -277,6 +282,10 @@ theme_override_constants/separation = 8
 [node name="DeleteConfirmDialog" type="ConfirmationDialog" parent="."]
 initial_position = 2
 size = Vector2i(380, 120)
+
+[node name="ResetStarterConfirmDialog" type="ConfirmationDialog" parent="."]
+initial_position = 2
+size = Vector2i(440, 150)
 
 [node name="ImportProjectDialog" type="FileDialog" parent="."]
 title = "Import Project (.kgb.zip, .fountain, .md, .json)"

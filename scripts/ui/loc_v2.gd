@@ -390,6 +390,28 @@ const STRINGS_V2: Dictionary = {
 		"en": "Open Starter Project →",
 		"ru": "Открыть стартовый проект →"
 	},
+	"reset_starter_btn": {
+		"en": "Reset Starter",
+		"ru": "Сбросить стартовый"
+	},
+	"reset_starter_confirm_title": {
+		"en": "Reset Starter Project",
+		"ru": "Сброс стартового проекта"
+	},
+	"reset_starter_confirm_body": {
+		"en": "Reset \"Signal Tower 09\" to a clean V2 starter project in the current language? "
+		+ "Existing edits and history for the starter project will be overwritten.",
+		"ru": "Сбросить «Сигнальная башня 09» к исходному V2-шаблону на текущем языке? "
+		+ "Текущие правки и история стартового проекта будут перезаписаны."
+	},
+	"reset_starter_confirm_ok": {
+		"en": "Reset Starter",
+		"ru": "Сбросить"
+	},
+	"status_starter_reset": {
+		"en": "Starter project reset to clean V2 showcase.",
+		"ru": "Стартовый проект сброшен к исходному V2-шаблону."
+	},
 	"dismiss_btn": {
 		"en": "Dismiss",
 		"ru": "Скрыть"

@@ -736,6 +736,7 @@ func _make_chapter_frame(
 	var frame: PanelContainer = PanelContainer.new()
 	frame.position = pos
 	frame.size = sz
+	frame.z_index = -2
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var border_col: Color = ThemeBuilderCls.ACCENT if is_active else ThemeBuilderCls.BORDER
 	var box: StyleBoxFlat = ThemeBuilderCls.make_flat_box(
