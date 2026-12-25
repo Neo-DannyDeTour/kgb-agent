@@ -140,6 +140,9 @@ var _cached_mtime: int = -1
 ## True when the card is currently showing the missing-file fallback message.
 var _is_missing_state: bool = false
 
+## Cached SafeLauncher-validated absolute OS path from the latest card setup or path update.
+var _validated_abs_path: String = ""
+
 ## Cached texture waiting to be bound when lazy UI hydration builds `_texture_rect`.
 var _pending_tex: ImageTexture = null
 
@@ -335,6 +338,11 @@ func needs_async_load() -> bool:
 	return _needs_async_load
 
 
+## Returns true if this card is in the missing or rejected file state.
+func is_missing_state() -> bool:
+	return _is_missing_state
+
+
 ## Returns the cached file mtime for background staleness checks, or `-1` on cache miss.
 func get_cached_mtime() -> int:
 	return _cached_mtime
@@ -374,20 +382,21 @@ func apply_missing_state() -> void:
 	_pending_tex = null
 	_needs_async_load = false
 	_cached_mtime = -1
+	_validated_abs_path = ""
 	_show_missing_state()
 	if not _has_explicit_size and not _is_resizing and not _is_dragging:
 		size = MISSING_SIZE
 
 
-## Updates `image_path` and header tooltip after a background project copy finishes.
+## Updates `image_path`, re-validates media state, and refreshes header/body UI if built.
 func update_image_path(new_path: String) -> void:
 	image_path = new_path
+	var default_size: Vector2 = _init_texture_from_cache_or_placeholder()
+	if _pending_tex != null and not _has_explicit_size and not _is_resizing and not _is_dragging:
+		size = Vector2(maxf(MIN_WIDTH, default_size.x), maxf(MIN_HEIGHT, default_size.y))
 	if not _ui_built:
 		return
-	_update_header_texts()
-	_update_open_button_state()
-	if _is_missing_state and _missing_lbl != null:
-		_missing_lbl.text = "%s\n%s" % [Loc.t("ref_missing_file"), image_path.get_file()]
+	_sync_built_ui_state()
 
 
 ## Updates localized tooltip and missing-file text when the app language changes.
@@ -537,8 +546,10 @@ func _init_texture_from_cache_or_placeholder() -> Vector2:
 		_needs_async_load = false
 		_cached_mtime = -1
 		_is_missing_state = true
+		_validated_abs_path = ""
 		_pending_tex = null
 		return MISSING_SIZE
+	_validated_abs_path = abs_path
 	var entry: Dictionary = touch_cached_entry(abs_path)
 	if not entry.is_empty():
 		var tex_var: Variant = entry.get("tex")
@@ -607,12 +618,13 @@ func _show_missing_state() -> void:
 	_aspect_ratio = 1.5
 
 
-## Resolves `user://` / `res://` image paths to an absolute OS filesystem path.
+## Resolves `user://` / `res://` image paths to a validated absolute OS filesystem path.
 func _resolve_abs_path() -> String:
-	var trimmed: String = image_path.strip_edges()
-	if trimmed.is_empty():
+	if _is_missing_state:
 		return ""
-	return ProjectSettings.globalize_path(trimmed)
+	if not _validated_abs_path.is_empty():
+		return _validated_abs_path
+	return SafeLauncherCls.validate_media_path(image_path, SafeLauncherCls.IMAGE_EXTS, false)
 
 
 ## Returns the current canvas zoom scale (>= 0.05) used to divide global mouse deltas.

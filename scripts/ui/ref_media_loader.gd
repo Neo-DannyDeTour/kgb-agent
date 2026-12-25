@@ -8,6 +8,9 @@ const RefImageCardCls = preload("res://scripts/ui/ref_image_card.gd")
 ## Project schema preload for chapter index lookups when applying completed copies.
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 
+## Centralized allowlist validator preload for defense-in-depth media path checks.
+const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
+
 ## Maximum proxy texture edge length in pixels for smooth GPU panning/zooming.
 const MAX_PROXY_DIM: int = 1024
 
@@ -67,14 +70,19 @@ func enqueue_card_load(card: RefImageCardCls, generation: int) -> bool:
 			"generation": generation
 		})
 		queued = true
+	if card.is_missing_state():
+		return queued
 	var abs_path: String = card.get_resolved_abs_path()
 	if abs_path.is_empty():
 		return queued
 	if card.needs_async_load():
 		return enqueue_image_decode(abs_path, card.get_instance_id(), generation) >= 0 or queued
+	var cached_mtime: int = card.get_cached_mtime()
+	if cached_mtime < 0:
+		return queued
 	return (
 		enqueue_image_decode(
-			abs_path, card.get_instance_id(), generation, card.get_cached_mtime(), true
+			abs_path, card.get_instance_id(), generation, cached_mtime, true
 		) >= 0
 		or queued
 	)
@@ -90,9 +98,14 @@ func enqueue_image_decode(
 ) -> int:
 	if abs_path.is_empty() or card_instance_id <= 0:
 		return -1
+	var validated_path: String = SafeLauncherCls.validate_media_path(
+		abs_path, SafeLauncherCls.IMAGE_EXTS, false
+	)
+	if validated_path.is_empty():
+		return -1
 	var task_id: int = WorkerThreadPool.add_task(
 		_worker_decode_image.bind(
-			abs_path, card_instance_id, generation, known_mtime, stat_only_if_unchanged
+			validated_path, card_instance_id, generation, known_mtime, stat_only_if_unchanged
 		),
 		false,
 		"RefImageDecode"
@@ -281,7 +294,7 @@ func _apply_completed_copy(
 	return false
 
 
-## Updates a live [RefImageCard]'s path when its background local copy completes.
+## Updates a live [RefImageCard]'s path and triggers a validated reload after local copy completes.
 func _update_live_card_path(
 	world_node: Control, ch_id: String, card_id: String, new_path: String
 ) -> void:
@@ -292,6 +305,7 @@ func _update_live_card_path(
 			var card: RefImageCardCls = child
 			if card.chapter_id == ch_id and card.card_id == card_id:
 				card.update_image_path(new_path)
+				enqueue_card_load(card, get_generation())
 				return
 
 
