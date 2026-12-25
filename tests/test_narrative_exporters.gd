@@ -6,6 +6,7 @@ const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 const NarrativeExportModelCls = preload("res://scripts/data/exporters/narrative_export_model.gd")
 const NarrativeExporterCls = preload("res://scripts/data/exporters/narrative_exporter.gd")
+const ArticyExporterCls = preload("res://scripts/data/exporters/articy_narrative_exporter.gd")
 
 var _passes: int = 0
 var _failures: int = 0
@@ -46,6 +47,7 @@ func _run_all_tests() -> void:
 	_test_empty_project_and_beats()
 	_test_legacy_project_compatibility()
 	_test_structured_entities_suite(proj)
+	_test_synopsis_export_mapping()
 	_test_existing_exports_regression(proj)
 	_test_ui_integration(proj)
 
@@ -1037,6 +1039,225 @@ func _test_entity_determinism_and_chapter_scope(ent_proj: Dictionary) -> void:
 	_check(
 		ch2_refs_valid,
 		"Chapter-scoped articy export preserves project Entity catalog so EntityRefs never dangle"
+	)
+
+
+func _build_synopsis_fixture_project() -> Dictionary:
+	var syn_proj: Dictionary = ProjectSchemaCls.create_game_project(
+		"test_synopsis_proj", "Synopsis Parity Test", "Chapter 1 - Outline"
+	)
+	var chs: Array = syn_proj["chapters"]
+	var ch1: Dictionary = chs[0]
+	var mat: Dictionary = ch1["matrix"]
+	var cells: Dictionary = mat["cells"]
+	cells["a0_r0_c0"] = {
+		"beat_uid": "b_syn",
+		"seq_code": "0100",
+		"custom_title": "Synopsis Only",
+		"beat_ids": [1],
+		"synopsis": "Scout the flooded platform for a dry switch.",
+		"notes": "",
+		"locked": false
+	}
+	cells["a0_r0_c1"] = {
+		"beat_uid": "b_supersede",
+		"seq_code": "0110",
+		"custom_title": "Updated Synopsis",
+		"beat_ids": [2],
+		"synopsis": "Bypass the turbine room via the ceiling vent.",
+		"notes": "Stale legacy turbine note.",
+		"locked": false
+	}
+	cells["a0_r0_c2"] = {
+		"beat_uid": "b_drafted",
+		"seq_code": "0120",
+		"custom_title": "Drafted Plus Synopsis",
+		"beat_ids": [3],
+		"synopsis": "Orlov reveals the flooded lock override.",
+		"notes": "Old draft note.",
+		"locked": false
+	}
+	cells["a0_r0_c3"] = {
+		"beat_uid": "b_legacy",
+		"seq_code": "0130",
+		"custom_title": "Legacy Notes Only",
+		"beat_ids": [4],
+		"synopsis": "",
+		"notes": "Legacy floodwater rises along the rails.",
+		"locked": false
+	}
+	var scr: Dictionary = syn_proj["script"]
+	var bs: Dictionary = scr["beat_scripts"]
+	bs["ch_1::b_drafted"] = (
+		"INT. VALVE ROOM - NIGHT\n\n"
+		+ "ORLOV\nPull the red breaker."
+	)
+	return ProjectSchemaCls.normalize_project(syn_proj)
+
+
+func _test_synopsis_export_mapping() -> void:
+	_check(
+		NarrativeExportModelCls.EXPORT_SCHEMA_VERSION == 1,
+		"NarrativeExportModel.EXPORT_SCHEMA_VERSION remains 1"
+	)
+	var syn_proj: Dictionary = _build_synopsis_fixture_project()
+	var syn_txt: String = "Scout the flooded platform for a dry switch."
+	var upd_txt: String = "Bypass the turbine room via the ceiling vent."
+	var stale_txt: String = "Stale legacy turbine note."
+	var draft_syn: String = "Orlov reveals the flooded lock override."
+	var draft_line: String = "Pull the red breaker."
+	var legacy_txt: String = "Legacy floodwater rises along the rails."
+
+	var json_out: String = NarrativeExporterCls.export_project(
+		NarrativeExporterCls.FMT_JSON, syn_proj, "", "en"
+	)
+	var json_parsed: Variant = JSON.parse_string(json_out)
+	_check(json_parsed is Dictionary, "Synopsis fixture produces valid Canonical JSON")
+	if json_parsed is Dictionary:
+		var beats_by_uid: Dictionary = {}
+		for b_var: Variant in (json_parsed as Dictionary).get("beats", []):
+			if b_var is Dictionary:
+				var b: Dictionary = b_var
+				beats_by_uid[str(b.get("beat_uid", ""))] = b
+		var b_syn: Dictionary = beats_by_uid.get("b_syn", {})
+		var b_sup: Dictionary = beats_by_uid.get("b_supersede", {})
+		var b_drf: Dictionary = beats_by_uid.get("b_drafted", {})
+		var b_leg: Dictionary = beats_by_uid.get("b_legacy", {})
+		_check(
+			str(b_syn.get("synopsis", "")) == syn_txt
+			and str(b_syn.get("notes", "")) == ""
+			and str(b_syn.get("script_text", "")) == syn_txt
+			and not (b_syn.get("blocks", []) as Array).is_empty(),
+			"Canonical JSON emits synopsis-only beat in synopsis, script_text, and blocks"
+		)
+		_check(
+			str(b_sup.get("synopsis", "")) == upd_txt
+			and str(b_sup.get("notes", "")) == stale_txt
+			and str(b_sup.get("script_text", "")) == upd_txt
+			and not str(b_sup.get("script_text", "")).contains(stale_txt),
+			"Canonical JSON prefers updated synopsis over stale notes while retaining notes"
+		)
+		_check(
+			str(b_drf.get("synopsis", "")) == draft_syn
+			and str(b_drf.get("script_text", "")).contains(draft_line)
+			and str(b_drf.get("notes", "")) == "Old draft note.",
+			"Canonical JSON keeps script_body in script_text and preserves synopsis"
+		)
+		_check(
+			str(b_leg.get("synopsis", "")) == legacy_txt
+			and str(b_leg.get("notes", "")) == legacy_txt
+			and str(b_leg.get("script_text", "")) == legacy_txt
+			and not (b_leg.get("blocks", []) as Array).is_empty(),
+			"Canonical JSON falls back to legacy notes when synopsis is empty"
+		)
+
+	var ink_out: String = NarrativeExporterCls.export_project(
+		NarrativeExporterCls.FMT_INK, syn_proj, "", "en"
+	)
+	_check(
+		ink_out.contains(syn_txt) and ink_out.contains(upd_txt)
+		and ink_out.contains("ORLOV: " + draft_line) and ink_out.contains(legacy_txt)
+		and not ink_out.contains("// (Empty beat)") and not ink_out.contains(stale_txt),
+		"Ink exporter renders synopsis-only, updated synopsis, drafted, and legacy notes beats"
+	)
+
+	var yarn_out: String = NarrativeExporterCls.export_project(
+		NarrativeExporterCls.FMT_YARN, syn_proj, "", "en"
+	)
+	_check(
+		yarn_out.contains(syn_txt) and yarn_out.contains(upd_txt)
+		and yarn_out.contains("ORLOV: " + draft_line) and yarn_out.contains(legacy_txt)
+		and not yarn_out.contains("// (Empty beat)") and not yarn_out.contains(stale_txt),
+		"Yarn exporter renders synopsis-only, updated synopsis, drafted, and legacy notes beats"
+	)
+
+	var twee_out: String = NarrativeExporterCls.export_project(
+		NarrativeExporterCls.FMT_TWEE, syn_proj, "", "en"
+	)
+	_check(
+		twee_out.contains(syn_txt) and twee_out.contains(upd_txt)
+		and twee_out.contains("ORLOV: " + draft_line) and twee_out.contains(legacy_txt)
+		and not twee_out.contains(stale_txt),
+		"Twee 3 exporter renders synopsis-only, updated synopsis, drafted, and legacy notes beats"
+	)
+
+	var articy_out: String = NarrativeExporterCls.export_project(
+		NarrativeExporterCls.FMT_ARTICY, syn_proj, "", "en"
+	)
+	var articy_parsed: Variant = JSON.parse_string(articy_out)
+	_check(articy_parsed is Dictionary, "Synopsis fixture produces valid articy:draft JSON")
+	if articy_parsed is Dictionary:
+		var pkgs: Array = (articy_parsed as Dictionary).get("Packages", [])
+		var models: Array = (pkgs[0] as Dictionary).get("Models", []) if not pkgs.is_empty() else []
+		var props_by_uid: Dictionary = {}
+		for m_var: Variant in models:
+			if m_var is Dictionary and str((m_var as Dictionary).get("Type", "")) == "DialogueFragment":
+				var props: Dictionary = (m_var as Dictionary).get("Properties", {})
+				props_by_uid[str(props.get("ExternalId", ""))] = props
+		var p_syn: Dictionary = props_by_uid.get("b_syn", {})
+		var p_sup: Dictionary = props_by_uid.get("b_supersede", {})
+		var p_drf: Dictionary = props_by_uid.get("b_drafted", {})
+		var p_leg: Dictionary = props_by_uid.get("b_legacy", {})
+		_check(
+			str(p_syn.get("Text", "")) == syn_txt
+			and str(p_syn.get("StageDirections", "")) == syn_txt,
+			"articy:draft maps synopsis-only beat to Text and StageDirections"
+		)
+		_check(
+			str(p_sup.get("Text", "")) == upd_txt
+			and str(p_sup.get("StageDirections", "")) == upd_txt,
+			"articy:draft prefers updated synopsis over stale notes in Text and StageDirections"
+		)
+		_check(
+			str(p_drf.get("Text", "")).contains(draft_line)
+			and str(p_drf.get("StageDirections", "")) == draft_syn,
+			"articy:draft emits script_body in Text and preserves synopsis in StageDirections"
+		)
+		_check(
+			str(p_leg.get("Text", "")) == legacy_txt
+			and str(p_leg.get("StageDirections", "")) == legacy_txt,
+			"articy:draft falls back to legacy notes in Text and StageDirections"
+		)
+
+	var fallback_model: Dictionary = {
+		"schema_version": 2,
+		"project": {"id": "direct_fb", "title": "Direct Fallback", "premise": ""},
+		"bible": {},
+		"chapters": [{"id": "ch_1", "chapter_num": 1, "title": "Ch 1", "mission": ""}],
+		"beats": [{
+			"node_id": "seq_0100_b_fb",
+			"beat_uid": "b_fb",
+			"seq_code": "0100",
+			"seq_label": "SEQ. 0100",
+			"heading": "SEQ. 0100",
+			"title": "Fallback",
+			"chapter_id": "ch_1",
+			"chapter_title": "Ch 1",
+			"synopsis": "",
+			"notes": "Direct legacy stage note.",
+			"script_text": "Direct script text.",
+			"beat_ids": [],
+			"tags": [],
+			"links": []
+		}]
+	}
+	var direct_articy: Variant = JSON.parse_string(ArticyExporterCls.export_model(fallback_model))
+	var direct_ok: bool = false
+	if direct_articy is Dictionary:
+		var d_pkgs: Array = (direct_articy as Dictionary).get("Packages", [])
+		var d_models: Array = (
+			(d_pkgs[0] as Dictionary).get("Models", []) if not d_pkgs.is_empty() else []
+		)
+		for m_var: Variant in d_models:
+			if m_var is Dictionary and str((m_var as Dictionary).get("Type", "")) == "DialogueFragment":
+				var props: Dictionary = (m_var as Dictionary).get("Properties", {})
+				direct_ok = (
+					str(props.get("StageDirections", "")) == "Direct legacy stage note."
+					and str(props.get("Text", "")) == "Direct script text."
+				)
+	_check(
+		direct_ok,
+		"ArticyNarrativeExporter.export_model falls back from empty synopsis to notes"
 	)
 
 

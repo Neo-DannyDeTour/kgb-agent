@@ -218,11 +218,9 @@ static func _build_beat_entry(
 	var script_body: String = _get_beat_script_text(beat_scripts, skey)
 	var synopsis: String = str(raw_b.get("synopsis", "")).strip_edges()
 	var notes: String = str(raw_b.get("notes", "")).strip_edges()
-	var unified_body: String = script_body
-	if unified_body.is_empty():
-		unified_body = synopsis
-	if unified_body.is_empty():
-		unified_body = notes
+	if synopsis.is_empty():
+		synopsis = notes
+	var unified_body: String = script_body if not script_body.is_empty() else synopsis
 	var tags: Array[String] = _to_string_array(raw_b.get("tags"))
 	var entity_tags: Dictionary = EntityRegistryCls.normalize_entity_tags(
 		raw_b.get("entity_tags")
