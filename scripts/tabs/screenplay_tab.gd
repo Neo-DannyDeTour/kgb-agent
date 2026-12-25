@@ -74,6 +74,8 @@ var _preview_full_mode: bool = false
 var _preview_stale: bool = false
 var _pending_export_ext: String = ""
 var _pending_export_content: String = ""
+var _pending_export_binary: PackedByteArray = PackedByteArray()
+var _pending_pdf_opts: Dictionary = {}
 var _pending_import_data: Dictionary = {}
 var _pdf_export_busy: bool = false
 var _page_est_beat_lines: Dictionary = {}
@@ -1065,6 +1067,7 @@ func _export_script(fmt: String) -> void:
 		)
 	)
 	_pending_export_ext = ext
+	_pending_export_binary = PackedByteArray()
 	_pending_export_content = (
 		NarrativeExporterCls.export_project(fmt, _project, _scope_chapter_id, DataStore.language)
 		if is_eng else (
@@ -1103,16 +1106,38 @@ func _export_script(fmt: String) -> void:
 	_export_dialog.current_file = "%s.%s" % ["screenplay" if stem.is_empty() else stem, ext]
 	_export_dialog.popup_centered()
 
-## Writes the queued screenplay export to the path chosen in the native save dialog.
+## Writes the queued screenplay export (text or async/binary PDF) to the chosen path.
 func _on_export_file_selected(path: String) -> void:
 	var target_path: String = path.strip_edges()
 	var ext: String = _pending_export_ext
 	var content: String = _pending_export_content
+	var binary_data: PackedByteArray = _pending_export_binary
+	var pdf_opts: Dictionary = _pending_pdf_opts.duplicate(true)
 	_on_export_dialog_canceled()
 	if target_path.is_empty() or ext.is_empty():
 		return
 	if not target_path.to_lower().ends_with("." + ext):
 		target_path += "." + ext
+	if ext == "pdf" and binary_data.is_empty() and not pdf_opts.is_empty():
+		if _project.is_empty() or _pdf_export_busy:
+			return
+		_pdf_export_busy = true
+		if is_instance_valid(_exp_pdf_btn):
+			_exp_pdf_btn.disabled = true
+		_set_status(Loc.t("status_exporting_pdf"), false)
+		DataStore.export_screenplay_pdf_async(
+			_project, _scope_chapter_id, DataStore.language,
+			pdf_opts, target_path, _on_pdf_export_completed, true
+		)
+		return
+	if ext == "pdf" or not binary_data.is_empty():
+		var saved_bin: String = DataStore.export_binary_file(target_path, ext, binary_data, true)
+		_set_status(
+			Loc.t("status_export_failed") % ext if saved_bin.is_empty()
+			else Loc.t("status_exported_file") % saved_bin,
+			saved_bin.is_empty()
+		)
+		return
 	var saved_path: String = DataStore.export_text_file(target_path, ext, content, true)
 	_set_status(
 		"Export failed (.%s)" % ext if saved_path.is_empty() else "Exported: %s" % saved_path,
@@ -1121,6 +1146,8 @@ func _on_export_file_selected(path: String) -> void:
 func _on_export_dialog_canceled() -> void:
 	_pending_export_ext = ""
 	_pending_export_content = ""
+	_pending_export_binary = PackedByteArray()
+	_pending_pdf_opts = {}
 
 
 ## Opens the native PDF export options dialog.
@@ -1132,7 +1159,7 @@ func _on_export_pdf_pressed() -> void:
 	)
 
 
-## Dispatches native Courier 12pt US Letter PDF generation and disk write to WorkerThreadPool.
+## Queues PDF export options and opens the save dialog to choose destination before worker export.
 func _on_pdf_export_confirmed() -> void:
 	if _project.is_empty() or _pdf_export_busy:
 		return
@@ -1145,14 +1172,22 @@ func _on_pdf_export_confirmed() -> void:
 		"include_chapter_headings": _pdf_headings_chk.button_pressed,
 		"include_seq_headings": _pdf_headings_chk.button_pressed
 	}
+	_pending_export_ext = "pdf"
+	_pending_export_content = ""
+	_pending_export_binary = PackedByteArray()
+	_pending_pdf_opts = opts
 	var stem: String = _build_export_stem()
-	_pdf_export_busy = true
-	if is_instance_valid(_exp_pdf_btn):
-		_exp_pdf_btn.disabled = true
-	_set_status(Loc.t("status_exporting_pdf"), false)
-	DataStore.export_screenplay_pdf_async(
-		_project, _scope_chapter_id, DataStore.language, opts, stem, _on_pdf_export_completed
-	)
+	var export_dir: String = DataStore.md_export_dir.strip_edges()
+	if export_dir.is_empty():
+		export_dir = DataStore.Tools.get_default_md_export_dir()
+	if not export_dir.is_empty():
+		DirAccess.make_dir_recursive_absolute(export_dir)
+		if DirAccess.dir_exists_absolute(export_dir):
+			_export_dialog.current_dir = export_dir
+	_export_dialog.title = Loc.t("script_export_dialog_title")
+	_export_dialog.filters = PackedStringArray(["*.pdf ; PDF Screenplay"])
+	_export_dialog.current_file = "%s.pdf" % stem
+	_export_dialog.popup_centered()
 
 
 ## Updates UI state and status bar when asynchronous PDF export finishes on the main thread.

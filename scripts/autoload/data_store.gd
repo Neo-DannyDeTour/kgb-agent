@@ -1176,13 +1176,23 @@ func export_text_file(
 	return target_path
 
 
-## Exports raw binary bytes with extension `ext` into `md_export_dir`.
-func export_binary_file(filename: String, ext: String, data: PackedByteArray) -> String:
-	var export_dir: String = md_export_dir.strip_edges()
-	export_dir = Tools.get_default_md_export_dir() if export_dir.is_empty() else export_dir
-	var target_path: String = DataPathHelperCls.resolve_contained_export_path(
-		export_dir, filename, ext
-	)
+## Exports raw binary bytes with extension `ext` into `md_export_dir` (or an explicit path when opted in).
+func export_binary_file(
+	filename: String,
+	ext: String,
+	data: PackedByteArray,
+	allow_explicit_path: bool = false
+) -> String:
+	var clean_name: String = filename.strip_edges()
+	var target_path: String = ""
+	if allow_explicit_path and _is_explicit_path(clean_name):
+		target_path = DataPathHelperCls.resolve_explicit_export_path(clean_name, ext)
+	else:
+		var export_dir: String = md_export_dir.strip_edges()
+		export_dir = Tools.get_default_md_export_dir() if export_dir.is_empty() else export_dir
+		target_path = DataPathHelperCls.resolve_contained_export_path(
+			export_dir, filename, ext
+		)
 	if target_path.is_empty():
 		return ""
 	var file: FileAccess = FileAccess.open(target_path, FileAccess.WRITE)
@@ -1200,7 +1210,8 @@ func export_screenplay_pdf_async(
 	lang: String = "",
 	options: Dictionary = {},
 	filename_stem: String = "",
-	on_complete: Callable = Callable()
+	on_complete: Callable = Callable(),
+	allow_explicit_path: bool = false
 ) -> int:
 	_reap_completed_pdf_export_tasks()
 	if project.is_empty():
@@ -1222,7 +1233,7 @@ func export_screenplay_pdf_async(
 	var task_id: int = WorkerThreadPool.add_task(
 		_worker_export_screenplay_pdf.bind(
 			proj_copy, chapter_filter_id, use_lang, opts_copy,
-			target_dir, stem, on_complete, task_ref
+			target_dir, stem, on_complete, task_ref, allow_explicit_path
 		),
 		false,
 		"ScreenplayPdfExport"
@@ -1254,7 +1265,7 @@ func _reap_completed_pdf_export_tasks() -> void:
 			_pdf_export_task_ids.remove_at(i)
 
 
-## Worker task paginating screenplay, generating PDF bytes, and writing confined file to disk.
+## Worker task paginating screenplay, generating PDF bytes, and writing file to disk.
 func _worker_export_screenplay_pdf(
 	proj_copy: Dictionary,
 	chapter_filter_id: String,
@@ -1263,7 +1274,8 @@ func _worker_export_screenplay_pdf(
 	target_dir: String,
 	stem: String,
 	on_complete: Callable,
-	task_ref: Dictionary
+	task_ref: Dictionary,
+	allow_explicit_path: bool = false
 ) -> void:
 	var pdf_bytes: PackedByteArray = ScreenplayModelCls.export_project_pdf(
 		proj_copy, chapter_filter_id, use_lang, opts_copy
@@ -1276,9 +1288,11 @@ func _worker_export_screenplay_pdf(
 			task_ref
 		)
 		return
-	var target_path: String = DataPathHelperCls.resolve_contained_export_path(
-		target_dir, stem, "pdf"
-	)
+	var target_path: String = ""
+	if allow_explicit_path and _is_explicit_path(stem):
+		target_path = DataPathHelperCls.resolve_explicit_export_path(stem, "pdf")
+	else:
+		target_path = DataPathHelperCls.resolve_contained_export_path(target_dir, stem, "pdf")
 	if target_path.is_empty():
 		call_deferred(
 			&"_finish_export_screenplay_pdf_async",

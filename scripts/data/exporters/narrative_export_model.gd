@@ -121,65 +121,46 @@ static func make_deterministic_uuid(seed_text: String) -> String:
 	return "%s-%s-%s-%s-%s" % [p1, p2, p3, p4, p5]
 
 
-## Parses Fountain screenplay text into structured typed blocks.
+## Parses Fountain text into typed blocks via `ScreenplayModel.parse_fountain_ast`.
 static func parse_fountain_blocks(fountain_text: String) -> Array[Dictionary]:
 	var blocks: Array[Dictionary] = []
-	var normalized: String = fountain_text.replace("\r\n", "\n").strip_edges()
-	if normalized.is_empty():
+	if fountain_text.strip_edges().is_empty():
 		return blocks
-	var lines: PackedStringArray = normalized.split("\n")
-	var prev_blank: bool = true
-	var in_dialogue: bool = false
+	var tokens: Array[Dictionary] = ScreenplayModelCls.parse_fountain_ast(fountain_text)
 	var current_speaker: String = ""
-	for raw_line: String in lines:
-		var trimmed: String = raw_line.strip_edges()
-		if trimmed.is_empty():
-			in_dialogue = false
-			current_speaker = ""
-			prev_blank = true
-			continue
-		var block: Dictionary = _classify_fountain_line(
-			trimmed, prev_blank, in_dialogue, current_speaker
-		)
-		var b_type: String = str(block.get("type", "action"))
-		if b_type == "character":
-			in_dialogue = true
-			current_speaker = str(block.get("text", ""))
-		elif b_type == "seq_heading" or b_type == "scene_heading" or b_type == "transition":
-			in_dialogue = false
-			current_speaker = ""
-		blocks.append(block)
-		prev_blank = false
+	for tok: Dictionary in tokens:
+		var ttype: String = str(tok.get("type", "action"))
+		var text: String = str(tok.get("text", "")).strip_edges()
+		match ttype:
+			"boneyard", "section", "page_break":
+				continue
+			"blank":
+				current_speaker = ""
+			"seq_heading", "scene_heading", "transition":
+				current_speaker = ""
+				if not text.is_empty():
+					blocks.append({"type": ttype, "text": text})
+			"synopsis":
+				current_speaker = ""
+				var syn_raw: String = str(tok.get("raw", "")).strip_edges()
+				blocks.append({"type": "note", "text": syn_raw if not syn_raw.is_empty() else text})
+			"note":
+				var note_raw: String = str(tok.get("raw", "")).strip_edges()
+				blocks.append({"type": "note", "text": note_raw if not note_raw.is_empty() else text})
+			"character":
+				current_speaker = text
+				if not text.is_empty():
+					blocks.append({"type": "character", "text": text})
+			"parenthetical":
+				if not text.is_empty():
+					blocks.append({"type": "parenthetical", "character": current_speaker, "text": text})
+			"dialogue":
+				if not text.is_empty():
+					blocks.append({"type": "dialogue", "character": current_speaker, "text": text})
+			_:
+				if not text.is_empty():
+					blocks.append({"type": "action", "text": text})
 	return blocks
-
-
-## Classifies one non-empty Fountain line into a structured block dictionary.
-static func _classify_fountain_line(
-	trimmed: String,
-	prev_blank: bool,
-	in_dialogue: bool,
-	current_speaker: String
-) -> Dictionary:
-	var result: Dictionary = {"type": "action", "text": trimmed}
-	if trimmed.to_upper().begins_with("SEQ."):
-		result = {"type": "seq_heading", "text": trimmed}
-	elif _is_scene_heading(trimmed):
-		result = {"type": "scene_heading", "text": trimmed}
-	elif _is_transition(trimmed):
-		var clean_tr: String = (
-			trimmed.substr(1).strip_edges() if trimmed.begins_with(">") else trimmed
-		)
-		result = {"type": "transition", "text": clean_tr}
-	elif trimmed.begins_with("=") or (trimmed.begins_with("[[") and trimmed.ends_with("]]")):
-		result = {"type": "note", "text": trimmed}
-	elif _is_character_cue(trimmed, prev_blank):
-		var clean_char: String = trimmed.trim_prefix("@").trim_suffix("^").strip_edges()
-		result = {"type": "character", "text": clean_char}
-	elif in_dialogue and trimmed.begins_with("(") and trimmed.ends_with(")"):
-		result = {"type": "parenthetical", "character": current_speaker, "text": trimmed}
-	elif in_dialogue:
-		result = {"type": "dialogue", "character": current_speaker, "text": trimmed}
-	return result
 
 
 ## Builds one normalized beat dictionary and registers its unique `node_id`.
@@ -687,45 +668,6 @@ static func _resolve_display_title(
 			parts.append("#%d %s" % [int(ref.get("id", 0)), str(ref.get("title", ""))])
 		return " + ".join(parts)
 	return "Свой бит" if use_lang == "ru" else "Custom Beat"
-
-
-## Returns true if `trimmed` is a Fountain scene heading.
-static func _is_scene_heading(trimmed: String) -> bool:
-	var up: String = trimmed.to_upper()
-	if up.begins_with("INT.") or up.begins_with("EXT.") or up.begins_with("INT./EXT."):
-		return true
-	if up.begins_with("INT/EXT") or up.begins_with("I/E.") or up.begins_with("I/E "):
-		return true
-	return trimmed.begins_with(".") and not trimmed.begins_with("..") and trimmed.length() > 1
-
-
-## Returns true if `trimmed` is a Fountain transition line.
-static func _is_transition(trimmed: String) -> bool:
-	if trimmed.begins_with(">") and not trimmed.ends_with("<"):
-		return true
-	return trimmed.ends_with("TO:") and trimmed == trimmed.to_upper()
-
-
-## Returns true if `trimmed` is a Fountain character cue line.
-static func _is_character_cue(trimmed: String, prev_blank: bool) -> bool:
-	if not prev_blank or trimmed.length() > 48:
-		return false
-	if trimmed.to_upper().begins_with("SEQ.") or _is_scene_heading(trimmed) \
-			or _is_transition(trimmed):
-		return false
-	if trimmed.begins_with("=") or trimmed.begins_with("[[") or trimmed.begins_with("#"):
-		return false
-	if trimmed.begins_with("(") or trimmed.begins_with(">"):
-		return false
-	var stripped: String = trimmed.trim_prefix("@").trim_suffix("^").strip_edges()
-	var has_letter: bool = false
-	for i: int in range(stripped.length()):
-		var ch: String = stripped.substr(i, 1)
-		if ch != ch.to_upper():
-			return false
-		if ch != ch.to_lower():
-			has_letter = true
-	return has_letter
 
 
 ## Converts an untyped Variant array into a typed `Array[int]`.

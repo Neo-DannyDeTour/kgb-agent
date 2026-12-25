@@ -6,13 +6,15 @@ extends RefCounted
 const FONT_PATHS: Dictionary = {
 	"regular": "res://assets/fonts/LiberationMono-Regular.ttf",
 	"bold": "res://assets/fonts/LiberationMono-Bold.ttf",
-	"italic": "res://assets/fonts/LiberationMono-Italic.ttf"
+	"italic": "res://assets/fonts/LiberationMono-Italic.ttf",
+	"bold_italic": "res://assets/fonts/LiberationMono-BoldItalic.ttf"
 }
 
 const FONT_POSTSCRIPT_NAMES: Dictionary = {
 	"regular": "LiberationMono",
 	"bold": "LiberationMono-Bold",
-	"italic": "LiberationMono-Italic"
+	"italic": "LiberationMono-Italic",
+	"bold_italic": "LiberationMono-BoldItalic"
 }
 
 const DEFAULT_PAGE_WIDTH_PT: float = 612.0
@@ -67,7 +69,7 @@ static func clear_font_cache() -> void:
 	_font_cache_mutex.unlock()
 
 
-## Collects the ordered list of font styles referenced across all pages.
+## Collects the ordered list of font styles referenced across all pages (including inline runs).
 static func _collect_used_styles(pages: Array[Dictionary]) -> Array[String]:
 	var seen: Dictionary = {}
 	var styles: Array[String] = []
@@ -78,12 +80,27 @@ static func _collect_used_styles(pages: Array[Dictionary]) -> Array[String]:
 		for item_var: Variant in (items_var as Array):
 			if not (item_var is Dictionary):
 				continue
-			var st: String = str((item_var as Dictionary).get("font", "regular"))
-			if not FONT_PATHS.has(st):
-				st = "regular"
-			if not seen.has(st):
-				seen[st] = true
-				styles.append(st)
+			var item: Dictionary = item_var
+			var runs_var: Variant = item.get("runs")
+			if runs_var is Array and not (runs_var as Array).is_empty():
+				for run_var: Variant in (runs_var as Array):
+					if not (run_var is Dictionary):
+						continue
+					var run_st: String = str(
+						(run_var as Dictionary).get("font", item.get("font", "regular"))
+					)
+					if not FONT_PATHS.has(run_st):
+						run_st = "regular"
+					if not seen.has(run_st):
+						seen[run_st] = true
+						styles.append(run_st)
+			else:
+				var st: String = str(item.get("font", "regular"))
+				if not FONT_PATHS.has(st):
+					st = "regular"
+				if not seen.has(st):
+					seen[st] = true
+					styles.append(st)
 	if styles.is_empty():
 		styles.append("regular")
 	return styles
@@ -105,6 +122,18 @@ static func _build_page_content_stream(
 		if not (item_var is Dictionary):
 			continue
 		var item: Dictionary = item_var
+		var gray: float = clampf(float(item.get("gray", 0.0)), 0.0, 1.0)
+		var font_size: float = float(item.get("size", 12.0))
+		var x_pt: float = float(item.get("x", 108.0))
+		var y_pt: float = float(item.get("y", 710.0))
+		var runs_var: Variant = item.get("runs")
+		if runs_var is Array and not (runs_var as Array).is_empty():
+			cur_gray = _emit_styled_runs(
+				cmds, runs_var as Array, str(item.get("font", "regular")),
+				x_pt, y_pt, font_size, gray, cur_gray,
+				font_records, font_alias_by_style, used_gids_by_style
+			)
+			continue
 		var text: String = str(item.get("text", ""))
 		if text.is_empty():
 			continue
@@ -119,19 +148,82 @@ static func _build_page_content_stream(
 		var hex_str: String = _encode_text_to_gid_hex(text, cmap, used_gids)
 		if hex_str.is_empty():
 			continue
-		var gray: float = clampf(float(item.get("gray", 0.0)), 0.0, 1.0)
 		if not is_equal_approx(gray, cur_gray):
 			cmds.append("%.2f g" % gray)
 			cur_gray = gray
 		var alias: String = str(font_alias_by_style[style])
-		var font_size: float = float(item.get("size", 12.0))
-		var x_pt: float = float(item.get("x", 108.0))
-		var y_pt: float = float(item.get("y", 710.0))
 		cmds.append("BT /%s %.2f Tf 1 0 0 1 %.2f %.2f Tm <%s> Tj ET" % [
 			alias, font_size, x_pt, y_pt, hex_str
 		])
+		if bool(item.get("underline", false)):
+			var ul_w: float = float(text.length()) * font_size * 0.6
+			_emit_underline_stroke(cmds, x_pt, y_pt, ul_w, gray)
 	var stream_str: String = "\n".join(cmds) + "\n"
 	return stream_str.to_utf8_buffer()
+
+
+## Emits multi-run styled text at monospace advance (`size * 0.6` pt/char) and underline strokes.
+static func _emit_styled_runs(
+	cmds: PackedStringArray,
+	runs: Array,
+	default_style: String,
+	start_x: float,
+	y_pt: float,
+	font_size: float,
+	gray: float,
+	cur_gray: float,
+	font_records: Dictionary,
+	font_alias_by_style: Dictionary,
+	used_gids_by_style: Dictionary
+) -> float:
+	var cur_x: float = start_x
+	var char_adv: float = font_size * 0.6
+	var active_gray: float = cur_gray
+	for run_var: Variant in runs:
+		if not (run_var is Dictionary):
+			continue
+		var run: Dictionary = run_var
+		var r_text: String = str(run.get("text", ""))
+		if r_text.is_empty():
+			continue
+		var r_style: String = str(run.get("font", default_style))
+		if not font_records.has(r_style):
+			r_style = "regular"
+		if not font_records.has(r_style):
+			continue
+		var fdata: Dictionary = font_records[r_style]
+		var cmap: Dictionary = fdata["cmap"]
+		var used_gids: Dictionary = used_gids_by_style[r_style]
+		var hex_str: String = _encode_text_to_gid_hex(r_text, cmap, used_gids)
+		var run_w: float = float(r_text.length()) * char_adv
+		if not hex_str.is_empty():
+			if not is_equal_approx(gray, active_gray):
+				cmds.append("%.2f g" % gray)
+				active_gray = gray
+			var alias: String = str(font_alias_by_style[r_style])
+			cmds.append("BT /%s %.2f Tf 1 0 0 1 %.2f %.2f Tm <%s> Tj ET" % [
+				alias, font_size, cur_x, y_pt, hex_str
+			])
+			if bool(run.get("underline", false)):
+				_emit_underline_stroke(cmds, cur_x, y_pt, run_w, gray)
+		cur_x += run_w
+	return active_gray
+
+
+## Emits a crisp 0.75pt horizontal underline stroke beneath a text run.
+static func _emit_underline_stroke(
+	cmds: PackedStringArray,
+	x_pt: float,
+	y_pt: float,
+	width_pt: float,
+	gray: float
+) -> void:
+	if width_pt <= 0.0:
+		return
+	var ul_y: float = y_pt - 1.5
+	cmds.append("q %.2f G 0.75 w %.2f %.2f m %.2f %.2f l S Q" % [
+		gray, x_pt, ul_y, x_pt + width_pt, ul_y
+	])
 
 
 ## Encodes UTF-8 text into 4-digit big-endian hex glyph IDs and tracks used GID->Unicode pairs.
@@ -253,8 +345,8 @@ static func _append_font_objects(
 	var desc: int = int(fdata["descent"])
 	var bbox: Array = fdata["bbox"]
 	var flags: int = 33
-	var italic_angle: int = -12 if style == "italic" else 0
-	var stem_v: int = 110 if style == "bold" else 80
+	var italic_angle: int = -12 if (style == "italic" or style == "bold_italic") else 0
+	var stem_v: int = 110 if (style == "bold" or style == "bold_italic") else 80
 	var desc_id: int = objects.size() + 1
 	var desc_dict: String = (
 		"<< /Type /FontDescriptor /FontName /%s /Flags %d "
