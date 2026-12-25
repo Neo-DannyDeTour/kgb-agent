@@ -133,7 +133,13 @@ class TestDownloadSectionToTemp(unittest.TestCase):
     def test_builds_command_with_delimiter_and_no_remote_components_by_default(
         self, mock_run: MagicMock
     ) -> None:
-        with tempfile.TemporaryDirectory() as tmpdir:
+        def which_yt_dlp(name: str) -> str | None:
+            return {"yt-dlp": "/usr/local/bin/yt-dlp", "node": None}.get(name)
+
+        with (
+            patch("extract_clips.shutil.which", side_effect=which_yt_dlp),
+            tempfile.TemporaryDirectory() as tmpdir,
+        ):
             tmp_path = Path(tmpdir) / "clip.mp4"
             for url in (
                 "https://www.youtube.com/watch?v=C5a_TYmiwHg",
@@ -143,23 +149,30 @@ class TestDownloadSectionToTemp(unittest.TestCase):
                 extract_clips.download_section_to_temp(url, 10, 8, tmp_path)
                 mock_run.assert_called_once()
                 cmd = mock_run.call_args.args[0]
-                expected_prefix = extract_clips.resolve_yt_dlp_cmd()
-                self.assertIsNotNone(expected_prefix)
-                assert expected_prefix is not None
-                self.assertEqual(cmd[:len(expected_prefix)], expected_prefix)
+                self.assertEqual(cmd[:1], ["/usr/local/bin/yt-dlp"])
                 self.assertEqual(cmd[-2:], ["--", url])
+                self.assertNotIn("--js-runtimes", cmd)
                 self.assertNotIn("--remote-components", cmd)
                 self.assertNotIn("ejs:github", cmd)
 
     @patch("extract_clips.subprocess.run")
     def test_includes_remote_components_only_when_opted_in(self, mock_run: MagicMock) -> None:
-        with tempfile.TemporaryDirectory() as tmpdir:
+        def which_yt_dlp(name: str) -> str | None:
+            return {"yt-dlp": "/usr/local/bin/yt-dlp", "node": None}.get(name)
+
+        with (
+            patch("extract_clips.shutil.which", side_effect=which_yt_dlp),
+            tempfile.TemporaryDirectory() as tmpdir,
+        ):
             tmp_path = Path(tmpdir) / "clip.mp4"
             url = "https://www.youtube.com/watch?v=C5a_TYmiwHg"
             extract_clips.download_section_to_temp(
                 url, 10, 8, tmp_path, allow_remote_components=True
             )
+            mock_run.assert_called_once()
             cmd = mock_run.call_args.args[0]
+            self.assertEqual(cmd[:1], ["/usr/local/bin/yt-dlp"])
+            self.assertNotIn("--js-runtimes", cmd)
             idx = cmd.index("--remote-components")
             self.assertEqual(cmd[idx + 1], "ejs:github")
             self.assertEqual(cmd[-2:], ["--", url])
