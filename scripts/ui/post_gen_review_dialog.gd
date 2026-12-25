@@ -6,6 +6,16 @@ extends ConfirmationDialog
 signal sync_confirmed(approved: Dictionary)
 
 const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
+const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
+
+## Default preferred window size before viewport clamping.
+const DEFAULT_DIALOG_SIZE: Vector2i = Vector2i(680, 540)
+
+## Default minimum window size before capping against the clamped viewport size.
+const DEFAULT_MIN_SIZE: Vector2i = Vector2i(520, 380)
+
+## Bounded minimum width for beat update target-field pickers to prevent horizontal clipping.
+const BEAT_FIELD_OPT_MIN_WIDTH: float = 190.0
 
 ## Warning accent color for unregistered entities when `strict_user_lore` is enabled.
 const STRICT_LORE_WARN_COLOR: Color = Color(0.98, 0.72, 0.24, 1.0)
@@ -33,8 +43,9 @@ var _beat_rows: Array[Dictionary] = []
 
 ## Builds the scrollable review UI and connects confirmation signals.
 func _ready() -> void:
-	size = Vector2i(680, 540)
-	min_size = Vector2i(520, 380)
+	wrap_controls = false
+	size = DEFAULT_DIALOG_SIZE
+	min_size = DEFAULT_MIN_SIZE
 	var root_vbox: VBoxContainer = VBoxContainer.new()
 	root_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	root_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -82,10 +93,27 @@ func _ready() -> void:
 	scroll.add_child(_sections_vbox)
 
 	confirmed.connect(_on_confirmed)
+	var events_bus: Node = _get_events_bus()
+	if events_bus != null and events_bus.has_signal(&"language_changed"):
+		if not events_bus.is_connected(&"language_changed", _on_language_changed):
+			events_bus.connect(&"language_changed", _on_language_changed)
 	apply_localization()
 
 
-## Updates localized dialog title, buttons, and static labels.
+## Disconnects global [Events] signals when leaving the scene tree.
+func _exit_tree() -> void:
+	var events_bus: Node = _get_events_bus()
+	if events_bus != null and events_bus.has_signal(&"language_changed"):
+		if events_bus.is_connected(&"language_changed", _on_language_changed):
+			events_bus.disconnect(&"language_changed", _on_language_changed)
+
+
+## Refreshes dialog chrome and populated proposal rows on live EN/RU language switches.
+func _on_language_changed(_lang_code: String) -> void:
+	apply_localization()
+
+
+## Updates localized dialog title, buttons, static labels, and populated proposal rows.
 func apply_localization() -> void:
 	title = Loc.t("postgen_review_title")
 	ok_button_text = Loc.t("postgen_apply_btn")
@@ -96,13 +124,41 @@ func apply_localization() -> void:
 		_clear_all_btn.text = Loc.t("postgen_clear_all_btn")
 	if _strict_label != null:
 		_strict_label.text = Loc.t("postgen_strict_lore_warn")
+	if not _proposals.is_empty() and _sections_vbox != null:
+		var char_states: Array[bool] = _capture_checked_states(_char_rows)
+		var loc_states: Array[bool] = _capture_checked_states(_loc_rows)
+		var tag_states: Array[bool] = _capture_checked_states(_tag_rows)
+		var beat_states: Array[bool] = _capture_checked_states(_beat_rows)
+		var beat_fields: Array[int] = _capture_beat_field_selections()
+		populate_proposals(_proposals)
+		_restore_checked_states(_char_rows, char_states)
+		_restore_checked_states(_loc_rows, loc_states)
+		_restore_checked_states(_tag_rows, tag_states)
+		_restore_checked_states(_beat_rows, beat_states)
+		_restore_beat_field_selections(beat_fields)
 
 
-## Populates checkboxes from `proposals` and opens the modal dialog.
+## Populates checkboxes from `proposals` and opens the modal dialog clamped to the viewport.
 func open_with_proposals(proposals: Dictionary, return_focus: Control = null) -> void:
 	populate_proposals(proposals)
 	if is_inside_tree():
-		FocusLifecycleCls.open_modal(self, get_ok_button(), return_focus)
+		var parent_node: Node = get_parent()
+		var vp: Viewport = (
+			parent_node.get_viewport() if parent_node != null else get_viewport()
+		)
+		var clamped: Vector2i = DEFAULT_DIALOG_SIZE
+		if vp != null:
+			clamped = UIFeedbackCls.compute_clamped_dialog_size(
+				DEFAULT_DIALOG_SIZE, vp.get_visible_rect().size
+			)
+		min_size = Vector2i(
+			mini(DEFAULT_MIN_SIZE.x, clamped.x),
+			mini(DEFAULT_MIN_SIZE.y, clamped.y)
+		)
+		size = clamped
+		FocusLifecycleCls.open_modal(self, get_ok_button(), return_focus, clamped)
+		if DisplayServer.get_name() == "headless":
+			size = clamped
 
 
 ## Populates all review sections from `proposals` without opening the popup window.
@@ -113,6 +169,7 @@ func populate_proposals(proposals: Dictionary) -> void:
 	_tag_rows.clear()
 	_beat_rows.clear()
 	for child: Node in _sections_vbox.get_children():
+		_sections_vbox.remove_child(child)
 		child.queue_free()
 
 	var strict_lore: bool = bool(_proposals.get("strict_user_lore", false))
@@ -261,8 +318,10 @@ func _build_beat_updates_section(header_text: String, items: Array) -> void:
 			continue
 		var item: Dictionary = item_var
 		var row_vbox: VBoxContainer = VBoxContainer.new()
+		row_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row_vbox.add_theme_constant_override(&"separation", 2)
 		var top_hbox: HBoxContainer = HBoxContainer.new()
+		top_hbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		top_hbox.add_theme_constant_override(&"separation", 8)
 		var seq_code: String = str(item.get("seq_code", ""))
 		var btitle: String = str(item.get("beat_title", ""))
@@ -270,6 +329,7 @@ func _build_beat_updates_section(header_text: String, items: Array) -> void:
 		var cb: CheckBox = CheckBox.new()
 		cb.button_pressed = true
 		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		cb.text = (
 			"SEQ. %s — %s" % [seq_code, btitle] if not btitle.is_empty()
 			else "SEQ. %s" % seq_code
@@ -279,6 +339,9 @@ func _build_beat_updates_section(header_text: String, items: Array) -> void:
 		var field_opt: OptionButton = null
 		if not prop_title.is_empty():
 			field_opt = OptionButton.new()
+			field_opt.clip_text = true
+			field_opt.fit_to_longest_item = false
+			field_opt.custom_minimum_size = Vector2(BEAT_FIELD_OPT_MIN_WIDTH, 0.0)
 			field_opt.add_item(Loc.t("postgen_field_notes"), 0)
 			field_opt.set_item_metadata(0, "notes")
 			field_opt.add_item(Loc.t("postgen_field_title"), 1)
@@ -290,6 +353,7 @@ func _build_beat_updates_section(header_text: String, items: Array) -> void:
 		row_vbox.add_child(top_hbox)
 
 		var preview: Label = Label.new()
+		preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		preview.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		preview.add_theme_font_size_override(&"font_size", 12)
 		preview.add_theme_color_override(&"font_color", Color(0.75, 0.78, 0.84, 1.0))
@@ -318,6 +382,58 @@ func _make_section_box(header_text: String, count: int) -> VBoxContainer:
 	inner.add_child(hdr)
 	_sections_vbox.add_child(panel)
 	return inner
+
+
+## Returns the global [Events] autoload node when attached to a scene tree.
+func _get_events_bus() -> Node:
+	return get_node_or_null(^"/root/Events")
+
+
+## Captures checkbox pressed states from `rows` before a live-locale rebuild.
+static func _capture_checked_states(rows: Array[Dictionary]) -> Array[bool]:
+	var states: Array[bool] = []
+	for row: Dictionary in rows:
+		var cb_var: Variant = row.get("check")
+		if cb_var is CheckBox and is_instance_valid(cb_var):
+			states.append((cb_var as CheckBox).button_pressed)
+		else:
+			states.append(true)
+	return states
+
+
+## Restores captured checkbox pressed states onto rebuilt `rows`.
+static func _restore_checked_states(rows: Array[Dictionary], states: Array[bool]) -> void:
+	var count: int = mini(rows.size(), states.size())
+	for idx: int in range(count):
+		var cb_var: Variant = rows[idx].get("check")
+		if cb_var is CheckBox and is_instance_valid(cb_var):
+			(cb_var as CheckBox).button_pressed = states[idx]
+
+
+## Captures selected target-field indices from `_beat_rows` before a live-locale rebuild.
+func _capture_beat_field_selections() -> Array[int]:
+	var selections: Array[int] = []
+	for row: Dictionary in _beat_rows:
+		var opt_var: Variant = row.get("field_opt")
+		if opt_var is OptionButton and is_instance_valid(opt_var):
+			selections.append((opt_var as OptionButton).selected)
+		else:
+			selections.append(-1)
+	return selections
+
+
+## Restores captured target-field indices onto rebuilt `_beat_rows`.
+func _restore_beat_field_selections(selections: Array[int]) -> void:
+	var count: int = mini(_beat_rows.size(), selections.size())
+	for idx: int in range(count):
+		var sel: int = selections[idx]
+		if sel < 0:
+			continue
+		var opt_var: Variant = _beat_rows[idx].get("field_opt")
+		if opt_var is OptionButton and is_instance_valid(opt_var):
+			var opt: OptionButton = opt_var
+			if sel < opt.item_count:
+				opt.select(sel)
 
 
 ## Returns the localized display name for `entity_type`, falling back to the raw value.
