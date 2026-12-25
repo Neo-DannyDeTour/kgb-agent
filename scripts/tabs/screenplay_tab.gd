@@ -1101,14 +1101,14 @@ func _on_code_completion_requested() -> void:
 		return
 	_autocomplete.call(&"populate_code_edit", _script_edit, forced)
 
-## Handles Ctrl+S, Ctrl+Space, Tab/Shift+Tab cycling, and smart Enter inside `_script_edit`.
+## Handles Cmd/Ctrl+S, Ctrl+Space, Tab/Shift+Tab cycling, and smart Enter inside `_script_edit`.
 func _on_script_gui_input(event: InputEvent) -> void:
 	if not (event is InputEventKey):
 		return
 	var key_ev: InputEventKey = event
 	if not key_ev.pressed or key_ev.echo:
 		return
-	if key_ev.ctrl_pressed and key_ev.keycode == KEY_S:
+	if key_ev.is_command_or_control_pressed() and key_ev.keycode == KEY_S:
 		_flush_all_dirty()
 		_script_edit.accept_event()
 	elif key_ev.ctrl_pressed and key_ev.keycode == KEY_SPACE:

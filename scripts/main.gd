@@ -181,30 +181,12 @@ func _exit_tree() -> void:
 		Events.project_structure_changed.disconnect(_on_project_context_changed)
 
 
-## Handles global zoom, Ctrl+Z/Y outside text inputs, and Ctrl+Alt+Z/Y project history undo/redo.
+## Routes unhandled key presses through the modal guard and centralized InputMap dispatcher.
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not (event is InputEventKey):
 		return
 	var key_event: InputEventKey = event
 	if not key_event.pressed or key_event.echo:
-		return
-	if _handle_zoom_shortcut(key_event):
-		get_viewport().set_input_as_handled()
-
-	if not key_event.alt_pressed and not key_event.shift_pressed:
-		if key_event.keycode >= KEY_1 and key_event.keycode <= KEY_9:
-			select_tab(key_event.keycode - KEY_1)
-			get_viewport().set_input_as_handled()
-			return
-	if not key_event.alt_pressed and key_event.keycode == KEY_TAB:
-		var count: int = _tab_container.get_tab_count()
-		if count > 0:
-			var step: int = -1 if key_event.shift_pressed else 1
-			select_tab(posmod(_tab_container.current_tab + step, count))
-			get_viewport().set_input_as_handled()
-		return
-	var focus_owner: Control = get_viewport().gui_get_focus_owner()
-	if focus_owner is LineEdit or focus_owner is TextEdit or focus_owner is CodeEdit:
 		return
 	if ShortcutHelperCls.has_open_dialog(self, _shortcut_dialog):
 		return
@@ -224,7 +206,9 @@ func _handle_global_shortcut(event: InputEventKey) -> bool:
 		return true
 	for action_name: StringName in TAB_DISPATCH_ACTIONS:
 		if event.is_action_pressed(action_name, false, true):
-			return _dispatch_to_active_tab(action_name)
+			if _dispatch_to_active_tab(action_name):
+				return true
+			return _handle_global_zoom_fallback(action_name)
 	if not text_focused:
 		for action_name: StringName in NON_TEXT_TAB_ACTIONS:
 			if event.is_action_pressed(action_name, false, true):
@@ -595,16 +579,15 @@ func _apply_window_scale_and_bounds(clamp_current_size: bool) -> void:
 			win.size = Vector2i(mini(win.size.x, usable.size.x), mini(win.size.y, usable.size.y))
 
 
-## Processes Ctrl+=, Ctrl+-, and Ctrl+0 global UI scale shortcuts.
-func _handle_zoom_shortcut(key_event: InputEventKey) -> bool:
-	var kc: Key = key_event.keycode
-	if kc == KEY_EQUAL or kc == KEY_PLUS or kc == KEY_KP_ADD:
+## Applies global UI scale fallback when the active tab does not handle a zoom InputMap action.
+func _handle_global_zoom_fallback(action_name: StringName) -> bool:
+	if action_name == &"zoom_in":
 		DataStore.set_ui_scale(DataStore.ui_scale + UI_SCALE_STEP)
 		return true
-	if kc == KEY_MINUS or kc == KEY_KP_SUBTRACT:
+	if action_name == &"zoom_out":
 		DataStore.set_ui_scale(DataStore.ui_scale - UI_SCALE_STEP)
 		return true
-	if kc == KEY_0 or kc == KEY_KP_0:
+	if action_name == &"zoom_reset":
 		DataStore.set_ui_scale(DataStore.UI_SCALE_DEFAULT)
 		return true
 	return false
