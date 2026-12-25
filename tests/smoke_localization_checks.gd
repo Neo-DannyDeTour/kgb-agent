@@ -95,5 +95,35 @@ static func run_all(_root: Node, data_store: Node, check_fn: Callable) -> void:
 			break
 	check_fn.call(kolobok_ok, "Localization: Propp Kolobok has genre_note_ru")
 
+	# 6. Verify newly added review/diff/import localization keys resolve in EN and RU.
+	var new_keys: Array[String] = [
+		"history_chapter_fallback_fmt",
+		"history_restore_full_label_fmt",
+		"history_restore_beat_label_fmt",
+		"history_restore_chapter_label_fmt",
+		"history_restore_script_label_fmt",
+		"history_import_screenplay_label_fmt",
+		"script_import_err_file_not_found",
+		"script_import_err_unsupported_ext_fmt",
+		"script_import_err_parse",
+		"script_import_err_failed",
+		"script_import_err_empty_fdx",
+		"script_import_err_fdx_xml_open_fmt",
+		"script_import_err_fdx_no_paragraphs",
+		"script_import_err_fdx_no_beats",
+		"script_import_err_no_scenes_or_beats",
+		"script_import_err_invalid_data",
+		"script_import_err_no_beats_in_script",
+		"script_import_err_no_beats_imported"
+	]
+	var all_new_ok: bool = true
+	for k: String in new_keys:
+		var en_v: String = str(loc_cls.call("t", k, "en"))
+		var ru_v: String = str(loc_cls.call("t", k, "ru"))
+		if en_v == k or ru_v == k or en_v.is_empty() or ru_v.is_empty() or en_v == ru_v:
+			all_new_ok = false
+			break
+	check_fn.call(all_new_ok, "Localization: New diff/history/import keys resolve in EN & RU")
+
 	# Restore original language.
 	data_store.set("language", prev_lang)

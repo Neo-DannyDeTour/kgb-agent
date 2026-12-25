@@ -2027,5 +2027,77 @@ const STRINGS_V2: Dictionary = {
 	"postgen_sync_applied_fmt": {
 		"en": "Synced %d entity(ies), %d tag(s), %d beat(s).",
 		"ru": "Синхронизировано: сущностей %d, тегов %d, битов %d."
+	},
+	"history_chapter_fallback_fmt": {
+		"en": "Chapter %d",
+		"ru": "Глава %d"
+	},
+	"history_restore_full_label_fmt": {
+		"en": "Restore full project (snapshot #%d)",
+		"ru": "Восстановление всего проекта (снимок #%d)"
+	},
+	"history_restore_beat_label_fmt": {
+		"en": "Restore beat %s (snapshot #%d)",
+		"ru": "Восстановление бита %s (снимок #%d)"
+	},
+	"history_restore_chapter_label_fmt": {
+		"en": "Restore chapter %s (snapshot #%d)",
+		"ru": "Восстановление главы %s (снимок #%d)"
+	},
+	"history_restore_script_label_fmt": {
+		"en": "Restore screenplay (snapshot #%d)",
+		"ru": "Восстановление сценария (снимок #%d)"
+	},
+	"history_import_screenplay_label_fmt": {
+		"en": "Import screenplay (%d beats)",
+		"ru": "Импорт сценария (битов: %d)"
+	},
+	"script_import_err_file_not_found": {
+		"en": "File not found",
+		"ru": "Файл не найден"
+	},
+	"script_import_err_unsupported_ext_fmt": {
+		"en": "Unsupported .%s",
+		"ru": "Неподдерживаемый формат .%s"
+	},
+	"script_import_err_parse": {
+		"en": "Parse error",
+		"ru": "Ошибка разбора"
+	},
+	"script_import_err_failed": {
+		"en": "Import failed",
+		"ru": "Не удалось выполнить импорт"
+	},
+	"script_import_err_empty_fdx": {
+		"en": "Empty FDX file",
+		"ru": "Пустой файл FDX"
+	},
+	"script_import_err_fdx_xml_open_fmt": {
+		"en": "Failed to open FDX XML (error %d)",
+		"ru": "Не удалось открыть FDX XML (ошибка %d)"
+	},
+	"script_import_err_fdx_no_paragraphs": {
+		"en": "No script paragraphs found in FDX file",
+		"ru": "В файле FDX не найдено абзацев сценария"
+	},
+	"script_import_err_fdx_no_beats": {
+		"en": "No beats parsed from FDX",
+		"ru": "Из файла FDX не удалось извлечь биты"
+	},
+	"script_import_err_no_scenes_or_beats": {
+		"en": "No scenes or beats found to import",
+		"ru": "Не найдено сцен или битов для импорта"
+	},
+	"script_import_err_invalid_data": {
+		"en": "Invalid import data",
+		"ru": "Некорректные данные импорта"
+	},
+	"script_import_err_no_beats_in_script": {
+		"en": "No beats found in imported screenplay",
+		"ru": "В импортированном сценарии не найдено битов"
+	},
+	"script_import_err_no_beats_imported": {
+		"en": "No beats imported",
+		"ru": "Биты не были импортированы"
 	}
 }

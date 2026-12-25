@@ -758,6 +758,7 @@ static func parse_fountain_import(
 	return {
 		"ok": not normalized_chapters.is_empty(),
 		"error": "" if not normalized_chapters.is_empty() else "No scenes or beats found to import",
+		"error_code": "" if not normalized_chapters.is_empty() else "no_scenes_or_beats",
 		"title_page": tp,
 		"chapters": normalized_chapters
 	}
@@ -771,10 +772,22 @@ static func apply_imported_script_to_project(
 	target_chapter_id: String = ""
 ) -> Dictionary:
 	if project.is_empty() or not bool(import_data.get("ok", false)):
-		return {"ok": false, "error": str(import_data.get("error", "Invalid import data"))}
+		var err_code: String = str(import_data.get("error_code", "")).strip_edges()
+		var out_err: Dictionary = {
+			"ok": false,
+			"error": str(import_data.get("error", "Invalid import data")),
+			"error_code": err_code if not err_code.is_empty() else "invalid_import_data"
+		}
+		if import_data.has("error_args"):
+			out_err["error_args"] = import_data["error_args"]
+		return out_err
 	var imp_chapters_var: Variant = import_data.get("chapters")
 	if not (imp_chapters_var is Array) or (imp_chapters_var as Array).is_empty():
-		return {"ok": false, "error": "No beats found in imported screenplay"}
+		return {
+			"ok": false,
+			"error": "No beats found in imported screenplay",
+			"error_code": "no_beats_in_script"
+		}
 	var imp_chapters: Array = imp_chapters_var
 	var scr_var: Variant = project.get("script")
 	if not (scr_var is Dictionary):
@@ -848,6 +861,7 @@ static func apply_imported_script_to_project(
 	return {
 		"ok": imported_beats > 0,
 		"error": "" if imported_beats > 0 else "No beats imported",
+		"error_code": "" if imported_beats > 0 else "no_beats_imported",
 		"chapters_added": imported_chapters,
 		"beats_added": imported_beats,
 		"chapter_id": focus_chapter_id

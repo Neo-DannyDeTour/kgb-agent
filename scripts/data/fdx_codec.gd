@@ -101,11 +101,16 @@ static func parse_fdx(
 ) -> Dictionary:
 	var trimmed_xml: String = xml_text.strip_edges()
 	if trimmed_xml.is_empty():
-		return {"ok": false, "error": "Empty FDX file"}
+		return {"ok": false, "error": "Empty FDX file", "error_code": "empty_fdx"}
 	var parser: XMLParser = XMLParser.new()
 	var err: Error = parser.open_buffer(trimmed_xml.to_utf8_buffer())
 	if err != OK:
-		return {"ok": false, "error": "Failed to open FDX XML (error %d)" % int(err)}
+		return {
+			"ok": false,
+			"error": "Failed to open FDX XML (error %d)" % int(err),
+			"error_code": "fdx_xml_open_error",
+			"error_args": [int(err)]
+		}
 
 	var tp: Dictionary = {
 		"title": fallback_title,
@@ -198,7 +203,11 @@ static func parse_fdx(
 
 	_populate_title_page_from_fdx(tp, tp_paragraphs, fallback_title)
 	if raw_paragraphs.is_empty():
-		return {"ok": false, "error": "No script paragraphs found in FDX file"}
+		return {
+			"ok": false,
+			"error": "No script paragraphs found in FDX file",
+			"error_code": "fdx_no_paragraphs"
+		}
 
 	var scenes: Array[Dictionary] = _group_fdx_paragraphs_into_beats(raw_paragraphs)
 	var all_fountain_parts: Array[String] = []
@@ -212,6 +221,7 @@ static func parse_fdx(
 	return {
 		"ok": not scenes.is_empty(),
 		"error": "" if not scenes.is_empty() else "No beats parsed from FDX",
+		"error_code": "" if not scenes.is_empty() else "fdx_no_beats",
 		"title_page": tp,
 		"chapters": [{"title": ch_title, "beats": scenes}],
 		"fountain": "\n\n".join(all_fountain_parts)

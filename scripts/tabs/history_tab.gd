@@ -26,6 +26,53 @@ const COLOR_CLEAR: Color = Color(0.0, 0.0, 0.0, 0.0)
 ## Preloaded [UIFeedback] helper for viewport-clamped popup dialogs.
 const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
 
+## Patterns matching EN/RU restore and screenplay import snapshot labels for dynamic localization.
+const _HISTORY_LABEL_PATTERNS: Array[Dictionary] = [
+	{
+		"key": "history_restore_full_label_fmt",
+		"arg_types": ["int"],
+		"patterns": [
+			"^Restore full project \\(snapshot #(\\d+)\\)$",
+			"^Восстановление всего проекта \\(снимок #(\\d+)\\)$"
+		]
+	},
+	{
+		"key": "history_restore_beat_label_fmt",
+		"arg_types": ["str", "int"],
+		"patterns": [
+			"^Restore beat (.+) \\(snapshot #(\\d+)\\)$",
+			"^Восстановление бита (.+) \\(снимок #(\\d+)\\)$"
+		]
+	},
+	{
+		"key": "history_restore_chapter_label_fmt",
+		"arg_types": ["str", "int"],
+		"patterns": [
+			"^Restore chapter (.+) \\(snapshot #(\\d+)\\)$",
+			"^Восстановление главы (.+) \\(снимок #(\\d+)\\)$"
+		]
+	},
+	{
+		"key": "history_restore_script_label_fmt",
+		"arg_types": ["int"],
+		"patterns": [
+			"^Restore screenplay \\(snapshot #(\\d+)\\)$",
+			"^Восстановление сценария \\(снимок #(\\d+)\\)$"
+		]
+	},
+	{
+		"key": "history_import_screenplay_label_fmt",
+		"arg_types": ["int"],
+		"patterns": [
+			"^Import screenplay \\((\\d+) beats?\\)$",
+			"^Импорт сценария \\(битов: (\\d+)\\)$"
+		]
+	}
+]
+
+## Cache of compiled [RegEx] instances keyed by pattern string.
+static var _compiled_label_regexes: Dictionary = {}
+
 ## Currently selected snapshot index for diff preview (`-1` when none selected).
 var _selected_index: int = -1
 
@@ -568,10 +615,49 @@ func _resolve_restore_chapter_id() -> String:
 	return ""
 
 
-## Formats a snapshot entry's localized display label.
-func _format_entry_label(meta: Dictionary) -> String:
+## Formats a snapshot entry's localized display label (including legacy EN/RU restore/import).
+func _format_entry_label(meta: Dictionary, lang: String = "") -> String:
 	var raw_label: String = str(meta.get("label", "Edit"))
-	return Loc.t("history_initial_state") if raw_label == "Initial State" else raw_label
+	if raw_label == "Initial State" or raw_label == "Начальное состояние":
+		return Loc.t("history_initial_state", lang)
+	for spec: Dictionary in _HISTORY_LABEL_PATTERNS:
+		var patterns: Array = spec["patterns"]
+		for pat_var: Variant in patterns:
+			var rx: RegEx = _get_compiled_label_regex(str(pat_var))
+			var m: RegExMatch = rx.search(raw_label)
+			if m != null:
+				return _format_matched_entry_label(
+					str(spec["key"]), spec["arg_types"] as Array, m, lang
+				)
+	return raw_label
+
+
+## Returns a cached compiled [RegEx] for a history label translation pattern.
+static func _get_compiled_label_regex(pattern: String) -> RegEx:
+	if _compiled_label_regexes.has(pattern):
+		return _compiled_label_regexes[pattern] as RegEx
+	var rx: RegEx = RegEx.new()
+	rx.compile(pattern)
+	_compiled_label_regexes[pattern] = rx
+	return rx
+
+
+## Formats a matched legacy or localized history label using the target language template.
+static func _format_matched_entry_label(
+	loc_key: String, arg_types: Array, match_obj: RegExMatch, lang: String
+) -> String:
+	var tmpl: String = Loc.t(loc_key, lang)
+	if arg_types.size() == 1:
+		var val0: Variant = (
+			int(match_obj.get_string(1)) if str(arg_types[0]) == "int"
+			else match_obj.get_string(1)
+		)
+		return tmpl % val0
+	var args: Array = []
+	for i: int in range(arg_types.size()):
+		var raw_s: String = match_obj.get_string(i + 1)
+		args.append(int(raw_s) if str(arg_types[i]) == "int" else raw_s)
+	return tmpl % args
 
 
 ## Formats one unified changed section row inside `_changed_beats_list`.
@@ -585,7 +671,9 @@ func _format_section_list_label(sec: Dictionary) -> String:
 		return "%s (+%d/-%d)" % [Loc.t("history_section_bible"), add_b, del_b]
 	if kind == "chapter":
 		var ch_num: int = int(data.get("chapter_num", 1))
-		var ch_title: String = str(data.get("chapter_title", "Chapter %d" % ch_num))
+		var ch_title: String = str(data.get("chapter_title", "")).strip_edges()
+		if ch_title.is_empty():
+			ch_title = Loc.t("history_chapter_fallback_fmt") % ch_num
 		var add_c: int = int(data.get("added_count", 0))
 		var del_c: int = int(data.get("removed_count", 0))
 		return "[Ch %d] %s — %s (+%d/-%d)" % [

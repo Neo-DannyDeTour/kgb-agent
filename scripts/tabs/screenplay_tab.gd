@@ -53,6 +53,18 @@ const AI_FLUSH_INTERVAL_SEC: float = 0.06
 const AUTOCOMPLETE_DEBOUNCE_SEC: float = 0.25
 const NAV_ROW: String = "RootVBox/MainSplit/OutlinePanel/OutlineVBox/NavBtnRow/"
 const ED_VB: String = "RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/"
+
+## Maps machine-readable parser/importer error codes to localization keys in [LocV2].
+const IMPORT_ERROR_CODE_KEYS: Dictionary = {
+	"empty_fdx": "script_import_err_empty_fdx",
+	"fdx_xml_open_error": "script_import_err_fdx_xml_open_fmt",
+	"fdx_no_paragraphs": "script_import_err_fdx_no_paragraphs",
+	"fdx_no_beats": "script_import_err_fdx_no_beats",
+	"no_scenes_or_beats": "script_import_err_no_scenes_or_beats",
+	"invalid_import_data": "script_import_err_invalid_data",
+	"no_beats_in_script": "script_import_err_no_beats_in_script",
+	"no_beats_imported": "script_import_err_no_beats_imported"
+}
 const FMT_TB: String = ED_VB + "FountainToolbar/"
 const ST_VB: String = ED_VB + "AiSteeringDrawer/SteeringVBox/"
 const PV_VB: String = "RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel/PreviewVBox/"
@@ -1218,7 +1230,9 @@ func _on_import_pressed() -> void:
 func _on_import_file_selected(path: String) -> void:
 	var clean_path: String = path.strip_edges()
 	if clean_path.is_empty() or not FileAccess.file_exists(clean_path):
-		_set_status(Loc.t("script_import_err_fmt") % "File not found", true)
+		_set_status(
+			Loc.t("script_import_err_fmt") % Loc.t("script_import_err_file_not_found"), true
+		)
 		return
 	var ext: String = clean_path.get_extension().to_lower()
 	var text: String = FileAccess.get_file_as_string(clean_path)
@@ -1229,10 +1243,18 @@ func _on_import_file_selected(path: String) -> void:
 	elif ext == "fountain":
 		parsed = ScreenplayModelCls.parse_fountain_import(text, fallback_title)
 	else:
-		_set_status(Loc.t("script_import_err_fmt") % ("Unsupported .%s" % ext), true)
+		_set_status(
+			Loc.t("script_import_err_fmt")
+			% (Loc.t("script_import_err_unsupported_ext_fmt") % ext),
+			true
+		)
 		return
 	if not bool(parsed.get("ok", false)):
-		_set_status(Loc.t("script_import_err_fmt") % str(parsed.get("error", "Parse error")), true)
+		_set_status(
+			Loc.t("script_import_err_fmt")
+			% _format_import_error(parsed, "script_import_err_parse"),
+			true
+		)
 		return
 	_pending_import_data = parsed
 	var total_beats: int = 0
@@ -1279,11 +1301,15 @@ func _apply_pending_import(mode: String) -> void:
 		_project, payload, mode, target_ch_id
 	)
 	if not bool(res.get("ok", false)):
-		_set_status(Loc.t("script_import_err_fmt") % str(res.get("error", "Import failed")), true)
+		_set_status(
+			Loc.t("script_import_err_fmt")
+			% _format_import_error(res, "script_import_err_failed"),
+			true
+		)
 		return
 	var beats_added: int = int(res.get("beats_added", 0))
 	var saved: String = DataStore.save_project(
-		pid, _project, "Import screenplay (%d beats)" % beats_added, SOURCE_TAB
+		pid, _project, Loc.t("history_import_screenplay_label_fmt") % beats_added, SOURCE_TAB
 	)
 	if not saved.is_empty():
 		var focus_ch: String = str(res.get("chapter_id", ""))
@@ -1294,6 +1320,26 @@ func _apply_pending_import(mode: String) -> void:
 		_rebuild_beat_list(false, true)
 		_refresh_page_estimate()
 		_set_status(Loc.t("script_imported_fmt") % beats_added, false)
+
+
+## Formats a localized import failure reason from a parser/importer result dictionary.
+static func _format_import_error(
+	result: Dictionary, fallback_key: String, lang: String = ""
+) -> String:
+	var code: String = str(result.get("error_code", "")).strip_edges()
+	if IMPORT_ERROR_CODE_KEYS.has(code):
+		var tmpl: String = Loc.t(str(IMPORT_ERROR_CODE_KEYS[code]), lang)
+		if code == "fdx_xml_open_error":
+			var args_var: Variant = result.get("error_args")
+			var err_num: int = (
+				int((args_var as Array)[0])
+				if (args_var is Array and not (args_var as Array).is_empty())
+				else 0
+			)
+			return tmpl % err_num
+		return tmpl
+	var raw_err: String = str(result.get("error", "")).strip_edges()
+	return raw_err if not raw_err.is_empty() else Loc.t(fallback_key, lang)
 
 ## Returns `_project["script"]["title_page"]`, creating containers when requested.
 func _get_title_page_dict(create_if_missing: bool) -> Dictionary:
