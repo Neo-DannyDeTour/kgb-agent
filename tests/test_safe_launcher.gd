@@ -87,7 +87,7 @@ static func _test_media_file_validation(check_fn: Callable) -> void:
 	var abs_dir: String = ProjectSettings.globalize_path(TEMP_MEDIA_DIR)
 	DirAccess.make_dir_recursive_absolute(abs_dir)
 	var test_files: Array[String] = [
-		"shot.png", "clip.mp4", "sfx.wav",
+		"shot.png", "clip.mp4", "sfx.wav", "vector.svg", "UPPER.SVG",
 		"payload.sh", "payload.bat", "payload.exe", "launcher.desktop", "readme.txt"
 	]
 	for fname: String in test_files:
@@ -97,10 +97,52 @@ static func _test_media_file_validation(check_fn: Callable) -> void:
 	var png_path: String = TEMP_MEDIA_DIR.path_join("shot.png")
 	var mp4_path: String = TEMP_MEDIA_DIR.path_join("clip.mp4")
 	var wav_path: String = TEMP_MEDIA_DIR.path_join("sfx.wav")
+	var svg_path: String = TEMP_MEDIA_DIR.path_join("vector.svg")
+	var upper_svg_path: String = TEMP_MEDIA_DIR.path_join("UPPER.SVG")
 
 	check_fn.call(
 		SafeLauncherCls.is_valid_media_path(png_path, SafeLauncherCls.IMAGE_EXTS, true),
 		"SafeLauncher accepts allowlisted PNG image in project media dir"
+	)
+	check_fn.call(
+		SafeLauncherCls.is_valid_media_path(png_path, SafeLauncherCls.EXTERNAL_IMAGE_EXTS, true),
+		"SafeLauncher accepts allowlisted PNG image for external launch"
+	)
+	check_fn.call(
+		SafeLauncherCls.is_valid_media_path(svg_path, SafeLauncherCls.IMAGE_EXTS, true),
+		"SafeLauncher accepts SVG image for in-app rendering"
+	)
+	check_fn.call(
+		SafeLauncherCls.is_valid_media_path(upper_svg_path, SafeLauncherCls.IMAGE_EXTS, true),
+		"SafeLauncher accepts uppercase .SVG image for in-app rendering"
+	)
+	check_fn.call(
+		not SafeLauncherCls.is_valid_media_path(
+			svg_path, SafeLauncherCls.EXTERNAL_IMAGE_EXTS, true
+		),
+		"SafeLauncher rejects SVG image under EXTERNAL_IMAGE_EXTS"
+	)
+	check_fn.call(
+		not SafeLauncherCls.is_valid_media_path(
+			upper_svg_path, SafeLauncherCls.EXTERNAL_IMAGE_EXTS, true
+		),
+		"SafeLauncher rejects uppercase .SVG image under EXTERNAL_IMAGE_EXTS"
+	)
+	check_fn.call(
+		not SafeLauncherCls.open_media_file(svg_path, SafeLauncherCls.EXTERNAL_IMAGE_EXTS),
+		"SafeLauncher.open_media_file(EXTERNAL_IMAGE_EXTS) blocks .svg"
+	)
+	check_fn.call(
+		not SafeLauncherCls.open_media_file(svg_path, SafeLauncherCls.IMAGE_EXTS),
+		"SafeLauncher.open_media_file(IMAGE_EXTS) blocks .svg defense-in-depth"
+	)
+	check_fn.call(
+		not SafeLauncherCls.open_media_file(upper_svg_path, SafeLauncherCls.EXTERNAL_IMAGE_EXTS),
+		"SafeLauncher.open_media_file(EXTERNAL_IMAGE_EXTS) blocks uppercase .SVG"
+	)
+	check_fn.call(
+		not SafeLauncherCls.open_media_file(upper_svg_path, SafeLauncherCls.IMAGE_EXTS),
+		"SafeLauncher.open_media_file(IMAGE_EXTS) blocks uppercase .SVG defense-in-depth"
 	)
 	check_fn.call(
 		SafeLauncherCls.is_valid_media_path(mp4_path, SafeLauncherCls.VIDEO_EXTS, true),
@@ -221,8 +263,36 @@ static func _test_ref_board_normalization(check_fn: Callable) -> void:
 		".desktop media path flagged false"
 	)
 
+	var svg_proj: Dictionary = ProjectSchemaCls.create_game_project(
+		"ref_board_svg_test", "RefBoard SVG Test"
+	)
+	var svg_chapters_var: Variant = svg_proj.get("chapters")
+	var svg_chapters: Array = svg_chapters_var if svg_chapters_var is Array else []
+	var svg_ch: Dictionary = svg_chapters[0]
+	svg_ch["ref_board"] = {
+		"view_offset": [0.0, 0.0],
+		"zoom": 1.0,
+		"images": [
+			{"id": "img_svg", "path": "user://projects_media/p1/diagram.svg"},
+			{"id": "img_svg_up", "path": "user://projects_media/p1/LOGO.SVG"}
+		],
+		"media_refs": []
+	}
+	var norm_svg: Dictionary = ProjectSchemaCls.normalize_project(svg_proj)
+	var norm_svg_ch: Dictionary = ProjectSchemaCls.get_active_chapter(norm_svg)
+	var svg_rb: Dictionary = norm_svg_ch.get("ref_board", {})
+	var svg_imgs: Array = svg_rb.get("images", [])
+	check_fn.call(
+		svg_imgs.size() == 2 and bool((svg_imgs[0] as Dictionary).get("path_valid", false)),
+		"Normalized ref_board keeps .svg image path_valid = true for in-app rendering"
+	)
+	check_fn.call(
+		svg_imgs.size() == 2 and bool((svg_imgs[1] as Dictionary).get("path_valid", false)),
+		"Normalized ref_board keeps uppercase .SVG image path_valid = true for in-app rendering"
+	)
 
-## Verifies `RefImageCard` disables external open when pointing to a disallowed file.
+
+## Verifies `RefImageCard` disables external open for disallowed and active SVG files.
 static func _test_ref_image_card_disables_open(root_node: Node, check_fn: Callable) -> void:
 	if root_node == null:
 		return
@@ -231,6 +301,13 @@ static func _test_ref_image_card_disables_open(root_node: Node, check_fn: Callab
 	check_fn.call(card_gd != null, "RefImageCard script loads for SafeLauncher test")
 	if card_gd == null:
 		return
+
+	var abs_dir: String = ProjectSettings.globalize_path(TEMP_MEDIA_DIR)
+	DirAccess.make_dir_recursive_absolute(abs_dir)
+	var card_files: Array[String] = ["card_ok.png", "card_vec.svg", "CARD_UPPER.SVG"]
+	for fname: String in card_files:
+		_write_dummy_file(TEMP_MEDIA_DIR.path_join(fname))
+
 	var card: Node = card_gd.new()
 	root_node.add_child(card)
 	card.call(
@@ -238,6 +315,7 @@ static func _test_ref_image_card_disables_open(root_node: Node, check_fn: Callab
 		"ch_1", "img_bad", "user://projects_media/p1/evil.sh", "Evil",
 		Vector2.ZERO, Vector2(200.0, 150.0), Callable()
 	)
+	card.call(&"hydrate_ui")
 	var open_btn: Button = card.get(&"_open_btn") as Button
 	check_fn.call(
 		open_btn != null and open_btn.disabled,
@@ -246,6 +324,67 @@ static func _test_ref_image_card_disables_open(root_node: Node, check_fn: Callab
 	card.call(&"_on_open_external_pressed")
 	root_node.remove_child(card)
 	card.free()
+
+	var svg_path: String = TEMP_MEDIA_DIR.path_join("card_vec.svg")
+	var svg_card: Node = card_gd.new()
+	root_node.add_child(svg_card)
+	svg_card.call(
+		&"setup",
+		"ch_1", "img_svg", svg_path, "Vector",
+		Vector2.ZERO, Vector2(200.0, 150.0), Callable()
+	)
+	svg_card.call(&"hydrate_ui")
+	var svg_open_btn: Button = svg_card.get(&"_open_btn") as Button
+	check_fn.call(
+		not bool(svg_card.get(&"_is_missing_state")),
+		"RefImageCard keeps existing .svg valid for in-app rendering"
+	)
+	check_fn.call(
+		svg_open_btn != null and svg_open_btn.disabled,
+		"RefImageCard disables external open button for existing .svg file"
+	)
+	svg_card.call(&"_on_open_external_pressed")
+	root_node.remove_child(svg_card)
+	svg_card.free()
+
+	var upper_svg_path: String = TEMP_MEDIA_DIR.path_join("CARD_UPPER.SVG")
+	var upper_card: Node = card_gd.new()
+	root_node.add_child(upper_card)
+	upper_card.call(
+		&"setup",
+		"ch_1", "img_svg_up", upper_svg_path, "UpperVector",
+		Vector2.ZERO, Vector2(200.0, 150.0), Callable()
+	)
+	var dummy_img: Image = Image.create(4, 4, false, Image.FORMAT_RGBA8)
+	var dummy_tex: ImageTexture = ImageTexture.create_from_image(dummy_img)
+	upper_card.call(&"apply_loaded_texture", dummy_tex, 1.0, 0)
+	var upper_open_btn: Button = upper_card.get(&"_open_btn") as Button
+	check_fn.call(
+		upper_open_btn != null and upper_open_btn.disabled,
+		"RefImageCard keeps external open disabled for uppercase .SVG after texture load"
+	)
+	upper_card.call(&"_on_open_external_pressed")
+	root_node.remove_child(upper_card)
+	upper_card.free()
+
+	var png_path: String = TEMP_MEDIA_DIR.path_join("card_ok.png")
+	var png_card: Node = card_gd.new()
+	root_node.add_child(png_card)
+	png_card.call(
+		&"setup",
+		"ch_1", "img_png", png_path, "Raster",
+		Vector2.ZERO, Vector2(200.0, 150.0), Callable()
+	)
+	png_card.call(&"hydrate_ui")
+	var png_open_btn: Button = png_card.get(&"_open_btn") as Button
+	check_fn.call(
+		png_open_btn != null and not png_open_btn.disabled,
+		"RefImageCard enables external open button for existing .png file"
+	)
+	root_node.remove_child(png_card)
+	png_card.free()
+
+	_cleanup_temp_files(card_files)
 
 
 ## Writes a tiny dummy file at `virtual_path` for local media validation tests.
