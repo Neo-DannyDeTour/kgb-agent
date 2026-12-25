@@ -317,6 +317,7 @@ const STRINGS_V2: Dictionary = {
 	},
 	"status_pill_ready": {"en": "Ready", "ru": "Готово"},
 	"status_pill_offline": {"en": "Offline", "ru": "Офлайн"},
+	"status_pill_no_model": {"en": "No Model", "ru": "Нет модели"},
 	"status_pill_no_key": {"en": "No Key", "ru": "Нет ключа"},
 	"status_pill_setup": {"en": "Setup", "ru": "Настройка"},
 	"status_pill_streaming": {"en": "AI: Writing...", "ru": "ИИ: Генерация..."},

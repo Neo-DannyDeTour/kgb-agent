@@ -33,6 +33,10 @@ signal stream_metrics_updated(tokens_per_sec: float, total_tokens: int)
 @warning_ignore("unused_signal")
 signal ollama_status_changed(connected: bool, error_message: String)
 
+## Emitted when model-aware Ollama readiness changes (0=OFFLINE, 1=NO_MODEL, 2=READY).
+@warning_ignore("unused_signal")
+signal ollama_readiness_changed(state: int, active_model: String)
+
 ## Emitted when installed models are loaded from the Ollama tags endpoint.
 @warning_ignore("unused_signal")
 signal models_loaded(models: Array[String])
