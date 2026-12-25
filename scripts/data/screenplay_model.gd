@@ -16,6 +16,9 @@ const MAX_STORY_EXCERPT_CHARS: int = 1800
 ## Maximum characters injected from each adjacent beat's script/notes into screenplay prompts.
 const MAX_NEIGHBOR_EXCERPT_CHARS: int = 600
 
+## Leading characters that spreadsheet apps interpret as formula triggers (CWE-1236).
+const CSV_FORMULA_PREFIXES: String = "=+-@\t\r"
+
 
 
 ## Returns true if a matrix cell dict contains a title, beat IDs, synopsis, or notes.
@@ -850,11 +853,27 @@ static func _format_csv_row(fields: Array[String]) -> String:
 	return ",".join(escaped)
 
 
-## Escapes a single CSV field according to RFC 4180.
+## Returns true if a CSV field starts with a spreadsheet formula trigger character.
+static func _has_csv_formula_prefix(value: String) -> bool:
+	if value.is_empty():
+		return false
+	if CSV_FORMULA_PREFIXES.contains(value.left(1)):
+		return true
+	var trimmed: String = value.lstrip(" \t")
+	return not trimmed.is_empty() and CSV_FORMULA_PREFIXES.contains(trimmed.left(1))
+
+
+## Escapes a single CSV field according to RFC 4180 and neutralizes formula prefixes.
 static func _csv_escape(value: String) -> String:
-	if value.contains(",") or value.contains("\"") or value.contains("\n") or value.contains("\r"):
-		return "\"%s\"" % value.replace("\"", "\"\"")
-	return value
+	var safe_value: String = "'" + value if _has_csv_formula_prefix(value) else value
+	if (
+		safe_value.contains(",")
+		or safe_value.contains("\"")
+		or safe_value.contains("\n")
+		or safe_value.contains("\r")
+	):
+		return "\"%s\"" % safe_value.replace("\"", "\"\"")
+	return safe_value
 
 
 ## Returns the cells dictionary from a chapter dict (or empty dict).
