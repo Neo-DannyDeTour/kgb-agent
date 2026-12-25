@@ -385,12 +385,14 @@ func _build_cloud_tab(
 	var refs: Dictionary = {"header_key": header_key, "header_lbl": header_lbl}
 	if include_url_bar:
 		var url_lbl: Label = Label.new()
+		url_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		parent_vbox.add_child(url_lbl)
 		var url_edit: LineEdit = LineEdit.new()
 		url_edit.placeholder_text = "https://openrouter.ai/api/v1"
 		url_edit.text_submitted.connect(_on_custom_url_submitted)
 		parent_vbox.add_child(url_edit)
 		var preset_lbl: Label = Label.new()
+		preset_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		parent_vbox.add_child(preset_lbl)
 		var preset_flow: HFlowContainer = HFlowContainer.new()
 		preset_flow.add_theme_constant_override(&"h_separation", 6)
@@ -408,6 +410,7 @@ func _build_cloud_tab(
 		refs["url_presets_lbl"] = preset_lbl
 
 	var key_lbl: Label = Label.new()
+	key_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	parent_vbox.add_child(key_lbl)
 	var key_row: HBoxContainer = HBoxContainer.new()
 	key_row.add_theme_constant_override(&"separation", 6)
@@ -455,6 +458,7 @@ func _build_cloud_tab(
 	refs["fetch_btn"] = fetch_btn
 
 	var model_lbl: Label = Label.new()
+	model_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	parent_vbox.add_child(model_lbl)
 	var model_row: HBoxContainer = HBoxContainer.new()
 	model_row.add_theme_constant_override(&"separation", 6)
@@ -765,6 +769,7 @@ func _rebuild_narrative_catalog() -> void:
 			rec_tag,
 			inst_tag
 		]
+		title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		if is_installed:
 			title_lbl.modulate = COLOR_OK
 		info_box.add_child(title_lbl)

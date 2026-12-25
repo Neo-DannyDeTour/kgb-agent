@@ -253,7 +253,7 @@ func _build_ui() -> void:
 
 	var left_vbox: VBoxContainer = VBoxContainer.new()
 	left_vbox.name = "LeftPalettePane"
-	left_vbox.custom_minimum_size = Vector2(460, 0)
+	left_vbox.custom_minimum_size = Vector2(360, 0)
 	left_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left_vbox.size_flags_stretch_ratio = 0.54
@@ -285,8 +285,8 @@ func _build_palette_and_inspector(parent_vbox: VBoxContainer) -> void:
 	_palette_grid.name = "SymbolPaletteGrid"
 	_palette_grid.columns = 9
 	_palette_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_palette_grid.add_theme_constant_override(&"h_separation", 5)
-	_palette_grid.add_theme_constant_override(&"v_separation", 5)
+	_palette_grid.add_theme_constant_override(&"h_separation", 4)
+	_palette_grid.add_theme_constant_override(&"v_separation", 4)
 	pal_panel.add_child(_palette_grid)
 
 	var insp_panel: PanelContainer = PanelContainer.new()
@@ -306,6 +306,8 @@ func _build_palette_and_inspector(parent_vbox: VBoxContainer) -> void:
 
 	_inspector_hdr = Label.new()
 	_inspector_hdr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_inspector_hdr.clip_text = true
+	_inspector_hdr.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	hdr_row.add_child(_inspector_hdr)
 
 	_add_base_btn = Button.new()
@@ -406,7 +408,7 @@ func _build_formula_section(parent_vbox: VBoxContainer) -> void:
 func _build_functions_pane(split: HSplitContainer) -> void:
 	var right_vbox: VBoxContainer = VBoxContainer.new()
 	right_vbox.name = "RightFuncsPane"
-	right_vbox.custom_minimum_size = Vector2(360, 0)
+	right_vbox.custom_minimum_size = Vector2(280, 0)
 	right_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right_vbox.size_flags_stretch_ratio = 0.46
@@ -425,7 +427,7 @@ func _build_functions_pane(split: HSplitContainer) -> void:
 
 	_phase_option = OptionButton.new()
 	_phase_option.name = "PhaseOption"
-	_phase_option.custom_minimum_size = Vector2(180, 0)
+	_phase_option.custom_minimum_size = Vector2(130, 0)
 	_phase_option.clip_text = true
 	_phase_option.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_phase_option.fit_to_longest_item = false
@@ -481,7 +483,7 @@ func _rebuild_palette_grid() -> void:
 	_palette_buttons.clear()
 	for sym: String in PALETTE_SYMBOLS:
 		var btn: Button = Button.new()
-		btn.custom_minimum_size = Vector2(44, 34)
+		btn.custom_minimum_size = Vector2(32, 34)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.toggle_mode = true
 		btn.text = sym
@@ -505,14 +507,16 @@ func _refresh_palette_styles() -> void:
 		btn.set_pressed_no_signal(active)
 		var bg_norm: Color = ThemeBuilder.BG_ELEVATED.lerp(col, 0.16)
 		var bg_act: Color = ThemeBuilder.BG_ELEVATED.lerp(col, 0.34)
-		var box_norm: StyleBoxFlat = ThemeBuilder.make_flat_box(bg_norm, col, 4, 6, 4)
-		var box_act: StyleBoxFlat = ThemeBuilder.make_flat_box(bg_act, ThemeBuilder.FOCUS_RING, 4, 6, 4)
+		var box_norm: StyleBoxFlat = ThemeBuilder.make_flat_box(bg_norm, col, 4, 4, 4)
+		var box_act: StyleBoxFlat = ThemeBuilder.make_flat_box(
+			bg_act, ThemeBuilder.FOCUS_RING, 4, 4, 4
+		)
 		box_act.border_width_left = 2
 		box_act.border_width_top = 2
 		box_act.border_width_right = 2
 		box_act.border_width_bottom = 2
 		btn.add_theme_stylebox_override(&"normal", box_norm)
-		btn.add_theme_stylebox_override(&"hover", ThemeBuilder.make_flat_box(bg_act, col, 4, 6, 4))
+		btn.add_theme_stylebox_override(&"hover", ThemeBuilder.make_flat_box(bg_act, col, 4, 4, 4))
 		btn.add_theme_stylebox_override(&"pressed", box_act)
 
 

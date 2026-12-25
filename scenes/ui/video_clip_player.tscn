@@ -15,7 +15,7 @@ corner_radius_bottom_right = 4
 corner_radius_bottom_left = 4
 
 [node name="VideoClipPlayer" type="PanelContainer"]
-custom_minimum_size = Vector2(360, 260)
+custom_minimum_size = Vector2(300, 240)
 size_flags_horizontal = 3
 size_flags_vertical = 3
 script = ExtResource("1_script")
@@ -26,7 +26,7 @@ theme_override_constants/separation = 6
 
 [node name="VideoFrame" type="PanelContainer" parent="MainVBox"]
 clip_contents = true
-custom_minimum_size = Vector2(320, 180)
+custom_minimum_size = Vector2(280, 160)
 layout_mode = 2
 size_flags_vertical = 3
 focus_mode = 2

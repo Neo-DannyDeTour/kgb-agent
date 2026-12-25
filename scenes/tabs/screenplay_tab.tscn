@@ -136,7 +136,7 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 
 [node name="OutlinePanel" type="PanelContainer" parent="RootVBox/MainSplit"]
-custom_minimum_size = Vector2(240, 0)
+custom_minimum_size = Vector2(160, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -152,6 +152,8 @@ theme_override_constants/separation = 6
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
 text = "Sequence Navigator"
+clip_text = true
+text_overrun_behavior = 3
 
 [node name="SearchEdit" type="LineEdit" parent="RootVBox/MainSplit/OutlinePanel/OutlineVBox"]
 layout_mode = 2
@@ -164,9 +166,10 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 allow_reselect = true
 
-[node name="NavBtnRow" type="HBoxContainer" parent="RootVBox/MainSplit/OutlinePanel/OutlineVBox"]
+[node name="NavBtnRow" type="HFlowContainer" parent="RootVBox/MainSplit/OutlinePanel/OutlineVBox"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 4
 
 [node name="PrevBeatBtn" type="Button" parent="RootVBox/MainSplit/OutlinePanel/OutlineVBox/NavBtnRow"]
 layout_mode = 2
@@ -185,7 +188,7 @@ size_flags_vertical = 3
 size_flags_stretch_ratio = 0.78
 
 [node name="EditorPanel" type="PanelContainer" parent="RootVBox/MainSplit/EditorPreviewSplit"]
-custom_minimum_size = Vector2(360, 0)
+custom_minimum_size = Vector2(280, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -377,7 +380,7 @@ theme_override_font_sizes/font_size = 12
 text = "Open AI Settings"
 
 [node name="PreviewPanel" type="PanelContainer" parent="RootVBox/MainSplit/EditorPreviewSplit"]
-custom_minimum_size = Vector2(280, 0)
+custom_minimum_size = Vector2(220, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
