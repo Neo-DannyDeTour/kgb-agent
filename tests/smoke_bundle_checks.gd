@@ -255,7 +255,7 @@ static func _test_bundle_media_path_validation(data_store: Node, check_fn: Calla
 	var reader: ZIPReader = ZIPReader.new()
 	if reader.open(sec_zip) == OK:
 		for f: String in reader.get_files():
-			if f.begins_with("media/"):
+			if f.begins_with("media/") and not f.ends_with("/"):
 				packed_media.append(f)
 		reader.close()
 	check_fn.call(
