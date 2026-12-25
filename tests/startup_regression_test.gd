@@ -150,7 +150,7 @@ func _test_main_lazy_tabs_and_return_visits() -> void:
 	var main_packed: PackedScene = ResourceLoader.load("res://scenes/main.tscn") as PackedScene
 	var main_ui: Control = main_packed.instantiate() as Control
 	root.add_child(main_ui)
-	var tc: TabContainer = main_ui.get_node("RootVBox/ContentMargin/TabContainer") as TabContainer
+	var tc: TabContainer = main_ui.get_node("RootVBox/ContentMargin/WorkspaceSplit/TabContainer") as TabContainer
 	_check(tc.get_tab_count() == 9, "MainController TabContainer has 9 tabs")
 	_check(
 		not main_ui.is_processing() and not main_ui.is_physics_processing(),
@@ -198,7 +198,7 @@ func _test_cross_tab_routing_before_mount() -> void:
 	# 1. send_formula_to_studio before Beat Studio is mounted
 	var m1: Control = main_packed.instantiate() as Control
 	root.add_child(m1)
-	var tc1: TabContainer = m1.get_node("RootVBox/ContentMargin/TabContainer") as TabContainer
+	var tc1: TabContainer = m1.get_node("RootVBox/ContentMargin/WorkspaceSplit/TabContainer") as TabContainer
 	var formula_beats: Array[int] = [1, 2]
 	_events.emit_signal(&"send_formula_to_studio", formula_beats, "propp", "Propp Note X")
 	var s1: Control = tc1.get_tab_control(1)
@@ -216,7 +216,7 @@ func _test_cross_tab_routing_before_mount() -> void:
 	# 2. use_framework_in_studio before Beat Studio is mounted
 	var m2: Control = main_packed.instantiate() as Control
 	root.add_child(m2)
-	var tc2: TabContainer = m2.get_node("RootVBox/ContentMargin/TabContainer") as TabContainer
+	var tc2: TabContainer = m2.get_node("RootVBox/ContentMargin/WorkspaceSplit/TabContainer") as TabContainer
 	_events.emit_signal(&"use_framework_in_studio", "campbell", "")
 	var s2: Control = tc2.get_tab_control(1)
 	var fw_opt: OptionButton = s2.get(&"_framework_option") as OptionButton
@@ -237,7 +237,7 @@ func _test_cross_tab_routing_before_mount() -> void:
 	_data_store.call(&"set_active_project", pid3)
 	var m3: Control = main_packed.instantiate() as Control
 	root.add_child(m3)
-	var tc3: TabContainer = m3.get_node("RootVBox/ContentMargin/TabContainer") as TabContainer
+	var tc3: TabContainer = m3.get_node("RootVBox/ContentMargin/WorkspaceSplit/TabContainer") as TabContainer
 	_events.emit_signal(&"add_beat_to_studio", 7)
 	var s3: Control = tc3.get_tab_control(1)
 	var bank3_a: Array = s3.call(&"_get_active_bank") as Array
@@ -259,7 +259,7 @@ func _test_cross_tab_routing_before_mount() -> void:
 	# 4. open_beat_in_library before 55 Beats is mounted
 	var m4: Control = main_packed.instantiate() as Control
 	root.add_child(m4)
-	var tc4: TabContainer = m4.get_node("RootVBox/ContentMargin/TabContainer") as TabContainer
+	var tc4: TabContainer = m4.get_node("RootVBox/ContentMargin/WorkspaceSplit/TabContainer") as TabContainer
 	_events.emit_signal(&"open_beat_in_library", 31)
 	var lib4: Control = tc4.get_tab_control(4)
 	_check(

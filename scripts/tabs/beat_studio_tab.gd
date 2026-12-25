@@ -91,6 +91,11 @@ var _custom_card_dialog: Dictionary = {}
 @onready var _bulk_bank_btn: Button = %BulkBankBtn
 @onready var _bulk_color_btn: MenuButton = %BulkColorBtn
 @onready var _acts_hbox: HBoxContainer = %ActsHBox
+@onready var _matrix_scroll: ScrollContainer = $RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixScroll
+@onready var _matrix_pane: VBoxContainer = $RootVBox/Stage1Pane/Stage1Split/MatrixPane
+@onready var _bank_pane: PanelContainer = %BankPane
+@onready var _prompt_pane: VBoxContainer = $RootVBox/Stage3Pane/PromptPane
+@onready var _output_pane: VBoxContainer = $RootVBox/Stage3Pane/OutputPane
 @onready var _backtracking_panel: PanelContainer = %BacktrackingPanel
 @onready var _backtracking_list: VBoxContainer = %BacktrackingList
 @onready var _bank_list: VBoxContainer = %BankList
@@ -331,7 +336,8 @@ func _bind_global_events(do_connect: bool) -> void:
 		[Events.language_changed, _on_language_changed],
 		[Events.project_opened, _on_project_opened], [Events.history_changed, _on_history_changed],
 		[Events.project_structure_changed, _on_project_structure_changed],
-		[Events.active_chapter_changed, _on_active_chapter_changed]
+		[Events.active_chapter_changed, _on_active_chapter_changed],
+		[Events.focus_beat_in_studio, _on_focus_beat_in_studio]
 	]:
 		var sig: Signal = pair[0]
 		var cb: Callable = pair[1]
@@ -1092,6 +1098,83 @@ func _on_bank_remove_requested(uid: String) -> void:
 		_save_active_project(false, "Remove bank beat")
 func _on_inspect_beat_requested(beat_id: int) -> void:
 	Events.open_beat_in_library.emit(beat_id)
+## Emits [signal Events.open_beat_in_script] for the filled matrix cell at `coord_key`.
+func _on_cell_script_requested(coord_key: String) -> void:
+	var pid: String = str(_project.get("id", DataStore.active_project_id))
+	if pid.is_empty():
+		return
+	var ch: Dictionary = _get_active_chapter()
+	var ch_id: String = str(ch.get("id", ""))
+	var cells: Dictionary = _get_active_cells()
+	var cell_var: Variant = cells.get(coord_key)
+	if not (cell_var is Dictionary):
+		return
+	var cell: Dictionary = cell_var
+	if not BeatMatrixCellCls.is_cell_filled_dict(cell):
+		return
+	var beat_uid: String = str(cell.get("beat_uid", "")).strip_edges()
+	Events.open_beat_in_script.emit(pid, ch_id, coord_key, beat_uid)
+## Adapts minimum pane widths for compact side-by-side split view at 1200x740.
+func set_split_mode(enabled: bool) -> void:
+	if _matrix_pane != null:
+		_matrix_pane.custom_minimum_size.x = 300.0 if enabled else 560.0
+	if _bank_pane != null:
+		_bank_pane.custom_minimum_size.x = 180.0 if enabled else 260.0
+	if _prompt_pane != null:
+		_prompt_pane.custom_minimum_size.x = 220.0 if enabled else 400.0
+	if _output_pane != null:
+		_output_pane.custom_minimum_size.x = 220.0 if enabled else 420.0
+## Switches to the target chapter/stage, highlights `coord_key`, and scrolls it into view.
+func _on_focus_beat_in_studio(
+	project_id: String,
+	chapter_id: String,
+	coord_key: String
+) -> void:
+	if not project_id.is_empty() and project_id != str(_project.get("id", "")):
+		var proj: Dictionary = DataStore.load_project(project_id)
+		if not proj.is_empty():
+			_load_project_into_ui(proj)
+	if not chapter_id.is_empty() and chapter_id != str(_project.get("active_chapter_id", "")):
+		_clear_selection()
+		_project["active_chapter_id"] = chapter_id
+		_refresh_chapter_bar()
+		_load_active_chapter_into_ui()
+	if _active_stage != 0:
+		_switch_stage(0, false)
+	if coord_key.is_empty():
+		return
+	var needs_rebuild: bool = false
+	var pos: Vector3i = ScreenplayModelCls.parse_coord(coord_key)
+	if pos.x >= 0 and bool(_collapsed_acts.get(pos.x, false)):
+		_collapsed_acts[pos.x] = false
+		needs_rebuild = true
+	if not _search_query.is_empty() or not _color_filter.is_empty():
+		var cell_v: Variant = _get_active_cells().get(coord_key)
+		var cell_d: Dictionary = cell_v if cell_v is Dictionary else {}
+		if not BeatCardColorsCls.cell_matches_filter(cell_d, _search_query, _color_filter):
+			_search_query = ""
+			_color_filter = ""
+			_matrix_search_edit.text = ""
+			_color_filter_option.select(0)
+			needs_rebuild = true
+	if needs_rebuild:
+		_rebuild_matrix_ui()
+	_selection_anchor = coord_key
+	_apply_selection_change([coord_key])
+	_update_bulk_buttons()
+	_scroll_to_cell(coord_key)
+	call_deferred(&"_scroll_to_cell", coord_key)
+## Scrolls `_matrix_scroll` so the cell widget at `coord_key` is visible and focused.
+func _scroll_to_cell(coord_key: String) -> void:
+	if _matrix_scroll == null or coord_key.is_empty():
+		return
+	var cell_var: Variant = _cells_by_coord.get(coord_key)
+	if is_instance_valid(cell_var) and cell_var is Control:
+		var cell_ctrl: Control = cell_var
+		if cell_ctrl.is_inside_tree():
+			_matrix_scroll.ensure_control_visible(cell_ctrl)
+			if cell_ctrl.is_visible_in_tree():
+				cell_ctrl.grab_focus()
 func _on_bible_field_committed(field_key: String, edit: TextEdit) -> void:
 	var bible: Dictionary = _get_bible()
 	if str(bible.get(field_key, "")) != edit.text:

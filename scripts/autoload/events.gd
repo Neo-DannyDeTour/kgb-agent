@@ -102,6 +102,23 @@ signal add_beat_to_studio(beat_id: int)
 @warning_ignore("unused_signal")
 signal open_beat_in_library(beat_id: int)
 
+## Emitted by Beat Studio to open a specific beat directly in the Script editor.
+@warning_ignore("unused_signal")
+signal open_beat_in_script(
+	project_id: String,
+	chapter_id: String,
+	coord_key: String,
+	beat_uid: String
+)
+
+## Emitted by Script editor to focus and scroll to a specific beat cell in Beat Studio.
+@warning_ignore("unused_signal")
+signal focus_beat_in_studio(
+	project_id: String,
+	chapter_id: String,
+	coord_key: String
+)
+
 ## Emitted to switch the top-level tab index in [MainController].
 @warning_ignore("unused_signal")
 signal switch_main_tab(tab_index: int)

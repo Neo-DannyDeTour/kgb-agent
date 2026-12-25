@@ -72,7 +72,7 @@ static func _test_main_visibility_gating(root: Node, check_fn: Callable) -> void
 	var main_ctrl: Control = main_packed.instantiate() as Control
 	root.add_child(main_ctrl)
 	var tab_c: TabContainer = (
-		main_ctrl.get_node("RootVBox/ContentMargin/TabContainer") as TabContainer
+		main_ctrl.get_node("RootVBox/ContentMargin/WorkspaceSplit/TabContainer") as TabContainer
 	)
 	var lib_tab: Control = tab_c.get_child(4) as Control
 	var cat_player: Control = lib_tab.get_node(

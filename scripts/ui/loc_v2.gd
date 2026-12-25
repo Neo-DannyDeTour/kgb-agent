@@ -971,6 +971,26 @@ const STRINGS_V2: Dictionary = {
 		"en": "Switch to next / previous workspace tab",
 		"ru": "Следующая / предыдущая вкладка"
 	},
+	"sc_toggle_split_view": {
+		"en": "Toggle Beat Studio & Script split view",
+		"ru": "Переключить раздельный вид Студии и Сценария"
+	},
+	"split_view_btn": {
+		"en": "Split",
+		"ru": "Сплит"
+	},
+	"split_view_btn_tip": {
+		"en": "Toggle Beat Studio + Script Split View ({mod}+\\)",
+		"ru": "Переключить раздельный вид: Студия + Сценарий ({mod}+\\)"
+	},
+	"cell_script_btn": {
+		"en": "Scr",
+		"ru": "Сц"
+	},
+	"open_in_script_tip": {
+		"en": "Open beat in Script editor",
+		"ru": "Открыть бит в редакторе сценария"
+	},
 	"sc_cancel_clear": {
 		"en": "Clear & exit search, clear selection, or stop AI",
 		"ru": "Очистить поиск, снять выделение или остановить ИИ"

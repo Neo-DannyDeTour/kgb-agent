@@ -99,6 +99,9 @@ var _update_checker: Node = null
 var _latest_release_url: String = ""
 var _banner_latest_version: String = ""
 var _banner_current_version: String = ""
+var _split_mode_active: bool = false
+var _docked_script_tab: Control = null
+var _script_dock_placeholder: Control = null
 
 ## Top bar title label.
 @onready var _app_title: Label = $RootVBox/TopBar/Margin/HeaderHBox/AppTitle
@@ -108,6 +111,9 @@ var _banner_current_version: String = ""
 
 ## Active project badge label in the top bar.
 @onready var _active_project_badge: Label = $RootVBox/TopBar/Margin/HeaderHBox/ActiveProjectBadge
+
+## Split View toggle button in the top bar.
+@onready var _split_btn: Button = $RootVBox/TopBar/Margin/HeaderHBox/SplitViewBtn
 
 ## EN/RU language toggle button.
 @onready var _lang_btn: Button = $RootVBox/TopBar/Margin/HeaderHBox/LangBtn
@@ -139,8 +145,14 @@ var _banner_current_version: String = ""
 ## Provider and active model readout label.
 @onready var _provider_badge: Label = $RootVBox/TopBar/Margin/HeaderHBox/ProviderBadge
 
-## Main multi-tab container holding all 5 workspace scenes.
-@onready var _tab_container: TabContainer = $RootVBox/ContentMargin/TabContainer
+## Top-level horizontal split host holding TabContainer and toggleable SecondaryDock.
+@onready var _workspace_split: HSplitContainer = $RootVBox/ContentMargin/WorkspaceSplit
+
+## Main multi-tab container holding all 9 workspace scenes.
+@onready var _tab_container: TabContainer = $RootVBox/ContentMargin/WorkspaceSplit/TabContainer
+
+## Secondary dock hosting the live ScreenplayTab while split view is active.
+@onready var _secondary_dock: PanelContainer = $RootVBox/ContentMargin/WorkspaceSplit/SecondaryDock
 
 
 ## Configures window size, mounts tabs, connects signals, and probes Ollama connectivity.
@@ -167,7 +179,11 @@ func _ready() -> void:
 	_apply_localized_header()
 	_update_active_project_badge()
 	_update_status_badge()
-	select_tab(0)
+	_apply_split_ratio(DataStore.split_view_ratio)
+	if DataStore.split_view_enabled:
+		set_split_mode(true, false)
+	else:
+		select_tab(0)
 	AIBackend.check_ollama_connection()
 	if DataStore.auto_check_updates:
 		_update_checker.call(&"check_for_updates", true)
@@ -199,6 +215,10 @@ func _exit_tree() -> void:
 		Events.add_beat_to_studio.disconnect(_on_route_to_studio_beat)
 	if Events.open_beat_in_library.is_connected(_on_route_to_library):
 		Events.open_beat_in_library.disconnect(_on_route_to_library)
+	if Events.open_beat_in_script.is_connected(_on_route_to_script):
+		Events.open_beat_in_script.disconnect(_on_route_to_script)
+	if Events.focus_beat_in_studio.is_connected(_on_route_focus_beat_in_studio):
+		Events.focus_beat_in_studio.disconnect(_on_route_focus_beat_in_studio)
 	if Events.switch_main_tab.is_connected(select_tab):
 		Events.switch_main_tab.disconnect(select_tab)
 	if Events.project_opened.is_connected(_on_project_badge_dirty):
@@ -219,7 +239,7 @@ func _exit_tree() -> void:
 		Events.update_check_completed.disconnect(_on_update_check_completed)
 
 
-## Routes unhandled key presses through the modal guard and centralized InputMap dispatcher.
+## Routes unhandled key presses through the modal guard, split toggle, and InputMap dispatcher.
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not (event is InputEventKey):
 		return
@@ -228,8 +248,24 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if ShortcutHelperCls.has_open_dialog(self, _shortcut_dialog):
 		return
+	if _is_toggle_split_shortcut(key_event):
+		toggle_split_mode()
+		get_viewport().set_input_as_handled()
+		return
 	if _handle_global_shortcut(key_event):
 		get_viewport().set_input_as_handled()
+
+
+## Returns true when `event` matches `toggle_split_view` (`Ctrl+\` / `Cmd+\`).
+func _is_toggle_split_shortcut(event: InputEventKey) -> bool:
+	if event.is_action_pressed(&"toggle_split_view", false, true):
+		return true
+	return (
+		ShortcutHelperCls.is_primary_mod_event(event)
+		and not event.alt_pressed
+		and not event.shift_pressed
+		and (event.keycode == KEY_BACKSLASH or event.physical_keycode == KEY_BACKSLASH)
+	)
 
 
 ## Handles shell-level shortcuts and forwards tab actions to the active workspace tab.
@@ -254,17 +290,32 @@ func _handle_global_shortcut(event: InputEventKey) -> bool:
 	return false
 
 
-## Handles direct (`tab_1..9`) and cyclic (`tab_next`/`tab_prev`) tab switching shortcuts.
+## Handles direct (`tab_1..9` / `Ctrl+1..9`) and cyclic (`tab_next`/`tab_prev`) tab shortcuts.
 func _handle_tab_switch_shortcut(event: InputEventKey) -> bool:
 	for idx: int in range(TAB_ACTIONS.size()):
 		if event.is_action_pressed(TAB_ACTIONS[idx], false, true):
 			select_tab(idx)
 			return true
+	if (
+		ShortcutHelperCls.is_primary_mod_event(event)
+		and not event.alt_pressed
+		and not event.shift_pressed
+		and event.keycode >= KEY_1
+		and event.keycode <= KEY_9
+	):
+		select_tab(event.keycode - KEY_1)
+		return true
 	var count: int = _tab_container.get_tab_count()
-	if count > 1 and event.is_action_pressed(&"tab_next", false, true):
+	if count > 1 and (
+		event.is_action_pressed(&"tab_next", false, true)
+		or (event.ctrl_pressed and not event.alt_pressed and not event.shift_pressed and event.keycode == KEY_TAB)
+	):
 		select_tab((_tab_container.current_tab + 1) % count)
 		return true
-	if count > 1 and event.is_action_pressed(&"tab_prev", false, true):
+	if count > 1 and (
+		event.is_action_pressed(&"tab_prev", false, true)
+		or (event.ctrl_pressed and not event.alt_pressed and event.shift_pressed and event.keycode == KEY_TAB)
+	):
 		select_tab((_tab_container.current_tab - 1 + count) % count)
 		return true
 	return false
@@ -293,8 +344,15 @@ func _handle_undo_redo_shortcut(event: InputEventKey) -> bool:
 	return false
 
 
-## Routes an InputMap action name to the active tab's optional `handle_shortcut_action()` method.
+## Routes an InputMap action name to the focused docked tab or active primary workspace tab.
 func _dispatch_to_active_tab(action_name: StringName) -> bool:
+	if _split_mode_active and _docked_script_tab != null:
+		var focus_owner: Control = get_viewport().gui_get_focus_owner()
+		if focus_owner != null and (
+			focus_owner == _docked_script_tab or _docked_script_tab.is_ancestor_of(focus_owner)
+		):
+			if _docked_script_tab.has_method(&"handle_shortcut_action"):
+				return bool(_docked_script_tab.call(&"handle_shortcut_action", action_name))
 	var tab_ctrl: Control = _tab_container.get_current_tab_control()
 	if tab_ctrl != null and tab_ctrl.has_method(&"handle_shortcut_action"):
 		return bool(tab_ctrl.call(&"handle_shortcut_action", action_name))
@@ -340,12 +398,131 @@ func select_tab(tab_index: int) -> void:
 	if count == 0:
 		return
 	var clamped: int = clampi(tab_index, 0, count - 1)
+	if _split_mode_active and clamped == TAB_SCRIPT and _docked_script_tab != null:
+		_sync_nav_buttons()
+		FocusLifecycleCls.focus_view(_docked_script_tab)
+		return
 	_ensure_tab_mounted(clamped)
 	_tab_container.current_tab = clamped
-	for i: int in range(_nav_buttons.size()):
-		_nav_buttons[i].set_pressed_no_signal(i == clamped)
+	_sync_nav_buttons()
 	var active_tab: Control = _tab_container.get_tab_control(clamped)
 	FocusLifecycleCls.focus_view(active_tab)
+
+
+## Updates top-bar nav buttons to reflect the active primary tab and docked split tab.
+func _sync_nav_buttons() -> void:
+	var active_idx: int = _tab_container.current_tab
+	for i: int in range(_nav_buttons.size()):
+		var pressed: bool = (i == active_idx) or (_split_mode_active and i == TAB_SCRIPT)
+		_nav_buttons[i].set_pressed_no_signal(pressed)
+
+
+## Returns true when side-by-side Beat Studio + Script split view is active.
+func is_split_mode_active() -> bool:
+	return _split_mode_active
+
+
+## Toggles side-by-side Beat Studio + Script split view and persists preference.
+func toggle_split_mode() -> void:
+	set_split_mode(not _split_mode_active, true)
+
+
+## Activates or closes side-by-side split view by reparenting the single live `TAB_SCRIPT` instance.
+func set_split_mode(enabled: bool, persist: bool = true) -> void:
+	if _split_mode_active == enabled:
+		_split_btn.set_pressed_no_signal(_split_mode_active)
+		if persist:
+			DataStore.set_split_view_enabled(enabled)
+		return
+	if enabled:
+		var studio_tab: Control = _ensure_tab_mounted(TAB_BEAT_STUDIO)
+		var script_tab: Control = _ensure_tab_mounted(TAB_SCRIPT)
+		if script_tab == null:
+			_split_btn.set_pressed_no_signal(false)
+			return
+		_split_mode_active = true
+		_docked_script_tab = script_tab
+		_script_dock_placeholder = Control.new()
+		_script_dock_placeholder.name = "__script_docked_placeholder"
+		_script_dock_placeholder.set_meta(&"split_dock_placeholder", true)
+		_tab_container.add_child(_script_dock_placeholder)
+		_tab_container.move_child(_script_dock_placeholder, TAB_SCRIPT)
+		if script_tab.has_method(&"set_reparenting"):
+			script_tab.call(&"set_reparenting", true)
+		script_tab.reparent(_secondary_dock, false)
+		script_tab.visible = true
+		if script_tab.has_method(&"set_reparenting"):
+			script_tab.call(&"set_reparenting", false)
+		if studio_tab != null and studio_tab.has_method(&"set_split_mode"):
+			studio_tab.call(&"set_split_mode", true)
+		if script_tab.has_method(&"set_split_mode"):
+			script_tab.call(&"set_split_mode", true)
+		_secondary_dock.visible = true
+		_apply_split_ratio(DataStore.split_view_ratio)
+		_tab_container.current_tab = TAB_BEAT_STUDIO
+		_split_btn.set_pressed_no_signal(true)
+		_sync_nav_buttons()
+	else:
+		_split_mode_active = false
+		var studio_tab: Control = get_workspace_tab(TAB_BEAT_STUDIO)
+		if studio_tab != null and studio_tab.has_method(&"set_split_mode"):
+			studio_tab.call(&"set_split_mode", false)
+		if _docked_script_tab != null and is_instance_valid(_docked_script_tab):
+			if _docked_script_tab.has_method(&"set_split_mode"):
+				_docked_script_tab.call(&"set_split_mode", false)
+			if _docked_script_tab.has_method(&"set_reparenting"):
+				_docked_script_tab.call(&"set_reparenting", true)
+			_docked_script_tab.reparent(_tab_container, false)
+			_tab_container.move_child(_docked_script_tab, TAB_SCRIPT)
+			if _docked_script_tab.has_method(&"set_reparenting"):
+				_docked_script_tab.call(&"set_reparenting", false)
+		_docked_script_tab = null
+		if _script_dock_placeholder != null and is_instance_valid(_script_dock_placeholder):
+			if _script_dock_placeholder.get_parent() == _tab_container:
+				_tab_container.remove_child(_script_dock_placeholder)
+			_script_dock_placeholder.queue_free()
+		_script_dock_placeholder = null
+		_secondary_dock.visible = false
+		_split_btn.set_pressed_no_signal(false)
+		_sync_nav_buttons()
+	if persist:
+		DataStore.set_split_view_enabled(enabled)
+
+
+## Returns the live Control for `tab_index`, resolving `TAB_SCRIPT` even while docked.
+func get_workspace_tab(tab_index: int) -> Control:
+	if tab_index == TAB_SCRIPT and _split_mode_active and _docked_script_tab != null:
+		return _docked_script_tab
+	if tab_index >= 0 and tab_index < _tab_container.get_tab_count():
+		return _tab_container.get_tab_control(tab_index)
+	return null
+
+
+## Applies saved horizontal split-pane ratio (`0.25..0.75`) to `_workspace_split`.
+func _apply_split_ratio(ratio: float) -> void:
+	var r: float = clampf(ratio, DataStore.SPLIT_RATIO_MIN, DataStore.SPLIT_RATIO_MAX)
+	_tab_container.size_flags_stretch_ratio = r
+	_secondary_dock.size_flags_stretch_ratio = 1.0 - r
+	_workspace_split.split_offset = 0
+
+
+## Persists updated split divider ratio when the user drags `_workspace_split`.
+func _on_workspace_split_dragged(_offset: int) -> void:
+	if not _split_mode_active:
+		return
+	var total_w: float = _workspace_split.size.x
+	if total_w <= 0.0:
+		return
+	var left_w: float = _tab_container.size.x
+	if left_w <= 0.0:
+		return
+	var ratio: float = clampf(left_w / total_w, DataStore.SPLIT_RATIO_MIN, DataStore.SPLIT_RATIO_MAX)
+	DataStore.set_split_view_ratio(ratio)
+
+
+## Handles Split View toggle button clicks in the top bar.
+func _on_split_btn_toggled(toggled_on: bool) -> void:
+	set_split_mode(toggled_on, true)
 
 
 ## Returns true if the workspace tab scene at `tab_index` has been instantiated and mounted.
@@ -358,6 +535,7 @@ func _verify_invariants() -> void:
 	assert(_app_title != null)
 	assert(_nav_row != null)
 	assert(_active_project_badge != null)
+	assert(_split_btn != null)
 	assert(_lang_btn != null)
 	assert(_ai_status_btn != null)
 
@@ -369,7 +547,9 @@ func _verify_invariants() -> void:
 	assert(_update_banner_dismiss_btn != null)
 	assert(_status_dot != null)
 	assert(_provider_badge != null)
+	assert(_workspace_split != null)
 	assert(_tab_container != null)
+	assert(_secondary_dock != null)
 
 
 ## Collects top bar navigation buttons and binds click handlers.
@@ -424,7 +604,7 @@ func _ensure_tab_mounted(tab_index: int) -> Control:
 	if tab_index < 0 or tab_index >= TAB_DEFS.size():
 		return null
 	if _tab_loaded[tab_index]:
-		return _tab_container.get_tab_control(tab_index)
+		return get_workspace_tab(tab_index)
 	var old_node: Control = _tab_container.get_tab_control(tab_index)
 	if old_node != null:
 		old_node.name = "__deferred_%d" % tab_index
@@ -452,6 +632,8 @@ func _make_placeholder_tab(tab_title: String, scene_path: String) -> Control:
 
 ## Connects header buttons and global [Events] signals.
 func _connect_signals() -> void:
+	_split_btn.toggled.connect(_on_split_btn_toggled)
+	_workspace_split.dragged.connect(_on_workspace_split_dragged)
 	_lang_btn.pressed.connect(_on_lang_pressed)
 	_ai_status_btn.pressed.connect(_on_ai_status_pressed)
 
@@ -474,6 +656,8 @@ func _connect_signals() -> void:
 	Events.use_craft_lens_in_studio.connect(_on_route_to_studio_craft_lens)
 	Events.add_beat_to_studio.connect(_on_route_to_studio_beat)
 	Events.open_beat_in_library.connect(_on_route_to_library)
+	Events.open_beat_in_script.connect(_on_route_to_script)
+	Events.focus_beat_in_studio.connect(_on_route_focus_beat_in_studio)
 	Events.switch_main_tab.connect(select_tab)
 	Events.project_opened.connect(_on_project_badge_dirty)
 	Events.project_created.connect(_on_project_badge_dirty)
@@ -490,6 +674,8 @@ func _apply_localized_header() -> void:
 	_app_title.text = Loc.t("app_title")
 	for i: int in range(mini(_nav_buttons.size(), TAB_DEFS.size())):
 		_nav_buttons[i].text = Loc.t(str(TAB_DEFS[i][0]))
+	_split_btn.text = Loc.t("split_view_btn")
+	_split_btn.tooltip_text = ShortcutHelperCls.format_shortcut(Loc.t("split_view_btn_tip"))
 	_lang_btn.text = "%s: %s" % [Loc.t("lang_btn_prefix"), DataStore.language.to_upper()]
 	_shortcuts_btn.text = Loc.t("shortcuts_btn")
 	_shortcuts_btn.tooltip_text = ShortcutHelperCls.format_shortcut(Loc.t("shortcuts_btn_tip"))
@@ -800,5 +986,38 @@ func _on_update_banner_open_pressed() -> void:
 ## Hides the update notification banner for the current session.
 func _on_update_banner_dismiss_pressed() -> void:
 	_update_banner.visible = false
+
+
+## Routes Beat Studio's Open in Script request without changing the left pane in split mode.
+func _on_route_to_script(
+	project_id: String,
+	chapter_id: String,
+	coord_key: String,
+	beat_uid: String
+) -> void:
+	var was_mounted: bool = is_tab_mounted(TAB_SCRIPT)
+	if not _split_mode_active:
+		select_tab(TAB_SCRIPT)
+	else:
+		_ensure_tab_mounted(TAB_SCRIPT)
+	if not was_mounted:
+		var script_tab: Control = get_workspace_tab(TAB_SCRIPT)
+		if script_tab != null and script_tab.has_method(&"_on_open_beat_in_script"):
+			script_tab.call(&"_on_open_beat_in_script", project_id, chapter_id, coord_key, beat_uid)
+
+
+## Routes Script's Open in Table request to Beat Studio (in-place in split mode, or tab switch).
+func _on_route_focus_beat_in_studio(
+	project_id: String,
+	chapter_id: String,
+	coord_key: String
+) -> void:
+	var was_mounted: bool = is_tab_mounted(TAB_BEAT_STUDIO)
+	if not _split_mode_active or _tab_container.current_tab != TAB_BEAT_STUDIO:
+		select_tab(TAB_BEAT_STUDIO)
+	if not was_mounted:
+		var studio_tab: Control = get_workspace_tab(TAB_BEAT_STUDIO)
+		if studio_tab != null and studio_tab.has_method(&"_on_focus_beat_in_studio"):
+			studio_tab.call(&"_on_focus_beat_in_studio", project_id, chapter_id, coord_key)
 
 

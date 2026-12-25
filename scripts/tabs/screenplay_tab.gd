@@ -82,6 +82,9 @@ var _dirty_seq: bool = false
 var _dirty_title: bool = false
 var _dirty_script: bool = false
 var _structure_dirty: bool = false
+var _reparenting: bool = false
+var _split_mode_active: bool = false
+var _pre_split_preview_visible: bool = true
 
 
 ## Line format cycle, autocomplete provider, and re-entrancy guards for `_script_edit`.
@@ -140,6 +143,8 @@ var _diag_panel: DiagnosticsPanelCls = null
 @onready var _author_lbl: Label = $RootVBox/CreditBar/AuthorLbl
 @onready var _author_edit: LineEdit = $RootVBox/CreditBar/AuthorEdit
 @onready var _page_count_badge: Label = $RootVBox/CreditBar/PageCountBadge
+@onready var _outline_panel: PanelContainer = $RootVBox/MainSplit/OutlinePanel
+@onready var _editor_panel: PanelContainer = $RootVBox/MainSplit/EditorPreviewSplit/EditorPanel
 @onready var _outline_hdr: Label = $RootVBox/MainSplit/OutlinePanel/OutlineVBox/OutlineHeader
 @onready var _search_edit: LineEdit = $RootVBox/MainSplit/OutlinePanel/OutlineVBox/SearchEdit
 @onready var _beat_list: ItemList = $RootVBox/MainSplit/OutlinePanel/OutlineVBox/BeatList
@@ -211,10 +216,41 @@ func _ready() -> void:
 	_apply_editor_font_size()
 	_apply_localization()
 	_reload_project(DataStore.active_project_id, true)
+## Reconnects global [Events] signals when reparented between TabContainer and split dock.
+func _enter_tree() -> void:
+	if _script_edit != null:
+		_bind_event_signals(true)
 ## Disconnects all global [Events] signals when leaving the scene tree.
 func _exit_tree() -> void:
 	_stop_all_timers()
 	_bind_event_signals(false)
+## Marks transient reparenting so toggling split view preserves unsaved edits cleanly.
+func set_reparenting(active: bool) -> void:
+	_reparenting = active
+## Adapts minimum widths and auto-collapses PreviewPanel when docked in split view.
+func set_split_mode(enabled: bool) -> void:
+	if _split_mode_active == enabled:
+		return
+	_split_mode_active = enabled
+	if enabled:
+		_pre_split_preview_visible = _preview_toggle_btn.button_pressed
+		if _preview_toggle_btn.button_pressed:
+			_preview_toggle_btn.button_pressed = false
+		_outline_panel.custom_minimum_size.x = 160.0
+		_editor_panel.custom_minimum_size.x = 280.0
+		_preview_panel.custom_minimum_size.x = 200.0
+		_credit_edit.custom_minimum_size.x = 100.0
+		_author_edit.custom_minimum_size.x = 120.0
+		_scope_opt.custom_minimum_size.x = 150.0
+	else:
+		_outline_panel.custom_minimum_size.x = 240.0
+		_editor_panel.custom_minimum_size.x = 360.0
+		_preview_panel.custom_minimum_size.x = 280.0
+		_credit_edit.custom_minimum_size.x = 160.0
+		_author_edit.custom_minimum_size.x = 220.0
+		_scope_opt.custom_minimum_size.x = 210.0
+		if _preview_toggle_btn.button_pressed != _pre_split_preview_visible:
+			_preview_toggle_btn.button_pressed = _pre_split_preview_visible
 func _setup_timers() -> void:
 	_preview_debounce_timer = _make_timer(PREVIEW_DEBOUNCE_SEC, _on_preview_debounce_timeout)
 	_search_debounce_timer = _make_timer(SEARCH_DEBOUNCE_SEC, _on_search_debounce_timeout)
@@ -377,6 +413,7 @@ func _bind_event_signals(do_connect: bool) -> void:
 		[Events.project_opened, _on_project_opened],
 		[Events.project_structure_changed, _on_project_structure_changed],
 		[Events.active_chapter_changed, _on_active_chapter_changed],
+		[Events.open_beat_in_script, _on_open_beat_in_script],
 		[Events.history_changed, _on_history_changed],
 		[Events.flush_pending_edits_requested, _on_flush_pending_edits_requested],
 		[Events.language_changed, _on_language_changed],
@@ -1435,18 +1472,19 @@ func _on_script_gui_input(event: InputEvent) -> void:
 		_last_cycled_stage = -1
 		_script_edit.accept_event()
 
-## Switches to Beat Studio tab and activates the current beat's chapter.
+## Switches to Beat Studio tab (or focuses its cell in split view) for the current beat.
 func _on_jump_to_table_pressed() -> void:
 	var pid: String = DataStore.active_project_id
 	if pid.is_empty() or _current_beat.is_empty():
 		return
 	_flush_all_dirty()
 	var ch_id: String = str(_current_beat.get("chapter_id", ""))
+	var coord_key: String = str(_current_beat.get("coord", ""))
 	if not ch_id.is_empty() and str(_project.get("active_chapter_id", "")) != ch_id:
 		_project["active_chapter_id"] = ch_id
 		DataStore.save_project(pid, _project, "", SOURCE_TAB)
 	Events.active_chapter_changed.emit(pid, ch_id)
-	Events.switch_main_tab.emit(TAB_BEAT_STUDIO)
+	Events.focus_beat_in_studio.emit(pid, ch_id, coord_key)
 
 ## Populates the compact Replace / Append selector while preserving the current choice.
 func _populate_draft_mode_options() -> void:
@@ -1565,10 +1603,59 @@ func _on_history_changed(_project_id: String) -> void:
 	_history_undo_btn.disabled = not (has_proj and DataStore.history.can_undo())
 func _on_visibility_changed() -> void:
 	if not is_visible_in_tree():
-		_on_flush_pending_edits_requested()
+		if not _reparenting:
+			_on_flush_pending_edits_requested()
 	elif _structure_dirty:
 		_structure_dirty = false
 		_reload_project(DataStore.active_project_id, false)
+## Opens a specific beat requested by Beat Studio, flushing dirty edits and switching scope.
+func _on_open_beat_in_script(
+	project_id: String,
+	chapter_id: String,
+	coord_key: String,
+	beat_uid: String
+) -> void:
+	_flush_all_dirty()
+	var target_pid: String = project_id if not project_id.is_empty() else DataStore.active_project_id
+	if target_pid.is_empty():
+		return
+	if _project.is_empty() or str(_project.get("id", "")) != target_pid:
+		_reload_project(target_pid, false)
+	else:
+		_project = DataStore.load_project(target_pid)
+	if not _search_edit.text.is_empty():
+		if _search_debounce_timer != null:
+			_search_debounce_timer.stop()
+		_search_edit.text = ""
+	if not _scope_chapter_id.is_empty() and not chapter_id.is_empty() and _scope_chapter_id != chapter_id:
+		_scope_chapter_id = chapter_id
+		_populate_scope_options()
+	_rebuild_beat_list(false)
+	var target_idx: int = _find_filtered_beat_index(chapter_id, coord_key, beat_uid)
+	if target_idx < 0 and not _scope_chapter_id.is_empty():
+		_scope_chapter_id = ""
+		_populate_scope_options()
+		_rebuild_beat_list(false)
+		target_idx = _find_filtered_beat_index(chapter_id, coord_key, beat_uid)
+	if target_idx >= 0 and target_idx < _filtered_beats.size():
+		_beat_list.select(target_idx)
+		_beat_list.ensure_current_is_visible()
+		_load_beat_into_editor(_filtered_beats[target_idx])
+		if _script_edit.is_visible_in_tree():
+			_script_edit.grab_focus()
+## Finds a beat index in `_filtered_beats` by `beat_uid` first, then `(chapter_id, coord_key)`.
+func _find_filtered_beat_index(chapter_id: String, coord_key: String, beat_uid: String) -> int:
+	if not beat_uid.is_empty():
+		for i: int in range(_filtered_beats.size()):
+			if str(_filtered_beats[i].get("beat_uid", "")).strip_edges() == beat_uid:
+				return i
+	if not coord_key.is_empty():
+		for i: int in range(_filtered_beats.size()):
+			var b: Dictionary = _filtered_beats[i]
+			if str(b.get("coord", "")) == coord_key:
+				if chapter_id.is_empty() or str(b.get("chapter_id", "")) == chapter_id:
+					return i
+	return -1
 func _on_flush_pending_edits_requested() -> void:
 	_flush_all_dirty()
 	_commit_credit_bar()

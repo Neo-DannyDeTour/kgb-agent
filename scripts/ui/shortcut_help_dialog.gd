@@ -18,6 +18,7 @@ const SHORTCUT_GROUPS: Array[Array] = [
 			["{mod}+E", "sc_export"],
 			["{mod}+1 .. {mod}+9", "sc_switch_tabs"],
 			["Ctrl+Tab / Ctrl+Shift+Tab", "sc_cycle_tabs"],
+			["{mod}+\\", "sc_toggle_split_view"],
 			["Escape", "sc_cancel_clear"],
 			["F1 / {mod}+/", "sc_help"]
 		]
