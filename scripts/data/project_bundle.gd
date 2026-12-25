@@ -8,6 +8,26 @@ const BUNDLE_VERSION: int = 1
 ## Project schema helper preload for normalization and beat counting.
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 
+## Safe launcher preload for shared audio/video media extension allowlists.
+const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
+
+## Safe raster image extensions allowed inside `.kgb.zip` media entries (excludes SVG).
+const SAFE_IMAGE_EXTS: Array[String] = ["png", "jpg", "jpeg", "webp", "bmp"]
+
+
+## Returns true if `entry_path` has a non-empty allowed raster image or audio/video extension.
+static func is_allowed_media_entry(entry_path: String) -> bool:
+	var raw: String = entry_path.strip_edges().replace("\\", "/")
+	if raw.is_empty():
+		return false
+	var file_name: String = raw.get_file()
+	if file_name.get_basename().is_empty():
+		return false
+	var ext: String = file_name.get_extension().to_lower()
+	if ext.is_empty():
+		return false
+	return SAFE_IMAGE_EXTS.has(ext) or SafeLauncherCls.MEDIA_EXTS.has(ext)
+
 
 ## Returns true if an archive entry path is relative and free of path traversal segments.
 static func is_safe_archive_path(entry_path: String) -> bool:
@@ -147,11 +167,12 @@ static func inspect_bundle(zip_path: String) -> Dictionary:
 	reader.close()
 	if proj.is_empty():
 		return {"ok": false, "error": "Bundle is missing a valid project.json"}
+	var referenced_media: Dictionary = _collect_referenced_media_entries(proj)
+	var media_check: Dictionary = _validate_bundle_media(files, referenced_media)
+	if not bool(media_check.get("ok", false)):
+		return {"ok": false, "error": str(media_check.get("error", "Invalid bundle media"))}
+	var allowed_entries: Array[String] = media_check["entries"]
 	var norm: Dictionary = ProjectSchemaCls.normalize_project(proj)
-	var media_count: int = 0
-	for f: String in files:
-		if f.begins_with("media/"):
-			media_count += 1
 	var summaries: Array[String] = _build_chapter_summaries(norm)
 	return {
 		"ok": true,
@@ -160,7 +181,7 @@ static func inspect_bundle(zip_path: String) -> Dictionary:
 		"title": str(norm.get("title", "Untitled Project")),
 		"chapters_count": summaries.size(),
 		"beats_count": ProjectSchemaCls.count_total_beats(norm),
-		"media_count": media_count,
+		"media_count": allowed_entries.size(),
 		"chapter_summaries": summaries
 	}
 
@@ -189,7 +210,10 @@ static func import_bundle(
 			"project": {}, "media_count": 0
 		}
 	var old_id: String = str(raw_proj.get("id", "")).strip_edges()
-	var unpack_res: Dictionary = _unpack_bundle_media(reader, files, new_project_id, media_root)
+	var referenced_media: Dictionary = _collect_referenced_media_entries(raw_proj, media_root)
+	var unpack_res: Dictionary = _unpack_bundle_media(
+		reader, files, new_project_id, media_root, referenced_media
+	)
 	reader.close()
 	if not bool(unpack_res.get("ok", false)):
 		delete_project_media_dir(new_project_id, media_root)
@@ -225,7 +249,11 @@ static func _open_and_validate_zip(zip_path: String) -> Dictionary:
 		return {"ok": false, "error": "Could not open ZIP archive (err %d)" % int(open_err)}
 	var files: PackedStringArray = reader.get_files()
 	for entry: String in files:
-		if not is_safe_archive_path(entry):
+		var norm_entry: String = entry.replace("\\", "/")
+		var check_path: String = (
+			norm_entry.trim_suffix("/") if norm_entry.ends_with("/") else norm_entry
+		)
+		if not is_safe_archive_path(check_path):
 			reader.close()
 			return {"ok": false, "error": "Unsafe archive path blocked: %s" % entry}
 	return {"ok": true, "error": "", "reader": reader, "files": files}
@@ -242,34 +270,100 @@ static func _read_bundle_project(reader: ZIPReader) -> Dictionary:
 	return parsed if parsed is Dictionary else {}
 
 
-## Extracts all safe `media/*` entries into `media_root/<new_project_id>/`.
+## Collects the set of `media/*` archive keys referenced by Ref Board items in `project`.
+static func _collect_referenced_media_entries(
+	project: Dictionary,
+	media_root: String = SafeLauncherCls.PROJECT_MEDIA_DIR
+) -> Dictionary:
+	var referenced: Dictionary = {}
+	var old_id: String = str(project.get("id", "")).strip_edges()
+	var old_virt: String = (
+		"%s/%s/" % [media_root, old_id]
+		if not old_id.is_empty() and not media_root.is_empty()
+		else ""
+	)
+	for item: Dictionary in _iter_ref_board_items(project):
+		var raw_p: String = str(item.get("path", "")).strip_edges().replace("\\", "/")
+		if raw_p.is_empty():
+			continue
+		if raw_p.begins_with("media/"):
+			referenced[raw_p] = true
+		elif not old_virt.is_empty() and raw_p.begins_with(old_virt):
+			var sub: String = raw_p.substr(old_virt.length())
+			if not sub.is_empty():
+				referenced["media/%s" % sub] = true
+	return referenced
+
+
+## Validates `media/*` entries against the extension allowlist and filters to referenced ones.
+static func _validate_bundle_media(
+	files: PackedStringArray,
+	referenced_media: Dictionary
+) -> Dictionary:
+	var allowed_entries: Array[String] = []
+	for entry: String in files:
+		var norm_entry: String = entry.replace("\\", "/")
+		if not norm_entry.begins_with("media/") or norm_entry.ends_with("/"):
+			continue
+		var rel_sub: String = norm_entry.substr("media/".length())
+		if not is_safe_archive_path(rel_sub):
+			return {
+				"ok": false,
+				"error": "Unsafe media path: %s" % entry,
+				"entries": [] as Array[String]
+			}
+		if not is_allowed_media_entry(norm_entry):
+			return {
+				"ok": false,
+				"error": "Disallowed media file type in bundle: %s" % entry,
+				"entries": [] as Array[String]
+			}
+		if referenced_media.has(norm_entry):
+			allowed_entries.append(entry)
+	return {"ok": true, "error": "", "entries": allowed_entries}
+
+
+## Extracts validated, referenced `media/*` entries into `media_root/<new_project_id>/`.
 static func _unpack_bundle_media(
 	reader: ZIPReader,
 	files: PackedStringArray,
 	new_project_id: String,
-	media_root: String
+	media_root: String,
+	referenced_media: Dictionary = {}
 ) -> Dictionary:
+	var media_check: Dictionary = _validate_bundle_media(files, referenced_media)
+	if not bool(media_check.get("ok", false)):
+		return {
+			"ok": false,
+			"error": str(media_check.get("error", "Invalid bundle media")),
+			"unpacked_map": {}
+		}
+	var allowed_entries: Array[String] = media_check["entries"]
 	var unpacked_map: Dictionary = {}
 	var dest_virt_root: String = "%s/%s" % [media_root, new_project_id]
 	var dest_abs_root: String = ProjectSettings.globalize_path(dest_virt_root).replace("\\", "/")
-	for entry: String in files:
-		if not entry.begins_with("media/"):
-			continue
-		var rel_sub: String = entry.substr("media/".length())
-		if not is_safe_archive_path(rel_sub):
-			return {"ok": false, "error": "Unsafe media path: %s" % entry, "unpacked_map": {}}
+	for entry: String in allowed_entries:
+		var norm_entry: String = entry.replace("\\", "/")
+		var rel_sub: String = norm_entry.substr("media/".length())
 		var abs_target: String = dest_abs_root.path_join(rel_sub).replace("\\", "/")
 		if not abs_target.begins_with(dest_abs_root + "/"):
-			return {"ok": false, "error": "Media path escaped target directory", "unpacked_map": {}}
+			return {
+				"ok": false,
+				"error": "Media path escaped target directory",
+				"unpacked_map": {}
+			}
 		DirAccess.make_dir_recursive_absolute(abs_target.get_base_dir())
 		var data: PackedByteArray = reader.read_file(entry)
 		var out_f: FileAccess = FileAccess.open(abs_target, FileAccess.WRITE)
 		if out_f == null:
-			return {"ok": false, "error": "Failed to write unpacked media: %s" % rel_sub,
-				"unpacked_map": {}}
+			return {
+				"ok": false,
+				"error": "Failed to write unpacked media: %s" % rel_sub,
+				"unpacked_map": {}
+			}
 		out_f.store_buffer(data)
 		out_f.close()
-		unpacked_map[entry] = "%s/%s" % [dest_virt_root, rel_sub]
+		unpacked_map[norm_entry] = "%s/%s" % [dest_virt_root, rel_sub]
 	return {"ok": true, "error": "", "unpacked_map": unpacked_map}
 
 
