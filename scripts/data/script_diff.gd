@@ -23,6 +23,53 @@ const COLOR_MUTED_HEX: String = "#9CA3AF"
 ## BBCode color hex for beat section headers.
 const COLOR_HEADER_HEX: String = "#F59E0B"
 
+## BBCode color hex for field subheaders inside section diffs.
+const COLOR_SUBHEADER_HEX: String = "#38BDF8"
+
+## Ordered Game Bible multiline prose keys compared via `diff_lines()`.
+const BIBLE_PROSE_KEYS: Array[String] = [
+	"characters", "world", "items", "enemies", "protagonist",
+	"gameplay_mechanics", "tone_constraints"
+]
+
+## Ordered chapter multiline text keys compared via `diff_lines()`.
+const CHAPTER_MULTILINE_KEYS: Array[String] = ["mission", "prompt_text", "story_text"]
+
+## Localized EN/RU display labels for Bible, chapter, and beat structural fields.
+const FIELD_LABELS: Dictionary = {
+	"characters": ["Characters", "Персонажи"],
+	"world": ["World", "Мир"],
+	"items": ["Items & Relics", "Предметы и артефакты"],
+	"enemies": ["Enemies", "Враги"],
+	"protagonist": ["Protagonist", "Протагонист"],
+	"gameplay_mechanics": ["Gameplay Mechanics", "Геймплейные механики"],
+	"tone_constraints": ["Tone & Scope", "Тон и рамки"],
+	"strict_user_lore": ["Strict User Lore", "Строгий лор пользователя"],
+	"entities": ["Entities", "Сущности"],
+	"propp_archetypes.hero": ["Propp: Hero", "Пропп: Герой"],
+	"propp_archetypes.villain": ["Propp: Villain", "Пропп: Вредитель"],
+	"propp_archetypes.donor": ["Propp: Donor", "Пропп: Даритель"],
+	"propp_archetypes.helper": ["Propp: Helper", "Пропп: Помощник"],
+	"propp_archetypes.princess": ["Propp: Princess & Father", "Пропп: Царевна и её отец"],
+	"propp_archetypes.dispatcher": ["Propp: Dispatcher", "Пропп: Отправитель"],
+	"propp_archetypes.false_hero": ["Propp: False Hero", "Пропп: Ложный герой"],
+	"mission": ["Chapter Mission", "Миссия главы"],
+	"prompt_text": ["AI Prompt", "Промпт ИИ"],
+	"story_text": ["AI Story Treatment", "Сюжетная разработка ИИ"],
+	"framework_id": ["Macro Framework", "Макроструктура"],
+	"subtype": ["Framework Subtype", "Подтип структуры"],
+	"craft_lens_id": ["Craft Lens", "Линза мастерства"],
+	"propp": ["Propp Formula", "Формула Проппа"],
+	"include_beat_examples": ["Include Beat Examples", "Примеры битов"],
+	"backtracking_mods": ["Backtracking Modifiers", "Модификаторы бэктрекинга"],
+	"beat_bank": ["Saved Beats Bank", "Банк сохранённых битов"],
+	"synopsis": ["Synopsis", "Синопсис"],
+	"beat_ids": ["Beat IDs", "Биты КГБ"],
+	"tags": ["Tags", "Теги"],
+	"links": ["Links", "Связи"],
+	"entity_tags": ["Entity Tags", "Теги сущностей"]
+}
+
 
 ## Escapes `[` characters so user screenplay text cannot inject raw BBCode tags.
 static func escape_bbcode(text: String) -> String:
@@ -67,82 +114,44 @@ static func diff_lines(old_text: String, new_text: String) -> Array[Dictionary]:
 	return ops
 
 
-## Compares two project snapshots at beat level and line level deterministically.
+## Compares two project snapshots across Game Bible, chapters, and beats deterministically.
 static func diff_projects(base_project: Dictionary, target_project: Dictionary) -> Dictionary:
-	var base_map: Dictionary = _collect_beat_map(base_project)
-	var target_map: Dictionary = _collect_beat_map(target_project)
-	var ordered_keys: Array[String] = _merge_ordered_keys(base_map, target_map)
-	var changed_beats: Array[Dictionary] = []
 	var chapters_seen: Dictionary = {}
 	var chapters_affected: Array[String] = []
 	var total_added: int = 0
 	var total_removed: int = 0
 
-	for key: String in ordered_keys:
-		var b_var: Variant = base_map.get(key)
-		var t_var: Variant = target_map.get(key)
-		var has_b: bool = (b_var is Dictionary)
-		var has_t: bool = (t_var is Dictionary)
-		var b_entry: Dictionary = b_var if has_b else {}
-		var t_entry: Dictionary = t_var if has_t else {}
-		var b_text: String = str(b_entry.get("text", ""))
-		var t_text: String = str(t_entry.get("text", ""))
-		var b_seq: String = str(b_entry.get("seq_code", ""))
-		var t_seq: String = str(t_entry.get("seq_code", ""))
-		var b_title: String = str(b_entry.get("custom_title", ""))
-		var t_title: String = str(t_entry.get("custom_title", ""))
-		if has_b and has_t and b_text == t_text and b_seq == t_seq and b_title == t_title:
-			continue
+	var bible_diff: Dictionary = _diff_bible(base_project, target_project)
+	var has_bible_changes: bool = not bible_diff.is_empty()
+	if has_bible_changes:
+		total_added += int(bible_diff.get("added_count", 0))
+		total_removed += int(bible_diff.get("removed_count", 0))
 
-		var status: String = "modified"
-		if not has_b:
-			status = "added"
-		elif not has_t:
-			status = "removed"
+	var changed_chapters: Array[Dictionary] = _diff_chapters(
+		base_project, target_project, chapters_seen, chapters_affected
+	)
+	for ch_diff: Dictionary in changed_chapters:
+		total_added += int(ch_diff.get("added_count", 0))
+		total_removed += int(ch_diff.get("removed_count", 0))
 
-		var line_ops: Array[Dictionary] = diff_lines(b_text, t_text)
-		var add_cnt: int = 0
-		var del_cnt: int = 0
-		for op: Dictionary in line_ops:
-			var op_t: String = str(op.get("type", "equal"))
-			if op_t == "add":
-				add_cnt += 1
-			elif op_t == "del":
-				del_cnt += 1
-		total_added += add_cnt
-		total_removed += del_cnt
+	var changed_beats: Array[Dictionary] = _diff_beats(
+		base_project, target_project, chapters_seen, chapters_affected
+	)
+	for b_diff: Dictionary in changed_beats:
+		total_added += int(b_diff.get("added_count", 0))
+		total_removed += int(b_diff.get("removed_count", 0))
 
-		var ref: Dictionary = t_entry if has_t else b_entry
-		var ch_id: String = str(ref.get("chapter_id", ""))
-		if not ch_id.is_empty() and not chapters_seen.has(ch_id):
-			chapters_seen[ch_id] = true
-			chapters_affected.append(ch_id)
-
-		changed_beats.append({
-			"key": key,
-			"chapter_id": ch_id,
-			"chapter_num": int(ref.get("chapter_num", 1)),
-			"chapter_title": str(ref.get("chapter_title", "Chapter 1")),
-			"beat_uid": str(ref.get("beat_uid", "")),
-			"coord": str(ref.get("coord", "")),
-			"seq_code": str(ref.get("seq_code", "")),
-			"custom_title": str(ref.get("custom_title", "")),
-			"beat_ids": ref.get("beat_ids", []),
-			"status": status,
-			"base_seq": b_seq,
-			"target_seq": t_seq,
-			"base_title": b_title,
-			"target_title": t_title,
-			"base_text": b_text,
-			"target_text": t_text,
-			"added_count": add_cnt,
-			"removed_count": del_cnt,
-			"line_ops": line_ops
-		})
-
+	var total_changes: int = (
+		(1 if has_bible_changes else 0) + changed_chapters.size() + changed_beats.size()
+	)
 	return {
+		"bible_diff": bible_diff,
+		"has_bible_changes": has_bible_changes,
+		"changed_chapters": changed_chapters,
+		"changed_chapter_count": changed_chapters.size(),
 		"changed_beats": changed_beats,
 		"changed_beat_count": changed_beats.size(),
+		"total_change_count": total_changes,
 		"added_lines": total_added,
 		"removed_lines": total_removed,
 		"chapters_affected": chapters_affected
@@ -180,7 +189,7 @@ static func format_line_diff_bbcode(
 	return "\n".join(out)
 
 
-## Formats one changed beat diff entry into safe BBCode with heading and line diff.
+## Formats one changed beat diff entry into safe BBCode with heading, metadata, and line diff.
 static func format_beat_diff_bbcode(beat_diff: Dictionary, lang: String = "en") -> String:
 	var ch_num: int = int(beat_diff.get("chapter_num", 1))
 	var seq: String = str(beat_diff.get("seq_code", ""))
@@ -196,41 +205,77 @@ static func format_beat_diff_bbcode(beat_diff: Dictionary, lang: String = "en") 
 			COLOR_MUTED_HEX, escape_bbcode(status), add_c, del_c
 		]
 	]
+	var has_meta: bool = false
 	var b_seq: String = str(beat_diff.get("base_seq", ""))
 	var t_seq: String = str(beat_diff.get("target_seq", ""))
 	if b_seq != t_seq and status == "MODIFIED":
-		lines.append(
-			"[color=%s]SEQ: [s]%s[/s][/color] -> [color=%s]%s[/color]" % [
-				COLOR_DEL_HEX, escape_bbcode(b_seq), COLOR_ADD_HEX, escape_bbcode(t_seq)
-			]
-		)
+		lines.append(_format_scalar_transition("SEQ", b_seq, t_seq, lang))
+		has_meta = true
 	var b_title: String = str(beat_diff.get("base_title", ""))
 	var t_title: String = str(beat_diff.get("target_title", ""))
 	if b_title != t_title and status == "MODIFIED":
-		lines.append(
-			"[color=%s]Title: [s]%s[/s][/color] -> [color=%s]%s[/color]" % [
-				COLOR_DEL_HEX, escape_bbcode(b_title), COLOR_ADD_HEX, escape_bbcode(t_title)
-			]
-		)
-	var ops_var: Variant = beat_diff.get("line_ops")
-	var ops: Array[Dictionary] = _to_dict_array(ops_var)
-	lines.append(format_line_diff_bbcode(ops))
+		lines.append(_format_scalar_transition("Title", b_title, t_title, lang))
+		has_meta = true
+	for struct_field: Dictionary in _to_dict_array(beat_diff.get("structural_fields")):
+		_append_field_diff_bbcode(lines, struct_field, lang)
+		has_meta = true
+	var b_text: String = str(beat_diff.get("base_text", ""))
+	var t_text: String = str(beat_diff.get("target_text", ""))
+	var ops: Array[Dictionary] = _to_dict_array(beat_diff.get("line_ops"))
+	if status != "MODIFIED" or b_text != t_text or not has_meta:
+		lines.append(format_line_diff_bbcode(ops))
 	return "\n".join(lines)
 
 
-## Formats a full project diff dictionary into BBCode across all changed beats.
+## Formats a Game Bible diff dictionary into safe BBCode.
+static func format_bible_diff_bbcode(bible_diff: Dictionary, lang: String = "en") -> String:
+	var heading: String = "Библия игры" if lang == "ru" else "Game Bible"
+	var add_c: int = int(bible_diff.get("added_count", 0))
+	var del_c: int = int(bible_diff.get("removed_count", 0))
+	var lines: Array[String] = [
+		"[b][color=%s]%s[/color][/b]  [color=%s]+%d / -%d[/color]" % [
+			COLOR_HEADER_HEX, escape_bbcode(heading), COLOR_MUTED_HEX, add_c, del_c
+		]
+	]
+	for field_diff: Dictionary in _to_dict_array(bible_diff.get("fields")):
+		_append_field_diff_bbcode(lines, field_diff, lang)
+	return "\n".join(lines)
+
+
+## Formats a chapter treatment and structural metadata diff dictionary into safe BBCode.
+static func format_chapter_diff_bbcode(chapter_diff: Dictionary, lang: String = "en") -> String:
+	var ch_num: int = int(chapter_diff.get("chapter_num", 1))
+	var ch_title: String = str(chapter_diff.get("chapter_title", "Chapter %d" % ch_num))
+	var status: String = str(chapter_diff.get("status", "modified")).to_upper()
+	var add_c: int = int(chapter_diff.get("added_count", 0))
+	var del_c: int = int(chapter_diff.get("removed_count", 0))
+	var lines: Array[String] = [
+		"[b][color=%s][Ch %d] %s[/color][/b]  [color=%s][%s] +%d / -%d[/color]" % [
+			COLOR_HEADER_HEX, ch_num, escape_bbcode(ch_title),
+			COLOR_MUTED_HEX, escape_bbcode(status), add_c, del_c
+		]
+	]
+	for field_diff: Dictionary in _to_dict_array(chapter_diff.get("fields")):
+		_append_field_diff_bbcode(lines, field_diff, lang)
+	return "\n".join(lines)
+
+
+## Formats a full project diff dictionary into BBCode across Bible, chapters, and beats.
 static func format_project_diff_bbcode(diff_result: Dictionary, lang: String = "en") -> String:
-	var beats_var: Variant = diff_result.get("changed_beats")
-	var beats: Array[Dictionary] = _to_dict_array(beats_var)
-	if beats.is_empty():
+	var sections: Array[String] = []
+	var bible_var: Variant = diff_result.get("bible_diff")
+	if bible_var is Dictionary and not (bible_var as Dictionary).is_empty():
+		sections.append(format_bible_diff_bbcode(bible_var, lang))
+	for ch_diff: Dictionary in _to_dict_array(diff_result.get("changed_chapters")):
+		sections.append(format_chapter_diff_bbcode(ch_diff, lang))
+	for beat_diff: Dictionary in _to_dict_array(diff_result.get("changed_beats")):
+		sections.append(format_beat_diff_bbcode(beat_diff, lang))
+	if sections.is_empty():
 		var msg: String = (
-			"Изменений в сценарии между этими состояниями нет."
-			if lang == "ru" else "No screenplay changes between these snapshots."
+			"Изменений между этими снимками нет."
+			if lang == "ru" else "No changes between these snapshots."
 		)
 		return "[i][color=%s]%s[/color][/i]" % [COLOR_MUTED_HEX, msg]
-	var sections: Array[String] = []
-	for beat_diff: Dictionary in beats:
-		sections.append(format_beat_diff_bbcode(beat_diff, lang))
 	return "\n\n".join(sections)
 
 
@@ -672,3 +717,487 @@ static func _to_dict_array(value: Variant) -> Array[Dictionary]:
 			if item is Dictionary:
 				out.append(item)
 	return out
+
+
+## Computes diff entries for shared Game Bible prose, toggle, entities, and Propp archetypes.
+static func _diff_bible(base_project: Dictionary, target_project: Dictionary) -> Dictionary:
+	var b_var: Variant = base_project.get("bible")
+	var t_var: Variant = target_project.get("bible")
+	var b_bible: Dictionary = b_var if b_var is Dictionary else {}
+	var t_bible: Dictionary = t_var if t_var is Dictionary else {}
+	var fields: Array[Dictionary] = []
+	for key: String in BIBLE_PROSE_KEYS:
+		_append_multiline_field_diff(fields, key, str(b_bible.get(key, "")), str(t_bible.get(key, "")))
+	var b_strict: String = "true" if bool(b_bible.get("strict_user_lore", true)) else "false"
+	var t_strict: String = "true" if bool(t_bible.get("strict_user_lore", true)) else "false"
+	_append_scalar_field_diff(fields, "strict_user_lore", b_strict, t_strict)
+	_append_multiline_field_diff(
+		fields, "entities",
+		_serialize_entities(b_bible.get("entities")),
+		_serialize_entities(t_bible.get("entities"))
+	)
+	var b_arch_var: Variant = b_bible.get("propp_archetypes")
+	var t_arch_var: Variant = t_bible.get("propp_archetypes")
+	var b_arch: Dictionary = b_arch_var if b_arch_var is Dictionary else {}
+	var t_arch: Dictionary = t_arch_var if t_arch_var is Dictionary else {}
+	for akey: String in ProjectSchemaCls.PROPP_ARCHETYPE_KEYS:
+		_append_scalar_field_diff(
+			fields, "propp_archetypes." + akey,
+			str(b_arch.get(akey, "")).strip_edges(),
+			str(t_arch.get(akey, "")).strip_edges()
+		)
+	if fields.is_empty():
+		return {}
+	var counts: Vector2i = _sum_field_counts(fields)
+	return {
+		"section_type": "bible",
+		"status": "modified",
+		"fields": fields,
+		"added_count": counts.x,
+		"removed_count": counts.y
+	}
+
+
+## Computes chapter-level treatment, prompt, mission, framework, Propp, and beat bank diffs.
+static func _diff_chapters(
+	base_project: Dictionary,
+	target_project: Dictionary,
+	chapters_seen: Dictionary,
+	chapters_affected: Array[String]
+) -> Array[Dictionary]:
+	var b_map: Dictionary = _collect_chapter_map(base_project)
+	var t_map: Dictionary = _collect_chapter_map(target_project)
+	var ordered_ids: Array[String] = _merge_ordered_keys(b_map, t_map)
+	var out: Array[Dictionary] = []
+	for ch_id: String in ordered_ids:
+		var has_b: bool = b_map.has(ch_id)
+		var has_t: bool = t_map.has(ch_id)
+		var b_ch: Dictionary = (b_map[ch_id] as Dictionary)["chapter"] if has_b else {}
+		var t_ch: Dictionary = (t_map[ch_id] as Dictionary)["chapter"] if has_t else {}
+		var fields: Array[Dictionary] = _diff_single_chapter_fields(b_ch, t_ch)
+		if has_b and has_t and fields.is_empty():
+			continue
+		var status: String = "modified"
+		if not has_b:
+			status = "added"
+		elif not has_t:
+			status = "removed"
+		var ref: Dictionary = t_ch if has_t else b_ch
+		var ch_num: int = maxi(1, int(ref.get("chapter_num", 1)))
+		var ch_title: String = str(ref.get("title", "Chapter %d" % ch_num))
+		_record_affected_chapter(ch_id, chapters_seen, chapters_affected)
+		var counts: Vector2i = _sum_field_counts(fields)
+		out.append({
+			"section_type": "chapter",
+			"chapter_id": ch_id,
+			"chapter_num": ch_num,
+			"chapter_title": ch_title,
+			"status": status,
+			"fields": fields,
+			"added_count": counts.x,
+			"removed_count": counts.y
+		})
+	return out
+
+
+## Compares all tracked treatment and structural fields on one chapter pair.
+static func _diff_single_chapter_fields(b_ch: Dictionary, t_ch: Dictionary) -> Array[Dictionary]:
+	var fields: Array[Dictionary] = []
+	for key: String in CHAPTER_MULTILINE_KEYS:
+		_append_multiline_field_diff(fields, key, str(b_ch.get(key, "")), str(t_ch.get(key, "")))
+	_append_scalar_field_diff(
+		fields, "framework_id",
+		str(b_ch.get("framework_id", "none")), str(t_ch.get("framework_id", "none"))
+	)
+	_append_scalar_field_diff(
+		fields, "subtype", str(b_ch.get("subtype", "")), str(t_ch.get("subtype", ""))
+	)
+	_append_scalar_field_diff(
+		fields, "craft_lens_id",
+		str(b_ch.get("craft_lens_id", "none")), str(t_ch.get("craft_lens_id", "none"))
+	)
+	_append_scalar_field_diff(
+		fields, "propp",
+		_serialize_chapter_propp(b_ch.get("propp")), _serialize_chapter_propp(t_ch.get("propp"))
+	)
+	_append_scalar_field_diff(
+		fields, "include_beat_examples",
+		"true" if bool(b_ch.get("include_beat_examples", false)) else "false",
+		"true" if bool(t_ch.get("include_beat_examples", false)) else "false"
+	)
+	_append_scalar_field_diff(
+		fields, "backtracking_mods",
+		_serialize_string_list(b_ch.get("backtracking_mods")),
+		_serialize_string_list(t_ch.get("backtracking_mods"))
+	)
+	_append_multiline_field_diff(
+		fields, "beat_bank",
+		_serialize_beat_bank(b_ch.get("beat_bank")), _serialize_beat_bank(t_ch.get("beat_bank"))
+	)
+	return fields
+
+
+## Compares screenplay and structural beat fields across matched beats.
+static func _diff_beats(
+	base_project: Dictionary,
+	target_project: Dictionary,
+	chapters_seen: Dictionary,
+	chapters_affected: Array[String]
+) -> Array[Dictionary]:
+	var base_map: Dictionary = _collect_beat_map(base_project)
+	var target_map: Dictionary = _collect_beat_map(target_project)
+	var ordered_keys: Array[String] = _merge_ordered_keys(base_map, target_map)
+	var changed_beats: Array[Dictionary] = []
+	for key: String in ordered_keys:
+		var b_var: Variant = base_map.get(key)
+		var t_var: Variant = target_map.get(key)
+		var has_b: bool = (b_var is Dictionary)
+		var has_t: bool = (t_var is Dictionary)
+		var b_entry: Dictionary = b_var if has_b else {}
+		var t_entry: Dictionary = t_var if has_t else {}
+		var b_text: String = str(b_entry.get("text", ""))
+		var t_text: String = str(t_entry.get("text", ""))
+		var b_seq: String = str(b_entry.get("seq_code", ""))
+		var t_seq: String = str(t_entry.get("seq_code", ""))
+		var b_title: String = str(b_entry.get("custom_title", ""))
+		var t_title: String = str(t_entry.get("custom_title", ""))
+		var struct_fields: Array[Dictionary] = _diff_beat_structural_fields(
+			b_entry, t_entry, b_text, t_text
+		)
+		if has_b and has_t and b_text == t_text and b_seq == t_seq \
+				and b_title == t_title and struct_fields.is_empty():
+			continue
+		var status: String = "modified"
+		if not has_b:
+			status = "added"
+		elif not has_t:
+			status = "removed"
+		var line_ops: Array[Dictionary] = diff_lines(b_text, t_text)
+		var line_counts: Vector2i = _count_line_ops(line_ops)
+		var struct_counts: Vector2i = _sum_field_counts(struct_fields)
+		var add_cnt: int = line_counts.x + struct_counts.x
+		var del_cnt: int = line_counts.y + struct_counts.y
+		var ref: Dictionary = t_entry if has_t else b_entry
+		var ch_id: String = str(ref.get("chapter_id", ""))
+		_record_affected_chapter(ch_id, chapters_seen, chapters_affected)
+		changed_beats.append({
+			"key": key,
+			"chapter_id": ch_id,
+			"chapter_num": int(ref.get("chapter_num", 1)),
+			"chapter_title": str(ref.get("chapter_title", "Chapter 1")),
+			"beat_uid": str(ref.get("beat_uid", "")),
+			"coord": str(ref.get("coord", "")),
+			"seq_code": str(ref.get("seq_code", "")),
+			"custom_title": str(ref.get("custom_title", "")),
+			"beat_ids": ref.get("beat_ids", []),
+			"status": status,
+			"base_seq": b_seq,
+			"target_seq": t_seq,
+			"base_title": b_title,
+			"target_title": t_title,
+			"base_text": b_text,
+			"target_text": t_text,
+			"structural_fields": struct_fields,
+			"added_count": add_cnt,
+			"removed_count": del_cnt,
+			"line_ops": line_ops
+		})
+	return changed_beats
+
+
+## Compares a beat's structural metadata (`synopsis`, `beat_ids`, `tags`, `links`, `entity_tags`).
+static func _diff_beat_structural_fields(
+	b_entry: Dictionary,
+	t_entry: Dictionary,
+	b_text: String,
+	t_text: String
+) -> Array[Dictionary]:
+	var fields: Array[Dictionary] = []
+	var b_syn: String = str(b_entry.get("synopsis", ""))
+	var t_syn: String = str(t_entry.get("synopsis", ""))
+	if b_syn != t_syn and (b_syn != b_text or t_syn != t_text):
+		_append_multiline_field_diff(fields, "synopsis", b_syn, t_syn)
+	_append_scalar_field_diff(
+		fields, "beat_ids",
+		_serialize_beat_ids(b_entry.get("beat_ids")), _serialize_beat_ids(t_entry.get("beat_ids"))
+	)
+	_append_scalar_field_diff(
+		fields, "tags",
+		_serialize_string_list(b_entry.get("tags")), _serialize_string_list(t_entry.get("tags"))
+	)
+	_append_scalar_field_diff(
+		fields, "links",
+		_serialize_beat_links(b_entry.get("links")), _serialize_beat_links(t_entry.get("links"))
+	)
+	_append_scalar_field_diff(
+		fields, "entity_tags",
+		_serialize_entity_tags(b_entry.get("entity_tags")),
+		_serialize_entity_tags(t_entry.get("entity_tags"))
+	)
+	return fields
+
+
+## Builds an ordered `chapter_id -> {chapter, chapter_num, order}` map for a snapshot.
+static func _collect_chapter_map(project: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	var chs_var: Variant = project.get("chapters")
+	if not (chs_var is Array):
+		return out
+	var chs: Array = chs_var
+	for i: int in range(chs.size()):
+		var ch_var: Variant = chs[i]
+		if not (ch_var is Dictionary):
+			continue
+		var ch: Dictionary = ch_var
+		var ch_id: String = str(ch.get("id", "ch_%d" % (i + 1)))
+		out[ch_id] = {
+			"chapter": ch,
+			"chapter_num": maxi(1, int(ch.get("chapter_num", i + 1))),
+			"order": i
+		}
+	return out
+
+
+## Appends a multiline field diff entry to `fields` if `old_val != new_val`.
+static func _append_multiline_field_diff(
+	fields: Array[Dictionary], key: String, old_val: String, new_val: String
+) -> void:
+	if old_val == new_val:
+		return
+	var ops: Array[Dictionary] = diff_lines(old_val, new_val)
+	var counts: Vector2i = _count_line_ops(ops)
+	fields.append({
+		"key": key,
+		"kind": "multiline",
+		"old_value": old_val,
+		"new_value": new_val,
+		"line_ops": ops,
+		"added_count": counts.x,
+		"removed_count": counts.y
+	})
+
+
+## Appends a scalar field diff entry to `fields` if `old_val != new_val`.
+static func _append_scalar_field_diff(
+	fields: Array[Dictionary], key: String, old_val: String, new_val: String
+) -> void:
+	if old_val == new_val:
+		return
+	fields.append({
+		"key": key,
+		"kind": "scalar",
+		"old_value": old_val,
+		"new_value": new_val,
+		"added_count": 1 if not new_val.is_empty() else 0,
+		"removed_count": 1 if not old_val.is_empty() else 0
+	})
+
+
+## Counts added (`x`) and deleted (`y`) lines across line diff ops.
+static func _count_line_ops(line_ops: Array[Dictionary]) -> Vector2i:
+	var add_cnt: int = 0
+	var del_cnt: int = 0
+	for op: Dictionary in line_ops:
+		var op_t: String = str(op.get("type", "equal"))
+		if op_t == "add":
+			add_cnt += 1
+		elif op_t == "del":
+			del_cnt += 1
+	return Vector2i(add_cnt, del_cnt)
+
+
+## Sums `added_count` (`x`) and `removed_count` (`y`) across field diff entries.
+static func _sum_field_counts(fields: Array[Dictionary]) -> Vector2i:
+	var add_cnt: int = 0
+	var del_cnt: int = 0
+	for f: Dictionary in fields:
+		add_cnt += int(f.get("added_count", 0))
+		del_cnt += int(f.get("removed_count", 0))
+	return Vector2i(add_cnt, del_cnt)
+
+
+## Deduplicates and records `ch_id` into `chapters_affected`.
+static func _record_affected_chapter(
+	ch_id: String, chapters_seen: Dictionary, chapters_affected: Array[String]
+) -> void:
+	if not ch_id.is_empty() and not chapters_seen.has(ch_id):
+		chapters_seen[ch_id] = true
+		chapters_affected.append(ch_id)
+
+
+## Formats one field diff entry (multiline or scalar) into BBCode lines.
+static func _append_field_diff_bbcode(
+	lines: Array[String], field_diff: Dictionary, lang: String
+) -> void:
+	var key: String = str(field_diff.get("key", ""))
+	var label: String = _get_field_label(key, lang)
+	var kind: String = str(field_diff.get("kind", "scalar"))
+	if kind == "multiline":
+		lines.append("[b][color=%s]%s[/color][/b]" % [COLOR_SUBHEADER_HEX, escape_bbcode(label)])
+		lines.append(format_line_diff_bbcode(_to_dict_array(field_diff.get("line_ops"))))
+	else:
+		lines.append(_format_scalar_transition(
+			label, str(field_diff.get("old_value", "")), str(field_diff.get("new_value", "")), lang
+		))
+
+
+## Formats a compact escaped old-to-new scalar transition line in BBCode.
+static func _format_scalar_transition(
+	label: String, old_val: String, new_val: String, lang: String
+) -> String:
+	var empty_lbl: String = "(пусто)" if lang == "ru" else "(empty)"
+	var old_s: String = escape_bbcode(old_val) if not old_val.is_empty() else empty_lbl
+	var new_s: String = escape_bbcode(new_val) if not new_val.is_empty() else empty_lbl
+	return "%s: [color=%s][s]%s[/s][/color] -> [color=%s]%s[/color]" % [
+		escape_bbcode(label), COLOR_DEL_HEX, old_s, COLOR_ADD_HEX, new_s
+	]
+
+
+## Resolves localized EN/RU display label for a diff field key.
+static func _get_field_label(key: String, lang: String) -> String:
+	if FIELD_LABELS.has(key):
+		var pair: Array = FIELD_LABELS[key]
+		return str(pair[1] if lang == "ru" else pair[0])
+	return key
+
+
+## Serializes `bible["entities"]` into deterministic one-entity-per-line text.
+static func _serialize_entities(entities_var: Variant) -> String:
+	if not (entities_var is Array):
+		return ""
+	var lines: Array[String] = []
+	for item_var: Variant in (entities_var as Array):
+		if not (item_var is Dictionary):
+			continue
+		var ent: Dictionary = item_var
+		var star: String = "★ " if bool(ent.get("is_protagonist", false)) else ""
+		var etype: String = str(ent.get("type", "character"))
+		var name_s: String = str(ent.get("display_name", ""))
+		var slug: String = str(ent.get("slug", ""))
+		var role: String = str(ent.get("role", "")).strip_edges()
+		var summary: String = str(ent.get("summary", "")).strip_edges()
+		var aliases: String = _serialize_string_list(ent.get("aliases"))
+		var line: String = "[%s] %s%s (@%s)" % [etype, star, name_s, slug]
+		if not role.is_empty():
+			line += " | %s" % role
+		if not aliases.is_empty():
+			line += " | aka: %s" % aliases
+		if not summary.is_empty():
+			line += " — %s" % summary
+		lines.append(line)
+	return "\n".join(lines)
+
+
+## Serializes `chapter["propp"]` into a compact deterministic string.
+static func _serialize_chapter_propp(propp_var: Variant) -> String:
+	if not (propp_var is Dictionary):
+		return ""
+	var propp: Dictionary = propp_var
+	var formula: String = str(propp.get("formula_string", "")).strip_edges()
+	var moves: Array = propp.get("moves", []) if propp.get("moves") is Array else []
+	var tokens: Array = propp.get("tokens", []) if propp.get("tokens") is Array else []
+	if formula.is_empty() and moves.is_empty() and tokens.is_empty():
+		return ""
+	var parts: Array[String] = []
+	if not formula.is_empty():
+		parts.append(formula)
+	if not moves.is_empty():
+		var mv_labels: Array[String] = []
+		for mv_var: Variant in moves:
+			if mv_var is Dictionary:
+				var mv: Dictionary = mv_var
+				var lbl: String = str(mv.get("label", "")).strip_edges()
+				var mv_toks: Array = mv.get("tokens", []) if mv.get("tokens") is Array else []
+				mv_labels.append("%s(%d)" % [lbl, mv_toks.size()])
+		if not mv_labels.is_empty():
+			parts.append("moves: %s" % ", ".join(mv_labels))
+	elif not tokens.is_empty() and formula.is_empty():
+		parts.append("tokens: %d" % tokens.size())
+	return " | ".join(parts)
+
+
+## Serializes `chapter["beat_bank"]` into deterministic one-card-per-line text.
+static func _serialize_beat_bank(bank_var: Variant) -> String:
+	if not (bank_var is Array):
+		return ""
+	var lines: Array[String] = []
+	for card_var: Variant in (bank_var as Array):
+		if not (card_var is Dictionary):
+			continue
+		var card: Dictionary = card_var
+		var title: String = str(card.get("custom_title", card.get("title", ""))).strip_edges()
+		var bids: String = _serialize_beat_ids(card.get("beat_ids"))
+		var syn: String = str(card.get("synopsis", card.get("notes", ""))).strip_edges()
+		var parts: Array[String] = []
+		if not title.is_empty():
+			parts.append(title)
+		if not bids.is_empty():
+			parts.append("(%s)" % bids)
+		if not syn.is_empty():
+			parts.append("— %s" % syn.replace("\n", " "))
+		if not parts.is_empty():
+			lines.append(" ".join(parts))
+	return "\n".join(lines)
+
+
+## Serializes integer beat IDs into `#1, #2` form.
+static func _serialize_beat_ids(bids_var: Variant) -> String:
+	var parts: Array[String] = []
+	for bid: int in _to_int_array(bids_var):
+		if bid > 0:
+			parts.append("#%d" % bid)
+	return ", ".join(parts)
+
+
+## Serializes a string array into a comma-separated string.
+static func _serialize_string_list(arr_var: Variant) -> String:
+	if not (arr_var is Array):
+		return ""
+	var parts: Array[String] = []
+	for item: Variant in (arr_var as Array):
+		var s: String = str(item).strip_edges()
+		if not s.is_empty():
+			parts.append(s)
+	return ", ".join(parts)
+
+
+## Serializes beat `links` array into a deterministic readable string.
+static func _serialize_beat_links(links_var: Variant) -> String:
+	if not (links_var is Array):
+		return ""
+	var parts: Array[String] = []
+	for item_var: Variant in (links_var as Array):
+		if item_var is Dictionary:
+			var item: Dictionary = item_var
+			var target: String = str(item.get("target", "")).strip_edges()
+			if target.is_empty():
+				continue
+			var s: String = target
+			var lbl: String = str(item.get("label", "")).strip_edges()
+			var cond: String = str(item.get("condition", "")).strip_edges()
+			if not lbl.is_empty():
+				s += " (%s)" % lbl
+			if not cond.is_empty():
+				s += " {%s}" % cond
+			parts.append(s)
+		elif item_var != null:
+			var target_s: String = str(item_var).strip_edges()
+			if not target_s.is_empty():
+				parts.append(target_s)
+	return "; ".join(parts)
+
+
+## Serializes beat `entity_tags` dict into a deterministic readable string.
+static func _serialize_entity_tags(tags_var: Variant) -> String:
+	if not (tags_var is Dictionary):
+		return ""
+	var tags: Dictionary = tags_var
+	var parts: Array[String] = []
+	for pair: Array in [
+		["character_ids", "characters"], ["location_ids", "locations"],
+		["item_ids", "items"], ["enemy_ids", "enemies"]
+	]:
+		var vals: String = _serialize_string_list(tags.get(str(pair[0])))
+		if not vals.is_empty():
+			parts.append("%s: %s" % [str(pair[1]), vals])
+	return "; ".join(parts)

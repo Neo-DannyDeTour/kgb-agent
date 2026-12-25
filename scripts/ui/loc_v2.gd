@@ -197,18 +197,23 @@ const STRINGS_V2: Dictionary = {
 	"history_inspector_hdr": {"en": "Diff Inspector", "ru": "Инспектор изменений"},
 	"history_compare_lbl": {"en": "Compare with:", "ru": "Сравнить с:"},
 	"history_active_project": {"en": "Active Project (Current)", "ru": "Текущий проект"},
-	"history_all_changed_beats": {"en": "All Changed Beats", "ru": "Все изменённые биты"},
+	"history_all_changed_beats": {"en": "All Changes", "ru": "Все изменения"},
 	"history_select_hint": {
-		"en": "Select a snapshot on the left to preview script changes.",
-		"ru": "Выберите снимок слева, чтобы просмотреть изменения сценария."
+		"en": "Select a snapshot on the left to preview project changes.",
+		"ru": "Выберите снимок слева, чтобы просмотреть изменения проекта."
 	},
 	"history_no_changes": {
-		"en": "No screenplay changes between these snapshots.",
-		"ru": "Изменений в сценарии между этими снимками нет."
+		"en": "No changes between these snapshots.",
+		"ru": "Изменений между этими снимками нет."
 	},
 	"history_diff_summary_fmt": {
-		"en": "%d changed beats (+%d / -%d lines)",
-		"ru": "Изменено битов: %d (+%d / -%d строк)"
+		"en": "%d changed sections (+%d / -%d lines)",
+		"ru": "Изменено разделов: %d (+%d / -%d строк)"
+	},
+	"history_section_bible": {"en": "Game Bible", "ru": "Библия игры"},
+	"history_section_chapter_meta": {
+		"en": "Treatment & Structure",
+		"ru": "Сюжет и структура"
 	},
 	"history_restore_beat_btn": {"en": "Restore Beat", "ru": "Восстановить бит"},
 	"history_restore_chapter_btn": {"en": "Restore Chapter", "ru": "Восстановить главу"},

@@ -9,7 +9,8 @@ const ScriptDiffCls = preload("res://scripts/data/script_diff.gd")
 const NEW_LOC_KEYS: Array[String] = [
 	"history_inspector_hdr", "history_compare_lbl", "history_active_project",
 	"history_all_changed_beats", "history_select_hint", "history_no_changes",
-	"history_diff_summary_fmt", "history_restore_beat_btn", "history_restore_chapter_btn",
+	"history_diff_summary_fmt", "history_section_bible", "history_section_chapter_meta",
+	"history_restore_beat_btn", "history_restore_chapter_btn",
 	"history_restore_script_btn", "history_restore_full_btn", "history_confirm_full_title",
 	"history_confirm_full_body", "history_undo_action_btn", "history_undo_action_tip",
 	"lock_seq_chk", "beat_lock_tip", "beat_unlock_tip"
@@ -19,11 +20,13 @@ const NEW_LOC_KEYS: Array[String] = [
 ## Runs all diff inspector, selective restore, undo coordination, and locked SEQ checks.
 static func run_all(root: Node, data_store: Node, check_fn: Callable) -> void:
 	_test_script_diff_and_bbcode(check_fn)
+	_test_treatment_structure_and_bible_diffs(check_fn)
 	_test_history_non_destructive_read(check_fn)
 	_test_renumber_locked_seqs(check_fn)
 	_test_lock_ui_controls(root, check_fn)
 	_test_history_tab_and_selective_restore(root, data_store, check_fn)
 	_test_history_tab_hidden_deferral_and_coalescing(root, data_store, check_fn)
+	_test_history_tab_treatment_and_chapter_restore(root, data_store, check_fn)
 	_test_screenplay_dirty_flush(root, data_store, check_fn)
 	_test_new_localization_keys(check_fn)
 
@@ -447,3 +450,224 @@ static func _test_new_localization_keys(check_fn: Callable) -> void:
 			all_ok = false
 			break
 	check_fn.call(all_ok, "All %d new EN/RU Loc.t keys verified" % NEW_LOC_KEYS.size())
+
+
+## Verifies ScriptDiff handles chapter treatments, structure, Game Bible, and beat structure.
+static func _test_treatment_structure_and_bible_diffs(check_fn: Callable) -> void:
+	var base: Dictionary = ProjectSchemaCls.create_game_project("p_diff", "Diff Check")
+	var target: Dictionary = base.duplicate(true)
+	var empty_diff: Dictionary = ScriptDiffCls.diff_projects(base, target)
+	check_fn.call(
+		int(empty_diff.get("total_change_count", -1)) == 0
+		and ScriptDiffCls.format_project_diff_bbcode(empty_diff, "en").contains(
+			"No changes between these snapshots."
+		)
+		and ScriptDiffCls.format_project_diff_bbcode(empty_diff, "ru").contains(
+			"Изменений между этими снимками нет."
+		),
+		"ScriptDiff reports zero changes with EN/RU empty message for identical snapshots"
+	)
+
+	var ch_b: Dictionary = (base["chapters"] as Array)[0]
+	var ch_t: Dictionary = (target["chapters"] as Array)[0]
+	ch_b["story_text"] = "Old treatment [v1]"
+	ch_t["story_text"] = "New treatment [v2]"
+	ch_b["prompt_text"] = "Prompt A"
+	ch_t["prompt_text"] = "Prompt B"
+	ch_b["mission"] = "Mission 1"
+	ch_t["mission"] = "Mission 2"
+	ch_b["framework_id"] = "campbell"
+	ch_t["framework_id"] = "propp"
+	ch_b["subtype"] = "hero"
+	ch_t["subtype"] = "quest"
+	ch_b["craft_lens_id"] = "none"
+	ch_t["craft_lens_id"] = "shklovsky"
+	ch_b["propp"] = {"formula_string": "A B C", "moves": [], "tokens": []}
+	ch_t["propp"] = {"formula_string": "A B C D", "moves": [], "tokens": []}
+	ch_b["include_beat_examples"] = false
+	ch_t["include_beat_examples"] = true
+	ch_b["backtracking_mods"] = ["31A"]
+	ch_t["backtracking_mods"] = ["31A", "31B"]
+	ch_b["beat_bank"] = [{"custom_title": "Bank Old", "beat_ids": [1], "synopsis": "S1"}]
+	ch_t["beat_bank"] = [{"custom_title": "Bank New", "beat_ids": [2], "synopsis": "S2"}]
+
+	var ch_diff: Dictionary = ScriptDiffCls.diff_projects(base, target)
+	var ch_bb_en: String = ScriptDiffCls.format_project_diff_bbcode(ch_diff, "en")
+	var ch_bb_ru: String = ScriptDiffCls.format_project_diff_bbcode(ch_diff, "ru")
+	var affected: Array = ch_diff.get("chapters_affected", [])
+	check_fn.call(
+		int(ch_diff.get("changed_chapter_count", 0)) == 1
+		and int(ch_diff.get("changed_beat_count", 0)) == 0
+		and int(ch_diff.get("total_change_count", 0)) == 1
+		and int(ch_diff.get("added_lines", 0)) > 0
+		and int(ch_diff.get("removed_lines", 0)) > 0
+		and affected.size() == 1 and str(affected[0]) == "ch_1",
+		"ScriptDiff detects chapter treatment/framework/Propp/bank edits and marks chapter affected"
+	)
+	check_fn.call(
+		ch_bb_en.contains("+ New treatment [lb]v2]")
+		and ch_bb_en.contains("- Old treatment [lb]v1]")
+		and ch_bb_en.contains("Macro Framework") and ch_bb_en.contains("campbell")
+		and ch_bb_en.contains("propp") and ch_bb_en.contains("shklovsky")
+		and ch_bb_en.contains("A B C D") and ch_bb_ru.contains("Сюжетная разработка ИИ")
+		and ch_bb_ru.contains("Формула Проппа"),
+		"ScriptDiff formats chapter treatment/metadata diffs in EN/RU with safe [lb] escaping"
+	)
+
+	var b_base: Dictionary = ProjectSchemaCls.create_game_project("p_bible", "Bible Check")
+	var b_targ: Dictionary = b_base.duplicate(true)
+	var bb_b: Dictionary = b_base["bible"]
+	var bb_t: Dictionary = b_targ["bible"]
+	bb_b["world"] = "Old World [1]"
+	bb_t["world"] = "New World [2]"
+	bb_b["strict_user_lore"] = true
+	bb_t["strict_user_lore"] = false
+	bb_t["entities"] = [{
+		"id": "ent_1", "slug": "detective", "type": "character",
+		"display_name": "Detective", "role": "Lead", "aliases": ["Det"],
+		"summary": "Investigates [clues]", "is_protagonist": true
+	}]
+	(bb_t["propp_archetypes"] as Dictionary)["hero"] = "Detective"
+	var bible_res: Dictionary = ScriptDiffCls.diff_projects(b_base, b_targ)
+	var bible_bb_en: String = ScriptDiffCls.format_project_diff_bbcode(bible_res, "en")
+	var bible_bb_ru: String = ScriptDiffCls.format_project_diff_bbcode(bible_res, "ru")
+	check_fn.call(
+		bool(bible_res.get("has_bible_changes", false))
+		and (bible_res.get("chapters_affected", []) as Array).is_empty()
+		and bible_bb_en.contains("Game Bible")
+		and bible_bb_en.contains("+ New World [lb]2]")
+		and bible_bb_en.contains("Strict User Lore")
+		and bible_bb_en.contains("Detective")
+		and bible_bb_en.contains("[lb]clues]")
+		and bible_bb_ru.contains("Библия игры"),
+		"ScriptDiff detects Game Bible prose, strict_user_lore, entities, and Propp archetypes"
+	)
+
+	var s_base: Dictionary = ProjectSchemaCls.create_game_project("p_beat", "Beat Struct Check")
+	var s_ch: Dictionary = (s_base["chapters"] as Array)[0]
+	((s_ch["matrix"] as Dictionary)["cells"] as Dictionary)["a0_r0_c0"] = {
+		"beat_uid": "b_1", "seq_code": "0100", "custom_title": "Scene",
+		"beat_ids": [1], "notes": "SAME SCRIPT", "synopsis": "Old synopsis",
+		"tags": ["stealth"], "links": [{"target": "b_2", "label": "Next", "condition": ""}],
+		"entity_tags": {
+			"character_ids": ["ent_1"], "location_ids": [], "item_ids": [], "enemy_ids": []
+		}
+	}
+	(s_base["script"] as Dictionary)["beat_scripts"] = {"ch_1::b_1": "SAME SCRIPT"}
+	var s_targ: Dictionary = s_base.duplicate(true)
+	var s_cell_t: Dictionary = (
+		(((s_targ["chapters"] as Array)[0] as Dictionary)["matrix"] as Dictionary)["cells"]
+		as Dictionary
+	)["a0_r0_c0"]
+	s_cell_t["synopsis"] = "Updated synopsis"
+	s_cell_t["beat_ids"] = [1, 7]
+	s_cell_t["tags"] = ["stealth", "boss"]
+	s_cell_t["links"] = [{"target": "b_3", "label": "Alt", "condition": "key"}]
+	s_cell_t["entity_tags"] = {
+		"character_ids": ["ent_1", "ent_2"], "location_ids": ["ent_3"],
+		"item_ids": [], "enemy_ids": []
+	}
+	var beat_res: Dictionary = ScriptDiffCls.diff_projects(s_base, s_targ)
+	var beat_bb: String = ScriptDiffCls.format_project_diff_bbcode(beat_res, "en")
+	check_fn.call(
+		int(beat_res.get("changed_beat_count", 0)) == 1
+		and beat_bb.contains("Synopsis") and beat_bb.contains("+ Updated synopsis")
+		and beat_bb.contains("Beat IDs") and beat_bb.contains("#1, #7")
+		and beat_bb.contains("Tags") and beat_bb.contains("boss")
+		and beat_bb.contains("Links") and beat_bb.contains("b_3")
+		and beat_bb.contains("Entity Tags") and beat_bb.contains("ent_3"),
+		"ScriptDiff detects beat structural edits (synopsis, beat_ids, tags, links, entity_tags)"
+	)
+
+
+## Verifies HistoryTab unified sections and chapter restore gating for treatment/structure diffs.
+static func _test_history_tab_treatment_and_chapter_restore(
+	root: Node,
+	data_store: Node,
+	check_fn: Callable
+) -> void:
+	var prev_active: String = str(data_store.get(&"active_project_id"))
+	var created: Dictionary = data_store.call(&"create_project", "Treatment Restore Proj", 2, 2, 2)
+	var pid: String = str(created.get("id", ""))
+	if pid.is_empty():
+		check_fn.call(false, "Treatment restore test project created")
+		return
+	var p1: Dictionary = data_store.call(&"load_project", pid)
+	var ch1: Dictionary = (p1["chapters"] as Array)[0]
+	var ch2: Dictionary = ProjectSchemaCls.create_chapter(2, "Chapter 2", 2, 2, 2, "", "ch_2")
+	(p1["chapters"] as Array).append(ch2)
+	ch1["story_text"] = "Treatment V1 [alpha]"
+	ch1["prompt_text"] = "Prompt V1"
+	ch1["framework_id"] = "campbell"
+	ch1["craft_lens_id"] = "shklovsky"
+	ch1["propp"] = {"formula_string": "A B C", "moves": [], "tokens": []}
+	(ch1["ref_board"] as Dictionary)["zoom"] = 1.0
+	ch2["story_text"] = "Chapter 2 V1"
+	(p1["bible"] as Dictionary)["world"] = "World V1"
+	data_store.call(&"save_project", pid, p1, "", "")
+	data_store.call(&"set_active_project", pid)
+
+	var p2: Dictionary = data_store.call(&"load_project", pid)
+	var p2_ch1: Dictionary = (p2["chapters"] as Array)[0]
+	var p2_ch2: Dictionary = (p2["chapters"] as Array)[1]
+	p2_ch1["story_text"] = "Treatment V2 [beta]"
+	p2_ch1["prompt_text"] = "Prompt V2"
+	p2_ch1["framework_id"] = "propp"
+	p2_ch1["propp"] = {"formula_string": "A B C D", "moves": [], "tokens": []}
+	(p2_ch1["ref_board"] as Dictionary)["zoom"] = 2.0
+	p2_ch2["story_text"] = "Chapter 2 V2"
+	(p2["bible"] as Dictionary)["world"] = "World V2"
+	data_store.call(&"save_project", pid, p2, "AI story generation", "test")
+
+	var packed: PackedScene = ResourceLoader.load("res://scenes/tabs/history_tab.tscn")
+	var htab: Node = packed.instantiate()
+	root.add_child(htab)
+	htab.call(&"select_snapshot_for_preview", 0)
+
+	var list: ItemList = htab.find_child("ChangedBeatsList", true, false) as ItemList
+	var summary: Label = htab.find_child("DiffSummaryLabel", true, false) as Label
+	var rich: RichTextLabel = htab.find_child("DiffRichText", true, false) as RichTextLabel
+	var ch_btn: Button = htab.find_child("RestoreChapterBtn", true, false) as Button
+	var beat_btn: Button = htab.find_child("RestoreBeatBtn", true, false) as Button
+
+	check_fn.call(
+		list != null and list.item_count == 4
+		and summary != null and summary.text.contains("3"),
+		"HistoryTab lists All Changes, Game Bible, and both modified chapters with summary count"
+	)
+	check_fn.call(
+		rich != null and rich.text.contains("[lb]alpha]") and rich.text.contains("[lb]beta]")
+		and ch_btn != null and not ch_btn.disabled,
+		"HistoryTab renders escaped treatment diffs and enables Restore Chapter for non-beat edits"
+	)
+
+	htab.call(&"_on_changed_beat_selected", 1)
+	check_fn.call(
+		ch_btn != null and ch_btn.disabled and beat_btn != null and beat_btn.disabled,
+		"HistoryTab disables Restore Chapter and Restore Beat when Game Bible section is selected"
+	)
+
+	htab.call(&"_on_changed_beat_selected", 2)
+	check_fn.call(
+		ch_btn != null and not ch_btn.disabled and beat_btn != null and beat_btn.disabled,
+		"HistoryTab enables Restore Chapter when Chapter 1 treatment/structure section is selected"
+	)
+
+	htab.call(&"_on_restore_chapter_pressed")
+	var after: Dictionary = data_store.call(&"load_project", pid)
+	var a_ch1: Dictionary = (after["chapters"] as Array)[0]
+	var a_ch2: Dictionary = (after["chapters"] as Array)[1]
+	check_fn.call(
+		str(a_ch1.get("story_text", "")) == "Treatment V1 [alpha]"
+		and str(a_ch1.get("framework_id", "")) == "campbell"
+		and str((a_ch1["propp"] as Dictionary).get("formula_string", "")) == "A B C"
+		and absf(float((a_ch1["ref_board"] as Dictionary).get("zoom", 0.0)) - 2.0) < 0.01
+		and str(a_ch2.get("story_text", "")) == "Chapter 2 V2"
+		and str((after["bible"] as Dictionary).get("world", "")) == "World V2",
+		"HistoryTab Restore Chapter restores Ch1 treatment+structure and preserves Bible, RefBoard, Ch2"
+	)
+
+	root.remove_child(htab)
+	htab.free()
+	data_store.call(&"delete_project", pid)
+	data_store.call(&"set_active_project", prev_active)
