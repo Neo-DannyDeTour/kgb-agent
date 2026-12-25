@@ -290,10 +290,15 @@ func _test_frameworks_deferred_sub_views() -> void:
 		"FrameworksLessonsTab._ready() decodes 0 book covers and defers hidden sub-views"
 	)
 	tab.call(&"_switch_sub_view", 3)
+	var pump_start: int = Time.get_ticks_msec()
+	while tab.is_processing() and Time.get_ticks_msec() - pump_start < 15000:
+		tab.call(&"_process", 0.016)
+		OS.delay_msec(4)
 	var books_after: GridContainer = tab.get(&"_books_grid") as GridContainer
 	var covers_after: Dictionary = tab.get(&"_cover_cache") as Dictionary
 	_check(
-		books_after.get_child_count() > 0 and not covers_after.is_empty(),
+		books_after.get_child_count() > 0 and not covers_after.is_empty()
+		and not tab.is_processing(),
 		"FrameworksLessonsTab populates Book Boulevard and decodes covers on sub-view 3"
 	)
 	root.remove_child(tab)

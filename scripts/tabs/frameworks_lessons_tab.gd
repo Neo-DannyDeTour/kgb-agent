@@ -16,8 +16,11 @@ const FRAMEWORK_DEFS: Array[Dictionary] = [
 	{"id": "act_structures", "label": "3, 4 & 5-Act Story Structures"}
 ]
 
-## Book pagination limit, One-Page GDD path, and shortcut helper preload.
+## Book pagination limit, async cover upload budget, One-Page GDD path, and helper preloads.
 const BOOKS_PER_PAGE: int = 36
+const MAX_COVER_UPLOADS_PER_FRAME: int = 3
+const COVER_UPLOAD_BUDGET_USEC: int = 2500
+const COVER_SLOT_MIN_SIZE: Vector2 = Vector2(0, 150)
 const ONE_PAGE_GDD_PATH: String = "res://data/one_page_gdd.json"
 const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
 
@@ -31,10 +34,15 @@ var _active_craft_url: String = ""
 var _formalist_topics: Array[Dictionary] = []
 var _selected_formalist_lens_id: String = ""
 
-## Filtered Book Boulevard entry dictionaries.
+## Filtered Book Boulevard entry dictionaries and async cover loader state.
 var _filtered_books: Array[Dictionary] = []
 var _book_page_idx: int = 0
 var _cover_cache: Dictionary = {}
+var _cover_mutex: Mutex = Mutex.new()
+var _cover_generation: int = 0
+var _cover_decoded_queue: Array[Dictionary] = []
+var _cover_waiters: Dictionary = {}
+var _cover_task_ids: Array[int] = []
 var _one_page_gdd_cache: Dictionary = {}
 
 ## Tracks which sub-views (`0..4`) have been populated on demand.
@@ -121,8 +129,17 @@ func _ready() -> void:
 	_switch_sub_view(0)
 	Events.language_changed.connect(_on_language_changed)
 
-## Disconnects global [Events] signals when leaving the scene tree.
+## Drains bounded async cover texture uploads and reaps completed worker tasks.
+func _process(_delta: float) -> void:
+	_drain_cover_uploads()
+	_reap_cover_tasks()
+	if not _has_pending_cover_work():
+		set_process(false)
+
+## Stops cover worker tasks and disconnects global [Events] signals when leaving the scene tree.
 func _exit_tree() -> void:
+	set_process(false)
+	_shutdown_cover_workers()
 	if Events.language_changed.is_connected(_on_language_changed):
 		Events.language_changed.disconnect(_on_language_changed)
 
@@ -616,7 +633,9 @@ func _rebuild_filtered_books() -> void:
 
 ## Renders the current page of Book Boulevard cards into `_books_grid`.
 func _render_books_page() -> void:
+	_reset_pending_cover_loads()
 	for child: Node in _books_grid.get_children():
+		_books_grid.remove_child(child)
 		child.queue_free()
 	var total: int = _filtered_books.size()
 	var total_pages: int = maxi(1, ceili(float(total) / float(BOOKS_PER_PAGE)))
@@ -641,30 +660,25 @@ func _create_book_card(entry: Dictionary) -> PanelContainer:
 
 	var title_str: String = str(entry.get("title", "Untitled"))
 	var author_str: String = str(entry.get("author", ""))
-	var cover_tex: Texture2D = _load_cover_texture(str(entry.get("cover_path", "")).strip_edges())
-	if cover_tex != null:
-		var tex_rect: TextureRect = TextureRect.new()
-		tex_rect.custom_minimum_size = Vector2(0, 150)
-		tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tex_rect.texture = cover_tex
-		vbox.add_child(tex_rect)
+	var cover_path: String = str(entry.get("cover_path", "")).strip_edges()
+	var cover_slot: MarginContainer = MarginContainer.new()
+	cover_slot.name = &"CoverSlot"
+	cover_slot.custom_minimum_size = COVER_SLOT_MIN_SIZE
+	cover_slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vbox.add_child(cover_slot)
+
+	var cached_tex: Texture2D = null
+	var has_cache_entry: bool = (not cover_path.is_empty()) and _cover_cache.has(cover_path)
+	if has_cache_entry:
+		var cached_var: Variant = _cover_cache[cover_path]
+		if cached_var is Texture2D:
+			cached_tex = cached_var
+	if cached_tex != null:
+		cover_slot.add_child(_make_cover_texture_rect(cached_tex))
 	else:
-		var typo_panel: PanelContainer = PanelContainer.new()
-		typo_panel.custom_minimum_size = Vector2(0, 150)
-		var typo_box: VBoxContainer = VBoxContainer.new()
-		typo_box.alignment = BoxContainer.ALIGNMENT_CENTER
-		typo_panel.add_child(typo_box)
-		var entry_type: String = str(entry.get("entry_type", "book")).to_upper()
-		typo_box.add_child(_make_label(
-			"[%s]" % entry_type, false, 0, HORIZONTAL_ALIGNMENT_CENTER, Color(0.45, 0.70, 1.0, 1.0)
-		))
-		typo_box.add_child(_make_label(title_str, true, 3, HORIZONTAL_ALIGNMENT_CENTER))
-		if not author_str.is_empty():
-			typo_box.add_child(_make_label(
-				author_str, false, 0, HORIZONTAL_ALIGNMENT_CENTER, Color(0.65, 0.70, 0.78, 1.0)
-			))
-		vbox.add_child(typo_panel)
+		cover_slot.add_child(_make_cover_fallback(entry, title_str, author_str))
+		if not cover_path.is_empty() and not has_cache_entry:
+			_enqueue_cover_load(cover_path, cover_slot)
 
 	vbox.add_child(_make_label(title_str, true, 2))
 	var sec_str: String = str(entry.get("section", ""))
@@ -832,22 +846,86 @@ func _make_open_btn(url_str: String) -> Button:
 	btn.pressed.connect(func() -> void: SafeLauncherCls.open_web_url(url_str))
 	return btn
 
-## Loads and caches a book cover texture from packed resources or disk if valid.
-func _load_cover_texture(cover_path: String) -> Texture2D:
-	if cover_path.is_empty():
-		return null
-	if _cover_cache.has(cover_path):
-		var cached: Variant = _cover_cache[cover_path]
-		return cached if cached is Texture2D else null
-	if ResourceLoader.exists(cover_path):
-		var res: Resource = ResourceLoader.load(cover_path)
-		if res is Texture2D:
-			_cover_cache[cover_path] = res
-			return res
+## Creates a fixed-height TextureRect displaying a loaded book cover texture.
+func _make_cover_texture_rect(cover_tex: Texture2D) -> TextureRect:
+	var tex_rect: TextureRect = TextureRect.new()
+	tex_rect.custom_minimum_size = COVER_SLOT_MIN_SIZE
+	tex_rect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tex_rect.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tex_rect.texture = cover_tex
+	return tex_rect
+
+## Creates a fixed-height typographic fallback cover panel for uncached or missing covers.
+func _make_cover_fallback(
+	entry: Dictionary, title_str: String, author_str: String
+) -> PanelContainer:
+	var typo_panel: PanelContainer = PanelContainer.new()
+	typo_panel.custom_minimum_size = COVER_SLOT_MIN_SIZE
+	typo_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	typo_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var typo_box: VBoxContainer = VBoxContainer.new()
+	typo_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	typo_panel.add_child(typo_box)
+	var entry_type: String = str(entry.get("entry_type", "book")).to_upper()
+	typo_box.add_child(_make_label(
+		"[%s]" % entry_type, false, 0, HORIZONTAL_ALIGNMENT_CENTER, Color(0.45, 0.70, 1.0, 1.0)
+	))
+	typo_box.add_child(_make_label(title_str, true, 3, HORIZONTAL_ALIGNMENT_CENTER))
+	if not author_str.is_empty():
+		typo_box.add_child(_make_label(
+			author_str, false, 0, HORIZONTAL_ALIGNMENT_CENTER, Color(0.65, 0.70, 0.78, 1.0)
+		))
+	return typo_panel
+
+## Invalidates in-flight cover decode results and clears waiting card slots for a new page.
+func _reset_pending_cover_loads() -> void:
+	_cover_mutex.lock()
+	_cover_generation += 1
+	_cover_decoded_queue.clear()
+	_cover_mutex.unlock()
+	_cover_waiters.clear()
+
+## Returns the current cover decode generation in a thread-safe manner.
+func _get_cover_generation() -> int:
+	_cover_mutex.lock()
+	var gen: int = _cover_generation
+	_cover_mutex.unlock()
+	return gen
+
+## Enqueues one WorkerThreadPool decode job per unique uncached `cover_path`.
+func _enqueue_cover_load(cover_path: String, cover_slot: Control) -> void:
+	var slot_id: int = cover_slot.get_instance_id()
+	if _cover_waiters.has(cover_path):
+		var existing_var: Variant = _cover_waiters[cover_path]
+		if existing_var is Array:
+			var existing: Array = existing_var
+			existing.append(slot_id)
+		set_process(true)
+		return
+	var waiters: Array[int] = [slot_id]
+	_cover_waiters[cover_path] = waiters
+	var abs_path: String = ProjectSettings.globalize_path(cover_path)
+	var gen: int = _get_cover_generation()
+	var task_id: int = WorkerThreadPool.add_task(
+		_worker_decode_cover.bind(cover_path, abs_path, gen),
+		false,
+		"BookCoverDecode"
+	)
+	_cover_task_ids.append(task_id)
+	set_process(true)
+
+## Worker routine reading and decoding a book cover into an Image without touching the main thread.
+func _worker_decode_cover(cover_path: String, abs_path: String, generation: int) -> void:
+	if generation != _get_cover_generation():
+		return
 	var img: Image = Image.new()
 	var loaded: bool = false
 	if FileAccess.file_exists(cover_path):
 		var bytes: PackedByteArray = FileAccess.get_file_as_bytes(cover_path)
+		if generation != _get_cover_generation():
+			return
 		if not bytes.is_empty():
 			var ext: String = cover_path.get_extension().to_lower()
 			var err: Error = (
@@ -856,14 +934,99 @@ func _load_cover_texture(cover_path: String) -> Texture2D:
 				else (img.load_webp_from_buffer(bytes) if ext == "webp" else ERR_UNAVAILABLE))
 			)
 			loaded = (err == OK and not img.is_empty())
-	if not loaded:
-		var abs_path: String = ProjectSettings.globalize_path(cover_path)
-		if FileAccess.file_exists(abs_path):
-			img = Image.load_from_file(abs_path)
-			loaded = (img != null and not img.is_empty())
-	var tex: ImageTexture = ImageTexture.create_from_image(img) if loaded else null
-	_cover_cache[cover_path] = tex
-	return tex
+	if generation != _get_cover_generation():
+		return
+	if not loaded and not abs_path.is_empty() and FileAccess.file_exists(abs_path):
+		img = Image.load_from_file(abs_path)
+		loaded = (img != null and not img.is_empty())
+	_cover_mutex.lock()
+	if generation == _cover_generation:
+		_cover_decoded_queue.append({
+			"generation": generation,
+			"cover_path": cover_path,
+			"image": img if loaded else null
+		})
+	_cover_mutex.unlock()
+
+## Pops one decoded cover payload from `_cover_decoded_queue`, or `{}` if empty.
+func _pop_decoded_cover() -> Dictionary:
+	_cover_mutex.lock()
+	if _cover_decoded_queue.is_empty():
+		_cover_mutex.unlock()
+		return {}
+	var item: Dictionary = _cover_decoded_queue.pop_front()
+	_cover_mutex.unlock()
+	return item
+
+## Uploads decoded book covers within a per-frame cap and microsecond budget on the main thread.
+func _drain_cover_uploads() -> void:
+	var start_usec: int = Time.get_ticks_usec()
+	var uploaded: int = 0
+	while uploaded < MAX_COVER_UPLOADS_PER_FRAME:
+		if uploaded > 0 and (Time.get_ticks_usec() - start_usec) >= COVER_UPLOAD_BUDGET_USEC:
+			break
+		var res: Dictionary = _pop_decoded_cover()
+		if res.is_empty():
+			break
+		if int(res.get("generation", -1)) != _cover_generation:
+			continue
+		var cover_path: String = str(res.get("cover_path", ""))
+		var tex: Texture2D = null
+		if _cover_cache.has(cover_path):
+			var cached_var: Variant = _cover_cache[cover_path]
+			if cached_var is Texture2D:
+				tex = cached_var
+		else:
+			var img_var: Variant = res.get("image")
+			if img_var is Image:
+				var img: Image = img_var
+				if not img.is_empty():
+					tex = ImageTexture.create_from_image(img)
+			_cover_cache[cover_path] = tex
+		var waiters_var: Variant = _cover_waiters.get(cover_path)
+		_cover_waiters.erase(cover_path)
+		if tex != null and waiters_var is Array:
+			var waiters: Array = waiters_var
+			for slot_id_var: Variant in waiters:
+				var obj: Object = instance_from_id(int(slot_id_var))
+				if is_instance_valid(obj) and obj is Control:
+					var slot: Control = obj
+					_apply_cover_to_slot(slot, tex)
+		uploaded += 1
+
+## Replaces a cover slot's fallback placeholder with a TextureRect displaying `cover_tex`.
+func _apply_cover_to_slot(slot: Control, cover_tex: Texture2D) -> void:
+	for child: Node in slot.get_children():
+		slot.remove_child(child)
+		child.queue_free()
+	slot.add_child(_make_cover_texture_rect(cover_tex))
+
+## Reaps finished WorkerThreadPool cover decode task IDs without leaking handles.
+func _reap_cover_tasks() -> void:
+	for i: int in range(_cover_task_ids.size() - 1, -1, -1):
+		var tid: int = _cover_task_ids[i]
+		if WorkerThreadPool.is_task_completed(tid):
+			WorkerThreadPool.wait_for_task_completion(tid)
+			_cover_task_ids.remove_at(i)
+
+## Returns true while cover worker tasks are running or decoded images await upload.
+func _has_pending_cover_work() -> bool:
+	if not _cover_task_ids.is_empty():
+		return true
+	_cover_mutex.lock()
+	var pending: bool = not _cover_decoded_queue.is_empty()
+	_cover_mutex.unlock()
+	return pending
+
+## Cancels pending cover updates and waits for all active worker tasks to finish.
+func _shutdown_cover_workers() -> void:
+	_reset_pending_cover_loads()
+	for tid: int in _cover_task_ids:
+		WorkerThreadPool.wait_for_task_completion(tid)
+	_cover_task_ids.clear()
+	_cover_mutex.lock()
+	_cover_decoded_queue.clear()
+	_cover_mutex.unlock()
 
 ## Returns a status badge color for Book Boulevard link verification statuses.
 func _status_badge_color(link_status: String) -> Color:
