@@ -670,9 +670,11 @@ func _refresh_matrix_cell(coord_key: String) -> void:
 	_apply_matrix_summary()
 ## Rebuilds draggable [BeatBankCard] items in the right-hand Beat Bank.
 func _rebuild_bank_ui() -> void:
+	var focus_state: Dictionary = FocusLifecycleCls.capture_list_focus(_bank_list)
 	BeatSlotDialogCls.build_bank_cards(
 		_bank_list, _get_active_bank(), BeatBankCardCls, self, _bank_cards_by_uid
 	)
+	FocusLifecycleCls.restore_list_focus(_bank_list, focus_state)
 func _get_selected_backtracking_mods() -> Array[String]:
 	var mods: Array[String] = []
 	if _backtracking_panel.visible:

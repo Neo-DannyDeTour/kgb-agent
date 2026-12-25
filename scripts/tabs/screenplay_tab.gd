@@ -1954,11 +1954,9 @@ func _on_script_gui_input(event: InputEvent) -> void:
 		TextEditFocusHelperCls.move_focus(_script_edit, false)
 		_script_edit.accept_event()
 		return
-	if key_ev.keycode == KEY_TAB and key_ev.ctrl_pressed and not key_ev.alt_pressed:
-		TextEditFocusHelperCls.move_focus(_script_edit, false)
-		_script_edit.accept_event()
+	if TextEditFocusHelperCls.handle_ctrl_tab_escape(key_ev, _script_edit):
 		return
-	elif key_ev.keycode == KEY_TAB and not key_ev.ctrl_pressed and not key_ev.alt_pressed:
+	if key_ev.keycode == KEY_TAB and not key_ev.ctrl_pressed and not key_ev.alt_pressed:
 		_apply_line_format(FountainSmartFormatCls.compute_next_stage_for_edit(
 			_script_edit, _last_cycled_line, _last_cycled_stage, key_ev.shift_pressed
 		))

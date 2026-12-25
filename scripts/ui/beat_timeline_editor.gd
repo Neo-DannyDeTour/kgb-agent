@@ -837,6 +837,12 @@ func _handle_timeline_key_input(
 		KEY_0, KEY_KP_0:
 			_on_reset_zoom_pressed()
 			_timeline_canvas.accept_event()
+		KEY_DELETE, KEY_BACKSPACE:
+			if not key_ev.echo and not key_ev.alt_pressed and not key_ev.shift_pressed:
+				var entries: Array = _get_entries()
+				if _selected_idx >= 0 and _selected_idx < entries.size():
+					_on_delete_entry_pressed()
+					_timeline_canvas.accept_event()
 
 
 ## Steps `_selected_idx` forward or backward across timeline markers.
@@ -1331,6 +1337,12 @@ func handle_shortcut_action(action_name: StringName) -> bool:
 		_apply_zoom_at_x(_zoom_level / 1.25, mid_x, track_w, _get_timeline_duration_sec())
 	elif action_name == &"zoom_reset":
 		_on_reset_zoom_pressed()
+	elif action_name == &"delete_item":
+		var entries: Array = _get_entries()
+		if _selected_idx >= 0 and _selected_idx < entries.size():
+			_on_delete_entry_pressed()
+		else:
+			handled = false
 	else:
 		handled = false
 	return handled

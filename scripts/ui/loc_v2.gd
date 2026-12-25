@@ -794,8 +794,14 @@ const STRINGS_V2: Dictionary = {
 		"ru": "Краткий синопсис бита (клик для правки)..."
 	},
 	"inline_edit_tip": {
-		"en": "Click to edit title or synopsis inline (Enter to save, Esc to cancel)",
-		"ru": "Кликните для быстрой правки названия или синопсиса (Enter — сохранить, Esc — отмена)"
+		"en": (
+			"Click or press F2 / E to edit title or synopsis inline "
+			+ "(Enter to save, Esc to cancel)"
+		),
+		"ru": (
+			"Кликните или нажмите F2 / E для правки названия или синопсиса "
+			+ "(Enter — сохранить, Esc — отмена)"
+		)
 	},
 	"color_tag_lbl": {"en": "Color Tag:", "ru": "Цветовая метка:"},
 	"color_tag_tip": {"en": "Assign color tag", "ru": "Назначить цвет"},
