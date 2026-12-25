@@ -3,14 +3,6 @@ extends RefCounted
 
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
-const ShortcutHelpDialogCls = preload("res://scripts/ui/shortcut_help_dialog.gd")
-
-
-static func _make_key_event(keycode: Key) -> InputEventKey:
-	var ev: InputEventKey = InputEventKey.new()
-	ev.keycode = keycode
-	ev.pressed = true
-	return ev
 
 
 static func _count_visible_group_panels(dlg: AcceptDialog) -> int:
@@ -28,7 +20,8 @@ static func _count_visible_group_panels(dlg: AcceptDialog) -> int:
 	return count
 
 
-static func _verify_shortcut_localization(check_fn: Callable) -> void:
+static func _verify_shortcut_localization(_root: Node, dlg_cls: GDScript, check_fn: Callable) -> void:
+	var loc_cls: GDScript = ResourceLoader.load("res://scripts/ui/loc.gd") as GDScript
 	var ui_keys: Array[String] = [
 		"shortcuts_dialog_title",
 		"shortcuts_filter_placeholder",
@@ -37,16 +30,18 @@ static func _verify_shortcut_localization(check_fn: Callable) -> void:
 	var missing_loc: Array[String] = []
 	for ui_key: String in ui_keys:
 		for lang: String in ["en", "ru"]:
-			var text: String = Loc.t(ui_key, lang)
+			var text: String = str(loc_cls.call(&"t", ui_key, lang)) if loc_cls != null else ""
 			if text.is_empty() or text == ui_key:
 				missing_loc.append("%s[%s]" % [ui_key, lang])
 	var has_timeline_grp: bool = false
-	for grp: Array in ShortcutHelpDialogCls.SHORTCUT_GROUPS:
+	var groups_var: Variant = dlg_cls.get(&"SHORTCUT_GROUPS")
+	var groups: Array = groups_var if groups_var is Array else []
+	for grp: Array in groups:
 		var grp_key: String = str(grp[0])
 		if grp_key == "shortcuts_grp_beat_timeline":
 			has_timeline_grp = true
 		for lang: String in ["en", "ru"]:
-			var hdr_text: String = Loc.t(grp_key, lang)
+			var hdr_text: String = str(loc_cls.call(&"t", grp_key, lang)) if loc_cls != null else ""
 			if hdr_text.is_empty() or hdr_text == grp_key:
 				missing_loc.append("%s[%s]" % [grp_key, lang])
 		var rows_var: Variant = grp[1]
@@ -61,11 +56,11 @@ static func _verify_shortcut_localization(check_fn: Callable) -> void:
 				continue
 			var desc_key: String = str(row[1])
 			for lang: String in ["en", "ru"]:
-				var desc_text: String = Loc.t(desc_key, lang)
+				var desc_text: String = str(loc_cls.call(&"t", desc_key, lang)) if loc_cls != null else ""
 				if desc_text.is_empty() or desc_text == desc_key:
 					missing_loc.append("%s[%s]" % [desc_key, lang])
 	check_fn.call(
-		has_timeline_grp and ShortcutHelpDialogCls.SHORTCUT_GROUPS.size() >= 5,
+		has_timeline_grp and groups.size() >= 5,
 		"ShortcutHelpDialog.SHORTCUT_GROUPS includes Beat Timeline group"
 	)
 	check_fn.call(
@@ -113,9 +108,14 @@ static func _test_shortcuts_v22(root: Node, check_fn: Callable) -> void:
 		"ShortcutHelper.format_shortcut replaces {mod} token"
 	)
 
-	_verify_shortcut_localization(check_fn)
+	var dlg_res: Resource = ResourceLoader.load("res://scripts/ui/shortcut_help_dialog.gd")
+	var dlg_cls: GDScript = dlg_res as GDScript
+	if dlg_cls == null:
+		check_fn.call(false, "ShortcutHelpDialog loaded")
+		return
+	_verify_shortcut_localization(root, dlg_cls, check_fn)
 
-	var dlg: AcceptDialog = ShortcutHelpDialogCls.new()
+	var dlg: AcceptDialog = dlg_cls.new() as AcceptDialog
 	root.add_child(dlg)
 	dlg.call(&"refresh_content")
 	check_fn.call(
@@ -135,7 +135,8 @@ static func _test_shortcuts_v22(root: Node, check_fn: Callable) -> void:
 		scroll != null and scroll.focus_mode == Control.FOCUS_ALL,
 		"ShortcutHelpDialog ScrollContainer uses FOCUS_ALL"
 	)
-	var total_groups: int = ShortcutHelpDialogCls.SHORTCUT_GROUPS.size()
+	var groups_var: Variant = dlg_cls.get(&"SHORTCUT_GROUPS")
+	var total_groups: int = (groups_var as Array).size() if groups_var is Array else 0
 	check_fn.call(
 		_count_visible_group_panels(dlg) == total_groups
 		and empty_lbl != null and not empty_lbl.visible,

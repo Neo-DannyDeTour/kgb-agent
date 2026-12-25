@@ -140,6 +140,7 @@ static func _test_structural_validator(check_fn: Callable) -> void:
 		"LocV2 provides distinct EN and RU strings for validator and pacing UI"
 	)
 	_test_validator_think_sanitization(check_fn)
+	_test_validator_scaling_and_edge_cases(check_fn)
 
 
 ## Verifies StructuralValidator detects and excludes leaked <think> blocks from all scoring checks.
@@ -215,8 +216,6 @@ static func _has_issue_code(issues_var: Variant, target_code: String) -> bool:
 		if item_var is Dictionary and str((item_var as Dictionary).get("code", "")) == target_code:
 			return true
 	return false
-
-	_test_validator_scaling_and_edge_cases(check_fn)
 
 
 ## Verifies beat ID boundary rules, 55-beat aristotle parity, and warm-cache latency.

@@ -513,49 +513,8 @@ static func _extract_bible(project: Dictionary) -> Dictionary:
 		]:
 			out[key] = str(src.get(key, "")).strip_edges()
 		out["strict_user_lore"] = bool(src.get("strict_user_lore", true))
-		out["entities"] = _extract_bible_entities(src.get("entities"))
+		out["entities"] = _extract_bible_entities(project)
 		out["propp_archetypes"] = _extract_propp_archetypes(src.get("propp_archetypes"))
-	return out
-
-
-## Extracts normalized V2 Bible entity dictionaries without mutating the source project.
-static func _extract_bible_entities(raw_entities: Variant) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	if not (raw_entities is Array):
-		return out
-	var arr: Array = raw_entities
-	var seq: int = 1
-	var seen_ids: Dictionary = {}
-	for item_var: Variant in arr:
-		if not (item_var is Dictionary):
-			continue
-		var src: Dictionary = item_var
-		var eid: String = str(src.get("id", "")).strip_edges()
-		if eid.is_empty() or seen_ids.has(eid):
-			eid = "ent_%d" % seq
-			seq += 1
-		seen_ids[eid] = true
-		var etype: String = str(src.get("type", "character")).strip_edges().to_lower()
-		if not EntityRegistryCls.ENTITY_TYPES.has(etype):
-			etype = "character"
-		var dname: String = str(src.get("display_name", "")).strip_edges()
-		var slug: String = EntityRegistryCls.sanitize_slug(str(src.get("slug", "")))
-		if slug.is_empty():
-			slug = EntityRegistryCls.sanitize_slug(dname if not dname.is_empty() else eid)
-		if slug.is_empty():
-			slug = sanitize_identifier(eid, "entity")
-		if dname.is_empty():
-			dname = slug
-		out.append({
-			"id": eid,
-			"slug": slug,
-			"type": etype,
-			"display_name": dname,
-			"role": str(src.get("role", "")).strip_edges(),
-			"aliases": _to_string_array(src.get("aliases")),
-			"summary": str(src.get("summary", "")).strip_edges(),
-			"is_protagonist": etype == "character" and bool(src.get("is_protagonist", false))
-		})
 	return out
 
 

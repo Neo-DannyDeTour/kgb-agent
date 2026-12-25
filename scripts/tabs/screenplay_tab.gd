@@ -1715,7 +1715,7 @@ func _start_ai_draft(use_edited_prompt: bool) -> void:
 	_ai_editor_initialized = false
 	if _ai_flush_timer != null:
 		_ai_flush_timer.stop()
-	_ai_draft_btn.text = "Stop AI"
+	_ai_draft_btn.text = Loc.t("script_stop_ai_btn")
 	_send_edited_prompt_btn.disabled = true
 	_set_status("Drafting SEQ. %s..." % _ai_draft_seq, false)
 	if use_edited_prompt:
@@ -1954,7 +1954,7 @@ func _on_fix_fountain_with_ai_pressed() -> void:
 	_ai_editor_initialized = false
 	if _ai_flush_timer != null:
 		_ai_flush_timer.stop()
-	_ai_draft_btn.text = "Stop AI"
+	_ai_draft_btn.text = Loc.t("script_stop_ai_btn")
 	_diag_panel.set_ai_busy(true)
 	_set_status(Loc.t("val_repairing_status"), false)
 	AIBackend.repair_draft(
