@@ -95,10 +95,16 @@ static func _test_bundles_import_and_structured_exports(
 	var f_txt: String = ScreenplayModelCls.export_project_fountain(loaded_proj, "", "en")
 	var f_imp: Dictionary = ScriptImporterCls.parse_fountain(f_txt, "Fallback")
 	var f_beats: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(f_imp, "")
+	var f_scripts: Dictionary = (f_imp.get("script", {}) as Dictionary).get("beat_scripts", {})
+	var f_resolved: Dictionary = (
+		ScreenplayModelCls.resolve_beat_content(f_beats[0], f_scripts)
+		if not f_beats.is_empty() else {}
+	)
 	check_fn.call(
 		f_beats.size() == 1 and str(f_beats[0].get("seq_code", "")) == "0100"
 		and str(f_beats[0].get("chapter_title", "")) == "Chapter 1 - Docks"
-		and str(f_beats[0].get("notes", "")).contains("INT. DOCK - NIGHT"),
+		and str(f_beats[0].get("notes", "")).is_empty()
+		and str(f_resolved.get("script_body", "")).contains("INT. DOCK - NIGHT"),
 		"ScriptImporter.parse_fountain round-trips export_project_fountain losslessly"
 	)
 
@@ -106,10 +112,16 @@ static func _test_bundles_import_and_structured_exports(
 		+ "```fountain\nEXT. HARBOR - DAWN\n```\n"
 	var md_imp: Dictionary = ScriptImporterCls.parse_markdown(md_sample, "Fallback")
 	var md_beats: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(md_imp, "")
+	var md_scripts: Dictionary = (md_imp.get("script", {}) as Dictionary).get("beat_scripts", {})
+	var md_resolved: Dictionary = (
+		ScreenplayModelCls.resolve_beat_content(md_beats[0], md_scripts)
+		if not md_beats.is_empty() else {}
+	)
 	check_fn.call(
 		str(md_imp.get("title", "")) == "Outline Game" and md_beats.size() == 1
 		and str(md_beats[0].get("seq_code", "")) == "0100"
-		and str(md_beats[0].get("notes", "")).contains("EXT. HARBOR - DAWN"),
+		and str(md_beats[0].get("notes", "")).is_empty()
+		and str(md_resolved.get("script_body", "")).contains("EXT. HARBOR - DAWN"),
 		"ScriptImporter.parse_markdown parses chapters, SEQ headings, and fenced blocks"
 	)
 
