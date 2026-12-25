@@ -648,9 +648,10 @@ func export_project_json(project_id: String, target_path: String = "") -> String
 		return ""
 	var normalized: Dictionary = ProjectSchemaCls.normalize_project(proj)
 	var dest: String = target_path.strip_edges()
+	var use_explicit: bool = not dest.is_empty() and _is_explicit_path(dest)
 	if dest.is_empty():
 		dest = str(normalized.get("title", project_id))
-	return export_text_file(dest, "json", JSON.stringify(normalized, "\t"))
+	return export_text_file(dest, "json", JSON.stringify(normalized, "\t"), use_explicit)
 
 ## Imports a portable V1/V2 project JSON file into `user://projects/` with a fresh ID.
 func import_project_json(source_path: String) -> Dictionary:
@@ -878,13 +879,23 @@ func list_breakdowns() -> Array[String]:
 			ids.append(custom_id)
 	return ids
 
-## Exports text content with extension `ext` into `md_export_dir`.
-func export_text_file(filename: String, ext: String, content: String) -> String:
-	var export_dir: String = md_export_dir.strip_edges()
-	export_dir = Tools.get_default_md_export_dir() if export_dir.is_empty() else export_dir
-	var target_path: String = DataPathHelperCls.resolve_contained_export_path(
-		export_dir, filename, ext
-	)
+## Exports text content with extension `ext` into `md_export_dir` (or an explicit path when opted in).
+func export_text_file(
+	filename: String,
+	ext: String,
+	content: String,
+	allow_explicit_path: bool = false
+) -> String:
+	var clean_name: String = filename.strip_edges()
+	var target_path: String = ""
+	if allow_explicit_path and _is_explicit_path(clean_name):
+		target_path = DataPathHelperCls.resolve_explicit_export_path(clean_name, ext)
+	else:
+		var export_dir: String = md_export_dir.strip_edges()
+		export_dir = Tools.get_default_md_export_dir() if export_dir.is_empty() else export_dir
+		target_path = DataPathHelperCls.resolve_contained_export_path(
+			export_dir, filename, ext
+		)
 	if target_path.is_empty():
 		return ""
 	var file: FileAccess = FileAccess.open(target_path, FileAccess.WRITE)
