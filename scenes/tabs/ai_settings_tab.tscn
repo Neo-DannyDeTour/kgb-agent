@@ -82,15 +82,17 @@ theme_override_constants/separation = 6
 layout_mode = 2
 text = "General & Export Settings"
 
-[node name="ExportDirRow" type="HBoxContainer" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox"]
+[node name="ExportDirRow" type="HFlowContainer" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 6
 
 [node name="ExportDirLabel" type="Label" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox/ExportDirRow"]
 layout_mode = 2
 text = ".md Export Folder:"
 
 [node name="ExportDirEdit" type="LineEdit" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox/ExportDirRow"]
+custom_minimum_size = Vector2(220, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 placeholder_text = "/home/user/Downloads"
@@ -103,9 +105,10 @@ text = "Browse..."
 layout_mode = 2
 text = "Reset (~/Downloads)"
 
-[node name="DisplayScaleRow" type="HBoxContainer" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox"]
+[node name="DisplayScaleRow" type="HFlowContainer" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox"]
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 6
 
 [node name="UiScaleLabel" type="Label" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox/DisplayScaleRow"]
 layout_mode = 2
@@ -114,6 +117,9 @@ text = "UI Scale:"
 [node name="UiScaleOption" type="OptionButton" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox/DisplayScaleRow"]
 custom_minimum_size = Vector2(100, 0)
 layout_mode = 2
+clip_text = true
+text_overrun_behavior = 3
+fit_to_longest_item = false
 
 [node name="EditorFontLabel" type="Label" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox/DisplayScaleRow"]
 layout_mode = 2
@@ -130,9 +136,10 @@ suffix = "px"
 layout_mode = 2
 text = "Glass Mode"
 
-[node name="AppInfoRow" type="HBoxContainer" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox"]
+[node name="AppInfoRow" type="HFlowContainer" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/h_separation = 12
+theme_override_constants/v_separation = 6
 
 [node name="AppVersionLabel" type="Label" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox/AppInfoRow"]
 layout_mode = 2
@@ -293,6 +300,9 @@ text = "Context Window (num_ctx):"
 [node name="ContextPresetOption" type="OptionButton" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/ContextRow"]
 custom_minimum_size = Vector2(126, 0)
 layout_mode = 2
+clip_text = true
+text_overrun_behavior = 3
+fit_to_longest_item = false
 
 [node name="ContextSpin" type="SpinBox" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/ContextRow"]
 custom_minimum_size = Vector2(120, 0)

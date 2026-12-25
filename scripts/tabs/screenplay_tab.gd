@@ -495,6 +495,7 @@ func _connect_ui_signals() -> void:
 	_fmt_note_btn.pressed.connect(_insert_fountain_note)
 	_ai_draft_btn.pressed.connect(_on_ai_draft_pressed)
 	_ai_draft_mode_opt.item_selected.connect(_on_ai_draft_mode_selected)
+	ThemeBuilder.bind_option_tooltip(_ai_draft_mode_opt)
 	_ai_steer_toggle_btn.toggled.connect(_on_ai_steer_toggled)
 	_steering_note_edit.text_changed.connect(_on_steering_note_changed)
 	_steering_note_edit.text_submitted.connect(_on_steering_note_submitted)
@@ -875,6 +876,7 @@ func _load_beat_into_editor(beat: Dictionary, preserve_dirty: bool = false) -> v
 		_steering_prompt_edited = false
 		if _ai_draft_mode_opt.item_count > 0:
 			_ai_draft_mode_opt.select(0)
+			ThemeBuilder.sync_option_tooltip(_ai_draft_mode_opt)
 	if not preserve_dirty or not _script_edit.has_focus():
 		_script_edit.cancel_code_completion()
 	_loading_ui = false
@@ -1995,6 +1997,7 @@ func _populate_draft_mode_options() -> void:
 	_ai_draft_mode_opt.add_item(Loc.t("script_ai_mode_append"))
 	_ai_draft_mode_opt.set_item_metadata(1, "append")
 	_ai_draft_mode_opt.select(1 if prev_mode == "append" else 0)
+	ThemeBuilder.sync_option_tooltip(_ai_draft_mode_opt)
 
 ## Returns the currently selected AI draft mode (`"replace"` or `"append"`).
 func _get_selected_draft_mode() -> String:
