@@ -2273,5 +2273,9 @@ const STRINGS_V2: Dictionary = {
 	"script_tp_based_on_lbl": {
 		"en": "Based on:",
 		"ru": "По мотивам:"
+	},
+	"project_template_lbl": {
+		"en": "Project Template:",
+		"ru": "Шаблон проекта:"
 	}
 }

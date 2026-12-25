@@ -17,6 +17,8 @@ const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
 const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
 ## Propp archetype link and framework_meta helper preload (acyclic).
 const ProppArchetypeLinksCls = preload("res://scripts/data/propp_archetype_links.gd")
+## Bilingual genre project template catalog helper preload (acyclic).
+const ProjectTemplatesCls = preload("res://scripts/data/project_templates.gd")
 ## Canonical ordered keys for Vladimir Propp's 7 character archetypes.
 const PROPP_ARCHETYPE_KEYS: Array[String] = [
 	"hero", "villain", "donor", "helper", "princess", "dispatcher", "false_hero"
@@ -156,7 +158,9 @@ static func create_game_project(
 	act_count: int = 3,
 	cols_per_act: int = 3,
 	rows: int = 4,
-	premise: String = ""
+	premise: String = "",
+	template_id: String = "blank",
+	lang: String = "en"
 ) -> Dictionary:
 	var clean_title: String = title.strip_edges()
 	if clean_title.is_empty():
@@ -166,7 +170,7 @@ static func create_game_project(
 	var ch1: Dictionary = create_chapter(
 		1, first_chapter_title, act_count, cols_per_act, rows, clean_premise, "ch_1"
 	)
-	return {
+	var proj: Dictionary = {
 		"schema_version": SCHEMA_VERSION,
 		"id": project_id,
 		"title": clean_title,
@@ -181,6 +185,13 @@ static func create_game_project(
 		"beat_uid_seq": 1,
 		"entity_uid_seq": 1
 	}
+	var clean_tpl: String = template_id.strip_edges().to_lower()
+	if not clean_tpl.is_empty() and clean_tpl != ProjectTemplatesCls.BLANK_TEMPLATE_ID:
+		ProjectTemplatesCls.apply_template_to_project(
+			proj, clean_tpl, lang, clean_premise, first_chapter_title
+		)
+		return normalize_project(proj)
+	return proj
 
 
 ## Validates that a parsed JSON dictionary has valid V1 or V2 project structure.

@@ -151,6 +151,22 @@ text = "First Chapter:"
 layout_mode = 2
 placeholder_text = "Chapter 1"
 
+[node name="ProjectTemplateLabel" type="Label" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]
+layout_mode = 2
+text = "Project Template:"
+
+[node name="ProjectTemplateOption" type="OptionButton" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]
+layout_mode = 2
+clip_text = true
+text_overrun_behavior = 3
+fit_to_longest_item = false
+
+[node name="TemplatePreviewLabel" type="Label" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Empty beat matrix and Game Bible — configure any structure preset or custom grid."
+text_overrun_behavior = 3
+
 [node name="StructurePresetLabel" type="Label" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]
 layout_mode = 2
 text = "Structure Preset:"
