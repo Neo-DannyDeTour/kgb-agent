@@ -502,6 +502,8 @@ func _refresh_inspector() -> void:
 		_update_restore_buttons()
 		return
 
+	if _compare_index < 0:
+		Events.flush_pending_edits_requested.emit()
 	var base_snap: Dictionary = DataStore.history.get_snapshot_at(_selected_index)
 	var target_snap: Dictionary = (
 		DataStore.load_project(pid)
@@ -539,6 +541,9 @@ func _populate_changed_sections() -> void:
 	var bible_var: Variant = _current_diff.get("bible_diff")
 	if bible_var is Dictionary and not (bible_var as Dictionary).is_empty():
 		_changed_sections.append({"kind": "bible", "chapter_id": "", "data": bible_var})
+	var tp_var: Variant = _current_diff.get("title_page_diff")
+	if tp_var is Dictionary and not (tp_var as Dictionary).is_empty():
+		_changed_sections.append({"kind": "title_page", "chapter_id": "", "data": tp_var})
 	var chs_var: Variant = _current_diff.get("changed_chapters")
 	if chs_var is Array:
 		for ch_var: Variant in (chs_var as Array):
@@ -577,6 +582,11 @@ func _render_selected_diff(list_idx: int) -> void:
 		if kind == "bible":
 			_selected_beat_diff = {}
 			_diff_rich_text.text = ScriptDiffCls.format_bible_diff_bbcode(data, DataStore.language)
+		elif kind == "title_page":
+			_selected_beat_diff = {}
+			_diff_rich_text.text = ScriptDiffCls.format_title_page_diff_bbcode(
+				data, DataStore.language
+			)
 		elif kind == "chapter":
 			_selected_beat_diff = {}
 			_diff_rich_text.text = ScriptDiffCls.format_chapter_diff_bbcode(
@@ -606,7 +616,7 @@ func _update_restore_buttons() -> void:
 func _resolve_restore_chapter_id() -> String:
 	if not _selected_section.is_empty():
 		var kind: String = str(_selected_section.get("kind", ""))
-		if kind == "bible":
+		if kind == "bible" or kind == "title_page":
 			return ""
 		return str(_selected_section.get("chapter_id", ""))
 	var chs_var: Variant = _current_diff.get("chapters_affected")
@@ -671,6 +681,10 @@ func _format_section_list_label(sec: Dictionary) -> String:
 		var add_b: int = int(data.get("added_count", 0))
 		var del_b: int = int(data.get("removed_count", 0))
 		return "%s (+%d/-%d)" % [Loc.t("history_section_bible"), add_b, del_b]
+	if kind == "title_page":
+		var add_tp: int = int(data.get("added_count", 0))
+		var del_tp: int = int(data.get("removed_count", 0))
+		return "%s (+%d/-%d)" % [Loc.t("history_section_title_page"), add_tp, del_tp]
 	if kind == "chapter":
 		var ch_num: int = int(data.get("chapter_num", 1))
 		var ch_title: String = str(data.get("chapter_title", "")).strip_edges()

@@ -211,6 +211,7 @@ const STRINGS_V2: Dictionary = {
 		"ru": "Изменено разделов: %d (+%d / -%d строк)"
 	},
 	"history_section_bible": {"en": "Game Bible", "ru": "Библия игры"},
+	"history_section_title_page": {"en": "Title Page", "ru": "Титульный лист"},
 	"history_section_chapter_meta": {
 		"en": "Treatment & Structure",
 		"ru": "Сюжет и структура"

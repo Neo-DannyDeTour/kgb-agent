@@ -9,7 +9,8 @@ const ScriptDiffCls = preload("res://scripts/data/script_diff.gd")
 const NEW_LOC_KEYS: Array[String] = [
 	"history_inspector_hdr", "history_compare_lbl", "history_active_project",
 	"history_all_changed_beats", "history_select_hint", "history_no_changes",
-	"history_diff_summary_fmt", "history_section_bible", "history_section_chapter_meta",
+	"history_diff_summary_fmt", "history_section_bible", "history_section_title_page",
+	"history_section_chapter_meta",
 	"history_restore_beat_btn", "history_restore_chapter_btn",
 	"history_restore_script_btn", "history_restore_full_btn", "history_confirm_full_title",
 	"history_confirm_full_body", "history_undo_action_btn", "history_undo_action_tip",
@@ -21,12 +22,15 @@ const NEW_LOC_KEYS: Array[String] = [
 static func run_all(root: Node, data_store: Node, check_fn: Callable) -> void:
 	_test_script_diff_and_bbcode(check_fn)
 	_test_treatment_structure_and_bible_diffs(check_fn)
+	_test_title_page_and_beat_meta_diffs(check_fn)
+	_test_beat_restore_collision_metadata_and_added_removal(check_fn)
 	_test_history_non_destructive_read(check_fn)
 	_test_renumber_locked_seqs(check_fn)
 	_test_lock_ui_controls(root, check_fn)
 	_test_history_tab_and_selective_restore(root, data_store, check_fn)
 	_test_history_tab_hidden_deferral_and_coalescing(root, data_store, check_fn)
 	_test_history_tab_treatment_and_chapter_restore(root, data_store, check_fn)
+	_test_history_tab_title_page_and_active_flush(root, data_store, check_fn)
 	_test_screenplay_dirty_flush(root, data_store, check_fn)
 	_test_new_localization_keys(check_fn)
 
@@ -669,5 +673,279 @@ static func _test_history_tab_treatment_and_chapter_restore(
 
 	root.remove_child(htab)
 	htab.free()
+	data_store.call(&"delete_project", pid)
+	data_store.call(&"set_active_project", prev_active)
+
+
+## Verifies ScriptDiff compares script.title_page keys and beat coord, color_tag, and locked.
+static func _test_title_page_and_beat_meta_diffs(check_fn: Callable) -> void:
+	var base: Dictionary = ProjectSchemaCls.create_game_project("p_tp", "Title Diff")
+	var target: Dictionary = base.duplicate(true)
+	var tp_t: Dictionary = (target["script"] as Dictionary)["title_page"]
+	tp_t["title"] = "Revised Title"
+	tp_t["credit"] = "Created by"
+	tp_t["author"] = "Ada"
+	tp_t["screenplay_by"] = "Ada"
+	tp_t["story_by"] = "Grace"
+	tp_t["based_on"] = "Novel"
+	tp_t["draft_date"] = "2026-12-25"
+	tp_t["source"] = "Original"
+	tp_t["contact"] = "ada@example.com"
+	tp_t["copyright"] = "2026"
+	tp_t["notes"] = "Line 1 [draft]\nLine 2"
+
+	var tp_res: Dictionary = ScriptDiffCls.diff_projects(base, target)
+	var tp_bb_en: String = ScriptDiffCls.format_project_diff_bbcode(tp_res, "en")
+	var tp_bb_ru: String = ScriptDiffCls.format_project_diff_bbcode(tp_res, "ru")
+	check_fn.call(
+		bool(tp_res.get("has_title_page_changes", false))
+		and int(tp_res.get("total_change_count", 0)) == 1
+		and (tp_res.get("chapters_affected", []) as Array).is_empty()
+		and tp_bb_en.contains("Title Page")
+		and tp_bb_en.contains("Screenplay By")
+		and tp_bb_en.contains("Draft Date")
+		and tp_bb_en.contains("[lb]draft]")
+		and tp_bb_ru.contains("Титульный лист")
+		and tp_bb_ru.contains("Сценарий")
+		and tp_bb_ru.contains("Дата черновика"),
+		"ScriptDiff detects and formats all script.title_page edits in EN/RU"
+	)
+
+	var bm_base: Dictionary = ProjectSchemaCls.create_game_project("p_bm", "Beat Meta Diff")
+	var bm_ch: Dictionary = (bm_base["chapters"] as Array)[0]
+	((bm_ch["matrix"] as Dictionary)["cells"] as Dictionary)["a0_r0_c0"] = {
+		"beat_uid": "b_1", "seq_code": "0100", "custom_title": "Scene",
+		"beat_ids": [1], "notes": "SAME TEXT", "color_tag": "", "locked": false
+	}
+	(bm_base["script"] as Dictionary)["beat_scripts"] = {"ch_1::b_1": "SAME TEXT"}
+	var bm_targ: Dictionary = bm_base.duplicate(true)
+	var bm_cells_t: Dictionary = (
+		((bm_targ["chapters"] as Array)[0] as Dictionary)["matrix"] as Dictionary
+	)["cells"]
+	var moved: Dictionary = (bm_cells_t["a0_r0_c0"] as Dictionary).duplicate(true)
+	bm_cells_t.erase("a0_r0_c0")
+	moved["color_tag"] = "#EF4444"
+	moved["locked"] = true
+	bm_cells_t["a0_r0_c1"] = moved
+
+	var bm_res: Dictionary = ScriptDiffCls.diff_projects(bm_base, bm_targ)
+	var bm_bb_en: String = ScriptDiffCls.format_project_diff_bbcode(bm_res, "en")
+	var bm_bb_ru: String = ScriptDiffCls.format_project_diff_bbcode(bm_res, "ru")
+	check_fn.call(
+		int(bm_res.get("changed_beat_count", 0)) == 1
+		and bm_bb_en.contains("Matrix Slot")
+		and bm_bb_en.contains("a0_r0_c0") and bm_bb_en.contains("a0_r0_c1")
+		and bm_bb_en.contains("Color Tag") and bm_bb_en.contains("#EF4444")
+		and bm_bb_en.contains("Locked SEQ") and bm_bb_en.contains("true")
+		and bm_bb_ru.contains("Ячейка матрицы")
+		and bm_bb_ru.contains("Цветовой тег")
+		and bm_bb_ru.contains("Закреплён SEQ"),
+		"ScriptDiff detects and formats beat coord, color_tag, and locked changes in EN/RU"
+	)
+
+
+## Verifies apply_beat_restore handles full metadata restore, added-beat removal, and collisions.
+static func _test_beat_restore_collision_metadata_and_added_removal(check_fn: Callable) -> void:
+	var snap: Dictionary = ProjectSchemaCls.create_game_project(
+		"p_br", "Beat Restore", "", 2, 2, 1
+	)
+	var snap_ch: Dictionary = (snap["chapters"] as Array)[0]
+	var snap_cells: Dictionary = (snap_ch["matrix"] as Dictionary)["cells"]
+	snap_cells["a0_r0_c0"] = {
+		"beat_uid": "b_1", "seq_code": "1000", "custom_title": "Snap Title",
+		"beat_ids": [1, 3], "synopsis": "Snap syn", "tags": ["intro"],
+		"links": [{"target": "b_2", "label": "Next", "condition": ""}],
+		"color_tag": "#22C55E", "locked": true, "notes": "SNAP SCRIPT",
+		"entity_tags": {
+			"character_ids": ["ent_1"], "location_ids": [], "item_ids": [], "enemy_ids": []
+		}
+	}
+	(snap["script"] as Dictionary)["beat_scripts"] = {"ch_1::b_1": "SNAP SCRIPT"}
+
+	var active: Dictionary = snap.duplicate(true)
+	var act_ch: Dictionary = (active["chapters"] as Array)[0]
+	var act_cells: Dictionary = (act_ch["matrix"] as Dictionary)["cells"]
+	act_cells["a0_r0_c0"] = {
+		"beat_uid": "b_1", "seq_code": "1099", "custom_title": "Edited Title",
+		"beat_ids": [9], "synopsis": "Edited syn", "tags": ["boss"],
+		"links": [], "color_tag": "#EF4444", "locked": false, "notes": "EDITED SCRIPT",
+		"entity_tags": {
+			"character_ids": [], "location_ids": ["ent_2"], "item_ids": [], "enemy_ids": []
+		}
+	}
+	act_cells["a0_r0_c1"] = {
+		"beat_uid": "b_added", "seq_code": "1010", "custom_title": "Added Card",
+		"beat_ids": [5], "notes": "ADDED SCRIPT", "locked": false
+	}
+	(active["script"] as Dictionary)["beat_scripts"] = {
+		"ch_1::b_1": "EDITED SCRIPT", "ch_1::b_added": "ADDED SCRIPT"
+	}
+
+	var restored_meta: Dictionary = ScriptDiffCls.apply_beat_restore(active, snap, "ch_1", "b_1")
+	var rm_ch: Dictionary = (restored_meta["chapters"] as Array)[0]
+	var rm_c0: Dictionary = ((rm_ch["matrix"] as Dictionary)["cells"] as Dictionary)["a0_r0_c0"]
+	var rm_bs: Dictionary = (restored_meta["script"] as Dictionary)["beat_scripts"]
+	check_fn.call(
+		str(rm_c0.get("seq_code", "")) == "1000"
+		and str(rm_c0.get("custom_title", "")) == "Snap Title"
+		and str(rm_c0.get("synopsis", "")) == "Snap syn"
+		and str(rm_c0.get("color_tag", "")) == "#22C55E"
+		and bool(rm_c0.get("locked", false))
+		and (rm_c0.get("beat_ids", []) as Array) == [1, 3]
+		and str(rm_c0.get("notes", "")) == "SNAP SCRIPT"
+		and str(rm_bs.get("ch_1::b_1", "")) == "SNAP SCRIPT",
+		"apply_beat_restore restores full beat cell metadata and syncs notes + beat_scripts"
+	)
+
+	var removed_added: Dictionary = ScriptDiffCls.apply_beat_restore(
+		active, snap, "ch_1", "b_added"
+	)
+	var ra_cells: Dictionary = (
+		((removed_added["chapters"] as Array)[0] as Dictionary)["matrix"] as Dictionary
+	)["cells"]
+	var ra_bs: Dictionary = (removed_added["script"] as Dictionary)["beat_scripts"]
+	check_fn.call(
+		not ra_cells.has("a0_r0_c1") and not ra_bs.has("ch_1::b_added"),
+		"apply_beat_restore removes newly added beat from matrix.cells and beat_scripts"
+	)
+
+	var occ_free: Dictionary = ProjectSchemaCls.create_game_project(
+		"p_occ1", "Occ Free", "", 2, 2, 1
+	)
+	var of_cells: Dictionary = (
+		((occ_free["chapters"] as Array)[0] as Dictionary)["matrix"] as Dictionary
+	)["cells"]
+	of_cells["a0_r0_c0"] = {
+		"beat_uid": "b_other", "seq_code": "1050", "custom_title": "Occupant",
+		"beat_ids": [4], "notes": "KEEP ME", "locked": false
+	}
+	var res_free: Dictionary = ScriptDiffCls.apply_beat_restore(occ_free, snap, "ch_1", "b_1")
+	var rf_cells: Dictionary = (
+		((res_free["chapters"] as Array)[0] as Dictionary)["matrix"] as Dictionary
+	)["cells"]
+	var rf_bs: Dictionary = (res_free["script"] as Dictionary)["beat_scripts"]
+	check_fn.call(
+		str((rf_cells["a0_r0_c0"] as Dictionary).get("beat_uid", "")) == "b_other"
+		and rf_cells.has("a0_r0_c1")
+		and str((rf_cells["a0_r0_c1"] as Dictionary).get("beat_uid", "")) == "b_1"
+		and str(rf_bs.get("ch_1::b_1", "")) == "SNAP SCRIPT",
+		"apply_beat_restore places deleted beat into first empty act slot without overwrite"
+	)
+
+	var occ_full: Dictionary = occ_free.duplicate(true)
+	var full_mat: Dictionary = ((occ_full["chapters"] as Array)[0] as Dictionary)["matrix"]
+	var full_cells: Dictionary = full_mat["cells"]
+	full_cells["a0_r0_c1"] = {
+		"beat_uid": "b_other2", "seq_code": "1060", "custom_title": "Occupant 2",
+		"beat_ids": [6], "notes": "KEEP ME TOO", "locked": false
+	}
+	var res_full: Dictionary = ScriptDiffCls.apply_beat_restore(occ_full, snap, "ch_1", "b_1")
+	var rfull_mat: Dictionary = ((res_full["chapters"] as Array)[0] as Dictionary)["matrix"]
+	var rfull_cells: Dictionary = rfull_mat["cells"]
+	var rfull_counts: Array = rfull_mat.get("act_slot_counts", [])
+	check_fn.call(
+		str((rfull_cells["a0_r0_c0"] as Dictionary).get("beat_uid", "")) == "b_other"
+		and str((rfull_cells["a0_r0_c1"] as Dictionary).get("beat_uid", "")) == "b_other2"
+		and rfull_cells.has("a0_r1_c0")
+		and str((rfull_cells["a0_r1_c0"] as Dictionary).get("beat_uid", "")) == "b_1"
+		and rfull_counts.size() >= 1 and int(rfull_counts[0]) == 3,
+		"apply_beat_restore appends slot via BeatMatrixOps.add_slot_to_act when act is full"
+	)
+
+	var snap_far: Dictionary = ProjectSchemaCls.create_game_project(
+		"p_far", "Far Slot", "", 2, 2, 1
+	)
+	var far_cells: Dictionary = (
+		((snap_far["chapters"] as Array)[0] as Dictionary)["matrix"] as Dictionary
+	)["cells"]
+	far_cells["a0_r2_c1"] = {
+		"beat_uid": "b_far", "seq_code": "1080", "custom_title": "Far Beat",
+		"beat_ids": [8], "notes": "FAR TEXT", "locked": false
+	}
+	(snap_far["script"] as Dictionary)["beat_scripts"] = {"ch_1::b_far": "FAR TEXT"}
+	var small_active: Dictionary = ProjectSchemaCls.create_game_project(
+		"p_small", "Small Act", "", 2, 2, 1
+	)
+	var res_far: Dictionary = ScriptDiffCls.apply_beat_restore(
+		small_active, snap_far, "ch_1", "b_far"
+	)
+	var rfar_mat: Dictionary = ((res_far["chapters"] as Array)[0] as Dictionary)["matrix"]
+	var rfar_counts: Array = rfar_mat.get("act_slot_counts", [])
+	check_fn.call(
+		(rfar_mat["cells"] as Dictionary).has("a0_r2_c1")
+		and rfar_counts.size() >= 1 and int(rfar_counts[0]) >= 6,
+		"apply_beat_restore expands act_slot_counts when restored coord exceeds current slots"
+	)
+
+
+## Verifies HistoryTab displays title_page sections and flushes dirty editor edits before diffing.
+static func _test_history_tab_title_page_and_active_flush(
+	root: Node,
+	data_store: Node,
+	check_fn: Callable
+) -> void:
+	var prev_active: String = str(data_store.get(&"active_project_id"))
+	var created: Dictionary = data_store.call(&"create_project", "TP Flush Proj", 1, 2, 2)
+	var pid: String = str(created.get("id", ""))
+	if pid.is_empty():
+		check_fn.call(false, "Title page flush test project created")
+		return
+	var p1: Dictionary = data_store.call(&"load_project", pid)
+	var ch1: Dictionary = (p1["chapters"] as Array)[0]
+	((ch1["matrix"] as Dictionary)["cells"] as Dictionary)["a0_r0_c0"] = {
+		"beat_uid": "b_1", "seq_code": "0100", "custom_title": "Opening",
+		"beat_ids": [1], "notes": "BASE LINE", "locked": false
+	}
+	(p1["script"] as Dictionary)["beat_scripts"] = {"ch_1::b_1": "BASE LINE"}
+	data_store.call(&"save_project", pid, p1, "", "")
+	data_store.call(&"set_active_project", pid)
+
+	var p2: Dictionary = data_store.call(&"load_project", pid)
+	((p2["script"] as Dictionary)["title_page"] as Dictionary)["author"] = "Jane Writer"
+	data_store.call(&"save_project", pid, p2, "Edit title page", "test")
+
+	var stab_packed: PackedScene = ResourceLoader.load("res://scenes/tabs/screenplay_tab.tscn")
+	var stab: Node = stab_packed.instantiate()
+	var htab_packed: PackedScene = ResourceLoader.load("res://scenes/tabs/history_tab.tscn")
+	var htab: Node = htab_packed.instantiate()
+	root.add_child(stab)
+	root.add_child(htab)
+
+	htab.call(&"select_snapshot_for_preview", 0)
+	var list: ItemList = htab.find_child("ChangedBeatsList", true, false) as ItemList
+	var rich: RichTextLabel = htab.find_child("DiffRichText", true, false) as RichTextLabel
+	var ch_btn: Button = htab.find_child("RestoreChapterBtn", true, false) as Button
+	var beat_btn: Button = htab.find_child("RestoreBeatBtn", true, false) as Button
+	var script_btn: Button = htab.find_child("RestoreScriptBtn", true, false) as Button
+	check_fn.call(
+		list != null and list.item_count == 2
+		and rich != null and rich.text.contains("Jane Writer"),
+		"HistoryTab lists Title Page section and renders title_page diff"
+	)
+	htab.call(&"_on_changed_beat_selected", 1)
+	check_fn.call(
+		ch_btn != null and ch_btn.disabled
+		and beat_btn != null and beat_btn.disabled
+		and script_btn != null and not script_btn.disabled,
+		"HistoryTab disables Restore Chapter/Beat and keeps Restore Screenplay on Title Page"
+	)
+
+	var edit: TextEdit = stab.find_child("ScriptEdit", true, false) as TextEdit
+	if edit != null:
+		edit.text = "UNFLUSHED_ACTIVE_DIFF_LINE"
+		stab.call(&"_mark_dirty", 3)
+	htab.call(&"select_snapshot_for_preview", 0)
+	var saw_flushed: bool = rich != null and rich.text.contains("UNFLUSHED_ACTIVE_DIFF_LINE")
+	htab.call(&"_flush_pending_refresh")
+	var no_loop: bool = not bool(htab.get(&"_refresh_queued"))
+	check_fn.call(
+		saw_flushed and no_loop,
+		"HistoryTab._refresh_inspector flushes pending edits before active diff without looping"
+	)
+
+	root.remove_child(htab)
+	htab.free()
+	root.remove_child(stab)
+	stab.free()
 	data_store.call(&"delete_project", pid)
 	data_store.call(&"set_active_project", prev_active)
