@@ -112,6 +112,7 @@ static func _test_bundles_import_and_structured_exports(
 		and str(md_beats[0].get("notes", "")).contains("EXT. HARBOR - DAWN"),
 		"ScriptImporter.parse_markdown parses chapters, SEQ headings, and fenced blocks"
 	)
+	_test_markdown_round_trips(check_fn)
 
 	var json_str: String = ScreenplayModelCls.export_project_json(loaded_proj, "", "en")
 	var json_v: Variant = JSON.parse_string(json_str)
@@ -1089,3 +1090,212 @@ static func _count_staging_dirs() -> int:
 		name = dir.get_next()
 	dir.list_dir_end()
 	return count
+
+
+## Verifies Screenplay Markdown and EN/RU One-Page GDD Markdown round-trips via ScriptImporter.
+static func _test_markdown_round_trips(check_fn: Callable) -> void:
+	var src: Dictionary = ProjectSchemaCls.normalize_project({
+		"id": "md_rt_src",
+		"schema_version": 2,
+		"title": "Harbor Noir",
+		"premise": "A detective uncovers a dockside conspiracy.",
+		"bible": {
+			"world": "Foggy coastal port in 1949.",
+			"entities": [
+				{
+					"id": "ent_c1",
+					"type": "character",
+					"slug": "bella",
+					"display_name": "Bella",
+					"is_protagonist": true
+				},
+				{
+					"id": "ent_l1",
+					"type": "location",
+					"slug": "docks",
+					"display_name": "Harbor Docks"
+				}
+			],
+			"propp_archetypes": {"hero": "ent_c1"}
+		},
+		"script": {
+			"title_page": {
+				"title": "Harbor Noir",
+				"credit": "Written by",
+				"author": "Jane Doe",
+				"draft_date": "2026-05-01"
+			},
+			"beat_scripts": {
+				"ch_1::b_1": "INT. DOCK - NIGHT\n\nBELLA\nWatch the gate.",
+				"ch_1::b_2": "EXT. PIER - NIGHT\n\nA foghorn echoes."
+			}
+		},
+		"chapters": [
+			{
+				"id": "ch_1",
+				"chapter_num": 1,
+				"title": "Chapter 1 - Docks",
+				"mission": "Infiltrate the harbor",
+				"story_text": "Fog rolls over the pier.\nBella slips past the sentry.",
+				"propp": {
+					"formula_string": "A B C",
+					"moves": [
+						{
+							"label": "Move 1",
+							"tokens": [{"raw": "A", "name": "Villainy", "repeat": 1}]
+						}
+					]
+				},
+				"matrix": {
+					"act_count": 3,
+					"cols_per_act": 3,
+					"rows": 4,
+					"cells": {
+						"a0_r0_c0": {
+							"beat_uid": "b_1",
+							"seq_code": "0100",
+							"custom_title": "Dock Arrival",
+							"beat_ids": [1],
+							"synopsis": "Bella arrives at the misty docks.\nShe spots a guard.",
+							"notes": "",
+							"entity_tags": {
+								"character_ids": ["ent_c1"],
+								"location_ids": ["ent_l1"],
+								"item_ids": [],
+								"enemy_ids": []
+							}
+						},
+						"a1_r0_c0": {
+							"beat_uid": "b_2",
+							"seq_code": "0200",
+							"custom_title": "Pier Watch",
+							"beat_ids": [2],
+							"synopsis": "",
+							"notes": "",
+							"entity_tags": {
+								"character_ids": ["ent_c1"],
+								"location_ids": [],
+								"item_ids": [],
+								"enemy_ids": []
+							}
+						}
+					}
+				}
+			},
+			{
+				"id": "ch_2",
+				"chapter_num": 2,
+				"title": "Chapter 2 - Warehouse",
+				"mission": "Escape before dawn",
+				"matrix": {
+					"act_count": 3,
+					"cols_per_act": 3,
+					"rows": 4,
+					"cells": {}
+				}
+			}
+		]
+	})
+
+	var expected_syn: String = "Bella arrives at the misty docks.\nShe spots a guard."
+	var expected_story: String = "Fog rolls over the pier.\nBella slips past the sentry."
+
+	# 1. ScreenplayModel.export_project_markdown round-trip.
+	var sp_md: String = ScreenplayModelCls.export_project_markdown(src, "", "en")
+	var sp_imp: Dictionary = ScriptImporterCls.parse_markdown(sp_md, "Fallback")
+	var sp_tp: Dictionary = (sp_imp.get("script", {}) as Dictionary).get("title_page", {})
+	var sp_bs: Dictionary = (sp_imp.get("script", {}) as Dictionary).get("beat_scripts", {})
+	var sp_chs: Array = sp_imp.get("chapters", [])
+	var sp_beats: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(sp_imp, "")
+	var sp_b0: Dictionary = sp_beats[0] if sp_beats.size() > 0 else {}
+	var sp_b1: Dictionary = sp_beats[1] if sp_beats.size() > 1 else {}
+	var sp_k0: String = ProjectSchemaCls.make_script_key(
+		str(sp_b0.get("chapter_id", "")), str(sp_b0.get("beat_uid", ""))
+	)
+	var sp_k1: String = ProjectSchemaCls.make_script_key(
+		str(sp_b1.get("chapter_id", "")), str(sp_b1.get("beat_uid", ""))
+	)
+	var sp_s0: String = str(sp_bs.get(sp_k0, ""))
+	var sp_s1: String = str(sp_bs.get(sp_k1, ""))
+	check_fn.call(
+		str(sp_imp.get("title", "")) == "Harbor Noir"
+		and str(sp_tp.get("credit", "")) == "Written by"
+		and str(sp_tp.get("author", "")) == "Jane Doe"
+		and str(sp_tp.get("draft_date", "")) == "2026-05-01"
+		and sp_chs.size() == 1
+		and sp_beats.size() == 2
+		and str(sp_b0.get("seq_code", "")) == "0100"
+		and str(sp_b0.get("synopsis", "")) == expected_syn
+		and sp_s0 == "INT. DOCK - NIGHT\n\nBELLA\nWatch the gate."
+		and not sp_s0.contains("# character:")
+		and not sp_s0.contains("She spots a guard.")
+		and str(sp_b1.get("seq_code", "")) == "0200"
+		and str(sp_b1.get("synopsis", "")) == ""
+		and sp_s1 == "EXT. PIER - NIGHT\n\nA foghorn echoes.",
+		"ScriptImporter.parse_markdown round-trips export_project_markdown with split fields"
+	)
+
+	# 1b. Synopsis-only beat edge case (no fenced script block).
+	var syn_only_md: String = "# Solo Synopsis\n\n## Chapter 1\n\n### SEQ. 0100 — Quiet Beat\n" \
+		+ "# character:bella\n\n> Line one.\n> Line two.\n"
+	var syn_imp: Dictionary = ScriptImporterCls.parse_markdown(syn_only_md, "Fallback")
+	var syn_bs: Dictionary = (syn_imp.get("script", {}) as Dictionary).get("beat_scripts", {})
+	var syn_beats: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(syn_imp, "")
+	check_fn.call(
+		syn_beats.size() == 1
+		and str(syn_beats[0].get("seq_code", "")) == "0100"
+		and str(syn_beats[0].get("synopsis", "")) == "Line one.\nLine two."
+		and syn_bs.is_empty(),
+		"ScriptImporter.parse_markdown keeps synopsis-only beats out of beat_scripts"
+	)
+
+	# 2. English One-Page GDD Markdown round-trip.
+	var gdd_en: String = ProjectSchemaCls.format_one_page_gdd_markdown(src, "en")
+	var en_imp: Dictionary = ScriptImporterCls.parse_markdown(gdd_en, "Fallback")
+	var en_chs: Array = en_imp.get("chapters", [])
+	var en_beats: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(en_imp, "")
+	var en_bs: Dictionary = (en_imp.get("script", {}) as Dictionary).get("beat_scripts", {})
+	var en_ch0: Dictionary = en_chs[0] as Dictionary if en_chs.size() > 0 else {}
+	var en_ch1: Dictionary = en_chs[1] as Dictionary if en_chs.size() > 1 else {}
+	check_fn.call(
+		str(en_imp.get("title", "")) == "Harbor Noir"
+		and str(en_imp.get("premise", "")) == "A detective uncovers a dockside conspiracy."
+		and en_chs.size() == 2
+		and str(en_ch0.get("title", "")) == "Chapter 1 - Docks"
+		and str(en_ch0.get("mission", "")) == "Infiltrate the harbor"
+		and str(en_ch0.get("story_text", "")) == expected_story
+		and str(en_ch1.get("title", "")) == "Chapter 2 - Warehouse"
+		and str(en_ch1.get("mission", "")) == "Escape before dawn"
+		and en_beats.size() == 2
+		and str(en_beats[0].get("seq_code", "")) == "0100"
+		and int(en_beats[0].get("act", -1)) == 0
+		and str(en_beats[0].get("synopsis", "")) == expected_syn
+		and str(en_beats[1].get("seq_code", "")) == "0200"
+		and int(en_beats[1].get("act", -1)) == 1
+		and en_bs.is_empty(),
+		"ScriptImporter.parse_markdown round-trips EN One-Page GDD Markdown with acts and metadata"
+	)
+
+	# 3. Russian One-Page GDD Markdown round-trip.
+	var gdd_ru: String = ProjectSchemaCls.format_one_page_gdd_markdown(src, "ru")
+	var ru_imp: Dictionary = ScriptImporterCls.parse_markdown(gdd_ru, "Fallback")
+	var ru_chs: Array = ru_imp.get("chapters", [])
+	var ru_beats: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(ru_imp, "")
+	var ru_bs: Dictionary = (ru_imp.get("script", {}) as Dictionary).get("beat_scripts", {})
+	var ru_ch0: Dictionary = ru_chs[0] as Dictionary if ru_chs.size() > 0 else {}
+	var ru_ch1: Dictionary = ru_chs[1] as Dictionary if ru_chs.size() > 1 else {}
+	check_fn.call(
+		str(ru_imp.get("title", "")) == "Harbor Noir"
+		and str(ru_imp.get("premise", "")) == "A detective uncovers a dockside conspiracy."
+		and ru_chs.size() == 2
+		and str(ru_ch0.get("mission", "")) == "Infiltrate the harbor"
+		and str(ru_ch0.get("story_text", "")) == expected_story
+		and str(ru_ch1.get("mission", "")) == "Escape before dawn"
+		and ru_beats.size() == 2
+		and str(ru_beats[0].get("seq_code", "")) == "0100"
+		and int(ru_beats[0].get("act", -1)) == 0
+		and str(ru_beats[1].get("seq_code", "")) == "0200"
+		and int(ru_beats[1].get("act", -1)) == 1
+		and ru_bs.is_empty(),
+		"ScriptImporter.parse_markdown round-trips RU One-Page GDD Markdown with acts and metadata"
+	)
