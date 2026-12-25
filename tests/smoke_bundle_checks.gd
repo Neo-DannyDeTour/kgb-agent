@@ -163,13 +163,119 @@ static func _test_bundles_import_and_structured_exports(
 	}
 	var formula_csv: String = ScreenplayModelCls.export_project_csv(formula_proj, "", "en")
 	check_fn.call(
-		formula_csv.contains("\"'\r=1+1\",'\t=1+1,\"'@SUM(1,1)\",1,1,1,note,,,\'=1+1")
-		and formula_csv.contains(",action,,,\'+1+1\r\n")
-		and formula_csv.contains(",action,,,'-1+1\r\n")
-		and formula_csv.contains(",note,,,\"'=1+1,\"\"a\"\"\"\r\n")
-		and formula_csv.contains("0200,'  =1+1,\"'@SUM(1,1)\",1,1,2,action,,,Normal line\r\n")
-		and formula_csv.contains("0200,'  =1+1,\"'@SUM(1,1)\",1,1,2,action,,,\"'@SUM(1,1)\"\r\n"),
+		formula_csv.contains("\"'\r=1+1\",'\t=1+1,\"'@SUM(1,1)\",1,1,1,note,,,\'=1+1,")
+		and formula_csv.contains(",action,,,\'+1+1,")
+		and formula_csv.contains(",action,,,'-1+1,")
+		and formula_csv.contains(",note,,,\"'=1+1,\"\"a\"\"\",")
+		and formula_csv.contains("0200,'  =1+1,\"'@SUM(1,1)\",1,1,2,action,,,Normal line,")
+		and formula_csv.contains("0200,'  =1+1,\"'@SUM(1,1)\",1,1,2,action,,,\"'@SUM(1,1)\","),
 		"export_project_csv neutralizes leading formula trigger prefixes with single quote"
+	)
+
+	# Outline-only Beat Studio JSON & CSV regression (synopsis + entity_tags, empty notes/scripts).
+	var outline_proj: Dictionary = {
+		"id": "outline_json_csv",
+		"schema_version": 2,
+		"title": "Outline Bundle",
+		"premise": "Testing outline-only beats",
+		"bible": {
+			"entities": [
+				{
+					"id": "ent_c1",
+					"type": "character",
+					"slug": "bella",
+					"display_name": "Bella"
+				},
+				{
+					"id": "ent_l1",
+					"type": "location",
+					"slug": "docks",
+					"display_name": "Harbor Docks"
+				}
+			]
+		},
+		"script": {"title_page": {"title": "Outline Bundle"}, "beat_scripts": {}},
+		"chapters": [
+			{
+				"id": "ch_o1",
+				"chapter_num": 1,
+				"title": "Chapter 1",
+				"matrix": {
+					"cells": {
+						"a0_r0_c0": {
+							"beat_uid": "b_o1",
+							"seq_code": "0100",
+							"custom_title": "Dock Arrival",
+							"beat_ids": [1],
+							"synopsis": "Bella arrives at the misty docks.",
+							"notes": "",
+							"tags": ["stealth"],
+							"links": [{"target_beat_uid": "b_o2", "label": "Next"}],
+							"entity_tags": {
+								"character_ids": ["ent_c1"],
+								"location_ids": ["ent_l1"],
+								"item_ids": [],
+								"enemy_ids": []
+							}
+						},
+						"a0_r0_c1": {
+							"beat_uid": "b_o2",
+							"seq_code": "0200",
+							"custom_title": "Empty Fallback Beat",
+							"beat_ids": [2],
+							"synopsis": "",
+							"notes": "",
+							"entity_tags": {
+								"character_ids": ["ent_c1"],
+								"location_ids": [],
+								"item_ids": [],
+								"enemy_ids": []
+							}
+						}
+					}
+				}
+			}
+		]
+	}
+	var o_json_d: Dictionary = ScreenplayModelCls.export_project_json_dict(outline_proj, "", "en")
+	var o_jbeats: Array = o_json_d.get("beats", []) if o_json_d.get("beats") is Array else []
+	var o_jb0: Dictionary = o_jbeats[0] as Dictionary if not o_jbeats.is_empty() else {}
+	var o_etags: Dictionary = (
+		o_jb0.get("entity_tags", {}) if o_jb0.get("entity_tags") is Dictionary else {}
+	)
+	var o_eslugs: Array = o_jb0.get("entity_slugs", []) if o_jb0.get("entity_slugs") is Array else []
+	var o_enames: Array = o_jb0.get("entity_names", []) if o_jb0.get("entity_names") is Array else []
+	var o_tags: Array = o_jb0.get("tags", []) if o_jb0.get("tags") is Array else []
+	var o_links: Array = o_jb0.get("links", []) if o_jb0.get("links") is Array else []
+	check_fn.call(
+		int(o_json_d.get("export_version", 0)) == 1
+		and o_jbeats.size() == 2
+		and str(o_jb0.get("synopsis", "")) == "Bella arrives at the misty docks."
+		and str(o_jb0.get("notes", "")) == ""
+		and str(o_jb0.get("script", "")) == "Bella arrives at the misty docks."
+		and str(o_jb0.get("entity_tag_line", "")) == "# character:bella # location:docks"
+		and o_eslugs.has("bella") and o_eslugs.has("docks")
+		and o_enames.has("Bella") and o_enames.has("Harbor Docks")
+		and (o_etags.get("character_ids", []) as Array).has("ent_c1")
+		and o_tags.has("stealth") and o_links.size() == 1,
+		"export_project_json_dict emits outline synopsis, entity metadata, tags, links, and notes"
+	)
+
+	var o_csv: String = ScreenplayModelCls.export_project_csv(outline_proj, "", "en")
+	check_fn.call(
+		o_csv.begins_with(
+			"seq_code,beat_uid,chapter,chapter_num,act,beat_ids,"
+			+ "block_type,character,parenthetical,text,synopsis,entity_tags\r\n"
+		)
+		and o_csv.contains(
+			"0100,b_o1,Chapter 1,1,1,1,action,,,Bella arrives at the misty docks.,"
+			+ "Bella arrives at the misty docks.,# character:bella # location:docks\r\n"
+		)
+		and o_csv.contains(
+			"0200,b_o2,Chapter 1,1,1,2,beat,,,SEQ. 0200 — Empty Fallback Beat,,"
+			+ "# character:bella\r\n"
+		),
+		"export_project_csv appends synopsis and entity_tags for parsed block and fallback beat rows"
 	)
 	check_fn.call(
 		ScreenplayModelCls._csv_escape("=1+1") == "'=1+1"

@@ -44,6 +44,7 @@ func _run_all_tests() -> void:
 	_test_dialogue_splitting(paginator_cls)
 	_test_special_fountain_elements(paginator_cls)
 	_test_note_and_synopsis_toggles(paginator_cls)
+	_test_outline_only_synopsis_pdf(model_cls)
 	_test_pdf_binary_en_and_ru(model_cls)
 	_test_datastore_binary_export(model_cls)
 	_test_performance_120_pages(paginator_cls, pdf_cls)
@@ -315,6 +316,94 @@ func _test_note_and_synopsis_toggles(paginator_cls: GDScript) -> void:
 		and all_on_txt.contains("Inline note here"),
 		"Notes ON includes [[notes]] and = synopses"
 	)
+
+
+func _test_outline_only_synopsis_pdf(model_cls: GDScript) -> void:
+	var proj: Dictionary = {
+		"id": "pdf_outline_only",
+		"title": "OUTLINE PDF",
+		"bible": {
+			"entities": [
+				{
+					"id": "ent_c1",
+					"type": "character",
+					"slug": "bella",
+					"display_name": "Bella"
+				},
+				{
+					"id": "ent_l1",
+					"type": "location",
+					"slug": "docks",
+					"display_name": "Docks"
+				}
+			]
+		},
+		"chapters": [
+			{
+				"id": "ch_1",
+				"chapter_num": 1,
+				"title": "Chapter 1",
+				"matrix": {
+					"cells": {
+						"a0_r0_c0": {
+							"beat_uid": "b_1",
+							"seq_code": "0100",
+							"custom_title": "Dock Arrival",
+							"beat_ids": [1],
+							"synopsis": "Bella slips past the harbor searchlight.",
+							"notes": "",
+							"entity_tags": {
+								"character_ids": ["ent_c1"],
+								"location_ids": ["ent_l1"],
+								"item_ids": [],
+								"enemy_ids": []
+							}
+						},
+						"a0_r0_c1": {
+							"beat_uid": "b_2",
+							"seq_code": "0200",
+							"custom_title": "Legacy Notes",
+							"beat_ids": [2],
+							"notes": "Legacy notes fallback rendered in PDF."
+						},
+						"a0_r0_c2": {
+							"beat_uid": "b_3",
+							"seq_code": "0300",
+							"custom_title": "Drafted Scene",
+							"beat_ids": [3],
+							"synopsis": "Synopsis hidden when drafted.",
+							"notes": ""
+						}
+					}
+				}
+			}
+		],
+		"script": {
+			"title_page": {"title": "OUTLINE PDF", "credit": "Written by", "author": "Tester"},
+			"beat_scripts": {
+				"ch_1::b_3": "Drafted beat script wins in PDF."
+			}
+		}
+	}
+	var pages_v: Variant = model_cls.call(
+		&"paginate_project_screenplay", proj, "", "en",
+		{"include_title_page": false, "include_notes": true}
+	)
+	var pages: Array[Dictionary] = pages_v
+	var page_txt: String = _collect_page_text(pages)
+	_check(
+		page_txt.contains("Bella slips past the harbor searchlight.")
+		and page_txt.contains("# character:bella # location:docks")
+		and page_txt.contains("Legacy notes fallback rendered in PDF.")
+		and page_txt.contains("Drafted beat script wins in PDF.")
+		and not page_txt.contains("Synopsis hidden when drafted."),
+		"paginate_project_screenplay resolves script_body -> synopsis -> notes and entity tags"
+	)
+	var pdf_bytes: PackedByteArray = model_cls.call(
+		&"export_project_pdf", proj, "", "en",
+		{"include_title_page": true, "include_notes": true}
+	)
+	_verify_pdf_bytes(pdf_bytes, "Outline-only PDF")
 
 
 func _test_pdf_binary_en_and_ru(model_cls: GDScript) -> void:

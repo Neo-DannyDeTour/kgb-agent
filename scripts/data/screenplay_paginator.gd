@@ -182,10 +182,18 @@ static func build_project_elements(
 		var tag_line: String = str(beat.get("entity_tag_line", "")).strip_edges()
 		if include_notes and not tag_line.is_empty():
 			elements.append({"type": "note", "text": tag_line})
-		var skey: String = "%s::%s" % [ch_id, str(beat.get("beat_uid", ""))]
-		var script_body: String = _get_script_text(beat_scripts, skey)
-		var fallback_notes: String = str(beat.get("notes", "")).strip_edges()
-		var unified_body: String = script_body if not script_body.is_empty() else fallback_notes
+		var unified_body: String = ""
+		if beat.has("unified_body"):
+			unified_body = str(beat.get("unified_body", "")).strip_edges()
+		else:
+			var skey: String = "%s::%s" % [ch_id, str(beat.get("beat_uid", ""))]
+			var script_body: String = _get_script_text(beat_scripts, skey)
+			var fallback_synopsis: String = str(beat.get("synopsis", "")).strip_edges()
+			var fallback_notes: String = str(beat.get("notes", "")).strip_edges()
+			var fallback_body: String = (
+				fallback_synopsis if not fallback_synopsis.is_empty() else fallback_notes
+			)
+			unified_body = script_body if not script_body.is_empty() else fallback_body
 		if not unified_body.is_empty():
 			var parsed: Array[Dictionary] = parse_fountain_elements(unified_body, opts)
 			for el: Dictionary in parsed:

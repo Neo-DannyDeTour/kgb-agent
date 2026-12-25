@@ -10,7 +10,7 @@ const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 static func export_project_fdx(
 	project: Dictionary,
 	chapter_filter_id: String = "",
-	_lang: String = "en"
+	lang: String = "en"
 ) -> String:
 	var tp: Dictionary = _extract_title_page(project)
 	var beat_scripts: Dictionary = _extract_beat_scripts(project)
@@ -19,13 +19,26 @@ static func export_project_fdx(
 	)
 	var bodies: Array[String] = []
 	for beat: Dictionary in beats:
-		var ch_id: String = str(beat.get("chapter_id", ""))
-		var skey: String = "%s::%s" % [ch_id, str(beat.get("beat_uid", ""))]
-		var script_body: String = _get_beat_text(beat_scripts, skey)
-		var notes: String = str(beat.get("notes", "")).strip_edges()
-		var unified: String = script_body if not script_body.is_empty() else notes
+		var resolved: Dictionary = ScreenplayModelCls.resolve_beat_content(beat, beat_scripts)
+		var unified: String = str(resolved.get("unified_body", ""))
+		var seq_code: String = str(beat.get("seq_code", "")).strip_edges()
+		var custom_title: String = str(beat.get("custom_title", "")).strip_edges()
+		var bids: Array[int] = ScreenplayModelCls.extract_beat_ids(beat)
+		var heading: String = ScreenplayModelCls.format_beat_heading(
+			seq_code, custom_title, bids, lang
+		).strip_edges()
+		var tag_line: String = str(resolved.get("entity_tag_line", ""))
+		var beat_lines: Array[String] = []
+		if not heading.is_empty():
+			beat_lines.append(heading)
+		if not tag_line.is_empty():
+			beat_lines.append(tag_line)
 		if not unified.is_empty():
-			bodies.append(unified)
+			if not beat_lines.is_empty():
+				beat_lines.append("")
+			beat_lines.append(unified)
+		if not beat_lines.is_empty():
+			bodies.append("\n".join(beat_lines))
 	var combined_fountain: String = "\n\n".join(bodies)
 	return export_fountain_to_fdx(combined_fountain, tp)
 
@@ -47,7 +60,19 @@ static func export_fountain_to_fdx(
 	while idx < count:
 		var tok: Dictionary = tokens[idx]
 		var ttype: String = str(tok.get("type", "action"))
-		if ttype in ["blank", "boneyard", "section", "synopsis", "note", "seq_heading"]:
+		if ttype == "seq_heading":
+			var seq_text: String = str(tok.get("text", "")).strip_edges()
+			if not seq_text.is_empty():
+				lines.append(_format_fdx_meta_paragraph("seq_heading", seq_text, "    "))
+			idx += 1
+			continue
+		if ttype == "section":
+			var raw_sec: String = str(tok.get("raw", "")).strip_edges()
+			if _is_entity_tag_line(raw_sec):
+				lines.append(_format_fdx_meta_paragraph("entity_tags", raw_sec, "    "))
+			idx += 1
+			continue
+		if ttype in ["blank", "boneyard", "synopsis", "note"]:
 			idx += 1
 			continue
 		if ttype == "page_break":
@@ -184,7 +209,12 @@ static func parse_fdx(
 					cur_para["text"] = _join_text_runs_plain(cur_runs)
 					tp_paragraphs.append(cur_para)
 				elif in_content:
-					cur_para["text"] = _join_text_runs_to_fountain(cur_runs)
+					var kgb_f: String = str(cur_para.get("kgb_field", "")).strip_edges()
+					cur_para["text"] = (
+						_join_text_runs_plain(cur_runs)
+						if not kgb_f.is_empty()
+						else _join_text_runs_to_fountain(cur_runs)
+					)
 					raw_paragraphs.append(cur_para)
 				cur_para = {}
 				cur_runs = []
@@ -244,6 +274,39 @@ static func _format_fdx_paragraph(
 		extra_attrs += " StartsNewPage=\"Yes\""
 	var runs_xml: String = _fountain_inline_to_fdx_runs(text)
 	return "%s<Paragraph Type=\"%s\"%s>%s</Paragraph>" % [indent, fdx_type, extra_attrs, runs_xml]
+
+
+## Formats a KGB metadata element as a Final Draft-compatible General paragraph with `KgbField`.
+static func _format_fdx_meta_paragraph(
+	kgb_field: String,
+	text: String,
+	indent: String
+) -> String:
+	return (
+		"%s<Paragraph Type=\"General\" KgbField=\"%s\"><Text>%s</Text></Paragraph>"
+		% [indent, _escape_xml(kgb_field), _escape_xml(text)]
+	)
+
+
+## Returns true if `line` is a `# <type>:<slug>` Game Bible entity tag line.
+static func _is_entity_tag_line(line: String) -> bool:
+	var trimmed: String = line.strip_edges()
+	if not trimmed.begins_with("#"):
+		return false
+	var parts: PackedStringArray = trimmed.split("#", false)
+	if parts.is_empty():
+		return false
+	for raw_part: String in parts:
+		var token: String = raw_part.strip_edges()
+		if token.is_empty():
+			return false
+		var colon_idx: int = token.find(":")
+		if colon_idx <= 0 or colon_idx >= token.length() - 1:
+			return false
+		var etype: String = token.substr(0, colon_idx).strip_edges()
+		if not (etype in ["character", "location", "item", "enemy"]):
+			return false
+	return true
 
 
 ## Converts Fountain inline emphasis (`***`, `**`, `*`, `_`) into FDX `<Text>` runs.
@@ -379,29 +442,61 @@ static func _populate_title_page_from_fdx(
 			tp["author"] = non_empty[1]
 
 
-## Converts parsed FDX `<Content>` paragraphs into beat dicts grouped by Scene Heading.
+## Converts parsed FDX `<Content>` paragraphs into beat dicts grouped by KGB seq or Scene Heading.
 static func _group_fdx_paragraphs_into_beats(paragraphs: Array[Dictionary]) -> Array[Dictionary]:
 	var beats: Array[Dictionary] = []
+	var cur_seq_code: String = ""
 	var cur_title: String = ""
+	var cur_entity_tag_line: String = ""
 	var cur_lines: Array[String] = []
+	var has_beat_header: bool = false
 	var prev_type: String = ""
 	for p: Dictionary in paragraphs:
 		var p_type: String = str(p.get("type", "Action"))
 		var p_align: String = str(p.get("alignment", ""))
 		var p_pb: bool = bool(p.get("starts_new_page", false))
 		var dual_second: bool = bool(p.get("dual_second", false))
+		var p_field: String = str(p.get("kgb_field", "")).strip_edges()
 		var text: String = str(p.get("text", "")).strip_edges()
 		if text.is_empty():
+			continue
+		if p_field == "seq_heading":
+			if not cur_lines.is_empty() or has_beat_header or not cur_entity_tag_line.is_empty():
+				beats.append({
+					"seq_code": cur_seq_code,
+					"title": cur_title if not cur_title.is_empty() else "Opening Scene",
+					"entity_tag_line": cur_entity_tag_line,
+					"body": "\n".join(cur_lines).strip_edges()
+				})
+				cur_lines = []
+				cur_entity_tag_line = ""
+				prev_type = ""
+			var seq_info: Dictionary = ScreenplayModelCls._parse_import_seq_line(text)
+			cur_seq_code = str(seq_info.get("seq_code", ""))
+			cur_title = str(seq_info.get("title", ""))
+			has_beat_header = true
+			continue
+		if p_field == "entity_tags":
+			cur_entity_tag_line = (
+				text if cur_entity_tag_line.is_empty()
+				else "%s %s" % [cur_entity_tag_line, text]
+			)
 			continue
 		if p_type == "Scene Heading":
 			if not cur_lines.is_empty():
 				beats.append({
-					"seq_code": "",
+					"seq_code": cur_seq_code,
 					"title": cur_title if not cur_title.is_empty() else "Opening Scene",
+					"entity_tag_line": cur_entity_tag_line,
 					"body": "\n".join(cur_lines).strip_edges()
 				})
+				cur_seq_code = ""
+				cur_title = ""
+				cur_entity_tag_line = ""
 				cur_lines = []
-			cur_title = text
+				has_beat_header = false
+			if cur_title.is_empty():
+				cur_title = text
 			if p_pb:
 				cur_lines.append("===")
 				cur_lines.append("")
@@ -455,10 +550,11 @@ static func _group_fdx_paragraphs_into_beats(paragraphs: Array[Dictionary]) -> A
 				else:
 					cur_lines.append(text)
 		prev_type = p_type
-	if not cur_lines.is_empty():
+	if not cur_lines.is_empty() or has_beat_header or not cur_entity_tag_line.is_empty():
 		beats.append({
-			"seq_code": "",
+			"seq_code": cur_seq_code,
 			"title": cur_title if not cur_title.is_empty() else "Opening Scene",
+			"entity_tag_line": cur_entity_tag_line,
 			"body": "\n".join(cur_lines).strip_edges()
 		})
 	return beats
@@ -514,8 +610,11 @@ static func _skip_ignored_tokens(tokens: Array[Dictionary], start_idx: int) -> i
 	var j: int = start_idx
 	var count: int = tokens.size()
 	while j < count:
-		var ttype: String = str(tokens[j].get("type", ""))
-		if ttype in ["blank", "boneyard", "section", "synopsis", "note", "seq_heading"]:
+		var tok: Dictionary = tokens[j]
+		var ttype: String = str(tok.get("type", ""))
+		if ttype == "section" and _is_entity_tag_line(str(tok.get("raw", ""))):
+			break
+		if ttype in ["blank", "boneyard", "section", "synopsis", "note"]:
 			j += 1
 		else:
 			break
@@ -599,12 +698,3 @@ static func _extract_beat_scripts(project: Dictionary) -> Dictionary:
 		if bs_var is Dictionary:
 			return bs_var
 	return {}
-
-
-## Extracts a beat's screenplay text from `beat_scripts`.
-static func _get_beat_text(beat_scripts: Dictionary, key: String) -> String:
-	var val: Variant = beat_scripts.get(key)
-	if val is Dictionary:
-		var d: Dictionary = val
-		return str(d.get("fountain", d.get("text", ""))).strip_edges()
-	return str(val).strip_edges() if val != null else ""
