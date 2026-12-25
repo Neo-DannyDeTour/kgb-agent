@@ -16,6 +16,7 @@ const FMT_SCENE: int = 5
 const FMT_COUNT: int = 6
 ## Preloaded helpers for chapter lookup, SEQ codes, Fountain BBCode, and diagnostics.
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
+const ProppArchetypeLinksCls = preload("res://scripts/data/propp_archetype_links.gd")
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 const FdxCodecCls = preload("res://scripts/data/fdx_codec.gd")
 const TextEditFocusHelperCls = preload("res://scripts/ui/text_edit_focus_helper.gd")
@@ -2387,12 +2388,25 @@ func _build_fountain_validation_context() -> Dictionary:
 	var bible_var: Variant = _project.get("bible")
 	var bible: Dictionary = bible_var if bible_var is Dictionary else {}
 	var ch: Dictionary = _get_chapter_for_beat(_project, _current_beat)
+	var ch_is_propp: bool = (
+		str(ch.get("framework_id", "")).strip_edges().to_lower() == "propp"
+	)
+	var beat_meta: Dictionary = ProppArchetypeLinksCls.normalize_framework_meta(
+		_current_beat.get("framework_meta")
+	)
+	var beat_is_propp: bool = (str(beat_meta.get("framework_id", "")) == "propp")
+	var ch_propp_var: Variant = ch.get("propp")
+	var active_propp: Dictionary = (
+		ch_propp_var as Dictionary
+		if (ch_is_propp or beat_is_propp) and ch_propp_var is Dictionary
+		else {}
+	)
 	return {
 		"beat": _current_beat,
 		"entities": bible.get("entities", []),
 		"strict_user_lore": bool(bible.get("strict_user_lore", false)),
 		"propp_archetypes": bible.get("propp_archetypes", {}),
-		"propp": ch.get("propp", {}),
+		"propp": active_propp,
 		"craft_lens_id": str(ch.get("craft_lens_id", "none"))
 	}
 func _run_fountain_diagnostics(fountain_text: String) -> void:

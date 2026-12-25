@@ -1627,10 +1627,15 @@ func _on_review_sync_confirmed(approved: Dictionary) -> void:
 	]
 func _build_treatment_validation_context() -> Dictionary:
 	var ch: Dictionary = _get_active_chapter()
+	var is_propp: bool = (
+		str(ch.get("framework_id", "none")).strip_edges().to_lower() == "propp"
+	)
 	return {
 		"subtype": str(ch.get("subtype", "")),
-		"propp": ProjectSchemaCls.normalize_chapter_propp(ch.get("propp")),
-		"propp_archetypes": ProppStudioHelperCls.collect_archetypes_from_ui(_propp_ui),
+		"propp": ProjectSchemaCls.normalize_chapter_propp(ch.get("propp")) if is_propp else {},
+		"propp_archetypes": (
+			ProppStudioHelperCls.collect_archetypes_from_ui(_propp_ui) if is_propp else {}
+		),
 		"craft_lens_id": _get_selected_craft_lens_id(),
 		"entities": EntityRegistryCls.get_entities(_project),
 		"strict_user_lore": _strict_lore_check.button_pressed

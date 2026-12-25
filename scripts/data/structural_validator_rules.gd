@@ -231,7 +231,7 @@ static func check_propp_constraints(
 					missing_moves.append(lbl)
 
 	var arch_var: Variant = context.get("propp_archetypes")
-	if arch_var is Dictionary:
+	if total_moves > 0 and arch_var is Dictionary:
 		var arch: Dictionary = arch_var
 		var entity_map: Dictionary = _index_entities(_extract_entities_array(context))
 		for role_key: String in [
