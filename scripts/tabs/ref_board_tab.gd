@@ -599,7 +599,12 @@ func _apply_locale() -> void:
 	_filter_audio_btn.text = Loc.t("ref_filter_audio")
 	_add_media_btn.text = Loc.t("ref_add_media_btn")
 	_empty_hint.text = Loc.t("ref_drop_hint")
+	_image_dialog.title = Loc.t("ref_image_dialog_title")
+	_image_dialog.ok_button_text = Loc.t("ref_image_dialog_ok")
+	_media_dialog.title = Loc.t("ref_media_dialog_title")
+	_media_dialog.ok_button_text = Loc.t("ref_media_dialog_ok")
 	_update_zoom_label()
+	_rebuild_media_list()
 	for child: Node in _canvas.get_world_node().get_children():
 		if child is RefImageCardCls:
 			var card: RefImageCardCls = child

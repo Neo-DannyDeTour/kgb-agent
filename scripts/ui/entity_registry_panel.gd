@@ -67,8 +67,20 @@ func _ready() -> void:
 	)
 	_build_ui()
 	_build_dialogs()
+	if not Events.language_changed.is_connected(_on_language_changed):
+		Events.language_changed.connect(_on_language_changed)
 	apply_localization()
-	_refresh_list()
+
+
+## Disconnects global [Events] signals when leaving the scene tree.
+func _exit_tree() -> void:
+	if Events.language_changed.is_connected(_on_language_changed):
+		Events.language_changed.disconnect(_on_language_changed)
+
+
+## Refreshes all visible panel and dialog labels on live EN/RU language switches.
+func _on_language_changed(_lang_code: String) -> void:
+	apply_localization()
 
 
 ## Binds this panel to `project` and refreshes the displayed entity list.
@@ -115,6 +127,10 @@ func apply_localization() -> void:
 	_aliases_edit.placeholder_text = Loc.t("entity_aliases_ph")
 	_summary_lbl.text = Loc.t("entity_summary_lbl")
 	_summary_edit.placeholder_text = Loc.t("entity_summary_ph")
+	if _edit_dialog != null:
+		_edit_dialog.title = Loc.t(
+			"entity_dialog_add_title" if _editing_id.is_empty() else "entity_dialog_edit_title"
+		)
 	_del_dialog.title = Loc.t("entity_delete_title")
 	_del_cleanup_chk.text = Loc.t("entity_delete_cleanup_chk")
 	_refresh_list()

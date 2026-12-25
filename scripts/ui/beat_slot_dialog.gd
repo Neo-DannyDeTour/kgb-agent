@@ -85,7 +85,7 @@ var _notes_edit: TextEdit = null
 ## Searchable entity tag chip picker for characters, locations, items, and enemies.
 var _entity_picker: VBoxContainer = null
 
-## Disables per-frame processing and builds the dialog UI programmatically.
+## Disables per-frame processing, builds the dialog UI, and binds live locale updates.
 func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
@@ -93,6 +93,19 @@ func _ready() -> void:
 	size = Vector2i(560, 580)
 	_build_ui()
 	confirmed.connect(_on_confirmed)
+	if not Events.language_changed.is_connected(_on_language_changed):
+		Events.language_changed.connect(_on_language_changed)
+
+
+## Disconnects global [Events] signals when leaving the scene tree.
+func _exit_tree() -> void:
+	if Events.language_changed.is_connected(_on_language_changed):
+		Events.language_changed.disconnect(_on_language_changed)
+
+
+## Refreshes all visible dialog labels, pickers, and chips on live EN/RU language switches.
+func _on_language_changed(_lang_code: String) -> void:
+	_apply_localization()
 
 ## Opens the dialog populated with `cell_data` and `suggested_seq` for `coord_key`.
 func open_for_cell(
@@ -132,8 +145,6 @@ func open_for_cell(
 		_entity_picker.call(&"setup", project_entities, cell_data.get("entity_tags"))
 
 	_apply_localization()
-	_rebuild_chips()
-	_update_picker_list("")
 	FocusLifecycleCls.open_modal(self, _beat_input, null, size)
 
 
@@ -969,8 +980,10 @@ func _build_ui() -> void:
 	TextEditFocusHelperCls.install_tab_traversal(_notes_edit)
 	root.add_child(_notes_edit)
 
-## Updates localized labels, placeholders, and button text from [Loc].
+## Updates localized labels, placeholders, pickers, chips, and button text from [Loc].
 func _apply_localization() -> void:
+	if _seq_label == null:
+		return
 	title = Loc.t("edit_cell_title")
 	_seq_label.text = Loc.t("seq_code_lbl")
 	_lock_check.text = Loc.t("lock_seq_chk")
@@ -980,11 +993,19 @@ func _apply_localization() -> void:
 	_custom_title_edit.placeholder_text = Loc.t("custom_title_ph")
 	_custom_title_edit.tooltip_text = Loc.t("use_custom_title_hint")
 	_color_label.text = Loc.t("color_tag_lbl")
+	if _color_option != null and _color_option.item_count > 0:
+		var cur_color: String = (
+			BeatCardColorsCls.normalize_tag(_color_option.get_item_metadata(_color_option.selected))
+			if _color_option.selected >= 0 else ""
+		)
+		BeatCardColorsCls.populate_color_option(_color_option, false, cur_color)
 	_notes_label.text = Loc.t("card_synopsis_lbl")
 	_notes_edit.placeholder_text = Loc.t("synopsis_ph")
 	if _entity_picker != null:
 		_entity_picker.call(&"apply_localization")
 	_update_toggle_btn_text()
+	_rebuild_chips()
+	_update_picker_list(_beat_input.text)
 
 ## Refreshes the `+ Add` / `Hide List` button label based on catalog state.
 func _update_toggle_btn_text() -> void:

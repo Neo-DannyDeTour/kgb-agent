@@ -407,7 +407,7 @@ func update_image_path(new_path: String) -> void:
 	_sync_built_ui_state()
 
 
-## Updates localized tooltip and missing-file text when the app language changes.
+## Updates localized tooltip, loading, and missing-file text when the app language changes.
 func refresh_locale() -> void:
 	if not _ui_built:
 		return
@@ -415,10 +415,11 @@ func refresh_locale() -> void:
 		_open_btn.tooltip_text = Loc.t("ref_open_external_tip")
 	if _del_btn != null:
 		_del_btn.tooltip_text = Loc.t("delete_btn")
-	if _missing_lbl != null and _is_missing_state:
-		_missing_lbl.text = "%s\n%s" % [Loc.t("ref_missing_file"), image_path.get_file()]
-	elif _missing_lbl != null and _needs_async_load:
-		_missing_lbl.text = Loc.t("ref_loading")
+	if _missing_lbl != null:
+		if _is_missing_state:
+			_missing_lbl.text = "%s\n%s" % [Loc.t("ref_missing_file"), image_path.get_file()]
+		elif _needs_async_load and _missing_lbl.visible:
+			_missing_lbl.text = Loc.t("ref_loading")
 
 
 ## Builds the compact card layout once and connects internal interaction signals.

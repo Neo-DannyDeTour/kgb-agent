@@ -469,8 +469,10 @@ func _apply_localization() -> void:
 	_open_settings_btn.text = Loc.t("open_ai_settings_btn")
 	_empty_hint.text = Loc.t("script_empty_hint")
 	_credit_lbl.text = Loc.t("script_credit_lbl")
+	_credit_edit.placeholder_text = Loc.t("script_credit_ph")
 	_author_lbl.text = Loc.t("script_author_lbl")
 	_author_edit.placeholder_text = Loc.t("script_author_ph")
+	_title_edit.placeholder_text = Loc.t("script_custom_title_ph")
 	_jump_btn.text = Loc.t("script_jump_table_btn")
 	_ai_draft_btn.text = (
 		Loc.t("script_stop_ai_btn") if _ai_draft_active else Loc.t("script_ai_draft_btn")
@@ -481,6 +483,7 @@ func _apply_localization() -> void:
 	_mode_full_btn.text = Loc.t("script_full_script_btn")
 	_outline_hdr.text = Loc.t("script_seq_navigator_hdr")
 	_tp_dialog.title = Loc.t("script_title_page_btn")
+	_tp_credit_edit.placeholder_text = Loc.t("script_credit_ph")
 	_pdf_export_dialog.title = Loc.t("script_pdf_dialog_title")
 	_pdf_export_dialog.ok_button_text = Loc.t("script_pdf_confirm_btn")
 	_pdf_title_page_chk.text = Loc.t("script_pdf_opt_title_page")
@@ -492,11 +495,7 @@ func _apply_localization() -> void:
 	_renumber_dialog.ok_button_text = Loc.t("script_renumber_chapter_btn")
 	if _renumber_all_btn != null:
 		_renumber_all_btn.text = Loc.t("script_renumber_all_btn")
-	_populate_scope_options()
-	_rebuild_beat_list(false)
-	_refresh_preview()
 	_diag_panel.apply_localization()
-
 	_script_edit.placeholder_text = ShortcutHelperCls.format_shortcut(Loc.t("script_editor_ph"))
 	_apply_shortcut_tooltips()
 	_populate_scope_options()
