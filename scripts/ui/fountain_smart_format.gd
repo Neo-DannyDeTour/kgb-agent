@@ -190,7 +190,7 @@ static func configure_code_edit(edit: CodeEdit, highlighter: SyntaxHighlighter) 
 	edit.gutters_draw_line_numbers = false
 	edit.gutters_draw_fold_gutter = false
 	edit.code_completion_enabled = true
-	var prefixes: Array[String] = [".", "-", "(", ">"]
+	var prefixes: Array[String] = [".", "-", "(", ">", "@"]
 	edit.code_completion_prefixes = prefixes
 	edit.auto_brace_completion_enabled = true
 	edit.auto_brace_completion_highlight_matching = true
