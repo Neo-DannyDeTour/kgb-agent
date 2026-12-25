@@ -31,6 +31,7 @@ const FountainSmartFormatCls = preload("res://scripts/ui/fountain_smart_format.g
 
 ## Shared focus lifecycle helper preload for modal focus management.
 const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
+const StreamTextBufferCls = preload("res://scripts/ai/stream_text_buffer.gd")
 
 ## Method name on [AIBackend] used to stream a drafted Fountain scene for a beat.
 
@@ -95,8 +96,18 @@ var _ai_draft_key: String = ""
 var _ai_draft_seq: String = ""
 var _ai_draft_beat: Dictionary = {}
 var _ai_draft_prefix: String = ""
-var _ai_draft_buffer: String = ""
-var _ai_pending_tokens: String = ""
+var _ai_draft_buffer_buf: StreamTextBufferCls = StreamTextBufferCls.new()
+var _ai_draft_buffer: String:
+	get:
+		return _ai_draft_buffer_buf.to_text()
+	set(value):
+		_ai_draft_buffer_buf.set_text(value)
+var _ai_pending_tokens_buf: StreamTextBufferCls = StreamTextBufferCls.new()
+var _ai_pending_tokens: String:
+	get:
+		return _ai_pending_tokens_buf.to_text()
+	set(value):
+		_ai_pending_tokens_buf.set_text(value)
 var _ai_editor_initialized: bool = false
 var _preview_debounce_timer: Timer = null
 var _search_debounce_timer: Timer = null
@@ -409,7 +420,7 @@ func _apply_shortcut_tooltips() -> void:
 func _reload_project(project_id: String, reset_scope: bool) -> void:
 	_stop_all_timers()
 	_autocomplete_delta_dirty = false
-	_ai_pending_tokens = ""
+	_ai_pending_tokens_buf.clear()
 	_ai_editor_initialized = false
 	if project_id.is_empty():
 		_project = {}
@@ -1201,7 +1212,8 @@ func _get_selected_draft_mode() -> String:
 
 ## Assembles streamed AI output according to active Replace or Append draft mode.
 func _assemble_draft_output(final_trim: bool) -> String:
-	var buf: String = _ai_draft_buffer.strip_edges() if final_trim else _ai_draft_buffer
+	var raw_buf: String = _ai_draft_buffer_buf.to_text()
+	var buf: String = raw_buf.strip_edges() if final_trim else raw_buf
 	if _ai_draft_mode == "append" and not _ai_draft_prefix.is_empty():
 		return _ai_draft_prefix if (final_trim and buf.is_empty()) else _ai_draft_prefix + "\n\n" + buf
 	return buf
@@ -1239,8 +1251,8 @@ func _on_ai_draft_pressed() -> void:
 	_ai_draft_seq = str(_current_beat.get("seq_code", ""))
 	_ai_draft_beat = _current_beat.duplicate(true)
 	_ai_draft_prefix = _script_edit.text.strip_edges()
-	_ai_draft_buffer = ""
-	_ai_pending_tokens = ""
+	_ai_draft_buffer_buf.clear()
+	_ai_pending_tokens_buf.clear()
 	_ai_editor_initialized = false
 	if _ai_flush_timer != null:
 		_ai_flush_timer.stop()
@@ -1305,27 +1317,27 @@ func _on_thinking_started(_model_name: String) -> void:
 func _on_token_received(token: String) -> void:
 	if not _ai_draft_active:
 		return
-	if _ai_draft_buffer.is_empty():
+	if _ai_draft_buffer_buf.is_empty():
 		_set_status(Loc.t("streaming_lbl"), false)
-	_ai_draft_buffer += token
-	_ai_pending_tokens += token
+	_ai_draft_buffer_buf.append(token)
+	_ai_pending_tokens_buf.append(token)
 	if _ai_flush_timer != null and _ai_flush_timer.is_stopped():
 		_ai_flush_timer.start()
 func _flush_pending_ai_tokens() -> void:
 	if _ai_flush_timer != null:
 		_ai_flush_timer.stop()
-	if _ai_pending_tokens.is_empty():
+	if _ai_pending_tokens_buf.is_empty():
 		return
-	var delta: String = _ai_pending_tokens
-	_ai_pending_tokens = ""
+	var delta: String = _ai_pending_tokens_buf.take_text()
 	if _get_beat_key(_current_beat) != _ai_draft_key:
 		return
 	_loading_ui = true
 	if not _ai_editor_initialized:
 		_ai_editor_initialized = true
+		var draft_text: String = _ai_draft_buffer_buf.to_text()
 		_script_edit.text = (
-			_ai_draft_prefix + "\n\n" + _ai_draft_buffer
-			if not _ai_draft_prefix.is_empty() else _ai_draft_buffer
+			_ai_draft_prefix + "\n\n" + draft_text
+			if not _ai_draft_prefix.is_empty() else draft_text
 		)
 	else:
 		var last_line: int = maxi(0, _script_edit.get_line_count() - 1)
@@ -1340,8 +1352,8 @@ func _on_generation_finished(full_response: String) -> void:
 	_ai_draft_active = false
 	_ai_editor_initialized = false
 	_ai_draft_btn.text = Loc.t("script_ai_draft_btn")
-	if _ai_draft_buffer.is_empty() and not full_response.is_empty():
-		_ai_draft_buffer = full_response
+	if _ai_draft_buffer_buf.is_empty() and not full_response.is_empty():
+		_ai_draft_buffer_buf.set_text(full_response)
 	var combined: String = _assemble_draft_output(true)
 	var beat_scripts: Dictionary = _ensure_beat_scripts_dict()
 	beat_scripts[_ai_draft_key] = combined

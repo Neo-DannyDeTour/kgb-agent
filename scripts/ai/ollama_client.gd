@@ -19,6 +19,7 @@ const HardwareProbeCls = preload("res://scripts/ai/hardware_probe.gd")
 ## Shared incremental UTF-8 line buffer preload.
 const Utf8LineBufferCls = preload("res://scripts/ai/utf8_line_buffer.gd")
 const HttpStreamHelperCls = preload("res://scripts/ai/http_stream_helper.gd")
+const StreamTextBufferCls = preload("res://scripts/ai/stream_text_buffer.gd")
 
 ## Default Ollama host endpoint.
 const HOST: String = "127.0.0.1"
@@ -222,11 +223,18 @@ var _chat_response_code: int = 0
 ## Buffer for non-2xx HTTP error response bodies during chat streaming.
 var _error_body_buffer: String = ""
 
-## Accumulated chat response text for current turn.
-var _accumulated_response: String = ""
+## Accumulated chat response buffer for current turn.
+var _accumulated_response_buf: StreamTextBufferCls = StreamTextBufferCls.new()
+
+## Compatibility property backed by `_accumulated_response_buf` for tests using get/set.
+var _accumulated_response: String:
+	get:
+		return _accumulated_response_buf.to_text()
+	set(value):
+		_accumulated_response_buf.set_text(value)
 
 ## Coalesced chat token deltas buffered for once-per-frame emission.
-var _frame_token_buffer: String = ""
+var _frame_token_buffer: StreamTextBufferCls = StreamTextBufferCls.new()
 
 ## Flag indicating active chat streaming state.
 var _is_streaming: bool = false
@@ -403,8 +411,8 @@ func start_chat_stream(
 	_stream_buffer.clear()
 	_chat_error_bytes.clear()
 	_chat_response_code = 0
-	_accumulated_response = ""
-	_frame_token_buffer = ""
+	_accumulated_response_buf.clear()
+	_frame_token_buffer.clear()
 	_thinking_notified = false
 
 	var options_dict: Dictionary = {
@@ -441,7 +449,7 @@ func stop_stream() -> void:
 	if not _is_streaming:
 		return
 	print("OllamaClient: Stopping active chat stream")
-	_frame_token_buffer = ""
+	_frame_token_buffer.clear()
 	_http_client.close()
 	_finish_stream(false, "")
 
@@ -739,15 +747,15 @@ func _process_chat_lines(lines: PackedStringArray) -> bool:
 				if (
 					not thinking.is_empty()
 					and not _thinking_notified
-					and _accumulated_response.is_empty()
+					and _accumulated_response_buf.is_empty()
 				):
 					_thinking_notified = true
 					Events.thinking_started.emit(_active_model)
 				var content_var: Variant = msg_dict.get("content")
 				var content: String = str(content_var) if content_var != null else ""
 				if not content.is_empty():
-					_accumulated_response += content
-					_frame_token_buffer += content
+					_accumulated_response_buf.append(content)
+					_frame_token_buffer.append(content)
 
 			var done_var: Variant = dict.get("done")
 			var is_done: bool = bool(done_var) if done_var != null else false
@@ -778,7 +786,7 @@ func _handle_chat_stream_closed(empty_msg: String) -> void:
 	_process_chat_lines(_stream_buffer.flush())
 	if not _is_streaming:
 		return
-	if _accumulated_response.length() > 0:
+	if not _accumulated_response_buf.is_empty():
 		_finish_stream(false, "")
 	else:
 		_finish_stream(true, empty_msg)
@@ -840,9 +848,7 @@ func _process_pull_lines(lines: PackedStringArray) -> bool:
 func _flush_frame_tokens() -> void:
 	if _frame_token_buffer.is_empty():
 		return
-	var batch: String = _frame_token_buffer
-	_frame_token_buffer = ""
-	Events.token_received.emit(batch)
+	Events.token_received.emit(_frame_token_buffer.take_text())
 
 
 ## Emits the latest coalesced model pull progress for the current frame if any arrived.
@@ -895,7 +901,7 @@ func _finish_stream(has_error: bool, error_msg: String) -> void:
 	_is_streaming = false
 	_stream_phase = StreamPhase.IDLE
 	_pending_request_body = ""
-	_frame_token_buffer = ""
+	_frame_token_buffer.clear()
 	_stream_buffer.clear()
 	_chat_error_bytes.clear()
 	_chat_response_code = 0
@@ -903,9 +909,11 @@ func _finish_stream(has_error: bool, error_msg: String) -> void:
 
 	if has_error:
 		Events.generation_error.emit(error_msg)
+		print("OllamaClient: Stream finished, chars=", _accumulated_response_buf.length())
 	else:
-		Events.generation_finished.emit(_accumulated_response)
-	print("OllamaClient: Stream finished, chars=", _accumulated_response.length())
+		var final_text: String = _accumulated_response_buf.to_text()
+		Events.generation_finished.emit(final_text)
+		print("OllamaClient: Stream finished, chars=", final_text.length())
 
 
 ## Finalizes active pull session and refreshes installed model list on success.

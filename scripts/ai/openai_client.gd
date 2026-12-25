@@ -32,6 +32,7 @@ const CUSTOM_URL_PRESETS: Array[Dictionary] = [
 ## Shared incremental UTF-8 line buffer preload.
 const Utf8LineBufferCls = preload("res://scripts/ai/utf8_line_buffer.gd")
 const HttpStreamHelperCls = preload("res://scripts/ai/http_stream_helper.gd")
+const StreamTextBufferCls = preload("res://scripts/ai/stream_text_buffer.gd")
 
 ## Header content type string.
 const HEADER_JSON: String = "Content-Type: application/json"
@@ -69,11 +70,18 @@ var _sse_buffer: Utf8LineBufferCls = Utf8LineBufferCls.new()
 ## Raw byte buffer for non-200 error responses during SSE.
 var _error_body_bytes: PackedByteArray = PackedByteArray()
 
-## Accumulated response text for current generation turn.
-var _accumulated_response: String = ""
+## Accumulated response buffer for current generation turn.
+var _accumulated_response_buf: StreamTextBufferCls = StreamTextBufferCls.new()
+
+## Compatibility property backed by `_accumulated_response_buf` for tests using get/set.
+var _accumulated_response: String:
+	get:
+		return _accumulated_response_buf.to_text()
+	set(value):
+		_accumulated_response_buf.set_text(value)
 
 ## Coalesced text deltas buffered for once-per-frame emission.
-var _frame_token_buffer: String = ""
+var _frame_token_buffer: StreamTextBufferCls = StreamTextBufferCls.new()
 
 ## Latest non-zero completion token count buffered for emission after tokens.
 var _pending_usage_tokens: int = 0
@@ -227,8 +235,8 @@ func start_chat_stream(
 	_stream_start_usec = Time.get_ticks_usec()
 	_sse_buffer.clear()
 	_error_body_bytes.clear()
-	_accumulated_response = ""
-	_frame_token_buffer = ""
+	_accumulated_response_buf.clear()
+	_frame_token_buffer.clear()
 	_pending_usage_tokens = 0
 	_saw_done = false
 
@@ -261,7 +269,7 @@ func stop_stream() -> void:
 	if not _is_streaming:
 		return
 	print("OpenAIClient: Stopping active generation")
-	_frame_token_buffer = ""
+	_frame_token_buffer.clear()
 	_pending_usage_tokens = 0
 	_finish_stream(false, "")
 
@@ -539,8 +547,8 @@ func _handle_sse_payload(resp_dict: Dictionary) -> bool:
 				if content_var != null:
 					var text_val: String = str(content_var)
 					if not text_val.is_empty():
-						_accumulated_response += text_val
-						_frame_token_buffer += text_val
+						_accumulated_response_buf.append(text_val)
+						_frame_token_buffer.append(text_val)
 
 	var usage_var: Variant = resp_dict.get("usage")
 	if usage_var is Dictionary:
@@ -554,9 +562,7 @@ func _handle_sse_payload(resp_dict: Dictionary) -> bool:
 ## Emits coalesced tokens and pending usage metrics for the current frame in strict order.
 func _flush_frame_updates() -> void:
 	if not _frame_token_buffer.is_empty():
-		var batch: String = _frame_token_buffer
-		_frame_token_buffer = ""
-		Events.token_received.emit(batch)
+		Events.token_received.emit(_frame_token_buffer.take_text())
 	if _is_streaming and _pending_usage_tokens > 0:
 		var out_tokens: int = _pending_usage_tokens
 		_pending_usage_tokens = 0
@@ -576,7 +582,7 @@ func _handle_stream_closed() -> void:
 	_flush_frame_updates()
 	if not _is_streaming:
 		return
-	if _accumulated_response.length() > 0 or _saw_done:
+	if not _accumulated_response_buf.is_empty() or _saw_done:
 		_finish_stream(false, "")
 	else:
 		_finish_stream(true, _label() + " SSE closed with empty response")
@@ -589,7 +595,7 @@ func _finish_stream(has_error: bool, error_msg: String) -> void:
 	_pending_body = ""
 	_pending_uri = ""
 	_active_api_key = ""
-	_frame_token_buffer = ""
+	_frame_token_buffer.clear()
 	_pending_usage_tokens = 0
 	_saw_done = false
 	_stream_start_usec = 0
@@ -600,9 +606,11 @@ func _finish_stream(has_error: bool, error_msg: String) -> void:
 
 	if has_error:
 		Events.generation_error.emit(error_msg)
+		print("OpenAIClient: Request finished, chars=", _accumulated_response_buf.length())
 	else:
-		Events.generation_finished.emit(_accumulated_response)
-	print("OpenAIClient: Request finished, chars=", _accumulated_response.length())
+		var final_text: String = _accumulated_response_buf.to_text()
+		Events.generation_finished.emit(final_text)
+		print("OpenAIClient: Request finished, chars=", final_text.length())
 
 
 ## Returns display label for current active provider ID.
