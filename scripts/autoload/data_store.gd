@@ -320,6 +320,9 @@ var _clip_counts_cache: Dictionary = {}
 var _custom_clip_exists_cache: Dictionary = {}
 var _project_seq_counter: int = 0
 var _env_api_keys: Dictionary = {}
+var _last_saved_secrets: Dictionary = {}
+var _settings_save_count: int = 0
+var _secrets_save_count: int = 0
 var _bundle_task_ids: Array[int] = []
 var _bundle_staging_seq: int = 0
 var _pdf_export_task_ids: Array[int] = []
@@ -352,6 +355,15 @@ func _notification(what: int) -> void:
 func _exit_tree() -> void:
 	wait_for_bundle_tasks()
 	wait_for_pdf_export_tasks()
+
+## Builds the disk-bound provider API key dictionary, omitting env-sourced keys.
+func _build_disk_secrets() -> Dictionary:
+	return {
+		"gemini": ApiKeyStoreCls.key_for_disk("gemini_api_key", gemini_api_key, _env_api_keys),
+		"claude": ApiKeyStoreCls.key_for_disk("claude_api_key", claude_api_key, _env_api_keys),
+		"openai": ApiKeyStoreCls.key_for_disk("openai_api_key", openai_api_key, _env_api_keys),
+		"custom": ApiKeyStoreCls.key_for_disk("custom_api_key", custom_api_key, _env_api_keys)
+	}
 
 ## Saves non-secret settings to `user://settings.cfg` and keys to encrypted `user://secrets.cfg`.
 func save_settings() -> Error:
@@ -388,16 +400,18 @@ func save_settings() -> Error:
 		_config.erase_section("custom_clips")
 	for key_var: Variant in _custom_clips.keys():
 		_config.set_value("custom_clips", str(key_var), str(_custom_clips[key_var]))
-	SecretStoreCls.save_secrets({
-		"gemini": ApiKeyStoreCls.key_for_disk("gemini_api_key", gemini_api_key, _env_api_keys),
-		"claude": ApiKeyStoreCls.key_for_disk("claude_api_key", claude_api_key, _env_api_keys),
-		"openai": ApiKeyStoreCls.key_for_disk("openai_api_key", openai_api_key, _env_api_keys),
-		"custom": ApiKeyStoreCls.key_for_disk("custom_api_key", custom_api_key, _env_api_keys)
-	})
-	ApiKeyStoreCls.restrict_file_permissions(SecretStoreCls.SECRETS_PATH)
+	var disk_secrets: Dictionary = _build_disk_secrets()
+	var secrets_missing: bool = not FileAccess.file_exists(SecretStoreCls.SECRETS_PATH)
+	if secrets_missing or disk_secrets != _last_saved_secrets:
+		var sec_err: Error = SecretStoreCls.save_secrets(disk_secrets)
+		ApiKeyStoreCls.restrict_file_permissions(SecretStoreCls.SECRETS_PATH)
+		if sec_err == OK:
+			_last_saved_secrets = disk_secrets.duplicate()
+			_secrets_save_count += 1
 	var save_err: Error = _config.save(SETTINGS_PATH)
 	if save_err != OK:
 		return save_err
+	_settings_save_count += 1
 	ApiKeyStoreCls.restrict_file_permissions(SETTINGS_PATH)
 	return OK
 
@@ -1475,6 +1489,7 @@ func _rebuild_clip_caches() -> void:
 func _load_settings() -> void:
 	md_export_dir = Tools.get_default_md_export_dir()
 	_env_api_keys.clear()
+	_last_saved_secrets.clear()
 	_config.clear()
 	if _config.load(SETTINGS_PATH) != OK:
 		_custom_clips.clear()
@@ -1546,7 +1561,10 @@ func _load_settings() -> void:
 	_rebuild_clip_caches()
 	var mig: Dictionary = SecretStoreCls.load_and_migrate_legacy(_config)
 	_apply_resolved_api_keys(mig["keys"] as Dictionary)
-	if bool(mig.get("migrated", false)) or gemini_model != raw_gemini or migrated_max_out:
+	var migrated_legacy_keys: bool = bool(mig.get("migrated", false))
+	if FileAccess.file_exists(SecretStoreCls.SECRETS_PATH) and not migrated_legacy_keys:
+		_last_saved_secrets = _build_disk_secrets()
+	if migrated_legacy_keys or gemini_model != raw_gemini or migrated_max_out:
 		save_settings()
 
 

@@ -246,6 +246,78 @@ func _run_all_tests() -> void:
 	_check(bool(main_ui2.call(&"is_split_mode_active")), "Fresh MainController restores saved split_view_enabled=true")
 	_check(is_equal_approx(tc2.size_flags_stretch_ratio, 0.61), "Fresh MainController restores saved split_view_ratio=0.61")
 
+	# Test 8: Debounced split-drag saves and skipped unchanged secret writes
+	var ws_split2: HSplitContainer = (
+		main_ui2.get_node("RootVBox/ContentMargin/WorkspaceSplit") as HSplitContainer
+	)
+	_data_store.call(&"set_split_view_ratio", 0.25)
+	ws_split2.size = Vector2(2000.0, 600.0)
+	var settings_before_drag: int = int(_data_store.get(&"_settings_save_count"))
+	var secrets_before_drag: int = int(_data_store.get(&"_secrets_save_count"))
+	for i: int in range(50):
+		var target_ratio: float = 0.25 + float(i + 1) * 0.01
+		tc2.size = Vector2(target_ratio * 2000.0, 600.0)
+		main_ui2.call(&"_on_workspace_split_dragged", i)
+	_check(
+		int(_data_store.get(&"_settings_save_count")) == settings_before_drag,
+		"50 rapid split drags perform 0 settings.cfg writes before debounce flush"
+	)
+	_check(
+		int(_data_store.get(&"_secrets_save_count")) == secrets_before_drag,
+		"50 rapid split drags perform 0 secrets.cfg writes before debounce flush"
+	)
+	main_ui2.call(&"_flush_pending_split_ratio")
+	var cfg_debounced: ConfigFile = ConfigFile.new()
+	var debounced_err: Error = cfg_debounced.load("user://settings.cfg")
+	_check(
+		int(_data_store.get(&"_settings_save_count")) == settings_before_drag + 1,
+		"Debounce flush increments _settings_save_count by exactly 1"
+	)
+	_check(
+		int(_data_store.get(&"_secrets_save_count")) == secrets_before_drag,
+		"Debounce flush skips secrets.cfg write when API keys are unchanged"
+	)
+	_check(
+		debounced_err == OK
+		and is_equal_approx(float(cfg_debounced.get_value("ui", "split_view_ratio", 0.0)), 0.75),
+		"user://settings.cfg stores final debounced split_view_ratio=0.75"
+	)
+
+	# Verify NOTIFICATION_WM_CLOSE_REQUEST flushes pending split drag immediately
+	tc2.size = Vector2(0.42 * 2000.0, 600.0)
+	main_ui2.call(&"_on_workspace_split_dragged", 51)
+	main_ui2.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	_check(
+		is_equal_approx(float(_data_store.get(&"split_view_ratio")), 0.42)
+		and int(_data_store.get(&"_settings_save_count")) == settings_before_drag + 2
+		and int(_data_store.get(&"_secrets_save_count")) == secrets_before_drag,
+		"WM close notification flushes pending split ratio without rewriting secrets"
+	)
+
+	# Verify direct API key mutation and save_api_key both write user://secrets.cfg
+	var secret_store_cls: GDScript = (
+		ResourceLoader.load("res://scripts/data/secret_store.gd") as GDScript
+	)
+	var prev_gemini_key: String = str(_data_store.get(&"gemini_api_key"))
+	var secrets_before_key: int = int(_data_store.get(&"_secrets_save_count"))
+	_data_store.set(&"gemini_api_key", "gk_split_debounce_direct_test")
+	_data_store.call(&"save_settings")
+	var loaded_direct: Dictionary = secret_store_cls.call(&"load_secrets") as Dictionary
+	_check(
+		int(_data_store.get(&"_secrets_save_count")) == secrets_before_key + 1
+		and str(loaded_direct.get("gemini", "")) == "gk_split_debounce_direct_test",
+		"Direct gemini_api_key mutation + save_settings writes user://secrets.cfg"
+	)
+	_data_store.call(&"save_api_key", "gemini_api_key", "gk_split_debounce_setter_test")
+	var loaded_setter: Dictionary = secret_store_cls.call(&"load_secrets") as Dictionary
+	_check(
+		int(_data_store.get(&"_secrets_save_count")) == secrets_before_key + 2
+		and str(loaded_setter.get("gemini", "")) == "gk_split_debounce_setter_test",
+		"save_api_key increments _secrets_save_count by 1 and updates user://secrets.cfg"
+	)
+	_data_store.set(&"gemini_api_key", prev_gemini_key)
+	_data_store.call(&"save_settings")
+
 	# Verify EN/RU localization keys exist
 	_data_store.call(&"set_language", "ru")
 	var split_btn2: Button = main_ui2.get_node("RootVBox/TopBar/Margin/HeaderHBox/SplitViewBtn") as Button
