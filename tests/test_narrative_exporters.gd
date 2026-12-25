@@ -15,13 +15,11 @@ var _ran: bool = false
 
 func _process(_delta: float) -> bool:
 	if _ran:
-		return true
+		return false
 	_ran = true
 	print("=== Narrative Engine Exporters Test Suite ===")
 	_run_all_tests()
-	print("=== Result: %d passed, %d failed ===" % [_passes, _failures])
-	quit(0 if _failures == 0 else 1)
-	return true
+	return false
 
 
 func _check(cond: bool, msg: String) -> void:
@@ -49,7 +47,9 @@ func _run_all_tests() -> void:
 	_test_structured_entities_suite(proj)
 	_test_synopsis_export_mapping()
 	_test_existing_exports_regression(proj)
-	_test_ui_integration(proj)
+	await _test_ui_integration(proj)
+	print("=== Result: %d passed, %d failed ===" % [_passes, _failures])
+	quit(0 if _failures == 0 else 1)
 
 
 func _build_fixture_project() -> Dictionary:
@@ -1315,6 +1315,9 @@ func _test_ui_integration(proj: Dictionary) -> void:
 		sc.call(&"_on_export_menu_selected", 100)
 		var sc_target: String = tmp_dir.path_join("screenplay_ch2_test.ink")
 		sc.call(&"_on_export_file_selected", sc_target)
+		var sc_deadline: int = Time.get_ticks_msec() + 15000
+		while bool(sc.get(&"_export_busy")) and Time.get_ticks_msec() < sc_deadline:
+			await process_frame
 		var sc_status: Label = sc.find_child("StatusLabel", true, false) as Label
 		var sc_msg: String = sc_status.text if sc_status != null else ""
 		var sc_txt: String = (
