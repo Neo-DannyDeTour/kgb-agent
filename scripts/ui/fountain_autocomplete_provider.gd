@@ -27,8 +27,11 @@ const STANDARD_TIMES: Array[String] = [
 
 ## Standard Fountain transitions.
 const STANDARD_TRANSITIONS: Array[String] = [
-	"CUT TO:", "FADE IN:", "FADE OUT.", "FADE TO BLACK.", "DISSOLVE TO:",
-	"SMASH CUT TO:", "MATCH CUT TO:", "JUMP CUT TO:", "INTERCUT WITH:", "TIME CUT:"
+	"CUT TO:", "FADE IN:", "FADE OUT.", "FADE TO BLACK.", "FADE FROM BLACK.",
+	"CUT TO BLACK.", "FADE TO WHITE.", "DISSOLVE TO:", "SMASH CUT TO:",
+	"MATCH CUT TO:", "JUMP CUT TO:", "BACK TO SCENE", "INTERCUT WITH:",
+	"INTERCUT:", "TIME CUT:", "FLASHBACK:", "END FLASHBACK.", "MONTAGE:",
+	"END MONTAGE.", "SERIES OF SHOTS:", "TITLE CARD:", "SUPER:", "CHYRON:"
 ]
 
 ## Common dialogue parenthetical directions.

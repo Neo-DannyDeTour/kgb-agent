@@ -37,12 +37,24 @@ const StreamTextBufferCls = preload("res://scripts/ai/stream_text_buffer.gd")
 ## Method name on [AIBackend] used to stream a drafted Fountain scene for a beat.
 
 const FONT_SIZE_STEP: int = 2
+const EDITOR_MAX_COLUMN_WIDTH: float = 820.0
+const TITLE_ITEM_INDEX: int = 0
+const BEAT_LIST_OFFSET: int = 1
+const EXPORT_MENU_PDF: int = 0
+const EXPORT_MENU_HTML: int = 1
+const EXPORT_MENU_FOUNTAIN: int = 2
+const EXPORT_MENU_FDX: int = 3
+const EXPORT_MENU_MD: int = 4
+const EXPORT_MENU_JSON: int = 5
+const EXPORT_MENU_CSV: int = 6
+const EXPORT_MENU_ENGINE_BASE: int = 100
+const ENGINE_EXPORT_ORDER: Array[String] = ["ink", "yarn", "twee", "articy", "json"]
 const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
-const ED_PATH: String = "RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/"
+const ED_PATH: String = "RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorCenterMargin/EditorVBox/"
 const PRV_PATH: String = "RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel/PreviewVBox/"
 const METHOD_AI_DRAFT: StringName = &"draft_screenplay_beat"
 const _OL_PATH: String = "RootVBox/MainSplit/OutlinePanel/OutlineVBox/"
-const _ED_PATH: String = "RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/"
+const _ED_PATH: String = "RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorCenterMargin/EditorVBox/"
 const _TB_PATH: String = _ED_PATH + "FountainToolbar/"
 const _PR_PATH: String = "RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel/PreviewVBox/"
 
@@ -52,7 +64,9 @@ const SEARCH_DEBOUNCE_SEC: float = 0.15
 const AI_FLUSH_INTERVAL_SEC: float = 0.06
 const AUTOCOMPLETE_DEBOUNCE_SEC: float = 0.25
 const NAV_ROW: String = "RootVBox/MainSplit/OutlinePanel/OutlineVBox/NavBtnRow/"
-const ED_VB: String = "RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorVBox/"
+const ED_VB: String = "RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorCenterMargin/EditorVBox/"
+const TP_VB: String = ED_VB + "TitleCreditsScroll/TitleCreditsVBox/"
+const TP_GRID: String = TP_VB + "TitleCreditsGrid/"
 
 ## Maps machine-readable parser/importer error codes to localization keys in [LocV2].
 const IMPORT_ERROR_CODE_KEYS: Dictionary = {
@@ -100,10 +114,12 @@ var _page_est_rebuild_calls: int = 0
 var _dirty_seq: bool = false
 var _dirty_title: bool = false
 var _dirty_script: bool = false
+var _dirty_title_page: bool = false
+var _title_page_selected: bool = false
 var _structure_dirty: bool = false
 var _reparenting: bool = false
 var _split_mode_active: bool = false
-var _pre_split_preview_visible: bool = true
+var _pre_split_preview_visible: bool = false
 
 
 ## Line format cycle, autocomplete provider, and re-entrancy guards for `_script_edit`.
@@ -148,34 +164,59 @@ var _diag_panel: DiagnosticsPanelCls = null
 var _review_dialog: PostGenReviewDialogCls = null
 var _pending_proposals: Dictionary = {}
 
+@onready var _outline_toggle_btn: Button = $RootVBox/TopBar/TopRow/OutlineToggleBtn
 @onready var _scope_lbl: Label = $RootVBox/TopBar/TopRow/ScopeLabel
 @onready var _scope_opt: OptionButton = $RootVBox/TopBar/TopRow/ScopeOption
-@onready var _title_page_btn: Button = $RootVBox/TopBar/TopRow/TitlePageBtn
 @onready var _renumber_btn: Button = $RootVBox/TopBar/TopRow/RenumberBtn
 @onready var _preview_toggle_btn: Button = $RootVBox/TopBar/TopRow/PreviewToggleBtn
 @onready var _history_undo_btn: Button = $RootVBox/TopBar/TopRow/HistoryUndoBtn
+@onready var _page_count_badge: Label = $RootVBox/TopBar/TopRow/PageCountBadge
 @onready var _import_btn: Button = $RootVBox/TopBar/TopRow/ImportScriptBtn
-@onready var _exp_fountain_btn: Button = $RootVBox/TopBar/TopRow/ExportFountainBtn
-@onready var _exp_fdx_btn: Button = $RootVBox/TopBar/TopRow/ExportFdxBtn
-@onready var _exp_md_btn: Button = $RootVBox/TopBar/TopRow/ExportMdBtn
-@onready var _exp_json_btn: Button = $RootVBox/TopBar/TopRow/ExportJsonBtn
-@onready var _exp_csv_btn: Button = $RootVBox/TopBar/TopRow/ExportCsvBtn
-@onready var _exp_pdf_btn: Button = $RootVBox/TopBar/TopRow/ExportPdfBtn
-@onready var _exp_html_btn: Button = $RootVBox/TopBar/TopRow/ExportHtmlBtn
-@onready var _exp_engine_btn: MenuButton = $RootVBox/TopBar/TopRow/ExportEngineBtn
-@onready var _credit_lbl: Label = $RootVBox/CreditBar/CreditLbl
-@onready var _credit_edit: LineEdit = $RootVBox/CreditBar/CreditEdit
-@onready var _author_lbl: Label = $RootVBox/CreditBar/AuthorLbl
-@onready var _author_edit: LineEdit = $RootVBox/CreditBar/AuthorEdit
-@onready var _page_count_badge: Label = $RootVBox/CreditBar/PageCountBadge
+## Consolidated 2-click Export MenuButton (node kept as ExportPdfBtn for test_screenplay_pdf compat).
+@onready var _export_menu_btn: MenuButton = $RootVBox/TopBar/TopRow/ExportPdfBtn
 @onready var _outline_panel: PanelContainer = $RootVBox/MainSplit/OutlinePanel
 @onready var _editor_panel: PanelContainer = $RootVBox/MainSplit/EditorPreviewSplit/EditorPanel
+@onready var _editor_center_margin: MarginContainer = (
+	$RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorCenterMargin
+)
 @onready var _outline_hdr: Label = $RootVBox/MainSplit/OutlinePanel/OutlineVBox/OutlineHeader
 @onready var _search_edit: LineEdit = $RootVBox/MainSplit/OutlinePanel/OutlineVBox/SearchEdit
+@onready var _outline_new_beat_btn: Button = (
+	$RootVBox/MainSplit/OutlinePanel/OutlineVBox/OutlineNewBeatBtn
+)
 @onready var _beat_list: ItemList = $RootVBox/MainSplit/OutlinePanel/OutlineVBox/BeatList
 @onready var _prev_btn: Button = get_node(NAV_ROW + "PrevBeatBtn") as Button
 @onready var _next_btn: Button = get_node(NAV_ROW + "NextBeatBtn") as Button
 @onready var _empty_hint: Label = get_node(ED_VB + "EmptyHintLabel") as Label
+@onready var _title_credits_scroll: ScrollContainer = (
+	get_node(ED_VB + "TitleCreditsScroll") as ScrollContainer
+)
+@onready var _title_credits_hdr: Label = get_node(TP_VB + "TitleCreditsHeader") as Label
+@onready var _title_credits_hint: Label = get_node(TP_VB + "TitleCreditsHint") as Label
+@onready var _inline_tp_title_lbl: Label = get_node(TP_GRID + "InlineTpTitleLbl") as Label
+@onready var _inline_tp_title_edit: LineEdit = get_node(TP_GRID + "InlineTpTitleEdit") as LineEdit
+@onready var _inline_tp_credit_lbl: Label = get_node(TP_GRID + "InlineTpCreditLbl") as Label
+@onready var _inline_tp_credit_edit: LineEdit = get_node(TP_GRID + "InlineTpCreditEdit") as LineEdit
+@onready var _inline_tp_author_lbl: Label = get_node(TP_GRID + "InlineTpAuthorLbl") as Label
+@onready var _inline_tp_author_edit: LineEdit = get_node(TP_GRID + "InlineTpAuthorEdit") as LineEdit
+@onready var _inline_tp_screenplay_lbl: Label = get_node(TP_GRID + "InlineTpScreenplayLbl") as Label
+@onready var _inline_tp_screenplay_edit: LineEdit = (
+	get_node(TP_GRID + "InlineTpScreenplayEdit") as LineEdit
+)
+@onready var _inline_tp_story_lbl: Label = get_node(TP_GRID + "InlineTpStoryLbl") as Label
+@onready var _inline_tp_story_edit: LineEdit = get_node(TP_GRID + "InlineTpStoryEdit") as LineEdit
+@onready var _inline_tp_based_on_lbl: Label = get_node(TP_GRID + "InlineTpBasedOnLbl") as Label
+@onready var _inline_tp_based_on_edit: LineEdit = (
+	get_node(TP_GRID + "InlineTpBasedOnEdit") as LineEdit
+)
+@onready var _inline_tp_date_lbl: Label = get_node(TP_GRID + "InlineTpDateLbl") as Label
+@onready var _inline_tp_date_edit: LineEdit = get_node(TP_GRID + "InlineTpDateEdit") as LineEdit
+@onready var _inline_tp_contact_lbl: Label = get_node(TP_GRID + "InlineTpContactLbl") as Label
+@onready var _inline_tp_contact_edit: LineEdit = (
+	get_node(TP_GRID + "InlineTpContactEdit") as LineEdit
+)
+@onready var _inline_tp_notes_lbl: Label = get_node(TP_GRID + "InlineTpNotesLbl") as Label
+@onready var _inline_tp_notes_edit: TextEdit = get_node(TP_GRID + "InlineTpNotesEdit") as TextEdit
 @onready var _beat_hdr_row: HFlowContainer = get_node(ED_VB + "BeatHeaderRow") as HFlowContainer
 @onready var _seq_edit: LineEdit = get_node(ED_VB + "BeatHeaderRow/SeqCodeEdit") as LineEdit
 @onready var _title_edit: LineEdit = get_node(ED_VB + "BeatHeaderRow/CustomTitleEdit") as LineEdit
@@ -188,6 +229,7 @@ var _pending_proposals: Dictionary = {}
 @onready var _fmt_char_btn: Button = get_node(FMT_TB + "FmtCharBtn") as Button
 @onready var _fmt_paren_btn: Button = get_node(FMT_TB + "FmtParenBtn") as Button
 @onready var _fmt_dialogue_btn: Button = get_node(FMT_TB + "FmtDialogueBtn") as Button
+@onready var _new_beat_btn: Button = get_node(FMT_TB + "NewBeatBtn") as Button
 @onready var _fmt_trans_btn: Button = get_node(FMT_TB + "FmtTransBtn") as Button
 @onready var _fmt_note_btn: Button = get_node(FMT_TB + "FmtNoteBtn") as Button
 @onready var _ai_draft_btn: Button = get_node(FMT_TB + "AiDraftBtn") as Button
@@ -260,9 +302,12 @@ func _ready() -> void:
 	_configure_script_edit()
 	_connect_ui_signals()
 	_bind_event_signals(true)
+	_preview_panel.visible = _preview_toggle_btn.button_pressed
+	_outline_panel.visible = _outline_toggle_btn.button_pressed
 	_apply_editor_font_size()
 	_apply_localization()
 	_reload_project(DataStore.active_project_id, true)
+	call_deferred(&"_update_editor_column_margins")
 ## Reconnects global [Events] signals when reparented between TabContainer and split dock.
 func _enter_tree() -> void:
 	if _script_edit != null:
@@ -286,18 +331,25 @@ func set_split_mode(enabled: bool) -> void:
 		_outline_panel.custom_minimum_size.x = 160.0
 		_editor_panel.custom_minimum_size.x = 280.0
 		_preview_panel.custom_minimum_size.x = 200.0
-		_credit_edit.custom_minimum_size.x = 100.0
-		_author_edit.custom_minimum_size.x = 120.0
 		_scope_opt.custom_minimum_size.x = 150.0
 	else:
 		_outline_panel.custom_minimum_size.x = 240.0
 		_editor_panel.custom_minimum_size.x = 360.0
 		_preview_panel.custom_minimum_size.x = 280.0
-		_credit_edit.custom_minimum_size.x = 160.0
-		_author_edit.custom_minimum_size.x = 220.0
-		_scope_opt.custom_minimum_size.x = 210.0
+		_scope_opt.custom_minimum_size.x = 200.0
 		if _preview_toggle_btn.button_pressed != _pre_split_preview_visible:
 			_preview_toggle_btn.button_pressed = _pre_split_preview_visible
+	call_deferred(&"_update_editor_column_margins")
+
+
+## Centers the screenplay editor column at max width `EDITOR_MAX_COLUMN_WIDTH` (~820px).
+func _update_editor_column_margins() -> void:
+	if _editor_center_margin == null:
+		return
+	var avail_w: float = _editor_center_margin.size.x
+	var side_pad: int = maxi(0, int(floor((avail_w - EDITOR_MAX_COLUMN_WIDTH) * 0.5)))
+	_editor_center_margin.add_theme_constant_override(&"margin_left", side_pad)
+	_editor_center_margin.add_theme_constant_override(&"margin_right", side_pad)
 func _setup_timers() -> void:
 	_preview_debounce_timer = _make_timer(PREVIEW_DEBOUNCE_SEC, _on_preview_debounce_timeout)
 	_search_debounce_timer = _make_timer(SEARCH_DEBOUNCE_SEC, _on_search_debounce_timeout)
@@ -375,43 +427,34 @@ func _set_editor_font_size(target_size: int) -> void:
 
 ## Asserts mandatory @onready UI node references are valid.
 func _verify_invariants() -> void:
-	assert(_scope_opt != null and _title_page_btn != null and _renumber_btn != null)
-	assert(_preview_toggle_btn != null and _exp_fountain_btn != null and _exp_md_btn != null)
-	assert(_exp_html_btn != null and _exp_engine_btn != null and _search_edit != null)
+	assert(_outline_toggle_btn != null and _scope_opt != null and _renumber_btn != null)
+	assert(_preview_toggle_btn != null and _export_menu_btn != null and _search_edit != null)
 	assert(_beat_list != null and _prev_btn != null and _next_btn != null and _empty_hint != null)
 	assert(_seq_edit != null and _title_edit != null and _coord_badge != null)
-
-	assert(_exp_json_btn != null and _exp_csv_btn != null and _exp_html_btn != null)
-	assert(_exp_pdf_btn != null and _pdf_export_dialog != null)
-	assert(_search_edit != null and _beat_list != null and _prev_btn != null and _next_btn != null)
-	assert(_empty_hint != null and _seq_edit != null and _title_edit != null and _coord_badge != null)
-	assert(_jump_btn != null and _tags_badge != null and _credit_edit != null)
-	assert(_author_edit != null and _credit_lbl != null and _author_lbl != null)
+	assert(_outline_new_beat_btn != null and _new_beat_btn != null and _editor_center_margin != null)
+	assert(_title_credits_scroll != null and _inline_tp_title_edit != null)
+	assert(_inline_tp_screenplay_edit != null and _inline_tp_story_edit != null)
+	assert(_inline_tp_based_on_edit != null and _inline_tp_notes_edit != null)
+	assert(_pdf_export_dialog != null and _jump_btn != null and _tags_badge != null)
 	assert(_ai_draft_btn != null and _script_edit != null and _status_lbl != null)
 	assert(_open_settings_btn != null and _preview_panel != null and _mode_beat_btn != null)
 	assert(_mode_full_btn != null and _preview_rich != null)
 	assert(_tp_dialog != null and _renumber_dialog != null and _export_dialog != null)
-	assert(_import_btn != null and _exp_fdx_btn != null and _page_count_badge != null)
+	assert(_import_btn != null and _page_count_badge != null)
 	assert(_import_dialog != null and _import_mode_dialog != null)
 
 ## Connects local UI widget signals to private handlers.
 func _connect_ui_signals() -> void:
+	_outline_toggle_btn.toggled.connect(_on_outline_toggled)
+	_editor_center_margin.resized.connect(_update_editor_column_margins)
 	_scope_opt.item_selected.connect(_on_scope_selected)
 	ThemeBuilder.bind_option_tooltip(_scope_opt)
-	_title_page_btn.pressed.connect(_on_title_page_pressed)
 	_renumber_btn.pressed.connect(_on_renumber_pressed)
 	_preview_toggle_btn.toggled.connect(_on_preview_toggled)
 	_history_undo_btn.pressed.connect(func() -> void: DataStore.undo_project())
 	visibility_changed.connect(_on_visibility_changed)
 	_import_btn.pressed.connect(_on_import_pressed)
-	_exp_fountain_btn.pressed.connect(func() -> void: _export_script("fountain"))
-	_exp_fdx_btn.pressed.connect(func() -> void: _export_script("fdx"))
-	_exp_md_btn.pressed.connect(func() -> void: _export_script("md"))
-	_exp_json_btn.pressed.connect(func() -> void: _export_script("json"))
-	_exp_csv_btn.pressed.connect(func() -> void: _export_script("csv"))
-	_exp_pdf_btn.pressed.connect(_on_export_pdf_pressed)
-	_exp_html_btn.pressed.connect(func() -> void: _export_script("html"))
-	_exp_engine_btn.get_popup().id_pressed.connect(_on_export_engine_selected)
+	_export_menu_btn.get_popup().id_pressed.connect(_on_export_menu_selected)
 	_export_dialog.file_selected.connect(_on_export_file_selected)
 	_export_dialog.canceled.connect(_on_export_dialog_canceled)
 	_import_dialog.file_selected.connect(_on_import_file_selected)
@@ -420,6 +463,7 @@ func _connect_ui_signals() -> void:
 	_import_append_btn = _import_mode_dialog.add_button("", false, "append_current")
 	_import_mode_dialog.custom_action.connect(_on_import_mode_custom_action)
 	_search_edit.text_changed.connect(_on_search_changed)
+	_outline_new_beat_btn.pressed.connect(_on_new_beat_pressed)
 	_beat_list.item_selected.connect(_on_beat_selected)
 	_prev_btn.pressed.connect(func() -> void: _step_beat(-1))
 	_next_btn.pressed.connect(func() -> void: _step_beat(1))
@@ -430,10 +474,13 @@ func _connect_ui_signals() -> void:
 	_title_edit.focus_exited.connect(_commit_title_edit)
 	_title_edit.text_submitted.connect(func(_t: String) -> void: _commit_title_edit())
 	_jump_btn.pressed.connect(_on_jump_to_table_pressed)
-	_credit_edit.focus_exited.connect(_commit_credit_bar)
-	_credit_edit.text_submitted.connect(func(_t: String) -> void: _commit_credit_bar())
-	_author_edit.focus_exited.connect(_commit_credit_bar)
-	_author_edit.text_submitted.connect(func(_t: String) -> void: _commit_credit_bar())
+	for tp_le: LineEdit in _get_inline_title_line_edits():
+		tp_le.text_changed.connect(func(_t: String) -> void: _mark_title_page_dirty())
+		tp_le.focus_exited.connect(_commit_inline_title_page)
+		tp_le.text_submitted.connect(func(_t: String) -> void: _commit_inline_title_page())
+	_inline_tp_notes_edit.text_changed.connect(_mark_title_page_dirty)
+	_inline_tp_notes_edit.focus_exited.connect(_commit_inline_title_page)
+	TextEditFocusHelperCls.install_tab_traversal(_inline_tp_notes_edit)
 	_script_edit.text_changed.connect(_on_script_text_changed)
 	_script_edit.focus_exited.connect(_commit_script_edit)
 	_script_edit.gui_input.connect(_on_script_gui_input)
@@ -443,6 +490,7 @@ func _connect_ui_signals() -> void:
 	_fmt_char_btn.pressed.connect(func() -> void: _apply_line_format(FMT_CHARACTER))
 	_fmt_paren_btn.pressed.connect(func() -> void: _apply_line_format(FMT_PAREN))
 	_fmt_dialogue_btn.pressed.connect(func() -> void: _apply_line_format(FMT_DIALOGUE))
+	_new_beat_btn.pressed.connect(_on_new_beat_pressed)
 	_fmt_trans_btn.pressed.connect(func() -> void: _apply_line_format(FMT_TRANSITION))
 	_fmt_note_btn.pressed.connect(_insert_fountain_note)
 	_ai_draft_btn.pressed.connect(_on_ai_draft_pressed)
@@ -495,23 +543,98 @@ func _bind_event_signals(do_connect: bool) -> void:
 		elif not do_connect and sig.is_connected(cb):
 			sig.disconnect(cb)
 
+## Returns localized string for `key`, falling back to EN/RU literal if key is not yet in Loc.
+func _loc_or(key: String, fallback_en: String, fallback_ru: String) -> String:
+	var val: String = Loc.t(key)
+	if val != key:
+		return val
+	return fallback_ru if DataStore.language == "ru" else fallback_en
+
+
+## Populates the consolidated 2-click `Export ▾` popup menu with all formats + Game Engines.
+func _populate_export_menu() -> void:
+	var popup: PopupMenu = _export_menu_btn.get_popup()
+	popup.clear()
+	var is_ru: bool = DataStore.language == "ru"
+	popup.add_item(
+		_loc_or("script_export_menu_pdf", "PDF Screenplay (.pdf)", "Сценарий PDF (.pdf)"),
+		EXPORT_MENU_PDF
+	)
+	popup.add_item(
+		_loc_or("script_export_menu_html", "HTML Printable (.html)", "HTML для печати (.html)"),
+		EXPORT_MENU_HTML
+	)
+	popup.add_item(
+		_loc_or("script_export_menu_fountain", "Fountain (.fountain)", "Fountain (.fountain)"),
+		EXPORT_MENU_FOUNTAIN
+	)
+	popup.add_item(
+		_loc_or("script_export_menu_fdx", "Final Draft (.fdx)", "Final Draft (.fdx)"),
+		EXPORT_MENU_FDX
+	)
+	popup.add_item(
+		_loc_or("script_export_menu_md", "Markdown (.md)", "Markdown (.md)"),
+		EXPORT_MENU_MD
+	)
+	popup.add_item(
+		_loc_or("script_export_menu_json", "JSON (.json)", "JSON (.json)"),
+		EXPORT_MENU_JSON
+	)
+	popup.add_item(
+		_loc_or("script_export_menu_csv", "CSV (.csv)", "CSV (.csv)"),
+		EXPORT_MENU_CSV
+	)
+	popup.add_separator(
+		_loc_or("script_export_engines_sep", "Game Engines", "Игровые движки")
+	)
+	var eng_labels: Dictionary = {
+		"ink": ["Ink (.ink)", "Ink (.ink)"],
+		"yarn": ["Yarn Spinner (.yarn)", "Yarn Spinner (.yarn)"],
+		"twee": ["Twine (.twee)", "Twine (.twee)"],
+		"articy": ["articy:draft (.articy.json)", "articy:draft (.articy.json)"],
+		"json": ["Narrative JSON (.json)", "Нарративный JSON (.json)"]
+	}
+	for i: int in range(ENGINE_EXPORT_ORDER.size()):
+		var fid: String = ENGINE_EXPORT_ORDER[i]
+		var pair: Array = eng_labels[fid]
+		popup.add_item(str(pair[1] if is_ru else pair[0]), EXPORT_MENU_ENGINE_BASE + i)
+
+
 ## Updates all static labels and button text to match the active EN/RU language.
 func _apply_localization() -> void:
+	_outline_toggle_btn.text = _loc_or("script_navigator_toggle_btn", "Navigator", "Навигатор")
 	_scope_lbl.text = Loc.t("chapter_lbl")
-	_title_page_btn.text = Loc.t("script_title_page_btn")
 	_renumber_btn.text = Loc.t("script_renumber_btn")
 	_preview_toggle_btn.text = Loc.t("script_preview_btn")
 	_history_undo_btn.text = Loc.t("history_undo_action_btn")
 	_history_undo_btn.tooltip_text = Loc.t("history_undo_action_tip")
 	_import_btn.text = Loc.t("script_import_btn")
-	_exp_fountain_btn.text = Loc.t("script_export_fountain")
-	_exp_fdx_btn.text = Loc.t("script_export_fdx")
-	_exp_md_btn.text = Loc.t("script_export_md")
-	_exp_json_btn.text = Loc.t("script_export_json")
-	_exp_csv_btn.text = Loc.t("script_export_csv")
-	_exp_pdf_btn.text = Loc.t("script_export_pdf")
-	_exp_html_btn.text = Loc.t("script_export_html")
-	_exp_engine_btn.text = Loc.t("script_export_engine")
+	_export_menu_btn.text = _loc_or("script_export_menu_btn", "Export ▾", "Экспорт ▾")
+	_populate_export_menu()
+	var new_beat_lbl: String = _loc_or("script_new_beat_btn", "+ New Beat", "+ Новый бит")
+	_outline_new_beat_btn.text = new_beat_lbl
+	_new_beat_btn.text = new_beat_lbl
+	_title_credits_hdr.text = _loc_or(
+		"script_title_credits_item", "Title & Credits", "Титульный лист и авторы"
+	)
+	_title_credits_hint.text = _loc_or(
+		"script_title_credits_hint",
+		"Saved with the project and emitted in Fountain, Printable HTML, and PDF exports.",
+		"Сохраняется в проекте и попадает в экспорт Fountain, HTML и PDF."
+	)
+	_inline_tp_title_lbl.text = Loc.t("script_tp_title_lbl")
+	_inline_tp_credit_lbl.text = Loc.t("script_credit_lbl")
+	_inline_tp_credit_edit.placeholder_text = Loc.t("script_credit_ph")
+	_inline_tp_author_lbl.text = Loc.t("script_author_lbl")
+	_inline_tp_author_edit.placeholder_text = Loc.t("script_author_ph")
+	_inline_tp_screenplay_lbl.text = _loc_or(
+		"script_tp_screenplay_lbl", "Screenplay by:", "Сценарий:"
+	)
+	_inline_tp_story_lbl.text = _loc_or("script_tp_story_lbl", "Story by:", "Сюжет:")
+	_inline_tp_based_on_lbl.text = _loc_or("script_tp_based_on_lbl", "Based on:", "По мотивам:")
+	_inline_tp_date_lbl.text = Loc.t("script_tp_date_lbl")
+	_inline_tp_contact_lbl.text = Loc.t("script_tp_contact_lbl")
+	_inline_tp_notes_lbl.text = Loc.t("script_tp_notes_lbl")
 	_tp_title_lbl.text = Loc.t("script_tp_title_lbl")
 	_tp_credit_lbl.text = Loc.t("script_credit_lbl")
 	_tp_author_lbl.text = Loc.t("script_author_lbl")
@@ -525,16 +648,11 @@ func _apply_localization() -> void:
 	_import_mode_dialog.ok_button_text = Loc.t("script_import_new_ch_btn")
 	if _import_append_btn != null:
 		_import_append_btn.text = Loc.t("script_import_append_btn")
-	NarrativeExporterCls.populate_export_popup(_exp_engine_btn.get_popup(), DataStore.language)
 	_search_edit.placeholder_text = Loc.t("script_search_ph")
 	_prev_btn.text = Loc.t("script_prev_btn")
 	_next_btn.text = Loc.t("script_next_btn")
 	_open_settings_btn.text = Loc.t("open_ai_settings_btn")
 	_empty_hint.text = Loc.t("script_empty_hint")
-	_credit_lbl.text = Loc.t("script_credit_lbl")
-	_credit_edit.placeholder_text = Loc.t("script_credit_ph")
-	_author_lbl.text = Loc.t("script_author_lbl")
-	_author_edit.placeholder_text = Loc.t("script_author_ph")
 	_title_edit.placeholder_text = Loc.t("script_custom_title_ph")
 	_jump_btn.text = Loc.t("script_jump_table_btn")
 	_ai_draft_btn.text = (
@@ -568,7 +686,7 @@ func _apply_localization() -> void:
 	_script_edit.placeholder_text = ShortcutHelperCls.format_shortcut(Loc.t("script_editor_ph"))
 	_apply_shortcut_tooltips()
 	_populate_scope_options()
-	_rebuild_beat_list(false)
+	_rebuild_beat_list(true)
 	_refresh_preview(false)
 	_refresh_page_estimate()
 
@@ -597,8 +715,9 @@ func _reload_project(
 	if project_id.is_empty():
 		_project = {}
 		_current_beat = {}
+		_title_page_selected = false
 		_filtered_beats.clear()
-		_sync_credit_bar_from_project()
+		_sync_inline_title_page_from_project()
 		_populate_scope_options()
 		_rebuild_beat_list(false)
 		_set_editor_enabled(false)
@@ -609,10 +728,11 @@ func _reload_project(
 	_project = loaded
 	if reset_scope:
 		_scope_chapter_id = ""
+		_title_page_selected = false
 	elif not _scope_chapter_id.is_empty():
 		if ProjectSchemaCls.find_chapter_index(_project, _scope_chapter_id) < 0:
 			_scope_chapter_id = ""
-	_sync_credit_bar_from_project(preserve_dirty)
+	_sync_inline_title_page_from_project(preserve_dirty)
 	_populate_scope_options()
 	_refresh_autocomplete_index()
 	_rebuild_beat_list(true, true, preserve_dirty)
@@ -644,13 +764,23 @@ func _populate_scope_options() -> void:
 	_scope_opt.select(selected_idx)
 	ThemeBuilder.sync_option_tooltip(_scope_opt)
 
-## Filters beats by chapter scope and search query, updates [ItemList], and keeps selection.
+## Filters beats by chapter scope and search query, pins Title & Credits at index 0, keeps selection.
 func _rebuild_beat_list(
 	preserve_selection: bool, force_reload_current: bool = false, preserve_dirty: bool = false
 ) -> void:
 	var prev_key: String = _get_beat_key(_current_beat) if preserve_selection else ""
+	var was_title_sel: bool = _title_page_selected and preserve_selection
 	_filtered_beats.clear()
 	_beat_list.clear()
+	if _project.is_empty():
+		_current_beat = {}
+		_title_page_selected = false
+		_set_editor_enabled(false)
+		_refresh_preview()
+		return
+	_beat_list.add_item(
+		_loc_or("script_title_credits_item", "Title & Credits", "Титульный лист и авторы")
+	)
 	var query: String = _search_edit.text.strip_edges().to_lower()
 	var beats: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(
 		_project, _scope_chapter_id
@@ -667,17 +797,24 @@ func _rebuild_beat_list(
 		_beat_list.add_item(label)
 		if not prev_key.is_empty() and b_key == prev_key:
 			restore_idx = idx
+	if was_title_sel:
+		_beat_list.select(TITLE_ITEM_INDEX)
+		_show_title_page_inline(preserve_dirty)
+		return
 	if _filtered_beats.is_empty():
 		_current_beat = {}
+		_title_page_selected = false
 		_set_editor_enabled(false)
 		_refresh_preview()
 		return
 	var target_idx: int = restore_idx if restore_idx >= 0 else 0
-	_beat_list.select(target_idx)
+	_beat_list.select(target_idx + BEAT_LIST_OFFSET)
 	if preserve_selection and not force_reload_current and restore_idx >= 0:
+		_title_page_selected = false
 		_set_editor_enabled(true)
 		return
 	var keep_dirty: bool = preserve_dirty and preserve_selection and restore_idx >= 0
+	_title_page_selected = false
 	_load_beat_into_editor(_filtered_beats[target_idx], keep_dirty)
 ## Returns true if `beat` or its script matches the lowercase search substring `query`.
 func _beat_matches_query(
@@ -715,6 +852,7 @@ func _load_beat_into_editor(beat: Dictionary, preserve_dirty: bool = false) -> v
 		_clear_dirty_flags()
 		_last_cycled_line = -1
 		_last_cycled_stage = -1
+	_title_page_selected = false
 	_set_editor_enabled(true)
 	var next_seq: String = str(beat.get("seq_code", ""))
 	if not keep_seq and _seq_edit.text != next_seq:
@@ -746,18 +884,32 @@ func _load_beat_into_editor(beat: Dictionary, preserve_dirty: bool = false) -> v
 	_refresh_preview(false)
 	_refresh_page_estimate()
 	_run_fountain_diagnostics(_script_edit.text if keep_script else body)
-## Toggles editor interactivity and empty-state guidance label.
+## Toggles editor interactivity, inline Title & Credits form, and empty-state guidance label.
 func _set_editor_enabled(has_beat: bool) -> void:
-	_empty_hint.visible = not has_beat
-	_beat_hdr_row.visible = has_beat
-	_tags_badge.visible = has_beat
-	_fmt_toolbar.visible = has_beat
-	_ai_steering_drawer.visible = has_beat and _ai_steer_toggle_btn.button_pressed
-	_script_edit.visible = has_beat
-	_prev_btn.disabled = _filtered_beats.size() <= 1
-	_next_btn.disabled = _filtered_beats.size() <= 1
-	if not has_beat:
+	var show_tp: bool = _title_page_selected and not _project.is_empty()
+	_title_credits_scroll.visible = show_tp
+	_empty_hint.visible = not has_beat and not show_tp
+	_beat_hdr_row.visible = has_beat and not show_tp
+	_tags_badge.visible = has_beat and not show_tp
+	_fmt_toolbar.visible = has_beat and not show_tp
+	_ai_steering_drawer.visible = (
+		has_beat and not show_tp and _ai_steer_toggle_btn.button_pressed
+	)
+	_script_edit.visible = has_beat and not show_tp
+	var can_nav: bool = _beat_list.item_count > 1
+	_prev_btn.disabled = not can_nav
+	_next_btn.disabled = not can_nav
+	if not has_beat or show_tp:
 		_diag_panel.clear_report()
+
+
+## Displays the inline Title & Credits form inside the center column.
+func _show_title_page_inline(preserve_focused: bool = false) -> void:
+	_title_page_selected = true
+	_current_beat = {}
+	_sync_inline_title_page_from_project(preserve_focused)
+	_set_editor_enabled(false)
+	_refresh_preview(false)
 ## Builds localized KGB beat tag summary string for the current cell.
 
 
@@ -780,7 +932,7 @@ func _build_kgb_tags_text(beat: Dictionary) -> String:
 
 ## Flushes pending edits across all fields and clears dirty flags; returns true if anything saved.
 func _flush_all_dirty() -> bool:
-	var saved: bool = _commit_credit_bar()
+	var saved: bool = _commit_inline_title_page()
 	if _current_beat.is_empty():
 		return saved
 	saved = _commit_seq_edit() or saved
@@ -896,7 +1048,9 @@ func _refresh_current_outline_label() -> void:
 			_filtered_beats[i]["seq_code"] = _current_beat.get("seq_code", "")
 			_filtered_beats[i]["custom_title"] = _current_beat.get("custom_title", "")
 			_filtered_beats[i]["notes"] = _current_beat.get("notes", "")
-			_beat_list.set_item_text(i, _format_outline_item(_filtered_beats[i]))
+			_beat_list.set_item_text(
+				i + BEAT_LIST_OFFSET, _format_outline_item(_filtered_beats[i])
+			)
 			break
 
 ## Renders live Fountain BBCode preview for either the current beat or the full scoped script.
@@ -905,6 +1059,8 @@ func _refresh_preview(update_page_est: bool = true) -> void:
 		_preview_debounce_timer.stop()
 	if not _preview_panel.visible:
 		_preview_stale = true
+		if update_page_est:
+			_refresh_page_estimate()
 		return
 	_preview_stale = false
 	if _project.is_empty():
@@ -1015,8 +1171,10 @@ func _refresh_page_estimate() -> void:
 	else:
 		_page_count_badge.text = Loc.t("script_page_est_fmt") % [pages, mins]
 
-## Builds Fountain text for the currently selected beat including live header and body.
+## Builds Fountain text for the currently selected beat (or Title & Credits when item 0 is active).
 func _build_current_beat_preview_fountain() -> String:
+	if _title_page_selected and not _project.is_empty():
+		return ScreenplayModelCls.format_title_page_fountain(_project)
 	if _current_beat.is_empty():
 		return ""
 	var bids: Array[int] = _to_int_array(_current_beat.get("beat_ids"))
@@ -1074,22 +1232,15 @@ func _strip_fountain_markers(line: String) -> String:
 	return text
 
 ## Exports the current scoped project as screenplay or game-engine narrative format.
-
-## Exports the current scoped project as `.fountain`, `.md`, `.json`, `.csv`, or `.html`.
-func _export_script(fmt: String) -> void:
+func _export_script(fmt: String, force_engine: bool = false) -> void:
 	if _project.is_empty():
 		return
 	_flush_all_dirty()
-	var stem: String = str(_project.get("title", "screenplay")).strip_edges()
-	if not _scope_chapter_id.is_empty():
-		var ch_idx: int = ProjectSchemaCls.find_chapter_index(_project, _scope_chapter_id)
-		var chapters_var: Variant = _project.get("chapters")
-		if ch_idx >= 0 and chapters_var is Array:
-			var ch_var: Variant = (chapters_var as Array)[ch_idx]
-			if ch_var is Dictionary:
-				var ch_dict: Dictionary = ch_var
-				stem += "_" + str(ch_dict.get("title", "chapter"))
-	var is_eng: bool = NarrativeExporterCls.is_supported_format(fmt)
+	var stem: String = _build_export_stem()
+	var is_eng: bool = (
+		force_engine
+		or (fmt in ["ink", "yarn", "twee", "articy"] and NarrativeExporterCls.is_supported_format(fmt))
+	)
 	var ext: String = (
 		NarrativeExporterCls.get_format_extension(fmt) if is_eng
 		else (fmt if fmt in ["fountain", "fdx", "md", "json", "csv"] else "html")
@@ -1134,8 +1285,6 @@ func _export_script(fmt: String) -> void:
 			)
 		)
 	)
-	for bad_char: String in ["/", "\\", ":", "*", "?", "\"", "<", ">", "|", ".."]:
-		stem = stem.replace(bad_char, "_")
 	var export_dir: String = DataStore.md_export_dir.strip_edges()
 	if export_dir.is_empty():
 		export_dir = DataStore.Tools.get_default_md_export_dir()
@@ -1145,7 +1294,7 @@ func _export_script(fmt: String) -> void:
 			_export_dialog.current_dir = export_dir
 	_export_dialog.title = Loc.t("script_export_dialog_title")
 	_export_dialog.filters = PackedStringArray([filter_str])
-	_export_dialog.current_file = "%s.%s" % ["screenplay" if stem.is_empty() else stem, ext]
+	_export_dialog.current_file = "%s.%s" % [stem, ext]
 	_export_dialog.popup_centered()
 
 ## Writes the queued screenplay export (text or async/binary PDF) to the chosen path.
@@ -1160,12 +1309,15 @@ func _on_export_file_selected(path: String) -> void:
 		return
 	if not target_path.to_lower().ends_with("." + ext):
 		target_path += "." + ext
+	var parent_dir: String = ProjectSettings.globalize_path(target_path).get_base_dir()
+	if not parent_dir.is_empty():
+		DirAccess.make_dir_recursive_absolute(parent_dir)
 	if ext == "pdf" and binary_data.is_empty() and not pdf_opts.is_empty():
 		if _project.is_empty() or _pdf_export_busy:
 			return
 		_pdf_export_busy = true
-		if is_instance_valid(_exp_pdf_btn):
-			_exp_pdf_btn.disabled = true
+		if is_instance_valid(_export_menu_btn):
+			_export_menu_btn.disabled = true
 		_set_status(Loc.t("status_exporting_pdf"), false)
 		DataStore.export_screenplay_pdf_async(
 			_project, _scope_chapter_id, DataStore.language,
@@ -1182,7 +1334,8 @@ func _on_export_file_selected(path: String) -> void:
 		return
 	var saved_path: String = DataStore.export_text_file(target_path, ext, content, true)
 	_set_status(
-		"Export failed (.%s)" % ext if saved_path.is_empty() else "Exported: %s" % saved_path,
+		Loc.t("status_export_failed") % ext if saved_path.is_empty()
+		else Loc.t("status_exported_file") % saved_path,
 		saved_path.is_empty()
 	)
 func _on_export_dialog_canceled() -> void:
@@ -1197,7 +1350,7 @@ func _on_export_pdf_pressed() -> void:
 	if _project.is_empty() or _pdf_export_busy:
 		return
 	FocusLifecycleCls.open_modal(
-		_pdf_export_dialog, _pdf_export_dialog.get_ok_button(), _exp_pdf_btn
+		_pdf_export_dialog, _pdf_export_dialog.get_ok_button(), _export_menu_btn
 	)
 
 
@@ -1237,8 +1390,8 @@ func _on_pdf_export_completed(res: Dictionary) -> void:
 	if not is_instance_valid(self):
 		return
 	_pdf_export_busy = false
-	if is_instance_valid(_exp_pdf_btn):
-		_exp_pdf_btn.disabled = false
+	if is_instance_valid(_export_menu_btn):
+		_export_menu_btn.disabled = false
 	var ok: bool = bool(res.get("ok", false))
 	var saved_path: String = str(res.get("path", ""))
 	var succeeded: bool = ok and not saved_path.is_empty()
@@ -1263,19 +1416,18 @@ func _build_export_stem() -> String:
 		stem = stem.replace(bad_char, "_")
 	return "screenplay" if stem.is_empty() else stem
 
-## Steps selection backward or forward in the filtered navigator list.
+## Steps selection backward or forward in the Sequence Navigator (including Title & Credits).
 func _step_beat(delta: int) -> void:
-	if _filtered_beats.is_empty():
+	if _beat_list.item_count <= 1:
 		return
 	var selected: PackedInt32Array = _beat_list.get_selected_items()
 	var cur_idx: int = selected[0] if selected.size() > 0 else 0
-	var next_idx: int = clampi(cur_idx + delta, 0, _filtered_beats.size() - 1)
+	var next_idx: int = clampi(cur_idx + delta, 0, _beat_list.item_count - 1)
 	if next_idx == cur_idx:
 		return
-	_flush_all_dirty()
 	_beat_list.select(next_idx)
 	_beat_list.ensure_current_is_visible()
-	_load_beat_into_editor(_filtered_beats[next_idx])
+	_on_beat_selected(next_idx)
 
 ## Switches preview mode, displays status, marks field dirty, and builds beat script key.
 func _set_preview_mode(full_mode: bool) -> void:
@@ -1460,7 +1612,7 @@ func _apply_pending_import(mode: String) -> void:
 		if not focus_ch.is_empty() and mode == "new_chapter":
 			_scope_chapter_id = focus_ch
 		_invalidate_page_estimate_cache()
-		_sync_credit_bar_from_project()
+		_sync_inline_title_page_from_project()
 		_populate_scope_options()
 		_rebuild_beat_list(false, true)
 		_refresh_page_estimate()
@@ -1501,28 +1653,32 @@ func _get_title_page_dict(create_if_missing: bool) -> Dictionary:
 		return {}
 	var fresh: Dictionary = {
 		"title": str(_project.get("title", "")),
-		"credit": "Written by", "author": "", "draft_date": "",
-		"source": "", "contact": "", "copyright": "", "notes": ""
+		"credit": "Written by", "author": "", "screenplay_by": "", "story_by": "",
+		"based_on": "", "draft_date": "", "source": "", "contact": "",
+		"copyright": "", "notes": ""
 	}
 	scr["title_page"] = fresh
 	return fresh
 
-## Opens the title page editor dialog populated with current project metadata.
-func _on_title_page_pressed() -> void:
-	if _project.is_empty():
-		return
-	var tp: Dictionary = _get_title_page_dict(false)
-	_tp_title_edit.text = str(tp.get("title", _project.get("title", "")))
-	_tp_credit_edit.text = str(tp.get("credit", "Written by"))
-	_tp_author_edit.text = str(tp.get("author", ""))
-	_tp_source_edit.text = str(tp.get("source", ""))
-	_tp_date_edit.text = str(tp.get("draft_date", ""))
-	_tp_contact_edit.text = str(tp.get("contact", ""))
-	_tp_copyright_edit.text = str(tp.get("copyright", ""))
-	_tp_notes_edit.text = str(tp.get("notes", ""))
-	FocusLifecycleCls.open_modal(_tp_dialog, _tp_title_edit, _title_page_btn)
 
-## Saves title page fields into `_project["script"]["title_page"]` with a history snapshot.
+## Returns all inline Title & Credits LineEdit controls.
+func _get_inline_title_line_edits() -> Array[LineEdit]:
+	return [
+		_inline_tp_title_edit, _inline_tp_credit_edit, _inline_tp_author_edit,
+		_inline_tp_screenplay_edit, _inline_tp_story_edit, _inline_tp_based_on_edit,
+		_inline_tp_date_edit, _inline_tp_contact_edit
+	]
+
+
+## Marks the inline Title & Credits form dirty and schedules live preview refresh.
+func _mark_title_page_dirty() -> void:
+	if _loading_ui:
+		return
+	_dirty_title_page = true
+	_schedule_preview_refresh()
+
+
+## Saves title page dialog fields into `_project["script"]["title_page"]` with a history snapshot.
 func _on_title_page_confirmed() -> void:
 	var pid: String = DataStore.active_project_id
 	if pid.is_empty() or _project.is_empty():
@@ -1540,42 +1696,126 @@ func _on_title_page_confirmed() -> void:
 		pid, {"script": _project["script"]}, "Edit title page", SOURCE_TAB
 	)
 	if not saved.is_empty():
-		_sync_credit_bar_from_project()
+		_sync_inline_title_page_from_project()
 		_set_status(Loc.t("script_saved_title_page"), false)
 		_refresh_preview()
 
-## Populates inline Credit and Author LineEdits from `_project["script"]["title_page"]`.
-func _sync_credit_bar_from_project(preserve_focused: bool = false) -> void:
+
+## Populates inline Title & Credits fields from `_project["script"]["title_page"]`.
+func _sync_inline_title_page_from_project(preserve_focused: bool = false) -> void:
 	var prev_load: bool = _loading_ui
 	_loading_ui = true
 	var tp: Dictionary = _get_title_page_dict(false)
-	var next_credit: String = str(tp.get("credit", "Written by"))
-	if not (preserve_focused and _credit_edit.has_focus()) and _credit_edit.text != next_credit:
-		_credit_edit.text = next_credit
-	var next_author: String = str(tp.get("author", ""))
-	if not (preserve_focused and _author_edit.has_focus()) and _author_edit.text != next_author:
-		_author_edit.text = next_author
+	var pairs: Array[Array] = [
+		[_inline_tp_title_edit, str(tp.get("title", _project.get("title", "")))],
+		[_inline_tp_credit_edit, str(tp.get("credit", "Written by"))],
+		[_inline_tp_author_edit, str(tp.get("author", ""))],
+		[_inline_tp_screenplay_edit, str(tp.get("screenplay_by", ""))],
+		[_inline_tp_story_edit, str(tp.get("story_by", ""))],
+		[_inline_tp_based_on_edit, str(tp.get("based_on", ""))],
+		[_inline_tp_date_edit, str(tp.get("draft_date", ""))],
+		[_inline_tp_contact_edit, str(tp.get("contact", ""))]
+	]
+	for pair: Array in pairs:
+		var le: LineEdit = pair[0] as LineEdit
+		var next_val: String = str(pair[1])
+		if not (preserve_focused and le.has_focus()) and le.text != next_val:
+			le.text = next_val
+	var next_notes: String = str(tp.get("notes", ""))
+	if (
+		not (preserve_focused and _inline_tp_notes_edit.has_focus())
+		and _inline_tp_notes_edit.text != next_notes
+	):
+		_inline_tp_notes_edit.text = next_notes
+	if not preserve_focused:
+		_dirty_title_page = false
 	_loading_ui = prev_load
 
-## Commits inline CreditBar edits to `_project["script"]["title_page"]` when modified.
-func _commit_credit_bar() -> bool:
+
+## Commits inline Title & Credits form edits to `_project["script"]["title_page"]`.
+func _commit_inline_title_page() -> bool:
 	var pid: String = DataStore.active_project_id
-	if _loading_ui or pid.is_empty() or _project.is_empty():
+	if not _dirty_title_page or _loading_ui or pid.is_empty() or _project.is_empty():
 		return false
+	_dirty_title_page = false
 	var tp: Dictionary = _get_title_page_dict(true)
-	var new_credit: String = _credit_edit.text.strip_edges()
-	var new_author: String = _author_edit.text.strip_edges()
-	if str(tp.get("credit", "")) == new_credit and str(tp.get("author", "")) == new_author:
+	var next_vals: Dictionary = {
+		"title": _inline_tp_title_edit.text.strip_edges(),
+		"credit": _inline_tp_credit_edit.text.strip_edges(),
+		"author": _inline_tp_author_edit.text.strip_edges(),
+		"screenplay_by": _inline_tp_screenplay_edit.text.strip_edges(),
+		"story_by": _inline_tp_story_edit.text.strip_edges(),
+		"based_on": _inline_tp_based_on_edit.text.strip_edges(),
+		"draft_date": _inline_tp_date_edit.text.strip_edges(),
+		"contact": _inline_tp_contact_edit.text.strip_edges(),
+		"notes": _inline_tp_notes_edit.text.strip_edges()
+	}
+	var changed: bool = false
+	for k: String in next_vals.keys():
+		if str(tp.get(k, "")) != str(next_vals[k]):
+			tp[k] = str(next_vals[k])
+			changed = true
+	if not changed:
 		return false
-	tp["credit"] = new_credit
-	tp["author"] = new_author
 	var saved: String = DataStore.save_project(
-		pid, {"script": _project["script"]}, "Edit author credit", SOURCE_TAB
+		pid, {"script": _project["script"]}, "Edit title page", SOURCE_TAB
 	)
 	if not saved.is_empty():
-		_set_status(Loc.t("script_saved_author_credit"), false)
+		_set_status(Loc.t("script_saved_title_page"), false)
 		_refresh_preview()
 	return not saved.is_empty()
+
+
+## Creates a new blank beat immediately after the selected beat, saves, and focuses it.
+func _on_new_beat_pressed() -> void:
+	var pid: String = DataStore.active_project_id
+	if pid.is_empty() or _project.is_empty():
+		return
+	_flush_all_dirty()
+	var target_ch_id: String = ""
+	var after_coord: String = ""
+	if not _title_page_selected and not _current_beat.is_empty():
+		target_ch_id = str(_current_beat.get("chapter_id", "")).strip_edges()
+		after_coord = str(_current_beat.get("coord", "")).strip_edges()
+	if target_ch_id.is_empty():
+		target_ch_id = _scope_chapter_id
+	if target_ch_id.is_empty():
+		target_ch_id = str(_project.get("active_chapter_id", "")).strip_edges()
+	var default_title: String = _loc_or(
+		"script_new_beat_default_title", "New Beat", "Новый бит"
+	)
+	var res: Dictionary = ScreenplayModelCls.insert_new_beat_after(
+		_project, target_ch_id, after_coord, default_title
+	)
+	if not bool(res.get("ok", false)):
+		return
+	var new_seq: String = str(res.get("seq_code", ""))
+	var new_ch_id: String = str(res.get("chapter_id", ""))
+	var new_coord: String = str(res.get("coord", ""))
+	var new_buid: String = str(res.get("beat_uid", ""))
+	var saved: String = DataStore.save_project(
+		pid, _project, "Add beat (SEQ. %s)" % new_seq, SOURCE_TAB
+	)
+	if saved.is_empty():
+		return
+	if not _search_edit.text.is_empty():
+		if _search_debounce_timer != null:
+			_search_debounce_timer.stop()
+		_search_edit.text = ""
+	_title_page_selected = false
+	_invalidate_page_estimate_cache()
+	_rebuild_beat_list(false)
+	var target_idx: int = _find_filtered_beat_index(new_ch_id, new_coord, new_buid)
+	if target_idx >= 0 and target_idx < _filtered_beats.size():
+		_beat_list.select(target_idx + BEAT_LIST_OFFSET)
+		_beat_list.ensure_current_is_visible()
+		_load_beat_into_editor(_filtered_beats[target_idx])
+		if _script_edit.is_visible_in_tree():
+			_script_edit.grab_focus()
+	_set_status(
+		_loc_or("script_beat_added_fmt", "Added SEQ. %s", "Добавлен SEQ. %s") % new_seq,
+		false
+	)
 
 ## Opens the SEQ renumber confirmation dialog.
 func _on_renumber_pressed() -> void:
@@ -1609,13 +1849,17 @@ func _on_renumber_confirmed() -> void:
 	_rebuild_beat_list(true, true)
 	_set_status(Loc.t("script_renumbered_status"), false)
 
-## Shows/hides preview pane, debounces navigator search, or selects a beat.
+## Shows/hides outline or preview pane, debounces navigator search, or selects Title/beat.
+func _on_outline_toggled(toggled_on: bool) -> void:
+	_outline_panel.visible = toggled_on
+	call_deferred(&"_update_editor_column_margins")
 func _on_preview_toggled(toggled_on: bool) -> void:
 	_preview_panel.visible = toggled_on
 	if not toggled_on and _preview_debounce_timer != null:
 		_preview_debounce_timer.stop()
-	elif toggled_on and _preview_stale:
+	elif toggled_on:
 		_refresh_preview()
+	call_deferred(&"_update_editor_column_margins")
 func _on_search_changed(_new_text: String) -> void:
 	if _search_debounce_timer != null:
 		_search_debounce_timer.start()
@@ -1625,10 +1869,16 @@ func _on_search_debounce_timeout() -> void:
 	_flush_all_dirty()
 	_rebuild_beat_list(true)
 func _on_beat_selected(index: int) -> void:
-	if index < 0 or index >= _filtered_beats.size():
+	if index == TITLE_ITEM_INDEX:
+		_flush_all_dirty()
+		_show_title_page_inline()
+		return
+	var beat_idx: int = index - BEAT_LIST_OFFSET
+	if beat_idx < 0 or beat_idx >= _filtered_beats.size():
 		return
 	_flush_all_dirty()
-	_load_beat_into_editor(_filtered_beats[index])
+	_title_page_selected = false
+	_load_beat_into_editor(_filtered_beats[beat_idx])
 
 ## Handles Tab format cycling, Ctrl+S save, and Shift+Tab/Ctrl+Tab/Esc focus exit.
 ## Configures CodeEdit, indexes autocomplete, and handles live typing/completion callbacks.
@@ -2018,7 +2268,8 @@ func _on_open_beat_in_script(
 		_rebuild_beat_list(false)
 		target_idx = _find_filtered_beat_index(chapter_id, coord_key, beat_uid)
 	if target_idx >= 0 and target_idx < _filtered_beats.size():
-		_beat_list.select(target_idx)
+		_title_page_selected = false
+		_beat_list.select(target_idx + BEAT_LIST_OFFSET)
 		_beat_list.ensure_current_is_visible()
 		_load_beat_into_editor(_filtered_beats[target_idx])
 		if _script_edit.is_visible_in_tree():
@@ -2038,7 +2289,6 @@ func _find_filtered_beat_index(chapter_id: String, coord_key: String, beat_uid: 
 	return -1
 func _on_flush_pending_edits_requested() -> void:
 	_flush_all_dirty()
-	_commit_credit_bar()
 
 ## Displays thinking indicator while a reasoning model plans before emitting text.
 func _on_thinking_started(_model_name: String) -> void:
@@ -2299,8 +2549,17 @@ func _apply_editor_font_size() -> void:
 			_preview_rich.add_theme_font_size_override(size_key, clamped)
 
 
-## Exports scoped screenplay via pluggable game-engine exporter popup selection.
-func _on_export_engine_selected(id: int) -> void:
-	var fmt: String = NarrativeExporterCls.get_format_id_by_index(id)
-	if not fmt.is_empty():
-		_export_script(fmt)
+## Dispatches the selected item from the consolidated `Export ▾` MenuButton popup.
+func _on_export_menu_selected(id: int) -> void:
+	match id:
+		EXPORT_MENU_PDF: _on_export_pdf_pressed()
+		EXPORT_MENU_HTML: _export_script("html", false)
+		EXPORT_MENU_FOUNTAIN: _export_script("fountain", false)
+		EXPORT_MENU_FDX: _export_script("fdx", false)
+		EXPORT_MENU_MD: _export_script("md", false)
+		EXPORT_MENU_JSON: _export_script("json", false)
+		EXPORT_MENU_CSV: _export_script("csv", false)
+		_:
+			var eng_idx: int = id - EXPORT_MENU_ENGINE_BASE
+			if eng_idx >= 0 and eng_idx < ENGINE_EXPORT_ORDER.size():
+				_export_script(ENGINE_EXPORT_ORDER[eng_idx], true)
