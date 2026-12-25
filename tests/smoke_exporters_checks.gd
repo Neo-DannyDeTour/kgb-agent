@@ -43,9 +43,9 @@ static func _test_narrative_exporters_v22(check_fn: Callable) -> void:
 		var fid: String = str(spec.get("id", ""))
 		var out: String = NarrativeExporterCls.export_project(fid, norm, "", "en")
 		check_fn.call(
-			not out.is_empty() and out.contains("seq_0100_b_1")
+			not out.is_empty() and out.contains("beat_b_1")
 			and out.contains("shklovsky_defamiliarization")
 			and out.contains("A^1 B^2 ↑")
 			and out.contains("bella"),
-			"NarrativeExporter '%s' emits beat seq_0100_b_1 with structuralist metadata" % fid
+			"NarrativeExporter '%s' emits beat beat_b_1 with structuralist metadata" % fid
 		)

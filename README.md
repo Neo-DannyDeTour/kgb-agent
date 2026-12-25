@@ -45,6 +45,7 @@ Design chapter pacing in **Beat Studio** (`SEQ. XXXX` Act Matrix), jump directly
   - **Yarn Spinner** (`.yarn`)
   - **Twine / Twee 3** (`.twee`)
   - **articy:draft JSON** (`.articy.json`)
+  > **Export Node ID Migration Note:** Exported narrative engine node identifiers (`node_id` in Canonical JSON, Ink knots, Yarn Spinner `title:`, Twine/Twee 3 passage names, and articy:draft `TechnicalName`) now use the immutable `beat_<beat_uid>` format (e.g. `beat_b_1`) instead of the legacy `seq_<seq_code>_<beat_uid>` format so reordering beats or renumbering `SEQ.` codes never breaks game-engine targets. Existing cell links referencing legacy `seq_<seq_code>_<beat_uid>` strings remain supported as aliases, while `seq_code` and `seq_label` continue to be emitted as display metadata, headings, tags, and comments.
 - **Ref Board** — Infinite pan/zoom visual reference canvas per chapter or project-wide, with image placement and tagged video/audio media references.
 - **History** — Persistent snapshot timeline (up to 50 entries per project) with `Ctrl+Z` / `Ctrl+Y` undo/redo and one-click restore.
 - **55 Beats Library & Video Reference Vault** — Browse all **55 Kinematic Gameplay Beats** + **14 backtracking patterns**, **165 curated 1080p60 MP4 clips** (117 credited sources), drag-and-drop custom clip/GIF attachment, and **8 interactive game timeline breakdowns** with analytics and JSONL export:

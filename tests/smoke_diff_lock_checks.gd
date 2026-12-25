@@ -80,7 +80,7 @@ static func _test_renumber_locked_seqs(check_fn: Callable) -> void:
 		"notes": "", "locked": false
 	}
 	cells["a0_r0_c1"] = {
-		"beat_uid": "b2", "seq_code": "0110", "custom_title": "L1", "beat_ids": [2],
+		"beat_uid": "b2", "seq_code": "1010", "custom_title": "L1", "beat_ids": [2],
 		"notes": "", "locked": true
 	}
 	cells["a0_r0_c2"] = {
@@ -88,7 +88,7 @@ static func _test_renumber_locked_seqs(check_fn: Callable) -> void:
 		"notes": "", "locked": false
 	}
 	cells["a0_r1_c0"] = {
-		"beat_uid": "b4", "seq_code": "0125", "custom_title": "L2", "beat_ids": [4],
+		"beat_uid": "b4", "seq_code": "1025", "custom_title": "L2", "beat_ids": [4],
 		"notes": "", "locked": true
 	}
 	ScreenplayModelCls.renumber_chapter_seqs(ch)
@@ -97,11 +97,11 @@ static func _test_renumber_locked_seqs(check_fn: Callable) -> void:
 	var s2: String = str((cells["a0_r0_c2"] as Dictionary).get("seq_code", ""))
 	var s3: String = str((cells["a0_r1_c0"] as Dictionary).get("seq_code", ""))
 	check_fn.call(
-		s1 == "0110" and s3 == "0125",
+		s1 == "1010" and s3 == "1025",
 		"renumber_chapter_seqs preserves locked seq_codes (got %s, %s)" % [s1, s3]
 	)
 	check_fn.call(
-		s0 == "0100" and s2 == "0120" and s0 != s1 and s2 != s1 and s2 != s3,
+		s0 == "1000" and s2 == "1020" and s0 != s1 and s2 != s1 and s2 != s3,
 		"renumber_chapter_seqs assigns non-colliding unlocked codes (got %s, %s)" % [s0, s2]
 	)
 

@@ -350,9 +350,9 @@ static func move_chapter_in_project(project: Dictionary, delta: int) -> bool:
 	chapters[target] = tmp
 	_renumber_chapters(chapters)
 	if chapters[idx] is Dictionary:
-		ScreenplayModelCls.reconcile_chapter_seqs(chapters[idx])
+		ScreenplayModelCls.reconcile_chapter_seqs(chapters[idx], project)
 	if chapters[target] is Dictionary:
-		ScreenplayModelCls.reconcile_chapter_seqs(chapters[target])
+		ScreenplayModelCls.reconcile_chapter_seqs(chapters[target], project)
 	return true
 
 
@@ -376,7 +376,7 @@ static func delete_active_chapter(project: Dictionary) -> Dictionary:
 	_renumber_chapters(chapters)
 	for i: int in range(idx, chapters.size()):
 		if chapters[i] is Dictionary:
-			ScreenplayModelCls.reconcile_chapter_seqs(chapters[i])
+			ScreenplayModelCls.reconcile_chapter_seqs(chapters[i], project)
 	ProjectSchemaCls.prune_orphaned_beat_scripts(project)
 	var next_var: Variant = chapters[clampi(idx, 0, chapters.size() - 1)]
 	var next_id: String = "ch_1"
@@ -687,7 +687,7 @@ static func place_bank_card_on_cell(
 		beat_uid = ProjectSchemaCls.next_beat_uid(project)
 	var seq: String = str(card.get("seq_code", "")).strip_edges()
 	if seq.is_empty():
-		seq = ScreenplayModelCls.allocate_seq_code_for_coord(ch, target_coord)
+		seq = ScreenplayModelCls.allocate_seq_code_for_coord(ch, target_coord, project)
 	var synopsis: String = BeatCardColorsCls.get_cell_synopsis(card)
 	var new_cell: Dictionary = {
 		"beat_uid": beat_uid, "seq_code": seq, "custom_title": custom_title,
@@ -755,6 +755,8 @@ static func _infer_chapter_num(cells: Dictionary) -> int:
 		var num: int = ScreenplayModelCls.parse_seq_num(str(c_dict.get("seq_code", "")))
 		if num >= 100 and (min_num < 0 or num < min_num):
 			min_num = num
+	if min_num >= ScreenplayModelCls.CHAPTER_SEQ_STRIDE:
+		return maxi(1, min_num / ScreenplayModelCls.CHAPTER_SEQ_STRIDE)
 	return maxi(1, min_num / 100) if min_num >= 100 else 1
 
 

@@ -294,6 +294,8 @@ static func _infer_chapter_num_from_cells(cells: Dictionary) -> int:
 		var num: int = ScreenplayModelCls.parse_seq_num(str(c_dict.get("seq_code", "")))
 		if num >= 100 and (min_num < 0 or num < min_num):
 			min_num = num
+	if min_num >= ScreenplayModelCls.CHAPTER_SEQ_STRIDE:
+		return maxi(1, min_num / ScreenplayModelCls.CHAPTER_SEQ_STRIDE)
 	return maxi(1, min_num / 100) if min_num >= 100 else 1
 
 
@@ -500,7 +502,9 @@ static func duplicate_coords(
 	_sync_matrix_rows(matrix, counts, cols)
 	for i: int in range(clones.size()):
 		var dest_coord: String = slot_index_to_coord(target_act, insert_slot + i, cols)
-		clones[i]["seq_code"] = ScreenplayModelCls.allocate_seq_code_for_coord(chapter, dest_coord)
+		clones[i]["seq_code"] = ScreenplayModelCls.allocate_seq_code_for_coord(
+			chapter, dest_coord, project
+		)
 	return clones.size()
 
 

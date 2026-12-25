@@ -40,7 +40,7 @@ static func export_model(model: Dictionary) -> String:
 		return "\n".join(lines) + "\n"
 	var first_beat_var: Variant = beats[0]
 	var first_beat: Dictionary = first_beat_var if first_beat_var is Dictionary else {}
-	var first_knot: String = str(first_beat.get("node_id", "seq_0100_b_1"))
+	var first_knot: String = str(first_beat.get("node_id", "beat_b_1"))
 	lines.append("-> %s" % first_knot)
 	lines.append("")
 	for beat_var: Variant in beats:
@@ -151,7 +151,7 @@ static func _append_beat_knot(
 	chapter_map: Dictionary = {},
 	entity_map: Dictionary = {}
 ) -> void:
-	var node_id: String = str(beat.get("node_id", "seq_0100_b_1"))
+	var node_id: String = str(beat.get("node_id", "beat_b_1"))
 	var seq_code: String = _sanitize_tag(str(beat.get("seq_code", "")))
 	var seq_label: String = _sanitize_tag(str(beat.get("seq_label", "")))
 	var beat_uid: String = _sanitize_tag(str(beat.get("beat_uid", "")))

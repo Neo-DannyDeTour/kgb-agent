@@ -114,7 +114,7 @@ static func _append_beat_node(
 	chapter_map: Dictionary = {},
 	entity_map: Dictionary = {}
 ) -> void:
-	var node_id: String = str(beat.get("node_id", "seq_0100_b_1"))
+	var node_id: String = str(beat.get("node_id", "beat_b_1"))
 	var seq_code: String = _sanitize_header_val(str(beat.get("seq_code", "")))
 	var seq_label: String = _sanitize_header_val(str(beat.get("seq_label", "")))
 	var beat_uid: String = _sanitize_header_val(str(beat.get("beat_uid", "")))

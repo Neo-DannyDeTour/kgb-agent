@@ -1485,7 +1485,7 @@ func _on_renumber_confirmed() -> void:
 	var ch_var: Variant = chapters[ch_idx]
 	if not (ch_var is Dictionary):
 		return
-	ScreenplayModelCls.renumber_chapter_seqs(ch_var)
+	ScreenplayModelCls.renumber_chapter_seqs(ch_var, _project)
 	DataStore.save_project(pid, _project, "Renumber chapter SEQ", SOURCE_TAB)
 	_rebuild_beat_list(true, true)
 	_set_status(Loc.t("script_renumbered_status"), false)
