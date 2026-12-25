@@ -3,6 +3,8 @@ extends RefCounted
 
 ## Maximum character budget for a compiled framework system rule block.
 const MAX_RULE_CHARS: int = 3200
+## Preloaded Propp formula parser for canonical structural phase modes.
+const ProppParserCls = preload("res://scripts/ui/propp_formula_parser.gd")
 
 ## Mapping from framework ID to its primary list key in `data/frameworks.json`.
 const LIST_KEYS: Dictionary = {
@@ -24,7 +26,8 @@ static func compile_framework_rule(
 	frameworks_data: Dictionary,
 	framework_id: String,
 	subtype: String = "",
-	lang: String = "en"
+	lang: String = "en",
+	propp_data: Dictionary = {}
 ) -> String:
 	var fw_id: String = framework_id.to_lower().strip_edges()
 	if fw_id.is_empty() or fw_id == "none" or fw_id == "random":
@@ -54,7 +57,7 @@ static func compile_framework_rule(
 		lines.append("%s: %s" % [ov_lbl, overview])
 
 	if fw_id == "propp":
-		_append_propp_body(lines, fw, clean_sub, use_lang)
+		_append_propp_body(lines, fw, clean_sub, use_lang, propp_data)
 	elif fw_id == "save_the_cat":
 		_append_save_the_cat_body(lines, fw, clean_sub, use_lang)
 	else:
@@ -63,13 +66,31 @@ static func compile_framework_rule(
 	return _cap_text("\n".join(lines), MAX_RULE_CHARS)
 
 
-## Appends Propp Morphology concepts (either focused subtype or all key concepts).
+## Appends Propp Morphology phase guidance when `subtype` matches a phase, else key concepts.
 static func _append_propp_body(
 	lines: Array[String],
 	fw: Dictionary,
 	subtype: String,
-	lang: String
+	lang: String,
+	propp_data: Dictionary = {}
 ) -> void:
+	if not subtype.is_empty() and not propp_data.is_empty():
+		var matched_phase: Dictionary = _match_propp_phase(propp_data, subtype, lang)
+		if not matched_phase.is_empty():
+			lines.append("Focus Phase: %s" % str(matched_phase.get("label", "")))
+			var syms: Array[String] = _to_str_array(matched_phase.get("symbols"))
+			if not syms.is_empty():
+				lines.append("Phase Functions: %s" % ", ".join(syms))
+			var fn_entries: Array[Dictionary] = _to_dict_array(matched_phase.get("functions"))
+			for fn_d: Dictionary in fn_entries:
+				var sym: String = str(fn_d.get("symbol", "")).strip_edges()
+				var fn_name: String = _loc_str(fn_d, "name", lang)
+				var fn_desc: String = _loc_str(fn_d, "description", lang)
+				if not fn_desc.is_empty():
+					lines.append("- %s — %s: %s" % [sym, fn_name, fn_desc])
+				else:
+					lines.append("- %s — %s" % [sym, fn_name])
+			return
 	var en_arr: Array[String] = _to_str_array(fw.get("key_concepts"))
 	var ru_arr: Array[String] = _to_str_array(fw.get("key_concepts_ru"))
 	var matched_idx: int = _match_propp_index(en_arr, ru_arr, subtype)
@@ -83,6 +104,70 @@ static func _append_propp_body(
 		var ru_val: String = ru_arr[i] if i < ru_arr.size() else ""
 		var text: String = ru_val if (lang == "ru" and not ru_val.is_empty()) else en_arr[i]
 		lines.append("- %s" % text)
+
+
+## Matches a Propp phase slug, display label, or EN/RU phase name against `propp_data`.
+static func _match_propp_phase(
+	propp_data: Dictionary,
+	subtype: String,
+	lang: String
+) -> Dictionary:
+	var target: String = _normalize_match_key(subtype)
+	if target.is_empty():
+		return {}
+	var funcs: Array[Dictionary] = _to_dict_array(propp_data.get("functions"))
+	if funcs.is_empty():
+		return {}
+	var modes_en: Array[Dictionary] = ProppParserCls.get_structural_modes(propp_data, "en")
+	var modes_ru: Array[Dictionary] = ProppParserCls.get_structural_modes(propp_data, "ru")
+	var phase_order: Array[String] = []
+	var phase_groups: Dictionary = {}
+	for fn_d: Dictionary in funcs:
+		var phase_en: String = str(fn_d.get("phase", "")).strip_edges()
+		if phase_en.is_empty():
+			continue
+		var phase_ru: String = str(fn_d.get("phase_ru", "")).strip_edges()
+		if not phase_groups.has(phase_en):
+			phase_order.append(phase_en)
+			phase_groups[phase_en] = {
+				"en": phase_en,
+				"ru": phase_ru if not phase_ru.is_empty() else phase_en,
+				"symbols": [],
+				"functions": []
+			}
+		var grp: Dictionary = phase_groups[phase_en]
+		var syms: Array = grp["symbols"]
+		var sym: String = str(fn_d.get("symbol", "")).strip_edges()
+		if not sym.is_empty() and not syms.has(sym):
+			syms.append(sym)
+		(grp["functions"] as Array).append(fn_d)
+	for idx: int in range(phase_order.size()):
+		var phase_en: String = phase_order[idx]
+		var grp: Dictionary = phase_groups[phase_en]
+		var slug: String = (
+			str(modes_en[idx].get("id", "")) if idx < modes_en.size() else ""
+		)
+		var lbl_en: String = (
+			str(modes_en[idx].get("label", "")) if idx < modes_en.size() else phase_en
+		)
+		var lbl_ru: String = (
+			str(modes_ru[idx].get("label", "")) if idx < modes_ru.size() else str(grp["ru"])
+		)
+		var candidates: Array[String] = [
+			_normalize_match_key(slug),
+			_normalize_match_key(phase_en),
+			_normalize_match_key(str(grp["ru"])),
+			_normalize_match_key(lbl_en),
+			_normalize_match_key(lbl_ru)
+		]
+		if candidates.has(target):
+			return {
+				"id": slug,
+				"label": lbl_ru if lang == "ru" else lbl_en,
+				"symbols": grp["symbols"],
+				"functions": grp["functions"]
+			}
+	return {}
 
 
 ## Appends Save the Cat 15-beat arc, focused beat/rule when selected, and all 8 Snyder rules.

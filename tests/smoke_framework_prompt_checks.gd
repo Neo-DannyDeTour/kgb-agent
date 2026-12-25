@@ -122,8 +122,16 @@ static func _test_framework_compiler_all_ten(ai_backend: Node, check_fn: Callabl
 	)
 	var sp_fw_ctx: Dictionary = {"framework_id": "vonnegut", "subtype": "man_in_hole"}
 	var sp_fw_v: Variant = ai_backend.call(
-		&"build_screenplay_beat_prompt", beats_rows[0], "Ch 1", lore, "", "en", {},
-		"none", false, sp_fw_ctx
+		&"build_screenplay_beat_prompt",
+		beats_rows[0],
+		"Ch 1",
+		lore,
+		"",
+		"en",
+		{},
+		"none",
+		false,
+		sp_fw_ctx
 	)
 	var sp_plain: Dictionary = sp_plain_v if sp_plain_v is Dictionary else {}
 	var sp_fw: Dictionary = sp_fw_v if sp_fw_v is Dictionary else {}
@@ -132,6 +140,169 @@ static func _test_framework_compiler_all_ten(ai_backend: Node, check_fn: Callabl
 		and str(sp_fw.get("system", "")).contains("KURT VONNEGUT")
 		and str(sp_fw.get("system", "")).contains("Man in Hole"),
 		"build_screenplay_beat_prompt appends framework rule only when framework_id is provided"
+	)
+
+	var propp_bible: Dictionary = {
+		"world": "Flooded dockyard",
+		"characters": "LegacyCharProse",
+		"items": "LegacyItemProse",
+		"enemies": "LegacyEnemyProse",
+		"propp_archetypes": {"hero": "Kira Vance"},
+		"entities": [
+			{
+				"id": "ent_1",
+				"type": "character",
+				"display_name": "Kira Vance",
+				"slug": "kira_vance",
+				"is_protagonist": true,
+				"role": "Hero",
+				"summary": "Diver"
+			},
+			{
+				"id": "ent_2",
+				"type": "character",
+				"display_name": "Old Scribe",
+				"slug": "old_scribe",
+				"is_protagonist": false,
+				"role": "Mentor",
+				"summary": "Keeper"
+			},
+			{
+				"id": "ent_3",
+				"type": "item",
+				"display_name": "Brass Key",
+				"slug": "brass_key",
+				"is_protagonist": false,
+				"summary": "Opens lock"
+			},
+			{
+				"id": "ent_4",
+				"type": "enemy",
+				"display_name": "Bio Diver",
+				"slug": "bio_diver",
+				"is_protagonist": false,
+				"summary": "Armored threat"
+			}
+		]
+	}
+	var ch_propp: Dictionary = {
+		"formula_string": "A¹ B⁴ C ↑",
+		"moves": [
+			{"label": "Move 1", "tokens": [{"raw": "A¹", "name": "Villainy", "repeat": 1}]}
+		],
+		"tokens": [{"raw": "A¹", "name": "Villainy", "repeat": 1}]
+	}
+	var sp_propp_v: Variant = ai_backend.call(
+		&"build_screenplay_beat_prompt",
+		beats_rows[0],
+		"Ch 1",
+		propp_bible,
+		"",
+		"en",
+		ch_propp,
+		"none",
+		false,
+		{"framework_id": "propp", "subtype": "complication"}
+	)
+	var sp_propp: Dictionary = sp_propp_v if sp_propp_v is Dictionary else {}
+	var sp_sys: String = str(sp_propp.get("system", ""))
+	var sp_usr: String = str(sp_propp.get("user", ""))
+	check_fn.call(
+		sp_sys.count("ANTI-SLOP") == 1
+		and sp_sys.count("MACRO FRAMEWORK —") == 1
+		and sp_sys.contains("Focus Phase: Complication")
+		and sp_usr.count("MACRO FRAMEWORK:") == 1
+		and not sp_usr.contains("LegacyCharProse")
+		and not sp_usr.contains("LegacyItemProse")
+		and not sp_usr.contains("LegacyEnemyProse")
+		and sp_usr.contains("PROTAGONIST:")
+		and sp_usr.contains("★ Kira Vance")
+		and not sp_usr.contains("CHARACTER ★ PROTAGONIST] Kira Vance"),
+		"Screenplay prompt deduplicates anti-slop, macro framework, Propp rules, and entities"
+	)
+
+	var s1_lore: Dictionary = propp_bible.duplicate(true)
+	s1_lore["propp"] = ch_propp
+	var s1_rich_v: Variant = ai_backend.call(
+		&"build_beat_pitch_prompt",
+		beats_rows,
+		"Dockyard",
+		"propp",
+		"complication",
+		empty_mods,
+		"en",
+		"",
+		false,
+		s1_lore
+	)
+	var s1_rich: Dictionary = s1_rich_v if s1_rich_v is Dictionary else {}
+	var s1_rich_sys: String = str(s1_rich.get("system", ""))
+	var s1_rich_usr: String = str(s1_rich.get("user", ""))
+	check_fn.call(
+		s1_rich_sys.count("MACRO FRAMEWORK —") == 1
+		and s1_rich_sys.contains("Focus Phase: Complication")
+		and s1_rich_usr.contains("PROTAGONIST:")
+		and s1_rich_usr.contains("REGISTERED ENTITIES:")
+		and s1_rich_usr.contains("PROPP FORMULA & MOVE OUTLINE:"),
+		"Stage 1 build_beat_pitch_prompt compiles Propp phase and optional lore blocks"
+	)
+
+	var legacy_only: Dictionary = {
+		"world": "Flooded dockyard",
+		"characters": "LegacyCharFallback",
+		"items": "LegacyItemFallback",
+		"enemies": "LegacyEnemyFallback"
+	}
+	var leg_v: Variant = ai_backend.call(
+		&"assemble_full_prompt", beats_rows, legacy_only, "none", "", empty_mods, "en"
+	)
+	var leg_d: Dictionary = leg_v if leg_v is Dictionary else {}
+	var leg_usr: String = str(leg_d.get("user", ""))
+	check_fn.call(
+		leg_usr.contains("LegacyCharFallback")
+		and leg_usr.contains("LegacyItemFallback")
+		and leg_usr.contains("LegacyEnemyFallback"),
+		"Legacy prose fallback is preserved when bible has no structured entities"
+	)
+
+	var data_store: Node = ai_backend.get_node_or_null("/root/DataStore")
+	var propp_modes_en_v: Variant = (
+		data_store.call(&"get_framework_subtypes", "propp", "en")
+		if data_store != null else []
+	)
+	var propp_modes_ru_v: Variant = (
+		data_store.call(&"get_framework_subtypes", "propp", "ru")
+		if data_store != null else []
+	)
+	var propp_modes_en: Array = propp_modes_en_v if propp_modes_en_v is Array else []
+	var propp_modes_ru: Array = propp_modes_ru_v if propp_modes_ru_v is Array else []
+	var all_8_ok: bool = (propp_modes_en.size() == 8 and propp_modes_ru.size() == 8)
+	if all_8_ok:
+		for i: int in range(8):
+			var mode_en: Dictionary = propp_modes_en[i] as Dictionary
+			var mode_ru: Dictionary = propp_modes_ru[i] as Dictionary
+			var slug: String = str(mode_en.get("id", ""))
+			var lbl_en: String = str(mode_en.get("label", ""))
+			var lbl_ru: String = str(mode_ru.get("label", ""))
+			var p_en_v: Variant = ai_backend.call(
+				&"assemble_full_prompt", beats_rows, lore, "propp", slug, empty_mods, "en"
+			)
+			var p_ru_v: Variant = ai_backend.call(
+				&"assemble_full_prompt", beats_rows, lore, "propp", slug, empty_mods, "ru"
+			)
+			var p_en_sys: String = str((p_en_v as Dictionary).get("system", ""))
+			var p_ru_sys: String = str((p_ru_v as Dictionary).get("system", ""))
+			if (
+				not p_en_sys.contains("Focus Phase: " + lbl_en)
+				or not p_en_sys.contains("Phase Functions:")
+				or not p_ru_sys.contains("Focus Phase: " + lbl_ru)
+				or not p_ru_sys.contains("Phase Functions:")
+			):
+				all_8_ok = false
+				break
+	check_fn.call(
+		all_8_ok,
+		"All 8 Propp phase slugs compile focused phase guidance and symbols in EN and RU"
 	)
 
 

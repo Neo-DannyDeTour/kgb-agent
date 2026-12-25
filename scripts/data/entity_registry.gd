@@ -586,10 +586,26 @@ static func format_protagonists_for_prompt(
 	return "\n".join(lines)
 
 
+## Returns true when `bible_or_lore["entities"]` has at least one entry of `entity_type`.
+static func has_entities_of_type(bible_or_lore: Dictionary, entity_type: String) -> bool:
+	var ents_var: Variant = bible_or_lore.get("entities")
+	if not (ents_var is Array):
+		return false
+	var target: String = entity_type.strip_edges().to_lower()
+	for item_var: Variant in (ents_var as Array):
+		if not (item_var is Dictionary):
+			continue
+		var ent: Dictionary = item_var
+		if str(ent.get("type", "character")).strip_edges().to_lower() == target:
+			return true
+	return false
+
+
 ## Formats structured `entities` inside a Bible or merged lore dict for AI prompt injection.
 static func format_entities_for_prompt(
 	bible_or_lore: Dictionary,
-	lang: String = "en"
+	lang: String = "en",
+	exclude_protagonists: bool = false
 ) -> String:
 	var ents_var: Variant = bible_or_lore.get("entities")
 	if not (ents_var is Array):
@@ -608,6 +624,8 @@ static func format_entities_for_prompt(
 		var is_protag: bool = (
 			raw_type == "character" and bool(ent.get("is_protagonist", false))
 		)
+		if exclude_protagonists and is_protag:
+			continue
 		var tag_str: String = ""
 		if is_ru:
 			var ru_type: String = str(RU_ENTITY_TYPE_LABELS.get(raw_type, raw_type.to_upper()))
