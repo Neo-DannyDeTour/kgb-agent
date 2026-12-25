@@ -272,12 +272,121 @@ static func normalize_project(raw: Dictionary) -> Dictionary:
 		var first_ch: Dictionary = chapters[0]
 		out["active_chapter_id"] = str(first_ch.get("id", "ch_1"))
 	out["script"] = _normalize_script(out.get("script"), str(out.get("title", "")))
+	_normalize_beat_uids(out)
 	for ch_var: Variant in chapters:
 		if ch_var is Dictionary:
 			ScreenplayModelCls.ensure_chapter_seq_codes(ch_var, out)
 	_unify_beat_notes_and_scripts(out)
 	prune_orphaned_beat_scripts(out)
 	return out
+
+
+## Extracts positive integer suffix from a `b_<n>` beat UID, or `0` if non-numeric.
+static func _extract_beat_uid_num(buid: String) -> int:
+	if not buid.begins_with("b_"):
+		return 0
+	var tail: String = buid.substr(2)
+	if not tail.is_valid_int():
+		return 0
+	var num: int = tail.to_int()
+	return num if num > 0 else 0
+
+
+## Scans all cells, beat bank cards, and `script.beat_scripts` keys for `b_<n>` IDs,
+## deduplicates colliding beat UIDs, and advances `beat_uid_seq` to at least `max_id + 1`.
+static func _normalize_beat_uids(project: Dictionary) -> void:
+	var uid_seq: int = maxi(1, int(project.get("beat_uid_seq", 1)))
+	var scr_var: Variant = project.get("script")
+	if scr_var is Dictionary:
+		var bs_var: Variant = (scr_var as Dictionary).get("beat_scripts")
+		if bs_var is Dictionary:
+			for raw_k: Variant in (bs_var as Dictionary).keys():
+				var skey: String = str(raw_k).strip_edges()
+				var sep_idx: int = skey.rfind("::")
+				var buid: String = (
+					skey.substr(sep_idx + 2).strip_edges() if sep_idx >= 0 else skey
+				)
+				uid_seq = maxi(uid_seq, _extract_beat_uid_num(buid) + 1)
+	var chapters_var: Variant = project.get("chapters")
+	var chapters: Array = chapters_var if chapters_var is Array else []
+	for ch_var: Variant in chapters:
+		if not (ch_var is Dictionary):
+			continue
+		var ch: Dictionary = ch_var
+		var mat_var: Variant = ch.get("matrix")
+		if mat_var is Dictionary:
+			var cells_var: Variant = (mat_var as Dictionary).get("cells")
+			if cells_var is Dictionary:
+				for c_var: Variant in (cells_var as Dictionary).values():
+					if c_var is Dictionary:
+						var buid: String = str(
+							(c_var as Dictionary).get("beat_uid", "")
+						).strip_edges()
+						uid_seq = maxi(uid_seq, _extract_beat_uid_num(buid) + 1)
+		var bank_var: Variant = ch.get("beat_bank")
+		if bank_var is Array:
+			for card_var: Variant in (bank_var as Array):
+				if card_var is Dictionary:
+					var buid: String = str(
+						(card_var as Dictionary).get("beat_uid", "")
+					).strip_edges()
+					uid_seq = maxi(uid_seq, _extract_beat_uid_num(buid) + 1)
+	var seen_uids: Dictionary = {}
+	for ch_var: Variant in chapters:
+		if not (ch_var is Dictionary):
+			continue
+		var ch: Dictionary = ch_var
+		var mat_var: Variant = ch.get("matrix")
+		if mat_var is Dictionary:
+			var cells_var: Variant = (mat_var as Dictionary).get("cells")
+			if cells_var is Dictionary:
+				var cells: Dictionary = cells_var
+				var ordered_coords: Array[String] = ScreenplayModelCls.get_sorted_filled_coords(ch)
+				var remaining: Array[String] = []
+				for raw_coord: Variant in cells.keys():
+					var ck: String = str(raw_coord)
+					if not ordered_coords.has(ck):
+						remaining.append(ck)
+				remaining.sort()
+				ordered_coords.append_array(remaining)
+				for coord: String in ordered_coords:
+					var c_var: Variant = cells.get(coord)
+					if not (c_var is Dictionary):
+						continue
+					var c_dict: Dictionary = c_var
+					var buid: String = str(c_dict.get("beat_uid", "")).strip_edges()
+					if buid.is_empty():
+						continue
+					if seen_uids.has(buid):
+						var fresh_uid: String = "b_%d" % uid_seq
+						uid_seq += 1
+						while seen_uids.has(fresh_uid):
+							fresh_uid = "b_%d" % uid_seq
+							uid_seq += 1
+						c_dict["beat_uid"] = fresh_uid
+						seen_uids[fresh_uid] = true
+					else:
+						seen_uids[buid] = true
+		var bank_var: Variant = ch.get("beat_bank")
+		if bank_var is Array:
+			for card_var: Variant in (bank_var as Array):
+				if not (card_var is Dictionary):
+					continue
+				var card: Dictionary = card_var
+				var buid: String = str(card.get("beat_uid", "")).strip_edges()
+				if buid.is_empty():
+					continue
+				if seen_uids.has(buid):
+					var fresh_uid: String = "b_%d" % uid_seq
+					uid_seq += 1
+					while seen_uids.has(fresh_uid):
+						fresh_uid = "b_%d" % uid_seq
+						uid_seq += 1
+					card["beat_uid"] = fresh_uid
+					seen_uids[fresh_uid] = true
+				else:
+					seen_uids[buid] = true
+	project["beat_uid_seq"] = uid_seq
 
 
 ## Returns the index of `chapter_id` inside `project["chapters"]`, or `-1` if missing.

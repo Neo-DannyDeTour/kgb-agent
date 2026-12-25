@@ -98,15 +98,14 @@ static func sanitize_identifier(raw: String, fallback: String = "id") -> String:
 	return out
 
 
-## Builds a deterministic ASCII node/knot/passage identifier from `seq_code` and `beat_uid`.
+## Builds a deterministic ASCII node/knot/passage identifier from immutable `beat_uid`.
 static func make_beat_node_id(
-	seq_code: String,
+	_seq_code: String,
 	beat_uid: String,
 	fallback_index: int = 0
 ) -> String:
-	var safe_seq: String = sanitize_identifier(seq_code, "%04d" % ((fallback_index + 1) * 10))
 	var safe_uid: String = sanitize_identifier(beat_uid, "b_%d" % (fallback_index + 1))
-	return "seq_%s_%s" % [safe_seq, safe_uid]
+	return "beat_%s" % safe_uid
 
 
 ## Generates a deterministic uppercase UUID-v4-formatted string from a seed string.
@@ -199,7 +198,9 @@ static func _build_beat_entry(
 		beat_uid = "b_idx_%d" % (idx + 1)
 	var seq_code: String = str(raw_b.get("seq_code", "")).strip_edges()
 	if seq_code.is_empty():
-		seq_code = ScreenplayModelCls.format_seq_code(ch_num * 100 + idx * 10)
+		seq_code = ScreenplayModelCls.format_seq_code(
+			ch_num * ScreenplayModelCls.CHAPTER_SEQ_STRIDE + idx * 10
+		)
 	var base_node_id: String = make_beat_node_id(seq_code, beat_uid, idx)
 	var node_id: String = base_node_id
 	var suffix: int = 2
@@ -268,18 +269,40 @@ static func _resolve_beat_links(
 	var by_composite: Dictionary = {}
 	var by_uid: Dictionary = {}
 	var by_node: Dictionary = {}
-	var by_seq: Dictionary = {}
+	var by_chapter_seq: Dictionary = {}
+	var by_seq_matches: Dictionary = {}
 	for b_dict: Dictionary in beats_out:
-		var ch_id: String = str(b_dict.get("chapter_id", ""))
-		var uid: String = str(b_dict.get("beat_uid", ""))
-		var nid: String = str(b_dict.get("node_id", ""))
-		var seq: String = str(b_dict.get("seq_code", ""))
-		by_composite["%s::%s" % [ch_id, uid]] = b_dict
-		if not by_uid.has(uid):
+		var ch_id: String = str(b_dict.get("chapter_id", "")).strip_edges()
+		var uid: String = str(b_dict.get("beat_uid", "")).strip_edges()
+		var nid: String = str(b_dict.get("node_id", "")).strip_edges()
+		var seq: String = str(b_dict.get("seq_code", "")).strip_edges()
+		if not ch_id.is_empty() and not uid.is_empty():
+			by_composite["%s::%s" % [ch_id, uid]] = b_dict
+		if not uid.is_empty() and not by_uid.has(uid):
 			by_uid[uid] = b_dict
-		by_node[nid] = b_dict
-		if not by_seq.has(seq):
-			by_seq[seq] = b_dict
+		if not nid.is_empty():
+			by_node[nid] = b_dict
+			by_node[nid.to_lower()] = b_dict
+		if not seq.is_empty() and not uid.is_empty():
+			var legacy_raw: String = "seq_%s_%s" % [seq.to_lower(), uid.to_lower()]
+			var legacy_san: String = "seq_%s_%s" % [
+				sanitize_identifier(seq, "0000"), sanitize_identifier(uid, "b_0")
+			]
+			if not by_node.has(legacy_raw):
+				by_node[legacy_raw] = b_dict
+			if not by_node.has(legacy_san):
+				by_node[legacy_san] = b_dict
+		if not seq.is_empty():
+			if not ch_id.is_empty():
+				var ch_seq_key: String = "%s::%s" % [ch_id, seq]
+				var ch_list_var: Variant = by_chapter_seq.get(ch_seq_key)
+				var ch_list: Array = ch_list_var if ch_list_var is Array else []
+				ch_list.append(b_dict)
+				by_chapter_seq[ch_seq_key] = ch_list
+			var seq_list_var: Variant = by_seq_matches.get(seq)
+			var seq_list: Array = seq_list_var if seq_list_var is Array else []
+			seq_list.append(b_dict)
+			by_seq_matches[seq] = seq_list
 	for idx: int in range(beats_out.size()):
 		var cur: Dictionary = beats_out[idx]
 		var raw_links: Array = raw_links_by_idx[idx]
@@ -292,7 +315,7 @@ static func _resolve_beat_links(
 				var target_key: String = str(link_d.get("target", "")).strip_edges()
 				var target_b: Dictionary = _lookup_link_target(
 					target_key, str(cur.get("chapter_id", "")),
-					by_composite, by_uid, by_node, by_seq
+					by_composite, by_uid, by_node, by_chapter_seq, by_seq_matches
 				)
 				if not target_b.is_empty():
 					resolved.append({
@@ -315,28 +338,44 @@ static func _resolve_beat_links(
 
 
 ## Looks up a target beat dictionary from a link reference string.
+## Resolves `seq_code` targets against the current chapter first before unambiguous global match.
 static func _lookup_link_target(
 	target_key: String,
 	cur_ch_id: String,
 	by_composite: Dictionary,
 	by_uid: Dictionary,
 	by_node: Dictionary,
-	by_seq: Dictionary
+	by_chapter_seq: Dictionary,
+	by_seq_matches: Dictionary
 ) -> Dictionary:
 	var found: Dictionary = {}
-	var local_key: String = "%s::%s" % [cur_ch_id, target_key]
-	if target_key.is_empty():
+	var clean: String = target_key.strip_edges()
+	if clean.is_empty():
 		return found
-	if by_composite.has(target_key):
-		found = by_composite[target_key]
+	var local_key: String = "%s::%s" % [cur_ch_id, clean]
+	var lower_clean: String = clean.to_lower()
+	if by_composite.has(clean):
+		found = by_composite[clean]
 	elif by_composite.has(local_key):
 		found = by_composite[local_key]
-	elif by_uid.has(target_key):
-		found = by_uid[target_key]
-	elif by_node.has(target_key):
-		found = by_node[target_key]
-	elif by_seq.has(target_key):
-		found = by_seq[target_key]
+	elif by_uid.has(clean):
+		found = by_uid[clean]
+	elif by_node.has(clean):
+		found = by_node[clean]
+	elif by_node.has(lower_clean):
+		found = by_node[lower_clean]
+	elif by_chapter_seq.has(local_key):
+		var local_matches_var: Variant = by_chapter_seq.get(local_key)
+		if local_matches_var is Array and (local_matches_var as Array).size() == 1:
+			var first_local: Variant = (local_matches_var as Array)[0]
+			if first_local is Dictionary:
+				found = first_local
+	elif by_seq_matches.has(clean):
+		var global_matches_var: Variant = by_seq_matches.get(clean)
+		if global_matches_var is Array and (global_matches_var as Array).size() == 1:
+			var first_global: Variant = (global_matches_var as Array)[0]
+			if first_global is Dictionary:
+				found = first_global
 	return found
 
 

@@ -19,7 +19,7 @@ static func _test_seq_lifecycle_v22(root: Node, check_fn: Callable) -> void:
 	_test_seq_validation_drift_and_loc(root, dlg_cls, loc_cls, check_fn)
 
 
-## Verifies single swap/move, multi-cell insert, and chapter reorder produce monotonic SEQ codes.
+## Verifies single swap/move, multi-cell insert, and chapter reorder preserve existing SEQ codes.
 static func _test_seq_reconcile_moves_and_chapters(dlg_cls: GDScript, check_fn: Callable) -> void:
 	var proj: Dictionary = ProjectSchemaCls.create_game_project("seq_mv", "SeqMove", "Ch 1", 2, 2, 2)
 	var chs: Array = proj["chapters"]
@@ -42,11 +42,11 @@ static func _test_seq_reconcile_moves_and_chapters(dlg_cls: GDScript, check_fn: 
 	check_fn.call(
 		swapped and beats_after_swap.size() == 3
 		and str(beats_after_swap[0].get("beat_uid", "")) == "b_3"
-		and str(beats_after_swap[0].get("seq_code", "")) == "0100"
+		and str(beats_after_swap[0].get("seq_code", "")) == "0120"
 		and str(beats_after_swap[1].get("seq_code", "")) == "0110"
-		and str(beats_after_swap[2].get("seq_code", "")) == "0120"
-		and not ScreenplayModelCls.detect_seq_drift(ch1),
-		"swap_or_move_cells reconciles SEQ codes monotonically in reading order"
+		and str(beats_after_swap[2].get("seq_code", "")) == "0100"
+		and ScreenplayModelCls.detect_seq_drift(ch1),
+		"swap_or_move_cells preserves existing SEQ codes and surfaces drift warning"
 	)
 	var sel: Array[String] = ["a0_r0_c0", "a0_r0_c1"]
 	var ops_cls: GDScript = ResourceLoader.load("res://scripts/ui/beat_matrix_ops.gd") as GDScript
@@ -54,11 +54,10 @@ static func _test_seq_reconcile_moves_and_chapters(dlg_cls: GDScript, check_fn: 
 	var beats_after_ins: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(proj, "ch_1")
 	check_fn.call(
 		ins_ok and beats_after_ins.size() == 3
-		and str(beats_after_ins[0].get("seq_code", "")) == "0100"
+		and str(beats_after_ins[0].get("seq_code", "")) == "0120"
 		and str(beats_after_ins[1].get("seq_code", "")) == "0110"
-		and str(beats_after_ins[2].get("seq_code", "")) == "0120"
-		and not ScreenplayModelCls.detect_seq_drift(ch1),
-		"move_selected_cells_insert reconciles SEQ codes without drift or suffixes"
+		and str(beats_after_ins[2].get("seq_code", "")) == "0100",
+		"move_selected_cells_insert preserves existing SEQ codes without auto-renumbering"
 	)
 	var ch2: Dictionary = ProjectSchemaCls.create_chapter(2, "Ch 2", 2, 2, 2, "", "ch_2")
 	var mat2: Dictionary = ch2["matrix"]
@@ -73,10 +72,10 @@ static func _test_seq_reconcile_moves_and_chapters(dlg_cls: GDScript, check_fn: 
 	check_fn.call(
 		moved_ch and all_beats.size() == 4
 		and str(all_beats[0].get("chapter_id", "")) == "ch_2"
-		and str(all_beats[0].get("seq_code", "")) == "0100"
+		and str(all_beats[0].get("seq_code", "")) == "0200"
 		and str(all_beats[1].get("chapter_id", "")) == "ch_1"
-		and str(all_beats[1].get("seq_code", "")) == "0200",
-		"move_chapter_in_project updates chapter-prefixed SEQ codes for moved chapters"
+		and str(all_beats[1].get("seq_code", "")) == "0120",
+		"move_chapter_in_project preserves existing SEQ codes on moved chapters"
 	)
 
 
@@ -246,16 +245,16 @@ static func _test_seq_validation_drift_and_loc(
 	)
 	ScreenplayModelCls.renumber_project_seqs(proj)
 	check_fn.call(
-		not ScreenplayModelCls.detect_seq_drift(ch1) and str(c1.get("seq_code", "")) == "0100",
+		not ScreenplayModelCls.detect_seq_drift(ch1) and str(c1.get("seq_code", "")) == "1000",
 		"renumber_project_seqs restores monotonic chapter SEQ codes"
 	)
 	var dlg: ConfirmationDialog = dlg_cls.new() as ConfirmationDialog
 	root.add_child(dlg)
 	var emitted: Array[bool] = [false]
 	dlg.connect(&"slot_saved", func(_k: String, _d: Dictionary) -> void: emitted[0] = true)
-	dlg.call(&"open_for_cell", "a0_r0_c1", cells1["a0_r0_c1"], "0110", [], ch1)
+	dlg.call(&"open_for_cell", "a0_r0_c1", cells1["a0_r0_c1"], "1010", [], ch1)
 	var seq_edit: LineEdit = dlg.get(&"_seq_edit") as LineEdit
-	seq_edit.text = "0100"
+	seq_edit.text = "1000"
 	dlg.call(&"_on_confirmed")
 	var err_lbl: Label = dlg.get(&"_seq_error_label") as Label
 	check_fn.call(

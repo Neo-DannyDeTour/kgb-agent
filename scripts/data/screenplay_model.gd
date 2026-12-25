@@ -6,6 +6,9 @@ extends RefCounted
 ## Uppercase letters used when disambiguating adjacent sequence codes with gap < 2.
 const SEQ_SUFFIXES: String = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
+## Sequence number stride per chapter (allows up to 100 beats per chapter at step 10 without overlap).
+const CHAPTER_SEQ_STRIDE: int = 1000
+
 ## Entity registry helper preload (acyclic).
 const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
 ## Chapter continuity helper preload (acyclic).
@@ -154,15 +157,14 @@ static func ensure_chapter_seq_codes(chapter: Dictionary, project: Dictionary) -
 	var cells: Dictionary = _get_chapter_cells(chapter)
 	var ch_num: int = maxi(1, int(chapter.get("chapter_num", 1)))
 	var sorted_coords: Array[String] = get_sorted_filled_coords(chapter)
-	var used_codes: Dictionary = {}
-	for coord: String in sorted_coords:
-		var c_var: Variant = cells.get(coord)
-		if c_var is Dictionary:
-			var c_dict: Dictionary = c_var
-			var existing_code: String = str(c_dict.get("seq_code", "")).strip_edges()
-			if not existing_code.is_empty():
-				used_codes[existing_code] = true
-	var uid_seq: int = maxi(1, int(project.get("beat_uid_seq", 1)))
+	var used_codes: Dictionary = _collect_used_seq_codes(project, chapter, false)
+	var uid_info: Dictionary = _scan_used_beat_uids(project, chapter)
+	var used_uids_var: Variant = uid_info.get("used")
+	var used_uids: Dictionary = used_uids_var if used_uids_var is Dictionary else {}
+	var uid_seq: int = maxi(
+		maxi(1, int(project.get("beat_uid_seq", 1))),
+		int(uid_info.get("next_seq", 1))
+	)
 	for idx: int in range(sorted_coords.size()):
 		var coord: String = sorted_coords[idx]
 		var cell_var: Variant = cells.get(coord)
@@ -170,21 +172,30 @@ static func ensure_chapter_seq_codes(chapter: Dictionary, project: Dictionary) -
 			continue
 		var cell: Dictionary = cell_var
 		if str(cell.get("beat_uid", "")).strip_edges().is_empty():
-			cell["beat_uid"] = "b_%d" % uid_seq
+			var next_uid: String = "b_%d" % uid_seq
 			uid_seq += 1
+			while used_uids.has(next_uid):
+				next_uid = "b_%d" % uid_seq
+				uid_seq += 1
+			cell["beat_uid"] = next_uid
+			used_uids[next_uid] = true
 		if str(cell.get("seq_code", "")).strip_edges().is_empty():
-			var candidate_num: int = ch_num * 100 + idx * 10
+			var candidate_num: int = ch_num * CHAPTER_SEQ_STRIDE + idx * 10
 			var candidate: String = format_seq_code(candidate_num)
-			while used_codes.has(candidate):
+			while _is_seq_code_used(candidate, used_codes):
 				candidate_num += 10
 				candidate = format_seq_code(candidate_num)
 			cell["seq_code"] = candidate
-			used_codes[candidate] = true
+			_mark_seq_code_used(candidate, used_codes)
 	project["beat_uid_seq"] = uid_seq
 
 
 ## Allocates a reading-order sequence code for `target_coord` without altering existing cells.
-static func allocate_seq_code_for_coord(chapter: Dictionary, target_coord: String) -> String:
+static func allocate_seq_code_for_coord(
+	chapter: Dictionary,
+	target_coord: String,
+	project: Dictionary = {}
+) -> String:
 	var ch_num: int = maxi(1, int(chapter.get("chapter_num", 1)))
 	var cells: Dictionary = _get_chapter_cells(chapter)
 	var sorted_coords: Array[String] = get_sorted_filled_coords(chapter)
@@ -192,35 +203,57 @@ static func allocate_seq_code_for_coord(chapter: Dictionary, target_coord: Strin
 	var prev_num: int = int(neighbors.get("prev_num", -1))
 	var next_num: int = int(neighbors.get("next_num", -1))
 	var max_num: int = int(neighbors.get("max_num", -1))
-	var used_var: Variant = neighbors.get("used")
-	var used_codes: Dictionary = used_var if used_var is Dictionary else {}
+	var used_codes: Dictionary = _collect_used_seq_codes(project, chapter, false)
+	var local_used_var: Variant = neighbors.get("used")
+	if local_used_var is Dictionary:
+		for raw_k: Variant in (local_used_var as Dictionary).keys():
+			_mark_seq_code_used(str(raw_k), used_codes)
+	var base_start: int = ch_num * CHAPTER_SEQ_STRIDE
 	if prev_num < 0 and next_num < 0:
-		return format_seq_code(ch_num * 100)
+		var start_num: int = base_start
+		var start_code: String = format_seq_code(start_num)
+		while _is_seq_code_used(start_code, used_codes):
+			start_num += 10
+			start_code = format_seq_code(start_num)
+		return start_code
 	if next_num < 0:
-		return format_seq_code(maxi(max_num, ch_num * 100 - 10) + 10)
+		var end_num: int = (max_num + 10) if max_num >= 0 else base_start
+		var end_code: String = format_seq_code(end_num)
+		while _is_seq_code_used(end_code, used_codes):
+			end_num += 10
+			end_code = format_seq_code(end_num)
+		return end_code
 	if prev_num < 0:
 		var before_num: int = next_num - 5 if next_num >= 10 else maxi(1, next_num / 2)
-		return format_seq_code(before_num)
+		var before_code: String = format_seq_code(before_num)
+		if not _is_seq_code_used(before_code, used_codes):
+			return before_code
+		var probe_before: int = before_num - 1
+		while probe_before > 0:
+			var alt_before: String = format_seq_code(probe_before)
+			if not _is_seq_code_used(alt_before, used_codes):
+				return alt_before
+			probe_before -= 1
+		return _allocate_suffixed_code(before_num, used_codes)
 	if next_num - prev_num >= 2:
-		return format_seq_code((prev_num + next_num) / 2)
+		var mid_num: int = (prev_num + next_num) / 2
+		var mid_code: String = format_seq_code(mid_num)
+		if not _is_seq_code_used(mid_code, used_codes):
+			return mid_code
+		for cand_num: int in range(prev_num + 1, next_num):
+			var alt_mid: String = format_seq_code(cand_num)
+			if not _is_seq_code_used(alt_mid, used_codes):
+				return alt_mid
 	return _allocate_suffixed_code(prev_num, used_codes)
 
 
 ## Reassigns unlocked filled cells in `chapter` sequentially while preserving locked `seq_code`s.
-static func renumber_chapter_seqs(chapter: Dictionary) -> void:
+static func renumber_chapter_seqs(chapter: Dictionary, project: Dictionary = {}) -> void:
 	var ch_num: int = maxi(1, int(chapter.get("chapter_num", 1)))
 	var cells: Dictionary = _get_chapter_cells(chapter)
 	var sorted_coords: Array[String] = get_sorted_filled_coords(chapter)
-	var used_codes: Dictionary = {}
-	for coord: String in sorted_coords:
-		var c_var: Variant = cells.get(coord)
-		if c_var is Dictionary:
-			var c_dict: Dictionary = c_var
-			if bool(c_dict.get("locked", false)):
-				var locked_code: String = str(c_dict.get("seq_code", "")).strip_edges()
-				if not locked_code.is_empty():
-					used_codes[locked_code] = true
-	var next_num: int = ch_num * 100
+	var used_codes: Dictionary = _collect_used_seq_codes(project, chapter, true)
+	var next_num: int = ch_num * CHAPTER_SEQ_STRIDE
 	for coord: String in sorted_coords:
 		var cell_var: Variant = cells.get(coord)
 		if not (cell_var is Dictionary):
@@ -230,17 +263,25 @@ static func renumber_chapter_seqs(chapter: Dictionary) -> void:
 			continue
 		var candidate_num: int = next_num
 		var candidate: String = format_seq_code(candidate_num)
-		while used_codes.has(candidate):
+		while _is_seq_code_used(candidate, used_codes):
 			candidate_num += 10
 			candidate = format_seq_code(candidate_num)
 		cell["seq_code"] = candidate
-		used_codes[candidate] = true
+		_mark_seq_code_used(candidate, used_codes)
 		next_num = candidate_num + 10
 
 
-## Reconciles `chapter` SEQ codes in reading order after cell moves, inserts, or chapter reorders.
-static func reconcile_chapter_seqs(chapter: Dictionary) -> void:
-	renumber_chapter_seqs(chapter)
+## Reconciles `chapter` SEQ codes without rewriting existing codes; allocates only unnumbered beats.
+static func reconcile_chapter_seqs(chapter: Dictionary, project: Dictionary = {}) -> void:
+	var cells: Dictionary = _get_chapter_cells(chapter)
+	var sorted_coords: Array[String] = get_sorted_filled_coords(chapter)
+	for coord: String in sorted_coords:
+		var cell_var: Variant = cells.get(coord)
+		if not (cell_var is Dictionary):
+			continue
+		var cell: Dictionary = cell_var
+		if str(cell.get("seq_code", "")).strip_edges().is_empty():
+			cell["seq_code"] = allocate_seq_code_for_coord(chapter, coord, project)
 
 
 ## Reassigns clean sequential SEQ codes across every chapter in `project`.
@@ -251,7 +292,7 @@ static func renumber_project_seqs(project: Dictionary) -> void:
 	var chapters: Array = chapters_var
 	for ch_var: Variant in chapters:
 		if ch_var is Dictionary:
-			renumber_chapter_seqs(ch_var)
+			renumber_chapter_seqs(ch_var, project)
 
 
 ## Validates a manual SEQ code for digits + optional single A-Z suffix and chapter uniqueness.
@@ -426,7 +467,7 @@ static func collect_project_beats(
 	return result
 
 
-## Validates screenplay cues, duplicate entity slugs, dangling entity IDs, and dangling links.
+## Validates screenplay cues, entity slugs, SEQ collisions, and dangling/ambiguous links.
 static func validate_project_screenplay(
 	project: Dictionary,
 	chapter_filter_id: String = ""
@@ -436,6 +477,8 @@ static func validate_project_screenplay(
 	var duplicate_slugs: Array[Dictionary] = []
 	var missing_entity_ids: Array[Dictionary] = []
 	var dangling_links: Array[Dictionary] = []
+	var duplicate_seq_codes: Array[Dictionary] = []
+	var ambiguous_links: Array[Dictionary] = []
 	var entities: Array = EntityRegistryCls.get_entities(project)
 	var entity_map: Dictionary = EntityRegistryCls.build_entity_map(project)
 	var char_lookup: Dictionary = _build_character_cue_lookup(entities)
@@ -443,13 +486,14 @@ static func validate_project_screenplay(
 	var beat_scripts: Dictionary = _get_beat_scripts(project)
 	var all_beats: Array[Dictionary] = collect_project_beats(project, "")
 	var link_lookup: Dictionary = _build_beat_link_target_lookup(all_beats)
+	_check_duplicate_seq_codes(all_beats, chapter_filter_id, duplicate_seq_codes, issues)
 	var beats: Array[Dictionary] = (
 		all_beats if chapter_filter_id.is_empty()
 		else collect_project_beats(project, chapter_filter_id)
 	)
 	for beat: Dictionary in beats:
 		_check_beat_missing_entities(beat, entity_map, missing_entity_ids, issues)
-		_check_beat_dangling_links(beat, link_lookup, dangling_links, issues)
+		_check_beat_dangling_links(beat, link_lookup, dangling_links, ambiguous_links, issues)
 		var ch_id: String = str(beat.get("chapter_id", ""))
 		var buid: String = str(beat.get("beat_uid", ""))
 		var skey: String = "%s::%s" % [ch_id, buid]
@@ -463,7 +507,9 @@ static func validate_project_screenplay(
 		"unknown_speakers": unknown_speakers,
 		"duplicate_slugs": duplicate_slugs,
 		"missing_entity_ids": missing_entity_ids,
-		"dangling_links": dangling_links
+		"dangling_links": dangling_links,
+		"duplicate_seq_codes": duplicate_seq_codes,
+		"ambiguous_links": ambiguous_links
 	}
 
 
@@ -1368,12 +1414,147 @@ static func _allocate_suffixed_code(base_num: int, used_codes: Dictionary) -> St
 	var base: String = format_seq_code(base_num)
 	for i: int in range(SEQ_SUFFIXES.length()):
 		var candidate: String = base + SEQ_SUFFIXES.substr(i, 1)
-		if not used_codes.has(candidate):
+		if not _is_seq_code_used(candidate, used_codes):
 			return candidate
 	var extra: int = 1
-	while used_codes.has("%sX%d" % [base, extra]):
+	while _is_seq_code_used("%sX%d" % [base, extra], used_codes):
 		extra += 1
 	return "%sX%d" % [base, extra]
+
+
+## Returns a canonical comparison key for `code` (normalizing leading zeros on valid SEQ codes).
+static func _seq_canonical_key(code: String) -> String:
+	var trimmed: String = code.strip_edges()
+	if trimmed.is_empty():
+		return ""
+	var parsed: Dictionary = _split_seq_code(trimmed)
+	if bool(parsed.get("ok", false)):
+		return "%d:%s" % [int(parsed.get("num", -1)), str(parsed.get("suffix", ""))]
+	return trimmed.to_upper()
+
+
+## Records `code` (both raw and canonical) in `used_codes`.
+static func _mark_seq_code_used(code: String, used_codes: Dictionary) -> void:
+	var trimmed: String = code.strip_edges()
+	if trimmed.is_empty():
+		return
+	used_codes[trimmed] = true
+	var canon: String = _seq_canonical_key(trimmed)
+	if not canon.is_empty():
+		used_codes["__canon__:" + canon] = true
+
+
+## Returns true if `code` or its canonical form already exists in `used_codes`.
+static func _is_seq_code_used(code: String, used_codes: Dictionary) -> bool:
+	var trimmed: String = code.strip_edges()
+	if trimmed.is_empty():
+		return false
+	if used_codes.has(trimmed):
+		return true
+	var canon: String = _seq_canonical_key(trimmed)
+	return not canon.is_empty() and used_codes.has("__canon__:" + canon)
+
+
+## Collects used SEQ codes across all chapters in `project` plus `chapter` (optionally excluding
+## unlocked cells in `chapter` when renumbering that chapter).
+static func _collect_used_seq_codes(
+	project: Dictionary,
+	chapter: Dictionary,
+	exclude_unlocked_in_chapter: bool
+) -> Dictionary:
+	var used: Dictionary = {}
+	var target_ch_id: String = str(chapter.get("id", "")).strip_edges()
+	var saw_chapter: bool = false
+	var chapters_var: Variant = project.get("chapters")
+	if chapters_var is Array:
+		for ch_var: Variant in (chapters_var as Array):
+			if not (ch_var is Dictionary):
+				continue
+			var ch_d: Dictionary = ch_var
+			var is_target: bool = (
+				ch_d == chapter
+				or (not target_ch_id.is_empty()
+					and str(ch_d.get("id", "")).strip_edges() == target_ch_id)
+			)
+			if is_target:
+				saw_chapter = true
+			_collect_chapter_seq_codes(ch_d, used, is_target and exclude_unlocked_in_chapter)
+	if not saw_chapter and not chapter.is_empty():
+		_collect_chapter_seq_codes(chapter, used, exclude_unlocked_in_chapter)
+	return used
+
+
+## Records used SEQ codes from all cells in `chapter` into `used`.
+static func _collect_chapter_seq_codes(
+	chapter: Dictionary,
+	used: Dictionary,
+	locked_only: bool
+) -> void:
+	var cells: Dictionary = _get_chapter_cells(chapter)
+	for coord: String in get_sorted_filled_coords(chapter):
+		var c_var: Variant = cells.get(coord)
+		if not (c_var is Dictionary):
+			continue
+		var c_dict: Dictionary = c_var
+		if locked_only and not bool(c_dict.get("locked", false)):
+			continue
+		var code: String = str(c_dict.get("seq_code", "")).strip_edges()
+		if not code.is_empty():
+			_mark_seq_code_used(code, used)
+
+
+## Extracts positive integer suffix from a `b_<n>` beat UID, or `0` if non-numeric.
+static func _extract_beat_uid_num(buid: String) -> int:
+	if not buid.begins_with("b_"):
+		return 0
+	var tail: String = buid.substr(2)
+	if not tail.is_valid_int():
+		return 0
+	var num: int = tail.to_int()
+	return num if num > 0 else 0
+
+
+## Scans existing beat UIDs across `project` and `chapter` and returns `{used, next_seq}`.
+static func _scan_used_beat_uids(project: Dictionary, chapter: Dictionary) -> Dictionary:
+	var used: Dictionary = {}
+	var next_seq: int = 1
+	var beat_scripts: Dictionary = _get_beat_scripts(project)
+	for raw_k: Variant in beat_scripts.keys():
+		var skey: String = str(raw_k).strip_edges()
+		var sep_idx: int = skey.rfind("::")
+		var buid: String = (
+			skey.substr(sep_idx + 2).strip_edges() if sep_idx >= 0 else skey
+		)
+		if not buid.is_empty():
+			used[buid] = true
+			next_seq = maxi(next_seq, _extract_beat_uid_num(buid) + 1)
+	var chapters_to_scan: Array[Dictionary] = []
+	var chapters_var: Variant = project.get("chapters")
+	if chapters_var is Array:
+		for ch_var: Variant in (chapters_var as Array):
+			if ch_var is Dictionary:
+				chapters_to_scan.append(ch_var)
+	if not chapter.is_empty() and not chapters_to_scan.has(chapter):
+		chapters_to_scan.append(chapter)
+	for ch_d: Dictionary in chapters_to_scan:
+		var cells: Dictionary = _get_chapter_cells(ch_d)
+		for c_var: Variant in cells.values():
+			if c_var is Dictionary:
+				var buid: String = str((c_var as Dictionary).get("beat_uid", "")).strip_edges()
+				if not buid.is_empty():
+					used[buid] = true
+					next_seq = maxi(next_seq, _extract_beat_uid_num(buid) + 1)
+		var bank_var: Variant = ch_d.get("beat_bank")
+		if bank_var is Array:
+			for card_var: Variant in (bank_var as Array):
+				if card_var is Dictionary:
+					var buid: String = str(
+						(card_var as Dictionary).get("beat_uid", "")
+					).strip_edges()
+					if not buid.is_empty():
+						used[buid] = true
+						next_seq = maxi(next_seq, _extract_beat_uid_num(buid) + 1)
+	return {"used": used, "next_seq": next_seq}
 
 
 ## Safely looks up a beat title from the `DataStore` autoload without circular preloads.
@@ -2505,11 +2686,30 @@ static func build_chapter_draft_context(
 	return ctx
 
 
+## Sanitizes an identifier token into lowercase ASCII `[a-z0-9_]` without circular preloads.
+static func _sanitize_node_token(raw: String, fallback: String = "id") -> String:
+	var lower: String = raw.strip_edges().to_lower()
+	var out: String = ""
+	var prev_under: bool = false
+	for i: int in range(lower.length()):
+		var code: int = lower.unicode_at(i)
+		var is_alnum: bool = (code >= 97 and code <= 122) or (code >= 48 and code <= 57)
+		if is_alnum:
+			out += lower.substr(i, 1)
+			prev_under = false
+		elif not prev_under and not out.is_empty():
+			out += "_"
+			prev_under = true
+	out = out.trim_suffix("_")
+	return fallback if out.is_empty() else out
+
+
 ## Builds lookup dictionaries mapping link target keys to beat dictionaries across all beats.
 static func _build_beat_link_target_lookup(all_beats: Array[Dictionary]) -> Dictionary:
 	var by_composite: Dictionary = {}
 	var by_uid: Dictionary = {}
-	var by_seq: Dictionary = {}
+	var by_chapter_seq: Dictionary = {}
+	var by_seq_matches: Dictionary = {}
 	var by_node: Dictionary = {}
 	for b_dict: Dictionary in all_beats:
 		var ch_id: String = str(b_dict.get("chapter_id", "")).strip_edges()
@@ -2519,32 +2719,59 @@ static func _build_beat_link_target_lookup(all_beats: Array[Dictionary]) -> Dict
 			by_composite["%s::%s" % [ch_id, uid]] = b_dict
 		if not uid.is_empty() and not by_uid.has(uid):
 			by_uid[uid] = b_dict
-		if not seq.is_empty() and not by_seq.has(seq):
-			by_seq[seq] = b_dict
+		if not uid.is_empty():
+			var node_key: String = "beat_%s" % _sanitize_node_token(uid, "b_0")
+			if not by_node.has(node_key):
+				by_node[node_key] = b_dict
+			var raw_node_key: String = "beat_%s" % uid.to_lower()
+			if not by_node.has(raw_node_key):
+				by_node[raw_node_key] = b_dict
 		if not seq.is_empty() and not uid.is_empty():
-			by_node["seq_%s_%s" % [seq.to_lower(), uid.to_lower()]] = b_dict
+			var legacy_raw: String = "seq_%s_%s" % [seq.to_lower(), uid.to_lower()]
+			if not by_node.has(legacy_raw):
+				by_node[legacy_raw] = b_dict
+			var legacy_san: String = "seq_%s_%s" % [
+				_sanitize_node_token(seq, "0000"), _sanitize_node_token(uid, "b_0")
+			]
+			if not by_node.has(legacy_san):
+				by_node[legacy_san] = b_dict
+		if not seq.is_empty():
+			if not ch_id.is_empty():
+				var ch_seq_key: String = "%s::%s" % [ch_id, seq]
+				var ch_list_var: Variant = by_chapter_seq.get(ch_seq_key)
+				var ch_list: Array = ch_list_var if ch_list_var is Array else []
+				ch_list.append(b_dict)
+				by_chapter_seq[ch_seq_key] = ch_list
+			var seq_list_var: Variant = by_seq_matches.get(seq)
+			var seq_list: Array = seq_list_var if seq_list_var is Array else []
+			seq_list.append(b_dict)
+			by_seq_matches[seq] = seq_list
 	return {
 		"by_composite": by_composite,
 		"by_uid": by_uid,
-		"by_seq": by_seq,
+		"by_chapter_seq": by_chapter_seq,
+		"by_seq_matches": by_seq_matches,
 		"by_node": by_node
 	}
 
 
-## Resolves a link target key against `link_lookup`, returning `{}` when not found.
-static func _lookup_beat_by_link_target(
+## Resolves a link target key against `link_lookup`, returning `{beat, ambiguous, matches}`.
+## Prefers current-chapter `seq_code` before falling back to an unambiguous global `seq_code`.
+static func _resolve_beat_link_status(
 	target_key: String,
 	cur_ch_id: String,
 	link_lookup: Dictionary
 ) -> Dictionary:
 	var clean: String = target_key.strip_edges()
 	if clean.is_empty():
-		return {}
+		return {"beat": {}, "ambiguous": false, "matches": []}
 	var by_composite: Dictionary = link_lookup.get("by_composite", {})
 	var by_uid: Dictionary = link_lookup.get("by_uid", {})
-	var by_seq: Dictionary = link_lookup.get("by_seq", {})
+	var by_chapter_seq: Dictionary = link_lookup.get("by_chapter_seq", {})
+	var by_seq_matches: Dictionary = link_lookup.get("by_seq_matches", {})
 	var by_node: Dictionary = link_lookup.get("by_node", {})
 	var local_key: String = "%s::%s" % [cur_ch_id, clean]
+	var lower_clean: String = clean.to_lower()
 	var found_var: Variant = null
 	if by_composite.has(clean):
 		found_var = by_composite.get(clean)
@@ -2552,18 +2779,102 @@ static func _lookup_beat_by_link_target(
 		found_var = by_composite.get(local_key)
 	elif by_uid.has(clean):
 		found_var = by_uid.get(clean)
-	elif by_seq.has(clean):
-		found_var = by_seq.get(clean)
-	elif by_node.has(clean.to_lower()):
-		found_var = by_node.get(clean.to_lower())
-	return found_var if found_var is Dictionary else {}
+	elif by_node.has(lower_clean):
+		found_var = by_node.get(lower_clean)
+	elif by_chapter_seq.has(local_key):
+		var local_matches_var: Variant = by_chapter_seq.get(local_key)
+		if local_matches_var is Array:
+			var local_arr: Array = local_matches_var
+			if local_arr.size() == 1:
+				found_var = local_arr[0]
+			elif local_arr.size() > 1:
+				return {"beat": {}, "ambiguous": true, "matches": local_arr}
+	elif by_seq_matches.has(clean):
+		var global_matches_var: Variant = by_seq_matches.get(clean)
+		if global_matches_var is Array:
+			var global_arr: Array = global_matches_var
+			if global_arr.size() == 1:
+				found_var = global_arr[0]
+			elif global_arr.size() > 1:
+				return {"beat": {}, "ambiguous": true, "matches": global_arr}
+	return {
+		"beat": found_var if found_var is Dictionary else {},
+		"ambiguous": false,
+		"matches": []
+	}
 
 
-## Records any outgoing link in `beat["links"]` whose target does not exist in `link_lookup`.
+## Resolves a link target key against `link_lookup`, returning `{}` when missing or ambiguous.
+static func _lookup_beat_by_link_target(
+	target_key: String,
+	cur_ch_id: String,
+	link_lookup: Dictionary
+) -> Dictionary:
+	var status: Dictionary = _resolve_beat_link_status(target_key, cur_ch_id, link_lookup)
+	var beat_var: Variant = status.get("beat")
+	return beat_var if beat_var is Dictionary else {}
+
+
+## Records duplicate project-wide/cross-chapter `seq_code` collisions across `all_beats`.
+static func _check_duplicate_seq_codes(
+	all_beats: Array[Dictionary],
+	chapter_filter_id: String,
+	duplicate_seq_codes: Array[Dictionary],
+	issues: Array[Dictionary]
+) -> void:
+	var by_canon: Dictionary = {}
+	for beat: Dictionary in all_beats:
+		var seq: String = str(beat.get("seq_code", "")).strip_edges()
+		if seq.is_empty():
+			continue
+		var canon: String = _seq_canonical_key(seq)
+		var group_var: Variant = by_canon.get(canon)
+		var group: Array = group_var if group_var is Array else []
+		group.append(beat)
+		by_canon[canon] = group
+	for group_var: Variant in by_canon.values():
+		if not (group_var is Array):
+			continue
+		var group: Array = group_var
+		if group.size() <= 1:
+			continue
+		var involves_filter: bool = chapter_filter_id.is_empty()
+		var refs: Array[String] = []
+		var chapter_ids: Array[String] = []
+		var seq_display: String = ""
+		for b_var: Variant in group:
+			if not (b_var is Dictionary):
+				continue
+			var b_dict: Dictionary = b_var
+			var ch_id: String = str(b_dict.get("chapter_id", "")).strip_edges()
+			var buid: String = str(b_dict.get("beat_uid", "")).strip_edges()
+			if seq_display.is_empty():
+				seq_display = str(b_dict.get("seq_code", "")).strip_edges()
+			if ch_id == chapter_filter_id:
+				involves_filter = true
+			if not ch_id.is_empty() and not chapter_ids.has(ch_id):
+				chapter_ids.append(ch_id)
+			refs.append("%s::%s" % [ch_id, buid])
+		if not involves_filter:
+			continue
+		var diag: Dictionary = {
+			"code": "duplicate_seq_code",
+			"severity": "error",
+			"seq_code": seq_display,
+			"chapter_ids": chapter_ids,
+			"beats": refs,
+			"message": "Duplicate SEQ. %s across beats: %s" % [seq_display, ", ".join(refs)]
+		}
+		duplicate_seq_codes.append(diag)
+		issues.append(diag)
+
+
+## Records outgoing links in `beat["links"]` that are missing (`dangling_link`) or ambiguous.
 static func _check_beat_dangling_links(
 	beat: Dictionary,
 	link_lookup: Dictionary,
 	dangling_links: Array[Dictionary],
+	ambiguous_links: Array[Dictionary],
 	issues: Array[Dictionary]
 ) -> void:
 	var links_var: Variant = beat.get("links")
@@ -2579,8 +2890,35 @@ static func _check_beat_dangling_links(
 		var target_key: String = str(link.get("target", "")).strip_edges()
 		if target_key.is_empty():
 			continue
-		var resolved: Dictionary = _lookup_beat_by_link_target(target_key, ch_id, link_lookup)
-		if not resolved.is_empty():
+		var status: Dictionary = _resolve_beat_link_status(target_key, ch_id, link_lookup)
+		var resolved_var: Variant = status.get("beat")
+		if resolved_var is Dictionary and not (resolved_var as Dictionary).is_empty():
+			continue
+		if bool(status.get("ambiguous", false)):
+			var match_refs: Array[String] = []
+			var matches_var: Variant = status.get("matches")
+			if matches_var is Array:
+				for m_var: Variant in (matches_var as Array):
+					if m_var is Dictionary:
+						var m_d: Dictionary = m_var
+						match_refs.append("%s::%s" % [
+							str(m_d.get("chapter_id", "")), str(m_d.get("beat_uid", ""))
+						])
+			var amb_diag: Dictionary = {
+				"code": "ambiguous_seq_link",
+				"severity": "error",
+				"chapter_id": ch_id,
+				"beat_uid": buid,
+				"seq_code": seq_code,
+				"target": target_key,
+				"matches": match_refs,
+				"label": str(link.get("label", "")).strip_edges(),
+				"message": "SEQ. %s links to ambiguous target '%s' (%s)" % [
+					seq_code, target_key, ", ".join(match_refs)
+				]
+			}
+			ambiguous_links.append(amb_diag)
+			issues.append(amb_diag)
 			continue
 		var diag: Dictionary = {
 			"code": "dangling_link",

@@ -197,10 +197,10 @@ func _test_slot_dialog_and_exporters() -> void:
 		NarrativeExporterCls.FMT_ARTICY, proj, "", "en"
 	)
 	_check(
-		ink_out.contains("* [Force the hatch] -> seq_0130_b_4")
-		and ink_out.contains("* [Take the service shaft] -> seq_0200_b_5")
+		ink_out.contains("* [Force the hatch] -> beat_b_4")
+		and ink_out.contains("* [Take the service shaft] -> beat_b_5")
 		and yarn_out.contains("-> Force the hatch")
-		and twee_out.contains("[[Force the hatch->seq_0130_b_4]]")
+		and twee_out.contains("[[Force the hatch->beat_b_4]]")
 		and articy_out.contains("\"Label\": \"Take the service shaft\""),
 		"Ink, Yarn, Twee, and articy exporters emit preserved branches after BeatSlotDialog save"
 	)

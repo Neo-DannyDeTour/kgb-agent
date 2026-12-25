@@ -297,7 +297,7 @@ func _test_canonical_model(proj: Dictionary) -> void:
 		str(b0.get("beat_uid", "")) == "b_1"
 		and str(b0.get("seq_code", "")) == "0100"
 		and str(b0.get("seq_label", "")) == "SEQ. 0100"
-		and str(b0.get("node_id", "")) == "seq_0100_b_1",
+		and str(b0.get("node_id", "")) == "beat_b_1",
 		"Model beat 0 has beat_uid, seq_code, SEQ. 0100, and deterministic node_id"
 	)
 	_check(
@@ -365,8 +365,8 @@ func _test_ink_exporter(proj: Dictionary) -> void:
 	var txt: String = NarrativeExporterCls.export_project(
 		NarrativeExporterCls.FMT_INK, proj, "", "en"
 	)
-	_check(txt.contains("-> seq_0100_b_1"), "Ink export starts with divert to first knot")
-	_check(txt.contains("=== seq_0100_b_1 ==="), "Ink export emits sanitized knot header")
+	_check(txt.contains("-> beat_b_1"), "Ink export starts with divert to first knot")
+	_check(txt.contains("=== beat_b_1 ==="), "Ink export emits sanitized knot header")
 	_check(
 		txt.contains("# seq:0100") and txt.contains("# beat_uid:b_1")
 		and txt.contains("# chapter:ch_1") and txt.contains("# beat:1:"),
@@ -397,8 +397,8 @@ func _test_ink_exporter(proj: Dictionary) -> void:
 		"Ink export formats Fountain dialogue line"
 	)
 	_check(
-		txt.contains("* [Force the hatch] -> seq_0120_b_3")
-		and txt.contains("* [Take the service shaft] -> seq_0200_b_4"),
+		txt.contains("* [Force the hatch] -> beat_b_3")
+		and txt.contains("* [Take the service shaft] -> beat_b_4"),
 		"Ink export emits branching choices for explicit links"
 	)
 	_check(txt.contains("-> END"), "Ink export terminates cleanly with -> END")
@@ -408,7 +408,7 @@ func _test_yarn_exporter(proj: Dictionary) -> void:
 	var txt: String = NarrativeExporterCls.export_project(
 		NarrativeExporterCls.FMT_YARN, proj, "", "en"
 	)
-	_check(txt.contains("title: seq_0100_b_1"), "Yarn export emits sanitized node title")
+	_check(txt.contains("title: beat_b_1"), "Yarn export emits sanitized node title")
 	_check(
 		txt.contains("seq: SEQ. 0100") and txt.contains("beat_uid: b_1")
 		and txt.contains("chapter: ch_1") and txt.contains("kgb_1"),
@@ -419,7 +419,7 @@ func _test_yarn_exporter(proj: Dictionary) -> void:
 		"Yarn export attaches deterministic unique #line:<beat_uid>_<index> IDs"
 	)
 	_check(
-		txt.contains("<<jump seq_0110_b_2>>") and txt.contains("<<jump seq_0200_b_4>>"),
+		txt.contains("<<jump beat_b_2>>") and txt.contains("<<jump beat_b_4>>"),
 		"Yarn export emits <<jump>> transitions for linear and branching links"
 	)
 	_check(
@@ -460,7 +460,7 @@ func _test_twee_exporter(proj: Dictionary) -> void:
 	var sd_parsed: Variant = JSON.parse_string(sd_json_str)
 	_check(
 		sd_parsed is Dictionary
-		and str((sd_parsed as Dictionary).get("start", "")) == "seq_0100_b_1"
+		and str((sd_parsed as Dictionary).get("start", "")) == "beat_b_1"
 		and not str((sd_parsed as Dictionary).get("ifid", "")).is_empty(),
 		"Twee 3 StoryData is valid JSON with IFID and start passage"
 	)
@@ -480,7 +480,7 @@ func _test_twee_exporter(proj: Dictionary) -> void:
 		"Twee 3 KGBMetadata passage contains valid JSON for Bible v2 and chapters"
 	)
 	_check(
-		txt.contains(":: seq_0100_b_1 [") and txt.contains("\"beat_uid\":\"b_1\"")
+		txt.contains(":: beat_b_1 [") and txt.contains("\"beat_uid\":\"b_1\"")
 		and txt.contains("\"seq_label\":\"SEQ. 0100\"")
 		and txt.contains("\"craft_lens_id\":\"shklovsky_defamiliarization\"")
 		and txt.contains("\"propp_formula\":\"α β^1 A^1 ↑ H^1-I^1\"")
@@ -490,8 +490,8 @@ func _test_twee_exporter(proj: Dictionary) -> void:
 		"Twee 3 passage header contains structuralist tags and valid JSON metadata"
 	)
 	_check(
-		txt.contains("[[Force the hatch->seq_0120_b_3]]")
-		and txt.contains("[[Take the service shaft->seq_0200_b_4]]"),
+		txt.contains("[[Force the hatch->beat_b_3]]")
+		and txt.contains("[[Take the service shaft->beat_b_4]]"),
 		"Twee 3 passage emits labeled links for explicit branches"
 	)
 
@@ -539,7 +539,7 @@ func _test_articy_exporter(proj: Dictionary) -> void:
 				found_ch1_struct = true
 		elif m_type == "DialogueFragment":
 			dlg_count += 1
-			if str(props.get("TechnicalName", "")) == "seq_0100_b_1" \
+			if str(props.get("TechnicalName", "")) == "beat_b_1" \
 					and str(props.get("ExternalId", "")) == "b_1" \
 					and str(props.get("SeqLabel", "")) == "SEQ. 0100":
 				found_b1 = true
@@ -581,9 +581,9 @@ func _test_chapter_scope_filtering(proj: Dictionary) -> void:
 		var fid: String = str(spec.get("id", ""))
 		var ch1_out: String = NarrativeExporterCls.export_project(fid, proj, "ch_1", "en")
 		var ch2_out: String = NarrativeExporterCls.export_project(fid, proj, "ch_2", "en")
-		if not ch1_out.contains("seq_0100_b_1") or ch1_out.contains("seq_0200_b_4"):
+		if not ch1_out.contains("beat_b_1") or ch1_out.contains("beat_b_4"):
 			all_ok = false
-		if not ch2_out.contains("seq_0200_b_4") or ch2_out.contains("seq_0100_b_1"):
+		if not ch2_out.contains("beat_b_4") or ch2_out.contains("beat_b_1"):
 			all_ok = false
 		if not ch1_out.contains("shklovsky_defamiliarization") \
 				or ch1_out.contains("campbell_threshold"):
@@ -670,7 +670,7 @@ func _test_legacy_project_compatibility() -> void:
 	_check(
 		not ink_out.contains("# craft_lens:") and not ink_out.contains("# entity:")
 		and not yarn_out.contains("@kgb_metadata_start") and not yarn_out.contains("craft_lens:")
-		and twee_out.contains(":: seq_0100_b_1")
+		and twee_out.contains(":: beat_b_1")
 		and JSON.parse_string(json_out) is Dictionary
 		and JSON.parse_string(articy_out) is Dictionary,
 		"Legacy prose-only projects export cleanly with omitted optional structuralist metadata"
@@ -1225,7 +1225,7 @@ func _test_synopsis_export_mapping() -> void:
 		"bible": {},
 		"chapters": [{"id": "ch_1", "chapter_num": 1, "title": "Ch 1", "mission": ""}],
 		"beats": [{
-			"node_id": "seq_0100_b_fb",
+			"node_id": "beat_b_fb",
 			"beat_uid": "b_fb",
 			"seq_code": "0100",
 			"seq_label": "SEQ. 0100",
@@ -1315,7 +1315,7 @@ func _test_ui_integration(proj: Dictionary) -> void:
 		)
 		_check(
 			sc_msg.begins_with("Exported:") and sc_path.ends_with(".ink")
-			and sc_txt.contains("seq_0200_b_4") and not sc_txt.contains("seq_0100_b_1"),
+			and sc_txt.contains("beat_b_4") and not sc_txt.contains("beat_b_1"),
 			"ScreenplayTab Export Engine honors chapter filter and reports saved path in status bar"
 		)
 		if FileAccess.file_exists(sc_path):

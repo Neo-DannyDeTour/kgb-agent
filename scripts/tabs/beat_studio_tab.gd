@@ -896,7 +896,7 @@ func _on_cell_edit_requested(coord_key: String) -> void:
 	var ch: Dictionary = _get_active_chapter()
 	var seq: String = str(cell.get("seq_code", "")).strip_edges()
 	if seq.is_empty():
-		seq = ScreenplayModelCls.allocate_seq_code_for_coord(_get_active_chapter(), coord_key)
+		seq = ScreenplayModelCls.allocate_seq_code_for_coord(ch, coord_key, _project)
 	_slot_dialog.call(
 		&"open_for_cell", coord_key, cell, seq, EntityRegistryCls.get_entities(_project),
 		ch, _project
