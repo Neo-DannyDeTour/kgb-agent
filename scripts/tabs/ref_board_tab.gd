@@ -889,10 +889,12 @@ func _update_mega_frame_height(ch_id: String, min_bottom: float = 0.0) -> void:
 
 ## Rebuilds the scrollable left sidebar list of external video/audio references.
 func _rebuild_media_list() -> void:
+	var focus_state: Dictionary = FocusLifecycleCls.capture_list_focus(_media_list)
 	for child: Node in _media_list.get_children():
 		_media_list.remove_child(child)
 		child.queue_free()
 	if _project.is_empty():
+		FocusLifecycleCls.restore_list_focus(_media_list, focus_state, _add_media_btn)
 		return
 	var shown: int = 0
 	var source_chapters: Array = (
@@ -928,6 +930,7 @@ func _rebuild_media_list() -> void:
 		empty_lbl.add_theme_color_override(&"font_color", ThemeBuilderCls.TEXT_MUTED)
 		empty_lbl.add_theme_font_size_override(&"font_size", 12)
 		_media_list.add_child(empty_lbl)
+	FocusLifecycleCls.restore_list_focus(_media_list, focus_state, _add_media_btn)
 
 
 ## Builds one media reference card row with badge, OS-player title button, note, and red delete.
@@ -935,6 +938,7 @@ func _build_media_row(
 	ch_id: String, ch_tag: String, m: Dictionary, show_tag: bool
 ) -> PanelContainer:
 	var m_id: String = str(m.get("id", ""))
+	var item_key: String = "%s:%s" % [ch_id, m_id]
 	var kind: String = str(m.get("kind", "video")).to_lower()
 	var path: String = str(m.get("path", ""))
 	var title: String = str(m.get("title", path.get_file()))
@@ -974,6 +978,7 @@ func _build_media_row(
 	title_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	title_btn.add_theme_font_size_override(&"font_size", 12)
 	title_btn.pressed.connect(func() -> void: _open_media_external(path))
+	FocusLifecycleCls.tag_list_control(title_btn, item_key, "open")
 	top.add_child(title_btn)
 
 	if show_tag:
@@ -995,6 +1000,7 @@ func _build_media_row(
 	del_btn.tooltip_text = Loc.t("delete_btn")
 	RefImageCardCls.apply_delete_style(del_btn)
 	del_btn.pressed.connect(func() -> void: _on_media_deleted(ch_id, m_id))
+	FocusLifecycleCls.tag_list_control(del_btn, item_key, "delete")
 	top.add_child(del_btn)
 
 	var note_edit: LineEdit = LineEdit.new()
@@ -1007,6 +1013,7 @@ func _build_media_row(
 	note_edit.focus_exited.connect(
 		func() -> void: _on_media_note_committed(ch_id, m_id, note_edit.text)
 	)
+	FocusLifecycleCls.tag_list_control(note_edit, item_key, "note")
 	vbox.add_child(note_edit)
 	return row_panel
 

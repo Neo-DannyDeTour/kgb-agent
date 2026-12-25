@@ -25,6 +25,7 @@ const ONE_PAGE_GDD_PATH: String = "res://data/one_page_gdd.json"
 const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
 
 const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
 
 ## Sub-view state, cached datasets, and Book Boulevard pagination state.
 var _sub_buttons: Array[Button] = []
@@ -698,6 +699,7 @@ func _rebuild_filtered_books() -> void:
 
 ## Renders the current page of Book Boulevard cards into `_books_grid`.
 func _render_books_page() -> void:
+	var focus_state: Dictionary = FocusLifecycleCls.capture_list_focus(_books_grid)
 	_reset_pending_cover_loads()
 	for child: Node in _books_grid.get_children():
 		_books_grid.remove_child(child)
@@ -705,14 +707,39 @@ func _render_books_page() -> void:
 	var total: int = _filtered_books.size()
 	var total_pages: int = maxi(1, ceili(float(total) / float(BOOKS_PER_PAGE)))
 	_book_page_idx = clampi(_book_page_idx, 0, total_pages - 1)
-	_prev_page_btn.disabled = (_book_page_idx <= 0)
-	_next_page_btn.disabled = (_book_page_idx >= total_pages - 1)
+	var prev_disabled: bool = (_book_page_idx <= 0)
+	var next_disabled: bool = (_book_page_idx >= total_pages - 1)
 	_page_label.text = Loc.t("page_fmt") % [_book_page_idx + 1, total_pages]
 	_book_count_label.text = Loc.t("matching_entries_fmt") % total
 	var start_i: int = _book_page_idx * BOOKS_PER_PAGE
 	var end_i: int = mini(start_i + BOOKS_PER_PAGE, total)
 	for i: int in range(start_i, end_i):
 		_books_grid.add_child(_create_book_card(_filtered_books[i]))
+	if not prev_disabled:
+		_prev_page_btn.disabled = false
+	if not next_disabled:
+		_next_page_btn.disabled = false
+	FocusLifecycleCls.set_button_disabled(
+		_prev_page_btn, prev_disabled, [_next_page_btn, _books_grid, _book_search_edit]
+	)
+	FocusLifecycleCls.set_button_disabled(
+		_next_page_btn, next_disabled, [_prev_page_btn, _books_grid, _book_search_edit]
+	)
+	FocusLifecycleCls.restore_list_focus(_books_grid, focus_state, _book_search_edit)
+
+
+## Returns a stable, locale-independent focus key for a Book Boulevard entry.
+func _book_focus_key(entry: Dictionary) -> String:
+	var id_str: String = str(entry.get("id", "")).strip_edges()
+	if not id_str.is_empty():
+		return id_str
+	var slug: String = str(entry.get("slug", "")).strip_edges()
+	if not slug.is_empty():
+		return slug
+	var url_str: String = str(entry.get("url", "")).strip_edges()
+	if not url_str.is_empty():
+		return url_str
+	return str(entry.get("title", "")).strip_edges()
 
 ## Creates one Book Boulevard card with cached cover image or dark typographic cover fallback.
 func _create_book_card(entry: Dictionary) -> PanelContainer:
@@ -766,7 +793,9 @@ func _create_book_card(entry: Dictionary) -> PanelContainer:
 	)
 	status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer_row.add_child(status_lbl)
-	footer_row.add_child(_make_open_btn(str(entry.get("url", "")).strip_edges()))
+	var open_btn: Button = _make_open_btn(str(entry.get("url", "")).strip_edges())
+	FocusLifecycleCls.tag_list_control(open_btn, _book_focus_key(entry), "open")
+	footer_row.add_child(open_btn)
 	return card
 
 ## Renders the One-Page GDD sub-view: 8 template sections, clickable source links, and example.
