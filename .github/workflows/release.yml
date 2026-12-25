@@ -27,6 +27,8 @@ env:
   GODOT_MACOS_ARM64_SHA256: "dfeed8673bc0795672fd895cec7ec0b0a7fe11185b1bff75cfe9883af6f1868a"
   GODOT_MACOS_X86_64_SHA256: "257f25b6b488a922db01ada7bb417284d77b8655cde27bb7f52a2835db39fdde"
   GODOT_TEMPLATES_SHA256: "b8469c093e25fab3b78c8e3e12474cd962550116ba363eac7bb83adc9c730c78"
+  BUTLER_VERSION: "15.32.0"
+  BUTLER_LINUX_SHA256: "2335971394ef6596f95ded0833e85ee28755e13761716ef4c91d6b11f69162f5"
   MAX_CORE_ARCHIVE_BYTES: "104857600"
 
 jobs:
@@ -492,7 +494,11 @@ jobs:
           fi
 
           VERSION="${RELEASE_TAG#v}"
-          curl -fSL "https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default" -o "${RUNNER_TEMP}/butler.zip"
+          curl -fSL "https://broth.itch.zone/butler/linux-amd64/${BUTLER_VERSION}/archive/default" -o "${RUNNER_TEMP}/butler.zip"
+          if ! printf '%s  %s\n' "${BUTLER_LINUX_SHA256}" "${RUNNER_TEMP}/butler.zip" | sha256sum -c -; then
+            echo "Error: SHA-256 checksum verification failed for butler ${BUTLER_VERSION}." >&2
+            exit 1
+          fi
           unzip -q "${RUNNER_TEMP}/butler.zip" -d "${RUNNER_TEMP}/butler"
           chmod +x "${RUNNER_TEMP}/butler/butler"
           "${RUNNER_TEMP}/butler/butler" -V
