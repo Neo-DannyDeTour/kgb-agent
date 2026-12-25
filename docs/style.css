@@ -196,8 +196,14 @@ h2 {
 
 .grid-2 {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 18px;
+}
+
+@media (max-width: 760px) {
+  .grid-2 {
+    grid-template-columns: 1fr;
+  }
 }
 
 .card {
@@ -219,6 +225,27 @@ h2 {
   font-size: 0.94rem;
 }
 
+.card-cta {
+  margin-top: 12px;
+  margin-bottom: 0;
+  font-weight: 600;
+}
+
+.step-list {
+  margin: 0;
+  padding-left: 20px;
+  color: var(--text-muted);
+  font-size: 0.94rem;
+}
+
+.step-list li {
+  margin-bottom: 10px;
+}
+
+.step-list li:last-child {
+  margin-bottom: 0;
+}
+
 .card img {
   width: 100%;
   border-radius: 6px;
@@ -231,9 +258,9 @@ pre {
   background: var(--bg-base);
   border: 1px solid var(--border);
   border-radius: 6px;
-  padding: 12px 14px;
+  padding: 10px 12px;
   overflow-x: auto;
-  font-size: 0.86rem;
+  font-size: 0.81rem;
   color: var(--ok);
   margin: 8px 0 0;
 }

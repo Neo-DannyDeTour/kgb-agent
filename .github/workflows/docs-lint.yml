@@ -1,0 +1,41 @@
+name: Documentation Drift Lint
+
+on:
+  pull_request:
+    paths:
+      - "README.md"
+      - "docs/**"
+      - "data/**"
+      - "scripts/data/exporters/**"
+      - "scripts/data/secret_store.gd"
+      - "tools/lint_docs.py"
+      - "tests/test_docs_lint.py"
+      - ".github/workflows/docs-lint.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "README.md"
+      - "docs/**"
+      - "data/**"
+      - "scripts/data/exporters/**"
+      - "scripts/data/secret_store.gd"
+      - "tools/lint_docs.py"
+      - "tests/test_docs_lint.py"
+      - ".github/workflows/docs-lint.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  docs-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run documentation drift linter
+        run: python3 tools/lint_docs.py
+
+      - name: Run documentation linter unit tests
+        run: python3 -m unittest tests/test_docs_lint.py -v
