@@ -199,6 +199,71 @@ static func _test_stage3_prompt_parser(check_fn: Callable) -> void:
 		"AIBackend.parse_stage3_prompt emits warning when markers are out of order"
 	)
 
+	var ru_flex: String = (
+		"  ===   система ===  \r\nПравило А\r\n==  пользователь  ==\r\nБит 1\r\n"
+	)
+	var ru_ok_v: Variant = ab_gd.call(&"parse_stage3_prompt", ru_flex)
+	var ru_ok_d: Dictionary = ru_ok_v if ru_ok_v is Dictionary else {}
+	check_fn.call(
+		bool(ru_ok_d.get("has_markers", false))
+		and str(ru_ok_d.get("system", "")) == "Правило А"
+		and str(ru_ok_d.get("user", "")) == "Бит 1"
+		and str(ru_ok_d.get("warning", "")).is_empty(),
+		"AIBackend.parse_stage3_prompt handles Russian CRLF, lowercase Cyrillic, and extra spaces"
+	)
+
+	var mix_prompt: String = "=== СИСТЕМА ===\nSys rule\n\n=== USER ===\nUser beat"
+	var mix_v: Variant = ab_gd.call(&"parse_stage3_prompt", mix_prompt)
+	var mix_d: Dictionary = mix_v if mix_v is Dictionary else {}
+	check_fn.call(
+		bool(mix_d.get("has_markers", false))
+		and str(mix_d.get("system", "")) == "Sys rule"
+		and str(mix_d.get("user", "")) == "User beat"
+		and str(mix_d.get("warning", "")).is_empty(),
+		"AIBackend.parse_stage3_prompt handles mixed Russian/English markers"
+	)
+
+	var ru_rev_v: Variant = ab_gd.call(
+		&"parse_stage3_prompt", "=== ПОЛЬЗОВАТЕЛЬ ===\nU\n=== СИСТЕМА ===\nS"
+	)
+	var ru_rev_d: Dictionary = ru_rev_v if ru_rev_v is Dictionary else {}
+	check_fn.call(
+		not bool(ru_rev_d.get("has_markers", true))
+		and str(ru_rev_d.get("warning", "")).contains("out of order"),
+		"AIBackend.parse_stage3_prompt emits out-of-order warning for reversed Russian markers"
+	)
+
+	var ab_consts: Dictionary = ab_gd.get_script_constant_map()
+	var pb_v: Variant = ab_consts.get("PromptBuilder")
+	if pb_v is GDScript:
+		var pb_gd: GDScript = pb_v
+		var ru_beats: Array[Dictionary] = [
+			{"act": 0, "custom_title": "Засада на мосту", "beat_ids": [], "notes": "Проверка"}
+		]
+		var ru_lore: Dictionary = {
+			"chapter_title": "Глава 1",
+			"world": "Заснеженная станция",
+			"strict_user_lore": true
+		}
+		var empty_mods: Array[String] = []
+		var assembled_v: Variant = pb_gd.call(
+			&"assemble_full_prompt", ru_beats, ru_lore, "none", "", empty_mods, "ru"
+		)
+		var assembled_d: Dictionary = assembled_v if assembled_v is Dictionary else {}
+		var preview: String = str(assembled_d.get("combined_preview", ""))
+		var rt_v: Variant = ab_gd.call(&"parse_stage3_prompt", preview)
+		var rt_d: Dictionary = rt_v if rt_v is Dictionary else {}
+		check_fn.call(
+			bool(rt_d.get("has_markers", false))
+			and str(rt_d.get("warning", "")).is_empty()
+			and str(rt_d.get("system", "")) == str(assembled_d.get("system", "")).strip_edges()
+			and str(rt_d.get("user", "")) == str(assembled_d.get("user", "")).strip_edges()
+			and not str(rt_d.get("system", "")).is_empty(),
+			"AIBackend.parse_stage3_prompt round-trips Russian assemble_full_prompt output"
+		)
+	else:
+		check_fn.call(false, "AIBackend.PromptBuilder resolved for Russian round-trip check")
+
 
 ## Verifies overlapping Ollama `/api/tags` probes coalesce and pull completion refreshes once.
 static func _test_ollama_probe_guard_and_pull_refresh(

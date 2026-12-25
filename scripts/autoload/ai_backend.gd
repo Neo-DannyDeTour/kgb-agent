@@ -14,6 +14,12 @@ class PromptBuilder:
 	const TreatmentWindowCls = preload("res://scripts/data/treatment_window.gd")
 	const RepairPromptBuilderCls = preload("res://scripts/ai/repair_prompt_builder.gd")
 
+	## Shared Stage 3 prompt section marker labels (English and Russian).
+	const MARKER_SYSTEM_EN: String = "SYSTEM"
+	const MARKER_USER_EN: String = "USER"
+	const MARKER_SYSTEM_RU: String = "СИСТЕМА"
+	const MARKER_USER_RU: String = "ПОЛЬЗОВАТЕЛЬ"
+
 	## Builds a bounded single-pass AI repair prompt targeting ONLY failed diagnostic issues.
 	static func build_repair_prompt(
 		mode: String,
@@ -385,11 +391,11 @@ class PromptBuilder:
 
 		var sys_str: String = "\n\n".join(sys_parts)
 		var user_str: String = "\n".join(lines)
-		var preview_tpl: String = (
-			"=== СИСТЕМА ===\n%s\n\n=== ПОЛЬЗОВАТЕЛЬ ===\n%s" if is_ru
-			else "=== SYSTEM ===\n%s\n\n=== USER ===\n%s"
+		var sys_marker: String = MARKER_SYSTEM_RU if is_ru else MARKER_SYSTEM_EN
+		var user_marker: String = MARKER_USER_RU if is_ru else MARKER_USER_EN
+		var combined: String = (
+			"=== %s ===\n%s\n\n=== %s ===\n%s" % [sys_marker, sys_str, user_marker, user_str]
 		)
-		var combined: String = preview_tpl % [sys_str, user_str]
 		return {
 			"system": sys_str,
 			"user": user_str,
@@ -1329,8 +1335,14 @@ static func parse_stage3_prompt(full_prompt_text: String) -> Dictionary:
 	var lines: PackedStringArray = normalized.split("\n")
 	var sys_rx: RegEx = RegEx.new()
 	var user_rx: RegEx = RegEx.new()
-	sys_rx.compile("^=+\\s*SYSTEM\\s*=+$")
-	user_rx.compile("^=+\\s*USER\\s*=+$")
+	sys_rx.compile(
+		"(?i)^=+\\s*(?:%s|%s)\\s*=+$"
+		% [PromptBuilder.MARKER_SYSTEM_EN, PromptBuilder.MARKER_SYSTEM_RU]
+	)
+	user_rx.compile(
+		"(?i)^=+\\s*(?:%s|%s)\\s*=+$"
+		% [PromptBuilder.MARKER_USER_EN, PromptBuilder.MARKER_USER_RU]
+	)
 
 	var sys_line_idx: int = -1
 	var user_line_idx: int = -1
@@ -1354,8 +1366,16 @@ static func parse_stage3_prompt(full_prompt_text: String) -> Dictionary:
 	var warn_msg: String = (
 		"Stage 3 markers out of order (USER before SYSTEM); sending prompt without system rules."
 		if (sys_line_idx >= 0 and user_line_idx >= 0 and user_line_idx < sys_line_idx)
-		else "Stage 3 markers (=== SYSTEM === / === USER ===) missing; "
-		+ "sending prompt without system rules."
+		else (
+			"Stage 3 markers (=== %s === / === %s === or === %s === / === %s ===) missing; "
+			% [
+				PromptBuilder.MARKER_SYSTEM_EN,
+				PromptBuilder.MARKER_USER_EN,
+				PromptBuilder.MARKER_SYSTEM_RU,
+				PromptBuilder.MARKER_USER_RU
+			]
+			+ "sending prompt without system rules."
+		)
 	)
 	return {
 		"system": "",
