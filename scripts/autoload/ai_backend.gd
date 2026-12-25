@@ -10,6 +10,7 @@ class PromptBuilder:
 	const CraftLensHelperCls = preload("res://scripts/ai/craft_lens_helper.gd")
 	const FrameworkCompilerCls = preload("res://scripts/ai/framework_prompt_compiler.gd")
 	const PromptL10nCls = preload("res://scripts/ai/prompt_l10n.gd")
+	const ChapterContinuityCls = preload("res://scripts/data/chapter_continuity.gd")
 
 	## Returns language-matched anti-slop and craft guardrails with Shklovsky's Anti-Slop Principle.
 	static func get_anti_slop_rules(lang: String = "en") -> String:
@@ -183,11 +184,27 @@ class PromptBuilder:
 			lore.get("propp_archetypes"), lang, lore.get("entities")
 		)
 		var propp_block: String = _format_propp_formula_block(lore.get("propp"), lang)
+		var prior_continuity: String = ChapterContinuityCls.cap_continuity_text(
+			str(lore.get("prior_chapters_continuity", ""))
+		)
 
-		if strict_lore:
+		if not prior_continuity.is_empty():
 			sys_parts.append(
-				PromptL10nCls.strict_lore_story_rule(lang, not arch_block.is_empty())
+				"CONTINUITY RULE: Continue directly from the prior chapters' outcomes and "
+				+ "character states listed in PRIOR CHAPTERS CONTINUITY; do not reset the story "
+				+ "or contradict established events."
 			)
+		if strict_lore:
+			var strict_msg: String = PromptL10nCls.strict_lore_story_rule(
+				lang, not arch_block.is_empty()
+			)
+			if not prior_continuity.is_empty():
+				strict_msg += (
+					" Учитывай все исходы предыдущих глав без противоречий."
+					if is_ru
+					else " Honor all prior chapter outcomes without contradicting them."
+				)
+			sys_parts.append(strict_msg)
 		sys_parts.append(get_anti_slop_rules(lang))
 
 		var lines: Array[String] = []
@@ -228,6 +245,11 @@ class PromptBuilder:
 			lines,
 			"ГЕЙМПЛЕЙНЫЕ МЕХАНИКИ" if is_ru else "GAMEPLAY MECHANICS",
 			str(lore.get("gameplay_mechanics", ""))
+		)
+		_append_lore_section(
+			lines,
+			"КОНТЕКСТ ПРЕДЫДУЩИХ ГЛАВ" if is_ru else "PRIOR CHAPTERS CONTINUITY",
+			prior_continuity
 		)
 		_append_lore_section(
 			lines, "МИССИЯ ГЛАВЫ" if is_ru else "CHAPTER MISSION", str(lore.get("mission", ""))
@@ -309,6 +331,9 @@ class PromptBuilder:
 			bible.get("propp_archetypes"), lang, bible.get("entities")
 		)
 		var propp_block: String = _format_propp_formula_block(propp_src, lang)
+		var prior_continuity: String = ChapterContinuityCls.cap_continuity_text(
+			str(chapter_context.get("prior_chapters_continuity", ""))
+		)
 		var fw_id: String = str(chapter_context.get("framework_id", "")).strip_edges()
 		var subtype: String = str(chapter_context.get("subtype", "")).strip_edges()
 		var draft_mode: String = str(
@@ -324,10 +349,29 @@ class PromptBuilder:
 		if not arch_block.is_empty() or not propp_block.is_empty():
 			_append_framework_system_rule(sys_parts, "propp", "", lang)
 		_append_craft_lens_rule(sys_parts, craft_lens_id, lang)
-		if bool(bible.get("strict_user_lore", false)):
+		if not prior_continuity.is_empty():
 			sys_parts.append(
-				PromptL10nCls.strict_lore_screenplay_rule(lang, not arch_block.is_empty())
+				(
+					"ПРАВИЛО СВЯЗНОСТИ: Строго соблюдай связность с исходами предыдущих глав "
+					+ "из блока КОНТЕКСТ ПРЕДЫДУЩИХ ГЛАВ и плавно продолжай ПРЕДЫДУЩИЙ БИТ."
+				)
+				if is_ru
+				else (
+					"CONTINUITY RULE: Maintain strict continuity with prior chapters' outcomes "
+					+ "in PRIOR CHAPTERS CONTINUITY and carry forward seamlessly from PREVIOUS BEAT."
+				)
 			)
+		if bool(bible.get("strict_user_lore", false)):
+			var strict_sc_msg: String = PromptL10nCls.strict_lore_screenplay_rule(
+				lang, not arch_block.is_empty()
+			)
+			if not prior_continuity.is_empty():
+				strict_sc_msg += (
+					" Не противоречь исходам предыдущих глав."
+					if is_ru
+					else " Do not contradict prior chapter outcomes."
+				)
+			sys_parts.append(strict_sc_msg)
 		sys_parts.append(get_anti_slop_rules(lang))
 
 		var lines: Array[String] = []
@@ -345,27 +389,13 @@ class PromptBuilder:
 		)
 		_append_lore_section(
 			lines,
-			"ПРЕДМЕТЫ, ОРУЖИЕ И ГАДЖЕТЫ" if is_ru else "ITEMS, WEAPONS & GADGETS",
-			str(bible.get("items", ""))
-		)
-		_append_lore_section(
-			lines,
-			"ВРАГИ И ФРАКЦИИ" if is_ru else "ENEMIES & FACTIONS",
-			str(bible.get("enemies", ""))
-		)
-		var protag_block: String = EntityRegistryCls.format_protagonists_for_prompt(bible, lang)
-		if not protag_block.is_empty():
-			_append_lore_section(lines, "ПРОТАГОНИСТ" if is_ru else "PROTAGONIST", protag_block)
-		else:
-			_append_lore_section(
-				lines,
-				"ПРОТАГОНИСТ И МЕХАНИКИ" if is_ru else "PROTAGONIST & MECHANICS",
-				str(bible.get("protagonist", ""))
-			)
-		_append_lore_section(
-			lines,
 			"ГЕЙМПЛЕЙНЫЕ МЕХАНИКИ" if is_ru else "GAMEPLAY MECHANICS",
 			str(bible.get("gameplay_mechanics", ""))
+		)
+		_append_lore_section(
+			lines,
+			"КОНТЕКСТ ПРЕДЫДУЩИХ ГЛАВ" if is_ru else "PRIOR CHAPTERS CONTINUITY",
+			prior_continuity
 		)
 		_append_lore_section(
 			lines,
@@ -484,6 +514,13 @@ class PromptBuilder:
 		if nb.is_empty():
 			return ""
 		var nb_line: String = _format_beats_block([nb], lang)
+		if bool(nb.get("cross_chapter", false)):
+			var from_title: String = str(nb.get("from_chapter_title", "")).strip_edges()
+			if not from_title.is_empty():
+				var ch_tag: String = (
+					"[Из главы «%s»] " if lang == "ru" else "[From %s] "
+				) % from_title
+				nb_line = ch_tag + nb_line
 		var excerpt: String = _cap_prompt_text(str(nb.get("excerpt", "")), 600)
 		if not excerpt.is_empty():
 			var exc_lbl: String = "Фрагмент сцены" if lang == "ru" else "Scene Excerpt"
@@ -1085,6 +1122,25 @@ func draft_screenplay_beat(
 		str(prompts.get("system", "")),
 		str(prompts.get("user", "")),
 		0.72
+	)
+
+
+## Streams a concise AI continuity recap for `chapter` using the active AI provider.
+func summarize_chapter_recap(
+	chapter: Dictionary,
+	bible: Dictionary,
+	beats_rows: Array[Dictionary],
+	lang: String = ""
+) -> void:
+	var use_lang: String = DataStore.language if lang.is_empty() else lang
+	var prompts: Dictionary = PromptBuilder.ChapterContinuityCls.build_chapter_recap_prompt(
+		chapter, bible, beats_rows, use_lang
+	)
+	Events.generation_started.emit("recap")
+	generate_from_prompts(
+		str(prompts.get("system", "")),
+		str(prompts.get("user", "")),
+		0.45
 	)
 
 

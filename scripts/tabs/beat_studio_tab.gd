@@ -28,6 +28,8 @@ const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
 const TextEditFocusHelperCls = preload("res://scripts/ui/text_edit_focus_helper.gd")
 const ProppStudioHelperCls = preload("res://scripts/ui/propp_studio_helper.gd")
 const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
+const ChapterContinuityCls = preload("res://scripts/data/chapter_continuity.gd")
+const ChapterContinuityUICls = preload("res://scripts/ui/chapter_continuity_ui.gd")
 
 var _project: Dictionary = {}
 var _active_stage: int = 0
@@ -38,6 +40,10 @@ var _suppress_matrix_spin: bool = false
 var _suppress_chapter_sel: bool = false
 var _suppress_self_project_open: bool = false
 var _owns_ai_stream: bool = false
+var _ai_stream_mode: String = ""
+var _recap_stream_chapter_id: String = ""
+var _recap_stream_buffer: String = ""
+var _continuity_ui: Dictionary = {}
 var _backtracking_checks: Array[CheckBox] = []
 var _selected_coords: Array[String] = []
 var _selected_coord_set: Dictionary = {}
@@ -121,6 +127,11 @@ func _ready() -> void:
 		_stage2_pane.get_node("Stage2Scroll/Stage2Form/MacroPanel/MacroVBox") as VBoxContainer,
 		_on_propp_archetype_committed,
 		_on_use_protagonist_for_hero
+	)
+	_continuity_ui = ChapterContinuityUICls.build_stage2_continuity_ui(
+		_stage2_pane.get_node("Stage2Scroll/Stage2Form") as VBoxContainer,
+		_on_continuity_recap_committed,
+		_on_summarize_recap_pressed
 	)
 	_connect_ui_signals()
 	_bind_global_events(true)
@@ -352,6 +363,7 @@ func _apply_localization() -> void:
 	_open_settings_btn.text = Loc.t("open_ai_settings_btn")
 	_pacing_bar.apply_localization()
 	_diag_panel.apply_localization()
+	ChapterContinuityUICls.apply_localization(_continuity_ui)
 	BeatDeckControllerCls.apply_localization(
 		_deck_option, _scene_target_spin, _custom_card_btn,
 		_roll_bank_btn, _deck_hint_label, _scene_count_badge, _get_active_matrix()
@@ -452,6 +464,7 @@ func _load_active_chapter_into_ui() -> void:
 	_story_output.clear()
 	_story_output.add_text(_story_text)
 	ProppStudioHelperCls.refresh_formula_summary(_propp_ui, ch)
+	ChapterContinuityUICls.refresh_from_project(_continuity_ui, _project, ch, DataStore.language)
 	_collapsed_acts.clear()
 	_rebuild_matrix_ui()
 	_rebuild_bank_ui()
@@ -483,6 +496,7 @@ func _sync_text_fields_to_project() -> void:
 ## Builds merged lore dict (shared Bible + Propp archetypes + chapter propp) for AI prompts.
 		ch["craft_lens_id"] = _get_selected_craft_lens_id()
 		ch["include_beat_examples"] = _rich_examples_check.button_pressed
+		ChapterContinuityUICls.sync_to_chapter(_continuity_ui, ch)
 ## Builds merged lore dict (shared Bible + active chapter title & mission) for AI prompts.
 func _collect_merged_lore_dict() -> Dictionary:
 	var ch: Dictionary = _get_active_chapter()
@@ -496,7 +510,10 @@ func _collect_merged_lore_dict() -> Dictionary:
 		"propp_archetypes": ProppStudioHelperCls.collect_archetypes_from_ui(_propp_ui),
 		"propp": ProjectSchemaCls.normalize_chapter_propp(ch.get("propp")),
 		"chapter_title": str(ch.get("title", "")),
-		"story_mission": _story_mission_edit.text
+		"story_mission": _story_mission_edit.text,
+		"prior_chapters_continuity": ChapterContinuityCls.build_prior_chapters_recap(
+			_project, str(ch.get("id", "")), DataStore.language
+		)
 	}
 ## Populates the 14 Backtracking Modifiers checkboxes for Beat #31.
 func _populate_backtracking_checklist() -> void:
@@ -722,6 +739,9 @@ func _on_chapter_selected(index: int) -> void:
 func _on_move_chapter(delta: int) -> void:
 	if BeatSlotDialogCls.move_chapter_in_project(_project, delta):
 		_refresh_chapter_bar()
+		ChapterContinuityUICls.refresh_from_project(
+			_continuity_ui, _project, _get_active_chapter(), DataStore.language
+		)
 		_rebuild_matrix_ui()
 		_save_active_project(false, "Reorder chapters")
 ## Deletes active chapter immediately if empty, or asks confirmation if it has beats.
@@ -1089,6 +1109,20 @@ func _on_mission_committed() -> void:
 	if str(ch.get("mission", "")) != _story_mission_edit.text:
 		ch["mission"] = _story_mission_edit.text
 		_save_active_project(false, "Edit chapter mission")
+func _on_continuity_recap_committed() -> void:
+	if ChapterContinuityUICls.commit_recap_edit(_continuity_ui, _get_active_chapter()):
+		_save_active_project(false, "Edit chapter continuity recap")
+func _on_summarize_recap_pressed() -> void:
+	_sync_text_fields_to_project()
+	var ch: Dictionary = _get_active_chapter()
+	var seq_rows: Array[Dictionary] = BeatMatrixCellCls.collect_sequence(_get_active_matrix())
+	if not ChapterContinuityCls.has_summarizable_content(ch, seq_rows):
+		_status_label.text = Loc.t("status_recap_empty_source")
+		return
+	_recap_stream_chapter_id = str(ch.get("id", ""))
+	_recap_stream_buffer = ""
+	_status_label.text = Loc.t("streaming_lbl")
+	AIBackend.summarize_chapter_recap(ch, _get_bible(), seq_rows, DataStore.language)
 func _on_strict_lore_toggled(pressed: bool) -> void:
 	var bible: Dictionary = _get_bible()
 	if bool(bible.get("strict_user_lore", true)) != pressed:
@@ -1141,6 +1175,8 @@ func _on_start_writing_pressed() -> void:
 ## Aborts active AI stream or copies Narrative Output text to clipboard.
 func _on_stop_pressed() -> void:
 	_owns_ai_stream = false
+	_ai_stream_mode = ""
+	ChapterContinuityUICls.set_streaming_state(_continuity_ui, false)
 	AIBackend.stop_generation()
 	_stop_btn.disabled = true
 	_status_label.text = Loc.t("status_gen_stopped")
@@ -1218,12 +1254,14 @@ func _on_export_one_page_gdd_pressed() -> void:
 		)
 ## Handles AI streaming start, token, completion, error, and metrics updates.
 func _on_generation_started(mode: String) -> void:
-	_owns_ai_stream = (mode == "story" or mode == "pitch")
+	_ai_stream_mode = mode
+	_owns_ai_stream = (mode == "story" or mode == "pitch" or mode == "recap")
 	if not _owns_ai_stream:
 		return
 	_stop_btn.disabled = false
 	_open_settings_btn.visible = false
 	_metrics_label.text = Loc.t("streaming_lbl")
+	ChapterContinuityUICls.set_streaming_state(_continuity_ui, mode == "recap")
 ## Updates status labels while a reasoning model streams hidden thinking tokens.
 func _on_thinking_started(_model_name: String) -> void:
 	if not _owns_ai_stream:
@@ -1233,6 +1271,13 @@ func _on_thinking_started(_model_name: String) -> void:
 func _on_token_received(token: String) -> void:
 	if not _owns_ai_stream:
 		return
+	if _ai_stream_mode == "recap":
+		_recap_stream_buffer += token
+		var recap_edit: TextEdit = _continuity_ui.get("recap_edit") as TextEdit
+		var active_id: String = str(_get_active_chapter().get("id", ""))
+		if recap_edit != null and active_id == _recap_stream_chapter_id:
+			recap_edit.text = _recap_stream_buffer
+		return
 	if _story_text.is_empty():
 		_status_label.text = Loc.t("streaming_lbl")
 		_metrics_label.text = Loc.t("streaming_lbl")
@@ -1241,9 +1286,24 @@ func _on_token_received(token: String) -> void:
 func _on_generation_finished(full_response: String) -> void:
 	if not _owns_ai_stream:
 		return
+	var finished_mode: String = _ai_stream_mode
 	_owns_ai_stream = false
+	_ai_stream_mode = ""
 	_stop_btn.disabled = true
 	_open_settings_btn.visible = false
+	ChapterContinuityUICls.set_streaming_state(_continuity_ui, false)
+	if finished_mode == "recap":
+		var final_recap: String = (
+			_recap_stream_buffer if not _recap_stream_buffer.is_empty() else full_response
+		).strip_edges()
+		if str(_get_active_chapter().get("id", "")) == _recap_stream_chapter_id:
+			_get_active_chapter()["continuity_summary"] = final_recap
+			var recap_edit: TextEdit = _continuity_ui.get("recap_edit") as TextEdit
+			if recap_edit != null:
+				recap_edit.text = final_recap
+		_status_label.text = Loc.t("status_recap_done")
+		_save_active_project(false, "AI summarize chapter recap")
+		return
 	if _story_text.is_empty():
 		_story_text = full_response
 		_story_output.clear()
@@ -1260,7 +1320,9 @@ func _on_generation_error(error_message: String) -> void:
 	if not _owns_ai_stream:
 		return
 	_owns_ai_stream = false
+	_ai_stream_mode = ""
 	_stop_btn.disabled = true
+	ChapterContinuityUICls.set_streaming_state(_continuity_ui, false)
 	_status_label.text = Loc.t("ai_error_fmt") % error_message
 	_open_settings_btn.visible = true
 func _on_prompt_warning(warning_message: String) -> void:
@@ -1348,6 +1410,9 @@ func _on_history_changed(_project_id: String) -> void:
 	_update_history_buttons()
 func _on_language_changed(_lang_code: String) -> void:
 	_apply_localization()
+	ChapterContinuityUICls.refresh_from_project(
+		_continuity_ui, _project, _get_active_chapter(), DataStore.language
+	)
 	BeatSlotDialogCls.populate_framework_dropdown(
 		_framework_option, _subtype_option, FRAMEWORK_CHOICES
 	)

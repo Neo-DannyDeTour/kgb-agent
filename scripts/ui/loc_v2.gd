@@ -1265,5 +1265,39 @@ const STRINGS_V2: Dictionary = {
 	"fw_badge_campbell": {
 		"en": "Campbell",
 		"ru": "Кэмпбелл"
+	},
+	"prior_continuity_hdr": {
+		"en": "Prior Chapters Continuity (Auto-Injected)",
+		"ru": "Контекст предыдущих глав (автоподстановка)"
+	},
+	"chapter_continuity_hdr": {
+		"en": "Chapter Continuity Recap (For Next Chapters)",
+		"ru": "Итог главы для связности (для следующих глав)"
+	},
+	"chapter_continuity_ph": {
+		"en": "Short recap of chapter outcomes, state changes, and hooks "
+		+ "(leave blank to auto-excerpt treatment or mission)...",
+		"ru": "Краткий итог событий, изменений и зацепок главы "
+		+ "(оставьте пустым для авто-выдержки из текста или миссии)..."
+	},
+	"chapter_continuity_ai_btn": {
+		"en": "AI Summarize",
+		"ru": "ИИ-резюме"
+	},
+	"chapter_continuity_ai_busy": {
+		"en": "Summarizing...",
+		"ru": "Резюмирую..."
+	},
+	"chapter_continuity_ai_tip": {
+		"en": "Generate a concise 2-4 sentence continuity recap from this chapter's treatment/beats",
+		"ru": "Сгенерировать краткий итог главы (2–4 предложения) по тексту и битам"
+	},
+	"status_recap_empty_source": {
+		"en": "Add a chapter mission, beats, or treatment before summarizing.",
+		"ru": "Добавьте миссию, биты или текст главы перед созданием резюме."
+	},
+	"status_recap_done": {
+		"en": "Chapter continuity recap updated.",
+		"ru": "Итог главы для связности обновлён."
 	}
 }
