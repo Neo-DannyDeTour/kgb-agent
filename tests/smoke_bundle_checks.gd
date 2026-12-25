@@ -190,6 +190,7 @@ static func _test_bundles_import_and_structured_exports(
 		"delete_project recursively removes user://projects_media/<id>/"
 	)
 	_test_bundle_media_path_validation(data_store, check_fn)
+	_test_bundle_budgets_and_media_allowlists(check_fn)
 	data_store.call(&"set_active_project", prev_active)
 
 
@@ -319,4 +320,277 @@ static func _write_test_bytes(abs_path: String, bytes: PackedByteArray) -> void:
 	var f: FileAccess = FileAccess.open(abs_path, FileAccess.WRITE)
 	if f != null:
 		f.store_buffer(bytes)
+		f.close()
+
+
+## Regression checks for ZIP budgets, spoofed headers, media allowlists, and trailing comments.
+static func _test_bundle_budgets_and_media_allowlists(check_fn: Callable) -> void:
+	var media_root: String = "user://projects_media"
+	var tmp_dir: String = ProjectSettings.globalize_path("user://exports/smoke_budget_tests")
+	DirAccess.make_dir_recursive_absolute(tmp_dir)
+	var min_proj: PackedByteArray = JSON.stringify(
+		{"id": "orig_id", "title": "Budget Test", "chapters": []}
+	).to_utf8_buffer()
+	var png_bytes: PackedByteArray = PackedByteArray([137, 80, 78, 71, 13, 10, 26, 10])
+
+	_test_media_allowlist_and_extensions(tmp_dir, media_root, min_proj, png_bytes, check_fn)
+	_test_entry_count_and_size_budgets(tmp_dir, media_root, min_proj, png_bytes, check_fn)
+	_test_spoofed_headers_and_cleanup(tmp_dir, media_root, min_proj, png_bytes, check_fn)
+	_test_trailing_comment_and_zip64(tmp_dir, media_root, min_proj, png_bytes, check_fn)
+	ProjectBundleCls._delete_dir_recursive(tmp_dir)
+
+
+## Verifies media extension allowlist helper and rejection of disallowed `media/*` entries.
+static func _test_media_allowlist_and_extensions(
+	tmp_dir: String,
+	media_root: String,
+	min_proj: PackedByteArray,
+	png_bytes: PackedByteArray,
+	check_fn: Callable
+) -> void:
+	check_fn.call(
+		ProjectBundleCls.is_allowed_media_path("ref.png")
+		and ProjectBundleCls.is_allowed_media_path("sub/CLIP.MP4")
+		and ProjectBundleCls.is_allowed_media_path("voice.ogg")
+		and not ProjectBundleCls.is_allowed_media_path("payload.exe")
+		and not ProjectBundleCls.is_allowed_media_path("run.sh")
+		and not ProjectBundleCls.is_allowed_media_path("no_extension"),
+		"ProjectBundle.is_allowed_media_path enforces SafeLauncher image/media extensions"
+	)
+
+	var bad_ext_zip: String = tmp_dir.path_join("bad_ext.kgb.zip")
+	_write_test_zip(bad_ext_zip, {
+		"project.json": min_proj,
+		"media/ok.png": png_bytes,
+		"media/evil.exe": "MZ".to_utf8_buffer()
+	})
+	var bad_ext_id: String = "smoke_bad_ext_proj"
+	var bad_inspect: Dictionary = ProjectBundleCls.inspect_bundle(bad_ext_zip)
+	var bad_import: Dictionary = ProjectBundleCls.import_bundle(bad_ext_zip, bad_ext_id, media_root)
+	var bad_dir_abs: String = ProjectSettings.globalize_path("%s/%s" % [media_root, bad_ext_id])
+	check_fn.call(
+		not bool(bad_inspect.get("ok", true))
+		and not bool(bad_import.get("ok", true))
+		and not DirAccess.dir_exists_absolute(bad_dir_abs),
+		"ProjectBundle rejects disallowed media/* extensions without leaving extracted files"
+	)
+
+
+## Verifies entry count, project.json, media entry, and total uncompressed size budgets.
+static func _test_entry_count_and_size_budgets(
+	tmp_dir: String,
+	media_root: String,
+	min_proj: PackedByteArray,
+	png_bytes: PackedByteArray,
+	check_fn: Callable
+) -> void:
+	var many_entries: Dictionary = {"project.json": min_proj}
+	for i: int in range(ProjectBundleCls.MAX_ARCHIVE_ENTRIES):
+		many_entries["media/f_%04d.png" % i] = png_bytes
+	var many_zip: String = tmp_dir.path_join("too_many_entries.kgb.zip")
+	_write_test_zip(many_zip, many_entries)
+	var many_insp: Dictionary = ProjectBundleCls.inspect_bundle(many_zip)
+	var many_imp: Dictionary = ProjectBundleCls.import_bundle(
+		many_zip, "smoke_many_entries", media_root
+	)
+	check_fn.call(
+		not bool(many_insp.get("ok", true)) and not bool(many_imp.get("ok", true)),
+		"ProjectBundle rejects archives exceeding MAX_ARCHIVE_ENTRIES"
+	)
+
+	var big_json_zip: String = tmp_dir.path_join("big_json.kgb.zip")
+	_write_test_zip(big_json_zip, {"project.json": min_proj})
+	_patch_zip_entry_uncomp_size(
+		big_json_zip, "project.json", ProjectBundleCls.MAX_PROJECT_JSON_BYTES + 1, true
+	)
+	check_fn.call(
+		not bool(ProjectBundleCls.inspect_bundle(big_json_zip).get("ok", true))
+		and not bool(ProjectBundleCls.import_bundle(
+			big_json_zip, "smoke_big_json", media_root
+		).get("ok", true)),
+		"ProjectBundle rejects archives exceeding MAX_PROJECT_JSON_BYTES"
+	)
+
+	var big_media_zip: String = tmp_dir.path_join("big_media.kgb.zip")
+	_write_test_zip(big_media_zip, {"project.json": min_proj, "media/huge.png": png_bytes})
+	_patch_zip_entry_uncomp_size(
+		big_media_zip, "media/huge.png", ProjectBundleCls.MAX_MEDIA_ENTRY_BYTES + 1, true
+	)
+	check_fn.call(
+		not bool(ProjectBundleCls.inspect_bundle(big_media_zip).get("ok", true))
+		and not bool(ProjectBundleCls.import_bundle(
+			big_media_zip, "smoke_big_media", media_root
+		).get("ok", true)),
+		"ProjectBundle rejects archives exceeding MAX_MEDIA_ENTRY_BYTES"
+	)
+
+	var total_entries: Dictionary = {"project.json": min_proj}
+	for j: int in range(6):
+		total_entries["media/part_%d.png" % j] = png_bytes
+	var big_total_zip: String = tmp_dir.path_join("big_total.kgb.zip")
+	_write_test_zip(big_total_zip, total_entries)
+	var chunk_sz: int = 45 * 1024 * 1024
+	for j: int in range(6):
+		_patch_zip_entry_uncomp_size(big_total_zip, "media/part_%d.png" % j, chunk_sz, true)
+	check_fn.call(
+		not bool(ProjectBundleCls.inspect_bundle(big_total_zip).get("ok", true))
+		and not bool(ProjectBundleCls.import_bundle(
+			big_total_zip, "smoke_big_total", media_root
+		).get("ok", true)),
+		"ProjectBundle rejects archives exceeding MAX_TOTAL_UNCOMPRESSED_BYTES"
+	)
+
+
+## Verifies spoofed Central Directory sizes, post-inflation defense in depth, and media cleanup.
+static func _test_spoofed_headers_and_cleanup(
+	tmp_dir: String,
+	media_root: String,
+	min_proj: PackedByteArray,
+	png_bytes: PackedByteArray,
+	check_fn: Callable
+) -> void:
+	var spoof_zip: String = tmp_dir.path_join("spoof_cd.kgb.zip")
+	_write_test_zip(spoof_zip, {"project.json": min_proj, "media/a.png": png_bytes})
+	_patch_zip_entry_uncomp_size(spoof_zip, "project.json", 4, false)
+	check_fn.call(
+		not bool(ProjectBundleCls.inspect_bundle(spoof_zip).get("ok", true))
+		and not bool(ProjectBundleCls.import_bundle(
+			spoof_zip, "smoke_spoof_cd", media_root
+		).get("ok", true)),
+		"ProjectBundle rejects archives with spoofed Central Directory uncompressed sizes"
+	)
+
+	var post_zip: String = tmp_dir.path_join("post_budget.kgb.zip")
+	var medium_blob: PackedByteArray = PackedByteArray()
+	medium_blob.resize(256)
+	medium_blob.fill(65)
+	_write_test_zip(post_zip, {
+		"project.json": min_proj,
+		"media/01_ok.png": png_bytes,
+		"media/02_over.png": medium_blob
+	})
+	var reader: ZIPReader = ZIPReader.new()
+	var opened: bool = reader.open(post_zip) == OK
+	var proj_over: Dictionary = ProjectBundleCls._read_bundle_project(reader, 16)
+	var cleanup_id: String = "smoke_post_cleanup"
+	var tight_budget: Dictionary = ProjectBundleCls._resolve_limits({
+		"max_media_entry_bytes": 512,
+		"max_total_uncompressed_bytes": 120
+	})
+	var imp_over: Dictionary = ProjectBundleCls._import_open_bundle(
+		reader, reader.get_files(), {"id": "old", "title": "Cleanup Test", "chapters": []},
+		min_proj.size(), cleanup_id, media_root, tight_budget
+	)
+	var cleanup_abs: String = ProjectSettings.globalize_path("%s/%s" % [media_root, cleanup_id])
+	check_fn.call(
+		opened and not bool(proj_over.get("ok", true))
+		and not bool(imp_over.get("ok", true))
+		and not DirAccess.dir_exists_absolute(cleanup_abs),
+		"Post-inflation byte budgets reject oversized payloads and delete partial media dirs"
+	)
+
+
+## Verifies trailing ZIP comments are accepted and ZIP64 sentinel headers are rejected.
+static func _test_trailing_comment_and_zip64(
+	tmp_dir: String,
+	media_root: String,
+	min_proj: PackedByteArray,
+	png_bytes: PackedByteArray,
+	check_fn: Callable
+) -> void:
+	var comment_zip: String = tmp_dir.path_join("with_comment.kgb.zip")
+	_write_test_zip(comment_zip, {"project.json": min_proj, "media/ok.png": png_bytes})
+	_append_zip_comment(comment_zip, "KGB bundle trailing comment")
+	var c_insp: Dictionary = ProjectBundleCls.inspect_bundle(comment_zip)
+	var c_imp: Dictionary = ProjectBundleCls.import_project_source(
+		comment_zip, media_root, func(_title: String) -> String: return "smoke_comment_proj",
+		ScriptImporterCls
+	)
+	var c_id: String = str(c_imp.get("project_id", ""))
+	check_fn.call(
+		bool(c_insp.get("ok", false)) and bool(c_imp.get("ok", false))
+		and c_id == "smoke_comment_proj" and int(c_imp.get("media_count", 0)) == 1,
+		"ProjectBundle accepts valid .kgb.zip archives with trailing ZIP comments"
+	)
+	ProjectBundleCls.delete_project_media_dir("smoke_comment_proj", media_root)
+
+	var zip64_zip: String = tmp_dir.path_join("zip64_sentinel.kgb.zip")
+	_write_test_zip(zip64_zip, {"project.json": min_proj})
+	_patch_eocd_total_entries(zip64_zip, 0xFFFF)
+	check_fn.call(
+		not bool(ProjectBundleCls.inspect_bundle(zip64_zip).get("ok", true)),
+		"ProjectBundle rejects ZIP64 sentinel archives"
+	)
+
+
+## Helper that writes a ZIP file at `abs_path` from a map of `archive_path -> PackedByteArray`.
+static func _write_test_zip(abs_path: String, entries: Dictionary) -> void:
+	var packer: ZIPPacker = ZIPPacker.new()
+	if packer.open(abs_path) != OK:
+		return
+	for key: Variant in entries.keys():
+		var name_str: String = str(key)
+		var payload: PackedByteArray = entries[key]
+		packer.start_file(name_str)
+		packer.write_file(payload)
+		packer.close_file()
+	packer.close()
+
+
+## Patches the declared uncompressed size of `target_name` in CD (and optionally LFH) for testing.
+static func _patch_zip_entry_uncomp_size(
+	abs_path: String,
+	target_name: String,
+	new_size: int,
+	patch_lfh: bool
+) -> void:
+	var raw: PackedByteArray = FileAccess.get_file_as_bytes(abs_path)
+	var eocd_off: int = ProjectBundleCls._find_eocd_offset(raw)
+	if eocd_off < 0:
+		return
+	var total_entries: int = raw.decode_u16(eocd_off + 10)
+	var pos: int = raw.decode_u32(eocd_off + 16)
+	for _i: int in range(total_entries):
+		var name_len: int = raw.decode_u16(pos + 28)
+		var extra_len: int = raw.decode_u16(pos + 30)
+		var comment_len: int = raw.decode_u16(pos + 32)
+		var entry_name: String = raw.slice(pos + 46, pos + 46 + name_len).get_string_from_utf8()
+		if entry_name == target_name:
+			raw.encode_u32(pos + 24, new_size)
+			if patch_lfh:
+				var lfh_off: int = raw.decode_u32(pos + 42)
+				raw.encode_u32(lfh_off + 22, new_size)
+			break
+		pos += 46 + name_len + extra_len + comment_len
+	var f: FileAccess = FileAccess.open(abs_path, FileAccess.WRITE)
+	if f != null:
+		f.store_buffer(raw)
+		f.close()
+
+
+## Appends a trailing ZIP comment to a standard EOCD record.
+static func _append_zip_comment(abs_path: String, comment: String) -> void:
+	var raw: PackedByteArray = FileAccess.get_file_as_bytes(abs_path)
+	var eocd_off: int = ProjectBundleCls._find_eocd_offset(raw)
+	if eocd_off < 0:
+		return
+	var comment_bytes: PackedByteArray = comment.to_utf8_buffer()
+	raw.encode_u16(eocd_off + 20, comment_bytes.size())
+	raw.append_array(comment_bytes)
+	var f: FileAccess = FileAccess.open(abs_path, FileAccess.WRITE)
+	if f != null:
+		f.store_buffer(raw)
+		f.close()
+
+
+## Patches the EOCD total-entries u16 field (e.g. to `0xFFFF` to simulate a ZIP64 sentinel).
+static func _patch_eocd_total_entries(abs_path: String, value: int) -> void:
+	var raw: PackedByteArray = FileAccess.get_file_as_bytes(abs_path)
+	var eocd_off: int = ProjectBundleCls._find_eocd_offset(raw)
+	if eocd_off < 0:
+		return
+	raw.encode_u16(eocd_off + 10, value)
+	var f: FileAccess = FileAccess.open(abs_path, FileAccess.WRITE)
+	if f != null:
+		f.store_buffer(raw)
 		f.close()
