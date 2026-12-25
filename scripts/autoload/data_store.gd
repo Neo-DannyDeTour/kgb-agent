@@ -1685,9 +1685,8 @@ func _refresh_unmodified_starter_for_language() -> void:
 	var existing: Dictionary = _load_json_dict(path)
 	if existing.is_empty():
 		return
-	if not StarterProjectLoaderCls.is_unmodified_starter(existing):
-		return
-	if StarterProjectLoaderCls.matches_starter_language(existing, language):
+	var matched_lang: String = StarterProjectLoaderCls.match_starter_language(existing)
+	if matched_lang.is_empty() or matched_lang == language:
 		return
 	reset_starter_project(false)
 func _ensure_user_dirs() -> void:

@@ -11,6 +11,58 @@ const DEFAULT_STARTER_ID: String = "starter_signal_tower"
 ## Project schema helper preload for V2 normalization.
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 
+## Cached parsed raw dictionary from `res://data/starter_project.json`.
+static var _raw_template_loaded: bool = false
+static var _raw_template_cache: Dictionary = {}
+
+## Cached canonical starter project ID resolved from the template.
+static var _starter_id_cache: String = ""
+
+## Cached normalized V2 project dictionaries keyed by language (`"en"` / `"ru"`).
+static var _normalized_variant_cache: Dictionary = {}
+
+## Cached canonical JSON fingerprints keyed by language (`"en"` / `"ru"`).
+static var _fingerprint_cache: Dictionary = {}
+
+## Read-only diagnostic counters for template parses, normalizations, stringifies, and ID lookups.
+static var _template_parse_count: int = 0
+static var _normalize_count: int = 0
+static var _fingerprint_stringify_count: int = 0
+static var _starter_id_lookup_count: int = 0
+
+
+## Clears all static caches and diagnostic counters (primarily for unit tests).
+static func reset_cache() -> void:
+	_raw_template_loaded = false
+	_raw_template_cache = {}
+	_starter_id_cache = ""
+	_normalized_variant_cache = {}
+	_fingerprint_cache = {}
+	_template_parse_count = 0
+	_normalize_count = 0
+	_fingerprint_stringify_count = 0
+	_starter_id_lookup_count = 0
+
+
+## Returns the number of times `res://data/starter_project.json` has been read and parsed.
+static func get_template_parse_count() -> int:
+	return _template_parse_count
+
+
+## Returns the number of `ProjectSchema.normalize_project()` passes run by this loader.
+static func get_normalize_count() -> int:
+	return _normalize_count
+
+
+## Returns the number of canonical `JSON.stringify()` fingerprint serializations run by this loader.
+static func get_fingerprint_stringify_count() -> int:
+	return _fingerprint_stringify_count
+
+
+## Returns the number of calls to `get_starter_project_id()`.
+static func get_starter_id_lookup_count() -> int:
+	return _starter_id_lookup_count
+
 
 ## Maps an OS locale string to `"ru"` (if starting with `ru`) or `"en"` otherwise.
 static func detect_locale_language(locale_str: String) -> String:
@@ -19,30 +71,26 @@ static func detect_locale_language(locale_str: String) -> String:
 
 ## Returns the canonical starter project ID defined in `res://data/starter_project.json`.
 static func get_starter_project_id() -> String:
+	_starter_id_lookup_count += 1
+	if not _starter_id_cache.is_empty():
+		return _starter_id_cache
 	var raw: Dictionary = _load_raw_template()
 	var sid: String = str(raw.get("starter_id", DEFAULT_STARTER_ID)).strip_edges()
-	return DEFAULT_STARTER_ID if sid.is_empty() else sid
+	_starter_id_cache = DEFAULT_STARTER_ID if sid.is_empty() else sid
+	return _starter_id_cache
 
 
 ## Builds a normalized V2 starter project dictionary localized for `lang` (`"en"` or `"ru"`).
 static func build_starter_project(lang: String = "en") -> Dictionary:
-	var raw: Dictionary = _load_raw_template()
-	if raw.is_empty():
+	var cached: Dictionary = _get_cached_normalized_variant(lang)
+	if cached.is_empty():
 		return {}
-	var use_lang: String = "ru" if lang.strip_edges().to_lower() == "ru" else "en"
-	var variant_var: Variant = raw.get(use_lang, raw.get("en"))
-	if not (variant_var is Dictionary):
-		return {}
-	var proj: Dictionary = (variant_var as Dictionary).duplicate(true)
-	var sid: String = str(proj.get("id", raw.get("starter_id", DEFAULT_STARTER_ID))).strip_edges()
-	if sid.is_empty():
-		sid = DEFAULT_STARTER_ID
-	proj["id"] = sid
+	var proj: Dictionary = cached.duplicate(true)
 	var now_str: String = Time.get_datetime_string_from_system()
 	proj["created_at"] = now_str
 	proj["updated_at"] = now_str
 	proj["updated_ts"] = Time.get_unix_time_from_system()
-	return ProjectSchemaCls.normalize_project(proj)
+	return proj
 
 
 ## Ensures starter project exists in `projects_dir`, returning `{"id": String, "created": bool}`.
@@ -77,7 +125,7 @@ static func reset_starter_project(projects_dir: String, lang: String = "en") -> 
 
 ## Returns localized `[baseline_label, final_label]` snapshot labels for starter history seeding.
 static func get_starter_history_labels(lang: String = "en") -> Array[String]:
-	if lang.strip_edges().to_lower() == "ru":
+	if _normalize_lang(lang) == "ru":
 		return [
 			"Стартовый черновик (Глава 1)",
 			"V2-срез (Сущности, Глава 2 и референсы)"
@@ -89,8 +137,14 @@ static func get_starter_history_labels(lang: String = "en") -> Array[String]:
 
 
 ## Builds a normalized earlier baseline outline snapshot so History Diff Inspector has a rich diff.
-static func build_starter_baseline_project(lang: String = "en") -> Dictionary:
-	var base: Dictionary = build_starter_project(lang)
+static func build_starter_baseline_project(
+	lang: String = "en",
+	final_project: Dictionary = {}
+) -> Dictionary:
+	var base: Dictionary = (
+		final_project.duplicate(true)
+		if not final_project.is_empty() else build_starter_project(lang)
+	)
 	if base.is_empty():
 		return {}
 	var bible_var: Variant = base.get("bible")
@@ -102,7 +156,10 @@ static func build_starter_baseline_project(lang: String = "en") -> Dictionary:
 		var ents_var: Variant = bible.get("entities")
 		if ents_var is Array:
 			for ent_var: Variant in ents_var as Array:
-				if ent_var is Dictionary and str((ent_var as Dictionary).get("type", "")) == "character":
+				if (
+					ent_var is Dictionary
+					and str((ent_var as Dictionary).get("type", "")) == "character"
+				):
 					kept_ents.append(ent_var)
 		bible["entities"] = kept_ents
 	var chs_var: Variant = base.get("chapters")
@@ -117,7 +174,9 @@ static func build_starter_baseline_project(lang: String = "en") -> Dictionary:
 				var kept_cells: Dictionary = {}
 				for ck: String in ["a0_r0_c0", "a0_r0_c1", "a1_r0_c0"]:
 					if (cells_var as Dictionary).has(ck):
-						var cell: Dictionary = ((cells_var as Dictionary)[ck] as Dictionary).duplicate(true)
+						var cell: Dictionary = (
+							(cells_var as Dictionary)[ck] as Dictionary
+						).duplicate(true)
 						cell["links"] = []
 						kept_cells[ck] = cell
 				mat["cells"] = kept_cells
@@ -135,7 +194,7 @@ static func build_starter_baseline_project(lang: String = "en") -> Dictionary:
 					kept_bs[bk] = (bs_var as Dictionary)[bk]
 			(scr_var as Dictionary)["beat_scripts"] = kept_bs
 	base["active_chapter_id"] = "ch_1"
-	return ProjectSchemaCls.normalize_project(base)
+	return _normalize_project_tracked(base)
 
 
 ## Builds the two ordered `{label, snapshot}` history entries for a clean or reset starter project.
@@ -144,11 +203,12 @@ static func build_starter_history_entries(
 	final_project: Dictionary = {}
 ) -> Array[Dictionary]:
 	var final_snap: Dictionary = (
-		final_project.duplicate(true) if not final_project.is_empty() else build_starter_project(lang)
+		final_project.duplicate(true)
+		if not final_project.is_empty() else build_starter_project(lang)
 	)
 	if final_snap.is_empty():
 		return []
-	var baseline_snap: Dictionary = build_starter_baseline_project(lang)
+	var baseline_snap: Dictionary = build_starter_baseline_project(lang, final_snap)
 	var labels: Array[String] = get_starter_history_labels(lang)
 	var out: Array[Dictionary] = []
 	if not baseline_snap.is_empty():
@@ -157,44 +217,111 @@ static func build_starter_history_entries(
 	return out
 
 
-## Returns true if `project` matches an unmodified bundled EN or RU starter template.
-static func is_unmodified_starter(project: Dictionary) -> bool:
+## Fingerprints `project` once and returns `"en"`, `"ru"`, or `""` if modified.
+static func match_starter_language(project: Dictionary) -> String:
 	if project.is_empty():
-		return false
+		return ""
 	var fp: String = _canonical_starter_fingerprint(project)
 	if fp.is_empty():
-		return false
-	return (
-		fp == _canonical_starter_fingerprint(build_starter_project("en"))
-		or fp == _canonical_starter_fingerprint(build_starter_project("ru"))
-	)
+		return ""
+	for lang: String in ["en", "ru"]:
+		var cached_fp: String = _get_cached_fingerprint(lang)
+		if not cached_fp.is_empty() and fp == cached_fp:
+			return lang
+	return ""
+
+
+## Returns true if `project` matches an unmodified bundled EN or RU starter template.
+static func is_unmodified_starter(project: Dictionary) -> bool:
+	return not match_starter_language(project).is_empty()
 
 
 ## Returns true if `project` already matches the unmodified bundled starter template for `lang`.
 static func matches_starter_language(project: Dictionary, lang: String) -> bool:
-	if project.is_empty():
-		return false
-	var fp: String = _canonical_starter_fingerprint(project)
-	if fp.is_empty():
-		return false
-	return fp == _canonical_starter_fingerprint(build_starter_project(lang))
+	var use_lang: String = _normalize_lang(lang)
+	return match_starter_language(project) == use_lang
+
+
+## Normalizes a language code to `"ru"` or `"en"`.
+static func _normalize_lang(lang: String) -> String:
+	return "ru" if lang.strip_edges().to_lower() == "ru" else "en"
+
+
+## Runs `ProjectSchema.normalize_project()` while incrementing `_normalize_count`.
+static func _normalize_project_tracked(project: Dictionary) -> Dictionary:
+	_normalize_count += 1
+	return ProjectSchemaCls.normalize_project(project)
+
+
+## Serializes a normalized dictionary into a deterministic sorted JSON fingerprint.
+static func _stringify_canonical(project: Dictionary) -> String:
+	_fingerprint_stringify_count += 1
+	return JSON.stringify(project, "", true)
+
+
+## Returns the cached normalized V2 project dictionary for `lang`, building it on first access.
+static func _get_cached_normalized_variant(lang: String) -> Dictionary:
+	var use_lang: String = _normalize_lang(lang)
+	if _normalized_variant_cache.has(use_lang):
+		return _normalized_variant_cache[use_lang] as Dictionary
+	var raw: Dictionary = _load_raw_template()
+	if raw.is_empty():
+		return {}
+	var variant_var: Variant = raw.get(use_lang, raw.get("en"))
+	if not (variant_var is Dictionary):
+		return {}
+	var proj: Dictionary = (variant_var as Dictionary).duplicate(false)
+	var sid: String = str(proj.get("id", raw.get("starter_id", DEFAULT_STARTER_ID))).strip_edges()
+	if sid.is_empty():
+		sid = DEFAULT_STARTER_ID
+	proj["id"] = sid
+	var norm: Dictionary = _normalize_project_tracked(proj)
+	if norm.is_empty():
+		return {}
+	_normalized_variant_cache[use_lang] = norm
+	return norm
+
+
+## Returns the cached canonical JSON fingerprint for `lang`, computing it once from cached norm.
+static func _get_cached_fingerprint(lang: String) -> String:
+	var use_lang: String = _normalize_lang(lang)
+	if _fingerprint_cache.has(use_lang):
+		return str(_fingerprint_cache[use_lang])
+	var norm: Dictionary = _get_cached_normalized_variant(use_lang)
+	if norm.is_empty():
+		return ""
+	var fp_dict: Dictionary = norm.duplicate(false)
+	fp_dict.erase("created_at")
+	fp_dict.erase("updated_at")
+	fp_dict.erase("updated_ts")
+	var fp: String = _stringify_canonical(fp_dict)
+	_fingerprint_cache[use_lang] = fp
+	return fp
 
 
 ## Computes a deterministic JSON fingerprint ignoring volatile timestamps.
 static func _canonical_starter_fingerprint(project: Dictionary) -> String:
 	if project.is_empty():
 		return ""
-	var norm: Dictionary = ProjectSchemaCls.normalize_project(project.duplicate(true))
+	var norm: Dictionary = _normalize_project_tracked(project)
+	if norm.is_empty():
+		return ""
 	norm.erase("created_at")
 	norm.erase("updated_at")
 	norm.erase("updated_ts")
-	return JSON.stringify(norm, "", true)
+	return _stringify_canonical(norm)
 
 
-## Loads and parses `res://data/starter_project.json`, returning `{}` on failure.
+## Loads and parses `res://data/starter_project.json` once per session, returning `{}` on failure.
 static func _load_raw_template() -> Dictionary:
+	if _raw_template_loaded:
+		return _raw_template_cache
+	_raw_template_loaded = true
 	if not FileAccess.file_exists(STARTER_DATA_PATH):
-		return {}
+		_raw_template_cache = {}
+		return _raw_template_cache
+	_template_parse_count += 1
 	var text: String = FileAccess.get_file_as_string(STARTER_DATA_PATH)
 	var parsed: Variant = JSON.parse_string(text) if not text.is_empty() else null
-	return parsed if parsed is Dictionary else {}
+	_raw_template_cache = parsed if parsed is Dictionary else {}
+	return _raw_template_cache
