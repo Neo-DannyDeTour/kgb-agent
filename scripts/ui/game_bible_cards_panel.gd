@@ -306,6 +306,9 @@ func _build_dialogs() -> void:
 	form.add_child(_aliases_lbl)
 	_aliases_edit = LineEdit.new()
 	form.add_child(_aliases_edit)
+	FocusLifecycleCls.register_dialog_line_edits(
+		_edit_dialog, [_name_edit, _role_edit, _slug_edit, _aliases_edit]
+	)
 
 	_desc_lbl = Label.new()
 	form.add_child(_desc_lbl)

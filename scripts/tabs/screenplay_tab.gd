@@ -401,6 +401,9 @@ func _connect_ui_signals() -> void:
 	_mode_beat_btn.pressed.connect(func() -> void: _set_preview_mode(false))
 	_mode_full_btn.pressed.connect(func() -> void: _set_preview_mode(true))
 	_tp_dialog.confirmed.connect(_on_title_page_confirmed)
+	FocusLifecycleCls.register_dialog_line_edits(
+		_tp_dialog, [_tp_title_edit, _tp_credit_edit, _tp_author_edit, _tp_date_edit]
+	)
 	_renumber_dialog.confirmed.connect(_on_renumber_confirmed)
 	_renumber_all_btn = _renumber_dialog.add_button("", false, "renumber_all")
 	_renumber_dialog.custom_action.connect(_on_renumber_custom_action)

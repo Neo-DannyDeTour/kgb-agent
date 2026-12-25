@@ -938,6 +938,7 @@ func _build_ui() -> void:
 	_custom_title_edit = LineEdit.new()
 	_custom_title_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	root.add_child(_custom_title_edit)
+	FocusLifecycleCls.register_dialog_line_edits(self, [_seq_edit, _custom_title_edit])
 
 	_chips_flow = HFlowContainer.new()
 	_chips_flow.add_theme_constant_override(&"h_separation", 6)
@@ -993,6 +994,7 @@ func _update_toggle_btn_text() -> void:
 
 ## Rebuilds selected KGB beat pill chips with crimson `✕` remove buttons.
 func _rebuild_chips() -> void:
+	var focus_state: Dictionary = FocusLifecycleCls.capture_list_focus(_chips_flow)
 	for child: Node in _chips_flow.get_children():
 		child.queue_free()
 	_chips_flow.visible = not _selected_ids.is_empty()
@@ -1015,9 +1017,11 @@ func _rebuild_chips() -> void:
 		rm_btn.text = "✕"
 		rm_btn.add_theme_font_size_override(&"font_size", 12)
 		_style_crimson_button(rm_btn)
+		FocusLifecycleCls.tag_list_control(rm_btn, str(beat_id), "remove")
 		rm_btn.pressed.connect(_on_remove_chip_pressed.bind(beat_id))
 		row.add_child(rm_btn)
 		_chips_flow.add_child(pill)
+	FocusLifecycleCls.restore_list_focus(_chips_flow, focus_state, _beat_input)
 
 ## Styles a compact button with bold crimson fill and crisp white text.
 func _style_crimson_button(btn: Button) -> void:
@@ -1078,16 +1082,22 @@ func _add_beat_id(beat_id: int) -> void:
 		_selected_ids.append(beat_id)
 		_rebuild_chips()
 
-## Forwards Up/Down arrow keys from `_beat_input` into `_beat_list` selection.
+## Forwards Up/Down navigation and Escape collapse from `_beat_input` into `_beat_list`.
 func _on_beat_input_gui_input(event: InputEvent) -> void:
 	if not (event is InputEventKey):
 		return
 	var key_ev: InputEventKey = event
 	if not key_ev.pressed:
 		return
-	if key_ev.keycode != KEY_DOWN and key_ev.keycode != KEY_UP:
+	if key_ev.keycode == KEY_ESCAPE:
+		if _beat_list.visible:
+			_catalog_expanded = false
+			_beat_list.visible = false
+			_update_toggle_btn_text()
+			_beat_input.accept_event()
 		return
-	if _beat_list.item_count == 0:
+	var is_arrow: bool = key_ev.keycode == KEY_DOWN or key_ev.keycode == KEY_UP
+	if not is_arrow or _beat_list.item_count == 0:
 		return
 	if not _beat_list.visible:
 		if key_ev.keycode == KEY_DOWN:
