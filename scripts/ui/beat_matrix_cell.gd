@@ -210,36 +210,35 @@ func _notification(what: int) -> void:
 			_set_drag_hovered(false)
 
 
-## Handles Shift/Ctrl multi-selection and plain-click inline editing without blocking drag.
+## Handles Shift/Ctrl/Cmd multi-selection, plain-click inline editing, and keyboard controls.
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event
 		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
-			if mb.shift_pressed or mb.ctrl_pressed:
-				cell_clicked.emit(coord_key, mb.shift_pressed, mb.ctrl_pressed)
+			var primary_mod: bool = ShortcutHelperCls.is_primary_mod_event(mb)
+			if mb.shift_pressed or primary_mod:
+				cell_clicked.emit(coord_key, mb.shift_pressed, primary_mod)
 				accept_event()
-		return
-	var mb: InputEventMouseButton = event
-	if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
-		var primary_mod: bool = ShortcutHelperCls.is_primary_mod_event(mb)
-		if mb.shift_pressed or primary_mod:
-			cell_clicked.emit(coord_key, mb.shift_pressed, primary_mod)
-			accept_event()
-			return
-		if is_filled and not _editing_inline:
-			_press_pending = true
-			_press_pos = mb.position
-	elif _press_pending and is_filled and not _editing_inline:
-		_press_pending = false
-		if _press_pos.distance_to(mb.position) < 8.0 and not mb.shift_pressed and not mb.ctrl_pressed:
-			var focus_syn: bool = (
-				_notes_label != null and _notes_label.visible
-				and mb.position.y >= _notes_label.global_position.y - global_position.y
-			)
-			begin_inline_edit(focus_syn)
-			accept_event()
-
-	if event is InputEventKey:
+				return
+			if is_filled and not _editing_inline:
+				_press_pending = true
+				_press_pos = mb.position
+		elif mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
+			if _press_pending and is_filled and not _editing_inline:
+				_press_pending = false
+				var primary_mod: bool = ShortcutHelperCls.is_primary_mod_event(mb)
+				if (
+					_press_pos.distance_to(mb.position) < 8.0
+					and not mb.shift_pressed
+					and not primary_mod
+				):
+					var focus_syn: bool = (
+						_notes_label != null and _notes_label.visible
+						and mb.position.y >= _notes_label.global_position.y - global_position.y
+					)
+					begin_inline_edit(focus_syn)
+					accept_event()
+	elif event is InputEventKey:
 		_handle_key_input(event)
 
 

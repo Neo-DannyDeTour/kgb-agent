@@ -30,6 +30,7 @@ static func _test_keyboard_focus_controls(root: Node, check_fn: Callable) -> voi
 	var cell: Control = MatrixCellCls.new()
 	root.add_child(cell)
 	check_fn.call(cell.focus_mode == Control.FOCUS_ALL, "BeatMatrixCell uses FOCUS_ALL")
+	_test_beat_matrix_cell_gui_input(cell, MatrixCellCls, check_fn)
 	root.remove_child(cell)
 	cell.free()
 
@@ -175,6 +176,107 @@ static func _test_keyboard_focus_controls(root: Node, check_fn: Callable) -> voi
 			)
 		root.remove_child(vp_inst)
 		vp_inst.free()
+
+
+static func _test_beat_matrix_cell_gui_input(
+	cell: Control,
+	matrix_cell_cls: GDScript,
+	check_fn: Callable
+) -> void:
+	cell.call(&"setup", 0, 0, 0, {
+		"custom_title": "Opening Hook",
+		"synopsis": "Scene summary",
+		"beat_ids": [1]
+	})
+	var clicks: Array[Dictionary] = []
+	cell.connect(&"cell_clicked", func(ck: String, shift_h: bool, ctrl_h: bool) -> void:
+		clicks.append({"coord": ck, "shift": shift_h, "ctrl": ctrl_h})
+	)
+
+	var motion_ev: InputEventMouseMotion = InputEventMouseMotion.new()
+	motion_ev.position = Vector2(16.0, 16.0)
+	cell._gui_input(motion_ev)
+	check_fn.call(
+		not bool(cell.get(&"_editing_inline")) and clicks.is_empty(),
+		"BeatMatrixCell._gui_input ignores InputEventMouseMotion without errors"
+	)
+
+	cell._gui_input(_make_mouse_btn_event(MOUSE_BUTTON_LEFT, true, Vector2(16.0, 16.0), true, false))
+	cell._gui_input(_make_mouse_btn_event(MOUSE_BUTTON_LEFT, true, Vector2(16.0, 16.0), false, true))
+	check_fn.call(
+		clicks.size() == 2
+		and str(clicks[0].get("coord", "")) == "a0_r0_c0"
+		and bool(clicks[0].get("shift", false))
+		and not bool(clicks[0].get("ctrl", false))
+		and str(clicks[1].get("coord", "")) == "a0_r0_c0"
+		and not bool(clicks[1].get("shift", false))
+		and bool(clicks[1].get("ctrl", false))
+		and not bool(cell.get(&"_press_pending")),
+		"BeatMatrixCell._gui_input emits cell_clicked on Shift and Ctrl/Cmd left-click"
+	)
+
+	cell._gui_input(_make_mouse_btn_event(MOUSE_BUTTON_LEFT, true))
+	cell._gui_input(_make_mouse_btn_event(MOUSE_BUTTON_RIGHT, false))
+	var right_release_ignored: bool = (
+		bool(cell.get(&"_press_pending")) and not bool(cell.get(&"_editing_inline"))
+	)
+	cell._gui_input(_make_mouse_btn_event(MOUSE_BUTTON_LEFT, false, Vector2(16.0, 16.0), false, true))
+	var mod_release_ignored: bool = (
+		not bool(cell.get(&"_press_pending")) and not bool(cell.get(&"_editing_inline"))
+	)
+	check_fn.call(
+		right_release_ignored and mod_release_ignored,
+		"BeatMatrixCell._gui_input does not open inline edit on right-click or Ctrl/Cmd release"
+	)
+
+	cell._gui_input(_make_mouse_btn_event(MOUSE_BUTTON_LEFT, true))
+	cell._gui_input(_make_mouse_btn_event(MOUSE_BUTTON_LEFT, false))
+	check_fn.call(
+		bool(cell.get(&"_editing_inline")),
+		"BeatMatrixCell._gui_input opens inline edit on plain left-click press and release"
+	)
+	cell.call(&"cancel_inline_edit")
+
+	matrix_cell_cls.call(&"clear_kb_drag_payload")
+	cell.grab_focus()
+	cell._gui_input(_make_key_event(KEY_SPACE))
+	check_fn.call(
+		clicks.size() == 3
+		and str(clicks[2].get("coord", "")) == "a0_r0_c0"
+		and not bool(clicks[2].get("shift", false))
+		and bool(clicks[2].get("ctrl", false)),
+		"BeatMatrixCell._gui_input routes KEY_SPACE to cell_clicked when focused"
+	)
+
+	cell._gui_input(_make_key_event(KEY_M))
+	var kb_payload_var: Variant = matrix_cell_cls.call(&"get_kb_drag_payload")
+	var kb_payload: Dictionary = kb_payload_var if kb_payload_var is Dictionary else {}
+	check_fn.call(
+		bool(matrix_cell_cls.call(&"has_kb_drag_payload"))
+		and str(kb_payload.get("from_coord", "")) == "a0_r0_c0",
+		"BeatMatrixCell._gui_input routes KEY_M to keyboard pick-up when focused"
+	)
+	matrix_cell_cls.call(&"clear_kb_drag_payload")
+
+
+static func _make_mouse_btn_event(
+	button_index: MouseButton,
+	pressed: bool,
+	pos: Vector2 = Vector2(16.0, 16.0),
+	shift_pressed: bool = false,
+	primary_mod: bool = false
+) -> InputEventMouseButton:
+	var ev: InputEventMouseButton = InputEventMouseButton.new()
+	ev.button_index = button_index
+	ev.pressed = pressed
+	ev.position = pos
+	ev.shift_pressed = shift_pressed
+	if primary_mod:
+		if OS.get_name() == "macOS":
+			ev.meta_pressed = true
+		else:
+			ev.ctrl_pressed = true
+	return ev
 
 
 static func _make_key_event(
