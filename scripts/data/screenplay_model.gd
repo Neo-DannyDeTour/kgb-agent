@@ -1384,16 +1384,17 @@ static func is_seq_heading(trimmed: String) -> bool:
 	return trimmed.to_upper().begins_with("SEQ.")
 
 
-## Returns true if `trimmed` looks like a Fountain 1.1 scene heading (incl. `EST.` and forced `.`).
+## Returns true if `trimmed` looks like a Fountain 1.1 scene heading (EN or RU, incl. `EST.` and forced `.`).
 static func is_scene_heading(trimmed: String) -> bool:
 	var up: String = trimmed.to_upper()
-	if (
-		up.begins_with("INT.") or up.begins_with("EXT.") or up.begins_with("EST.")
-		or up.begins_with("INT ") or up.begins_with("EXT ") or up.begins_with("EST ")
-		or up.begins_with("INT./EXT.") or up.begins_with("INT/EXT.")
-		or up.begins_with("INT/EXT ") or up == "INT/EXT"
-		or up.begins_with("I/E.") or up.begins_with("I/E ") or up == "I/E"
-	):
+	for prefix: String in [
+		"INT.", "EXT.", "EST.", "INT ", "EXT ", "EST ",
+		"INT./EXT.", "INT/EXT.", "INT/EXT ", "I/E.", "I/E ",
+		"ИНТ.", "НАТ.", "ИНТ./НАТ.", "ИНТ/НАТ"
+	]:
+		if up.begins_with(prefix):
+			return true
+	if up == "INT/EXT" or up == "I/E":
 		return true
 	return trimmed.begins_with(".") and not trimmed.begins_with("..") and trimmed.length() > 1
 

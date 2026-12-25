@@ -1910,5 +1910,77 @@ const STRINGS_V2: Dictionary = {
 	"script_ai_draft_prompt_btn": {
 		"en": "Draft with Prompt",
 		"ru": "Создать по промпту"
+	},
+	"stage1_pitch_beats_btn": {
+		"en": "Pitch Beats (AI)",
+		"ru": "Идеи для битов (AI)"
+	},
+	"postgen_review_title": {
+		"en": "Review Extracted Updates",
+		"ru": "Проверка извлечённых обновлений"
+	},
+	"postgen_apply_btn": {
+		"en": "Apply Selected",
+		"ru": "Применить выбранное"
+	},
+	"postgen_select_all_btn": {
+		"en": "Select All",
+		"ru": "Выбрать все"
+	},
+	"postgen_clear_all_btn": {
+		"en": "Clear All",
+		"ru": "Снять все"
+	},
+	"postgen_summary_fmt": {
+		"en": "Found %d proposed update(s). Confirm items to sync in one undoable step:",
+		"ru": "Найдено предложений: %d. Подтвердите пункты для синхронизации (1 шаг отмены):"
+	},
+	"postgen_strict_lore_warn": {
+		"en": "Strict User Lore is enabled: highlighted entities do not exist in the current Game Bible.",
+		"ru": "Включён строгий лор: выделенные сущности отсутствуют в текущей Библии игры."
+	},
+	"postgen_unregistered_badge": {
+		"en": "New / Unregistered",
+		"ru": "Новая / нет в Библии"
+	},
+	"postgen_sec_characters": {
+		"en": "Proposed New Characters",
+		"ru": "Предложенные новые персонажи"
+	},
+	"postgen_sec_locations": {
+		"en": "Proposed New Locations",
+		"ru": "Предложенные новые локации"
+	},
+	"postgen_sec_beat_tags": {
+		"en": "Proposed Beat Entity Tags",
+		"ru": "Предложенные теги сущностей в битах"
+	},
+	"postgen_sec_beat_updates": {
+		"en": "Proposed Beat Synopsis / Pitch Updates",
+		"ru": "Предложенные обновления синопсисов / питчей"
+	},
+	"postgen_tag_new": {
+		"en": "new",
+		"ru": "новая"
+	},
+	"postgen_tag_existing": {
+		"en": "existing",
+		"ru": "существует"
+	},
+	"postgen_field_notes": {
+		"en": "Notes",
+		"ru": "Заметки"
+	},
+	"postgen_field_title": {
+		"en": "Title",
+		"ru": "Заголовок"
+	},
+	"postgen_field_both": {
+		"en": "Title + Notes",
+		"ru": "Заголовок + заметки"
+	},
+	"postgen_sync_applied_fmt": {
+		"en": "Synced %d entity(ies), %d tag(s), %d beat(s).",
+		"ru": "Синхронизировано: сущностей %d, тегов %d, битов %d."
 	}
 }

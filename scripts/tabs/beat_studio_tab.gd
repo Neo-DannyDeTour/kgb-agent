@@ -31,6 +31,8 @@ const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
 const ChapterContinuityCls = preload("res://scripts/data/chapter_continuity.gd")
 const ChapterContinuityUICls = preload("res://scripts/ui/chapter_continuity_ui.gd")
 const StreamTextBufferCls = preload("res://scripts/ai/stream_text_buffer.gd")
+const PostGenExtractorCls = preload("res://scripts/data/post_gen_extractor.gd")
+const PostGenReviewDialogCls = preload("res://scripts/ui/post_gen_review_dialog.gd")
 const STORY_EDIT_DEBOUNCE_SEC: float = 0.6
 
 var _project: Dictionary = {}
@@ -60,6 +62,7 @@ var _continuity_ui: Dictionary = {}
 var _repair_stream_active: bool = false
 var _repair_backup_text: String = ""
 var _truncation_warning: String = ""
+var _pending_proposals: Dictionary = {}
 var _backtracking_checks: Array[CheckBox] = []
 var _selected_coords: Array[String] = []
 var _selected_coord_set: Dictionary = {}
@@ -83,6 +86,7 @@ var _shrink_guard_dialog: ConfirmationDialog = null
 var _pacing_bar: PacingBarCls = null
 var _diag_panel: DiagnosticsPanelCls = null
 var _custom_card_dialog: Dictionary = {}
+var _review_dialog: PostGenReviewDialogCls = null
 
 @onready var _chapter_option: OptionButton = %ChapterOption
 @onready var _undo_btn: Button = %UndoBtn
@@ -112,6 +116,7 @@ var _custom_card_dialog: Dictionary = {}
 @onready var _merge_spin: SpinBox = %MergeSpin
 @onready var _roll_bank_btn: Button = %RollBankBtn
 @onready var _custom_card_btn: Button = %CustomCardBtn
+@onready var _pitch_beats_btn: Button = %PitchBeatsBtn
 @onready var _deck_hint_label: Label = %DeckHintLabel
 @onready var _characters_edit: TextEdit = %CharactersEdit
 @onready var _world_edit: TextEdit = %WorldEdit
@@ -273,6 +278,9 @@ func _build_dialogs() -> void:
 	_custom_card_dialog = BeatDeckControllerCls.create_custom_card_dialog(
 		self, _on_custom_card_created
 	)
+	_review_dialog = PostGenReviewDialogCls.new()
+	add_child(_review_dialog)
+	_review_dialog.sync_confirmed.connect(_on_review_sync_confirmed)
 
 ## Connects chapter bar, Stage 1/2/3 controls, and bank drag-forwarding signals.
 func _connect_ui_signals() -> void:
@@ -285,7 +293,8 @@ func _connect_ui_signals() -> void:
 		["UndoBtn", DataStore.undo_project], ["RedoBtn", DataStore.redo_project],
 		["Stage1Btn", _switch_stage.bind(0)], ["Stage2Btn", _switch_stage.bind(1)],
 		["Stage3Btn", _switch_stage.bind(2)], ["ClearMatrixBtn", _on_clear_matrix_pressed],
-		["SaveProjectBtn", _on_save_project_pressed], ["ApproveBeatsBtn", _switch_stage.bind(1)],
+		["SaveProjectBtn", _on_save_project_pressed], ["PitchBeatsBtn", _on_pitch_beats_pressed],
+		["ApproveBeatsBtn", _switch_stage.bind(1)],
 		["RollBankBtn", func() -> void: _append_rolled_to_bank(int(_beat_count_spin.value), true)],
 		["AddBeatBtn", _append_rolled_to_bank.bind(1, false)],
 		["Add5BeatsBtn", _append_rolled_to_bank.bind(5, false)],
@@ -399,6 +408,9 @@ func _apply_localization() -> void:
 	_delete_chapter_dialog.dialog_text = Loc.t("confirm_delete_chapter")
 	_metrics_label.text = Loc.t("streaming_lbl") if AIBackend.is_streaming() else Loc.t("idle_lbl")
 	_open_settings_btn.text = Loc.t("open_ai_settings_btn")
+	_pitch_beats_btn.text = Loc.t("stage1_pitch_beats_btn")
+	if _review_dialog != null:
+		_review_dialog.apply_localization()
 	_pacing_bar.apply_localization()
 	_diag_panel.apply_localization()
 	ChapterContinuityUICls.apply_localization(_continuity_ui)
@@ -1269,6 +1281,36 @@ func _get_selected_craft_lens_id() -> String:
 	var idx: int = _craft_lens_option.selected
 	return "none" if idx < 0 else str(_craft_lens_option.get_item_metadata(idx))
 
+## Launches Stage 1 AI beat pitching via `AIBackend.pitch_beats` and streams into Stage 3.
+func _on_pitch_beats_pressed() -> void:
+	var seq: Array[Dictionary] = BeatMatrixCellCls.collect_sequence(_get_active_matrix())
+	if seq.is_empty():
+		_status_label.text = Loc.t("status_stage1_empty")
+		return
+	_sync_text_fields_to_project()
+	var ch: Dictionary = _get_active_chapter()
+	var ctx_parts: Array[String] = []
+	var ch_title: String = str(ch.get("title", "")).strip_edges()
+	var mission: String = _story_mission_edit.text.strip_edges()
+	var premise: String = str(_project.get("premise", "")).strip_edges()
+	if not ch_title.is_empty():
+		ctx_parts.append(ch_title)
+	if not mission.is_empty():
+		ctx_parts.append(mission)
+	elif not premise.is_empty():
+		ctx_parts.append(premise)
+	var fw_id: String = str(ch.get("framework_id", "none"))
+	var subtype: String = str(ch.get("subtype", ""))
+	_switch_stage(2, false)
+	_story_text = ""
+	_story_output.clear()
+	_diag_panel.clear_report()
+	_status_label.text = Loc.t("streaming_lbl")
+	AIBackend.pitch_beats(
+		seq, " — ".join(ctx_parts), fw_id, subtype, _get_selected_backtracking_mods(),
+		DataStore.language, _get_selected_craft_lens_id(), _rich_examples_check.button_pressed
+	)
+
 ## Streams AI generation, aborts, copies output, saves/loads sessions, and exports Markdown/GDD.
 func _on_start_writing_pressed() -> void:
 	if BeatMatrixCellCls.collect_sequence(_get_active_matrix()).is_empty():
@@ -1384,6 +1426,8 @@ func _on_generation_started(mode: String) -> void:
 		return
 	_story_output.editable = false
 	_truncation_warning = ""
+	if mode != "recap":
+		_set_story_output_text("")
 	_stop_btn.disabled = false
 	_diag_panel.set_ai_busy(true)
 	_open_settings_btn.visible = false
@@ -1454,11 +1498,47 @@ func _on_generation_finished(full_response: String) -> void:
 		_set_story_output_text(sanitized)
 	if trunc_msg.is_empty():
 		_status_label.text = Loc.t("status_gen_done")
-	_save_active_project(false, "AI structural repair" if was_repair else "AI story generation")
+	var hist_lbl: String = (
+		"AI structural repair" if was_repair
+		else ("AI beat pitch" if finished_mode == "pitch" else "AI story generation")
+	)
+	_save_active_project(false, hist_lbl)
 	if not trunc_msg.is_empty():
 		_status_label.text = trunc_msg
 		_open_settings_btn.visible = true
-	_run_story_diagnostics()
+	if finished_mode != "pitch":
+		_run_story_diagnostics()
+	if not was_repair:
+		_trigger_post_gen_sync(finished_mode)
+
+## Extracts beat pitches/synopses and entities from finished AI output and opens review dialog.
+func _trigger_post_gen_sync(mode: String) -> void:
+	var ch_id: String = str(_get_active_chapter().get("id", ""))
+	var proposals: Dictionary = PostGenExtractorCls.extract_from_narrative_output(
+		_project, ch_id, _story_text_buf.to_text(), mode, DataStore.language
+	)
+	if not PostGenExtractorCls.has_proposals(proposals):
+		return
+	_pending_proposals = proposals
+	if _review_dialog != null:
+		_review_dialog.open_with_proposals(proposals, _story_output)
+
+## Applies confirmed review dialog updates in one undoable save and refreshes Bible & Matrix UI.
+func _on_review_sync_confirmed(approved: Dictionary) -> void:
+	var stats: Dictionary = PostGenExtractorCls.apply_approved_sync(
+		_project, _pending_proposals, approved
+	)
+	_pending_proposals = {}
+	if not bool(stats.get("changed", false)):
+		return
+	if _bible_cards_panel != null:
+		_bible_cards_panel.refresh()
+	_rebuild_matrix_ui()
+	_save_active_project(false, "Sync extracted entities & beats")
+	var created_arr: Array = stats.get("created_entities", [])
+	_status_label.text = Loc.t("postgen_sync_applied_fmt") % [
+		created_arr.size(), int(stats.get("tags_added", 0)), int(stats.get("beats_updated", 0))
+	]
 func _build_treatment_validation_context() -> Dictionary:
 	var ch: Dictionary = _get_active_chapter()
 	return {

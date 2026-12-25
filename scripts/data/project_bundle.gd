@@ -849,7 +849,16 @@ static func import_project_source(
 	var proj: Dictionary = parsed["project"]
 	var new_id2: String = str(make_id_fn.call(str(proj.get("title", "Imported Project"))))
 	proj["id"] = new_id2
-	return {"ok": true, "error": "", "project_id": new_id2, "project": proj, "media_count": 0}
+	var proposals_var: Variant = parsed.get("extraction_proposals")
+	var proposals: Dictionary = proposals_var if proposals_var is Dictionary else {}
+	return {
+		"ok": true,
+		"error": "",
+		"project_id": new_id2,
+		"project": proj,
+		"media_count": 0,
+		"extraction_proposals": proposals
+	}
 
 
 ## Validates and imports a `.kgb.zip` source in a single pass without duplicating JSON inflation.
