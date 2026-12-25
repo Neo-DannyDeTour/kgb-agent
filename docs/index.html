@@ -19,8 +19,7 @@
         <a href="#features">Workspaces</a>
         <a href="#quickstart">Quickstart</a>
         <a href="https://github.com/Neo-DannyDeTour/kgb-agent/releases">Releases</a>
-        <a href="https://github.com/Neo-DannyDeTour/kgb-agent/discussions">Discussions</a>
-        <a href="https://github.com/Neo-DannyDeTour/kgb-agent/issues">Report Bug</a>
+        <a href="https://github.com/Neo-DannyDeTour/kgb-agent/issues">Issues</a>
       </nav>
     </div>
   </header>
@@ -34,20 +33,25 @@
       </div>
       <h1>Narrative &amp; Game-Design Workstation for Gameplay Pacing</h1>
       <p>
-        Design chapter pacing in the <strong>Beat Studio Act Matrix</strong>, write synced
-        <strong>Fountain Screenplays</strong>, curate infinite <strong>Ref Boards</strong>, and
-        analyze <strong>55 Kinematic Gameplay Beats</strong> + <strong>Propp Lab</strong> — with
-        local Ollama or cloud AI.
+        Design chapter pacing in the <strong>Beat Studio Act Matrix</strong>, work side-by-side in
+        <strong>Split View</strong> (<code>Ctrl+\</code> / <code>Cmd+\</code>), draft synced
+        <strong>Fountain &amp; Final Draft (<code>.fdx</code>) Screenplays</strong> with
+        <strong>native Courier 12pt US Letter PDF</strong> and <strong>5 game-engine exporters</strong>,
+        curate infinite <strong>Ref Boards</strong>, and explore <strong>55 Kinematic Gameplay Beats</strong>,
+        <strong>8 game breakdowns</strong>, and <strong>Propp Lab</strong> — offline or with local Ollama / cloud AI.
       </p>
       <div class="cta-row">
         <a class="btn primary" href="https://github.com/Neo-DannyDeTour/kgb-agent/releases/latest">
           Download Latest Release
         </a>
-        <a class="btn" href="https://github.com/Neo-DannyDeTour/kgb-agent/discussions">
-          Join Community Discussions
+        <a class="btn" href="#quickstart">
+          5-Minute Quickstart
         </a>
         <a class="btn" href="https://github.com/Neo-DannyDeTour/kgb-agent">
           View Source on GitHub
+        </a>
+        <a class="btn" href="https://github.com/Neo-DannyDeTour/kgb-agent/issues">
+          Issues &amp; Feedback
         </a>
       </div>
       <img
@@ -58,44 +62,52 @@
     </section>
 
     <section id="downloads">
-      <h2>Downloads &amp; Package Channels</h2>
+      <h2>Direct Platform Downloads</h2>
       <p class="section-lead">
-        Core desktop builds (~80 MB) run out of the box with all 9 workspace tabs. Verify archives
-        against <code>SHA256SUMS.txt</code> attached to every release.
+        Download the latest core desktop ZIP for your OS directly from
+        <a href="https://github.com/Neo-DannyDeTour/kgb-agent/releases/latest">GitHub Releases</a>.
+        All 9 workspace tabs run offline out of the box with no external dependencies.
       </p>
       <div class="grid-3">
         <div class="card">
-          <h3>GitHub Releases (Direct ZIP)</h3>
+          <h3>Linux (<code>x86_64</code>)</h3>
           <p>
-            Official signed Windows, notarized macOS universal, and Linux x86_64 builds plus
-            verified checksums and package manifests.
+            Download <code>KGB_Agent-&lt;version&gt;-linux-x86_64.zip</code> with bundled FFmpeg
+            GDExtension libraries for inline MP4 playback.
           </p>
-          <a href="https://github.com/Neo-DannyDeTour/kgb-agent/releases/latest">
-            Open GitHub Releases &rarr;
-          </a>
+          <pre><code>unzip KGB_Agent-*-linux-x86_64.zip
+cd KGB_Agent-linux-x86_64
+./KGB_Agent.x86_64</code></pre>
+          <p class="card-cta">
+            <a href="https://github.com/Neo-DannyDeTour/kgb-agent/releases/latest">
+              Download Linux ZIP &rarr;
+            </a>
+          </p>
         </div>
         <div class="card">
-          <h3>itch.io Storefront</h3>
+          <h3>Windows (<code>x86_64</code>)</h3>
           <p>
-            Install via the itch desktop app for automatic delta updates powered by
-            <code>butler</code> across Linux, Windows, and macOS.
+            Download <code>KGB_Agent-&lt;version&gt;-windows-x86_64.zip</code>, extract the folder,
+            and launch <code>KGB_Agent.exe</code> with bundled FFmpeg DLLs.
           </p>
-          <a href="https://neo-dannydetour.itch.io/kgb-agent">
-            View on itch.io &rarr;
-          </a>
+          <p class="card-cta">
+            <a href="https://github.com/Neo-DannyDeTour/kgb-agent/releases/latest">
+              Download Windows ZIP &rarr;
+            </a>
+          </p>
         </div>
         <div class="card">
-          <h3>Package Managers</h3>
+          <h3>macOS (<code>Universal</code>)</h3>
           <p>
-            Every tagged release generates verified <strong>Homebrew Cask</strong>,
-            <strong>Winget</strong>, and <strong>Flatpak</strong> manifests in
-            <code>package-manifests.zip</code>.
+            Download <code>KGB_Agent-&lt;version&gt;-macos-universal.zip</code> (Apple Silicon &amp;
+            Intel), extract, and open <code>KGB_Agent.app</code>. All 9 tabs work normally; video
+            reference links open in your browser.
           </p>
-          <pre><code># macOS (Homebrew Cask)
-brew install --cask kgb-agent
-
-# Windows (Winget)
-winget install NeoDannyDeTour.KGBAgent</code></pre>
+          <p class="card-cta">
+            <a href="https://github.com/Neo-DannyDeTour/kgb-agent/releases/latest">
+              Download macOS ZIP &rarr;
+            </a>
+          </p>
         </div>
       </div>
     </section>
@@ -104,14 +116,17 @@ winget install NeoDannyDeTour.KGBAgent</code></pre>
       <h2>Core Workspace Surfaces</h2>
       <p class="section-lead">
         Every tool stays synchronized around your Game Bible, chapters, and <code>SEQ. XXXX</code>
-        beat codes.
+        beat codes — with <strong>Split View</strong> (<code>Ctrl+\</code> / <code>Cmd+\</code>)
+        for side-by-side editing and the bundled <strong>Signal Tower 09</strong> starter project.
       </p>
       <div class="grid-2">
         <div class="card">
-          <h3>Beat Studio — Act Matrix</h3>
+          <h3>Beat Studio — Act Matrix &amp; Split View</h3>
           <p>
             Compose multi-act pacing matrices with <code>SEQ. XXXX</code> codes, multi-cell
-            selection, Backtracking #31 modifiers, and streaming AI writing.
+            selection, Backtracking #31 modifiers, Game Bible injection, side-by-side
+            <strong>Split View</strong> (<code>Ctrl+\</code> / <code>Cmd+\</code>), and streaming
+            AI writing.
           </p>
           <img
             src="media/surface-beat-studio.png"
@@ -119,11 +134,14 @@ winget install NeoDannyDeTour.KGBAgent</code></pre>
           />
         </div>
         <div class="card">
-          <h3>Fountain Screenplay Studio</h3>
+          <h3>Fountain &amp; Final Draft Screenplay Studio</h3>
           <p>
-            Draft Fountain scripts synced to every beat, with live formatted Courier preview,
-            inline notes, and one-click export to <code>.fountain</code>, <code>.md</code>, and
-            printable HTML/PDF.
+            Draft Fountain scripts synced to every beat with live formatted Courier preview, inline
+            notes, <strong>Final Draft <code>.fdx</code></strong> import &amp; export,
+            <strong>native Courier 12pt US Letter PDF export</strong>, and <strong>5 game-engine
+            narrative exporters</strong>: Canonical JSON (<code>.json</code>), Ink
+            (<code>.ink</code>), Yarn Spinner (<code>.yarn</code>), Twine / Twee 3
+            (<code>.twee</code>), and articy:draft JSON (<code>.articy.json</code>).
           </p>
           <img
             src="media/surface-screenplay-studio.png"
@@ -142,10 +160,14 @@ winget install NeoDannyDeTour.KGBAgent</code></pre>
           />
         </div>
         <div class="card">
-          <h3>Propp Lab &amp; 55 Beats Library</h3>
+          <h3>Propp Lab, 55 Beats Library &amp; 8 Game Breakdowns</h3>
           <p>
             Explore Vladimir Propp's 31 narrative functions and 55 Kinematic Gameplay Beats with
-            optional offline 1080p60 video reference clips.
+            165 optional 1080p60 reference clips and <strong>8 interactive game timeline
+            breakdowns</strong>: <strong>Half-Life</strong>, <strong>Half-Life 2</strong>,
+            <strong>Half-Life 2: Episode One</strong>, <strong>Half-Life 2: Episode Two</strong>,
+            <strong>Half-Life 2: Lost Coast</strong>, <strong>Half-Life 2: Downfall</strong>,
+            <strong>Black Mesa</strong>, and <strong>Journey</strong>.
           </p>
           <img
             src="media/surface-propp-lab.png"
@@ -156,25 +178,78 @@ winget install NeoDannyDeTour.KGBAgent</code></pre>
     </section>
 
     <section id="quickstart">
-      <h2>Quickstart &amp; Privacy</h2>
+      <h2>5-Minute First-Run Quickstart &amp; AI Setup</h2>
+      <p class="section-lead">
+        Start working completely offline in under a minute, then optionally connect local Ollama or
+        cloud AI providers with encrypted local key storage or environment variable fallbacks.
+      </p>
       <div class="grid-2">
         <div class="card">
-          <h3>Optional Video Media Pack</h3>
+          <h3>1. Offline-First &amp; Signal Tower 09</h3>
+          <ol class="step-list">
+            <li>
+              <strong>No AI or network required:</strong> all 9 tabs work offline out of the box
+              with zero accounts or API keys.
+            </li>
+            <li>
+              <strong>Open the starter project:</strong> in <strong>Projects</strong>, click
+              <strong>Open Starter Project</strong> on the Quick-Start strip to load
+              <strong>Signal Tower 09</strong> (complete with Game Bible, Act Matrix beats, and
+              synced Fountain scenes).
+            </li>
+            <li>
+              <strong>Try Split View &amp; exports:</strong> press <code>Ctrl+\</code> /
+              <code>Cmd+\</code> to pair Beat Studio with Script, then export to
+              <strong>native Courier 12pt US Letter PDF</strong>, <strong>Final Draft
+              <code>.fdx</code></strong>, or <code>.json</code> / <code>.ink</code> /
+              <code>.yarn</code> / <code>.twee</code> / <code>.articy.json</code>.
+            </li>
+          </ol>
+        </div>
+        <div class="card">
+          <h3>2. Local AI with Ollama</h3>
           <p>
-            Download <code>KGB_Agent-media-pack-clips.zip</code> once from GitHub Releases and
-            extract it into your KGB Agent <code>user://</code> folder so the 165 clips persist
-            across app upgrades:
+            Run private, zero-cost AI locally using <a href="https://ollama.com/">Ollama</a>. Pull a
+            model from your terminal or use the one-click model puller inside
+            <strong>AI Settings</strong>:
+          </p>
+          <pre><code>ollama serve
+ollama pull qwen2.5:7b</code></pre>
+          <p style="margin-top: 10px;">
+            Open <strong>AI Settings</strong>, select <strong>Ollama</strong>, review hardware/VRAM
+            detection, and choose your installed model.
+          </p>
+        </div>
+        <div class="card">
+          <h3>3. Cloud AI, Encrypted Keys &amp; Env Fallbacks</h3>
+          <p>
+            In <strong>AI Settings</strong>, select <strong>Gemini</strong>,
+            <strong>Anthropic Claude</strong>, <strong>OpenAI</strong>, or a
+            <strong>Custom OpenAI-compatible</strong> endpoint. Keys saved in the app are stored in
+            encrypted local storage (<code>user://secrets.cfg</code>).
+          </p>
+          <p>
+            Alternatively, leave the in-app key blank and set an environment variable fallback
+            before launching:
+          </p>
+          <pre><code>GEMINI_API_KEY=...
+ANTHROPIC_API_KEY=...
+OPENAI_API_KEY=...
+CUSTOM_AI_API_KEY=...</code></pre>
+        </div>
+        <div class="card">
+          <h3>4. Optional Video Clips &amp; Privacy Diagnostics</h3>
+          <p>
+            To enable offline inline playback of all 165 curated 1080p60 MP4 clips on Linux and
+            Windows, generate them locally with <code>python3 tools/extract_clips.py</code> or place
+            <code>assets/clips/*.mp4</code> in your KGB Agent <code>user://</code> folder:
           </p>
           <pre><code>Linux:   ~/.local/share/godot/app_userdata/KGB_Agent/
 Windows: %APPDATA%\Godot\app_userdata\KGB_Agent\</code></pre>
-        </div>
-        <div class="card">
-          <h3>In-App Updates &amp; Diagnostics</h3>
-          <p>
+          <p style="margin-top: 10px;">
             Open <strong>About</strong> in the top bar (or <strong>Settings &rarr; General</strong>)
-            to copy version/OS diagnostics, check GitHub Releases manually, or opt in to startup
-            update notifications. Startup checks are <strong>disabled by default</strong> and never
-            transmit projects, API keys, or unique IDs.
+            to copy diagnostics or check GitHub Releases manually. Startup update checks are
+            <strong>disabled by default</strong> and never transmit projects or API keys.
           </p>
         </div>
       </div>
@@ -186,7 +261,7 @@ Windows: %APPDATA%\Godot\app_userdata\KGB_Agent\</code></pre>
       <div class="footer-links">
         <a href="https://github.com/Neo-DannyDeTour/kgb-agent">GitHub Repository</a>
         <a href="https://github.com/Neo-DannyDeTour/kgb-agent/releases">Release Notes</a>
-        <a href="https://github.com/Neo-DannyDeTour/kgb-agent/discussions">Community Discussions</a>
+        <a href="https://github.com/Neo-DannyDeTour/kgb-agent/issues">GitHub Issues</a>
         <a href="https://github.com/Neo-DannyDeTour/kgb-agent/issues/new?template=bug_report.yml">
           Report a Bug
         </a>
