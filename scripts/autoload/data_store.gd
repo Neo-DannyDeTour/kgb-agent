@@ -1836,7 +1836,8 @@ func _merge_screenplay_full_payload(merged: Dictionary, payload: Dictionary) -> 
 		var preserved_keys: Array[String] = [
 			"title", "mission", "framework_id", "subtype", "craft_lens_id",
 			"include_beat_examples", "backtracking_mods", "prompt_text",
-			"story_text", "beat_bank", "propp", "continuity", "ref_board"
+			"pitch_text", "story_text", "beat_bank", "propp",
+			"continuity_summary", "ref_board"
 		]
 		for ch_var: Variant in merged_chs_var:
 			if not (ch_var is Dictionary):
