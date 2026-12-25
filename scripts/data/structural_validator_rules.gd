@@ -5,6 +5,7 @@ extends RefCounted
 ## Preloaded helpers kept acyclic and free of autoload dependencies for headless tests.
 const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
 const FrameworkCompilerCls = preload("res://scripts/ai/framework_prompt_compiler.gd")
+const ProppArchetypeLinksCls = preload("res://scripts/data/propp_archetype_links.gd")
 
 ## Bilingual EN/RU pairs for the 12-stage Campbell/Vogler deck (avoids autoload preload chain).
 const CAMPBELL_12_BILINGUAL: Array[Array] = [
@@ -232,13 +233,24 @@ static func check_propp_constraints(
 	var arch_var: Variant = context.get("propp_archetypes")
 	if arch_var is Dictionary:
 		var arch: Dictionary = arch_var
+		var entity_map: Dictionary = _index_entities(_extract_entities_array(context))
 		for role_key: String in [
 			"hero", "villain", "donor", "helper", "princess", "dispatcher", "false_hero"
 		]:
-			var bound: String = str(arch.get(role_key, "")).strip_edges()
+			var raw_binding: Variant = arch.get(role_key, "")
+			var bound: String = ProppArchetypeLinksCls.resolve_display_name(
+				raw_binding, entity_map
+			).strip_edges()
 			if bound.is_empty():
 				continue
-			if not _archetype_bound_matches(lower_text, bound):
+			var bound_ent: Dictionary = ProppArchetypeLinksCls.resolve_entity(
+				raw_binding, entity_map
+			)
+			var arch_matched: bool = (
+				_archetype_bound_matches(lower_text, bound)
+				or (not bound_ent.is_empty() and _entity_matches_text(lower_text, bound_ent))
+			)
+			if not arch_matched:
 				missing_archetypes.append("%s (%s)" % [bound, role_key])
 
 	return {
@@ -862,8 +874,11 @@ static func _find_unregistered_character_cues(
 
 	var arch_var: Variant = context.get("propp_archetypes")
 	if arch_var is Dictionary:
+		var entity_map: Dictionary = _index_entities(entities)
 		for v_var: Variant in (arch_var as Dictionary).values():
-			var b_str: String = str(v_var).strip_edges().to_upper()
+			var b_str: String = ProppArchetypeLinksCls.resolve_display_name(
+				v_var, entity_map
+			).strip_edges().to_upper()
 			if not b_str.is_empty():
 				allowed[b_str] = true
 

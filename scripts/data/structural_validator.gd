@@ -8,6 +8,9 @@ const ReasoningStreamFilterCls = preload("res://scripts/ai/reasoning_stream_filt
 ## Data-driven rules helper for 10 frameworks, non-KGB decks, Propp, craft lenses, and entities.
 const RulesCls = preload("res://scripts/data/structural_validator_rules.gd")
 
+## Acyclic Propp archetype and framework_meta helper for beat-scoped Fountain Propp checks.
+const ProppArchetypeLinksCls = preload("res://scripts/data/propp_archetype_links.gd")
+
 ## English anti-slop cliché phrases aligned with AI writer craft guidelines.
 const CLICHES_EN: Array[String] = [
 	"neon-lit",
@@ -259,7 +262,8 @@ static func validate_treatment(
 
 
 ## Validates a Fountain screenplay draft for fences, headings, parentheticals, clichés, craft lens,
-## tagged entities, and strict-lore character cues. Optional `context` preserves compatibility.
+## Propp constraints, outgoing branch labels, tagged entities, and strict-lore character cues.
+## Optional `context` preserves compatibility.
 static func validate_fountain(
 	fountain_text: String,
 	context: Dictionary = {}
@@ -278,6 +282,10 @@ static func validate_fountain(
 	var normalized: String = stripped.replace("\r\n", "\n")
 	var clean_text: String = normalized.strip_edges()
 	var lower_text: String = clean_text.to_lower()
+	var beat_list: Array[Dictionary] = _collect_context_beats(context)
+	var branch_stats: Dictionary = _collect_branch_stats(beat_list)
+	var explicit_branch_count: int = int(branch_stats.get("explicit_branch_count", 0))
+	var choice_labels: Array[String] = _to_str_array(branch_stats.get("choice_labels"))
 	var empty_lines: Array[int] = []
 	var empty_strs: Array[String] = []
 	if clean_text.is_empty():
@@ -292,6 +300,11 @@ static func validate_fountain(
 			"has_scene_heading": false,
 			"unclosed_parenthetical_lines": empty_lines,
 			"cliche_matches": empty_strs,
+			"missing_propp_moves": [] as Array[String],
+			"missing_propp_archetypes": [] as Array[String],
+			"explicit_branch_count": explicit_branch_count,
+			"addressed_branch_labels": [] as Array[String],
+			"unaddressed_branch_labels": choice_labels.duplicate(),
 			"missing_entities": empty_strs,
 			"unregistered_speakers": empty_strs,
 			"craft_lens_violations": empty_strs,
@@ -353,7 +366,45 @@ static func validate_fountain(
 			"params": {"lens_id": lens_id, "matches": lens_matches}
 		})
 
-	var beat_list: Array[Dictionary] = _collect_context_beats(context)
+	var addressed_branches: Array[String] = []
+	var unaddressed_branches: Array[String] = []
+	for lbl: String in choice_labels:
+		if lower_text.contains(lbl.to_lower()):
+			addressed_branches.append(lbl)
+		else:
+			unaddressed_branches.append(lbl)
+	if not unaddressed_branches.is_empty():
+		issues.append({
+			"severity": "warning",
+			"code": "unaddressed_branches",
+			"params": {
+				"labels": unaddressed_branches,
+				"addressed": addressed_branches.size(),
+				"total": choice_labels.size()
+			}
+		})
+
+	var propp_ctx: Dictionary = _scope_fountain_propp_context(context, beat_list)
+	var propp_res: Dictionary = RulesCls.check_propp_constraints(lower_text, clean_text, propp_ctx)
+	var missing_moves: Array[String] = _to_str_array(propp_res.get("missing_moves"))
+	var missing_arch: Array[String] = _to_str_array(propp_res.get("missing_archetypes"))
+	if not missing_moves.is_empty():
+		issues.append({
+			"severity": "warning",
+			"code": "missing_propp_moves",
+			"params": {
+				"missing": missing_moves.slice(0, mini(8, missing_moves.size())),
+				"covered": int(propp_res.get("covered_moves", 0)),
+				"total": int(propp_res.get("total_moves", 0))
+			}
+		})
+	if not missing_arch.is_empty():
+		issues.append({
+			"severity": "warning",
+			"code": "missing_propp_archetypes",
+			"params": {"missing": missing_arch}
+		})
+
 	var ent_res: Dictionary = RulesCls.check_entity_constraints(
 		lower_text, clean_text, beat_list, context, true
 	)
@@ -382,6 +433,11 @@ static func validate_fountain(
 		"has_scene_heading": has_scene_heading,
 		"unclosed_parenthetical_lines": unclosed_parens,
 		"cliche_matches": cliches,
+		"missing_propp_moves": missing_moves,
+		"missing_propp_archetypes": missing_arch,
+		"explicit_branch_count": explicit_branch_count,
+		"addressed_branch_labels": addressed_branches,
+		"unaddressed_branch_labels": unaddressed_branches,
 		"missing_entities": missing_ents,
 		"unregistered_speakers": unreg_cues,
 		"craft_lens_violations": lens_matches,
@@ -554,6 +610,52 @@ static func _collect_context_beats(context: Dictionary) -> Array[Dictionary]:
 			if item_var is Dictionary:
 				out.append(item_var as Dictionary)
 	return out
+
+
+## Scopes `context["propp"]` and `context["propp_archetypes"]` to `beat_list`'s Propp symbols and
+## spheres when beats carry Propp `framework_meta`; falls back to `context` when none is present.
+static func _scope_fountain_propp_context(
+	context: Dictionary,
+	beat_list: Array[Dictionary]
+) -> Dictionary:
+	var scoped_symbols: Array[String] = []
+	for beat: Dictionary in beat_list:
+		var meta: Dictionary = ProppArchetypeLinksCls.normalize_framework_meta(
+			beat.get("framework_meta")
+		)
+		if meta.is_empty() or str(meta.get("framework_id", "")) != "propp":
+			continue
+		var sym: String = str(meta.get("propp_symbol", "")).strip_edges()
+		if not sym.is_empty() and not scoped_symbols.has(sym):
+			scoped_symbols.append(sym)
+	if scoped_symbols.is_empty():
+		return context
+
+	var scoped_ctx: Dictionary = context.duplicate()
+	var propp_var: Variant = context.get("propp")
+	if propp_var is Dictionary and not (propp_var as Dictionary).is_empty():
+		var all_tokens: Array[Dictionary] = RulesCls._collect_propp_tokens(propp_var as Dictionary)
+		var matched_tokens: Array[Dictionary] = []
+		for tok: Dictionary in all_tokens:
+			var tok_sym: String = str(tok.get("symbol", tok.get("raw", ""))).strip_edges()
+			if scoped_symbols.has(tok_sym):
+				matched_tokens.append(tok)
+		scoped_ctx["propp"] = {"tokens": matched_tokens} if not matched_tokens.is_empty() else {}
+
+	var arch_var: Variant = context.get("propp_archetypes")
+	if arch_var is Dictionary and not (arch_var as Dictionary).is_empty():
+		var arch: Dictionary = arch_var
+		var allowed_spheres: Array[String] = []
+		for sym: String in scoped_symbols:
+			for sphere: String in ProppArchetypeLinksCls.get_spheres_for_symbol(sym):
+				if not allowed_spheres.has(sphere):
+					allowed_spheres.append(sphere)
+		var scoped_arch: Dictionary = {}
+		for sphere: String in allowed_spheres:
+			if arch.has(sphere):
+				scoped_arch[sphere] = arch[sphere]
+		scoped_ctx["propp_archetypes"] = scoped_arch
+	return scoped_ctx
 
 
 ## Converts a Variant array to `Array[int]`.

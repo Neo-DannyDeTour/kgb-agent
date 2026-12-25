@@ -502,6 +502,75 @@ static func _test_propp_craft_and_entities(check_fn: Callable) -> void:
 		"StructuralValidator.validate_fountain flags strict_user_lore cues, entities, craft lens"
 	)
 
+	var propp_chapter: Dictionary = {
+		"formula_string": "β A",
+		"tokens": [
+			{"raw": "β", "symbol": "β", "name": "Absentation"},
+			{"raw": "A", "symbol": "A", "name": "Villainy"}
+		]
+	}
+	var structured_arch: Dictionary = {
+		"hero": {"entity_id": "ent_1", "label": "Stale Hero Label"},
+		"villain": {"entity_id": "", "label": "Warden Vex"}
+	}
+	var scoped_beat: Dictionary = {
+		"beat_ids": [1],
+		"framework_meta": {
+			"framework_id": "propp",
+			"propp_symbol": "A",
+			"propp_subtype": "A",
+			"move_index": 0,
+			"move_label": "Move 1"
+		}
+	}
+	var f_scoped_ctx: Dictionary = {
+		"beat": scoped_beat,
+		"entities": ents,
+		"propp": propp_chapter,
+		"propp_archetypes": structured_arch
+	}
+	var f_missing_propp: String = "INT. VAULT - NIGHT\n\nThe guard checks the brass lock.\n"
+	var rf_scoped_bad: Dictionary = StructuralValidatorCls.validate_fountain(
+		f_missing_propp, f_scoped_ctx
+	)
+	var rf_moves: Array = rf_scoped_bad.get("missing_propp_moves", [])
+	var rf_arch: Array = rf_scoped_bad.get("missing_propp_archetypes", [])
+	check_fn.call(
+		not bool(rf_scoped_bad.get("valid", true))
+		and rf_moves.size() == 1 and rf_moves.has("A (Villainy)")
+		and rf_arch.size() == 1 and rf_arch.has("Warden Vex (villain)"),
+		"validate_fountain scopes Propp moves and sphere archetypes to beat framework_meta"
+	)
+
+	var f_ok_propp: String = (
+		"INT. VAULT - NIGHT\n\nWarden Vex commits an act of Villainy and takes the ledger.\n"
+	)
+	var rf_scoped_ok: Dictionary = StructuralValidatorCls.validate_fountain(
+		f_ok_propp, f_scoped_ctx
+	)
+	check_fn.call(
+		bool(rf_scoped_ok.get("valid", false))
+		and (rf_scoped_ok.get("missing_propp_moves", []) as Array).is_empty()
+		and (rf_scoped_ok.get("missing_propp_archetypes", []) as Array).is_empty(),
+		"validate_fountain clears scoped Propp warnings when beat symbol and sphere appear"
+	)
+
+	var f_unscoped_ctx: Dictionary = {
+		"entities": ents,
+		"propp": propp_chapter,
+		"propp_archetypes": structured_arch
+	}
+	var rf_unscoped_bad: Dictionary = StructuralValidatorCls.validate_fountain(
+		f_missing_propp, f_unscoped_ctx
+	)
+	var unscoped_arch: Array = rf_unscoped_bad.get("missing_propp_archetypes", [])
+	check_fn.call(
+		(rf_unscoped_bad.get("missing_propp_moves", []) as Array).size() == 2
+		and unscoped_arch.has("Josephine K (hero)")
+		and unscoped_arch.has("Warden Vex (villain)"),
+		"validate_fountain falls back to full Propp context and resolves structured entity names"
+	)
+
 
 static func _test_repair_prompt_and_loc_v2(check_fn: Callable) -> void:
 	var report: Dictionary = {

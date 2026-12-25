@@ -4,6 +4,7 @@ extends SceneTree
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 const StructuralValidatorCls = preload("res://scripts/data/structural_validator.gd")
+const RepairPromptBuilderCls = preload("res://scripts/ai/repair_prompt_builder.gd")
 const NarrativeExporterCls = preload("res://scripts/data/exporters/narrative_exporter.gd")
 const BeatMatrixOpsCls = preload("res://scripts/ui/beat_matrix_ops.gd")
 const LocV2Cls = preload("res://scripts/ui/loc_v2.gd")
@@ -490,6 +491,53 @@ func _test_structural_validator_branches() -> void:
 		and (m_ok.get("unaddressed_branch_labels", []) as Array).is_empty()
 		and (m_ok.get("addressed_branch_labels", []) as Array).size() == 2,
 		"StructuralValidator passes when all authored branch choice labels are addressed"
+	)
+
+	var fountain_gap: String = (
+		"INT. VALVE ROOM - NIGHT\n\n"
+		+ "The iron lock jams. Mara grips the crowbar to Force the hatch.\n"
+	)
+	var rep_f_gap: Dictionary = StructuralValidatorCls.validate_fountain(
+		fountain_gap, {"beat": planned[0]}
+	)
+	var f_unaddr: Array = rep_f_gap.get("unaddressed_branch_labels", [])
+	var f_addr: Array = rep_f_gap.get("addressed_branch_labels", [])
+	var has_f_unaddr_issue: bool = false
+	for iss_v: Variant in (rep_f_gap.get("issues", []) as Array):
+		if iss_v is Dictionary:
+			if str((iss_v as Dictionary).get("code", "")) == "unaddressed_branches":
+				has_f_unaddr_issue = true
+	_check(
+		not bool(rep_f_gap.get("valid", true))
+		and has_f_unaddr_issue
+		and int(rep_f_gap.get("explicit_branch_count", 0)) == 2
+		and f_addr.size() == 1 and f_addr.has("Force the hatch")
+		and f_unaddr.size() == 1 and f_unaddr.has("Take the service shaft"),
+		"StructuralValidator.validate_fountain flags unaddressed outgoing branch labels"
+	)
+
+	var repair_p: Dictionary = RepairPromptBuilderCls.build_repair_prompt(
+		"fountain", fountain_gap, rep_f_gap, {"beat": planned[0]}, "en"
+	)
+	var repair_user: String = str(repair_p.get("user", ""))
+	_check(
+		repair_user.contains("Take the service shaft")
+		and repair_user.contains("outgoing branch"),
+		"RepairPromptBuilder includes missing branch choice labels for unaddressed_branches"
+	)
+
+	var fountain_ok: String = (
+		"INT. VALVE ROOM - NIGHT\n\n"
+		+ "Mara weighs her options: Force the hatch or take the service shaft.\n"
+	)
+	var rep_f_ok: Dictionary = StructuralValidatorCls.validate_fountain(
+		fountain_ok, {"beat": planned[0]}
+	)
+	_check(
+		bool(rep_f_ok.get("valid", false))
+		and (rep_f_ok.get("unaddressed_branch_labels", []) as Array).is_empty()
+		and (rep_f_ok.get("addressed_branch_labels", []) as Array).size() == 2,
+		"StructuralValidator.validate_fountain passes when all outgoing choice labels appear"
 	)
 
 
