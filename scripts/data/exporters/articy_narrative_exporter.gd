@@ -263,37 +263,41 @@ static func _build_beat_dialogue_fragment(
 	var stage_directions: String = str(beat.get("synopsis", "")).strip_edges()
 	if stage_directions.is_empty():
 		stage_directions = str(beat.get("notes", "")).strip_edges()
+	var props: Dictionary = {
+		"TechnicalName": nid,
+		"Id": obj_id,
+		"Parent": parent_id,
+		"DisplayName": str(beat.get("heading", nid)),
+		"MenuText": str(beat.get("title", "")),
+		"StageDirections": stage_directions,
+		"Synopsis": str(beat.get("synopsis", "")),
+		"Text": str(beat.get("script_text", "")),
+		"Speaker": speaker_id,
+		"EntityRefs": entity_refs,
+		"ExternalId": str(beat.get("beat_uid", "")),
+		"SeqCode": str(beat.get("seq_code", "")),
+		"SeqLabel": str(beat.get("seq_label", "")),
+		"ChapterId": ch_id,
+		"ChapterTitle": str(beat.get("chapter_title", "")),
+		"KgbBeatIds": beat.get("beat_ids", []),
+		"Tags": beat.get("tags", []),
+		"EntityTags": beat.get("entity_tags", {}),
+		"EntitySlugs": beat.get("entity_slugs", []),
+		"EntityNames": beat.get("entity_names", []),
+		"EntityTagLine": str(beat.get("entity_tag_line", "")),
+		"InputPins": [
+			{"Id": in_pin_id, "Owner": obj_id, "Text": "", "Connections": []}
+		],
+		"OutputPins": [
+			{"Id": out_pin_id, "Owner": obj_id, "Text": "", "Connections": connections}
+		]
+	}
+	var fmeta_var: Variant = beat.get("framework_meta")
+	if fmeta_var is Dictionary and not (fmeta_var as Dictionary).is_empty():
+		props["FrameworkMeta"] = fmeta_var
 	return {
 		"Type": "DialogueFragment",
-		"Properties": {
-			"TechnicalName": nid,
-			"Id": obj_id,
-			"Parent": parent_id,
-			"DisplayName": str(beat.get("heading", nid)),
-			"MenuText": str(beat.get("title", "")),
-			"StageDirections": stage_directions,
-			"Synopsis": str(beat.get("synopsis", "")),
-			"Text": str(beat.get("script_text", "")),
-			"Speaker": speaker_id,
-			"EntityRefs": entity_refs,
-			"ExternalId": str(beat.get("beat_uid", "")),
-			"SeqCode": str(beat.get("seq_code", "")),
-			"SeqLabel": str(beat.get("seq_label", "")),
-			"ChapterId": ch_id,
-			"ChapterTitle": str(beat.get("chapter_title", "")),
-			"KgbBeatIds": beat.get("beat_ids", []),
-			"Tags": beat.get("tags", []),
-			"EntityTags": beat.get("entity_tags", {}),
-			"EntitySlugs": beat.get("entity_slugs", []),
-			"EntityNames": beat.get("entity_names", []),
-			"EntityTagLine": str(beat.get("entity_tag_line", "")),
-			"InputPins": [
-				{"Id": in_pin_id, "Owner": obj_id, "Text": "", "Connections": []}
-			],
-			"OutputPins": [
-				{"Id": out_pin_id, "Owner": obj_id, "Text": "", "Connections": connections}
-			]
-		}
+		"Properties": props
 	}
 
 
