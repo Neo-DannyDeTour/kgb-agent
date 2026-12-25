@@ -2,6 +2,7 @@ extends RefCounted
 ## Smoke checks for FocusLifecycle helper, dialog Enter wiring, and picker focus restoration.
 
 const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
+const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
 
 
 static func _test_focus_lifecycle(root: Node, check_fn: Callable) -> void:
@@ -54,6 +55,8 @@ static func _test_focus_lifecycle(root: Node, check_fn: Callable) -> void:
 	_test_entity_tag_picker_keys_and_focus(root, check_fn)
 	_test_beat_slot_dialog_picker_and_chips(root, check_fn)
 	_test_entity_registry_panel_focus(root, check_fn)
+	_test_modal_clamping_and_metadata(root, check_fn)
+	_test_update_banner_dismiss_focus(root, check_fn)
 
 
 static func _make_key_event(keycode: Key) -> InputEventKey:
@@ -545,4 +548,96 @@ static func _test_entity_registry_panel_focus(root: Node, check_fn: Callable) ->
 		)
 	root.remove_child(panel)
 	panel.free()
+
+
+static func _test_modal_clamping_and_metadata(root: Node, check_fn: Callable) -> void:
+	var svp: SubViewport = SubViewport.new()
+	svp.size = Vector2i(640, 400)
+	root.add_child(svp)
+	var dlg: AcceptDialog = AcceptDialog.new()
+	dlg.size = Vector2i(600, 560)
+	svp.add_child(dlg)
+
+	FocusLifecycleCls.open_modal(dlg)
+	var saved_orig: Variant = dlg.get_meta(UIFeedbackCls.META_ORIG_POPUP_SIZE, Vector2i.ZERO)
+	check_fn.call(
+		dlg.visible
+		and dlg.size == Vector2i(576, 360)
+		and saved_orig == Vector2i(600, 560),
+		"FocusLifecycle.open_modal clamps to 90% of compact viewport and stores original size"
+	)
+	dlg.hide()
+
+	svp.size = Vector2i(1280, 800)
+	FocusLifecycleCls.open_modal(dlg)
+	check_fn.call(
+		dlg.visible and dlg.size == Vector2i(600, 560),
+		"FocusLifecycle.open_modal restores original preferred size metadata on larger viewport"
+	)
+	dlg.hide()
+
+	svp.size = Vector2i(500, 320)
+	FocusLifecycleCls.open_modal(dlg, null, null, Vector2i(600, 560))
+	check_fn.call(
+		dlg.visible and dlg.size == Vector2i(450, 288),
+		"FocusLifecycle.open_modal clamps explicit popup_size to 90% of compact viewport"
+	)
+	dlg.hide()
+
+	root.remove_child(svp)
+	svp.free()
+
+
+static func _test_update_banner_dismiss_focus(root: Node, check_fn: Callable) -> void:
+	var main_res: Resource = ResourceLoader.load("res://scenes/main.tscn")
+	if not (main_res is PackedScene):
+		check_fn.call(false, "main.tscn failed to load for UpdateBanner focus check")
+		return
+	var main_inst: Control = (main_res as PackedScene).instantiate() as Control
+	root.add_child(main_inst)
+	var banner: PanelContainer = main_inst.get(&"_update_banner") as PanelContainer
+	var dismiss_btn: Button = main_inst.get(&"_update_banner_dismiss_btn") as Button
+	var tab_container: TabContainer = main_inst.get(&"_tab_container") as TabContainer
+	var vp: Viewport = main_inst.get_viewport()
+
+	banner.visible = true
+	dismiss_btn.grab_focus()
+	main_inst.call(&"_on_update_banner_dismiss_pressed")
+	var active_tab: Control = tab_container.get_current_tab_control()
+	var released_hidden: bool = vp.gui_get_focus_owner() != dismiss_btn
+	FocusLifecycleCls._focus_view_deferred(weakref(active_tab), null)
+	var new_owner: Control = vp.gui_get_focus_owner()
+	var focused_tab: bool = (
+		new_owner != null
+		and active_tab != null
+		and (new_owner == active_tab or active_tab.is_ancestor_of(new_owner))
+	)
+	check_fn.call(
+		not banner.visible and released_hidden and focused_tab,
+		"MainController._on_update_banner_dismiss_pressed hides banner and focuses active tab"
+	)
+
+	main_inst.call(&"set_split_mode", true, false)
+	main_inst.set(&"_split_script_focused", true)
+	var docked_script: Control = main_inst.get(&"_docked_script_tab") as Control
+	banner.visible = true
+	dismiss_btn.grab_focus()
+	main_inst.call(&"_on_update_banner_dismiss_pressed")
+	var split_released: bool = vp.gui_get_focus_owner() != dismiss_btn
+	var split_view: Control = main_inst.call(&"_get_active_workspace_view") as Control
+	FocusLifecycleCls._focus_view_deferred(weakref(split_view), null)
+	var split_owner: Control = vp.gui_get_focus_owner()
+	var focused_split: bool = (
+		docked_script != null
+		and split_view == docked_script
+		and split_owner != null
+		and (split_owner == docked_script or docked_script.is_ancestor_of(split_owner))
+	)
+	check_fn.call(
+		not banner.visible and split_released and focused_split,
+		"UpdateBanner dismiss hands off focus to docked Script pane when split view is focused"
+	)
+
+	root.remove_child(main_inst)
+	main_inst.free()
 

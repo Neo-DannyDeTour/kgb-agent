@@ -20,6 +20,9 @@ const META_ITEM_KEY: StringName = &"_focus_item_key"
 ## Metadata key storing an action role (e.g. "edit", "delete") on dynamic list controls.
 const META_ACTION_ROLE: StringName = &"_focus_action_role"
 
+## UIFeedback preload for viewport-clamped modal sizing without class_name cache issues.
+const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
+
 
 ## Returns true when `ctrl` is alive, in-tree, visible, enabled, and accepts keyboard focus.
 static func is_focusable(ctrl: Control) -> bool:
@@ -99,8 +102,13 @@ static func open_modal(
 	)
 	dialog.set_meta(META_MODAL_ACTIVE, true)
 	_wire_modal_close_signals(dialog)
-	if popup_size != Vector2i.ZERO:
-		dialog.popup_centered(popup_size)
+	var clamped_size: Vector2i = _resolve_modal_popup_size(dialog, popup_size, host_vp)
+	if DisplayServer.get_name() == "headless":
+		if clamped_size.x > 0 and clamped_size.y > 0:
+			dialog.size = clamped_size
+		dialog.visible = true
+	elif clamped_size.x > 0 and clamped_size.y > 0:
+		dialog.popup_centered(clamped_size)
 	else:
 		dialog.popup_centered()
 	var init_ref: WeakRef = weakref(initial_focus) if initial_focus != null else null
@@ -165,6 +173,30 @@ static func restore_list_focus(
 	var fb_ref: WeakRef = weakref(fallback) if fallback != null else null
 	_restore_list_focus_deferred.call_deferred(weakref(container), state, fb_ref)
 	return true
+
+
+## Resolves and clamps the target modal size to 90% of `host_vp`, preserving original size metadata.
+static func _resolve_modal_popup_size(
+	dialog: Window,
+	popup_size: Vector2i,
+	host_vp: Viewport
+) -> Vector2i:
+	var base_size: Vector2i = popup_size
+	if base_size.x <= 0 or base_size.y <= 0:
+		if dialog.has_meta(UIFeedbackCls.META_ORIG_POPUP_SIZE):
+			var orig_var: Variant = dialog.get_meta(UIFeedbackCls.META_ORIG_POPUP_SIZE)
+			base_size = orig_var if orig_var is Vector2i else dialog.size
+		else:
+			base_size = dialog.size
+			if base_size.x > 0 and base_size.y > 0:
+				dialog.set_meta(UIFeedbackCls.META_ORIG_POPUP_SIZE, base_size)
+	elif not dialog.has_meta(UIFeedbackCls.META_ORIG_POPUP_SIZE):
+		dialog.set_meta(UIFeedbackCls.META_ORIG_POPUP_SIZE, base_size)
+	if base_size.x <= 0 or base_size.y <= 0:
+		return Vector2i.ZERO
+	if host_vp != null and is_instance_valid(host_vp):
+		return UIFeedbackCls.compute_clamped_dialog_size(base_size, host_vp.get_visible_rect().size)
+	return base_size
 
 
 ## Returns the viewport hosting `node` (parent viewport for sub-windows).
@@ -296,8 +328,12 @@ static func _on_modal_closed(dialog_ref: WeakRef) -> void:
 	if not bool(dialog.get_meta(META_MODAL_ACTIVE, false)):
 		return
 	dialog.set_meta(META_MODAL_ACTIVE, false)
-	var trig_var: Variant = dialog.get_meta(META_MODAL_TRIGGER, null)
-	var fb_var: Variant = dialog.get_meta(META_MODAL_FALLBACK, null)
+	var trig_var: Variant = (
+		dialog.get_meta(META_MODAL_TRIGGER) if dialog.has_meta(META_MODAL_TRIGGER) else null
+	)
+	var fb_var: Variant = (
+		dialog.get_meta(META_MODAL_FALLBACK) if dialog.has_meta(META_MODAL_FALLBACK) else null
+	)
 	var trig_ref: WeakRef = trig_var if trig_var is WeakRef else null
 	var fb_ref: WeakRef = fb_var if fb_var is WeakRef else null
 	var host_vp: Viewport = _get_host_viewport(dialog)
