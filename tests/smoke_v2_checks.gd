@@ -10,6 +10,9 @@ const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 ## Persistent history manager preload.
 const HistoryManagerCls = preload("res://scripts/data/history_manager.gd")
 
+## Encrypted secret store helper preload.
+const SecretStoreCls = preload("res://scripts/data/secret_store.gd")
+
 ## Beat matrix operations helper preload.
 const BeatMatrixOpsCls = preload("res://scripts/ui/beat_matrix_ops.gd")
 
@@ -102,6 +105,7 @@ static func run_all(
 	_test_screenplay_model(check_fn)
 	_test_history_manager(check_fn)
 	_test_five_provider_settings_roundtrip(data_store, check_fn)
+	_test_ctrl_s_api_key_save(root, data_store, check_fn)
 	_test_all_scenes_instantiate(root, ai_backend, check_fn)
 	_test_auto_export_rule(check_fn)
 	_test_beat_matrix_ops_v21(check_fn)
@@ -561,6 +565,103 @@ static func _test_five_provider_settings_roundtrip(data_store: Node, check_fn: C
 		cfg_load_err == OK and disk_key.is_empty() and not raw_cfg.contains(env_secret),
 		"Environment-sourced API key is not written to user://settings.cfg"
 	)
+	for env_name: String in env_vars:
+		if env_backup.has(env_name):
+			OS.set_environment(env_name, str(env_backup[env_name]))
+		else:
+			OS.unset_environment(env_name)
+	for prop: String in PROVIDER_PROPS:
+		data_store.set(StringName(prop), str(backup[prop]))
+	data_store.call(&"save_settings")
+	data_store.call(&"_load_settings")
+
+
+## Verifies Ctrl+S preserves env-sourced keys, persists local overrides, and updates key-source UI.
+static func _test_ctrl_s_api_key_save(
+	root: Node,
+	data_store: Node,
+	check_fn: Callable
+) -> void:
+	var backup: Dictionary = {}
+	for prop: String in PROVIDER_PROPS:
+		backup[prop] = str(data_store.get(StringName(prop)))
+	var env_vars: Array[String] = [
+		"GEMINI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "CUSTOM_AI_API_KEY"
+	]
+	var env_backup: Dictionary = {}
+	for env_name: String in env_vars:
+		if OS.has_environment(env_name):
+			env_backup[env_name] = OS.get_environment(env_name)
+		OS.unset_environment(env_name)
+	OS.set_environment("GEMINI_API_KEY", "gk_env_ctrl_s")
+	OS.set_environment("CUSTOM_AI_API_KEY", "cust_env_ctrl_s")
+	data_store.call(&"_load_settings")
+
+	var tab_res: Resource = ResourceLoader.load("res://scenes/tabs/ai_settings_tab.tscn")
+	var tab: Node = (tab_res as PackedScene).instantiate() if tab_res is PackedScene else null
+	check_fn.call(tab != null, "AISettingsTab instantiates for Ctrl+S API key save checks")
+	if tab != null:
+		root.add_child(tab)
+		var gem_edit: LineEdit = tab.get(&"_api_key_edit") as LineEdit
+		var gem_lbl: Label = tab.get(&"_api_key_label") as Label
+		var cloud_ui: Dictionary = tab.get(&"_cloud_ui") as Dictionary
+		var cust_refs: Dictionary = cloud_ui.get("custom", {}) as Dictionary
+		var cust_edit: LineEdit = cust_refs.get("key_edit") as LineEdit
+		var cust_lbl: Label = cust_refs.get("key_lbl") as Label
+		check_fn.call(
+			gem_edit != null and cust_edit != null
+			and gem_edit.text.is_empty() and cust_edit.text.is_empty(),
+			"AISettingsTab leaves env-sourced API key inputs empty on load"
+		)
+
+		var handled_env: bool = bool(tab.call(&"handle_shortcut_action", &"save"))
+		var disk_after_env: Dictionary = SecretStoreCls.load_secrets()
+		check_fn.call(
+			handled_env
+			and str(data_store.get(&"gemini_api_key")) == "gk_env_ctrl_s"
+			and str(data_store.get(&"custom_api_key")) == "cust_env_ctrl_s"
+			and bool(data_store.call(&"is_api_key_from_env", "gemini_api_key"))
+			and bool(data_store.call(&"is_api_key_from_env", "custom_api_key")),
+			"Ctrl+S preserves env-sourced Gemini and Custom API keys in memory"
+		)
+		check_fn.call(
+			str(disk_after_env.get("gemini", "")).is_empty()
+			and str(disk_after_env.get("custom", "")).is_empty(),
+			"Ctrl+S does not write env-sourced API keys to user://secrets.cfg"
+		)
+
+		gem_edit.text = "gk_local_ctrl_s_override"
+		cust_edit.text = "cust_local_ctrl_s_override"
+		var handled_override: bool = bool(tab.call(&"handle_shortcut_action", &"save"))
+		var disk_after_override: Dictionary = SecretStoreCls.load_secrets()
+		check_fn.call(
+			handled_override
+			and str(data_store.get(&"gemini_api_key")) == "gk_local_ctrl_s_override"
+			and str(data_store.get(&"custom_api_key")) == "cust_local_ctrl_s_override"
+			and not bool(data_store.call(&"is_api_key_from_env", "gemini_api_key"))
+			and not bool(data_store.call(&"is_api_key_from_env", "custom_api_key")),
+			"Ctrl+S applies typed local API key overrides and clears env-source tracking"
+		)
+		check_fn.call(
+			str(disk_after_override.get("gemini", "")) == "gk_local_ctrl_s_override"
+			and str(disk_after_override.get("custom", "")) == "cust_local_ctrl_s_override",
+			"Ctrl+S persists typed local API key overrides to user://secrets.cfg"
+		)
+		check_fn.call(
+			gem_lbl != null and cust_lbl != null
+			and not gem_lbl.text.contains("GEMINI_API_KEY")
+			and not cust_lbl.text.contains("CUSTOM_AI_API_KEY"),
+			"Ctrl+S refreshes key-source UI labels after saving local overrides"
+		)
+		root.remove_child(tab)
+		tab.free()
+
+	data_store.set(&"custom_api_key", "")
+	check_fn.call(
+		str(data_store.call(&"get_effective_api_key", "custom")) == "cust_env_ctrl_s",
+		"DataStore.get_effective_api_key('custom') falls back to CUSTOM_AI_API_KEY"
+	)
+
 	for env_name: String in env_vars:
 		if env_backup.has(env_name):
 			OS.set_environment(env_name, str(env_backup[env_name]))
