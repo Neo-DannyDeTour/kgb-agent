@@ -13,6 +13,13 @@ enum StreamPhase {
 	STREAMING
 }
 
+## Model-aware readiness state for local Ollama daemon and active model.
+enum ReadinessState {
+	OFFLINE,
+	NO_MODEL,
+	READY
+}
+
 ## Cross-platform RAM and GPU probe helper.
 const HardwareProbeCls = preload("res://scripts/ai/hardware_probe.gd")
 
@@ -223,6 +230,9 @@ var _installed_model_sizes: Dictionary = {}
 ## Whether the last `/api/tags` probe succeeded.
 var _daemon_connected: bool = false
 
+## Cached model-aware readiness state from the latest probe or model install.
+var _readiness_state: ReadinessState = ReadinessState.OFFLINE
+
 ## Incremental UTF-8 line buffer for incoming chat NDJSON chunks.
 var _stream_buffer: Utf8LineBufferCls = Utf8LineBufferCls.new()
 
@@ -347,7 +357,10 @@ func check_connection_and_fetch_models(force: bool = false) -> void:
 		return
 	if err != OK:
 		_daemon_connected = false
+		_installed_models.clear()
+		_readiness_state = ReadinessState.OFFLINE
 		Events.ollama_status_changed.emit(false, Loc.t("err_ollama_daemon_unreachable"))
+		Events.ollama_readiness_changed.emit(_readiness_state, "")
 		var empty_models: Array[String] = []
 		Events.models_loaded.emit(empty_models)
 
@@ -360,6 +373,77 @@ func is_connected_to_daemon() -> bool:
 ## Returns the list of installed Ollama models discovered in the last check.
 func get_installed_models() -> Array[String]:
 	return _installed_models.duplicate()
+
+
+## Normalizes an Ollama model tag, appending `:latest` when no explicit tag is present.
+static func normalize_model_tag(model_tag: String) -> String:
+	var clean: String = model_tag.strip_edges()
+	if clean.is_empty():
+		return ""
+	if not clean.contains(":"):
+		return clean + ":latest"
+	return clean
+
+
+## Returns true if two Ollama model tags refer to the same model (normalizing `:latest`).
+static func model_tags_match(tag_a: String, tag_b: String) -> bool:
+	var norm_a: String = normalize_model_tag(tag_a)
+	var norm_b: String = normalize_model_tag(tag_b)
+	if norm_a.is_empty() or norm_b.is_empty():
+		return false
+	return norm_a == norm_b
+
+
+## Returns true if `model_tag` matches any tag in `installed_list` (with `:latest` normalization).
+static func has_installed_model(model_tag: String, installed_list: Array[String]) -> bool:
+	var norm_target: String = normalize_model_tag(model_tag)
+	if norm_target.is_empty():
+		return false
+	for tag: String in installed_list:
+		if normalize_model_tag(tag) == norm_target:
+			return true
+	return false
+
+
+## Picks the best installed fallback model, preferring `NARRATIVE_CATALOG` entries for `tier`.
+static func select_fallback_model(installed_list: Array[String], hardware_tier: int) -> String:
+	if installed_list.is_empty():
+		return ""
+	for entry: Dictionary in NARRATIVE_CATALOG:
+		if int(entry.get("tier", 2)) != hardware_tier:
+			continue
+		var catalog_name: String = str(entry.get("name", ""))
+		for installed_tag: String in installed_list:
+			if model_tags_match(installed_tag, catalog_name):
+				return installed_tag
+	return installed_list[0]
+
+
+## Returns true if `model_tag` matches any currently cached installed model tag.
+func is_model_installed(model_tag: String) -> bool:
+	return has_installed_model(model_tag, _installed_models)
+
+
+## Evaluates current model-aware Ollama readiness (`OFFLINE`, `NO_MODEL`, or `READY`).
+func get_readiness_state(model_tag: String = "") -> ReadinessState:
+	if not _daemon_connected:
+		return ReadinessState.OFFLINE
+	var target: String = DataStore.ollama_model if model_tag.is_empty() else model_tag
+	if is_model_installed(target):
+		return ReadinessState.READY
+	return ReadinessState.NO_MODEL
+
+
+## Records a newly pulled model in the local cache and refreshes readiness state.
+func mark_model_installed(model_tag: String) -> void:
+	var clean: String = model_tag.strip_edges()
+	if clean.is_empty():
+		return
+	if not is_model_installed(clean):
+		_installed_models.append(clean)
+	_readiness_state = get_readiness_state()
+	if _daemon_connected:
+		Events.ollama_readiness_changed.emit(_readiness_state, DataStore.ollama_model)
 
 
 ## Returns true if a chat stream is currently active.
@@ -1148,14 +1232,14 @@ func _on_tags_request_completed(
 		_daemon_connected = false
 		_installed_models.clear()
 		_installed_model_sizes.clear()
+		_readiness_state = ReadinessState.OFFLINE
 		Events.ollama_status_changed.emit(false, Loc.t("err_ollama_daemon_unreachable"))
+		Events.ollama_readiness_changed.emit(_readiness_state, "")
 		var empty_models: Array[String] = []
 		Events.models_loaded.emit(empty_models)
 		Events.model_availability_updated.emit(unavailable_models)
 		return
 
-	_daemon_connected = true
-	Events.ollama_status_changed.emit(true, "")
 	var body_text: String = body.get_string_from_utf8()
 	var json_res: Variant = JSON.parse_string(body_text)
 	var model_names: Array[String] = []
@@ -1177,7 +1261,24 @@ func _on_tags_request_completed(
 						if size_var != null:
 							_installed_model_sizes[model_name] = float(size_var)
 
+	_daemon_connected = true
 	_installed_models = model_names.duplicate()
+	if (
+		DataStore.provider == "ollama"
+		and not _installed_models.is_empty()
+		and not is_model_installed(DataStore.ollama_model)
+	):
+		var fallback_model: String = select_fallback_model(
+			_installed_models, get_hardware_tier()
+		)
+		if not fallback_model.is_empty():
+			DataStore.ollama_model = fallback_model
+			DataStore.save_settings()
+			Events.provider_changed.emit(DataStore.provider, DataStore.ollama_model)
+
+	_readiness_state = get_readiness_state()
+	Events.ollama_status_changed.emit(true, "")
+	Events.ollama_readiness_changed.emit(_readiness_state, DataStore.ollama_model)
 	if _available_ram_gib_cache > 0.0:
 		_evaluate_model_availability(_available_ram_gib_cache)
 		Events.models_loaded.emit(model_names)

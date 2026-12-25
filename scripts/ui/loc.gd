@@ -119,6 +119,10 @@ const STRINGS: Dictionary = {
 		"en": "Ollama disconnected",
 		"ru": "Ollama не подключена"
 	},
+	"status_ollama_no_model": {
+		"en": "Ollama connected, no active model installed. Click to pull a model in AI Settings",
+		"ru": "Ollama подключена, активная модель не установлена. Нажмите, чтобы скачать модель"
+	},
 	"status_gemini_ok": {
 		"en": "Google AI Studio key ready",
 		"ru": "Ключ Google AI Studio готов"
@@ -877,6 +881,10 @@ const STRINGS: Dictionary = {
 	"no_installed_models": {
 		"en": "(No installed models detected)",
 		"ru": "(Установленные модели не найдены)"
+	},
+	"active_model_missing_fmt": {
+		"en": "(Not installed: %s)",
+		"ru": "(Не установлена: %s)"
 	},
 	"daemon_checking": {
 		"en": "Daemon: Checking...",

@@ -192,6 +192,7 @@ func _ready() -> void:
 	_launch_serve_btn.pressed.connect(_on_launch_serve_pressed)
 	_copy_install_btn.pressed.connect(_on_copy_install_pressed)
 	_use_installed_btn.pressed.connect(_on_use_installed_pressed)
+	_installed_option.item_selected.connect(_on_installed_option_selected)
 	_evict_vram_btn.pressed.connect(_on_evict_vram_pressed)
 	_ollama_think_check.toggled.connect(_on_ollama_think_toggled)
 	_custom_pull_btn.pressed.connect(_on_custom_pull_pressed)
@@ -276,8 +277,8 @@ func _ready() -> void:
 	_populate_gemini_presets()
 	_sync_cloud_tab_values()
 	_sync_provider_ui()
-	_rebuild_narrative_catalog()
 	_installed_models = AIBackend.ollama.get_installed_models()
+	_rebuild_narrative_catalog()
 	_refresh_installed_dropdown()
 	call_deferred(&"_on_visibility_changed")
 
@@ -703,7 +704,7 @@ func _rebuild_narrative_catalog() -> void:
 	for entry: Dictionary in OllamaClient.NARRATIVE_CATALOG:
 		var model_name: String = str(entry.get("name", ""))
 		var tier: int = int(entry.get("tier", 2))
-		var is_installed: bool = _installed_models.has(model_name)
+		var is_installed: bool = OllamaClient.has_installed_model(model_name, _installed_models)
 
 		var card: PanelContainer = PanelContainer.new()
 		var row: HBoxContainer = HBoxContainer.new()
@@ -753,17 +754,36 @@ func _refresh_installed_dropdown() -> void:
 	_installed_option.clear()
 	if _installed_models.is_empty():
 		_installed_option.add_item(Loc.t("no_installed_models"), 0)
+		_installed_option.set_item_metadata(0, "")
 		_installed_option.disabled = true
 		_use_installed_btn.disabled = true
 		ThemeBuilder.sync_option_tooltip(_installed_option)
 		return
-	_installed_option.disabled = false
-	_use_installed_btn.disabled = false
+	var matched_idx: int = -1
 	for i: int in range(_installed_models.size()):
-		var tag: String = _installed_models[i]
-		_installed_option.add_item(tag, i)
-		if tag == DataStore.ollama_model:
-			_installed_option.select(i)
+		if OllamaClient.model_tags_match(_installed_models[i], DataStore.ollama_model):
+			matched_idx = i
+			break
+	_installed_option.disabled = false
+	if matched_idx >= 0:
+		for i: int in range(_installed_models.size()):
+			var tag: String = _installed_models[i]
+			_installed_option.add_item(tag, i)
+			_installed_option.set_item_metadata(i, tag)
+		_installed_option.select(matched_idx)
+		_use_installed_btn.disabled = false
+	else:
+		var missing_name: String = DataStore.ollama_model.strip_edges()
+		if missing_name.is_empty():
+			missing_name = "—"
+		_installed_option.add_item(Loc.t("active_model_missing_fmt") % missing_name, 0)
+		_installed_option.set_item_metadata(0, "")
+		for i: int in range(_installed_models.size()):
+			var tag: String = _installed_models[i]
+			_installed_option.add_item(tag, i + 1)
+			_installed_option.set_item_metadata(i + 1, tag)
+		_installed_option.select(0)
+		_use_installed_btn.disabled = true
 	ThemeBuilder.sync_option_tooltip(_installed_option)
 
 
@@ -809,11 +829,24 @@ func _on_copy_install_pressed() -> void:
 	_daemon_status_label.text = Loc.t("copied_cmd_fmt") % cmd
 
 
+## Enables Use Selected button only when an actual installed model tag is highlighted.
+func _on_installed_option_selected(index: int) -> void:
+	if index < 0 or index >= _installed_option.item_count:
+		_use_installed_btn.disabled = true
+		return
+	var tag: String = str(_installed_option.get_item_metadata(index)).strip_edges()
+	_use_installed_btn.disabled = tag.is_empty()
+
+
 ## Activates the selected installed Ollama model.
 func _on_use_installed_pressed() -> void:
 	if _installed_option.disabled or _installed_option.selected < 0:
 		return
-	var tag: String = _installed_option.get_item_text(_installed_option.selected)
+	var tag: String = str(
+		_installed_option.get_item_metadata(_installed_option.selected)
+	).strip_edges()
+	if tag.is_empty():
+		return
 	_on_select_ollama_model(tag)
 
 
@@ -1180,20 +1213,41 @@ func _on_model_pull_progress(model: String, status: String, pct: float) -> void:
 	_pull_status_label.text = "%s: %s (%.0f%%)" % [model, status, pct]
 
 
-## Finalizes model pull UI when `/api/pull` completes; `OllamaClient` triggers the tag refresh.
+## Finalizes model pull UI, activates the pulled model when appropriate, and refreshes tags.
 func _on_model_pull_finished(model: String, success: bool, error_message: String) -> void:
 	_cancel_pull_btn.disabled = true
 	_has_custom_pull_status = true
 	if success:
 		_pull_progress_bar.value = 100.0
 		_pull_status_label.text = Loc.t("pulled_ok_fmt") % model
+		var clean_model: String = model.strip_edges()
+		if not clean_model.is_empty():
+			var active_missing: bool = not AIBackend.ollama.is_model_installed(
+				DataStore.ollama_model
+			)
+			AIBackend.ollama.mark_model_installed(clean_model)
+			if not OllamaClient.has_installed_model(clean_model, _installed_models):
+				_installed_models.append(clean_model)
+			if DataStore.provider == "ollama" or active_missing:
+				DataStore.ollama_model = clean_model
+				DataStore.save_settings()
+				Events.provider_changed.emit(DataStore.provider, DataStore.get_active_model())
+				if AIBackend.ollama.is_connected_to_daemon():
+					Events.ollama_readiness_changed.emit(
+						AIBackend.ollama.get_readiness_state(),
+						DataStore.ollama_model
+					)
+			_sync_provider_ui()
+			_refresh_installed_dropdown()
+			_rebuild_narrative_catalog()
 	else:
 		_pull_status_label.text = Loc.t("pull_failed_fmt") % [model, error_message]
 
 
-## Updates active provider UI when changed externally.
+## Updates active provider UI and installed dropdown when changed externally.
 func _on_provider_changed(_provider: String, _model: String) -> void:
 	_sync_provider_ui()
+	_refresh_installed_dropdown()
 
 
 ## Displays Gemini connection test result.

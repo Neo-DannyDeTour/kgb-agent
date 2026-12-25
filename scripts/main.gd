@@ -80,6 +80,9 @@ const TAB_DEFS: Array[Array] = [
 ## Cached Ollama daemon connection status.
 var _ollama_connected: bool = false
 
+## Cached model-aware Ollama readiness state (OFFLINE, NO_MODEL, READY).
+var _ollama_readiness: int = OllamaClient.ReadinessState.OFFLINE
+
 ## True while AI generation is streaming.
 var _is_streaming: bool = false
 
@@ -176,6 +179,8 @@ func _ready() -> void:
 	_update_checker = UpdateCheckerCls.new()
 	add_child(_update_checker)
 	_connect_signals()
+	_ollama_connected = AIBackend.ollama.is_connected_to_daemon()
+	_ollama_readiness = AIBackend.ollama.get_readiness_state()
 	_apply_localized_header()
 	_update_active_project_badge()
 	_update_status_badge()
@@ -193,6 +198,8 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if Events.ollama_status_changed.is_connected(_on_ollama_status_changed):
 		Events.ollama_status_changed.disconnect(_on_ollama_status_changed)
+	if Events.ollama_readiness_changed.is_connected(_on_ollama_readiness_changed):
+		Events.ollama_readiness_changed.disconnect(_on_ollama_readiness_changed)
 	if Events.provider_changed.is_connected(_on_provider_changed):
 		Events.provider_changed.disconnect(_on_provider_changed)
 	if Events.language_changed.is_connected(_on_language_changed):
@@ -645,6 +652,7 @@ func _connect_signals() -> void:
 		_about_dialog.connect(&"check_updates_requested", _on_manual_update_check_requested)
 
 	Events.ollama_status_changed.connect(_on_ollama_status_changed)
+	Events.ollama_readiness_changed.connect(_on_ollama_readiness_changed)
 	Events.provider_changed.connect(_on_provider_changed)
 	Events.language_changed.connect(_on_language_changed)
 	Events.ui_scale_changed.connect(_on_ui_scale_changed)
@@ -766,7 +774,21 @@ func _update_status_badge() -> void:
 			short_key = "provider_short_custom"
 			err_pill_key = "status_pill_setup"
 		_:
-			ok = _ollama_connected
+			var state_text: String = Loc.t("status_pill_offline")
+			var badge_color: Color = ThemeBuilder.STATUS_ERR
+			var detail: String = Loc.t("status_ollama_err")
+			if _ollama_readiness == OllamaClient.ReadinessState.READY:
+				state_text = Loc.t("status_pill_ready")
+				badge_color = ThemeBuilder.STATUS_OK
+				detail = "%s (%s)" % [Loc.t("status_ollama_ok"), model]
+			elif _ollama_readiness == OllamaClient.ReadinessState.NO_MODEL:
+				state_text = Loc.t("status_pill_no_model")
+				badge_color = ThemeBuilder.STATUS_WARN
+				detail = Loc.t("status_ollama_no_model")
+			_ai_status_btn.text = "● %s: %s" % [Loc.t(short_key), state_text]
+			_apply_status_btn_color(badge_color)
+			_ai_status_btn.tooltip_text = "%s — %s" % [detail, Loc.t("open_ai_settings_btn")]
+			return
 	var state_text: String = Loc.t("status_pill_ready") if ok else Loc.t(err_pill_key)
 	_ai_status_btn.text = "● %s: %s" % [Loc.t(short_key), state_text]
 	_apply_status_btn_color(ThemeBuilder.STATUS_OK if ok else ThemeBuilder.STATUS_ERR)
@@ -795,11 +817,25 @@ func _on_lang_pressed() -> void:
 ## Updates local Ollama connectivity state in header status indicator.
 func _on_ollama_status_changed(connected: bool, _error_message: String) -> void:
 	_ollama_connected = connected
+	if not connected:
+		_ollama_readiness = OllamaClient.ReadinessState.OFFLINE
+	else:
+		_ollama_readiness = AIBackend.ollama.get_readiness_state()
+	_update_status_badge()
+
+
+## Updates model-aware Ollama readiness state in header status indicator.
+func _on_ollama_readiness_changed(state: int, _active_model: String) -> void:
+	_ollama_readiness = state
+	_ollama_connected = (state != OllamaClient.ReadinessState.OFFLINE)
 	_update_status_badge()
 
 
 ## Refreshes header badge when active provider or model changes.
 func _on_provider_changed(_provider: String, _model: String) -> void:
+	if AIBackend.ollama.is_connected_to_daemon():
+		_ollama_connected = true
+		_ollama_readiness = AIBackend.ollama.get_readiness_state()
 	_update_status_badge()
 
 
