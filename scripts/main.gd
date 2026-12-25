@@ -295,7 +295,7 @@ func _handle_global_shortcut(event: InputEventKey) -> bool:
 	if _handle_tab_switch_shortcut(event):
 		return true
 	var text_focused: bool = ShortcutHelperCls.is_text_input_focused(get_viewport())
-	if not text_focused and _handle_undo_redo_shortcut(event):
+	if _handle_undo_redo_shortcut(event, text_focused):
 		return true
 	for action_name: StringName in TAB_DISPATCH_ACTIONS:
 		if event.is_action_pressed(action_name, false, true):
@@ -359,23 +359,25 @@ func _on_gui_focus_changed(control: Control) -> void:
 		_split_script_focused = false
 
 
-## Handles project-level undo and redo when focus is outside native text editing controls.
-func _handle_undo_redo_shortcut(event: InputEventKey) -> bool:
+## Handles project-level undo and redo, requiring Alt chords when a text control owns focus.
+func _handle_undo_redo_shortcut(event: InputEventKey, text_focused: bool) -> bool:
 	if DataStore.active_project_id.is_empty():
 		return false
-	var focus_owner: Control = get_viewport().gui_get_focus_owner()
-	var in_text_ctrl: bool = (
-		focus_owner is LineEdit or focus_owner is TextEdit or focus_owner is CodeEdit
-	)
-	if in_text_ctrl and not event.alt_pressed:
-		return false
-	if event.is_action_pressed(&"redo", false, true) or (
-		event.ctrl_pressed and (event.keycode == KEY_Y or (event.keycode == KEY_Z and event.shift_pressed))
+	var has_primary_mod: bool = ShortcutHelperCls.is_primary_mod_event(event)
+	var alt_matches: bool = event.alt_pressed == text_focused
+	var is_z: bool = event.keycode == KEY_Z or event.physical_keycode == KEY_Z
+	var is_y: bool = event.keycode == KEY_Y or event.physical_keycode == KEY_Y
+	var redo_action: StringName = &"project_redo_in_text" if text_focused else &"redo"
+	var undo_action: StringName = &"project_undo_in_text" if text_focused else &"undo"
+	if event.is_action_pressed(redo_action, false, true) or (
+		has_primary_mod
+		and alt_matches
+		and ((is_y and not event.shift_pressed) or (is_z and event.shift_pressed))
 	):
 		DataStore.redo_project()
 		return true
-	if event.is_action_pressed(&"undo", false, true) or (
-		event.ctrl_pressed and event.keycode == KEY_Z and not event.shift_pressed
+	if event.is_action_pressed(undo_action, false, true) or (
+		has_primary_mod and alt_matches and is_z and not event.shift_pressed
 	):
 		DataStore.undo_project()
 		return true

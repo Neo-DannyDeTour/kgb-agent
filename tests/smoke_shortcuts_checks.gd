@@ -34,6 +34,8 @@ static func _verify_shortcut_localization(_root: Node, dlg_cls: GDScript, check_
 			if text.is_empty() or text == ui_key:
 				missing_loc.append("%s[%s]" % [ui_key, lang])
 	var has_timeline_grp: bool = false
+	var has_in_text_undo: bool = false
+	var has_in_text_redo: bool = false
 	var groups_var: Variant = dlg_cls.get(&"SHORTCUT_GROUPS")
 	var groups: Array = groups_var if groups_var is Array else []
 	for grp: Array in groups:
@@ -54,7 +56,13 @@ static func _verify_shortcut_localization(_root: Node, dlg_cls: GDScript, check_
 			var row: Array = row_var
 			if row.size() < 2:
 				continue
+			var combo_tmpl: String = str(row[0])
 			var desc_key: String = str(row[1])
+			if grp_key == "shortcuts_grp_global":
+				if combo_tmpl == "{mod}+Alt+Z" and desc_key == "sc_undo_in_text":
+					has_in_text_undo = true
+				elif combo_tmpl == "{mod}+Alt+Y" and desc_key == "sc_redo_in_text":
+					has_in_text_redo = true
 			for lang: String in ["en", "ru"]:
 				var desc_text: String = str(loc_cls.call(&"t", desc_key, lang)) if loc_cls != null else ""
 				if desc_text.is_empty() or desc_text == desc_key:
@@ -64,6 +72,10 @@ static func _verify_shortcut_localization(_root: Node, dlg_cls: GDScript, check_
 		"ShortcutHelpDialog.SHORTCUT_GROUPS includes Beat Timeline group"
 	)
 	check_fn.call(
+		has_in_text_undo and has_in_text_redo,
+		"ShortcutHelpDialog Global group documents {mod}+Alt+Z and {mod}+Alt+Y in-text undo/redo"
+	)
+	check_fn.call(
 		missing_loc.is_empty(),
 		"All shortcut dialog keys resolve in EN and RU (missing: %s)" % ", ".join(missing_loc)
 	)
@@ -71,7 +83,9 @@ static func _verify_shortcut_localization(_root: Node, dlg_cls: GDScript, check_
 
 static func _test_shortcuts_v22(root: Node, check_fn: Callable) -> void:
 	var required_actions: Array[StringName] = [
-		&"save", &"find", &"undo", &"redo", &"new_item", &"export",
+		&"save", &"find", &"undo", &"redo",
+		&"project_undo_in_text", &"project_redo_in_text",
+		&"new_item", &"export",
 		&"duplicate_item", &"delete_item", &"zoom_in", &"zoom_out", &"zoom_reset",
 		&"tab_1", &"tab_2", &"tab_3", &"tab_4", &"tab_5",
 		&"tab_6", &"tab_7", &"tab_8", &"tab_9",
@@ -97,6 +111,7 @@ static func _test_shortcuts_v22(root: Node, check_fn: Callable) -> void:
 		and (save_evts[0] as InputEventKey).command_or_control_autoremap
 	)
 	check_fn.call(save_autoremap, "InputMap 'save' uses command_or_control_autoremap=true")
+	_verify_in_text_undo_redo_input_map(check_fn)
 
 	var mod_lbl: String = ShortcutHelperCls.primary_mod_label()
 	check_fn.call(
@@ -224,20 +239,176 @@ static func _test_shortcuts_v22(root: Node, check_fn: Callable) -> void:
 class _SpyShortcutTab extends Control:
 	var received: Array[StringName] = []
 	var code_edit: CodeEdit = null
+	var text_edit: TextEdit = null
 	var line_edit: LineEdit = null
 	var action_btn: Button = null
 
 	func _init() -> void:
 		code_edit = CodeEdit.new()
+		text_edit = TextEdit.new()
 		line_edit = LineEdit.new()
 		action_btn = Button.new()
 		add_child(code_edit)
+		add_child(text_edit)
 		add_child(line_edit)
 		add_child(action_btn)
 
 	func handle_shortcut_action(action_name: StringName) -> bool:
 		received.append(action_name)
 		return true
+
+
+static func _verify_in_text_undo_redo_input_map(check_fn: Callable) -> void:
+	var undo_evts: Array[InputEvent] = InputMap.action_get_events(&"project_undo_in_text")
+	var undo_ok: bool = (
+		undo_evts.size() == 1
+		and undo_evts[0] is InputEventKey
+		and (undo_evts[0] as InputEventKey).alt_pressed
+		and not (undo_evts[0] as InputEventKey).shift_pressed
+		and (undo_evts[0] as InputEventKey).command_or_control_autoremap
+		and (undo_evts[0] as InputEventKey).physical_keycode == KEY_Z
+	)
+	check_fn.call(
+		undo_ok,
+		"InputMap 'project_undo_in_text' uses Alt+Primary+physical KEY_Z with autoremap"
+	)
+	var redo_evts: Array[InputEvent] = InputMap.action_get_events(&"project_redo_in_text")
+	var has_alt_y: bool = false
+	var has_alt_shift_z: bool = false
+	for ev: InputEvent in redo_evts:
+		if not (ev is InputEventKey):
+			continue
+		var kev: InputEventKey = ev
+		if not (kev.alt_pressed and kev.command_or_control_autoremap):
+			continue
+		if kev.physical_keycode == KEY_Y and not kev.shift_pressed:
+			has_alt_y = true
+		elif kev.physical_keycode == KEY_Z and kev.shift_pressed:
+			has_alt_shift_z = true
+	check_fn.call(
+		has_alt_y and has_alt_shift_z,
+		"InputMap 'project_redo_in_text' binds Alt+Primary+Y and Alt+Shift+Primary+Z with autoremap"
+	)
+
+
+static func _world_val(ds: Node, pid: String) -> String:
+	var proj: Dictionary = ds.call(&"load_project", pid)
+	var bible: Dictionary = proj.get("bible", {})
+	return str(bible.get("world", ""))
+
+
+static func _test_project_undo_redo_shortcuts(
+	main_inst: Control,
+	spy_tab: _SpyShortcutTab,
+	ds: Node,
+	check_fn: Callable
+) -> void:
+	if ds == null:
+		check_fn.call(false, "DataStore autoload available for undo/redo shortcut checks")
+		return
+	var prev_active: String = str(ds.get(&"active_project_id"))
+	var created: Dictionary = ds.call(&"create_project", "Undo Shortcut Proj", 2, 2, 2)
+	var pid: String = str(created.get("id", ""))
+	if pid.is_empty():
+		check_fn.call(false, "Temporary project created for undo/redo shortcut checks")
+		return
+	var p1: Dictionary = ds.call(&"load_project", pid)
+	(p1["bible"] as Dictionary)["world"] = "Undo V1"
+	ds.call(&"save_project", pid, p1, "", "")
+	ds.call(&"set_active_project", pid)
+
+	var p2: Dictionary = ds.call(&"load_project", pid)
+	(p2["bible"] as Dictionary)["world"] = "Undo V2"
+	ds.call(&"save_project", pid, p2, "Update world", "test")
+
+	spy_tab.action_btn.grab_focus()
+	main_inst.call(&"_unhandled_key_input", _make_key_event(KEY_Z, KEY_Z, true))
+	var non_text_undo: bool = _world_val(ds, pid) == "Undo V1"
+	main_inst.call(&"_unhandled_key_input", _make_key_event(KEY_Y, KEY_Y, true))
+	var non_text_redo_y: bool = _world_val(ds, pid) == "Undo V2"
+	main_inst.call(&"_unhandled_key_input", _make_key_event(KEY_Z, KEY_Z, true))
+	main_inst.call(&"_unhandled_key_input", _make_key_event(KEY_Z, KEY_Z, true, false, false, true))
+	var non_text_redo_sz: bool = _world_val(ds, pid) == "Undo V2"
+	main_inst.call(&"_unhandled_key_input", _make_key_event(KEY_NONE, KEY_Z, true))
+	var non_text_phys_undo: bool = _world_val(ds, pid) == "Undo V1"
+	main_inst.call(&"_unhandled_key_input", _make_key_event(KEY_NONE, KEY_Y, true))
+	var non_text_phys_redo: bool = _world_val(ds, pid) == "Undo V2"
+	check_fn.call(
+		non_text_undo and non_text_redo_y and non_text_redo_sz
+		and non_text_phys_undo and non_text_phys_redo,
+		"Non-text focus dispatches Primary+Z, Primary+Y, Primary+Shift+Z, and physical-key undo/redo"
+	)
+
+	var text_ctrls: Array[Control] = [spy_tab.line_edit, spy_tab.text_edit, spy_tab.code_edit]
+	var plain_blocked_all: bool = true
+	var alt_chords_ok_all: bool = true
+	for ctrl: Control in text_ctrls:
+		ctrl.grab_focus()
+		main_inst.call(&"_unhandled_key_input", _make_key_event(KEY_Z, KEY_Z, true))
+		main_inst.call(&"_unhandled_key_input", _make_key_event(KEY_Y, KEY_Y, true))
+		main_inst.call(
+			&"_unhandled_key_input", _make_key_event(KEY_Z, KEY_Z, true, false, false, true)
+		)
+		if _world_val(ds, pid) != "Undo V2":
+			plain_blocked_all = false
+
+		main_inst.call(&"_unhandled_key_input", _make_key_event(KEY_Z, KEY_Z, true, false, true))
+		var u1: bool = _world_val(ds, pid) == "Undo V1"
+		main_inst.call(&"_unhandled_key_input", _make_key_event(KEY_Y, KEY_Y, true, false, true))
+		var r1: bool = _world_val(ds, pid) == "Undo V2"
+		main_inst.call(&"_unhandled_key_input", _make_key_event(KEY_Z, KEY_Z, true, false, true))
+		main_inst.call(
+			&"_unhandled_key_input", _make_key_event(KEY_Z, KEY_Z, true, false, true, true)
+		)
+		var r2: bool = _world_val(ds, pid) == "Undo V2"
+		main_inst.call(&"_unhandled_key_input", _make_key_event(KEY_NONE, KEY_Z, true, false, true))
+		var u_phys: bool = _world_val(ds, pid) == "Undo V1"
+		main_inst.call(&"_unhandled_key_input", _make_key_event(KEY_NONE, KEY_Y, true, false, true))
+		var r_phys: bool = _world_val(ds, pid) == "Undo V2"
+		if not (u1 and r1 and r2 and u_phys and r_phys):
+			alt_chords_ok_all = false
+	check_fn.call(
+		plain_blocked_all,
+		"Plain Primary+Z/Y/Shift+Z in LineEdit, TextEdit, and CodeEdit do not trigger project undo"
+	)
+	check_fn.call(
+		alt_chords_ok_all,
+		"Primary+Alt+Z/Y/Shift+Z and physical-key chords trigger project undo/redo in all text controls"
+	)
+
+	spy_tab.code_edit.grab_focus()
+	var modal_dlg: AcceptDialog = AcceptDialog.new()
+	main_inst.add_child(modal_dlg)
+	modal_dlg.visible = true
+	main_inst.call(&"_unhandled_key_input", _make_key_event(KEY_Z, KEY_Z, true, false, true))
+	var modal_blocked: bool = _world_val(ds, pid) == "Undo V2"
+	modal_dlg.visible = false
+	main_inst.remove_child(modal_dlg)
+	modal_dlg.free()
+	check_fn.call(modal_blocked, "Open modal dialog blocks in-text Primary+Alt+Z project undo")
+
+	var mod_ev: InputEventKey = _make_key_event(KEY_Z, KEY_Z, true, false, true)
+	check_fn.call(
+		ShortcutHelperCls.is_primary_mod_event(mod_ev) == mod_ev.is_command_or_control_pressed(),
+		"ShortcutHelper.is_primary_mod_event matches Godot cross-platform command/control parity"
+	)
+
+	ds.call(&"set_active_project", "")
+	var empty_non_text: bool = bool(
+		main_inst.call(&"_handle_undo_redo_shortcut", _make_key_event(KEY_Z, KEY_Z, true), false)
+	)
+	var empty_in_text: bool = bool(
+		main_inst.call(
+			&"_handle_undo_redo_shortcut", _make_key_event(KEY_Z, KEY_Z, true, false, true), true
+		)
+	)
+	check_fn.call(
+		not empty_non_text and not empty_in_text,
+		"_handle_undo_redo_shortcut returns false when DataStore.active_project_id is empty"
+	)
+
+	ds.call(&"delete_project", pid)
+	ds.call(&"set_active_project", prev_active)
 
 
 static func _make_key_event(
@@ -395,6 +566,8 @@ static func _test_main_unhandled_key_dispatch(root: Node, check_fn: Callable) ->
 		spy_tab.received.has(&"delete_item") and spy_tab.received.has(&"duplicate_item"),
 		"Non-text focus dispatches NON_TEXT_TAB_ACTIONS"
 	)
+
+	_test_project_undo_redo_shortcuts(main_inst, spy_tab, ds, check_fn)
 
 	tab_container.remove_child(spy_tab)
 	spy_tab.free()
