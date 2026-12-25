@@ -89,17 +89,12 @@ var _ollama_readiness: int = OllamaClient.ReadinessState.OFFLINE
 ## True while AI generation is streaming.
 var _is_streaming: bool = false
 
-## True when the user activated StatusDot to pin the status text readout visible.
-var _status_text_pinned: bool = false
-
 ## Ordered navigation buttons in the top bar.
 var _nav_buttons: Array[Button] = []
 
 ## Tracks which workspace tab indices (`0..8`) have mounted their real scene.
 var _tab_loaded: Array[bool] = []
 var _shortcut_dialog: AcceptDialog = null
-var _badge_update_queued: bool = false
-var _badge_update_count: int = 0
 var _about_dialog: AcceptDialog = null
 var _split_script_focused: bool = false
 var _update_checker: Node = null
@@ -112,15 +107,19 @@ var _script_dock_placeholder: Control = null
 var _split_ratio_save_timer: Timer = null
 var _pending_split_ratio: float = 0.55
 var _has_pending_split_ratio: bool = false
+var _glass_backdrop_tex: GradientTexture2D = null
+
+## Optional gradient backdrop shown behind frosted surfaces when Glass Mode is enabled.
+@onready var _bg_gradient_rect: TextureRect = $BgGradientRect
+
+## Top bar panel container styled dynamically for Glass Mode.
+@onready var _top_bar: PanelContainer = $RootVBox/TopBar
 
 ## Top bar title label.
 @onready var _app_title: Label = $RootVBox/TopBar/Margin/HeaderHBox/AppTitle
 
 ## Top bar navigation container.
 @onready var _nav_row: HBoxContainer = $RootVBox/TopBar/Margin/HeaderHBox/NavRow
-
-## Active project badge label in the top bar.
-@onready var _active_project_badge: Label = $RootVBox/TopBar/Margin/HeaderHBox/ActiveProjectBadge
 
 ## Split View toggle button in the top bar.
 @onready var _split_btn: Button = $RootVBox/TopBar/Margin/HeaderHBox/SplitViewBtn
@@ -148,12 +147,6 @@ var _has_pending_split_ratio: bool = false
 @onready var _update_banner_dismiss_btn: Button = (
 	$RootVBox/UpdateBanner/BannerMargin/BannerHBox/UpdateBannerDismissBtn
 )
-
-## Status dot indicator label next to provider badge.
-@onready var _status_dot: Label = $RootVBox/TopBar/Margin/HeaderHBox/StatusDot
-
-## Provider and active model readout label.
-@onready var _provider_badge: Label = $RootVBox/TopBar/Margin/HeaderHBox/ProviderBadge
 
 ## Top-level horizontal split host holding TabContainer and toggleable SecondaryDock.
 @onready var _workspace_split: HSplitContainer = $RootVBox/ContentMargin/WorkspaceSplit
@@ -197,7 +190,7 @@ func _ready() -> void:
 	_ollama_connected = AIBackend.ollama.is_connected_to_daemon()
 	_ollama_readiness = AIBackend.ollama.get_readiness_state()
 	_apply_localized_header()
-	_update_active_project_badge()
+	_apply_glass_mode(DataStore.glass_mode)
 	_update_status_badge()
 	_apply_split_ratio(DataStore.split_view_ratio)
 	if DataStore.split_view_enabled:
@@ -225,6 +218,8 @@ func _exit_tree() -> void:
 		Events.language_changed.disconnect(_on_language_changed)
 	if Events.ui_scale_changed.is_connected(_on_ui_scale_changed):
 		Events.ui_scale_changed.disconnect(_on_ui_scale_changed)
+	if Events.glass_mode_changed.is_connected(_on_glass_mode_changed):
+		Events.glass_mode_changed.disconnect(_on_glass_mode_changed)
 	if Events.generation_started.is_connected(_on_generation_started):
 		Events.generation_started.disconnect(_on_generation_started)
 	if Events.generation_finished.is_connected(_on_generation_finished):
@@ -247,18 +242,6 @@ func _exit_tree() -> void:
 		Events.focus_beat_in_studio.disconnect(_on_route_focus_beat_in_studio)
 	if Events.switch_main_tab.is_connected(select_tab):
 		Events.switch_main_tab.disconnect(select_tab)
-	if Events.project_opened.is_connected(_on_project_badge_dirty):
-		Events.project_opened.disconnect(_on_project_badge_dirty)
-	if Events.project_created.is_connected(_on_project_badge_dirty):
-		Events.project_created.disconnect(_on_project_badge_dirty)
-	if Events.project_deleted.is_connected(_on_project_badge_dirty):
-		Events.project_deleted.disconnect(_on_project_badge_dirty)
-	if Events.project_saved.is_connected(_on_project_badge_dirty):
-		Events.project_saved.disconnect(_on_project_badge_dirty)
-	if Events.active_chapter_changed.is_connected(_on_project_context_changed):
-		Events.active_chapter_changed.disconnect(_on_project_context_changed)
-	if Events.project_structure_changed.is_connected(_on_project_context_changed):
-		Events.project_structure_changed.disconnect(_on_project_context_changed)
 	if Events.open_about_dialog_requested.is_connected(_open_about_dialog):
 		Events.open_about_dialog_requested.disconnect(_open_about_dialog)
 	if Events.update_check_completed.is_connected(_on_update_check_completed):
@@ -302,6 +285,9 @@ func _is_toggle_split_shortcut(event: InputEventKey) -> bool:
 
 ## Handles shell-level shortcuts and forwards tab actions to the active workspace tab.
 func _handle_global_shortcut(event: InputEventKey) -> bool:
+	if _is_toggle_fullscreen_shortcut(event):
+		_toggle_fullscreen()
+		return true
 	if event.is_action_pressed(&"shortcut_help", false, true):
 		_open_shortcut_help()
 		return true
@@ -609,11 +595,38 @@ func is_tab_mounted(tab_index: int) -> bool:
 	return tab_index >= 0 and tab_index < _tab_loaded.size() and _tab_loaded[tab_index]
 
 
+## Returns true when `event` matches `toggle_fullscreen` (`F11` or `Alt+Enter`).
+func _is_toggle_fullscreen_shortcut(event: InputEventKey) -> bool:
+	if event.is_action_pressed(&"toggle_fullscreen", false, true):
+		return true
+	if not event.ctrl_pressed and not event.meta_pressed and not event.shift_pressed:
+		if not event.alt_pressed and (event.keycode == KEY_F11 or event.physical_keycode == KEY_F11):
+			return true
+		if event.alt_pressed and (
+			event.keycode == KEY_ENTER
+			or event.physical_keycode == KEY_ENTER
+			or event.keycode == KEY_KP_ENTER
+		):
+			return true
+	return false
+
+
+## Toggles window mode between fullscreen and maximized outside headless mode.
+func _toggle_fullscreen() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	if DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MAXIMIZED)
+	else:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+
+
 ## Verifies mandatory UI node references in `_ready()`.
 func _verify_invariants() -> void:
+	assert(_bg_gradient_rect != null)
+	assert(_top_bar != null)
 	assert(_app_title != null)
 	assert(_nav_row != null)
-	assert(_active_project_badge != null)
 	assert(_split_btn != null)
 	assert(_lang_btn != null)
 	assert(_ai_status_btn != null)
@@ -624,8 +637,6 @@ func _verify_invariants() -> void:
 	assert(_update_banner_label != null)
 	assert(_update_banner_open_btn != null)
 	assert(_update_banner_dismiss_btn != null)
-	assert(_status_dot != null)
-	assert(_provider_badge != null)
 	assert(_workspace_split != null)
 	assert(_tab_container != null)
 	assert(_secondary_dock != null)
@@ -728,6 +739,7 @@ func _connect_signals() -> void:
 	Events.provider_changed.connect(_on_provider_changed)
 	Events.language_changed.connect(_on_language_changed)
 	Events.ui_scale_changed.connect(_on_ui_scale_changed)
+	Events.glass_mode_changed.connect(_on_glass_mode_changed)
 	Events.generation_started.connect(_on_generation_started)
 	Events.generation_finished.connect(_on_generation_finished)
 	Events.generation_error.connect(_on_generation_error)
@@ -739,12 +751,6 @@ func _connect_signals() -> void:
 	Events.open_beat_in_script.connect(_on_route_to_script)
 	Events.focus_beat_in_studio.connect(_on_route_focus_beat_in_studio)
 	Events.switch_main_tab.connect(select_tab)
-	Events.project_opened.connect(_on_project_badge_dirty)
-	Events.project_created.connect(_on_project_badge_dirty)
-	Events.project_deleted.connect(_on_project_badge_dirty)
-	Events.project_saved.connect(_on_project_badge_dirty)
-	Events.active_chapter_changed.connect(_on_project_context_changed)
-	Events.project_structure_changed.connect(_on_project_context_changed)
 	Events.open_about_dialog_requested.connect(_open_about_dialog)
 	Events.update_check_completed.connect(_on_update_check_completed)
 
@@ -774,30 +780,6 @@ func _apply_localized_header() -> void:
 		_shortcut_dialog.call(&"refresh_content")
 	if _about_dialog != null:
 		_about_dialog.call(&"refresh_content")
-
-
-## Updates the active project badge text and color in the top bar.
-func _update_active_project_badge() -> void:
-	_badge_update_queued = false
-	_badge_update_count += 1
-	var prefix: String = Loc.t("active_project_prefix")
-	var pid: String = DataStore.active_project_id
-	if pid.is_empty():
-		_active_project_badge.text = "%s: %s" % [prefix, Loc.t("no_active_project")]
-		ThemeBuilder.set_label_tooltip(_active_project_badge, _active_project_badge.text)
-		_active_project_badge.add_theme_color_override(&"font_color", ThemeBuilder.TEXT_MUTED)
-		return
-	var summary: Dictionary = DataStore.get_project_summary(pid)
-	var proj_title: String = str(summary.get("title", pid)).strip_edges()
-	if proj_title.is_empty():
-		proj_title = pid
-	var ch_title: String = str(summary.get("active_chapter_title", "")).strip_edges()
-	if ch_title.is_empty():
-		_active_project_badge.text = "%s: %s" % [prefix, proj_title]
-	else:
-		_active_project_badge.text = "%s: %s / %s" % [prefix, proj_title, ch_title]
-	ThemeBuilder.set_label_tooltip(_active_project_badge, _active_project_badge.text)
-	_active_project_badge.add_theme_color_override(&"font_color", ThemeBuilder.STATUS_OK)
 
 
 ## Updates clickable AI status button text, color, and localized hover tooltip.
@@ -914,8 +896,26 @@ func _on_provider_changed(_provider: String, _model: String) -> void:
 ## Refreshes header labels and status tooltip when language changes.
 func _on_language_changed(_lang_code: String) -> void:
 	_apply_localized_header()
-	_update_active_project_badge()
 	_update_status_badge()
+
+
+## Applies or removes frosted Glass Mode styling on the shell theme and backdrop.
+func _apply_glass_mode(enabled: bool) -> void:
+	if theme != null:
+		ThemeBuilder.apply_glass_mode(theme, enabled)
+	_top_bar.add_theme_stylebox_override(&"panel", ThemeBuilder.make_topbar_style(enabled))
+	if enabled:
+		if _glass_backdrop_tex == null:
+			_glass_backdrop_tex = ThemeBuilder.make_glass_backdrop_texture()
+		_bg_gradient_rect.texture = _glass_backdrop_tex
+		_bg_gradient_rect.visible = true
+	else:
+		_bg_gradient_rect.visible = false
+
+
+## Reacts to live Glass Mode toggle changes from Settings.
+func _on_glass_mode_changed(enabled: bool) -> void:
+	_apply_glass_mode(enabled)
 
 
 ## Reapplies window content_scale_factor and responsive bounds when UI scale changes.
@@ -938,9 +938,13 @@ func _apply_window_scale_and_bounds(clamp_current_size: bool) -> void:
 	)
 	var usable: Rect2i = DisplayServer.screen_get_usable_rect(screen_idx)
 	win.min_size = compute_responsive_min_size(usable.size)
-	if clamp_current_size and usable.size.x > 0 and usable.size.y > 0:
-		if win.size.x > usable.size.x or win.size.y > usable.size.y:
-			win.size = Vector2i(mini(win.size.x, usable.size.x), mini(win.size.y, usable.size.y))
+	if clamp_current_size:
+		if usable.size.x > 0 and usable.size.y > 0:
+			if win.size.x > usable.size.x or win.size.y > usable.size.y:
+				win.size = Vector2i(
+					mini(win.size.x, usable.size.x), mini(win.size.y, usable.size.y)
+				)
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MAXIMIZED)
 
 
 ## Applies global UI scale fallback when the active tab does not handle a zoom InputMap action.
@@ -955,34 +959,6 @@ func _handle_global_zoom_fallback(action_name: StringName) -> bool:
 		DataStore.set_ui_scale(DataStore.UI_SCALE_DEFAULT)
 		return true
 	return false
-
-
-## Coalesces duplicate badge updates from project save and structure signals into one frame flush.
-func _schedule_active_project_badge_update() -> void:
-	if not is_inside_tree():
-		_update_active_project_badge()
-		return
-	if _badge_update_queued:
-		return
-	_badge_update_queued = true
-	call_deferred(&"_flush_active_project_badge")
-
-
-## Flushes a queued deferred active project badge refresh once per frame.
-func _flush_active_project_badge() -> void:
-	if not _badge_update_queued or not is_inside_tree():
-		return
-	_update_active_project_badge()
-
-
-## Refreshes active project badge when a project is created, opened, saved, or deleted.
-func _on_project_badge_dirty(_project_id: String) -> void:
-	_schedule_active_project_badge_update()
-
-
-## Refreshes active project badge when active chapter or project structure changes.
-func _on_project_context_changed(_project_id: String, _detail: String) -> void:
-	_schedule_active_project_badge_update()
 
 
 ## Shows busy amber indicator when streaming starts.

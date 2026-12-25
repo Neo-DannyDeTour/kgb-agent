@@ -237,6 +237,122 @@ static func save_theme_resource(
 	return ResourceSaver.save(theme, target_path)
 
 
+## Applies translucent frosted Glass Mode surfaces (`enabled == true`) or restores solid dark pro.
+static func apply_glass_mode(theme: Theme, enabled: bool) -> void:
+	if theme == null:
+		return
+	if enabled:
+		var spec_border: Color = Color(1.0, 1.0, 1.0, 0.14)
+		var spec_border_dim: Color = Color(1.0, 1.0, 1.0, 0.08)
+		var spec_border_hi: Color = Color(0.45, 0.68, 1.0, 0.58)
+		var panel_box: StyleBoxFlat = make_flat_box(
+			Color(0.086, 0.106, 0.149, 0.74), spec_border, 8, 10, 8
+		)
+		var base_box: StyleBoxFlat = make_flat_box(
+			Color(0.055, 0.071, 0.102, 0.76), spec_border, 5, 8, 6
+		)
+		var ro_box: StyleBoxFlat = make_flat_box(
+			Color(0.075, 0.094, 0.133, 0.68), spec_border_dim, 5, 8, 6
+		)
+		var btn_normal: StyleBoxFlat = make_flat_box(
+			Color(0.133, 0.165, 0.224, 0.72), spec_border, 5, 10, 6
+		)
+		var btn_hover: StyleBoxFlat = make_flat_box(
+			Color(0.196, 0.247, 0.341, 0.84), spec_border_hi, 5, 10, 6
+		)
+		var btn_pressed: StyleBoxFlat = make_flat_box(
+			Color(0.161, 0.384, 0.800, 0.86), ACCENT, 5, 10, 6
+		)
+		var btn_disabled: StyleBoxFlat = make_flat_box(
+			Color(0.086, 0.106, 0.141, 0.50), spec_border_dim, 5, 10, 6
+		)
+		var popup_box: StyleBoxFlat = make_flat_box(
+			Color(0.094, 0.118, 0.165, 0.86), Color(1.0, 1.0, 1.0, 0.16), 6, 6, 6
+		)
+		var popup_hover: StyleBoxFlat = make_flat_box(
+			Color(0.161, 0.384, 0.800, 0.84), ACCENT, 4, 6, 4
+		)
+		var win_border: StyleBoxFlat = make_flat_box(
+			Color(0.086, 0.106, 0.153, 0.88), Color(1.0, 1.0, 1.0, 0.16), 8, 8, 8
+		)
+		theme.set_stylebox(&"panel", &"PanelContainer", panel_box)
+		theme.set_stylebox(&"panel", &"Panel", panel_box)
+		for btn_type: StringName in [&"Button", &"OptionButton", &"MenuButton"]:
+			theme.set_stylebox(&"normal", btn_type, btn_normal)
+			theme.set_stylebox(&"hover", btn_type, btn_hover)
+			theme.set_stylebox(&"pressed", btn_type, btn_pressed)
+			theme.set_stylebox(&"disabled", btn_type, btn_disabled)
+		for edit_type: StringName in [&"LineEdit", &"TextEdit", &"CodeEdit"]:
+			theme.set_stylebox(&"normal", edit_type, base_box)
+			theme.set_stylebox(&"read_only", edit_type, ro_box)
+		theme.set_stylebox(&"panel", &"PopupMenu", popup_box)
+		theme.set_stylebox(&"panel", &"PopupPanel", popup_box)
+		theme.set_stylebox(&"hover", &"PopupMenu", popup_hover)
+		theme.set_stylebox(&"embedded_border", &"Window", win_border)
+		theme.set_stylebox(&"embedded_unfocused_border", &"Window", win_border)
+		return
+
+	var solid_panel: StyleBoxFlat = make_flat_box(BG_PANEL, BORDER, 6, 10, 8)
+	var solid_base: StyleBoxFlat = make_flat_box(BG_BASE, BORDER, 4, 8, 6)
+	var solid_btn_normal: StyleBoxFlat = make_flat_box(BG_ELEVATED, BORDER, 4, 10, 6)
+	var solid_btn_hover: StyleBoxFlat = make_flat_box(BG_HOVER, ACCENT, 4, 10, 6)
+	var solid_btn_pressed: StyleBoxFlat = make_flat_box(ACCENT_PRESSED, ACCENT, 4, 10, 6)
+	var solid_btn_disabled: StyleBoxFlat = make_flat_box(BG_PANEL, BORDER, 4, 10, 6)
+	var solid_popup: StyleBoxFlat = make_flat_box(BG_ELEVATED, BORDER, 4, 6, 6)
+	var solid_popup_hover: StyleBoxFlat = make_flat_box(ACCENT_PRESSED, ACCENT, 3, 6, 4)
+	theme.set_stylebox(&"panel", &"PanelContainer", solid_panel)
+	theme.set_stylebox(&"panel", &"Panel", solid_panel)
+	for btn_type: StringName in [&"Button", &"OptionButton", &"MenuButton"]:
+		theme.set_stylebox(&"normal", btn_type, solid_btn_normal)
+		theme.set_stylebox(&"hover", btn_type, solid_btn_hover)
+		theme.set_stylebox(&"pressed", btn_type, solid_btn_pressed)
+		theme.set_stylebox(&"disabled", btn_type, solid_btn_disabled)
+	for edit_type: StringName in [&"LineEdit", &"TextEdit", &"CodeEdit"]:
+		theme.set_stylebox(&"normal", edit_type, solid_base)
+		theme.set_stylebox(&"read_only", edit_type, solid_panel)
+	theme.set_stylebox(&"panel", &"PopupMenu", solid_popup)
+	theme.set_stylebox(&"panel", &"PopupPanel", solid_popup)
+	theme.set_stylebox(&"hover", &"PopupMenu", solid_popup_hover)
+	theme.set_stylebox(&"embedded_border", &"Window", solid_panel)
+	theme.set_stylebox(&"embedded_unfocused_border", &"Window", solid_panel)
+
+
+## Builds a subtle dark slate/indigo diagonal backdrop texture for Glass Mode depth.
+static func make_glass_backdrop_texture() -> GradientTexture2D:
+	var grad: Gradient = Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.48, 1.0])
+	grad.colors = PackedColorArray([
+		Color(0.055, 0.075, 0.129, 1.0),
+		Color(0.078, 0.094, 0.165, 1.0),
+		Color(0.047, 0.059, 0.102, 1.0)
+	])
+	var tex: GradientTexture2D = GradientTexture2D.new()
+	tex.gradient = grad
+	tex.width = 512
+	tex.height = 512
+	tex.fill = GradientTexture2D.FILL_LINEAR
+	tex.fill_from = Vector2(0.0, 0.0)
+	tex.fill_to = Vector2(1.0, 1.0)
+	return tex
+
+
+## Builds a frosted top-bar [StyleBoxFlat] when `glass_enabled` is true, else solid dark pro.
+static func make_topbar_style(glass_enabled: bool) -> StyleBoxFlat:
+	var box: StyleBoxFlat = StyleBoxFlat.new()
+	box.bg_color = (
+		Color(0.075, 0.094, 0.137, 0.78)
+		if glass_enabled
+		else Color(0.086275, 0.101961, 0.125490, 1.0)
+	)
+	box.border_width_bottom = 1
+	box.border_color = (
+		Color(1.0, 1.0, 1.0, 0.14)
+		if glass_enabled
+		else Color(0.164706, 0.192157, 0.239216, 1.0)
+	)
+	return box
+
+
 ## Applies styles for lists, trees, progress bars, sliders, popups, and scrollbars.
 static func _apply_list_and_scroll_styles(
 	theme: Theme,

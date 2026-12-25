@@ -283,6 +283,7 @@ var custom_preset_name: String = "OpenRouter"
 var language: String = "en"
 var ui_scale: float = UI_SCALE_DEFAULT
 var editor_font_size: int = EDITOR_FONT_DEFAULT
+var glass_mode: bool = false
 var split_view_enabled: bool = false
 var split_view_ratio: float = SPLIT_RATIO_DEFAULT
 var md_export_dir: String = ""
@@ -385,6 +386,7 @@ func save_settings() -> Error:
 		["ai", "custom_model", custom_model], ["ai", "custom_preset_name", custom_preset_name],
 		["ui", "language", language], ["ui", "ui_scale", ui_scale],
 		["ui", "editor_font_size", editor_font_size],
+		["ui", "glass_mode", glass_mode],
 		["ui", "split_view_enabled", split_view_enabled],
 		["ui", "split_view_ratio", split_view_ratio],
 		["export", "md_export_dir", md_export_dir],
@@ -466,6 +468,12 @@ func set_editor_font_size(new_size: int) -> void:
 		editor_font_size = clamped
 		save_settings()
 		Events.ui_scale_changed.emit(ui_scale)
+## Sets translucent Glass Mode preference, persists settings, and emits `glass_mode_changed`.
+func set_glass_mode(enabled: bool) -> void:
+	if glass_mode != enabled:
+		glass_mode = enabled
+		save_settings()
+		Events.glass_mode_changed.emit(glass_mode)
 func set_quick_start_dismissed(dismissed: bool) -> void:
 	quick_start_dismissed = dismissed
 	save_settings()
@@ -1552,6 +1560,7 @@ func _load_settings() -> void:
 		int(_config.get_value("ui", "editor_font_size", EDITOR_FONT_DEFAULT)),
 		EDITOR_FONT_MIN, EDITOR_FONT_MAX
 	)
+	glass_mode = bool(_config.get_value("ui", "glass_mode", false))
 	split_view_enabled = bool(_config.get_value("ui", "split_view_enabled", false))
 	split_view_ratio = snappedf(clampf(
 		float(_config.get_value("ui", "split_view_ratio", SPLIT_RATIO_DEFAULT)),

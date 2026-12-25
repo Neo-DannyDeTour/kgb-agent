@@ -126,6 +126,10 @@ max_value = 24.0
 value = 14.0
 suffix = "px"
 
+[node name="GlassModeCheck" type="CheckBox" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox/DisplayScaleRow"]
+layout_mode = 2
+text = "Glass Mode"
+
 [node name="AppInfoRow" type="HBoxContainer" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox"]
 layout_mode = 2
 theme_override_constants/separation = 12
