@@ -470,6 +470,42 @@ static func collect_project_beats(
 	return result
 
 
+## Resolves canonical beat text and metadata using precedence `script_body -> synopsis -> notes`.
+static func resolve_beat_content(
+	beat: Dictionary,
+	beat_scripts: Dictionary,
+	beat_override: Dictionary = {}
+) -> Dictionary:
+	var ch_id: String = str(beat.get("chapter_id", ""))
+	var beat_uid: String = str(beat.get("beat_uid", ""))
+	var skey: String = "%s::%s" % [ch_id, beat_uid]
+	var ov_key: String = str(beat_override.get("key", ""))
+	var use_ov: bool = not ov_key.is_empty() and skey == ov_key
+	var script_body: String = _get_beat_script_text(beat_scripts, skey)
+	var notes: String = str(beat.get("notes", "")).strip_edges()
+	var synopsis: String = str(beat.get("synopsis", "")).strip_edges()
+	if synopsis.is_empty():
+		synopsis = notes
+	var unified_body: String = ""
+	if use_ov and beat_override.has("body"):
+		unified_body = str(beat_override.get("body", "")).strip_edges()
+	else:
+		unified_body = script_body if not script_body.is_empty() else synopsis
+	return {
+		"key": skey,
+		"script_body": script_body,
+		"synopsis": synopsis,
+		"notes": notes,
+		"unified_body": unified_body,
+		"entity_tags": EntityRegistryCls.normalize_entity_tags(beat.get("entity_tags")),
+		"entity_slugs": _to_string_array(beat.get("entity_slugs")),
+		"entity_names": _to_string_array(beat.get("entity_names")),
+		"entity_tag_line": str(beat.get("entity_tag_line", "")).strip_edges(),
+		"tags": _to_string_array(beat.get("tags")),
+		"links": _to_dict_array(beat.get("links"))
+	}
+
+
 ## Validates screenplay cues, entity slugs, SEQ collisions, and dangling/ambiguous links.
 static func validate_project_screenplay(
 	project: Dictionary,
@@ -497,12 +533,8 @@ static func validate_project_screenplay(
 	for beat: Dictionary in beats:
 		_check_beat_missing_entities(beat, entity_map, missing_entity_ids, issues)
 		_check_beat_dangling_links(beat, link_lookup, dangling_links, ambiguous_links, issues)
-		var ch_id: String = str(beat.get("chapter_id", ""))
-		var buid: String = str(beat.get("beat_uid", ""))
-		var skey: String = "%s::%s" % [ch_id, buid]
-		var script_body: String = _get_beat_script_text(beat_scripts, skey)
-		var notes: String = str(beat.get("notes", "")).strip_edges()
-		var unified_body: String = script_body if not script_body.is_empty() else notes
+		var resolved: Dictionary = resolve_beat_content(beat, beat_scripts)
+		var unified_body: String = str(resolved.get("unified_body", ""))
 		_check_beat_speaker_cues(beat, unified_body, char_lookup, unknown_speakers, issues)
 	return {
 		"valid": issues.is_empty(),
@@ -777,8 +809,10 @@ static func estimate_project_pages(
 				unified_body = str(beat_override.get("body", "")).strip_edges()
 			else:
 				var script_body: String = _get_beat_script_text(beat_scripts, skey)
+				var synopsis: String = str(cell.get("synopsis", "")).strip_edges()
 				var notes: String = str(cell.get("notes", "")).strip_edges()
-				unified_body = script_body if not script_body.is_empty() else notes
+				var fallback: String = synopsis if not synopsis.is_empty() else notes
+				unified_body = script_body if not script_body.is_empty() else fallback
 			total_lines += estimate_beat_print_lines(unified_body)
 	return format_page_estimate(total_lines)
 
@@ -1004,16 +1038,11 @@ static func export_project_fountain(
 		var bids: Array[int] = _to_int_array(beat.get("beat_ids"))
 		var heading: String = format_beat_heading(seq_code, custom_title, bids, lang)
 		lines.append(heading)
-		var tag_line: String = str(beat.get("entity_tag_line", "")).strip_edges()
+		var resolved: Dictionary = resolve_beat_content(beat, beat_scripts, beat_override)
+		var tag_line: String = str(resolved.get("entity_tag_line", ""))
 		if not tag_line.is_empty():
 			lines.append(tag_line)
-		var unified_body: String = ""
-		if use_ov and beat_override.has("body"):
-			unified_body = str(beat_override.get("body", "")).strip_edges()
-		else:
-			var script_body: String = _get_beat_script_text(beat_scripts, skey)
-			var notes: String = str(beat.get("notes", "")).strip_edges()
-			unified_body = script_body if not script_body.is_empty() else notes
+		var unified_body: String = str(resolved.get("unified_body", ""))
 		if not unified_body.is_empty():
 			lines.append("")
 			lines.append(unified_body)
@@ -1052,13 +1081,12 @@ static func export_project_markdown(
 		)
 		lines.append("")
 		lines.append("### %s" % heading)
-		var tag_line: String = str(beat.get("entity_tag_line", "")).strip_edges()
+		var resolved: Dictionary = resolve_beat_content(beat, beat_scripts)
+		var tag_line: String = str(resolved.get("entity_tag_line", ""))
 		if not tag_line.is_empty():
 			lines.append(tag_line)
-		var skey: String = "%s::%s" % [ch_id, str(beat.get("beat_uid", ""))]
-		var script_body: String = _get_beat_script_text(beat_scripts, skey)
-		var synopsis: String = str(beat.get("synopsis", beat.get("notes", ""))).strip_edges()
-		var unified_body: String = script_body if not script_body.is_empty() else synopsis
+		var synopsis: String = str(resolved.get("synopsis", ""))
+		var unified_body: String = str(resolved.get("unified_body", ""))
 		if not unified_body.is_empty():
 			lines.append("")
 			lines.append("```fountain")
@@ -1123,13 +1151,11 @@ static func export_project_printable_html(
 			str(beat.get("seq_code", "")), str(beat.get("custom_title", "")), bids, lang
 		)
 		parts.append("<p class=\"seq-heading\">%s</p>" % _escape_html(heading))
-		var tag_line: String = str(beat.get("entity_tag_line", "")).strip_edges()
+		var resolved: Dictionary = resolve_beat_content(beat, beat_scripts)
+		var tag_line: String = str(resolved.get("entity_tag_line", ""))
 		if not tag_line.is_empty():
 			parts.append("<p class=\"note\">%s</p>" % _escape_html(tag_line))
-		var skey: String = "%s::%s" % [ch_id, str(beat.get("beat_uid", ""))]
-		var script_body: String = _get_beat_script_text(beat_scripts, skey)
-		var notes: String = str(beat.get("notes", "")).strip_edges()
-		var unified_body: String = script_body if not script_body.is_empty() else notes
+		var unified_body: String = str(resolved.get("unified_body", ""))
 		if not unified_body.is_empty():
 			parts.append(_fountain_to_html_blocks(unified_body))
 	parts.append("</body></html>")
@@ -1153,6 +1179,8 @@ static func paginate_project_screenplay(
 		beat["formatted_heading"] = format_beat_heading(
 			str(beat.get("seq_code", "")), str(beat.get("custom_title", "")), bids, lang
 		)
+		var resolved: Dictionary = resolve_beat_content(beat, beat_scripts)
+		beat["unified_body"] = str(resolved.get("unified_body", ""))
 	var elements: Array[Dictionary] = ScreenplayPaginatorCls.build_project_elements(
 		options, beats, beat_scripts
 	)
@@ -1237,10 +1265,8 @@ static func export_project_json_dict(
 		var heading: String = format_beat_heading(
 			str(beat.get("seq_code", "")), str(beat.get("custom_title", "")), bids, lang
 		)
-		var skey: String = "%s::%s" % [ch_id, beat_uid]
-		var script_body: String = _get_beat_script_text(beat_scripts, skey)
-		var notes: String = str(beat.get("notes", "")).strip_edges()
-		var unified_body: String = script_body if not script_body.is_empty() else notes
+		var resolved: Dictionary = resolve_beat_content(beat, beat_scripts)
+		var unified_body: String = str(resolved.get("unified_body", ""))
 		var blocks: Array[Dictionary] = parse_fountain_blocks(unified_body)
 		var dialogue: Array[Dictionary] = []
 		for blk: Dictionary in blocks:
@@ -1263,7 +1289,16 @@ static func export_project_json_dict(
 			"custom_title": str(beat.get("custom_title", "")),
 			"heading": heading,
 			"beat_ids": bids,
-			"notes": notes,
+			"synopsis": str(resolved.get("synopsis", "")),
+			"notes": str(resolved.get("notes", "")),
+			"tags": resolved.get("tags", []),
+			"links": resolved.get("links", []),
+			"entity_tags": resolved.get(
+				"entity_tags", EntityRegistryCls.make_empty_entity_tags()
+			),
+			"entity_slugs": resolved.get("entity_slugs", []),
+			"entity_names": resolved.get("entity_names", []),
+			"entity_tag_line": str(resolved.get("entity_tag_line", "")),
 			"script": unified_body,
 			"blocks": blocks,
 			"dialogue": dialogue
@@ -1299,12 +1334,12 @@ static func export_project_csv(
 	lang: String = "en"
 ) -> String:
 	var rows: Array[String] = [
-		"seq_code,beat_uid,chapter,chapter_num,act,beat_ids,block_type,character,parenthetical,text"
+		"seq_code,beat_uid,chapter,chapter_num,act,beat_ids,"
+		+ "block_type,character,parenthetical,text,synopsis,entity_tags"
 	]
 	var beat_scripts: Dictionary = _get_beat_scripts(project)
 	var beats: Array[Dictionary] = collect_project_beats(project, chapter_filter_id)
 	for beat: Dictionary in beats:
-		var ch_id: String = str(beat.get("chapter_id", ""))
 		var beat_uid: String = str(beat.get("beat_uid", ""))
 		var seq_code: String = str(beat.get("seq_code", ""))
 		var ch_title: String = str(beat.get("chapter_title", ""))
@@ -1315,24 +1350,29 @@ static func export_project_csv(
 		for bid: int in bids:
 			bid_strs.append(str(bid))
 		var bid_cell: String = ";".join(bid_strs)
-		var skey: String = "%s::%s" % [ch_id, beat_uid]
-		var script_body: String = _get_beat_script_text(beat_scripts, skey)
-		var notes: String = str(beat.get("notes", "")).strip_edges()
-		var unified_body: String = script_body if not script_body.is_empty() else notes
+		var resolved: Dictionary = resolve_beat_content(beat, beat_scripts)
+		var synopsis: String = str(resolved.get("synopsis", ""))
+		var entity_tags_cell: String = str(resolved.get("entity_tag_line", ""))
+		if entity_tags_cell.is_empty():
+			var slug_arr: Array[String] = _to_string_array(resolved.get("entity_slugs"))
+			entity_tags_cell = ";".join(PackedStringArray(slug_arr))
+		var unified_body: String = str(resolved.get("unified_body", ""))
 		var blocks: Array[Dictionary] = parse_fountain_blocks(unified_body)
 		if blocks.is_empty():
 			var heading: String = format_beat_heading(
 				seq_code, str(beat.get("custom_title", "")), bids, lang
 			)
 			rows.append(_format_csv_row([
-				seq_code, beat_uid, ch_title, ch_num, act_num, bid_cell, "beat", "", "", heading
+				seq_code, beat_uid, ch_title, ch_num, act_num, bid_cell,
+				"beat", "", "", heading, synopsis, entity_tags_cell
 			]))
 			continue
 		for blk: Dictionary in blocks:
 			rows.append(_format_csv_row([
 				seq_code, beat_uid, ch_title, ch_num, act_num, bid_cell,
 				str(blk.get("type", "action")), str(blk.get("character", "")),
-				str(blk.get("parenthetical", "")), str(blk.get("text", ""))
+				str(blk.get("parenthetical", "")), str(blk.get("text", "")),
+				synopsis, entity_tags_cell
 			]))
 	return "\r\n".join(rows) + "\r\n"
 
@@ -2611,6 +2651,29 @@ static func _to_int_array(value: Variant) -> Array[int]:
 	return out
 
 
+## Converts an untyped Variant array into a typed `Array[String]`.
+static func _to_string_array(value: Variant) -> Array[String]:
+	var out: Array[String] = []
+	if value is Array:
+		var arr: Array = value
+		for item: Variant in arr:
+			var text: String = str(item).strip_edges()
+			if not text.is_empty():
+				out.append(text)
+	return out
+
+
+## Converts an untyped Variant array into a typed `Array[Dictionary]`.
+static func _to_dict_array(value: Variant) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if value is Array:
+		var arr: Array = value
+		for item: Variant in arr:
+			if item is Dictionary:
+				out.append((item as Dictionary).duplicate(true))
+	return out
+
+
 ## Builds an uppercase lookup set of registered `character` names, slugs, and aliases.
 static func _build_character_cue_lookup(entities: Array) -> Dictionary:
 	var out: Dictionary = {}
@@ -3230,12 +3293,8 @@ static func _build_neighbor_beat_summary(
 	beat: Dictionary,
 	beat_scripts: Dictionary
 ) -> Dictionary:
-	var ch_id: String = str(beat.get("chapter_id", ""))
-	var b_uid: String = str(beat.get("beat_uid", ""))
-	var skey: String = "%s::%s" % [ch_id, b_uid]
-	var excerpt_src: String = _get_beat_script_text(beat_scripts, skey)
-	if excerpt_src.is_empty():
-		excerpt_src = str(beat.get("notes", "")).strip_edges()
+	var resolved: Dictionary = resolve_beat_content(beat, beat_scripts)
+	var excerpt_src: String = str(resolved.get("unified_body", ""))
 	return {
 		"seq_code": str(beat.get("seq_code", "")).strip_edges(),
 		"custom_title": str(beat.get("custom_title", "")).strip_edges(),

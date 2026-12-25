@@ -378,6 +378,140 @@ static func _test_screenplay_model(check_fn: Callable) -> void:
 		"export_project_printable_html writes printable US Letter Courier HTML with scene classes"
 	)
 
+	# Outline-only Beat Studio regression: synopsis with empty notes & empty beat_scripts + entity_tags.
+	var outline_proj: Dictionary = ProjectSchemaCls.create_game_project(
+		"outline_mem", "Outline Noir", "Chapter 1 - Harbor"
+	)
+	var o_bible: Dictionary = outline_proj["bible"]
+	o_bible["entities"] = [
+		{
+			"id": "ent_char_bella",
+			"type": "character",
+			"slug": "bella",
+			"display_name": "Bella",
+			"aliases": ["BELLA"]
+		},
+		{
+			"id": "ent_loc_docks",
+			"type": "location",
+			"slug": "docks",
+			"display_name": "Misty Docks"
+		}
+	]
+	var o_ch: Dictionary = (outline_proj["chapters"] as Array)[0]
+	o_ch["id"] = "ch_o1"
+	var o_cells: Dictionary = (o_ch["matrix"] as Dictionary)["cells"]
+	o_cells["a0_r0_c0"] = {
+		"beat_uid": "b_o1",
+		"seq_code": "0100",
+		"custom_title": "Dock Arrival",
+		"beat_ids": [1],
+		"synopsis": "INT. DOCKS - NIGHT\n\nBella steps off the boat in heavy rain.\n\nMYSTERY_VOICE\nStay back.",
+		"notes": "",
+		"tags": ["stealth", "intro"],
+		"links": [{"target_beat_uid": "b_o2", "label": "Next"}],
+		"entity_tags": {
+			"character_ids": ["ent_char_bella"],
+			"location_ids": ["ent_loc_docks"],
+			"item_ids": [],
+			"enemy_ids": []
+		}
+	}
+	o_cells["a0_r0_c1"] = {
+		"beat_uid": "b_o2",
+		"seq_code": "0200",
+		"custom_title": "Legacy Notes Beat",
+		"beat_ids": [2],
+		"notes": "Legacy notes fallback line."
+	}
+	o_cells["a0_r0_c2"] = {
+		"beat_uid": "b_o3",
+		"seq_code": "0300",
+		"custom_title": "Drafted Beat",
+		"beat_ids": [3],
+		"synopsis": "Outline synopsis overridden by draft.",
+		"notes": "Legacy notes overridden by draft."
+	}
+	var o_bs: Dictionary = (outline_proj["script"] as Dictionary)["beat_scripts"]
+	o_bs["ch_o1::b_o3"] = "Drafted scene body wins over synopsis."
+
+	var of_out: String = ScreenplayModelCls.export_project_fountain(outline_proj, "", "en")
+	var oh_out: String = ScreenplayModelCls.export_project_printable_html(outline_proj, "", "en")
+	var om_out: String = ScreenplayModelCls.export_project_markdown(outline_proj, "", "en")
+	var o_pages: Dictionary = ScreenplayModelCls.estimate_project_pages(outline_proj, "")
+	var o_val: Dictionary = ScreenplayModelCls.validate_project_screenplay(outline_proj, "")
+	var o_unknown: Array = o_val.get("unknown_speakers", [])
+	var o_has_mystery: bool = false
+	for u_var: Variant in o_unknown:
+		if u_var is Dictionary and str((u_var as Dictionary).get("speaker", "")) == "MYSTERY_VOICE":
+			o_has_mystery = true
+	check_fn.call(
+		of_out.contains("Bella steps off the boat in heavy rain.")
+		and of_out.contains("# character:bella # location:docks")
+		and of_out.contains("Legacy notes fallback line.")
+		and of_out.contains("Drafted scene body wins over synopsis.")
+		and not of_out.contains("Outline synopsis overridden by draft."),
+		"export_project_fountain resolves script_body -> synopsis -> notes and entity tags"
+	)
+	check_fn.call(
+		oh_out.contains("Bella steps off the boat in heavy rain.")
+		and oh_out.contains("# character:bella # location:docks")
+		and oh_out.contains("Legacy notes fallback line.")
+		and oh_out.contains("Drafted scene body wins over synopsis.")
+		and not oh_out.contains("Outline synopsis overridden by draft."),
+		"export_project_printable_html resolves script_body -> synopsis -> notes and entity tags"
+	)
+	check_fn.call(
+		om_out.contains("Bella steps off the boat in heavy rain.")
+		and om_out.contains("# character:bella # location:docks")
+		and om_out.contains("Legacy notes fallback line.")
+		and om_out.contains("Drafted scene body wins over synopsis."),
+		"export_project_markdown resolves script_body -> synopsis -> notes and entity tags"
+	)
+	check_fn.call(
+		int(o_pages.get("lines", 0)) >= 4 and int(o_pages.get("pages", 0)) >= 1
+		and o_has_mystery,
+		"estimate_project_pages and validate_project_screenplay read outline-only synopses"
+	)
+
+	var o_fdx: String = FdxCodecCls.export_project_fdx(outline_proj, "", "en")
+	var o_fdx_imp: Dictionary = FdxCodecCls.parse_fdx(o_fdx, "Fallback")
+	var o_fdx_chs: Array = o_fdx_imp.get("chapters", [])
+	var o_fdx_beats: Array = (
+		(o_fdx_chs[0] as Dictionary).get("beats", []) if not o_fdx_chs.is_empty() else []
+	)
+	var o_fdx_fountain: String = str(o_fdx_imp.get("fountain", ""))
+	var o_b0: Dictionary = o_fdx_beats[0] as Dictionary if o_fdx_beats.size() >= 1 else {}
+	var o_b1: Dictionary = o_fdx_beats[1] as Dictionary if o_fdx_beats.size() >= 2 else {}
+	var o_b2: Dictionary = o_fdx_beats[2] as Dictionary if o_fdx_beats.size() >= 3 else {}
+	check_fn.call(
+		o_fdx.contains("KgbField=\"seq_heading\"")
+		and o_fdx.contains("SEQ. 0100")
+		and o_fdx.contains("KgbField=\"entity_tags\"")
+		and o_fdx.contains("# character:bella # location:docks")
+		and o_fdx.contains("Bella steps off the boat in heavy rain.")
+		and o_fdx.contains("Legacy notes fallback line.")
+		and o_fdx.contains("Drafted scene body wins over synopsis.")
+		and not o_fdx.contains("Outline synopsis overridden by draft."),
+		"FdxCodec.export_project_fdx emits outline synopses, seq_heading, and entity_tags metadata"
+	)
+	check_fn.call(
+		bool(o_fdx_imp.get("ok", false))
+		and o_fdx_beats.size() == 3
+		and str(o_b0.get("seq_code", "")) == "0100"
+		and str(o_b0.get("entity_tag_line", "")) == "# character:bella # location:docks"
+		and str(o_b0.get("body", "")).contains("Bella steps off the boat in heavy rain.")
+		and not str(o_b0.get("body", "")).contains("SEQ. 0100")
+		and not str(o_b0.get("body", "")).contains("# character:bella")
+		and str(o_b1.get("seq_code", "")) == "0200"
+		and str(o_b1.get("body", "")).contains("Legacy notes fallback line.")
+		and str(o_b2.get("seq_code", "")) == "0300"
+		and str(o_b2.get("body", "")).contains("Drafted scene body wins over synopsis.")
+		and not o_fdx_fountain.contains("SEQ. 0100")
+		and not o_fdx_fountain.contains("# character:bella"),
+		"FdxCodec.parse_fdx round-trips outline beats, seq_code, and entity_tag_line cleanly"
+	)
+
 
 ## Verifies all 10 Fountain 1.1 elements, print CSS, page estimator, FDX/Fountain round-trip, & UI.
 static func _test_fountain_1_1_and_fdx_roundtrip(root: Node, check_fn: Callable) -> void:
