@@ -54,12 +54,20 @@ static func extract_import_proposals(project: Dictionary) -> Dictionary:
 
 ## Parses Fountain text into a normalized ProjectSchema v2 dictionary.
 static func parse_fountain(text: String, fallback_title: String = "Imported Script") -> Dictionary:
-	var lines: PackedStringArray = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
-	var meta_res: Dictionary = _parse_fountain_title_page(lines, fallback_title)
-	var title_page: Dictionary = meta_res["title_page"]
-	var start_idx: int = int(meta_res["body_start"])
-	var has_seq: bool = _has_seq_headings(lines, start_idx)
-	var raw_chapters: Array[Dictionary] = _collect_fountain_chapters(lines, start_idx, has_seq)
+	var parsed: Dictionary = ScreenplayModelCls.parse_fountain_import(text, fallback_title)
+	var tp_var: Variant = parsed.get("title_page")
+	var title_page: Dictionary = tp_var if tp_var is Dictionary else {
+		"title": fallback_title,
+		"credit": "Written by",
+		"author": "",
+		"draft_date": ""
+	}
+	var raw_chapters: Array[Dictionary] = []
+	var chapters_var: Variant = parsed.get("chapters")
+	if chapters_var is Array:
+		for ch_var: Variant in (chapters_var as Array):
+			if ch_var is Dictionary:
+				raw_chapters.append(ch_var as Dictionary)
 	var proj_title: String = str(title_page.get("title", fallback_title)).strip_edges()
 	if proj_title.is_empty():
 		proj_title = fallback_title
@@ -103,119 +111,6 @@ static func parse_seq_heading(line: String) -> Dictionary:
 			"title": rest.substr(space_idx + 1).strip_edges()
 		}
 	return {"seq_code": rest, "title": ""}
-
-
-## Extracts Fountain title page key-value lines (`Title:`, `Credit:`, `Author:`, `Draft date:`).
-static func _parse_fountain_title_page(
-	lines: PackedStringArray,
-	fallback_title: String
-) -> Dictionary:
-	var tp: Dictionary = {
-		"title": fallback_title,
-		"credit": "Written by",
-		"author": "",
-		"draft_date": "",
-		"source": "",
-		"contact": "",
-		"copyright": "",
-		"notes": ""
-	}
-	var idx: int = 0
-	var matched_any: bool = false
-	while idx < lines.size():
-		var trimmed: String = lines[idx].strip_edges()
-		if trimmed.is_empty():
-			if matched_any:
-				idx += 1
-				break
-			idx += 1
-			continue
-		var colon: int = trimmed.find(":")
-		if colon <= 0:
-			break
-		var key: String = trimmed.substr(0, colon).strip_edges().to_lower()
-		var val: String = trimmed.substr(colon + 1).strip_edges()
-		if key == "title":
-			tp["title"] = val
-			matched_any = true
-		elif key == "credit":
-			tp["credit"] = val
-			matched_any = true
-		elif key == "author" or key == "authors":
-			tp["author"] = val
-			matched_any = true
-		elif key == "draft date" or key == "date":
-			tp["draft_date"] = val
-			matched_any = true
-		elif key in ["source", "notes", "contact", "copyright"]:
-			tp[key] = val
-			matched_any = true
-		else:
-			break
-		idx += 1
-	return {"title_page": tp, "body_start": idx if matched_any else 0}
-
-
-## Returns true if any line from `start_idx` onward starts with `SEQ.`.
-static func _has_seq_headings(lines: PackedStringArray, start_idx: int) -> bool:
-	for i: int in range(start_idx, lines.size()):
-		if lines[i].strip_edges().to_upper().begins_with("SEQ."):
-			return true
-	return false
-
-
-## Collects chapter and beat structures from Fountain body lines.
-static func _collect_fountain_chapters(
-	lines: PackedStringArray,
-	start_idx: int,
-	has_seq: bool
-) -> Array[Dictionary]:
-	var chapters: Array[Dictionary] = []
-	var cur_ch: Dictionary = {}
-	var cur_beat: Dictionary = {}
-	for i: int in range(start_idx, lines.size()):
-		var raw: String = lines[i]
-		var trimmed: String = raw.strip_edges()
-		if trimmed.begins_with("#") and not trimmed.begins_with("##"):
-			var ch_title: String = trimmed.trim_prefix("#").strip_edges()
-			cur_ch = _start_chapter(chapters, ch_title)
-			cur_beat = {}
-			continue
-		if has_seq and trimmed.to_upper().begins_with("SEQ."):
-			if cur_ch.is_empty():
-				cur_ch = _start_chapter(chapters, "Chapter 1")
-			var parsed_seq: Dictionary = parse_seq_heading(trimmed)
-			var seq_code: String = str(parsed_seq["seq_code"])
-			var b_title: String = str(parsed_seq["title"])
-			cur_beat = _start_beat(cur_ch, seq_code, b_title)
-			continue
-		if not has_seq and _is_non_seq_beat_boundary(trimmed):
-			if cur_ch.is_empty():
-				cur_ch = _start_chapter(chapters, "Chapter 1")
-			var beat_title: String = (
-				trimmed.trim_prefix("##").strip_edges() if trimmed.begins_with("##") else trimmed
-			)
-			cur_beat = _start_beat(cur_ch, "", beat_title)
-			if not trimmed.begins_with("##"):
-				var b_lines: Array = cur_beat["lines"]
-				b_lines.append(raw)
-			continue
-		if trimmed.is_empty() and cur_beat.is_empty():
-			continue
-		if cur_ch.is_empty():
-			cur_ch = _start_chapter(chapters, "Chapter 1")
-		if cur_beat.is_empty():
-			cur_beat = _start_beat(cur_ch, "", "Opening Beat")
-		var beat_lines: Array = cur_beat["lines"]
-		beat_lines.append(raw)
-	return chapters
-
-
-## Returns true if `trimmed` starts a new beat in a Fountain script without `SEQ.` headings.
-static func _is_non_seq_beat_boundary(trimmed: String) -> bool:
-	if trimmed.begins_with("##"):
-		return true
-	return ScreenplayModelCls._is_scene_heading(trimmed)
 
 
 ## Determines project title and chapter heading level (`1` for `#`, `2` for `##`) in Markdown.
@@ -326,38 +221,48 @@ static func _build_project_from_chapters(
 		var raw_beats: Array = raw_ch.get("beats", [])
 		var act_count: int = 3
 		var cols_per_act: int = 3
-		var rows: int = maxi(4, ceili(float(raw_beats.size()) / float(act_count * cols_per_act)))
+		var act_quotas: Array[int] = ScreenplayModelCls.compute_act_beat_counts(
+			raw_beats.size(), act_count
+		)
+		var max_per_act: int = act_quotas[0] if not act_quotas.is_empty() else 0
+		var rows: int = maxi(4, ceili(float(max_per_act) / float(cols_per_act)))
 		var ch: Dictionary = ProjectSchemaCls.create_chapter(
 			ch_num, str(raw_ch.get("title", "Chapter %d" % ch_num)),
 			act_count, cols_per_act, rows, "", ch_id
 		)
 		var mat: Dictionary = ch["matrix"]
 		var cells: Dictionary = mat["cells"]
-		var cells_per_act: int = rows * cols_per_act
-		for b_idx: int in range(raw_beats.size()):
-			var rb: Dictionary = raw_beats[b_idx]
-			var act_i: int = mini(b_idx / cells_per_act, act_count - 1)
-			var rem: int = b_idx % cells_per_act
-			var coord: String = "a%d_r%d_c%d" % [act_i, rem / cols_per_act, rem % cols_per_act]
-			var beat_uid: String = ProjectSchemaCls.next_beat_uid(project)
-			var body_lines: Array = rb.get("lines", [])
-			var body: String = _join_and_trim_lines(body_lines)
-			var seq_code: String = str(rb.get("seq_code", "")).strip_edges()
-			var custom_title: String = str(rb.get("title", "")).strip_edges()
-			if custom_title.is_empty() and body.is_empty():
-				custom_title = "Beat %d" % (b_idx + 1)
-			cells[coord] = {
-				"beat_uid": beat_uid,
-				"seq_code": seq_code,
-				"custom_title": custom_title,
-				"beat_ids": [],
-				"notes": body,
-				"entity_tags": EntityRegistryCls.make_empty_entity_tags(),
-				"locked": false,
-				"is_custom": true
-			}
-			if not body.is_empty():
-				beat_scripts[ProjectSchemaCls.make_script_key(ch_id, beat_uid)] = body
+		var b_idx: int = 0
+		for act_i: int in range(act_count):
+			var quota: int = act_quotas[act_i]
+			for slot_i: int in range(quota):
+				var rb: Dictionary = raw_beats[b_idx]
+				var coord: String = "a%d_r%d_c%d" % [
+					act_i, slot_i / cols_per_act, slot_i % cols_per_act
+				]
+				var beat_uid: String = ProjectSchemaCls.next_beat_uid(project)
+				var body: String = (
+					str(rb.get("body", "")).strip_edges()
+					if rb.has("body")
+					else _join_and_trim_lines(rb.get("lines", []))
+				)
+				var seq_code: String = str(rb.get("seq_code", "")).strip_edges()
+				var custom_title: String = str(rb.get("title", "")).strip_edges()
+				if custom_title.is_empty():
+					custom_title = "Beat %d" % (b_idx + 1)
+				cells[coord] = {
+					"beat_uid": beat_uid,
+					"seq_code": seq_code,
+					"custom_title": custom_title,
+					"beat_ids": [],
+					"notes": "",
+					"entity_tags": EntityRegistryCls.make_empty_entity_tags(),
+					"locked": false,
+					"is_custom": true
+				}
+				if not body.is_empty():
+					beat_scripts[ProjectSchemaCls.make_script_key(ch_id, beat_uid)] = body
+				b_idx += 1
 		out_chapters.append(ch)
 	if not out_chapters.is_empty():
 		project["chapters"] = out_chapters

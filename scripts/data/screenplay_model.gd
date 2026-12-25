@@ -829,16 +829,24 @@ static func parse_fountain_import(
 	var tp: Dictionary = meta["title_page"]
 	var start_idx: int = int(meta["body_start"])
 	var body_slice: PackedStringArray = lines.slice(start_idx)
+	var stripped_entries: Array[Dictionary] = _strip_boneyard_lines(body_slice)
+	var clean_lines: PackedStringArray = PackedStringArray()
+	for entry: Dictionary in stripped_entries:
+		if str(entry.get("kind", "line")) == "boneyard":
+			continue
+		clean_lines.append(str(entry.get("clean", "")))
 	var has_seq: bool = false
-	for ln: String in body_slice:
+	for ln: String in clean_lines:
 		if is_seq_heading(ln.strip_edges()):
 			has_seq = true
 			break
 	var chapters: Array[Dictionary] = []
 	var cur_ch: Dictionary = {}
 	var cur_beat: Dictionary = {}
-	for raw_line: String in body_slice:
+	for raw_line: String in clean_lines:
 		var trimmed: String = raw_line.strip_edges()
+		if is_entity_tag_line(trimmed):
+			continue
 		if trimmed.begins_with("#") and not trimmed.begins_with("##"):
 			var ch_title: String = trimmed.substr(1).strip_edges()
 			if ch_title.is_empty():
@@ -2182,42 +2190,76 @@ static func format_title_page_fountain(project: Dictionary) -> String:
 	return "\n".join(_build_fountain_title_page(project))
 
 
+## Returns true if `line` is a `# <type>:<slug>` Game Bible entity tag line.
+static func is_entity_tag_line(line: String) -> bool:
+	var trimmed: String = line.strip_edges()
+	if not trimmed.begins_with("#"):
+		return false
+	var parts: PackedStringArray = trimmed.split("#", false)
+	if parts.is_empty():
+		return false
+	for raw_part: String in parts:
+		var token: String = raw_part.strip_edges()
+		if token.is_empty():
+			return false
+		var colon_idx: int = token.find(":")
+		if colon_idx <= 0 or colon_idx >= token.length() - 1:
+			return false
+		var etype: String = token.substr(0, colon_idx).strip_edges()
+		if not EntityRegistryCls.ENTITY_TYPES.has(etype):
+			return false
+	return true
+
+
+## Computes balanced beat counts per act so imported beats spread evenly across available acts.
+static func compute_act_beat_counts(total_beats: int, num_acts: int) -> Array[int]:
+	var safe_acts: int = maxi(1, num_acts)
+	var counts: Array[int] = []
+	var base: int = maxi(0, total_beats) / safe_acts
+	var rem: int = maxi(0, total_beats) % safe_acts
+	for a: int in range(safe_acts):
+		counts.append(base + (1 if a < rem else 0))
+	return counts
+
+
+## Appends a Fountain 1.1 title-page field, indenting continuation lines with three spaces.
+static func _append_fountain_title_field(
+	lines: Array[String],
+	key: String,
+	raw_value: String,
+	allow_empty: bool = false
+) -> void:
+	var norm: String = raw_value.replace("\r\n", "\n").replace("\r", "\n").strip_edges()
+	var non_empty: Array[String] = []
+	for part: String in norm.split("\n"):
+		var clean_part: String = part.strip_edges()
+		if not clean_part.is_empty():
+			non_empty.append(clean_part)
+	if non_empty.is_empty():
+		if allow_empty:
+			lines.append("%s: " % key)
+		return
+	lines.append("%s: %s" % [key, non_empty[0]])
+	for i: int in range(1, non_empty.size()):
+		lines.append("   %s" % non_empty[i])
+
+
 ## Builds Fountain title-page header lines from project metadata (incl. extended Fountain keys).
 static func _build_fountain_title_page(project: Dictionary) -> Array[String]:
 	var tp: Dictionary = _get_title_page(project)
 	var lines: Array[String] = []
-	var title: String = str(tp.get("title", project.get("title", "Untitled"))).strip_edges()
-	lines.append("Title: %s" % title)
-	var credit: String = str(tp.get("credit", "Written by")).strip_edges()
-	if not credit.is_empty():
-		lines.append("Credit: %s" % credit)
-	var author: String = str(tp.get("author", "")).strip_edges()
-	if not author.is_empty():
-		lines.append("Author: %s" % author)
-	var screenplay_by: String = str(tp.get("screenplay_by", "")).strip_edges()
-	if not screenplay_by.is_empty():
-		lines.append("Screenplay by: %s" % screenplay_by)
-	var story_by: String = str(tp.get("story_by", "")).strip_edges()
-	if not story_by.is_empty():
-		lines.append("Story by: %s" % story_by)
-	var based_on: String = str(tp.get("based_on", "")).strip_edges()
-	if not based_on.is_empty():
-		lines.append("Based on: %s" % based_on)
-	var source: String = str(tp.get("source", "")).strip_edges()
-	if not source.is_empty():
-		lines.append("Source: %s" % source)
-	var draft_date: String = str(tp.get("draft_date", "")).strip_edges()
-	if not draft_date.is_empty():
-		lines.append("Draft date: %s" % draft_date)
-	var contact: String = str(tp.get("contact", "")).strip_edges()
-	if not contact.is_empty():
-		lines.append("Contact: %s" % contact)
-	var copyright_s: String = str(tp.get("copyright", "")).strip_edges()
-	if not copyright_s.is_empty():
-		lines.append("Copyright: %s" % copyright_s)
-	var notes_s: String = str(tp.get("notes", "")).strip_edges()
-	if not notes_s.is_empty():
-		lines.append("Notes: %s" % notes_s)
+	var title: String = str(tp.get("title", project.get("title", "Untitled")))
+	_append_fountain_title_field(lines, "Title", title, true)
+	_append_fountain_title_field(lines, "Credit", str(tp.get("credit", "Written by")))
+	_append_fountain_title_field(lines, "Author", str(tp.get("author", "")))
+	_append_fountain_title_field(lines, "Screenplay by", str(tp.get("screenplay_by", "")))
+	_append_fountain_title_field(lines, "Story by", str(tp.get("story_by", "")))
+	_append_fountain_title_field(lines, "Based on", str(tp.get("based_on", "")))
+	_append_fountain_title_field(lines, "Source", str(tp.get("source", "")))
+	_append_fountain_title_field(lines, "Draft date", str(tp.get("draft_date", "")))
+	_append_fountain_title_field(lines, "Contact", str(tp.get("contact", "")))
+	_append_fountain_title_field(lines, "Copyright", str(tp.get("copyright", "")))
+	_append_fountain_title_field(lines, "Notes", str(tp.get("notes", "")))
 	lines.append("")
 	return lines
 
@@ -2459,6 +2501,7 @@ static func _parse_fountain_title_page_block(
 	var tp: Dictionary = _make_empty_title_page(fallback_title)
 	var idx: int = 0
 	var matched_any: bool = false
+	var in_title_key: bool = false
 	var last_key: String = ""
 	while idx < lines.size():
 		var raw: String = lines[idx]
@@ -2469,9 +2512,10 @@ static func _parse_fountain_title_page_block(
 				break
 			idx += 1
 			continue
-		if (raw.begins_with("   ") or raw.begins_with("\t")) and not last_key.is_empty():
-			var existing: String = str(tp.get(last_key, ""))
-			tp[last_key] = trimmed if existing.is_empty() else (existing + "\n" + trimmed)
+		if (raw.begins_with("   ") or raw.begins_with("\t")) and in_title_key:
+			if not last_key.is_empty():
+				var existing: String = str(tp.get(last_key, ""))
+				tp[last_key] = trimmed if existing.is_empty() else (existing + "\n" + trimmed)
 			idx += 1
 			continue
 		var colon: int = trimmed.find(":")
@@ -2481,12 +2525,43 @@ static func _parse_fountain_title_page_block(
 		var val: String = trimmed.substr(colon + 1).strip_edges()
 		var mapped: String = _map_fountain_title_key(key)
 		if mapped.is_empty():
-			break
+			if not _is_unknown_fountain_title_key(trimmed, val, lines, idx):
+				break
+			last_key = ""
+			in_title_key = true
+			matched_any = true
+			idx += 1
+			continue
 		tp[mapped] = val
 		last_key = mapped
+		in_title_key = true
 		matched_any = true
 		idx += 1
 	return {"title_page": tp, "body_start": idx if matched_any else 0}
+
+
+## Returns true if a non-mapped `Key: Value` line is a valid Fountain 1.1 custom title-page key.
+static func _is_unknown_fountain_title_key(
+	trimmed: String,
+	val: String,
+	lines: PackedStringArray,
+	idx: int
+) -> bool:
+	if trimmed.begins_with("#") or trimmed.begins_with("/*"):
+		return false
+	if is_seq_heading(trimmed) or is_scene_heading(trimmed):
+		return false
+	if val.is_empty():
+		var has_indented_next: bool = false
+		if idx + 1 < lines.size():
+			var next_raw: String = lines[idx + 1]
+			has_indented_next = (
+				(next_raw.begins_with("   ") or next_raw.begins_with("\t"))
+				and not next_raw.strip_edges().is_empty()
+			)
+		if not has_indented_next:
+			return false
+	return true
 
 
 ## Maps Fountain title-page key names to normalized `script.title_page` dictionary keys.
@@ -2786,45 +2861,55 @@ static func _append_beats_to_chapter(
 			start_slot = maxi(0, last_pos.y) * cols + maxi(0, last_pos.z) + 1
 	var uid_seq: int = maxi(1, int(project.get("beat_uid_seq", 1)))
 	var ch_id: String = str(chapter.get("id", ""))
+	var avail_acts: int = maxi(1, act_count - start_act)
+	var act_quotas: Array[int] = compute_act_beat_counts(beats.size(), avail_acts)
 	var added: int = 0
-	var slot_cursor: int = start_slot
-	for b_dict: Dictionary in beats:
-		var r_idx: int = slot_cursor / cols
-		var c_idx: int = slot_cursor % cols
-		var coord: String = "a%d_r%d_c%d" % [start_act, r_idx, c_idx]
-		while cells.has(coord) and is_cell_filled(cells[coord] as Dictionary):
+	var beat_idx: int = 0
+	for act_offset: int in range(avail_acts):
+		var quota: int = act_quotas[act_offset]
+		if quota <= 0:
+			continue
+		var cur_act: int = start_act + act_offset
+		var slot_cursor: int = start_slot if act_offset == 0 else 0
+		for _q: int in range(quota):
+			var b_dict: Dictionary = beats[beat_idx]
+			beat_idx += 1
+			var r_idx: int = slot_cursor / cols
+			var c_idx: int = slot_cursor % cols
+			var coord: String = "a%d_r%d_c%d" % [cur_act, r_idx, c_idx]
+			while cells.has(coord) and is_cell_filled(cells[coord] as Dictionary):
+				slot_cursor += 1
+				r_idx = slot_cursor / cols
+				c_idx = slot_cursor % cols
+				coord = "a%d_r%d_c%d" % [cur_act, r_idx, c_idx]
+			if r_idx + 1 > rows:
+				rows = r_idx + 1
+			var buid: String = "b_%d" % uid_seq
+			uid_seq += 1
+			var b_body: String = str(b_dict.get("body", "")).strip_edges()
+			var b_title: String = str(b_dict.get("title", "Scene %d" % (added + 1))).strip_edges()
+			if b_title.is_empty():
+				b_title = "Scene %d" % (added + 1)
+			var raw_seq: String = str(b_dict.get("seq_code", "")).strip_edges()
+			var use_seq: String = ""
+			if not raw_seq.is_empty():
+				var vres: Dictionary = validate_seq_code(raw_seq, chapter)
+				if bool(vres.get("valid", false)):
+					use_seq = str(vres.get("normalized", ""))
+			cells[coord] = {
+				"beat_uid": buid,
+				"seq_code": use_seq,
+				"custom_title": b_title,
+				"beat_ids": [],
+				"synopsis": "",
+				"notes": "",
+				"color_tag": "",
+				"locked": false
+			}
+			if not ch_id.is_empty() and not b_body.is_empty():
+				beat_scripts["%s::%s" % [ch_id, buid]] = b_body
 			slot_cursor += 1
-			r_idx = slot_cursor / cols
-			c_idx = slot_cursor % cols
-			coord = "a%d_r%d_c%d" % [start_act, r_idx, c_idx]
-		if r_idx + 1 > rows:
-			rows = r_idx + 1
-		var buid: String = "b_%d" % uid_seq
-		uid_seq += 1
-		var b_body: String = str(b_dict.get("body", "")).strip_edges()
-		var b_title: String = str(b_dict.get("title", "Scene %d" % (added + 1))).strip_edges()
-		if b_title.is_empty():
-			b_title = "Scene %d" % (added + 1)
-		var raw_seq: String = str(b_dict.get("seq_code", "")).strip_edges()
-		var use_seq: String = ""
-		if not raw_seq.is_empty():
-			var vres: Dictionary = validate_seq_code(raw_seq, chapter)
-			if bool(vres.get("valid", false)):
-				use_seq = str(vres.get("normalized", ""))
-		cells[coord] = {
-			"beat_uid": buid,
-			"seq_code": use_seq,
-			"custom_title": b_title,
-			"beat_ids": [],
-			"synopsis": "",
-			"notes": b_body,
-			"color_tag": "",
-			"locked": false
-		}
-		if not ch_id.is_empty():
-			beat_scripts["%s::%s" % [ch_id, buid]] = b_body
-		slot_cursor += 1
-		added += 1
+			added += 1
 	mat["rows"] = rows
 	var slot_counts: Array[int] = []
 	for _a: int in range(act_count):
