@@ -133,7 +133,7 @@ var _refresh_count: int = 0
 	$RootVBox/QuickStartPanel/QuickStartHBox/DismissQuickStartBtn
 )
 
-## Pending export mode (`"json"` or `"gdd"`), project ID, and prepared text payload.
+## Pending export mode (`"json"`, `"gdd"`, or `"bundle"`), project ID, and prepared text payload.
 var _pending_export_mode: String = ""
 var _pending_import_path: String = ""
 var _pending_export_project_id: String = ""
@@ -869,7 +869,7 @@ func _on_export_gdd_pressed(proj_id: String) -> void:
 	_export_dialog.popup_centered()
 
 
-## Writes the queued JSON or Markdown export to the path selected in the native save dialog.
+## Writes the queued JSON, Markdown, or bundle export to the path selected in the save dialog.
 func _on_export_file_selected(path: String) -> void:
 	var target_path: String = path.strip_edges()
 	var mode: String = _pending_export_mode
@@ -895,6 +895,14 @@ func _on_export_file_selected(path: String) -> void:
 			_status_label.text = Loc.t("status_export_failed")
 			return
 		_status_label.text = _format_status("status_exported_md", out_md)
+		return
+	if mode == "bundle":
+		if _bundle_op_busy:
+			_status_label.text = Loc.t("status_bundle_busy")
+			return
+		_bundle_op_busy = true
+		_status_label.text = Loc.t("status_exporting_bundle")
+		DataStore.export_project_bundle_async(proj_id, _on_export_bundle_completed, target_path)
 
 
 ## Clears pending export state quietly when the user cancels the save dialog.
@@ -960,14 +968,25 @@ func _on_export_engine_selected(id: int, proj_id: String) -> void:
 	)
 
 
-## Exports an existing project and its Ref Board media as a `.kgb.zip` bundle asynchronously.
+## Prompts an OS-native save dialog to export a project and its media as a `.kgb.zip` bundle.
 func _on_export_bundle_pressed(proj_id: String) -> void:
 	if _bundle_op_busy:
 		_status_label.text = Loc.t("status_bundle_busy")
 		return
-	_bundle_op_busy = true
-	_status_label.text = Loc.t("status_exporting_bundle")
-	DataStore.export_project_bundle_async(proj_id, _on_export_bundle_completed)
+	var proj: Dictionary = DataStore.load_project(proj_id)
+	if proj.is_empty():
+		return
+	_pending_export_mode = "bundle"
+	_pending_export_project_id = proj_id
+	_pending_export_content = ""
+	var stem: String = _sanitize_export_stem(str(proj.get("title", "")), proj_id)
+	_export_dialog.title = _loc_fallback(
+		"export_bundle_title", "Export Project Bundle", "Экспорт архива проекта"
+	)
+	_export_dialog.filters = PackedStringArray(["*.kgb.zip ; KGB Project Bundle"])
+	_prepare_dialog_dir(_export_dialog)
+	_export_dialog.current_file = "%s.kgb.zip" % stem
+	_export_dialog.popup_centered()
 
 
 ## Updates UI status when asynchronous `.kgb.zip` bundle export completes.
