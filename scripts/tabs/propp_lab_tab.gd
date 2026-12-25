@@ -36,6 +36,8 @@ var _full_tales_cache: Dictionary = {}
 var _pending_full_tales: Dictionary = {}
 var _full_tales_mutex: Mutex = Mutex.new()
 var _example_search_debounce_timer: Timer = null
+var _back_to_palette_btn: Button = null
+var _return_func_sym: String = ""
 
 @onready var _palette_sub_btn: Button = $MainVBox/SubNavRow/PaletteSubBtn
 @onready var _examples_sub_btn: Button = $MainVBox/SubNavRow/ExamplesSubBtn
@@ -163,6 +165,8 @@ func _ready() -> void:
 	_clone_formula_btn.pressed.connect(_on_clone_formula_pressed)
 	_segmented_view_btn.pressed.connect(_on_view_mode_pressed.bind(false))
 	_full_tale_view_btn.pressed.connect(_on_view_mode_pressed.bind(true))
+	_palette_panel.tale_link_clicked.connect(_on_tale_link_clicked)
+	_ensure_back_to_palette_button()
 	Events.language_changed.connect(_on_language_changed)
 
 	_apply_localization()
@@ -304,6 +308,10 @@ func _apply_localization() -> void:
 	_archetypes_header.text = Loc.t("archetypes_hdr")
 	_notation_header.text = Loc.t("notation_hdr")
 	_guide_header.text = Loc.t("propp_guide_hdr")
+	if _back_to_palette_btn != null:
+		_back_to_palette_btn.text = (
+			"← Назад" if DataStore.language == "ru" else "← Back"
+		)
 
 
 ## Dispatches a background WorkerThreadPool task to load `res://data/propp_tales_full.json` once.
@@ -710,6 +718,67 @@ func _on_segment_clicked(seg_idx: int) -> void:
 ## Switches Tab 1 between Segmented Analysis and Full Tale Text.
 func _on_view_mode_pressed(full_mode: bool) -> void:
 	set_full_tale_mode(full_mode)
+
+
+## Creates the compact `← Back` button inside ViewModeRow for returning from a linked tale.
+func _ensure_back_to_palette_button() -> void:
+	if _back_to_palette_btn != null:
+		return
+	var row: Node = _segmented_view_btn.get_parent()
+	if row == null:
+		return
+	_back_to_palette_btn = Button.new()
+	_back_to_palette_btn.name = "BackToPaletteBtn"
+	_back_to_palette_btn.visible = false
+	_back_to_palette_btn.text = "← Назад" if DataStore.language == "ru" else "← Back"
+	_back_to_palette_btn.pressed.connect(_on_back_to_palette_pressed)
+	row.add_child(_back_to_palette_btn)
+	row.move_child(_back_to_palette_btn, 0)
+
+
+## Opens Worked Examples Full Tale view for `tale_key` clicked inside ProppPalettePanel.
+func _on_tale_link_clicked(tale_key: String) -> void:
+	var clean_key: String = tale_key.strip_edges()
+	if clean_key.is_empty():
+		return
+	_return_func_sym = _palette_panel.get_selected_symbol()
+	_switch_sub_view(1)
+	_example_search_edit.text = ""
+	if _example_category_option.item_count > 0:
+		_example_category_option.select(0)
+		ThemeBuilder.sync_option_tooltip(_example_category_option)
+	_apply_example_filter()
+	var target_idx: int = -1
+	var key_low: String = clean_key.to_lower()
+	for i: int in range(_examples.size()):
+		var ex: Dictionary = _examples[i]
+		if str(ex.get("title", "")).strip_edges() == clean_key:
+			target_idx = i
+			break
+		if str(ex.get("afanasyev_new", "")).strip_edges().to_lower() == key_low:
+			target_idx = i
+			break
+	if target_idx == -1:
+		for i: int in range(_examples.size()):
+			if str(_examples[i].get("title", "")).to_lower().contains(key_low):
+				target_idx = i
+				break
+	if target_idx >= 0:
+		_example_option.select(target_idx)
+		ThemeBuilder.sync_option_tooltip(_example_option)
+		_load_worked_example(target_idx)
+	set_full_tale_mode(true)
+	if _back_to_palette_btn != null:
+		_back_to_palette_btn.visible = true
+
+
+## Returns to Tab 0 with the previously selected Propp function restored in the inspector.
+func _on_back_to_palette_pressed() -> void:
+	if _back_to_palette_btn != null:
+		_back_to_palette_btn.visible = false
+	_switch_sub_view(0)
+	if not _return_func_sym.is_empty():
+		_palette_panel.select_symbol_preview(_return_func_sym)
 
 
 ## Clones the active worked example formula into Tab 0 [ProppPalettePanel] and switches to Tab 0.

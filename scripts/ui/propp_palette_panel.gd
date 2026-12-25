@@ -2,6 +2,9 @@
 class_name ProppPalettePanel
 extends MarginContainer
 
+## Emitted when the user clicks a folktale link inside the inspector `propp_example` text.
+signal tale_link_clicked(tale_key: String)
+
 ## Ordered Propp symbols shown in the color-coded symbol palette grid.
 const PALETTE_SYMBOLS: Array[String] = [
 	"α", "β", "γ", "δ", "ε", "ζ", "η", "θ",
@@ -74,6 +77,10 @@ var _palette_buttons: Dictionary = {}
 var _legend_buttons: Dictionary = {}
 var _func_cards: Dictionary = {}
 var _subtype_buttons: Dictionary = {}
+var _tale_lookup_built: bool = false
+var _tale_by_afanasyev: Dictionary = {}
+var _tale_title_entries: Array[Dictionary] = []
+var _afanasyev_regex: RegEx = null
 
 var _palette_hdr: Label = null
 var _legend_flow: HFlowContainer = null
@@ -345,8 +352,10 @@ func _build_palette_and_inspector(parent_vbox: VBoxContainer) -> void:
 	_preview_rich.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_preview_rich.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_preview_rich.bbcode_enabled = true
+	_preview_rich.meta_underlined = true
 	_preview_rich.selection_enabled = true
 	_preview_rich.focus_mode = Control.FOCUS_CLICK
+	_preview_rich.meta_clicked.connect(_on_preview_meta_clicked)
 	insp_vbox.add_child(_preview_rich)
 
 
@@ -739,6 +748,14 @@ func _render_preview_card() -> void:
 		var desc_txt: String = _loc_str(fn_dict, "description")
 		if not desc_txt.is_empty():
 			lines.append("[b]%s[/b] %s" % [Loc.t("propp_inspector_role_lbl"), desc_txt])
+		var propp_ex: String = _loc_str(fn_dict, "propp_example")
+		if not propp_ex.is_empty():
+			var ex_hdr: String = (
+				"Пример Проппа: " if DataStore.language == "ru" else "Propp Example: "
+			)
+			lines.append("[color=#CBD5E1][b]%s[/b]%s[/color]" % [
+				ex_hdr, _linkify_propp_example(propp_ex)
+			])
 		var game_ex: String = _loc_str(fn_dict, "game_example")
 		if not game_ex.is_empty():
 			lines.append("[color=#99D9AD]%s%s[/color]" % [Loc.t("game_example_prefix"), game_ex])
@@ -991,6 +1008,136 @@ func _on_formula_submitted() -> void:
 	_flush_pending_formula_parse()
 	if FormSubmitHelperCls.can_submit(_formula_edit, _send_btn, true):
 		_on_send_to_studio_pressed()
+
+
+## Emits `tale_link_clicked` when the user clicks a BBCode folktale link in the inspector.
+func _on_preview_meta_clicked(meta: Variant) -> void:
+	var meta_str: String = str(meta)
+	if meta_str.begins_with("tale:"):
+		var tale_key: String = meta_str.substr(5)
+		if not tale_key.is_empty():
+			tale_link_clicked.emit(tale_key)
+
+
+## Lazily builds Afanasyev number and title lookup tables from `propp_data["worked_examples"]`.
+func _ensure_tale_lookup_built() -> void:
+	if _tale_lookup_built:
+		return
+	_tale_lookup_built = true
+	_tale_by_afanasyev.clear()
+	_tale_title_entries.clear()
+	_afanasyev_regex = RegEx.new()
+	_afanasyev_regex.compile("(?i)(?:Afanasyev\\s*#|Афанасьев\\s*№)\\s*(\\d+[a-z]?)")
+
+	var ex_var: Variant = DataStore.propp_data.get("worked_examples")
+	if not (ex_var is Array):
+		return
+	var seen_needles: Dictionary = {}
+	for item_var: Variant in ex_var:
+		if not (item_var is Dictionary):
+			continue
+		var d: Dictionary = item_var
+		var canon_key: String = str(d.get("title", "")).strip_edges()
+		if canon_key.is_empty():
+			continue
+		var af_new: String = str(d.get("afanasyev_new", "")).strip_edges().to_lower()
+		if not af_new.is_empty() and af_new.is_valid_int():
+			_tale_by_afanasyev[af_new] = canon_key
+		elif not af_new.is_empty() and not af_new.contains("–") and not af_new.contains("-"):
+			_tale_by_afanasyev[af_new] = canon_key
+
+		var base_part: String = canon_key.split(" — ")[0].strip_edges()
+		var candidates: Array[String] = []
+		var title_ru: String = str(d.get("title_ru", "")).split(" — ")[0].strip_edges()
+		if not title_ru.is_empty():
+			candidates.append(title_ru)
+		var paren_idx: int = base_part.find("(")
+		if paren_idx > 0:
+			candidates.append(base_part.substr(0, paren_idx).strip_edges())
+			var close_idx: int = base_part.rfind(")")
+			if close_idx > paren_idx + 1:
+				var inner: String = base_part.substr(paren_idx + 1, close_idx - paren_idx - 1).strip_edges()
+				if not inner.is_empty():
+					candidates.append(inner)
+		else:
+			candidates.append(base_part)
+		for cand: String in candidates:
+			var low: String = cand.to_lower()
+			if low.length() >= 5 and not seen_needles.has(low):
+				seen_needles[low] = true
+				_tale_title_entries.append({
+					"needle": cand,
+					"needle_lower": low,
+					"key": canon_key
+				})
+	_tale_title_entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return str(a.get("needle_lower", "")).length() > str(b.get("needle_lower", "")).length()
+	)
+
+
+## Converts Afanasyev numbers and known tale titles in `raw_text` into clickable BBCode links.
+func _linkify_propp_example(raw_text: String) -> String:
+	_ensure_tale_lookup_built()
+	if raw_text.is_empty():
+		return ""
+	var spans: Array[Dictionary] = []
+	if _afanasyev_regex != null:
+		for m: RegExMatch in _afanasyev_regex.search_all(raw_text):
+			var num: String = m.get_string(1).to_lower()
+			if _tale_by_afanasyev.has(num):
+				spans.append({
+					"start": m.get_start(0),
+					"end": m.get_end(0),
+					"key": str(_tale_by_afanasyev[num])
+				})
+	var lower_txt: String = raw_text.to_lower()
+	for entry: Dictionary in _tale_title_entries:
+		var needle_low: String = str(entry.get("needle_lower", ""))
+		var key: String = str(entry.get("key", ""))
+		var from_idx: int = 0
+		while from_idx < lower_txt.length():
+			var hit: int = lower_txt.find(needle_low, from_idx)
+			if hit == -1:
+				break
+			var hit_end: int = hit + needle_low.length()
+			if _span_is_free(spans, hit, hit_end) and _has_word_boundary(raw_text, hit, hit_end):
+				spans.append({"start": hit, "end": hit_end, "key": key})
+			from_idx = hit_end
+	if spans.is_empty():
+		return raw_text
+	spans.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a.get("start", 0)) < int(b.get("start", 0))
+	)
+	var out: String = ""
+	var cursor: int = 0
+	for sp: Dictionary in spans:
+		var s: int = int(sp.get("start", 0))
+		var e: int = int(sp.get("end", 0))
+		var k: String = str(sp.get("key", ""))
+		if s < cursor:
+			continue
+		out += raw_text.substr(cursor, s - cursor)
+		out += "[url=tale:%s][color=#7DD3FC][u]%s[/u][/color][/url]" % [
+			k, raw_text.substr(s, e - s)
+		]
+		cursor = e
+	out += raw_text.substr(cursor)
+	return out
+
+
+## Returns true if `[start, end)` does not overlap any span already collected.
+func _span_is_free(spans: Array[Dictionary], start: int, end: int) -> bool:
+	for sp: Dictionary in spans:
+		if start < int(sp.get("end", 0)) and end > int(sp.get("start", 0)):
+			return false
+	return true
+
+
+## Returns true if `[start, end)` sits on non-alphanumeric boundaries in `txt`.
+func _has_word_boundary(txt: String, start: int, end: int) -> bool:
+	var left_ok: bool = start == 0 or not txt[start - 1].is_valid_unicode_identifier()
+	var right_ok: bool = end >= txt.length() or not txt[end].is_valid_unicode_identifier()
+	return left_ok and right_ok
 
 
 ## Emits the structured Propp formula payload to Beat Studio via [Events.send_formula_to_studio].
