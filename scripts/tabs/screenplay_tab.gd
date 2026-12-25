@@ -2407,6 +2407,11 @@ func _on_fix_fountain_with_ai_pressed() -> void:
 	var report: Dictionary = _diag_panel.get_last_report()
 	if not bool(report.get("has_errors", false)) and not bool(report.get("has_warnings", false)):
 		return
+	var clean_len: int = DiagnosticsPanelCls.strip_think_blocks(current_text).strip_edges().length()
+	var max_chars: int = AIBackend.get_repair_max_draft_chars()
+	if clean_len > max_chars:
+		_set_status(Loc.t("val_repair_too_long_fmt") % [clean_len, max_chars], true, true)
+		return
 	_flush_all_dirty()
 	_ai_draft_active = true
 	_ai_repair_active = true

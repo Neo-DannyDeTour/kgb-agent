@@ -582,27 +582,83 @@ static func _test_repair_prompt_and_loc_v2(check_fn: Callable) -> void:
 				"severity": "warning",
 				"code": "unregistered_character_cues",
 				"params": {"speakers": ["STRANGER"], "count": 1}
-			}
+			},
+			{"severity": "warning", "code": "leaked_think_blocks", "params": {"count": 2}}
 		]
 	}
-	var huge_draft: String = "<think>secret</think>\n" + "A".repeat(9000)
+	var long_body: String = "A".repeat(9000)
+	var huge_draft: String = "<think>secret</think>\n" + long_body
+	var ctx: Dictionary = {"entities": [{"type": "character", "display_name": "Josephine K"}]}
 	var prompt: Dictionary = RepairPromptBuilderCls.build_repair_prompt(
-		"fountain", huge_draft, report,
-		{"entities": [{"type": "character", "display_name": "Josephine K"}]}, "en"
+		"fountain", huge_draft, report, ctx, "en"
 	)
+	var sys_en: String = str(prompt.get("system", ""))
 	var user_s: String = str(prompt.get("user", ""))
 	check_fn.call(
-		not str(prompt.get("system", "")).is_empty()
-		and user_s.length() <= RepairPromptBuilderCls.MAX_USER_CHARS
+		not sys_en.is_empty()
+		and user_s.contains(long_body)
+		and user_s.contains("OUTPUT: Return ONLY")
 		and not user_s.contains("secret")
 		and user_s.contains("STRANGER")
-		and user_s.contains("Josephine K"),
-		"RepairPromptBuilder builds bounded repair prompt with think stripped and failed constraints"
+		and user_s.contains("Josephine K")
+		and user_s.contains("leaked <think> reasoning block(s)")
+		and user_s.contains("Do NOT output <think> blocks"),
+		"RepairPromptBuilder preserves full 9000-char draft, strips think, and guides leaked_think"
+	)
+
+	var ru_report: Dictionary = {
+		"has_errors": true,
+		"has_warnings": true,
+		"issues": [
+			{"severity": "error", "code": "missing_beats", "params": {"ids": [1, 4]}},
+			{
+				"severity": "warning",
+				"code": "unregistered_character_cues",
+				"params": {"speakers": ["STRANGER"], "count": 1}
+			},
+			{"severity": "warning", "code": "leaked_think_blocks", "params": {"count": 1}}
+		]
+	}
+	var prompt_ru: Dictionary = RepairPromptBuilderCls.build_repair_prompt(
+		"treatment", huge_draft, ru_report, ctx, "ru"
+	)
+	var sys_ru: String = str(prompt_ru.get("system", ""))
+	var user_ru: String = str(prompt_ru.get("user", ""))
+	check_fn.call(
+		sys_ru.contains("ЗАДАЧА:")
+		and not sys_ru.contains("TASK:")
+		and user_ru.contains("ВЫЯВЛЕННЫЕ ДИАГНОСТИЧЕСКИЕ ЗАМЕЧАНИЯ")
+		and user_ru.contains("НАРУШЕННЫЕ ОГРАНИЧЕНИЯ:")
+		and user_ru.contains("ТЕКУЩИЙ ЧЕРНОВИК ДЛЯ ИСПРАВЛЕНИЯ:")
+		and user_ru.contains("ВЫВОД:")
+		and not user_ru.contains("FAILED DIAGNOSTIC ISSUES")
+		and not user_ru.contains("VIOLATED CONSTRAINTS")
+		and not user_ru.contains("CURRENT DRAFT TO REPAIR")
+		and not user_ru.contains("OUTPUT:")
+		and user_ru.contains("Пропущены ссылки на запланированные KGB-биты")
+		and user_ru.contains("Обнаружено фрагментов размышлений <think>: 1")
+		and user_ru.contains("НЕ выводи блоки <think>")
+		and user_ru.contains("СТРОГИЙ ЛОР:")
+		and user_ru.contains(long_body)
+		and not user_ru.contains("secret"),
+		"RepairPromptBuilder localizes system, headers, descriptions, and constraints in Russian"
+	)
+
+	var small_ollama_lim: int = RepairPromptBuilderCls.get_safe_draft_char_limit("ollama", 2048)
+	var def_ollama_lim: int = RepairPromptBuilderCls.get_safe_draft_char_limit("ollama", 8192)
+	var cloud_lim: int = RepairPromptBuilderCls.get_safe_draft_char_limit("gemini", 2048)
+	check_fn.call(
+		small_ollama_lim >= 1500
+		and small_ollama_lim < 4000
+		and def_ollama_lim >= 9000
+		and cloud_lim >= 100000,
+		"RepairPromptBuilder computes provider-aware safe draft limits for Ollama and cloud"
 	)
 
 	var keys_ok: bool = true
 	for k: String in [
 		"val_fix_ai_btn", "val_fix_ai_tip", "val_repairing_status",
+		"val_repair_too_long_fmt",
 		"val_issue_missing_cards_fmt", "val_issue_missing_propp_moves_fmt",
 		"val_issue_missing_propp_arch_fmt", "val_issue_craft_lens_fmt",
 		"val_issue_missing_entities_fmt", "val_issue_unregistered_cues_fmt"
