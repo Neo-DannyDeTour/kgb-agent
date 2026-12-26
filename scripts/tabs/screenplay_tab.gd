@@ -109,6 +109,16 @@ var _page_est_total_lines: int = 0
 var _page_est_scope_id: String = ""
 var _page_est_cache_valid: bool = false
 var _page_est_rebuild_calls: int = 0
+var _full_preview_cache: Dictionary = {}
+var _full_preview_scope_id: String = ""
+var _full_preview_lang: String = ""
+var _full_preview_cache_valid: bool = false
+var _full_preview_rebuild_calls: int = 0
+var _full_preview_last_rendered_text: String = ""
+var _full_preview_has_rendered: bool = false
+var _full_preview_text_assign_calls: int = 0
+var _full_preview_last_override_fountain: String = ""
+var _full_preview_last_override_rendered: Dictionary = {}
 
 ## Dirty flags and Tab line-format cycle state for the active beat.
 var _dirty_seq: bool = false
@@ -709,6 +719,7 @@ func _reload_project(
 ) -> void:
 	_stop_all_timers()
 	_invalidate_page_estimate_cache()
+	_invalidate_full_preview_cache()
 	_autocomplete_delta_dirty = false
 	_ai_pending_tokens_buf.clear()
 	_ai_editor_initialized = false
@@ -742,6 +753,7 @@ func _reload_project(
 ## Populates the chapter scope dropdown with `All Chapters` followed by each project chapter.
 func _populate_scope_options() -> void:
 	_invalidate_page_estimate_cache()
+	_invalidate_full_preview_cache()
 	_scope_opt.clear()
 	_scope_opt.add_item(Loc.t("script_all_chapters"))
 	_scope_opt.set_item_metadata(0, "")
@@ -989,6 +1001,8 @@ func _commit_seq_edit() -> bool:
 		return false
 	var clean_seq: String = str(vres.get("normalized", ""))
 	var saved: bool = _commit_cell_field("seq_code", clean_seq, "Edit SEQ code (%s)" % clean_seq)
+	if saved:
+		_patch_full_preview_cache_beat(_current_beat, {"seq_code": clean_seq})
 	if saved and ScreenplayModelCls.detect_seq_drift(ch):
 		_set_status(Loc.t("seq_drift_notice"), false)
 	_refresh_preview()
@@ -998,9 +1012,12 @@ func _commit_title_edit() -> bool:
 		return false
 	_dirty_title = false
 	var seq_tag: String = str(_current_beat.get("seq_code", ""))
+	var clean_title: String = _title_edit.text.strip_edges()
 	var saved: bool = _commit_cell_field(
-		"custom_title", _title_edit.text.strip_edges(), "Edit beat title (SEQ. %s)" % seq_tag
+		"custom_title", clean_title, "Edit beat title (SEQ. %s)" % seq_tag
 	)
+	if saved:
+		_patch_full_preview_cache_beat(_current_beat, {"custom_title": clean_title})
 	_refresh_preview()
 	return saved
 
@@ -1035,6 +1052,7 @@ func _commit_script_edit(custom_label: String = "") -> bool:
 		var cell: Dictionary = _get_cell_in_project(_project, _current_beat)
 		committed_body = str(cell.get("notes", _current_beat.get("notes", ""))).strip_edges()
 	_patch_page_estimate_cache_beat(_current_beat, committed_body)
+	_patch_full_preview_cache_beat(_current_beat)
 	_run_fountain_diagnostics(new_text)
 	_refresh_autocomplete_index()
 	_refresh_page_estimate()
@@ -1064,23 +1082,22 @@ func _refresh_preview(update_page_est: bool = true) -> void:
 		return
 	_preview_stale = false
 	if _project.is_empty():
-		_preview_rich.text = ""
+		_invalidate_full_preview_cache()
+		if _preview_rich.text != "":
+			_preview_rich.text = ""
 		return
-	var fountain_src: String = ""
 	if _preview_full_mode:
-		var beat_override: Dictionary = {}
-		if not _current_beat.is_empty() and (_dirty_script or _dirty_seq or _dirty_title):
-			beat_override = {
-				"key": _get_beat_key(_current_beat), "body": _script_edit.text,
-				"seq_code": _seq_edit.text.strip_edges(),
-				"custom_title": _title_edit.text.strip_edges()
-			}
-		fountain_src = ScreenplayModelCls.export_project_fountain(
-			_project, _scope_chapter_id, DataStore.language, beat_override
-		)
+		var next_bbcode: String = _render_full_script_preview_cached()
+		if not _full_preview_has_rendered or next_bbcode != _full_preview_last_rendered_text:
+			_preview_rich.text = next_bbcode
+			_full_preview_last_rendered_text = next_bbcode
+			_full_preview_has_rendered = true
+			_full_preview_text_assign_calls += 1
 	else:
-		fountain_src = _build_current_beat_preview_fountain()
-	_preview_rich.text = ScreenplayModelCls.parse_fountain_to_bbcode(fountain_src)
+		var fountain_src: String = _build_current_beat_preview_fountain()
+		_preview_rich.text = ScreenplayModelCls.parse_fountain_to_bbcode(fountain_src)
+		_full_preview_has_rendered = false
+		_full_preview_last_rendered_text = ""
 	if update_page_est:
 		_refresh_page_estimate()
 func _schedule_preview_refresh() -> void:
@@ -1095,6 +1112,185 @@ func _schedule_preview_refresh() -> void:
 		_refresh_preview()
 func _on_preview_debounce_timeout() -> void:
 	_refresh_preview()
+
+
+## Clears the cached per-beat Full-Script BBCode segments so the next refresh rebuilds cleanly.
+func _invalidate_full_preview_cache() -> void:
+	_full_preview_cache_valid = false
+	_full_preview_cache.clear()
+	_full_preview_scope_id = ""
+	_full_preview_lang = ""
+	_full_preview_has_rendered = false
+	_full_preview_last_rendered_text = ""
+	_full_preview_last_override_fountain = ""
+	_full_preview_last_override_rendered.clear()
+
+
+## Rebuilds the per-beat Full-Script BBCode cache for `_project` under scope and active language.
+func _rebuild_full_preview_cache() -> void:
+	_full_preview_rebuild_calls += 1
+	_full_preview_cache = ScreenplayModelCls.build_project_preview_cache(
+		_project, _scope_chapter_id, DataStore.language
+	)
+	_full_preview_scope_id = _scope_chapter_id
+	_full_preview_lang = DataStore.language
+	_full_preview_cache_valid = true
+	_full_preview_last_override_fountain = ""
+	_full_preview_last_override_rendered.clear()
+
+
+## Resolves cached entry index(es) for `beat`, preferring exact `chapter_id::coord` lookup.
+func _find_full_preview_entry_indices(beat: Dictionary) -> Array[int]:
+	var out: Array[int] = []
+	var ch_id: String = str(beat.get("chapter_id", ""))
+	var coord: String = str(beat.get("coord", ""))
+	var coord_map_var: Variant = _full_preview_cache.get("coord_to_index")
+	if not coord.is_empty() and coord_map_var is Dictionary:
+		var coord_map: Dictionary = coord_map_var
+		var ckey: String = "%s::%s" % [ch_id, coord]
+		if coord_map.has(ckey):
+			out.append(int(coord_map[ckey]))
+			return out
+	var key_map_var: Variant = _full_preview_cache.get("key_to_indices")
+	if key_map_var is Dictionary:
+		var key_map: Dictionary = key_map_var
+		var skey: String = _get_beat_key(beat)
+		var arr_var: Variant = key_map.get(skey)
+		if arr_var is Array:
+			for idx_var: Variant in (arr_var as Array):
+				out.append(int(idx_var))
+	return out
+
+
+## Patches a single beat's metadata and cached BBCode in place (or marks it dirty if hidden).
+func _patch_full_preview_cache_beat(beat: Dictionary, updated_fields: Dictionary = {}) -> void:
+	if (
+		not _full_preview_cache_valid
+		or _full_preview_scope_id != _scope_chapter_id
+		or _full_preview_lang != DataStore.language
+		or beat.is_empty()
+	):
+		return
+	var ch_id: String = str(beat.get("chapter_id", ""))
+	if not _scope_chapter_id.is_empty() and ch_id != _scope_chapter_id:
+		return
+	var entries_var: Variant = _full_preview_cache.get("entries")
+	if not (entries_var is Array):
+		return
+	var entries: Array = entries_var
+	var target_indices: Array[int] = _find_full_preview_entry_indices(beat)
+	if target_indices.is_empty():
+		return
+	var beat_scripts: Dictionary = _get_beat_scripts_dict()
+	var can_render_now: bool = _preview_panel.visible and _preview_full_mode
+	for idx: int in target_indices:
+		if idx < 0 or idx >= entries.size():
+			continue
+		var entry_var: Variant = entries[idx]
+		if not (entry_var is Dictionary):
+			continue
+		var entry: Dictionary = entry_var
+		var entry_beat_var: Variant = entry.get("beat")
+		if not (entry_beat_var is Dictionary):
+			continue
+		var entry_beat: Dictionary = entry_beat_var
+		for k_var: Variant in updated_fields.keys():
+			entry_beat[k_var] = updated_fields[k_var]
+		if can_render_now:
+			var committed_fountain: String = ScreenplayModelCls.format_beat_preview_fountain(
+				entry_beat, beat_scripts, _full_preview_lang
+			)
+			if (
+				not _full_preview_last_override_fountain.is_empty()
+				and committed_fountain == _full_preview_last_override_fountain
+				and not _full_preview_last_override_rendered.is_empty()
+			):
+				entry["bbcode"] = str(_full_preview_last_override_rendered.get("bbcode", ""))
+				entry["has_unclosed_boneyard"] = bool(
+					_full_preview_last_override_rendered.get("has_unclosed_boneyard", false)
+				)
+			else:
+				var rendered: Dictionary = ScreenplayModelCls.render_beat_preview_bbcode(
+					entry_beat, beat_scripts, _full_preview_lang
+				)
+				entry["bbcode"] = str(rendered.get("bbcode", ""))
+				entry["has_unclosed_boneyard"] = bool(rendered.get("has_unclosed_boneyard", false))
+			entry["dirty"] = false
+		else:
+			entry["dirty"] = true
+	_full_preview_last_override_fountain = ""
+	_full_preview_last_override_rendered.clear()
+
+
+## Renders Full-Script BBCode incrementally from cached per-beat segments with boneyard fallback.
+func _render_full_script_preview_cached() -> String:
+	if (
+		not _full_preview_cache_valid
+		or _full_preview_scope_id != _scope_chapter_id
+		or _full_preview_lang != DataStore.language
+	):
+		_rebuild_full_preview_cache()
+	var beat_scripts: Dictionary = _get_beat_scripts_dict()
+	var entries_var: Variant = _full_preview_cache.get("entries")
+	if entries_var is Array:
+		var entries: Array = entries_var
+		for entry_var: Variant in entries:
+			if not (entry_var is Dictionary):
+				continue
+			var entry: Dictionary = entry_var
+			if bool(entry.get("dirty", false)):
+				var entry_beat_var: Variant = entry.get("beat")
+				if entry_beat_var is Dictionary:
+					var refreshed: Dictionary = ScreenplayModelCls.render_beat_preview_bbcode(
+						entry_beat_var as Dictionary, beat_scripts, _full_preview_lang
+					)
+					entry["bbcode"] = str(refreshed.get("bbcode", ""))
+					entry["has_unclosed_boneyard"] = bool(
+						refreshed.get("has_unclosed_boneyard", false)
+					)
+				entry["dirty"] = false
+	var beat_override: Dictionary = {}
+	var override_by_index: Dictionary = {}
+	if not _current_beat.is_empty() and (_dirty_script or _dirty_seq or _dirty_title):
+		var ov_key: String = _get_beat_key(_current_beat)
+		beat_override = {
+			"key": ov_key,
+			"body": _script_edit.text,
+			"seq_code": _seq_edit.text.strip_edges(),
+			"custom_title": _title_edit.text.strip_edges()
+		}
+		var key_map_var: Variant = _full_preview_cache.get("key_to_indices")
+		if key_map_var is Dictionary and entries_var is Array:
+			var entries: Array = entries_var
+			var idx_arr_var: Variant = (key_map_var as Dictionary).get(ov_key)
+			if idx_arr_var is Array:
+				var idx_arr: Array = idx_arr_var
+				for idx_var: Variant in idx_arr:
+					var idx: int = int(idx_var)
+					if idx < 0 or idx >= entries.size():
+						continue
+					var entry_var: Variant = entries[idx]
+					if not (entry_var is Dictionary):
+						continue
+					var entry_beat_var: Variant = (entry_var as Dictionary).get("beat")
+					if not (entry_beat_var is Dictionary):
+						continue
+					var ov_rendered: Dictionary = ScreenplayModelCls.render_beat_preview_bbcode(
+						entry_beat_var as Dictionary, beat_scripts, _full_preview_lang, beat_override
+					)
+					override_by_index[idx] = ov_rendered
+					if idx_arr.size() == 1:
+						_full_preview_last_override_fountain = str(ov_rendered.get("fountain", ""))
+						_full_preview_last_override_rendered = ov_rendered
+	var assembled: Dictionary = ScreenplayModelCls.assemble_project_preview_bbcode(
+		_full_preview_cache, override_by_index
+	)
+	if bool(assembled.get("needs_fallback", false)):
+		var full_fountain: String = ScreenplayModelCls.export_project_fountain(
+			_project, _scope_chapter_id, DataStore.language, beat_override
+		)
+		return ScreenplayModelCls.parse_fountain_to_bbcode(full_fountain)
+	return str(assembled.get("bbcode", ""))
 
 
 ## Clears the cached per-beat print-line totals so the next refresh rebuilds from `_project`.
@@ -1504,6 +1700,7 @@ func _on_scope_selected(index: int) -> void:
 	_flush_all_dirty()
 	_scope_chapter_id = str(_scope_opt.get_item_metadata(index))
 	_invalidate_page_estimate_cache()
+	_invalidate_full_preview_cache()
 	_rebuild_beat_list(true)
 	if _preview_full_mode:
 		_refresh_preview(false)
@@ -1612,6 +1809,7 @@ func _apply_pending_import(mode: String) -> void:
 		if not focus_ch.is_empty() and mode == "new_chapter":
 			_scope_chapter_id = focus_ch
 		_invalidate_page_estimate_cache()
+		_invalidate_full_preview_cache()
 		_sync_inline_title_page_from_project()
 		_populate_scope_options()
 		_rebuild_beat_list(false, true)
@@ -1696,6 +1894,7 @@ func _on_title_page_confirmed() -> void:
 		pid, {"script": _project["script"]}, "Edit title page", SOURCE_TAB
 	)
 	if not saved.is_empty():
+		_invalidate_full_preview_cache()
 		_sync_inline_title_page_from_project()
 		_set_status(Loc.t("script_saved_title_page"), false)
 		_refresh_preview()
@@ -1761,6 +1960,7 @@ func _commit_inline_title_page() -> bool:
 		pid, {"script": _project["script"]}, "Edit title page", SOURCE_TAB
 	)
 	if not saved.is_empty():
+		_invalidate_full_preview_cache()
 		_set_status(Loc.t("script_saved_title_page"), false)
 		_refresh_preview()
 	return not saved.is_empty()
@@ -1804,6 +2004,7 @@ func _on_new_beat_pressed() -> void:
 		_search_edit.text = ""
 	_title_page_selected = false
 	_invalidate_page_estimate_cache()
+	_invalidate_full_preview_cache()
 	_rebuild_beat_list(false)
 	var target_idx: int = _find_filtered_beat_index(new_ch_id, new_coord, new_buid)
 	if target_idx >= 0 and target_idx < _filtered_beats.size():
@@ -1846,6 +2047,7 @@ func _on_renumber_confirmed() -> void:
 		return
 	ScreenplayModelCls.renumber_chapter_seqs(ch_var, _project)
 	DataStore.save_project(pid, _project, "Renumber chapter SEQ", SOURCE_TAB)
+	_invalidate_full_preview_cache()
 	_rebuild_beat_list(true, true)
 	_set_status(Loc.t("script_renumbered_status"), false)
 
@@ -2225,6 +2427,7 @@ func _on_active_chapter_changed(project_id: String, chapter_id: String) -> void:
 		_populate_scope_options()
 		_rebuild_beat_list(false)
 func _on_language_changed(_lang_code: String) -> void:
+	_invalidate_full_preview_cache()
 	_apply_localization()
 	if _review_dialog != null:
 		_review_dialog.apply_localization()
@@ -2253,6 +2456,8 @@ func _on_open_beat_in_script(
 		_reload_project(target_pid, false)
 	else:
 		_project = DataStore.load_project(target_pid)
+		_invalidate_page_estimate_cache()
+		_invalidate_full_preview_cache()
 	if not _search_edit.text.is_empty():
 		if _search_debounce_timer != null:
 			_search_debounce_timer.stop()
@@ -2376,6 +2581,7 @@ func _on_generation_finished(full_response: String) -> void:
 	if not trunc_msg.is_empty():
 		_set_status(trunc_msg, true, true)
 	_patch_page_estimate_cache_beat(_ai_draft_beat, combined)
+	_patch_full_preview_cache_beat(_ai_draft_beat, {"notes": combined})
 	_refresh_autocomplete_index()
 	_refresh_preview(false)
 	_refresh_page_estimate()
@@ -2451,6 +2657,7 @@ func _on_review_sync_confirmed(approved: Dictionary) -> void:
 	if not pid.is_empty():
 		DataStore.save_project(pid, _project, "Sync extracted entities", SOURCE_TAB)
 	_invalidate_page_estimate_cache()
+	_invalidate_full_preview_cache()
 	_rebuild_beat_list(false)
 	_refresh_autocomplete_index()
 	_refresh_preview()
@@ -2522,6 +2729,7 @@ func _on_renumber_custom_action(action: StringName) -> void:
 	_flush_all_dirty()
 	ScreenplayModelCls.renumber_project_seqs(_project)
 	DataStore.save_project(pid, _project, "Renumber all chapters SEQ", SOURCE_TAB)
+	_invalidate_full_preview_cache()
 	_rebuild_beat_list(true)
 	_set_status(Loc.t("script_renumbered_all"), false)
 
