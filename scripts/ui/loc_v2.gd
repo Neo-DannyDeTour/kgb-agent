@@ -2273,5 +2273,37 @@ const STRINGS_V2: Dictionary = {
 	"script_tp_based_on_lbl": {
 		"en": "Based on:",
 		"ru": "По мотивам:"
+	},
+	"ollama_url_lbl": {
+		"en": "Server URL:",
+		"ru": "URL сервера:"
+	},
+	"ollama_url_save_btn": {
+		"en": "Save",
+		"ru": "Сохранить"
+	},
+	"ollama_url_reset_btn": {
+		"en": "Reset",
+		"ru": "Сбросить"
+	},
+	"ollama_url_saved_fmt": {
+		"en": "Ollama URL saved: %s",
+		"ru": "URL Ollama сохранён: %s"
+	},
+	"ollama_url_env_hint_fmt": {
+		"en": "Using OLLAMA_HOST: %s",
+		"ru": "Используется OLLAMA_HOST: %s"
+	},
+	"ollama_url_remote_hint": {
+		"en": "Remote HTTPS Ollama endpoint — local 'ollama serve' is hidden.",
+		"ru": "Удалённый HTTPS-сервер Ollama — локальный запуск «ollama serve» скрыт."
+	},
+	"ollama_url_reset_fmt": {
+		"en": "Ollama URL reset to %s",
+		"ru": "URL Ollama сброшен на %s"
+	},
+	"custom_url_saved_fmt": {
+		"en": "Base URL saved: %s",
+		"ru": "Базовый URL сохранён: %s"
 	}
 }

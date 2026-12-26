@@ -246,6 +246,7 @@ const EDITOR_FONT_DEFAULT: int = 14
 const SPLIT_RATIO_MIN: float = 0.25
 const SPLIT_RATIO_MAX: float = 0.75
 const SPLIT_RATIO_DEFAULT: float = 0.52
+const OLLAMA_BASE_URL_DEFAULT: String = "http://127.0.0.1:11434"
 const OLLAMA_NUM_CTX_MIN: int = 2048
 const OLLAMA_NUM_CTX_MAX: int = 131072
 const OLLAMA_NUM_CTX_DEFAULT: int = 8192
@@ -258,6 +259,7 @@ const TEMPERATURE_DEFAULT: float = 0.7
 
 ## Active configuration, loaded JSON datasets, and project state.
 var provider: String = "ollama"
+var ollama_base_url: String = ""
 var ollama_model: String = "gemma4:e4b"
 var ollama_think: bool = true
 var ollama_num_ctx: int = OLLAMA_NUM_CTX_DEFAULT
@@ -366,6 +368,23 @@ func _build_disk_secrets() -> Dictionary:
 		"custom": ApiKeyStoreCls.key_for_disk("custom_api_key", custom_api_key, _env_api_keys)
 	}
 
+## Returns the active Ollama server URL: saved setting -> OLLAMA_HOST env -> default loopback.
+func get_effective_ollama_base_url() -> String:
+	var saved: String = ollama_base_url.strip_edges()
+	if not saved.is_empty():
+		return saved
+	var env_host: String = OS.get_environment("OLLAMA_HOST").strip_edges()
+	if not env_host.is_empty():
+		return env_host
+	return OLLAMA_BASE_URL_DEFAULT
+
+## Returns true when the effective Ollama URL comes from the `OLLAMA_HOST` environment variable.
+func is_ollama_url_from_env() -> bool:
+	return (
+		ollama_base_url.strip_edges().is_empty()
+		and not OS.get_environment("OLLAMA_HOST").strip_edges().is_empty()
+	)
+
 ## Saves non-secret settings to `user://settings.cfg` and keys to encrypted `user://secrets.cfg`.
 func save_settings() -> Error:
 	if md_export_dir.strip_edges().is_empty():
@@ -374,7 +393,8 @@ func save_settings() -> Error:
 	max_output_tokens = clampi(max_output_tokens, MAX_OUTPUT_TOKENS_MIN, MAX_OUTPUT_TOKENS_MAX)
 	temperature = snappedf(clampf(temperature, TEMPERATURE_MIN, TEMPERATURE_MAX), 0.01)
 	for entry: Array in [
-		["ai", "provider", provider], ["ai", "ollama_model", ollama_model],
+		["ai", "provider", provider], ["ai", "ollama_base_url", ollama_base_url.strip_edges()],
+		["ai", "ollama_model", ollama_model],
 		["ai", "ollama_think", ollama_think],
 		["ai", "ollama_num_ctx", ollama_num_ctx],
 		["ai", "max_output_tokens", max_output_tokens],
@@ -1543,6 +1563,7 @@ func _load_settings() -> void:
 		save_settings()
 		return
 	provider = str(_config.get_value("ai", "provider", "ollama"))
+	ollama_base_url = str(_config.get_value("ai", "ollama_base_url", "")).strip_edges()
 	ollama_model = str(_config.get_value("ai", "ollama_model", "gemma4:e4b"))
 	ollama_think = bool(_config.get_value("ai", "ollama_think", true))
 	var raw_gemini: String = str(_config.get_value("ai", "gemini_model", "gemini-2.5-flash"))

@@ -966,3 +966,172 @@ static func _test_custom_save_key_and_fetch_ui(
 	data_store.set(&"custom_api_key", prev_key)
 	data_store.set(&"custom_model", prev_model)
 	data_store.call(&"save_settings")
+
+
+## Verifies Custom URL auto-persistence, local presets, inline validation, and Ollama host config.
+static func _test_custom_url_persistence_presets_and_ollama_host(
+	root: Node,
+	data_store: Node,
+	ai_backend: Node,
+	check_fn: Callable
+) -> void:
+	var oai_gd: GDScript = ResourceLoader.load("res://scripts/ai/openai_client.gd") as GDScript
+	var oll_gd: GDScript = ResourceLoader.load("res://scripts/ai/ollama_client.gd") as GDScript
+	var preset_urls: Dictionary = {}
+	if oai_gd != null:
+		var oai_consts: Dictionary = oai_gd.get_script_constant_map()
+		var presets_v: Variant = oai_consts.get("CUSTOM_URL_PRESETS")
+		if presets_v is Array:
+			for entry_v: Variant in (presets_v as Array):
+				if entry_v is Dictionary:
+					var entry: Dictionary = entry_v
+					preset_urls[str(entry.get("name", ""))] = str(entry.get("url", ""))
+	check_fn.call(
+		str(preset_urls.get("LM Studio", "")) == "http://127.0.0.1:1234/v1"
+		and str(preset_urls.get("llama.cpp", "")) == "http://127.0.0.1:8080/v1"
+		and str(preset_urls.get("Ollama OpenAI API", "")) == "http://127.0.0.1:11434/v1",
+		"OpenAIClient.CUSTOM_URL_PRESETS includes LM Studio, llama.cpp, and Ollama OpenAI API"
+	)
+
+	var prev_prov: String = str(data_store.get(&"provider"))
+	var prev_url: String = str(data_store.get(&"custom_base_url"))
+	var prev_preset: String = str(data_store.get(&"custom_preset_name"))
+	var prev_model: String = str(data_store.get(&"custom_model"))
+	var prev_ollama_url: String = str(data_store.get(&"ollama_base_url"))
+
+	var tab_res: Resource = ResourceLoader.load("res://scenes/tabs/ai_settings_tab.tscn")
+	if not (tab_res is PackedScene):
+		check_fn.call(false, "AISettingsTab scene loads for custom URL and Ollama host checks")
+		return
+	var tab_node: Control = (tab_res as PackedScene).instantiate() as Control
+	root.add_child(tab_node)
+
+	var cloud_ui: Dictionary = tab_node.get(&"_cloud_ui") as Dictionary
+	var custom_refs: Dictionary = cloud_ui.get("custom", {}) as Dictionary
+	var url_edit: LineEdit = custom_refs.get("url_edit") as LineEdit
+	var model_edit: LineEdit = custom_refs.get("model_edit") as LineEdit
+	var status_lbl: Label = custom_refs.get("status_lbl") as Label
+
+	# 1. Local preset click persists across settings reload.
+	tab_node.call(&"_on_custom_url_preset_pressed", "LM Studio", "http://127.0.0.1:1234/v1")
+	data_store.call(&"_load_settings")
+	check_fn.call(
+		str(data_store.get(&"custom_base_url")) == "http://127.0.0.1:1234/v1"
+		and str(data_store.get(&"custom_preset_name")) == "LM Studio"
+		and url_edit.text == "http://127.0.0.1:1234/v1",
+		"Clicking LM Studio preset persists custom_base_url across settings reload"
+	)
+
+	# 2. Typing a loopback URL + focus_exited persists without clicking Save Key.
+	data_store.set(&"custom_base_url", "https://openrouter.ai/api/v1")
+	url_edit.text = "http://127.0.0.1:8080/v1"
+	url_edit.focus_exited.emit()
+	check_fn.call(
+		str(data_store.get(&"custom_base_url")) == "http://127.0.0.1:8080/v1",
+		"Custom url_edit focus_exited auto-persists valid loopback URL"
+	)
+
+	# 3. Typing a loopback URL + Use ID (_apply_cloud_model) persists URL & activates Custom.
+	data_store.set(&"provider", "ollama")
+	data_store.set(&"custom_base_url", "https://openrouter.ai/api/v1")
+	url_edit.text = "http://127.0.0.1:1234/v1"
+	model_edit.text = "local-llama"
+	tab_node.call(&"_on_cloud_apply_model_pressed", "custom")
+	check_fn.call(
+		str(data_store.get(&"provider")) == "custom"
+		and str(data_store.get(&"custom_base_url")) == "http://127.0.0.1:1234/v1"
+		and str(data_store.get(&"custom_model")) == "local-llama",
+		"Use ID auto-persists typed Custom URL instead of keeping OpenRouter default"
+	)
+
+	# 4. Malformed/blocked Custom URL shows inline validation error and blocks activation.
+	data_store.set(&"provider", "ollama")
+	data_store.set(&"custom_base_url", "https://openrouter.ai/api/v1")
+	url_edit.text = "http://192.168.1.50:1234/v1"
+	model_edit.text = "lan-model"
+	tab_node.call(&"_on_cloud_apply_model_pressed", "custom")
+	check_fn.call(
+		str(data_store.get(&"provider")) == "ollama"
+		and str(data_store.get(&"custom_base_url")) == "https://openrouter.ai/api/v1"
+		and status_lbl.text.to_lower().contains("loopback"),
+		"Blocked remote http:// Custom URL shows inline validation feedback and blocks activation"
+	)
+
+	# 5. OllamaClient.parse_endpoint_url cases.
+	var ep_port: Dictionary = (
+		oll_gd.call(&"parse_endpoint_url", "http://127.0.0.1:11435") as Dictionary
+		if oll_gd != null else {}
+	)
+	var ep_short: Dictionary = (
+		oll_gd.call(&"parse_endpoint_url", "127.0.0.1:11436") as Dictionary
+		if oll_gd != null else {}
+	)
+	var ep_v6: Dictionary = (
+		oll_gd.call(&"parse_endpoint_url", "http://[::1]:11437") as Dictionary
+		if oll_gd != null else {}
+	)
+	var ep_tls: Dictionary = (
+		oll_gd.call(&"parse_endpoint_url", "https://ollama.example.invalid:8443/sub/") as Dictionary
+		if oll_gd != null else {}
+	)
+	check_fn.call(
+		bool(ep_port.get("valid", false)) and int(ep_port.get("port", 0)) == 11435
+		and bool(ep_short.get("valid", false)) and int(ep_short.get("port", 0)) == 11436
+		and bool(ep_v6.get("valid", false)) and str(ep_v6.get("host", "")) == "::1"
+		and bool(ep_tls.get("valid", false)) and bool(ep_tls.get("use_tls", false))
+		and int(ep_tls.get("port", 0)) == 8443 and str(ep_tls.get("base_path", "")) == "/sub",
+		"OllamaClient.parse_endpoint_url parses custom port, shorthand, IPv6, and HTTPS proxy"
+	)
+
+	# 6. Ollama Server URL UI Save, Reset, remote launch guard, and persistence.
+	var oll_edit: LineEdit = tab_node.get(&"_ollama_url_edit") as LineEdit
+	var oll_status: Label = tab_node.get(&"_ollama_url_status_label") as Label
+	var launch_btn: Button = tab_node.get(&"_launch_serve_btn") as Button
+	var ollama_node: Node = ai_backend.get(&"ollama") as Node
+
+	oll_edit.text = "http://127.0.0.1:11435"
+	tab_node.call(&"_on_save_ollama_url_pressed")
+	data_store.call(&"_load_settings")
+	check_fn.call(
+		str(data_store.get(&"ollama_base_url")) == "http://127.0.0.1:11435"
+		and str(data_store.call(&"get_effective_ollama_base_url")) == "http://127.0.0.1:11435"
+		and launch_btn.visible,
+		"Ollama Server URL Save persists custom localhost port and keeps launch button visible"
+	)
+
+	oll_edit.text = "https://ollama.example.invalid/api-proxy"
+	tab_node.call(&"_on_save_ollama_url_pressed")
+	check_fn.call(
+		str(data_store.get(&"ollama_base_url")) == "https://ollama.example.invalid/api-proxy"
+		and not launch_btn.visible
+		and oll_status.visible
+		and ollama_node != null and int(ollama_node.call(&"launch_ollama_serve")) == -1,
+		"Remote HTTPS Ollama URL hides launch button, shows hint, and blocks launch_ollama_serve"
+	)
+
+	oll_edit.text = "http://192.168.1.99:11434"
+	tab_node.call(&"_on_save_ollama_url_pressed")
+	check_fn.call(
+		str(data_store.get(&"ollama_base_url")) == "https://ollama.example.invalid/api-proxy"
+		and oll_status.visible and oll_status.text.to_lower().contains("loopback"),
+		"Blocked remote http:// Ollama URL shows inline error without overwriting saved URL"
+	)
+
+	tab_node.call(&"_on_reset_ollama_url_pressed")
+	check_fn.call(
+		str(data_store.get(&"ollama_base_url")).is_empty()
+		and launch_btn.visible,
+		"Ollama Server URL Reset clears override and restores local default"
+	)
+
+	if ollama_node != null:
+		var tags_http: HTTPRequest = ollama_node.get(&"_tags_http") as HTTPRequest
+		if tags_http != null:
+			tags_http.cancel_request()
+	tab_node.free()
+	data_store.set(&"provider", prev_prov)
+	data_store.set(&"custom_base_url", prev_url)
+	data_store.set(&"custom_preset_name", prev_preset)
+	data_store.set(&"custom_model", prev_model)
+	data_store.set(&"ollama_base_url", prev_ollama_url)
+	data_store.call(&"save_settings")
