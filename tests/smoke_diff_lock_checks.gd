@@ -20,6 +20,7 @@ const NEW_LOC_KEYS: Array[String] = [
 ## Runs all diff inspector, selective restore, undo coordination, and locked SEQ checks.
 static func run_all(root: Node, data_store: Node, check_fn: Callable) -> void:
 	_test_script_diff_and_bbcode(check_fn)
+	_test_decoupled_beat_and_screenplay_restore(check_fn)
 	_test_treatment_structure_and_bible_diffs(check_fn)
 	_test_history_non_destructive_read(check_fn)
 	_test_renumber_locked_seqs(check_fn)
@@ -46,6 +47,108 @@ static func _test_script_diff_and_bbcode(check_fn: Callable) -> void:
 	check_fn.call(
 		bb.contains("[color=#F87171][s]- Old line [lb][lb]note [lb]1]]][/s][/color]"),
 		"ScriptDiff renders red strikethrough deletions with safe [lb] escaping"
+	)
+
+
+## Verifies apply_beat_restore and apply_screenplay_restore keep synopsis and scripts decoupled.
+static func _test_decoupled_beat_and_screenplay_restore(check_fn: Callable) -> void:
+	var snap: Dictionary = ProjectSchemaCls.create_game_project(
+		"p_snap", "Snap", "Chapter 1", 1, 2, 1, "Premise"
+	)
+	var s_cells: Dictionary = (((snap["chapters"] as Array)[0] as Dictionary)["matrix"] as Dictionary)[
+		"cells"
+	]
+	s_cells["a0_r0_c0"] = {
+		"beat_uid": "b_1", "seq_code": "0100", "custom_title": "Intro",
+		"beat_ids": [1], "synopsis": "Snap synopsis 1", "notes": "Snap legacy 1"
+	}
+	s_cells["a0_r0_c1"] = {
+		"beat_uid": "b_2", "seq_code": "0200", "custom_title": "Chase",
+		"beat_ids": [2], "synopsis": "Snap synopsis 2", "notes": "Snap legacy 2"
+	}
+	(snap["script"] as Dictionary)["beat_scripts"] = {
+		"ch_1::b_1": "INT. SNAP ONE - NIGHT\n",
+		"ch_1::b_2": "EXT. SNAP TWO - DAY\n"
+	}
+
+	var active: Dictionary = snap.duplicate(true)
+	var a_cells: Dictionary = (((active["chapters"] as Array)[0] as Dictionary)[
+		"matrix"
+	] as Dictionary)["cells"]
+	(a_cells["a0_r0_c0"] as Dictionary)["synopsis"] = "Active synopsis 1"
+	(a_cells["a0_r0_c0"] as Dictionary)["notes"] = "Active notes 1"
+	(a_cells["a0_r0_c1"] as Dictionary)["synopsis"] = "Active synopsis 2"
+	(a_cells["a0_r0_c1"] as Dictionary)["notes"] = "Active notes 2"
+	(active["script"] as Dictionary)["beat_scripts"] = {
+		"ch_1::b_1": "INT. ACTIVE ONE - NIGHT\n",
+		"ch_1::b_2": "EXT. ACTIVE TWO - DAY\n"
+	}
+
+	var beat_res: Dictionary = ScriptDiffCls.apply_beat_restore(active, snap, "ch_1", "b_1")
+	var br_cells: Dictionary = (((beat_res["chapters"] as Array)[0] as Dictionary)[
+		"matrix"
+	] as Dictionary)["cells"]
+	var br_c1: Dictionary = br_cells["a0_r0_c0"]
+	var br_bs: Dictionary = (beat_res["script"] as Dictionary)["beat_scripts"]
+	check_fn.call(
+		str(br_c1.get("synopsis", "")) == "Snap synopsis 1"
+		and str(br_c1.get("notes", "")) == "Active notes 1"
+		and str(br_bs.get("ch_1::b_1", "")) == "INT. SNAP ONE - NIGHT\n"
+		and str(br_bs.get("ch_1::b_2", "")) == "EXT. ACTIVE TWO - DAY\n",
+		"ScriptDiff.apply_beat_restore restores synopsis and script independently"
+	)
+
+	var scr_res: Dictionary = ScriptDiffCls.apply_screenplay_restore(active, snap)
+	var sr_cells: Dictionary = (((scr_res["chapters"] as Array)[0] as Dictionary)[
+		"matrix"
+	] as Dictionary)["cells"]
+	var sr_c1: Dictionary = sr_cells["a0_r0_c0"]
+	var sr_c2: Dictionary = sr_cells["a0_r0_c1"]
+	var sr_bs: Dictionary = (scr_res["script"] as Dictionary)["beat_scripts"]
+	check_fn.call(
+		str(sr_bs.get("ch_1::b_1", "")) == "INT. SNAP ONE - NIGHT\n"
+		and str(sr_bs.get("ch_1::b_2", "")) == "EXT. SNAP TWO - DAY\n"
+		and str(sr_c1.get("synopsis", "")) == "Active synopsis 1"
+		and str(sr_c1.get("notes", "")) == "Active notes 1"
+		and str(sr_c2.get("synopsis", "")) == "Active synopsis 2"
+		and str(sr_c2.get("notes", "")) == "Active notes 2",
+		"ScriptDiff.apply_screenplay_restore restores scripts without modifying cell synopsis/notes"
+	)
+
+	# Pre-migration snapshot lacking cell["synopsis"] and beat_scripts falls back to legacy notes.
+	var legacy_snap: Dictionary = ProjectSchemaCls.create_game_project(
+		"p_leg", "Legacy", "Chapter 1", 1, 2, 1, "Premise"
+	)
+	var l_cells: Dictionary = (((legacy_snap["chapters"] as Array)[0] as Dictionary)[
+		"matrix"
+	] as Dictionary)["cells"]
+	l_cells["a0_r0_c0"] = {
+		"beat_uid": "b_1", "seq_code": "0100", "custom_title": "Intro",
+		"beat_ids": [1], "notes": "INT. LEGACY SCENE - DAWN"
+	}
+	legacy_snap.erase("script")
+
+	var leg_beat: Dictionary = ScriptDiffCls.apply_beat_restore(active, legacy_snap, "ch_1", "b_1")
+	var lb_c1: Dictionary = ((((leg_beat["chapters"] as Array)[0] as Dictionary)[
+		"matrix"
+	] as Dictionary)["cells"] as Dictionary)["a0_r0_c0"]
+	var lb_bs: Dictionary = (leg_beat["script"] as Dictionary)["beat_scripts"]
+	check_fn.call(
+		str(lb_c1.get("synopsis", "")) == "INT. LEGACY SCENE - DAWN"
+		and str(lb_bs.get("ch_1::b_1", "")) == "INT. LEGACY SCENE - DAWN",
+		"ScriptDiff.apply_beat_restore falls back to legacy notes on pre-migration snapshots"
+	)
+
+	var leg_scr: Dictionary = ScriptDiffCls.apply_screenplay_restore(active, legacy_snap)
+	var ls_c1: Dictionary = ((((leg_scr["chapters"] as Array)[0] as Dictionary)[
+		"matrix"
+	] as Dictionary)["cells"] as Dictionary)["a0_r0_c0"]
+	var ls_bs: Dictionary = (leg_scr["script"] as Dictionary)["beat_scripts"]
+	check_fn.call(
+		str(ls_bs.get("ch_1::b_1", "")) == "INT. LEGACY SCENE - DAWN"
+		and str(ls_c1.get("synopsis", "")) == "Active synopsis 1"
+		and str(ls_c1.get("notes", "")) == "Active notes 1",
+		"ScriptDiff.apply_screenplay_restore falls back to legacy notes without editing cells"
 	)
 
 
@@ -172,11 +275,13 @@ static func _test_history_tab_and_selective_restore(
 	var cells1: Dictionary = (ch1["matrix"] as Dictionary)["cells"]
 	cells1["a0_r0_c0"] = {
 		"beat_uid": "b_1", "seq_code": "0100", "custom_title": "Opening",
-		"beat_ids": [1], "notes": "OLD BEAT 1 LINE", "locked": true
+		"beat_ids": [1], "synopsis": "OLD BEAT 1 SYNOPSIS", "notes": "OLD BEAT 1 LINE",
+		"locked": true
 	}
 	cells1["a0_r0_c1"] = {
 		"beat_uid": "b_2", "seq_code": "0110", "custom_title": "Chase",
-		"beat_ids": [2], "notes": "OLD BEAT 2 LINE", "locked": false
+		"beat_ids": [2], "synopsis": "OLD BEAT 2 SYNOPSIS", "notes": "OLD BEAT 2 LINE",
+		"locked": false
 	}
 	(p1["bible"] as Dictionary)["world"] = "World V1"
 	(ch1["ref_board"] as Dictionary)["zoom"] = 1.0
@@ -189,8 +294,8 @@ static func _test_history_tab_and_selective_restore(
 	var p2: Dictionary = data_store.call(&"load_project", pid)
 	var ch2: Dictionary = (p2["chapters"] as Array)[0]
 	var cells2: Dictionary = (ch2["matrix"] as Dictionary)["cells"]
-	(cells2["a0_r0_c0"] as Dictionary)["notes"] = "NEW BEAT 1 LINE"
-	(cells2["a0_r0_c1"] as Dictionary)["notes"] = "NEW BEAT 2 LINE"
+	(cells2["a0_r0_c0"] as Dictionary)["synopsis"] = "NEW BEAT 1 SYNOPSIS"
+	(cells2["a0_r0_c1"] as Dictionary)["synopsis"] = "NEW BEAT 2 SYNOPSIS"
 	(p2["bible"] as Dictionary)["world"] = "World V2"
 	(ch2["ref_board"] as Dictionary)["zoom"] = 2.5
 	(p2["script"] as Dictionary)["beat_scripts"] = {
@@ -226,12 +331,12 @@ static func _test_history_tab_and_selective_restore(
 	check_fn.call(
 		beat_ok
 		and str(ab_bs.get("ch_1::b_1", "")) == "OLD BEAT 1 LINE"
-		and str(ab_c1.get("notes", "")) == "OLD BEAT 1 LINE"
+		and str(ab_c1.get("synopsis", "")) == "OLD BEAT 1 SYNOPSIS"
 		and str(ab_bs.get("ch_1::b_2", "")) == "NEW BEAT 2 LINE"
 		and str((after_beat["bible"] as Dictionary).get("world", "")) == "World V2"
 		and absf(float((ab_ch["ref_board"] as Dictionary).get("zoom", 0.0)) - 2.5) < 0.01
 		and bool(ab_c1.get("locked", false)),
-		"Selective beat restore updates beat_scripts+notes and preserves Bible, RefBoard, Beat 2, lock"
+		"Selective beat restore updates beat_scripts+synopsis and preserves Bible, RefBoard, lock"
 	)
 
 	var full_ok: bool = bool(data_store.call(&"restore_full_from_history", 0))
