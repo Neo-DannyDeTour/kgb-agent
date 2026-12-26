@@ -32,6 +32,9 @@ const MAX_NEIGHBOR_EXCERPT_CHARS: int = 600
 ## Leading characters that spreadsheet apps interpret as formula triggers (CWE-1236).
 const CSV_FORMULA_PREFIXES: String = "=+-@\t\r"
 
+## Read-only snapshot of `{beat_id: {"en": ..., "ru": ...}}` for worker-thread title lookups.
+static var _beat_title_cache: Dictionary = {}
+
 ## Instrumentation counter incremented on each `parse_fountain_ast()` call (used by perf tests).
 static var _parse_fountain_ast_calls: int = 0
 
@@ -1681,14 +1684,36 @@ static func _scan_used_beat_uids(project: Dictionary, chapter: Dictionary) -> Di
 	return {"used": used, "next_seq": next_seq}
 
 
-## Safely looks up a beat title from the `DataStore` autoload without circular preloads.
+## Populates a read-only beat-title snapshot on the main thread for worker-thread exporters.
+static func set_beat_title_cache(beats_by_id: Dictionary) -> void:
+	var snap: Dictionary = {}
+	for k: Variant in beats_by_id.keys():
+		var b_var: Variant = beats_by_id[k]
+		if b_var is Dictionary:
+			var bd: Dictionary = b_var
+			var bid: int = int(k)
+			snap[bid] = {
+				"en": str(bd.get("title_en", "Beat #%d" % bid)),
+				"ru": str(bd.get("title_ru", ""))
+			}
+	_beat_title_cache = snap
+
+
+## Safely looks up a beat title without circular preloads or off-thread SceneTree access.
 static func _lookup_beat_title(beat_id: int, lang: String) -> String:
-	var loop: MainLoop = Engine.get_main_loop()
-	if loop is SceneTree:
-		var tree: SceneTree = loop
-		var ds: Node = tree.root.get_node_or_null(^"DataStore")
-		if ds != null and ds.has_method(&"get_beat_title"):
-			return str(ds.call(&"get_beat_title", beat_id, lang))
+	var cached_var: Variant = _beat_title_cache.get(beat_id)
+	if cached_var is Dictionary:
+		var cd: Dictionary = cached_var
+		var out: String = str(cd.get("ru", "")) if lang == "ru" else ""
+		var en_fallback: String = str(cd.get("en", "Beat #%d" % beat_id))
+		return en_fallback if out.is_empty() else out
+	if OS.get_thread_caller_id() == OS.get_main_thread_id():
+		var loop: MainLoop = Engine.get_main_loop()
+		if loop is SceneTree:
+			var tree: SceneTree = loop
+			var ds: Node = tree.root.get_node_or_null(^"DataStore")
+			if ds != null and ds.has_method(&"get_beat_title"):
+				return str(ds.call(&"get_beat_title", beat_id, lang))
 	return "Beat #%d" % beat_id
 
 

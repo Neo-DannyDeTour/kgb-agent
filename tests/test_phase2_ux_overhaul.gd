@@ -106,18 +106,24 @@ func _test_screenplay_explicit_disk_exports() -> void:
 		"Screenplay .pdf explicit export writes non-empty file starting with %PDF-1.4"
 	)
 
-	# 2. HTML explicit disk export
+	# 2. HTML explicit disk export (async)
 	tab.call(&"_on_export_menu_selected", 1)
 	tab.call(&"_on_export_file_selected", html_path)
+	var html_deadline: int = Time.get_ticks_msec() + 15000
+	while bool(tab.get(&"_export_busy")) and Time.get_ticks_msec() < html_deadline:
+		await process_frame
 	var html_txt: String = FileAccess.get_file_as_string(html_path) if FileAccess.file_exists(html_path) else ""
 	_check(
 		FileAccess.file_exists(html_path) and not html_txt.is_empty() and html_txt.contains("Testing exports."),
 		"Screenplay .html explicit export writes non-empty HTML file"
 	)
 
-	# 3. Markdown explicit disk export
+	# 3. Markdown explicit disk export (async)
 	tab.call(&"_on_export_menu_selected", 4)
 	tab.call(&"_on_export_file_selected", md_path)
+	var md_deadline: int = Time.get_ticks_msec() + 15000
+	while bool(tab.get(&"_export_busy")) and Time.get_ticks_msec() < md_deadline:
+		await process_frame
 	var md_txt: String = FileAccess.get_file_as_string(md_path) if FileAccess.file_exists(md_path) else ""
 	_check(
 		FileAccess.file_exists(md_path) and not md_txt.is_empty() and md_txt.contains("Testing exports."),

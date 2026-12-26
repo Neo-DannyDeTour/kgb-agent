@@ -177,6 +177,8 @@ const SecretStoreCls = preload("res://scripts/data/secret_store.gd")
 const AtomicJsonWriterCls = preload("res://scripts/data/atomic_json_writer.gd")
 const ScriptDiffCls = preload("res://scripts/data/script_diff.gd")
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
+const FdxCodecCls = preload("res://scripts/data/fdx_codec.gd")
+const NarrativeExporterCls = preload("res://scripts/data/exporters/narrative_exporter.gd")
 const DATA_DIR: String = "res://data/"
 const SETTINGS_PATH: String = "user://settings.cfg"
 const SESSIONS_DIR: String = "user://sessions"
@@ -327,6 +329,8 @@ var _secrets_save_count: int = 0
 var _bundle_task_ids: Array[int] = []
 var _bundle_staging_seq: int = 0
 var _pdf_export_task_ids: Array[int] = []
+var _screenplay_export_task_ids: Array[int] = []
+var _screenplay_import_task_ids: Array[int] = []
 
 ## Initializes user directories, loads settings, parses JSON data, and migrates legacy data.
 func _ready() -> void:
@@ -349,6 +353,8 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE:
 		wait_for_bundle_tasks()
 		wait_for_pdf_export_tasks()
+		wait_for_screenplay_export_tasks()
+		wait_for_screenplay_import_tasks()
 		if history != null:
 			history.flush()
 
@@ -356,6 +362,8 @@ func _notification(what: int) -> void:
 func _exit_tree() -> void:
 	wait_for_bundle_tasks()
 	wait_for_pdf_export_tasks()
+	wait_for_screenplay_export_tasks()
+	wait_for_screenplay_import_tasks()
 
 ## Builds the disk-bound provider API key dictionary, omitting env-sourced keys.
 func _build_disk_secrets() -> Dictionary:
@@ -1395,6 +1403,267 @@ func _invoke_pdf_export_callback(res: Dictionary, on_complete: Callable) -> void
 	if on_complete.is_valid():
 		on_complete.call(res)
 
+
+## Dispatches non-PDF screenplay or narrative engine export serialization and write to worker pool.
+func export_screenplay_text_async(
+	project: Dictionary,
+	fmt: String,
+	ext: String = "",
+	is_engine: bool = false,
+	chapter_filter_id: String = "",
+	lang: String = "",
+	filename_stem: String = "",
+	on_complete: Callable = Callable(),
+	allow_explicit_path: bool = false
+) -> int:
+	_reap_completed_screenplay_export_tasks()
+	var use_ext: String = ext.strip_edges().to_lower()
+	if use_ext.is_empty():
+		use_ext = (
+			NarrativeExporterCls.get_format_extension(fmt) if is_engine
+			else (fmt if fmt in ["fountain", "fdx", "md", "json", "csv"] else "html")
+		)
+	if project.is_empty():
+		call_deferred(
+			&"_invoke_screenplay_task_callback",
+			{"ok": false, "path": "", "ext": use_ext, "error": "Empty project"},
+			on_complete
+		)
+		return -1
+	var proj_copy: Dictionary = project.duplicate(true)
+	var use_lang: String = language if lang.is_empty() else lang
+	var stem: String = filename_stem.strip_edges()
+	if stem.is_empty():
+		stem = str(proj_copy.get("title", "screenplay")).strip_edges()
+	var dir_s: String = md_export_dir.strip_edges()
+	var target_dir: String = Tools.get_default_md_export_dir() if dir_s.is_empty() else dir_s
+	var task_ref: Dictionary = {"id": -1}
+	var task_id: int = WorkerThreadPool.add_task(
+		_worker_export_screenplay_text.bind(
+			proj_copy, fmt, use_ext, is_engine, chapter_filter_id, use_lang,
+			target_dir, stem, on_complete, task_ref, allow_explicit_path
+		),
+		false,
+		"ScreenplayTextExport"
+	)
+	task_ref["id"] = task_id
+	_screenplay_export_task_ids.append(task_id)
+	return task_id
+
+
+## Waits for all active non-PDF screenplay export worker tasks to finish and clears tracked IDs.
+func wait_for_screenplay_export_tasks() -> void:
+	for tid: int in _screenplay_export_task_ids:
+		WorkerThreadPool.wait_for_task_completion(tid)
+	_screenplay_export_task_ids.clear()
+
+
+## Returns the number of currently tracked non-PDF screenplay export worker tasks.
+func get_active_screenplay_export_task_count() -> int:
+	_reap_completed_screenplay_export_tasks()
+	return _screenplay_export_task_ids.size()
+
+
+## Reaps completed non-PDF screenplay export worker task IDs without blocking the main thread.
+func _reap_completed_screenplay_export_tasks() -> void:
+	for i: int in range(_screenplay_export_task_ids.size() - 1, -1, -1):
+		var tid: int = _screenplay_export_task_ids[i]
+		if WorkerThreadPool.is_task_completed(tid):
+			WorkerThreadPool.wait_for_task_completion(tid)
+			_screenplay_export_task_ids.remove_at(i)
+
+
+## Worker task serializing a non-PDF screenplay/narrative format and writing it to disk.
+func _worker_export_screenplay_text(
+	proj_copy: Dictionary,
+	fmt: String,
+	ext: String,
+	is_engine: bool,
+	chapter_filter_id: String,
+	use_lang: String,
+	target_dir: String,
+	stem: String,
+	on_complete: Callable,
+	task_ref: Dictionary,
+	allow_explicit_path: bool = false
+) -> void:
+	var content: String = ""
+	if is_engine:
+		content = NarrativeExporterCls.export_project(fmt, proj_copy, chapter_filter_id, use_lang)
+	else:
+		match ext:
+			"fountain":
+				content = ScreenplayModelCls.export_project_fountain(
+					proj_copy, chapter_filter_id, use_lang
+				)
+			"fdx":
+				content = FdxCodecCls.export_project_fdx(
+					proj_copy, chapter_filter_id, use_lang
+				)
+			"md":
+				content = ScreenplayModelCls.export_project_markdown(
+					proj_copy, chapter_filter_id, use_lang
+				)
+			"json":
+				content = ScreenplayModelCls.export_project_json(
+					proj_copy, chapter_filter_id, use_lang
+				)
+			"csv":
+				content = ScreenplayModelCls.export_project_csv(
+					proj_copy, chapter_filter_id, use_lang
+				)
+			_:
+				content = ScreenplayModelCls.export_project_printable_html(
+					proj_copy, chapter_filter_id, use_lang
+				)
+	var target_path: String = ""
+	if allow_explicit_path and _is_explicit_path(stem):
+		target_path = DataPathHelperCls.resolve_explicit_export_path(stem, ext)
+	else:
+		target_path = DataPathHelperCls.resolve_contained_export_path(target_dir, stem, ext)
+	if target_path.is_empty():
+		call_deferred(
+			&"_finish_export_screenplay_text_async",
+			{"ok": false, "path": "", "ext": ext, "error": "Invalid export path"},
+			on_complete,
+			task_ref
+		)
+		return
+	var file: FileAccess = FileAccess.open(target_path, FileAccess.WRITE)
+	if file == null:
+		call_deferred(
+			&"_finish_export_screenplay_text_async",
+			{"ok": false, "path": "", "ext": ext, "error": "Failed to open export file"},
+			on_complete,
+			task_ref
+		)
+		return
+	file.store_string(content)
+	file.close()
+	call_deferred(
+		&"_finish_export_screenplay_text_async",
+		{"ok": true, "path": target_path, "ext": ext, "error": ""},
+		on_complete,
+		task_ref
+	)
+
+
+## Main-thread completion handler for `export_screenplay_text_async`.
+func _finish_export_screenplay_text_async(
+	res: Dictionary,
+	on_complete: Callable,
+	task_ref: Dictionary
+) -> void:
+	_reap_completed_screenplay_export_tasks()
+	var tid: int = int(task_ref.get("id", -1))
+	if tid >= 0:
+		var idx: int = _screenplay_export_task_ids.find(tid)
+		if idx >= 0:
+			WorkerThreadPool.wait_for_task_completion(tid)
+			_screenplay_export_task_ids.remove_at(idx)
+	_invoke_screenplay_task_callback(res, on_complete)
+
+
+## Dispatches `.fdx` or `.fountain` file read and parse to `WorkerThreadPool`.
+func import_screenplay_async(
+	path: String,
+	on_complete: Callable = Callable()
+) -> int:
+	_reap_completed_screenplay_import_tasks()
+	var clean_path: String = path.strip_edges()
+	if clean_path.is_empty() or not FileAccess.file_exists(clean_path):
+		call_deferred(
+			&"_invoke_screenplay_task_callback",
+			{"ok": false, "error_code": "file_not_found", "error": "File not found"},
+			on_complete
+		)
+		return -1
+	var ext: String = clean_path.get_extension().to_lower()
+	if ext != "fdx" and ext != "fountain":
+		call_deferred(
+			&"_invoke_screenplay_task_callback",
+			{
+				"ok": false,
+				"error_code": "unsupported_ext",
+				"ext": ext,
+				"error": "Unsupported format .%s" % ext
+			},
+			on_complete
+		)
+		return -1
+	var task_ref: Dictionary = {"id": -1}
+	var task_id: int = WorkerThreadPool.add_task(
+		_worker_import_screenplay.bind(clean_path, ext, on_complete, task_ref),
+		false,
+		"ScreenplayImport"
+	)
+	task_ref["id"] = task_id
+	_screenplay_import_task_ids.append(task_id)
+	return task_id
+
+
+## Waits for all active screenplay import worker tasks to finish and clears tracked IDs.
+func wait_for_screenplay_import_tasks() -> void:
+	for tid: int in _screenplay_import_task_ids:
+		WorkerThreadPool.wait_for_task_completion(tid)
+	_screenplay_import_task_ids.clear()
+
+
+## Returns the number of currently tracked screenplay import worker tasks.
+func get_active_screenplay_import_task_count() -> int:
+	_reap_completed_screenplay_import_tasks()
+	return _screenplay_import_task_ids.size()
+
+
+## Reaps completed screenplay import worker task IDs without blocking the main thread.
+func _reap_completed_screenplay_import_tasks() -> void:
+	for i: int in range(_screenplay_import_task_ids.size() - 1, -1, -1):
+		var tid: int = _screenplay_import_task_ids[i]
+		if WorkerThreadPool.is_task_completed(tid):
+			WorkerThreadPool.wait_for_task_completion(tid)
+			_screenplay_import_task_ids.remove_at(i)
+
+
+## Worker task reading and parsing a `.fdx` or `.fountain` file off the main thread.
+func _worker_import_screenplay(
+	clean_path: String,
+	ext: String,
+	on_complete: Callable,
+	task_ref: Dictionary
+) -> void:
+	var text: String = FileAccess.get_file_as_string(clean_path)
+	var fallback_title: String = (
+		clean_path.get_file().get_basename().replace("_", " ").strip_edges()
+	)
+	var parsed: Dictionary = {}
+	if ext == "fdx":
+		parsed = FdxCodecCls.parse_fdx(text, fallback_title)
+	else:
+		parsed = ScreenplayModelCls.parse_fountain_import(text, fallback_title)
+	call_deferred(&"_finish_import_screenplay_async", parsed, on_complete, task_ref)
+
+
+## Main-thread completion handler for `import_screenplay_async`.
+func _finish_import_screenplay_async(
+	res: Dictionary,
+	on_complete: Callable,
+	task_ref: Dictionary
+) -> void:
+	_reap_completed_screenplay_import_tasks()
+	var tid: int = int(task_ref.get("id", -1))
+	if tid >= 0:
+		var idx: int = _screenplay_import_task_ids.find(tid)
+		if idx >= 0:
+			WorkerThreadPool.wait_for_task_completion(tid)
+			_screenplay_import_task_ids.remove_at(idx)
+	_invoke_screenplay_task_callback(res, on_complete)
+
+
+## Invokes an async screenplay export/import completion callback if it is still valid.
+func _invoke_screenplay_task_callback(res: Dictionary, on_complete: Callable) -> void:
+	if on_complete.is_valid():
+		on_complete.call(res)
+
 func _is_explicit_path(path: String) -> bool:
 	return ProjectSchemaCls.is_explicit_path(path)
 
@@ -1493,6 +1762,7 @@ func _rebuild_beat_caches() -> void:
 				var beat_dict: Dictionary = item
 				_all_beats_cache.append(beat_dict)
 				_beats_by_id[int(beat_dict.get("id", -1))] = beat_dict
+	ScreenplayModelCls.set_beat_title_cache(_beats_by_id)
 	_rebuild_clip_caches()
 
 ## Rebuilds cached custom-clip existence and per-beat clip counts without per-lookup disk I/O.

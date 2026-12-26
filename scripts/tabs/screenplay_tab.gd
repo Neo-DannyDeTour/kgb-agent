@@ -99,11 +99,15 @@ var _loading_ui: bool = false
 var _preview_full_mode: bool = false
 var _preview_stale: bool = false
 var _pending_export_ext: String = ""
+var _pending_export_fmt: String = ""
+var _pending_export_is_engine: bool = false
 var _pending_export_content: String = ""
 var _pending_export_binary: PackedByteArray = PackedByteArray()
 var _pending_pdf_opts: Dictionary = {}
 var _pending_import_data: Dictionary = {}
 var _pdf_export_busy: bool = false
+var _export_busy: bool = false
+var _import_busy: bool = false
 var _page_est_beat_lines: Dictionary = {}
 var _page_est_total_lines: int = 0
 var _page_est_scope_id: String = ""
@@ -1231,9 +1235,14 @@ func _strip_fountain_markers(line: String) -> String:
 		text = text.substr(0, text.length() - 4).strip_edges()
 	return text
 
-## Exports the current scoped project as screenplay or game-engine narrative format.
+## Returns true when any asynchronous screenplay export (PDF or non-PDF) is active.
+func _is_any_export_busy() -> bool:
+	return _pdf_export_busy or _export_busy
+
+
+## Queues format metadata and opens the save dialog without serializing on the main thread.
 func _export_script(fmt: String, force_engine: bool = false) -> void:
-	if _project.is_empty():
+	if _project.is_empty() or _is_any_export_busy():
 		return
 	_flush_all_dirty()
 	var stem: String = _build_export_stem()
@@ -1260,31 +1269,11 @@ func _export_script(fmt: String, force_engine: bool = false) -> void:
 		)
 	)
 	_pending_export_ext = ext
+	_pending_export_fmt = fmt
+	_pending_export_is_engine = is_eng
+	_pending_export_content = ""
 	_pending_export_binary = PackedByteArray()
-	_pending_export_content = (
-		NarrativeExporterCls.export_project(fmt, _project, _scope_chapter_id, DataStore.language)
-		if is_eng else (
-			ScreenplayModelCls.export_project_fountain(_project, _scope_chapter_id, DataStore.language)
-			if ext == "fountain" else (
-				FdxCodecCls.export_project_fdx(_project, _scope_chapter_id, DataStore.language)
-				if ext == "fdx" else (
-					ScreenplayModelCls.export_project_markdown(_project, _scope_chapter_id, DataStore.language)
-					if ext == "md" else (
-						ScreenplayModelCls.export_project_json(
-							_project, _scope_chapter_id, DataStore.language
-						) if ext == "json" else (
-							ScreenplayModelCls.export_project_csv(
-								_project, _scope_chapter_id, DataStore.language
-							) if ext == "csv"
-							else ScreenplayModelCls.export_project_printable_html(
-								_project, _scope_chapter_id, DataStore.language
-							)
-						)
-					)
-				)
-			)
-		)
-	)
+	_pending_pdf_opts = {}
 	var export_dir: String = DataStore.md_export_dir.strip_edges()
 	if export_dir.is_empty():
 		export_dir = DataStore.Tools.get_default_md_export_dir()
@@ -1297,10 +1286,12 @@ func _export_script(fmt: String, force_engine: bool = false) -> void:
 	_export_dialog.current_file = "%s.%s" % [stem, ext]
 	_export_dialog.popup_centered()
 
-## Writes the queued screenplay export (text or async/binary PDF) to the chosen path.
+## Dispatches the queued screenplay export (PDF or non-PDF text) to the chosen path.
 func _on_export_file_selected(path: String) -> void:
 	var target_path: String = path.strip_edges()
 	var ext: String = _pending_export_ext
+	var fmt: String = _pending_export_fmt
+	var is_eng: bool = _pending_export_is_engine
 	var content: String = _pending_export_content
 	var binary_data: PackedByteArray = _pending_export_binary
 	var pdf_opts: Dictionary = _pending_pdf_opts.duplicate(true)
@@ -1309,11 +1300,8 @@ func _on_export_file_selected(path: String) -> void:
 		return
 	if not target_path.to_lower().ends_with("." + ext):
 		target_path += "." + ext
-	var parent_dir: String = ProjectSettings.globalize_path(target_path).get_base_dir()
-	if not parent_dir.is_empty():
-		DirAccess.make_dir_recursive_absolute(parent_dir)
 	if ext == "pdf" and binary_data.is_empty() and not pdf_opts.is_empty():
-		if _project.is_empty() or _pdf_export_busy:
+		if _project.is_empty() or _is_any_export_busy():
 			return
 		_pdf_export_busy = true
 		if is_instance_valid(_export_menu_btn):
@@ -1324,6 +1312,21 @@ func _on_export_file_selected(path: String) -> void:
 			pdf_opts, target_path, _on_pdf_export_completed, true
 		)
 		return
+	if not fmt.is_empty() and content.is_empty() and binary_data.is_empty():
+		if _project.is_empty() or _is_any_export_busy():
+			return
+		_export_busy = true
+		if is_instance_valid(_export_menu_btn):
+			_export_menu_btn.disabled = true
+		_set_status(Loc.t("status_exporting_file") % ext, false)
+		DataStore.export_screenplay_text_async(
+			_project, fmt, ext, is_eng, _scope_chapter_id, DataStore.language,
+			target_path, _on_text_export_completed, true
+		)
+		return
+	var parent_dir: String = ProjectSettings.globalize_path(target_path).get_base_dir()
+	if not parent_dir.is_empty():
+		DirAccess.make_dir_recursive_absolute(parent_dir)
 	if ext == "pdf" or not binary_data.is_empty():
 		var saved_bin: String = DataStore.export_binary_file(target_path, ext, binary_data, true)
 		_set_status(
@@ -1338,8 +1341,12 @@ func _on_export_file_selected(path: String) -> void:
 		else Loc.t("status_exported_file") % saved_path,
 		saved_path.is_empty()
 	)
+
+
 func _on_export_dialog_canceled() -> void:
 	_pending_export_ext = ""
+	_pending_export_fmt = ""
+	_pending_export_is_engine = false
 	_pending_export_content = ""
 	_pending_export_binary = PackedByteArray()
 	_pending_pdf_opts = {}
@@ -1347,7 +1354,7 @@ func _on_export_dialog_canceled() -> void:
 
 ## Opens the native PDF export options dialog.
 func _on_export_pdf_pressed() -> void:
-	if _project.is_empty() or _pdf_export_busy:
+	if _project.is_empty() or _is_any_export_busy():
 		return
 	FocusLifecycleCls.open_modal(
 		_pdf_export_dialog, _pdf_export_dialog.get_ok_button(), _export_menu_btn
@@ -1356,7 +1363,7 @@ func _on_export_pdf_pressed() -> void:
 
 ## Queues PDF export options and opens the save dialog to choose destination before worker export.
 func _on_pdf_export_confirmed() -> void:
-	if _project.is_empty() or _pdf_export_busy:
+	if _project.is_empty() or _is_any_export_busy():
 		return
 	_flush_all_dirty()
 	var opts: Dictionary = {
@@ -1368,6 +1375,8 @@ func _on_pdf_export_confirmed() -> void:
 		"include_seq_headings": _pdf_headings_chk.button_pressed
 	}
 	_pending_export_ext = "pdf"
+	_pending_export_fmt = ""
+	_pending_export_is_engine = false
 	_pending_export_content = ""
 	_pending_export_binary = PackedByteArray()
 	_pending_pdf_opts = opts
@@ -1391,13 +1400,31 @@ func _on_pdf_export_completed(res: Dictionary) -> void:
 		return
 	_pdf_export_busy = false
 	if is_instance_valid(_export_menu_btn):
-		_export_menu_btn.disabled = false
+		_export_menu_btn.disabled = _is_any_export_busy()
 	var ok: bool = bool(res.get("ok", false))
 	var saved_path: String = str(res.get("path", ""))
 	var succeeded: bool = ok and not saved_path.is_empty()
 	_set_status(
 		Loc.t("status_exported_file") % saved_path if succeeded
 		else Loc.t("status_export_failed") % "pdf",
+		not succeeded
+	)
+
+
+## Updates UI state and status bar when asynchronous non-PDF export finishes on the main thread.
+func _on_text_export_completed(res: Dictionary) -> void:
+	if not is_instance_valid(self):
+		return
+	_export_busy = false
+	if is_instance_valid(_export_menu_btn):
+		_export_menu_btn.disabled = _is_any_export_busy()
+	var ok: bool = bool(res.get("ok", false))
+	var saved_path: String = str(res.get("path", ""))
+	var ext: String = str(res.get("ext", ""))
+	var succeeded: bool = ok and not saved_path.is_empty()
+	_set_status(
+		Loc.t("status_exported_file") % saved_path if succeeded
+		else Loc.t("status_export_failed") % ext,
 		not succeeded
 	)
 
@@ -1512,7 +1539,7 @@ func _on_scope_selected(index: int) -> void:
 
 ## Opens the file picker to import a `.fountain` or `.fdx` screenplay into the active project.
 func _on_import_pressed() -> void:
-	if _project.is_empty():
+	if _project.is_empty() or _import_busy:
 		return
 	_flush_all_dirty()
 	var export_dir: String = DataStore.md_export_dir.strip_edges()
@@ -1522,8 +1549,10 @@ func _on_import_pressed() -> void:
 	FocusLifecycleCls.open_modal(_import_dialog, null, _import_btn)
 
 
-## Parses the selected `.fountain` or `.fdx` file and prompts for New Chapter vs Append.
+## Validates the selected `.fountain` or `.fdx` file and dispatches parsing to WorkerThreadPool.
 func _on_import_file_selected(path: String) -> void:
+	if _import_busy:
+		return
 	var clean_path: String = path.strip_edges()
 	if clean_path.is_empty() or not FileAccess.file_exists(clean_path):
 		_set_status(
@@ -1531,20 +1560,27 @@ func _on_import_file_selected(path: String) -> void:
 		)
 		return
 	var ext: String = clean_path.get_extension().to_lower()
-	var text: String = FileAccess.get_file_as_string(clean_path)
-	var fallback_title: String = clean_path.get_file().get_basename().replace("_", " ").strip_edges()
-	var parsed: Dictionary = {}
-	if ext == "fdx":
-		parsed = FdxCodecCls.parse_fdx(text, fallback_title)
-	elif ext == "fountain":
-		parsed = ScreenplayModelCls.parse_fountain_import(text, fallback_title)
-	else:
+	if ext != "fdx" and ext != "fountain":
 		_set_status(
 			Loc.t("script_import_err_fmt")
 			% (Loc.t("script_import_err_unsupported_ext_fmt") % ext),
 			true
 		)
 		return
+	_import_busy = true
+	if is_instance_valid(_import_btn):
+		_import_btn.disabled = true
+	_set_status(Loc.t("status_importing_script"), false)
+	DataStore.import_screenplay_async(clean_path, _on_import_completed)
+
+
+## Handles parsed screenplay import payload on the main thread and opens the import mode dialog.
+func _on_import_completed(parsed: Dictionary) -> void:
+	if not is_instance_valid(self):
+		return
+	_import_busy = false
+	if is_instance_valid(_import_btn):
+		_import_btn.disabled = false
 	if not bool(parsed.get("ok", false)):
 		_set_status(
 			Loc.t("script_import_err_fmt")

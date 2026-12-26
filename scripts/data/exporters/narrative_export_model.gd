@@ -638,18 +638,11 @@ static func _get_beat_script_text(beat_scripts: Dictionary, key: String) -> Stri
 	return ""
 
 
-## Resolves KGB beat titles via DataStore autoload if available in the scene tree.
+## Resolves KGB beat titles via thread-safe ScreenplayModel cache (falling back to DataStore).
 static func _build_kgb_beat_refs(beat_ids: Array[int], use_lang: String) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	var ds: Node = null
-	var loop: MainLoop = Engine.get_main_loop()
-	if loop is SceneTree:
-		var tree: SceneTree = loop
-		ds = tree.root.get_node_or_null(^"DataStore")
 	for bid: int in beat_ids:
-		var b_title: String = "Beat #%d" % bid
-		if ds != null and ds.has_method(&"get_beat_title"):
-			b_title = str(ds.call(&"get_beat_title", bid, use_lang))
+		var b_title: String = ScreenplayModelCls._lookup_beat_title(bid, use_lang)
 		out.append({"id": bid, "title": b_title})
 	return out
 

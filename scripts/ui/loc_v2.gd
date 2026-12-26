@@ -1392,6 +1392,14 @@ const STRINGS_V2: Dictionary = {
 		"en": "Exporting PDF...",
 		"ru": "Экспорт PDF..."
 	},
+	"status_exporting_file": {
+		"en": "Exporting .%s...",
+		"ru": "Экспорт .%s..."
+	},
+	"status_importing_script": {
+		"en": "Importing screenplay...",
+		"ru": "Импорт сценария..."
+	},
 	"status_importing_bundle": {
 		"en": "Importing project...",
 		"ru": "Импорт проекта..."
