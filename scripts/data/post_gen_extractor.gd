@@ -30,6 +30,14 @@ const CYRILLIC_MAP: Dictionary = {
 	"ъ": "", "ы": "y", "ь": "", "э": "e", "ю": "yu", "я": "ya"
 }
 
+static var _rx_beat: RegEx = null
+static var _rx_num: RegEx = null
+static var _rx_seq: RegEx = null
+static var _rx_hash: RegEx = null
+static var _rx_id_only: RegEx = null
+static var _regex_compile_count: int = 0
+static var _extract_from_imported_project_calls: int = 0
+
 
 ## Returns true if `proposals` contains at least one actionable entity, tag, or beat update.
 static func has_proposals(proposals: Dictionary) -> bool:
@@ -52,7 +60,7 @@ static func extract_from_fountain_beat(
 	var state: Dictionary = _make_extract_state(project)
 	var ch_id: String = str(beat.get("chapter_id", ""))
 	var coord: String = str(beat.get("coord", ""))
-	var cell: Dictionary = _find_cell_in_project(project, ch_id, coord)
+	var cell: Dictionary = _find_cell_in_chapter_index(state["chapter_index"], ch_id, coord)
 	_extract_fountain_into_proposals(fountain_text, beat, cell, state, proposals)
 	return proposals
 
@@ -70,22 +78,22 @@ static func extract_from_narrative_output(
 	var clean_text: String = output_text.strip_edges()
 	if clean_text.is_empty():
 		return proposals
-	var ch: Dictionary = _find_chapter(project, chapter_id)
-	if ch.is_empty():
+	var chapter_index: Dictionary = _build_chapter_index(project)
+	if not chapter_index.has(chapter_id):
 		return proposals
 	var seq: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(project, chapter_id)
 	if seq.is_empty():
 		return proposals
 	var segments: Array[Dictionary] = segment_narrative_beats(clean_text, seq)
 	var beat_updates: Array = proposals["beat_updates"]
-	var state: Dictionary = _make_extract_state(project)
+	var state: Dictionary = _make_extract_state(project, chapter_index)
 	for seg: Dictionary in segments:
 		var card_idx: int = int(seg.get("beat_index", -1))
 		if card_idx < 0 or card_idx >= seq.size():
 			continue
 		var card: Dictionary = seq[card_idx]
 		var coord: String = str(card.get("coord", ""))
-		var cell: Dictionary = _find_cell_in_project(project, chapter_id, coord)
+		var cell: Dictionary = _find_cell_in_chapter_index(chapter_index, chapter_id, coord)
 		var proposed_notes: String = str(seg.get("body", "")).strip_edges()
 		var proposed_title: String = str(seg.get("title", "")).strip_edges()
 		if proposed_notes.is_empty() and proposed_title.is_empty():
@@ -120,8 +128,10 @@ static func extract_from_narrative_output(
 
 ## Extracts characters, locations, and per-beat entity tags across an imported project.
 static func extract_from_imported_project(project: Dictionary) -> Dictionary:
+	_extract_from_imported_project_calls += 1
 	var proposals: Dictionary = _make_empty_proposals(project, "import")
 	var state: Dictionary = _make_extract_state(project)
+	var chapter_index: Dictionary = state["chapter_index"]
 	var beats: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(project, "")
 	var script_var: Variant = project.get("script")
 	var beat_scripts: Dictionary = {}
@@ -139,7 +149,7 @@ static func extract_from_imported_project(project: Dictionary) -> Dictionary:
 			body = str(beat.get("notes", "")).strip_edges()
 		if body.is_empty():
 			continue
-		var cell: Dictionary = _find_cell_in_project(project, ch_id, coord)
+		var cell: Dictionary = _find_cell_in_chapter_index(chapter_index, ch_id, coord)
 		_extract_fountain_into_proposals(body, beat, cell, state, proposals)
 	return proposals
 
@@ -153,6 +163,7 @@ static func apply_approved_sync(
 	var created_entities: Array[Dictionary] = []
 	var candidate_to_id: Dictionary = {}
 	var existing_lookup: Dictionary = _build_existing_entity_lookup(project)
+	var chapter_index: Dictionary = _build_chapter_index(project)
 	var tags_added: int = 0
 	var beats_updated: int = 0
 
@@ -190,7 +201,7 @@ static func apply_approved_sync(
 			continue
 		var ch_id: String = str(tag_item.get("chapter_id", ""))
 		var coord: String = str(tag_item.get("coord", ""))
-		var cell: Dictionary = _find_cell_in_project(project, ch_id, coord)
+		var cell: Dictionary = _find_cell_in_chapter_index(chapter_index, ch_id, coord)
 		if cell.is_empty():
 			continue
 		var tag_key: String = str(tag_item.get("tag_key", "character_ids"))
@@ -199,7 +210,7 @@ static func apply_approved_sync(
 
 	var app_updates: Array = _to_dict_array(approved.get("beat_updates"))
 	for upd: Dictionary in app_updates:
-		if _apply_beat_update(project, upd):
+		if _apply_beat_update(project, upd, chapter_index):
 			beats_updated += 1
 
 	var changed: bool = (
@@ -220,11 +231,12 @@ static func segment_narrative_beats(
 	planned_beats: Array[Dictionary]
 ) -> Array[Dictionary]:
 	var lines: PackedStringArray = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+	var beats_index: Dictionary = _build_planned_beats_index(planned_beats)
 	var raw_sections: Array[Dictionary] = []
 	var cur: Dictionary = {}
 	for raw_line: String in lines:
 		var trimmed: String = raw_line.strip_edges()
-		var hdr: Dictionary = _parse_beat_section_header(trimmed, planned_beats)
+		var hdr: Dictionary = _parse_beat_section_header(trimmed, beats_index)
 		if not hdr.is_empty():
 			if not cur.is_empty():
 				raw_sections.append(cur)
@@ -306,17 +318,39 @@ static func _make_empty_proposals(project: Dictionary, source_mode: String) -> D
 	}
 
 
-## Initializes deduplication tables for a single extraction pass.
-static func _make_extract_state(project: Dictionary) -> Dictionary:
+## Generates a unique lowercase `[a-z0-9_]` slug against a `{slug: true}` set.
+static func _make_candidate_slug_from_set(
+	display_name: String,
+	used_slugs: Dictionary
+) -> String:
+	var base: String = EntityRegistryCls.sanitize_slug(display_name)
+	if base.is_empty():
+		base = EntityRegistryCls.sanitize_slug(_transliterate_cyrillic(display_name))
+	if base.is_empty():
+		base = "entity"
+	return EntityRegistryCls.make_unique_slug_from_set(base, used_slugs)
+
+
+## Initializes deduplication tables and lookup indexes for a single extraction pass.
+static func _make_extract_state(
+	project: Dictionary,
+	chapter_index: Dictionary = {}
+) -> Dictionary:
+	var ch_idx: Dictionary = (
+		chapter_index if not chapter_index.is_empty() else _build_chapter_index(project)
+	)
+	var existing_entities: Array = EntityRegistryCls.get_entities(project)
 	return {
 		"existing_lookup": _build_existing_entity_lookup(project),
-		"existing_entities": EntityRegistryCls.get_entities(project).duplicate(false),
+		"used_slugs": EntityRegistryCls.build_used_slug_set(existing_entities),
+		"chapter_index": ch_idx,
+		"cell_tag_sets": {},
 		"seen_new_keys": {},
 		"seen_beat_tags": {}
 	}
 
 
-## Extracts speakers and scene headings from Fountain text into `proposals`.
+## Extracts speakers and scene headings from Fountain text into `proposals` in one AST pass.
 static func _extract_fountain_into_proposals(
 	fountain_text: String,
 	beat: Dictionary,
@@ -324,28 +358,26 @@ static func _extract_fountain_into_proposals(
 	state: Dictionary,
 	proposals: Dictionary
 ) -> void:
-	var blocks: Array[Dictionary] = ScreenplayModelCls.parse_fountain_blocks(fountain_text)
+	if fountain_text.strip_edges().is_empty():
+		return
+	var tokens: Array[Dictionary] = ScreenplayModelCls.parse_fountain_ast(fountain_text)
 	var speakers: Array[String] = []
+	var seen_speakers: Dictionary = {}
 	var locations: Array[String] = []
-	for blk: Dictionary in blocks:
-		var btype: String = str(blk.get("type", ""))
-		if btype == "scene_heading":
-			var loc_name: String = extract_location_name(str(blk.get("text", "")))
-			if not loc_name.is_empty() and not locations.has(loc_name):
+	var seen_locations: Dictionary = {}
+	for tok: Dictionary in tokens:
+		var ttype: String = str(tok.get("type", ""))
+		if ttype == "scene_heading":
+			var loc_name: String = extract_location_name(str(tok.get("text", "")))
+			if not loc_name.is_empty() and not seen_locations.has(loc_name):
+				seen_locations[loc_name] = true
 				locations.append(loc_name)
-		elif btype == "dialogue":
-			var raw_sp: String = str(blk.get("character", ""))
+		elif ttype == "character":
+			var raw_sp: String = str(tok.get("text", ""))
 			var norm_sp: String = ScreenplayModelCls._normalize_speaker_cue(raw_sp)
-			if not norm_sp.is_empty() and not speakers.has(norm_sp):
+			if not norm_sp.is_empty() and not seen_speakers.has(norm_sp):
+				seen_speakers[norm_sp] = true
 				speakers.append(norm_sp)
-	# Also scan via ScreenplayModel._check_beat_speaker_cues to catch standalone cues.
-	var unk_speakers: Array[Dictionary] = []
-	var unk_issues: Array[Dictionary] = []
-	ScreenplayModelCls._check_beat_speaker_cues(beat, fountain_text, {}, unk_speakers, unk_issues)
-	for u_item: Dictionary in unk_speakers:
-		var sp: String = str(u_item.get("speaker", "")).strip_edges()
-		if not sp.is_empty() and not speakers.has(sp):
-			speakers.append(sp)
 	for sp_raw: String in speakers:
 		var sp_name: String = _format_display_name(sp_raw)
 		_record_entity_candidate("character", sp_name, sp_raw, beat, cell, state, proposals)
@@ -385,7 +417,7 @@ static func _record_entity_candidate(
 		var eid: String = str(matched_ent.get("id", ""))
 		var m_type: String = str(matched_ent.get("type", etype))
 		var m_tag_key: String = str(EntityRegistryCls.TYPE_TO_TAG_KEY.get(m_type, "character_ids"))
-		if _cell_already_has_tag(cell, m_tag_key, eid):
+		if _cell_already_has_tag_cached(cell, ch_id, coord, m_tag_key, eid, state):
 			return
 		var btag_key: String = "%s::%s::id::%s" % [ch_id, coord, eid]
 		var seen_tags: Dictionary = state["seen_beat_tags"]
@@ -410,8 +442,8 @@ static func _record_entity_candidate(
 	var ckey: String = "%s::%s" % [etype, norm_key]
 	var seen_new: Dictionary = state["seen_new_keys"]
 	if not seen_new.has(ckey):
-		var ex_list: Array = state["existing_entities"]
-		var slug: String = make_candidate_slug(display_name, ex_list)
+		var used_slugs: Dictionary = state["used_slugs"]
+		var slug: String = _make_candidate_slug_from_set(display_name, used_slugs)
 		var cand: Dictionary = {
 			"candidate_key": ckey,
 			"type": etype,
@@ -423,7 +455,7 @@ static func _record_entity_candidate(
 			"is_unregistered": true
 		}
 		seen_new[ckey] = cand
-		ex_list.append({"id": "", "slug": slug})
+		used_slugs[slug] = true
 		var target_key: String = "new_characters" if etype == "character" else "new_locations"
 		(proposals[target_key] as Array).append(cand)
 
@@ -469,10 +501,76 @@ static func _build_existing_entity_lookup(project: Dictionary) -> Dictionary:
 	return lookup
 
 
-## Parses a beat heading line in EN/RU and matches it to an index in `planned_beats`.
+## Compiles a regular expression once and records the compilation count.
+static func _compile_regex(pattern: String) -> RegEx:
+	var rx: RegEx = RegEx.new()
+	if rx.compile(pattern) == OK:
+		_regex_compile_count += 1
+		return rx
+	return null
+
+
+## Returns the lazily compiled Beat/Бит section header RegEx.
+static func _get_rx_beat() -> RegEx:
+	if _rx_beat == null:
+		_rx_beat = _compile_regex("^(?:beat|бит)\\s*(#)?(\\d+)(?:\\s*[:.\\-—–\\)]\\s*(.*))?$")
+	return _rx_beat
+
+
+## Returns the lazily compiled numbered heading RegEx.
+static func _get_rx_num() -> RegEx:
+	if _rx_num == null:
+		_rx_num = _compile_regex("^(\\d+)[\\.\\)]\\s+(.+)$")
+	return _rx_num
+
+
+## Returns the lazily compiled embedded SEQ code RegEx.
+static func _get_rx_seq() -> RegEx:
+	if _rx_seq == null:
+		_rx_seq = _compile_regex("(?i)seq\\.\\s*([0-9]+[a-z]?)")
+	return _rx_seq
+
+
+## Returns the lazily compiled embedded `#<id>` RegEx.
+static func _get_rx_hash() -> RegEx:
+	if _rx_hash == null:
+		_rx_hash = _compile_regex("#(\\d+)")
+	return _rx_hash
+
+
+## Returns the lazily compiled ID-only `#<id>` title RegEx.
+static func _get_rx_id_only() -> RegEx:
+	if _rx_id_only == null:
+		_rx_id_only = _compile_regex("^#\\d+$")
+	return _rx_id_only
+
+
+## Builds O(1) lookup tables for `planned_beats` by uppercase `seq_code` and KGB `beat_id`.
+static func _build_planned_beats_index(planned_beats: Array[Dictionary]) -> Dictionary:
+	var by_seq: Dictionary = {}
+	var by_kgb_id: Dictionary = {}
+	for i: int in range(planned_beats.size()):
+		var beat: Dictionary = planned_beats[i]
+		var seq_key: String = str(beat.get("seq_code", "")).strip_edges().to_upper()
+		if not seq_key.is_empty() and not by_seq.has(seq_key):
+			by_seq[seq_key] = i
+		var bids_var: Variant = beat.get("beat_ids")
+		if bids_var is Array:
+			for b_var: Variant in (bids_var as Array):
+				var bid: int = int(b_var)
+				if not by_kgb_id.has(bid):
+					by_kgb_id[bid] = i
+	return {
+		"by_seq": by_seq,
+		"by_kgb_id": by_kgb_id,
+		"count": planned_beats.size()
+	}
+
+
+## Parses a beat heading line in EN/RU and matches it to an index using `beats_index`.
 static func _parse_beat_section_header(
 	trimmed: String,
-	planned_beats: Array[Dictionary]
+	beats_index: Dictionary
 ) -> Dictionary:
 	if trimmed.is_empty():
 		return {}
@@ -490,32 +588,32 @@ static func _parse_beat_section_header(
 	if lower.begins_with("seq."):
 		var rest: String = clean.substr(4).strip_edges()
 		var seq_tok: String = _first_token(rest)
-		var idx: int = _match_beat_by_seq(seq_tok, planned_beats)
+		var idx: int = _match_beat_by_seq_indexed(seq_tok, beats_index)
 		if idx >= 0:
 			var remainder: String = _strip_leading_separator(rest.substr(seq_tok.length()))
 			return _split_header_title_and_body(idx, remainder)
 
 	# 2. Explicit "Beat #N" / "Бит #N" / "Beat N:" / "Бит N:" heading.
-	var rx_beat: RegEx = RegEx.new()
-	if rx_beat.compile("^(?:beat|бит)\\s*(#)?(\\d+)(?:\\s*[:.\\-—–\\)]\\s*(.*))?$") == OK:
+	var rx_beat: RegEx = _get_rx_beat()
+	if rx_beat != null:
 		var m: RegExMatch = rx_beat.search(lower)
 		if m != null:
 			var has_hash: bool = not m.get_string(1).is_empty()
 			var num: int = int(m.get_string(2))
 			var rest_offset: int = m.get_start(3)
 			var tail: String = clean.substr(rest_offset).strip_edges() if rest_offset >= 0 else ""
-			var idx: int = _match_beat_by_id_or_ordinal(num, has_hash, planned_beats)
+			var idx: int = _match_beat_by_id_or_ordinal(num, has_hash, beats_index)
 			if idx >= 0:
 				return _split_header_title_and_body(idx, tail)
 
 	# 3. Numbered list heading "1. ..." / "1) ..." (optionally referencing `#<id>`).
-	var rx_num: RegEx = RegEx.new()
-	if rx_num.compile("^(\\d+)[\\.\\)]\\s+(.+)$") == OK:
+	var rx_num: RegEx = _get_rx_num()
+	if rx_num != null:
 		var m2: RegExMatch = rx_num.search(clean)
 		if m2 != null:
 			var ordinal: int = int(m2.get_string(1))
 			var tail2: String = m2.get_string(2).strip_edges()
-			var idx2: int = _match_numbered_heading(ordinal, tail2, planned_beats)
+			var idx2: int = _match_numbered_heading(ordinal, tail2, beats_index)
 			if idx2 >= 0:
 				return _split_header_title_and_body(idx2, tail2)
 
@@ -526,23 +624,24 @@ static func _parse_beat_section_header(
 static func _match_numbered_heading(
 	ordinal: int,
 	tail: String,
-	planned_beats: Array[Dictionary]
+	beats_index: Dictionary
 ) -> int:
-	var rx_seq: RegEx = RegEx.new()
-	if rx_seq.compile("(?i)seq\\.\\s*([0-9]+[a-z]?)") == OK:
+	var rx_seq: RegEx = _get_rx_seq()
+	if rx_seq != null:
 		var ms: RegExMatch = rx_seq.search(tail)
 		if ms != null:
-			var by_seq: int = _match_beat_by_seq(ms.get_string(1), planned_beats)
+			var by_seq: int = _match_beat_by_seq_indexed(ms.get_string(1), beats_index)
 			if by_seq >= 0:
 				return by_seq
-	var rx_hash: RegEx = RegEx.new()
-	if rx_hash.compile("#(\\d+)") == OK:
+	var rx_hash: RegEx = _get_rx_hash()
+	if rx_hash != null:
 		var mh: RegExMatch = rx_hash.search(tail)
 		if mh != null:
-			var by_id: int = _match_beat_by_kgb_id(int(mh.get_string(1)), planned_beats)
+			var by_id: int = _match_beat_by_kgb_id_indexed(int(mh.get_string(1)), beats_index)
 			if by_id >= 0:
 				return by_id
-	if ordinal >= 1 and ordinal <= planned_beats.size():
+	var count: int = int(beats_index.get("count", 0))
+	if ordinal >= 1 and ordinal <= count:
 		return ordinal - 1
 	return -1
 
@@ -568,9 +667,10 @@ static func _split_header_title_and_body(beat_idx: int, raw_tail: String) -> Dic
 		else:
 			inline_body = tail
 	# Strip leading KGB `#N` prefix from proposed title if it only repeats the beat ID.
-	var rx_id_only: RegEx = RegEx.new()
-	if rx_id_only.compile("^#\\d+$") == OK and rx_id_only.search(title) != null:
-		title = ""
+	if not title.is_empty():
+		var rx_id_only: RegEx = _get_rx_id_only()
+		if rx_id_only != null and rx_id_only.search(title) != null:
+			title = ""
 	return {
 		"beat_index": beat_idx,
 		"title": title,
@@ -578,48 +678,50 @@ static func _split_header_title_and_body(beat_idx: int, raw_tail: String) -> Dic
 	}
 
 
-## Matches a beat card by its `seq_code` (case-insensitive).
-static func _match_beat_by_seq(seq_code: String, planned_beats: Array[Dictionary]) -> int:
+## Matches a beat card by its `seq_code` (case-insensitive) using `beats_index`.
+static func _match_beat_by_seq_indexed(seq_code: String, beats_index: Dictionary) -> int:
 	var target: String = seq_code.strip_edges().to_upper()
 	if target.is_empty():
 		return -1
-	for i: int in range(planned_beats.size()):
-		if str(planned_beats[i].get("seq_code", "")).strip_edges().to_upper() == target:
-			return i
-	return -1
+	var by_seq: Dictionary = beats_index["by_seq"]
+	return int(by_seq.get(target, -1))
 
 
-## Matches a beat card containing KGB `beat_id` in its `beat_ids` array.
-static func _match_beat_by_kgb_id(beat_id: int, planned_beats: Array[Dictionary]) -> int:
-	for i: int in range(planned_beats.size()):
-		var bids_var: Variant = planned_beats[i].get("beat_ids")
-		if bids_var is Array:
-			for b_var: Variant in (bids_var as Array):
-				if int(b_var) == beat_id:
-					return i
-	return -1
+## Matches a beat card containing KGB `beat_id` using `beats_index`.
+static func _match_beat_by_kgb_id_indexed(beat_id: int, beats_index: Dictionary) -> int:
+	var by_kgb_id: Dictionary = beats_index["by_kgb_id"]
+	return int(by_kgb_id.get(beat_id, -1))
 
 
 ## Matches by KGB beat ID first when `#` is present, falling back to 1-based sequence ordinal.
 static func _match_beat_by_id_or_ordinal(
 	num: int,
 	prefer_kgb_id: bool,
-	planned_beats: Array[Dictionary]
+	beats_index: Dictionary
 ) -> int:
 	if prefer_kgb_id:
-		var by_id: int = _match_beat_by_kgb_id(num, planned_beats)
+		var by_id: int = _match_beat_by_kgb_id_indexed(num, beats_index)
 		if by_id >= 0:
 			return by_id
-	if num >= 1 and num <= planned_beats.size():
+	var count: int = int(beats_index.get("count", 0))
+	if num >= 1 and num <= count:
 		return num - 1
-	return _match_beat_by_kgb_id(num, planned_beats)
+	return _match_beat_by_kgb_id_indexed(num, beats_index)
 
 
 ## Applies one approved beat update to `project` in place.
-static func _apply_beat_update(project: Dictionary, upd: Dictionary) -> bool:
+static func _apply_beat_update(
+	project: Dictionary,
+	upd: Dictionary,
+	chapter_index: Dictionary = {}
+) -> bool:
 	var ch_id: String = str(upd.get("chapter_id", ""))
 	var coord: String = str(upd.get("coord", ""))
-	var cell: Dictionary = _find_cell_in_project(project, ch_id, coord)
+	var cell: Dictionary = (
+		_find_cell_in_chapter_index(chapter_index, ch_id, coord)
+		if not chapter_index.is_empty()
+		else _find_cell_in_project(project, ch_id, coord)
+	)
 	if cell.is_empty():
 		return false
 	var target_field: String = str(upd.get("target_field", "notes")).strip_edges().to_lower()
@@ -658,6 +760,48 @@ static func _append_entity_tag(cell: Dictionary, tag_key: String, entity_id: Str
 	return true
 
 
+## Builds `{tag_key: {entity_id: true}}` lookup sets from a beat cell's `entity_tags`.
+static func _build_cell_tag_sets(cell: Dictionary) -> Dictionary:
+	var norm_tags: Dictionary = EntityRegistryCls.normalize_entity_tags(cell.get("entity_tags"))
+	var out: Dictionary = {}
+	for key: String in EntityRegistryCls.TAG_KEYS:
+		var id_set: Dictionary = {}
+		var arr_var: Variant = norm_tags.get(key)
+		if arr_var is Array:
+			for item_var: Variant in (arr_var as Array):
+				var eid: String = str(item_var)
+				if not eid.is_empty():
+					id_set[eid] = true
+		out[key] = id_set
+	return out
+
+
+## Returns true if `cell` already has `entity_id` in `entity_tags[tag_key]`, caching per cell.
+static func _cell_already_has_tag_cached(
+	cell: Dictionary,
+	ch_id: String,
+	coord: String,
+	tag_key: String,
+	entity_id: String,
+	state: Dictionary
+) -> bool:
+	if cell.is_empty() or entity_id.is_empty():
+		return false
+	if ch_id.is_empty() and coord.is_empty():
+		return _cell_already_has_tag(cell, tag_key, entity_id)
+	var cache: Dictionary = state["cell_tag_sets"]
+	var cell_key: String = "%s::%s" % [ch_id, coord]
+	var tag_sets_var: Variant = cache.get(cell_key)
+	var tag_sets: Dictionary
+	if tag_sets_var is Dictionary:
+		tag_sets = tag_sets_var as Dictionary
+	else:
+		tag_sets = _build_cell_tag_sets(cell)
+		cache[cell_key] = tag_sets
+	var key_set_var: Variant = tag_sets.get(tag_key)
+	return key_set_var is Dictionary and (key_set_var as Dictionary).has(entity_id)
+
+
 ## Returns true if `cell` already has `entity_id` in `entity_tags[tag_key]`.
 static func _cell_already_has_tag(cell: Dictionary, tag_key: String, entity_id: String) -> bool:
 	if cell.is_empty() or entity_id.is_empty():
@@ -665,6 +809,42 @@ static func _cell_already_has_tag(cell: Dictionary, tag_key: String, entity_id: 
 	var norm_tags: Dictionary = EntityRegistryCls.normalize_entity_tags(cell.get("entity_tags"))
 	var arr_var: Variant = norm_tags.get(tag_key)
 	return arr_var is Array and (arr_var as Array).has(entity_id)
+
+
+## Builds a `{chapter_id: chapter_dict}` lookup index once per pass.
+static func _build_chapter_index(project: Dictionary) -> Dictionary:
+	var index: Dictionary = {}
+	var chapters_var: Variant = project.get("chapters")
+	if not (chapters_var is Array):
+		return index
+	for ch_var: Variant in (chapters_var as Array):
+		if ch_var is Dictionary:
+			var ch: Dictionary = ch_var
+			var ch_id: String = str(ch.get("id", ""))
+			if not index.has(ch_id):
+				index[ch_id] = ch
+	return index
+
+
+## Finds a beat cell dictionary by `chapter_id` and `coord` using `chapter_index`.
+static func _find_cell_in_chapter_index(
+	chapter_index: Dictionary,
+	chapter_id: String,
+	coord: String
+) -> Dictionary:
+	if chapter_id.is_empty() or coord.is_empty():
+		return {}
+	var ch_var: Variant = chapter_index.get(chapter_id)
+	if not (ch_var is Dictionary):
+		return {}
+	var mat_var: Variant = (ch_var as Dictionary).get("matrix")
+	if not (mat_var is Dictionary):
+		return {}
+	var cells_var: Variant = (mat_var as Dictionary).get("cells")
+	if not (cells_var is Dictionary):
+		return {}
+	var cell_var: Variant = (cells_var as Dictionary).get(coord)
+	return cell_var as Dictionary if cell_var is Dictionary else {}
 
 
 ## Finds a chapter dictionary by `chapter_id` inside `project["chapters"]`.
