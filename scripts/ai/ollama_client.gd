@@ -28,12 +28,16 @@ const Utf8LineBufferCls = preload("res://scripts/ai/utf8_line_buffer.gd")
 const HttpStreamHelperCls = preload("res://scripts/ai/http_stream_helper.gd")
 const StreamTextBufferCls = preload("res://scripts/ai/stream_text_buffer.gd")
 const ReasoningStreamFilterCls = preload("res://scripts/ai/reasoning_stream_filter.gd")
+const OpenAIClientCls = preload("res://scripts/ai/openai_client.gd")
 
 ## Default Ollama host endpoint.
 const HOST: String = "127.0.0.1"
 
 ## Default Ollama port number.
 const PORT: int = 11434
+
+## Default Ollama base URL.
+const DEFAULT_BASE_URL: String = "http://127.0.0.1:11434"
 
 ## Path for tags listing.
 const URI_TAGS: String = "/api/tags"
@@ -173,6 +177,9 @@ var _stream_phase: StreamPhase = StreamPhase.IDLE
 ## Pending JSON request body queued while chat HTTPClient connects.
 var _pending_request_body: String = ""
 
+## Pending request URI (`<base_path>/api/chat`) queued while chat HTTPClient connects.
+var _pending_chat_uri: String = URI_CHAT
+
 ## Non-blocking HTTPClient for chat NDJSON streaming.
 var _http_client: HTTPClient = HTTPClient.new()
 
@@ -184,6 +191,9 @@ var _pull_model_tag: String = ""
 
 ## Pending JSON request body queued while pull HTTPClient connects.
 var _pending_pull_body: String = ""
+
+## Pending request URI (`<base_path>/api/pull`) queued while pull HTTPClient connects.
+var _pending_pull_uri: String = URI_PULL
 
 ## Non-blocking HTTPClient for streaming `POST /api/pull`.
 var _pull_client: HTTPClient = HTTPClient.new()
@@ -311,6 +321,9 @@ func _ready() -> void:
 	if compile_err != OK:
 		push_error("OllamaClient: Failed to compile memory regex parser")
 
+	_tags_http.max_redirects = 0
+	_preload_http.max_redirects = 0
+	_evict_http.max_redirects = 0
 	add_child(_tags_http)
 	add_child(_preload_http)
 	add_child(_evict_http)
@@ -345,13 +358,95 @@ func _process(_delta: float) -> void:
 		set_process(false)
 
 
+## Parses and validates an Ollama server URL (supporting `OLLAMA_HOST` shorthand for loopback).
+static func parse_endpoint_url(raw_url: String) -> Dictionary:
+	var cleaned: String = raw_url.strip_edges()
+	if cleaned.is_empty():
+		return _invalid_endpoint("Ollama server URL is empty.")
+	var candidate: String = cleaned
+	if not candidate.contains("://"):
+		if candidate.begins_with(":"):
+			candidate = "http://%s%s" % [HOST, candidate]
+		else:
+			candidate = "http://" + candidate
+			var slash_idx: int = candidate.find("/", 7)
+			var authority: String = (
+				candidate.substr(7, slash_idx - 7) if slash_idx >= 0 else candidate.substr(7)
+			)
+			var path_part: String = candidate.substr(slash_idx) if slash_idx >= 0 else ""
+			var low_auth: String = authority.to_lower()
+			if low_auth == "localhost" or low_auth == "127.0.0.1" or low_auth == "[::1]":
+				candidate = "http://%s:%d%s" % [authority, PORT, path_part]
+	elif candidate.to_lower().begins_with("http://"):
+		var slash_idx: int = candidate.find("/", 7)
+		var authority: String = (
+			candidate.substr(7, slash_idx - 7) if slash_idx >= 0 else candidate.substr(7)
+		)
+		var path_part: String = candidate.substr(slash_idx) if slash_idx >= 0 else ""
+		var low_auth: String = authority.to_lower()
+		if low_auth == "localhost" or low_auth == "127.0.0.1" or low_auth == "[::1]":
+			candidate = "http://%s:%d%s" % [authority, PORT, path_part]
+
+	var parsed: Dictionary = OpenAIClientCls.parse_base_url(candidate)
+	var host: String = str(parsed.get("host", ""))
+	if host.is_empty():
+		return _invalid_endpoint(str(parsed.get("error", "Invalid Ollama server URL.")))
+	return {
+		"valid": true,
+		"use_tls": bool(parsed.get("use_tls", false)),
+		"host": host,
+		"port": int(parsed.get("port", PORT)),
+		"base_path": str(parsed.get("base_path", "")),
+		"normalized_url": str(parsed.get("normalized_url", "")),
+		"is_loopback": OpenAIClientCls.is_loopback_host(host),
+		"error": ""
+	}
+
+
+## Returns a standardized invalid endpoint dictionary.
+static func _invalid_endpoint(error_msg: String) -> Dictionary:
+	return {
+		"valid": false,
+		"use_tls": false,
+		"host": "",
+		"port": PORT,
+		"base_path": "",
+		"normalized_url": "",
+		"is_loopback": false,
+		"error": error_msg
+	}
+
+
+## Resolves the active Ollama endpoint from `DataStore.get_effective_ollama_base_url()`.
+func get_resolved_endpoint() -> Dictionary:
+	var raw_url: String = DataStore.get_effective_ollama_base_url()
+	return parse_endpoint_url(raw_url)
+
+
+## Returns true if the active Ollama endpoint is valid and targets a local loopback host.
+func is_local_endpoint() -> bool:
+	var ep: Dictionary = get_resolved_endpoint()
+	return bool(ep.get("valid", false)) and bool(ep.get("is_loopback", false))
+
+
 ## Queries Ollama `/api/tags` endpoint to discover installed models and daemon status.
 func check_connection_and_fetch_models(force: bool = false) -> void:
 	if _tags_http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
 		if not force:
 			return
 		_tags_http.cancel_request()
-	var url: String = "http://%s:%d%s" % [HOST, PORT, URI_TAGS]
+	var ep: Dictionary = get_resolved_endpoint()
+	if not bool(ep.get("valid", false)):
+		_daemon_connected = false
+		_installed_models.clear()
+		_readiness_state = ReadinessState.OFFLINE
+		var ep_err: String = str(ep.get("error", Loc.t("err_ollama_daemon_unreachable")))
+		Events.ollama_status_changed.emit(false, ep_err)
+		Events.ollama_readiness_changed.emit(_readiness_state, "")
+		var empty_models: Array[String] = []
+		Events.models_loaded.emit(empty_models)
+		return
+	var url: String = str(ep.get("normalized_url", "")) + URI_TAGS
 	var err: Error = _tags_http.request(url)
 	if err == ERR_BUSY:
 		return
@@ -459,8 +554,12 @@ func is_pulling() -> bool:
 ## Preloads target model into memory via keep_alive generation request.
 func preload_model(model_name: String) -> void:
 	_active_model = model_name
+	var ep: Dictionary = get_resolved_endpoint()
+	if not bool(ep.get("valid", false)):
+		Events.ollama_status_changed.emit(false, str(ep.get("error", "Invalid Ollama URL")))
+		return
 	print("OllamaClient: Preloading model ", model_name)
-	var url: String = "http://%s:%d%s" % [HOST, PORT, URI_GENERATE]
+	var url: String = str(ep.get("normalized_url", "")) + URI_GENERATE
 	var headers: PackedStringArray = PackedStringArray([HEADER_JSON])
 	var body_dict: Dictionary = {
 		"model": model_name,
@@ -488,10 +587,13 @@ func evict_model_from_vram(model_name: String = "") -> void:
 		return
 	if _is_streaming:
 		stop_stream()
+	var ep: Dictionary = get_resolved_endpoint()
+	if not bool(ep.get("valid", false)):
+		return
 	print("OllamaClient: Evicting model from VRAM: ", target)
 	if _evict_http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
 		_evict_http.cancel_request()
-	var url: String = "http://%s:%d%s" % [HOST, PORT, URI_GENERATE]
+	var url: String = str(ep.get("normalized_url", "")) + URI_GENERATE
 	var headers: PackedStringArray = PackedStringArray([HEADER_JSON])
 	var body_dict: Dictionary = {
 		"model": target,
@@ -581,6 +683,11 @@ func start_chat_stream(
 	_thinking_notified = false
 	_reasoning_filter.reset()
 
+	var ep: Dictionary = get_resolved_endpoint()
+	if not bool(ep.get("valid", false)):
+		Events.generation_error.emit(str(ep.get("error", Loc.t("err_ollama_connect_init"))))
+		return
+
 	var payload_dict: Dictionary = build_chat_payload(
 		model_name,
 		messages,
@@ -592,8 +699,15 @@ func start_chat_stream(
 		_active_max_tokens
 	)
 	_pending_request_body = JSON.stringify(payload_dict)
+	_pending_chat_uri = str(ep.get("base_path", "")) + URI_CHAT
 
-	var conn_err: Error = _http_client.connect_to_host(HOST, PORT)
+	var use_tls: bool = bool(ep.get("use_tls", false))
+	var tls_opts: TLSOptions = TLSOptions.client() if use_tls else null
+	var conn_err: Error = _http_client.connect_to_host(
+		str(ep.get("host", HOST)),
+		int(ep.get("port", PORT)),
+		tls_opts
+	)
 	if conn_err != OK:
 		Events.generation_error.emit(Loc.t("err_ollama_connect_init"))
 		return
@@ -632,13 +746,27 @@ func pull_model(model_tag: String) -> void:
 	_has_pending_pull_progress = false
 	_pending_pull_status = ""
 	_pending_pull_pct = 0.0
+	var ep: Dictionary = get_resolved_endpoint()
+	if not bool(ep.get("valid", false)):
+		Events.model_pull_finished.emit(
+			clean_tag, false, str(ep.get("error", "Invalid Ollama server URL"))
+		)
+		return
+
 	var payload: Dictionary = {
 		"model": clean_tag,
 		"stream": true
 	}
 	_pending_pull_body = JSON.stringify(payload)
+	_pending_pull_uri = str(ep.get("base_path", "")) + URI_PULL
 
-	var conn_err: Error = _pull_client.connect_to_host(HOST, PORT)
+	var use_tls: bool = bool(ep.get("use_tls", false))
+	var tls_opts: TLSOptions = TLSOptions.client() if use_tls else null
+	var conn_err: Error = _pull_client.connect_to_host(
+		str(ep.get("host", HOST)),
+		int(ep.get("port", PORT)),
+		tls_opts
+	)
 	if conn_err != OK:
 		Events.model_pull_finished.emit(clean_tag, false, "Failed to connect to Ollama for pull")
 		return
@@ -661,8 +789,10 @@ func cancel_pull() -> void:
 	_finish_pull(false, "Pull cancelled")
 
 
-## Launches `ollama serve` as a detached background process and returns its PID.
+## Launches `ollama serve` as a detached background process for local endpoints only.
 func launch_ollama_serve() -> int:
+	if not is_local_endpoint():
+		return -1
 	var pid: int = OS.create_process("ollama", ["serve"])
 	print("OllamaClient: Spawned 'ollama serve' PID=", pid)
 	return pid
@@ -788,7 +918,7 @@ func _poll_chat_stream() -> void:
 				var headers: PackedStringArray = PackedStringArray([HEADER_JSON])
 				var req_err: Error = _http_client.request(
 					HTTPClient.METHOD_POST,
-					URI_CHAT,
+					_pending_chat_uri,
 					headers,
 					_pending_request_body
 				)
@@ -836,7 +966,7 @@ func _poll_pull_stream() -> void:
 				var headers: PackedStringArray = PackedStringArray([HEADER_JSON])
 				var req_err: Error = _pull_client.request(
 					HTTPClient.METHOD_POST,
-					URI_PULL,
+					_pending_pull_uri,
 					headers,
 					_pending_pull_body
 				)

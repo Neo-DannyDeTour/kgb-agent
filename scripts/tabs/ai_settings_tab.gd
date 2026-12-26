@@ -114,6 +114,21 @@ var _hardware_probe_requested: bool = false
 @onready var _reset_gen_btn: Button = get_node(PARAMS_BOX + "GenerationRow/ResetGenBtn") as Button
 @onready var _ollama_header_label: Label = get_node(O_BOX + "OllamaHeader") as Label
 @onready var _hardware_label: Label = get_node(O_BOX + "HardwareLabel") as Label
+@onready var _ollama_url_label: Label = (
+	get_node(O_BOX + "OllamaUrlRow/OllamaUrlLbl") as Label
+)
+@onready var _ollama_url_edit: LineEdit = (
+	get_node(O_BOX + "OllamaUrlRow/OllamaUrlEdit") as LineEdit
+)
+@onready var _save_ollama_url_btn: Button = (
+	get_node(O_BOX + "OllamaUrlRow/SaveOllamaUrlBtn") as Button
+)
+@onready var _reset_ollama_url_btn: Button = (
+	get_node(O_BOX + "OllamaUrlRow/ResetOllamaUrlBtn") as Button
+)
+@onready var _ollama_url_status_label: Label = (
+	get_node(O_BOX + "OllamaUrlStatusLabel") as Label
+)
 @onready var _daemon_status_label: Label = (
 	get_node(O_BOX + "DaemonRow/DaemonStatusLabel") as Label
 )
@@ -193,6 +208,11 @@ func _ready() -> void:
 	_openai_mode_btn.pressed.connect(_on_provider_btn_pressed.bind("openai"))
 	_custom_mode_btn.pressed.connect(_on_provider_btn_pressed.bind("custom"))
 	_refresh_btn.pressed.connect(_on_refresh_pressed)
+	_save_ollama_url_btn.pressed.connect(_on_save_ollama_url_pressed)
+	FormSubmitHelperCls.bind_submit(
+		_ollama_url_edit, _on_save_ollama_url_pressed, _save_ollama_url_btn
+	)
+	_reset_ollama_url_btn.pressed.connect(_on_reset_ollama_url_pressed)
 	_launch_serve_btn.pressed.connect(_on_launch_serve_pressed)
 	_copy_install_btn.pressed.connect(_on_copy_install_pressed)
 	_use_installed_btn.pressed.connect(_on_use_installed_pressed)
@@ -289,6 +309,7 @@ func _ready() -> void:
 		_hardware_snapshot = AIBackend.ollama.get_cached_hardware_snapshot()
 	_render_hardware_readout()
 	_populate_gemini_presets()
+	_sync_ollama_url_ui()
 	_sync_cloud_tab_values()
 	_sync_provider_ui()
 	_installed_models = AIBackend.ollama.get_installed_models()
@@ -351,6 +372,11 @@ func _verify_invariants() -> void:
 	assert(_openai_mode_btn != null)
 	assert(_custom_mode_btn != null)
 	assert(_hardware_label != null)
+	assert(_ollama_url_label != null)
+	assert(_ollama_url_edit != null)
+	assert(_save_ollama_url_btn != null)
+	assert(_reset_ollama_url_btn != null)
+	assert(_ollama_url_status_label != null)
 	assert(_daemon_status_label != null)
 	assert(_installed_option != null)
 	assert(_catalog_vbox != null)
@@ -398,6 +424,7 @@ func _build_cloud_tab(
 		var url_edit: LineEdit = LineEdit.new()
 		url_edit.placeholder_text = "https://openrouter.ai/api/v1"
 		url_edit.text_submitted.connect(_on_custom_url_submitted)
+		url_edit.focus_exited.connect(_on_custom_url_focus_exited)
 		parent_vbox.add_child(url_edit)
 		var preset_lbl: Label = Label.new()
 		preset_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -545,6 +572,9 @@ func _apply_localization() -> void:
 	if custom_opt_idx >= 0 and int(_ollama_ctx_option.get_item_metadata(custom_opt_idx)) == -1:
 		_ollama_ctx_option.set_item_text(custom_opt_idx, Loc.t("ollama_ctx_custom_opt"))
 	_ollama_header_label.text = Loc.t("ollama_hdr")
+	_ollama_url_label.text = Loc.t("ollama_url_lbl")
+	_save_ollama_url_btn.text = Loc.t("ollama_url_save_btn")
+	_reset_ollama_url_btn.text = Loc.t("ollama_url_reset_btn")
 	_refresh_btn.text = Loc.t("refresh_btn")
 	_launch_serve_btn.text = Loc.t("launch_serve_btn")
 	_copy_install_btn.text = Loc.t("copy_install_btn")
@@ -573,6 +603,7 @@ func _apply_localization() -> void:
 	if not _has_custom_test_status:
 		_test_status_label.text = Loc.t("not_tested_lbl")
 	_apply_cloud_tabs_localization()
+	_sync_ollama_url_ui()
 	_refresh_daemon_status_label()
 
 
@@ -863,6 +894,67 @@ func _on_refresh_pressed() -> void:
 	AIBackend.ollama.probe_hardware_async(true)
 
 
+## Syncs Ollama Server URL input, local serve button visibility, and endpoint status hint.
+func _sync_ollama_url_ui() -> void:
+	var eff_url: String = DataStore.get_effective_ollama_base_url()
+	_ollama_url_edit.text = eff_url
+	_ollama_url_edit.placeholder_text = DataStore.OLLAMA_BASE_URL_DEFAULT
+	var ep: Dictionary = OllamaClient.parse_endpoint_url(eff_url)
+	var valid: bool = bool(ep.get("valid", false))
+	var is_local: bool = valid and bool(ep.get("is_loopback", false))
+	_launch_serve_btn.visible = is_local
+	if not valid:
+		_set_ollama_url_status(str(ep.get("error", "Invalid Ollama server URL.")), false)
+	elif not is_local:
+		_set_ollama_url_status(Loc.t("ollama_url_remote_hint"), true)
+	elif DataStore.is_ollama_url_from_env():
+		_set_ollama_url_status(Loc.t("ollama_url_env_hint_fmt") % eff_url, true)
+	else:
+		_ollama_url_status_label.visible = false
+		_ollama_url_status_label.text = ""
+
+
+## Updates the inline Ollama Server URL status/validation label.
+func _set_ollama_url_status(msg: String, is_ok: bool) -> void:
+	_ollama_url_status_label.text = msg
+	_ollama_url_status_label.modulate = COLOR_OK if is_ok else COLOR_ERR
+	_ollama_url_status_label.visible = not msg.strip_edges().is_empty()
+
+
+## Validates and persists the Ollama Server URL, then refreshes daemon connectivity.
+func _on_save_ollama_url_pressed() -> void:
+	var raw_url: String = _ollama_url_edit.text.strip_edges()
+	if raw_url.is_empty():
+		_on_reset_ollama_url_pressed()
+		return
+	var ep: Dictionary = OllamaClient.parse_endpoint_url(raw_url)
+	if not bool(ep.get("valid", false)):
+		_set_ollama_url_status(str(ep.get("error", "Invalid Ollama server URL.")), false)
+		return
+	var normalized: String = str(ep.get("normalized_url", raw_url))
+	DataStore.ollama_base_url = normalized
+	DataStore.save_settings()
+	_sync_ollama_url_ui()
+	if bool(ep.get("is_loopback", false)):
+		_set_ollama_url_status(Loc.t("ollama_url_saved_fmt") % normalized, true)
+	_daemon_state = 2
+	_daemon_status_label.text = Loc.t("daemon_probing")
+	AIBackend.ollama.check_connection_and_fetch_models(true)
+
+
+## Clears explicit Ollama Server URL override (reverting to OLLAMA_HOST or default) and refreshes.
+func _on_reset_ollama_url_pressed() -> void:
+	DataStore.ollama_base_url = ""
+	DataStore.save_settings()
+	_sync_ollama_url_ui()
+	var eff_url: String = DataStore.get_effective_ollama_base_url()
+	if OllamaClient.parse_endpoint_url(eff_url).get("is_loopback", false):
+		_set_ollama_url_status(Loc.t("ollama_url_reset_fmt") % eff_url, true)
+	_daemon_state = 2
+	_daemon_status_label.text = Loc.t("daemon_probing")
+	AIBackend.ollama.check_connection_and_fetch_models(true)
+
+
 ## Launches `ollama serve` locally and re-probes connectivity.
 func _on_launch_serve_pressed() -> void:
 	_daemon_state = 2
@@ -1131,7 +1223,9 @@ func _on_cloud_save_key_pressed(provider_id: String) -> void:
 	var key_val: String = (refs["key_edit"] as LineEdit).text.strip_edges()
 	var model_val: String = (refs["model_edit"] as LineEdit).text.strip_edges()
 	if provider_id == "custom":
-		DataStore.custom_base_url = (refs["url_edit"] as LineEdit).text.strip_edges()
+		var url_res: Dictionary = _commit_custom_base_url(false)
+		if not bool(url_res.get("ok", false)):
+			return
 		DataStore.custom_model = model_val
 	elif provider_id == "claude" and not model_val.is_empty():
 		DataStore.claude_model = model_val
@@ -1170,10 +1264,16 @@ func _on_cloud_preset_selected(index: int, provider_id: String) -> void:
 	_apply_cloud_model(provider_id, model_id)
 
 
-## Requests live model catalog for a dynamic cloud provider tab without saving to disk.
+## Requests live model catalog for a dynamic cloud provider tab (persisting valid custom URLs).
 func _on_cloud_fetch_models_pressed(provider_id: String) -> void:
 	var refs: Dictionary = _cloud_ui[provider_id]
 	var key_val: String = (refs["key_edit"] as LineEdit).text.strip_edges()
+	var custom_url: String = ""
+	if provider_id == "custom":
+		var url_res: Dictionary = _commit_custom_base_url(false)
+		if not bool(url_res.get("ok", false)):
+			return
+		custom_url = str(url_res.get("url", ""))
 	var fetch_btn: Button = refs["fetch_btn"] as Button
 	fetch_btn.disabled = true
 	var status_lbl: Label = refs["status_lbl"] as Label
@@ -1186,8 +1286,7 @@ func _on_cloud_fetch_models_pressed(provider_id: String) -> void:
 		"openai":
 			AIBackend.fetch_openai_models(key_val)
 		"custom":
-			var url_val: String = (refs["url_edit"] as LineEdit).text.strip_edges()
-			AIBackend.fetch_custom_models(url_val, key_val)
+			AIBackend.fetch_custom_models(custom_url, key_val)
 
 
 ## Applies custom model ID entered in a cloud provider tab.
@@ -1199,7 +1298,7 @@ func _on_cloud_apply_model_pressed(provider_id: String) -> void:
 	_apply_cloud_model(provider_id, model_id)
 
 
-## Stores model ID for a cloud provider and activates that provider.
+## Stores model ID (and validated Custom Base URL) for a cloud provider and activates it.
 func _apply_cloud_model(provider_id: String, model_id: String) -> void:
 	match provider_id:
 		"claude":
@@ -1207,9 +1306,48 @@ func _apply_cloud_model(provider_id: String, model_id: String) -> void:
 		"openai":
 			DataStore.openai_model = model_id
 		"custom":
+			var url_res: Dictionary = _commit_custom_base_url(false)
+			if not bool(url_res.get("ok", false)):
+				return
 			DataStore.custom_model = model_id
 	DataStore.set_provider(provider_id)
 	_sync_provider_ui()
+
+
+## Validates and persists the Custom API Base URL from `url_edit`, showing inline errors if invalid.
+func _commit_custom_base_url(show_saved_feedback: bool = false) -> Dictionary:
+	if not _cloud_ui.has("custom"):
+		return {"ok": false, "url": "", "error": "Custom UI not initialized."}
+	var refs: Dictionary = _cloud_ui["custom"]
+	var url_edit: LineEdit = refs["url_edit"] as LineEdit
+	var raw_url: String = url_edit.text.strip_edges()
+	var parsed: Dictionary = OpenAIClientCls.parse_base_url(raw_url)
+	var host: String = str(parsed.get("host", ""))
+	if host.is_empty():
+		var err_msg: String = str(parsed.get("error", Loc.t("err_base_url_invalid")))
+		_set_cloud_status("custom", err_msg, false)
+		return {"ok": false, "url": "", "error": err_msg}
+
+	var normalized: String = str(parsed.get("normalized_url", raw_url))
+	var matched_preset: String = "Custom"
+	for entry: Dictionary in OpenAIClientCls.CUSTOM_URL_PRESETS:
+		if str(entry.get("url", "")) == normalized:
+			matched_preset = str(entry.get("name", "Custom"))
+			break
+	var changed: bool = (
+		DataStore.custom_base_url != normalized
+		or DataStore.custom_preset_name != matched_preset
+	)
+	url_edit.text = normalized
+	DataStore.custom_base_url = normalized
+	DataStore.custom_preset_name = matched_preset
+	if changed or show_saved_feedback:
+		DataStore.save_settings()
+		if DataStore.provider == "custom":
+			Events.provider_changed.emit(DataStore.provider, DataStore.get_active_model())
+	if show_saved_feedback:
+		_set_cloud_status("custom", Loc.t("custom_url_saved_fmt") % normalized, true)
+	return {"ok": true, "url": normalized, "error": ""}
 
 
 ## Applies a one-click OpenAI-compatible base URL preset.
@@ -1219,21 +1357,32 @@ func _on_custom_url_preset_pressed(preset_name: String, preset_url: String) -> v
 	DataStore.custom_base_url = preset_url
 	DataStore.custom_preset_name = preset_name
 	DataStore.save_settings()
+	if DataStore.provider == "custom":
+		Events.provider_changed.emit(DataStore.provider, DataStore.get_active_model())
 	_set_cloud_status("custom", "%s: %s" % [preset_name, preset_url], true)
 
 
 ## Saves custom base URL when the user submits the Base URL LineEdit.
-func _on_custom_url_submitted(new_url: String) -> void:
-	DataStore.custom_base_url = new_url.strip_edges()
-	DataStore.custom_preset_name = "Custom"
-	DataStore.save_settings()
+func _on_custom_url_submitted(_new_url: String) -> void:
+	_commit_custom_base_url(true)
 
 
-## Triggers live connection test for a cloud provider tab without persisting fields to disk.
+## Auto-persists valid custom base URL (or shows inline validation error) when url_edit loses focus.
+func _on_custom_url_focus_exited() -> void:
+	_commit_custom_base_url(false)
+
+
+## Triggers live connection test for a cloud provider tab (persisting valid custom URLs first).
 func _on_cloud_test_pressed(provider_id: String) -> void:
 	var refs: Dictionary = _cloud_ui[provider_id]
 	var key_val: String = (refs["key_edit"] as LineEdit).text.strip_edges()
 	var model_val: String = (refs["model_edit"] as LineEdit).text.strip_edges()
+	var custom_url: String = ""
+	if provider_id == "custom":
+		var url_res: Dictionary = _commit_custom_base_url(false)
+		if not bool(url_res.get("ok", false)):
+			return
+		custom_url = str(url_res.get("url", ""))
 	var test_label: String = model_val if not model_val.is_empty() else provider_id
 	_set_cloud_status(provider_id, Loc.t("testing_model_fmt") % test_label, true)
 	match provider_id:
@@ -1242,8 +1391,7 @@ func _on_cloud_test_pressed(provider_id: String) -> void:
 		"openai":
 			AIBackend.test_openai_connection(key_val, model_val)
 		"custom":
-			var url_val: String = (refs["url_edit"] as LineEdit).text.strip_edges()
-			AIBackend.test_custom_connection(url_val, key_val, model_val)
+			AIBackend.test_custom_connection(custom_url, key_val, model_val)
 
 
 ## Updates API key label and placeholder to indicate when a key is loaded from the environment.
@@ -1572,7 +1720,28 @@ func handle_shortcut_action(action_name: StringName) -> bool:
 		elif pid == "custom":
 			if not mod_v.is_empty():
 				DataStore.custom_model = mod_v
-			DataStore.custom_base_url = (refs["url_edit"] as LineEdit).text.strip_edges()
+			var raw_custom_url: String = (refs["url_edit"] as LineEdit).text.strip_edges()
+			var parsed_custom: Dictionary = OpenAIClientCls.parse_base_url(raw_custom_url)
+			if not str(parsed_custom.get("host", "")).is_empty():
+				DataStore.custom_base_url = str(parsed_custom.get("normalized_url", raw_custom_url))
+			else:
+				_set_cloud_status(
+					"custom",
+					str(parsed_custom.get("error", Loc.t("err_base_url_invalid"))),
+					false
+				)
+	var raw_ollama_url: String = _ollama_url_edit.text.strip_edges()
+	if raw_ollama_url.is_empty():
+		DataStore.ollama_base_url = ""
+	elif raw_ollama_url != DataStore.get_effective_ollama_base_url():
+		var parsed_oll: Dictionary = OllamaClient.parse_endpoint_url(raw_ollama_url)
+		if bool(parsed_oll.get("valid", false)):
+			DataStore.ollama_base_url = str(parsed_oll.get("normalized_url", raw_ollama_url))
+			_sync_ollama_url_ui()
+		else:
+			_set_ollama_url_status(
+				str(parsed_oll.get("error", "Invalid Ollama server URL.")), false
+			)
 	DataStore.ollama_num_ctx = clampi(
 		int(roundf(_ollama_ctx_spin.value)),
 		DataStore.OLLAMA_NUM_CTX_MIN,

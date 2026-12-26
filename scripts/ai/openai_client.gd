@@ -31,7 +31,10 @@ const CUSTOM_URL_PRESETS: Array[Dictionary] = [
 	{"name": "DeepSeek", "url": "https://api.deepseek.com/v1"},
 	{"name": "Groq", "url": "https://api.groq.com/openai/v1"},
 	{"name": "xAI", "url": "https://api.x.ai/v1"},
-	{"name": "Mistral", "url": "https://api.mistral.ai/v1"}
+	{"name": "Mistral", "url": "https://api.mistral.ai/v1"},
+	{"name": "LM Studio", "url": "http://127.0.0.1:1234/v1"},
+	{"name": "llama.cpp", "url": "http://127.0.0.1:8080/v1"},
+	{"name": "Ollama OpenAI API", "url": "http://127.0.0.1:11434/v1"}
 ]
 
 ## Shared incremental UTF-8 line buffer preload.
@@ -443,7 +446,7 @@ static func parse_models_response(raw_body: String) -> Dictionary:
 
 
 ## Parses `http(s)://host[:port][/base_path]` into validated connection components.
-func _parse_base_url(raw_url: String) -> Dictionary:
+static func parse_base_url(raw_url: String) -> Dictionary:
 	var cleaned: String = raw_url.strip_edges()
 	while cleaned.ends_with("/"):
 		cleaned = cleaned.substr(0, cleaned.length() - 1)
@@ -476,7 +479,7 @@ func _parse_base_url(raw_url: String) -> Dictionary:
 	if host.is_empty():
 		return _invalid_url_result(str(parsed_hp.get("error", "Base URL is invalid.")))
 
-	if not use_tls and not _is_loopback_host(host):
+	if not use_tls and not is_loopback_host(host):
 		return _invalid_url_result(
 			"Plain http:// is only allowed for loopback hosts "
 			+ "(localhost, 127.0.0.1, [::1]). Use https:// for remote hosts."
@@ -497,8 +500,13 @@ func _parse_base_url(raw_url: String) -> Dictionary:
 	}
 
 
+## Instance wrapper around `parse_base_url` preserved for existing callers and tests.
+func _parse_base_url(raw_url: String) -> Dictionary:
+	return parse_base_url(raw_url)
+
+
 ## Returns a standardized error dictionary for invalid base URLs.
-func _invalid_url_result(error_msg: String) -> Dictionary:
+static func _invalid_url_result(error_msg: String) -> Dictionary:
 	return {
 		"use_tls": true,
 		"host": "",
@@ -510,7 +518,7 @@ func _invalid_url_result(error_msg: String) -> Dictionary:
 
 
 ## Parses `host[:port]` or bracketed IPv6 `[host][:port]` into host and port.
-func _parse_host_port(host_port: String, default_port: int) -> Dictionary:
+static func _parse_host_port(host_port: String, default_port: int) -> Dictionary:
 	var raw_hp: String = host_port.strip_edges()
 	if raw_hp.is_empty() or raw_hp.contains("@") or raw_hp.contains("?") or raw_hp.contains("#"):
 		return {"host": "", "port": default_port, "error": "Base URL host is invalid."}
@@ -520,7 +528,7 @@ func _parse_host_port(host_port: String, default_port: int) -> Dictionary:
 
 
 ## Parses a bracketed IPv6 authority such as `[::1]` or `[::1]:8080`.
-func _parse_bracketed_host_port(raw_hp: String, default_port: int) -> Dictionary:
+static func _parse_bracketed_host_port(raw_hp: String, default_port: int) -> Dictionary:
 	var close_idx: int = raw_hp.find("]")
 	if close_idx <= 1:
 		return {"host": "", "port": default_port, "error": "Base URL has invalid IPv6 host."}
@@ -539,7 +547,7 @@ func _parse_bracketed_host_port(raw_hp: String, default_port: int) -> Dictionary
 
 
 ## Parses a non-bracketed `host[:port]` authority.
-func _parse_plain_host_port(raw_hp: String, default_port: int) -> Dictionary:
+static func _parse_plain_host_port(raw_hp: String, default_port: int) -> Dictionary:
 	var host: String = raw_hp
 	var port: int = default_port
 	var colon_idx: int = raw_hp.rfind(":")
@@ -564,7 +572,7 @@ func _parse_plain_host_port(raw_hp: String, default_port: int) -> Dictionary:
 
 
 ## Parses a TCP port string in range 1..65535, returning -1 if invalid.
-func _parse_port(port_str: String) -> int:
+static func _parse_port(port_str: String) -> int:
 	if not port_str.is_valid_int():
 		return -1
 	var parsed_port: int = int(port_str)
@@ -574,9 +582,14 @@ func _parse_port(port_str: String) -> int:
 
 
 ## Returns true if host is a loopback address permitted for plain HTTP.
-func _is_loopback_host(host: String) -> bool:
+static func is_loopback_host(host: String) -> bool:
 	var lower_host: String = host.strip_edges().to_lower()
 	return lower_host == "localhost" or lower_host == "127.0.0.1" or lower_host == "::1"
+
+
+## Instance wrapper around `is_loopback_host` preserved for existing callers.
+func _is_loopback_host(host: String) -> bool:
+	return is_loopback_host(host)
 
 
 ## Handles HTTPClient status transitions while establishing connection.
