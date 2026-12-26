@@ -75,26 +75,34 @@ theme_override_constants/separation = 10
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="QuickStartHBox" type="HBoxContainer" parent="RootVBox/QuickStartPanel"]
+[node name="QuickStartVBox" type="VBoxContainer" parent="RootVBox/QuickStartPanel"]
 layout_mode = 2
-theme_override_constants/separation = 12
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
 
-[node name="QuickStartTextVBox" type="VBoxContainer" parent="RootVBox/QuickStartPanel/QuickStartHBox"]
+[node name="QuickStartTextVBox" type="VBoxContainer" parent="RootVBox/QuickStartPanel/QuickStartVBox"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 2
 
-[node name="QuickStartTitle" type="Label" parent="RootVBox/QuickStartPanel/QuickStartHBox/QuickStartTextVBox"]
+[node name="QuickStartTitle" type="Label" parent="RootVBox/QuickStartPanel/QuickStartVBox/QuickStartTextVBox"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
 text = "Quick Start: Projects → Beat Studio → Script"
+autowrap_mode = 3
 
-[node name="QuickStartBody" type="Label" parent="RootVBox/QuickStartPanel/QuickStartHBox/QuickStartTextVBox"]
+[node name="QuickStartBody" type="Label" parent="RootVBox/QuickStartPanel/QuickStartVBox/QuickStartTextVBox"]
 layout_mode = 2
 text = "1. Open the starter slice or pick a preset here  →  2. Build beats & Game Bible in Beat Studio  →  3. Draft Fountain scenes in Script."
 autowrap_mode = 3
 
-[node name="OpenStarterBtn" type="Button" parent="RootVBox/QuickStartPanel/QuickStartHBox"]
+[node name="QuickStartActionsFlow" type="HFlowContainer" parent="RootVBox/QuickStartPanel/QuickStartVBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 6
+
+[node name="OpenStarterBtn" type="Button" parent="RootVBox/QuickStartPanel/QuickStartVBox/QuickStartActionsFlow"]
 layout_mode = 2
 size_flags_vertical = 4
 theme_override_styles/normal = SubResource("StyleBoxFlat_green_normal")
@@ -102,12 +110,12 @@ theme_override_styles/hover = SubResource("StyleBoxFlat_green_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_green_normal")
 text = "Open Starter Project →"
 
-[node name="ResetStarterBtn" type="Button" parent="RootVBox/QuickStartPanel/QuickStartHBox"]
+[node name="ResetStarterBtn" type="Button" parent="RootVBox/QuickStartPanel/QuickStartVBox/QuickStartActionsFlow"]
 layout_mode = 2
 size_flags_vertical = 4
 text = "Reset Starter"
 
-[node name="DismissQuickStartBtn" type="Button" parent="RootVBox/QuickStartPanel/QuickStartHBox"]
+[node name="DismissQuickStartBtn" type="Button" parent="RootVBox/QuickStartPanel/QuickStartVBox/QuickStartActionsFlow"]
 layout_mode = 2
 size_flags_vertical = 4
 text = "Dismiss"
@@ -326,6 +334,7 @@ size = Vector2i(380, 120)
 [node name="ResetStarterConfirmDialog" type="ConfirmationDialog" parent="."]
 initial_position = 2
 size = Vector2i(440, 150)
+dialog_autowrap = true
 
 [node name="ImportProjectDialog" type="FileDialog" parent="."]
 title = "Import Project (.kgb.zip, .fountain, .md, .json)"

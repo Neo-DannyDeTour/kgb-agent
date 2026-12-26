@@ -321,7 +321,7 @@ func _test_projects_tab_reset_controls() -> void:
 	var pt: Control = (pt_res as PackedScene).instantiate() as Control
 	root.add_child(pt)
 	var qs_reset_btn: Button = pt.get_node_or_null(
-		^"RootVBox/QuickStartPanel/QuickStartHBox/ResetStarterBtn"
+		^"RootVBox/QuickStartPanel/QuickStartVBox/QuickStartActionsFlow/ResetStarterBtn"
 	) as Button
 	var confirm_dlg: ConfirmationDialog = pt.get_node_or_null(
 		^"ResetStarterConfirmDialog"
