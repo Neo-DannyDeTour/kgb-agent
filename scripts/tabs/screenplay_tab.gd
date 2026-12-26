@@ -109,6 +109,8 @@ var _page_est_total_lines: int = 0
 var _page_est_scope_id: String = ""
 var _page_est_cache_valid: bool = false
 var _page_est_rebuild_calls: int = 0
+var _beat_load_calls: int = 0
+var _last_loaded_beat_key: String = ""
 
 ## Dirty flags and Tab line-format cycle state for the active beat.
 var _dirty_seq: bool = false
@@ -717,6 +719,8 @@ func _reload_project(
 		_current_beat = {}
 		_title_page_selected = false
 		_filtered_beats.clear()
+		if _autocomplete != null:
+			_autocomplete.call(&"invalidate_base_cache")
 		_sync_inline_title_page_from_project()
 		_populate_scope_options()
 		_rebuild_beat_list(false)
@@ -734,8 +738,11 @@ func _reload_project(
 			_scope_chapter_id = ""
 	_sync_inline_title_page_from_project(preserve_dirty)
 	_populate_scope_options()
-	_refresh_autocomplete_index()
+	if _autocomplete != null:
+		_autocomplete.call(&"invalidate_base_cache")
 	_rebuild_beat_list(true, true, preserve_dirty)
+	if _autocomplete != null and not bool(_autocomplete.call(&"is_base_initialized")):
+		_refresh_autocomplete_index()
 	_refresh_page_estimate()
 	_history_undo_btn.disabled = not DataStore.history.can_undo()
 
@@ -766,7 +773,10 @@ func _populate_scope_options() -> void:
 
 ## Filters beats by chapter scope and search query, pins Title & Credits at index 0, keeps selection.
 func _rebuild_beat_list(
-	preserve_selection: bool, force_reload_current: bool = false, preserve_dirty: bool = false
+	preserve_selection: bool,
+	force_reload_current: bool = false,
+	preserve_dirty: bool = false,
+	defer_load: bool = false
 ) -> void:
 	var prev_key: String = _get_beat_key(_current_beat) if preserve_selection else ""
 	var was_title_sel: bool = _title_page_selected and preserve_selection
@@ -807,6 +817,8 @@ func _rebuild_beat_list(
 		_set_editor_enabled(false)
 		_refresh_preview()
 		return
+	if defer_load:
+		return
 	var target_idx: int = restore_idx if restore_idx >= 0 else 0
 	_beat_list.select(target_idx + BEAT_LIST_OFFSET)
 	if preserve_selection and not force_reload_current and restore_idx >= 0:
@@ -842,6 +854,7 @@ func _format_outline_item(beat: Dictionary) -> String:
 
 ## Loads `beat` fields and screenplay body into center editor controls without marking dirty.
 func _load_beat_into_editor(beat: Dictionary, preserve_dirty: bool = false) -> void:
+	_beat_load_calls += 1
 	var keep_seq: bool = preserve_dirty and _dirty_seq
 	var keep_title: bool = preserve_dirty and _dirty_title
 	var keep_script: bool = preserve_dirty and _dirty_script
@@ -867,6 +880,7 @@ func _load_beat_into_editor(beat: Dictionary, preserve_dirty: bool = false) -> v
 	_coord_badge.text = Loc.t("script_coord_badge_fmt") % [ch_num, act_n, row_n, col_n]
 	_tags_badge.text = _build_kgb_tags_text(beat)
 	var skey: String = _get_beat_key(beat)
+	_last_loaded_beat_key = skey
 	var body: String = _get_script_text_from_dict(_get_beat_scripts_dict(), skey)
 	if not keep_script and _script_edit.text != body:
 		_script_edit.text = body
@@ -880,10 +894,11 @@ func _load_beat_into_editor(beat: Dictionary, preserve_dirty: bool = false) -> v
 	_loading_ui = false
 	if _ai_steering_drawer.visible:
 		_refresh_steering_prompt_preview()
-	_refresh_autocomplete_index()
+	var active_text: String = _script_edit.text if keep_script else body
+	_switch_autocomplete_beat(skey, active_text)
 	_refresh_preview(false)
 	_refresh_page_estimate()
-	_run_fountain_diagnostics(_script_edit.text if keep_script else body)
+	_run_fountain_diagnostics(active_text)
 ## Toggles editor interactivity, inline Title & Credits form, and empty-state guidance label.
 func _set_editor_enabled(has_beat: bool) -> void:
 	var show_tp: bool = _title_page_selected and not _project.is_empty()
@@ -1036,7 +1051,7 @@ func _commit_script_edit(custom_label: String = "") -> bool:
 		committed_body = str(cell.get("notes", _current_beat.get("notes", ""))).strip_edges()
 	_patch_page_estimate_cache_beat(_current_beat, committed_body)
 	_run_fountain_diagnostics(new_text)
-	_refresh_autocomplete_index()
+	_refresh_autocomplete_active_delta(new_text)
 	_refresh_page_estimate()
 	return not saved.is_empty()
 
@@ -1612,6 +1627,8 @@ func _apply_pending_import(mode: String) -> void:
 		if not focus_ch.is_empty() and mode == "new_chapter":
 			_scope_chapter_id = focus_ch
 		_invalidate_page_estimate_cache()
+		if _autocomplete != null:
+			_autocomplete.call(&"invalidate_base_cache")
 		_sync_inline_title_page_from_project()
 		_populate_scope_options()
 		_rebuild_beat_list(false, true)
@@ -1894,6 +1911,18 @@ func _refresh_autocomplete_index() -> void:
 			_get_beat_key(_current_beat) if not _current_beat.is_empty() else ""
 		)
 		_autocomplete.call(&"rebuild_base_index", _project, active_key, _script_edit.text)
+func _switch_autocomplete_beat(beat_key: String, active_text: String) -> void:
+	if _autocomplete_debounce_timer != null:
+		_autocomplete_debounce_timer.stop()
+	_autocomplete_delta_dirty = false
+	if _autocomplete != null:
+		_autocomplete.call(&"switch_active_beat", _project, beat_key, active_text)
+func _refresh_autocomplete_active_delta(active_text: String) -> void:
+	if _autocomplete_debounce_timer != null:
+		_autocomplete_debounce_timer.stop()
+	_autocomplete_delta_dirty = false
+	if _autocomplete != null:
+		_autocomplete.call(&"update_active_beat_delta", active_text)
 func _schedule_autocomplete_delta_refresh() -> void:
 	_autocomplete_delta_dirty = true
 	if _autocomplete_debounce_timer != null:
@@ -2252,7 +2281,20 @@ func _on_open_beat_in_script(
 	if _project.is_empty() or str(_project.get("id", "")) != target_pid:
 		_reload_project(target_pid, false)
 	else:
+		var prev_updated_ts: float = float(_project.get("updated_ts", 0.0))
+		var prev_updated_at: String = str(_project.get("updated_at", ""))
 		_project = DataStore.load_project(target_pid)
+		var next_updated_ts: float = float(_project.get("updated_ts", 0.0))
+		var next_updated_at: String = str(_project.get("updated_at", ""))
+		if (
+			_structure_dirty
+			or prev_updated_ts != next_updated_ts
+			or prev_updated_at != next_updated_at
+		):
+			_structure_dirty = false
+			_invalidate_page_estimate_cache()
+			if _autocomplete != null:
+				_autocomplete.call(&"invalidate_base_cache")
 	if not _search_edit.text.is_empty():
 		if _search_debounce_timer != null:
 			_search_debounce_timer.stop()
@@ -2260,12 +2302,12 @@ func _on_open_beat_in_script(
 	if not _scope_chapter_id.is_empty() and not chapter_id.is_empty() and _scope_chapter_id != chapter_id:
 		_scope_chapter_id = chapter_id
 		_populate_scope_options()
-	_rebuild_beat_list(false)
+	_rebuild_beat_list(false, false, false, true)
 	var target_idx: int = _find_filtered_beat_index(chapter_id, coord_key, beat_uid)
 	if target_idx < 0 and not _scope_chapter_id.is_empty():
 		_scope_chapter_id = ""
 		_populate_scope_options()
-		_rebuild_beat_list(false)
+		_rebuild_beat_list(false, false, false, true)
 		target_idx = _find_filtered_beat_index(chapter_id, coord_key, beat_uid)
 	if target_idx >= 0 and target_idx < _filtered_beats.size():
 		_title_page_selected = false
@@ -2274,6 +2316,11 @@ func _on_open_beat_in_script(
 		_load_beat_into_editor(_filtered_beats[target_idx])
 		if _script_edit.is_visible_in_tree():
 			_script_edit.grab_focus()
+	elif not _filtered_beats.is_empty():
+		_title_page_selected = false
+		_beat_list.select(BEAT_LIST_OFFSET)
+		_beat_list.ensure_current_is_visible()
+		_load_beat_into_editor(_filtered_beats[0])
 ## Finds a beat index in `_filtered_beats` by `beat_uid` first, then `(chapter_id, coord_key)`.
 func _find_filtered_beat_index(chapter_id: String, coord_key: String, beat_uid: String) -> int:
 	if not beat_uid.is_empty():
@@ -2376,7 +2423,10 @@ func _on_generation_finished(full_response: String) -> void:
 	if not trunc_msg.is_empty():
 		_set_status(trunc_msg, true, true)
 	_patch_page_estimate_cache_beat(_ai_draft_beat, combined)
-	_refresh_autocomplete_index()
+	if _get_beat_key(_current_beat) == _ai_draft_key:
+		_refresh_autocomplete_active_delta(combined)
+	elif _autocomplete != null:
+		_autocomplete.call(&"update_cached_beat", _project, _ai_draft_key, combined)
 	_refresh_preview(false)
 	_refresh_page_estimate()
 	_run_fountain_diagnostics(combined)
