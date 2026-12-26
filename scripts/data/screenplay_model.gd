@@ -32,8 +32,10 @@ const MAX_NEIGHBOR_EXCERPT_CHARS: int = 600
 ## Leading characters that spreadsheet apps interpret as formula triggers (CWE-1236).
 const CSV_FORMULA_PREFIXES: String = "=+-@\t\r"
 
-## Instrumentation counter incremented on each `parse_fountain_ast()` call (used by perf tests).
+## Instrumentation counters incremented on hot-path calls (used by perf tests).
 static var _parse_fountain_ast_calls: int = 0
+static var _export_project_fountain_calls: int = 0
+static var _collect_project_beats_calls: int = 0
 
 
 
@@ -414,6 +416,7 @@ static func collect_project_beats(
 	project: Dictionary,
 	chapter_filter_id: String = ""
 ) -> Array[Dictionary]:
+	_collect_project_beats_calls += 1
 	var result: Array[Dictionary] = []
 	var chapters_var: Variant = project.get("chapters")
 	if not (chapters_var is Array):
@@ -700,6 +703,214 @@ static func parse_fountain_to_bbcode(fountain_text: String) -> String:
 			_:
 				out.append(_format_inline_bbcode(text))
 	return "\n".join(out)
+
+
+## Returns true if `fountain_text` leaves a `/* ... */` boneyard open at its end.
+static func has_unclosed_boneyard(fountain_text: String) -> bool:
+	if not fountain_text.contains("/*"):
+		return false
+	var in_boneyard: bool = false
+	var idx: int = 0
+	var n: int = fountain_text.length()
+	while idx < n:
+		if in_boneyard:
+			var end_pos: int = fountain_text.find("*/", idx)
+			if end_pos < 0:
+				return true
+			in_boneyard = false
+			idx = end_pos + 2
+		else:
+			var start_pos: int = fountain_text.find("/*", idx)
+			if start_pos < 0:
+				break
+			in_boneyard = true
+			idx = start_pos + 2
+	return in_boneyard
+
+
+## Formats one beat's heading, entity tag line, and effective body as Fountain text in O(L_beat).
+static func format_beat_preview_fountain(
+	beat: Dictionary,
+	beat_scripts: Dictionary,
+	lang: String = "en",
+	beat_override: Dictionary = {}
+) -> String:
+	var ch_id: String = str(beat.get("chapter_id", ""))
+	var skey: String = "%s::%s" % [ch_id, str(beat.get("beat_uid", ""))]
+	var ov_key: String = str(beat_override.get("key", ""))
+	var use_ov: bool = not ov_key.is_empty() and skey == ov_key
+	var seq_code: String = (
+		str(beat_override.get("seq_code", "")).strip_edges()
+		if use_ov and beat_override.has("seq_code")
+		else str(beat.get("seq_code", ""))
+	)
+	var custom_title: String = (
+		str(beat_override.get("custom_title", "")).strip_edges()
+		if use_ov and beat_override.has("custom_title")
+		else str(beat.get("custom_title", ""))
+	)
+	var bids: Array[int] = _to_int_array(beat.get("beat_ids"))
+	var heading: String = format_beat_heading(seq_code, custom_title, bids, lang)
+	var lines: Array[String] = [heading]
+	var resolved: Dictionary = resolve_beat_content(beat, beat_scripts, beat_override)
+	var tag_line: String = str(resolved.get("entity_tag_line", ""))
+	if not tag_line.is_empty():
+		lines.append(tag_line)
+	var unified_body: String = str(resolved.get("unified_body", ""))
+	if not unified_body.is_empty():
+		lines.append("")
+		lines.append(unified_body)
+	return "\n".join(lines)
+
+
+## Renders a single beat to BBCode in O(L_beat) time and flags unclosed or empty-boneyard blocks.
+static func render_beat_preview_bbcode(
+	beat: Dictionary,
+	beat_scripts: Dictionary,
+	lang: String = "en",
+	beat_override: Dictionary = {}
+) -> Dictionary:
+	var fountain: String = format_beat_preview_fountain(beat, beat_scripts, lang, beat_override)
+	var bbcode: String = parse_fountain_to_bbcode(fountain)
+	var unclosed_boneyard: bool = (
+		has_unclosed_boneyard(fountain)
+		or (bbcode.is_empty() and fountain.contains("/*"))
+	)
+	return {
+		"fountain": fountain,
+		"bbcode": bbcode,
+		"has_unclosed_boneyard": unclosed_boneyard
+	}
+
+
+## Builds a per-beat Full-Script BBCode preview cache for `project` under `chapter_filter_id`.
+static func build_project_preview_cache(
+	project: Dictionary,
+	chapter_filter_id: String = "",
+	lang: String = "en"
+) -> Dictionary:
+	var entries: Array[Dictionary] = []
+	var key_to_indices: Dictionary = {}
+	var coord_to_index: Dictionary = {}
+	if project.is_empty():
+		return {
+			"title_bbcode": "",
+			"entries": entries,
+			"key_to_indices": key_to_indices,
+			"coord_to_index": coord_to_index,
+			"header_has_unclosed_boneyard": false,
+			"empty_beats": true
+		}
+	var tp_lines: Array[String] = _build_fountain_title_page(project)
+	var beat_scripts: Dictionary = _get_beat_scripts(project)
+	var beats: Array[Dictionary] = collect_project_beats(project, chapter_filter_id)
+	if beats.is_empty():
+		var empty_fountain: String = "\n".join(tp_lines).strip_edges() + "\n"
+		return {
+			"title_bbcode": parse_fountain_to_bbcode(empty_fountain),
+			"entries": entries,
+			"key_to_indices": key_to_indices,
+			"coord_to_index": coord_to_index,
+			"header_has_unclosed_boneyard": false,
+			"empty_beats": true
+		}
+	var tp_body_lines: Array[String] = tp_lines.duplicate()
+	if not tp_body_lines.is_empty() and tp_body_lines[tp_body_lines.size() - 1].is_empty():
+		tp_body_lines.pop_back()
+	var tp_fountain: String = "\n".join(tp_body_lines)
+	var title_bbcode: String = parse_fountain_to_bbcode(tp_fountain)
+	var header_unclosed: bool = (
+		has_unclosed_boneyard(tp_fountain)
+		or (title_bbcode.is_empty() and tp_fountain.contains("/*"))
+	)
+	var last_ch_id: String = ""
+	for beat: Dictionary in beats:
+		var ch_id: String = str(beat.get("chapter_id", ""))
+		var starts_ch: bool = ch_id != last_ch_id
+		var ch_bb: String = ""
+		if starts_ch:
+			var ch_fountain: String = "# %s" % str(beat.get("chapter_title", "Chapter"))
+			ch_bb = parse_fountain_to_bbcode(ch_fountain)
+			if has_unclosed_boneyard(ch_fountain) or (ch_bb.is_empty() and ch_fountain.contains("/*")):
+				header_unclosed = true
+			last_ch_id = ch_id
+		var rendered: Dictionary = render_beat_preview_bbcode(beat, beat_scripts, lang)
+		var skey: String = "%s::%s" % [ch_id, str(beat.get("beat_uid", ""))]
+		var coord_key: String = "%s::%s" % [ch_id, str(beat.get("coord", ""))]
+		var idx: int = entries.size()
+		entries.append({
+			"key": skey,
+			"coord_key": coord_key,
+			"chapter_id": ch_id,
+			"starts_chapter": starts_ch,
+			"chapter_bbcode": ch_bb,
+			"beat": beat,
+			"bbcode": str(rendered.get("bbcode", "")),
+			"has_unclosed_boneyard": bool(rendered.get("has_unclosed_boneyard", false)),
+			"dirty": false
+		})
+		var idx_arr_var: Variant = key_to_indices.get(skey)
+		if idx_arr_var is Array:
+			(idx_arr_var as Array).append(idx)
+		else:
+			key_to_indices[skey] = [idx]
+		coord_to_index[coord_key] = idx
+	return {
+		"title_bbcode": title_bbcode,
+		"entries": entries,
+		"key_to_indices": key_to_indices,
+		"coord_to_index": coord_to_index,
+		"header_has_unclosed_boneyard": header_unclosed,
+		"empty_beats": false
+	}
+
+
+## Assembles cached Full-Script BBCode segments, requesting full fallback on unclosed boneyards.
+static func assemble_project_preview_bbcode(
+	cache: Dictionary,
+	override_by_index: Dictionary = {}
+) -> Dictionary:
+	if bool(cache.get("header_has_unclosed_boneyard", false)):
+		return {"ok": false, "bbcode": "", "needs_fallback": true}
+	if bool(cache.get("empty_beats", false)):
+		return {
+			"ok": true,
+			"bbcode": str(cache.get("title_bbcode", "")),
+			"needs_fallback": false
+		}
+	var entries_var: Variant = cache.get("entries")
+	if not (entries_var is Array):
+		return {"ok": false, "bbcode": "", "needs_fallback": true}
+	var entries: Array = entries_var
+	var parts: PackedStringArray = PackedStringArray()
+	parts.append(str(cache.get("title_bbcode", "")))
+	for i: int in range(entries.size()):
+		var entry_var: Variant = entries[i]
+		if not (entry_var is Dictionary):
+			continue
+		var entry: Dictionary = entry_var
+		var has_ov: bool = override_by_index.has(i)
+		var beat_unclosed: bool = false
+		var beat_bb: String = ""
+		if has_ov:
+			var ov_dict: Dictionary = override_by_index[i] as Dictionary
+			beat_unclosed = bool(ov_dict.get("has_unclosed_boneyard", false))
+			beat_bb = str(ov_dict.get("bbcode", ""))
+		else:
+			beat_unclosed = bool(entry.get("has_unclosed_boneyard", false))
+			beat_bb = str(entry.get("bbcode", ""))
+		if beat_unclosed:
+			return {"ok": false, "bbcode": "", "needs_fallback": true}
+		if bool(entry.get("starts_chapter", false)):
+			parts.append("")
+			parts.append("")
+			parts.append(str(entry.get("chapter_bbcode", "")))
+			parts.append("")
+		else:
+			parts.append("")
+		parts.append(beat_bb)
+	parts.append("")
+	return {"ok": true, "bbcode": "\n".join(parts), "needs_fallback": false}
 
 
 ## Counts printable US Letter lines for a single beat's Fountain body (0 when blank).
@@ -1025,6 +1236,7 @@ static func export_project_fountain(
 	lang: String = "en",
 	beat_override: Dictionary = {}
 ) -> String:
+	_export_project_fountain_calls += 1
 	var lines: Array[String] = _build_fountain_title_page(project)
 	var beat_scripts: Dictionary = _get_beat_scripts(project)
 	var beats: Array[Dictionary] = collect_project_beats(project, chapter_filter_id)
