@@ -306,8 +306,7 @@ static func _collect_markdown_chapters(
 static func _build_project_from_chapters(
 	title: String,
 	title_page: Dictionary,
-	raw_chapters: Array[Dictionary],
-	out_proposals: Dictionary = {}
+	raw_chapters: Array[Dictionary]
 ) -> Dictionary:
 	var first_title: String = "Chapter 1"
 	if not raw_chapters.is_empty():
@@ -363,11 +362,7 @@ static func _build_project_from_chapters(
 		project["chapters"] = out_chapters
 		var first_ch: Dictionary = out_chapters[0]
 		project["active_chapter_id"] = str(first_ch.get("id", "ch_1"))
-	var normalized: Dictionary = ProjectSchemaCls.normalize_project(project)
-	var extracted: Dictionary = PostGenExtractorCls.extract_from_imported_project(normalized)
-	for k_var: Variant in extracted.keys():
-		out_proposals[k_var] = extracted[k_var]
-	return normalized
+	return ProjectSchemaCls.normalize_project(project)
 
 
 ## Appends a new chapter accumulator to `chapters` and returns it.
