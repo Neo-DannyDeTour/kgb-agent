@@ -15,6 +15,21 @@ on:
         required: false
         default: false
         type: boolean
+      media_pack_url:
+        description: "Optional HTTPS URL for pinned KGB_Agent-media-pack-clips.zip (overrides MEDIA_PACK_URL var/secret)"
+        required: false
+        default: ""
+        type: string
+      media_pack_sha256:
+        description: "Optional SHA-256 hex digest for media_pack_url (overrides MEDIA_PACK_SHA256 var/secret)"
+        required: false
+        default: ""
+        type: string
+      require_media_pack:
+        description: "Fail fast if no local clips or configured media-pack source is available"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -411,8 +426,36 @@ jobs:
           path: KGB_Agent-*-macos-universal.zip
           if-no-files-found: error
 
+  stage-media-pack:
+    needs: [resolve-tag, localization-audit]
+    runs-on: ubuntu-latest
+    outputs:
+      available: ${{ steps.stage.outputs.available }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Stage and verify optional media pack archive
+        id: stage
+        shell: bash
+        env:
+          MEDIA_PACK_URL: ${{ inputs.media_pack_url || vars.MEDIA_PACK_URL || secrets.MEDIA_PACK_URL }}
+          MEDIA_PACK_SHA256: ${{ inputs.media_pack_sha256 || vars.MEDIA_PACK_SHA256 || secrets.MEDIA_PACK_SHA256 }}
+          REQUIRE_MEDIA_PACK: ${{ inputs.require_media_pack || vars.REQUIRE_MEDIA_PACK || 'false' }}
+        run: |
+          set -euo pipefail
+          python3 tools/stage_media_pack.py stage --out-dir dist-media-pack
+
+      - name: Upload optional media pack artifact
+        if: steps.stage.outputs.available == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: kgb-agent-media-pack
+          path: dist-media-pack/KGB_Agent-media-pack-clips.zip
+          if-no-files-found: error
+
   publish-release:
-    needs: [resolve-tag, build-linux, build-windows, build-macos]
+    needs: [resolve-tag, build-linux, build-windows, build-macos, stage-media-pack]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -420,7 +463,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - name: Download platform core archives
+      - name: Download platform core archives and optional media pack
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: release-assets
@@ -433,6 +476,19 @@ jobs:
           cd release-assets
           sha256sum KGB_Agent-*.zip > SHA256SUMS.txt
           cat SHA256SUMS.txt
+
+      - name: Generate guarded release notes
+        shell: bash
+        env:
+          TAG: ${{ needs.resolve-tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          python3 tools/stage_media_pack.py release-notes \
+            --tag "${TAG}" \
+            --assets-dir release-assets \
+            --checksums release-assets/SHA256SUMS.txt \
+            --output release-assets/RELEASE_BODY.md
+          cat release-assets/RELEASE_BODY.md
 
       - name: Generate and verify Homebrew, Winget, and Flatpak manifests
         shell: bash
@@ -455,6 +511,7 @@ jobs:
           path: |
             release-assets/KGB_Agent-*.zip
             release-assets/SHA256SUMS.txt
+            release-assets/RELEASE_BODY.md
             release-assets/manifests/**
 
       - name: Publish GitHub Release
@@ -464,17 +521,7 @@ jobs:
           tag_name: ${{ needs.resolve-tag.outputs.tag }}
           name: KGB Agent ${{ needs.resolve-tag.outputs.tag }}
           generate_release_notes: true
-          body: |
-            ## Lightweight Core Builds (~80 MB each)
-            - **Linux (`x86_64`)**: `KGB_Agent-${{ needs.resolve-tag.outputs.tag }}-linux-x86_64.zip`
-            - **Windows (`x86_64`)**: `KGB_Agent-${{ needs.resolve-tag.outputs.tag }}-windows-x86_64.zip` *(Authenticode-signed)*
-            - **macOS (`universal`)**: `KGB_Agent-${{ needs.resolve-tag.outputs.tag }}-macos-universal.zip` *(Developer ID signed & Apple notarized)*
-            - **Package Manifests (Homebrew Cask, Winget, Flatpak)**: `KGB_Agent-${{ needs.resolve-tag.outputs.tag }}-package-manifests.zip`
-            - **Checksums**: `SHA256SUMS.txt`
-
-            ## Optional Video Media Pack (`KGB_Agent-media-pack-clips.zip`)
-            The 165 curated 1080p60 MP4 reference clips (~1.1 GB) are distributed separately as `KGB_Agent-media-pack-clips.zip` so you only download them once across core app updates.
-            Extract `KGB_Agent-media-pack-clips.zip` into your KGB Agent `user://` data directory (recommended — persists across upgrades) or beside the app executable (`assets/clips/`).
+          body_path: release-assets/RELEASE_BODY.md
           files: |
             release-assets/KGB_Agent-*.zip
             release-assets/SHA256SUMS.txt

@@ -28,6 +28,9 @@ const MEDIA_EXTS: Array[String] = [
 ## Expected virtual root directory for per-project copied media assets.
 const PROJECT_MEDIA_DIR: String = "user://projects_media"
 
+## Expected virtual directory for imported optional media-pack MP4 clips.
+const USER_CLIPS_DIR: String = "user://assets/clips"
+
 ## Characters forbidden inside a parsed URL host component.
 const INVALID_HOST_CHARS: String = "@\\<>\"{}|^`"
 
@@ -113,6 +116,43 @@ static func open_media_file(
 		push_warning("SafeLauncher: blocked active format from external open: %s" % trimmed)
 		return false
 	return OS.shell_open(abs_path) == OK
+
+
+## Validates a `user://` directory path and returns its canonical OS path, or `""`.
+static func validate_user_directory(raw_dir: String) -> String:
+	var trimmed: String = raw_dir.strip_edges()
+	if trimmed.is_empty() or _has_control_chars(trimmed) or trimmed.contains("\\"):
+		return ""
+	if not trimmed.to_lower().begins_with("user://") or _has_dotdot_segment(trimmed):
+		return ""
+	var user_root: String = _canonicalize(ProjectSettings.globalize_path("user://"))
+	var abs_dir: String = _canonicalize(ProjectSettings.globalize_path(trimmed))
+	if user_root.is_empty() or abs_dir.is_empty() or _has_dotdot_segment(abs_dir):
+		return ""
+	if abs_dir != user_root and not abs_dir.begins_with(user_root + "/"):
+		return ""
+	return abs_dir
+
+
+## Validates a `user://` directory and opens it in the OS file manager via `OS.shell_open`.
+static func open_user_directory(raw_dir: String) -> bool:
+	var abs_dir: String = validate_user_directory(raw_dir)
+	if abs_dir.is_empty() or not DirAccess.dir_exists_absolute(abs_dir):
+		push_warning("SafeLauncher: blocked invalid user directory: %s" % raw_dir.strip_edges())
+		return false
+	return OS.shell_open(abs_dir) == OK
+
+
+## Ensures `user://assets/clips/` exists and opens `user://` in the OS file manager.
+static func open_media_pack_folder() -> bool:
+	var clips_abs: String = validate_user_directory(USER_CLIPS_DIR)
+	if clips_abs.is_empty():
+		return false
+	var mk_err: Error = DirAccess.make_dir_recursive_absolute(clips_abs)
+	if mk_err != OK and not DirAccess.dir_exists_absolute(clips_abs):
+		push_warning("SafeLauncher: could not create media pack folder: %s" % clips_abs)
+		return false
+	return open_user_directory("user://")
 
 
 ## Returns true if `text` contains ASCII control characters or any whitespace.
