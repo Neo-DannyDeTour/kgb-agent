@@ -48,6 +48,9 @@ const BADGE_AUD_BG: Color = Color(0.486275, 0.227451, 0.929412, 1.0)
 ## Debounce interval in seconds for coalescing pan/zoom view persistence.
 const VIEW_SAVE_DEBOUNCE_SEC: float = 0.4
 
+## Debounce interval in seconds for coalescing arrow-key card nudge/resize persistence.
+const CARD_SAVE_DEBOUNCE_SEC: float = 0.35
+
 ## Padding added around selected cards when wrapping them in a new [RefGroupBox].
 const GROUP_PAD_SIDE: float = 20.0
 const GROUP_PAD_TOP: float = 48.0
@@ -109,6 +112,15 @@ var _pending_view_save: bool = false
 
 ## Project ID associated with pending debounced view changes.
 var _pending_view_project_id: String = ""
+
+## One-shot timer debouncing project writes during rapid arrow-key card nudges/resizes.
+var _card_save_timer: Timer = null
+
+## True when keyboard card nudges/resizes have pending unsaved changes.
+var _pending_card_save: bool = false
+
+## Project ID associated with pending debounced card changes.
+var _pending_card_project_id: String = ""
 
 ## True when structural changes occurred while this tab was hidden.
 var _structure_dirty: bool = false
@@ -183,6 +195,11 @@ func _ready() -> void:
 	_view_save_timer.one_shot = true
 	_view_save_timer.timeout.connect(_flush_pending_view_save)
 	add_child(_view_save_timer)
+	_card_save_timer = Timer.new()
+	_card_save_timer.wait_time = CARD_SAVE_DEBOUNCE_SEC
+	_card_save_timer.one_shot = true
+	_card_save_timer.timeout.connect(_flush_pending_card_save)
+	add_child(_card_save_timer)
 	_connect_signals()
 	_apply_locale()
 	_load_active_project()
@@ -199,12 +216,14 @@ func _process(_delta: float) -> void:
 		set_process(false)
 
 
-## Flushes pending view changes on hide/close and reloads deferred structural edits on show.
+## Flushes pending view/card changes on hide/close and reloads deferred structural edits on show.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_flush_pending_card_save()
 		_flush_pending_view_save()
 	elif what == NOTIFICATION_VISIBILITY_CHANGED:
 		if not is_visible_in_tree():
+			_flush_pending_card_save()
 			_flush_pending_view_save()
 		elif _structure_dirty:
 			_structure_dirty = false
@@ -217,6 +236,7 @@ func _notification(what: int) -> void:
 func _exit_tree() -> void:
 	set_process(false)
 	_media_loader.shutdown()
+	_flush_pending_card_save()
 	_flush_pending_view_save()
 	if Events.project_opened.is_connected(_on_project_opened):
 		Events.project_opened.disconnect(_on_project_opened)
@@ -842,6 +862,7 @@ func _spawn_single_card(
 		pos, sz, Callable(_canvas, &"get_zoom"), ch_tag, show_tag
 	)
 	card.card_changed.connect(_on_card_changed)
+	card.card_nudged.connect(_on_card_nudged)
 	card.card_deleted.connect(_on_card_deleted)
 	card.card_focused.connect(_on_card_focused.bind(ch_id))
 	card.card_clicked.connect(_on_card_clicked.bind(ch_id))
@@ -1108,6 +1129,7 @@ func _open_media_external(path: String) -> void:
 
 ## Persists `_project` via [DataStore.save_project] tagged with `"ref_board"`.
 func _save_project(history_label: String) -> void:
+	_cancel_pending_card_save()
 	_pending_view_save = false
 	_pending_view_project_id = ""
 	if _view_save_timer != null:
@@ -1116,6 +1138,32 @@ func _save_project(history_label: String) -> void:
 	if pid.is_empty() or _project.is_empty():
 		return
 	DataStore.save_project(pid, _project, history_label, "ref_board")
+
+
+## Clears pending debounced card nudge save state and stops `_card_save_timer`.
+func _cancel_pending_card_save() -> void:
+	_pending_card_save = false
+	_pending_card_project_id = ""
+	if _card_save_timer != null:
+		_card_save_timer.stop()
+
+
+## Flushes any debounced card nudge/resize changes to disk immediately.
+func _flush_pending_card_save() -> void:
+	if not _pending_card_save:
+		return
+	var pid: String = _pending_card_project_id
+	_cancel_pending_card_save()
+	if _pending_view_project_id.is_empty() or _pending_view_project_id == pid:
+		_pending_view_save = false
+		_pending_view_project_id = ""
+		if _view_save_timer != null:
+			_view_save_timer.stop()
+	if pid.is_empty():
+		pid = DataStore.active_project_id
+	if pid.is_empty() or _project.is_empty():
+		return
+	DataStore.save_project(pid, _project, "Ref Board: Move Card", "ref_board")
 
 
 ## Flushes any debounced pan/zoom view state to disk immediately.
@@ -1260,6 +1308,7 @@ func _on_chapter_selected(idx: int) -> void:
 	var ch_id: String = str(meta)
 	if ch_id.is_empty() or ch_id == str(_project.get("active_chapter_id", "")):
 		return
+	_flush_pending_card_save()
 	_project["active_chapter_id"] = ch_id
 	_save_project("")
 	Events.active_chapter_changed.emit(DataStore.active_project_id, ch_id)
@@ -1463,8 +1512,10 @@ func _on_files_dropped(files: PackedStringArray) -> void:
 		_add_media_to_chapter(target_ch, media_paths)
 
 
-## Saves updated relative card coordinates and size once after a drag/resize gesture ends.
-func _on_card_changed(ch_id: String, card_id: String, pos: Vector2, sz: Vector2) -> void:
+## Syncs relative coordinates and size for a moved/resized card and any selected siblings.
+func _sync_card_and_selection_geometry(
+	ch_id: String, card_id: String, pos: Vector2, sz: Vector2
+) -> void:
 	_sync_card_dict_geometry(ch_id, card_id, pos, sz)
 	var dragged_key: String = _make_sel_key(ch_id, card_id)
 	if _selected_cards.size() > 1 and _selected_cards.has(dragged_key):
@@ -1478,7 +1529,26 @@ func _on_card_changed(ch_id: String, card_id: String, pos: Vector2, sz: Vector2)
 					_sync_card_dict_geometry(
 						other.chapter_id, other.card_id, other.position, other.size
 					)
+
+
+## Saves updated relative card coordinates and size once after a drag/resize gesture ends.
+func _on_card_changed(ch_id: String, card_id: String, pos: Vector2, sz: Vector2) -> void:
+	_sync_card_and_selection_geometry(ch_id, card_id, pos, sz)
 	_save_project("Ref Board: Move Card")
+
+
+## Syncs nudged/resized card geometry immediately and debounces project persistence.
+func _on_card_nudged(ch_id: String, card_id: String, pos: Vector2, sz: Vector2) -> void:
+	_sync_card_and_selection_geometry(ch_id, card_id, pos, sz)
+	var pid: String = DataStore.active_project_id
+	if pid.is_empty() or _project.is_empty():
+		return
+	_pending_card_save = true
+	_pending_card_project_id = pid
+	if _card_save_timer != null and is_inside_tree():
+		_card_save_timer.start()
+	else:
+		_flush_pending_card_save()
 
 
 ## Writes world position and size back to the matching chapter image dictionary.
@@ -1853,6 +1923,7 @@ func _on_media_deleted(ch_id: String, media_id: String) -> void:
 ## Reloads project data when a different project is opened.
 func _on_project_opened(project_id: String) -> void:
 	_structure_dirty = false
+	_flush_pending_card_save()
 	_flush_pending_view_save()
 	_project = DataStore.load_project(project_id) if not project_id.is_empty() else {}
 	_refresh_all(true)
@@ -1862,6 +1933,7 @@ func _on_project_opened(project_id: String) -> void:
 func _on_project_structure_changed(project_id: String, source_tab: String) -> void:
 	if source_tab == "ref_board" or project_id != DataStore.active_project_id:
 		return
+	_cancel_pending_card_save()
 	if not is_visible_in_tree():
 		_structure_dirty = true
 		return
