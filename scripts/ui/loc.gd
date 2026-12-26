@@ -507,15 +507,57 @@ const STRINGS: Dictionary = {
 	"clip_media_pack_missing_fmt": {
 		"en": (
 			"Optional media pack not installed (%s).\n"
-			+ "Download KGB_Agent-media-pack-clips.zip from GitHub Releases and extract it "
-			+ "into the app or user data folder, or open the Source link below."
+			+ "Download KGB_Agent-media-pack-clips.zip from GitHub Releases and click "
+			+ "Import Media Pack (.zip), or watch on YouTube below."
 		),
 		"ru": (
 			"Дополнительный медиапак не установлен (%s).\n"
-			+ "Скачайте KGB_Agent-media-pack-clips.zip со страницы GitHub Releases и "
-			+ "распакуйте в папку приложения или данных пользователя, "
-			+ "либо откройте ссылку источника ниже."
+			+ "Скачайте KGB_Agent-media-pack-clips.zip с GitHub Releases и нажмите "
+			+ "«Импорт медиапака (.zip)» или смотрите на YouTube ниже."
 		)
+	},
+	"get_media_pack_btn": {"en": "Get Media Pack", "ru": "Скачать медиапак"},
+	"import_media_pack_btn": {
+		"en": "Import Media Pack (.zip)",
+		"ru": "Импорт медиапака (.zip)"
+	},
+	"open_media_folder_btn": {"en": "Open Media Folder", "ru": "Открыть папку медиа"},
+	"media_pack_dialog_title": {
+		"en": "Import Media Pack (.zip)",
+		"ru": "Импорт медиапака (.zip)"
+	},
+	"media_pack_dialog_ok": {"en": "Import", "ru": "Импортировать"},
+	"media_pack_importing": {
+		"en": "Importing media pack...",
+		"ru": "Импорт медиапака..."
+	},
+	"media_pack_importing_fmt": {
+		"en": "Importing media pack... (%s)",
+		"ru": "Импорт медиапака... (%s)"
+	},
+	"media_pack_import_failed": {
+		"en": "Could not open media pack ZIP archive.",
+		"ru": "Не удалось открыть ZIP-архив медиапака."
+	},
+	"media_pack_import_unsafe": {
+		"en": "Media pack rejected: archive contains unsafe paths.",
+		"ru": "Медиапак отклонён: архив содержит небезопасные пути."
+	},
+	"media_pack_import_no_clips": {
+		"en": "No valid MP4 clips found in the selected ZIP archive.",
+		"ru": "В выбранном ZIP-архиве не найдено подходящих MP4-клипов."
+	},
+	"media_pack_import_limits": {
+		"en": "Media pack rejected: archive exceeds safety size or file count limits.",
+		"ru": "Медиапак отклонён: превышены безопасные лимиты размера или числа файлов."
+	},
+	"media_pack_import_write_failed": {
+		"en": "Failed to write extracted clips to the media folder.",
+		"ru": "Не удалось сохранить распакованные клипы в папку медиа."
+	},
+	"media_pack_import_done_missing_fmt": {
+		"en": "Imported %s clip(s), but the selected clip is still missing.",
+		"ru": "Импортировано клипов: %s, но выбранный клип всё ещё отсутствует."
 	},
 	"ffmpeg_init_failed": {
 		"en": "Could not start inline video playback for this clip.",
