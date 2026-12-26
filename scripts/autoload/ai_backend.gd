@@ -1143,12 +1143,12 @@ func _ready() -> void:
 	add_child(custom_openai)
 
 
-## Returns active provider identifier (`ollama`, `gemini`, `claude`, `openai`, `custom`).
+## Returns active provider identifier (`offline`, `ollama`, `gemini`, `claude`, `openai`, `custom`).
 func get_active_provider() -> String:
 	return DataStore.provider
 
 
-## Sets active provider (`ollama`, `gemini`, `claude`, `openai`, `custom`) in [DataStore].
+## Sets active provider (`offline`, `ollama`, `gemini`, `claude`, `openai`, `custom`) in [DataStore].
 func set_active_provider(provider: String) -> void:
 	DataStore.set_provider(provider)
 
@@ -1162,6 +1162,8 @@ func get_active_model() -> String:
 func set_active_model(model_name: String) -> void:
 	var clean_name: String = model_name.strip_edges()
 	match get_active_provider():
+		"offline":
+			return
 		"gemini":
 			DataStore.gemini_model = clean_name
 		"claude":
@@ -1512,6 +1514,9 @@ func generate_from_prompts(
 	var eff_temp: float = DataStore.get_effective_temperature(temperature)
 	var max_out: int = DataStore.get_effective_max_output_tokens()
 	match provider:
+		"offline":
+			Events.generation_error.emit(Loc.t("ai_offline_mode_error"))
+			return
 		"gemini":
 			gemini.start_chat_stream(
 				DataStore.get_effective_api_key("gemini"),

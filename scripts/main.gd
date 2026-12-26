@@ -198,7 +198,8 @@ func _ready() -> void:
 		set_split_mode(true, false)
 	else:
 		select_tab(0)
-	AIBackend.check_ollama_connection()
+	if DataStore.provider != "offline":
+		AIBackend.check_ollama_connection()
 	if DataStore.auto_check_updates:
 		_update_checker.call(&"check_for_updates", true)
 
@@ -795,6 +796,14 @@ func _update_status_badge() -> void:
 			Loc.t("open_ai_settings_btn")
 		]
 		return
+	if prov == "offline":
+		_ai_status_btn.text = "○ %s" % Loc.t("status_pill_offline_mode")
+		_apply_status_btn_color(ThemeBuilder.TEXT_MUTED)
+		_ai_status_btn.tooltip_text = "%s — %s" % [
+			Loc.t("status_offline_mode_tip"),
+			Loc.t("open_ai_settings_btn")
+		]
+		return
 	var ok: bool = false
 	var ok_key: String = "status_ollama_ok"
 	var err_key: String = "status_ollama_err"
@@ -887,10 +896,12 @@ func _on_ollama_readiness_changed(state: int, _active_model: String) -> void:
 
 
 ## Refreshes header badge when active provider or model changes.
-func _on_provider_changed(_provider: String, _model: String) -> void:
+func _on_provider_changed(new_provider: String, _model: String) -> void:
 	if AIBackend.ollama.is_connected_to_daemon():
 		_ollama_connected = true
 		_ollama_readiness = AIBackend.ollama.get_readiness_state()
+	elif new_provider == "ollama":
+		AIBackend.check_ollama_connection()
 	_update_status_badge()
 
 

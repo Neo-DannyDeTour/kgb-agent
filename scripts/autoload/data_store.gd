@@ -257,7 +257,7 @@ const TEMPERATURE_MAX: float = 2.0
 const TEMPERATURE_DEFAULT: float = 0.7
 
 ## Active configuration, loaded JSON datasets, and project state.
-var provider: String = "ollama"
+var provider: String = "offline"
 var ollama_model: String = "gemma4:e4b"
 var ollama_think: bool = true
 var ollama_num_ctx: int = OLLAMA_NUM_CTX_DEFAULT
@@ -443,7 +443,7 @@ func get_effective_api_key(provider_id: String) -> String:
 
 ## Provider, language, and active model helpers.
 func set_provider(new_provider: String) -> void:
-	if new_provider in ["ollama", "gemini", "claude", "openai", "custom"]:
+	if new_provider in ["offline", "ollama", "gemini", "claude", "openai", "custom"]:
 		provider = new_provider
 		save_settings()
 		Events.provider_changed.emit(provider, get_active_model())
@@ -544,6 +544,7 @@ func reset_starter_project(open_after_reset: bool = false) -> String:
 	return sid
 func get_active_model() -> String:
 	match provider:
+		"offline": return ""
 		"gemini": return gemini_model
 		"claude": return claude_model
 		"openai": return openai_model
@@ -1532,6 +1533,7 @@ func _load_settings() -> void:
 	_last_saved_secrets.clear()
 	_config.clear()
 	if _config.load(SETTINGS_PATH) != OK:
+		provider = "offline"
 		_custom_clips.clear()
 		_rebuild_clip_caches()
 		var init_keys: Dictionary = SecretStoreCls.load_secrets()

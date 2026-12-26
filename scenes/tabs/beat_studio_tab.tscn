@@ -774,10 +774,16 @@ wrap_mode = 1
 
 [node name="PromptFooter" type="HBoxContainer" parent="RootVBox/Stage3Pane/PromptPane"]
 layout_mode = 2
+theme_override_constants/separation = 8
 
 [node name="Spacer" type="Control" parent="RootVBox/Stage3Pane/PromptPane/PromptFooter"]
 layout_mode = 2
 size_flags_horizontal = 3
+
+[node name="CopyPromptBtn" type="Button" parent="RootVBox/Stage3Pane/PromptPane/PromptFooter"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Copy Prompt"
 
 [node name="StartWritingBtn" type="Button" parent="RootVBox/Stage3Pane/PromptPane/PromptFooter"]
 unique_name_in_owner = true

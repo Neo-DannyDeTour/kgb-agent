@@ -57,8 +57,10 @@ var _syncing_display_ui: bool = false
 var _syncing_gen_ui: bool = false
 var _hardware_snapshot: Dictionary = {}
 var _hardware_probe_requested: bool = false
+var _ollama_probe_requested: bool = false
 
 @onready var _provider_title_label: Label = get_node(P_ROW + "ProviderTitle") as Label
+@onready var _offline_mode_btn: Button = get_node(P_ROW + "OfflineModeBtn") as Button
 @onready var _ollama_mode_btn: Button = get_node(P_ROW + "OllamaModeBtn") as Button
 @onready var _gemini_mode_btn: Button = get_node(P_ROW + "GeminiModeBtn") as Button
 @onready var _claude_mode_btn: Button = get_node(P_ROW + "ClaudeModeBtn") as Button
@@ -187,6 +189,7 @@ func _ready() -> void:
 	set_physics_process(false)
 	_verify_invariants()
 
+	_offline_mode_btn.pressed.connect(_on_provider_btn_pressed.bind("offline"))
 	_ollama_mode_btn.pressed.connect(_on_provider_btn_pressed.bind("ollama"))
 	_gemini_mode_btn.pressed.connect(_on_provider_btn_pressed.bind("gemini"))
 	_claude_mode_btn.pressed.connect(_on_provider_btn_pressed.bind("claude"))
@@ -292,8 +295,13 @@ func _ready() -> void:
 	_sync_cloud_tab_values()
 	_sync_provider_ui()
 	_installed_models = AIBackend.ollama.get_installed_models()
+	if AIBackend.ollama.is_connected_to_daemon():
+		_daemon_state = 1
+		_refresh_daemon_status_label()
+		_daemon_status_label.modulate = COLOR_OK
 	_rebuild_narrative_catalog()
 	_refresh_installed_dropdown()
+	_sync_ollama_pull_controls()
 	call_deferred(&"_on_visibility_changed")
 
 
@@ -345,6 +353,7 @@ func _exit_tree() -> void:
 
 ## Verifies required scene node references.
 func _verify_invariants() -> void:
+	assert(_offline_mode_btn != null)
 	assert(_ollama_mode_btn != null)
 	assert(_gemini_mode_btn != null)
 	assert(_claude_mode_btn != null)
@@ -510,6 +519,7 @@ func _build_cloud_tab(
 ## Applies localized EN/RU labels for General, Ollama, and all Cloud API panels.
 func _apply_localization() -> void:
 	_provider_title_label.text = Loc.t("active_provider_hdr")
+	_offline_mode_btn.text = Loc.t("offline_mode_btn")
 	_ollama_mode_btn.text = Loc.t("ollama_mode_btn")
 	_gemini_mode_btn.text = Loc.t("gemini_mode_btn")
 	_claude_mode_btn.text = Loc.t("claude_mode_btn")
@@ -574,6 +584,7 @@ func _apply_localization() -> void:
 		_test_status_label.text = Loc.t("not_tested_lbl")
 	_apply_cloud_tabs_localization()
 	_refresh_daemon_status_label()
+	_sync_ollama_pull_controls()
 
 
 ## Applies localization text to dynamically built Claude, OpenAI, and Custom API tabs.
@@ -655,9 +666,20 @@ func _render_hardware_readout() -> void:
 	_copy_install_btn.tooltip_text = get_ollama_install_command()
 
 
-## Triggers lazy async hardware probing when the Settings tab first becomes visible.
+## Triggers lazy async hardware and Ollama probing when the Settings tab first becomes visible.
 func _on_visibility_changed() -> void:
-	if not is_visible_in_tree() or not _hardware_snapshot.is_empty():
+	if not is_visible_in_tree():
+		return
+	if _daemon_state == -1:
+		if AIBackend.ollama.is_connected_to_daemon():
+			_daemon_state = 1
+			_refresh_daemon_status_label()
+			_daemon_status_label.modulate = COLOR_OK
+			_sync_ollama_pull_controls()
+		elif not _ollama_probe_requested:
+			_ollama_probe_requested = true
+			AIBackend.check_ollama_connection()
+	if not _hardware_snapshot.is_empty():
 		return
 	if AIBackend.ollama.has_hardware_info():
 		_on_hardware_info_ready(AIBackend.ollama.get_cached_hardware_snapshot())
@@ -721,11 +743,16 @@ func _sync_single_cloud_tab(provider_id: String, api_key: String, model_name: St
 ## Syncs active provider toggle buttons, cloud tab selection, and header readout.
 func _sync_provider_ui() -> void:
 	var active: String = DataStore.provider
+	_offline_mode_btn.set_pressed_no_signal(active == "offline")
 	_ollama_mode_btn.set_pressed_no_signal(active == "ollama")
 	_gemini_mode_btn.set_pressed_no_signal(active == "gemini")
 	_claude_mode_btn.set_pressed_no_signal(active == "claude")
 	_openai_mode_btn.set_pressed_no_signal(active == "openai")
 	_custom_mode_btn.set_pressed_no_signal(active == "custom")
+
+	if active == "offline":
+		_active_model_label.text = Loc.t("active_provider_offline")
+		return
 
 	var provider_label: String = Loc.t("provider_ollama_name")
 	match active:
@@ -795,6 +822,11 @@ func _rebuild_narrative_catalog() -> void:
 			action_btn.pressed.connect(_on_select_ollama_model.bind(model_name))
 		else:
 			action_btn.text = Loc.t("pull_btn")
+			action_btn.set_meta(&"is_pull_btn", true)
+			action_btn.disabled = (_daemon_state != 1)
+			action_btn.tooltip_text = (
+				"" if _daemon_state == 1 else Loc.t("pull_disabled_offline_tip")
+			)
 			action_btn.pressed.connect(_on_pull_catalog_model.bind(model_name))
 		FocusLifecycleCls.tag_list_control(action_btn, model_name, "action")
 		row.add_child(action_btn)
@@ -859,6 +891,7 @@ func _on_provider_btn_pressed(provider_id: String) -> void:
 func _on_refresh_pressed() -> void:
 	_daemon_state = 2
 	_daemon_status_label.text = Loc.t("daemon_probing")
+	_sync_ollama_pull_controls()
 	AIBackend.check_ollama_connection()
 	AIBackend.ollama.probe_hardware_async(true)
 
@@ -938,8 +971,30 @@ func _on_pull_catalog_model(model_tag: String) -> void:
 	_start_pull_ui(model_tag)
 
 
+## Enables or disables Ollama pull controls based on whether the daemon is online.
+func _sync_ollama_pull_controls() -> void:
+	var daemon_online: bool = (_daemon_state == 1)
+	var offline_tip: String = "" if daemon_online else Loc.t("pull_disabled_offline_tip")
+	_custom_pull_btn.disabled = not daemon_online
+	_custom_pull_btn.tooltip_text = offline_tip
+	for card: Node in _catalog_vbox.get_children():
+		for btn_node: Node in card.find_children("*", "Button", true, false):
+			if btn_node is Button:
+				var btn: Button = btn_node as Button
+				if bool(btn.get_meta(&"is_pull_btn", false)):
+					btn.disabled = not daemon_online
+					btn.tooltip_text = offline_tip
+
+
 ## Initializes progress UI and triggers `AIBackend.pull_ollama_model`.
 func _start_pull_ui(model_tag: String) -> void:
+	if _daemon_state != 1:
+		_has_custom_pull_status = true
+		ThemeBuilder.configure_clipped_label(
+			_pull_status_label, Loc.t("pull_disabled_offline_tip")
+		)
+		_sync_ollama_pull_controls()
+		return
 	_pull_progress_bar.value = 0.0
 	_has_custom_pull_status = true
 	ThemeBuilder.configure_clipped_label(_pull_status_label, Loc.t("pulling_fmt") % model_tag)
@@ -1286,10 +1341,12 @@ func _set_cloud_status(provider_id: String, text_val: String, is_ok: bool) -> vo
 
 ## Updates daemon connectivity label when Ollama status probe returns.
 func _on_ollama_status_changed(connected: bool, error_message: String) -> void:
+	_ollama_probe_requested = false
 	_daemon_state = 1 if connected else 0
 	_daemon_error = error_message
 	_refresh_daemon_status_label()
 	_daemon_status_label.modulate = COLOR_OK if connected else COLOR_ERR
+	_sync_ollama_pull_controls()
 
 
 ## Refreshes installed model dropdown and catalog badges when `/api/tags` completes.

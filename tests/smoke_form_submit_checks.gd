@@ -147,6 +147,7 @@ static func _test_ai_settings_forms(root: Node, data_store: Node, check_fn: Call
 	)
 
 	var ai_backend: Node = root.get_node_or_null("/root/AIBackend")
+	tab.call(&"_on_ollama_status_changed", true, "")
 	pull_edit.text = "llama3.2:1b"
 	pull_edit.text_submitted.emit("llama3.2:1b")
 	check_fn.call(

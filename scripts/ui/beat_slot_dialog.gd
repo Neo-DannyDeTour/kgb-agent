@@ -604,7 +604,8 @@ static func apply_studio_localization(root: Node, ch_name_edit: LineEdit) -> voi
 		["StrictLoreCheck", "strict_lore_check"], ["StoryMissionLabel", "chapter_mission_hdr"],
 		["MacroLabel", "macro_framework_lbl"], ["SubtypeLabel", "macro_subtype_lbl"],
 		["AcceptWorldBtn", "accept_world_btn"], ["PromptPreviewLabel", "prompt_preview_lbl"],
-		["RebuildPromptBtn", "rebuild_prompt_btn"], ["StartWritingBtn", "start_writing_btn"],
+		["RebuildPromptBtn", "rebuild_prompt_btn"], ["CopyPromptBtn", "copy_prompt_btn"],
+		["StartWritingBtn", "start_writing_btn"],
 		["OutputTitle", "narrative_output_lbl"], ["StopBtn", "stop_btn"], ["CopyBtn", "copy_btn"],
 		["SaveSessionBtn", "save_session_btn"], ["LoadSessionBtn", "load_session_btn"],
 		["ExportMdBtn", "export_md_btn"], ["ExportOnePageGddBtn", "export_one_page_gdd_btn"]

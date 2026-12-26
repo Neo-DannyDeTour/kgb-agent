@@ -381,10 +381,14 @@ const STRINGS_V2: Dictionary = {
 	"quick_start_body": {
 		"en": "1. Open the starter slice or pick a preset here  →  "
 		+ "2. Build beats & Game Bible in Beat Studio  →  "
-		+ "3. Draft Fountain scenes in Script (Ref Board & History stay synced).",
+		+ "3. Draft Fountain scenes in Script (Ref Board & History stay synced). "
+		+ "All 8 authoring & reference tabs work offline — AI is optional "
+		+ "(copy prompts for external web chat or configure AI in AI Settings).",
 		"ru": "1. Откройте стартовый проект или выберите шаблон  →  "
 		+ "2. Соберите биты и Библию игры в Студии битов  →  "
-		+ "3. Пишите сцены в Сценарии (Референсы и История синхронизированы)."
+		+ "3. Пишите сцены в Сценарии (Референсы и История синхронизированы). "
+		+ "Все 8 вкладок создания и справки работают офлайн — ИИ не обязателен "
+		+ "(копируйте промпты во внешний чат или настройте ИИ в Настройках ИИ)."
 	},
 	"open_starter_btn": {
 		"en": "Open Starter Project →",
@@ -430,6 +434,47 @@ const STRINGS_V2: Dictionary = {
 	},
 	"status_pill_ready": {"en": "Ready", "ru": "Готово"},
 	"status_pill_offline": {"en": "Offline", "ru": "Офлайн"},
+	"status_pill_offline_mode": {"en": "Offline Mode", "ru": "Автономный режим"},
+	"status_offline_mode_tip": {
+		"en": "Offline / Manual mode — all 8 authoring & reference tabs work offline without AI",
+		"ru": "Автономный режим — все 8 вкладок создания и справки работают офлайн без ИИ"
+	},
+	"ai_offline_mode_error": {
+		"en": "Offline Mode is active. Use 'Copy Prompt' for external web chat or select an AI provider in AI Settings.",
+		"ru": "Включён автономный режим. Используйте «Копировать промпт» для внешнего чата или выберите провайдера в Настройках ИИ."
+	},
+	"offline_mode_btn": {
+		"en": "Offline / Manual (No AI)",
+		"ru": "Офлайн / Вручную (без ИИ)"
+	},
+	"active_provider_offline": {
+		"en": "Active: Offline / Manual (No AI)",
+		"ru": "Активно: Офлайн / Вручную (без ИИ)"
+	},
+	"pull_disabled_offline_tip": {
+		"en": "Start the Ollama daemon to download models.",
+		"ru": "Запустите демон Ollama для загрузки моделей."
+	},
+	"copy_prompt_btn": {
+		"en": "Copy Prompt",
+		"ru": "Копировать промпт"
+	},
+	"copy_prompt_btn_tip": {
+		"en": "Copy the assembled Stage 3 prompt to clipboard for external web chat",
+		"ru": "Скопировать собранный промпт Этапа 3 в буфер обмена для внешнего чата"
+	},
+	"status_prompt_copied_fmt": {
+		"en": "Copied prompt (%d characters).",
+		"ru": "Промпт скопирован (%d симв.)."
+	},
+	"status_offline_start_writing_hint": {
+		"en": "Offline Mode: click 'Copy Prompt' to paste into external web chat, or configure AI in AI Settings.",
+		"ru": "Автономный режим: нажмите «Копировать промпт» для внешнего чата или настройте ИИ в Настройках ИИ."
+	},
+	"start_writing_offline_tip": {
+		"en": "AI is disabled in Offline Mode — use Copy Prompt or open AI Settings",
+		"ru": "ИИ отключён в автономном режиме — используйте «Копировать промпт» или откройте Настройки ИИ"
+	},
 	"status_pill_no_model": {"en": "No Model", "ru": "Нет модели"},
 	"status_pill_no_key": {"en": "No Key", "ru": "Нет ключа"},
 	"status_pill_setup": {"en": "Setup", "ru": "Настройка"},
