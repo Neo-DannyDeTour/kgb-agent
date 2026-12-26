@@ -604,7 +604,6 @@ func _apply_locale() -> void:
 	_media_dialog.title = Loc.t("ref_media_dialog_title")
 	_media_dialog.ok_button_text = Loc.t("ref_media_dialog_ok")
 	_update_zoom_label()
-	_rebuild_media_list()
 	for child: Node in _canvas.get_world_node().get_children():
 		if child is RefImageCardCls:
 			var card: RefImageCardCls = child
@@ -967,7 +966,7 @@ func _build_media_row(
 	title_btn.text = title
 	title_btn.tooltip_text = "%s\n%s" % [Loc.t("ref_open_external_tip"), path]
 	title_btn.disabled = not SafeLauncherCls.is_valid_media_path(
-		path, SafeLauncherCls.MEDIA_EXTS, true
+		path, SafeLauncherCls.MEDIA_EXTS, false
 	)
 	title_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_btn.clip_text = true
@@ -1883,4 +1882,3 @@ func _on_active_chapter_changed(project_id: String, chapter_id: String) -> void:
 ## Re-applies EN/RU localization strings when language toggles.
 func _on_language_changed(_lang_code: String) -> void:
 	_apply_locale()
-	_rebuild_media_list()
