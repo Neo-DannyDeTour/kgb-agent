@@ -52,11 +52,24 @@ var _times: Array[String] = []
 ## Indexed uppercase transitions (standard + custom script transitions).
 var _transitions: Array[String] = []
 
-## Cached project-wide base symbol sets (Game Bible + non-active beat scripts).
+## Reference-counted project-wide base symbol maps (symbol -> positive source count).
 var _base_char_set: Dictionary = {}
 var _base_loc_set: Dictionary = {}
 var _base_time_set: Dictionary = {}
 var _base_trans_set: Dictionary = {}
+
+## Per-beat cached symbol sets for non-active beats (`beat_key -> {chars, locs, times, trans}`).
+var _beat_symbol_cache: Dictionary = {}
+
+## Whether `_base_*_set` has been built from a project via `rebuild_base_index`.
+var _base_initialized: bool = false
+
+## Project identity associated with the current `_base_*_set` cache.
+var _indexed_project_id: String = ""
+var _indexed_project_ref: Dictionary = {}
+
+## Beat key currently represented in `_delta_*_set` (excluded from `_base_*_set`).
+var _active_beat_key: String = ""
 
 ## Active-beat delta symbol sets refreshed independently from the project base.
 var _delta_char_set: Dictionary = {}
@@ -68,6 +81,28 @@ var _delta_trans_set: Dictionary = {}
 var _bible_index_calls: int = 0
 var _beat_scripts_index_calls: int = 0
 var _delta_index_calls: int = 0
+
+
+## Returns true if the reference-counted project base index has been initialized.
+func is_base_initialized() -> bool:
+	return _base_initialized
+
+
+## Clears cached base sets and per-beat symbol cache so the next switch performs a full rebuild.
+func invalidate_base_cache() -> void:
+	_base_char_set.clear()
+	_base_loc_set.clear()
+	_base_time_set.clear()
+	_base_trans_set.clear()
+	_beat_symbol_cache.clear()
+	_delta_char_set.clear()
+	_delta_loc_set.clear()
+	_delta_time_set.clear()
+	_delta_trans_set.clear()
+	_active_beat_key = ""
+	_indexed_project_id = ""
+	_indexed_project_ref = {}
+	_base_initialized = false
 
 
 ## Rebuilds completion indices from `project` (`bible` + `script.beat_scripts`) and `extra_text`.
@@ -83,14 +118,23 @@ func rebuild_base_index(
 	_base_loc_set.clear()
 	_base_time_set.clear()
 	_base_trans_set.clear()
+	_beat_symbol_cache.clear()
 	for t: String in STANDARD_TIMES:
-		_base_time_set[t] = true
+		_base_time_set[t] = int(_base_time_set.get(t, 0)) + 1
 	for tr: String in STANDARD_TRANSITIONS:
-		_base_trans_set[tr] = true
-	_index_bible(project, _base_char_set, _base_loc_set)
+		_base_trans_set[tr] = int(_base_trans_set.get(tr, 0)) + 1
+	var bible_chars: Dictionary = {}
+	var bible_locs: Dictionary = {}
+	_index_bible(project, bible_chars, bible_locs)
+	_increment_base_from_set(_base_char_set, bible_chars)
+	_increment_base_from_set(_base_loc_set, bible_locs)
 	_index_beat_scripts(
 		project, _base_char_set, _base_loc_set, _base_time_set, _base_trans_set, active_beat_key
 	)
+	_active_beat_key = active_beat_key
+	_indexed_project_id = str(project.get("id", ""))
+	_indexed_project_ref = project
+	_base_initialized = true
 	_delta_char_set.clear()
 	_delta_loc_set.clear()
 	_delta_time_set.clear()
@@ -99,6 +143,81 @@ func rebuild_base_index(
 		_index_fountain_text(
 			active_text, _delta_char_set, _delta_loc_set, _delta_time_set, _delta_trans_set
 		)
+	_rebuild_merged_lists()
+
+
+## Switches the active beat incrementally in O(L_active) without rescanning Bible or other beats.
+func switch_active_beat(
+	project: Dictionary, new_beat_key: String, new_active_text: String = ""
+) -> void:
+	var pid: String = str(project.get("id", ""))
+	if (
+		not _base_initialized
+		or pid != _indexed_project_id
+		or (pid.is_empty() and not is_same(_indexed_project_ref, project))
+	):
+		rebuild_base_index(project, new_beat_key, new_active_text)
+		return
+	if new_beat_key != _active_beat_key:
+		if not _active_beat_key.is_empty():
+			var out_entry: Dictionary = _make_beat_entry(
+				_delta_char_set.duplicate(),
+				_delta_loc_set.duplicate(),
+				_delta_time_set.duplicate(),
+				_delta_trans_set.duplicate()
+			)
+			if _is_beat_entry_empty(out_entry):
+				_beat_symbol_cache.erase(_active_beat_key)
+			else:
+				_beat_symbol_cache[_active_beat_key] = out_entry
+				_add_beat_entry_to_base(out_entry)
+		if not new_beat_key.is_empty() and _beat_symbol_cache.has(new_beat_key):
+			var in_var: Variant = _beat_symbol_cache[new_beat_key]
+			if in_var is Dictionary:
+				_remove_beat_entry_from_base(in_var as Dictionary)
+			_beat_symbol_cache.erase(new_beat_key)
+		_active_beat_key = new_beat_key
+	_delta_char_set.clear()
+	_delta_loc_set.clear()
+	_delta_time_set.clear()
+	_delta_trans_set.clear()
+	if not new_active_text.strip_edges().is_empty():
+		_index_fountain_text(
+			new_active_text, _delta_char_set, _delta_loc_set, _delta_time_set, _delta_trans_set
+		)
+	_rebuild_merged_lists()
+
+
+## Updates a single beat's symbols (active delta if active, or cached base entry if non-active).
+func update_cached_beat(project: Dictionary, beat_key: String, beat_text: String) -> void:
+	var pid: String = str(project.get("id", ""))
+	if (
+		not _base_initialized
+		or pid != _indexed_project_id
+		or (pid.is_empty() and not is_same(_indexed_project_ref, project))
+	):
+		rebuild_base_index(project, "", "")
+		return
+	if not beat_key.is_empty() and beat_key == _active_beat_key:
+		update_active_beat_delta(beat_text)
+		return
+	if beat_key.is_empty():
+		return
+	if _beat_symbol_cache.has(beat_key):
+		var old_var: Variant = _beat_symbol_cache[beat_key]
+		if old_var is Dictionary:
+			_remove_beat_entry_from_base(old_var as Dictionary)
+		_beat_symbol_cache.erase(beat_key)
+	var b_chars: Dictionary = {}
+	var b_locs: Dictionary = {}
+	var b_times: Dictionary = {}
+	var b_trans: Dictionary = {}
+	if not beat_text.strip_edges().is_empty():
+		_index_fountain_text(beat_text, b_chars, b_locs, b_times, b_trans)
+	var next_entry: Dictionary = _make_beat_entry(b_chars, b_locs, b_times, b_trans)
+	if not _is_beat_entry_empty(next_entry):
+		_beat_symbol_cache[beat_key] = next_entry
+		_add_beat_entry_to_base(next_entry)
 	_rebuild_merged_lists()
 
 
@@ -511,7 +630,82 @@ func _index_beat_scripts(
 		elif val != null:
 			text = str(val)
 		if not text.strip_edges().is_empty():
-			_index_fountain_text(text, char_set, loc_set, time_set, trans_set)
+			var b_chars: Dictionary = {}
+			var b_locs: Dictionary = {}
+			var b_times: Dictionary = {}
+			var b_trans: Dictionary = {}
+			_index_fountain_text(text, b_chars, b_locs, b_times, b_trans)
+			var entry: Dictionary = _make_beat_entry(b_chars, b_locs, b_times, b_trans)
+			if not _is_beat_entry_empty(entry):
+				_beat_symbol_cache[beat_key] = entry
+				_increment_base_from_set(char_set, b_chars)
+				_increment_base_from_set(loc_set, b_locs)
+				_increment_base_from_set(time_set, b_times)
+				_increment_base_from_set(trans_set, b_trans)
+
+
+## Wraps per-beat symbol dictionaries into a structured cache entry.
+func _make_beat_entry(
+	chars: Dictionary, locs: Dictionary, times: Dictionary, trans: Dictionary
+) -> Dictionary:
+	return {"chars": chars, "locs": locs, "times": times, "trans": trans}
+
+
+## Returns true when a per-beat cache entry contains no symbols in any category.
+func _is_beat_entry_empty(entry: Dictionary) -> bool:
+	for k: String in ["chars", "locs", "times", "trans"]:
+		var d_var: Variant = entry.get(k)
+		if d_var is Dictionary and not (d_var as Dictionary).is_empty():
+			return false
+	return true
+
+
+## Increments `_base_*_set` counts once per symbol present in `entry`.
+func _add_beat_entry_to_base(entry: Dictionary) -> void:
+	var c_var: Variant = entry.get("chars")
+	if c_var is Dictionary:
+		_increment_base_from_set(_base_char_set, c_var as Dictionary)
+	var l_var: Variant = entry.get("locs")
+	if l_var is Dictionary:
+		_increment_base_from_set(_base_loc_set, l_var as Dictionary)
+	var ti_var: Variant = entry.get("times")
+	if ti_var is Dictionary:
+		_increment_base_from_set(_base_time_set, ti_var as Dictionary)
+	var tr_var: Variant = entry.get("trans")
+	if tr_var is Dictionary:
+		_increment_base_from_set(_base_trans_set, tr_var as Dictionary)
+
+
+## Decrements `_base_*_set` counts once per symbol present in `entry`, erasing zero-count keys.
+func _remove_beat_entry_from_base(entry: Dictionary) -> void:
+	var c_var: Variant = entry.get("chars")
+	if c_var is Dictionary:
+		_decrement_base_from_set(_base_char_set, c_var as Dictionary)
+	var l_var: Variant = entry.get("locs")
+	if l_var is Dictionary:
+		_decrement_base_from_set(_base_loc_set, l_var as Dictionary)
+	var ti_var: Variant = entry.get("times")
+	if ti_var is Dictionary:
+		_decrement_base_from_set(_base_time_set, ti_var as Dictionary)
+	var tr_var: Variant = entry.get("trans")
+	if tr_var is Dictionary:
+		_decrement_base_from_set(_base_trans_set, tr_var as Dictionary)
+
+
+## Increments integer reference counts in `base_set` for each key in `sym_set`.
+func _increment_base_from_set(base_set: Dictionary, sym_set: Dictionary) -> void:
+	for k: Variant in sym_set.keys():
+		base_set[k] = int(base_set.get(k, 0)) + 1
+
+
+## Decrements integer reference counts in `base_set` for each key in `sym_set`, erasing <= 0.
+func _decrement_base_from_set(base_set: Dictionary, sym_set: Dictionary) -> void:
+	for k: Variant in sym_set.keys():
+		var next_cnt: int = int(base_set.get(k, 0)) - 1
+		if next_cnt <= 0:
+			base_set.erase(k)
+		else:
+			base_set[k] = next_cnt
 
 
 ## Scans a Fountain text block for character cues, scene locations, times, and transitions.
