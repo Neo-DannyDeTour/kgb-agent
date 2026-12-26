@@ -2,6 +2,9 @@
 class_name FocusLifecycle
 extends RefCounted
 
+## Preloaded [UIFeedback] helper for viewport-clamped modal dimensions.
+const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
+
 ## Metadata key marking a modal Window as wired to close-time focus restoration.
 const META_MODAL_WIRED: StringName = &"_focus_modal_wired"
 
@@ -14,6 +17,15 @@ const META_MODAL_TRIGGER: StringName = &"_focus_modal_trigger"
 ## Metadata key storing the WeakRef of the fallback Control for a modal Window.
 const META_MODAL_FALLBACK: StringName = &"_focus_modal_fallback"
 
+## Metadata key storing the item key captured from a modal's triggering dynamic list Control.
+const META_MODAL_TRIGGER_KEY: StringName = &"_focus_modal_trigger_key"
+
+## Metadata key storing the action role captured from a modal's triggering dynamic list Control.
+const META_MODAL_TRIGGER_ROLE: StringName = &"_focus_modal_trigger_role"
+
+## Metadata key storing the WeakRef of the host view Node owning a modal Window.
+const META_MODAL_HOST_VIEW: StringName = &"_focus_modal_host_view"
+
 ## Metadata key storing a stable item identifier on dynamic list controls.
 const META_ITEM_KEY: StringName = &"_focus_item_key"
 
@@ -23,7 +35,7 @@ const META_ACTION_ROLE: StringName = &"_focus_action_role"
 
 ## Returns true when `ctrl` is alive, in-tree, visible, enabled, and accepts keyboard focus.
 static func is_focusable(ctrl: Control) -> bool:
-	if ctrl == null or not is_instance_valid(ctrl) or ctrl.is_queued_for_deletion():
+	if ctrl == null or not is_instance_valid(ctrl) or _is_deleting(ctrl):
 		return false
 	if not ctrl.is_inside_tree() or not ctrl.is_visible_in_tree():
 		return false
@@ -92,17 +104,24 @@ static func open_modal(
 	if dialog == null or not is_instance_valid(dialog) or not dialog.is_inside_tree():
 		return
 	var host_vp: Viewport = _get_host_viewport(dialog)
+	var host_view: Node = dialog.get_parent()
 	var trigger: Control = host_vp.gui_get_focus_owner() if host_vp != null else null
+	var trigger_key: String = ""
+	var trigger_role: String = ""
+	if trigger != null:
+		var meta_info: Dictionary = _extract_item_meta(trigger, host_view)
+		trigger_key = str(meta_info.get("key", ""))
+		trigger_role = str(meta_info.get("role", ""))
 	dialog.set_meta(META_MODAL_TRIGGER, weakref(trigger) if trigger != null else null)
 	dialog.set_meta(
 		META_MODAL_FALLBACK, weakref(fallback_focus) if fallback_focus != null else null
 	)
+	dialog.set_meta(META_MODAL_TRIGGER_KEY, trigger_key)
+	dialog.set_meta(META_MODAL_TRIGGER_ROLE, trigger_role)
+	dialog.set_meta(META_MODAL_HOST_VIEW, weakref(host_view) if host_view != null else null)
 	dialog.set_meta(META_MODAL_ACTIVE, true)
 	_wire_modal_close_signals(dialog)
-	if popup_size != Vector2i.ZERO:
-		dialog.popup_centered(popup_size)
-	else:
-		dialog.popup_centered()
+	_prepare_and_popup_modal(dialog, host_vp, popup_size)
 	var init_ref: WeakRef = weakref(initial_focus) if initial_focus != null else null
 	_focus_modal_initial.call_deferred(weakref(dialog), init_ref)
 
@@ -187,8 +206,18 @@ static func _release_hidden_focus(vp: Viewport) -> void:
 	var owner: Control = vp.gui_get_focus_owner()
 	if owner == null or not is_instance_valid(owner):
 		return
-	if owner.is_queued_for_deletion() or not owner.is_visible_in_tree():
+	if _is_deleting(owner) or not owner.is_visible_in_tree():
 		owner.release_focus()
+
+
+## Returns true if `node` or any ancestor is queued for deletion.
+static func _is_deleting(node: Node) -> bool:
+	var cur: Node = node
+	while cur != null and is_instance_valid(cur):
+		if cur.is_queued_for_deletion():
+			return true
+		cur = cur.get_parent()
+	return false
 
 
 ## Resolves the target focus [Control] for a view pane or tab.
@@ -296,20 +325,35 @@ static func _on_modal_closed(dialog_ref: WeakRef) -> void:
 	if not bool(dialog.get_meta(META_MODAL_ACTIVE, false)):
 		return
 	dialog.set_meta(META_MODAL_ACTIVE, false)
-	var trig_var: Variant = dialog.get_meta(META_MODAL_TRIGGER, null)
-	var fb_var: Variant = dialog.get_meta(META_MODAL_FALLBACK, null)
+	var trig_var: Variant = (
+		dialog.get_meta(META_MODAL_TRIGGER) if dialog.has_meta(META_MODAL_TRIGGER) else null
+	)
+	var fb_var: Variant = (
+		dialog.get_meta(META_MODAL_FALLBACK) if dialog.has_meta(META_MODAL_FALLBACK) else null
+	)
+	var host_var: Variant = (
+		dialog.get_meta(META_MODAL_HOST_VIEW) if dialog.has_meta(META_MODAL_HOST_VIEW) else null
+	)
 	var trig_ref: WeakRef = trig_var if trig_var is WeakRef else null
 	var fb_ref: WeakRef = fb_var if fb_var is WeakRef else null
+	var host_ref: WeakRef = host_var if host_var is WeakRef else null
+	var trig_key: String = str(dialog.get_meta(META_MODAL_TRIGGER_KEY, ""))
+	var trig_role: String = str(dialog.get_meta(META_MODAL_TRIGGER_ROLE, ""))
 	var host_vp: Viewport = _get_host_viewport(dialog)
 	var vp_ref: WeakRef = weakref(host_vp) if host_vp != null else null
-	_restore_modal_focus_deferred.call_deferred(trig_ref, fb_ref, vp_ref)
+	_restore_modal_focus_deferred.call_deferred(
+		trig_ref, fb_ref, vp_ref, host_ref, trig_key, trig_role
+	)
 
 
 ## Deferred worker restoring focus after modal close without clobbering rebuilt list focus.
 static func _restore_modal_focus_deferred(
 	trig_ref: WeakRef,
 	fb_ref: WeakRef,
-	vp_ref: WeakRef
+	vp_ref: WeakRef,
+	host_view_ref: WeakRef = null,
+	trigger_key: String = "",
+	trigger_role: String = ""
 ) -> void:
 	var trigger: Control = _deref_control(trig_ref)
 	if is_focusable(trigger):
@@ -317,9 +361,99 @@ static func _restore_modal_focus_deferred(
 		return
 	if _viewport_has_valid_focus(vp_ref):
 		return
+	var host_view: Node = _deref_node(host_view_ref)
+	var host_visible: bool = _is_host_view_visible(host_view)
+	if host_visible:
+		var rebuilt: Control = _find_rebuilt_tagged_control(host_view, trigger_key, trigger_role)
+		if is_focusable(rebuilt):
+			rebuilt.grab_focus()
+			return
 	var fallback: Control = _deref_control(fb_ref)
 	if is_focusable(fallback):
 		fallback.grab_focus()
+		return
+	if host_visible:
+		var view_target: Control = _resolve_view_target(host_view, null)
+		if is_focusable(view_target):
+			view_target.grab_focus()
+
+
+## Enables text autowrap on text-bearing dialogs, clamps size to viewport, and opens `dialog`.
+static func _prepare_and_popup_modal(
+	dialog: Window,
+	host_vp: Viewport,
+	popup_size: Vector2i
+) -> void:
+	if dialog is FileDialog:
+		if popup_size != Vector2i.ZERO:
+			dialog.popup_centered(popup_size)
+		else:
+			dialog.popup_centered()
+		return
+	if dialog is AcceptDialog:
+		var ad: AcceptDialog = dialog
+		if not ad.dialog_text.strip_edges().is_empty() and not ad.dialog_autowrap:
+			ad.dialog_autowrap = true
+			var lbl: Label = ad.get_label()
+			if lbl != null:
+				lbl.update_minimum_size()
+			ad.child_controls_changed()
+	var base_size: Vector2i = popup_size
+	if base_size.x <= 0 or base_size.y <= 0:
+		if dialog.has_meta(UIFeedbackCls.META_ORIG_POPUP_SIZE):
+			var orig_var: Variant = dialog.get_meta(UIFeedbackCls.META_ORIG_POPUP_SIZE)
+			base_size = orig_var if orig_var is Vector2i else dialog.size
+		else:
+			base_size = dialog.size
+			dialog.set_meta(UIFeedbackCls.META_ORIG_POPUP_SIZE, base_size)
+	var clamped: Vector2i = base_size
+	if host_vp != null and base_size.x > 0 and base_size.y > 0:
+		clamped = UIFeedbackCls.compute_clamped_dialog_size(
+			base_size, host_vp.get_visible_rect().size
+		)
+	if clamped.x > 0 and clamped.y > 0:
+		dialog.popup_centered(clamped)
+		if DisplayServer.get_name() == "headless":
+			dialog.size = clamped
+	else:
+		dialog.popup_centered()
+
+
+## Returns true when `host_view` is non-null, in-tree, and visible if it is a [CanvasItem].
+static func _is_host_view_visible(host_view: Node) -> bool:
+	if host_view == null or not is_instance_valid(host_view) or not host_view.is_inside_tree():
+		return false
+	if host_view is CanvasItem:
+		return (host_view as CanvasItem).is_visible_in_tree()
+	return true
+
+
+## Finds a live focusable rebuilt control in `host_view` matching `item_key` and `role`.
+static func _find_rebuilt_tagged_control(
+	host_view: Node,
+	item_key: String,
+	role: String
+) -> Control:
+	if host_view == null or item_key.is_empty():
+		return null
+	var ordered_keys: Array[String] = []
+	var grouped: Dictionary = {}
+	_collect_tagged_controls(host_view, ordered_keys, grouped, true)
+	if not grouped.has(item_key):
+		return null
+	return _pick_control_by_role(grouped.get(item_key), role)
+
+
+## Safely dereferences a [WeakRef] to a live in-tree [Node], or returns `null`.
+static func _deref_node(ref: WeakRef) -> Node:
+	if ref == null:
+		return null
+	var obj_var: Variant = ref.get_ref()
+	if obj_var is Node:
+		var node: Node = obj_var
+		if is_instance_valid(node) and node.is_inside_tree():
+			return node
+	return null
 
 
 ## Deferred worker restoring focus inside a rebuilt dynamic list container.

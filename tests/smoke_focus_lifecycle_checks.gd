@@ -54,6 +54,7 @@ static func _test_focus_lifecycle(root: Node, check_fn: Callable) -> void:
 	_test_entity_tag_picker_keys_and_focus(root, check_fn)
 	_test_beat_slot_dialog_picker_and_chips(root, check_fn)
 	_test_entity_registry_panel_focus(root, check_fn)
+	_test_projects_modal_wrapping_and_quickstart(root, check_fn)
 
 
 static func _make_key_event(keycode: Key) -> InputEventKey:
@@ -545,4 +546,218 @@ static func _test_entity_registry_panel_focus(root: Node, check_fn: Callable) ->
 		)
 	root.remove_child(panel)
 	panel.free()
+
+
+static func _test_projects_modal_wrapping_and_quickstart(
+	root: Node,
+	check_fn: Callable
+) -> void:
+	var pt_res: Resource = ResourceLoader.load("res://scenes/tabs/projects_tab.tscn")
+	if not (pt_res is PackedScene):
+		check_fn.call(false, "projects_tab.tscn failed to load for modal/quickstart check")
+		return
+	var ds: Node = root.get_node_or_null(^"/root/DataStore")
+	var orig_lang: String = str(ds.get(&"language")) if ds != null else "en"
+	var orig_dismissed: bool = bool(ds.get(&"quick_start_dismissed")) if ds != null else false
+	var root_win: Window = root.get_viewport() as Window
+	var orig_root_size: Vector2i = root_win.size if root_win != null else Vector2i(1280, 720)
+	var theme_res: Theme = ResourceLoader.load("res://resources/dark_pro_theme.tres") as Theme
+	var holder: Control = Control.new()
+	if theme_res != null:
+		holder.theme = theme_res
+	root.add_child(holder)
+	var pt: Control = (pt_res as PackedScene).instantiate() as Control
+	holder.add_child(pt)
+
+	_check_modal_autowrap_and_clamping(root_win, pt, ds, check_fn)
+	_check_freed_trigger_modal_recovery(pt, check_fn)
+	_check_quickstart_dismiss_and_min_width(pt, ds, check_fn)
+
+	if root_win != null:
+		root_win.size = orig_root_size
+	if ds != null:
+		ds.call(&"set_language", orig_lang)
+		ds.call(&"set_quick_start_dismissed", orig_dismissed)
+	holder.remove_child(pt)
+	pt.free()
+	root.remove_child(holder)
+	holder.free()
+
+
+static func _check_modal_autowrap_and_clamping(
+	root_win: Window,
+	pt: Control,
+	ds: Node,
+	check_fn: Callable
+) -> void:
+	var reset_dlg: ConfirmationDialog = pt.get(&"_reset_starter_dialog") as ConfirmationDialog
+	var preview_dlg: ConfirmationDialog = pt.get(&"_import_preview_dialog") as ConfirmationDialog
+	var search_edit: LineEdit = pt.get(&"_search_edit") as LineEdit
+	check_fn.call(
+		reset_dlg != null and reset_dlg.dialog_autowrap,
+		"ResetStarterConfirmDialog enables dialog_autowrap in projects_tab.tscn"
+	)
+
+	if root_win != null:
+		root_win.size = Vector2i(400, 300)
+	var max_w: int = int(floorf(400.0 * 0.90))
+	var max_h: int = int(floorf(300.0 * 0.90))
+	for lang: String in ["en", "ru"]:
+		if ds != null:
+			ds.call(&"set_language", lang)
+		pt.call(&"_apply_localization")
+		FocusLifecycleCls.open_modal(reset_dlg, reset_dlg.get_ok_button(), search_edit)
+		check_fn.call(
+			reset_dlg.dialog_autowrap
+			and reset_dlg.size.x <= mini(440, max_w)
+			and reset_dlg.size.y <= max_h,
+			"ResetStarterConfirmDialog wraps and clamps to <=90%% viewport in %s" % lang.to_upper()
+		)
+		reset_dlg.hide()
+
+	var dyn_dlg: ConfirmationDialog = ConfirmationDialog.new()
+	dyn_dlg.size = Vector2i(520, 360)
+	dyn_dlg.dialog_autowrap = false
+	dyn_dlg.dialog_text = "A long confirmation body that should automatically wrap in open_modal."
+	pt.add_child(dyn_dlg)
+	FocusLifecycleCls.open_modal(dyn_dlg, dyn_dlg.get_ok_button(), search_edit)
+	check_fn.call(
+		dyn_dlg.dialog_autowrap and dyn_dlg.size.x <= max_w and dyn_dlg.size.y <= max_h,
+		"FocusLifecycle.open_modal enables dialog_autowrap and clamps text ConfirmationDialog"
+	)
+	dyn_dlg.hide()
+	pt.remove_child(dyn_dlg)
+	dyn_dlg.free()
+
+	preview_dlg.dialog_autowrap = false
+	preview_dlg.dialog_text = ""
+	FocusLifecycleCls.open_modal(
+		preview_dlg, preview_dlg.get_ok_button(), search_edit, Vector2i(480, 280)
+	)
+	check_fn.call(
+		not preview_dlg.dialog_autowrap
+		and preview_dlg.size.x <= max_w
+		and preview_dlg.size.y <= max_h,
+		"FocusLifecycle.open_modal preserves dialog_autowrap=false on custom-child dialogs"
+	)
+	preview_dlg.hide()
+
+
+static func _check_freed_trigger_modal_recovery(pt: Control, check_fn: Callable) -> void:
+	var reset_dlg: ConfirmationDialog = pt.get(&"_reset_starter_dialog") as ConfirmationDialog
+	var search_edit: LineEdit = pt.get(&"_search_edit") as LineEdit
+	var card_btn: Button = pt.find_child("ResetStarterCardBtn", true, false) as Button
+	check_fn.call(card_btn != null, "ProjectsTab exposes ResetStarterCardBtn for focus recovery")
+	if card_btn != null:
+		card_btn.grab_focus()
+		card_btn.pressed.emit()
+		var fb_ctrl: Control = _deref_meta_control(
+			reset_dlg, FocusLifecycleCls.META_MODAL_FALLBACK
+		)
+		var trig_key: String = str(
+			reset_dlg.get_meta(FocusLifecycleCls.META_MODAL_TRIGGER_KEY, "")
+		)
+		var trig_role: String = str(
+			reset_dlg.get_meta(FocusLifecycleCls.META_MODAL_TRIGGER_ROLE, "")
+		)
+		check_fn.call(
+			fb_ctrl == search_edit
+			and not trig_key.is_empty()
+			and trig_role == "reset_starter",
+			"ResetStarterCardBtn captures item key/role and passes persistent _search_edit fallback"
+		)
+		pt.call(&"_refresh_projects_list")
+		reset_dlg.hide()
+		FocusLifecycleCls._restore_modal_focus_deferred(
+			weakref(card_btn),
+			weakref(search_edit),
+			weakref(pt.get_viewport()),
+			weakref(pt),
+			trig_key,
+			trig_role
+		)
+		var rebuilt_btn: Button = _find_tagged_button(pt, trig_key, "reset_starter")
+		var owner: Control = pt.get_viewport().gui_get_focus_owner()
+		check_fn.call(
+			not FocusLifecycleCls.is_focusable(card_btn)
+			and rebuilt_btn != null
+			and rebuilt_btn != card_btn
+			and owner == rebuilt_btn,
+			"Freed ResetStarterCardBtn modal restores focus to rebuilt ResetStarterCardBtn"
+		)
+
+		var temp_btn: Button = Button.new()
+		pt.add_child(temp_btn)
+		temp_btn.queue_free()
+		if owner != null:
+			owner.release_focus()
+		FocusLifecycleCls._restore_modal_focus_deferred(
+			weakref(temp_btn),
+			weakref(search_edit),
+			weakref(pt.get_viewport()),
+			weakref(pt),
+			"missing_item_key",
+			"reset_starter"
+		)
+		check_fn.call(
+			pt.get_viewport().gui_get_focus_owner() == search_edit,
+			"Freed trigger without rebuilt match falls back to explicit live fallback control"
+		)
+
+		search_edit.release_focus()
+		FocusLifecycleCls._restore_modal_focus_deferred(
+			weakref(temp_btn),
+			weakref(temp_btn),
+			weakref(pt.get_viewport()),
+			weakref(pt),
+			"missing_item_key",
+			"reset_starter"
+		)
+		var host_owner: Control = pt.get_viewport().gui_get_focus_owner()
+		check_fn.call(
+			FocusLifecycleCls.is_focusable(host_owner) and pt.is_ancestor_of(host_owner),
+			"Freed trigger and fallback resolve focus to a live control in host view"
+		)
+
+
+static func _check_quickstart_dismiss_and_min_width(
+	pt: Control,
+	ds: Node,
+	check_fn: Callable
+) -> void:
+	var qs_panel: PanelContainer = pt.get(&"_quick_start_panel") as PanelContainer
+	var qs_title: Label = pt.get(&"_quick_start_title") as Label
+	var dismiss_btn: Button = pt.get(&"_dismiss_quick_start_btn") as Button
+	var title_edit: LineEdit = pt.get(&"_title_edit") as LineEdit
+	var actions_flow: Node = pt.find_child("QuickStartActionsFlow", true, false)
+	var main_split: Control = pt.get_node_or_null(^"RootVBox/MainSplit") as Control
+
+	qs_panel.visible = true
+	check_fn.call(
+		qs_title != null
+		and qs_title.autowrap_mode == TextServer.AUTOWRAP_WORD_SMART
+		and actions_flow is HFlowContainer,
+		"QuickStartPanel wraps QuickStartTitle and uses HFlowContainer for actions"
+	)
+
+	for lang: String in ["en", "ru"]:
+		if ds != null:
+			ds.call(&"set_language", lang)
+		pt.call(&"_apply_localization")
+		var qs_min_w: float = qs_panel.get_combined_minimum_size().x
+		var split_min_w: float = main_split.get_combined_minimum_size().x if main_split != null else 640.0
+		check_fn.call(
+			qs_min_w <= 640.0 and qs_min_w <= split_min_w,
+			"QuickStartPanel min width %.1fpx fits <=640px and MainSplit (%.1fpx) in %s" % [
+				qs_min_w, split_min_w, lang.to_upper()
+			]
+		)
+
+	dismiss_btn.grab_focus()
+	pt.call(&"_on_dismiss_quick_start_pressed")
+	FocusLifecycleCls._focus_view_deferred(weakref(pt), weakref(title_edit))
+	check_fn.call(
+		not qs_panel.visible and pt.get_viewport().gui_get_focus_owner() == title_edit,
+		"DismissQuickStartBtn hides QuickStartPanel and moves focus to _title_edit"
+	)
 

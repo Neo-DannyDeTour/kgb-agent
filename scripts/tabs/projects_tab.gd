@@ -122,15 +122,19 @@ var _refresh_count: int = 0
 ## Top dismissible quick-start strip controls.
 @onready var _quick_start_panel: PanelContainer = $RootVBox/QuickStartPanel
 @onready var _quick_start_title: Label = (
-	$RootVBox/QuickStartPanel/QuickStartHBox/QuickStartTextVBox/QuickStartTitle
+	$RootVBox/QuickStartPanel/QuickStartVBox/QuickStartTextVBox/QuickStartTitle
 )
 @onready var _quick_start_body: Label = (
-	$RootVBox/QuickStartPanel/QuickStartHBox/QuickStartTextVBox/QuickStartBody
+	$RootVBox/QuickStartPanel/QuickStartVBox/QuickStartTextVBox/QuickStartBody
 )
-@onready var _open_starter_btn: Button = $RootVBox/QuickStartPanel/QuickStartHBox/OpenStarterBtn
-@onready var _reset_starter_btn: Button = $RootVBox/QuickStartPanel/QuickStartHBox/ResetStarterBtn
+@onready var _open_starter_btn: Button = (
+	$RootVBox/QuickStartPanel/QuickStartVBox/QuickStartActionsFlow/OpenStarterBtn
+)
+@onready var _reset_starter_btn: Button = (
+	$RootVBox/QuickStartPanel/QuickStartVBox/QuickStartActionsFlow/ResetStarterBtn
+)
 @onready var _dismiss_quick_start_btn: Button = (
-	$RootVBox/QuickStartPanel/QuickStartHBox/DismissQuickStartBtn
+	$RootVBox/QuickStartPanel/QuickStartVBox/QuickStartActionsFlow/DismissQuickStartBtn
 )
 
 ## Pending export mode (`"json"` or `"gdd"`), project ID, and prepared text payload.
@@ -625,7 +629,7 @@ func _build_project_card(proj: Dictionary) -> PanelContainer:
 		var reset_btn: Button = Button.new()
 		reset_btn.name = "ResetStarterCardBtn"
 		reset_btn.text = Loc.t("reset_starter_btn")
-		reset_btn.pressed.connect(_on_reset_starter_pressed.bind(reset_btn))
+		reset_btn.pressed.connect(_on_reset_starter_pressed.bind(_search_edit))
 		FocusLifecycleCls.tag_list_control(reset_btn, proj_id, "reset_starter")
 		btn_row.add_child(reset_btn)
 
@@ -670,6 +674,7 @@ func _on_reset_starter_confirmed() -> void:
 ## Dismisses the Quick-Start strip and persists the preference.
 func _on_dismiss_quick_start_pressed() -> void:
 	_quick_start_panel.visible = false
+	FocusLifecycleCls.focus_view(self, _title_edit)
 	DataStore.set_quick_start_dismissed(true)
 
 
