@@ -91,7 +91,7 @@ text = "Quick Start: Projects → Beat Studio → Script"
 
 [node name="QuickStartBody" type="Label" parent="RootVBox/QuickStartPanel/QuickStartHBox/QuickStartTextVBox"]
 layout_mode = 2
-text = "1. Open the starter slice or pick a preset here  →  2. Build beats & Game Bible in Beat Studio  →  3. Draft Fountain scenes in Script."
+text = "1. Open the starter slice or pick a preset here  →  2. Build beats & Game Bible in Beat Studio  →  3. Draft Fountain scenes in Script. All 8 authoring & reference tabs work offline — AI is optional (copy prompts for external web chat or configure AI in AI Settings)."
 autowrap_mode = 3
 
 [node name="OpenStarterBtn" type="Button" parent="RootVBox/QuickStartPanel/QuickStartHBox"]

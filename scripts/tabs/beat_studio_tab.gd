@@ -94,6 +94,7 @@ var _pacing_bar: PacingBarCls = null
 var _diag_panel: DiagnosticsPanelCls = null
 var _custom_card_dialog: Dictionary = {}
 var _review_dialog: PostGenReviewDialogCls = null
+var _primary_btn_styles: Dictionary = {}
 
 @onready var _chapter_option: OptionButton = %ChapterOption
 @onready var _undo_btn: Button = %UndoBtn
@@ -145,6 +146,8 @@ var _review_dialog: PostGenReviewDialogCls = null
 @onready var _craft_lens_option: OptionButton = %CraftLensOption
 @onready var _rich_examples_check: CheckBox = %RichBeatExamplesCheck
 @onready var _prompt_edit: TextEdit = %PromptEdit
+@onready var _copy_prompt_btn: Button = %CopyPromptBtn
+@onready var _start_writing_btn: Button = %StartWritingBtn
 @onready var _metrics_label: Label = %MetricsLabel
 @onready var _stop_btn: Button = %StopBtn
 @onready var _session_name_edit: LineEdit = %SessionNameEdit
@@ -184,7 +187,9 @@ func _ready() -> void:
 	BeatSlotDialogCls.populate_craft_lens_dropdown(_craft_lens_option)
 	_populate_backtracking_checklist()
 	_refresh_session_dropdown()
+	_cache_primary_btn_styles()
 	_apply_localization()
+	_sync_offline_stage3_ui()
 	var loaded: bool = false
 	if not DataStore.active_project_id.is_empty():
 		var active_proj: Dictionary = DataStore.load_project(DataStore.active_project_id)
@@ -309,6 +314,7 @@ func _connect_ui_signals() -> void:
 		["ClearBankBtn", _on_clear_bank_pressed],
 		["AcceptWorldBtn", func() -> void: _assemble_and_fill_prompt(true); _switch_stage(2)],
 		["RebuildPromptBtn", _assemble_and_fill_prompt.bind(false)],
+		["CopyPromptBtn", _on_copy_prompt_pressed],
 		["StartWritingBtn", _on_start_writing_pressed], ["StopBtn", _on_stop_pressed],
 		["CopyBtn", _on_copy_pressed], ["SaveSessionBtn", _on_save_session_pressed],
 		["LoadSessionBtn", _on_load_session_pressed], ["ExportMdBtn", _on_export_md_pressed],
@@ -388,6 +394,7 @@ func _bind_global_events(do_connect: bool) -> void:
 		[Events.use_framework_in_studio, _on_use_framework_in_studio],
 		[Events.use_craft_lens_in_studio, _on_use_craft_lens_in_studio],
 		[Events.add_beat_to_studio, _on_add_beat_to_studio],
+		[Events.provider_changed, _on_provider_changed],
 		[Events.language_changed, _on_language_changed],
 		[Events.project_opened, _on_project_opened], [Events.history_changed, _on_history_changed],
 		[Events.project_structure_changed, _on_project_structure_changed],
@@ -450,6 +457,7 @@ func _apply_localization() -> void:
 		_deck_option, _scene_target_spin, _custom_card_btn,
 		_roll_bank_btn, _deck_hint_label, _scene_count_badge, _get_active_matrix()
 	)
+	_sync_offline_stage3_ui()
 
 ## Returns active chapter dict, matrix dict, cells dict, Bible dict, or bank array.
 func _get_active_chapter() -> Dictionary:
@@ -1388,8 +1396,63 @@ func _on_pitch_beats_pressed() -> void:
 		_collect_merged_lore_dict()
 	)
 
+## Caches primary green StyleBox overrides from StartWritingBtn for offline prominence toggling.
+func _cache_primary_btn_styles() -> void:
+	_primary_btn_styles.clear()
+	for style_name: StringName in [&"normal", &"hover", &"pressed", &"focus"]:
+		if _start_writing_btn.has_theme_stylebox_override(style_name):
+			_primary_btn_styles[style_name] = _start_writing_btn.get_theme_stylebox(style_name)
+
+
+## Applies or clears primary green button styleboxes on `btn`.
+func _apply_primary_btn_styles(btn: Button, primary: bool) -> void:
+	for style_name: StringName in [&"normal", &"hover", &"pressed", &"focus"]:
+		if primary and _primary_btn_styles.has(style_name):
+			btn.add_theme_stylebox_override(style_name, _primary_btn_styles[style_name] as StyleBox)
+		else:
+			btn.remove_theme_stylebox_override(style_name)
+
+
+## Highlights Copy Prompt in Offline Mode and restores Start Writing prominence when AI is active.
+func _sync_offline_stage3_ui() -> void:
+	var is_offline: bool = (DataStore.provider == "offline")
+	_apply_primary_btn_styles(_copy_prompt_btn, is_offline)
+	_apply_primary_btn_styles(_start_writing_btn, not is_offline)
+	_copy_prompt_btn.tooltip_text = Loc.t("copy_prompt_btn_tip")
+	_start_writing_btn.tooltip_text = (
+		Loc.t("start_writing_offline_tip") if is_offline else ""
+	)
+
+
+## Refreshes Stage 3 button prominence when the active AI provider changes.
+func _on_provider_changed(_provider: String, _model: String) -> void:
+	_sync_offline_stage3_ui()
+
+
+## Rebuilds an empty Stage 3 prompt if needed and copies `PromptEdit.text` to the clipboard.
+func _on_copy_prompt_pressed() -> void:
+	if _prompt_edit.text.strip_edges().is_empty():
+		_assemble_and_fill_prompt(false)
+	var prompt_text: String = _prompt_edit.text
+	if prompt_text.strip_edges().is_empty():
+		_status_label.text = Loc.t("status_stage1_empty")
+		return
+	DisplayServer.clipboard_set(prompt_text)
+	_status_label.text = _fmt_loc(
+		"status_prompt_copied_fmt",
+		prompt_text.length(),
+		"Copied prompt (%d characters)." % prompt_text.length()
+	)
+
+
 ## Streams AI generation, aborts, copies output, saves/loads sessions, and exports Markdown/GDD.
 func _on_start_writing_pressed() -> void:
+	if DataStore.provider == "offline":
+		if _prompt_edit.text.strip_edges().is_empty():
+			_assemble_and_fill_prompt(false)
+		_status_label.text = Loc.t("status_offline_start_writing_hint")
+		_open_settings_btn.visible = true
+		return
 	if BeatMatrixCellCls.collect_sequence(_get_active_matrix()).is_empty():
 		_status_label.text = Loc.t("status_stage1_empty")
 		return
