@@ -293,32 +293,60 @@
 				"ref_board": {
 					"view_offset": [0.0, 0.0],
 					"zoom": 1.0,
-					"images": [],
+					"images": [
+						{
+							"id": "img_ch1_lighting",
+							"path": "res://assets/starter_refs/ch1_storm_pier.png",
+							"label": "Storm Pier — Flooded Dock & Beacon Palette",
+							"x": 56.0,
+							"y": 84.0,
+							"w": 348.0,
+							"h": 200.0
+						},
+						{
+							"id": "img_ch1_switchgear",
+							"path": "res://assets/starter_refs/ch1_switchgear.png",
+							"label": "Switchgear Gallery — Arc Glow & Drone Cone",
+							"x": 476.0,
+							"y": 84.0,
+							"w": 348.0,
+							"h": 200.0
+						},
+						{
+							"id": "img_ch1_beacon",
+							"path": "res://assets/starter_refs/ch1_beacon_deck.png",
+							"label": "Transmitter Deck — Crimson Dish Silhouette",
+							"x": 896.0,
+							"y": 84.0,
+							"w": 328.0,
+							"h": 200.0
+						}
+					],
 					"media_refs": [],
 					"groups": [
 						{
 							"id": "grp_ch1_lighting",
 							"title": "Act 1 — Storm Pier & Flooded Lighting",
 							"pos": [40.0, 40.0],
-							"size": [380.0, 260.0],
+							"size": [380.0, 300.0],
 							"color": "#4D8BFF",
-							"member_ids": []
+							"member_ids": ["img_ch1_lighting"]
 						},
 						{
 							"id": "grp_ch1_switchgear",
 							"title": "Act 2 — Switchgear Gallery & Drone Patrol",
 							"pos": [460.0, 40.0],
-							"size": [380.0, 260.0],
+							"size": [380.0, 300.0],
 							"color": "#F59E0B",
-							"member_ids": []
+							"member_ids": ["img_ch1_switchgear"]
 						},
 						{
 							"id": "grp_ch1_beacon",
 							"title": "Act 3 — Transmitter Deck Silhouette",
 							"pos": [880.0, 40.0],
-							"size": [360.0, 260.0],
+							"size": [360.0, 300.0],
 							"color": "#EF4444",
-							"member_ids": []
+							"member_ids": ["img_ch1_beacon"]
 						}
 					]
 				}
@@ -436,24 +464,43 @@
 				"ref_board": {
 					"view_offset": [0.0, 0.0],
 					"zoom": 1.0,
-					"images": [],
+					"images": [
+						{
+							"id": "img_ch2_causeway",
+							"path": "res://assets/starter_refs/ch2_causeway.png",
+							"label": "Submerged Causeway — Dawn Fog & Tide",
+							"x": 56.0,
+							"y": 84.0,
+							"w": 368.0,
+							"h": 200.0
+						},
+						{
+							"id": "img_ch2_vault",
+							"path": "res://assets/starter_refs/ch2_relay_vault.png",
+							"label": "Tower 10 Relay Vault — Amber Emergency Light",
+							"x": 496.0,
+							"y": 84.0,
+							"w": 388.0,
+							"h": 200.0
+						}
+					],
 					"media_refs": [],
 					"groups": [
 						{
 							"id": "grp_ch2_causeway",
 							"title": "Causeway Fog & Rising Tide Mood",
 							"pos": [40.0, 40.0],
-							"size": [400.0, 260.0],
+							"size": [400.0, 300.0],
 							"color": "#34D399",
-							"member_ids": []
+							"member_ids": ["img_ch2_causeway"]
 						},
 						{
 							"id": "grp_ch2_vault",
 							"title": "Tower 10 Relay Vault & Amber Emergency Light",
 							"pos": [480.0, 40.0],
-							"size": [420.0, 260.0],
+							"size": [420.0, 300.0],
 							"color": "#A78BFA",
-							"member_ids": []
+							"member_ids": ["img_ch2_vault"]
 						}
 					]
 				}
@@ -775,32 +822,60 @@
 				"ref_board": {
 					"view_offset": [0.0, 0.0],
 					"zoom": 1.0,
-					"images": [],
+					"images": [
+						{
+							"id": "img_ch1_lighting",
+							"path": "res://assets/starter_refs/ch1_storm_pier.png",
+							"label": "Штормовой пирс — затопленный причал и маяк",
+							"x": 56.0,
+							"y": 84.0,
+							"w": 348.0,
+							"h": 200.0
+						},
+						{
+							"id": "img_ch1_switchgear",
+							"path": "res://assets/starter_refs/ch1_switchgear.png",
+							"label": "Галерея рубильников — дуги и луч дрона",
+							"x": 476.0,
+							"y": 84.0,
+							"w": 348.0,
+							"h": 200.0
+						},
+						{
+							"id": "img_ch1_beacon",
+							"path": "res://assets/starter_refs/ch1_beacon_deck.png",
+							"label": "Палуба передатчика — силуэт антенны",
+							"x": 896.0,
+							"y": 84.0,
+							"w": 328.0,
+							"h": 200.0
+						}
+					],
 					"media_refs": [],
 					"groups": [
 						{
 							"id": "grp_ch1_lighting",
 							"title": "Акт 1 — Штормовой пирс и свет воды",
 							"pos": [40.0, 40.0],
-							"size": [380.0, 260.0],
+							"size": [380.0, 300.0],
 							"color": "#4D8BFF",
-							"member_ids": []
+							"member_ids": ["img_ch1_lighting"]
 						},
 						{
 							"id": "grp_ch1_switchgear",
 							"title": "Акт 2 — Галерея рубильников и патруль дронов",
 							"pos": [460.0, 40.0],
-							"size": [380.0, 260.0],
+							"size": [380.0, 300.0],
 							"color": "#F59E0B",
-							"member_ids": []
+							"member_ids": ["img_ch1_switchgear"]
 						},
 						{
 							"id": "grp_ch1_beacon",
 							"title": "Акт 3 — Силуэт палубы передатчика",
 							"pos": [880.0, 40.0],
-							"size": [360.0, 260.0],
+							"size": [360.0, 300.0],
 							"color": "#EF4444",
-							"member_ids": []
+							"member_ids": ["img_ch1_beacon"]
 						}
 					]
 				}
@@ -918,24 +993,43 @@
 				"ref_board": {
 					"view_offset": [0.0, 0.0],
 					"zoom": 1.0,
-					"images": [],
+					"images": [
+						{
+							"id": "img_ch2_causeway",
+							"path": "res://assets/starter_refs/ch2_causeway.png",
+							"label": "Затопленная дамба — туман на рассвете",
+							"x": 56.0,
+							"y": 84.0,
+							"w": 368.0,
+							"h": 200.0
+						},
+						{
+							"id": "img_ch2_vault",
+							"path": "res://assets/starter_refs/ch2_relay_vault.png",
+							"label": "Аппаратная Башни 10 — янтарный свет",
+							"x": 496.0,
+							"y": 84.0,
+							"w": 388.0,
+							"h": 200.0
+						}
+					],
 					"media_refs": [],
 					"groups": [
 						{
 							"id": "grp_ch2_causeway",
 							"title": "Туман над дамбой и атмосфера прилива",
 							"pos": [40.0, 40.0],
-							"size": [400.0, 260.0],
+							"size": [400.0, 300.0],
 							"color": "#34D399",
-							"member_ids": []
+							"member_ids": ["img_ch2_causeway"]
 						},
 						{
 							"id": "grp_ch2_vault",
 							"title": "Аппаратная Башни 10 и янтарный аварийный свет",
 							"pos": [480.0, 40.0],
-							"size": [420.0, 260.0],
+							"size": [420.0, 300.0],
 							"color": "#A78BFA",
-							"member_ids": []
+							"member_ids": ["img_ch2_vault"]
 						}
 					]
 				}

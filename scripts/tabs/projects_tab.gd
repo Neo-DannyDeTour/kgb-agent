@@ -94,6 +94,7 @@ const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 const PostGenExtractorCls = preload("res://scripts/data/post_gen_extractor.gd")
 const PostGenReviewDialogCls = preload("res://scripts/ui/post_gen_review_dialog.gd")
 const StarterProjectLoaderCls = preload("res://scripts/data/starter_project_loader.gd")
+const ProjectTemplatesCls = preload("res://scripts/data/project_templates.gd")
 
 ## Project ID queued for deletion confirmation.
 var _pending_delete_id: String = ""
@@ -105,6 +106,7 @@ var _hovered_preset_idx: int = -1
 
 ## Guard preventing recursive preset <-> SpinBox sync loops.
 var _suppress_preset_sync: bool = false
+var _templates_cache: Array[Dictionary] = []
 var _review_dialog: PostGenReviewDialogCls = null
 var _pending_import_project_id: String = ""
 var _pending_import_project: Dictionary = {}
@@ -149,6 +151,17 @@ var _pending_export_content: String = ""
 ## Optional first chapter title label and input.
 @onready var _first_ch_label: Label = $RootVBox/MainSplit/NewProjectPanel/NewVBox/FirstChapterLabel
 @onready var _first_ch_edit: LineEdit = $RootVBox/MainSplit/NewProjectPanel/NewVBox/FirstChapterEdit
+
+## Project template selector and one-line preview summary.
+@onready var _template_label: Label = (
+	$RootVBox/MainSplit/NewProjectPanel/NewVBox/ProjectTemplateLabel
+)
+@onready var _template_option: OptionButton = (
+	$RootVBox/MainSplit/NewProjectPanel/NewVBox/ProjectTemplateOption
+)
+@onready var _template_preview_label: Label = (
+	$RootVBox/MainSplit/NewProjectPanel/NewVBox/TemplatePreviewLabel
+)
 
 ## Structure preset dropdown, info badge/hover panel, and collapsible matrix dims toggle.
 @onready var _preset_label: Label = $RootVBox/MainSplit/NewProjectPanel/NewVBox/StructurePresetLabel
@@ -239,6 +252,8 @@ func _ready() -> void:
 	_open_starter_btn.pressed.connect(_on_open_starter_pressed)
 	_reset_starter_btn.pressed.connect(_on_reset_starter_pressed.bind(_reset_starter_btn))
 	_dismiss_quick_start_btn.pressed.connect(_on_dismiss_quick_start_pressed)
+	_template_preview_label.add_theme_color_override(&"font_color", ThemeBuilder.TEXT_MUTED)
+	_template_option.item_selected.connect(_on_template_selected)
 	_preset_option.item_selected.connect(_on_preset_selected)
 	_preset_option.mouse_entered.connect(_on_preset_hover_entered)
 	_preset_option.mouse_exited.connect(_on_preset_hover_exited)
@@ -299,6 +314,7 @@ func _ready() -> void:
 	Events.project_deleted.connect(_on_projects_changed)
 	Events.language_changed.connect(_on_language_changed)
 
+	_populate_templates(ProjectTemplatesCls.BLANK_TEMPLATE_ID)
 	_populate_presets(DEFAULT_PRESET_IDX)
 	_apply_preset_index(DEFAULT_PRESET_IDX)
 	_apply_localization()
@@ -329,6 +345,9 @@ func _verify_invariants() -> void:
 	assert(_dismiss_quick_start_btn != null)
 	assert(_title_edit != null)
 	assert(_first_ch_edit != null)
+	assert(_template_label != null)
+	assert(_template_option != null)
+	assert(_template_preview_label != null)
 	assert(_preset_option != null)
 	assert(_preset_info_badge != null)
 	assert(_preset_info_panel != null)
@@ -364,6 +383,10 @@ func _apply_localization() -> void:
 	_title_edit.placeholder_text = Loc.t("project_title_ph")
 	_first_ch_label.text = Loc.t("first_chapter_lbl")
 	_first_ch_edit.placeholder_text = Loc.t("chapter_name_ph")
+	_template_label.text = _loc_fallback(
+		"project_template_lbl", "Project Template:", "Шаблон проекта:"
+	)
+	_populate_templates(_get_selected_template_id())
 	_preset_label.text = Loc.t("structure_preset_lbl")
 	_populate_presets(maxi(0, _preset_option.selected))
 	_update_advanced_toggle_text()
@@ -398,6 +421,84 @@ func _apply_localization() -> void:
 	_export_dialog.title = Loc.t("export_project_json_title")
 	if _review_dialog != null:
 		_review_dialog.apply_localization()
+
+
+## Populates the Project Template dropdown from the bilingual catalog while keeping `keep_id`.
+func _populate_templates(keep_id: String) -> void:
+	_templates_cache = ProjectTemplatesCls.get_templates(DataStore.language)
+	_template_option.clear()
+	var popup: PopupMenu = _template_option.get_popup()
+	var sel_idx: int = 0
+	for i: int in range(_templates_cache.size()):
+		var tpl: Dictionary = _templates_cache[i]
+		var tid: String = str(tpl.get("id", ""))
+		var title: String = str(tpl.get("title", tid))
+		var desc: String = str(tpl.get("description", ""))
+		_template_option.add_item(title, i)
+		_template_option.set_item_metadata(i, tid)
+		popup.set_item_tooltip(i, desc)
+		if tid == keep_id:
+			sel_idx = i
+	if _template_option.item_count > 0:
+		_template_option.select(sel_idx)
+	_update_template_preview(sel_idx)
+
+
+## Returns the currently selected template ID, defaulting to `"blank"`.
+func _get_selected_template_id() -> String:
+	var idx: int = _template_option.selected
+	if idx >= 0 and idx < _template_option.item_count:
+		var meta: String = str(_template_option.get_item_metadata(idx)).strip_edges()
+		if not meta.is_empty():
+			return meta
+	return ProjectTemplatesCls.BLANK_TEMPLATE_ID
+
+
+## Updates the one-line template preview label and tooltip for `_templates_cache[idx]`.
+func _update_template_preview(idx: int) -> void:
+	if idx < 0 or idx >= _templates_cache.size():
+		_template_preview_label.text = ""
+		_template_preview_label.tooltip_text = ""
+		_template_option.tooltip_text = ""
+		return
+	var tpl: Dictionary = _templates_cache[idx]
+	var desc: String = str(tpl.get("description", "")).strip_edges()
+	_template_preview_label.text = desc
+	_template_preview_label.tooltip_text = desc
+	_template_option.tooltip_text = desc
+
+
+## Handles template selection: updates preview text and syncs recommended matrix dimensions.
+func _on_template_selected(index: int) -> void:
+	_update_template_preview(index)
+	if index < 0 or index >= _templates_cache.size():
+		return
+	var tpl: Dictionary = _templates_cache[index]
+	var acts: int = int(tpl.get("acts", 0))
+	var cols: int = int(tpl.get("cols", 0))
+	var rows: int = int(tpl.get("rows", 0))
+	if acts <= 0 or cols <= 0 or rows <= 0:
+		return
+	_suppress_preset_sync = true
+	_acts_spin.value = float(acts)
+	_cols_spin.value = float(cols)
+	_rows_spin.value = float(rows)
+	_suppress_preset_sync = false
+	var match_idx: int = STRUCTURE_PRESETS.size() - 1
+	for i: int in range(STRUCTURE_PRESETS.size()):
+		var p: Dictionary = STRUCTURE_PRESETS[i]
+		if (
+			str(p.get("id", "")) != "custom"
+			and int(p.get("acts", 0)) == acts
+			and int(p.get("cols", 0)) == cols
+			and int(p.get("rows", 0)) == rows
+		):
+			match_idx = i
+			break
+	_preset_option.select(match_idx)
+	if match_idx >= 0 and match_idx < STRUCTURE_PRESETS.size():
+		_preset_option.tooltip_text = _format_preset_tooltip(STRUCTURE_PRESETS[match_idx])
+	_update_preset_info_panel(match_idx)
 
 
 ## Populates the structure preset OptionButton and rich popup tooltips while preserving `keep_idx`.
@@ -748,6 +849,7 @@ func _on_custom_dim_changed(_val: float) -> void:
 func _on_create_open_pressed() -> void:
 	var title: String = _title_edit.text.strip_edges()
 	var first_ch: String = _first_ch_edit.text.strip_edges()
+	var template_id: String = _get_selected_template_id()
 	if first_ch.is_empty():
 		first_ch = "Chapter 1"
 	var created: Dictionary = DataStore.create_project(
@@ -756,7 +858,8 @@ func _on_create_open_pressed() -> void:
 		int(_cols_spin.value),
 		int(_rows_spin.value),
 		_premise_edit.text.strip_edges(),
-		first_ch
+		first_ch,
+		template_id
 	)
 	if created.is_empty():
 		return

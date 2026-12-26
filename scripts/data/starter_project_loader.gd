@@ -123,6 +123,7 @@ static func build_starter_baseline_project(lang: String = "en") -> Dictionary:
 				mat["cells"] = kept_cells
 		var rb_var: Variant = ch1.get("ref_board")
 		if rb_var is Dictionary:
+			(rb_var as Dictionary)["images"] = []
 			(rb_var as Dictionary)["groups"] = []
 		base["chapters"] = [ch1]
 	var scr_var: Variant = base.get("script")

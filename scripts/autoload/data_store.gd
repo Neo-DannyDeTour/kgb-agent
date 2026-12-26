@@ -665,14 +665,16 @@ func export_markdown(filename: String, content: String) -> String:
 ## Creates a new schema v2 game project under `user://projects/` and emits `project_created`.
 func create_project(
 	title: String, act_count: int = 3, cols_per_act: int = 3, rows: int = 4,
-	premise: String = "", first_chapter_title: String = "Chapter 1"
+	premise: String = "", first_chapter_title: String = "Chapter 1",
+	template_id: String = "blank"
 ) -> Dictionary:
 	var clean_title: String = title.strip_edges()
 	if clean_title.is_empty():
 		clean_title = "Untitled Project"
 	var project_id: String = _make_unique_project_id(clean_title)
 	var project: Dictionary = ProjectSchemaCls.create_game_project(
-		project_id, clean_title, first_chapter_title, act_count, cols_per_act, rows, premise
+		project_id, clean_title, first_chapter_title, act_count, cols_per_act, rows,
+		premise, template_id, language
 	)
 	if _write_json_file(_get_project_path(project_id), project) != OK:
 		return {}

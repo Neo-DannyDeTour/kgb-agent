@@ -676,24 +676,24 @@ func _rebuild_canvas(apply_saved_view: bool) -> void:
 	if _project.is_empty():
 		_empty_hint.visible = true
 		return
-	var total_items: int = 0
+	var total_cards: int = 0
 	if _all_chapters_mode:
-		total_items = _build_mega_board()
+		total_cards = _build_mega_board()
 		if apply_saved_view:
 			_canvas.call_deferred(&"fit_all")
 	else:
 		var active_ch: Dictionary = ProjectSchemaCls.get_active_chapter(_project)
 		if not active_ch.is_empty():
 			var rb: Dictionary = _get_ref_board(active_ch)
-			total_items += _spawn_chapter_groups(active_ch, Vector2.ZERO)
-			total_items += _spawn_chapter_cards(active_ch, Vector2.ZERO, false)
+			_spawn_chapter_groups(active_ch, Vector2.ZERO)
+			total_cards += _spawn_chapter_cards(active_ch, Vector2.ZERO, false)
 			if apply_saved_view:
 				var off_vec: Vector2 = _parse_offset(rb.get("view_offset"))
 				var z_val: float = float(rb.get("zoom", 1.0))
 				_canvas.set_view(off_vec, z_val)
 	_prune_missing_selection_keys()
 	_sync_selection_visuals()
-	_empty_hint.visible = (total_items == 0)
+	_empty_hint.visible = (total_cards == 0)
 	if _media_loader.has_pending_work():
 		set_process(true)
 
@@ -724,7 +724,7 @@ func _build_mega_board() -> int:
 		)
 		world.add_child(frame)
 		_mega_frames[ch_id] = frame
-		total_cards += _spawn_chapter_groups(ch, origin)
+		_spawn_chapter_groups(ch, origin)
 		total_cards += _spawn_chapter_cards(ch, origin, true)
 	return total_cards
 

@@ -398,10 +398,13 @@ func _worker_decode_image(
 ) -> void:
 	if generation != get_generation():
 		return
-	if abs_path.is_empty() or not FileAccess.file_exists(abs_path):
+	var exists_on_disk: bool = not abs_path.is_empty() and FileAccess.file_exists(abs_path)
+	var res_path: String = _resolve_bundled_res_path(abs_path) if not exists_on_disk else ""
+	var exists_in_pck: bool = not res_path.is_empty() and FileAccess.file_exists(res_path)
+	if not exists_on_disk and not exists_in_pck:
 		_push_missing_result(generation, card_instance_id, abs_path)
 		return
-	var mtime: int = int(FileAccess.get_modified_time(abs_path))
+	var mtime: int = int(FileAccess.get_modified_time(abs_path)) if exists_on_disk else 0
 	if stat_only_if_unchanged and known_mtime >= 0 and mtime == known_mtime:
 		return
 	var decoded: Dictionary = _decode_and_resize_image(abs_path, generation)
@@ -425,7 +428,14 @@ func _worker_decode_image(
 func _decode_and_resize_image(abs_path: String, generation: int) -> Dictionary:
 	if generation != get_generation():
 		return {}
-	var img: Image = Image.load_from_file(abs_path)
+	var img: Image = null
+	if not abs_path.begins_with("res://") and FileAccess.file_exists(abs_path):
+		img = Image.load_from_file(abs_path)
+	if img == null or img.is_empty():
+		var res_path: String = _resolve_bundled_res_path(abs_path)
+		if not res_path.is_empty() and FileAccess.file_exists(res_path):
+			var raw_bytes: PackedByteArray = FileAccess.get_file_as_bytes(res_path)
+			img = _decode_image_from_buffer(raw_bytes, res_path.get_extension().to_lower())
 	if img == null or img.is_empty():
 		return {"ok": false}
 	var orig_w: int = img.get_width()
@@ -447,6 +457,43 @@ func _decode_and_resize_image(abs_path: String, generation: int) -> Dictionary:
 	if generation != get_generation():
 		return {}
 	return {"ok": true, "image": img, "aspect": aspect}
+
+
+## Maps `path` to a bundled `res://` path if it is already virtual or resides inside `res://`.
+static func _resolve_bundled_res_path(path: String) -> String:
+	var trimmed: String = path.strip_edges()
+	if trimmed.is_empty():
+		return ""
+	if trimmed.begins_with("res://"):
+		return trimmed
+	var norm: String = trimmed.replace("\\", "/").simplify_path()
+	var res_root: String = ProjectSettings.globalize_path("res://").replace("\\", "/")
+	res_root = res_root.simplify_path().trim_suffix("/")
+	if not res_root.is_empty() and norm.begins_with(res_root + "/"):
+		return "res://" + norm.substr(res_root.length() + 1)
+	return ""
+
+
+## Decodes an in-memory image buffer by extension for PCK-bundled `res://` assets.
+static func _decode_image_from_buffer(bytes: PackedByteArray, ext: String) -> Image:
+	if bytes.is_empty():
+		return null
+	var img: Image = Image.new()
+	var err: Error = ERR_UNAVAILABLE
+	match ext:
+		"png":
+			err = img.load_png_from_buffer(bytes)
+		"jpg", "jpeg":
+			err = img.load_jpg_from_buffer(bytes)
+		"webp":
+			err = img.load_webp_from_buffer(bytes)
+		"bmp":
+			err = img.load_bmp_from_buffer(bytes)
+		"svg":
+			err = img.load_svg_from_buffer(bytes)
+		_:
+			return null
+	return img if err == OK and not img.is_empty() else null
 
 
 ## Worker routine copying a media file to the project folder without blocking the main thread.

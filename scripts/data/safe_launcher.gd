@@ -77,7 +77,8 @@ static func validate_media_path(
 	if not allow_outside_media_dir and not _is_in_allowed_media_dirs(canon):
 		return ""
 	if require_exists and not FileAccess.file_exists(abs_path):
-		return ""
+		if not (trimmed.begins_with("res://") and FileAccess.file_exists(trimmed)):
+			return ""
 	return abs_path
 
 
