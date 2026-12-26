@@ -70,6 +70,8 @@ func _run_all_tests() -> void:
 	tab.set(&"_project", proj)
 
 	_test_benchmark_150_images(tab)
+	_test_media_list_benchmark_and_lang_switch(tab)
+	_test_missing_image_async_transition(tab)
 	_test_incremental_append_and_mega_frame(tab, png_paths.slice(0, 50), png_paths.slice(150, 160))
 	_test_async_100mb_media_copy(tab, abs_tmp)
 	_test_rapid_switching_mid_load(tab)
@@ -155,6 +157,99 @@ func _test_benchmark_150_images(tab: Control) -> void:
 		cache_misses_after_switch == 0,
 		"Zero cache-eviction re-decodes on rebuild with 150 cached images"
 	)
+	_pump_until_idle(tab, 15000)
+
+
+func _test_media_list_benchmark_and_lang_switch(tab: Control) -> void:
+	var proj_v: Variant = tab.get(&"_project")
+	var proj: Dictionary = proj_v if proj_v is Dictionary else {}
+	var chs: Array = proj["chapters"]
+	var ch0: Dictionary = chs[0]
+	var rb: Dictionary = ch0["ref_board"]
+	var saved_refs: Array = (rb.get("media_refs", []) as Array).duplicate(true)
+	var bench_refs: Array = []
+	for i: int in range(100):
+		var is_aud: bool = (i % 2 == 1)
+		var ext: String = "wav" if is_aud else "mp4"
+		var vpath: String = "%s/bench_media_%03d.%s" % [TEST_TMP_DIR, i, ext]
+		bench_refs.append({
+			"id": "bench_m_%d" % i,
+			"kind": "audio" if is_aud else "video",
+			"path": vpath,
+			"title": "bench_media_%03d.%s" % [i, ext],
+			"note": ""
+		})
+	rb["media_refs"] = bench_refs
+
+	var t0: int = Time.get_ticks_usec()
+	tab.call(&"_rebuild_media_list")
+	var media_ms: float = float(Time.get_ticks_usec() - t0) / 1000.0
+	var media_list: VBoxContainer = tab.get(&"_media_list") as VBoxContainer
+	var row_count: int = media_list.get_child_count() if media_list != null else 0
+	_check(
+		row_count == 100,
+		"100-row _rebuild_media_list() rendered %d rows in %.2f ms" % [row_count, media_ms]
+	)
+
+	var added_count: Array[int] = [0]
+	var on_child_added: Callable = func(_node: Node) -> void: added_count[0] += 1
+	if media_list != null:
+		media_list.child_entered_tree.connect(on_child_added)
+	var t_lang: int = Time.get_ticks_usec()
+	tab.call(&"_on_language_changed", "ru")
+	var lang_ms: float = float(Time.get_ticks_usec() - t_lang) / 1000.0
+	if media_list != null and media_list.child_entered_tree.is_connected(on_child_added):
+		media_list.child_entered_tree.disconnect(on_child_added)
+	_check(
+		added_count[0] == 100,
+		"_on_language_changed() rebuilt 100-row _media_list once (added=%d, %.2f ms)" % [
+			added_count[0], lang_ms
+		]
+	)
+
+	rb["media_refs"] = saved_refs
+	tab.call(&"_on_language_changed", "en")
+
+
+func _test_missing_image_async_transition(tab: Control) -> void:
+	var proj_v: Variant = tab.get(&"_project")
+	var proj: Dictionary = proj_v if proj_v is Dictionary else {}
+	var chs: Array = proj["chapters"]
+	var ch0: Dictionary = chs[0]
+	var rb: Dictionary = ch0["ref_board"]
+	var saved_imgs: Array = (rb.get("images", []) as Array).duplicate(true)
+	var missing_path: String = TEST_TMP_DIR.path_join("does_not_exist_async_check.png")
+	rb["images"] = [{
+		"id": "missing_async_0",
+		"path": missing_path,
+		"label": "Missing Async",
+		"x": 0.0,
+		"y": 0.0,
+		"w": 260.0,
+		"h": 170.0
+	}]
+
+	tab.call(&"_rebuild_canvas", false)
+	var cards: Array[Control] = _collect_cards(tab)
+	_check(cards.size() == 1, "Missing-file async test spawned 1 card")
+	if cards.size() == 1:
+		var card: Control = cards[0]
+		_check(
+			not bool(card.call(&"is_missing_state")) and bool(card.call(&"needs_async_load")),
+			"Missing image defers existence check off main thread (starts in loading state)"
+		)
+		_pump_until_idle(tab, 10000)
+		var open_btn: Button = card.get(&"_open_btn") as Button
+		_check(
+			bool(card.call(&"is_missing_state"))
+			and not bool(card.call(&"needs_async_load"))
+			and open_btn != null
+			and open_btn.disabled,
+			"Worker decode transitions missing image to missing state with _open_btn disabled"
+		)
+
+	rb["images"] = saved_imgs
+	tab.call(&"_rebuild_canvas", false)
 	_pump_until_idle(tab, 15000)
 
 

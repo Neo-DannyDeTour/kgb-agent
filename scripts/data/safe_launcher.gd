@@ -31,6 +31,9 @@ const PROJECT_MEDIA_DIR: String = "user://projects_media"
 ## Characters forbidden inside a parsed URL host component.
 const INVALID_HOST_CHARS: String = "@\\<>\"{}|^`"
 
+## Lazily cached canonicalized allowed media root prefixes (`root + "/"`).
+static var _allowed_media_root_prefixes: Array[String] = []
+
 
 ## Returns true if `raw_url` is a well-formed `http://` or `https://` URL with a non-empty host.
 static func is_valid_web_url(raw_url: String) -> bool:
@@ -233,11 +236,25 @@ static func _canonicalize(path: String) -> String:
 
 ## Returns true if `canon_path` resides inside `user://projects_media` or `res://`.
 static func _is_in_allowed_media_dirs(canon_path: String) -> bool:
-	var allowed_roots: Array[String] = [
-		_canonicalize(ProjectSettings.globalize_path(PROJECT_MEDIA_DIR)),
-		_canonicalize(ProjectSettings.globalize_path("res://"))
-	]
-	for root_dir: String in allowed_roots:
-		if not root_dir.is_empty() and canon_path.begins_with(root_dir + "/"):
+	if _allowed_media_root_prefixes.is_empty():
+		var media_abs: String = ProjectSettings.globalize_path(PROJECT_MEDIA_DIR)
+		var res_abs: String = ProjectSettings.globalize_path("res://")
+		if not media_abs.is_empty() and not res_abs.is_empty():
+			var media_root: String = _canonicalize(media_abs)
+			var res_root: String = _canonicalize(res_abs)
+			if not media_root.is_empty() and not res_root.is_empty():
+				_allowed_media_root_prefixes = [media_root + "/", res_root + "/"]
+	var prefixes: Array[String] = _allowed_media_root_prefixes
+	if prefixes.is_empty():
+		var fallback_roots: Array[String] = [
+			_canonicalize(ProjectSettings.globalize_path(PROJECT_MEDIA_DIR)),
+			_canonicalize(ProjectSettings.globalize_path("res://"))
+		]
+		prefixes = []
+		for root_dir: String in fallback_roots:
+			if not root_dir.is_empty():
+				prefixes.append(root_dir + "/")
+	for prefix: String in prefixes:
+		if canon_path.begins_with(prefix):
 			return true
 	return false

@@ -546,17 +546,19 @@ func _update_header_texts() -> void:
 func _update_open_button_state() -> void:
 	if _open_btn == null:
 		return
+	if _is_missing_state:
+		_open_btn.disabled = true
+		return
 	_open_btn.disabled = not SafeLauncherCls.is_valid_media_path(
-		image_path, SafeLauncherCls.EXTERNAL_IMAGE_EXTS, true
+		image_path, SafeLauncherCls.EXTERNAL_IMAGE_EXTS, false
 	)
 
 
 ## Resolves cached proxy texture without disk I/O or marks card for async worker decode.
 func _init_texture_from_cache_or_placeholder() -> Vector2:
 	var abs_path: String = SafeLauncherCls.validate_media_path(
-		image_path, SafeLauncherCls.IMAGE_EXTS, true
+		image_path, SafeLauncherCls.IMAGE_EXTS, false
 	)
-	_update_open_button_state()
 	if abs_path.is_empty():
 		_needs_async_load = false
 		_cached_mtime = -1
