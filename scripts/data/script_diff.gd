@@ -11,6 +11,9 @@ const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 ## Preloaded localization table helper for EN/RU restore and chapter fallback labels.
 const LocCls = preload("res://scripts/ui/loc.gd")
 
+## Preloaded Beat Matrix slot helper for collision-safe beat restore and slot count sync.
+const BeatMatrixOpsCls = preload("res://scripts/ui/beat_matrix_ops.gd")
+
 ## Maximum DP cell count for exact LCS before falling back to linear matching.
 const MAX_LCS_CELLS: int = 250000
 
@@ -37,6 +40,15 @@ const BIBLE_PROSE_KEYS: Array[String] = [
 
 ## Ordered chapter multiline text keys compared via `diff_lines()`.
 const CHAPTER_MULTILINE_KEYS: Array[String] = ["mission", "prompt_text", "story_text"]
+
+## Ordered `script.title_page` scalar keys compared via scalar field diffs.
+const TITLE_PAGE_SCALAR_KEYS: Array[String] = [
+	"title", "credit", "author", "screenplay_by", "story_by",
+	"based_on", "draft_date", "source", "contact", "copyright"
+]
+
+## Ordered `script.title_page` multiline keys compared via `diff_lines()`.
+const TITLE_PAGE_MULTILINE_KEYS: Array[String] = ["notes"]
 
 ## Localized EN/RU display labels for Bible, chapter, and beat structural fields.
 const FIELD_LABELS: Dictionary = {
@@ -71,7 +83,20 @@ const FIELD_LABELS: Dictionary = {
 	"tags": ["Tags", "Теги"],
 	"links": ["Links", "Связи"],
 	"entity_tags": ["Entity Tags", "Теги сущностей"],
-	"title": ["Title", "Название"]
+	"coord": ["Matrix Slot", "Ячейка матрицы"],
+	"color_tag": ["Color Tag", "Цветовой тег"],
+	"locked": ["Locked SEQ", "Закреплён SEQ"],
+	"title": ["Title", "Название"],
+	"credit": ["Credit", "Титр"],
+	"author": ["Author", "Автор"],
+	"screenplay_by": ["Screenplay By", "Сценарий"],
+	"story_by": ["Story By", "Сюжет"],
+	"based_on": ["Based On", "По мотивам"],
+	"draft_date": ["Draft Date", "Дата черновика"],
+	"source": ["Source", "Первоисточник"],
+	"contact": ["Contact", "Контакты"],
+	"copyright": ["Copyright", "Копирайт"],
+	"notes": ["Notes", "Заметки"]
 }
 
 
@@ -131,6 +156,12 @@ static func diff_projects(base_project: Dictionary, target_project: Dictionary) 
 		total_added += int(bible_diff.get("added_count", 0))
 		total_removed += int(bible_diff.get("removed_count", 0))
 
+	var title_page_diff: Dictionary = _diff_title_page(base_project, target_project)
+	var has_title_page_changes: bool = not title_page_diff.is_empty()
+	if has_title_page_changes:
+		total_added += int(title_page_diff.get("added_count", 0))
+		total_removed += int(title_page_diff.get("removed_count", 0))
+
 	var changed_chapters: Array[Dictionary] = _diff_chapters(
 		base_project, target_project, chapters_seen, chapters_affected
 	)
@@ -146,11 +177,16 @@ static func diff_projects(base_project: Dictionary, target_project: Dictionary) 
 		total_removed += int(b_diff.get("removed_count", 0))
 
 	var total_changes: int = (
-		(1 if has_bible_changes else 0) + changed_chapters.size() + changed_beats.size()
+		(1 if has_bible_changes else 0)
+		+ (1 if has_title_page_changes else 0)
+		+ changed_chapters.size()
+		+ changed_beats.size()
 	)
 	return {
 		"bible_diff": bible_diff,
 		"has_bible_changes": has_bible_changes,
+		"title_page_diff": title_page_diff,
+		"has_title_page_changes": has_title_page_changes,
 		"changed_chapters": changed_chapters,
 		"changed_chapter_count": changed_chapters.size(),
 		"changed_beats": changed_beats,
@@ -270,12 +306,32 @@ static func format_chapter_diff_bbcode(chapter_diff: Dictionary, lang: String = 
 	return "\n".join(lines)
 
 
-## Formats a full project diff dictionary into BBCode across Bible, chapters, and beats.
+## Formats a screenplay Title Page diff dictionary into safe BBCode.
+static func format_title_page_diff_bbcode(
+	title_page_diff: Dictionary, lang: String = "en"
+) -> String:
+	var heading: String = "Титульный лист" if lang == "ru" else "Title Page"
+	var add_c: int = int(title_page_diff.get("added_count", 0))
+	var del_c: int = int(title_page_diff.get("removed_count", 0))
+	var lines: Array[String] = [
+		"[b][color=%s]%s[/color][/b]  [color=%s]+%d / -%d[/color]" % [
+			COLOR_HEADER_HEX, escape_bbcode(heading), COLOR_MUTED_HEX, add_c, del_c
+		]
+	]
+	for field_diff: Dictionary in _to_dict_array(title_page_diff.get("fields")):
+		_append_field_diff_bbcode(lines, field_diff, lang)
+	return "\n".join(lines)
+
+
+## Formats a full project diff dictionary into BBCode across Bible, title page, chapters, and beats.
 static func format_project_diff_bbcode(diff_result: Dictionary, lang: String = "en") -> String:
 	var sections: Array[String] = []
 	var bible_var: Variant = diff_result.get("bible_diff")
 	if bible_var is Dictionary and not (bible_var as Dictionary).is_empty():
 		sections.append(format_bible_diff_bbcode(bible_var, lang))
+	var tp_var: Variant = diff_result.get("title_page_diff")
+	if tp_var is Dictionary and not (tp_var as Dictionary).is_empty():
+		sections.append(format_title_page_diff_bbcode(tp_var, lang))
 	for ch_diff: Dictionary in _to_dict_array(diff_result.get("changed_chapters")):
 		sections.append(format_chapter_diff_bbcode(ch_diff, lang))
 	for beat_diff: Dictionary in _to_dict_array(diff_result.get("changed_beats")):
@@ -289,7 +345,7 @@ static func format_project_diff_bbcode(diff_result: Dictionary, lang: String = "
 	return "\n\n".join(sections)
 
 
-## Selectively restores one beat's script and notes from `source_snap` into `active_proj`.
+## Selectively restores one beat's full cell metadata and script from `source_snap` into `active`.
 static func apply_beat_restore(
 	active_proj: Dictionary,
 	source_snap: Dictionary,
@@ -310,24 +366,45 @@ static func apply_beat_restore(
 
 	var out_scripts: Dictionary = _ensure_beat_scripts(out)
 	var dst_cell_info: Dictionary = _find_cell_by_uid(out, chapter_id, beat_uid)
+	var ch_idx: int = ProjectSchemaCls.find_chapter_index(out, chapter_id)
+	var chapters_var: Variant = out.get("chapters")
+	var has_dst_ch: bool = (
+		ch_idx >= 0 and chapters_var is Array and (chapters_var as Array)[ch_idx] is Dictionary
+	)
 	if not dst_cell_info.is_empty():
-		var dst_cell: Dictionary = dst_cell_info["cell"]
-		dst_cell["notes"] = src_text
-		out_scripts[skey] = src_text
-	elif has_src_cell:
-		var ch_idx: int = ProjectSchemaCls.find_chapter_index(out, chapter_id)
-		var chapters_var: Variant = out.get("chapters")
-		if ch_idx >= 0 and chapters_var is Array:
-			var chapters: Array = chapters_var
-			var ch_var: Variant = chapters[ch_idx]
-			if ch_var is Dictionary:
-				var ch_cells: Dictionary = _ensure_chapter_cells(ch_var)
-				var coord: String = str(src_cell_info.get("coord", ""))
-				var restored_cell: Dictionary = (src_cell_info["cell"] as Dictionary).duplicate(true)
-				restored_cell["notes"] = src_text
-				if not coord.is_empty():
-					ch_cells[coord] = restored_cell
-					out_scripts[skey] = src_text
+		var dst_coord: String = str(dst_cell_info.get("coord", ""))
+		if not has_src_cell:
+			if has_dst_ch and not dst_coord.is_empty():
+				var ch_cells: Dictionary = _ensure_chapter_cells((chapters_var as Array)[ch_idx])
+				ch_cells.erase(dst_coord)
+			out_scripts.erase(skey)
+		else:
+			var restored_cell: Dictionary = (src_cell_info["cell"] as Dictionary).duplicate(true)
+			restored_cell["notes"] = src_text
+			if has_dst_ch and not dst_coord.is_empty():
+				var ch_cells: Dictionary = _ensure_chapter_cells((chapters_var as Array)[ch_idx])
+				ch_cells[dst_coord] = restored_cell
+			out_scripts[skey] = src_text
+	elif has_src_cell and has_dst_ch:
+		var dst_ch: Dictionary = (chapters_var as Array)[ch_idx]
+		var ch_cells: Dictionary = _ensure_chapter_cells(dst_ch)
+		var mat: Dictionary = dst_ch["matrix"]
+		var counts: Array[int] = BeatMatrixOpsCls.ensure_act_slot_counts(mat)
+		var coord: String = str(src_cell_info.get("coord", ""))
+		var pos: Vector3i = ScreenplayModelCls.parse_coord(coord)
+		var in_bounds: bool = (
+			not coord.is_empty() and pos.x >= 0 and pos.x < counts.size()
+			and pos.y >= 0 and pos.z >= 0
+		)
+		var target_coord: String = coord
+		if not in_bounds or _is_coord_occupied(ch_cells, coord):
+			target_coord = _find_or_add_free_slot(mat, ch_cells, pos.x)
+		if not target_coord.is_empty():
+			var restored_cell: Dictionary = (src_cell_info["cell"] as Dictionary).duplicate(true)
+			restored_cell["notes"] = src_text
+			ch_cells[target_coord] = restored_cell
+			BeatMatrixOpsCls.ensure_act_slot_counts(mat)
+			out_scripts[skey] = src_text
 	else:
 		out_scripts.erase(skey)
 	return out
@@ -734,6 +811,64 @@ static func _to_dict_array(value: Variant) -> Array[Dictionary]:
 	return out
 
 
+## Returns true when `ch_cells[coord]` contains a filled beat card.
+static func _is_coord_occupied(ch_cells: Dictionary, coord: String) -> bool:
+	if not ch_cells.has(coord):
+		return false
+	var c_var: Variant = ch_cells.get(coord)
+	if c_var is Dictionary:
+		return ScreenplayModelCls.is_cell_filled(c_var)
+	return false
+
+
+## Finds the first unoccupied slot in `act_idx`, or appends a new slot via `BeatMatrixOps`.
+static func _find_or_add_free_slot(
+	mat: Dictionary,
+	ch_cells: Dictionary,
+	raw_act_idx: int
+) -> String:
+	var counts: Array[int] = BeatMatrixOpsCls.ensure_act_slot_counts(mat)
+	var act_idx: int = clampi(raw_act_idx if raw_act_idx >= 0 else 0, 0, counts.size() - 1)
+	var cols: int = clampi(int(mat.get("cols_per_act", 3)), 1, 6)
+	for slot_idx: int in range(counts[act_idx]):
+		var cand: String = BeatMatrixOpsCls.slot_index_to_coord(act_idx, slot_idx, cols)
+		if not _is_coord_occupied(ch_cells, cand):
+			return cand
+	return BeatMatrixOpsCls.add_slot_to_act(mat, act_idx)
+
+
+## Returns `project["script"]["title_page"]` (or empty dict).
+static func _get_title_page(project: Dictionary) -> Dictionary:
+	var scr_var: Variant = project.get("script")
+	if scr_var is Dictionary:
+		var scr: Dictionary = scr_var
+		var tp_var: Variant = scr.get("title_page")
+		if tp_var is Dictionary:
+			return tp_var
+	return {}
+
+
+## Computes diff entries for `script.title_page` scalar and multiline fields.
+static func _diff_title_page(base_project: Dictionary, target_project: Dictionary) -> Dictionary:
+	var b_tp: Dictionary = _get_title_page(base_project)
+	var t_tp: Dictionary = _get_title_page(target_project)
+	var fields: Array[Dictionary] = []
+	for key: String in TITLE_PAGE_SCALAR_KEYS:
+		_append_scalar_field_diff(fields, key, str(b_tp.get(key, "")), str(t_tp.get(key, "")))
+	for key: String in TITLE_PAGE_MULTILINE_KEYS:
+		_append_multiline_field_diff(fields, key, str(b_tp.get(key, "")), str(t_tp.get(key, "")))
+	if fields.is_empty():
+		return {}
+	var counts: Vector2i = _sum_field_counts(fields)
+	return {
+		"section_type": "title_page",
+		"status": "modified",
+		"fields": fields,
+		"added_count": counts.x,
+		"removed_count": counts.y
+	}
+
+
 ## Computes diff entries for shared Game Bible prose, toggle, entities, and Propp archetypes.
 static func _diff_bible(base_project: Dictionary, target_project: Dictionary) -> Dictionary:
 	var b_var: Variant = base_project.get("bible")
@@ -920,7 +1055,8 @@ static func _diff_beats(
 	return changed_beats
 
 
-## Compares a beat's structural metadata (`synopsis`, `beat_ids`, `tags`, `links`, `entity_tags`).
+## Compares beat structural metadata (`synopsis`, `beat_ids`, `tags`, `links`, `entity_tags`,
+## `coord`, `color_tag`, and `locked`).
 static func _diff_beat_structural_fields(
 	b_entry: Dictionary,
 	t_entry: Dictionary,
@@ -949,6 +1085,19 @@ static func _diff_beat_structural_fields(
 		_serialize_entity_tags(b_entry.get("entity_tags")),
 		_serialize_entity_tags(t_entry.get("entity_tags"))
 	)
+	_append_scalar_field_diff(
+		fields, "coord",
+		str(b_entry.get("coord", "")).strip_edges(),
+		str(t_entry.get("coord", "")).strip_edges()
+	)
+	_append_scalar_field_diff(
+		fields, "color_tag",
+		str(b_entry.get("color_tag", "")).strip_edges(),
+		str(t_entry.get("color_tag", "")).strip_edges()
+	)
+	var b_locked: String = "true" if bool(b_entry.get("locked", false)) else "false"
+	var t_locked: String = "true" if bool(t_entry.get("locked", false)) else "false"
+	_append_scalar_field_diff(fields, "locked", b_locked, t_locked)
 	return fields
 
 
