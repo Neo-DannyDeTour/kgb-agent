@@ -49,8 +49,12 @@ func _run_all_tests() -> void:
 	_test_cold_render_and_warm_cache(tab)
 	_test_rapid_page_switching(tab)
 	_test_duplicate_coalescing_and_missing_fallbacks(tab)
+	_test_book_search_debounce_and_cache(tab)
+	_test_framework_search_debounce(tab)
+	_test_dropdown_and_framework_switch_cancel_timers(tab)
 
 	root.remove_child(tab)
+	_test_out_of_tree_search_fallback(tab)
 	tab.free()
 
 	_test_exit_tree_mid_load(packed)
@@ -243,16 +247,187 @@ func _test_duplicate_coalescing_and_missing_fallbacks(tab: Control) -> void:
 	tab.set(&"_filtered_books", orig_filtered)
 
 
+func _test_book_search_debounce_and_cache(tab: Control) -> void:
+	tab.call(&"_switch_sub_view", 3)
+	_pump_until_idle(tab, 20000)
+
+	var book_timer: Timer = tab.get(&"_book_search_debounce_timer") as Timer
+	_check(
+		book_timer != null and book_timer.one_shot and is_equal_approx(book_timer.wait_time, 0.15),
+		"Book Boulevard search debounce timer configured as 0.15s one-shot"
+	)
+
+	var book_edit: LineEdit = tab.get(&"_book_search_edit") as LineEdit
+	book_edit.text = ""
+	tab.call(&"_rebuild_filtered_books")
+	_pump_until_idle(tab, 20000)
+
+	var rebuilds_before: int = int(tab.get(&"_book_rebuild_count"))
+	var gen_before: int = int(tab.get(&"_cover_generation"))
+	var query_str: String = "screenplay"
+	var acc: String = ""
+	var t0: int = Time.get_ticks_usec()
+	for i: int in range(query_str.length()):
+		acc += query_str[i]
+		book_edit.text = acc
+		book_edit.text_changed.emit(acc)
+	var typing_usec: int = Time.get_ticks_usec() - t0
+	var rebuilds_during: int = int(tab.get(&"_book_rebuild_count")) - rebuilds_before
+	var gen_during: int = int(tab.get(&"_cover_generation")) - gen_before
+	_check(
+		rebuilds_during == 0 and gen_during == 0 and not book_timer.is_stopped(),
+		"10-char Book Boulevard typing defers rebuilds (0 rebuilds, 0 gen bumps, %d usec)" % (
+			typing_usec
+		)
+	)
+
+	var t_flush: int = Time.get_ticks_usec()
+	tab.call(&"_on_book_search_debounce_timeout")
+	var flush_usec: int = Time.get_ticks_usec() - t_flush
+	var rebuilds_after: int = int(tab.get(&"_book_rebuild_count")) - rebuilds_before
+	var gen_after: int = int(tab.get(&"_cover_generation")) - gen_before
+	var filtered: Array = tab.get(&"_filtered_books") as Array
+	var search_idx: Array = tab.get(&"_book_search_index") as Array
+	var ds: Node = root.get_node_or_null("DataStore")
+	var bb_dict: Dictionary = ds.get(&"book_boulevard") as Dictionary
+	var entries_arr: Array = bb_dict.get("entries", []) as Array
+	_check(
+		rebuilds_after == 1 and gen_after == 1,
+		"Book Boulevard debounce timeout runs 1 rebuild and 1 cover_gen bump (%d usec)" % (
+			flush_usec
+		)
+	)
+	_check(
+		search_idx.size() == entries_arr.size() and not entries_arr.is_empty(),
+		"Book Boulevard search haystack cache populated once for all %d entries" % search_idx.size()
+	)
+	_check(
+		filtered.size() > 0 and filtered.size() < entries_arr.size(),
+		"Debounced Book Boulevard query 'screenplay' matched %d entries" % filtered.size()
+	)
+	_pump_until_idle(tab, 20000)
+
+	# Second search reuses cached _book_search_index and clears cleanly on empty query.
+	book_edit.text = ""
+	tab.call(&"_on_book_search_debounce_timeout")
+	_pump_until_idle(tab, 20000)
+	var cleared_filtered: Array = tab.get(&"_filtered_books") as Array
+	_check(
+		cleared_filtered.size() == entries_arr.size(),
+		"Clearing Book Boulevard search restores all %d entries" % cleared_filtered.size()
+	)
+
+
+func _test_framework_search_debounce(tab: Control) -> void:
+	tab.call(&"_switch_sub_view", 0)
+	var fw_timer: Timer = tab.get(&"_framework_search_debounce_timer") as Timer
+	_check(
+		fw_timer != null and fw_timer.one_shot and is_equal_approx(fw_timer.wait_time, 0.15),
+		"Story Frameworks search debounce timer configured as 0.15s one-shot"
+	)
+
+	var fw_edit: LineEdit = tab.get(&"_framework_search_edit") as LineEdit
+	fw_edit.text = ""
+	tab.call(&"_display_framework", 0)
+	var renders_before: int = int(tab.get(&"_framework_render_count"))
+	var query_str: String = "threshold!"
+	var acc: String = ""
+	var t0: int = Time.get_ticks_usec()
+	for i: int in range(query_str.length()):
+		acc += query_str[i]
+		fw_edit.text = acc
+		fw_edit.text_changed.emit(acc)
+	var typing_usec: int = Time.get_ticks_usec() - t0
+	var renders_during: int = int(tab.get(&"_framework_render_count")) - renders_before
+	_check(
+		renders_during == 0 and not fw_timer.is_stopped(),
+		"10-char Story Frameworks typing defers renders (0 renders, %d usec)" % typing_usec
+	)
+
+	tab.call(&"_on_framework_search_debounce_timeout")
+	var renders_after: int = int(tab.get(&"_framework_render_count")) - renders_before
+	_check(
+		renders_after == 1,
+		"Story Frameworks debounce timeout executes exactly 1 render (got %d)" % renders_after
+	)
+
+	fw_edit.text = ""
+	tab.call(&"_on_framework_search_debounce_timeout")
+
+
+func _test_dropdown_and_framework_switch_cancel_timers(tab: Control) -> void:
+	var book_timer: Timer = tab.get(&"_book_search_debounce_timer") as Timer
+	var book_edit: LineEdit = tab.get(&"_book_search_edit") as LineEdit
+	var type_opt: OptionButton = tab.get(&"_type_option") as OptionButton
+	book_edit.text = "story"
+	book_edit.text_changed.emit("story")
+	var book_was_running: bool = not book_timer.is_stopped()
+	var rebuilds_before: int = int(tab.get(&"_book_rebuild_count"))
+	type_opt.item_selected.emit(0)
+	_pump_until_idle(tab, 20000)
+	_check(
+		book_was_running and book_timer.is_stopped()
+		and int(tab.get(&"_book_rebuild_count")) - rebuilds_before == 1,
+		"Book Boulevard dropdown filter cancels pending search debounce timer and rebuilds once"
+	)
+	book_edit.text = ""
+	tab.call(&"_rebuild_filtered_books")
+	_pump_until_idle(tab, 20000)
+
+	var fw_timer: Timer = tab.get(&"_framework_search_debounce_timer") as Timer
+	var fw_edit: LineEdit = tab.get(&"_framework_search_edit") as LineEdit
+	fw_edit.text = "hero"
+	fw_edit.text_changed.emit("hero")
+	var fw_was_running: bool = not fw_timer.is_stopped()
+	var renders_before: int = int(tab.get(&"_framework_render_count"))
+	tab.call(&"_display_framework", 1)
+	_check(
+		fw_was_running and fw_timer.is_stopped()
+		and int(tab.get(&"_framework_render_count")) - renders_before == 1,
+		"Switching story frameworks cancels pending search debounce timer and renders once"
+	)
+	fw_edit.text = ""
+	tab.call(&"_display_framework", 0)
+
+
+func _test_out_of_tree_search_fallback(tab: Control) -> void:
+	var book_rebuilds_before: int = int(tab.get(&"_book_rebuild_count"))
+	var fw_renders_before: int = int(tab.get(&"_framework_render_count"))
+	tab.call(&"_on_book_search_changed", "campbell")
+	tab.call(&"_on_framework_search_changed", "hero")
+	var book_timer: Timer = tab.get(&"_book_search_debounce_timer") as Timer
+	var fw_timer: Timer = tab.get(&"_framework_search_debounce_timer") as Timer
+	_check(
+		int(tab.get(&"_book_rebuild_count")) - book_rebuilds_before == 1
+		and int(tab.get(&"_framework_render_count")) - fw_renders_before == 1
+		and book_timer.is_stopped() and fw_timer.is_stopped(),
+		"Out-of-tree search changes fall back to immediate rebuild/render without starting timers"
+	)
+
+
 func _test_exit_tree_mid_load(packed: PackedScene) -> void:
 	var tab: Control = packed.instantiate() as Control
 	root.add_child(tab)
 	tab.call(&"_switch_sub_view", 3)
 	var was_processing: bool = tab.is_processing()
+	var book_edit: LineEdit = tab.get(&"_book_search_edit") as LineEdit
+	var fw_edit: LineEdit = tab.get(&"_framework_search_edit") as LineEdit
+	book_edit.text = "campbell"
+	book_edit.text_changed.emit("campbell")
+	fw_edit.text = "hero"
+	fw_edit.text_changed.emit("hero")
+	var book_timer: Timer = tab.get(&"_book_search_debounce_timer") as Timer
+	var fw_timer: Timer = tab.get(&"_framework_search_debounce_timer") as Timer
+	var timers_running: bool = not book_timer.is_stopped() and not fw_timer.is_stopped()
 	root.remove_child(tab)
 	var tasks_after_exit: Array = tab.get(&"_cover_task_ids") as Array
 	_check(
 		was_processing and not tab.is_processing() and tasks_after_exit.is_empty(),
 		"_exit_tree() mid-load stops _process and waits/clears all worker tasks"
+	)
+	_check(
+		timers_running and book_timer.is_stopped() and fw_timer.is_stopped(),
+		"_exit_tree() stops pending Book Boulevard and Story Frameworks debounce timers"
 	)
 	tab.free()
 
