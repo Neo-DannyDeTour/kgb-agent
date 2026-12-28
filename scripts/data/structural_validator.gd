@@ -613,11 +613,14 @@ static func _collect_context_beats(context: Dictionary) -> Array[Dictionary]:
 
 
 ## Scopes `context["propp"]` and `context["propp_archetypes"]` to `beat_list`'s Propp symbols and
-## spheres when beats carry Propp `framework_meta`; falls back to `context` when none is present.
+## spheres when beats carry Propp `framework_meta`; clears Propp context for non-Propp beats, and
+## falls back to `context` only when `beat_list` is empty.
 static func _scope_fountain_propp_context(
 	context: Dictionary,
 	beat_list: Array[Dictionary]
 ) -> Dictionary:
+	if beat_list.is_empty():
+		return context
 	var scoped_symbols: Array[String] = []
 	for beat: Dictionary in beat_list:
 		var meta: Dictionary = ProppArchetypeLinksCls.normalize_framework_meta(
@@ -629,7 +632,10 @@ static func _scope_fountain_propp_context(
 		if not sym.is_empty() and not scoped_symbols.has(sym):
 			scoped_symbols.append(sym)
 	if scoped_symbols.is_empty():
-		return context
+		var cleared_ctx: Dictionary = context.duplicate()
+		cleared_ctx["propp"] = {}
+		cleared_ctx["propp_archetypes"] = {}
+		return cleared_ctx
 
 	var scoped_ctx: Dictionary = context.duplicate()
 	var propp_var: Variant = context.get("propp")
