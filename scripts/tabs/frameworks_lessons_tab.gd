@@ -6,7 +6,6 @@ extends MarginContainer
 const FRAMEWORK_DEFS: Array[Dictionary] = [
 	{"id": "campbell", "label": "Campbell's Hero's Journey (17)"},
 	{"id": "harmon", "label": "Dan Harmon Story Circle (8)"},
-	{"id": "propp", "label": "Vladimir Propp Morphology (31)"},
 	{"id": "borges", "label": "Jorge Luis Borges (4 Cycles)"},
 	{"id": "booker", "label": "Christopher Booker (7 Plots)"},
 	{"id": "vonnegut", "label": "Kurt Vonnegut (Shapes of Stories)"},
@@ -99,6 +98,7 @@ var _populated_sub_views: Array[bool] = [false, false, false, false, false]
 
 ## One-Page GDD sub-view controls.
 @onready var _gdd_title_label: Label = %GddTitleLabel
+@onready var _open_gdd_builder_btn: Button = %OpenGddBuilderBtn
 @onready var _copy_template_btn: Button = %CopyTemplateBtn
 @onready var _export_example_btn: Button = %ExportExampleBtn
 @onready var _gdd_status_label: Label = %GddStatusLabel
@@ -133,6 +133,7 @@ func _ready() -> void:
 
 	_frameworks_list.item_selected.connect(_display_framework)
 	_framework_search_edit.text_changed.connect(_on_framework_search_changed)
+	_framework_detail_rich.meta_clicked.connect(_on_framework_meta_clicked)
 	_use_in_studio_btn.pressed.connect(_on_use_in_studio_pressed)
 	_craft_topic_list.item_selected.connect(_display_craft_topic)
 	_craft_open_url_btn.pressed.connect(_on_craft_open_url_pressed)
@@ -151,6 +152,7 @@ func _ready() -> void:
 		ThemeBuilder.bind_option_tooltip(opt)
 	_prev_page_btn.pressed.connect(_on_page_step.bind(-1))
 	_next_page_btn.pressed.connect(_on_page_step.bind(1))
+	_open_gdd_builder_btn.pressed.connect(func() -> void: Events.switch_main_tab.emit(1))
 	_copy_template_btn.pressed.connect(_on_gdd_action.bind(false))
 	_export_example_btn.pressed.connect(_on_gdd_action.bind(true))
 
@@ -226,6 +228,11 @@ func _apply_localization() -> void:
 	_book_search_edit.placeholder_text = Loc.t("book_search_ph")
 	_prev_page_btn.text = Loc.t("prev_btn")
 	_next_page_btn.text = Loc.t("next_btn")
+	_open_gdd_builder_btn.text = _loc_pending(
+		"fw_gdd_open_builder_btn",
+		"Open in One-Page GDD Builder",
+		"Открыть в конструкторе One-Page GDD"
+	)
 	_copy_template_btn.text = Loc.t("copy_template_btn")
 	_export_example_btn.text = Loc.t("export_example_gdd_btn")
 	var filter_opts: Array[Array] = [
@@ -334,7 +341,167 @@ func _render_framework_body(fw: Dictionary) -> void:
 					lines.append("%s\n" % block)
 	if _selected_framework_id == "save_the_cat":
 		_append_snyder_rules_bbcode(fw, query, is_ru, lines)
+	_append_quotes_bbcode(fw, query, is_ru, lines)
+	_append_case_studies_bbcode(fw, query, is_ru, lines)
+	_append_articles_bbcode(fw, query, is_ru, lines)
+	_append_videos_bbcode(fw, query, is_ru, lines)
 	_framework_detail_rich.text = "\n".join(lines)
+
+## Returns `Loc.t(key)` when registered, else EN/RU fallback text.
+func _loc_pending(key: String, fallback_en: String, fallback_ru: String) -> String:
+	var val: String = Loc.t(key)
+	if val != key:
+		return val
+	return fallback_ru if DataStore.language == "ru" else fallback_en
+
+## Opens clicked BBCode `[url=...]` links in `_framework_detail_rich` via [SafeLauncher].
+func _on_framework_meta_clicked(meta: Variant) -> void:
+	var url: String = str(meta).strip_edges()
+	if not url.is_empty():
+		SafeLauncherCls.open_web_url(url)
+
+## Appends localized quotes section to `lines` when present in `fw`.
+func _append_quotes_bbcode(
+	fw: Dictionary, query: String, _is_ru: bool, lines: Array[String]
+) -> void:
+	var quotes_var: Variant = fw.get("quotes")
+	if not (quotes_var is Array):
+		return
+	var blocks: Array[String] = []
+	var quotes_arr: Array = quotes_var
+	var src_lbl: String = _loc_pending("fw_source_lbl", "Source:", "Источник:")
+	for q_var: Variant in quotes_arr:
+		if not (q_var is Dictionary):
+			continue
+		var q: Dictionary = q_var
+		var q_text: String = _loc_field(q, "text")
+		var q_author: String = str(q.get("author", "")).strip_edges()
+		var q_source: String = str(q.get("source", "")).strip_edges()
+		var block: String = "[i]\"%s\"[/i]\n[color=#9BA3B0]— %s (%s %s)[/color]" % [
+			q_text, q_author, src_lbl, q_source
+		]
+		if query.is_empty() or block.to_lower().contains(query):
+			blocks.append("%s\n" % block)
+	if blocks.is_empty():
+		return
+	var hdr: String = _loc_pending("fw_hdr_quotes", "Quotes", "Цитаты")
+	lines.append("[b][color=#E5B567]=== %s ===[/color][/b]\n" % hdr)
+	lines.append_array(blocks)
+
+## Appends fair-use script case studies with short analytical excerpts and beat breakdowns.
+func _append_case_studies_bbcode(
+	fw: Dictionary, query: String, is_ru: bool, lines: Array[String]
+) -> void:
+	var cs_var: Variant = fw.get("script_case_studies")
+	if not (cs_var is Array):
+		return
+	var blocks: Array[String] = []
+	var cs_arr: Array = cs_var
+	var link_lbl: String = _loc_pending(
+		"fw_open_script_link", "Open Transcript / Script", "Открыть транскрипт / сценарий"
+	)
+	var exc_lbl: String = _loc_pending("fw_script_excerpt_lbl", "Excerpt:", "Фрагмент:")
+	var sp_lbl: String = "Шаг" if is_ru else "Step"
+	for item_var: Variant in cs_arr:
+		if not (item_var is Dictionary):
+			continue
+		var cs: Dictionary = item_var
+		var parts: Array[String] = []
+		var head: String = "%s %s — %s" % [
+			str(cs.get("show", "")), str(cs.get("episode", "")), _loc_field(cs, "title")
+		]
+		parts.append("[b][color=#4D8BFF]%s[/color][/b]" % head)
+		var excerpt: String = _loc_field(cs, "excerpt")
+		if not excerpt.is_empty():
+			parts.append("[i]%s %s[/i]" % [exc_lbl, excerpt])
+		var beats_var: Variant = cs.get("beats")
+		if beats_var is Array:
+			var beats_arr: Array = beats_var
+			for b_var: Variant in beats_arr:
+				if b_var is Dictionary:
+					var b: Dictionary = b_var
+					parts.append("  • [b]%s %s:[/b] %s" % [
+						sp_lbl, str(b.get("step", "")), _loc_field(b, "summary")
+					])
+		var script_url: String = str(cs.get("script_url", "")).strip_edges()
+		if SafeLauncherCls.is_valid_web_url(script_url):
+			parts.append("[url=%s]%s[/url]" % [script_url, link_lbl])
+		var block: String = "\n".join(parts)
+		if query.is_empty() or block.to_lower().contains(query):
+			blocks.append("%s\n" % block)
+	if blocks.is_empty():
+		return
+	var hdr: String = _loc_pending(
+		"fw_hdr_case_studies",
+		"Case Studies & Script Excerpts (Fair Use)",
+		"Разборы и фрагменты сценариев (добросовестное использование)"
+	)
+	lines.append("[b][color=#E5B567]=== %s ===[/color][/b]\n" % hdr)
+	lines.append_array(blocks)
+
+## Appends curated articles and guides with clickable `[url=...]` links.
+func _append_articles_bbcode(
+	fw: Dictionary, query: String, _is_ru: bool, lines: Array[String]
+) -> void:
+	var arts_var: Variant = fw.get("articles")
+	if not (arts_var is Array):
+		return
+	var blocks: Array[String] = []
+	var arts_arr: Array = arts_var
+	for a_var: Variant in arts_arr:
+		if not (a_var is Dictionary):
+			continue
+		var a: Dictionary = a_var
+		var title: String = _loc_field(a, "title")
+		var note: String = _loc_field(a, "note")
+		var url: String = str(a.get("url", "")).strip_edges()
+		var head: String = (
+			"[url=%s]%s[/url]" % [url, title]
+			if SafeLauncherCls.is_valid_web_url(url) else title
+		)
+		var block: String = "• %s\n  [color=#9BA3B0]%s[/color]" % [head, note]
+		if query.is_empty() or block.to_lower().contains(query):
+			blocks.append(block)
+	if blocks.is_empty():
+		return
+	var hdr: String = _loc_pending("fw_hdr_articles", "Articles & Guides", "Статьи и руководства")
+	lines.append("[b][color=#E5B567]=== %s ===[/color][/b]\n" % hdr)
+	lines.append_array(blocks)
+	lines.append("")
+
+## Appends curated YouTube video essays with clickable `[url=...]` links.
+func _append_videos_bbcode(
+	fw: Dictionary, query: String, _is_ru: bool, lines: Array[String]
+) -> void:
+	var vids_var: Variant = fw.get("videos")
+	if not (vids_var is Array):
+		return
+	var blocks: Array[String] = []
+	var vids_arr: Array = vids_var
+	for v_var: Variant in vids_arr:
+		if not (v_var is Dictionary):
+			continue
+		var v: Dictionary = v_var
+		var title: String = _loc_field(v, "title")
+		var channel: String = str(v.get("channel", "")).strip_edges()
+		var note: String = _loc_field(v, "note")
+		var url: String = str(v.get("url", "")).strip_edges()
+		var head: String = (
+			"[url=%s]%s[/url]" % [url, title]
+			if SafeLauncherCls.is_valid_web_url(url) else title
+		)
+		var ch_txt: String = "" if channel.is_empty() else " — [color=#7CD494]%s[/color]" % channel
+		var block: String = "• %s%s\n  [color=#9BA3B0]%s[/color]" % [head, ch_txt, note]
+		if query.is_empty() or block.to_lower().contains(query):
+			blocks.append(block)
+	if blocks.is_empty():
+		return
+	var hdr: String = _loc_pending(
+		"fw_hdr_videos", "YouTube Video Essays", "Видеоэссе на YouTube"
+	)
+	lines.append("[b][color=#E5B567]=== %s ===[/color][/b]\n" % hdr)
+	lines.append_array(blocks)
+	lines.append("")
 
 ## Appends Blake Snyder & Story Sambo rules to `lines` when rendering `save_the_cat`.
 func _append_snyder_rules_bbcode(
