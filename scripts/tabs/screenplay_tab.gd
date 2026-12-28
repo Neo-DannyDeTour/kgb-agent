@@ -407,7 +407,8 @@ func handle_shortcut_action(action_name: StringName) -> bool:
 	var handled: bool = true
 	match action_name:
 		&"save": _handle_save_shortcut()
-		&"find": handled = ShortcutHelperCls.focus_search_field(_search_edit)
+		&"find": handled = _handle_find_shortcut()
+		&"new_item": handled = _handle_new_item_shortcut()
 		&"cancel_or_clear":
 			if not ShortcutHelperCls.clear_and_blur_search(_search_edit):
 				if _ai_draft_active: _on_ai_draft_pressed()
@@ -422,6 +423,35 @@ func handle_shortcut_action(action_name: StringName) -> bool:
 		&"zoom_reset": _set_editor_font_size(DataStore.EDITOR_FONT_DEFAULT)
 		_: handled = _handle_format_shortcut(action_name)
 	return handled
+
+
+## Expands the Navigator panel if collapsed before focusing the search input.
+func _handle_find_shortcut() -> bool:
+	if _outline_panel != null and not _outline_panel.visible:
+		if _outline_toggle_btn != null and not _outline_toggle_btn.button_pressed:
+			_outline_toggle_btn.button_pressed = true
+		if not _outline_panel.visible:
+			_outline_panel.visible = true
+			call_deferred(&"_update_editor_column_margins")
+	return ShortcutHelperCls.focus_search_field(_search_edit)
+
+
+## Creates a new beat when an active project with at least one valid chapter is loaded.
+func _handle_new_item_shortcut() -> bool:
+	if DataStore.active_project_id.is_empty() or _project.is_empty():
+		return false
+	var chapters_var: Variant = _project.get("chapters")
+	if not (chapters_var is Array):
+		return false
+	var has_chapter: bool = false
+	for ch_var: Variant in (chapters_var as Array):
+		if ch_var is Dictionary:
+			has_chapter = true
+			break
+	if not has_chapter:
+		return false
+	_on_new_beat_pressed()
+	return true
 
 ## Applies direct Fountain toolbar format actions dispatched from [MainController].
 func _handle_format_shortcut(action_name: StringName) -> bool:
