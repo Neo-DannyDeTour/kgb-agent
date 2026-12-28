@@ -138,10 +138,54 @@ static func test_openai_url_and_redirects(ai_backend: Node, check_fn: Callable) 
 	)
 
 	var oai_http: HTTPRequest = openai_node.get(&"_test_http") as HTTPRequest
+	var oai_models_http: HTTPRequest = openai_node.get(&"_models_http") as HTTPRequest
 	check_fn.call(
-		oai_http != null and oai_http.max_redirects == 0,
-		"OpenAIClient._test_http.max_redirects == 0"
+		oai_http != null and oai_http.max_redirects == 0
+		and oai_models_http != null and oai_models_http.max_redirects == 0,
+		"OpenAIClient HTTPRequest nodes have max_redirects == 0"
 	)
+
+	var ollama_node: Node = ai_backend.get(&"ollama") as Node
+	var oll_tags: HTTPRequest = (
+		ollama_node.get(&"_tags_http") as HTTPRequest if ollama_node != null else null
+	)
+	var oll_preload: HTTPRequest = (
+		ollama_node.get(&"_preload_http") as HTTPRequest if ollama_node != null else null
+	)
+	var oll_evict: HTTPRequest = (
+		ollama_node.get(&"_evict_http") as HTTPRequest if ollama_node != null else null
+	)
+	check_fn.call(
+		oll_tags != null and oll_tags.max_redirects == 0
+		and oll_preload != null and oll_preload.max_redirects == 0
+		and oll_evict != null and oll_evict.max_redirects == 0,
+		"OllamaClient HTTPRequest nodes all have max_redirects == 0"
+	)
+	if ollama_node != null:
+		var oll_res: Resource = ResourceLoader.load("res://scripts/ai/ollama_client.gd")
+		var oll_gd: GDScript = oll_res as GDScript
+		var oll_bad_v: Variant = (
+			oll_gd.call(&"parse_endpoint_url", "http://192.168.1.50:11434")
+			if oll_gd != null else {}
+		)
+		var oll_bad: Dictionary = oll_bad_v if oll_bad_v is Dictionary else {}
+		check_fn.call(
+			not bool(oll_bad.get("valid", true))
+			and not str(oll_bad.get("error", "")).is_empty(),
+			"OllamaClient.parse_endpoint_url rejects non-loopback plain http://"
+		)
+		var oll_tls_v: Variant = (
+			oll_gd.call(&"parse_endpoint_url", "https://ollama.example.invalid/proxy")
+			if oll_gd != null else {}
+		)
+		var oll_tls: Dictionary = oll_tls_v if oll_tls_v is Dictionary else {}
+		check_fn.call(
+			bool(oll_tls.get("valid", false))
+			and bool(oll_tls.get("use_tls", false))
+			and not bool(oll_tls.get("is_loopback", true))
+			and str(oll_tls.get("base_path", "")) == "/proxy",
+			"OllamaClient.parse_endpoint_url accepts remote https:// with base_path"
+		)
 
 	var claude_node: Node = ai_backend.get(&"claude") as Node
 	var claude_http: HTTPRequest = (
