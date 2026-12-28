@@ -76,24 +76,47 @@ static func build(
 	}
 
 
+## Transliterates lowercase Russian Cyrillic characters into deterministic ASCII Latin sequences.
+static func _transliterate_cyrillic(lower: String) -> String:
+	var table: Dictionary = EntityRegistryCls.CYRILLIC_TRANSLIT
+	var out: String = ""
+	for i: int in range(lower.length()):
+		var ch: String = lower.substr(i, 1)
+		if table.has(ch):
+			out += str(table[ch])
+		else:
+			out += ch
+	return out
+
+
 ## Sanitizes an arbitrary string into a lowercase ASCII identifier `[a-z0-9_]`.
 static func sanitize_identifier(raw: String, fallback: String = "id") -> String:
 	var lower: String = raw.strip_edges().to_lower()
+	if lower.is_empty():
+		return fallback
+	var has_non_ascii: bool = false
+	for i: int in range(lower.length()):
+		if lower.unicode_at(i) > 127:
+			has_non_ascii = true
+			break
+	var mapped: String = _transliterate_cyrillic(lower) if has_non_ascii else lower
 	var out: String = ""
 	var prev_under: bool = false
-	for i: int in range(lower.length()):
-		var code: int = lower.unicode_at(i)
+	for i: int in range(mapped.length()):
+		var code: int = mapped.unicode_at(i)
 		var is_alnum: bool = (
 			(code >= 97 and code <= 122) or (code >= 48 and code <= 57)
 		)
 		if is_alnum:
-			out += lower.substr(i, 1)
+			out += mapped.substr(i, 1)
 			prev_under = false
 		elif not prev_under and not out.is_empty():
 			out += "_"
 			prev_under = true
 	out = out.trim_suffix("_")
 	if out.is_empty():
+		if has_non_ascii:
+			return "u_%s" % lower.sha256_text().substr(0, 8)
 		return fallback
 	return out
 

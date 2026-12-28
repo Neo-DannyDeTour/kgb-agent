@@ -337,6 +337,12 @@ static func _escape_yarn_text(text: String) -> String:
 	s = s.replace("{", "\\{").replace("}", "\\}")
 	s = s.replace("<<", "\\<<").replace(">>", "\\>>")
 	s = s.replace("#", "\\#").replace("//", "\\/\\/")
+	if s.begins_with("->"):
+		s = "\\->" + s.substr(2)
+	elif s.begins_with("---"):
+		s = s.replace("---", "\\-\\-\\-")
+	elif s.begins_with("==="):
+		s = s.replace("===", "\\=\\=\\=")
 	return s
 
 

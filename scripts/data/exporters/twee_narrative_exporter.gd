@@ -237,7 +237,11 @@ static func _append_passage_body(lines: Array[String], beat: Dictionary) -> void
 		var text: String = str(blk.get("text", "")).strip_edges()
 		if text.is_empty() or b_type == "character":
 			continue
-		if b_type == "dialogue":
+		if b_type == "note":
+			var clean_note: String = _sanitize_html_comment(text)
+			if not clean_note.is_empty():
+				lines.append("<!-- %s -->" % clean_note)
+		elif b_type == "dialogue":
 			var speaker: String = str(blk.get("character", "")).strip_edges()
 			if not speaker.is_empty():
 				lines.append(_escape_twee_line("%s: %s" % [speaker, text]))
@@ -269,12 +273,24 @@ static func _append_passage_links(lines: Array[String], beat: Dictionary) -> voi
 		lines.append("[[%s->%s]]" % [label, target])
 
 
-## Escapes leading `::` in passage body lines per IFTF Twee 3 specification.
+## Escapes leading `::` and stray `[[` / `]]` sequences in passage body lines.
 static func _escape_twee_line(text: String) -> String:
 	var clean: String = _sanitize_single_line(text)
+	clean = clean.replace("[[", "&#91;&#91;").replace("]]", "&#93;&#93;")
 	if clean.begins_with("::"):
 		return "\\" + clean
 	return clean
+
+
+## Sanitizes a Fountain note block for safe emission inside an HTML comment (`<!-- ... -->`).
+static func _sanitize_html_comment(text: String) -> String:
+	var clean: String = _sanitize_single_line(text)
+	if clean.begins_with("[[") and clean.ends_with("]]") and clean.length() >= 4:
+		clean = clean.substr(2, clean.length() - 4).strip_edges()
+	clean = clean.replace("[[", "&#91;&#91;").replace("]]", "&#93;&#93;")
+	while clean.contains("--"):
+		clean = clean.replace("--", "-")
+	return clean.strip_edges()
 
 
 ## Sanitizes link display text so it cannot break `[[label->target]]` syntax.

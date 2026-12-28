@@ -6,6 +6,9 @@ const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 const NarrativeExportModelCls = preload("res://scripts/data/exporters/narrative_export_model.gd")
 const NarrativeExporterCls = preload("res://scripts/data/exporters/narrative_exporter.gd")
+const InkExporterCls = preload("res://scripts/data/exporters/ink_narrative_exporter.gd")
+const YarnExporterCls = preload("res://scripts/data/exporters/yarn_narrative_exporter.gd")
+const TweeExporterCls = preload("res://scripts/data/exporters/twee_narrative_exporter.gd")
 const ArticyExporterCls = preload("res://scripts/data/exporters/articy_narrative_exporter.gd")
 
 var _passes: int = 0
@@ -48,6 +51,7 @@ func _run_all_tests() -> void:
 	_test_legacy_project_compatibility()
 	_test_structured_entities_suite(proj)
 	_test_synopsis_export_mapping()
+	_test_exporter_syntax_hardening_and_cyrillic_tags()
 	_test_existing_exports_regression(proj)
 	_test_ui_integration(proj)
 
@@ -1258,6 +1262,182 @@ func _test_synopsis_export_mapping() -> void:
 	_check(
 		direct_ok,
 		"ArticyNarrativeExporter.export_model falls back from empty synopsis to notes"
+	)
+
+
+func _test_exporter_syntax_hardening_and_cyrillic_tags() -> void:
+	_check(
+		NarrativeExportModelCls.sanitize_identifier("stealth", "") == "stealth"
+		and NarrativeExportModelCls.sanitize_identifier("b_1", "") == "b_1"
+		and NarrativeExportModelCls.sanitize_identifier("", "") == ""
+		and NarrativeExportModelCls.sanitize_identifier("   ", "fb") == "fb",
+		"sanitize_identifier preserves existing ASCII and empty fallback behavior"
+	)
+	_check(
+		NarrativeExportModelCls.sanitize_identifier("стелс", "") == "stels"
+		and NarrativeExportModelCls.sanitize_identifier("диалог", "") == "dialog"
+		and NarrativeExportModelCls.sanitize_identifier("Стелс 01", "") == "stels_01",
+		"sanitize_identifier transliterates Russian Cyrillic tags to deterministic ASCII"
+	)
+	var jp_a: String = NarrativeExportModelCls.sanitize_identifier("日本語", "")
+	var jp_b: String = NarrativeExportModelCls.sanitize_identifier("日本語", "")
+	_check(
+		jp_a == jp_b and jp_a.begins_with("u_") and jp_a.length() == 10,
+		"sanitize_identifier produces deterministic short hash fallback for non-Cyrillic Unicode"
+	)
+
+	var edge_proj: Dictionary = ProjectSchemaCls.create_game_project(
+		"test_hardening_proj", "Syntax Hardening", "Chapter 1 - Edge Cases"
+	)
+	var chs: Array = edge_proj["chapters"]
+	var ch1: Dictionary = chs[0]
+	var cells: Dictionary = (ch1["matrix"] as Dictionary)["cells"]
+	cells["a0_r0_c0"] = {
+		"beat_uid": "b_edge_1",
+		"seq_code": "0100",
+		"custom_title": "Edge Beat 1",
+		"beat_ids": [1],
+		"tags": ["stealth", "стелс", "диалог", "intro"],
+		"locked": false
+	}
+	cells["a0_r0_c1"] = {
+		"beat_uid": "b_edge_2",
+		"seq_code": "0110",
+		"custom_title": "Edge Beat 2",
+		"beat_ids": [2],
+		"tags": ["日本語"],
+		"locked": false
+	}
+	var bs: Dictionary = (edge_proj["script"] as Dictionary)["beat_scripts"]
+	bs["ch_1::b_edge_1"] = (
+		"*italic*\n\n"
+		+ "**bold**\n\n"
+		+ "- dash\n\n"
+		+ "+ plus\n\n"
+		+ "!~5 minutes\n\n"
+		+ "Wait<>here\n\n"
+		+ "-> next\n\n"
+		+ "---\n\n"
+		+ "!=== divider\n\n"
+		+ "[[Draft note]]\n\n"
+		+ "She checks the valve [[Inline note]] quietly."
+	)
+	bs["ch_1::b_edge_2"] = "Quiet corridor."
+	edge_proj = ProjectSchemaCls.normalize_project(edge_proj)
+
+	var ink_out: String = NarrativeExporterCls.export_project(
+		NarrativeExporterCls.FMT_INK, edge_proj, "", "en"
+	)
+	_check(
+		ink_out.contains("\n\\*italic*\n")
+		and ink_out.contains("\n\\**bold**\n")
+		and ink_out.contains("\n\\- dash\n")
+		and ink_out.contains("\n\\+ plus\n")
+		and ink_out.contains("\n\\~5 minutes\n")
+		and ink_out.contains("Wait<\\>here")
+		and not ink_out.contains("Wait<>here"),
+		"Ink exporter escapes leading *, +, -, ~ tokens and inline <> glue"
+	)
+
+	var direct_model: Dictionary = {
+		"schema_version": 2,
+		"project": {"id": "direct_esc", "title": "Direct Escape", "premise": ""},
+		"bible": {},
+		"chapters": [{"id": "ch_1", "chapter_num": 1, "title": "Ch 1", "mission": ""}],
+		"beats": [{
+			"node_id": "beat_b_esc",
+			"beat_uid": "b_esc",
+			"seq_code": "0100",
+			"seq_label": "SEQ. 0100",
+			"heading": "SEQ. 0100",
+			"title": "Direct",
+			"chapter_id": "ch_1",
+			"chapter_title": "Ch 1",
+			"synopsis": "",
+			"notes": "",
+			"script_text": "",
+			"beat_ids": [],
+			"tags": ["stealth", "стелс", "диалог", "intro"],
+			"blocks": [
+				{"type": "action", "text": "*italic*"},
+				{"type": "action", "text": "**bold**"},
+				{"type": "action", "text": "- dash"},
+				{"type": "action", "text": "+ plus"},
+				{"type": "action", "text": "~5 minutes"},
+				{"type": "action", "text": "Wait<>here"},
+				{"type": "action", "text": "-> next"},
+				{"type": "action", "text": "---"},
+				{"type": "action", "text": "==="},
+				{"type": "note", "text": "[[Draft note]]"},
+				{"type": "action", "text": "Inline [[Draft note]] text"}
+			],
+			"links": []
+		}]
+	}
+
+	var direct_ink: String = InkExporterCls.export_model(direct_model)
+	_check(
+		direct_ink.contains("\n\\*italic*\n")
+		and direct_ink.contains("\n\\**bold**\n")
+		and direct_ink.contains("\n\\- dash\n")
+		and direct_ink.contains("\n\\+ plus\n")
+		and direct_ink.contains("\n\\~5 minutes\n")
+		and direct_ink.contains("Wait<\\>here"),
+		"InkNarrativeExporter.export_model escapes all control tokens cleanly"
+	)
+
+	var yarn_out: String = NarrativeExporterCls.export_project(
+		NarrativeExporterCls.FMT_YARN, edge_proj, "", "en"
+	)
+	var direct_yarn: String = YarnExporterCls.export_model(direct_model)
+	_check(
+		yarn_out.contains("\\-> next #line:b_edge_1_")
+		and yarn_out.contains("\\-\\-\\- #line:b_edge_1_")
+		and yarn_out.contains("\\=\\=\\= divider #line:b_edge_1_")
+		and yarn_out.count("---") == 2 and yarn_out.count("===") == 2
+		and direct_yarn.contains("\\-> next #line:b_esc_")
+		and direct_yarn.contains("\\-\\-\\- #line:b_esc_")
+		and direct_yarn.contains("\\=\\=\\= #line:b_esc_")
+		and direct_yarn.count("---") == 1 and direct_yarn.count("===") == 1,
+		"Yarn exporter escapes leading ->, ---, === and keeps balanced node delimiters"
+	)
+	_check(
+		yarn_out.contains("stealth") and yarn_out.contains("stels")
+		and yarn_out.contains("dialog") and yarn_out.contains("intro")
+		and yarn_out.contains(jp_a),
+		"Yarn exporter retains Cyrillic and non-ASCII beat tags as deterministic ASCII tokens"
+	)
+
+	var twee_out: String = NarrativeExporterCls.export_project(
+		NarrativeExporterCls.FMT_TWEE, edge_proj, "", "en"
+	)
+	var direct_twee: String = TweeExporterCls.export_model(direct_model)
+	_check(
+		not twee_out.contains("[[Draft note]]")
+		and not twee_out.contains("[[Inline note]]")
+		and twee_out.contains("<!-- Draft note -->")
+		and twee_out.contains("She checks the valve &#91;&#91;Inline note&#93;&#93; quietly.")
+		and twee_out.contains("[[Next->beat_b_edge_2]]")
+		and not direct_twee.contains("[[Draft note]]")
+		and direct_twee.contains("<!-- Draft note -->")
+		and direct_twee.contains("Inline &#91;&#91;Draft note&#93;&#93; text"),
+		"Twee 3 exporter emits notes as HTML comments, escapes inline [[...]], and preserves links"
+	)
+	_check(
+		twee_out.contains("stealth") and twee_out.contains("stels")
+		and twee_out.contains("dialog") and twee_out.contains("intro")
+		and twee_out.contains(jp_a),
+		"Twee 3 exporter retains Cyrillic and non-ASCII beat tags as deterministic ASCII tokens"
+	)
+	var yarn_out_2: String = NarrativeExporterCls.export_project(
+		NarrativeExporterCls.FMT_YARN, edge_proj, "", "en"
+	)
+	var twee_out_2: String = NarrativeExporterCls.export_project(
+		NarrativeExporterCls.FMT_TWEE, edge_proj, "", "en"
+	)
+	_check(
+		yarn_out == yarn_out_2 and twee_out == twee_out_2,
+		"Hardened Yarn and Twee 3 exports remain byte-for-byte deterministic with Cyrillic tags"
 	)
 
 
