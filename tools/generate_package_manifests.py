@@ -64,7 +64,7 @@ def render_homebrew_cask(tag: str, semver: str, repo: str, macos_sha256: str) ->
         f'  url "{url}"\n'
         '  name "KGB Agent"\n'
         '  desc "Kinematic Gameplay Base narrative and game-design workstation"\n'
-        f'  homepage "https://neo-dannydetour.github.io/kgb-agent/"\n\n'
+        f'  homepage "https://github.com/{repo}"\n\n'
         '  app "KGB_Agent.app"\n\n'
         "  zap trash: [\n"
         '    "~/Library/Application Support/Godot/app_userdata/KGB_Agent",\n'
@@ -119,7 +119,7 @@ def render_winget_manifests(
         f"PublisherUrl: https://github.com/{repo}\n"
         f"PublisherSupportUrl: https://github.com/{repo}/issues\n"
         "PackageName: KGB Agent\n"
-        "PackageUrl: https://neo-dannydetour.github.io/kgb-agent/\n"
+        f"PackageUrl: https://github.com/{repo}\n"
         "License: MIT\n"
         "ShortDescription: Narrative and game-design workstation for gameplay pacing, Fountain screenwriting, and Propp Lab.\n"
         f"ReleaseNotesUrl: https://github.com/{repo}/releases/tag/{tag}\n"

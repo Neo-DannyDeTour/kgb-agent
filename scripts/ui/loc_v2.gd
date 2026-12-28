@@ -1740,8 +1740,8 @@ const STRINGS_V2: Dictionary = {
 		"ru": "Список релизов"
 	},
 	"about_discussions_btn": {
-		"en": "Community Discussions",
-		"ru": "Сообщество (Discussions)"
+		"en": "Community & Issues",
+		"ru": "Сообщество и Issues"
 	},
 	"about_report_bug_btn": {
 		"en": "Report Bug",

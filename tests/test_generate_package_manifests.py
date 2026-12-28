@@ -51,6 +51,7 @@ class TestGeneratePackageManifests(unittest.TestCase):
             self.assertIn(f'sha256 "{self.MACOS_SHA}"', hb_text)
             self.assertIn("KGB_Agent-v1.3.0-macos-universal.zip", hb_text)
             self.assertIn('app "KGB_Agent.app"', hb_text)
+            self.assertIn('homepage "https://github.com/Neo-DannyDeTour/kgb-agent"', hb_text)
 
             wg_ver = (out_dir / "winget" / "NeoDannyDeTour.KGBAgent.yaml").read_text(
                 encoding="utf-8"
@@ -69,7 +70,7 @@ class TestGeneratePackageManifests(unittest.TestCase):
                 out_dir / "winget" / "NeoDannyDeTour.KGBAgent.locale.en-US.yaml"
             ).read_text(encoding="utf-8")
             self.assertIn("PackageName: KGB Agent", wg_loc)
-            self.assertIn("PackageUrl: https://neo-dannydetour.github.io/kgb-agent/", wg_loc)
+            self.assertIn("PackageUrl: https://github.com/Neo-DannyDeTour/kgb-agent", wg_loc)
 
             fp = (out_dir / "flatpak" / "io.github.NeoDannyDeTour.KGBAgent.yml").read_text(
                 encoding="utf-8"
