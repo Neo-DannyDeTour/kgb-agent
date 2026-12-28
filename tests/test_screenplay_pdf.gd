@@ -1045,6 +1045,9 @@ func _test_screenplay_tab_ui() -> void:
 			"EN/RU localization for Export PDF"
 		)
 	var ds: Node = root.get_node_or_null(^"DataStore")
+	await _test_screenplay_export_focus_and_loc(
+		tab, pdf_btn, pdf_dlg as ConfirmationDialog, exp_dlg, ds
+	)
 	if ds != null and pdf_btn != null:
 		# Verify freeing tab mid-export does not crash when deferred callback fires
 		var tab2: Node = scene.instantiate()
@@ -1074,6 +1077,158 @@ func _test_screenplay_tab_ui() -> void:
 			DirAccess.remove_absolute(freed_target)
 	tab.queue_free()
 	await process_frame
+
+
+func _test_screenplay_export_focus_and_loc(
+	tab: Node,
+	pdf_btn: Button,
+	pdf_dlg: ConfirmationDialog,
+	exp_dlg: FileDialog,
+	ds: Node
+) -> void:
+	var fl_cls: GDScript = ResourceLoader.load("res://scripts/ui/focus_lifecycle.gd") as GDScript
+	var uif_cls: GDScript = ResourceLoader.load("res://scripts/ui/ui_feedback.gd") as GDScript
+	var search_edit: LineEdit = tab.get(&"_search_edit") as LineEdit
+	if fl_cls == null or uif_cls == null or pdf_btn == null or pdf_dlg == null or exp_dlg == null:
+		_check(false, "Loaded FocusLifecycle, UIFeedback, and ScreenplayTab export controls")
+		return
+
+	# 1. _export_script opens ExportFileDialog via FocusLifecycle with clamped size and fallback.
+	pdf_btn.grab_focus()
+	tab.call(&"_export_script", "fountain")
+	var fb_ref: Variant = exp_dlg.get_meta(fl_cls.get(&"META_MODAL_FALLBACK"), null)
+	var fb_ctrl: Control = (fb_ref as WeakRef).get_ref() as Control if fb_ref is WeakRef else null
+	var vp_sz: Vector2 = (tab as Control).get_viewport().get_visible_rect().size
+	var clamped: Vector2i = uif_cls.call(&"compute_clamped_dialog_size", Vector2i(720, 480), vp_sz)
+	var min_dlg: Vector2i = Vector2i(exp_dlg.get_contents_minimum_size())
+	var expected_max: Vector2i = Vector2i(maxi(clamped.x, min_dlg.x), maxi(clamped.y, min_dlg.y))
+	_check(
+		bool(exp_dlg.get_meta(fl_cls.get(&"META_MODAL_WIRED"), false))
+		and bool(exp_dlg.get_meta(fl_cls.get(&"META_MODAL_ACTIVE"), false))
+		and fb_ctrl == pdf_btn
+		and exp_dlg.size.x <= expected_max.x and exp_dlg.size.y <= expected_max.y
+		and exp_dlg.size.x <= 720 and exp_dlg.size.y <= 480,
+		"_export_script opens _export_dialog via FocusLifecycle with fallback and clamped size"
+	)
+	exp_dlg.canceled.emit()
+	exp_dlg.hide()
+	await process_frame
+
+	# 2. Chained _pdf_export_dialog -> _export_dialog handoff does not race deferred restore.
+	pdf_btn.grab_focus()
+	tab.call(&"_on_export_pdf_pressed")
+	await process_frame
+	pdf_dlg.get_ok_button().pressed.emit()
+	await process_frame
+	await process_frame
+	var pdf_fb_ref: Variant = exp_dlg.get_meta(fl_cls.get(&"META_MODAL_FALLBACK"), null)
+	var pdf_fb: Control = (
+		(pdf_fb_ref as WeakRef).get_ref() as Control if pdf_fb_ref is WeakRef else null
+	)
+	_check(
+		not bool(pdf_dlg.get_meta(fl_cls.get(&"META_MODAL_ACTIVE"), false))
+		and bool(exp_dlg.get_meta(fl_cls.get(&"META_MODAL_ACTIVE"), false))
+		and pdf_fb == pdf_btn
+		and exp_dlg.visible
+		and exp_dlg.gui_get_focus_owner() != null,
+		"Confirming _pdf_export_dialog hands off focus cleanly to _export_dialog without race"
+	)
+	exp_dlg.canceled.emit()
+	exp_dlg.hide()
+	await process_frame
+	_check(
+		(tab as Control).get_viewport().gui_get_focus_owner() == pdf_btn,
+		"Canceling _export_dialog after PDF confirm restores focus to _export_menu_btn"
+	)
+
+	# 3. Async PDF export restores focus to _export_menu_btn when focus was stranded.
+	var focus_target: String = "/tmp/__test_screenplay_pdf_focus.pdf"
+	if FileAccess.file_exists(focus_target):
+		DirAccess.remove_absolute(focus_target)
+	pdf_btn.grab_focus()
+	tab.call(&"_on_pdf_export_confirmed")
+	exp_dlg.hide()
+	tab.call(&"_on_export_file_selected", focus_target)
+	var deadline: int = Time.get_ticks_msec() + 15000
+	while bool(tab.get(&"_pdf_export_busy")) and Time.get_ticks_msec() < deadline:
+		await process_frame
+	await process_frame
+	_check(
+		not pdf_btn.disabled
+		and (tab as Control).get_viewport().gui_get_focus_owner() == pdf_btn,
+		"Async PDF completion restores focus to _export_menu_btn when focus was stranded"
+	)
+	if FileAccess.file_exists(focus_target):
+		DirAccess.remove_absolute(focus_target)
+
+	# 4. Async PDF completion does not steal focus if user focused another control mid-export.
+	if search_edit != null:
+		var nosteal_target: String = "/tmp/__test_screenplay_pdf_nosteal.pdf"
+		if FileAccess.file_exists(nosteal_target):
+			DirAccess.remove_absolute(nosteal_target)
+		pdf_btn.grab_focus()
+		tab.call(&"_on_pdf_export_confirmed")
+		exp_dlg.hide()
+		tab.call(&"_on_export_file_selected", nosteal_target)
+		search_edit.grab_focus()
+		deadline = Time.get_ticks_msec() + 15000
+		while bool(tab.get(&"_pdf_export_busy")) and Time.get_ticks_msec() < deadline:
+			await process_frame
+		await process_frame
+		_check(
+			not pdf_btn.disabled
+			and (tab as Control).get_viewport().gui_get_focus_owner() == search_edit,
+			"Async PDF completion leaves focus untouched when another control is focused"
+		)
+		if FileAccess.file_exists(nosteal_target):
+			DirAccess.remove_absolute(nosteal_target)
+
+	# 5. EN and RU file-filter descriptions for PDF and all standard text formats.
+	if ds != null:
+		var prev_lang: String = str(ds.get(&"language"))
+		var expected_en: Dictionary = {
+			"pdf": "*.pdf ; PDF Screenplay",
+			"fountain": "*.fountain ; Fountain Screenplay",
+			"fdx": "*.fdx ; Final Draft XML",
+			"md": "*.md ; Markdown",
+			"json": "*.json ; JSON",
+			"csv": "*.csv ; CSV",
+			"html": "*.html ; Printable HTML"
+		}
+		var expected_ru: Dictionary = {
+			"pdf": "*.pdf ; Сценарий PDF",
+			"fountain": "*.fountain ; Сценарий Fountain",
+			"fdx": "*.fdx ; Сценарий Final Draft XML",
+			"md": "*.md ; Документ Markdown",
+			"json": "*.json ; Файл JSON",
+			"csv": "*.csv ; Таблица CSV",
+			"html": "*.html ; HTML для печати"
+		}
+		var en_ok: bool = true
+		var ru_ok: bool = true
+		ds.set(&"language", "en")
+		for fmt: String in expected_en.keys():
+			if fmt == "pdf":
+				tab.call(&"_on_pdf_export_confirmed")
+			else:
+				tab.call(&"_export_script", fmt)
+			var got_en: String = exp_dlg.filters[0] if exp_dlg.filters.size() > 0 else ""
+			exp_dlg.hide()
+			if got_en != str(expected_en[fmt]):
+				en_ok = false
+		ds.set(&"language", "ru")
+		for fmt: String in expected_ru.keys():
+			if fmt == "pdf":
+				tab.call(&"_on_pdf_export_confirmed")
+			else:
+				tab.call(&"_export_script", fmt)
+			var got_ru: String = exp_dlg.filters[0] if exp_dlg.filters.size() > 0 else ""
+			exp_dlg.hide()
+			if got_ru != str(expected_ru[fmt]):
+				ru_ok = false
+		ds.set(&"language", prev_lang)
+		_check(en_ok, "All Screenplay export file filters use expected English descriptions")
+		_check(ru_ok, "All Screenplay export file filters use localized Russian descriptions")
 
 
 func _make_sample_project(title: String, author: String, fountain_body: String) -> Dictionary:
