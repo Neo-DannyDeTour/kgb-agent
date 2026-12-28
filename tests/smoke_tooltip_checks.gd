@@ -370,18 +370,9 @@ static func _check_timeline_and_frameworks(root: Node, check_fn: Callable) -> vo
 			and not s_lbl.tooltip_text.is_empty(),
 			"BeatTimelineEditor clipped labels use PASS filter, ellipsis overrun, and tooltips"
 		)
-		var hist_row: HBoxContainer = tl_inst.find_child("HistogramRow", true, false) as HBoxContainer
-		var hist_ok: bool = hist_row != null and hist_row.get_child_count() > 0
-		if hist_ok:
-			for child: Node in hist_row.get_children():
-				var lbl: Label = child.get_child(0) as Label if child.get_child_count() > 0 else null
-				if lbl == null or lbl.mouse_filter != Control.MOUSE_FILTER_PASS:
-					hist_ok = false
-				elif lbl.tooltip_text.is_empty():
-					hist_ok = false
 		check_fn.call(
-			hist_ok,
-			"BeatTimelineEditor histogram labels use MOUSE_FILTER_PASS and beat title tooltips"
+			tl_inst.find_child("AnalyticsPanel", true, false) == null,
+			"BeatTimelineEditor removed cramped AnalyticsPanel (moved to PacingAnalyticsView)"
 		)
 		root.remove_child(tl_inst)
 		tl_inst.free()

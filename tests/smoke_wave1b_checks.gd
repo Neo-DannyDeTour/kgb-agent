@@ -364,7 +364,7 @@ static func _test_clickable_ctas_v22(root: Node, check_fn: Callable) -> void:
 		var click_ok: bool = false
 		if status_btn != null and tab_cont != null:
 			status_btn.emit_signal(&"pressed")
-			click_ok = (tab_cont.current_tab == 8)
+			click_ok = (tab_cont.current_tab == 9)
 		check_fn.call(click_ok, "Clicking top-bar AiStatusBtn switches immediately to TAB_SETTINGS")
 		root.remove_child(main_inst)
 		main_inst.free()

@@ -1958,10 +1958,10 @@ static func _test_gemini_and_tabs_v21(check_fn: Callable) -> void:
 		var main_gd: GDScript = main_res
 		var main_consts: Dictionary = main_gd.get_script_constant_map()
 		tabs_ok = (
-			int(main_consts.get("TAB_HISTORY", -1)) == 7
-			and int(main_consts.get("TAB_SETTINGS", -1)) == 8
+			int(main_consts.get("TAB_HISTORY", -1)) == 8
+			and int(main_consts.get("TAB_SETTINGS", -1)) == 9
 		)
-	check_fn.call(tabs_ok, "MainController.TAB_HISTORY == 7 and TAB_SETTINGS == 8")
+	check_fn.call(tabs_ok, "MainController.TAB_HISTORY == 8 and TAB_SETTINGS == 9")
 
 
 ## Verifies portable project JSON export/re-import, malformed JSON rejection, and overwrite safety.
