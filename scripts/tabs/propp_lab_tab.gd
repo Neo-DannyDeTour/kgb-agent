@@ -27,6 +27,7 @@ const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
 const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
 const ParserCls = preload("res://scripts/ui/propp_formula_parser.gd")
 const PalettePanelCls = preload("res://scripts/ui/propp_palette_panel.gd")
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
 
 var _sub_buttons: Array[Button] = []
 var _all_examples: Array[Dictionary] = []
@@ -564,9 +565,13 @@ func _example_matches_query(d: Dictionary, query: String) -> bool:
 
 ## Renders the selected worked example in synchronized split view and refreshes full tale panel.
 func _load_worked_example(idx: int) -> void:
+	var story_focus: Dictionary = FocusLifecycleCls.capture_list_focus(_story_segments_vbox)
+	var formula_focus: Dictionary = FocusLifecycleCls.capture_list_focus(_formula_segments_vbox)
 	for child: Node in _story_segments_vbox.get_children():
+		_story_segments_vbox.remove_child(child)
 		child.queue_free()
 	for child: Node in _formula_segments_vbox.get_children():
+		_formula_segments_vbox.remove_child(child)
 		child.queue_free()
 	_story_buttons.clear()
 	_formula_buttons.clear()
@@ -585,6 +590,8 @@ func _load_worked_example(idx: int) -> void:
 			_render_mixed_tale()
 		elif _full_tale_mode:
 			_render_full_tale()
+		FocusLifecycleCls.restore_list_focus(_story_segments_vbox, story_focus, _example_option)
+		FocusLifecycleCls.restore_list_focus(_formula_segments_vbox, formula_focus, _example_option)
 		return
 
 	_active_example_idx = idx
@@ -611,11 +618,14 @@ func _load_worked_example(idx: int) -> void:
 		_render_mixed_tale()
 	elif _full_tale_mode:
 		_render_full_tale()
+	FocusLifecycleCls.restore_list_focus(_story_segments_vbox, story_focus, _example_option)
+	FocusLifecycleCls.restore_list_focus(_formula_segments_vbox, formula_focus, _example_option)
 
 
 ## Appends one synchronized story + decoded-formula button pair to Split View.
 func _add_segment_row(seg: Dictionary) -> void:
 	var s_idx: int = _active_segments.size()
+	var seg_key: String = str(s_idx)
 	_active_segments.append(seg)
 
 	var story_btn: Button = Button.new()
@@ -625,6 +635,7 @@ func _add_segment_row(seg: Dictionary) -> void:
 	story_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	story_btn.text = "%d. %s" % [s_idx + 1, _loc_str(seg, "story_text")]
 	story_btn.pressed.connect(_on_segment_clicked.bind(s_idx))
+	FocusLifecycleCls.tag_list_control(story_btn, seg_key, "story")
 	_story_segments_vbox.add_child(story_btn)
 	_story_buttons.append(story_btn)
 
@@ -643,6 +654,7 @@ func _add_segment_row(seg: Dictionary) -> void:
 	)
 	form_btn.tooltip_text = raw_tok
 	form_btn.pressed.connect(_on_segment_clicked.bind(s_idx))
+	FocusLifecycleCls.tag_list_control(form_btn, seg_key, "formula")
 	_formula_segments_vbox.add_child(form_btn)
 	_formula_buttons.append(form_btn)
 
