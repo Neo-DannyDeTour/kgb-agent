@@ -454,3 +454,209 @@ func _test_normalize_project_scans_and_deduplicates_beat_uids() -> void:
 		int(norm2.get("beat_uid_seq", 0)) >= 12 and allocated == "b_11",
 		"Normalizing b_1..b_10 with beat_uid_seq=1 sets beat_uid_seq >= 11 and allocates b_11"
 	)
+
+	_test_dedup_migrates_scripts_and_links(schema_cls)
+
+
+func _test_dedup_migrates_scripts_and_links(schema_cls: GDScript) -> void:
+	var export_model_cls: GDScript = ResourceLoader.load(
+		"res://scripts/data/exporters/narrative_export_model.gd"
+	) as GDScript
+	var proj: Dictionary = schema_cls.call(
+		&"create_game_project", "dedup_mig", "Dedup Migration Test", "Chapter 1", 2, 3, 2
+	)
+	proj["beat_uid_seq"] = 1
+	var chs: Array = proj["chapters"]
+	var ch1: Dictionary = chs[0]
+	var cells1: Dictionary = (ch1["matrix"] as Dictionary)["cells"]
+	var bank1: Array = ch1["beat_bank"]
+	var beat_scripts: Dictionary = (proj["script"] as Dictionary)["beat_scripts"]
+
+	# Ch1 keeps b_1 (seq 1000), b_2 (seq 1010), b_3 (seq 1020), b_4 (seq 1030)
+	cells1["a0_r0_c0"] = {
+		"beat_uid": "b_1", "seq_code": "1000", "custom_title": "Ch1 Opening",
+		"beat_ids": [1], "notes": "Ch1 note 1",
+		"links": [
+			{"target": "ch_2::b_1", "label": "Canonical cross-ch", "condition": ""},
+			{"target": "seq_2000_b_1", "label": "Legacy unambiguous", "condition": ""},
+			{"target": "seq_1000_b_3", "label": "Legacy shared seq", "condition": ""},
+			{"target": "b_1", "label": "Ch1 local kept", "condition": ""},
+			{"target": "ch_1::b_1", "label": "Ch1 canonical kept", "condition": ""},
+			{"target": "ch_2::b_4", "label": "Multi-dup canonical", "condition": ""}
+		]
+	}
+	cells1["a0_r0_c1"] = {
+		"beat_uid": "b_2", "seq_code": "1010", "custom_title": "Ch1 Second",
+		"beat_ids": [2], "notes": "Ch1 note 2"
+	}
+	cells1["a0_r0_c2"] = {
+		"beat_uid": "b_3", "seq_code": "1020", "custom_title": "Ch1 Third",
+		"beat_ids": [3], "notes": "Ch1 note 3"
+	}
+	cells1["a0_r1_c0"] = {
+		"beat_uid": "b_4", "seq_code": "1030", "custom_title": "Ch1 Fourth",
+		"beat_ids": [4], "notes": "Ch1 note 4"
+	}
+	# Same-chapter bank collision in ch_1 on b_1 (must NOT move/erase ch_1::b_1)
+	bank1.append({
+		"uid": "bk_same", "beat_uid": "b_1", "seq_code": "1500",
+		"custom_title": "Ch1 Colliding Bank", "beat_ids": [5], "notes": "",
+		"links": [{"target": "ch_2::b_1", "label": "Bank canonical", "condition": ""}]
+	})
+	beat_scripts["ch_1::b_1"] = "Ch1 original script 1"
+	beat_scripts["ch_1::b_2"] = "Ch1 original script 2"
+	beat_scripts["ch_1::b_3"] = "Ch1 original script 3"
+	beat_scripts["ch_1::b_4"] = "Ch1 original script 4"
+
+	# Ch2 has cross-chapter collisions on b_1, b_3 (shared seq 1000), double b_4, and bank b_2
+	var ch2: Dictionary = schema_cls.call(
+		&"create_chapter", 2, "Chapter 2", 2, 3, 2, "", "ch_2"
+	)
+	var cells2: Dictionary = (ch2["matrix"] as Dictionary)["cells"]
+	var bank2: Array = ch2["beat_bank"]
+	cells2["a0_r0_c0"] = {
+		"beat_uid": "b_1", "seq_code": "2000", "custom_title": "Ch2 Colliding Beat 1",
+		"beat_ids": [1], "notes": "Short note", "synopsis": "Short note"
+	}
+	cells2["a0_r0_c1"] = {
+		"beat_uid": "b_10", "seq_code": "2010", "custom_title": "Ch2 Hub",
+		"beat_ids": [2], "notes": "",
+		"links": [
+			{"target": "b_1", "label": "Same-ch bare", "condition": ""},
+			{"target": "ch_2::b_1", "label": "Same-ch canonical", "condition": ""},
+			{"target": "b_4", "label": "Same-ch multi-dup bare", "condition": ""}
+		]
+	}
+	cells2["a0_r0_c2"] = {
+		"beat_uid": "b_3", "seq_code": "1000", "custom_title": "Ch2 Shared Seq Beat",
+		"beat_ids": [3], "notes": ""
+	}
+	cells2["a0_r1_c0"] = {
+		"beat_uid": "b_4", "seq_code": "2030", "custom_title": "Ch2 First Dup B4",
+		"beat_ids": [4], "notes": ""
+	}
+	cells2["a0_r1_c1"] = {
+		"beat_uid": "b_4", "seq_code": "2040", "custom_title": "Ch2 Second Dup B4",
+		"beat_ids": [5], "notes": ""
+	}
+	bank2.append({
+		"uid": "bk_ch2", "beat_uid": "b_2", "seq_code": "2050",
+		"custom_title": "Ch2 Colliding Bank Card", "beat_ids": [6], "notes": ""
+	})
+	beat_scripts["ch_2::b_1"] = "INT. CH2 ROOM - NIGHT\nMigrated Ch2 script."
+	beat_scripts["ch_2::b_2"] = "INT. CH2 BANK - DAY\nMigrated Ch2 bank script."
+	beat_scripts["ch_2::b_3"] = "INT. CH2 SHARED SEQ - DAY\nMigrated Ch2 b_3 script."
+	beat_scripts["ch_2::b_4"] = "INT. CH2 FIRST B4 - DAY\nMigrated to first dup."
+	beat_scripts["ch_2::b_10"] = "INT. CH2 HUB - DAY\nHub script."
+	chs.append(ch2)
+
+	var norm: Dictionary = schema_cls.call(&"normalize_project", proj)
+	var n_chs: Array = norm["chapters"]
+	var n_ch1: Dictionary = n_chs[0]
+	var n_ch2: Dictionary = n_chs[1]
+	var n_cells1: Dictionary = (n_ch1["matrix"] as Dictionary)["cells"]
+	var n_bank1: Array = n_ch1["beat_bank"]
+	var n_cells2: Dictionary = (n_ch2["matrix"] as Dictionary)["cells"]
+	var n_bank2: Array = n_ch2["beat_bank"]
+	var n_scripts: Dictionary = (norm["script"] as Dictionary)["beat_scripts"]
+
+	var ch1_bank_uid: String = str((n_bank1[0] as Dictionary).get("beat_uid", ""))
+	var ch2_b1_new: String = str((n_cells2["a0_r0_c0"] as Dictionary).get("beat_uid", ""))
+	var ch2_b3_new: String = str((n_cells2["a0_r0_c2"] as Dictionary).get("beat_uid", ""))
+	var ch2_b4_first: String = str((n_cells2["a0_r1_c0"] as Dictionary).get("beat_uid", ""))
+	var ch2_b4_second: String = str((n_cells2["a0_r1_c1"] as Dictionary).get("beat_uid", ""))
+	var ch2_bank_new: String = str((n_bank2[0] as Dictionary).get("beat_uid", ""))
+
+	_check(
+		ch1_bank_uid != "b_1"
+		and str(n_scripts.get("ch_1::b_1", "")) == "Ch1 original script 1"
+		and not n_scripts.has("ch_1::%s" % ch1_bank_uid),
+		"Same-chapter bank collision preserves ch_1::b_1 script without moving or erasing it"
+	)
+	_check(
+		ch2_b1_new != "b_1"
+		and str(n_scripts.get("ch_2::%s" % ch2_b1_new, ""))
+		== "INT. CH2 ROOM - NIGHT\nMigrated Ch2 script."
+		and not n_scripts.has("ch_2::b_1"),
+		"Cross-chapter matrix collision migrates script.beat_scripts[ch_2::b_1] to new UID"
+	)
+	_check(
+		ch2_bank_new != "b_2"
+		and str(n_scripts.get("ch_2::%s" % ch2_bank_new, ""))
+		== "INT. CH2 BANK - DAY\nMigrated Ch2 bank script."
+		and not n_scripts.has("ch_2::b_2"),
+		"Cross-chapter beat_bank collision migrates script.beat_scripts[ch_2::b_2] to new UID"
+	)
+	_check(
+		ch2_b4_first != "b_4" and ch2_b4_second != "b_4" and ch2_b4_first != ch2_b4_second
+		and str(n_scripts.get("ch_2::%s" % ch2_b4_first, ""))
+		== "INT. CH2 FIRST B4 - DAY\nMigrated to first dup."
+		and not n_scripts.has("ch_2::%s" % ch2_b4_second)
+		and not n_scripts.has("ch_2::b_4"),
+		"Multiple collisions in one chapter migrate script deterministically to first remapped beat"
+	)
+	_check(
+		ch2_b3_new != "b_3"
+		and str(n_scripts.get("ch_2::%s" % ch2_b3_new, ""))
+		== "INT. CH2 SHARED SEQ - DAY\nMigrated Ch2 b_3 script.",
+		"Cross-chapter collision with shared seq_code still migrates its beat_scripts entry"
+	)
+
+	var ch1_links: Array = (n_cells1["a0_r0_c0"] as Dictionary).get("links", [])
+	var ch1_bank_links: Array = (n_bank1[0] as Dictionary).get("links", [])
+	var ch2_hub_links: Array = (n_cells2["a0_r0_c1"] as Dictionary).get("links", [])
+	var expected_ch2_b1: String = "ch_2::%s" % ch2_b1_new
+	var expected_ch2_b4: String = "ch_2::%s" % ch2_b4_first
+	_check(
+		str((ch1_links[0] as Dictionary).get("target", "")) == expected_ch2_b1
+		and str((ch1_bank_links[0] as Dictionary).get("target", "")) == expected_ch2_b1
+		and str((ch2_hub_links[1] as Dictionary).get("target", "")) == expected_ch2_b1,
+		"Canonical ch_2::b_1 links on matrix cells and bank cards rewrite to remapped UID"
+	)
+	_check(
+		str((ch2_hub_links[0] as Dictionary).get("target", "")) == expected_ch2_b1
+		and str((ch2_hub_links[2] as Dictionary).get("target", "")) == expected_ch2_b4
+		and str((ch1_links[3] as Dictionary).get("target", "")) == "b_1"
+		and str((ch1_links[4] as Dictionary).get("target", "")) == "ch_1::b_1",
+		"Same-chapter bare links rewrite only for remapped chapters while kept ch_1 links stay intact"
+	)
+	_check(
+		str((ch1_links[1] as Dictionary).get("target", "")) == expected_ch2_b1
+		and str((ch1_links[2] as Dictionary).get("target", "")) == "seq_1000_b_3"
+		and str((ch1_links[5] as Dictionary).get("target", "")) == expected_ch2_b4,
+		"Unambiguous legacy seq_<seq>_<uid> rewrites while shared-seq legacy link stays untouched"
+	)
+
+	# Verify NarrativeExportModel resolves rewritten links and preserves migrated script text
+	var model: Dictionary = export_model_cls.call(&"build", norm, "", "en")
+	var beats: Array = model.get("beats", [])
+	var ch1_open_targets: Array[String] = []
+	var ch2_hub_targets: Array[String] = []
+	var ch2_b1_script_out: String = ""
+	for b_var: Variant in beats:
+		if not (b_var is Dictionary):
+			continue
+		var b: Dictionary = b_var
+		var b_ch: String = str(b.get("chapter_id", ""))
+		var b_uid: String = str(b.get("beat_uid", ""))
+		if b_ch == "ch_1" and b_uid == "b_1":
+			for l_var: Variant in (b.get("links", []) as Array):
+				if l_var is Dictionary:
+					ch1_open_targets.append(str((l_var as Dictionary).get("target_beat_uid", "")))
+		elif b_ch == "ch_2" and b_uid == "b_10":
+			for l_var: Variant in (b.get("links", []) as Array):
+				if l_var is Dictionary:
+					ch2_hub_targets.append(str((l_var as Dictionary).get("target_beat_uid", "")))
+		elif b_ch == "ch_2" and b_uid == ch2_b1_new:
+			ch2_b1_script_out = str(b.get("script_text", ""))
+	_check(
+		ch2_b1_script_out == "INT. CH2 ROOM - NIGHT\nMigrated Ch2 script."
+		and ch1_open_targets.has(ch2_b1_new)
+		and ch1_open_targets.has(ch2_b4_first)
+		and ch2_hub_targets.size() == 3
+		and ch2_hub_targets[0] == ch2_b1_new
+		and ch2_hub_targets[1] == ch2_b1_new
+		and ch2_hub_targets[2] == ch2_b4_first,
+		"NarrativeExportModel preserves migrated script_text and resolves all rewritten branch links"
+	)
+
