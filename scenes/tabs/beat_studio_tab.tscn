@@ -199,19 +199,6 @@ min_value = 1.0
 max_value = 5.0
 value = 3.0
 
-[node name="ColsLabel" type="Label" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "Cols/Act:"
-
-[node name="ColsSpin" type="SpinBox" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(64, 0)
-layout_mode = 2
-min_value = 1.0
-max_value = 6.0
-value = 3.0
-
 [node name="DeckOption" type="OptionButton" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(140, 0)

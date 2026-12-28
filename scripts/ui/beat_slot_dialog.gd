@@ -452,6 +452,10 @@ static func build_matrix_grid(
 		hdr_btn.tooltip_text = Loc.t("collapse_act_tip")
 		hdr_btn.add_theme_font_size_override(&"font_size", 14)
 		hdr_btn.pressed.connect(Callable(handler, &"_on_act_collapse_toggled").bind(act_idx))
+		var can_drop_act: Callable = Callable(handler, &"_can_drop_on_act_header").bind(act_idx)
+		var drop_act: Callable = Callable(handler, &"_drop_on_act_header").bind(act_idx)
+		hdr.set_drag_forwarding(Callable(), can_drop_act, drop_act)
+		hdr_btn.set_drag_forwarding(Callable(), can_drop_act, drop_act)
 		hdr_row.add_child(hdr_btn)
 		var add_btn: Button = Button.new()
 		add_btn.text = Loc.t("add_beat_slot_btn")
@@ -592,7 +596,6 @@ static func apply_studio_localization(root: Node, ch_name_edit: LineEdit) -> voi
 		["RenameChapterBtn", "rename_chapter_btn"], ["DeleteChapterBtn", "delete_btn"],
 		["UndoBtn", "undo_btn"], ["RedoBtn", "redo_btn"], ["Stage1Btn", "stage_1_btn"],
 		["Stage2Btn", "stage_2_btn"], ["Stage3Btn", "stage_3_btn"], ["ActsLabel", "acts_lbl"],
-		["ColsLabel", "cols_per_act_lbl"],
 		["ClearMatrixBtn", "clear_matrix_btn"], ["SaveProjectBtn", "save_project_btn"],
 		["BankHeader", "beat_bank_hdr"], ["CountLabel", "beats_count_lbl"],
 		["MergeLabel", "merge_pct_lbl"], ["RollBankBtn", "roll_to_bank_btn"],
