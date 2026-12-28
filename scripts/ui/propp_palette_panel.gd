@@ -371,7 +371,7 @@ func _build_palette_and_inspector(parent_vbox: VBoxContainer) -> void:
 	_preview_rich.bbcode_enabled = true
 	_preview_rich.meta_underlined = true
 	_preview_rich.selection_enabled = true
-	_preview_rich.focus_mode = Control.FOCUS_CLICK
+	_preview_rich.focus_mode = Control.FOCUS_ALL
 	_preview_rich.meta_clicked.connect(_on_preview_meta_clicked)
 	insp_vbox.add_child(_preview_rich)
 
@@ -436,7 +436,7 @@ func _build_formula_pane(split: HSplitContainer) -> void:
 	_outline_rich.selection_enabled = true
 	_outline_rich.fit_content = true
 	_outline_rich.scroll_active = false
-	_outline_rich.focus_mode = Control.FOCUS_CLICK
+	_outline_rich.focus_mode = Control.FOCUS_ALL
 	_outline_scroll.add_child(_outline_rich)
 
 
