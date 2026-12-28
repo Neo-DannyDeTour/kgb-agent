@@ -598,13 +598,10 @@ func _load_active_chapter_into_ui(preserve_ui_state: bool = false) -> void:
 	)
 	_rich_examples_check.set_pressed_no_signal(bool(ch.get("include_beat_examples", false)))
 	_story_mission_edit.text = str(ch.get("mission", ""))
-	var bt_var: Variant = ch.get("backtracking_mods")
-	var saved_mods: Array[String] = []
-	if bt_var is Array:
-		for m_var: Variant in bt_var:
-			saved_mods.append(str(m_var))
-	for cb: CheckBox in _backtracking_checks:
-		cb.button_pressed = saved_mods.has(cb.text)
+	var saved_mods: Array[String] = DataStore.normalize_backtracking_mods(
+		ch.get("backtracking_mods")
+	)
+	_apply_backtracking_selection_to_checks(saved_mods)
 	_session_name_edit.text = str(_project.get("title", ""))
 	_prompt_edit.text = str(ch.get("prompt_text", ""))
 	if preserve_ui_state and _story_dirty and _story_output != null and not _owns_ai_stream:
@@ -641,7 +638,7 @@ func _sync_text_fields_to_project() -> void:
 	var ch: Dictionary = _get_active_chapter()
 	if not ch.is_empty():
 		ch["mission"] = _story_mission_edit.text
-		ch["backtracking_mods"] = _get_selected_backtracking_mods()
+		ch["backtracking_mods"] = _collect_persisted_backtracking_mods(ch)
 		ch["prompt_text"] = _prompt_edit.text
 		if _story_output != null:
 			_story_text = _story_output.text
@@ -699,7 +696,13 @@ func _apply_matrix_summary() -> void:
 	get_node(NodePath("%StageSummaryLabel")).set(
 		&"text", _fmt_loc("beats_summary_fmt", _placed_count, "%d beats" % _placed_count)
 	)
-	_backtracking_panel.visible = (_bt_count > 0)
+	var was_bt_visible: bool = _backtracking_panel.visible
+	var next_bt_visible: bool = (_bt_count > 0)
+	if was_bt_visible and not next_bt_visible:
+		var ch: Dictionary = _get_active_chapter()
+		if not ch.is_empty():
+			ch["backtracking_mods"] = _collect_persisted_backtracking_mods(ch)
+	_backtracking_panel.visible = next_bt_visible
 	_update_bulk_buttons()
 	_pacing_bar.refresh_from_project(_project)
 	BeatDeckControllerCls.sync_controls(
@@ -723,13 +726,41 @@ func _rebuild_bank_ui() -> void:
 		_bank_list, _get_active_bank(), BeatBankCardCls, self, _bank_cards_by_uid
 	)
 	FocusLifecycleCls.restore_list_focus(_bank_list, focus_state)
+func _get_backtracking_checkbox_id(cb: CheckBox) -> String:
+	if cb.has_meta(BeatSlotDialogCls.BACKTRACKING_ID_META):
+		var meta_id: String = str(cb.get_meta(BeatSlotDialogCls.BACKTRACKING_ID_META)).strip_edges()
+		if not meta_id.is_empty():
+			return meta_id
+	return DataStore.normalize_backtracking_mod(cb.text)
+func _get_checked_backtracking_mod_ids() -> Array[String]:
+	var ids: Array[String] = []
+	for cb: CheckBox in _backtracking_checks:
+		if cb.button_pressed:
+			var mod_id: String = _get_backtracking_checkbox_id(cb)
+			if not mod_id.is_empty() and not ids.has(mod_id):
+				ids.append(mod_id)
+	return ids
+func _apply_backtracking_selection_to_checks(saved_ids: Array[String]) -> void:
+	for cb: CheckBox in _backtracking_checks:
+		cb.button_pressed = saved_ids.has(_get_backtracking_checkbox_id(cb))
+func _collect_persisted_backtracking_mods(ch: Dictionary) -> Array[String]:
+	var existing: Array[String] = DataStore.normalize_backtracking_mods(
+		ch.get("backtracking_mods")
+	)
+	if not _backtracking_panel.visible:
+		return existing
+	var persisted: Array[String] = _get_checked_backtracking_mod_ids()
+	var known_ids: Array[String] = DataStore.get_backtracking_option_ids()
+	for item: String in existing:
+		if not known_ids.has(item) and not persisted.has(item):
+			persisted.append(item)
+	return persisted
 func _get_selected_backtracking_mods() -> Array[String]:
-	var mods: Array[String] = []
-	if _backtracking_panel.visible:
-		for cb: CheckBox in _backtracking_checks:
-			if cb.button_pressed:
-				mods.append(cb.text)
-	return mods
+	if not _backtracking_panel.visible:
+		return []
+	return DataStore.resolve_backtracking_mods(
+		_get_checked_backtracking_mod_ids(), DataStore.language
+	)
 ## Resolves `Random` macro/subtype selections and assembles Stage 3 prompt with full Bible.
 func _assemble_and_fill_prompt(resolve_random_ui: bool) -> void:
 	_sync_text_fields_to_project()
@@ -1554,7 +1585,7 @@ func _on_save_session_pressed() -> void:
 		"include_beat_examples": _rich_examples_check.button_pressed,
 		"lore": _collect_merged_lore_dict(),
 		"sequence": BeatMatrixCellCls.collect_sequence(_get_active_matrix()),
-		"backtracking_mods": _get_selected_backtracking_mods(),
+		"backtracking_mods": _collect_persisted_backtracking_mods(_get_active_chapter()),
 		"prompt_text": _prompt_edit.text, "story_text": _story_text_buf.to_text()
 	})
 	if not saved_path.is_empty():
@@ -2056,6 +2087,7 @@ func _on_active_chapter_changed(project_id: String, chapter_id: String) -> void:
 func _on_history_changed(_project_id: String) -> void:
 	_update_history_buttons()
 func _on_language_changed(_lang_code: String) -> void:
+	var checked_bt_ids: Array[String] = _get_checked_backtracking_mod_ids()
 	_apply_localization()
 	ChapterContinuityUICls.refresh_from_project(
 		_continuity_ui, _project, _get_active_chapter(), DataStore.language
@@ -2064,6 +2096,8 @@ func _on_language_changed(_lang_code: String) -> void:
 		_framework_option, _subtype_option, FRAMEWORK_CHOICES
 	)
 	BeatSlotDialogCls.populate_craft_lens_dropdown(_craft_lens_option)
+	_populate_backtracking_checklist()
+	_apply_backtracking_selection_to_checks(checked_bt_ids)
 	_rebuild_matrix_ui()
 	_rebuild_bank_ui()
 ## Returns bank index matching `uid`, generates bank UIDs, and formats coords/localized strings.

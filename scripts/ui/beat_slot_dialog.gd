@@ -20,6 +20,9 @@ const EntityTagPickerCls = preload("res://scripts/ui/entity_tag_picker.gd")
 const ProppArchetypeLinksCls = preload("res://scripts/data/propp_archetype_links.gd")
 const BeatLinksEditorCls = preload("res://scripts/ui/beat_links_editor.gd")
 
+## Metadata key storing the canonical Beat #31 backtracking modifier ID on each CheckBox.
+const BACKTRACKING_ID_META: StringName = &"backtracking_mod_id"
+
 ## Shared immutable StyleBoxFlat for Stage 1 Act header panels.
 static var _act_header_box: StyleBoxFlat = null
 
@@ -583,6 +586,10 @@ static func apply_legacy_session(
 	var saved_lens: String = str(data.get("craft_lens_id", "none")).strip_edges()
 	ch["craft_lens_id"] = "none" if saved_lens.is_empty() else saved_lens
 	ch["include_beat_examples"] = bool(data.get("include_beat_examples", false))
+	if data.has("backtracking_mods"):
+		ch["backtracking_mods"] = DataStore.normalize_backtracking_mods(
+			data.get("backtracking_mods")
+		)
 
 
 ## Applies EN/RU text labels, placeholders, and tooltips across the Beat Studio scene tree.
@@ -674,12 +681,15 @@ static func apply_studio_localization(root: Node, ch_name_edit: LineEdit) -> voi
 ## Populates the 14 Backtracking Modifiers checkboxes for Beat #31 and returns references.
 static func populate_backtracking_checklist(list_node: VBoxContainer) -> Array[CheckBox]:
 	for child: Node in list_node.get_children():
+		list_node.remove_child(child)
 		child.queue_free()
 	var out: Array[CheckBox] = []
-	var options: Array[String] = DataStore.get_backtracking_options()
-	for idx: int in range(options.size()):
+	var entries: Array[Dictionary] = DataStore.get_backtracking_option_entries()
+	for idx: int in range(entries.size()):
+		var entry: Dictionary = entries[idx]
 		var cb: CheckBox = CheckBox.new()
-		cb.text = options[idx]
+		cb.text = str(entry.get("label", ""))
+		cb.set_meta(BACKTRACKING_ID_META, str(entry.get("id", "")))
 		cb.button_pressed = (idx < 3)
 		cb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL

@@ -239,6 +239,23 @@ const BUILTIN_BREAKDOWN_FILES: Array[Array] = [
 
 ## Allowlisted video file extensions for breakdown `local_filename` entries.
 const ALLOWED_VIDEO_EXTENSIONS: Array[String] = ["mp4", "webm", "ogv", "mkv"]
+## Fallback canonical IDs for the 14 Beat #31 backtracking modifiers (aligned with kgb_beats.json).
+const DEFAULT_BACKTRACKING_OPTION_IDS: Array[String] = [
+	"new_enemies",
+	"new_obstacles_puzzles",
+	"change_of_route",
+	"new_bosses",
+	"new_items_weapons",
+	"new_visual_audio_context",
+	"new_plot_cutscenes",
+	"optional_content",
+	"change_of_context",
+	"random_encounters",
+	"power_fantasy",
+	"traversal_mastery",
+	"teleports",
+	"competitive_speedrun"
+]
 const UI_SCALE_MIN: float = 0.85
 const UI_SCALE_MAX: float = 1.50
 const UI_SCALE_DEFAULT: float = 1.0
@@ -314,6 +331,9 @@ var _v2_migrated: bool = false
 var _custom_clips: Dictionary = {}
 var _all_beats_cache: Array[Dictionary] = []
 var _beats_by_id: Dictionary = {}
+var _backtracking_ids_cache: Array[String] = []
+var _backtracking_id_to_idx: Dictionary = {}
+var _backtracking_text_to_id: Dictionary = {}
 ## In-memory normalized project cache keyed by sanitized project ID.
 var _project_cache: Dictionary = {}
 ## In-memory flat project metadata summaries keyed by sanitized project ID.
@@ -615,6 +635,116 @@ func get_backtracking_options(lang: String = "") -> Array[String]:
 		for item: Variant in opts_arr:
 			result.append(str(item))
 	return result
+
+## Returns the 14 stable canonical IDs for Beat #31 backtracking modifiers.
+func get_backtracking_option_ids() -> Array[String]:
+	_ensure_backtracking_caches()
+	return _backtracking_ids_cache.duplicate()
+
+## Returns the 14 backtracking modifiers as `{"id": String, "label": String}` entries.
+func get_backtracking_option_entries(lang: String = "") -> Array[Dictionary]:
+	_ensure_backtracking_caches()
+	var labels: Array[String] = get_backtracking_options(lang)
+	var out: Array[Dictionary] = []
+	for idx: int in range(labels.size()):
+		var mod_id: String = (
+			_backtracking_ids_cache[idx]
+			if idx < _backtracking_ids_cache.size()
+			else "bt_mod_%d" % idx
+		)
+		out.append({"id": mod_id, "label": labels[idx]})
+	return out
+
+## Normalizes a canonical ID or legacy EN/RU backtracking string into its canonical ID.
+## Unrecognized custom strings pass through trimmed unchanged.
+func normalize_backtracking_mod(raw_mod: String) -> String:
+	var clean: String = raw_mod.strip_edges()
+	if clean.is_empty():
+		return ""
+	_ensure_backtracking_caches()
+	if _backtracking_id_to_idx.has(clean):
+		return clean
+	var lower_clean: String = clean.to_lower()
+	if _backtracking_id_to_idx.has(lower_clean):
+		return lower_clean
+	var mapped: Variant = _backtracking_text_to_id.get(clean)
+	if mapped is String and not (mapped as String).is_empty():
+		return mapped as String
+	return clean
+
+## Normalizes an array of mixed canonical IDs, legacy EN/RU strings, and custom strings.
+func normalize_backtracking_mods(raw_mods: Variant) -> Array[String]:
+	var out: Array[String] = []
+	if not (raw_mods is Array):
+		return out
+	var seen: Dictionary = {}
+	for item_var: Variant in (raw_mods as Array):
+		var norm: String = normalize_backtracking_mod(str(item_var))
+		if not norm.is_empty() and not seen.has(norm):
+			seen[norm] = true
+			out.append(norm)
+	return out
+
+## Resolves a canonical ID (or legacy EN/RU string) into localized modifier text for `lang`.
+## Unrecognized custom strings pass through trimmed unchanged.
+func resolve_backtracking_mod(mod_or_id: String, lang: String = "") -> String:
+	var norm: String = normalize_backtracking_mod(mod_or_id)
+	if norm.is_empty():
+		return ""
+	_ensure_backtracking_caches()
+	if _backtracking_id_to_idx.has(norm):
+		var idx: int = int(_backtracking_id_to_idx[norm])
+		var options: Array[String] = get_backtracking_options(lang)
+		if idx >= 0 and idx < options.size():
+			return options[idx]
+	return norm
+
+## Resolves an array of backtracking modifier IDs or strings into localized text for `lang`.
+func resolve_backtracking_mods(raw_mods: Variant, lang: String = "") -> Array[String]:
+	var out: Array[String] = []
+	if not (raw_mods is Array):
+		return out
+	var seen: Dictionary = {}
+	for item_var: Variant in (raw_mods as Array):
+		var resolved: String = resolve_backtracking_mod(str(item_var), lang)
+		if not resolved.is_empty() and not seen.has(resolved):
+			seen[resolved] = true
+			out.append(resolved)
+	return out
+
+## Ensures backtracking modifier ID and text lookup caches are populated.
+func _ensure_backtracking_caches() -> void:
+	if _backtracking_ids_cache.is_empty():
+		_rebuild_backtracking_caches()
+
+## Rebuilds O(1) lookup tables mapping canonical IDs and EN/RU modifier texts.
+func _rebuild_backtracking_caches() -> void:
+	_backtracking_ids_cache.clear()
+	_backtracking_id_to_idx.clear()
+	_backtracking_text_to_id.clear()
+	var ids_var: Variant = kgb_beats_data.get("backtracking_option_ids")
+	if ids_var is Array and not (ids_var as Array).is_empty():
+		for item_var: Variant in (ids_var as Array):
+			var clean_id: String = str(item_var).strip_edges()
+			if not clean_id.is_empty():
+				_backtracking_ids_cache.append(clean_id)
+	if _backtracking_ids_cache.is_empty():
+		for fallback_id: String in DEFAULT_BACKTRACKING_OPTION_IDS:
+			_backtracking_ids_cache.append(fallback_id)
+	for idx: int in range(_backtracking_ids_cache.size()):
+		var mod_id: String = _backtracking_ids_cache[idx]
+		_backtracking_id_to_idx[mod_id] = idx
+		_backtracking_text_to_id[mod_id] = mod_id
+	for opt_key: String in ["backtracking_options", "backtracking_options_ru"]:
+		var opts_var: Variant = kgb_beats_data.get(opt_key)
+		if not (opts_var is Array):
+			continue
+		var opts_arr: Array = opts_var
+		var limit: int = mini(opts_arr.size(), _backtracking_ids_cache.size())
+		for idx: int in range(limit):
+			var txt: String = str(opts_arr[idx]).strip_edges()
+			if not txt.is_empty():
+				_backtracking_text_to_id[txt] = _backtracking_ids_cache[idx]
 
 ## Returns all available video clips for a beat (custom clip + manifest clips).
 func get_beat_clips(beat_id: int) -> Array[Dictionary]:
@@ -1811,6 +1941,7 @@ func _rebuild_beat_caches() -> void:
 				_all_beats_cache.append(beat_dict)
 				_beats_by_id[int(beat_dict.get("id", -1))] = beat_dict
 	ScreenplayModelCls.set_beat_title_cache(_beats_by_id)
+	_rebuild_backtracking_caches()
 	_rebuild_clip_caches()
 
 ## Rebuilds cached custom-clip existence and per-beat clip counts without per-lookup disk I/O.

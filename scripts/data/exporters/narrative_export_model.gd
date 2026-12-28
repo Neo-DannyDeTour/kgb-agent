@@ -33,7 +33,7 @@ static func build(
 		proj_title = str(project.get("title", "Untitled Project")).strip_edges()
 	if proj_title.is_empty():
 		proj_title = "Untitled Project"
-	var chapters_out: Array[Dictionary] = _collect_chapters(project, clean_filter)
+	var chapters_out: Array[Dictionary] = _collect_chapters(project, clean_filter, use_lang)
 	var chapter_map: Dictionary = {}
 	for ch_dict: Dictionary in chapters_out:
 		chapter_map[str(ch_dict.get("id", ""))] = ch_dict
@@ -389,7 +389,11 @@ static func _lookup_link_target(
 
 
 ## Collects normalized chapter metadata filtered by optional `chapter_filter_id`.
-static func _collect_chapters(project: Dictionary, chapter_filter_id: String) -> Array[Dictionary]:
+static func _collect_chapters(
+	project: Dictionary,
+	chapter_filter_id: String,
+	use_lang: String = "en"
+) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var chapters_var: Variant = project.get("chapters")
 	if not (chapters_var is Array):
@@ -416,7 +420,7 @@ static func _collect_chapters(project: Dictionary, chapter_filter_id: String) ->
 			"subtype": str(ch.get("subtype", "")),
 			"craft_lens_id": lens_id,
 			"story_text": str(ch.get("story_text", "")).strip_edges(),
-			"backtracking_mods": _to_string_array(ch.get("backtracking_mods")),
+			"backtracking_mods": _resolve_backtracking_mods(ch.get("backtracking_mods"), use_lang),
 			"propp": _extract_chapter_propp(ch.get("propp")),
 			"beat_uids": []
 		})
@@ -749,3 +753,22 @@ static func _to_string_array(value: Variant) -> Array[String]:
 			if not s.is_empty():
 				out.append(s)
 	return out
+
+
+## Resolves canonical backtracking modifier IDs via DataStore while passing custom text through.
+static func _resolve_backtracking_mods(value: Variant, use_lang: String) -> Array[String]:
+	var raw_list: Array[String] = _to_string_array(value)
+	if raw_list.is_empty():
+		return raw_list
+	if OS.get_thread_caller_id() == OS.get_main_thread_id():
+		var loop: MainLoop = Engine.get_main_loop()
+		if loop is SceneTree:
+			var tree: SceneTree = loop
+			var ds: Node = tree.root.get_node_or_null(^"DataStore")
+			if ds != null and ds.has_method(&"resolve_backtracking_mods"):
+				var resolved_var: Variant = ds.call(
+					&"resolve_backtracking_mods", raw_list, use_lang
+				)
+				if resolved_var is Array:
+					return _to_string_array(resolved_var)
+	return raw_list
