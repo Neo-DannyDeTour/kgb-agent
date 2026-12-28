@@ -300,23 +300,7 @@ static func _format_fdx_meta_paragraph(
 
 ## Returns true if `line` is a `# <type>:<slug>` Game Bible entity tag line.
 static func _is_entity_tag_line(line: String) -> bool:
-	var trimmed: String = line.strip_edges()
-	if not trimmed.begins_with("#"):
-		return false
-	var parts: PackedStringArray = trimmed.split("#", false)
-	if parts.is_empty():
-		return false
-	for raw_part: String in parts:
-		var token: String = raw_part.strip_edges()
-		if token.is_empty():
-			return false
-		var colon_idx: int = token.find(":")
-		if colon_idx <= 0 or colon_idx >= token.length() - 1:
-			return false
-		var etype: String = token.substr(0, colon_idx).strip_edges()
-		if not (etype in ["character", "location", "item", "enemy"]):
-			return false
-	return true
+	return ScreenplayModelCls.is_entity_tag_line(line)
 
 
 ## Converts Fountain inline emphasis (`***`, `**`, `*`, `_`) into FDX `<Text>` runs.
