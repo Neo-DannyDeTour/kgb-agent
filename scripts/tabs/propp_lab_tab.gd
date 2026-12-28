@@ -27,7 +27,6 @@ const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
 const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
 const ParserCls = preload("res://scripts/ui/propp_formula_parser.gd")
 const PalettePanelCls = preload("res://scripts/ui/propp_palette_panel.gd")
-const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
 
 var _sub_buttons: Array[Button] = []
 var _all_examples: Array[Dictionary] = []

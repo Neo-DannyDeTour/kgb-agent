@@ -243,17 +243,17 @@ func _apply_panel_style() -> void:
 	var beat_ids: Array[int] = _extract_beat_ids(_card_data)
 	var picked: bool = _is_kb_pickup_source()
 	var focused: bool = has_focus()
-	var border_col: Color = ThemeBuilder.BORDER
-	if picked or beat_ids.has(31):
-		border_col = ThemeBuilder.STATUS_WARN
-	elif focused:
-		border_col = ThemeBuilder.ACCENT
+	var is_bt: bool = beat_ids.has(31)
+	if not picked and not focused:
+		_ensure_shared_styles()
+		add_theme_stylebox_override(&"panel", _panel_bt_box if is_bt else _panel_default_box)
+		return
+	var border_col: Color = ThemeBuilder.STATUS_WARN if picked else ThemeBuilder.ACCENT
 	var box: StyleBoxFlat = ThemeBuilder.make_flat_box(ThemeBuilder.BG_ELEVATED, border_col, 4, 8, 6)
-	if picked or focused:
-		box.border_width_left = 2
-		box.border_width_top = 2
-		box.border_width_right = 2
-		box.border_width_bottom = 2
+	box.border_width_left = 2
+	box.border_width_top = 2
+	box.border_width_right = 2
+	box.border_width_bottom = 2
 	add_theme_stylebox_override(&"panel", box)
 
 

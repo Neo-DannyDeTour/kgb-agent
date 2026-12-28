@@ -70,8 +70,8 @@ static func test_about_and_updates(root: Node, data_store: Node, check_fn: Calla
 		"DataStore.auto_check_updates defaults to true (startup update banner)"
 	)
 
-	var docs_url: String = AboutDialogCls.DOCS_URL
-	var community_url: String = AboutDialogCls.DISCUSSIONS_URL
+	var docs_url: String = str(about_cls.get(&"DOCS_URL"))
+	var community_url: String = str(about_cls.get(&"DISCUSSIONS_URL"))
 	check_fn.call(
 		SafeLauncherCls.is_valid_web_url(docs_url)
 		and docs_url.begins_with("https://github.com/Neo-DannyDeTour/kgb-agent")

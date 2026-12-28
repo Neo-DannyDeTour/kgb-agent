@@ -387,8 +387,12 @@ static func apply_beat_restore(
 				ch_cells.erase(dst_coord)
 			out_scripts.erase(skey)
 		else:
-			var restored_cell: Dictionary = (src_cell_info["cell"] as Dictionary).duplicate(true)
+			var sc_dict: Dictionary = src_cell_info["cell"]
+			var dst_cell: Dictionary = dst_cell_info["cell"]
+			var restored_cell: Dictionary = sc_dict.duplicate(true)
 			restored_cell["synopsis"] = src_synopsis
+			if sc_dict.has("synopsis"):
+				restored_cell["notes"] = dst_cell.get("notes", "")
 			if has_dst_ch and not dst_coord.is_empty():
 				var ch_cells: Dictionary = _ensure_chapter_cells((chapters_var as Array)[ch_idx])
 				ch_cells[dst_coord] = restored_cell

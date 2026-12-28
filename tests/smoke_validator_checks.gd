@@ -3,7 +3,6 @@ extends RefCounted
 
 const LocV2Cls = preload("res://scripts/ui/loc_v2.gd")
 
-const ProjectPacingBarCls = preload("res://scripts/ui/project_pacing_bar.gd")
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 const RepairPromptBuilderCls = preload("res://scripts/ai/repair_prompt_builder.gd")
 const StructuralValidatorCls = preload("res://scripts/data/structural_validator.gd")
@@ -1092,12 +1091,17 @@ static func _test_pacing_bar_ui_states(
 	br_proj: Dictionary,
 	check_fn: Callable
 ) -> void:
-	var prev_lang: String = Loc.lang
-	Loc.set_lang("en")
-	var bar: PanelContainer = ProjectPacingBarCls.new()
+	var ds: Node = root.get_node_or_null(^"DataStore")
+	var prev_lang: String = str(ds.get(&"language")) if ds != null else "en"
+	if ds != null:
+		ds.set(&"language", "en")
+	var pacing_bar_cls: GDScript = (
+		ResourceLoader.load("res://scripts/ui/project_pacing_bar.gd") as GDScript
+	)
+	var bar: PanelContainer = pacing_bar_cls.new()
 	root.add_child(bar)
 
-	bar.refresh_from_project(propp_proj)
+	bar.call(&"refresh_from_project", propp_proj)
 	var total_lbl: Label = bar.get(&"_total_lbl") as Label
 	var unique_lbl: Label = bar.get(&"_unique_lbl") as Label
 	var hist_row: HBoxContainer = bar.get(&"_histogram_row") as HBoxContainer
@@ -1109,19 +1113,19 @@ static func _test_pacing_bar_ui_states(
 		"ProjectPacingBar renders Propp 'Beats: 5', 'Unique: 3 / 31', and hides branching row"
 	)
 
-	bar.refresh_from_project(camp_proj)
+	bar.call(&"refresh_from_project", camp_proj)
 	check_fn.call(
 		unique_lbl.text == "Unique: 2 / 12",
 		"ProjectPacingBar renders Campbell 'Unique: 2 / 12'"
 	)
 
-	bar.refresh_from_project(cust_proj)
+	bar.call(&"refresh_from_project", cust_proj)
 	check_fn.call(
 		unique_lbl.text == "Unique: 2" and not unique_lbl.text.contains("/ 55"),
 		"ProjectPacingBar renders Custom 'Unique: 2' without / 55 denominator"
 	)
 
-	bar.refresh_from_project(br_proj)
+	bar.call(&"refresh_from_project", br_proj)
 	var live_badges: int = 0
 	for br_child: Node in br_row.get_children():
 		if not br_child.is_queued_for_deletion():
@@ -1142,13 +1146,15 @@ static func _test_pacing_bar_ui_states(
 		"ProjectPacingBar toggle expands both histogram and branching rows"
 	)
 
-	Loc.set_lang("ru")
-	bar.apply_localization()
+	if ds != null:
+		ds.set(&"language", "ru")
+	bar.call(&"apply_localization")
 	check_fn.call(
 		total_lbl.text.begins_with("Битов:") and unique_lbl.text.begins_with("Уникальных:"),
 		"ProjectPacingBar apply_localization re-renders RU labels without recomputing stats"
 	)
 
-	Loc.set_lang(prev_lang)
+	if ds != null:
+		ds.set(&"language", prev_lang)
 	root.remove_child(bar)
 	bar.free()

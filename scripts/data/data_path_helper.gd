@@ -57,6 +57,11 @@ static func resolve_contained_export_path(
 	DirAccess.make_dir_recursive_absolute(res_dir)
 	var out_file: String = "%s.%s" % [safe_name, clean_ext]
 	var target_path: String = export_dir.path_join(out_file)
+	var suffix_idx: int = 2
+	while FileAccess.file_exists(target_path):
+		out_file = "%s_%d.%s" % [safe_name, suffix_idx, clean_ext]
+		target_path = export_dir.path_join(out_file)
+		suffix_idx += 1
 	var res_target: String = ProjectSettings.globalize_path(target_path).simplify_path()
 	var res_base: String = res_target.get_base_dir().trim_suffix("/")
 	if res_base != res_dir or res_target.get_file() != out_file:

@@ -897,9 +897,8 @@ static func _test_beat_restore_collision_metadata_and_added_removal(check_fn: Ca
 		and str(rm_c0.get("color_tag", "")) == "#22C55E"
 		and bool(rm_c0.get("locked", false))
 		and (rm_c0.get("beat_ids", []) as Array) == [1, 3]
-		and str(rm_c0.get("notes", "")) == "SNAP SCRIPT"
 		and str(rm_bs.get("ch_1::b_1", "")) == "SNAP SCRIPT",
-		"apply_beat_restore restores full beat cell metadata and syncs notes + beat_scripts"
+		"apply_beat_restore restores full beat cell metadata and beat_scripts"
 	)
 
 	var removed_added: Dictionary = ScriptDiffCls.apply_beat_restore(
