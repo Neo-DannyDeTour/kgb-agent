@@ -1,16 +1,28 @@
-## Deck source controller for Beat Studio (KGB 55, Custom 70 Scenes, Campbell 12, Propp 31).
+## Deck source controller for Beat Studio (KGB 55, Custom 70 Scenes, and all 10 frameworks).
 class_name BeatDeckController
 extends RefCounted
 
 ## Ordered deck source identifiers exposed in Beat Studio Stage 1.
-const DECK_SOURCES: Array[String] = ["kgb", "custom", "campbell", "propp"]
+const DECK_SOURCES: Array[String] = [
+	"kgb", "custom", "campbell", "propp",
+	"harmon", "save_the_cat", "act_structures", "booker",
+	"vonnegut", "polti", "aristotle", "borges"
+]
 
 ## Localization keys for each deck source dropdown item.
 const DECK_LOC_KEYS: Dictionary = {
 	"kgb": "deck_kgb",
 	"custom": "deck_custom",
 	"campbell": "deck_campbell",
-	"propp": "deck_propp"
+	"propp": "deck_propp",
+	"harmon": "deck_harmon",
+	"save_the_cat": "deck_save_the_cat",
+	"act_structures": "deck_act_structures",
+	"booker": "deck_booker",
+	"vonnegut": "deck_vonnegut",
+	"polti": "deck_polti",
+	"aristotle": "deck_aristotle",
+	"borges": "deck_borges"
 }
 
 ## Localization keys for helper hints reminding users about custom index cards.
@@ -18,8 +30,31 @@ const DECK_HINT_KEYS: Dictionary = {
 	"kgb": "deck_hint_kgb",
 	"custom": "deck_hint_custom",
 	"campbell": "deck_hint_campbell",
-	"propp": "deck_hint_propp"
+	"propp": "deck_hint_propp",
+	"harmon": "deck_hint_harmon",
+	"save_the_cat": "deck_hint_save_the_cat",
+	"act_structures": "deck_hint_act_structures",
+	"booker": "deck_hint_booker",
+	"vonnegut": "deck_hint_vonnegut",
+	"polti": "deck_hint_polti",
+	"aristotle": "deck_hint_aristotle",
+	"borges": "deck_hint_borges"
 }
+
+## Primary array keys in `data/frameworks.json` for data-driven framework decks.
+const FRAMEWORK_LIST_KEYS: Dictionary = {
+	"harmon": "steps",
+	"save_the_cat": "beats",
+	"act_structures": "structures",
+	"booker": "plots",
+	"vonnegut": "shapes",
+	"polti": "situations",
+	"aristotle": "elements",
+	"borges": "cycles"
+}
+
+## Ordered structural phase color tags assigned across data-driven framework cards.
+const PHASE_COLORS: Array[String] = ["blue", "teal", "amber", "red", "purple", "green"]
 
 ## Default scene count preset applied when switching to the Custom index card deck.
 const CUSTOM_DEFAULT_SCENES: int = 70
@@ -119,6 +154,18 @@ static func normalize_deck_source(raw: Variant) -> String:
 	return clean if DECK_SOURCES.has(clean) else "kgb"
 
 
+## Returns `true` when `raw` matches a supported Stage 1 deck source identifier.
+static func is_supported_deck_source(raw: Variant) -> bool:
+	var clean: String = str(raw).strip_edges().to_lower()
+	return DECK_SOURCES.has(clean)
+
+
+## Returns `true` when `deck_source` is one of the ten structured framework decks.
+static func is_structured_framework_deck(deck_source: String) -> bool:
+	var src: String = normalize_deck_source(deck_source)
+	return src != "kgb" and src != "custom"
+
+
 ## Normalizes a chapter's target scene count (`0` means unset, `1..200` explicit target).
 static func normalize_target_scene_count(raw: Variant) -> int:
 	var val: int = int(raw)
@@ -206,6 +253,8 @@ static func generate_bank_cards(
 		return _build_campbell_cards(count, full_deck, start_offset, next_uid_fn, use_lang)
 	if src == "propp":
 		return _build_propp_cards(count, full_deck, start_offset, next_uid_fn, use_lang)
+	if FRAMEWORK_LIST_KEYS.has(src):
+		return _build_framework_cards(src, count, full_deck, start_offset, next_uid_fn, use_lang)
 	return _build_kgb_rolled_cards(maxi(1, count), merge_pct, next_uid_fn)
 
 
@@ -578,6 +627,118 @@ static func _propp_color_for_num(num: int) -> String:
 	if num <= 24:
 		return "purple"
 	return "green"
+
+
+## Builds data-driven framework index cards from `DataStore.frameworks_data` with empty `beat_ids`.
+static func _build_framework_cards(
+	framework_id: String,
+	count: int,
+	full_deck: bool,
+	start_offset: int,
+	next_uid_fn: Callable,
+	lang: String
+) -> Array[Dictionary]:
+	var items: Array[Dictionary] = _collect_framework_items(framework_id)
+	if items.is_empty():
+		return _build_custom_scene_cards(maxi(1, count), start_offset, next_uid_fn, lang)
+	var out: Array[Dictionary] = []
+	var is_ru: bool = (lang == "ru")
+	var total: int = items.size()
+	var take: int = total if full_deck else maxi(1, count)
+	for i: int in range(take):
+		var item_idx: int = (start_offset + i) % total
+		var item: Dictionary = items[item_idx]
+		var stage_num: int = _extract_framework_item_num(item, item_idx + 1)
+		var title_s: String = _extract_framework_item_title(item, stage_num, is_ru)
+		var syn_s: String = _extract_framework_item_synopsis(item, is_ru)
+		var color_tag: String = _phase_color_for_ratio(item_idx, total)
+		var fw_meta: Dictionary = {
+			"framework_id": framework_id,
+			"stage_id": "%s_%d" % [framework_id, stage_num],
+			"propp_symbol": "",
+			"propp_subtype": "",
+			"move_index": 0,
+			"move_label": "",
+			"repeat": 1
+		}
+		out.append(create_custom_card(
+			str(next_uid_fn.call()), title_s, syn_s, color_tag, fw_meta
+		))
+	return out
+
+
+## Reads ordered stage/item dictionaries for `framework_id` from `DataStore.frameworks_data`.
+static func _collect_framework_items(framework_id: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var list_key: String = str(FRAMEWORK_LIST_KEYS.get(framework_id, ""))
+	if list_key.is_empty():
+		return out
+	var loop: MainLoop = Engine.get_main_loop()
+	if not (loop is SceneTree):
+		return out
+	var ds: Node = (loop as SceneTree).root.get_node_or_null("DataStore")
+	if ds == null:
+		return out
+	var fw_all_var: Variant = ds.get(&"frameworks_data")
+	if not (fw_all_var is Dictionary):
+		return out
+	var fw_var: Variant = (fw_all_var as Dictionary).get(framework_id)
+	if not (fw_var is Dictionary):
+		return out
+	var items_var: Variant = (fw_var as Dictionary).get(list_key)
+	if not (items_var is Array):
+		return out
+	for item_var: Variant in items_var as Array:
+		if item_var is Dictionary:
+			out.append(item_var as Dictionary)
+	return out
+
+
+## Resolves the 1-based ordinal number for a heterogeneous framework item dictionary.
+static func _extract_framework_item_num(item: Dictionary, fallback_num: int) -> int:
+	for key: String in ["step", "num", "rank", "stage"]:
+		if item.has(key):
+			var val: int = int(item.get(key, 0))
+			if val > 0:
+				return val
+	return maxi(1, fallback_num)
+
+
+## Formats a localized card title for a framework item, falling back to English if RU is missing.
+static func _extract_framework_item_title(item: Dictionary, stage_num: int, is_ru: bool) -> String:
+	var base_title: String = _loc_dict_field(item, "title", is_ru)
+	if base_title.is_empty():
+		base_title = str(item.get("id", "")).strip_edges().capitalize()
+	var pct_s: String = str(item.get("pct", "")).strip_edges()
+	if not pct_s.is_empty():
+		return "%d. %s (%s)" % [stage_num, base_title, pct_s]
+	return "%d. %s" % [stage_num, base_title]
+
+
+## Resolves a localized synopsis across heterogeneous fields (`summary`, `arc`, `dynamic`).
+static func _extract_framework_item_synopsis(item: Dictionary, is_ru: bool) -> String:
+	for base_key: String in ["summary", "arc", "dynamic", "description"]:
+		var text: String = _loc_dict_field(item, base_key, is_ru)
+		if not text.is_empty():
+			return text
+	return ""
+
+
+## Reads `<key>_ru` when `is_ru` is true and falls back to English `<key>` when missing or empty.
+static func _loc_dict_field(item: Dictionary, base_key: String, is_ru: bool) -> String:
+	if is_ru:
+		var ru_val: String = str(item.get("%s_ru" % base_key, "")).strip_edges()
+		if not ru_val.is_empty():
+			return ru_val
+	return str(item.get(base_key, "")).strip_edges()
+
+
+## Maps an item's normalized position (`index / total`) onto [constant PHASE_COLORS].
+static func _phase_color_for_ratio(index: int, total: int) -> String:
+	if total <= 1:
+		return PHASE_COLORS[0]
+	var bucket: int = int(floor(float(index) * float(PHASE_COLORS.size()) / float(total)))
+	return PHASE_COLORS[clampi(bucket, 0, PHASE_COLORS.size() - 1)]
 
 
 ## Resolves explicit `lang` argument or falls back to `DataStore.language`.

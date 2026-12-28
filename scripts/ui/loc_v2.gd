@@ -1559,6 +1559,14 @@ const STRINGS_V2: Dictionary = {
 	"deck_custom": {"en": "Custom Cards (70 Scenes)", "ru": "Свои карточки (70 сцен)"},
 	"deck_campbell": {"en": "Campbell (12 Stages)", "ru": "Кэмпбелл (12 этапов)"},
 	"deck_propp": {"en": "Propp (31 Functions)", "ru": "Пропп (31 функция)"},
+	"deck_harmon": {"en": "Harmon (8-Step Circle)", "ru": "Хармон (Круг, 8 шагов)"},
+	"deck_save_the_cat": {"en": "Save the Cat (15 Beats)", "ru": "Спасите котика (15 битов)"},
+	"deck_act_structures": {"en": "Act Structures (3 Models)", "ru": "Акт. структуры (3 модели)"},
+	"deck_booker": {"en": "Booker (7 Basic Plots)", "ru": "Букер (7 сюжетов)"},
+	"deck_vonnegut": {"en": "Vonnegut (8 Shapes)", "ru": "Воннегут (8 кривых)"},
+	"deck_polti": {"en": "Polti (36 Situations)", "ru": "Польти (36 ситуаций)"},
+	"deck_aristotle": {"en": "Aristotle (6 Elements)", "ru": "Аристотель (6 элементов)"},
+	"deck_borges": {"en": "Borges (4 Cycles)", "ru": "Борхес (4 цикла)"},
 	"deck_tooltip": {
 		"en": "Choose card deck source for Beat Bank & scene preset.",
 		"ru": "Выберите источник карточек для банка и шаблона сцен."
@@ -1594,6 +1602,38 @@ const STRINGS_V2: Dictionary = {
 	"deck_hint_propp": {
 		"en": "Propp 31 functions. Use + Custom Card anytime alongside Propp functions.",
 		"ru": "31 функция Проппа. Добавляйте «+ Своя карточка» рядом с функциями Проппа."
+	},
+	"deck_hint_harmon": {
+		"en": "Dan Harmon's 8-step Story Circle. Use + Custom Card anytime alongside circle steps.",
+		"ru": "Круг историй Дэна Хармона (8 шагов). Добавляйте «+ Своя карточка» рядом с шагами."
+	},
+	"deck_hint_save_the_cat": {
+		"en": "Save the Cat 15-beat sheet. Use + Custom Card anytime alongside Snyder beats.",
+		"ru": "15 битов «Спасите котика». Добавляйте «+ Своя карточка» рядом с битами Снайдера."
+	},
+	"deck_hint_act_structures": {
+		"en": "3, 4, and 5-Act structural models. Use + Custom Card anytime alongside act cards.",
+		"ru": "3-, 4- и 5-актные модели. Добавляйте «+ Своя карточка» рядом с актовыми картами."
+	},
+	"deck_hint_booker": {
+		"en": "Christopher Booker's 7 Basic Plots. Use + Custom Card anytime alongside plot arcs.",
+		"ru": "7 базовых сюжетов Букера. Добавляйте «+ Своя карточка» рядом с дугами сюжетов."
+	},
+	"deck_hint_vonnegut": {
+		"en": "Kurt Vonnegut's 8 story shapes. Use + Custom Card anytime alongside shape cards.",
+		"ru": "8 кривых историй Воннегута. Добавляйте «+ Своя карточка» рядом с кривыми."
+	},
+	"deck_hint_polti": {
+		"en": "Georges Polti's 36 Dramatic Situations. Use + Custom Card anytime alongside situations.",
+		"ru": "36 драматических ситуаций Польти. Добавляйте «+ Своя карточка» рядом с ситуациями."
+	},
+	"deck_hint_aristotle": {
+		"en": "Aristotle's 6 Poetics elements. Use + Custom Card anytime alongside element cards.",
+		"ru": "6 элементов «Поэтики» Аристотеля. Добавляйте «+ Своя карточка» рядом с элементами."
+	},
+	"deck_hint_borges": {
+		"en": "Jorge Luis Borges's 4 eternal story cycles. Use + Custom Card anytime alongside cycles.",
+		"ru": "4 вечных цикла Борхеса. Добавляйте «+ Своя карточка» рядом с циклами."
 	},
 	"custom_scene_fmt": {"en": "Scene %d", "ru": "Сцена %d"},
 	"roll_deck_btn": {"en": "Generate Deck", "ru": "Сгенерировать"},

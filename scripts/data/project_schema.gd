@@ -963,7 +963,7 @@ static func _normalize_chapters(chapters_var: Variant) -> Array:
 			BeatMatrixOpsCls.ensure_act_slot_counts(ch_mat)
 			var raw_deck: String = str(mat.get("deck_source", "kgb")).strip_edges().to_lower()
 			ch_mat["deck_source"] = (
-				raw_deck if ["kgb", "custom", "campbell", "propp"].has(raw_deck) else "kgb"
+				raw_deck if ProppArchetypeLinksCls.SUPPORTED_DECK_SOURCES.has(raw_deck) else "kgb"
 			)
 			var raw_target: int = int(mat.get("target_scene_count", 0))
 			ch_mat["target_scene_count"] = 0 if raw_target <= 0 else clampi(raw_target, 1, 200)
