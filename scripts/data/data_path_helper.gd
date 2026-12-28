@@ -49,9 +49,7 @@ static func resolve_contained_export_path(
 	filename: String,
 	ext: String
 ) -> String:
-	var raw_ext: String = ext.trim_prefix(".").strip_edges().to_lower()
-	var clean_ext: String = sanitize_filename(raw_ext).replace(".", "")
-	clean_ext = "txt" if clean_ext.is_empty() else clean_ext
+	var clean_ext: String = _sanitize_export_extension(ext)
 	var safe_name: String = sanitize_filename(filename.strip_edges().trim_suffix("." + clean_ext))
 	if safe_name.is_empty():
 		safe_name = "export_%d" % int(Time.get_unix_time_from_system())
