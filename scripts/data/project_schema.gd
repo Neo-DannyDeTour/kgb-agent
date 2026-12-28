@@ -70,7 +70,35 @@ static func make_default_ref_board() -> Dictionary:
 		"zoom": 1.0,
 		"images": [],
 		"media_refs": [],
-		"groups": []
+		"groups": [],
+		"links": [],
+		"notes": []
+	}
+
+
+## Builds a default One-Page GDD structured data dictionary for a game project.
+static func make_default_one_page_gdd(title: String = "") -> Dictionary:
+	return {
+		"orientation": "wide",
+		"meta": {
+			"game_name": title.strip_edges(),
+			"release_date": "",
+			"genre": "",
+			"art_style": "",
+			"platform": "",
+			"price_scope": "",
+			"tagline": ""
+		},
+		"executive_pitch": "",
+		"usps": "",
+		"core_loop": "",
+		"mechanics_tools": "",
+		"locations_flow": "",
+		"encounters_boss": "",
+		"story_beats": "",
+		"objectives_agency": "",
+		"presentation_scope": "",
+		"reference_art": []
 	}
 
 
@@ -184,6 +212,7 @@ static func create_game_project(
 		"bible": make_default_bible(clean_premise),
 		"chapters": [ch1],
 		"script": make_default_script(clean_title),
+		"one_page_gdd": make_default_one_page_gdd(clean_title),
 		"beat_uid_seq": 1,
 		"entity_uid_seq": 1
 	}
@@ -295,6 +324,9 @@ static func normalize_project(raw: Dictionary) -> Dictionary:
 		var first_ch: Dictionary = chapters[0]
 		out["active_chapter_id"] = str(first_ch.get("id", "ch_1"))
 	out["script"] = _normalize_script(out.get("script"), str(out.get("title", "")))
+	out["one_page_gdd"] = _normalize_one_page_gdd(
+		out.get("one_page_gdd"), str(out.get("title", ""))
+	)
 	_normalize_beat_uids(out)
 	for ch_var: Variant in chapters:
 		if ch_var is Dictionary:
@@ -772,6 +804,7 @@ static func _migrate_v1_to_v2(old_proj: Dictionary) -> Dictionary:
 		"bible": bible,
 		"chapters": [ch1],
 		"script": make_default_script(game_title),
+		"one_page_gdd": make_default_one_page_gdd(game_title),
 		"beat_uid_seq": 1,
 		"entity_uid_seq": 1
 	}
@@ -986,6 +1019,66 @@ static func _normalize_ref_board(rb_var: Variant) -> Dictionary:
 			src.get("media_refs"), SafeLauncherCls.MEDIA_EXTS, "media_refs"
 		)
 		out["groups"] = _normalize_ref_groups(src.get("groups"))
+		out["links"] = _normalize_ref_links(src.get("links"))
+		out["notes"] = _normalize_ref_notes(src.get("notes"))
+	return out
+
+
+## Normalizes `ref_board.links` entries into `{id, title, url, kind, notes}` dictionaries.
+static func _normalize_ref_links(arr_var: Variant) -> Array:
+	var out: Array = []
+	if not (arr_var is Array):
+		return out
+	var arr: Array = arr_var
+	for item_var: Variant in arr:
+		if not (item_var is Dictionary):
+			continue
+		var src: Dictionary = item_var
+		var lid: String = str(src.get("id", "")).strip_edges()
+		var raw_url: String = str(src.get("url", "")).strip_edges()
+		if lid.is_empty() and raw_url.is_empty():
+			continue
+		if lid.is_empty():
+			lid = "link_%d" % (out.size() + 1)
+		var raw_kind: String = str(src.get("kind", "web")).strip_edges()
+		out.append({
+			"id": lid,
+			"title": str(src.get("title", "")).strip_edges(),
+			"url": raw_url,
+			"kind": raw_kind if not raw_kind.is_empty() else "web",
+			"notes": str(src.get("notes", ""))
+		})
+	return out
+
+
+## Normalizes `ref_board.notes` sticky-note entries into `{id, title, body, x, y, w, h, color}`.
+static func _normalize_ref_notes(arr_var: Variant) -> Array:
+	var out: Array = []
+	if not (arr_var is Array):
+		return out
+	var arr: Array = arr_var
+	for item_var: Variant in arr:
+		if not (item_var is Dictionary):
+			continue
+		var src: Dictionary = item_var
+		var nid: String = str(src.get("id", "")).strip_edges()
+		if nid.is_empty():
+			nid = "note_%d" % (out.size() + 1)
+		var color_str: String = str(src.get("color", "#FBBF24")).strip_edges()
+		if color_str.is_empty() or not Color.html_is_valid(color_str):
+			color_str = "#FBBF24"
+		elif not color_str.begins_with("#"):
+			color_str = "#" + color_str
+		out.append({
+			"id": nid,
+			"title": str(src.get("title", "")).strip_edges(),
+			"body": str(src.get("body", "")),
+			"x": float(src.get("x", 0.0)),
+			"y": float(src.get("y", 0.0)),
+			"w": maxf(140.0, float(src.get("w", 240.0))),
+			"h": maxf(100.0, float(src.get("h", 160.0))),
+			"color": color_str
+		})
 	return out
 
 
@@ -1052,7 +1145,7 @@ static func _normalize_ref_entries(
 			continue
 		var entry: Dictionary = (item_var as Dictionary).duplicate(true)
 		var raw_path: String = str(entry.get("path", "")).strip_edges()
-		var is_valid: bool = SafeLauncherCls.is_valid_media_path(raw_path, allowed_exts, false)
+		var is_valid: bool = SafeLauncherCls.is_valid_media_path(raw_path, allowed_exts, false, true)
 		entry["path"] = raw_path
 		entry["path_valid"] = is_valid
 		if not is_valid:
@@ -1091,6 +1184,55 @@ static func _normalize_script(script_var: Variant, fallback_title: String) -> Di
 		var bs_var: Variant = src.get("beat_scripts")
 		if bs_var is Dictionary:
 			out["beat_scripts"] = bs_var
+	return out
+
+
+## Ensures `one_page_gdd` contains valid orientation, metadata, prose sections, and reference art.
+static func _normalize_one_page_gdd(gdd_var: Variant, fallback_title: String = "") -> Dictionary:
+	var out: Dictionary = make_default_one_page_gdd(fallback_title)
+	if not (gdd_var is Dictionary):
+		return out
+	var src: Dictionary = gdd_var
+	var orient: String = str(src.get("orientation", "wide")).strip_edges().to_lower()
+	out["orientation"] = "tall" if orient == "tall" else "wide"
+	var meta_var: Variant = src.get("meta")
+	if meta_var is Dictionary:
+		var meta_src: Dictionary = meta_var
+		var meta_out: Dictionary = out["meta"]
+		if meta_src.has("game_name"):
+			meta_out["game_name"] = str(meta_src.get("game_name", ""))
+		for mk: String in [
+			"release_date", "genre", "art_style", "platform", "price_scope", "tagline"
+		]:
+			meta_out[mk] = str(meta_src.get(mk, ""))
+	for sec_k: String in [
+		"executive_pitch",
+		"usps",
+		"core_loop",
+		"mechanics_tools",
+		"locations_flow",
+		"encounters_boss",
+		"story_beats",
+		"objectives_agency",
+		"presentation_scope"
+	]:
+		out[sec_k] = str(src.get(sec_k, ""))
+	var ref_out: Array = []
+	var ref_var: Variant = src.get("reference_art")
+	if ref_var is Array:
+		for item_var: Variant in (ref_var as Array):
+			if not (item_var is Dictionary):
+				continue
+			var item: Dictionary = item_var
+			var r_title: String = str(item.get("title", "")).strip_edges()
+			var r_path: String = str(item.get("path_or_url", "")).strip_edges()
+			if r_title.is_empty() and r_path.is_empty():
+				continue
+			ref_out.append({
+				"title": r_title,
+				"path_or_url": r_path
+			})
+	out["reference_art"] = ref_out
 	return out
 
 
