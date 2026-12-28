@@ -425,6 +425,18 @@ static func _split_fountain_scene_number(text: String) -> Dictionary:
 	return {"heading": trimmed.substr(0, open_idx).strip_edges(), "number": num}
 
 
+## Returns true if single-character `ch` is an ASCII letter or digit.
+static func _is_alnum(ch: String) -> bool:
+	if ch.is_empty():
+		return false
+	var code: int = ch.unicode_at(0)
+	return (
+		(code >= 48 and code <= 57)
+		or (code >= 65 and code <= 90)
+		or (code >= 97 and code <= 122)
+	)
+
+
 ## Returns true if `line` is a `# <type>:<slug>` Game Bible entity tag line.
 static func _is_entity_tag_line(line: String) -> bool:
 	return ScreenplayModelCls.is_entity_tag_line(line)

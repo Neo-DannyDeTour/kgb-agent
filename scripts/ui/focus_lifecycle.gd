@@ -32,9 +32,6 @@ const META_ITEM_KEY: StringName = &"_focus_item_key"
 ## Metadata key storing an action role (e.g. "edit", "delete") on dynamic list controls.
 const META_ACTION_ROLE: StringName = &"_focus_action_role"
 
-## UIFeedback preload for viewport-clamped modal sizing without class_name cache issues.
-const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
-
 
 ## Returns true when `ctrl` is alive, in-tree, visible, enabled, and accepts keyboard focus.
 static func is_focusable(ctrl: Control) -> bool:
