@@ -6,6 +6,7 @@ extends RefCounted
 const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
 const FrameworkCompilerCls = preload("res://scripts/ai/framework_prompt_compiler.gd")
 const ProppArchetypeLinksCls = preload("res://scripts/data/propp_archetype_links.gd")
+const CraftLensRulesCls = preload("res://scripts/data/craft_lens_validator_rules.gd")
 
 ## Bilingual EN/RU pairs for the 12-stage Campbell/Vogler deck (avoids autoload preload chain).
 const CAMPBELL_12_BILINGUAL: Array[Array] = [
@@ -261,35 +262,21 @@ static func check_propp_constraints(
 	}
 
 
-## Validates active Formalist / Shklovsky craft lens rules (anti-abstraction & observable action).
+## Validates active craft lens rules via deterministic per-lens rule families.
 static func check_craft_lens(
 	lower_text: String,
 	raw_text: String,
 	craft_lens_id: String,
 	is_fountain: bool = false
 ) -> Dictionary:
-	var lens: String = craft_lens_id.strip_edges().to_lower()
-	if lens.is_empty() or lens == "none":
-		return {"violated": false, "matches": [], "reason": ""}
-
-	var found: Array[String] = []
-	for phrase: String in ABSTRACT_PHRASES_EN:
-		if contains_phrase(lower_text, phrase):
-			found.append(phrase)
-	for phrase: String in ABSTRACT_PHRASES_RU:
-		if contains_phrase(lower_text, phrase):
-			found.append(phrase)
-
-	if is_fountain and (lens == "shklovsky:visual_vs_dialogue" or lens == "shklovsky_screenwriting"):
-		var ratio: Dictionary = _count_fountain_action_vs_dialogue(raw_text)
-		var dlg_lines: int = int(ratio.get("dialogue", 0))
-		var act_lines: int = int(ratio.get("action", 0))
-		if dlg_lines >= 6 and act_lines == 0:
-			found.append("dialogue-only (%d lines, 0 visual action)" % dlg_lines)
-
-	if not found.is_empty():
-		return {"violated": true, "matches": found, "reason": "abstraction"}
-	return {"violated": false, "matches": [], "reason": ""}
+	return CraftLensRulesCls.check_craft_lens(
+		lower_text,
+		raw_text,
+		craft_lens_id,
+		is_fountain,
+		contains_phrase,
+		_count_fountain_action_vs_dialogue
+	)
 
 
 ## Checks tagged `EntityRegistry` entities on beats and `strict_user_lore` Fountain character cues.

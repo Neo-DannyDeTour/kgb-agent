@@ -45,7 +45,7 @@ static func get_anti_slop_rules(lang: String = "en") -> String:
 	return "\n".join(en_rules)
 
 
-## Returns available Formalist and Shklovsky craft lens entries (`id`, `label`) from DataStore.
+## Returns available craft lens entries (`id`, `label`) across all 5 built-in craft corpora.
 static func get_available_craft_lenses(lang: String = "en") -> Array[Dictionary]:
 	var is_ru: bool = (lang == "ru")
 	var out: Array[Dictionary] = [
@@ -83,23 +83,39 @@ static func get_available_craft_lenses(lang: String = "en") -> Array[Dictionary]
 							"id": "shklovsky:%s" % r_id,
 							"label": "%s — %s" % [shk_pref, trim_text(r_title, 52)]
 						})
+	_append_stranger_things_lenses(out, lang)
+	_append_thesis_lens(out, lang)
+	_append_literature_site_lenses(out, lang)
 	return out
 
 
-## Resolves a Formalist or Shklovsky craft lens ID into 3-5 concise system prompt directives.
+## Resolves any built-in craft lens ID into 3-5 concise localized system prompt directives.
 static func resolve_craft_lens_block(lens_id: String, lang: String = "en") -> String:
 	var clean: String = lens_id.strip_edges().to_lower()
 	if clean.is_empty() or clean == "none":
 		return ""
+	var out: String = ""
 	if clean == "gogol_overcoat" or clean == "formal_method":
-		return _resolve_formalism_treatise_lens(clean, lang)
-	if clean == "shklovsky_screenwriting":
-		return _resolve_shklovsky_manual_lens(lang)
-	if clean.begins_with("shklovsky:") or clean.begins_with("shklovsky_screenwriting:"):
+		out = _resolve_formalism_treatise_lens(clean, lang)
+	elif clean == "shklovsky_screenwriting":
+		out = _resolve_shklovsky_manual_lens(lang)
+	elif clean.begins_with("shklovsky:") or clean.begins_with("shklovsky_screenwriting:"):
 		var sep_idx: int = clean.find(":")
 		var rule_id: String = clean.substr(sep_idx + 1).strip_edges()
-		return _resolve_shklovsky_rule_lens(rule_id, lang)
-	return ""
+		out = _resolve_shklovsky_rule_lens(rule_id, lang)
+	elif clean == "stranger_things":
+		out = _resolve_stranger_things_corpus_lens(lang)
+	elif clean.begins_with("stranger_things:"):
+		var lesson_key: String = clean.substr(clean.find(":") + 1).strip_edges()
+		out = _resolve_stranger_things_lesson_lens(lesson_key, lang)
+	elif clean == "thesis_on_story_notes":
+		out = _resolve_thesis_lens(lang)
+	else:
+		var site_id: String = clean
+		if site_id.begins_with("literature_sites:"):
+			site_id = site_id.substr(site_id.find(":") + 1).strip_edges()
+		out = _resolve_literature_site_lens(site_id, lang)
+	return out
 
 
 ## Formats a beat's canonical atom, up to 2 localized examples, and 1 concise game reference.
@@ -288,6 +304,264 @@ static func _resolve_shklovsky_rule_lens(rule_id: String, lang: String) -> Strin
 	var out: Array[String] = [header]
 	out.append_array(bullets)
 	return "\n".join(out)
+
+
+## Appends `stranger_things` corpus and its numbered lessons to `out`.
+static func _append_stranger_things_lenses(out: Array[Dictionary], lang: String) -> void:
+	var st_var: Variant = DataStore.craft_lessons.get("stranger_things")
+	if not (st_var is Dictionary):
+		return
+	var st: Dictionary = st_var
+	var is_ru: bool = (lang == "ru")
+	var pref: String = "Очень странные дела" if is_ru else "Stranger Things"
+	var st_title: String = _loc_str(st, "title", lang, pref)
+	out.append({"id": "stranger_things", "label": "%s: %s" % [pref, trim_text(st_title, 46)]})
+	var lessons_var: Variant = st.get("lessons")
+	if not (lessons_var is Array):
+		return
+	for l_var: Variant in lessons_var:
+		if not (l_var is Dictionary):
+			continue
+		var l: Dictionary = l_var
+		var num: int = int(l.get("number", 0))
+		if num <= 0:
+			continue
+		var l_title: String = _loc_str(l, "title", lang, "#%d" % num)
+		out.append({
+			"id": "stranger_things:%d" % num,
+			"label": "%s #%d — %s" % [pref, num, trim_text(l_title, 44)]
+		})
+
+
+## Appends `thesis_on_story_notes` corpus lens entry to `out`.
+static func _append_thesis_lens(out: Array[Dictionary], lang: String) -> void:
+	var th_var: Variant = DataStore.craft_lessons.get("thesis_on_story_notes")
+	if not (th_var is Dictionary):
+		return
+	var is_ru: bool = (lang == "ru")
+	var label: String = (
+		"Тезисы о сюжете: рабочий процесс и рутина" if is_ru
+		else "Thesis on Story: Core Workflow & Routine"
+	)
+	out.append({"id": "thesis_on_story_notes", "label": trim_text(label, 64)})
+
+
+## Appends all `literature_sites` article craft lenses to `out`.
+static func _append_literature_site_lenses(out: Array[Dictionary], lang: String) -> void:
+	var sites_var: Variant = DataStore.craft_lessons.get("literature_sites")
+	if not (sites_var is Array):
+		return
+	for item_var: Variant in sites_var:
+		if not (item_var is Dictionary):
+			continue
+		var d: Dictionary = item_var
+		var sid: String = str(d.get("id", "")).strip_edges()
+		if sid.is_empty():
+			continue
+		var title: String = _loc_str(d, "title", lang, sid)
+		out.append({"id": sid, "label": trim_text(title, 64)})
+
+
+## Resolves the whole `stranger_things` corpus into up to 5 localized directives.
+static func _resolve_stranger_things_corpus_lens(lang: String) -> String:
+	var st_var: Variant = DataStore.craft_lessons.get("stranger_things")
+	if not (st_var is Dictionary):
+		return ""
+	var st: Dictionary = st_var
+	var bullets: Array[String] = []
+	var lessons_var: Variant = st.get("lessons")
+	if lessons_var is Array:
+		for l_var: Variant in lessons_var:
+			if bullets.size() >= MAX_LENS_DIRECTIVES - 1:
+				break
+			if not (l_var is Dictionary):
+				continue
+			var l: Dictionary = l_var
+			var l_title: String = trim_text(_loc_str(l, "title", lang, ""), 48)
+			var body: String = _loc_str(l, "game_design_takeaway", lang, "")
+			if body.is_empty():
+				var goals_var: Variant = _loc_array(l, "editing_goals", lang)
+				if goals_var is Array and not (goals_var as Array).is_empty():
+					body = str((goals_var as Array)[0]).strip_edges()
+			if not body.is_empty():
+				bullets.append("- %s: %s" % [l_title, trim_text(body, 145)])
+	var lithub_var: Variant = st.get("lithub_complement")
+	if bullets.size() < MAX_LENS_DIRECTIVES and lithub_var is Dictionary:
+		var lh: Dictionary = lithub_var
+		var arch_var: Variant = _loc_array(lh, "multi_strand_architecture", lang)
+		if arch_var is Array and not (arch_var as Array).is_empty():
+			var arch: Array = arch_var
+			var payoff: String = str(arch[arch.size() - 1]).strip_edges()
+			if not payoff.is_empty():
+				bullets.append("- %s" % trim_text(payoff, 165))
+		else:
+			var note: String = _loc_str(lh, "note", lang, "")
+			if not note.is_empty():
+				bullets.append("- %s" % trim_text(note, 165))
+	if bullets.is_empty():
+		return ""
+	var is_ru: bool = (lang == "ru")
+	var title: String = _loc_str(
+		st, "title", lang, "Уроки «Очень странных дел»" if is_ru else "Stranger Things Craft"
+	)
+	var author: String = _loc_str(st, "author", lang, "")
+	var prefix: String = "ЛИНЗА РЕМЕСЛА" if is_ru else "CRAFT LENS"
+	var header: String = (
+		"%s — %s (%s):" % [prefix, title, author] if not author.is_empty()
+		else "%s — %s:" % [prefix, title]
+	)
+	var out: Array[String] = [header]
+	out.append_array(bullets)
+	return "\n".join(out)
+
+
+## Resolves a single numbered `stranger_things` lesson into 3-5 concise localized directives.
+static func _resolve_stranger_things_lesson_lens(lesson_key: String, lang: String) -> String:
+	var st_var: Variant = DataStore.craft_lessons.get("stranger_things")
+	if not (st_var is Dictionary):
+		return ""
+	var st: Dictionary = st_var
+	var num_str: String = lesson_key.trim_prefix("lesson_").strip_edges()
+	if not num_str.is_valid_int():
+		return ""
+	var target_num: int = int(num_str)
+	var target: Dictionary = {}
+	var lessons_var: Variant = st.get("lessons")
+	if lessons_var is Array:
+		for l_var: Variant in lessons_var:
+			if l_var is Dictionary and int((l_var as Dictionary).get("number", 0)) == target_num:
+				target = l_var as Dictionary
+				break
+	if target.is_empty():
+		return ""
+	var is_ru: bool = (lang == "ru")
+	var bullets: Array[String] = []
+	_collect_capped_bullets(bullets, _loc_array(target, "editing_goals", lang), 2, 165)
+	var takeaway: String = _loc_str(target, "game_design_takeaway", lang, "")
+	if not takeaway.is_empty() and bullets.size() < MAX_LENS_DIRECTIVES:
+		bullets.append(
+			"- %s: %s" % [
+				"Применение в игре" if is_ru else "Game Takeaway", trim_text(takeaway, 165)
+			]
+		)
+	var summary: String = _loc_str(target, "summary", lang, "")
+	if not summary.is_empty() and bullets.size() < 3:
+		bullets.append(
+			"- %s: %s" % ["Принцип" if is_ru else "Principle", trim_text(summary, 165)]
+		)
+	if bullets.size() < 3:
+		var lithub_var: Variant = st.get("lithub_complement")
+		if lithub_var is Dictionary:
+			var arch_var: Variant = _loc_array(
+				lithub_var as Dictionary, "multi_strand_architecture", lang
+			)
+			if arch_var is Array and not (arch_var as Array).is_empty():
+				var arch: Array = arch_var
+				var payoff: String = str(arch[arch.size() - 1]).strip_edges()
+				if not payoff.is_empty():
+					bullets.append("- %s" % trim_text(payoff, 165))
+	if bullets.is_empty():
+		return ""
+	var l_title: String = _loc_str(target, "title", lang, "#%d" % target_num)
+	var header: String = (
+		"ЛИНЗА РЕМЕСЛА — Очень странные дела #%d: %s:" % [target_num, l_title] if is_ru
+		else "CRAFT LENS — Stranger Things #%d: %s:" % [target_num, l_title]
+	)
+	var out: Array[String] = [header]
+	out.append_array(bullets)
+	return "\n".join(out)
+
+
+## Resolves `thesis_on_story_notes` workflow and 3-pass routine into up to 5 directives.
+static func _resolve_thesis_lens(lang: String) -> String:
+	var th_var: Variant = DataStore.craft_lessons.get("thesis_on_story_notes")
+	if not (th_var is Dictionary):
+		return ""
+	var th: Dictionary = th_var
+	var is_ru: bool = (lang == "ru")
+	var wf_lines: Array[String] = _parse_numbered_lines(_loc_str(th, "core_workflow", lang, ""))
+	var rt_lines: Array[String] = _parse_numbered_lines(_loc_str(th, "writing_routine", lang, ""))
+	var bullets: Array[String] = []
+	var wf_picks: Array[int] = [3, 6, 8, 10]
+	for idx: int in wf_picks:
+		if bullets.size() >= 3:
+			break
+		if idx < wf_lines.size():
+			bullets.append("- %s" % trim_text(wf_lines[idx], 165))
+	if bullets.is_empty():
+		_collect_capped_bullets(bullets, wf_lines, 3, 165)
+	_collect_capped_bullets(bullets, rt_lines, MAX_LENS_DIRECTIVES - bullets.size(), 165)
+	if bullets.is_empty():
+		return ""
+	var header: String = (
+		"ЛИНЗА РЕМЕСЛА — Тезисы о сюжете (Рабочий процесс):" if is_ru
+		else "CRAFT LENS — Thesis on Story (Core Workflow):"
+	)
+	var out: Array[String] = [header]
+	out.append_array(bullets)
+	return "\n".join(out)
+
+
+## Resolves a `literature_sites` article by `site_id` into 3-5 concise localized directives.
+static func _resolve_literature_site_lens(site_id: String, lang: String) -> String:
+	var sites_var: Variant = DataStore.craft_lessons.get("literature_sites")
+	if not (sites_var is Array) or site_id.is_empty():
+		return ""
+	var target: Dictionary = {}
+	for item_var: Variant in sites_var:
+		if item_var is Dictionary:
+			var d: Dictionary = item_var
+			if str(d.get("id", "")).strip_edges().to_lower() == site_id:
+				target = d
+				break
+	if target.is_empty():
+		return ""
+	var is_ru: bool = (lang == "ru")
+	var bullets: Array[String] = []
+	var core_idea: String = _loc_str(target, "core_idea", lang, "")
+	if not core_idea.is_empty():
+		bullets.append(
+			"- %s: %s" % ["Главная идея" if is_ru else "Core Idea", trim_text(core_idea, 165)]
+		)
+	var lessons_var: Variant = _loc_array(target, "key_lessons", lang)
+	if lessons_var is Array:
+		for kl_var: Variant in lessons_var:
+			if bullets.size() >= MAX_LENS_DIRECTIVES:
+				break
+			if kl_var is Dictionary:
+				var kl: Dictionary = kl_var
+				var nm: String = trim_text(_loc_str(kl, "name", lang, ""), 52)
+				var det: String = _loc_str(kl, "detail", lang, "")
+				if not nm.is_empty() and not det.is_empty():
+					bullets.append("- %s: %s" % [nm, trim_text(det, 145)])
+				elif not det.is_empty():
+					bullets.append("- %s" % trim_text(det, 165))
+			elif kl_var is String:
+				var s: String = str(kl_var).strip_edges()
+				if not s.is_empty():
+					bullets.append("- %s" % trim_text(s, 165))
+	if bullets.is_empty():
+		return ""
+	var title: String = _loc_str(target, "title", lang, site_id)
+	var author: String = _loc_str(target, "author", lang, "")
+	var prefix: String = "ЛИНЗА РЕМЕСЛА" if is_ru else "CRAFT LENS"
+	var header: String = (
+		"%s — %s (%s):" % [prefix, title, author] if not author.is_empty()
+		else "%s — %s:" % [prefix, title]
+	)
+	var out: Array[String] = [header]
+	out.append_array(bullets)
+	return "\n".join(out)
+
+
+## Splits multiline numbered workflow/routine text into clean non-empty lines.
+static func _parse_numbered_lines(raw: String) -> Array[String]:
+	var out: Array[String] = []
+	for line: String in raw.replace("\r\n", "\n").split("\n"):
+		var clean: String = line.strip_edges()
+		if not clean.is_empty():
+			out.append(clean)
+	return out
 
 
 ## Returns `<key>_ru` when `lang == "ru"` and non-empty, else `<key>`, else `fallback`.

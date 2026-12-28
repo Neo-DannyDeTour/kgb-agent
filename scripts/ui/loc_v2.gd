@@ -1028,6 +1028,26 @@ const STRINGS_V2: Dictionary = {
 		"en": "Craft lens (%s) anti-abstraction check: %s",
 		"ru": "Линза ремесла (%s) — абстракции вместо действия: %s"
 	},
+	"val_issue_craft_lens_visual_fmt": {
+		"en": "Craft lens (%s) visual action vs. dialogue check: %s",
+		"ru": "Линза ремесла (%s) — баланс зримого действия и диалога: %s"
+	},
+	"val_issue_craft_lens_causality_fmt": {
+		"en": "Craft lens (%s) causality check: %s",
+		"ru": "Линза ремесла (%s) — проверка причинности (НО / ПОЭТОМУ): %s"
+	},
+	"val_issue_craft_lens_obstacle_fmt": {
+		"en": "Craft lens (%s) intention & obstacle check: %s",
+		"ru": "Линза ремесла (%s) — намерение и препятствие: %s"
+	},
+	"val_issue_craft_lens_hooks_fmt": {
+		"en": "Craft lens (%s) tension & forward hook check: %s",
+		"ru": "Линза ремесла (%s) — напряжение, конфликт и крючок: %s"
+	},
+	"stranger_things_all_lessons": {
+		"en": "All Lessons (Full Corpus)",
+		"ru": "Все уроки (весь корпус)"
+	},
 	"val_issue_missing_entities_fmt": {
 		"en": "Missing tagged entities (%d): %s",
 		"ru": "Не упомянуты отмеченные сущности (%d): %s"
