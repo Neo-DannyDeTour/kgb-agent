@@ -1,0 +1,110 @@
+{
+	"ref_rescan_copy_btn": {
+		"en": "Rescan & Copy",
+		"ru": "Пересканировать и скопировать"
+	},
+	"ref_rescan_dialog_title": {
+		"en": "Pick Folder to Re-link Missing Files",
+		"ru": "Выберите папку для восстановления файлов"
+	},
+	"ref_rescan_status_fmt": {
+		"en": "Copied %d, Re-linked %d, Missing %d",
+		"ru": "Скопировано: %d, Перепривязано: %d, Не найдено: %d"
+	},
+	"ref_group_btn": {
+		"en": "Group (C)",
+		"ru": "Группа (C)"
+	},
+	"ref_add_note_btn": {
+		"en": "+ Note",
+		"ru": "+ Заметка"
+	},
+	"ref_note_default_title": {
+		"en": "Note",
+		"ru": "Заметка"
+	},
+	"ref_note_title_ph": {
+		"en": "Note title...",
+		"ru": "Заголовок заметки..."
+	},
+	"ref_note_body_ph": {
+		"en": "Write sticky note...",
+		"ru": "Текст заметки..."
+	},
+	"ref_note_color_tip": {
+		"en": "Cycle note color",
+		"ru": "Сменить цвет заметки"
+	},
+	"ref_ctx_align_row": {
+		"en": "Align Row",
+		"ru": "Выровнять в ряд"
+	},
+	"ref_ctx_tidy_grid": {
+		"en": "Tidy Grid",
+		"ru": "Упорядочить сеткой"
+	},
+	"ref_filter_links": {
+		"en": "Links",
+		"ru": "Ссылки"
+	},
+	"ref_add_link_btn": {
+		"en": "+ Add Link",
+		"ru": "+ Ссылка"
+	},
+	"ref_add_link_dialog_title": {
+		"en": "Add Web Link Reference",
+		"ru": "Добавить веб-ссылку"
+	},
+	"ref_link_title_lbl": {
+		"en": "Title",
+		"ru": "Название"
+	},
+	"ref_link_url_lbl": {
+		"en": "URL",
+		"ru": "URL"
+	},
+	"ref_link_notes_lbl": {
+		"en": "Notes",
+		"ru": "Заметки"
+	},
+	"ref_link_invalid_url": {
+		"en": "Enter a valid http:// or https:// URL.",
+		"ru": "Введите корректный URL (http:// или https://)."
+	},
+	"ref_link_copy_tip": {
+		"en": "Copy URL",
+		"ru": "Копировать URL"
+	},
+	"ref_link_copied": {
+		"en": "URL copied",
+		"ru": "URL скопирован"
+	},
+	"ref_no_links_refs": {
+		"en": "No links yet. Use + Add Link.",
+		"ru": "Ссылок пока нет. Нажмите + Ссылка."
+	},
+	"ref_badge_sheets": {
+		"en": "Sheets",
+		"ru": "Sheets"
+	},
+	"ref_badge_docs": {
+		"en": "Docs",
+		"ru": "Docs"
+	},
+	"ref_badge_youtube": {
+		"en": "YouTube",
+		"ru": "YouTube"
+	},
+	"ref_badge_github": {
+		"en": "GitHub",
+		"ru": "GitHub"
+	},
+	"ref_badge_miro": {
+		"en": "Miro",
+		"ru": "Miro"
+	},
+	"ref_badge_web": {
+		"en": "Web",
+		"ru": "Web"
+	}
+}

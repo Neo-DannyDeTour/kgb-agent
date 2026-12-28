@@ -10,13 +10,16 @@ enum ContextCmd {
 	GROUP_SELECTED,
 	DUPLICATE_SELECTED,
 	DELETE_SELECTED,
-	FIT_ALL
+	FIT_ALL,
+	ALIGN_ROW,
+	TIDY_GRID
 }
 
-## Preloaded schema, theme, image card, and canvas helpers.
+## Preloaded schema, theme, image card, note card, and canvas helpers.
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 const ThemeBuilderCls = preload("res://scripts/ui/theme_builder.gd")
 const RefImageCardCls = preload("res://scripts/ui/ref_image_card.gd")
+const RefNoteCardCls = preload("res://scripts/ui/ref_note_card.gd")
 const RefGroupBoxCls = preload("res://scripts/ui/ref_group_box.gd")
 const RefCanvasCls = preload("res://scripts/ui/ref_canvas.gd")
 
@@ -44,6 +47,15 @@ const VIDEO_EXTS: Array[String] = ["mp4", "mkv", "webm", "mov", "avi"]
 const AUDIO_EXTS: Array[String] = ["wav", "mp3", "ogg", "flac", "m4a"]
 const BADGE_VID_BG: Color = Color(0.145098, 0.388235, 0.921569, 1.0)
 const BADGE_AUD_BG: Color = Color(0.486275, 0.227451, 0.929412, 1.0)
+const BADGE_SHEETS_BG: Color = Color(0.086275, 0.639216, 0.290196, 1.0)
+const BADGE_DOCS_BG: Color = Color(0.145098, 0.388235, 0.921569, 1.0)
+const BADGE_YT_BG: Color = Color(0.862745, 0.149020, 0.149020, 1.0)
+const BADGE_GH_BG: Color = Color(0.278431, 0.333333, 0.411765, 1.0)
+const BADGE_MIRO_BG: Color = Color(0.850980, 0.466667, 0.023529, 1.0)
+const BADGE_WEB_BG: Color = Color(0.054902, 0.647059, 0.913725, 1.0)
+
+## Uniform spacing in world pixels used by Align Row and Tidy Grid commands.
+const ARRANGE_SPACING: float = 16.0
 
 ## Debounce interval in seconds for coalescing pan/zoom view persistence.
 const VIEW_SAVE_DEBOUNCE_SEC: float = 0.4
@@ -78,11 +90,34 @@ var _cards_by_key: Dictionary = {}
 ## Live group box lookup keyed by `chapter_id::group_id`.
 var _groups_by_key: Dictionary = {}
 
+## Live sticky note lookup keyed by `chapter_id::note_id`.
+var _notes_by_key: Dictionary = {}
+
 ## Currently selected card keys (`chapter_id::card_id` -> `{ch_id, card_id}`).
 var _selected_cards: Dictionary = {}
 
+## Currently selected note keys (`chapter_id::note_id` -> `{ch_id, note_id}`).
+var _selected_notes: Dictionary = {}
+
 ## Currently selected group keys (`chapter_id::group_id` -> `{ch_id, group_id}`).
 var _selected_groups: Dictionary = {}
+
+## Compact floating status toast label over the canvas.
+var _status_toast: Label = null
+
+## Timer hiding `_status_toast` automatically.
+var _toast_timer: Timer = null
+
+## Compact AcceptDialog for adding web link references.
+var _link_dialog: AcceptDialog = null
+var _link_title_edit: LineEdit = null
+var _link_url_edit: LineEdit = null
+var _link_notes_edit: LineEdit = null
+var _link_err_lbl: Label = null
+
+## Pending scan state captured before opening the missing-files folder picker.
+var _pending_rescan_copied: int = 0
+var _pending_rescan_missing: Array[Dictionary] = []
 
 ## Active group drag key and snapshotted moving card keys so bystanders are never scooped up.
 var _active_drag_group_key: String = ""
@@ -134,6 +169,15 @@ var _structure_dirty: bool = false
 ## Button opening the multi-image file picker dialog.
 @onready var _add_images_btn: Button = $RootVBox/Toolbar/Margin/HBox/AddImagesBtn
 
+## Button spawning a new sticky note card on the canvas.
+@onready var _add_note_btn: Button = $RootVBox/Toolbar/Margin/HBox/AddNoteBtn
+
+## Button grouping selected cards/notes into a comment box.
+@onready var _group_selected_btn: Button = $RootVBox/Toolbar/Margin/HBox/GroupSelectedBtn
+
+## Button scanning chapters for missing/external media and copying into project folder.
+@onready var _rescan_copy_btn: Button = $RootVBox/Toolbar/Margin/HBox/RescanCopyBtn
+
 ## Button fitting all visible reference items into the canvas viewport.
 @onready var _fit_btn: Button = $RootVBox/Toolbar/Margin/HBox/FitBtn
 
@@ -162,8 +206,20 @@ var _structure_dirty: bool = false
 	$RootVBox/MainSplit/MediaSidebar/SidebarVBox/FilterRow/AudioBtn
 )
 
+## Filter toggle button showing only web link references.
+@onready var _filter_links_btn: Button = (
+	$RootVBox/MainSplit/MediaSidebar/SidebarVBox/FilterRow/LinksBtn
+)
+
 ## Button opening the video/audio file picker dialog.
-@onready var _add_media_btn: Button = $RootVBox/MainSplit/MediaSidebar/SidebarVBox/AddMediaBtn
+@onready var _add_media_btn: Button = (
+	$RootVBox/MainSplit/MediaSidebar/SidebarVBox/AddRow/AddMediaBtn
+)
+
+## Button opening the Add Link dialog.
+@onready var _add_link_btn: Button = (
+	$RootVBox/MainSplit/MediaSidebar/SidebarVBox/AddRow/AddLinkBtn
+)
 
 ## Scrollable container holding media reference rows.
 @onready var _media_list: VBoxContainer = (
@@ -182,6 +238,9 @@ var _structure_dirty: bool = false
 ## Multi-file dialog for importing external video/audio references.
 @onready var _media_dialog: FileDialog = $MediaFileDialog
 
+## Directory picker dialog for re-linking missing media files.
+@onready var _rescan_dir_dialog: FileDialog = $RescanDirDialog
+
 
 ## Initializes signals, dialogs, localization, and loads the active project.
 func _ready() -> void:
@@ -190,6 +249,8 @@ func _ready() -> void:
 	_verify_invariants()
 	_configure_dialogs()
 	_build_context_menu()
+	_build_link_dialog()
+	_build_status_toast()
 	_view_save_timer = Timer.new()
 	_view_save_timer.wait_time = VIEW_SAVE_DEBOUNCE_SEC
 	_view_save_timer.one_shot = true
@@ -352,6 +413,15 @@ func _delete_selected_items() -> bool:
 		var c_id: String = str(target.get("card_id", ""))
 		if _remove_card_data_and_node(ch_id, c_id):
 			deleted_any = true
+	var note_keys: Array = _selected_notes.keys()
+	for nk_var: Variant in note_keys:
+		var ninfo_var: Variant = _selected_notes.get(nk_var)
+		if ninfo_var is Dictionary:
+			var ninfo: Dictionary = ninfo_var
+			if _remove_note_data_and_node(
+				str(ninfo.get("ch_id", "")), str(ninfo.get("note_id", ""))
+			):
+				deleted_any = true
 	if deleted_any:
 		_clear_selection()
 		_save_project("Ref Board: Delete Selected")
@@ -419,12 +489,16 @@ func _duplicate_selected_cards() -> bool:
 	return true
 
 
-## Wraps selected cards into a new padded UE4 comment [RefGroupBox] and saves it.
+## Wraps selected cards/notes into a new padded UE4 comment [RefGroupBox] and saves it.
 func _group_selected_cards() -> bool:
 	var targets: Array[Dictionary] = _collect_selected_card_targets()
-	if targets.is_empty():
+	var note_targets: Array[Dictionary] = _collect_selected_note_targets()
+	if targets.is_empty() and note_targets.is_empty():
 		return false
-	var target_ch_id: String = str(targets[0].get("ch_id", ""))
+	var target_ch_id: String = (
+		str(targets[0].get("ch_id", "")) if not targets.is_empty()
+		else str(note_targets[0].get("ch_id", ""))
+	)
 	var ch: Dictionary = _find_chapter(target_ch_id)
 	if ch.is_empty():
 		return false
@@ -444,6 +518,18 @@ func _group_selected_cards() -> bool:
 		bounds = r if not has_bounds else bounds.merge(r)
 		has_bounds = true
 		member_ids.append(c_id)
+	for ntarget: Dictionary in note_targets:
+		if str(ntarget.get("ch_id", "")) != target_ch_id:
+			continue
+		var n_id: String = str(ntarget.get("note_id", ""))
+		var nkey: String = _make_sel_key(target_ch_id, n_id)
+		var note_var: Variant = _notes_by_key.get(nkey)
+		if not (note_var is RefNoteCardCls):
+			continue
+		var note: RefNoteCardCls = note_var
+		var nr: Rect2 = Rect2(note.position, note.size)
+		bounds = nr if not has_bounds else bounds.merge(nr)
+		has_bounds = true
 	if not has_bounds:
 		return false
 	var padded_pos: Vector2 = bounds.position - Vector2(GROUP_PAD_SIDE, GROUP_PAD_TOP)
@@ -532,6 +618,9 @@ func _verify_invariants() -> void:
 	assert(_chapter_opt != null)
 	assert(_all_chapters_btn != null)
 	assert(_add_images_btn != null)
+	assert(_add_note_btn != null)
+	assert(_group_selected_btn != null)
+	assert(_rescan_copy_btn != null)
 	assert(_fit_btn != null)
 	assert(_reset_zoom_btn != null)
 	assert(_zoom_lbl != null)
@@ -540,12 +629,15 @@ func _verify_invariants() -> void:
 	assert(_filter_all_btn != null)
 	assert(_filter_video_btn != null)
 	assert(_filter_audio_btn != null)
+	assert(_filter_links_btn != null)
 	assert(_add_media_btn != null)
+	assert(_add_link_btn != null)
 	assert(_media_list != null)
 	assert(_canvas != null)
 	assert(_empty_hint != null)
 	assert(_image_dialog != null)
 	assert(_media_dialog != null)
+	assert(_rescan_dir_dialog != null)
 
 
 ## Configures extension filters on the image and media file picker dialogs.
@@ -579,18 +671,24 @@ func _connect_signals() -> void:
 			_image_dialog, _image_dialog.get_line_edit(), _add_images_btn
 		)
 	)
+	_add_note_btn.pressed.connect(_on_add_note_pressed)
+	_group_selected_btn.pressed.connect(func() -> void: _group_selected_cards())
+	_rescan_copy_btn.pressed.connect(_on_rescan_copy_pressed)
 	_fit_btn.pressed.connect(_on_fit_pressed)
 	_reset_zoom_btn.pressed.connect(_on_reset_zoom_pressed)
 	_filter_all_btn.pressed.connect(func() -> void: _set_media_filter("all"))
 	_filter_video_btn.pressed.connect(func() -> void: _set_media_filter("video"))
 	_filter_audio_btn.pressed.connect(func() -> void: _set_media_filter("audio"))
+	_filter_links_btn.pressed.connect(func() -> void: _set_media_filter("links"))
 	_add_media_btn.pressed.connect(func() -> void:
 		FocusLifecycleCls.open_modal(
 			_media_dialog, _media_dialog.get_line_edit(), _add_media_btn
 		)
 	)
+	_add_link_btn.pressed.connect(_on_add_link_pressed)
 	_image_dialog.files_selected.connect(_on_images_selected)
 	_media_dialog.files_selected.connect(_on_media_selected)
+	_rescan_dir_dialog.dir_selected.connect(_on_rescan_dir_selected)
 	_canvas.view_changed.connect(_on_canvas_view_changed)
 	_canvas.zoom_display_changed.connect(func(_z: float) -> void: _update_zoom_label())
 	_canvas.marquee_selected.connect(_on_canvas_marquee_selected)
@@ -610,6 +708,9 @@ func _apply_locale() -> void:
 	_all_chapters_btn.text = Loc.t("ref_all_chapters_btn")
 	_all_chapters_btn.tooltip_text = Loc.t("ref_all_chapters_tip")
 	_add_images_btn.text = Loc.t("ref_add_images_btn")
+	_add_note_btn.text = _loc_t("ref_add_note_btn", "+ Note")
+	_group_selected_btn.text = _loc_t("ref_group_btn", "Group (C)")
+	_rescan_copy_btn.text = _loc_t("ref_rescan_copy_btn", "Rescan & Copy")
 	_fit_btn.text = Loc.t("ref_fit_btn")
 	_reset_zoom_btn.text = Loc.t("ref_reset_zoom_btn")
 	_copy_local_chk.text = Loc.t("ref_copy_local_chk")
@@ -617,17 +718,25 @@ func _apply_locale() -> void:
 	_filter_all_btn.text = Loc.t("ref_filter_all")
 	_filter_video_btn.text = Loc.t("ref_filter_video")
 	_filter_audio_btn.text = Loc.t("ref_filter_audio")
+	_filter_links_btn.text = _loc_t("ref_filter_links", "Links")
 	_add_media_btn.text = Loc.t("ref_add_media_btn")
+	_add_link_btn.text = _loc_t("ref_add_link_btn", "+ Add Link")
 	_empty_hint.text = Loc.t("ref_drop_hint")
 	_image_dialog.title = Loc.t("ref_image_dialog_title")
 	_image_dialog.ok_button_text = Loc.t("ref_image_dialog_ok")
 	_media_dialog.title = Loc.t("ref_media_dialog_title")
 	_media_dialog.ok_button_text = Loc.t("ref_media_dialog_ok")
+	_rescan_dir_dialog.title = _loc_t(
+		"ref_rescan_dialog_title", "Pick Folder to Re-link Missing Files"
+	)
 	_update_zoom_label()
 	for child: Node in _canvas.get_world_node().get_children():
 		if child is RefImageCardCls:
 			var card: RefImageCardCls = child
 			card.refresh_locale()
+		elif child is RefNoteCardCls:
+			var note: RefNoteCardCls = child
+			note.refresh_locale()
 		elif child is RefGroupBoxCls:
 			var grp: RefGroupBoxCls = child
 			grp.refresh_locale()
@@ -648,13 +757,17 @@ func _refresh_all(apply_saved_view: bool) -> void:
 	_chapter_opt.disabled = not has_proj
 	_all_chapters_btn.disabled = not has_proj
 	_add_images_btn.disabled = not has_proj
+	_add_note_btn.disabled = not has_proj
+	_rescan_copy_btn.disabled = not has_proj
 	_add_media_btn.disabled = not has_proj
+	_add_link_btn.disabled = not has_proj
 	_fit_btn.disabled = not has_proj
 	_reset_zoom_btn.disabled = not has_proj
 	_populate_chapter_selector()
 	_rebuild_canvas(apply_saved_view)
 	_rebuild_media_list()
 	_update_filter_buttons()
+	_update_group_button_state()
 	_update_zoom_label()
 
 
@@ -690,6 +803,7 @@ func _rebuild_canvas(apply_saved_view: bool) -> void:
 	_mega_frames.clear()
 	_cards_by_key.clear()
 	_groups_by_key.clear()
+	_notes_by_key.clear()
 	_active_drag_group_key = ""
 	_active_drag_group_card_keys.clear()
 	if _project.is_empty():
@@ -706,6 +820,7 @@ func _rebuild_canvas(apply_saved_view: bool) -> void:
 			var rb: Dictionary = _get_ref_board(active_ch)
 			_spawn_chapter_groups(active_ch, Vector2.ZERO)
 			total_cards += _spawn_chapter_cards(active_ch, Vector2.ZERO, false)
+			total_cards += _spawn_chapter_notes(active_ch, Vector2.ZERO)
 			if apply_saved_view:
 				var off_vec: Vector2 = _parse_offset(rb.get("view_offset"))
 				var z_val: float = float(rb.get("zoom", 1.0))
@@ -745,6 +860,7 @@ func _build_mega_board() -> int:
 		_mega_frames[ch_id] = frame
 		_spawn_chapter_groups(ch, origin)
 		total_cards += _spawn_chapter_cards(ch, origin, true)
+		total_cards += _spawn_chapter_notes(ch, origin)
 	return total_cards
 
 
@@ -931,21 +1047,34 @@ func _rebuild_media_list() -> void:
 		var ch_tag: String = "Ch %d" % maxi(1, int(ch.get("chapter_num", 1)))
 		var rb: Dictionary = _get_ref_board(ch)
 		var refs_var: Variant = rb.get("media_refs")
-		if not (refs_var is Array):
-			continue
-		var refs: Array = refs_var
-		for m_var: Variant in refs:
-			if not (m_var is Dictionary):
-				continue
-			var m: Dictionary = m_var
-			var kind: String = str(m.get("kind", "video")).to_lower()
-			if _media_filter != "all" and kind != _media_filter:
-				continue
-			_media_list.add_child(_build_media_row(ch_id, ch_tag, m, _all_chapters_mode))
-			shown += 1
+		if _media_filter != "links" and refs_var is Array:
+			var refs: Array = refs_var
+			for m_var: Variant in refs:
+				if not (m_var is Dictionary):
+					continue
+				var m: Dictionary = m_var
+				var kind: String = str(m.get("kind", "video")).to_lower()
+				if _media_filter != "all" and kind != _media_filter:
+					continue
+				_media_list.add_child(_build_media_row(ch_id, ch_tag, m, _all_chapters_mode))
+				shown += 1
+		if _media_filter == "all" or _media_filter == "links":
+			var links_var: Variant = rb.get("links")
+			if links_var is Array:
+				var links: Array = links_var
+				for l_var: Variant in links:
+					if not (l_var is Dictionary):
+						continue
+					var lk: Dictionary = l_var
+					_media_list.add_child(_build_link_row(ch_id, ch_tag, lk, _all_chapters_mode))
+					shown += 1
 	if shown == 0:
 		var empty_lbl: Label = Label.new()
-		empty_lbl.text = Loc.t("ref_no_media_refs")
+		empty_lbl.text = (
+			_loc_t("ref_no_links_refs", "No links yet. Use + Add Link.")
+			if _media_filter == "links"
+			else Loc.t("ref_no_media_refs")
+		)
 		empty_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		empty_lbl.add_theme_color_override(&"font_color", ThemeBuilderCls.TEXT_MUTED)
 		empty_lbl.add_theme_font_size_override(&"font_size", 12)
@@ -991,7 +1120,7 @@ func _build_media_row(
 	title_btn.text = title
 	title_btn.tooltip_text = "%s\n%s" % [Loc.t("ref_open_external_tip"), path]
 	title_btn.disabled = not SafeLauncherCls.is_valid_media_path(
-		path, SafeLauncherCls.MEDIA_EXTS, false
+		path, SafeLauncherCls.MEDIA_EXTS, false, true
 	)
 	title_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_btn.clip_text = true
@@ -1130,7 +1259,7 @@ func _resolve_drop_chapter_id(world_x: float) -> String:
 
 ## Opens a media reference file in the OS default media player.
 func _open_media_external(path: String) -> void:
-	SafeLauncherCls.open_media_file(path, SafeLauncherCls.MEDIA_EXTS)
+	SafeLauncherCls.open_media_file(path, SafeLauncherCls.MEDIA_EXTS, true)
 
 
 ## Persists `_project` via [DataStore.save_project] tagged with `"ref_board"`.
@@ -1193,11 +1322,20 @@ func _update_zoom_label() -> void:
 	_zoom_lbl.text = "%d%%" % roundi(_canvas.get_zoom() * 100.0)
 
 
-## Updates pressed state on the `All` / `Video` / `Audio` filter toggle buttons.
+## Updates pressed state on the `All` / `Video` / `Audio` / `Links` filter toggle buttons.
 func _update_filter_buttons() -> void:
 	_filter_all_btn.set_pressed_no_signal(_media_filter == "all")
 	_filter_video_btn.set_pressed_no_signal(_media_filter == "video")
 	_filter_audio_btn.set_pressed_no_signal(_media_filter == "audio")
+	_filter_links_btn.set_pressed_no_signal(_media_filter == "links")
+
+
+## Enables the toolbar Group (C) button when at least one card or note is selected.
+func _update_group_button_state() -> void:
+	if _group_selected_btn == null:
+		return
+	var has_sel: bool = not _selected_cards.is_empty() or not _selected_notes.is_empty()
+	_group_selected_btn.disabled = not has_sel or _project.is_empty()
 
 
 ## Switches active media filter and rebuilds the left reference list.
@@ -1261,9 +1399,10 @@ func _make_sel_key(ch_id: String, item_id: String) -> String:
 	return "%s::%s" % [ch_id, item_id]
 
 
-## Clears card/group selections and focused card state, refreshing borders.
+## Clears card/note/group selections and focused card state, refreshing borders.
 func _clear_selection() -> void:
 	_selected_cards.clear()
+	_selected_notes.clear()
 	_selected_groups.clear()
 	_focused_card_ch_id = ""
 	_focused_card_id = ""
@@ -1275,12 +1414,15 @@ func _prune_missing_selection_keys() -> void:
 	for ck_var: Variant in _selected_cards.keys():
 		if not _cards_by_key.has(ck_var):
 			_selected_cards.erase(ck_var)
+	for nk_var: Variant in _selected_notes.keys():
+		if not _notes_by_key.has(nk_var):
+			_selected_notes.erase(nk_var)
 	for gk_var: Variant in _selected_groups.keys():
 		if not _groups_by_key.has(gk_var):
 			_selected_groups.erase(gk_var)
 
 
-## Synchronizes `is_selected` visual border flags on all live cards and group boxes.
+## Synchronizes `is_selected` visual border flags on all live cards, notes, and group boxes.
 func _sync_selection_visuals() -> void:
 	for ck_var: Variant in _cards_by_key.keys():
 		var card_var: Variant = _cards_by_key.get(ck_var)
@@ -1288,12 +1430,19 @@ func _sync_selection_visuals() -> void:
 			var card: RefImageCardCls = card_var
 			if is_instance_valid(card):
 				card.set_selected(_selected_cards.has(ck_var))
+	for nk_var: Variant in _notes_by_key.keys():
+		var note_var: Variant = _notes_by_key.get(nk_var)
+		if note_var is RefNoteCardCls:
+			var note: RefNoteCardCls = note_var
+			if is_instance_valid(note):
+				note.set_selected(_selected_notes.has(nk_var))
 	for gk_var: Variant in _groups_by_key.keys():
 		var grp_var: Variant = _groups_by_key.get(gk_var)
 		if grp_var is RefGroupBoxCls:
 			var grp: RefGroupBoxCls = grp_var
 			if is_instance_valid(grp):
 				grp.set_selected(_selected_groups.has(gk_var))
+	_update_group_button_state()
 
 
 ## Returns all currently selected card target dictionaries (`{ch_id, card_id}`).
@@ -1301,6 +1450,16 @@ func _collect_selected_card_targets() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for key_var: Variant in _selected_cards.keys():
 		var info_var: Variant = _selected_cards.get(key_var)
+		if info_var is Dictionary:
+			out.append(info_var)
+	return out
+
+
+## Returns all currently selected sticky note target dictionaries (`{ch_id, note_id}`).
+func _collect_selected_note_targets() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for key_var: Variant in _selected_notes.keys():
+		var info_var: Variant = _selected_notes.get(key_var)
 		if info_var is Dictionary:
 			out.append(info_var)
 	return out
@@ -1394,6 +1553,7 @@ func _on_canvas_add_image_requested(world_pos: Vector2) -> void:
 func _on_canvas_marquee_selected(world_rect: Rect2, additive: bool, toggle: bool) -> void:
 	if not additive and not toggle:
 		_selected_cards.clear()
+		_selected_notes.clear()
 		_selected_groups.clear()
 		_focused_card_ch_id = ""
 		_focused_card_id = ""
@@ -1414,6 +1574,18 @@ func _on_canvas_marquee_selected(world_rect: Rect2, additive: bool, toggle: bool
 				_selected_cards[ck_var] = {"ch_id": card.chapter_id, "card_id": card.card_id}
 				_focused_card_ch_id = card.chapter_id
 				_focused_card_id = card.card_id
+	for nk_var: Variant in _notes_by_key.keys():
+		var note_var: Variant = _notes_by_key.get(nk_var)
+		if not (note_var is RefNoteCardCls):
+			continue
+		var note: RefNoteCardCls = note_var
+		if not is_instance_valid(note):
+			continue
+		if world_rect.intersects(Rect2(note.position, note.size)):
+			if toggle and _selected_notes.has(nk_var):
+				_selected_notes.erase(nk_var)
+			else:
+				_selected_notes[nk_var] = {"ch_id": note.chapter_id, "note_id": note.note_id}
 	_sync_selection_visuals()
 
 
@@ -1423,16 +1595,26 @@ func _on_canvas_context_menu(screen_pos: Vector2, world_pos: Vector2) -> void:
 		return
 	_context_world_pos = world_pos
 	_context_menu.clear()
+	var sel_count: int = _selected_cards.size() + _selected_notes.size()
+	var has_groupable: bool = sel_count > 0
 	var has_cards: bool = not _selected_cards.is_empty()
 	var has_any_sel: bool = (
-		has_cards or not _selected_groups.is_empty() or not _focused_card_id.is_empty()
+		has_groupable or not _selected_groups.is_empty() or not _focused_card_id.is_empty()
 	)
 	_context_menu.add_item(Loc.t("ref_ctx_add_images"), ContextCmd.ADD_IMAGES)
 	_context_menu.add_item(Loc.t("ref_ctx_paste"), ContextCmd.PASTE_CLIPBOARD)
 	_context_menu.add_separator()
 	_context_menu.add_item(Loc.t("ref_ctx_group"), ContextCmd.GROUP_SELECTED)
 	_context_menu.set_item_disabled(
-		_context_menu.get_item_index(ContextCmd.GROUP_SELECTED), not has_cards
+		_context_menu.get_item_index(ContextCmd.GROUP_SELECTED), not has_groupable
+	)
+	_context_menu.add_item(_loc_t("ref_ctx_align_row", "Align Row"), ContextCmd.ALIGN_ROW)
+	_context_menu.set_item_disabled(
+		_context_menu.get_item_index(ContextCmd.ALIGN_ROW), sel_count < 2
+	)
+	_context_menu.add_item(_loc_t("ref_ctx_tidy_grid", "Tidy Grid"), ContextCmd.TIDY_GRID)
+	_context_menu.set_item_disabled(
+		_context_menu.get_item_index(ContextCmd.TIDY_GRID), sel_count < 2
 	)
 	_context_menu.add_item(Loc.t("ref_ctx_duplicate"), ContextCmd.DUPLICATE_SELECTED)
 	_context_menu.set_item_disabled(
@@ -1478,6 +1660,10 @@ func _on_context_menu_id_pressed(cmd_id: int) -> void:
 			_paste_from_clipboard(_context_world_pos)
 		ContextCmd.GROUP_SELECTED:
 			_group_selected_cards()
+		ContextCmd.ALIGN_ROW:
+			_arrange_selected_items(false)
+		ContextCmd.TIDY_GRID:
+			_arrange_selected_items(true)
 		ContextCmd.DUPLICATE_SELECTED:
 			_duplicate_selected_cards()
 		ContextCmd.DELETE_SELECTED:
@@ -1592,6 +1778,7 @@ func _on_card_clicked(card_id: String, shift_held: bool, ctrl_held: bool, ch_id:
 		_selected_cards[key] = {"ch_id": ch_id, "card_id": card_id}
 	elif not _selected_cards.has(key):
 		_selected_cards.clear()
+		_selected_notes.clear()
 		_selected_groups.clear()
 		_selected_cards[key] = {"ch_id": ch_id, "card_id": card_id}
 	_focused_card_ch_id = ch_id if _selected_cards.has(key) else ""
@@ -1626,6 +1813,7 @@ func _on_group_selected(group_id: String, shift_held: bool, ctrl_held: bool, ch_
 		_selected_groups[key] = {"ch_id": ch_id, "group_id": group_id}
 	elif not _selected_groups.has(key):
 		_selected_cards.clear()
+		_selected_notes.clear()
 		_selected_groups.clear()
 		_selected_groups[key] = {"ch_id": ch_id, "group_id": group_id}
 	_sync_selection_visuals()
@@ -1961,3 +2149,659 @@ func _on_active_chapter_changed(project_id: String, chapter_id: String) -> void:
 ## Re-applies EN/RU localization strings when language toggles.
 func _on_language_changed(_lang_code: String) -> void:
 	_apply_locale()
+
+
+## Looks up a localization key via Loc autoload with a local literal fallback.
+static func _loc_t(key: String, fallback: String) -> String:
+	var val: String = Loc.t(key)
+	if val.is_empty() or val == key:
+		return fallback
+	return val
+
+
+## Auto-detects a compact web link kind slug from `raw_url`.
+static func detect_link_kind(raw_url: String) -> String:
+	var lower: String = raw_url.strip_edges().to_lower()
+	if lower.contains("docs.google.com/spreadsheets"):
+		return "sheets"
+	if lower.contains("docs.google.com/document"):
+		return "docs"
+	if lower.contains("youtube.com") or lower.contains("youtu.be"):
+		return "youtube"
+	if lower.contains("github.com"):
+		return "github"
+	if lower.contains("miro.com"):
+		return "miro"
+	return "web"
+
+
+## Returns display label and badge color for a detected link kind slug.
+static func _link_badge_info(kind: String) -> Dictionary:
+	match kind.to_lower():
+		"sheets":
+			return {"label": _loc_t("ref_badge_sheets", "Sheets"), "color": BADGE_SHEETS_BG}
+		"docs":
+			return {"label": _loc_t("ref_badge_docs", "Docs"), "color": BADGE_DOCS_BG}
+		"youtube":
+			return {"label": _loc_t("ref_badge_youtube", "YouTube"), "color": BADGE_YT_BG}
+		"github":
+			return {"label": _loc_t("ref_badge_github", "GitHub"), "color": BADGE_GH_BG}
+		"miro":
+			return {"label": _loc_t("ref_badge_miro", "Miro"), "color": BADGE_MIRO_BG}
+		_:
+			return {"label": _loc_t("ref_badge_web", "Web"), "color": BADGE_WEB_BG}
+
+
+## Computes horizontal row positions for `rects` separated by `spacing` pixels.
+static func compute_align_row_positions(
+	rects: Array[Rect2], spacing: float = ARRANGE_SPACING
+) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	if rects.is_empty():
+		return out
+	var min_x: float = rects[0].position.x
+	var min_y: float = rects[0].position.y
+	for r: Rect2 in rects:
+		min_x = minf(min_x, r.position.x)
+		min_y = minf(min_y, r.position.y)
+	var cur_x: float = min_x
+	for r: Rect2 in rects:
+		out.append(Vector2(cur_x, min_y))
+		cur_x += r.size.x + spacing
+	return out
+
+
+## Computes tidy grid positions for `rects` using `ceil(sqrt(N))` columns and `spacing` px gaps.
+static func compute_tidy_grid_positions(
+	rects: Array[Rect2], spacing: float = ARRANGE_SPACING
+) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	var count: int = rects.size()
+	if count == 0:
+		return out
+	var min_x: float = rects[0].position.x
+	var min_y: float = rects[0].position.y
+	for r: Rect2 in rects:
+		min_x = minf(min_x, r.position.x)
+		min_y = minf(min_y, r.position.y)
+	var cols: int = maxi(1, int(ceil(sqrt(float(count)))))
+	var row_y: float = min_y
+	var idx: int = 0
+	while idx < count:
+		var cur_x: float = min_x
+		var row_max_h: float = 0.0
+		var col: int = 0
+		while col < cols and idx < count:
+			var r: Rect2 = rects[idx]
+			out.append(Vector2(cur_x, row_y))
+			cur_x += r.size.x + spacing
+			row_max_h = maxf(row_max_h, r.size.y)
+			col += 1
+			idx += 1
+		row_y += row_max_h + spacing
+	return out
+
+
+## Arranges >= 2 selected cards and notes into a row or tidy grid with 16px spacing.
+func _arrange_selected_items(as_grid: bool) -> bool:
+	var items: Array[Control] = []
+	for ck_var: Variant in _selected_cards.keys():
+		var card_var: Variant = _cards_by_key.get(ck_var)
+		if card_var is RefImageCardCls and is_instance_valid(card_var):
+			items.append(card_var as Control)
+	for nk_var: Variant in _selected_notes.keys():
+		var note_var: Variant = _notes_by_key.get(nk_var)
+		if note_var is RefNoteCardCls and is_instance_valid(note_var):
+			items.append(note_var as Control)
+	if items.size() < 2:
+		return false
+	items.sort_custom(func(a: Control, b: Control) -> bool:
+		if absf(a.position.y - b.position.y) > 24.0:
+			return a.position.y < b.position.y
+		return a.position.x < b.position.x
+	)
+	var rects: Array[Rect2] = []
+	for ctrl: Control in items:
+		rects.append(Rect2(ctrl.position, ctrl.size))
+	var positions: Array[Vector2] = (
+		compute_tidy_grid_positions(rects, ARRANGE_SPACING)
+		if as_grid
+		else compute_align_row_positions(rects, ARRANGE_SPACING)
+	)
+	for i: int in range(items.size()):
+		var ctrl: Control = items[i]
+		ctrl.position = positions[i]
+		if ctrl is RefImageCardCls:
+			var card: RefImageCardCls = ctrl
+			_sync_card_dict_geometry(card.chapter_id, card.card_id, card.position, card.size)
+		elif ctrl is RefNoteCardCls:
+			var note: RefNoteCardCls = ctrl
+			_sync_note_dict_data(note.chapter_id, note.note_id, note.to_data(
+				_get_mega_offset(note.chapter_id) if _all_chapters_mode else Vector2.ZERO
+			))
+	_save_project("Ref Board: Tidy Grid" if as_grid else "Ref Board: Align Row")
+	return true
+
+
+## Spawns [RefNoteCard] nodes for every sticky note in `ch`'s ref board.
+func _spawn_chapter_notes(ch: Dictionary, origin: Vector2) -> int:
+	var rb: Dictionary = _get_ref_board(ch)
+	var notes_var: Variant = rb.get("notes")
+	if not (notes_var is Array):
+		return 0
+	var ch_id: String = str(ch.get("id", ""))
+	var notes: Array = notes_var
+	var count: int = 0
+	for item_var: Variant in notes:
+		if not (item_var is Dictionary):
+			continue
+		var d: Dictionary = item_var
+		if str(d.get("id", "")).strip_edges().is_empty():
+			continue
+		_spawn_single_note(ch_id, d, origin)
+		count += 1
+	return count
+
+
+## Instantiates one [RefNoteCard] and connects its edit/drag/menu/delete signals.
+func _spawn_single_note(ch_id: String, d: Dictionary, origin: Vector2) -> RefNoteCardCls:
+	var note: RefNoteCardCls = RefNoteCardCls.new()
+	note.setup(ch_id, d, origin, Callable(_canvas, &"get_zoom"))
+	note.note_changed.connect(_on_note_changed)
+	note.note_deleted.connect(_on_note_deleted)
+	note.note_clicked.connect(_on_note_clicked.bind(ch_id))
+	note.note_drag_delta.connect(_on_note_drag_delta.bind(ch_id))
+	note.note_context_menu_requested.connect(_on_note_context_menu_requested.bind(ch_id))
+	_canvas.get_world_node().add_child(note)
+	_notes_by_key[_make_sel_key(ch_id, note.note_id)] = note
+	return note
+
+
+## Creates and persists a new sticky note at viewport center.
+func _on_add_note_pressed() -> void:
+	if _project.is_empty():
+		return
+	var world_pos: Vector2 = _canvas.screen_to_world(_canvas.size * 0.5)
+	var ch_id: String = _resolve_drop_chapter_id(world_pos.x)
+	var ch: Dictionary = _find_chapter(ch_id)
+	if ch.is_empty():
+		return
+	var origin: Vector2 = _get_mega_offset(ch_id) if _all_chapters_mode else Vector2.ZERO
+	var rel: Vector2 = world_pos - origin
+	var note_data: Dictionary = {
+		"id": _next_uid("note"),
+		"title": _loc_t("ref_note_default_title", "Note"),
+		"body": "",
+		"x": rel.x - 120.0,
+		"y": rel.y - 80.0,
+		"w": 240.0,
+		"h": 160.0,
+		"color": RefNoteCardCls.DEFAULT_COLOR_HEX
+	}
+	var rb: Dictionary = _get_ref_board(ch)
+	var notes_var: Variant = rb.get("notes")
+	var notes: Array = notes_var if notes_var is Array else []
+	rb["notes"] = notes
+	notes.append(note_data)
+	_spawn_single_note(ch_id, note_data, origin)
+	_empty_hint.visible = false
+	_save_project("Ref Board: Add Note")
+
+
+## Writes updated note dictionary fields back into the owning chapter.
+func _sync_note_dict_data(ch_id: String, note_id: String, data: Dictionary) -> void:
+	var ch: Dictionary = _find_chapter(ch_id)
+	if ch.is_empty():
+		return
+	var rb: Dictionary = _get_ref_board(ch)
+	var notes_var: Variant = rb.get("notes")
+	if not (notes_var is Array):
+		return
+	var notes: Array = notes_var
+	for i: int in range(notes.size()):
+		var item_var: Variant = notes[i]
+		if item_var is Dictionary and str((item_var as Dictionary).get("id", "")) == note_id:
+			notes[i] = data
+			return
+
+
+## Saves edited sticky note metadata/geometry and synced sibling positions.
+func _on_note_changed(ch_id: String, note_id: String, _data: Dictionary) -> void:
+	var nkey: String = _make_sel_key(ch_id, note_id)
+	var note_var: Variant = _notes_by_key.get(nkey)
+	if note_var is RefNoteCardCls and is_instance_valid(note_var):
+		var note: RefNoteCardCls = note_var
+		var origin: Vector2 = _get_mega_offset(ch_id) if _all_chapters_mode else Vector2.ZERO
+		_sync_note_dict_data(ch_id, note_id, note.to_data(origin))
+	_save_project("Ref Board: Update Note")
+
+
+## Handles sticky note deletion button.
+func _on_note_deleted(ch_id: String, note_id: String) -> void:
+	if _remove_note_data_and_node(ch_id, note_id):
+		_save_project("Ref Board: Delete Note")
+
+
+## Removes a sticky note dictionary and its live canvas node.
+func _remove_note_data_and_node(ch_id: String, note_id: String) -> bool:
+	var nkey: String = _make_sel_key(ch_id, note_id)
+	_selected_notes.erase(nkey)
+	var removed: bool = false
+	var ch: Dictionary = _find_chapter(ch_id)
+	if not ch.is_empty():
+		var rb: Dictionary = _get_ref_board(ch)
+		var notes_var: Variant = rb.get("notes")
+		if notes_var is Array:
+			var notes: Array = notes_var
+			for i: int in range(notes.size() - 1, -1, -1):
+				var item_var: Variant = notes[i]
+				if item_var is Dictionary and str((item_var as Dictionary).get("id", "")) == note_id:
+					notes.remove_at(i)
+					removed = true
+					break
+	var note_var: Variant = _notes_by_key.get(nkey)
+	_notes_by_key.erase(nkey)
+	if note_var is RefNoteCardCls and is_instance_valid(note_var):
+		var note: RefNoteCardCls = note_var
+		var world: Control = _canvas.get_world_node()
+		if note.get_parent() == world:
+			world.remove_child(note)
+		note.queue_free()
+	_empty_hint.visible = (
+		_cards_by_key.is_empty() and _notes_by_key.is_empty() and _groups_by_key.is_empty()
+	)
+	_update_group_button_state()
+	return removed
+
+
+## Updates selection state when a sticky note is clicked.
+func _on_note_clicked(note_id: String, shift_held: bool, ctrl_held: bool, ch_id: String) -> void:
+	var key: String = _make_sel_key(ch_id, note_id)
+	if ctrl_held:
+		if _selected_notes.has(key):
+			_selected_notes.erase(key)
+		else:
+			_selected_notes[key] = {"ch_id": ch_id, "note_id": note_id}
+	elif shift_held:
+		_selected_notes[key] = {"ch_id": ch_id, "note_id": note_id}
+	elif not _selected_notes.has(key):
+		_selected_cards.clear()
+		_selected_notes.clear()
+		_selected_groups.clear()
+		_selected_notes[key] = {"ch_id": ch_id, "note_id": note_id}
+	_sync_selection_visuals()
+
+
+## Translates selected sibling cards/notes when dragging a selected note.
+func _on_note_drag_delta(note_id: String, world_delta: Vector2, ch_id: String) -> void:
+	var dragged_key: String = _make_sel_key(ch_id, note_id)
+	if not _selected_notes.has(dragged_key):
+		return
+	for nk_var: Variant in _selected_notes.keys():
+		if str(nk_var) == dragged_key:
+			continue
+		var other_var: Variant = _notes_by_key.get(nk_var)
+		if other_var is RefNoteCardCls and is_instance_valid(other_var):
+			(other_var as RefNoteCardCls).position += world_delta
+	for ck_var: Variant in _selected_cards.keys():
+		var card_var: Variant = _cards_by_key.get(ck_var)
+		if card_var is RefImageCardCls and is_instance_valid(card_var):
+			(card_var as RefImageCardCls).position += world_delta
+
+
+## Opens canvas context menu anchored to a right-clicked sticky note.
+func _on_note_context_menu_requested(
+	_note_id: String, world_pos: Vector2, _ch_id: String
+) -> void:
+	var screen_pos: Vector2 = _canvas.world_to_screen(world_pos)
+	_on_canvas_context_menu(screen_pos, world_pos)
+
+
+## Builds the floating status toast label over the canvas.
+func _build_status_toast() -> void:
+	_status_toast = Label.new()
+	_status_toast.visible = false
+	_status_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_status_toast.add_theme_stylebox_override(
+		&"normal",
+		ThemeBuilderCls.make_flat_box(
+			Color(0.086, 0.102, 0.125, 0.94), ThemeBuilderCls.ACCENT, 5, 10, 6
+		)
+	)
+	_status_toast.add_theme_color_override(&"font_color", Color.WHITE)
+	_status_toast.add_theme_font_size_override(&"font_size", 12)
+	_status_toast.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_status_toast.offset_right = -12.0
+	_status_toast.offset_bottom = -12.0
+	_status_toast.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_status_toast.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_canvas.get_parent().add_child(_status_toast)
+	_toast_timer = Timer.new()
+	_toast_timer.wait_time = 4.0
+	_toast_timer.one_shot = true
+	_toast_timer.timeout.connect(func() -> void:
+		if _status_toast != null:
+			_status_toast.visible = false
+	)
+	add_child(_toast_timer)
+
+
+## Shows a transient status message toast at bottom-right of the canvas.
+func _show_status_toast(msg: String) -> void:
+	if _status_toast == null:
+		return
+	_status_toast.text = msg
+	_status_toast.visible = true
+	if _toast_timer != null:
+		_toast_timer.start()
+
+
+## Builds the compact AcceptDialog for adding web link references.
+func _build_link_dialog() -> void:
+	_link_dialog = AcceptDialog.new()
+	_link_dialog.title = _loc_t("ref_add_link_dialog_title", "Add Web Link Reference")
+	_link_dialog.size = Vector2i(420, 230)
+	_link_dialog.confirmed.connect(_on_link_dialog_confirmed)
+
+	var vbox: VBoxContainer = VBoxContainer.new()
+	vbox.add_theme_constant_override(&"separation", 6)
+	_link_dialog.add_child(vbox)
+
+	var title_lbl: Label = Label.new()
+	title_lbl.text = _loc_t("ref_link_title_lbl", "Title")
+	vbox.add_child(title_lbl)
+	_link_title_edit = LineEdit.new()
+	_link_title_edit.placeholder_text = "Design Sheet"
+	vbox.add_child(_link_title_edit)
+
+	var url_lbl: Label = Label.new()
+	url_lbl.text = _loc_t("ref_link_url_lbl", "URL")
+	vbox.add_child(url_lbl)
+	_link_url_edit = LineEdit.new()
+	_link_url_edit.placeholder_text = "https://..."
+	vbox.add_child(_link_url_edit)
+
+	var notes_lbl: Label = Label.new()
+	notes_lbl.text = _loc_t("ref_link_notes_lbl", "Notes")
+	vbox.add_child(notes_lbl)
+	_link_notes_edit = LineEdit.new()
+	_link_notes_edit.placeholder_text = Loc.t("ref_short_note_ph")
+	vbox.add_child(_link_notes_edit)
+
+	_link_err_lbl = Label.new()
+	_link_err_lbl.visible = false
+	_link_err_lbl.add_theme_color_override(&"font_color", Color(0.97, 0.44, 0.44, 1.0))
+	_link_err_lbl.add_theme_font_size_override(&"font_size", 12)
+	vbox.add_child(_link_err_lbl)
+	add_child(_link_dialog)
+
+
+## Opens the compact `+ Add Link` dialog reset to empty fields.
+func _on_add_link_pressed() -> void:
+	if _link_dialog == null:
+		return
+	_link_title_edit.text = ""
+	_link_url_edit.text = ""
+	_link_notes_edit.text = ""
+	_link_err_lbl.visible = false
+	FocusLifecycleCls.open_modal(_link_dialog, _link_url_edit, _add_link_btn)
+
+
+## Validates URL and saves a new web link entry into the active chapter.
+func _on_link_dialog_confirmed() -> void:
+	var raw_url: String = _link_url_edit.text.strip_edges()
+	if not SafeLauncherCls.is_valid_web_url(raw_url):
+		_link_err_lbl.text = _loc_t(
+			"ref_link_invalid_url", "Enter a valid http:// or https:// URL."
+		)
+		_link_err_lbl.visible = true
+		UIFeedbackCls.popup_clamped(_link_dialog, Vector2i(420, 230))
+		return
+	var ch_id: String = str(ProjectSchemaCls.get_active_chapter(_project).get("id", ""))
+	if ch_id.is_empty():
+		return
+	var ch: Dictionary = _find_chapter(ch_id)
+	if ch.is_empty():
+		return
+	var title_val: String = _link_title_edit.text.strip_edges()
+	if title_val.is_empty():
+		title_val = raw_url
+	var kind: String = detect_link_kind(raw_url)
+	var rb: Dictionary = _get_ref_board(ch)
+	var links_var: Variant = rb.get("links")
+	var links: Array = links_var if links_var is Array else []
+	rb["links"] = links
+	links.append({
+		"id": _next_uid("lnk"),
+		"title": title_val,
+		"url": raw_url,
+		"kind": kind,
+		"notes": _link_notes_edit.text.strip_edges()
+	})
+	_save_project("Ref Board: Add Link")
+	_rebuild_media_list()
+
+
+## Builds one sidebar row for a web link reference with badge, open, copy, and delete.
+func _build_link_row(
+	ch_id: String, ch_tag: String, lk: Dictionary, show_tag: bool
+) -> PanelContainer:
+	var l_id: String = str(lk.get("id", ""))
+	var raw_url: String = str(lk.get("url", ""))
+	var kind: String = str(lk.get("kind", detect_link_kind(raw_url)))
+	var title: String = str(lk.get("title", raw_url))
+	var notes: String = str(lk.get("notes", ""))
+	var info: Dictionary = _link_badge_info(kind)
+	var badge_bg: Color = info.get("color", BADGE_WEB_BG)
+
+	var row_panel: PanelContainer = PanelContainer.new()
+	row_panel.add_theme_stylebox_override(
+		&"panel", ThemeBuilderCls.make_flat_box(
+			ThemeBuilderCls.BG_BASE, ThemeBuilderCls.BORDER, 4, 6, 6
+		)
+	)
+	var vbox: VBoxContainer = VBoxContainer.new()
+	vbox.add_theme_constant_override(&"separation", 4)
+	row_panel.add_child(vbox)
+
+	var top: HBoxContainer = HBoxContainer.new()
+	top.add_theme_constant_override(&"separation", 4)
+	vbox.add_child(top)
+
+	var badge: Label = Label.new()
+	badge.text = str(info.get("label", "Web"))
+	badge.add_theme_stylebox_override(
+		&"normal", ThemeBuilderCls.make_flat_box(badge_bg, badge_bg, 3, 5, 1)
+	)
+	badge.add_theme_font_size_override(&"font_size", 12)
+	badge.add_theme_color_override(&"font_color", Color.WHITE)
+	top.add_child(badge)
+
+	var title_btn: Button = Button.new()
+	title_btn.text = title
+	title_btn.tooltip_text = raw_url
+	title_btn.disabled = not SafeLauncherCls.is_valid_web_url(raw_url)
+	title_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_btn.clip_text = true
+	title_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	title_btn.add_theme_font_size_override(&"font_size", 12)
+	title_btn.pressed.connect(func() -> void: SafeLauncherCls.open_web_url(raw_url))
+	top.add_child(title_btn)
+
+	if show_tag:
+		var pill: Label = Label.new()
+		pill.text = ch_tag
+		pill.add_theme_stylebox_override(
+			&"normal", ThemeBuilderCls.make_flat_box(
+				Color(0.18, 0.28, 0.48, 0.9), ThemeBuilderCls.ACCENT, 3, 4, 1
+			)
+		)
+		pill.add_theme_font_size_override(&"font_size", 12)
+		pill.add_theme_color_override(&"font_color", Color.WHITE)
+		top.add_child(pill)
+
+	var copy_btn: Button = Button.new()
+	copy_btn.text = "⧉"
+	copy_btn.custom_minimum_size = Vector2(24.0, 22.0)
+	copy_btn.tooltip_text = _loc_t("ref_link_copy_tip", "Copy URL")
+	copy_btn.pressed.connect(func() -> void:
+		DisplayServer.clipboard_set(raw_url)
+		_show_status_toast(_loc_t("ref_link_copied", "URL copied"))
+	)
+	top.add_child(copy_btn)
+
+	var del_btn: Button = Button.new()
+	del_btn.text = "✕"
+	del_btn.custom_minimum_size = Vector2(24.0, 22.0)
+	del_btn.tooltip_text = Loc.t("delete_btn")
+	RefImageCardCls.apply_delete_style(del_btn)
+	del_btn.pressed.connect(func() -> void: _on_link_deleted(ch_id, l_id))
+	top.add_child(del_btn)
+
+	if not notes.is_empty():
+		var note_lbl: Label = Label.new()
+		note_lbl.text = notes
+		note_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		note_lbl.add_theme_color_override(&"font_color", ThemeBuilderCls.TEXT_MUTED)
+		note_lbl.add_theme_font_size_override(&"font_size", 11)
+		vbox.add_child(note_lbl)
+	return row_panel
+
+
+## Deletes a web link entry from the owning chapter and refreshes the sidebar.
+func _on_link_deleted(ch_id: String, link_id: String) -> void:
+	var ch: Dictionary = _find_chapter(ch_id)
+	if ch.is_empty():
+		return
+	var rb: Dictionary = _get_ref_board(ch)
+	var links_var: Variant = rb.get("links")
+	if not (links_var is Array):
+		return
+	var links: Array = links_var
+	for i: int in range(links.size() - 1, -1, -1):
+		var item_var: Variant = links[i]
+		if item_var is Dictionary and str((item_var as Dictionary).get("id", "")) == link_id:
+			links.remove_at(i)
+			_save_project("Ref Board: Delete Link")
+			_rebuild_media_list()
+			return
+
+
+## Scans active chapter (or all chapters) for missing/external media and queues copies.
+func _on_rescan_copy_pressed() -> void:
+	if _project.is_empty():
+		return
+	var pid: String = DataStore.active_project_id
+	var copied: int = 0
+	var missing: Array[Dictionary] = []
+	var chapters: Array = (
+		_get_chapters() if _all_chapters_mode
+		else [ProjectSchemaCls.get_active_chapter(_project)]
+	)
+	var project_media_prefix: String = "%s/%s/" % [DataStore.PROJECT_MEDIA_DIR, pid]
+	for ch_var: Variant in chapters:
+		if not (ch_var is Dictionary):
+			continue
+		var ch: Dictionary = ch_var
+		var ch_id: String = str(ch.get("id", ""))
+		var rb: Dictionary = _get_ref_board(ch)
+		for spec: Array in [["images", "image"], ["media_refs", "media"]]:
+			var list_key: String = str(spec[0])
+			var item_kind: String = str(spec[1])
+			var list_var: Variant = rb.get(list_key)
+			if not (list_var is Array):
+				continue
+			for item_var: Variant in (list_var as Array):
+				if not (item_var is Dictionary):
+					continue
+				var d: Dictionary = item_var
+				var raw_path: String = str(d.get("path", "")).strip_edges()
+				if raw_path.is_empty():
+					continue
+				if raw_path.begins_with(project_media_prefix):
+					var local_abs: String = ProjectSettings.globalize_path(raw_path)
+					if FileAccess.file_exists(local_abs):
+						continue
+				var abs_path: String = ProjectSettings.globalize_path(raw_path)
+				if FileAccess.file_exists(abs_path):
+					var res: Dictionary = _media_loader.queue_project_media_copy(
+						raw_path, pid, DataStore.PROJECT_MEDIA_DIR, ch_id,
+						str(d.get("id", "")), item_kind
+					)
+					if bool(res.get("queued", false)):
+						copied += 1
+						set_process(true)
+				else:
+					missing.append({
+						"ch_id": ch_id,
+						"item_id": str(d.get("id", "")),
+						"item_kind": item_kind,
+						"dict": d,
+						"filename": raw_path.get_file()
+					})
+	if not missing.is_empty():
+		_pending_rescan_copied = copied
+		_pending_rescan_missing = missing
+		FocusLifecycleCls.open_modal(_rescan_dir_dialog, null, _rescan_copy_btn)
+		return
+	var fmt: String = _loc_t("ref_rescan_status_fmt", "Copied %d, Re-linked %d, Missing %d")
+	_show_status_toast(fmt % [copied, 0, 0])
+
+
+## Re-links missing media files by filename inside the user-selected search folder.
+func _on_rescan_dir_selected(dir_path: String) -> void:
+	var pid: String = DataStore.active_project_id
+	var copied: int = _pending_rescan_copied
+	var relinked: int = 0
+	var still_missing: int = 0
+	var index_map: Dictionary = _index_folder_by_filename(dir_path)
+	for entry: Dictionary in _pending_rescan_missing:
+		var fname: String = str(entry.get("filename", "")).to_lower()
+		if not index_map.has(fname):
+			still_missing += 1
+			continue
+		var found_abs: String = str(index_map.get(fname, ""))
+		var d: Dictionary = entry.get("dict")
+		d["path"] = found_abs
+		relinked += 1
+		var res: Dictionary = _media_loader.queue_project_media_copy(
+			found_abs, pid, DataStore.PROJECT_MEDIA_DIR,
+			str(entry.get("ch_id", "")), str(entry.get("item_id", "")),
+			str(entry.get("item_kind", "image"))
+		)
+		if bool(res.get("queued", false)):
+			copied += 1
+			set_process(true)
+	_pending_rescan_copied = 0
+	_pending_rescan_missing.clear()
+	if relinked > 0:
+		_save_project("Ref Board: Rescan & Re-link")
+		_rebuild_canvas(false)
+		_rebuild_media_list()
+	var fmt: String = _loc_t("ref_rescan_status_fmt", "Copied %d, Re-linked %d, Missing %d")
+	_show_status_toast(fmt % [copied, relinked, still_missing])
+
+
+## Recursively indexes files inside `root_dir` keyed by lowercase filename.
+static func _index_folder_by_filename(root_dir: String) -> Dictionary:
+	var out: Dictionary = {}
+	var stack: Array[String] = [root_dir]
+	while not stack.is_empty():
+		var cur: String = stack.pop_back()
+		var da: DirAccess = DirAccess.open(cur)
+		if da == null:
+			continue
+		da.list_dir_begin()
+		var entry: String = da.get_next()
+		while not entry.is_empty():
+			if entry != "." and entry != "..":
+				var full: String = cur.path_join(entry)
+				if da.current_is_dir():
+					stack.append(full)
+				else:
+					var key: String = entry.to_lower()
+					if not out.has(key):
+						out[key] = full
+			entry = da.get_next()
+		da.list_dir_end()
+	return out
