@@ -184,10 +184,14 @@ static func auto_uppercase_scene_prefix(line: String, col: int) -> Dictionary:
 static func compute_line_context(lines: PackedStringArray, line_idx: int) -> Dictionary:
 	if line_idx <= 0:
 		return {"prev_blank": true, "in_dialogue": false}
-	if lines[line_idx - 1].strip_edges().is_empty():
+	var prev_trim: String = lines[line_idx - 1].strip_edges()
+	if prev_trim.is_empty() or ScreenplayModelCls.is_continuous_beat_divider(prev_trim):
 		return {"prev_blank": true, "in_dialogue": false}
 	var block_start: int = line_idx - 1
-	while block_start > 0 and not lines[block_start - 1].strip_edges().is_empty():
+	while block_start > 0:
+		var cand: String = lines[block_start - 1].strip_edges()
+		if cand.is_empty() or ScreenplayModelCls.is_continuous_beat_divider(cand):
+			break
 		block_start -= 1
 	var in_dlg: bool = ScreenplayModelCls.is_character_cue(lines[block_start].strip_edges(), true)
 	for k: int in range(block_start + 1, line_idx):

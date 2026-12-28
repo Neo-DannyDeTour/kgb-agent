@@ -152,6 +152,36 @@ const STRINGS_V2: Dictionary = {
 	},
 	"script_current_beat_btn": {"en": "Current Beat", "ru": "Текущий бит"},
 	"script_full_script_btn": {"en": "Full Script", "ru": "Весь сценарий"},
+	"script_mode_single_btn": {"en": "Single Beat", "ru": "Один бит"},
+	"script_mode_continuous_btn": {"en": "Continuous", "ru": "Непрерывно"},
+	"script_continuous_divider_err_missing": {
+		"en": "Save blocked: beat divider missing or modified (%s). Press Undo or click Restore Dividers.",
+		"ru": "Сохранение заблокировано: разделитель бита удалён или изменён (%s). Нажмите Отменить или Восстановить разделители."
+	},
+	"script_continuous_divider_err_duplicate": {
+		"en": "Save blocked: duplicate beat divider (%s). Press Undo or click Restore Dividers.",
+		"ru": "Сохранение заблокировано: дубликат разделителя бита (%s). Нажмите Отменить или Восстановить разделители."
+	},
+	"script_continuous_divider_err_reordered": {
+		"en": "Save blocked: beat dividers were reordered. Press Undo or click Restore Dividers.",
+		"ru": "Сохранение заблокировано: порядок разделителей битов нарушен. Нажмите Отменить или Восстановить разделители."
+	},
+	"script_continuous_divider_err_leading": {
+		"en": "Save blocked: text found above the first beat divider. Press Undo or click Restore Dividers.",
+		"ru": "Сохранение заблокировано: обнаружен текст выше первого разделителя бита. Нажмите Отменить или Восстановить разделители."
+	},
+	"script_continuous_divider_err_generic": {
+		"en": "Save blocked: beat dividers are invalid. Press Undo or click Restore Dividers.",
+		"ru": "Сохранение заблокировано: разделители битов повреждены. Нажмите Отменить или Восстановить разделители."
+	},
+	"script_continuous_recover_btn": {
+		"en": "Restore Dividers",
+		"ru": "Восстановить разделители"
+	},
+	"script_continuous_recovered_status": {
+		"en": "Beat dividers restored.",
+		"ru": "Разделители битов восстановлены."
+	},
 	"script_prev_btn": {"en": "Prev Beat", "ru": "Пред. бит"},
 	"script_next_btn": {"en": "Next Beat", "ru": "След. бит"},
 	"ref_all_chapters_btn": {"en": "All Chapters", "ru": "Все главы"},

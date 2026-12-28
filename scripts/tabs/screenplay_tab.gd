@@ -64,6 +64,7 @@ const PREVIEW_DEBOUNCE_SEC: float = 0.15
 const SEARCH_DEBOUNCE_SEC: float = 0.15
 const AI_FLUSH_INTERVAL_SEC: float = 0.06
 const AUTOCOMPLETE_DEBOUNCE_SEC: float = 0.25
+const CARET_BEAT_DEBOUNCE_SEC: float = 0.08
 const NAV_ROW: String = "RootVBox/MainSplit/OutlinePanel/OutlineVBox/NavBtnRow/"
 const ED_VB: String = "RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorCenterMargin/EditorVBox/"
 const TP_VB: String = ED_VB + "TitleCreditsScroll/TitleCreditsVBox/"
@@ -144,6 +145,9 @@ var _dirty_title: bool = false
 var _dirty_script: bool = false
 var _dirty_title_page: bool = false
 var _title_page_selected: bool = false
+var _continuous_mode: bool = false
+var _continuous_divider_error: bool = false
+var _continuous_last_valid_text: String = ""
 var _structure_dirty: bool = false
 var _reparenting: bool = false
 var _split_mode_active: bool = false
@@ -187,6 +191,7 @@ var _preview_debounce_timer: Timer = null
 var _search_debounce_timer: Timer = null
 var _ai_flush_timer: Timer = null
 var _autocomplete_debounce_timer: Timer = null
+var _caret_beat_debounce_timer: Timer = null
 var _renumber_all_btn: Button = null
 var _import_append_btn: Button = null
 var _diag_panel: DiagnosticsPanelCls = null
@@ -198,6 +203,8 @@ var _pending_proposals: Dictionary = {}
 @onready var _scope_opt: OptionButton = $RootVBox/TopBar/TopRow/ScopeOption
 @onready var _renumber_btn: Button = $RootVBox/TopBar/TopRow/RenumberBtn
 @onready var _preview_toggle_btn: Button = $RootVBox/TopBar/TopRow/PreviewToggleBtn
+@onready var _single_mode_btn: Button = $RootVBox/TopBar/TopRow/SingleBeatModeBtn
+@onready var _continuous_mode_btn: Button = $RootVBox/TopBar/TopRow/ContinuousModeBtn
 @onready var _history_undo_btn: Button = $RootVBox/TopBar/TopRow/HistoryUndoBtn
 @onready var _page_count_badge: Label = $RootVBox/TopBar/TopRow/PageCountBadge
 @onready var _import_btn: Button = $RootVBox/TopBar/TopRow/ImportScriptBtn
@@ -284,6 +291,9 @@ var _pending_proposals: Dictionary = {}
 @onready var _script_edit: CodeEdit = get_node(ED_VB + "ScriptEdit") as CodeEdit
 @onready var _status_lbl: Label = get_node(ED_VB + "StatusRow/StatusLabel") as Label
 @onready var _open_settings_btn: Button = get_node(ED_VB + "StatusRow/OpenSettingsBtn") as Button
+@onready var _recover_dividers_btn: Button = (
+	get_node(ED_VB + "StatusRow/RecoverDividersBtn") as Button
+)
 @onready var _preview_panel: PanelContainer = $RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel
 @onready var _preview_title_lbl: Label = get_node(PV_HDR + "PreviewTitleLabel") as Label
 @onready var _mode_beat_btn: Button = get_node(PV_HDR + "ModeBeatBtn") as Button
@@ -386,6 +396,9 @@ func _setup_timers() -> void:
 	_autocomplete_debounce_timer = _make_timer(
 		AUTOCOMPLETE_DEBOUNCE_SEC, _on_autocomplete_debounce_timeout
 	)
+	_caret_beat_debounce_timer = _make_timer(
+		CARET_BEAT_DEBOUNCE_SEC, _on_caret_beat_debounce_timeout
+	)
 func _make_timer(wait_sec: float, cb: Callable) -> Timer:
 	var t: Timer = Timer.new()
 	t.one_shot = true
@@ -396,7 +409,8 @@ func _make_timer(wait_sec: float, cb: Callable) -> Timer:
 func _stop_all_timers() -> void:
 	var timers: Array[Timer] = [
 		_preview_debounce_timer, _search_debounce_timer,
-		_ai_flush_timer, _autocomplete_debounce_timer
+		_ai_flush_timer, _autocomplete_debounce_timer,
+		_caret_beat_debounce_timer
 	]
 	for t: Timer in timers:
 		if t != null:
@@ -440,6 +454,8 @@ func _handle_format_shortcut(action_name: StringName) -> bool:
 ## Flushes all dirty screenplay fields and clarifies local editor undo vs project history undo.
 func _handle_save_shortcut() -> void:
 	var saved_any: bool = _flush_all_dirty()
+	if _continuous_mode and _continuous_divider_error:
+		return
 	if _script_edit.has_focus():
 		_set_status(ShortcutHelperCls.format_shortcut(Loc.t("script_saved_editor_hint")), false)
 	elif not saved_any:
@@ -458,6 +474,7 @@ func _set_editor_font_size(target_size: int) -> void:
 func _verify_invariants() -> void:
 	assert(_outline_toggle_btn != null and _scope_opt != null and _renumber_btn != null)
 	assert(_preview_toggle_btn != null and _export_menu_btn != null and _search_edit != null)
+	assert(_single_mode_btn != null and _continuous_mode_btn != null and _recover_dividers_btn != null)
 	assert(_beat_list != null and _prev_btn != null and _next_btn != null and _empty_hint != null)
 	assert(_seq_edit != null and _title_edit != null and _coord_badge != null)
 	assert(_outline_new_beat_btn != null and _new_beat_btn != null and _editor_center_margin != null)
@@ -480,6 +497,9 @@ func _connect_ui_signals() -> void:
 	ThemeBuilder.bind_option_tooltip(_scope_opt)
 	_renumber_btn.pressed.connect(_on_renumber_pressed)
 	_preview_toggle_btn.toggled.connect(_on_preview_toggled)
+	_single_mode_btn.pressed.connect(func() -> void: _set_editor_mode(false))
+	_continuous_mode_btn.pressed.connect(func() -> void: _set_editor_mode(true))
+	_recover_dividers_btn.pressed.connect(_on_recover_dividers_pressed)
 	_history_undo_btn.pressed.connect(func() -> void: DataStore.undo_project())
 	visibility_changed.connect(_on_visibility_changed)
 	_import_btn.pressed.connect(_on_import_pressed)
@@ -512,6 +532,7 @@ func _connect_ui_signals() -> void:
 	_inline_tp_notes_edit.focus_exited.connect(_commit_inline_title_page)
 	TextEditFocusHelperCls.install_tab_traversal(_inline_tp_notes_edit)
 	_script_edit.text_changed.connect(_on_script_text_changed)
+	_script_edit.caret_changed.connect(_on_script_caret_changed)
 	_script_edit.focus_exited.connect(_commit_script_edit)
 	_script_edit.gui_input.connect(_on_script_gui_input)
 	_script_edit.code_completion_requested.connect(_on_code_completion_requested)
@@ -538,6 +559,7 @@ func _connect_ui_signals() -> void:
 	)
 	_mode_beat_btn.pressed.connect(func() -> void: _set_preview_mode(false))
 	_mode_full_btn.pressed.connect(func() -> void: _set_preview_mode(true))
+	_preview_rich.meta_clicked.connect(_on_preview_meta_clicked)
 	_tp_dialog.confirmed.connect(_on_title_page_confirmed)
 	FocusLifecycleCls.register_dialog_line_edits(
 		_tp_dialog, [
@@ -637,6 +659,9 @@ func _apply_localization() -> void:
 	_scope_lbl.text = Loc.t("chapter_lbl")
 	_renumber_btn.text = Loc.t("script_renumber_btn")
 	_preview_toggle_btn.text = Loc.t("script_preview_btn")
+	_single_mode_btn.text = Loc.t("script_mode_single_btn")
+	_continuous_mode_btn.text = Loc.t("script_mode_continuous_btn")
+	_recover_dividers_btn.text = Loc.t("script_continuous_recover_btn")
 	_history_undo_btn.text = Loc.t("history_undo_action_btn")
 	_history_undo_btn.tooltip_text = Loc.t("history_undo_action_tip")
 	_import_btn.text = Loc.t("script_import_btn")
@@ -744,6 +769,8 @@ func _reload_project(
 	_autocomplete_delta_dirty = false
 	_ai_pending_tokens_buf.clear()
 	_ai_editor_initialized = false
+	_clear_continuous_divider_error()
+	_continuous_last_valid_text = ""
 	if project_id.is_empty():
 		_project = {}
 		_current_beat = {}
@@ -858,7 +885,10 @@ func _rebuild_beat_list(
 		return
 	var keep_dirty: bool = preserve_dirty and preserve_selection and restore_idx >= 0
 	_title_page_selected = false
-	_load_beat_into_editor(_filtered_beats[target_idx], keep_dirty)
+	if _continuous_mode:
+		_load_continuous_buffer(_get_beat_key(_filtered_beats[target_idx]), keep_dirty)
+	else:
+		_load_beat_into_editor(_filtered_beats[target_idx], keep_dirty)
 ## Returns true if `beat` or its script matches the lowercase search substring `query`.
 func _beat_matches_query(
 	beat: Dictionary, beat_scripts: Dictionary, query: String, heading_label: String = ""
@@ -1038,6 +1068,8 @@ func _commit_seq_edit() -> bool:
 	var saved: bool = _commit_cell_field("seq_code", clean_seq, "Edit SEQ code (%s)" % clean_seq)
 	if saved:
 		_patch_full_preview_cache_beat(_current_beat, {"seq_code": clean_seq})
+		if _continuous_mode:
+			_update_continuous_divider_line(_current_beat)
 	if saved and ScreenplayModelCls.detect_seq_drift(ch):
 		_set_status(Loc.t("seq_drift_notice"), false)
 	_refresh_preview()
@@ -1053,6 +1085,8 @@ func _commit_title_edit() -> bool:
 	)
 	if saved:
 		_patch_full_preview_cache_beat(_current_beat, {"custom_title": clean_title})
+		if _continuous_mode:
+			_update_continuous_divider_line(_current_beat)
 	_refresh_preview()
 	return saved
 
@@ -1060,6 +1094,8 @@ func _commit_title_edit() -> bool:
 func _commit_script_edit(custom_label: String = "") -> bool:
 	if not _dirty_script or _loading_ui or _current_beat.is_empty():
 		return false
+	if _continuous_mode:
+		return _commit_continuous_script_edit(custom_label)
 	_dirty_script = false
 	var pid: String = DataStore.active_project_id
 	if pid.is_empty():
@@ -1099,6 +1135,77 @@ func _commit_script_edit(custom_label: String = "") -> bool:
 	_patch_full_preview_cache_beat(_current_beat)
 	_run_fountain_diagnostics(new_text)
 	_refresh_autocomplete_active_delta(new_text)
+	_refresh_page_estimate()
+	return not saved.is_empty()
+
+
+## Splits the continuous buffer and persists all modified beats in one atomic history snapshot.
+func _commit_continuous_script_edit(custom_label: String = "") -> bool:
+	var pid: String = DataStore.active_project_id
+	if pid.is_empty() or _filtered_beats.is_empty():
+		return false
+	var parsed: Dictionary = ScreenplayModelCls.split_continuous_buffer(
+		_script_edit.text, _filtered_beats
+	)
+	if not bool(parsed.get("ok", false)):
+		_set_continuous_divider_error(parsed)
+		return false
+	_clear_continuous_divider_error()
+	_continuous_last_valid_text = _script_edit.text
+	_dirty_script = false
+	var bodies_var: Variant = parsed.get("bodies")
+	var bodies: Dictionary = bodies_var if bodies_var is Dictionary else {}
+	var beat_scripts: Dictionary = _ensure_beat_scripts_dict()
+	var changed_beats: Array[Dictionary] = []
+	var changed_bodies: Dictionary = {}
+	for beat: Dictionary in _filtered_beats:
+		var skey: String = _get_beat_key(beat)
+		if not bodies.has(skey):
+			continue
+		var new_body: String = str(bodies[skey])
+		var old_body: String = _get_script_text_from_dict(beat_scripts, skey)
+		if old_body != new_body:
+			beat_scripts[skey] = new_body
+			changed_beats.append(beat)
+			changed_bodies[skey] = new_body
+	if changed_beats.is_empty():
+		_refresh_page_estimate()
+		return false
+	var label: String = custom_label
+	if label.is_empty():
+		if changed_beats.size() == 1:
+			label = "Edit script (SEQ. %s)" % str(changed_beats[0].get("seq_code", ""))
+		else:
+			label = "Edit script (%d beats)" % changed_beats.size()
+	var saved: String = DataStore.save_project(
+		pid, {"script": _project["script"]}, label, SOURCE_TAB
+	)
+	if not saved.is_empty():
+		_set_status(Loc.t("script_saved_fmt") % label, false)
+	var active_key: String = _get_beat_key(_current_beat)
+	for c_beat: Dictionary in changed_beats:
+		var c_key: String = _get_beat_key(c_beat)
+		var c_body: String = str(changed_bodies.get(c_key, ""))
+		var eff_body: String = c_body.strip_edges()
+		if eff_body.is_empty():
+			var cell: Dictionary = _get_cell_in_project(_project, c_beat)
+			var resolved: Dictionary = ScreenplayModelCls.resolve_beat_content(
+				{
+					"chapter_id": str(c_beat.get("chapter_id", "")),
+					"beat_uid": str(c_beat.get("beat_uid", "")),
+					"synopsis": cell.get("synopsis", c_beat.get("synopsis", "")),
+					"notes": cell.get("notes", c_beat.get("notes", ""))
+				},
+				beat_scripts
+			)
+			eff_body = str(resolved.get("unified_body", ""))
+		_patch_page_estimate_cache_beat(c_beat, eff_body)
+		_patch_full_preview_cache_beat(c_beat)
+		if c_key != active_key and _autocomplete != null:
+			_autocomplete.call(&"update_cached_beat", _project, c_key, c_body)
+	var active_body: String = _get_active_beat_editor_body()
+	_run_fountain_diagnostics(active_body)
+	_refresh_autocomplete_active_delta(active_body)
 	_refresh_page_estimate()
 	return not saved.is_empty()
 
@@ -1295,7 +1402,32 @@ func _render_full_script_preview_cached() -> String:
 				entry["dirty"] = false
 	var beat_override: Dictionary = {}
 	var override_by_index: Dictionary = {}
-	if not _current_beat.is_empty() and (_dirty_script or _dirty_seq or _dirty_title):
+	if _continuous_mode and not _filtered_beats.is_empty() and (_dirty_script or _dirty_seq or _dirty_title):
+		beat_override = _collect_continuous_dirty_overrides()
+		var key_map_var: Variant = _full_preview_cache.get("key_to_indices")
+		if key_map_var is Dictionary and entries_var is Array:
+			var entries: Array = entries_var
+			var key_map: Dictionary = key_map_var
+			for ov_k_var: Variant in beat_override.keys():
+				var ov_k: String = str(ov_k_var)
+				var idx_arr_var: Variant = key_map.get(ov_k)
+				if not (idx_arr_var is Array):
+					continue
+				for idx_var: Variant in (idx_arr_var as Array):
+					var idx: int = int(idx_var)
+					if idx < 0 or idx >= entries.size():
+						continue
+					var entry_var: Variant = entries[idx]
+					if not (entry_var is Dictionary):
+						continue
+					var entry_beat_var: Variant = (entry_var as Dictionary).get("beat")
+					if not (entry_beat_var is Dictionary):
+						continue
+					var ov_rendered: Dictionary = ScreenplayModelCls.render_beat_preview_bbcode(
+						entry_beat_var as Dictionary, beat_scripts, _full_preview_lang, beat_override
+					)
+					override_by_index[idx] = ov_rendered
+	elif not _current_beat.is_empty() and (_dirty_script or _dirty_seq or _dirty_title):
 		var ov_key: String = _get_beat_key(_current_beat)
 		beat_override = {
 			"key": ov_key,
@@ -1396,7 +1528,25 @@ func _refresh_page_estimate() -> void:
 	if not _page_est_cache_valid or _page_est_scope_id != _scope_chapter_id:
 		_rebuild_page_estimate_cache()
 	var total_lines: int = _page_est_total_lines
-	if not _current_beat.is_empty() and _dirty_script:
+	if _continuous_mode and _dirty_script and not _filtered_beats.is_empty():
+		var dirty_ovs: Dictionary = _collect_continuous_dirty_overrides()
+		for beat: Dictionary in _filtered_beats:
+			var skey: String = _get_beat_key(beat)
+			if not dirty_ovs.has(skey):
+				continue
+			var b_ch_id: String = str(beat.get("chapter_id", ""))
+			if not _scope_chapter_id.is_empty() and b_ch_id != _scope_chapter_id:
+				continue
+			var ov_var: Variant = dirty_ovs[skey]
+			if not (ov_var is Dictionary) or not (ov_var as Dictionary).has("body"):
+				continue
+			var ckey: String = _get_page_cache_key(beat)
+			var base_lines: int = int(_page_est_beat_lines.get(ckey, 0))
+			var live_lines: int = ScreenplayModelCls.estimate_beat_print_lines(
+				str((ov_var as Dictionary).get("body", ""))
+			)
+			total_lines = maxi(0, total_lines - base_lines + live_lines)
+	elif not _current_beat.is_empty() and _dirty_script:
 		var cur_ch_id: String = str(_current_beat.get("chapter_id", ""))
 		if _scope_chapter_id.is_empty() or cur_ch_id == _scope_chapter_id:
 			var ckey: String = _get_page_cache_key(_current_beat)
@@ -1422,7 +1572,7 @@ func _build_current_beat_preview_fountain() -> String:
 		_seq_edit.text, _title_edit.text, bids, DataStore.language
 	)
 	var lines: Array[String] = [heading]
-	var body: String = _script_edit.text.strip_edges()
+	var body: String = _get_active_beat_editor_body().strip_edges()
 	if not body.is_empty():
 		lines.append("")
 		lines.append(body)
@@ -1435,6 +1585,8 @@ func _apply_line_format(stage: int) -> void:
 		return
 	var line_idx: int = _script_edit.get_caret_line()
 	var raw: String = _script_edit.get_line(line_idx)
+	if _continuous_mode and ScreenplayModelCls.is_continuous_beat_divider(raw):
+		return
 	var formatted: String = FountainSmartFormatCls.format_line(raw, stage)
 	_auto_editing = true
 	_script_edit.set_line(line_idx, formatted)
@@ -1449,6 +1601,12 @@ func _apply_line_format(stage: int) -> void:
 ## Inserts an inline Fountain `[[Note]]` marker at the current caret position.
 func _insert_fountain_note() -> void:
 	if _current_beat.is_empty():
+		return
+	var line_idx: int = _script_edit.get_caret_line()
+	if (
+		_continuous_mode
+		and ScreenplayModelCls.is_continuous_beat_divider(_script_edit.get_line(line_idx))
+	):
 		return
 	var sel: String = _script_edit.get_selected_text()
 	var insert_txt: String = "[[%s]]" % (sel if not sel.is_empty() else "Note")
@@ -1800,7 +1958,9 @@ func _to_int_array(value: Variant) -> Array[int]:
 
 ## Handles chapter scope filter selection.
 func _on_scope_selected(index: int) -> void:
-	_flush_all_dirty()
+	if not _can_leave_continuous_buffer():
+		_populate_scope_options()
+		return
 	_scope_chapter_id = str(_scope_opt.get_item_metadata(index))
 	_invalidate_page_estimate_cache()
 	_invalidate_full_preview_cache()
@@ -2085,7 +2245,8 @@ func _on_new_beat_pressed() -> void:
 	var pid: String = DataStore.active_project_id
 	if pid.is_empty() or _project.is_empty():
 		return
-	_flush_all_dirty()
+	if not _can_leave_continuous_buffer():
+		return
 	var target_ch_id: String = ""
 	var after_coord: String = ""
 	if not _title_page_selected and not _current_beat.is_empty():
@@ -2124,7 +2285,10 @@ func _on_new_beat_pressed() -> void:
 	if target_idx >= 0 and target_idx < _filtered_beats.size():
 		_beat_list.select(target_idx + BEAT_LIST_OFFSET)
 		_beat_list.ensure_current_is_visible()
-		_load_beat_into_editor(_filtered_beats[target_idx])
+		if _continuous_mode:
+			_load_continuous_buffer(_get_beat_key(_filtered_beats[target_idx]))
+		else:
+			_load_beat_into_editor(_filtered_beats[target_idx])
 		if _script_edit.is_visible_in_tree():
 			_script_edit.grab_focus()
 	_set_status(
@@ -2182,15 +2346,30 @@ func _on_search_changed(_new_text: String) -> void:
 	else:
 		_on_search_debounce_timeout()
 func _on_search_debounce_timeout() -> void:
-	_flush_all_dirty()
+	if not _can_leave_continuous_buffer():
+		return
 	_rebuild_beat_list(true)
 func _on_beat_selected(index: int) -> void:
 	if index == TITLE_ITEM_INDEX:
-		_flush_all_dirty()
+		if not _can_leave_continuous_buffer():
+			_sync_beat_list_selection_to_current()
+			return
 		_show_title_page_inline()
 		return
 	var beat_idx: int = index - BEAT_LIST_OFFSET
 	if beat_idx < 0 or beat_idx >= _filtered_beats.size():
+		return
+	if _continuous_mode:
+		var target_beat: Dictionary = _filtered_beats[beat_idx]
+		var target_key: String = _get_beat_key(target_beat)
+		if _title_page_selected:
+			_title_page_selected = false
+			_load_continuous_buffer(target_key)
+			return
+		_commit_seq_edit()
+		_commit_title_edit()
+		_scroll_continuous_editor_to_beat(target_key)
+		_sync_active_beat_from_caret()
 		return
 	_flush_all_dirty()
 	_title_page_selected = false
@@ -2209,7 +2388,7 @@ func _refresh_autocomplete_index() -> void:
 		var active_key: String = (
 			_get_beat_key(_current_beat) if not _current_beat.is_empty() else ""
 		)
-		_autocomplete.call(&"rebuild_base_index", _project, active_key, _script_edit.text)
+		_autocomplete.call(&"rebuild_base_index", _project, active_key, _get_active_beat_editor_body())
 func _switch_autocomplete_beat(beat_key: String, active_text: String) -> void:
 	if _autocomplete_debounce_timer != null:
 		_autocomplete_debounce_timer.stop()
@@ -2237,15 +2416,29 @@ func _flush_autocomplete_delta() -> void:
 		return
 	_autocomplete_delta_dirty = false
 	if _autocomplete != null:
-		_autocomplete.call(&"update_active_beat_delta", _script_edit.text)
+		_autocomplete.call(&"update_active_beat_delta", _get_active_beat_editor_body())
 func _on_script_text_changed() -> void:
 	if _loading_ui or _auto_editing:
 		return
 	if not _ai_draft_active:
-		_auto_editing = true
-		FountainSmartFormatCls.apply_auto_uppercase(_script_edit)
-		_auto_editing = false
+		var cur_line_idx: int = _script_edit.get_caret_line()
+		var on_divider: bool = (
+			_continuous_mode
+			and ScreenplayModelCls.is_continuous_beat_divider(_script_edit.get_line(cur_line_idx))
+		)
+		if not on_divider:
+			_auto_editing = true
+			FountainSmartFormatCls.apply_auto_uppercase(_script_edit)
+			_auto_editing = false
 	_mark_dirty(3)
+	if _continuous_mode and _continuous_divider_error:
+		var recheck: Dictionary = ScreenplayModelCls.split_continuous_buffer(
+			_script_edit.text, _filtered_beats
+		)
+		if bool(recheck.get("ok", false)):
+			_clear_continuous_divider_error()
+			_continuous_last_valid_text = _script_edit.text
+			_set_status(Loc.t("script_continuous_recovered_status"), false)
 	if not _ai_draft_active:
 		_schedule_autocomplete_delta_refresh()
 		_request_script_completion(false)
@@ -2340,16 +2533,20 @@ func _assemble_draft_output(final_trim: bool) -> String:
 
 ## Restores pre-draft text when a Replace or Append draft is cancelled or errors mid-stream.
 func _restore_replace_prefix_if_active() -> void:
-	if _ai_editor_initialized and _get_beat_key(_current_beat) == _ai_draft_key:
+	if _ai_editor_initialized and (_continuous_mode or _get_beat_key(_current_beat) == _ai_draft_key):
 		var restore_text: String = (
 			_ai_draft_original_text
 			if _ai_draft_original_text.strip_edges() == _ai_draft_prefix
 			else _ai_draft_prefix
 		)
-		_loading_ui = true
-		_script_edit.text = restore_text
-		_loading_ui = false
-		_dirty_script = false
+		if _continuous_mode:
+			_replace_beat_body_in_continuous_editor(_ai_draft_key, restore_text)
+			_dirty_script = not _collect_continuous_dirty_overrides().is_empty()
+		else:
+			_loading_ui = true
+			_script_edit.text = restore_text
+			_loading_ui = false
+			_dirty_script = false
 		_refresh_preview()
 
 ## Starts or stops streaming an AI-drafted Fountain scene for the currently selected beat.
@@ -2480,7 +2677,7 @@ func _refresh_steering_prompt_preview() -> void:
 		_current_beat,
 		str(payload["chapter_title"]),
 		payload["bible"] as Dictionary,
-		_script_edit.text.strip_edges(),
+		_get_active_beat_editor_body().strip_edges(),
 		DataStore.language,
 		payload["chapter_propp"] as Dictionary,
 		str(payload["craft_lens_id"]),
@@ -2498,12 +2695,15 @@ func _refresh_steering_prompt_preview() -> void:
 
 ## Begins streaming an AI scene draft, optionally using the user-edited prompt preview.
 func _start_ai_draft(use_edited_prompt: bool) -> void:
+	if _continuous_mode:
+		_sync_active_beat_from_caret()
 	if _current_beat.is_empty() or _project.is_empty():
 		return
 	if not use_edited_prompt and not AIBackend.has_method(METHOD_AI_DRAFT):
 		_set_status("AI draft backend method not available yet", true)
 		return
-	_flush_all_dirty()
+	if not _can_leave_continuous_buffer():
+		return
 	_ai_draft_active = true
 	_ai_repair_active = false
 	_truncation_warning = ""
@@ -2511,8 +2711,9 @@ func _start_ai_draft(use_edited_prompt: bool) -> void:
 	_ai_draft_key = _get_beat_key(_current_beat)
 	_ai_draft_seq = str(_current_beat.get("seq_code", ""))
 	_ai_draft_beat = _current_beat.duplicate(true)
-	_ai_draft_original_text = _script_edit.text
-	_ai_draft_prefix = _script_edit.text.strip_edges()
+	var active_body: String = _get_active_beat_editor_body()
+	_ai_draft_original_text = active_body
+	_ai_draft_prefix = active_body.strip_edges()
 	_ai_draft_buffer = ""
 	_ai_pending_tokens = ""
 	_ai_editor_initialized = false
@@ -2624,14 +2825,20 @@ func _on_open_beat_in_script(
 		_title_page_selected = false
 		_beat_list.select(target_idx + BEAT_LIST_OFFSET)
 		_beat_list.ensure_current_is_visible()
-		_load_beat_into_editor(_filtered_beats[target_idx])
+		if _continuous_mode:
+			_load_continuous_buffer(_get_beat_key(_filtered_beats[target_idx]))
+		else:
+			_load_beat_into_editor(_filtered_beats[target_idx])
 		if _script_edit.is_visible_in_tree():
 			_script_edit.grab_focus()
 	elif not _filtered_beats.is_empty():
 		_title_page_selected = false
 		_beat_list.select(BEAT_LIST_OFFSET)
 		_beat_list.ensure_current_is_visible()
-		_load_beat_into_editor(_filtered_beats[0])
+		if _continuous_mode:
+			_load_continuous_buffer(_get_beat_key(_filtered_beats[0]))
+		else:
+			_load_beat_into_editor(_filtered_beats[0])
 ## Finds a beat index in `_filtered_beats` by `beat_uid` first, then `(chapter_id, coord_key)`.
 func _find_filtered_beat_index(chapter_id: String, coord_key: String, beat_uid: String) -> int:
 	if not beat_uid.is_empty():
@@ -2670,6 +2877,18 @@ func _flush_pending_ai_tokens() -> void:
 	if _ai_pending_tokens_buf.is_empty():
 		return
 	var delta: String = _ai_pending_tokens_buf.take_text()
+	if _continuous_mode:
+		_ai_editor_initialized = true
+		var draft_text: String = _ai_draft_buffer_buf.to_text()
+		var next_body: String = (
+			_ai_draft_prefix + "\n\n" + draft_text
+			if (_ai_draft_mode == "append" and not _ai_draft_prefix.is_empty())
+			else draft_text
+		)
+		if _replace_beat_body_in_continuous_editor(_ai_draft_key, next_body):
+			_dirty_script = true
+			_schedule_preview_refresh()
+		return
 	if _get_beat_key(_current_beat) != _ai_draft_key:
 		return
 	_loading_ui = true
@@ -2715,7 +2934,12 @@ func _on_generation_finished(full_response: String) -> void:
 	var beat_scripts: Dictionary = _ensure_beat_scripts_dict()
 	beat_scripts[_ai_draft_key] = combined
 	var is_active_draft_beat: bool = _get_beat_key(_current_beat) == _ai_draft_key
-	if is_active_draft_beat:
+	if _continuous_mode:
+		_replace_beat_body_in_continuous_editor(_ai_draft_key, combined)
+		_dirty_script = not _collect_continuous_dirty_overrides().is_empty()
+		if not _dirty_script:
+			_continuous_last_valid_text = _script_edit.text
+	elif is_active_draft_beat:
 		if _script_edit.text != combined:
 			_loading_ui = true
 			_script_edit.text = combined
@@ -2773,9 +2997,12 @@ func _run_fountain_diagnostics(fountain_text: String) -> void:
 	_diag_panel.validate_and_show_fountain(fountain_text, _build_fountain_validation_context())
 ## Streams a single targeted AI repair pass for the active beat's Fountain diagnostics.
 func _on_fix_fountain_with_ai_pressed() -> void:
+	if _continuous_mode:
+		_sync_active_beat_from_caret()
 	if _ai_draft_active or _current_beat.is_empty() or _project.is_empty():
 		return
-	var current_text: String = _script_edit.text.strip_edges()
+	var active_body: String = _get_active_beat_editor_body()
+	var current_text: String = active_body.strip_edges()
 	if current_text.is_empty():
 		return
 	var report: Dictionary = _diag_panel.get_last_report()
@@ -2786,7 +3013,8 @@ func _on_fix_fountain_with_ai_pressed() -> void:
 	if clean_len > max_chars:
 		_set_status(Loc.t("val_repair_too_long_fmt") % [clean_len, max_chars], true, true)
 		return
-	_flush_all_dirty()
+	if not _can_leave_continuous_buffer():
+		return
 	_ai_draft_active = true
 	_ai_repair_active = true
 	_truncation_warning = ""
@@ -2794,7 +3022,7 @@ func _on_fix_fountain_with_ai_pressed() -> void:
 	_ai_draft_key = _get_beat_key(_current_beat)
 	_ai_draft_seq = str(_current_beat.get("seq_code", ""))
 	_ai_draft_beat = _current_beat.duplicate(true)
-	_ai_draft_original_text = _script_edit.text
+	_ai_draft_original_text = active_body
 	_ai_draft_prefix = current_text
 	_ai_draft_buffer = ""
 	_ai_pending_tokens = ""
@@ -2844,19 +3072,25 @@ func _on_review_sync_confirmed(approved: Dictionary) -> void:
 	)
 ## Strips markdown code fences from the active beat script while keeping undo history intact.
 func _on_strip_fences_pressed() -> void:
+	if _continuous_mode:
+		_sync_active_beat_from_caret()
 	if _current_beat.is_empty():
 		return
+	var active_body: String = _get_active_beat_editor_body()
 	var cleaned: String = DiagnosticsPanelCls.strip_think_blocks(
-		DiagnosticsPanelCls.strip_fences(_script_edit.text)
+		DiagnosticsPanelCls.strip_fences(active_body)
 	)
-	if cleaned == _script_edit.text:
+	if cleaned == active_body:
 		return
-	_loading_ui = true
-	_script_edit.select_all()
-	_script_edit.insert_text_at_caret(cleaned)
-	_loading_ui = false
+	if _continuous_mode:
+		_replace_beat_body_in_continuous_editor(_get_beat_key(_current_beat), cleaned)
+	else:
+		_loading_ui = true
+		_script_edit.select_all()
+		_script_edit.insert_text_at_caret(cleaned)
+		_loading_ui = false
 	_dirty_script = true
-	var committed: bool = _commit_script_edit(
+	var _committed: bool = _commit_script_edit(
 		"Strip markdown fences (SEQ. %s)" % str(_current_beat.get("seq_code", ""))
 	)
 	_set_status(Loc.t("val_stripped_fences_msg"), false)
@@ -2949,3 +3183,471 @@ func _on_export_menu_selected(id: int) -> void:
 			var eng_idx: int = id - EXPORT_MENU_ENGINE_BASE
 			if eng_idx >= 0 and eng_idx < ENGINE_EXPORT_ORDER.size():
 				_export_script(ENGINE_EXPORT_ORDER[eng_idx], true)
+
+
+## Switches between Single Beat and Continuous multi-beat editor modes.
+func _set_editor_mode(continuous: bool) -> void:
+	if _continuous_mode == continuous:
+		_single_mode_btn.set_pressed_no_signal(not _continuous_mode)
+		_continuous_mode_btn.set_pressed_no_signal(_continuous_mode)
+		return
+	if not _can_leave_continuous_buffer():
+		_single_mode_btn.set_pressed_no_signal(not _continuous_mode)
+		_continuous_mode_btn.set_pressed_no_signal(_continuous_mode)
+		return
+	_continuous_mode = continuous
+	_single_mode_btn.set_pressed_no_signal(not _continuous_mode)
+	_continuous_mode_btn.set_pressed_no_signal(_continuous_mode)
+	if _filtered_beats.is_empty():
+		_set_editor_enabled(false)
+		return
+	var focus_key: String = _get_beat_key(_current_beat)
+	if focus_key.is_empty():
+		focus_key = _get_beat_key(_filtered_beats[0])
+	_title_page_selected = false
+	if _continuous_mode:
+		_load_continuous_buffer(focus_key)
+	else:
+		var target_idx: int = _find_filtered_beat_index_by_key(focus_key)
+		if target_idx < 0:
+			target_idx = 0
+		_beat_list.select(target_idx + BEAT_LIST_OFFSET)
+		_load_beat_into_editor(_filtered_beats[target_idx])
+
+
+## Flushes dirty edits and returns false if a corrupted continuous divider blocks leaving.
+func _can_leave_continuous_buffer() -> bool:
+	_flush_all_dirty()
+	return not (_continuous_mode and _continuous_divider_error)
+
+
+## Loads all `_filtered_beats` into `_script_edit` separated by structured Fountain beat dividers.
+func _load_continuous_buffer(focus_beat_key: String = "", preserve_dirty: bool = false) -> void:
+	if _filtered_beats.is_empty():
+		_current_beat = {}
+		_set_editor_enabled(false)
+		_refresh_preview(false)
+		return
+	var target_idx: int = _find_filtered_beat_index_by_key(focus_beat_key)
+	if target_idx < 0:
+		target_idx = 0
+	var target_beat: Dictionary = _filtered_beats[target_idx]
+	var keep_script: bool = preserve_dirty and _dirty_script
+	_loading_ui = true
+	_ai_editor_initialized = false
+	_current_beat = target_beat.duplicate(true)
+	if not preserve_dirty:
+		_clear_dirty_flags()
+		_clear_continuous_divider_error()
+		_last_cycled_line = -1
+		_last_cycled_stage = -1
+	_title_page_selected = false
+	_set_editor_enabled(true)
+	_sync_beat_header_ui(target_beat, preserve_dirty)
+	var beat_scripts: Dictionary = _get_beat_scripts_dict()
+	var assembled: Dictionary = ScreenplayModelCls.assemble_continuous_buffer(
+		_filtered_beats, beat_scripts, DataStore.language
+	)
+	var full_text: String = str(assembled.get("text", ""))
+	if not keep_script:
+		_script_edit.text = full_text
+		_continuous_last_valid_text = full_text
+	_scroll_continuous_editor_to_beat(_get_beat_key(target_beat))
+	if not preserve_dirty or not _script_edit.has_focus():
+		_script_edit.cancel_code_completion()
+	_loading_ui = false
+	_beat_list.select(target_idx + BEAT_LIST_OFFSET)
+	_beat_list.ensure_current_is_visible()
+	if _ai_steering_drawer.visible:
+		_refresh_steering_prompt_preview()
+	var active_body: String = _get_active_beat_editor_body()
+	_switch_autocomplete_beat(_get_beat_key(target_beat), active_body)
+	_refresh_preview(false)
+	_refresh_page_estimate()
+	_run_fountain_diagnostics(active_body)
+
+
+## Updates beat header controls (`SEQ.`, title, coord badge, tags, steering note) without reloading text.
+func _sync_beat_header_ui(beat: Dictionary, preserve_dirty: bool = false) -> void:
+	var prev_loading: bool = _loading_ui
+	_loading_ui = true
+	var keep_seq: bool = preserve_dirty and _dirty_seq
+	var keep_title: bool = preserve_dirty and _dirty_title
+	var next_seq: String = str(beat.get("seq_code", ""))
+	if not keep_seq and _seq_edit.text != next_seq:
+		_seq_edit.text = next_seq
+	var next_title: String = str(beat.get("custom_title", ""))
+	if not keep_title and _title_edit.text != next_title:
+		_title_edit.text = next_title
+	var ch_num: int = maxi(1, int(beat.get("chapter_num", 1)))
+	var act_n: int = int(beat.get("act", 0)) + 1
+	var row_n: int = int(beat.get("row", 0)) + 1
+	var col_n: int = int(beat.get("col", 0)) + 1
+	_coord_badge.text = Loc.t("script_coord_badge_fmt") % [ch_num, act_n, row_n, col_n]
+	_tags_badge.text = _build_kgb_tags_text(beat)
+	var skey: String = _get_beat_key(beat)
+	if not preserve_dirty:
+		_steering_note_edit.text = str(_steering_notes_by_beat.get(skey, ""))
+		_steering_prompt_edited = false
+	_loading_ui = prev_loading
+
+
+## Finds the index of `beat_key` (`chapter_id::beat_uid`) inside `_filtered_beats`.
+func _find_filtered_beat_index_by_key(beat_key: String) -> int:
+	if beat_key.is_empty():
+		return -1
+	for i: int in range(_filtered_beats.size()):
+		if _get_beat_key(_filtered_beats[i]) == beat_key:
+			return i
+	return -1
+
+
+## Re-selects `_current_beat` in `_beat_list` without emitting `item_selected`.
+func _sync_beat_list_selection_to_current() -> void:
+	var idx: int = _find_filtered_beat_index_by_key(_get_beat_key(_current_beat))
+	if idx >= 0:
+		_beat_list.select(idx + BEAT_LIST_OFFSET)
+		_beat_list.ensure_current_is_visible()
+
+
+## Scrolls `_script_edit` to `beat_key`'s divider and places the caret on its first body line.
+func _scroll_continuous_editor_to_beat(beat_key: String) -> bool:
+	var rng: Dictionary = _find_beat_range_in_continuous_editor(beat_key)
+	if rng.is_empty():
+		return false
+	var line_count: int = _script_edit.get_line_count()
+	if line_count <= 0:
+		return false
+	var body_start: int = clampi(int(rng.get("body_start_line", 0)), 0, line_count - 1)
+	var prev_loading: bool = _loading_ui
+	_loading_ui = true
+	_script_edit.set_caret_line(body_start)
+	_script_edit.set_caret_column(0)
+	_script_edit.center_viewport_to_caret()
+	_loading_ui = prev_loading
+	return true
+
+
+## Locates `{divider_line, body_start_line, body_end_line, is_last}` for `beat_key` in `_script_edit`.
+func _find_beat_range_in_continuous_editor(beat_key: String) -> Dictionary:
+	if beat_key.is_empty() or _script_edit == null:
+		return {}
+	var line_count: int = _script_edit.get_line_count()
+	var div_line: int = -1
+	var next_div_line: int = -1
+	for i: int in range(line_count):
+		var parsed: Dictionary = ScreenplayModelCls.parse_continuous_beat_divider(
+			_script_edit.get_line(i)
+		)
+		if not bool(parsed.get("ok", false)):
+			continue
+		if div_line < 0:
+			if str(parsed.get("key", "")) == beat_key:
+				div_line = i
+		else:
+			next_div_line = i
+			break
+	if div_line < 0:
+		return {}
+	var body_start: int = mini(div_line + 1, line_count - 1)
+	var is_last: bool = next_div_line < 0
+	var raw_end: int = (line_count - 1) if is_last else (next_div_line - 1)
+	return {
+		"key": beat_key,
+		"divider_line": div_line,
+		"body_start_line": body_start,
+		"body_end_line": raw_end,
+		"is_last": is_last
+	}
+
+
+## Scans upward from `line_idx` in `_script_edit` to resolve the beat key containing that line.
+func _resolve_beat_key_at_line(line_idx: int) -> String:
+	if _script_edit == null or _script_edit.get_line_count() <= 0:
+		return ""
+	var clamped: int = clampi(line_idx, 0, _script_edit.get_line_count() - 1)
+	var i: int = clamped
+	while i >= 0:
+		var parsed: Dictionary = ScreenplayModelCls.parse_continuous_beat_divider(
+			_script_edit.get_line(i)
+		)
+		if bool(parsed.get("ok", false)):
+			return str(parsed.get("key", ""))
+		i -= 1
+	for j: int in range(clamped + 1, _script_edit.get_line_count()):
+		var parsed_down: Dictionary = ScreenplayModelCls.parse_continuous_beat_divider(
+			_script_edit.get_line(j)
+		)
+		if bool(parsed_down.get("ok", false)):
+			return str(parsed_down.get("key", ""))
+	return ""
+
+
+## Returns the Fountain body text of the active beat (scoped to its divider slice in Continuous mode).
+func _get_active_beat_editor_body() -> String:
+	if not _continuous_mode:
+		return _script_edit.text
+	if _current_beat.is_empty():
+		return ""
+	var skey: String = _get_beat_key(_current_beat)
+	var rng: Dictionary = _find_beat_range_in_continuous_editor(skey)
+	if rng.is_empty():
+		return ""
+	var start_ln: int = int(rng.get("body_start_line", 0))
+	var end_ln: int = int(rng.get("body_end_line", -1))
+	var is_last: bool = bool(rng.get("is_last", true))
+	if end_ln < start_ln:
+		return ""
+	var slice: PackedStringArray = PackedStringArray()
+	for ln: int in range(start_ln, end_ln + 1):
+		slice.append(_script_edit.get_line(ln))
+	if not is_last and slice.size() > 1 and slice[slice.size() - 1] == "":
+		slice.resize(slice.size() - 1)
+	return "\n".join(slice)
+
+
+## Replaces only `beat_key`'s body inside `_script_edit` in Continuous mode, preserving all other beats.
+func _replace_beat_body_in_continuous_editor(beat_key: String, new_body: String) -> bool:
+	var rng: Dictionary = _find_beat_range_in_continuous_editor(beat_key)
+	if rng.is_empty():
+		return false
+	var div_line: int = int(rng.get("divider_line", 0))
+	var raw_end: int = int(rng.get("body_end_line", div_line))
+	var is_last: bool = bool(rng.get("is_last", true))
+	var norm_lines: PackedStringArray = _script_edit.text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+	var out_lines: PackedStringArray = PackedStringArray()
+	for i: int in range(0, div_line + 1):
+		out_lines.append(norm_lines[i])
+	var body_lines: PackedStringArray = new_body.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+	for bl: String in body_lines:
+		out_lines.append(bl)
+	if not is_last:
+		out_lines.append("")
+		for j: int in range(raw_end + 1, norm_lines.size()):
+			out_lines.append(norm_lines[j])
+	var next_text: String = "\n".join(out_lines)
+	var prev_line: int = _script_edit.get_caret_line()
+	var prev_col: int = _script_edit.get_caret_column()
+	var prev_loading: bool = _loading_ui
+	_loading_ui = true
+	_script_edit.text = next_text
+	var max_ln: int = maxi(0, _script_edit.get_line_count() - 1)
+	_script_edit.set_caret_line(clampi(prev_line, 0, max_ln))
+	_script_edit.set_caret_column(
+		clampi(prev_col, 0, _script_edit.get_line(clampi(prev_line, 0, max_ln)).length())
+	)
+	_loading_ui = prev_loading
+	return true
+
+
+## Updates the visible beat divider line in `_script_edit` when `SEQ.` or title changes in Continuous mode.
+func _update_continuous_divider_line(beat: Dictionary) -> void:
+	var skey: String = _get_beat_key(beat)
+	var rng: Dictionary = _find_beat_range_in_continuous_editor(skey)
+	if rng.is_empty():
+		return
+	var div_line: int = int(rng.get("divider_line", -1))
+	if div_line < 0 or div_line >= _script_edit.get_line_count():
+		return
+	var next_div: String = ScreenplayModelCls.format_continuous_beat_divider(beat, DataStore.language)
+	if _script_edit.get_line(div_line) == next_div:
+		return
+	var prev_loading: bool = _loading_ui
+	_loading_ui = true
+	_script_edit.set_line(div_line, next_div)
+	_loading_ui = prev_loading
+	if not _continuous_divider_error:
+		_continuous_last_valid_text = _script_edit.text
+
+
+## Debounces caret-to-beat synchronization when navigating inside `_script_edit` in Continuous mode.
+func _on_script_caret_changed() -> void:
+	if _loading_ui or not _continuous_mode or _filtered_beats.is_empty():
+		return
+	if _caret_beat_debounce_timer != null:
+		_caret_beat_debounce_timer.start()
+	else:
+		_sync_active_beat_from_caret()
+
+
+func _on_caret_beat_debounce_timeout() -> void:
+	_sync_active_beat_from_caret()
+
+
+## Resolves the beat under the caret in Continuous mode and syncs header, navigator, diagnostics, and autocomplete.
+func _sync_active_beat_from_caret() -> void:
+	if _loading_ui or not _continuous_mode or _filtered_beats.is_empty():
+		return
+	var skey: String = _resolve_beat_key_at_line(_script_edit.get_caret_line())
+	if skey.is_empty() or skey == _get_beat_key(_current_beat):
+		return
+	var target_idx: int = _find_filtered_beat_index_by_key(skey)
+	if target_idx < 0:
+		return
+	_commit_seq_edit()
+	_commit_title_edit()
+	_current_beat = _filtered_beats[target_idx].duplicate(true)
+	_sync_beat_header_ui(_current_beat, false)
+	_beat_list.select(target_idx + BEAT_LIST_OFFSET)
+	_beat_list.ensure_current_is_visible()
+	var active_body: String = _get_active_beat_editor_body()
+	_switch_autocomplete_beat(skey, active_body)
+	_run_fountain_diagnostics(active_body)
+	if _ai_steering_drawer.visible:
+		_refresh_steering_prompt_preview()
+	if not _preview_full_mode:
+		_refresh_preview(false)
+
+
+## Collects `{skey: {body, ...}}` overrides for all beats currently modified in the continuous buffer.
+func _collect_continuous_dirty_overrides() -> Dictionary:
+	var overrides: Dictionary = {}
+	if not _continuous_mode or _filtered_beats.is_empty():
+		return overrides
+	var parsed: Dictionary = ScreenplayModelCls.split_continuous_buffer(
+		_script_edit.text, _filtered_beats
+	)
+	var beat_scripts: Dictionary = _get_beat_scripts_dict()
+	var cur_key: String = _get_beat_key(_current_beat)
+	if bool(parsed.get("ok", false)):
+		var bodies_var: Variant = parsed.get("bodies")
+		if bodies_var is Dictionary:
+			var bodies: Dictionary = bodies_var
+			for beat: Dictionary in _filtered_beats:
+				var skey: String = _get_beat_key(beat)
+				if not bodies.has(skey):
+					continue
+				var live_body: String = str(bodies[skey])
+				var saved_body: String = _get_script_text_from_dict(beat_scripts, skey)
+				if live_body != saved_body or (skey == cur_key and (_dirty_seq or _dirty_title)):
+					var ov: Dictionary = {"body": live_body}
+					if skey == cur_key:
+						if _dirty_seq:
+							ov["seq_code"] = _seq_edit.text.strip_edges()
+						if _dirty_title:
+							ov["custom_title"] = _title_edit.text.strip_edges()
+					overrides[skey] = ov
+	elif not cur_key.is_empty() and (_dirty_seq or _dirty_title):
+		var cur_ov: Dictionary = {}
+		if _dirty_seq:
+			cur_ov["seq_code"] = _seq_edit.text.strip_edges()
+		if _dirty_title:
+			cur_ov["custom_title"] = _title_edit.text.strip_edges()
+		overrides[cur_key] = cur_ov
+	return overrides
+
+
+## Displays a blocking divider-corruption warning and reveals the recovery button.
+func _set_continuous_divider_error(parsed: Dictionary) -> void:
+	_continuous_divider_error = true
+	var err_code: String = str(parsed.get("error_code", ""))
+	var msg: String = ""
+	match err_code:
+		"missing_dividers":
+			var missing_var: Variant = parsed.get("missing_keys")
+			var missing_list: PackedStringArray = PackedStringArray()
+			if missing_var is Array:
+				for mk: Variant in (missing_var as Array):
+					missing_list.append(str(mk))
+			msg = Loc.t("script_continuous_divider_err_missing") % ", ".join(missing_list)
+		"duplicate_dividers":
+			var dup_var: Variant = parsed.get("duplicate_keys")
+			var dup_list: PackedStringArray = PackedStringArray()
+			if dup_var is Array:
+				for dk: Variant in (dup_var as Array):
+					dup_list.append(str(dk))
+			msg = Loc.t("script_continuous_divider_err_duplicate") % ", ".join(dup_list)
+		"reordered_dividers":
+			msg = Loc.t("script_continuous_divider_err_reordered")
+		"orphaned_leading_text":
+			msg = Loc.t("script_continuous_divider_err_leading")
+		_:
+			msg = Loc.t("script_continuous_divider_err_generic")
+	_set_status(msg, true)
+	if _recover_dividers_btn != null:
+		_recover_dividers_btn.visible = true
+
+
+## Clears divider-corruption error state and hides the recovery button.
+func _clear_continuous_divider_error() -> void:
+	_continuous_divider_error = false
+	if _recover_dividers_btn != null:
+		_recover_dividers_btn.visible = false
+
+
+## Recovers corrupted continuous beat dividers via CodeEdit Undo or last-valid buffer snapshot.
+func _on_recover_dividers_pressed() -> void:
+	if not _continuous_mode:
+		_clear_continuous_divider_error()
+		return
+	if _script_edit.has_undo():
+		_script_edit.undo()
+		var check_after_undo: Dictionary = ScreenplayModelCls.split_continuous_buffer(
+			_script_edit.text, _filtered_beats
+		)
+		if bool(check_after_undo.get("ok", false)):
+			_clear_continuous_divider_error()
+			_continuous_last_valid_text = _script_edit.text
+			_set_status(Loc.t("script_continuous_recovered_status"), false)
+			_refresh_preview()
+			return
+	if not _continuous_last_valid_text.is_empty():
+		var prev_loading: bool = _loading_ui
+		_loading_ui = true
+		_script_edit.text = _continuous_last_valid_text
+		_loading_ui = prev_loading
+		_clear_continuous_divider_error()
+		_set_status(Loc.t("script_continuous_recovered_status"), false)
+		_refresh_preview()
+
+
+## Jumps the editor caret to the beat clicked via a `[url]` heading anchor in `PreviewRich`.
+func _on_preview_meta_clicked(meta: Variant) -> void:
+	var meta_str: String = str(meta).strip_edges()
+	if meta_str.is_empty() or _project.is_empty():
+		return
+	var target_idx: int = -1
+	if meta_str.begins_with("beat:"):
+		target_idx = _find_filtered_beat_index_by_key(meta_str.substr(5).strip_edges())
+	elif meta_str.begins_with("seq:"):
+		var target_seq: String = meta_str.substr(4).strip_edges().to_upper()
+		for i: int in range(_filtered_beats.size()):
+			if str(_filtered_beats[i].get("seq_code", "")).strip_edges().to_upper() == target_seq:
+				target_idx = i
+				break
+	if target_idx < 0 and not _search_edit.text.is_empty():
+		if not _can_leave_continuous_buffer():
+			return
+		if _search_debounce_timer != null:
+			_search_debounce_timer.stop()
+		_search_edit.text = ""
+		_rebuild_beat_list(true)
+		if meta_str.begins_with("beat:"):
+			target_idx = _find_filtered_beat_index_by_key(meta_str.substr(5).strip_edges())
+		elif meta_str.begins_with("seq:"):
+			var target_seq2: String = meta_str.substr(4).strip_edges().to_upper()
+			for j: int in range(_filtered_beats.size()):
+				if str(_filtered_beats[j].get("seq_code", "")).strip_edges().to_upper() == target_seq2:
+					target_idx = j
+					break
+	if target_idx < 0 or target_idx >= _filtered_beats.size():
+		return
+	var target_beat: Dictionary = _filtered_beats[target_idx]
+	var target_key: String = _get_beat_key(target_beat)
+	if _continuous_mode:
+		if _title_page_selected:
+			_title_page_selected = false
+			_load_continuous_buffer(target_key)
+		else:
+			_commit_seq_edit()
+			_commit_title_edit()
+			_scroll_continuous_editor_to_beat(target_key)
+			_sync_active_beat_from_caret()
+	else:
+		_flush_all_dirty()
+		_title_page_selected = false
+		_beat_list.select(target_idx + BEAT_LIST_OFFSET)
+		_beat_list.ensure_current_is_visible()
+		_load_beat_into_editor(target_beat)
+	if _script_edit.is_visible_in_tree():
+		_script_edit.grab_focus()

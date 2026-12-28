@@ -295,13 +295,19 @@ func _extract_local_block(edit: CodeEdit, caret_line: int) -> PackedStringArray:
 	if caret_line <= 0:
 		return PackedStringArray([caret_text])
 	var prev_text: String = edit.get_line(caret_line - 1)
-	if prev_text.strip_edges().is_empty():
+	if (
+		prev_text.strip_edges().is_empty()
+		or ScreenplayModelCls.is_continuous_beat_divider(prev_text)
+	):
 		return PackedStringArray([caret_text])
 	var rev_lines: Array[String] = [caret_text, prev_text]
 	var idx: int = caret_line - 1
 	while idx > 0:
 		var candidate: String = edit.get_line(idx - 1)
-		if candidate.strip_edges().is_empty():
+		if (
+			candidate.strip_edges().is_empty()
+			or ScreenplayModelCls.is_continuous_beat_divider(candidate)
+		):
 			break
 		rev_lines.append(candidate)
 		idx -= 1
@@ -333,6 +339,8 @@ func get_suggestions(
 	if lines.is_empty() or line_idx < 0 or line_idx >= lines.size():
 		return []
 	var raw_line: String = lines[line_idx]
+	if ScreenplayModelCls.is_continuous_beat_divider(raw_line):
+		return []
 	var safe_col: int = clampi(col, 0, raw_line.length())
 	var before_caret: String = raw_line.substr(0, safe_col)
 	var after_caret: String = raw_line.substr(safe_col)
@@ -765,10 +773,14 @@ func _index_scene_heading(trimmed: String, loc_set: Dictionary, time_set: Dictio
 func _line_context(lines: PackedStringArray, line_idx: int) -> Dictionary:
 	if line_idx <= 0:
 		return {"prev_blank": true, "in_dialogue": false}
-	if lines[line_idx - 1].strip_edges().is_empty():
+	var prev_trim: String = lines[line_idx - 1].strip_edges()
+	if prev_trim.is_empty() or ScreenplayModelCls.is_continuous_beat_divider(prev_trim):
 		return {"prev_blank": true, "in_dialogue": false}
 	var block_start: int = line_idx - 1
-	while block_start > 0 and not lines[block_start - 1].strip_edges().is_empty():
+	while block_start > 0:
+		var cand: String = lines[block_start - 1].strip_edges()
+		if cand.is_empty() or ScreenplayModelCls.is_continuous_beat_divider(cand):
+			break
 		block_start -= 1
 	var in_dlg: bool = ScreenplayModelCls.is_character_cue(lines[block_start].strip_edges(), true)
 	for k: int in range(block_start + 1, line_idx):
