@@ -1,0 +1,34 @@
+{
+  "fw_hdr_quotes": {
+    "en": "Quotes",
+    "ru": "Цитаты"
+  },
+  "fw_hdr_case_studies": {
+    "en": "Case Studies & Script Excerpts (Fair Use)",
+    "ru": "Разборы и фрагменты сценариев (добросовестное использование)"
+  },
+  "fw_hdr_articles": {
+    "en": "Articles & Guides",
+    "ru": "Статьи и руководства"
+  },
+  "fw_hdr_videos": {
+    "en": "YouTube Video Essays",
+    "ru": "Видеоэссе на YouTube"
+  },
+  "fw_open_script_link": {
+    "en": "Open Transcript / Script",
+    "ru": "Открыть транскрипт / сценарий"
+  },
+  "fw_gdd_open_builder_btn": {
+    "en": "Open in One-Page GDD Builder",
+    "ru": "Открыть в конструкторе One-Page GDD"
+  },
+  "fw_script_excerpt_lbl": {
+    "en": "Excerpt:",
+    "ru": "Фрагмент:"
+  },
+  "fw_source_lbl": {
+    "en": "Source:",
+    "ru": "Источник:"
+  }
+}

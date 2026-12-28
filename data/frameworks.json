@@ -191,7 +191,55 @@
         "game_example_ru": "Восстановленный мир после финальной развязки."
       }
     ],
-    "name_ru": "Мономиф Кэмпбелла (17 стадий)"
+    "name_ru": "Мономиф Кэмпбелла (17 стадий)",
+    "quotes": [
+      {
+        "text": "A hero ventures forth from the world of common day into a region of supernatural wonder: fabulous forces are there encountered and a decisive victory is won.",
+        "text_ru": "Герой выходит из мира обыденного дня в область сверхъестественного чуда: там он встречает грозные силы и одерживает решающую победу.",
+        "author": "Joseph Campbell",
+        "source": "The Hero with a Thousand Faces (1949)"
+      },
+      {
+        "text": "The cave you fear to enter holds the treasure you seek.",
+        "text_ru": "Пещера, в которую вы боитесь войти, хранит сокровище, которое вы ищете.",
+        "author": "Joseph Campbell",
+        "source": "The Power of Myth"
+      }
+    ],
+    "articles": [
+      {
+        "title": "Hero's Journey — Wikipedia Overview",
+        "title_ru": "Путь героя — обзор в Википедии",
+        "url": "https://en.wikipedia.org/wiki/Hero%27s_journey",
+        "note": "Complete comparative summary of Campbell's 17 stages and Vogler's 12 steps.",
+        "note_ru": "Полный сравнительный обзор 17 стадий Кэмпбелла и 12 шагов Воглера."
+      },
+      {
+        "title": "Joseph Campbell Foundation",
+        "title_ru": "Фонд Джозефа Кэмпбелла",
+        "url": "https://www.jcf.org/",
+        "note": "Official foundation preserving Campbell's lectures, books, and mythology archives.",
+        "note_ru": "Официальный фонд с лекциями, книгами и архивом Кэмпбелла."
+      }
+    ],
+    "videos": [
+      {
+        "title": "On Becoming an Adult",
+        "title_ru": "О становлении взрослым",
+        "url": "https://www.youtube.com/watch?v=aGx4IlppSgU",
+        "channel": "Joseph Campbell Foundation",
+        "note": "Official JCF lecture clip on mythic initiation and psychological transformation.",
+        "note_ru": "Официальный фрагмент лекции JCF об инициации и трансформации."
+      },
+      {
+        "title": "Search: Joseph Campbell Hero's Journey Explained",
+        "title_ru": "Поиск: Путь героя Джозефа Кэмпбелла",
+        "url": "https://www.youtube.com/results?search_query=Joseph+Campbell+Hero%27s+Journey+explained",
+        "channel": "YouTube Search",
+        "note": "Curated educational breakdowns of the monomyth in film and games.",
+        "note_ru": "Учебные разборы мономифа в кино и играх."
+      }
+    ]
   },
   "harmon": {
     "name": "Dan Harmon's Story Circle (8 Steps)",
@@ -270,7 +318,469 @@
         "game_example_ru": "Победа над боссом, перелом правил мира (КГБ #21, #55)."
       }
     ],
-    "name_ru": "Круг историй Дэна Хармона (8 шагов)"
+    "name_ru": "Круг историй Дэна Хармона (8 шагов)",
+    "quotes": [
+      {
+        "text": "A character is in a zone of comfort, wants something, enters an unfamiliar situation, adapts to it, gets what they wanted, pays a heavy price for it, returns to their familiar situation, having changed.",
+        "text_ru": "Персонаж находится в зоне комфорта, чего-то хочет, попадает в незнакомую ситуацию, адаптируется к ней, получает желаемое, платит за это тяжёлую цену, возвращается в знакомую обстановку — изменившимся.",
+        "author": "Dan Harmon",
+        "source": "Channel 101 — Story Structure 101"
+      },
+      {
+        "text": "Story is about order and chaos. You descend from the known world of order into the unknown world of chaos, find what you need, pay for it, and bring it back.",
+        "text_ru": "История — это баланс порядка и хаоса. Вы спускаетесь из знакомого мира порядка в неведомый мир хаоса, находите нужное, платите цену и приносите это обратно.",
+        "author": "Dan Harmon",
+        "source": "Channel 101 — Story Structure 102 & 104"
+      },
+      {
+        "text": "In television, the circle keeps turning. Characters change within the episode, yet return close enough to who they were that the audience can tune in again next week.",
+        "text_ru": "На телевидении круг продолжает вращаться. Герои меняются внутри эпизода, но возвращаются достаточно близко к прежним себе, чтобы зритель снова включил сериал через неделю.",
+        "author": "Dan Harmon",
+        "source": "Channel 101 — Story Structure 105: How TV is Different"
+      },
+      {
+        "text": "If you follow the circle, you cannot fail to tell a coherent story—the shape itself mirrors how human beings process change.",
+        "text_ru": "Если следовать кругу, вы не сможете рассказать несвязную историю — сама форма отражает то, как человек переживает перемены.",
+        "author": "Dan Harmon",
+        "source": "Channel 101 — Story Structure 103"
+      }
+    ],
+    "articles": [
+      {
+        "title": "Story Structure 101: Super Basic Shit (Channel 101 Wiki Archive)",
+        "title_ru": "Структура истории 101: Базовые основы (архив Channel 101 Wiki)",
+        "url": "https://channel101.fandom.com/wiki/Story_Structure_101:_Super_Basic_Shit",
+        "note": "Original 2003 Channel 101 post introducing the 8-step circle.",
+        "note_ru": "Оригинальный пост Channel 101 (2003), вводящий 8-шаговый круг."
+      },
+      {
+        "title": "Story Structure 102: Pure, Boring Theory (Channel 101 Wiki Archive)",
+        "title_ru": "Структура истории 102: Чистая теория (архив Channel 101 Wiki)",
+        "url": "https://channel101.fandom.com/wiki/Story_Structure_102:_Pure,_Boring_Theory",
+        "note": "Psychological and biological rhythm of descent and return.",
+        "note_ru": "Психологический и биологический ритм спуска и возвращения."
+      },
+      {
+        "title": "Story Structure 103: Let's Simplify Before Moving On (Channel 101 Wiki Archive)",
+        "title_ru": "Структура истории 103: Упрощение (архив Channel 101 Wiki)",
+        "url": "https://channel101.fandom.com/wiki/Story_Structure_103:_Let%27s_Simplify_Before_Moving_On",
+        "note": "Distilled shorthand for the 8-step engine.",
+        "note_ru": "Сжатая формула 8-шагового двигателя истории."
+      },
+      {
+        "title": "Story Structure 104: The Juicy Details (Channel 101 Wiki Archive)",
+        "title_ru": "Структура истории 104: Сочные детали (архив Channel 101 Wiki)",
+        "url": "https://channel101.fandom.com/wiki/Story_Structure_104:_The_Juicy_Details",
+        "note": "Deep dive into threshold crossings, FIND, and TAKE.",
+        "note_ru": "Подробный разбор порогов, Находки (FIND) и Цены (TAKE)."
+      },
+      {
+        "title": "Story Structure 105: How TV is Different (Channel 101 Wiki Archive)",
+        "title_ru": "Структура истории 105: Чем ТВ отличается (архив Channel 101 Wiki)",
+        "url": "https://channel101.fandom.com/wiki/Story_Structure_105:_How_TV_is_Different",
+        "note": "Why episodic TV loops the circle instead of closing it forever.",
+        "note_ru": "Почему сериалы зацикливают круг, а не закрывают его навсегда."
+      },
+      {
+        "title": "Story Structure 106: Five Minute Pilots (Channel 101 Wiki Archive)",
+        "title_ru": "Структура истории 106: Пятиминутные пилоты (архив Channel 101 Wiki)",
+        "url": "https://channel101.fandom.com/wiki/Story_Structure_106:_Five_Minute_Pilots",
+        "note": "Compressing a complete circle into tight short-form runtime.",
+        "note_ru": "Сжатие полного круга в плотный короткий хронометраж."
+      },
+      {
+        "title": "StudioBinder: Dan Harmon Story Circle Guide & Template",
+        "title_ru": "StudioBinder: Руководство и шаблон круга Дэна Хармона",
+        "url": "https://www.studiobinder.com/blog/dan-harmon-story-circle/",
+        "note": "Visual breakdown, film examples, and downloadable workbook.",
+        "note_ru": "Визуальный разбор, примеры из кино и шаблон."
+      }
+    ],
+    "videos": [
+      {
+        "title": "Dan Harmon Story Circle: 8 Proven Steps to Better Stories",
+        "title_ru": "Круг историй Дэна Хармона: 8 проверенных шагов",
+        "url": "https://www.youtube.com/watch?v=-XGUVkOmPTA",
+        "channel": "StudioBinder",
+        "note": "Clear visual breakdown applying the circle to The Dark Knight.",
+        "note_ru": "Наглядный разбор круга на примере «Тёмного рыцаря»."
+      },
+      {
+        "title": "Dan Harmon's Story Circle | Rick and Morty",
+        "title_ru": "Круг историй Дэна Хармона | Рик и Морти",
+        "url": "https://www.youtube.com/watch?v=RG4WcRAgm7Y",
+        "channel": "Adult Swim",
+        "note": "Official Adult Swim featurette on Harmon applying the circle to Rick and Morty.",
+        "note_ru": "Официальный ролик Adult Swim о применении круга в «Рике и Морти»."
+      },
+      {
+        "title": "Search: Tyler Mowery — Story Circle Screenplay Essay",
+        "title_ru": "Поиск: Тайлер Моуэри — эссе о круге историй",
+        "url": "https://www.youtube.com/results?search_query=Tyler+Mowery+Dan+Harmon+Story+Circle",
+        "channel": "YouTube Search",
+        "note": "Practical scaling of the circle across features, acts, and single scenes.",
+        "note_ru": "Практическое масштабирование круга на фильм, акт и сцену."
+      }
+    ],
+    "script_case_studies": [
+      {
+        "show": "Rick and Morty",
+        "episode": "S01E01",
+        "title": "Pilot",
+        "title_ru": "Пилот",
+        "script_url": "https://rickandmorty.fandom.com/wiki/Pilot/Transcript",
+        "excerpt": "A drunken scientist drags his anxious grandson through an interdimensional customs trap to smuggle Mega Seeds—turning an ordinary school morning into permanent family chaos.",
+        "excerpt_ru": "Пьяный учёный тащит тревожного внука через межпространственную таможню за мегасеменами — превращая обычное школьное утро в постоянный семейный хаос.",
+        "beats": [
+          {
+            "step": 1,
+            "summary": "YOU: Morty tries to survive normal high school and family breakfast.",
+            "summary_ru": "ТЫ: Морти пытается пережить обычную школу и завтрак."
+          },
+          {
+            "step": 2,
+            "summary": "NEED: Rick needs Morty's help collecting Mega Seeds; Jerry wants Morty in school.",
+            "summary_ru": "ПОТРЕБНОСТЬ: Рику нужна помощь с мегасеменами; Джерри требует учёбы."
+          },
+          {
+            "step": 3,
+            "summary": "GO: Portal jumps into Dimension 35-C's surreal jungle.",
+            "summary_ru": "ПУТЬ: Прыжок через портал в чужие джунгли измерения 35-C."
+          },
+          {
+            "step": 4,
+            "summary": "SEARCH: Navigating monsters and smuggling seeds past Galactic Customs.",
+            "summary_ru": "ПОИСК: Бегство от чудовищ и контрабанда через галактическую таможню."
+          },
+          {
+            "step": 5,
+            "summary": "FIND: They escape home with the Mega Seeds intact.",
+            "summary_ru": "НАХОДКА: Они возвращаются домой с мегасеменами."
+          },
+          {
+            "step": 6,
+            "summary": "TAKE: Seeds temporarily dissolve Morty's motor control after boosting his intellect.",
+            "summary_ru": "ЦЕНА: Семена временно парализуют Морти после всплеска интеллекта."
+          },
+          {
+            "step": 7,
+            "summary": "RETURN: Back in the Smith garage facing Beth and Jerry.",
+            "summary_ru": "ВОЗВРАЩЕНИЕ: В гараже семьи Смитов перед Бет и Джерри."
+          },
+          {
+            "step": 8,
+            "summary": "CHANGE: Rick's '100 years' rant seals the episodic adventure pact.",
+            "summary_ru": "ПЕРЕМЕНА: Речь Рика о «100 годах» закрепляет союз для новых серий."
+          }
+        ]
+      },
+      {
+        "show": "Rick and Morty",
+        "episode": "S02E04",
+        "title": "Total Rickall",
+        "title_ru": "Вспомнить всё",
+        "script_url": "https://rickandmorty.fandom.com/wiki/Total_Rickall/Transcript",
+        "excerpt": "A bottle-episode paranoia machine: alien parasites implant only happy memories, turning the family's own warmth into the weapon they must dissect to survive.",
+        "excerpt_ru": "Камерная машина паранойи: паразиты внедряют только хорошие воспоминания, превращая теплоту семьи в оружие, которое нужно препарировать ради выживания.",
+        "beats": [
+          {
+            "step": 1,
+            "summary": "YOU: Peaceful Smith breakfast interrupted by Uncle Steve.",
+            "summary_ru": "ТЫ: Спокойный завтрак Смитов прерывает дядя Стив."
+          },
+          {
+            "step": 2,
+            "summary": "NEED: Contain the memory parasites before they escape the house.",
+            "summary_ru": "ПОТРЕБНОСТЬ: Остановить паразитов памяти, пока они не вышли из дома."
+          },
+          {
+            "step": 3,
+            "summary": "GO: Rick locks down the house behind blast shields.",
+            "summary_ru": "ПУТЬ: Рик блокирует дом защитными экранами."
+          },
+          {
+            "step": 4,
+            "summary": "SEARCH: Flashbacks multiply; every accusation spawns more zany relatives.",
+            "summary_ru": "ПОИСК: Флешбэки множатся; каждое подозрение рождает новых гостей."
+          },
+          {
+            "step": 5,
+            "summary": "FIND: Morty deduces parasites can only fabricate positive memories.",
+            "summary_ru": "НАХОДКА: Морти догадывается: паразиты создают лишь приятные воспоминания."
+          },
+          {
+            "step": 6,
+            "summary": "TAKE: They must purge beloved false friends—and Beth shoots Mr. Poopybutthole.",
+            "summary_ru": "ЦЕНА: Приходится уничтожать «друзей», а Бет подстреливает Мистера Жопосранчика."
+          },
+          {
+            "step": 7,
+            "summary": "RETURN: Blast shields lift; the surviving household faces the mess.",
+            "summary_ru": "ВОЗВРАЩЕНИЕ: Щиты поднимаются; выжившая семья остаётся с последствиями."
+          },
+          {
+            "step": 8,
+            "summary": "CHANGE: Trust is permanently scarred by realizing a real friend took the bullet.",
+            "summary_ru": "ПЕРЕМЕНА: Доверие надорвано — жертвой оказался настоящий друг."
+          }
+        ]
+      },
+      {
+        "show": "Rick and Morty",
+        "episode": "S03E03",
+        "title": "Pickle Rick",
+        "title_ru": "Огурчик Рик",
+        "script_url": "https://rickandmorty.fandom.com/wiki/Pickle_Rick/Transcript",
+        "excerpt": "To dodge family therapy, Rick turns himself into a pickle—trading one awkward room for escalating sewer-rat warfare, only to end up on the therapist's couch anyway.",
+        "excerpt_ru": "Чтобы избежать семейной терапии, Рик превращает себя в огурец — меняя неловкий кабинет на войну в канализации, но всё равно оказывается на кушетке психолога.",
+        "beats": [
+          {
+            "step": 1,
+            "summary": "YOU: Rick lounging in the garage refusing emotional vulnerability.",
+            "summary_ru": "ТЫ: Рик в гараже уклоняется от семейной терапии."
+          },
+          {
+            "step": 2,
+            "summary": "NEED: Avoid family therapy without losing face; survive as a pickle.",
+            "summary_ru": "ПОТРЕБНОСТЬ: Сорвать поход к психологу и выжить в теле огурца."
+          },
+          {
+            "step": 3,
+            "summary": "GO: Beth takes the anti-pickle syringe; Rick rolls into the storm drain.",
+            "summary_ru": "ПУТЬ: Бет забирает шприц; Рик падает в канализацию."
+          },
+          {
+            "step": 4,
+            "summary": "SEARCH: Builds a cockroach-rat exoskeleton and fights through an agency compound.",
+            "summary_ru": "ПОИСК: Собирает экзоскелет из крыс и прорывается сквозь охрану."
+          },
+          {
+            "step": 5,
+            "summary": "FIND: Reaches the syringe inside Dr. Wong's therapy office.",
+            "summary_ru": "НАХОДКА: Добрался до шприца прямо в кабинете доктора Вонг."
+          },
+          {
+            "step": 6,
+            "summary": "TAKE: Dr. Wong calmly dissects Rick's compulsion to avoid honest effort.",
+            "summary_ru": "ЦЕНА: Доктор Вонг точно вскрывает страх Рика перед честной работой над собой."
+          },
+          {
+            "step": 7,
+            "summary": "RETURN: Back in the family car as a human again.",
+            "summary_ru": "ВОЗВРАЩЕНИЕ: В семейной машине, снова в облике человека."
+          },
+          {
+            "step": 8,
+            "summary": "CHANGE: Rick and Beth briefly bond—choosing denial together over growth.",
+            "summary_ru": "ПЕРЕМЕНА: Рик и Бет сближаются, осознанно выбирая отрицание вместо перемен."
+          }
+        ]
+      },
+      {
+        "show": "Rick and Morty",
+        "episode": "S04E06",
+        "title": "Never Ricking Morty",
+        "title_ru": "Никогда не Рикни Морти",
+        "script_url": "https://rickandmorty.fandom.com/wiki/Never_Ricking_Morty/Transcript",
+        "excerpt": "A literal Story Train turns Harmon's own 8-step circle into the dungeon map—weaponizing meta-narrative devices and challenging the audience's hunger for canon payoffs.",
+        "excerpt_ru": "Буквальный «Поезд историй» превращает 8-шаговый круг Хармона в карту подземелья — обращая мета-приёмы против зрительской жажды канонических развязок.",
+        "beats": [
+          {
+            "step": 1,
+            "summary": "YOU: Rick and Morty trapped in an anthology train built from story tropes.",
+            "summary_ru": "ТЫ: Рик и Морти оказываются в поезде-антологии из сюжетных тропов."
+          },
+          {
+            "step": 2,
+            "summary": "NEED: Stop the train and break free from the Story Lord's engine.",
+            "summary_ru": "ПОТРЕБНОСТЬ: Остановить поезд и вырваться из двигателя Повелителя историй."
+          },
+          {
+            "step": 3,
+            "summary": "GO: Fight car-by-car through disconnected vignettes and anthology ghosts.",
+            "summary_ru": "ПУТЬ: Прорыв по вагонам сквозь обрывки виньеток и призраков сюжета."
+          },
+          {
+            "step": 4,
+            "summary": "SEARCH: Discover the train feeds on literal narrative potential.",
+            "summary_ru": "ПОИСК: Выясняют, что поезд питается чистым нарративным потенциалом."
+          },
+          {
+            "step": 5,
+            "summary": "FIND: Confront Story Lord at the locomotive throttle.",
+            "summary_ru": "НАХОДКА: Столкновение с Повелителем историй в локомотиве."
+          },
+          {
+            "step": 6,
+            "summary": "TAKE: They must break the circle itself with anticlimactic absurdity to escape.",
+            "summary_ru": "ЦЕНА: Чтобы вырваться, приходится сломать сам круг абсурдом и антикульминацией."
+          },
+          {
+            "step": 7,
+            "summary": "RETURN: Reality pulls back to a kid playing with a toy Story Train.",
+            "summary_ru": "ВОЗВРАЩЕНИЕ: Камера отъезжает к игрушечному поезду на полу."
+          },
+          {
+            "step": 8,
+            "summary": "CHANGE: Viewer's expectation of rigid serialized canon is satirically reset.",
+            "summary_ru": "ПЕРЕМЕНА: Ожидание жёсткого сериального канона иронично обнулено."
+          }
+        ]
+      },
+      {
+        "show": "Community",
+        "episode": "S01E23",
+        "title": "Modern Warfare",
+        "title_ru": "Современная война",
+        "script_url": "https://community-sitcom.fandom.com/wiki/Modern_Warfare/Transcript",
+        "excerpt": "Jeff wakes up from a nap to find Greendale transformed into a John Woo paintball apocalypse—turning suppressed campus tension into high-stakes action catharsis.",
+        "excerpt_ru": "Джефф просыпается после сна и видит Гриндейл в апокалипсисе пейнтбола в духе Джона Ву — переводя скрытое напряжение кампуса в экшен-катарсис.",
+        "beats": [
+          {
+            "step": 1,
+            "summary": "YOU: Jeff naps peacefully in his car before the study group meets.",
+            "summary_ru": "ТЫ: Джефф спокойно спит в машине перед встречей группы."
+          },
+          {
+            "step": 2,
+            "summary": "NEED: Win priority registration (and resolve unspoken tension with Britta).",
+            "summary_ru": "ПОТРЕБНОСТЬ: Выиграть приоритетную регистрацию и снять напряжение с Бриттой."
+          },
+          {
+            "step": 3,
+            "summary": "GO: Jeff steps onto a silent, wrecked campus turned warzone.",
+            "summary_ru": "ПУТЬ: Джефф выходит в опустевший кампус, ставший полем боя."
+          },
+          {
+            "step": 4,
+            "summary": "SEARCH: Allies fall in genre homages while Chang hunts the group.",
+            "summary_ru": "ПОИСК: Союзники выбывают в оммажах боевикам; Ченг охотится на группу."
+          },
+          {
+            "step": 5,
+            "summary": "FIND: Jeff and Britta survive the final standoff and finally hook up.",
+            "summary_ru": "НАХОДКА: Джефф и Бритта доходят до финала и наконец сближаются."
+          },
+          {
+            "step": 6,
+            "summary": "TAKE: They blow the romantic moment and Jeff forfeits his prize.",
+            "summary_ru": "ЦЕНА: Романтика рассыпается, и Джефф отдаёт главный приз."
+          },
+          {
+            "step": 7,
+            "summary": "RETURN: Greendale returns to normal cleanup duty.",
+            "summary_ru": "ВОЗВРАЩЕНИЕ: Гриндейл возвращается к обычной уборке."
+          },
+          {
+            "step": 8,
+            "summary": "CHANGE: Jeff yields priority registration to Shirley—choosing group over ego.",
+            "summary_ru": "ПЕРЕМЕНА: Джефф отдаёт приз Ширли — выбирая группу вместо эго."
+          }
+        ]
+      },
+      {
+        "show": "Community",
+        "episode": "S02E06",
+        "title": "Epidemiology",
+        "title_ru": "Эпидемиология",
+        "script_url": "https://community-sitcom.fandom.com/wiki/Epidemiology/Transcript",
+        "excerpt": "Discount military taco meat turns a Halloween party into a locked-down zombie siege, forcing Jeff's aloof cool to thaw under literal freezing temperatures.",
+        "excerpt_ru": "Дешёвое армейское мясо для тако превращает хэллоуинскую вечеринку в осаду зомби, заставляя отстранённого Джеффа оттаять на буквальном морозе.",
+        "beats": [
+          {
+            "step": 1,
+            "summary": "YOU: Study group arrives at Dean Pelton's low-budget Halloween party.",
+            "summary_ru": "ТЫ: Группа приходит на дешёвую хэллоуинскую вечеринку декана."
+          },
+          {
+            "step": 2,
+            "summary": "NEED: Survive the sudden zombie outbreak and stop the contagion.",
+            "summary_ru": "ПОТРЕБНОСТЬ: Выжить во вспышке зомби и остановить заражение."
+          },
+          {
+            "step": 3,
+            "summary": "GO: Army locks the library doors; partygoers turn one by one.",
+            "summary_ru": "ПУТЬ: Армия блокирует двери; гости заражаются один за другим."
+          },
+          {
+            "step": 4,
+            "summary": "SEARCH: Navigating basements, cats, and infected friends to reach the thermostat.",
+            "summary_ru": "ПОИСК: Прорыв через подвалы и друзей к термостату."
+          },
+          {
+            "step": 5,
+            "summary": "FIND: Troy lowers the building temperature to halt the fever.",
+            "summary_ru": "НАХОДКА: Трой сбивает температуру в здании, чтобы остановить лихорадку."
+          },
+          {
+            "step": 6,
+            "summary": "TAKE: Troy gets bitten sacrificing himself so the others can stay warm.",
+            "summary_ru": "ЦЕНА: Троя кусают, когда он жертвует собой ради остальных."
+          },
+          {
+            "step": 7,
+            "summary": "RETURN: Military wipes everyone's memory after cooling the building.",
+            "summary_ru": "ВОЗВРАЩЕНИЕ: Армия стирает всем память после охлаждения кампуса."
+          },
+          {
+            "step": 8,
+            "summary": "CHANGE: Unspoken emotional bonds remain intact despite the erased night.",
+            "summary_ru": "ПЕРЕМЕНА: Скрытая связь между героями остаётся, даже когда ночь стёрта."
+          }
+        ]
+      },
+      {
+        "show": "Community",
+        "episode": "S03E04",
+        "title": "Remedial Chaos Theory",
+        "title_ru": "Коррекционная теория хаоса",
+        "script_url": "https://community-sitcom.fandom.com/wiki/Remedial_Chaos_Theory/Transcript",
+        "excerpt": "A single die roll splits one apartment dinner into six miniature Story Circles—proving that removing any single character breaks the delicate ecosystem of the group.",
+        "excerpt_ru": "Один бросок кубика дробит ужин в квартире на шесть мини-кругов — доказывая, что отсутствие любого участника ломает хрупкую экосистему группы.",
+        "beats": [
+          {
+            "step": 1,
+            "summary": "YOU: Housewarming game night at Troy and Abed's new apartment.",
+            "summary_ru": "ТЫ: Вечер настольных игр на новоселье Троя и Эбеда."
+          },
+          {
+            "step": 2,
+            "summary": "NEED: Someone must go downstairs to grab the delivered pizza.",
+            "summary_ru": "ПОТРЕБНОСТЬ: Кто-то должен спуститься вниз за пиццей."
+          },
+          {
+            "step": 3,
+            "summary": "GO: Jeff rolls a die to push the chore onto someone else.",
+            "summary_ru": "ПУТЬ: Джефф бросает кубик, чтобы переложить задачу на другого."
+          },
+          {
+            "step": 4,
+            "summary": "SEARCH: Six parallel timelines play out each group member's absence.",
+            "summary_ru": "ПОИСК: Шесть параллельных линий показывают отсутствие каждого героя."
+          },
+          {
+            "step": 5,
+            "summary": "FIND: The Prime Timeline emerges when Abed catches the die.",
+            "summary_ru": "НАХОДКА: Основная линия возникает, когда Эбед ловит кубик."
+          },
+          {
+            "step": 6,
+            "summary": "TAKE: The 'Darkest Timeline' reveals what happens without Troy anchoring the room.",
+            "summary_ru": "ЦЕНА: «Самая тёмная линия» показывает цену ухода Троя."
+          },
+          {
+            "step": 7,
+            "summary": "RETURN: Jeff is finally forced to fetch the pizza himself.",
+            "summary_ru": "ВОЗВРАЩЕНИЕ: Джеффу наконец приходится идти за пиццей самому."
+          },
+          {
+            "step": 8,
+            "summary": "CHANGE: The group celebrates together in joyous harmony without Jeff's control.",
+            "summary_ru": "ПЕРЕМЕНА: Группа искренне веселится вместе без контроля Джеффа."
+          }
+        ]
+      }
+    ]
   },
   "propp": {
     "name": "Vladimir Propp's Morphology (31 Functions + 7 Archetypes)",
@@ -363,7 +873,34 @@
         ]
       }
     ],
-    "name_ru": "Четыре цикла Борхеса"
+    "name_ru": "Четыре цикла Борхеса",
+    "quotes": [
+      {
+        "text": "There are only four stories. And however much time we have left, we shall keep telling them, in one way or another.",
+        "text_ru": "Есть только четыре истории. И сколько бы времени у нас ни оставалось, мы будем рассказывать их так или иначе.",
+        "author": "Jorge Luis Borges",
+        "source": "Los cuatro ciclos (1972)"
+      }
+    ],
+    "articles": [
+      {
+        "title": "Jorge Luis Borges — Wikipedia",
+        "title_ru": "Хорхе Луис Борхес — Википедия",
+        "url": "https://en.wikipedia.org/wiki/Jorge_Luis_Borges",
+        "note": "Overview of Borges's metaphysical fiction, essays, and The Gold of the Tigers.",
+        "note_ru": "Обзор творчества, эссеистики и сборника «Золото тигров»."
+      }
+    ],
+    "videos": [
+      {
+        "title": "Search: Borges Four Cycles Storytelling",
+        "title_ru": "Поиск: Четыре цикла Борхеса",
+        "url": "https://www.youtube.com/results?search_query=Borges+four+cycles+stories",
+        "channel": "YouTube Search",
+        "note": "Essays exploring Troy, Odyssey, Quest, and God-Sacrifice across media.",
+        "note_ru": "Видеоэссе о Трое, Одиссее, Квесте и Жертве бога."
+      }
+    ]
   },
   "booker": {
     "name": "Booker's Seven Basic Plots",
@@ -433,7 +970,34 @@
         "game_example_ru": "Max Payne 2, Shadow of the Colossus, Spec Ops: The Line."
       }
     ],
-    "name_ru": "Семь основных сюжетов Букера"
+    "name_ru": "Семь основных сюжетов Букера",
+    "quotes": [
+      {
+        "text": "There are certain fundamental patterns underlying all storytelling which seem to be hard-wired into the human imagination.",
+        "text_ru": "В основе любого повествования лежат фундаментальные модели, словно встроенные в человеческое воображение.",
+        "author": "Christopher Booker",
+        "source": "The Seven Basic Plots (2004)"
+      }
+    ],
+    "articles": [
+      {
+        "title": "The Seven Basic Plots — Wikipedia",
+        "title_ru": "«Семь основных сюжетов» — Википедия",
+        "url": "https://en.wikipedia.org/wiki/The_Seven_Basic_Plots",
+        "note": "Summary of all seven archetypes, five-stage arcs, and critical reception.",
+        "note_ru": "Обзор семи архетипов, пятистадийных дуг и критики."
+      }
+    ],
+    "videos": [
+      {
+        "title": "Search: Christopher Booker Seven Basic Plots",
+        "title_ru": "Поиск: Семь основных сюжетов Кристофера Букера",
+        "url": "https://www.youtube.com/results?search_query=Christopher+Booker+Seven+Basic+Plots",
+        "channel": "YouTube Search",
+        "note": "Visual comparisons of Monster, Quest, Voyage & Return, and Rebirth.",
+        "note_ru": "Сравнения сюжетов «Чудовище», «Квест», «Путешествие» и «Перерождение»."
+      }
+    ]
   },
   "vonnegut": {
     "name": "Kurt Vonnegut's Shapes of Stories (8 Arcs)",
@@ -576,7 +1140,47 @@
         "game_example_ru": "Hades (попытки побега -> кульминация -> воссоединение семьи)."
       }
     ],
-    "name_ru": "Формы историй Курта Воннегута (8 дуг)"
+    "name_ru": "Формы историй Курта Воннегута (8 дуг)",
+    "quotes": [
+      {
+        "text": "There is no reason why the simple shapes of stories can't be fed into computers; they are beautiful shapes.",
+        "text_ru": "Нет никакой причины, почему простые формы историй нельзя загружать в компьютеры; это прекрасные формы.",
+        "author": "Kurt Vonnegut",
+        "source": "Shapes of Stories Lecture"
+      },
+      {
+        "text": "Be a sadist. No matter how sweet and innocent your leading characters, make awful things happen to them—in order that the reader may see what they are made of.",
+        "text_ru": "Будьте садистом. Какими бы милыми ни были ваши герои, пусть с ними случаются ужасные вещи — чтобы читатель увидел, из чего они сделаны.",
+        "author": "Kurt Vonnegut",
+        "source": "Bagombo Snuff Box (8 Basics of Creative Writing)"
+      }
+    ],
+    "articles": [
+      {
+        "title": "Literary Hub: Kurt Vonnegut on the Shapes of Stories",
+        "title_ru": "Literary Hub: Курт Воннегут о формах историй",
+        "url": "https://lithub.com/kurt-vonnegut-on-the-shapes-of-stories/",
+        "note": "Illustrated overview of Vonnegut's thesis curves (Man in Hole, Cinderella, Hamlet).",
+        "note_ru": "Иллюстрированный обзор кривых Воннегута."
+      },
+      {
+        "title": "Kurt Vonnegut — Wikipedia",
+        "title_ru": "Курт Воннегут — Википедия",
+        "url": "https://en.wikipedia.org/wiki/Kurt_Vonnegut",
+        "note": "Biography, rejected master's thesis context, and bibliography.",
+        "note_ru": "Биография, история диссертации и библиография."
+      }
+    ],
+    "videos": [
+      {
+        "title": "Kurt Vonnegut on the Shapes of Stories",
+        "title_ru": "Курт Воннегут о формах историй",
+        "url": "https://www.youtube.com/watch?v=oP3c1h8v2ZQ",
+        "channel": "David Comberg",
+        "note": "Classic recorded blackboard lecture graphing Man in Hole, Boy Meets Girl, and Cinderella.",
+        "note_ru": "Знаменитая лекция у доски с графиками эмоциональных дуг."
+      }
+    ]
   },
   "polti": {
     "name": "Polti's 36 Dramatic Situations",
@@ -1243,7 +1847,34 @@
         "game_example_ru": "Кульминация HL2:EP2 в Белой Роще; предательство в Modern Warfare 2."
       }
     ],
-    "name_ru": "36 драматических ситуаций Польти"
+    "name_ru": "36 драматических ситуаций Польти",
+    "quotes": [
+      {
+        "text": "There are only thirty-six dramatic situations—no more, no fewer—covering every emotional conflict humanity stages.",
+        "text_ru": "Существует ровно тридцать шесть драматических ситуаций — не больше и не меньше — охватывающих все конфликты на сцене.",
+        "author": "Georges Polti",
+        "source": "The Thirty-Six Dramatic Situations (1895)"
+      }
+    ],
+    "articles": [
+      {
+        "title": "The Thirty-Six Dramatic Situations — Wikipedia",
+        "title_ru": "«36 драматических ситуаций» — Википедия",
+        "url": "https://en.wikipedia.org/wiki/The_Thirty-Six_Dramatic_Situations",
+        "note": "Full indexed list of Polti's 36 situations and required dramatic roles.",
+        "note_ru": "Полный список 36 ситуаций Польти и их драматических ролей."
+      }
+    ],
+    "videos": [
+      {
+        "title": "Search: Polti 36 Dramatic Situations Explained",
+        "title_ru": "Поиск: 36 драматических ситуаций Польти",
+        "url": "https://www.youtube.com/results?search_query=Georges+Polti+36+dramatic+situations",
+        "channel": "YouTube Search",
+        "note": "How to combine Polti role triads to generate quest and mission premises.",
+        "note_ru": "Как комбинировать роли Польти для генерации квестов и миссий."
+      }
+    ]
   },
   "aristotle": {
     "name": "Aristotle's 6 Elements of Tragedy",
@@ -1310,7 +1941,47 @@
         "game_application_ru": "Панорамы «Соло на гитаре» (#12) и Фоновый хаос (#49), работающие на игровой бит."
       }
     ],
-    "name_ru": "6 элементов трагедии Аристотеля"
+    "name_ru": "6 элементов трагедии Аристотеля",
+    "quotes": [
+      {
+        "text": "The plot, then, is the first principle, and, as it were, the soul of a tragedy; character holds the second place.",
+        "text_ru": "Итак, фабула есть основа и как бы душа трагедии; второе место занимает характер.",
+        "author": "Aristotle",
+        "source": "Poetics, Chapter VI"
+      },
+      {
+        "text": "A whole is that which has a beginning, a middle, and an end.",
+        "text_ru": "Целое есть то, что имеет начало, середину и конец.",
+        "author": "Aristotle",
+        "source": "Poetics, Chapter VII"
+      }
+    ],
+    "articles": [
+      {
+        "title": "Aristotle's Poetics — MIT Classics Archive",
+        "title_ru": "«Поэтика» Аристотеля — архив MIT Classics",
+        "url": "https://classics.mit.edu/Aristotle/poetics.html",
+        "note": "Public-domain English translation (S. H. Butcher).",
+        "note_ru": "Общественное достояние: полный перевод «Поэтики»."
+      },
+      {
+        "title": "Poetics (Aristotle) — Project Gutenberg",
+        "title_ru": "«Поэтика» (Аристотель) — Project Gutenberg",
+        "url": "https://www.gutenberg.org/ebooks/1974",
+        "note": "Free ebook edition for offline study.",
+        "note_ru": "Бесплатная электронная книга для офлайн-изучения."
+      }
+    ],
+    "videos": [
+      {
+        "title": "Search: Aristotle Poetics 6 Elements Explained",
+        "title_ru": "Поиск: 6 элементов «Поэтики» Аристотеля",
+        "url": "https://www.youtube.com/results?search_query=Aristotle+Poetics+6+elements+explained",
+        "channel": "YouTube Search",
+        "note": "Video essays connecting Mythos, peripeteia, and anagnorisis to modern media.",
+        "note_ru": "Видеоэссе о мифе, перипетии и анагнорисисе в современном сторителлинге."
+      }
+    ]
   },
   "save_the_cat": {
     "name": "Save the Cat! (15 Beats & Rules)",
@@ -1543,6 +2214,54 @@
         "game_application": "Keep mission radio/UI diegetic and personal (CODEC, Alyx comms) rather than generic news-anchor cutscenes.",
         "game_application_ru": "Сохраняйте радиосвязь и подачу личной (CODEC, рация напарника), избегая дежурных новостей на экране."
       }
+    ],
+    "quotes": [
+      {
+        "text": "Give me the same thing... only different!",
+        "text_ru": "Дайте мне то же самое... только иначе!",
+        "author": "Blake Snyder",
+        "source": "Save the Cat! (2005)"
+      },
+      {
+        "text": "A good logline has irony, a compelling mental picture, audience and cost, and a killer title.",
+        "text_ru": "Хороший логлайн содержит иронию, яркий визуальный образ, понимание аудитории и бюджета и сильное название.",
+        "author": "Blake Snyder",
+        "source": "Save the Cat! (2005)"
+      }
+    ],
+    "articles": [
+      {
+        "title": "StudioBinder: Save the Cat Beat Sheet Explained",
+        "title_ru": "StudioBinder: Разбор битшита Save the Cat",
+        "url": "https://www.studiobinder.com/blog/save-the-cat-beat-sheet/",
+        "note": "All 15 beats with runtime percentages and modern movie examples.",
+        "note_ru": "Все 15 битов с процентами хронометража и примерами."
+      },
+      {
+        "title": "Save the Cat! Official Beat Sheet",
+        "title_ru": "Официальный битшит Save the Cat!",
+        "url": "https://savethecat.com/beat-sheet",
+        "note": "Official overview from Blake Snyder's Save the Cat! site.",
+        "note_ru": "Официальный обзор на сайте Save the Cat! Блейка Снайдера."
+      }
+    ],
+    "videos": [
+      {
+        "title": "Story Structure Explained — Infinity War vs Save the Cat's Beat Sheet",
+        "title_ru": "Структура истории — «Война бесконечности» и битшит Save the Cat",
+        "url": "https://www.youtube.com/watch?v=BDIayz-hyKk",
+        "channel": "StudioBinder",
+        "note": "Tests Blake Snyder's 15 beats against an ensemble antagonist-led blockbuster.",
+        "note_ru": "Проверка 15 битов Снайдера на блокбастере с антагонистом-протагонистом."
+      },
+      {
+        "title": "Search: Save the Cat 15 Beats Breakdown",
+        "title_ru": "Поиск: Разбор 15 битов Save the Cat",
+        "url": "https://www.youtube.com/results?search_query=Save+the+Cat+15+beats+explained",
+        "channel": "YouTube Search",
+        "note": "Additional case studies mapping the 15 beats to films and games.",
+        "note_ru": "Дополнительные разборы 15 битов на фильмах и играх."
+      }
     ]
   },
   "act_structures": {
@@ -1626,6 +2345,47 @@
         "game_application_ru": "Точно ложится на 5-главные эпизоды Valve и 5-актную матрицу в Beat Studio (20–30 геймплейных битов на главу).",
         "kgb_beat_mapping": "Act 1: #24/#2/#1 -> Act 2: #7/#8/#9/#13 -> Act 3: #21/#11/#55 -> Act 4: #25/#31/#19/#38 -> Act 5: #20/#4/#5",
         "kgb_beat_mapping_ru": "Акт 1: #24/#2/#1 -> Акт 2: #7/#8/#9/#13 -> Акт 3: #21/#11/#55 -> Акт 4: #25/#31/#19/#38 -> Акт 5: #20/#4/#5"
+      }
+    ],
+    "quotes": [
+      {
+        "text": "The Three-Act Structure is a paradigm, not a prison—it maps how setup, confrontation, and resolution balance audience expectation.",
+        "text_ru": "Трёхактная структура — это парадигма, а не тюрьма: она связывает завязку, конфронтацию и развязку с ожиданиями зрителя.",
+        "author": "Syd Field (paraphrased craft principle)",
+        "source": "Screenplay: The Foundations of Screenwriting"
+      }
+    ],
+    "articles": [
+      {
+        "title": "StudioBinder: Three-Act Structure Guide",
+        "title_ru": "StudioBinder: Руководство по трёхактной структуре",
+        "url": "https://www.studiobinder.com/blog/three-act-structure/",
+        "note": "Detailed beat percentages and plot-point mechanics.",
+        "note_ru": "Подробные пропорции актов и механика поворотных точек."
+      },
+      {
+        "title": "Kishōtenketsu — Wikipedia",
+        "title_ru": "Кисётэнкэцу — Википедия",
+        "url": "https://en.wikipedia.org/wiki/Kish%C5%8Dtenketsu",
+        "note": "4-act East Asian structure using twist/juxtaposition instead of forced conflict.",
+        "note_ru": "4-актная восточноазиатская структура на повороте и сопоставлении."
+      },
+      {
+        "title": "Freytag's Pyramid — Wikipedia",
+        "title_ru": "Пирамида Фрейтага — Википедия",
+        "url": "https://en.wikipedia.org/wiki/Freytag%27s_pyramid",
+        "note": "5-act classical dramatic arc for tragedies and multi-chapter campaigns.",
+        "note_ru": "5-актная классическая дуга для трагедий и многоглавных кампаний."
+      }
+    ],
+    "videos": [
+      {
+        "title": "Search: Three-Act Structure vs Kishotenketsu Level Design",
+        "title_ru": "Поиск: Трёхактная структура против Кисётэнкэцу",
+        "url": "https://www.youtube.com/results?search_query=three+act+structure+vs+kishotenketsu+game+design",
+        "channel": "YouTube Search",
+        "note": "Comparative analyses of Western 3-act arcs and Nintendo's 4-step Kishōtenketsu.",
+        "note_ru": "Сравнение западных 3 актов и 4-шагового Кисётэнкэцу."
       }
     ]
   }
