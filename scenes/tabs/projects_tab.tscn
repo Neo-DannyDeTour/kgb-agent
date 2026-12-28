@@ -88,6 +88,7 @@ theme_override_constants/separation = 2
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
 text = "Quick Start: Projects → Beat Studio → Script"
+autowrap_mode = 3
 
 [node name="QuickStartBody" type="Label" parent="RootVBox/QuickStartPanel/QuickStartHBox/QuickStartTextVBox"]
 layout_mode = 2
@@ -124,49 +125,55 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 size_flags_stretch_ratio = 0.38
 
-[node name="NewVBox" type="VBoxContainer" parent="RootVBox/MainSplit/NewProjectPanel"]
+[node name="NewScroll" type="ScrollContainer" parent="RootVBox/MainSplit/NewProjectPanel"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="NewVBox" type="VBoxContainer" parent="RootVBox/MainSplit/NewProjectPanel/NewScroll"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 theme_override_constants/separation = 10
 
-[node name="NewProjectHeader" type="Label" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]
+[node name="NewProjectHeader" type="Label" parent="RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 17
 text = "New Narrative Project"
 
-[node name="TitleLabel" type="Label" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]
+[node name="TitleLabel" type="Label" parent="RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox"]
 layout_mode = 2
 text = "Project Title:"
 
-[node name="TitleEdit" type="LineEdit" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]
+[node name="TitleEdit" type="LineEdit" parent="RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox"]
 layout_mode = 2
 placeholder_text = "e.g., Ravenholm Hydro-Plant Slice"
 
-[node name="FirstChapterLabel" type="Label" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]
+[node name="FirstChapterLabel" type="Label" parent="RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox"]
 layout_mode = 2
 text = "First Chapter:"
 
-[node name="FirstChapterEdit" type="LineEdit" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]
+[node name="FirstChapterEdit" type="LineEdit" parent="RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox"]
 layout_mode = 2
 placeholder_text = "Chapter 1"
 
-[node name="StructurePresetLabel" type="Label" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]
+[node name="StructurePresetLabel" type="Label" parent="RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox"]
 layout_mode = 2
 text = "Structure Preset:"
 
-[node name="PresetRow" type="HBoxContainer" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]
+[node name="PresetRow" type="HBoxContainer" parent="RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox"]
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="StructurePresetOption" type="OptionButton" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox/PresetRow"]
+[node name="StructurePresetOption" type="OptionButton" parent="RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox/PresetRow"]
 layout_mode = 2
 size_flags_horizontal = 3
 clip_text = true
 text_overrun_behavior = 3
 fit_to_longest_item = false
 
-[node name="PresetInfoBadge" type="Button" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox/PresetRow"]
+[node name="PresetInfoBadge" type="Button" parent="RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox/PresetRow"]
 custom_minimum_size = Vector2(28, 0)
 layout_mode = 2
 focus_mode = 2
@@ -174,77 +181,77 @@ toggle_mode = true
 flat = true
 text = "ⓘ"
 
-[node name="PresetInfoPanel" type="PanelContainer" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]
+[node name="PresetInfoPanel" type="PanelContainer" parent="RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox"]
 visible = false
 layout_mode = 2
 
-[node name="PresetInfoRich" type="RichTextLabel" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox/PresetInfoPanel"]
+[node name="PresetInfoRich" type="RichTextLabel" parent="RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox/PresetInfoPanel"]
 layout_mode = 2
 bbcode_enabled = true
 fit_content = true
 scroll_active = false
 
-[node name="AdvancedToggleBtn" type="Button" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]
+[node name="AdvancedToggleBtn" type="Button" parent="RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox"]
 layout_mode = 2
 toggle_mode = true
 alignment = 0
 text = "▸ Advanced Matrix Dimensions"
 
-[node name="DimsGrid" type="GridContainer" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]
+[node name="DimsGrid" type="GridContainer" parent="RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox"]
 visible = false
 layout_mode = 2
 theme_override_constants/h_separation = 10
 theme_override_constants/v_separation = 6
 columns = 2
 
-[node name="ActsLabel" type="Label" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox/DimsGrid"]
+[node name="ActsLabel" type="Label" parent="RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox/DimsGrid"]
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Acts (1..5):"
 
-[node name="ActsSpin" type="SpinBox" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox/DimsGrid"]
+[node name="ActsSpin" type="SpinBox" parent="RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox/DimsGrid"]
 custom_minimum_size = Vector2(90, 0)
 layout_mode = 2
 min_value = 1.0
 max_value = 5.0
 value = 3.0
 
-[node name="ColsLabel" type="Label" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox/DimsGrid"]
+[node name="ColsLabel" type="Label" parent="RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox/DimsGrid"]
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Cols per Act (1..6):"
 
-[node name="ColsSpin" type="SpinBox" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox/DimsGrid"]
+[node name="ColsSpin" type="SpinBox" parent="RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox/DimsGrid"]
 custom_minimum_size = Vector2(90, 0)
 layout_mode = 2
 min_value = 1.0
 max_value = 6.0
 value = 3.0
 
-[node name="RowsLabel" type="Label" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox/DimsGrid"]
+[node name="RowsLabel" type="Label" parent="RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox/DimsGrid"]
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Rows per Act (1..8):"
 
-[node name="RowsSpin" type="SpinBox" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox/DimsGrid"]
+[node name="RowsSpin" type="SpinBox" parent="RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox/DimsGrid"]
 custom_minimum_size = Vector2(90, 0)
 layout_mode = 2
 min_value = 1.0
 max_value = 8.0
 value = 4.0
 
-[node name="PremiseLabel" type="Label" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]
+[node name="PremiseLabel" type="Label" parent="RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox"]
 layout_mode = 2
 text = "Premise / Logline:"
 
-[node name="PremiseEdit" type="TextEdit" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]
+[node name="PremiseEdit" type="TextEdit" parent="RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox"]
 custom_minimum_size = Vector2(0, 120)
 layout_mode = 2
 size_flags_vertical = 3
 placeholder_text = "Core conflict, player fantasy, or vertical slice goal..."
 wrap_mode = 1
 
-[node name="CreateOpenBtn" type="Button" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]
+[node name="CreateOpenBtn" type="Button" parent="RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox"]
 layout_mode = 2
 theme_override_styles/normal = SubResource("StyleBoxFlat_green_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_green_hover")
@@ -252,7 +259,7 @@ theme_override_styles/pressed = SubResource("StyleBoxFlat_green_normal")
 theme_override_styles/focus = SubResource("StyleBoxFlat_green_focus")
 text = "Create & Open Project  →"
 
-[node name="StatusLabel" type="Label" parent="RootVBox/MainSplit/NewProjectPanel/NewVBox"]
+[node name="StatusLabel" type="Label" parent="RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox"]
 layout_mode = 2
 autowrap_mode = 3
 

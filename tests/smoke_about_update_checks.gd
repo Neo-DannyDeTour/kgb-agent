@@ -58,8 +58,8 @@ static func test_about_and_updates(root: Node, data_store: Node, check_fn: Calla
 	)
 
 	check_fn.call(
-		not bool(data_store.get(&"auto_check_updates")),
-		"DataStore.auto_check_updates defaults to false (offline-first)"
+		bool(data_store.get(&"auto_check_updates")),
+		"DataStore.auto_check_updates defaults to true (startup update banner)"
 	)
 
 	var bug_url: String = AboutDialogCls.build_bug_report_url("1.2.0", "Linux")

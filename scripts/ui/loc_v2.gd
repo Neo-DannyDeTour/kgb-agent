@@ -1564,6 +1564,10 @@ const STRINGS_V2: Dictionary = {
 		"en": "Utility",
 		"ru": "Служебные"
 	},
+	"propp_view_mixed_btn": {
+		"en": "Mixed (Annotated Tale)",
+		"ru": "Смешанный (Сказка + биты)"
+	},
 	"propp_view_segmented_btn": {
 		"en": "Segmented Analysis",
 		"ru": "Посегментный разбор"
@@ -1773,6 +1777,42 @@ const STRINGS_V2: Dictionary = {
 	"update_banner_dismiss_tip": {
 		"en": "Dismiss update notice",
 		"ru": "Скрыть уведомление об обновлении"
+	},
+	"update_install_restart_btn": {
+		"en": "Update & Restart",
+		"ru": "Обновить и перезапустить"
+	},
+	"update_cancel_btn": {
+		"en": "Cancel",
+		"ru": "Отмена"
+	},
+	"update_installing_btn": {
+		"en": "Installing...",
+		"ru": "Установка..."
+	},
+	"update_stage_checksums": {
+		"en": "Fetching release checksums...",
+		"ru": "Загрузка контрольных сумм релиза..."
+	},
+	"update_stage_downloading_fmt": {
+		"en": "Downloading KGB Agent v%s... %d%%",
+		"ru": "Загрузка KGB Agent v%s... %d%%"
+	},
+	"update_stage_verifying": {
+		"en": "Verifying SHA-256 integrity...",
+		"ru": "Проверка целостности SHA-256..."
+	},
+	"update_stage_extracting": {
+		"en": "Extracting update & restarting...",
+		"ru": "Распаковка обновления и перезапуск..."
+	},
+	"update_install_err_checksum": {
+		"en": "Update verification failed (SHA-256 mismatch). Download manually from GitHub.",
+		"ru": "Ошибка проверки обновления (несовпадение SHA-256). Скачайте вручную с GitHub."
+	},
+	"update_install_err_generic": {
+		"en": "Auto-update failed. Click View Release to download manually.",
+		"ru": "Не удалось выполнить автообновление. Нажмите «Открыть релиз» для ручной загрузки."
 	},
 	"chapter_num_fmt": {"en": "Chapter %d", "ru": "Глава %d"},
 	"script_stop_ai_btn": {"en": "Stop AI", "ru": "Остановить ИИ"},

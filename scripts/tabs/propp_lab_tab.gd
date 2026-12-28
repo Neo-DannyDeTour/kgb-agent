@@ -8,6 +8,14 @@ signal full_tales_loaded
 ## Lazy-loaded public-domain Afanasyev folk tales dataset (53 EN+RU tales).
 const FULL_TALES_PATH: String = "res://data/propp_tales_full.json"
 
+## Lazy-loaded annotated mixed tales dataset (53 EN+RU tales aligned to Propp beats).
+const MIXED_TALES_PATH: String = "res://data/propp_tales_mixed.json"
+
+## View modes inside Tab 1 (Worked Examples & Full Tales).
+const MODE_MIXED: int = 0
+const MODE_SEGMENTED: int = 1
+const MODE_FULL_TALE: int = 2
+
 ## Highlight and neutral tints for selected/unselected segment pairs in Split View.
 const HIGHLIGHT_COLOR: Color = Color(0.45, 0.72, 1.0, 1.0)
 const NORMAL_COLOR: Color = Color(0.92, 0.94, 0.98, 1.0)
@@ -28,6 +36,9 @@ var _formula_buttons: Array[Button] = []
 var _active_segments: Array[Dictionary] = []
 var _segment_decoded_texts: Array[String] = []
 var _populated_sub_views: Array[bool] = [false, false, false]
+var _examples_view_mode: int = MODE_MIXED
+var _mixed_tales_loaded: bool = false
+var _mixed_tales_cache: Dictionary = {}
 var _full_tale_mode: bool = false
 var _full_tales_loaded: bool = false
 var _full_tales_loading: bool = false
@@ -66,11 +77,23 @@ var _return_func_sym: String = ""
 @onready var _clone_formula_btn: Button = (
 	$MainVBox/SubViewTabs/ExamplesView/ExamplesTopRow/CloneFormulaBtn
 )
+@onready var _mixed_view_btn: Button = (
+	$MainVBox/SubViewTabs/ExamplesView/ViewModeRow/MixedViewBtn
+)
 @onready var _segmented_view_btn: Button = (
 	$MainVBox/SubViewTabs/ExamplesView/ViewModeRow/SegmentedViewBtn
 )
 @onready var _full_tale_view_btn: Button = (
 	$MainVBox/SubViewTabs/ExamplesView/ViewModeRow/FullTaleViewBtn
+)
+@onready var _mixed_panel: PanelContainer = (
+	$MainVBox/SubViewTabs/ExamplesView/MixedPanel
+)
+@onready var _mixed_source_lbl: Label = (
+	$MainVBox/SubViewTabs/ExamplesView/MixedPanel/MixedVBox/MixedSourceLabel
+)
+@onready var _mixed_rich: RichTextLabel = (
+	$MainVBox/SubViewTabs/ExamplesView/MixedPanel/MixedVBox/MixedRich
 )
 @onready var _formula_banner_label: Label = (
 	$MainVBox/SubViewTabs/ExamplesView/FormulaBannerPanel/FormulaBannerLabel
@@ -112,25 +135,11 @@ var _return_func_sym: String = ""
 	$MainVBox/SubViewTabs/ExamplesView/FullTalePanel/FullTaleVBox/FullTaleRich
 )
 
-@onready var _quick_start_header: Label = (
-	$MainVBox/SubViewTabs/GuideView/LeftRefScroll/LeftRefVBox
-	/QuickStartPanel/QuickStartVBox/QuickStartHeader
-)
-@onready var _quick_start_rich: RichTextLabel = (
-	$MainVBox/SubViewTabs/GuideView/LeftRefScroll/LeftRefVBox
-	/QuickStartPanel/QuickStartVBox/QuickStartRich
-)
 @onready var _archetypes_header: Label = (
 	$MainVBox/SubViewTabs/GuideView/LeftRefScroll/LeftRefVBox/ArchetypesHeader
 )
 @onready var _archetypes_rich: RichTextLabel = (
 	$MainVBox/SubViewTabs/GuideView/LeftRefScroll/LeftRefVBox/ArchetypesRich
-)
-@onready var _notation_header: Label = (
-	$MainVBox/SubViewTabs/GuideView/LeftRefScroll/LeftRefVBox/NotationHeader
-)
-@onready var _notation_rich: RichTextLabel = (
-	$MainVBox/SubViewTabs/GuideView/LeftRefScroll/LeftRefVBox/NotationRich
 )
 @onready var _guide_header: Label = (
 	$MainVBox/SubViewTabs/GuideView/GuideScroll/GuideVBox/GuideHeader
@@ -163,8 +172,9 @@ func _ready() -> void:
 	for opt: OptionButton in [_example_category_option, _example_option]:
 		ThemeBuilder.bind_option_tooltip(opt)
 	_clone_formula_btn.pressed.connect(_on_clone_formula_pressed)
-	_segmented_view_btn.pressed.connect(_on_view_mode_pressed.bind(false))
-	_full_tale_view_btn.pressed.connect(_on_view_mode_pressed.bind(true))
+	_mixed_view_btn.pressed.connect(set_examples_view_mode.bind(MODE_MIXED))
+	_segmented_view_btn.pressed.connect(set_examples_view_mode.bind(MODE_SEGMENTED))
+	_full_tale_view_btn.pressed.connect(set_examples_view_mode.bind(MODE_FULL_TALE))
 	_palette_panel.tale_link_clicked.connect(_on_tale_link_clicked)
 	_ensure_back_to_palette_button()
 	Events.language_changed.connect(_on_language_changed)
@@ -210,17 +220,34 @@ func wait_for_full_tales_load() -> void:
 		_on_full_tales_loaded()
 
 
-## Toggles Tab 1 between Segmented Analysis (`false`) and Full Tale Text (`true`).
-func set_full_tale_mode(enabled: bool) -> void:
-	_full_tale_mode = enabled
-	_segmented_view_btn.set_pressed_no_signal(not enabled)
-	_full_tale_view_btn.set_pressed_no_signal(enabled)
-	_split_view.visible = not enabled
-	_segment_detail_panel.visible = not enabled
-	_full_tale_panel.visible = enabled
-	if enabled:
+## Returns the active Worked Examples view mode (`MODE_MIXED`, `MODE_SEGMENTED`, or `MODE_FULL_TALE`).
+func get_examples_view_mode() -> int:
+	return _examples_view_mode
+
+
+## Switches Tab 1 between Mixed (`0`), Segmented Analysis (`1`), and Full Tale Text (`2`).
+func set_examples_view_mode(mode: int) -> void:
+	var clamped: int = clampi(mode, MODE_MIXED, MODE_FULL_TALE)
+	_examples_view_mode = clamped
+	_full_tale_mode = (clamped == MODE_FULL_TALE)
+	_mixed_view_btn.set_pressed_no_signal(clamped == MODE_MIXED)
+	_segmented_view_btn.set_pressed_no_signal(clamped == MODE_SEGMENTED)
+	_full_tale_view_btn.set_pressed_no_signal(clamped == MODE_FULL_TALE)
+	_mixed_panel.visible = (clamped == MODE_MIXED)
+	_split_view.visible = (clamped == MODE_SEGMENTED)
+	_segment_detail_panel.visible = (clamped == MODE_SEGMENTED)
+	_full_tale_panel.visible = (clamped == MODE_FULL_TALE)
+	if clamped == MODE_MIXED:
+		_ensure_mixed_tales_loaded()
+		_render_mixed_tale()
+	elif clamped == MODE_FULL_TALE:
 		_ensure_full_tales_loaded()
 		_render_full_tale()
+
+
+## Toggles Tab 1 between Segmented Analysis (`false`) and Full Tale Text (`true`).
+func set_full_tale_mode(enabled: bool) -> void:
+	set_examples_view_mode(MODE_FULL_TALE if enabled else MODE_SEGMENTED)
 
 
 ## Handles centralized desktop shortcuts dispatched from MainController.
@@ -257,11 +284,11 @@ func _verify_invariants() -> void:
 	assert(_genre_note_label != null)
 	assert(_story_segments_vbox != null)
 	assert(_formula_segments_vbox != null)
+	assert(_mixed_panel != null)
+	assert(_mixed_rich != null)
 	assert(_full_tale_panel != null)
 	assert(_full_tale_rich != null)
-	assert(_quick_start_rich != null)
 	assert(_archetypes_rich != null)
-	assert(_notation_rich != null)
 	assert(_guide_rich != null)
 
 
@@ -284,10 +311,10 @@ func _ensure_sub_view_populated(index: int) -> void:
 			if not _palette_panel.is_locale_initialized():
 				_palette_panel.refresh_locale()
 		1:
+			_ensure_mixed_tales_loaded()
 			_populate_worked_examples()
 		2:
-			_populate_quickstart()
-			_populate_archetypes_and_notation()
+			_populate_archetypes()
 			_populate_how_to_write_guide()
 
 
@@ -297,6 +324,7 @@ func _apply_localization() -> void:
 	_examples_sub_btn.text = Loc.t("subtab_propp_tales")
 	_guide_sub_btn.text = Loc.t("subtab_propp_guide")
 	_clone_formula_btn.text = Loc.t("clone_formula_btn")
+	_mixed_view_btn.text = Loc.t("propp_view_mixed_btn")
 	_segmented_view_btn.text = Loc.t("propp_view_segmented_btn")
 	_full_tale_view_btn.text = Loc.t("propp_view_full_tale_btn")
 	_example_search_edit.placeholder_text = Loc.t("propp_ex_search_ph")
@@ -304,14 +332,68 @@ func _apply_localization() -> void:
 	_example_label.text = Loc.t("worked_example_lbl")
 	_story_col_header.text = Loc.t("story_col_hdr")
 	_formula_col_header.text = Loc.t("formula_col_hdr")
-	_quick_start_header.text = Loc.t("propp_quickstart_hdr")
 	_archetypes_header.text = Loc.t("archetypes_hdr")
-	_notation_header.text = Loc.t("notation_hdr")
 	_guide_header.text = Loc.t("propp_guide_hdr")
 	if _back_to_palette_btn != null:
 		_back_to_palette_btn.text = (
 			"← Назад" if DataStore.language == "ru" else "← Back"
 		)
+
+
+## Lazy-loads `res://data/propp_tales_mixed.json` once when Tab 1 is first visited.
+func _ensure_mixed_tales_loaded() -> void:
+	if _mixed_tales_loaded:
+		return
+	_mixed_tales_loaded = true
+	if not FileAccess.file_exists(MIXED_TALES_PATH):
+		return
+	var raw_txt: String = FileAccess.get_file_as_string(MIXED_TALES_PATH)
+	var parsed: Variant = JSON.parse_string(raw_txt)
+	if parsed is Dictionary:
+		_mixed_tales_cache = parsed
+
+
+## Renders the active example as interleaved phase-colored beat headers and verbatim tale passages.
+func _render_mixed_tale() -> void:
+	if _active_example_idx < 0 or _active_example_idx >= _examples.size():
+		_mixed_source_lbl.text = ""
+		_mixed_rich.text = Loc.t("propp_no_matches")
+		return
+	var ex: Dictionary = _examples[_active_example_idx]
+	var title_key: String = str(ex.get("title", ""))
+	var use_ru: bool = (DataStore.language == "ru")
+	var src_text: String = _loc_str(ex, "source")
+	_mixed_source_lbl.text = src_text
+	var parts: Array[String] = []
+
+	var entry_var: Variant = _mixed_tales_cache.get(title_key)
+	if entry_var is Dictionary:
+		var entry: Dictionary = entry_var
+		var lang_key: String = "ru" if use_ru else "en"
+		var blocks_var: Variant = entry.get(lang_key, entry.get("en"))
+		if blocks_var is Array:
+			for b_var: Variant in blocks_var:
+				if not (b_var is Dictionary):
+					continue
+				var b: Dictionary = b_var
+				var phase: String = str(b.get("phase", "Setup"))
+				var hex: String = PalettePanelCls.get_phase_color(phase).to_html(false)
+				var header: String = str(b.get("header", "")).replace("[", "[lb]")
+				var text: String = str(b.get("text", "")).replace("[", "[lb]")
+				parts.append("[color=#%s][b]%s[/b][/color]\n%s" % [hex, header, text])
+	if parts.is_empty():
+		var segs_var: Variant = ex.get("segments")
+		if segs_var is Array:
+			for s_var: Variant in segs_var:
+				if not (s_var is Dictionary):
+					continue
+				var seg: Dictionary = s_var
+				var raw_tok: String = str(seg.get("formula_token", "")).replace("[", "[lb]")
+				var fn_name: String = _loc_str(seg, "function_name").replace("[", "[lb]")
+				var story_txt: String = _loc_str(seg, "story_text").replace("[", "[lb]")
+				var header: String = "(%s) %s" % [raw_tok, fn_name] if not raw_tok.is_empty() else fn_name
+				parts.append("[color=#60A5FA][b]%s[/b][/color]\n%s" % [header, story_txt])
+	_mixed_rich.text = "\n\n".join(parts)
 
 
 ## Dispatches a background WorkerThreadPool task to load `res://data/propp_tales_full.json` once.
@@ -496,7 +578,9 @@ func _load_worked_example(idx: int) -> void:
 		_genre_note_label.text = ""
 		_segment_detail_rich.text = ""
 		_clone_formula_btn.disabled = true
-		if _full_tale_mode:
+		if _examples_view_mode == MODE_MIXED:
+			_render_mixed_tale()
+		elif _full_tale_mode:
 			_render_full_tale()
 		return
 
@@ -520,7 +604,9 @@ func _load_worked_example(idx: int) -> void:
 
 	if not _active_segments.is_empty():
 		_highlight_segment(0)
-	if _full_tale_mode:
+	if _examples_view_mode == MODE_MIXED:
+		_render_mixed_tale()
+	elif _full_tale_mode:
 		_render_full_tale()
 
 
@@ -584,19 +670,8 @@ func _highlight_segment(seg_idx: int) -> void:
 	_segment_detail_rich.text = "\n".join(lines)
 
 
-## Renders the localized Propp Quick Start guide inside Tab 2.
-func _populate_quickstart() -> void:
-	var qs_var: Variant = DataStore.propp_data.get("quick_start")
-	if qs_var is Dictionary:
-		var qs: Dictionary = qs_var
-		var key: String = "ru" if DataStore.language == "ru" else "en"
-		_quick_start_rich.text = str(qs.get(key, qs.get("en", "")))
-	else:
-		_quick_start_rich.text = ""
-
-
-## Renders the 7 character archetypes and full algebraic notation legend inside Tab 2.
-func _populate_archetypes_and_notation() -> void:
+## Renders the 7 character archetypes inside Tab 2.
+func _populate_archetypes() -> void:
 	var arch_lines: Array[String] = []
 	var arch_var: Variant = DataStore.propp_data.get("archetypes")
 	if arch_var is Array:
@@ -611,21 +686,6 @@ func _populate_archetypes_and_notation() -> void:
 					arch_lines.append("[color=#9BA3B0]%s[/color]" % (ex_fmt % ", ".join(ex_list)))
 				arch_lines.append("")
 	_archetypes_rich.text = "\n".join(arch_lines)
-
-	var note_lines: Array[String] = []
-	var note_var: Variant = DataStore.propp_data.get("notation")
-	if note_var is Array:
-		for item_var: Variant in note_var:
-			if item_var is Dictionary:
-				var d: Dictionary = item_var
-				note_lines.append("[b]%s[/b] — [color=#4D8BFF]%s[/color]" % [
-					str(d.get("symbol", "")),
-					_loc_str(d, "category")
-				])
-				note_lines.append(_loc_str(d, "meaning"))
-				note_lines.append("[color=#9BA3B0][i]%s[/i][/color]" % _loc_str(d, "example"))
-				note_lines.append("")
-	_notation_rich.text = "\n".join(note_lines)
 
 
 ## Renders the step-by-step How to Write guide inside Tab 2.
@@ -715,16 +775,11 @@ func _on_segment_clicked(seg_idx: int) -> void:
 	_highlight_segment(seg_idx)
 
 
-## Switches Tab 1 between Segmented Analysis and Full Tale Text.
-func _on_view_mode_pressed(full_mode: bool) -> void:
-	set_full_tale_mode(full_mode)
-
-
 ## Creates the compact `← Back` button inside ViewModeRow for returning from a linked tale.
 func _ensure_back_to_palette_button() -> void:
 	if _back_to_palette_btn != null:
 		return
-	var row: Node = _segmented_view_btn.get_parent()
+	var row: Node = _mixed_view_btn.get_parent()
 	if row == null:
 		return
 	_back_to_palette_btn = Button.new()
@@ -797,6 +852,5 @@ func _on_language_changed(_lang_code: String) -> void:
 	if _populated_sub_views[1]:
 		_apply_example_filter()
 	if _populated_sub_views[2]:
-		_populate_quickstart()
-		_populate_archetypes_and_notation()
+		_populate_archetypes()
 		_populate_how_to_write_guide()

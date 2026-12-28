@@ -116,10 +116,16 @@ text = "Clone to Formula Builder"
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="SegmentedViewBtn" type="Button" parent="MainVBox/SubViewTabs/ExamplesView/ViewModeRow"]
+[node name="MixedViewBtn" type="Button" parent="MainVBox/SubViewTabs/ExamplesView/ViewModeRow"]
 layout_mode = 2
 toggle_mode = true
 button_pressed = true
+text = "Mixed (Annotated Tale)"
+
+[node name="SegmentedViewBtn" type="Button" parent="MainVBox/SubViewTabs/ExamplesView/ViewModeRow"]
+layout_mode = 2
+toggle_mode = true
+button_pressed = false
 text = "Segmented Analysis"
 
 [node name="FullTaleViewBtn" type="Button" parent="MainVBox/SubViewTabs/ExamplesView/ViewModeRow"]
@@ -148,7 +154,32 @@ layout_mode = 2
 text = ""
 autowrap_mode = 3
 
+[node name="MixedPanel" type="PanelContainer" parent="MainVBox/SubViewTabs/ExamplesView"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="MixedVBox" type="VBoxContainer" parent="MainVBox/SubViewTabs/ExamplesView/MixedPanel"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 6
+
+[node name="MixedSourceLabel" type="Label" parent="MainVBox/SubViewTabs/ExamplesView/MixedPanel/MixedVBox"]
+layout_mode = 2
+text = ""
+autowrap_mode = 3
+
+[node name="MixedRich" type="RichTextLabel" parent="MainVBox/SubViewTabs/ExamplesView/MixedPanel/MixedVBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+focus_mode = 2
+bbcode_enabled = true
+selection_enabled = true
+
 [node name="SplitView" type="HSplitContainer" parent="MainVBox/SubViewTabs/ExamplesView"]
+visible = false
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -196,6 +227,7 @@ size_flags_horizontal = 3
 theme_override_constants/separation = 4
 
 [node name="SegmentDetailPanel" type="PanelContainer" parent="MainVBox/SubViewTabs/ExamplesView"]
+visible = false
 layout_mode = 2
 
 [node name="SegmentDetailRich" type="RichTextLabel" parent="MainVBox/SubViewTabs/ExamplesView/SegmentDetailPanel"]
@@ -249,41 +281,11 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 8
 
-[node name="QuickStartPanel" type="PanelContainer" parent="MainVBox/SubViewTabs/GuideView/LeftRefScroll/LeftRefVBox"]
-layout_mode = 2
-
-[node name="QuickStartVBox" type="VBoxContainer" parent="MainVBox/SubViewTabs/GuideView/LeftRefScroll/LeftRefVBox/QuickStartPanel"]
-layout_mode = 2
-theme_override_constants/separation = 4
-
-[node name="QuickStartHeader" type="Label" parent="MainVBox/SubViewTabs/GuideView/LeftRefScroll/LeftRefVBox/QuickStartPanel/QuickStartVBox"]
-layout_mode = 2
-text = "QUICK START: HOW PROPP WORKS"
-
-[node name="QuickStartRich" type="RichTextLabel" parent="MainVBox/SubViewTabs/GuideView/LeftRefScroll/LeftRefVBox/QuickStartPanel/QuickStartVBox"]
-layout_mode = 2
-focus_mode = 2
-bbcode_enabled = true
-fit_content = true
-selection_enabled = true
-
 [node name="ArchetypesHeader" type="Label" parent="MainVBox/SubViewTabs/GuideView/LeftRefScroll/LeftRefVBox"]
 layout_mode = 2
 text = "7 CHARACTER ARCHETYPES"
 
 [node name="ArchetypesRich" type="RichTextLabel" parent="MainVBox/SubViewTabs/GuideView/LeftRefScroll/LeftRefVBox"]
-custom_minimum_size = Vector2(0, 220)
-layout_mode = 2
-focus_mode = 2
-bbcode_enabled = true
-fit_content = true
-selection_enabled = true
-
-[node name="NotationHeader" type="Label" parent="MainVBox/SubViewTabs/GuideView/LeftRefScroll/LeftRefVBox"]
-layout_mode = 2
-text = "ALGEBRAIC NOTATION GUIDE"
-
-[node name="NotationRich" type="RichTextLabel" parent="MainVBox/SubViewTabs/GuideView/LeftRefScroll/LeftRefVBox"]
 custom_minimum_size = Vector2(0, 220)
 layout_mode = 2
 focus_mode = 2

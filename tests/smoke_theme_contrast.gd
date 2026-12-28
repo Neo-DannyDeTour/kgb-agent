@@ -16,6 +16,7 @@ static func run_all(check_fn: Callable) -> void:
 	var built: Theme = ThemeBuilder.build_dark_pro_theme()
 	_test_token_contrast(check_fn)
 	_test_theme_stylebox_contrast(built, check_fn)
+	_test_checkbox_and_checkbutton_styles(built, check_fn)
 	_test_saved_theme_matches_builder(built, check_fn)
 
 
@@ -149,6 +150,49 @@ static func _test_theme_stylebox_contrast(built: Theme, check_fn: Callable) -> v
 		sb_ratio >= MIN_UI_CONTRAST,
 		"Theme VScrollBar grabber contrast >= 3.0:1 (got %.2f:1)" % sb_ratio
 	)
+
+
+## Verifies CheckBox and CheckButton define explicit uniform states with non-accent hover.
+static func _test_checkbox_and_checkbutton_styles(built: Theme, check_fn: Callable) -> void:
+	var state_names: Array[StringName] = [
+		&"normal", &"hover", &"pressed", &"hover_pressed", &"disabled"
+	]
+	for ctrl_type: StringName in [&"CheckBox", &"CheckButton"]:
+		var all_explicit: bool = true
+		var margins_equal: bool = true
+		var hover_non_accent: bool = true
+		var base_margins: Vector4 = Vector4.ZERO
+		var first_set: bool = false
+		for st: StringName in state_names:
+			if not built.has_stylebox(st, ctrl_type):
+				all_explicit = false
+				continue
+			var sb: StyleBoxFlat = built.get_stylebox(st, ctrl_type) as StyleBoxFlat
+			if sb == null:
+				all_explicit = false
+				continue
+			var m: Vector4 = Vector4(
+				sb.content_margin_left,
+				sb.content_margin_top,
+				sb.content_margin_right,
+				sb.content_margin_bottom
+			)
+			if not first_set:
+				base_margins = m
+				first_set = true
+			elif not m.is_equal_approx(base_margins):
+				margins_equal = false
+			if st == &"hover" or st == &"hover_pressed":
+				var is_accent: bool = (
+					_colors_close(sb.bg_color, ThemeBuilder.ACCENT)
+					or _colors_close(sb.bg_color, ThemeBuilder.ACCENT_PRESSED)
+				)
+				if is_accent or sb.bg_color.a >= 0.25:
+					hover_non_accent = false
+		check_fn.call(
+			all_explicit and margins_equal and hover_non_accent,
+			"%s defines explicit states with equal margins and non-accent hover" % String(ctrl_type)
+		)
 
 
 ## Verifies `resources/dark_pro_theme.tres` matches `ThemeBuilder.build_dark_pro_theme()`.

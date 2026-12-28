@@ -34,6 +34,7 @@ func _run_all() -> void:
 
 	await _test_all_tabs_fit_budget(holder)
 	await _test_stretch_ratios_and_scroll_modes(holder)
+	await _test_main_topbar_unclipped()
 	_test_window_and_scale_guardrails()
 
 	holder.queue_free()
@@ -199,10 +200,10 @@ func _test_stretch_ratios_and_scroll_modes(holder: Control) -> void:
 		"MainVBox/SubViewTabs/PaletteView/PaletteMainSplit/LeftPalettePane"
 	) as Control
 	var right_pane: Control = propp_inst.get_node_or_null(
-		"MainVBox/SubViewTabs/PaletteView/PaletteMainSplit/RightFuncsPane"
+		"MainVBox/SubViewTabs/PaletteView/PaletteMainSplit/RightFormulaPane"
 	) as Control
-	var funcs_scroll: ScrollContainer = propp_inst.get_node_or_null(
-		"MainVBox/SubViewTabs/PaletteView/PaletteMainSplit/RightFuncsPane/FuncsScroll"
+	var outline_scroll: ScrollContainer = propp_inst.get_node_or_null(
+		"MainVBox/SubViewTabs/PaletteView/PaletteMainSplit/RightFormulaPane/OutlineScroll"
 	) as ScrollContainer
 	_check(
 		left_pane != null and is_equal_approx(left_pane.size_flags_stretch_ratio, 0.54),
@@ -210,12 +211,12 @@ func _test_stretch_ratios_and_scroll_modes(holder: Control) -> void:
 	)
 	_check(
 		right_pane != null and is_equal_approx(right_pane.size_flags_stretch_ratio, 0.46),
-		"ProppPalettePanel RightFuncsPane preserves stretch_ratio 0.46"
+		"ProppPalettePanel RightFormulaPane preserves stretch_ratio 0.46"
 	)
 	_check(
-		funcs_scroll != null
-		and funcs_scroll.horizontal_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED,
-		"ProppPalettePanel FuncsScroll preserves horizontal_scroll_mode = 0"
+		outline_scroll != null
+		and outline_scroll.horizontal_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED,
+		"ProppPalettePanel OutlineScroll preserves horizontal_scroll_mode = 0"
 	)
 	holder.remove_child(propp_inst)
 	propp_inst.queue_free()
@@ -225,6 +226,65 @@ func _test_stretch_ratios_and_scroll_modes(holder: Control) -> void:
 		if ctrl != null:
 			holder.remove_child(ctrl)
 			ctrl.queue_free()
+	await process_frame
+
+
+## Verifies Main.RootVBox grows downward and TopBar stays unclipped on ProjectsTab & ProppLabTab.
+func _test_main_topbar_unclipped() -> void:
+	var prev_size: Vector2i = root.size
+	root.size = Vector2i(1280, 720)
+	var main_packed: PackedScene = ResourceLoader.load("res://scenes/main.tscn") as PackedScene
+	_check(main_packed != null, "Loaded res://scenes/main.tscn for TopBar clip check")
+	if main_packed == null:
+		root.size = prev_size
+		return
+	var main_ui: Control = main_packed.instantiate() as Control
+	root.add_child(main_ui)
+	await process_frame
+	await process_frame
+
+	var root_vbox: Control = main_ui.get_node_or_null("RootVBox") as Control
+	var top_bar: Control = main_ui.get_node_or_null("RootVBox/TopBar") as Control
+	_check(
+		root_vbox != null and root_vbox.grow_vertical == Control.GROW_DIRECTION_END,
+		"Main.RootVBox.grow_vertical == Control.GROW_DIRECTION_END"
+	)
+	_check(
+		main_ui.get_node_or_null("RootVBox/TopBar/Margin/HeaderHBox/AppTitle") == null
+		and main_ui.get_node_or_null("RootVBox/TopBar/Margin/HeaderHBox/TitleSep") == null,
+		"Main TopBar removed AppTitle and TitleSep"
+	)
+	_check(
+		top_bar != null and top_bar.position.y >= 0.0 and root_vbox.position.y >= 0.0,
+		"Main TopBar stays unclipped (position.y >= 0) with ProjectsTab mounted"
+	)
+
+	main_ui.call(&"select_tab", 5)
+	await process_frame
+	await process_frame
+	_check(
+		top_bar != null and top_bar.position.y >= 0.0 and root_vbox.position.y >= 0.0,
+		"Main TopBar stays unclipped (position.y >= 0) with ProppLabTab mounted"
+	)
+
+	root.size = Vector2i(800, 493)
+	await process_frame
+	await process_frame
+	_check(
+		top_bar != null and top_bar.position.y >= 0.0 and root_vbox.position.y >= 0.0,
+		"Main TopBar stays unclipped at 800x493 logical viewport with ProppLabTab mounted"
+	)
+	main_ui.call(&"select_tab", 0)
+	await process_frame
+	await process_frame
+	_check(
+		top_bar != null and top_bar.position.y >= 0.0 and root_vbox.position.y >= 0.0,
+		"Main TopBar stays unclipped at 800x493 logical viewport with ProjectsTab mounted"
+	)
+
+	root.remove_child(main_ui)
+	main_ui.queue_free()
+	root.size = prev_size
 	await process_frame
 
 

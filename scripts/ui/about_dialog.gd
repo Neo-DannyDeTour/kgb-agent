@@ -5,6 +5,9 @@ extends AcceptDialog
 ## Emitted when the user clicks Check for Updates inside the dialog.
 signal check_updates_requested
 
+## Emitted when the user clicks Update & Restart inside the dialog.
+signal install_update_requested
+
 ## Official external documentation, release, community, and issue links.
 const DOCS_URL: String = "https://neo-dannydetour.github.io/kgb-agent/"
 const RELEASES_URL: String = "https://github.com/Neo-DannyDeTour/kgb-agent/releases"
@@ -13,9 +16,10 @@ const BUG_REPORT_BASE_URL: String = (
 	"https://github.com/Neo-DannyDeTour/kgb-agent/issues/new?template=bug_report.yml"
 )
 
-## Preloaded URL safety launcher and update checker helpers.
+## Preloaded URL safety launcher, update checker, and self-updater helpers.
 const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
 const UpdateCheckerCls = preload("res://scripts/data/update_checker.gd")
+const UpdateInstallerCls = preload("res://scripts/data/update_installer.gd")
 
 ## Cached update check status dictionary rendered in the Updates panel.
 var _update_status: Dictionary = {}
@@ -40,6 +44,7 @@ var _copy_diag_btn: Button = null
 var _diag_feedback_lbl: Label = null
 var _updates_hdr_lbl: Label = null
 var _check_updates_btn: Button = null
+var _install_update_btn: Button = null
 var _open_release_btn: Button = null
 var _update_status_lbl: Label = null
 var _auto_check_box: CheckBox = null
@@ -133,6 +138,7 @@ func refresh_content() -> void:
 	_copy_diag_btn.text = Loc.t("about_copy_diag_btn")
 	_updates_hdr_lbl.text = Loc.t("about_updates_hdr")
 	_check_updates_btn.text = Loc.t("about_check_updates_btn")
+	_install_update_btn.text = Loc.t("update_install_restart_btn")
 	_open_release_btn.text = Loc.t("about_open_release_btn")
 	_auto_check_box.text = Loc.t("about_auto_check_chk")
 	_privacy_note_lbl.text = Loc.t("about_privacy_note")
@@ -166,6 +172,46 @@ func apply_update_status(status: Dictionary) -> void:
 	var url: String = str(_update_status.get("release_url", "")).strip_edges()
 	_latest_release_url = url if not url.is_empty() else RELEASES_URL
 	_render_update_status()
+
+
+## Renders live download/verify/extract progress inside the Updates panel.
+func apply_install_progress(stage: String, pct: float) -> void:
+	if _update_status_lbl == null:
+		return
+	var lat_ver: String = str(_update_status.get("latest_version", ""))
+	var is_downloading: bool = stage == "checksums" or stage == "downloading"
+	_check_updates_btn.disabled = true
+	_install_update_btn.visible = true
+	_install_update_btn.disabled = not is_downloading
+	_install_update_btn.text = (
+		Loc.t("update_cancel_btn") if is_downloading else Loc.t("update_installing_btn")
+	)
+	var text: String = Loc.t("update_installing_btn")
+	if stage == "checksums":
+		text = Loc.t("update_stage_checksums")
+	elif stage == "downloading":
+		text = Loc.t("update_stage_downloading_fmt") % [lat_ver, int(roundf(pct))]
+	elif stage == "verifying":
+		text = Loc.t("update_stage_verifying")
+	elif stage == "extracting":
+		text = Loc.t("update_stage_extracting")
+	_update_status_lbl.text = text
+	_update_status_lbl.add_theme_color_override(&"font_color", ThemeBuilder.ACCENT)
+
+
+## Surfaces an in-app install failure inside the Updates panel.
+func apply_install_error(error_code: String) -> void:
+	if _update_status_lbl == null:
+		return
+	_check_updates_btn.disabled = false
+	_install_update_btn.disabled = false
+	_install_update_btn.text = Loc.t("update_install_restart_btn")
+	_open_release_btn.visible = true
+	var is_hash_err: bool = error_code == "checksum_mismatch" or error_code == "checksum_missing"
+	_update_status_lbl.text = (
+		Loc.t("update_install_err_checksum") if is_hash_err else Loc.t("update_install_err_generic")
+	)
+	_update_status_lbl.add_theme_color_override(&"font_color", ThemeBuilder.STATUS_ERR)
 
 
 ## Constructs the scrollable 3-section dialog body.
@@ -241,6 +287,11 @@ func _build_updates_section(parent_vbox: VBoxContainer) -> void:
 	_check_updates_btn.pressed.connect(_on_check_updates_pressed)
 	btn_row.add_child(_check_updates_btn)
 
+	_install_update_btn = Button.new()
+	_install_update_btn.visible = false
+	_install_update_btn.pressed.connect(_on_install_update_pressed)
+	btn_row.add_child(_install_update_btn)
+
 	_open_release_btn = Button.new()
 	_open_release_btn.visible = false
 	_open_release_btn.pressed.connect(_on_open_release_pressed)
@@ -252,6 +303,7 @@ func _build_updates_section(parent_vbox: VBoxContainer) -> void:
 	vbox.add_child(_update_status_lbl)
 
 	_auto_check_box = CheckBox.new()
+	_auto_check_box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_auto_check_box.toggled.connect(_on_auto_check_toggled)
 	vbox.add_child(_auto_check_box)
 
@@ -340,11 +392,13 @@ func _render_update_status() -> void:
 		return
 	_check_updates_btn.disabled = _is_checking
 	if _is_checking:
+		_install_update_btn.visible = false
 		_open_release_btn.visible = false
 		_update_status_lbl.text = Loc.t("update_status_checking")
 		_update_status_lbl.add_theme_color_override(&"font_color", ThemeBuilder.TEXT_MUTED)
 		return
 	if _update_status.is_empty():
+		_install_update_btn.visible = false
 		_open_release_btn.visible = false
 		_update_status_lbl.text = Loc.t("update_status_idle")
 		_update_status_lbl.add_theme_color_override(&"font_color", ThemeBuilder.TEXT_MUTED)
@@ -353,15 +407,25 @@ func _render_update_status() -> void:
 	var cur_ver: String = str(_update_status.get("current_version", get_app_version()))
 	var lat_ver: String = str(_update_status.get("latest_version", ""))
 	if state == "update_available":
+		var can_install: bool = (
+			bool(UpdateInstallerCls.can_self_update().get("ok", false))
+			and not str(_update_status.get("asset_url", "")).is_empty()
+			and not str(_update_status.get("checksums_url", "")).is_empty()
+		)
+		_install_update_btn.visible = can_install
+		_install_update_btn.disabled = false
+		_install_update_btn.text = Loc.t("update_install_restart_btn")
 		_open_release_btn.visible = true
 		_update_status_lbl.text = Loc.t("update_status_available_fmt") % [lat_ver, cur_ver]
 		_update_status_lbl.add_theme_color_override(&"font_color", ThemeBuilder.STATUS_WARN)
 		return
 	if state == "up_to_date":
+		_install_update_btn.visible = false
 		_open_release_btn.visible = false
 		_update_status_lbl.text = Loc.t("update_status_up_to_date_fmt") % cur_ver
 		_update_status_lbl.add_theme_color_override(&"font_color", ThemeBuilder.STATUS_OK)
 		return
+	_install_update_btn.visible = false
 	_open_release_btn.visible = false
 	var err_code: String = str(_update_status.get("error_code", "network_error"))
 	if err_code == "rate_limited":
@@ -385,6 +449,11 @@ func _on_copy_diagnostics_pressed() -> void:
 func _on_check_updates_pressed() -> void:
 	set_checking_state()
 	check_updates_requested.emit()
+
+
+## Requests an in-app download + SHA-256 verify + restart update.
+func _on_install_update_pressed() -> void:
+	install_update_requested.emit()
 
 
 ## Opens the latest GitHub Release URL in the OS default browser.

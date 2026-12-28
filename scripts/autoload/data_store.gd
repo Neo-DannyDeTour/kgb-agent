@@ -301,7 +301,7 @@ var one_page_gdd_data: Dictionary = {}
 var active_project_id: String = ""
 var first_run_seeded: bool = false
 var quick_start_dismissed: bool = false
-var auto_check_updates: bool = false
+var auto_check_updates: bool = true
 var history: HistoryManagerCls = HistoryManagerCls.new()
 var _config: ConfigFile = ConfigFile.new()
 var _builtin_breakdowns: Dictionary = {}
@@ -1539,7 +1539,7 @@ func _load_settings() -> void:
 		language = StarterProjectLoaderCls.detect_locale_language(OS.get_locale())
 		first_run_seeded = false
 		quick_start_dismissed = false
-		auto_check_updates = false
+		auto_check_updates = true
 		save_settings()
 		return
 	provider = str(_config.get_value("ai", "provider", "ollama"))
@@ -1568,7 +1568,7 @@ func _load_settings() -> void:
 	), 0.01)
 	active_project_id = str(_config.get_value("project", "last_project_id", ""))
 	first_run_seeded = bool(_config.get_value("app", "first_run_seeded", false))
-	auto_check_updates = bool(_config.get_value("app", "auto_check_updates", false))
+	auto_check_updates = bool(_config.get_value("app", "auto_check_updates", true))
 	quick_start_dismissed = bool(_config.get_value("ui", "quick_start_dismissed", false))
 	_v2_migrated = bool(_config.get_value("migration", "v2_migrated", false))
 	ollama_num_ctx = clampi(

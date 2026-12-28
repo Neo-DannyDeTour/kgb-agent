@@ -98,7 +98,7 @@ anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
-grow_vertical = 2
+grow_vertical = 1
 theme_override_constants/separation = 0
 
 [node name="TopBar" type="PanelContainer" parent="RootVBox"]
@@ -115,14 +115,6 @@ theme_override_constants/margin_bottom = 6
 [node name="HeaderHBox" type="HBoxContainer" parent="RootVBox/TopBar/Margin"]
 layout_mode = 2
 theme_override_constants/separation = 4
-
-[node name="AppTitle" type="Label" parent="RootVBox/TopBar/Margin/HeaderHBox"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 14
-text = "KGB Narrative Studio"
-
-[node name="TitleSep" type="VSeparator" parent="RootVBox/TopBar/Margin/HeaderHBox"]
-layout_mode = 2
 
 [node name="NavRow" type="HBoxContainer" parent="RootVBox/TopBar/Margin/HeaderHBox"]
 layout_mode = 2
@@ -296,6 +288,12 @@ size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 13
 text = "Update available"
 
+[node name="UpdateBannerInstallBtn" type="Button" parent="RootVBox/UpdateBanner/BannerMargin/BannerHBox"]
+visible = false
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Update & Restart"
+
 [node name="UpdateBannerOpenBtn" type="Button" parent="RootVBox/UpdateBanner/BannerMargin/BannerHBox"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
@@ -309,6 +307,7 @@ theme_override_font_sizes/font_size = 12
 text = "✕"
 
 [node name="ContentMargin" type="MarginContainer" parent="RootVBox"]
+clip_contents = true
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/margin_left = 10
@@ -322,6 +321,7 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 
 [node name="TabContainer" type="TabContainer" parent="RootVBox/ContentMargin/WorkspaceSplit"]
+clip_contents = true
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3

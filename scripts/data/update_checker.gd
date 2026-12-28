@@ -20,6 +20,14 @@ const ALLOWED_RELEASE_URL_PREFIX: String = (
 	"https://github.com/Neo-DannyDeTour/kgb-agent/releases"
 )
 
+## Allowed release asset download URL prefix for in-app auto-updates.
+const ALLOWED_DOWNLOAD_URL_PREFIX: String = (
+	"https://github.com/Neo-DannyDeTour/kgb-agent/releases/download/"
+)
+
+## Checksums manifest filename published alongside platform core ZIP archives.
+const CHECKSUMS_ASSET_NAME: String = "SHA256SUMS.txt"
+
 ## Maximum seconds before an update HTTP request times out.
 const REQUEST_TIMEOUT_SEC: float = 10.0
 
@@ -162,11 +170,66 @@ static func evaluate_http_error(result: int, response_code: int) -> String:
 	return ""
 
 
+## Returns the expected release ZIP filename suffix for `os_name` (empty if unsupported).
+static func get_platform_asset_suffix(os_name: String = "") -> String:
+	var target_os: String = OS.get_name() if os_name.is_empty() else os_name
+	match target_os:
+		"Linux":
+			return "-linux-x86_64.zip"
+		"Windows":
+			return "-windows-x86_64.zip"
+		"macOS":
+			return "-macos-universal.zip"
+	return ""
+
+
+## Validates that a GitHub Release asset download URL belongs to this official repo.
+static func is_valid_download_url(url: String) -> bool:
+	var trimmed: String = url.strip_edges()
+	return (
+		SafeLauncherCls.is_valid_web_url(trimmed)
+		and trimmed.begins_with(ALLOWED_DOWNLOAD_URL_PREFIX)
+	)
+
+
+## Extracts the matching platform ZIP and `SHA256SUMS.txt` metadata from release `assets`.
+static func resolve_release_assets(assets: Variant, os_name: String = "") -> Dictionary:
+	var result: Dictionary = {
+		"asset_name": "",
+		"asset_url": "",
+		"asset_size": 0,
+		"checksums_url": ""
+	}
+	if not (assets is Array):
+		return result
+	var suffix: String = get_platform_asset_suffix(os_name)
+	for entry: Variant in (assets as Array):
+		if not (entry is Dictionary):
+			continue
+		var item: Dictionary = entry as Dictionary
+		var name: String = str(item.get("name", "")).strip_edges()
+		var dl_url: String = str(item.get("browser_download_url", "")).strip_edges()
+		if not is_valid_download_url(dl_url):
+			continue
+		if name == CHECKSUMS_ASSET_NAME:
+			result["checksums_url"] = dl_url
+		elif (
+			not suffix.is_empty()
+			and name.begins_with("KGB_Agent-")
+			and name.ends_with(suffix)
+		):
+			result["asset_name"] = name
+			result["asset_url"] = dl_url
+			result["asset_size"] = maxi(0, int(item.get("size", 0)))
+	return result
+
+
 ## Evaluates a parsed GitHub Release JSON dictionary against `current_ver`.
 static func evaluate_release_payload(
 	current_ver: String,
 	payload: Dictionary,
-	is_startup: bool = false
+	is_startup: bool = false,
+	os_name: String = ""
 ) -> Dictionary:
 	var cur_parsed: Dictionary = parse_semver(current_ver)
 	var cur_norm: String = str(cur_parsed.get("normalized", current_ver))
@@ -181,6 +244,10 @@ static func evaluate_release_payload(
 			"current_version": cur_norm,
 			"latest_version": cur_norm,
 			"release_url": RELEASES_FALLBACK_URL,
+			"asset_name": "",
+			"asset_url": "",
+			"asset_size": 0,
+			"checksums_url": "",
 			"error_code": "",
 			"http_code": 200,
 			"silent": is_startup
@@ -191,6 +258,7 @@ static func evaluate_release_payload(
 	var release_url: String = RELEASES_FALLBACK_URL
 	if SafeLauncherCls.is_valid_web_url(raw_url) and raw_url.begins_with(ALLOWED_RELEASE_URL_PREFIX):
 		release_url = raw_url
+	var assets_info: Dictionary = resolve_release_assets(payload.get("assets", []), os_name)
 	var cmp: int = compare_semver(cur_norm, lat_norm)
 	var state: String = "update_available" if cmp < 0 else "up_to_date"
 	return {
@@ -198,6 +266,10 @@ static func evaluate_release_payload(
 		"current_version": cur_norm,
 		"latest_version": lat_norm,
 		"release_url": release_url,
+		"asset_name": str(assets_info.get("asset_name", "")),
+		"asset_url": str(assets_info.get("asset_url", "")),
+		"asset_size": int(assets_info.get("asset_size", 0)),
+		"checksums_url": str(assets_info.get("checksums_url", "")),
 		"error_code": "",
 		"http_code": 200,
 		"silent": is_startup
@@ -249,4 +321,6 @@ static func _make_error_result(
 func _emit_result(status: Dictionary) -> void:
 	_last_result = status.duplicate(true)
 	update_check_finished.emit(status)
-	Events.update_check_completed.emit(status)
+	var events_bus: Node = get_node_or_null("/root/Events")
+	if events_bus != null:
+		events_bus.emit_signal(&"update_check_completed", status)

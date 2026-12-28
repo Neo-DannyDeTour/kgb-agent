@@ -46,6 +46,7 @@ const AboutDialogCls = preload("res://scripts/ui/about_dialog.gd")
 
 ## Opt-in GitHub Releases update checker preload.
 const UpdateCheckerCls = preload("res://scripts/data/update_checker.gd")
+const UpdateInstallerCls = preload("res://scripts/data/update_installer.gd")
 
 ## Safe external URL launcher preload.
 const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
@@ -98,6 +99,8 @@ var _shortcut_dialog: AcceptDialog = null
 var _about_dialog: AcceptDialog = null
 var _split_script_focused: bool = false
 var _update_checker: Node = null
+var _update_installer: Node = null
+var _latest_update_status: Dictionary = {}
 var _latest_release_url: String = ""
 var _banner_latest_version: String = ""
 var _banner_current_version: String = ""
@@ -115,9 +118,6 @@ var _glass_mode_applied: bool = false
 
 ## Top bar panel container styled dynamically for Glass Mode.
 @onready var _top_bar: PanelContainer = $RootVBox/TopBar
-
-## Top bar title label.
-@onready var _app_title: Label = $RootVBox/TopBar/Margin/HeaderHBox/AppTitle
 
 ## Top bar navigation container.
 @onready var _nav_row: HBoxContainer = $RootVBox/TopBar/Margin/HeaderHBox/NavRow
@@ -141,6 +141,9 @@ var _glass_mode_applied: bool = false
 @onready var _update_banner: PanelContainer = $RootVBox/UpdateBanner
 @onready var _update_banner_label: Label = (
 	$RootVBox/UpdateBanner/BannerMargin/BannerHBox/UpdateBannerLabel
+)
+@onready var _update_banner_install_btn: Button = (
+	$RootVBox/UpdateBanner/BannerMargin/BannerHBox/UpdateBannerInstallBtn
 )
 @onready var _update_banner_open_btn: Button = (
 	$RootVBox/UpdateBanner/BannerMargin/BannerHBox/UpdateBannerOpenBtn
@@ -179,6 +182,8 @@ func _ready() -> void:
 	add_child(_about_dialog)
 	_update_checker = UpdateCheckerCls.new()
 	add_child(_update_checker)
+	_update_installer = UpdateInstallerCls.new()
+	add_child(_update_installer)
 	_split_ratio_save_timer = Timer.new()
 	_split_ratio_save_timer.wait_time = SPLIT_RATIO_SAVE_DEBOUNCE_SEC
 	_split_ratio_save_timer.one_shot = true
@@ -626,7 +631,6 @@ func _toggle_fullscreen() -> void:
 func _verify_invariants() -> void:
 	assert(_bg_gradient_rect != null)
 	assert(_top_bar != null)
-	assert(_app_title != null)
 	assert(_nav_row != null)
 	assert(_split_btn != null)
 	assert(_lang_btn != null)
@@ -636,6 +640,7 @@ func _verify_invariants() -> void:
 	assert(_about_btn != null)
 	assert(_update_banner != null)
 	assert(_update_banner_label != null)
+	assert(_update_banner_install_btn != null)
 	assert(_update_banner_open_btn != null)
 	assert(_update_banner_dismiss_btn != null)
 	assert(_workspace_split != null)
@@ -730,10 +735,15 @@ func _connect_signals() -> void:
 
 	_shortcuts_btn.pressed.connect(_open_shortcut_help)
 	_about_btn.pressed.connect(_open_about_dialog)
+	_update_banner_install_btn.pressed.connect(_on_install_update_requested)
 	_update_banner_open_btn.pressed.connect(_on_update_banner_open_pressed)
 	_update_banner_dismiss_btn.pressed.connect(_on_update_banner_dismiss_pressed)
 	if _about_dialog != null:
 		_about_dialog.connect(&"check_updates_requested", _on_manual_update_check_requested)
+		_about_dialog.connect(&"install_update_requested", _on_install_update_requested)
+	if _update_installer != null:
+		_update_installer.connect(&"progress_changed", _on_update_install_progress)
+		_update_installer.connect(&"update_failed", _on_update_install_failed)
 
 	Events.ollama_status_changed.connect(_on_ollama_status_changed)
 	Events.ollama_readiness_changed.connect(_on_ollama_readiness_changed)
@@ -758,7 +768,6 @@ func _connect_signals() -> void:
 
 ## Updates top-bar title, tab buttons, and EN/RU toggle label to match current language.
 func _apply_localized_header() -> void:
-	_app_title.text = Loc.t("app_title")
 	for i: int in range(mini(_nav_buttons.size(), TAB_DEFS.size())):
 		_nav_buttons[i].text = Loc.t(str(TAB_DEFS[i][0]))
 	_split_btn.text = Loc.t("split_view_btn")
@@ -771,6 +780,7 @@ func _apply_localized_header() -> void:
 		Loc.t("about_btn_tip"),
 		UpdateCheckerCls.get_current_version()
 	]
+	_update_banner_install_btn.text = Loc.t("update_install_restart_btn")
 	_update_banner_open_btn.text = Loc.t("update_banner_open_btn")
 	_update_banner_dismiss_btn.tooltip_text = Loc.t("update_banner_dismiss_tip")
 	if not _banner_latest_version.is_empty():
@@ -1046,6 +1056,7 @@ func _on_update_check_completed(status: Dictionary) -> void:
 	if _about_dialog != null and (not silent or state == "update_available"):
 		_about_dialog.call(&"apply_update_status", status)
 	if state == "update_available":
+		_latest_update_status = status.duplicate(true)
 		_banner_latest_version = str(status.get("latest_version", ""))
 		_banner_current_version = str(
 			status.get("current_version", UpdateCheckerCls.get_current_version())
@@ -1056,7 +1067,81 @@ func _on_update_check_completed(status: Dictionary) -> void:
 		_update_banner_label.text = Loc.t("update_banner_fmt") % [
 			_banner_latest_version, _banner_current_version
 		]
+		var can_install: bool = _can_install_in_app(status)
+		_update_banner_install_btn.visible = can_install
+		_update_banner_install_btn.disabled = false
+		_update_banner_install_btn.text = Loc.t("update_install_restart_btn")
 		_update_banner.visible = true
+
+
+## Returns true when the current runtime and release payload support in-app self-update.
+func _can_install_in_app(status: Dictionary) -> bool:
+	var preflight: Dictionary = UpdateInstallerCls.can_self_update()
+	if not bool(preflight.get("ok", false)):
+		return false
+	return (
+		not str(status.get("asset_url", "")).is_empty()
+		and not str(status.get("checksums_url", "")).is_empty()
+	)
+
+
+## Starts or cancels an in-app download + SHA-256 verify + swap update flow.
+func _on_install_update_requested() -> void:
+	if _update_installer == null:
+		return
+	if bool(_update_installer.call(&"is_busy")):
+		_update_installer.call(&"cancel")
+		_update_banner_install_btn.disabled = false
+		_update_banner_install_btn.text = Loc.t("update_install_restart_btn")
+		if not _banner_latest_version.is_empty():
+			_update_banner_label.text = Loc.t("update_banner_fmt") % [
+				_banner_latest_version, _banner_current_version
+			]
+		if _about_dialog != null:
+			_about_dialog.call(&"apply_update_status", _latest_update_status)
+		return
+	_update_installer.call(&"start_update", _latest_update_status)
+
+
+## Updates banner and AboutDialog progress while downloading, verifying, or extracting.
+func _on_update_install_progress(stage: String, pct: float) -> void:
+	var msg: String = _format_install_stage(stage, pct)
+	_update_banner_label.text = msg
+	var is_downloading: bool = stage == "checksums" or stage == "downloading"
+	_update_banner_install_btn.disabled = not is_downloading
+	_update_banner_install_btn.text = (
+		Loc.t("update_cancel_btn") if is_downloading else Loc.t("update_installing_btn")
+	)
+	if _about_dialog != null:
+		_about_dialog.call(&"apply_install_progress", stage, pct)
+
+
+## Surfaces an in-app update error while keeping the manual release link available.
+func _on_update_install_failed(error_code: String, _detail: String) -> void:
+	var msg: String = Loc.t("update_install_err_checksum") if (
+		error_code == "checksum_mismatch" or error_code == "checksum_missing"
+	) else Loc.t("update_install_err_generic")
+	_update_banner_label.text = msg
+	_update_banner_install_btn.disabled = false
+	_update_banner_install_btn.text = Loc.t("update_install_restart_btn")
+	if _about_dialog != null:
+		_about_dialog.call(&"apply_install_error", error_code)
+
+
+## Formats localized progress text for each in-app update stage.
+func _format_install_stage(stage: String, pct: float) -> String:
+	match stage:
+		"checksums":
+			return Loc.t("update_stage_checksums")
+		"downloading":
+			return Loc.t("update_stage_downloading_fmt") % [
+				_banner_latest_version, int(roundf(pct))
+			]
+		"verifying":
+			return Loc.t("update_stage_verifying")
+		"extracting":
+			return Loc.t("update_stage_extracting")
+	return Loc.t("update_installing_btn")
 
 
 ## Opens the official release page from the dismissible top update banner.

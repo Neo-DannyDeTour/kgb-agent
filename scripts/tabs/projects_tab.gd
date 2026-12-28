@@ -140,52 +140,82 @@ var _pending_export_project_id: String = ""
 var _pending_export_content: String = ""
 
 ## Left card header label.
-@onready var _new_header: Label = $RootVBox/MainSplit/NewProjectPanel/NewVBox/NewProjectHeader
+@onready var _new_header: Label = (
+	$RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox/NewProjectHeader
+)
 
 ## New project title label and input.
-@onready var _title_label: Label = $RootVBox/MainSplit/NewProjectPanel/NewVBox/TitleLabel
-@onready var _title_edit: LineEdit = $RootVBox/MainSplit/NewProjectPanel/NewVBox/TitleEdit
+@onready var _title_label: Label = $RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox/TitleLabel
+@onready var _title_edit: LineEdit = $RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox/TitleEdit
 
 ## Optional first chapter title label and input.
-@onready var _first_ch_label: Label = $RootVBox/MainSplit/NewProjectPanel/NewVBox/FirstChapterLabel
-@onready var _first_ch_edit: LineEdit = $RootVBox/MainSplit/NewProjectPanel/NewVBox/FirstChapterEdit
+@onready var _first_ch_label: Label = (
+	$RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox/FirstChapterLabel
+)
+@onready var _first_ch_edit: LineEdit = (
+	$RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox/FirstChapterEdit
+)
 
 ## Structure preset dropdown, info badge/hover panel, and collapsible matrix dims toggle.
-@onready var _preset_label: Label = $RootVBox/MainSplit/NewProjectPanel/NewVBox/StructurePresetLabel
+@onready var _preset_label: Label = (
+	$RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox/StructurePresetLabel
+)
 @onready var _preset_option: OptionButton = (
-	$RootVBox/MainSplit/NewProjectPanel/NewVBox/PresetRow/StructurePresetOption
+	$RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox/PresetRow/StructurePresetOption
 )
 @onready var _preset_info_badge: Button = (
-	$RootVBox/MainSplit/NewProjectPanel/NewVBox/PresetRow/PresetInfoBadge
+	$RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox/PresetRow/PresetInfoBadge
 )
 @onready var _preset_info_panel: PanelContainer = (
-	$RootVBox/MainSplit/NewProjectPanel/NewVBox/PresetInfoPanel
+	$RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox/PresetInfoPanel
 )
 @onready var _preset_info_rich: RichTextLabel = (
-	$RootVBox/MainSplit/NewProjectPanel/NewVBox/PresetInfoPanel/PresetInfoRich
+	$RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox/PresetInfoPanel/PresetInfoRich
 )
 @onready var _advanced_toggle_btn: Button = (
-	$RootVBox/MainSplit/NewProjectPanel/NewVBox/AdvancedToggleBtn
+	$RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox/AdvancedToggleBtn
 )
-@onready var _dims_grid: GridContainer = $RootVBox/MainSplit/NewProjectPanel/NewVBox/DimsGrid
+@onready var _dims_grid: GridContainer = (
+	$RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox/DimsGrid
+)
 
 ## Matrix dimension labels and SpinBoxes (Acts, Cols/Act, Rows).
-@onready var _acts_label: Label = $RootVBox/MainSplit/NewProjectPanel/NewVBox/DimsGrid/ActsLabel
-@onready var _acts_spin: SpinBox = $RootVBox/MainSplit/NewProjectPanel/NewVBox/DimsGrid/ActsSpin
-@onready var _cols_label: Label = $RootVBox/MainSplit/NewProjectPanel/NewVBox/DimsGrid/ColsLabel
-@onready var _cols_spin: SpinBox = $RootVBox/MainSplit/NewProjectPanel/NewVBox/DimsGrid/ColsSpin
-@onready var _rows_label: Label = $RootVBox/MainSplit/NewProjectPanel/NewVBox/DimsGrid/RowsLabel
-@onready var _rows_spin: SpinBox = $RootVBox/MainSplit/NewProjectPanel/NewVBox/DimsGrid/RowsSpin
+@onready var _acts_label: Label = (
+	$RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox/DimsGrid/ActsLabel
+)
+@onready var _acts_spin: SpinBox = (
+	$RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox/DimsGrid/ActsSpin
+)
+@onready var _cols_label: Label = (
+	$RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox/DimsGrid/ColsLabel
+)
+@onready var _cols_spin: SpinBox = (
+	$RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox/DimsGrid/ColsSpin
+)
+@onready var _rows_label: Label = (
+	$RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox/DimsGrid/RowsLabel
+)
+@onready var _rows_spin: SpinBox = (
+	$RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox/DimsGrid/RowsSpin
+)
 
 ## New project premise label and TextEdit.
-@onready var _premise_label: Label = $RootVBox/MainSplit/NewProjectPanel/NewVBox/PremiseLabel
-@onready var _premise_edit: TextEdit = $RootVBox/MainSplit/NewProjectPanel/NewVBox/PremiseEdit
+@onready var _premise_label: Label = (
+	$RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox/PremiseLabel
+)
+@onready var _premise_edit: TextEdit = (
+	$RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox/PremiseEdit
+)
 
 ## Primary CTA button creating and opening the new project in Beat Studio.
-@onready var _create_open_btn: Button = $RootVBox/MainSplit/NewProjectPanel/NewVBox/CreateOpenBtn
+@onready var _create_open_btn: Button = (
+	$RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox/CreateOpenBtn
+)
 
 ## Status feedback label inside left panel.
-@onready var _status_label: Label = $RootVBox/MainSplit/NewProjectPanel/NewVBox/StatusLabel
+@onready var _status_label: Label = (
+	$RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox/StatusLabel
+)
 
 ## Right pane header, import button, and search input.
 @onready var _recent_header: Label = (

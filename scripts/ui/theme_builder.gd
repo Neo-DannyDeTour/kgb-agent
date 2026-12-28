@@ -86,7 +86,15 @@ static func build_dark_pro_theme() -> Theme:
 		theme.set_color(&"font_focus_color", btn_type, TEXT_PRIMARY)
 		theme.set_color(&"font_disabled_color", btn_type, TEXT_MUTED)
 
+	var check_normal: StyleBoxFlat = _make_check_style(Color(0.0, 0.0, 0.0, 0.0), false)
+	var check_hover: StyleBoxFlat = _make_check_style(Color(1.0, 1.0, 1.0, 0.06), true)
+	var check_disabled: StyleBoxFlat = _make_check_style(Color(0.0, 0.0, 0.0, 0.0), false)
 	for check_type: StringName in [&"CheckBox", &"CheckButton"]:
+		theme.set_stylebox(&"normal", check_type, check_normal)
+		theme.set_stylebox(&"pressed", check_type, check_normal)
+		theme.set_stylebox(&"hover", check_type, check_hover)
+		theme.set_stylebox(&"hover_pressed", check_type, check_hover)
+		theme.set_stylebox(&"disabled", check_type, check_disabled)
 		theme.set_stylebox(&"focus", check_type, check_focus)
 		theme.set_color(&"font_color", check_type, TEXT_PRIMARY)
 		theme.set_color(&"font_hover_color", check_type, TEXT_PRIMARY)
@@ -470,6 +478,26 @@ static func bind_option_tooltip(opt: OptionButton) -> void:
 		opt.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	sync_option_tooltip(opt)
 	opt.item_selected.connect(func(_idx: int) -> void: sync_option_tooltip(opt))
+
+
+## Creates a borderless [StyleBoxFlat] for CheckBox/CheckButton states with uniform padding.
+static func _make_check_style(bg_color: Color, draw_center: bool) -> StyleBoxFlat:
+	var box: StyleBoxFlat = StyleBoxFlat.new()
+	box.bg_color = bg_color
+	box.draw_center = draw_center
+	box.border_width_left = 0
+	box.border_width_top = 0
+	box.border_width_right = 0
+	box.border_width_bottom = 0
+	box.corner_radius_top_left = 4
+	box.corner_radius_top_right = 4
+	box.corner_radius_bottom_right = 4
+	box.corner_radius_bottom_left = 4
+	box.content_margin_left = 4.0
+	box.content_margin_right = 4.0
+	box.content_margin_top = 2.0
+	box.content_margin_bottom = 2.0
+	return box
 
 
 ## Builds a circular radial [GradientTexture2D] grabber icon for sliders.

@@ -16,6 +16,7 @@ static func run_all(root: Node, data_store: Node, events: Node, check_fn: Callab
 	_check_phase_colors(palette_cls, check_fn)
 	_check_describe_token(propp_d, check_fn)
 	_check_tab_layout_and_preview_add(root, data_store, events, check_fn)
+	_check_linkifier_and_guide_cleanup(root, check_fn)
 	_check_lazy_full_tales_and_clone(root, data_store, check_fn)
 	data_store.set(&"language", prev_lang)
 
@@ -164,9 +165,73 @@ static func _check_tab_layout_and_preview_add(
 		int(palette.call(&"get_func_card_count")) == 32,
 		"Tab 0 lists all 32 Propp entries (α + 31 functions)"
 	)
+	var left_pane: Control = palette.get_node_or_null("PaletteMainSplit/LeftPalettePane") as Control
+	var right_pane: Control = palette.get_node_or_null(
+		"PaletteMainSplit/RightFormulaPane"
+	) as Control
+	var outline_scroll: ScrollContainer = palette.get_node_or_null(
+		"PaletteMainSplit/RightFormulaPane/OutlineScroll"
+	) as ScrollContainer
+	check_fn.call(
+		left_pane != null and right_pane != null and outline_scroll != null
+		and palette.get_node_or_null("PaletteMainSplit/RightFuncsPane") == null,
+		"Tab 0 uses unified LeftPalettePane + RightFormulaPane/OutlineScroll layout"
+	)
+	var search_edit: LineEdit = palette.find_child("FuncSearchEdit", true, false) as LineEdit
+	if search_edit != null:
+		search_edit.text = "villainy"
+		palette.call(&"_on_func_filter_changed", "villainy")
+		var btn_a: Button = palette.call(&"get_palette_button", "A") as Button
+		var btn_w: Button = palette.call(&"get_palette_button", "W") as Button
+		check_fn.call(
+			btn_a != null and btn_w != null
+			and btn_a.modulate.a > 0.9 and btn_w.modulate.a < 0.5
+			and str(palette.call(&"get_selected_symbol")) == "A",
+			"Unified palette search dims non-matches and auto-selects matching symbol"
+		)
+		search_edit.text = ""
+		palette.call(&"_on_func_filter_changed", "")
 	root.remove_child(lab)
 	lab.queue_free()
 	data_store.set(&"language", "en")
+
+
+## Verifies BBCode linkifier emits zero stray ']' for [Old #...] titles and Guide cleanup.
+static func _check_linkifier_and_guide_cleanup(root: Node, check_fn: Callable) -> void:
+	var packed: PackedScene = ResourceLoader.load(PROPP_LAB_SCENE_PATH) as PackedScene
+	if packed == null:
+		return
+	var lab: Node = packed.instantiate()
+	root.add_child(lab)
+	var palette: Control = lab.call(&"get_palette_panel") as Control
+	var sample: String = "In The Swan-Geese (Afanasyev #113) and Morozko (Afanasyev #95)"
+	var linked: String = str(palette.call(&"_linkify_propp_example", sample))
+	var rtl: RichTextLabel = RichTextLabel.new()
+	rtl.bbcode_enabled = true
+	rtl.text = linked
+	var parsed: String = rtl.get_parsed_text()
+	rtl.free()
+	check_fn.call(
+		linked.contains("[url=tale:t") and not linked.contains("[Old #")
+		and not parsed.contains("]") and parsed == sample,
+		"_linkify_propp_example emits safe tale IDs with zero stray ']' for [Old #...] titles"
+	)
+
+	var left_ref_base: String = "MainVBox/SubViewTabs/GuideView/LeftRefScroll/LeftRefVBox"
+	var has_quickstart: bool = lab.get_node_or_null(left_ref_base + "/QuickStartPanel") != null
+	var has_notation_hdr: bool = lab.get_node_or_null(left_ref_base + "/NotationHeader") != null
+	var has_notation: bool = lab.get_node_or_null(left_ref_base + "/NotationRich") != null
+	var has_archetypes: bool = lab.get_node_or_null(left_ref_base + "/ArchetypesRich") != null
+	var has_guide: bool = lab.get_node_or_null(
+		"MainVBox/SubViewTabs/GuideView/GuideScroll/GuideVBox/GuideRich"
+	) != null
+	check_fn.call(
+		not has_quickstart and not has_notation_hdr and not has_notation
+		and has_archetypes and has_guide,
+		"GuideView removed QuickStartPanel/NotationRich while keeping Archetypes & Guide"
+	)
+	root.remove_child(lab)
+	lab.queue_free()
 
 
 ## Verifies Tab 1 lazy-loads all 53 PD tales EN+RU, decodes tokens, and Clone switches to Tab 0.
@@ -183,7 +248,47 @@ static func _check_lazy_full_tales_and_clone(
 	lab.call(&"_switch_sub_view", 1)
 	check_fn.call(
 		not bool(lab.call(&"is_full_tales_loaded")),
-		"Switching to Tab 1 Segmented Analysis keeps propp_tales_full.json unloaded"
+		"Switching to Tab 1 keeps propp_tales_full.json unloaded"
+	)
+	var mixed_panel: Control = lab.get_node_or_null(
+		"MainVBox/SubViewTabs/ExamplesView/MixedPanel"
+	) as Control
+	var mixed_rich: RichTextLabel = lab.get_node_or_null(
+		"MainVBox/SubViewTabs/ExamplesView/MixedPanel/MixedVBox/MixedRich"
+	) as RichTextLabel
+	var ex_opt: OptionButton = lab.get_node_or_null(
+		"MainVBox/SubViewTabs/ExamplesView/ExamplesTopRow/ExampleOption"
+	) as OptionButton
+	var witch_idx: int = -1
+	if ex_opt != null:
+		for i: int in range(ex_opt.item_count):
+			if ex_opt.get_item_text(i).contains("The Witch and the Sun's Sister"):
+				witch_idx = i
+				break
+	if witch_idx >= 0:
+		ex_opt.select(witch_idx)
+		lab.call(&"_on_example_selected", witch_idx)
+	var mixed_en: String = mixed_rich.text if mixed_rich != null else ""
+	var mixed_en_ok: bool = (
+		int(lab.call(&"get_examples_view_mode")) == 0
+		and mixed_panel != null and mixed_panel.visible
+		and mixed_en.contains("(α) Initial Situation")
+		and mixed_en.contains("In a distant country, a country far away")
+		and mixed_en.contains("(A^xvii)")
+	)
+	data_store.set(&"language", "ru")
+	lab.call(&"_on_language_changed", "ru")
+	var mixed_ru: String = mixed_rich.text if mixed_rich != null else ""
+	var mixed_ru_ok: bool = (
+		mixed_ru.contains("(α) Исходная ситуация")
+		and mixed_ru.contains("В некотором царстве")
+		and mixed_ru.contains("(A^xvii)")
+	)
+	data_store.set(&"language", "en")
+	lab.call(&"_on_language_changed", "en")
+	check_fn.call(
+		mixed_en_ok and mixed_ru_ok,
+		"Tab 1 defaults to Mixed view with beat headers + Gutenberg text for Witch #93 (EN+RU)"
 	)
 
 	var form_vbox: VBoxContainer = lab.get_node_or_null(

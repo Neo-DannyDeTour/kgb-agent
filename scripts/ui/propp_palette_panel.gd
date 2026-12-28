@@ -73,13 +73,16 @@ var _formula_parse_pending: bool = false
 var _selected_sym: String = ""
 var _preview_token: String = ""
 var _last_parse_result: Dictionary = {}
+var _matched_func_count: int = 0
+var _matched_symbols: Dictionary = {}
 var _palette_buttons: Dictionary = {}
 var _legend_buttons: Dictionary = {}
-var _func_cards: Dictionary = {}
 var _subtype_buttons: Dictionary = {}
 var _tale_lookup_built: bool = false
 var _tale_by_afanasyev: Dictionary = {}
 var _tale_title_entries: Array[Dictionary] = []
+var _tale_key_by_meta_id: Dictionary = {}
+var _tale_meta_id_by_key: Dictionary = {}
 var _afanasyev_regex: RegEx = null
 
 var _palette_hdr: Label = null
@@ -93,13 +96,12 @@ var _add_base_btn: Button = null
 
 var _func_search_edit: LineEdit = null
 var _phase_option: OptionButton = null
-var _funcs_scroll: ScrollContainer = null
-var _funcs_vbox: VBoxContainer = null
 
 var _formula_edit: LineEdit = null
 var _clear_btn: Button = null
 var _send_btn: Button = null
 var _parse_status_lbl: Label = null
+var _outline_scroll: ScrollContainer = null
 var _outline_rich: RichTextLabel = null
 var _formula_debounce_timer: Timer = null
 
@@ -159,7 +161,7 @@ func refresh_locale() -> void:
 	_populate_phases()
 	_rebuild_legend_strip()
 	_rebuild_palette_grid()
-	_rebuild_functions_list()
+	_apply_palette_filter(false)
 	_render_inspector(_selected_sym)
 	_parse_and_render_formula(_formula_edit.text)
 
@@ -179,7 +181,7 @@ func clear_search() -> bool:
 	return ShortcutHelperCls.clear_and_blur_search(_func_search_edit)
 
 
-## Previews `sym` in the Subtype Inspector and highlights its function card (no auto-append).
+## Previews `sym` in the Unified Inspector (no auto-append).
 func select_symbol_preview(sym: String) -> void:
 	_build_ui()
 	_selected_sym = sym
@@ -189,7 +191,6 @@ func select_symbol_preview(sym: String) -> void:
 	else:
 		_preview_token = sym
 	_refresh_palette_styles()
-	_refresh_func_card_styles(true)
 	_render_inspector(sym)
 
 
@@ -237,14 +238,12 @@ func get_palette_button(sym: String) -> Button:
 	return btn_var as Button if btn_var is Button else null
 
 
-## Returns the number of currently visible function cards in the 31 Functions list.
+## Returns the number of Propp functions matching the active filter (32 when unfiltered).
 func get_func_card_count() -> int:
-	if _funcs_vbox == null:
-		return 0
-	return _funcs_vbox.get_child_count()
+	return _matched_func_count
 
 
-## Constructs the split Tab 0 layout once (left: Palette + Inspector + Formula, right: 31 funcs).
+## Constructs the split Tab 0 layout once (left: Filter + Palette + Inspector, right: Formula).
 func _build_ui() -> void:
 	if _built:
 		return
@@ -264,16 +263,35 @@ func _build_ui() -> void:
 	left_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left_vbox.size_flags_stretch_ratio = 0.54
-	left_vbox.add_theme_constant_override(&"separation", 8)
+	left_vbox.add_theme_constant_override(&"separation", 6)
 	split.add_child(left_vbox)
 
 	_build_palette_and_inspector(left_vbox)
-	_build_formula_section(left_vbox)
-	_build_functions_pane(split)
+	_build_formula_pane(split)
 
 
-## Builds the 8-phase legend, symbol grid, and two-step Subtype Inspector preview card.
+## Builds the filter bar, 8-phase legend, symbol grid, and Unified Function & Subtype Inspector.
 func _build_palette_and_inspector(parent_vbox: VBoxContainer) -> void:
+	var filter_row: HBoxContainer = HBoxContainer.new()
+	filter_row.add_theme_constant_override(&"separation", 8)
+	parent_vbox.add_child(filter_row)
+
+	_func_search_edit = LineEdit.new()
+	_func_search_edit.name = "FuncSearchEdit"
+	_func_search_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_func_search_edit.text_changed.connect(_on_func_filter_changed)
+	filter_row.add_child(_func_search_edit)
+
+	_phase_option = OptionButton.new()
+	_phase_option.name = "PhaseOption"
+	_phase_option.custom_minimum_size = Vector2(130, 0)
+	_phase_option.clip_text = true
+	_phase_option.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_phase_option.fit_to_longest_item = false
+	_phase_option.item_selected.connect(_on_phase_selected)
+	ThemeBuilder.bind_option_tooltip(_phase_option)
+	filter_row.add_child(_phase_option)
+
 	_palette_hdr = Label.new()
 	_palette_hdr.name = "PaletteHeader"
 	parent_vbox.add_child(_palette_hdr)
@@ -300,7 +318,6 @@ func _build_palette_and_inspector(parent_vbox: VBoxContainer) -> void:
 	insp_panel.name = "SubtypeInspectorPanel"
 	insp_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	insp_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	insp_panel.size_flags_stretch_ratio = 0.56
 	parent_vbox.add_child(insp_panel)
 
 	var insp_vbox: VBoxContainer = VBoxContainer.new()
@@ -334,7 +351,7 @@ func _build_palette_and_inspector(parent_vbox: VBoxContainer) -> void:
 	hdr_row.add_child(_add_formula_btn)
 
 	var sub_scroll: ScrollContainer = ScrollContainer.new()
-	sub_scroll.custom_minimum_size = Vector2(0, 72)
+	sub_scroll.custom_minimum_size = Vector2(0, 56)
 	sub_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sub_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	insp_vbox.add_child(sub_scroll)
@@ -348,7 +365,7 @@ func _build_palette_and_inspector(parent_vbox: VBoxContainer) -> void:
 
 	_preview_rich = RichTextLabel.new()
 	_preview_rich.name = "SubtypePreviewRich"
-	_preview_rich.custom_minimum_size = Vector2(0, 120)
+	_preview_rich.custom_minimum_size = Vector2(0, 96)
 	_preview_rich.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_preview_rich.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_preview_rich.bbcode_enabled = true
@@ -359,11 +376,20 @@ func _build_palette_and_inspector(parent_vbox: VBoxContainer) -> void:
 	insp_vbox.add_child(_preview_rich)
 
 
-## Builds the live formula input bar, status label, decoded outline, and Send to Beat Studio.
-func _build_formula_section(parent_vbox: VBoxContainer) -> void:
+## Builds the right-hand Formula input bar, parse status, and scrollable decoded outline.
+func _build_formula_pane(split: HSplitContainer) -> void:
+	var right_vbox: VBoxContainer = VBoxContainer.new()
+	right_vbox.name = "RightFormulaPane"
+	right_vbox.custom_minimum_size = Vector2(300, 0)
+	right_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right_vbox.size_flags_stretch_ratio = 0.46
+	right_vbox.add_theme_constant_override(&"separation", 8)
+	split.add_child(right_vbox)
+
 	var row: HBoxContainer = HBoxContainer.new()
 	row.add_theme_constant_override(&"separation", 6)
-	parent_vbox.add_child(row)
+	right_vbox.add_child(row)
 
 	_formula_edit = LineEdit.new()
 	_formula_edit.name = "FormulaEdit"
@@ -393,15 +419,14 @@ func _build_formula_section(parent_vbox: VBoxContainer) -> void:
 	_parse_status_lbl = Label.new()
 	_parse_status_lbl.name = "ParseStatusLabel"
 	_parse_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	parent_vbox.add_child(_parse_status_lbl)
+	right_vbox.add_child(_parse_status_lbl)
 
-	var out_scroll: ScrollContainer = ScrollContainer.new()
-	out_scroll.custom_minimum_size = Vector2(0, 120)
-	out_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	out_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	out_scroll.size_flags_stretch_ratio = 0.44
-	out_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	parent_vbox.add_child(out_scroll)
+	_outline_scroll = ScrollContainer.new()
+	_outline_scroll.name = "OutlineScroll"
+	_outline_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_outline_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_outline_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	right_vbox.add_child(_outline_scroll)
 
 	_outline_rich = RichTextLabel.new()
 	_outline_rich.name = "OutlineRich"
@@ -409,53 +434,10 @@ func _build_formula_section(parent_vbox: VBoxContainer) -> void:
 	_outline_rich.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_outline_rich.bbcode_enabled = true
 	_outline_rich.selection_enabled = true
+	_outline_rich.fit_content = true
+	_outline_rich.scroll_active = false
 	_outline_rich.focus_mode = Control.FOCUS_CLICK
-	out_scroll.add_child(_outline_rich)
-
-
-## Builds the right-hand filterable 31 Functions pane synced with the symbol palette.
-func _build_functions_pane(split: HSplitContainer) -> void:
-	var right_vbox: VBoxContainer = VBoxContainer.new()
-	right_vbox.name = "RightFuncsPane"
-	right_vbox.custom_minimum_size = Vector2(280, 0)
-	right_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	right_vbox.size_flags_stretch_ratio = 0.46
-	right_vbox.add_theme_constant_override(&"separation", 8)
-	split.add_child(right_vbox)
-
-	var filter_row: HBoxContainer = HBoxContainer.new()
-	filter_row.add_theme_constant_override(&"separation", 8)
-	right_vbox.add_child(filter_row)
-
-	_func_search_edit = LineEdit.new()
-	_func_search_edit.name = "FuncSearchEdit"
-	_func_search_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_func_search_edit.text_changed.connect(_on_func_filter_changed)
-	filter_row.add_child(_func_search_edit)
-
-	_phase_option = OptionButton.new()
-	_phase_option.name = "PhaseOption"
-	_phase_option.custom_minimum_size = Vector2(130, 0)
-	_phase_option.clip_text = true
-	_phase_option.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_phase_option.fit_to_longest_item = false
-	_phase_option.item_selected.connect(_on_phase_selected)
-	ThemeBuilder.bind_option_tooltip(_phase_option)
-	filter_row.add_child(_phase_option)
-
-	_funcs_scroll = ScrollContainer.new()
-	_funcs_scroll.name = "FuncsScroll"
-	_funcs_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_funcs_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_funcs_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	right_vbox.add_child(_funcs_scroll)
-
-	_funcs_vbox = VBoxContainer.new()
-	_funcs_vbox.name = "FuncsVBox"
-	_funcs_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_funcs_vbox.add_theme_constant_override(&"separation", 6)
-	_funcs_scroll.add_child(_funcs_vbox)
+	_outline_scroll.add_child(_outline_rich)
 
 
 ## Populates clickable color-coded phase chips synced with the phase dropdown filter.
@@ -492,7 +474,7 @@ func _rebuild_palette_grid() -> void:
 	_palette_buttons.clear()
 	for sym: String in PALETTE_SYMBOLS:
 		var btn: Button = Button.new()
-		btn.custom_minimum_size = Vector2(32, 34)
+		btn.custom_minimum_size = Vector2(32, 32)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.toggle_mode = true
 		btn.text = sym
@@ -558,32 +540,44 @@ func _populate_phases() -> void:
 	ThemeBuilder.sync_option_tooltip(_phase_option)
 
 
-## Renders filtered function cards in `_funcs_vbox`, clickable to sync with palette + inspector.
-func _rebuild_functions_list() -> void:
-	for child: Node in _funcs_vbox.get_children():
-		_funcs_vbox.remove_child(child)
-		child.queue_free()
-	_func_cards.clear()
+## Updates `_matched_func_count` and dims non-matching palette buttons for active filters.
+func _apply_palette_filter(auto_select_first: bool) -> void:
 	var query: String = _func_search_edit.text.strip_edges().to_lower()
 	var phase_filter: String = _get_active_phase_filter()
+	var filter_active: bool = (not query.is_empty()) or (not phase_filter.is_empty())
+	_matched_symbols.clear()
+	_matched_func_count = 0
+	var first_match_sym: String = ""
 	var funcs_var: Variant = DataStore.propp_data.get("functions")
-	if not (funcs_var is Array):
-		return
-	var funcs_arr: Array = funcs_var
-	for item_var: Variant in funcs_arr:
-		if not (item_var is Dictionary):
+	if funcs_var is Array:
+		var funcs_arr: Array = funcs_var
+		for item_var: Variant in funcs_arr:
+			if not (item_var is Dictionary):
+				continue
+			var fn_dict: Dictionary = item_var
+			var phase: String = str(fn_dict.get("phase", ""))
+			if not phase_filter.is_empty() and phase != phase_filter:
+				continue
+			if not query.is_empty() and not _function_matches_query(fn_dict, query):
+				continue
+			var sym: String = str(fn_dict.get("symbol", ""))
+			_matched_func_count += 1
+			if not sym.is_empty():
+				_matched_symbols[sym] = true
+				if sym == "A":
+					_matched_symbols["a"] = true
+				if first_match_sym.is_empty():
+					first_match_sym = sym
+	for sym_var: Variant in _palette_buttons.keys():
+		var sym: String = str(sym_var)
+		var btn: Button = _palette_buttons[sym_var] as Button
+		if btn == null:
 			continue
-		var fn_dict: Dictionary = item_var
-		var phase: String = str(fn_dict.get("phase", ""))
-		if not phase_filter.is_empty() and phase != phase_filter:
-			continue
-		if not query.is_empty() and not _function_matches_query(fn_dict, query):
-			continue
-		var sym: String = str(fn_dict.get("symbol", ""))
-		var card: PanelContainer = _build_function_card(fn_dict)
-		_funcs_vbox.add_child(card)
-		_func_cards[sym] = card
-	_refresh_func_card_styles(false)
+		var matches: bool = (not filter_active) or _matched_symbols.has(sym)
+		btn.modulate = Color(1, 1, 1, 1) if matches else Color(1, 1, 1, 0.28)
+	if auto_select_first and filter_active and not first_match_sym.is_empty():
+		if not _matched_symbols.has(_selected_sym):
+			select_symbol_preview(first_match_sym)
 
 
 ## Checks whether `fn_dict` matches search query across EN/RU fields and examples.
@@ -601,71 +595,6 @@ func _function_matches_query(fn_dict: Dictionary, query: String) -> bool:
 	return hay.contains(query)
 
 
-## Creates a color-accented clickable card for one Propp function dictionary.
-func _build_function_card(fn_dict: Dictionary) -> PanelContainer:
-	var sym: String = str(fn_dict.get("symbol", ""))
-	var phase_en: String = str(fn_dict.get("phase", ""))
-	var col: Color = get_phase_color(phase_en)
-	var card: PanelContainer = PanelContainer.new()
-	card.set_meta(&"phase_en", phase_en)
-	card.mouse_filter = Control.MOUSE_FILTER_STOP
-	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	card.gui_input.connect(_on_func_card_gui_input.bind(sym))
-
-	var vbox: VBoxContainer = VBoxContainer.new()
-	vbox.add_theme_constant_override(&"separation", 4)
-	vbox.mouse_filter = Control.MOUSE_FILTER_PASS
-	card.add_child(vbox)
-
-	var header: Label = Label.new()
-	header.text = "#%d [%s] %s  —  %s" % [
-		int(fn_dict.get("number", 0)),
-		sym,
-		_loc_str(fn_dict, "name"),
-		_loc_str(fn_dict, "phase")
-	]
-	header.modulate = col.lightened(0.15)
-	header.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	header.mouse_filter = Control.MOUSE_FILTER_PASS
-	vbox.add_child(header)
-
-	var desc: Label = Label.new()
-	desc.text = _loc_str(fn_dict, "description")
-	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc.mouse_filter = Control.MOUSE_FILTER_PASS
-	vbox.add_child(desc)
-
-	var game_ex: String = _loc_str(fn_dict, "game_example")
-	if not game_ex.is_empty():
-		var ex_lbl: Label = Label.new()
-		ex_lbl.text = Loc.t("game_example_prefix") + game_ex
-		ex_lbl.modulate = Color(0.60, 0.85, 0.68, 1.0)
-		ex_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		ex_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
-		vbox.add_child(ex_lbl)
-	return card
-
-
-## Updates border highlight on function cards and optionally scrolls to the selected card.
-func _refresh_func_card_styles(scroll_to_selected: bool) -> void:
-	var target_sym: String = "A" if _selected_sym == "a" else _selected_sym
-	for sym_var: Variant in _func_cards.keys():
-		var sym: String = str(sym_var)
-		var card: PanelContainer = _func_cards[sym_var] as PanelContainer
-		if card == null:
-			continue
-		var phase_en: String = str(card.get_meta(&"phase_en", ""))
-		var col: Color = get_phase_color(phase_en)
-		var active: bool = (sym == target_sym)
-		var bg: Color = ThemeBuilder.BG_ELEVATED.lerp(col, 0.22) if active else ThemeBuilder.BG_PANEL
-		var border: Color = col if active else col.darkened(0.35)
-		var box: StyleBoxFlat = ThemeBuilder.make_flat_box(bg, border, 5, 10, 7)
-		box.border_width_left = 4 if active else 3
-		card.add_theme_stylebox_override(&"panel", box)
-		if active and scroll_to_selected and is_inside_tree():
-			_funcs_scroll.ensure_control_visible(card)
-
-
 ## Populates subtype buttons and renders the preview card for `sym`.
 func _render_inspector(sym: String) -> void:
 	for child: Node in _subtype_flow.get_children():
@@ -674,10 +603,22 @@ func _render_inspector(sym: String) -> void:
 	_subtype_buttons.clear()
 
 	if sym.is_empty():
+		_inspector_hdr.text = Loc.t("propp_inspector_hdr")
 		_add_formula_btn.disabled = true
 		_add_base_btn.visible = false
 		_preview_rich.text = "[color=#9BA3B0]%s[/color]" % Loc.t("propp_inspector_prompt")
 		return
+
+	var fn_dict: Dictionary = _get_function_dict("A" if sym == "a" else sym)
+	if not fn_dict.is_empty():
+		_inspector_hdr.text = "#%d [%s] %s — %s" % [
+			int(fn_dict.get("number", 0)),
+			sym,
+			_loc_str(fn_dict, "name"),
+			_loc_str(fn_dict, "phase")
+		]
+	else:
+		_inspector_hdr.text = Loc.t("propp_inspector_hdr")
 
 	_add_formula_btn.disabled = false
 	var details: Array[Dictionary] = _get_subtype_details(sym)
@@ -938,15 +879,7 @@ func _on_subtype_btn_pressed(code: String) -> void:
 	select_subtype_preview(code)
 
 
-## Handles left-click on a 31 Functions card (syncs palette + inspector, no auto-append).
-func _on_func_card_gui_input(event: InputEvent, sym: String) -> void:
-	if event is InputEventMouseButton:
-		var mb: InputEventMouseButton = event
-		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
-			select_symbol_preview(sym)
-
-
-## Handles phase legend chip toggle by syncing `_phase_option` and refiltering cards.
+## Handles phase legend chip toggle by syncing `_phase_option` and filtering palette.
 func _on_legend_phase_pressed(phase_en: String) -> void:
 	var target: String = "" if _get_active_phase_filter() == phase_en else phase_en
 	for i: int in range(_phase_option.item_count):
@@ -955,18 +888,18 @@ func _on_legend_phase_pressed(phase_en: String) -> void:
 			ThemeBuilder.sync_option_tooltip(_phase_option)
 			break
 	_rebuild_legend_strip()
-	_rebuild_functions_list()
+	_apply_palette_filter(true)
 
 
-## Rebuilds function cards when the search query changes.
+## Filters palette buttons when the search query changes.
 func _on_func_filter_changed(_new_text: String) -> void:
-	_rebuild_functions_list()
+	_apply_palette_filter(true)
 
 
-## Rebuilds legend highlights and function cards when phase dropdown changes.
+## Rebuilds legend highlights and filters palette buttons when phase dropdown changes.
 func _on_phase_selected(_index: int) -> void:
 	_rebuild_legend_strip()
-	_rebuild_functions_list()
+	_apply_palette_filter(true)
 
 
 ## Debounces live formula bar re-parsing while the user types rapidly.
@@ -1014,7 +947,8 @@ func _on_formula_submitted() -> void:
 func _on_preview_meta_clicked(meta: Variant) -> void:
 	var meta_str: String = str(meta)
 	if meta_str.begins_with("tale:"):
-		var tale_key: String = meta_str.substr(5)
+		var tale_id: String = meta_str.substr(5)
+		var tale_key: String = str(_tale_key_by_meta_id.get(tale_id, ""))
 		if not tale_key.is_empty():
 			tale_link_clicked.emit(tale_key)
 
@@ -1026,6 +960,8 @@ func _ensure_tale_lookup_built() -> void:
 	_tale_lookup_built = true
 	_tale_by_afanasyev.clear()
 	_tale_title_entries.clear()
+	_tale_key_by_meta_id.clear()
+	_tale_meta_id_by_key.clear()
 	_afanasyev_regex = RegEx.new()
 	_afanasyev_regex.compile("(?i)(?:Afanasyev\\s*#|Афанасьев\\s*№)\\s*(\\d+[a-z]?)")
 
@@ -1040,6 +976,10 @@ func _ensure_tale_lookup_built() -> void:
 		var canon_key: String = str(d.get("title", "")).strip_edges()
 		if canon_key.is_empty():
 			continue
+		if not _tale_meta_id_by_key.has(canon_key):
+			var meta_id: String = "t%d" % _tale_key_by_meta_id.size()
+			_tale_key_by_meta_id[meta_id] = canon_key
+			_tale_meta_id_by_key[canon_key] = meta_id
 		var af_new: String = str(d.get("afanasyev_new", "")).strip_edges().to_lower()
 		if not af_new.is_empty() and af_new.is_valid_int():
 			_tale_by_afanasyev[af_new] = canon_key
@@ -1117,8 +1057,13 @@ func _linkify_propp_example(raw_text: String) -> String:
 		if s < cursor:
 			continue
 		out += raw_text.substr(cursor, s - cursor)
+		var meta_id: String = str(_tale_meta_id_by_key.get(k, ""))
+		if meta_id.is_empty():
+			meta_id = "t%d" % _tale_key_by_meta_id.size()
+			_tale_key_by_meta_id[meta_id] = k
+			_tale_meta_id_by_key[k] = meta_id
 		out += "[url=tale:%s][color=#7DD3FC][u]%s[/u][/color][/url]" % [
-			k, raw_text.substr(s, e - s)
+			meta_id, raw_text.substr(s, e - s)
 		]
 		cursor = e
 	out += raw_text.substr(cursor)
