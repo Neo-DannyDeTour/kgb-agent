@@ -2,6 +2,8 @@ extends RefCounted
 ## Smoke checks for PR #37 InputMap ShortcutHelper and ShortcutHelpDialog.
 
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
+const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
+const BeatMatrixOpsCls = preload("res://scripts/ui/beat_matrix_ops.gd")
 const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
 
 
@@ -217,23 +219,211 @@ static func _test_shortcuts_v22(root: Node, check_fn: Callable) -> void:
 	root.remove_child(dlg)
 	dlg.free()
 
+	_test_beat_matrix_shortcut_ops(root, check_fn)
+	_test_main_unhandled_key_dispatch(root, check_fn)
+
+
+static func _test_beat_matrix_shortcut_ops(root: Node, check_fn: Callable) -> void:
 	var proj: Dictionary = ProjectSchemaCls.create_game_project(
 		"sc_tmp", "SC", "Ch1", 2, 3, 2, ""
 	)
 	var ch: Dictionary = ProjectSchemaCls.get_active_chapter(proj)
+	var ch_id: String = str(ch.get("id", "ch_1"))
 	var mat: Dictionary = ch["matrix"]
 	var cells: Dictionary = mat["cells"]
+	var beat_scripts: Dictionary = (proj["script"] as Dictionary)["beat_scripts"]
 	cells["a0_r0_c0"] = {
 		"beat_uid": "b_sc1", "seq_code": "0100", "custom_title": "Hero",
 		"beat_ids": [1], "notes": "Note", "locked": false
 	}
-	var coords: Array[String] = ["a0_r0_c0"]
-	var dup_cnt: int = (ResourceLoader.load("res://scripts/ui/beat_matrix_ops.gd") as GDScript).call(&"duplicate_coords", proj, ch, mat, coords)
-	check_fn.call(dup_cnt == 1 and cells.size() == 2, "BeatMatrixOps.duplicate_coords clones cell")
-	var del_cnt: int = (ResourceLoader.load("res://scripts/ui/beat_matrix_ops.gd") as GDScript).call(&"clear_or_delete_coords", mat, coords)
-	check_fn.call(del_cnt == 1 and not cells.has("a0_r0_c0"), "BeatMatrixOps.clear_or_delete_coords")
+	cells["a0_r0_c1"] = {
+		"beat_uid": "b_sc2", "seq_code": "0110", "custom_title": "Locked Boss",
+		"beat_ids": [2], "notes": "Boss note", "locked": true
+	}
+	var src_key_1: String = ProjectSchemaCls.make_script_key(ch_id, "b_sc1")
+	var src_key_2: String = ProjectSchemaCls.make_script_key(ch_id, "b_sc2")
+	beat_scripts[src_key_1] = "INT. LAB - DAY\n\nHero enters."
+	beat_scripts[src_key_2] = {
+		"fountain": "EXT. ROOF - NIGHT\n\nRain falls.",
+		"meta": {"rev": 1}
+	}
 
-	_test_main_unhandled_key_dispatch(root, check_fn)
+	var dup_coords: Array[String] = ["a0_r0_c0", "a0_r0_c1"]
+	var dup_cnt: int = BeatMatrixOpsCls.duplicate_coords(proj, ch, mat, dup_coords)
+	var clone_1: Dictionary = cells.get("a0_r0_c2", {}) as Dictionary
+	var clone_2: Dictionary = cells.get("a0_r1_c0", {}) as Dictionary
+	var c1_uid: String = str(clone_1.get("beat_uid", ""))
+	var c2_uid: String = str(clone_2.get("beat_uid", ""))
+	var c1_key: String = ProjectSchemaCls.make_script_key(ch_id, c1_uid)
+	var c2_key: String = ProjectSchemaCls.make_script_key(ch_id, c2_uid)
+	var c1_resolved: Dictionary = ScreenplayModelCls.resolve_beat_content(
+		{"chapter_id": ch_id, "beat_uid": c1_uid, "notes": "Note"},
+		beat_scripts
+	)
+	var dict_deep_copied: bool = false
+	if beat_scripts.get(c2_key) is Dictionary:
+		var c2_entry: Dictionary = beat_scripts[c2_key] as Dictionary
+		(c2_entry["meta"] as Dictionary)["rev"] = 99
+		var orig_entry: Dictionary = beat_scripts[src_key_2] as Dictionary
+		dict_deep_copied = (
+			str(c2_entry.get("fountain", "")) == "EXT. ROOF - NIGHT\n\nRain falls."
+			and int((orig_entry["meta"] as Dictionary).get("rev", 0)) == 1
+		)
+	check_fn.call(
+		dup_cnt == 2 and cells.size() == 4
+		and not c1_uid.is_empty() and c1_uid != "b_sc1"
+		and beat_scripts.get(c1_key) == "INT. LAB - DAY\n\nHero enters."
+		and str(c1_resolved.get("script_body", "")) == "INT. LAB - DAY\n\nHero enters.",
+		"BeatMatrixOps.duplicate_coords copies String beat_scripts for ScreenplayModel"
+	)
+	check_fn.call(
+		dict_deep_copied
+		and not bool(clone_2.get("locked", true))
+		and bool((cells["a0_r0_c1"] as Dictionary).get("locked", false)),
+		"BeatMatrixOps.duplicate_coords deep-copies Dict beat_scripts and resets locked=false"
+	)
+
+	var no_script_proj: Dictionary = ProjectSchemaCls.create_game_project(
+		"sc_noscript", "NS", "Ch1", 1, 3, 1, ""
+	)
+	no_script_proj.erase("script")
+	var ns_ch: Dictionary = ProjectSchemaCls.get_active_chapter(no_script_proj)
+	var ns_mat: Dictionary = ns_ch["matrix"]
+	var ns_cells: Dictionary = ns_mat["cells"]
+	ns_cells["a0_r0_c0"] = {
+		"beat_uid": "b_ns1", "seq_code": "0100", "custom_title": "Solo",
+		"beat_ids": [1], "locked": true
+	}
+	var ns_coords: Array[String] = ["a0_r0_c0"]
+	var ns_dup: int = BeatMatrixOpsCls.duplicate_coords(
+		no_script_proj, ns_ch, ns_mat, ns_coords
+	)
+	check_fn.call(
+		ns_dup == 1 and ns_cells.size() == 2
+		and not bool((ns_cells.get("a0_r0_c1", {}) as Dictionary).get("locked", true)),
+		"BeatMatrixOps.duplicate_coords handles missing project['script'] without error"
+	)
+
+	var slots_before_lock: int = BeatMatrixOpsCls.get_act_slot_count(mat, 0)
+	var locked_mix_coords: Array[String] = ["a0_r0_c1", "a0_r1_c2"]
+	var locked_mix_res: Dictionary = BeatMatrixOpsCls.clear_or_delete_coords_detailed(
+		mat, locked_mix_coords
+	)
+	check_fn.call(
+		int(locked_mix_res.get("cleared", -1)) == 0
+		and int(locked_mix_res.get("deleted_slots", -1)) == 0
+		and cells.has("a0_r0_c1")
+		and BeatMatrixOpsCls.get_act_slot_count(mat, 0) == slots_before_lock,
+		"clear_or_delete_coords_detailed preserves locked cell without deleting empty slots"
+	)
+
+	var mixed_fill_coords: Array[String] = ["a0_r0_c0", "a0_r0_c1"]
+	var del_cnt: int = BeatMatrixOpsCls.clear_or_delete_coords(mat, mixed_fill_coords)
+	check_fn.call(
+		del_cnt == 1 and not cells.has("a0_r0_c0") and cells.has("a0_r0_c1"),
+		"BeatMatrixOps.clear_or_delete_coords clears unlocked cell and preserves locked cell"
+	)
+
+	var multi_mat: Dictionary = {
+		"act_count": 2,
+		"cols_per_act": 3,
+		"rows": 2,
+		"act_slot_counts": [5, 3],
+		"cells": {
+			"a0_r0_c1": {
+				"beat_uid": "b_k1", "seq_code": "0100", "custom_title": "KeepA",
+				"beat_ids": [1], "locked": false
+			},
+			"a0_r1_c0": {
+				"beat_uid": "b_k2", "seq_code": "0110", "custom_title": "KeepB",
+				"beat_ids": [2], "locked": false
+			}
+		}
+	}
+	var multi_empty_coords: Array[String] = ["a0_r0_c0", "a0_r1_c1", "a0_r0_c2", "a0_r0_c0"]
+	var empty_del: Dictionary = BeatMatrixOpsCls.clear_or_delete_coords_detailed(
+		multi_mat, multi_empty_coords
+	)
+	var multi_cells: Dictionary = multi_mat["cells"]
+	check_fn.call(
+		int(empty_del.get("cleared", -1)) == 0
+		and int(empty_del.get("deleted_slots", -1)) == 3
+		and BeatMatrixOpsCls.get_act_slot_count(multi_mat, 0) == 2
+		and str((multi_cells.get("a0_r0_c0", {}) as Dictionary).get("custom_title", "")) == "KeepA"
+		and str((multi_cells.get("a0_r0_c1", {}) as Dictionary).get("custom_title", "")) == "KeepB",
+		"clear_or_delete_coords_detailed deduplicates and sorts multi-slot empty deletions"
+	)
+
+	_test_beat_studio_tab_shortcut_ops(root, check_fn)
+
+
+static func _test_beat_studio_tab_shortcut_ops(root: Node, check_fn: Callable) -> void:
+	var ds: Node = root.get_node_or_null("/root/DataStore")
+	var bs_res: Resource = ResourceLoader.load("res://scenes/tabs/beat_studio_tab.tscn")
+	if ds == null or not (bs_res is PackedScene):
+		check_fn.call(false, "DataStore and beat_studio_tab.tscn ready for shortcut op test")
+		return
+	var prev_active: String = str(ds.get(&"active_project_id"))
+	var created: Dictionary = ds.call(&"create_project", "SC Matrix Ops", 2, 3, 2)
+	var pid: String = str(created.get("id", ""))
+	if pid.is_empty():
+		check_fn.call(false, "Temporary project created for BeatStudioTab shortcut op test")
+		return
+	var proj: Dictionary = ds.call(&"load_project", pid)
+	var ch: Dictionary = ProjectSchemaCls.get_active_chapter(proj)
+	var ch_id: String = str(ch.get("id", "ch_1"))
+	var mat: Dictionary = ch["matrix"]
+	mat["act_slot_counts"] = [5, 3]
+	mat["target_scene_count"] = 8
+	var cells: Dictionary = mat["cells"]
+	cells["a0_r0_c0"] = {
+		"beat_uid": "b_tab1", "seq_code": "0100", "custom_title": "Deletable",
+		"beat_ids": [1], "locked": false
+	}
+	cells["a0_r0_c1"] = {
+		"beat_uid": "b_tab2", "seq_code": "0110", "custom_title": "Pinned",
+		"beat_ids": [2], "locked": true
+	}
+	var bs_dict: Dictionary = (proj["script"] as Dictionary)["beat_scripts"]
+	var k1: String = ProjectSchemaCls.make_script_key(ch_id, "b_tab1")
+	var k2: String = ProjectSchemaCls.make_script_key(ch_id, "b_tab2")
+	bs_dict[k1] = "INT. HALL - DAY\n\nGone soon."
+	bs_dict[k2] = "INT. VAULT - NIGHT\n\nLocked tight."
+	ds.call(&"save_project", pid, proj, "", "")
+	ds.call(&"set_active_project", pid)
+
+	var bs_tab: Control = (bs_res as PackedScene).instantiate() as Control
+	root.add_child(bs_tab)
+
+	var del_beats_sel: Array[String] = ["a0_r0_c0", "a0_r0_c1"]
+	bs_tab.set(&"_selected_coords", del_beats_sel)
+	var del_handled: bool = bool(bs_tab.call(&"handle_shortcut_action", &"delete_item"))
+	var tab_proj: Dictionary = bs_tab.get(&"_project") as Dictionary
+	var tab_bs: Dictionary = (tab_proj["script"] as Dictionary)["beat_scripts"]
+	var tab_ch: Dictionary = ProjectSchemaCls.get_active_chapter(tab_proj)
+	var tab_cells: Dictionary = (tab_ch["matrix"] as Dictionary)["cells"]
+	check_fn.call(
+		del_handled and not tab_cells.has("a0_r0_c0") and tab_cells.has("a0_r0_c1")
+		and not tab_bs.has(k1) and tab_bs.has(k2),
+		"BeatStudioTab Delete shortcut prunes orphaned beat_scripts and keeps locked beat"
+	)
+
+	var empty_sel: Array[String] = ["a0_r0_c0", "a0_r1_c1", "a0_r0_c2"]
+	bs_tab.set(&"_selected_coords", empty_sel)
+	var slot_del_handled: bool = bool(bs_tab.call(&"handle_shortcut_action", &"delete_item"))
+	var tab_mat: Dictionary = tab_ch["matrix"]
+	var target_after: int = int(tab_mat.get("target_scene_count", -1))
+	check_fn.call(
+		slot_del_handled
+		and BeatMatrixOpsCls.get_act_slot_count(tab_mat, 0) == 2
+		and target_after == 5,
+		"BeatStudioTab Delete shortcut adjusts target_scene_count on multi-slot empty deletion"
+	)
+
+	root.remove_child(bs_tab)
+	bs_tab.free()
+	ds.call(&"delete_project", pid)
+	ds.call(&"set_active_project", prev_active)
 
 
 class _SpyShortcutTab extends Control:

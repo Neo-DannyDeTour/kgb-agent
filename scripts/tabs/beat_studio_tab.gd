@@ -280,14 +280,27 @@ func _handle_matrix_shortcut_op(do_dup: bool) -> bool:
 		if not focused.is_empty(): coords.append(focused)
 	if coords.is_empty(): return false
 	var mat: Dictionary = _get_active_matrix()
-	var count: int = (
-		BeatMatrixOpsCls.duplicate_coords(_project, _get_active_chapter(), mat, coords)
-		if do_dup else BeatMatrixOpsCls.clear_or_delete_coords(mat, coords)
-	)
+	var count: int = 0
+	var history_label: String = ""
+	if do_dup:
+		count = BeatMatrixOpsCls.duplicate_coords(_project, _get_active_chapter(), mat, coords)
+		history_label = "Duplicate %d beat(s)" % count
+	else:
+		var del_res: Dictionary = BeatMatrixOpsCls.clear_or_delete_coords_detailed(mat, coords)
+		var cleared: int = int(del_res.get("cleared", 0))
+		var deleted_slots: int = int(del_res.get("deleted_slots", 0))
+		if cleared > 0:
+			ProjectSchemaCls.prune_orphaned_beat_scripts(_project)
+			count = cleared
+			history_label = "Delete %d beat(s)" % cleared
+		elif deleted_slots > 0:
+			BeatDeckControllerCls.adjust_target_on_slot_delta(mat, -deleted_slots)
+			count = deleted_slots
+			history_label = "Delete %d empty slot(s)" % deleted_slots
 	if count <= 0: return false
 	_clear_selection()
 	_rebuild_matrix_ui()
-	_save_active_project(false, ("Duplicate %d beat(s)" if do_dup else "Delete %d beat(s)") % count)
+	_save_active_project(false, history_label)
 	return true
 
 ## Verifies mandatory scene node references.
