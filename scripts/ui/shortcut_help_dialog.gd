@@ -20,6 +20,8 @@ const SHORTCUT_GROUPS: Array[Array] = [
 			["{mod}+F", "sc_find"],
 			["{mod}+Z", "sc_undo"],
 			["{mod}+Shift+Z / {mod}+Y", "sc_redo"],
+			["{mod}+Alt+Z", "sc_undo_in_text"],
+			["{mod}+Alt+Y", "sc_redo_in_text"],
 			["{mod}+N", "sc_new_item"],
 			["{mod}+E", "sc_export"],
 			["{mod}+1 .. {mod}+9", "sc_switch_tabs"],
