@@ -36,6 +36,7 @@ func _run_all_tests() -> void:
 	_test_en_ru_fountain_extraction()
 	_test_entity_deduplication_and_tags()
 	_test_pitch_and_treatment_segmentation_en_ru()
+	_test_decoupled_synopsis_sync_preserves_beat_scripts()
 	_test_strict_user_lore_review_dialog()
 	_test_script_importer_extraction_hook()
 	_test_single_step_undo_and_ui_sync()
@@ -184,6 +185,83 @@ func _test_pitch_and_treatment_segmentation_en_ru() -> void:
 	)
 
 
+func _test_decoupled_synopsis_sync_preserves_beat_scripts() -> void:
+	var proj: Dictionary = _make_test_project(false)
+	var ch0: Dictionary = (proj["chapters"] as Array)[0]
+	var cells: Dictionary = (ch0["matrix"] as Dictionary)["cells"]
+	var cell0: Dictionary = cells["a0_r0_c0"]
+	cell0["synopsis"] = "Current card synopsis"
+	cell0["notes"] = "Stale legacy notes"
+	var bs: Dictionary = (proj["script"] as Dictionary)["beat_scripts"]
+	var existing_fountain: String = "INT. DOCK - NIGHT\n\nDETECTIVE\nKeep this scene intact.\n"
+	bs["ch_1::b_1"] = existing_fountain
+
+	# Proposal matching current synopsis is skipped even though legacy notes differ.
+	var noop_props: Dictionary = PostGenExtractorCls.extract_from_narrative_output(
+		proj, "ch_1", "### SEQ. 0100 — Dock Arrival\nCurrent card synopsis\n", "story", "en"
+	)
+	_check(
+		(noop_props["beat_updates"] as Array).is_empty(),
+		"extract_from_narrative_output compares against BeatCardColors.get_cell_synopsis"
+	)
+
+	# New narrative output emits target_field == "synopsis" and preserves beat_scripts on apply.
+	var pitch_props: Dictionary = PostGenExtractorCls.extract_from_narrative_output(
+		proj, "ch_1", "1. Dock Ambush: Smugglers cut the pier lights.\n", "pitch", "en"
+	)
+	var p_upds: Array = pitch_props["beat_updates"]
+	_check(
+		p_upds.size() == 1
+		and str((p_upds[0] as Dictionary).get("target_field", "")) == "synopsis"
+		and str((p_upds[0] as Dictionary).get("current_notes", "")) == "Current card synopsis",
+		"extract_from_narrative_output emits target_field 'synopsis' with current synopsis"
+	)
+
+	# Review dialog binds "synopsis" metadata as the primary beat target.
+	var dlg_gd: GDScript = ResourceLoader.load("res://scripts/ui/post_gen_review_dialog.gd")
+	var dlg: ConfirmationDialog = dlg_gd.new()
+	root.add_child(dlg)
+	dlg.call(&"populate_proposals", pitch_props)
+	var dlg_sel: Dictionary = dlg.call(&"get_selected_payload")
+	var dlg_upds: Array = dlg_sel.get("beat_updates", [])
+	_check(
+		dlg_upds.size() == 1
+		and str((dlg_upds[0] as Dictionary).get("target_field", "")) == "synopsis",
+		"PostGenReviewDialog binds 'synopsis' as primary beat text target"
+	)
+	root.remove_child(dlg)
+	dlg.free()
+
+	var colors_gd: GDScript = ResourceLoader.load("res://scripts/ui/beat_card_colors.gd")
+	var stats: Dictionary = PostGenExtractorCls.apply_approved_sync(proj, pitch_props, dlg_sel)
+	_check(
+		bool(stats.get("changed", false))
+		and str(cell0.get("synopsis", "")) == "Smugglers cut the pier lights."
+		and str(colors_gd.call(&"get_cell_synopsis", cell0)) == "Smugglers cut the pier lights."
+		and str(bs.get("ch_1::b_1", "")) == existing_fountain,
+		"apply_approved_sync updates cell['synopsis'] and leaves beat_scripts untouched"
+	)
+
+	# Legacy target_field == "notes" alias still writes to cell["synopsis"] without touching script.
+	var legacy_approved: Dictionary = {
+		"new_characters": [], "new_locations": [], "beat_entity_tags": [],
+		"beat_updates": [{
+			"chapter_id": "ch_1", "coord": "a0_r0_c0",
+			"target_field": "notes", "proposed_notes": "Legacy alias synopsis update"
+		}]
+	}
+	var leg_stats: Dictionary = PostGenExtractorCls.apply_approved_sync(
+		proj, legacy_approved, legacy_approved
+	)
+	_check(
+		bool(leg_stats.get("changed", false))
+		and str(cell0.get("synopsis", "")) == "Legacy alias synopsis update"
+		and str(cell0.get("notes", "")) == "Stale legacy notes"
+		and str(bs.get("ch_1::b_1", "")) == existing_fountain,
+		"Legacy target_field 'notes' maps to cell['synopsis'] without altering notes or script"
+	)
+
+
 func _test_strict_user_lore_review_dialog() -> void:
 	var proj_strict: Dictionary = _make_test_project(true)
 	var beats: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(proj_strict)
@@ -260,9 +338,12 @@ func _test_single_step_undo_and_ui_sync() -> void:
 	var cells: Dictionary = (ch0["matrix"] as Dictionary)["cells"]
 	cells["a0_r0_c0"] = {
 		"beat_uid": "b_1", "seq_code": "0100", "custom_title": "Opening",
-		"beat_ids": [1], "notes": "Pre-sync notes",
+		"beat_ids": [1], "synopsis": "Pre-sync synopsis", "notes": "Pre-sync notes",
 		"entity_tags": EntityRegistryCls.make_empty_entity_tags(),
 		"locked": false, "is_custom": false
+	}
+	(created["script"] as Dictionary)["beat_scripts"] = {
+		"ch_1::b_1": "INT. HARBOR - NIGHT\n\nFog rolls in.\n"
 	}
 	ds.call(&"save_project", pid, created, "", "")
 	ds.call(&"set_active_project", pid)
@@ -297,12 +378,15 @@ func _test_single_step_undo_and_ui_sync() -> void:
 		(((after_pitch["chapters"] as Array)[0] as Dictionary)["matrix"] as Dictionary)["cells"]
 		as Dictionary
 	)["a0_r0_c0"]
+	var colors_gd: GDScript = ResourceLoader.load("res://scripts/ui/beat_card_colors.gd")
+	var p_bs: Dictionary = (after_pitch["script"] as Dictionary)["beat_scripts"]
 	_check(
-		str(p_cell.get("notes", "")).contains("smuggler boat"),
-		"Confirming BeatStudioTab review dialog updates Beat Matrix cell notes"
+		str(colors_gd.call(&"get_cell_synopsis", p_cell)).contains("smuggler boat")
+		and str(p_bs.get("ch_1::b_1", "")).contains("INT. HARBOR - NIGHT"),
+		"Confirming BeatStudioTab pitch sync updates cell synopsis without altering beat_scripts"
 	)
 
-	# Undo once should restore pre-sync notes.
+	# Undo once should restore pre-sync synopsis.
 	var undid_pitch: bool = bool(ds.call(&"undo_project"))
 	var reverted_pitch: Dictionary = ds.call(&"load_project", pid)
 	var rev_p_cell: Dictionary = (
@@ -310,8 +394,8 @@ func _test_single_step_undo_and_ui_sync() -> void:
 		as Dictionary
 	)["a0_r0_c0"]
 	_check(
-		undid_pitch and str(rev_p_cell.get("notes", "")) == "Pre-sync notes",
-		"Single Undo restores exact pre-sync beat notes after Stage 1 pitch sync"
+		undid_pitch and str(rev_p_cell.get("synopsis", "")) == "Pre-sync synopsis",
+		"Single Undo restores exact pre-sync beat synopsis after Stage 1 pitch sync"
 	)
 
 	# Simulate ScreenplayTab AI draft finish with unregistered speaker + scene heading.
@@ -327,6 +411,18 @@ func _test_single_step_undo_and_ui_sync() -> void:
 		"INT. SUBWAY TUNNEL - NIGHT\n\nAGENT VERA\nThe signal is dead.\n"
 	)
 	script_tab.call(&"_on_generation_finished", "")
+	var after_ai_draft: Dictionary = ds.call(&"load_project", pid)
+	var ad_cell: Dictionary = (
+		(((after_ai_draft["chapters"] as Array)[0] as Dictionary)["matrix"] as Dictionary)["cells"]
+		as Dictionary
+	)["a0_r0_c0"]
+	var ad_bs: Dictionary = (after_ai_draft["script"] as Dictionary)["beat_scripts"]
+	_check(
+		str(ad_bs.get("ch_1::b_1", "")).contains("INT. SUBWAY TUNNEL - NIGHT")
+		and str(ad_cell.get("synopsis", "")) == "Pre-sync synopsis"
+		and str(ad_cell.get("notes", "")) == "Pre-sync notes",
+		"ScreenplayTab AI draft updates beat_scripts without altering cell synopsis or notes"
+	)
 	var scr_dlg: ConfirmationDialog = script_tab.get(&"_review_dialog")
 	var scr_sel: Dictionary = scr_dlg.call(&"get_selected_payload") if scr_dlg != null else {}
 	_check(
@@ -368,6 +464,32 @@ func _test_single_step_undo_and_ui_sync() -> void:
 		"Single Undo reverts all extracted entities and beat entity_tags atomically"
 	)
 
+	# Simulate ScreenplayTab AI structural repair and verify synopsis/notes remain untouched.
+	script_tab.set(&"_ai_draft_active", true)
+	script_tab.set(&"_ai_repair_active", true)
+	script_tab.set(&"_ai_draft_mode", "replace")
+	script_tab.set(&"_ai_draft_key", "ch_1::b_1")
+	script_tab.set(&"_ai_draft_seq", "0100")
+	script_tab.set(&"_ai_draft_beat", draft_beats[0])
+	script_tab.set(&"_ai_draft_prefix", "")
+	script_tab.set(
+		&"_ai_draft_buffer",
+		"EXT. SUBWAY EXIT - NIGHT\n\nAGENT VERA\nWe climb out.\n"
+	)
+	script_tab.call(&"_on_generation_finished", "")
+	var after_repair: Dictionary = ds.call(&"load_project", pid)
+	var ar_cell: Dictionary = (
+		(((after_repair["chapters"] as Array)[0] as Dictionary)["matrix"] as Dictionary)["cells"]
+		as Dictionary
+	)["a0_r0_c0"]
+	var ar_bs: Dictionary = (after_repair["script"] as Dictionary)["beat_scripts"]
+	_check(
+		str(ar_bs.get("ch_1::b_1", "")).contains("EXT. SUBWAY EXIT - NIGHT")
+		and str(ar_cell.get("synopsis", "")) == "Pre-sync synopsis"
+		and str(ar_cell.get("notes", "")) == "Pre-sync notes",
+		"ScreenplayTab AI repair updates beat_scripts without altering cell synopsis or notes"
+	)
+
 	# Simulate Stage 3 treatment finish in BeatStudioTab and verify synopsis sync + Undo.
 	ev.emit_signal(&"generation_started", "story")
 	ev.emit_signal(&"token_received", "### SEQ. 0100 — Stormy Harbor\n")
@@ -386,9 +508,11 @@ func _test_single_step_undo_and_ui_sync() -> void:
 		(((after_treat["chapters"] as Array)[0] as Dictionary)["matrix"] as Dictionary)["cells"]
 		as Dictionary
 	)["a0_r0_c0"]
+	var t_bs: Dictionary = (after_treat["script"] as Dictionary)["beat_scripts"]
 	_check(
-		str(t_cell.get("notes", "")).contains("sabotaged valve"),
-		"Confirming Stage 3 treatment sync updates matching Beat Matrix cell notes"
+		str(colors_gd.call(&"get_cell_synopsis", t_cell)).contains("sabotaged valve")
+		and str(t_bs.get("ch_1::b_1", "")).contains("EXT. SUBWAY EXIT - NIGHT"),
+		"Confirming Stage 3 treatment sync updates cell synopsis without altering beat_scripts"
 	)
 	var undid_treat: bool = bool(ds.call(&"undo_project"))
 	var rev_treat: Dictionary = ds.call(&"load_project", pid)
@@ -397,8 +521,8 @@ func _test_single_step_undo_and_ui_sync() -> void:
 		as Dictionary
 	)["a0_r0_c0"]
 	_check(
-		undid_treat and not str(rev_t_cell.get("notes", "")).contains("sabotaged valve"),
-		"Single Undo restores pre-sync beat notes after Stage 3 treatment sync"
+		undid_treat and not str(rev_t_cell.get("synopsis", "")).contains("sabotaged valve"),
+		"Single Undo restores pre-sync beat synopsis after Stage 3 treatment sync"
 	)
 
 	root.remove_child(studio_tab)

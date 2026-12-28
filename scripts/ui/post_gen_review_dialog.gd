@@ -343,7 +343,7 @@ func _build_beat_updates_section(header_text: String, items: Array) -> void:
 			field_opt.fit_to_longest_item = false
 			field_opt.custom_minimum_size = Vector2(BEAT_FIELD_OPT_MIN_WIDTH, 0.0)
 			field_opt.add_item(Loc.t("postgen_field_notes"), 0)
-			field_opt.set_item_metadata(0, "notes")
+			field_opt.set_item_metadata(0, "synopsis")
 			field_opt.add_item(Loc.t("postgen_field_title"), 1)
 			field_opt.set_item_metadata(1, "custom_title")
 			field_opt.add_item(Loc.t("postgen_field_both"), 2)

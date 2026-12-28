@@ -345,7 +345,7 @@ static func format_project_diff_bbcode(diff_result: Dictionary, lang: String = "
 	return "\n\n".join(sections)
 
 
-## Selectively restores one beat's full cell metadata and script from `source_snap` into `active`.
+## Selectively restores one beat's full cell metadata, synopsis, and script independently from `source_snap`.
 static func apply_beat_restore(
 	active_proj: Dictionary,
 	source_snap: Dictionary,
@@ -359,10 +359,18 @@ static func apply_beat_restore(
 	var src_scripts: Dictionary = _get_beat_scripts(source_snap)
 	var src_cell_info: Dictionary = _find_cell_by_uid(source_snap, chapter_id, beat_uid)
 	var has_src_cell: bool = not src_cell_info.is_empty()
-	var src_text: String = _get_script_raw(src_scripts, skey)
-	if src_text.strip_edges().is_empty() and has_src_cell:
+	var src_synopsis: String = ""
+	var has_src_script: bool = src_scripts.has(skey)
+	var src_script_text: String = _get_script_raw(src_scripts, skey)
+	if has_src_cell:
 		var sc_dict: Dictionary = src_cell_info["cell"]
-		src_text = str(sc_dict.get("notes", ""))
+		src_synopsis = _get_cell_synopsis(sc_dict)
+		var no_script: bool = not has_src_script or src_script_text.strip_edges().is_empty()
+		if no_script and not sc_dict.has("synopsis"):
+			var legacy_notes: String = str(sc_dict.get("notes", ""))
+			if not legacy_notes.strip_edges().is_empty():
+				src_script_text = legacy_notes
+				has_src_script = true
 
 	var out_scripts: Dictionary = _ensure_beat_scripts(out)
 	var dst_cell_info: Dictionary = _find_cell_by_uid(out, chapter_id, beat_uid)
@@ -380,11 +388,14 @@ static func apply_beat_restore(
 			out_scripts.erase(skey)
 		else:
 			var restored_cell: Dictionary = (src_cell_info["cell"] as Dictionary).duplicate(true)
-			restored_cell["notes"] = src_text
+			restored_cell["synopsis"] = src_synopsis
 			if has_dst_ch and not dst_coord.is_empty():
 				var ch_cells: Dictionary = _ensure_chapter_cells((chapters_var as Array)[ch_idx])
 				ch_cells[dst_coord] = restored_cell
-			out_scripts[skey] = src_text
+			if has_src_script:
+				out_scripts[skey] = src_script_text
+			else:
+				out_scripts.erase(skey)
 	elif has_src_cell and has_dst_ch:
 		var dst_ch: Dictionary = (chapters_var as Array)[ch_idx]
 		var ch_cells: Dictionary = _ensure_chapter_cells(dst_ch)
@@ -401,10 +412,13 @@ static func apply_beat_restore(
 			target_coord = _find_or_add_free_slot(mat, ch_cells, pos.x)
 		if not target_coord.is_empty():
 			var restored_cell: Dictionary = (src_cell_info["cell"] as Dictionary).duplicate(true)
-			restored_cell["notes"] = src_text
+			restored_cell["synopsis"] = src_synopsis
 			ch_cells[target_coord] = restored_cell
 			BeatMatrixOpsCls.ensure_act_slot_counts(mat)
-			out_scripts[skey] = src_text
+			if has_src_script:
+				out_scripts[skey] = src_script_text
+			else:
+				out_scripts.erase(skey)
 	else:
 		out_scripts.erase(skey)
 	return out
@@ -458,7 +472,7 @@ static func apply_chapter_restore(
 	return out
 
 
-## Selectively restores the screenplay section (`script` + synced beat `notes`) from `source_snap`.
+## Selectively restores the screenplay section (`script`) from `source_snap` without editing cells.
 static func apply_screenplay_restore(
 	active_proj: Dictionary,
 	source_snap: Dictionary
@@ -471,7 +485,7 @@ static func apply_screenplay_restore(
 		else ProjectSchemaCls.make_default_script(str(out.get("title", "")))
 	)
 	out["script"] = src_scr
-	var src_scripts: Dictionary = _get_beat_scripts(out)
+	var out_scripts: Dictionary = _ensure_beat_scripts(out)
 	var out_chapters_var: Variant = out.get("chapters")
 	if not (out_chapters_var is Array):
 		return out
@@ -491,14 +505,15 @@ static func apply_screenplay_restore(
 			if uid.is_empty():
 				continue
 			var skey: String = ProjectSchemaCls.make_script_key(ch_id, uid)
-			var restored_text: String = _get_script_raw(src_scripts, skey)
-			if restored_text.strip_edges().is_empty():
+			var restored_text: String = _get_script_raw(out_scripts, skey)
+			if not out_scripts.has(skey) or restored_text.strip_edges().is_empty():
 				var src_info: Dictionary = _find_cell_by_uid(source_snap, ch_id, uid)
 				if not src_info.is_empty():
 					var src_cell: Dictionary = src_info["cell"]
-					restored_text = str(src_cell.get("notes", ""))
-			cell["notes"] = restored_text
-			src_scripts[skey] = restored_text
+					if not src_cell.has("synopsis"):
+						var legacy_notes: String = str(src_cell.get("notes", ""))
+						if not legacy_notes.strip_edges().is_empty():
+							out_scripts[skey] = legacy_notes
 	return out
 
 
@@ -779,6 +794,13 @@ static func _ensure_chapter_cells(chapter: Dictionary) -> Dictionary:
 	if not (cells_var is Dictionary):
 		mat["cells"] = {}
 	return mat["cells"]
+
+
+## Returns the effective card synopsis (`synopsis` if present, else legacy `notes`).
+static func _get_cell_synopsis(cell: Dictionary) -> String:
+	if cell.has("synopsis"):
+		return str(cell.get("synopsis", ""))
+	return str(cell.get("notes", ""))
 
 
 ## Extracts raw script string for `key` from `beat_scripts` (handles String or Dict).
