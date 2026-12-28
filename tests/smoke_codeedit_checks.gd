@@ -3,6 +3,9 @@ extends RefCounted
 
 const ThemeBuilderCls = preload("res://scripts/ui/theme_builder.gd")
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
+const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
+const ScreenplayPaginatorCls = preload("res://scripts/data/screenplay_paginator.gd")
+const FdxCodecCls = preload("res://scripts/data/fdx_codec.gd")
 const FountainHighlighterCls = preload("res://scripts/ui/fountain_syntax_highlighter.gd")
 const FountainAutocompleteCls = preload("res://scripts/ui/fountain_autocomplete_provider.gd")
 const FountainSmartFormatCls = preload("res://scripts/ui/fountain_smart_format.gd")
@@ -12,6 +15,7 @@ static func _test_script_code_edit_v22(check_fn: Callable) -> void:
 	_test_fountain_highlighter(check_fn)
 	_test_fountain_autocomplete(check_fn)
 	_test_fountain_smart_format(check_fn)
+	_test_standard_transitions_unified(check_fn)
 	_test_code_edit_theme(check_fn)
 
 
@@ -332,6 +336,122 @@ static func _test_fountain_smart_format(check_fn: Callable) -> void:
 		and s_lyric == "La la la"
 		and s_center == "THE END",
 		"strip_fountain_markers strips forced Fountain 1.1 markers while preserving ellipses"
+	)
+
+
+## Verifies all 23 canonical transitions across model, AST, highlighter, autocomplete, PDF, and FDX.
+static func _test_standard_transitions_unified(check_fn: Callable) -> void:
+	var std_list: Array[String] = ScreenplayModelCls.STANDARD_TRANSITIONS
+	check_fn.call(
+		std_list.size() == 23 and std_list.has("INTERCUT WITH:"),
+		"ScreenplayModel.STANDARD_TRANSITIONS defines all 23 canonical transitions"
+	)
+	var all_is_tr: bool = true
+	var all_ast_ok: bool = true
+	var all_hl_ok: bool = true
+	var all_smart_ok: bool = true
+	var hl: SyntaxHighlighter = FountainHighlighterCls.new()
+	var beat_blocks: Array[String] = []
+	for tr: String in std_list:
+		if not ScreenplayModelCls.is_transition(tr):
+			all_is_tr = false
+		var ast_blank: Array[Dictionary] = ScreenplayModelCls.parse_fountain_ast(
+			"%s\n\nAction follows." % tr
+		)
+		var ast_immed: Array[Dictionary] = ScreenplayModelCls.parse_fountain_ast(
+			"%s\nAction follows." % tr
+		)
+		if (
+			ast_blank.is_empty()
+			or str(ast_blank[0].get("type", "")) != "transition"
+			or str(ast_blank[0].get("text", "")) != tr
+			or ast_immed.size() < 2
+			or str(ast_immed[0].get("type", "")) != "transition"
+			or str(ast_immed[1].get("type", "")) != "action"
+		):
+			all_ast_ok = false
+		var tr_map: Dictionary = hl.call(&"highlight_line_with_context", tr, true, false)
+		if _span_color(tr_map, 0) != FountainHighlighterCls.COLOR_TRANSITION:
+			all_hl_ok = false
+		var stage: int = FountainSmartFormatCls.detect_line_stage(tr, true, false)
+		var enter_res: Dictionary = FountainSmartFormatCls.compute_enter_action(
+			PackedStringArray([tr]), 0, tr.length()
+		)
+		if (
+			stage != FountainSmartFormatCls.FMT_TRANSITION
+			or not bool(enter_res.get("handled", false))
+			or str(enter_res.get("insert_text", "")) != "\n\n"
+		):
+			all_smart_ok = false
+		beat_blocks.append("%s\nAction follows." % tr)
+	var edge_ok: bool = (
+		not ScreenplayModelCls.is_transition("fade out.")
+		and not ScreenplayModelCls.is_transition("Fade In:")
+		and not ScreenplayModelCls.is_transition("back to scene")
+		and not ScreenplayModelCls.is_transition("> THE END <")
+		and ScreenplayModelCls.is_transition("> CUSTOM TRANSITION")
+		and FountainSmartFormatCls.format_line(
+			"BACK TO SCENE", FountainSmartFormatCls.FMT_TRANSITION
+		) == "> BACK TO SCENE"
+		and FountainSmartFormatCls.format_line(
+			"INTERCUT WITH:", FountainSmartFormatCls.FMT_TRANSITION
+		) == "> INTERCUT WITH:"
+	)
+	check_fn.call(
+		all_is_tr and edge_ok,
+		"ScreenplayModel.is_transition recognizes all 23 transitions while keeping prose/centered safe"
+	)
+	check_fn.call(
+		all_ast_ok and all_hl_ok and all_smart_ok,
+		"AST, syntax highlighter, and smart format classify all 23 bare transitions consistently"
+	)
+	var combined_script: String = "\n\n".join(beat_blocks)
+	_test_standard_transitions_downstream(check_fn, std_list, combined_script)
+
+
+## Verifies autocomplete indexing, PDF pagination, and FDX export for all 23 bare transitions.
+static func _test_standard_transitions_downstream(
+	check_fn: Callable, std_list: Array[String], combined_script: String
+) -> void:
+	var prov: RefCounted = FountainAutocompleteCls.new()
+	prov.call(&"rebuild_index", {
+		"bible": {"protagonist": "", "characters": ""},
+		"script": {"beat_scripts": {"ch_1::b1": combined_script}}
+	})
+	var chars: Array[String] = prov.call(&"get_characters")
+	var trans: Array[String] = prov.call(&"get_transitions")
+	var auto_ok: bool = true
+	for tr: String in std_list:
+		if not trans.has(tr) or chars.has(tr):
+			auto_ok = false
+	check_fn.call(
+		auto_ok,
+		"FountainAutocompleteProvider indexes all 23 bare transitions as transitions, not characters"
+	)
+	var elements: Array[Dictionary] = ScreenplayPaginatorCls.parse_fountain_elements(
+		combined_script
+	)
+	var pag_trans: Dictionary = {}
+	for el: Dictionary in elements:
+		if str(el.get("type", "")) == "transition":
+			pag_trans[str(el.get("text", ""))] = true
+	var pag_ok: bool = true
+	for tr: String in std_list:
+		if not pag_trans.has(tr):
+			pag_ok = false
+	check_fn.call(
+		pag_ok,
+		"ScreenplayPaginator.parse_fountain_elements emits transition elements for all 23 transitions"
+	)
+	var fdx_xml: String = FdxCodecCls.export_fountain_to_fdx(combined_script)
+	var fdx_ok: bool = true
+	for tr: String in std_list:
+		var expected_tag: String = "<Paragraph Type=\"Transition\"><Text>%s</Text></Paragraph>" % tr
+		if not fdx_xml.contains(expected_tag):
+			fdx_ok = false
+	check_fn.call(
+		fdx_ok,
+		"FdxCodec.export_fountain_to_fdx exports all 23 bare transitions as Transition paragraphs"
 	)
 
 

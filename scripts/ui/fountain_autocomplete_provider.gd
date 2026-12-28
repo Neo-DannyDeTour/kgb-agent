@@ -25,15 +25,6 @@ const STANDARD_TIMES: Array[String] = [
 	"SAME", "DAWN", "DUSK", "MORNING", "EVENING", "FLASHBACK"
 ]
 
-## Standard Fountain transitions.
-const STANDARD_TRANSITIONS: Array[String] = [
-	"CUT TO:", "FADE IN:", "FADE OUT.", "FADE TO BLACK.", "FADE FROM BLACK.",
-	"CUT TO BLACK.", "FADE TO WHITE.", "DISSOLVE TO:", "SMASH CUT TO:",
-	"MATCH CUT TO:", "JUMP CUT TO:", "BACK TO SCENE", "INTERCUT WITH:",
-	"INTERCUT:", "TIME CUT:", "FLASHBACK:", "END FLASHBACK.", "MONTAGE:",
-	"END MONTAGE.", "SERIES OF SHOTS:", "TITLE CARD:", "SUPER:", "CHYRON:"
-]
-
 ## Common dialogue parenthetical directions.
 const COMMON_PARENTHETICALS: Array[String] = [
 	"beat", "whispering", "softly", "quietly", "shouting", "laughing",
@@ -121,7 +112,7 @@ func rebuild_base_index(
 	_beat_symbol_cache.clear()
 	for t: String in STANDARD_TIMES:
 		_base_time_set[t] = int(_base_time_set.get(t, 0)) + 1
-	for tr: String in STANDARD_TRANSITIONS:
+	for tr: String in ScreenplayModelCls.STANDARD_TRANSITIONS:
 		_base_trans_set[tr] = int(_base_trans_set.get(tr, 0)) + 1
 	var bible_chars: Dictionary = {}
 	var bible_locs: Dictionary = {}
