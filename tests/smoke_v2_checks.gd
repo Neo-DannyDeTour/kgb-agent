@@ -7,6 +7,9 @@ const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 ## Screenplay model helper preload.
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 
+## Canonical narrative export model preload.
+const NarrativeExportModelCls = preload("res://scripts/data/exporters/narrative_export_model.gd")
+
 ## Final Draft FDX codec preload.
 const FdxCodecCls = preload("res://scripts/data/fdx_codec.gd")
 
@@ -1839,11 +1842,36 @@ static func _test_project_json_and_export_safety(data_store: Node, check_fn: Cal
 
 	var before_list_v: Variant = data_store.call(&"list_projects")
 	var before_count: int = (before_list_v as Array).size() if before_list_v is Array else 0
+	var export_sample: Dictionary = ProjectSchemaCls.create_game_project(
+		"export_guard_sample", "Export Guard Sample", "Chapter 1"
+	)
+	var sample_ch0: Dictionary = (export_sample["chapters"] as Array)[0]
+	var sample_cells: Dictionary = (sample_ch0["matrix"] as Dictionary)["cells"]
+	sample_cells["a0_r0_c0"] = {
+		"beat_uid": "b_exp_1", "seq_code": "0100", "custom_title": "Dock Watch",
+		"beat_ids": [1], "notes": "INT. DOCK - NIGHT\nRain falls."
+	}
+	var narrative_export: Dictionary = NarrativeExportModelCls.build(export_sample, "", "en")
+	var screenplay_export: Dictionary = ScreenplayModelCls.export_project_json_dict(
+		export_sample, "", "en"
+	)
+	var missing_matrix_proj: Dictionary = {
+		"title": "Missing Matrix", "bible": {}, "chapters": [{"id": "ch_1", "title": "Ch 1"}]
+	}
+	check_fn.call(
+		not ProjectSchemaCls.is_valid_project_dict(narrative_export)
+		and not ProjectSchemaCls.is_valid_project_dict(screenplay_export)
+		and not ProjectSchemaCls.is_valid_project_dict(missing_matrix_proj),
+		"ProjectSchema.is_valid_project_dict rejects narrative/screenplay exports and missing matrix"
+	)
 	var bad_cases: Array[Array] = [
 		["__smoke_bad_syntax.json", "{not valid json"],
 		["__smoke_bad_obj.json", "{\"foo\": \"bar\"}"],
 		["__smoke_bad_arr.json", "[1, 2, 3]"],
-		["__smoke_bad_chs.json", "{\"title\": \"Bad\", \"chapters\": \"oops\"}"]
+		["__smoke_bad_chs.json", "{\"title\": \"Bad\", \"chapters\": \"oops\"}"],
+		["__smoke_bad_narrative_export.json", JSON.stringify(narrative_export)],
+		["__smoke_bad_screenplay_export.json", JSON.stringify(screenplay_export)],
+		["__smoke_bad_missing_matrix.json", JSON.stringify(missing_matrix_proj)]
 	]
 	var all_rejected: bool = true
 	for pair: Array in bad_cases:

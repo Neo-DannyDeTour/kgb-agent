@@ -3,6 +3,7 @@ extends RefCounted
 
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
+const NarrativeExportModelCls = preload("res://scripts/data/exporters/narrative_export_model.gd")
 const ProjectBundleCls = preload("res://scripts/data/project_bundle.gd")
 const ScriptImporterCls = preload("res://scripts/data/script_importer.gd")
 
@@ -125,6 +126,36 @@ static func _test_bundles_import_and_structured_exports(
 		and json_d.has("chapters") and j_dlg.size() == 1
 		and str((j_dlg[0] as Dictionary).get("character", "")) == "BELLA",
 		"export_project_json outputs valid JSON with schema_version, bible, chapters, dialogue"
+	)
+
+	var narr_d: Dictionary = NarrativeExportModelCls.build(loaded_proj, "", "en")
+	var sp_d: Dictionary = ScreenplayModelCls.export_project_json_dict(loaded_proj, "", "en")
+	var before_exp_imp_v: Variant = data_store.call(&"list_projects")
+	var before_exp_imp: int = (before_exp_imp_v as Array).size() if before_exp_imp_v is Array else 0
+	var exp_reject_cases: Array[Array] = [
+		["__smoke_bundle_narrative_export.json", JSON.stringify(narr_d)],
+		["__smoke_bundle_screenplay_export.json", JSON.stringify(sp_d)]
+	]
+	var exports_rejected: bool = (
+		not ProjectSchemaCls.is_valid_project_dict(narr_d)
+		and not ProjectSchemaCls.is_valid_project_dict(sp_d)
+	)
+	for exp_pair: Array in exp_reject_cases:
+		var ep: String = ProjectSettings.globalize_path("user://exports/" + str(exp_pair[0]))
+		var ef: FileAccess = FileAccess.open(ep, FileAccess.WRITE)
+		if ef != null:
+			ef.store_string(str(exp_pair[1]))
+			ef.close()
+		var res_v: Variant = data_store.call(&"import_project_json", ep)
+		if res_v is Dictionary and not (res_v as Dictionary).is_empty():
+			exports_rejected = false
+		if FileAccess.file_exists(ep):
+			DirAccess.remove_absolute(ep)
+	var after_exp_imp_v: Variant = data_store.call(&"list_projects")
+	var after_exp_imp: int = (after_exp_imp_v as Array).size() if after_exp_imp_v is Array else 0
+	check_fn.call(
+		exports_rejected and before_exp_imp == after_exp_imp,
+		"DataStore.import_project_json rejects NarrativeExportModel and ScreenplayModel exports"
 	)
 
 	var csv_str: String = ScreenplayModelCls.export_project_csv(loaded_proj, "", "en")

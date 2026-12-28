@@ -185,12 +185,15 @@ static func create_game_project(
 
 ## Validates that a parsed JSON dictionary has valid V1 or V2 project structure.
 static func is_valid_project_dict(raw: Dictionary) -> bool:
+	var has_export_marker: bool = (
+		raw.has("format") or raw.has("export_format") or raw.has("export_schema_version")
+	)
 	var has_project_key: bool = false
 	for key: String in ["chapters", "matrix", "bible", "script", "lore", "beat_bank"]:
 		if raw.has(key):
 			has_project_key = true
 			break
-	if raw.is_empty() or not has_project_key:
+	if raw.is_empty() or has_export_marker or not has_project_key:
 		return false
 	if raw.has("chapters"):
 		var chs_var: Variant = raw.get("chapters")
@@ -199,6 +202,9 @@ static func is_valid_project_dict(raw: Dictionary) -> bool:
 			return false
 		for item: Variant in chs:
 			if not (item is Dictionary):
+				return false
+			var ch_dict: Dictionary = item
+			if not ch_dict.has("matrix") or not (ch_dict.get("matrix") is Dictionary):
 				return false
 	for dict_key: String in ["matrix", "bible", "script", "lore"]:
 		if raw.has(dict_key) and not (raw.get(dict_key) is Dictionary):
