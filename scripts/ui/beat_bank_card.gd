@@ -201,6 +201,11 @@ func setup(card_data: Dictionary) -> void:
 	_apply_panel_style()
 
 
+## Public wrapper refreshing panel styling for current focus and pickup state.
+func refresh_panel_style() -> void:
+	_apply_panel_style()
+
+
 ## Applies panel border styling for default, focused, backtracking, or picked-up state.
 func _apply_panel_style() -> void:
 	var beat_ids: Array[int] = _extract_beat_ids(_card_data)

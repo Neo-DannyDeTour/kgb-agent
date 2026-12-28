@@ -196,14 +196,46 @@ func _ready() -> void:
 	_update_history_buttons()
 	_switch_stage(0, false)
 	_status_label.text = Loc.t("status_ready")
+	BeatMatrixCellCls.set_kb_drag_payload_listener(_on_kb_drag_payload_changed)
 ## Disconnects all global [Events] signals when leaving the scene tree.
 func _exit_tree() -> void:
+	BeatMatrixCellCls.clear_kb_drag_payload_listener(_on_kb_drag_payload_changed)
 	if _story_edit_timer != null:
 		_story_edit_timer.stop()
 	_deferred_reload_queued = false
 	_deferred_reload_project_id = ""
 	_deferred_reload_sources.clear()
 	_bind_global_events(false)
+## Refreshes affected bank cards and matrix cells when keyboard pick-up state changes.
+func _on_kb_drag_payload_changed(old_payload: Dictionary, new_payload: Dictionary) -> void:
+	_refresh_kb_pickup_payload_widgets(old_payload)
+	_refresh_kb_pickup_payload_widgets(new_payload)
+## Refreshes valid bank card or matrix cell widgets referenced by a pick-up payload.
+func _refresh_kb_pickup_payload_widgets(payload: Dictionary) -> void:
+	if payload.is_empty():
+		return
+	var dtype: String = str(payload.get("type", ""))
+	if dtype == BeatMatrixCellCls.DRAG_TYPE_BANK:
+		var uid: String = str(payload.get("uid", ""))
+		if uid.is_empty():
+			return
+		var card_var: Variant = _bank_cards_by_uid.get(uid)
+		if is_instance_valid(card_var) and card_var is BeatBankCard:
+			(card_var as BeatBankCard).refresh_panel_style()
+	elif dtype == BeatMatrixCellCls.DRAG_TYPE_CELL:
+		_refresh_matrix_cell_panel_style(str(payload.get("from_coord", "")))
+	elif dtype == BeatMatrixCellCls.DRAG_TYPE_MULTI:
+		var coords_var: Variant = payload.get("from_coords")
+		if coords_var is Array:
+			for coord_item: Variant in coords_var as Array:
+				_refresh_matrix_cell_panel_style(str(coord_item))
+## Refreshes a single matrix cell's panel style if still valid in `_cells_by_coord`.
+func _refresh_matrix_cell_panel_style(coord: String) -> void:
+	if coord.is_empty():
+		return
+	var cell_var: Variant = _cells_by_coord.get(coord)
+	if is_instance_valid(cell_var) and cell_var is BeatMatrixCell:
+		(cell_var as BeatMatrixCell).refresh_panel_style()
 ## Handles centralized InputMap actions dispatched from [MainController].
 func handle_shortcut_action(action_name: StringName) -> bool:
 	var handled: bool = true
