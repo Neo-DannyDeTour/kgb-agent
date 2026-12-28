@@ -14,6 +14,52 @@ const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
 ## Post-generation extractor preload for non-destructive import entity proposals.
 const PostGenExtractorCls = preload("res://scripts/data/post_gen_extractor.gd")
 
+## One-Page GDD H1 title suffixes emitted by ProjectSchema (EN/RU).
+const GDD_TITLE_SUFFIXES: Array[String] = [
+	" — One-Page GDD",
+	" — Одностраничный GDD"
+]
+
+## Top-level GDD metadata bullet prefixes emitted before the first `##` heading.
+const TOP_GDD_META_PREFIXES: Array[String] = [
+	"**Updated**:",
+	"**Chapters**:",
+	"**Обновлён**:",
+	"**Глав**:"
+]
+
+## Chapter-level GDD metadata bullet prefixes to skip inside chapters.
+const CHAPTER_SKIP_META_PREFIXES: Array[String] = [
+	"**Framework**:",
+	"**Макроструктура**:",
+	"**Propp Formula**:",
+	"**Формула Проппа**:"
+]
+
+## Chapter-level GDD mission bullet prefixes whose values populate `chapter["mission"]`.
+const CHAPTER_MISSION_PREFIXES: Array[String] = [
+	"**Mission**:",
+	"**Миссия**:"
+]
+
+## Localized empty-cell placeholder lines emitted by One-Page GDD export.
+const EMPTY_CELL_PLACEHOLDERS: Array[String] = [
+	"_(No beats placed.)_",
+	"_(Ячейки пусты.)_"
+]
+
+## Known credit prefixes used in italic screenplay title-page lines.
+const CREDIT_PREFIXES: Array[String] = [
+	"Written by ",
+	"Screenplay by ",
+	"Story by ",
+	"By ",
+	"Автор: ",
+	"Автор ",
+	"Сценарий: ",
+	"Сценарий "
+]
+
 
 ## Reads a `.fountain` or `.md` file and returns a preview/import result dictionary.
 static func parse_file(file_path: String) -> Dictionary:
@@ -72,14 +118,11 @@ static func parse_markdown(text: String, fallback_title: String = "Imported Outl
 	var meta: Dictionary = _scan_markdown_structure(lines, fallback_title)
 	var proj_title: String = str(meta["title"])
 	var chapter_level: int = int(meta["chapter_level"])
-	var raw_chapters: Array[Dictionary] = _collect_markdown_chapters(lines, chapter_level)
-	var title_page: Dictionary = {
-		"title": proj_title,
-		"credit": "Written by",
-		"author": "",
-		"draft_date": ""
-	}
-	return _build_project_from_chapters(proj_title, title_page, raw_chapters)
+	var title_page: Dictionary = _extract_markdown_title_page(lines, proj_title, chapter_level)
+	var collected: Dictionary = _collect_markdown_chapters(lines, chapter_level)
+	var raw_chapters: Array[Dictionary] = collected["chapters"]
+	var premise: String = str(collected.get("premise", ""))
+	return _build_project_from_chapters(proj_title, title_page, raw_chapters, {}, premise)
 
 
 ## Parses a `SEQ. <code> — <title>` heading line into `{seq_code, title}`.
@@ -226,80 +269,270 @@ static func _scan_markdown_structure(
 	var h1_count: int = 0
 	var h2_count: int = 0
 	var first_h1: String = ""
+	var in_fence: bool = false
 	for line: String in lines:
 		var t: String = line.strip_edges()
+		if t.begins_with("```"):
+			in_fence = not in_fence
+			continue
+		if in_fence or _is_entity_tag_line(t):
+			continue
 		if t.begins_with("# ") and not t.begins_with("##"):
 			h1_count += 1
 			if first_h1.is_empty():
-				first_h1 = t.substr(2).strip_edges()
+				first_h1 = _strip_gdd_title_suffix(t.substr(2).strip_edges())
 		elif t.begins_with("## ") and not t.begins_with("###"):
 			h2_count += 1
 	if h1_count == 1 and h2_count >= 1:
-		return {"title": first_h1, "chapter_level": 2}
+		var clean_h1: String = first_h1 if not first_h1.is_empty() else fallback_title
+		return {"title": clean_h1, "chapter_level": 2}
 	var title: String = first_h1 if (h1_count == 1 and not first_h1.is_empty()) else fallback_title
 	return {"title": title, "chapter_level": 1}
 
 
-## Collects chapters and beats from Markdown lines, stripping fenced code markers.
-static func _collect_markdown_chapters(
+## Strips One-Page GDD suffix (`— One-Page GDD` / `— Одностраничный GDD`) from an H1 title.
+static func _strip_gdd_title_suffix(raw_title: String) -> String:
+	var clean: String = raw_title.strip_edges()
+	for suffix: String in GDD_TITLE_SUFFIXES:
+		if clean.ends_with(suffix):
+			return clean.substr(0, clean.length() - suffix.length()).strip_edges()
+	return clean
+
+
+## Extracts italic credit/author and draft_date lines between `# Title` and the first `##` heading.
+static func _extract_markdown_title_page(
 	lines: PackedStringArray,
+	proj_title: String,
 	chapter_level: int
-) -> Array[Dictionary]:
-	var chapters: Array[Dictionary] = []
-	var cur_ch: Dictionary = {}
-	var cur_beat: Dictionary = {}
+) -> Dictionary:
+	var tp: Dictionary = {
+		"title": proj_title,
+		"credit": "Written by",
+		"author": "",
+		"draft_date": ""
+	}
+	if chapter_level != 2:
+		return tp
+	var italics: Array[String] = []
+	var seen_h1: bool = false
 	var in_fence: bool = false
 	for raw: String in lines:
 		var trimmed: String = raw.strip_edges()
 		if trimmed.begins_with("```"):
 			in_fence = not in_fence
 			continue
-		if not in_fence:
-			var h_lvl: int = _heading_level(trimmed)
-			if h_lvl == 1 and chapter_level == 2:
+		if in_fence:
+			continue
+		var h_lvl: int = _heading_level(trimmed)
+		if h_lvl == 1 and not seen_h1:
+			seen_h1 = true
+			continue
+		if h_lvl >= 2:
+			break
+		if seen_h1 and _is_italic_line(trimmed):
+			italics.append(trimmed.substr(1, trimmed.length() - 2).strip_edges())
+	_apply_italic_title_meta(tp, italics)
+	return tp
+
+
+## Populates `credit`, `author`, and `draft_date` on `tp` from header italic lines.
+static func _apply_italic_title_meta(tp: Dictionary, italics: Array[String]) -> void:
+	for idx: int in range(italics.size()):
+		var entry: String = italics[idx]
+		if entry.is_empty():
+			continue
+		var parsed_credit: Dictionary = _parse_credit_author_line(entry)
+		if bool(parsed_credit["matched"]) and str(tp["author"]).is_empty():
+			tp["credit"] = str(parsed_credit["credit"])
+			tp["author"] = str(parsed_credit["author"])
+			continue
+		if idx == 0 and italics.size() >= 2 and str(tp["author"]).is_empty():
+			tp["author"] = entry
+			continue
+		if str(tp["draft_date"]).is_empty():
+			tp["draft_date"] = entry
+
+
+## Parses `<credit> <author>` if `entry` starts with a known credit prefix or contains ` by `.
+static func _parse_credit_author_line(entry: String) -> Dictionary:
+	var lower: String = entry.to_lower()
+	for pref: String in CREDIT_PREFIXES:
+		var pref_l: String = pref.to_lower()
+		if lower.begins_with(pref_l):
+			var author: String = entry.substr(pref.length()).strip_edges()
+			if not author.is_empty():
+				return {
+					"matched": true,
+					"credit": entry.substr(0, pref.length()).strip_edges(),
+					"author": author
+				}
+	var by_idx: int = lower.find(" by ")
+	if by_idx > 0:
+		var author_part: String = entry.substr(by_idx + 4).strip_edges()
+		if not author_part.is_empty():
+			return {
+				"matched": true,
+				"credit": entry.substr(0, by_idx + 3).strip_edges(),
+				"author": author_part
+			}
+	return {"matched": false, "credit": "", "author": ""}
+
+
+## Collects chapters, beats, premise, and separated script/synopsis fields from Markdown lines.
+static func _collect_markdown_chapters(
+	lines: PackedStringArray,
+	chapter_level: int
+) -> Dictionary:
+	var chapters: Array[Dictionary] = []
+	var premise_lines: Array[String] = []
+	var cur_ch: Dictionary = {}
+	var cur_beat: Dictionary = {}
+	var cur_beat_from_bullet: bool = false
+	var cur_act: int = -1
+	var in_fence: bool = false
+	var in_story_treatment: bool = false
+	var in_propp_moves: bool = false
+	var section_mode: String = "header" if chapter_level == 2 else "chapter"
+	for raw: String in lines:
+		var trimmed: String = raw.strip_edges()
+		if trimmed.begins_with("```"):
+			in_fence = not in_fence
+			continue
+		if in_fence:
+			if section_mode == "skip":
 				continue
-			if h_lvl == chapter_level:
-				cur_ch = _start_chapter(chapters, trimmed.substr(h_lvl).strip_edges())
+			if section_mode == "premise":
+				premise_lines.append(raw)
+				continue
+			if in_story_treatment and not cur_ch.is_empty():
+				(cur_ch["story_lines"] as Array).append(raw)
+				continue
+			if cur_ch.is_empty():
+				cur_ch = _start_chapter(chapters, "Chapter 1")
+				section_mode = "chapter"
+			if cur_beat.is_empty():
+				cur_beat = _start_beat(cur_ch, "", "Beat 1", cur_act)
+				cur_beat_from_bullet = false
+			(cur_beat["script_lines"] as Array).append(raw)
+			continue
+		var h_lvl: int = _heading_level(trimmed)
+		if h_lvl == 1 and chapter_level == 2:
+			continue
+		if h_lvl == chapter_level:
+			var h_text: String = trimmed.substr(h_lvl).strip_edges()
+			cur_beat = {}
+			cur_beat_from_bullet = false
+			cur_act = -1
+			in_story_treatment = false
+			in_propp_moves = false
+			if _is_premise_heading(h_text):
+				section_mode = "premise"
+				cur_ch = {}
+				continue
+			if _is_bible_heading(h_text):
+				section_mode = "skip"
+				cur_ch = {}
+				continue
+			section_mode = "chapter"
+			cur_ch = _start_chapter(chapters, h_text)
+			continue
+		if section_mode == "skip":
+			continue
+		if section_mode == "premise":
+			premise_lines.append(raw)
+			continue
+		if section_mode == "header":
+			if trimmed.is_empty() or _is_italic_line(trimmed) or _is_top_gdd_meta_bullet(trimmed):
+				continue
+		if h_lvl >= chapter_level + 1:
+			in_propp_moves = false
+			if cur_ch.is_empty():
+				cur_ch = _start_chapter(chapters, "Chapter 1")
+				section_mode = "chapter"
+			var sub_text: String = trimmed.substr(h_lvl).strip_edges()
+			if _is_story_treatment_heading(sub_text):
+				in_story_treatment = true
 				cur_beat = {}
+				cur_beat_from_bullet = false
 				continue
-			if h_lvl >= chapter_level + 1:
-				if cur_ch.is_empty():
-					cur_ch = _start_chapter(chapters, "Chapter 1")
-				var heading_text: String = trimmed.substr(h_lvl).strip_edges()
-				if heading_text.to_upper().begins_with("SEQ."):
-					var ps: Dictionary = parse_seq_heading(heading_text)
-					cur_beat = _start_beat(cur_ch, str(ps["seq_code"]), str(ps["title"]))
-				else:
-					cur_beat = _start_beat(cur_ch, "", heading_text)
-				continue
-			if trimmed.to_upper().begins_with("SEQ."):
-				if cur_ch.is_empty():
-					cur_ch = _start_chapter(chapters, "Chapter 1")
-				var ps2: Dictionary = parse_seq_heading(trimmed)
-				cur_beat = _start_beat(cur_ch, str(ps2["seq_code"]), str(ps2["title"]))
-				continue
-			if _is_markdown_beat_bullet(trimmed) and cur_beat.is_empty():
-				if cur_ch.is_empty():
-					cur_ch = _start_chapter(chapters, "Chapter 1")
-				var bullet_beat: Dictionary = _parse_markdown_bullet(trimmed)
-				cur_beat = _start_beat(
-					cur_ch, str(bullet_beat["seq_code"]), str(bullet_beat["title"])
-				)
-				var b_note: String = str(bullet_beat["body"]).strip_edges()
-				if not b_note.is_empty():
-					var bl: Array = cur_beat["lines"]
-					bl.append(b_note)
+			in_story_treatment = false
+			var act_idx: int = _parse_act_heading(sub_text)
+			if act_idx >= 0:
+				cur_act = act_idx
 				cur_beat = {}
+				cur_beat_from_bullet = false
 				continue
-		if trimmed.is_empty() and cur_beat.is_empty():
+			if sub_text.to_upper().begins_with("SEQ."):
+				var ps: Dictionary = parse_seq_heading(sub_text)
+				cur_beat = _start_beat(cur_ch, str(ps["seq_code"]), str(ps["title"]), cur_act)
+			else:
+				cur_beat = _start_beat(cur_ch, "", sub_text, cur_act)
+			cur_beat_from_bullet = false
+			continue
+		if in_story_treatment and not cur_ch.is_empty():
+			(cur_ch["story_lines"] as Array).append(raw)
+			continue
+		if _is_entity_tag_line(trimmed):
+			if not cur_beat.is_empty():
+				(cur_beat["tag_lines"] as Array).append(trimmed)
+			continue
+		if not cur_ch.is_empty() and EMPTY_CELL_PLACEHOLDERS.has(trimmed):
+			continue
+		if in_propp_moves:
+			if _is_indented_bullet(raw):
+				continue
+			if not trimmed.is_empty():
+				in_propp_moves = false
+		if not cur_ch.is_empty() and _is_chapter_meta_bullet(trimmed):
+			var mission_val: String = _extract_chapter_mission(trimmed)
+			if not mission_val.is_empty():
+				cur_ch["mission"] = mission_val
+			elif _is_propp_formula_bullet(trimmed):
+				in_propp_moves = true
+			continue
+		if trimmed.to_upper().begins_with("SEQ."):
+			if cur_ch.is_empty():
+				cur_ch = _start_chapter(chapters, "Chapter 1")
+				section_mode = "chapter"
+			var ps2: Dictionary = parse_seq_heading(trimmed)
+			cur_beat = _start_beat(cur_ch, str(ps2["seq_code"]), str(ps2["title"]), cur_act)
+			cur_beat_from_bullet = false
+			continue
+		if _is_markdown_beat_bullet(trimmed) and (cur_beat.is_empty() or cur_beat_from_bullet):
+			if cur_ch.is_empty():
+				cur_ch = _start_chapter(chapters, "Chapter 1")
+				section_mode = "chapter"
+			var bullet_beat: Dictionary = _parse_markdown_bullet(trimmed)
+			cur_beat = _start_beat(
+				cur_ch, str(bullet_beat["seq_code"]), str(bullet_beat["title"]), cur_act
+			)
+			cur_beat_from_bullet = true
+			var b_note: String = str(bullet_beat["body"]).strip_edges()
+			if not b_note.is_empty():
+				(cur_beat["synopsis_lines"] as Array).append(b_note)
+			continue
+		if trimmed.begins_with(">") and not cur_beat.is_empty():
+			var q_line: String = trimmed.substr(1)
+			if q_line.begins_with(" "):
+				q_line = q_line.substr(1)
+			(cur_beat["synopsis_lines"] as Array).append(q_line)
+			continue
+		if trimmed.is_empty() and (cur_beat.is_empty() or cur_beat_from_bullet):
 			continue
 		if cur_ch.is_empty():
 			cur_ch = _start_chapter(chapters, "Chapter 1")
+			section_mode = "chapter"
 		if cur_beat.is_empty():
-			cur_beat = _start_beat(cur_ch, "", "Beat 1")
-		var beat_lines: Array = cur_beat["lines"]
-		beat_lines.append(raw)
-	return chapters
+			cur_beat = _start_beat(cur_ch, "", "Beat 1", cur_act)
+			cur_beat_from_bullet = false
+		if cur_beat_from_bullet:
+			(cur_beat["synopsis_lines"] as Array).append(trimmed)
+		else:
+			(cur_beat["lines"] as Array).append(raw)
+	return {
+		"chapters": chapters,
+		"premise": _join_and_trim_lines(premise_lines)
+	}
 
 
 ## Converts parsed chapter/beat structures into a normalized ProjectSchema v2 dictionary.
@@ -307,13 +540,14 @@ static func _build_project_from_chapters(
 	title: String,
 	title_page: Dictionary,
 	raw_chapters: Array[Dictionary],
-	out_proposals: Dictionary = {}
+	out_proposals: Dictionary = {},
+	premise: String = ""
 ) -> Dictionary:
 	var first_title: String = "Chapter 1"
 	if not raw_chapters.is_empty():
 		first_title = str(raw_chapters[0].get("title", "Chapter 1"))
 	var project: Dictionary = ProjectSchemaCls.create_game_project(
-		"", title, first_title, 3, 3, 4, ""
+		"", title, first_title, 3, 3, 4, premise
 	)
 	var scr: Dictionary = project["script"]
 	scr["title_page"] = title_page.duplicate(true)
@@ -324,40 +558,50 @@ static func _build_project_from_chapters(
 		var ch_num: int = ch_idx + 1
 		var ch_id: String = "ch_1" if ch_num == 1 else "ch_%d" % ch_num
 		var raw_beats: Array = raw_ch.get("beats", [])
-		var act_count: int = 3
-		var cols_per_act: int = 3
-		var rows: int = maxi(4, ceili(float(raw_beats.size()) / float(act_count * cols_per_act)))
+		var layout: Dictionary = _compute_chapter_matrix_layout(raw_beats)
+		var act_count: int = int(layout["act_count"])
+		var cols_per_act: int = int(layout["cols_per_act"])
+		var rows: int = int(layout["rows"])
+		var has_explicit_acts: bool = bool(layout["has_explicit_acts"])
+		var ch_mission: String = str(raw_ch.get("mission", "")).strip_edges()
 		var ch: Dictionary = ProjectSchemaCls.create_chapter(
 			ch_num, str(raw_ch.get("title", "Chapter %d" % ch_num)),
-			act_count, cols_per_act, rows, "", ch_id
+			act_count, cols_per_act, rows, ch_mission, ch_id
 		)
+		var ch_story: String = _join_and_trim_lines(raw_ch.get("story_lines", []))
+		if not ch_story.is_empty():
+			ch["story_text"] = ch_story
 		var mat: Dictionary = ch["matrix"]
 		var cells: Dictionary = mat["cells"]
 		var cells_per_act: int = rows * cols_per_act
+		var act_offsets: Dictionary = {}
 		for b_idx: int in range(raw_beats.size()):
 			var rb: Dictionary = raw_beats[b_idx]
-			var act_i: int = mini(b_idx / cells_per_act, act_count - 1)
-			var rem: int = b_idx % cells_per_act
-			var coord: String = "a%d_r%d_c%d" % [act_i, rem / cols_per_act, rem % cols_per_act]
+			var coord: String = _assign_beat_coord(
+				rb, b_idx, has_explicit_acts, act_count, cols_per_act, cells_per_act, act_offsets
+			)
 			var beat_uid: String = ProjectSchemaCls.next_beat_uid(project)
-			var body_lines: Array = rb.get("lines", [])
-			var body: String = _join_and_trim_lines(body_lines)
+			var resolved: Dictionary = _resolve_imported_beat_fields(rb)
+			var script_body: String = str(resolved["script_body"])
+			var synopsis_text: String = str(resolved["synopsis"])
+			var notes_text: String = str(resolved["notes"])
 			var seq_code: String = str(rb.get("seq_code", "")).strip_edges()
 			var custom_title: String = str(rb.get("title", "")).strip_edges()
-			if custom_title.is_empty() and body.is_empty():
+			if custom_title.is_empty() and script_body.is_empty() and synopsis_text.is_empty():
 				custom_title = "Beat %d" % (b_idx + 1)
 			cells[coord] = {
 				"beat_uid": beat_uid,
 				"seq_code": seq_code,
 				"custom_title": custom_title,
 				"beat_ids": [],
-				"notes": body,
+				"synopsis": synopsis_text,
+				"notes": notes_text,
 				"entity_tags": EntityRegistryCls.make_empty_entity_tags(),
 				"locked": false,
 				"is_custom": true
 			}
-			if not body.is_empty():
-				beat_scripts[ProjectSchemaCls.make_script_key(ch_id, beat_uid)] = body
+			if not script_body.is_empty():
+				beat_scripts[ProjectSchemaCls.make_script_key(ch_id, beat_uid)] = script_body
 		out_chapters.append(ch)
 	if not out_chapters.is_empty():
 		project["chapters"] = out_chapters
@@ -370,22 +614,115 @@ static func _build_project_from_chapters(
 	return normalized
 
 
+## Computes act count, rows, and whether explicit `### Act N` placement is active for a chapter.
+static func _compute_chapter_matrix_layout(raw_beats: Array) -> Dictionary:
+	var cols_per_act: int = 3
+	var has_explicit_acts: bool = false
+	var max_act_idx: int = 2
+	var per_act_counts: Dictionary = {}
+	for rb_var: Variant in raw_beats:
+		if not (rb_var is Dictionary):
+			continue
+		var act_val: int = int((rb_var as Dictionary).get("act", -1))
+		if act_val >= 0:
+			has_explicit_acts = true
+			var clamped: int = clampi(act_val, 0, 4)
+			max_act_idx = maxi(max_act_idx, clamped)
+			per_act_counts[clamped] = int(per_act_counts.get(clamped, 0)) + 1
+		else:
+			per_act_counts[0] = int(per_act_counts.get(0, 0)) + 1
+	var act_count: int = clampi(max_act_idx + 1, 3, 5) if has_explicit_acts else 3
+	var rows: int = 4
+	if has_explicit_acts:
+		var max_per_act: int = 0
+		for cnt_var: Variant in per_act_counts.values():
+			max_per_act = maxi(max_per_act, int(cnt_var))
+		rows = maxi(4, ceili(float(max_per_act) / float(cols_per_act)))
+	else:
+		rows = maxi(4, ceili(float(raw_beats.size()) / float(act_count * cols_per_act)))
+	return {
+		"act_count": act_count,
+		"cols_per_act": cols_per_act,
+		"rows": rows,
+		"has_explicit_acts": has_explicit_acts
+	}
+
+
+## Computes the matrix coordinate string (`aX_rY_cZ`) for an imported beat.
+static func _assign_beat_coord(
+	rb: Dictionary,
+	b_idx: int,
+	has_explicit_acts: bool,
+	act_count: int,
+	cols_per_act: int,
+	cells_per_act: int,
+	act_offsets: Dictionary
+) -> String:
+	if has_explicit_acts:
+		var raw_act: int = int(rb.get("act", -1))
+		var act_i: int = clampi(raw_act if raw_act >= 0 else 0, 0, act_count - 1)
+		var slot: int = int(act_offsets.get(act_i, 0))
+		act_offsets[act_i] = slot + 1
+		return "a%d_r%d_c%d" % [act_i, slot / cols_per_act, slot % cols_per_act]
+	var seq_act: int = mini(b_idx / cells_per_act, act_count - 1)
+	var rem: int = b_idx % cells_per_act
+	return "a%d_r%d_c%d" % [seq_act, rem / cols_per_act, rem % cols_per_act]
+
+
+## Separates accumulated script, synopsis, and plain fallback lines into cell/script fields.
+static func _resolve_imported_beat_fields(rb: Dictionary) -> Dictionary:
+	var script_text: String = _join_and_trim_lines(rb.get("script_lines", []))
+	var synopsis_text: String = _join_and_trim_lines(rb.get("synopsis_lines", []))
+	var plain_text: String = _join_and_trim_lines(rb.get("lines", []))
+	if not script_text.is_empty() or not synopsis_text.is_empty():
+		var effective_script: String = script_text
+		if not plain_text.is_empty():
+			effective_script = (
+				plain_text if effective_script.is_empty()
+				else "%s\n\n%s" % [effective_script, plain_text]
+			)
+		return {
+			"script_body": effective_script,
+			"synopsis": synopsis_text,
+			"notes": effective_script
+		}
+	return {
+		"script_body": plain_text,
+		"synopsis": plain_text,
+		"notes": plain_text
+	}
+
+
 ## Appends a new chapter accumulator to `chapters` and returns it.
 static func _start_chapter(chapters: Array[Dictionary], raw_title: String) -> Dictionary:
 	var clean: String = raw_title.strip_edges()
 	if clean.is_empty():
 		clean = "Chapter %d" % (chapters.size() + 1)
-	var ch: Dictionary = {"title": clean, "beats": []}
+	var ch: Dictionary = {
+		"title": clean,
+		"mission": "",
+		"story_lines": [],
+		"beats": []
+	}
 	chapters.append(ch)
 	return ch
 
 
 ## Appends a new beat accumulator to `chapter["beats"]` and returns it.
-static func _start_beat(chapter: Dictionary, seq_code: String, title: String) -> Dictionary:
+static func _start_beat(
+	chapter: Dictionary,
+	seq_code: String,
+	title: String,
+	act_idx: int = -1
+) -> Dictionary:
 	var beat: Dictionary = {
 		"seq_code": seq_code.strip_edges(),
 		"title": title.strip_edges(),
-		"lines": []
+		"act": act_idx,
+		"lines": [],
+		"script_lines": [],
+		"synopsis_lines": [],
+		"tag_lines": []
 	}
 	var beats_arr: Array = chapter["beats"]
 	beats_arr.append(beat)
@@ -394,12 +731,123 @@ static func _start_beat(chapter: Dictionary, seq_code: String, title: String) ->
 
 ## Returns Markdown heading level (`1..6`) or `0` if `trimmed` is not a `# ` heading.
 static func _heading_level(trimmed: String) -> int:
+	if _is_entity_tag_line(trimmed):
+		return 0
 	var lvl: int = 0
 	while lvl < trimmed.length() and lvl < 6 and trimmed.substr(lvl, 1) == "#":
 		lvl += 1
 	if lvl > 0 and lvl < trimmed.length() and trimmed.substr(lvl, 1) == " ":
 		return lvl
 	return 0
+
+
+## Returns true if `trimmed` consists solely of `# <type>:<slug>` entity tag tokens.
+static func _is_entity_tag_line(trimmed: String) -> bool:
+	if not trimmed.begins_with("# "):
+		return false
+	var tokens: PackedStringArray = trimmed.split(" ", false)
+	if tokens.size() < 2 or tokens.size() % 2 != 0:
+		return false
+	for i: int in range(0, tokens.size(), 2):
+		if tokens[i] != "#":
+			return false
+		var pair: String = tokens[i + 1]
+		var colon: int = pair.find(":")
+		if colon <= 0 or colon >= pair.length() - 1:
+			return false
+		if not EntityRegistryCls.ENTITY_TYPES.has(pair.substr(0, colon).to_lower()):
+			return false
+	return true
+
+
+## Returns true if `trimmed` is wrapped in single underscores (`_..._`).
+static func _is_italic_line(trimmed: String) -> bool:
+	return trimmed.length() > 2 and trimmed.begins_with("_") and trimmed.ends_with("_") \
+		and not trimmed.begins_with("__")
+
+
+## Returns true if `trimmed` is a top-level GDD metadata bullet (`Updated`, `Chapters`, RU).
+static func _is_top_gdd_meta_bullet(trimmed: String) -> bool:
+	if not _is_markdown_beat_bullet(trimmed):
+		return false
+	var body: String = trimmed.substr(2).strip_edges()
+	for pref: String in TOP_GDD_META_PREFIXES:
+		if body.begins_with(pref):
+			return true
+	return false
+
+
+## Returns true if `heading_text` is the GDD Premise / Logline section heading (EN/RU).
+static func _is_premise_heading(heading_text: String) -> bool:
+	var low: String = heading_text.strip_edges().to_lower()
+	return low == "premise / logline" or low == "замысел / логлайн"
+
+
+## Returns true if `heading_text` is the GDD Game Bible section heading (EN/RU).
+static func _is_bible_heading(heading_text: String) -> bool:
+	var low: String = heading_text.strip_edges().to_lower()
+	return low == "game bible" or low == "библия игры"
+
+
+## Returns true if `heading_text` is the GDD Story Treatment subheading (EN/RU).
+static func _is_story_treatment_heading(heading_text: String) -> bool:
+	var low: String = heading_text.strip_edges().to_lower()
+	return low == "story treatment" or low == "сюжет"
+
+
+## Parses `Act <N>` / `Акт <N>` subheadings into a 0-based act index, or `-1` if not matched.
+static func _parse_act_heading(heading_text: String) -> int:
+	var clean: String = heading_text.strip_edges()
+	var low: String = clean.to_lower()
+	var rest: String = ""
+	if low.begins_with("act "):
+		rest = clean.substr(4).strip_edges()
+	elif low.begins_with("акт "):
+		rest = clean.substr(4).strip_edges()
+	else:
+		return -1
+	if rest.is_valid_int():
+		var act_num: int = int(rest)
+		if act_num >= 1:
+			return act_num - 1
+	return -1
+
+
+## Returns true if `trimmed` is a chapter-level GDD metadata bullet (Framework/Mission/Propp).
+static func _is_chapter_meta_bullet(trimmed: String) -> bool:
+	if not _is_markdown_beat_bullet(trimmed):
+		return false
+	var body: String = trimmed.substr(2).strip_edges()
+	for pref: String in CHAPTER_SKIP_META_PREFIXES:
+		if body.begins_with(pref):
+			return true
+	for pref: String in CHAPTER_MISSION_PREFIXES:
+		if body.begins_with(pref):
+			return true
+	return false
+
+
+## Extracts the mission string from `- **Mission**: ...` / `- **Миссия**: ...`, or `""`.
+static func _extract_chapter_mission(trimmed: String) -> String:
+	var body: String = trimmed.substr(2).strip_edges()
+	for pref: String in CHAPTER_MISSION_PREFIXES:
+		if body.begins_with(pref):
+			return body.substr(pref.length()).strip_edges()
+	return ""
+
+
+## Returns true if `trimmed` is a chapter Propp Formula metadata bullet (EN/RU).
+static func _is_propp_formula_bullet(trimmed: String) -> bool:
+	var body: String = trimmed.substr(2).strip_edges()
+	return body.begins_with("**Propp Formula**:") or body.begins_with("**Формула Проппа**:")
+
+
+## Returns true if `raw` is an indented Markdown bullet line (used for Propp move outlines).
+static func _is_indented_bullet(raw: String) -> bool:
+	if not (raw.begins_with(" ") or raw.begins_with("\t")):
+		return false
+	var trimmed: String = raw.strip_edges()
+	return trimmed.begins_with("- ") or trimmed.begins_with("* ")
 
 
 ## Returns true if `trimmed` is a top-level Markdown bullet (`- ` or `* `).
@@ -411,13 +859,17 @@ static func _is_markdown_beat_bullet(trimmed: String) -> bool:
 static func _parse_markdown_bullet(trimmed: String) -> Dictionary:
 	var text: String = trimmed.substr(2).strip_edges()
 	var seq_code: String = ""
-	if text.begins_with("**[SEQ. "):
+	if text.begins_with("**["):
 		var close_b: int = text.find("]**")
-		if close_b > 8:
-			var tag_inner: String = text.substr(8, close_b - 8).strip_edges()
-			var sp: int = tag_inner.find(" ")
-			seq_code = tag_inner.substr(0, sp) if sp > 0 else tag_inner
-			text = text.substr(close_b + 3).strip_edges()
+		if close_b > 3:
+			var bracket_inner: String = text.substr(3, close_b - 3).strip_edges()
+			if bracket_inner.begins_with("SEQ. "):
+				var tag_inner: String = bracket_inner.substr(5).strip_edges()
+				var sp: int = tag_inner.find(" ")
+				seq_code = tag_inner.substr(0, sp) if sp > 0 else tag_inner
+				text = text.substr(close_b + 3).strip_edges()
+			elif _is_gdd_coord_tag(bracket_inner):
+				text = text.substr(close_b + 3).strip_edges()
 	for sep: String in [" — ", " - ", ": "]:
 		var idx: int = text.find(sep)
 		if idx > 0:
@@ -427,6 +879,15 @@ static func _parse_markdown_bullet(trimmed: String) -> Dictionary:
 				"body": text.substr(idx + sep.length()).strip_edges()
 			}
 	return {"seq_code": seq_code, "title": text, "body": ""}
+
+
+## Returns true if `tag_inner` matches a GDD matrix coordinate badge like `A1 R1C1`.
+static func _is_gdd_coord_tag(tag_inner: String) -> bool:
+	var parts: PackedStringArray = tag_inner.split(" ", false)
+	if parts.size() != 2:
+		return false
+	return parts[0].begins_with("A") and parts[0].substr(1).is_valid_int() \
+		and parts[1].begins_with("R") and parts[1].contains("C")
 
 
 ## Joins accumulated lines and strips leading/trailing blank lines.
