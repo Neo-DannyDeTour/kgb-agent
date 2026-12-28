@@ -39,6 +39,7 @@ func _run_all_tests() -> void:
 	var ds: Node = root.get_node_or_null("DataStore")
 	var prev_lang: String = str(ds.get("language")) if ds != null else "en"
 	_test_post_gen_review_dialog_ru(ds)
+	_test_post_gen_review_dialog_clamp_wrap_and_relocalize(ds)
 	_test_script_diff_bbcode_and_restore_labels()
 	_test_history_tab_entry_and_section_labels(ds)
 	_test_screenplay_import_error_localization(ds)
@@ -104,6 +105,164 @@ func _test_post_gen_review_dialog_ru(ds: Node) -> void:
 	)
 	root.remove_child(dlg)
 	dlg.free()
+
+
+func _test_post_gen_review_dialog_clamp_wrap_and_relocalize(ds: Node) -> void:
+	var prev_root_size: Vector2i = root.size
+	if ds != null:
+		ds.set("language", "en")
+
+	var dlg: ConfirmationDialog = PostGenReviewDialogCls.new()
+	root.add_child(dlg)
+
+	# Calling apply_localization() before populate_proposals() must stay empty without errors.
+	dlg.call(&"apply_localization")
+	var summary_lbl: Label = dlg.get(&"_summary_label") as Label
+	var sections_vbox: VBoxContainer = dlg.get(&"_sections_vbox") as VBoxContainer
+	_check(
+		summary_lbl != null and summary_lbl.text.is_empty()
+		and sections_vbox != null and sections_vbox.get_child_count() == 0,
+		"PostGenReviewDialog.apply_localization before populate_proposals keeps body empty"
+	)
+
+	var proposals: Dictionary = {
+		"strict_user_lore": true,
+		"new_characters": [
+			{"display_name": "Agent Volkov", "slug": "agent_volkov"},
+			{"display_name": "Courier M", "slug": "courier_m"}
+		],
+		"new_locations": [
+			{"display_name": "Harbor Vault", "slug": "harbor_vault"}
+		],
+		"beat_entity_tags": [
+			{
+				"seq_code": "0100",
+				"display_name": "Agent Volkov",
+				"entity_type": "character",
+				"is_new": true
+			},
+			{
+				"seq_code": "0100",
+				"display_name": "Harbor Vault",
+				"entity_type": "location",
+				"is_new": false
+			}
+		],
+		"beat_updates": [
+			{
+				"seq_code": "0100",
+				"beat_title": "Very Long Beat Title That Should Wrap Cleanly Inside Compact Modals",
+				"proposed_title": "Dockside Ambush",
+				"proposed_notes": "Synopsis update for testing live relocalization."
+			}
+		]
+	}
+
+	# Verify viewport clamping on an 853x480 logical viewport (1280x720 at 150% UI scale).
+	root.size = Vector2i(853, 480)
+	dlg.call(&"open_with_proposals", proposals)
+	_check(
+		dlg.size.x == 680 and dlg.size.y == 432
+		and dlg.min_size.x <= dlg.size.x and dlg.min_size.y <= dlg.size.y,
+		"PostGenReviewDialog clamps to 680x432 on 853x480 viewport (got %s, min %s)" % [
+			str(dlg.size), str(dlg.min_size)
+		]
+	)
+
+	# Verify min_size is also capped when viewport is smaller than DEFAULT_MIN_SIZE.
+	root.size = Vector2i(400, 300)
+	dlg.call(&"open_with_proposals", proposals)
+	_check(
+		dlg.size.x <= 360 and dlg.size.y <= 270
+		and dlg.min_size.x <= dlg.size.x and dlg.min_size.y <= dlg.size.y,
+		"PostGenReviewDialog caps min_size on tiny 400x300 viewport (got %s, min %s)" % [
+			str(dlg.size), str(dlg.min_size)
+		]
+	)
+	root.size = prev_root_size
+
+	# Verify beat update row wrapping, container expand flags, and OptionButton clipping.
+	var beat_rows: Array = dlg.get(&"_beat_rows") as Array
+	var beat_row: Dictionary = beat_rows[0] as Dictionary if not beat_rows.is_empty() else {}
+	var beat_cb: CheckBox = beat_row.get("check") as CheckBox
+	var field_opt: OptionButton = beat_row.get("field_opt") as OptionButton
+	var top_hbox: Node = beat_cb.get_parent() if beat_cb != null else null
+	var row_vbox: Node = top_hbox.get_parent() if top_hbox != null else null
+	_check(
+		beat_cb != null and beat_cb.autowrap_mode == TextServer.AUTOWRAP_WORD_SMART
+		and top_hbox is Control
+		and ((top_hbox as Control).size_flags_horizontal & Control.SIZE_EXPAND_FILL) != 0
+		and row_vbox is Control
+		and ((row_vbox as Control).size_flags_horizontal & Control.SIZE_EXPAND_FILL) != 0
+		and field_opt != null and field_opt.clip_text
+		and not field_opt.fit_to_longest_item
+		and field_opt.custom_minimum_size.x > 0.0,
+		"PostGenReviewDialog wraps beat CheckBox and clips/bounds target-field OptionButton"
+	)
+
+	# Mutate user selections in EN before triggering live EN -> RU language switch.
+	var en_summary: String = summary_lbl.text
+	var char_rows_en: Array = dlg.get(&"_char_rows") as Array
+	var tag_rows_en: Array = dlg.get(&"_tag_rows") as Array
+	((char_rows_en[0] as Dictionary)["check"] as CheckBox).button_pressed = false
+	((tag_rows_en[1] as Dictionary)["check"] as CheckBox).button_pressed = false
+	field_opt.select(2)
+
+	var events_bus: Node = root.get_node_or_null(^"Events")
+	if ds != null:
+		ds.set("language", "ru")
+	if events_bus != null and events_bus.has_signal(&"language_changed"):
+		events_bus.emit_signal(&"language_changed", "ru")
+	# Invoke apply_localization() again to verify idempotency when host tabs also call it.
+	dlg.call(&"apply_localization")
+
+	var char_rows_ru: Array = dlg.get(&"_char_rows") as Array
+	var tag_rows_ru: Array = dlg.get(&"_tag_rows") as Array
+	var beat_rows_ru: Array = dlg.get(&"_beat_rows") as Array
+	var char0_cb: CheckBox = (char_rows_ru[0] as Dictionary)["check"] as CheckBox
+	var char1_cb: CheckBox = (char_rows_ru[1] as Dictionary)["check"] as CheckBox
+	var tag0_cb: CheckBox = (tag_rows_ru[0] as Dictionary)["check"] as CheckBox
+	var tag1_cb: CheckBox = (tag_rows_ru[1] as Dictionary)["check"] as CheckBox
+	var beat0_opt: OptionButton = (beat_rows_ru[0] as Dictionary)["field_opt"] as OptionButton
+	var payload: Dictionary = dlg.call(&"get_selected_payload") as Dictionary
+	var sel_chars: Array = payload.get("new_characters", []) as Array
+	var sel_tags: Array = payload.get("beat_entity_tags", []) as Array
+	var sel_beats: Array = payload.get("beat_updates", []) as Array
+
+	_check(
+		en_summary.contains("Found 6")
+		and summary_lbl.text.contains("Найдено предложений: 6")
+		and dlg.title == "Проверка извлечённых обновлений"
+		and sections_vbox.get_child_count() == 4
+		and char0_cb.text.contains("Новая / нет в Библии")
+		and tag0_cb.text.contains("Персонаж")
+		and beat0_opt.get_item_text(2) == "Заголовок + заметки",
+		"PostGenReviewDialog relocalizes summary, chrome, and populated rows on live EN->RU switch"
+	)
+	_check(
+		not char0_cb.button_pressed and char1_cb.button_pressed
+		and tag0_cb.button_pressed and not tag1_cb.button_pressed
+		and beat0_opt.selected == 2
+		and sel_chars.size() == 1
+		and str((sel_chars[0] as Dictionary).get("slug", "")) == "courier_m"
+		and sel_tags.size() == 1
+		and sel_beats.size() == 1
+		and str((sel_beats[0] as Dictionary).get("target_field", "")) == "both",
+		"PostGenReviewDialog preserves checkbox states and OptionButton selection across relocalize"
+	)
+
+	dlg.hide()
+	root.remove_child(dlg)
+	var disconnected: bool = true
+	if events_bus != null and events_bus.has_signal(&"language_changed"):
+		disconnected = not events_bus.is_connected(
+			&"language_changed", Callable(dlg, &"_on_language_changed")
+		)
+	_check(
+		disconnected,
+		"PostGenReviewDialog disconnects Events.language_changed on _exit_tree"
+	)
+	dlg.queue_free()
 
 
 func _test_script_diff_bbcode_and_restore_labels() -> void:
