@@ -3,6 +3,7 @@ extends SceneTree
 
 const StreamTextBufferCls = preload("res://scripts/ai/stream_text_buffer.gd")
 const Utf8LineBufferCls = preload("res://scripts/ai/utf8_line_buffer.gd")
+const ReasoningStreamFilterCls = preload("res://scripts/ai/reasoning_stream_filter.gd")
 
 const SMALL_TOKEN_COUNT: int = 4000
 const LARGE_TOKEN_COUNT: int = 8192
@@ -23,9 +24,13 @@ func _process(_delta: float) -> bool:
 	_test_stream_text_buffer_unit()
 	_test_utf8_line_buffer_regressions()
 	_bench_and_verify_utf8_line_buffer()
+	_bench_and_verify_reasoning_stream_filter_thinking()
+	_bench_and_verify_strip_think_blocks()
 	_bench_and_verify_ollama_client()
+	_bench_and_verify_ollama_interleaved()
 	_bench_and_verify_openai_client()
 	_bench_and_verify_gemini_client()
+	_bench_and_verify_gemini_interleaved()
 	_bench_and_verify_claude_client()
 	_bench_and_verify_beat_studio_tab()
 	_bench_and_verify_screenplay_tab()
@@ -344,3 +349,191 @@ func _bench_and_verify_screenplay_tab() -> void:
 		"ScreenplayTab output & get/set contract match at 4000 and 8192 batches"
 	)
 	_check_linear_scaling("ScreenplayTab", float(r_small["ms"]), float(r_large["ms"]))
+
+
+func _bench_reasoning_thinking_once(count: int) -> Dictionary:
+	var piece: String = (
+		"Analyzing the suspect timeline and cross-referencing dossier notes "
+		+ "across all witness statements before drafting visible prose. "
+	).repeat(2)
+	var flt: ReasoningStreamFilterCls = ReasoningStreamFilterCls.new()
+	var think_signals: Array[int] = [0]
+	flt.thinking_started.connect(func() -> void: think_signals[0] += 1)
+	var t0: int = Time.get_ticks_usec()
+	var out: String = flt.push("<think>")
+	for i: int in range(count):
+		out += flt.push(piece)
+	out += flt.push("</think>\n\nVisible prose.")
+	out += flt.flush(true)
+	var ms: float = float(Time.get_ticks_usec() - t0) / 1000.0
+	var closed_ok: bool = out == "Visible prose." and think_signals[0] == 1
+
+	var unclosed_out: String = flt.push("<think>")
+	for i: int in range(32):
+		unclosed_out += flt.push(TOKEN_PIECE)
+	unclosed_out += flt.push("</thi")
+	unclosed_out += flt.flush(true)
+	var unclosed_ok: bool = unclosed_out == TOKEN_PIECE.repeat(32) + "</thi"
+	return {"ms": ms, "ok": closed_ok and unclosed_ok}
+
+
+func _bench_and_verify_reasoning_stream_filter_thinking() -> void:
+	var r_small: Dictionary = _bench_reasoning_thinking_once(SMALL_TOKEN_COUNT)
+	var r_large: Dictionary = _bench_reasoning_thinking_once(LARGE_TOKEN_COUNT)
+	_check(
+		bool(r_small["ok"]) and bool(r_large["ok"]),
+		"ReasoningStreamFilter thinking stream & unclosed flush match at 4000 and 8192 chunks"
+	)
+	_check_linear_scaling(
+		"ReasoningStreamFilter.push(think)",
+		float(r_small["ms"]),
+		float(r_large["ms"])
+	)
+
+
+func _bench_strip_think_blocks_once(count: int) -> Dictionary:
+	var piece: String = (
+		"Visible narrative paragraph segment carried cleanly across inline "
+		+ "reasoning block boundaries without redundant copies. "
+	)
+	var segs: PackedStringArray = PackedStringArray()
+	segs.resize(count + 1)
+	segs[0] = "  <think>lead</think>\n\n"
+	for i: int in range(count):
+		segs[i + 1] = piece + "<think>t</think>"
+	var raw: String = "".join(segs)
+	var t0: int = Time.get_ticks_usec()
+	var cleaned: String = ReasoningStreamFilterCls.strip_think_blocks(raw)
+	var ms: float = float(Time.get_ticks_usec() - t0) / 1000.0
+	var ok: bool = cleaned == piece.repeat(count)
+	var edge_ok: bool = (
+		ReasoningStreamFilterCls.strip_think_blocks("  Hi <think>x</think> there") == "  Hi  there"
+		and ReasoningStreamFilterCls.strip_think_blocks("  </think>\nDone") == "Done"
+		and ReasoningStreamFilterCls.strip_think_blocks("  <think>\nOpen") == "Open"
+	)
+	return {"ms": ms, "ok": ok and edge_ok}
+
+
+func _bench_and_verify_strip_think_blocks() -> void:
+	var r_small: Dictionary = _bench_strip_think_blocks_once(SMALL_TOKEN_COUNT)
+	var r_large: Dictionary = _bench_strip_think_blocks_once(LARGE_TOKEN_COUNT)
+	_check(
+		bool(r_small["ok"]) and bool(r_large["ok"]),
+		"ReasoningStreamFilter.strip_think_blocks matches at 4000 and 8192 blocks"
+	)
+	_check_linear_scaling(
+		"ReasoningStreamFilter.strip_think_blocks",
+		float(r_small["ms"]),
+		float(r_large["ms"])
+	)
+
+
+func _bench_gemini_interleaved_once(count: int) -> Dictionary:
+	var piece: String = (
+		"Visible dialogue line streamed alongside intermittent reasoning parts "
+		+ "to verify constant-time buffer emptiness checks. "
+	).repeat(2)
+	var gd: GDScript = ResourceLoader.load("res://scripts/ai/gemini_client.gd")
+	var client: Node = gd.new()
+	root.add_child(client)
+	var lines: PackedStringArray = PackedStringArray()
+	lines.resize(count)
+	lines[0] = "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"%s\"}]}}]}" % piece
+	for i: int in range(1, count):
+		lines[i] = (
+			"data: {\"candidates\":[{\"content\":{\"parts\":["
+			+ "{\"text\":\"plan\",\"thought\":true},"
+			+ "{\"text\":\"%s\"}"
+			+ "]}}]}"
+		) % piece
+	var events: Node = root.get_node_or_null("Events")
+	var think_signals: Array[int] = [0]
+	var on_think: Callable = func(_model: String) -> void: think_signals[0] += 1
+	if events != null:
+		events.connect(&"thinking_started", on_think)
+	client.set(&"_is_streaming", true)
+	client.set(&"_thinking_notified", false)
+	client.set(&"_accumulated_response", "")
+	var t0: int = Time.get_ticks_usec()
+	client.call(&"_process_sse_lines", lines)
+	var buf_var: Variant = client.get(&"_accumulated_response_buf")
+	var no_midstream_join: bool = (
+		buf_var is RefCounted
+		and ((buf_var as RefCounted).get(&"_chunks") as PackedStringArray).size() == count
+	)
+	var acc: String = str(client.get(&"_accumulated_response"))
+	var ms: float = float(Time.get_ticks_usec() - t0) / 1000.0
+	if events != null and events.is_connected(&"thinking_started", on_think):
+		events.disconnect(&"thinking_started", on_think)
+	var ok: bool = acc == piece.repeat(count) and think_signals[0] == 0 and no_midstream_join
+	client.set(&"_accumulated_response", "")
+	root.remove_child(client)
+	client.free()
+	return {"ms": ms, "ok": ok}
+
+
+func _bench_and_verify_gemini_interleaved() -> void:
+	var r_small: Dictionary = _bench_gemini_interleaved_once(SMALL_TOKEN_COUNT)
+	var r_large: Dictionary = _bench_gemini_interleaved_once(LARGE_TOKEN_COUNT)
+	_check(
+		bool(r_small["ok"]) and bool(r_large["ok"]),
+		"GeminiClient interleaved visible+thought output matches at 4000 and 8192 chunks"
+	)
+	_check_linear_scaling(
+		"GeminiClient(interleaved)",
+		float(r_small["ms"]),
+		float(r_large["ms"])
+	)
+
+
+func _bench_ollama_interleaved_once(count: int) -> Dictionary:
+	var piece: String = (
+		"Visible narrative chunk streamed alongside Ollama thinking deltas "
+		+ "to verify constant-time buffer emptiness checks. "
+	).repeat(2)
+	var gd: GDScript = ResourceLoader.load("res://scripts/ai/ollama_client.gd")
+	var client: Node = gd.new()
+	root.add_child(client)
+	var lines: PackedStringArray = PackedStringArray()
+	lines.resize(count)
+	lines[0] = "{\"message\":{\"content\":\"%s\"},\"done\":false}" % piece
+	for i: int in range(1, count):
+		lines[i] = "{\"message\":{\"thinking\":\"plan\",\"content\":\"%s\"},\"done\":false}" % piece
+	var events: Node = root.get_node_or_null("Events")
+	var think_signals: Array[int] = [0]
+	var on_think: Callable = func(_model: String) -> void: think_signals[0] += 1
+	if events != null:
+		events.connect(&"thinking_started", on_think)
+	client.set(&"_is_streaming", true)
+	client.set(&"_thinking_notified", false)
+	client.set(&"_accumulated_response", "")
+	var t0: int = Time.get_ticks_usec()
+	client.call(&"_process_chat_lines", lines)
+	var buf_var: Variant = client.get(&"_accumulated_response_buf")
+	var no_midstream_join: bool = (
+		buf_var is RefCounted
+		and ((buf_var as RefCounted).get(&"_chunks") as PackedStringArray).size() == count
+	)
+	var acc: String = str(client.get(&"_accumulated_response"))
+	var ms: float = float(Time.get_ticks_usec() - t0) / 1000.0
+	if events != null and events.is_connected(&"thinking_started", on_think):
+		events.disconnect(&"thinking_started", on_think)
+	var ok: bool = acc == piece.repeat(count) and think_signals[0] == 0 and no_midstream_join
+	client.set(&"_accumulated_response", "")
+	root.remove_child(client)
+	client.free()
+	return {"ms": ms, "ok": ok}
+
+
+func _bench_and_verify_ollama_interleaved() -> void:
+	var r_small: Dictionary = _bench_ollama_interleaved_once(SMALL_TOKEN_COUNT)
+	var r_large: Dictionary = _bench_ollama_interleaved_once(LARGE_TOKEN_COUNT)
+	_check(
+		bool(r_small["ok"]) and bool(r_large["ok"]),
+		"OllamaClient interleaved visible+thinking output matches at 4000 and 8192 chunks"
+	)
+	_check_linear_scaling(
+		"OllamaClient(interleaved)",
+		float(r_small["ms"]),
+		float(r_large["ms"])
+	)

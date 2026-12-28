@@ -516,7 +516,7 @@ func _finish_stream(has_error: bool, error_msg: String) -> void:
 
 ## Emits `Events.thinking_started` once per generation turn before visible text arrives.
 func _notify_thinking_started() -> void:
-	if not _thinking_notified and _accumulated_response.is_empty():
+	if not _thinking_notified and _accumulated_response_buf.is_empty():
 		_thinking_notified = true
 		Events.thinking_started.emit(_active_model)
 

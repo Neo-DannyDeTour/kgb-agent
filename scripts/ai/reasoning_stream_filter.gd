@@ -5,6 +5,9 @@ extends RefCounted
 ## Emitted once per stream the first time an opening `<think>` tag is detected.
 signal thinking_started
 
+## Shared O(1)-amortized streaming text accumulator preload.
+const StreamTextBufferCls = preload("res://scripts/ai/stream_text_buffer.gd")
+
 ## Opening reasoning tag (matched case-insensitively).
 const OPEN_TAG: String = "<think>"
 
@@ -27,7 +30,7 @@ var _strip_leading_ws: bool = false
 var _pending: String = ""
 
 ## Buffered text inside an unclosed `<think>` block (discarded on `</think>`, recovered on EOF).
-var _think_buffer: String = ""
+var _think_buffer: StreamTextBufferCls = StreamTextBufferCls.new()
 
 
 ## Resets all streaming state and buffers for a new generation turn.
@@ -37,7 +40,7 @@ func reset() -> void:
 	_has_emitted_visible = false
 	_strip_leading_ws = false
 	_pending = ""
-	_think_buffer = ""
+	_think_buffer.clear()
 
 
 ## Returns true if an opening `<think>` tag has been seen in the current stream.
@@ -61,7 +64,7 @@ func push(chunk: String) -> String:
 		if _in_think:
 			var close_idx: int = _pending.findn(CLOSE_TAG)
 			if close_idx >= 0:
-				_think_buffer = ""
+				_think_buffer.clear()
 				_pending = _pending.substr(close_idx + CLOSE_TAG.length())
 				_in_think = false
 				if not _has_emitted_visible:
@@ -70,7 +73,7 @@ func push(chunk: String) -> String:
 			var close_keep: int = _partial_suffix_len(_pending, CLOSE_TAG)
 			var discard_len: int = _pending.length() - close_keep
 			if discard_len > 0:
-				_think_buffer += _pending.substr(0, discard_len)
+				_think_buffer.append(_pending.substr(0, discard_len))
 				_pending = _pending.substr(discard_len)
 			break
 
@@ -102,7 +105,9 @@ func flush(recover_unclosed: bool = true) -> String:
 	var out: String = ""
 	if _in_think:
 		if recover_unclosed:
-			var recovered: String = _think_buffer + _pending
+			if not _pending.is_empty():
+				_think_buffer.append(_pending)
+			var recovered: String = _think_buffer.take_text()
 			if not _has_emitted_visible:
 				recovered = _trim_leading_ws(recovered)
 			out = recovered
@@ -147,36 +152,47 @@ static func count_think_blocks(text: String) -> int:
 static func strip_think_blocks(text: String) -> String:
 	if not has_think_tags(text):
 		return text
-	var out: String = ""
+	var parts: PackedStringArray = PackedStringArray()
 	var pos: int = 0
 	var text_len: int = text.length()
+	var has_non_ws_output: bool = false
 	var stripped_leading: bool = false
 
 	while pos < text_len:
 		var open_idx: int = text.findn(OPEN_TAG, pos)
 		var close_idx: int = text.findn(CLOSE_TAG, pos)
 		if open_idx < 0 and close_idx < 0:
-			out += text.substr(pos)
+			var tail_seg: String = text.substr(pos)
+			parts.append(tail_seg)
+			if not has_non_ws_output and not tail_seg.strip_edges().is_empty():
+				has_non_ws_output = true
 			break
 		if open_idx >= 0 and (close_idx < 0 or open_idx < close_idx):
 			if open_idx > pos:
-				out += text.substr(pos, open_idx - pos)
+				var before_open: String = text.substr(pos, open_idx - pos)
+				parts.append(before_open)
+				if not has_non_ws_output and not before_open.strip_edges().is_empty():
+					has_non_ws_output = true
 			var match_close: int = text.findn(CLOSE_TAG, open_idx + OPEN_TAG.length())
 			if match_close >= 0:
-				if out.strip_edges().is_empty():
+				if not has_non_ws_output:
 					stripped_leading = true
 				pos = match_close + CLOSE_TAG.length()
 			else:
-				if out.strip_edges().is_empty():
+				if not has_non_ws_output:
 					stripped_leading = true
 				pos = open_idx + OPEN_TAG.length()
 		else:
 			if close_idx > pos:
-				out += text.substr(pos, close_idx - pos)
-			if out.strip_edges().is_empty():
+				var before_close: String = text.substr(pos, close_idx - pos)
+				parts.append(before_close)
+				if not has_non_ws_output and not before_close.strip_edges().is_empty():
+					has_non_ws_output = true
+			if not has_non_ws_output:
 				stripped_leading = true
 			pos = close_idx + CLOSE_TAG.length()
 
+	var out: String = "".join(parts)
 	if stripped_leading:
 		out = _trim_leading_ws(out)
 	return out
