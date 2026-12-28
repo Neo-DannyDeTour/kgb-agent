@@ -67,6 +67,7 @@ func _run_regression_checks() -> void:
 	_check_cache_isolation_and_clear(propp_d, fallback)
 	_check_worked_example_segment_dedupe()
 	_check_formula_and_search_debounce()
+	_check_func_card_cache_and_filter()
 	_data_store.set(&"language", prev_lang)
 
 
@@ -309,6 +310,144 @@ func _check_formula_and_search_debounce() -> void:
 	lab.free()
 
 
+## Verifies ProppPalettePanel palette button reuse, search debounce, filter counts, and locale.
+func _check_func_card_cache_and_filter() -> void:
+	var packed: PackedScene = ResourceLoader.load(PROPP_LAB_SCENE_PATH) as PackedScene
+	var lab: Node = packed.instantiate()
+	root.add_child(lab)
+	var palette: Node = lab.call(&"get_palette_panel") as Node
+	var palette_grid: GridContainer = palette.get(&"_palette_grid") as GridContainer
+	var search_edit: LineEdit = palette.get(&"_func_search_edit") as LineEdit
+	var phase_opt: OptionButton = palette.get(&"_phase_option") as OptionButton
+	var timer: Timer = palette.get(&"_func_search_debounce_timer") as Timer
+
+	_check(
+		timer != null and timer.one_shot and absf(timer.wait_time - 0.12) < 0.001,
+		"ProppPalettePanel configures 120ms one-shot function search debounce Timer"
+	)
+
+	var initial_ids: Array[int] = _snapshot_child_ids(palette_grid)
+	var init_vis: int = int(palette.call(&"get_func_card_count"))
+	_check(
+		initial_ids.size() == 36 and init_vis == 32,
+		"ProppPalettePanel pre-builds 36 palette buttons with 32 matched functions (btns=%d, funcs=%d)" % [
+			initial_ids.size(), init_vis
+		]
+	)
+
+	# Typing debounces at 120ms instead of applying synchronously.
+	search_edit.text = "villain"
+	palette.call(&"_on_func_filter_changed", search_edit.text)
+	_check(
+		int(palette.call(&"get_func_card_count")) == 32 and not timer.is_stopped(),
+		"Function search keystroke debounces instead of immediately filtering"
+	)
+
+	# Debounce timeout filters in-place without recreating palette buttons.
+	var orphans_before: int = int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+	palette.call(&"_on_func_search_debounce_timeout")
+	var orphans_after: int = int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+	var villain_vis: int = int(palette.call(&"get_func_card_count"))
+	var ids_after_search: Array[int] = _snapshot_child_ids(palette_grid)
+	_check(
+		villain_vis > 0 and villain_vis < 32 and ids_after_search == initial_ids
+		and orphans_after == orphans_before,
+		"Search filter reuses all 36 palette buttons with 0 node allocations (matched=%d)"
+		% villain_vis
+	)
+
+	# Non-matching query yields 0 matched functions while keeping all 36 buttons cached.
+	search_edit.text = "zzzz_nonexistent_query"
+	palette.call(&"_on_func_search_debounce_timeout")
+	_check(
+		int(palette.call(&"get_func_card_count")) == 0
+		and _snapshot_child_ids(palette_grid) == initial_ids,
+		"Non-matching search yields 0 matches (get_func_card_count == 0) while reusing buttons"
+	)
+
+	# Clear search and start a pending debounce, then verify phase dropdown stops timer immediately.
+	search_edit.text = ""
+	palette.call(&"_on_func_filter_changed", "")
+	phase_opt.select(2)
+	palette.call(&"_on_phase_selected", 2)
+	var phase_vis: int = int(palette.call(&"get_func_card_count"))
+	_check(
+		timer.is_stopped() and phase_vis > 0 and phase_vis < 32
+		and _snapshot_child_ids(palette_grid) == initial_ids,
+		"Phase dropdown stops search timer and filters immediately reusing buttons (matched=%d)"
+		% phase_vis
+	)
+
+	# Legend phase toggle also stops a pending search timer and filters immediately.
+	search_edit.text = "donor"
+	palette.call(&"_on_func_filter_changed", "donor")
+	palette.call(&"_on_legend_phase_pressed", "Donor Sequence")
+	var legend_vis: int = int(palette.call(&"get_func_card_count"))
+	_check(
+		timer.is_stopped() and legend_vis > 0 and legend_vis < 32
+		and _snapshot_child_ids(palette_grid) == initial_ids,
+		"Legend phase chip stops search timer and filters immediately reusing buttons (matched=%d)"
+		% legend_vis
+	)
+
+	# refresh_locale rebuilds localized inspector text, re-applies active filters, and keeps selection.
+	search_edit.text = "villain"
+	palette.call(&"_on_legend_phase_pressed", "Donor Sequence")
+	palette.call(&"_on_func_search_debounce_timeout")
+	palette.call(&"select_symbol_preview", "A")
+	var insp_hdr: Label = palette.get(&"_inspector_hdr") as Label
+	var en_header: String = insp_hdr.text if insp_hdr != null else ""
+	var vis_before_loc: int = int(palette.call(&"get_func_card_count"))
+	_data_store.set(&"language", "ru")
+	palette.call(&"refresh_locale")
+	var ru_header: String = insp_hdr.text if insp_hdr != null else ""
+	var vis_after_loc: int = int(palette.call(&"get_func_card_count"))
+	_check(
+		not en_header.is_empty() and not ru_header.is_empty() and en_header != ru_header
+		and vis_after_loc == vis_before_loc
+		and str(palette.call(&"get_selected_symbol")) == "A",
+		"refresh_locale updates RU inspector text, re-applies filter, and preserves selection"
+	)
+	_data_store.set(&"language", "en")
+
+	# Outside scene tree, _on_func_filter_changed applies synchronously.
+	var palette_cls: GDScript = ResourceLoader.load(
+		"res://scripts/ui/propp_palette_panel.gd"
+	) as GDScript
+	var detached: Node = palette_cls.new() as Node
+	detached.call(&"refresh_locale")
+	var det_search: LineEdit = detached.get(&"_func_search_edit") as LineEdit
+	det_search.text = "villain"
+	detached.call(&"_on_func_filter_changed", "villain")
+	var det_vis: int = int(detached.call(&"get_func_card_count"))
+	_check(
+		det_vis > 0 and det_vis < 32,
+		"Detached ProppPalettePanel applies _on_func_filter_changed synchronously (matched=%d)"
+		% det_vis
+	)
+	detached.free()
+
+	root.remove_child(lab)
+	lab.free()
+
+
+func _snapshot_child_ids(container: Node) -> Array[int]:
+	var ids: Array[int] = []
+	for child: Node in container.get_children():
+		ids.append(child.get_instance_id())
+	return ids
+
+
+func _get_card_header_text(card: PanelContainer) -> String:
+	if card == null or card.get_child_count() == 0:
+		return ""
+	var vbox: Node = card.get_child(0)
+	if vbox == null or vbox.get_child_count() == 0:
+		return ""
+	var hdr: Label = vbox.get_child(0) as Label
+	return hdr.text if hdr != null else ""
+
+
 func _run_benchmarks() -> void:
 	print("=== Propp Parser & Propp Lab Benchmark ===")
 	var propp_d: Dictionary = _data_store.get(&"propp_data") as Dictionary
@@ -326,6 +465,32 @@ func _run_benchmarks() -> void:
 	lab.call(&"_switch_sub_view", 1)
 	var tab1_ms: float = float(Time.get_ticks_usec() - t_tab1_0) / 1000.0
 	print("[BENCH] ProppLabTab switch to Tab 1 (Worked Examples): %.2f ms" % tab1_ms)
+
+	# Benchmark ProppPalettePanel function card filtering across 200 repeated queries.
+	var palette: Node = lab.call(&"get_palette_panel") as Node
+	var func_search: LineEdit = palette.get(&"_func_search_edit") as LineEdit
+	var queries: Array[String] = [
+		"", "v", "vi", "vil", "vill", "villain", "donor", "герой", "magic", ""
+	]
+	var orphans_before: int = int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+	var objs_before: int = int(Performance.get_monitor(Performance.OBJECT_COUNT))
+	var t_filt0: int = Time.get_ticks_usec()
+	var vis_sum: int = 0
+	for _r: int in range(20):
+		for q: String in queries:
+			func_search.text = q
+			palette.call(&"_on_func_search_debounce_timeout")
+			vis_sum += int(palette.call(&"get_func_card_count"))
+	var filt_ms: float = float(Time.get_ticks_usec() - t_filt0) / 1000.0
+	var orphan_delta: int = (
+		int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)) - orphans_before
+	)
+	var obj_delta: int = int(Performance.get_monitor(Performance.OBJECT_COUNT)) - objs_before
+	var bench_fmt: String = (
+		"[BENCH] ProppPalettePanel func filter x200: %.2f ms (%.3f ms/query, "
+		+ "obj_delta=%d, orphan_nodes=%d, vis_sum=%d)"
+	)
+	print(bench_fmt % [filt_ms, filt_ms / 200.0, obj_delta, orphan_delta, vis_sum])
 
 	root.remove_child(lab)
 	lab.free()

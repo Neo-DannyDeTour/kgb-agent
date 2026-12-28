@@ -46,6 +46,9 @@ const DEFAULT_FORMULA: String = "α β γ δ A B C ↑ D E F H I K ↓ Pr Rs W"
 ## One-shot debounce delay (seconds) batching rapid formula bar typing.
 const FORMULA_DEBOUNCE_SEC: float = 0.12
 
+## One-shot debounce delay (seconds) batching rapid function search typing.
+const FUNC_SEARCH_DEBOUNCE_SEC: float = 0.12
+
 ## Explicit preloads (acyclic).
 const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
 const FormSubmitHelperCls = preload("res://scripts/ui/form_submit_helper.gd")
@@ -95,6 +98,7 @@ var _add_formula_btn: Button = null
 var _add_base_btn: Button = null
 
 var _func_search_edit: LineEdit = null
+var _func_search_debounce_timer: Timer = null
 var _phase_option: OptionButton = null
 
 var _formula_edit: LineEdit = null
@@ -149,6 +153,8 @@ func is_locale_initialized() -> bool:
 ## Refreshes all localized EN/RU labels, phase chips, palette tooltips, and inspector text.
 func refresh_locale() -> void:
 	_build_ui()
+	if _func_search_debounce_timer != null:
+		_func_search_debounce_timer.stop()
 	_locale_initialized = true
 	_refresh_locale_count += 1
 	_palette_hdr.text = Loc.t("propp_phase_legend_hdr")
@@ -281,6 +287,13 @@ func _build_palette_and_inspector(parent_vbox: VBoxContainer) -> void:
 	_func_search_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_func_search_edit.text_changed.connect(_on_func_filter_changed)
 	filter_row.add_child(_func_search_edit)
+
+	_func_search_debounce_timer = Timer.new()
+	_func_search_debounce_timer.name = "FuncSearchDebounceTimer"
+	_func_search_debounce_timer.one_shot = true
+	_func_search_debounce_timer.wait_time = FUNC_SEARCH_DEBOUNCE_SEC
+	_func_search_debounce_timer.timeout.connect(_on_func_search_debounce_timeout)
+	add_child(_func_search_debounce_timer)
 
 	_phase_option = OptionButton.new()
 	_phase_option.name = "PhaseOption"
@@ -881,6 +894,8 @@ func _on_subtype_btn_pressed(code: String) -> void:
 
 ## Handles phase legend chip toggle by syncing `_phase_option` and filtering palette.
 func _on_legend_phase_pressed(phase_en: String) -> void:
+	if _func_search_debounce_timer != null:
+		_func_search_debounce_timer.stop()
 	var target: String = "" if _get_active_phase_filter() == phase_en else phase_en
 	for i: int in range(_phase_option.item_count):
 		if str(_phase_option.get_item_metadata(i)) == target:
@@ -891,13 +906,23 @@ func _on_legend_phase_pressed(phase_en: String) -> void:
 	_apply_palette_filter(true)
 
 
-## Filters palette buttons when the search query changes.
+## Filters palette buttons when the search query changes (debounced while inside tree).
 func _on_func_filter_changed(_new_text: String) -> void:
+	if _func_search_debounce_timer != null and _func_search_debounce_timer.is_inside_tree():
+		_func_search_debounce_timer.start()
+	else:
+		_apply_palette_filter(true)
+
+
+## Applies the active function search filter once the typing debounce elapses.
+func _on_func_search_debounce_timeout() -> void:
 	_apply_palette_filter(true)
 
 
 ## Rebuilds legend highlights and filters palette buttons when phase dropdown changes.
 func _on_phase_selected(_index: int) -> void:
+	if _func_search_debounce_timer != null:
+		_func_search_debounce_timer.stop()
 	_rebuild_legend_strip()
 	_apply_palette_filter(true)
 
