@@ -495,10 +495,9 @@ static func _build_project_from_chapters(
 			var resolved: Dictionary = _resolve_imported_beat_fields(rb)
 			var script_body: String = str(resolved["script_body"])
 			var synopsis_text: String = str(resolved["synopsis"])
-			var notes_text: String = str(resolved["notes"])
 			var seq_code: String = str(rb.get("seq_code", "")).strip_edges()
 			var custom_title: String = str(rb.get("title", "")).strip_edges()
-			if custom_title.is_empty() and script_body.is_empty() and synopsis_text.is_empty():
+			if custom_title.is_empty():
 				custom_title = "Beat %d" % (b_idx + 1)
 			cells[coord] = {
 				"beat_uid": beat_uid,
@@ -506,7 +505,7 @@ static func _build_project_from_chapters(
 				"custom_title": custom_title,
 				"beat_ids": [],
 				"synopsis": synopsis_text,
-				"notes": notes_text,
+				"notes": "",
 				"entity_tags": EntityRegistryCls.make_empty_entity_tags(),
 				"locked": false,
 				"is_custom": true
