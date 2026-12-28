@@ -10,12 +10,28 @@ const MAX_HISTOGRAM_BARS: int = 7
 
 ## Muted color for secondary labels and empty-state guidance.
 const COLOR_MUTED: Color = Color(0.61, 0.64, 0.69, 1.0)
+## Warning color for non-fatal branching graph alerts (unreachable beats, dead ends).
+const COLOR_WARN: Color = Color(0.96, 0.68, 0.16, 1.0)
+## Error color for broken branching links (dangling links).
+const COLOR_ERR: Color = Color(0.95, 0.34, 0.34, 1.0)
+
+## Localization keys describing the active project deck mix.
+const DECK_MIX_LOC_KEYS: Dictionary = {
+	"kgb": "pacing_deck_kgb",
+	"propp": "pacing_deck_propp",
+	"campbell": "pacing_deck_campbell",
+	"custom": "pacing_deck_custom",
+	"mixed": "pacing_deck_mixed"
+}
 
 ## Cached pacing statistics dictionary for instant EN/RU re-rendering.
 var _last_stats: Dictionary = {}
 
-## True when the frequency bar histogram row is collapsed.
+## True when the frequency bar histogram and branching rows are collapsed.
 var _collapsed: bool = false
+
+## True when the current project contains at least one outgoing beat link.
+var _has_branching: bool = false
 
 var _toggle_btn: Button = null
 var _total_lbl: Label = null
@@ -23,6 +39,7 @@ var _unique_lbl: Label = null
 var _acts_lbl: Label = null
 var _scripted_lbl: Label = null
 var _histogram_row: HBoxContainer = null
+var _branching_row: HFlowContainer = null
 
 
 ## Builds the collapsible pacing bar layout programmatically.
@@ -61,7 +78,7 @@ func apply_localization() -> void:
 	_render_stats()
 
 
-## Builds the header KPI row and collapsible beat-frequency histogram container.
+## Builds the header KPI row, beat-frequency histogram row, and branching health row.
 func _build_ui() -> void:
 	var root_vbox: VBoxContainer = VBoxContainer.new()
 	root_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -102,25 +119,50 @@ func _build_ui() -> void:
 	_histogram_row.add_theme_constant_override("separation", 8)
 	root_vbox.add_child(_histogram_row)
 
+	_branching_row = HFlowContainer.new()
+	_branching_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_branching_row.add_theme_constant_override("h_separation", 10)
+	_branching_row.add_theme_constant_override("v_separation", 2)
+	_branching_row.visible = false
+	root_vbox.add_child(_branching_row)
 
-## Collapses or expands the top beat-frequency histogram row.
+
+## Collapses or expands the beat-frequency histogram and branching health rows.
 func _on_toggle_pressed() -> void:
 	_collapsed = not _collapsed
-	_histogram_row.visible = not _collapsed
+	_update_collapsible_visibility()
 	var arrow: String = "▸" if _collapsed else "▾"
 	_toggle_btn.text = "%s %s" % [arrow, Loc.t("pacing_bar_title")]
 
 
-## Populates KPI labels and horizontal beat-frequency bars from `_last_stats`.
+## Synchronizes visibility of collapsible rows based on collapse state and branching presence.
+func _update_collapsible_visibility() -> void:
+	if _histogram_row != null:
+		_histogram_row.visible = not _collapsed
+	if _branching_row != null:
+		_branching_row.visible = (not _collapsed) and _has_branching
+
+
+## Populates KPI labels, frequency bars, and branching health badges from `_last_stats`.
 func _render_stats() -> void:
 	var total_beats: int = int(_last_stats.get("total_beats", 0))
 	var unique_count: int = int(_last_stats.get("unique_beats_count", 0))
+	var unique_max: int = (
+		int(_last_stats.get("unique_beats_max", 0))
+		if _last_stats.has("unique_beats_max") else 55
+	)
+	var framework_mix: String = str(_last_stats.get("framework_mix", "kgb"))
 	var total_cells: int = int(_last_stats.get("total_cells", 0))
 	var scripted_cnt: int = int(_last_stats.get("scripted_beats_count", 0))
 	var scripted_pct: int = int(round(float(_last_stats.get("scripted_coverage_pct", 0.0))))
 
 	_total_lbl.text = Loc.t("pacing_total_beats_fmt") % total_beats
-	_unique_lbl.text = Loc.t("pacing_unique_beats_fmt") % unique_count
+	if unique_max > 0:
+		_unique_lbl.text = Loc.t("pacing_unique_beats_ratio_fmt") % [unique_count, unique_max]
+	else:
+		_unique_lbl.text = Loc.t("pacing_unique_beats_plain_fmt") % unique_count
+	var mix_loc_key: String = str(DECK_MIX_LOC_KEYS.get(framework_mix, "pacing_deck_custom"))
+	ThemeBuilder.set_label_tooltip(_unique_lbl, Loc.t(mix_loc_key))
 	_scripted_lbl.text = Loc.t("pacing_scripted_fmt") % [scripted_cnt, total_cells, scripted_pct]
 
 	var act_parts: Array[String] = []
@@ -131,44 +173,51 @@ func _render_stats() -> void:
 			act_parts.append(Loc.t("pacing_act_item_fmt") % [i + 1, int(acts_arr[i])])
 	_acts_lbl.text = "  •  ".join(act_parts)
 
+	_render_histogram_row(total_beats)
+	_render_branching_row()
+	_update_collapsible_visibility()
+
+
+## Renders the horizontal frequency histogram bars or empty-matrix hint.
+func _render_histogram_row(total_beats: int) -> void:
 	for child: Node in _histogram_row.get_children():
 		child.queue_free()
 
-	var freq_var: Variant = _last_stats.get("beat_frequency")
-	if not (freq_var is Dictionary) or (freq_var as Dictionary).is_empty():
+	var entries: Array[Dictionary] = _resolve_frequency_entries()
+	if entries.is_empty() and total_beats <= 0:
 		var empty_lbl: Label = Label.new()
 		empty_lbl.text = Loc.t("pacing_empty_hint")
 		empty_lbl.add_theme_font_size_override("font_size", 11)
 		empty_lbl.add_theme_color_override("font_color", COLOR_MUTED)
 		_histogram_row.add_child(empty_lbl)
 		return
+	if entries.is_empty():
+		return
 
-	var freq_dict: Dictionary = freq_var
-	var pairs: Array[Dictionary] = []
 	var max_count: int = 1
-	for k_var: Variant in freq_dict.keys():
-		var cnt: int = int(freq_dict[k_var])
-		max_count = maxi(max_count, cnt)
-		pairs.append({"id": int(k_var), "count": cnt})
-	pairs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		var ca: int = int(a.get("count", 0))
-		var cb: int = int(b.get("count", 0))
-		if ca != cb:
-			return ca > cb
-		return int(a.get("id", 0)) < int(b.get("id", 0))
-	)
+	for item: Dictionary in entries:
+		max_count = maxi(max_count, int(item.get("count", 0)))
 
-	var limit: int = mini(pairs.size(), MAX_HISTOGRAM_BARS)
+	var limit: int = mini(entries.size(), MAX_HISTOGRAM_BARS)
 	for i: int in range(limit):
-		var item: Dictionary = pairs[i]
-		var b_id: int = int(item.get("id", 0))
+		var item: Dictionary = entries[i]
+		var b_id: int = int(item.get("beat_id", 0))
 		var cnt: int = int(item.get("count", 0))
 		var bar_box: VBoxContainer = VBoxContainer.new()
 		bar_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var lbl: Label = Label.new()
-		lbl.text = "#%d (%d)" % [b_id, cnt]
+		if b_id >= 1 and b_id <= 55:
+			lbl.text = "#%d (%d)" % [b_id, cnt]
+			ThemeBuilder.set_label_tooltip(lbl, DataStore.get_beat_title(b_id))
+		else:
+			var short_lbl: String = str(item.get("label", "")).strip_edges()
+			var tip_txt: String = str(item.get("tooltip", "")).strip_edges()
+			if tip_txt.is_empty():
+				tip_txt = short_lbl
+			lbl.text = "%s (%d)" % [short_lbl, cnt]
+			lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			ThemeBuilder.set_label_tooltip(lbl, tip_txt)
 		lbl.add_theme_font_size_override("font_size", 11)
-		ThemeBuilder.set_label_tooltip(lbl, DataStore.get_beat_title(b_id))
 		var bar: ProgressBar = ProgressBar.new()
 		bar.custom_minimum_size = Vector2(0, 10)
 		bar.max_value = float(max_count)
@@ -177,3 +226,86 @@ func _render_stats() -> void:
 		bar_box.add_child(lbl)
 		bar_box.add_child(bar)
 		_histogram_row.add_child(bar_box)
+
+
+## Resolves sorted frequency entries from `frequency_entries` or legacy `beat_frequency`.
+func _resolve_frequency_entries() -> Array[Dictionary]:
+	var entries_var: Variant = _last_stats.get("frequency_entries")
+	if entries_var is Array and not (entries_var as Array).is_empty():
+		var typed: Array[Dictionary] = []
+		for item_var: Variant in (entries_var as Array):
+			if item_var is Dictionary:
+				typed.append(item_var as Dictionary)
+		return typed
+
+	var freq_var: Variant = _last_stats.get("beat_frequency")
+	if not (freq_var is Dictionary) or (freq_var as Dictionary).is_empty():
+		return []
+
+	var freq_dict: Dictionary = freq_var
+	var legacy: Array[Dictionary] = []
+	for k_var: Variant in freq_dict.keys():
+		var bid: int = int(k_var)
+		legacy.append({
+			"framework_id": "kgb",
+			"beat_id": bid,
+			"label": "#%d" % bid,
+			"tooltip": "",
+			"count": int(freq_dict[k_var])
+		})
+	legacy.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var ca: int = int(a.get("count", 0))
+		var cb: int = int(b.get("count", 0))
+		if ca != cb:
+			return ca > cb
+		return int(a.get("beat_id", 0)) < int(b.get("beat_id", 0))
+	)
+	return legacy
+
+
+## Populates the compact branching health summary row when explicit beat links exist.
+func _render_branching_row() -> void:
+	for child: Node in _branching_row.get_children():
+		child.queue_free()
+
+	var br_var: Variant = _last_stats.get("branching")
+	if not (br_var is Dictionary):
+		_has_branching = false
+		return
+	var br: Dictionary = br_var
+	var total_links: int = int(br.get("total_links", 0))
+	_has_branching = total_links > 0
+	if not _has_branching:
+		return
+
+	var branches_cnt: int = int(br.get("branching_beats_count", 0))
+	var max_fan_out: int = int(br.get("max_fan_out", 0))
+	var dangling_cnt: int = int(br.get("dangling_links_count", 0))
+	var unreachable_cnt: int = int(br.get("unreachable_beats_count", 0))
+	var dead_ends_cnt: int = int(br.get("dead_end_beats_count", 0))
+
+	_add_branching_badge(Loc.t("pacing_branching_title"), COLOR_MUTED)
+	_add_branching_badge(Loc.t("pacing_branch_links_fmt") % total_links, COLOR_MUTED)
+	_add_branching_badge(Loc.t("pacing_branch_beats_fmt") % branches_cnt, COLOR_MUTED)
+	_add_branching_badge(Loc.t("pacing_branch_max_fanout_fmt") % max_fan_out, COLOR_MUTED)
+	_add_branching_badge(
+		Loc.t("pacing_branch_dangling_fmt") % dangling_cnt,
+		COLOR_ERR if dangling_cnt > 0 else COLOR_MUTED
+	)
+	_add_branching_badge(
+		Loc.t("pacing_branch_unreachable_fmt") % unreachable_cnt,
+		COLOR_WARN if unreachable_cnt > 0 else COLOR_MUTED
+	)
+	_add_branching_badge(
+		Loc.t("pacing_branch_dead_ends_fmt") % dead_ends_cnt,
+		COLOR_WARN if dead_ends_cnt > 0 else COLOR_MUTED
+	)
+
+
+## Appends a compact colored badge label to `_branching_row`.
+func _add_branching_badge(text: String, color: Color) -> void:
+	var lbl: Label = Label.new()
+	lbl.text = text
+	lbl.add_theme_font_size_override("font_size", 11)
+	lbl.add_theme_color_override("font_color", color)
+	_branching_row.add_child(lbl)
