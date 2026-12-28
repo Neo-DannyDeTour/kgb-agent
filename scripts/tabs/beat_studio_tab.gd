@@ -274,10 +274,16 @@ func handle_shortcut_action(action_name: StringName) -> bool:
 ## Executes keyboard delete or duplicate on selected/focused Stage 1 matrix cells.
 func _handle_matrix_shortcut_op(do_dup: bool) -> bool:
 	if _active_stage != 0: return false
-	var coords: Array[String] = _selected_coords.duplicate()
+	var coords: Array[String] = _get_selected_coords()
 	if coords.is_empty():
 		var focused: String = BeatMatrixOpsCls.resolve_focused_coord(get_viewport())
-		if not focused.is_empty(): coords.append(focused)
+		if (
+			not focused.is_empty()
+			and BeatMatrixOpsCls.is_coord_visible(
+				_get_active_cells(), focused, _search_query, _color_filter
+			)
+		):
+			coords.append(focused)
 	if coords.is_empty(): return false
 	var mat: Dictionary = _get_active_matrix()
 	var count: int = (
@@ -707,15 +713,41 @@ func _apply_matrix_summary() -> void:
 		_deck_hint_label, _roll_bank_btn, _get_active_matrix()
 	)
 func _refresh_matrix_cell(coord_key: String) -> void:
+	var view_opts: Dictionary = {
+		"search_query": _search_query,
+		"color_filter": _color_filter
+	}
 	var res: Dictionary = BeatMatrixOpsCls.refresh_matrix_cell(
-		_cells_by_coord, _get_active_cells(), coord_key, _selected_coord_set.has(coord_key)
+		_cells_by_coord, _get_active_cells(), coord_key, _selected_coord_set.has(coord_key),
+		EntityRegistryCls.build_entity_map(_project), view_opts
 	)
 	if not bool(res.get("ok", false)):
 		_rebuild_matrix_ui()
 		return
+	if not bool(res.get("visible", true)):
+		if _selected_coord_set.has(coord_key):
+			var next_coords: Array[String] = _selected_coords.duplicate()
+			next_coords.erase(coord_key)
+			_apply_selection_change(next_coords)
+		if _selection_anchor == coord_key:
+			_selection_anchor = ""
 	_placed_count += int(res.get("placed_delta", 0))
 	_bt_count += int(res.get("bt_delta", 0))
+	_update_act_header_count(int(res.get("act_index", -1)))
 	_apply_matrix_summary()
+
+
+## Updates a single Act accordion header label with the exact filled beat count.
+func _update_act_header_count(act_idx: int) -> void:
+	if act_idx < 0:
+		return
+	var hdr_var: Variant = _act_headers.get(act_idx)
+	if is_instance_valid(hdr_var) and hdr_var is Button:
+		var act_filled: int = BeatMatrixOpsCls.count_filled_in_act(_get_active_matrix(), act_idx)
+		var is_collapsed: bool = bool(_collapsed_acts.get(act_idx, false))
+		(hdr_var as Button).text = BeatSlotDialogCls.format_act_header_text(
+			act_idx, act_filled, is_collapsed
+		)
 ## Rebuilds draggable [BeatBankCard] items in the right-hand Beat Bank.
 func _rebuild_bank_ui() -> void:
 	var focus_state: Dictionary = FocusLifecycleCls.capture_list_focus(_bank_list)
@@ -1053,6 +1085,7 @@ func _on_cell_inline_edited(coord_key: String, new_title: String, new_synopsis: 
 	cell["is_custom"] = not new_title.is_empty()
 	if not BeatMatrixCellCls.is_cell_filled_dict(cell):
 		cells.erase(coord_key)
+	_prune_hidden_selection()
 	_rebuild_matrix_ui()
 	_save_active_project(false, "Edit beat %s" % _fmt_coord(coord_key))
 func _on_cell_color_tag_changed(coord_key: String, color_tag: String) -> void:
@@ -1064,6 +1097,7 @@ func _on_cell_color_tag_changed(coord_key: String, color_tag: String) -> void:
 	if str(cell.get("color_tag", "")) == clean:
 		return
 	cell["color_tag"] = clean
+	_prune_hidden_selection()
 	_rebuild_matrix_ui()
 	_save_active_project(false, "Tag beat color %s" % _fmt_coord(coord_key))
 func _on_cell_clear_requested(coord_key: String) -> void:
@@ -1105,18 +1139,39 @@ func _on_cell_moved_or_swapped(from_coord: String, to_coord: String) -> void:
 		_save_active_project(
 			false, "Move beat %s -> %s" % [_fmt_coord(from_coord), _fmt_coord(to_coord)]
 		)
-## Returns a copy of the active multi-selected cell coordinate list.
+## Returns a copy of the active multi-selected cell coordinate list scoped to visible cards.
 func _get_selected_coords() -> Array[String]:
-	return _selected_coords.duplicate()
+	return BeatMatrixOpsCls.prune_hidden_coords(
+		_get_active_cells(), _selected_coords, _search_query, _color_filter
+	)
+func _prune_hidden_selection() -> void:
+	var cells: Dictionary = _get_active_cells()
+	var pruned: Array[String] = BeatMatrixOpsCls.prune_hidden_coords(
+		cells, _selected_coords, _search_query, _color_filter
+	)
+	_apply_selection_change(pruned)
+	if (
+		not _selection_anchor.is_empty()
+		and not BeatMatrixOpsCls.is_coord_visible(
+			cells, _selection_anchor, _search_query, _color_filter
+		)
+	):
+		_selection_anchor = ""
 func _on_cell_clicked(coord: String, shift_held: bool, ctrl_held: bool) -> void:
-	var next_coords: Array[String] = _selected_coords.duplicate()
+	var cells: Dictionary = _get_active_cells()
+	var next_coords: Array[String] = _get_selected_coords()
 	if shift_held:
-		if _selection_anchor.is_empty():
+		if (
+			_selection_anchor.is_empty()
+			or not BeatMatrixOpsCls.is_coord_visible(
+				cells, _selection_anchor, _search_query, _color_filter
+			)
+		):
 			_selection_anchor = coord
 			next_coords = [coord]
 		else:
 			next_coords = BeatMatrixOpsCls.get_range_coords(
-				_get_active_matrix(), _selection_anchor, coord
+				_get_active_matrix(), _selection_anchor, coord, _search_query, _color_filter
 			)
 	elif ctrl_held:
 		if _selected_coord_set.has(coord):
@@ -1124,7 +1179,9 @@ func _on_cell_clicked(coord: String, shift_held: bool, ctrl_held: bool) -> void:
 		else:
 			next_coords.append(coord)
 		_selection_anchor = coord
-	_apply_selection_change(next_coords)
+	_apply_selection_change(
+		BeatMatrixOpsCls.prune_hidden_coords(cells, next_coords, _search_query, _color_filter)
+	)
 	_update_bulk_buttons()
 func _apply_selection_change(next_coords: Array[String]) -> void:
 	_selected_coord_set = BeatMatrixOpsCls.apply_selection_diff(
@@ -1148,13 +1205,18 @@ func _on_add_beat_slot_requested(act_idx: int) -> void:
 		_save_active_project(false, "Add beat slot A%d" % (act_idx + 1))
 ## Insert-moves multiple selected cells starting at `to_coord` without overwriting beats.
 func _on_multi_cells_dropped(from_coords: Array[String], to_coord: String) -> void:
+	var visible_coords: Array[String] = BeatMatrixOpsCls.prune_hidden_coords(
+		_get_active_cells(), from_coords, _search_query, _color_filter
+	)
+	if visible_coords.is_empty():
+		return
 	if BeatMatrixOpsCls.move_selected_cells_insert(
-		_get_active_matrix(), from_coords, to_coord, _get_active_chapter()
+		_get_active_matrix(), visible_coords, to_coord, _get_active_chapter()
 	):
 		_clear_selection()
 		_rebuild_matrix_ui()
 		_save_active_project(
-			false, "Move %d beats -> %s" % [from_coords.size(), _fmt_coord(to_coord)]
+			false, "Move %d beats -> %s" % [visible_coords.size(), _fmt_coord(to_coord)]
 		)
 ## Clears active matrix multi-selection and anchor.
 func _clear_selection() -> void:
@@ -1183,8 +1245,13 @@ func _on_matrix_cell_returned_to_bank(from_coord: String) -> void:
 		_rebuild_bank_ui()
 		_save_active_project(false, "Move beat %s to bank" % _fmt_coord(from_coord))
 func _on_multi_cells_returned_to_bank(from_coords: Array[String]) -> void:
+	var visible_coords: Array[String] = BeatMatrixOpsCls.prune_hidden_coords(
+		_get_active_cells(), from_coords, _search_query, _color_filter
+	)
+	if visible_coords.is_empty():
+		return
 	var moved: int = BeatMatrixOpsCls.move_cells_to_bank(
-		_get_active_matrix(), _get_active_bank(), from_coords, _next_bank_uid
+		_get_active_matrix(), _get_active_bank(), visible_coords, _next_bank_uid
 	)
 	if moved > 0:
 		_clear_selection()
@@ -1208,23 +1275,29 @@ func _on_act_collapse_toggled(act_idx: int) -> void:
 		hdr_btn.text = "%s %s" % ["▸" if collapsed else "▾", rest]
 func _on_matrix_search_changed(new_text: String) -> void:
 	_search_query = new_text.strip_edges()
+	_prune_hidden_selection()
 	_rebuild_matrix_ui()
 func _on_color_filter_selected(index: int) -> void:
 	_color_filter = "" if index < 0 else str(_color_filter_option.get_item_metadata(index))
+	_prune_hidden_selection()
 	_rebuild_matrix_ui()
 func _on_bulk_send_to_bank_pressed() -> void:
-	if not _selected_coords.is_empty():
-		_on_multi_cells_returned_to_bank(_selected_coords.duplicate())
+	var visible_sel: Array[String] = _get_selected_coords()
+	if not visible_sel.is_empty():
+		_on_multi_cells_returned_to_bank(visible_sel)
 func _on_bulk_color_selected(id: int) -> void:
 	var tag: String = BeatCardColorsCls.tag_from_popup_id(id)
+	var visible_sel: Array[String] = _get_selected_coords()
 	var changed: int = BeatCardColorsCls.apply_bulk_color_tag(
-		_get_active_cells(), _selected_coords, tag
+		_get_active_cells(), visible_sel, tag
 	)
 	if changed > 0:
+		_prune_hidden_selection()
 		_rebuild_matrix_ui()
 		_save_active_project(false, "Tag %d beats color" % changed)
 func _update_bulk_buttons() -> void:
-	var has_sel: bool = BeatCardColorsCls.has_filled_selection(_get_active_cells(), _selected_coords)
+	var visible_sel: Array[String] = _get_selected_coords()
+	var has_sel: bool = BeatCardColorsCls.has_filled_selection(_get_active_cells(), visible_sel)
 	_bulk_bank_btn.disabled = not has_sel
 	_bulk_color_btn.disabled = not has_sel
 func _on_bank_card_inline_edited(uid: String, new_title: String, new_synopsis: String) -> void:

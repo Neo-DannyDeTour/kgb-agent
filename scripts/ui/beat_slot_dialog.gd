@@ -422,7 +422,6 @@ static func build_matrix_grid(
 	var placed: int = 0
 	var focus_coord: String = str(view_opts.get("focus_coord", ""))
 	var bt_count: int = 0
-	var act_tmpl: String = Loc.t("act_hdr_fmt")
 	var hdr_box: StyleBoxFlat = _get_act_header_box()
 	var getter_cb: Callable = Callable(handler, &"_get_selected_coords")
 	var collapsed_var: Variant = view_opts.get("collapsed_acts")
@@ -517,13 +516,19 @@ static func build_matrix_grid(
 				cell_w.visible = filled and BeatCardColorsCls.cell_matches_filter(
 					c_dict, search_q, color_f
 				)
-		var act_name: String = (
-			act_tmpl % (act_idx + 1) if act_tmpl.contains("%d") else "Act %d" % (act_idx + 1)
-		)
-		var beats_lbl: String = _fmt_act_beats_count(act_filled)
-		hdr_btn.text = "%s %s — %s" % ["▸" if is_collapsed else "▾", act_name, beats_lbl]
+		hdr_btn.text = format_act_header_text(act_idx, act_filled, is_collapsed)
 	FocusLifecycleCls.restore_list_focus(acts_container, focus_state)
 	return {"placed": placed, "has_bt": bt_count > 0, "bt_count": bt_count}
+
+
+## Formats localized Act accordion header text with collapse indicator and filled beat count.
+static func format_act_header_text(act_idx: int, act_filled: int, is_collapsed: bool) -> String:
+	var act_tmpl: String = Loc.t("act_hdr_fmt")
+	var act_name: String = (
+		act_tmpl % (act_idx + 1) if act_tmpl.contains("%d") else "Act %d" % (act_idx + 1)
+	)
+	var beats_lbl: String = _fmt_act_beats_count(act_filled)
+	return "%s %s — %s" % ["▸" if is_collapsed else "▾", act_name, beats_lbl]
 
 
 ## Formats localized beat count label for Stage 1 Act accordion header.
