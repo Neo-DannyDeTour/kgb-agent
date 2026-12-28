@@ -24,6 +24,8 @@ func _run_async_suite() -> void:
 	await _test_shift_arrow_explicit_size_persistence()
 	await _test_keyboard_context_menu_and_clamping()
 	await _test_duplicate_and_delete_focus_restoration()
+	await _test_arrow_nudge_burst_debounced_save()
+	await _test_nudge_debounce_lifecycle_flush_and_cancel()
 	print("=== Ref Board Keyboard Summary: %d passed, %d failed ===" % [_passes, _failures])
 	quit(0 if _failures == 0 else 1)
 
@@ -363,4 +365,216 @@ func _test_duplicate_and_delete_focus_restoration() -> void:
 	)
 
 	_destroy_tab(ctx)
+	await process_frame
+
+
+func _create_saved_tab_with_cards(card_specs: Array) -> Dictionary:
+	root.size = Vector2i(1280, 720)
+	var ds: Node = root.get_node("DataStore")
+	var ev_bus: Node = root.get_node("Events")
+	var prev_active_id: String = str(ds.get(&"active_project_id"))
+	var proj: Dictionary = ds.call(&"create_project", "KbdDebounceTest", 1, 2, 2, "", "Ch 1")
+	var pid: String = str(proj.get("id", ""))
+	var chs: Array = proj["chapters"]
+	var ch0: Dictionary = chs[0]
+	ch0["ref_board"] = {
+		"view_offset": [0.0, 0.0],
+		"zoom": 1.0,
+		"images": card_specs,
+		"media_refs": [],
+		"groups": []
+	}
+	ds.call(&"save_project", pid, proj, "", "")
+	ds.call(&"set_active_project", pid)
+	var scene_res: Resource = ResourceLoader.load("res://scenes/tabs/ref_board_tab.tscn")
+	var tab: Control = (scene_res as PackedScene).instantiate() as Control
+	root.add_child(tab)
+	return {
+		"tab": tab,
+		"pid": pid,
+		"ds": ds,
+		"ev_bus": ev_bus,
+		"prev_active_id": prev_active_id
+	}
+
+
+func _destroy_saved_tab(ctx: Dictionary) -> void:
+	var tab: Control = ctx.get("tab") as Control
+	if tab != null and is_instance_valid(tab):
+		if tab.get_parent() == root:
+			root.remove_child(tab)
+		tab.free()
+	var ds: Node = ctx.get("ds") as Node
+	var pid: String = str(ctx.get("pid", ""))
+	if ds != null:
+		ds.call(&"set_active_project", str(ctx.get("prev_active_id", "")))
+		if not pid.is_empty():
+			ds.call(&"delete_project", pid)
+		var hist_mgr: RefCounted = ds.get(&"history") as RefCounted
+		if hist_mgr != null:
+			hist_mgr.call(&"flush")
+
+
+func _get_saved_card_x(ds: Node, pid: String, card_id: String) -> float:
+	var reloaded: Dictionary = ds.call(&"load_project", pid) as Dictionary
+	var chs: Array = reloaded.get("chapters", []) as Array
+	if chs.is_empty():
+		return -1.0
+	var ch0: Dictionary = chs[0] as Dictionary
+	var rb: Dictionary = ch0.get("ref_board", {}) as Dictionary
+	var imgs: Array = rb.get("images", []) as Array
+	for item_var: Variant in imgs:
+		if item_var is Dictionary:
+			var d: Dictionary = item_var
+			if str(d.get("id", "")) == card_id:
+				return float(d.get("x", -1.0))
+	return -1.0
+
+
+func _test_arrow_nudge_burst_debounced_save() -> void:
+	var icon_path: String = ProjectSettings.globalize_path("res://icon.png")
+	var ctx: Dictionary = _create_saved_tab_with_cards([
+		{
+			"id": "img_1",
+			"path": icon_path,
+			"label": "A",
+			"x": 100.0,
+			"y": 100.0,
+			"w": 200.0,
+			"h": 150.0
+		}
+	])
+	await process_frame
+	var tab: Control = ctx["tab"] as Control
+	var ds: Node = ctx["ds"] as Node
+	var ev_bus: Node = ctx["ev_bus"] as Node
+	var pid: String = str(ctx["pid"])
+	var cards_map: Dictionary = tab.get(&"_cards_by_key") as Dictionary
+	var c1: Control = cards_map.get("ch_1::img_1") as Control
+	var timer: Timer = tab.get(&"_card_save_timer") as Timer
+	var hist_mgr: RefCounted = ds.get(&"history") as RefCounted
+	var seq_before: int = int(hist_mgr.get(&"_next_seq"))
+
+	var saved_count: Array[int] = [0]
+	var hist_count: Array[int] = [0]
+	var on_saved: Callable = func(saved_pid: String) -> void:
+		if saved_pid == pid:
+			saved_count[0] += 1
+	var on_hist: Callable = func(hist_pid: String) -> void:
+		if hist_pid == pid:
+			hist_count[0] += 1
+	ev_bus.connect(&"project_saved", on_saved)
+	ev_bus.connect(&"history_changed", on_hist)
+
+	c1.grab_focus()
+	for i: int in range(60):
+		c1._gui_input(_make_key_event(KEY_RIGHT, true, false, false, i > 0))
+
+	var proj_dict: Dictionary = tab.get(&"_project") as Dictionary
+	var chs_mem: Array = proj_dict["chapters"]
+	var ch0_mem: Dictionary = chs_mem[0]
+	var rb_mem: Dictionary = ch0_mem["ref_board"]
+	var imgs_mem: Array = rb_mem["images"]
+	var d0_mem: Dictionary = imgs_mem[0]
+	_check(
+		saved_count[0] == 0 and hist_count[0] == 0
+		and bool(tab.get(&"_pending_card_save")) and not timer.is_stopped(),
+		"60 rapid KEY_RIGHT nudges emit 0 project_saved events during burst and arm debounce timer"
+	)
+	_check(
+		is_equal_approx(c1.position.x, 1060.0)
+		and is_equal_approx(float(d0_mem.get("x", 0.0)), 1060.0),
+		"In-memory card position and _project coordinates update immediately during nudge burst"
+	)
+
+	await timer.timeout
+	await process_frame
+	var seq_after: int = int(hist_mgr.get(&"_next_seq"))
+	var saved_x: float = _get_saved_card_x(ds, pid, "img_1")
+	_check(
+		saved_count[0] == 1 and hist_count[0] == 1 and (seq_after - seq_before) == 1
+		and not bool(tab.get(&"_pending_card_save")) and is_equal_approx(saved_x, 1060.0),
+		"Debounce timeout persists 1 project save and 1 undo snapshot with final nudged position"
+	)
+
+	ev_bus.disconnect(&"project_saved", on_saved)
+	ev_bus.disconnect(&"history_changed", on_hist)
+	_destroy_saved_tab(ctx)
+	await process_frame
+
+
+func _test_nudge_debounce_lifecycle_flush_and_cancel() -> void:
+	var icon_path: String = ProjectSettings.globalize_path("res://icon.png")
+	var ctx: Dictionary = _create_saved_tab_with_cards([
+		{
+			"id": "img_1",
+			"path": icon_path,
+			"label": "A",
+			"x": 100.0,
+			"y": 100.0,
+			"w": 200.0,
+			"h": 150.0
+		}
+	])
+	await process_frame
+	var tab: Control = ctx["tab"] as Control
+	var ds: Node = ctx["ds"] as Node
+	var ev_bus: Node = ctx["ev_bus"] as Node
+	var pid: String = str(ctx["pid"])
+	var timer: Timer = tab.get(&"_card_save_timer") as Timer
+
+	var saved_count: Array[int] = [0]
+	var on_saved: Callable = func(saved_pid: String) -> void:
+		if saved_pid == pid:
+			saved_count[0] += 1
+	ev_bus.connect(&"project_saved", on_saved)
+
+	# 1) Hiding the tab flushes pending nudge save immediately.
+	var cards_map: Dictionary = tab.get(&"_cards_by_key") as Dictionary
+	var c1: Control = cards_map.get("ch_1::img_1") as Control
+	c1.grab_focus()
+	for i: int in range(3):
+		c1._gui_input(_make_key_event(KEY_RIGHT, true, false, false, i > 0))
+	tab.hide()
+	var x_after_hide: float = _get_saved_card_x(ds, pid, "img_1")
+	_check(
+		saved_count[0] == 1 and not bool(tab.get(&"_pending_card_save"))
+		and is_equal_approx(x_after_hide, 148.0),
+		"Hiding RefBoardTab flushes pending nudge save immediately"
+	)
+	tab.show()
+
+	# 2) External project_structure_changed cancels pending nudge save.
+	saved_count[0] = 0
+	c1.grab_focus()
+	for i: int in range(2):
+		c1._gui_input(_make_key_event(KEY_RIGHT, true, false, false, i > 0))
+	ev_bus.emit_signal(&"project_structure_changed", pid, "history")
+	var cancelled_immediately: bool = (
+		not bool(tab.get(&"_pending_card_save")) and timer.is_stopped()
+	)
+	await create_timer(0.45).timeout
+	var x_after_cancel: float = _get_saved_card_x(ds, pid, "img_1")
+	_check(
+		cancelled_immediately and saved_count[0] == 0 and is_equal_approx(x_after_cancel, 148.0),
+		"External project_structure_changed cancels pending nudge save without clobbering reload"
+	)
+
+	# 3) Removing tab from tree (_exit_tree) flushes pending nudge save.
+	saved_count[0] = 0
+	var rebuilt_map: Dictionary = tab.get(&"_cards_by_key") as Dictionary
+	var c1_rebuilt: Control = rebuilt_map.get("ch_1::img_1") as Control
+	c1_rebuilt.grab_focus()
+	for i: int in range(2):
+		c1_rebuilt._gui_input(_make_key_event(KEY_RIGHT, true, false, false, i > 0))
+	root.remove_child(tab)
+	var x_after_exit: float = _get_saved_card_x(ds, pid, "img_1")
+	_check(
+		saved_count[0] == 1 and not bool(tab.get(&"_pending_card_save"))
+		and is_equal_approx(x_after_exit, 180.0),
+		"Removing RefBoardTab from tree (_exit_tree) flushes pending nudge save"
+	)
+
+	ev_bus.disconnect(&"project_saved", on_saved)
+	_destroy_saved_tab(ctx)
 	await process_frame

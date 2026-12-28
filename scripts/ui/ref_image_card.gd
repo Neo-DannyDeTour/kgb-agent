@@ -5,6 +5,9 @@ extends PanelContainer
 ## Emitted once on mouse release when the card position or size changes.
 signal card_changed(chapter_id: String, card_id: String, pos: Vector2, sz: Vector2)
 
+## Emitted on keyboard arrow nudge or Shift+arrow resize when geometry changes.
+signal card_nudged(chapter_id: String, card_id: String, pos: Vector2, sz: Vector2)
+
 ## Emitted when the user clicks the red delete button on this card.
 signal card_deleted(chapter_id: String, card_id: String)
 
@@ -680,7 +683,7 @@ func _gui_input(event: InputEvent) -> void:
 			var step_delta: Vector2 = dir * NUDGE_STEP
 			position += step_delta
 			card_drag_delta.emit(card_id, step_delta)
-		card_changed.emit(chapter_id, card_id, position, size)
+		card_nudged.emit(chapter_id, card_id, position, size)
 		accept_event()
 		return
 	if key_ev.keycode == KEY_ENTER or key_ev.keycode == KEY_KP_ENTER:
