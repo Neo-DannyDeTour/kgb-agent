@@ -2,6 +2,7 @@
 extends SceneTree
 
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
 const FountainAutocompleteCls = preload("res://scripts/ui/fountain_autocomplete_provider.gd")
 const SmokeExportersCls = preload("res://tests/smoke_exporters_checks.gd")
 const SmokeShortcutsCls = preload("res://tests/smoke_shortcuts_checks.gd")
@@ -49,6 +50,7 @@ func _run_all() -> void:
 		_test_fountain_fade_from_black_autocomplete()
 		_test_propp_folktale_link_parser()
 		await _test_glass_mode_persistence_and_theme()
+		_test_menubutton_focus_all_and_lifecycle()
 		print("--- Running SmokeExportersChecks ---")
 		SmokeExportersCls._test_narrative_exporters_v22(_check)
 		print("--- Running SmokeThemeContrast ---")
@@ -303,3 +305,85 @@ func _test_glass_mode_persistence_and_theme() -> void:
 	await process_frame
 	root.remove_child(main_ui)
 	main_ui.free()
+
+
+func _test_menubutton_focus_all_and_lifecycle() -> void:
+	var box: VBoxContainer = VBoxContainer.new()
+	root.add_child(box)
+	var b_none: Button = Button.new()
+	b_none.focus_mode = Control.FOCUS_NONE
+	var b_click: Button = Button.new()
+	b_click.focus_mode = Control.FOCUS_CLICK
+	var b_a11y: MenuButton = MenuButton.new()
+	b_a11y.focus_mode = Control.FOCUS_ACCESSIBILITY
+	var b_all: MenuButton = MenuButton.new()
+	b_all.focus_mode = Control.FOCUS_ALL
+	box.add_child(b_none)
+	box.add_child(b_click)
+	box.add_child(b_a11y)
+	box.add_child(b_all)
+	_check(
+		not FocusLifecycleCls.is_focusable(b_none)
+		and not FocusLifecycleCls.is_focusable(b_click)
+		and not FocusLifecycleCls.is_focusable(b_a11y)
+		and FocusLifecycleCls.is_focusable(b_all),
+		"FocusLifecycle.is_focusable() accepts only Control.FOCUS_ALL (rejects NONE/CLICK/ACCESSIBILITY)"
+	)
+	root.remove_child(box)
+	box.free()
+
+	var sp_tab: Control = (
+		ResourceLoader.load("res://scenes/tabs/screenplay_tab.tscn") as PackedScene
+	).instantiate() as Control
+	var bs_tab: Control = (
+		ResourceLoader.load("res://scenes/tabs/beat_studio_tab.tscn") as PackedScene
+	).instantiate() as Control
+	var pt_tab: Control = (
+		ResourceLoader.load("res://scenes/tabs/projects_tab.tscn") as PackedScene
+	).instantiate() as Control
+	var cell_cls: GDScript = ResourceLoader.load("res://scripts/ui/beat_matrix_cell.gd") as GDScript
+	var cell: Control = cell_cls.new() as Control
+	root.add_child(sp_tab)
+	root.add_child(bs_tab)
+	root.add_child(pt_tab)
+	root.add_child(cell)
+	cell.call(&"setup", 0, 0, 0, {
+		"custom_title": "Opening",
+		"synopsis": "Setup",
+		"beat_ids": [1]
+	})
+
+	var exp_pdf_btn: MenuButton = sp_tab.find_child("ExportPdfBtn", true, false) as MenuButton
+	var bulk_color_btn: MenuButton = bs_tab.find_child("BulkColorBtn", true, false) as MenuButton
+	var cell_color_btn: MenuButton = cell.get(&"_color_btn") as MenuButton
+	var card: PanelContainer = pt_tab.call(&"_build_project_card", {
+		"id": "__p2_focus_card",
+		"title": "Phase 2 Focus Card",
+		"updated_at": "",
+		"chapters": []
+	}) as PanelContainer
+	var card_exp_btn: MenuButton = (
+		card.find_child("ExportMenuBtn", true, false) as MenuButton if card != null else null
+	)
+	var card_more_btn: MenuButton = (
+		card.find_child("MoreActionsBtn", true, false) as MenuButton if card != null else null
+	)
+	_check(
+		exp_pdf_btn != null and exp_pdf_btn.focus_mode == Control.FOCUS_ALL
+		and bulk_color_btn != null and bulk_color_btn.focus_mode == Control.FOCUS_ALL
+		and cell_color_btn != null and cell_color_btn.focus_mode == Control.FOCUS_ALL
+		and card_exp_btn != null and card_exp_btn.focus_mode == Control.FOCUS_ALL
+		and card_more_btn != null and card_more_btn.focus_mode == Control.FOCUS_ALL,
+		"All 5 MenuButtons (ExportPdfBtn, BulkColorBtn, _color_btn, ExportMenuBtn, MoreActionsBtn) use Control.FOCUS_ALL"
+	)
+
+	if card != null:
+		card.free()
+	root.remove_child(cell)
+	root.remove_child(pt_tab)
+	root.remove_child(bs_tab)
+	root.remove_child(sp_tab)
+	cell.free()
+	pt_tab.free()
+	bs_tab.free()
+	sp_tab.free()

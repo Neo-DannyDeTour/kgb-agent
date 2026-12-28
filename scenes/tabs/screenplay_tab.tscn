@@ -78,6 +78,7 @@ text = "Import"
 
 [node name="ExportPdfBtn" type="MenuButton" parent="RootVBox/TopBar/TopRow"]
 layout_mode = 2
+focus_mode = 2
 text = "Export ▾"
 flat = false
 
