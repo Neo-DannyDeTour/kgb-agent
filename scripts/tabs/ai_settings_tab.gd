@@ -221,6 +221,7 @@ func _ready() -> void:
 	_reset_export_dir_btn.pressed.connect(_on_reset_export_dir_pressed)
 	_export_dir_dialog.dir_selected.connect(_on_export_dir_selected)
 	_ui_scale_option.item_selected.connect(_on_ui_scale_selected)
+	ThemeBuilder.bind_option_tooltip(_ui_scale_option)
 	_editor_font_spin.value_changed.connect(_on_editor_font_size_changed)
 	_glass_mode_check.toggled.connect(_on_glass_mode_toggled)
 	_auto_update_check.toggled.connect(_on_auto_update_toggled)
@@ -230,6 +231,7 @@ func _ready() -> void:
 	_temp_spin.value_changed.connect(_on_temperature_changed)
 	_reset_gen_btn.pressed.connect(_on_reset_generation_defaults_pressed)
 	_ollama_ctx_option.item_selected.connect(_on_ollama_ctx_preset_selected)
+	ThemeBuilder.bind_option_tooltip(_ollama_ctx_option)
 	_ollama_ctx_spin.value_changed.connect(_on_ollama_ctx_spin_changed)
 
 	_build_cloud_tab(
@@ -539,11 +541,12 @@ func _apply_localization() -> void:
 	_reset_gen_btn.text = Loc.t("gen_reset_defaults_btn")
 	_ollama_ctx_label.text = Loc.t("ollama_num_ctx_lbl")
 	_ollama_ctx_label.tooltip_text = Loc.t("ollama_num_ctx_tip")
-	_ollama_ctx_option.tooltip_text = Loc.t("ollama_num_ctx_tip")
 	_ollama_ctx_spin.tooltip_text = Loc.t("ollama_num_ctx_tip")
 	var custom_opt_idx: int = _ollama_ctx_option.item_count - 1
 	if custom_opt_idx >= 0 and int(_ollama_ctx_option.get_item_metadata(custom_opt_idx)) == -1:
 		_ollama_ctx_option.set_item_text(custom_opt_idx, Loc.t("ollama_ctx_custom_opt"))
+	ThemeBuilder.sync_option_tooltip(_ollama_ctx_option)
+	ThemeBuilder.sync_option_tooltip(_ui_scale_option)
 	_ollama_header_label.text = Loc.t("ollama_hdr")
 	_refresh_btn.text = Loc.t("refresh_btn")
 	_launch_serve_btn.text = Loc.t("launch_serve_btn")
@@ -1053,6 +1056,7 @@ func _select_ollama_ctx_preset_for_value(ctx_val: int) -> void:
 			break
 	if matched_idx >= 0:
 		_ollama_ctx_option.select(matched_idx)
+	ThemeBuilder.sync_option_tooltip(_ollama_ctx_option)
 
 
 ## Persists universal max output tokens when the SpinBox value changes.
@@ -1494,6 +1498,7 @@ func _sync_display_scale_ui() -> void:
 			best_diff = diff
 			best_idx = i
 	_ui_scale_option.select(best_idx)
+	ThemeBuilder.sync_option_tooltip(_ui_scale_option)
 	_editor_font_spin.value = float(DataStore.editor_font_size)
 	_glass_mode_check.set_pressed_no_signal(DataStore.glass_mode)
 	_auto_update_check.button_pressed = DataStore.auto_check_updates

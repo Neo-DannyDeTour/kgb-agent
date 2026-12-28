@@ -18,6 +18,9 @@ const ARCHETYPE_LOC_KEYS: Dictionary = {
 	"false_hero": "propp_role_false_hero"
 }
 
+## Minimum panel width in pixels required for two-column Propp archetypes layout.
+const PROPP_TWO_COL_MIN_WIDTH: float = 660.0
+
 
 ## Builds compact Propp Archetypes editor in Stage 2 Game Bible and formula summary in MacroPanel.
 static func build_stage2_propp_ui(
@@ -91,6 +94,7 @@ static func build_stage2_propp_ui(
 		picker.add_theme_font_size_override(&"font_size", 12)
 		picker.add_item("", 0)
 		picker.set_item_metadata(0, "")
+		ThemeBuilder.bind_option_tooltip(picker)
 		row.add_child(picker)
 
 		var edit: LineEdit = LineEdit.new()
@@ -110,6 +114,8 @@ static func build_stage2_propp_ui(
 		role_labels[key] = lbl
 		role_pickers[key] = picker
 		role_edits[key] = edit
+
+	arch_panel.resized.connect(_update_propp_grid_columns.bind(arch_panel, grid))
 
 	stage2_form.add_child(arch_panel)
 	var lore_grid: Node = stage2_form.get_node_or_null("LoreGrid")
@@ -135,6 +141,7 @@ static func build_stage2_propp_ui(
 
 	return {
 		"panel": arch_panel,
+		"grid": grid,
 		"header": arch_hdr,
 		"auto_hero_btn": auto_hero_btn,
 		"labels": role_labels,
@@ -143,6 +150,21 @@ static func build_stage2_propp_ui(
 		"summary_panel": sum_panel,
 		"summary_label": sum_lbl
 	}
+
+
+## Switches Propp archetype grid between 1 and 2 columns at the 660px panel width threshold.
+static func _update_propp_grid_columns(
+	arch_panel: PanelContainer,
+	grid: GridContainer
+) -> void:
+	if not is_instance_valid(arch_panel) or not is_instance_valid(grid):
+		return
+	var avail_w: float = arch_panel.size.x
+	if avail_w <= 0.0:
+		return
+	var target_cols: int = 1 if avail_w < PROPP_TWO_COL_MIN_WIDTH else 2
+	if grid.columns != target_cols:
+		grid.columns = target_cols
 
 
 ## Handles picker selection by toggling fallback editability and notifying commit callback.
@@ -186,6 +208,7 @@ static func apply_localization(refs: Dictionary) -> void:
 	var hdr: Label = refs.get("header") as Label
 	if hdr != null:
 		hdr.text = Loc.t("propp_archetypes_hdr")
+		ThemeBuilder.set_label_tooltip(hdr, hdr.text)
 	var auto_btn: Button = refs.get("auto_hero_btn") as Button
 	if auto_btn != null:
 		auto_btn.text = Loc.t("propp_use_protagonist_btn")
@@ -203,9 +226,11 @@ static func apply_localization(refs: Dictionary) -> void:
 			var lbl: Label = labels.get(key) as Label
 			if lbl != null:
 				lbl.text = Loc.t(str(ARCHETYPE_LOC_KEYS.get(key, key)))
+				ThemeBuilder.set_label_tooltip(lbl, lbl.text)
 			var picker: OptionButton = pickers.get(key) as OptionButton
 			if picker != null and picker.item_count > 0:
 				picker.set_item_text(0, custom_opt)
+				ThemeBuilder.sync_option_tooltip(picker)
 			var edit: LineEdit = edits.get(key) as LineEdit
 			if edit != null:
 				edit.placeholder_text = ph_text
@@ -267,6 +292,7 @@ static func apply_archetypes_to_ui(
 		var matched_entity: bool = false
 		if picker != null:
 			matched_entity = _populate_entity_picker(picker, ordered_ents, eid, custom_opt)
+			ThemeBuilder.sync_option_tooltip(picker)
 		var edit: LineEdit = edits.get(key) as LineEdit
 		if edit != null:
 			edit.text = lbl_txt
