@@ -7,10 +7,14 @@ on:
       - "docs/**"
       - "data/**"
       - "scripts/**"
+      - "project.godot"
+      - "export_presets.cfg"
       - ".github/ISSUE_TEMPLATE/**"
       - "tools/generate_package_manifests.py"
       - "tools/lint_docs.py"
+      - "tools/stamp_export_version.py"
       - "tests/test_docs_lint.py"
+      - "tests/test_stamp_export_version.py"
       - ".github/workflows/docs-lint.yml"
   push:
     branches:
@@ -20,10 +24,14 @@ on:
       - "docs/**"
       - "data/**"
       - "scripts/**"
+      - "project.godot"
+      - "export_presets.cfg"
       - ".github/ISSUE_TEMPLATE/**"
       - "tools/generate_package_manifests.py"
       - "tools/lint_docs.py"
+      - "tools/stamp_export_version.py"
       - "tests/test_docs_lint.py"
+      - "tests/test_stamp_export_version.py"
       - ".github/workflows/docs-lint.yml"
 
 permissions:
@@ -41,3 +49,9 @@ jobs:
 
       - name: Run documentation linter unit tests
         run: python3 -m unittest tests/test_docs_lint.py -v
+
+      - name: Verify project and export preset version stamps
+        run: python3 tools/stamp_export_version.py --check
+
+      - name: Run version stamp unit tests
+        run: python3 -m unittest tests/test_stamp_export_version.py -v

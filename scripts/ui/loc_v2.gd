@@ -1897,6 +1897,10 @@ const STRINGS_V2: Dictionary = {
 		"en": "Update available: v%s (installed: v%s).",
 		"ru": "Доступно обновление: v%s (установлена: v%s)."
 	},
+	"update_status_platform_unavailable_fmt": {
+		"en": "v%s is released, but a %s build is not available yet (installed: v%s).",
+		"ru": "Вышла версия v%s, но сборка для %s пока недоступна (установлена: v%s)."
+	},
 	"update_status_rate_limited": {
 		"en": "GitHub API rate limit reached. Try again later or open Releases directly.",
 		"ru": "Превышен лимит запросов GitHub API. Попробуйте позже или откройте релизы вручную."

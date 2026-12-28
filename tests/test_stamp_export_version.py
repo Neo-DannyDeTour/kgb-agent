@@ -76,6 +76,91 @@ class TestStampExportVersion(unittest.TestCase):
             self.assertIn('application/short_version="2.5.1"', cfg_text)
             self.assertIn('application/version="2.5.1"', cfg_text)
 
+    def test_check_passes_on_repo_files(self) -> None:
+        rc = sev.main(
+            [
+                "--check",
+                "--config",
+                str(REPO_ROOT / "export_presets.cfg"),
+                "--project",
+                str(REPO_ROOT / "project.godot"),
+            ]
+        )
+        self.assertEqual(rc, 0)
+
+    def test_check_detects_windows_version_drift_without_modifying_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            proj_copy = tmp_dir / "project.godot"
+            cfg_copy = tmp_dir / "export_presets.cfg"
+            shutil.copyfile(REPO_ROOT / "project.godot", proj_copy)
+            shutil.copyfile(REPO_ROOT / "export_presets.cfg", cfg_copy)
+
+            sev.stamp_project_godot(proj_copy, "v1.4.0")
+            sev.stamp_export_presets(cfg_copy, "v1.4.0")
+
+            drifted = cfg_copy.read_text(encoding="utf-8").replace(
+                'application/file_version="1.4.0.0"',
+                'application/file_version="1.3.0.0"',
+                1,
+            )
+            cfg_copy.write_text(drifted, encoding="utf-8")
+
+            rc = sev.main(["--check", "--config", str(cfg_copy)])
+            self.assertEqual(rc, 1)
+            self.assertEqual(cfg_copy.read_text(encoding="utf-8"), drifted)
+
+    def test_check_detects_macos_version_drift(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            proj_copy = tmp_dir / "project.godot"
+            cfg_copy = tmp_dir / "export_presets.cfg"
+            shutil.copyfile(REPO_ROOT / "project.godot", proj_copy)
+            shutil.copyfile(REPO_ROOT / "export_presets.cfg", cfg_copy)
+
+            sev.stamp_project_godot(proj_copy, "v1.4.0")
+            sev.stamp_export_presets(cfg_copy, "v1.4.0")
+
+            drifted = cfg_copy.read_text(encoding="utf-8").replace(
+                'application/short_version="1.4.0"',
+                'application/short_version="1.3.0"',
+                1,
+            )
+            cfg_copy.write_text(drifted, encoding="utf-8")
+
+            with self.assertRaises(RuntimeError) as ctx:
+                sev.check_version_stamps(proj_copy, cfg_copy)
+            self.assertIn("application/short_version", str(ctx.exception))
+
+    def test_check_with_explicit_version_validates_project_godot(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            proj_copy = tmp_dir / "project.godot"
+            cfg_copy = tmp_dir / "export_presets.cfg"
+            shutil.copyfile(REPO_ROOT / "project.godot", proj_copy)
+            shutil.copyfile(REPO_ROOT / "export_presets.cfg", cfg_copy)
+
+            sev.stamp_project_godot(proj_copy, "v1.4.0")
+            sev.stamp_export_presets(cfg_copy, "v1.4.0")
+
+            self.assertEqual(sev.main(["--check", "v1.4.0", "--config", str(cfg_copy)]), 0)
+            self.assertEqual(sev.main(["--check", "v1.5.0", "--config", str(cfg_copy)]), 1)
+
+    def test_cli_requires_version_when_not_checking(self) -> None:
+        rc = sev.main(["--config", str(REPO_ROOT / "export_presets.cfg")])
+        self.assertEqual(rc, 1)
+
+    def test_release_workflow_verifies_all_three_platform_archives(self) -> None:
+        wf_text = (REPO_ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        verify_idx = wf_text.find("Verify all platform core archives exist")
+        publish_idx = wf_text.find("Publish GitHub Release")
+        self.assertGreater(verify_idx, 0)
+        self.assertGreater(publish_idx, verify_idx)
+        gate_section = wf_text[verify_idx:publish_idx]
+        self.assertIn("linux-x86_64.zip", gate_section)
+        self.assertIn("windows-x86_64.zip", gate_section)
+        self.assertIn("macos-universal.zip", gate_section)
+
 
 if __name__ == "__main__":
     unittest.main()

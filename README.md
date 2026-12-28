@@ -114,12 +114,12 @@ All 9 workspace tabs (**Projects**, **Beat Studio**, **Script**, **Ref Board**, 
    *(Includes bundled FFmpeg GDExtension libraries for inline MP4 playback.)*
 
 ### Windows (`x86_64`)
-1. Download `KGB_Agent-<version>-windows-x86_64.zip` from **[Latest Release](https://github.com/Neo-DannyDeTour/kgb-agent/releases/latest)**.
+1. Download `KGB_Agent-<version>-windows-x86_64.zip` from **[Latest Release](https://github.com/Neo-DannyDeTour/kgb-agent/releases/latest)** *(if a new tag is still rolling out across platforms, browse **[All Releases](https://github.com/Neo-DannyDeTour/kgb-agent/releases)** for the latest Windows build)*.
 2. Extract the archive and launch `KGB_Agent.exe`.
    *(Includes bundled FFmpeg DLLs for inline MP4 playback.)*
 
 ### macOS (`Universal — Apple Silicon & Intel`)
-1. Download `KGB_Agent-<version>-macos-universal.zip` from **[Latest Release](https://github.com/Neo-DannyDeTour/kgb-agent/releases/latest)**.
+1. Download `KGB_Agent-<version>-macos-universal.zip` from **[Latest Release](https://github.com/Neo-DannyDeTour/kgb-agent/releases/latest)** *(if a new tag is still rolling out across platforms, browse **[All Releases](https://github.com/Neo-DannyDeTour/kgb-agent/releases)** for the latest macOS build)*.
 2. Extract and open `KGB_Agent.app`.
    > **Note:** Inline MP4 video playback is unavailable on macOS because upstream `EIRTeam.FFmpeg` ships Linux and Windows binaries only. All 9 workspace tabs, Screenplay Studio, Ref Board, History, Propp Lab, Beat Studio, Frameworks, and multi-provider AI features work normally, and source credit links open directly in your browser.
 
