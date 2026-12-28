@@ -53,6 +53,24 @@
       "note_ru": "Принцип визуального одностраничного документа: схемы, циклы и быстрая синхронизация команды."
     },
     {
+      "title": "One-Page GDD Video Reference — Breakdown 1",
+      "url": "https://www.youtube.com/watch?v=E9_wLks1kAg",
+      "note_en": "Structuring a concise single-page game design doc for rapid team onboarding.",
+      "note_ru": "Структурирование краткого одностраничного GDD для быстрого онбординга команды."
+    },
+    {
+      "title": "One-Page GDD Video Reference — Breakdown 2",
+      "url": "https://www.youtube.com/watch?v=Qi6RK-9w0R0",
+      "note_en": "Practical walkthrough of turning core pillars and mechanics into a visual one-pager.",
+      "note_ru": "Практический разбор перевода ключевых столпов и механик в визуальный one-pager."
+    },
+    {
+      "title": "One-Page GDD Markdown Template (GitHub Gist)",
+      "url": "https://gist.github.com/dlweatherhead/895e51d67837ab3f2bcd55428f303a06",
+      "note_en": "Clean Gist-style Markdown layout with At-a-Glance metadata table and compact sections.",
+      "note_ru": "Лаконичный Markdown-шаблон в стиле Gist с таблицей метаданных и компактными секциями."
+    },
+    {
       "title": "One Beat Sheet (Concept Pitch Reference)",
       "url": "https://docs.google.com/document/d/1EChpVarjRoIIWBQiUTjSaFC2jIsg_2JoobRKBr20Sbc/edit?tab=t.0",
       "note_en": "Ultra-compact pitch sheet: platform, rating, 3-line summary, core loop, and 3 USPs.",
@@ -170,6 +188,84 @@
         "title_ru": "8. Читаемость (VC/DC), звук и границы скоупа",
         "body_en": "• Readability: Interactive metal objects glow amber-cyan against desaturated wet concrete (Gestalt contrast); Gauntlet charge hums diegetically.\n• Scope Guard: 1 modular industrial tile-set reused across 3 zones (128kB RAM rule), 4 enemy rigs, 0 pre-rendered cutscenes—all story via radio & world staging (#49).",
         "body_ru": "• Читаемость: Интерактивный металл выделен янтарно-циановым акцентом на фоне серого бетона; заряд слышен по гулу перчатки.\n• Границы скоупа: 1 модульный набор ассетов на 3 зоны (правило 128кБ), 4 типа врагов, ноль пререндер-роликов — весь нарратив в мире (#49)."
+      }
+    ]
+  },
+  "builder_example": {
+    "orientation": "wide",
+    "meta": {
+      "game_name": "Signal Zero: Sector 9 Relay",
+      "release_date": "Q4 2027 (Vertical Slice: 15 min)",
+      "genre": "Tactical Action-FPS / Immersive Sim",
+      "art_style": "Soviet-Cybernetic Brutalism (wet concrete + amber/cyan accents)",
+      "platform": "PC (Steam, Linux/Windows)",
+      "price_scope": "$19.99 indie / 15-min vertical slice (3 zones, 1 tile-set)",
+      "tagline": "Rip shields. Flood hallways. Turn the station against its own Sentinel."
+    },
+    "executive_pitch": "In a flooded Soviet-cybernetic hydro-station during a reactor meltdown, an infiltration operative armed with a Magnetic Impulse Gauntlet must override three relay locks—turning traps, patrols, and the station's own Lockdown Sentinel against each other before the floodgates blow. Combines Half-Life 2 kinetic physics, Dishonored mission triangulation, and MGS2 AI manipulation.",
+    "usps": "• One Impulse Gauntlet solves traversal (pulling catwalks), stealth (shorting lights), and combat (ripping riot shields).\n• Zero filler: new KGB beat or modifier every 40 seconds across 3 interlocking zones.\n• Orthogonal Chaos vs Lethality routes: Ghost bypass, faction crossfire, or turbine overload.",
+    "core_loop": "3–7s Loop: Scan sightline -> Pull/Throw conductive prop or vault cover -> Shoot/stun exposed enemy -> Reposition before arc surge.\n40s Beat Cadence: Every room shifts from reconnaissance (#30/#43) to obstacle/puzzle (#8) to ambush or environmental trap (#26/#39).",
+    "mechanics_tools": "• Magnetic Impulse Gauntlet (#9): Pull metal grates/batteries, deflect arc bolts, yank heavy shields off Troopers (#10).\n• Conductive Floodwater & Breaker Valves (#39): Lure enemies into ankle-deep water and trip wall fuses; drains when valve #2 is shut.\n• Radio Scrambler (#43/#52): Mimics patrol whistles to split guards or jam Sniper laser locks.",
+    "locations_flow": "• Zone 1 — Flooded Dockyard (Act I): Dropship wreckage, glowing Sector 9 Relay Tower weenie (#24), blocked main sluice (#25) forcing vent/catwalk bypass (#7).\n• Zone 2 — Sub-Turbine Hall (Act II): Multi-tier vertical loop with electrified water valves (#22/#39), rogue bio-drones vs Security patrols (#41), optional Armory locker (#29).\n• Zone 3 — Central Relay Spire (Act III): Circular arena around the spinning condenser core; return catwalk collapses into a locked boss crucible (#31/#40).",
+    "encounters_boss": "• Enemies: Patrol Trooper (flanker), Shield Breacher (magnetic armor), Arc Sniper (laser telegraph), Feral Stalker-Drone (hunts sound).\n• Mix (#16): Troopers flush player out of cover while Sniper pins lanes (#19) and Drones swarm noise.\n• Climax Boss (#21/#40): 'Korshun-M' Lockdown Sentinel—strip armor plates with Gauntlet pulls (#10/#48) and bait its charge into live coils (#39). Zero pure-gimmick finale.",
+    "story_beats": "3-Act + Kishotenketsu Loop:\n• Act I (0–4m): #24 Establishing Vista -> #2 Radio Briefing -> #1 Gauntlet Tutorial -> #25 Sluice Blocked -> #7 Vent Loop.\n• Act II (4–10m): #15 Shield Breacher -> #39 Water Trap -> #29 Optional Armory -> #26 Flood Surge + #11 Lights Out -> #41 Drones vs Guards -> #8 Breaker Puzzle.\n• Act III (10–15m): #31 Backtrack Across Dark Hall -> #38 90s Meltdown Timer -> #40/#21 Sentinel Boss -> #48 Prey->Predator Kill -> #55 Reversal: Relay broadcasts truth instead of purge.",
+    "objectives_agency": "• Primary Objective: Override 3 relay locks before floodgate breach.\n• 3 Resolution Paths (#45): (A) Ghost bypass via flooded pipes; (B) Sabotage Drone cage for NPC crossfire (#41); (C) Frontal assault with stolen rail-carbine (#51).\n• Backtracking #31 Modifiers: Power cut (#11), rising water (#23), Sniper overwatch (#14).",
+    "presentation_scope": "• Visual/Audio Readability: Interactive metal glows amber-cyan against desaturated wet concrete (Gestalt contrast); Gauntlet charge hums diegetically.\n• Scope Guard (128kB Rule): 1 modular industrial tile-set reused across 3 zones, 4 enemy rigs, 0 pre-rendered cutscenes—all story via radio & world staging (#49).",
+    "reference_art": [
+      {
+        "title": "One-Page GDD Video Breakdown 1",
+        "path_or_url": "https://www.youtube.com/watch?v=E9_wLks1kAg"
+      },
+      {
+        "title": "One-Page GDD Video Breakdown 2",
+        "path_or_url": "https://www.youtube.com/watch?v=Qi6RK-9w0R0"
+      },
+      {
+        "title": "One-Page GDD Layout Philosophy",
+        "path_or_url": "https://www.youtube.com/watch?v=xUo0rL2c_LQ"
+      },
+      {
+        "title": "Markdown One-Pager Gist Template",
+        "path_or_url": "https://gist.github.com/dlweatherhead/895e51d67837ab3f2bcd55428f303a06"
+      }
+    ]
+  },
+  "builder_example_ru": {
+    "orientation": "wide",
+    "meta": {
+      "game_name": "Сигнал Ноль: Ретранслятор Сектора 9",
+      "release_date": "Q4 2027 (Вертикальный срез: 15 мин)",
+      "genre": "Тактический экшен-FPS / Иммерсив-сим",
+      "art_style": "Советско-кибернетический брутализм (бетон + янтарь/циан)",
+      "platform": "PC (Steam, Linux/Windows)",
+      "price_scope": "$19.99 инди / срез 15 мин (3 зоны, 1 тайлсет)",
+      "tagline": "Срывай щиты. Заливай залы. Страви станцию со своим же Стражем."
+    },
+    "executive_pitch": "На затопленной советско-кибернетической гидростанции во время аварии реактора оперативник с Магнитно-импульсной перчаткой должен взломать три шлюза, стравливая патрули, ловушки и Боевого Стража до прорыва дамбы. Кинетическая физика Half-Life 2 + триангуляция Dishonored + манипуляция ИИ из MGS2.",
+    "usps": "• Импульсная перчатка едина для паркура (мостки), стелса (лампы) и боя (срыв щитов).\n• Ноль филлера: новый бит КГБ или модификатор каждые 40 секунд в 3 связанных зонах.\n• Ортогональные пути: тихий саботаж, стравливание фракций или прорыв через турбину.",
+    "core_loop": "Цикл 3–7с: Оценка обзора -> Импульс-рывок/бросок проводника -> Выстрел/оглушение -> Смена укрытия до разряда.\nРитм 40с: Каждая зона сменяет разведку (#30/#43) на инженерную преграду (#8) и засаду с ловушками (#26/#39).",
+    "mechanics_tools": "• Магнитно-импульсная перчатка (#9): Притягивает решётки и батареи, отражает разряды, срывает щиты со штурмовиков (#10).\n• Токопроводная вода и рубильники (#39): Заманивайте врагов в лужи и замыкайте щитки; вода сливается вентилем #2.\n• Радио-скремблер (#43/#52): Ложные сигналы разделяют патрули и сбивают лазерный прицел снайпера.",
+    "locations_flow": "• Зона 1 — Затопленный док (Акт I): Обломки катера, ориентир башни Сектора 9 (#24), заваленный главный шлюз (#25) ведёт в обход (#7).\n• Зона 2 — Машинный зал турбин (Акт II): Вертикальная петля с электро-водой (#22/#39), стычка био-дронов и охраны (#41), тайник-оружейная (#29).\n• Зона 3 — Центральный шпиль (Акт III): Кольцевая арена вокруг конденсатора; обратный мост рушится в закрытую схватку (#31/#40).",
+    "encounters_boss": "• Враги: Патрульный (флангует), Щитоносец (магнитная броня), Снайпер (лазер), Дикий дрон-сталкер (идёт на шум).\n• Микс (#16): Штурмовики выбивают из укрытия под луч снайпера (#19), дроны летят на выстрелы.\n• Финальный босс (#21/#40): Страж «Коршун-М» — срывайте броню перчаткой (#10/#48) и заманивайте в катушки (#39). Без гиммика.",
+    "story_beats": "3 акта + петля Кисётэнкэцу:\n• Акт I (0–4 мин): #24 Виста -> #2 Брифинг -> #1 Туториал перчатки -> #25 Шлюз закрыт -> #7 Обход.\n• Акт II (4–10 мин): #15 Щитоносец -> #39 Ловушка с водой -> #29 Склад -> #26 Прорыв + #11 Темнота -> #41 Дроны против охраны -> #8 Пазл.\n• Акт III (10–15 мин): #31 Бэктрекинг в бой -> #38 Таймер 90с -> #40/#21 Босс Страж -> #48 Инверсия -> #55 Разворот: сигнал уходит в эфир.",
+    "objectives_agency": "• Главная цель: Взломать 3 замка ретранслятора до прорыва дамбы.\n• 3 пути (#45): (A) Тихий обход по трубам; (B) Выпуск дронов на охрану (#41); (C) Прорыв с рейлганом (#51).\n• Бэктрекинг #31: Свет гаснет (#11), нижний ярус топит (#23), выходит снайпер (#14).",
+    "presentation_scope": "• Читаемость: Интерактивный металл светится янтарно-циановым на сером бетоне; заряд слышен по гулу перчатки.\n• Границы скоупа (128кБ): 1 модульный набор ассетов на 3 зоны, 4 типа врагов, ноль пререндер-роликов — весь нарратив в мире (#49).",
+    "reference_art": [
+      {
+        "title": "One-Page GDD — Разбор 1",
+        "path_or_url": "https://www.youtube.com/watch?v=E9_wLks1kAg"
+      },
+      {
+        "title": "One-Page GDD — Разбор 2",
+        "path_or_url": "https://www.youtube.com/watch?v=Qi6RK-9w0R0"
+      },
+      {
+        "title": "Философия One-Page GDD",
+        "path_or_url": "https://www.youtube.com/watch?v=xUo0rL2c_LQ"
+      },
+      {
+        "title": "Markdown-шаблон (GitHub Gist)",
+        "path_or_url": "https://gist.github.com/dlweatherhead/895e51d67837ab3f2bcd55428f303a06"
       }
     ]
   }
