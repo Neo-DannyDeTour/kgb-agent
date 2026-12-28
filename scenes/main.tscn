@@ -123,7 +123,7 @@ theme_override_constants/separation = 3
 [node name="TabProjectsBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox/NavRow"]
 layout_mode = 2
 focus_neighbor_left = NodePath("../TabSettingsBtn")
-focus_neighbor_right = NodePath("../TabStudioBtn")
+focus_neighbor_right = NodePath("../TabOnePageGddBtn")
 theme_override_font_sizes/font_size = 13
 theme_override_styles/normal = SubResource("StyleBoxFlat_nav_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_nav_hover")
@@ -133,9 +133,21 @@ toggle_mode = true
 button_pressed = true
 text = "Projects"
 
-[node name="TabStudioBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox/NavRow"]
+[node name="TabOnePageGddBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox/NavRow"]
 layout_mode = 2
 focus_neighbor_left = NodePath("../TabProjectsBtn")
+focus_neighbor_right = NodePath("../TabStudioBtn")
+theme_override_font_sizes/font_size = 13
+theme_override_styles/normal = SubResource("StyleBoxFlat_nav_normal")
+theme_override_styles/hover = SubResource("StyleBoxFlat_nav_hover")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_nav_pressed")
+theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_nav_pressed")
+toggle_mode = true
+text = "One-Page GDD"
+
+[node name="TabStudioBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox/NavRow"]
+layout_mode = 2
+focus_neighbor_left = NodePath("../TabOnePageGddBtn")
 focus_neighbor_right = NodePath("../TabScriptBtn")
 theme_override_font_sizes/font_size = 13
 theme_override_styles/normal = SubResource("StyleBoxFlat_nav_normal")

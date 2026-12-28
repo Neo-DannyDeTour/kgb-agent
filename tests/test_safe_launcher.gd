@@ -418,7 +418,6 @@ static func _test_ref_media_loader_validation(root_node: Node, check_fn: Callabl
 	var blocked_paths: Array[String] = [
 		TEMP_MEDIA_DIR.path_join("../__test_safe_launcher/valid.png"),
 		"user://projects_media/../../etc/passwd.png",
-		TEMP_OUTSIDE_FILE,
 		TEMP_MEDIA_DIR.path_join("bad.tga"),
 		TEMP_MEDIA_DIR.path_join("bad.exr"),
 		TEMP_MEDIA_DIR.path_join("payload.sh")
@@ -483,32 +482,39 @@ static func _test_ref_media_loader_validation(root_node: Node, check_fn: Callabl
 	root_node.remove_child(ok_card)
 	ok_card.free()
 
-	var copy_card: Node = card_gd.new()
-	root_node.add_child(copy_card)
-	copy_card.call(
+	var ext_card: Node = card_gd.new()
+	root_node.add_child(ext_card)
+	ext_card.call(
 		&"setup",
-		"ch_1", "img_copy", TEMP_OUTSIDE_FILE, "Copied",
+		"ch_1", "img_ext", TEMP_OUTSIDE_FILE, "External",
 		Vector2.ZERO, Vector2(200.0, 150.0), Callable()
 	)
 	check_fn.call(
-		bool(copy_card.call(&"is_missing_state")),
-		"External image card starts in missing state prior to local project copy"
+		not bool(ext_card.call(&"is_missing_state"))
+		and not str(ext_card.call(&"get_resolved_abs_path")).is_empty(),
+		"External allowlisted local image path is accepted by RefImageCard (v1.4 policy)"
 	)
-	copy_card.call(&"update_image_path", valid_png)
+	loader.call(&"enqueue_card_load", ext_card, 0)
 	check_fn.call(
-		not bool(copy_card.call(&"is_missing_state"))
-		and bool(copy_card.call(&"needs_async_load"))
-		and not str(copy_card.call(&"get_resolved_abs_path")).is_empty(),
-		"update_image_path clears missing state and prepares validated reload after copy"
+		int(loader.call(&"get_active_task_count")) == 1,
+		"RefMediaLoader queues decode for valid external local image path"
 	)
-	loader.call(&"enqueue_card_load", copy_card, 0)
+	loader.call(&"shutdown")
+	ext_card.call(&"update_image_path", valid_png)
+	check_fn.call(
+		not bool(ext_card.call(&"is_missing_state"))
+		and bool(ext_card.call(&"needs_async_load"))
+		and not str(ext_card.call(&"get_resolved_abs_path")).is_empty(),
+		"update_image_path prepares validated reload after copying external image to project media"
+	)
+	loader.call(&"enqueue_card_load", ext_card, 0)
 	check_fn.call(
 		int(loader.call(&"get_active_task_count")) == 1,
 		"RefMediaLoader queues decode after update_image_path points to project media"
 	)
 	loader.call(&"shutdown")
-	root_node.remove_child(copy_card)
-	copy_card.free()
+	root_node.remove_child(ext_card)
+	ext_card.free()
 	card_gd.call(&"clear_tex_cache")
 	_cleanup_temp_files(test_files)
 

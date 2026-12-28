@@ -117,7 +117,7 @@ static func _test_main_visibility_gating(root: Node, check_fn: Callable) -> void
 	)
 
 	# Switching to TAB_55_BEATS flushes deferred Beat 1 load and triggers visibility.
-	main_ctrl.call(&"select_tab", 4)
+	main_ctrl.call(&"select_tab", 5)
 	check_fn.call(
 		not bool(lib_tab.get(&"_pending_clip_load")),
 		"Opening TAB_55_BEATS flushes deferred Beat 1 clip load"
@@ -148,7 +148,7 @@ static func _test_main_visibility_gating(root: Node, check_fn: Callable) -> void
 		not bool(cat_player.call(&"is_playing")) and not cat_player.is_processing(),
 		"Switching from TAB_55_BEATS to TAB_PROJECTS pauses player on same frame"
 	)
-	main_ctrl.call(&"select_tab", 4)
+	main_ctrl.call(&"select_tab", 5)
 	check_fn.call(
 		bool(cat_player.call(&"is_playing")) and cat_player.is_processing(),
 		"Returning to TAB_55_BEATS auto-resumes visibility-paused player"
@@ -161,7 +161,7 @@ static func _test_main_visibility_gating(root: Node, check_fn: Callable) -> void
 		"Manual pause via _on_play_pause_pressed() stops playback and _process()"
 	)
 	main_ctrl.call(&"select_tab", 0)
-	main_ctrl.call(&"select_tab", 4)
+	main_ctrl.call(&"select_tab", 5)
 	check_fn.call(
 		not bool(cat_player.call(&"is_playing")) and not cat_player.is_processing(),
 		"Returning to manually paused VideoClipPlayer keeps it paused"

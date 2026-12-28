@@ -2520,5 +2520,481 @@ const STRINGS_V2: Dictionary = {
 	"custom_url_saved_fmt": {
 		"en": "Base URL saved: %s",
 		"ru": "Базовый URL сохранён: %s"
+	},
+	"tab_one_page_gdd": {
+		"en": "One-Page GDD",
+		"ru": "1-стр. GDD"
+	},
+	"gdd_url_title_ph": {
+		"en": "Label / Title",
+		"ru": "Название / метка"
+	},
+	"ref_link_title_ph": {
+		"en": "Design Sheet",
+		"ru": "Дизайн-документ"
+	},
+	"subtab_pacing": {
+		"en": "Pacing Analytics",
+		"ru": "Аналитика ритма"
+	},
+	"pacing_source_lbl": {
+		"en": "Source:",
+		"ru": "Источник:"
+	},
+	"pacing_active_project": {
+		"en": "Active Project",
+		"ru": "Активный проект"
+	},
+	"pacing_mode_valve": {
+		"en": "Valve 40s Cadence",
+		"ru": "Ритм Valve 40с"
+	},
+	"pacing_mode_indie": {
+		"en": "Indie Chapter Beat-Set (3-5/Ch)",
+		"ru": "Инди-набор битов (3-5/глава)"
+	},
+	"pacing_refresh_btn": {
+		"en": "Refresh",
+		"ru": "Обновить"
+	},
+	"pacing_indie_banner": {
+		"en": "Indie pacing groups 3-5 signature beats per chapter, evolving the initial formula across chapters rather than enforcing a 40s timer.",
+		"ru": "Инди-ритм опирается на 3-5 ключевых битов в главе, развивая исходную формулу от главы к главе вместо таймера 40с."
+	},
+	"pacing_valve_target_fmt": {
+		"en": "Avg: %.1fs / beat (target ~40s)",
+		"ru": "Средн.: %.1fс / бит (цель ~40с)"
+	},
+	"pacing_valve_no_duration": {
+		"en": "Avg: N/A (project matrix)",
+		"ru": "Средн.: н/д (матрица проекта)"
+	},
+	"pacing_freq_hdr": {
+		"en": "Beat Frequency (All Sorted)",
+		"ru": "Частота битов (все)"
+	},
+	"pacing_acts_hdr": {
+		"en": "Per-Act Distribution",
+		"ru": "Распределение по актам"
+	},
+	"pacing_indie_core_lbl": {
+		"en": "Core Beat Set:",
+		"ru": "Ядро битов:"
+	},
+	"pacing_indie_new_lbl": {
+		"en": "New:",
+		"ru": "Новые:"
+	},
+	"pacing_indie_evolved_lbl": {
+		"en": "Evolved:",
+		"ru": "Развитие:"
+	},
+	"pacing_indie_matrix_hdr": {
+		"en": "Cross-Chapter Beat Evolution Matrix",
+		"ru": "Матрица эволюции битов по главам"
+	},
+	"pacing_indie_chapters_fmt": {
+		"en": "Chapters: %d",
+		"ru": "Глав: %d"
+	},
+	"pacing_indie_occurrences_fmt": {
+		"en": "Beat Occurrences: %d",
+		"ru": "Вхождений битов: %d"
+	},
+	"pacing_indie_unique_fmt": {
+		"en": "Unique Beats: %d",
+		"ru": "Уникальных битов: %d"
+	},
+	"pacing_indie_reuse_fmt": {
+		"en": "Evolution / Reuse: %d%%",
+		"ru": "Развитие / повтор: %d%%"
+	},
+	"pacing_no_active_project": {
+		"en": "No active project selected. Open a project or pick a timeline breakdown.",
+		"ru": "Нет активного проекта. Откройте проект или выберите разбор таймлайна."
+	},
+	"pacing_no_chapters": {
+		"en": "No chapters or beat entries found for this source.",
+		"ru": "Для этого источника не найдено глав или битов."
+	},
+	"fw_hdr_quotes": {
+		"en": "Quotes",
+		"ru": "Цитаты"
+	},
+	"fw_hdr_case_studies": {
+		"en": "Case Studies & Script Excerpts (Fair Use)",
+		"ru": "Разборы и фрагменты сценариев (добросовестное использование)"
+	},
+	"fw_hdr_articles": {
+		"en": "Articles & Guides",
+		"ru": "Статьи и руководства"
+	},
+	"fw_hdr_videos": {
+		"en": "YouTube Video Essays",
+		"ru": "Видеоэссе на YouTube"
+	},
+	"fw_open_script_link": {
+		"en": "Open Transcript / Script",
+		"ru": "Открыть транскрипт / сценарий"
+	},
+	"fw_gdd_open_builder_btn": {
+		"en": "Open in One-Page GDD Builder",
+		"ru": "Открыть в конструкторе One-Page GDD"
+	},
+	"fw_script_excerpt_lbl": {
+		"en": "Excerpt:",
+		"ru": "Фрагмент:"
+	},
+	"fw_source_lbl": {
+		"en": "Source:",
+		"ru": "Источник:"
+	},
+	"install_media_pack_btn": {
+		"en": "Install Media Pack (1-Click)",
+		"ru": "Установить медиапак (1 клик)"
+	},
+	"cancel_media_pack_btn": {
+		"en": "Cancel",
+		"ru": "Отмена"
+	},
+	"media_pack_checking_release": {
+		"en": "Checking latest release for media pack...",
+		"ru": "Проверка последнего релиза медиапака..."
+	},
+	"media_pack_downloading_fmt": {
+		"en": "Downloading media pack: %s",
+		"ru": "Загрузка медиапака: %s"
+	},
+	"media_pack_download_cancelled": {
+		"en": "Media pack download cancelled.",
+		"ru": "Загрузка медиапака отменена."
+	},
+	"media_pack_asset_missing": {
+		"en": "Media pack not yet uploaded on latest release. Use Import Local .zip or Open Media Folder.",
+		"ru": "Медиапак ещё не загружен в последний релиз. Используйте Импорт .zip или Открыть папку."
+	},
+	"media_pack_download_failed": {
+		"en": "Failed to download media pack. Try again or use Import Local .zip.",
+		"ru": "Не удалось скачать медиапак. Повторите или используйте Импорт .zip."
+	},
+	"media_pack_untrusted_url": {
+		"en": "Blocked untrusted media pack download URL.",
+		"ru": "Заблокирован недоверенный URL загрузки медиапака."
+	},
+	"media_pack_rate_limited": {
+		"en": "GitHub API rate limit reached. Try again later or use Import Local .zip.",
+		"ru": "Превышен лимит GitHub API. Попробуйте позже или используйте Импорт .zip."
+	},
+	"tab.one_page_gdd": {
+		"en": "One-Page GDD",
+		"ru": "One-Page GDD"
+	},
+	"gdd.orient.wide": {
+		"en": "Wide (Landscape)",
+		"ru": "Широкий (Альбом)"
+	},
+	"gdd.orient.tall": {
+		"en": "Tall (Portrait)",
+		"ru": "Высокий (Портрет)"
+	},
+	"gdd.btn.sync": {
+		"en": "Sync from Project",
+		"ru": "Синхр. из проекта"
+	},
+	"gdd.btn.load_example": {
+		"en": "Load 100% Example",
+		"ru": "Загрузить пример"
+	},
+	"gdd.btn.reset": {
+		"en": "Reset / Clear",
+		"ru": "Очистить"
+	},
+	"gdd.btn.export": {
+		"en": "Export ▾",
+		"ru": "Экспорт ▾"
+	},
+	"gdd.export.pdf": {
+		"en": "PDF (.pdf)",
+		"ru": "PDF (.pdf)"
+	},
+	"gdd.export.md": {
+		"en": "Markdown (.md)",
+		"ru": "Markdown (.md)"
+	},
+	"gdd.export.html": {
+		"en": "HTML (.html)",
+		"ru": "HTML (.html)"
+	},
+	"gdd.export.txt": {
+		"en": "Plain Text (.txt)",
+		"ru": "Текст (.txt)"
+	},
+	"gdd.export.json": {
+		"en": "JSON (.json)",
+		"ru": "JSON (.json)"
+	},
+	"gdd.sec.glance": {
+		"en": "At a Glance",
+		"ru": "Краткая сводка"
+	},
+	"gdd.meta.game_name": {
+		"en": "Game Name",
+		"ru": "Название игры"
+	},
+	"gdd.meta.release_date": {
+		"en": "Release Date",
+		"ru": "Дата релиза"
+	},
+	"gdd.meta.genre": {
+		"en": "Genre",
+		"ru": "Жанр"
+	},
+	"gdd.meta.art_style": {
+		"en": "Art Style",
+		"ru": "Арт-стиль"
+	},
+	"gdd.meta.platform": {
+		"en": "Platform",
+		"ru": "Платформа"
+	},
+	"gdd.meta.price_scope": {
+		"en": "Price / Scope",
+		"ru": "Цена / Скоуп"
+	},
+	"gdd.meta.tagline": {
+		"en": "Tagline",
+		"ru": "Слоган"
+	},
+	"gdd.sec.executive_pitch": {
+		"en": "Executive Pitch",
+		"ru": "Питч / Концепт"
+	},
+	"gdd.sec.usps": {
+		"en": "Unique Selling Points (USPs)",
+		"ru": "Уникальные особенности (USPs)"
+	},
+	"gdd.sec.core_loop": {
+		"en": "Core Gameplay Loop & 3-7s Verbs",
+		"ru": "Базовый цикл и глаголы 3–7с"
+	},
+	"gdd.sec.mechanics_tools": {
+		"en": "Mechanics & Signature Tools",
+		"ru": "Механики и инструменты"
+	},
+	"gdd.sec.locations_flow": {
+		"en": "Key Locations & 3-Zone Spatial Flow",
+		"ru": "Локации и 3-зонный поток"
+	},
+	"gdd.sec.encounters_boss": {
+		"en": "Enemies, Mixes & Climax",
+		"ru": "Враги, миксы и кульминация"
+	},
+	"gdd.sec.story_beats": {
+		"en": "Story & KGB Beat Skeleton",
+		"ru": "Сюжет и биты КГБ"
+	},
+	"gdd.sec.objectives_agency": {
+		"en": "Objectives & Player Agency",
+		"ru": "Цели и свобода игрока"
+	},
+	"gdd.sec.presentation_scope": {
+		"en": "Visual/Audio Readability & Scope",
+		"ru": "Читаемость и границы скоупа"
+	},
+	"gdd.sec.reference_art": {
+		"en": "Reference Art & Links",
+		"ru": "Референсы и ссылки"
+	},
+	"gdd.ref.pick_board": {
+		"en": "+ Pick from Ref Board",
+		"ru": "+ Из доски референсов"
+	},
+	"gdd.ref.add_url": {
+		"en": "+ Add URL",
+		"ru": "+ Добавить URL"
+	},
+	"gdd.ref.remove": {
+		"en": "Remove",
+		"ru": "Удалить"
+	},
+	"gdd.ref.empty": {
+		"en": "No reference art or links yet.",
+		"ru": "Референсов и ссылок пока нет."
+	},
+	"gdd.ref.none_on_board": {
+		"en": "No images or media links found on active chapter's Ref Board.",
+		"ru": "На доске референсов активной главы нет изображений или ссылок."
+	},
+	"gdd.status.synced": {
+		"en": "Synced project fields (kept filled text).",
+		"ru": "Поля синхронизированы (текст сохранён)."
+	},
+	"gdd.status.loaded_example": {
+		"en": "Loaded 100% example: Signal Zero.",
+		"ru": "Загружен пример: Сигнал Ноль."
+	},
+	"gdd.status.reset": {
+		"en": "One-Page GDD cleared.",
+		"ru": "Одностраничный GDD очищен."
+	},
+	"gdd.status.saved": {
+		"en": "Saved",
+		"ru": "Сохранено"
+	},
+	"gdd.status.exported": {
+		"en": "Exported: ",
+		"ru": "Экспортировано: "
+	},
+	"gdd.status.export_failed": {
+		"en": "Export failed.",
+		"ru": "Ошибка экспорта."
+	},
+	"gdd.confirm.reset_title": {
+		"en": "Reset One-Page GDD",
+		"ru": "Очистить One-Page GDD"
+	},
+	"gdd.confirm.reset_body": {
+		"en": "Clear all One-Page GDD fields for the active project? (Undo snapshot will be saved.)",
+		"ru": "Очистить все поля One-Page GDD активного проекта? (Будет создан снимок отмены.)"
+	},
+	"gdd.dlg.add_url_title": {
+		"en": "Add Reference URL",
+		"ru": "Добавить ссылку-референс"
+	},
+	"gdd.dlg.url_label": {
+		"en": "Label / Title",
+		"ru": "Название"
+	},
+	"gdd.dlg.url_value": {
+		"en": "URL (http/https) or local path",
+		"ru": "URL (http/https) или путь"
+	},
+	"gdd.dlg.pick_title": {
+		"en": "Pick from Ref Board",
+		"ru": "Выбрать с доски референсов"
+	},
+	"gdd.preview.header": {
+		"en": "ONE-PAGE GDD",
+		"ru": "ОДНОСТРАНИЧНЫЙ GDD"
+	},
+	"open_project_folder_btn": {
+		"en": "Open Project Folder",
+		"ru": "Открыть папку проекта"
+	},
+	"open_project_folder_err": {
+		"en": "Could not create project folder.",
+		"ru": "Не удалось создать папку проекта."
+	},
+	"preset_info_click_tooltip": {
+		"en": "Click for structure preset details",
+		"ru": "Нажмите для деталей пресета структуры"
+	},
+	"ref_rescan_copy_btn": {
+		"en": "Rescan & Copy",
+		"ru": "Пересканировать и скопировать"
+	},
+	"ref_rescan_dialog_title": {
+		"en": "Pick Folder to Re-link Missing Files",
+		"ru": "Выберите папку для восстановления файлов"
+	},
+	"ref_rescan_status_fmt": {
+		"en": "Copied %d, Re-linked %d, Missing %d",
+		"ru": "Скопировано: %d, Перепривязано: %d, Не найдено: %d"
+	},
+	"ref_group_btn": {
+		"en": "Group (C)",
+		"ru": "Группа (C)"
+	},
+	"ref_add_note_btn": {
+		"en": "+ Note",
+		"ru": "+ Заметка"
+	},
+	"ref_note_default_title": {
+		"en": "Note",
+		"ru": "Заметка"
+	},
+	"ref_note_title_ph": {
+		"en": "Note title...",
+		"ru": "Заголовок заметки..."
+	},
+	"ref_note_body_ph": {
+		"en": "Write sticky note...",
+		"ru": "Текст заметки..."
+	},
+	"ref_note_color_tip": {
+		"en": "Cycle note color",
+		"ru": "Сменить цвет заметки"
+	},
+	"ref_ctx_align_row": {
+		"en": "Align Row",
+		"ru": "Выровнять в ряд"
+	},
+	"ref_ctx_tidy_grid": {
+		"en": "Tidy Grid",
+		"ru": "Упорядочить сеткой"
+	},
+	"ref_filter_links": {
+		"en": "Links",
+		"ru": "Ссылки"
+	},
+	"ref_add_link_btn": {
+		"en": "+ Add Link",
+		"ru": "+ Ссылка"
+	},
+	"ref_add_link_dialog_title": {
+		"en": "Add Web Link Reference",
+		"ru": "Добавить веб-ссылку"
+	},
+	"ref_link_title_lbl": {
+		"en": "Title",
+		"ru": "Название"
+	},
+	"ref_link_url_lbl": {
+		"en": "URL",
+		"ru": "URL"
+	},
+	"ref_link_notes_lbl": {
+		"en": "Notes",
+		"ru": "Заметки"
+	},
+	"ref_link_invalid_url": {
+		"en": "Enter a valid http:// or https:// URL.",
+		"ru": "Введите корректный URL (http:// или https://)."
+	},
+	"ref_link_copy_tip": {
+		"en": "Copy URL",
+		"ru": "Копировать URL"
+	},
+	"ref_link_copied": {
+		"en": "URL copied",
+		"ru": "URL скопирован"
+	},
+	"ref_no_links_refs": {
+		"en": "No links yet. Use + Add Link.",
+		"ru": "Ссылок пока нет. Нажмите + Ссылка."
+	},
+	"ref_badge_sheets": {
+		"en": "Sheets",
+		"ru": "Sheets"
+	},
+	"ref_badge_docs": {
+		"en": "Docs",
+		"ru": "Docs"
+	},
+	"ref_badge_youtube": {
+		"en": "YouTube",
+		"ru": "YouTube"
+	},
+	"ref_badge_github": {
+		"en": "GitHub",
+		"ru": "GitHub"
+	},
+	"ref_badge_miro": {
+		"en": "Miro",
+		"ru": "Miro"
+	},
+	"ref_badge_web": {
+		"en": "Web",
+		"ru": "Web"
 	}
 }

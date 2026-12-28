@@ -338,7 +338,7 @@ func _build_dialogs() -> void:
 	var url_vbox: VBoxContainer = VBoxContainer.new()
 	url_vbox.add_theme_constant_override("separation", 6)
 	_url_title_edit = LineEdit.new()
-	_url_title_edit.placeholder_text = "Label / Title"
+	_url_title_edit.placeholder_text = Loc.t("gdd_url_title_ph")
 	url_vbox.add_child(_url_title_edit)
 	_url_value_edit = LineEdit.new()
 	_url_value_edit.placeholder_text = "https://..."

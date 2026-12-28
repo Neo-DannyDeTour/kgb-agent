@@ -2174,7 +2174,7 @@ func _merge_screenplay_full_payload(merged: Dictionary, payload: Dictionary) -> 
 ## Merges a legacy partial project payload into `merged`'s bible and active chapter.
 func _merge_partial_project_payload(merged: Dictionary, payload: Dictionary) -> void:
 	for top_k: String in ["title", "premise", "active_chapter_id", "bible", "script",
-			"beat_uid_seq", "entity_uid_seq"]:
+			"one_page_gdd", "beat_uid_seq", "entity_uid_seq"]:
 		if payload.has(top_k):
 			merged[top_k] = payload[top_k]
 	var active_ch: Dictionary = ProjectSchemaCls.get_active_chapter(merged)

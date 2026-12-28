@@ -260,30 +260,30 @@ func _test_main_lazy_tabs_and_return_visits() -> void:
 	var main_ui: Control = main_packed.instantiate() as Control
 	root.add_child(main_ui)
 	var tc: TabContainer = main_ui.get_node("RootVBox/ContentMargin/WorkspaceSplit/TabContainer") as TabContainer
-	_check(tc.get_tab_count() == 9, "MainController TabContainer has 9 tabs")
+	_check(tc.get_tab_count() == 10, "MainController TabContainer has 10 tabs")
 	_check(
 		not main_ui.is_processing() and not main_ui.is_physics_processing(),
 		"MainController idle processing remains disabled"
 	)
 	_check(bool(main_ui.call(&"is_tab_mounted", 0)), "TAB_PROJECTS (0) mounted at cold launch")
 	var hidden_deferred: bool = true
-	for i: int in range(1, 9):
+	for i: int in range(1, 10):
 		var ctrl: Control = tc.get_tab_control(i)
 		if bool(main_ui.call(&"is_tab_mounted", i)) or not bool(ctrl.get_meta(&"deferred_tab", false)):
 			hidden_deferred = false
-	_check(hidden_deferred, "Tabs 1..8 start as deferred placeholders")
+	_check(hidden_deferred, "Tabs 1..9 start as deferred placeholders")
 
 	var mounted_refs: Array[Control] = []
-	for i: int in range(9):
+	for i: int in range(10):
 		main_ui.call(&"select_tab", i)
 		_check(
-			bool(main_ui.call(&"is_tab_mounted", i)) and tc.get_tab_count() == 9,
-			"select_tab(%d) mounts tab and preserves tab_count == 9" % i
+			bool(main_ui.call(&"is_tab_mounted", i)) and tc.get_tab_count() == 10,
+			"select_tab(%d) mounts tab and preserves tab_count == 10" % i
 		)
 		mounted_refs.append(tc.get_tab_control(i))
 
 	var all_cached: bool = true
-	for i: int in range(9):
+	for i: int in range(10):
 		main_ui.call(&"select_tab", 0)
 		main_ui.call(&"select_tab", i)
 		if tc.get_tab_control(i) != mounted_refs[i]:
@@ -310,12 +310,12 @@ func _test_cross_tab_routing_before_mount() -> void:
 	var tc1: TabContainer = m1.get_node("RootVBox/ContentMargin/WorkspaceSplit/TabContainer") as TabContainer
 	var formula_beats: Array[int] = [1, 2]
 	_events.emit_signal(&"send_formula_to_studio", formula_beats, "propp", "Propp Note X")
-	var s1: Control = tc1.get_tab_control(1)
+	var s1: Control = tc1.get_tab_control(2)
 	var bank1_v: Variant = s1.call(&"_get_active_bank")
 	var bank1: Array = bank1_v if bank1_v is Array else []
 	var mission1: TextEdit = s1.get(&"_story_mission_edit") as TextEdit
 	_check(
-		bool(m1.call(&"is_tab_mounted", 1)) and tc1.current_tab == 1 and bank1.size() == 2
+		bool(m1.call(&"is_tab_mounted", 2)) and tc1.current_tab == 2 and bank1.size() == 2
 		and mission1.text.contains("Propp Note X"),
 		"send_formula_to_studio mounts Beat Studio and applies 2 beats + note once"
 	)
@@ -327,13 +327,13 @@ func _test_cross_tab_routing_before_mount() -> void:
 	root.add_child(m2)
 	var tc2: TabContainer = m2.get_node("RootVBox/ContentMargin/WorkspaceSplit/TabContainer") as TabContainer
 	_events.emit_signal(&"use_framework_in_studio", "campbell", "")
-	var s2: Control = tc2.get_tab_control(1)
+	var s2: Control = tc2.get_tab_control(2)
 	var fw_opt: OptionButton = s2.get(&"_framework_option") as OptionButton
 	var fw_meta: String = (
 		str(fw_opt.get_item_metadata(fw_opt.selected)) if fw_opt.selected >= 0 else ""
 	)
 	_check(
-		bool(m2.call(&"is_tab_mounted", 1)) and tc2.current_tab == 1 and fw_meta == "campbell",
+		bool(m2.call(&"is_tab_mounted", 2)) and tc2.current_tab == 2 and fw_meta == "campbell",
 		"use_framework_in_studio mounts Beat Studio and selects 'campbell'"
 	)
 	root.remove_child(m2)
@@ -348,10 +348,10 @@ func _test_cross_tab_routing_before_mount() -> void:
 	root.add_child(m3)
 	var tc3: TabContainer = m3.get_node("RootVBox/ContentMargin/WorkspaceSplit/TabContainer") as TabContainer
 	_events.emit_signal(&"add_beat_to_studio", 7)
-	var s3: Control = tc3.get_tab_control(1)
+	var s3: Control = tc3.get_tab_control(2)
 	var bank3_a: Array = s3.call(&"_get_active_bank") as Array
 	_check(
-		bool(m3.call(&"is_tab_mounted", 1)) and tc3.current_tab == 1 and bank3_a.size() == 1,
+		bool(m3.call(&"is_tab_mounted", 2)) and tc3.current_tab == 2 and bank3_a.size() == 1,
 		"add_beat_to_studio mounts Beat Studio and appends beat once"
 	)
 	_events.emit_signal(&"add_beat_to_studio", 8)
@@ -370,9 +370,9 @@ func _test_cross_tab_routing_before_mount() -> void:
 	root.add_child(m4)
 	var tc4: TabContainer = m4.get_node("RootVBox/ContentMargin/WorkspaceSplit/TabContainer") as TabContainer
 	_events.emit_signal(&"open_beat_in_library", 31)
-	var lib4: Control = tc4.get_tab_control(4)
+	var lib4: Control = tc4.get_tab_control(5)
 	_check(
-		bool(m4.call(&"is_tab_mounted", 4)) and tc4.current_tab == 4
+		bool(m4.call(&"is_tab_mounted", 5)) and tc4.current_tab == 5
 		and int(lib4.get(&"_selected_beat_id")) == 31,
 		"open_beat_in_library mounts 55 Beats tab and selects beat #31"
 	)
@@ -433,10 +433,10 @@ func _test_beats_library_deferred_sub_views() -> void:
 		bd_opt.item_count >= 8,
 		"BeatsLibraryTab populates timeline breakdowns on first switch to sub-view 1"
 	)
-	tab.call(&"_switch_sub_view", 2)
+	tab.call(&"_switch_sub_view", 3)
 	_check(
 		sources_vbox.get_child_count() > 0,
-		"BeatsLibraryTab populates video source cards on first switch to sub-view 2"
+		"BeatsLibraryTab populates video source cards on first switch to sub-view 3"
 	)
 	root.remove_child(tab)
 	tab.queue_free()

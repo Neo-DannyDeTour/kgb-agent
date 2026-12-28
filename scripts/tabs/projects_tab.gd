@@ -789,7 +789,7 @@ func _build_project_card(proj: Dictionary, starter_id: String = "") -> PanelCont
 func _on_open_starter_pressed() -> void:
 	var sid: String = DataStore.open_starter_project()
 	if not sid.is_empty():
-		Events.switch_main_tab.emit(1)
+		Events.switch_main_tab.emit(2)
 
 
 ## Prompts confirmation before overwriting the starter project and clearing its history.
@@ -881,13 +881,13 @@ func _on_create_open_pressed() -> void:
 	_first_ch_edit.text = ""
 	_premise_edit.text = ""
 	DataStore.set_active_project(proj_id)
-	Events.switch_main_tab.emit(1)
+	Events.switch_main_tab.emit(2)
 
 
 ## Opens an existing project in Beat Studio.
 func _on_open_project_pressed(proj_id: String) -> void:
 	DataStore.set_active_project(proj_id)
-	Events.switch_main_tab.emit(1)
+	Events.switch_main_tab.emit(2)
 
 
 ## Duplicates an existing project (list refreshes via DataStore project_created signal).
@@ -1180,7 +1180,7 @@ func _on_import_completed(res: Dictionary) -> void:
 			_pending_import_proposals = (prop_var as Dictionary).duplicate(true)
 			_review_dialog.open_with_proposals(_pending_import_proposals, _import_btn)
 			return
-		Events.switch_main_tab.emit(1)
+		Events.switch_main_tab.emit(2)
 
 
 ## Applies confirmed entity/tag extractions from an imported script in one undoable save.
@@ -1200,7 +1200,7 @@ func _on_import_sync_confirmed(approved: Dictionary) -> void:
 				created_arr.size(), int(stats.get("tags_added", 0)),
 				int(stats.get("beats_updated", 0))
 			]
-	Events.switch_main_tab.emit(1)
+	Events.switch_main_tab.emit(2)
 
 
 ## Clears pending import sync state when the user skips entity extraction after import.
@@ -1208,7 +1208,7 @@ func _on_import_sync_canceled() -> void:
 	_pending_import_project_id = ""
 	_pending_import_project = {}
 	_pending_import_proposals = {}
-	Events.switch_main_tab.emit(1)
+	Events.switch_main_tab.emit(2)
 
 
 ## Routes selections from the unified `Export ▾` card menu button.

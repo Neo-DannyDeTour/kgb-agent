@@ -385,7 +385,7 @@ static func _test_clickable_ctas_v22(root: Node, check_fn: Callable) -> void:
 		if cta != null:
 			cta.emit_signal(&"pressed")
 		check_fn.call(
-			hidden_init and shown_err and routed_tabs.has(8),
+			hidden_init and shown_err and routed_tabs.has(9),
 			"BeatStudioTab shows inline OpenSettingsBtn on error and routes to TAB_SETTINGS"
 		)
 		root.remove_child(bs)
@@ -404,7 +404,7 @@ static func _test_clickable_ctas_v22(root: Node, check_fn: Callable) -> void:
 		if cta != null:
 			cta.emit_signal(&"pressed")
 		check_fn.call(
-			hidden_init and shown_err and routed_tabs.has(8),
+			hidden_init and shown_err and routed_tabs.has(9),
 			"ScreenplayTab shows inline OpenSettingsBtn on error and routes to TAB_SETTINGS"
 		)
 		root.remove_child(sc)

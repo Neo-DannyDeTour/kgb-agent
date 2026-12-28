@@ -259,7 +259,7 @@ func _test_main_topbar_unclipped() -> void:
 		"Main TopBar stays unclipped (position.y >= 0) with ProjectsTab mounted"
 	)
 
-	main_ui.call(&"select_tab", 5)
+	main_ui.call(&"select_tab", 6)
 	await process_frame
 	await process_frame
 	_check(

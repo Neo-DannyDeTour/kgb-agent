@@ -88,7 +88,7 @@ static func _test_shortcuts_v22(root: Node, check_fn: Callable) -> void:
 		&"new_item", &"export",
 		&"duplicate_item", &"delete_item", &"zoom_in", &"zoom_out", &"zoom_reset",
 		&"tab_1", &"tab_2", &"tab_3", &"tab_4", &"tab_5",
-		&"tab_6", &"tab_7", &"tab_8", &"tab_9",
+		&"tab_6", &"tab_7", &"tab_8", &"tab_9", &"tab_10",
 		&"tab_next", &"tab_prev", &"cancel_or_clear", &"shortcut_help",
 		&"fmt_scene", &"fmt_action", &"fmt_character", &"fmt_paren",
 		&"fmt_dialogue", &"fmt_transition", &"fmt_note",
@@ -484,15 +484,15 @@ static func _test_main_unhandled_key_dispatch(root: Node, check_fn: Callable) ->
 		tab_container.current_tab == 0,
 		"Primary+1 switches to tab index 0 via InputMap"
 	)
-	main_inst.call(&"_unhandled_key_input", _make_key_event(KEY_2, KEY_2, true))
+	main_inst.call(&"_unhandled_key_input", _make_key_event(KEY_3, KEY_3, true))
 	check_fn.call(
-		tab_container.current_tab == 1,
-		"Primary+2 switches to tab index 1 via InputMap"
+		tab_container.current_tab == 2,
+		"Primary+3 switches to tab index 2 (BeatStudioTab) via InputMap"
 	)
 	main_inst.call(&"_unhandled_key_input", _make_key_event(KEY_TAB, KEY_NONE, false, true))
 	check_fn.call(
-		tab_container.current_tab == 2,
-		"Ctrl+Tab advances to tab index 2 (ScreenplayTab)"
+		tab_container.current_tab == 3,
+		"Ctrl+Tab advances to tab index 3 (ScreenplayTab)"
 	)
 
 	var modal_dlg: AcceptDialog = AcceptDialog.new()
@@ -500,14 +500,14 @@ static func _test_main_unhandled_key_dispatch(root: Node, check_fn: Callable) ->
 	modal_dlg.visible = true
 	main_inst.call(&"_unhandled_key_input", _make_key_event(KEY_1, KEY_1, true))
 	check_fn.call(
-		tab_container.current_tab == 2,
+		tab_container.current_tab == 3,
 		"Open modal dialog blocks global shortcuts in _unhandled_key_input"
 	)
 	modal_dlg.visible = false
 	main_inst.remove_child(modal_dlg)
 	modal_dlg.free()
 
-	var screenplay_tab: Control = tab_container.get_tab_control(2)
+	var screenplay_tab: Control = tab_container.get_tab_control(3)
 	var script_edit: CodeEdit = screenplay_tab.get(&"_script_edit") as CodeEdit
 	var search_edit: LineEdit = screenplay_tab.get(&"_search_edit") as LineEdit
 	if script_edit != null and ds != null:

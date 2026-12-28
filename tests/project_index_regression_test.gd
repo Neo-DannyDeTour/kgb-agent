@@ -237,16 +237,16 @@ func _test_benchmark_50_projects_and_tab_gating() -> void:
 		main_ui.get_node("RootVBox/ContentMargin/WorkspaceSplit/TabContainer") as TabContainer
 	)
 
-	# Mount BeatStudio(1), Screenplay(2), RefBoard(3) so they stay mounted when hidden
-	main_ui.call(&"select_tab", 1)
+	# Mount BeatStudio(2), Screenplay(3), RefBoard(4) so they stay mounted when hidden
 	main_ui.call(&"select_tab", 2)
 	main_ui.call(&"select_tab", 3)
+	main_ui.call(&"select_tab", 4)
 	await process_frame
 
 	var projects_tab: Control = tc.get_tab_control(0)
-	var beat_studio_tab: Control = tc.get_tab_control(1)
-	var screenplay_tab: Control = tc.get_tab_control(2)
-	var ref_board_tab: Control = tc.get_tab_control(3)
+	var beat_studio_tab: Control = tc.get_tab_control(2)
+	var screenplay_tab: Control = tc.get_tab_control(3)
+	var ref_board_tab: Control = tc.get_tab_control(4)
 
 	var active_proj: Dictionary = _data_store.call(&"load_project", active_pid) as Dictionary
 	var chs: Array = active_proj["chapters"] as Array
@@ -295,7 +295,7 @@ func _test_benchmark_50_projects_and_tab_gating() -> void:
 
 	# Switch to BeatStudioTab -> should reload once and clear _structure_dirty
 	var loads_bs_before: int = int(_data_store.get(&"_project_load_count"))
-	main_ui.call(&"select_tab", 1)
+	main_ui.call(&"select_tab", 2)
 	var loads_bs_delta: int = int(_data_store.get(&"_project_load_count")) - loads_bs_before
 	_check(
 		loads_bs_delta == 1 and not bool(beat_studio_tab.get(&"_structure_dirty")),
@@ -313,7 +313,7 @@ func _test_benchmark_50_projects_and_tab_gating() -> void:
 
 	# Switch to ScreenplayTab -> reloads once
 	var loads_sp_before: int = int(_data_store.get(&"_project_load_count"))
-	main_ui.call(&"select_tab", 2)
+	main_ui.call(&"select_tab", 3)
 	var loads_sp_delta: int = int(_data_store.get(&"_project_load_count")) - loads_sp_before
 	_check(
 		loads_sp_delta == 1 and not bool(screenplay_tab.get(&"_structure_dirty")),
@@ -322,7 +322,7 @@ func _test_benchmark_50_projects_and_tab_gating() -> void:
 
 	# Switch to RefBoardTab -> reloads once
 	var loads_rb_before: int = int(_data_store.get(&"_project_load_count"))
-	main_ui.call(&"select_tab", 3)
+	main_ui.call(&"select_tab", 4)
 	var loads_rb_delta: int = int(_data_store.get(&"_project_load_count")) - loads_rb_before
 	_check(
 		loads_rb_delta == 1 and not bool(ref_board_tab.get(&"_structure_dirty")),

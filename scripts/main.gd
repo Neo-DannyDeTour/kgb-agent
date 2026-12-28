@@ -1,17 +1,19 @@
-## Top-level application shell managing header status, language toggle, and 9 workspace tabs.
+## Top-level application shell managing header status, language toggle, and 10 workspace tabs.
 class_name MainController
 extends Control
 
 ## Tab index constants for the main workspace [TabContainer].
 const TAB_PROJECTS: int = 0
-const TAB_BEAT_STUDIO: int = 1
-const TAB_SCRIPT: int = 2
-const TAB_REF_BOARD: int = 3
-const TAB_55_BEATS: int = 4
-const TAB_PROPP_LAB: int = 5
-const TAB_FRAMEWORKS: int = 6
-const TAB_HISTORY: int = 7
-const TAB_SETTINGS: int = 8
+const TAB_ONE_PAGE_GDD: int = 1
+const TAB_BEAT_STUDIO: int = 2
+const TAB_SCRIPT: int = 3
+const TAB_REF_BOARD: int = 4
+const TAB_55_BEATS: int = 5
+const TAB_PROPP_LAB: int = 6
+const TAB_FRAMEWORKS_CRAFT: int = 7
+const TAB_FRAMEWORKS: int = 7
+const TAB_HISTORY: int = 8
+const TAB_SETTINGS: int = 9
 
 ## Preloaded application icon texture applied at runtime outside headless mode.
 const APP_ICON: Texture2D = preload("res://icon.png")
@@ -51,10 +53,10 @@ const UpdateInstallerCls = preload("res://scripts/data/update_installer.gd")
 ## Safe external URL launcher preload.
 const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
 
-## Ordered InputMap action names for direct tab switching (`tab_1` .. `tab_9`).
+## Ordered InputMap action names for direct tab switching (`tab_1` .. `tab_10`).
 const TAB_ACTIONS: Array[StringName] = [
 	&"tab_1", &"tab_2", &"tab_3", &"tab_4", &"tab_5",
-	&"tab_6", &"tab_7", &"tab_8", &"tab_9"
+	&"tab_6", &"tab_7", &"tab_8", &"tab_9", &"tab_10"
 ]
 
 ## InputMap actions routed directly to the active tab's `handle_shortcut_action()`.
@@ -71,6 +73,7 @@ const NON_TEXT_TAB_ACTIONS: Array[StringName] = [&"delete_item", &"duplicate_ite
 ## Ordered tab scene definitions (`[loc_key, scene_path]`).
 const TAB_DEFS: Array[Array] = [
 	["tab_projects", "res://scenes/tabs/projects_tab.tscn"],
+	["tab_one_page_gdd", "res://scenes/tabs/one_page_gdd_tab.tscn"],
 	["tab_beat_studio", "res://scenes/tabs/beat_studio_tab.tscn"],
 	["tab_script", "res://scenes/tabs/screenplay_tab.tscn"],
 	["tab_ref_board", "res://scenes/tabs/ref_board_tab.tscn"],
@@ -315,7 +318,7 @@ func _handle_global_shortcut(event: InputEventKey) -> bool:
 	return false
 
 
-## Handles direct (`tab_1..9` / `Ctrl+1..9`) and cyclic (`tab_next`/`tab_prev`) tab shortcuts.
+## Handles direct (`tab_1..10` / `Ctrl+1..9`) and cyclic (`tab_next`/`tab_prev`) tab shortcuts.
 func _handle_tab_switch_shortcut(event: InputEventKey) -> bool:
 	for idx: int in range(TAB_ACTIONS.size()):
 		if event.is_action_pressed(TAB_ACTIONS[idx], false, true):

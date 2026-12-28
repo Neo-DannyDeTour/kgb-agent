@@ -94,8 +94,8 @@ func _run_suite_async() -> void:
 	await process_frame
 
 	var tc: TabContainer = main_ui.get_node("RootVBox/ContentMargin/WorkspaceSplit/TabContainer") as TabContainer
-	var studio_tab: Control = main_ui.call(&"get_workspace_tab", 1) as Control
-	var script_tab: Control = main_ui.call(&"get_workspace_tab", 2) as Control
+	var studio_tab: Control = main_ui.call(&"get_workspace_tab", 2) as Control
+	var script_tab: Control = main_ui.call(&"get_workspace_tab", 3) as Control
 	var script_edit: CodeEdit = script_tab.get(&"_script_edit") as CodeEdit
 	var seq_edit: LineEdit = script_tab.get(&"_seq_edit") as LineEdit
 	var title_edit: LineEdit = script_tab.get(&"_title_edit") as LineEdit
@@ -270,36 +270,36 @@ func _run_suite_async() -> void:
 		"ScreenplayTab full save does not overwrite newer BeatStudioTab story_text"
 	)
 
-	# --- AC 4 & 5: Split-mode Ctrl+Tab and Ctrl+Shift+Tab cycling across all 9 tabs ---
-	main_ui.call(&"select_tab", 1) # Start at TAB_BEAT_STUDIO (1)
+	# --- AC 4 & 5: Split-mode Ctrl+Tab and Ctrl+Shift+Tab cycling across all 10 tabs ---
+	main_ui.call(&"select_tab", 2) # Start at TAB_BEAT_STUDIO (2)
 	var forward_visited: Array[int] = []
-	for _i: int in range(9):
+	for _i: int in range(10):
 		main_ui.call(&"_unhandled_key_input", _make_ctrl_tab_event(false))
 		var is_script_focused: bool = bool(main_ui.get(&"_split_script_focused"))
-		forward_visited.append(2 if is_script_focused else tc.current_tab)
+		forward_visited.append(3 if is_script_focused else tc.current_tab)
 	_check(
-		forward_visited == [2, 3, 4, 5, 6, 7, 8, 0, 1],
-		"Ctrl+Tab in split mode visits all tabs [2,3,4,5,6,7,8,0,1] (got %s)" % str(forward_visited)
+		forward_visited == [3, 4, 5, 6, 7, 8, 9, 0, 1, 2],
+		"Ctrl+Tab in split mode visits all tabs [3,4,5,6,7,8,9,0,1,2] (got %s)" % str(forward_visited)
 	)
 
-	main_ui.call(&"select_tab", 3) # Start at TAB_REF_BOARD (3)
+	main_ui.call(&"select_tab", 4) # Start at TAB_REF_BOARD (4)
 	var backward_visited: Array[int] = []
-	for _i: int in range(9):
+	for _i: int in range(10):
 		main_ui.call(&"_unhandled_key_input", _make_ctrl_tab_event(true))
 		var is_script_focused: bool = bool(main_ui.get(&"_split_script_focused"))
-		backward_visited.append(2 if is_script_focused else tc.current_tab)
+		backward_visited.append(3 if is_script_focused else tc.current_tab)
 	_check(
-		backward_visited == [2, 1, 0, 8, 7, 6, 5, 4, 3],
-		"Ctrl+Shift+Tab in split mode visits all tabs [2,1,0,8,7,6,5,4,3] (got %s)" % str(backward_visited)
+		backward_visited == [3, 2, 1, 0, 9, 8, 7, 6, 5, 4],
+		"Ctrl+Shift+Tab in split mode visits all tabs [3,2,1,0,9,8,7,6,5,4] (got %s)" % str(backward_visited)
 	)
 
 	# Non-split mode Ctrl+Tab / Ctrl+Shift+Tab regression check
 	main_ui.call(&"set_split_mode", false, true)
-	main_ui.call(&"select_tab", 1)
+	main_ui.call(&"select_tab", 2)
 	main_ui.call(&"_unhandled_key_input", _make_ctrl_tab_event(false))
-	_check(tc.current_tab == 2, "Non-split Ctrl+Tab advances from tab 1 to tab 2")
+	_check(tc.current_tab == 3, "Non-split Ctrl+Tab advances from tab 2 to tab 3")
 	main_ui.call(&"_unhandled_key_input", _make_ctrl_tab_event(true))
-	_check(tc.current_tab == 1, "Non-split Ctrl+Shift+Tab returns from tab 2 to tab 1")
+	_check(tc.current_tab == 2, "Non-split Ctrl+Shift+Tab returns from tab 3 to tab 2")
 
 	# Cleanup
 	root.remove_child(main_ui)

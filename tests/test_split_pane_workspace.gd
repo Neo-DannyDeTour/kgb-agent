@@ -103,11 +103,11 @@ func _run_all_tests() -> void:
 
 	_check(ws_split != null and tc != null and dock != null, "WorkspaceSplit, TabContainer, and SecondaryDock exist")
 	_check(not dock.visible and not bool(main_ui.call(&"is_split_mode_active")), "Split mode starts disabled when setting is false")
-	_check(tc.get_tab_count() == 9, "TabContainer has 9 tabs before split")
+	_check(tc.get_tab_count() == 10, "TabContainer has 10 tabs before split")
 
 	# Test 1: Activate split mode, verify single-instance live reparenting & compact layout
-	main_ui.call(&"select_tab", 2) # Mount Script tab first
-	var script_before: Control = main_ui.call(&"get_workspace_tab", 2) as Control
+	main_ui.call(&"select_tab", 3) # Mount Script tab first
+	var script_before: Control = main_ui.call(&"get_workspace_tab", 3) as Control
 	var script_edit: CodeEdit = script_before.get(&"_script_edit") as CodeEdit
 	var preview_panel: PanelContainer = script_before.get(&"_preview_panel") as PanelContainer
 	var preview_btn: Button = script_before.get(&"_preview_toggle_btn") as Button
@@ -122,16 +122,16 @@ func _run_all_tests() -> void:
 	main_ui.call(&"set_split_mode", true, true)
 	_check(bool(main_ui.call(&"is_split_mode_active")), "set_split_mode(true) activates split view")
 	_check(dock.visible and split_btn.button_pressed, "SecondaryDock visible and SplitViewBtn pressed")
-	_check(tc.current_tab == 1, "Left pane displays TAB_BEAT_STUDIO (1)")
-	_check(tc.get_tab_count() == 9, "TabContainer preserves 9 slots via placeholder while docked")
-	var script_docked: Control = main_ui.call(&"get_workspace_tab", 2) as Control
+	_check(tc.current_tab == 2, "Left pane displays TAB_BEAT_STUDIO (2)")
+	_check(tc.get_tab_count() == 10, "TabContainer preserves 10 slots via placeholder while docked")
+	var script_docked: Control = main_ui.call(&"get_workspace_tab", 3) as Control
 	_check(script_docked == script_before, "Live ScreenplayTab instance is reused (no duplicate)")
 	_check(script_docked.get_parent() == dock and script_docked.visible, "ScreenplayTab reparented into SecondaryDock and visible")
 	_check(script_edit.text.contains("UNSAVED EDIT LINE"), "Unsaved edits preserved when activating split view")
 	_check(not preview_panel.visible, "PreviewPanel auto-collapses when docked in split mode")
 
 	# Check compact minimum widths fit inside 1200x740
-	var studio_tab: Control = main_ui.call(&"get_workspace_tab", 1) as Control
+	var studio_tab: Control = main_ui.call(&"get_workspace_tab", 2) as Control
 	var matrix_pane: Control = studio_tab.get(&"_matrix_pane") as Control
 	var bank_pane: Control = studio_tab.get(&"_bank_pane") as Control
 	var outline_panel: Control = script_docked.get(&"_outline_panel") as Control
@@ -158,7 +158,7 @@ func _run_all_tests() -> void:
 		_check(seq_edit.text == "0110", "Clicking Open in Script loads SEQ. 0110 (got '%s')" % seq_edit.text)
 		_check(title_edit.text == "Midpoint Reveal", "Clicking Open in Script loads beat title (got '%s')" % title_edit.text)
 		_check(script_edit.text.contains("The door groans open."), "Clicking Open in Script loads Fountain body")
-		_check(tc.current_tab == 1, "Left pane remains on Beat Studio while in split mode")
+		_check(tc.current_tab == 2, "Left pane remains on Beat Studio while in split mode")
 
 	# Test 3: Open in Table in ScreenplayTab switches chapter, selects cell, and scrolls in BeatStudioTab
 	_events.emit_signal(&"open_beat_in_script", pid, ch2_id, "a0_r0_c0", "b_sp_3")
@@ -257,7 +257,7 @@ func _run_all_tests() -> void:
 	main_ui.call(&"set_split_mode", false, true)
 	_check(not bool(main_ui.call(&"is_split_mode_active")), "set_split_mode(false) closes split view")
 	_check(not dock.visible and not split_btn.button_pressed, "SecondaryDock hidden and SplitViewBtn unpressed")
-	_check(tc.get_tab_count() == 9 and tc.get_tab_control(2) == script_before, "ScreenplayTab reparented back to TabContainer index 2")
+	_check(tc.get_tab_count() == 10 and tc.get_tab_control(3) == script_before, "ScreenplayTab reparented back to TabContainer index 3")
 	_check(script_edit.text.contains("KEEP ACROSS UNSPLIT"), "Unsaved edits preserved when closing split view")
 	_check(preview_panel.visible, "PreviewPanel visibility restored when leaving split mode")
 
@@ -265,10 +265,10 @@ func _run_all_tests() -> void:
 	var k_tab4: InputEventKey = InputEventKey.new()
 	k_tab4.pressed = true
 	k_tab4.ctrl_pressed = true
-	k_tab4.keycode = KEY_4
-	k_tab4.physical_keycode = KEY_4
+	k_tab4.keycode = KEY_5
+	k_tab4.physical_keycode = KEY_5
 	main_ui.call(&"_unhandled_key_input", k_tab4)
-	_check(tc.current_tab == 3, "Ctrl+4 switches to tab index 3 (Ref Board)")
+	_check(tc.current_tab == 4, "Ctrl+5 switches to tab index 4 (Ref Board)")
 
 	# Focus a LineEdit and verify Ctrl+1 does NOT hijack text input
 	var tmp_edit: LineEdit = LineEdit.new()
@@ -280,7 +280,7 @@ func _run_all_tests() -> void:
 	k_tab1.keycode = KEY_1
 	k_tab1.physical_keycode = KEY_1
 	main_ui.call(&"_unhandled_key_input", k_tab1)
-	_check(tc.current_tab == 3, "Ctrl+1 does not switch tabs while LineEdit owns focus")
+	_check(tc.current_tab == 4, "Ctrl+1 does not switch tabs while LineEdit owns focus")
 	tmp_edit.release_focus()
 	main_ui.remove_child(tmp_edit)
 	tmp_edit.queue_free()
@@ -445,41 +445,41 @@ func _test_split_keyboard_workflows(
 		"Ctrl+\\ enabling split mode leaves focus on a visible focusable control (owner=%s)" % str(owner_after_ctrl_on)
 	)
 
-	# Cyclic Ctrl+Tab from TAB_BEAT_STUDIO (1) visits docked TAB_SCRIPT (2) and all primary tabs
+	# Cyclic Ctrl+Tab from TAB_BEAT_STUDIO (2) visits docked TAB_SCRIPT (3) and all primary tabs
 	var k_next: InputEventKey = _make_key(KEY_TAB, true, false)
 	var k_prev: InputEventKey = _make_key(KEY_TAB, true, true)
-	var expected_forward: Array[int] = [2, 3, 4, 5, 6, 7, 8, 0, 1]
+	var expected_forward: Array[int] = [3, 4, 5, 6, 7, 8, 9, 0, 1, 2]
 	var forward_actual: Array[int] = []
 	for _i: int in range(expected_forward.size()):
 		main_ui.call(&"_unhandled_key_input", k_next)
 		var is_script_focused: bool = bool(main_ui.get(&"_split_script_focused"))
-		forward_actual.append(2 if is_script_focused else tc.current_tab)
+		forward_actual.append(3 if is_script_focused else tc.current_tab)
 	_check(
 		forward_actual == expected_forward,
 		"Ctrl+Tab in split mode visits docked TAB_SCRIPT and cycles all tabs (%s)" % str(forward_actual)
 	)
 
-	# Cyclic Ctrl+Shift+Tab from TAB_REF_BOARD (3) visits docked TAB_SCRIPT (2) then TAB_BEAT_STUDIO (1)
-	main_ui.call(&"select_tab", 3)
+	# Cyclic Ctrl+Shift+Tab from TAB_REF_BOARD (4) visits docked TAB_SCRIPT (3) then TAB_BEAT_STUDIO (2)
+	main_ui.call(&"select_tab", 4)
 	main_ui.call(&"_unhandled_key_input", k_prev)
 	var prev_first_is_script: bool = bool(main_ui.get(&"_split_script_focused"))
 	main_ui.call(&"_unhandled_key_input", k_prev)
 	_check(
-		prev_first_is_script and tc.current_tab == 1,
-		"Ctrl+Shift+Tab from TAB_REF_BOARD (3) visits TAB_SCRIPT (2) then TAB_BEAT_STUDIO (1) (got %d)" % tc.current_tab
+		prev_first_is_script and tc.current_tab == 2,
+		"Ctrl+Shift+Tab from TAB_REF_BOARD (4) visits TAB_SCRIPT (3) then TAB_BEAT_STUDIO (2) (got %d)" % tc.current_tab
 	)
 
-	# Direct Ctrl+3 focuses the docked ScreenplayTab without switching left pane
-	var script_docked: Control = main_ui.call(&"get_workspace_tab", 2) as Control
-	var studio_tab: Control = main_ui.call(&"get_workspace_tab", 1) as Control
-	main_ui.call(&"_unhandled_key_input", _make_key(KEY_3, true, false))
+	# Direct Ctrl+4 focuses the docked ScreenplayTab without switching left pane
+	var script_docked: Control = main_ui.call(&"get_workspace_tab", 3) as Control
+	var studio_tab: Control = main_ui.call(&"get_workspace_tab", 2) as Control
+	main_ui.call(&"_unhandled_key_input", _make_key(KEY_4, true, false))
 	await process_frame
 	var owner_ctrl3: Control = root.gui_get_focus_owner()
 	_check(
-		tc.current_tab == 1
+		tc.current_tab == 2
 		and owner_ctrl3 != null
 		and (owner_ctrl3 == script_docked or script_docked.is_ancestor_of(owner_ctrl3)),
-		"Ctrl+3 in split mode focuses docked ScreenplayTab without switching left pane"
+		"Ctrl+4 in split mode focuses docked ScreenplayTab without switching left pane"
 	)
 
 	# Escape in docked ScreenplayTab clears search and preserves BeatStudioTab selection and kb drag

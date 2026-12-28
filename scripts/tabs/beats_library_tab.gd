@@ -7,6 +7,7 @@ const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
 
 const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
 const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
+const PacingAnalyticsViewCls = preload("res://scripts/ui/pacing_analytics_view.gd")
 
 ## Currently selected beat ID in the 55 Beats Catalog (`1..55`).
 var _selected_beat_id: int = 1
@@ -142,7 +143,7 @@ var _sources_populated: bool = false
 @onready var _timeline_editor: BeatTimelineEditor = $MainVBox/SubViewTabs/TimelineView
 
 ## Dedicated Pacing Analytics sub-view supporting Valve and Indie modes.
-@onready var _pacing_view: PacingAnalyticsView = $MainVBox/SubViewTabs/PacingView
+@onready var _pacing_view: PacingAnalyticsViewCls = $MainVBox/SubViewTabs/PacingView
 
 ## Title label inside Video Sources & Credits sub-view.
 @onready var _sources_title_label: Label = (

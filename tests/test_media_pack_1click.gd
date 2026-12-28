@@ -160,14 +160,11 @@ func _test_progress_and_cleanup_helpers() -> void:
 
 
 func _test_pending_loc_json() -> void:
-	var path: String = "res://tools/loc_pending_media_pack.json"
-	_check(FileAccess.file_exists(path), "tools/loc_pending_media_pack.json exists")
-	var text: String = FileAccess.get_file_as_string(path)
-	var parsed: Variant = JSON.parse_string(text)
-	_check(parsed is Dictionary, "loc_pending_media_pack.json parses as Dictionary")
-	if not (parsed is Dictionary):
+	var loc_v2: GDScript = ResourceLoader.load("res://scripts/ui/loc_v2.gd") as GDScript
+	_check(loc_v2 != null, "scripts/ui/loc_v2.gd loads")
+	if loc_v2 == null:
 		return
-	var dict: Dictionary = parsed as Dictionary
+	var dict: Dictionary = loc_v2.get(&"STRINGS_V2") as Dictionary
 	var expected_keys: Array[String] = [
 		"install_media_pack_btn", "cancel_media_pack_btn",
 		"media_pack_checking_release", "media_pack_downloading_fmt",
@@ -184,7 +181,7 @@ func _test_pending_loc_json() -> void:
 				not str(entry.get("en", "")).strip_edges().is_empty()
 				and not str(entry.get("ru", "")).strip_edges().is_empty()
 			)
-		_check(ok, "loc_pending_media_pack.json has valid EN/RU for '%s'" % k)
+		_check(ok, "loc_v2.gd has valid EN/RU for '%s'" % k)
 
 
 func _test_video_clip_player_1click_ui_and_flows() -> void:

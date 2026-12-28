@@ -2511,7 +2511,7 @@ func _build_link_dialog() -> void:
 	title_lbl.text = _loc_t("ref_link_title_lbl", "Title")
 	vbox.add_child(title_lbl)
 	_link_title_edit = LineEdit.new()
-	_link_title_edit.placeholder_text = "Design Sheet"
+	_link_title_edit.placeholder_text = Loc.t("ref_link_title_ph")
 	vbox.add_child(_link_title_edit)
 
 	var url_lbl: Label = Label.new()

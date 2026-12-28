@@ -216,7 +216,7 @@ static func _test_about_and_banner_in_main(root: Node, check_fn: Callable) -> vo
 		"Closing AboutDialog restores keyboard focus to AboutBtn"
 	)
 
-	main_inst.call(&"select_tab", 8)
+	main_inst.call(&"select_tab", 9)
 	var about_help_btn: Button = main_inst.find_child("AboutHelpBtn", true, false) as Button
 	if about_help_btn != null:
 		about_help_btn.grab_focus()
