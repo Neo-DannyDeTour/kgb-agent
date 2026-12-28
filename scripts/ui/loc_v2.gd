@@ -679,6 +679,10 @@ const STRINGS_V2: Dictionary = {
 		"en": "(No filled beats available)",
 		"ru": "(Нет заполненных битов)"
 	},
+	"outgoing_links_target_fmt": {
+		"en": "Ch %d · %s",
+		"ru": "Гл. %d · %s"
+	},
 	"outgoing_links_up_tip": {
 		"en": "Move link up",
 		"ru": "Поднять переход выше"

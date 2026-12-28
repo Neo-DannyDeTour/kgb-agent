@@ -2,12 +2,16 @@
 class_name BeatLinksEditor
 extends VBoxContainer
 
-## Data model preloads (acyclic).
+## Data model and focus lifecycle preloads (acyclic).
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
 
-## Ordered list of outgoing link dictionaries (`{target, label, condition}`).
+## Ordered list of outgoing link dictionaries (`{target, label, condition, _row_key}`).
 var _links: Array[Dictionary] = []
+
+## Monotonic counter generating unique per-row FocusLifecycle keys (even for duplicate targets).
+var _next_row_id: int = 0
 
 ## Available target beats across all project chapters.
 var _target_options: Array[Dictionary] = []
@@ -51,6 +55,7 @@ func setup(
 	_current_beat_uid = current_beat_uid.strip_edges()
 	_build_target_options(project)
 	_links.clear()
+	_next_row_id = 0
 	for link_d: Dictionary in ProjectSchemaCls.normalize_cell_links(raw_links):
 		var raw_target: String = str(link_d.get("target", "")).strip_edges()
 		if raw_target.is_empty():
@@ -58,14 +63,14 @@ func setup(
 		_links.append({
 			"target": _canonicalize_target(raw_target),
 			"label": str(link_d.get("label", "")).strip_edges(),
-			"condition": str(link_d.get("condition", "")).strip_edges()
+			"condition": str(link_d.get("condition", "")).strip_edges(),
+			"_row_key": _alloc_row_key()
 		})
 	_filter_query = ""
 	if _filter_edit != null:
 		_filter_edit.text = ""
 	_expanded = not _links.is_empty()
 	apply_localization()
-	_rebuild_rows()
 
 
 ## Returns normalized outgoing links (`target`, `label`, `condition`) in display order.
@@ -88,7 +93,8 @@ func add_link(target: String = "", label: String = "", condition: String = "") -
 	_links.append({
 		"target": clean_target,
 		"label": label.strip_edges(),
-		"condition": condition.strip_edges()
+		"condition": condition.strip_edges(),
+		"_row_key": _alloc_row_key()
 	})
 	_expanded = true
 	_update_header_text()
@@ -120,22 +126,28 @@ func move_link(from_index: int, to_index: int) -> void:
 func update_link_at(index: int, target: String, label: String, condition: String) -> void:
 	if index < 0 or index >= _links.size():
 		return
+	var row_key: String = str(_links[index].get("_row_key", ""))
+	if row_key.is_empty():
+		row_key = _alloc_row_key()
 	_links[index] = {
 		"target": _canonicalize_target(target.strip_edges()),
 		"label": label.strip_edges(),
-		"condition": condition.strip_edges()
+		"condition": condition.strip_edges(),
+		"_row_key": row_key
 	}
 	_rebuild_rows()
 
 
-## Applies EN/RU localized strings to header, buttons, filter, and existing rows.
+## Applies EN/RU localized strings to header, buttons, filter, target options, and existing rows.
 func apply_localization() -> void:
+	_refresh_target_option_labels()
 	if _toggle_btn == null:
 		return
 	_update_header_text()
 	_add_btn.text = Loc.t("outgoing_links_add_btn")
 	_filter_edit.placeholder_text = Loc.t("outgoing_links_filter_ph")
 	_empty_hint_label.text = Loc.t("outgoing_links_empty_hint")
+	_rebuild_rows()
 
 
 ## Builds header row, collapsible body, target filter, empty hint, and rows container.
@@ -188,7 +200,6 @@ func _update_header_text() -> void:
 func _build_target_options(project: Dictionary) -> void:
 	_target_options.clear()
 	var beats: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(project, "")
-	var lang: String = DataStore.language if DataStore != null else "en"
 	for b_dict: Dictionary in beats:
 		var ch_id: String = str(b_dict.get("chapter_id", "")).strip_edges()
 		var ch_num: int = maxi(1, int(b_dict.get("chapter_num", 1)))
@@ -198,20 +209,44 @@ func _build_target_options(project: Dictionary) -> void:
 			continue
 		var custom_title: String = str(b_dict.get("custom_title", "")).strip_edges()
 		var beat_ids: Array[int] = _to_int_array(b_dict.get("beat_ids"))
-		var heading: String = ScreenplayModelCls.format_beat_heading(
-			seq, custom_title, beat_ids, lang
-		)
-		var display: String = "Ch %d · %s" % [ch_num, heading]
 		var target_key: String = "%s::%s" % [ch_id, uid]
 		_target_options.append({
 			"target": target_key,
-			"label": display,
+			"label": "",
 			"chapter_id": ch_id,
 			"chapter_num": ch_num,
 			"beat_uid": uid,
 			"seq_code": seq,
-			"search_text": ("%s %s %s %s" % [display, ch_id, uid, seq]).to_lower()
+			"custom_title": custom_title,
+			"beat_ids": beat_ids,
+			"search_text": ""
 		})
+	_refresh_target_option_labels()
+
+
+## Reformats `_target_options` labels and search text for the active `DataStore.language`.
+func _refresh_target_option_labels() -> void:
+	var lang: String = DataStore.language if DataStore != null else "en"
+	var target_fmt: String = Loc.t("outgoing_links_target_fmt")
+	for opt: Dictionary in _target_options:
+		var ch_id: String = str(opt.get("chapter_id", ""))
+		var ch_num: int = maxi(1, int(opt.get("chapter_num", 1)))
+		var uid: String = str(opt.get("beat_uid", ""))
+		var seq: String = str(opt.get("seq_code", ""))
+		var custom_title: String = str(opt.get("custom_title", ""))
+		var beat_ids: Array[int] = _to_int_array(opt.get("beat_ids"))
+		var heading: String = ScreenplayModelCls.format_beat_heading(
+			seq, custom_title, beat_ids, lang
+		)
+		var display: String = target_fmt % [ch_num, heading]
+		opt["label"] = display
+		opt["search_text"] = ("%s %s %s %s" % [display, ch_id, uid, seq]).to_lower()
+
+
+## Allocates a unique internal row key for FocusLifecycle tracking.
+func _alloc_row_key() -> String:
+	_next_row_id += 1
+	return "link_%d" % _next_row_id
 
 
 ## Resolves shorthand link targets (`beat_uid`, `seq_code`) to canonical `chapter_id::beat_uid`.
@@ -250,6 +285,7 @@ func _pick_default_target() -> String:
 func _rebuild_rows() -> void:
 	if _rows_vbox == null:
 		return
+	var focus_state: Dictionary = FocusLifecycleCls.capture_list_focus(_rows_vbox)
 	for child: Node in _rows_vbox.get_children():
 		_rows_vbox.remove_child(child)
 		child.queue_free()
@@ -259,11 +295,13 @@ func _rebuild_rows() -> void:
 	_update_header_text()
 	for idx: int in range(_links.size()):
 		_rows_vbox.add_child(_build_link_row(idx))
+	FocusLifecycleCls.restore_list_focus(_rows_vbox, focus_state, _add_btn)
 
 
 ## Builds one editable link row with target selector, reorder buttons, remove, label, condition.
 func _build_link_row(idx: int) -> PanelContainer:
 	var link_d: Dictionary = _links[idx]
+	var row_key: String = str(link_d.get("_row_key", "link_%d" % idx))
 	var cur_target: String = str(link_d.get("target", "")).strip_edges()
 	var card: PanelContainer = PanelContainer.new()
 	card.add_theme_stylebox_override(
@@ -281,9 +319,11 @@ func _build_link_row(idx: int) -> PanelContainer:
 	var target_opt: OptionButton = OptionButton.new()
 	target_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	target_opt.clip_text = true
+	target_opt.fit_to_longest_item = false
 	target_opt.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_populate_target_dropdown(target_opt, cur_target)
 	target_opt.item_selected.connect(_on_row_target_selected.bind(idx, target_opt))
+	FocusLifecycleCls.tag_list_control(target_opt, row_key, "target")
 	top_row.add_child(target_opt)
 
 	var up_btn: Button = Button.new()
@@ -291,6 +331,7 @@ func _build_link_row(idx: int) -> PanelContainer:
 	up_btn.disabled = (idx == 0)
 	up_btn.tooltip_text = Loc.t("outgoing_links_up_tip")
 	up_btn.pressed.connect(func() -> void: move_link(idx, idx - 1))
+	FocusLifecycleCls.tag_list_control(up_btn, row_key, "move_up")
 	top_row.add_child(up_btn)
 
 	var down_btn: Button = Button.new()
@@ -298,6 +339,7 @@ func _build_link_row(idx: int) -> PanelContainer:
 	down_btn.disabled = (idx >= _links.size() - 1)
 	down_btn.tooltip_text = Loc.t("outgoing_links_down_tip")
 	down_btn.pressed.connect(func() -> void: move_link(idx, idx + 1))
+	FocusLifecycleCls.tag_list_control(down_btn, row_key, "move_down")
 	top_row.add_child(down_btn)
 
 	var rm_btn: Button = Button.new()
@@ -305,6 +347,7 @@ func _build_link_row(idx: int) -> PanelContainer:
 	rm_btn.tooltip_text = Loc.t("outgoing_links_remove_tip")
 	_style_remove_button(rm_btn)
 	rm_btn.pressed.connect(func() -> void: remove_link_at(idx))
+	FocusLifecycleCls.tag_list_control(rm_btn, row_key, "remove")
 	top_row.add_child(rm_btn)
 
 	var fields_row: HBoxContainer = HBoxContainer.new()
@@ -316,6 +359,7 @@ func _build_link_row(idx: int) -> PanelContainer:
 	label_edit.placeholder_text = Loc.t("outgoing_links_label_ph")
 	label_edit.text = str(link_d.get("label", ""))
 	label_edit.text_changed.connect(_on_row_label_changed.bind(idx))
+	FocusLifecycleCls.tag_list_control(label_edit, row_key, "label")
 	fields_row.add_child(label_edit)
 
 	var cond_edit: LineEdit = LineEdit.new()
@@ -323,6 +367,7 @@ func _build_link_row(idx: int) -> PanelContainer:
 	cond_edit.placeholder_text = Loc.t("outgoing_links_cond_ph")
 	cond_edit.text = str(link_d.get("condition", ""))
 	cond_edit.text_changed.connect(_on_row_condition_changed.bind(idx))
+	FocusLifecycleCls.tag_list_control(cond_edit, row_key, "condition")
 	fields_row.add_child(cond_edit)
 
 	return card
