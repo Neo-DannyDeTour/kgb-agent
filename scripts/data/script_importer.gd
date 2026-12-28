@@ -190,7 +190,7 @@ static func parse_markdown(text: String, fallback_title: String = "Imported Outl
 	var collected: Dictionary = _collect_markdown_chapters(lines, chapter_level)
 	var raw_chapters: Array[Dictionary] = collected["chapters"]
 	var premise: String = str(collected.get("premise", ""))
-	return _build_project_from_chapters(proj_title, title_page, raw_chapters, {}, premise)
+	return _build_project_from_chapters(proj_title, title_page, raw_chapters, premise)
 
 
 ## Parses a `SEQ. <code> — <title>` heading line into `{seq_code, title}`.
@@ -495,7 +495,6 @@ static func _build_project_from_chapters(
 	title: String,
 	title_page: Dictionary,
 	raw_chapters: Array[Dictionary],
-	out_proposals: Dictionary = {},
 	premise: String = ""
 ) -> Dictionary:
 	var first_title: String = "Chapter 1"
@@ -577,11 +576,7 @@ static func _build_project_from_chapters(
 		project["chapters"] = out_chapters
 		var first_ch: Dictionary = out_chapters[0]
 		project["active_chapter_id"] = str(first_ch.get("id", "ch_1"))
-	var normalized: Dictionary = ProjectSchemaCls.normalize_project(project)
-	var extracted: Dictionary = PostGenExtractorCls.extract_from_imported_project(normalized)
-	for k_var: Variant in extracted.keys():
-		out_proposals[k_var] = extracted[k_var]
-	return normalized
+	return ProjectSchemaCls.normalize_project(project)
 
 
 ## Computes act count, rows, and whether explicit `### Act N` placement is active for a chapter.

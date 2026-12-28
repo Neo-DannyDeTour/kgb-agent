@@ -142,6 +142,35 @@ static func make_unique_slug(
 	return "%s_%d" % [base, suffix]
 
 
+## Builds a `{normalized_slug: true}` set from `entities` (optionally ignoring `exclude_id`).
+static func build_used_slug_set(entities: Array, exclude_id: String = "") -> Dictionary:
+	var used: Dictionary = {}
+	for item_var: Variant in entities:
+		if not (item_var is Dictionary):
+			continue
+		var ent: Dictionary = item_var
+		var eid: String = str(ent.get("id", "")).strip_edges()
+		if not exclude_id.is_empty() and eid == exclude_id:
+			continue
+		var slug: String = str(ent.get("slug", "")).strip_edges().to_lower()
+		if not slug.is_empty():
+			used[slug] = true
+	return used
+
+
+## Generates a unique lowercase `[a-z0-9_]` slug not already present in `used_slugs`.
+static func make_unique_slug_from_set(base_text: String, used_slugs: Dictionary) -> String:
+	var base: String = sanitize_slug(base_text)
+	if base.is_empty():
+		base = "entity"
+	if not used_slugs.has(base):
+		return base
+	var suffix: int = 2
+	while used_slugs.has("%s_%d" % [base, suffix]):
+		suffix += 1
+	return "%s_%d" % [base, suffix]
+
+
 ## Allocates and returns the next immutable entity ID (`ent_<n>`), incrementing `entity_uid_seq`.
 static func next_entity_uid(project: Dictionary) -> String:
 	var seq: int = maxi(1, int(project.get("entity_uid_seq", 1)))
