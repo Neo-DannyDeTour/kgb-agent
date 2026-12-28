@@ -759,13 +759,19 @@ static func build_project_page_cache(
 				continue
 			var coord: String = str(coord_var)
 			var buid: String = str(cell.get("beat_uid", ""))
-			var skey: String = "%s::%s" % [ch_id, buid]
 			var cache_key: String = "%s::%s" % [ch_id, buid if not buid.is_empty() else coord]
 			if beat_lines.has(cache_key):
 				cache_key = "%s::%s" % [ch_id, coord]
-			var script_body: String = _get_beat_script_text(beat_scripts, skey)
-			var notes: String = str(cell.get("notes", "")).strip_edges()
-			var unified_body: String = script_body if not script_body.is_empty() else notes
+			var resolved: Dictionary = resolve_beat_content(
+				{
+					"chapter_id": ch_id,
+					"beat_uid": buid,
+					"synopsis": cell.get("synopsis", ""),
+					"notes": cell.get("notes", "")
+				},
+				beat_scripts
+			)
+			var unified_body: String = str(resolved.get("unified_body", ""))
 			var lines: int = estimate_beat_print_lines(unified_body)
 			beat_lines[cache_key] = lines
 			total_lines += lines

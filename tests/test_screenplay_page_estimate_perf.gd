@@ -17,6 +17,7 @@ func _process(_delta: float) -> bool:
 	_ran = true
 	print("=== Screenplay Incremental Page-Estimate Test & Benchmark Suite ===")
 	_test_model_helpers_and_cache_builder()
+	_test_synopsis_fallback_and_precedence()
 	_test_tab_parity_live_commit_and_notes_fallback()
 	_test_tab_scope_search_full_mode_and_ai_patch()
 	_test_missing_and_duplicate_beat_uid()
@@ -87,6 +88,108 @@ func _test_model_helpers_and_cache_builder() -> void:
 		and (cache_ch1["beat_lines"] as Dictionary).size() == 4,
 		"build_project_page_cache matches estimate_project_pages for all and chapter scopes"
 	)
+
+
+## Verifies synopsis-only beats, synopsis-over-notes precedence, and empty-script commit fallback.
+func _test_synopsis_fallback_and_precedence() -> void:
+	var ds: Node = root.get_node_or_null("DataStore")
+	var proj: Dictionary = ProjectSchemaCls.create_game_project(
+		TEMP_PROJECT_ID, "Synopsis Fallback", "Ch 1"
+	)
+	var ch0: Dictionary = (proj["chapters"] as Array)[0]
+	var cells: Dictionary = (ch0["matrix"] as Dictionary)["cells"]
+	var syn_only_text: String = _build_beat_script(10, 60)
+	var syn_pref_text: String = _build_beat_script(11, 80)
+	var notes_short_text: String = _build_beat_script(12, 20)
+	var notes_only_text: String = _build_beat_script(13, 35)
+	cells["a0_r0_c0"] = {
+		"beat_uid": "syn_only", "seq_code": "0100", "custom_title": "Synopsis Only",
+		"beat_ids": [1], "synopsis": syn_only_text, "notes": ""
+	}
+	cells["a0_r0_c1"] = {
+		"beat_uid": "syn_over_notes", "seq_code": "0110", "custom_title": "Synopsis Over Notes",
+		"beat_ids": [2], "synopsis": syn_pref_text, "notes": notes_short_text
+	}
+	cells["a0_r0_c2"] = {
+		"beat_uid": "notes_only", "seq_code": "0120", "custom_title": "Notes Only",
+		"beat_ids": [3], "synopsis": "", "notes": notes_only_text
+	}
+
+	var cache: Dictionary = ScreenplayModelCls.build_project_page_cache(proj, "")
+	var est: Dictionary = ScreenplayModelCls.estimate_project_pages(proj, "")
+	var beat_lines: Dictionary = cache["beat_lines"] as Dictionary
+	var expected_syn_only: int = ScreenplayModelCls.estimate_beat_print_lines(syn_only_text)
+	var expected_syn_pref: int = ScreenplayModelCls.estimate_beat_print_lines(syn_pref_text)
+	var expected_notes_only: int = ScreenplayModelCls.estimate_beat_print_lines(notes_only_text)
+	_check(
+		int(beat_lines.get("ch_1::syn_only", 0)) == expected_syn_only
+		and expected_syn_only > 0,
+		"build_project_page_cache counts synopsis-only beat lines"
+	)
+	_check(
+		int(beat_lines.get("ch_1::syn_over_notes", 0)) == expected_syn_pref
+		and int(beat_lines.get("ch_1::notes_only", 0)) == expected_notes_only
+		and int(cache["total_lines"]) == int(est["lines"]),
+		"build_project_page_cache follows script_body -> synopsis -> notes precedence"
+	)
+
+	var prev_active_id: String = str(ds.get(&"active_project_id")) if ds != null else ""
+	if ds != null:
+		ds.call(&"save_project", TEMP_PROJECT_ID, proj, "Seed synopsis fallback test", "test")
+		ds.set(&"active_project_id", TEMP_PROJECT_ID)
+
+	var tab: Control = _instantiate_screenplay_tab(proj)
+	var badge: Label = tab.get(&"_page_count_badge") as Label
+	var sc_edit: CodeEdit = tab.get(&"_script_edit") as CodeEdit
+	var beats: Array = tab.get(&"_filtered_beats") as Array
+
+	# Initial badge reflects synopsis-only and synopsis-over-notes beats.
+	_check(
+		badge.text == _expected_badge(est),
+		"ScreenplayTab initial badge matches estimate_project_pages for synopsis beats"
+	)
+
+	# Switch to syn_over_notes beat, commit a script, clear while dirty, then commit empty.
+	tab.call(&"_load_beat_into_editor", beats[1])
+	var custom_script: String = _build_beat_script(14, 150)
+	sc_edit.text = custom_script
+	tab.set(&"_dirty_script", true)
+	tab.call(&"_commit_script_edit", "Commit script on synopsis beat")
+	var est_with_script: Dictionary = ScreenplayModelCls.estimate_project_pages(proj, "")
+	_check(
+		badge.text == _expected_badge(est_with_script),
+		"Committing script overrides synopsis in ScreenplayTab page cache"
+	)
+
+	# Clearing script while dirty must show 0 lines for this beat until commit.
+	sc_edit.text = ""
+	tab.set(&"_dirty_script", true)
+	tab.call(&"_refresh_page_estimate")
+	var est_dirty_empty: Dictionary = ScreenplayModelCls.estimate_project_pages(
+		proj, "", {"key": "ch_1::syn_over_notes", "body": ""}
+	)
+	_check(
+		badge.text == _expected_badge(est_dirty_empty),
+		"Clearing script while dirty counts 0 lines before commit on synopsis beat"
+	)
+
+	# Committing empty script restores synopsis (not shorter notes) without cache rebuild.
+	var rebuilds_before: int = int(tab.get(&"_page_est_rebuild_calls"))
+	tab.call(&"_commit_script_edit", "Commit empty script on synopsis beat")
+	var est_restored: Dictionary = ScreenplayModelCls.estimate_project_pages(proj, "")
+	var cached_map: Dictionary = tab.get(&"_page_est_beat_lines") as Dictionary
+	_check(
+		badge.text == _expected_badge(est_restored)
+		and int(cached_map.get("ch_1::syn_over_notes", 0)) == expected_syn_pref
+		and int(tab.get(&"_page_est_rebuild_calls")) == rebuilds_before,
+		"Committing empty script restores synopsis over notes in cache without rebuild"
+	)
+
+	root.remove_child(tab)
+	tab.free()
+	if ds != null:
+		ds.call(&"delete_project", TEMP_PROJECT_ID)
+		ds.set(&"active_project_id", prev_active_id)
 
 
 ## Verifies badge parity across live edits, empty-live vs committed notes fallback, and commits.
