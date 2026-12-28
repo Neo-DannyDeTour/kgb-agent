@@ -23,10 +23,10 @@ grow_horizontal = 2
 grow_vertical = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
-theme_override_constants/margin_left = 8
-theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 8
-theme_override_constants/margin_bottom = 8
+theme_override_constants/margin_left = 4
+theme_override_constants/margin_top = 2
+theme_override_constants/margin_right = 4
+theme_override_constants/margin_bottom = 4
 script = ExtResource("1_script")
 
 [node name="RootVBox" type="VBoxContainer" parent="."]
@@ -69,6 +69,19 @@ layout_mode = 2
 [node name="AddImagesBtn" type="Button" parent="RootVBox/Toolbar/Margin/HBox"]
 layout_mode = 2
 text = "+ Images"
+
+[node name="AddNoteBtn" type="Button" parent="RootVBox/Toolbar/Margin/HBox"]
+layout_mode = 2
+text = "+ Note"
+
+[node name="GroupSelectedBtn" type="Button" parent="RootVBox/Toolbar/Margin/HBox"]
+layout_mode = 2
+disabled = true
+text = "Group (C)"
+
+[node name="RescanCopyBtn" type="Button" parent="RootVBox/Toolbar/Margin/HBox"]
+layout_mode = 2
+text = "Rescan & Copy"
 
 [node name="FitBtn" type="Button" parent="RootVBox/Toolbar/Margin/HBox"]
 layout_mode = 2
@@ -134,9 +147,25 @@ size_flags_horizontal = 3
 toggle_mode = true
 text = "Audio"
 
-[node name="AddMediaBtn" type="Button" parent="RootVBox/MainSplit/MediaSidebar/SidebarVBox"]
+[node name="LinksBtn" type="Button" parent="RootVBox/MainSplit/MediaSidebar/SidebarVBox/FilterRow"]
 layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+text = "Links"
+
+[node name="AddRow" type="HBoxContainer" parent="RootVBox/MainSplit/MediaSidebar/SidebarVBox"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="AddMediaBtn" type="Button" parent="RootVBox/MainSplit/MediaSidebar/SidebarVBox/AddRow"]
+layout_mode = 2
+size_flags_horizontal = 3
 text = "+ Add Media"
+
+[node name="AddLinkBtn" type="Button" parent="RootVBox/MainSplit/MediaSidebar/SidebarVBox/AddRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "+ Add Link"
 
 [node name="MediaScroll" type="ScrollContainer" parent="RootVBox/MainSplit/MediaSidebar/SidebarVBox"]
 layout_mode = 2
@@ -191,5 +220,14 @@ initial_position = 2
 size = Vector2i(720, 480)
 ok_button_text = "Add Media"
 file_mode = 1
+access = 2
+use_native_dialog = true
+
+[node name="RescanDirDialog" type="FileDialog" parent="."]
+title = "Pick Folder to Re-link Missing Files"
+initial_position = 2
+size = Vector2i(720, 480)
+ok_button_text = "Select Folder"
+file_mode = 2
 access = 2
 use_native_dialog = true

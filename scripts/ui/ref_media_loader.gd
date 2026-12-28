@@ -99,7 +99,7 @@ func enqueue_image_decode(
 	if abs_path.is_empty() or card_instance_id <= 0:
 		return -1
 	var validated_path: String = SafeLauncherCls.validate_media_path(
-		abs_path, SafeLauncherCls.IMAGE_EXTS, false
+		abs_path, SafeLauncherCls.IMAGE_EXTS, false, true
 	)
 	if validated_path.is_empty():
 		return -1
@@ -398,6 +398,13 @@ func _worker_decode_image(
 ) -> void:
 	if generation != get_generation():
 		return
+	var validated: String = SafeLauncherCls.validate_media_path(
+		abs_path, SafeLauncherCls.IMAGE_EXTS, false, true
+	)
+	if validated.is_empty():
+		_push_missing_result(generation, card_instance_id, abs_path)
+		return
+	abs_path = validated
 	var exists_on_disk: bool = not abs_path.is_empty() and FileAccess.file_exists(abs_path)
 	var res_path: String = _resolve_bundled_res_path(abs_path) if not exists_on_disk else ""
 	var exists_in_pck: bool = not res_path.is_empty() and FileAccess.file_exists(res_path)

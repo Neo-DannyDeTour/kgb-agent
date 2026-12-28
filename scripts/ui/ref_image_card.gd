@@ -553,14 +553,14 @@ func _update_open_button_state() -> void:
 		_open_btn.disabled = true
 		return
 	_open_btn.disabled = not SafeLauncherCls.is_valid_media_path(
-		image_path, SafeLauncherCls.EXTERNAL_IMAGE_EXTS, false
+		image_path, SafeLauncherCls.EXTERNAL_IMAGE_EXTS, false, true
 	)
 
 
 ## Resolves cached proxy texture without disk I/O or marks card for async worker decode.
 func _init_texture_from_cache_or_placeholder() -> Vector2:
 	var abs_path: String = SafeLauncherCls.validate_media_path(
-		image_path, SafeLauncherCls.IMAGE_EXTS, false
+		image_path, SafeLauncherCls.IMAGE_EXTS, false, true
 	)
 	if abs_path.is_empty():
 		_needs_async_load = false
@@ -644,7 +644,7 @@ func _resolve_abs_path() -> String:
 		return ""
 	if not _validated_abs_path.is_empty():
 		return _validated_abs_path
-	return SafeLauncherCls.validate_media_path(image_path, SafeLauncherCls.IMAGE_EXTS, false)
+	return SafeLauncherCls.validate_media_path(image_path, SafeLauncherCls.IMAGE_EXTS, false, true)
 
 
 ## Returns the current canvas zoom scale (>= 0.05) used to divide global mouse deltas.
@@ -729,6 +729,13 @@ func _on_focus_changed() -> void:
 func _on_body_gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event
+		if mb.button_index == MOUSE_BUTTON_RIGHT:
+			if mb.pressed:
+				if not is_selected:
+					card_clicked.emit(card_id, false, false)
+				card_context_menu_requested.emit(card_id, position + mb.position)
+				accept_event()
+			return
 		if mb.button_index != MOUSE_BUTTON_LEFT:
 			return
 		if mb.pressed:
@@ -766,6 +773,13 @@ func _on_body_gui_input(event: InputEvent) -> void:
 func _on_resize_gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event
+		if mb.button_index == MOUSE_BUTTON_RIGHT:
+			if mb.pressed:
+				if not is_selected:
+					card_clicked.emit(card_id, false, false)
+				card_context_menu_requested.emit(card_id, position + mb.position)
+				accept_event()
+			return
 		if mb.button_index != MOUSE_BUTTON_LEFT:
 			return
 		if mb.pressed:
@@ -825,7 +839,7 @@ func _on_draw_resize_grip() -> void:
 
 ## Opens the image file in the operating system's default viewer.
 func _on_open_external_pressed() -> void:
-	SafeLauncherCls.open_media_file(image_path, SafeLauncherCls.EXTERNAL_IMAGE_EXTS)
+	SafeLauncherCls.open_media_file(image_path, SafeLauncherCls.EXTERNAL_IMAGE_EXTS, true)
 
 
 ## Requests deletion of this reference card.
