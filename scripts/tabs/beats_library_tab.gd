@@ -50,6 +50,9 @@ var _sources_populated: bool = false
 ## Sub-view button for Timeline Breakdowns.
 @onready var _timeline_sub_btn: Button = $MainVBox/SubNavRow/TimelineSubBtn
 
+## Sub-view button for Pacing Analytics.
+@onready var _pacing_sub_btn: Button = $MainVBox/SubNavRow/PacingSubBtn
+
 ## Sub-view button for Video Sources & Credits.
 @onready var _sources_sub_btn: Button = $MainVBox/SubNavRow/SourcesSubBtn
 
@@ -138,6 +141,9 @@ var _sources_populated: bool = false
 ## Embedded interactive timeline editor for HL2:EP1, HL2:EP2, and custom videos.
 @onready var _timeline_editor: BeatTimelineEditor = $MainVBox/SubViewTabs/TimelineView
 
+## Dedicated Pacing Analytics sub-view supporting Valve and Indie modes.
+@onready var _pacing_view: PacingAnalyticsView = $MainVBox/SubViewTabs/PacingView
+
 ## Title label inside Video Sources & Credits sub-view.
 @onready var _sources_title_label: Label = (
 	$MainVBox/SubViewTabs/SourcesView/SourcesHeader/SourcesTitle
@@ -160,10 +166,11 @@ func _ready() -> void:
 	set_physics_process(false)
 	_verify_invariants()
 
-	_sub_buttons = [_catalog_sub_btn, _timeline_sub_btn, _sources_sub_btn]
+	_sub_buttons = [_catalog_sub_btn, _timeline_sub_btn, _pacing_sub_btn, _sources_sub_btn]
 	_catalog_sub_btn.pressed.connect(_on_sub_tab_pressed.bind(0))
 	_timeline_sub_btn.pressed.connect(_on_sub_tab_pressed.bind(1))
-	_sources_sub_btn.pressed.connect(_on_sub_tab_pressed.bind(2))
+	_pacing_sub_btn.pressed.connect(_on_sub_tab_pressed.bind(2))
+	_sources_sub_btn.pressed.connect(_on_sub_tab_pressed.bind(3))
 
 	_search_edit.text_changed.connect(_on_filter_changed)
 	_category_option.item_selected.connect(_on_category_selected)
@@ -212,15 +219,18 @@ func _verify_invariants() -> void:
 	assert(_clip_selector_row != null)
 	assert(_video_player != null)
 	assert(_timeline_editor != null)
+	assert(_pacing_view != null)
 	assert(_sources_vbox != null)
 
 
-## Switches between Catalog (`0`), Timeline (`1`), and Video Sources (`2`) sub-views.
+## Switches between Catalog (`0`), Timeline (`1`), Pacing (`2`), and Sources (`3`) sub-views.
 func _switch_sub_view(index: int, move_focus: bool = true) -> void:
 	var clamped: int = clampi(index, 0, _sub_buttons.size() - 1)
 	if clamped == 1:
 		_timeline_editor.ensure_initialized()
-	elif clamped == 2 and not _sources_populated:
+	elif clamped == 2:
+		_pacing_view.ensure_initialized()
+	elif clamped == 3 and not _sources_populated:
 		_sources_populated = true
 		_populate_video_sources()
 	_sub_view_tabs.current_tab = clamped
@@ -234,6 +244,11 @@ func _switch_sub_view(index: int, move_focus: bool = true) -> void:
 func _apply_localization() -> void:
 	_catalog_sub_btn.text = Loc.t("subtab_catalog")
 	_timeline_sub_btn.text = Loc.t("subtab_timeline")
+	var pacing_lbl: String = Loc.t("subtab_pacing")
+	_pacing_sub_btn.text = (
+		pacing_lbl if (not pacing_lbl.is_empty() and pacing_lbl != "subtab_pacing")
+		else ("Аналитика ритма" if DataStore.language == "ru" else "Pacing Analytics")
+	)
 	_sources_sub_btn.text = Loc.t("subtab_sources")
 	_search_edit.placeholder_text = Loc.t("search_placeholder")
 	_add_to_studio_btn.text = Loc.t("add_to_studio_btn")

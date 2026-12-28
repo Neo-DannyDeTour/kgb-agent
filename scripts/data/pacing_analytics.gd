@@ -11,6 +11,9 @@ const ProppArchetypeLinksCls = preload("res://scripts/data/propp_archetype_links
 ## Maximum character length for truncated non-KGB histogram bar labels.
 const MAX_SHORT_LABEL_LEN: int = 16
 
+## Maximum signature beats selected for a chapter's Core Beat Set.
+const INDIE_CORE_SET_MAX: int = 5
+
 ## Fixed unique beat denominators per pure narrative framework deck.
 const FRAMEWORK_DENOMINATORS: Dictionary = {
 	"kgb": 55,
@@ -562,3 +565,237 @@ static func _count_dead_end_beats(
 		if outgoing_counts[i] == 0:
 			dead_ends += 1
 	return dead_ends
+
+
+## Analyzes a breakdown (`entries`) or active project (`chapters`) using the indie
+## chapter beat-set model (3-5 core beats per chapter evolving across chapters).
+static func compute_indie_chapter_analysis(source_dict: Dictionary) -> Dictionary:
+	var groups: Array[Dictionary] = []
+	var source_type: String = "breakdown"
+	if source_dict.has("entries") and source_dict.get("entries") is Array:
+		groups = _collect_indie_chapters_from_breakdown(source_dict)
+	elif source_dict.has("chapters") and source_dict.get("chapters") is Array:
+		source_type = "project"
+		groups = _collect_indie_chapters_from_project(source_dict)
+
+	var seen_global: Dictionary = {}
+	var first_chapter_idx_map: Dictionary = {}
+	var global_counts: Dictionary = {}
+	var total_occurrences: int = 0
+	var chapter_results: Array[Dictionary] = []
+	var sum_slots: int = 0
+	var sum_evolved: int = 0
+
+	for ch_idx: int in range(groups.size()):
+		var grp: Dictionary = groups[ch_idx]
+		var ordered_raw: Array[int] = grp["all_occurrences"]
+		var ch_counts: Dictionary = {}
+		var unique_order: Array[int] = []
+		var new_beats: Array[int] = []
+		var evolved_beats: Array[int] = []
+
+		for bid: int in ordered_raw:
+			total_occurrences += 1
+			global_counts[bid] = int(global_counts.get(bid, 0)) + 1
+			if not ch_counts.has(bid):
+				ch_counts[bid] = 0
+				unique_order.append(bid)
+			ch_counts[bid] = int(ch_counts[bid]) + 1
+
+		for bid: int in unique_order:
+			if seen_global.has(bid):
+				evolved_beats.append(bid)
+			else:
+				seen_global[bid] = true
+				first_chapter_idx_map[bid] = ch_idx
+				new_beats.append(bid)
+
+		var core_beats: Array[int] = _pick_indie_core_beats(unique_order, ch_counts)
+		var slot_count: int = unique_order.size()
+		var reuse_ratio: float = (
+			float(evolved_beats.size()) / float(slot_count) if slot_count > 0 else 0.0
+		)
+		sum_slots += slot_count
+		sum_evolved += evolved_beats.size()
+
+		chapter_results.append({
+			"id": str(grp["id"]),
+			"title": str(grp["title"]),
+			"entry_count": int(grp["entry_count"]),
+			"total_occurrences": ordered_raw.size(),
+			"ordered_beats": unique_order,
+			"all_occurrences": ordered_raw,
+			"beat_counts": ch_counts,
+			"core_beats": core_beats,
+			"new_beats": new_beats,
+			"evolved_beats": evolved_beats,
+			"reuse_ratio": reuse_ratio
+		})
+
+	var lineage: Array[Dictionary] = _build_indie_lineage_matrix(
+		chapter_results, first_chapter_idx_map, global_counts
+	)
+	var global_order: Array[int] = []
+	for k_var: Variant in global_counts.keys():
+		global_order.append(int(k_var))
+	var global_core: Array[int] = _pick_indie_core_beats(global_order, global_counts)
+	var overall_reuse: float = float(sum_evolved) / float(sum_slots) if sum_slots > 0 else 0.0
+
+	return {
+		"framework": "indie_chapter_set",
+		"source_type": source_type,
+		"chapter_count": chapter_results.size(),
+		"total_beat_occurrences": total_occurrences,
+		"unique_beats_count": seen_global.size(),
+		"global_core_beats": global_core,
+		"overall_reuse_ratio": overall_reuse,
+		"chapters": chapter_results,
+		"beat_lineage": lineage
+	}
+
+
+## Groups timeline breakdown entries by `chapter` preserving encounter order.
+static func _collect_indie_chapters_from_breakdown(bd: Dictionary) -> Array[Dictionary]:
+	var entries_var: Variant = bd.get("entries")
+	var entries: Array = entries_var if entries_var is Array else []
+	var order: Array[String] = []
+	var map: Dictionary = {}
+
+	for item_var: Variant in entries:
+		if not (item_var is Dictionary):
+			continue
+		var entry: Dictionary = item_var
+		var ch_key: String = str(entry.get("chapter", "")).strip_edges()
+		if ch_key.is_empty():
+			ch_key = "Chapter 1"
+		if not map.has(ch_key):
+			order.append(ch_key)
+			var empty_beats: Array[int] = []
+			map[ch_key] = {
+				"id": ch_key,
+				"title": ch_key,
+				"entry_count": 0,
+				"all_occurrences": empty_beats
+			}
+		var grp: Dictionary = map[ch_key]
+		grp["entry_count"] = int(grp["entry_count"]) + 1
+		var occ: Array[int] = grp["all_occurrences"]
+		for bid: int in _extract_valid_kgb_ids(entry):
+			occ.append(bid)
+
+	var out: Array[Dictionary] = []
+	for ch_key: String in order:
+		out.append(map[ch_key])
+	return out
+
+
+## Groups active project beat cells by chapter preserving project chapter order.
+static func _collect_indie_chapters_from_project(project: Dictionary) -> Array[Dictionary]:
+	var chapters_var: Variant = project.get("chapters")
+	var chapters: Array = chapters_var if chapters_var is Array else []
+	var out: Array[Dictionary] = []
+
+	for idx: int in range(chapters.size()):
+		var ch_var: Variant = chapters[idx]
+		if not (ch_var is Dictionary):
+			continue
+		var ch_d: Dictionary = ch_var
+		var ch_id: String = str(ch_d.get("id", "ch_%d" % (idx + 1))).strip_edges()
+		var ch_title: String = str(ch_d.get("title", ch_id)).strip_edges()
+		if ch_title.is_empty():
+			ch_title = ch_id
+		var ch_beats: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(project, ch_id)
+		var occ: Array[int] = []
+		for beat: Dictionary in ch_beats:
+			for bid: int in _extract_valid_kgb_ids(beat):
+				occ.append(bid)
+		if occ.is_empty():
+			_append_grid_beats_fallback(ch_d, occ)
+		out.append({
+			"id": ch_id,
+			"title": ch_title,
+			"entry_count": ch_beats.size(),
+			"all_occurrences": occ
+		})
+	return out
+
+
+## Fallback extractor reading `beat_ids` directly from a chapter `grid` dictionary.
+static func _append_grid_beats_fallback(chapter: Dictionary, out: Array[int]) -> void:
+	var grid_var: Variant = chapter.get("grid")
+	if not (grid_var is Dictionary):
+		return
+	var grid: Dictionary = grid_var
+	var keys: Array = grid.keys()
+	keys.sort()
+	for k_var: Variant in keys:
+		var cell_var: Variant = grid[k_var]
+		if cell_var is Dictionary:
+			for bid: int in _extract_valid_kgb_ids(cell_var as Dictionary):
+				out.append(bid)
+
+
+## Selects the top 3-5 signature beats ordered by frequency desc, then encounter order.
+static func _pick_indie_core_beats(unique_order: Array[int], counts: Dictionary) -> Array[int]:
+	var ranked: Array[Dictionary] = []
+	for idx: int in range(unique_order.size()):
+		var bid: int = unique_order[idx]
+		ranked.append({
+			"id": bid,
+			"count": int(counts.get(bid, 0)),
+			"order": idx
+		})
+	ranked.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var ca: int = int(a["count"])
+		var cb: int = int(b["count"])
+		if ca != cb:
+			return ca > cb
+		return int(a["order"]) < int(b["order"])
+	)
+	var limit: int = mini(ranked.size(), INDIE_CORE_SET_MAX)
+	var out: Array[int] = []
+	for i: int in range(limit):
+		out.append(int(ranked[i]["id"]))
+	return out
+
+
+## Builds a cross-chapter beat-lineage matrix sorted by first chapter then total count desc.
+static func _build_indie_lineage_matrix(
+	chapter_results: Array[Dictionary],
+	first_chapter_idx_map: Dictionary,
+	global_counts: Dictionary
+) -> Array[Dictionary]:
+	var ch_count: int = chapter_results.size()
+	var rows: Array[Dictionary] = []
+	for k_var: Variant in first_chapter_idx_map.keys():
+		var bid: int = int(k_var)
+		var first_idx: int = int(first_chapter_idx_map[bid])
+		var first_id: String = str(chapter_results[first_idx]["id"]) if first_idx < ch_count else ""
+		var per_ch: Array[int] = []
+		var present_cnt: int = 0
+		for ch_d: Dictionary in chapter_results:
+			var b_counts: Dictionary = ch_d["beat_counts"]
+			var cnt: int = int(b_counts.get(bid, 0))
+			per_ch.append(cnt)
+			if cnt > 0:
+				present_cnt += 1
+		rows.append({
+			"beat_id": bid,
+			"first_chapter_idx": first_idx,
+			"first_chapter_id": first_id,
+			"total_count": int(global_counts.get(bid, 0)),
+			"chapter_counts": per_ch,
+			"chapters_present": present_cnt
+		})
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var fa: int = int(a["first_chapter_idx"])
+		var fb: int = int(b["first_chapter_idx"])
+		if fa != fb:
+			return fa < fb
+		var ta: int = int(a["total_count"])
+		var tb: int = int(b["total_count"])
+		if ta != tb:
+			return ta > tb
+		return int(a["beat_id"]) < int(b["beat_id"])
+	)
+	return rows

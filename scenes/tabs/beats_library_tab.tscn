@@ -1,8 +1,9 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/tabs/beats_library_tab.gd" id="1_script"]
 [ext_resource type="PackedScene" path="res://scenes/ui/video_clip_player.tscn" id="2_player"]
 [ext_resource type="PackedScene" path="res://scenes/ui/beat_timeline_editor.tscn" id="3_timeline"]
+[ext_resource type="PackedScene" path="res://scenes/ui/pacing_analytics_view.tscn" id="4_pacing"]
 
 [node name="BeatsLibraryTab" type="MarginContainer"]
 anchors_preset = 15
@@ -12,10 +13,10 @@ grow_horizontal = 2
 grow_vertical = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
-theme_override_constants/margin_left = 10
-theme_override_constants/margin_top = 10
-theme_override_constants/margin_right = 10
-theme_override_constants/margin_bottom = 10
+theme_override_constants/margin_left = 4
+theme_override_constants/margin_top = 2
+theme_override_constants/margin_right = 4
+theme_override_constants/margin_bottom = 4
 script = ExtResource("1_script")
 
 [node name="MainVBox" type="VBoxContainer" parent="."]
@@ -38,6 +39,11 @@ text = "55 Beats Catalog"
 layout_mode = 2
 toggle_mode = true
 text = "Timeline Breakdowns"
+
+[node name="PacingSubBtn" type="Button" parent="MainVBox/SubNavRow"]
+layout_mode = 2
+toggle_mode = true
+text = "Pacing Analytics"
 
 [node name="SourcesSubBtn" type="Button" parent="MainVBox/SubNavRow"]
 layout_mode = 2
@@ -184,6 +190,10 @@ theme_override_constants/h_separation = 6
 theme_override_constants/v_separation = 4
 
 [node name="TimelineView" parent="MainVBox/SubViewTabs" instance=ExtResource("3_timeline")]
+visible = false
+layout_mode = 2
+
+[node name="PacingView" parent="MainVBox/SubViewTabs" instance=ExtResource("4_pacing")]
 visible = false
 layout_mode = 2
 
