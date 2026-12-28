@@ -446,20 +446,12 @@ font_names = PackedStringArray("Courier Prime", "JetBrains Mono", "Cascadia Mono
 font_italic = true
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_khwik"]
-content_margin_left = 8.0
-content_margin_top = 8.0
-content_margin_right = 8.0
-content_margin_bottom = 8.0
-bg_color = Color(0.054902, 0.062745, 0.078431, 1)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.392157, 0.439216, 0.509804, 1)
-corner_radius_top_left = 4
-corner_radius_top_right = 4
-corner_radius_bottom_right = 4
-corner_radius_bottom_left = 4
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+bg_color = Color(0, 0, 0, 0)
+draw_center = false
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_5o4pj"]
 content_margin_left = 12.0

@@ -95,6 +95,8 @@ const PostGenExtractorCls = preload("res://scripts/data/post_gen_extractor.gd")
 const PostGenReviewDialogCls = preload("res://scripts/ui/post_gen_review_dialog.gd")
 const StarterProjectLoaderCls = preload("res://scripts/data/starter_project_loader.gd")
 const ProjectTemplatesCls = preload("res://scripts/data/project_templates.gd")
+const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
+const DataPathHelperCls = preload("res://scripts/data/data_path_helper.gd")
 
 ## Project ID queued for deletion confirmation.
 var _pending_delete_id: String = ""
@@ -102,7 +104,6 @@ var _pending_delete_id: String = ""
 ## Project ID queued for rename confirmation.
 var _pending_rename_id: String = ""
 var _preset_info_pinned: bool = false
-var _hovered_preset_idx: int = -1
 
 ## Guard preventing recursive preset <-> SpinBox sync loops.
 var _suppress_preset_sync: bool = false
@@ -289,19 +290,12 @@ func _ready() -> void:
 	_template_preview_label.add_theme_color_override(&"font_color", ThemeBuilder.TEXT_MUTED)
 	_template_option.item_selected.connect(_on_template_selected)
 	_preset_option.item_selected.connect(_on_preset_selected)
-	_preset_option.mouse_entered.connect(_on_preset_hover_entered)
-	_preset_option.mouse_exited.connect(_on_preset_hover_exited)
-	_preset_info_badge.mouse_entered.connect(_on_preset_hover_entered)
-	_preset_info_badge.mouse_exited.connect(_on_preset_hover_exited)
 	_preset_info_badge.toggled.connect(_on_preset_info_badge_toggled)
 	_preset_info_panel.add_theme_stylebox_override(
 		&"panel",
 		ThemeBuilder.make_flat_box(ThemeBuilder.BG_ELEVATED, ThemeBuilder.ACCENT.darkened(0.15), 5, 10, 8)
 	)
 	_preset_info_badge.add_theme_color_override(&"font_color", ThemeBuilder.ACCENT)
-	var preset_popup: PopupMenu = _preset_option.get_popup()
-	preset_popup.id_focused.connect(_on_preset_popup_id_focused)
-	preset_popup.popup_hide.connect(_on_preset_popup_hidden)
 	_advanced_toggle_btn.toggled.connect(_on_advanced_toggled)
 	for spin: SpinBox in [_acts_spin, _cols_spin, _rows_spin]:
 		spin.value_changed.connect(_on_custom_dim_changed)
@@ -441,9 +435,9 @@ func _apply_localization() -> void:
 		"rename_project_ph", "Enter new project title...", "Введите новое название проекта..."
 	)
 	_preset_info_badge.tooltip_text = _loc_fallback(
-		"preset_info_tooltip",
-		"Hover or click for structure preset details",
-		"Наведите или нажмите для описания пресета"
+		"preset_info_click_tooltip",
+		"Click for structure preset details",
+		"Нажмите для деталей пресета структуры"
 	)
 	_update_preset_info_panel(maxi(0, _preset_option.selected))
 	_delete_dialog.title = Loc.t("delete_btn")
@@ -780,6 +774,10 @@ func _build_project_card(proj: Dictionary, starter_id: String = "") -> PanelCont
 	var more_popup: PopupMenu = more_btn.get_popup()
 	more_popup.add_item(Loc.t("duplicate_btn"), 0)
 	more_popup.add_item(Loc.t("delete_btn"), 1)
+	more_popup.add_item(
+		_loc_fallback("open_project_folder_btn", "Open Project Folder", "Открыть папку проекта"),
+		2
+	)
 	more_popup.id_pressed.connect(_on_more_action_selected.bind(proj_id, title))
 	FocusLifecycleCls.tag_list_control(more_btn, proj_id, "more")
 	btn_row.add_child(more_btn)
@@ -825,40 +823,12 @@ func _on_preset_selected(index: int) -> void:
 	_update_preset_info_panel(index)
 
 
-## Shows structure preset hover metadata panel while hovering preset dropdown or info badge.
-func _on_preset_hover_entered() -> void:
-	var idx: int = _hovered_preset_idx if _hovered_preset_idx >= 0 else maxi(0, _preset_option.selected)
-	_update_preset_info_panel(idx)
-	_preset_info_panel.visible = true
-
-
-## Hides structure preset hover metadata panel unless pinned via the info badge button.
-func _on_preset_hover_exited() -> void:
-	if not _preset_info_pinned and not _preset_option.get_popup().visible:
-		_preset_info_panel.visible = false
-
-
-## Pins or unpins the structure preset info panel when clicking the ⓘ badge.
+## Toggles the structure preset info panel when clicking the ⓘ badge.
 func _on_preset_info_badge_toggled(toggled_on: bool) -> void:
 	_preset_info_pinned = toggled_on
 	if toggled_on:
 		_update_preset_info_panel(maxi(0, _preset_option.selected))
 	_preset_info_panel.visible = toggled_on
-
-
-## Dynamically updates the preset info panel as the user hovers items inside the open popup.
-func _on_preset_popup_id_focused(id: int) -> void:
-	_hovered_preset_idx = id
-	_update_preset_info_panel(id)
-	_preset_info_panel.visible = true
-
-
-## Restores selected preset info when the preset dropdown popup closes.
-func _on_preset_popup_hidden() -> void:
-	_hovered_preset_idx = -1
-	_update_preset_info_panel(maxi(0, _preset_option.selected))
-	if not _preset_info_pinned:
-		_preset_info_panel.visible = false
 
 
 ## Shows or hides the custom matrix dimension SpinBoxes.
@@ -1263,6 +1233,29 @@ func _on_more_action_selected(id: int, proj_id: String, title: String) -> void:
 			_on_duplicate_project_pressed(proj_id)
 		1:
 			_on_delete_project_pressed(proj_id, title)
+		2:
+			_on_open_project_folder_pressed(proj_id)
+
+
+## Auto-creates and opens `user://projects_media/<safe_project_id>` in the OS file manager.
+func _on_open_project_folder_pressed(proj_id: String) -> void:
+	var safe_id: String = DataPathHelperCls.sanitize_filename(proj_id)
+	if safe_id.is_empty():
+		return
+	var folder_path: String = "%s/%s" % [SafeLauncherCls.PROJECT_MEDIA_DIR, safe_id]
+	var abs_dir: String = SafeLauncherCls.validate_user_directory(folder_path)
+	if abs_dir.is_empty():
+		return
+	if not DirAccess.dir_exists_absolute(abs_dir):
+		var mk_err: Error = DirAccess.make_dir_recursive_absolute(abs_dir)
+		if mk_err != OK and not DirAccess.dir_exists_absolute(abs_dir):
+			_status_label.text = _loc_fallback(
+				"open_project_folder_err",
+				"Could not create project folder.",
+				"Не удалось создать папку проекта."
+			)
+			return
+	SafeLauncherCls.open_user_directory(folder_path)
 
 
 ## Opens the rename confirmation dialog prefilled with the project's current title.

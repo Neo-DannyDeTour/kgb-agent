@@ -152,7 +152,7 @@ static func build_dark_pro_theme() -> Theme:
 	theme.set_font(&"bold_italics_font", &"ScreenplayPreview", make_monospace_font(700, true))
 	theme.set_font(&"mono_font", &"ScreenplayPreview", mono_regular)
 
-	var tab_panel: StyleBoxFlat = make_flat_box(BG_BASE, BORDER, 4, 8, 8)
+	var tab_panel: StyleBoxFlat = make_borderless_panel_box()
 	var tab_sel: StyleBoxFlat = make_flat_box(BG_ELEVATED, ACCENT, 4, 12, 6)
 	var tab_unsel: StyleBoxFlat = make_flat_box(BG_PANEL, BORDER, 4, 12, 6)
 	var tab_hov: StyleBoxFlat = make_flat_box(BG_HOVER, BORDER, 4, 12, 6)
@@ -204,6 +204,26 @@ static func make_flat_box(
 	box.content_margin_right = float(pad_h)
 	box.content_margin_top = float(pad_v)
 	box.content_margin_bottom = float(pad_v)
+	return box
+
+
+## Creates a borderless zero-padding [StyleBoxFlat] for TabContainer/TabBar panels.
+static func make_borderless_panel_box() -> StyleBoxFlat:
+	var box: StyleBoxFlat = StyleBoxFlat.new()
+	box.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+	box.draw_center = false
+	box.border_width_left = 0
+	box.border_width_top = 0
+	box.border_width_right = 0
+	box.border_width_bottom = 0
+	box.corner_radius_top_left = 0
+	box.corner_radius_top_right = 0
+	box.corner_radius_bottom_right = 0
+	box.corner_radius_bottom_left = 0
+	box.content_margin_left = 0.0
+	box.content_margin_right = 0.0
+	box.content_margin_top = 0.0
+	box.content_margin_bottom = 0.0
 	return box
 
 
@@ -298,6 +318,9 @@ static func apply_glass_mode(theme: Theme, enabled: bool) -> void:
 		theme.set_stylebox(&"panel", &"PopupMenu", popup_box)
 		theme.set_stylebox(&"panel", &"PopupPanel", popup_box)
 		theme.set_stylebox(&"hover", &"PopupMenu", popup_hover)
+		var tab_panel: StyleBoxFlat = make_borderless_panel_box()
+		for tab_type: StringName in [&"TabContainer", &"TabBar"]:
+			theme.set_stylebox(&"panel", tab_type, tab_panel)
 		theme.set_stylebox(&"embedded_border", &"Window", win_border)
 		theme.set_stylebox(&"embedded_unfocused_border", &"Window", win_border)
 	else:
@@ -309,6 +332,7 @@ static func apply_glass_mode(theme: Theme, enabled: bool) -> void:
 		var solid_btn_disabled: StyleBoxFlat = make_flat_box(BG_PANEL, BORDER, 4, 10, 6)
 		var solid_popup: StyleBoxFlat = make_flat_box(BG_ELEVATED, BORDER, 4, 6, 6)
 		var solid_popup_hover: StyleBoxFlat = make_flat_box(ACCENT_PRESSED, ACCENT, 3, 6, 4)
+		var tab_panel: StyleBoxFlat = make_borderless_panel_box()
 		theme.set_stylebox(&"panel", &"PanelContainer", solid_panel)
 		theme.set_stylebox(&"panel", &"Panel", solid_panel)
 		for btn_type: StringName in [&"Button", &"OptionButton", &"MenuButton"]:
@@ -319,6 +343,8 @@ static func apply_glass_mode(theme: Theme, enabled: bool) -> void:
 		for edit_type: StringName in [&"LineEdit", &"TextEdit", &"CodeEdit"]:
 			theme.set_stylebox(&"normal", edit_type, solid_base)
 			theme.set_stylebox(&"read_only", edit_type, solid_panel)
+		for tab_type: StringName in [&"TabContainer", &"TabBar"]:
+			theme.set_stylebox(&"panel", tab_type, tab_panel)
 		theme.set_stylebox(&"panel", &"PopupMenu", solid_popup)
 		theme.set_stylebox(&"panel", &"PopupPanel", solid_popup)
 		theme.set_stylebox(&"hover", &"PopupMenu", solid_popup_hover)

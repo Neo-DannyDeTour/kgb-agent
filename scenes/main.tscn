@@ -311,10 +311,10 @@ text = "✕"
 clip_contents = true
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_constants/margin_left = 10
-theme_override_constants/margin_top = 10
-theme_override_constants/margin_right = 10
-theme_override_constants/margin_bottom = 10
+theme_override_constants/margin_left = 4
+theme_override_constants/margin_top = 2
+theme_override_constants/margin_right = 4
+theme_override_constants/margin_bottom = 4
 
 [node name="WorkspaceSplit" type="HSplitContainer" parent="RootVBox/ContentMargin"]
 layout_mode = 2
