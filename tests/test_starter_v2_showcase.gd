@@ -93,14 +93,63 @@ func _test_starter_payloads_v2_parity() -> void:
 		)
 		var ch1_rb: Dictionary = ch1.get("ref_board", {}) as Dictionary
 		var ch2_rb: Dictionary = ch2.get("ref_board", {}) as Dictionary
+		var ch1_groups: Array = ch1_rb.get("groups", []) as Array
+		var ch2_groups: Array = ch2_rb.get("groups", []) as Array
+		var ch1_imgs: Array = ch1_rb.get("images", []) as Array
+		var ch2_imgs: Array = ch2_rb.get("images", []) as Array
 		_check(
-			(ch1_rb.get("groups", []) as Array).size() >= 2
-			and (ch2_rb.get("groups", []) as Array).size() >= 2
-			and (ch1_rb.get("images", []) as Array).is_empty()
+			ch1_groups.size() == 3
+			and ch2_groups.size() == 2
+			and ch1_imgs.size() == 3
+			and ch2_imgs.size() == 2
 			and (ch1_rb.get("media_refs", []) as Array).is_empty()
-			and (ch2_rb.get("images", []) as Array).is_empty()
 			and (ch2_rb.get("media_refs", []) as Array).is_empty(),
-			"[%s] both chapters have ref_board.groups and zero external media paths" % lang
+			"[%s] both chapters have bundled ref_board images (3 & 2), matching groups, and empty media_refs" % lang
+		)
+		var all_refs_valid: bool = true
+		var total_img_bytes: int = 0
+		for pair: Array in [[ch1_imgs, ch1_groups], [ch2_imgs, ch2_groups]]:
+			var imgs_arr: Array = pair[0] as Array
+			var grps_arr: Array = pair[1] as Array
+			var img_ids: Dictionary = {}
+			for iv: Variant in imgs_arr:
+				if not (iv is Dictionary):
+					all_refs_valid = false
+					continue
+				var idict: Dictionary = iv as Dictionary
+				var iid: String = str(idict.get("id", ""))
+				var ipath: String = str(idict.get("path", ""))
+				var ilbl: String = str(idict.get("label", "")).strip_edges()
+				img_ids[iid] = true
+				if (
+					iid.is_empty()
+					or not ipath.begins_with("res://assets/starter_refs/")
+					or not ipath.to_lower().ends_with(".png")
+					or not FileAccess.file_exists(ipath)
+					or ilbl.is_empty()
+				):
+					all_refs_valid = false
+				else:
+					var fbytes: PackedByteArray = FileAccess.get_file_as_bytes(ipath)
+					if fbytes.is_empty() or fbytes.size() >= 51200:
+						all_refs_valid = false
+					total_img_bytes += fbytes.size()
+			for gv: Variant in grps_arr:
+				if not (gv is Dictionary):
+					all_refs_valid = false
+					continue
+				var gdict: Dictionary = gv as Dictionary
+				var mids: Array = gdict.get("member_ids", []) as Array
+				if mids.is_empty():
+					all_refs_valid = false
+				for mv: Variant in mids:
+					if not img_ids.has(str(mv)):
+						all_refs_valid = false
+		_check(
+			all_refs_valid and total_img_bytes > 0 and total_img_bytes < 256000,
+			"[%s] bundled starter ref PNGs exist under res:// (<50KB each, total %d bytes) and match group member_ids" % [
+				lang, total_img_bytes
+			]
 		)
 		var ch1_cells: Dictionary = (ch1.get("matrix", {}) as Dictionary).get("cells", {}) as Dictionary
 		var ch2_cells: Dictionary = (ch2.get("matrix", {}) as Dictionary).get("cells", {}) as Dictionary
@@ -274,17 +323,35 @@ func _test_ref_board_and_history_tabs() -> void:
 		rb_tab.call(&"_load_active_project")
 		var empty_hint: Label = rb_tab.get(&"_empty_hint") as Label
 		var groups_single: Dictionary = rb_tab.get(&"_groups_by_key") as Dictionary
+		var cards_single: Dictionary = rb_tab.get(&"_cards_by_key") as Dictionary
 		_check(
-			empty_hint != null and not empty_hint.visible and groups_single.size() >= 3,
-			"RefBoardTab hides _empty_hint and renders starter groups in single-chapter view"
+			empty_hint != null and not empty_hint.visible
+			and groups_single.size() == 3 and cards_single.size() == 3,
+			"RefBoardTab hides _empty_hint and renders 3 starter groups + 3 cards in single-chapter view"
 		)
 		rb_tab.set(&"_all_chapters_mode", true)
 		rb_tab.call(&"_rebuild_canvas", true)
 		var groups_mega: Dictionary = rb_tab.get(&"_groups_by_key") as Dictionary
+		var cards_mega: Dictionary = rb_tab.get(&"_cards_by_key") as Dictionary
 		var mega_frames: Dictionary = rb_tab.get(&"_mega_frames") as Dictionary
 		_check(
-			not empty_hint.visible and groups_mega.size() >= 5 and mega_frames.size() == 2,
-			"RefBoardTab renders 2 chapter frames and 5+ starter groups in Mega-Board view"
+			not empty_hint.visible and groups_mega.size() == 5
+			and cards_mega.size() == 5 and mega_frames.size() == 2,
+			"RefBoardTab renders 2 chapter frames, 5 starter groups, and 5 cards in Mega-Board view"
+		)
+		# Verify chapters with groups but zero images still show non-blocking _empty_hint
+		rb_tab.set(&"_all_chapters_mode", false)
+		var group_only_proj: Dictionary = ProjectSchemaCls.create_game_project(
+			"__group_only_hint_check", "Group Only", "Chapter 1", 3, 3, 4, "",
+			"action_adventure_slice", "en"
+		)
+		rb_tab.set(&"_project", group_only_proj)
+		rb_tab.call(&"_rebuild_canvas", true)
+		var grp_only_groups: Dictionary = rb_tab.get(&"_groups_by_key") as Dictionary
+		var grp_only_cards: Dictionary = rb_tab.get(&"_cards_by_key") as Dictionary
+		_check(
+			grp_only_groups.size() == 2 and grp_only_cards.is_empty() and empty_hint.visible,
+			"RefBoardTab keeps _empty_hint visible when chapter has groups but zero image cards"
 		)
 		root.remove_child(rb_tab)
 		rb_tab.free()

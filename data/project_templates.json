@@ -1,0 +1,922 @@
+{
+	"templates": [
+		{
+			"id": "blank",
+			"acts": 0,
+			"cols": 0,
+			"rows": 0,
+			"framework_id": "none",
+			"subtype": "",
+			"en": {
+				"title": "Blank Project",
+				"description": "Empty beat matrix and Game Bible — configure any structure preset or custom grid."
+			},
+			"ru": {
+				"title": "Пустой проект",
+				"description": "Пустая матрица битов и библия игры — выберите любой пресет структуры или свои размеры."
+			}
+		},
+		{
+			"id": "action_adventure_slice",
+			"acts": 3,
+			"cols": 3,
+			"rows": 4,
+			"framework_id": "act_structures",
+			"subtype": "three_act",
+			"en": {
+				"title": "Action-Adventure Vertical Slice",
+				"description": "3-Act traversal & set-piece loop with 4 anchor beats, utility tool bible, and 2 Ref Board groups.",
+				"first_chapter_title": "Chapter 1 — Vertical Slice",
+				"premise": "A resourceful explorer crosses a collapsing industrial frontier to claim a relic before rival scavengers lock down the exit.",
+				"mission": "Establish the core traversal mechanic safely, escalate through a forced detour encounter, and pay it off in a high-tempo climax.",
+				"bible": {
+					"characters": "PROTAGONIST — Agile explorer who improvises with environmental tools.\nALLY / HANDLER — Voice on comms tracking routes and raising stakes.",
+					"world": "Define the signature biome, architectural landmark (weenie), and environmental hazard shaping traversal.",
+					"items": "Signature Traversal / Utility Tool (used for both puzzles and combat) plus one consumable tactical resource.",
+					"enemies": "Primary patrol archetype with a readable weakness plus an environmental hazard that rewards positioning.",
+					"protagonist": "What core movement or tool verb defines how the player solves obstacles?",
+					"gameplay_mechanics": "Safe tutorial introduction -> mechanical twist under pressure -> combined mastery set-piece.",
+					"tone_constraints": "Tactile momentum, clear sightlines, diegetic banter over exposition.",
+					"entities": [
+						{
+							"id": "ent_1",
+							"slug": "lead_explorer",
+							"type": "character",
+							"display_name": "Lead Explorer",
+							"role": "Protagonist",
+							"aliases": ["HERO"],
+							"summary": "Agile protagonist who navigates vertical spaces and repurposes industrial tools under pressure.",
+							"is_protagonist": true
+						},
+						{
+							"id": "ent_2",
+							"slug": "frontier_landmark",
+							"type": "location",
+							"display_name": "Frontier Landmark",
+							"role": "Primary Set-Piece Arena",
+							"aliases": ["LANDMARK"],
+							"summary": "Iconic vertical structure visible from the opening vista that anchors player orientation.",
+							"is_protagonist": false
+						},
+						{
+							"id": "ent_3",
+							"slug": "signature_tool",
+							"type": "item",
+							"display_name": "Signature Utility Tool",
+							"role": "Core Traversal & Puzzle Gear",
+							"aliases": ["TOOL"],
+							"summary": "Multi-purpose traversal gadget introduced safely in Act 1 and mastered during the Act 3 climax.",
+							"is_protagonist": false
+						}
+					]
+				},
+				"cells": {
+					"a0_r0_c0": {
+						"beat_uid": "b_1",
+						"seq_code": "0100",
+						"custom_title": "Vista & Safe Tool Onboarding",
+						"beat_ids": [24, 1],
+						"notes": "Show the distant objective landmark, establish mood, and let the player test the core tool in a low-risk space.",
+						"locked": false,
+						"entity_tags": {"character_ids": ["ent_1"], "location_ids": ["ent_2"], "item_ids": ["ent_3"], "enemy_ids": []},
+						"links": [{"target": "ch_1::b_2", "label": "Advance to main approach", "condition": ""}]
+					},
+					"a1_r0_c0": {
+						"beat_uid": "b_2",
+						"seq_code": "0110",
+						"custom_title": "Route Collapse & Forced Detour",
+						"beat_ids": [25, 3],
+						"notes": "Cut off the obvious path and force the player into a tense side route that tests traversal under friction.",
+						"locked": false,
+						"entity_tags": {"character_ids": ["ent_1"], "location_ids": ["ent_2"], "item_ids": ["ent_3"], "enemy_ids": []},
+						"links": [{"target": "ch_1::b_3", "label": "Enter hazard arena", "condition": ""}]
+					},
+					"a1_r0_c1": {
+						"beat_uid": "b_3",
+						"seq_code": "0120",
+						"custom_title": "Mechanical Twist Under Fire",
+						"beat_ids": [10, 6],
+						"notes": "Combine the signature tool with active enemy pressure or a shifting environmental hazard.",
+						"locked": false,
+						"entity_tags": {"character_ids": ["ent_1"], "location_ids": ["ent_2"], "item_ids": ["ent_3"], "enemy_ids": []},
+						"links": [{"target": "ch_1::b_4", "label": "Reach climax deck", "condition": ""}]
+					},
+					"a2_r0_c0": {
+						"beat_uid": "b_4",
+						"seq_code": "0130",
+						"custom_title": "High-Tempo Set-Piece & Payoff",
+						"beat_ids": [12, 20],
+						"notes": "Deliver the slice's signature set-piece climax, then close on a brief quiet decompression beat and next-chapter hook.",
+						"locked": false,
+						"entity_tags": {"character_ids": ["ent_1"], "location_ids": ["ent_2"], "item_ids": ["ent_3"], "enemy_ids": []},
+						"links": []
+					}
+				},
+				"groups": [
+					{
+						"id": "grp_tpl_env",
+						"title": "Environment, Sightlines & Lighting",
+						"pos": [40.0, 40.0],
+						"size": [380.0, 260.0],
+						"color": "#4D8BFF",
+						"member_ids": []
+					},
+					{
+						"id": "grp_tpl_setpiece",
+						"title": "Hero Tool & Climax Set-Piece Refs",
+						"pos": [460.0, 40.0],
+						"size": [380.0, 260.0],
+						"color": "#F59E0B",
+						"member_ids": []
+					}
+				]
+			},
+			"ru": {
+				"title": "Вертикальный срез: Экшен-приключение",
+				"description": "Трёхактный цикл с 4 опорными битами, заготовкой Библии игры и 2 группами на доске референсов.",
+				"first_chapter_title": "Глава 1 — Вертикальный срез",
+				"premise": "Находчивый исследователь пересекает рушащийся промышленный рубеж, чтобы забрать реликвию до того, как конкуренты перекроют выход.",
+				"mission": "Безопасно представить базовую механику, усилить напряжение обходным маршрутом и выдать яркую кульминацию.",
+				"bible": {
+					"characters": "ПРОТАГОНИСТ — Подвижный исследователь, импровизирующий с инструментами окружения.\nСОЮЗНИК / ДИСПЕТЧЕР — Голос по связи, задающий ориентиры и ставки.",
+					"world": "Опишите ключевой биом, архитектурный ориентир (вини) и опасность окружения.",
+					"items": "Фирменный инструмент перемещения/головоломок и один расходуемый тактический ресурс.",
+					"enemies": "Базовый патрульный противник с читаемой уязвимостью и опасность среды.",
+					"protagonist": "Какой главный глагол движения или инструмента определяет стиль игрока?",
+					"gameplay_mechanics": "Безопасное обучение -> твист механики под давлением -> кульминационная проверка мастерства.",
+					"tone_constraints": "Тактильный ритм, читаемые ориентиры, живые реплики вместо длинной экспозиции.",
+					"entities": [
+						{
+							"id": "ent_1",
+							"slug": "lead_explorer",
+							"type": "character",
+							"display_name": "Ведущий исследователь",
+							"role": "Протагонист",
+							"aliases": ["ГЕРОЙ"],
+							"summary": "Подвижный герой, использующий вертикальные маршруты и подручные механизмы под давлением.",
+							"is_protagonist": true
+						},
+						{
+							"id": "ent_2",
+							"slug": "frontier_landmark",
+							"type": "location",
+							"display_name": "Опорный ориентир",
+							"role": "Главная арена среза",
+							"aliases": ["ОРИЕНТИР"],
+							"summary": "Выразительное сооружение на горизонте, задающее направление с первого кадра.",
+							"is_protagonist": false
+						},
+						{
+							"id": "ent_3",
+							"slug": "signature_tool",
+							"type": "item",
+							"display_name": "Фирменный инструмент",
+							"role": "Ключевая механика",
+							"aliases": ["ИНСТРУМЕНТ"],
+							"summary": "Универсальное устройство перемещения, вводимое в Акте 1 и раскрываемое в кульминации Акта 3.",
+							"is_protagonist": false
+						}
+					]
+				},
+				"cells": {
+					"a0_r0_c0": {
+						"beat_uid": "b_1",
+						"seq_code": "0100",
+						"custom_title": "Виста и безопасное обучение",
+						"beat_ids": [24, 1],
+						"notes": "Покажите далекий ориентир цели, задайте настроение и дайте игроку опробовать инструмент без риска.",
+						"locked": false,
+						"entity_tags": {"character_ids": ["ent_1"], "location_ids": ["ent_2"], "item_ids": ["ent_3"], "enemy_ids": []},
+						"links": [{"target": "ch_1::b_2", "label": "Выйти к основному подходу", "condition": ""}]
+					},
+					"a1_r0_c0": {
+						"beat_uid": "b_2",
+						"seq_code": "0110",
+						"custom_title": "Обвал пути и вынужденный обход",
+						"beat_ids": [25, 3],
+						"notes": "Перекройте очевидную дорогу и уведите игрока в напряжённый обход с проверкой перемещения.",
+						"locked": false,
+						"entity_tags": {"character_ids": ["ent_1"], "location_ids": ["ent_2"], "item_ids": ["ent_3"], "enemy_ids": []},
+						"links": [{"target": "ch_1::b_3", "label": "Войти в опасную зону", "condition": ""}]
+					},
+					"a1_r0_c1": {
+						"beat_uid": "b_3",
+						"seq_code": "0120",
+						"custom_title": "Твист механики под огнём",
+						"beat_ids": [10, 6],
+						"notes": "Совместите фирменный инструмент с активным давлением врагов или меняющейся опасностью среды.",
+						"locked": false,
+						"entity_tags": {"character_ids": ["ent_1"], "location_ids": ["ent_2"], "item_ids": ["ent_3"], "enemy_ids": []},
+						"links": [{"target": "ch_1::b_4", "label": "Добраться до финала", "condition": ""}]
+					},
+					"a2_r0_c0": {
+						"beat_uid": "b_4",
+						"seq_code": "0130",
+						"custom_title": "Кульминационный сет-пис и развязка",
+						"beat_ids": [12, 20],
+						"notes": "Проведите главный зрелищный эпизод среза и завершите короткой передышкой с крючком к следующей главе.",
+						"locked": false,
+						"entity_tags": {"character_ids": ["ent_1"], "location_ids": ["ent_2"], "item_ids": ["ent_3"], "enemy_ids": []},
+						"links": []
+					}
+				},
+				"groups": [
+					{
+						"id": "grp_tpl_env",
+						"title": "Окружение, ориентиры и свет",
+						"pos": [40.0, 40.0],
+						"size": [380.0, 260.0],
+						"color": "#4D8BFF",
+						"member_ids": []
+					},
+					{
+						"id": "grp_tpl_setpiece",
+						"title": "Инструмент героя и референсы финала",
+						"pos": [460.0, 40.0],
+						"size": [380.0, 260.0],
+						"color": "#F59E0B",
+						"member_ids": []
+					}
+				]
+			}
+		},
+		{
+			"id": "narrative_rpg_quest",
+			"acts": 3,
+			"cols": 4,
+			"rows": 5,
+			"framework_id": "booker",
+			"subtype": "the_quest",
+			"en": {
+				"title": "Narrative RPG Quest Arc",
+				"description": "Branching Quest Arc (Booker) with 5 anchor beats, faction dilemma prompts, and hub/faction Ref Board groups.",
+				"first_chapter_title": "Quest 1 — Fractured Accord",
+				"premise": "A courier-envoy must broker a fragile truce between two rival settlements while uncovering who sabotaged the water treaty.",
+				"mission": "Introduce competing faction motives in a hub, offer a meaningful branching approach, and resolve the quest with lasting world consequences.",
+				"bible": {
+					"characters": "ENVOY (PC) — Player-defined diplomat/troubleshooter.\nFACTION LEADER A — Pragmatic traditionalist guarding scarce supplies.\nFACTION LEADER B — Reformer demanding shared control.",
+					"world": "Define the central hub town, contested frontier resource, and visible signs of faction tension.",
+					"items": "Treaty Seal / Faction Token (proof of allegiance or leverage during negotiations).",
+					"enemies": "Splinter Zealots or Mercenary Raiders profiting from the breakdown of peace.",
+					"protagonist": "What dialogue skills, reputation tracks, or companion perspectives shape player agency?",
+					"gameplay_mechanics": "Hub investigation -> branching faction approach (diplomacy, stealth, or force) -> consequential climax choice.",
+					"tone_constraints": "Gray moral tradeoffs; every faction has a coherent point of view and visible cost.",
+					"entities": [
+						{
+							"id": "ent_1",
+							"slug": "envoy_protagonist",
+							"type": "character",
+							"display_name": "The Envoy",
+							"role": "Player Protagonist",
+							"aliases": ["ENVOY"],
+							"summary": "Outsider tasked with mediating a contested frontier dispute whose choices reshape regional control.",
+							"is_protagonist": true
+						},
+						{
+							"id": "ent_2",
+							"slug": "crossroads_hub",
+							"type": "location",
+							"display_name": "Crossroads Market Hub",
+							"role": "Central Social Hub",
+							"aliases": ["CROSSROADS"],
+							"summary": "Bustling neutral outpost where both rival factions trade, gossip, and watch each other closely.",
+							"is_protagonist": false
+						},
+						{
+							"id": "ent_3",
+							"slug": "treaty_seal",
+							"type": "item",
+							"display_name": "Broken Treaty Seal",
+							"role": "Quest Evidence & Leverage",
+							"aliases": ["SEAL"],
+							"summary": "Tampered diplomatic seal proving a third party instigated the border clash.",
+							"is_protagonist": false
+						}
+					]
+				},
+				"cells": {
+					"a0_r0_c0": {
+						"beat_uid": "b_1",
+						"seq_code": "0100",
+						"custom_title": "Hub Arrival & Quest Hook",
+						"beat_ids": [7, 47],
+						"notes": "Establish the hub's tension immediately and introduce the quest giver's urgent dilemma.",
+						"locked": false,
+						"entity_tags": {"character_ids": ["ent_1"], "location_ids": ["ent_2"], "item_ids": [], "enemy_ids": []},
+						"links": [{"target": "ch_1::b_2", "label": "Investigate rival claims", "condition": ""}]
+					},
+					"a0_r0_c1": {
+						"beat_uid": "b_2",
+						"seq_code": "0110",
+						"custom_title": "Faction Fork & Approach Choice",
+						"beat_ids": [45, 2],
+						"notes": "Let the player choose which faction to hear first or whether to sneak into the restricted archive.",
+						"locked": false,
+						"entity_tags": {"character_ids": ["ent_1"], "location_ids": ["ent_2"], "item_ids": ["ent_3"], "enemy_ids": []},
+						"links": [
+							{"target": "ch_1::b_3", "label": "Follow sabotage trail", "condition": "diplomatic_or_stealth"},
+							{"target": "ch_1::b_4", "label": "Confront ambush directly", "condition": "direct_force"}
+						]
+					},
+					"a1_r0_c0": {
+						"beat_uid": "b_3",
+						"seq_code": "0120",
+						"custom_title": "Hidden Complication & Ally Test",
+						"beat_ids": [3, 46],
+						"notes": "Reveal the third-party sabotage using the Broken Treaty Seal while a companion challenges the player's stance.",
+						"locked": false,
+						"entity_tags": {"character_ids": ["ent_1"], "location_ids": ["ent_2"], "item_ids": ["ent_3"], "enemy_ids": []},
+						"links": [{"target": "ch_1::b_4", "label": "Race to the treaty summit", "condition": ""}]
+					},
+					"a1_r0_c1": {
+						"beat_uid": "b_4",
+						"seq_code": "0130",
+						"custom_title": "Midpoint Reversal & Skirmish",
+						"beat_ids": [55, 6],
+						"notes": "Saboteurs strike before the vote, forcing a tense encounter or emergency negotiation.",
+						"locked": false,
+						"entity_tags": {"character_ids": ["ent_1"], "location_ids": ["ent_2"], "item_ids": ["ent_3"], "enemy_ids": []},
+						"links": [{"target": "ch_1::b_5", "label": "Deliver final verdict", "condition": ""}]
+					},
+					"a2_r0_c0": {
+						"beat_uid": "b_5",
+						"seq_code": "0140",
+						"custom_title": "Final Choice & World Fallout",
+						"beat_ids": [45, 33],
+						"notes": "Player commits to a resolution; show immediate social and visual fallout across the hub.",
+						"locked": false,
+						"entity_tags": {"character_ids": ["ent_1"], "location_ids": ["ent_2"], "item_ids": ["ent_3"], "enemy_ids": []},
+						"links": []
+					}
+				},
+				"groups": [
+					{
+						"id": "grp_tpl_hub",
+						"title": "Hub Architecture & Cultural Mood",
+						"pos": [40.0, 40.0],
+						"size": [380.0, 260.0],
+						"color": "#34D399",
+						"member_ids": []
+					},
+					{
+						"id": "grp_tpl_factions",
+						"title": "Faction Costumes, Insignia & Props",
+						"pos": [460.0, 40.0],
+						"size": [380.0, 260.0],
+						"color": "#A78BFA",
+						"member_ids": []
+					}
+				]
+			},
+			"ru": {
+				"title": "Квестовая арка: Нарративная RPG",
+				"description": "Ветвящаяся квестовая арка (Букер) с 5 опорными битами, дилеммой фракций и 2 группами референсов.",
+				"first_chapter_title": "Квест 1 — Хрупкое перемирие",
+				"premise": "Посланник должен заключить шаткое перемирие между двумя враждующими поселениями и выяснить, кто сорвал договор о воде.",
+				"mission": "Представить интересы фракций в хабе, дать игроку развилку подходов и закрепить ощутимые последствия выбора.",
+				"bible": {
+					"characters": "ПОСЛАННИК (ГГ) — Дипломат и переговорщик.\nЛИДЕР ФРАКЦИИ А — Прагматичный консерватор.\nЛИДЕР ФРАКЦИИ Б — Реформатор, требующий общего контроля.",
+					"world": "Опишите центральный хаб, спорный ресурс и визуальные признаки конфликта фракций.",
+					"items": "Сломанная печать договора — улика и рычаг влияния в переговорах.",
+					"enemies": "Радикалы или наёмники, которым выгоден срыв перемирия.",
+					"protagonist": "Какие навыки диалога, репутация или спутники влияют на решения игрока?",
+					"gameplay_mechanics": "Исследование хаба -> выбор подхода (дипломатия, скрытность, сила) -> финал с последствиями.",
+					"tone_constraints": "Серые моральные дилеммы; у каждой стороны есть понятная правда и своя цена.",
+					"entities": [
+						{
+							"id": "ent_1",
+							"slug": "envoy_protagonist",
+							"type": "character",
+							"display_name": "Посланник",
+							"role": "Протагонист игрока",
+							"aliases": ["ПОСЛАННИК"],
+							"summary": "Сторонний посредник, чьи решения меняют расстановку сил на границе.",
+							"is_protagonist": true
+						},
+						{
+							"id": "ent_2",
+							"slug": "crossroads_hub",
+							"type": "location",
+							"display_name": "Рынок на Перекрёстке",
+							"role": "Социальный хаб",
+							"aliases": ["ПЕРЕКРЁСТОК"],
+							"summary": "Нейтральный торговый узел, где представители обеих фракций ведут дела и следят друг за другом.",
+							"is_protagonist": false
+						},
+						{
+							"id": "ent_3",
+							"slug": "treaty_seal",
+							"type": "item",
+							"display_name": "Сломанная печать договора",
+							"role": "Улика и козырь",
+							"aliases": ["ПЕЧАТЬ"],
+							"summary": "Подделанная печать, доказывающая вмешательство третьей стороны.",
+							"is_protagonist": false
+						}
+					]
+				},
+				"cells": {
+					"a0_r0_c0": {
+						"beat_uid": "b_1",
+						"seq_code": "0100",
+						"custom_title": "Прибытие в хаб и завязка квеста",
+						"beat_ids": [7, 47],
+						"notes": "Сразу покажите напряжение в хабе и поставьте срочную задачу от заказчика.",
+						"locked": false,
+						"entity_tags": {"character_ids": ["ent_1"], "location_ids": ["ent_2"], "item_ids": [], "enemy_ids": []},
+						"links": [{"target": "ch_1::b_2", "label": "Проверить версии сторон", "condition": ""}]
+					},
+					"a0_r0_c1": {
+						"beat_uid": "b_2",
+						"seq_code": "0110",
+						"custom_title": "Развилка фракций и выбор подхода",
+						"beat_ids": [45, 2],
+						"notes": "Дайте игроку выбрать, с кем говорить сначала или проникнуть в закрытый архив.",
+						"locked": false,
+						"entity_tags": {"character_ids": ["ent_1"], "location_ids": ["ent_2"], "item_ids": ["ent_3"], "enemy_ids": []},
+						"links": [
+							{"target": "ch_1::b_3", "label": "Пойти по следу саботажа", "condition": "diplomatic_or_stealth"},
+							{"target": "ch_1::b_4", "label": "Принять бой напрямую", "condition": "direct_force"}
+						]
+					},
+					"a1_r0_c0": {
+						"beat_uid": "b_3",
+						"seq_code": "0120",
+						"custom_title": "Скрытое осложнение и спор со спутником",
+						"beat_ids": [3, 46],
+						"notes": "Раскройте саботаж через печать договора, пока спутник оспаривает выбранную игроком сторону.",
+						"locked": false,
+						"entity_tags": {"character_ids": ["ent_1"], "location_ids": ["ent_2"], "item_ids": ["ent_3"], "enemy_ids": []},
+						"links": [{"target": "ch_1::b_4", "label": "Успеть на совет", "condition": ""}]
+					},
+					"a1_r0_c1": {
+						"beat_uid": "b_4",
+						"seq_code": "0130",
+						"custom_title": "Перелом и столкновение",
+						"beat_ids": [55, 6],
+						"notes": "Диверсанты наносят удар до голосования — напряжённая схватка или экстренные переговоры.",
+						"locked": false,
+						"entity_tags": {"character_ids": ["ent_1"], "location_ids": ["ent_2"], "item_ids": ["ent_3"], "enemy_ids": []},
+						"links": [{"target": "ch_1::b_5", "label": "Вынести итоговое решение", "condition": ""}]
+					},
+					"a2_r0_c0": {
+						"beat_uid": "b_5",
+						"seq_code": "0140",
+						"custom_title": "Финальный выбор и последствия",
+						"beat_ids": [45, 33],
+						"notes": "Игрок фиксирует исход квеста и видит немедленные социальные и визуальные изменения в хабе.",
+						"locked": false,
+						"entity_tags": {"character_ids": ["ent_1"], "location_ids": ["ent_2"], "item_ids": ["ent_3"], "enemy_ids": []},
+						"links": []
+					}
+				},
+				"groups": [
+					{
+						"id": "grp_tpl_hub",
+						"title": "Архитектура хаба и атмосфера",
+						"pos": [40.0, 40.0],
+						"size": [380.0, 260.0],
+						"color": "#34D399",
+						"member_ids": []
+					},
+					{
+						"id": "grp_tpl_factions",
+						"title": "Костюмы фракций, символика и реквизит",
+						"pos": [460.0, 40.0],
+						"size": [380.0, 260.0],
+						"color": "#A78BFA",
+						"member_ids": []
+					}
+				]
+			}
+		},
+		{
+			"id": "survival_horror_chapter",
+			"acts": 1,
+			"cols": 3,
+			"rows": 3,
+			"framework_id": "booker",
+			"subtype": "overcoming_monster",
+			"en": {
+				"title": "Survival Horror Chapter",
+				"description": "Tight 1-Act dread loop (Overcoming the Monster) with 3 anchor beats, scarce resource bible, and horror Ref Board groups.",
+				"first_chapter_title": "Chapter 1 — Blackout Ward",
+				"premise": "Trapped inside a sealed quarantine wing during a generator failure, a lone archivist must restore auxiliary power without alerting the stalker in the vents.",
+				"mission": "Build slow dread in an isolated space, strip away a safety comfort, and force a desperate escape-or-seal climax.",
+				"bible": {
+					"characters": "SURVIVOR — Fragile, observant protagonist with limited stamina and inventory slots.",
+					"world": "Claustrophobic interconnected corridors, locked shortcuts, and one temporary safe room.",
+					"items": "Flickering Flashlight (attracts attention when bright) and 1–2 scarce fuse or key items.",
+					"enemies": "Relentless Stalker — unkillable in straight combat; hunts by sound and light.",
+					"protagonist": "Vulnerable specialist who survives through stealth, sound discipline, and map knowledge.",
+					"gameplay_mechanics": "Resource scarcity, safe-room breathing beats, acoustic stealth, and backtracking through altered corridors.",
+					"tone_constraints": "Oppressive negative space, diegetic audio cues, dread before jump scares.",
+					"entities": [
+						{
+							"id": "ent_1",
+							"slug": "lone_survivor",
+							"type": "character",
+							"display_name": "Lone Archivist",
+							"role": "Vulnerable Protagonist",
+							"aliases": ["ARCHIVIST"],
+							"summary": "Under-equipped survivor relying on map memory, locked doors, and scarce battery charge.",
+							"is_protagonist": true
+						},
+						{
+							"id": "ent_2",
+							"slug": "quarantine_wing",
+							"type": "location",
+							"display_name": "Sealed Quarantine Wing",
+							"role": "Interconnected Horror Loop",
+							"aliases": ["WARD"],
+							"summary": "Dimly lit looping corridor network with locked emergency bulkheads and echoing vents.",
+							"is_protagonist": false
+						},
+						{
+							"id": "ent_3",
+							"slug": "vent_stalker",
+							"type": "enemy",
+							"display_name": "The Vent Stalker",
+							"role": "Apex Acoustic Predator",
+							"aliases": ["STALKER"],
+							"summary": "Unrelenting creature that tracks footsteps and generator noise across the sealed wing.",
+							"is_protagonist": false
+						}
+					]
+				},
+				"cells": {
+					"a0_r0_c0": {
+						"beat_uid": "b_1",
+						"seq_code": "0100",
+						"custom_title": "Quiet Dread & First Audio Cue",
+						"beat_ids": [24, 32],
+						"notes": "Establish the claustrophobic layout and foreshadow the Stalker through distant metallic scraping—no direct attack yet.",
+						"locked": false,
+						"entity_tags": {"character_ids": ["ent_1"], "location_ids": ["ent_2"], "item_ids": [], "enemy_ids": ["ent_3"]},
+						"links": [{"target": "ch_1::b_2", "label": "Search for auxiliary fuse", "condition": ""}]
+					},
+					"a0_r0_c1": {
+						"beat_uid": "b_2",
+						"seq_code": "0110",
+						"custom_title": "Blackout Deprivation & Key Hunt",
+						"beat_ids": [11, 22],
+						"notes": "Kill the corridor lights just as the player finds the key item, forcing careful stealth past the Stalker.",
+						"locked": false,
+						"entity_tags": {"character_ids": ["ent_1"], "location_ids": ["ent_2"], "item_ids": [], "enemy_ids": ["ent_3"]},
+						"links": [{"target": "ch_1::b_3", "label": "Sprint to bulkhead lock", "condition": ""}]
+					},
+					"a0_r0_c2": {
+						"beat_uid": "b_3",
+						"seq_code": "0120",
+						"custom_title": "Ambush Chase & Bulkhead Seal",
+						"beat_ids": [26, 5],
+						"notes": "Trigger a frantic chase back through familiar halls as the player slams the emergency bulkhead shut.",
+						"locked": false,
+						"entity_tags": {"character_ids": ["ent_1"], "location_ids": ["ent_2"], "item_ids": [], "enemy_ids": ["ent_3"]},
+						"links": []
+					}
+				},
+				"groups": [
+					{
+						"id": "grp_tpl_darkness",
+						"title": "Lighting, Shadow & Claustrophobia",
+						"pos": [40.0, 40.0],
+						"size": [380.0, 260.0],
+						"color": "#EF4444",
+						"member_ids": []
+					},
+					{
+						"id": "grp_tpl_creature",
+						"title": "Stalker Silhouette & Sound Mood",
+						"pos": [460.0, 40.0],
+						"size": [380.0, 260.0],
+						"color": "#94A3B8",
+						"member_ids": []
+					}
+				]
+			},
+			"ru": {
+				"title": "Глава хоррора на выживание",
+				"description": "Плотный одноактный цикл страха (Победа над чудовищем) с 3 битами, библией дефицита и 2 группами референсов.",
+				"first_chapter_title": "Глава 1 — Обесточенное крыло",
+				"premise": "Запертый в карантинном блоке при отказе генератора, архивариус должен вернуть аварийное питание, не привлекая охотника в вентиляции.",
+				"mission": "Нагнать медленный саспенс в замкнутом пространстве, лишить игрока опоры и вывести на отчаянный побег.",
+				"bible": {
+					"characters": "ВЫЖИВШИЙ — Уязвимый и наблюдательный герой с жёстким лимитом ресурсов.",
+					"world": "Клаустрофобные закольцованные коридоры, запертые срезки и одна временная комната безопасности.",
+					"items": "Мерцающий фонарик (выдаёт позицию) и 1–2 редких предохранителя или ключа.",
+					"enemies": "Неумолимый Сталкер — непобедим в лоб; охотится на звук и свет.",
+					"protagonist": "Уязвимый специалист, выживающий за счёт тишины, маршрутов и хладнокровия.",
+					"gameplay_mechanics": "Дефицит ресурсов, передышки в безопасной зоне, акустический стелс и бэктрекинг.",
+					"tone_constraints": "Давящая тишина, диегетические звуки, нарастающий ужас вместо дешёвых скримеров.",
+					"entities": [
+						{
+							"id": "ent_1",
+							"slug": "lone_survivor",
+							"type": "character",
+							"display_name": "Одинокий архивариус",
+							"role": "Уязвимый протагонист",
+							"aliases": ["АРХИВАРИУС"],
+							"summary": "Невооружённый выживший, полагающийся на память о карте, замки и остаток заряда.",
+							"is_protagonist": true
+						},
+						{
+							"id": "ent_2",
+							"slug": "quarantine_wing",
+							"type": "location",
+							"display_name": "Карантинный блок",
+							"role": "Замкнутая петля коридоров",
+							"aliases": ["БЛОК"],
+							"summary": "Тёмная сеть переходов с гермодверями и гулкой вентиляцией.",
+							"is_protagonist": false
+						},
+						{
+							"id": "ent_3",
+							"slug": "vent_stalker",
+							"type": "enemy",
+							"display_name": "Охотник из вентиляции",
+							"role": "Акустический хищник",
+							"aliases": ["СТАЛКЕР"],
+							"summary": "Неуязвимое существо, реагирующее на шаги и шум генератора.",
+							"is_protagonist": false
+						}
+					]
+				},
+				"cells": {
+					"a0_r0_c0": {
+						"beat_uid": "b_1",
+						"seq_code": "0100",
+						"custom_title": "Тихий саспенс и первый звук",
+						"beat_ids": [24, 32],
+						"notes": "Покажите тесную планировку и дайте предзнаменование охотника через далёкий скрежет без прямой атаки.",
+						"locked": false,
+						"entity_tags": {"character_ids": ["ent_1"], "location_ids": ["ent_2"], "item_ids": [], "enemy_ids": ["ent_3"]},
+						"links": [{"target": "ch_1::b_2", "label": "Искать аварийный предохранитель", "condition": ""}]
+					},
+					"a0_r0_c1": {
+						"beat_uid": "b_2",
+						"seq_code": "0110",
+						"custom_title": "Потеря света и поиск ключа",
+						"beat_ids": [11, 22],
+						"notes": "Погасите свет в коридорах в момент находки ключа, заставив игрока красться мимо охотника.",
+						"locked": false,
+						"entity_tags": {"character_ids": ["ent_1"], "location_ids": ["ent_2"], "item_ids": [], "enemy_ids": ["ent_3"]},
+						"links": [{"target": "ch_1::b_3", "label": "Рвануть к гермодвери", "condition": ""}]
+					},
+					"a0_r0_c2": {
+						"beat_uid": "b_3",
+						"seq_code": "0120",
+						"custom_title": "Засада, погоня и захлопнутый шлюз",
+						"beat_ids": [26, 5],
+						"notes": "Запустите отчаянную погоню по знакомым коридорам до спасительной гермодвери.",
+						"locked": false,
+						"entity_tags": {"character_ids": ["ent_1"], "location_ids": ["ent_2"], "item_ids": [], "enemy_ids": ["ent_3"]},
+						"links": []
+					}
+				},
+				"groups": [
+					{
+						"id": "grp_tpl_darkness",
+						"title": "Свет, тени и клаустрофобия",
+						"pos": [40.0, 40.0],
+						"size": [380.0, 260.0],
+						"color": "#EF4444",
+						"member_ids": []
+					},
+					{
+						"id": "grp_tpl_creature",
+						"title": "Силуэт охотника и звуковая атмосфера",
+						"pos": [460.0, 40.0],
+						"size": [380.0, 260.0],
+						"color": "#94A3B8",
+						"member_ids": []
+					}
+				]
+			}
+		},
+		{
+			"id": "mystery_investigation_case",
+			"acts": 3,
+			"cols": 3,
+			"rows": 4,
+			"framework_id": "save_the_cat",
+			"subtype": "Catalyst",
+			"en": {
+				"title": "Mystery Investigation Case",
+				"description": "Clue-driven case structure (Save the Cat) with 4 anchor beats, suspect/clue bible prompts, and crime-scene Ref Board groups.",
+				"first_chapter_title": "Case 1 — The Locked Observatory",
+				"premise": "A disgraced inspector must solve an impossible locked-room theft at a fogbound observatory before the morning ferry departs with the culprit.",
+				"mission": "Present an intriguing crime scene, plant a believable red herring, connect contradictory alibis, and stage a decisive deduction confrontation.",
+				"bible": {
+					"characters": "INVESTIGATOR — Sharp-eyed detective with a personal blind spot.\nPRIMARY SUSPECT — Plausible motive, airtight alibi with one subtle flaw.",
+					"world": "A contained, atmospheric location with a ticking clock (ferry, storm, or curfew).",
+					"items": "Contradictory Physical Clue (e.g., stopped pocket watch or altered ledger) that breaks the main alibi.",
+					"enemies": "The Culprit — hides behind social respectability and plants misdirection rather than fighting openly.",
+					"protagonist": "How does the player inspect scenes, cross-reference testimony, and present contradictions?",
+					"gameplay_mechanics": "Crime-scene inspection -> witness interrogation -> deduction board synthesis -> accusation showdown.",
+					"tone_constraints": "Fair-play mystery: every clue needed for the reveal is visible to observant players beforehand.",
+					"entities": [
+						{
+							"id": "ent_1",
+							"slug": "lead_investigator",
+							"type": "character",
+							"display_name": "Inspector",
+							"role": "Lead Detective",
+							"aliases": ["INSPECTOR"],
+							"summary": "Methodical investigator piecing together physical contradictions under a strict deadline.",
+							"is_protagonist": true
+						},
+						{
+							"id": "ent_2",
+							"slug": "locked_observatory",
+							"type": "location",
+							"display_name": "Fogbound Observatory",
+							"role": "Primary Crime Scene",
+							"aliases": ["OBSERVATORY"],
+							"summary": "Brass-and-glass hilltop dome sealed from the inside on the night of the theft.",
+							"is_protagonist": false
+						},
+						{
+							"id": "ent_3",
+							"slug": "altered_ledger",
+							"type": "item",
+							"display_name": "Altered Transit Ledger",
+							"role": "Key Contradiction Clue",
+							"aliases": ["LEDGER"],
+							"summary": "Time-stamped logbook whose smudge exposes a falsified alibi by fifteen minutes.",
+							"is_protagonist": false
+						}
+					]
+				},
+				"cells": {
+					"a0_r0_c0": {
+						"beat_uid": "b_1",
+						"seq_code": "0100",
+						"custom_title": "Crime Scene Discovery & Clock",
+						"beat_ids": [24, 47],
+						"notes": "Introduce the impossible locked-room mystery and establish the morning ferry deadline.",
+						"locked": false,
+						"entity_tags": {"character_ids": ["ent_1"], "location_ids": ["ent_2"], "item_ids": [], "enemy_ids": []},
+						"links": [{"target": "ch_1::b_2", "label": "Inspect evidence & question witnesses", "condition": ""}]
+					},
+					"a1_r0_c0": {
+						"beat_uid": "b_2",
+						"seq_code": "0110",
+						"custom_title": "Clue Gathering & Red Herring",
+						"beat_ids": [8, 43],
+						"notes": "Surface two solid clues and one convincing red herring that points toward an innocent bystander.",
+						"locked": false,
+						"entity_tags": {"character_ids": ["ent_1"], "location_ids": ["ent_2"], "item_ids": ["ent_3"], "enemy_ids": []},
+						"links": [{"target": "ch_1::b_3", "label": "Cross-check alibi timelines", "condition": ""}]
+					},
+					"a1_r0_c1": {
+						"beat_uid": "b_3",
+						"seq_code": "0120",
+						"custom_title": "Alibi Contradiction & Twist",
+						"beat_ids": [55, 33],
+						"notes": "Connect the Altered Transit Ledger to an earlier detail, flipping the player's theory of the crime.",
+						"locked": false,
+						"entity_tags": {"character_ids": ["ent_1"], "location_ids": ["ent_2"], "item_ids": ["ent_3"], "enemy_ids": []},
+						"links": [{"target": "ch_1::b_4", "label": "Confront the culprit", "condition": ""}]
+					},
+					"a2_r0_c0": {
+						"beat_uid": "b_4",
+						"seq_code": "0130",
+						"custom_title": "Deduction Confrontation & Reveal",
+						"beat_ids": [48, 2],
+						"notes": "Stage the accusation showdown where the player presents proof, exposes the method, and closes the case.",
+						"locked": false,
+						"entity_tags": {"character_ids": ["ent_1"], "location_ids": ["ent_2"], "item_ids": ["ent_3"], "enemy_ids": []},
+						"links": []
+					}
+				},
+				"groups": [
+					{
+						"id": "grp_tpl_scene",
+						"title": "Crime Scene Layout & Noir Mood",
+						"pos": [40.0, 40.0],
+						"size": [380.0, 260.0],
+						"color": "#4D8BFF",
+						"member_ids": []
+					},
+					{
+						"id": "grp_tpl_clues",
+						"title": "Suspect Portraits & Evidence Props",
+						"pos": [460.0, 40.0],
+						"size": [380.0, 260.0],
+						"color": "#F59E0B",
+						"member_ids": []
+					}
+				]
+			},
+			"ru": {
+				"title": "Детективное расследование",
+				"description": "Структура дела по уликам (Save the Cat) с 4 опорными битами, библией подозреваемых и 2 группами референсов.",
+				"first_chapter_title": "Дело 1 — Запертая обсерватория",
+				"premise": "Опальный инспектор должен раскрыть дерзкую кражу из запертой обсерватории до того, как утренний паром увезёт преступника.",
+				"mission": "Показать загадочное место преступления, заложить ложный след, вскрыть противоречие в алиби и провести финальное разоблачение.",
+				"bible": {
+					"characters": "ИНСПЕКТОР — Внимательный детектив со своим слепым пятном.\nГЛАВНЫЙ ПОДОЗРЕВАЕМЫЙ — Убедительный мотив и почти идеальное алиби.",
+					"world": "Замкнутая атмосферная локация с тикающим таймером (паром, шторм или комендантский час).",
+					"items": "Ключевая улика-противоречие (например, исправленный журнал), разрушающая главное алиби.",
+					"enemies": "Виновник — прячется за респектабельностью и подбрасывает ложные следы.",
+					"protagonist": "Как игрок осматривает улики, сопоставляет показания и предъявляет противоречия?",
+					"gameplay_mechanics": "Осмотр места преступления -> допрос свидетелей -> сопоставление улик -> финальное обвинение.",
+					"tone_constraints": "Честный детектив: все улики для разгадки доступны внимательному игроку заранее.",
+					"entities": [
+						{
+							"id": "ent_1",
+							"slug": "lead_investigator",
+							"type": "character",
+							"display_name": "Инспектор",
+							"role": "Ведущий детектив",
+							"aliases": ["ИНСПЕКТОР"],
+							"summary": "Методичный следователь, сопоставляющий вещественные противоречия в условиях жёсткого лимита времени.",
+							"is_protagonist": true
+						},
+						{
+							"id": "ent_2",
+							"slug": "locked_observatory",
+							"type": "location",
+							"display_name": "Обсерватория в тумане",
+							"role": "Место преступления",
+							"aliases": ["ОБСЕРВАТОРИЯ"],
+							"summary": "Стеклянно-латунный купол на холме, запертый изнутри в ночь кражи.",
+							"is_protagonist": false
+						},
+						{
+							"id": "ent_3",
+							"slug": "altered_ledger",
+							"type": "item",
+							"display_name": "Исправленный журнал парома",
+							"role": "Ключевая улика",
+							"aliases": ["ЖУРНАЛ"],
+							"summary": "Журнал с временными отметками, где помарка выдаёт подделку алиби на 15 минут.",
+							"is_protagonist": false
+						}
+					]
+				},
+				"cells": {
+					"a0_r0_c0": {
+						"beat_uid": "b_1",
+						"seq_code": "0100",
+						"custom_title": "Осмотр места преступления и таймер",
+						"beat_ids": [24, 47],
+						"notes": "Представьте загадку запертой комнаты и обозначьте дедлайн до утреннего парома.",
+						"locked": false,
+						"entity_tags": {"character_ids": ["ent_1"], "location_ids": ["ent_2"], "item_ids": [], "enemy_ids": []},
+						"links": [{"target": "ch_1::b_2", "label": "Собрать улики и опросить свидетелей", "condition": ""}]
+					},
+					"a1_r0_c0": {
+						"beat_uid": "b_2",
+						"seq_code": "0110",
+						"custom_title": "Сбор улик и ложный след",
+						"beat_ids": [8, 43],
+						"notes": "Дайте игроку две надёжные улики и один убедительный ложный след на невиновного.",
+						"locked": false,
+						"entity_tags": {"character_ids": ["ent_1"], "location_ids": ["ent_2"], "item_ids": ["ent_3"], "enemy_ids": []},
+						"links": [{"target": "ch_1::b_3", "label": "Сверить хронологию алиби", "condition": ""}]
+					},
+					"a1_r0_c1": {
+						"beat_uid": "b_3",
+						"seq_code": "0120",
+						"custom_title": "Противоречие в алиби и поворот",
+						"beat_ids": [55, 33],
+						"notes": "Свяжите исправленный журнал с ранней деталью, перевернув версию преступления.",
+						"locked": false,
+						"entity_tags": {"character_ids": ["ent_1"], "location_ids": ["ent_2"], "item_ids": ["ent_3"], "enemy_ids": []},
+						"links": [{"target": "ch_1::b_4", "label": "Вывести виновника на чистую воду", "condition": ""}]
+					},
+					"a2_r0_c0": {
+						"beat_uid": "b_4",
+						"seq_code": "0130",
+						"custom_title": "Дедуктивная очная ставка и развязка",
+						"beat_ids": [48, 2],
+						"notes": "Проведите финальную очную ставку, где игрок предъявляет улики и закрывает дело.",
+						"locked": false,
+						"entity_tags": {"character_ids": ["ent_1"], "location_ids": ["ent_2"], "item_ids": ["ent_3"], "enemy_ids": []},
+						"links": []
+					}
+				},
+				"groups": [
+					{
+						"id": "grp_tpl_scene",
+						"title": "План места преступления и нуарный свет",
+						"pos": [40.0, 40.0],
+						"size": [380.0, 260.0],
+						"color": "#4D8BFF",
+						"member_ids": []
+					},
+					{
+						"id": "grp_tpl_clues",
+						"title": "Портреты подозреваемых и улики",
+						"pos": [460.0, 40.0],
+						"size": [380.0, 260.0],
+						"color": "#F59E0B",
+						"member_ids": []
+					}
+				]
+			}
+		}
+	]
+}
