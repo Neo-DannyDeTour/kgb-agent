@@ -124,12 +124,14 @@ All 9 workspace tabs (**Projects**, **Beat Studio**, **Script**, **Ref Board**, 
    > **Note:** Inline MP4 video playback is unavailable on macOS because upstream `EIRTeam.FFmpeg` ships Linux and Windows binaries only. All 9 workspace tabs, Screenplay Studio, Ref Board, History, Propp Lab, Beat Studio, Frameworks, and multi-provider AI features work normally, and source credit links open directly in your browser.
 
 ### Optional Video Reference Clips (165 MP4 Clips)
-All 55 Beats and 8 game timeline breakdowns work without local MP4 files (external source credit links open directly in your browser). To enable offline inline playback of all **165 curated 1080p60 MP4 reference clips** on Linux and Windows, either generate them from source with `python3 tools/extract_clips.py` (see **Building from Source** below) or extract a media pack archive into:
+All 55 Beats and 8 game timeline breakdowns work without local MP4 files (external source credit links open directly in your browser). To enable offline inline playback of all **165 curated 1080p60 MP4 reference clips** on Linux and Windows:
 
-- **Recommended (persists across core app upgrades):** your KGB Agent user data directory (`user://`):
-  - **Linux:** `~/.local/share/godot/app_userdata/KGB_Agent/`
-  - **Windows:** `%APPDATA%\Godot\app_userdata\KGB_Agent\`
-- **Portable (app folder):** the unpacked `KGB_Agent` folder next to `KGB_Agent.x86_64` or `KGB_Agent.exe` so `assets/clips/*.mp4` sits beside the executable.
+1. **In-App ZIP Importer (Recommended):** Click **Get Media Pack** inside the Theory Library video player (or download `KGB_Agent-media-pack-clips.zip` from **[Latest Release](https://github.com/Neo-DannyDeTour/kgb-agent/releases/latest)**), then click **Import Media Pack (.zip)** and select the downloaded archive. Clips are safely extracted into `user://assets/clips/` in the background and start playing immediately without restarting.
+2. **Manual Extraction / From Source:** You can also generate clips locally with `python3 tools/extract_clips.py` (see **Building from Source** below) or click **Open Media Folder** to extract `KGB_Agent-media-pack-clips.zip` into:
+   - **User data directory (`user://`, persists across core app upgrades):**
+     - **Linux:** `~/.local/share/godot/app_userdata/KGB_Agent/`
+     - **Windows:** `%APPDATA%\Godot\app_userdata\KGB_Agent\`
+   - **Portable (app folder):** the unpacked `KGB_Agent` folder next to `KGB_Agent.x86_64` or `KGB_Agent.exe` so `assets/clips/*.mp4` sits beside the executable.
 
 ---
 

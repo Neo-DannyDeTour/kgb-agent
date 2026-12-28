@@ -60,6 +60,26 @@ horizontal_alignment = 1
 vertical_alignment = 1
 autowrap_mode = 3
 
+[node name="MediaPackActionsRow" type="HFlowContainer" parent="MainVBox/VideoFrame/FallbackOverlay"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 6
+alignment = 1
+
+[node name="GetMediaPackBtn" type="Button" parent="MainVBox/VideoFrame/FallbackOverlay/MediaPackActionsRow"]
+layout_mode = 2
+text = "Get Media Pack"
+
+[node name="ImportMediaPackBtn" type="Button" parent="MainVBox/VideoFrame/FallbackOverlay/MediaPackActionsRow"]
+layout_mode = 2
+text = "Import Media Pack (.zip)"
+
+[node name="OpenMediaFolderBtn" type="Button" parent="MainVBox/VideoFrame/FallbackOverlay/MediaPackActionsRow"]
+layout_mode = 2
+text = "Open Media Folder"
+
 [node name="FallbackActionBtn" type="Button" parent="MainVBox/VideoFrame/FallbackOverlay"]
 visible = false
 layout_mode = 2
@@ -140,3 +160,10 @@ ok_button_text = "Attach"
 file_mode = 0
 access = 2
 filters = PackedStringArray("*.mp4, *.webm, *.ogv, *.gif ; Video & GIF Clips")
+
+[node name="MediaPackFileDialog" type="FileDialog" parent="."]
+title = "Import Media Pack (.zip)"
+ok_button_text = "Import"
+file_mode = 0
+access = 2
+filters = PackedStringArray("*.zip ; Media Pack ZIP Archive")

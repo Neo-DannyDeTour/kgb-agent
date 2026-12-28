@@ -90,6 +90,26 @@ var _video_frame_focus_style: StyleBoxFlat = null
 ## Fallback status label shown when no clip is loaded or inline playback is unavailable.
 @onready var _fallback_label: Label = $MainVBox/VideoFrame/FallbackOverlay/FallbackLabel
 
+## Action row shown when optional offline media-pack clips are missing.
+@onready var _media_pack_actions_row: HFlowContainer = (
+	$MainVBox/VideoFrame/FallbackOverlay/MediaPackActionsRow
+)
+
+## Button opening GitHub Releases to download the optional media pack ZIP.
+@onready var _get_media_pack_btn: Button = (
+	$MainVBox/VideoFrame/FallbackOverlay/MediaPackActionsRow/GetMediaPackBtn
+)
+
+## Button opening the ZIP file picker to import the optional media pack.
+@onready var _import_media_pack_btn: Button = (
+	$MainVBox/VideoFrame/FallbackOverlay/MediaPackActionsRow/ImportMediaPackBtn
+)
+
+## Button opening the user:// data directory in the OS file manager.
+@onready var _open_media_folder_btn: Button = (
+	$MainVBox/VideoFrame/FallbackOverlay/MediaPackActionsRow/OpenMediaFolderBtn
+)
+
 ## Prominent fallback button that opens the clip's YouTube source URL.
 @onready var _fallback_action_btn: Button = (
 	$MainVBox/VideoFrame/FallbackOverlay/FallbackActionBtn
@@ -128,6 +148,9 @@ var _video_frame_focus_style: StyleBoxFlat = null
 ## Native file dialog for attaching custom MP4/WebM/GIF clips.
 @onready var _file_dialog: FileDialog = $AttachFileDialog
 
+## Native file dialog for importing `KGB_Agent-media-pack-clips.zip`.
+@onready var _media_pack_dialog: FileDialog = $MediaPackFileDialog
+
 
 ## Connects UI controls, verifies invariants, checks FFmpeg extension, and disables idle process.
 func _ready() -> void:
@@ -142,6 +165,9 @@ func _ready() -> void:
 	_attach_btn.pressed.connect(_on_attach_pressed)
 	_credit_btn.pressed.connect(_on_credit_pressed)
 	_fallback_action_btn.pressed.connect(_on_credit_pressed)
+	_get_media_pack_btn.pressed.connect(_on_get_media_pack_pressed)
+	_import_media_pack_btn.pressed.connect(_on_import_media_pack_pressed)
+	_open_media_folder_btn.pressed.connect(_on_open_media_folder_pressed)
 	_seek_slider.drag_started.connect(_on_seek_drag_started)
 	_seek_slider.drag_ended.connect(_on_seek_drag_ended)
 	_seek_slider.value_changed.connect(_on_seek_value_changed)
@@ -152,6 +178,7 @@ func _ready() -> void:
 	_video_frame.gui_input.connect(_on_video_frame_gui_input)
 	_player.finished.connect(_on_video_finished)
 	_file_dialog.file_selected.connect(_on_file_selected)
+	_media_pack_dialog.file_selected.connect(_on_media_pack_zip_selected)
 	Events.language_changed.connect(_on_language_changed)
 
 	var win: Window = get_window()
@@ -286,6 +313,7 @@ func load_clip(clip_path: String, meta: Dictionary = {}) -> void:
 	_fallback_loc_key = ""
 	_fallback_arg = ""
 	_fallback_overlay.visible = false
+	_media_pack_actions_row.visible = false
 	_fallback_action_btn.visible = false
 	_stream_length = _player.get_stream_length()
 	_seek_slider.max_value = maxf(_stream_length, 1.0)
@@ -432,6 +460,10 @@ func _verify_invariants() -> void:
 	assert(_player != null)
 	assert(_fallback_overlay != null)
 	assert(_fallback_label != null)
+	assert(_media_pack_actions_row != null)
+	assert(_get_media_pack_btn != null)
+	assert(_import_media_pack_btn != null)
+	assert(_open_media_folder_btn != null)
 	assert(_fallback_action_btn != null)
 	assert(_seek_slider != null)
 	assert(_timecode_label != null)
@@ -443,6 +475,7 @@ func _verify_invariants() -> void:
 	assert(_attach_btn != null)
 	assert(_credit_btn != null)
 	assert(_file_dialog != null)
+	assert(_media_pack_dialog != null)
 
 
 ## Populates speed selector dropdown (`0.5x` through `5.0x`) with `1.0x` selected.
@@ -463,8 +496,13 @@ func _apply_localized_texts() -> void:
 	_speed_label.text = Loc.t("speed_lbl")
 	_attach_btn.text = Loc.t("attach_clip_btn")
 	_fallback_action_btn.text = Loc.t("watch_yt_fallback_btn")
+	_get_media_pack_btn.text = Loc.t("get_media_pack_btn")
+	_import_media_pack_btn.text = Loc.t("import_media_pack_btn")
+	_open_media_folder_btn.text = Loc.t("open_media_folder_btn")
 	_file_dialog.title = Loc.t("attach_dialog_title")
 	_file_dialog.ok_button_text = Loc.t("attach_ok_btn")
+	_media_pack_dialog.title = Loc.t("media_pack_dialog_title")
+	_media_pack_dialog.ok_button_text = Loc.t("media_pack_dialog_ok")
 	_refresh_credit_button_text()
 	if _fallback_overlay.visible and not _fallback_loc_key.is_empty():
 		_show_loc_fallback(_fallback_loc_key, _fallback_arg)
@@ -504,13 +542,32 @@ func _show_loc_fallback(loc_key: String, arg: String = "") -> void:
 	_show_fallback(msg)
 
 
-## Shows a clean fallback message and optional YouTube button over the video frame.
+## Shows a clean fallback message and optional media-pack / YouTube buttons over the video frame.
 func _show_fallback(msg: String) -> void:
 	_fallback_label.text = msg
 	_fallback_overlay.visible = true
+	var show_pack_actions: bool = (
+		(not _is_converting)
+		and DataStore.is_inline_video_supported()
+		and _is_media_pack_fallback_state()
+	)
+	_media_pack_actions_row.visible = show_pack_actions
 	var show_yt: bool = (not _source_url.is_empty()) and (not _is_converting)
 	_fallback_action_btn.visible = show_yt
 	_fallback_action_btn.tooltip_text = _source_url if show_yt else ""
+
+
+## Returns true if the active fallback state should expose media-pack install actions.
+func _is_media_pack_fallback_state() -> bool:
+	return _fallback_loc_key in [
+		"clip_media_pack_missing_fmt",
+		"media_pack_import_failed",
+		"media_pack_import_unsafe",
+		"media_pack_import_no_clips",
+		"media_pack_import_limits",
+		"media_pack_import_write_failed",
+		"media_pack_import_done_missing_fmt"
+	]
 
 
 ## Resolves `res://` or `user://` paths to filesystem paths for FFmpeg.
@@ -579,6 +636,27 @@ func _on_attach_pressed() -> void:
 ## Opens source URL in external browser.
 func _on_credit_pressed() -> void:
 	SafeLauncherCls.open_web_url(_source_url)
+
+
+## Opens GitHub Releases page in the OS browser to download `KGB_Agent-media-pack-clips.zip`.
+func _on_get_media_pack_pressed() -> void:
+	SafeLauncherCls.open_web_url(UpdateChecker.RELEASES_FALLBACK_URL)
+
+
+## Opens native ZIP file dialog to import a downloaded media pack archive.
+func _on_import_media_pack_pressed() -> void:
+	if not _is_converting:
+		UIFeedbackCls.popup_clamped(_media_pack_dialog, Vector2i(720, 480))
+
+
+## Ensures `user://assets/clips/` exists and opens `user://` in the OS file manager.
+func _on_open_media_folder_pressed() -> void:
+	SafeLauncherCls.open_media_pack_folder()
+
+
+## Handles ZIP archive chosen via the Import Media Pack dialog.
+func _on_media_pack_zip_selected(zip_path: String) -> void:
+	_start_media_pack_import(zip_path)
 
 
 ## Pauses slider updates while user drags scrubber.
@@ -845,3 +923,78 @@ func _reap_worker_tasks() -> void:
 	for tid: int in _active_task_ids:
 		WorkerThreadPool.wait_for_task_completion(tid)
 	_active_task_ids.clear()
+
+
+## Dispatches off-main-thread media-pack ZIP extraction onto WorkerThreadPool.
+func _start_media_pack_import(zip_path: String) -> void:
+	if _is_converting:
+		return
+	var trimmed: String = zip_path.strip_edges()
+	if trimmed.is_empty():
+		return
+	var zip_abs: String = ProjectSettings.globalize_path(trimmed)
+	var dest_abs: String = ProjectSettings.globalize_path(MediaStoreHelper.MEDIA_PACK_CLIPS_DIR)
+	_is_converting = true
+	_show_loc_fallback("media_pack_importing")
+	var task_id: int = WorkerThreadPool.add_task(
+		_worker_import_media_pack.bind(zip_abs, dest_abs),
+		false,
+		"MediaPackZipImport"
+	)
+	_active_task_ids.append(task_id)
+
+
+## Worker routine extracting validated MP4 clips from a media-pack ZIP archive.
+func _worker_import_media_pack(zip_abs: String, dest_abs: String) -> void:
+	var progress_cb: Callable = func(done: int, total: int) -> void:
+		call_deferred(&"_on_media_pack_import_progress", done, total)
+	var result: Dictionary = MediaStoreHelper.extract_media_pack_zip(
+		zip_abs, dest_abs, progress_cb
+	)
+	call_deferred(&"_on_media_pack_import_finished", result)
+
+
+## Updates fallback status text with live extraction progress on the main thread.
+func _on_media_pack_import_progress(done: int, total: int) -> void:
+	if not is_inside_tree() or not _is_converting:
+		return
+	_show_loc_fallback("media_pack_importing_fmt", "%d/%d" % [done, total])
+
+
+## Finalizes background media-pack ZIP extraction and reloads the active clip if now available.
+func _on_media_pack_import_finished(result: Dictionary) -> void:
+	_reap_worker_tasks()
+	_is_converting = false
+	if not is_inside_tree():
+		return
+	if not bool(result.get("ok", false)):
+		_show_loc_fallback(_media_pack_error_key(str(result.get("error_code", ""))))
+		return
+	if not _current_clip_path.is_empty() and DataStore.clip_file_exists(_current_clip_path):
+		load_clip(_current_clip_path, {
+			"beat_id": active_beat_id,
+			"source_author": _source_author,
+			"source_title": _source_title,
+			"source_url": _source_url,
+			"caption": _caption_label.text,
+			"loop": _loop_btn.button_pressed,
+			"autoplay": true
+		})
+		return
+	var count_str: String = str(int(result.get("extracted_count", 0)))
+	_show_loc_fallback("media_pack_import_done_missing_fmt", count_str)
+
+
+## Maps `MediaStoreHelper.extract_media_pack_zip` error codes to localization keys.
+func _media_pack_error_key(error_code: String) -> String:
+	match error_code:
+		"unsafe_entry":
+			return "media_pack_import_unsafe"
+		"no_clips":
+			return "media_pack_import_no_clips"
+		"too_many_entries", "file_too_large", "archive_too_large":
+			return "media_pack_import_limits"
+		"write_failed":
+			return "media_pack_import_write_failed"
+		_:
+			return "media_pack_import_failed"

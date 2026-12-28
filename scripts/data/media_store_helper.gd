@@ -5,6 +5,18 @@ extends RefCounted
 ## Supported local video file extensions for breakdown linking.
 const VIDEO_EXTENSIONS: Array[String] = ["mp4", "webm", "ogv"]
 
+## Target virtual directory for imported optional media-pack MP4 clips.
+const MEDIA_PACK_CLIPS_DIR: String = "user://assets/clips"
+
+## Maximum number of ZIP entries allowed in a media-pack archive (zip-bomb guard).
+const MEDIA_PACK_MAX_ENTRIES: int = 512
+
+## Maximum uncompressed size (256 MB) allowed for a single extracted MP4 clip.
+const MEDIA_PACK_MAX_FILE_BYTES: int = 268435456
+
+## Maximum cumulative uncompressed size (4 GB) allowed across a media-pack archive.
+const MEDIA_PACK_MAX_TOTAL_BYTES: int = 4294967296
+
 
 ## Returns all available video clips for a beat (custom clip + manifest clips).
 static func get_beat_clips(
@@ -243,3 +255,173 @@ static func _sanitize_stem(raw_name: String) -> String:
 	for bad_char: String in ["/", "\\", ":", "*", "?", "\"", "<", ">", "|", ".."]:
 		out = out.replace(bad_char, "_")
 	return out
+
+
+## Returns true if a ZIP entry path contains traversal, separators, drive prefixes, or controls.
+static func is_unsafe_zip_entry_path(entry_name: String) -> bool:
+	if entry_name.is_empty() or entry_name.strip_edges().is_empty():
+		return true
+	if entry_name.contains("\\") or entry_name.begins_with("/") or entry_name.contains(":"):
+		return true
+	for i: int in range(entry_name.length()):
+		var code: int = entry_name.unicode_at(i)
+		if code < 32 or code == 127:
+			return true
+	for seg: String in entry_name.split("/"):
+		if seg == "..":
+			return true
+	return false
+
+
+## Extracts target `<name>.mp4` filename if entry matches `assets/clips/<name>.mp4` or `<name>.mp4`.
+static func extract_media_pack_target_name(entry_name: String) -> String:
+	if is_unsafe_zip_entry_path(entry_name) or entry_name.ends_with("/"):
+		return ""
+	var candidate: String = entry_name
+	if candidate.begins_with("assets/clips/"):
+		candidate = candidate.trim_prefix("assets/clips/")
+	if candidate.contains("/") or candidate.begins_with("."):
+		return ""
+	if candidate.get_extension().to_lower() != "mp4" or candidate.get_basename().is_empty():
+		return ""
+	return candidate
+
+
+## Thread-safely writes `data` to `dest_abs` via a sibling `.tmp` file and atomic rename.
+static func write_bytes_atomic(dest_abs: String, data: PackedByteArray) -> Error:
+	if dest_abs.is_empty():
+		return ERR_INVALID_PARAMETER
+	var dest_dir: String = dest_abs.get_base_dir()
+	if not dest_dir.is_empty():
+		DirAccess.make_dir_recursive_absolute(dest_dir)
+	var tmp_abs: String = "%s.%d.%d.tmp" % [
+		dest_abs, OS.get_thread_caller_id(), Time.get_ticks_usec()
+	]
+	var f: FileAccess = FileAccess.open(tmp_abs, FileAccess.WRITE)
+	if f == null:
+		return FileAccess.get_open_error()
+	f.store_buffer(data)
+	var store_err: Error = f.get_error()
+	f.close()
+	if store_err != OK:
+		if FileAccess.file_exists(tmp_abs):
+			DirAccess.remove_absolute(tmp_abs)
+		return store_err
+	var rename_err: Error = DirAccess.rename_absolute(tmp_abs, dest_abs)
+	if rename_err != OK:
+		if FileAccess.file_exists(tmp_abs):
+			DirAccess.remove_absolute(tmp_abs)
+		return rename_err
+	return OK
+
+
+## Safely extracts valid `.mp4` clips from `zip_abs_path` into `dest_dir_abs` using `ZIPReader`.
+static func extract_media_pack_zip(
+	zip_abs_path: String,
+	dest_dir_abs: String = "",
+	progress_cb: Callable = Callable(),
+	max_entries: int = MEDIA_PACK_MAX_ENTRIES,
+	max_file_bytes: int = MEDIA_PACK_MAX_FILE_BYTES,
+	max_total_bytes: int = MEDIA_PACK_MAX_TOTAL_BYTES
+) -> Dictionary:
+	var target_dir: String = (
+		dest_dir_abs.strip_edges() if not dest_dir_abs.strip_edges().is_empty()
+		else ProjectSettings.globalize_path(MEDIA_PACK_CLIPS_DIR)
+	)
+	var reader: ZIPReader = ZIPReader.new()
+	if zip_abs_path.strip_edges().is_empty() or reader.open(zip_abs_path) != OK:
+		return _make_zip_result(false, "open_failed", 0, 0, 0)
+	var files: PackedStringArray = reader.get_files()
+	var scan: Dictionary = _scan_media_pack_entries(files, max_entries)
+	if not bool(scan.get("ok", false)):
+		reader.close()
+		return _make_zip_result(
+			false, str(scan.get("error_code", "open_failed")), 0,
+			int(scan.get("skipped_count", 0)), 0
+		)
+	var valid_entries: Array = scan.get("entries", [])
+	var skipped_count: int = int(scan.get("skipped_count", 0))
+	var res: Dictionary = _write_media_pack_entries(
+		reader, valid_entries, target_dir, skipped_count,
+		progress_cb, max_file_bytes, max_total_bytes
+	)
+	reader.close()
+	return res
+
+
+## Pre-flight validates all ZIP entries before writing anything to disk.
+static func _scan_media_pack_entries(
+	files: PackedStringArray,
+	max_entries: int
+) -> Dictionary:
+	if files.size() > max_entries:
+		return {"ok": false, "error_code": "too_many_entries", "skipped_count": 0}
+	var valid_entries: Array = []
+	var skipped_count: int = 0
+	for entry_name: String in files:
+		if is_unsafe_zip_entry_path(entry_name):
+			return {"ok": false, "error_code": "unsafe_entry", "skipped_count": skipped_count}
+		if entry_name == "assets/" or entry_name == "assets/clips/":
+			continue
+		var target_name: String = extract_media_pack_target_name(entry_name)
+		if target_name.is_empty():
+			skipped_count += 1
+			continue
+		valid_entries.append({"entry": entry_name, "target": target_name})
+	if valid_entries.is_empty():
+		return {"ok": false, "error_code": "no_clips", "skipped_count": skipped_count}
+	return {"ok": true, "entries": valid_entries, "skipped_count": skipped_count}
+
+
+## Extracts validated `.mp4` entries into `target_dir` while enforcing uncompressed size caps.
+static func _write_media_pack_entries(
+	reader: ZIPReader,
+	valid_entries: Array,
+	target_dir: String,
+	skipped_count: int,
+	progress_cb: Callable,
+	max_file_bytes: int,
+	max_total_bytes: int
+) -> Dictionary:
+	var mk_err: Error = DirAccess.make_dir_recursive_absolute(target_dir)
+	if mk_err != OK and not DirAccess.dir_exists_absolute(target_dir):
+		return _make_zip_result(false, "write_failed", 0, skipped_count, 0)
+	var extracted: int = 0
+	var total_bytes: int = 0
+	var total_count: int = valid_entries.size()
+	for item_var: Variant in valid_entries:
+		var item: Dictionary = item_var
+		var entry_name: String = str(item.get("entry", ""))
+		var target_name: String = str(item.get("target", ""))
+		var bytes: PackedByteArray = reader.read_file(entry_name)
+		if bytes.size() > max_file_bytes:
+			return _make_zip_result(false, "file_too_large", extracted, skipped_count, total_bytes)
+		total_bytes += bytes.size()
+		if total_bytes > max_total_bytes:
+			return _make_zip_result(
+				false, "archive_too_large", extracted, skipped_count, total_bytes
+			)
+		var dest_abs: String = target_dir.path_join(target_name)
+		if write_bytes_atomic(dest_abs, bytes) != OK:
+			return _make_zip_result(false, "write_failed", extracted, skipped_count, total_bytes)
+		extracted += 1
+		if progress_cb.is_valid():
+			progress_cb.call(extracted, total_count)
+	return _make_zip_result(true, "", extracted, skipped_count, total_bytes)
+
+
+## Builds a standardized result dictionary for `extract_media_pack_zip`.
+static func _make_zip_result(
+	ok: bool,
+	error_code: String,
+	extracted_count: int,
+	skipped_count: int,
+	total_bytes: int
+) -> Dictionary:
+	return {
+		"ok": ok,
+		"error_code": error_code,
+		"extracted_count": extracted_count,
+		"skipped_count": skipped_count,
+		"total_bytes": total_bytes
+	}
