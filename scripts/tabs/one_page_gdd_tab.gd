@@ -162,10 +162,10 @@ func apply_localization() -> void:
 
 ## Handles main-window keyboard shortcuts routed to this tab.
 func handle_shortcut_action(action_name: StringName) -> bool:
-	if action_name == &"save_project":
+	if action_name == &"save" or action_name == &"save_project":
 		_flush_save()
 		return true
-	if action_name == &"export_primary":
+	if action_name == &"export" or action_name == &"export_primary":
 		_on_export_menu_id(EXPORT_PDF)
 		return true
 	return false

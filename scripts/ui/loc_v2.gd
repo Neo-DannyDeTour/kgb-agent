@@ -2562,8 +2562,8 @@ const STRINGS_V2: Dictionary = {
 		"ru": "Инди-ритм опирается на 3-5 ключевых битов в главе, развивая исходную формулу от главы к главе вместо таймера 40с."
 	},
 	"pacing_valve_target_fmt": {
-		"en": "Avg: %.1fs / beat (target ~40s)",
-		"ru": "Средн.: %.1fс / бит (цель ~40с)"
+		"en": "Avg: %.1fs / beat (target ~%.0fs)",
+		"ru": "Средн.: %.1fс / бит (цель ~%.0fс)"
 	},
 	"pacing_valve_no_duration": {
 		"en": "Avg: N/A (project matrix)",
