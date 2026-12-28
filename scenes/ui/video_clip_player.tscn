@@ -68,6 +68,10 @@ theme_override_constants/h_separation = 8
 theme_override_constants/v_separation = 6
 alignment = 1
 
+[node name="InstallMediaPackBtn" type="Button" parent="MainVBox/VideoFrame/FallbackOverlay/MediaPackActionsRow"]
+layout_mode = 2
+text = "Install Media Pack (1-Click)"
+
 [node name="GetMediaPackBtn" type="Button" parent="MainVBox/VideoFrame/FallbackOverlay/MediaPackActionsRow"]
 layout_mode = 2
 text = "Get Media Pack"
@@ -79,6 +83,26 @@ text = "Import Media Pack (.zip)"
 [node name="OpenMediaFolderBtn" type="Button" parent="MainVBox/VideoFrame/FallbackOverlay/MediaPackActionsRow"]
 layout_mode = 2
 text = "Open Media Folder"
+
+[node name="MediaPackProgressRow" type="HBoxContainer" parent="MainVBox/VideoFrame/FallbackOverlay"]
+visible = false
+custom_minimum_size = Vector2(260, 0)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="MediaPackProgress" type="ProgressBar" parent="MainVBox/VideoFrame/FallbackOverlay/MediaPackProgressRow"]
+custom_minimum_size = Vector2(180, 20)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+max_value = 100.0
+step = 0.5
+
+[node name="CancelMediaPackBtn" type="Button" parent="MainVBox/VideoFrame/FallbackOverlay/MediaPackProgressRow"]
+layout_mode = 2
+text = "Cancel"
 
 [node name="FallbackActionBtn" type="Button" parent="MainVBox/VideoFrame/FallbackOverlay"]
 visible = false
@@ -167,3 +191,12 @@ ok_button_text = "Import"
 file_mode = 0
 access = 2
 filters = PackedStringArray("*.zip ; Media Pack ZIP Archive")
+
+[node name="MediaPackHTTPRequest" type="HTTPRequest" parent="."]
+use_threads = true
+accept_gzip = true
+max_redirects = 5
+timeout = 30.0
+
+[node name="MediaPackPollTimer" type="Timer" parent="."]
+wait_time = 0.15

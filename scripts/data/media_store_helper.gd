@@ -17,6 +17,26 @@ const MEDIA_PACK_MAX_FILE_BYTES: int = 268435456
 ## Maximum cumulative uncompressed size (4 GB) allowed across a media-pack archive.
 const MEDIA_PACK_MAX_TOTAL_BYTES: int = 4294967296
 
+## Default release archive filename for optional offline media-pack clips.
+const MEDIA_PACK_ASSET_NAME: String = "KGB_Agent-media-pack-clips.zip"
+
+## Temporary download path for 1-click media-pack archive installation.
+const MEDIA_PACK_TMP_ZIP_PATH: String = "user://media_pack_download.tmp.zip"
+
+## GitHub Releases latest API endpoint for fetching the optional media pack URL.
+const MEDIA_PACK_RELEASE_API_URL: String = (
+	"https://api.github.com/repos/Neo-DannyDeTour/kgb-agent/releases/latest"
+)
+
+## Preloaded URL safety validator.
+const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
+
+## Allowed HTTPS host prefixes for media-pack archive downloads.
+const MEDIA_PACK_ALLOWED_URL_PREFIXES: Array[String] = [
+	"https://github.com/",
+	"https://objects.githubusercontent.com/"
+]
+
 
 ## Returns all available video clips for a beat (custom clip + manifest clips).
 static func get_beat_clips(
@@ -425,3 +445,58 @@ static func _make_zip_result(
 		"skipped_count": skipped_count,
 		"total_bytes": total_bytes
 	}
+
+
+## Extracts and validates a media-pack release asset URL from GitHub release JSON.
+static func parse_media_pack_release_asset(
+	release_json: Dictionary,
+	asset_name: String = MEDIA_PACK_ASSET_NAME
+) -> Dictionary:
+	var assets_var: Variant = release_json.get("assets")
+	if not (assets_var is Array):
+		return {"ok": false, "url": "", "size": 0, "error": "missing_asset"}
+	var target: String = asset_name.strip_edges()
+	for entry_var: Variant in (assets_var as Array):
+		if not (entry_var is Dictionary):
+			continue
+		var entry: Dictionary = entry_var as Dictionary
+		if str(entry.get("name", "")).strip_edges() != target:
+			continue
+		var dl_url: String = str(entry.get("browser_download_url", "")).strip_edges()
+		if not is_valid_media_pack_url(dl_url):
+			return {"ok": false, "url": "", "size": 0, "error": "untrusted_url"}
+		return {
+			"ok": true,
+			"url": dl_url,
+			"size": maxi(0, int(entry.get("size", 0))),
+			"error": ""
+		}
+	return {"ok": false, "url": "", "size": 0, "error": "missing_asset"}
+
+
+## Returns true if `url` is a valid HTTPS URL hosted on GitHub release domains.
+static func is_valid_media_pack_url(url: String) -> bool:
+	var trimmed: String = url.strip_edges()
+	if not SafeLauncherCls.is_valid_web_url(trimmed):
+		return false
+	var lower: String = trimmed.to_lower()
+	for prefix: String in MEDIA_PACK_ALLOWED_URL_PREFIXES:
+		if lower.begins_with(prefix):
+			return true
+	return false
+
+
+## Deletes the temporary media-pack download archive if present.
+static func cleanup_media_pack_tmp(tmp_path: String = MEDIA_PACK_TMP_ZIP_PATH) -> void:
+	var abs_path: String = ProjectSettings.globalize_path(tmp_path)
+	if not abs_path.is_empty() and FileAccess.file_exists(abs_path):
+		DirAccess.remove_absolute(abs_path)
+
+
+## Formats byte progress as human-readable megabytes (e.g. `12.4 / 45.0 MB`).
+static func format_download_progress(downloaded_bytes: int, total_bytes: int) -> String:
+	var dl_mb: float = float(maxi(0, downloaded_bytes)) / 1048576.0
+	if total_bytes > 0:
+		var tot_mb: float = float(total_bytes) / 1048576.0
+		return "%.1f / %.1f MB" % [dl_mb, tot_mb]
+	return "%.1f MB" % dl_mb
