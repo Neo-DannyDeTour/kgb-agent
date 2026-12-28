@@ -1,0 +1,38 @@
+{
+	"install_media_pack_btn": {
+		"en": "Install Media Pack (1-Click)",
+		"ru": "Установить медиапак (1 клик)"
+	},
+	"cancel_media_pack_btn": {
+		"en": "Cancel",
+		"ru": "Отмена"
+	},
+	"media_pack_checking_release": {
+		"en": "Checking latest release for media pack...",
+		"ru": "Проверка последнего релиза медиапака..."
+	},
+	"media_pack_downloading_fmt": {
+		"en": "Downloading media pack: %s",
+		"ru": "Загрузка медиапака: %s"
+	},
+	"media_pack_download_cancelled": {
+		"en": "Media pack download cancelled.",
+		"ru": "Загрузка медиапака отменена."
+	},
+	"media_pack_asset_missing": {
+		"en": "Media pack not yet uploaded on latest release. Use Import Local .zip or Open Media Folder.",
+		"ru": "Медиапак ещё не загружен в последний релиз. Используйте Импорт .zip или Открыть папку."
+	},
+	"media_pack_download_failed": {
+		"en": "Failed to download media pack. Try again or use Import Local .zip.",
+		"ru": "Не удалось скачать медиапак. Повторите или используйте Импорт .zip."
+	},
+	"media_pack_untrusted_url": {
+		"en": "Blocked untrusted media pack download URL.",
+		"ru": "Заблокирован недоверенный URL загрузки медиапака."
+	},
+	"media_pack_rate_limited": {
+		"en": "GitHub API rate limit reached. Try again later or use Import Local .zip.",
+		"ru": "Превышен лимит GitHub API. Попробуйте позже или используйте Импорт .zip."
+	}
+}
