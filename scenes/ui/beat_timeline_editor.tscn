@@ -71,46 +71,6 @@ text = "YouTube @ Time"
 layout_mode = 2
 text = "Link Local Video"
 
-[node name="AnalyticsPanel" type="PanelContainer" parent="."]
-layout_mode = 2
-
-[node name="AnalyticsVBox" type="VBoxContainer" parent="AnalyticsPanel"]
-layout_mode = 2
-theme_override_constants/separation = 4
-
-[node name="StatsRow" type="HBoxContainer" parent="AnalyticsPanel/AnalyticsVBox"]
-layout_mode = 2
-theme_override_constants/separation = 16
-
-[node name="AnalyticsTitleLabel" type="Label" parent="AnalyticsPanel/AnalyticsVBox/StatsRow"]
-layout_mode = 2
-text = "Pacing Analytics"
-
-[node name="TotalBeatsLabel" type="Label" parent="AnalyticsPanel/AnalyticsVBox/StatsRow"]
-layout_mode = 2
-text = "Total Beats: 0"
-
-[node name="UniqueBeatsLabel" type="Label" parent="AnalyticsPanel/AnalyticsVBox/StatsRow"]
-layout_mode = 2
-text = "Unique: 0 / 55"
-
-[node name="AvgPacingLabel" type="Label" parent="AnalyticsPanel/AnalyticsVBox/StatsRow"]
-layout_mode = 2
-text = "Avg Pacing: 0.0s / beat"
-
-[node name="VideoSourceInfoLabel" type="Label" parent="AnalyticsPanel/AnalyticsVBox/StatsRow"]
-layout_mode = 2
-size_flags_horizontal = 3
-mouse_filter = 1
-text = ""
-horizontal_alignment = 2
-clip_text = true
-text_overrun_behavior = 3
-
-[node name="HistogramRow" type="HBoxContainer" parent="AnalyticsPanel/AnalyticsVBox"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
 [node name="MainSplit" type="HSplitContainer" parent="."]
 layout_mode = 2
 size_flags_horizontal = 3
@@ -287,10 +247,24 @@ layout_mode = 2
 placeholder_text = "Detailed beat analysis notes..."
 wrap_mode = 1
 
-[node name="StatusLabel" type="Label" parent="."]
+[node name="FooterRow" type="HBoxContainer" parent="."]
 layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="StatusLabel" type="Label" parent="FooterRow"]
+layout_mode = 2
+size_flags_horizontal = 3
 mouse_filter = 1
 text = "Ready."
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="VideoSourceInfoLabel" type="Label" parent="FooterRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 1
+text = ""
+horizontal_alignment = 2
 clip_text = true
 text_overrun_behavior = 3
 

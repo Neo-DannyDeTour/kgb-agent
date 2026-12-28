@@ -17,6 +17,28 @@ const TextEditFocusHelperCls = preload("res://scripts/ui/text_edit_focus_helper.
 ## Centralized URL and local media launcher preload.
 const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
 
+## Clean display titles for built-in timeline breakdowns.
+const BREAKDOWN_DISPLAY_NAMES: Dictionary = {
+	"hl1": "Half-Life 1",
+	"hl2": "Half-Life 2",
+	"hl2_downfall": "Half-Life 2: Downfall",
+	"hl2_ep1": "Half-Life 2: Episode 1",
+	"hl2_ep2": "Half-Life 2: Episode 2",
+	"hl2_lost_coast": "Half-Life 2: Lost Coast",
+	"black_mesa": "Black Mesa",
+	"journey": "Journey"
+}
+
+## Noisy suffixes stripped from custom breakdown titles.
+const NOISY_TITLE_SUFFIXES: Array[String] = [
+	"【NO Commentary】",
+	"| REMASTERED + MMOD",
+	"— KGB Breakdown (LVL-01 to LVL-08)",
+	"— Full Game Breakdown",
+	"- Full Walkthrough",
+	": Full Game Walkthrough"
+]
+
 ## Shared focus lifecycle helper preload for modal focus management.
 const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
 
@@ -101,26 +123,6 @@ var _link_video_task_id: int = -1
 ## Button opening a file picker to link a local walkthrough video.
 @onready var _link_video_btn: Button = $TopToolbar/LinkVideoBtn
 
-## Localized pacing analytics header label.
-@onready var _analytics_title_label: Label = (
-	$AnalyticsPanel/AnalyticsVBox/StatsRow/AnalyticsTitleLabel
-)
-
-## Label displaying total beats count in analytics bar.
-@onready var _total_beats_label: Label = $AnalyticsPanel/AnalyticsVBox/StatsRow/TotalBeatsLabel
-
-## Label displaying unique beats out of 55 in analytics bar.
-@onready var _unique_beats_label: Label = $AnalyticsPanel/AnalyticsVBox/StatsRow/UniqueBeatsLabel
-
-## Label displaying average seconds per beat in analytics bar.
-@onready var _avg_pacing_label: Label = $AnalyticsPanel/AnalyticsVBox/StatsRow/AvgPacingLabel
-
-## Label showing active video source status (local MP4 vs missing local file).
-@onready var _video_info_label: Label = $AnalyticsPanel/AnalyticsVBox/StatsRow/VideoSourceInfoLabel
-
-## Horizontal container holding top beat frequency histogram bars.
-@onready var _histogram_row: HBoxContainer = $AnalyticsPanel/AnalyticsVBox/HistogramRow
-
 ## Embedded [VideoClipPlayer] for full-video playback.
 @onready var _video_player: VideoClipPlayer = $MainSplit/LeftVideoPane/VideoClipPlayer
 
@@ -174,7 +176,10 @@ var _link_video_task_id: int = -1
 @onready var _notes_edit: TextEdit = get_node(INSPECTOR_PATH + "NotesEdit")
 
 ## Footer status label for save/export feedback.
-@onready var _status_label: Label = $StatusLabel
+@onready var _status_label: Label = $FooterRow/StatusLabel
+
+## Label showing active video source status (local MP4 vs missing local file).
+@onready var _video_info_label: Label = $FooterRow/VideoSourceInfoLabel
 
 ## Dialog for creating a new custom video breakdown.
 @onready var _new_dialog: ConfirmationDialog = $NewBreakdownDialog
@@ -256,6 +261,35 @@ func _exit_tree() -> void:
 	if Events.language_changed.is_connected(_on_language_changed):
 		Events.language_changed.disconnect(_on_language_changed)
 
+## Returns a clean human-readable name for built-in or custom breakdown dropdown items.
+static func format_breakdown_display_name(vid_id: String, bd: Dictionary) -> String:
+	var clean_id: String = vid_id.strip_edges()
+	if BREAKDOWN_DISPLAY_NAMES.has(clean_id):
+		return str(BREAKDOWN_DISPLAY_NAMES[clean_id])
+	var raw_title: String = ""
+	if DataStore != null and DataStore.language == "ru":
+		raw_title = str(bd.get("title_ru", "")).strip_edges()
+	if raw_title.is_empty():
+		raw_title = str(bd.get("title", "")).strip_edges()
+	if raw_title.is_empty():
+		return clean_id
+	var prefix: String = "%s (" % clean_id
+	if not clean_id.is_empty() and raw_title.begins_with(prefix) and raw_title.ends_with(")"):
+		raw_title = raw_title.substr(prefix.length(), raw_title.length() - prefix.length() - 1)
+	var cleaned: String = raw_title.strip_edges()
+	for suffix: String in NOISY_TITLE_SUFFIXES:
+		var pos: int = cleaned.findn(suffix)
+		if pos >= 0:
+			cleaned = (cleaned.substr(0, pos) + cleaned.substr(pos + suffix.length())).strip_edges()
+	while not cleaned.is_empty():
+		var last_ch: String = cleaned.substr(cleaned.length() - 1, 1)
+		if last_ch == "-" or last_ch == "—" or last_ch == "|" or last_ch == ":":
+			cleaned = cleaned.substr(0, cleaned.length() - 1).strip_edges()
+		else:
+			break
+	return cleaned if not cleaned.is_empty() else clean_id
+
+
 ## Reloads available breakdown IDs and loads the active or default breakdown.
 func refresh_breakdowns_list(prefer_id: String = "") -> void:
 	_breakdown_option.clear()
@@ -274,8 +308,7 @@ func refresh_breakdowns_list(prefer_id: String = "") -> void:
 	for i: int in range(ids.size()):
 		var vid_id: String = ids[i]
 		var bd: Dictionary = DataStore.load_breakdown(vid_id)
-		var title_str: String = _get_loc_field(bd, "title", vid_id)
-		_breakdown_option.add_item("%s (%s)" % [vid_id, title_str], i)
+		_breakdown_option.add_item(format_breakdown_display_name(vid_id, bd), i)
 		_breakdown_option.set_item_metadata(i, vid_id)
 		if vid_id == target_id:
 			select_idx = i
@@ -292,8 +325,7 @@ func _refresh_breakdown_option_titles() -> void:
 		var bd: Dictionary = (
 			_breakdown if vid_id == _current_video_id else DataStore.load_breakdown(vid_id)
 		)
-		var title_str: String = _get_loc_field(bd, "title", vid_id)
-		_breakdown_option.set_item_text(i, "%s (%s)" % [vid_id, title_str])
+		_breakdown_option.set_item_text(i, format_breakdown_display_name(vid_id, bd))
 	ThemeBuilder.sync_option_tooltip(_breakdown_option)
 
 ## Resolves a localized string field (`<base>_ru` in RU mode, `<base>` in EN) with safe fallback.
@@ -346,7 +378,6 @@ func _apply_localization() -> void:
 	_link_video_dialog.title = Loc.t("link_video_dialog_title")
 	_link_video_dialog.ok_button_text = Loc.t("link_video_ok_btn")
 	_sync_youtube_button()
-	_analytics_title_label.text = Loc.t("pacing_analytics_hdr")
 	_add_at_playhead_btn.text = Loc.t("add_at_playhead_btn")
 	_reset_zoom_btn.text = Loc.t("reset_zoom_btn")
 	_zoom_label.text = "%s %.1fx" % [Loc.t("zoom_lbl"), _zoom_level]
@@ -403,7 +434,6 @@ func _load_breakdown_by_id(video_id: String) -> void:
 	_view_start_sec = 0.0
 	_load_video_for_breakdown()
 	_refresh_entries_list()
-	_refresh_analytics()
 	_sync_zoom_controls()
 	_sync_inspector_from_selected()
 	_timeline_canvas.queue_redraw()
@@ -553,53 +583,6 @@ func _refresh_entries_list() -> void:
 	if _selected_idx >= 0 and _selected_idx < _entries_list.item_count:
 		_entries_list.select(_selected_idx)
 		_entries_list.ensure_current_is_visible()
-
-## Updates the Auto Pacing Analytics bar and top beat frequency histogram.
-func _refresh_analytics() -> void:
-	var stats: Dictionary = DataStore.Tools.compute_breakdown_stats(_breakdown)
-	var total_beats: int = int(stats.get("total_beats", 0))
-	var unique_count: int = int(stats.get("unique_beats_count", 0))
-	var avg_sec: float = float(stats.get("avg_seconds_per_beat", 0.0))
-
-	_total_beats_label.text = Loc.t("total_beats_fmt") % total_beats
-	_unique_beats_label.text = Loc.t("unique_beats_fmt") % unique_count
-	_avg_pacing_label.text = Loc.t("avg_pacing_fmt") % avg_sec
-
-	for child: Node in _histogram_row.get_children():
-		child.queue_free()
-
-	var freq_var: Variant = stats.get("beat_frequency")
-	if not (freq_var is Dictionary):
-		return
-	var freq_dict: Dictionary = freq_var
-	var pairs: Array[Dictionary] = []
-	var max_count: int = 1
-	for k_var: Variant in freq_dict.keys():
-		var count: int = int(freq_dict[k_var])
-		max_count = maxi(max_count, count)
-		pairs.append({"id": int(k_var), "count": count})
-	pairs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		return int(a.get("count", 0)) > int(b.get("count", 0))
-	)
-
-	var limit: int = mini(pairs.size(), 7)
-	for i: int in range(limit):
-		var item: Dictionary = pairs[i]
-		var b_id: int = int(item.get("id", 0))
-		var cnt: int = int(item.get("count", 0))
-		var bar_box: VBoxContainer = VBoxContainer.new()
-		bar_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var lbl: Label = Label.new()
-		lbl.text = "#%d (%d)" % [b_id, cnt]
-		ThemeBuilder.set_label_tooltip(lbl, DataStore.get_beat_title(b_id))
-		var bar: ProgressBar = ProgressBar.new()
-		bar.custom_minimum_size = Vector2(0, 10)
-		bar.max_value = float(max_count)
-		bar.value = float(cnt)
-		bar.show_percentage = false
-		bar_box.add_child(lbl)
-		bar_box.add_child(bar)
-		_histogram_row.add_child(bar_box)
 
 ## Populates entry inspector controls from `_selected_idx`.
 func _sync_inspector_from_selected() -> void:
@@ -774,7 +757,6 @@ func _on_timeline_gui_input(event: InputEvent) -> void:
 				_recompute_timeline_duration()
 				_sort_entries_preserving_selection()
 				_refresh_entries_list()
-				_refresh_analytics()
 				_sync_inspector_from_selected()
 				_timeline_canvas.queue_redraw()
 	elif event is InputEventMouseMotion:
@@ -876,7 +858,6 @@ func _nudge_selected_marker(delta_sec: int, total_dur: float) -> void:
 		entry["end_sec"] = new_sec + 10
 	_sort_entries_preserving_selection()
 	_refresh_entries_list()
-	_refresh_analytics()
 	_sync_inspector_from_selected()
 	_ensure_selected_marker_visible(total_dur)
 	_timeline_canvas.queue_redraw()
@@ -1005,7 +986,6 @@ func _on_reset_pressed() -> void:
 	_selected_idx = 0 if not _get_entries().is_empty() else -1
 	_load_video_for_breakdown()
 	_refresh_entries_list()
-	_refresh_analytics()
 	_sync_zoom_controls()
 	_sync_inspector_from_selected()
 	_timeline_canvas.queue_redraw()
@@ -1158,7 +1138,6 @@ func _on_add_at_playhead_pressed() -> void:
 	_selected_idx = entries.size() - 1
 	_sort_entries_preserving_selection()
 	_refresh_entries_list()
-	_refresh_analytics()
 	_sync_inspector_from_selected()
 	_timeline_canvas.queue_redraw()
 
@@ -1207,7 +1186,6 @@ func _on_start_sec_changed(val: float) -> void:
 		_recompute_timeline_duration()
 		_sort_entries_preserving_selection()
 		_refresh_entries_list()
-		_refresh_analytics()
 		_timeline_canvas.queue_redraw()
 
 ## Updates selected entry end timestamp.
@@ -1218,7 +1196,6 @@ func _on_end_sec_changed(val: float) -> void:
 	if _selected_idx >= 0 and _selected_idx < entries.size() and entries[_selected_idx] is Dictionary:
 		entries[_selected_idx]["end_sec"] = int(val)
 		_recompute_timeline_duration()
-		_refresh_analytics()
 
 ## Seeks and plays video playhead at selected entry start timestamp.
 func _on_seek_entry_pressed() -> void:
@@ -1236,7 +1213,6 @@ func _on_delete_entry_pressed() -> void:
 	else:
 		_selected_idx = clampi(_selected_idx, 0, entries.size() - 1)
 	_refresh_entries_list()
-	_refresh_analytics()
 	_sync_inspector_from_selected()
 	_timeline_canvas.queue_redraw()
 
@@ -1271,7 +1247,6 @@ func _on_add_tag_pressed() -> void:
 		ids.append(beat_id)
 	entries[_selected_idx]["beat_ids"] = ids
 	_refresh_entries_list()
-	_refresh_analytics()
 	_sync_inspector_from_selected()
 
 ## Clears all beat tags from the selected entry.
@@ -1281,7 +1256,6 @@ func _on_clear_tags_pressed() -> void:
 		var empty_ids: Array[int] = []
 		entries[_selected_idx]["beat_ids"] = empty_ids
 		_refresh_entries_list()
-		_refresh_analytics()
 		_sync_inspector_from_selected()
 
 ## Updates selected entry detailed notes.
@@ -1316,7 +1290,6 @@ func _on_language_changed(_lang_code: String) -> void:
 	_refresh_breakdown_option_titles()
 	_populate_beat_picker()
 	_refresh_entries_list()
-	_refresh_analytics()
 	_sync_inspector_from_selected()
 
 

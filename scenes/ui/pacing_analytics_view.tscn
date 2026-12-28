@@ -1,0 +1,169 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/pacing_analytics_view.gd" id="1_script"]
+
+[node name="PacingAnalyticsView" type="VBoxContainer"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+script = ExtResource("1_script")
+
+[node name="ControlsRow" type="HFlowContainer" parent="."]
+layout_mode = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 4
+
+[node name="SourceLabel" type="Label" parent="ControlsRow"]
+layout_mode = 2
+text = "Source:"
+
+[node name="SourceOption" type="OptionButton" parent="ControlsRow"]
+custom_minimum_size = Vector2(220, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+clip_text = true
+text_overrun_behavior = 3
+fit_to_longest_item = false
+
+[node name="ValveModeBtn" type="Button" parent="ControlsRow"]
+layout_mode = 2
+toggle_mode = true
+button_pressed = true
+text = "Valve 40s Cadence"
+
+[node name="IndieModeBtn" type="Button" parent="ControlsRow"]
+layout_mode = 2
+toggle_mode = true
+text = "Indie Chapter Beat-Set (3-5/Ch)"
+
+[node name="RefreshBtn" type="Button" parent="ControlsRow"]
+layout_mode = 2
+text = "Refresh"
+
+[node name="ContentScroll" type="ScrollContainer" parent="."]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="ContentVBox" type="VBoxContainer" parent="ContentScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="EmptyStateLabel" type="Label" parent="ContentScroll/ContentVBox"]
+visible = false
+layout_mode = 2
+autowrap_mode = 3
+
+[node name="ValveContent" type="VBoxContainer" parent="ContentScroll/ContentVBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="ValveKpiRow" type="HFlowContainer" parent="ContentScroll/ContentVBox/ValveContent"]
+layout_mode = 2
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 6
+
+[node name="ValveFreqPanel" type="PanelContainer" parent="ContentScroll/ContentVBox/ValveContent"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="ValveFreqVBox" type="VBoxContainer" parent="ContentScroll/ContentVBox/ValveContent/ValveFreqPanel"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="ValveFreqHeader" type="Label" parent="ContentScroll/ContentVBox/ValveContent/ValveFreqPanel/ValveFreqVBox"]
+layout_mode = 2
+text = "Beat Frequency (All Sorted)"
+
+[node name="ValveFreqList" type="VBoxContainer" parent="ContentScroll/ContentVBox/ValveContent/ValveFreqPanel/ValveFreqVBox"]
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="ValveActsPanel" type="PanelContainer" parent="ContentScroll/ContentVBox/ValveContent"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="ValveActsVBox" type="VBoxContainer" parent="ContentScroll/ContentVBox/ValveContent/ValveActsPanel"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="ValveActsHeader" type="Label" parent="ContentScroll/ContentVBox/ValveContent/ValveActsPanel/ValveActsVBox"]
+layout_mode = 2
+text = "Per-Act Distribution"
+
+[node name="ValveActsRow" type="HFlowContainer" parent="ContentScroll/ContentVBox/ValveContent/ValveActsPanel/ValveActsVBox"]
+layout_mode = 2
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 4
+
+[node name="ValveBranchPanel" type="PanelContainer" parent="ContentScroll/ContentVBox/ValveContent"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="ValveBranchVBox" type="VBoxContainer" parent="ContentScroll/ContentVBox/ValveContent/ValveBranchPanel"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="ValveBranchHeader" type="Label" parent="ContentScroll/ContentVBox/ValveContent/ValveBranchPanel/ValveBranchVBox"]
+layout_mode = 2
+text = "Branching Graph Health"
+
+[node name="ValveBranchRow" type="HFlowContainer" parent="ContentScroll/ContentVBox/ValveContent/ValveBranchPanel/ValveBranchVBox"]
+layout_mode = 2
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 4
+
+[node name="IndieContent" type="VBoxContainer" parent="ContentScroll/ContentVBox"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="IndieBannerPanel" type="PanelContainer" parent="ContentScroll/ContentVBox/IndieContent"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="IndieBannerLabel" type="Label" parent="ContentScroll/ContentVBox/IndieContent/IndieBannerPanel"]
+layout_mode = 2
+autowrap_mode = 3
+
+[node name="IndieKpiRow" type="HFlowContainer" parent="ContentScroll/ContentVBox/IndieContent"]
+layout_mode = 2
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 6
+
+[node name="IndieChaptersList" type="VBoxContainer" parent="ContentScroll/ContentVBox/IndieContent"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="IndieMatrixPanel" type="PanelContainer" parent="ContentScroll/ContentVBox/IndieContent"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="IndieMatrixVBox" type="VBoxContainer" parent="ContentScroll/ContentVBox/IndieContent/IndieMatrixPanel"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="IndieMatrixHeader" type="Label" parent="ContentScroll/ContentVBox/IndieContent/IndieMatrixPanel/IndieMatrixVBox"]
+layout_mode = 2
+text = "Cross-Chapter Beat Evolution Matrix"
+
+[node name="IndieMatrixScroll" type="ScrollContainer" parent="ContentScroll/ContentVBox/IndieContent/IndieMatrixPanel/IndieMatrixVBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+vertical_scroll_mode = 0
+
+[node name="IndieMatrixGrid" type="GridContainer" parent="ContentScroll/ContentVBox/IndieContent/IndieMatrixPanel/IndieMatrixVBox/IndieMatrixScroll"]
+layout_mode = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 4

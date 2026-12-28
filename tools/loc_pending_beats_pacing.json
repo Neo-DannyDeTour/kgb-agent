@@ -1,0 +1,86 @@
+{
+	"subtab_pacing": {
+		"en": "Pacing Analytics",
+		"ru": "Аналитика ритма"
+	},
+	"pacing_source_lbl": {
+		"en": "Source:",
+		"ru": "Источник:"
+	},
+	"pacing_active_project": {
+		"en": "Active Project",
+		"ru": "Активный проект"
+	},
+	"pacing_mode_valve": {
+		"en": "Valve 40s Cadence",
+		"ru": "Ритм Valve 40с"
+	},
+	"pacing_mode_indie": {
+		"en": "Indie Chapter Beat-Set (3-5/Ch)",
+		"ru": "Инди-набор битов (3-5/глава)"
+	},
+	"pacing_refresh_btn": {
+		"en": "Refresh",
+		"ru": "Обновить"
+	},
+	"pacing_indie_banner": {
+		"en": "Indie pacing groups 3-5 signature beats per chapter, evolving the initial formula across chapters rather than enforcing a 40s timer.",
+		"ru": "Инди-ритм опирается на 3-5 ключевых битов в главе, развивая исходную формулу от главы к главе вместо таймера 40с."
+	},
+	"pacing_valve_target_fmt": {
+		"en": "Avg: %.1fs / beat (target ~40s)",
+		"ru": "Средн.: %.1fс / бит (цель ~40с)"
+	},
+	"pacing_valve_no_duration": {
+		"en": "Avg: N/A (project matrix)",
+		"ru": "Средн.: н/д (матрица проекта)"
+	},
+	"pacing_freq_hdr": {
+		"en": "Beat Frequency (All Sorted)",
+		"ru": "Частота битов (все)"
+	},
+	"pacing_acts_hdr": {
+		"en": "Per-Act Distribution",
+		"ru": "Распределение по актам"
+	},
+	"pacing_indie_core_lbl": {
+		"en": "Core Beat Set:",
+		"ru": "Ядро битов:"
+	},
+	"pacing_indie_new_lbl": {
+		"en": "New:",
+		"ru": "Новые:"
+	},
+	"pacing_indie_evolved_lbl": {
+		"en": "Evolved:",
+		"ru": "Развитие:"
+	},
+	"pacing_indie_matrix_hdr": {
+		"en": "Cross-Chapter Beat Evolution Matrix",
+		"ru": "Матрица эволюции битов по главам"
+	},
+	"pacing_indie_chapters_fmt": {
+		"en": "Chapters: %d",
+		"ru": "Глав: %d"
+	},
+	"pacing_indie_occurrences_fmt": {
+		"en": "Beat Occurrences: %d",
+		"ru": "Вхождений битов: %d"
+	},
+	"pacing_indie_unique_fmt": {
+		"en": "Unique Beats: %d",
+		"ru": "Уникальных битов: %d"
+	},
+	"pacing_indie_reuse_fmt": {
+		"en": "Evolution / Reuse: %d%%",
+		"ru": "Развитие / повтор: %d%%"
+	},
+	"pacing_no_active_project": {
+		"en": "No active project selected. Open a project or pick a timeline breakdown.",
+		"ru": "Нет активного проекта. Откройте проект или выберите разбор таймлайна."
+	},
+	"pacing_no_chapters": {
+		"en": "No chapters or beat entries found for this source.",
+		"ru": "Для этого источника не найдено глав или битов."
+	}
+}
