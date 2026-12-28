@@ -50,9 +50,7 @@ static func has_proposals(proposals: Dictionary) -> bool:
 
 ## Extracts character cues, scene locations, and beat entity tags from a single Fountain beat.
 static func extract_from_fountain_beat(
-	project: Dictionary,
-	beat: Dictionary,
-	fountain_text: String
+	project: Dictionary, beat: Dictionary, fountain_text: String
 ) -> Dictionary:
 	var proposals: Dictionary = _make_empty_proposals(project, "screenplay")
 	if fountain_text.strip_edges().is_empty():
@@ -156,9 +154,7 @@ static func extract_from_imported_project(project: Dictionary) -> Dictionary:
 
 ## Applies user-approved proposals to `project` in memory; returns mutation counts and `changed`.
 static func apply_approved_sync(
-	project: Dictionary,
-	proposals: Dictionary,
-	approved: Dictionary
+	project: Dictionary, proposals: Dictionary, approved: Dictionary
 ) -> Dictionary:
 	var created_entities: Array[Dictionary] = []
 	var candidate_to_id: Dictionary = {}
@@ -227,24 +223,28 @@ static func apply_approved_sync(
 
 ## Segments EN/RU pitch or treatment prose into per-beat entries matched to `planned_beats`.
 static func segment_narrative_beats(
-	text: String,
-	planned_beats: Array[Dictionary]
+	text: String, planned_beats: Array[Dictionary]
 ) -> Array[Dictionary]:
 	var lines: PackedStringArray = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
 	var beats_index: Dictionary = _build_planned_beats_index(planned_beats)
+	var has_tier1: bool = false
+	for raw_line: String in lines:
+		if not _parse_beat_section_header(raw_line.strip_edges(), beats_index, false).is_empty():
+			has_tier1 = true
+			break
 	var raw_sections: Array[Dictionary] = []
 	var cur: Dictionary = {}
 	for raw_line: String in lines:
 		var trimmed: String = raw_line.strip_edges()
-		var hdr: Dictionary = _parse_beat_section_header(trimmed, beats_index)
+		var hdr: Dictionary = {}
+		if has_tier1:
+			hdr = _parse_beat_section_header(trimmed, beats_index, false)
+		elif not (raw_line.begins_with(" ") or raw_line.begins_with("\t")):
+			hdr = _parse_beat_section_header(trimmed, beats_index, true)
 		if not hdr.is_empty():
 			if not cur.is_empty():
 				raw_sections.append(cur)
-			cur = {
-				"beat_index": int(hdr["beat_index"]),
-				"title": str(hdr["title"]),
-				"lines": []
-			}
+			cur = {"beat_index": int(hdr["beat_index"]), "title": str(hdr["title"]), "lines": []}
 			var inline_body: String = str(hdr.get("inline_body", "")).strip_edges()
 			if not inline_body.is_empty():
 				(cur["lines"] as Array).append(inline_body)
@@ -260,8 +260,7 @@ static func segment_narrative_beats(
 		if bidx < 0 or bidx >= planned_beats.size() or used_indices.has(bidx):
 			continue
 		used_indices[bidx] = true
-		var body_lines: Array = sec.get("lines", [])
-		var body: String = _join_trimmed_lines(body_lines)
+		var body: String = _join_trimmed_lines(sec.get("lines", []))
 		out.append({
 			"beat_index": bidx,
 			"title": str(sec.get("title", "")).strip_edges(),
@@ -319,10 +318,7 @@ static func _make_empty_proposals(project: Dictionary, source_mode: String) -> D
 
 
 ## Generates a unique lowercase `[a-z0-9_]` slug against a `{slug: true}` set.
-static func _make_candidate_slug_from_set(
-	display_name: String,
-	used_slugs: Dictionary
-) -> String:
+static func _make_candidate_slug_from_set(display_name: String, used_slugs: Dictionary) -> String:
 	var base: String = EntityRegistryCls.sanitize_slug(display_name)
 	if base.is_empty():
 		base = EntityRegistryCls.sanitize_slug(_transliterate_cyrillic(display_name))
@@ -332,10 +328,7 @@ static func _make_candidate_slug_from_set(
 
 
 ## Initializes deduplication tables and lookup indexes for a single extraction pass.
-static func _make_extract_state(
-	project: Dictionary,
-	chapter_index: Dictionary = {}
-) -> Dictionary:
+static func _make_extract_state(project: Dictionary, chapter_index: Dictionary = {}) -> Dictionary:
 	var ch_idx: Dictionary = (
 		chapter_index if not chapter_index.is_empty() else _build_chapter_index(project)
 	)
@@ -352,11 +345,8 @@ static func _make_extract_state(
 
 ## Extracts speakers and scene headings from Fountain text into `proposals` in one AST pass.
 static func _extract_fountain_into_proposals(
-	fountain_text: String,
-	beat: Dictionary,
-	cell: Dictionary,
-	state: Dictionary,
-	proposals: Dictionary
+	fountain_text: String, beat: Dictionary, cell: Dictionary,
+	state: Dictionary, proposals: Dictionary
 ) -> void:
 	if fountain_text.strip_edges().is_empty():
 		return
@@ -387,13 +377,8 @@ static func _extract_fountain_into_proposals(
 
 ## Deduplicates one extracted entity candidate against existing Bible entries and records tags.
 static func _record_entity_candidate(
-	etype: String,
-	display_name: String,
-	source_raw: String,
-	beat: Dictionary,
-	cell: Dictionary,
-	state: Dictionary,
-	proposals: Dictionary
+	etype: String, display_name: String, source_raw: String,
+	beat: Dictionary, cell: Dictionary, state: Dictionary, proposals: Dictionary
 ) -> void:
 	if display_name.is_empty():
 		return
@@ -513,7 +498,9 @@ static func _compile_regex(pattern: String) -> RegEx:
 ## Returns the lazily compiled Beat/Бит section header RegEx.
 static func _get_rx_beat() -> RegEx:
 	if _rx_beat == null:
-		_rx_beat = _compile_regex("^(?:beat|бит)\\s*(#)?(\\d+)(?:\\s*[:.\\-—–\\)]\\s*(.*))?$")
+		_rx_beat = _compile_regex(
+			"^(?:beat|бит)\\s*(#)?(\\d+)(?:\\s*(?:([:.\\-—–\\)])|\\(([^\\)]*)\\))\\s*(.*))?$"
+		)
 	return _rx_beat
 
 
@@ -560,17 +547,13 @@ static func _build_planned_beats_index(planned_beats: Array[Dictionary]) -> Dict
 				var bid: int = int(b_var)
 				if not by_kgb_id.has(bid):
 					by_kgb_id[bid] = i
-	return {
-		"by_seq": by_seq,
-		"by_kgb_id": by_kgb_id,
-		"count": planned_beats.size()
-	}
+	return {"by_seq": by_seq, "by_kgb_id": by_kgb_id, "count": planned_beats.size()}
 
 
 ## Parses a beat heading line in EN/RU and matches it to an index using `beats_index`.
+## Tier 1 headers (`SEQ.`, `Beat`/`Бит`) always match; Tier 2 (`1. ...`) requires `allow_tier2`.
 static func _parse_beat_section_header(
-	trimmed: String,
-	beats_index: Dictionary
+	trimmed: String, beats_index: Dictionary, allow_tier2: bool = true
 ) -> Dictionary:
 	if trimmed.is_empty():
 		return {}
@@ -584,7 +567,7 @@ static func _parse_beat_section_header(
 		clean = clean.substr(0, clean.length() - 2).strip_edges()
 	var lower: String = clean.to_lower()
 
-	# 1. Explicit SEQ. <code> heading.
+	# Tier 1, Rule 1: Explicit SEQ. <code> heading.
 	if lower.begins_with("seq."):
 		var rest: String = clean.substr(4).strip_edges()
 		var seq_tok: String = _first_token(rest)
@@ -593,39 +576,74 @@ static func _parse_beat_section_header(
 			var remainder: String = _strip_leading_separator(rest.substr(seq_tok.length()))
 			return _split_header_title_and_body(idx, remainder)
 
-	# 2. Explicit "Beat #N" / "Бит #N" / "Beat N:" / "Бит N:" heading.
+	# Tier 1, Rule 2: Explicit "Beat #N" / "Бит #N" / "Beat N:" / "Beat N (...)" heading.
 	var rx_beat: RegEx = _get_rx_beat()
 	if rx_beat != null:
 		var m: RegExMatch = rx_beat.search(lower)
 		if m != null:
-			var has_hash: bool = not m.get_string(1).is_empty()
-			var num: int = int(m.get_string(2))
-			var rest_offset: int = m.get_start(3)
-			var tail: String = clean.substr(rest_offset).strip_edges() if rest_offset >= 0 else ""
-			var idx: int = _match_beat_by_id_or_ordinal(num, has_hash, beats_index)
-			if idx >= 0:
-				return _split_header_title_and_body(idx, tail)
+			var parsed_beat: Dictionary = _parse_beat_rule_match(clean, m, beats_index)
+			if not parsed_beat.is_empty():
+				return parsed_beat
 
-	# 3. Numbered list heading "1. ..." / "1) ..." (optionally referencing `#<id>`).
-	var rx_num: RegEx = _get_rx_num()
-	if rx_num != null:
-		var m2: RegExMatch = rx_num.search(clean)
-		if m2 != null:
-			var ordinal: int = int(m2.get_string(1))
-			var tail2: String = m2.get_string(2).strip_edges()
-			var idx2: int = _match_numbered_heading(ordinal, tail2, beats_index)
-			if idx2 >= 0:
-				return _split_header_title_and_body(idx2, tail2)
+	# Tier 2, Rule 3: Numbered list heading "1. ..." / "1) ..." (fallback when no Tier 1 headers).
+	if allow_tier2:
+		var rx_num: RegEx = _get_rx_num()
+		if rx_num != null:
+			var m2: RegExMatch = rx_num.search(clean)
+			if m2 != null:
+				var ordinal: int = int(m2.get_string(1))
+				var tail2: String = m2.get_string(2).strip_edges()
+				var idx2: int = _match_numbered_heading(ordinal, tail2, beats_index)
+				if idx2 >= 0:
+					return _split_header_title_and_body(idx2, tail2)
 
 	return {}
 
 
+## Resolves a matched Rule 2 (`Beat`/`Бит`) header, including parenthetical titles and `#<id>`.
+static func _parse_beat_rule_match(
+	clean: String, m: RegExMatch, beats_index: Dictionary
+) -> Dictionary:
+	var has_hash: bool = not m.get_string(1).is_empty()
+	var num: int = int(m.get_string(2))
+	var paren_start: int = m.get_start(4)
+	var rest_start: int = m.get_start(5)
+	var after: String = clean.substr(rest_start).strip_edges() if rest_start >= 0 else ""
+	if paren_start < 0:
+		var idx: int = _match_beat_by_id_or_ordinal(num, has_hash, beats_index)
+		return _split_header_title_and_body(idx, after) if idx >= 0 else {}
+	var paren_raw: String = clean.substr(paren_start, m.get_end(4) - paren_start)
+	var paren_clean: String = paren_raw.replace("**", "").strip_edges()
+	var idx_p: int = -1
+	if not has_hash and not paren_clean.is_empty():
+		var rx_hash: RegEx = _get_rx_hash()
+		var mh: RegExMatch = rx_hash.search(paren_clean) if rx_hash != null else null
+		if mh != null:
+			idx_p = _match_beat_by_kgb_id_indexed(int(mh.get_string(1)), beats_index)
+		if idx_p < 0:
+			var rx_seq: RegEx = _get_rx_seq()
+			var ms: RegExMatch = rx_seq.search(paren_clean) if rx_seq != null else null
+			if ms != null:
+				idx_p = _match_beat_by_seq_indexed(ms.get_string(1), beats_index)
+	if idx_p < 0:
+		idx_p = _match_beat_by_id_or_ordinal(num, has_hash, beats_index)
+	if idx_p < 0:
+		return {}
+	var rx_id_only: RegEx = _get_rx_id_only()
+	var paren_is_id: bool = (
+		paren_clean.is_empty()
+		or (rx_id_only != null and rx_id_only.search(paren_clean) != null)
+	)
+	var clean_after: String = _strip_leading_separator(after.replace("**", "").strip_edges())
+	if paren_is_id:
+		return _split_header_title_and_body(idx_p, clean_after)
+	if clean_after.is_empty():
+		return _split_header_title_and_body(idx_p, paren_clean)
+	return {"beat_index": idx_p, "title": paren_clean, "inline_body": clean_after}
+
+
 ## Matches a numbered heading by embedded SEQ code, embedded KGB `#id`, or 1-based ordinal.
-static func _match_numbered_heading(
-	ordinal: int,
-	tail: String,
-	beats_index: Dictionary
-) -> int:
+static func _match_numbered_heading(ordinal: int, tail: String, beats_index: Dictionary) -> int:
 	var rx_seq: RegEx = _get_rx_seq()
 	if rx_seq != null:
 		var ms: RegExMatch = rx_seq.search(tail)
@@ -666,16 +684,16 @@ static func _split_header_title_and_body(beat_idx: int, raw_tail: String) -> Dic
 			title = tail
 		else:
 			inline_body = tail
+	if title.begins_with("(") and title.ends_with(")") and title.length() >= 2:
+		var inner: String = title.substr(1, title.length() - 2).strip_edges()
+		if not inner.contains("(") and not inner.contains(")"):
+			title = inner
 	# Strip leading KGB `#N` prefix from proposed title if it only repeats the beat ID.
 	if not title.is_empty():
 		var rx_id_only: RegEx = _get_rx_id_only()
 		if rx_id_only != null and rx_id_only.search(title) != null:
 			title = ""
-	return {
-		"beat_index": beat_idx,
-		"title": title,
-		"inline_body": inline_body
-	}
+	return {"beat_index": beat_idx, "title": title, "inline_body": inline_body}
 
 
 ## Matches a beat card by its `seq_code` (case-insensitive) using `beats_index`.
@@ -695,9 +713,7 @@ static func _match_beat_by_kgb_id_indexed(beat_id: int, beats_index: Dictionary)
 
 ## Matches by KGB beat ID first when `#` is present, falling back to 1-based sequence ordinal.
 static func _match_beat_by_id_or_ordinal(
-	num: int,
-	prefer_kgb_id: bool,
-	beats_index: Dictionary
+	num: int, prefer_kgb_id: bool, beats_index: Dictionary
 ) -> int:
 	if prefer_kgb_id:
 		var by_id: int = _match_beat_by_kgb_id_indexed(num, beats_index)
@@ -721,9 +737,7 @@ static func _get_cell_synopsis(cell: Dictionary) -> String:
 
 ## Applies one approved beat update to `project` in place.
 static func _apply_beat_update(
-	project: Dictionary,
-	upd: Dictionary,
-	chapter_index: Dictionary = {}
+	project: Dictionary, upd: Dictionary, chapter_index: Dictionary = {}
 ) -> bool:
 	var ch_id: String = str(upd.get("chapter_id", ""))
 	var coord: String = str(upd.get("coord", ""))
@@ -783,12 +797,8 @@ static func _build_cell_tag_sets(cell: Dictionary) -> Dictionary:
 
 ## Returns true if `cell` already has `entity_id` in `entity_tags[tag_key]`, caching per cell.
 static func _cell_already_has_tag_cached(
-	cell: Dictionary,
-	ch_id: String,
-	coord: String,
-	tag_key: String,
-	entity_id: String,
-	state: Dictionary
+	cell: Dictionary, ch_id: String, coord: String,
+	tag_key: String, entity_id: String, state: Dictionary
 ) -> bool:
 	if cell.is_empty() or entity_id.is_empty():
 		return false
@@ -833,9 +843,7 @@ static func _build_chapter_index(project: Dictionary) -> Dictionary:
 
 ## Finds a beat cell dictionary by `chapter_id` and `coord` using `chapter_index`.
 static func _find_cell_in_chapter_index(
-	chapter_index: Dictionary,
-	chapter_id: String,
-	coord: String
+	chapter_index: Dictionary, chapter_id: String, coord: String
 ) -> Dictionary:
 	if chapter_id.is_empty() or coord.is_empty():
 		return {}
@@ -865,9 +873,7 @@ static func _find_chapter(project: Dictionary, chapter_id: String) -> Dictionary
 
 ## Finds a beat cell dictionary by `chapter_id` and `coord` inside `project`.
 static func _find_cell_in_project(
-	project: Dictionary,
-	chapter_id: String,
-	coord: String
+	project: Dictionary, chapter_id: String, coord: String
 ) -> Dictionary:
 	if chapter_id.is_empty() or coord.is_empty():
 		return {}
