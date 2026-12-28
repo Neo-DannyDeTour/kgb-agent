@@ -169,7 +169,7 @@ func _process(_delta: float) -> void:
 			_finish_stream(true, Loc.t("err_provider_connect_fmt") % _label())
 
 
-## Returns true if `model_name` targets an OpenAI reasoning model (e.g. `o1`, `o3`, `o4`, `gpt-5`).
+## Returns true if `model_name` targets an OpenAI reasoning model (e.g. `o1`, `o3`, `o4`, `gpt-5.2`).
 static func is_reasoning_model(model_name: String) -> bool:
 	var norm: String = model_name.strip_edges().to_lower()
 	var slash_idx: int = norm.rfind("/")

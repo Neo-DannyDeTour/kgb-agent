@@ -320,6 +320,31 @@ static func parse_models_response(raw_body: String) -> Dictionary:
 	return {"valid": true, "models": models}
 
 
+## Returns true if `target_model` matches `models` exactly or via a `YYYYMMDD` date suffix.
+static func matches_available_model(models: Array[String], target_model: String) -> bool:
+	var clean_target: String = target_model.strip_edges()
+	if clean_target.is_empty():
+		return false
+	if models.has(clean_target):
+		return true
+	var prefix: String = clean_target + "-"
+	for model_id: String in models:
+		if not model_id.begins_with(prefix):
+			continue
+		var suffix: String = model_id.substr(prefix.length())
+		if suffix.length() != 8:
+			continue
+		var all_digits: bool = true
+		for i: int in range(8):
+			var ch: int = suffix.unicode_at(i)
+			if ch < 48 or ch > 57:
+				all_digits = false
+				break
+		if all_digits:
+			return true
+	return false
+
+
 ## Handles HTTPClient status transitions while establishing TLS connection.
 ## Returns true if the request was dispatched and polling should continue this frame.
 func _poll_connecting(status: HTTPClient.Status) -> bool:
@@ -535,7 +560,7 @@ func _on_test_completed(
 	var models_var: Variant = parsed.get("models")
 	if models_var is Array:
 		models.assign(models_var as Array)
-	if not models.has(target_model):
+	if not matches_available_model(models, target_model):
 		Events.provider_test_completed.emit(
 			"claude",
 			false,
