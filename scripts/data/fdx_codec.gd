@@ -432,133 +432,24 @@ static func _is_entity_tag_line(line: String) -> bool:
 
 ## Converts Fountain inline emphasis (`***`, `**`, `*`, `_`) into FDX `<Text>` runs.
 static func _fountain_inline_to_fdx_runs(text: String) -> String:
-	var run_dicts: Array[Dictionary] = []
-	_collect_fountain_inline_runs(text, false, false, false, run_dicts)
-	if run_dicts.is_empty():
+	var runs: Array[Dictionary] = ScreenplayModelCls.parse_inline_emphasis_runs(text)
+	if runs.is_empty():
 		return "<Text></Text>"
-	var runs: Array[String] = []
-	for rd: Dictionary in run_dicts:
-		var r_txt: String = str(rd.get("text", ""))
-		var style_parts: Array[String] = []
-		if bool(rd.get("bold", false)):
-			style_parts.append("Bold")
-		if bool(rd.get("italic", false)):
-			style_parts.append("Italic")
-		if bool(rd.get("underline", false)):
-			style_parts.append("Underline")
-		if style_parts.is_empty():
-			runs.append("<Text>%s</Text>" % _escape_xml(r_txt))
+	var parts: PackedStringArray = PackedStringArray()
+	for run: Dictionary in runs:
+		var escaped: String = _escape_xml(str(run.get("text", "")))
+		var styles: PackedStringArray = PackedStringArray()
+		if bool(run.get("bold", false)):
+			styles.append("Bold")
+		if bool(run.get("italic", false)):
+			styles.append("Italic")
+		if bool(run.get("underline", false)):
+			styles.append("Underline")
+		if styles.is_empty():
+			parts.append("<Text>%s</Text>" % escaped)
 		else:
-			runs.append(
-				"<Text Style=\"%s\">%s</Text>" % ["+".join(style_parts), _escape_xml(r_txt)]
-			)
-	return "".join(runs)
-
-
-## Recursively parses nested Fountain inline emphasis spans into styled run dictionaries.
-static func _collect_fountain_inline_runs(
-	text: String,
-	is_bold: bool,
-	is_italic: bool,
-	is_underline: bool,
-	out_runs: Array[Dictionary]
-) -> void:
-	var plain_buf: String = ""
-	var i: int = 0
-	var n: int = text.length()
-	while i < n:
-		var ch: String = text.substr(i, 1)
-		if ch == "\\" and i + 1 < n:
-			var nxt: String = text.substr(i + 1, 1)
-			if nxt == "*" or nxt == "_":
-				plain_buf += nxt
-				i += 2
-				continue
-		if not (is_bold and is_italic) and text.substr(i, 3) == "***":
-			var c_bi: int = text.find("***", i + 3)
-			if c_bi > i + 3:
-				var inner_bi: String = text.substr(i + 3, c_bi - i - 3)
-				if _is_valid_emphasis_inner(inner_bi):
-					_append_styled_run(out_runs, plain_buf, is_bold, is_italic, is_underline)
-					plain_buf = ""
-					_collect_fountain_inline_runs(inner_bi, true, true, is_underline, out_runs)
-					i = c_bi + 3
-					continue
-		if not is_bold and text.substr(i, 2) == "**":
-			var c_b: int = text.find("**", i + 2)
-			if c_b > i + 2:
-				var inner_b: String = text.substr(i + 2, c_b - i - 2)
-				if _is_valid_emphasis_inner(inner_b):
-					_append_styled_run(out_runs, plain_buf, is_bold, is_italic, is_underline)
-					plain_buf = ""
-					_collect_fountain_inline_runs(inner_b, true, is_italic, is_underline, out_runs)
-					i = c_b + 2
-					continue
-		if not is_italic and ch == "*" and text.substr(i, 2) != "**":
-			var c_i: int = _find_close_single_star(text, i + 1)
-			if c_i > i + 1:
-				var inner_i: String = text.substr(i + 1, c_i - i - 1)
-				if _is_valid_emphasis_inner(inner_i):
-					_append_styled_run(out_runs, plain_buf, is_bold, is_italic, is_underline)
-					plain_buf = ""
-					_collect_fountain_inline_runs(inner_i, is_bold, true, is_underline, out_runs)
-					i = c_i + 1
-					continue
-		if not is_underline and ch == "_":
-			var prev_ok: bool = i == 0 or not _is_alnum(text.substr(i - 1, 1))
-			if prev_ok:
-				var c_u: int = _find_close_underscore(text, i + 1)
-				if c_u > i + 1:
-					var inner_u: String = text.substr(i + 1, c_u - i - 1)
-					if _is_valid_emphasis_inner(inner_u):
-						_append_styled_run(out_runs, plain_buf, is_bold, is_italic, is_underline)
-						plain_buf = ""
-						_collect_fountain_inline_runs(inner_u, is_bold, is_italic, true, out_runs)
-						i = c_u + 1
-						continue
-		plain_buf += ch
-		i += 1
-	_append_styled_run(out_runs, plain_buf, is_bold, is_italic, is_underline)
-
-
-## Appends a non-empty styled run dictionary to `out_runs`.
-static func _append_styled_run(
-	out_runs: Array[Dictionary],
-	txt: String,
-	is_bold: bool,
-	is_italic: bool,
-	is_underline: bool
-) -> void:
-	if not txt.is_empty():
-		out_runs.append({
-			"text": txt, "bold": is_bold, "italic": is_italic, "underline": is_underline
-		})
-
-
-## Returns true if `inner` satisfies Fountain emphasis boundary rules (no leading/trailing space).
-static func _is_valid_emphasis_inner(inner: String) -> bool:
-	if inner.is_empty():
-		return false
-	var first_ch: String = inner.substr(0, 1)
-	var last_ch: String = inner.substr(inner.length() - 1, 1)
-	return first_ch != " " and first_ch != "\t" and last_ch != " " and last_ch != "\t"
-
-
-## Finds a closing single `*` not belonging to an interior `**` pair.
-static func _find_close_single_star(text: String, start_idx: int) -> int:
-	var n: int = text.length()
-	var j: int = start_idx
-	while j < n:
-		if text.substr(j, 1) == "\\":
-			j += 2
-			continue
-		if text.substr(j, 2) == "**" and text.substr(j, 3) != "***":
-			j += 2
-			continue
-		if text.substr(j, 1) == "*":
-			return j
-		j += 1
-	return -1
+			parts.append("<Text Style=\"%s\">%s</Text>" % ["+".join(styles), escaped])
+	return "".join(parts)
 
 
 ## Builds the `<TitlePage>` XML block from extended title-page metadata.
@@ -937,25 +828,6 @@ static func _unescape_xml(text: String) -> String:
 		.replace("&lt;", "<")
 		.replace("&amp;", "&")
 	)
-
-
-## Finds closing `_` bounded on the right by end-of-string or non-alphanumeric char.
-static func _find_close_underscore(text: String, start_idx: int) -> int:
-	var n: int = text.length()
-	for j: int in range(start_idx, n):
-		if text.substr(j, 1) == "_":
-			if j + 1 >= n or not _is_alnum(text.substr(j + 1, 1)):
-				return j
-	return -1
-
-
-## Returns true if `ch` is a Unicode letter or ASCII digit.
-static func _is_alnum(ch: String) -> bool:
-	if ch.is_empty():
-		return false
-	if ch != ch.to_lower() or ch != ch.to_upper():
-		return true
-	return ch >= "0" and ch <= "9"
 
 
 ## Extracts `script.title_page` safely from a project dict.
