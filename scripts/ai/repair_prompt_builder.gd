@@ -1,17 +1,38 @@
-## Bounded single-pass AI repair prompt builder for StructuralDiagnosticsPanel issues.
+## Single-pass AI repair prompt builder for StructuralDiagnosticsPanel issues.
 extends RefCounted
 
 ## Validator preload for stripping `<think>` blocks before embedding drafts in repair prompts.
 const StructuralValidatorCls = preload("res://scripts/data/structural_validator.gd")
 
-## Character budgets protecting local Ollama models with smaller context windows.
-const MAX_DRAFT_CHARS: int = 4800
+## Diagnostic metadata budgets keeping issue/constraint sections compact without truncating drafts.
 const MAX_CONSTRAINTS_CHARS: int = 1600
 const MAX_ISSUES_COUNT: int = 10
-const MAX_USER_CHARS: int = 7200
+
+## Provider-aware preflight draft character limits for single-pass repair.
+const CLOUD_REPAIR_MAX_DRAFT_CHARS: int = 120000
+const CUSTOM_REPAIR_MAX_DRAFT_CHARS: int = 64000
+const OLLAMA_PROMPT_OVERHEAD_TOKENS: int = 1024
+const OLLAMA_MIN_USABLE_TOKENS: int = 512
+const OLLAMA_MIN_REPAIR_DRAFT_CHARS: int = 1500
 
 
-## Builds a bounded `{"system", "user"}` repair prompt targeting ONLY failed diagnostic issues.
+## Computes the safe single-pass repair draft character limit for `provider` and `ollama_ctx`.
+static func get_safe_draft_char_limit(provider: String, ollama_ctx: int) -> int:
+	var limit: int = CLOUD_REPAIR_MAX_DRAFT_CHARS
+	match provider:
+		"gemini", "claude", "openai":
+			limit = CLOUD_REPAIR_MAX_DRAFT_CHARS
+		"custom":
+			limit = CUSTOM_REPAIR_MAX_DRAFT_CHARS
+		_:
+			var usable_tokens: int = maxi(
+				OLLAMA_MIN_USABLE_TOKENS, ollama_ctx - OLLAMA_PROMPT_OVERHEAD_TOKENS
+			)
+			limit = maxi(OLLAMA_MIN_REPAIR_DRAFT_CHARS, int(float(usable_tokens) * 1.5))
+	return limit
+
+
+## Builds a `{"system", "user"}` repair prompt targeting ONLY failed diagnostic issues.
 static func build_repair_prompt(
 	mode: String,
 	current_draft: String,
@@ -21,30 +42,9 @@ static func build_repair_prompt(
 ) -> Dictionary:
 	var is_fountain: bool = (mode == "fountain")
 	var is_ru: bool = (lang == "ru")
-	var target_lang: String = "Russian" if is_ru else "English"
 	var clean_draft: String = StructuralValidatorCls.strip_think_blocks(current_draft).strip_edges()
 
-	var sys_lines: Array[String] = []
-	if is_fountain:
-		sys_lines.append(
-			"You are a precision Fountain screenplay editor working in %s." % target_lang
-		)
-		sys_lines.append(
-			"TASK: Perform ONE targeted revision of the Fountain scene below to fix ONLY "
-			+ "the reported diagnostic issues. Preserve all unaffected dialogue, staging, "
-			+ "tone, and structure. Output ONLY clean Fountain text with NO markdown code "
-			+ "fences and NO commentary."
-		)
-	else:
-		sys_lines.append(
-			"You are a precision game narrative editor working in %s." % target_lang
-		)
-		sys_lines.append(
-			"TASK: Perform ONE targeted revision of the chapter treatment below to fix ONLY "
-			+ "the reported diagnostic issues. Preserve all unaffected beats, voice, and "
-			+ "structure. Output ONLY the revised treatment with NO commentary."
-		)
-
+	var sys_lines: Array[String] = _build_system_lines(is_fountain, is_ru)
 	var issues: Array[Dictionary] = _collect_actionable_issues(report)
 	var issue_lines: Array[String] = []
 	var constraint_lines: Array[String] = []
@@ -54,10 +54,10 @@ static func build_repair_prompt(
 		if issue_lines.size() >= MAX_ISSUES_COUNT:
 			break
 		var code: String = str(issue.get("code", "")).strip_edges()
-		var sev: String = str(issue.get("severity", "warning")).to_upper()
+		var sev: String = _format_severity(str(issue.get("severity", "warning")), is_ru)
 		var params_var: Variant = issue.get("params")
 		var p: Dictionary = params_var if params_var is Dictionary else {}
-		issue_lines.append("- [%s] %s" % [sev, _describe_issue(code, p)])
+		issue_lines.append("- [%s] %s" % [sev, _describe_issue(code, p, is_ru)])
 		if not seen_codes.has(code):
 			seen_codes[code] = true
 			var c_line: String = _constraint_for_issue(code, p, context, is_ru)
@@ -65,31 +65,98 @@ static func build_repair_prompt(
 				constraint_lines.append("- " + c_line)
 
 	var user_lines: Array[String] = []
-	user_lines.append("FAILED DIAGNOSTIC ISSUES TO FIX:")
+	user_lines.append(
+		"ВЫЯВЛЕННЫЕ ДИАГНОСТИЧЕСКИЕ ЗАМЕЧАНИЯ ДЛЯ ИСПРАВЛЕНИЯ:" if is_ru
+		else "FAILED DIAGNOSTIC ISSUES TO FIX:"
+	)
 	if issue_lines.is_empty():
-		user_lines.append("- Polish formatting and clarity without altering core content.")
+		user_lines.append(
+			"- Улучши форматирование и ясность без изменения основного содержания." if is_ru
+			else "- Polish formatting and clarity without altering core content."
+		)
 	else:
 		user_lines.append_array(issue_lines)
 
 	if not constraint_lines.is_empty():
 		user_lines.append("")
-		user_lines.append("VIOLATED CONSTRAINTS:")
+		user_lines.append("НАРУШЕННЫЕ ОГРАНИЧЕНИЯ:" if is_ru else "VIOLATED CONSTRAINTS:")
 		var c_block: String = _cap_text("\n".join(constraint_lines), MAX_CONSTRAINTS_CHARS)
 		user_lines.append(c_block)
 
 	user_lines.append("")
-	user_lines.append("CURRENT DRAFT TO REPAIR:")
-	user_lines.append(_cap_text(clean_draft, MAX_DRAFT_CHARS))
+	user_lines.append("ТЕКУЩИЙ ЧЕРНОВИК ДЛЯ ИСПРАВЛЕНИЯ:" if is_ru else "CURRENT DRAFT TO REPAIR:")
+	user_lines.append(clean_draft)
 	user_lines.append("")
-	user_lines.append(
-		"OUTPUT: Return ONLY the revised %s fixing the issues above."
-		% ("Fountain scene" if is_fountain else "chapter treatment")
-	)
+	if is_ru:
+		user_lines.append(
+			"ВЫВОД: Верни ТОЛЬКО исправленный %s с учётом всех замечаний выше."
+			% ("сценарий Fountain" if is_fountain else "тритмент главы")
+		)
+	else:
+		user_lines.append(
+			"OUTPUT: Return ONLY the revised %s fixing the issues above."
+			% ("Fountain scene" if is_fountain else "chapter treatment")
+		)
 
 	return {
 		"system": "\n\n".join(sys_lines),
-		"user": _cap_text("\n".join(user_lines), MAX_USER_CHARS)
+		"user": "\n".join(user_lines)
 	}
+
+
+## Builds localized system prompt lines for Fountain or treatment repair mode.
+static func _build_system_lines(is_fountain: bool, is_ru: bool) -> Array[String]:
+	var sys_lines: Array[String] = []
+	if is_fountain:
+		if is_ru:
+			sys_lines.append(
+				"Ты — точный редактор сценариев в формате Fountain, работающий на русском языке."
+			)
+			sys_lines.append(
+				"ЗАДАЧА: Выполни ОДНУ точечную правку сцены Fountain ниже, исправив ТОЛЬКО "
+				+ "указанные диагностические замечания. Сохрани все незатронутые диалоги, "
+				+ "мизансцены, тон и структуру. Выведи ТОЛЬКО чистый текст Fountain БЕЗ "
+				+ "markdown-ограждений ``` и БЕЗ комментариев."
+			)
+		else:
+			sys_lines.append("You are a precision Fountain screenplay editor working in English.")
+			sys_lines.append(
+				"TASK: Perform ONE targeted revision of the Fountain scene below to fix ONLY "
+				+ "the reported diagnostic issues. Preserve all unaffected dialogue, staging, "
+				+ "tone, and structure. Output ONLY clean Fountain text with NO markdown code "
+				+ "fences and NO commentary."
+			)
+	elif is_ru:
+		sys_lines.append("Ты — точный редактор игрового нарратива, работающий на русском языке.")
+		sys_lines.append(
+			"ЗАДАЧА: Выполни ОДНУ точечную правку тритмента главы ниже, исправив ТОЛЬКО "
+			+ "указанные диагностические замечания. Сохрани все незатронутые биты, стиль и "
+			+ "структуру. Выведи ТОЛЬКО исправленный тритмент БЕЗ комментариев."
+		)
+	else:
+		sys_lines.append("You are a precision game narrative editor working in English.")
+		sys_lines.append(
+			"TASK: Perform ONE targeted revision of the chapter treatment below to fix ONLY "
+			+ "the reported diagnostic issues. Preserve all unaffected beats, voice, and "
+			+ "structure. Output ONLY the revised treatment with NO commentary."
+		)
+	return sys_lines
+
+
+## Formats an issue severity tag in English or Russian.
+static func _format_severity(severity: String, is_ru: bool) -> String:
+	var upper: String = severity.to_upper()
+	if not is_ru:
+		return upper
+	var out: String = upper
+	match severity.to_lower():
+		"error":
+			out = "ОШИБКА"
+		"warning":
+			out = "ПРЕДУПР."
+		"info":
+			out = "ИНФО"
+	return out
 
 
 ## Extracts error, warning, and missing_framework_terms issues from `report`.
@@ -109,49 +176,109 @@ static func _collect_actionable_issues(report: Dictionary) -> Array[Dictionary]:
 	return out
 
 
-## Formats a concise machine-clear English description of a diagnostic issue for the LLM.
-static func _describe_issue(code: String, p: Dictionary) -> String:
+## Formats a concise machine-clear description of a diagnostic issue in English or Russian.
+static func _describe_issue(code: String, p: Dictionary, is_ru: bool = false) -> String:
 	var out: String = code
 	match code:
 		"missing_beats":
-			out = "Missing planned KGB beat references: %s" % _join_ints(p.get("ids"), "#")
+			var ids: String = _join_ints(p.get("ids"), "#")
+			out = (
+				"Пропущены ссылки на запланированные KGB-биты: %s" % ids if is_ru
+				else "Missing planned KGB beat references: %s" % ids
+			)
 		"missing_cards":
-			out = "Missing planned deck cards: %s" % _join_strs(p.get("labels"))
+			var cards: String = _join_strs(p.get("labels"))
+			out = (
+				"Не упомянуты запланированные карточки колоды: %s" % cards if is_ru
+				else "Missing planned deck cards: %s" % cards
+			)
 		"low_causality":
-			out = "Weak IF -> BUT -> THEREFORE causality (BUT: %d, THEREFORE: %d)." % [
-				int(p.get("but_count", 0)), int(p.get("therefore_count", 0))
-			]
+			var b_cnt: int = int(p.get("but_count", 0))
+			var t_cnt: int = int(p.get("therefore_count", 0))
+			out = (
+				"Слабая причинность ЕСЛИ -> НО -> ПОЭТОМУ (НО: %d, ПОЭТОМУ: %d)." % [b_cnt, t_cnt]
+				if is_ru else
+				"Weak IF -> BUT -> THEREFORE causality (BUT: %d, THEREFORE: %d)." % [b_cnt, t_cnt]
+			)
 		"and_then_connector":
-			out = "Contains %d weak 'and then' connector(s)." % int(p.get("count", 0))
+			var at_cnt: int = int(p.get("count", 0))
+			out = (
+				"Найдено %d слабых связок «а потом»." % at_cnt if is_ru
+				else "Contains %d weak 'and then' connector(s)." % at_cnt
+			)
 		"cliches_found":
-			out = "Contains anti-slop clichés: %s" % _join_strs(p.get("matches"))
+			var cliches: String = _join_strs(p.get("matches"))
+			out = (
+				"Обнаружены клише (анти-слоп): %s" % cliches if is_ru
+				else "Contains anti-slop clichés: %s" % cliches
+			)
 		"missing_framework_terms":
-			out = "Missing %s framework terms: %s" % [
-				str(p.get("framework_id", "")), _join_strs(p.get("terms"))
-			]
+			var fw_id: String = str(p.get("framework_id", ""))
+			var fw_terms: String = _join_strs(p.get("terms"))
+			out = (
+				"Пропущены термины структуры %s: %s" % [fw_id, fw_terms] if is_ru
+				else "Missing %s framework terms: %s" % [fw_id, fw_terms]
+			)
 		"missing_propp_moves":
-			out = "Missing Propp formula functions: %s" % _join_strs(p.get("missing"))
+			var moves: String = _join_strs(p.get("missing"))
+			out = (
+				"Пропущены функции формулы Проппа: %s" % moves if is_ru
+				else "Missing Propp formula functions: %s" % moves
+			)
 		"missing_propp_archetypes":
-			out = "Unmentioned bound Propp archetypes: %s" % _join_strs(p.get("missing"))
+			var archs: String = _join_strs(p.get("missing"))
+			out = (
+				"Не упомянуты привязанные архетипы Проппа: %s" % archs if is_ru
+				else "Unmentioned bound Propp archetypes: %s" % archs
+			)
 		"craft_lens_violation":
-			out = "Craft lens (%s) abstraction/telling phrases: %s" % [
-				str(p.get("lens_id", "")), _join_strs(p.get("matches"))
-			]
+			var lens_id: String = str(p.get("lens_id", ""))
+			var lens_matches: String = _join_strs(p.get("matches"))
+			out = (
+				"Линза ремесла (%s) — абстрактные формулировки вместо показа: %s"
+				% [lens_id, lens_matches] if is_ru else
+				"Craft lens (%s) abstraction/telling phrases: %s" % [lens_id, lens_matches]
+			)
 		"missing_tagged_entities":
-			out = "Missing tagged Game Bible entities: %s" % _join_strs(p.get("names"))
+			var ent_names: String = _join_strs(p.get("names"))
+			out = (
+				"Пропущены отмеченные сущности Библии игры: %s" % ent_names if is_ru
+				else "Missing tagged Game Bible entities: %s" % ent_names
+			)
 		"unregistered_character_cues":
-			out = "Strict lore violation — unregistered character cues: %s" % _join_strs(
-				p.get("speakers")
+			var speakers: String = _join_strs(p.get("speakers"))
+			out = (
+				"Нарушение строгого лора — незарегистрированные реплики персонажей: %s" % speakers
+				if is_ru else
+				"Strict lore violation — unregistered character cues: %s" % speakers
 			)
 		"unaddressed_branches":
-			out = "Unaddressed outgoing branch choice labels: %s" % _join_strs(p.get("labels"))
+			var b_labels: String = _join_strs(p.get("labels"))
+			out = (
+				"Неотработанные метки исходящих выборов ветвления: %s" % b_labels if is_ru
+				else "Unaddressed outgoing branch choice labels: %s" % b_labels
+			)
 		"markdown_code_fences":
-			out = "Remove all markdown ``` code fences."
+			out = (
+				"Удали все markdown-ограждения ```." if is_ru
+				else "Remove all markdown ``` code fences."
+			)
 		"missing_scene_heading":
-			out = "Missing valid Fountain INT./EXT. scene heading."
+			out = (
+				"Отсутствует корректный заголовок сцены Fountain (INT./EXT.)." if is_ru
+				else "Missing valid Fountain INT./EXT. scene heading."
+			)
 		"unclosed_parenthetical":
-			out = "Close unclosed Fountain parenthetical(s) on line(s): %s" % _join_ints(
-				p.get("lines"), ""
+			var p_lines: String = _join_ints(p.get("lines"), "")
+			out = (
+				"Закрой незакрытые ремарки Fountain в строках: %s" % p_lines if is_ru
+				else "Close unclosed Fountain parenthetical(s) on line(s): %s" % p_lines
+			)
+		"leaked_think_blocks":
+			var t_blocks: int = int(p.get("count", 1))
+			out = (
+				"Обнаружено фрагментов размышлений <think>: %d." % t_blocks if is_ru
+				else "Contains %d leaked <think> reasoning block(s)." % t_blocks
 			)
 	return out
 
@@ -166,11 +293,17 @@ static func _constraint_for_issue(
 	var out: String = ""
 	match code:
 		"missing_beats":
-			out = "Explicitly weave in and reference every missing KGB beat (%s)." % _join_ints(
-				p.get("ids"), "#"
+			var ids: String = _join_ints(p.get("ids"), "#")
+			out = (
+				"Явно вплети и укажи каждый пропущенный KGB-бит (%s)." % ids if is_ru
+				else "Explicitly weave in and reference every missing KGB beat (%s)." % ids
 			)
 		"missing_cards":
-			out = "Cover every missing planned card label (%s)." % _join_strs(p.get("labels"))
+			var cards: String = _join_strs(p.get("labels"))
+			out = (
+				"Отрази каждую пропущенную запланированную карточку (%s)." % cards if is_ru
+				else "Cover every missing planned card label (%s)." % cards
+			)
 		"low_causality", "and_then_connector":
 			out = (
 				"Замени слабые связки «а потом» на явные переходы НО и ПОЭТОМУ."
@@ -178,30 +311,59 @@ static func _constraint_for_issue(
 				"Replace 'and then' links with explicit BUT and THEREFORE causal transitions."
 			)
 		"cliches_found":
-			out = "Replace every flagged cliché (%s) with concrete observable staging." % _join_strs(
-				p.get("matches")
+			var cliches: String = _join_strs(p.get("matches"))
+			out = (
+				"Замени каждое отмеченное клише (%s) на конкретную наблюдаемую сцену и действие."
+				% cliches if is_ru else
+				"Replace every flagged cliché (%s) with concrete observable staging." % cliches
 			)
 		"missing_framework_terms":
-			out = "Ground the narrative in %s structure (%s)." % [
-				str(p.get("framework_id", "")), _join_strs(p.get("terms"))
-			]
-		"missing_propp_moves":
-			out = "Honor the active Propp formula functions: %s." % _join_strs(p.get("missing"))
-		"missing_propp_archetypes":
-			out = "Use the bound Propp character archetypes: %s." % _join_strs(p.get("missing"))
-		"craft_lens_violation":
+			var fw_id: String = str(p.get("framework_id", ""))
+			var fw_terms: String = _join_strs(p.get("terms"))
 			out = (
-				"Apply craft lens (%s): replace abstract telling (%s) with concrete physical "
-				+ "actions, sensory details, and playable interactions."
-			) % [str(p.get("lens_id", "")), _join_strs(p.get("matches"))]
+				"Опирайся в повествовании на структуру %s (%s)." % [fw_id, fw_terms] if is_ru
+				else "Ground the narrative in %s structure (%s)." % [fw_id, fw_terms]
+			)
+		"missing_propp_moves":
+			var moves: String = _join_strs(p.get("missing"))
+			out = (
+				"Отрази активные функции формулы Проппа: %s." % moves if is_ru
+				else "Honor the active Propp formula functions: %s." % moves
+			)
+		"missing_propp_archetypes":
+			var archs: String = _join_strs(p.get("missing"))
+			out = (
+				"Задействуй привязанные архетипы персонажей Проппа: %s." % archs if is_ru
+				else "Use the bound Propp character archetypes: %s." % archs
+			)
+		"craft_lens_violation":
+			var lens_id: String = str(p.get("lens_id", ""))
+			var lens_matches: String = _join_strs(p.get("matches"))
+			if is_ru:
+				out = (
+					"Примени линзу ремесла (%s): замени абстрактный пересказ (%s) на конкретные "
+					+ "физические действия, сенсорные детали и игровые взаимодействия."
+				) % [lens_id, lens_matches]
+			else:
+				out = (
+					"Apply craft lens (%s): replace abstract telling (%s) with concrete physical "
+					+ "actions, sensory details, and playable interactions."
+				) % [lens_id, lens_matches]
 		"missing_tagged_entities":
-			out = "Include all tagged entities in this scene/chapter: %s." % _join_strs(
-				p.get("names")
+			var ent_names: String = _join_strs(p.get("names"))
+			out = (
+				"Включи все отмеченные сущности в эту сцену/главу: %s." % ent_names if is_ru
+				else "Include all tagged entities in this scene/chapter: %s." % ent_names
 			)
 		"unregistered_character_cues":
-			out = "STRICT USER LORE: Use ONLY registered characters (%s). Remove/rename: %s." % [
-				_format_allowed_characters(context), _join_strs(p.get("speakers"))
-			]
+			var allowed: String = _format_allowed_characters(context, is_ru)
+			var speakers: String = _join_strs(p.get("speakers"))
+			out = (
+				"СТРОГИЙ ЛОР: Используй ТОЛЬКО зарегистрированных персонажей (%s). "
+				+ "Удали/переименуй: %s."
+			) % [allowed, speakers] if is_ru else (
+				"STRICT USER LORE: Use ONLY registered characters (%s). Remove/rename: %s."
+			) % [allowed, speakers]
 		"unaddressed_branches":
 			var b_labels: String = _join_strs(p.get("labels"))
 			out = (
@@ -210,12 +372,23 @@ static func _constraint_for_issue(
 				"Explicitly set up every missing outgoing branch choice (%s)." % b_labels
 			)
 		"markdown_code_fences", "missing_scene_heading", "unclosed_parenthetical":
-			out = "Use strict Fountain syntax: INT./EXT. heading, closed (parentheticals), no ```."
+			out = (
+				"Используй строгий синтаксис Fountain: заголовок INT./EXT., закрытые (ремарки), "
+				+ "без ```." if is_ru else
+				"Use strict Fountain syntax: INT./EXT. heading, closed (parentheticals), no ```."
+			)
+		"leaked_think_blocks":
+			out = (
+				"НЕ выводи блоки <think>, черновые заметки или ход рассуждений; "
+				+ "верни только итоговый текст." if is_ru else
+				"Do NOT output <think> blocks, scratchpad notes, or chain-of-thought reasoning; "
+				+ "return only the final draft."
+			)
 	return out
 
 
 ## Lists allowed registered character names from `context` for strict-lore repair guidance.
-static func _format_allowed_characters(context: Dictionary) -> String:
+static func _format_allowed_characters(context: Dictionary, is_ru: bool = false) -> String:
 	var names: Array[String] = []
 	var ents_var: Variant = context.get("entities")
 	if ents_var is Array:
@@ -226,7 +399,11 @@ static func _format_allowed_characters(context: Dictionary) -> String:
 					var dn: String = str(ent.get("display_name", "")).strip_edges()
 					if not dn.is_empty() and not names.has(dn):
 						names.append(dn)
-	return ", ".join(names) if not names.is_empty() else "registered Game Bible characters"
+	var fallback: String = (
+		"зарегистрированные персонажи Библии игры" if is_ru
+		else "registered Game Bible characters"
+	)
+	return ", ".join(names) if not names.is_empty() else fallback
 
 
 ## Joins an array of integers with an optional prefix.

@@ -1478,6 +1478,13 @@ func summarize_chapter_recap(
 	)
 
 
+## Returns the safe maximum draft length (in characters) for single-pass AI repair.
+func get_repair_max_draft_chars() -> int:
+	return PromptBuilder.RepairPromptBuilderCls.get_safe_draft_char_limit(
+		get_active_provider(), DataStore.get_effective_ollama_num_ctx()
+	)
+
+
 ## Streams a single targeted AI repair pass for failed structural diagnostics.
 func repair_draft(
 	mode: String,
