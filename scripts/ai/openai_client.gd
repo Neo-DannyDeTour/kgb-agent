@@ -327,7 +327,7 @@ func stop_stream() -> void:
 	_pending_usage_tokens = 0
 	_reasoning_filter.reset()
 	_truncated_stop_reason = ""
-	_finish_stream(false, "")
+	_finish_stream(false, "", true)
 
 
 ## Verifies endpoint and model availability via `GET <base_url>/models`.
@@ -760,8 +760,8 @@ func _handle_stream_closed() -> void:
 		_finish_stream(true, _label() + " SSE closed with empty response")
 
 
-## Finalizes active request and emits completion or error signal.
-func _finish_stream(has_error: bool, error_msg: String) -> void:
+## Finalizes active request and emits completion, cancellation, or error signal.
+func _finish_stream(has_error: bool, error_msg: String, cancelled: bool = false) -> void:
 	var trunc_reason: String = _truncated_stop_reason
 	var max_tok: int = _active_max_tokens
 	var provider_id: String = _active_provider_id
@@ -782,7 +782,10 @@ func _finish_stream(has_error: bool, error_msg: String) -> void:
 	set_process(false)
 	_http_client.close()
 
-	if has_error:
+	if cancelled:
+		Events.generation_cancelled.emit()
+		print("OpenAIClient: Request cancelled, chars=", _accumulated_response_buf.length())
+	elif has_error:
 		Events.generation_error.emit(error_msg)
 		print("OpenAIClient: Request finished, chars=", _accumulated_response_buf.length())
 	else:

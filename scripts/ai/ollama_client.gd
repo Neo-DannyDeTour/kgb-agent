@@ -727,7 +727,7 @@ func stop_stream() -> void:
 	_reasoning_filter.reset()
 	_truncated_stop_reason = ""
 	_http_client.close()
-	_finish_stream(false, "")
+	_finish_stream(false, "", true)
 
 
 ## Starts streaming `POST /api/pull` to download `model_tag` with progress updates.
@@ -1211,8 +1211,8 @@ func _extract_ollama_error(raw_body: String, response_code: int) -> String:
 	return "Ollama API error %d" % response_code
 
 
-## Finalizes active chat streaming session and emits result or error.
-func _finish_stream(has_error: bool, error_msg: String) -> void:
+## Finalizes active chat streaming session and emits result, cancellation, or error.
+func _finish_stream(has_error: bool, error_msg: String, cancelled: bool = false) -> void:
 	var trunc_reason: String = _truncated_stop_reason
 	var max_tok: int = _active_max_tokens
 	_is_streaming = false
@@ -1227,7 +1227,10 @@ func _finish_stream(has_error: bool, error_msg: String) -> void:
 	_chat_response_code = 0
 	_http_client.close()
 
-	if has_error:
+	if cancelled:
+		Events.generation_cancelled.emit()
+		print("OllamaClient: Stream cancelled, chars=", _accumulated_response_buf.length())
+	elif has_error:
 		Events.generation_error.emit(error_msg)
 		print("OllamaClient: Stream finished, chars=", _accumulated_response_buf.length())
 	else:

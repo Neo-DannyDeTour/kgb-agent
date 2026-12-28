@@ -1266,11 +1266,11 @@ func pitch_beats(
 		include_beat_examples,
 		lore
 	)
-	Events.generation_started.emit("pitch")
 	generate_from_prompts(
 		str(prompts.get("system", "")),
 		str(prompts.get("user", "")),
-		0.7
+		0.7,
+		"pitch"
 	)
 
 
@@ -1299,11 +1299,11 @@ func generate_story(
 		craft_lens_id,
 		include_beat_examples
 	)
-	Events.generation_started.emit("story")
 	generate_from_prompts(
 		str(prompts.get("system", "")),
 		str(prompts.get("user", "")),
-		0.75
+		0.75,
+		"story"
 	)
 
 
@@ -1397,10 +1397,9 @@ func generate_from_edited_prompt(
 	var user_prompt: String = str(parsed.get("user", ""))
 	var warn_msg: String = str(parsed.get("warning", ""))
 
-	Events.generation_started.emit("story")
-	if not warn_msg.is_empty():
+	generate_from_prompts(sys_prompt, user_prompt, temperature, "story")
+	if not warn_msg.is_empty() and get_active_provider() != "offline":
 		Events.prompt_warning.emit(warn_msg)
-	generate_from_prompts(sys_prompt, user_prompt, temperature)
 
 
 ## Builds Fountain screenplay drafting prompt for a single beat via [PromptBuilder].
@@ -1453,11 +1452,11 @@ func draft_screenplay_beat(
 		include_beat_examples,
 		chapter_context
 	)
-	Events.generation_started.emit("screenplay")
 	generate_from_prompts(
 		str(prompts.get("system", "")),
 		str(prompts.get("user", "")),
-		0.72
+		0.72,
+		"screenplay"
 	)
 
 
@@ -1472,11 +1471,11 @@ func summarize_chapter_recap(
 	var prompts: Dictionary = PromptBuilder.ChapterContinuityCls.build_chapter_recap_prompt(
 		chapter, bible, beats_rows, use_lang
 	)
-	Events.generation_started.emit("recap")
 	generate_from_prompts(
 		str(prompts.get("system", "")),
 		str(prompts.get("user", "")),
-		0.45
+		0.45,
+		"recap"
 	)
 
 
@@ -1500,11 +1499,11 @@ func repair_draft(
 		mode, current_draft, report, context, use_lang
 	)
 	var stream_mode: String = "repair_screenplay" if mode == "fountain" else "repair_treatment"
-	Events.generation_started.emit(stream_mode)
 	generate_from_prompts(
 		str(prompts.get("system", "")),
 		str(prompts.get("user", "")),
-		0.45
+		0.45,
+		stream_mode
 	)
 
 
@@ -1512,11 +1511,14 @@ func repair_draft(
 func generate_from_prompts(
 	system_prompt: String,
 	user_prompt: String,
-	temperature: float = 0.7
+	temperature: float = 0.7,
+	stream_mode: String = ""
 ) -> void:
 	last_system_prompt = system_prompt
 	last_user_prompt = user_prompt
 	stop_generation()
+	if not stream_mode.is_empty():
+		Events.generation_started.emit(stream_mode)
 	var provider: String = get_active_provider()
 	var eff_temp: float = DataStore.get_effective_temperature(temperature)
 	var max_out: int = DataStore.get_effective_max_output_tokens()

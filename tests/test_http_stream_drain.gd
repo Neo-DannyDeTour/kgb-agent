@@ -35,6 +35,8 @@ var _signal_order: Array[String] = []
 var _metrics_events: Array[Dictionary] = []
 var _last_error: String = ""
 var _last_finished: String = ""
+var _finished_emissions: int = 0
+var _cancel_emissions: int = 0
 var _tokens_after_cancel: int = 0
 var _cancelled: bool = false
 var _cancel_settle_frames: int = 0
@@ -48,6 +50,7 @@ func _initialize() -> void:
 		_events.connect(&"token_received", _on_token_received)
 		_events.connect(&"stream_metrics_updated", _on_stream_metrics_updated)
 		_events.connect(&"generation_finished", _on_generation_finished)
+		_events.connect(&"generation_cancelled", _on_generation_cancelled)
 		_events.connect(&"generation_error", _on_generation_error)
 	var openai_script: GDScript = ResourceLoader.load("res://scripts/ai/openai_client.gd")
 	_openai = openai_script.new()
@@ -66,6 +69,8 @@ func _finalize() -> void:
 		_events.disconnect(&"stream_metrics_updated", _on_stream_metrics_updated)
 	if _events.is_connected(&"generation_finished", _on_generation_finished):
 		_events.disconnect(&"generation_finished", _on_generation_finished)
+	if _events.is_connected(&"generation_cancelled", _on_generation_cancelled):
+		_events.disconnect(&"generation_cancelled", _on_generation_cancelled)
 	if _events.is_connected(&"generation_error", _on_generation_error):
 		_events.disconnect(&"generation_error", _on_generation_error)
 
@@ -79,6 +84,7 @@ func _process(delta: float) -> bool:
 		_test_helper_constants()
 		_test_ollama_chat_and_pull_coalescing()
 		_test_claude_and_gemini_coalescing()
+		_test_all_clients_stop_stream_emits_cancelled()
 		if not _start_local_server():
 			_finish_and_quit()
 			return true
@@ -103,6 +109,10 @@ func _process(delta: float) -> bool:
 			_check(
 				_tokens_after_cancel == 0,
 				"stop_stream emits zero trailing tokens (got %d)" % _tokens_after_cancel
+			)
+			_check(
+				_cancel_emissions == 1 and _finished_emissions == 0,
+				"Live OpenAI stop_stream emits generation_cancelled once and zero generation_finished"
 			)
 			_start_openai_error_test()
 		return false
@@ -419,6 +429,37 @@ func _reset_signal_trackers() -> void:
 	_metrics_events.clear()
 	_last_error = ""
 	_last_finished = ""
+	_finished_emissions = 0
+	_cancel_emissions = 0
+
+
+func _test_all_clients_stop_stream_emits_cancelled() -> void:
+	var client_specs: Array[Array] = [
+		["OllamaClient", "res://scripts/ai/ollama_client.gd"],
+		["GeminiClient", "res://scripts/ai/gemini_client.gd"],
+		["ClaudeClient", "res://scripts/ai/claude_client.gd"],
+		["OpenAIClient", "res://scripts/ai/openai_client.gd"]
+	]
+	for spec: Array in client_specs:
+		var label: String = str(spec[0])
+		var script_res: GDScript = ResourceLoader.load(str(spec[1])) as GDScript
+		var client: Node = script_res.new()
+		root.add_child(client)
+		_reset_signal_trackers()
+		client.set(&"_is_streaming", true)
+		var buf_v: Variant = client.get(&"_accumulated_response_buf")
+		if buf_v is Object:
+			(buf_v as Object).call(&"append", "Partial aborted output")
+		client.call(&"stop_stream")
+		_check(
+			not bool(client.call(&"is_streaming"))
+			and _cancel_emissions == 1
+			and _finished_emissions == 0
+			and _last_error.is_empty(),
+			"%s.stop_stream emits generation_cancelled (not generation_finished)" % label
+		)
+		root.remove_child(client)
+		client.free()
 
 
 func _on_token_received(token: String) -> void:
@@ -440,7 +481,13 @@ func _on_stream_metrics_updated(tps: float, total: int) -> void:
 	_metrics_events.append({"tps": tps, "total": total})
 
 
+func _on_generation_cancelled() -> void:
+	_cancel_emissions += 1
+	_signal_order.append("cancelled")
+
+
 func _on_generation_finished(full_response: String) -> void:
+	_finished_emissions += 1
 	_last_finished = full_response
 	_signal_order.append("finished")
 	if _phase == Phase.OPENAI_BURST:

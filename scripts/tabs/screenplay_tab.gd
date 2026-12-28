@@ -565,6 +565,7 @@ func _bind_event_signals(do_connect: bool) -> void:
 		[Events.token_received, _on_token_received],
 		[Events.generation_truncated, _on_generation_truncated],
 		[Events.generation_finished, _on_generation_finished],
+		[Events.generation_cancelled, _on_generation_cancelled],
 		[Events.generation_error, _on_generation_error]
 	]:
 		var sig: Signal = pair[0]
@@ -2352,25 +2353,29 @@ func _restore_replace_prefix_if_active() -> void:
 		_dirty_script = false
 		_refresh_preview()
 
+## Resets active AI draft state and rolls back editor text without saving or post-gen sync.
+func _reset_cancelled_ai_draft() -> void:
+	if _ai_flush_timer != null:
+		_ai_flush_timer.stop()
+	_ai_pending_tokens_buf.clear()
+	_ai_draft_buffer_buf.clear()
+	_ai_draft_active = false
+	_ai_repair_active = false
+	_truncation_warning = ""
+	_ai_draft_btn.text = Loc.t("script_ai_draft_btn")
+	_send_edited_prompt_btn.disabled = false
+	_diag_panel.set_ai_busy(false)
+	_restore_replace_prefix_if_active()
+	_ai_editor_initialized = false
+	_ai_draft_original_text = ""
+	_set_status(Loc.t("script_ai_draft_cancelled"), false)
+	_refresh_preview()
+
 ## Starts or stops streaming an AI-drafted Fountain scene for the currently selected beat.
 func _on_ai_draft_pressed() -> void:
 	if _ai_draft_active:
+		_reset_cancelled_ai_draft()
 		AIBackend.stop_generation()
-		if _ai_flush_timer != null:
-			_ai_flush_timer.stop()
-		_ai_pending_tokens_buf.clear()
-		_ai_draft_buffer_buf.clear()
-		_ai_draft_active = false
-		_ai_repair_active = false
-		_truncation_warning = ""
-		_ai_draft_btn.text = Loc.t("script_ai_draft_btn")
-		_send_edited_prompt_btn.disabled = false
-		_diag_panel.set_ai_busy(false)
-		_restore_replace_prefix_if_active()
-		_ai_editor_initialized = false
-		_ai_draft_original_text = ""
-		_set_status(Loc.t("script_ai_draft_cancelled"), false)
-		_refresh_preview()
 		return
 	_start_ai_draft(
 		_ai_steering_drawer.visible and _steering_prompt_edited
@@ -2504,6 +2509,7 @@ func _start_ai_draft(use_edited_prompt: bool) -> void:
 		_set_status("AI draft backend method not available yet", true)
 		return
 	_flush_all_dirty()
+	AIBackend.stop_generation()
 	_ai_draft_active = true
 	_ai_repair_active = false
 	_truncation_warning = ""
@@ -2523,11 +2529,11 @@ func _start_ai_draft(use_edited_prompt: bool) -> void:
 	_set_status("Drafting SEQ. %s..." % _ai_draft_seq, false)
 	if use_edited_prompt:
 		var parsed: Dictionary = AIBackend.parse_stage3_prompt(_prompt_preview_edit.text)
-		Events.generation_started.emit("screenplay")
 		AIBackend.generate_from_prompts(
 			str(parsed.get("system", "")),
 			str(parsed.get("user", "")),
-			0.72
+			0.72,
+			"screenplay"
 		)
 		return
 	var payload: Dictionary = _build_beat_draft_payload(_ai_draft_mode)
@@ -2787,6 +2793,7 @@ func _on_fix_fountain_with_ai_pressed() -> void:
 		_set_status(Loc.t("val_repair_too_long_fmt") % [clean_len, max_chars], true, true)
 		return
 	_flush_all_dirty()
+	AIBackend.stop_generation()
 	_ai_draft_active = true
 	_ai_repair_active = true
 	_truncation_warning = ""
@@ -2862,6 +2869,12 @@ func _on_strip_fences_pressed() -> void:
 	_set_status(Loc.t("val_stripped_fences_msg"), false)
 	_refresh_preview(false)
 	_run_fountain_diagnostics(cleaned)
+## Handles AI generation cancellation while drafting or repairing a scene from this tab.
+func _on_generation_cancelled() -> void:
+	if not _ai_draft_active:
+		return
+	_reset_cancelled_ai_draft()
+
 ## Handles AI generation errors while drafting a scene from this tab.
 func _on_generation_error(error_message: String) -> void:
 	if not _ai_draft_active:

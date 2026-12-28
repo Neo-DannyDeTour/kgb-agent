@@ -61,6 +61,8 @@ var _deferred_reload_project_id: String = ""
 var _deferred_reload_sources: Dictionary = {}
 var _owns_ai_stream: bool = false
 var _ai_stream_mode: String = ""
+var _stream_target_chapter_id: String = ""
+var _stream_output_buf: StreamTextBufferCls = StreamTextBufferCls.new()
 var _recap_stream_chapter_id: String = ""
 var _recap_stream_buffer: String = ""
 var _continuity_ui: Dictionary = {}
@@ -427,6 +429,7 @@ func _bind_global_events(do_connect: bool) -> void:
 		[Events.token_received, _on_token_received],
 		[Events.generation_truncated, _on_generation_truncated],
 		[Events.generation_finished, _on_generation_finished],
+		[Events.generation_cancelled, _on_generation_cancelled],
 		[Events.generation_error, _on_generation_error],
 		[Events.prompt_warning, _on_prompt_warning],
 		[Events.stream_metrics_updated, _on_stream_metrics_updated],
@@ -502,6 +505,25 @@ func _apply_localization() -> void:
 ## Returns active chapter dict, matrix dict, cells dict, Bible dict, or bank array.
 func _get_active_chapter() -> Dictionary:
 	return ProjectSchemaCls.get_active_chapter(_project)
+## Returns the chapter dictionary matching `chapter_id` in `_project`, or `{}` if missing.
+func _find_chapter_by_id(chapter_id: String) -> Dictionary:
+	if chapter_id.is_empty():
+		return {}
+	var idx: int = ProjectSchemaCls.find_chapter_index(_project, chapter_id)
+	if idx < 0:
+		return {}
+	var chs_var: Variant = _project.get("chapters")
+	if chs_var is Array and idx < (chs_var as Array).size():
+		var ch_var: Variant = (chs_var as Array)[idx]
+		if ch_var is Dictionary:
+			return ch_var
+	return {}
+## Returns true when the currently active chapter matches `_stream_target_chapter_id`.
+func _is_stream_target_chapter_active() -> bool:
+	return (
+		not _stream_target_chapter_id.is_empty()
+		and str(_get_active_chapter().get("id", "")) == _stream_target_chapter_id
+	)
 func _ensure_dict(parent: Dictionary, key: String, fallback: Dictionary) -> Dictionary:
 	var val: Variant = parent.get(key)
 	if val is Dictionary:
@@ -607,7 +629,13 @@ func _load_active_chapter_into_ui(preserve_ui_state: bool = false) -> void:
 		cb.button_pressed = saved_mods.has(cb.text)
 	_session_name_edit.text = str(_project.get("title", ""))
 	_prompt_edit.text = str(ch.get("prompt_text", ""))
-	if preserve_ui_state and _story_dirty and _story_output != null and not _owns_ai_stream:
+	if _owns_ai_stream and _is_stream_target_chapter_active() and _ai_stream_mode != "recap":
+		if _story_edit_timer != null:
+			_story_edit_timer.stop()
+		_story_dirty = false
+		_showing_pitch_output = false
+		_set_story_output_text(_stream_output_buf.to_text())
+	elif preserve_ui_state and _story_dirty and _story_output != null and not _owns_ai_stream:
 		_story_text = _story_output.text
 		if _showing_pitch_output:
 			ch["pitch_text"] = _story_text
@@ -621,6 +649,10 @@ func _load_active_chapter_into_ui(preserve_ui_state: bool = false) -> void:
 		_set_story_output_text(str(ch.get("story_text", "")))
 	ProppStudioHelperCls.refresh_formula_summary(_propp_ui, ch)
 	ChapterContinuityUICls.refresh_from_project(_continuity_ui, _project, ch, DataStore.language)
+	if _owns_ai_stream and _ai_stream_mode == "recap" and _is_stream_target_chapter_active():
+		var recap_edit: TextEdit = _continuity_ui.get("recap_edit") as TextEdit
+		if recap_edit != null:
+			recap_edit.text = _recap_stream_buffer
 	if not preserve_ui_state:
 		_collapsed_acts.clear()
 	_rebuild_matrix_ui()
@@ -643,12 +675,13 @@ func _sync_text_fields_to_project() -> void:
 		ch["mission"] = _story_mission_edit.text
 		ch["backtracking_mods"] = _get_selected_backtracking_mods()
 		ch["prompt_text"] = _prompt_edit.text
-		if _story_output != null:
-			_story_text = _story_output.text
-		if _showing_pitch_output:
-			ch["pitch_text"] = _story_text_buf.to_text()
-		elif not (_owns_ai_stream and _ai_stream_mode == "pitch"):
-			ch["story_text"] = _story_text_buf.to_text()
+		if not _owns_ai_stream:
+			if _story_output != null:
+				_story_text = _story_output.text
+			if _showing_pitch_output:
+				ch["pitch_text"] = _story_text_buf.to_text()
+			else:
+				ch["story_text"] = _story_text_buf.to_text()
 		ch["framework_id"] = str(
 			_framework_option.get_item_metadata(maxi(0, _framework_option.selected))
 		)
@@ -658,7 +691,8 @@ func _sync_text_fields_to_project() -> void:
 ## Builds merged lore dict (shared Bible + Propp archetypes + chapter propp) for AI prompts.
 		ch["craft_lens_id"] = _get_selected_craft_lens_id()
 		ch["include_beat_examples"] = _rich_examples_check.button_pressed
-		ChapterContinuityUICls.sync_to_chapter(_continuity_ui, ch)
+		if not (_owns_ai_stream and _ai_stream_mode == "recap"):
+			ChapterContinuityUICls.sync_to_chapter(_continuity_ui, ch)
 ## Builds merged lore dict (shared Bible + active chapter title & mission) for AI prompts.
 func _collect_merged_lore_dict() -> Dictionary:
 	var ch: Dictionary = _get_active_chapter()
@@ -1356,6 +1390,7 @@ func _on_continuity_recap_committed() -> void:
 	if ChapterContinuityUICls.commit_recap_edit(_continuity_ui, _get_active_chapter()):
 		_save_active_project(false, "Edit chapter continuity recap")
 func _on_summarize_recap_pressed() -> void:
+	AIBackend.stop_generation()
 	_sync_text_fields_to_project()
 	var ch: Dictionary = _get_active_chapter()
 	var seq_rows: Array[Dictionary] = BeatMatrixCellCls.collect_sequence(_get_active_matrix())
@@ -1408,6 +1443,7 @@ func _on_pitch_beats_pressed() -> void:
 	if seq.is_empty():
 		_status_label.text = Loc.t("status_stage1_empty")
 		return
+	AIBackend.stop_generation()
 	_commit_story_edit()
 	_sync_text_fields_to_project()
 	var ch: Dictionary = _get_active_chapter()
@@ -1500,6 +1536,7 @@ func _on_start_writing_pressed() -> void:
 		return
 	if _prompt_edit.text.strip_edges().is_empty():
 		_assemble_and_fill_prompt(false)
+	AIBackend.stop_generation()
 	_commit_story_edit()
 	var ch: Dictionary = _get_active_chapter()
 	_story_stream_snapshot = (
@@ -1515,19 +1552,8 @@ func _on_start_writing_pressed() -> void:
 
 ## Aborts active AI stream or copies Narrative Output text to clipboard.
 func _on_stop_pressed() -> void:
-	_owns_ai_stream = false
-	_ai_stream_mode = ""
-	ChapterContinuityUICls.set_streaming_state(_continuity_ui, false)
+	_reset_aborted_stream_state()
 	AIBackend.stop_generation()
-	_stop_btn.disabled = true
-	_diag_panel.set_ai_busy(false)
-	if _repair_stream_active:
-		_repair_stream_active = false
-		if not _repair_backup_text.is_empty():
-			_set_story_output_text(_repair_backup_text)
-			_repair_backup_text = ""
-			_run_story_diagnostics()
-	_restore_story_stream_snapshot()
 	_status_label.text = Loc.t("status_gen_stopped")
 ## Copies Narrative Output text to clipboard.
 func _on_copy_pressed() -> void:
@@ -1610,6 +1636,15 @@ func _on_generation_started(mode: String) -> void:
 	)
 	if not _owns_ai_stream:
 		return
+	_stream_target_chapter_id = (
+		_recap_stream_chapter_id
+		if (mode == "recap" and not _recap_stream_chapter_id.is_empty())
+		else str(_get_active_chapter().get("id", ""))
+	)
+	_stream_output_buf.clear()
+	if mode == "recap":
+		_recap_stream_chapter_id = _stream_target_chapter_id
+		_recap_stream_buffer = ""
 	_story_output.editable = false
 	_truncation_warning = ""
 	if mode != "recap":
@@ -1628,18 +1663,20 @@ func _on_thinking_started(_model_name: String) -> void:
 func _on_token_received(token: String) -> void:
 	if not _owns_ai_stream:
 		return
+	var is_target_active: bool = _is_stream_target_chapter_active()
 	if _ai_stream_mode == "recap":
 		_recap_stream_buffer += token
 		var recap_edit: TextEdit = _continuity_ui.get("recap_edit") as TextEdit
-		var active_id: String = str(_get_active_chapter().get("id", ""))
-		if recap_edit != null and active_id == _recap_stream_chapter_id:
+		if recap_edit != null and is_target_active:
 			recap_edit.text = _recap_stream_buffer
 		return
-	if _story_text_buf.is_empty():
+	if _stream_output_buf.is_empty():
 		_status_label.text = Loc.t("streaming_lbl")
 		_metrics_label.text = Loc.t("streaming_lbl")
-	_story_text_buf.append(token)
-	_append_story_output_token(token)
+	_stream_output_buf.append(token)
+	if is_target_active:
+		_story_text_buf.append(token)
+		_append_story_output_token(token)
 func _on_generation_truncated(_provider: String, stop_reason: String, max_tokens: int) -> void:
 	if not _owns_ai_stream:
 		return
@@ -1650,8 +1687,15 @@ func _on_generation_finished(full_response: String) -> void:
 	if not _owns_ai_stream:
 		return
 	var finished_mode: String = _ai_stream_mode
+	var target_ch_id: String = _stream_target_chapter_id
+	var streamed_text: String = _stream_output_buf.to_text()
+	var recap_text: String = _recap_stream_buffer
 	_owns_ai_stream = false
 	_ai_stream_mode = ""
+	_stream_target_chapter_id = ""
+	_stream_output_buf.clear()
+	_recap_stream_chapter_id = ""
+	_recap_stream_buffer = ""
 	var was_repair: bool = _repair_stream_active
 	_repair_stream_active = false
 	_repair_backup_text = ""
@@ -1665,28 +1709,33 @@ func _on_generation_finished(full_response: String) -> void:
 	if trunc_msg.is_empty():
 		_open_settings_btn.visible = false
 	ChapterContinuityUICls.set_streaming_state(_continuity_ui, false)
+	var target_ch: Dictionary = _find_chapter_by_id(target_ch_id)
+	if target_ch.is_empty():
+		return
+	var is_target_active: bool = (str(_get_active_chapter().get("id", "")) == target_ch_id)
 	if finished_mode == "recap":
 		var final_recap: String = DiagnosticsPanelCls.strip_think_blocks(
-			_recap_stream_buffer if not _recap_stream_buffer.is_empty() else full_response
+			recap_text if not recap_text.is_empty() else full_response
 		).strip_edges()
-		if str(_get_active_chapter().get("id", "")) == _recap_stream_chapter_id:
-			_get_active_chapter()["continuity_summary"] = final_recap
+		target_ch["continuity_summary"] = final_recap
+		if is_target_active:
 			var recap_edit: TextEdit = _continuity_ui.get("recap_edit") as TextEdit
 			if recap_edit != null:
 				recap_edit.text = final_recap
 		_status_label.text = Loc.t("status_recap_done")
 		_save_active_project(false, "AI summarize chapter recap")
 		return
-	var current_story: String = _story_text_buf.to_text()
-	var raw_story: String = full_response if current_story.is_empty() else current_story
+	var raw_story: String = full_response if streamed_text.is_empty() else streamed_text
 	var sanitized: String = DiagnosticsPanelCls.strip_think_blocks(raw_story)
-	if current_story.is_empty() or sanitized != current_story:
-		_set_story_output_text(sanitized)
 	var is_pitch: bool = (finished_mode == "pitch")
-	_showing_pitch_output = is_pitch
-	var active_ch: Dictionary = _get_active_chapter()
-	if is_pitch and not active_ch.is_empty():
-		active_ch["pitch_text"] = sanitized
+	if is_pitch:
+		target_ch["pitch_text"] = sanitized
+	else:
+		target_ch["story_text"] = sanitized
+	if is_target_active:
+		_showing_pitch_output = is_pitch
+		if _story_text_buf.to_text() != sanitized:
+			_set_story_output_text(sanitized)
 	if trunc_msg.is_empty():
 		_status_label.text = Loc.t("status_gen_done")
 	var hist_lbl: String = (
@@ -1697,16 +1746,25 @@ func _on_generation_finished(full_response: String) -> void:
 	if not trunc_msg.is_empty():
 		_status_label.text = trunc_msg
 		_open_settings_btn.visible = true
-	if not is_pitch:
+	if is_target_active and not is_pitch:
 		_run_story_diagnostics()
 	if not was_repair:
-		_trigger_post_gen_sync(finished_mode)
+		_trigger_post_gen_sync(finished_mode, target_ch_id, sanitized)
 
 ## Extracts beat pitches/synopses and entities from finished AI output and opens review dialog.
-func _trigger_post_gen_sync(mode: String) -> void:
-	var ch_id: String = str(_get_active_chapter().get("id", ""))
+func _trigger_post_gen_sync(
+	mode: String,
+	target_ch_id: String = "",
+	output_text: String = ""
+) -> void:
+	var ch_id: String = (
+		target_ch_id if not target_ch_id.is_empty() else str(_get_active_chapter().get("id", ""))
+	)
+	var text_to_scan: String = (
+		output_text if not output_text.is_empty() else _story_text_buf.to_text()
+	)
 	var proposals: Dictionary = PostGenExtractorCls.extract_from_narrative_output(
-		_project, ch_id, _story_text_buf.to_text(), mode, DataStore.language
+		_project, ch_id, text_to_scan, mode, DataStore.language
 	)
 	if not PostGenExtractorCls.has_proposals(proposals):
 		return
@@ -1767,6 +1825,7 @@ func _on_fix_story_with_ai_pressed() -> void:
 		_status_label.text = Loc.t("val_repair_too_long_fmt") % [clean_len, max_chars]
 		_open_settings_btn.visible = true
 		return
+	AIBackend.stop_generation()
 	_repair_backup_text = raw_draft
 	_repair_stream_active = true
 	_set_story_output_text("")
@@ -1776,21 +1835,47 @@ func _on_fix_story_with_ai_pressed() -> void:
 		"treatment", _repair_backup_text, report,
 		_build_treatment_validation_context(), DataStore.language
 	)
-func _on_generation_error(error_message: String) -> void:
-	if not _owns_ai_stream:
-		return
+## Resets active stream flags and restores pre-stream UI snapshots only if target chapter is active.
+func _reset_aborted_stream_state() -> void:
+	var was_target_active: bool = _is_stream_target_chapter_active()
+	var was_recap: bool = (_ai_stream_mode == "recap")
 	_owns_ai_stream = false
 	_ai_stream_mode = ""
+	_stream_target_chapter_id = ""
+	_stream_output_buf.clear()
+	_recap_stream_chapter_id = ""
+	_recap_stream_buffer = ""
+	_truncation_warning = ""
 	_stop_btn.disabled = true
 	_diag_panel.set_ai_busy(false)
 	ChapterContinuityUICls.set_streaming_state(_continuity_ui, false)
+	if _story_output != null:
+		_story_output.editable = true
+	if was_recap and was_target_active:
+		var recap_edit: TextEdit = _continuity_ui.get("recap_edit") as TextEdit
+		if recap_edit != null:
+			recap_edit.text = str(_get_active_chapter().get("continuity_summary", ""))
 	if _repair_stream_active:
 		_repair_stream_active = false
-		if not _repair_backup_text.is_empty():
+		if was_target_active and not _repair_backup_text.is_empty():
 			_set_story_output_text(_repair_backup_text)
-			_repair_backup_text = ""
 			_run_story_diagnostics()
-	_restore_story_stream_snapshot()
+		_repair_backup_text = ""
+	if _has_stream_snapshot:
+		if was_target_active:
+			_restore_story_stream_snapshot()
+		else:
+			_has_stream_snapshot = false
+			_story_stream_snapshot = ""
+func _on_generation_cancelled() -> void:
+	if not _owns_ai_stream:
+		return
+	_reset_aborted_stream_state()
+	_status_label.text = Loc.t("status_gen_stopped")
+func _on_generation_error(error_message: String) -> void:
+	if not _owns_ai_stream:
+		return
+	_reset_aborted_stream_state()
 	_status_label.text = Loc.t("ai_error_fmt") % error_message
 	_open_settings_btn.visible = true
 
