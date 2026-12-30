@@ -251,6 +251,9 @@ func _run_all_tests() -> void:
 		"Cross-pane edits do not cause reload loops or duplicate history entries (%d -> %d)" % [count_before, count_after]
 	)
 
+	# Test 4b: Centralized cross-pane chapter switching flushes dirty edits across all tabs
+	await _test_cross_pane_chapter_switch_flush(main_ui, pid, ch1_id, ch2_id)
+
 	# Test 5: Closing split mode reparents ScreenplayTab back to TabContainer[2] and restores preview
 	script_edit.text = "EXT. BRIDGE - DAWN\n\nKEEP ACROSS UNSPLIT"
 	script_docked.set(&"_dirty_script", true)
@@ -679,3 +682,197 @@ func _test_split_keyboard_workflows(
 		and (owner_btn_off == studio_tab or studio_tab.is_ancestor_of(owner_btn_off)),
 		"SplitViewBtn closing split mode moves focus to a visible focusable control in active primary tab"
 	)
+
+
+func _find_option_index_by_meta(opt: OptionButton, target_meta: String) -> int:
+	for i: int in range(opt.item_count):
+		if str(opt.get_item_metadata(i)) == target_meta:
+			return i
+	return -1
+
+
+func _test_cross_pane_chapter_switch_flush(
+	main_ui: Control, pid: String, ch1_id: String, ch2_id: String
+) -> void:
+	var studio_tab: Control = main_ui.call(&"get_workspace_tab", 1) as Control
+	var script_tab: Control = main_ui.call(&"get_workspace_tab", 2) as Control
+	var hist_node: Object = _data_store.get(&"history")
+
+	# Ensure Chapter 1 is active and ScreenplayTab is scoped to Chapter 1
+	_data_store.call(&"set_active_chapter", pid, ch1_id, "test")
+	script_tab.set(&"_scope_chapter_id", ch1_id)
+	script_tab.call(&"_populate_scope_options")
+	script_tab.call(&"_rebuild_beat_list", false)
+	await process_frame
+
+	# 1) Dirty script, seq, title, and inline title-page survive BeatStudioTab chapter switch
+	var script_edit: CodeEdit = script_tab.get(&"_script_edit") as CodeEdit
+	var seq_edit: LineEdit = script_tab.get(&"_seq_edit") as LineEdit
+	var title_edit: LineEdit = script_tab.get(&"_title_edit") as LineEdit
+	var tp_author_edit: LineEdit = script_tab.get(&"_inline_tp_author_edit") as LineEdit
+	script_edit.text = "INT. COURTYARD - NIGHT\n\nUNSAVED DIALOGUE BEFORE CH SWITCH"
+	script_tab.set(&"_dirty_script", true)
+	seq_edit.text = "0107"
+	script_tab.set(&"_dirty_seq", true)
+	title_edit.text = "Opening Ambush Flushed"
+	script_tab.set(&"_dirty_title", true)
+	tp_author_edit.text = "Flush Test Author"
+	script_tab.set(&"_dirty_title_page", true)
+
+	# Inject stale script data into BeatStudioTab._project to verify it cannot clobber DataStore
+	var stale_studio_proj: Dictionary = studio_tab.get(&"_project") as Dictionary
+	var stale_studio_scr: Dictionary = stale_studio_proj["script"] as Dictionary
+	var stale_studio_bs: Dictionary = stale_studio_scr["beat_scripts"] as Dictionary
+	stale_studio_bs["%s::b_sp_1" % ch1_id] = "STALE_STUDIO_SCRIPT_MUST_NOT_WIN"
+
+	var studio_ch_opt: OptionButton = studio_tab.get(&"_chapter_option") as OptionButton
+	var ch2_studio_idx: int = _find_option_index_by_meta(studio_ch_opt, ch2_id)
+	var ch1_studio_idx: int = _find_option_index_by_meta(studio_ch_opt, ch1_id)
+	_check(ch1_studio_idx >= 0 and ch2_studio_idx >= 0, "BeatStudioTab chapter dropdown has ch1/ch2")
+	studio_tab.call(&"_on_chapter_selected", ch2_studio_idx)
+	await process_frame
+
+	var after_bs_switch: Dictionary = _data_store.call(&"load_project", pid) as Dictionary
+	var bs_scr: Dictionary = after_bs_switch["script"] as Dictionary
+	var bs_map: Dictionary = bs_scr["beat_scripts"] as Dictionary
+	var bs_tp: Dictionary = bs_scr["title_page"] as Dictionary
+	var bs_ch1: Dictionary = (after_bs_switch["chapters"] as Array)[0] as Dictionary
+	var bs_c0: Dictionary = (
+		((bs_ch1["matrix"] as Dictionary)["cells"] as Dictionary)["a0_r0_c0"] as Dictionary
+	)
+	_check(
+		str(after_bs_switch.get("active_chapter_id", "")) == ch2_id
+		and str(script_tab.get(&"_scope_chapter_id")) == ch2_id,
+		"BeatStudioTab chapter switch persists ch2 and updates ScreenplayTab scope"
+	)
+	_check(
+		str(bs_map.get("%s::b_sp_1" % ch1_id, "")).contains("UNSAVED DIALOGUE BEFORE CH SWITCH")
+		and not str(bs_map.get("%s::b_sp_1" % ch1_id, "")).contains("STALE_STUDIO_SCRIPT"),
+		"BeatStudioTab chapter switch flushes _script_edit and blocks stale studio script overwrite"
+	)
+	_check(
+		str(bs_c0.get("seq_code", "")) == "0107"
+		and str(bs_c0.get("custom_title", "")) == "Opening Ambush Flushed"
+		and str(bs_tp.get("author", "")) == "Flush Test Author",
+		"BeatStudioTab chapter switch flushes _seq_edit, _title_edit, and inline title page"
+	)
+
+	# Switching back with no dirty edits restores Chapter 1 edits without adding history snapshots
+	var hist_before_clean_switch: int = (
+		int(hist_node.call(&"get_entry_count")) if hist_node.has_method(&"get_entry_count") else 0
+	)
+	studio_tab.call(&"_on_chapter_selected", ch1_studio_idx)
+	await process_frame
+	var hist_after_clean_switch: int = (
+		int(hist_node.call(&"get_entry_count")) if hist_node.has_method(&"get_entry_count") else 0
+	)
+	_check(
+		hist_after_clean_switch == hist_before_clean_switch,
+		"Clean chapter switch adds 0 undo history snapshots (%d -> %d)"
+		% [hist_before_clean_switch, hist_after_clean_switch]
+	)
+	_check(
+		script_edit.text.contains("UNSAVED DIALOGUE BEFORE CH SWITCH")
+		and seq_edit.text == "0107"
+		and title_edit.text == "Opening Ambush Flushed",
+		"Switching back to Chapter 1 restores all flushed screenplay edits"
+	)
+
+	# 2) Switching chapters from RefBoardTab flushes ScreenplayTab, BeatStudioTab, and RefBoardTab
+	main_ui.call(&"select_tab", 3)
+	var ref_tab: Control = main_ui.call(&"get_workspace_tab", 3) as Control
+	await process_frame
+	script_edit.text = "INT. COURTYARD - NIGHT\n\nUNSAVED SCRIPT BEFORE REFBOARD SWITCH"
+	script_tab.set(&"_dirty_script", true)
+	var story_out: TextEdit = studio_tab.get(&"_story_output") as TextEdit
+	story_out.text = "Flushed Beat Studio treatment before RefBoard chapter switch"
+	studio_tab.set(&"_story_dirty", true)
+	ref_tab.call(&"_on_canvas_view_changed", Vector2(42.0, 24.0), 1.25)
+
+	var ref_ch_opt: OptionButton = ref_tab.get(&"_chapter_opt") as OptionButton
+	var ch2_ref_idx: int = _find_option_index_by_meta(ref_ch_opt, ch2_id)
+	_check(ch2_ref_idx >= 0, "RefBoardTab chapter dropdown contains ch2")
+	ref_tab.call(&"_on_chapter_selected", ch2_ref_idx)
+	await process_frame
+
+	var after_ref_switch: Dictionary = _data_store.call(&"load_project", pid) as Dictionary
+	var ref_scr: Dictionary = after_ref_switch["script"] as Dictionary
+	var ref_bs_map: Dictionary = ref_scr["beat_scripts"] as Dictionary
+	var ref_ch1: Dictionary = (after_ref_switch["chapters"] as Array)[0] as Dictionary
+	var ref_board1: Dictionary = ref_ch1["ref_board"] as Dictionary
+	_check(
+		str(after_ref_switch.get("active_chapter_id", "")) == ch2_id
+		and str(ref_bs_map.get("%s::b_sp_1" % ch1_id, "")).contains(
+			"UNSAVED SCRIPT BEFORE REFBOARD SWITCH"
+		),
+		"RefBoardTab chapter switch flushes dirty ScreenplayTab script before reloading ch2"
+	)
+	_check(
+		str(ref_ch1.get("story_text", "")).contains("Flushed Beat Studio treatment")
+		and is_equal_approx(float(ref_board1.get("zoom", 1.0)), 1.25),
+		"RefBoardTab chapter switch flushes BeatStudioTab treatment and RefBoardTab view state"
+	)
+
+	# Stale RefBoard full save with source_tab='ref_board' must protect merged['script']
+	var stale_ref_proj: Dictionary = after_ref_switch.duplicate(true)
+	((stale_ref_proj["script"] as Dictionary)["beat_scripts"] as Dictionary)["%s::b_sp_1" % ch1_id] = (
+		"STALE_REF_BOARD_SCRIPT"
+	)
+	_data_store.call(&"save_project", pid, stale_ref_proj, "", "ref_board")
+	var after_stale_ref: Dictionary = _data_store.call(&"load_project", pid) as Dictionary
+	var prot_scr: Dictionary = after_stale_ref["script"] as Dictionary
+	var protected_bs: Dictionary = prot_scr["beat_scripts"] as Dictionary
+	_check(
+		str(protected_bs.get("%s::b_sp_1" % ch1_id, "")).contains(
+			"UNSAVED SCRIPT BEFORE REFBOARD SWITCH"
+		),
+		"DataStore protects merged['script'] when source_tab == 'ref_board'"
+	)
+
+	# 3) Adding and deleting a chapter in BeatStudioTab flushes pending ScreenplayTab edits
+	main_ui.call(&"select_tab", 1)
+	_data_store.call(&"set_active_chapter", pid, ch1_id, "test")
+	await process_frame
+	script_edit.text = "INT. COURTYARD - NIGHT\n\nUNSAVED BEFORE ADD CHAPTER"
+	script_tab.set(&"_dirty_script", true)
+	title_edit.text = "Title Before Add Chapter"
+	script_tab.set(&"_dirty_title", true)
+	studio_tab.set(&"_chapter_dialog_mode", "add")
+	var ch_name_edit: LineEdit = studio_tab.get(&"_chapter_name_edit") as LineEdit
+	ch_name_edit.text = "Chapter 3 - Flush"
+	studio_tab.call(&"_on_chapter_name_confirmed")
+	await process_frame
+
+	var after_add_ch: Dictionary = _data_store.call(&"load_project", pid) as Dictionary
+	var add_bs: Dictionary = (after_add_ch["script"] as Dictionary)["beat_scripts"] as Dictionary
+	var add_ch1: Dictionary = (after_add_ch["chapters"] as Array)[0] as Dictionary
+	var add_c0: Dictionary = (
+		((add_ch1["matrix"] as Dictionary)["cells"] as Dictionary)["a0_r0_c0"] as Dictionary
+	)
+	_check(
+		(after_add_ch["chapters"] as Array).size() == 3
+		and str(add_bs.get("%s::b_sp_1" % ch1_id, "")).contains("UNSAVED BEFORE ADD CHAPTER")
+		and str(add_c0.get("custom_title", "")) == "Title Before Add Chapter",
+		"BeatStudioTab add chapter flushes dirty ScreenplayTab script and title edits"
+	)
+
+	# Delete the newly added chapter while ScreenplayTab has a dirty inline title-page edit
+	tp_author_edit.text = "Author Before Delete Chapter"
+	script_tab.set(&"_dirty_title_page", true)
+	studio_tab.call(&"_on_delete_chapter_confirmed")
+	await process_frame
+
+	var after_del_ch: Dictionary = _data_store.call(&"load_project", pid) as Dictionary
+	var del_tp: Dictionary = (after_del_ch["script"] as Dictionary)["title_page"] as Dictionary
+	var del_bs: Dictionary = (after_del_ch["script"] as Dictionary)["beat_scripts"] as Dictionary
+	_check(
+		(after_del_ch["chapters"] as Array).size() == 2
+		and str(del_tp.get("author", "")) == "Author Before Delete Chapter"
+		and str(del_bs.get("%s::b_sp_1" % ch1_id, "")).contains("UNSAVED BEFORE ADD CHAPTER"),
+		"BeatStudioTab delete chapter flushes dirty ScreenplayTab edits and preserves ch1 script"
+	)
+
+	# Restore Chapter 2 active so subsequent tests run on the expected state
+	_data_store.call(&"set_active_chapter", pid, ch2_id, "test")
+	await process_frame
+

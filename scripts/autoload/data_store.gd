@@ -748,6 +748,28 @@ func save_project(
 		Events.project_structure_changed.emit(safe_id, source_tab)
 	return file_path
 
+## Coordinates cross-pane chapter switches with synchronous flush and partial save.
+func set_active_chapter(
+	project_id: String, chapter_id: String, _source_tab: String = ""
+) -> bool:
+	var safe_id: String = _sanitize_filename(project_id)
+	var clean_chapter_id: String = chapter_id.strip_edges()
+	if safe_id.is_empty() or clean_chapter_id.is_empty():
+		return false
+	Events.flush_pending_edits_requested.emit()
+	var saved_path: String = save_project(
+		safe_id, {"active_chapter_id": clean_chapter_id}, "", ""
+	)
+	if saved_path.is_empty():
+		return false
+	var effective_chapter_id: String = clean_chapter_id
+	if _project_cache.has(safe_id):
+		effective_chapter_id = str(
+			(_project_cache[safe_id] as Dictionary).get("active_chapter_id", clean_chapter_id)
+		)
+	Events.active_chapter_changed.emit(safe_id, effective_chapter_id)
+	return true
+
 ## Loads and normalizes a narrative project dictionary by `project_id` from `user://projects/`.
 func load_project(project_id: String) -> Dictionary:
 	var sid: String = _sanitize_filename(project_id.strip_edges().trim_suffix(".json"))
@@ -2076,7 +2098,7 @@ func _migrate_v1_projects_to_v2() -> void:
 func _merge_full_project_payload(
 	merged: Dictionary, payload: Dictionary, source_tab: String
 ) -> void:
-	if source_tab == "beat_studio":
+	if source_tab == "beat_studio" or source_tab == "ref_board":
 		var existing_script: Dictionary = (
 			(merged["script"] as Dictionary).duplicate(true)
 			if merged.get("script") is Dictionary else {}

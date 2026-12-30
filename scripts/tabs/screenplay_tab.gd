@@ -2306,10 +2306,8 @@ func _on_jump_to_table_pressed() -> void:
 	_flush_all_dirty()
 	var ch_id: String = str(_current_beat.get("chapter_id", ""))
 	var coord_key: String = str(_current_beat.get("coord", ""))
-	if not ch_id.is_empty() and str(_project.get("active_chapter_id", "")) != ch_id:
-		_project["active_chapter_id"] = ch_id
-		DataStore.save_project(pid, {"active_chapter_id": ch_id}, "", SOURCE_TAB)
-	Events.active_chapter_changed.emit(pid, ch_id)
+	if not ch_id.is_empty():
+		DataStore.set_active_chapter(pid, ch_id, SOURCE_TAB)
 	Events.focus_beat_in_studio.emit(pid, ch_id, coord_key)
 
 ## Populates the compact Replace / Append selector while preserving the current choice.
@@ -2557,11 +2555,20 @@ func _on_project_structure_changed(project_id: String, source_tab: String) -> vo
 	_structure_dirty = false
 	_reload_project(project_id, false, source_tab != "history")
 func _on_active_chapter_changed(project_id: String, chapter_id: String) -> void:
-	if project_id != DataStore.active_project_id: return
+	if project_id != DataStore.active_project_id:
+		return
+	if not _project.is_empty() and not chapter_id.is_empty():
+		_project["active_chapter_id"] = chapter_id
 	if not _scope_chapter_id.is_empty() and _scope_chapter_id != chapter_id:
+		_flush_all_dirty()
 		_scope_chapter_id = chapter_id
+		_invalidate_page_estimate_cache()
+		_invalidate_full_preview_cache()
 		_populate_scope_options()
 		_rebuild_beat_list(false)
+		if _preview_full_mode:
+			_refresh_preview(false)
+		_refresh_page_estimate()
 func _on_language_changed(_lang_code: String) -> void:
 	_invalidate_full_preview_cache()
 	_apply_localization()

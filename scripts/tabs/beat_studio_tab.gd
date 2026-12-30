@@ -871,6 +871,11 @@ func _on_chapter_name_confirmed() -> void:
 	if clean.is_empty():
 		return
 	if _chapter_dialog_mode == "add":
+		Events.flush_pending_edits_requested.emit()
+		if not DataStore.active_project_id.is_empty():
+			var latest: Dictionary = DataStore.load_project(DataStore.active_project_id)
+			if not latest.is_empty():
+				_project = latest
 		_clear_selection()
 		var new_id: String = BeatSlotDialogCls.add_chapter_to_project(
 			_project, clean, _get_active_matrix()
@@ -894,12 +899,12 @@ func _on_chapter_selected(index: int) -> void:
 		return
 	_sync_text_fields_to_project()
 	_clear_selection()
+	if not DataStore.active_project_id.is_empty():
+		DataStore.set_active_chapter(DataStore.active_project_id, ch_id, "beat_studio")
+		return
 	_project["active_chapter_id"] = ch_id
 	_refresh_chapter_bar()
 	_load_active_chapter_into_ui()
-	if not DataStore.active_project_id.is_empty():
-		DataStore.save_project(DataStore.active_project_id, _project, "", "")
-		Events.active_chapter_changed.emit(DataStore.active_project_id, ch_id)
 ## Moves the active chapter up (`-1`) or down (`+1`) in `_project["chapters"]`.
 func _on_move_chapter(delta: int) -> void:
 	if BeatSlotDialogCls.move_chapter_in_project(_project, delta):
@@ -923,6 +928,11 @@ func _on_delete_chapter_pressed() -> void:
 
 ## Removes the active chapter and switches cleanly to a neighbor chapter.
 func _on_delete_chapter_confirmed() -> void:
+	Events.flush_pending_edits_requested.emit()
+	if not DataStore.active_project_id.is_empty():
+		var latest: Dictionary = DataStore.load_project(DataStore.active_project_id)
+		if not latest.is_empty():
+			_project = latest
 	var res: Dictionary = BeatSlotDialogCls.delete_active_chapter(_project)
 	if not bool(res.get("ok", false)):
 		return
