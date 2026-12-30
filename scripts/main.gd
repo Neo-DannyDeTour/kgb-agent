@@ -104,6 +104,10 @@ var _latest_update_status: Dictionary = {}
 var _latest_release_url: String = ""
 var _banner_latest_version: String = ""
 var _banner_current_version: String = ""
+var _update_install_busy: bool = false
+var _update_install_stage: String = ""
+var _update_install_pct: float = 0.0
+var _update_install_error_code: String = ""
 var _split_mode_active: bool = false
 var _docked_script_tab: Control = null
 var _script_dock_placeholder: Control = null
@@ -783,13 +787,18 @@ func _apply_localized_header() -> void:
 		Loc.t("about_btn_tip"),
 		UpdateCheckerCls.get_current_version()
 	]
-	_update_banner_install_btn.text = Loc.t("update_install_restart_btn")
 	_update_banner_open_btn.text = Loc.t("update_banner_open_btn")
 	_update_banner_dismiss_btn.tooltip_text = Loc.t("update_banner_dismiss_tip")
-	if not _banner_latest_version.is_empty():
-		_update_banner_label.text = Loc.t("update_banner_fmt") % [
-			_banner_latest_version, _banner_current_version
-		]
+	if _update_install_busy:
+		_render_update_banner_install_state()
+	elif not _update_install_error_code.is_empty():
+		_render_update_banner_install_error()
+	else:
+		_update_banner_install_btn.text = Loc.t("update_install_restart_btn")
+		if not _banner_latest_version.is_empty():
+			_update_banner_label.text = Loc.t("update_banner_fmt") % [
+				_banner_latest_version, _banner_current_version
+			]
 	if _shortcut_dialog != null:
 		_shortcut_dialog.call(&"refresh_content")
 	if _about_dialog != null:
@@ -1077,12 +1086,16 @@ func _on_update_check_completed(status: Dictionary) -> void:
 		_latest_release_url = str(
 			status.get("release_url", UpdateCheckerCls.RELEASES_FALLBACK_URL)
 		)
+		_update_install_busy = false
+		_update_install_stage = ""
+		_update_install_pct = 0.0
+		_update_install_error_code = ""
 		_update_banner_label.text = Loc.t("update_banner_fmt") % [
 			_banner_latest_version, _banner_current_version
 		]
 		var can_install: bool = _can_install_in_app(status)
 		_update_banner_install_btn.visible = can_install
-		_update_banner_install_btn.disabled = false
+		FocusLifecycleCls.set_button_async_busy(_update_banner_install_btn, false)
 		_update_banner_install_btn.text = Loc.t("update_install_restart_btn")
 		_update_banner.visible = true
 
@@ -1104,7 +1117,11 @@ func _on_install_update_requested() -> void:
 		return
 	if bool(_update_installer.call(&"is_busy")):
 		_update_installer.call(&"cancel")
-		_update_banner_install_btn.disabled = false
+		_update_install_busy = false
+		_update_install_stage = ""
+		_update_install_pct = 0.0
+		_update_install_error_code = ""
+		FocusLifecycleCls.set_button_async_busy(_update_banner_install_btn, false)
 		_update_banner_install_btn.text = Loc.t("update_install_restart_btn")
 		if not _banner_latest_version.is_empty():
 			_update_banner_label.text = Loc.t("update_banner_fmt") % [
@@ -1118,27 +1135,50 @@ func _on_install_update_requested() -> void:
 
 ## Updates banner and AboutDialog progress while downloading, verifying, or extracting.
 func _on_update_install_progress(stage: String, pct: float) -> void:
-	var msg: String = _format_install_stage(stage, pct)
-	_update_banner_label.text = msg
-	var is_downloading: bool = stage == "checksums" or stage == "downloading"
-	_update_banner_install_btn.disabled = not is_downloading
-	_update_banner_install_btn.text = (
-		Loc.t("update_cancel_btn") if is_downloading else Loc.t("update_installing_btn")
-	)
+	_update_install_busy = true
+	_update_install_stage = stage
+	_update_install_pct = pct
+	_update_install_error_code = ""
+	_render_update_banner_install_state()
 	if _about_dialog != null:
 		_about_dialog.call(&"apply_install_progress", stage, pct)
 
 
 ## Surfaces an in-app update error while keeping the manual release link available.
 func _on_update_install_failed(error_code: String, _detail: String) -> void:
-	var msg: String = Loc.t("update_install_err_checksum") if (
-		error_code == "checksum_mismatch" or error_code == "checksum_missing"
-	) else Loc.t("update_install_err_generic")
-	_update_banner_label.text = msg
-	_update_banner_install_btn.disabled = false
-	_update_banner_install_btn.text = Loc.t("update_install_restart_btn")
+	_update_install_busy = false
+	_update_install_stage = ""
+	_update_install_pct = 0.0
+	_update_install_error_code = error_code
+	_render_update_banner_install_error()
 	if _about_dialog != null:
 		_about_dialog.call(&"apply_install_error", error_code)
+
+
+## Renders the active in-app install stage and button state in the top update banner.
+func _render_update_banner_install_state() -> void:
+	_update_banner_label.text = _format_install_stage(_update_install_stage, _update_install_pct)
+	var is_downloading: bool = (
+		_update_install_stage == "checksums" or _update_install_stage == "downloading"
+	)
+	FocusLifecycleCls.set_button_async_busy(
+		_update_banner_install_btn, not is_downloading,
+		[_update_banner_open_btn, _update_banner_dismiss_btn, _about_btn]
+	)
+	_update_banner_install_btn.text = (
+		Loc.t("update_cancel_btn") if is_downloading else Loc.t("update_installing_btn")
+	)
+
+
+## Renders the most recent in-app install error in the top update banner.
+func _render_update_banner_install_error() -> void:
+	var msg: String = Loc.t("update_install_err_checksum") if (
+		_update_install_error_code == "checksum_mismatch"
+		or _update_install_error_code == "checksum_missing"
+	) else Loc.t("update_install_err_generic")
+	_update_banner_label.text = msg
+	FocusLifecycleCls.set_button_async_busy(_update_banner_install_btn, false)
+	_update_banner_install_btn.text = Loc.t("update_install_restart_btn")
 
 
 ## Formats localized progress text for each in-app update stage.

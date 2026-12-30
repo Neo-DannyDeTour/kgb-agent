@@ -19,6 +19,12 @@ const BUG_REPORT_BASE_URL: String = (
 ## Preferred logical dialog dimensions before viewport clamping.
 const PREFERRED_SIZE: Vector2i = Vector2i(600, 560)
 
+## Vertical scroll increment in pixels for Up/Down arrow navigation.
+const SCROLL_LINE_STEP: int = 48
+
+## Fallback vertical page scroll increment when container height is not yet laid out.
+const SCROLL_PAGE_FALLBACK: int = 240
+
 ## Preloaded URL safety launcher, update checker, self-updater, and focus lifecycle helpers.
 const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
 const UpdateCheckerCls = preload("res://scripts/data/update_checker.gd")
@@ -31,6 +37,18 @@ var _update_status: Dictionary = {}
 ## True while a manual update check request is currently active.
 var _is_checking: bool = false
 
+## True while an in-app update install is currently active.
+var _install_busy: bool = false
+
+## Active in-app install stage ("checksums", "downloading", "verifying", "extracting").
+var _install_stage: String = ""
+
+## Active in-app download progress percentage (`0.0..100.0`).
+var _install_pct: float = 0.0
+
+## Most recent in-app install error code when an install attempt failed.
+var _install_error_code: String = ""
+
 ## True while syncing the startup CheckBox from DataStore to avoid recursion.
 var _syncing_toggle: bool = false
 
@@ -38,6 +56,7 @@ var _syncing_toggle: bool = false
 var _latest_release_url: String = RELEASES_URL
 
 ## UI widget references populated in `_build_ui()`.
+var _scroll: ScrollContainer = null
 var _app_title_lbl: Label = null
 var _app_subtitle_lbl: Label = null
 var _runtime_hdr_lbl: Label = null
@@ -142,7 +161,8 @@ func refresh_content() -> void:
 	_copy_diag_btn.text = Loc.t("about_copy_diag_btn")
 	_updates_hdr_lbl.text = Loc.t("about_updates_hdr")
 	_check_updates_btn.text = Loc.t("about_check_updates_btn")
-	_install_update_btn.text = Loc.t("update_install_restart_btn")
+	if not _install_busy:
+		_install_update_btn.text = Loc.t("update_install_restart_btn")
 	_open_release_btn.text = Loc.t("about_open_release_btn")
 	_auto_check_box.text = Loc.t("about_auto_check_chk")
 	_privacy_note_lbl.text = Loc.t("about_privacy_note")
@@ -166,12 +186,20 @@ func open_centered(fallback_focus: Control = null) -> void:
 ## Marks the update check UI as in-progress while awaiting GitHub Releases response.
 func set_checking_state() -> void:
 	_is_checking = true
+	_install_busy = false
+	_install_stage = ""
+	_install_pct = 0.0
+	_install_error_code = ""
 	_render_update_status()
 
 
 ## Applies a completed [UpdateChecker] status dictionary to the Updates panel.
 func apply_update_status(status: Dictionary) -> void:
 	_is_checking = false
+	_install_busy = false
+	_install_stage = ""
+	_install_pct = 0.0
+	_install_error_code = ""
 	_update_status = status.duplicate(true)
 	var url: String = str(_update_status.get("release_url", "")).strip_edges()
 	_latest_release_url = url if not url.is_empty() else RELEASES_URL
@@ -180,38 +208,64 @@ func apply_update_status(status: Dictionary) -> void:
 
 ## Renders live download/verify/extract progress inside the Updates panel.
 func apply_install_progress(stage: String, pct: float) -> void:
+	_install_busy = true
+	_install_stage = stage
+	_install_pct = pct
+	_install_error_code = ""
+	_render_install_progress()
+
+
+## Surfaces an in-app install failure inside the Updates panel.
+func apply_install_error(error_code: String) -> void:
+	_install_busy = false
+	_install_stage = ""
+	_install_pct = 0.0
+	_install_error_code = error_code
+	_render_install_error()
+
+
+## Renders the cached active in-app install stage and percentage in the current locale.
+func _render_install_progress() -> void:
 	if _update_status_lbl == null:
 		return
 	var lat_ver: String = str(_update_status.get("latest_version", ""))
-	var is_downloading: bool = stage == "checksums" or stage == "downloading"
-	_check_updates_btn.disabled = true
+	var is_downloading: bool = _install_stage == "checksums" or _install_stage == "downloading"
 	_install_update_btn.visible = true
-	_install_update_btn.disabled = not is_downloading
+	FocusLifecycleCls.set_button_async_busy(
+		_install_update_btn, not is_downloading,
+		[_open_release_btn, _auto_check_box, _copy_diag_btn, get_ok_button()]
+	)
+	FocusLifecycleCls.set_button_async_busy(
+		_check_updates_btn, true,
+		[_install_update_btn, _open_release_btn, _auto_check_box, get_ok_button()]
+	)
 	_install_update_btn.text = (
 		Loc.t("update_cancel_btn") if is_downloading else Loc.t("update_installing_btn")
 	)
 	var text: String = Loc.t("update_installing_btn")
-	if stage == "checksums":
+	if _install_stage == "checksums":
 		text = Loc.t("update_stage_checksums")
-	elif stage == "downloading":
-		text = Loc.t("update_stage_downloading_fmt") % [lat_ver, int(roundf(pct))]
-	elif stage == "verifying":
+	elif _install_stage == "downloading":
+		text = Loc.t("update_stage_downloading_fmt") % [lat_ver, int(roundf(_install_pct))]
+	elif _install_stage == "verifying":
 		text = Loc.t("update_stage_verifying")
-	elif stage == "extracting":
+	elif _install_stage == "extracting":
 		text = Loc.t("update_stage_extracting")
 	_update_status_lbl.text = text
 	_update_status_lbl.add_theme_color_override(&"font_color", ThemeBuilder.ACCENT)
 
 
-## Surfaces an in-app install failure inside the Updates panel.
-func apply_install_error(error_code: String) -> void:
+## Renders the cached in-app install error message in the current locale.
+func _render_install_error() -> void:
 	if _update_status_lbl == null:
 		return
-	_check_updates_btn.disabled = false
-	_install_update_btn.disabled = false
+	FocusLifecycleCls.set_button_async_busy(_check_updates_btn, false)
+	FocusLifecycleCls.set_button_async_busy(_install_update_btn, false)
 	_install_update_btn.text = Loc.t("update_install_restart_btn")
 	_open_release_btn.visible = true
-	var is_hash_err: bool = error_code == "checksum_mismatch" or error_code == "checksum_missing"
+	var is_hash_err: bool = (
+		_install_error_code == "checksum_mismatch" or _install_error_code == "checksum_missing"
+	)
 	_update_status_lbl.text = (
 		Loc.t("update_install_err_checksum") if is_hash_err else Loc.t("update_install_err_generic")
 	)
@@ -220,10 +274,12 @@ func apply_install_error(error_code: String) -> void:
 
 ## Constructs the scrollable 3-section dialog body.
 func _build_ui() -> void:
-	var scroll: ScrollContainer = ScrollContainer.new()
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	add_child(scroll)
+	_scroll = ScrollContainer.new()
+	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.focus_mode = Control.FOCUS_ALL
+	_scroll.gui_input.connect(_on_scroll_gui_input)
+	add_child(_scroll)
 
 	var margin: MarginContainer = MarginContainer.new()
 	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -231,7 +287,7 @@ func _build_ui() -> void:
 	margin.add_theme_constant_override(&"margin_top", 8)
 	margin.add_theme_constant_override(&"margin_right", 14)
 	margin.add_theme_constant_override(&"margin_bottom", 8)
-	scroll.add_child(margin)
+	_scroll.add_child(margin)
 
 	var root_vbox: VBoxContainer = VBoxContainer.new()
 	root_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -400,13 +456,27 @@ func _sync_auto_check_toggle() -> void:
 func _render_update_status() -> void:
 	if _update_status_lbl == null:
 		return
-	_check_updates_btn.disabled = _is_checking
+	if _install_busy:
+		_render_install_progress()
+		return
+	if not _install_error_code.is_empty():
+		_render_install_error()
+		return
 	if _is_checking:
 		_install_update_btn.visible = false
 		_open_release_btn.visible = false
+		FocusLifecycleCls.set_button_async_busy(
+			_check_updates_btn, true, [_auto_check_box, _copy_diag_btn, get_ok_button()]
+		)
 		_update_status_lbl.text = Loc.t("update_status_checking")
 		_update_status_lbl.add_theme_color_override(&"font_color", ThemeBuilder.TEXT_MUTED)
 		return
+	FocusLifecycleCls.set_button_async_busy(_check_updates_btn, false)
+	_render_update_check_result()
+
+
+## Renders the idle, available, up-to-date, or error result from `_update_status`.
+func _render_update_check_result() -> void:
 	if _update_status.is_empty():
 		_install_update_btn.visible = false
 		_open_release_btn.visible = false
@@ -423,7 +493,7 @@ func _render_update_status() -> void:
 			and not str(_update_status.get("checksums_url", "")).is_empty()
 		)
 		_install_update_btn.visible = can_install
-		_install_update_btn.disabled = false
+		FocusLifecycleCls.set_button_async_busy(_install_update_btn, false)
 		_install_update_btn.text = Loc.t("update_install_restart_btn")
 		_open_release_btn.visible = true
 		_update_status_lbl.text = Loc.t("update_status_available_fmt") % [lat_ver, cur_ver]
@@ -490,3 +560,44 @@ func _on_report_bug_pressed() -> void:
 ## Opens an external HTTPS URL via SafeLauncher.
 func _open_url(url: String) -> void:
 	SafeLauncherCls.open_web_url(url)
+
+
+## Handles Up, Down, PageUp, and PageDown keyboard scrolling on the dialog ScrollContainer.
+func _on_scroll_gui_input(event: InputEvent) -> void:
+	if not (event is InputEventKey):
+		return
+	var key_ev: InputEventKey = event
+	if not key_ev.pressed:
+		return
+	if key_ev.ctrl_pressed or key_ev.alt_pressed or key_ev.meta_pressed:
+		return
+	var page_step: int = _get_scroll_page_step()
+	var delta: int = 0
+	match key_ev.keycode:
+		KEY_UP:
+			delta = -SCROLL_LINE_STEP
+		KEY_DOWN:
+			delta = SCROLL_LINE_STEP
+		KEY_PAGEUP:
+			delta = -page_step
+		KEY_PAGEDOWN:
+			delta = page_step
+		_:
+			return
+	_scroll_by(delta)
+	if _scroll != null:
+		_scroll.accept_event()
+
+
+## Returns the vertical page scroll increment based on current scroll container height.
+func _get_scroll_page_step() -> int:
+	if _scroll != null and _scroll.size.y > float(SCROLL_LINE_STEP):
+		return maxi(SCROLL_LINE_STEP, int(_scroll.size.y) - SCROLL_LINE_STEP)
+	return SCROLL_PAGE_FALLBACK
+
+
+## Adjusts vertical scroll position by `delta` pixels, clamped to non-negative offsets.
+func _scroll_by(delta: int) -> void:
+	if _scroll == null:
+		return
+	_scroll.scroll_vertical = maxi(0, _scroll.scroll_vertical + delta)

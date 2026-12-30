@@ -127,6 +127,10 @@ static func _test_focus_lifecycle(root: Node, check_fn: Callable) -> void:
 	_test_modal_clamping_and_metadata(root, check_fn)
 	_test_update_banner_dismiss_focus(root, check_fn)
 	_test_projects_modal_wrapping_and_quickstart(root, check_fn)
+	_test_async_busy_focus_helper(root, check_fn)
+	_test_screenplay_and_diagnostics_async_focus(root, check_fn)
+	_test_ai_settings_async_focus(root, check_fn)
+	_test_updater_focus_locale_and_about_scroll(root, check_fn)
 
 
 static func _make_key_event(keycode: Key) -> InputEventKey:
@@ -424,22 +428,26 @@ static func _test_screenplay_steering_and_imports(root: Node, check_fn: Callable
 	pdf_dlg.hide()
 
 	export_btn.release_focus()
-	export_btn.disabled = true
+	FocusLifecycleCls.set_button_async_busy(
+		export_btn, true, [import_btn, search_edit], true, false, true
+	)
 	sp_inst.set(&"_pdf_export_busy", true)
-	sp_inst.set(&"_restore_export_focus_after_pdf", true)
 	sp_inst.call(&"_on_pdf_export_completed", {"ok": true, "path": "/tmp/mock.pdf"})
-	FocusLifecycleCls._apply_focus(weakref(export_btn))
+	FocusLifecycleCls._restore_async_busy_focus(weakref(export_btn), weakref(import_btn))
 	check_fn.call(
 		not export_btn.disabled
 		and sp_inst.get_viewport().gui_get_focus_owner() == export_btn,
-		"ScreenplayTab _on_pdf_export_completed re-enables and restores focus when stranded"
+		"ScreenplayTab _on_pdf_export_completed re-enables and restores focus when on fallback"
 	)
 
+	export_btn.grab_focus()
+	FocusLifecycleCls.set_button_async_busy(
+		export_btn, true, [import_btn, search_edit], true, false, true
+	)
 	search_edit.grab_focus()
-	export_btn.disabled = true
 	sp_inst.set(&"_pdf_export_busy", true)
-	sp_inst.set(&"_restore_export_focus_after_pdf", true)
 	sp_inst.call(&"_on_pdf_export_completed", {"ok": true, "path": "/tmp/mock.pdf"})
+	FocusLifecycleCls._restore_async_busy_focus(weakref(export_btn), weakref(import_btn))
 	check_fn.call(
 		not export_btn.disabled
 		and sp_inst.get_viewport().gui_get_focus_owner() == search_edit,
@@ -1793,3 +1801,440 @@ static func _check_quickstart_dismiss_and_min_width(
 		not qs_panel.visible and pt.get_viewport().gui_get_focus_owner() == title_edit,
 		"DismissQuickStartBtn hides QuickStartPanel and moves focus to _title_edit"
 	)
+
+
+static func _test_async_busy_focus_helper(root: Node, check_fn: Callable) -> void:
+	var box: VBoxContainer = VBoxContainer.new()
+	var primary: Button = Button.new()
+	var fb1: Button = Button.new()
+	var other: Button = Button.new()
+	for ctrl: Control in [primary, fb1, other]:
+		box.add_child(ctrl)
+	root.add_child(box)
+	var vp: Viewport = box.get_viewport()
+
+	primary.grab_focus()
+	var handed: bool = FocusLifecycleCls.set_button_async_busy(
+		primary, true, [fb1, other], true, false
+	)
+	check_fn.call(
+		handed and primary.disabled and vp.gui_get_focus_owner() == fb1
+		and bool(primary.get_meta(FocusLifecycleCls.META_ASYNC_RESTORE, false)),
+		"FocusLifecycle.set_button_async_busy hands focus to fallback and stores restore metadata"
+	)
+
+	# Repeated busy calls while already disabled must preserve restore metadata.
+	FocusLifecycleCls.set_button_async_busy(primary, true, [fb1, other], true, false)
+	var restored: bool = FocusLifecycleCls.set_button_async_busy(primary, false, [], true, false)
+	check_fn.call(
+		restored and not primary.disabled and vp.gui_get_focus_owner() == primary
+		and not primary.has_meta(FocusLifecycleCls.META_ASYNC_RESTORE),
+		"FocusLifecycle.set_button_async_busy restores focus on enable after repeated busy ticks"
+	)
+
+	# Non-stealing: moving focus away from fallback prevents restore from stealing focus.
+	primary.grab_focus()
+	FocusLifecycleCls.set_button_async_busy(primary, true, [fb1], true, false)
+	other.grab_focus()
+	var stole: bool = FocusLifecycleCls.set_button_async_busy(primary, false, [], true, false)
+	check_fn.call(
+		not stole and not primary.disabled and vp.gui_get_focus_owner() == other,
+		"FocusLifecycle.set_button_async_busy does not steal focus when user moved elsewhere"
+	)
+
+	# WeakRef safety when button or fallback is freed before deferred callbacks run.
+	var temp_btn: Button = Button.new()
+	var temp_fb: Button = Button.new()
+	box.add_child(temp_btn)
+	box.add_child(temp_fb)
+	var btn_ref: WeakRef = weakref(temp_btn)
+	var fb_ref: WeakRef = weakref(temp_fb)
+	box.remove_child(temp_btn)
+	box.remove_child(temp_fb)
+	temp_btn.free()
+	temp_fb.free()
+	FocusLifecycleCls._apply_async_busy_fallback(btn_ref, [fb_ref])
+	FocusLifecycleCls._restore_async_busy_focus(btn_ref, fb_ref)
+	check_fn.call(true, "FocusLifecycle async busy deferred workers safely ignore freed WeakRefs")
+
+	root.remove_child(box)
+	box.free()
+
+
+static func _test_screenplay_and_diagnostics_async_focus(root: Node, check_fn: Callable) -> void:
+	var sp_res: Resource = ResourceLoader.load("res://scenes/tabs/screenplay_tab.tscn")
+	if not (sp_res is PackedScene):
+		check_fn.call(false, "screenplay_tab.tscn failed to load for async focus check")
+		return
+	var sp: Control = (sp_res as PackedScene).instantiate() as Control
+	root.add_child(sp)
+	var vp: Viewport = sp.get_viewport()
+	var export_btn: MenuButton = sp.get(&"_export_menu_btn") as MenuButton
+	var import_btn: Button = sp.get(&"_import_btn") as Button
+	var ai_draft_btn: Button = sp.get(&"_ai_draft_btn") as Button
+	var send_btn: Button = sp.get(&"_send_edited_prompt_btn") as Button
+	var search_edit: LineEdit = sp.get(&"_search_edit") as LineEdit
+	var script_edit: TextEdit = sp.get(&"_script_edit") as TextEdit
+	var steer_drawer: PanelContainer = sp.get(&"_ai_steering_drawer") as PanelContainer
+
+	var sample_beat: Dictionary = {
+		"chapter_id": "ch_1",
+		"chapter_title": "Chapter 1",
+		"coord": "0_0_0",
+		"seq_code": "0010",
+		"custom_title": "Opening",
+		"beat_ids": [1]
+	}
+	var sample_proj: Dictionary = {
+		"id": "async_focus_proj",
+		"title": "Async Focus",
+		"active_chapter_id": "ch_1",
+		"bible": {},
+		"chapters": [{"id": "ch_1", "title": "Chapter 1", "grid": {}}],
+		"script": {"title_page": {}, "beats": {}}
+	}
+	sp.set(&"_project", sample_proj)
+	sp.set(&"_current_beat", sample_beat)
+	sp.call(&"_set_editor_enabled", true)
+
+	# Non-PDF export completion restores focus when on fallback.
+	export_btn.grab_focus()
+	FocusLifecycleCls.set_button_async_busy(
+		export_btn, true, [import_btn, ai_draft_btn, script_edit, search_edit], true, false, true
+	)
+	var exp_fb_ok: bool = vp.gui_get_focus_owner() == import_btn
+	sp.set(&"_export_busy", true)
+	sp.call(
+		&"_on_text_export_completed",
+		{"ok": true, "path": "/tmp/mock.fountain", "ext": "fountain"}
+	)
+	FocusLifecycleCls._restore_async_busy_focus(weakref(export_btn), weakref(import_btn))
+	check_fn.call(
+		exp_fb_ok and not export_btn.disabled and vp.gui_get_focus_owner() == export_btn,
+		"ScreenplayTab non-PDF export hands focus to fallback and restores _export_menu_btn"
+	)
+
+	# Import parse error restores focus to _import_btn.
+	import_btn.grab_focus()
+	FocusLifecycleCls.set_button_async_busy(
+		import_btn, true, [export_btn, ai_draft_btn, script_edit, search_edit], true, false, true
+	)
+	var imp_fb_ok: bool = vp.gui_get_focus_owner() == export_btn
+	sp.set(&"_import_busy", true)
+	sp.call(&"_on_import_completed", {"ok": false, "error_code": "parse_failed"})
+	FocusLifecycleCls._restore_async_busy_focus(weakref(import_btn), weakref(export_btn))
+	check_fn.call(
+		imp_fb_ok and not import_btn.disabled and vp.gui_get_focus_owner() == import_btn,
+		"ScreenplayTab import parse failure hands focus to fallback and restores _import_btn"
+	)
+
+	# SendEditedPromptBtn hands focus to AiDraftBtn and restores on generation error.
+	var ev_bus: Node = root.get_node_or_null(^"/root/Events")
+	var gen_err_cb: Callable = Callable(sp, &"_on_generation_error")
+	if ev_bus != null and ev_bus.is_connected(&"generation_error", gen_err_cb):
+		ev_bus.disconnect(&"generation_error", gen_err_cb)
+	steer_drawer.visible = true
+	send_btn.disabled = false
+	send_btn.grab_focus()
+	sp.call(&"_start_ai_draft", false)
+	FocusLifecycleCls._apply_async_busy_fallback(
+		weakref(send_btn), [weakref(ai_draft_btn), weakref(script_edit)]
+	)
+	var send_fb_ok: bool = send_btn.disabled and vp.gui_get_focus_owner() == ai_draft_btn
+	if ev_bus != null and not ev_bus.is_connected(&"generation_error", gen_err_cb):
+		ev_bus.connect(&"generation_error", gen_err_cb)
+	sp.call(&"_on_generation_error", "mock error")
+	FocusLifecycleCls._restore_async_busy_focus(weakref(send_btn), weakref(ai_draft_btn))
+	check_fn.call(
+		send_fb_ok and not send_btn.disabled and vp.gui_get_focus_owner() == send_btn,
+		"ScreenplayTab SendEditedPromptBtn hands focus to AiDraftBtn and restores on finish/error"
+	)
+
+	# StructuralDiagnosticsPanel.set_ai_busy hands focus from _fix_ai_btn and restores.
+	var diag_cls: GDScript = (
+		ResourceLoader.load("res://scripts/ui/structural_diagnostics_panel.gd") as GDScript
+	)
+	var diag_panel: PanelContainer = diag_cls.new() as PanelContainer
+	root.add_child(diag_panel)
+	diag_panel.call(&"set_report", {
+		"has_errors": true,
+		"has_warnings": false,
+		"has_code_fences": false,
+		"has_think_blocks": false,
+		"issues": [{"severity": "error", "code": "empty_fountain", "params": {}}]
+	})
+	var fix_btn: Button = diag_panel.get(&"_fix_ai_btn") as Button
+	var toggle_btn: Button = diag_panel.get(&"_toggle_btn") as Button
+	var issues_rich: RichTextLabel = diag_panel.get(&"_issues_rich") as RichTextLabel
+	fix_btn.grab_focus()
+	diag_panel.call(&"set_ai_busy", true)
+	FocusLifecycleCls._apply_async_busy_fallback(
+		weakref(fix_btn), [weakref(toggle_btn), weakref(issues_rich)]
+	)
+	var diag_fb_ok: bool = fix_btn.disabled and vp.gui_get_focus_owner() == toggle_btn
+	diag_panel.call(&"set_ai_busy", false)
+	FocusLifecycleCls._restore_async_busy_focus(weakref(fix_btn), weakref(toggle_btn))
+	check_fn.call(
+		diag_fb_ok and not fix_btn.disabled and vp.gui_get_focus_owner() == fix_btn,
+		"StructuralDiagnosticsPanel.set_ai_busy hands focus to _toggle_btn and restores"
+	)
+	root.remove_child(diag_panel)
+	diag_panel.free()
+
+	root.remove_child(sp)
+	sp.free()
+
+
+static func _test_ai_settings_async_focus(root: Node, check_fn: Callable) -> void:
+	var ai_res: Resource = ResourceLoader.load("res://scenes/tabs/ai_settings_tab.tscn")
+	if not (ai_res is PackedScene):
+		check_fn.call(false, "ai_settings_tab.tscn failed to load for async focus check")
+		return
+	var tab: Control = (ai_res as PackedScene).instantiate() as Control
+	root.add_child(tab)
+	var vp: Viewport = tab.get_viewport()
+	var cancel_btn: Button = tab.get(&"_cancel_pull_btn") as Button
+	var custom_pull_btn: Button = tab.get(&"_custom_pull_btn") as Button
+	var custom_pull_edit: LineEdit = tab.get(&"_custom_pull_edit") as LineEdit
+	var refresh_btn: Button = tab.get(&"_refresh_btn") as Button
+	var installed_opt: OptionButton = tab.get(&"_installed_option") as OptionButton
+	var use_installed_btn: Button = tab.get(&"_use_installed_btn") as Button
+	var fetch_btn: Button = tab.get(&"_fetch_models_btn") as Button
+	var preset_opt: OptionButton = tab.get(&"_preset_option") as OptionButton
+	var api_key_edit: LineEdit = tab.get(&"_api_key_edit") as LineEdit
+	var cloud_tabs: TabContainer = tab.get(&"_cloud_tabs") as TabContainer
+
+	# CancelPullBtn handoff on press.
+	cancel_btn.disabled = false
+	custom_pull_btn.disabled = false
+	cancel_btn.grab_focus()
+	tab.call(&"_on_cancel_pull_pressed")
+	FocusLifecycleCls._apply_async_busy_fallback(
+		weakref(cancel_btn),
+		[weakref(custom_pull_btn), weakref(custom_pull_edit), weakref(refresh_btn)]
+	)
+	check_fn.call(
+		cancel_btn.disabled and FocusLifecycleCls.is_focusable(vp.gui_get_focus_owner())
+		and vp.gui_get_focus_owner() != cancel_btn,
+		"AISettingsTab _on_cancel_pull_pressed hands focus to an enabled pull fallback"
+	)
+
+	# InstalledOption and UseInstalledBtn handoff when refreshed empty.
+	installed_opt.disabled = false
+	use_installed_btn.disabled = false
+	use_installed_btn.grab_focus()
+	var empty_models: Array[String] = []
+	tab.set(&"_installed_models", empty_models)
+	tab.call(&"_refresh_installed_dropdown")
+	FocusLifecycleCls._apply_async_busy_fallback(
+		weakref(use_installed_btn), [weakref(refresh_btn), weakref(custom_pull_edit)]
+	)
+	check_fn.call(
+		installed_opt.disabled and use_installed_btn.disabled
+		and FocusLifecycleCls.is_focusable(vp.gui_get_focus_owner())
+		and vp.gui_get_focus_owner() == refresh_btn,
+		"AISettingsTab _refresh_installed_dropdown hands focus from disabled _use_installed_btn"
+	)
+
+	# Gemini FetchModelsBtn handoff and conditional restore.
+	var ev_bus: Node = root.get_node_or_null(^"/root/Events")
+	var gem_cb: Callable = Callable(tab, &"_on_gemini_models_fetched")
+	var prov_cb: Callable = Callable(tab, &"_on_provider_models_fetched")
+	if ev_bus != null and ev_bus.is_connected(&"gemini_models_fetched", gem_cb):
+		ev_bus.disconnect(&"gemini_models_fetched", gem_cb)
+	cloud_tabs.current_tab = 0
+	fetch_btn.disabled = false
+	fetch_btn.grab_focus()
+	tab.call(&"_on_fetch_models_pressed")
+	FocusLifecycleCls._apply_async_busy_fallback(
+		weakref(fetch_btn), [weakref(preset_opt), weakref(api_key_edit)]
+	)
+	var gem_fb_ok: bool = fetch_btn.disabled and vp.gui_get_focus_owner() == preset_opt
+	if ev_bus != null and not ev_bus.is_connected(&"gemini_models_fetched", gem_cb):
+		ev_bus.connect(&"gemini_models_fetched", gem_cb)
+	var fetched_models: Array[String] = ["gemini-2.5-flash"]
+	tab.call(&"_on_gemini_models_fetched", true, fetched_models, "OK")
+	FocusLifecycleCls._restore_async_busy_focus(weakref(fetch_btn), weakref(preset_opt))
+	check_fn.call(
+		gem_fb_ok and not fetch_btn.disabled and vp.gui_get_focus_owner() == fetch_btn,
+		"AISettingsTab Gemini FetchModelsBtn hands focus to _preset_option and restores on finish"
+	)
+
+	# Cloud fetch_btn handoff and restore (Claude tab).
+	cloud_tabs.current_tab = 1
+	var cloud_ui: Dictionary = tab.get(&"_cloud_ui") as Dictionary
+	var claude_refs: Dictionary = cloud_ui.get("claude", {}) as Dictionary
+	var claude_fetch: Button = claude_refs.get("fetch_btn") as Button
+	var claude_opt: OptionButton = claude_refs.get("preset_opt") as OptionButton
+	var claude_model: LineEdit = claude_refs.get("model_edit") as LineEdit
+	if claude_fetch != null:
+		if ev_bus != null and ev_bus.is_connected(&"provider_models_fetched", prov_cb):
+			ev_bus.disconnect(&"provider_models_fetched", prov_cb)
+		claude_fetch.disabled = false
+		claude_fetch.grab_focus()
+		tab.call(&"_on_cloud_fetch_models_pressed", "claude")
+		FocusLifecycleCls._apply_async_busy_fallback(
+			weakref(claude_fetch), [weakref(claude_opt), weakref(claude_model)]
+		)
+		var claude_fb: Control = vp.gui_get_focus_owner()
+		var claude_fb_ok: bool = (
+			claude_fetch.disabled and FocusLifecycleCls.is_focusable(claude_fb)
+			and claude_fb != claude_fetch
+		)
+		if ev_bus != null and not ev_bus.is_connected(&"provider_models_fetched", prov_cb):
+			ev_bus.connect(&"provider_models_fetched", prov_cb)
+		var claude_models: Array[String] = ["claude-sonnet-4-5"]
+		tab.call(&"_on_provider_models_fetched", "claude", true, claude_models, "OK")
+		FocusLifecycleCls._restore_async_busy_focus(weakref(claude_fetch), weakref(claude_fb))
+		check_fn.call(
+			claude_fb_ok and not claude_fetch.disabled and vp.gui_get_focus_owner() == claude_fetch,
+			"AISettingsTab cloud fetch_btn hands focus to fallback and restores on completion"
+		)
+	else:
+		check_fn.call(false, "AISettingsTab exposes Claude fetch_btn for async focus check")
+
+	root.remove_child(tab)
+	tab.free()
+
+
+static func _test_updater_focus_locale_and_about_scroll(root: Node, check_fn: Callable) -> void:
+	var main_res: Resource = ResourceLoader.load("res://scenes/main.tscn")
+	if not (main_res is PackedScene):
+		check_fn.call(false, "main.tscn failed to load for updater focus/locale check")
+		return
+	var ds: Node = root.get_node_or_null(^"/root/DataStore")
+	var orig_lang: String = str(ds.get(&"language")) if ds != null else "en"
+	var main_inst: Control = (main_res as PackedScene).instantiate() as Control
+	root.add_child(main_inst)
+	var vp: Viewport = main_inst.get_viewport()
+	var banner: PanelContainer = main_inst.get(&"_update_banner") as PanelContainer
+	var banner_lbl: Label = main_inst.get(&"_update_banner_label") as Label
+	var banner_install_btn: Button = main_inst.get(&"_update_banner_install_btn") as Button
+	var banner_open_btn: Button = main_inst.get(&"_update_banner_open_btn") as Button
+	var about_dlg: AcceptDialog = main_inst.get(&"_about_dialog") as AcceptDialog
+	var about_chk_btn: Button = about_dlg.get(&"_check_updates_btn") as Button
+	var about_install_btn: Button = about_dlg.get(&"_install_update_btn") as Button
+	var about_status_lbl: Label = about_dlg.get(&"_update_status_lbl") as Label
+	var about_auto_chk: CheckBox = about_dlg.get(&"_auto_check_box") as CheckBox
+	var about_scroll: ScrollContainer = about_dlg.get(&"_scroll") as ScrollContainer
+
+	# 1. UpdateBannerInstallBtn focus handoff when transitioning to verifying.
+	banner.visible = true
+	banner_install_btn.visible = true
+	banner_install_btn.disabled = false
+	main_inst.set(&"_banner_latest_version", "2.0.0")
+	main_inst.set(&"_banner_current_version", "1.2.0")
+	about_dlg.set(&"_update_status", {"latest_version": "2.0.0", "current_version": "1.2.0"})
+	banner_install_btn.grab_focus()
+	main_inst.call(&"_on_update_install_progress", "verifying", 100.0)
+	FocusLifecycleCls._apply_async_busy_fallback(
+		weakref(banner_install_btn), [weakref(banner_open_btn)]
+	)
+	check_fn.call(
+		banner_install_btn.disabled and vp.gui_get_focus_owner() == banner_open_btn,
+		"MainController hands focus away from disabled UpdateBannerInstallBtn"
+	)
+
+	# 2. EN/RU locale switch preserves live install progress across all 4 stages.
+	var stages_ok: bool = true
+	for stage_pair: Array in [
+		["checksums", 0.0, false],
+		["downloading", 42.0, false],
+		["verifying", 100.0, true],
+		["extracting", 100.0, true]
+	]:
+		var stage_name: String = str(stage_pair[0])
+		var stage_pct: float = float(stage_pair[1])
+		var expect_disabled: bool = bool(stage_pair[2])
+		main_inst.call(&"_on_update_install_progress", stage_name, stage_pct)
+		for lang: String in ["ru", "en"]:
+			if ds != null:
+				ds.set(&"language", lang)
+			main_inst.call(&"_apply_localized_header")
+			var expected_msg: String = str(
+				main_inst.call(&"_format_install_stage", stage_name, stage_pct)
+			)
+			if banner_lbl.text != expected_msg or about_status_lbl.text != expected_msg:
+				stages_ok = false
+			if banner_install_btn.disabled != expect_disabled:
+				stages_ok = false
+			if about_install_btn.disabled != expect_disabled or not about_chk_btn.disabled:
+				stages_ok = false
+	check_fn.call(
+		stages_ok,
+		"EN/RU switch preserves checksums/downloading/verifying/extracting progress"
+	)
+
+	# 3. AboutDialog _check_updates_btn and _install_update_btn focus handoff.
+	about_dlg.call(&"open_centered")
+	about_dlg.call(&"apply_update_status", {
+		"state": "up_to_date", "current_version": "1.2.0", "latest_version": "1.2.0"
+	})
+	about_chk_btn.grab_focus()
+	about_dlg.call(&"set_checking_state")
+	FocusLifecycleCls._apply_async_busy_fallback(
+		weakref(about_chk_btn), [weakref(about_auto_chk), weakref(about_dlg.get_ok_button())]
+	)
+	var chk_handoff_ok: bool = (
+		about_chk_btn.disabled and about_dlg.gui_get_focus_owner() == about_auto_chk
+	)
+	about_dlg.call(&"apply_update_status", {
+		"state": "up_to_date", "current_version": "1.2.0", "latest_version": "1.2.0"
+	})
+	FocusLifecycleCls._restore_async_busy_focus(weakref(about_chk_btn), weakref(about_auto_chk))
+	check_fn.call(
+		chk_handoff_ok and not about_chk_btn.disabled
+		and about_dlg.gui_get_focus_owner() == about_chk_btn,
+		"AboutDialog _check_updates_btn hands focus while checking and restores on finish"
+	)
+
+	about_install_btn.visible = true
+	about_install_btn.disabled = false
+	about_install_btn.grab_focus()
+	about_dlg.call(&"apply_install_progress", "extracting", 100.0)
+	FocusLifecycleCls._apply_async_busy_fallback(
+		weakref(about_install_btn), [weakref(about_auto_chk), weakref(about_dlg.get_ok_button())]
+	)
+	check_fn.call(
+		about_install_btn.disabled
+		and FocusLifecycleCls.is_focusable(about_dlg.gui_get_focus_owner())
+		and about_dlg.gui_get_focus_owner() != about_install_btn,
+		"AboutDialog _install_update_btn hands focus to enabled sibling during extracting"
+	)
+
+	# 4. AboutDialog ScrollContainer keyboard focus and Up/Down/PageUp/PageDown scrolling.
+	about_dlg.size = Vector2i(600, 220)
+	about_scroll.size = Vector2(580, 140)
+	var about_vbar: VScrollBar = about_scroll.get_v_scroll_bar()
+	if about_vbar != null and about_vbar.max_value <= 0.0:
+		about_vbar.max_value = 1000.0
+	about_scroll.scroll_vertical = 0
+	var focusable_scroll: bool = (
+		about_scroll != null
+		and about_scroll.focus_mode == Control.FOCUS_ALL
+		and FocusLifecycleCls.is_focusable(about_scroll)
+	)
+	about_scroll.grab_focus()
+	about_dlg.call(&"_on_scroll_gui_input", _make_key_event(KEY_DOWN))
+	var after_down: int = about_scroll.scroll_vertical
+	about_dlg.call(&"_on_scroll_gui_input", _make_key_event(KEY_PAGEDOWN))
+	var after_pgdn: int = about_scroll.scroll_vertical
+	about_dlg.call(&"_on_scroll_gui_input", _make_key_event(KEY_UP))
+	var after_up: int = about_scroll.scroll_vertical
+	about_dlg.call(&"_on_scroll_gui_input", _make_key_event(KEY_PAGEUP))
+	var after_pgup: int = about_scroll.scroll_vertical
+	check_fn.call(
+		focusable_scroll
+		and about_dlg.gui_get_focus_owner() == about_scroll
+		and after_down > 0
+		and after_pgdn > after_down
+		and after_up < after_pgdn
+		and after_pgup < after_up,
+		"AboutDialog ScrollContainer accepts focus and scrolls with Up/Down/PageUp/PageDown"
+	)
+	about_dlg.hide()
+
+	if ds != null:
+		ds.set(&"language", orig_lang)
+	root.remove_child(main_inst)
+	main_inst.free()
