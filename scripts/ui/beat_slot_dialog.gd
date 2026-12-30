@@ -646,7 +646,15 @@ static func apply_studio_localization(root: Node, ch_name_edit: LineEdit) -> voi
 		rows_node.set(&"text", Loc.t("rows_lbl"))
 	var hint_node: Node = root.get_node_or_null(NodePath("%MultiSelectHint"))
 	if hint_node != null:
-		hint_node.set(&"text", Loc.t("multi_select_hint"))
+		hint_node.set(&"text", ShortcutHelperCls.format_shortcut(Loc.t("multi_select_hint")))
+	var sel_count_node: Node = root.get_node_or_null(NodePath("%SelectionCountLabel"))
+	if sel_count_node != null:
+		sel_count_node.set(
+			&"text", BeatCardColorsCls.fmt_loc_int("selection_count_fmt", 0, "0 selected")
+		)
+	var bank_empty_lbl: Node = root.get_node_or_null(NodePath("%BankEmptyDropLabel"))
+	if bank_empty_lbl != null:
+		bank_empty_lbl.set(&"text", Loc.t("bank_empty_drop_idle"))
 	var search_node: Node = root.get_node_or_null(NodePath("%MatrixSearchEdit"))
 	if search_node != null:
 		search_node.set(&"placeholder_text", Loc.t("matrix_search_ph"))
@@ -667,8 +675,6 @@ static func apply_studio_localization(root: Node, ch_name_edit: LineEdit) -> voi
 			str(opt.get_item_metadata(opt.selected)) if opt.selected >= 0 else ""
 		)
 		BeatCardColorsCls.populate_color_option(opt, true, prev_tag)
-
-		hint_node.set(&"text", ShortcutHelperCls.format_shortcut(Loc.t("multi_select_hint")))
 
 
 ## Populates the 14 Backtracking Modifiers checkboxes for Beat #31 and returns references.
