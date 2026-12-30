@@ -377,6 +377,8 @@ func _test_projects_tab_cards_crud_and_search_debounce() -> void:
 
 	var r_before_dup: int = int(pt.get(&"_refresh_count"))
 	pt.call(&"_on_duplicate_project_pressed", seed_id)
+	_data_store.call(&"wait_for_project_lifecycle_tasks")
+	await process_frame
 	await process_frame
 	var r_after_dup: int = int(pt.get(&"_refresh_count"))
 	_check(
@@ -412,6 +414,8 @@ func _test_projects_tab_cards_crud_and_search_debounce() -> void:
 	pt.set(&"_pending_delete_id", seed_id)
 	var r_before_del: int = int(pt.get(&"_refresh_count"))
 	pt.call(&"_on_delete_confirmed")
+	await process_frame
+	_data_store.call(&"wait_for_project_lifecycle_tasks")
 	await process_frame
 	var r_after_del: int = int(pt.get(&"_refresh_count"))
 	_temp_ids.erase(seed_id)

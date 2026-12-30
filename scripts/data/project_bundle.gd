@@ -97,6 +97,23 @@ static func copy_project_media_dir(src_id: String, dst_id: String, media_root: S
 	return _copy_dir_recursive(abs_src, abs_dst)
 
 
+## Recursively copies `media_root/<src_id>/` into `media_root/<dst_id>/` with error reporting.
+static func copy_project_media_dir_checked(
+	src_id: String, dst_id: String, media_root: String
+) -> Dictionary:
+	if src_id.is_empty() or dst_id.is_empty() or src_id == dst_id:
+		return {"ok": false, "copied": 0, "error": "Invalid media directory IDs"}
+	var abs_src: String = ProjectSettings.globalize_path("%s/%s" % [media_root, src_id])
+	if not DirAccess.dir_exists_absolute(abs_src):
+		return {"ok": true, "copied": 0, "error": ""}
+	var abs_dst: String = ProjectSettings.globalize_path("%s/%s" % [media_root, dst_id])
+	if DirAccess.make_dir_recursive_absolute(abs_dst) != OK:
+		return {"ok": false, "copied": 0, "error": "Failed to create staging media directory"}
+	var stats: Dictionary = {"ok": true, "copied": 0, "error": ""}
+	_copy_dir_recursive_checked(abs_src, abs_dst, stats)
+	return stats
+
+
 ## Rewrites Ref Board media paths in `project` from `src_id` media dir to `dst_id` media dir.
 static func rewrite_project_media_paths(
 	project: Dictionary,
@@ -1024,6 +1041,42 @@ static func _copy_dir_recursive(abs_src: String, abs_dst: String) -> int:
 		name = dir.get_next()
 	dir.list_dir_end()
 	return copied
+
+
+## Recursively copies files and subdirectories from `abs_src` into `abs_dst`, failing on I/O error.
+static func _copy_dir_recursive_checked(
+	abs_src: String, abs_dst: String, stats: Dictionary
+) -> void:
+	var dir: DirAccess = DirAccess.open(abs_src)
+	if dir == null:
+		stats["ok"] = false
+		stats["error"] = "Failed to open source media directory"
+		return
+	dir.list_dir_begin()
+	var name: String = dir.get_next()
+	while not name.is_empty():
+		if name != "." and name != "..":
+			var src_child: String = abs_src.path_join(name)
+			var dst_child: String = abs_dst.path_join(name)
+			if dir.current_is_dir():
+				if DirAccess.make_dir_recursive_absolute(dst_child) != OK:
+					stats["ok"] = false
+					stats["error"] = "Failed to create media subdirectory"
+					dir.list_dir_end()
+					return
+				_copy_dir_recursive_checked(src_child, dst_child, stats)
+				if not bool(stats.get("ok", false)):
+					dir.list_dir_end()
+					return
+			elif DirAccess.copy_absolute(src_child, dst_child) == OK:
+				stats["copied"] = int(stats.get("copied", 0)) + 1
+			else:
+				stats["ok"] = false
+				stats["error"] = "Failed to copy media file: %s" % name
+				dir.list_dir_end()
+				return
+		name = dir.get_next()
+	dir.list_dir_end()
 
 
 ## Recursively removes all files and subdirectories under `abs_dir`, then removes `abs_dir`.

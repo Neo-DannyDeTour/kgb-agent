@@ -115,6 +115,9 @@ var _pending_import_proposals: Dictionary = {}
 ## Guard preventing concurrent async bundle export/import operations.
 var _bundle_op_busy: bool = false
 
+## Per-project guard preventing conflicting async duplicate/delete operations.
+var _busy_project_ops: Dictionary = {}
+
 ## One-shot timer debouncing search keystrokes, plus visibility-gated dirty/coalesce state.
 var _search_debounce_timer: Timer = null
 var _projects_dirty: bool = false
@@ -920,9 +923,40 @@ func _on_open_project_pressed(proj_id: String) -> void:
 	Events.switch_main_tab.emit(1)
 
 
-## Duplicates an existing project (list refreshes via DataStore project_created signal).
+## Duplicates an existing project asynchronously (list refreshes via project_created signal).
 func _on_duplicate_project_pressed(proj_id: String) -> void:
-	DataStore.duplicate_project(proj_id)
+	var pid: String = proj_id.strip_edges()
+	if pid.is_empty():
+		return
+	if _busy_project_ops.has(pid) or DataStore.is_project_lifecycle_busy(pid):
+		_status_label.text = Loc.t("status_project_busy")
+		return
+	_busy_project_ops[pid] = "duplicate"
+	_status_label.text = Loc.t("status_duplicating_project")
+	DataStore.duplicate_project_async(pid, _on_duplicate_project_completed)
+
+
+## Updates UI status when asynchronous project duplication finishes.
+func _on_duplicate_project_completed(res: Dictionary) -> void:
+	var src_id: String = str(res.get("source_id", ""))
+	if not src_id.is_empty():
+		_busy_project_ops.erase(src_id)
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
+	if not bool(res.get("ok", false)):
+		if bool(res.get("busy", false)):
+			_status_label.text = Loc.t("status_project_busy")
+		else:
+			_status_label.text = _format_status(
+				"status_duplicate_failed", str(res.get("error", ""))
+			)
+		return
+	var proj_var: Variant = res.get("project")
+	var new_id: String = str(res.get("project_id", ""))
+	var title: String = (
+		str((proj_var as Dictionary).get("title", new_id)) if proj_var is Dictionary else new_id
+	)
+	_status_label.text = _format_status("status_duplicated_project", title)
 
 
 ## Opens the OS-native dialog to import `.kgb.zip`, `.fountain`, `.fdx`, `.md`, or `.json` files.
@@ -1311,7 +1345,13 @@ func _on_rename_confirmed() -> void:
 
 ## Prompts confirmation before deleting a project.
 func _on_delete_project_pressed(proj_id: String, title: String) -> void:
-	_pending_delete_id = proj_id
+	var pid: String = proj_id.strip_edges()
+	if pid.is_empty():
+		return
+	if _busy_project_ops.has(pid) or DataStore.is_project_lifecycle_busy(pid):
+		_status_label.text = Loc.t("status_project_busy")
+		return
+	_pending_delete_id = pid
 	var msg_fmt: String = Loc.t("confirm_delete_project")
 	_delete_dialog.dialog_text = (
 		msg_fmt % title if msg_fmt.contains("%s") else "%s (%s)" % [msg_fmt, title]
@@ -1319,11 +1359,36 @@ func _on_delete_project_pressed(proj_id: String, title: String) -> void:
 	FocusLifecycleCls.open_modal(_delete_dialog, _delete_dialog.get_ok_button(), _search_edit)
 
 
-## Executes confirmed project deletion (list refreshes via DataStore project_deleted signal).
+## Executes confirmed project deletion asynchronously (list refreshes via project_deleted signal).
 func _on_delete_confirmed() -> void:
-	if not _pending_delete_id.is_empty():
-		DataStore.delete_project(_pending_delete_id)
-		_pending_delete_id = ""
+	var pid: String = _pending_delete_id
+	_pending_delete_id = ""
+	if pid.is_empty():
+		return
+	if _busy_project_ops.has(pid) or DataStore.is_project_lifecycle_busy(pid):
+		_status_label.text = Loc.t("status_project_busy")
+		return
+	_busy_project_ops[pid] = "delete"
+	_status_label.text = Loc.t("status_deleting_project")
+	DataStore.delete_project_async(pid, _on_delete_project_completed)
+
+
+## Updates UI status when asynchronous project deletion finishes.
+func _on_delete_project_completed(res: Dictionary) -> void:
+	var pid: String = str(res.get("project_id", ""))
+	if not pid.is_empty():
+		_busy_project_ops.erase(pid)
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
+	if not bool(res.get("ok", false)):
+		if bool(res.get("busy", false)):
+			_status_label.text = Loc.t("status_project_busy")
+		else:
+			_status_label.text = _format_status(
+				"status_delete_failed", str(res.get("error", ""))
+			)
+		return
+	_status_label.text = Loc.t("status_deleted_project")
 
 
 ## Schedules a debounced in-memory filter rebuild when search text changes.
