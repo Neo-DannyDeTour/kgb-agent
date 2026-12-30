@@ -1497,6 +1497,10 @@ const STRINGS_V2: Dictionary = {
 		"en": "Exported engine data: %s",
 		"ru": "Экспортированы данные движка: %s"
 	},
+	"status_exported_engine_bundle": {
+		"en": "Exported: %s + %s",
+		"ru": "Экспортировано: %s + %s"
+	},
 	"import_dialog_title": {
 		"en": "Import Project (.kgb.zip, .fountain, .md, .json)",
 		"ru": "Импорт проекта (.kgb.zip, .fountain, .md, .json)"

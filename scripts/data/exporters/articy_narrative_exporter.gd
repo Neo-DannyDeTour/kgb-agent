@@ -81,7 +81,7 @@ static func export_model(model: Dictionary) -> String:
 		))
 	var doc: Dictionary = {
 		"Settings": {
-			"set_Localization": false,
+			"set_Localization": true,
 			"set_TextFormatter": "None",
 			"ExportVersion": "1.0",
 			"SourceTool": "KGB Agent",
@@ -249,11 +249,15 @@ static func _build_beat_dialogue_fragment(
 			var target_nid: String = str(link.get("target_node_id", ""))
 			if not beat_ids_map.has(target_nid):
 				continue
-			connections.append({
+			var conn: Dictionary = {
 				"Label": str(link.get("label", "")),
 				"Target": str(beat_ids_map.get(target_nid, "")),
 				"TargetPin": str(beat_in_pin_map.get(target_nid, ""))
-			})
+			}
+			var link_lid: String = str(link.get("line_id", "")).strip_edges()
+			if not link_lid.is_empty():
+				conn["LocaID"] = link_lid
+			connections.append(conn)
 	var entity_refs: Array[String] = _resolve_beat_entity_refs(
 		beat, entity_map, entity_articy_ids
 	)
@@ -263,10 +267,14 @@ static func _build_beat_dialogue_fragment(
 	var stage_directions: String = str(beat.get("synopsis", "")).strip_edges()
 	if stage_directions.is_empty():
 		stage_directions = str(beat.get("notes", "")).strip_edges()
+	var loca_lines: Array[Dictionary] = _collect_beat_loca_lines(beat)
+	var primary_loca_id: String = _resolve_primary_loca_id(loca_lines, beat)
 	var props: Dictionary = {
 		"TechnicalName": nid,
 		"Id": obj_id,
 		"Parent": parent_id,
+		"LocaID": primary_loca_id,
+		"Lines": loca_lines,
 		"DisplayName": str(beat.get("heading", nid)),
 		"MenuText": str(beat.get("title", "")),
 		"StageDirections": stage_directions,
@@ -362,6 +370,46 @@ static func _lookup_speaker_cue(cue: String, char_cue_map: Dictionary) -> String
 		var base_cue: String = cue.substr(0, paren_idx).strip_edges()
 		if char_cue_map.has(base_cue):
 			return str(char_cue_map.get(base_cue, ""))
+	return ""
+
+
+## Collects per-line localization records for a beat's localizable blocks.
+static func _collect_beat_loca_lines(beat: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var blocks_var: Variant = beat.get("blocks")
+	if not (blocks_var is Array):
+		return out
+	for blk_var: Variant in (blocks_var as Array):
+		if not (blk_var is Dictionary):
+			continue
+		var blk: Dictionary = blk_var
+		var lid: String = str(blk.get("line_id", "")).strip_edges()
+		if lid.is_empty():
+			continue
+		out.append({
+			"LocaID": lid,
+			"BlockType": str(blk.get("type", "action")),
+			"Character": str(blk.get("character", "")).strip_edges(),
+			"Parenthetical": str(blk.get("parenthetical", "")).strip_edges(),
+			"Text": str(blk.get("text", "")).strip_edges()
+		})
+	return out
+
+
+## Resolves the primary non-empty LocaID for a DialogueFragment from its blocks or links.
+static func _resolve_primary_loca_id(
+	loca_lines: Array[Dictionary],
+	beat: Dictionary
+) -> String:
+	if not loca_lines.is_empty():
+		return str(loca_lines[0].get("LocaID", ""))
+	var links_var: Variant = beat.get("links")
+	if links_var is Array:
+		for link_var: Variant in (links_var as Array):
+			if link_var is Dictionary:
+				var lid: String = str((link_var as Dictionary).get("line_id", "")).strip_edges()
+				if not lid.is_empty():
+					return lid
 	return ""
 
 

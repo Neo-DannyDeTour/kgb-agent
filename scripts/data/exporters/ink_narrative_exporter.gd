@@ -314,13 +314,17 @@ static func _append_beat_blocks(lines: Array[String], beat: Dictionary) -> void:
 		elif b_type == "dialogue":
 			var speaker: String = _escape_ink_text(str(blk.get("character", "")).strip_edges())
 			var spoken: String = _escape_ink_text(text)
+			var lid: String = str(blk.get("line_id", "")).strip_edges()
+			var id_suffix: String = " #id:%s" % _sanitize_tag(lid) if not lid.is_empty() else ""
 			if not speaker.is_empty():
-				lines.append("%s: %s" % [speaker, spoken])
+				lines.append("%s: %s%s" % [speaker, spoken, id_suffix])
 			else:
-				lines.append(spoken)
+				lines.append("%s%s" % [spoken, id_suffix])
 			emitted_content = true
 		else:
-			lines.append(_escape_ink_text(text))
+			var lid: String = str(blk.get("line_id", "")).strip_edges()
+			var id_suffix: String = " #id:%s" % _sanitize_tag(lid) if not lid.is_empty() else ""
+			lines.append("%s%s" % [_escape_ink_text(text), id_suffix])
 			emitted_content = true
 	if not emitted_content:
 		lines.append("// (No spoken/action lines)")
@@ -340,7 +344,11 @@ static func _append_beat_transitions(lines: Array[String], beat: Dictionary) -> 
 			var label: String = str(only.get("label", "")).strip_edges()
 			var target: String = str(only.get("target_node_id", ""))
 			if not label.is_empty():
-				lines.append("* [%s] -> %s" % [_escape_ink_choice(label), target])
+				var only_lid: String = str(only.get("line_id", "")).strip_edges()
+				var id_sfx: String = (
+					" #id:%s" % _sanitize_tag(only_lid) if not only_lid.is_empty() else ""
+				)
+				lines.append("* [%s] -> %s%s" % [_escape_ink_choice(label), target, id_sfx])
 			else:
 				lines.append("-> %s" % target)
 			return
@@ -353,7 +361,9 @@ static func _append_beat_transitions(lines: Array[String], beat: Dictionary) -> 
 		var label: String = str(link.get("label", "")).strip_edges()
 		if label.is_empty():
 			label = "Continue %d" % (idx + 1)
-		lines.append("* [%s] -> %s" % [_escape_ink_choice(label), target])
+		var lid: String = str(link.get("line_id", "")).strip_edges()
+		var id_sfx: String = " #id:%s" % _sanitize_tag(lid) if not lid.is_empty() else ""
+		lines.append("* [%s] -> %s%s" % [_escape_ink_choice(label), target, id_sfx])
 
 
 ## Escapes Ink control sequences in spoken/narration lines.

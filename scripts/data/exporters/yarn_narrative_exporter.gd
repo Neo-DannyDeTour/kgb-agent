@@ -4,6 +4,8 @@ extends RefCounted
 
 ## Canonical model preload.
 const NarrativeExportModelCls = preload("res://scripts/data/exporters/narrative_export_model.gd")
+## Persistent line ID registry preload.
+const LineIdRegistryCls = preload("res://scripts/data/line_id_registry.gd")
 
 
 ## Exports a project (or single chapter) to valid `.yarn` script text.
@@ -142,7 +144,7 @@ static func _append_beat_node(
 	var raw_ch_id: String = str(beat.get("chapter_id", ""))
 	var ch_id: String = _sanitize_header_val(raw_ch_id)
 	var heading: String = _sanitize_header_val(str(beat.get("heading", "")))
-	var safe_uid: String = NarrativeExportModelCls.sanitize_identifier(beat_uid, "b_0")
+	var safe_prefix: String = LineIdRegistryCls.prefix_from_node_id(node_id)
 	var ch_var: Variant = chapter_map.get(raw_ch_id)
 	var ch: Dictionary = ch_var if ch_var is Dictionary else {}
 	var tag_tokens: Array[String] = _build_node_tags(
@@ -160,8 +162,8 @@ static func _append_beat_node(
 	lines.append("---")
 	if not heading.is_empty():
 		lines.append("// %s" % heading)
-	var line_counter: int = _append_beat_blocks(lines, beat, safe_uid)
-	_append_beat_transitions(lines, beat, safe_uid, line_counter)
+	var line_counter: int = _append_beat_blocks(lines, beat, safe_prefix)
+	_append_beat_transitions(lines, beat, safe_prefix, line_counter)
 	lines.append("===")
 	lines.append("")
 
@@ -324,14 +326,20 @@ static func _append_beat_blocks(
 		elif b_type == "dialogue":
 			var speaker: String = _escape_yarn_text(str(blk.get("character", "")).strip_edges())
 			var spoken: String = _escape_yarn_text(text)
-			var line_tag: String = "#line:%s_%d" % [safe_uid, line_idx]
+			var lid: String = str(blk.get("line_id", "")).strip_edges()
+			if lid.is_empty():
+				lid = "%s_%d" % [safe_uid, line_idx]
+			var line_tag: String = "#line:%s" % lid
 			if not speaker.is_empty():
 				lines.append("%s: %s %s" % [speaker, spoken, line_tag])
 			else:
 				lines.append("%s %s" % [spoken, line_tag])
 			line_idx += 1
 		else:
-			var line_tag: String = "#line:%s_%d" % [safe_uid, line_idx]
+			var lid: String = str(blk.get("line_id", "")).strip_edges()
+			if lid.is_empty():
+				lid = "%s_%d" % [safe_uid, line_idx]
+			var line_tag: String = "#line:%s" % lid
 			lines.append("%s %s" % [_escape_yarn_text(text), line_tag])
 			line_idx += 1
 	return line_idx
@@ -355,9 +363,10 @@ static func _append_beat_transitions(
 			var label: String = str(only.get("label", "")).strip_edges()
 			var target: String = str(only.get("target_node_id", ""))
 			if not label.is_empty():
-				lines.append("-> %s #line:%s_%d" % [
-					_escape_yarn_text(label), safe_uid, start_line_idx
-				])
+				var only_lid: String = str(only.get("line_id", "")).strip_edges()
+				if only_lid.is_empty():
+					only_lid = "%s_%d" % [safe_uid, start_line_idx]
+				lines.append("-> %s #line:%s" % [_escape_yarn_text(label), only_lid])
 				lines.append("    <<jump %s>>" % target)
 			else:
 				lines.append("<<jump %s>>" % target)
@@ -372,7 +381,10 @@ static func _append_beat_transitions(
 		var label: String = str(link.get("label", "")).strip_edges()
 		if label.is_empty():
 			label = "Option %d" % (idx + 1)
-		lines.append("-> %s #line:%s_%d" % [_escape_yarn_text(label), safe_uid, line_idx])
+		var lid: String = str(link.get("line_id", "")).strip_edges()
+		if lid.is_empty():
+			lid = "%s_%d" % [safe_uid, line_idx]
+		lines.append("-> %s #line:%s" % [_escape_yarn_text(label), lid])
 		lines.append("    <<jump %s>>" % target)
 		line_idx += 1
 

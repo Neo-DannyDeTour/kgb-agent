@@ -21,6 +21,8 @@ const ProppArchetypeLinksCls = preload("res://scripts/data/propp_archetype_links
 const PacingAnalyticsCls = preload("res://scripts/data/pacing_analytics.gd")
 ## Bilingual genre project template catalog helper preload (acyclic).
 const ProjectTemplatesCls = preload("res://scripts/data/project_templates.gd")
+## Persistent line ID registry helper preload (acyclic).
+const LineIdRegistryCls = preload("res://scripts/data/line_id_registry.gd")
 ## Canonical ordered keys for Vladimir Propp's 7 character archetypes.
 const PROPP_ARCHETYPE_KEYS: Array[String] = [
 	"hero", "villain", "donor", "helper", "princess", "dispatcher", "false_hero"
@@ -118,7 +120,8 @@ static func make_default_script(title: String = "") -> Dictionary:
 			"copyright": "",
 			"notes": ""
 		},
-		"beat_scripts": {}
+		"beat_scripts": {},
+		"line_registry": {}
 	}
 
 
@@ -670,6 +673,15 @@ static func prune_orphaned_beat_scripts(project: Dictionary) -> int:
 			to_erase.append(key_var)
 	for key_var: Variant in to_erase:
 		beat_scripts.erase(key_var)
+	var lr_var: Variant = scr.get("line_registry")
+	if lr_var is Dictionary and not (lr_var as Dictionary).is_empty():
+		var lr: Dictionary = lr_var
+		var lr_erase: Array = []
+		for key_var: Variant in lr.keys():
+			if not live_keys.has(str(key_var)):
+				lr_erase.append(key_var)
+		for key_var: Variant in lr_erase:
+			lr.erase(key_var)
 	return to_erase.size()
 
 
@@ -1184,6 +1196,7 @@ static func _normalize_script(script_var: Variant, fallback_title: String) -> Di
 		var bs_var: Variant = src.get("beat_scripts")
 		if bs_var is Dictionary:
 			out["beat_scripts"] = bs_var
+		out["line_registry"] = LineIdRegistryCls.normalize_registry(src.get("line_registry"))
 	return out
 
 

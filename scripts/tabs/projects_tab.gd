@@ -1088,7 +1088,7 @@ func _format_status(loc_key: String, value: String) -> String:
 	return fmt % value if fmt.contains("%s") else "%s: %s" % [fmt, value]
 
 
-## Exports an existing project into the selected game-engine narrative format.
+## Exports an existing project into the selected game-engine narrative format and companion table.
 func _on_export_engine_selected(id: int, proj_id: String) -> void:
 	var fmt_id: String = NarrativeExporterCls.get_format_id_by_index(id)
 	if fmt_id.is_empty():
@@ -1096,16 +1096,34 @@ func _on_export_engine_selected(id: int, proj_id: String) -> void:
 	var proj: Dictionary = DataStore.load_project(proj_id)
 	if proj.is_empty():
 		return
-	var ext: String = NarrativeExporterCls.get_format_extension(fmt_id)
-	var content: String = NarrativeExporterCls.export_project(
-		fmt_id, proj, "", DataStore.language
+	var bundle: Dictionary = NarrativeExporterCls.export_project_bundle(
+		fmt_id, proj, "", DataStore.language, "csv"
 	)
+	var ext: String = str(bundle.get("script_ext", NarrativeExporterCls.get_format_extension(fmt_id)))
+	var content: String = str(bundle.get("script_content", ""))
+	var table_ext: String = str(bundle.get("table_ext", "strings.csv"))
+	var table_content: String = str(bundle.get("table_content", ""))
 	var stem: String = str(proj.get("title", proj_id)).strip_edges()
 	var out_path: String = DataStore.export_text_file(stem, ext, content)
 	if out_path.is_empty():
 		var err_fmt: String = Loc.t("status_export_failed")
 		_status_label.text = (
 			err_fmt % ext if err_fmt.contains("%s") else "Export failed (.%s)" % ext
+		)
+		return
+	var table_stem: String = out_path
+	var dot_ext: String = "." + ext
+	if table_stem.to_lower().ends_with(dot_ext.to_lower()):
+		table_stem = table_stem.substr(0, table_stem.length() - dot_ext.length())
+	var table_path: String = DataStore.export_text_file(
+		"%s.%s" % [table_stem, table_ext], table_ext, table_content, true
+	)
+	if not table_path.is_empty():
+		var bundle_fmt: String = Loc.t("status_exported_engine_bundle")
+		_status_label.text = (
+			bundle_fmt % [out_path, table_path]
+			if bundle_fmt.contains("%s")
+			else "Exported: %s + %s" % [out_path, table_path]
 		)
 		return
 	var ok_fmt: String = Loc.t("status_exported_engine")
