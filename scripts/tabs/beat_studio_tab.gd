@@ -91,6 +91,7 @@ var _bible_cards_panel: GameBibleCardsPanelCls = null
 var _propp_ui: Dictionary = {}
 var _shrink_guard_dialog: ConfirmationDialog = null
 var _pacing_bar: PacingBarCls = null
+var _pacing_dirty: bool = false
 var _diag_panel: DiagnosticsPanelCls = null
 var _custom_card_dialog: Dictionary = {}
 var _review_dialog: PostGenReviewDialogCls = null
@@ -381,6 +382,9 @@ func _connect_ui_signals() -> void:
 	_pacing_toggle_btn.toggled.connect(func(pressed: bool) -> void:
 		if _pacing_bar != null:
 			_pacing_bar.visible = pressed
+			if pressed and _pacing_dirty:
+				_pacing_dirty = false
+				_pacing_bar.refresh_from_project(_project)
 	)
 	_matrix_tools_toggle_btn.toggled.connect(func(pressed: bool) -> void:
 		_matrix_secondary_row.visible = pressed
@@ -681,7 +685,7 @@ func _collect_merged_lore_dict() -> Dictionary:
 func _populate_backtracking_checklist() -> void:
 	_backtracking_checks = BeatSlotDialogCls.populate_backtracking_checklist(_backtracking_list)
 ## Rebuilds the Act columns and [BeatMatrixCell] grids in Stage 1.
-func _rebuild_matrix_ui() -> void:
+func _rebuild_matrix_ui(refresh_pacing: bool = true) -> void:
 	var view_opts: Dictionary = {
 		"collapsed_acts": _collapsed_acts,
 		"search_query": _search_query,
@@ -694,28 +698,37 @@ func _rebuild_matrix_ui() -> void:
 	)
 	_placed_count = int(stats.get("placed", 0))
 	_bt_count = int(stats.get("bt_count", 0))
-	_apply_matrix_summary()
-func _apply_matrix_summary() -> void:
+	_apply_matrix_summary(refresh_pacing)
+func _apply_matrix_summary(refresh_pacing: bool = true) -> void:
 	get_node(NodePath("%StageSummaryLabel")).set(
 		&"text", _fmt_loc("beats_summary_fmt", _placed_count, "%d beats" % _placed_count)
 	)
 	_backtracking_panel.visible = (_bt_count > 0)
 	_update_bulk_buttons()
-	_pacing_bar.refresh_from_project(_project)
+	if refresh_pacing:
+		_invalidate_pacing_bar()
 	BeatDeckControllerCls.sync_controls(
 		_deck_option, _scene_target_spin, _scene_count_badge,
 		_deck_hint_label, _roll_bank_btn, _get_active_matrix()
 	)
-func _refresh_matrix_cell(coord_key: String) -> void:
+func _invalidate_pacing_bar() -> void:
+	if _pacing_bar == null:
+		return
+	if not _pacing_bar.visible:
+		_pacing_dirty = true
+		return
+	_pacing_dirty = false
+	_pacing_bar.refresh_from_project(_project)
+func _refresh_matrix_cell(coord_key: String, refresh_pacing: bool = true) -> void:
 	var res: Dictionary = BeatMatrixOpsCls.refresh_matrix_cell(
 		_cells_by_coord, _get_active_cells(), coord_key, _selected_coord_set.has(coord_key)
 	)
 	if not bool(res.get("ok", false)):
-		_rebuild_matrix_ui()
+		_rebuild_matrix_ui(refresh_pacing)
 		return
 	_placed_count += int(res.get("placed_delta", 0))
 	_bt_count += int(res.get("bt_delta", 0))
-	_apply_matrix_summary()
+	_apply_matrix_summary(refresh_pacing)
 ## Rebuilds draggable [BeatBankCard] items in the right-hand Beat Bank.
 func _rebuild_bank_ui() -> void:
 	var focus_state: Dictionary = FocusLifecycleCls.capture_list_focus(_bank_list)
@@ -1208,10 +1221,10 @@ func _on_act_collapse_toggled(act_idx: int) -> void:
 		hdr_btn.text = "%s %s" % ["▸" if collapsed else "▾", rest]
 func _on_matrix_search_changed(new_text: String) -> void:
 	_search_query = new_text.strip_edges()
-	_rebuild_matrix_ui()
+	_rebuild_matrix_ui(false)
 func _on_color_filter_selected(index: int) -> void:
 	_color_filter = "" if index < 0 else str(_color_filter_option.get_item_metadata(index))
-	_rebuild_matrix_ui()
+	_rebuild_matrix_ui(false)
 func _on_bulk_send_to_bank_pressed() -> void:
 	if not _selected_coords.is_empty():
 		_on_multi_cells_returned_to_bank(_selected_coords.duplicate())
@@ -2019,14 +2032,15 @@ func _try_apply_incremental_screenplay_sync(incoming: Dictionary) -> bool:
 	var is_filtered: bool = not _search_query.is_empty() or not _color_filter.is_empty()
 	for coord_key: String in changed_coords:
 		if _cells_by_coord.has(coord_key):
-			_refresh_matrix_cell(coord_key)
+			_refresh_matrix_cell(coord_key, false)
 		else:
 			var pos: Vector3i = ScreenplayModelCls.parse_coord(coord_key)
 			var act_collapsed: bool = pos.x >= 0 and bool(_collapsed_acts.get(pos.x, false))
 			if not act_collapsed and not is_filtered:
 				needs_rebuild = true
 	if needs_rebuild:
-		_rebuild_matrix_ui()
+		_rebuild_matrix_ui(false)
+	_invalidate_pacing_bar()
 	return true
 ## Returns coordinate keys whose cell dictionary was added, removed, or modified.
 func _diff_matrix_cells(old_cells: Dictionary, new_cells: Dictionary) -> Array[String]:
@@ -2064,7 +2078,7 @@ func _on_language_changed(_lang_code: String) -> void:
 		_framework_option, _subtype_option, FRAMEWORK_CHOICES
 	)
 	BeatSlotDialogCls.populate_craft_lens_dropdown(_craft_lens_option)
-	_rebuild_matrix_ui()
+	_rebuild_matrix_ui(false)
 	_rebuild_bank_ui()
 ## Returns bank index matching `uid`, generates bank UIDs, and formats coords/localized strings.
 func _find_bank_index(uid: String) -> int:
