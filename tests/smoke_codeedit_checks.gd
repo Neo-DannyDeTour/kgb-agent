@@ -88,7 +88,46 @@ static func _test_fountain_autocomplete(check_fn: Callable) -> void:
 		not (proj["bible"] as Dictionary).has("entities"),
 		"FountainAutocompleteProvider._index_bible does not mutate legacy bible dictionary"
 	)
+	_test_fountain_autocomplete_paren_gating(check_fn, prov)
 	_test_fountain_autocomplete_entities_and_triggers(check_fn)
+
+
+## Verifies parenthesis autocomplete gating for action lines, closed parens, and chained cues.
+static func _test_fountain_autocomplete_paren_gating(
+	check_fn: Callable, prov: RefCounted
+) -> void:
+	var action_paren: Array[Dictionary] = prov.call(
+		&"get_suggestions", PackedStringArray(["", "He whispers (V"]), 1, 14
+	)
+	var closed_ext: Array[Dictionary] = prov.call(
+		&"get_suggestions", PackedStringArray(["", "AGENT (V.O.)"]), 1, 12
+	)
+	var closed_ext_sp: Array[Dictionary] = prov.call(
+		&"get_suggestions", PackedStringArray(["", "AGENT (V.O.) "]), 1, 13
+	)
+	var closed_paren: Array[Dictionary] = prov.call(
+		&"get_suggestions", PackedStringArray(["BELLA", "(beat)"]), 1, 6
+	)
+	var closed_paren_sp: Array[Dictionary] = prov.call(
+		&"get_suggestions", PackedStringArray(["BELLA", "(beat) "]), 1, 7
+	)
+	var chained_ext: Array[Dictionary] = prov.call(
+		&"get_suggestions", PackedStringArray(["", "AGENT (V.O.) ("]), 1, 14
+	)
+	var forced_ext: Array[Dictionary] = prov.call(
+		&"get_suggestions", PackedStringArray(["", "@McCLANE (O)"]), 1, 11
+	)
+	check_fn.call(
+		action_paren.is_empty()
+		and closed_ext.is_empty()
+		and closed_ext_sp.is_empty()
+		and closed_paren.is_empty()
+		and closed_paren_sp.is_empty()
+		and _has_display(chained_ext, "(CONT'D)")
+		and _has_display(chained_ext, "(V.O.)")
+		and _has_display(forced_ext, "(O.S.)"),
+		"FountainAutocompleteProvider gates parens on unclosed cues and allows chained extensions"
+	)
 
 
 ## Verifies structured entities, world locs, unspaced dash, and forced `.` / `@` triggers.
@@ -257,6 +296,42 @@ static func _test_fountain_smart_format(check_fn: Callable) -> void:
 		and bool(auto_up.get("changed", false))
 		and str(auto_up.get("new_line", "")) == "EXT.",
 		"Shift+Tab reverse cycling, smart Enter transitions, and live auto-uppercase work"
+	)
+	var enter_ext_close: Dictionary = FountainSmartFormatCls.compute_enter_action(
+		PackedStringArray(["", "AGENT (V.O.)"]), 1, 11
+	)
+	var enter_ext_mid: Dictionary = FountainSmartFormatCls.compute_enter_action(
+		PackedStringArray(["", "AGENT (V.O.)"]), 1, 8
+	)
+	var enter_forced_close: Dictionary = FountainSmartFormatCls.compute_enter_action(
+		PackedStringArray(["", "@McCLANE (O.S.)"]), 1, 14
+	)
+	var enter_forced_mid: Dictionary = FountainSmartFormatCls.compute_enter_action(
+		PackedStringArray(["", "@McCLANE (O.S.)"]), 1, 11
+	)
+	var enter_chained_close: Dictionary = FountainSmartFormatCls.compute_enter_action(
+		PackedStringArray(["", "AGENT (V.O.) (CONT'D)"]), 1, 20
+	)
+	var enter_dual_close: Dictionary = FountainSmartFormatCls.compute_enter_action(
+		PackedStringArray(["", "AGENT (V.O.) ^"]), 1, 11
+	)
+	var enter_action_close: Dictionary = FountainSmartFormatCls.compute_enter_action(
+		PackedStringArray(["", "He looks (nervous)"]), 1, 17
+	)
+	check_fn.call(
+		bool(enter_ext_close.get("handled", false))
+		and bool(enter_ext_close.get("move_to_eol", false))
+		and str(enter_ext_close.get("insert_text", "")) == "\n"
+		and not bool(enter_ext_mid.get("handled", false))
+		and bool(enter_forced_close.get("handled", false))
+		and bool(enter_forced_close.get("move_to_eol", false))
+		and str(enter_forced_close.get("insert_text", "")) == "\n"
+		and not bool(enter_forced_mid.get("handled", false))
+		and bool(enter_chained_close.get("handled", false))
+		and bool(enter_chained_close.get("move_to_eol", false))
+		and not bool(enter_dual_close.get("handled", false))
+		and not bool(enter_action_close.get("handled", false)),
+		"Smart Enter jumps past trailing ) on character cues without breaking mid-line or dual cues"
 	)
 	var fwd_blank: int = FountainSmartFormatCls.next_cycle_stage(-1, -1, 0, false, "", true, false)
 	var fwd_scene: int = FountainSmartFormatCls.next_cycle_stage(
