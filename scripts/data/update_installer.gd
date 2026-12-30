@@ -48,6 +48,10 @@ var _zip_path: String = ""
 var _install_dir: String = ""
 var _progress_accum: float = 0.0
 var _last_emitted_pct: float = -1.0
+var _generation: int = 0
+var _cleanup_seq: int = 0
+var _active_task_ids: Array[int] = []
+var _deferred_cleanup_dirs: Array[String] = []
 
 
 ## Initializes the child HTTPRequest node and disables idle frame processing.
@@ -58,6 +62,19 @@ func _ready() -> void:
 	_http.max_redirects = 8
 	add_child(_http)
 	_http.request_completed.connect(_on_http_completed)
+
+
+## Cancels in-flight work and reaps all WorkerThreadPool tasks when leaving the tree.
+func _exit_tree() -> void:
+	_generation += 1
+	if _http != null:
+		_http.cancel_request()
+		_http.download_file = ""
+	set_process(false)
+	_reap_all_worker_tasks()
+	for dir_path: String in _deferred_cleanup_dirs:
+		remove_dir_recursive(dir_path)
+	_deferred_cleanup_dirs.clear()
 
 
 ## Polls streaming download progress while fetching the platform ZIP archive.
@@ -86,16 +103,22 @@ func is_busy() -> bool:
 	return _stage != Stage.IDLE
 
 
-## Cancels an active download, resets state, and removes temporary staging files.
+## Cancels an active download or background install, resets state, and removes staging files.
 func cancel() -> void:
 	if _http != null:
 		_http.cancel_request()
 		_http.download_file = ""
 	set_process(false)
+	var was_worker_stage: bool = _stage == Stage.VERIFYING or _stage == Stage.EXTRACTING
 	var old_dir: String = _staging_dir
 	_reset_state()
-	if not old_dir.is_empty():
-		remove_dir_recursive(old_dir)
+	if old_dir.is_empty():
+		return
+	if was_worker_stage:
+		if not _deferred_cleanup_dirs.has(old_dir):
+			_deferred_cleanup_dirs.append(old_dir)
+		return
+	_enqueue_cleanup_dir(old_dir)
 
 
 ## Checks whether the current runtime can self-update in place (exported + writable dir).
@@ -152,9 +175,7 @@ func start_update(status: Dictionary) -> bool:
 	_asset_size = maxi(0, int(status.get("asset_size", 0)))
 	_checksums_url = checksums_url
 	_install_dir = str(preflight.get("install_dir", ""))
-	var safe_ver: String = version.replace("/", "_").replace("\\", "_").replace("..", "_")
-	_staging_dir = ProjectSettings.globalize_path(UPDATES_USER_DIR).path_join(safe_ver)
-	remove_dir_recursive(_staging_dir)
+	_staging_dir = _prepare_unique_staging_dir(version)
 	if DirAccess.make_dir_recursive_absolute(_staging_dir) != OK:
 		_reset_state()
 		update_failed.emit("io_error", "staging_dir")
@@ -422,28 +443,114 @@ func _handle_checksums_completed(
 	set_process(true)
 
 
-## Verifies downloaded ZIP SHA-256, extracts safely, and spawns the swap helper.
+## Dispatches SHA-256 verification, ZIP extraction, and payload discovery onto WorkerThreadPool.
 func _handle_archive_completed(result: int, response_code: int) -> void:
 	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
 		_fail_and_cleanup("network_error", "archive_http_%d" % response_code)
 		return
 	_stage = Stage.VERIFYING
 	progress_changed.emit("verifying", 100.0)
-	if not verify_file_sha256(_zip_path, _expected_sha256):
-		_fail_and_cleanup("checksum_mismatch", _asset_name)
+	_reap_completed_tasks()
+	var gen: int = _generation
+	var zip_path: String = _zip_path
+	var expected_sha256: String = _expected_sha256
+	var asset_name: String = _asset_name
+	var staging_dir: String = _staging_dir
+	var extracted_dir: String = staging_dir.path_join("extracted")
+	var os_name: String = OS.get_name()
+	var task_id: int = WorkerThreadPool.add_task(
+		_worker_verify_and_extract.bind(
+			gen, zip_path, expected_sha256, asset_name, staging_dir, extracted_dir, os_name
+		),
+		false,
+		"UpdateVerifyExtract"
+	)
+	_active_task_ids.append(task_id)
+
+
+## Worker routine verifying archive SHA-256, safely extracting ZIP entries, and finding payload.
+func _worker_verify_and_extract(
+	gen: int,
+	zip_path: String,
+	expected_sha256: String,
+	asset_name: String,
+	staging_dir: String,
+	extracted_dir: String,
+	os_name: String
+) -> void:
+	if not verify_file_sha256(zip_path, expected_sha256):
+		call_deferred(&"_on_worker_install_finished", gen, {
+			"ok": false,
+			"error_code": "checksum_mismatch",
+			"detail": asset_name,
+			"payload_root": "",
+			"os_name": os_name,
+			"staging_dir": staging_dir
+		})
+		return
+	call_deferred(&"_on_worker_stage_extracting", gen)
+	var res: Dictionary = extract_zip_safe(zip_path, extracted_dir)
+	if not bool(res.get("ok", false)):
+		call_deferred(&"_on_worker_install_finished", gen, {
+			"ok": false,
+			"error_code": "extract_failed",
+			"detail": str(res.get("error", "")),
+			"payload_root": "",
+			"os_name": os_name,
+			"staging_dir": staging_dir
+		})
+		return
+	var payload_root: String = find_payload_root(extracted_dir, os_name)
+	if payload_root.is_empty():
+		call_deferred(&"_on_worker_install_finished", gen, {
+			"ok": false,
+			"error_code": "invalid_archive",
+			"detail": os_name,
+			"payload_root": "",
+			"os_name": os_name,
+			"staging_dir": staging_dir
+		})
+		return
+	call_deferred(&"_on_worker_install_finished", gen, {
+		"ok": true,
+		"error_code": "",
+		"detail": "",
+		"payload_root": payload_root,
+		"os_name": os_name,
+		"staging_dir": staging_dir
+	})
+
+
+## Main-thread transition to EXTRACTING once worker SHA-256 verification succeeds.
+func _on_worker_stage_extracting(gen: int) -> void:
+	if gen != _generation or not is_inside_tree() or _stage != Stage.VERIFYING:
 		return
 	_stage = Stage.EXTRACTING
 	progress_changed.emit("extracting", 100.0)
-	var extracted_dir: String = _staging_dir.path_join("extracted")
-	var res: Dictionary = extract_zip_safe(_zip_path, extracted_dir)
-	if not bool(res.get("ok", false)):
-		_fail_and_cleanup("extract_failed", str(res.get("error", "")))
+
+
+## Main-thread completion handler for background verification and extraction.
+func _on_worker_install_finished(gen: int, result: Dictionary) -> void:
+	_reap_completed_tasks()
+	var stale_dir: String = str(result.get("staging_dir", ""))
+	if gen != _generation:
+		if not stale_dir.is_empty():
+			_deferred_cleanup_dirs.erase(stale_dir)
+			if is_inside_tree():
+				_enqueue_cleanup_dir(stale_dir)
+			else:
+				remove_dir_recursive(stale_dir)
 		return
-	var os_name: String = OS.get_name()
-	var payload_root: String = find_payload_root(extracted_dir, os_name)
-	if payload_root.is_empty():
-		_fail_and_cleanup("invalid_archive", os_name)
+	if not is_inside_tree() or (_stage != Stage.VERIFYING and _stage != Stage.EXTRACTING):
 		return
+	if not bool(result.get("ok", false)):
+		_fail_and_cleanup(
+			str(result.get("error_code", "extract_failed")),
+			str(result.get("detail", ""))
+		)
+		return
+	var payload_root: String = str(result.get("payload_root", ""))
+	var os_name: String = str(result.get("os_name", OS.get_name()))
 	if not _spawn_swap_helper(payload_root, os_name):
 		_fail_and_cleanup("helper_spawn_failed", os_name)
 		return
@@ -480,17 +587,18 @@ func _spawn_swap_helper(payload_root: String, os_name: String) -> bool:
 	return OS.create_process("/bin/sh", sh_args) > 0
 
 
-## Emits `update_failed`, cleans temporary staging files, and resets state.
+## Emits `update_failed`, schedules background staging cleanup, and resets state.
 func _fail_and_cleanup(error_code: String, detail: String) -> void:
 	var old_dir: String = _staging_dir
 	_reset_state()
 	if not old_dir.is_empty():
-		remove_dir_recursive(old_dir)
+		_enqueue_cleanup_dir(old_dir)
 	update_failed.emit(error_code, detail)
 
 
-## Resets internal installer state back to IDLE.
+## Resets internal installer state back to IDLE and invalidates in-flight worker callbacks.
 func _reset_state() -> void:
+	_generation += 1
 	_stage = Stage.IDLE
 	_target_version = ""
 	_asset_name = ""
@@ -503,6 +611,67 @@ func _reset_state() -> void:
 	_install_dir = ""
 	_progress_accum = 0.0
 	_last_emitted_pct = -1.0
+
+
+## Allocates a unique staging directory per update attempt and offloads any stale directory.
+func _prepare_unique_staging_dir(version: String) -> String:
+	_cleanup_seq += 1
+	var updates_root: String = ProjectSettings.globalize_path(UPDATES_USER_DIR)
+	var safe_ver: String = version.replace("/", "_").replace("\\", "_").replace("..", "_")
+	var legacy_dir: String = updates_root.path_join(safe_ver)
+	if DirAccess.dir_exists_absolute(legacy_dir):
+		var stale_legacy: String = updates_root.path_join(
+			"%s_stale_%d_%d" % [safe_ver, Time.get_ticks_usec(), _cleanup_seq]
+		)
+		if DirAccess.rename_absolute(legacy_dir, stale_legacy) == OK:
+			_enqueue_cleanup_dir(stale_legacy)
+		else:
+			_enqueue_cleanup_dir(legacy_dir)
+	var unique_dir: String = updates_root.path_join(
+		"%s_%d_%d" % [safe_ver, Time.get_ticks_usec(), _cleanup_seq]
+	)
+	if DirAccess.dir_exists_absolute(unique_dir):
+		var stale_unique: String = "%s_stale_%d" % [unique_dir, _cleanup_seq]
+		if DirAccess.rename_absolute(unique_dir, stale_unique) == OK:
+			_enqueue_cleanup_dir(stale_unique)
+	return unique_dir
+
+
+## Enqueues recursive deletion of `dir_path` onto WorkerThreadPool.
+func _enqueue_cleanup_dir(dir_path: String) -> void:
+	if dir_path.is_empty():
+		return
+	_reap_completed_tasks()
+	var task_id: int = WorkerThreadPool.add_task(
+		_worker_cleanup_dir.bind(dir_path),
+		false,
+		"UpdateStagingCleanup"
+	)
+	_active_task_ids.append(task_id)
+
+
+## Worker routine deleting a staging directory off the main thread.
+func _worker_cleanup_dir(dir_path: String) -> void:
+	remove_dir_recursive(dir_path)
+	call_deferred(&"_reap_completed_tasks")
+
+
+## Reaps only finished WorkerThreadPool tasks without blocking the main thread.
+func _reap_completed_tasks() -> void:
+	var remaining: Array[int] = []
+	for tid: int in _active_task_ids:
+		if WorkerThreadPool.is_task_completed(tid):
+			WorkerThreadPool.wait_for_task_completion(tid)
+		else:
+			remaining.append(tid)
+	_active_task_ids = remaining
+
+
+## Waits for and clears all tracked WorkerThreadPool tasks during teardown.
+func _reap_all_worker_tasks() -> void:
+	for tid: int in _active_task_ids:
+		WorkerThreadPool.wait_for_task_completion(tid)
+	_active_task_ids.clear()
 
 
 ## Builds User-Agent headers for GitHub Release asset downloads.
