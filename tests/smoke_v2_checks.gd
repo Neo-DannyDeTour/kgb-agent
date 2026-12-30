@@ -463,7 +463,7 @@ static func _test_screenplay_model(check_fn: Callable) -> void:
 		and of_out.contains("# character:bella # location:docks")
 		and of_out.contains("Legacy notes fallback line.")
 		and of_out.contains("Drafted scene body wins over synopsis.")
-		and not of_out.contains("Outline synopsis overridden by draft."),
+		and of_out.contains("= Outline synopsis overridden by draft."),
 		"export_project_fountain resolves script_body -> synopsis -> notes and entity tags"
 	)
 	check_fn.call(

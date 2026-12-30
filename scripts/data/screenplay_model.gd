@@ -1069,7 +1069,11 @@ static func parse_fountain_import(
 	var cur_act_index: int = -1
 	for raw_line: String in clean_lines:
 		var trimmed: String = raw_line.strip_edges()
-		if is_entity_tag_line(trimmed) or _is_import_entity_note_line(trimmed):
+		if is_entity_tag_line(trimmed):
+			if not cur_beat.is_empty():
+				(cur_beat["tag_lines"] as Array).append(trimmed)
+			continue
+		if _is_import_entity_note_line(trimmed):
 			continue
 		var act_idx: int = _parse_fountain_act_heading(trimmed)
 		if act_idx >= 0:
@@ -1097,7 +1101,8 @@ static func parse_fountain_import(
 				"seq_code": str(seq_info.get("seq_code", "")),
 				"title": str(seq_info.get("title", "")),
 				"act": cur_act_index,
-				"lines": [] as Array[String]
+				"lines": [] as Array[String],
+				"tag_lines": [] as Array[String]
 			}
 			(cur_ch["beats"] as Array).append(cur_beat)
 			continue
@@ -1114,7 +1119,8 @@ static func parse_fountain_import(
 				"seq_code": "",
 				"title": b_title,
 				"act": cur_act_index,
-				"lines": [] as Array[String]
+				"lines": [] as Array[String],
+				"tag_lines": [] as Array[String]
 			}
 			(cur_ch["beats"] as Array).append(cur_beat)
 			if not trimmed.begins_with("##"):
@@ -1130,7 +1136,8 @@ static func parse_fountain_import(
 				"seq_code": "",
 				"title": "Opening Scene",
 				"act": cur_act_index,
-				"lines": [] as Array[String]
+				"lines": [] as Array[String],
+				"tag_lines": [] as Array[String]
 			}
 			(cur_ch["beats"] as Array).append(cur_beat)
 		(cur_beat["lines"] as Array).append(raw_line)
@@ -1147,19 +1154,28 @@ static func parse_fountain_import(
 			var syn_lines: PackedStringArray = PackedStringArray()
 			for bl: Variant in b_lines_arr:
 				var bl_s: String = str(bl)
-				b_str_lines.append(bl_s)
 				var bl_trim: String = bl_s.strip_edges()
 				if is_synopsis(bl_trim):
 					var syn_txt: String = bl_trim.substr(1).strip_edges()
 					if not syn_txt.is_empty():
 						syn_lines.append(syn_txt)
+					continue
+				b_str_lines.append(bl_s)
 			var body_txt: String = "\n".join(b_str_lines).strip_edges()
+			var raw_tags_var: Variant = b_d.get("tag_lines")
+			var clean_tag_lines: Array[String] = []
+			if raw_tags_var is Array:
+				for tl_var: Variant in (raw_tags_var as Array):
+					var tl_s: String = str(tl_var).strip_edges()
+					if not tl_s.is_empty():
+						clean_tag_lines.append(tl_s)
 			out_beats.append({
 				"seq_code": str(b_d.get("seq_code", "")),
 				"title": str(b_d.get("title", "Scene")),
 				"act": int(b_d.get("act", -1)),
 				"synopsis": "\n".join(syn_lines),
-				"body": body_txt
+				"body": body_txt,
+				"tag_lines": clean_tag_lines
 			})
 		if not out_beats.is_empty():
 			normalized_chapters.append({
@@ -1292,6 +1308,7 @@ static func export_project_fountain(
 	var beats: Array[Dictionary] = collect_project_beats(project, chapter_filter_id)
 	var ov_key: String = str(beat_override.get("key", ""))
 	var last_ch_id: String = ""
+	var last_act: int = -1
 	for beat: Dictionary in beats:
 		var ch_id: String = str(beat.get("chapter_id", ""))
 		if ch_id != last_ch_id:
@@ -1299,6 +1316,12 @@ static func export_project_fountain(
 			lines.append("# %s" % str(beat.get("chapter_title", "Chapter")))
 			lines.append("")
 			last_ch_id = ch_id
+			last_act = -1
+		var act_idx: int = int(beat.get("act", -1))
+		if act_idx >= 0 and act_idx != last_act:
+			lines.append("## Act %d" % (act_idx + 1))
+			lines.append("")
+			last_act = act_idx
 
 		var skey: String = "%s::%s" % [ch_id, str(beat.get("beat_uid", ""))]
 		var use_ov: bool = not ov_key.is_empty() and skey == ov_key
@@ -1319,7 +1342,14 @@ static func export_project_fountain(
 		var tag_line: String = str(resolved.get("entity_tag_line", ""))
 		if not tag_line.is_empty():
 			lines.append(tag_line)
+		var synopsis: String = str(resolved.get("synopsis", ""))
 		var unified_body: String = str(resolved.get("unified_body", ""))
+		if not synopsis.is_empty() and synopsis != unified_body:
+			var syn_norm: String = synopsis.replace("\r\n", "\n").replace("\r", "\n")
+			for syn_line: String in syn_norm.split("\n"):
+				var clean_syn: String = syn_line.strip_edges()
+				if not clean_syn.is_empty():
+					lines.append("= %s" % clean_syn)
 		if not unified_body.is_empty():
 			lines.append("")
 			lines.append(unified_body)
@@ -1346,12 +1376,19 @@ static func export_project_markdown(
 	var beat_scripts: Dictionary = _get_beat_scripts(project)
 	var beats: Array[Dictionary] = collect_project_beats(project, chapter_filter_id)
 	var last_ch_id: String = ""
+	var last_act: int = -1
 	for beat: Dictionary in beats:
 		var ch_id: String = str(beat.get("chapter_id", ""))
 		if ch_id != last_ch_id:
 			lines.append("")
 			lines.append("## %s" % str(beat.get("chapter_title", "Chapter")))
 			last_ch_id = ch_id
+			last_act = -1
+		var act_idx: int = int(beat.get("act", -1))
+		if act_idx >= 0 and act_idx != last_act:
+			lines.append("")
+			lines.append("### Act %d" % (act_idx + 1))
+			last_act = act_idx
 		var bids: Array[int] = _to_int_array(beat.get("beat_ids"))
 		var heading: String = format_beat_heading(
 			str(beat.get("seq_code", "")), str(beat.get("custom_title", "")), bids, use_lang
@@ -3229,6 +3266,16 @@ static func _append_beats_to_chapter(
 	var act_count: int = clampi(int(mat.get("act_count", 3)), 1, 5)
 	var cols: int = clampi(int(mat.get("cols_per_act", 3)), 1, 6)
 	var rows: int = maxi(4, int(mat.get("rows", 4)))
+	var has_explicit_acts: bool = false
+	var max_explicit_act: int = -1
+	for b_scan: Dictionary in beats:
+		var scan_act: int = int(b_scan.get("act", -1))
+		if scan_act >= 0:
+			has_explicit_acts = true
+			max_explicit_act = maxi(max_explicit_act, clampi(scan_act, 0, 4))
+	if has_explicit_acts and max_explicit_act + 1 > act_count:
+		act_count = clampi(max_explicit_act + 1, 1, 5)
+		mat["act_count"] = act_count
 	var existing_sorted: Array[String] = get_sorted_filled_coords(chapter)
 	var start_act: int = 0
 	var start_slot: int = 0
@@ -3239,55 +3286,49 @@ static func _append_beats_to_chapter(
 			start_slot = maxi(0, last_pos.y) * cols + maxi(0, last_pos.z) + 1
 	var uid_seq: int = maxi(1, int(project.get("beat_uid_seq", 1)))
 	var ch_id: String = str(chapter.get("id", ""))
-	var avail_acts: int = maxi(1, act_count - start_act)
-	var act_quotas: Array[int] = compute_act_beat_counts(beats.size(), avail_acts)
 	var added: int = 0
-	var beat_idx: int = 0
-	for act_offset: int in range(avail_acts):
-		var quota: int = act_quotas[act_offset]
-		if quota <= 0:
-			continue
-		var cur_act: int = start_act + act_offset
-		var slot_cursor: int = start_slot if act_offset == 0 else 0
-		for _q: int in range(quota):
-			var b_dict: Dictionary = beats[beat_idx]
-			beat_idx += 1
-			var r_idx: int = slot_cursor / cols
-			var c_idx: int = slot_cursor % cols
-			var coord: String = "a%d_r%d_c%d" % [cur_act, r_idx, c_idx]
-			while cells.has(coord) and is_cell_filled(cells[coord] as Dictionary):
-				slot_cursor += 1
-				r_idx = slot_cursor / cols
-				c_idx = slot_cursor % cols
-				coord = "a%d_r%d_c%d" % [cur_act, r_idx, c_idx]
-			if r_idx + 1 > rows:
-				rows = r_idx + 1
-			var buid: String = "b_%d" % uid_seq
+	if has_explicit_acts:
+		var act_slot_cursors: Dictionary = {}
+		for b_dict: Dictionary in beats:
+			var raw_act: int = int(b_dict.get("act", -1))
+			var cur_act: int = clampi(raw_act if raw_act >= 0 else start_act, 0, act_count - 1)
+			var slot_cursor: int = int(act_slot_cursors.get(cur_act, 0))
+			var placement: Dictionary = _find_next_free_cell_in_act(
+				cells, cur_act, slot_cursor, cols, rows
+			)
+			rows = int(placement["rows"])
+			act_slot_cursors[cur_act] = int(placement["next_slot"])
+			_write_imported_beat_cell(
+				project, chapter, cells, beat_scripts, ch_id,
+				str(placement["coord"]), b_dict, "b_%d" % uid_seq, added
+			)
 			uid_seq += 1
-			var b_body: String = str(b_dict.get("body", "")).strip_edges()
-			var b_title: String = str(b_dict.get("title", "Scene %d" % (added + 1))).strip_edges()
-			if b_title.is_empty():
-				b_title = "Scene %d" % (added + 1)
-			var raw_seq: String = str(b_dict.get("seq_code", "")).strip_edges()
-			var use_seq: String = ""
-			if not raw_seq.is_empty():
-				var vres: Dictionary = validate_seq_code(raw_seq, chapter)
-				if bool(vres.get("valid", false)):
-					use_seq = str(vres.get("normalized", ""))
-			cells[coord] = {
-				"beat_uid": buid,
-				"seq_code": use_seq,
-				"custom_title": b_title,
-				"beat_ids": [],
-				"synopsis": "",
-				"notes": "",
-				"color_tag": "",
-				"locked": false
-			}
-			if not ch_id.is_empty() and not b_body.is_empty():
-				beat_scripts["%s::%s" % [ch_id, buid]] = b_body
-			slot_cursor += 1
 			added += 1
+	else:
+		var avail_acts: int = maxi(1, act_count - start_act)
+		var act_quotas: Array[int] = compute_act_beat_counts(beats.size(), avail_acts)
+		var beat_idx: int = 0
+		for act_offset: int in range(avail_acts):
+			var quota: int = act_quotas[act_offset]
+			if quota <= 0:
+				continue
+			var cur_act: int = start_act + act_offset
+			var slot_cursor: int = start_slot if act_offset == 0 else 0
+			for _q: int in range(quota):
+				var b_dict: Dictionary = beats[beat_idx]
+				beat_idx += 1
+				var placement: Dictionary = _find_next_free_cell_in_act(
+					cells, cur_act, slot_cursor, cols, rows
+				)
+				rows = int(placement["rows"])
+				slot_cursor = int(placement["next_slot"])
+				_write_imported_beat_cell(
+					project, chapter, cells, beat_scripts, ch_id,
+					str(placement["coord"]), b_dict, "b_%d" % uid_seq, added
+				)
+				uid_seq += 1
+				added += 1
+	mat["act_count"] = act_count
 	mat["rows"] = rows
 	var slot_counts: Array[int] = []
 	for _a: int in range(act_count):
@@ -3295,6 +3336,70 @@ static func _append_beats_to_chapter(
 	mat["act_slot_counts"] = slot_counts
 	project["beat_uid_seq"] = uid_seq
 	return added
+
+
+## Finds the next unfilled matrix coordinate in `act_idx`, expanding `rows` if needed.
+static func _find_next_free_cell_in_act(
+	cells: Dictionary,
+	act_idx: int,
+	slot_cursor: int,
+	cols: int,
+	rows: int
+) -> Dictionary:
+	var cursor: int = slot_cursor
+	var r_idx: int = cursor / cols
+	var c_idx: int = cursor % cols
+	var coord: String = "a%d_r%d_c%d" % [act_idx, r_idx, c_idx]
+	while cells.has(coord) and is_cell_filled(cells[coord] as Dictionary):
+		cursor += 1
+		r_idx = cursor / cols
+		c_idx = cursor % cols
+		coord = "a%d_r%d_c%d" % [act_idx, r_idx, c_idx]
+	var out_rows: int = maxi(rows, r_idx + 1)
+	return {"coord": coord, "next_slot": cursor + 1, "rows": out_rows}
+
+
+## Populates one imported matrix cell with synopsis, entity tags, and optional beat script body.
+static func _write_imported_beat_cell(
+	project: Dictionary,
+	chapter: Dictionary,
+	cells: Dictionary,
+	beat_scripts: Dictionary,
+	ch_id: String,
+	coord: String,
+	b_dict: Dictionary,
+	buid: String,
+	added_idx: int
+) -> void:
+	var b_body: String = str(b_dict.get("body", "")).strip_edges()
+	var b_synopsis: String = str(b_dict.get("synopsis", "")).strip_edges()
+	var b_title: String = str(b_dict.get("title", "Scene %d" % (added_idx + 1))).strip_edges()
+	if b_title.is_empty():
+		b_title = "Scene %d" % (added_idx + 1)
+	var raw_seq: String = str(b_dict.get("seq_code", "")).strip_edges()
+	var use_seq: String = ""
+	if not raw_seq.is_empty():
+		var vres: Dictionary = validate_seq_code(raw_seq, chapter)
+		if bool(vres.get("valid", false)):
+			use_seq = str(vres.get("normalized", ""))
+	var raw_tags_var: Variant = b_dict.get("tag_lines")
+	var raw_tag_lines: Array = raw_tags_var if raw_tags_var is Array else []
+	var entity_tags: Dictionary = EntityRegistryCls.resolve_tag_lines_to_entity_tags(
+		project, raw_tag_lines
+	)
+	cells[coord] = {
+		"beat_uid": buid,
+		"seq_code": use_seq,
+		"custom_title": b_title,
+		"beat_ids": [],
+		"synopsis": b_synopsis,
+		"notes": "",
+		"entity_tags": entity_tags,
+		"color_tag": "",
+		"locked": false
+	}
+	if not ch_id.is_empty() and not b_body.is_empty():
+		beat_scripts["%s::%s" % [ch_id, buid]] = b_body
 
 
 ## Extracts the `script.title_page` dictionary from a project.
