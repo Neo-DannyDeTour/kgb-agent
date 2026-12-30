@@ -294,6 +294,7 @@ static func _test_screenplay_steering_and_replace(
 	if note_edit != null:
 		note_edit.text = "Use stark handheld framing and whisper-quiet tension."
 		sc.call(&"_on_steering_note_changed", note_edit.text)
+		sc.call(&"_on_steering_debounce_timeout")
 	check_fn.call(
 		drawer != null and drawer.visible
 		and preview_edit != null
