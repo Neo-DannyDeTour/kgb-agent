@@ -38,8 +38,36 @@ const STATUS_OK: Color = Color(0.203922, 0.827451, 0.600000, 1.0)
 ## Status amber (`#F59E0B`).
 const STATUS_WARN: Color = Color(0.960784, 0.619608, 0.043137, 1.0)
 
-## Status red (`#EF4444`).
-const STATUS_ERR: Color = Color(0.937255, 0.266667, 0.266667, 1.0)
+## Status red (`#FC8181`, >= 4.5:1 on solid and Glass Mode button normal/hover fills).
+const STATUS_ERR: Color = Color(0.988235, 0.505882, 0.505882, 1.0)
+
+## Glass Mode diagonal gradient midpoint (`#14182A`).
+const GLASS_BACKDROP_MID: Color = Color(0.078431, 0.094118, 0.164706, 1.0)
+
+## Glass Mode dimmed translucent border (>= 3.0:1 composited over `GLASS_BACKDROP_MID`).
+const GLASS_BORDER_DIM: Color = Color(0.78, 0.84, 0.94, 0.44)
+
+## Glass Mode primary translucent border (>= 3.0:1 composited over `GLASS_BACKDROP_MID`).
+const GLASS_BORDER: Color = Color(0.82, 0.88, 0.98, 0.50)
+
+## Glass Mode elevated popup border (>= 3.0:1 composited over `GLASS_BACKDROP_MID`).
+const GLASS_BORDER_POPUP: Color = Color(0.85, 0.90, 1.0, 0.56)
+
+## Glass Mode highlighted hover/selected border (>= 3.0:1 composited over `GLASS_BACKDROP_MID`).
+const GLASS_BORDER_HIGHLIGHT: Color = Color(0.50, 0.72, 1.0, 0.82)
+
+## Glass Mode translucent surface fills.
+const GLASS_BG_PANEL: Color = Color(0.086, 0.106, 0.149, 0.74)
+const GLASS_BG_BASE: Color = Color(0.055, 0.071, 0.102, 0.76)
+const GLASS_BG_TAB_PANEL: Color = Color(0.055, 0.071, 0.102, 0.72)
+const GLASS_BG_READ_ONLY: Color = Color(0.075, 0.094, 0.133, 0.68)
+const GLASS_BG_BTN_NORMAL: Color = Color(0.133, 0.165, 0.224, 0.72)
+const GLASS_BG_BTN_HOVER: Color = Color(0.196, 0.247, 0.341, 0.84)
+const GLASS_BG_BTN_PRESSED: Color = Color(0.161, 0.384, 0.800, 0.86)
+const GLASS_BG_BTN_DISABLED: Color = Color(0.086, 0.106, 0.141, 0.50)
+const GLASS_BG_POPUP: Color = Color(0.094, 0.118, 0.165, 0.86)
+const GLASS_BG_POPUP_HOVER: Color = Color(0.161, 0.384, 0.800, 0.84)
+const GLASS_BG_TOPBAR: Color = Color(0.075, 0.094, 0.137, 0.78)
 
 ## Ordered cross-platform monospace fallback stack with full Latin and Cyrillic coverage.
 const MONOSPACE_FONT_NAMES: Array[String] = [
@@ -83,8 +111,21 @@ static func build_dark_pro_theme() -> Theme:
 		theme.set_color(&"font_color", btn_type, TEXT_PRIMARY)
 		theme.set_color(&"font_hover_color", btn_type, TEXT_PRIMARY)
 		theme.set_color(&"font_pressed_color", btn_type, TEXT_PRIMARY)
+		theme.set_color(&"font_hover_pressed_color", btn_type, TEXT_PRIMARY)
 		theme.set_color(&"font_focus_color", btn_type, TEXT_PRIMARY)
 		theme.set_color(&"font_disabled_color", btn_type, TEXT_MUTED)
+
+	var nav_normal: StyleBoxFlat = make_flat_box(BG_ELEVATED, BORDER, 4, 5, 6)
+	var nav_hover: StyleBoxFlat = make_flat_box(BG_HOVER, ACCENT, 4, 5, 6)
+	var nav_pressed: StyleBoxFlat = make_flat_box(ACCENT_PRESSED, ACCENT, 4, 5, 6)
+	var nav_disabled: StyleBoxFlat = make_flat_box(BG_PANEL, BORDER, 4, 5, 6)
+	theme.set_type_variation(&"NavButton", &"Button")
+	theme.set_stylebox(&"normal", &"NavButton", nav_normal)
+	theme.set_stylebox(&"hover", &"NavButton", nav_hover)
+	theme.set_stylebox(&"pressed", &"NavButton", nav_pressed)
+	theme.set_stylebox(&"hover_pressed", &"NavButton", nav_pressed)
+	theme.set_stylebox(&"disabled", &"NavButton", nav_disabled)
+	theme.set_stylebox(&"focus", &"NavButton", btn_focus)
 
 	var check_normal: StyleBoxFlat = _make_check_style(Color(0.0, 0.0, 0.0, 0.0), false)
 	var check_hover: StyleBoxFlat = _make_check_style(Color(1.0, 1.0, 1.0, 0.06), true)
@@ -251,40 +292,39 @@ static func apply_glass_mode(theme: Theme, enabled: bool) -> void:
 		return
 	var prev_block: bool = theme.is_blocking_signals()
 	theme.set_block_signals(true)
+	if theme.has_stylebox(&"embedded_border", &"Window"):
+		theme.clear_stylebox(&"embedded_border", &"Window")
+	if theme.has_stylebox(&"embedded_unfocused_border", &"Window"):
+		theme.clear_stylebox(&"embedded_unfocused_border", &"Window")
+	theme.set_type_variation(&"NavButton", &"Button")
 	if enabled:
-		var spec_border: Color = Color(1.0, 1.0, 1.0, 0.14)
-		var spec_border_dim: Color = Color(1.0, 1.0, 1.0, 0.08)
-		var spec_border_hi: Color = Color(0.45, 0.68, 1.0, 0.58)
-		var panel_box: StyleBoxFlat = make_flat_box(
-			Color(0.086, 0.106, 0.149, 0.74), spec_border, 8, 10, 8
-		)
-		var base_box: StyleBoxFlat = make_flat_box(
-			Color(0.055, 0.071, 0.102, 0.76), spec_border, 5, 8, 6
-		)
-		var ro_box: StyleBoxFlat = make_flat_box(
-			Color(0.075, 0.094, 0.133, 0.68), spec_border_dim, 5, 8, 6
-		)
-		var btn_normal: StyleBoxFlat = make_flat_box(
-			Color(0.133, 0.165, 0.224, 0.72), spec_border, 5, 10, 6
-		)
+		var panel_box: StyleBoxFlat = make_flat_box(GLASS_BG_PANEL, GLASS_BORDER, 8, 10, 8)
+		var base_box: StyleBoxFlat = make_flat_box(GLASS_BG_BASE, GLASS_BORDER, 5, 8, 6)
+		var ro_box: StyleBoxFlat = make_flat_box(GLASS_BG_READ_ONLY, GLASS_BORDER_DIM, 5, 8, 6)
+		var btn_normal: StyleBoxFlat = make_flat_box(GLASS_BG_BTN_NORMAL, GLASS_BORDER, 5, 10, 6)
 		var btn_hover: StyleBoxFlat = make_flat_box(
-			Color(0.196, 0.247, 0.341, 0.84), spec_border_hi, 5, 10, 6
+			GLASS_BG_BTN_HOVER, GLASS_BORDER_HIGHLIGHT, 5, 10, 6
 		)
-		var btn_pressed: StyleBoxFlat = make_flat_box(
-			Color(0.161, 0.384, 0.800, 0.86), ACCENT, 5, 10, 6
-		)
+		var btn_pressed: StyleBoxFlat = make_flat_box(GLASS_BG_BTN_PRESSED, ACCENT, 5, 10, 6)
 		var btn_disabled: StyleBoxFlat = make_flat_box(
-			Color(0.086, 0.106, 0.141, 0.50), spec_border_dim, 5, 10, 6
+			GLASS_BG_BTN_DISABLED, GLASS_BORDER_DIM, 5, 10, 6
 		)
-		var popup_box: StyleBoxFlat = make_flat_box(
-			Color(0.094, 0.118, 0.165, 0.86), Color(1.0, 1.0, 1.0, 0.16), 6, 6, 6
+		var nav_normal: StyleBoxFlat = make_flat_box(GLASS_BG_BTN_NORMAL, GLASS_BORDER, 5, 5, 6)
+		var nav_hover: StyleBoxFlat = make_flat_box(
+			GLASS_BG_BTN_HOVER, GLASS_BORDER_HIGHLIGHT, 5, 5, 6
 		)
-		var popup_hover: StyleBoxFlat = make_flat_box(
-			Color(0.161, 0.384, 0.800, 0.84), ACCENT, 4, 6, 4
+		var nav_pressed: StyleBoxFlat = make_flat_box(GLASS_BG_BTN_PRESSED, ACCENT, 5, 5, 6)
+		var nav_disabled: StyleBoxFlat = make_flat_box(
+			GLASS_BG_BTN_DISABLED, GLASS_BORDER_DIM, 5, 5, 6
 		)
-		var win_border: StyleBoxFlat = make_flat_box(
-			Color(0.086, 0.106, 0.153, 0.88), Color(1.0, 1.0, 1.0, 0.16), 8, 8, 8
+		var popup_box: StyleBoxFlat = make_flat_box(GLASS_BG_POPUP, GLASS_BORDER_POPUP, 6, 6, 6)
+		var popup_hover: StyleBoxFlat = make_flat_box(GLASS_BG_POPUP_HOVER, ACCENT, 4, 6, 4)
+		var tab_panel: StyleBoxFlat = make_flat_box(GLASS_BG_TAB_PANEL, GLASS_BORDER, 6, 8, 8)
+		var tab_sel: StyleBoxFlat = make_flat_box(
+			GLASS_BG_BTN_NORMAL, GLASS_BORDER_HIGHLIGHT, 5, 12, 6
 		)
+		var tab_unsel: StyleBoxFlat = make_flat_box(GLASS_BG_PANEL, GLASS_BORDER_DIM, 5, 12, 6)
+		var tab_hov: StyleBoxFlat = make_flat_box(GLASS_BG_BTN_HOVER, GLASS_BORDER, 5, 12, 6)
 		theme.set_stylebox(&"panel", &"PanelContainer", panel_box)
 		theme.set_stylebox(&"panel", &"Panel", panel_box)
 		for btn_type: StringName in [&"Button", &"OptionButton", &"MenuButton"]:
@@ -292,14 +332,22 @@ static func apply_glass_mode(theme: Theme, enabled: bool) -> void:
 			theme.set_stylebox(&"hover", btn_type, btn_hover)
 			theme.set_stylebox(&"pressed", btn_type, btn_pressed)
 			theme.set_stylebox(&"disabled", btn_type, btn_disabled)
+		theme.set_stylebox(&"normal", &"NavButton", nav_normal)
+		theme.set_stylebox(&"hover", &"NavButton", nav_hover)
+		theme.set_stylebox(&"pressed", &"NavButton", nav_pressed)
+		theme.set_stylebox(&"hover_pressed", &"NavButton", nav_pressed)
+		theme.set_stylebox(&"disabled", &"NavButton", nav_disabled)
 		for edit_type: StringName in [&"LineEdit", &"TextEdit", &"CodeEdit"]:
 			theme.set_stylebox(&"normal", edit_type, base_box)
 			theme.set_stylebox(&"read_only", edit_type, ro_box)
+		for tab_type: StringName in [&"TabContainer", &"TabBar"]:
+			theme.set_stylebox(&"panel", tab_type, tab_panel)
+			theme.set_stylebox(&"tab_selected", tab_type, tab_sel)
+			theme.set_stylebox(&"tab_unselected", tab_type, tab_unsel)
+			theme.set_stylebox(&"tab_hovered", tab_type, tab_hov)
 		theme.set_stylebox(&"panel", &"PopupMenu", popup_box)
 		theme.set_stylebox(&"panel", &"PopupPanel", popup_box)
 		theme.set_stylebox(&"hover", &"PopupMenu", popup_hover)
-		theme.set_stylebox(&"embedded_border", &"Window", win_border)
-		theme.set_stylebox(&"embedded_unfocused_border", &"Window", win_border)
 	else:
 		var solid_panel: StyleBoxFlat = make_flat_box(BG_PANEL, BORDER, 6, 10, 8)
 		var solid_base: StyleBoxFlat = make_flat_box(BG_BASE, BORDER, 4, 8, 6)
@@ -307,8 +355,16 @@ static func apply_glass_mode(theme: Theme, enabled: bool) -> void:
 		var solid_btn_hover: StyleBoxFlat = make_flat_box(BG_HOVER, ACCENT, 4, 10, 6)
 		var solid_btn_pressed: StyleBoxFlat = make_flat_box(ACCENT_PRESSED, ACCENT, 4, 10, 6)
 		var solid_btn_disabled: StyleBoxFlat = make_flat_box(BG_PANEL, BORDER, 4, 10, 6)
+		var solid_nav_normal: StyleBoxFlat = make_flat_box(BG_ELEVATED, BORDER, 4, 5, 6)
+		var solid_nav_hover: StyleBoxFlat = make_flat_box(BG_HOVER, ACCENT, 4, 5, 6)
+		var solid_nav_pressed: StyleBoxFlat = make_flat_box(ACCENT_PRESSED, ACCENT, 4, 5, 6)
+		var solid_nav_disabled: StyleBoxFlat = make_flat_box(BG_PANEL, BORDER, 4, 5, 6)
 		var solid_popup: StyleBoxFlat = make_flat_box(BG_ELEVATED, BORDER, 4, 6, 6)
 		var solid_popup_hover: StyleBoxFlat = make_flat_box(ACCENT_PRESSED, ACCENT, 3, 6, 4)
+		var solid_tab_panel: StyleBoxFlat = make_flat_box(BG_BASE, BORDER, 4, 8, 8)
+		var solid_tab_sel: StyleBoxFlat = make_flat_box(BG_ELEVATED, ACCENT, 4, 12, 6)
+		var solid_tab_unsel: StyleBoxFlat = make_flat_box(BG_PANEL, BORDER, 4, 12, 6)
+		var solid_tab_hov: StyleBoxFlat = make_flat_box(BG_HOVER, BORDER, 4, 12, 6)
 		theme.set_stylebox(&"panel", &"PanelContainer", solid_panel)
 		theme.set_stylebox(&"panel", &"Panel", solid_panel)
 		for btn_type: StringName in [&"Button", &"OptionButton", &"MenuButton"]:
@@ -316,14 +372,22 @@ static func apply_glass_mode(theme: Theme, enabled: bool) -> void:
 			theme.set_stylebox(&"hover", btn_type, solid_btn_hover)
 			theme.set_stylebox(&"pressed", btn_type, solid_btn_pressed)
 			theme.set_stylebox(&"disabled", btn_type, solid_btn_disabled)
+		theme.set_stylebox(&"normal", &"NavButton", solid_nav_normal)
+		theme.set_stylebox(&"hover", &"NavButton", solid_nav_hover)
+		theme.set_stylebox(&"pressed", &"NavButton", solid_nav_pressed)
+		theme.set_stylebox(&"hover_pressed", &"NavButton", solid_nav_pressed)
+		theme.set_stylebox(&"disabled", &"NavButton", solid_nav_disabled)
 		for edit_type: StringName in [&"LineEdit", &"TextEdit", &"CodeEdit"]:
 			theme.set_stylebox(&"normal", edit_type, solid_base)
 			theme.set_stylebox(&"read_only", edit_type, solid_panel)
+		for tab_type: StringName in [&"TabContainer", &"TabBar"]:
+			theme.set_stylebox(&"panel", tab_type, solid_tab_panel)
+			theme.set_stylebox(&"tab_selected", tab_type, solid_tab_sel)
+			theme.set_stylebox(&"tab_unselected", tab_type, solid_tab_unsel)
+			theme.set_stylebox(&"tab_hovered", tab_type, solid_tab_hov)
 		theme.set_stylebox(&"panel", &"PopupMenu", solid_popup)
 		theme.set_stylebox(&"panel", &"PopupPanel", solid_popup)
 		theme.set_stylebox(&"hover", &"PopupMenu", solid_popup_hover)
-		theme.set_stylebox(&"embedded_border", &"Window", solid_panel)
-		theme.set_stylebox(&"embedded_unfocused_border", &"Window", solid_panel)
 	theme.set_block_signals(prev_block)
 	if not prev_block:
 		theme.emit_changed()
@@ -335,7 +399,7 @@ static func make_glass_backdrop_texture() -> GradientTexture2D:
 	grad.offsets = PackedFloat32Array([0.0, 0.48, 1.0])
 	grad.colors = PackedColorArray([
 		Color(0.055, 0.075, 0.129, 1.0),
-		Color(0.078, 0.094, 0.165, 1.0),
+		GLASS_BACKDROP_MID,
 		Color(0.047, 0.059, 0.102, 1.0)
 	])
 	var tex: GradientTexture2D = GradientTexture2D.new()
@@ -351,16 +415,10 @@ static func make_glass_backdrop_texture() -> GradientTexture2D:
 ## Builds a frosted top-bar [StyleBoxFlat] when `glass_enabled` is true, else solid dark pro.
 static func make_topbar_style(glass_enabled: bool) -> StyleBoxFlat:
 	var box: StyleBoxFlat = StyleBoxFlat.new()
-	box.bg_color = (
-		Color(0.075, 0.094, 0.137, 0.78)
-		if glass_enabled
-		else Color(0.086275, 0.101961, 0.125490, 1.0)
-	)
+	box.bg_color = GLASS_BG_TOPBAR if glass_enabled else BG_PANEL
 	box.border_width_bottom = 1
 	box.border_color = (
-		Color(1.0, 1.0, 1.0, 0.14)
-		if glass_enabled
-		else Color(0.164706, 0.192157, 0.239216, 1.0)
+		GLASS_BORDER if glass_enabled else Color(0.164706, 0.192157, 0.239216, 1.0)
 	)
 	return box
 

@@ -385,6 +385,70 @@ corner_radius_bottom_right = 3
 corner_radius_bottom_left = 3
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_f8s1e"]
+content_margin_left = 5.0
+content_margin_top = 6.0
+content_margin_right = 5.0
+content_margin_bottom = 6.0
+bg_color = Color(0.086275, 0.101961, 0.12549, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.392157, 0.439216, 0.509804, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_cr2m2"]
+content_margin_left = 5.0
+content_margin_top = 6.0
+content_margin_right = 5.0
+content_margin_bottom = 6.0
+bg_color = Color(0.141176, 0.168627, 0.211765, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.301961, 0.545098, 1, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btrqg"]
+content_margin_left = 5.0
+content_margin_top = 6.0
+content_margin_right = 5.0
+content_margin_bottom = 6.0
+bg_color = Color(0.160784, 0.384314, 0.8, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.301961, 0.545098, 1, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_gl0bo"]
+content_margin_left = 5.0
+content_margin_top = 6.0
+content_margin_right = 5.0
+content_margin_bottom = 6.0
+bg_color = Color(0.117647, 0.141176, 0.176471, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.392157, 0.439216, 0.509804, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_lcb7c"]
 content_margin_left = 6.0
 content_margin_top = 4.0
 content_margin_right = 6.0
@@ -400,7 +464,7 @@ corner_radius_top_right = 3
 corner_radius_bottom_right = 3
 corner_radius_bottom_left = 3
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_cr2m2"]
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_jvvfg"]
 content_margin_left = 6.0
 content_margin_top = 6.0
 content_margin_right = 6.0
@@ -416,7 +480,7 @@ corner_radius_top_right = 4
 corner_radius_bottom_right = 4
 corner_radius_bottom_left = 4
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_btrqg"]
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_khwik"]
 content_margin_left = 2.0
 content_margin_top = 2.0
 content_margin_right = 2.0
@@ -432,20 +496,20 @@ corner_radius_top_right = 4
 corner_radius_bottom_right = 4
 corner_radius_bottom_left = 4
 
-[sub_resource type="SystemFont" id="SystemFont_gl0bo"]
+[sub_resource type="SystemFont" id="SystemFont_5o4pj"]
 font_names = PackedStringArray("Courier Prime", "JetBrains Mono", "Cascadia Mono", "DejaVu Sans Mono", "Liberation Mono", "Menlo", "Consolas", "monospace")
 font_weight = 700
 
-[sub_resource type="SystemFont" id="SystemFont_lcb7c"]
+[sub_resource type="SystemFont" id="SystemFont_vs1vf"]
 font_names = PackedStringArray("Courier Prime", "JetBrains Mono", "Cascadia Mono", "DejaVu Sans Mono", "Liberation Mono", "Menlo", "Consolas", "monospace")
 font_italic = true
 font_weight = 700
 
-[sub_resource type="SystemFont" id="SystemFont_jvvfg"]
+[sub_resource type="SystemFont" id="SystemFont_5ergp"]
 font_names = PackedStringArray("Courier Prime", "JetBrains Mono", "Cascadia Mono", "DejaVu Sans Mono", "Liberation Mono", "Menlo", "Consolas", "monospace")
 font_italic = true
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_khwik"]
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_vj4sg"]
 content_margin_left = 8.0
 content_margin_top = 8.0
 content_margin_right = 8.0
@@ -461,7 +525,7 @@ corner_radius_top_right = 4
 corner_radius_bottom_right = 4
 corner_radius_bottom_left = 4
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_5o4pj"]
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_jwhkw"]
 content_margin_left = 12.0
 content_margin_top = 6.0
 content_margin_right = 12.0
@@ -482,7 +546,7 @@ expand_margin_top = 1.0
 expand_margin_right = 1.0
 expand_margin_bottom = 1.0
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_vs1vf"]
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_u2c1w"]
 content_margin_left = 12.0
 content_margin_top = 6.0
 content_margin_right = 12.0
@@ -498,7 +562,7 @@ corner_radius_top_right = 4
 corner_radius_bottom_right = 4
 corner_radius_bottom_left = 4
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_5ergp"]
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hkois"]
 content_margin_left = 12.0
 content_margin_top = 6.0
 content_margin_right = 12.0
@@ -514,7 +578,7 @@ corner_radius_top_right = 4
 corner_radius_bottom_right = 4
 corner_radius_bottom_left = 4
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_vj4sg"]
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_rug2g"]
 content_margin_left = 12.0
 content_margin_top = 6.0
 content_margin_right = 12.0
@@ -530,7 +594,7 @@ corner_radius_top_right = 4
 corner_radius_bottom_right = 4
 corner_radius_bottom_left = 4
 
-[sub_resource type="StyleBoxLine" id="StyleBoxLine_jwhkw"]
+[sub_resource type="StyleBoxLine" id="StyleBoxLine_42nk3"]
 color = Color(0.392157, 0.439216, 0.509804, 1)
 vertical = true
 
@@ -540,6 +604,7 @@ Button/colors/font_color = Color(0.901961, 0.913725, 0.937255, 1)
 Button/colors/font_disabled_color = Color(0.607843, 0.639216, 0.690196, 1)
 Button/colors/font_focus_color = Color(0.901961, 0.913725, 0.937255, 1)
 Button/colors/font_hover_color = Color(0.901961, 0.913725, 0.937255, 1)
+Button/colors/font_hover_pressed_color = Color(0.901961, 0.913725, 0.937255, 1)
 Button/colors/font_pressed_color = Color(0.901961, 0.913725, 0.937255, 1)
 Button/styles/disabled = SubResource("StyleBoxFlat_gt0ci")
 Button/styles/focus = SubResource("StyleBoxFlat_4t8e6")
@@ -570,7 +635,7 @@ CheckButton/styles/hover = SubResource("StyleBoxFlat_ynctk")
 CheckButton/styles/hover_pressed = SubResource("StyleBoxFlat_ynctk")
 CheckButton/styles/normal = SubResource("StyleBoxFlat_fevar")
 CheckButton/styles/pressed = SubResource("StyleBoxFlat_fevar")
-CodeEdit/colors/brace_mismatch_color = Color(0.937255, 0.266667, 0.266667, 1)
+CodeEdit/colors/brace_mismatch_color = Color(0.988235, 0.505882, 0.505882, 1)
 CodeEdit/colors/caret_color = Color(0.301961, 0.545098, 1, 1)
 CodeEdit/colors/completion_background_color = Color(0.117647, 0.141176, 0.176471, 1)
 CodeEdit/colors/completion_existing_color = Color(0.301961, 0.545098, 1, 0.16)
@@ -614,16 +679,25 @@ MenuButton/colors/font_color = Color(0.901961, 0.913725, 0.937255, 1)
 MenuButton/colors/font_disabled_color = Color(0.607843, 0.639216, 0.690196, 1)
 MenuButton/colors/font_focus_color = Color(0.901961, 0.913725, 0.937255, 1)
 MenuButton/colors/font_hover_color = Color(0.901961, 0.913725, 0.937255, 1)
+MenuButton/colors/font_hover_pressed_color = Color(0.901961, 0.913725, 0.937255, 1)
 MenuButton/colors/font_pressed_color = Color(0.901961, 0.913725, 0.937255, 1)
 MenuButton/styles/disabled = SubResource("StyleBoxFlat_gt0ci")
 MenuButton/styles/focus = SubResource("StyleBoxFlat_4t8e6")
 MenuButton/styles/hover = SubResource("StyleBoxFlat_laiy6")
 MenuButton/styles/normal = SubResource("StyleBoxFlat_gx488")
 MenuButton/styles/pressed = SubResource("StyleBoxFlat_361h1")
+NavButton/base_type = &"Button"
+NavButton/styles/disabled = SubResource("StyleBoxFlat_f8s1e")
+NavButton/styles/focus = SubResource("StyleBoxFlat_4t8e6")
+NavButton/styles/hover = SubResource("StyleBoxFlat_cr2m2")
+NavButton/styles/hover_pressed = SubResource("StyleBoxFlat_btrqg")
+NavButton/styles/normal = SubResource("StyleBoxFlat_gl0bo")
+NavButton/styles/pressed = SubResource("StyleBoxFlat_btrqg")
 OptionButton/colors/font_color = Color(0.901961, 0.913725, 0.937255, 1)
 OptionButton/colors/font_disabled_color = Color(0.607843, 0.639216, 0.690196, 1)
 OptionButton/colors/font_focus_color = Color(0.901961, 0.913725, 0.937255, 1)
 OptionButton/colors/font_hover_color = Color(0.901961, 0.913725, 0.937255, 1)
+OptionButton/colors/font_hover_pressed_color = Color(0.901961, 0.913725, 0.937255, 1)
 OptionButton/colors/font_pressed_color = Color(0.901961, 0.913725, 0.937255, 1)
 OptionButton/styles/disabled = SubResource("StyleBoxFlat_gt0ci")
 OptionButton/styles/focus = SubResource("StyleBoxFlat_4t8e6")
@@ -634,37 +708,37 @@ Panel/styles/panel = SubResource("StyleBoxFlat_1hbuu")
 PanelContainer/styles/panel = SubResource("StyleBoxFlat_1hbuu")
 PopupMenu/colors/font_color = Color(0.901961, 0.913725, 0.937255, 1)
 PopupMenu/colors/font_hover_color = Color(0.901961, 0.913725, 0.937255, 1)
-PopupMenu/styles/hover = SubResource("StyleBoxFlat_f8s1e")
-PopupMenu/styles/panel = SubResource("StyleBoxFlat_cr2m2")
-PopupPanel/styles/panel = SubResource("StyleBoxFlat_cr2m2")
+PopupMenu/styles/hover = SubResource("StyleBoxFlat_lcb7c")
+PopupMenu/styles/panel = SubResource("StyleBoxFlat_jvvfg")
+PopupPanel/styles/panel = SubResource("StyleBoxFlat_jvvfg")
 ProgressBar/colors/font_color = Color(0.901961, 0.913725, 0.937255, 1)
-ProgressBar/styles/background = SubResource("StyleBoxFlat_btrqg")
+ProgressBar/styles/background = SubResource("StyleBoxFlat_khwik")
 ProgressBar/styles/fill = SubResource("StyleBoxFlat_q7mwk")
 RichTextLabel/colors/default_color = Color(0.901961, 0.913725, 0.937255, 1)
 RichTextLabel/styles/focus = SubResource("StyleBoxFlat_4xsc5")
 RichTextLabel/styles/normal = SubResource("StyleBoxFlat_2jo2q")
 ScreenplayPreview/base_type = &"RichTextLabel"
-ScreenplayPreview/fonts/bold_font = SubResource("SystemFont_gl0bo")
-ScreenplayPreview/fonts/bold_italics_font = SubResource("SystemFont_lcb7c")
-ScreenplayPreview/fonts/italics_font = SubResource("SystemFont_jvvfg")
+ScreenplayPreview/fonts/bold_font = SubResource("SystemFont_5o4pj")
+ScreenplayPreview/fonts/bold_italics_font = SubResource("SystemFont_vs1vf")
+ScreenplayPreview/fonts/italics_font = SubResource("SystemFont_5ergp")
 ScreenplayPreview/fonts/mono_font = SubResource("SystemFont_ik5r1")
 ScreenplayPreview/fonts/normal_font = SubResource("SystemFont_ik5r1")
 TabBar/colors/font_hovered_color = Color(0.901961, 0.913725, 0.937255, 1)
 TabBar/colors/font_selected_color = Color(0.901961, 0.913725, 0.937255, 1)
 TabBar/colors/font_unselected_color = Color(0.607843, 0.639216, 0.690196, 1)
-TabBar/styles/panel = SubResource("StyleBoxFlat_khwik")
-TabBar/styles/tab_focus = SubResource("StyleBoxFlat_5o4pj")
-TabBar/styles/tab_hovered = SubResource("StyleBoxFlat_vs1vf")
-TabBar/styles/tab_selected = SubResource("StyleBoxFlat_5ergp")
-TabBar/styles/tab_unselected = SubResource("StyleBoxFlat_vj4sg")
+TabBar/styles/panel = SubResource("StyleBoxFlat_vj4sg")
+TabBar/styles/tab_focus = SubResource("StyleBoxFlat_jwhkw")
+TabBar/styles/tab_hovered = SubResource("StyleBoxFlat_u2c1w")
+TabBar/styles/tab_selected = SubResource("StyleBoxFlat_hkois")
+TabBar/styles/tab_unselected = SubResource("StyleBoxFlat_rug2g")
 TabContainer/colors/font_hovered_color = Color(0.901961, 0.913725, 0.937255, 1)
 TabContainer/colors/font_selected_color = Color(0.901961, 0.913725, 0.937255, 1)
 TabContainer/colors/font_unselected_color = Color(0.607843, 0.639216, 0.690196, 1)
-TabContainer/styles/panel = SubResource("StyleBoxFlat_khwik")
-TabContainer/styles/tab_focus = SubResource("StyleBoxFlat_5o4pj")
-TabContainer/styles/tab_hovered = SubResource("StyleBoxFlat_vs1vf")
-TabContainer/styles/tab_selected = SubResource("StyleBoxFlat_5ergp")
-TabContainer/styles/tab_unselected = SubResource("StyleBoxFlat_vj4sg")
+TabContainer/styles/panel = SubResource("StyleBoxFlat_vj4sg")
+TabContainer/styles/tab_focus = SubResource("StyleBoxFlat_jwhkw")
+TabContainer/styles/tab_hovered = SubResource("StyleBoxFlat_u2c1w")
+TabContainer/styles/tab_selected = SubResource("StyleBoxFlat_hkois")
+TabContainer/styles/tab_unselected = SubResource("StyleBoxFlat_rug2g")
 TextEdit/colors/caret_color = Color(0.301961, 0.545098, 1, 1)
 TextEdit/colors/font_color = Color(0.901961, 0.913725, 0.937255, 1)
 TextEdit/colors/font_placeholder_color = Color(0.607843, 0.639216, 0.690196, 1)
@@ -681,4 +755,4 @@ VScrollBar/styles/grabber = SubResource("StyleBoxFlat_3du0x")
 VScrollBar/styles/grabber_highlight = SubResource("StyleBoxFlat_uwlmw")
 VScrollBar/styles/grabber_pressed = SubResource("StyleBoxFlat_q7mwk")
 VScrollBar/styles/scroll = SubResource("StyleBoxFlat_cjkqb")
-VSeparator/styles/separator = SubResource("StyleBoxLine_jwhkw")
+VSeparator/styles/separator = SubResource("StyleBoxLine_42nk3")
