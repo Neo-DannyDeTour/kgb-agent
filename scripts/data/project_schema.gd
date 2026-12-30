@@ -727,7 +727,8 @@ static func format_one_page_gdd_markdown(
 	var use_lang: String = "ru" if lang == "ru" else "en"
 	var is_ru: bool = (use_lang == "ru")
 	var norm: Dictionary = normalize_project(project)
-	var title: String = str(norm.get("title", "")).strip_edges()
+	var raw_title: String = str(norm.get("title", "")).strip_edges()
+	var title: String = raw_title
 	if title.is_empty():
 		title = "Без названия" if is_ru else "Untitled Project"
 	var lines: Array[String] = [
@@ -744,6 +745,7 @@ static func format_one_page_gdd_markdown(
 		lines.append("")
 		lines.append("## %s" % ("Замысел / Логлайн" if is_ru else "Premise / Logline"))
 		lines.append(premise)
+	_append_one_page_gdd_lines(lines, norm.get("one_page_gdd"), raw_title, is_ru)
 	_append_bible_gdd_lines(lines, norm.get("bible"), is_ru)
 	var entity_map: Dictionary = EntityRegistryCls.build_entity_map(norm)
 	for ch_var: Variant in chapters:
@@ -1187,6 +1189,11 @@ static func _normalize_script(script_var: Variant, fallback_title: String) -> Di
 	return out
 
 
+## Public helper normalizing `one_page_gdd` with valid orientation, meta, sections, and art refs.
+static func normalize_one_page_gdd(gdd_var: Variant, fallback_title: String = "") -> Dictionary:
+	return _normalize_one_page_gdd(gdd_var, fallback_title)
+
+
 ## Ensures `one_page_gdd` contains valid orientation, metadata, prose sections, and reference art.
 static func _normalize_one_page_gdd(gdd_var: Variant, fallback_title: String = "") -> Dictionary:
 	var out: Dictionary = make_default_one_page_gdd(fallback_title)
@@ -1234,6 +1241,86 @@ static func _normalize_one_page_gdd(gdd_var: Variant, fallback_title: String = "
 			})
 	out["reference_art"] = ref_out
 	return out
+
+
+## Appends structured `one_page_gdd` metadata, prose sections, and reference art to `lines`.
+static func _append_one_page_gdd_lines(
+	lines: Array[String],
+	gdd_var: Variant,
+	project_title: String,
+	is_ru: bool
+) -> void:
+	if not (gdd_var is Dictionary):
+		return
+	var gdd: Dictionary = gdd_var
+	var meta_var: Variant = gdd.get("meta")
+	var meta: Dictionary = meta_var if meta_var is Dictionary else {}
+	var game_name: String = str(meta.get("game_name", "")).strip_edges()
+	var other_meta_lines: Array[String] = []
+	for pair: Array in [
+		["tagline", "Слоган", "Tagline"],
+		["genre", "Жанр", "Genre"],
+		["art_style", "Арт-стиль", "Art Style"],
+		["platform", "Платформа", "Platform"],
+		["release_date", "Дата релиза", "Release Date"],
+		["price_scope", "Цена / Скоуп", "Price / Scope"]
+	]:
+		var val: String = str(meta.get(str(pair[0]), "")).strip_edges()
+		if not val.is_empty():
+			other_meta_lines.append("- **%s**: %s" % [str(pair[1] if is_ru else pair[2]), val])
+	var prose_sections: Array[Array] = []
+	for sec: Array in [
+		["executive_pitch", "Краткий питч", "Executive Pitch"],
+		["usps", "Уникальные особенности (USP)", "Unique Selling Points (USPs)"],
+		["core_loop", "Базовый игровой цикл", "Core Gameplay Loop"],
+		["mechanics_tools", "Механики и инструменты", "Mechanics & Tools"],
+		["locations_flow", "Локации и поток пространства", "Locations & Spatial Flow"],
+		["encounters_boss", "Столкновения и боссы", "Encounters & Bosses"],
+		["story_beats", "Сюжетные биты", "Story Beats"],
+		["objectives_agency", "Цели и свобода игрока", "Objectives & Player Agency"],
+		["presentation_scope", "Подача и скоуп", "Presentation & Scope"]
+	]:
+		var body: String = str(gdd.get(str(sec[0]), "")).strip_edges()
+		if not body.is_empty():
+			prose_sections.append([str(sec[1] if is_ru else sec[2]), body])
+	var ref_lines: Array[String] = []
+	var ref_var: Variant = gdd.get("reference_art")
+	if ref_var is Array:
+		for item_var: Variant in (ref_var as Array):
+			if not (item_var is Dictionary):
+				continue
+			var item: Dictionary = item_var
+			var r_title: String = str(item.get("title", "")).strip_edges()
+			var r_path: String = str(item.get("path_or_url", "")).strip_edges()
+			if not r_title.is_empty() and not r_path.is_empty():
+				ref_lines.append("- **%s**: %s" % [r_title, r_path])
+			elif not r_title.is_empty():
+				ref_lines.append("- %s" % r_title)
+			elif not r_path.is_empty():
+				ref_lines.append("- %s" % r_path)
+	var has_custom_name: bool = (
+		not game_name.is_empty() and game_name != project_title.strip_edges()
+	)
+	if (
+		not has_custom_name
+		and other_meta_lines.is_empty()
+		and prose_sections.is_empty()
+		and ref_lines.is_empty()
+	):
+		return
+	lines.append("")
+	lines.append("## %s" % ("Обзор One-Page GDD" if is_ru else "One-Page GDD Overview"))
+	if not game_name.is_empty():
+		lines.append("- **%s**: %s" % ["Название игры" if is_ru else "Game Name", game_name])
+	lines.append_array(other_meta_lines)
+	for sec_entry: Array in prose_sections:
+		lines.append("")
+		lines.append("### %s" % str(sec_entry[0]))
+		lines.append(str(sec_entry[1]))
+	if not ref_lines.is_empty():
+		lines.append("")
+		lines.append("### %s" % ("Референс-арт" if is_ru else "Reference Art"))
+		lines.append_array(ref_lines)
 
 
 ## Appends Game Bible Markdown lines (including bound Propp archetypes) to `lines`.

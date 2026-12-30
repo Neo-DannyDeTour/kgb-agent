@@ -671,6 +671,9 @@ func _collect_merged_lore_dict() -> Dictionary:
 		"entities": EntityRegistryCls.get_entities(_project),
 		"propp_archetypes": ProppStudioHelperCls.collect_archetypes_from_ui(_propp_ui),
 		"propp": ProjectSchemaCls.normalize_chapter_propp(ch.get("propp")),
+		"one_page_gdd": ProjectSchemaCls.normalize_one_page_gdd(
+			_project.get("one_page_gdd"), str(_project.get("title", ""))
+		),
 		"chapter_title": str(ch.get("title", "")),
 		"story_mission": _story_mission_edit.text,
 		"prior_chapters_continuity": ChapterContinuityCls.build_prior_chapters_recap(

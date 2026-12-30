@@ -3202,7 +3202,15 @@ static func _make_import_chapter(ch_num: int, title: String) -> Dictionary:
 		"propp": {"formula_string": "", "moves": [], "tokens": []},
 		"prompt_text": "",
 		"story_text": "",
-		"ref_board": {"view_offset": [0.0, 0.0], "zoom": 1.0, "images": [], "media_refs": [], "groups": []}
+		"ref_board": {
+			"view_offset": [0.0, 0.0],
+			"zoom": 1.0,
+			"images": [],
+			"media_refs": [],
+			"groups": [],
+			"links": [],
+			"notes": []
+		}
 	}
 
 
