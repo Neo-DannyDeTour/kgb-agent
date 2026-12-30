@@ -881,6 +881,11 @@ static func _normalize_propp_token_list(tokens_var: Variant) -> Array:
 	return out
 
 
+## Public wrapper normalizing `bible` with all expected V2 prose keys, `entities`, and Propp.
+static func normalize_bible(bible_var: Variant, project: Dictionary = {}) -> Dictionary:
+	return _normalize_bible(bible_var, project)
+
+
 ## Ensures `bible` has all expected V2 prose keys, `strict_user_lore`, `entities`, and Propp.
 static func _normalize_bible(bible_var: Variant, project: Dictionary = {}) -> Dictionary:
 	var out: Dictionary = make_default_bible()
@@ -1185,6 +1190,11 @@ static func _normalize_script(script_var: Variant, fallback_title: String) -> Di
 		if bs_var is Dictionary:
 			out["beat_scripts"] = bs_var
 	return out
+
+
+## Public wrapper normalizing `one_page_gdd` orientation, metadata, prose sections, and art.
+static func normalize_one_page_gdd(gdd_var: Variant, fallback_title: String = "") -> Dictionary:
+	return _normalize_one_page_gdd(gdd_var, fallback_title)
 
 
 ## Ensures `one_page_gdd` contains valid orientation, metadata, prose sections, and reference art.

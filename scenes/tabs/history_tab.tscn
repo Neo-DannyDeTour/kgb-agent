@@ -185,6 +185,16 @@ layout_mode = 2
 disabled = true
 text = "Restore Chapter"
 
+[node name="RestoreBibleBtn" type="Button" parent="RootVBox/MainSplit/InspectorPanel/InspectorVBox/RestoreRow"]
+layout_mode = 2
+disabled = true
+text = "Restore Bible"
+
+[node name="RestoreGddBtn" type="Button" parent="RootVBox/MainSplit/InspectorPanel/InspectorVBox/RestoreRow"]
+layout_mode = 2
+disabled = true
+text = "Restore GDD"
+
 [node name="RestoreScriptBtn" type="Button" parent="RootVBox/MainSplit/InspectorPanel/InspectorVBox/RestoreRow"]
 layout_mode = 2
 disabled = true

@@ -1119,6 +1119,10 @@ func restore_beat_from_history(snapshot_index: int, chapter_id: String, beat_uid
 func restore_chapter_from_history(snapshot_index: int, chapter_id: String) -> bool:
 	if chapter_id.is_empty(): return false
 	return _restore_from_history(snapshot_index, "chapter", chapter_id, "")
+func restore_bible_from_history(snapshot_index: int) -> bool:
+	return _restore_from_history(snapshot_index, "bible", "", "")
+func restore_gdd_from_history(snapshot_index: int) -> bool:
+	return _restore_from_history(snapshot_index, "gdd", "", "")
 func restore_screenplay_from_history(snapshot_index: int) -> bool:
 	return _restore_from_history(snapshot_index, "script", "", "")
 func restore_full_from_history(snapshot_index: int) -> bool:

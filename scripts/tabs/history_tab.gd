@@ -53,6 +53,22 @@ const _HISTORY_LABEL_PATTERNS: Array[Dictionary] = [
 		]
 	},
 	{
+		"key": "history_restore_bible_label_fmt",
+		"arg_types": ["int"],
+		"patterns": [
+			"^Restore Game Bible \\(snapshot #(\\d+)\\)$",
+			"^Восстановление Библии игры \\(снимок #(\\d+)\\)$"
+		]
+	},
+	{
+		"key": "history_restore_gdd_label_fmt",
+		"arg_types": ["int"],
+		"patterns": [
+			"^Restore One-Page GDD \\(snapshot #(\\d+)\\)$",
+			"^Восстановление 1-стр\\. GDD \\(снимок #(\\d+)\\)$"
+		]
+	},
+	{
 		"key": "history_restore_script_label_fmt",
 		"arg_types": ["int"],
 		"patterns": [
@@ -173,6 +189,16 @@ const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
 	$RootVBox/MainSplit/InspectorPanel/InspectorVBox/RestoreRow/RestoreChapterBtn
 )
 
+## Button restoring only the Game Bible from `_selected_index`.
+@onready var _restore_bible_btn: Button = (
+	$RootVBox/MainSplit/InspectorPanel/InspectorVBox/RestoreRow/RestoreBibleBtn
+)
+
+## Button restoring only the One-Page GDD from `_selected_index`.
+@onready var _restore_gdd_btn: Button = (
+	$RootVBox/MainSplit/InspectorPanel/InspectorVBox/RestoreRow/RestoreGddBtn
+)
+
 ## Button restoring only the screenplay section from `_selected_index`.
 @onready var _restore_script_btn: Button = (
 	$RootVBox/MainSplit/InspectorPanel/InspectorVBox/RestoreRow/RestoreScriptBtn
@@ -205,6 +231,8 @@ func _ready() -> void:
 	_changed_beats_list.item_selected.connect(_on_changed_beat_selected)
 	_restore_beat_btn.pressed.connect(_on_restore_beat_pressed)
 	_restore_chapter_btn.pressed.connect(_on_restore_chapter_pressed)
+	_restore_bible_btn.pressed.connect(_on_restore_bible_pressed)
+	_restore_gdd_btn.pressed.connect(_on_restore_gdd_pressed)
 	_restore_script_btn.pressed.connect(_on_restore_script_pressed)
 	_restore_full_btn.pressed.connect(_on_restore_full_pressed)
 
@@ -258,6 +286,7 @@ func _verify_invariants() -> void:
 	assert(_timeline_list != null and _inspector_title_label != null and _compare_label != null)
 	assert(_compare_opt != null and _diff_summary_label != null and _changed_beats_list != null)
 	assert(_diff_rich_text != null and _restore_beat_btn != null and _restore_chapter_btn != null)
+	assert(_restore_bible_btn != null and _restore_gdd_btn != null)
 	assert(_restore_script_btn != null and _restore_full_btn != null)
 	assert(_clear_dialog != null and _full_restore_dialog != null)
 
@@ -276,6 +305,8 @@ func _apply_localization() -> void:
 	_compare_label.text = Loc.t("history_compare_lbl")
 	_restore_beat_btn.text = Loc.t("history_restore_beat_btn")
 	_restore_chapter_btn.text = Loc.t("history_restore_chapter_btn")
+	_restore_bible_btn.text = Loc.t("history_restore_bible_btn")
+	_restore_gdd_btn.text = Loc.t("history_restore_gdd_btn")
 	_restore_script_btn.text = Loc.t("history_restore_script_btn")
 	_restore_full_btn.text = Loc.t("history_restore_full_btn")
 	_clear_dialog.title = Loc.t("history_clear_btn")
@@ -538,9 +569,15 @@ func _refresh_inspector() -> void:
 
 ## Builds the unified `_changed_sections` array from `_current_diff`.
 func _populate_changed_sections() -> void:
+	var prem_var: Variant = _current_diff.get("premise_diff")
+	if prem_var is Dictionary and not (prem_var as Dictionary).is_empty():
+		_changed_sections.append({"kind": "premise", "chapter_id": "", "data": prem_var})
 	var bible_var: Variant = _current_diff.get("bible_diff")
 	if bible_var is Dictionary and not (bible_var as Dictionary).is_empty():
 		_changed_sections.append({"kind": "bible", "chapter_id": "", "data": bible_var})
+	var gdd_var: Variant = _current_diff.get("gdd_diff")
+	if gdd_var is Dictionary and not (gdd_var as Dictionary).is_empty():
+		_changed_sections.append({"kind": "gdd", "chapter_id": "", "data": gdd_var})
 	var tp_var: Variant = _current_diff.get("title_page_diff")
 	if tp_var is Dictionary and not (tp_var as Dictionary).is_empty():
 		_changed_sections.append({"kind": "title_page", "chapter_id": "", "data": tp_var})
@@ -579,9 +616,17 @@ func _render_selected_diff(list_idx: int) -> void:
 		var kind: String = str(_selected_section.get("kind", "beat"))
 		var data_var: Variant = _selected_section.get("data")
 		var data: Dictionary = data_var if data_var is Dictionary else {}
-		if kind == "bible":
+		if kind == "premise":
+			_selected_beat_diff = {}
+			_diff_rich_text.text = ScriptDiffCls.format_premise_diff_bbcode(
+				data, DataStore.language
+			)
+		elif kind == "bible":
 			_selected_beat_diff = {}
 			_diff_rich_text.text = ScriptDiffCls.format_bible_diff_bbcode(data, DataStore.language)
+		elif kind == "gdd":
+			_selected_beat_diff = {}
+			_diff_rich_text.text = ScriptDiffCls.format_gdd_diff_bbcode(data, DataStore.language)
 		elif kind == "title_page":
 			_selected_beat_diff = {}
 			_diff_rich_text.text = ScriptDiffCls.format_title_page_diff_bbcode(
@@ -608,6 +653,8 @@ func _update_restore_buttons() -> void:
 	var target_ch: String = _resolve_restore_chapter_id()
 	_restore_beat_btn.disabled = not has_beat
 	_restore_chapter_btn.disabled = not (has_snap and not target_ch.is_empty())
+	_restore_bible_btn.disabled = not has_snap
+	_restore_gdd_btn.disabled = not has_snap
 	_restore_script_btn.disabled = not has_snap
 	_restore_full_btn.disabled = not has_snap
 
@@ -616,7 +663,7 @@ func _update_restore_buttons() -> void:
 func _resolve_restore_chapter_id() -> String:
 	if not _selected_section.is_empty():
 		var kind: String = str(_selected_section.get("kind", ""))
-		if kind == "bible" or kind == "title_page":
+		if kind == "premise" or kind == "bible" or kind == "gdd" or kind == "title_page":
 			return ""
 		return str(_selected_section.get("chapter_id", ""))
 	var chs_var: Variant = _current_diff.get("chapters_affected")
@@ -677,10 +724,18 @@ func _format_section_list_label(sec: Dictionary) -> String:
 	var kind: String = str(sec.get("kind", "beat"))
 	var data_var: Variant = sec.get("data")
 	var data: Dictionary = data_var if data_var is Dictionary else {}
+	if kind == "premise":
+		var add_p: int = int(data.get("added_count", 0))
+		var del_p: int = int(data.get("removed_count", 0))
+		return "%s (+%d/-%d)" % [Loc.t("history_section_premise"), add_p, del_p]
 	if kind == "bible":
 		var add_b: int = int(data.get("added_count", 0))
 		var del_b: int = int(data.get("removed_count", 0))
 		return "%s (+%d/-%d)" % [Loc.t("history_section_bible"), add_b, del_b]
+	if kind == "gdd":
+		var add_g: int = int(data.get("added_count", 0))
+		var del_g: int = int(data.get("removed_count", 0))
+		return "%s (+%d/-%d)" % [Loc.t("history_section_gdd"), add_g, del_g]
 	if kind == "title_page":
 		var add_tp: int = int(data.get("added_count", 0))
 		var del_tp: int = int(data.get("removed_count", 0))
@@ -775,6 +830,22 @@ func _on_restore_chapter_pressed() -> void:
 	var ch_id: String = _resolve_restore_chapter_id()
 	if not ch_id.is_empty() and DataStore.restore_chapter_from_history(_selected_index, ch_id):
 		print("[HistoryTab] Restored chapter %s from snapshot #%d" % [ch_id, _selected_index + 1])
+
+
+## Selectively restores only the Game Bible section from `_selected_index`.
+func _on_restore_bible_pressed() -> void:
+	if _selected_index < 0:
+		return
+	if DataStore.restore_bible_from_history(_selected_index):
+		print("[HistoryTab] Restored Game Bible from snapshot #%d" % (_selected_index + 1))
+
+
+## Selectively restores only the One-Page GDD section from `_selected_index`.
+func _on_restore_gdd_pressed() -> void:
+	if _selected_index < 0:
+		return
+	if DataStore.restore_gdd_from_history(_selected_index):
+		print("[HistoryTab] Restored One-Page GDD from snapshot #%d" % (_selected_index + 1))
 
 
 ## Selectively restores only the screenplay section from `_selected_index`.

@@ -14,6 +14,9 @@ const LocCls = preload("res://scripts/ui/loc.gd")
 ## Preloaded Beat Matrix slot helper for collision-safe beat restore and slot count sync.
 const BeatMatrixOpsCls = preload("res://scripts/ui/beat_matrix_ops.gd")
 
+## Preloaded Propp archetype binding and card framework metadata helper.
+const ProppArchetypeLinksCls = preload("res://scripts/data/propp_archetype_links.gd")
+
 ## Maximum DP cell count for exact LCS before falling back to linear matching.
 const MAX_LCS_CELLS: int = 250000
 
@@ -39,7 +42,20 @@ const BIBLE_PROSE_KEYS: Array[String] = [
 ]
 
 ## Ordered chapter multiline text keys compared via `diff_lines()`.
-const CHAPTER_MULTILINE_KEYS: Array[String] = ["mission", "prompt_text", "story_text"]
+const CHAPTER_MULTILINE_KEYS: Array[String] = [
+	"mission", "pitch_text", "prompt_text", "story_text", "continuity_summary"
+]
+
+## Ordered `one_page_gdd.meta` scalar keys compared via scalar field diffs.
+const GDD_META_KEYS: Array[String] = [
+	"game_name", "release_date", "genre", "art_style", "platform", "price_scope", "tagline"
+]
+
+## Ordered `one_page_gdd` multiline design section keys compared via `diff_lines()`.
+const GDD_SECTION_KEYS: Array[String] = [
+	"executive_pitch", "usps", "core_loop", "mechanics_tools",
+	"locations_flow", "encounters_boss", "story_beats", "objectives_agency", "presentation_scope"
+]
 
 ## Ordered `script.title_page` scalar keys compared via scalar field diffs.
 const TITLE_PAGE_SCALAR_KEYS: Array[String] = [
@@ -69,8 +85,11 @@ const FIELD_LABELS: Dictionary = {
 	"propp_archetypes.dispatcher": ["Propp: Dispatcher", "Пропп: Отправитель"],
 	"propp_archetypes.false_hero": ["Propp: False Hero", "Пропп: Ложный герой"],
 	"mission": ["Chapter Mission", "Миссия главы"],
+	"pitch_text": ["Chapter Pitch", "Питч главы"],
 	"prompt_text": ["AI Prompt", "Промпт ИИ"],
 	"story_text": ["AI Story Treatment", "Сюжетная разработка ИИ"],
+	"continuity_summary": ["Continuity Summary", "Сводка преемственности"],
+	"matrix.deck_source": ["Beat Deck Source", "Колода битов"],
 	"framework_id": ["Macro Framework", "Макроструктура"],
 	"subtype": ["Framework Subtype", "Подтип структуры"],
 	"craft_lens_id": ["Craft Lens", "Линза мастерства"],
@@ -83,9 +102,29 @@ const FIELD_LABELS: Dictionary = {
 	"tags": ["Tags", "Теги"],
 	"links": ["Links", "Связи"],
 	"entity_tags": ["Entity Tags", "Теги сущностей"],
+	"framework_meta": ["Framework Badge", "Структурная метка"],
 	"coord": ["Matrix Slot", "Ячейка матрицы"],
 	"color_tag": ["Color Tag", "Цветовой тег"],
 	"locked": ["Locked SEQ", "Закреплён SEQ"],
+	"premise": ["Project Premise", "Завязка проекта"],
+	"gdd.orientation": ["GDD Orientation", "Ориентация GDD"],
+	"gdd.meta.game_name": ["GDD Game Name", "GDD: Название игры"],
+	"gdd.meta.release_date": ["GDD Release Date", "GDD: Дата релиза"],
+	"gdd.meta.genre": ["GDD Genre", "GDD: Жанр"],
+	"gdd.meta.art_style": ["GDD Art Style", "GDD: Арт-стиль"],
+	"gdd.meta.platform": ["GDD Platform", "GDD: Платформа"],
+	"gdd.meta.price_scope": ["GDD Price / Scope", "GDD: Цена и масштаб"],
+	"gdd.meta.tagline": ["GDD Tagline", "GDD: Слоган"],
+	"gdd.executive_pitch": ["Executive Pitch", "Краткий питч"],
+	"gdd.usps": ["Unique Selling Points", "Ключевые особенности (USP)"],
+	"gdd.core_loop": ["Core Loop", "Базовый игровой цикл"],
+	"gdd.mechanics_tools": ["Mechanics & Tools", "Механики и инструменты"],
+	"gdd.locations_flow": ["Locations & Flow", "Локации и прогрессия"],
+	"gdd.encounters_boss": ["Encounters & Bosses", "Стычки и боссы"],
+	"gdd.story_beats": ["Story Beats", "Сюжетные биты"],
+	"gdd.objectives_agency": ["Objectives & Agency", "Цели и свобода игрока"],
+	"gdd.presentation_scope": ["Presentation & Scope", "Подача и объём"],
+	"gdd.reference_art": ["Reference Art", "Референс-арт"],
 	"title": ["Title", "Название"],
 	"credit": ["Credit", "Титр"],
 	"author": ["Author", "Автор"],
@@ -143,18 +182,30 @@ static func diff_lines(old_text: String, new_text: String) -> Array[Dictionary]:
 	return ops
 
 
-## Compares two project snapshots across Game Bible, chapters, and beats deterministically.
+## Compares two project snapshots across premise, Bible, GDD, title page, chapters, and beats.
 static func diff_projects(base_project: Dictionary, target_project: Dictionary) -> Dictionary:
 	var chapters_seen: Dictionary = {}
 	var chapters_affected: Array[String] = []
 	var total_added: int = 0
 	var total_removed: int = 0
 
+	var premise_diff: Dictionary = _diff_premise(base_project, target_project)
+	var has_premise_changes: bool = not premise_diff.is_empty()
+	if has_premise_changes:
+		total_added += int(premise_diff.get("added_count", 0))
+		total_removed += int(premise_diff.get("removed_count", 0))
+
 	var bible_diff: Dictionary = _diff_bible(base_project, target_project)
 	var has_bible_changes: bool = not bible_diff.is_empty()
 	if has_bible_changes:
 		total_added += int(bible_diff.get("added_count", 0))
 		total_removed += int(bible_diff.get("removed_count", 0))
+
+	var gdd_diff: Dictionary = _diff_one_page_gdd(base_project, target_project)
+	var has_gdd_changes: bool = not gdd_diff.is_empty()
+	if has_gdd_changes:
+		total_added += int(gdd_diff.get("added_count", 0))
+		total_removed += int(gdd_diff.get("removed_count", 0))
 
 	var title_page_diff: Dictionary = _diff_title_page(base_project, target_project)
 	var has_title_page_changes: bool = not title_page_diff.is_empty()
@@ -177,14 +228,20 @@ static func diff_projects(base_project: Dictionary, target_project: Dictionary) 
 		total_removed += int(b_diff.get("removed_count", 0))
 
 	var total_changes: int = (
-		(1 if has_bible_changes else 0)
+		(1 if has_premise_changes else 0)
+		+ (1 if has_bible_changes else 0)
+		+ (1 if has_gdd_changes else 0)
 		+ (1 if has_title_page_changes else 0)
 		+ changed_chapters.size()
 		+ changed_beats.size()
 	)
 	return {
+		"premise_diff": premise_diff,
+		"has_premise_changes": has_premise_changes,
 		"bible_diff": bible_diff,
 		"has_bible_changes": has_bible_changes,
+		"gdd_diff": gdd_diff,
+		"has_gdd_changes": has_gdd_changes,
 		"title_page_diff": title_page_diff,
 		"has_title_page_changes": has_title_page_changes,
 		"changed_chapters": changed_chapters,
@@ -323,12 +380,49 @@ static func format_title_page_diff_bbcode(
 	return "\n".join(lines)
 
 
-## Formats a full project diff dictionary into BBCode across Bible, title page, chapters, and beats.
+## Formats a project Premise diff dictionary into safe BBCode.
+static func format_premise_diff_bbcode(premise_diff: Dictionary, lang: String = "en") -> String:
+	var heading: String = "Завязка проекта" if lang == "ru" else "Project Premise"
+	var add_c: int = int(premise_diff.get("added_count", 0))
+	var del_c: int = int(premise_diff.get("removed_count", 0))
+	var lines: Array[String] = [
+		"[b][color=%s]%s[/color][/b]  [color=%s]+%d / -%d[/color]" % [
+			COLOR_HEADER_HEX, escape_bbcode(heading), COLOR_MUTED_HEX, add_c, del_c
+		]
+	]
+	for field_diff: Dictionary in _to_dict_array(premise_diff.get("fields")):
+		_append_field_diff_bbcode(lines, field_diff, lang)
+	return "\n".join(lines)
+
+
+## Formats a One-Page GDD diff dictionary into safe BBCode.
+static func format_gdd_diff_bbcode(gdd_diff: Dictionary, lang: String = "en") -> String:
+	var heading: String = "Одностраничный GDD" if lang == "ru" else "One-Page GDD"
+	var add_c: int = int(gdd_diff.get("added_count", 0))
+	var del_c: int = int(gdd_diff.get("removed_count", 0))
+	var lines: Array[String] = [
+		"[b][color=%s]%s[/color][/b]  [color=%s]+%d / -%d[/color]" % [
+			COLOR_HEADER_HEX, escape_bbcode(heading), COLOR_MUTED_HEX, add_c, del_c
+		]
+	]
+	for field_diff: Dictionary in _to_dict_array(gdd_diff.get("fields")):
+		_append_field_diff_bbcode(lines, field_diff, lang)
+	return "\n".join(lines)
+
+
+## Formats a full project diff dictionary into BBCode across premise, Bible, GDD, title page,
+## chapters, and beats.
 static func format_project_diff_bbcode(diff_result: Dictionary, lang: String = "en") -> String:
 	var sections: Array[String] = []
+	var prem_var: Variant = diff_result.get("premise_diff")
+	if prem_var is Dictionary and not (prem_var as Dictionary).is_empty():
+		sections.append(format_premise_diff_bbcode(prem_var, lang))
 	var bible_var: Variant = diff_result.get("bible_diff")
 	if bible_var is Dictionary and not (bible_var as Dictionary).is_empty():
 		sections.append(format_bible_diff_bbcode(bible_var, lang))
+	var gdd_var: Variant = diff_result.get("gdd_diff")
+	if gdd_var is Dictionary and not (gdd_var as Dictionary).is_empty():
+		sections.append(format_gdd_diff_bbcode(gdd_var, lang))
 	var tp_var: Variant = diff_result.get("title_page_diff")
 	if tp_var is Dictionary and not (tp_var as Dictionary).is_empty():
 		sections.append(format_title_page_diff_bbcode(tp_var, lang))
@@ -521,6 +615,36 @@ static func apply_screenplay_restore(
 	return out
 
 
+## Selectively restores only `project["bible"]` from `source_snap` (deep-copied and normalized).
+static func apply_bible_restore(
+	active_proj: Dictionary,
+	source_snap: Dictionary
+) -> Dictionary:
+	var out: Dictionary = active_proj.duplicate(true)
+	var src_bible_var: Variant = source_snap.get("bible")
+	var src_bible: Variant = (
+		(src_bible_var as Dictionary).duplicate(true) if src_bible_var is Dictionary else null
+	)
+	out["bible"] = ProjectSchemaCls.normalize_bible(src_bible, out)
+	return out
+
+
+## Selectively restores only `project["one_page_gdd"]` from `source_snap` (deep-copied/normalized).
+static func apply_gdd_restore(
+	active_proj: Dictionary,
+	source_snap: Dictionary
+) -> Dictionary:
+	var out: Dictionary = active_proj.duplicate(true)
+	var src_gdd_var: Variant = source_snap.get("one_page_gdd")
+	var src_gdd: Variant = (
+		(src_gdd_var as Dictionary).duplicate(true) if src_gdd_var is Dictionary else null
+	)
+	out["one_page_gdd"] = ProjectSchemaCls.normalize_one_page_gdd(
+		src_gdd, str(out.get("title", ""))
+	)
+	return out
+
+
 ## Dispatches selective or full snapshot restore and returns `{project, label}` or `{}`.
 static func build_restore_result(
 	active_proj: Dictionary,
@@ -553,6 +677,16 @@ static func build_restore_result(
 			"label": LocCls.t("history_restore_chapter_label_fmt", lang) % [
 				chapter_id, snapshot_index + 1
 			]
+		}
+	if mode == "bible":
+		return {
+			"project": apply_bible_restore(active_proj, source_snap),
+			"label": LocCls.t("history_restore_bible_label_fmt", lang) % (snapshot_index + 1)
+		}
+	if mode == "gdd":
+		return {
+			"project": apply_gdd_restore(active_proj, source_snap),
+			"label": LocCls.t("history_restore_gdd_label_fmt", lang) % (snapshot_index + 1)
 		}
 	return {
 		"project": apply_screenplay_restore(active_proj, source_snap),
@@ -895,6 +1029,71 @@ static func _diff_title_page(base_project: Dictionary, target_project: Dictionar
 	}
 
 
+## Computes diff entries for top-level project `premise`.
+static func _diff_premise(base_project: Dictionary, target_project: Dictionary) -> Dictionary:
+	var fields: Array[Dictionary] = []
+	_append_multiline_field_diff(
+		fields, "premise",
+		str(base_project.get("premise", "")),
+		str(target_project.get("premise", ""))
+	)
+	if fields.is_empty():
+		return {}
+	var counts: Vector2i = _sum_field_counts(fields)
+	return {
+		"section_type": "premise",
+		"status": "modified",
+		"fields": fields,
+		"added_count": counts.x,
+		"removed_count": counts.y
+	}
+
+
+## Computes diff entries for `one_page_gdd` orientation, meta, prose sections, and reference art.
+static func _diff_one_page_gdd(base_project: Dictionary, target_project: Dictionary) -> Dictionary:
+	var b_raw: Variant = base_project.get("one_page_gdd")
+	var t_raw: Variant = target_project.get("one_page_gdd")
+	if not (b_raw is Dictionary) and not (t_raw is Dictionary):
+		return {}
+	var b_gdd: Dictionary = ProjectSchemaCls.normalize_one_page_gdd(
+		b_raw, str(base_project.get("title", ""))
+	)
+	var t_gdd: Dictionary = ProjectSchemaCls.normalize_one_page_gdd(
+		t_raw, str(target_project.get("title", ""))
+	)
+	var fields: Array[Dictionary] = []
+	_append_scalar_field_diff(
+		fields, "gdd.orientation",
+		str(b_gdd.get("orientation", "wide")),
+		str(t_gdd.get("orientation", "wide"))
+	)
+	var b_meta: Dictionary = b_gdd.get("meta", {}) if b_gdd.get("meta") is Dictionary else {}
+	var t_meta: Dictionary = t_gdd.get("meta", {}) if t_gdd.get("meta") is Dictionary else {}
+	for mk: String in GDD_META_KEYS:
+		_append_scalar_field_diff(
+			fields, "gdd.meta." + mk, str(b_meta.get(mk, "")), str(t_meta.get(mk, ""))
+		)
+	for sk: String in GDD_SECTION_KEYS:
+		_append_multiline_field_diff(
+			fields, "gdd." + sk, str(b_gdd.get(sk, "")), str(t_gdd.get(sk, ""))
+		)
+	_append_multiline_field_diff(
+		fields, "gdd.reference_art",
+		_serialize_reference_art(b_gdd.get("reference_art")),
+		_serialize_reference_art(t_gdd.get("reference_art"))
+	)
+	if fields.is_empty():
+		return {}
+	var counts: Vector2i = _sum_field_counts(fields)
+	return {
+		"section_type": "one_page_gdd",
+		"status": "modified",
+		"fields": fields,
+		"added_count": counts.x,
+		"removed_count": counts.y
+	}
+
+
 ## Computes diff entries for shared Game Bible prose, toggle, entities, and Propp archetypes.
 static func _diff_bible(base_project: Dictionary, target_project: Dictionary) -> Dictionary:
 	var b_var: Variant = base_project.get("bible")
@@ -916,11 +1115,17 @@ static func _diff_bible(base_project: Dictionary, target_project: Dictionary) ->
 	var t_arch_var: Variant = t_bible.get("propp_archetypes")
 	var b_arch: Dictionary = b_arch_var if b_arch_var is Dictionary else {}
 	var t_arch: Dictionary = t_arch_var if t_arch_var is Dictionary else {}
+	var b_ent_map: Dictionary = ProppArchetypeLinksCls.build_entity_map_from_array(
+		b_bible.get("entities")
+	)
+	var t_ent_map: Dictionary = ProppArchetypeLinksCls.build_entity_map_from_array(
+		t_bible.get("entities")
+	)
 	for akey: String in ProjectSchemaCls.PROPP_ARCHETYPE_KEYS:
 		_append_scalar_field_diff(
 			fields, "propp_archetypes." + akey,
-			str(b_arch.get(akey, "")).strip_edges(),
-			str(t_arch.get(akey, "")).strip_edges()
+			ProppArchetypeLinksCls.resolve_display_name(b_arch.get(akey, ""), b_ent_map),
+			ProppArchetypeLinksCls.resolve_display_name(t_arch.get(akey, ""), t_ent_map)
 		)
 	if fields.is_empty():
 		return {}
@@ -981,6 +1186,10 @@ static func _diff_single_chapter_fields(b_ch: Dictionary, t_ch: Dictionary) -> A
 	var fields: Array[Dictionary] = []
 	for key: String in CHAPTER_MULTILINE_KEYS:
 		_append_multiline_field_diff(fields, key, str(b_ch.get(key, "")), str(t_ch.get(key, "")))
+	_append_scalar_field_diff(
+		fields, "matrix.deck_source",
+		_get_chapter_deck_source(b_ch), _get_chapter_deck_source(t_ch)
+	)
 	_append_scalar_field_diff(
 		fields, "framework_id",
 		str(b_ch.get("framework_id", "none")), str(t_ch.get("framework_id", "none"))
@@ -1110,6 +1319,9 @@ static func _diff_beat_structural_fields(
 		fields, "entity_tags",
 		_serialize_entity_tags(b_entry.get("entity_tags")),
 		_serialize_entity_tags(t_entry.get("entity_tags"))
+	)
+	_append_framework_meta_diff(
+		fields, b_entry.get("framework_meta"), t_entry.get("framework_meta")
 	)
 	_append_scalar_field_diff(
 		fields, "coord",
@@ -1401,3 +1613,75 @@ static func _serialize_entity_tags(tags_var: Variant) -> String:
 		if not vals.is_empty():
 			parts.append("%s: %s" % [str(pair[1]), vals])
 	return "; ".join(parts)
+
+
+## Returns `chapter["matrix"]["deck_source"]` defaulting to `"kgb"` for legacy snapshots.
+static func _get_chapter_deck_source(chapter: Dictionary) -> String:
+	var mat_var: Variant = chapter.get("matrix")
+	if mat_var is Dictionary:
+		var ds: String = str((mat_var as Dictionary).get("deck_source", "kgb")).strip_edges()
+		if not ds.is_empty():
+			return ds
+	return "kgb"
+
+
+## Compares normalized beat `framework_meta` and appends a deterministic scalar diff if changed.
+static func _append_framework_meta_diff(
+	fields: Array[Dictionary], b_raw: Variant, t_raw: Variant
+) -> void:
+	var b_meta: Dictionary = ProppArchetypeLinksCls.normalize_framework_meta(b_raw)
+	var t_meta: Dictionary = ProppArchetypeLinksCls.normalize_framework_meta(t_raw)
+	if b_meta == t_meta:
+		return
+	var b_str: String = ProppArchetypeLinksCls.format_framework_badge(b_meta, "en")
+	var t_str: String = ProppArchetypeLinksCls.format_framework_badge(t_meta, "en")
+	var need_canonical: bool = (
+		b_str == t_str
+		or (not b_meta.is_empty() and b_str.is_empty())
+		or (not t_meta.is_empty() and t_str.is_empty())
+	)
+	if need_canonical:
+		b_str = _format_framework_meta_canonical(b_meta)
+		t_str = _format_framework_meta_canonical(t_meta)
+	_append_scalar_field_diff(fields, "framework_meta", b_str, t_str)
+
+
+## Formats normalized `framework_meta` into deterministic canonical key=value fallback text.
+static func _format_framework_meta_canonical(meta: Dictionary) -> String:
+	if meta.is_empty():
+		return ""
+	var parts: Array[String] = []
+	var fw_id: String = str(meta.get("framework_id", ""))
+	if not fw_id.is_empty():
+		parts.append("framework_id=%s" % fw_id)
+	for key: String in ["stage_id", "propp_symbol", "propp_subtype", "move_label"]:
+		var val: String = str(meta.get(key, ""))
+		if not val.is_empty():
+			parts.append("%s=%s" % [key, val])
+	var mv_idx: int = int(meta.get("move_index", 0))
+	if mv_idx > 0:
+		parts.append("move_index=%d" % mv_idx)
+	var rep: int = int(meta.get("repeat", 1))
+	if rep > 1:
+		parts.append("repeat=%d" % rep)
+	return " | ".join(parts)
+
+
+## Serializes `one_page_gdd["reference_art"]` into deterministic one-item-per-line text.
+static func _serialize_reference_art(ref_var: Variant) -> String:
+	if not (ref_var is Array):
+		return ""
+	var lines: Array[String] = []
+	for item_var: Variant in (ref_var as Array):
+		if not (item_var is Dictionary):
+			continue
+		var item: Dictionary = item_var
+		var title: String = str(item.get("title", "")).strip_edges()
+		var path_s: String = str(item.get("path_or_url", "")).strip_edges()
+		if not title.is_empty() and not path_s.is_empty():
+			lines.append("%s — %s" % [title, path_s])
+		elif not title.is_empty():
+			lines.append(title)
+		elif not path_s.is_empty():
+			lines.append(path_s)
+	return "\n".join(lines)
