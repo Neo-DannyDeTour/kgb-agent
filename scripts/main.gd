@@ -270,6 +270,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if ShortcutHelperCls.has_open_dialog(self, _shortcut_dialog):
 		return
+	if _shortcut_dialog != null and _shortcut_dialog.visible:
+		if key_event.is_action_pressed(&"shortcut_help", false, true):
+			_open_shortcut_help()
+			get_viewport().set_input_as_handled()
+		return
 	if _is_toggle_split_shortcut(key_event):
 		toggle_split_mode()
 		get_viewport().set_input_as_handled()
@@ -408,10 +413,14 @@ func _dispatch_to_active_tab(action_name: StringName) -> bool:
 	return false
 
 
-## Opens the localized keyboard shortcuts reference dialog centered on screen.
+## Toggles the localized keyboard shortcuts reference dialog centered on screen.
 func _open_shortcut_help() -> void:
-	if _shortcut_dialog != null:
-		_shortcut_dialog.call(&"open_centered")
+	if _shortcut_dialog == null:
+		return
+	if _shortcut_dialog.visible:
+		_shortcut_dialog.hide()
+		return
+	_shortcut_dialog.call(&"open_centered", _shortcuts_btn)
 
 
 ## Opens the localized About, Help, Updates & Feedback dialog centered on screen.

@@ -1296,6 +1296,10 @@ const STRINGS_V2: Dictionary = {
 		"en": "Toggle Beat Studio & Script split view",
 		"ru": "Переключить раздельный вид Студии и Сценария"
 	},
+	"sc_global_zoom": {
+		"en": "Zoom in / zoom out / reset global UI scale",
+		"ru": "Увеличить / уменьшить / сбросить масштаб интерфейса"
+	},
 	"split_view_btn": {
 		"en": "Split",
 		"ru": "Сплит"

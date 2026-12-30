@@ -3,6 +3,115 @@ extends RefCounted
 
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
+const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
+const ThemeBuilderCls = preload("res://scripts/ui/theme_builder.gd")
+
+
+static func _deref_meta_control(node: Node, meta_key: StringName) -> Control:
+	if node == null or not node.has_meta(meta_key):
+		return null
+	var ref_var: Variant = node.get_meta(meta_key)
+	if ref_var is WeakRef:
+		return (ref_var as WeakRef).get_ref() as Control
+	return null
+
+
+static func _collect_labels(node: Node, out: Array[Label]) -> void:
+	if node is Label:
+		out.append(node as Label)
+	for child: Node in node.get_children():
+		_collect_labels(child, out)
+
+
+static func _collect_keycap_pills(node: Node, out: Array[PanelContainer]) -> void:
+	if node is HFlowContainer:
+		for child: Node in node.get_children():
+			if child is PanelContainer:
+				out.append(child as PanelContainer)
+		return
+	for child: Node in node.get_children():
+		_collect_keycap_pills(child, out)
+
+
+static func _verify_shortcut_dialog_visual_tokens(
+	dlg: AcceptDialog,
+	dlg_cls: GDScript,
+	filter_edit: LineEdit,
+	check_fn: Callable
+) -> void:
+	var labels: Array[Label] = []
+	_collect_labels(dlg, labels)
+	var min_font: int = 999
+	for lbl: Label in labels:
+		var fs: int = lbl.get_theme_font_size(&"font_size")
+		if fs < min_font:
+			min_font = fs
+	check_fn.call(
+		not labels.is_empty() and min_font >= 12,
+		"All %d ShortcutHelpDialog labels use font_size >= 12 (min=%d)" % [labels.size(), min_font]
+	)
+
+	var win_sb: StyleBoxFlat = dlg.get_theme_stylebox(&"panel") as StyleBoxFlat
+	var filter_sb: StyleBoxFlat = (
+		filter_edit.get_theme_stylebox(&"normal") as StyleBoxFlat if filter_edit != null else null
+	)
+	var win_ok: bool = (
+		win_sb != null
+		and win_sb.bg_color.is_equal_approx(ThemeBuilderCls.BG_BASE)
+		and win_sb.border_color.is_equal_approx(ThemeBuilderCls.BORDER)
+	)
+	var filter_ok: bool = (
+		filter_sb != null
+		and filter_sb.bg_color.is_equal_approx(ThemeBuilderCls.BG_BASE)
+		and filter_sb.border_color.is_equal_approx(ThemeBuilderCls.BORDER)
+	)
+	var groups_ok: bool = true
+	var entries_var: Variant = dlg.get(&"_group_entries")
+	if entries_var is Array:
+		for entry_var: Variant in (entries_var as Array):
+			if entry_var is Dictionary:
+				var panel: Control = (entry_var as Dictionary).get("panel") as Control
+				var sb: StyleBoxFlat = (
+					panel.get_theme_stylebox(&"panel") as StyleBoxFlat if panel != null else null
+				)
+				if (
+					sb == null
+					or not sb.bg_color.is_equal_approx(ThemeBuilderCls.BG_PANEL)
+					or not sb.border_color.is_equal_approx(ThemeBuilderCls.BORDER)
+				):
+					groups_ok = false
+	var pills: Array[PanelContainer] = []
+	_collect_keycap_pills(dlg, pills)
+	var pills_ok: bool = not pills.is_empty()
+	for pill: PanelContainer in pills:
+		var psb: StyleBoxFlat = pill.get_theme_stylebox(&"panel") as StyleBoxFlat
+		if (
+			psb == null
+			or not psb.bg_color.is_equal_approx(ThemeBuilderCls.BG_ELEVATED)
+			or not psb.border_color.is_equal_approx(ThemeBuilderCls.BORDER)
+		):
+			pills_ok = false
+	check_fn.call(
+		win_ok and filter_ok and groups_ok and pills_ok,
+		"ShortcutHelpDialog window, filter, groups, and %d keycaps use ThemeBuilder tokens"
+		% pills.size()
+	)
+
+	var pref_var: Variant = dlg_cls.get(&"PREFERRED_SIZE")
+	var pref_sz: Vector2i = pref_var if pref_var is Vector2i else Vector2i.ZERO
+	var clamped_1440: Vector2i = UIFeedbackCls.compute_clamped_dialog_size(
+		pref_sz, Vector2(960.0, 573.0)
+	)
+	var clamped_1280: Vector2i = UIFeedbackCls.compute_clamped_dialog_size(
+		pref_sz, Vector2(853.0, 480.0)
+	)
+	check_fn.call(
+		pref_sz == Vector2i(660, 580)
+		and clamped_1440.y <= int(floorf(573.0 * 0.90))
+		and clamped_1280.y <= int(floorf(480.0 * 0.90)),
+		"ShortcutHelpDialog clamps PREFERRED_SIZE within 90%% at 150%% scale (960x573 & 853x480)"
+	)
 
 
 static func _count_visible_group_panels(dlg: AcceptDialog) -> int:
@@ -36,6 +145,7 @@ static func _verify_shortcut_localization(_root: Node, dlg_cls: GDScript, check_
 	var has_timeline_grp: bool = false
 	var has_in_text_undo: bool = false
 	var has_in_text_redo: bool = false
+	var has_global_zoom: bool = false
 	var groups_var: Variant = dlg_cls.get(&"SHORTCUT_GROUPS")
 	var groups: Array = groups_var if groups_var is Array else []
 	for grp: Array in groups:
@@ -63,6 +173,8 @@ static func _verify_shortcut_localization(_root: Node, dlg_cls: GDScript, check_
 					has_in_text_undo = true
 				elif combo_tmpl == "{mod}+Alt+Y" and desc_key == "sc_redo_in_text":
 					has_in_text_redo = true
+				elif combo_tmpl == "{mod}+= / {mod}+- / {mod}+0" and desc_key == "sc_global_zoom":
+					has_global_zoom = true
 			for lang: String in ["en", "ru"]:
 				var desc_text: String = str(loc_cls.call(&"t", desc_key, lang)) if loc_cls != null else ""
 				if desc_text.is_empty() or desc_text == desc_key:
@@ -74,6 +186,10 @@ static func _verify_shortcut_localization(_root: Node, dlg_cls: GDScript, check_
 	check_fn.call(
 		has_in_text_undo and has_in_text_redo,
 		"ShortcutHelpDialog Global group documents {mod}+Alt+Z and {mod}+Alt+Y in-text undo/redo"
+	)
+	check_fn.call(
+		has_global_zoom,
+		"ShortcutHelpDialog Global group documents {mod}+= / {mod}+- / {mod}+0 global UI zoom"
 	)
 	check_fn.call(
 		missing_loc.is_empty(),
@@ -150,6 +266,7 @@ static func _test_shortcuts_v22(root: Node, check_fn: Callable) -> void:
 		scroll != null and scroll.focus_mode == Control.FOCUS_ALL,
 		"ShortcutHelpDialog ScrollContainer uses FOCUS_ALL"
 	)
+	_verify_shortcut_dialog_visual_tokens(dlg, dlg_cls, filter_edit, check_fn)
 	var groups_var: Variant = dlg_cls.get(&"SHORTCUT_GROUPS")
 	var total_groups: int = (groups_var as Array).size() if groups_var is Array else 0
 	check_fn.call(
@@ -568,6 +685,7 @@ static func _test_main_unhandled_key_dispatch(root: Node, check_fn: Callable) ->
 	)
 
 	_test_project_undo_redo_shortcuts(main_inst, spy_tab, ds, check_fn)
+	_test_shortcut_help_dialog_lifecycle(main_inst, tab_container, non_text_btn, ds, check_fn)
 
 	tab_container.remove_child(spy_tab)
 	spy_tab.free()
@@ -578,3 +696,104 @@ static func _test_main_unhandled_key_dispatch(root: Node, check_fn: Callable) ->
 	if ds != null:
 		ds.call(&"set_ui_scale", orig_scale)
 		ds.call(&"set_split_view_enabled", orig_split)
+
+
+static func _test_shortcut_help_dialog_lifecycle(
+	main_inst: Control,
+	tab_container: TabContainer,
+	trigger_btn: Button,
+	ds: Node,
+	check_fn: Callable
+) -> void:
+	var vp: Viewport = main_inst.get_viewport()
+	var sc_dlg: AcceptDialog = main_inst.get(&"_shortcut_dialog") as AcceptDialog
+	var shortcuts_btn: Button = main_inst.get(&"_shortcuts_btn") as Button
+	if sc_dlg == null or shortcuts_btn == null:
+		check_fn.call(false, "MainController exposes _shortcut_dialog and _shortcuts_btn")
+		return
+	var filter_edit: LineEdit = sc_dlg.get(&"_filter_edit") as LineEdit
+	var scroll: ScrollContainer = sc_dlg.get(&"_scroll") as ScrollContainer
+	var vbar: VScrollBar = scroll.get_v_scroll_bar() if scroll != null else null
+	if vbar != null and vbar.max_value <= 0.0:
+		vbar.max_value = 1000.0
+
+	main_inst.call(&"select_tab", 2)
+	trigger_btn.grab_focus()
+	main_inst.call(&"_unhandled_key_input", _make_key_event(KEY_F1))
+	var trig_1: Control = _deref_meta_control(sc_dlg, FocusLifecycleCls.META_MODAL_TRIGGER)
+	var fb_1: Control = _deref_meta_control(sc_dlg, FocusLifecycleCls.META_MODAL_FALLBACK)
+	var orig_sz: Variant = sc_dlg.get_meta(UIFeedbackCls.META_ORIG_POPUP_SIZE, Vector2i.ZERO)
+	FocusLifecycleCls._focus_modal_initial(weakref(sc_dlg), weakref(filter_edit))
+	check_fn.call(
+		sc_dlg.visible
+		and bool(sc_dlg.get_meta(FocusLifecycleCls.META_MODAL_WIRED, false))
+		and bool(sc_dlg.get_meta(FocusLifecycleCls.META_MODAL_ACTIVE, false))
+		and trig_1 == trigger_btn
+		and fb_1 == shortcuts_btn
+		and orig_sz == Vector2i(660, 580)
+		and sc_dlg.gui_get_focus_owner() == filter_edit,
+		"ShortcutHelpDialog opens via FocusLifecycle with filter focus and 660x580 metadata"
+	)
+
+	filter_edit.text = "zoom"
+	scroll.scroll_vertical = 48
+	var split_before: bool = bool(ds.get(&"split_view_enabled")) if ds != null else false
+	main_inst.call(&"_unhandled_key_input", _make_key_event(KEY_1, KEY_1, true))
+	main_inst.call(&"_unhandled_key_input", _make_key_event(KEY_BACKSLASH, KEY_BACKSLASH, true))
+	var split_after: bool = bool(ds.get(&"split_view_enabled")) if ds != null else false
+	check_fn.call(
+		sc_dlg.visible and tab_container.current_tab == 2 and split_after == split_before,
+		"Open ShortcutHelpDialog blocks non-toggle global shortcuts (tab switch and split toggle)"
+	)
+
+	main_inst.call(&"_unhandled_key_input", _make_key_event(KEY_F1))
+	FocusLifecycleCls._restore_modal_focus_deferred(weakref(trig_1), weakref(fb_1), weakref(vp))
+	check_fn.call(
+		not sc_dlg.visible
+		and filter_edit.text == "zoom"
+		and scroll.scroll_vertical == 48
+		and vp.gui_get_focus_owner() == trigger_btn,
+		"Pressing F1 while open closes ShortcutHelpDialog without reset and restores focus"
+	)
+
+	main_inst.call(&"_unhandled_key_input", _make_key_event(KEY_SLASH, KEY_SLASH, true))
+	var trig_2: Control = _deref_meta_control(sc_dlg, FocusLifecycleCls.META_MODAL_TRIGGER)
+	var fb_2: Control = _deref_meta_control(sc_dlg, FocusLifecycleCls.META_MODAL_FALLBACK)
+	var opened_by_slash: bool = sc_dlg.visible and filter_edit.text.is_empty()
+	filter_edit.text = "save"
+	scroll.scroll_vertical = 32
+	main_inst.call(&"_unhandled_key_input", _make_key_event(KEY_SLASH, KEY_SLASH, true))
+	FocusLifecycleCls._restore_modal_focus_deferred(weakref(trig_2), weakref(fb_2), weakref(vp))
+	check_fn.call(
+		opened_by_slash
+		and not sc_dlg.visible
+		and filter_edit.text == "save"
+		and scroll.scroll_vertical == 32
+		and vp.gui_get_focus_owner() == trigger_btn,
+		"Ctrl+/ toggles ShortcutHelpDialog open and closed without resetting filter or scroll"
+	)
+
+	var cur_owner: Control = vp.gui_get_focus_owner()
+	if cur_owner != null:
+		cur_owner.release_focus()
+	main_inst.call(&"_open_shortcut_help")
+	var fb_3: Control = _deref_meta_control(sc_dlg, FocusLifecycleCls.META_MODAL_FALLBACK)
+	sc_dlg.confirmed.emit()
+	sc_dlg.hide()
+	FocusLifecycleCls._restore_modal_focus_deferred(null, weakref(fb_3), weakref(vp))
+	check_fn.call(
+		not sc_dlg.visible and vp.gui_get_focus_owner() == shortcuts_btn,
+		"Closing ShortcutHelpDialog via OK with no trigger falls back to _shortcuts_btn"
+	)
+
+	shortcuts_btn.grab_focus()
+	main_inst.call(&"_open_shortcut_help")
+	var trig_4: Control = _deref_meta_control(sc_dlg, FocusLifecycleCls.META_MODAL_TRIGGER)
+	var fb_4: Control = _deref_meta_control(sc_dlg, FocusLifecycleCls.META_MODAL_FALLBACK)
+	sc_dlg.canceled.emit()
+	sc_dlg.hide()
+	FocusLifecycleCls._restore_modal_focus_deferred(weakref(trig_4), weakref(fb_4), weakref(vp))
+	check_fn.call(
+		not sc_dlg.visible and vp.gui_get_focus_owner() == shortcuts_btn,
+		"Closing ShortcutHelpDialog via Escape restores focus to _shortcuts_btn"
+	)
