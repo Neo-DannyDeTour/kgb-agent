@@ -19,6 +19,15 @@ var _next_row_id: int = 0
 ## Available target beats across all project chapters.
 var _target_options: Array[Dictionary] = []
 
+## Stored project reference for deferred `_build_target_options()` on zero-link beats.
+var _pending_project: Dictionary = {}
+
+## True when `_target_options` has not yet been indexed for `_pending_project`.
+var _target_options_dirty: bool = false
+
+## Language code currently formatted into `_target_options` labels (`""` when unformatted).
+var _target_labels_lang: String = ""
+
 ## O(1) lookup maps populated by `_build_target_options()` preserving first-match order.
 var _target_by_key: Dictionary = {}
 var _target_by_shorthand: Dictionary = {}
@@ -47,6 +56,12 @@ var _row_entries: Array[Dictionary] = []
 
 ## Count of `_build_link_row()` calls for performance regression tests.
 var _row_build_count: int = 0
+
+## Count of `_refresh_target_option_labels()` formatting passes for regression tests.
+var _label_refresh_count: int = 0
+
+## Count of `_populate_target_dropdown()` calls for performance regression tests.
+var _dropdown_populate_count: int = 0
 
 ## Cached StyleBoxFlat resources shared across all link rows.
 var _row_panel_style: StyleBoxFlat = null
@@ -85,31 +100,45 @@ func setup(
 	_stop_filter_debounce()
 	_current_chapter_id = current_chapter_id.strip_edges()
 	_current_beat_uid = current_beat_uid.strip_edges()
-	_build_target_options(project)
+	_pending_project = project
 	_links.clear()
 	_next_row_id = 0
+	var normalized_links: Array[Dictionary] = []
 	for link_d: Dictionary in ProjectSchemaCls.normalize_cell_links(raw_links):
 		var raw_target: String = str(link_d.get("target", "")).strip_edges()
 		if raw_target.is_empty():
 			continue
+		normalized_links.append(link_d)
+	_filter_query = ""
+	_filtered_options_dirty = true
+	if _filter_edit != null:
+		_filter_edit.text = ""
+	if normalized_links.is_empty():
+		_target_options.clear()
+		_target_by_key.clear()
+		_target_by_shorthand.clear()
+		_filtered_target_options.clear()
+		_target_labels_lang = ""
+		_target_options_dirty = true
+		_expanded = false
+		_clear_rows()
+		_rows_dirty = false
+		_rows_dropdowns_dirty = false
+		_apply_control_localization()
+		_sync_visibility()
+		return
+	_target_options_dirty = false
+	_build_target_options(project)
+	for link_d: Dictionary in normalized_links:
+		var raw_target: String = str(link_d.get("target", "")).strip_edges()
 		_links.append({
 			"target": _canonicalize_target(raw_target),
 			"label": str(link_d.get("label", "")).strip_edges(),
 			"condition": str(link_d.get("condition", "")).strip_edges(),
 			"_row_key": _alloc_row_key()
 		})
-	_filter_query = ""
-	_filtered_options_dirty = true
-	if _filter_edit != null:
-		_filter_edit.text = ""
-	_expanded = not _links.is_empty()
-	apply_localization()
-	if not _expanded:
-		_clear_rows()
-		_rows_dirty = false
-		_rows_dropdowns_dirty = false
-		_sync_visibility()
-		return
+	_expanded = true
+	_apply_control_localization()
 	_rebuild_rows()
 
 
@@ -120,11 +149,13 @@ func get_links() -> Array[Dictionary]:
 
 ## Returns a deep copy of all available cross-chapter target beat option dictionaries.
 func get_target_options() -> Array[Dictionary]:
+	_ensure_target_options()
 	return _target_options.duplicate(true)
 
 
 ## Appends a link row (auto-picking the next beat when `target` is empty) and expands editor.
 func add_link(target: String = "", label: String = "", condition: String = "") -> void:
+	_ensure_target_options()
 	var clean_target: String = target.strip_edges()
 	if clean_target.is_empty():
 		clean_target = _pick_default_target()
@@ -209,6 +240,7 @@ func move_link(from_index: int, to_index: int) -> void:
 func update_link_at(index: int, target: String, label: String, condition: String) -> void:
 	if index < 0 or index >= _links.size():
 		return
+	_ensure_target_options()
 	var row_key: String = str(_links[index].get("_row_key", ""))
 	if row_key.is_empty():
 		row_key = _alloc_row_key()
@@ -232,23 +264,31 @@ func update_link_at(index: int, target: String, label: String, condition: String
 
 ## Applies EN/RU localized strings to header, buttons, filter, target options, and existing rows.
 func apply_localization() -> void:
-	_refresh_target_option_labels()
+	var labels_changed: bool = _refresh_target_option_labels()
+	_apply_control_localization()
 	if _toggle_btn == null:
 		return
-	_update_header_text()
-	_add_btn.text = Loc.t("outgoing_links_add_btn")
-	_filter_edit.placeholder_text = Loc.t("outgoing_links_filter_ph")
-	_empty_hint_label.text = Loc.t("outgoing_links_empty_hint")
 	for entry: Dictionary in _row_entries:
 		(entry["up_btn"] as Button).tooltip_text = Loc.t("outgoing_links_up_tip")
 		(entry["down_btn"] as Button).tooltip_text = Loc.t("outgoing_links_down_tip")
 		(entry["rm_btn"] as Button).tooltip_text = Loc.t("outgoing_links_remove_tip")
 		(entry["label_edit"] as LineEdit).placeholder_text = Loc.t("outgoing_links_label_ph")
 		(entry["cond_edit"] as LineEdit).placeholder_text = Loc.t("outgoing_links_cond_ph")
-	if _expanded and not _rows_dirty and not _row_entries.is_empty():
-		_refresh_all_row_dropdowns()
-	elif not _row_entries.is_empty():
-		_rows_dropdowns_dirty = true
+	if not _row_entries.is_empty() and (labels_changed or _rows_dropdowns_dirty):
+		if _expanded and not _rows_dirty:
+			_refresh_all_row_dropdowns()
+		else:
+			_rows_dropdowns_dirty = true
+
+
+## Updates header and static control strings without reformatting target labels or row dropdowns.
+func _apply_control_localization() -> void:
+	if _toggle_btn == null:
+		return
+	_update_header_text()
+	_add_btn.text = Loc.t("outgoing_links_add_btn")
+	_filter_edit.placeholder_text = Loc.t("outgoing_links_filter_ph")
+	_empty_hint_label.text = Loc.t("outgoing_links_empty_hint")
 
 
 ## Builds header row, collapsible body, target filter, empty hint, and rows container.
@@ -325,13 +365,23 @@ func _sync_visibility() -> void:
 	_update_header_text()
 
 
+## Lazily indexes target beats from `_pending_project` on first demand.
+func _ensure_target_options() -> void:
+	if not _target_options_dirty:
+		return
+	_target_options_dirty = false
+	_build_target_options(_pending_project)
+
+
 ## Collects all filled beats across project chapters into indexed target options.
 func _build_target_options(project: Dictionary) -> void:
+	_target_options_dirty = false
 	_target_options.clear()
 	_target_by_key.clear()
 	_target_by_shorthand.clear()
 	_filtered_target_options.clear()
 	_filtered_options_dirty = true
+	_target_labels_lang = ""
 	var beats: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(project, "")
 	for b_dict: Dictionary in beats:
 		var ch_id: String = str(b_dict.get("chapter_id", "")).strip_edges()
@@ -364,9 +414,18 @@ func _build_target_options(project: Dictionary) -> void:
 	_refresh_target_option_labels()
 
 
-## Reformats `_target_options` labels and search text for the active `DataStore.language`.
-func _refresh_target_option_labels() -> void:
+## Reformats `_target_options` labels and search text when active `DataStore.language` changed.
+func _refresh_target_option_labels() -> bool:
+	if _target_options_dirty:
+		return false
 	var lang: String = DataStore.language if DataStore != null else "en"
+	if _target_labels_lang == lang:
+		return false
+	if _target_options.is_empty():
+		var had_prev_lang: bool = not _target_labels_lang.is_empty()
+		_target_labels_lang = lang
+		return had_prev_lang
+	_label_refresh_count += 1
 	var target_fmt: String = Loc.t("outgoing_links_target_fmt")
 	for opt: Dictionary in _target_options:
 		var ch_id: String = str(opt.get("chapter_id", ""))
@@ -381,7 +440,9 @@ func _refresh_target_option_labels() -> void:
 		var display: String = target_fmt % [ch_num, heading]
 		opt["label"] = display
 		opt["search_text"] = ("%s %s %s %s" % [display, ch_id, uid, seq]).to_lower()
+	_target_labels_lang = lang
 	_filtered_options_dirty = true
+	return true
 
 
 ## Allocates a unique internal row key for FocusLifecycle tracking.
@@ -423,6 +484,7 @@ func _pick_default_target() -> String:
 
 ## Filters `_target_options` once per query change into `_filtered_target_options`.
 func _ensure_filtered_target_options() -> void:
+	_ensure_target_options()
 	if not _filtered_options_dirty:
 		return
 	_filtered_target_options.clear()
@@ -581,6 +643,7 @@ func _build_link_row(idx: int) -> Dictionary:
 
 ## Populates a row's target OptionButton honoring `_filter_query` while keeping `cur_target`.
 func _populate_target_dropdown(opt: OptionButton, cur_target: String) -> void:
+	_dropdown_populate_count += 1
 	_ensure_filtered_target_options()
 	opt.clear()
 	var sel_idx: int = -1
@@ -651,6 +714,8 @@ func _on_add_pressed() -> void:
 ## Toggles outgoing links section visibility without rebuilding rows on collapse.
 func _on_toggle_pressed() -> void:
 	_expanded = not _expanded
+	if _expanded:
+		_ensure_target_options()
 	_sync_visibility()
 	if not _expanded:
 		return

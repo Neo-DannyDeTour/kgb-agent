@@ -53,6 +53,9 @@ var _filtered_ids: Array[int] = []
 ## True when the user toggled the full 55-beat catalog picker open.
 var _catalog_expanded: bool = false
 
+## True when a language switch arrived while the dialog was hidden.
+var _localization_dirty: bool = false
+
 ## Header label showing human-readable coordinate (`A1 R1C1`).
 var _coord_label: Label = null
 
@@ -113,7 +116,11 @@ func _exit_tree() -> void:
 
 ## Refreshes all visible dialog labels, pickers, and chips on live EN/RU language switches.
 func _on_language_changed(_lang_code: String) -> void:
-	_apply_localization()
+	if not visible:
+		_localization_dirty = true
+		return
+	_localization_dirty = false
+	_apply_localization(true)
 
 ## Opens the dialog populated with `cell_data` and `suggested_seq` for `coord_key`.
 func open_for_cell(
@@ -160,7 +167,8 @@ func open_for_cell(
 		var ch_id: String = str(chapter.get("id", "")).strip_edges()
 		_links_editor.call(&"setup", link_project, ch_id, _preserved_uid, _preserved_links)
 
-	_apply_localization()
+	_localization_dirty = false
+	_apply_localization(false)
 	FocusLifecycleCls.open_modal(self, _beat_input, null, size)
 
 
@@ -1049,7 +1057,7 @@ func _build_ui() -> void:
 	root.add_child(_links_editor)
 
 ## Updates localized labels, placeholders, pickers, chips, and button text from [Loc].
-func _apply_localization() -> void:
+func _apply_localization(refresh_children: bool = true) -> void:
 	if _seq_label == null:
 		return
 	title = Loc.t("edit_cell_title")
@@ -1061,7 +1069,7 @@ func _apply_localization() -> void:
 	_custom_title_edit.placeholder_text = Loc.t("custom_title_ph")
 	_custom_title_edit.tooltip_text = Loc.t("use_custom_title_hint")
 	_color_label.text = Loc.t("color_tag_lbl")
-	if _color_option != null and _color_option.item_count > 0:
+	if refresh_children and _color_option != null and _color_option.item_count > 0:
 		var cur_color: String = (
 			BeatCardColorsCls.normalize_tag(_color_option.get_item_metadata(_color_option.selected))
 			if _color_option.selected >= 0 else ""
@@ -1069,10 +1077,11 @@ func _apply_localization() -> void:
 		BeatCardColorsCls.populate_color_option(_color_option, false, cur_color)
 	_notes_label.text = Loc.t("card_synopsis_lbl")
 	_notes_edit.placeholder_text = Loc.t("synopsis_ph")
-	if _entity_picker != null:
-		_entity_picker.call(&"apply_localization")
-	if _links_editor != null:
-		_links_editor.call(&"apply_localization")
+	if refresh_children:
+		if _entity_picker != null:
+			_entity_picker.call(&"apply_localization")
+		if _links_editor != null:
+			_links_editor.call(&"apply_localization")
 	_update_toggle_btn_text()
 	_rebuild_chips()
 	_update_picker_list(_beat_input.text)
