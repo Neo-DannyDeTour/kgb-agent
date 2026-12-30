@@ -487,6 +487,13 @@ func _test_fdx_project_import_and_roundtrip() -> void:
 	var imp_chs: Array = imp_proj.get("chapters", []) as Array
 	var imp_bs: Dictionary = (imp_proj.get("script", {}) as Dictionary).get("beat_scripts", {}) as Dictionary
 	var first_body: String = str(imp_bs.get("ch_1::b_1", ""))
+	var first_ch_cells: Dictionary = (
+		((imp_chs[0] as Dictionary).get("matrix", {}) as Dictionary).get("cells", {})
+		if not imp_chs.is_empty() else {}
+	)
+	var first_cell: Dictionary = (
+		first_ch_cells.values()[0] as Dictionary if not first_ch_cells.is_empty() else {}
+	)
 	_check(
 		bool(imp_res.get("ok", false))
 		and str(imp_res.get("format", "")) == "fdx"
@@ -498,7 +505,8 @@ func _test_fdx_project_import_and_roundtrip() -> void:
 		and first_body.contains("INT. BUNKER - NIGHT #42#")
 		and first_body.contains("EXT. ROOFTOP - DAWN #42A#")
 		and first_body.contains("[[Check lighting continuity]]")
-		and first_body.contains("= Hero infiltrates the bunker.")
+		and str(first_cell.get("synopsis", "")).contains("Hero infiltrates the bunker.")
+		and not first_body.contains("= Hero infiltrates the bunker.")
 		and first_body.contains("## Rooftop Turn"),
 		"ScriptImporter.parse_file imports multi-chapter .fdx with multi-scene beats and metadata"
 	)

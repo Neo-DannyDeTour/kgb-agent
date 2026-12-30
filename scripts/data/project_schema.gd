@@ -21,6 +21,8 @@ const ProppArchetypeLinksCls = preload("res://scripts/data/propp_archetype_links
 const PacingAnalyticsCls = preload("res://scripts/data/pacing_analytics.gd")
 ## Bilingual genre project template catalog helper preload (acyclic).
 const ProjectTemplatesCls = preload("res://scripts/data/project_templates.gd")
+## Versioned metadata codec leaf preload (acyclic).
+const ScriptCodecMetadataCls = preload("res://scripts/data/script_codec_metadata.gd")
 ## Canonical ordered keys for Vladimir Propp's 7 character archetypes.
 const PROPP_ARCHETYPE_KEYS: Array[String] = [
 	"hero", "villain", "donor", "helper", "princess", "dispatcher", "false_hero"
@@ -739,6 +741,11 @@ static func format_one_page_gdd_markdown(
 	var chapters_var: Variant = norm.get("chapters")
 	var chapters: Array = chapters_var if chapters_var is Array else []
 	lines.append("- **%s**: %d" % ["Глав" if is_ru else "Chapters", chapters.size()])
+	var proj_comment: String = ScriptCodecMetadataCls.format_markdown_comment(
+		ScriptCodecMetadataCls.build_project_meta(norm)
+	)
+	if not proj_comment.is_empty():
+		lines.append(proj_comment)
 	var premise: String = str(norm.get("premise", "")).strip_edges()
 	if not premise.is_empty():
 		lines.append("")
@@ -1332,6 +1339,11 @@ static func _append_chapter_gdd_lines(
 	var ch_title: String = str(ch.get("title", "Chapter %d" % ch_num))
 	lines.append("")
 	lines.append("## %s" % ch_title)
+	var ch_comment: String = ScriptCodecMetadataCls.format_markdown_comment(
+		ScriptCodecMetadataCls.build_chapter_meta(ch)
+	)
+	if not ch_comment.is_empty():
+		lines.append(ch_comment)
 	var fw_id: String = str(ch.get("framework_id", "none"))
 	var fw_label: String = str(fw_name_fn.call(fw_id, use_lang)) if fw_name_fn.is_valid() else fw_id
 	var subtype: String = str(ch.get("subtype", ""))
@@ -1385,6 +1397,11 @@ static func _append_chapter_gdd_lines(
 		var tag_line: String = str(resolved.get("tag_line", "")).strip_edges()
 		if not tag_line.is_empty():
 			lines.append("  %s" % tag_line)
+		var beat_comment: String = ScriptCodecMetadataCls.format_markdown_comment(
+			ScriptCodecMetadataCls.build_beat_meta(cell, coord)
+		)
+		if not beat_comment.is_empty():
+			lines.append("  %s" % beat_comment)
 	var story_text: String = str(ch.get("story_text", "")).strip_edges()
 	if not story_text.is_empty():
 		lines.append("")
