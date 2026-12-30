@@ -23,6 +23,34 @@ const GDD_TITLE_SUFFIXES: Array[String] = [
 	" — Одностраничный GDD"
 ]
 
+## Lowercased EN/RU One-Page GDD section headings skipped during Markdown chapter collection.
+const ONE_PAGE_GDD_SKIP_HEADINGS: Array[String] = [
+	"one-page gdd",
+	"одностраничный gdd",
+	"metadata",
+	"метаданные",
+	"executive pitch",
+	"краткий питч",
+	"unique selling points (usps)",
+	"уникальные особенности (usp)",
+	"core gameplay loop",
+	"базовый игровой цикл",
+	"mechanics & tools",
+	"механики и инструменты",
+	"locations & spatial flow",
+	"локации и поток пространства",
+	"encounters & boss",
+	"столкновения и босс",
+	"story & beats",
+	"сюжет и биты",
+	"objectives & player agency",
+	"цели и свобода игрока",
+	"presentation & scope",
+	"презентация и рамки скоупа",
+	"reference art",
+	"референс-арт"
+]
+
 ## Top-level GDD metadata bullet prefixes emitted before the first `##` heading.
 const TOP_GDD_META_PREFIXES: Array[String] = [
 	"**Updated**:",
@@ -384,7 +412,7 @@ static func _collect_markdown_chapters(
 				section_mode = "premise"
 				cur_ch = {}
 				continue
-			if _is_bible_heading(h_text):
+			if _is_bible_heading(h_text) or _is_one_page_gdd_heading(h_text):
 				section_mode = "skip"
 				cur_ch = {}
 				continue
@@ -762,6 +790,12 @@ static func _is_premise_heading(heading_text: String) -> bool:
 static func _is_bible_heading(heading_text: String) -> bool:
 	var low: String = heading_text.strip_edges().to_lower()
 	return low == "game bible" or low == "библия игры"
+
+
+## Returns true if `heading_text` is a structured One-Page GDD section heading (EN/RU).
+static func _is_one_page_gdd_heading(heading_text: String) -> bool:
+	var low: String = heading_text.strip_edges().to_lower()
+	return ONE_PAGE_GDD_SKIP_HEADINGS.has(low)
 
 
 ## Returns true if `heading_text` is the GDD Story Treatment subheading (EN/RU).

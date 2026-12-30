@@ -38,6 +38,9 @@ const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 ## Centralized media path and extension allowlist validator.
 const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
 
+## Shared media inventory and path classification helper.
+const ProjectMediaInventoryCls = preload("res://scripts/data/project_media_inventory.gd")
+
 ## Safe raster image extensions allowed inside `.kgb.zip` media entries (excludes SVG).
 const SAFE_IMAGE_EXTS: Array[String] = ["png", "jpg", "jpeg", "webp", "bmp"]
 
@@ -97,7 +100,7 @@ static func copy_project_media_dir(src_id: String, dst_id: String, media_root: S
 	return _copy_dir_recursive(abs_src, abs_dst)
 
 
-## Rewrites Ref Board media paths in `project` from `src_id` media dir to `dst_id` media dir.
+## Rewrites project media paths in `project` from `src_id` media dir to `dst_id` media dir.
 static func rewrite_project_media_paths(
 	project: Dictionary,
 	src_id: String,
@@ -110,17 +113,21 @@ static func rewrite_project_media_paths(
 	var dst_virt: String = "%s/%s/" % [media_root, dst_id]
 	var src_abs: String = ProjectSettings.globalize_path(src_virt).replace("\\", "/")
 	var count: int = 0
-	for entry: Dictionary in _iter_ref_board_items(project):
+	for entry: Dictionary in ProjectMediaInventoryCls.iter_media_entries(project):
 		var item: Dictionary = entry["item"]
-		var p: String = str(item.get("path", "")).strip_edges()
+		var path_key: String = str(entry["path_key"])
+		var allow_web_url: bool = bool(entry["allow_web_url"])
+		var p: String = str(item.get(path_key, "")).strip_edges()
 		if p.is_empty():
+			continue
+		if allow_web_url and SafeLauncherCls.is_valid_web_url(p):
 			continue
 		var norm_p: String = p.replace("\\", "/")
 		if norm_p.begins_with(src_virt):
-			item["path"] = dst_virt + norm_p.substr(src_virt.length())
+			item[path_key] = dst_virt + norm_p.substr(src_virt.length())
 			count += 1
 		elif norm_p.begins_with(src_abs):
-			item["path"] = dst_virt + norm_p.substr(src_abs.length())
+			item[path_key] = dst_virt + norm_p.substr(src_abs.length())
 			count += 1
 	return count
 
@@ -152,61 +159,70 @@ static func export_bundle(project: Dictionary, output_zip_path: String) -> Dicti
 	if project.is_empty() or output_zip_path.strip_edges().is_empty():
 		return _export_err("Invalid project or path")
 	var norm: Dictionary = ProjectSchemaCls.normalize_project(project)
-	var allowed_root: String = _resolve_export_media_root(str(norm.get("id", "")).strip_edges())
+	var project_id: String = str(norm.get("id", "")).strip_edges()
 	var packed_map: Dictionary = {}
 	var used_names: Dictionary = {}
 	var media_entries: Array[Dictionary] = []
 	var skipped_media_count: int = 0
-	for entry: Dictionary in _iter_ref_board_items(norm):
-		var section: String = str(entry["section"])
+	for entry: Dictionary in ProjectMediaInventoryCls.iter_media_entries(norm):
+		var section_label: String = str(entry["section_label"])
+		var path_key: String = str(entry["path_key"])
+		var valid_key: String = str(entry["valid_key"])
+		var allow_web_url: bool = bool(entry["allow_web_url"])
 		var item: Dictionary = entry["item"]
-		var raw_path: String = str(item.get("path", "")).strip_edges()
+		var raw_path: String = str(item.get(path_key, "")).strip_edges()
 		if raw_path.is_empty():
+			continue
+		if allow_web_url and SafeLauncherCls.is_valid_web_url(raw_path):
+			item[path_key] = raw_path
+			item[valid_key] = true
 			continue
 		var skip_warn: String = ""
 		var abs_src: String = ""
 		var canon_src: String = ""
-		if not bool(item.get("path_valid", false)):
-			skip_warn = "ProjectBundle: skipping invalid ref_board.%s path: %s"
+		if not bool(item.get(valid_key, false)):
+			skip_warn = "ProjectBundle: skipping invalid %s path: %s"
 		else:
-			var exts: Array[String] = (
-				SafeLauncherCls.IMAGE_EXTS if section == "images" else SafeLauncherCls.MEDIA_EXTS
-			)
-			abs_src = SafeLauncherCls.validate_media_path(raw_path, exts, true, false)
-			if abs_src.is_empty():
-				if not SafeLauncherCls.is_valid_media_path(raw_path, exts, false, false):
-					skip_warn = "ProjectBundle: skipping disallowed ref_board.%s path: %s"
+			var cls: Dictionary = ProjectMediaInventoryCls.classify_entry(entry, project_id, true)
+			var kind: String = str(cls.get("kind", ""))
+			if kind == ProjectMediaInventoryCls.KIND_IN_PROJECT_MEDIA:
+				abs_src = str(cls.get("abs_path", ""))
+				canon_src = str(cls.get("canon_path", ""))
+			elif kind == ProjectMediaInventoryCls.KIND_EXTERNAL_HOST_PATH:
+				skip_warn = "ProjectBundle: skipping out-of-project %s path: %s"
 			else:
-				canon_src = _canonicalize_path(abs_src)
-				if allowed_root.is_empty() or not canon_src.begins_with(allowed_root + "/"):
-					skip_warn = "ProjectBundle: skipping out-of-project ref_board.%s path: %s"
-					abs_src = ""
+				var static_cls: Dictionary = ProjectMediaInventoryCls.classify_entry(
+					entry, project_id, false
+				)
+				var static_kind: String = str(static_cls.get("kind", ""))
+				if static_kind != ProjectMediaInventoryCls.KIND_IN_PROJECT_MEDIA:
+					skip_warn = "ProjectBundle: skipping disallowed %s path: %s"
 		if abs_src.is_empty():
 			if not skip_warn.is_empty():
-				push_warning(skip_warn % [section, raw_path])
-			item["path"] = ""
-			item["path_valid"] = false
+				push_warning(skip_warn % [section_label, raw_path])
+			item[path_key] = ""
+			item[valid_key] = false
 			skipped_media_count += 1
 			continue
 		if packed_map.has(canon_src):
 			var mapped_path: String = str(packed_map[canon_src])
-			item["path"] = mapped_path
+			item[path_key] = mapped_path
 			if mapped_path.is_empty():
-				item["path_valid"] = false
+				item[valid_key] = false
 			continue
 		var media_entry: Dictionary = _build_export_media_entry(
-			section, abs_src, raw_path, used_names
+			section_label, bool(entry["rasterize_svg"]), abs_src, raw_path, used_names
 		)
 		if media_entry.is_empty():
 			packed_map[canon_src] = ""
-			item["path"] = ""
-			item["path_valid"] = false
+			item[path_key] = ""
+			item[valid_key] = false
 			skipped_media_count += 1
 			continue
 		var archive_rel: String = str(media_entry["archive_path"])
 		packed_map[canon_src] = archive_rel
 		media_entries.append(media_entry)
-		item["path"] = archive_rel
+		item[path_key] = archive_rel
 	var abs_out: String = ProjectSettings.globalize_path(output_zip_path)
 	DirAccess.make_dir_recursive_absolute(abs_out.get_base_dir())
 	var packer: ZIPPacker = ZIPPacker.new()
@@ -663,7 +679,7 @@ static func _read_bundle_project(
 	return {"ok": true, "error": "", "project": parsed as Dictionary, "bytes": raw_bytes.size()}
 
 
-## Collects `media/*` archive keys referenced by Ref Board items in `project`.
+## Collects `media/*` archive keys referenced by Ref Board and One-Page GDD items in `project`.
 static func _collect_referenced_media_entries(
 	project: Dictionary, media_root: String = SafeLauncherCls.PROJECT_MEDIA_DIR
 ) -> Dictionary:
@@ -672,9 +688,10 @@ static func _collect_referenced_media_entries(
 	var old_virt: String = (
 		"%s/%s/" % [media_root, old_id] if not old_id.is_empty() and not media_root.is_empty() else ""
 	)
-	for entry: Dictionary in _iter_ref_board_items(project):
+	for entry: Dictionary in ProjectMediaInventoryCls.iter_media_entries(project):
 		var item: Dictionary = entry["item"]
-		var raw_p: String = str(item.get("path", "")).strip_edges().replace("\\", "/")
+		var path_key: String = str(entry["path_key"])
+		var raw_p: String = str(item.get(path_key, "")).strip_edges().replace("\\", "/")
 		if raw_p.begins_with("media/"):
 			referenced[raw_p] = true
 		elif not old_virt.is_empty() and raw_p.begins_with(old_virt):
@@ -777,7 +794,7 @@ static func _check_media_bytes_budget(
 	return ""
 
 
-## Rewrites Ref Board image and media_ref paths using unpacked `media/` mappings.
+## Rewrites Ref Board and One-Page GDD media paths using unpacked `media/` mappings.
 static func _rewrite_imported_media_paths(
 	project: Dictionary,
 	unpacked_map: Dictionary,
@@ -790,82 +807,42 @@ static func _rewrite_imported_media_paths(
 	)
 	var old_virt: String = "%s/%s/" % [media_root, old_id] if safe_old_id else ""
 	var new_virt: String = "%s/%s/" % [media_root, new_id]
-	for entry: Dictionary in _iter_ref_board_items(project):
-		var section: String = str(entry["section"])
+	for entry: Dictionary in ProjectMediaInventoryCls.iter_media_entries(project):
+		var section_label: String = str(entry["section_label"])
+		var path_key: String = str(entry["path_key"])
+		var valid_key: String = str(entry["valid_key"])
+		var allow_web_url: bool = bool(entry["allow_web_url"])
 		var item: Dictionary = entry["item"]
-		var raw_p: String = str(item.get("path", "")).strip_edges().replace("\\", "/")
-		if raw_p.is_empty():
-			item["path"] = ""
-			item["path_valid"] = false
+		var trimmed_p: String = str(item.get(path_key, "")).strip_edges()
+		if trimmed_p.is_empty():
+			item[path_key] = ""
+			item[valid_key] = false
 			continue
+		if allow_web_url and SafeLauncherCls.is_valid_web_url(trimmed_p):
+			item[path_key] = trimmed_p
+			item[valid_key] = true
+			continue
+		var raw_p: String = trimmed_p.replace("\\", "/")
 		if unpacked_map.has(raw_p):
-			item["path"] = str(unpacked_map[raw_p])
+			item[path_key] = str(unpacked_map[raw_p])
 			continue
 		if not old_virt.is_empty() and raw_p.begins_with(old_virt):
 			var sub: String = raw_p.substr(old_virt.length())
 			if is_safe_archive_path(sub):
 				var archive_key: String = "media/%s" % sub
-				item["path"] = (
-					str(unpacked_map[archive_key]) if unpacked_map.has(archive_key)
-					else new_virt + sub
-				)
-				continue
+				if unpacked_map.has(archive_key):
+					item[path_key] = str(unpacked_map[archive_key])
+					continue
 		if raw_p.begins_with(new_virt):
 			var sub_new: String = raw_p.substr(new_virt.length())
-			if is_safe_archive_path(sub_new):
-				item["path"] = new_virt + sub_new
+			if is_safe_archive_path(sub_new) and unpacked_map.values().has(new_virt + sub_new):
+				item[path_key] = new_virt + sub_new
 				continue
 		push_warning(
-			"ProjectBundle: cleared non-bundle ref_board.%s path on import: %s" % [section, raw_p]
+			"ProjectBundle: cleared non-bundle %s path on import: %s" % [section_label, raw_p]
 		)
-		item["path"] = ""
-		item["path_valid"] = false
-
-
-## Returns Ref Board items paired with their section (`"images"` or `"media_refs"`).
-static func _iter_ref_board_items(project: Dictionary) -> Array[Dictionary]:
-	var items: Array[Dictionary] = []
-	var chapters_var: Variant = project.get("chapters")
-	if not (chapters_var is Array):
-		return items
-	var chapters: Array = chapters_var
-	for ch_var: Variant in chapters:
-		if not (ch_var is Dictionary):
-			continue
-		var ch: Dictionary = ch_var
-		var rb_var: Variant = ch.get("ref_board")
-		if not (rb_var is Dictionary):
-			continue
-		var rb: Dictionary = rb_var
-		for list_key: String in ["images", "media_refs"]:
-			var arr_var: Variant = rb.get(list_key)
-			if arr_var is Array:
-				var arr: Array = arr_var
-				for elem: Variant in arr:
-					if elem is Dictionary:
-						items.append({"section": list_key, "item": elem})
-	return items
-
-
-## Normalizes separators and simplifies relative segments for prefix comparison.
-static func _canonicalize_path(path: String) -> String:
-	return path.replace("\\", "/").simplify_path().trim_suffix("/")
-
-
-## Returns the canonical allowed export media root for `project_id`, or `""` if unsafe.
-static func _resolve_export_media_root(project_id: String) -> String:
-	var base_root: String = _canonicalize_path(
-		ProjectSettings.globalize_path(SafeLauncherCls.PROJECT_MEDIA_DIR)
-	)
-	if base_root.is_empty():
-		return ""
-	if project_id.is_empty():
-		return base_root
-	if not is_safe_archive_path(project_id) or project_id.contains("/"):
-		return ""
-	return _canonicalize_path(
-		ProjectSettings.globalize_path("%s/%s" % [SafeLauncherCls.PROJECT_MEDIA_DIR, project_id])
-	)
+		item[path_key] = ""
+		item[valid_key] = false
 
 
 ## Builds concise human-readable chapter summary lines for import preview dialogs.
@@ -945,18 +922,19 @@ static func _import_bundle_source(
 	return imp
 
 
-## Builds a `media_entries` record for `abs_src`, rasterizing Ref Board SVGs to PNG bytes.
+## Builds a `media_entries` record for `abs_src`, rasterizing SVGs to PNG bytes when configured.
 static func _build_export_media_entry(
-	section: String,
+	section_label: String,
+	rasterize_svg: bool,
 	abs_src: String,
 	raw_path: String,
 	used_names: Dictionary
 ) -> Dictionary:
-	if section == "images" and abs_src.get_extension().to_lower() == "svg":
+	if rasterize_svg and abs_src.get_extension().to_lower() == "svg":
 		var png_bytes: PackedByteArray = _rasterize_svg_to_png_bytes(abs_src)
 		if png_bytes.is_empty():
 			push_warning(
-				"ProjectBundle: failed to rasterize ref_board.images SVG: %s" % raw_path
+				"ProjectBundle: failed to rasterize %s SVG: %s" % [section_label, raw_path]
 			)
 			return {}
 		var png_name: String = _make_unique_archive_name(

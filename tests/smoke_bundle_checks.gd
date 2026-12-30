@@ -5,6 +5,8 @@ const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 const NarrativeExportModelCls = preload("res://scripts/data/exporters/narrative_export_model.gd")
 const ProjectBundleCls = preload("res://scripts/data/project_bundle.gd")
+const ProjectMediaInventoryCls = preload("res://scripts/data/project_media_inventory.gd")
+const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
 const ScriptImporterCls = preload("res://scripts/data/script_importer.gd")
 const PostGenExtractorCls = preload("res://scripts/data/post_gen_extractor.gd")
 
@@ -368,6 +370,7 @@ static func _test_bundles_import_and_structured_exports(
 	_test_bundle_media_path_validation(data_store, check_fn)
 	_test_bundle_svg_rasterization_roundtrip(data_store, check_fn)
 	_test_bundle_budgets_and_media_allowlists(check_fn)
+	_test_project_media_inventory_and_portability(data_store, check_fn)
 	data_store.call(&"set_active_project", prev_active)
 
 
@@ -1989,3 +1992,410 @@ static func _test_fountain_importer_enhancements(check_fn: Callable) -> void:
 		and act_rows == 5,
 		"ScriptImporter respects explicit # Act headers and expands rows for >12 beats per act"
 	)
+
+
+## Verifies ProjectMediaInventory, One-Page GDD Markdown export/round-trip, bundle reference_art,
+## duplication remapping, and standalone JSON export/import path sanitization.
+static func _test_project_media_inventory_and_portability(
+	data_store: Node,
+	check_fn: Callable
+) -> void:
+	# 1. Unified path classification & schema normalization for reference_art.
+	var created_v: Variant = data_store.call(
+		&"create_project", "Portability Slice", 3, 3, 4,
+		"A lone courier crosses a frozen relay.", "Chapter 1 - Crossing"
+	)
+	var proj: Dictionary = created_v if created_v is Dictionary else {}
+	var pid: String = str(proj.get("id", ""))
+	var other_v: Variant = data_store.call(
+		&"create_project", "Foreign Project", 3, 3, 4, "Foreign", "Chapter 1"
+	)
+	var other_proj: Dictionary = other_v if other_v is Dictionary else {}
+	var other_pid: String = str(other_proj.get("id", ""))
+
+	var media_dir: String = ProjectSettings.globalize_path("user://projects_media/%s" % pid)
+	var other_dir: String = ProjectSettings.globalize_path("user://projects_media/%s" % other_pid)
+	DirAccess.make_dir_recursive_absolute(media_dir)
+	DirAccess.make_dir_recursive_absolute(other_dir)
+
+	var png_hdr: PackedByteArray = PackedByteArray([137, 80, 78, 71, 13, 10, 26, 10])
+	var mp4_hdr: PackedByteArray = PackedByteArray([0, 0, 0, 24, 102, 116, 121, 112])
+	var in_proj_art_virt: String = "user://projects_media/%s/concept_art.png" % pid
+	var in_proj_rb_virt: String = "user://projects_media/%s/board_shot.png" % pid
+	var in_proj_clip_virt: String = "user://projects_media/%s/board_clip.mp4" % pid
+	var foreign_art_virt: String = "user://projects_media/%s/foreign_art.png" % other_pid
+	var outside_host_abs: String = ProjectSettings.globalize_path(
+		"user://exports/__smoke_host_concept.png"
+	)
+	DirAccess.make_dir_recursive_absolute(outside_host_abs.get_base_dir())
+	_write_test_bytes(ProjectSettings.globalize_path(in_proj_art_virt), png_hdr)
+	_write_test_bytes(ProjectSettings.globalize_path(in_proj_rb_virt), png_hdr)
+	_write_test_bytes(ProjectSettings.globalize_path(in_proj_clip_virt), mp4_hdr)
+	_write_test_bytes(ProjectSettings.globalize_path(foreign_art_virt), png_hdr)
+	_write_test_bytes(outside_host_abs, png_hdr)
+
+	var web_url: String = "https://example.com/art/relay_tower.png"
+	var http_url: String = "http://example.org/moodboard"
+	var invalid_ref: String = "javascript:alert(1)"
+
+	var cls_web: Dictionary = ProjectMediaInventoryCls.classify_media_path(
+		web_url, SafeLauncherCls.IMAGE_EXTS, true, pid, false
+	)
+	var cls_web_disallowed: Dictionary = ProjectMediaInventoryCls.classify_media_path(
+		web_url, SafeLauncherCls.IMAGE_EXTS, false, pid, false
+	)
+	var cls_in_proj: Dictionary = ProjectMediaInventoryCls.classify_media_path(
+		in_proj_art_virt, SafeLauncherCls.IMAGE_EXTS, true, pid, true
+	)
+	var cls_foreign: Dictionary = ProjectMediaInventoryCls.classify_media_path(
+		foreign_art_virt, SafeLauncherCls.IMAGE_EXTS, true, pid, true
+	)
+	var cls_host: Dictionary = ProjectMediaInventoryCls.classify_media_path(
+		outside_host_abs, SafeLauncherCls.IMAGE_EXTS, true, pid, true
+	)
+	var cls_invalid: Dictionary = ProjectMediaInventoryCls.classify_media_path(
+		invalid_ref, SafeLauncherCls.IMAGE_EXTS, true, pid, false
+	)
+	check_fn.call(
+		str(cls_web.get("kind", "")) == ProjectMediaInventoryCls.KIND_WEB_URL
+		and bool(cls_web.get("valid", false))
+		and str(cls_web_disallowed.get("kind", "")) == ProjectMediaInventoryCls.KIND_INVALID
+		and str(cls_in_proj.get("kind", "")) == ProjectMediaInventoryCls.KIND_IN_PROJECT_MEDIA
+		and str(cls_foreign.get("kind", "")) == ProjectMediaInventoryCls.KIND_EXTERNAL_HOST_PATH
+		and str(cls_host.get("kind", "")) == ProjectMediaInventoryCls.KIND_EXTERNAL_HOST_PATH
+		and str(cls_invalid.get("kind", "")) == ProjectMediaInventoryCls.KIND_INVALID
+		and not bool(cls_invalid.get("valid", true)),
+		"ProjectMediaInventory classifies web URLs, in-project, host, foreign, and invalid paths"
+	)
+
+	# 2. Populate one_page_gdd + ref_board + chapter beat, verify normalization & Markdown export.
+	var ch0: Dictionary = (proj["chapters"] as Array)[0]
+	var rb0: Dictionary = ch0["ref_board"]
+	rb0["images"] = [
+		{"id": "rb_ok", "path": in_proj_rb_virt, "label": "board_shot.png"},
+		{"id": "rb_host", "path": outside_host_abs, "label": "host_shot.png"}
+	]
+	rb0["media_refs"] = [
+		{"id": "rb_clip", "path": in_proj_clip_virt, "label": "board_clip.mp4"}
+	]
+	var cells0: Dictionary = (ch0["matrix"] as Dictionary)["cells"]
+	cells0["a0_r0_c0"] = {
+		"beat_uid": "b_1", "seq_code": "0100", "custom_title": "Frozen Bridge",
+		"beat_ids": [1], "synopsis": "Courier tests the ice.", "notes": ""
+	}
+	proj["one_page_gdd"] = {
+		"orientation": "wide",
+		"meta": {
+			"game_name": "Relay Zero",
+			"release_date": "Q4 2026",
+			"genre": "Tactical Stealth",
+			"art_style": "Brutalist Watercolor",
+			"platform": "PC / Steam",
+			"price_scope": "$19.99 / 4h slice",
+			"tagline": "Every signal costs heat."
+		},
+		"executive_pitch": "Cross a frozen relay station before the storm hits.",
+		"usps": "Thermal stealth and magnetic grapple traversal.",
+		"core_loop": "Scout -> Reroute power -> Slip past sentries -> Warm up.",
+		"mechanics_tools": "Thermal flare, magnetic tether, signal jammer.",
+		"locations_flow": "Dockyard -> Substation -> Spire.",
+		"encounters_boss": "Patrol drones and the Warden Sentinel.",
+		"story_beats": "Arrival, betrayal on comms, final broadcast.",
+		"objectives_agency": "Ghost, sabotage, or overload the grid.",
+		"presentation_scope": "Crisp silhouettes with diegetic frost HUD.",
+		"reference_art": [
+			{"title": "Local Concept", "path_or_url": in_proj_art_virt},
+			{"title": "Online Moodboard", "path_or_url": web_url},
+			{"title": "HTTP Ref", "path_or_url": http_url},
+			{"title": "Host Leak", "path_or_url": outside_host_abs},
+			{"title": "Bad Scheme", "path_or_url": invalid_ref}
+		]
+	}
+	var norm_proj: Dictionary = ProjectSchemaCls.normalize_project(proj)
+	var inv_entries: Array[Dictionary] = ProjectMediaInventoryCls.iter_media_entries(norm_proj)
+	var norm_art: Array = (norm_proj["one_page_gdd"] as Dictionary)["reference_art"]
+	check_fn.call(
+		inv_entries.size() == 8
+		and norm_art.size() == 5
+		and bool((norm_art[0] as Dictionary).get("path_valid", false))
+		and str((norm_art[1] as Dictionary).get("path_or_url", "")) == web_url
+		and bool((norm_art[1] as Dictionary).get("path_valid", false))
+		and str((norm_art[2] as Dictionary).get("path_or_url", "")) == http_url
+		and bool((norm_art[2] as Dictionary).get("path_valid", false))
+		and bool((norm_art[3] as Dictionary).get("path_valid", false))
+		and not bool((norm_art[4] as Dictionary).get("path_valid", true)),
+		"ProjectSchema._normalize_one_page_gdd validates reference_art and keeps valid web URLs"
+	)
+
+	var md_en: String = ProjectSchemaCls.format_one_page_gdd_markdown(norm_proj, "en")
+	var md_ru: String = ProjectSchemaCls.format_one_page_gdd_markdown(norm_proj, "ru")
+	var en_has_all: bool = (
+		md_en.contains("## One-Page GDD")
+		and md_en.contains("### Metadata")
+		and md_en.contains("**Game Name**: Relay Zero")
+		and md_en.contains("**Genre**: Tactical Stealth")
+		and md_en.contains("**Tagline**: Every signal costs heat.")
+		and md_en.contains("### Executive Pitch")
+		and md_en.contains("### Unique Selling Points (USPs)")
+		and md_en.contains("### Core Gameplay Loop")
+		and md_en.contains("### Mechanics & Tools")
+		and md_en.contains("### Locations & Spatial Flow")
+		and md_en.contains("### Encounters & Boss")
+		and md_en.contains("### Story & Beats")
+		and md_en.contains("### Objectives & Player Agency")
+		and md_en.contains("### Presentation & Scope")
+		and md_en.contains("### Reference Art")
+		and md_en.contains("**Online Moodboard**: %s" % web_url)
+	)
+	var ru_has_all: bool = (
+		md_ru.contains("## Одностраничный GDD")
+		and md_ru.contains("### Метаданные")
+		and md_ru.contains("**Название игры**: Relay Zero")
+		and md_ru.contains("**Жанр**: Tactical Stealth")
+		and md_ru.contains("### Краткий питч")
+		and md_ru.contains("### Уникальные особенности (USP)")
+		and md_ru.contains("### Базовый игровой цикл")
+		and md_ru.contains("### Механики и инструменты")
+		and md_ru.contains("### Локации и поток пространства")
+		and md_ru.contains("### Столкновения и босс")
+		and md_ru.contains("### Сюжет и биты")
+		and md_ru.contains("### Цели и свобода игрока")
+		and md_ru.contains("### Презентация и рамки скоупа")
+		and md_ru.contains("### Референс-арт")
+	)
+	var partial_proj: Dictionary = ProjectSchemaCls.create_game_project(
+		"partial_gdd", "Partial Slice", "Chapter 1"
+	)
+	(partial_proj["one_page_gdd"] as Dictionary)["core_loop"] = "Move -> Act -> Repeat."
+	var md_partial: String = ProjectSchemaCls.format_one_page_gdd_markdown(partial_proj, "en")
+	var partial_clean: bool = (
+		md_partial.contains("## One-Page GDD")
+		and md_partial.contains("### Core Gameplay Loop")
+		and not md_partial.contains("### Metadata")
+		and not md_partial.contains("### Executive Pitch")
+		and not md_partial.contains("### Reference Art")
+	)
+	check_fn.call(
+		en_has_all and ru_has_all and partial_clean,
+		"format_one_page_gdd_markdown emits EN/RU metadata, 9 sections, and reference_art cleanly"
+	)
+
+	var rt_en: Dictionary = ScriptImporterCls.parse_markdown(md_en, "Fallback")
+	var rt_ru: Dictionary = ScriptImporterCls.parse_markdown(md_ru, "Fallback")
+	var rt_en_chs: Array = rt_en.get("chapters", [])
+	var rt_ru_chs: Array = rt_ru.get("chapters", [])
+	var rt_en_beats: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(rt_en, "")
+	var rt_ru_beats: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(rt_ru, "")
+	check_fn.call(
+		rt_en_chs.size() == 1
+		and str((rt_en_chs[0] as Dictionary).get("title", "")) == "Chapter 1 - Crossing"
+		and str(rt_en.get("premise", "")) == "A lone courier crosses a frozen relay."
+		and rt_en_beats.size() == 1
+		and str(rt_en_beats[0].get("seq_code", "")) == "0100"
+		and rt_ru_chs.size() == 1
+		and str((rt_ru_chs[0] as Dictionary).get("title", "")) == "Chapter 1 - Crossing"
+		and str(rt_ru.get("premise", "")) == "A lone courier crosses a frozen relay."
+		and rt_ru_beats.size() == 1
+		and str(rt_ru_beats[0].get("seq_code", "")) == "0100",
+		"ScriptImporter.parse_markdown round-trips full EN/RU One-Page GDD without bogus chapters"
+	)
+
+	# 3. Save project, duplicate it, and export/import .kgb.zip bundle with reference_art.
+	data_store.call(&"save_project", pid, norm_proj)
+	var dup_v: Variant = data_store.call(&"duplicate_project", pid)
+	var dup: Dictionary = dup_v if dup_v is Dictionary else {}
+	var dup_id: String = str(dup.get("id", ""))
+	var dup_art: Array = (dup.get("one_page_gdd", {}) as Dictionary).get("reference_art", [])
+	var dup_art0_path: String = (
+		str((dup_art[0] as Dictionary).get("path_or_url", "")) if dup_art.size() > 0 else ""
+	)
+	var dup_art1_path: String = (
+		str((dup_art[1] as Dictionary).get("path_or_url", "")) if dup_art.size() > 1 else ""
+	)
+	check_fn.call(
+		not dup_id.is_empty()
+		and dup_art0_path == "user://projects_media/%s/concept_art.png" % dup_id
+		and FileAccess.file_exists(ProjectSettings.globalize_path(dup_art0_path))
+		and dup_art1_path == web_url,
+		"duplicate_project remaps local one_page_gdd.reference_art and preserves web URLs"
+	)
+
+	var bundle_zip: String = ProjectSettings.globalize_path(
+		"user://exports/__smoke_portability_bundle.kgb.zip"
+	)
+	var exp_res: Dictionary = ProjectBundleCls.export_bundle(
+		data_store.call(&"load_project", pid), bundle_zip
+	)
+	var packed_files: Array[String] = []
+	var bundle_proj_json: Dictionary = {}
+	var zr: ZIPReader = ZIPReader.new()
+	if zr.open(bundle_zip) == OK:
+		for f: String in zr.get_files():
+			if f.begins_with("media/") and not f.ends_with("/"):
+				packed_files.append(f)
+		var pj_v: Variant = JSON.parse_string(zr.read_file("project.json").get_string_from_utf8())
+		if pj_v is Dictionary:
+			bundle_proj_json = pj_v
+		zr.close()
+	var b_art: Array = (
+		bundle_proj_json.get("one_page_gdd", {}) as Dictionary
+	).get("reference_art", [])
+	check_fn.call(
+		bool(exp_res.get("ok", false))
+		and int(exp_res.get("media_count", -1)) == 3
+		and int(exp_res.get("skipped_media_count", -1)) == 3
+		and packed_files.has("media/concept_art.png")
+		and packed_files.has("media/board_shot.png")
+		and packed_files.has("media/board_clip.mp4")
+		and b_art.size() == 5
+		and str((b_art[0] as Dictionary).get("path_or_url", "")) == "media/concept_art.png"
+		and str((b_art[1] as Dictionary).get("path_or_url", "")) == web_url
+		and str((b_art[2] as Dictionary).get("path_or_url", "")) == http_url
+		and str((b_art[3] as Dictionary).get("path_or_url", "")).is_empty()
+		and not bool((b_art[3] as Dictionary).get("path_valid", true))
+		and str((b_art[4] as Dictionary).get("path_or_url", "")).is_empty()
+		and not bool((b_art[4] as Dictionary).get("path_valid", true)),
+		"ProjectBundle.export_bundle packs local reference_art, scrubs host/bad paths, keeps URLs"
+	)
+
+	var b_imp: Dictionary = ProjectBundleCls.import_bundle(
+		bundle_zip, "smoke_port_imp", "user://projects_media"
+	)
+	var b_imp_proj: Dictionary = b_imp.get("project", {})
+	var b_imp_art: Array = (
+		b_imp_proj.get("one_page_gdd", {}) as Dictionary
+	).get("reference_art", [])
+	check_fn.call(
+		bool(b_imp.get("ok", false))
+		and int(b_imp.get("media_count", 0)) == 3
+		and b_imp_art.size() == 5
+		and str((b_imp_art[0] as Dictionary).get("path_or_url", ""))
+		== "user://projects_media/smoke_port_imp/concept_art.png"
+		and FileAccess.file_exists(
+			ProjectSettings.globalize_path("user://projects_media/smoke_port_imp/concept_art.png")
+		)
+		and str((b_imp_art[1] as Dictionary).get("path_or_url", "")) == web_url
+		and bool((b_imp_art[1] as Dictionary).get("path_valid", false))
+		and str((b_imp_art[3] as Dictionary).get("path_or_url", "")).is_empty(),
+		"ProjectBundle.import_bundle remaps local reference_art and preserves web URLs"
+	)
+
+	# 3b. Crafted bundle with unbundled local reference_art path is cleared on import.
+	var unbundled_zip: String = ProjectSettings.globalize_path(
+		"user://exports/__smoke_unbundled_ref_art.kgb.zip"
+	)
+	var crafted_proj: Dictionary = ProjectSchemaCls.create_game_project(
+		"crafted_old_id", "Crafted Art Bundle", "Chapter 1"
+	)
+	(crafted_proj["one_page_gdd"] as Dictionary)["reference_art"] = [
+		{
+			"title": "Unbundled Local",
+			"path_or_url": "user://projects_media/crafted_old_id/missing.png"
+		},
+		{"title": "Host Path", "path_or_url": outside_host_abs},
+		{"title": "Web Art", "path_or_url": web_url}
+	]
+	_write_test_bundle(unbundled_zip, crafted_proj, {})
+	var unb_imp: Dictionary = ProjectBundleCls.import_bundle(
+		unbundled_zip, "smoke_unb_imp", "user://projects_media"
+	)
+	var unb_art: Array = (
+		(unb_imp.get("project", {}) as Dictionary).get("one_page_gdd", {}) as Dictionary
+	).get("reference_art", [])
+	check_fn.call(
+		bool(unb_imp.get("ok", false))
+		and unb_art.size() == 3
+		and str((unb_art[0] as Dictionary).get("path_or_url", "")).is_empty()
+		and not bool((unb_art[0] as Dictionary).get("path_valid", true))
+		and str((unb_art[1] as Dictionary).get("path_or_url", "")).is_empty()
+		and str((unb_art[2] as Dictionary).get("path_or_url", "")) == web_url
+		and bool((unb_art[2] as Dictionary).get("path_valid", false)),
+		"ProjectBundle.import_bundle clears unbundled local reference_art paths and keeps web URLs"
+	)
+
+	# 4. Standalone JSON export and import strip local/host paths while keeping web URLs.
+	var json_exp_path: String = ProjectSettings.globalize_path(
+		"user://exports/__smoke_portability_export.json"
+	)
+	var written_json_path: String = str(data_store.call(&"export_project_json", pid, json_exp_path))
+	var raw_json_txt: String = (
+		FileAccess.get_file_as_string(json_exp_path)
+		if FileAccess.file_exists(json_exp_path) else ""
+	)
+	var parsed_exp_v: Variant = JSON.parse_string(raw_json_txt)
+	var parsed_exp: Dictionary = parsed_exp_v if parsed_exp_v is Dictionary else {}
+	var exp_rb: Dictionary = (
+		((parsed_exp.get("chapters", []) as Array)[0] as Dictionary).get("ref_board", {})
+		if not parsed_exp.is_empty() else {}
+	)
+	var exp_art: Array = (
+		(parsed_exp.get("one_page_gdd", {}) as Dictionary).get("reference_art", [])
+		if not parsed_exp.is_empty() else []
+	)
+	var live_after_exp: Dictionary = data_store.call(&"load_project", pid)
+	var live_art_after: Array = (
+		(live_after_exp.get("one_page_gdd", {}) as Dictionary).get("reference_art", [])
+	)
+	var exp_meds: Array = exp_rb.get("media_refs", [])
+	check_fn.call(
+		written_json_path == json_exp_path
+		and not raw_json_txt.contains("user://projects_media/")
+		and not raw_json_txt.contains(outside_host_abs)
+		and str(((exp_rb.get("images", []) as Array)[0] as Dictionary).get("path", "")).is_empty()
+		and str((exp_meds[0] as Dictionary).get("path", "")).is_empty()
+		and str((exp_art[0] as Dictionary).get("path_or_url", "")).is_empty()
+		and str((exp_art[1] as Dictionary).get("path_or_url", "")) == web_url
+		and str((exp_art[2] as Dictionary).get("path_or_url", "")) == http_url
+		and str((exp_art[3] as Dictionary).get("path_or_url", "")).is_empty()
+		and str((live_art_after[0] as Dictionary).get("path_or_url", "")) == in_proj_art_virt,
+		"DataStore.export_project_json scrubs local/host paths, keeps web URLs, leaves disk intact"
+	)
+
+	var dirty_json_path: String = ProjectSettings.globalize_path(
+		"user://exports/__smoke_dirty_import.json"
+	)
+	_write_test_bytes(dirty_json_path, JSON.stringify(norm_proj, "\t").to_utf8_buffer())
+	var dirty_imp_v: Variant = data_store.call(&"import_project_json", dirty_json_path)
+	var dirty_imp: Dictionary = dirty_imp_v if dirty_imp_v is Dictionary else {}
+	var dirty_imp_id: String = str(dirty_imp.get("id", ""))
+	var dirty_rb: Dictionary = (
+		((dirty_imp.get("chapters", []) as Array)[0] as Dictionary).get("ref_board", {})
+		if not dirty_imp.is_empty() else {}
+	)
+	var dirty_art: Array = (
+		(dirty_imp.get("one_page_gdd", {}) as Dictionary).get("reference_art", [])
+		if not dirty_imp.is_empty() else []
+	)
+	var dirty_meds: Array = dirty_rb.get("media_refs", [])
+	check_fn.call(
+		not dirty_imp_id.is_empty()
+		and dirty_imp_id != pid
+		and str(((dirty_rb.get("images", []) as Array)[0] as Dictionary).get("path", "")).is_empty()
+		and str(((dirty_rb.get("images", []) as Array)[1] as Dictionary).get("path", "")).is_empty()
+		and str((dirty_meds[0] as Dictionary).get("path", "")).is_empty()
+		and str((dirty_art[0] as Dictionary).get("path_or_url", "")).is_empty()
+		and str((dirty_art[1] as Dictionary).get("path_or_url", "")) == web_url
+		and bool((dirty_art[1] as Dictionary).get("path_valid", false))
+		and str((dirty_art[2] as Dictionary).get("path_or_url", "")) == http_url
+		and str((dirty_art[3] as Dictionary).get("path_or_url", "")).is_empty()
+		and str((dirty_art[4] as Dictionary).get("path_or_url", "")).is_empty(),
+		"DataStore.import_project_json clears stale local/host paths while keeping valid web URLs"
+	)
+
+	# Cleanup temporary test projects and files.
+	ProjectBundleCls.delete_project_media_dir("smoke_port_imp", "user://projects_media")
+	ProjectBundleCls.delete_project_media_dir("smoke_unb_imp", "user://projects_media")
+	if not pid.is_empty():
+		data_store.call(&"delete_project", pid)
+	if not other_pid.is_empty():
+		data_store.call(&"delete_project", other_pid)
+	if not dup_id.is_empty():
+		data_store.call(&"delete_project", dup_id)
+	if not dirty_imp_id.is_empty():
+		data_store.call(&"delete_project", dirty_imp_id)
+	var tmp_files: Array[String] = [
+		outside_host_abs, bundle_zip, unbundled_zip, json_exp_path, dirty_json_path
+	]
+	for tmp_f: String in tmp_files:
+		if FileAccess.file_exists(tmp_f):
+			DirAccess.remove_absolute(tmp_f)
