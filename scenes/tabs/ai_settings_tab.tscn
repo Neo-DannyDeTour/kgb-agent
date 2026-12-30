@@ -102,15 +102,17 @@ layout_mode = 2
 text = "Probing hardware..."
 autowrap_mode = 3
 
-[node name="OllamaUrlRow" type="HBoxContainer" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox"]
+[node name="OllamaUrlRow" type="HFlowContainer" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 4
 
 [node name="OllamaUrlLbl" type="Label" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/OllamaUrlRow"]
 layout_mode = 2
 text = "Server URL:"
 
 [node name="OllamaUrlEdit" type="LineEdit" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/OllamaUrlRow"]
+custom_minimum_size = Vector2(140, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 placeholder_text = "http://127.0.0.1:11434"
@@ -179,6 +181,7 @@ text = "Evict VRAM (keep_alive: 0)"
 layout_mode = 2
 button_pressed = true
 text = "Enable Thinking (Reasoning Models)"
+autowrap_mode = 3
 
 [node name="ContextRow" type="HFlowContainer" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox"]
 layout_mode = 2
@@ -274,11 +277,13 @@ layout_mode = 2
 text = "API Key (encrypted in user://secrets.cfg, or set env var):"
 autowrap_mode = 3
 
-[node name="ApiKeyRow" type="HBoxContainer" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox"]
+[node name="ApiKeyRow" type="HFlowContainer" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 4
 
 [node name="ApiKeyEdit" type="LineEdit" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox/ApiKeyRow"]
+custom_minimum_size = Vector2(140, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 placeholder_text = "AIza..."

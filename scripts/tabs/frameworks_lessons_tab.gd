@@ -18,6 +18,9 @@ const FRAMEWORK_DEFS: Array[Dictionary] = [
 
 ## Book pagination limit, async cover upload budget, search debounce, and helper preloads.
 const BOOKS_PER_PAGE: int = 36
+const BOOK_CARD_MIN_WIDTH: float = 200.0
+const BOOK_GRID_MIN_COLS: int = 1
+const BOOK_GRID_MAX_COLS: int = 4
 const MAX_COVER_UPLOADS_PER_FRAME: int = 3
 const COVER_UPLOAD_BUDGET_USEC: int = 2500
 const COVER_SLOT_MIN_SIZE: Vector2 = Vector2(0, 150)
@@ -95,6 +98,9 @@ var _populated_sub_views: Array[bool] = [false, false, false, false, false]
 @onready var _prev_page_btn: Button = %PrevPageBtn
 @onready var _page_label: Label = %PageLabel
 @onready var _next_page_btn: Button = %NextPageBtn
+@onready var _books_scroll: ScrollContainer = (
+	$MainVBox/SubViewTabs/BookBoulevardView/BooksScroll
+)
 @onready var _books_grid: GridContainer = %BooksGrid
 
 ## One-Page GDD sub-view controls.
@@ -151,6 +157,10 @@ func _ready() -> void:
 		ThemeBuilder.bind_option_tooltip(opt)
 	_prev_page_btn.pressed.connect(_on_page_step.bind(-1))
 	_next_page_btn.pressed.connect(_on_page_step.bind(1))
+	_books_scroll.resized.connect(_update_books_grid_columns)
+	var vp: Viewport = get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_update_books_grid_columns):
+		vp.size_changed.connect(_update_books_grid_columns)
 	_copy_template_btn.pressed.connect(_on_gdd_action.bind(false))
 	_export_example_btn.pressed.connect(_on_gdd_action.bind(true))
 
@@ -175,13 +185,17 @@ func _exit_tree() -> void:
 	_shutdown_cover_workers()
 	if Events.language_changed.is_connected(_on_language_changed):
 		Events.language_changed.disconnect(_on_language_changed)
+	var vp: Viewport = get_viewport()
+	if vp != null and vp.size_changed.is_connected(_update_books_grid_columns):
+		vp.size_changed.disconnect(_update_books_grid_columns)
 
 ## Verifies required scene node references.
 func _verify_invariants() -> void:
 	for req: Node in [
 		_sub_view_tabs, _frameworks_list, _framework_detail_rich, _craft_topic_list,
-		_craft_detail_rich, _formalist_list, _formalist_rich, _apply_lens_btn, _books_grid,
-		_gdd_sub_btn, _gdd_template_rich, _gdd_example_rich, _gdd_sources_list
+		_craft_detail_rich, _formalist_list, _formalist_rich, _apply_lens_btn,
+		_books_scroll, _books_grid, _gdd_sub_btn, _gdd_template_rich, _gdd_example_rich,
+		_gdd_sources_list
 	]:
 		assert(req != null)
 
@@ -192,6 +206,8 @@ func _switch_sub_view(index: int, move_focus: bool = true) -> void:
 	_sub_view_tabs.current_tab = clamped
 	for i: int in range(_sub_buttons.size()):
 		_sub_buttons[i].set_pressed_no_signal(i == clamped)
+	if clamped == 3:
+		_update_books_grid_columns()
 	if move_focus and is_visible_in_tree():
 		FocusLifecycleCls.focus_view(_sub_view_tabs.get_tab_control(clamped))
 
@@ -773,6 +789,32 @@ func _render_books_page() -> void:
 		_next_page_btn, next_disabled, [_prev_page_btn, _books_grid, _book_search_edit]
 	)
 	FocusLifecycleCls.restore_list_focus(_books_grid, focus_state, _book_search_edit)
+	_update_books_grid_columns()
+
+
+## Dynamically adjusts Book Boulevard grid columns (1..4) to fit `BooksScroll` width.
+func _update_books_grid_columns() -> void:
+	if not is_instance_valid(_books_scroll) or not is_instance_valid(_books_grid):
+		return
+	var avail_w: float = _books_scroll.size.x
+	if avail_w <= 0.0:
+		return
+	var vp: Viewport = get_viewport()
+	if vp != null:
+		var vp_w: float = vp.get_visible_rect().size.x
+		if vp_w > 0.0 and avail_w > vp_w:
+			avail_w = maxf(0.0, vp_w - 20.0)
+	var v_bar: VScrollBar = _books_scroll.get_v_scroll_bar()
+	var scrollbar_w: float = v_bar.size.x if (v_bar != null and v_bar.visible) else 0.0
+	var usable_w: float = maxf(0.0, avail_w - scrollbar_w)
+	var h_sep: float = maxf(0.0, float(_books_grid.get_theme_constant(&"h_separation")))
+	var target_cols: int = clampi(
+		int(floorf((usable_w + h_sep) / (BOOK_CARD_MIN_WIDTH + h_sep))),
+		BOOK_GRID_MIN_COLS,
+		BOOK_GRID_MAX_COLS
+	)
+	if _books_grid.columns != target_cols:
+		_books_grid.columns = target_cols
 
 
 ## Returns a stable, locale-independent focus key for a Book Boulevard entry.
@@ -791,7 +833,7 @@ func _book_focus_key(entry: Dictionary) -> String:
 ## Creates one Book Boulevard card with cached cover image or dark typographic cover fallback.
 func _create_book_card(entry: Dictionary) -> PanelContainer:
 	var card: PanelContainer = PanelContainer.new()
-	card.custom_minimum_size = Vector2(200, 300)
+	card.custom_minimum_size = Vector2(0.0, 300.0)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var vbox: VBoxContainer = VBoxContainer.new()
 	vbox.add_theme_constant_override(&"separation", 6)
@@ -839,6 +881,8 @@ func _create_book_card(entry: Dictionary) -> PanelContainer:
 		false, 0, HORIZONTAL_ALIGNMENT_LEFT, _status_badge_color(link_status)
 	)
 	status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	status_lbl.clip_text = true
+	status_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	footer_row.add_child(status_lbl)
 	var open_btn: Button = _make_open_btn(str(entry.get("url", "")).strip_edges())
 	FocusLifecycleCls.tag_list_control(open_btn, _book_focus_key(entry), "open")

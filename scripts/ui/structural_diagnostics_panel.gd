@@ -153,8 +153,9 @@ func _build_ui() -> void:
 	root_vbox.add_theme_constant_override("separation", 4)
 	add_child(root_vbox)
 
-	var hdr_row: HBoxContainer = HBoxContainer.new()
-	hdr_row.add_theme_constant_override("separation", 6)
+	var hdr_row: HFlowContainer = HFlowContainer.new()
+	hdr_row.add_theme_constant_override("h_separation", 6)
+	hdr_row.add_theme_constant_override("v_separation", 4)
 	root_vbox.add_child(hdr_row)
 
 	_toggle_btn = Button.new()

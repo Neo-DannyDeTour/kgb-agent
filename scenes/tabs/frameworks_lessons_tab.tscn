@@ -209,12 +209,14 @@ size_flags_vertical = 3
 size_flags_stretch_ratio = 0.72
 theme_override_constants/separation = 8
 
-[node name="FormalistActionRow" type="HBoxContainer" parent="MainVBox/SubViewTabs/FormalistsView/FormalistDetailPane"]
+[node name="FormalistActionRow" type="HFlowContainer" parent="MainVBox/SubViewTabs/FormalistsView/FormalistDetailPane"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 4
 
 [node name="FormalistTitleLabel" type="Label" parent="MainVBox/SubViewTabs/FormalistsView/FormalistDetailPane/FormalistActionRow"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(160, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Russian Formalism"
@@ -257,12 +259,14 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 theme_override_constants/separation = 8
 
-[node name="BookFilterRow" type="HBoxContainer" parent="MainVBox/SubViewTabs/BookBoulevardView"]
+[node name="BookFilterRow" type="HFlowContainer" parent="MainVBox/SubViewTabs/BookBoulevardView"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 4
 
 [node name="BookSearchEdit" type="LineEdit" parent="MainVBox/SubViewTabs/BookBoulevardView/BookFilterRow"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(200, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 placeholder_text = "Search Book Boulevard by title, author, section, or notes..."
@@ -328,7 +332,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/h_separation = 10
 theme_override_constants/v_separation = 10
-columns = 4
+columns = 3
 
 [node name="GddView" type="VBoxContainer" parent="MainVBox/SubViewTabs"]
 visible = false

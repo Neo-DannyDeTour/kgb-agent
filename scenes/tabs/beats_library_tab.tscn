@@ -24,9 +24,10 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 theme_override_constants/separation = 8
 
-[node name="SubNavRow" type="HBoxContainer" parent="MainVBox"]
+[node name="SubNavRow" type="HFlowContainer" parent="MainVBox"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 4
 
 [node name="CatalogSubBtn" type="Button" parent="MainVBox/SubNavRow"]
 layout_mode = 2
@@ -61,17 +62,19 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 theme_override_constants/separation = 8
 
-[node name="FilterRow" type="HBoxContainer" parent="MainVBox/SubViewTabs/CatalogView"]
+[node name="FilterRow" type="HFlowContainer" parent="MainVBox/SubViewTabs/CatalogView"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 4
 
 [node name="SearchEdit" type="LineEdit" parent="MainVBox/SubViewTabs/CatalogView/FilterRow"]
+custom_minimum_size = Vector2(180, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 placeholder_text = "Search..."
 
 [node name="CategoryOption" type="OptionButton" parent="MainVBox/SubViewTabs/CatalogView/FilterRow"]
-custom_minimum_size = Vector2(280, 0)
+custom_minimum_size = Vector2(180, 0)
 layout_mode = 2
 clip_text = true
 text_overrun_behavior = 3
