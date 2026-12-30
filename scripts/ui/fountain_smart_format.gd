@@ -214,6 +214,64 @@ static func configure_code_edit(edit: CodeEdit, highlighter: SyntaxHighlighter) 
 	edit.syntax_highlighter = highlighter
 
 
+## Replaces `[from_line:from_col .. to_line:to_col]` using a CodeEdit complex op to preserve undo.
+static func replace_range_undo_safe(
+	edit: CodeEdit,
+	from_line: int,
+	from_col: int,
+	to_line: int,
+	to_col: int,
+	replacement: String,
+	caret_line: int = -1,
+	caret_col: int = -1
+) -> bool:
+	if edit == null or edit.get_line_count() <= 0:
+		return false
+	var max_line: int = edit.get_line_count() - 1
+	var s_line: int = clampi(from_line, 0, max_line)
+	var e_line: int = clampi(to_line, 0, max_line)
+	var s_col: int = clampi(from_col, 0, edit.get_line(s_line).length())
+	var e_col: int = clampi(to_col, 0, edit.get_line(e_line).length())
+	edit.begin_complex_operation()
+	edit.deselect()
+	if s_line == e_line and s_col == e_col:
+		edit.set_caret_line(s_line)
+		edit.set_caret_column(s_col)
+		if not replacement.is_empty():
+			edit.insert_text_at_caret(replacement)
+	else:
+		edit.select(s_line, s_col, e_line, e_col)
+		if replacement.is_empty():
+			edit.delete_selection()
+		else:
+			edit.insert_text_at_caret(replacement)
+	edit.deselect()
+	if caret_line >= 0:
+		var target_line: int = clampi(caret_line, 0, maxi(0, edit.get_line_count() - 1))
+		edit.set_caret_line(target_line)
+		if caret_col >= 0:
+			edit.set_caret_column(clampi(caret_col, 0, edit.get_line(target_line).length()))
+	edit.end_complex_operation()
+	return true
+
+
+## Replaces `line_idx` in `edit` with `new_text` while preserving CodeEdit undo history.
+static func replace_line_undo_safe(
+	edit: CodeEdit, line_idx: int, new_text: String, caret_col: int = -1
+) -> bool:
+	if edit == null or line_idx < 0 or line_idx >= edit.get_line_count():
+		return false
+	var old_text: String = edit.get_line(line_idx)
+	var target_col: int = caret_col if caret_col >= 0 else new_text.length()
+	if old_text == new_text:
+		edit.set_caret_line(line_idx)
+		edit.set_caret_column(clampi(target_col, 0, new_text.length()))
+		return false
+	return replace_range_undo_safe(
+		edit, line_idx, 0, line_idx, old_text.length(), new_text, line_idx, target_col
+	)
+
+
 ## Applies live scene intro auto-uppercase on the caret line; returns true if modified.
 static func apply_auto_uppercase(edit: CodeEdit) -> bool:
 	var line_idx: int = edit.get_caret_line()
@@ -222,9 +280,8 @@ static func apply_auto_uppercase(edit: CodeEdit) -> bool:
 	var auto_up: Dictionary = auto_uppercase_scene_prefix(cur_line, col)
 	if not bool(auto_up.get("changed", false)):
 		return false
-	edit.set_line(line_idx, str(auto_up.get("new_line", cur_line)))
-	edit.set_caret_column(col)
-	return true
+	var new_line: String = str(auto_up.get("new_line", cur_line))
+	return replace_line_undo_safe(edit, line_idx, new_line, col)
 
 
 ## Computes the next format cycle stage for the caret line of `edit`.

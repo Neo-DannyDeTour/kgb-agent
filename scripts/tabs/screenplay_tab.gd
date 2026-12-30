@@ -30,6 +30,7 @@ const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
 const FountainHighlighterCls = preload("res://scripts/ui/fountain_syntax_highlighter.gd")
 const FountainAutocompleteCls = preload("res://scripts/ui/fountain_autocomplete_provider.gd")
 const FountainSmartFormatCls = preload("res://scripts/ui/fountain_smart_format.gd")
+const EditorFindHelperCls = preload("res://scripts/ui/editor_find_helper.gd")
 
 ## Shared focus lifecycle helper preload for modal focus management.
 const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
@@ -92,6 +93,7 @@ const EXPORT_FILTER_KEYS: Dictionary = {
 }
 const FMT_TB: String = ED_VB + "FountainToolbar/"
 const ST_VB: String = ED_VB + "AiSteeringDrawer/SteeringVBox/"
+const FB_VB: String = ED_VB + "EditorFindBar/FindBarVBox/"
 const PV_VB: String = "RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel/PreviewVBox/"
 const PV_HDR: String = PV_VB + "PreviewHeaderRow/"
 
@@ -157,6 +159,9 @@ var _autocomplete: RefCounted = null
 var _autocomplete_delta_dirty: bool = false
 var _auto_editing: bool = false
 var _completion_forced: bool = false
+var _last_script_text: String = ""
+var _find_matches: Array[Dictionary] = []
+var _find_match_idx: int = -1
 
 ## AI draft streaming state and child one-shot debounce/flush timers.
 var _ai_draft_active: bool = false
@@ -281,6 +286,28 @@ var _pending_proposals: Dictionary = {}
 @onready var _steering_note_edit: LineEdit = get_node(ST_VB + "SteeringNoteEdit") as LineEdit
 @onready var _prompt_preview_lbl: Label = get_node(ST_VB + "PromptPreviewLabel") as Label
 @onready var _prompt_preview_edit: TextEdit = get_node(ST_VB + "PromptPreviewEdit") as TextEdit
+@onready var _editor_find_bar: PanelContainer = (
+	get_node(ED_VB + "EditorFindBar") as PanelContainer
+)
+@onready var _find_query_edit: LineEdit = (
+	get_node(FB_VB + "FindRow/FindQueryEdit") as LineEdit
+)
+@onready var _find_match_count_lbl: Label = (
+	get_node(FB_VB + "FindRow/FindMatchCountLabel") as Label
+)
+@onready var _find_prev_btn: Button = get_node(FB_VB + "FindRow/FindPrevBtn") as Button
+@onready var _find_next_btn: Button = get_node(FB_VB + "FindRow/FindNextBtn") as Button
+@onready var _find_case_btn: Button = get_node(FB_VB + "FindRow/FindCaseBtn") as Button
+@onready var _find_close_btn: Button = get_node(FB_VB + "FindRow/FindCloseBtn") as Button
+@onready var _find_replace_edit: LineEdit = (
+	get_node(FB_VB + "ReplaceRow/FindReplaceEdit") as LineEdit
+)
+@onready var _find_replace_btn: Button = (
+	get_node(FB_VB + "ReplaceRow/FindReplaceBtn") as Button
+)
+@onready var _find_replace_all_btn: Button = (
+	get_node(FB_VB + "ReplaceRow/FindReplaceAllBtn") as Button
+)
 @onready var _script_edit: CodeEdit = get_node(ED_VB + "ScriptEdit") as CodeEdit
 @onready var _status_lbl: Label = get_node(ED_VB + "StatusRow/StatusLabel") as Label
 @onready var _open_settings_btn: Button = get_node(ED_VB + "StatusRow/OpenSettingsBtn") as Button
@@ -407,11 +434,9 @@ func handle_shortcut_action(action_name: StringName) -> bool:
 	var handled: bool = true
 	match action_name:
 		&"save": _handle_save_shortcut()
-		&"find": handled = ShortcutHelperCls.focus_search_field(_search_edit)
-		&"cancel_or_clear":
-			if not ShortcutHelperCls.clear_and_blur_search(_search_edit):
-				if _ai_draft_active: _on_ai_draft_pressed()
-				else: handled = false
+		&"find": handled = _handle_find_shortcut()
+		&"find_navigator": handled = _focus_navigator_search(true)
+		&"cancel_or_clear": handled = _handle_editor_escape(false)
 		&"export": _export_script("fountain")
 		&"beat_prev": _step_beat(-1)
 		&"beat_next": _step_beat(1)
@@ -466,6 +491,10 @@ func _verify_invariants() -> void:
 	assert(_inline_tp_based_on_edit != null and _inline_tp_notes_edit != null)
 	assert(_pdf_export_dialog != null and _jump_btn != null and _tags_badge != null)
 	assert(_ai_draft_btn != null and _script_edit != null and _status_lbl != null)
+	assert(_editor_find_bar != null and _find_query_edit != null and _find_match_count_lbl != null)
+	assert(_find_prev_btn != null and _find_next_btn != null and _find_case_btn != null)
+	assert(_find_close_btn != null and _find_replace_edit != null)
+	assert(_find_replace_btn != null and _find_replace_all_btn != null)
 	assert(_open_settings_btn != null and _preview_panel != null and _mode_beat_btn != null)
 	assert(_mode_full_btn != null and _preview_rich != null)
 	assert(_tp_dialog != null and _renumber_dialog != null and _export_dialog != null)
@@ -493,8 +522,10 @@ func _connect_ui_signals() -> void:
 	_import_append_btn = _import_mode_dialog.add_button("", false, "append_current")
 	_import_mode_dialog.custom_action.connect(_on_import_mode_custom_action)
 	_search_edit.text_changed.connect(_on_search_changed)
+	_search_edit.text_submitted.connect(_on_search_submitted)
 	_outline_new_beat_btn.pressed.connect(_on_new_beat_pressed)
 	_beat_list.item_selected.connect(_on_beat_selected)
+	_beat_list.item_activated.connect(_on_beat_activated)
 	_prev_btn.pressed.connect(func() -> void: _step_beat(-1))
 	_next_btn.pressed.connect(func() -> void: _step_beat(1))
 	_seq_edit.text_changed.connect(func(_t: String) -> void: _mark_dirty(0))
@@ -515,6 +546,19 @@ func _connect_ui_signals() -> void:
 	_script_edit.focus_exited.connect(_commit_script_edit)
 	_script_edit.gui_input.connect(_on_script_gui_input)
 	_script_edit.code_completion_requested.connect(_on_code_completion_requested)
+	_find_query_edit.text_changed.connect(_on_find_query_changed)
+	_find_query_edit.text_submitted.connect(func(_t: String) -> void: _step_editor_find_match(1))
+	_find_query_edit.gui_input.connect(_on_find_query_gui_input)
+	_find_prev_btn.pressed.connect(func() -> void: _step_editor_find_match(-1))
+	_find_next_btn.pressed.connect(func() -> void: _step_editor_find_match(1))
+	_find_case_btn.toggled.connect(_on_find_case_toggled)
+	_find_close_btn.pressed.connect(func() -> void: _close_editor_find_bar(true))
+	_find_replace_edit.text_submitted.connect(
+		func(_t: String) -> void: _replace_current_editor_match()
+	)
+	_find_replace_edit.gui_input.connect(_on_find_replace_gui_input)
+	_find_replace_btn.pressed.connect(_replace_current_editor_match)
+	_find_replace_all_btn.pressed.connect(_replace_all_editor_matches)
 	_fmt_scene_btn.pressed.connect(func() -> void: _apply_line_format(FMT_SCENE))
 	_fmt_action_btn.pressed.connect(func() -> void: _apply_line_format(FMT_ACTION))
 	_fmt_char_btn.pressed.connect(func() -> void: _apply_line_format(FMT_CHARACTER))
@@ -714,6 +758,15 @@ func _apply_localization() -> void:
 	if _renumber_all_btn != null:
 		_renumber_all_btn.text = Loc.t("script_renumber_all_btn")
 	_diag_panel.apply_localization()
+	_find_query_edit.placeholder_text = Loc.t("script_find_ph")
+	_find_replace_edit.placeholder_text = Loc.t("script_find_replace_ph")
+	_find_prev_btn.tooltip_text = Loc.t("script_find_prev_tip")
+	_find_next_btn.tooltip_text = Loc.t("script_find_next_tip")
+	_find_case_btn.tooltip_text = Loc.t("script_find_case_tip")
+	_find_close_btn.tooltip_text = Loc.t("script_find_close_tip")
+	_find_replace_btn.text = Loc.t("script_find_replace_btn")
+	_find_replace_all_btn.text = Loc.t("script_find_replace_all_btn")
+	_update_editor_find_count_label()
 	_script_edit.placeholder_text = ShortcutHelperCls.format_shortcut(Loc.t("script_editor_ph"))
 	_apply_shortcut_tooltips()
 	_populate_scope_options()
@@ -915,6 +968,7 @@ func _load_beat_into_editor(beat: Dictionary, preserve_dirty: bool = false) -> v
 	var body: String = _get_script_text_from_dict(_get_beat_scripts_dict(), skey)
 	if not keep_script and _script_edit.text != body:
 		_script_edit.text = body
+	_last_script_text = _script_edit.text
 	if not preserve_dirty:
 		_steering_note_edit.text = str(_steering_notes_by_beat.get(skey, ""))
 		_steering_prompt_edited = false
@@ -931,6 +985,8 @@ func _load_beat_into_editor(beat: Dictionary, preserve_dirty: bool = false) -> v
 	_refresh_preview(false)
 	_refresh_page_estimate()
 	_run_fountain_diagnostics(active_text)
+	if _is_editor_find_bar_open():
+		_refresh_editor_find_matches(false)
 ## Toggles editor interactivity, inline Title & Credits form, and empty-state guidance label.
 func _set_editor_enabled(has_beat: bool) -> void:
 	var show_tp: bool = _title_page_selected and not _project.is_empty()
@@ -947,6 +1003,7 @@ func _set_editor_enabled(has_beat: bool) -> void:
 	_prev_btn.disabled = not can_nav
 	_next_btn.disabled = not can_nav
 	if not has_beat or show_tp:
+		_close_editor_find_bar(false)
 		_diag_panel.clear_report()
 
 
@@ -1437,13 +1494,19 @@ func _apply_line_format(stage: int) -> void:
 	var raw: String = _script_edit.get_line(line_idx)
 	var formatted: String = FountainSmartFormatCls.format_line(raw, stage)
 	_auto_editing = true
-	_script_edit.set_line(line_idx, formatted)
-	_script_edit.set_caret_column(formatted.length())
+	var changed: bool = FountainSmartFormatCls.replace_line_undo_safe(
+		_script_edit, line_idx, formatted, formatted.length()
+	)
 	_auto_editing = false
+	_last_script_text = _script_edit.text
 	_last_cycled_line = line_idx
 	_last_cycled_stage = stage
-	_mark_dirty(3)
-	_schedule_autocomplete_delta_refresh()
+	if changed:
+		_mark_dirty(3)
+		_schedule_autocomplete_delta_refresh()
+		if _is_editor_find_bar_open():
+			_refresh_editor_find_matches(false)
+	_refocus_script_edit_preserving_caret()
 
 
 ## Inserts an inline Fountain `[[Note]]` marker at the current caret position.
@@ -1453,7 +1516,21 @@ func _insert_fountain_note() -> void:
 	var sel: String = _script_edit.get_selected_text()
 	var insert_txt: String = "[[%s]]" % (sel if not sel.is_empty() else "Note")
 	_script_edit.insert_text_at_caret(insert_txt)
+	_last_script_text = _script_edit.text
 	_mark_dirty(3)
+	_refocus_script_edit_preserving_caret()
+
+
+## Returns keyboard focus to `_script_edit` while preserving its current caret position.
+func _refocus_script_edit_preserving_caret() -> void:
+	if not _script_edit.is_visible_in_tree():
+		return
+	var line_idx: int = _script_edit.get_caret_line()
+	var col_idx: int = _script_edit.get_caret_column()
+	_script_edit.grab_focus()
+	var safe_line: int = clampi(line_idx, 0, maxi(0, _script_edit.get_line_count() - 1))
+	_script_edit.set_caret_line(safe_line)
+	_script_edit.set_caret_column(clampi(col_idx, 0, _script_edit.get_line(safe_line).length()))
 
 ## Strips common Fountain line prefixes/wrappers to recover raw text for format cycling.
 func _strip_fountain_markers(line: String) -> String:
@@ -2184,6 +2261,20 @@ func _on_search_changed(_new_text: String) -> void:
 func _on_search_debounce_timeout() -> void:
 	_flush_all_dirty()
 	_rebuild_beat_list(true)
+func _on_search_submitted(_query: String) -> void:
+	if _search_debounce_timer != null and not _search_debounce_timer.is_stopped():
+		_search_debounce_timer.stop()
+		_on_search_debounce_timeout()
+	if (
+		not _search_edit.text.strip_edges().is_empty()
+		and not _filtered_beats.is_empty()
+		and (_current_beat.is_empty() or _title_page_selected)
+	):
+		_beat_list.select(BEAT_LIST_OFFSET)
+		_beat_list.ensure_current_is_visible()
+		_title_page_selected = false
+		_load_beat_into_editor(_filtered_beats[0])
+	_focus_active_editor_target()
 func _on_beat_selected(index: int) -> void:
 	if index == TITLE_ITEM_INDEX:
 		_flush_all_dirty()
@@ -2195,6 +2286,27 @@ func _on_beat_selected(index: int) -> void:
 	_flush_all_dirty()
 	_title_page_selected = false
 	_load_beat_into_editor(_filtered_beats[beat_idx])
+func _on_beat_activated(index: int) -> void:
+	if index == TITLE_ITEM_INDEX:
+		if not _title_page_selected:
+			_on_beat_selected(index)
+		_focus_active_editor_target()
+		return
+	var beat_idx: int = index - BEAT_LIST_OFFSET
+	if beat_idx < 0 or beat_idx >= _filtered_beats.size():
+		return
+	var target_key: String = _get_beat_key(_filtered_beats[beat_idx])
+	if _title_page_selected or _get_beat_key(_current_beat) != target_key:
+		_on_beat_selected(index)
+	_focus_active_editor_target()
+func _focus_active_editor_target() -> bool:
+	if _title_page_selected and _inline_tp_title_edit.is_visible_in_tree():
+		_inline_tp_title_edit.grab_focus()
+		return true
+	if _script_edit.is_visible_in_tree():
+		_script_edit.grab_focus()
+		return true
+	return false
 
 ## Handles Tab format cycling, Ctrl+S save, and Shift+Tab/Ctrl+Tab/Esc focus exit.
 ## Configures CodeEdit, indexes autocomplete, and handles live typing/completion callbacks.
@@ -2241,11 +2353,20 @@ func _flush_autocomplete_delta() -> void:
 func _on_script_text_changed() -> void:
 	if _loading_ui or _auto_editing:
 		return
-	if not _ai_draft_active:
+	var cur_text: String = _script_edit.text
+	var is_case_only_revert: bool = (
+		not _last_script_text.is_empty()
+		and cur_text != _last_script_text
+		and cur_text.to_upper() == _last_script_text.to_upper()
+	)
+	if not _ai_draft_active and not is_case_only_revert:
 		_auto_editing = true
 		FountainSmartFormatCls.apply_auto_uppercase(_script_edit)
 		_auto_editing = false
+	_last_script_text = _script_edit.text
 	_mark_dirty(3)
+	if _is_editor_find_bar_open():
+		_refresh_editor_find_matches(false)
 	if not _ai_draft_active:
 		_schedule_autocomplete_delta_refresh()
 		_request_script_completion(false)
@@ -2272,15 +2393,17 @@ func _on_script_gui_input(event: InputEvent) -> void:
 	if key_ev.is_command_or_control_pressed() and key_ev.keycode == KEY_S:
 		_flush_all_dirty()
 		_script_edit.accept_event()
-	elif key_ev.ctrl_pressed and key_ev.keycode == KEY_SPACE:
+		return
+	if key_ev.ctrl_pressed and key_ev.keycode == KEY_SPACE:
 		_flush_autocomplete_delta()
 		_request_script_completion(true)
 		_script_edit.accept_event()
-	elif not _script_edit.get_code_completion_options().is_empty():
 		return
 	if key_ev.keycode == KEY_ESCAPE and not key_ev.ctrl_pressed and not key_ev.alt_pressed:
-		TextEditFocusHelperCls.move_focus(_script_edit, false)
+		_handle_editor_escape(true)
 		_script_edit.accept_event()
+		return
+	if not _script_edit.get_code_completion_options().is_empty():
 		return
 	if TextEditFocusHelperCls.handle_ctrl_tab_escape(key_ev, _script_edit):
 		return
@@ -2297,6 +2420,205 @@ func _on_script_gui_input(event: InputEvent) -> void:
 		_last_cycled_line = -1
 		_last_cycled_stage = -1
 		_script_edit.accept_event()
+
+
+## Routes `Ctrl+F` to the in-editor find bar when editing, or navigator search when in outline.
+func _handle_find_shortcut() -> bool:
+	var vp: Viewport = get_viewport()
+	var focus_owner: Control = vp.gui_get_focus_owner() if vp != null else null
+	var focus_in_outline: bool = (
+		focus_owner != null
+		and (focus_owner == _outline_panel or _outline_panel.is_ancestor_of(focus_owner))
+	)
+	if focus_in_outline and _search_edit.is_visible_in_tree():
+		return ShortcutHelperCls.focus_search_field(_search_edit)
+	if _script_edit.is_visible_in_tree():
+		return _open_editor_find_bar()
+	return _focus_navigator_search(true)
+
+
+## Expands `OutlinePanel` when requested and focuses the navigator `SearchEdit` field.
+func _focus_navigator_search(expand_outline: bool) -> bool:
+	if expand_outline and not _outline_panel.visible:
+		_outline_toggle_btn.button_pressed = true
+		_outline_panel.visible = true
+	return ShortcutHelperCls.focus_search_field(_search_edit)
+
+
+## Returns true while the collapsible in-editor find and replace bar is visible.
+func _is_editor_find_bar_open() -> bool:
+	return _editor_find_bar != null and _editor_find_bar.visible
+
+
+## Opens the in-editor find bar above `ScriptEdit`, pre-filling single-line selection if any.
+func _open_editor_find_bar() -> bool:
+	if not _script_edit.is_visible_in_tree():
+		return false
+	var sel: String = _script_edit.get_selected_text()
+	if not sel.is_empty():
+		var first_line: String = sel.replace("\r\n", "\n").split("\n")[0]
+		if not first_line.is_empty():
+			_find_query_edit.text = first_line
+	_editor_find_bar.visible = true
+	_find_query_edit.grab_focus()
+	_find_query_edit.select_all()
+	_refresh_editor_find_matches(true)
+	return true
+
+
+## Clears editor search highlights, hides the in-editor find bar, and optionally refocuses editor.
+func _close_editor_find_bar(refocus_script: bool) -> void:
+	EditorFindHelperCls.clear_highlights(_script_edit)
+	_find_matches.clear()
+	_find_match_idx = -1
+	if _editor_find_bar != null:
+		_editor_find_bar.visible = false
+	_update_editor_find_count_label()
+	if refocus_script and _script_edit.is_visible_in_tree():
+		_script_edit.grab_focus()
+
+
+## Enforces layered Escape order: completion -> AI draft -> find bar -> search -> exit editor.
+func _handle_editor_escape(from_script_edit: bool) -> bool:
+	if _script_edit.has_focus() and not _script_edit.get_code_completion_options().is_empty():
+		_script_edit.cancel_code_completion()
+		return true
+	if _ai_draft_active:
+		_on_ai_draft_pressed()
+		return true
+	if _is_editor_find_bar_open():
+		_close_editor_find_bar(true)
+		return true
+	if not from_script_edit and ShortcutHelperCls.clear_and_blur_search(_search_edit):
+		return true
+	if from_script_edit or _script_edit.has_focus():
+		TextEditFocusHelperCls.move_focus(_script_edit, false)
+		return true
+	return false
+
+
+## Recomputes matches and highlights in `_script_edit` for the current find query.
+func _refresh_editor_find_matches(select_nearest: bool) -> void:
+	var query: String = _find_query_edit.text
+	var match_case: bool = _find_case_btn.button_pressed
+	EditorFindHelperCls.sync_highlights(_script_edit, query, match_case)
+	_find_matches = EditorFindHelperCls.find_all_matches(_script_edit, query, match_case)
+	if _find_matches.is_empty():
+		_find_match_idx = -1
+	elif select_nearest:
+		var c_line: int = _script_edit.get_caret_line()
+		var c_col: int = _script_edit.get_caret_column()
+		if _script_edit.has_selection():
+			c_line = _script_edit.get_selection_from_line()
+			c_col = _script_edit.get_selection_from_column()
+		_find_match_idx = EditorFindHelperCls.find_nearest_match_index(
+			_find_matches, c_line, c_col
+		)
+		EditorFindHelperCls.select_match(_script_edit, _find_matches[_find_match_idx])
+	else:
+		_find_match_idx = clampi(_find_match_idx, 0, _find_matches.size() - 1)
+	_update_editor_find_count_label()
+
+
+## Updates the match counter label and disables replace buttons when no matches exist.
+func _update_editor_find_count_label() -> void:
+	if _find_match_count_lbl == null:
+		return
+	var total: int = _find_matches.size()
+	var current_num: int = (_find_match_idx + 1) if (_find_match_idx >= 0 and total > 0) else 0
+	_find_match_count_lbl.text = Loc.t("script_find_count_fmt") % [current_num, total]
+	var has_matches: bool = total > 0
+	_find_prev_btn.disabled = not has_matches
+	_find_next_btn.disabled = not has_matches
+	_find_replace_btn.disabled = not has_matches
+	_find_replace_all_btn.disabled = not has_matches
+
+
+## Steps forward (`delta = 1`) or backward (`delta = -1`) through in-editor find matches.
+func _step_editor_find_match(delta: int) -> void:
+	if _find_matches.is_empty():
+		_refresh_editor_find_matches(true)
+		return
+	var count: int = _find_matches.size()
+	if _find_match_idx < 0 or _find_match_idx >= count:
+		_find_match_idx = 0 if delta >= 0 else count - 1
+	else:
+		_find_match_idx = (_find_match_idx + delta + count) % count
+	EditorFindHelperCls.select_match(_script_edit, _find_matches[_find_match_idx])
+	_update_editor_find_count_label()
+
+
+## Replaces the active find match in a single undo-safe complex operation and selects the next.
+func _replace_current_editor_match() -> void:
+	if _current_beat.is_empty() or _find_matches.is_empty():
+		return
+	var idx: int = clampi(_find_match_idx, 0, _find_matches.size() - 1)
+	var match_info: Dictionary = _find_matches[idx]
+	_auto_editing = true
+	var replaced: bool = EditorFindHelperCls.replace_match_undo_safe(
+		_script_edit, match_info, _find_replace_edit.text
+	)
+	_auto_editing = false
+	if not replaced:
+		return
+	_last_script_text = _script_edit.text
+	_mark_dirty(3)
+	_schedule_autocomplete_delta_refresh()
+	_refresh_editor_find_matches(true)
+
+
+## Replaces all find matches in one undo-safe complex operation so Ctrl+Z reverts them together.
+func _replace_all_editor_matches() -> void:
+	if _current_beat.is_empty() or _find_matches.is_empty():
+		return
+	_auto_editing = true
+	var count: int = EditorFindHelperCls.replace_all_undo_safe(
+		_script_edit, _find_matches, _find_replace_edit.text
+	)
+	_auto_editing = false
+	if count <= 0:
+		return
+	_last_script_text = _script_edit.text
+	_mark_dirty(3)
+	_schedule_autocomplete_delta_refresh()
+	_refresh_editor_find_matches(false)
+
+
+func _on_find_query_changed(_new_text: String) -> void:
+	_refresh_editor_find_matches(true)
+
+
+func _on_find_case_toggled(_toggled_on: bool) -> void:
+	_refresh_editor_find_matches(true)
+
+
+func _on_find_query_gui_input(event: InputEvent) -> void:
+	if not (event is InputEventKey):
+		return
+	var key_ev: InputEventKey = event
+	if not key_ev.pressed or key_ev.echo:
+		return
+	if key_ev.keycode == KEY_ESCAPE and not key_ev.ctrl_pressed and not key_ev.alt_pressed:
+		_handle_editor_escape(false)
+		_find_query_edit.accept_event()
+		return
+	if (
+		(key_ev.keycode == KEY_ENTER or key_ev.keycode == KEY_KP_ENTER)
+		and not key_ev.ctrl_pressed and not key_ev.alt_pressed
+	):
+		_step_editor_find_match(-1 if key_ev.shift_pressed else 1)
+		_find_query_edit.accept_event()
+
+
+func _on_find_replace_gui_input(event: InputEvent) -> void:
+	if not (event is InputEventKey):
+		return
+	var key_ev: InputEventKey = event
+	if not key_ev.pressed or key_ev.echo:
+		return
+	if key_ev.keycode == KEY_ESCAPE and not key_ev.ctrl_pressed and not key_ev.alt_pressed:
+		_handle_editor_escape(false)
+		_find_replace_edit.accept_event()
 
 ## Switches to Beat Studio tab (or focuses its cell in split view) for the current beat.
 func _on_jump_to_table_pressed() -> void:
