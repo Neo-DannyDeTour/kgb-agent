@@ -18,6 +18,7 @@ func _process(_delta: float) -> bool:
 	_test_basic_and_combined_parity()
 	_test_escapes_and_snake_case()
 	_test_nested_emphasis_parity()
+	_test_nested_stars_multistar_escapes_and_math_parity()
 	_test_empty_unclosed_and_notes()
 	_test_entity_and_bracket_escaping()
 	_test_plain_text_fast_path()
@@ -193,6 +194,107 @@ func _test_nested_emphasis_parity() -> void:
 			+ "<Text Style=\"Bold+Italic+Underline\">three</Text>"
 		),
 		"FDX formats nested emphasis runs with combined + Style attributes"
+	)
+
+
+func _test_nested_stars_multistar_escapes_and_math_parity() -> void:
+	# 1. Nested bold-italic inside italic: *italic **bold-italic** italic*
+	var nested_star: String = "*italic **bold-italic** italic*"
+	var ns_runs: Array[Dictionary] = ScreenplayModelCls.parse_inline_emphasis_runs(nested_star)
+	var expected_ns: Array[Dictionary] = [
+		{"text": "italic ", "bold": false, "italic": true, "underline": false},
+		{"text": "bold-italic", "bold": true, "italic": true, "underline": false},
+		{"text": " italic", "bold": false, "italic": true, "underline": false}
+	]
+	_check(ns_runs == expected_ns, "Parses *italic **bold-italic** italic* into nested style runs")
+	_check(
+		ScreenplayModelCls._format_inline_bbcode(nested_star)
+			== "[i]italic [/i][b][i]bold-italic[/i][/b][i] italic[/i]",
+		"BBCode renders *italic **bold-italic** italic* with exact parity"
+	)
+	_check(
+		ScreenplayModelCls._format_inline_html(nested_star)
+			== "<em>italic </em><strong><em>bold-italic</em></strong><em> italic</em>",
+		"HTML renders *italic **bold-italic** italic* with exact parity"
+	)
+	_check(
+		FdxCodecCls._fountain_inline_to_fdx_runs(nested_star) == (
+			"<Text Style=\"Italic\">italic </Text>"
+			+ "<Text Style=\"Bold+Italic\">bold-italic</Text>"
+			+ "<Text Style=\"Italic\"> italic</Text>"
+		),
+		"FDX renders *italic **bold-italic** italic* with exact parity"
+	)
+
+	# 2. Nested italic inside bold & shared closing ***: **bold *bold-italic* bold** and *italic **bold-italic***
+	var bi_runs: Array[Dictionary] = ScreenplayModelCls.parse_inline_emphasis_runs(
+		"**bold *bold-italic* bold**"
+	)
+	_check(
+		bi_runs == [
+			{"text": "bold ", "bold": true, "italic": false, "underline": false},
+			{"text": "bold-italic", "bold": true, "italic": true, "underline": false},
+			{"text": " bold", "bold": true, "italic": false, "underline": false}
+		],
+		"Parses **bold *bold-italic* bold** into nested style runs"
+	)
+	var shared_close_runs: Array[Dictionary] = ScreenplayModelCls.parse_inline_emphasis_runs(
+		"*italic **bold-italic***"
+	)
+	_check(
+		shared_close_runs == [
+			{"text": "italic ", "bold": false, "italic": true, "underline": false},
+			{"text": "bold-italic", "bold": true, "italic": true, "underline": false}
+		],
+		"Parses *italic **bold-italic*** with shared closing ***"
+	)
+
+	# 3. Backslash-escaped multi-star sequences: \**literal** and \***literal***
+	var esc2: String = "\\**literal**"
+	_check(
+		ScreenplayModelCls.parse_inline_emphasis_runs(esc2)
+			== [{"text": "**literal**", "bold": false, "italic": false, "underline": false}],
+		"Escaped \\**literal** stays plain literal **literal**"
+	)
+	_check(
+		ScreenplayModelCls._format_inline_bbcode(esc2) == "**literal**"
+		and ScreenplayModelCls._format_inline_html(esc2) == "**literal**"
+		and FdxCodecCls._fountain_inline_to_fdx_runs(esc2) == "<Text>**literal**</Text>",
+		"BBCode, HTML, and FDX render \\**literal** as plain text with exact parity"
+	)
+
+	var esc3: String = "\\***literal***"
+	_check(
+		ScreenplayModelCls.parse_inline_emphasis_runs(esc3)
+			== [{"text": "***literal***", "bold": false, "italic": false, "underline": false}],
+		"Escaped \\***literal*** stays plain literal ***literal***"
+	)
+	_check(
+		ScreenplayModelCls._format_inline_bbcode(esc3) == "***literal***"
+		and ScreenplayModelCls._format_inline_html(esc3) == "***literal***"
+		and FdxCodecCls._fountain_inline_to_fdx_runs(esc3) == "<Text>***literal***</Text>",
+		"BBCode, HTML, and FDX render \\***literal*** as plain text with exact parity"
+	)
+
+	var esc_inner: String = "**bold \\**still bold**"
+	_check(
+		ScreenplayModelCls.parse_inline_emphasis_runs(esc_inner)
+			== [{"text": "bold **still bold", "bold": true, "italic": false, "underline": false}],
+		"Escaped \\** inside **...** does not prematurely close bold span"
+	)
+
+	# 4. Space-bounded mathematical asterisks: 2 * 3 * 4
+	var math_src: String = "2 * 3 * 4"
+	_check(
+		ScreenplayModelCls.parse_inline_emphasis_runs(math_src)
+			== [{"text": "2 * 3 * 4", "bold": false, "italic": false, "underline": false}],
+		"Space-bounded asterisks 2 * 3 * 4 stay unstyled plain text"
+	)
+	_check(
+		ScreenplayModelCls._format_inline_bbcode(math_src) == "2 * 3 * 4"
+		and ScreenplayModelCls._format_inline_html(math_src) == "2 * 3 * 4"
+		and FdxCodecCls._fountain_inline_to_fdx_runs(math_src) == "<Text>2 * 3 * 4</Text>",
+		"BBCode, HTML, and FDX leave 2 * 3 * 4 unstyled with exact parity"
 	)
 
 

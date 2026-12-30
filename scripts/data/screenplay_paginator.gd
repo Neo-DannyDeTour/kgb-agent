@@ -111,7 +111,7 @@ static func parse_fountain_elements(
 				if include_synopses and not text.is_empty():
 					elements.append({"type": "synopsis", "text": text})
 			"note":
-				var note_txt: String = "[[%s]]" % text
+				var note_txt: String = "[[%s]]" % text.replace("\n", " ")
 				if not cur_dlg.is_empty():
 					if include_notes:
 						(cur_dlg["parts"] as Array).append({"kind": "dialogue", "text": note_txt})
@@ -125,11 +125,10 @@ static func parse_fountain_elements(
 			"scene_heading":
 				_flush_dialogue_group(elements, cur_dlg)
 				cur_dlg = {}
-				var sh: Dictionary = _parse_scene_heading(text)
 				elements.append({
 					"type": "scene_heading",
-					"text": str(sh.get("text", "")),
-					"scene_number": str(sh.get("scene_number", ""))
+					"text": text.to_upper(),
+					"scene_number": str(tok.get("scene_number", ""))
 				})
 			"centered":
 				_flush_dialogue_group(elements, cur_dlg)
@@ -1052,22 +1051,6 @@ static func _visible_runs_length(runs: Array[Dictionary]) -> int:
 	for r: Dictionary in runs:
 		total += str(r.get("text", "")).length()
 	return total
-
-
-## Extracts display text and optional `#1#` explicit scene number from a scene heading line.
-static func _parse_scene_heading(trimmed: String) -> Dictionary:
-	var work: String = trimmed
-	if work.begins_with(".") and not work.begins_with(".."):
-		work = work.substr(1).strip_edges()
-	var scene_num: String = ""
-	if work.ends_with("#"):
-		var prev_hash: int = work.rfind("#", work.length() - 2)
-		if prev_hash >= 0:
-			var candidate: String = work.substr(prev_hash + 1, work.length() - prev_hash - 2).strip_edges()
-			if not candidate.is_empty() and candidate.length() <= 16:
-				scene_num = candidate
-				work = work.substr(0, prev_hash).strip_edges()
-	return {"text": work.to_upper(), "scene_number": scene_num}
 
 
 ## Strips inline `[[notes]]` when `include_notes` is false.

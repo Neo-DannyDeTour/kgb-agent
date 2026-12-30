@@ -572,7 +572,10 @@ static func parse_fountain_ast(fountain_text: String) -> Array[Dictionary]:
 	_parse_fountain_ast_calls += 1
 	var norm: String = fountain_text.replace("\r\n", "\n").replace("\r", "\n")
 	var raw_lines: PackedStringArray = norm.split("\n")
-	var pre_entries: Array[Dictionary] = _strip_boneyard_lines(raw_lines)
+	var boneyard_entries: Array[Dictionary] = _strip_boneyard_lines(raw_lines)
+	var pre_entries: Array[Dictionary] = (
+		_preprocess_note_lines(boneyard_entries) if norm.contains("[[") else boneyard_entries
+	)
 	var tokens: Array[Dictionary] = []
 	var prev_blank: bool = true
 	var in_dialogue: bool = false
@@ -581,8 +584,13 @@ static func parse_fountain_ast(fountain_text: String) -> Array[Dictionary]:
 	for i: int in range(count):
 		var entry: Dictionary = pre_entries[i]
 		var raw_line: String = str(entry.get("raw", ""))
-		if str(entry.get("kind", "line")) == "boneyard":
+		var kind: String = str(entry.get("kind", "line"))
+		if kind == "boneyard":
 			tokens.append(_make_ast_token("boneyard", "", raw_line, false, 0, false))
+			continue
+		if kind == "note":
+			var note_txt: String = str(entry.get("note_text", ""))
+			tokens.append(_make_ast_token("note", note_txt, raw_line, false, 0, false))
 			continue
 		var clean_line: String = str(entry.get("clean", ""))
 		var trimmed: String = clean_line.strip_edges()
@@ -616,6 +624,14 @@ static func parse_fountain_ast(fountain_text: String) -> Array[Dictionary]:
 		elif _is_standalone_note(trimmed):
 			var note_txt: String = trimmed.substr(2, trimmed.length() - 4).strip_edges()
 			tokens.append(_make_ast_token("note", note_txt, raw_line, false, 0, false))
+			continue
+		elif in_dialogue:
+			if is_parenthetical(trimmed):
+				tokens.append(
+					_make_ast_token("parenthetical", trimmed, raw_line, current_dual, 0, false)
+				)
+			else:
+				tokens.append(_make_ast_token("dialogue", trimmed, raw_line, current_dual, 0, false))
 		elif trimmed.begins_with("!"):
 			in_dialogue = false
 			current_dual = false
@@ -631,13 +647,27 @@ static func parse_fountain_ast(fountain_text: String) -> Array[Dictionary]:
 			current_dual = false
 			var ctr_txt: String = trimmed.substr(1, trimmed.length() - 2).strip_edges()
 			tokens.append(_make_ast_token("centered", ctr_txt, raw_line, false, 0, true))
-		elif is_scene_heading(trimmed):
+		elif prev_blank and is_scene_heading(trimmed):
 			in_dialogue = false
 			current_dual = false
 			var is_forced_h: bool = trimmed.begins_with(".")
-			var h_txt: String = trimmed.substr(1).strip_edges() if is_forced_h else trimmed
-			tokens.append(_make_ast_token("scene_heading", h_txt, raw_line, false, 0, is_forced_h))
-		elif is_transition(trimmed):
+			var h_raw: String = trimmed.substr(1).strip_edges() if is_forced_h else trimmed
+			var sn: Dictionary = _split_scene_heading_number(h_raw)
+			tokens.append(
+				_make_ast_token(
+					"scene_heading",
+					str(sn.get("heading", h_raw)),
+					raw_line,
+					false,
+					0,
+					is_forced_h,
+					str(sn.get("scene_number", ""))
+				)
+			)
+		elif (
+			(trimmed.begins_with(">") and not trimmed.ends_with("<"))
+			or (prev_blank and not next_non_blank and is_transition(trimmed))
+		):
 			in_dialogue = false
 			current_dual = false
 			var is_forced_t: bool = trimmed.begins_with(">")
@@ -654,12 +684,6 @@ static func parse_fountain_ast(fountain_text: String) -> Array[Dictionary]:
 			tokens.append(
 				_make_ast_token("character", c_work, raw_line, is_dual_c, 0, is_forced_c)
 			)
-		elif in_dialogue and is_parenthetical(trimmed):
-			tokens.append(
-				_make_ast_token("parenthetical", trimmed, raw_line, current_dual, 0, false)
-			)
-		elif in_dialogue:
-			tokens.append(_make_ast_token("dialogue", trimmed, raw_line, current_dual, 0, false))
 		else:
 			tokens.append(_make_ast_token("action", trimmed, raw_line, false, 0, false))
 		prev_blank = false
@@ -1490,6 +1514,7 @@ static func parse_fountain_blocks(fountain_text: String) -> Array[Dictionary]:
 	var blocks: Array[Dictionary] = []
 	var current_char: String = ""
 	var current_paren: String = ""
+	var current_dual: bool = false
 	for tok: Dictionary in tokens:
 		var ttype: String = str(tok.get("type", "action"))
 		var text: String = str(tok.get("text", ""))
@@ -1497,21 +1522,33 @@ static func parse_fountain_blocks(fountain_text: String) -> Array[Dictionary]:
 			"blank":
 				current_char = ""
 				current_paren = ""
+				current_dual = false
 			"boneyard", "section":
 				continue
-			"seq_heading", "scene_heading", "transition", "page_break":
+			"seq_heading", "transition", "page_break":
 				current_char = ""
 				current_paren = ""
+				current_dual = false
 				blocks.append(_make_block(ttype, "", "", "", text))
+			"scene_heading":
+				current_char = ""
+				current_paren = ""
+				current_dual = false
+				blocks.append(
+					_make_block(ttype, "", "", "", text, false, str(tok.get("scene_number", "")))
+				)
 			"synopsis", "note":
 				blocks.append(_make_block("note", "", "", "", text))
 			"character":
 				current_char = text
 				current_paren = ""
+				current_dual = bool(tok.get("dual", false))
 			"parenthetical":
 				current_paren = text if current_paren.is_empty() else current_paren + " " + text
+				current_dual = current_dual or bool(tok.get("dual", false))
 			"dialogue":
-				blocks.append(_make_block("dialogue", current_char, current_paren, text, text))
+				var is_dual_dlg: bool = current_dual or bool(tok.get("dual", false))
+				blocks.append(_make_block("dialogue", current_char, current_paren, text, text, is_dual_dlg))
 				current_paren = ""
 			"centered", "lyric", "action":
 				blocks.append(_make_block(ttype, "", "", "", text))
@@ -1551,7 +1588,8 @@ static func export_project_json_dict(
 				dialogue.append({
 					"character": str(blk.get("character", "")),
 					"parenthetical": str(blk.get("parenthetical", "")),
-					"line": str(blk.get("line", ""))
+					"line": str(blk.get("line", "")),
+					"dual": bool(blk.get("dual", false))
 				})
 		beats_out.append({
 			"chapter_id": ch_id,
@@ -1612,7 +1650,7 @@ static func export_project_csv(
 ) -> String:
 	var rows: Array[String] = [
 		"seq_code,beat_uid,chapter,chapter_num,act,beat_ids,"
-		+ "block_type,character,parenthetical,text,synopsis,entity_tags"
+		+ "block_type,character,parenthetical,text,synopsis,entity_tags,dual,scene_number"
 	]
 	var beat_scripts: Dictionary = _get_beat_scripts(project)
 	var beats: Array[Dictionary] = collect_project_beats(project, chapter_filter_id)
@@ -1641,15 +1679,16 @@ static func export_project_csv(
 			)
 			rows.append(_format_csv_row([
 				seq_code, beat_uid, ch_title, ch_num, act_num, bid_cell,
-				"beat", "", "", heading, synopsis, entity_tags_cell
+				"beat", "", "", heading, synopsis, entity_tags_cell, "false", ""
 			]))
 			continue
 		for blk: Dictionary in blocks:
+			var dual_cell: String = "true" if bool(blk.get("dual", false)) else "false"
 			rows.append(_format_csv_row([
 				seq_code, beat_uid, ch_title, ch_num, act_num, bid_cell,
 				str(blk.get("type", "action")), str(blk.get("character", "")),
 				str(blk.get("parenthetical", "")), str(blk.get("text", "")),
-				synopsis, entity_tags_cell
+				synopsis, entity_tags_cell, dual_cell, str(blk.get("scene_number", ""))
 			]))
 	return "\r\n".join(rows) + "\r\n"
 
@@ -1660,14 +1699,18 @@ static func _make_block(
 	character: String,
 	parenthetical: String,
 	line: String,
-	text: String
+	text: String,
+	dual: bool = false,
+	scene_number: String = ""
 ) -> Dictionary:
 	return {
 		"type": block_type,
 		"character": character,
 		"parenthetical": parenthetical,
 		"line": line,
-		"text": text
+		"text": text,
+		"dual": dual,
+		"scene_number": scene_number
 	}
 
 
@@ -2222,30 +2265,31 @@ static func _strip_inline_notes(text: String) -> String:
 	return "".join(parts).strip_edges()
 
 
-## Tokenizes Fountain inline emphasis (`***`, `**`, `*`, `_`, `\*`, `\_`) into ordered style runs.
+## Tokenizes Fountain inline emphasis (`***`, `**`, `*`, `_`, `\*`, `\**`, `\***`, `\_`) in O(L).
 static func parse_inline_emphasis_runs(text: String) -> Array[Dictionary]:
 	if text.is_empty():
 		return []
 	if not text.contains("*") and not text.contains("_") and not text.contains("\\"):
 		return [{"text": text, "bold": false, "italic": false, "underline": false}]
 	var runs: Array[Dictionary] = []
-	_parse_emphasis_into(text, false, false, false, 0, runs)
+	_parse_emphasis_delimiter_stack(text, runs)
 	return runs
 
 
-## Recursively parses Fountain emphasis markers into `runs` with inherited style flags.
-static func _parse_emphasis_into(
-	text: String,
-	bold: bool,
-	italic: bool,
-	underline: bool,
-	depth: int,
-	runs: Array[Dictionary]
-) -> void:
-	if depth > 0 and not text.contains("*") and not text.contains("_") and not text.contains("\\"):
-		_push_style_run(runs, text, bold, italic, underline)
-		return
+## Single-pass O(L) delimiter-stack emphasis tokenizer supporting nesting, escapes, and whitespace rules.
+static func _parse_emphasis_delimiter_stack(text: String, runs: Array[Dictionary]) -> void:
 	_parse_emphasis_scan_calls += 1
+	var tok_kind: PackedInt32Array = PackedInt32Array()
+	var tok_text: Array[String] = []
+	var tok_rem: PackedInt32Array = PackedInt32Array()
+	var tok_flags: PackedInt32Array = PackedInt32Array()
+	var tok_open_b: PackedInt32Array = PackedInt32Array()
+	var tok_open_i: PackedInt32Array = PackedInt32Array()
+	var tok_open_u: PackedInt32Array = PackedInt32Array()
+	var tok_close_b: PackedInt32Array = PackedInt32Array()
+	var tok_close_i: PackedInt32Array = PackedInt32Array()
+	var tok_close_u: PackedInt32Array = PackedInt32Array()
+
 	var plain_chunks: PackedStringArray = PackedStringArray()
 	var plain_start: int = 0
 	var i: int = 0
@@ -2254,91 +2298,207 @@ static func _parse_emphasis_into(
 		var code: int = text.unicode_at(i)
 		if code == 92 and i + 1 < n:
 			var next_code: int = text.unicode_at(i + 1)
-			if next_code == 42 or next_code == 95:
+			if next_code == 42:
+				if i > plain_start:
+					plain_chunks.append(text.substr(plain_start, i - plain_start))
+				var k: int = i + 1
+				while k < n and text.unicode_at(k) == 42:
+					k += 1
+				plain_start = i + 1
+				i = k
+				continue
+			if next_code == 95:
 				if i > plain_start:
 					plain_chunks.append(text.substr(plain_start, i - plain_start))
 				plain_start = i + 1
 				i += 2
 				continue
-		if depth < 4:
-			if code == 42:
-				if (
-					i + 2 < n
-					and text.unicode_at(i + 1) == 42
-					and text.unicode_at(i + 2) == 42
-				):
-					var close_bi: int = text.find("***", i + 3)
-					if close_bi > i + 3:
-						_flush_plain_chunks(
-							text, plain_start, i, plain_chunks, runs, bold, italic, underline
-						)
-						_parse_emphasis_into(
-							text.substr(i + 3, close_bi - i - 3),
-							true, true, underline, depth + 1, runs
-						)
-						i = close_bi + 3
-						plain_start = i
-						continue
-				if i + 1 < n and text.unicode_at(i + 1) == 42:
-					var close_b: int = text.find("**", i + 2)
-					if close_b > i + 2:
-						_flush_plain_chunks(
-							text, plain_start, i, plain_chunks, runs, bold, italic, underline
-						)
-						_parse_emphasis_into(
-							text.substr(i + 2, close_b - i - 2),
-							true, italic, underline, depth + 1, runs
-						)
-						i = close_b + 2
-						plain_start = i
-						continue
-				var close_i: int = _find_single_emphasis_close(text, i + 1, "*")
-				if close_i > i + 1:
-					_flush_plain_chunks(
-						text, plain_start, i, plain_chunks, runs, bold, italic, underline
-					)
-					_parse_emphasis_into(
-						text.substr(i + 1, close_i - i - 1),
-						bold, true, underline, depth + 1, runs
-					)
-					i = close_i + 1
+		if code == 42:
+			if i > plain_start:
+				plain_chunks.append(text.substr(plain_start, i - plain_start))
+			if not plain_chunks.is_empty():
+				tok_kind.append(0)
+				tok_text.append("".join(plain_chunks))
+				tok_rem.append(0)
+				tok_flags.append(0)
+				tok_open_b.append(0)
+				tok_open_i.append(0)
+				tok_open_u.append(0)
+				tok_close_b.append(0)
+				tok_close_i.append(0)
+				tok_close_u.append(0)
+				plain_chunks.clear()
+			var run_start: int = i
+			while i < n and text.unicode_at(i) == 42:
+				i += 1
+			var run_len: int = i - run_start
+			var prev_space: bool = run_start == 0 or _is_space_code(text.unicode_at(run_start - 1))
+			var next_space: bool = i >= n or _is_space_code(text.unicode_at(i))
+			var flags: int = (1 if not next_space else 0) | (2 if not prev_space else 0)
+			tok_kind.append(1)
+			tok_text.append("")
+			tok_rem.append(run_len)
+			tok_flags.append(flags)
+			tok_open_b.append(0)
+			tok_open_i.append(0)
+			tok_open_u.append(0)
+			tok_close_b.append(0)
+			tok_close_i.append(0)
+			tok_close_u.append(0)
+			plain_start = i
+			continue
+		if code == 95:
+			var run_start_u: int = i
+			while i < n and text.unicode_at(i) == 95:
+				i += 1
+			if i - run_start_u == 1:
+				var prev_word: bool = (
+					run_start_u > 0 and _is_word_char(text.substr(run_start_u - 1, 1))
+				)
+				var next_word: bool = i < n and _is_word_char(text.substr(i, 1))
+				var prev_space_u: bool = (
+					run_start_u == 0 or _is_space_code(text.unicode_at(run_start_u - 1))
+				)
+				var next_space_u: bool = i >= n or _is_space_code(text.unicode_at(i))
+				var can_open_u: bool = not prev_word and not next_space_u
+				var can_close_u: bool = not next_word and not prev_space_u
+				if can_open_u or can_close_u:
+					if run_start_u > plain_start:
+						plain_chunks.append(text.substr(plain_start, run_start_u - plain_start))
+					if not plain_chunks.is_empty():
+						tok_kind.append(0)
+						tok_text.append("".join(plain_chunks))
+						tok_rem.append(0)
+						tok_flags.append(0)
+						tok_open_b.append(0)
+						tok_open_i.append(0)
+						tok_open_u.append(0)
+						tok_close_b.append(0)
+						tok_close_i.append(0)
+						tok_close_u.append(0)
+						plain_chunks.clear()
+					var u_flags: int = (1 if can_open_u else 0) | (2 if can_close_u else 0)
+					tok_kind.append(2)
+					tok_text.append("")
+					tok_rem.append(1)
+					tok_flags.append(u_flags)
+					tok_open_b.append(0)
+					tok_open_i.append(0)
+					tok_open_u.append(0)
+					tok_close_b.append(0)
+					tok_close_i.append(0)
+					tok_close_u.append(0)
 					plain_start = i
-					continue
-			elif code == 95:
-				var prev_word: bool = i > 0 and _is_word_char(text.substr(i - 1, 1))
-				if not prev_word:
-					var close_u: int = _find_underline_close(text, i + 1)
-					if close_u > i + 1:
-						_flush_plain_chunks(
-							text, plain_start, i, plain_chunks, runs, bold, italic, underline
-						)
-						_parse_emphasis_into(
-							text.substr(i + 1, close_u - i - 1),
-							bold, italic, true, depth + 1, runs
-						)
-						i = close_u + 1
-						plain_start = i
-						continue
+			continue
 		i += 1
-	_flush_plain_chunks(text, plain_start, n, plain_chunks, runs, bold, italic, underline)
 
-
-## Flushes accumulated plain slice chunks into `runs` and clears `plain_chunks`.
-static func _flush_plain_chunks(
-	text: String,
-	plain_start: int,
-	plain_end: int,
-	plain_chunks: PackedStringArray,
-	runs: Array[Dictionary],
-	bold: bool,
-	italic: bool,
-	underline: bool
-) -> void:
-	if plain_end > plain_start:
-		plain_chunks.append(text.substr(plain_start, plain_end - plain_start))
+	if n > plain_start:
+		plain_chunks.append(text.substr(plain_start, n - plain_start))
 	if not plain_chunks.is_empty():
-		_push_style_run(runs, "".join(plain_chunks), bold, italic, underline)
+		tok_kind.append(0)
+		tok_text.append("".join(plain_chunks))
+		tok_rem.append(0)
+		tok_flags.append(0)
+		tok_open_b.append(0)
+		tok_open_i.append(0)
+		tok_open_u.append(0)
+		tok_close_b.append(0)
+		tok_close_i.append(0)
+		tok_close_u.append(0)
 		plain_chunks.clear()
+
+	# Phase 2: Match delimiters using stacks with O(L) worst-case watermark.
+	var star_stack: PackedInt32Array = PackedInt32Array()
+	var under_stack: PackedInt32Array = PackedInt32Array()
+	var no_star2_below: int = 0
+	var tok_count: int = tok_kind.size()
+	for ci: int in range(tok_count):
+		var kind: int = tok_kind[ci]
+		if kind == 0:
+			continue
+		var flags: int = tok_flags[ci]
+		var can_open: bool = (flags & 1) != 0
+		var can_close: bool = (flags & 2) != 0
+		if kind == 2:
+			if can_close and not under_stack.is_empty():
+				var oi_u: int = under_stack[under_stack.size() - 1]
+				under_stack.resize(under_stack.size() - 1)
+				while not star_stack.is_empty() and star_stack[star_stack.size() - 1] > oi_u:
+					star_stack.resize(star_stack.size() - 1)
+				if no_star2_below > star_stack.size():
+					no_star2_below = star_stack.size()
+				tok_rem[oi_u] = tok_rem[oi_u] - 1
+				tok_rem[ci] = tok_rem[ci] - 1
+				tok_open_u[oi_u] = tok_open_u[oi_u] + 1
+				tok_close_u[ci] = tok_close_u[ci] + 1
+			if can_open and tok_rem[ci] > 0:
+				under_stack.append(ci)
+		else:
+			if can_close:
+				while tok_rem[ci] > 0 and not star_stack.is_empty():
+					var top_pos: int = star_stack.size() - 1
+					var match_pos: int = top_pos
+					if tok_rem[ci] == 2 and tok_rem[star_stack[top_pos]] == 1:
+						var found_pos: int = -1
+						var s: int = top_pos - 1
+						while s >= no_star2_below:
+							if tok_rem[star_stack[s]] >= 2:
+								found_pos = s
+								break
+							s -= 1
+						if found_pos >= 0:
+							match_pos = found_pos
+						else:
+							no_star2_below = star_stack.size()
+					var oi_s: int = star_stack[match_pos]
+					var use: int = mini(mini(tok_rem[oi_s], tok_rem[ci]), 3)
+					if match_pos < top_pos:
+						star_stack.resize(match_pos + 1)
+					while not under_stack.is_empty() and under_stack[under_stack.size() - 1] > oi_s:
+						under_stack.resize(under_stack.size() - 1)
+					tok_rem[oi_s] = tok_rem[oi_s] - use
+					tok_rem[ci] = tok_rem[ci] - use
+					if use == 3:
+						tok_open_b[oi_s] = tok_open_b[oi_s] + 1
+						tok_open_i[oi_s] = tok_open_i[oi_s] + 1
+						tok_close_b[ci] = tok_close_b[ci] + 1
+						tok_close_i[ci] = tok_close_i[ci] + 1
+					elif use == 2:
+						tok_open_b[oi_s] = tok_open_b[oi_s] + 1
+						tok_close_b[ci] = tok_close_b[ci] + 1
+					else:
+						tok_open_i[oi_s] = tok_open_i[oi_s] + 1
+						tok_close_i[ci] = tok_close_i[ci] + 1
+					if tok_rem[oi_s] == 0:
+						star_stack.resize(star_stack.size() - 1)
+					if no_star2_below > star_stack.size():
+						no_star2_below = star_stack.size()
+			if can_open and tok_rem[ci] > 0:
+				star_stack.append(ci)
+
+	# Phase 3: Emit merged style runs in a single linear pass.
+	var bold_depth: int = 0
+	var italic_depth: int = 0
+	var under_depth: int = 0
+	for ci: int in range(tok_count):
+		var kind: int = tok_kind[ci]
+		if kind == 0:
+			_push_style_run(
+				runs, tok_text[ci], bold_depth > 0, italic_depth > 0, under_depth > 0
+			)
+		else:
+			bold_depth -= tok_close_b[ci]
+			italic_depth -= tok_close_i[ci]
+			under_depth -= tok_close_u[ci]
+			var rem: int = tok_rem[ci]
+			if rem > 0:
+				var ch: String = "*" if kind == 1 else "_"
+				_push_style_run(
+					runs, ch.repeat(rem), bold_depth > 0, italic_depth > 0, under_depth > 0
+				)
+			bold_depth += tok_open_b[ci]
+			italic_depth += tok_open_i[ci]
+			under_depth += tok_open_u[ci]
 
 
 ## Appends a non-empty style run to `runs`, merging with the previous run if styles match.
@@ -2368,37 +2528,9 @@ static func _push_style_run(
 	})
 
 
-## Finds the matching closing `*` skipping escaped `\*` and `**` runs.
-static func _find_single_emphasis_close(text: String, start_idx: int, marker: String) -> int:
-	var n: int = text.length()
-	var marker_code: int = marker.unicode_at(0)
-	var j: int = start_idx
-	while j < n:
-		var code: int = text.unicode_at(j)
-		if code == 92 and j + 1 < n:
-			j += 2
-			continue
-		if code == marker_code:
-			return j
-		j += 1
-	return -1
-
-
-## Finds the matching closing `_` bounded on the right by end-of-string or non-word char.
-static func _find_underline_close(text: String, start_idx: int) -> int:
-	var n: int = text.length()
-	var j: int = start_idx
-	while j < n:
-		var code: int = text.unicode_at(j)
-		if code == 92 and j + 1 < n:
-			j += 2
-			continue
-		if code == 95:
-			var next_word: bool = j + 1 < n and _is_word_char(text.substr(j + 1, 1))
-			if not next_word:
-				return j
-		j += 1
-	return -1
+## Returns true if Unicode codepoint `code` is ASCII whitespace.
+static func _is_space_code(code: int) -> bool:
+	return code == 32 or code == 9 or code == 10 or code == 13
 
 
 ## Returns true if `ch` is a Unicode letter or ASCII digit.
@@ -2410,6 +2542,33 @@ static func _is_word_char(ch: String) -> bool:
 	return ch >= "0" and ch <= "9"
 
 
+## Splits a trailing Fountain 1.1 `#scene_number#` suffix from a scene heading line.
+static func _split_scene_heading_number(text: String) -> Dictionary:
+	var trimmed: String = text.strip_edges()
+	if not trimmed.ends_with("#") or trimmed.length() < 4:
+		return {"heading": trimmed, "scene_number": ""}
+	var open_idx: int = trimmed.rfind("#", trimmed.length() - 2)
+	if open_idx <= 0 or open_idx >= trimmed.length() - 2:
+		return {"heading": trimmed, "scene_number": ""}
+	var before_code: int = trimmed.unicode_at(open_idx - 1)
+	if before_code != 32 and before_code != 9:
+		return {"heading": trimmed, "scene_number": ""}
+	var num: String = trimmed.substr(open_idx + 1, trimmed.length() - open_idx - 2).strip_edges()
+	if num.is_empty():
+		return {"heading": trimmed, "scene_number": ""}
+	for i: int in range(num.length()):
+		var c: int = num.unicode_at(i)
+		var is_ok: bool = (
+			(c >= 48 and c <= 57)
+			or (c >= 65 and c <= 90)
+			or (c >= 97 and c <= 122)
+			or c == 45 or c == 46 or c == 95
+		)
+		if not is_ok:
+			return {"heading": trimmed, "scene_number": ""}
+	return {"heading": trimmed.substr(0, open_idx).strip_edges(), "scene_number": num}
+
+
 ## Creates a typed Fountain AST token dictionary.
 static func _make_ast_token(
 	tok_type: String,
@@ -2417,7 +2576,8 @@ static func _make_ast_token(
 	raw: String,
 	dual: bool,
 	level: int,
-	forced: bool
+	forced: bool,
+	scene_number: String = ""
 ) -> Dictionary:
 	return {
 		"type": tok_type,
@@ -2425,7 +2585,8 @@ static func _make_ast_token(
 		"raw": raw,
 		"dual": dual,
 		"level": level,
-		"forced": forced
+		"forced": forced,
+		"scene_number": scene_number
 	}
 
 
@@ -2462,13 +2623,121 @@ static func _strip_boneyard_lines(raw_lines: PackedStringArray) -> Array[Diction
 	return entries
 
 
-## Returns true if the next non-boneyard line after `idx` exists and is non-blank.
+## Preprocesses standalone and inline multi-line `[[...]]` notes after boneyard stripping.
+static func _preprocess_note_lines(entries: Array[Dictionary]) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var count: int = entries.size()
+	var i: int = 0
+	while i < count:
+		var entry: Dictionary = entries[i]
+		if str(entry.get("kind", "line")) != "line":
+			out.append(entry)
+			i += 1
+			continue
+		var clean: String = str(entry.get("clean", ""))
+		var raw_line: String = str(entry.get("raw", ""))
+		if not clean.contains("[["):
+			out.append(entry)
+			i += 1
+			continue
+		var trimmed: String = clean.strip_edges()
+		if _is_standalone_note(trimmed):
+			out.append({
+				"kind": "note",
+				"raw": raw_line,
+				"clean": "",
+				"note_text": trimmed.substr(2, trimmed.length() - 4).strip_edges()
+			})
+			i += 1
+			continue
+		# Check for an unclosed `[[` on this line that closes on a later line.
+		var cur_clean: String = clean
+		var raw_parts: PackedStringArray = PackedStringArray([raw_line])
+		var scan_pos: int = 0
+		var merged_any: bool = false
+		var is_standalone_multi: bool = false
+		var standalone_note_text: String = ""
+		while true:
+			var open_pos: int = cur_clean.find("[[", scan_pos)
+			if open_pos < 0:
+				break
+			var close_pos: int = cur_clean.find("]]", open_pos + 2)
+			if close_pos >= 0:
+				scan_pos = close_pos + 2
+				continue
+			# Look ahead across subsequent non-boneyard lines for closing `]]`.
+			var j: int = i + 1
+			var found_j: int = -1
+			var found_close: int = -1
+			while j < count:
+				var next_e: Dictionary = entries[j]
+				if str(next_e.get("kind", "line")) == "boneyard":
+					j += 1
+					continue
+				var next_c: String = str(next_e.get("clean", ""))
+				var cpos: int = next_c.find("]]")
+				if cpos >= 0:
+					found_j = j
+					found_close = cpos
+					break
+				j += 1
+			if found_j < 0:
+				break
+			merged_any = true
+			var prefix: String = cur_clean.substr(0, open_pos)
+			var inner_lines: PackedStringArray = PackedStringArray()
+			var first_seg: String = cur_clean.substr(open_pos + 2)
+			if not first_seg.strip_edges().is_empty():
+				inner_lines.append(first_seg.strip_edges())
+			for k: int in range(i + 1, found_j):
+				var mid_e: Dictionary = entries[k]
+				raw_parts.append(str(mid_e.get("raw", "")))
+				if str(mid_e.get("kind", "line")) == "line":
+					var mid_c: String = str(mid_e.get("clean", "")).strip_edges()
+					if not mid_c.is_empty():
+						inner_lines.append(mid_c)
+			var last_e: Dictionary = entries[found_j]
+			raw_parts.append(str(last_e.get("raw", "")))
+			var last_clean: String = str(last_e.get("clean", ""))
+			var last_seg: String = last_clean.substr(0, found_close).strip_edges()
+			if not last_seg.is_empty():
+				inner_lines.append(last_seg)
+			var suffix: String = last_clean.substr(found_close + 2)
+			i = found_j
+			if prefix.strip_edges().is_empty() and suffix.strip_edges().is_empty():
+				is_standalone_multi = true
+				standalone_note_text = "\n".join(inner_lines).strip_edges()
+				break
+			var inline_note: String = "[[%s]]" % " ".join(inner_lines)
+			cur_clean = prefix + inline_note + suffix
+			scan_pos = prefix.length() + inline_note.length()
+		if is_standalone_multi:
+			out.append({
+				"kind": "note",
+				"raw": "\n".join(raw_parts),
+				"clean": "",
+				"note_text": standalone_note_text
+			})
+		elif merged_any:
+			out.append({
+				"kind": "line",
+				"raw": "\n".join(raw_parts),
+				"clean": cur_clean
+			})
+		else:
+			out.append(entry)
+		i += 1
+	return out
+
+
+## Returns true if the next non-boneyard, non-note line after `idx` exists and is non-blank.
 static func _has_next_non_blank_line(entries: Array[Dictionary], idx: int) -> bool:
 	var j: int = idx + 1
 	var count: int = entries.size()
 	while j < count:
 		var e: Dictionary = entries[j]
-		if str(e.get("kind", "line")) == "boneyard":
+		var k: String = str(e.get("kind", "line"))
+		if k == "boneyard" or k == "note":
 			j += 1
 			continue
 		return not str(e.get("clean", "")).strip_edges().is_empty()
