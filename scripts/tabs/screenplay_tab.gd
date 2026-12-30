@@ -266,6 +266,7 @@ var _pending_proposals: Dictionary = {}
 	get_node(FMT_TB + "AiDraftModeOption") as OptionButton
 )
 @onready var _ai_steer_toggle_btn: Button = get_node(FMT_TB + "AiSteerToggleBtn") as Button
+@onready var _sync_to_bible_btn: Button = get_node(FMT_TB + "SyncToBibleBtn") as Button
 @onready var _ai_steering_drawer: PanelContainer = (
 	get_node(ED_VB + "AiSteeringDrawer") as PanelContainer
 )
@@ -274,6 +275,9 @@ var _pending_proposals: Dictionary = {}
 )
 @onready var _refresh_prompt_btn: Button = (
 	get_node(ST_VB + "SteeringHeaderRow/RefreshPromptBtn") as Button
+)
+@onready var _copy_prompt_btn: Button = (
+	get_node(ST_VB + "SteeringHeaderRow/CopyPromptBtn") as Button
 )
 @onready var _send_edited_prompt_btn: Button = (
 	get_node(ST_VB + "SteeringHeaderRow/SendEditedPromptBtn") as Button
@@ -466,6 +470,7 @@ func _verify_invariants() -> void:
 	assert(_inline_tp_based_on_edit != null and _inline_tp_notes_edit != null)
 	assert(_pdf_export_dialog != null and _jump_btn != null and _tags_badge != null)
 	assert(_ai_draft_btn != null and _script_edit != null and _status_lbl != null)
+	assert(_copy_prompt_btn != null and _sync_to_bible_btn != null)
 	assert(_open_settings_btn != null and _preview_panel != null and _mode_beat_btn != null)
 	assert(_mode_full_btn != null and _preview_rich != null)
 	assert(_tp_dialog != null and _renumber_dialog != null and _export_dialog != null)
@@ -527,9 +532,11 @@ func _connect_ui_signals() -> void:
 	_ai_draft_mode_opt.item_selected.connect(_on_ai_draft_mode_selected)
 	ThemeBuilder.bind_option_tooltip(_ai_draft_mode_opt)
 	_ai_steer_toggle_btn.toggled.connect(_on_ai_steer_toggled)
+	_sync_to_bible_btn.pressed.connect(_on_sync_to_bible_pressed)
 	_steering_note_edit.text_changed.connect(_on_steering_note_changed)
 	_steering_note_edit.text_submitted.connect(_on_steering_note_submitted)
 	_refresh_prompt_btn.pressed.connect(_on_refresh_prompt_pressed)
+	_copy_prompt_btn.pressed.connect(_on_copy_prompt_pressed)
 	_send_edited_prompt_btn.pressed.connect(_on_send_edited_prompt_pressed)
 	_prompt_preview_edit.text_changed.connect(_on_prompt_preview_changed)
 	TextEditFocusHelperCls.install_tab_traversal(_prompt_preview_edit)
@@ -559,6 +566,7 @@ func _bind_event_signals(do_connect: bool) -> void:
 		[Events.open_beat_in_script, _on_open_beat_in_script],
 		[Events.history_changed, _on_history_changed],
 		[Events.flush_pending_edits_requested, _on_flush_pending_edits_requested],
+		[Events.provider_changed, _on_provider_changed],
 		[Events.language_changed, _on_language_changed],
 		[Events.ui_scale_changed, _on_ui_scale_changed],
 		[Events.thinking_started, _on_thinking_started],
@@ -690,11 +698,14 @@ func _apply_localization() -> void:
 		Loc.t("script_stop_ai_btn") if _ai_draft_active else Loc.t("script_ai_draft_btn")
 	)
 	_ai_steer_toggle_btn.text = Loc.t("script_ai_steer_btn")
+	_sync_to_bible_btn.text = Loc.t("postgen_manual_sync_btn")
+	_sync_to_bible_btn.tooltip_text = Loc.t("postgen_manual_sync_script_tip")
 	_steering_note_lbl.text = Loc.t("script_ai_steer_note_lbl")
 	_steering_note_edit.placeholder_text = Loc.t("script_ai_steer_note_ph")
 	_prompt_preview_lbl.text = Loc.t("script_ai_prompt_preview_lbl")
 	_refresh_prompt_btn.text = Loc.t("script_ai_refresh_prompt_btn")
-	_send_edited_prompt_btn.text = Loc.t("script_ai_draft_prompt_btn")
+	_copy_prompt_btn.text = Loc.t("copy_prompt_btn")
+	_sync_offline_ui()
 	_populate_draft_mode_options()
 	_preview_title_lbl.text = Loc.t("script_preview_btn")
 	_mode_beat_btn.text = Loc.t("script_current_beat_btn")
@@ -2363,7 +2374,7 @@ func _on_ai_draft_pressed() -> void:
 		_ai_draft_active = false
 		_ai_repair_active = false
 		_truncation_warning = ""
-		_ai_draft_btn.text = Loc.t("script_ai_draft_btn")
+		_sync_offline_ui()
 		_send_edited_prompt_btn.disabled = false
 		_diag_panel.set_ai_busy(false)
 		_restore_replace_prefix_if_active()
@@ -2467,14 +2478,75 @@ func _build_beat_draft_payload(mode: String) -> Dictionary:
 		"chapter_context": ch_ctx
 	}
 
-## Populates `_prompt_preview_edit` with the assembled system/user prompt for the active beat.
-func _refresh_steering_prompt_preview() -> void:
-	if _current_beat.is_empty() or _project.is_empty():
-		_loading_ui = true
-		_prompt_preview_edit.text = ""
-		_loading_ui = false
-		_steering_prompt_edited = false
+## Formats a `{"system", "user"}` prompt dictionary with standard section headers.
+static func _format_prompt_pair(prompts: Dictionary) -> String:
+	return "=== SYSTEM ===\n%s\n\n=== USER ===\n%s" % [
+		str(prompts.get("system", "")),
+		str(prompts.get("user", ""))
+	]
+
+
+## Applies or removes Offline Mode primary button prominence on `btn`.
+func _apply_offline_prominence(btn: Button, prominent: bool) -> void:
+	if btn == null:
 		return
+	if prominent:
+		btn.add_theme_stylebox_override(
+			&"normal",
+			ThemeBuilder.make_flat_box(Color(0.13, 0.45, 0.28, 1.0), ThemeBuilder.STATUS_OK, 4, 8, 4)
+		)
+		btn.add_theme_stylebox_override(
+			&"hover",
+			ThemeBuilder.make_flat_box(Color(0.16, 0.54, 0.34, 1.0), ThemeBuilder.STATUS_OK, 4, 8, 4)
+		)
+		btn.add_theme_stylebox_override(
+			&"pressed",
+			ThemeBuilder.make_flat_box(Color(0.11, 0.39, 0.24, 1.0), ThemeBuilder.STATUS_OK, 4, 8, 4)
+		)
+		btn.add_theme_stylebox_override(
+			&"focus",
+			ThemeBuilder.make_flat_box(Color(0.13, 0.45, 0.28, 1.0), ThemeBuilder.FOCUS_RING, 4, 8, 4)
+		)
+	else:
+		for style_name: StringName in [&"normal", &"hover", &"pressed", &"focus"]:
+			btn.remove_theme_stylebox_override(style_name)
+
+
+## Syncs Screenplay AI/Copy Prompt button labels, tooltips, and prominence for Offline Mode.
+func _sync_offline_ui() -> void:
+	var is_offline: bool = (DataStore.provider == "offline")
+	if _ai_draft_active:
+		_ai_draft_btn.text = Loc.t("script_stop_ai_btn")
+		_ai_draft_btn.tooltip_text = ""
+	elif is_offline:
+		_ai_draft_btn.text = Loc.t("script_copy_prompt_btn")
+		_ai_draft_btn.tooltip_text = Loc.t("script_copy_prompt_tip")
+	else:
+		_ai_draft_btn.text = Loc.t("script_ai_draft_btn")
+		_ai_draft_btn.tooltip_text = ""
+	_copy_prompt_btn.text = Loc.t("copy_prompt_btn")
+	_copy_prompt_btn.tooltip_text = Loc.t("script_copy_prompt_tip")
+	_apply_offline_prominence(_copy_prompt_btn, is_offline)
+	_send_edited_prompt_btn.text = (
+		Loc.t("script_copy_edited_prompt_btn")
+		if is_offline else Loc.t("script_ai_draft_prompt_btn")
+	)
+	_send_edited_prompt_btn.tooltip_text = (
+		Loc.t("script_copy_edited_prompt_tip") if is_offline else ""
+	)
+	if _diag_panel != null:
+		_diag_panel.sync_offline_state(is_offline)
+
+
+## Updates Screenplay offline controls when the active AI provider changes.
+func _on_provider_changed(_provider: String, _model: String) -> void:
+	_sync_offline_ui()
+
+
+## Assembles the current beat's formatted `=== SYSTEM ===` / `=== USER ===` prompt text.
+func _build_current_screenplay_prompt_text() -> String:
+	if _current_beat.is_empty() or _project.is_empty():
+		return ""
 	var payload: Dictionary = _build_beat_draft_payload(_get_selected_draft_mode())
 	var prompts: Dictionary = AIBackend.build_screenplay_beat_prompt(
 		_current_beat,
@@ -2487,18 +2559,55 @@ func _refresh_steering_prompt_preview() -> void:
 		bool(payload["include_examples"]),
 		payload["chapter_context"] as Dictionary
 	)
-	var assembled: String = "=== SYSTEM ===\n%s\n\n=== USER ===\n%s" % [
-		str(prompts.get("system", "")),
-		str(prompts.get("user", ""))
-	]
+	return _format_prompt_pair(prompts)
+
+
+## Copies the assembled (or edited) Steering Panel prompt to clipboard for external chat.
+func _on_copy_prompt_pressed() -> void:
+	if _current_beat.is_empty() or _project.is_empty():
+		return
+	if _prompt_preview_edit.text.strip_edges().is_empty() or not _steering_prompt_edited:
+		_refresh_steering_prompt_preview()
+	var prompt_text: String = _prompt_preview_edit.text
+	if prompt_text.strip_edges().is_empty():
+		return
+	DisplayServer.clipboard_set(prompt_text)
+	_set_status(Loc.t("status_prompt_copied_fmt") % prompt_text.length(), false)
+
+
+## Populates `_prompt_preview_edit` with the assembled system/user prompt for the active beat.
+func _refresh_steering_prompt_preview() -> void:
+	if _current_beat.is_empty() or _project.is_empty():
+		_loading_ui = true
+		_prompt_preview_edit.text = ""
+		_loading_ui = false
+		_steering_prompt_edited = false
+		return
+	var assembled: String = _build_current_screenplay_prompt_text()
 	_loading_ui = true
 	_prompt_preview_edit.text = assembled
 	_loading_ui = false
 	_steering_prompt_edited = false
 
-## Begins streaming an AI scene draft, optionally using the user-edited prompt preview.
+## Begins streaming an AI scene draft, or copies the assembled prompt in Offline Mode.
 func _start_ai_draft(use_edited_prompt: bool) -> void:
 	if _current_beat.is_empty() or _project.is_empty():
+		return
+	if DataStore.provider == "offline":
+		_flush_all_dirty()
+		var prompt_text: String = ""
+		if use_edited_prompt and not _prompt_preview_edit.text.strip_edges().is_empty():
+			prompt_text = _prompt_preview_edit.text
+		else:
+			prompt_text = _build_current_screenplay_prompt_text()
+			if _ai_steering_drawer.visible and not _steering_prompt_edited:
+				_loading_ui = true
+				_prompt_preview_edit.text = prompt_text
+				_loading_ui = false
+		if prompt_text.strip_edges().is_empty():
+			return
+		DisplayServer.clipboard_set(prompt_text)
+		_set_status(Loc.t("status_prompt_copied_fmt") % prompt_text.length(), false)
 		return
 	if not use_edited_prompt and not AIBackend.has_method(METHOD_AI_DRAFT):
 		_set_status("AI draft backend method not available yet", true)
@@ -2702,7 +2811,7 @@ func _on_generation_finished(full_response: String) -> void:
 	_ai_editor_initialized = false
 	var trunc_msg: String = _truncation_warning
 	_truncation_warning = ""
-	_ai_draft_btn.text = Loc.t("script_ai_draft_btn")
+	_sync_offline_ui()
 	_send_edited_prompt_btn.disabled = false
 	_diag_panel.set_ai_busy(false)
 	if _ai_draft_buffer_buf.is_empty() and not full_response.is_empty():
@@ -2787,6 +2896,15 @@ func _on_fix_fountain_with_ai_pressed() -> void:
 		_set_status(Loc.t("val_repair_too_long_fmt") % [clean_len, max_chars], true, true)
 		return
 	_flush_all_dirty()
+	var repair_ctx: Dictionary = _build_fountain_validation_context()
+	if DataStore.provider == "offline":
+		var prompts: Dictionary = AIBackend.PromptBuilder.build_repair_prompt(
+			"fountain", current_text, report, repair_ctx, DataStore.language
+		)
+		var assembled: String = _format_prompt_pair(prompts)
+		DisplayServer.clipboard_set(assembled)
+		_set_status(Loc.t("status_repair_prompt_copied_fmt") % assembled.length(), false)
+		return
 	_ai_draft_active = true
 	_ai_repair_active = true
 	_truncation_warning = ""
@@ -2805,15 +2923,30 @@ func _on_fix_fountain_with_ai_pressed() -> void:
 	_diag_panel.set_ai_busy(true)
 	_set_status(Loc.t("val_repairing_status"), false)
 	AIBackend.repair_draft(
-		"fountain", current_text, report, _build_fountain_validation_context(), DataStore.language
+		"fountain", current_text, report, repair_ctx, DataStore.language
 	)
 
+## Commits pending edits and manually triggers PostGenExtractor sync on the active beat script.
+func _on_sync_to_bible_pressed() -> void:
+	if _ai_draft_active or _current_beat.is_empty() or _project.is_empty():
+		return
+	_flush_all_dirty()
+	var fountain_text: String = _script_edit.text
+	if fountain_text.strip_edges().is_empty():
+		_set_status(Loc.t("postgen_sync_empty_text"), false)
+		return
+	_trigger_post_gen_sync(_current_beat, fountain_text, true)
+
 ## Extracts unregistered Fountain speakers/locations from `fountain_text` and opens review dialog.
-func _trigger_post_gen_sync(beat: Dictionary, fountain_text: String) -> void:
+func _trigger_post_gen_sync(
+	beat: Dictionary, fountain_text: String, manual: bool = false
+) -> void:
 	var proposals: Dictionary = PostGenExtractorCls.extract_from_fountain_beat(
 		_project, beat, fountain_text
 	)
 	if not PostGenExtractorCls.has_proposals(proposals):
+		if manual:
+			_set_status(Loc.t("postgen_sync_no_proposals"), false)
 		return
 	_pending_proposals = proposals
 	if _review_dialog != null:
@@ -2873,7 +3006,7 @@ func _on_generation_error(error_message: String) -> void:
 	_ai_draft_active = false
 	_ai_repair_active = false
 	_truncation_warning = ""
-	_ai_draft_btn.text = Loc.t("script_ai_draft_btn")
+	_sync_offline_ui()
 	_send_edited_prompt_btn.disabled = false
 	_diag_panel.set_ai_busy(false)
 	_restore_replace_prefix_if_active()

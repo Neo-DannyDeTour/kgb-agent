@@ -96,13 +96,25 @@ static func apply_localization(refs: Dictionary) -> void:
 	var recap_hdr: Label = refs.get("recap_header") as Label
 	if recap_hdr != null:
 		recap_hdr.text = Loc.t("chapter_continuity_hdr")
-	var summarize_btn: Button = refs.get("summarize_btn") as Button
-	if summarize_btn != null:
-		summarize_btn.text = Loc.t("chapter_continuity_ai_btn")
-		summarize_btn.tooltip_text = Loc.t("chapter_continuity_ai_tip")
+	sync_offline_state(refs, DataStore.provider == "offline")
 	var recap_edit: TextEdit = refs.get("recap_edit") as TextEdit
 	if recap_edit != null:
 		recap_edit.placeholder_text = Loc.t("chapter_continuity_ph")
+
+
+## Updates SummarizeRecapBtn label and tooltip for Offline Mode vs live AI providers.
+static func sync_offline_state(refs: Dictionary, is_offline: bool) -> void:
+	var summarize_btn: Button = refs.get("summarize_btn") as Button
+	if summarize_btn == null or summarize_btn.disabled:
+		return
+	summarize_btn.text = (
+		Loc.t("chapter_continuity_copy_prompt_btn")
+		if is_offline else Loc.t("chapter_continuity_ai_btn")
+	)
+	summarize_btn.tooltip_text = (
+		Loc.t("chapter_continuity_copy_prompt_tip")
+		if is_offline else Loc.t("chapter_continuity_ai_tip")
+	)
 
 
 ## Refreshes panel visibility, prior-chapters preview, and active chapter recap text.
@@ -153,8 +165,10 @@ static func commit_recap_edit(refs: Dictionary, active_chapter: Dictionary) -> b
 ## Enables or disables the AI Summarize button while a recap stream is active.
 static func set_streaming_state(refs: Dictionary, active: bool) -> void:
 	var btn: Button = refs.get("summarize_btn") as Button
-	if btn != null:
-		btn.disabled = active
-		btn.text = (
-			Loc.t("chapter_continuity_ai_busy") if active else Loc.t("chapter_continuity_ai_btn")
-		)
+	if btn == null:
+		return
+	btn.disabled = active
+	if active:
+		btn.text = Loc.t("chapter_continuity_ai_busy")
+	else:
+		sync_offline_state(refs, DataStore.provider == "offline")

@@ -376,6 +376,11 @@ theme_override_font_sizes/font_size = 12
 toggle_mode = true
 text = "Steer / Prompt"
 
+[node name="SyncToBibleBtn" type="Button" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorCenterMargin/EditorVBox/FountainToolbar"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Sync to Beats/Bible"
+
 [node name="AiSteeringDrawer" type="PanelContainer" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorCenterMargin/EditorVBox"]
 visible = false
 layout_mode = 2
@@ -400,6 +405,11 @@ text = "Direction Note (this beat):"
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "Refresh Prompt"
+
+[node name="CopyPromptBtn" type="Button" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorCenterMargin/EditorVBox/AiSteeringDrawer/SteeringVBox/SteeringHeaderRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Copy Prompt"
 
 [node name="SendEditedPromptBtn" type="Button" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorCenterMargin/EditorVBox/AiSteeringDrawer/SteeringVBox/SteeringHeaderRow"]
 layout_mode = 2

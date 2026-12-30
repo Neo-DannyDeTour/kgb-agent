@@ -29,6 +29,9 @@ var _collapsed: bool = false
 ## True while an AI stream is active (disables Fix with AI button).
 var _ai_busy: bool = false
 
+## True when Offline Mode is active (relabels Fix with AI to Copy Repair Prompt).
+var _offline_mode: bool = false
+
 var _toggle_btn: Button = null
 var _title_lbl: Label = null
 var _badge_lbl: Label = null
@@ -44,8 +47,28 @@ func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_offline_mode = (DataStore.provider == "offline")
 	_build_ui()
 	apply_localization()
+	if not Events.provider_changed.is_connected(_on_provider_changed):
+		Events.provider_changed.connect(_on_provider_changed)
+
+
+## Disconnects global Events listeners when leaving the scene tree.
+func _exit_tree() -> void:
+	if Events.provider_changed.is_connected(_on_provider_changed):
+		Events.provider_changed.disconnect(_on_provider_changed)
+
+
+## Updates repair button label and tooltip when the active AI provider changes.
+func _on_provider_changed(provider: String, _model: String) -> void:
+	sync_offline_state(provider == "offline")
+
+
+## Updates repair button label and tooltip for Offline Mode vs live AI providers.
+func sync_offline_state(is_offline: bool) -> void:
+	_offline_mode = is_offline
+	_apply_fix_button_copy()
 
 
 ## Configures panel mode (`"treatment"` or `"fountain"`) and refreshes labels.
@@ -136,14 +159,25 @@ func clear_report() -> void:
 func apply_localization() -> void:
 	if _title_lbl == null:
 		return
+	_offline_mode = (DataStore.provider == "offline")
 	_title_lbl.text = (
 		Loc.t("val_fountain_hdr") if _mode == "fountain" else Loc.t("val_treatment_hdr")
 	)
 	_strip_btn.text = Loc.t("val_strip_fences_btn")
-	if _fix_ai_btn != null:
-		_fix_ai_btn.text = Loc.t("val_fix_ai_btn")
-		_fix_ai_btn.tooltip_text = Loc.t("val_fix_ai_tip")
+	_apply_fix_button_copy()
 	_render_report()
+
+
+## Applies offline-aware label and tooltip to `_fix_ai_btn`.
+func _apply_fix_button_copy() -> void:
+	if _fix_ai_btn == null:
+		return
+	_fix_ai_btn.text = (
+		Loc.t("val_copy_repair_prompt_btn") if _offline_mode else Loc.t("val_fix_ai_btn")
+	)
+	_fix_ai_btn.tooltip_text = (
+		Loc.t("val_copy_repair_prompt_tip") if _offline_mode else Loc.t("val_fix_ai_tip")
+	)
 
 
 ## Constructs header row, action buttons, metrics summary, and scrollable issues list.

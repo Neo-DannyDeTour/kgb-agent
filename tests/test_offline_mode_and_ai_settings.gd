@@ -37,6 +37,8 @@ func _process(_delta: float) -> bool:
 		_test_main_status_badge_and_startup_probe()
 		_test_quick_start_panel_localization()
 		_test_beat_studio_copy_prompt_and_offline_start_writing()
+		_test_offline_repair_budget_and_copy_workflows()
+		_test_manual_sync_to_beats_and_bible()
 		_test_ai_settings_layout_offline_btn_and_pull_gating()
 
 		# Restore settings.cfg and in-memory state cleanly.
@@ -361,3 +363,221 @@ func _test_ai_settings_layout_offline_btn_and_pull_gating() -> void:
 
 	root.remove_child(tab)
 	tab.free()
+
+
+func _test_offline_repair_budget_and_copy_workflows() -> void:
+	const RepairBuilderCls = preload("res://scripts/ai/repair_prompt_builder.gd")
+	_check(
+		RepairBuilderCls.get_safe_draft_char_limit("offline", 4096)
+		== RepairBuilderCls.CLOUD_REPAIR_MAX_DRAFT_CHARS,
+		"RepairPromptBuilder.get_safe_draft_char_limit('offline', 4096) uses cloud limit"
+	)
+
+	_data_store.call(&"set_provider", "offline")
+	_data_store.call(&"set_language", "en")
+	var errors: Array[String] = []
+	var on_err: Callable = func(msg: String) -> void:
+		errors.append(msg)
+	_events.connect(&"generation_error", on_err)
+
+	var prev_active: String = str(_data_store.get(&"active_project_id"))
+	var created_v: Variant = _data_store.call(
+		&"create_project", "Offline Parity Test", 3, 3, 4, "Test mission for offline copy"
+	)
+	var proj: Dictionary = created_v if created_v is Dictionary else {}
+	var proj_id: String = str(proj.get("id", ""))
+	if proj_id.is_empty():
+		_events.disconnect(&"generation_error", on_err)
+		_check(false, "Temp project created for offline parity workflows")
+		return
+	var ch0: Dictionary = (proj["chapters"] as Array)[0]
+	ch0["story_text"] = "And then the hero walked in. And then they left."
+	((ch0["matrix"] as Dictionary)["cells"] as Dictionary)["a0_r0_c0"] = {
+		"beat_uid": "b_op1", "seq_code": "0100", "custom_title": "Relay Breach",
+		"beat_ids": [1], "notes": "Inspect the relay room.", "locked": false
+	}
+	var script_d: Dictionary = proj.get("script", {})
+	var beat_scripts: Dictionary = script_d.get("beat_scripts", {})
+	beat_scripts["%s::b_op1" % str(ch0.get("id", ""))] = "```\nNo heading here.\n```"
+	script_d["beat_scripts"] = beat_scripts
+	proj["script"] = script_d
+	_data_store.call(&"save_project", proj_id, proj, "", "")
+	_data_store.call(&"set_active_project", proj_id)
+
+	var bs_packed: PackedScene = (
+		ResourceLoader.load("res://scenes/tabs/beat_studio_tab.tscn") as PackedScene
+	)
+	var bs: Node = bs_packed.instantiate()
+	root.add_child(bs)
+
+	var pitch_btn: Button = bs.get(&"_pitch_beats_btn") as Button
+	var story_out: TextEdit = bs.get(&"_story_output") as TextEdit
+	var cont_ui: Dictionary = bs.get(&"_continuity_ui") as Dictionary
+	var recap_btn: Button = cont_ui.get("summarize_btn") as Button
+	var diag_bs: Node = bs.get(&"_diag_panel") as Node
+	var bs_fix_btn: Button = diag_bs.get(&"_fix_ai_btn") as Button if diag_bs != null else null
+
+	_check(
+		pitch_btn != null and pitch_btn.text == Loc.t("stage1_pitch_beats_offline_btn")
+		and recap_btn != null and recap_btn.text == Loc.t("chapter_continuity_copy_prompt_btn")
+		and bs_fix_btn != null and bs_fix_btn.text == Loc.t("val_copy_repair_prompt_btn"),
+		"Offline Mode relabels Pitch Beats, Chapter Recap, and Beat Studio Fix with AI buttons"
+	)
+
+	var orig_story: String = story_out.text
+	bs.call(&"_on_pitch_beats_pressed")
+	_check(
+		story_out.text == orig_story and story_out.editable and errors.is_empty(),
+		"Offline Pitch Beats copies prompt without clearing/locking StoryOutput or emitting error"
+	)
+
+	bs.call(&"_on_summarize_recap_pressed")
+	_check(
+		errors.is_empty(),
+		"Offline Summarize Recap copies prompt without emitting ai_offline_mode_error"
+	)
+
+	bs.call(&"_run_story_diagnostics")
+	bs.call(&"_on_fix_story_with_ai_pressed")
+	_check(
+		story_out.text == orig_story and errors.is_empty(),
+		"Offline Beat Studio Fix with AI copies repair prompt and preserves StoryOutput"
+	)
+
+	var sp_packed: PackedScene = (
+		ResourceLoader.load("res://scenes/tabs/screenplay_tab.tscn") as PackedScene
+	)
+	var sp: Node = sp_packed.instantiate()
+	root.add_child(sp)
+
+	var sp_draft_btn: Button = sp.get(&"_ai_draft_btn") as Button
+	var sp_copy_btn: Button = sp.get(&"_copy_prompt_btn") as Button
+	var sp_send_btn: Button = sp.get(&"_send_edited_prompt_btn") as Button
+	var sp_edit: CodeEdit = sp.get(&"_script_edit") as CodeEdit
+	var sp_diag: Node = sp.get(&"_diag_panel") as Node
+	var sp_fix_btn: Button = sp_diag.get(&"_fix_ai_btn") as Button if sp_diag != null else null
+
+	_check(
+		sp_draft_btn != null and sp_draft_btn.text == Loc.t("script_copy_prompt_btn")
+		and sp_copy_btn != null and sp_copy_btn.has_theme_stylebox_override(&"normal")
+		and sp_send_btn != null and sp_send_btn.text == Loc.t("script_copy_edited_prompt_btn")
+		and sp_fix_btn != null and sp_fix_btn.text == Loc.t("val_copy_repair_prompt_btn"),
+		"Offline Mode relabels Screenplay AI Draft, Send Edited Prompt, Copy Prompt, and Fix with AI"
+	)
+
+	var orig_script: String = sp_edit.text
+	sp.call(&"_on_ai_draft_pressed")
+	sp.call(&"_on_send_edited_prompt_pressed")
+	sp.call(&"_on_copy_prompt_pressed")
+	sp.call(&"_run_fountain_diagnostics", sp_edit.text)
+	sp.call(&"_on_fix_fountain_with_ai_pressed")
+	_check(
+		sp_edit.text == orig_script and errors.is_empty(),
+		"Offline Screenplay Draft, Edited Prompt, Copy Prompt, and Repair emit no errors"
+	)
+
+	# Switching provider to gemini restores live AI labels and clears offline prominence.
+	_data_store.call(&"set_provider", "gemini")
+	_check(
+		pitch_btn.text == Loc.t("stage1_pitch_beats_btn")
+		and recap_btn.text == Loc.t("chapter_continuity_ai_btn")
+		and bs_fix_btn.text == Loc.t("val_fix_ai_btn")
+		and sp_draft_btn.text == Loc.t("script_ai_draft_btn")
+		and not sp_copy_btn.has_theme_stylebox_override(&"normal")
+		and sp_send_btn.text == Loc.t("script_ai_draft_prompt_btn")
+		and sp_fix_btn.text == Loc.t("val_fix_ai_btn"),
+		"Switching to live AI provider restores labels, tooltips, and prominence across all panels"
+	)
+
+	_data_store.call(&"set_provider", "offline")
+	_events.disconnect(&"generation_error", on_err)
+	root.remove_child(sp)
+	sp.free()
+	root.remove_child(bs)
+	bs.free()
+	_data_store.call(&"delete_project", proj_id)
+	_data_store.call(&"set_active_project", prev_active)
+
+
+func _test_manual_sync_to_beats_and_bible() -> void:
+	_data_store.call(&"set_provider", "offline")
+	_data_store.call(&"set_language", "en")
+	var prev_active: String = str(_data_store.get(&"active_project_id"))
+	var created_v: Variant = _data_store.call(
+		&"create_project", "Manual Sync Test", 3, 3, 4, "Manual sync test mission"
+	)
+	var proj: Dictionary = created_v if created_v is Dictionary else {}
+	var proj_id: String = str(proj.get("id", ""))
+	if proj_id.is_empty():
+		_check(false, "Temp project created for manual sync test")
+		return
+	var ch0: Dictionary = (proj["chapters"] as Array)[0]
+	((ch0["matrix"] as Dictionary)["cells"] as Dictionary)["a0_r0_c0"] = {
+		"beat_uid": "b_ms1", "seq_code": "0100", "custom_title": "Opening",
+		"beat_ids": [1], "notes": "", "locked": false
+	}
+	_data_store.call(&"save_project", proj_id, proj, "", "")
+	_data_store.call(&"set_active_project", proj_id)
+
+	var bs_packed: PackedScene = (
+		ResourceLoader.load("res://scenes/tabs/beat_studio_tab.tscn") as PackedScene
+	)
+	var bs: Node = bs_packed.instantiate()
+	root.add_child(bs)
+
+	var sync_bs_btn: Button = bs.get(&"_sync_to_bible_btn") as Button
+	var story_out: TextEdit = bs.get(&"_story_output") as TextEdit
+	var bs_status: Label = bs.get(&"_status_label") as Label
+	var bs_dialog: Node = bs.get(&"_review_dialog") as Node
+
+	story_out.text = "Plain text without any beat markers or characters."
+	bs.call(&"_on_sync_to_bible_pressed")
+	_check(
+		sync_bs_btn != null and bs_status.text == Loc.t("postgen_sync_no_proposals"),
+		"Beat Studio Sync to Beats/Bible reports clear status when no proposals exist"
+	)
+
+	story_out.text = "SEQ. 0100 - Opening\nINT. SIGNAL BUNKER - NIGHT\n\nAGENT VERA\nSignal locked."
+	bs.call(&"_on_sync_to_bible_pressed")
+	var bs_props: Dictionary = bs.get(&"_pending_proposals") as Dictionary
+	_check(
+		not bs_props.is_empty() and bs_dialog != null,
+		"Beat Studio Sync to Beats/Bible extracts proposals from pasted treatment"
+	)
+	if bs_dialog != null and bs_dialog is Window:
+		(bs_dialog as Window).hide()
+
+	var sp_packed: PackedScene = (
+		ResourceLoader.load("res://scenes/tabs/screenplay_tab.tscn") as PackedScene
+	)
+	var sp: Node = sp_packed.instantiate()
+	root.add_child(sp)
+
+	var sync_sp_btn: Button = sp.get(&"_sync_to_bible_btn") as Button
+	var sp_edit: CodeEdit = sp.get(&"_script_edit") as CodeEdit
+	var sp_status: Label = sp.get(&"_status_lbl") as Label
+	var sp_dialog: Node = sp.get(&"_review_dialog") as Node
+
+	sp_edit.text = "Just an action line with no speakers or headings."
+	sp.call(&"_on_sync_to_bible_pressed")
+	_check(
+		sync_sp_btn != null and sp_status.text == Loc.t("postgen_sync_no_proposals"),
+		"Screenplay Sync to Beats/Bible reports clear status when no proposals exist"
+	)
+
+	sp_edit.text = "INT. OLD WATCHTOWER - NIGHT\n\nINSPECTOR KROK\nWe found the cipher."
+	sp.call(&"_on_sync_to_bible_pressed")
+	var sp_props: Dictionary = sp.get(&"_pending_proposals") as Dictionary
+	_check(
+		not sp_props.is_empty() and sp_dialog != null,
+		"Screenplay Sync to Beats/Bible extracts unregistered speakers/locations from pasted Fountain"
+	)
+	if sp_dialog != null and sp_dialog is Window:
+		(sp_dialog as Window).hide()
+
+	root.remove_child(sp)
+	sp.free()
+	root.remove_child(bs)
+	bs.free()
+	_data_store.call(&"delete_project", proj_id)
+	_data_store.call(&"set_active_project", prev_active)

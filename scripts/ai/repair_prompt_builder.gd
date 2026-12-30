@@ -20,7 +20,7 @@ const OLLAMA_MIN_REPAIR_DRAFT_CHARS: int = 1500
 static func get_safe_draft_char_limit(provider: String, ollama_ctx: int) -> int:
 	var limit: int = CLOUD_REPAIR_MAX_DRAFT_CHARS
 	match provider:
-		"gemini", "claude", "openai":
+		"gemini", "claude", "openai", "offline":
 			limit = CLOUD_REPAIR_MAX_DRAFT_CHARS
 		"custom":
 			limit = CUSTOM_REPAIR_MAX_DRAFT_CHARS
