@@ -414,12 +414,25 @@ func _test_script_importer_parse_file_contract() -> void:
 		"INT. PIER OFFICE - NIGHT",
 		"",
 		"DETECTIVE K",
-		"Where is the ledger?"
+		"Where is the ledger?",
+		"",
+		"EXT. BACK ALLEY - NIGHT",
+		"",
+		"INFORMANT",
+		"Check the locker."
 	]))
 	f.close()
 	var parsed: Dictionary = ScriptImporterCls.parse_file(path)
 	DirAccess.remove_absolute(path)
 	var props: Dictionary = parsed.get("extraction_proposals", {})
+	var imp_proj: Dictionary = parsed.get("project", {}) as Dictionary
+	var imp_ch: Dictionary = (imp_proj.get("chapters", []) as Array)[0] as Dictionary
+	var imp_cell: Dictionary = (
+		((imp_ch.get("matrix", {}) as Dictionary).get("cells", {}) as Dictionary).get(
+			"a0_r0_c0", {}
+		) as Dictionary
+	)
+	var imp_tags: Dictionary = imp_cell.get("entity_tags", {}) as Dictionary
 	_check(
 		bool(parsed.get("ok", false))
 		and str(parsed.get("format", "")) == "fountain"
@@ -427,9 +440,11 @@ func _test_script_importer_parse_file_contract() -> void:
 		and int(parsed.get("chapters_count", 0)) == 1
 		and int(parsed.get("beats_count", 0)) == 1
 		and (parsed.get("chapter_summaries", []) as Array).size() == 1
+		and (imp_tags.get("character_ids", []) as Array).size() == 1
+		and (imp_tags.get("location_ids", []) as Array).size() == 1
 		and (props.get("new_characters", []) as Array).size() == 1
 		and (props.get("new_locations", []) as Array).size() == 1,
-		"ScriptImporter.parse_file preserves preview contract and entity extraction proposals"
+		"ScriptImporter.parse_file preserves preview contract, hydrates entity_tags, and proposes untagged entities"
 	)
 
 

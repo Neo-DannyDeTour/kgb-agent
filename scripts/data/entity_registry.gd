@@ -909,6 +909,82 @@ static func _parse_prose_entries(raw_prose: String) -> Array[Dictionary]:
 	return entries
 
 
+## Parses `# <type>:<slug>` tag line(s) (String or Array) into deduplicated `{type, slug}` tokens.
+static func parse_entity_tag_tokens(raw_lines: Variant) -> Array[Dictionary]:
+	var lines: Array[String] = []
+	var src_arr: Array = (
+		[raw_lines] if raw_lines is String
+		else (raw_lines as Array if raw_lines is Array else [])
+	)
+	for item_var: Variant in src_arr:
+		for ln: String in str(item_var).replace("\r\n", "\n").replace("\r", "\n").split("\n", false):
+			lines.append(ln)
+	var out: Array[Dictionary] = []
+	var seen: Dictionary = {}
+	for line: String in lines:
+		for raw_part: String in line.strip_edges().split("#", false):
+			var token: String = raw_part.strip_edges()
+			var colon_idx: int = token.find(":")
+			if colon_idx <= 0 or colon_idx >= token.length() - 1:
+				continue
+			var etype: String = token.substr(0, colon_idx).strip_edges().to_lower()
+			var slug: String = sanitize_slug(token.substr(colon_idx + 1).strip_edges())
+			var key: String = "%s:%s" % [etype, slug]
+			if ENTITY_TYPES.has(etype) and not slug.is_empty() and not seen.has(key):
+				seen[key] = true
+				out.append({"type": etype, "slug": slug})
+	return out
+
+
+## Hydrates `# <type>:<slug>` tag line(s) into normalized `entity_tags`, auto-creating stubs if set.
+static func hydrate_entity_tags_from_lines(
+	project: Dictionary, raw_tag_lines: Variant, auto_create: bool = true
+) -> Dictionary:
+	var raw_tags: Dictionary = make_empty_entity_tags()
+	var tokens: Array[Dictionary] = parse_entity_tag_tokens(raw_tag_lines)
+	if tokens.is_empty():
+		return normalize_entity_tags(raw_tags)
+	if auto_create and not (project.get("bible") is Dictionary):
+		project["bible"] = {"entities": []}
+	for tok: Dictionary in tokens:
+		var etype: String = str(tok.get("type", ""))
+		var slug: String = str(tok.get("slug", ""))
+		var tag_key: String = str(TYPE_TO_TAG_KEY.get(etype, ""))
+		if tag_key.is_empty():
+			continue
+		var ent: Dictionary = _find_entity_by_type_and_slug(project, etype, slug)
+		if ent.is_empty() and auto_create:
+			ent = create_entity(project, etype, _slug_to_display_name(slug), slug)
+		var eid: String = str(ent.get("id", "")).strip_edges()
+		if not eid.is_empty():
+			(raw_tags[tag_key] as Array).append(eid)
+	return normalize_entity_tags(raw_tags)
+
+
+## Finds an existing entity in `project["bible"]["entities"]` matching `entity_type` and `slug`.
+static func _find_entity_by_type_and_slug(
+	project: Dictionary, entity_type: String, slug: String
+) -> Dictionary:
+	for item_var: Variant in get_entities(project):
+		if item_var is Dictionary:
+			var ent: Dictionary = item_var
+			if (
+				str(ent.get("type", "")).strip_edges().to_lower() == entity_type
+				and sanitize_slug(str(ent.get("slug", ""))) == slug
+			):
+				return ent
+	return {}
+
+
+## Formats an entity slug (`misty_docks`) into a readable stub display name (`Misty Docks`).
+static func _slug_to_display_name(slug: String) -> String:
+	var words: Array[String] = []
+	for part: String in slug.split("_", false):
+		if not part.is_empty():
+			words.append(part.substr(0, 1).to_upper() + part.substr(1))
+	return " ".join(words) if not words.is_empty() else slug
+
+
 ## Splits a single prose line on `:` / ` — ` / ` - ` into `{name, summary}`.
 static func _split_name_and_summary(line: String) -> Dictionary:
 	for sep: String in [":", " — ", " - "]:

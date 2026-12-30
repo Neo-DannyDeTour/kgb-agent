@@ -573,6 +573,7 @@ static func _group_fdx_paragraphs_into_beats(paragraphs: Array[Dictionary]) -> A
 	var cur_seq_code: String = ""
 	var cur_title: String = ""
 	var cur_entity_tag_line: String = ""
+	var cur_synopsis_lines: Array[String] = []
 	var cur_lines: Array[String] = []
 	var has_beat_header: bool = false
 	var prev_type: String = ""
@@ -589,15 +590,22 @@ static func _group_fdx_paragraphs_into_beats(paragraphs: Array[Dictionary]) -> A
 		if text.is_empty() and p_notes.is_empty():
 			continue
 		if p_field == "seq_heading":
-			if not cur_lines.is_empty() or has_beat_header or not cur_entity_tag_line.is_empty():
+			if (
+				not cur_lines.is_empty()
+				or has_beat_header
+				or not cur_entity_tag_line.is_empty()
+				or not cur_synopsis_lines.is_empty()
+			):
 				beats.append({
 					"seq_code": cur_seq_code,
 					"title": cur_title if not cur_title.is_empty() else "Opening Scene",
 					"entity_tag_line": cur_entity_tag_line,
+					"synopsis": "\n".join(cur_synopsis_lines),
 					"body": "\n".join(cur_lines).strip_edges()
 				})
 				cur_lines = []
 				cur_entity_tag_line = ""
+				cur_synopsis_lines = []
 				prev_type = ""
 			var seq_info: Dictionary = ScreenplayModelCls._parse_import_seq_line(text)
 			cur_seq_code = str(seq_info.get("seq_code", ""))
@@ -611,6 +619,7 @@ static func _group_fdx_paragraphs_into_beats(paragraphs: Array[Dictionary]) -> A
 			)
 			continue
 		if p_field == "synopsis":
+			cur_synopsis_lines.append(text)
 			if not cur_lines.is_empty():
 				cur_lines.append("")
 			cur_lines.append("= %s" % text)
@@ -629,16 +638,18 @@ static func _group_fdx_paragraphs_into_beats(paragraphs: Array[Dictionary]) -> A
 			prev_type = "Note"
 			continue
 		if p_type == "Scene Heading":
-			if not has_beat_header and not cur_lines.is_empty():
+			if not has_beat_header and (not cur_lines.is_empty() or not cur_synopsis_lines.is_empty()):
 				beats.append({
 					"seq_code": cur_seq_code,
 					"title": cur_title if not cur_title.is_empty() else "Opening Scene",
 					"entity_tag_line": cur_entity_tag_line,
+					"synopsis": "\n".join(cur_synopsis_lines),
 					"body": "\n".join(cur_lines).strip_edges()
 				})
 				cur_seq_code = ""
 				cur_title = ""
 				cur_entity_tag_line = ""
+				cur_synopsis_lines = []
 				cur_lines = []
 				has_beat_header = false
 			elif not cur_lines.is_empty():
@@ -702,11 +713,17 @@ static func _group_fdx_paragraphs_into_beats(paragraphs: Array[Dictionary]) -> A
 					cur_lines.append(text)
 		_append_fountain_notes(cur_lines, p_notes)
 		prev_type = p_type
-	if not cur_lines.is_empty() or has_beat_header or not cur_entity_tag_line.is_empty():
+	if (
+		not cur_lines.is_empty()
+		or has_beat_header
+		or not cur_entity_tag_line.is_empty()
+		or not cur_synopsis_lines.is_empty()
+	):
 		beats.append({
 			"seq_code": cur_seq_code,
 			"title": cur_title if not cur_title.is_empty() else "Opening Scene",
 			"entity_tag_line": cur_entity_tag_line,
+			"synopsis": "\n".join(cur_synopsis_lines),
 			"body": "\n".join(cur_lines).strip_edges()
 		})
 	return beats

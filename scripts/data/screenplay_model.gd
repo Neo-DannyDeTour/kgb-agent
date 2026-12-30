@@ -1067,9 +1067,22 @@ static func parse_fountain_import(
 	var cur_ch: Dictionary = {}
 	var cur_beat: Dictionary = {}
 	var cur_act_index: int = -1
+	var pending_entity_tag_line: String = ""
 	for raw_line: String in clean_lines:
 		var trimmed: String = raw_line.strip_edges()
-		if is_entity_tag_line(trimmed) or _is_import_entity_note_line(trimmed):
+		if is_entity_tag_line(trimmed):
+			if not cur_beat.is_empty():
+				var prev_tags: String = str(cur_beat.get("entity_tag_line", "")).strip_edges()
+				cur_beat["entity_tag_line"] = (
+					trimmed if prev_tags.is_empty() else "%s %s" % [prev_tags, trimmed]
+				)
+			else:
+				pending_entity_tag_line = (
+					trimmed if pending_entity_tag_line.is_empty()
+					else "%s %s" % [pending_entity_tag_line, trimmed]
+				)
+			continue
+		if _is_import_entity_note_line(trimmed):
 			continue
 		var act_idx: int = _parse_fountain_act_heading(trimmed)
 		if act_idx >= 0:
@@ -1087,6 +1100,7 @@ static func parse_fountain_import(
 			chapters.append(cur_ch)
 			cur_beat = {}
 			cur_act_index = -1
+			pending_entity_tag_line = ""
 			continue
 		if has_seq and is_seq_heading(trimmed):
 			if cur_ch.is_empty():
@@ -1097,8 +1111,10 @@ static func parse_fountain_import(
 				"seq_code": str(seq_info.get("seq_code", "")),
 				"title": str(seq_info.get("title", "")),
 				"act": cur_act_index,
+				"entity_tag_line": pending_entity_tag_line,
 				"lines": [] as Array[String]
 			}
+			pending_entity_tag_line = ""
 			(cur_ch["beats"] as Array).append(cur_beat)
 			continue
 		if not has_seq and (trimmed.begins_with("##") or is_scene_heading(trimmed)):
@@ -1114,8 +1130,10 @@ static func parse_fountain_import(
 				"seq_code": "",
 				"title": b_title,
 				"act": cur_act_index,
+				"entity_tag_line": pending_entity_tag_line,
 				"lines": [] as Array[String]
 			}
+			pending_entity_tag_line = ""
 			(cur_ch["beats"] as Array).append(cur_beat)
 			if not trimmed.begins_with("##"):
 				(cur_beat["lines"] as Array).append(raw_line)
@@ -1130,8 +1148,10 @@ static func parse_fountain_import(
 				"seq_code": "",
 				"title": "Opening Scene",
 				"act": cur_act_index,
+				"entity_tag_line": pending_entity_tag_line,
 				"lines": [] as Array[String]
 			}
+			pending_entity_tag_line = ""
 			(cur_ch["beats"] as Array).append(cur_beat)
 		(cur_beat["lines"] as Array).append(raw_line)
 	var normalized_chapters: Array[Dictionary] = []
@@ -1158,6 +1178,7 @@ static func parse_fountain_import(
 				"seq_code": str(b_d.get("seq_code", "")),
 				"title": str(b_d.get("title", "Scene")),
 				"act": int(b_d.get("act", -1)),
+				"entity_tag_line": str(b_d.get("entity_tag_line", "")).strip_edges(),
 				"synopsis": "\n".join(syn_lines),
 				"body": body_txt
 			})
@@ -3274,13 +3295,19 @@ static func _append_beats_to_chapter(
 				var vres: Dictionary = validate_seq_code(raw_seq, chapter)
 				if bool(vres.get("valid", false)):
 					use_seq = str(vres.get("normalized", ""))
+			var b_synopsis: String = str(b_dict.get("synopsis", "")).strip_edges()
+			var b_tag_line: String = str(b_dict.get("entity_tag_line", "")).strip_edges()
+			var b_entity_tags: Dictionary = EntityRegistryCls.hydrate_entity_tags_from_lines(
+				project, b_tag_line, true
+			)
 			cells[coord] = {
 				"beat_uid": buid,
 				"seq_code": use_seq,
 				"custom_title": b_title,
 				"beat_ids": [],
-				"synopsis": "",
+				"synopsis": b_synopsis,
 				"notes": "",
+				"entity_tags": b_entity_tags,
 				"color_tag": "",
 				"locked": false
 			}
