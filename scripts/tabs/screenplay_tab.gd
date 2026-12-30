@@ -341,8 +341,14 @@ func _ready() -> void:
 func _enter_tree() -> void:
 	if _script_edit != null:
 		_bind_event_signals(true)
-## Disconnects all global [Events] signals when leaving the scene tree.
+## Flushes pending edits before application window shutdown.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_flush_all_dirty()
+## Flushes pending edits (when not reparenting), stops timers, and disconnects global signals.
 func _exit_tree() -> void:
+	if not _reparenting:
+		_flush_all_dirty()
 	_stop_all_timers()
 	_bind_event_signals(false)
 ## Marks transient reparenting so toggling split view preserves unsaved edits cleanly.

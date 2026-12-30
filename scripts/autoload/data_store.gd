@@ -350,8 +350,10 @@ func _ready() -> void:
 		else:
 			active_project_id = ""
 
-## Flushes pending asynchronous history writes and bundle tasks before application shutdown.
+## Flushes pending edits, async worker tasks, and history writes before application shutdown.
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		Events.flush_pending_edits_requested.emit()
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE:
 		wait_for_bundle_tasks()
 		wait_for_pdf_export_tasks()
@@ -814,8 +816,17 @@ func list_projects() -> Array[Dictionary]:
 	projects.sort_custom(_compare_projects_desc)
 	return projects
 
+## Emits `flush_pending_edits_requested` when `project_id` matches the active project.
+func flush_pending_edits_for_project(project_id: String) -> void:
+	if active_project_id.is_empty():
+		return
+	var safe_id: String = _sanitize_filename(project_id)
+	if not safe_id.is_empty() and safe_id == active_project_id:
+		Events.flush_pending_edits_requested.emit()
+
 ## Duplicates an existing project (including its Ref Board media) with a new ID.
 func duplicate_project(project_id: String) -> Dictionary:
+	flush_pending_edits_for_project(project_id)
 	var src: Dictionary = load_project(project_id)
 	if src.is_empty():
 		return {}
@@ -841,6 +852,7 @@ func duplicate_project(project_id: String) -> Dictionary:
 
 ## Exports a normalized project as formatted JSON to `target_path` (or `md_export_dir`).
 func export_project_json(project_id: String, target_path: String = "") -> String:
+	flush_pending_edits_for_project(project_id)
 	var proj: Dictionary = load_project(project_id)
 	if proj.is_empty():
 		return ""
@@ -894,6 +906,7 @@ func delete_project(project_id: String) -> bool:
 	return removed
 ## Exports `project_id` and its local Ref Board media as a `.kgb.zip` bundle into `md_export_dir`.
 func export_project_bundle(project_id: String) -> Dictionary:
+	flush_pending_edits_for_project(project_id)
 	var proj: Dictionary = load_project(project_id)
 	if proj.is_empty():
 		return {"ok": false, "path": "", "media_count": 0, "error": "Project not found"}
@@ -906,6 +919,7 @@ func export_project_bundle_async(
 	project_id: String, on_complete: Callable = Callable(), target_path: String = ""
 ) -> int:
 	_reap_completed_bundle_tasks()
+	flush_pending_edits_for_project(project_id)
 	var proj: Dictionary = load_project(project_id)
 	if proj.is_empty():
 		call_deferred(
@@ -1101,6 +1115,8 @@ func set_active_project(project_id: String) -> void:
 	var safe_id: String = _sanitize_filename(project_id)
 	if not safe_id.is_empty() and not FileAccess.file_exists(_get_project_path(safe_id)):
 		return
+	if not active_project_id.is_empty():
+		Events.flush_pending_edits_requested.emit()
 	history.flush()
 	active_project_id = safe_id
 	if not active_project_id.is_empty():

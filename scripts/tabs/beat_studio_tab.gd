@@ -210,8 +210,13 @@ func _ready() -> void:
 	_switch_stage(0, false)
 	_status_label.text = Loc.t("status_ready")
 	BeatMatrixCellCls.set_kb_drag_payload_listener(_on_kb_drag_payload_changed)
-## Disconnects all global [Events] signals when leaving the scene tree.
+## Flushes pending edits before application window shutdown.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_flush_pending_edits()
+## Flushes pending edits and disconnects all global [Events] signals when leaving the scene tree.
 func _exit_tree() -> void:
+	_flush_pending_edits()
 	BeatMatrixCellCls.clear_kb_drag_payload_listener(_on_kb_drag_payload_changed)
 	if _story_edit_timer != null:
 		_story_edit_timer.stop()
@@ -440,7 +445,7 @@ func _bind_global_events(do_connect: bool) -> void:
 		[Events.project_structure_changed, _on_project_structure_changed],
 		[Events.active_chapter_changed, _on_active_chapter_changed],
 		[Events.focus_beat_in_studio, _on_focus_beat_in_studio],
-		[Events.flush_pending_edits_requested, _commit_story_edit]
+		[Events.flush_pending_edits_requested, _flush_pending_edits]
 	]:
 		var sig: Signal = pair[0]
 		var cb: Callable = pair[1]
@@ -643,12 +648,13 @@ func _sync_text_fields_to_project() -> void:
 		ch["mission"] = _story_mission_edit.text
 		ch["backtracking_mods"] = _get_selected_backtracking_mods()
 		ch["prompt_text"] = _prompt_edit.text
-		if _story_output != null:
-			_story_text = _story_output.text
-		if _showing_pitch_output:
-			ch["pitch_text"] = _story_text_buf.to_text()
-		elif not (_owns_ai_stream and _ai_stream_mode == "pitch"):
-			ch["story_text"] = _story_text_buf.to_text()
+		if not _owns_ai_stream:
+			if _story_output != null:
+				_story_text = _story_output.text
+			if _showing_pitch_output:
+				ch["pitch_text"] = _story_text_buf.to_text()
+			else:
+				ch["story_text"] = _story_text_buf.to_text()
 		ch["framework_id"] = str(
 			_framework_option.get_item_metadata(maxi(0, _framework_option.selected))
 		)
@@ -1852,10 +1858,57 @@ func _restore_story_stream_snapshot() -> void:
 		_story_stream_snapshot = ""
 		_run_story_diagnostics()
 
-## Flushes pending manual treatment edits when hidden, or reloads deferred structure when shown.
+## Flushes all pending Beat Studio edits (story/pitch, Game Bible, Propp, mission, recap).
+func _flush_pending_edits() -> void:
+	_commit_story_edit()
+	if _project.is_empty() or _characters_edit == null or _story_mission_edit == null:
+		return
+	var bible: Dictionary = _get_bible()
+	var bible_changed: bool = false
+	for pair: Array in [
+		[_characters_edit, "characters"], [_world_edit, "world"], [_items_edit, "items"],
+		[_enemies_edit, "enemies"], [_protagonist_edit, "protagonist"],
+		[_mechanics_edit, "gameplay_mechanics"], [_tone_edit, "tone_constraints"]
+	]:
+		var edit: TextEdit = pair[0] as TextEdit
+		var field_key: String = str(pair[1])
+		if edit != null and str(bible.get(field_key, "")) != edit.text:
+			bible[field_key] = edit.text
+			bible_changed = true
+	var propp_changed: bool = false
+	if not _propp_ui.is_empty():
+		for role_key: String in ProjectSchemaCls.PROPP_ARCHETYPE_KEYS:
+			if ProppStudioHelperCls.commit_archetype_control(bible, _propp_ui, role_key):
+				propp_changed = true
+	var ch: Dictionary = _get_active_chapter()
+	var mission_changed: bool = false
+	if not ch.is_empty() and str(ch.get("mission", "")) != _story_mission_edit.text:
+		ch["mission"] = _story_mission_edit.text
+		mission_changed = true
+	var recap_changed: bool = false
+	if not ch.is_empty() and not _continuity_ui.is_empty():
+		recap_changed = ChapterContinuityUICls.commit_recap_edit(_continuity_ui, ch)
+	if not (bible_changed or propp_changed or mission_changed or recap_changed):
+		return
+	var changed_count: int = (
+		int(bible_changed) + int(propp_changed) + int(mission_changed) + int(recap_changed)
+	)
+	var label: String = "Edit Beat Studio"
+	if changed_count == 1:
+		if bible_changed:
+			label = "Edit Game Bible"
+		elif propp_changed:
+			label = "Edit Propp archetypes"
+		elif mission_changed:
+			label = "Edit chapter mission"
+		elif recap_changed:
+			label = "Edit chapter continuity recap"
+	_save_active_project(false, label)
+
+## Flushes pending manual edits when hidden, or reloads deferred structure when shown.
 func _on_visibility_changed() -> void:
 	if not is_visible_in_tree():
-		_commit_story_edit()
+		_flush_pending_edits()
 		return
 	if not _structure_dirty:
 		return

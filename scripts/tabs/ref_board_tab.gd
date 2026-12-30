@@ -246,6 +246,8 @@ func _exit_tree() -> void:
 		Events.active_chapter_changed.disconnect(_on_active_chapter_changed)
 	if Events.language_changed.is_connected(_on_language_changed):
 		Events.language_changed.disconnect(_on_language_changed)
+	if Events.flush_pending_edits_requested.is_connected(_on_flush_pending_edits_requested):
+		Events.flush_pending_edits_requested.disconnect(_on_flush_pending_edits_requested)
 	var win: Window = get_window()
 	if win != null and win.files_dropped.is_connected(_on_files_dropped):
 		win.files_dropped.disconnect(_on_files_dropped)
@@ -600,6 +602,7 @@ func _connect_signals() -> void:
 	Events.project_structure_changed.connect(_on_project_structure_changed)
 	Events.active_chapter_changed.connect(_on_active_chapter_changed)
 	Events.language_changed.connect(_on_language_changed)
+	Events.flush_pending_edits_requested.connect(_on_flush_pending_edits_requested)
 	var win: Window = get_window()
 	if win != null:
 		win.files_dropped.connect(_on_files_dropped)
@@ -1152,6 +1155,12 @@ func _cancel_pending_card_save() -> void:
 	_pending_card_project_id = ""
 	if _card_save_timer != null:
 		_card_save_timer.stop()
+
+
+## Flushes debounced card and view saves when an external edit flush is requested.
+func _on_flush_pending_edits_requested() -> void:
+	_flush_pending_card_save()
+	_flush_pending_view_save()
 
 
 ## Flushes any debounced card nudge/resize changes to disk immediately.

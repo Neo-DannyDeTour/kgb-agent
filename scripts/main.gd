@@ -255,9 +255,10 @@ func _exit_tree() -> void:
 		Events.update_check_completed.disconnect(_on_update_check_completed)
 
 
-## Flushes pending split divider ratio changes before application window shutdown.
+## Flushes pending edits and split divider ratio changes before application window shutdown.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		Events.flush_pending_edits_requested.emit()
 		_flush_pending_split_ratio()
 
 
