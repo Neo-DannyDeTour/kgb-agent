@@ -414,6 +414,7 @@ func _connect_ui_signals() -> void:
 	_story_mission_edit.focus_exited.connect(_on_mission_committed)
 	visibility_changed.connect(_on_visibility_changed)
 	TextEditFocusHelperCls.install_tab_traversal(_story_mission_edit)
+	_prompt_edit.focus_exited.connect(_on_prompt_committed)
 	TextEditFocusHelperCls.install_tab_traversal(_prompt_edit)
 	_story_output.text_changed.connect(_on_story_output_text_changed)
 	_story_output.focus_exited.connect(_commit_story_edit)
@@ -440,7 +441,7 @@ func _bind_global_events(do_connect: bool) -> void:
 		[Events.project_structure_changed, _on_project_structure_changed],
 		[Events.active_chapter_changed, _on_active_chapter_changed],
 		[Events.focus_beat_in_studio, _on_focus_beat_in_studio],
-		[Events.flush_pending_edits_requested, _commit_story_edit]
+		[Events.flush_pending_edits_requested, _flush_all_pending_edits]
 	]:
 		var sig: Signal = pair[0]
 		var cb: Callable = pair[1]
@@ -643,12 +644,13 @@ func _sync_text_fields_to_project() -> void:
 		ch["mission"] = _story_mission_edit.text
 		ch["backtracking_mods"] = _get_selected_backtracking_mods()
 		ch["prompt_text"] = _prompt_edit.text
-		if _story_output != null:
-			_story_text = _story_output.text
-		if _showing_pitch_output:
-			ch["pitch_text"] = _story_text_buf.to_text()
-		elif not (_owns_ai_stream and _ai_stream_mode == "pitch"):
-			ch["story_text"] = _story_text_buf.to_text()
+		if not _owns_ai_stream:
+			if _story_output != null:
+				_story_text = _story_output.text
+			if _showing_pitch_output:
+				ch["pitch_text"] = _story_text_buf.to_text()
+			else:
+				ch["story_text"] = _story_text_buf.to_text()
 		ch["framework_id"] = str(
 			_framework_option.get_item_metadata(maxi(0, _framework_option.selected))
 		)
@@ -658,7 +660,8 @@ func _sync_text_fields_to_project() -> void:
 ## Builds merged lore dict (shared Bible + Propp archetypes + chapter propp) for AI prompts.
 		ch["craft_lens_id"] = _get_selected_craft_lens_id()
 		ch["include_beat_examples"] = _rich_examples_check.button_pressed
-		ChapterContinuityUICls.sync_to_chapter(_continuity_ui, ch)
+		if not _owns_ai_stream:
+			ChapterContinuityUICls.sync_to_chapter(_continuity_ui, ch)
 ## Builds merged lore dict (shared Bible + active chapter title & mission) for AI prompts.
 func _collect_merged_lore_dict() -> Dictionary:
 	var ch: Dictionary = _get_active_chapter()
@@ -1353,8 +1356,19 @@ func _on_mission_committed() -> void:
 		ch["mission"] = _story_mission_edit.text
 		_save_active_project(false, "Edit chapter mission")
 func _on_continuity_recap_committed() -> void:
+	if _owns_ai_stream:
+		return
 	if ChapterContinuityUICls.commit_recap_edit(_continuity_ui, _get_active_chapter()):
 		_save_active_project(false, "Edit chapter continuity recap")
+func _on_prompt_committed() -> void:
+	var ch: Dictionary = _get_active_chapter()
+	if (
+		_prompt_edit != null
+		and not ch.is_empty()
+		and str(ch.get("prompt_text", "")) != _prompt_edit.text
+	):
+		ch["prompt_text"] = _prompt_edit.text
+		_save_active_project(false, "Edit Stage 3 prompt")
 func _on_summarize_recap_pressed() -> void:
 	_sync_text_fields_to_project()
 	var ch: Dictionary = _get_active_chapter()
@@ -1560,20 +1574,29 @@ func _on_save_session_pressed() -> void:
 	if not saved_path.is_empty():
 		_status_label.text = saved_path
 		_refresh_session_dropdown()
-## Loads selected legacy saved session into the active chapter.
+## Loads selected legacy saved session, normalizes UIDs, prunes scripts, persists, and reloads.
 func _on_load_session_pressed() -> void:
 	if _load_session_option.disabled or _load_session_option.selected < 0:
 		return
-	var data: Dictionary = DataStore.load_session(
-		_load_session_option.get_item_text(_load_session_option.selected)
-	)
+	var session_name: String = _load_session_option.get_item_text(_load_session_option.selected)
+	var data: Dictionary = DataStore.load_session(session_name)
 	if data.is_empty():
 		return
+	_flush_all_pending_edits()
 	BeatSlotDialogCls.apply_legacy_session(
 		data, _get_bible(), _get_active_chapter(), _get_active_matrix()
 	)
+	_project = ProjectSchemaCls.normalize_project(_project)
+	ProjectSchemaCls.prune_orphaned_beat_scripts(_project)
+	_clear_selection()
 	_apply_bible_to_ui()
 	_load_active_chapter_into_ui()
+	_save_active_project(true, "Load session %s" % session_name.trim_suffix(".json"))
+	var saved_pid: String = DataStore.active_project_id
+	if not saved_pid.is_empty():
+		var persisted: Dictionary = DataStore.load_project(saved_pid)
+		if not persisted.is_empty():
+			_load_project_into_ui(persisted)
 ## Exports active chapter beat sequence and treatment as Markdown.
 func _on_export_md_pressed() -> void:
 	var stem: String = _session_name_edit.text.strip_edges()
@@ -1841,6 +1864,70 @@ func _commit_story_edit() -> void:
 		_save_active_project(false, "Edit story treatment")
 	_run_story_diagnostics()
 
+## Synchronously flushes all dirty Stage 2/3 inputs in one coalesced save; returns true if saved.
+func _flush_all_pending_edits() -> bool:
+	if _project.is_empty():
+		return false
+	var changed_labels: Array[String] = []
+	var bible: Dictionary = _get_bible()
+	var bible_changed: bool = false
+	for pair: Array in [
+		[_characters_edit, "characters"], [_world_edit, "world"], [_items_edit, "items"],
+		[_enemies_edit, "enemies"], [_protagonist_edit, "protagonist"],
+		[_mechanics_edit, "gameplay_mechanics"], [_tone_edit, "tone_constraints"]
+	]:
+		var edit: TextEdit = pair[0] as TextEdit
+		var field_key: String = str(pair[1])
+		if edit != null and str(bible.get(field_key, "")) != edit.text:
+			bible[field_key] = edit.text
+			bible_changed = true
+	if bible_changed:
+		changed_labels.append("Edit Game Bible")
+	if not _propp_ui.is_empty():
+		var propp_changed: bool = false
+		for role_key: String in ProjectSchemaCls.PROPP_ARCHETYPE_KEYS:
+			if ProppStudioHelperCls.commit_archetype_control(bible, _propp_ui, role_key):
+				propp_changed = true
+		if propp_changed:
+			changed_labels.append("Edit Propp archetypes")
+	var ch: Dictionary = _get_active_chapter()
+	if not ch.is_empty():
+		if _story_mission_edit != null and str(ch.get("mission", "")) != _story_mission_edit.text:
+			ch["mission"] = _story_mission_edit.text
+			changed_labels.append("Edit chapter mission")
+		if (
+			not _owns_ai_stream
+			and ChapterContinuityUICls.commit_recap_edit(_continuity_ui, ch)
+		):
+			changed_labels.append("Edit chapter continuity recap")
+		if _prompt_edit != null and str(ch.get("prompt_text", "")) != _prompt_edit.text:
+			ch["prompt_text"] = _prompt_edit.text
+			changed_labels.append("Edit Stage 3 prompt")
+	var story_treatment_changed: bool = false
+	if not _owns_ai_stream and _story_output != null:
+		if _story_edit_timer != null:
+			_story_edit_timer.stop()
+		_story_dirty = false
+		_story_text = _story_output.text
+		if not ch.is_empty():
+			if _showing_pitch_output:
+				if str(ch.get("pitch_text", "")) != _story_text:
+					ch["pitch_text"] = _story_text
+					changed_labels.append("Edit beat pitch")
+			elif str(ch.get("story_text", "")) != _story_text:
+				ch["story_text"] = _story_text
+				story_treatment_changed = true
+				changed_labels.append("Edit story treatment")
+	if changed_labels.is_empty():
+		return false
+	var history_label: String = (
+		changed_labels[0] if changed_labels.size() == 1 else "Edit Beat Studio fields"
+	)
+	_save_active_project(false, history_label)
+	if story_treatment_changed:
+		_run_story_diagnostics()
+	return true
+
 ## Restores pre-stream Stage 3 treatment snapshot and diagnostics after Stop or AI error.
 func _restore_story_stream_snapshot() -> void:
 	if _story_output != null:
@@ -1852,10 +1939,10 @@ func _restore_story_stream_snapshot() -> void:
 		_story_stream_snapshot = ""
 		_run_story_diagnostics()
 
-## Flushes pending manual treatment edits when hidden, or reloads deferred structure when shown.
+## Flushes pending Stage 2/3 edits when hidden, or reloads deferred structure when shown.
 func _on_visibility_changed() -> void:
 	if not is_visible_in_tree():
-		_commit_story_edit()
+		_flush_all_pending_edits()
 		return
 	if not _structure_dirty:
 		return
