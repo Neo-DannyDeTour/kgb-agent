@@ -101,8 +101,6 @@ var _pending_delete_id: String = ""
 
 ## Project ID queued for rename confirmation.
 var _pending_rename_id: String = ""
-var _preset_info_pinned: bool = false
-var _hovered_preset_idx: int = -1
 
 ## Guard preventing recursive preset <-> SpinBox sync loops.
 var _suppress_preset_sync: bool = false
@@ -289,11 +287,10 @@ func _ready() -> void:
 	_template_preview_label.add_theme_color_override(&"font_color", ThemeBuilder.TEXT_MUTED)
 	_template_option.item_selected.connect(_on_template_selected)
 	_preset_option.item_selected.connect(_on_preset_selected)
-	_preset_option.mouse_entered.connect(_on_preset_hover_entered)
-	_preset_option.mouse_exited.connect(_on_preset_hover_exited)
-	_preset_info_badge.mouse_entered.connect(_on_preset_hover_entered)
-	_preset_info_badge.mouse_exited.connect(_on_preset_hover_exited)
+	_preset_option.focus_entered.connect(_on_preset_focus_entered)
 	_preset_info_badge.toggled.connect(_on_preset_info_badge_toggled)
+	_preset_info_badge.set_pressed_no_signal(true)
+	_preset_info_panel.visible = true
 	_preset_info_panel.add_theme_stylebox_override(
 		&"panel",
 		ThemeBuilder.make_flat_box(ThemeBuilder.BG_ELEVATED, ThemeBuilder.ACCENT.darkened(0.15), 5, 10, 8)
@@ -442,8 +439,8 @@ func _apply_localization() -> void:
 	)
 	_preset_info_badge.tooltip_text = _loc_fallback(
 		"preset_info_tooltip",
-		"Hover or click for structure preset details",
-		"Наведите или нажмите для описания пресета"
+		"Show or hide structure preset details",
+		"Показать или скрыть описание пресета"
 	)
 	_update_preset_info_panel(maxi(0, _preset_option.selected))
 	_delete_dialog.title = Loc.t("delete_btn")
@@ -725,7 +722,7 @@ func _build_project_card(proj: Dictionary, starter_id: String = "") -> PanelCont
 	var rename_btn: Button = Button.new()
 	rename_btn.name = "RenameProjectBtn"
 	rename_btn.text = _loc_fallback("rename_btn", "Rename", "Переименовать")
-	rename_btn.pressed.connect(_on_rename_project_pressed.bind(proj_id, title, rename_btn))
+	rename_btn.pressed.connect(_on_rename_project_pressed.bind(proj_id, title, _search_edit))
 	FocusLifecycleCls.tag_list_control(rename_btn, proj_id, "rename")
 	btn_row.add_child(rename_btn)
 
@@ -754,10 +751,6 @@ func _build_project_card(proj: Dictionary, starter_id: String = "") -> PanelCont
 	export_popup.id_pressed.connect(_on_export_menu_selected.bind(proj_id))
 	FocusLifecycleCls.tag_list_control(export_menu_btn, proj_id, "export")
 	btn_row.add_child(export_menu_btn)
-
-	var spacer: Control = Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn_row.add_child(spacer)
 
 	var resolved_starter_id: String = (
 		starter_id if not starter_id.is_empty()
@@ -825,40 +818,26 @@ func _on_preset_selected(index: int) -> void:
 	_update_preset_info_panel(index)
 
 
-## Shows structure preset hover metadata panel while hovering preset dropdown or info badge.
-func _on_preset_hover_entered() -> void:
-	var idx: int = _hovered_preset_idx if _hovered_preset_idx >= 0 else maxi(0, _preset_option.selected)
-	_update_preset_info_panel(idx)
-	_preset_info_panel.visible = true
+## Updates the static inline preset summary when the preset dropdown receives focus.
+func _on_preset_focus_entered() -> void:
+	_update_preset_info_panel(maxi(0, _preset_option.selected))
 
 
-## Hides structure preset hover metadata panel unless pinned via the info badge button.
-func _on_preset_hover_exited() -> void:
-	if not _preset_info_pinned and not _preset_option.get_popup().visible:
-		_preset_info_panel.visible = false
-
-
-## Pins or unpins the structure preset info panel when clicking the ⓘ badge.
+## Toggles optional collapse or expansion of the preset summary on explicit badge activation.
 func _on_preset_info_badge_toggled(toggled_on: bool) -> void:
-	_preset_info_pinned = toggled_on
 	if toggled_on:
 		_update_preset_info_panel(maxi(0, _preset_option.selected))
 	_preset_info_panel.visible = toggled_on
 
 
-## Dynamically updates the preset info panel as the user hovers items inside the open popup.
+## Dynamically updates the preset summary as the user highlights items inside the open popup.
 func _on_preset_popup_id_focused(id: int) -> void:
-	_hovered_preset_idx = id
 	_update_preset_info_panel(id)
-	_preset_info_panel.visible = true
 
 
-## Restores selected preset info when the preset dropdown popup closes.
+## Restores selected preset summary when the preset dropdown popup closes.
 func _on_preset_popup_hidden() -> void:
-	_hovered_preset_idx = -1
 	_update_preset_info_panel(maxi(0, _preset_option.selected))
-	if not _preset_info_pinned:
-		_preset_info_panel.visible = false
 
 
 ## Shows or hides the custom matrix dimension SpinBoxes.
@@ -886,6 +865,7 @@ func _on_custom_dim_changed(_val: float) -> void:
 			match_idx = i
 			break
 	_preset_option.select(match_idx)
+	_update_preset_info_panel(match_idx)
 
 
 ## Creates a new project from form inputs, activates it, and switches to Beat Studio.
@@ -992,7 +972,7 @@ func _on_export_json_pressed(proj_id: String) -> void:
 	_export_dialog.filters = PackedStringArray(["*.json ; Project JSON"])
 	_prepare_dialog_dir(_export_dialog)
 	_export_dialog.current_file = "%s.json" % stem
-	_export_dialog.popup_centered()
+	FocusLifecycleCls.open_modal(_export_dialog, null, _search_edit)
 
 
 ## Prompts an OS-native save dialog to export a project as a One-Page GDD Markdown file.
@@ -1012,7 +992,7 @@ func _on_export_gdd_pressed(proj_id: String) -> void:
 	_export_dialog.filters = PackedStringArray(["*.md ; Markdown"])
 	_prepare_dialog_dir(_export_dialog)
 	_export_dialog.current_file = "%s.md" % stem
-	_export_dialog.popup_centered()
+	FocusLifecycleCls.open_modal(_export_dialog, null, _search_edit)
 
 
 ## Writes the queued JSON, Markdown, or bundle export to the path selected in the save dialog.
@@ -1132,7 +1112,7 @@ func _on_export_bundle_pressed(proj_id: String) -> void:
 	_export_dialog.filters = PackedStringArray(["*.kgb.zip ; KGB Project Bundle"])
 	_prepare_dialog_dir(_export_dialog)
 	_export_dialog.current_file = "%s.kgb.zip" % stem
-	_export_dialog.popup_centered()
+	FocusLifecycleCls.open_modal(_export_dialog, null, _search_edit)
 
 
 ## Updates UI status when asynchronous `.kgb.zip` bundle export completes.

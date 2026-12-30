@@ -2362,8 +2362,8 @@ const STRINGS_V2: Dictionary = {
 		"ru": "Игровые движки..."
 	},
 	"preset_info_tooltip": {
-		"en": "Hover or click for structure preset details",
-		"ru": "Наведите или нажмите для описания пресета"
+		"en": "Show or hide structure preset details",
+		"ru": "Показать или скрыть описание пресета"
 	},
 	"preset_creator_lbl": {
 		"en": "Creator",

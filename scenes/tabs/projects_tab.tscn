@@ -108,6 +108,7 @@ size_flags_vertical = 4
 theme_override_styles/normal = SubResource("StyleBoxFlat_green_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_green_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_green_normal")
+theme_override_styles/focus = SubResource("StyleBoxFlat_green_focus")
 text = "Open Starter Project →"
 
 [node name="ResetStarterBtn" type="Button" parent="RootVBox/QuickStartPanel/QuickStartVBox/QuickStartActionsFlow"]
@@ -201,11 +202,11 @@ custom_minimum_size = Vector2(28, 0)
 layout_mode = 2
 focus_mode = 2
 toggle_mode = true
+button_pressed = true
 flat = true
 text = "ⓘ"
 
 [node name="PresetInfoPanel" type="PanelContainer" parent="RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox"]
-visible = false
 layout_mode = 2
 
 [node name="PresetInfoRich" type="RichTextLabel" parent="RootVBox/MainSplit/NewProjectPanel/NewScroll/NewVBox/PresetInfoPanel"]
