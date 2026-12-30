@@ -882,6 +882,11 @@ func _on_card_texture_loaded(card: RefImageCardCls) -> void:
 
 ## Applies completed background file copies to `_project` and live UI controls.
 func _drain_copy_results() -> void:
+	if _structure_dirty:
+		var pid: String = DataStore.active_project_id
+		_project = DataStore.load_project(pid) if not pid.is_empty() else {}
+		if is_visible_in_tree():
+			_structure_dirty = false
 	var flags: Dictionary = _media_loader.drain_completed_copies(
 		_project, DataStore.active_project_id, _canvas.get_world_node()
 	)
@@ -1185,7 +1190,7 @@ func _flush_pending_view_save() -> void:
 		pid = DataStore.active_project_id
 	if pid.is_empty() or _project.is_empty():
 		return
-	DataStore.save_project(pid, _project, "", "")
+	DataStore.save_project(pid, _project, "", "ref_board")
 
 
 ## Updates the zoom readout label to reflect the current canvas zoom percentage.
@@ -1315,9 +1320,12 @@ func _on_chapter_selected(idx: int) -> void:
 	if ch_id.is_empty() or ch_id == str(_project.get("active_chapter_id", "")):
 		return
 	_flush_pending_card_save()
+	_flush_pending_view_save()
 	_project["active_chapter_id"] = ch_id
-	_save_project("")
-	Events.active_chapter_changed.emit(DataStore.active_project_id, ch_id)
+	var pid: String = DataStore.active_project_id
+	if not pid.is_empty():
+		DataStore.save_project(pid, {"active_chapter_id": ch_id}, "", "ref_board")
+	Events.active_chapter_changed.emit(pid, ch_id)
 	_rebuild_canvas(true)
 	_rebuild_media_list()
 	_update_zoom_label()

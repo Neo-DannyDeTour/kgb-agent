@@ -33,6 +33,8 @@ static func run_all(parent_root: Node, check_fn: Callable) -> void:
 	_test_ref_canvas_interactions(parent_root, check_fn)
 	_test_ref_image_card_selection(parent_root, check_fn)
 	_test_ref_board_tab_group_delete_preserves_cards(parent_root, check_fn)
+	_test_ref_board_scoped_save_preserves_other_tabs(parent_root, check_fn)
+	_test_hidden_ref_board_dirty_drain_and_saves(parent_root, check_fn)
 
 
 ## Verifies `ref_board["groups"]` defaults to `[]` and normalizes valid/invalid entries cleanly.
@@ -381,6 +383,254 @@ static func _test_ref_board_tab_group_delete_preserves_cards(
 	tab.free()
 	if ds != null:
 		ds.set(&"active_project_id", prev_active_id)
+
+
+## Verifies stale `"ref_board"` saves preserve Beat Studio, lore, Screenplay, and chapter edits.
+static func _test_ref_board_scoped_save_preserves_other_tabs(
+	parent_root: Node, check_fn: Callable
+) -> void:
+	var ds: Node = parent_root.get_node_or_null("DataStore")
+	if ds == null:
+		check_fn.call(false, "DataStore autoload available for scoped ref_board save test")
+		return
+	var prev_active_id: String = str(ds.get(&"active_project_id"))
+	var pid: String = "__smoke_rb_scoped_save_tmp"
+	ds.call(&"delete_project", pid)
+
+	var base_proj: Dictionary = ProjectSchemaCls.create_game_project(
+		pid, "Original Title", "Ch 1", 1, 2, 2, "Old Premise"
+	)
+	var ch2: Dictionary = ProjectSchemaCls.create_chapter(2, "Ch 2 Delete", 1, 2, 2, "", "ch_2")
+	(base_proj["chapters"] as Array).append(ch2)
+	var base_ch0: Dictionary = (base_proj["chapters"] as Array)[0] as Dictionary
+	base_ch0["ref_board"] = {
+		"view_offset": [0.0, 0.0],
+		"zoom": 1.0,
+		"images": [
+			{"id": "img_1", "path": "/tmp/orig.png", "label": "Ref1",
+			"x": 10.0, "y": 20.0, "w": 200.0, "h": 150.0}
+		],
+		"media_refs": [],
+		"groups": []
+	}
+	ds.call(&"save_project", pid, base_proj, "", "")
+
+	var stale_proj: Dictionary = base_proj.duplicate(true)
+	var newer_proj: Dictionary = (ds.call(&"load_project", pid) as Dictionary).duplicate(true)
+	newer_proj["title"] = "Updated Title"
+	var bible: Dictionary = newer_proj["bible"] as Dictionary
+	bible["world"] = "Updated World Lore"
+	bible["protagonist"] = "Updated Hero"
+	var script_d: Dictionary = newer_proj["script"] as Dictionary
+	(script_d["beat_scripts"] as Dictionary)["ch_1::b_1"] = "INT. BUNKER - NIGHT\n\nNew dialogue."
+	(script_d["title_page"] as Dictionary)["title"] = "Updated Screenplay Title"
+	var newer_chs: Array = newer_proj["chapters"] as Array
+	var newer_ch1: Dictionary = newer_chs[0] as Dictionary
+	newer_ch1["title"] = "Ch 1 Revised"
+	newer_ch1["mission"] = "Revised Mission"
+	newer_ch1["story_text"] = "Revised Beat Studio treatment"
+	newer_ch1["beat_bank"] = [
+		{"uid": "bank_new", "beat_ids": [7], "synopsis": "New Bank", "notes": "", "locked": false}
+	]
+	((newer_ch1["matrix"] as Dictionary)["cells"] as Dictionary)["a0_r0_c0"] = {
+		"beat_uid": "b_1", "seq_code": "0100", "custom_title": "New Beat",
+		"beat_ids": [1], "synopsis": "Beat Synopsis", "notes": "", "locked": false
+	}
+	newer_chs.remove_at(1)
+	var ch3: Dictionary = ProjectSchemaCls.create_chapter(3, "Ch 3 Added", 1, 2, 2, "", "ch_3")
+	newer_chs.append(ch3)
+	ds.call(&"save_project", pid, newer_proj, "", "")
+
+	var stale_chs: Array = stale_proj["chapters"] as Array
+	var stale_ch1_rb: Dictionary = (stale_chs[0] as Dictionary)["ref_board"] as Dictionary
+	((stale_ch1_rb["images"] as Array)[0] as Dictionary)["path"] = "user://projects_media/c1.png"
+	stale_ch1_rb["zoom"] = 1.75
+	var stale_ch2_rb: Dictionary = (stale_chs[1] as Dictionary)["ref_board"] as Dictionary
+	stale_ch2_rb["zoom"] = 2.0
+	ds.call(&"save_project", pid, stale_proj, "", "ref_board")
+
+	var saved: Dictionary = ds.call(&"load_project", pid) as Dictionary
+	var saved_chs: Array = saved.get("chapters", []) as Array
+	var saved_bible: Dictionary = saved.get("bible", {}) as Dictionary
+	var saved_script: Dictionary = saved.get("script", {}) as Dictionary
+	var saved_bs: Dictionary = saved_script.get("beat_scripts", {}) as Dictionary
+	var saved_tp: Dictionary = saved_script.get("title_page", {}) as Dictionary
+	check_fn.call(
+		str(saved.get("title", "")) == "Updated Title"
+		and str(saved_bible.get("world", "")) == "Updated World Lore"
+		and str(saved_bible.get("protagonist", "")) == "Updated Hero",
+		"Scoped ref_board save preserves newer project title and bible/lore fields"
+	)
+	check_fn.call(
+		str(saved_bs.get("ch_1::b_1", "")).contains("New dialogue.")
+		and str(saved_tp.get("title", "")) == "Updated Screenplay Title",
+		"Scoped ref_board save preserves newer Screenplay beat_scripts and title_page"
+	)
+	var ch_ids_ok: bool = (
+		saved_chs.size() == 2
+		and str((saved_chs[0] as Dictionary).get("id", "")) == "ch_1"
+		and str((saved_chs[1] as Dictionary).get("id", "")) == "ch_3"
+	)
+	check_fn.call(
+		ch_ids_ok,
+		"Scoped ref_board save preserves added chapter ch_3 and keeps deleted ch_2 removed"
+	)
+	if saved_chs.size() >= 1:
+		var s_ch1: Dictionary = saved_chs[0] as Dictionary
+		var s_cells: Dictionary = (s_ch1["matrix"] as Dictionary)["cells"] as Dictionary
+		var s_rb: Dictionary = s_ch1["ref_board"] as Dictionary
+		var s_imgs: Array = s_rb["images"] as Array
+		check_fn.call(
+			str(s_ch1.get("title", "")) == "Ch 1 Revised"
+			and str(s_ch1.get("mission", "")) == "Revised Mission"
+			and str(s_ch1.get("story_text", "")) == "Revised Beat Studio treatment"
+			and (s_ch1.get("beat_bank", []) as Array).size() == 1
+			and s_cells.has("a0_r0_c0"),
+			"Scoped ref_board save preserves newer Beat Studio chapter fields and matrix"
+		)
+		check_fn.call(
+			s_imgs.size() == 1
+			and str((s_imgs[0] as Dictionary).get("path", "")) == "user://projects_media/c1.png"
+			and is_equal_approx(float(s_rb.get("zoom", 0.0)), 1.75),
+			"Scoped ref_board save persists copied ref_board path and zoom on matching chapter"
+		)
+
+	ds.call(&"delete_project", pid)
+	ds.set(&"active_project_id", prev_active_id)
+
+
+## Verifies hidden dirty RefBoardTab reloads before draining copies and routes view/chapter saves.
+static func _test_hidden_ref_board_dirty_drain_and_saves(
+	parent_root: Node, check_fn: Callable
+) -> void:
+	var ds: Node = parent_root.get_node_or_null("DataStore")
+	var scene_res: Resource = ResourceLoader.load("res://scenes/tabs/ref_board_tab.tscn")
+	if ds == null or not (scene_res is PackedScene):
+		check_fn.call(false, "DataStore and ref_board_tab.tscn available for dirty drain test")
+		return
+	var prev_active_id: String = str(ds.get(&"active_project_id"))
+	var pid: String = "__smoke_rb_dirty_drain_tmp"
+	ds.call(&"delete_project", pid)
+
+	var base_proj: Dictionary = ProjectSchemaCls.create_game_project(
+		pid, "Dirty Drain Proj", "Ch 1", 1, 2, 2, ""
+	)
+	var ch2: Dictionary = ProjectSchemaCls.create_chapter(2, "Ch 2", 1, 2, 2, "", "ch_2")
+	(base_proj["chapters"] as Array).append(ch2)
+	var ch0: Dictionary = (base_proj["chapters"] as Array)[0] as Dictionary
+	ch0["ref_board"] = {
+		"view_offset": [0.0, 0.0],
+		"zoom": 1.0,
+		"images": [
+			{"id": "img_1", "path": "/tmp/src1.png", "label": "One",
+			"x": 0.0, "y": 0.0, "w": 120.0, "h": 90.0}
+		],
+		"media_refs": [],
+		"groups": []
+	}
+	ch2["ref_board"] = {
+		"view_offset": [0.0, 0.0],
+		"zoom": 1.0,
+		"images": [
+			{"id": "img_2", "path": "/tmp/src2.png", "label": "Two",
+			"x": 0.0, "y": 0.0, "w": 120.0, "h": 90.0}
+		],
+		"media_refs": [],
+		"groups": []
+	}
+	ds.call(&"save_project", pid, base_proj, "", "")
+	ds.set(&"active_project_id", pid)
+
+	var tab: Control = (scene_res as PackedScene).instantiate() as Control
+	parent_root.add_child(tab)
+	tab.visible = false
+
+	# Simulate Beat Studio editing project, deleting ch_2, and adding ch_3 while RefBoard is hidden.
+	var newer: Dictionary = (ds.call(&"load_project", pid) as Dictionary).duplicate(true)
+	(newer["bible"] as Dictionary)["world"] = "Fresh Lore While Hidden"
+	var newer_chs: Array = newer["chapters"] as Array
+	(newer_chs[0] as Dictionary)["story_text"] = "Fresh Treatment While Hidden"
+	newer_chs.remove_at(1)
+	newer_chs.append(ProjectSchemaCls.create_chapter(3, "Ch 3", 1, 2, 2, "", "ch_3"))
+	ds.call(&"save_project", pid, newer, "", "beat_studio")
+	check_fn.call(
+		bool(tab.get(&"_structure_dirty")),
+		"Hidden RefBoardTab marks _structure_dirty on external project_structure_changed"
+	)
+
+	# Inject completed background copies for ch_1 (exists) and ch_2 (deleted) and drain while hidden.
+	var loader: RefCounted = tab.get(&"_media_loader") as RefCounted
+	var copy_q: Array = loader.get(&"_copy_queue") as Array
+	copy_q.append({
+		"ok": true, "abs_src": "/tmp/src1.png", "abs_dest": "/tmp/dst1.png", "mtime": 123,
+		"meta": {
+			"project_id": pid, "chapter_id": "ch_1", "item_id": "img_1",
+			"item_kind": "image", "dest_virtual": "user://projects_media/ch1_copied.png"
+		}
+	})
+	copy_q.append({
+		"ok": true, "abs_src": "/tmp/src2.png", "abs_dest": "/tmp/dst2.png", "mtime": 124,
+		"meta": {
+			"project_id": pid, "chapter_id": "ch_2", "item_id": "img_2",
+			"item_kind": "image", "dest_virtual": "user://projects_media/ch2_copied.png"
+		}
+	})
+	tab.call(&"_drain_copy_results")
+
+	var after_drain: Dictionary = ds.call(&"load_project", pid) as Dictionary
+	var drain_chs: Array = after_drain.get("chapters", []) as Array
+	var drain_ch1: Dictionary = drain_chs[0] as Dictionary
+	var drain_imgs: Array = (drain_ch1["ref_board"] as Dictionary)["images"] as Array
+	check_fn.call(
+		bool(tab.get(&"_structure_dirty")),
+		"Hidden RefBoardTab keeps _structure_dirty = true after _drain_copy_results"
+	)
+	check_fn.call(
+		drain_chs.size() == 2
+		and str((drain_chs[1] as Dictionary).get("id", "")) == "ch_3"
+		and str((after_drain["bible"] as Dictionary).get("world", "")) == "Fresh Lore While Hidden"
+		and str(drain_ch1.get("story_text", "")) == "Fresh Treatment While Hidden"
+		and str((drain_imgs[0] as Dictionary).get("path", ""))
+			== "user://projects_media/ch1_copied.png",
+		"Hidden _drain_copy_results reloads dirty state, persists copied path, and keeps edits"
+	)
+
+	# Verify _flush_pending_view_save uses scoped ref_board merge even with a stale _project.
+	var stale_view_proj: Dictionary = base_proj.duplicate(true)
+	var stale_rb: Dictionary = (
+		(stale_view_proj["chapters"] as Array)[0] as Dictionary
+	)["ref_board"] as Dictionary
+	stale_rb["view_offset"] = [42.0, -18.0]
+	stale_rb["zoom"] = 1.5
+	tab.set(&"_project", stale_view_proj)
+	tab.set(&"_pending_view_save", true)
+	tab.set(&"_pending_view_project_id", pid)
+	tab.call(&"_flush_pending_view_save")
+	var after_view: Dictionary = ds.call(&"load_project", pid) as Dictionary
+	var view_chs: Array = after_view.get("chapters", []) as Array
+	var view_rb: Dictionary = (view_chs[0] as Dictionary)["ref_board"] as Dictionary
+	check_fn.call(
+		view_chs.size() == 2
+		and str((after_view["bible"] as Dictionary).get("world", "")) == "Fresh Lore While Hidden"
+		and is_equal_approx(float(view_rb.get("zoom", 0.0)), 1.5),
+		"_flush_pending_view_save persists view zoom without overwriting newer project fields"
+	)
+
+	# Show tab to clear _structure_dirty and verify _on_chapter_selected persists active_chapter_id.
+	tab.visible = true
+	tab.call(&"_on_chapter_selected", 1)
+	var after_ch_sel: Dictionary = ds.call(&"load_project", pid) as Dictionary
+	check_fn.call(
+		str(after_ch_sel.get("active_chapter_id", "")) == "ch_3"
+		and str((after_ch_sel["bible"] as Dictionary).get("world", ""))
+			== "Fresh Lore While Hidden",
+		"_on_chapter_selected persists active_chapter_id via partial save safely"
+	)
+
+	parent_root.remove_child(tab)
+	tab.free()
+	ds.call(&"delete_project", pid)
+	ds.set(&"active_project_id", prev_active_id)
 
 
 ## Loads a GDScript resource at runtime (after autoload initialization) with strict typing.

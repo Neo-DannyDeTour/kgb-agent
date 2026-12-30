@@ -2089,8 +2089,38 @@ func _merge_full_project_payload(
 	if source_tab == "screenplay":
 		_merge_screenplay_full_payload(merged, payload)
 		return
+	if source_tab == "ref_board":
+		_merge_ref_board_full_payload(merged, payload)
+		return
 	for key_var: Variant in payload.keys():
 		merged[key_var] = payload[key_var]
+
+
+## Merges a Ref Board save by updating only per-chapter `ref_board` data on matching chapters.
+func _merge_ref_board_full_payload(merged: Dictionary, payload: Dictionary) -> void:
+	var incoming_by_id: Dictionary = {}
+	var incoming_chs_var: Variant = payload.get("chapters")
+	if incoming_chs_var is Array:
+		for ch_var: Variant in incoming_chs_var:
+			if ch_var is Dictionary:
+				var inc_ch: Dictionary = ch_var
+				var ch_id: String = str(inc_ch.get("id", ""))
+				if not ch_id.is_empty():
+					incoming_by_id[ch_id] = inc_ch
+	var merged_chs_var: Variant = merged.get("chapters")
+	if not (merged_chs_var is Array) or incoming_by_id.is_empty():
+		return
+	for ch_var: Variant in merged_chs_var:
+		if not (ch_var is Dictionary):
+			continue
+		var ch: Dictionary = ch_var
+		var ch_id: String = str(ch.get("id", ""))
+		if not incoming_by_id.has(ch_id):
+			continue
+		var inc_ch: Dictionary = incoming_by_id[ch_id] as Dictionary
+		var rb_var: Variant = inc_ch.get("ref_board")
+		if rb_var is Dictionary:
+			ch["ref_board"] = (rb_var as Dictionary).duplicate(true)
 
 
 ## Preserves authoritative screenplay `beat_scripts` and `title_page` across Beat Studio saves.
