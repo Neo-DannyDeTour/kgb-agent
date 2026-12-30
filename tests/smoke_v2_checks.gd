@@ -615,17 +615,62 @@ static func _test_fountain_1_1_and_fdx_roundtrip(root: Node, check_fn: Callable)
 
 	# 2. BBCode preview conformance (no raw sigil leaks, inline emphasis, boneyard omitted).
 	var bb: String = ScreenplayModelCls.parse_fountain_to_bbcode(audit_script)
+	var expected_dual_bb: String = (
+		"[table=2]"
+		+ "[cell expand=true][center][b]ALICE[/b][/center]\n[indent]Cover the door![/indent][/cell]"
+		+ "[cell expand=true][center][b]BOB[/b][/center]\n[indent]Already on it![/indent][/cell]"
+		+ "[/table]"
+	)
 	check_fn.call(
 		bb.contains("[b][color=#60A5FA]FLASHBACK - ROOFTOP[/color][/b]")
 		and bb.contains("[center][b]McCLANE[/b][/center]")
 		and not bb.contains("@McCLANE") and not bb.contains("!INT.")
 		and not bb.contains(".FLASHBACK") and not bb.contains("BOB ^")
+		and not bb.contains("(DUAL)")
 		and not bb.contains("~Wishing") and not bb.contains("Multiline boneyard")
 		and bb.contains("[i]now[/i]") and bb.contains("[b]fast[/b]")
 		and bb.contains("[b][i]urgent[/i][/b]") and bb.contains("[u]quietly[/u]")
 		and bb.contains("beat_uid") and bb.contains("[center]THE END[/center]")
-		and bb.contains("PAGE BREAK") and bb.contains("[right][b]FADE TO BLACK.[/b][/right]"),
-		"Fountain 1.1 BBCode preview renders all 10 elements cleanly without leaking raw sigils"
+		and bb.contains("PAGE BREAK") and bb.contains("[right][b]FADE TO BLACK.[/b][/right]")
+		and bb.contains("[table=2]") and bb.contains("[cell expand=true]")
+		and bb.contains(expected_dual_bb),
+		"Fountain 1.1 BBCode preview renders all 10 elements and two-column dual dialogue cleanly"
+	)
+
+	# 2b. Dual dialogue BBCode edge cases: orphan dual cue, emphasis/parentheticals, & notes.
+	var orphan_dual_src: String = "INT. VAULT - NIGHT\n\nBOB ^\n(whispering)\nSolo dual line."
+	var orphan_dual_bb: String = ScreenplayModelCls.parse_fountain_to_bbcode(orphan_dual_src)
+	check_fn.call(
+		not orphan_dual_bb.contains("[table=2]")
+		and not orphan_dual_bb.contains("[cell")
+		and not orphan_dual_bb.contains("[/table]")
+		and not orphan_dual_bb.contains("BOB ^")
+		and orphan_dual_bb.contains("[center][b]BOB[/b][/center]")
+		and orphan_dual_bb.contains("[indent]Solo dual line.[/indent]"),
+		"Orphan dual cue renders cleanly as single-column dialogue without table tags"
+	)
+
+	var styled_dual_src: String = "\n".join([
+		"ALICE",
+		"(urgently)",
+		"Grab the *blue* **wire**!",
+		"",
+		"[[Keep overlap tight]]",
+		"",
+		"BOB ^",
+		"(grinning)",
+		"Already cut the _red_ one."
+	])
+	var styled_dual_bb: String = ScreenplayModelCls.parse_fountain_to_bbcode(styled_dual_src)
+	check_fn.call(
+		styled_dual_bb.contains("[table=2]")
+		and styled_dual_bb.contains("[/table]")
+		and styled_dual_bb.contains("[center][i][color=#9CA3AF](urgently)[/color][/i][/center]")
+		and styled_dual_bb.contains("Grab the [i]blue[/i] [b]wire[/b]!")
+		and styled_dual_bb.contains("[center][i][color=#9CA3AF](grinning)[/color][/i][/center]")
+		and styled_dual_bb.contains("Already cut the [u]red[/u] one.")
+		and styled_dual_bb.contains("[lb][lb]Keep overlap tight]]"),
+		"Dual dialogue BBCode preserves inline emphasis, parentheticals, and intervening notes"
 	)
 
 	# 3. Printable HTML conformance, pagination CSS, dual dialogue, and omitted boneyards/sections.
@@ -646,6 +691,24 @@ static func _test_fountain_1_1_and_fdx_roundtrip(root: Node, check_fn: Callable)
 	tp["copyright"] = "2026 Studio"
 	tp["notes"] = "Draft 2"
 	(scr["beat_scripts"] as Dictionary)["ch_1::b_1"] = audit_script
+
+	var f11_beats: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(proj, "")
+	var f11_beat_res: Dictionary = ScreenplayModelCls.render_beat_preview_bbcode(
+		f11_beats[0], scr["beat_scripts"] as Dictionary, "en"
+	)
+	var f11_beat_bb: String = str(f11_beat_res.get("bbcode", ""))
+	var f11_cache: Dictionary = ScreenplayModelCls.build_project_preview_cache(proj, "", "en")
+	var f11_assembled: Dictionary = ScreenplayModelCls.assemble_project_preview_bbcode(f11_cache)
+	var f11_cached_full_bb: String = str(f11_assembled.get("bbcode", ""))
+	var f11_fallback_full_bb: String = ScreenplayModelCls.parse_fountain_to_bbcode(
+		ScreenplayModelCls.export_project_fountain(proj, "", "en")
+	)
+	check_fn.call(
+		f11_beat_bb.contains(expected_dual_bb)
+		and f11_cached_full_bb.contains(expected_dual_bb)
+		and f11_fallback_full_bb.contains(expected_dual_bb),
+		"Single-beat, cached full-script, and fallback full-script BBCode previews match on dual dialogue"
+	)
 
 	var html: String = ScreenplayModelCls.export_project_printable_html(proj, "", "en")
 	check_fn.call(

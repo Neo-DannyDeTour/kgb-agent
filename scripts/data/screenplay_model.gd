@@ -670,45 +670,89 @@ static func parse_fountain_ast(fountain_text: String) -> Array[Dictionary]:
 static func parse_fountain_to_bbcode(fountain_text: String) -> String:
 	var tokens: Array[Dictionary] = parse_fountain_ast(fountain_text)
 	var out: Array[String] = []
-	for tok: Dictionary in tokens:
+	var idx: int = 0
+	var count: int = tokens.size()
+	while idx < count:
+		var tok: Dictionary = tokens[idx]
 		var ttype: String = str(tok.get("type", "action"))
-		var text: String = str(tok.get("text", ""))
-		var is_dual: bool = bool(tok.get("dual", false))
-		match ttype:
-			"boneyard":
-				continue
-			"blank":
-				out.append("")
-			"seq_heading":
-				out.append("[b][color=#F59E0B]%s[/color][/b]" % _format_inline_bbcode(text))
-			"section":
-				out.append("[b][color=#38BDF8]%s[/color][/b]" % _format_inline_bbcode(text))
-			"synopsis":
-				out.append("[i][color=#858E9D]%s[/color][/i]" % _format_inline_bbcode(text))
-			"note":
+		if ttype == "boneyard":
+			idx += 1
+			continue
+		if ttype == "character" and not bool(tok.get("dual", false)):
+			var left_grp: Dictionary = _collect_dialogue_group(tokens, idx)
+			var left_tokens: Array[Dictionary] = left_grp["tokens"]
+			var next_idx: int = int(left_grp["next_idx"])
+			var peek_idx: int = _skip_blank_and_ignored(tokens, next_idx)
+			if (
+				peek_idx < count
+				and str(tokens[peek_idx].get("type", "")) == "character"
+				and bool(tokens[peek_idx].get("dual", false))
+			):
+				var right_grp: Dictionary = _collect_dialogue_group(tokens, peek_idx)
+				var right_tokens: Array[Dictionary] = right_grp["tokens"]
+				var left_bb: String = _render_dialogue_group_bbcode(left_tokens)
+				var right_bb: String = _render_dialogue_group_bbcode(right_tokens)
 				out.append(
-					"[i][color=#6EE7B7][lb][lb]%s]][/color][/i]" % text.replace("[", "[lb]")
+					"[table=2][cell expand=true]%s[/cell][cell expand=true]%s[/cell][/table]"
+					% [left_bb, right_bb]
 				)
-			"page_break":
-				out.append("[center][color=#64748B]────────── PAGE BREAK ──────────[/color][/center]")
-			"scene_heading":
-				out.append("[b][color=#60A5FA]%s[/color][/b]" % _format_inline_bbcode(text))
-			"centered":
-				out.append("[center]%s[/center]" % _format_inline_bbcode(text))
-			"lyric":
-				out.append("[indent][i][color=#C084FC]%s[/color][/i][/indent]" % _format_inline_bbcode(text))
-			"transition":
-				out.append("[right][b]%s[/b][/right]" % _format_inline_bbcode(text))
-			"character":
-				var dual_tag: String = " [color=#A78BFA](DUAL)[/color]" if is_dual else ""
-				out.append("[center][b]%s[/b]%s[/center]" % [_format_inline_bbcode(text), dual_tag])
-			"parenthetical":
-				out.append("[center][i][color=#9CA3AF]%s[/color][/i][/center]" % _format_inline_bbcode(text))
-			"dialogue":
-				out.append("[indent]%s[/indent]" % _format_inline_bbcode(text))
-			_:
-				out.append(_format_inline_bbcode(text))
+				for skip_i: int in range(next_idx, peek_idx):
+					var skip_tok: Dictionary = tokens[skip_i]
+					var skip_type: String = str(skip_tok.get("type", ""))
+					if skip_type in ["section", "synopsis", "note"]:
+						out.append(_format_bbcode_token(skip_tok))
+				idx = int(right_grp["next_idx"])
+				continue
+			for left_tok: Dictionary in left_tokens:
+				out.append(_format_bbcode_token(left_tok))
+			idx = next_idx
+			continue
+		out.append(_format_bbcode_token(tok))
+		idx += 1
 	return "\n".join(out)
+
+
+## Renders a single non-boneyard Fountain AST token to its BBCode line representation.
+static func _format_bbcode_token(tok: Dictionary) -> String:
+	var ttype: String = str(tok.get("type", "action"))
+	var text: String = str(tok.get("text", ""))
+	match ttype:
+		"blank":
+			return ""
+		"seq_heading":
+			return "[b][color=#F59E0B]%s[/color][/b]" % _format_inline_bbcode(text)
+		"section":
+			return "[b][color=#38BDF8]%s[/color][/b]" % _format_inline_bbcode(text)
+		"synopsis":
+			return "[i][color=#858E9D]%s[/color][/i]" % _format_inline_bbcode(text)
+		"note":
+			return "[i][color=#6EE7B7][lb][lb]%s]][/color][/i]" % text.replace("[", "[lb]")
+		"page_break":
+			return "[center][color=#64748B]────────── PAGE BREAK ──────────[/color][/center]"
+		"scene_heading":
+			return "[b][color=#60A5FA]%s[/color][/b]" % _format_inline_bbcode(text)
+		"centered":
+			return "[center]%s[/center]" % _format_inline_bbcode(text)
+		"lyric":
+			return "[indent][i][color=#C084FC]%s[/color][/i][/indent]" % _format_inline_bbcode(text)
+		"transition":
+			return "[right][b]%s[/b][/right]" % _format_inline_bbcode(text)
+		"character":
+			return "[center][b]%s[/b][/center]" % _format_inline_bbcode(text)
+		"parenthetical":
+			return "[center][i][color=#9CA3AF]%s[/color][/i][/center]" % _format_inline_bbcode(text)
+		"dialogue":
+			return "[indent]%s[/indent]" % _format_inline_bbcode(text)
+		_:
+			return _format_inline_bbcode(text)
+
+
+## Renders a character/parenthetical/dialogue token group for one BBCode dual-dialogue column.
+static func _render_dialogue_group_bbcode(group_tokens: Array[Dictionary]) -> String:
+	var parts: Array[String] = []
+	for tok: Dictionary in group_tokens:
+		parts.append(_format_bbcode_token(tok))
+	return "\n".join(parts)
 
 
 ## Returns true if `fountain_text` leaves a `/* ... */` boneyard open at its end.
