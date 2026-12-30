@@ -1144,6 +1144,38 @@ const STRINGS_V2: Dictionary = {
 		"en": "Campbell 12 Deck",
 		"ru": "Колода Кэмпбелла 12"
 	},
+	"pacing_deck_harmon": {
+		"en": "Harmon Story Circle (8)",
+		"ru": "Круг историй Хармона (8)"
+	},
+	"pacing_deck_borges": {
+		"en": "Borges 4 Cycles",
+		"ru": "4 цикла Борхеса"
+	},
+	"pacing_deck_booker": {
+		"en": "Booker 7 Plots",
+		"ru": "7 сюжетов Букера"
+	},
+	"pacing_deck_vonnegut": {
+		"en": "Vonnegut 8 Shapes",
+		"ru": "8 форм Воннегута"
+	},
+	"pacing_deck_polti": {
+		"en": "Polti 36 Situations",
+		"ru": "36 ситуаций Польти"
+	},
+	"pacing_deck_aristotle": {
+		"en": "Aristotle 6 Elements",
+		"ru": "6 элементов Аристотеля"
+	},
+	"pacing_deck_save_the_cat": {
+		"en": "Save the Cat 15 Beats",
+		"ru": "Спасите котика (15 битов)"
+	},
+	"pacing_deck_act_structures": {
+		"en": "Act Structures (3)",
+		"ru": "Актные структуры (3)"
+	},
 	"pacing_deck_custom": {
 		"en": "Custom Deck",
 		"ru": "Своя колода"

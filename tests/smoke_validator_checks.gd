@@ -1054,14 +1054,128 @@ static func _test_multi_framework_and_branching_pacing(check_fn: Callable) -> vo
 		and int(br.get("max_fan_out", 0)) == 3
 		and int(br.get("dangling_links_count", 0)) == 1
 		and int(br.get("unreachable_beats_count", 0)) == 1
-		and int(br.get("dead_end_beats_count", 0)) == 1,
-		"Branching health computes links, branches, fan-out, dangling, unreachable, dead-ends"
+		and int(br.get("dead_end_beats_count", 0)) == 0,
+		"Branching health computes links, fan-out, dangling, bypassed unreachable, and fallthrough"
+	)
+
+	var partial_proj: Dictionary = ProjectSchemaCls.create_game_project(
+		"pacing_partial_br", "Partial Branching", "Chapter 1", 3, 3, 4
+	)
+	var partial_ch: Dictionary = (partial_proj["chapters"] as Array)[0]
+	var part_cells: Dictionary = (partial_ch["matrix"] as Dictionary)["cells"]
+	part_cells["a0_r0_c0"] = {
+		"beat_uid": "p_1", "seq_code": "0100", "beat_ids": [1],
+		"links": [
+			{"target": "p_2", "label": "Path A"},
+			{"target": "p_3", "label": "Path B"}
+		]
+	}
+	part_cells["a0_r0_c1"] = {"beat_uid": "p_2", "seq_code": "0110", "beat_ids": [2], "links": []}
+	part_cells["a0_r0_c2"] = {"beat_uid": "p_3", "seq_code": "0120", "beat_ids": [3], "links": []}
+	part_cells["a1_r0_c0"] = {"beat_uid": "p_4", "seq_code": "0130", "beat_ids": [4], "links": []}
+	part_cells["a1_r0_c1"] = {"beat_uid": "p_5", "seq_code": "0140", "beat_ids": [5], "links": []}
+	var part_br: Dictionary = (
+		ProjectSchemaCls.compute_project_pacing_stats(partial_proj).get("branching", {})
+	)
+	check_fn.call(
+		bool(part_br.get("has_branching", false))
+		and int(part_br.get("total_links", 0)) == 2
+		and int(part_br.get("branching_beats_count", 0)) == 1
+		and int(part_br.get("max_fan_out", 0)) == 2
+		and int(part_br.get("dangling_links_count", -1)) == 0
+		and int(part_br.get("unreachable_beats_count", -1)) == 0
+		and int(part_br.get("dead_end_beats_count", -1)) == 0,
+		"Partially branched 5-beat linear chapter reports 0 unreachable and 0 dead ends"
+	)
+
+	var dead_proj: Dictionary = ProjectSchemaCls.create_game_project(
+		"pacing_broken_dead", "Broken Link Dead End", "Chapter 1", 3, 3, 4
+	)
+	var dead_ch: Dictionary = (dead_proj["chapters"] as Array)[0]
+	var dead_cells: Dictionary = (dead_ch["matrix"] as Dictionary)["cells"]
+	dead_cells["a0_r0_c0"] = {
+		"beat_uid": "d_1", "seq_code": "0100", "beat_ids": [1],
+		"links": [{"target": "missing_beat_xyz", "label": "Broken"}]
+	}
+	dead_cells["a0_r0_c1"] = {"beat_uid": "d_2", "seq_code": "0110", "beat_ids": [2], "links": []}
+	var dead_br: Dictionary = (
+		ProjectSchemaCls.compute_project_pacing_stats(dead_proj).get("branching", {})
+	)
+	check_fn.call(
+		int(dead_br.get("dangling_links_count", 0)) == 1
+		and int(dead_br.get("dead_end_beats_count", 0)) == 1
+		and int(dead_br.get("unreachable_beats_count", 0)) == 1,
+		"Non-final beat with only a broken explicit link reports 1 dangling and 1 dead end"
+	)
+
+	var jump_proj: Dictionary = ProjectSchemaCls.create_game_project(
+		"pacing_jump_bypass", "Jump Bypass", "Chapter 1", 3, 3, 4
+	)
+	var jump_ch: Dictionary = (jump_proj["chapters"] as Array)[0]
+	var jump_cells: Dictionary = (jump_ch["matrix"] as Dictionary)["cells"]
+	jump_cells["a0_r0_c0"] = {
+		"beat_uid": "j_1", "seq_code": "0100", "beat_ids": [1],
+		"links": [{"target": "j_3", "label": "Skip"}]
+	}
+	jump_cells["a0_r0_c1"] = {"beat_uid": "j_2", "seq_code": "0110", "beat_ids": [2], "links": []}
+	jump_cells["a0_r0_c2"] = {"beat_uid": "j_3", "seq_code": "0120", "beat_ids": [3], "links": []}
+	jump_cells["a1_r0_c0"] = {"beat_uid": "j_4", "seq_code": "0130", "beat_ids": [4], "links": []}
+	var jump_br: Dictionary = (
+		ProjectSchemaCls.compute_project_pacing_stats(jump_proj).get("branching", {})
+	)
+	check_fn.call(
+		int(jump_br.get("unreachable_beats_count", 0)) == 1
+		and int(jump_br.get("dead_end_beats_count", -1)) == 0,
+		"Explicit jump over a later beat still reports bypassed beat as unreachable"
+	)
+
+	var expected_denoms: Dictionary = {
+		"campbell": 12,
+		"propp": 31,
+		"harmon": 8,
+		"borges": 4,
+		"booker": 7,
+		"vonnegut": 8,
+		"polti": 36,
+		"aristotle": 6,
+		"save_the_cat": 15,
+		"act_structures": 3
+	}
+	var all_fw_denoms_ok: bool = true
+	var fw_projects: Dictionary = {}
+	for fw_id_var: Variant in expected_denoms.keys():
+		var fw_id: String = str(fw_id_var)
+		var exp_max: int = int(expected_denoms[fw_id])
+		var fw_proj: Dictionary = ProjectSchemaCls.create_game_project(
+			"pacing_fw_%s" % fw_id, "Framework %s" % fw_id, "Chapter 1", 3, 3, 4
+		)
+		var fw_ch: Dictionary = (fw_proj["chapters"] as Array)[0]
+		(fw_ch["matrix"] as Dictionary)["deck_source"] = fw_id
+		var fw_cells: Dictionary = (fw_ch["matrix"] as Dictionary)["cells"]
+		fw_cells["a0_r0_c0"] = {
+			"beat_uid": "fw_1", "seq_code": "0100", "beat_ids": [],
+			"custom_title": "Stage 1",
+			"framework_meta": {"framework_id": fw_id, "stage_id": "%s_1" % fw_id}
+		}
+		var fw_stats: Dictionary = ProjectSchemaCls.compute_project_pacing_stats(fw_proj)
+		if (
+			str(fw_stats.get("framework_mix", "")) != fw_id
+			or int(fw_stats.get("unique_beats_max", -1)) != exp_max
+		):
+			all_fw_denoms_ok = false
+		fw_projects[fw_id] = fw_proj
+	check_fn.call(
+		all_fw_denoms_ok,
+		"All 10 frameworks resolve expected non-zero unique_beats_max denominators"
 	)
 
 	var loc_ok: bool = true
 	for lk: String in [
 		"pacing_unique_beats_ratio_fmt", "pacing_unique_beats_plain_fmt",
 		"pacing_deck_kgb", "pacing_deck_propp", "pacing_deck_campbell",
+		"pacing_deck_harmon", "pacing_deck_borges", "pacing_deck_booker",
+		"pacing_deck_vonnegut", "pacing_deck_polti", "pacing_deck_aristotle",
+		"pacing_deck_save_the_cat", "pacing_deck_act_structures",
 		"pacing_deck_custom", "pacing_deck_mixed", "pacing_branching_title",
 		"pacing_branch_links_fmt", "pacing_branch_beats_fmt",
 		"pacing_branch_max_fanout_fmt", "pacing_branch_dangling_fmt",
@@ -1078,17 +1192,21 @@ static func _test_multi_framework_and_branching_pacing(check_fn: Callable) -> vo
 	if main_loop is SceneTree:
 		_test_pacing_bar_ui_states(
 			(main_loop as SceneTree).root,
-			propp_proj, camp_proj, cust_proj, br_proj, check_fn
+			propp_proj, camp_proj, cust_proj, br_proj, partial_proj,
+			fw_projects, expected_denoms, check_fn
 		)
 
 
-## Verifies ProjectPacingBar rendering across Propp, Campbell, Custom, Branching, and EN/RU toggle.
+## Verifies ProjectPacingBar rendering across all frameworks, partial branching, and EN/RU toggle.
 static func _test_pacing_bar_ui_states(
 	root: Node,
 	propp_proj: Dictionary,
 	camp_proj: Dictionary,
 	cust_proj: Dictionary,
 	br_proj: Dictionary,
+	partial_proj: Dictionary,
+	fw_projects: Dictionary,
+	expected_denoms: Dictionary,
 	check_fn: Callable
 ) -> void:
 	var ds: Node = root.get_node_or_null(^"DataStore")
@@ -1123,6 +1241,51 @@ static func _test_pacing_bar_ui_states(
 	check_fn.call(
 		unique_lbl.text == "Unique: 2" and not unique_lbl.text.contains("/ 55"),
 		"ProjectPacingBar renders Custom 'Unique: 2' without / 55 denominator"
+	)
+
+	var fw_ui_ok: bool = true
+	for fw_id_var: Variant in expected_denoms.keys():
+		var fw_id: String = str(fw_id_var)
+		var exp_max: int = int(expected_denoms[fw_id])
+		var loc_key: String = "pacing_deck_%s" % fw_id
+		var loc_entry: Dictionary = LocV2Cls.STRINGS_V2.get(loc_key, {})
+		if ds != null:
+			ds.set(&"language", "en")
+		bar.call(&"refresh_from_project", fw_projects[fw_id] as Dictionary)
+		if (
+			unique_lbl.text != "Unique: 1 / %d" % exp_max
+			or unique_lbl.tooltip_text != str(loc_entry.get("en", ""))
+		):
+			fw_ui_ok = false
+		if ds != null:
+			ds.set(&"language", "ru")
+			bar.call(&"apply_localization")
+			if (
+				unique_lbl.text != "Уникальных: 1 / %d" % exp_max
+				or unique_lbl.tooltip_text != str(loc_entry.get("ru", ""))
+			):
+				fw_ui_ok = false
+	if ds != null:
+		ds.set(&"language", "en")
+	check_fn.call(
+		fw_ui_ok,
+		"ProjectPacingBar renders non-zero ratios and EN/RU deck tooltips for all 10 frameworks"
+	)
+
+	bar.call(&"refresh_from_project", partial_proj)
+	var muted_color: Color = Color(0.61, 0.64, 0.69, 1.0)
+	var part_badges: Array[Label] = []
+	for br_child: Node in br_row.get_children():
+		if not br_child.is_queued_for_deletion() and br_child is Label:
+			part_badges.append(br_child as Label)
+	check_fn.call(
+		br_row.visible
+		and part_badges.size() == 7
+		and part_badges[5].text == "Unreachable: 0"
+		and part_badges[5].get_theme_color(&"font_color").is_equal_approx(muted_color)
+		and part_badges[6].text == "Dead ends: 0"
+		and part_badges[6].get_theme_color(&"font_color").is_equal_approx(muted_color),
+		"ProjectPacingBar shows muted 0 unreachable and 0 dead ends for partial linear branching"
 	)
 
 	bar.call(&"refresh_from_project", br_proj)
