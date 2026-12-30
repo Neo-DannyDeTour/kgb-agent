@@ -17,6 +17,9 @@ const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
 ## Post-generation extractor preload for non-destructive import entity proposals.
 const PostGenExtractorCls = preload("res://scripts/data/post_gen_extractor.gd")
 
+## Unified narrative importer preload for `.ink`, `.yarn`, `.twee`, `.articy.json`, and canonical `.json`.
+const NarrativeImporterCls = preload("res://scripts/data/importers/narrative_importer.gd")
+
 ## One-Page GDD H1 title suffixes emitted by ProjectSchema (EN/RU).
 const GDD_TITLE_SUFFIXES: Array[String] = [
 	" — One-Page GDD",
@@ -64,11 +67,13 @@ const CREDIT_PREFIXES: Array[String] = [
 ]
 
 
-## Reads a `.fountain`, `.fdx`, or `.md` file and returns a preview/import result dictionary.
+## Reads a `.fountain`, `.fdx`, `.md`, or engine narrative file and returns a preview/import result.
 static func parse_file(file_path: String) -> Dictionary:
 	var abs_path: String = ProjectSettings.globalize_path(file_path.strip_edges())
 	if abs_path.is_empty() or not FileAccess.file_exists(abs_path):
 		return {"ok": false, "error": "File not found"}
+	if NarrativeImporterCls.is_supported_path(abs_path):
+		return NarrativeImporterCls.parse_file(abs_path)
 	var ext: String = abs_path.get_extension().to_lower()
 	if ext != "fountain" and ext != "md" and ext != "fdx":
 		return {"ok": false, "error": "Unsupported script format: .%s" % ext}

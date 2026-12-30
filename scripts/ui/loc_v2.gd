@@ -96,8 +96,8 @@ const STRINGS_V2: Dictionary = {
 	"script_export_csv": {"en": "Export CSV", "ru": "Экспорт CSV"},
 	"script_import_btn": {"en": "Import", "ru": "Импорт"},
 	"script_import_dialog_title": {
-		"en": "Import Screenplay (.fountain / .fdx)",
-		"ru": "Импорт сценария (.fountain / .fdx)"
+		"en": "Import Screenplay or Narrative (.fountain, .fdx, .ink, .yarn, .twee, .json)",
+		"ru": "Импорт сценария или нарратива (.fountain, .fdx, .ink, .yarn, .twee, .json)"
 	},
 	"script_import_mode_title": {
 		"en": "Import Screenplay",
@@ -107,6 +107,10 @@ const STRINGS_V2: Dictionary = {
 		"en": "Choose where to place %d imported beat(s) without overwriting existing scenes:",
 		"ru": "Куда поместить импортированные биты (%d) без перезаписи существующих сцен?"
 	},
+	"script_import_mode_match_msg": {
+		"en": "Import %d beat(s) (%d match existing beats by UID/SEQ). Choose an import mode:",
+		"ru": "Импорт битов: %d (совпадает по UID/SEQ: %d). Выберите режим импорта:"
+	},
 	"script_import_new_ch_btn": {
 		"en": "New Chapter",
 		"ru": "Новая глава"
@@ -115,9 +119,21 @@ const STRINGS_V2: Dictionary = {
 		"en": "Append to Current Chapter",
 		"ru": "Добавить в текущую главу"
 	},
+	"script_import_update_btn": {
+		"en": "Update Matching Beats",
+		"ru": "Обновить совпадающие биты"
+	},
 	"script_imported_fmt": {
 		"en": "Imported %d beat(s) successfully.",
 		"ru": "Импортировано битов: %d."
+	},
+	"script_imported_merge_fmt": {
+		"en": "Updated %d, added %d, preserved %d beat(s).",
+		"ru": "Обновлено: %d, добавлено: %d, сохранено: %d."
+	},
+	"script_imported_preserved_suffix_fmt": {
+		"en": " (%d engine line(s) preserved as notes)",
+		"ru": " (сохранено строк скрипта: %d)"
 	},
 	"script_import_err_fmt": {
 		"en": "Import failed: %s",
@@ -1498,14 +1514,22 @@ const STRINGS_V2: Dictionary = {
 		"ru": "Экспортированы данные движка: %s"
 	},
 	"import_dialog_title": {
-		"en": "Import Project (.kgb.zip, .fountain, .md, .json)",
-		"ru": "Импорт проекта (.kgb.zip, .fountain, .md, .json)"
+		"en": "Import Project (.kgb.zip, .fountain, .fdx, .md, .ink, .yarn, .twee, .json)",
+		"ru": "Импорт проекта (.kgb.zip, .fountain, .fdx, .md, .ink, .yarn, .twee, .json)"
 	},
 	"import_preview_title": {"en": "Import Preview", "ru": "Предпросмотр импорта"},
 	"import_confirm_btn": {"en": "Import & Open", "ru": "Импортировать и открыть"},
 	"import_preview_summary_fmt": {
 		"en": "Title: %s\nFormat: %s\nChapters: %d | Beats: %d | Media: %d",
 		"ru": "Название: %s\nФормат: %s\nГлав: %d | Битов: %d | Медиа: %d"
+	},
+	"import_preview_narrative_meta_fmt": {
+		"en": "Links: %d | Bible Entities: %d",
+		"ru": "Связей: %d | Сущностей Библии: %d"
+	},
+	"import_preview_preserved_lines_fmt": {
+		"en": "Note: %d unrecognized engine scripting line(s) preserved as Fountain notes.",
+		"ru": "Примечание: %d строк(и) движкового скрипта сохранены как заметки Fountain."
 	},
 	"export_bundle_btn": {"en": "Export Bundle", "ru": "Экспорт архива"},
 	"export_json_btn": {"en": "Export JSON", "ru": "Экспорт JSON"},
@@ -2261,6 +2285,10 @@ const STRINGS_V2: Dictionary = {
 		"en": "Import screenplay (%d beats)",
 		"ru": "Импорт сценария (битов: %d)"
 	},
+	"history_import_narrative_merge_fmt": {
+		"en": "Import narrative (%d updated, %d added)",
+		"ru": "Импорт нарратива (обновлено: %d, добавлено: %d)"
+	},
 	"script_import_err_file_not_found": {
 		"en": "File not found",
 		"ru": "Файл не найден"
@@ -2308,6 +2336,22 @@ const STRINGS_V2: Dictionary = {
 	"script_import_err_no_beats_imported": {
 		"en": "No beats imported",
 		"ru": "Биты не были импортированы"
+	},
+	"script_import_err_narrative_empty": {
+		"en": "Imported file is empty",
+		"ru": "Импортируемый файл пуст"
+	},
+	"script_import_err_invalid_json": {
+		"en": "Invalid JSON syntax",
+		"ru": "Некорректный синтаксис JSON"
+	},
+	"script_import_err_invalid_dialect": {
+		"en": "Unrecognized JSON narrative format",
+		"ru": "Нераспознанный формат JSON-нарратива"
+	},
+	"script_import_err_no_beats_in_import": {
+		"en": "No playable beats or nodes found in imported file",
+		"ru": "В импортируемом файле не найдено битов или узлов"
 	},
 	"pacing_toggle_btn": {
 		"en": "Pacing",

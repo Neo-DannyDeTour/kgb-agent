@@ -598,13 +598,13 @@ access = 2
 use_native_dialog = true
 
 [node name="ImportFileDialog" type="FileDialog" parent="."]
-title = "Import Screenplay (.fountain / .fdx)"
+title = "Import Screenplay or Engine Narrative"
 initial_position = 2
 size = Vector2i(720, 480)
 ok_button_text = "Open"
 file_mode = 0
 access = 2
-filters = PackedStringArray("*.fountain, *.fdx ; Screenplay Files (*.fountain, *.fdx)", "*.fountain ; Fountain Screenplay", "*.fdx ; Final Draft FDX")
+filters = PackedStringArray("*.fountain, *.fdx, *.ink, *.yarn, *.twee, *.articy.json, *.json ; All Supported Scripts & Narratives", "*.fountain ; Fountain Screenplay (.fountain)", "*.fdx ; Final Draft FDX (.fdx)", "*.ink ; Ink (.ink)", "*.yarn ; Yarn Spinner (.yarn)", "*.twee ; Twine / Twee 3 (.twee)", "*.articy.json ; articy:draft JSON (.articy.json)", "*.json ; Canonical Narrative JSON (.json)")
 use_native_dialog = true
 
 [node name="ImportModeDialog" type="ConfirmationDialog" parent="."]

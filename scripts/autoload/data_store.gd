@@ -179,6 +179,7 @@ const ScriptDiffCls = preload("res://scripts/data/script_diff.gd")
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 const FdxCodecCls = preload("res://scripts/data/fdx_codec.gd")
 const NarrativeExporterCls = preload("res://scripts/data/exporters/narrative_exporter.gd")
+const NarrativeImporterCls = preload("res://scripts/data/importers/narrative_importer.gd")
 const DATA_DIR: String = "res://data/"
 const SETTINGS_PATH: String = "user://settings.cfg"
 const SESSIONS_DIR: String = "user://sessions"
@@ -1612,7 +1613,7 @@ func _finish_export_screenplay_text_async(
 	_invoke_screenplay_task_callback(res, on_complete)
 
 
-## Dispatches `.fdx` or `.fountain` file read and parse to `WorkerThreadPool`.
+## Dispatches `.fdx`, `.fountain`, or engine narrative file read and parse to `WorkerThreadPool`.
 func import_screenplay_async(
 	path: String,
 	on_complete: Callable = Callable()
@@ -1627,7 +1628,8 @@ func import_screenplay_async(
 		)
 		return -1
 	var ext: String = clean_path.get_extension().to_lower()
-	if ext != "fdx" and ext != "fountain":
+	var is_narrative: bool = NarrativeImporterCls.is_supported_path(clean_path)
+	if ext != "fdx" and ext != "fountain" and not is_narrative:
 		call_deferred(
 			&"_invoke_screenplay_task_callback",
 			{
@@ -1641,7 +1643,7 @@ func import_screenplay_async(
 		return -1
 	var task_ref: Dictionary = {"id": -1}
 	var task_id: int = WorkerThreadPool.add_task(
-		_worker_import_screenplay.bind(clean_path, ext, on_complete, task_ref),
+		_worker_import_screenplay.bind(clean_path, ext, is_narrative, on_complete, task_ref),
 		false,
 		"ScreenplayImport"
 	)
@@ -1672,22 +1674,26 @@ func _reap_completed_screenplay_import_tasks() -> void:
 			_screenplay_import_task_ids.remove_at(i)
 
 
-## Worker task reading and parsing a `.fdx` or `.fountain` file off the main thread.
+## Worker task reading and parsing a `.fdx`, `.fountain`, or engine narrative file off the main thread.
 func _worker_import_screenplay(
 	clean_path: String,
 	ext: String,
+	is_narrative: bool,
 	on_complete: Callable,
 	task_ref: Dictionary
 ) -> void:
-	var text: String = FileAccess.get_file_as_string(clean_path)
-	var fallback_title: String = (
-		clean_path.get_file().get_basename().replace("_", " ").strip_edges()
-	)
 	var parsed: Dictionary = {}
-	if ext == "fdx":
-		parsed = FdxCodecCls.parse_fdx(text, fallback_title)
+	if is_narrative:
+		parsed = NarrativeImporterCls.parse_for_screenplay(clean_path)
 	else:
-		parsed = ScreenplayModelCls.parse_fountain_import(text, fallback_title)
+		var text: String = FileAccess.get_file_as_string(clean_path)
+		var fallback_title: String = (
+			clean_path.get_file().get_basename().replace("_", " ").strip_edges()
+		)
+		if ext == "fdx":
+			parsed = FdxCodecCls.parse_fdx(text, fallback_title)
+		else:
+			parsed = ScreenplayModelCls.parse_fountain_import(text, fallback_title)
 	call_deferred(&"_finish_import_screenplay_async", parsed, on_complete, task_ref)
 
 
