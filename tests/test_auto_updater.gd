@@ -20,7 +20,10 @@ func _check(cond: bool, msg: String) -> void:
 func _initialize() -> void:
 	_test_release_asset_resolution()
 	_test_sha256_parsing_and_verification()
+	_test_manifest_signature_verification()
 	_test_zip_safe_extraction_and_zipslip()
+	_test_zip_extraction_bounds()
+	_test_os_payload_signature_guards()
 	_test_helper_scripts_and_install_dir()
 	print("Auto-updater tests: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
@@ -48,6 +51,11 @@ func _test_release_asset_resolution() -> void:
 				"name": "SHA256SUMS.txt",
 				"browser_download_url": base + "SHA256SUMS.txt",
 				"size": 512
+			},
+			{
+				"name": "SHA256SUMS.txt.sig",
+				"browser_download_url": base + "SHA256SUMS.txt.sig",
+				"size": 256
 			}
 		]
 	}
@@ -58,8 +66,9 @@ func _test_release_asset_resolution() -> void:
 		str(linux_res.get("state", "")) == "update_available"
 		and str(linux_res.get("asset_name", "")) == "KGB_Agent-v1.4.0-linux-x86_64.zip"
 		and str(linux_res.get("checksums_url", "")) == base + "SHA256SUMS.txt"
+		and str(linux_res.get("checksums_sig_url", "")) == base + "SHA256SUMS.txt.sig"
 		and int(linux_res.get("asset_size", 0)) == 84000000,
-		"evaluate_release_payload resolves Linux ZIP + SHA256SUMS.txt"
+		"evaluate_release_payload resolves Linux ZIP + SHA256SUMS.txt + SHA256SUMS.txt.sig"
 	)
 
 	var evil_payload: Dictionary = {
@@ -77,6 +86,11 @@ func _test_release_asset_resolution() -> void:
 				"name": "SHA256SUMS.txt",
 				"browser_download_url": "https://evil.example/SHA256SUMS.txt",
 				"size": 100
+			},
+			{
+				"name": "SHA256SUMS.txt.sig",
+				"browser_download_url": "https://evil.example/SHA256SUMS.txt.sig",
+				"size": 256
 			}
 		]
 	}
@@ -85,7 +99,8 @@ func _test_release_asset_resolution() -> void:
 	)
 	_check(
 		str(evil_res.get("asset_url", "")).is_empty()
-		and str(evil_res.get("checksums_url", "")).is_empty(),
+		and str(evil_res.get("checksums_url", "")).is_empty()
+		and str(evil_res.get("checksums_sig_url", "")).is_empty(),
 		"evaluate_release_payload rejects untrusted download domains"
 	)
 
@@ -130,6 +145,58 @@ func _test_sha256_parsing_and_verification() -> void:
 	UpdateInstallerCls.remove_dir_recursive(tmp_dir)
 
 
+func _test_manifest_signature_verification() -> void:
+	var crypto: Crypto = Crypto.new()
+	var active_key: CryptoKey = crypto.generate_rsa(2048)
+	var other_key: CryptoKey = crypto.generate_rsa(2048)
+	var active_pub: String = active_key.save_to_string(true)
+	var other_pub: String = other_key.save_to_string(true)
+	var manifest_bytes: PackedByteArray = (
+		"%s  KGB_Agent-v1.4.0-linux-x86_64.zip\n" % "a".repeat(64)
+	).to_utf8_buffer()
+	var hash_ctx: HashingContext = HashingContext.new()
+	hash_ctx.start(HashingContext.HASH_SHA256)
+	hash_ctx.update(manifest_bytes)
+	var digest: PackedByteArray = hash_ctx.finish()
+	var valid_sig: PackedByteArray = crypto.sign(
+		HashingContext.HASH_SHA256, digest, active_key
+	)
+
+	var pinned_single: Array[String] = [active_pub]
+	_check(
+		UpdateInstallerCls.verify_manifest_signature(manifest_bytes, valid_sig, pinned_single),
+		"verify_manifest_signature accepts valid RSA-SHA256 signature"
+	)
+	var pinned_rotated: Array[String] = [other_pub, active_pub]
+	_check(
+		UpdateInstallerCls.verify_manifest_signature(manifest_bytes, valid_sig, pinned_rotated),
+		"verify_manifest_signature supports pinned key rotation list"
+	)
+	var tampered_bytes: PackedByteArray = (
+		"%s  KGB_Agent-v1.4.0-linux-x86_64.zip\n" % "b".repeat(64)
+	).to_utf8_buffer()
+	_check(
+		not UpdateInstallerCls.verify_manifest_signature(tampered_bytes, valid_sig, pinned_single),
+		"verify_manifest_signature rejects tampered manifest bytes"
+	)
+	_check(
+		not UpdateInstallerCls.verify_manifest_signature(
+			manifest_bytes, PackedByteArray(), pinned_single
+		),
+		"verify_manifest_signature rejects missing/empty signature"
+	)
+	var wrong_keys: Array[String] = [other_pub]
+	_check(
+		not UpdateInstallerCls.verify_manifest_signature(manifest_bytes, valid_sig, wrong_keys),
+		"verify_manifest_signature rejects signature from unpinned key"
+	)
+	var empty_keys: Array[String] = []
+	_check(
+		not UpdateInstallerCls.verify_manifest_signature(manifest_bytes, valid_sig, empty_keys),
+		"verify_manifest_signature fails closed when pinned key list is empty"
+	)
+
+
 func _test_zip_safe_extraction_and_zipslip() -> void:
 	var tmp_dir: String = ProjectSettings.globalize_path("user://test_auto_updater_zip")
 	UpdateInstallerCls.remove_dir_recursive(tmp_dir)
@@ -170,6 +237,112 @@ func _test_zip_safe_extraction_and_zipslip() -> void:
 		"extract_zip_safe rejects ZipSlip traversal entries"
 	)
 	UpdateInstallerCls.remove_dir_recursive(tmp_dir)
+
+
+func _test_zip_extraction_bounds() -> void:
+	var tmp_dir: String = ProjectSettings.globalize_path("user://test_auto_updater_zip_bounds")
+	UpdateInstallerCls.remove_dir_recursive(tmp_dir)
+	DirAccess.make_dir_recursive_absolute(tmp_dir)
+
+	var many_zip: String = tmp_dir.path_join("many.zip")
+	var many_packer: ZIPPacker = ZIPPacker.new()
+	many_packer.open(many_zip)
+	for i: int in range(5):
+		many_packer.start_file("pkg/file_%d.txt" % i)
+		many_packer.write_file("ok".to_utf8_buffer())
+		many_packer.close_file()
+	many_packer.close()
+
+	var res_entries: Dictionary = UpdateInstallerCls.extract_zip_safe(
+		many_zip, tmp_dir.path_join("out_entries"), {"max_entries": 3}
+	)
+	_check(
+		not bool(res_entries.get("ok", true))
+		and str(res_entries.get("error", "")) == "zip_entry_limit",
+		"extract_zip_safe rejects ZIP exceeding max_entries cap"
+	)
+
+	var big_entry_zip: String = tmp_dir.path_join("big_entry.zip")
+	var big_packer: ZIPPacker = ZIPPacker.new()
+	big_packer.open(big_entry_zip)
+	big_packer.start_file("pkg/large.bin")
+	big_packer.write_file("x".repeat(256).to_utf8_buffer())
+	big_packer.close_file()
+	big_packer.close()
+
+	var res_entry_size: Dictionary = UpdateInstallerCls.extract_zip_safe(
+		big_entry_zip, tmp_dir.path_join("out_entry_size"), {"max_entry_bytes": 64}
+	)
+	_check(
+		not bool(res_entry_size.get("ok", true))
+		and str(res_entry_size.get("error", "")) == "zip_entry_too_large",
+		"extract_zip_safe rejects ZIP entry exceeding per-entry byte cap"
+	)
+
+	var multi_zip: String = tmp_dir.path_join("multi.zip")
+	var multi_packer: ZIPPacker = ZIPPacker.new()
+	multi_packer.open(multi_zip)
+	multi_packer.start_file("pkg/part1.bin")
+	multi_packer.write_file("a".repeat(60).to_utf8_buffer())
+	multi_packer.close_file()
+	multi_packer.start_file("pkg/part2.bin")
+	multi_packer.write_file("b".repeat(60).to_utf8_buffer())
+	multi_packer.close_file()
+	multi_packer.close()
+
+	var res_total_size: Dictionary = UpdateInstallerCls.extract_zip_safe(
+		multi_zip,
+		tmp_dir.path_join("out_total_size"),
+		{"max_entry_bytes": 80, "max_total_bytes": 100}
+	)
+	_check(
+		not bool(res_total_size.get("ok", true))
+		and str(res_total_size.get("error", "")) == "zip_total_too_large",
+		"extract_zip_safe rejects ZIP exceeding cumulative uncompressed byte cap"
+	)
+
+	var res_archive_size: Dictionary = UpdateInstallerCls.extract_zip_safe(
+		multi_zip, tmp_dir.path_join("out_archive_size"), {"max_archive_bytes": 64}
+	)
+	_check(
+		not bool(res_archive_size.get("ok", true))
+		and str(res_archive_size.get("error", "")) == "zip_archive_too_large",
+		"extract_zip_safe rejects ZIP exceeding max_archive_bytes cap"
+	)
+	UpdateInstallerCls.remove_dir_recursive(tmp_dir)
+
+
+func _test_os_payload_signature_guards() -> void:
+	var empty_res: Dictionary = UpdateInstallerCls.verify_extracted_payload_signature("", "Linux")
+	_check(
+		not bool(empty_res.get("ok", true))
+		and str(empty_res.get("error", "")) == "empty_payload_root",
+		"verify_extracted_payload_signature rejects empty payload root"
+	)
+	var unsup_res: Dictionary = UpdateInstallerCls.verify_extracted_payload_signature(
+		"/tmp", "Android"
+	)
+	_check(
+		not bool(unsup_res.get("ok", true))
+		and str(unsup_res.get("error", "")) == "unsupported_os",
+		"verify_extracted_payload_signature rejects unsupported OS"
+	)
+	var mac_missing: Dictionary = UpdateInstallerCls.verify_extracted_payload_signature(
+		"/tmp/nonexistent_kgb_agent.app", "macOS"
+	)
+	_check(
+		not bool(mac_missing.get("ok", true))
+		and str(mac_missing.get("error", "")) == "missing_macos_bundle",
+		"verify_extracted_payload_signature rejects missing macOS .app bundle"
+	)
+	var win_missing: Dictionary = UpdateInstallerCls.verify_extracted_payload_signature(
+		"/tmp/nonexistent_kgb_agent_win", "Windows"
+	)
+	_check(
+		not bool(win_missing.get("ok", true))
+		and str(win_missing.get("error", "")) == "missing_windows_exe",
+		"verify_extracted_payload_signature rejects missing Windows .exe"
+	)
 
 
 func _test_helper_scripts_and_install_dir() -> void:

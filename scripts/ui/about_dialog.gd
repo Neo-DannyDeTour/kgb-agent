@@ -211,7 +211,12 @@ func apply_install_error(error_code: String) -> void:
 	_install_update_btn.disabled = false
 	_install_update_btn.text = Loc.t("update_install_restart_btn")
 	_open_release_btn.visible = true
-	var is_hash_err: bool = error_code == "checksum_mismatch" or error_code == "checksum_missing"
+	var is_hash_err: bool = (
+		error_code == "checksum_mismatch"
+		or error_code == "checksum_missing"
+		or error_code == "signature_invalid"
+		or error_code == "os_signature_invalid"
+	)
 	_update_status_lbl.text = (
 		Loc.t("update_install_err_checksum") if is_hash_err else Loc.t("update_install_err_generic")
 	)
@@ -421,6 +426,7 @@ func _render_update_status() -> void:
 			bool(UpdateInstallerCls.can_self_update().get("ok", false))
 			and not str(_update_status.get("asset_url", "")).is_empty()
 			and not str(_update_status.get("checksums_url", "")).is_empty()
+			and not str(_update_status.get("checksums_sig_url", "")).is_empty()
 		)
 		_install_update_btn.visible = can_install
 		_install_update_btn.disabled = false
