@@ -112,13 +112,16 @@ theme_override_constants/margin_top = 6
 theme_override_constants/margin_right = 8
 theme_override_constants/margin_bottom = 6
 
-[node name="HeaderHBox" type="HBoxContainer" parent="RootVBox/TopBar/Margin"]
+[node name="HeaderHBox" type="HFlowContainer" parent="RootVBox/TopBar/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 4
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 4
 
-[node name="NavRow" type="HBoxContainer" parent="RootVBox/TopBar/Margin/HeaderHBox"]
+[node name="NavRow" type="HFlowContainer" parent="RootVBox/TopBar/Margin/HeaderHBox"]
 layout_mode = 2
-theme_override_constants/separation = 3
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 3
+theme_override_constants/v_separation = 4
 
 [node name="TabProjectsBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox/NavRow"]
 layout_mode = 2
@@ -229,13 +232,9 @@ theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_nav_pressed")
 toggle_mode = true
 text = "Settings"
 
-[node name="HeaderSpacer" type="Control" parent="RootVBox/TopBar/Margin/HeaderHBox"]
-layout_mode = 2
-size_flags_horizontal = 3
-mouse_filter = 2
-
 [node name="SplitViewBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox"]
 layout_mode = 2
+size_flags_vertical = 4
 theme_override_font_sizes/font_size = 13
 theme_override_styles/normal = SubResource("StyleBoxFlat_nav_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_nav_hover")
@@ -247,21 +246,25 @@ text = "Split"
 
 [node name="LangBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox"]
 layout_mode = 2
+size_flags_vertical = 4
 text = "Lang: EN"
 
 [node name="ShortcutsBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox"]
 custom_minimum_size = Vector2(28, 0)
 layout_mode = 2
+size_flags_vertical = 4
 tooltip_text = "Keyboard Shortcuts"
 text = "?"
 
 [node name="AboutBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox"]
 layout_mode = 2
+size_flags_vertical = 4
 tooltip_text = "About KGB Agent, Documentation, Updates & Feedback"
 text = "About"
 
 [node name="AiStatusBtn" type="Button" parent="RootVBox/TopBar/Margin/HeaderHBox"]
 layout_mode = 2
+size_flags_vertical = 4
 mouse_default_cursor_shape = 2
 theme_override_font_sizes/font_size = 12
 text = "● Ollama: Offline"

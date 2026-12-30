@@ -245,9 +245,15 @@ func _test_main_topbar_unclipped() -> void:
 
 	var root_vbox: Control = main_ui.get_node_or_null("RootVBox") as Control
 	var top_bar: Control = main_ui.get_node_or_null("RootVBox/TopBar") as Control
+	var header_box: Node = main_ui.get_node_or_null("RootVBox/TopBar/Margin/HeaderHBox")
+	var nav_row: Node = main_ui.get_node_or_null("RootVBox/TopBar/Margin/HeaderHBox/NavRow")
 	_check(
 		root_vbox != null and root_vbox.grow_vertical == Control.GROW_DIRECTION_END,
 		"Main.RootVBox.grow_vertical == Control.GROW_DIRECTION_END"
+	)
+	_check(
+		header_box is HFlowContainer and nav_row is HFlowContainer,
+		"Main TopBar HeaderHBox and NavRow are HFlowContainers"
 	)
 	_check(
 		main_ui.get_node_or_null("RootVBox/TopBar/Margin/HeaderHBox/AppTitle") == null
@@ -258,6 +264,66 @@ func _test_main_topbar_unclipped() -> void:
 		top_bar != null and top_bar.position.y >= 0.0 and root_vbox.position.y >= 0.0,
 		"Main TopBar stays unclipped (position.y >= 0) with ProjectsTab mounted"
 	)
+
+	var neighbors_ok: bool = nav_row != null and nav_row.get_child_count() == 9
+	if neighbors_ok:
+		for child: Node in nav_row.get_children():
+			if child is Button:
+				var btn: Button = child as Button
+				if btn.focus_neighbor_left.is_empty() or btn.focus_neighbor_right.is_empty():
+					neighbors_ok = false
+	_check(neighbors_ok, "NavRow keeps focus_neighbor_left/right across all 9 buttons")
+
+	var dpi_before: int = int(main_ui.get(&"_scale_bounds_apply_count"))
+	main_ui.notification(Node.NOTIFICATION_WM_DPI_CHANGE)
+	var dpi_after: int = int(main_ui.get(&"_scale_bounds_apply_count"))
+	var dpi_clamped: bool = bool(main_ui.get(&"_last_scale_bounds_clamped"))
+	_check(
+		dpi_after == dpi_before + 1 and not dpi_clamped,
+		"NOTIFICATION_WM_DPI_CHANGE triggers _apply_window_scale_and_bounds(false)"
+	)
+
+	var data_store: Node = root.get_node_or_null("DataStore")
+	var prev_lang: String = str(data_store.get(&"language")) if data_store != null else "en"
+	var topbar_cases: Array[Array] = [
+		["1440x860@125%", Vector2i(1152, 688)],
+		["1440x860@150%", Vector2i(960, 573)],
+		["1280x720@125%", Vector2i(1024, 576)],
+		["1280x720@150%", Vector2i(853, 480)],
+	]
+	for lang: String in ["en", "ru"]:
+		if data_store != null:
+			data_store.call(&"set_language", lang)
+		for tc: Array in topbar_cases:
+			var case_lbl: String = str(tc[0])
+			var vp_sz: Vector2i = tc[1] as Vector2i
+			root.size = vp_sz
+			await process_frame
+			await process_frame
+			var all_btns: Array[Button] = []
+			if nav_row != null:
+				for ch: Node in nav_row.get_children():
+					if ch is Button:
+						all_btns.append(ch as Button)
+			if header_box != null:
+				for ch: Node in header_box.get_children():
+					if ch is Button:
+						all_btns.append(ch as Button)
+			var all_inside: bool = all_btns.size() == 14
+			for b: Button in all_btns:
+				var r: Rect2 = b.get_global_rect()
+				if r.position.x < -1.0 or r.end.x > float(vp_sz.x) + 1.0 or r.size.x <= 0.0:
+					all_inside = false
+			_check(
+				all_inside and top_bar != null and top_bar.position.y >= 0.0,
+				"All 14 TopBar buttons fit inside %s logical viewport (%s)" % [
+					case_lbl, lang.to_upper()
+				]
+			)
+	if data_store != null:
+		data_store.call(&"set_language", prev_lang)
+	root.size = Vector2i(1280, 720)
+	await process_frame
 
 	main_ui.call(&"select_tab", 5)
 	await process_frame
@@ -305,6 +371,33 @@ func _test_window_and_scale_guardrails() -> void:
 			if item is float and is_equal_approx(float(item), 1.5):
 				has_150 = true
 	_check(has_150, "AISettingsTab.UI_SCALE_PRESETS still includes 1.50")
+
+	var min_1x: Variant = main_gd.call(&"compute_responsive_min_size", Vector2i(1366, 768))
+	var min_2560_15: Variant = main_gd.call(
+		&"compute_responsive_min_size", Vector2i(2560, 1440), 1.5
+	)
+	var min_1920_15: Variant = main_gd.call(
+		&"compute_responsive_min_size", Vector2i(1920, 1080), 1.5
+	)
+	var min_1440_125: Variant = main_gd.call(
+		&"compute_responsive_min_size", Vector2i(1440, 860), 1.25
+	)
+	_check(
+		min_1x is Vector2i and Vector2i(min_1x) == Vector2i(1200, 691),
+		"compute_responsive_min_size(1366x768) defaults to 1.0x and clamps to 90%"
+	)
+	_check(
+		min_2560_15 is Vector2i and Vector2i(min_2560_15) == Vector2i(1800, 1110),
+		"compute_responsive_min_size(2560x1440, 1.5) scales BASE_MIN_WINDOW_SIZE by 1.5x"
+	)
+	_check(
+		min_1920_15 is Vector2i and Vector2i(min_1920_15) == Vector2i(1728, 972),
+		"compute_responsive_min_size(1920x1080, 1.5) clamps scaled min_size to 90% usable"
+	)
+	_check(
+		min_1440_125 is Vector2i and Vector2i(min_1440_125) == Vector2i(1296, 774),
+		"compute_responsive_min_size(1440x860, 1.25) clamps scaled min_size to 90% usable"
+	)
 
 
 ## Records assertion result and prints failure details.

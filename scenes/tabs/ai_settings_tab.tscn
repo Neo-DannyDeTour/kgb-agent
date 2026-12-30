@@ -76,7 +76,7 @@ size_flags_horizontal = 3
 text = "Active: Offline / Manual (No AI)"
 horizontal_alignment = 2
 
-[node name="SplitRow" type="HBoxContainer" parent="MainScroll/MainVBox"]
+[node name="SplitRow" type="BoxContainer" parent="MainScroll/MainVBox"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -102,15 +102,17 @@ layout_mode = 2
 text = "Probing hardware..."
 autowrap_mode = 3
 
-[node name="OllamaUrlRow" type="HBoxContainer" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox"]
+[node name="OllamaUrlRow" type="HFlowContainer" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 4
 
 [node name="OllamaUrlLbl" type="Label" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/OllamaUrlRow"]
 layout_mode = 2
 text = "Server URL:"
 
 [node name="OllamaUrlEdit" type="LineEdit" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/OllamaUrlRow"]
+custom_minimum_size = Vector2(180, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 placeholder_text = "http://127.0.0.1:11434"
@@ -179,6 +181,7 @@ text = "Evict VRAM (keep_alive: 0)"
 layout_mode = 2
 button_pressed = true
 text = "Enable Thinking (Reasoning Models)"
+autowrap_mode = 3
 
 [node name="ContextRow" type="HFlowContainer" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox"]
 layout_mode = 2
@@ -205,11 +208,13 @@ step = 1024.0
 value = 8192.0
 rounded = true
 
-[node name="CustomPullRow" type="HBoxContainer" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox"]
+[node name="CustomPullRow" type="HFlowContainer" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 4
 
 [node name="CustomPullEdit" type="LineEdit" parent="MainScroll/MainVBox/SplitRow/OllamaPanel/OllamaVBox/CustomPullRow"]
+custom_minimum_size = Vector2(180, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 placeholder_text = "Custom Ollama tag (e.g. llama3.1:8b or qwen2.5:14b)..."
@@ -274,11 +279,13 @@ layout_mode = 2
 text = "API Key (encrypted in user://secrets.cfg, or set env var):"
 autowrap_mode = 3
 
-[node name="ApiKeyRow" type="HBoxContainer" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox"]
+[node name="ApiKeyRow" type="HFlowContainer" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 4
 
 [node name="ApiKeyEdit" type="LineEdit" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox/ApiKeyRow"]
+custom_minimum_size = Vector2(160, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 placeholder_text = "AIza..."
@@ -297,11 +304,13 @@ text = "Save Key"
 layout_mode = 2
 text = "Model Preset:"
 
-[node name="PresetRow" type="HBoxContainer" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox"]
+[node name="PresetRow" type="HFlowContainer" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 4
 
 [node name="PresetOption" type="OptionButton" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox/PresetRow"]
+custom_minimum_size = Vector2(160, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 clip_text = true
@@ -316,11 +325,13 @@ text = "Fetch Models"
 layout_mode = 2
 text = "Or Custom Model ID:"
 
-[node name="CustomModelRow" type="HBoxContainer" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox"]
+[node name="CustomModelRow" type="HFlowContainer" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 4
 
 [node name="CustomModelEdit" type="LineEdit" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox/CustomModelRow"]
+custom_minimum_size = Vector2(160, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 placeholder_text = "e.g. gemini-2.5-flash"
@@ -329,15 +340,17 @@ placeholder_text = "e.g. gemini-2.5-flash"
 layout_mode = 2
 text = "Use ID"
 
-[node name="TestRow" type="HBoxContainer" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox"]
+[node name="TestRow" type="HFlowContainer" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 4
 
 [node name="TestGeminiBtn" type="Button" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox/TestRow"]
 layout_mode = 2
 text = "Test Connection"
 
 [node name="TestStatusLabel" type="Label" parent="MainScroll/MainVBox/SplitRow/CloudTabs/Gemini/GeminiVBox/TestRow"]
+custom_minimum_size = Vector2(140, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Not tested."
@@ -450,9 +463,11 @@ layout_mode = 2
 text = "Version: v1.2.0"
 
 [node name="AutoUpdateCheck" type="CheckBox" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox/AppInfoRow"]
+custom_minimum_size = Vector2(200, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Check for updates on startup (opt-in)"
+autowrap_mode = 3
 
 [node name="AboutHelpBtn" type="Button" parent="MainScroll/MainVBox/GeneralPanel/GeneralVBox/AppInfoRow"]
 layout_mode = 2

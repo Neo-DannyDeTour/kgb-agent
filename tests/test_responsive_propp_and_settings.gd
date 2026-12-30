@@ -207,9 +207,23 @@ func _test_ai_settings_wrapping_and_dropdowns(holder: Control, data_store: Node)
 	await process_frame
 
 	var main_scroll: ScrollContainer = tab.get_node_or_null("MainScroll") as ScrollContainer
+	var split_row: BoxContainer = (
+		tab.get_node_or_null("MainScroll/MainVBox/SplitRow") as BoxContainer
+	)
+	var ollama_panel: Control = tab.get_node_or_null(
+		"MainScroll/MainVBox/SplitRow/OllamaPanel"
+	) as Control
+	var cloud_tabs: TabContainer = tab.get_node_or_null(
+		"MainScroll/MainVBox/SplitRow/CloudTabs"
+	) as TabContainer
 	var export_row: Node = tab.find_child("ExportDirRow", true, false)
 	var scale_row: Node = tab.find_child("DisplayScaleRow", true, false)
 	var info_row: Node = tab.find_child("AppInfoRow", true, false)
+	var ollama_url_row: Node = tab.find_child("OllamaUrlRow", true, false)
+	var custom_pull_row: Node = tab.find_child("CustomPullRow", true, false)
+	var api_key_row: Node = tab.find_child("ApiKeyRow", true, false)
+	var ollama_think_chk: CheckBox = tab.find_child("OllamaThinkCheck", true, false) as CheckBox
+	var auto_update_chk: CheckBox = tab.find_child("AutoUpdateCheck", true, false) as CheckBox
 	var export_edit: LineEdit = tab.find_child("ExportDirEdit", true, false) as LineEdit
 	_check(
 		main_scroll != null
@@ -217,10 +231,27 @@ func _test_ai_settings_wrapping_and_dropdowns(holder: Control, data_store: Node)
 		"AISettingsTab MainScroll keeps horizontal_scroll_mode = 0"
 	)
 	_check(
+		split_row != null and ollama_panel != null and cloud_tabs != null,
+		"AISettingsTab SplitRow is BoxContainer with OllamaPanel and CloudTabs"
+	)
+	_check(
 		export_row is HFlowContainer
 		and scale_row is HFlowContainer
 		and info_row is HFlowContainer,
 		"ExportDirRow, DisplayScaleRow, and AppInfoRow are HFlowContainers"
+	)
+	_check(
+		ollama_url_row is HFlowContainer
+		and custom_pull_row is HFlowContainer
+		and api_key_row is HFlowContainer,
+		"OllamaUrlRow, CustomPullRow, and ApiKeyRow are HFlowContainers"
+	)
+	_check(
+		ollama_think_chk != null
+		and ollama_think_chk.autowrap_mode == TextServer.AUTOWRAP_WORD_SMART
+		and auto_update_chk != null
+		and auto_update_chk.autowrap_mode == TextServer.AUTOWRAP_WORD_SMART,
+		"OllamaThinkCheck and AutoUpdateCheck enable AUTOWRAP_WORD_SMART"
 	)
 	_check(
 		export_edit != null
@@ -234,24 +265,76 @@ func _test_ai_settings_wrapping_and_dropdowns(holder: Control, data_store: Node)
 	var glass_chk: Control = tab.find_child("GlassModeCheck", true, false) as Control
 	var about_btn: Control = tab.find_child("AboutHelpBtn", true, false) as Control
 	var reset_dir_btn: Control = tab.find_child("ResetExportDirBtn", true, false) as Control
+	var save_url_btn: Control = tab.find_child("SaveOllamaUrlBtn", true, false) as Control
+	var cancel_pull_btn: Control = tab.find_child("CancelPullBtn", true, false) as Control
+	var save_key_btn: Control = tab.find_child("SaveKeyBtn", true, false) as Control
 
 	for lang: String in ["en", "ru"]:
 		if data_store != null:
 			data_store.set(&"language", lang)
 		tab.call(&"_apply_localization")
-		holder.size = Vector2(800.0, 740.0)
-		await process_frame
-		await process_frame
+		for narrow_w: float in [680.0, 800.0, 853.0]:
+			holder.size = Vector2(narrow_w, 740.0)
+			await process_frame
+			await process_frame
+			await process_frame
 
-		var scroll_right: float = main_scroll.get_global_rect().end.x
-		var controls_fit: bool = (
-			glass_chk != null and glass_chk.get_global_rect().end.x <= scroll_right + 1.0
-			and about_btn != null and about_btn.get_global_rect().end.x <= scroll_right + 1.0
-			and reset_dir_btn != null and reset_dir_btn.get_global_rect().end.x <= scroll_right + 1.0
-		)
+			var scroll_right: float = main_scroll.get_global_rect().end.x
+			var stacked_ok: bool = (
+				split_row != null
+				and split_row.vertical
+				and (
+					cloud_tabs.get_global_rect().position.y
+					>= ollama_panel.get_global_rect().end.y - 1.0
+				)
+			)
+			_check(
+				stacked_ok,
+				"SplitRow stacks OllamaPanel above CloudTabs at %.0fpx (%s)" % [
+					narrow_w, lang.to_upper()
+				]
+			)
+			var all_cloud_fit: bool = true
+			for ct_idx: int in range(cloud_tabs.get_tab_count()):
+				cloud_tabs.current_tab = ct_idx
+				await process_frame
+				if cloud_tabs.get_global_rect().end.x > scroll_right + 1.0:
+					all_cloud_fit = false
+			cloud_tabs.current_tab = 0
+			await process_frame
+			var controls_fit: bool = (
+				all_cloud_fit
+				and ollama_panel.get_global_rect().end.x <= scroll_right + 1.0
+				and save_url_btn != null
+				and save_url_btn.get_global_rect().end.x <= scroll_right + 1.0
+				and cancel_pull_btn != null
+				and cancel_pull_btn.get_global_rect().end.x <= scroll_right + 1.0
+				and save_key_btn != null
+				and save_key_btn.get_global_rect().end.x <= scroll_right + 1.0
+				and glass_chk != null and glass_chk.get_global_rect().end.x <= scroll_right + 1.0
+				and about_btn != null and about_btn.get_global_rect().end.x <= scroll_right + 1.0
+				and reset_dir_btn != null
+				and reset_dir_btn.get_global_rect().end.x <= scroll_right + 1.0
+			)
+			_check(
+				controls_fit,
+				"AI Settings Ollama, Cloud, and General controls fit at %.0fpx (%s)" % [
+					narrow_w, lang.to_upper()
+				]
+			)
+
+		holder.size = Vector2(960.0, 740.0)
+		await process_frame
+		await process_frame
+		await process_frame
+		var wide_scroll_right: float = main_scroll.get_global_rect().end.x
 		_check(
-			controls_fit,
-			"AI Settings General controls fit inside 800px logical width (%s)" % lang.to_upper()
+			split_row != null
+			and not split_row.vertical
+			and is_equal_approx(ollama_panel.size_flags_stretch_ratio, 0.56)
+			and is_equal_approx(cloud_tabs.size_flags_stretch_ratio, 0.44)
+			and cloud_tabs.get_global_rect().end.x <= wide_scroll_right + 1.0,
+			"SplitRow restores 0.56/0.44 side-by-side layout at 960px (%s)" % lang.to_upper()
 		)
 
 		var opts_ok: bool = true

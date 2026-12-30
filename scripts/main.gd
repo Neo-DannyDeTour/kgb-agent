@@ -112,6 +112,9 @@ var _pending_split_ratio: float = 0.55
 var _has_pending_split_ratio: bool = false
 var _glass_backdrop_tex: GradientTexture2D = null
 var _glass_mode_applied: bool = false
+var _last_screen_idx: int = -1
+var _scale_bounds_apply_count: int = 0
+var _last_scale_bounds_clamped: bool = false
 
 ## Optional gradient backdrop shown behind frosted surfaces when Glass Mode is enabled.
 @onready var _bg_gradient_rect: TextureRect = $BgGradientRect
@@ -120,7 +123,7 @@ var _glass_mode_applied: bool = false
 @onready var _top_bar: PanelContainer = $RootVBox/TopBar
 
 ## Top bar navigation container.
-@onready var _nav_row: HBoxContainer = $RootVBox/TopBar/Margin/HeaderHBox/NavRow
+@onready var _nav_row: HFlowContainer = $RootVBox/TopBar/Margin/HeaderHBox/NavRow
 
 ## Split View toggle button in the top bar.
 @onready var _split_btn: Button = $RootVBox/TopBar/Margin/HeaderHBox/SplitViewBtn
@@ -255,10 +258,18 @@ func _exit_tree() -> void:
 		Events.update_check_completed.disconnect(_on_update_check_completed)
 
 
-## Flushes pending split divider ratio changes before application window shutdown.
+## Flushes split divider ratio on shutdown and reapplies scaling on DPI/screen changes.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		_flush_pending_split_ratio()
+	elif what == NOTIFICATION_WM_DPI_CHANGE:
+		if is_node_ready():
+			_apply_window_scale_and_bounds(false)
+	elif what == NOTIFICATION_WM_WINDOW_FOCUS_IN:
+		if is_node_ready() and DisplayServer.get_name() != "headless":
+			var win: Window = get_window()
+			if win != null and win.current_screen != _last_screen_idx:
+				_apply_window_scale_and_bounds(false)
 
 
 ## Routes unhandled key presses through the modal guard, split toggle, and InputMap dispatcher.
@@ -432,13 +443,23 @@ static func compute_effective_scale(
 	return clampf(os_scale * user_scale, MIN_CONTENT_SCALE, MAX_CONTENT_SCALE)
 
 
-## Computes responsive window min_size clamped to 90% of `usable_size`.
-static func compute_responsive_min_size(usable_size: Vector2i) -> Vector2i:
+## Computes physical window min_size scaled by `content_scale` and clamped to 90% usable.
+static func compute_responsive_min_size(
+	usable_size: Vector2i,
+	content_scale: float = 1.0
+) -> Vector2i:
+	var eff_scale: float = (
+		clampf(content_scale, MIN_CONTENT_SCALE, MAX_CONTENT_SCALE)
+		if content_scale > 0.0
+		else 1.0
+	)
+	var target_w: int = int(roundf(float(BASE_MIN_WINDOW_SIZE.x) * eff_scale))
+	var target_h: int = int(roundf(float(BASE_MIN_WINDOW_SIZE.y) * eff_scale))
 	if usable_size.x <= 0 or usable_size.y <= 0:
-		return BASE_MIN_WINDOW_SIZE
+		return Vector2i(target_w, target_h)
 	var max_w: int = int(floorf(float(usable_size.x) * MAX_MIN_SIZE_SCREEN_RATIO))
 	var max_h: int = int(floorf(float(usable_size.y) * MAX_MIN_SIZE_SCREEN_RATIO))
-	return Vector2i(mini(BASE_MIN_WINDOW_SIZE.x, max_w), mini(BASE_MIN_WINDOW_SIZE.y, max_h))
+	return Vector2i(mini(target_w, max_w), mini(target_h, max_h))
 
 
 ## Switches the active workspace tab, mounting it lazily on first visit, and updates nav buttons.
@@ -950,19 +971,23 @@ func _on_ui_scale_changed(_scale_factor: float) -> void:
 
 ## Applies OS DPI * user scale to Window.content_scale_factor and clamps window bounds.
 func _apply_window_scale_and_bounds(clamp_current_size: bool) -> void:
+	_scale_bounds_apply_count += 1
+	_last_scale_bounds_clamped = clamp_current_size
 	if DisplayServer.get_name() == "headless":
 		return
 	var win: Window = get_window()
 	if win == null:
 		return
 	var screen_idx: int = win.current_screen
+	_last_screen_idx = screen_idx
 	var screen_scale: float = DisplayServer.screen_get_scale(screen_idx)
 	var screen_dpi: int = DisplayServer.screen_get_dpi(screen_idx)
-	win.content_scale_factor = compute_effective_scale(
+	var effective_scale: float = compute_effective_scale(
 		screen_scale, screen_dpi, DataStore.ui_scale
 	)
+	win.content_scale_factor = effective_scale
 	var usable: Rect2i = DisplayServer.screen_get_usable_rect(screen_idx)
-	win.min_size = compute_responsive_min_size(usable.size)
+	win.min_size = compute_responsive_min_size(usable.size, effective_scale)
 	if clamp_current_size:
 		if usable.size.x > 0 and usable.size.y > 0:
 			if win.size.x > usable.size.x or win.size.y > usable.size.y:
