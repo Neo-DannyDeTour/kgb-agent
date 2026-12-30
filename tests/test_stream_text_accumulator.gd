@@ -33,6 +33,7 @@ func _process(_delta: float) -> bool:
 	_bench_and_verify_gemini_interleaved()
 	_bench_and_verify_claude_client()
 	_bench_and_verify_beat_studio_tab()
+	_bench_and_verify_beat_studio_recap()
 	_bench_and_verify_screenplay_tab()
 	print("=== Summary: %d passed, %d failed ===" % [_passes, _failures])
 	quit(0 if _failures == 0 else 1)
@@ -290,14 +291,36 @@ func _bench_beat_studio_once(count: int) -> Dictionary:
 	var packed: PackedScene = ResourceLoader.load("res://scenes/tabs/beat_studio_tab.tscn")
 	var tab: Node = packed.instantiate()
 	root.add_child(tab)
+	var story_out: TextEdit = tab.find_child("StoryOutput", true, false) as TextEdit
+	var flush_timer: Timer = tab.get(&"_ai_flush_timer") as Timer
+	if story_out != null:
+		story_out.text = ""
 	tab.set(&"_owns_ai_stream", true)
+	tab.set(&"_ai_stream_mode", "story")
 	tab.set(&"_story_text", "")
+	tab.set(&"_ai_pending_tokens", "")
 	var t0: int = Time.get_ticks_usec()
 	for i: int in range(count):
 		tab.call(&"_on_token_received", TOKEN_PIECE)
+	var batched_before_flush: bool = (
+		story_out != null
+		and story_out.text.is_empty()
+		and flush_timer != null
+		and not flush_timer.is_stopped()
+	)
+	tab.call(&"_flush_pending_ai_tokens")
 	var full: String = str(tab.get(&"_story_text"))
 	var ms: float = float(Time.get_ticks_usec() - t0) / 1000.0
-	var ok: bool = full == TOKEN_PIECE.repeat(count)
+	var expected: String = TOKEN_PIECE.repeat(count)
+	var ok: bool = (
+		batched_before_flush
+		and full == expected
+		and story_out != null
+		and story_out.text == expected
+		and str(tab.get(&"_ai_pending_tokens")).is_empty()
+		and flush_timer != null
+		and flush_timer.is_stopped()
+	)
 	tab.set(&"_story_text", "")
 	var cleared_ok: bool = str(tab.get(&"_story_text")).is_empty()
 	root.remove_child(tab)
@@ -310,9 +333,64 @@ func _bench_and_verify_beat_studio_tab() -> void:
 	var r_large: Dictionary = _bench_beat_studio_once(LARGE_TOKEN_COUNT)
 	_check(
 		bool(r_small["ok"]) and bool(r_large["ok"]),
-		"BeatStudioTab output & get/set contract match at 4000 and 8192 batches"
+		"BeatStudioTab story batching & get/set contract match at 4000 and 8192 tokens"
 	)
-	_check_linear_scaling("BeatStudioTab", float(r_small["ms"]), float(r_large["ms"]))
+	_check_linear_scaling("BeatStudioTab(story)", float(r_small["ms"]), float(r_large["ms"]))
+
+
+func _bench_beat_studio_recap_once(count: int) -> Dictionary:
+	var packed: PackedScene = ResourceLoader.load("res://scenes/tabs/beat_studio_tab.tscn")
+	var tab: Node = packed.instantiate()
+	root.add_child(tab)
+	var cont_ui: Dictionary = tab.get(&"_continuity_ui") as Dictionary
+	var recap_edit: TextEdit = cont_ui.get("recap_edit") as TextEdit
+	var flush_timer: Timer = tab.get(&"_ai_flush_timer") as Timer
+	var ch: Dictionary = tab.call(&"_get_active_chapter")
+	var ch_id: String = str(ch.get("id", ""))
+	if recap_edit != null:
+		recap_edit.text = ""
+	tab.set(&"_owns_ai_stream", true)
+	tab.set(&"_ai_stream_mode", "recap")
+	tab.set(&"_recap_stream_chapter_id", ch_id)
+	tab.set(&"_recap_stream_buffer", "")
+	tab.set(&"_ai_pending_tokens", "")
+	var t0: int = Time.get_ticks_usec()
+	for i: int in range(count):
+		tab.call(&"_on_token_received", TOKEN_PIECE)
+	var batched_before_flush: bool = (
+		recap_edit != null
+		and recap_edit.text.is_empty()
+		and flush_timer != null
+		and not flush_timer.is_stopped()
+	)
+	tab.call(&"_flush_pending_ai_tokens")
+	var full: String = str(tab.get(&"_recap_stream_buffer"))
+	var ms: float = float(Time.get_ticks_usec() - t0) / 1000.0
+	var expected: String = TOKEN_PIECE.repeat(count)
+	var ok: bool = (
+		batched_before_flush
+		and full == expected
+		and recap_edit != null
+		and recap_edit.text == expected
+		and str(tab.get(&"_ai_pending_tokens")).is_empty()
+		and flush_timer != null
+		and flush_timer.is_stopped()
+	)
+	tab.set(&"_recap_stream_buffer", "")
+	var cleared_ok: bool = str(tab.get(&"_recap_stream_buffer")).is_empty()
+	root.remove_child(tab)
+	tab.free()
+	return {"ms": ms, "ok": ok and cleared_ok}
+
+
+func _bench_and_verify_beat_studio_recap() -> void:
+	var r_small: Dictionary = _bench_beat_studio_recap_once(SMALL_TOKEN_COUNT)
+	var r_large: Dictionary = _bench_beat_studio_recap_once(LARGE_TOKEN_COUNT)
+	_check(
+		bool(r_small["ok"]) and bool(r_large["ok"]),
+		"BeatStudioTab recap batching & get/set contract match at 4000 and 8192 tokens"
+	)
+	_check_linear_scaling("BeatStudioTab(recap)", float(r_small["ms"]), float(r_large["ms"]))
 
 
 func _bench_screenplay_once(count: int) -> Dictionary:

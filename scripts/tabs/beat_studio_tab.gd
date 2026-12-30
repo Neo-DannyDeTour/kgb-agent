@@ -35,6 +35,7 @@ const StreamTextBufferCls = preload("res://scripts/ai/stream_text_buffer.gd")
 const PostGenExtractorCls = preload("res://scripts/data/post_gen_extractor.gd")
 const PostGenReviewDialogCls = preload("res://scripts/ui/post_gen_review_dialog.gd")
 const STORY_EDIT_DEBOUNCE_SEC: float = 0.6
+const AI_FLUSH_INTERVAL_SEC: float = 0.06
 
 var _project: Dictionary = {}
 var _active_stage: int = 0
@@ -47,6 +48,7 @@ var _story_text: String:
 var _loading_story_ui: bool = false
 var _story_dirty: bool = false
 var _story_edit_timer: Timer = null
+var _ai_flush_timer: Timer = null
 var _story_stream_snapshot: String = ""
 var _has_stream_snapshot: bool = false
 var _showing_pitch_output: bool = false
@@ -62,7 +64,18 @@ var _deferred_reload_sources: Dictionary = {}
 var _owns_ai_stream: bool = false
 var _ai_stream_mode: String = ""
 var _recap_stream_chapter_id: String = ""
-var _recap_stream_buffer: String = ""
+var _recap_stream_buf: StreamTextBufferCls = StreamTextBufferCls.new()
+var _recap_stream_buffer: String:
+	get:
+		return _recap_stream_buf.to_text()
+	set(value):
+		_recap_stream_buf.set_text(value)
+var _ai_pending_tokens_buf: StreamTextBufferCls = StreamTextBufferCls.new()
+var _ai_pending_tokens: String:
+	get:
+		return _ai_pending_tokens_buf.to_text()
+	set(value):
+		_ai_pending_tokens_buf.set_text(value)
 var _continuity_ui: Dictionary = {}
 var _repair_stream_active: bool = false
 var _repair_backup_text: String = ""
@@ -175,6 +188,11 @@ func _ready() -> void:
 	_story_edit_timer.wait_time = STORY_EDIT_DEBOUNCE_SEC
 	_story_edit_timer.timeout.connect(_commit_story_edit)
 	add_child(_story_edit_timer)
+	_ai_flush_timer = Timer.new()
+	_ai_flush_timer.one_shot = true
+	_ai_flush_timer.wait_time = AI_FLUSH_INTERVAL_SEC
+	_ai_flush_timer.timeout.connect(_flush_pending_ai_tokens)
+	add_child(_ai_flush_timer)
 	_build_dialogs()
 	_propp_ui = ProppStudioHelperCls.build_stage2_propp_ui(
 		_stage2_pane.get_node("Stage2Scroll/Stage2Form") as VBoxContainer,
@@ -215,6 +233,7 @@ func _exit_tree() -> void:
 	BeatMatrixCellCls.clear_kb_drag_payload_listener(_on_kb_drag_payload_changed)
 	if _story_edit_timer != null:
 		_story_edit_timer.stop()
+	_clear_pending_ai_tokens()
 	_deferred_reload_queued = false
 	_deferred_reload_project_id = ""
 	_deferred_reload_sources.clear()
@@ -1363,7 +1382,8 @@ func _on_summarize_recap_pressed() -> void:
 		_status_label.text = Loc.t("status_recap_empty_source")
 		return
 	_recap_stream_chapter_id = str(ch.get("id", ""))
-	_recap_stream_buffer = ""
+	_recap_stream_buf.clear()
+	_clear_pending_ai_tokens()
 	_status_label.text = Loc.t("streaming_lbl")
 	AIBackend.summarize_chapter_recap(ch, _get_bible(), seq_rows, DataStore.language)
 func _on_strict_lore_toggled(pressed: bool) -> void:
@@ -1515,6 +1535,7 @@ func _on_start_writing_pressed() -> void:
 
 ## Aborts active AI stream or copies Narrative Output text to clipboard.
 func _on_stop_pressed() -> void:
+	_clear_pending_ai_tokens()
 	_owns_ai_stream = false
 	_ai_stream_mode = ""
 	ChapterContinuityUICls.set_streaming_state(_continuity_ui, false)
@@ -1610,9 +1631,16 @@ func _on_generation_started(mode: String) -> void:
 	)
 	if not _owns_ai_stream:
 		return
+	_clear_pending_ai_tokens()
 	_story_output.editable = false
 	_truncation_warning = ""
-	if mode != "recap":
+	if mode == "recap":
+		_recap_stream_buf.clear()
+		var recap_edit: TextEdit = _continuity_ui.get("recap_edit") as TextEdit
+		var active_id: String = str(_get_active_chapter().get("id", ""))
+		if recap_edit != null and active_id == _recap_stream_chapter_id:
+			recap_edit.text = ""
+	else:
 		_set_story_output_text("")
 	_stop_btn.disabled = false
 	_diag_panel.set_ai_busy(true)
@@ -1626,20 +1654,46 @@ func _on_thinking_started(_model_name: String) -> void:
 	_status_label.text = Loc.t("thinking_lbl")
 	_metrics_label.text = Loc.t("thinking_lbl")
 func _on_token_received(token: String) -> void:
-	if not _owns_ai_stream:
+	if not _owns_ai_stream or token.is_empty():
 		return
 	if _ai_stream_mode == "recap":
-		_recap_stream_buffer += token
-		var recap_edit: TextEdit = _continuity_ui.get("recap_edit") as TextEdit
-		var active_id: String = str(_get_active_chapter().get("id", ""))
-		if recap_edit != null and active_id == _recap_stream_chapter_id:
-			recap_edit.text = _recap_stream_buffer
+		if _recap_stream_buf.is_empty():
+			_status_label.text = Loc.t("streaming_lbl")
+			_metrics_label.text = Loc.t("streaming_lbl")
+		_recap_stream_buf.append(token)
+		_ai_pending_tokens_buf.append(token)
+		if _ai_flush_timer != null and _ai_flush_timer.is_stopped():
+			_ai_flush_timer.start()
 		return
 	if _story_text_buf.is_empty():
 		_status_label.text = Loc.t("streaming_lbl")
 		_metrics_label.text = Loc.t("streaming_lbl")
 	_story_text_buf.append(token)
-	_append_story_output_token(token)
+	_ai_pending_tokens_buf.append(token)
+	if _ai_flush_timer != null and _ai_flush_timer.is_stopped():
+		_ai_flush_timer.start()
+## Stops the AI batch flush timer and discards any pending un-flushed token delta.
+func _clear_pending_ai_tokens() -> void:
+	if _ai_flush_timer != null:
+		_ai_flush_timer.stop()
+	_ai_pending_tokens_buf.clear()
+## Flushes coalesced streamed AI tokens into the active story or recap TextEdit.
+func _flush_pending_ai_tokens() -> void:
+	if _ai_flush_timer != null:
+		_ai_flush_timer.stop()
+	if _ai_pending_tokens_buf.is_empty():
+		return
+	var delta: String = _ai_pending_tokens_buf.take_text()
+	if delta.is_empty():
+		return
+	if _ai_stream_mode == "recap":
+		var recap_edit: TextEdit = _continuity_ui.get("recap_edit") as TextEdit
+		var active_id: String = str(_get_active_chapter().get("id", ""))
+		if recap_edit != null and active_id == _recap_stream_chapter_id:
+			var last_line: int = maxi(0, recap_edit.get_line_count() - 1)
+			recap_edit.insert_text(delta, last_line, recap_edit.get_line(last_line).length())
+		return
+	_append_story_output_token(delta)
 func _on_generation_truncated(_provider: String, stop_reason: String, max_tokens: int) -> void:
 	if not _owns_ai_stream:
 		return
@@ -1649,6 +1703,7 @@ func _on_generation_truncated(_provider: String, stop_reason: String, max_tokens
 func _on_generation_finished(full_response: String) -> void:
 	if not _owns_ai_stream:
 		return
+	_flush_pending_ai_tokens()
 	var finished_mode: String = _ai_stream_mode
 	_owns_ai_stream = false
 	_ai_stream_mode = ""
@@ -1666,13 +1721,14 @@ func _on_generation_finished(full_response: String) -> void:
 		_open_settings_btn.visible = false
 	ChapterContinuityUICls.set_streaming_state(_continuity_ui, false)
 	if finished_mode == "recap":
+		var recap_raw: String = _recap_stream_buf.to_text()
 		var final_recap: String = DiagnosticsPanelCls.strip_think_blocks(
-			_recap_stream_buffer if not _recap_stream_buffer.is_empty() else full_response
+			recap_raw if not recap_raw.is_empty() else full_response
 		).strip_edges()
 		if str(_get_active_chapter().get("id", "")) == _recap_stream_chapter_id:
 			_get_active_chapter()["continuity_summary"] = final_recap
 			var recap_edit: TextEdit = _continuity_ui.get("recap_edit") as TextEdit
-			if recap_edit != null:
+			if recap_edit != null and recap_edit.text != final_recap:
 				recap_edit.text = final_recap
 		_status_label.text = Loc.t("status_recap_done")
 		_save_active_project(false, "AI summarize chapter recap")
@@ -1779,6 +1835,7 @@ func _on_fix_story_with_ai_pressed() -> void:
 func _on_generation_error(error_message: String) -> void:
 	if not _owns_ai_stream:
 		return
+	_clear_pending_ai_tokens()
 	_owns_ai_stream = false
 	_ai_stream_mode = ""
 	_stop_btn.disabled = true

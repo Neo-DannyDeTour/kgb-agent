@@ -2292,6 +2292,7 @@ static func _test_scene_invariants_v21(root: Node, check_fn: Callable) -> void:
 			bs.set(&"_owns_ai_stream", true)
 			bs.set(&"_story_text", "")
 			bs.call(&"_on_token_received", bb_payload)
+			bs.call(&"_flush_pending_ai_tokens")
 			bs.set(&"_owns_ai_stream", false)
 			parsed_txt = story_out.text
 		check_fn.call(
