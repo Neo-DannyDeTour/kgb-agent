@@ -85,6 +85,9 @@ static var _style_open: StyleBoxFlat = null
 static var _style_del_normal: StyleBoxFlat = null
 static var _style_del_hover: StyleBoxFlat = null
 static var _style_del_pressed: StyleBoxFlat = null
+static var _style_del_focus: StyleBoxFlat = null
+static var _icon_open: ImageTexture = null
+static var _icon_delete: ImageTexture = null
 
 ## Card owning chapter ID.
 var chapter_id: String = ""
@@ -209,6 +212,48 @@ static func _ensure_shared_styles() -> void:
 	_style_del_normal = ThemeBuilderCls.make_flat_box(DELETE_BG, DELETE_BORDER, 3, 6, 1)
 	_style_del_hover = ThemeBuilderCls.make_flat_box(DELETE_HOVER, DELETE_BORDER_HOVER, 3, 6, 1)
 	_style_del_pressed = ThemeBuilderCls.make_flat_box(DELETE_PRESSED, DELETE_BORDER, 3, 6, 1)
+	_style_del_focus = ThemeBuilderCls.make_focus_box(3, 1.0)
+	_icon_open = _make_open_icon()
+	_icon_delete = _make_delete_icon()
+
+
+## Builds a crisp 12x12 white external-open arrow (`↗`) texture shared across all cards.
+static func _make_open_icon() -> ImageTexture:
+	var img: Image = Image.create(12, 12, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.0, 0.0, 0.0, 0.0))
+	var col: Color = Color.WHITE
+	for x: int in range(4, 10):
+		img.set_pixel(x, 2, col)
+		img.set_pixel(x, 3, col)
+	for y: int in range(2, 8):
+		img.set_pixel(8, y, col)
+		img.set_pixel(9, y, col)
+	for i: int in range(6):
+		var px: int = 3 + i
+		var py: int = 8 - i
+		img.set_pixel(px, py, col)
+		if px + 1 < 12:
+			img.set_pixel(px + 1, py, col)
+	return ImageTexture.create_from_image(img)
+
+
+## Builds a crisp 12x12 white close cross (`✕`) texture shared across all cards.
+static func _make_delete_icon() -> ImageTexture:
+	var img: Image = Image.create(12, 12, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.0, 0.0, 0.0, 0.0))
+	var col: Color = Color.WHITE
+	for i: int in range(2, 10):
+		img.set_pixel(i, i, col)
+		if i + 1 < 10:
+			img.set_pixel(i + 1, i, col)
+			img.set_pixel(i, i + 1, col)
+		var rx: int = 11 - i
+		img.set_pixel(rx, i, col)
+		if rx - 1 >= 2:
+			img.set_pixel(rx - 1, i, col)
+		if i + 1 < 10:
+			img.set_pixel(rx, i + 1, col)
+	return ImageTexture.create_from_image(img)
 
 
 ## Applies bold crimson `#B91C1C` / `#EF4444` styling to a `✕` delete button.
@@ -217,7 +262,7 @@ static func apply_delete_style(btn: Button) -> void:
 	btn.add_theme_stylebox_override(&"normal", _style_del_normal)
 	btn.add_theme_stylebox_override(&"hover", _style_del_hover)
 	btn.add_theme_stylebox_override(&"pressed", _style_del_pressed)
-	btn.add_theme_stylebox_override(&"focus", ThemeBuilderCls.make_focus_box(3, 1.0))
+	btn.add_theme_stylebox_override(&"focus", _style_del_focus)
 	btn.add_theme_color_override(&"font_color", Color.WHITE)
 	btn.add_theme_color_override(&"font_hover_color", Color.WHITE)
 	btn.add_theme_color_override(&"font_pressed_color", Color.WHITE)
@@ -271,6 +316,12 @@ static func alias_cached_texture(
 		var aspect: float = maxf(0.05, float(entry.get("aspect", 1.5)))
 		var mtime: int = new_mtime if new_mtime >= 0 else int(entry.get("mtime", -1))
 		store_cached_texture(new_abs_path, tex, aspect, mtime)
+
+
+## Removes a single cached proxy texture entry when disk staleness confirms the file is missing.
+static func erase_cached_texture(abs_path: String) -> void:
+	if not abs_path.is_empty():
+		_tex_cache.erase(abs_path)
 
 
 ## Clears all cached proxy textures (used by tests and explicit resets).
@@ -476,16 +527,17 @@ func _build_header(parent_vbox: VBoxContainer) -> void:
 	_header_bar.add_child(_title_lbl)
 
 	_open_btn = Button.new()
-	_open_btn.text = "↗"
+	_open_btn.icon = _icon_open
+	_open_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_open_btn.custom_minimum_size = Vector2(24.0, 22.0)
 	_open_btn.tooltip_text = Loc.t("ref_open_external_tip")
-	_open_btn.add_theme_font_size_override(&"font_size", 12)
 	_open_btn.add_theme_stylebox_override(&"normal", _style_open)
 	_open_btn.pressed.connect(_on_open_external_pressed)
 	_header_bar.add_child(_open_btn)
 
 	_del_btn = Button.new()
-	_del_btn.text = "✕"
+	_del_btn.icon = _icon_delete
+	_del_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_del_btn.custom_minimum_size = Vector2(24.0, 22.0)
 	_del_btn.tooltip_text = Loc.t("delete_btn")
 	apply_delete_style(_del_btn)
