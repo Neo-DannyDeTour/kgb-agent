@@ -1719,6 +1719,14 @@ const STRINGS_V2: Dictionary = {
 		"en": "Full Tale Text",
 		"ru": "Полный текст сказки"
 	},
+	"propp_back_to_palette_btn": {
+		"en": "← Back",
+		"ru": "← Назад"
+	},
+	"propp_linked_tales_hdr": {
+		"en": "Referenced Tales (Enter to open):",
+		"ru": "Упомянутые сказки (Enter — открыть):"
+	},
 	"propp_full_tale_loading": {
 		"en": "Loading full tale text...",
 		"ru": "Загрузка полного текста сказки..."

@@ -294,14 +294,18 @@ func _verify_invariants() -> void:
 
 
 ## Switches between Palette (`0`), Worked Examples (`1`), and Guide (`2`).
-func _switch_sub_view(index: int, move_focus: bool = true) -> void:
+func _switch_sub_view(
+	index: int,
+	move_focus: bool = true,
+	preferred_focus: Control = null
+) -> void:
 	var clamped: int = clampi(index, 0, _sub_buttons.size() - 1)
 	_ensure_sub_view_populated(clamped)
 	_sub_view_tabs.current_tab = clamped
 	for i: int in range(_sub_buttons.size()):
 		_sub_buttons[i].set_pressed_no_signal(i == clamped)
 	if move_focus and is_visible_in_tree():
-		FocusLifecycleCls.focus_view(_sub_view_tabs.get_tab_control(clamped))
+		FocusLifecycleCls.focus_view(_sub_view_tabs.get_tab_control(clamped), preferred_focus)
 
 
 ## Populates sub-view `index` once on first visit so hidden sub-views stay deferred.
@@ -338,9 +342,7 @@ func _apply_localization() -> void:
 	_archetypes_header.text = Loc.t("archetypes_hdr")
 	_guide_header.text = Loc.t("propp_guide_hdr")
 	if _back_to_palette_btn != null:
-		_back_to_palette_btn.text = (
-			"← Назад" if DataStore.language == "ru" else "← Back"
-		)
+		_back_to_palette_btn.text = Loc.t("propp_back_to_palette_btn")
 
 
 ## Lazy-loads `res://data/propp_tales_mixed.json` once when Tab 1 is first visited.
@@ -799,7 +801,7 @@ func _ensure_back_to_palette_button() -> void:
 	_back_to_palette_btn = Button.new()
 	_back_to_palette_btn.name = "BackToPaletteBtn"
 	_back_to_palette_btn.visible = false
-	_back_to_palette_btn.text = "← Назад" if DataStore.language == "ru" else "← Back"
+	_back_to_palette_btn.text = Loc.t("propp_back_to_palette_btn")
 	_back_to_palette_btn.pressed.connect(_on_back_to_palette_pressed)
 	row.add_child(_back_to_palette_btn)
 	row.move_child(_back_to_palette_btn, 0)
@@ -841,13 +843,17 @@ func _on_tale_link_clicked(tale_key: String) -> void:
 		_back_to_palette_btn.visible = true
 
 
-## Returns to Tab 0 with the previously selected Propp function restored in the inspector.
+## Returns to Tab 0 with the previously selected Propp function and keyboard focus restored.
 func _on_back_to_palette_pressed() -> void:
-	if _back_to_palette_btn != null:
-		_back_to_palette_btn.visible = false
-	_switch_sub_view(0)
+	var target_btn: Button = null
 	if not _return_func_sym.is_empty():
 		_palette_panel.select_symbol_preview(_return_func_sym)
+		target_btn = _palette_panel.get_palette_button(_return_func_sym)
+	_switch_sub_view(0, false)
+	if is_visible_in_tree():
+		FocusLifecycleCls.focus_view(_palette_panel, target_btn, false)
+	if _back_to_palette_btn != null:
+		_back_to_palette_btn.visible = false
 
 
 ## Clones the active worked example formula into Tab 0 [ProppPalettePanel] and switches to Tab 0.
