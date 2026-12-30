@@ -38,6 +38,11 @@ static func export_model(model: Dictionary) -> String:
 		lines.append("// No beats in export scope.")
 		lines.append("-> END")
 		return "\n".join(lines) + "\n"
+	var flag_names: Array[String] = NarrativeExportModelCls.collect_flag_conditions(model)
+	if not flag_names.is_empty():
+		for flag_name: String in flag_names:
+			lines.append("VAR %s = false" % flag_name)
+		lines.append("")
 	var first_beat_var: Variant = beats[0]
 	var first_beat: Dictionary = first_beat_var if first_beat_var is Dictionary else {}
 	var first_knot: String = str(first_beat.get("node_id", "beat_b_1"))
@@ -326,7 +331,7 @@ static func _append_beat_blocks(lines: Array[String], beat: Dictionary) -> void:
 		lines.append("// (No spoken/action lines)")
 
 
-## Appends Ink diverts (`->`) or branching choices (`* [Label] -> target`) for outgoing links.
+## Appends Ink diverts (`->`) or sticky branching choices (`+ [Label] -> target`) for links.
 static func _append_beat_transitions(lines: Array[String], beat: Dictionary) -> void:
 	var links_var: Variant = beat.get("links")
 	var links: Array = links_var if links_var is Array else []
@@ -339,10 +344,13 @@ static func _append_beat_transitions(lines: Array[String], beat: Dictionary) -> 
 			var only: Dictionary = only_var
 			var label: String = str(only.get("label", "")).strip_edges()
 			var target: String = str(only.get("target_node_id", ""))
+			var cond: Dictionary = NarrativeExportModelCls.parse_flag_condition(
+				str(only.get("condition", ""))
+			)
 			if not label.is_empty():
-				lines.append("* [%s] -> %s" % [_escape_ink_choice(label), target])
+				_append_ink_choice(lines, label, target, cond)
 			else:
-				lines.append("-> %s" % target)
+				_append_ink_divert(lines, target, cond)
 			return
 	for idx: int in range(links.size()):
 		var link_var: Variant = links[idx]
@@ -353,7 +361,51 @@ static func _append_beat_transitions(lines: Array[String], beat: Dictionary) -> 
 		var label: String = str(link.get("label", "")).strip_edges()
 		if label.is_empty():
 			label = "Continue %d" % (idx + 1)
-		lines.append("* [%s] -> %s" % [_escape_ink_choice(label), target])
+		var cond: Dictionary = NarrativeExportModelCls.parse_flag_condition(
+			str(link.get("condition", ""))
+		)
+		_append_ink_choice(lines, label, target, cond)
+
+
+## Appends a sticky Ink choice (`+`), adding a native `{flag}` guard or `@condition:` comment.
+static func _append_ink_choice(
+	lines: Array[String],
+	label: String,
+	target: String,
+	cond: Dictionary
+) -> void:
+	var safe_label: String = _escape_ink_choice(label)
+	if bool(cond.get("is_flag", false)):
+		var flag_name: String = str(cond.get("flag", ""))
+		var expr: String = ("not %s" % flag_name) if bool(cond.get("negated", false)) else flag_name
+		lines.append("+ {%s} [%s] -> %s" % [expr, safe_label, target])
+		return
+	if not bool(cond.get("is_empty", true)):
+		var note: String = _sanitize_comment(str(cond.get("raw", "")))
+		if not note.is_empty():
+			lines.append("// @condition: %s" % note)
+	lines.append("+ [%s] -> %s" % [safe_label, target])
+
+
+## Appends a single unlabeled Ink divert (`->`), adding a conditional block or comment if guarded.
+static func _append_ink_divert(
+	lines: Array[String],
+	target: String,
+	cond: Dictionary
+) -> void:
+	if bool(cond.get("is_flag", false)):
+		var flag_name: String = str(cond.get("flag", ""))
+		var expr: String = ("not %s" % flag_name) if bool(cond.get("negated", false)) else flag_name
+		lines.append("{%s:" % expr)
+		lines.append("    -> %s" % target)
+		lines.append("}")
+		lines.append("-> END")
+		return
+	if not bool(cond.get("is_empty", true)):
+		var note: String = _sanitize_comment(str(cond.get("raw", "")))
+		if not note.is_empty():
+			lines.append("// @condition: %s" % note)
+	lines.append("-> %s" % target)
 
 
 ## Escapes Ink control sequences in spoken/narration lines.
@@ -363,7 +415,8 @@ static func _escape_ink_text(text: String) -> String:
 	s = s.replace("{", "\\{").replace("}", "\\}").replace("|", "\\|")
 	s = s.replace("#", "\\#").replace("//", "\\/\\/").replace("/*", "\\/*")
 	s = s.replace("->", "-\\>").replace("<>", "<\\>")
-	if s.begins_with("*") or s.begins_with("+") or s.begins_with("-") or s.begins_with("~"):
+	if s.begins_with("*") or s.begins_with("+") or s.begins_with("-") \
+			or s.begins_with("~") or s.begins_with("=") or s.begins_with("<-"):
 		s = "\\" + s
 	return s
 

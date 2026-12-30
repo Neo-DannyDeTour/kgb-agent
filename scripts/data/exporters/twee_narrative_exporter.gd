@@ -12,6 +12,11 @@ const ProppArchetypeLinksCls = preload("res://scripts/data/propp_archetype_links
 const STORY_FORMAT: String = "Harlowe"
 const STORY_FORMAT_VERSION: String = "3.3.9"
 
+## Cached regex matching Harlowe macro calls `(name:` in passage prose.
+static var _harlowe_macro_re: RegEx = null
+## Cached regex matching Harlowe temp-variable leading `_` sigils in passage prose.
+static var _harlowe_temp_var_re: RegEx = null
+
 
 ## Exports a project (or single chapter) to valid Twee 3 (`.twee`) text.
 static func export_project(
@@ -65,6 +70,9 @@ static func export_model(model: Dictionary) -> String:
 			lines.append("")
 			_append_bible_entities_passage(lines, entities)
 		return "\n".join(lines).strip_edges() + "\n"
+	var flag_names: Array[String] = NarrativeExportModelCls.collect_flag_conditions(model)
+	if not flag_names.is_empty():
+		_append_startup_flags_passage(lines, flag_names)
 	for idx: int in range(beats.size()):
 		var beat_var: Variant = beats[idx]
 		if not (beat_var is Dictionary):
@@ -100,6 +108,17 @@ static func _append_metadata_passage(lines: Array[String], model: Dictionary) ->
 	)
 	lines.append(meta_hdr)
 	lines.append(JSON.stringify(payload, "\t", true))
+	lines.append("")
+
+
+## Appends a Harlowe `startup` passage declaring false defaults for flag conditions.
+static func _append_startup_flags_passage(
+	lines: Array[String],
+	flag_names: Array[String]
+) -> void:
+	lines.append(":: KGBInit [startup]")
+	for flag_name: String in flag_names:
+		lines.append("(set: $%s to false)" % flag_name)
 	lines.append("")
 
 
@@ -294,7 +313,7 @@ static func _append_passage_body(lines: Array[String], beat: Dictionary) -> void
 			lines.append(_escape_twee_line(text))
 
 
-## Appends Twine `[[Label->target]]` links for outgoing beat links.
+## Appends Twine `[[Label->target]]` links (with Harlowe guards or comments) for outgoing links.
 static func _append_passage_links(lines: Array[String], beat: Dictionary) -> void:
 	var links_var: Variant = beat.get("links")
 	var links: Array = links_var if links_var is Array else []
@@ -309,16 +328,48 @@ static func _append_passage_links(lines: Array[String], beat: Dictionary) -> voi
 		var label: String = _sanitize_link_label(str(link.get("label", "")))
 		if label.is_empty():
 			label = "Next"
-		lines.append("[[%s->%s]]" % [label, target])
+		var link_markup: String = "[[%s->%s]]" % [label, target]
+		var cond: Dictionary = NarrativeExportModelCls.parse_flag_condition(
+			str(link.get("condition", ""))
+		)
+		if bool(cond.get("is_flag", false)):
+			var flag_name: String = str(cond.get("flag", ""))
+			var expr: String = (
+				("not $%s" % flag_name)
+				if bool(cond.get("negated", false))
+				else ("$%s" % flag_name)
+			)
+			lines.append("(if: %s)[ %s ]" % [expr, link_markup])
+			continue
+		if not bool(cond.get("is_empty", true)):
+			var note: String = _sanitize_html_comment(str(cond.get("raw", "")))
+			if not note.is_empty():
+				lines.append("<!-- @condition: %s -->" % note)
+		lines.append(link_markup)
 
 
-## Escapes leading `::` and stray `[[` / `]]` sequences in passage body lines.
+## Escapes Twee 3 / Harlowe 3.3.9 control sequences in passage body lines.
 static func _escape_twee_line(text: String) -> String:
 	var clean: String = _sanitize_single_line(text)
 	clean = clean.replace("[[", "&#91;&#91;").replace("]]", "&#93;&#93;")
+	clean = _escape_harlowe_syntax(clean)
 	if clean.begins_with("::"):
 		return "\\" + clean
 	return clean
+
+
+## Escapes Harlowe macro calls `(name:` and variable sigils `$` and leading `_`.
+static func _escape_harlowe_syntax(text: String) -> String:
+	if _harlowe_macro_re == null:
+		_harlowe_macro_re = RegEx.new()
+		_harlowe_macro_re.compile("\\(([A-Za-z0-9_-]+):")
+	if _harlowe_temp_var_re == null:
+		_harlowe_temp_var_re = RegEx.new()
+		_harlowe_temp_var_re.compile("(?<![A-Za-z0-9_])_(?=[A-Za-z0-9_])")
+	var out: String = _harlowe_macro_re.sub(text, "&#40;$1:", true)
+	out = out.replace("$", "&#36;")
+	out = _harlowe_temp_var_re.sub(out, "&#95;", true)
+	return out
 
 
 ## Sanitizes a Fountain note block for safe emission inside an HTML comment (`<!-- ... -->`).
@@ -335,7 +386,9 @@ static func _sanitize_html_comment(text: String) -> String:
 ## Sanitizes link display text so it cannot break `[[label->target]]` syntax.
 static func _sanitize_link_label(text: String) -> String:
 	var clean: String = _sanitize_single_line(text)
-	return clean.replace("[", "(").replace("]", ")").replace("->", " - ")
+	clean = clean.replace("[", "(").replace("]", ")")
+	clean = clean.replace("->", " - ").replace("<-", " - ").replace("|", "/")
+	return clean.strip_edges()
 
 
 ## Collapses newlines and trims whitespace to a single line.

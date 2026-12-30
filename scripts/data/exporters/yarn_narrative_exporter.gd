@@ -31,10 +31,15 @@ static func export_model(model: Dictionary) -> String:
 		lines.append("// No beats in export scope.")
 		lines.append("===")
 		return "\n".join(lines) + "\n"
+	var flag_names: Array[String] = NarrativeExportModelCls.collect_flag_conditions(model)
+	var empty_flags: Array[String] = []
+	var emitted_declares: bool = false
 	for beat_var: Variant in beats:
 		if not (beat_var is Dictionary):
 			continue
-		_append_beat_node(lines, beat_var, chapter_map, entity_map)
+		var node_flags: Array[String] = flag_names if not emitted_declares else empty_flags
+		emitted_declares = true
+		_append_beat_node(lines, beat_var, chapter_map, entity_map, node_flags)
 	return "\n".join(lines).strip_edges() + "\n"
 
 
@@ -133,7 +138,8 @@ static func _append_beat_node(
 	lines: Array[String],
 	beat: Dictionary,
 	chapter_map: Dictionary = {},
-	entity_map: Dictionary = {}
+	entity_map: Dictionary = {},
+	declared_flags: Array[String] = []
 ) -> void:
 	var node_id: String = str(beat.get("node_id", "beat_b_1"))
 	var seq_code: String = _sanitize_header_val(str(beat.get("seq_code", "")))
@@ -158,6 +164,8 @@ static func _append_beat_node(
 	if not entity_pairs.is_empty():
 		lines.append("entities: %s" % " ".join(entity_pairs))
 	lines.append("---")
+	for flag_name: String in declared_flags:
+		lines.append("<<declare $%s = false>>" % flag_name)
 	if not heading.is_empty():
 		lines.append("// %s" % heading)
 	var line_counter: int = _append_beat_blocks(lines, beat, safe_uid)
@@ -322,17 +330,18 @@ static func _append_beat_blocks(
 			var prefix: String = "%s " % p_char if not p_char.is_empty() else ""
 			lines.append("// %s%s" % [prefix, _sanitize_single_line(text)])
 		elif b_type == "dialogue":
-			var speaker: String = _escape_yarn_text(str(blk.get("character", "")).strip_edges())
-			var spoken: String = _escape_yarn_text(text)
+			var raw_speaker: String = str(blk.get("character", "")).strip_edges()
+			var speaker: String = _escape_yarn_text(raw_speaker, true)
 			var line_tag: String = "#line:%s_%d" % [safe_uid, line_idx]
 			if not speaker.is_empty():
+				var spoken: String = _escape_yarn_text(text, false)
 				lines.append("%s: %s %s" % [speaker, spoken, line_tag])
 			else:
-				lines.append("%s %s" % [spoken, line_tag])
+				lines.append("%s %s" % [_escape_yarn_text(text, true), line_tag])
 			line_idx += 1
 		else:
 			var line_tag: String = "#line:%s_%d" % [safe_uid, line_idx]
-			lines.append("%s %s" % [_escape_yarn_text(text), line_tag])
+			lines.append("%s %s" % [_escape_yarn_text(text, true), line_tag])
 			line_idx += 1
 	return line_idx
 
@@ -354,13 +363,13 @@ static func _append_beat_transitions(
 			var only: Dictionary = only_var
 			var label: String = str(only.get("label", "")).strip_edges()
 			var target: String = str(only.get("target_node_id", ""))
+			var cond: Dictionary = NarrativeExportModelCls.parse_flag_condition(
+				str(only.get("condition", ""))
+			)
 			if not label.is_empty():
-				lines.append("-> %s #line:%s_%d" % [
-					_escape_yarn_text(label), safe_uid, start_line_idx
-				])
-				lines.append("    <<jump %s>>" % target)
+				_append_yarn_option(lines, label, target, safe_uid, start_line_idx, cond)
 			else:
-				lines.append("<<jump %s>>" % target)
+				_append_yarn_jump(lines, target, cond)
 			return
 	var line_idx: int = start_line_idx
 	for idx: int in range(links.size()):
@@ -372,18 +381,70 @@ static func _append_beat_transitions(
 		var label: String = str(link.get("label", "")).strip_edges()
 		if label.is_empty():
 			label = "Option %d" % (idx + 1)
-		lines.append("-> %s #line:%s_%d" % [_escape_yarn_text(label), safe_uid, line_idx])
-		lines.append("    <<jump %s>>" % target)
+		var cond: Dictionary = NarrativeExportModelCls.parse_flag_condition(
+			str(link.get("condition", ""))
+		)
+		_append_yarn_option(lines, label, target, safe_uid, line_idx, cond)
 		line_idx += 1
 
 
-## Escapes Yarn Spinner special syntax characters inside dialogue or option text.
-static func _escape_yarn_text(text: String) -> String:
+## Appends a Yarn shortcut option with optional `<<if ...>>` guard or `// @condition:` comment.
+static func _append_yarn_option(
+	lines: Array[String],
+	label: String,
+	target: String,
+	safe_uid: String,
+	line_idx: int,
+	cond: Dictionary
+) -> void:
+	var safe_label: String = _escape_yarn_text(label, true)
+	if bool(cond.get("is_flag", false)):
+		var flag_name: String = str(cond.get("flag", ""))
+		var expr: String = (
+			("not $%s" % flag_name) if bool(cond.get("negated", false)) else ("$%s" % flag_name)
+		)
+		lines.append("-> %s <<if %s>> #line:%s_%d" % [safe_label, expr, safe_uid, line_idx])
+		lines.append("    <<jump %s>>" % target)
+		return
+	if not bool(cond.get("is_empty", true)):
+		var note: String = _sanitize_header_val(str(cond.get("raw", "")))
+		if not note.is_empty():
+			lines.append("// @condition: %s" % note)
+	lines.append("-> %s #line:%s_%d" % [safe_label, safe_uid, line_idx])
+	lines.append("    <<jump %s>>" % target)
+
+
+## Appends a Yarn `<<jump>>` statement with optional `<<if ...>>` block or `// @condition:` comment.
+static func _append_yarn_jump(
+	lines: Array[String],
+	target: String,
+	cond: Dictionary
+) -> void:
+	if bool(cond.get("is_flag", false)):
+		var flag_name: String = str(cond.get("flag", ""))
+		var expr: String = (
+			("not $%s" % flag_name) if bool(cond.get("negated", false)) else ("$%s" % flag_name)
+		)
+		lines.append("<<if %s>>" % expr)
+		lines.append("    <<jump %s>>" % target)
+		lines.append("<<endif>>")
+		return
+	if not bool(cond.get("is_empty", true)):
+		var note: String = _sanitize_header_val(str(cond.get("raw", "")))
+		if not note.is_empty():
+			lines.append("// @condition: %s" % note)
+	lines.append("<<jump %s>>" % target)
+
+
+## Escapes Yarn Spinner special syntax characters inside dialogue, narration, or option text.
+static func _escape_yarn_text(text: String, escape_colons: bool = true) -> String:
 	var s: String = _sanitize_single_line(text)
 	s = s.replace("\\", "\\\\")
 	s = s.replace("{", "\\{").replace("}", "\\}")
 	s = s.replace("<<", "\\<<").replace(">>", "\\>>")
 	s = s.replace("#", "\\#").replace("//", "\\/\\/")
+	if escape_colons:
+		s = s.replace(":", "\\:")
 	if s.begins_with("->"):
 		s = "\\->" + s.substr(2)
 	elif s.begins_with("---"):
