@@ -333,6 +333,7 @@ var _bundle_staging_seq: int = 0
 var _pdf_export_task_ids: Array[int] = []
 var _screenplay_export_task_ids: Array[int] = []
 var _screenplay_import_task_ids: Array[int] = []
+var _script_preview_tasks: Array[Dictionary] = []
 
 ## Initializes user directories, loads settings, parses JSON data, and migrates legacy data.
 func _ready() -> void:
@@ -974,6 +975,27 @@ func import_project_file_async(file_path: String, on_complete: Callable = Callab
 	)
 	_bundle_task_ids.append(task_id)
 	return task_id
+## Dispatches entity extraction for a pre-parsed script project and finalizes import on main.
+func commit_parsed_script_import_async(
+	project: Dictionary, on_complete: Callable = Callable()
+) -> int:
+	_reap_completed_bundle_tasks()
+	if project.is_empty():
+		call_deferred(
+			&"_invoke_bundle_callback",
+			{"ok": false, "error": "Invalid imported project data", "project": {},
+				"project_id": "", "media_count": 0},
+			on_complete
+		)
+		return -1
+	var proj_copy: Dictionary = project.duplicate(true)
+	var task_id: int = WorkerThreadPool.add_task(
+		_worker_commit_parsed_script_import.bind(proj_copy, on_complete),
+		false,
+		"ScriptImportCommit"
+	)
+	_bundle_task_ids.append(task_id)
+	return task_id
 ## Waits for all active bundle worker tasks to finish and clears tracked task IDs.
 func wait_for_bundle_tasks() -> void:
 	for tid: int in _bundle_task_ids:
@@ -1015,6 +1037,20 @@ func _worker_import_project_file(
 	var parsed: Dictionary = ScriptImporterCls.parse_file(file_path)
 	parsed["staging_id"] = ""
 	call_deferred(&"_finish_import_project_async", parsed, on_complete)
+## Worker task running entity extraction on a cached script project without re-reading disk.
+func _worker_commit_parsed_script_import(
+	proj_copy: Dictionary, on_complete: Callable
+) -> void:
+	var proposals: Dictionary = ScriptImporterCls.extract_import_proposals(proj_copy)
+	var res: Dictionary = {
+		"ok": true,
+		"error": "",
+		"media_count": 0,
+		"extraction_proposals": proposals,
+		"project": proj_copy,
+		"staging_id": ""
+	}
+	call_deferred(&"_finish_import_project_async", res, on_complete)
 ## Main-thread finalizer allocating project ID, renaming staging dir, saving JSON, and signaling.
 func _finish_import_project_async(worker_res: Dictionary, on_complete: Callable) -> void:
 	_reap_completed_bundle_tasks()
@@ -1705,6 +1741,118 @@ func _finish_import_screenplay_async(
 			WorkerThreadPool.wait_for_task_completion(tid)
 			_screenplay_import_task_ids.remove_at(idx)
 	_invoke_screenplay_task_callback(res, on_complete)
+
+
+## Dispatches `.fountain`, `.fdx`, or `.md` preview parse (no extraction) to `WorkerThreadPool`.
+func preview_script_import_async(
+	path: String,
+	on_complete: Callable = Callable()
+) -> int:
+	_reap_completed_script_preview_tasks()
+	var clean_path: String = path.strip_edges()
+	if clean_path.is_empty():
+		var err_res: Dictionary = {"ok": false, "error": "File not found"}
+		var err_box: Dictionary = {"res": err_res}
+		var err_entry: Dictionary = {
+			"id": -1,
+			"delivered": false,
+			"result_box": err_box,
+			"on_complete": on_complete
+		}
+		_script_preview_tasks.append(err_entry)
+		call_deferred(&"_finish_script_import_preview_async", err_res, on_complete, err_entry)
+		return -1
+	var result_box: Dictionary = {}
+	var entry: Dictionary = {
+		"id": -1,
+		"delivered": false,
+		"result_box": result_box,
+		"on_complete": on_complete
+	}
+	var task_id: int = WorkerThreadPool.add_task(
+		_worker_preview_script_import.bind(clean_path, on_complete, entry, result_box),
+		false,
+		"ScriptImportPreview"
+	)
+	entry["id"] = task_id
+	_script_preview_tasks.append(entry)
+	return task_id
+
+
+## Waits for all active script preview tasks and delivers any pending callbacks on main thread.
+func wait_for_script_preview_tasks() -> void:
+	var pending: Array[Dictionary] = _script_preview_tasks.duplicate()
+	_script_preview_tasks.clear()
+	for entry: Dictionary in pending:
+		var tid: int = int(entry.get("id", -1))
+		if tid >= 0:
+			WorkerThreadPool.wait_for_task_completion(tid)
+			entry["id"] = -1
+		if not bool(entry.get("delivered", false)):
+			entry["delivered"] = true
+			var rbox_var: Variant = entry.get("result_box")
+			var res: Dictionary = {}
+			if rbox_var is Dictionary:
+				var r_var: Variant = (rbox_var as Dictionary).get("res")
+				if r_var is Dictionary:
+					res = r_var
+			var cb_var: Variant = entry.get("on_complete")
+			if cb_var is Callable:
+				_invoke_screenplay_task_callback(res, cb_var as Callable)
+
+
+## Returns the number of currently tracked script preview worker tasks.
+func get_active_script_preview_task_count() -> int:
+	_reap_completed_script_preview_tasks()
+	var active: int = 0
+	for entry: Dictionary in _script_preview_tasks:
+		if int(entry.get("id", -1)) >= 0:
+			active += 1
+	return active
+
+
+## Reaps completed script preview worker tasks without blocking the main thread.
+func _reap_completed_script_preview_tasks() -> void:
+	for i: int in range(_script_preview_tasks.size() - 1, -1, -1):
+		var entry: Dictionary = _script_preview_tasks[i]
+		var tid: int = int(entry.get("id", -1))
+		if tid >= 0 and WorkerThreadPool.is_task_completed(tid):
+			WorkerThreadPool.wait_for_task_completion(tid)
+			entry["id"] = -1
+		if int(entry.get("id", -1)) < 0 and bool(entry.get("delivered", false)):
+			_script_preview_tasks.remove_at(i)
+
+
+## Worker task parsing a script file for preview without running entity extraction.
+func _worker_preview_script_import(
+	clean_path: String,
+	on_complete: Callable,
+	entry: Dictionary,
+	result_box: Dictionary
+) -> void:
+	var parsed: Dictionary = ScriptImporterCls.parse_file(clean_path, false)
+	result_box["res"] = parsed
+	call_deferred(&"_finish_script_import_preview_async", parsed, on_complete, entry)
+
+
+## Main-thread completion handler for `preview_script_import_async`.
+func _finish_script_import_preview_async(
+	res: Dictionary,
+	on_complete: Callable,
+	entry: Dictionary
+) -> void:
+	var tid: int = int(entry.get("id", -1))
+	if tid >= 0:
+		WorkerThreadPool.wait_for_task_completion(tid)
+		entry["id"] = -1
+	var already_delivered: bool = bool(entry.get("delivered", false))
+	entry["delivered"] = true
+	var idx: int = _script_preview_tasks.find(entry)
+	if idx >= 0:
+		_script_preview_tasks.remove_at(idx)
+	_reap_completed_script_preview_tasks()
+	if not already_delivered:
+		_invoke_screenplay_task_callback(res, on_complete)
 
 
 ## Invokes an async screenplay export/import completion callback if it is still valid.

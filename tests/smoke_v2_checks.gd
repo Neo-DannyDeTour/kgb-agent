@@ -2207,7 +2207,10 @@ static func _test_scene_invariants_v21(root: Node, check_fn: Callable) -> void:
 			if ff != null:
 				ff.store_string("Title: Harbor Echo\n\n# Chapter 1\n\nINT. DOCK - NIGHT\n\nRain falls.\n")
 				ff.close()
+			var ds_node: Node = root.get_node_or_null(^"DataStore")
 			pr.call(&"_on_import_file_selected", tmp_fountain)
+			if ds_node != null:
+				ds_node.call(&"wait_for_script_preview_tasks")
 			var f_preview_ok: bool = (
 				str(pr.get(&"_pending_import_path")) == tmp_fountain
 				and prev_text.text.contains("Harbor Echo")
@@ -2216,7 +2219,10 @@ static func _test_scene_invariants_v21(root: Node, check_fn: Callable) -> void:
 			)
 			prev_dlg.hide()
 			prev_dlg.canceled.emit()
-			var cancel_cleared: bool = str(pr.get(&"_pending_import_path")).is_empty()
+			var cancel_cleared: bool = (
+				str(pr.get(&"_pending_import_path")).is_empty()
+				and (pr.get(&"_pending_preview_project") as Dictionary).is_empty()
+			)
 			check_fn.call(
 				f_preview_ok and cancel_cleared,
 				"ProjectsTab previews .fountain import and clears pending path on cancel"
@@ -2239,6 +2245,8 @@ static func _test_scene_invariants_v21(root: Node, check_fn: Callable) -> void:
 			)
 			prev_dlg.hide()
 			pr.call(&"_on_import_file_selected", tmp_dir.path_join("does_not_exist.fountain"))
+			if ds_node != null:
+				ds_node.call(&"wait_for_script_preview_tasks")
 			var fail_closed: bool = (
 				str(pr.get(&"_pending_import_path")).is_empty() and not prev_dlg.visible
 			)
