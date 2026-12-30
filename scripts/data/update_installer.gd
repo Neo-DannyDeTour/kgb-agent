@@ -126,6 +126,33 @@ static func resolve_install_dir(exec_path: String, os_name: String) -> String:
 	return exec_path.get_base_dir()
 
 
+## Returns true when `status` contains a valid version, safe asset name, and trusted URLs.
+static func is_valid_update_status(status: Dictionary) -> bool:
+	var version: String = str(status.get("latest_version", "")).strip_edges()
+	var asset_name: String = str(status.get("asset_name", "")).strip_edges()
+	var asset_url: String = str(status.get("asset_url", "")).strip_edges()
+	var checksums_url: String = str(status.get("checksums_url", "")).strip_edges()
+	return (
+		not version.is_empty()
+		and UpdateCheckerCls.is_safe_asset_name(asset_name)
+		and UpdateCheckerCls.is_valid_download_url(asset_url)
+		and UpdateCheckerCls.is_valid_download_url(checksums_url)
+	)
+
+
+## Joins `asset_name` under `staging_dir` only if it is a safe filename contained in `staging_dir`.
+static func resolve_staging_zip_path(staging_dir: String, asset_name: String) -> String:
+	var clean_name: String = asset_name.strip_edges()
+	if staging_dir.is_empty() or not UpdateCheckerCls.is_safe_asset_name(clean_name):
+		return ""
+	var staging_canon: String = staging_dir.replace("\\", "/").simplify_path().trim_suffix("/")
+	var zip_path: String = staging_dir.path_join(clean_name)
+	var zip_canon: String = zip_path.replace("\\", "/").simplify_path()
+	if staging_canon.is_empty() or not zip_canon.begins_with(staging_canon + "/"):
+		return ""
+	return zip_path
+
+
 ## Starts downloading, verifying, extracting, and applying the release in `status`.
 func start_update(status: Dictionary) -> bool:
 	if is_busy() or _http == null:
@@ -138,12 +165,10 @@ func start_update(status: Dictionary) -> bool:
 	var asset_name: String = str(status.get("asset_name", "")).strip_edges()
 	var asset_url: String = str(status.get("asset_url", "")).strip_edges()
 	var checksums_url: String = str(status.get("checksums_url", "")).strip_edges()
-	if (
-		version.is_empty()
-		or asset_name.is_empty()
-		or not UpdateCheckerCls.is_valid_download_url(asset_url)
-		or not UpdateCheckerCls.is_valid_download_url(checksums_url)
-	):
+	var safe_ver: String = version.replace("/", "_").replace("\\", "_").replace("..", "_")
+	var staging_dir: String = ProjectSettings.globalize_path(UPDATES_USER_DIR).path_join(safe_ver)
+	var zip_path: String = resolve_staging_zip_path(staging_dir, asset_name)
+	if not is_valid_update_status(status) or zip_path.is_empty():
 		update_failed.emit("missing_asset", "")
 		return false
 	_target_version = version
@@ -152,14 +177,13 @@ func start_update(status: Dictionary) -> bool:
 	_asset_size = maxi(0, int(status.get("asset_size", 0)))
 	_checksums_url = checksums_url
 	_install_dir = str(preflight.get("install_dir", ""))
-	var safe_ver: String = version.replace("/", "_").replace("\\", "_").replace("..", "_")
-	_staging_dir = ProjectSettings.globalize_path(UPDATES_USER_DIR).path_join(safe_ver)
+	_staging_dir = staging_dir
 	remove_dir_recursive(_staging_dir)
 	if DirAccess.make_dir_recursive_absolute(_staging_dir) != OK:
 		_reset_state()
 		update_failed.emit("io_error", "staging_dir")
 		return false
-	_zip_path = _staging_dir.path_join(_asset_name)
+	_zip_path = zip_path
 	_stage = Stage.DOWNLOADING_CHECKSUMS
 	progress_changed.emit("checksums", 0.0)
 	_http.timeout = CHECKSUMS_TIMEOUT_SEC

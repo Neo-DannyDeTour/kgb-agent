@@ -183,13 +183,61 @@ static func get_platform_asset_suffix(os_name: String = "") -> String:
 	return ""
 
 
+## Returns true when `tail` has safe non-empty URL path segments with no traversal or delimiters.
+static func _is_safe_url_tail(tail: String) -> bool:
+	if tail.is_empty():
+		return false
+	if tail.contains("?") or tail.contains("#") or tail.contains("\\"):
+		return false
+	var lower: String = tail.to_lower()
+	if lower.contains("%2e") or lower.contains("%2f") or lower.contains("%5c"):
+		return false
+	for seg: String in tail.split("/", true):
+		if seg.is_empty() or seg == "." or seg == "..":
+			return false
+	return true
+
+
+## Validates that a GitHub Release page URL belongs to this official repo with safe path segments.
+static func is_valid_release_url(url: String) -> bool:
+	var trimmed: String = url.strip_edges()
+	if not SafeLauncherCls.is_valid_web_url(trimmed):
+		return false
+	if trimmed == ALLOWED_RELEASE_URL_PREFIX:
+		return true
+	var release_prefix: String = ALLOWED_RELEASE_URL_PREFIX + "/"
+	if not trimmed.begins_with(release_prefix):
+		return false
+	return _is_safe_url_tail(trimmed.substr(release_prefix.length()))
+
+
 ## Validates that a GitHub Release asset download URL belongs to this official repo.
 static func is_valid_download_url(url: String) -> bool:
 	var trimmed: String = url.strip_edges()
-	return (
-		SafeLauncherCls.is_valid_web_url(trimmed)
-		and trimmed.begins_with(ALLOWED_DOWNLOAD_URL_PREFIX)
-	)
+	if not SafeLauncherCls.is_valid_web_url(trimmed):
+		return false
+	if not trimmed.begins_with(ALLOWED_DOWNLOAD_URL_PREFIX):
+		return false
+	return _is_safe_url_tail(trimmed.substr(ALLOWED_DOWNLOAD_URL_PREFIX.length()))
+
+
+## Returns true when `asset_name` is a safe bare filename with no path separators or traversal.
+static func is_safe_asset_name(asset_name: String) -> bool:
+	if asset_name.is_empty() or asset_name != asset_name.strip_edges():
+		return false
+	if asset_name == "." or asset_name == ".." or asset_name.contains(".."):
+		return false
+	if (
+		asset_name.contains("/")
+		or asset_name.contains("\\")
+		or asset_name.contains(":")
+	):
+		return false
+	for i: int in range(asset_name.length()):
+		var code: int = asset_name.unicode_at(i)
+		if code < 32 or code == 127:
+			return false
+	return asset_name.get_file() == asset_name
 
 
 ## Extracts the matching platform ZIP and `SHA256SUMS.txt` metadata from release `assets`.
@@ -209,7 +257,7 @@ static func resolve_release_assets(assets: Variant, os_name: String = "") -> Dic
 		var item: Dictionary = entry as Dictionary
 		var name: String = str(item.get("name", "")).strip_edges()
 		var dl_url: String = str(item.get("browser_download_url", "")).strip_edges()
-		if not is_valid_download_url(dl_url):
+		if not is_safe_asset_name(name) or not is_valid_download_url(dl_url):
 			continue
 		if name == CHECKSUMS_ASSET_NAME:
 			result["checksums_url"] = dl_url
@@ -256,7 +304,7 @@ static func evaluate_release_payload(
 	var lat_norm: String = str(lat_parsed.get("normalized", tag_name))
 	var raw_url: String = str(payload.get("html_url", "")).strip_edges()
 	var release_url: String = RELEASES_FALLBACK_URL
-	if SafeLauncherCls.is_valid_web_url(raw_url) and raw_url.begins_with(ALLOWED_RELEASE_URL_PREFIX):
+	if is_valid_release_url(raw_url):
 		release_url = raw_url
 	var assets_info: Dictionary = resolve_release_assets(payload.get("assets", []), os_name)
 	var cmp: int = compare_semver(cur_norm, lat_norm)
