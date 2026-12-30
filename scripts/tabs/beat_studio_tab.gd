@@ -285,6 +285,9 @@ func _handle_matrix_shortcut_op(do_dup: bool) -> bool:
 		if do_dup else BeatMatrixOpsCls.clear_or_delete_coords(mat, coords)
 	)
 	if count <= 0: return false
+	if not do_dup:
+		ProjectSchemaCls.prune_orphaned_beat_scripts(_project)
+		ProjectSchemaCls.prune_orphaned_beat_links(_project)
 	_clear_selection()
 	_rebuild_matrix_ui()
 	_save_active_project(false, ("Duplicate %d beat(s)" if do_dup else "Delete %d beat(s)") % count)
@@ -803,6 +806,8 @@ func _append_rolled_to_bank(count: int, clear_unlocked: bool) -> void:
 	_get_active_chapter()["beat_bank"] = next_bank
 	if clear_unlocked:
 		ProjectSchemaCls.prune_orphaned_beat_scripts(_project)
+		if ProjectSchemaCls.prune_orphaned_beat_links(_project) > 0:
+			_rebuild_matrix_ui()
 	_rebuild_bank_ui()
 	_save_active_project(false, "Roll beats" if clear_unlocked else "Add bank beats")
 ## Handles deck source switching (`kgb`, `custom`, `campbell`, `propp`) and 70-scene preset.
@@ -992,12 +997,15 @@ func _on_shrink_guard_confirmed() -> void:
 func _on_clear_matrix_pressed() -> void:
 	_get_active_matrix()["cells"] = BeatCardColorsCls.keep_locked_cells(_get_active_cells())
 	ProjectSchemaCls.prune_orphaned_beat_scripts(_project)
+	ProjectSchemaCls.prune_orphaned_beat_links(_project)
 	_clear_selection()
 	_rebuild_matrix_ui()
 	_save_active_project(false, "Clear table")
 func _on_clear_bank_pressed() -> void:
 	_get_active_chapter()["beat_bank"] = BeatMatrixOpsCls.filter_locked_bank(_get_active_bank())
 	ProjectSchemaCls.prune_orphaned_beat_scripts(_project)
+	if ProjectSchemaCls.prune_orphaned_beat_links(_project) > 0:
+		_rebuild_matrix_ui()
 	_rebuild_bank_ui()
 	_save_active_project(false, "Clear bank")
 
@@ -1017,9 +1025,11 @@ func _on_slot_dialog_saved(coord_key: String, cell_data: Dictionary) -> void:
 	var cells: Dictionary = _get_active_cells()
 	var ch: Dictionary = _get_active_chapter()
 	var label: String = "Delete beat %s" % _fmt_coord(coord_key)
+	var rebuild_matrix: bool = false
 	if not BeatMatrixCellCls.is_cell_filled_dict(cell_data):
 		cells.erase(coord_key)
 		ProjectSchemaCls.prune_orphaned_beat_scripts(_project)
+		rebuild_matrix = ProjectSchemaCls.prune_orphaned_beat_links(_project) > 0
 	else:
 		var vres: Dictionary = ScreenplayModelCls.validate_seq_code(
 			str(cell_data.get("seq_code", "")), ch, coord_key
@@ -1038,7 +1048,10 @@ func _on_slot_dialog_saved(coord_key: String, cell_data: Dictionary) -> void:
 				cell_data["framework_meta"] = (prev_fm as Dictionary).duplicate(true)
 		cells[coord_key] = cell_data
 		label = "Edit beat SEQ. %s" % seq
-	_refresh_matrix_cell(coord_key)
+	if rebuild_matrix:
+		_rebuild_matrix_ui()
+	else:
+		_refresh_matrix_cell(coord_key)
 	_save_active_project(false, label)
 	if ScreenplayModelCls.detect_seq_drift(ch):
 		_status_label.text = Loc.t("seq_drift_notice")
@@ -1053,6 +1066,8 @@ func _on_cell_inline_edited(coord_key: String, new_title: String, new_synopsis: 
 	cell["is_custom"] = not new_title.is_empty()
 	if not BeatMatrixCellCls.is_cell_filled_dict(cell):
 		cells.erase(coord_key)
+		ProjectSchemaCls.prune_orphaned_beat_scripts(_project)
+		ProjectSchemaCls.prune_orphaned_beat_links(_project)
 	_rebuild_matrix_ui()
 	_save_active_project(false, "Edit beat %s" % _fmt_coord(coord_key))
 func _on_cell_color_tag_changed(coord_key: String, color_tag: String) -> void:
@@ -1069,7 +1084,10 @@ func _on_cell_color_tag_changed(coord_key: String, color_tag: String) -> void:
 func _on_cell_clear_requested(coord_key: String) -> void:
 	_get_active_cells().erase(coord_key)
 	ProjectSchemaCls.prune_orphaned_beat_scripts(_project)
-	_refresh_matrix_cell(coord_key)
+	if ProjectSchemaCls.prune_orphaned_beat_links(_project) > 0:
+		_rebuild_matrix_ui()
+	else:
+		_refresh_matrix_cell(coord_key)
 	_save_active_project(false, "Delete beat %s" % _fmt_coord(coord_key))
 func _on_cell_lock_toggled(coord_key: String, locked: bool) -> void:
 	var c_var: Variant = _get_active_cells().get(coord_key)
@@ -1255,7 +1273,10 @@ func _on_bank_remove_requested(uid: String) -> void:
 	if idx >= 0:
 		_get_active_bank().remove_at(idx)
 		ProjectSchemaCls.prune_orphaned_beat_scripts(_project)
+		var pruned_links: int = ProjectSchemaCls.prune_orphaned_beat_links(_project)
 		BeatSlotDialogCls.remove_bank_card(_bank_list, _bank_cards_by_uid, uid)
+		if pruned_links > 0:
+			_rebuild_matrix_ui()
 		_save_active_project(false, "Remove bank beat")
 func _on_inspect_beat_requested(beat_id: int) -> void:
 	Events.open_beat_in_library.emit(beat_id)

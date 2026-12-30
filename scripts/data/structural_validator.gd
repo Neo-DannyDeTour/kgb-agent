@@ -283,7 +283,7 @@ static func validate_fountain(
 	var clean_text: String = normalized.strip_edges()
 	var lower_text: String = clean_text.to_lower()
 	var beat_list: Array[Dictionary] = _collect_context_beats(context)
-	var branch_stats: Dictionary = _collect_branch_stats(beat_list)
+	var branch_stats: Dictionary = _collect_branch_stats(beat_list, context.has("beats"))
 	var explicit_branch_count: int = int(branch_stats.get("explicit_branch_count", 0))
 	var choice_labels: Array[String] = _to_str_array(branch_stats.get("choice_labels"))
 	var empty_lines: Array[int] = []
@@ -541,14 +541,21 @@ static func _build_treatment_report(
 
 
 ## Counts explicit outgoing branch transitions, implicit linear transitions, and unique labels.
-static func _collect_branch_stats(planned_beats: Array[Dictionary]) -> Dictionary:
+static func _collect_branch_stats(
+	planned_beats: Array[Dictionary],
+	validate_targets: bool = true
+) -> Dictionary:
 	var explicit_count: int = 0
 	var implicit_linear: int = 0
 	var choice_labels: Array[String] = []
 	var seen_labels: Dictionary = {}
+	var live_targets: Dictionary = (
+		_build_live_branch_targets(planned_beats) if validate_targets else {}
+	)
 	var last_idx: int = planned_beats.size() - 1
 	for idx: int in range(planned_beats.size()):
 		var row: Dictionary = planned_beats[idx]
+		var cur_ch: String = str(row.get("chapter_id", "")).strip_edges()
 		var links_var: Variant = row.get("links")
 		var row_explicit: int = 0
 		if links_var is Array:
@@ -558,6 +565,8 @@ static func _collect_branch_stats(planned_beats: Array[Dictionary]) -> Dictionar
 				var link: Dictionary = link_var
 				var target: String = str(link.get("target", "")).strip_edges()
 				if target.is_empty():
+					continue
+				if validate_targets and not _is_live_branch_target(target, cur_ch, live_targets):
 					continue
 				row_explicit += 1
 				var lbl: String = str(link.get("label", "")).strip_edges()
@@ -575,6 +584,68 @@ static func _collect_branch_stats(planned_beats: Array[Dictionary]) -> Dictionar
 		"expected_transitions": explicit_count + implicit_linear,
 		"choice_labels": choice_labels
 	}
+
+
+## Builds lookup sets of live target identifiers from `planned_beats`.
+static func _build_live_branch_targets(planned_beats: Array[Dictionary]) -> Dictionary:
+	var composites: Dictionary = {}
+	var uids: Dictionary = {}
+	var uids_no_ch: Dictionary = {}
+	var chapter_seqs: Dictionary = {}
+	var seqs: Dictionary = {}
+	var legacy: Dictionary = {}
+	for row: Dictionary in planned_beats:
+		var ch_id: String = str(row.get("chapter_id", "")).strip_edges()
+		var uid: String = str(row.get("beat_uid", "")).strip_edges()
+		var seq: String = str(row.get("seq_code", "")).strip_edges()
+		if not uid.is_empty():
+			uids[uid] = true
+			if ch_id.is_empty():
+				uids_no_ch[uid] = true
+			else:
+				composites["%s::%s" % [ch_id, uid]] = true
+			legacy["beat_%s" % uid.to_lower()] = true
+		if not seq.is_empty():
+			seqs[seq] = true
+			if not ch_id.is_empty():
+				chapter_seqs["%s::%s" % [ch_id, seq]] = true
+		if not seq.is_empty() and not uid.is_empty():
+			legacy["seq_%s_%s" % [seq.to_lower(), uid.to_lower()]] = true
+	return {
+		"composites": composites,
+		"uids": uids,
+		"uids_no_ch": uids_no_ch,
+		"chapter_seqs": chapter_seqs,
+		"seqs": seqs,
+		"legacy": legacy
+	}
+
+
+## Returns true if `target` resolves to a live beat in `live_targets`.
+static func _is_live_branch_target(
+	target: String,
+	cur_ch: String,
+	live_targets: Dictionary
+) -> bool:
+	var composites: Dictionary = live_targets["composites"]
+	var uids: Dictionary = live_targets["uids"]
+	var uids_no_ch: Dictionary = live_targets["uids_no_ch"]
+	var chapter_seqs: Dictionary = live_targets["chapter_seqs"]
+	var seqs: Dictionary = live_targets["seqs"]
+	var legacy: Dictionary = live_targets["legacy"]
+	if target.contains("::"):
+		if composites.has(target) or chapter_seqs.has(target):
+			return true
+		var sep_idx: int = target.rfind("::")
+		var uid_part: String = target.substr(sep_idx + 2).strip_edges()
+		return uids_no_ch.has(uid_part)
+	if not cur_ch.is_empty():
+		var local_key: String = "%s::%s" % [cur_ch, target]
+		if composites.has(local_key) or chapter_seqs.has(local_key):
+			return true
+	if uids.has(target) or seqs.has(target):
+		return true
+	return legacy.has(target.to_lower())
 
 
 ## Summarizes whether `issues` contains any error or warning severity entries.

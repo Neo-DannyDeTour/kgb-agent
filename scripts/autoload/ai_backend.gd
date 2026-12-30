@@ -1058,13 +1058,15 @@ class PromptBuilder:
 			var target_raw: String = str(link.get("target", "")).strip_edges()
 			if target_raw.is_empty():
 				continue
+			var target_disp: String = _resolve_target_display(target_raw, cur_ch, target_labels)
+			if target_disp.is_empty():
+				continue
 			total_valid += 1
 			if rendered >= MAX_BRANCH_LINKS_PER_BEAT:
 				continue
 			rendered += 1
 			var label: String = str(link.get("label", "")).strip_edges()
 			var cond: String = str(link.get("condition", "")).strip_edges()
-			var target_disp: String = _resolve_target_display(target_raw, cur_ch, target_labels)
 			var parts: Array[String] = ["   -> Branch"]
 			if not label.is_empty():
 				parts.append(": \"%s\"" % label)
@@ -1096,7 +1098,7 @@ class PromptBuilder:
 		var lower_key: String = target_raw.to_lower()
 		if target_labels.has(lower_key):
 			return str(target_labels.get(lower_key))
-		return target_raw
+		return ""
 
 
 ## Preloaded Anthropic Claude REST client script.
