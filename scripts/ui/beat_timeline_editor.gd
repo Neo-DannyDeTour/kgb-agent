@@ -68,6 +68,13 @@ var _last_playhead_px: int = -1
 ## True once beat picker and breakdowns list have been initialized on first view.
 var _data_initialized: bool = false
 
+## True when language changed while hidden and localization must flush on next visibility.
+var _localization_dirty: bool = false
+
+## Diagnostic counters for regression tests verifying deferred localization and title refreshes.
+var _localization_flush_count: int = 0
+var _title_refresh_count: int = 0
+
 ## True while a background breakdown video file copy is running.
 var _is_linking_video: bool = false
 
@@ -234,6 +241,7 @@ func _ready() -> void:
 	_playhead_overlay.draw.connect(_on_playhead_draw)
 	_video_player.playback_position_changed.connect(_on_video_position_changed)
 	Events.language_changed.connect(_on_language_changed)
+	visibility_changed.connect(_on_visibility_changed)
 
 	_video_player.set_allow_custom_drop(false)
 	_apply_localization()
@@ -244,6 +252,9 @@ func ensure_initialized() -> void:
 	if _data_initialized:
 		return
 	_data_initialized = true
+	if _localization_dirty:
+		_localization_dirty = false
+		_apply_localization()
 	_populate_beat_picker()
 	refresh_breakdowns_list()
 
@@ -259,22 +270,25 @@ func _exit_tree() -> void:
 ## Reloads available breakdown IDs and loads the active or default breakdown.
 func refresh_breakdowns_list(prefer_id: String = "") -> void:
 	_breakdown_option.clear()
-	var ids: Array[String] = DataStore.list_breakdowns()
-	if ids.is_empty():
+	var items: Array[Dictionary] = DataStore.list_breakdown_metadata()
+	if items.is_empty():
 		_breakdown_option.add_item(Loc.t("no_breakdowns"), 0)
 		_breakdown_option.disabled = true
 		ThemeBuilder.sync_option_tooltip(_breakdown_option)
 		return
 	_breakdown_option.disabled = false
+	var ids: Array[String] = []
+	for meta: Dictionary in items:
+		ids.append(str(meta.get("video_id", "")))
 	var target_id: String = prefer_id if not prefer_id.is_empty() else _current_video_id
 	if target_id.is_empty() or not ids.has(target_id):
 		target_id = "hl2_ep2" if ids.has("hl2_ep2") else ids[0]
 
 	var select_idx: int = 0
-	for i: int in range(ids.size()):
+	for i: int in range(items.size()):
+		var meta: Dictionary = items[i]
 		var vid_id: String = ids[i]
-		var bd: Dictionary = DataStore.load_breakdown(vid_id)
-		var title_str: String = _get_loc_field(bd, "title", vid_id)
+		var title_str: String = _get_loc_field(meta, "title", vid_id)
 		_breakdown_option.add_item("%s (%s)" % [vid_id, title_str], i)
 		_breakdown_option.set_item_metadata(i, vid_id)
 		if vid_id == target_id:
@@ -285,14 +299,15 @@ func refresh_breakdowns_list(prefer_id: String = "") -> void:
 
 ## Refreshes breakdown dropdown titles for the active locale without reloading the active video.
 func _refresh_breakdown_option_titles() -> void:
+	_title_refresh_count += 1
 	for i: int in range(_breakdown_option.item_count):
 		var vid_id: String = str(_breakdown_option.get_item_metadata(i))
 		if vid_id.is_empty():
 			continue
-		var bd: Dictionary = (
-			_breakdown if vid_id == _current_video_id else DataStore.load_breakdown(vid_id)
+		var meta: Dictionary = (
+			_breakdown if vid_id == _current_video_id else DataStore.get_breakdown_metadata(vid_id)
 		)
-		var title_str: String = _get_loc_field(bd, "title", vid_id)
+		var title_str: String = _get_loc_field(meta, "title", vid_id)
 		_breakdown_option.set_item_text(i, "%s (%s)" % [vid_id, title_str])
 	ThemeBuilder.sync_option_tooltip(_breakdown_option)
 
@@ -992,6 +1007,7 @@ func _on_save_pressed() -> void:
 	if _current_video_id.is_empty():
 		return
 	var saved_path: String = DataStore.save_breakdown(_current_video_id, _breakdown)
+	_refresh_breakdown_option_titles()
 	_has_custom_status = true
 	ThemeBuilder.configure_clipped_label(_status_label, Loc.t("saved_breakdown_fmt") % saved_path)
 	UIFeedbackCls.flash_saved_button(_save_btn, self, "save_btn")
@@ -1001,6 +1017,7 @@ func _on_reset_pressed() -> void:
 	if _current_video_id.is_empty():
 		return
 	_breakdown = DataStore.reset_breakdown(_current_video_id)
+	_refresh_breakdown_option_titles()
 	_recompute_timeline_duration()
 	_selected_idx = 0 if not _get_entries().is_empty() else -1
 	_load_video_for_breakdown()
@@ -1308,8 +1325,23 @@ func _on_video_position_changed(position_sec: float) -> void:
 	_last_playhead_px = next_px
 	_playhead_overlay.queue_redraw()
 
-## Refreshes localized UI chrome and beat titles on global language toggle.
+## Refreshes localized UI chrome and beat titles on global language toggle (deferred while hidden).
 func _on_language_changed(_lang_code: String) -> void:
+	if not is_visible_in_tree():
+		_localization_dirty = true
+		return
+	_flush_localization()
+
+## Flushes deferred localization once when the timeline editor becomes visible.
+func _on_visibility_changed() -> void:
+	if not is_visible_in_tree() or not _localization_dirty:
+		return
+	_flush_localization()
+
+## Applies localized chrome and, if initialized, refreshes dropdown titles, entries, and inspector.
+func _flush_localization() -> void:
+	_localization_dirty = false
+	_localization_flush_count += 1
 	_apply_localization()
 	if not _data_initialized:
 		return
