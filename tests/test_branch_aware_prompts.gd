@@ -206,6 +206,55 @@ func _test_slot_dialog_and_exporters() -> void:
 		"Ink, Yarn, Twee, and articy exporters emit preserved branches after BeatSlotDialog save"
 	)
 
+	var articy_parsed: Variant = JSON.parse_string(articy_out)
+	var cond_ok: bool = false
+	if articy_parsed is Dictionary:
+		var adoc: Dictionary = articy_parsed
+		var pkgs: Array = adoc.get("Packages", [])
+		var models: Array = (pkgs[0] as Dictionary).get("Models", []) if not pkgs.is_empty() else []
+		var dlg_in_by_uid: Dictionary = {}
+		var dlg_id_by_uid: Dictionary = {}
+		var conds: Array[Dictionary] = []
+		for m_var: Variant in models:
+			if not (m_var is Dictionary):
+				continue
+			var m: Dictionary = m_var
+			var mtype: String = str(m.get("Type", ""))
+			var mprops: Dictionary = m.get("Properties", {})
+			if mtype == "Dialogue":
+				var ext_id: String = str(mprops.get("ExternalId", ""))
+				dlg_id_by_uid[ext_id] = str(mprops.get("Id", ""))
+				var in_pins: Array = mprops.get("InputPins", [])
+				if not in_pins.is_empty() and in_pins[0] is Dictionary:
+					dlg_in_by_uid[ext_id] = str((in_pins[0] as Dictionary).get("Id", ""))
+			elif mtype == "Condition":
+				conds.append(m)
+		var saw_crowbar: bool = false
+		var saw_key_b5: bool = false
+		for c: Dictionary in conds:
+			var cp: Dictionary = c.get("Properties", {})
+			var expr: String = str(cp.get("Expression", ""))
+			var out_pins: Array = cp.get("OutputPins", [])
+			if out_pins.size() < 2 or not (out_pins[0] is Dictionary):
+				continue
+			var tconns: Array = (out_pins[0] as Dictionary).get("Connections", [])
+			if tconns.size() != 1 or not (tconns[0] is Dictionary):
+				continue
+			var tc: Dictionary = tconns[0]
+			var tgt: String = str(tc.get("Target", ""))
+			var tpin: String = str(tc.get("TargetPin", ""))
+			if expr == "has_crowbar" and tgt == str(dlg_id_by_uid.get("b_4", "")) \
+					and tpin == str(dlg_in_by_uid.get("b_4", "")):
+				saw_crowbar = true
+			if expr == "has_key" and tgt == str(dlg_id_by_uid.get("b_5", "")) \
+					and tpin == str(dlg_in_by_uid.get("b_5", "")):
+				saw_key_b5 = true
+		cond_ok = conds.size() == 3 and saw_crowbar and saw_key_b5
+	_check(
+		cond_ok,
+		"articy exporter routes conditional links through Condition nodes with Expression and true pin"
+	)
+
 	root.remove_child(dlg)
 	dlg.free()
 
