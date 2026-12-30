@@ -100,6 +100,7 @@ func _ready() -> void:
 	min_size = Vector2i(520, 480)
 	size = Vector2i(640, 680)
 	_build_ui()
+	FocusLifecycleCls.localize_dialog_buttons(self, "save_btn", "cancel_btn")
 	confirmed.connect(_on_confirmed)
 	if not Events.language_changed.is_connected(_on_language_changed):
 		Events.language_changed.connect(_on_language_changed)
@@ -161,7 +162,7 @@ func open_for_cell(
 		_links_editor.call(&"setup", link_project, ch_id, _preserved_uid, _preserved_links)
 
 	_apply_localization()
-	FocusLifecycleCls.open_modal(self, _beat_input, null, size)
+	FocusLifecycleCls.open_modal(self, _beat_input)
 
 
 ## Populates a macro framework OptionButton preserving active framework ID and subtype.
@@ -1006,6 +1007,9 @@ func _build_ui() -> void:
 	_beat_list.visible = false
 	_beat_list.item_clicked.connect(_on_beat_list_clicked)
 	_beat_list.item_activated.connect(_on_beat_list_activated)
+	FocusLifecycleCls.wire_dropdown_list_escape(
+		_beat_list, _beat_input, _on_beat_list_escaped
+	)
 	root.add_child(_beat_list)
 
 	_custom_title_label = Label.new()
@@ -1053,6 +1057,7 @@ func _apply_localization() -> void:
 	if _seq_label == null:
 		return
 	title = Loc.t("edit_cell_title")
+	FocusLifecycleCls.localize_dialog_buttons(self, "save_btn", "cancel_btn")
 	_seq_label.text = Loc.t("seq_code_lbl")
 	_lock_check.text = Loc.t("lock_seq_chk")
 	_lock_check.tooltip_text = Loc.t("beat_lock_tip")
@@ -1241,6 +1246,12 @@ func _on_toggle_list_pressed() -> void:
 	_update_toggle_btn_text()
 	_update_picker_list(_beat_input.text)
 
+
+## Resets catalog toggle state after `_beat_list` is collapsed via Escape.
+func _on_beat_list_escaped() -> void:
+	_catalog_expanded = false
+	_update_toggle_btn_text()
+
 ## Adds a clicked beat row from `_beat_list` immediately.
 func _on_beat_list_clicked(index: int, _at_pos: Vector2, mouse_btn: int) -> void:
 	if mouse_btn != MOUSE_BUTTON_LEFT:
@@ -1299,7 +1310,7 @@ func _on_confirmed() -> void:
 			_seq_error_label.text = Loc.t(str(vres.get("error_key", "seq_err_format")))
 			_seq_error_label.visible = true
 			if is_inside_tree():
-				popup_centered(size)
+				FocusLifecycleCls.reopen_modal(self, _seq_edit)
 				_seq_edit.grab_focus()
 				_seq_edit.select_all()
 			return

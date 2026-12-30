@@ -6,7 +6,6 @@ extends ConfirmationDialog
 signal sync_confirmed(approved: Dictionary)
 
 const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
-const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
 
 ## Default preferred window size before viewport clamping.
 const DEFAULT_DIALOG_SIZE: Vector2i = Vector2i(680, 540)
@@ -116,8 +115,7 @@ func _on_language_changed(_lang_code: String) -> void:
 ## Updates localized dialog title, buttons, static labels, and populated proposal rows.
 func apply_localization() -> void:
 	title = Loc.t("postgen_review_title")
-	ok_button_text = Loc.t("postgen_apply_btn")
-	cancel_button_text = Loc.t("cancel_btn")
+	FocusLifecycleCls.localize_dialog_buttons(self, "postgen_apply_btn", "cancel_btn")
 	if _select_all_btn != null:
 		_select_all_btn.text = Loc.t("postgen_select_all_btn")
 	if _clear_all_btn != null:
@@ -125,6 +123,7 @@ func apply_localization() -> void:
 	if _strict_label != null:
 		_strict_label.text = Loc.t("postgen_strict_lore_warn")
 	if not _proposals.is_empty() and _sections_vbox != null:
+		var focus_state: Dictionary = FocusLifecycleCls.capture_list_focus(_sections_vbox)
 		var char_states: Array[bool] = _capture_checked_states(_char_rows)
 		var loc_states: Array[bool] = _capture_checked_states(_loc_rows)
 		var tag_states: Array[bool] = _capture_checked_states(_tag_rows)
@@ -136,29 +135,14 @@ func apply_localization() -> void:
 		_restore_checked_states(_tag_rows, tag_states)
 		_restore_checked_states(_beat_rows, beat_states)
 		_restore_beat_field_selections(beat_fields)
+		FocusLifecycleCls.restore_list_focus(_sections_vbox, focus_state, get_ok_button())
 
 
 ## Populates checkboxes from `proposals` and opens the modal dialog clamped to the viewport.
 func open_with_proposals(proposals: Dictionary, return_focus: Control = null) -> void:
 	populate_proposals(proposals)
 	if is_inside_tree():
-		var parent_node: Node = get_parent()
-		var vp: Viewport = (
-			parent_node.get_viewport() if parent_node != null else get_viewport()
-		)
-		var clamped: Vector2i = DEFAULT_DIALOG_SIZE
-		if vp != null:
-			clamped = UIFeedbackCls.compute_clamped_dialog_size(
-				DEFAULT_DIALOG_SIZE, vp.get_visible_rect().size
-			)
-		min_size = Vector2i(
-			mini(DEFAULT_MIN_SIZE.x, clamped.x),
-			mini(DEFAULT_MIN_SIZE.y, clamped.y)
-		)
-		size = clamped
-		FocusLifecycleCls.open_modal(self, get_ok_button(), return_focus, clamped)
-		if DisplayServer.get_name() == "headless":
-			size = clamped
+		FocusLifecycleCls.open_modal(self, get_ok_button(), return_focus, DEFAULT_DIALOG_SIZE)
 
 
 ## Populates all review sections from `proposals` without opening the popup window.
@@ -185,11 +169,11 @@ func populate_proposals(proposals: Dictionary) -> void:
 
 	if not new_chars.is_empty():
 		_build_entity_section(
-			Loc.t("postgen_sec_characters"), new_chars, _char_rows, strict_lore
+			Loc.t("postgen_sec_characters"), new_chars, _char_rows, strict_lore, "char"
 		)
 	if not new_locs.is_empty():
 		_build_entity_section(
-			Loc.t("postgen_sec_locations"), new_locs, _loc_rows, strict_lore
+			Loc.t("postgen_sec_locations"), new_locs, _loc_rows, strict_lore, "loc"
 		)
 	if not beat_tags.is_empty():
 		_build_tags_section(Loc.t("postgen_sec_beat_tags"), beat_tags)
@@ -266,10 +250,12 @@ func _build_entity_section(
 	header_text: String,
 	items: Array,
 	target_rows: Array[Dictionary],
-	strict_lore: bool
+	strict_lore: bool,
+	section_key: String = "entity"
 ) -> void:
 	var sec_box: VBoxContainer = _make_section_box(header_text, items.size())
-	for item_var: Variant in items:
+	for idx: int in range(items.size()):
+		var item_var: Variant = items[idx]
 		if not (item_var is Dictionary):
 			continue
 		var item: Dictionary = item_var
@@ -283,6 +269,7 @@ func _build_entity_section(
 			cb.add_theme_color_override(&"font_color", STRICT_LORE_WARN_COLOR)
 		else:
 			cb.text = "%s (%s)" % [dname, slug]
+		FocusLifecycleCls.tag_list_control(cb, "%s:%d:%s" % [section_key, idx, slug], "check")
 		sec_box.add_child(cb)
 		target_rows.append({"check": cb, "item": item})
 
@@ -290,7 +277,8 @@ func _build_entity_section(
 ## Builds the proposed beat `entity_tags` checkbox section.
 func _build_tags_section(header_text: String, items: Array) -> void:
 	var sec_box: VBoxContainer = _make_section_box(header_text, items.size())
-	for item_var: Variant in items:
+	for idx: int in range(items.size()):
+		var item_var: Variant = items[idx]
 		if not (item_var is Dictionary):
 			continue
 		var item: Dictionary = item_var
@@ -306,6 +294,9 @@ func _build_tags_section(header_text: String, items: Array) -> void:
 		cb.button_pressed = true
 		cb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		cb.text = "SEQ. %s  +  %s (%s, %s)" % [seq_code, dname, etype_label, status_tag]
+		FocusLifecycleCls.tag_list_control(
+			cb, "tag:%d:%s:%s" % [idx, seq_code, dname], "check"
+		)
 		sec_box.add_child(cb)
 		_tag_rows.append({"check": cb, "item": item})
 
@@ -313,7 +304,8 @@ func _build_tags_section(header_text: String, items: Array) -> void:
 ## Builds the proposed beat synopsis / pitch update section with optional target field picker.
 func _build_beat_updates_section(header_text: String, items: Array) -> void:
 	var sec_box: VBoxContainer = _make_section_box(header_text, items.size())
-	for item_var: Variant in items:
+	for idx: int in range(items.size()):
+		var item_var: Variant = items[idx]
 		if not (item_var is Dictionary):
 			continue
 		var item: Dictionary = item_var
@@ -326,6 +318,7 @@ func _build_beat_updates_section(header_text: String, items: Array) -> void:
 		var seq_code: String = str(item.get("seq_code", ""))
 		var btitle: String = str(item.get("beat_title", ""))
 		var prop_title: String = str(item.get("proposed_title", ""))
+		var item_key: String = "beat:%d:%s" % [idx, seq_code]
 		var cb: CheckBox = CheckBox.new()
 		cb.button_pressed = true
 		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -334,6 +327,7 @@ func _build_beat_updates_section(header_text: String, items: Array) -> void:
 			"SEQ. %s — %s" % [seq_code, btitle] if not btitle.is_empty()
 			else "SEQ. %s" % seq_code
 		)
+		FocusLifecycleCls.tag_list_control(cb, item_key, "check")
 		top_hbox.add_child(cb)
 
 		var field_opt: OptionButton = null
@@ -349,6 +343,7 @@ func _build_beat_updates_section(header_text: String, items: Array) -> void:
 			field_opt.add_item(Loc.t("postgen_field_both"), 2)
 			field_opt.set_item_metadata(2, "both")
 			field_opt.select(0)
+			FocusLifecycleCls.tag_list_control(field_opt, item_key, "field")
 			top_hbox.add_child(field_opt)
 		row_vbox.add_child(top_hbox)
 

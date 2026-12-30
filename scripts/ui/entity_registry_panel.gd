@@ -131,7 +131,10 @@ func apply_localization() -> void:
 		_edit_dialog.title = Loc.t(
 			"entity_dialog_add_title" if _editing_id.is_empty() else "entity_dialog_edit_title"
 		)
-	_del_dialog.title = Loc.t("entity_delete_title")
+		FocusLifecycleCls.localize_dialog_buttons(_edit_dialog, "save_btn", "cancel_btn")
+	if _del_dialog != null:
+		_del_dialog.title = Loc.t("entity_delete_title")
+		FocusLifecycleCls.localize_dialog_buttons(_del_dialog, "delete_btn", "cancel_btn")
 	_del_cleanup_chk.text = Loc.t("entity_delete_cleanup_chk")
 	_refresh_list()
 
@@ -204,13 +207,21 @@ func _build_dialogs() -> void:
 	var center: Window.WindowInitialPosition = Window.WINDOW_INITIAL_POSITION_CENTER_MAIN_WINDOW_SCREEN
 	_edit_dialog = ConfirmationDialog.new()
 	_edit_dialog.initial_position = center
+	_edit_dialog.wrap_controls = false
 	_edit_dialog.size = Vector2i(460, 360)
 	_edit_dialog.confirmed.connect(_on_edit_dialog_confirmed)
 	add_child(_edit_dialog)
 
+	var edit_scroll: ScrollContainer = ScrollContainer.new()
+	edit_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	edit_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	edit_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_edit_dialog.add_child(edit_scroll)
+
 	var form: VBoxContainer = VBoxContainer.new()
+	form.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	form.add_theme_constant_override(&"separation", 6)
-	_edit_dialog.add_child(form)
+	edit_scroll.add_child(form)
 
 	_type_lbl = Label.new()
 	form.add_child(_type_lbl)
@@ -250,20 +261,32 @@ func _build_dialogs() -> void:
 
 	_del_dialog = ConfirmationDialog.new()
 	_del_dialog.initial_position = center
-	_del_dialog.size = Vector2i(460, 220)
+	_del_dialog.wrap_controls = false
+	_del_dialog.size = Vector2i(460, 280)
 	_del_dialog.confirmed.connect(_on_delete_confirmed)
 	add_child(_del_dialog)
 
 	var del_vbox: VBoxContainer = VBoxContainer.new()
+	del_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	del_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	del_vbox.add_theme_constant_override(&"separation", 8)
 	_del_dialog.add_child(del_vbox)
 
+	var del_scroll: ScrollContainer = ScrollContainer.new()
+	del_scroll.custom_minimum_size = Vector2(0, 80)
+	del_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	del_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	del_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	del_vbox.add_child(del_scroll)
+
 	_del_msg_lbl = Label.new()
+	_del_msg_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_del_msg_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	del_vbox.add_child(_del_msg_lbl)
+	del_scroll.add_child(_del_msg_lbl)
 
 	_del_cleanup_chk = CheckBox.new()
 	_del_cleanup_chk.button_pressed = true
+	_del_cleanup_chk.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	del_vbox.add_child(_del_cleanup_chk)
 
 
@@ -436,8 +459,7 @@ func _open_entity_dialog(entity_id: String) -> void:
 		_aliases_edit.text = ", ".join(al_arr)
 		_summary_edit.text = str(ent.get("summary", ""))
 	_validate_dialog_inputs()
-	_edit_dialog.popup_centered()
-	_name_edit.grab_focus()
+	FocusLifecycleCls.open_modal(_edit_dialog, _name_edit, _search_edit)
 
 
 ## Auto-generates a clean slug from display name during creation unless manually overridden.
@@ -542,7 +564,7 @@ func _on_delete_requested(entity_id: String) -> void:
 		]
 		_del_cleanup_chk.visible = true
 		_del_cleanup_chk.button_pressed = true
-	_del_dialog.popup_centered()
+	FocusLifecycleCls.open_modal(_del_dialog, _del_dialog.get_ok_button(), _search_edit)
 
 
 ## Executes confirmed entity deletion and optional beat reference cleanup.

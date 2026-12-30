@@ -26,6 +26,12 @@ const META_MODAL_TRIGGER_ROLE: StringName = &"_focus_modal_trigger_role"
 ## Metadata key storing the WeakRef of the host view Node owning a modal Window.
 const META_MODAL_HOST_VIEW: StringName = &"_focus_modal_host_view"
 
+## Metadata key storing a modal Window's original `min_size` before viewport clamping.
+const META_MODAL_ORIG_MIN_SIZE: StringName = &"_focus_modal_orig_min_size"
+
+## Metadata key marking a dropdown ItemList as wired to Escape-to-collapse handling.
+const META_DROPDOWN_ESC_WIRED: StringName = &"_focus_dropdown_esc_wired"
+
 ## Metadata key storing a stable item identifier on dynamic list controls.
 const META_ITEM_KEY: StringName = &"_focus_item_key"
 
@@ -154,6 +160,53 @@ static func open_modal(
 	_prepare_and_popup_modal(dialog, host_vp, popup_size)
 	var init_ref: WeakRef = weakref(initial_focus) if initial_focus != null else null
 	_focus_modal_initial.call_deferred(weakref(dialog), init_ref)
+
+
+## Reopens a modal [Window] after validation failure while preserving original trigger metadata.
+static func reopen_modal(
+	dialog: Window,
+	initial_focus: Control = null,
+	popup_size: Vector2i = Vector2i.ZERO
+) -> void:
+	if dialog == null or not is_instance_valid(dialog) or not dialog.is_inside_tree():
+		return
+	var host_vp: Viewport = _get_host_viewport(dialog)
+	dialog.set_meta(META_MODAL_ACTIVE, true)
+	_wire_modal_close_signals(dialog)
+	_prepare_and_popup_modal(dialog, host_vp, popup_size)
+	var init_ref: WeakRef = weakref(initial_focus) if initial_focus != null else null
+	_focus_modal_initial.call_deferred(weakref(dialog), init_ref)
+
+
+## Binds Escape on a dropdown [ItemList] to hide it, consume the event, and focus `paired_input`.
+static func wire_dropdown_list_escape(
+	list: ItemList,
+	paired_input: LineEdit,
+	on_collapse: Callable = Callable()
+) -> void:
+	if list == null or not is_instance_valid(list):
+		return
+	if bool(list.get_meta(META_DROPDOWN_ESC_WIRED, false)):
+		return
+	list.set_meta(META_DROPDOWN_ESC_WIRED, true)
+	var input_ref: WeakRef = weakref(paired_input) if paired_input != null else null
+	list.gui_input.connect(
+		_on_dropdown_list_gui_input.bind(weakref(list), input_ref, on_collapse)
+	)
+
+
+## Localizes `ok_button_text` (and `cancel_button_text` for [ConfirmationDialog]) via [Loc].
+static func localize_dialog_buttons(
+	dialog: AcceptDialog,
+	ok_key: String,
+	cancel_key: String = "cancel_btn"
+) -> void:
+	if dialog == null or not is_instance_valid(dialog):
+		return
+	if not ok_key.is_empty():
+		dialog.ok_button_text = Loc.t(ok_key)
+	if dialog is ConfirmationDialog and not cancel_key.is_empty():
+		(dialog as ConfirmationDialog).cancel_button_text = Loc.t(cancel_key)
 
 
 ## Registers an array of [LineEdit] controls on `dialog` so Enter confirms the dialog.
@@ -412,6 +465,8 @@ static func _on_modal_closed(dialog_ref: WeakRef) -> void:
 	var dialog: Window = _deref_window(dialog_ref)
 	if dialog == null:
 		return
+	if dialog.visible and not (dialog is FileDialog):
+		return
 	if not bool(dialog.get_meta(META_MODAL_ACTIVE, false)):
 		return
 	dialog.set_meta(META_MODAL_ACTIVE, false)
@@ -432,7 +487,7 @@ static func _on_modal_closed(dialog_ref: WeakRef) -> void:
 	var host_vp: Viewport = _get_host_viewport(dialog)
 	var vp_ref: WeakRef = weakref(host_vp) if host_vp != null else null
 	_restore_modal_focus_deferred.call_deferred(
-		trig_ref, fb_ref, vp_ref, host_ref, trig_key, trig_role
+		trig_ref, fb_ref, vp_ref, host_ref, trig_key, trig_role, dialog_ref
 	)
 
 
@@ -443,8 +498,12 @@ static func _restore_modal_focus_deferred(
 	vp_ref: WeakRef,
 	host_view_ref: WeakRef = null,
 	trigger_key: String = "",
-	trigger_role: String = ""
+	trigger_role: String = "",
+	dialog_ref: WeakRef = null
 ) -> void:
+	var active_dialog: Window = _deref_window(dialog_ref)
+	if active_dialog != null and bool(active_dialog.get_meta(META_MODAL_ACTIVE, false)):
+		return
 	var trigger: Control = _deref_control(trig_ref)
 	if is_focusable(trigger):
 		trigger.grab_focus()
@@ -483,6 +542,7 @@ static func _prepare_and_popup_modal(
 				lbl.update_minimum_size()
 			ad.child_controls_changed()
 	var clamped: Vector2i = _resolve_modal_popup_size(dialog, popup_size, host_vp)
+	_clamp_modal_min_size(dialog, clamped, host_vp)
 	if DisplayServer.get_name() == "headless":
 		if clamped.x > 0 and clamped.y > 0:
 			dialog.size = clamped
@@ -491,6 +551,49 @@ static func _prepare_and_popup_modal(
 		dialog.popup_centered(clamped)
 	else:
 		dialog.popup_centered()
+
+
+## Clamps `dialog.min_size` against `clamped` while storing original minimum size in metadata.
+static func _clamp_modal_min_size(
+	dialog: Window,
+	clamped: Vector2i,
+	host_vp: Viewport
+) -> void:
+	if not dialog.has_meta(META_MODAL_ORIG_MIN_SIZE):
+		dialog.set_meta(META_MODAL_ORIG_MIN_SIZE, dialog.min_size)
+	var orig_var: Variant = dialog.get_meta(META_MODAL_ORIG_MIN_SIZE, dialog.min_size)
+	var orig_min: Vector2i = orig_var if orig_var is Vector2i else dialog.min_size
+	if clamped.x > 0 and clamped.y > 0:
+		dialog.min_size = Vector2i(mini(orig_min.x, clamped.x), mini(orig_min.y, clamped.y))
+	elif host_vp != null and is_instance_valid(host_vp) and (orig_min.x > 0 or orig_min.y > 0):
+		var cap: Vector2i = UIFeedbackCls.compute_clamped_dialog_size(
+			orig_min, host_vp.get_visible_rect().size
+		)
+		dialog.min_size = Vector2i(mini(orig_min.x, cap.x), mini(orig_min.y, cap.y))
+
+
+## Collapses a dropdown [ItemList] on Escape, accepts the event, and focuses its paired [LineEdit].
+static func _on_dropdown_list_gui_input(
+	event: InputEvent,
+	list_ref: WeakRef,
+	input_ref: WeakRef,
+	on_collapse: Callable
+) -> void:
+	if not (event is InputEventKey):
+		return
+	var key_ev: InputEventKey = event
+	if not key_ev.pressed or key_ev.keycode != KEY_ESCAPE:
+		return
+	var list_ctrl: Control = _deref_control(list_ref)
+	if not (list_ctrl is ItemList) or not list_ctrl.visible:
+		return
+	list_ctrl.visible = false
+	if on_collapse.is_valid():
+		on_collapse.call()
+	list_ctrl.accept_event()
+	var input_ctrl: Control = _deref_control(input_ref)
+	if is_focusable(input_ctrl):
+		input_ctrl.grab_focus()
 
 
 ## Returns true when `host_view` is non-null, in-tree, and visible if it is a [CanvasItem].
