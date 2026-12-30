@@ -17,6 +17,22 @@ const MEDIA_PACK_MAX_FILE_BYTES: int = 268435456
 ## Maximum cumulative uncompressed size (4 GB) allowed across a media-pack archive.
 const MEDIA_PACK_MAX_TOTAL_BYTES: int = 4294967296
 
+## Maximum on-disk archive size (4 GiB - 1 byte) for standard non-ZIP64 media packs.
+## ZIP64 archives are intentionally disallowed to prevent 64-bit zip-bomb evasion.
+const MEDIA_PACK_MAX_ARCHIVE_BYTES: int = 4294967295
+
+const _ZIP_SIG_EOCD: int = 0x06054b50
+const _ZIP_SIG_ZIP64_LOCATOR: int = 0x07064b50
+const _ZIP_SIG_CD_HEADER: int = 0x02014b50
+const _ZIP_SIG_LOCAL_HEADER: int = 0x04034b50
+const _ZIP_EOCD_MIN_BYTES: int = 22
+const _ZIP_MAX_COMMENT_BYTES: int = 65535
+const _ZIP_CD_HEADER_BYTES: int = 46
+const _ZIP_LOCAL_HEADER_BYTES: int = 30
+const _ZIP_FLAG_DATA_DESCRIPTOR: int = 0x0008
+const _ZIP_U16_MAX: int = 0xFFFF
+const _ZIP_U32_MAX: int = 0xFFFFFFFF
+
 
 ## Returns all available video clips for a beat (custom clip + manifest clips).
 static func get_beat_clips(
@@ -322,14 +338,20 @@ static func extract_media_pack_zip(
 	progress_cb: Callable = Callable(),
 	max_entries: int = MEDIA_PACK_MAX_ENTRIES,
 	max_file_bytes: int = MEDIA_PACK_MAX_FILE_BYTES,
-	max_total_bytes: int = MEDIA_PACK_MAX_TOTAL_BYTES
+	max_total_bytes: int = MEDIA_PACK_MAX_TOTAL_BYTES,
+	max_archive_bytes: int = MEDIA_PACK_MAX_ARCHIVE_BYTES
 ) -> Dictionary:
 	var target_dir: String = (
 		dest_dir_abs.strip_edges() if not dest_dir_abs.strip_edges().is_empty()
 		else ProjectSettings.globalize_path(MEDIA_PACK_CLIPS_DIR)
 	)
+	var header_err: String = _validate_media_pack_zip_headers(
+		zip_abs_path, max_entries, max_file_bytes, max_total_bytes, max_archive_bytes
+	)
+	if not header_err.is_empty():
+		return _make_zip_result(false, header_err, 0, 0, 0)
 	var reader: ZIPReader = ZIPReader.new()
-	if zip_abs_path.strip_edges().is_empty() or reader.open(zip_abs_path) != OK:
+	if reader.open(zip_abs_path) != OK:
 		return _make_zip_result(false, "open_failed", 0, 0, 0)
 	var files: PackedStringArray = reader.get_files()
 	var scan: Dictionary = _scan_media_pack_entries(files, max_entries)
@@ -347,6 +369,222 @@ static func extract_media_pack_zip(
 	)
 	reader.close()
 	return res
+
+
+## Pre-validates archive size, EOCD, Central Directory, and Local File Headers before inflation.
+## Standard non-ZIP64 archives under 4 GiB pass; ZIP64 and data-descriptor archives are rejected.
+static func _validate_media_pack_zip_headers(
+	zip_abs_path: String,
+	max_entries: int,
+	max_file_bytes: int,
+	max_total_bytes: int,
+	max_archive_bytes: int
+) -> String:
+	if zip_abs_path.strip_edges().is_empty():
+		return "open_failed"
+	var f: FileAccess = FileAccess.open(zip_abs_path, FileAccess.READ)
+	if f == null:
+		return "open_failed"
+	var file_len: int = f.get_length()
+	if file_len < _ZIP_EOCD_MIN_BYTES:
+		f.close()
+		return "open_failed"
+	if file_len > max_archive_bytes:
+		f.close()
+		return "archive_too_large"
+	var eocd: Dictionary = _parse_zip_eocd(f, file_len, max_entries)
+	if not bool(eocd.get("ok", false)):
+		f.close()
+		return str(eocd.get("error_code", "open_failed"))
+	var cd_err: String = _validate_zip_central_directory(
+		f, eocd, max_file_bytes, max_total_bytes
+	)
+	f.close()
+	return cd_err
+
+
+## Locates and validates the ZIP End of Central Directory record (handling trailing comments).
+static func _parse_zip_eocd(f: FileAccess, file_len: int, max_entries: int) -> Dictionary:
+	var tail_size: int = mini(file_len, _ZIP_EOCD_MIN_BYTES + _ZIP_MAX_COMMENT_BYTES)
+	var tail_start: int = file_len - tail_size
+	f.seek(tail_start)
+	var tail: PackedByteArray = f.get_buffer(tail_size)
+	var eocd_rel: int = _find_eocd_offset(tail) if tail.size() == tail_size else -1
+	if eocd_rel < 0:
+		return {"ok": false, "error_code": "open_failed"}
+	var eocd_abs: int = tail_start + eocd_rel
+	if _has_zip64_locator(f, eocd_abs):
+		return {"ok": false, "error_code": "open_failed"}
+	return _decode_eocd_fields(tail, eocd_rel, eocd_abs, max_entries)
+
+
+## Scans `tail` backwards for a valid EOCD signature matching its declared comment length.
+static func _find_eocd_offset(tail: PackedByteArray) -> int:
+	var tail_size: int = tail.size()
+	for i: int in range(tail_size - _ZIP_EOCD_MIN_BYTES, -1, -1):
+		if tail.decode_u32(i) == _ZIP_SIG_EOCD:
+			var comment_len: int = tail.decode_u16(i + 20)
+			if i + _ZIP_EOCD_MIN_BYTES + comment_len == tail_size:
+				return i
+	return -1
+
+
+## Returns true if a ZIP64 EOCD Locator (`0x07064b50`) immediately precedes `eocd_abs`.
+static func _has_zip64_locator(f: FileAccess, eocd_abs: int) -> bool:
+	if eocd_abs < 20:
+		return false
+	f.seek(eocd_abs - 20)
+	var loc_sig: PackedByteArray = f.get_buffer(4)
+	return loc_sig.size() == 4 and loc_sig.decode_u32(0) == _ZIP_SIG_ZIP64_LOCATOR
+
+
+## Decodes EOCD fields and rejects ZIP64 sentinels, multi-disk archives, and invalid bounds.
+static func _decode_eocd_fields(
+	tail: PackedByteArray,
+	eocd_rel: int,
+	eocd_abs: int,
+	max_entries: int
+) -> Dictionary:
+	var disk_num: int = tail.decode_u16(eocd_rel + 4)
+	var cd_disk: int = tail.decode_u16(eocd_rel + 6)
+	var disk_entries: int = tail.decode_u16(eocd_rel + 8)
+	var total_entries: int = tail.decode_u16(eocd_rel + 10)
+	var cd_size: int = tail.decode_u32(eocd_rel + 12)
+	var cd_offset: int = tail.decode_u32(eocd_rel + 16)
+	if (
+		disk_num == _ZIP_U16_MAX or cd_disk == _ZIP_U16_MAX
+		or disk_entries == _ZIP_U16_MAX or total_entries == _ZIP_U16_MAX
+		or cd_size == _ZIP_U32_MAX or cd_offset == _ZIP_U32_MAX
+	):
+		return {"ok": false, "error_code": "open_failed"}
+	if disk_num != 0 or cd_disk != 0 or disk_entries != total_entries:
+		return {"ok": false, "error_code": "open_failed"}
+	if total_entries > max_entries:
+		return {"ok": false, "error_code": "too_many_entries"}
+	if cd_offset + cd_size > eocd_abs or cd_size < total_entries * _ZIP_CD_HEADER_BYTES:
+		return {"ok": false, "error_code": "open_failed"}
+	return {
+		"ok": true, "total_entries": total_entries, "cd_size": cd_size, "cd_offset": cd_offset
+	}
+
+
+## Walks all Central Directory entries to verify declared sizes, LFH consistency, and caps.
+static func _validate_zip_central_directory(
+	f: FileAccess,
+	eocd: Dictionary,
+	max_file_bytes: int,
+	max_total_bytes: int
+) -> String:
+	var total_entries: int = int(eocd.get("total_entries", 0))
+	var cd_offset: int = int(eocd.get("cd_offset", 0))
+	var cd_end: int = cd_offset + int(eocd.get("cd_size", 0))
+	var pos: int = cd_offset
+	var total_uncompressed: int = 0
+	for _idx: int in range(total_entries):
+		var entry: Dictionary = _read_cd_entry(f, pos, cd_end)
+		if not bool(entry.get("ok", false)):
+			return str(entry.get("error_code", "open_failed"))
+		pos = int(entry.get("next_pos", 0))
+		var lfh_err: String = _validate_local_header_consistency(f, entry, cd_offset)
+		if not lfh_err.is_empty():
+			return lfh_err
+		var uncomp_size: int = int(entry.get("uncompressed_size", 0))
+		if uncomp_size > max_file_bytes:
+			return "file_too_large"
+		total_uncompressed += uncomp_size
+		if total_uncompressed > max_total_bytes:
+			return "archive_too_large"
+	return ""
+
+
+## Reads one Central Directory record at `pos` and rejects malformed, ZIP64, or bit-3 entries.
+static func _read_cd_entry(f: FileAccess, pos: int, cd_end: int) -> Dictionary:
+	if pos + _ZIP_CD_HEADER_BYTES > cd_end:
+		return {"ok": false, "error_code": "open_failed"}
+	f.seek(pos)
+	var hdr: PackedByteArray = f.get_buffer(_ZIP_CD_HEADER_BYTES)
+	if hdr.size() != _ZIP_CD_HEADER_BYTES or hdr.decode_u32(0) != _ZIP_SIG_CD_HEADER:
+		return {"ok": false, "error_code": "open_failed"}
+	var flags: int = hdr.decode_u16(8)
+	var comp_size: int = hdr.decode_u32(20)
+	var uncomp_size: int = hdr.decode_u32(24)
+	var name_len: int = hdr.decode_u16(28)
+	var extra_len: int = hdr.decode_u16(30)
+	var comment_len: int = hdr.decode_u16(32)
+	var local_offset: int = hdr.decode_u32(42)
+	if (
+		(flags & _ZIP_FLAG_DATA_DESCRIPTOR) != 0
+		or comp_size == _ZIP_U32_MAX or uncomp_size == _ZIP_U32_MAX
+		or local_offset == _ZIP_U32_MAX
+	):
+		return {"ok": false, "error_code": "open_failed"}
+	var next_pos: int = pos + _ZIP_CD_HEADER_BYTES + name_len + extra_len + comment_len
+	if next_pos > cd_end:
+		return {"ok": false, "error_code": "open_failed"}
+	var name_str: String = f.get_buffer(name_len).get_string_from_utf8()
+	var extra_bytes: PackedByteArray = (
+		f.get_buffer(extra_len) if extra_len > 0 else PackedByteArray()
+	)
+	if _has_zip64_extra_field(extra_bytes) or (name_str.ends_with("/") and uncomp_size != 0):
+		return {"ok": false, "error_code": "open_failed"}
+	return {
+		"ok": true,
+		"compressed_size": comp_size,
+		"uncompressed_size": uncomp_size,
+		"local_offset": local_offset,
+		"next_pos": next_pos
+	}
+
+
+## Returns true if a ZIP extra field buffer contains a ZIP64 extended info header (`0x0001`).
+static func _has_zip64_extra_field(extra: PackedByteArray) -> bool:
+	var offset: int = 0
+	var length: int = extra.size()
+	while offset + 4 <= length:
+		var header_id: int = extra.decode_u16(offset)
+		var data_size: int = extra.decode_u16(offset + 2)
+		if header_id == 0x0001:
+			return true
+		offset += 4 + data_size
+	return false
+
+
+## Cross-checks Local File Header sizes against Central Directory and rejects bit-3 descriptors.
+static func _validate_local_header_consistency(
+	f: FileAccess,
+	entry: Dictionary,
+	cd_offset: int
+) -> String:
+	var local_offset: int = int(entry.get("local_offset", 0))
+	if local_offset + _ZIP_LOCAL_HEADER_BYTES > cd_offset:
+		return "open_failed"
+	f.seek(local_offset)
+	var lfh: PackedByteArray = f.get_buffer(_ZIP_LOCAL_HEADER_BYTES)
+	if lfh.size() != _ZIP_LOCAL_HEADER_BYTES or lfh.decode_u32(0) != _ZIP_SIG_LOCAL_HEADER:
+		return "open_failed"
+	var lfh_flags: int = lfh.decode_u16(6)
+	var lfh_comp: int = lfh.decode_u32(18)
+	var lfh_uncomp: int = lfh.decode_u32(22)
+	var lfh_name_len: int = lfh.decode_u16(26)
+	var lfh_extra_len: int = lfh.decode_u16(28)
+	if (
+		(lfh_flags & _ZIP_FLAG_DATA_DESCRIPTOR) != 0
+		or lfh_comp == _ZIP_U32_MAX or lfh_uncomp == _ZIP_U32_MAX
+	):
+		return "open_failed"
+	var lfh_data_start: int = local_offset + _ZIP_LOCAL_HEADER_BYTES + lfh_name_len + lfh_extra_len
+	var has_lfh_zip64_extra: bool = false
+	if lfh_extra_len > 0 and lfh_data_start <= cd_offset:
+		f.seek(local_offset + _ZIP_LOCAL_HEADER_BYTES + lfh_name_len)
+		has_lfh_zip64_extra = _has_zip64_extra_field(f.get_buffer(lfh_extra_len))
+	if (
+		lfh_data_start + lfh_comp > cd_offset
+		or has_lfh_zip64_extra
+		or lfh_uncomp != int(entry.get("uncompressed_size", -1))
+		or lfh_comp != int(entry.get("compressed_size", -1))
+	):
+		return "open_failed"
+	return ""
 
 
 ## Pre-flight validates all ZIP entries before writing anything to disk.
