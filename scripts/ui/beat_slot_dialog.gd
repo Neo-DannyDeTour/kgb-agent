@@ -452,6 +452,7 @@ static func build_matrix_grid(
 		hdr_btn.tooltip_text = Loc.t("collapse_act_tip")
 		hdr_btn.add_theme_font_size_override(&"font_size", 14)
 		hdr_btn.pressed.connect(Callable(handler, &"_on_act_collapse_toggled").bind(act_idx))
+		FocusLifecycleCls.tag_list_control(hdr_btn, "act_%d_hdr" % act_idx, "header")
 		hdr_row.add_child(hdr_btn)
 		var add_btn: Button = Button.new()
 		add_btn.text = Loc.t("add_beat_slot_btn")
@@ -848,7 +849,7 @@ static func _create_bank_card(
 	w.call(&"setup", card_data)
 	var uid: String = str(card_data.get("uid", ""))
 	if not uid.is_empty():
-		FocusLifecycleCls.tag_list_control(w, uid)
+		FocusLifecycleCls.tag_list_control(w, uid, "card")
 	w.connect(&"lock_toggled", Callable(handler, &"_on_bank_lock_toggled"))
 	w.connect(&"remove_requested", Callable(handler, &"_on_bank_remove_requested"))
 	w.connect(&"inspect_requested", Callable(handler, &"_on_inspect_beat_requested"))
@@ -876,8 +877,10 @@ static func append_bank_card(
 static func remove_bank_card(
 	bank_list: VBoxContainer,
 	bank_cards_by_uid: Dictionary,
-	uid: String
+	uid: String,
+	fallback_focus: Control = null
 ) -> void:
+	var focus_state: Dictionary = FocusLifecycleCls.capture_list_focus(bank_list)
 	var card_var: Variant = bank_cards_by_uid.get(uid)
 	bank_cards_by_uid.erase(uid)
 	if is_instance_valid(card_var) and card_var is Node:
@@ -885,6 +888,7 @@ static func remove_bank_card(
 		if card_node.get_parent() == bank_list:
 			bank_list.remove_child(card_node)
 		card_node.queue_free()
+	FocusLifecycleCls.restore_list_focus(bank_list, focus_state, fallback_focus)
 
 
 ## Updates bank UI in-place after a drop onto a matrix cell; returns false if rebuild needed.
@@ -894,7 +898,8 @@ static func update_bank_after_drop(
 	bank: Array,
 	card_idx: int,
 	old_uid: String,
-	displaced_uid: String
+	displaced_uid: String,
+	fallback_focus: Control = null
 ) -> bool:
 	if card_idx < bank.size() and bank[card_idx] is Dictionary:
 		var slot_d: Dictionary = bank[card_idx]
@@ -905,11 +910,11 @@ static func update_bank_after_drop(
 				var card_w: Control = card_var
 				card_w.call(&"setup", slot_d)
 				if not displaced_uid.is_empty():
-					FocusLifecycleCls.tag_list_control(card_w, displaced_uid)
+					FocusLifecycleCls.tag_list_control(card_w, displaced_uid, "card")
 				bank_cards_by_uid[displaced_uid] = card_w
 				return true
 			return false
-	remove_bank_card(bank_list, bank_cards_by_uid, old_uid)
+	remove_bank_card(bank_list, bank_cards_by_uid, old_uid, fallback_focus)
 	return true
 
 

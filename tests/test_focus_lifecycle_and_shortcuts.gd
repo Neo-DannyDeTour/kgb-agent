@@ -31,6 +31,10 @@ func _run_async_suite() -> void:
 	_test_beat_bank_card_inline_edit_and_pickup()
 	_test_append_bank_card_wiring()
 	await _test_beat_studio_rebuild_focus_preservation()
+	_test_beat_matrix_cell_shortcuts_and_inline_focus()
+	await _test_stage1_matrix_and_act_header_focus_preservation()
+	await _test_bank_card_button_tagging_and_delete_focus_recovery()
+	await _test_beat_studio_delete_item_shortcut_parity()
 	_test_timeline_editor_keyboard_delete()
 	_test_text_edit_focus_helper_ctrl_tab_escape()
 	_test_screenplay_tab_ctrl_tab_escape()
@@ -57,7 +61,8 @@ func _make_key_event(
 	shift_held: bool = false,
 	ctrl_held: bool = false,
 	alt_held: bool = false,
-	echo: bool = false
+	echo: bool = false,
+	meta_held: bool = false
 ) -> InputEventKey:
 	var ev: InputEventKey = InputEventKey.new()
 	ev.keycode = keycode
@@ -65,6 +70,7 @@ func _make_key_event(
 	ev.shift_pressed = shift_held
 	ev.ctrl_pressed = ctrl_held
 	ev.alt_pressed = alt_held
+	ev.meta_pressed = meta_held
 	ev.echo = echo
 	return ev
 
@@ -310,6 +316,432 @@ func _test_beat_studio_rebuild_focus_preservation() -> void:
 				and rebuilt_c.has_focus(),
 				"Appended card inline edit saves via BeatStudioTab and keeps focus on bank_c"
 			)
+
+	root.remove_child(tab)
+	tab.free()
+	if ds != null:
+		ds.set(&"active_project_id", prev_active_id)
+
+
+func _test_beat_matrix_cell_shortcuts_and_inline_focus() -> void:
+	root.size = Vector2i(1280, 720)
+	var cell: PanelContainer = _beat_matrix_cell_cls.new() as PanelContainer
+	root.add_child(cell)
+	cell.call(&"setup", 2, 0, 1, {
+		"beat_ids": [4],
+		"custom_title": "Act 3 Beat",
+		"synopsis": "Act 3 Synopsis",
+		"locked": false
+	}, false, true, {})
+
+	var color_btn: Control = cell.get(&"_color_btn") as Control
+	var lock_btn: Control = cell.get(&"_lock_btn") as Control
+	_check(
+		str(cell.get_meta(FocusLifecycleCls.META_ITEM_KEY, "")) == "a2_r0_c1"
+		and str(cell.get_meta(FocusLifecycleCls.META_ACTION_ROLE, "")) == "card",
+		"BeatMatrixCell.setup tags root with coord_key and role 'card'"
+	)
+	_check(
+		color_btn != null
+		and str(color_btn.get_meta(FocusLifecycleCls.META_ITEM_KEY, "")) == "a2_r0_c1"
+		and str(color_btn.get_meta(FocusLifecycleCls.META_ACTION_ROLE, "")) == "color",
+		"BeatMatrixCell.setup tags _color_btn with coord_key and role 'color'"
+	)
+	_check(
+		lock_btn != null
+		and str(lock_btn.get_meta(FocusLifecycleCls.META_ITEM_KEY, "")) == "a2_r0_c1"
+		and str(lock_btn.get_meta(FocusLifecycleCls.META_ACTION_ROLE, "")) == "lock",
+		"BeatMatrixCell.setup tags _lock_btn with coord_key and role 'lock'"
+	)
+
+	var edited_events: Array[Dictionary] = []
+	var clear_coords: Array[String] = []
+	cell.connect(&"inline_edited", func(ck: String, title: String, syn: String) -> void:
+		edited_events.append({"coord": ck, "title": title, "syn": syn})
+	)
+	cell.connect(&"clear_requested", func(ck: String) -> void:
+		clear_coords.append(ck)
+	)
+
+	cell.grab_focus()
+	_check(cell.has_focus(), "BeatMatrixCell accepts initial focus")
+
+	# Modified F2/E/Delete should not trigger inline edit or clear
+	cell.call(&"_gui_input", _make_key_event(KEY_F2, true, true, false))
+	cell.call(&"_gui_input", _make_key_event(KEY_F2, true, false, true))
+	cell.call(&"_gui_input", _make_key_event(KEY_E, true, true, false))
+	cell.call(&"_gui_input", _make_key_event(KEY_E, true, false, true))
+	cell.call(&"_gui_input", _make_key_event(KEY_E, true, false, false, true))
+	cell.call(&"_gui_input", _make_key_event(KEY_E, true, false, false, false, false, true))
+	cell.call(&"_gui_input", _make_key_event(KEY_DELETE, true, true, false))
+	_check(
+		not bool(cell.get(&"_editing_inline")) and clear_coords.is_empty(),
+		"Modified F2/E/Delete do not trigger inline edit or clear on BeatMatrixCell"
+	)
+
+	# Unmodified F2 opens inline edit and Escape cancels + restores focus to cell
+	cell.call(&"_gui_input", _make_key_event(KEY_F2))
+	var title_edit: LineEdit = cell.get(&"_title_edit") as LineEdit
+	_check(
+		bool(cell.get(&"_editing_inline")) and title_edit != null and title_edit.visible,
+		"Unmodified F2 opens BeatMatrixCell inline edit"
+	)
+	_check(title_edit.has_focus(), "F2 focuses _title_edit on BeatMatrixCell")
+	title_edit.text = "Discarded Matrix Title"
+	cell.call(&"_on_title_edit_gui_input", _make_key_event(KEY_ESCAPE))
+	_check(
+		not bool(cell.get(&"_editing_inline"))
+		and not title_edit.visible
+		and edited_events.is_empty()
+		and cell.has_focus(),
+		"Escape cancels BeatMatrixCell inline edit and restores focus to cell card"
+	)
+
+	# Unmodified E opens inline edit and no-op commit restores focus to cell
+	cell.call(&"_gui_input", _make_key_event(KEY_E))
+	_check(bool(cell.get(&"_editing_inline")), "Unmodified E opens BeatMatrixCell inline edit")
+	cell.call(&"commit_inline_edit")
+	_check(
+		not bool(cell.get(&"_editing_inline"))
+		and edited_events.is_empty()
+		and cell.has_focus(),
+		"No-op commit_inline_edit restores focus to BeatMatrixCell without emitting signal"
+	)
+
+	# Empty matrix cell ignores F2 and E
+	cell.call(&"setup", 2, 0, 1, {}, false, true, {})
+	cell.grab_focus()
+	cell.call(&"_gui_input", _make_key_event(KEY_F2))
+	cell.call(&"_gui_input", _make_key_event(KEY_E))
+	_check(
+		not bool(cell.get(&"_editing_inline")),
+		"Empty BeatMatrixCell ignores F2 and E inline edit shortcuts"
+	)
+
+	root.remove_child(cell)
+	cell.free()
+
+
+func _test_stage1_matrix_and_act_header_focus_preservation() -> void:
+	root.size = Vector2i(1440, 860)
+	var ds: Node = root.get_node_or_null("DataStore")
+	var prev_active_id: String = str(ds.get(&"active_project_id")) if ds != null else ""
+	if ds != null:
+		ds.set(&"active_project_id", "")
+
+	var scene_res: Resource = ResourceLoader.load("res://scenes/tabs/beat_studio_tab.tscn")
+	var tab: Control = (scene_res as PackedScene).instantiate() as Control
+	root.add_child(tab)
+	var proj: Dictionary = ProjectSchemaCls.create_game_project(
+		"", "MatrixFocusTest", "Ch 1", 3, 2, 1, ""
+	)
+	var ch0: Dictionary = (proj["chapters"] as Array)[0]
+	var mat: Dictionary = ch0["matrix"]
+	var cells: Dictionary = mat["cells"]
+	cells["a2_r0_c1"] = {
+		"beat_ids": [5],
+		"custom_title": "Act 3 Climax",
+		"synopsis": "Climax beat",
+		"locked": false
+	}
+	tab.set(&"_project", proj)
+	tab.call(&"_rebuild_matrix_ui")
+	await process_frame
+
+	# 1. Focus BeatMatrixCell root in Act 3 -> rebuild -> focus stays on Act 3 cell root
+	var by_coord: Dictionary = tab.get(&"_cells_by_coord")
+	var cell_a2: Control = by_coord.get("a2_r0_c1") as Control
+	_check(cell_a2 != null, "BeatStudioTab built Act 3 cell a2_r0_c1")
+	if cell_a2 != null:
+		cell_a2.grab_focus()
+		tab.call(&"_rebuild_matrix_ui")
+		await process_frame
+		var rebuilt_a2: Control = (tab.get(&"_cells_by_coord") as Dictionary).get(
+			"a2_r0_c1"
+		) as Control
+		_check(
+			rebuilt_a2 != null and rebuilt_a2 != cell_a2 and rebuilt_a2.has_focus(),
+			"Rebuilding matrix preserves focus on Act 3 BeatMatrixCell root"
+		)
+
+		# 2. Focus _color_btn in Act 3 -> rebuild -> focus stays on rebuilt _color_btn
+		var color_btn: Control = rebuilt_a2.get(&"_color_btn") as Control
+		color_btn.grab_focus()
+		tab.call(&"_rebuild_matrix_ui")
+		await process_frame
+		rebuilt_a2 = (tab.get(&"_cells_by_coord") as Dictionary).get("a2_r0_c1") as Control
+		var rebuilt_color: Control = rebuilt_a2.get(&"_color_btn") as Control
+		_check(
+			rebuilt_color != null and rebuilt_color.has_focus(),
+			"Rebuilding matrix preserves focus on Act 3 BeatMatrixCell _color_btn"
+		)
+
+		# 3. Focus _lock_btn in Act 3 -> rebuild -> focus stays on rebuilt _lock_btn
+		var lock_btn: Control = rebuilt_a2.get(&"_lock_btn") as Control
+		lock_btn.grab_focus()
+		tab.call(&"_rebuild_matrix_ui")
+		await process_frame
+		rebuilt_a2 = (tab.get(&"_cells_by_coord") as Dictionary).get("a2_r0_c1") as Control
+		var rebuilt_lock: Control = rebuilt_a2.get(&"_lock_btn") as Control
+		_check(
+			rebuilt_lock != null and rebuilt_lock.has_focus(),
+			"Rebuilding matrix preserves focus on Act 3 BeatMatrixCell _lock_btn"
+		)
+
+	# 4. Focus Act 2 collapse header hdr_btn -> rebuild -> focus stays on Act 2 hdr_btn
+	var act_headers: Dictionary = tab.get(&"_act_headers")
+	var hdr_a1: Button = act_headers.get(1) as Button
+	_check(
+		hdr_a1 != null
+		and str(hdr_a1.get_meta(FocusLifecycleCls.META_ITEM_KEY, "")) == "act_1_hdr"
+		and str(hdr_a1.get_meta(FocusLifecycleCls.META_ACTION_ROLE, "")) == "header",
+		"Act 2 hdr_btn is tagged with FocusLifecycle key 'act_1_hdr' and role 'header'"
+	)
+	if hdr_a1 != null:
+		hdr_a1.grab_focus()
+		tab.call(&"_rebuild_matrix_ui")
+		await process_frame
+		var rebuilt_hdr_a1: Button = (tab.get(&"_act_headers") as Dictionary).get(1) as Button
+		_check(
+			rebuilt_hdr_a1 != null and rebuilt_hdr_a1 != hdr_a1 and rebuilt_hdr_a1.has_focus(),
+			"Rebuilding matrix preserves focus on Act 2 hdr_btn instead of jumping to Act 1"
+		)
+
+	root.remove_child(tab)
+	tab.free()
+	if ds != null:
+		ds.set(&"active_project_id", prev_active_id)
+
+
+func _test_bank_card_button_tagging_and_delete_focus_recovery() -> void:
+	root.size = Vector2i(1440, 860)
+	var ds: Node = root.get_node_or_null("DataStore")
+	var prev_active_id: String = str(ds.get(&"active_project_id")) if ds != null else ""
+	if ds != null:
+		ds.set(&"active_project_id", "")
+
+	# Unit checks for BeatBankCard KEY_DELETE and modifier/inline guards
+	var solo_card: PanelContainer = _beat_bank_card_cls.new() as PanelContainer
+	root.add_child(solo_card)
+	solo_card.call(&"setup", {
+		"uid": "bank_solo",
+		"beat_ids": [1],
+		"custom_title": "Solo",
+		"synopsis": "Syn",
+		"locked": false
+	})
+	var removed_uids: Array[String] = []
+	solo_card.connect(&"remove_requested", func(uid: String) -> void:
+		removed_uids.append(uid)
+	)
+	solo_card.grab_focus()
+	solo_card.call(&"_gui_input", _make_key_event(KEY_DELETE, true, true, false))
+	solo_card.call(&"_gui_input", _make_key_event(KEY_DELETE, true, false, true))
+	solo_card.call(&"_gui_input", _make_key_event(KEY_DELETE, true, false, false, true))
+	solo_card.call(
+		&"_gui_input", _make_key_event(KEY_DELETE, true, false, false, false, false, true)
+	)
+	_check(
+		removed_uids.is_empty(),
+		"Modified Delete does not emit remove_requested on BeatBankCard"
+	)
+	solo_card.call(&"begin_inline_edit", false)
+	solo_card.call(&"_gui_input", _make_key_event(KEY_DELETE))
+	_check(
+		removed_uids.is_empty(),
+		"Delete does not emit remove_requested while BeatBankCard inline edit is active"
+	)
+	solo_card.call(&"cancel_inline_edit")
+	solo_card.call(&"_gui_input", _make_key_event(KEY_DELETE))
+	_check(
+		removed_uids == ["bank_solo"],
+		"Unmodified Delete on focused BeatBankCard emits remove_requested"
+	)
+	root.remove_child(solo_card)
+	solo_card.free()
+
+	# Integration checks inside BeatStudioTab
+	var scene_res: Resource = ResourceLoader.load("res://scenes/tabs/beat_studio_tab.tscn")
+	var tab: Control = (scene_res as PackedScene).instantiate() as Control
+	root.add_child(tab)
+	var proj: Dictionary = ProjectSchemaCls.create_game_project(
+		"", "BankDeleteFocusTest", "Ch 1", 1, 2, 1, ""
+	)
+	var ch0: Dictionary = (proj["chapters"] as Array)[0]
+	ch0["beat_bank"] = [
+		{"uid": "bank_1", "beat_ids": [1], "custom_title": "Card 1", "locked": false},
+		{"uid": "bank_2", "beat_ids": [2], "custom_title": "Card 2", "locked": false},
+		{"uid": "bank_3", "beat_ids": [3], "custom_title": "Card 3", "locked": false}
+	]
+	tab.set(&"_project", proj)
+	tab.call(&"_rebuild_matrix_ui")
+	tab.call(&"_rebuild_bank_ui")
+	await process_frame
+
+	# Verify root + button tags and role preservation across _rebuild_bank_ui
+	var bank_map: Dictionary = tab.get(&"_bank_cards_by_uid")
+	var c2: Control = bank_map.get("bank_2") as Control
+	var c2_lock: Button = c2.get(&"_lock_btn") as Button
+	var c2_lib: Button = c2.get(&"_lib_btn") as Button
+	var c2_rem: Button = c2.get(&"_remove_btn") as Button
+	_check(
+		str(c2.get_meta(FocusLifecycleCls.META_ACTION_ROLE, "")) == "card"
+		and str(c2_lock.get_meta(FocusLifecycleCls.META_ITEM_KEY, "")) == "bank_2"
+		and str(c2_lock.get_meta(FocusLifecycleCls.META_ACTION_ROLE, "")) == "lock"
+		and str(c2_lib.get_meta(FocusLifecycleCls.META_ITEM_KEY, "")) == "bank_2"
+		and str(c2_lib.get_meta(FocusLifecycleCls.META_ACTION_ROLE, "")) == "lib"
+		and str(c2_rem.get_meta(FocusLifecycleCls.META_ITEM_KEY, "")) == "bank_2"
+		and str(c2_rem.get_meta(FocusLifecycleCls.META_ACTION_ROLE, "")) == "remove",
+		"BeatBankCard.setup tags root, _lock_btn, _lib_btn, and _remove_btn with uid and roles"
+	)
+
+	# Rebuild bank while _lock_btn, _lib_btn, and _remove_btn are focused
+	for role_pair: Array in [
+		[&"_lock_btn", "lock"], [&"_lib_btn", "lib"], [&"_remove_btn", "remove"]
+	]:
+		var prop_name: StringName = role_pair[0]
+		var role_lbl: String = str(role_pair[1])
+		var cur_card: Control = (tab.get(&"_bank_cards_by_uid") as Dictionary).get(
+			"bank_2"
+		) as Control
+		var cur_btn: Button = cur_card.get(prop_name) as Button
+		cur_btn.grab_focus()
+		tab.call(&"_rebuild_bank_ui")
+		await process_frame
+		var rebuilt_card: Control = (tab.get(&"_bank_cards_by_uid") as Dictionary).get(
+			"bank_2"
+		) as Control
+		var rebuilt_btn: Button = rebuilt_card.get(prop_name) as Button
+		_check(
+			rebuilt_btn != null and rebuilt_btn.has_focus(),
+			"Rebuilding bank restores focus to matching BeatBankCard %s button" % role_lbl
+		)
+
+	# Clicking _remove_btn on bank_2 moves focus to adjacent bank_3's _remove_btn
+	var card2: Control = (tab.get(&"_bank_cards_by_uid") as Dictionary).get("bank_2") as Control
+	var rem2: Button = card2.get(&"_remove_btn") as Button
+	rem2.grab_focus()
+	rem2.pressed.emit()
+	await process_frame
+	var card3: Control = (tab.get(&"_bank_cards_by_uid") as Dictionary).get("bank_3") as Control
+	var rem3: Button = card3.get(&"_remove_btn") as Button
+	_check(
+		rem3 != null and rem3.has_focus(),
+		"Clicking _remove_btn moves focus to adjacent BeatBankCard _remove_btn"
+	)
+
+	# Pressing KEY_DELETE on focused bank_3 moves focus to remaining bank_1 card
+	card3.grab_focus()
+	card3.call(&"_gui_input", _make_key_event(KEY_DELETE))
+	await process_frame
+	var card1: Control = (tab.get(&"_bank_cards_by_uid") as Dictionary).get("bank_1") as Control
+	_check(
+		card1 != null and card1.has_focus(),
+		"Pressing Delete on BeatBankCard moves focus to remaining adjacent card"
+	)
+
+	# Dropping the last bank card onto an empty matrix cell moves focus to fallback instead of null
+	card1.grab_focus()
+	tab.call(&"_on_bank_card_dropped_on_cell", "bank_1", "a0_r0_c0")
+	await process_frame
+	var focus_after_empty: Control = tab.get_viewport().gui_get_focus_owner()
+	_check(
+		focus_after_empty != null and focus_after_empty.is_inside_tree(),
+		"Dropping last BeatBankCard onto matrix cell moves focus to valid fallback instead of null"
+	)
+
+	# Verify in-place drop update (displaced card) re-tags child buttons with displaced_uid
+	ch0["beat_bank"] = [
+		{"uid": "bank_swap_in", "beat_ids": [7], "custom_title": "Swap", "locked": false}
+	]
+	tab.call(&"_rebuild_bank_ui")
+	await process_frame
+	tab.call(&"_on_bank_card_dropped_on_cell", "bank_swap_in", "a0_r0_c0")
+	await process_frame
+	var updated_bank_map: Dictionary = tab.get(&"_bank_cards_by_uid")
+	_check(updated_bank_map.size() == 1, "Displaced cell returned to Beat Bank in-place")
+	if updated_bank_map.size() == 1:
+		var new_uid: String = str(updated_bank_map.keys()[0])
+		var swapped_card: Control = updated_bank_map.get(new_uid) as Control
+		var swapped_lock: Control = swapped_card.get(&"_lock_btn") as Control
+		_check(
+			str(swapped_card.get_meta(FocusLifecycleCls.META_ITEM_KEY, "")) == new_uid
+			and str(swapped_lock.get_meta(FocusLifecycleCls.META_ITEM_KEY, "")) == new_uid
+			and str(swapped_lock.get_meta(FocusLifecycleCls.META_ACTION_ROLE, "")) == "lock",
+			"In-place update_bank_after_drop re-tags card and child buttons with displaced uid"
+		)
+
+	root.remove_child(tab)
+	tab.free()
+	if ds != null:
+		ds.set(&"active_project_id", prev_active_id)
+
+
+func _test_beat_studio_delete_item_shortcut_parity() -> void:
+	root.size = Vector2i(1440, 860)
+	var ds: Node = root.get_node_or_null("DataStore")
+	var prev_active_id: String = str(ds.get(&"active_project_id")) if ds != null else ""
+	if ds != null:
+		ds.set(&"active_project_id", "")
+
+	var scene_res: Resource = ResourceLoader.load("res://scenes/tabs/beat_studio_tab.tscn")
+	var tab: Control = (scene_res as PackedScene).instantiate() as Control
+	root.add_child(tab)
+	var proj: Dictionary = ProjectSchemaCls.create_game_project(
+		"", "DeleteItemParityTest", "Ch 1", 1, 2, 1, ""
+	)
+	var ch0: Dictionary = (proj["chapters"] as Array)[0]
+	var cells: Dictionary = (ch0["matrix"] as Dictionary)["cells"]
+	cells["a0_r0_c0"] = {
+		"beat_ids": [1],
+		"custom_title": "Matrix Beat",
+		"synopsis": "",
+		"locked": false
+	}
+	ch0["beat_bank"] = [
+		{"uid": "bank_x", "beat_ids": [2], "custom_title": "Bank X", "locked": false},
+		{"uid": "bank_y", "beat_ids": [3], "custom_title": "Bank Y", "locked": false}
+	]
+	tab.set(&"_project", proj)
+	tab.call(&"_rebuild_matrix_ui")
+	tab.call(&"_rebuild_bank_ui")
+	await process_frame
+
+	# delete_item does not delete BeatBankCard while inline edit LineEdit has focus
+	var bank_x: Control = (tab.get(&"_bank_cards_by_uid") as Dictionary).get("bank_x") as Control
+	bank_x.grab_focus()
+	bank_x.call(&"begin_inline_edit", false)
+	var ignored_inline: bool = bool(tab.call(&"handle_shortcut_action", &"delete_item"))
+	_check(
+		not ignored_inline and (ch0["beat_bank"] as Array).size() == 2,
+		"handle_shortcut_action(delete_item) ignores BeatBankCard while inline edit is active"
+	)
+	bank_x.call(&"cancel_inline_edit")
+
+	# delete_item deletes focused BeatBankCard when no matrix cell is selected/focused
+	bank_x.grab_focus()
+	var handled_bank: bool = bool(tab.call(&"handle_shortcut_action", &"delete_item"))
+	await process_frame
+	var bank_y: Control = (tab.get(&"_bank_cards_by_uid") as Dictionary).get("bank_y") as Control
+	_check(
+		handled_bank
+		and (ch0["beat_bank"] as Array).size() == 1
+		and bank_y != null
+		and bank_y.has_focus(),
+		"handle_shortcut_action(delete_item) deletes focused BeatBankCard and focuses adjacent card"
+	)
+
+	# delete_item preserves existing matrix cell deletion when a matrix cell is focused
+	var mat_cell: Control = (tab.get(&"_cells_by_coord") as Dictionary).get("a0_r0_c0") as Control
+	mat_cell.grab_focus()
+	var handled_matrix: bool = bool(tab.call(&"handle_shortcut_action", &"delete_item"))
+	await process_frame
+	_check(
+		handled_matrix
+		and not cells.has("a0_r0_c0")
+		and (ch0["beat_bank"] as Array).size() == 1,
+		"handle_shortcut_action(delete_item) preserves matrix cell deletion without touching bank"
+	)
 
 	root.remove_child(tab)
 	tab.free()
