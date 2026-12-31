@@ -166,6 +166,19 @@ static func format_seq_code(num: int) -> String:
 ## Ensures every filled cell in `chapter` has a unique `beat_uid` and non-empty `seq_code`.
 static func ensure_chapter_seq_codes(chapter: Dictionary, project: Dictionary) -> void:
 	var cells: Dictionary = _get_chapter_cells(chapter)
+	var needs_work: bool = false
+	for cell_var: Variant in cells.values():
+		if not (cell_var is Dictionary):
+			continue
+		var c: Dictionary = cell_var
+		if (
+			str(c.get("beat_uid", "")).strip_edges().is_empty()
+			or str(c.get("seq_code", "")).strip_edges().is_empty()
+		):
+			needs_work = true
+			break
+	if not needs_work:
+		return
 	var ch_num: int = maxi(1, int(chapter.get("chapter_num", 1)))
 	var sorted_coords: Array[String] = get_sorted_filled_coords(chapter)
 	var used_codes: Dictionary = _collect_used_seq_codes(project, chapter, false)
