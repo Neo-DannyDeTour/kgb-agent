@@ -58,6 +58,8 @@ var _syncing_gen_ui: bool = false
 var _hardware_snapshot: Dictionary = {}
 var _hardware_probe_requested: bool = false
 var _ollama_probe_requested: bool = false
+var _locale_dirty: bool = false
+var _locale_refresh_count: int = 0
 
 @onready var _provider_title_label: Label = get_node(P_ROW + "ProviderTitle") as Label
 @onready var _offline_mode_btn: Button = get_node(P_ROW + "OfflineModeBtn") as Button
@@ -700,10 +702,12 @@ func _render_hardware_readout() -> void:
 	_copy_install_btn.tooltip_text = get_ollama_install_command()
 
 
-## Triggers lazy async hardware and Ollama probing when the Settings tab first becomes visible.
+## Flushes deferred locale rebuilds and triggers lazy async hardware/Ollama probing when visible.
 func _on_visibility_changed() -> void:
 	if not is_visible_in_tree():
 		return
+	if _locale_dirty:
+		_flush_locale_refresh()
 	if _daemon_state == -1:
 		if AIBackend.ollama.is_connected_to_daemon():
 			_daemon_state = 1
@@ -1674,13 +1678,23 @@ func _on_reset_export_dir_pressed() -> void:
 	DataStore.save_settings()
 
 
-## Refreshes localized EN/RU labels when global language toggles.
-func _on_language_changed(_lang_code: String) -> void:
+## Applies deferred EN/RU localization and catalog rebuilds once when visible.
+func _flush_locale_refresh() -> void:
+	_locale_dirty = false
+	_locale_refresh_count += 1
 	_apply_localization()
 	_render_hardware_readout()
 	_sync_provider_ui()
 	_rebuild_narrative_catalog()
 	_refresh_installed_dropdown()
+
+
+## Refreshes localized EN/RU labels when global language toggles, deferring while hidden.
+func _on_language_changed(_lang_code: String) -> void:
+	if not is_visible_in_tree():
+		_locale_dirty = true
+		return
+	_flush_locale_refresh()
 
 
 ## Populates UI Scale dropdown presets from `UI_SCALE_PRESETS`.
