@@ -9,7 +9,10 @@ const FMT_YARN: String = "yarn"
 const FMT_TWEE: String = "twee"
 const FMT_ARTICY: String = "articy"
 
-## Preloaded format emitter classes.
+## Preloaded canonical model, analytics, and format emitter classes.
+const NarrativeExportModelCls = preload("res://scripts/data/exporters/narrative_export_model.gd")
+const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
+const PacingAnalyticsCls = preload("res://scripts/data/pacing_analytics.gd")
 const JsonExporterCls = preload("res://scripts/data/exporters/json_narrative_exporter.gd")
 const InkExporterCls = preload("res://scripts/data/exporters/ink_narrative_exporter.gd")
 const YarnExporterCls = preload("res://scripts/data/exporters/yarn_narrative_exporter.gd")
@@ -108,3 +111,69 @@ static func export_project(
 			return ArticyExporterCls.export_project(project, chapter_filter_id, lang)
 		_:
 			return ""
+
+
+## Validates `project` for engine export and returns deterministic diagnostics + branching health.
+static func validate_project_for_export(
+	project: Dictionary,
+	chapter_filter_id: String = "",
+	lang: String = "en",
+	linear_fallback_on_broken_links: bool = false
+) -> Dictionary:
+	var model: Dictionary = NarrativeExportModelCls.build(
+		project, chapter_filter_id, lang, linear_fallback_on_broken_links
+	)
+	return _build_validation_report(project, model, chapter_filter_id)
+
+
+## Exports `project` to `fmt_id` and returns `{content: String, diagnostics: Dictionary}`.
+static func export_project_with_diagnostics(
+	fmt_id: String,
+	project: Dictionary,
+	chapter_filter_id: String = "",
+	lang: String = "en",
+	linear_fallback_on_broken_links: bool = false
+) -> Dictionary:
+	var model: Dictionary = NarrativeExportModelCls.build(
+		project, chapter_filter_id, lang, linear_fallback_on_broken_links
+	)
+	var content: String = _export_model(fmt_id, model)
+	var diagnostics: Dictionary = _build_validation_report(project, model, chapter_filter_id)
+	return {
+		"content": content,
+		"diagnostics": diagnostics
+	}
+
+
+## Dispatches export of a pre-built canonical `NarrativeExportModel` dictionary to `fmt_id`.
+static func _export_model(fmt_id: String, model: Dictionary) -> String:
+	match fmt_id:
+		FMT_JSON:
+			return JsonExporterCls.export_model(model)
+		FMT_INK:
+			return InkExporterCls.export_model(model)
+		FMT_YARN:
+			return YarnExporterCls.export_model(model)
+		FMT_TWEE:
+			return TweeExporterCls.export_model(model)
+		FMT_ARTICY:
+			return ArticyExporterCls.export_model(model)
+		_:
+			return ""
+
+
+## Combines canonical model diagnostics with `PacingAnalytics._compute_branching_health`.
+static func _build_validation_report(
+	project: Dictionary,
+	model: Dictionary,
+	chapter_filter_id: String
+) -> Dictionary:
+	var diag_var: Variant = model.get("diagnostics")
+	var diag: Dictionary = (
+		(diag_var as Dictionary).duplicate(true) if diag_var is Dictionary else {}
+	)
+	var scoped_beats: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(
+		project, chapter_filter_id.strip_edges()
+	)
+	diag["branching_health"] = PacingAnalyticsCls._compute_branching_health(scoped_beats)
+	return diag

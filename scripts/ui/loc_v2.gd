@@ -1497,6 +1497,50 @@ const STRINGS_V2: Dictionary = {
 		"en": "Exported engine data: %s",
 		"ru": "Экспортированы данные движка: %s"
 	},
+	"export_validation_title": {
+		"en": "Export Validation Warnings",
+		"ru": "Предупреждения перед экспортом"
+	},
+	"export_validation_intro": {
+		"en": "Found %d warning(s) in the narrative graph. Review the issues below or proceed with export:",
+		"ru": "Найдено предупреждений в графе повествования: %d. Проверьте список ниже или продолжите экспорт:"
+	},
+	"export_validation_proceed_btn": {
+		"en": "Export Anyway",
+		"ru": "Всё равно экспортировать"
+	},
+	"export_validation_cancel_btn": {
+		"en": "Cancel",
+		"ru": "Отмена"
+	},
+	"export_diag_dropped_links": {
+		"en": "Dropped / missing links (%d)",
+		"ru": "Отброшенные / отсутствующие переходы (%d)"
+	},
+	"export_diag_external_links": {
+		"en": "Cross-chapter links exported as stubs (%d)",
+		"ru": "Межглавные переходы (экспортируются как заглушки) (%d)"
+	},
+	"export_diag_ambiguous_links": {
+		"en": "Ambiguous sequence links (%d)",
+		"ru": "Неоднозначные переходы по SEQ (%d)"
+	},
+	"export_diag_dangling_entities": {
+		"en": "Dangling entity IDs (%d)",
+		"ru": "Отсутствующие ID сущностей (%d)"
+	},
+	"export_diag_unresolved_speakers": {
+		"en": "Unresolved speaker cues (%d)",
+		"ru": "Нераспознанные спикеры диалогов (%d)"
+	},
+	"export_diag_dead_end_beats": {
+		"en": "Dead-end beats with failed links (%d)",
+		"ru": "Тупиковые биты со сломанными переходами (%d)"
+	},
+	"export_diag_more_items": {
+		"en": "... and %d more",
+		"ru": "... и ещё %d"
+	},
 	"import_dialog_title": {
 		"en": "Import Project (.kgb.zip, .fountain, .md, .json)",
 		"ru": "Импорт проекта (.kgb.zip, .fountain, .md, .json)"

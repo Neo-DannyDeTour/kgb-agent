@@ -53,7 +53,9 @@ func _run_all_tests() -> void:
 	_test_synopsis_export_mapping()
 	_test_exporter_syntax_hardening_and_cyrillic_tags()
 	_test_existing_exports_regression(proj)
+	_test_export_diagnostics_and_stubs()
 	await _test_ui_integration(proj)
+	await _test_async_diagnostics_and_validation_dialogs(proj)
 	print("=== Result: %d passed, %d failed ===" % [_passes, _failures])
 	quit(0 if _failures == 0 else 1)
 
@@ -583,14 +585,88 @@ func _test_determinism_and_unicode(proj: Dictionary) -> void:
 func _test_chapter_scope_filtering(proj: Dictionary) -> void:
 	var all_ok: bool = true
 	var struct_scope_ok: bool = true
+	var stubs_ok: bool = true
+	var ch1_diag: Dictionary = NarrativeExporterCls.validate_project_for_export(proj, "ch_1", "en")
+	var ch1_ext_links: Array = ch1_diag.get("external_chapter_links", [])
+	_check(
+		ch1_ext_links.size() == 1
+		and str((ch1_ext_links[0] as Dictionary).get("target_beat_uid", "")) == "b_4"
+		and str((ch1_ext_links[0] as Dictionary).get("target_chapter_id", "")) == "ch_2",
+		"Single-chapter validation records severed cross-chapter link ch_2::b_4 in external_chapter_links"
+	)
 	for spec: Dictionary in NarrativeExporterCls.get_format_specs():
 		var fid: String = str(spec.get("id", ""))
 		var ch1_out: String = NarrativeExporterCls.export_project(fid, proj, "ch_1", "en")
 		var ch2_out: String = NarrativeExporterCls.export_project(fid, proj, "ch_2", "en")
-		if not ch1_out.contains("beat_b_1") or ch1_out.contains("beat_b_4"):
+		if not ch1_out.contains("beat_b_1"):
 			all_ok = false
 		if not ch2_out.contains("beat_b_4") or ch2_out.contains("beat_b_1"):
 			all_ok = false
+		match fid:
+			NarrativeExporterCls.FMT_INK:
+				if ch1_out.contains("=== beat_b_4 ==="):
+					all_ok = false
+				if not ch1_out.contains("// EXTERNAL LINK: Take the service shaft -> ch_2 / b_4 (beat_b_4)"):
+					stubs_ok = false
+			NarrativeExporterCls.FMT_YARN:
+				if ch1_out.contains("title: beat_b_4"):
+					all_ok = false
+				if not ch1_out.contains("// EXTERNAL LINK: Take the service shaft -> ch_2 / b_4 (beat_b_4)"):
+					stubs_ok = false
+			NarrativeExporterCls.FMT_TWEE:
+				if ch1_out.contains(":: beat_b_4 "):
+					all_ok = false
+				if not ch1_out.contains("<!-- EXTERNAL LINK: Take the service shaft -> ch_2 / b_4 (beat_b_4) -->"):
+					stubs_ok = false
+			NarrativeExporterCls.FMT_JSON:
+				var jparsed: Variant = JSON.parse_string(ch1_out)
+				if not (jparsed is Dictionary):
+					all_ok = false
+					stubs_ok = false
+				else:
+					var jd: Dictionary = jparsed
+					var jbeats: Array = jd.get("beats", [])
+					var found_b4_node: bool = false
+					var found_b2_ext: bool = false
+					for jb_var: Variant in jbeats:
+						if jb_var is Dictionary:
+							var jb: Dictionary = jb_var
+							if str(jb.get("node_id", "")) == "beat_b_4":
+								found_b4_node = true
+							if str(jb.get("node_id", "")) == "beat_b_2":
+								var ext_arr: Array = jb.get("external_links", [])
+								if ext_arr.size() == 1 and str((ext_arr[0] as Dictionary).get("target_beat_uid", "")) == "b_4":
+									found_b2_ext = true
+					if found_b4_node:
+						all_ok = false
+					if not found_b2_ext:
+						stubs_ok = false
+			NarrativeExporterCls.FMT_ARTICY:
+				var aparsed: Variant = JSON.parse_string(ch1_out)
+				if not (aparsed is Dictionary):
+					all_ok = false
+					stubs_ok = false
+				else:
+					var adoc: Dictionary = aparsed
+					var pkgs: Array = adoc.get("Packages", [])
+					var models: Array = (
+						(pkgs[0] as Dictionary).get("Models", []) if not pkgs.is_empty() else []
+					)
+					var found_b4_frag: bool = false
+					var found_b2_ext_conn: bool = false
+					for m_var: Variant in models:
+						if m_var is Dictionary and str((m_var as Dictionary).get("Type", "")) == "DialogueFragment":
+							var props: Dictionary = (m_var as Dictionary).get("Properties", {})
+							if str(props.get("TechnicalName", "")) == "beat_b_4":
+								found_b4_frag = true
+							if str(props.get("TechnicalName", "")) == "beat_b_2":
+								var ext_conns: Array = props.get("ExternalConnections", [])
+								if ext_conns.size() == 1 and str((ext_conns[0] as Dictionary).get("TargetBeatUid", "")) == "b_4":
+									found_b2_ext_conn = true
+					if found_b4_frag:
+						all_ok = false
+					if not found_b2_ext_conn:
+						stubs_ok = false
 		if not ch1_out.contains("shklovsky_defamiliarization") \
 				or ch1_out.contains("campbell_threshold"):
 			struct_scope_ok = false
@@ -598,6 +674,10 @@ func _test_chapter_scope_filtering(proj: Dictionary) -> void:
 				or ch2_out.contains("shklovsky_defamiliarization"):
 			struct_scope_ok = false
 	_check(all_ok, "Chapter scope filtering restricts all 5 formats to the selected chapter")
+	_check(
+		stubs_ok,
+		"Single-chapter export preserves severed cross-chapter links as external stubs across all 5 formats"
+	)
 	_check(
 		struct_scope_ok,
 		"Chapter scope filtering scopes chapter structuralist metadata across all 5 formats"
@@ -1842,4 +1922,298 @@ func _test_ui_integration(proj: Dictionary) -> void:
 		pr.free()
 	for p: String in created_paths:
 		DirAccess.remove_absolute(p)
+	ds.set(&"md_export_dir", saved_dir)
+
+
+func _build_diagnostics_fixture_project() -> Dictionary:
+	var proj: Dictionary = ProjectSchemaCls.create_game_project(
+		"test_diag_proj",
+		"Diagnostics Test Project",
+		"Chapter 1",
+		3, 3, 4,
+		"Test all six export diagnostic categories."
+	)
+	var bible: Dictionary = proj["bible"]
+	bible["entities"] = [
+		{
+			"id": "ent_hero",
+			"slug": "hero_agent",
+			"type": "character",
+			"display_name": "Agent Zero",
+			"role": "Lead",
+			"aliases": ["ZERO"],
+			"summary": "Field operative",
+			"is_protagonist": true
+		}
+	]
+	var ch2: Dictionary = ProjectSchemaCls.create_chapter(
+		2, "Chapter 2", 3, 3, 4, "Next mission", "ch_2"
+	)
+	var chs: Array = proj["chapters"]
+	chs.append(ch2)
+	var ch1: Dictionary = chs[0]
+	var ch1_cells: Dictionary = (ch1["matrix"] as Dictionary)["cells"]
+	ch1_cells["a0_r0_c0"] = {
+		"beat_uid": "d_1",
+		"seq_code": "0100",
+		"custom_title": "Broken And External",
+		"beat_ids": [1],
+		"entity_tags": {
+			"character_ids": ["ent_hero", "ent_missing_ghost"],
+			"location_ids": [],
+			"item_ids": [],
+			"enemy_ids": []
+		},
+		"links": [
+			{"target": "nonexistent_target", "label": "Broken door"},
+			{"target": "ch_2::d_ext", "label": "Cross to chapter 2"}
+		],
+		"notes": "",
+		"locked": false
+	}
+	ch1_cells["a0_r0_c1"] = {
+		"beat_uid": "d_2",
+		"seq_code": "0150",
+		"custom_title": "Ambiguous Branch",
+		"beat_ids": [4],
+		"links": [
+			{"target": "0150", "label": "Loop ambiguous seq"}
+		],
+		"notes": "",
+		"locked": false
+	}
+	ch1_cells["a0_r0_c2"] = {
+		"beat_uid": "d_3",
+		"seq_code": "0150",
+		"custom_title": "Duplicate Seq And Unmatched Speaker",
+		"beat_ids": [7],
+		"notes": "",
+		"locked": false
+	}
+	var ch2_cells: Dictionary = (ch2["matrix"] as Dictionary)["cells"]
+	ch2_cells["a0_r0_c0"] = {
+		"beat_uid": "d_ext",
+		"seq_code": "0200",
+		"custom_title": "Chapter 2 Entry",
+		"beat_ids": [15],
+		"notes": "Arrival.",
+		"locked": false
+	}
+	var bs: Dictionary = (proj["script"] as Dictionary)["beat_scripts"]
+	bs["ch_1::d_3"] = "MYSTERY_VOICE\nYou should not have come here."
+	return ProjectSchemaCls.normalize_project(proj)
+
+
+func _test_export_diagnostics_and_stubs() -> void:
+	var diag_proj: Dictionary = _build_diagnostics_fixture_project()
+	var model_ch1: Dictionary = NarrativeExportModelCls.build(diag_proj, "ch_1", "en")
+	var diag: Dictionary = model_ch1.get("diagnostics", {})
+	var summary: Dictionary = diag.get("summary", {})
+	_check(
+		bool(diag.get("has_warnings", false))
+		and int(summary.get("dropped_links_count", 0)) == 1
+		and int(summary.get("external_chapter_links_count", 0)) == 1
+		and int(summary.get("ambiguous_links_count", 0)) == 1
+		and int(summary.get("dangling_entity_ids_count", 0)) == 1
+		and int(summary.get("unresolved_speakers_count", 0)) == 1
+		and int(summary.get("dead_end_beats_count", 0)) == 2
+		and int(summary.get("total_warnings", 0)) == 7,
+		"NarrativeExportModel.build reports all 6 diagnostic categories and exact summary totals"
+	)
+	var dropped: Array = diag.get("dropped_links", [])
+	var ext_links: Array = diag.get("external_chapter_links", [])
+	var ambig: Array = diag.get("ambiguous_links", [])
+	var dangling: Array = diag.get("dangling_entity_ids", [])
+	var speakers: Array = diag.get("unresolved_speakers", [])
+	var dead_ends: Array = diag.get("dead_end_beats", [])
+	_check(
+		not dropped.is_empty()
+		and str((dropped[0] as Dictionary).get("target", "")) == "nonexistent_target"
+		and not ext_links.is_empty()
+		and str((ext_links[0] as Dictionary).get("target_beat_uid", "")) == "d_ext"
+		and not ambig.is_empty()
+		and str((ambig[0] as Dictionary).get("target", "")) == "0150"
+		and not dangling.is_empty()
+		and str((dangling[0] as Dictionary).get("entity_id", "")) == "ent_missing_ghost"
+		and not speakers.is_empty()
+		and str((speakers[0] as Dictionary).get("speaker_cue", "")) == "MYSTERY_VOICE"
+		and dead_ends.size() == 2,
+		"Diagnostics entries preserve beat metadata, target keys, dangling entity ID, and speaker cue"
+	)
+
+	var fallback_model: Dictionary = NarrativeExportModelCls.build(diag_proj, "ch_1", "en", true)
+	var fb_diag: Dictionary = fallback_model.get("diagnostics", {})
+	var fb_beats: Array = fallback_model.get("beats", [])
+	var fb_b0_links: Array = (fb_beats[0] as Dictionary).get("links", []) if not fb_beats.is_empty() else []
+	_check(
+		int((fb_diag.get("summary", {}) as Dictionary).get("dead_end_beats_count", -1)) == 0
+		and fb_b0_links.size() == 1
+		and bool((fb_b0_links[0] as Dictionary).get("is_fallback", false))
+		and str((fb_b0_links[0] as Dictionary).get("target_beat_uid", "")) == "d_2",
+		"Optional linear_fallback_on_broken_links falls back to next beat and clears dead_end_beats"
+	)
+
+	var val_report: Dictionary = NarrativeExporterCls.validate_project_for_export(diag_proj, "ch_1", "en")
+	var bh: Dictionary = val_report.get("branching_health", {})
+	_check(
+		bool(bh.get("has_branching", false))
+		and int(bh.get("dangling_links_count", 0)) >= 1
+		and int(bh.get("ambiguous_links_count", 0)) == 1,
+		"NarrativeExporter.validate_project_for_export aligns with PacingAnalytics branching health"
+	)
+
+	var all_det_valid: bool = true
+	for spec: Dictionary in NarrativeExporterCls.get_format_specs():
+		var fid: String = str(spec.get("id", ""))
+		var res_a: Dictionary = NarrativeExporterCls.export_project_with_diagnostics(
+			fid, diag_proj, "ch_1", "en"
+		)
+		var res_b: Dictionary = NarrativeExporterCls.export_project_with_diagnostics(
+			fid, diag_proj, "ch_1", "en"
+		)
+		var txt_a: String = str(res_a.get("content", ""))
+		var txt_b: String = str(res_b.get("content", ""))
+		var plain: String = NarrativeExporterCls.export_project(fid, diag_proj, "ch_1", "en")
+		if txt_a != txt_b or txt_a != plain or txt_a.is_empty():
+			all_det_valid = false
+		if JSON.stringify(res_a.get("diagnostics", {}), "", true) != JSON.stringify(
+			res_b.get("diagnostics", {}), "", true
+		):
+			all_det_valid = false
+		if fid == NarrativeExporterCls.FMT_JSON or fid == NarrativeExporterCls.FMT_ARTICY:
+			if not (JSON.parse_string(txt_a) is Dictionary):
+				all_det_valid = false
+		elif fid == NarrativeExporterCls.FMT_YARN:
+			if txt_a.count("---") != txt_a.count("==="):
+				all_det_valid = false
+	_check(
+		all_det_valid,
+		"export_project_with_diagnostics is deterministic, syntactically valid, and matches export_project across all 5 formats"
+	)
+
+
+func _test_async_diagnostics_and_validation_dialogs(proj: Dictionary) -> void:
+	var ds: Node = root.get_node_or_null("DataStore")
+	if ds == null:
+		return
+	var saved_dir: String = str(ds.get(&"md_export_dir"))
+	var saved_lang: String = str(ds.get(&"language"))
+	var tmp_dir: String = "/tmp/kgb_diag_ui_test_out"
+	DirAccess.make_dir_recursive_absolute(tmp_dir)
+	ds.set(&"md_export_dir", tmp_dir)
+	var created_paths: Array[String] = []
+
+	var async_res_box: Array[Dictionary] = [{}]
+	var async_done: Array[bool] = [false]
+	var async_target: String = tmp_dir.path_join("async_ch1_diag.ink")
+	ds.call(
+		&"export_screenplay_text_async",
+		proj, "ink", "ink", true, "ch_1", "en", async_target,
+		func(res: Dictionary) -> void:
+			async_res_box[0] = res
+			async_done[0] = true,
+		true
+	)
+	var deadline: int = Time.get_ticks_msec() + 15000
+	while not async_done[0] and Time.get_ticks_msec() < deadline:
+		await process_frame
+	var async_result: Dictionary = async_res_box[0]
+	var async_diag: Dictionary = async_result.get("diagnostics", {})
+	var async_summary: Dictionary = async_diag.get("summary", {})
+	_check(
+		bool(async_result.get("ok", false))
+		and async_result.has("diagnostics")
+		and bool(async_diag.get("has_warnings", false))
+		and int(async_summary.get("external_chapter_links_count", 0)) == 1,
+		"DataStore.export_screenplay_text_async includes diagnostics payload for engine formats"
+	)
+	if FileAccess.file_exists(async_target):
+		created_paths.append(async_target)
+
+	var sc_res: Resource = ResourceLoader.load("res://scenes/tabs/screenplay_tab.tscn")
+	if sc_res is PackedScene:
+		var sc: Node = (sc_res as PackedScene).instantiate()
+		root.add_child(sc)
+		await process_frame
+		sc.set(&"_project", proj)
+		var val_dlg: ConfirmationDialog = sc.get(&"_export_validation_dialog") as ConfirmationDialog
+		var file_dlg: FileDialog = sc.get(&"_export_dialog") as FileDialog
+		sc.set(&"_scope_chapter_id", "ch_2")
+		sc.call(&"_export_script", "ink", true)
+		_check(
+			val_dlg != null and not val_dlg.visible and file_dlg != null and file_dlg.visible,
+			"ScreenplayTab skips pre-export validation dialog when export has zero warnings"
+		)
+		if file_dlg != null and file_dlg.visible:
+			file_dlg.hide()
+		sc.set(&"_scope_chapter_id", "ch_1")
+		sc.call(&"_export_script", "ink", true)
+		var dlg_details: String = str(val_dlg.call(&"get_details_text")) if val_dlg != null else ""
+		_check(
+			val_dlg != null and val_dlg.visible
+			and dlg_details.contains("0110") and dlg_details.contains("ch_2::b_4"),
+			"ScreenplayTab opens pre-export validation dialog listing affected beat codes when warnings exist"
+		)
+		ds.set(&"language", "ru")
+		val_dlg.call(&"apply_localization")
+		var ru_title: String = val_dlg.title
+		var ru_details: String = str(val_dlg.call(&"get_details_text"))
+		_check(
+			ru_title.contains("Предупреждения") and ru_details.contains("Межглавные"),
+			"Pre-export validation dialog supports Russian localization"
+		)
+		ds.set(&"language", "en")
+		val_dlg.call(&"apply_localization")
+		sc.call(&"_on_export_validation_confirmed")
+		_check(
+			file_dlg != null and file_dlg.visible,
+			"Confirming ScreenplayTab validation dialog proceeds to native save dialog"
+		)
+		if file_dlg != null and file_dlg.visible:
+			file_dlg.hide()
+		root.remove_child(sc)
+		sc.queue_free()
+		await process_frame
+
+	var pr_res: Resource = ResourceLoader.load("res://scenes/tabs/projects_tab.tscn")
+	if pr_res is PackedScene:
+		var pr: Node = (pr_res as PackedScene).instantiate()
+		root.add_child(pr)
+		await process_frame
+		var diag_proj: Dictionary = _build_diagnostics_fixture_project()
+		var tmp_pid: String = "test_proj_tab_diag_warn"
+		ds.call(&"save_project", tmp_pid, diag_proj)
+		var pr_val_dlg: ConfirmationDialog = pr.get(&"_export_validation_dialog") as ConfirmationDialog
+		var pr_status: Label = pr.find_child("StatusLabel", true, false) as Label
+		pr_status.text = ""
+		pr.call(&"_on_export_engine_selected", 1, tmp_pid)
+		_check(
+			pr_val_dlg != null and pr_val_dlg.visible and pr_status.text.is_empty(),
+			"ProjectsTab opens pre-export validation dialog instead of writing when project has warnings"
+		)
+		pr.call(&"_on_engine_export_validation_canceled")
+		if pr_val_dlg != null and pr_val_dlg.visible:
+			pr_val_dlg.hide()
+		_check(
+			pr_status.text.is_empty(),
+			"Canceling ProjectsTab validation dialog aborts export without writing"
+		)
+		pr.call(&"_on_export_engine_selected", 1, tmp_pid)
+		pr.call(&"_on_engine_export_validation_confirmed")
+		var saved_msg: String = pr_status.text
+		var saved_path: String = saved_msg.trim_prefix("Exported engine data: ").strip_edges()
+		_check(
+			saved_path.ends_with(".ink") and FileAccess.file_exists(saved_path),
+			"Confirming ProjectsTab validation dialog completes engine export"
+		)
+		if FileAccess.file_exists(saved_path):
+			created_paths.append(saved_path)
+		ds.call(&"delete_project", tmp_pid)
+		root.remove_child(pr)
+		pr.queue_free()
+		await process_frame
+
+	for p: String in created_paths:
+		DirAccess.remove_absolute(p)
+	ds.set(&"language", saved_lang)
 	ds.set(&"md_export_dir", saved_dir)

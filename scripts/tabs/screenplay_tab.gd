@@ -99,6 +99,7 @@ const PV_HDR: String = PV_VB + "PreviewHeaderRow/"
 const DiagnosticsPanelCls = preload("res://scripts/ui/structural_diagnostics_panel.gd")
 const PostGenExtractorCls = preload("res://scripts/data/post_gen_extractor.gd")
 const PostGenReviewDialogCls = preload("res://scripts/ui/post_gen_review_dialog.gd")
+const ExportValidationDialogCls = preload("res://scripts/ui/export_validation_dialog.gd")
 ## Method name on [AIBackend] used to stream a drafted Fountain scene for a beat.
 
 ## Currently loaded V2 project, scope filter, beat list, and UI/dirty state flags.
@@ -191,6 +192,8 @@ var _renumber_all_btn: Button = null
 var _import_append_btn: Button = null
 var _diag_panel: DiagnosticsPanelCls = null
 var _review_dialog: PostGenReviewDialogCls = null
+var _export_validation_dialog: ExportValidationDialogCls = null
+var _pending_validation_export: Dictionary = {}
 var _pending_proposals: Dictionary = {}
 
 @onready var _outline_toggle_btn: Button = $RootVBox/TopBar/TopRow/OutlineToggleBtn
@@ -328,6 +331,10 @@ func _ready() -> void:
 	_review_dialog = PostGenReviewDialogCls.new()
 	add_child(_review_dialog)
 	_review_dialog.sync_confirmed.connect(_on_review_sync_confirmed)
+	_export_validation_dialog = ExportValidationDialogCls.new()
+	add_child(_export_validation_dialog)
+	_export_validation_dialog.confirmed.connect(_on_export_validation_confirmed)
+	_export_validation_dialog.canceled.connect(_on_export_validation_canceled)
 	_configure_script_edit()
 	_connect_ui_signals()
 	_bind_event_signals(true)
@@ -1477,7 +1484,11 @@ func _is_any_export_busy() -> bool:
 
 
 ## Queues format metadata and opens the save dialog without serializing on the main thread.
-func _export_script(fmt: String, force_engine: bool = false) -> void:
+func _export_script(
+	fmt: String,
+	force_engine: bool = false,
+	skip_validation: bool = false
+) -> void:
 	if _project.is_empty() or _is_any_export_busy():
 		return
 	_flush_all_dirty()
@@ -1486,6 +1497,14 @@ func _export_script(fmt: String, force_engine: bool = false) -> void:
 		force_engine
 		or (fmt in ["ink", "yarn", "twee", "articy"] and NarrativeExporterCls.is_supported_format(fmt))
 	)
+	if is_eng and not skip_validation and is_instance_valid(_export_validation_dialog):
+		var diag: Dictionary = NarrativeExporterCls.validate_project_for_export(
+			_project, _scope_chapter_id, DataStore.language
+		)
+		if bool(diag.get("has_warnings", false)):
+			_pending_validation_export = {"fmt": fmt, "force_engine": force_engine}
+			_export_validation_dialog.open_for_diagnostics(diag, _export_menu_btn)
+			return
 	var ext: String = (
 		NarrativeExporterCls.get_format_extension(fmt) if is_eng
 		else (fmt if fmt in ["fountain", "fdx", "md", "json", "csv"] else "html")
@@ -1511,6 +1530,25 @@ func _export_script(fmt: String, force_engine: bool = false) -> void:
 	_export_dialog.filters = PackedStringArray([filter_str])
 	_export_dialog.current_file = "%s.%s" % [stem, ext]
 	_open_export_dialog()
+
+
+## Proceeds to the native save dialog after the writer confirms pre-export warnings.
+func _on_export_validation_confirmed() -> void:
+	var pending: Dictionary = _pending_validation_export.duplicate(true)
+	_pending_validation_export = {}
+	if is_instance_valid(_export_validation_dialog):
+		_export_validation_dialog.set_meta(FocusLifecycleCls.META_MODAL_ACTIVE, false)
+		if _export_validation_dialog.visible:
+			_export_validation_dialog.hide()
+	var fmt: String = str(pending.get("fmt", ""))
+	if fmt.is_empty():
+		return
+	_export_script(fmt, bool(pending.get("force_engine", true)), true)
+
+
+## Clears queued engine export metadata when the writer cancels pre-export warnings.
+func _on_export_validation_canceled() -> void:
+	_pending_validation_export = {}
 
 ## Builds the localized FileDialog filter string for a standard screenplay export extension.
 func _build_export_filter_str(ext: String) -> String:
@@ -2567,6 +2605,8 @@ func _on_language_changed(_lang_code: String) -> void:
 	_apply_localization()
 	if _review_dialog != null:
 		_review_dialog.apply_localization()
+	if _export_validation_dialog != null:
+		_export_validation_dialog.apply_localization()
 func _on_history_changed(_project_id: String) -> void:
 	var has_proj: bool = not DataStore.active_project_id.is_empty()
 	_history_undo_btn.disabled = not (has_proj and DataStore.history.can_undo())

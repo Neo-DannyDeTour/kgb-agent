@@ -295,10 +295,33 @@ static func _build_beat_dialogue_fragment(
 	var fmeta_var: Variant = beat.get("framework_meta")
 	if fmeta_var is Dictionary and not (fmeta_var as Dictionary).is_empty():
 		props["FrameworkMeta"] = fmeta_var
+	var ext_conns: Array[Dictionary] = _build_external_connections(beat)
+	if not ext_conns.is_empty():
+		props["ExternalConnections"] = ext_conns
 	return {
 		"Type": "DialogueFragment",
 		"Properties": props
 	}
+
+
+## Builds structured external-connection stub records for cross-chapter links outside scope.
+static func _build_external_connections(beat: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var ext_var: Variant = beat.get("external_links")
+	if not (ext_var is Array):
+		return out
+	for item_var: Variant in (ext_var as Array):
+		if not (item_var is Dictionary):
+			continue
+		var ext_link: Dictionary = item_var
+		out.append({
+			"Label": str(ext_link.get("label", "")),
+			"Target": str(ext_link.get("target", "")),
+			"TargetBeatUid": str(ext_link.get("target_beat_uid", "")),
+			"TargetNodeId": str(ext_link.get("target_node_id", "")),
+			"TargetChapterId": str(ext_link.get("target_chapter_id", ""))
+		})
+	return out
 
 
 ## Resolves tagged entities on `beat` into deduplicated articy hexadecimal IDs.
@@ -353,16 +376,7 @@ static func _resolve_beat_speaker(
 
 ## Looks up a lowercased Fountain speaker cue (exact or without trailing `(V.O.)` extension).
 static func _lookup_speaker_cue(cue: String, char_cue_map: Dictionary) -> String:
-	if cue.is_empty():
-		return ""
-	if char_cue_map.has(cue):
-		return str(char_cue_map.get(cue, ""))
-	var paren_idx: int = cue.find("(")
-	if paren_idx > 0 and cue.ends_with(")"):
-		var base_cue: String = cue.substr(0, paren_idx).strip_edges()
-		if char_cue_map.has(base_cue):
-			return str(char_cue_map.get(base_cue, ""))
-	return ""
+	return NarrativeExportModelCls.lookup_speaker_cue(cue, char_cue_map)
 
 
 ## Allocates the next deterministic articy hexadecimal object ID string.

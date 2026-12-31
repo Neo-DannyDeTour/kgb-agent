@@ -1536,8 +1536,15 @@ func _worker_export_screenplay_text(
 	allow_explicit_path: bool = false
 ) -> void:
 	var content: String = ""
+	var diagnostics: Dictionary = {}
 	if is_engine:
-		content = NarrativeExporterCls.export_project(fmt, proj_copy, chapter_filter_id, use_lang)
+		var eng_res: Dictionary = NarrativeExporterCls.export_project_with_diagnostics(
+			fmt, proj_copy, chapter_filter_id, use_lang
+		)
+		content = str(eng_res.get("content", ""))
+		var diag_var: Variant = eng_res.get("diagnostics")
+		if diag_var is Dictionary:
+			diagnostics = diag_var
 	else:
 		match ext:
 			"fountain":
@@ -1570,27 +1577,42 @@ func _worker_export_screenplay_text(
 	else:
 		target_path = DataPathHelperCls.resolve_contained_export_path(target_dir, stem, ext)
 	if target_path.is_empty():
+		var err_payload: Dictionary = {
+			"ok": false, "path": "", "ext": ext, "error": "Invalid export path"
+		}
+		if is_engine:
+			err_payload["diagnostics"] = diagnostics
 		call_deferred(
 			&"_finish_export_screenplay_text_async",
-			{"ok": false, "path": "", "ext": ext, "error": "Invalid export path"},
+			err_payload,
 			on_complete,
 			task_ref
 		)
 		return
 	var file: FileAccess = FileAccess.open(target_path, FileAccess.WRITE)
 	if file == null:
+		var open_err_payload: Dictionary = {
+			"ok": false, "path": "", "ext": ext, "error": "Failed to open export file"
+		}
+		if is_engine:
+			open_err_payload["diagnostics"] = diagnostics
 		call_deferred(
 			&"_finish_export_screenplay_text_async",
-			{"ok": false, "path": "", "ext": ext, "error": "Failed to open export file"},
+			open_err_payload,
 			on_complete,
 			task_ref
 		)
 		return
 	file.store_string(content)
 	file.close()
+	var ok_payload: Dictionary = {
+		"ok": true, "path": target_path, "ext": ext, "error": ""
+	}
+	if is_engine:
+		ok_payload["diagnostics"] = diagnostics
 	call_deferred(
 		&"_finish_export_screenplay_text_async",
-		{"ok": true, "path": target_path, "ext": ext, "error": ""},
+		ok_payload,
 		on_complete,
 		task_ref
 	)

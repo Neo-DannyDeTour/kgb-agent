@@ -344,6 +344,7 @@ static func _append_beat_transitions(
 	safe_uid: String,
 	start_line_idx: int
 ) -> void:
+	_append_external_link_comments(lines, beat)
 	var links_var: Variant = beat.get("links")
 	var links: Array = links_var if links_var is Array else []
 	if links.is_empty():
@@ -375,6 +376,25 @@ static func _append_beat_transitions(
 		lines.append("-> %s #line:%s_%d" % [_escape_yarn_text(label), safe_uid, line_idx])
 		lines.append("    <<jump %s>>" % target)
 		line_idx += 1
+
+
+## Appends sanitized Yarn comments preserving cross-chapter links severed by chapter filtering.
+static func _append_external_link_comments(lines: Array[String], beat: Dictionary) -> void:
+	var ext_var: Variant = beat.get("external_links")
+	if not (ext_var is Array):
+		return
+	for item_var: Variant in (ext_var as Array):
+		if not (item_var is Dictionary):
+			continue
+		var ext_link: Dictionary = item_var
+		var lbl: String = _sanitize_header_val(str(ext_link.get("label", "")))
+		var tgt_ch: String = _sanitize_header_val(str(ext_link.get("target_chapter_id", "")))
+		var tgt_uid: String = _sanitize_header_val(str(ext_link.get("target_beat_uid", "")))
+		var tgt_nid: String = _sanitize_header_val(str(ext_link.get("target_node_id", "")))
+		var label_part: String = "%s -> " % lbl if not lbl.is_empty() else ""
+		lines.append(
+			"// EXTERNAL LINK: %s%s / %s (%s)" % [label_part, tgt_ch, tgt_uid, tgt_nid]
+		)
 
 
 ## Escapes Yarn Spinner special syntax characters inside dialogue or option text.
