@@ -149,6 +149,8 @@ static func _build_project_from_fdx(
 	var proj_title: String = str(title_page.get("title", fallback_title)).strip_edges()
 	if proj_title.is_empty():
 		proj_title = fallback_title
+	var hints_var: Variant = fdx_parsed.get("tag_display_names")
+	var name_hints: Dictionary = hints_var if hints_var is Dictionary else {}
 	var raw_chapters: Array[Dictionary] = []
 	var fdx_chs_var: Variant = fdx_parsed.get("chapters")
 	if fdx_chs_var is Array:
@@ -171,13 +173,15 @@ static func _build_project_from_fdx(
 					out_beats.append({
 						"seq_code": str(b_d.get("seq_code", "")),
 						"title": str(b_d.get("title", "")),
+						"entity_tag_line": str(b_d.get("entity_tag_line", "")),
+						"synopsis": str(b_d.get("synopsis", "")),
 						"lines": b_lines
 					})
 			raw_chapters.append({
 				"title": str(ch_d.get("title", "Chapter %d" % (raw_chapters.size() + 1))),
 				"beats": out_beats
 			})
-	return _build_project_from_chapters(proj_title, title_page, raw_chapters)
+	return _build_project_from_chapters(proj_title, title_page, raw_chapters, "", name_hints)
 
 
 ## Parses a Markdown outline or exported Markdown screenplay into a ProjectSchema v2 dictionary.
@@ -495,7 +499,8 @@ static func _build_project_from_chapters(
 	title: String,
 	title_page: Dictionary,
 	raw_chapters: Array[Dictionary],
-	premise: String = ""
+	premise: String = "",
+	entity_name_hints: Dictionary = {}
 ) -> Dictionary:
 	var first_title: String = "Chapter 1"
 	if not raw_chapters.is_empty():
@@ -558,6 +563,12 @@ static func _build_project_from_chapters(
 			var custom_title: String = str(rb.get("title", "")).strip_edges()
 			if custom_title.is_empty():
 				custom_title = "Beat %d" % (b_idx + 1)
+			var raw_tag_line: String = str(rb.get("entity_tag_line", "")).strip_edges()
+			var beat_entity_tags: Dictionary = (
+				EntityRegistryCls.hydrate_entity_tag_line(project, raw_tag_line, entity_name_hints)
+				if not raw_tag_line.is_empty()
+				else EntityRegistryCls.make_empty_entity_tags()
+			)
 			cells[coord] = {
 				"beat_uid": beat_uid,
 				"seq_code": seq_code,
@@ -565,7 +576,7 @@ static func _build_project_from_chapters(
 				"beat_ids": [],
 				"synopsis": synopsis_text,
 				"notes": "",
-				"entity_tags": EntityRegistryCls.make_empty_entity_tags(),
+				"entity_tags": beat_entity_tags,
 				"locked": false,
 				"is_custom": true
 			}
@@ -648,6 +659,8 @@ static func _resolve_imported_beat_fields(rb: Dictionary) -> Dictionary:
 		}
 	var script_text: String = _join_and_trim_lines(rb.get("script_lines", []))
 	var synopsis_text: String = _join_and_trim_lines(rb.get("synopsis_lines", []))
+	if synopsis_text.is_empty():
+		synopsis_text = str(rb.get("synopsis", "")).strip_edges()
 	var plain_text: String = _join_and_trim_lines(rb.get("lines", []))
 	if not script_text.is_empty() or not synopsis_text.is_empty():
 		var effective_script: String = script_text

@@ -1227,6 +1227,8 @@ static func apply_imported_script_to_project(
 	var imported_beats: int = 0
 	var imported_chapters: int = 0
 	var focus_chapter_id: String = target_chapter_id
+	var hints_var: Variant = import_data.get("tag_display_names")
+	var name_hints: Dictionary = hints_var if hints_var is Dictionary else {}
 	if mode == "append_current":
 		var target_ch: Dictionary = _find_chapter_by_id(project, target_chapter_id)
 		if target_ch.is_empty() and not proj_chapters.is_empty() and proj_chapters[0] is Dictionary:
@@ -1244,7 +1246,9 @@ static func apply_imported_script_to_project(
 					for ib_var: Variant in (ibs_var as Array):
 						if ib_var is Dictionary:
 							all_beats.append(ib_var as Dictionary)
-		imported_beats = _append_beats_to_chapter(project, target_ch, beat_scripts, all_beats)
+		imported_beats = _append_beats_to_chapter(
+			project, target_ch, beat_scripts, all_beats, name_hints
+		)
 		ensure_chapter_seq_codes(target_ch, project)
 	else:
 		var next_ch_num: int = proj_chapters.size() + 1
@@ -1267,7 +1271,9 @@ static func apply_imported_script_to_project(
 				for ib_var: Variant in (ibs_var as Array):
 					if ib_var is Dictionary:
 						ibs.append(ib_var as Dictionary)
-			imported_beats += _append_beats_to_chapter(project, new_ch, beat_scripts, ibs)
+			imported_beats += _append_beats_to_chapter(
+				project, new_ch, beat_scripts, ibs, name_hints
+			)
 			ensure_chapter_seq_codes(new_ch, project)
 	return {
 		"ok": imported_beats > 0,
@@ -3211,7 +3217,8 @@ static func _append_beats_to_chapter(
 	project: Dictionary,
 	chapter: Dictionary,
 	beat_scripts: Dictionary,
-	beats: Array[Dictionary]
+	beats: Array[Dictionary],
+	entity_name_hints: Dictionary = {}
 ) -> int:
 	if beats.is_empty():
 		return 0
@@ -3274,13 +3281,21 @@ static func _append_beats_to_chapter(
 				var vres: Dictionary = validate_seq_code(raw_seq, chapter)
 				if bool(vres.get("valid", false)):
 					use_seq = str(vres.get("normalized", ""))
+			var b_synopsis: String = str(b_dict.get("synopsis", "")).strip_edges()
+			var b_tag_line: String = str(b_dict.get("entity_tag_line", "")).strip_edges()
+			var b_entity_tags: Dictionary = (
+				EntityRegistryCls.hydrate_entity_tag_line(project, b_tag_line, entity_name_hints)
+				if not b_tag_line.is_empty()
+				else EntityRegistryCls.make_empty_entity_tags()
+			)
 			cells[coord] = {
 				"beat_uid": buid,
 				"seq_code": use_seq,
 				"custom_title": b_title,
 				"beat_ids": [],
-				"synopsis": "",
+				"synopsis": b_synopsis,
 				"notes": "",
+				"entity_tags": b_entity_tags,
 				"color_tag": "",
 				"locked": false
 			}
