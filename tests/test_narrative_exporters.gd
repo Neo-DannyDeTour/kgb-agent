@@ -50,6 +50,7 @@ func _run_all_tests() -> void:
 	_test_legacy_project_compatibility()
 	_test_structured_entities_suite(proj)
 	_test_propp_archetype_links_and_framework_meta()
+	_test_twee_propp_symbol_tags()
 	_test_synopsis_export_mapping()
 	_test_exporter_syntax_hardening_and_cyrillic_tags()
 	_test_existing_exports_regression(proj)
@@ -1340,6 +1341,133 @@ func _test_propp_archetype_links_and_framework_meta() -> void:
 	_check(
 		rename_ok,
 		"Renaming a linked entity propagates live display_name across all 5 export formats"
+	)
+
+
+func _test_twee_propp_symbol_tags() -> void:
+	var sym_proj: Dictionary = ProjectSchemaCls.create_game_project(
+		"test_twee_propp_syms", "Twee Propp Symbols", "Chapter 1"
+	)
+	var chs: Array = sym_proj["chapters"]
+	var ch1: Dictionary = chs[0]
+	var cells: Dictionary = (ch1["matrix"] as Dictionary)["cells"]
+	var non_ascii_cases: Array = [
+		["α", "propp_fn_0"],
+		["β", "propp_fn_1"],
+		["γ", "propp_fn_2"],
+		["δ", "propp_fn_3"],
+		["ε", "propp_fn_4"],
+		["ζ", "propp_fn_5"],
+		["η", "propp_fn_6"],
+		["θ", "propp_fn_7"],
+		["↑", "propp_fn_11"],
+		["↓", "propp_fn_20"]
+	]
+	for idx: int in range(non_ascii_cases.size()):
+		var pair: Array = non_ascii_cases[idx]
+		cells["a0_r0_c%d" % idx] = {
+			"beat_uid": "b_na_%d" % idx,
+			"seq_code": "%04d" % ((idx + 1) * 10),
+			"custom_title": "Non-ASCII %d" % idx,
+			"beat_ids": [1],
+			"framework_meta": {
+				"framework_id": "propp",
+				"stage_id": "propp_%d" % idx,
+				"propp_symbol": str(pair[0]),
+				"propp_subtype": "",
+				"move_index": 0,
+				"move_label": "",
+				"repeat": 1
+			}
+		}
+	cells["a0_r1_c0"] = {
+		"beat_uid": "b_ascii_a",
+		"seq_code": "0200",
+		"custom_title": "ASCII Villainy",
+		"beat_ids": [1],
+		"framework_meta": {
+			"framework_id": "propp",
+			"stage_id": "propp_8",
+			"propp_symbol": "A",
+			"propp_subtype": "",
+			"move_index": 0,
+			"move_label": "",
+			"repeat": 1
+		}
+	}
+	cells["a0_r1_c1"] = {
+		"beat_uid": "b_unknown_uni",
+		"seq_code": "0210",
+		"custom_title": "Unknown Unicode",
+		"beat_ids": [1],
+		"framework_meta": {
+			"framework_id": "propp",
+			"stage_id": "propp_custom",
+			"propp_symbol": "★",
+			"propp_subtype": "",
+			"move_index": 0,
+			"move_label": "",
+			"repeat": 1
+		}
+	}
+	cells["a0_r1_c2"] = {
+		"beat_uid": "b_punct_only",
+		"seq_code": "0220",
+		"custom_title": "Punctuation Only",
+		"beat_ids": [1],
+		"framework_meta": {
+			"framework_id": "propp",
+			"stage_id": "propp_punct",
+			"propp_symbol": "---",
+			"propp_subtype": "",
+			"move_index": 0,
+			"move_label": "",
+			"repeat": 1
+		}
+	}
+	var twee_out: String = NarrativeExporterCls.export_project(
+		NarrativeExporterCls.FMT_TWEE, ProjectSchemaCls.normalize_project(sym_proj), "", "en"
+	)
+	var all_non_ascii_ok: bool = true
+	for pair_var: Variant in non_ascii_cases:
+		var pair: Array = pair_var
+		if not twee_out.contains(str(pair[1])):
+			all_non_ascii_ok = false
+	_check(
+		all_non_ascii_ok,
+		"Twee 3 emits semantic propp_fn_<N> tags for all 10 non-ASCII Propp symbols (α..θ, ↑, ↓)"
+	)
+	var ascii_idx: int = twee_out.find(":: beat_b_ascii_a ")
+	var ascii_end: int = twee_out.find("\n", ascii_idx)
+	var ascii_hdr: String = twee_out.substr(ascii_idx, ascii_end - ascii_idx)
+	_check(
+		ascii_hdr.contains("propp_a") and not ascii_hdr.contains("propp_fn_8"),
+		"Twee 3 keeps ASCII Propp symbol 'A' mapped to propp_a instead of propp_fn_8"
+	)
+	var expected_unk: String = "propp_%s" % NarrativeExportModelCls.sanitize_identifier("★", "")
+	var unk_idx: int = twee_out.find(":: beat_b_unknown_uni ")
+	var unk_end: int = twee_out.find("\n", unk_idx)
+	var unk_hdr: String = twee_out.substr(unk_idx, unk_end - unk_idx)
+	_check(
+		expected_unk.begins_with("propp_u_") and unk_hdr.contains(expected_unk),
+		"Twee 3 falls back to deterministic propp_u_<hash> for unknown non-ASCII symbols"
+	)
+	var punct_idx: int = twee_out.find(":: beat_b_punct_only ")
+	var punct_end: int = twee_out.find("\n", punct_idx)
+	var punct_hdr: String = twee_out.substr(punct_idx, punct_end - punct_idx)
+	var punct_lb: int = punct_hdr.find("[")
+	var punct_rb: int = punct_hdr.find("]", punct_lb)
+	var punct_tags: String = (
+		punct_hdr.substr(punct_lb + 1, punct_rb - punct_lb - 1)
+		if punct_lb >= 0 and punct_rb > punct_lb else ""
+	)
+	var has_propp_tag: bool = false
+	for tok: String in punct_tags.split(" ", false):
+		if tok.begins_with("propp_"):
+			has_propp_tag = true
+	_check(
+		not punct_tags.is_empty() and not has_propp_tag,
+		"Twee 3 skips empty propp_ tag for ASCII punctuation-only propp_symbol"
 	)
 
 

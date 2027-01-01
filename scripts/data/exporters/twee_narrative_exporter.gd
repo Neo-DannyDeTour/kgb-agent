@@ -245,11 +245,13 @@ static func _build_passage_tags(
 					tags.append(st_tok)
 			var raw_sym: String = str(fmeta.get("propp_symbol", "")).strip_edges()
 			if not raw_sym.is_empty():
-				var clean_sym: String = NarrativeExportModelCls.sanitize_identifier(raw_sym, "")
-				if clean_sym.is_empty():
+				var clean_sym: String = ""
+				if not _has_ascii_alnum(raw_sym):
 					var fn_num: int = ProppArchetypeLinksCls.get_symbol_number(raw_sym)
 					if fn_num >= 0:
 						clean_sym = "fn_%d" % fn_num
+				if clean_sym.is_empty():
+					clean_sym = NarrativeExportModelCls.sanitize_identifier(raw_sym, "")
 				if not clean_sym.is_empty():
 					var sym_tok: String = "propp_%s" % clean_sym
 					if not tags.has(sym_tok):
@@ -341,3 +343,16 @@ static func _sanitize_link_label(text: String) -> String:
 ## Collapses newlines and trims whitespace to a single line.
 static func _sanitize_single_line(text: String) -> String:
 	return text.replace("\r\n", " ").replace("\n", " ").replace("\r", " ").strip_edges()
+
+
+## Returns true if `text` contains at least one ASCII alphanumeric character (`A-Z`, `a-z`, `0-9`).
+static func _has_ascii_alnum(text: String) -> bool:
+	for i: int in range(text.length()):
+		var code: int = text.unicode_at(i)
+		if (
+			(code >= 48 and code <= 57)
+			or (code >= 65 and code <= 90)
+			or (code >= 97 and code <= 122)
+		):
+			return true
+	return false
