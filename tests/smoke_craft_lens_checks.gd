@@ -133,3 +133,149 @@ static func _test_formalist_lenses_and_antislop(
 		and bool(norm_ch.get("include_beat_examples", false)),
 		"ProjectSchema persists craft_lens_id and include_beat_examples per chapter"
 	)
+	_test_expanded_craft_corpora(craft_lens_cls, check_fn)
+
+
+## Verifies all 5 built-in craft corpora enumerate, resolve (<=5 bullets EN/RU), and wire UI.
+static func _test_expanded_craft_corpora(
+	craft_lens_cls: GDScript,
+	check_fn: Callable
+) -> void:
+	var en_lenses: Array = craft_lens_cls.call(&"get_available_craft_lenses", "en")
+	var ru_lenses: Array = craft_lens_cls.call(&"get_available_craft_lenses", "ru")
+	var en_ids: Array[String] = []
+	var ru_ids: Array[String] = []
+	for item_v: Variant in en_lenses:
+		if item_v is Dictionary:
+			en_ids.append(str((item_v as Dictionary).get("id", "")))
+	for item_v: Variant in ru_lenses:
+		if item_v is Dictionary:
+			ru_ids.append(str((item_v as Dictionary).get("id", "")))
+
+	var required_ids: Array[String] = [
+		"none", "gogol_overcoat", "formal_method", "shklovsky_screenwriting",
+		"shklovsky:visual_vs_dialogue", "shklovsky:fabula_vs_syuzhet",
+		"shklovsky:ostranenie", "shklovsky:montage_collision",
+		"shklovsky:obstacle_gag", "shklovsky:tempo_contrast",
+		"stranger_things", "stranger_things:1", "stranger_things:2",
+		"stranger_things:3", "stranger_things:4",
+		"thesis_on_story_notes",
+		"lithub_bradbury", "lithub_13_writers", "gaiman_ideas",
+		"verducci_11_steps", "pixar_22_rules", "stone_parker_but_therefore",
+		"mckee_story", "sorkin_intention_obstacle", "studiobinder_craft"
+	]
+	var all_listed: bool = (en_ids.size() == ru_ids.size())
+	for req_id: String in required_ids:
+		if not en_ids.has(req_id) or not ru_ids.has(req_id):
+			all_listed = false
+	check_fn.call(
+		all_listed,
+		"CraftLensHelper enumerates all 5 corpora (Formalism, Shklovsky, Stranger Things, "
+		+ "Thesis, 9 literature_sites) in EN and RU"
+	)
+
+	var all_resolved_ok: bool = true
+	for lid: String in required_ids:
+		if lid == "none":
+			continue
+		var blk_en: String = str(craft_lens_cls.call(&"resolve_craft_lens_block", lid, "en"))
+		var blk_ru: String = str(craft_lens_cls.call(&"resolve_craft_lens_block", lid, "ru"))
+		var cnt_en: int = _count_bullets(blk_en)
+		var cnt_ru: int = _count_bullets(blk_ru)
+		if not blk_en.begins_with("CRAFT LENS") or not blk_ru.begins_with("ЛИНЗА РЕМЕСЛА"):
+			all_resolved_ok = false
+		if cnt_en < 3 or cnt_en > 5 or cnt_ru < 3 or cnt_ru > 5 or blk_en == blk_ru:
+			all_resolved_ok = false
+	var empty_none: String = str(craft_lens_cls.call(&"resolve_craft_lens_block", "none", "en"))
+	var empty_unk: String = str(
+		craft_lens_cls.call(&"resolve_craft_lens_block", "unknown_lens_xyz", "ru")
+	)
+	check_fn.call(
+		all_resolved_ok and empty_none.is_empty() and empty_unk.is_empty(),
+		"CraftLensHelper resolves every lens to 3-5 localized EN/RU directives (<=5) and "
+		+ "returns '' for none/unknown"
+	)
+
+	var main_loop: MainLoop = Engine.get_main_loop()
+	if main_loop is SceneTree:
+		_test_craft_lessons_apply_lens_ui((main_loop as SceneTree).root, check_fn)
+
+
+## Counts markdown bullet lines (`- `) in a resolved craft lens block.
+static func _count_bullets(block: String) -> int:
+	var count: int = 0
+	for line: String in block.split("\n"):
+		if line.begins_with("- "):
+			count += 1
+	return count
+
+
+## Verifies FrameworksLessonsTab Craft Lessons Apply-as-Lens button and dropdown selection.
+static func _test_craft_lessons_apply_lens_ui(
+	root: Node,
+	check_fn: Callable
+) -> void:
+	var events_node: Node = root.get_node_or_null(^"Events")
+	if events_node == null:
+		return
+	var tab_scene: PackedScene = (
+		ResourceLoader.load("res://scenes/tabs/frameworks_lessons_tab.tscn") as PackedScene
+	)
+	if tab_scene == null:
+		return
+	var tab: Control = tab_scene.instantiate() as Control
+	root.add_child(tab)
+	tab.call(&"_switch_sub_view", 1, false)
+
+	var emitted_ids: Array[String] = []
+	var on_emit: Callable = func(lid: String) -> void:
+		emitted_ids.append(lid)
+	events_node.connect(&"use_craft_lens_in_studio", on_emit)
+
+	var apply_btn: Button = tab.get(&"_craft_apply_lens_btn") as Button
+	var lesson_opt: OptionButton = tab.get(&"_craft_lesson_option") as OptionButton
+	var topic_list: ItemList = tab.get(&"_craft_topic_list") as ItemList
+
+	var st_ok: bool = (
+		apply_btn != null and not apply_btn.disabled
+		and lesson_opt != null and lesson_opt.visible and lesson_opt.item_count >= 5
+	)
+	tab.call(&"_on_craft_apply_lens_pressed")
+	lesson_opt.select(2)
+	tab.call(&"_on_craft_apply_lens_pressed")
+
+	tab.call(&"_display_craft_topic", 1)
+	var thesis_ok: bool = not apply_btn.disabled and not lesson_opt.visible
+	tab.call(&"_on_craft_apply_lens_pressed")
+
+	var site_idx: int = mini(2, topic_list.item_count - 1)
+	tab.call(&"_display_craft_topic", site_idx)
+	tab.call(&"_on_craft_apply_lens_pressed")
+
+	events_node.disconnect(&"use_craft_lens_in_studio", on_emit)
+
+	var bsd_cls: GDScript = ResourceLoader.load("res://scripts/ui/beat_slot_dialog.gd") as GDScript
+	var opt: OptionButton = OptionButton.new()
+	root.add_child(opt)
+	bsd_cls.call(&"populate_craft_lens_dropdown", opt, "stranger_things:2")
+	bsd_cls.call(&"select_craft_lens_by_id", opt, "stranger_things:2")
+	var picked_st2: String = str(opt.get_item_metadata(opt.selected))
+	bsd_cls.call(&"select_craft_lens_by_id", opt, "stone_parker_but_therefore")
+	var picked_sp: String = str(opt.get_item_metadata(opt.selected))
+	root.remove_child(opt)
+	opt.free()
+
+	root.remove_child(tab)
+	tab.free()
+
+	check_fn.call(
+		st_ok and thesis_ok
+		and emitted_ids.size() == 4
+		and emitted_ids[0] == "stranger_things"
+		and emitted_ids[1] == "stranger_things:2"
+		and emitted_ids[2] == "thesis_on_story_notes"
+		and emitted_ids[3] == "lithub_bradbury"
+		and picked_st2 == "stranger_things:2"
+		and picked_sp == "stone_parker_but_therefore",
+		"FrameworksLessonsTab Craft Lessons Apply Lens emits lens IDs and Beat Studio selects them"
+	)

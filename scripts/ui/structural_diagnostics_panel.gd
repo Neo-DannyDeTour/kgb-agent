@@ -347,9 +347,20 @@ func _format_issue_message(code: String, params_var: Variant) -> String:
 		"missing_propp_archetypes":
 			out = Loc.t("val_issue_missing_propp_arch_fmt") % _join_strings(p.get("missing"))
 		"craft_lens_violation":
-			out = Loc.t("val_issue_craft_lens_fmt") % [
-				str(p.get("lens_id", "")), _join_strings(p.get("matches"))
-			]
+			var lens_id: String = str(p.get("lens_id", ""))
+			var lens_matches: String = _join_strings(p.get("matches"))
+			var reason: String = str(p.get("reason", "abstraction")).strip_edges().to_lower()
+			var fmt_key: String = "val_issue_craft_lens_fmt"
+			match reason:
+				"visual_vs_dialogue":
+					fmt_key = "val_issue_craft_lens_visual_fmt"
+				"causality":
+					fmt_key = "val_issue_craft_lens_causality_fmt"
+				"obstacle_conflict":
+					fmt_key = "val_issue_craft_lens_obstacle_fmt"
+				"hooks_and_tension":
+					fmt_key = "val_issue_craft_lens_hooks_fmt"
+			out = Loc.t(fmt_key) % [lens_id, lens_matches]
 		"missing_tagged_entities":
 			out = Loc.t("val_issue_missing_entities_fmt") % [
 				int(p.get("count", 0)), _join_strings(p.get("names"))

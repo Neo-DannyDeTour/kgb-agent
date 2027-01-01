@@ -167,6 +167,20 @@ size_flags_horizontal = 3
 text = "Stranger Things Storytelling Lessons"
 autowrap_mode = 3
 
+[node name="CraftLessonOption" type="OptionButton" parent="MainVBox/SubViewTabs/CraftView/CraftDetailPane/CraftHeaderRow"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(210, 0)
+layout_mode = 2
+clip_text = true
+text_overrun_behavior = 3
+fit_to_longest_item = false
+
+[node name="CraftApplyLensBtn" type="Button" parent="MainVBox/SubViewTabs/CraftView/CraftDetailPane/CraftHeaderRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Apply Lens to Studio"
+
 [node name="CraftOpenUrlBtn" type="Button" parent="MainVBox/SubViewTabs/CraftView/CraftDetailPane/CraftHeaderRow"]
 unique_name_in_owner = true
 layout_mode = 2

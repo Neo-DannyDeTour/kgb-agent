@@ -224,11 +224,18 @@ static func validate_treatment(
 	var lens_id: String = str(context.get("craft_lens_id", "none")).strip_edges()
 	var lens_res: Dictionary = RulesCls.check_craft_lens(lower_text, clean_text, lens_id, false)
 	var lens_matches: Array[String] = _to_str_array(lens_res.get("matches"))
+	var lens_reason: String = str(lens_res.get("reason", ""))
+	var lens_hint: String = str(lens_res.get("rule_hint", ""))
 	if bool(lens_res.get("violated", false)):
 		issues.append({
 			"severity": "warning",
 			"code": "craft_lens_violation",
-			"params": {"lens_id": lens_id, "matches": lens_matches}
+			"params": {
+				"lens_id": lens_id,
+				"matches": lens_matches,
+				"reason": lens_reason,
+				"rule_hint": lens_hint
+			}
 		})
 
 	var ent_res: Dictionary = RulesCls.check_entity_constraints(
@@ -359,11 +366,18 @@ static func validate_fountain(
 	var lens_id: String = str(context.get("craft_lens_id", "none")).strip_edges()
 	var lens_res: Dictionary = RulesCls.check_craft_lens(lower_text, clean_text, lens_id, true)
 	var lens_matches: Array[String] = _to_str_array(lens_res.get("matches"))
+	var lens_reason: String = str(lens_res.get("reason", ""))
+	var lens_hint: String = str(lens_res.get("rule_hint", ""))
 	if bool(lens_res.get("violated", false)):
 		issues.append({
 			"severity": "warning",
 			"code": "craft_lens_violation",
-			"params": {"lens_id": lens_id, "matches": lens_matches}
+			"params": {
+				"lens_id": lens_id,
+				"matches": lens_matches,
+				"reason": lens_reason,
+				"rule_hint": lens_hint
+			}
 		})
 
 	var addressed_branches: Array[String] = []

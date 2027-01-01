@@ -817,6 +817,9 @@ static func _test_repair_prompt_and_loc_v2(check_fn: Callable) -> void:
 		"val_repair_too_long_fmt",
 		"val_issue_missing_cards_fmt", "val_issue_missing_propp_moves_fmt",
 		"val_issue_missing_propp_arch_fmt", "val_issue_craft_lens_fmt",
+		"val_issue_craft_lens_visual_fmt", "val_issue_craft_lens_causality_fmt",
+		"val_issue_craft_lens_obstacle_fmt", "val_issue_craft_lens_hooks_fmt",
+		"stranger_things_all_lessons",
 		"val_issue_missing_entities_fmt", "val_issue_unregistered_cues_fmt"
 	]:
 		var entry: Dictionary = LocV2Cls.STRINGS_V2.get(k, {})
@@ -825,6 +828,146 @@ static func _test_repair_prompt_and_loc_v2(check_fn: Callable) -> void:
 		if en_v.is_empty() or ru_v.is_empty() or en_v == ru_v:
 			keys_ok = false
 	check_fn.call(keys_ok, "LocV2 has distinct EN and RU strings for all new validator/repair keys")
+	_test_per_lens_validation_and_repair(check_fn)
+
+
+## Verifies deterministic per-lens validation families and lens-specific EN/RU repair prompts.
+static func _test_per_lens_validation_and_repair(check_fn: Callable) -> void:
+	var t0: int = Time.get_ticks_usec()
+
+	var dlg_only_fountain: String = (
+		"INT. OFFICE - NIGHT\n\n"
+		+ "ALEX\nWe should talk about the plan.\n\n"
+		+ "MIRA\nWe already discussed it yesterday.\n\n"
+		+ "ALEX\nNothing has changed since then.\n\n"
+		+ "MIRA\nThen why are we still talking?\n\n"
+		+ "ALEX\nBecause someone has to explain it.\n\n"
+		+ "MIRA\nFine, keep explaining.\n"
+	)
+	var rep_vis_f: Dictionary = StructuralValidatorCls.validate_fountain(
+		dlg_only_fountain, {"craft_lens_id": "shklovsky:visual_vs_dialogue"}
+	)
+	var iss_vis_f: Dictionary = _find_issue(rep_vis_f.get("issues"), "craft_lens_violation")
+	var p_vis_f: Dictionary = iss_vis_f.get("params", {}) as Dictionary
+
+	var dlg_heavy_tr: String = (
+		"Alex says \"We should wait here.\" Mira asks \"Why wait?\" "
+		+ "Alex replies \"Because it is quiet.\" Mira explains \"Nobody knows.\""
+	)
+	var rep_vis_t: Dictionary = StructuralValidatorCls.validate_treatment(
+		dlg_heavy_tr, [], "none", "en", {"craft_lens_id": "shklovsky:visual_vs_dialogue"}
+	)
+	var iss_vis_t: Dictionary = _find_issue(rep_vis_t.get("issues"), "craft_lens_violation")
+	var p_vis_t: Dictionary = iss_vis_t.get("params", {}) as Dictionary
+
+	check_fn.call(
+		str(p_vis_f.get("reason", "")) == "visual_vs_dialogue"
+		and str(p_vis_f.get("rule_hint", "")) == "add_visual_action_beats"
+		and str(p_vis_t.get("reason", "")) == "visual_vs_dialogue",
+		"shklovsky:visual_vs_dialogue flags dialogue-heavy Fountain and treatments distinctly"
+	)
+
+	var weak_causal_tr: String = (
+		"The courier walks to the pier and then boards the ferry to the southern dock."
+	)
+	var strong_causal_tr: String = (
+		"The courier sprints to the pier, BUT the drawbridge jams, THEREFORE she climbs the crane."
+	)
+	var rep_caus_bad: Dictionary = StructuralValidatorCls.validate_treatment(
+		weak_causal_tr, [], "none", "en", {"craft_lens_id": "stone_parker_but_therefore"}
+	)
+	var rep_caus_ok: Dictionary = StructuralValidatorCls.validate_treatment(
+		strong_causal_tr, [], "none", "en", {"craft_lens_id": "stone_parker_but_therefore"}
+	)
+	var p_caus: Dictionary = _find_issue(
+		rep_caus_bad.get("issues"), "craft_lens_violation"
+	).get("params", {}) as Dictionary
+	check_fn.call(
+		str(p_caus.get("reason", "")) == "causality"
+		and not _has_issue_code(rep_caus_ok.get("issues"), "craft_lens_violation"),
+		"stone_parker_but_therefore flags weak causality and accepts BUT/THEREFORE"
+	)
+
+	var flat_scene: String = (
+		"INT. HALLWAY - DAY\n\nThe courier walks down the corridor and picks up the parcel.\n"
+	)
+	var conflict_scene: String = (
+		"INT. HALLWAY - DAY\n\nThe courier reaches for the parcel, BUT a locked grate blocks her.\n"
+	)
+	var rep_obs_bad: Dictionary = StructuralValidatorCls.validate_fountain(
+		flat_scene, {"craft_lens_id": "sorkin_intention_obstacle"}
+	)
+	var rep_obs_ok: Dictionary = StructuralValidatorCls.validate_fountain(
+		conflict_scene, {"craft_lens_id": "shklovsky:obstacle_gag"}
+	)
+	var p_obs: Dictionary = _find_issue(
+		rep_obs_bad.get("issues"), "craft_lens_violation"
+	).get("params", {}) as Dictionary
+	check_fn.call(
+		str(p_obs.get("reason", "")) == "obstacle_conflict"
+		and not _has_issue_code(rep_obs_ok.get("issues"), "craft_lens_violation"),
+		"sorkin_intention_obstacle & shklovsky:obstacle_gag enforce obstacle/conflict friction"
+	)
+
+	var flat_ending: String = (
+		"The crew finishes the patrol, everything works out, and they walk back to camp."
+	)
+	var hooked_ending: String = (
+		"The patrol is ambushed at the sluice, BUT who triggered the distress signal?"
+	)
+	var rep_hook_bad: Dictionary = StructuralValidatorCls.validate_treatment(
+		flat_ending, [], "none", "en", {"craft_lens_id": "stranger_things"}
+	)
+	var rep_hook_ok: Dictionary = StructuralValidatorCls.validate_treatment(
+		hooked_ending, [], "none", "en", {"craft_lens_id": "thesis_on_story_notes"}
+	)
+	var p_hook: Dictionary = _find_issue(
+		rep_hook_bad.get("issues"), "craft_lens_violation"
+	).get("params", {}) as Dictionary
+	var elapsed_ms: float = float(Time.get_ticks_usec() - t0) / 1000.0
+	check_fn.call(
+		str(p_hook.get("reason", "")) == "hooks_and_tension"
+		and not _has_issue_code(rep_hook_ok.get("issues"), "craft_lens_violation")
+		and elapsed_ms < 50.0,
+		"stranger_things & thesis_on_story_notes check tension/hooks in %.2f ms (< 50 ms)"
+		% elapsed_ms
+	)
+
+	var rep_pr_en: Dictionary = RepairPromptBuilderCls.build_repair_prompt(
+		"treatment", flat_ending, rep_hook_bad, {}, "en"
+	)
+	var rep_pr_ru: Dictionary = RepairPromptBuilderCls.build_repair_prompt(
+		"treatment", flat_ending, rep_hook_bad, {}, "ru"
+	)
+	var vis_pr_en: Dictionary = RepairPromptBuilderCls.build_repair_prompt(
+		"fountain", dlg_only_fountain, rep_vis_f, {}, "en"
+	)
+	var vis_pr_ru: Dictionary = RepairPromptBuilderCls.build_repair_prompt(
+		"fountain", dlg_only_fountain, rep_vis_f, {}, "ru"
+	)
+	var u_hook_en: String = str(rep_pr_en.get("user", ""))
+	var u_hook_ru: String = str(rep_pr_ru.get("user", ""))
+	var u_vis_en: String = str(vis_pr_en.get("user", ""))
+	var u_vis_ru: String = str(vis_pr_ru.get("user", ""))
+	check_fn.call(
+		u_hook_en.contains("forward-facing hook")
+		and not u_hook_en.contains("abstraction/telling")
+		and u_hook_ru.contains("крючком")
+		and not u_hook_ru.contains("абстрактный пересказ")
+		and u_vis_en.contains("visual-vs-dialogue")
+		and u_vis_ru.contains("зримые физические действия"),
+		"RepairPromptBuilder emits reason-specific EN and RU craft lens repair directives"
+	)
+
+
+## Returns the first issue dictionary matching `target_code`, or an empty dictionary.
+static func _find_issue(issues_var: Variant, target_code: String) -> Dictionary:
+	if not (issues_var is Array):
+		return {}
+	for item_var: Variant in (issues_var as Array):
+		if item_var is Dictionary and str((item_var as Dictionary).get("code", "")) == target_code:
+			return item_var as Dictionary
+	return {}
 
 
 ## Verifies ProjectSchema.compute_project_pacing_stats across a multi-chapter V2 project.

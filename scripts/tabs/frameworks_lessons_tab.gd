@@ -32,6 +32,7 @@ var _sub_buttons: Array[Button] = []
 var _selected_framework_id: String = "campbell"
 var _craft_topics: Array[Dictionary] = []
 var _active_craft_url: String = ""
+var _selected_craft_lens_id: String = ""
 var _formalist_topics: Array[Dictionary] = []
 var _selected_formalist_lens_id: String = ""
 
@@ -75,6 +76,8 @@ var _populated_sub_views: Array[bool] = [false, false, false, false, false]
 ## Craft Lessons sub-view controls.
 @onready var _craft_topic_list: ItemList = %CraftTopicList
 @onready var _craft_title_label: Label = %CraftTitleLabel
+@onready var _craft_lesson_option: OptionButton = %CraftLessonOption
+@onready var _craft_apply_lens_btn: Button = %CraftApplyLensBtn
 @onready var _craft_open_url_btn: Button = %CraftOpenUrlBtn
 @onready var _craft_detail_rich: RichTextLabel = %CraftDetailRich
 
@@ -136,6 +139,7 @@ func _ready() -> void:
 	_framework_detail_rich.meta_clicked.connect(_on_framework_meta_clicked)
 	_use_in_studio_btn.pressed.connect(_on_use_in_studio_pressed)
 	_craft_topic_list.item_selected.connect(_display_craft_topic)
+	_craft_apply_lens_btn.pressed.connect(_on_craft_apply_lens_pressed)
 	_craft_open_url_btn.pressed.connect(_on_craft_open_url_pressed)
 	_formalist_list.item_selected.connect(_display_formalist_topic)
 	_apply_lens_btn.pressed.connect(_on_apply_lens_pressed)
@@ -144,6 +148,7 @@ func _ready() -> void:
 		opt.item_selected.connect(func(_i: int) -> void: _rebuild_filtered_books())
 	for opt: OptionButton in [
 		_framework_subtype_option,
+		_craft_lesson_option,
 		_formalist_rule_option,
 		_type_option,
 		_section_option,
@@ -182,8 +187,9 @@ func _exit_tree() -> void:
 func _verify_invariants() -> void:
 	for req: Node in [
 		_sub_view_tabs, _frameworks_list, _framework_detail_rich, _craft_topic_list,
-		_craft_detail_rich, _formalist_list, _formalist_rich, _apply_lens_btn, _books_grid,
-		_gdd_sub_btn, _gdd_template_rich, _gdd_example_rich, _gdd_sources_list
+		_craft_apply_lens_btn, _craft_detail_rich, _formalist_list, _formalist_rich,
+		_apply_lens_btn, _books_grid, _gdd_sub_btn, _gdd_template_rich, _gdd_example_rich,
+		_gdd_sources_list
 	]:
 		assert(req != null)
 
@@ -223,6 +229,10 @@ func _apply_localization() -> void:
 	if _formalist_rule_option.item_count > 0:
 		_formalist_rule_option.set_item_text(0, Loc.t("shklovsky_all_rules"))
 		ThemeBuilder.sync_option_tooltip(_formalist_rule_option)
+	_craft_apply_lens_btn.text = Loc.t("apply_lens_to_studio_btn")
+	if _craft_lesson_option.item_count > 0:
+		_craft_lesson_option.set_item_text(0, Loc.t("stranger_things_all_lessons"))
+		ThemeBuilder.sync_option_tooltip(_craft_lesson_option)
 	_craft_open_url_btn.text = Loc.t("open_source_btn")
 	_framework_search_edit.placeholder_text = Loc.t("framework_search_ph")
 	_book_search_edit.placeholder_text = Loc.t("book_search_ph")
@@ -606,7 +616,11 @@ func _populate_craft_topics(keep_idx: int = 0) -> void:
 	]:
 		var v: Variant = DataStore.craft_lessons.get(str(pair[0]))
 		if v is Dictionary:
-			_craft_topics.append({"kind": str(pair[1]), "data": v})
+			_craft_topics.append({
+				"kind": str(pair[1]),
+				"lens_id": str(pair[0]),
+				"data": v
+			})
 			_craft_topic_list.add_item(str(pair[2]))
 	var sites_var: Variant = DataStore.craft_lessons.get("literature_sites")
 	if sites_var is Array:
@@ -614,7 +628,11 @@ func _populate_craft_topics(keep_idx: int = 0) -> void:
 		for item_var: Variant in sites_arr:
 			if item_var is Dictionary:
 				var d: Dictionary = item_var
-				_craft_topics.append({"kind": "site", "data": d})
+				_craft_topics.append({
+					"kind": "site",
+					"lens_id": str(d.get("id", "")).strip_edges(),
+					"data": d
+				})
 				_craft_topic_list.add_item(
 					"[%s] %s" % [str(d.get("site", "Craft")), _loc_field(d, "title")]
 				)
@@ -632,11 +650,17 @@ func _display_craft_topic(idx: int) -> void:
 	var d_var: Variant = topic.get("data")
 	var d: Dictionary = d_var if d_var is Dictionary else {}
 	var lines: Array[String] = []
+	_selected_craft_lens_id = str(topic.get("lens_id", "")).strip_edges()
+	_craft_apply_lens_btn.disabled = _selected_craft_lens_id.is_empty()
+	_craft_lesson_option.clear()
+	_craft_lesson_option.visible = (kind == "stranger_things")
 	_active_craft_url = str(d.get("url", ""))
 	_craft_open_url_btn.disabled = not SafeLauncherCls.is_valid_web_url(_active_craft_url)
 	_craft_open_url_btn.tooltip_text = _active_craft_url
 
 	if kind == "stranger_things":
+		_craft_lesson_option.add_item(Loc.t("stranger_things_all_lessons"), 0)
+		_craft_lesson_option.set_item_metadata(0, "stranger_things")
 		_craft_title_label.text = "%s (%s)" % [
 			_loc_field(d, "title", "Stranger Things"), str(d.get("author", ""))
 		]
@@ -649,9 +673,15 @@ func _display_craft_topic(idx: int) -> void:
 			for l_var: Variant in lessons_arr:
 				if l_var is Dictionary:
 					var l: Dictionary = l_var
-					lines.append("[b][color=#4D8BFF]%d. %s[/color][/b]" % [
-						int(l.get("number", 0)), _loc_field(l, "title")
-					])
+					var l_num: int = int(l.get("number", 0))
+					var l_title: String = _loc_field(l, "title")
+					if l_num > 0:
+						var item_idx: int = _craft_lesson_option.item_count
+						_craft_lesson_option.add_item("%d. %s" % [l_num, l_title], item_idx)
+						_craft_lesson_option.set_item_metadata(
+							item_idx, "stranger_things:%d" % l_num
+						)
+					lines.append("[b][color=#4D8BFF]%d. %s[/color][/b]" % [l_num, l_title])
 					lines.append(_loc_field(l, "summary"))
 					for g: String in _loc_str_array(l, "editing_goals"):
 						lines.append("[color=#9BA3B0]  • %s[/color]" % (
@@ -663,6 +693,8 @@ func _display_craft_topic(idx: int) -> void:
 							Loc.t("craft_hdr_game_takeaway_fmt") % gdt
 						))
 					lines.append("")
+		_craft_lesson_option.select(0)
+		ThemeBuilder.sync_option_tooltip(_craft_lesson_option)
 		var lithub_var: Variant = d.get("lithub_complement")
 		if lithub_var is Dictionary:
 			var lithub_dict: Dictionary = lithub_var
@@ -1425,6 +1457,15 @@ func _on_apply_lens_pressed() -> void:
 		lens_id = str(_formalist_rule_option.get_item_metadata(_formalist_rule_option.selected))
 	if not lens_id.is_empty():
 		Events.use_craft_lens_in_studio.emit(lens_id)
+
+## Emits selected Craft Lessons corpus, lesson, or article lens ID to Beat Studio.
+func _on_craft_apply_lens_pressed() -> void:
+	var lens_id: String = _selected_craft_lens_id
+	if _craft_lesson_option.visible and _craft_lesson_option.selected >= 0:
+		lens_id = str(_craft_lesson_option.get_item_metadata(_craft_lesson_option.selected))
+	if not lens_id.is_empty():
+		Events.use_craft_lens_in_studio.emit(lens_id)
+
 
 ## Opens active craft article URL in default browser.
 func _on_craft_open_url_pressed() -> void:

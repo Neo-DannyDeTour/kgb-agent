@@ -232,13 +232,7 @@ static func _describe_issue(code: String, p: Dictionary, is_ru: bool = false) ->
 				else "Unmentioned bound Propp archetypes: %s" % archs
 			)
 		"craft_lens_violation":
-			var lens_id: String = str(p.get("lens_id", ""))
-			var lens_matches: String = _join_strs(p.get("matches"))
-			out = (
-				"Линза ремесла (%s) — абстрактные формулировки вместо показа: %s"
-				% [lens_id, lens_matches] if is_ru else
-				"Craft lens (%s) abstraction/telling phrases: %s" % [lens_id, lens_matches]
-			)
+			out = _describe_craft_lens_issue(p, is_ru)
 		"missing_tagged_entities":
 			var ent_names: String = _join_strs(p.get("names"))
 			out = (
@@ -337,18 +331,7 @@ static func _constraint_for_issue(
 				else "Use the bound Propp character archetypes: %s." % archs
 			)
 		"craft_lens_violation":
-			var lens_id: String = str(p.get("lens_id", ""))
-			var lens_matches: String = _join_strs(p.get("matches"))
-			if is_ru:
-				out = (
-					"Примени линзу ремесла (%s): замени абстрактный пересказ (%s) на конкретные "
-					+ "физические действия, сенсорные детали и игровые взаимодействия."
-				) % [lens_id, lens_matches]
-			else:
-				out = (
-					"Apply craft lens (%s): replace abstract telling (%s) with concrete physical "
-					+ "actions, sensory details, and playable interactions."
-				) % [lens_id, lens_matches]
+			out = _constraint_for_craft_lens(p, is_ru)
 		"missing_tagged_entities":
 			var ent_names: String = _join_strs(p.get("names"))
 			out = (
@@ -384,6 +367,97 @@ static func _constraint_for_issue(
 				"Do NOT output <think> blocks, scratchpad notes, or chain-of-thought reasoning; "
 				+ "return only the final draft."
 			)
+	return out
+
+
+## Formats a lens-specific craft violation description in English or Russian.
+static func _describe_craft_lens_issue(p: Dictionary, is_ru: bool) -> String:
+	var lens_id: String = str(p.get("lens_id", ""))
+	var matches: String = _join_strs(p.get("matches"))
+	var reason: String = str(p.get("reason", "abstraction")).strip_edges().to_lower()
+	var out: String = ""
+	match reason:
+		"visual_vs_dialogue":
+			out = (
+				"Линза ремесла (%s) — перекос в диалоги без зримого действия: %s"
+				% [lens_id, matches] if is_ru else
+				"Craft lens (%s) visual-vs-dialogue imbalance: %s" % [lens_id, matches]
+			)
+		"causality":
+			out = (
+				"Линза ремесла (%s) — слабая причинно-следственная связка: %s"
+				% [lens_id, matches] if is_ru else
+				"Craft lens (%s) weak causal transitions: %s" % [lens_id, matches]
+			)
+		"obstacle_conflict":
+			out = (
+				"Линза ремесла (%s) — нехватка препятствия или конфликтного трения: %s"
+				% [lens_id, matches] if is_ru else
+				"Craft lens (%s) missing obstacle or dramatic friction: %s" % [lens_id, matches]
+			)
+		"hooks_and_tension":
+			out = (
+				"Линза ремесла (%s) — слабое напряжение, осложнение или крючок: %s"
+				% [lens_id, matches] if is_ru else
+				"Craft lens (%s) low tension or missing forward-facing hook: %s"
+				% [lens_id, matches]
+			)
+		_:
+			out = (
+				"Линза ремесла (%s) — абстрактные формулировки вместо показа: %s"
+				% [lens_id, matches] if is_ru else
+				"Craft lens (%s) abstraction/telling phrases: %s" % [lens_id, matches]
+			)
+	return out
+
+
+## Formats a lens-specific repair constraint directive in English or Russian.
+static func _constraint_for_craft_lens(p: Dictionary, is_ru: bool) -> String:
+	var lens_id: String = str(p.get("lens_id", ""))
+	var matches: String = _join_strs(p.get("matches"))
+	var reason: String = str(p.get("reason", "abstraction")).strip_edges().to_lower()
+	var out: String = ""
+	match reason:
+		"visual_vs_dialogue":
+			out = (
+				"Примени линзу ремесла (%s): сократи чисто диалоговые отрезки (%s) и раскрой "
+				+ "подтекст через зримые физические действия, мизансцену и детали кадра."
+			) % [lens_id, matches] if is_ru else (
+				"Apply craft lens (%s): trim dialogue-only stretches (%s) and show subtext "
+				+ "through observable physical actions, blocking, and visual staging."
+			) % [lens_id, matches]
+		"causality":
+			out = (
+				"Примени линзу ремесла (%s): исправь слабые переходы (%s), связав биты "
+				+ "явными переломами НО и следствиями ПОЭТОМУ."
+			) % [lens_id, matches] if is_ru else (
+				"Apply craft lens (%s): fix weak links (%s) by connecting beats with explicit "
+				+ "BUT reversals and THEREFORE consequences."
+			) % [lens_id, matches]
+		"obstacle_conflict":
+			out = (
+				"Примени линзу ремесла (%s): устрани (%s), добавив ясное намерение героя, "
+				+ "сталкивающееся с конкретным препятствием, переломом или острым трением."
+			) % [lens_id, matches] if is_ru else (
+				"Apply craft lens (%s): address (%s) by introducing a clear character intention "
+				+ "met with a concrete obstacle, reversal, or high-stakes friction."
+			) % [lens_id, matches]
+		"hooks_and_tension":
+			out = (
+				"Примени линзу ремесла (%s): устрани (%s) — оттяни лёгкую развязку, обостри "
+				+ "макро-/микроконфликт и заверши сцену убедительным крючком или открытым вопросом."
+			) % [lens_id, matches] if is_ru else (
+				"Apply craft lens (%s): address (%s) by delaying easy resolution, escalating a "
+				+ "macro/micro conflict or complication, and ending with a forward-facing hook."
+			) % [lens_id, matches]
+		_:
+			out = (
+				"Примени линзу ремесла (%s): замени абстрактный пересказ (%s) на конкретные "
+				+ "физические действия, сенсорные детали и игровые взаимодействия."
+			) % [lens_id, matches] if is_ru else (
+				"Apply craft lens (%s): replace abstract telling (%s) with concrete physical "
+				+ "actions, sensory details, and playable interactions."
+			) % [lens_id, matches]
 	return out
 
 
