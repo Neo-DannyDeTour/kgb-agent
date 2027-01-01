@@ -14,11 +14,25 @@ const MAX_SHORT_LABEL_LEN: int = 16
 ## Maximum signature beats selected for a chapter's Core Beat Set.
 const INDIE_CORE_SET_MAX: int = 5
 
-## Fixed unique beat denominators per pure narrative framework deck.
+## Explicit unique beat denominator overrides for decks differing from raw framework lists.
 const FRAMEWORK_DENOMINATORS: Dictionary = {
 	"kgb": 55,
 	"propp": 31,
 	"campbell": 12
+}
+
+## Primary list keys per framework in `res://data/frameworks.json`.
+const FRAMEWORK_LIST_KEYS: Dictionary = {
+	"campbell": "stages",
+	"harmon": "steps",
+	"propp": "key_concepts",
+	"borges": "cycles",
+	"booker": "plots",
+	"vonnegut": "shapes",
+	"polti": "situations",
+	"aristotle": "elements",
+	"save_the_cat": "beats",
+	"act_structures": "structures"
 }
 
 ## Deterministic sort priority for framework entries with equal frequency counts.
@@ -26,8 +40,19 @@ const FRAMEWORK_SORT_ORDER: Dictionary = {
 	"kgb": 0,
 	"propp": 1,
 	"campbell": 2,
-	"custom": 3
+	"harmon": 3,
+	"save_the_cat": 4,
+	"act_structures": 5,
+	"aristotle": 6,
+	"booker": 7,
+	"borges": 8,
+	"vonnegut": 9,
+	"polti": 10,
+	"custom": 11
 }
+
+## Cached per-framework unique beat denominators derived from `data/frameworks.json` + overrides.
+static var _denominators_cache: Dictionary = {}
 
 
 ## Instrumentation counter incremented on every `compute_project_pacing_stats` call.
@@ -385,9 +410,42 @@ static func _resolve_framework_mix(
 		return {"framework_mix": "kgb", "unique_beats_max": 55}
 	if active_keys.size() == 1:
 		var single_fw: String = active_keys[0]
-		var denom: int = int(FRAMEWORK_DENOMINATORS.get(single_fw, 0))
+		var denoms: Dictionary = _get_framework_denominators()
+		var denom: int = int(denoms.get(single_fw, 0))
 		return {"framework_mix": single_fw, "unique_beats_max": denom}
 	return {"framework_mix": "mixed", "unique_beats_max": 0}
+
+
+## Returns cached unique beat denominators derived from `res://data/frameworks.json` + overrides.
+static func _get_framework_denominators() -> Dictionary:
+	if not _denominators_cache.is_empty():
+		return _denominators_cache
+	var resolved: Dictionary = {}
+	var fw_data: Dictionary = _read_json_dict("res://data/frameworks.json")
+	for fw_id_var: Variant in FRAMEWORK_LIST_KEYS.keys():
+		var fw_id: String = str(fw_id_var)
+		var list_key: String = str(FRAMEWORK_LIST_KEYS[fw_id])
+		var fw_entry_var: Variant = fw_data.get(fw_id)
+		if fw_entry_var is Dictionary:
+			var items_var: Variant = (fw_entry_var as Dictionary).get(list_key)
+			if items_var is Array and (items_var as Array).size() > 0:
+				resolved[fw_id] = (items_var as Array).size()
+	for override_key_var: Variant in FRAMEWORK_DENOMINATORS.keys():
+		var override_key: String = str(override_key_var)
+		resolved[override_key] = int(FRAMEWORK_DENOMINATORS[override_key])
+	_denominators_cache = resolved
+	return _denominators_cache
+
+
+## Reads and parses a JSON dictionary file from `res_path` without requiring autoloads.
+static func _read_json_dict(res_path: String) -> Dictionary:
+	if not FileAccess.file_exists(res_path):
+		return {}
+	var f: FileAccess = FileAccess.open(res_path, FileAccess.READ)
+	if f == null:
+		return {}
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	return parsed if parsed is Dictionary else {}
 
 
 ## Sorts aggregated frequency entries descending by count, then deterministically by identity.
@@ -480,23 +538,30 @@ static func _compute_branching_health(beats: Array[Dictionary]) -> Dictionary:
 		if out_cnt > 1:
 			branching_beats_count += 1
 
-		for link_var: Variant in links:
-			var link: Dictionary = link_var as Dictionary
-			var target_key: String = str(link.get("target", "")).strip_edges()
-			var status: Dictionary = ScreenplayModelCls._resolve_beat_link_status(
-				target_key, ch_id, link_lookup
-			)
-			var target_var: Variant = status.get("beat")
-			if target_var is Dictionary and not (target_var as Dictionary).is_empty():
-				var t_key: String = _make_beat_node_key(target_var as Dictionary)
-				if node_index_map.has(t_key):
-					var t_idx: int = int(node_index_map[t_key])
-					if not neighbors.has(t_idx):
-						neighbors.append(t_idx)
-			elif bool(status.get("ambiguous", false)):
-				ambiguous_links_count += 1
-			else:
-				dangling_links_count += 1
+		if out_cnt == 0:
+			var is_last_in_ch: bool = (int(chapter_last_index.get(ch_id, -1)) == i)
+			if not is_last_in_ch and i + 1 < count:
+				var next_ch_id: String = str(beats[i + 1].get("chapter_id", "")).strip_edges()
+				if next_ch_id == ch_id:
+					neighbors.append(i + 1)
+		else:
+			for link_var: Variant in links:
+				var link: Dictionary = link_var as Dictionary
+				var target_key: String = str(link.get("target", "")).strip_edges()
+				var status: Dictionary = ScreenplayModelCls._resolve_beat_link_status(
+					target_key, ch_id, link_lookup
+				)
+				var target_var: Variant = status.get("beat")
+				if target_var is Dictionary and not (target_var as Dictionary).is_empty():
+					var t_key: String = _make_beat_node_key(target_var as Dictionary)
+					if node_index_map.has(t_key):
+						var t_idx: int = int(node_index_map[t_key])
+						if not neighbors.has(t_idx):
+							neighbors.append(t_idx)
+				elif bool(status.get("ambiguous", false)):
+					ambiguous_links_count += 1
+				else:
+					dangling_links_count += 1
 		adjacency[i] = neighbors
 
 	if total_links == 0:
@@ -506,7 +571,7 @@ static func _compute_branching_health(beats: Array[Dictionary]) -> Dictionary:
 		count, chapter_entry_indices, adjacency
 	)
 	var dead_end_beats_count: int = _count_dead_end_beats(
-		beats, outgoing_counts, chapter_last_index
+		beats, outgoing_counts, adjacency, chapter_last_index
 	)
 	return {
 		"has_branching": true,
@@ -543,7 +608,7 @@ static func _make_beat_node_key(beat: Dictionary) -> String:
 	]
 
 
-## Counts beats unreachable via explicit links from any chapter entry beat.
+## Counts beats unreachable via explicit or implicit fallthrough links from any chapter entry.
 static func _count_unreachable_beats(
 	beat_count: int,
 	entry_indices: Array[int],
@@ -568,10 +633,11 @@ static func _count_unreachable_beats(
 	return maxi(0, beat_count - visited.size())
 
 
-## Counts non-terminal beats (not the last beat in their chapter) with zero outgoing links.
+## Counts non-terminal chapter beats whose explicit links all failed to resolve.
 static func _count_dead_end_beats(
 	beats: Array[Dictionary],
 	outgoing_counts: Array[int],
+	adjacency: Array[Array],
 	chapter_last_index: Dictionary
 ) -> int:
 	var dead_ends: int = 0
@@ -579,7 +645,7 @@ static func _count_dead_end_beats(
 		var ch_id: String = str(beats[i].get("chapter_id", "")).strip_edges()
 		if int(chapter_last_index.get(ch_id, -1)) == i:
 			continue
-		if outgoing_counts[i] == 0:
+		if outgoing_counts[i] > 0 and adjacency[i].is_empty():
 			dead_ends += 1
 	return dead_ends
 

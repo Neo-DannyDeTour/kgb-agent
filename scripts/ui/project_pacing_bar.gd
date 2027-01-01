@@ -20,6 +20,14 @@ const DECK_MIX_LOC_KEYS: Dictionary = {
 	"kgb": "pacing_deck_kgb",
 	"propp": "pacing_deck_propp",
 	"campbell": "pacing_deck_campbell",
+	"harmon": "pacing_deck_harmon",
+	"borges": "pacing_deck_borges",
+	"booker": "pacing_deck_booker",
+	"vonnegut": "pacing_deck_vonnegut",
+	"polti": "pacing_deck_polti",
+	"aristotle": "pacing_deck_aristotle",
+	"save_the_cat": "pacing_deck_save_the_cat",
+	"act_structures": "pacing_deck_act_structures",
 	"custom": "pacing_deck_custom",
 	"mixed": "pacing_deck_mixed"
 }
