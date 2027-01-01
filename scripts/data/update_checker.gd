@@ -28,6 +28,9 @@ const ALLOWED_DOWNLOAD_URL_PREFIX: String = (
 ## Checksums manifest filename published alongside platform core ZIP archives.
 const CHECKSUMS_ASSET_NAME: String = "SHA256SUMS.txt"
 
+## Detached RSA-SHA256 signature filename for `SHA256SUMS.txt`.
+const CHECKSUMS_SIG_ASSET_NAME: String = "SHA256SUMS.txt.sig"
+
 ## Maximum seconds before an update HTTP request times out.
 const REQUEST_TIMEOUT_SEC: float = 10.0
 
@@ -240,13 +243,14 @@ static func is_safe_asset_name(asset_name: String) -> bool:
 	return asset_name.get_file() == asset_name
 
 
-## Extracts the matching platform ZIP and `SHA256SUMS.txt` metadata from release `assets`.
+## Extracts the matching platform ZIP, `SHA256SUMS.txt`, and `.sig` URLs from release `assets`.
 static func resolve_release_assets(assets: Variant, os_name: String = "") -> Dictionary:
 	var result: Dictionary = {
 		"asset_name": "",
 		"asset_url": "",
 		"asset_size": 0,
-		"checksums_url": ""
+		"checksums_url": "",
+		"checksums_sig_url": ""
 	}
 	if not (assets is Array):
 		return result
@@ -261,6 +265,8 @@ static func resolve_release_assets(assets: Variant, os_name: String = "") -> Dic
 			continue
 		if name == CHECKSUMS_ASSET_NAME:
 			result["checksums_url"] = dl_url
+		elif name == CHECKSUMS_SIG_ASSET_NAME:
+			result["checksums_sig_url"] = dl_url
 		elif (
 			not suffix.is_empty()
 			and name.begins_with("KGB_Agent-")
@@ -296,6 +302,7 @@ static func evaluate_release_payload(
 			"asset_url": "",
 			"asset_size": 0,
 			"checksums_url": "",
+			"checksums_sig_url": "",
 			"error_code": "",
 			"http_code": 200,
 			"silent": is_startup
@@ -323,6 +330,7 @@ static func evaluate_release_payload(
 		"asset_url": str(assets_info.get("asset_url", "")),
 		"asset_size": int(assets_info.get("asset_size", 0)),
 		"checksums_url": str(assets_info.get("checksums_url", "")),
+		"checksums_sig_url": str(assets_info.get("checksums_sig_url", "")),
 		"error_code": "",
 		"http_code": 200,
 		"silent": is_startup

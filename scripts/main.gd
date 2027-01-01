@@ -1110,6 +1110,7 @@ func _can_install_in_app(status: Dictionary) -> bool:
 	return (
 		not str(status.get("asset_url", "")).is_empty()
 		and not str(status.get("checksums_url", "")).is_empty()
+		and not str(status.get("checksums_sig_url", "")).is_empty()
 	)
 
 
@@ -1146,9 +1147,17 @@ func _on_update_install_progress(stage: String, pct: float) -> void:
 
 ## Surfaces an in-app update error while keeping the manual release link available.
 func _on_update_install_failed(error_code: String, _detail: String) -> void:
-	var msg: String = Loc.t("update_install_err_checksum") if (
-		error_code == "checksum_mismatch" or error_code == "checksum_missing"
-	) else Loc.t("update_install_err_generic")
+	var is_verify_err: bool = (
+		error_code == "checksum_mismatch"
+		or error_code == "checksum_missing"
+		or error_code == "signature_invalid"
+		or error_code == "os_signature_invalid"
+	)
+	var msg: String = (
+		Loc.t("update_install_err_checksum")
+		if is_verify_err
+		else Loc.t("update_install_err_generic")
+	)
 	_update_banner_label.text = msg
 	_update_banner_install_btn.disabled = false
 	_update_banner_install_btn.text = Loc.t("update_install_restart_btn")

@@ -1,4 +1,4 @@
-## Downloads, verifies (SHA-256), extracts, and applies GitHub Release updates in-place.
+## Downloads, verifies (RSA-SHA256 + SHA-256 + OS codesign), extracts, and applies updates.
 class_name UpdateInstaller
 extends Node
 
@@ -14,13 +14,14 @@ signal applying_update
 enum Stage {
 	IDLE,
 	DOWNLOADING_CHECKSUMS,
+	DOWNLOADING_SIGNATURE,
 	DOWNLOADING_ARCHIVE,
 	VERIFYING,
 	EXTRACTING,
 	APPLYING
 }
 
-## Timeout for fetching the small SHA256SUMS.txt manifest.
+## Timeout for fetching the small SHA256SUMS.txt manifest and detached signature.
 const CHECKSUMS_TIMEOUT_SEC: float = 15.0
 
 ## Timeout for streaming the ~80 MB core platform ZIP archive.
@@ -32,6 +33,42 @@ const PROGRESS_EMIT_INTERVAL_SEC: float = 0.15
 ## Staging root under `user://` where archives and helper scripts are prepared.
 const UPDATES_USER_DIR: String = "user://updates"
 
+## Maximum allowed `SHA256SUMS.txt` manifest size (256 KiB).
+const MAX_CHECKSUMS_BYTES: int = 256 * 1024
+
+## Maximum allowed detached signature size (4 KiB).
+const MAX_SIGNATURE_BYTES: int = 4096
+
+## Maximum allowed compressed release archive size on disk (128 MiB).
+const MAX_UPDATE_ARCHIVE_BYTES: int = 128 * 1024 * 1024
+
+## Maximum allowed number of entries inside a release ZIP archive.
+const MAX_UPDATE_ZIP_ENTRIES: int = 512
+
+## Maximum allowed uncompressed size of a single release ZIP entry (256 MiB).
+const MAX_UPDATE_ENTRY_BYTES: int = 256 * 1024 * 1024
+
+## Maximum allowed cumulative uncompressed bytes across all release ZIP entries (384 MiB).
+const MAX_UPDATE_UNCOMPRESSED_BYTES: int = 384 * 1024 * 1024
+
+## Pinned RSA PEM public keys trusted to verify `SHA256SUMS.txt.sig`.
+## Populate with one or more `-----BEGIN PUBLIC KEY-----` PEM strings matching the
+## `RELEASE_SIGNING_KEY_PEM` repository secret (multiple entries allow zero-downtime rotation).
+## Fails closed when empty so unsigned or unconfigured builds fall back to manual download.
+const PINNED_RELEASE_PUBLIC_KEYS: Array[String] = []
+
+const _ZIP_SIG_EOCD: int = 0x06054b50
+const _ZIP_SIG_ZIP64_LOCATOR: int = 0x07064b50
+const _ZIP_SIG_CD_HEADER: int = 0x02014b50
+const _ZIP_SIG_LOCAL_HEADER: int = 0x04034b50
+const _ZIP_EOCD_MIN_BYTES: int = 22
+const _ZIP_MAX_COMMENT_BYTES: int = 65535
+const _ZIP_CD_HEADER_BYTES: int = 46
+const _ZIP_LOCAL_HEADER_BYTES: int = 30
+const _ZIP_FLAG_DATA_DESCRIPTOR: int = 0x0008
+const _ZIP_U16_MAX: int = 0xFFFF
+const _ZIP_U32_MAX: int = 0xFFFFFFFF
+
 ## Preloaded UpdateChecker for URL allowlist validation.
 const UpdateCheckerCls = preload("res://scripts/data/update_checker.gd")
 
@@ -42,6 +79,8 @@ var _asset_name: String = ""
 var _asset_url: String = ""
 var _asset_size: int = 0
 var _checksums_url: String = ""
+var _checksums_sig_url: String = ""
+var _checksums_bytes: PackedByteArray = PackedByteArray()
 var _expected_sha256: String = ""
 var _staging_dir: String = ""
 var _zip_path: String = ""
@@ -188,10 +227,15 @@ func start_update(status: Dictionary) -> bool:
 	var asset_name: String = str(status.get("asset_name", "")).strip_edges()
 	var asset_url: String = str(status.get("asset_url", "")).strip_edges()
 	var checksums_url: String = str(status.get("checksums_url", "")).strip_edges()
+	var checksums_sig_url: String = str(status.get("checksums_sig_url", "")).strip_edges()
 	var safe_ver: String = version.replace("/", "_").replace("\\", "_").replace("..", "_")
 	var staging_dir: String = ProjectSettings.globalize_path(UPDATES_USER_DIR).path_join(safe_ver)
 	var zip_path: String = resolve_staging_zip_path(staging_dir, asset_name)
-	if not is_valid_update_status(status) or zip_path.is_empty():
+	if (
+		not is_valid_update_status(status)
+		or zip_path.is_empty()
+		or not UpdateCheckerCls.is_valid_download_url(checksums_sig_url)
+	):
 		update_failed.emit("missing_asset", "")
 		return false
 	_target_version = version
@@ -199,6 +243,8 @@ func start_update(status: Dictionary) -> bool:
 	_asset_url = asset_url
 	_asset_size = maxi(0, int(status.get("asset_size", 0)))
 	_checksums_url = checksums_url
+	_checksums_sig_url = checksums_sig_url
+	_checksums_bytes = PackedByteArray()
 	_install_dir = str(preflight.get("install_dir", ""))
 	_staging_dir = _prepare_unique_staging_dir(version)
 	var unique_zip_path: String = resolve_staging_zip_path(_staging_dir, asset_name)
@@ -270,35 +316,71 @@ static func verify_file_sha256(file_path: String, expected_hex: String) -> bool:
 	return not actual.is_empty() and actual == expected
 
 
-## Safely extracts `zip_path` into `dest_dir`, rejecting path traversal entries (ZipSlip).
-static func extract_zip_safe(zip_path: String, dest_dir: String) -> Dictionary:
+## Verifies detached RSA-SHA256 `signature_bytes` over `manifest_bytes` against pinned keys.
+static func verify_manifest_signature(
+	manifest_bytes: PackedByteArray,
+	signature_bytes: PackedByteArray,
+	public_keys: Array[String] = PINNED_RELEASE_PUBLIC_KEYS
+) -> bool:
+	if (
+		manifest_bytes.is_empty()
+		or manifest_bytes.size() > MAX_CHECKSUMS_BYTES
+		or signature_bytes.is_empty()
+		or signature_bytes.size() > MAX_SIGNATURE_BYTES
+		or public_keys.is_empty()
+	):
+		return false
+	var digest: PackedByteArray = _sha256_bytes(manifest_bytes)
+	if digest.size() != 32:
+		return false
+	var crypto: Crypto = Crypto.new()
+	for raw_pem: String in public_keys:
+		var pem: String = raw_pem.strip_edges()
+		if pem.is_empty():
+			continue
+		var key: CryptoKey = CryptoKey.new()
+		if key.load_from_string(pem, true) != OK:
+			continue
+		if crypto.verify(HashingContext.HASH_SHA256, digest, signature_bytes, key):
+			return true
+	return false
+
+
+## Safely extracts `zip_path` into `dest_dir`, enforcing pre-inflation bounds and ZipSlip checks.
+static func extract_zip_safe(
+	zip_path: String,
+	dest_dir: String,
+	limits: Dictionary = {}
+) -> Dictionary:
+	var budget: Dictionary = _resolve_zip_limits(limits)
+	var pre_check: Dictionary = _validate_zip_headers(zip_path, budget)
+	if not bool(pre_check.get("ok", false)):
+		return {"ok": false, "file_count": 0, "error": str(pre_check.get("error", "malformed_zip"))}
 	var reader: ZIPReader = ZIPReader.new()
 	if reader.open(zip_path) != OK:
 		return {"ok": false, "file_count": 0, "error": "zip_open_failed"}
-	var files: PackedStringArray = reader.get_files()
-	var count: int = 0
-	for raw_entry: String in files:
-		var rel: String = raw_entry.replace("\\", "/")
-		if not _is_safe_zip_entry(rel):
-			reader.close()
-			return {"ok": false, "file_count": count, "error": "unsafe_zip_path"}
-		var out_path: String = dest_dir.path_join(rel)
-		if rel.ends_with("/"):
-			DirAccess.make_dir_recursive_absolute(out_path)
-			continue
-		if DirAccess.make_dir_recursive_absolute(out_path.get_base_dir()) != OK:
-			reader.close()
-			return {"ok": false, "file_count": count, "error": "mkdir_failed"}
-		var data: PackedByteArray = reader.read_file(raw_entry)
-		var f: FileAccess = FileAccess.open(out_path, FileAccess.WRITE)
-		if f == null:
-			reader.close()
-			return {"ok": false, "file_count": count, "error": "write_failed"}
-		f.store_buffer(data)
-		f.close()
-		count += 1
+	var res: Dictionary = _extract_zip_entries(reader, dest_dir, budget)
 	reader.close()
-	return {"ok": true, "file_count": count, "error": ""}
+	return res
+
+
+## Verifies OS code signature of the extracted payload (`macOS` `.app` or `Windows` `.exe`).
+static func verify_extracted_payload_signature(
+	payload_root: String,
+	os_name: String
+) -> Dictionary:
+	if payload_root.is_empty():
+		return {"ok": false, "error": "empty_payload_root"}
+	if os_name == "macOS":
+		return _verify_macos_bundle_signature(payload_root)
+	if os_name == "Windows":
+		return _verify_windows_exe_signature(payload_root)
+	if os_name == "Linux":
+		var bin_path: String = payload_root.path_join(_get_payload_marker("Linux"))
+		if not FileAccess.file_exists(bin_path):
+			return {"ok": false, "error": "missing_linux_binary"}
+		return {"ok": true, "error": ""}
+	return {"ok": false, "error": "unsupported_os"}
 
 
 ## Locates the extracted payload directory (or `.app` bundle on macOS) inside `extracted_dir`.
@@ -429,7 +511,7 @@ static func remove_dir_recursive(dir_path: String) -> void:
 	DirAccess.remove_absolute(dir_path)
 
 
-## Handles completion of both checksums and archive HTTP requests.
+## Handles completion of checksums, detached signature, and archive HTTP requests.
 func _on_http_completed(
 	result: int,
 	response_code: int,
@@ -439,13 +521,16 @@ func _on_http_completed(
 	if _stage == Stage.DOWNLOADING_CHECKSUMS:
 		_handle_checksums_completed(result, response_code, body)
 		return
+	if _stage == Stage.DOWNLOADING_SIGNATURE:
+		_handle_signature_completed(result, response_code, body)
+		return
 	if _stage == Stage.DOWNLOADING_ARCHIVE:
 		set_process(false)
 		_http.download_file = ""
 		_handle_archive_completed(result, response_code)
 
 
-## Parses `SHA256SUMS.txt` and initiates the streaming ZIP archive download.
+## Buffers raw `SHA256SUMS.txt` bytes and fetches its detached `SHA256SUMS.txt.sig` signature.
 func _handle_checksums_completed(
 	result: int,
 	response_code: int,
@@ -454,7 +539,32 @@ func _handle_checksums_completed(
 	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
 		_fail_and_cleanup("network_error", "checksums_http_%d" % response_code)
 		return
-	var digest: String = parse_sha256sums(body.get_string_from_utf8(), _asset_name)
+	if body.is_empty() or body.size() > MAX_CHECKSUMS_BYTES:
+		_fail_and_cleanup("signature_invalid", "checksums_size")
+		return
+	_checksums_bytes = body
+	_stage = Stage.DOWNLOADING_SIGNATURE
+	progress_changed.emit("checksums", 50.0)
+	_http.timeout = CHECKSUMS_TIMEOUT_SEC
+	_http.download_file = ""
+	var err: Error = _http.request(_checksums_sig_url, _make_headers(), HTTPClient.METHOD_GET)
+	if err != OK:
+		_fail_and_cleanup("network_error", "signature_request")
+
+
+## Verifies `SHA256SUMS.txt.sig` over raw manifest bytes before parsing digests and downloading.
+func _handle_signature_completed(
+	result: int,
+	response_code: int,
+	body: PackedByteArray
+) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
+		_fail_and_cleanup("network_error", "signature_http_%d" % response_code)
+		return
+	if not verify_manifest_signature(_checksums_bytes, body):
+		_fail_and_cleanup("signature_invalid", _asset_name)
+		return
+	var digest: String = parse_sha256sums(_checksums_bytes.get_string_from_utf8(), _asset_name)
 	if digest.is_empty():
 		_fail_and_cleanup("checksum_missing", _asset_name)
 		return
@@ -581,6 +691,10 @@ func _on_worker_install_finished(gen: int, result: Dictionary) -> void:
 		return
 	var payload_root: String = str(result.get("payload_root", ""))
 	var os_name: String = str(result.get("os_name", OS.get_name()))
+	var os_sig: Dictionary = verify_extracted_payload_signature(payload_root, os_name)
+	if not bool(os_sig.get("ok", false)):
+		_fail_and_cleanup("os_signature_invalid", str(os_sig.get("error", os_name)))
+		return
 	if not _spawn_swap_helper(payload_root, os_name):
 		_fail_and_cleanup("helper_spawn_failed", os_name)
 		return
@@ -635,6 +749,8 @@ func _reset_state() -> void:
 	_asset_url = ""
 	_asset_size = 0
 	_checksums_url = ""
+	_checksums_sig_url = ""
+	_checksums_bytes = PackedByteArray()
 	_expected_sha256 = ""
 	_staging_dir = ""
 	_zip_path = ""
@@ -754,3 +870,313 @@ static func _get_payload_marker(os_name: String) -> String:
 		"macOS":
 			return "KGB_Agent.app"
 	return ""
+
+
+## Computes the raw 32-byte SHA-256 digest of `data` using `HashingContext`.
+static func _sha256_bytes(data: PackedByteArray) -> PackedByteArray:
+	var ctx: HashingContext = HashingContext.new()
+	if ctx.start(HashingContext.HASH_SHA256) != OK:
+		return PackedByteArray()
+	if ctx.update(data) != OK:
+		return PackedByteArray()
+	return ctx.finish()
+
+
+## Resolves ZIP extraction limits, falling back to hardened release defaults.
+static func _resolve_zip_limits(overrides: Dictionary) -> Dictionary:
+	return {
+		"max_archive_bytes": maxi(1, int(overrides.get("max_archive_bytes", MAX_UPDATE_ARCHIVE_BYTES))),
+		"max_entries": maxi(1, int(overrides.get("max_entries", MAX_UPDATE_ZIP_ENTRIES))),
+		"max_entry_bytes": maxi(1, int(overrides.get("max_entry_bytes", MAX_UPDATE_ENTRY_BYTES))),
+		"max_total_bytes": maxi(1, int(overrides.get("max_total_bytes", MAX_UPDATE_UNCOMPRESSED_BYTES)))
+	}
+
+
+## Pre-validates archive size, EOCD, and Central Directory headers before ZIP inflation.
+static func _validate_zip_headers(zip_path: String, budget: Dictionary) -> Dictionary:
+	var f: FileAccess = FileAccess.open(zip_path, FileAccess.READ)
+	if f == null:
+		return {"ok": false, "error": "zip_open_failed"}
+	var file_len: int = f.get_length()
+	if file_len < _ZIP_EOCD_MIN_BYTES:
+		f.close()
+		return {"ok": false, "error": "malformed_zip"}
+	if file_len > int(budget["max_archive_bytes"]):
+		f.close()
+		return {"ok": false, "error": "zip_archive_too_large"}
+	var eocd: Dictionary = _parse_zip_eocd(f, file_len, int(budget["max_entries"]))
+	if not bool(eocd.get("ok", false)):
+		f.close()
+		return eocd
+	var cd_res: Dictionary = _validate_zip_central_directory(f, eocd, budget)
+	f.close()
+	return cd_res
+
+
+## Locates and validates the ZIP End of Central Directory record (handling trailing comments).
+static func _parse_zip_eocd(f: FileAccess, file_len: int, max_entries: int) -> Dictionary:
+	var tail_size: int = mini(file_len, _ZIP_EOCD_MIN_BYTES + _ZIP_MAX_COMMENT_BYTES)
+	var tail_start: int = file_len - tail_size
+	f.seek(tail_start)
+	var tail: PackedByteArray = f.get_buffer(tail_size)
+	var eocd_rel: int = _find_eocd_offset(tail)
+	if eocd_rel < 0:
+		return {"ok": false, "error": "malformed_zip"}
+	var eocd_abs: int = tail_start + eocd_rel
+	if _has_zip64_locator(f, eocd_abs):
+		return {"ok": false, "error": "unsupported_zip64"}
+	return _decode_eocd_fields(tail, eocd_rel, eocd_abs, max_entries)
+
+
+## Scans `tail` backwards for a valid EOCD signature matching its declared comment length.
+static func _find_eocd_offset(tail: PackedByteArray) -> int:
+	var tail_size: int = tail.size()
+	for i: int in range(tail_size - _ZIP_EOCD_MIN_BYTES, -1, -1):
+		if tail.decode_u32(i) == _ZIP_SIG_EOCD:
+			var comment_len: int = tail.decode_u16(i + 20)
+			if i + _ZIP_EOCD_MIN_BYTES + comment_len == tail_size:
+				return i
+	return -1
+
+
+## Returns true if a ZIP64 EOCD Locator (`0x07064b50`) immediately precedes `eocd_abs`.
+static func _has_zip64_locator(f: FileAccess, eocd_abs: int) -> bool:
+	if eocd_abs < 20:
+		return false
+	f.seek(eocd_abs - 20)
+	var loc_sig: PackedByteArray = f.get_buffer(4)
+	return loc_sig.size() == 4 and loc_sig.decode_u32(0) == _ZIP_SIG_ZIP64_LOCATOR
+
+
+## Decodes EOCD fields and rejects ZIP64 sentinels, multi-disk archives, and invalid bounds.
+static func _decode_eocd_fields(
+	tail: PackedByteArray, eocd_rel: int, eocd_abs: int, max_entries: int
+) -> Dictionary:
+	var disk_num: int = tail.decode_u16(eocd_rel + 4)
+	var cd_disk: int = tail.decode_u16(eocd_rel + 6)
+	var disk_entries: int = tail.decode_u16(eocd_rel + 8)
+	var total_entries: int = tail.decode_u16(eocd_rel + 10)
+	var cd_size: int = tail.decode_u32(eocd_rel + 12)
+	var cd_offset: int = tail.decode_u32(eocd_rel + 16)
+	if (
+		disk_num == _ZIP_U16_MAX or cd_disk == _ZIP_U16_MAX
+		or disk_entries == _ZIP_U16_MAX or total_entries == _ZIP_U16_MAX
+		or cd_size == _ZIP_U32_MAX or cd_offset == _ZIP_U32_MAX
+	):
+		return {"ok": false, "error": "unsupported_zip64"}
+	if disk_num != 0 or cd_disk != 0 or disk_entries != total_entries:
+		return {"ok": false, "error": "malformed_zip"}
+	if total_entries > max_entries:
+		return {"ok": false, "error": "zip_entry_limit"}
+	if cd_offset + cd_size > eocd_abs or cd_size < total_entries * _ZIP_CD_HEADER_BYTES:
+		return {"ok": false, "error": "malformed_zip"}
+	return {
+		"ok": true, "total_entries": total_entries, "cd_size": cd_size, "cd_offset": cd_offset
+	}
+
+
+## Walks Central Directory entries to verify path safety, size caps, and Local File Headers.
+static func _validate_zip_central_directory(
+	f: FileAccess, eocd: Dictionary, budget: Dictionary
+) -> Dictionary:
+	var total_entries: int = int(eocd["total_entries"])
+	var cd_offset: int = int(eocd["cd_offset"])
+	var cd_end: int = cd_offset + int(eocd["cd_size"])
+	var max_total: int = int(budget["max_total_bytes"])
+	var pos: int = cd_offset
+	var total_uncompressed: int = 0
+	for _idx: int in range(total_entries):
+		var entry_res: Dictionary = _read_cd_entry(f, pos, cd_end)
+		if not bool(entry_res.get("ok", false)):
+			return entry_res
+		pos = int(entry_res["next_pos"])
+		var err: String = _validate_cd_entry(f, entry_res, cd_offset, int(budget["max_entry_bytes"]))
+		if not err.is_empty():
+			return {"ok": false, "error": err}
+		total_uncompressed += int(entry_res["uncompressed_size"])
+		if total_uncompressed > max_total:
+			return {"ok": false, "error": "zip_total_too_large"}
+	return {"ok": true, "error": ""}
+
+
+## Reads one Central Directory record at `pos` and rejects malformed or ZIP64 entries.
+static func _read_cd_entry(f: FileAccess, pos: int, cd_end: int) -> Dictionary:
+	if pos + _ZIP_CD_HEADER_BYTES > cd_end:
+		return {"ok": false, "error": "malformed_zip"}
+	f.seek(pos)
+	var hdr: PackedByteArray = f.get_buffer(_ZIP_CD_HEADER_BYTES)
+	if hdr.size() != _ZIP_CD_HEADER_BYTES or hdr.decode_u32(0) != _ZIP_SIG_CD_HEADER:
+		return {"ok": false, "error": "malformed_zip"}
+	var flags: int = hdr.decode_u16(8)
+	var comp_size: int = hdr.decode_u32(20)
+	var uncomp_size: int = hdr.decode_u32(24)
+	var name_len: int = hdr.decode_u16(28)
+	var extra_len: int = hdr.decode_u16(30)
+	var comment_len: int = hdr.decode_u16(32)
+	var local_offset: int = hdr.decode_u32(42)
+	if comp_size == _ZIP_U32_MAX or uncomp_size == _ZIP_U32_MAX or local_offset == _ZIP_U32_MAX:
+		return {"ok": false, "error": "unsupported_zip64"}
+	var next_pos: int = pos + _ZIP_CD_HEADER_BYTES + name_len + extra_len + comment_len
+	if next_pos > cd_end:
+		return {"ok": false, "error": "malformed_zip"}
+	var name_str: String = f.get_buffer(name_len).get_string_from_utf8()
+	var extra_bytes: PackedByteArray = f.get_buffer(extra_len) if extra_len > 0 else PackedByteArray()
+	if _has_zip64_extra_field(extra_bytes):
+		return {"ok": false, "error": "unsupported_zip64"}
+	return {
+		"ok": true, "name": name_str, "flags": flags,
+		"uncompressed_size": uncomp_size, "local_offset": local_offset, "next_pos": next_pos
+	}
+
+
+## Returns true if a ZIP extra field buffer contains a ZIP64 extended info header (`0x0001`).
+static func _has_zip64_extra_field(extra: PackedByteArray) -> bool:
+	var offset: int = 0
+	var length: int = extra.size()
+	while offset + 4 <= length:
+		var header_id: int = extra.decode_u16(offset)
+		var data_size: int = extra.decode_u16(offset + 2)
+		if header_id == 0x0001:
+			return true
+		offset += 4 + data_size
+	return false
+
+
+## Validates a Central Directory entry's path, per-entry size cap, and Local File Header.
+static func _validate_cd_entry(
+	f: FileAccess, entry: Dictionary, cd_offset: int, max_entry_bytes: int
+) -> String:
+	var rel: String = str(entry["name"]).replace("\\", "/")
+	if not _is_safe_zip_entry(rel):
+		return "unsafe_zip_path"
+	var uncomp_size: int = int(entry["uncompressed_size"])
+	if rel.ends_with("/") and uncomp_size != 0:
+		return "malformed_zip"
+	if uncomp_size > max_entry_bytes:
+		return "zip_entry_too_large"
+	return _validate_local_header_consistency(f, entry, cd_offset)
+
+
+## Cross-checks the Local File Header uncompressed size against the Central Directory.
+static func _validate_local_header_consistency(
+	f: FileAccess, entry: Dictionary, cd_offset: int
+) -> String:
+	var local_offset: int = int(entry["local_offset"])
+	if local_offset + _ZIP_LOCAL_HEADER_BYTES > cd_offset:
+		return "malformed_zip"
+	f.seek(local_offset)
+	var lfh: PackedByteArray = f.get_buffer(_ZIP_LOCAL_HEADER_BYTES)
+	if lfh.size() != _ZIP_LOCAL_HEADER_BYTES or lfh.decode_u32(0) != _ZIP_SIG_LOCAL_HEADER:
+		return "malformed_zip"
+	var lfh_flags: int = lfh.decode_u16(6)
+	var cd_flags: int = int(entry["flags"])
+	if (lfh_flags & _ZIP_FLAG_DATA_DESCRIPTOR) != 0 or (cd_flags & _ZIP_FLAG_DATA_DESCRIPTOR) != 0:
+		return ""
+	var lfh_uncomp: int = lfh.decode_u32(22)
+	if lfh_uncomp == _ZIP_U32_MAX:
+		return "unsupported_zip64"
+	if lfh_uncomp != int(entry["uncompressed_size"]):
+		return "malformed_zip"
+	return ""
+
+
+## Extracts validated ZIP entries while enforcing post-inflation entry and byte caps.
+static func _extract_zip_entries(
+	reader: ZIPReader, dest_dir: String, budget: Dictionary
+) -> Dictionary:
+	var files: PackedStringArray = reader.get_files()
+	if files.size() > int(budget["max_entries"]):
+		return {"ok": false, "file_count": 0, "error": "zip_entry_limit"}
+	var max_entry: int = int(budget["max_entry_bytes"])
+	var max_total: int = int(budget["max_total_bytes"])
+	var count: int = 0
+	var total_bytes: int = 0
+	for raw_entry: String in files:
+		var rel: String = raw_entry.replace("\\", "/")
+		if not _is_safe_zip_entry(rel):
+			return {"ok": false, "file_count": count, "error": "unsafe_zip_path"}
+		var out_path: String = dest_dir.path_join(rel)
+		if rel.ends_with("/"):
+			DirAccess.make_dir_recursive_absolute(out_path)
+			continue
+		var data: PackedByteArray = reader.read_file(raw_entry)
+		var size_err: String = _check_extracted_size(data.size(), total_bytes, max_entry, max_total)
+		if not size_err.is_empty():
+			return {"ok": false, "file_count": count, "error": size_err}
+		var write_err: String = _write_extracted_file(out_path, data)
+		if not write_err.is_empty():
+			return {"ok": false, "file_count": count, "error": write_err}
+		total_bytes += data.size()
+		count += 1
+	return {"ok": true, "file_count": count, "error": ""}
+
+
+## Checks post-inflation per-entry and cumulative uncompressed byte caps.
+static func _check_extracted_size(
+	entry_bytes: int, total_bytes: int, max_entry: int, max_total: int
+) -> String:
+	if entry_bytes > max_entry:
+		return "zip_entry_too_large"
+	if total_bytes + entry_bytes > max_total:
+		return "zip_total_too_large"
+	return ""
+
+
+## Creates parent directories and writes extracted bytes to `out_path`.
+static func _write_extracted_file(out_path: String, data: PackedByteArray) -> String:
+	if DirAccess.make_dir_recursive_absolute(out_path.get_base_dir()) != OK:
+		return "mkdir_failed"
+	var f: FileAccess = FileAccess.open(out_path, FileAccess.WRITE)
+	if f == null:
+		return "write_failed"
+	f.store_buffer(data)
+	f.close()
+	return ""
+
+
+## Verifies macOS `.app` bundle signature via `codesign` and Gatekeeper `spctl`.
+static func _verify_macos_bundle_signature(app_bundle_path: String) -> Dictionary:
+	if not DirAccess.dir_exists_absolute(app_bundle_path):
+		return {"ok": false, "error": "missing_macos_bundle"}
+	var output: Array = []
+	var cs_args: PackedStringArray = PackedStringArray(
+		["--verify", "--deep", "--strict", app_bundle_path]
+	)
+	if OS.execute("codesign", cs_args, output, true) != 0:
+		return {"ok": false, "error": "macos_codesign_failed"}
+	var spctl_out: Array = []
+	var spctl_args: PackedStringArray = PackedStringArray(
+		["--assess", "--type", "execute", app_bundle_path]
+	)
+	if OS.execute("spctl", spctl_args, spctl_out, true) != 0:
+		return {"ok": false, "error": "macos_spctl_failed"}
+	return {"ok": true, "error": ""}
+
+
+## Verifies Windows executable Authenticode signature via PowerShell `Get-AuthenticodeSignature`.
+static func _verify_windows_exe_signature(payload_root: String) -> Dictionary:
+	var exe_path: String = payload_root.path_join(_get_payload_marker("Windows"))
+	if not FileAccess.file_exists(exe_path):
+		return {"ok": false, "error": "missing_windows_exe"}
+	var ps1_path: String = payload_root.get_base_dir().path_join(".kgb_verify_authenticode.ps1")
+	var ps_script: String = "\r\n".join([
+		"param([Parameter(Mandatory=$true)][string]$TargetPath)",
+		"$ErrorActionPreference = 'Stop'",
+		"$sig = Get-AuthenticodeSignature -LiteralPath $TargetPath",
+		"if ($null -eq $sig -or $sig.Status -ne 'Valid' -or $null -eq $sig.SignerCertificate) {",
+		"    exit 1",
+		"}",
+		"exit 0"
+	]) + "\r\n"
+	if not _write_text_file(ps1_path, ps_script):
+		return {"ok": false, "error": "windows_verify_script_failed"}
+	var output: Array = []
+	var args: PackedStringArray = PackedStringArray([
+		"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+		"-File", ps1_path, exe_path
+	])
+	var code: int = OS.execute("powershell.exe", args, output, true)
+	DirAccess.remove_absolute(ps1_path)
+	if code != 0:
+		return {"ok": false, "error": "windows_authenticode_failed"}
+	return {"ok": true, "error": ""}

@@ -220,6 +220,13 @@ class TestStageMediaPack(unittest.TestCase):
         self.assertIn("body_path: release-assets/RELEASE_BODY.md", wf_text)
         self.assertIn('MAX_CORE_ARCHIVE_BYTES: "104857600"', wf_text)
 
+    def test_release_workflow_signs_and_publishes_checksums_signature(self) -> None:
+        wf_text = (REPO_ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        self.assertIn("RELEASE_SIGNING_KEY_PEM", wf_text)
+        self.assertIn("openssl dgst -sha256 -sign", wf_text)
+        self.assertIn("openssl dgst -sha256 -verify", wf_text)
+        self.assertIn("release-assets/SHA256SUMS.txt.sig", wf_text)
+
 
 if __name__ == "__main__":
     unittest.main()

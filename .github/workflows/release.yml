@@ -502,6 +502,39 @@ jobs:
           sha256sum KGB_Agent-*.zip > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
+      - name: Sign SHA256SUMS.txt with release signing key
+        shell: bash
+        env:
+          RELEASE_SIGNING_KEY_PEM: ${{ secrets.RELEASE_SIGNING_KEY_PEM }}
+          ALLOW_UNSIGNED: ${{ needs.resolve-tag.outputs.allow_unsigned }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${RELEASE_SIGNING_KEY_PEM}" ]]; then
+            if [[ "${ALLOW_UNSIGNED}" == "true" ]]; then
+              echo "::warning::RELEASE_SIGNING_KEY_PEM secret not set; skipping SHA256SUMS.txt signature due to allow_unsigned=true."
+              exit 0
+            fi
+            echo "Error: Missing RELEASE_SIGNING_KEY_PEM repository secret." >&2
+            exit 1
+          fi
+          KEY_PATH="${RUNNER_TEMP}/release-signing.pem"
+          PUB_PATH="${RUNNER_TEMP}/release-signing.pub.pem"
+          umask 077
+          printf '%s\n' "${RELEASE_SIGNING_KEY_PEM}" > "${KEY_PATH}"
+          openssl dgst -sha256 -sign "${KEY_PATH}" \
+            -out release-assets/SHA256SUMS.txt.sig \
+            release-assets/SHA256SUMS.txt
+          openssl pkey -in "${KEY_PATH}" -pubout -out "${PUB_PATH}"
+          openssl dgst -sha256 -verify "${PUB_PATH}" \
+            -signature release-assets/SHA256SUMS.txt.sig \
+            release-assets/SHA256SUMS.txt
+
+      - name: Clean up release signing key
+        if: always()
+        shell: bash
+        run: |
+          rm -f "${RUNNER_TEMP}/release-signing.pem" "${RUNNER_TEMP}/release-signing.pub.pem"
+
       - name: Generate guarded release notes
         shell: bash
         env:
@@ -536,6 +569,7 @@ jobs:
           path: |
             release-assets/KGB_Agent-*.zip
             release-assets/SHA256SUMS.txt
+            release-assets/SHA256SUMS.txt.sig
             release-assets/RELEASE_BODY.md
             release-assets/manifests/**
 
@@ -550,6 +584,7 @@ jobs:
           files: |
             release-assets/KGB_Agent-*.zip
             release-assets/SHA256SUMS.txt
+            release-assets/SHA256SUMS.txt.sig
 
       - name: Publish core archives to itch.io via butler
         if: needs.resolve-tag.outputs.publish == 'true'
