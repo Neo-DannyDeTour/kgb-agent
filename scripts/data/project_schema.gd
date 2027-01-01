@@ -13,6 +13,8 @@ const BeatMatrixOpsCls = preload("res://scripts/ui/beat_matrix_ops.gd")
 
 ## Centralized URL and local media validator preload (acyclic).
 const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
+## Shared media inventory and path classification helper preload (acyclic).
+const ProjectMediaInventoryCls = preload("res://scripts/data/project_media_inventory.gd")
 ## Entity registry helper preload (acyclic).
 const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
 ## Propp archetype link and framework_meta helper preload (acyclic).
@@ -261,6 +263,7 @@ static func prepare_imported_project(
 	var normalized: Dictionary = normalize_project(raw)
 	if normalized.is_empty():
 		return {}
+	ProjectMediaInventoryCls.sanitize_project_media_for_json(normalized)
 	var title: String = str(normalized.get("title", "")).strip_edges()
 	if title.is_empty():
 		title = fallback_title.strip_edges()
@@ -744,6 +747,7 @@ static func format_one_page_gdd_markdown(
 		lines.append("")
 		lines.append("## %s" % ("Замысел / Логлайн" if is_ru else "Premise / Logline"))
 		lines.append(premise)
+	_append_one_page_gdd_lines(lines, norm.get("one_page_gdd"), title, is_ru)
 	_append_bible_gdd_lines(lines, norm.get("bible"), is_ru)
 	var entity_map: Dictionary = EntityRegistryCls.build_entity_map(norm)
 	for ch_var: Variant in chapters:
@@ -1228,11 +1232,124 @@ static func _normalize_one_page_gdd(gdd_var: Variant, fallback_title: String = "
 			var r_path: String = str(item.get("path_or_url", "")).strip_edges()
 			if r_title.is_empty() and r_path.is_empty():
 				continue
+			var path_cls: Dictionary = ProjectMediaInventoryCls.classify_media_path(
+				r_path, SafeLauncherCls.IMAGE_EXTS, true, "", false
+			)
+			var is_valid: bool = bool(path_cls.get("valid", false))
+			if not r_path.is_empty() and not is_valid:
+				push_warning(
+					"ProjectSchema: flagged invalid one_page_gdd.reference_art path_or_url: %s"
+					% r_path
+				)
 			ref_out.append({
 				"title": r_title,
-				"path_or_url": r_path
+				"path_or_url": r_path,
+				"path_valid": is_valid
 			})
 	out["reference_art"] = ref_out
+	return out
+
+
+## Appends structured `one_page_gdd` metadata, nine prose sections, and reference art to `lines`.
+static func _append_one_page_gdd_lines(
+	lines: Array[String],
+	gdd_var: Variant,
+	project_title: String,
+	is_ru: bool
+) -> void:
+	if not (gdd_var is Dictionary):
+		return
+	var gdd: Dictionary = gdd_var
+	var section_lines: Array[String] = []
+	var meta_lines: Array[String] = _format_one_page_gdd_meta_lines(
+		gdd.get("meta"), project_title, is_ru
+	)
+	if not meta_lines.is_empty():
+		section_lines.append("")
+		section_lines.append("### %s" % ("Метаданные" if is_ru else "Metadata"))
+		section_lines.append_array(meta_lines)
+	for sec: Array in [
+		["executive_pitch", "Краткий питч", "Executive Pitch"],
+		["usps", "Уникальные особенности (USP)", "Unique Selling Points (USPs)"],
+		["core_loop", "Базовый игровой цикл", "Core Gameplay Loop"],
+		["mechanics_tools", "Механики и инструменты", "Mechanics & Tools"],
+		["locations_flow", "Локации и поток пространства", "Locations & Spatial Flow"],
+		["encounters_boss", "Столкновения и босс", "Encounters & Boss"],
+		["story_beats", "Сюжет и биты", "Story & Beats"],
+		["objectives_agency", "Цели и свобода игрока", "Objectives & Player Agency"],
+		["presentation_scope", "Презентация и рамки скоупа", "Presentation & Scope"]
+	]:
+		var body: String = str(gdd.get(str(sec[0]), "")).strip_edges()
+		if not body.is_empty():
+			section_lines.append("")
+			section_lines.append("### %s" % str(sec[1] if is_ru else sec[2]))
+			section_lines.append(body)
+	var art_lines: Array[String] = _format_one_page_gdd_reference_art_lines(
+		gdd.get("reference_art")
+	)
+	if not art_lines.is_empty():
+		section_lines.append("")
+		section_lines.append("### %s" % ("Референс-арт" if is_ru else "Reference Art"))
+		section_lines.append_array(art_lines)
+	if not section_lines.is_empty():
+		lines.append("")
+		lines.append("## %s" % ("Одностраничный GDD" if is_ru else "One-Page GDD"))
+		lines.append_array(section_lines)
+
+
+## Formats populated `one_page_gdd.meta` fields as localized Markdown bullet lines.
+static func _format_one_page_gdd_meta_lines(
+	meta_var: Variant,
+	project_title: String,
+	is_ru: bool
+) -> Array[String]:
+	var out: Array[String] = []
+	if not (meta_var is Dictionary):
+		return out
+	var meta: Dictionary = meta_var
+	var other_fields: Array[Array] = [
+		["tagline", "Слоган", "Tagline"],
+		["genre", "Жанр", "Genre"],
+		["art_style", "Арт-стиль", "Art Style"],
+		["platform", "Платформа", "Platform"],
+		["release_date", "Дата релиза", "Release Date"],
+		["price_scope", "Цена / Скоуп", "Price / Scope"]
+	]
+	var extra_lines: Array[String] = []
+	for pair: Array in other_fields:
+		var val: String = str(meta.get(str(pair[0]), "")).strip_edges()
+		if not val.is_empty():
+			extra_lines.append("- **%s**: %s" % [str(pair[1] if is_ru else pair[2]), val])
+	var game_name: String = str(meta.get("game_name", "")).strip_edges()
+	var has_custom_name: bool = (
+		not game_name.is_empty() and game_name != project_title.strip_edges()
+	)
+	if not extra_lines.is_empty() or has_custom_name:
+		if not game_name.is_empty():
+			out.append("- **%s**: %s" % [
+				"Название игры" if is_ru else "Game Name", game_name
+			])
+		out.append_array(extra_lines)
+	return out
+
+
+## Formats populated `one_page_gdd.reference_art` entries as Markdown bullet lines.
+static func _format_one_page_gdd_reference_art_lines(art_var: Variant) -> Array[String]:
+	var out: Array[String] = []
+	if not (art_var is Array):
+		return out
+	for item_var: Variant in (art_var as Array):
+		if not (item_var is Dictionary):
+			continue
+		var item: Dictionary = item_var
+		var r_title: String = str(item.get("title", "")).strip_edges()
+		var r_path: String = str(item.get("path_or_url", "")).strip_edges()
+		if not r_title.is_empty() and not r_path.is_empty():
+			out.append("- **%s**: %s" % [r_title, r_path])
+		elif not r_title.is_empty():
+			out.append("- **%s**" % r_title)
+		elif not r_path.is_empty():
+			out.append("- %s" % r_path)
 	return out
 
 

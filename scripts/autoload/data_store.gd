@@ -167,6 +167,7 @@ class Tools:
 const ProppParserCls = preload("res://scripts/ui/propp_formula_parser.gd")
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 const ProjectBundleCls = preload("res://scripts/data/project_bundle.gd")
+const ProjectMediaInventoryCls = preload("res://scripts/data/project_media_inventory.gd")
 const ScriptImporterCls = preload("res://scripts/data/script_importer.gd")
 const HistoryManagerCls = preload("res://scripts/data/history_manager.gd")
 const ApiKeyStoreCls = preload("res://scripts/data/api_key_store.gd")
@@ -975,6 +976,7 @@ func export_project_json(project_id: String, target_path: String = "") -> String
 	if proj.is_empty():
 		return ""
 	var normalized: Dictionary = ProjectSchemaCls.normalize_project(proj)
+	ProjectMediaInventoryCls.sanitize_project_media_for_json(normalized)
 	var dest: String = target_path.strip_edges()
 	var use_explicit: bool = not dest.is_empty() and _is_explicit_path(dest)
 	if dest.is_empty():
