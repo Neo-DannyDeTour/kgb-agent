@@ -506,6 +506,158 @@ func _test_twee_exporter(proj: Dictionary) -> void:
 	)
 
 
+func _articy_collect_hierarchy(
+	node: Dictionary,
+	expected_parent: String,
+	ids_out: Dictionary,
+	parents_out: Dictionary
+) -> void:
+	var nid: String = str(node.get("Id", ""))
+	if not expected_parent.is_empty():
+		ids_out[nid] = str(node.get("Type", ""))
+		parents_out[nid] = expected_parent
+	var children_var: Variant = node.get("Children")
+	if children_var is Array:
+		for ch_var: Variant in (children_var as Array):
+			if ch_var is Dictionary:
+				_articy_collect_hierarchy(ch_var as Dictionary, nid, ids_out, parents_out)
+
+
+func _articy_verify_strict_schema(doc: Dictionary) -> Dictionary:
+	var art_proj: Dictionary = doc.get("Project", {})
+	var std_proj_keys: Array[String] = ["Name", "DetailName", "Guid", "TechnicalName", "Id"]
+	var proj_keys_ok: bool = art_proj.size() == std_proj_keys.size() and not art_proj.has("Bible")
+	for k: String in std_proj_keys:
+		if not art_proj.has(k):
+			proj_keys_ok = false
+
+	# Index declared Template features and properties from ObjectDefinitions.
+	var declared_props: Dictionary = {}
+	for def_var: Variant in (doc.get("ObjectDefinitions", []) as Array):
+		if not (def_var is Dictionary):
+			continue
+		var def_d: Dictionary = def_var
+		var dtype: String = str(def_d.get("Type", ""))
+		var feat_map: Dictionary = {}
+		var tpl_var: Variant = def_d.get("Template")
+		if tpl_var is Dictionary:
+			for f_var: Variant in ((tpl_var as Dictionary).get("Features", []) as Array):
+				if not (f_var is Dictionary):
+					continue
+				var f_d: Dictionary = f_var
+				var fname: String = str(f_d.get("TechnicalName", ""))
+				var prop_set: Dictionary = {}
+				for p_var: Variant in (f_d.get("Properties", []) as Array):
+					if p_var is Dictionary:
+						prop_set[str((p_var as Dictionary).get("Property", ""))] = true
+				feat_map[fname] = prop_set
+		declared_props[dtype] = feat_map
+
+	var pkgs: Array = doc.get("Packages", [])
+	var models: Array = (pkgs[0] as Dictionary).get("Models", []) if not pkgs.is_empty() else []
+	var model_by_id: Dictionary = {}
+	var entity_ids: Dictionary = {}
+	var all_pin_ids: Dictionary = {}
+	for m_var: Variant in models:
+		if not (m_var is Dictionary):
+			continue
+		var m: Dictionary = m_var
+		var props: Dictionary = m.get("Properties", {})
+		var mid: String = str(props.get("Id", ""))
+		model_by_id[mid] = m
+		if str(m.get("Type", "")) == "Entity":
+			entity_ids[mid] = true
+		for pin_key: String in ["InputPins", "OutputPins"]:
+			for p_var: Variant in (props.get(pin_key, []) as Array):
+				if p_var is Dictionary:
+					all_pin_ids[str((p_var as Dictionary).get("Id", ""))] = mid
+
+	var hierarchy_var: Variant = doc.get("Hierarchy")
+	var hierarchy_ok: bool = false
+	var parents_ok: bool = true
+	if hierarchy_var is Dictionary:
+		var h_root: Dictionary = hierarchy_var
+		var h_ids: Dictionary = {}
+		var h_parents: Dictionary = {}
+		_articy_collect_hierarchy(h_root, "", h_ids, h_parents)
+		hierarchy_ok = (
+			str(h_root.get("Id", "")) == ArticyExporterCls.PROJECT_ROOT_ID
+			and str(h_root.get("Type", "")) == "Project"
+			and h_ids.size() == model_by_id.size()
+		)
+		for mid_var: Variant in model_by_id.keys():
+			var mid: String = str(mid_var)
+			if not h_ids.has(mid):
+				hierarchy_ok = false
+			var m: Dictionary = model_by_id[mid]
+			var mprops: Dictionary = m.get("Properties", {})
+			if str(mprops.get("Parent", "")) != str(h_parents.get(mid, "")):
+				parents_ok = false
+
+	var forbidden_custom_keys: Array[String] = [
+		"EntityType", "Role", "Aliases", "IsProtagonist", "ChapterNum", "FrameworkId",
+		"Subtype", "CraftLensId", "StoryText", "BacktrackingMods", "Propp", "ProppFormula",
+		"Synopsis", "EntityRefs", "SeqCode", "SeqLabel", "ChapterId", "ChapterTitle",
+		"KgbBeatIds", "Tags", "EntityTags", "EntitySlugs", "EntityNames", "EntityTagLine",
+		"FrameworkMeta"
+	]
+	var templates_ok: bool = true
+	var pins_ok: bool = true
+	var dlg_frag_no_display_name: bool = true
+	var speakers_ok: bool = true
+	for m_var: Variant in models:
+		if not (m_var is Dictionary):
+			continue
+		var m: Dictionary = m_var
+		var mtype: String = str(m.get("Type", ""))
+		var props: Dictionary = m.get("Properties", {})
+		for fk: String in forbidden_custom_keys:
+			if props.has(fk):
+				templates_ok = false
+		if mtype == "DialogueFragment":
+			if props.has("DisplayName"):
+				dlg_frag_no_display_name = false
+			var spk: String = str(props.get("Speaker", ""))
+			if spk != ArticyExporterCls.NULL_OBJECT_ID and not entity_ids.has(spk):
+				speakers_ok = false
+		var tpl_var: Variant = m.get("Template")
+		if tpl_var is Dictionary:
+			var feat_defs: Dictionary = declared_props.get(mtype, {})
+			for fname_var: Variant in (tpl_var as Dictionary).keys():
+				var fname: String = str(fname_var)
+				if not feat_defs.has(fname):
+					templates_ok = false
+					continue
+				var pdefs: Dictionary = feat_defs[fname]
+				var fbag_var: Variant = (tpl_var as Dictionary)[fname_var]
+				if fbag_var is Dictionary:
+					for pk_var: Variant in (fbag_var as Dictionary).keys():
+						if not pdefs.has(str(pk_var)):
+							templates_ok = false
+		for pin_key: String in ["InputPins", "OutputPins"]:
+			for p_var: Variant in (props.get(pin_key, []) as Array):
+				if not (p_var is Dictionary):
+					continue
+				for c_var: Variant in ((p_var as Dictionary).get("Connections", []) as Array):
+					if not (c_var is Dictionary):
+						continue
+					var tgt: String = str((c_var as Dictionary).get("Target", ""))
+					var tpin: String = str((c_var as Dictionary).get("TargetPin", ""))
+					if not model_by_id.has(tgt) or not all_pin_ids.has(tpin):
+						pins_ok = false
+
+	return {
+		"proj_keys_ok": proj_keys_ok,
+		"hierarchy_ok": hierarchy_ok,
+		"parents_ok": parents_ok,
+		"templates_ok": templates_ok,
+		"pins_ok": pins_ok,
+		"dlg_frag_no_display_name": dlg_frag_no_display_name,
+		"speakers_ok": speakers_ok,
+		"declared_types": declared_props.keys()
+	}
+
+
 func _test_articy_exporter(proj: Dictionary) -> void:
 	var txt: String = NarrativeExporterCls.export_project(
 		NarrativeExporterCls.FMT_ARTICY, proj, "", "en"
@@ -515,61 +667,176 @@ func _test_articy_exporter(proj: Dictionary) -> void:
 	if not (parsed is Dictionary):
 		return
 	var doc: Dictionary = parsed
-	var art_proj: Dictionary = doc.get("Project", {})
-	var art_bible: Dictionary = art_proj.get("Bible", {})
+	var check_res: Dictionary = _articy_verify_strict_schema(doc)
 	_check(
-		str(art_bible.get("gameplay_mechanics", "")).contains("Stealth oxygen")
-		and (art_bible.get("entities", []) as Array).size() == 4
-		and str((art_bible.get("propp_archetypes", {}) as Dictionary).get("hero", ""))
-			== "Bella Bittersweet",
-		"articy JSON Project.Bible preserves full V2 Bible fields"
+		bool(check_res["proj_keys_ok"]),
+		"articy JSON Project contains only standard keys without undeclared Project.Bible"
 	)
+	var decl_types: Array = check_res["declared_types"]
+	_check(
+		decl_types.has("UserFolder") and decl_types.has("Document")
+		and decl_types.has("Entity") and decl_types.has("FlowFragment")
+		and decl_types.has("Dialogue") and decl_types.has("DialogueFragment")
+		and decl_types.has("Condition"),
+		"articy ObjectDefinitions declares schemas for all object and template types"
+	)
+	_check(
+		bool(check_res["hierarchy_ok"]) and bool(check_res["parents_ok"]),
+		"articy top-level Hierarchy covers every Model ID with matching Parent pointers"
+	)
+	_check(
+		bool(check_res["templates_ok"]) and bool(check_res["dlg_frag_no_display_name"])
+		and bool(check_res["pins_ok"]) and bool(check_res["speakers_ok"]),
+		"articy moves all custom KGB fields into declared Templates and omits DialogueFragment DisplayName"
+	)
+
 	var pkgs: Array = doc.get("Packages", [])
 	_check(pkgs.size() == 1, "articy JSON contains Main package")
 	var models: Array = (pkgs[0] as Dictionary).get("Models", [])
-	var flow_count: int = 0
-	var dlg_count: int = 0
-	var conn_count: int = 0
-	var found_b1: bool = false
-	var found_ch1_struct: bool = false
-	var found_b1_entities: bool = false
+	var flow_by_ext: Dictionary = {}
+	var dlg_by_ext: Dictionary = {}
+	var frags_by_parent: Dictionary = {}
+	var bible_tpl: Dictionary = {}
+	var pins_by_id: Dictionary = {}
 	for m_var: Variant in models:
 		if not (m_var is Dictionary):
 			continue
 		var m: Dictionary = m_var
 		var m_type: String = str(m.get("Type", ""))
 		var props: Dictionary = m.get("Properties", {})
-		if m_type == "FlowFragment":
-			flow_count += 1
-			if str(props.get("ExternalId", "")) == "ch_1" \
-					and str(props.get("CraftLensId", "")) == "shklovsky_defamiliarization" \
-					and str(props.get("ProppFormula", "")) == "α β^1 A^1 ↑ H^1-I^1" \
-					and str(props.get("StoryText", "")).contains("Погружение в метро") \
-					and (props.get("BacktrackingMods", []) as Array).size() == 2:
-				found_ch1_struct = true
+		var tpl: Dictionary = m.get("Template", {})
+		for pin_key: String in ["InputPins", "OutputPins"]:
+			for p_var: Variant in (props.get(pin_key, []) as Array):
+				if p_var is Dictionary:
+					pins_by_id[str((p_var as Dictionary).get("Id", ""))] = p_var
+		if m_type == "Document" and str(props.get("TechnicalName", "")) == "KgbGameBible":
+			bible_tpl = tpl.get("KgbBible", {})
+		elif m_type == "FlowFragment":
+			flow_by_ext[str(props.get("ExternalId", ""))] = m
+		elif m_type == "Dialogue":
+			dlg_by_ext[str(props.get("ExternalId", ""))] = m
 		elif m_type == "DialogueFragment":
-			dlg_count += 1
-			if str(props.get("TechnicalName", "")) == "beat_b_1" \
-					and str(props.get("ExternalId", "")) == "b_1" \
-					and str(props.get("SeqLabel", "")) == "SEQ. 0100":
-				found_b1 = true
-				if (props.get("EntitySlugs", []) as Array).has("bella_bittersweet") \
-						and (props.get("EntityNames", []) as Array).has("Белла Bittersweet") \
-						and str(props.get("EntityTagLine", "")).contains(
-							"# character:bella_bittersweet"
-						):
-					found_b1_entities = true
-			var out_pins: Array = props.get("OutputPins", [])
-			if not out_pins.is_empty() and out_pins[0] is Dictionary:
-				var conns: Array = (out_pins[0] as Dictionary).get("Connections", [])
-				conn_count += conns.size()
+			var pid: String = str(props.get("Parent", ""))
+			var list_var: Variant = frags_by_parent.get(pid)
+			var list: Array = list_var if list_var is Array else []
+			list.append(m)
+			frags_by_parent[pid] = list
+
 	_check(
-		flow_count == 2 and dlg_count == 4 and found_b1 and conn_count >= 3,
-		"articy JSON maps 2 chapters->FlowFragment, 4 beats->DialogueFragment, and Connections"
+		str(bible_tpl.get("GameplayMechanics", "")).contains("Stealth oxygen")
+		and (bible_tpl.get("Entities", []) as Array).size() == 4
+		and str((bible_tpl.get("ProppArchetypes", {}) as Dictionary).get("hero", ""))
+			== "Bella Bittersweet",
+		"articy KgbGameBible Document Template preserves full V2 Bible fields"
+	)
+
+	var ch1_m: Dictionary = flow_by_ext.get("ch_1", {})
+	var ch2_m: Dictionary = flow_by_ext.get("ch_2", {})
+	var ch1_tpl: Dictionary = (ch1_m.get("Template", {}) as Dictionary).get("KgbChapter", {})
+	var b1_m: Dictionary = dlg_by_ext.get("b_1", {})
+	var b1_props: Dictionary = b1_m.get("Properties", {})
+	var b1_tpl: Dictionary = (b1_m.get("Template", {}) as Dictionary).get("KgbBeat", {})
+	_check(
+		flow_by_ext.size() == 2 and dlg_by_ext.size() == 4
+		and str(b1_props.get("TechnicalName", "")) == "beat_b_1"
+		and str(b1_tpl.get("SeqLabel", "")) == "SEQ. 0100",
+		"articy JSON maps 2 chapters->FlowFragment and 4 beats->Dialogue containers"
 	)
 	_check(
-		found_ch1_struct and found_b1_entities,
-		"articy JSON writes chapter structuralist properties and beat entity bindings"
+		str(ch1_tpl.get("CraftLensId", "")) == "shklovsky_defamiliarization"
+		and str(ch1_tpl.get("ProppFormula", "")) == "α β^1 A^1 ↑ H^1-I^1"
+		and str(ch1_tpl.get("StoryText", "")).contains("Погружение в метро")
+		and (ch1_tpl.get("BacktrackingMods", []) as Array).size() == 2
+		and (b1_tpl.get("EntitySlugs", []) as Array).has("bella_bittersweet")
+		and (b1_tpl.get("EntityNames", []) as Array).has("Белла Bittersweet")
+		and str(b1_tpl.get("EntityTagLine", "")).contains("# character:bella_bittersweet"),
+		"articy JSON stores chapter structuralist metadata and beat entity bindings in Templates"
+	)
+
+	# Verify multi-speaker beat b_1 splits into 2 chained DialogueFragments (BELLA -> ORLOV).
+	var b1_id: String = str(b1_props.get("Id", ""))
+	var b1_frags: Array = frags_by_parent.get(b1_id, [])
+	var b1_split_ok: bool = false
+	if b1_frags.size() == 2:
+		var t0_p: Dictionary = (b1_frags[0] as Dictionary).get("Properties", {})
+		var t1_p: Dictionary = (b1_frags[1] as Dictionary).get("Properties", {})
+		var t0_conns: Array = ((t0_p.get("OutputPins", []) as Array)[0] as Dictionary).get(
+			"Connections", []
+		)
+		b1_split_ok = (
+			not t0_p.has("DisplayName") and not t1_p.has("DisplayName")
+			and str(t0_p.get("Text", "")) == "Stay low. Listen for the rails."
+			and str(t0_p.get("StageDirections", "")).contains("(whispering)")
+			and str(t1_p.get("Text", "")) == "Valve room is ahead."
+			and t0_conns.size() == 1
+			and str((t0_conns[0] as Dictionary).get("Target", "")) == str(t1_p.get("Id", ""))
+		)
+	_check(
+		b1_split_ok,
+		"articy splits multi-speaker beat b_1 into 2 chained DialogueFragments with StageDirections"
+	)
+
+	# Traverse Connections from Chapter 1 InputPins[0] and verify full reachability to Chapter 2.
+	var ch1_in_id: String = str(
+		(((ch1_m.get("Properties", {}) as Dictionary).get("InputPins", []) as Array)[0] as Dictionary)
+		.get("Id", "")
+	)
+	var ch1_out_id: String = str(
+		(((ch1_m.get("Properties", {}) as Dictionary).get("OutputPins", []) as Array)[0] as Dictionary)
+		.get("Id", "")
+	)
+	var ch2_in_id: String = str(
+		(((ch2_m.get("Properties", {}) as Dictionary).get("InputPins", []) as Array)[0] as Dictionary)
+		.get("Id", "")
+	)
+	var visited_pins: Dictionary = {}
+	var visited_nodes: Dictionary = {}
+	var model_by_id: Dictionary = {}
+	for m_var: Variant in models:
+		if m_var is Dictionary:
+			var mp: Dictionary = (m_var as Dictionary).get("Properties", {})
+			model_by_id[str(mp.get("Id", ""))] = m_var
+	var queue: Array[String] = [ch1_in_id]
+	while not queue.is_empty():
+		var cur_pin_id: String = queue.pop_front()
+		if visited_pins.has(cur_pin_id) or not pins_by_id.has(cur_pin_id):
+			continue
+		visited_pins[cur_pin_id] = true
+		var pin_d: Dictionary = pins_by_id[cur_pin_id]
+		var owner_id: String = str(pin_d.get("Owner", ""))
+		visited_nodes[owner_id] = true
+		var conns: Array = pin_d.get("Connections", [])
+		for c_var: Variant in conns:
+			if c_var is Dictionary:
+				var next_pin: String = str((c_var as Dictionary).get("TargetPin", ""))
+				if not next_pin.is_empty() and not visited_pins.has(next_pin):
+					queue.append(next_pin)
+		if conns.is_empty() and model_by_id.has(owner_id):
+			var owner_m: Dictionary = model_by_id[owner_id]
+			var owner_type: String = str(owner_m.get("Type", ""))
+			if owner_type == "DialogueFragment" or owner_type == "Condition":
+				var opins: Array = (owner_m.get("Properties", {}) as Dictionary).get(
+					"OutputPins", []
+				)
+				for op_var: Variant in opins:
+					if op_var is Dictionary:
+						var op_id: String = str((op_var as Dictionary).get("Id", ""))
+						if not op_id.is_empty() and not visited_pins.has(op_id):
+							queue.append(op_id)
+	var all_beats_and_turns_reached: bool = (
+		visited_pins.has(ch1_out_id) and visited_pins.has(ch2_in_id)
+	)
+	for ext_k: Variant in dlg_by_ext.keys():
+		var did: String = str(((dlg_by_ext[ext_k] as Dictionary).get("Properties", {}) as Dictionary).get("Id", ""))
+		if not visited_nodes.has(did):
+			all_beats_and_turns_reached = false
+		for f_var: Variant in (frags_by_parent.get(did, []) as Array):
+			var fid: String = str(((f_var as Dictionary).get("Properties", {}) as Dictionary).get("Id", ""))
+			if not visited_nodes.has(fid):
+				all_beats_and_turns_reached = false
+	_check(
+		all_beats_and_turns_reached,
+		"articy flow traversal from Ch1 InputPins[0] reaches all Dialogues, turns, Ch1 exit, and Ch2"
 	)
 
 
@@ -966,49 +1233,78 @@ func _test_entity_articy_exporter(ent_proj: Dictionary) -> void:
 	var models: Array = (pkgs[0] as Dictionary).get("Models", []) if not pkgs.is_empty() else []
 	var ent_ids_by_ext: Dictionary = {}
 	var dlg_by_ext: Dictionary = {}
+	var frags_by_parent: Dictionary = {}
 	var bella_props: Dictionary = {}
+	var bella_tpl: Dictionary = {}
 	for m_var: Variant in models:
 		if not (m_var is Dictionary):
 			continue
 		var m: Dictionary = m_var
 		var m_type: String = str(m.get("Type", ""))
 		var props: Dictionary = m.get("Properties", {})
+		var tpl: Dictionary = m.get("Template", {})
 		if m_type == "Entity":
 			var ext_id: String = str(props.get("ExternalId", ""))
 			ent_ids_by_ext[ext_id] = str(props.get("Id", ""))
 			if str(props.get("DisplayName", "")) == "Bella Bittersweet":
 				bella_props = props
+				bella_tpl = tpl.get("KgbEntity", {})
+		elif m_type == "Dialogue":
+			dlg_by_ext[str(props.get("ExternalId", ""))] = m
 		elif m_type == "DialogueFragment":
-			dlg_by_ext[str(props.get("ExternalId", ""))] = props
+			var pid: String = str(props.get("Parent", ""))
+			var list_var: Variant = frags_by_parent.get(pid)
+			var list: Array = list_var if list_var is Array else []
+			list.append(m)
+			frags_by_parent[pid] = list
 	_check(
-		ent_ids_by_ext.size() == 5 and bool(bella_props.get("IsProtagonist", false))
-		and str(bella_props.get("EntityType", "")) == "character"
-		and str(bella_props.get("Role", "")) == "Hero"
+		ent_ids_by_ext.size() == 5 and bool(bella_tpl.get("IsProtagonist", false))
+		and str(bella_tpl.get("EntityType", "")) == "character"
+		and str(bella_tpl.get("Role", "")) == "Hero"
+		and not bella_props.has("EntityType")
 		and str(bella_props.get("Id", "")).begins_with("0x01"),
-		"articy Models emits 5 Entity objects with deterministic hex IDs and properties"
+		"articy Models emits 5 Entity objects with deterministic hex IDs and Template.KgbEntity"
 	)
 	var bella_aid: String = str(bella_props.get("Id", ""))
 	var orlov_aid: String = str(ent_ids_by_ext.get("ent_1", ""))
-	var b1_p: Dictionary = dlg_by_ext.get("b_1", {})
-	var b2_p: Dictionary = dlg_by_ext.get("b_2", {})
-	var b3_p: Dictionary = dlg_by_ext.get("b_3", {})
-	var b4_p: Dictionary = dlg_by_ext.get("b_4", {})
-	var b1_refs: Array = b1_p.get("EntityRefs", [])
+	var b1_m: Dictionary = dlg_by_ext.get("b_1", {})
+	var b2_m: Dictionary = dlg_by_ext.get("b_2", {})
+	var b3_m: Dictionary = dlg_by_ext.get("b_3", {})
+	var b4_m: Dictionary = dlg_by_ext.get("b_4", {})
+	var b1_id: String = str((b1_m.get("Properties", {}) as Dictionary).get("Id", ""))
+	var b2_id: String = str((b2_m.get("Properties", {}) as Dictionary).get("Id", ""))
+	var b3_id: String = str((b3_m.get("Properties", {}) as Dictionary).get("Id", ""))
+	var b4_id: String = str((b4_m.get("Properties", {}) as Dictionary).get("Id", ""))
+	var b1_frags: Array = frags_by_parent.get(b1_id, [])
+	var b2_frags: Array = frags_by_parent.get(b2_id, [])
+	var b3_frags: Array = frags_by_parent.get(b3_id, [])
+	var b4_frags: Array = frags_by_parent.get(b4_id, [])
+	var b1_refs: Array = (
+		(b1_m.get("Template", {}) as Dictionary).get("KgbBeat", {}) as Dictionary
+	).get("EntityRefs", [])
+	var b1_t0: Dictionary = (b1_frags[0] as Dictionary).get("Properties", {}) if b1_frags.size() >= 1 else {}
+	var b1_t1: Dictionary = (b1_frags[1] as Dictionary).get("Properties", {}) if b1_frags.size() >= 2 else {}
+	var b2_t0: Dictionary = (b2_frags[0] as Dictionary).get("Properties", {}) if b2_frags.size() >= 1 else {}
+	var b3_t0: Dictionary = (b3_frags[0] as Dictionary).get("Properties", {}) if b3_frags.size() >= 1 else {}
+	var b4_t0: Dictionary = (b4_frags[0] as Dictionary).get("Properties", {}) if b4_frags.size() >= 1 else {}
 	_check(
-		str(b1_p.get("Speaker", "")) == bella_aid and b1_refs.size() == 5
-		and b1_refs.has(bella_aid) and b1_refs.has(orlov_aid),
-		"articy resolves DialogueFragment Speaker from dialogue cue and links EntityRefs"
+		b1_frags.size() == 2
+		and str(b1_t0.get("Speaker", "")) == bella_aid
+		and str(b1_t1.get("Speaker", "")) == orlov_aid
+		and not b1_t0.has("DisplayName") and not b1_t1.has("DisplayName")
+		and b1_refs.size() == 5 and b1_refs.has(bella_aid) and b1_refs.has(orlov_aid),
+		"articy splits multi-speaker beat b_1 into BELLA and ORLOV DialogueFragments and links EntityRefs"
 	)
 	_check(
-		str(b2_p.get("Speaker", "")) == orlov_aid,
+		str(b2_t0.get("Speaker", "")) == orlov_aid,
 		"articy resolves DialogueFragment Speaker from alias cue with Fountain (V.O.) extension"
 	)
 	_check(
-		str(b3_p.get("Speaker", "")) == orlov_aid,
+		str(b3_t0.get("Speaker", "")) == orlov_aid,
 		"articy falls back to sole tagged character entity when beat has no dialogue cue"
 	)
 	_check(
-		str(b4_p.get("Speaker", "")) == "0x0000000000000000",
+		str(b4_t0.get("Speaker", "")) == "0x0000000000000000",
 		"articy leaves Speaker null when no dialogue cue matches and multiple characters are tagged"
 	)
 
@@ -1028,27 +1324,37 @@ func _test_entity_determinism_and_chapter_scope(ent_proj: Dictionary) -> void:
 	var parsed: Variant = JSON.parse_string(ch2_articy)
 	var ch2_refs_valid: bool = false
 	if parsed is Dictionary:
+		var ch2_check: Dictionary = _articy_verify_strict_schema(parsed as Dictionary)
 		var pkgs: Array = (parsed as Dictionary).get("Packages", [])
 		var models: Array = (pkgs[0] as Dictionary).get("Models", []) if not pkgs.is_empty() else []
 		var ent_ids: Dictionary = {}
 		var dlg_count: int = 0
+		var frag_count: int = 0
 		var all_refs_found: bool = true
 		for m_var: Variant in models:
 			if not (m_var is Dictionary):
 				continue
 			var m: Dictionary = m_var
 			var props: Dictionary = m.get("Properties", {})
+			var tpl: Dictionary = m.get("Template", {})
 			if str(m.get("Type", "")) == "Entity":
 				ent_ids[str(props.get("Id", ""))] = true
-			elif str(m.get("Type", "")) == "DialogueFragment":
+			elif str(m.get("Type", "")) == "Dialogue":
 				dlg_count += 1
-				for ref_var: Variant in (props.get("EntityRefs", []) as Array):
+				var refs: Array = (tpl.get("KgbBeat", {}) as Dictionary).get("EntityRefs", [])
+				for ref_var: Variant in refs:
 					if not ent_ids.has(str(ref_var)):
 						all_refs_found = false
-		ch2_refs_valid = ent_ids.size() == 5 and dlg_count == 1 and all_refs_found
+			elif str(m.get("Type", "")) == "DialogueFragment":
+				frag_count += 1
+		ch2_refs_valid = (
+			ent_ids.size() == 5 and dlg_count == 1 and frag_count == 1 and all_refs_found
+			and bool(ch2_check["hierarchy_ok"]) and bool(ch2_check["parents_ok"])
+			and bool(ch2_check["pins_ok"]) and bool(ch2_check["speakers_ok"])
+		)
 	_check(
 		ch2_refs_valid,
-		"Chapter-scoped articy export preserves project Entity catalog so EntityRefs never dangle"
+		"Chapter-scoped articy export preserves Entity catalog with zero dangling IDs"
 	)
 
 
@@ -1302,19 +1608,26 @@ func _test_propp_archetype_links_and_framework_meta() -> void:
 	var articy_ok: bool = false
 	if aparsed is Dictionary:
 		var adoc: Dictionary = aparsed
-		var abible: Dictionary = (adoc.get("Project", {}) as Dictionary).get("Bible", {})
-		var aarch: Dictionary = abible.get("propp_archetypes", {})
-		var alinks: Dictionary = abible.get("propp_archetype_links", {})
 		var pkgs: Array = adoc.get("Packages", [])
 		var models: Array = (pkgs[0] as Dictionary).get("Models", []) if not pkgs.is_empty() else []
-		var dlg_by_uid: Dictionary = {}
+		var abible: Dictionary = {}
+		var dlg_tpl_by_uid: Dictionary = {}
 		for m_var: Variant in models:
-			if m_var is Dictionary and str((m_var as Dictionary).get("Type", "")) == "DialogueFragment":
-				var mprops: Dictionary = (m_var as Dictionary).get("Properties", {})
-				dlg_by_uid[str(mprops.get("ExternalId", ""))] = mprops
-		var pa: Dictionary = dlg_by_uid.get("b_propp_a", {})
-		var pc: Dictionary = dlg_by_uid.get("b_campbell", {})
-		var pp: Dictionary = dlg_by_uid.get("b_plain", {})
+			if not (m_var is Dictionary):
+				continue
+			var m: Dictionary = m_var
+			var mtype: String = str(m.get("Type", ""))
+			var mprops: Dictionary = m.get("Properties", {})
+			var mtpl: Dictionary = m.get("Template", {})
+			if mtype == "Document" and str(mprops.get("TechnicalName", "")) == "KgbGameBible":
+				abible = mtpl.get("KgbBible", {})
+			elif mtype == "Dialogue":
+				dlg_tpl_by_uid[str(mprops.get("ExternalId", ""))] = mtpl.get("KgbBeat", {})
+		var aarch: Dictionary = abible.get("ProppArchetypes", {})
+		var alinks: Dictionary = abible.get("ProppArchetypeLinks", {})
+		var pa: Dictionary = dlg_tpl_by_uid.get("b_propp_a", {})
+		var pc: Dictionary = dlg_tpl_by_uid.get("b_campbell", {})
+		var pp: Dictionary = dlg_tpl_by_uid.get("b_plain", {})
 		var pa_fm: Dictionary = pa.get("FrameworkMeta", {})
 		var pc_fm: Dictionary = pc.get("FrameworkMeta", {})
 		articy_ok = (
@@ -1327,7 +1640,7 @@ func _test_propp_archetype_links_and_framework_meta() -> void:
 		)
 	_check(
 		articy_ok,
-		"articy:draft export emits Project.Bible archetype links and DialogueFragment FrameworkMeta"
+		"articy:draft export emits KgbGameBible archetype links and Dialogue Template FrameworkMeta"
 	)
 
 	# Verify live entity rename propagates to all 5 formats even with stale binding label.
@@ -1621,15 +1934,28 @@ func _test_synopsis_export_mapping() -> void:
 	if articy_parsed is Dictionary:
 		var pkgs: Array = (articy_parsed as Dictionary).get("Packages", [])
 		var models: Array = (pkgs[0] as Dictionary).get("Models", []) if not pkgs.is_empty() else []
-		var props_by_uid: Dictionary = {}
+		var dlg_tpl_by_uid: Dictionary = {}
+		var frag_by_uid: Dictionary = {}
 		for m_var: Variant in models:
-			if m_var is Dictionary and str((m_var as Dictionary).get("Type", "")) == "DialogueFragment":
-				var props: Dictionary = (m_var as Dictionary).get("Properties", {})
-				props_by_uid[str(props.get("ExternalId", ""))] = props
-		var p_syn: Dictionary = props_by_uid.get("b_syn", {})
-		var p_sup: Dictionary = props_by_uid.get("b_supersede", {})
-		var p_drf: Dictionary = props_by_uid.get("b_drafted", {})
-		var p_leg: Dictionary = props_by_uid.get("b_legacy", {})
+			if not (m_var is Dictionary):
+				continue
+			var m: Dictionary = m_var
+			var mtype: String = str(m.get("Type", ""))
+			var props: Dictionary = m.get("Properties", {})
+			var tpl: Dictionary = m.get("Template", {})
+			if mtype == "Dialogue":
+				dlg_tpl_by_uid[str(props.get("ExternalId", ""))] = tpl.get("KgbBeat", {})
+			elif mtype == "DialogueFragment":
+				var buid: String = str(
+					(tpl.get("KgbDialogueTurn", {}) as Dictionary).get("BeatUid", "")
+				)
+				if not frag_by_uid.has(buid):
+					frag_by_uid[buid] = props
+		var p_syn: Dictionary = frag_by_uid.get("b_syn", {})
+		var p_sup: Dictionary = frag_by_uid.get("b_supersede", {})
+		var p_drf: Dictionary = frag_by_uid.get("b_drafted", {})
+		var d_drf: Dictionary = dlg_tpl_by_uid.get("b_drafted", {})
+		var p_leg: Dictionary = frag_by_uid.get("b_legacy", {})
 		_check(
 			str(p_syn.get("Text", "")) == syn_txt
 			and str(p_syn.get("StageDirections", "")) == syn_txt,
@@ -1642,8 +1968,9 @@ func _test_synopsis_export_mapping() -> void:
 		)
 		_check(
 			str(p_drf.get("Text", "")).contains(draft_line)
-			and str(p_drf.get("StageDirections", "")) == draft_syn,
-			"articy:draft emits script_body in Text and preserves synopsis in StageDirections"
+			and str(p_drf.get("StageDirections", "")).contains("INT. VALVE ROOM - NIGHT")
+			and str(d_drf.get("Synopsis", "")) == draft_syn,
+			"articy:draft emits turn Text/StageDirections and preserves beat Synopsis in Dialogue Template"
 		)
 		_check(
 			str(p_leg.get("Text", "")) == legacy_txt
