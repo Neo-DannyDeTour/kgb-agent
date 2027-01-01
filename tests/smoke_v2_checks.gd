@@ -1071,7 +1071,97 @@ static func _test_fdx_full_roundtrip_and_project_import(root: Node, check_fn: Ca
 		"External FDX without KgbField groups into 1 chapter with beats split by Scene Heading"
 	)
 
-	# 5. End-to-end ScriptImporter.parse_file on .fdx file + ProjectsTab *.fdx filter.
+	# 5. Numeric XML entities (decimal/hex in parse_fdx + double-escaped/invalid in _unescape_xml).
+	var num_ent_fdx: String = "\n".join([
+		"<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+		"<FinalDraft DocumentType=\"Script\" Template=\"No\" Version=\"4\">",
+		"  <Content>",
+		"    <Paragraph Type=\"Scene Heading\" Number=\"&#52;2\">",
+		"      <Text>INT. ARCHIVE &#x2014; NIGHT</Text>",
+		"    </Paragraph>",
+		"    <Paragraph Type=\"Action\">",
+		"      <Text>Don&#8217;t move&#X2026; line&#10;break.</Text>",
+		"    </Paragraph>",
+		"  </Content>",
+		"</FinalDraft>"
+	])
+	var num_imp: Dictionary = FdxCodecCls.parse_fdx(num_ent_fdx, "Entity Script")
+	var num_fountain: String = str(num_imp.get("fountain", ""))
+	var raw_unesc: String = FdxCodecCls._unescape_xml(
+		"Don&#8217;t &#x2014; &#X2026; &amp;#8217; &#0; &#xD800; &#xDFFF; &#x110000;"
+	)
+	check_fn.call(
+		bool(num_imp.get("ok", false))
+		and num_fountain.contains("INT. ARCHIVE — NIGHT #42#")
+		and num_fountain.contains("Don’t move… line\nbreak.")
+		and raw_unesc == "Don’t — … &#8217; &#0; &#xD800; &#xDFFF; &#x110000;",
+		"FdxCodec._unescape_xml decodes decimal/hex entities, keeps double-escaped and invalid raw"
+	)
+
+	# 6. DualDialogue StartsNewPage round-trip and empty wrapper non-leak check.
+	var dual_pb_fountain: String = "\n".join([
+		"INT. LAB - NIGHT",
+		"",
+		"Monitors hum.",
+		"",
+		"===",
+		"",
+		"ALICE",
+		"Left column after break.",
+		"",
+		"BOB ^",
+		"Right column after break."
+	])
+	var dual_pb_xml: String = FdxCodecCls.export_fountain_to_fdx(
+		dual_pb_fountain,
+		{
+			"title": "Dual Break Test",
+			"credit": "Written by",
+			"author": "A. Writer",
+			"screenplay_by": "S. Adapter",
+			"story_by": "B. Originator",
+			"based_on": "The Novella"
+		}
+	)
+	var dual_pb_imp: Dictionary = FdxCodecCls.parse_fdx(dual_pb_xml, "Fallback")
+	var dual_pb_tp: Dictionary = dual_pb_imp.get("title_page", {}) as Dictionary
+	var dual_pb_rt_fountain: String = str(dual_pb_imp.get("fountain", ""))
+	var dual_pb_reexport: String = FdxCodecCls.export_fountain_to_fdx(
+		dual_pb_rt_fountain, dual_pb_tp
+	)
+	var empty_wrap_fdx: String = "\n".join([
+		"<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+		"<FinalDraft DocumentType=\"Script\" Template=\"No\" Version=\"4\">",
+		"  <Content>",
+		"    <Paragraph StartsNewPage=\"Yes\"></Paragraph>",
+		"    <Paragraph Type=\"Action\"><Text>No leaked page break.</Text></Paragraph>",
+		"  </Content>",
+		"</FinalDraft>"
+	])
+	var empty_wrap_imp: Dictionary = FdxCodecCls.parse_fdx(empty_wrap_fdx, "Empty Wrap")
+	var empty_wrap_fountain: String = str(empty_wrap_imp.get("fountain", ""))
+	check_fn.call(
+		dual_pb_xml.contains("<Paragraph StartsNewPage=\"Yes\">\n      <DualDialogue>")
+		and bool(dual_pb_imp.get("ok", false))
+		and dual_pb_rt_fountain.contains("===\n\nALICE\nLeft column after break.")
+		and dual_pb_rt_fountain.contains("BOB ^\nRight column after break.")
+		and dual_pb_reexport.contains("<Paragraph StartsNewPage=\"Yes\">\n      <DualDialogue>")
+		and bool(empty_wrap_imp.get("ok", false))
+		and not empty_wrap_fountain.contains("===")
+		and empty_wrap_fountain.contains("No leaked page break."),
+		"FdxCodec round-trips DualDialogue StartsNewPage and ignores empty wrapper breaks"
+	)
+	check_fn.call(
+		dual_pb_xml.contains("KgbField=\"screenplay_by\"")
+		and dual_pb_xml.contains("KgbField=\"story_by\"")
+		and dual_pb_xml.contains("KgbField=\"based_on\"")
+		and str(dual_pb_tp.get("screenplay_by", "")) == "S. Adapter"
+		and str(dual_pb_tp.get("story_by", "")) == "B. Originator"
+		and str(dual_pb_tp.get("based_on", "")) == "The Novella",
+		"FdxCodec round-trips screenplay_by, story_by, and based_on title-page credit fields"
+	)
+
+	# 7. End-to-end ScriptImporter.parse_file on .fdx file + ProjectsTab *.fdx filter.
 	var tmp_fdx: String = ProjectSettings.globalize_path("user://tmp_smoke_v2_import.fdx")
 	var wf: FileAccess = FileAccess.open(tmp_fdx, FileAccess.WRITE)
 	if wf != null:

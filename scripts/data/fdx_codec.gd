@@ -191,6 +191,8 @@ static func parse_fdx(
 	var in_title_page: bool = false
 	var in_dual: bool = false
 	var dual_speaker_idx: int = 0
+	var pending_dual_pb: bool = false
+	var pending_dual_pb_depth: int = 0
 	var para_depth: int = 0
 	var outer_para_depth: int = 0
 	var note_depth: int = 0
@@ -238,7 +240,14 @@ static func parse_fdx(
 				var p_num: String = _get_attr(parser, "Number", "").strip_edges()
 				if not in_title_page and p_type.is_empty() and not in_dual:
 					# Outer wrapper <Paragraph> around <DualDialogue>
+					if p_pb:
+						pending_dual_pb = true
+						pending_dual_pb_depth = para_depth
 					continue
+				if in_dual and pending_dual_pb:
+					p_pb = true
+					pending_dual_pb = false
+					pending_dual_pb_depth = 0
 				outer_para_depth = para_depth
 				cur_runs = []
 				var is_dual_second: bool = false
@@ -310,10 +319,15 @@ static func parse_fdx(
 						raw_paragraphs.append(cur_para)
 					cur_para = {}
 					cur_runs = []
+				if pending_dual_pb_depth > 0 and para_depth == pending_dual_pb_depth:
+					pending_dual_pb = false
+					pending_dual_pb_depth = 0
 				para_depth -= 1
 			elif end_name == "DualDialogue":
 				in_dual = false
 				dual_speaker_idx = 0
+				pending_dual_pb = false
+				pending_dual_pb_depth = 0
 			elif end_name == "Content" and not in_title_page:
 				in_content = false
 			elif end_name == "TitlePage":
@@ -837,15 +851,78 @@ static func _escape_xml(text: String) -> String:
 	)
 
 
-## Unescapes standard XML entities back to UTF-8 text.
+## Unescapes standard named and numeric (`&#...;`, `&#x...;`) XML entities back to UTF-8 text.
 static func _unescape_xml(text: String) -> String:
-	return (
-		text.replace("&apos;", "'")
-		.replace("&quot;", "\"")
-		.replace("&gt;", ">")
-		.replace("&lt;", "<")
-		.replace("&amp;", "&")
-	)
+	if not text.contains("&"):
+		return text
+	var out: String = ""
+	var pos: int = 0
+	var length: int = text.length()
+	while pos < length:
+		var amp_idx: int = text.find("&", pos)
+		if amp_idx == -1:
+			out += text.substr(pos)
+			break
+		out += text.substr(pos, amp_idx - pos)
+		if text.substr(amp_idx, 5) == "&amp;":
+			out += "&"
+			pos = amp_idx + 5
+		elif text.substr(amp_idx, 4) == "&lt;":
+			out += "<"
+			pos = amp_idx + 4
+		elif text.substr(amp_idx, 4) == "&gt;":
+			out += ">"
+			pos = amp_idx + 4
+		elif text.substr(amp_idx, 6) == "&quot;":
+			out += "\""
+			pos = amp_idx + 6
+		elif text.substr(amp_idx, 6) == "&apos;":
+			out += "'"
+			pos = amp_idx + 6
+		elif amp_idx + 2 < length and text.substr(amp_idx, 2) == "&#":
+			var semi_idx: int = text.find(";", amp_idx + 2)
+			var cp: int = -1
+			if semi_idx != -1:
+				var body: String = text.substr(amp_idx + 2, semi_idx - amp_idx - 2)
+				cp = _parse_xml_code_point(body)
+			if cp > 0:
+				out += String.chr(cp)
+				pos = semi_idx + 1
+			else:
+				out += "&"
+				pos = amp_idx + 1
+		else:
+			out += "&"
+			pos = amp_idx + 1
+	return out
+
+
+## Parses a decimal or hexadecimal XML numeric entity body, returning -1 if invalid/surrogate.
+static func _parse_xml_code_point(body: String) -> int:
+	if body.is_empty():
+		return -1
+	var val: int = 0
+	var is_hex: bool = body.begins_with("x") or body.begins_with("X")
+	var start_idx: int = 1 if is_hex else 0
+	if start_idx >= body.length():
+		return -1
+	for i: int in range(start_idx, body.length()):
+		var c: int = body.unicode_at(i)
+		var digit: int = -1
+		if c >= 48 and c <= 57:
+			digit = c - 48
+		elif is_hex and c >= 65 and c <= 70:
+			digit = c - 55
+		elif is_hex and c >= 97 and c <= 102:
+			digit = c - 87
+		if digit < 0:
+			return -1
+		val = val * (16 if is_hex else 10) + digit
+		if val > 0x10FFFF:
+			return -1
+	if val <= 0 or (val >= 0xD800 and val <= 0xDFFF):
+		return -1
+	return val
 
 
 ## Extracts `script.title_page` safely from a project dict.
