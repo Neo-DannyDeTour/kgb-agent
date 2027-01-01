@@ -191,15 +191,12 @@ static func _build_project_from_fdx(
 					if not (b_var is Dictionary):
 						continue
 					var b_d: Dictionary = b_var
-					var b_body: String = str(b_d.get("body", ""))
-					var b_lines: Array[String] = []
-					if not b_body.is_empty():
-						for ln: String in b_body.split("\n"):
-							b_lines.append(ln)
 					out_beats.append({
 						"seq_code": str(b_d.get("seq_code", "")),
 						"title": str(b_d.get("title", "")),
-						"lines": b_lines
+						"body": str(b_d.get("body", "")),
+						"synopsis": str(b_d.get("synopsis", "")),
+						"entity_tag_line": str(b_d.get("entity_tag_line", ""))
 					})
 			raw_chapters.append({
 				"title": str(ch_d.get("title", "Chapter %d" % (raw_chapters.size() + 1))),
@@ -586,10 +583,18 @@ static func _build_project_from_chapters(
 			var custom_title: String = str(rb.get("title", "")).strip_edges()
 			if custom_title.is_empty():
 				custom_title = "Beat %d" % (b_idx + 1)
-			var raw_tags_var: Variant = rb.get("tag_lines")
-			var raw_tag_lines: Array = raw_tags_var if raw_tags_var is Array else []
-			var entity_tags: Dictionary = EntityRegistryCls.resolve_tag_lines_to_entity_tags(
-				project, raw_tag_lines
+			var raw_tag_lines: Array[String] = []
+			var single_tag_line: String = str(rb.get("entity_tag_line", "")).strip_edges()
+			if not single_tag_line.is_empty():
+				raw_tag_lines.append(single_tag_line)
+			var tag_lines_var: Variant = rb.get("tag_lines")
+			if tag_lines_var is Array:
+				for tl_var: Variant in (tag_lines_var as Array):
+					var tl: String = str(tl_var).strip_edges()
+					if not tl.is_empty():
+						raw_tag_lines.append(tl)
+			var entity_tags: Dictionary = EntityRegistryCls.hydrate_entity_tags_from_lines(
+				project, raw_tag_lines, true
 			)
 			cells[coord] = {
 				"beat_uid": beat_uid,

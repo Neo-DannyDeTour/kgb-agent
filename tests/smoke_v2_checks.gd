@@ -16,6 +16,9 @@ const FdxCodecCls = preload("res://scripts/data/fdx_codec.gd")
 ## Script importer preload for `.fountain`, `.fdx`, and `.md` project import checks.
 const ScriptImporterCls = preload("res://scripts/data/script_importer.gd")
 
+## Entity registry preload for beat entity_tags verification.
+const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
+
 ## Persistent history manager preload.
 const HistoryManagerCls = preload("res://scripts/data/history_manager.gd")
 
@@ -1177,6 +1180,8 @@ static func _test_fdx_full_roundtrip_and_project_import(root: Node, check_fn: Ca
 		"ScriptImporter.parse_file imports .fdx into normalized ProjectSchema v2 project"
 	)
 
+	_test_beat_import_metadata_and_entity_tags(parsed_proj, mc_imp, check_fn)
+
 	if root != null:
 		var pt_res: Resource = ResourceLoader.load("res://scenes/tabs/projects_tab.tscn")
 		if pt_res is PackedScene:
@@ -1191,6 +1196,180 @@ static func _test_fdx_full_roundtrip_and_project_import(root: Node, check_fn: Ca
 						break
 			check_fn.call(has_fdx_filter, "ProjectsTab import dialog filters include *.fdx")
 			ptab.queue_free()
+
+
+## Verifies FDX/Fountain/Markdown synopsis isolation and entity_tags hydration across import paths.
+static func _test_beat_import_metadata_and_entity_tags(
+	parsed_fdx_res: Dictionary,
+	mc_fdx_imp: Dictionary,
+	check_fn: Callable
+) -> void:
+	# A. ScriptImporter.parse_file on FDX isolates synopsis from beat_scripts and hydrates entity_tags.
+	var imp_proj: Dictionary = parsed_fdx_res.get("project", {}) as Dictionary
+	var imp_chs: Array = imp_proj.get("chapters", []) as Array
+	var imp_bs: Dictionary = (imp_proj.get("script", {}) as Dictionary).get("beat_scripts", {}) as Dictionary
+	var imp_c1_cells: Dictionary = (
+		((imp_chs[0] as Dictionary).get("matrix", {}) as Dictionary).get("cells", {}) as Dictionary
+		if imp_chs.size() >= 1 else {}
+	)
+	var imp_c2_cells: Dictionary = (
+		((imp_chs[1] as Dictionary).get("matrix", {}) as Dictionary).get("cells", {}) as Dictionary
+		if imp_chs.size() >= 2 else {}
+	)
+	var imp_cell1: Dictionary = imp_c1_cells.get("a0_r0_c0", {}) as Dictionary
+	var imp_cell2: Dictionary = imp_c2_cells.get("a0_r0_c0", {}) as Dictionary
+	var imp_uid1: String = str(imp_cell1.get("beat_uid", ""))
+	var imp_uid2: String = str(imp_cell2.get("beat_uid", ""))
+	var imp_script1: String = str(imp_bs.get("ch_1::%s" % imp_uid1, ""))
+	var imp_script2: String = str(imp_bs.get("ch_2::%s" % imp_uid2, ""))
+	var imp_tags1: Dictionary = imp_cell1.get("entity_tags", {}) as Dictionary
+	var imp_char_ids1: Array = imp_tags1.get("character_ids", []) as Array
+	var imp_ent_map: Dictionary = EntityRegistryCls.build_entity_map(imp_proj)
+	var imp_hero_ent: Dictionary = (
+		imp_ent_map.get(str(imp_char_ids1[0]), {}) as Dictionary
+		if not imp_char_ids1.is_empty() else {}
+	)
+	check_fn.call(
+		str(imp_cell1.get("synopsis", "")) == "Hero infiltrates the bunker."
+		and not str(imp_cell1.get("synopsis", "")).contains("INT. BUNKER")
+		and imp_script1.contains("INT. BUNKER - NIGHT #42#")
+		and str(imp_cell2.get("synopsis", "")) == ""
+		and imp_script2.contains("INT. TUNNEL - NIGHT")
+		and imp_char_ids1.size() == 1
+		and str(imp_hero_ent.get("type", "")) == "character"
+		and str(imp_hero_ent.get("slug", "")) == "hero",
+		"ScriptImporter.parse_file FDX isolates beat synopsis from script body and hydrates entity_tags"
+	)
+
+	# B. ScreenplayModel.apply_imported_script_to_project preserves synopsis & links existing entities.
+	var existing_proj: Dictionary = ProjectSchemaCls.create_game_project(
+		"in_proj_imp", "Existing Project", "Original Ch 1"
+	)
+	(existing_proj["bible"] as Dictionary)["entities"] = [
+		{
+			"id": "ent_existing_hero",
+			"type": "character",
+			"slug": "hero",
+			"display_name": "Existing Hero"
+		}
+	]
+	var fdx_apply: Dictionary = ScreenplayModelCls.apply_imported_script_to_project(
+		existing_proj, mc_fdx_imp, "new_chapter", "ch_1"
+	)
+	var ex_chs: Array = existing_proj.get("chapters", []) as Array
+	var fdx_new_ch: Dictionary = ex_chs[1] as Dictionary if ex_chs.size() >= 2 else {}
+	var fdx_new_cell: Dictionary = (
+		((fdx_new_ch.get("matrix", {}) as Dictionary).get("cells", {}) as Dictionary).get(
+			"a0_r0_c0", {}
+		) as Dictionary
+	)
+	var fdx_new_cids: Array = (
+		(fdx_new_cell.get("entity_tags", {}) as Dictionary).get("character_ids", []) as Array
+	)
+	var hero_count_after_fdx: int = 0
+	for e_var: Variant in EntityRegistryCls.get_entities(existing_proj):
+		if e_var is Dictionary and str((e_var as Dictionary).get("slug", "")) == "hero":
+			hero_count_after_fdx += 1
+	check_fn.call(
+		bool(fdx_apply.get("ok", false))
+		and str(fdx_new_cell.get("synopsis", "")) == "Hero infiltrates the bunker."
+		and fdx_new_cids == ["ent_existing_hero"]
+		and hero_count_after_fdx == 1,
+		"apply_imported_script_to_project (FDX) preserves synopsis and links existing entities without duplication"
+	)
+
+	var ftn_with_tags: String = "\n".join([
+		"Title: Tagged Fountain",
+		"",
+		"# Chapter X - Pier",
+		"",
+		"SEQ. 0100 — Pier Watch",
+		"# character:hero # location:secret_pier",
+		"",
+		"= Quiet arrival at the pier.",
+		"",
+		"EXT. SECRET PIER - NIGHT",
+		"",
+		"Fog rolls across the water."
+	])
+	var ftn_imp: Dictionary = ScreenplayModelCls.parse_fountain_import(ftn_with_tags, "Fallback")
+	var ftn_apply: Dictionary = ScreenplayModelCls.apply_imported_script_to_project(
+		existing_proj, ftn_imp, "new_chapter", "ch_1"
+	)
+	var ftn_chs: Array = existing_proj.get("chapters", []) as Array
+	var ftn_new_ch: Dictionary = (
+		ftn_chs[ftn_chs.size() - 1] as Dictionary if not ftn_chs.is_empty() else {}
+	)
+	var ftn_new_cell: Dictionary = (
+		((ftn_new_ch.get("matrix", {}) as Dictionary).get("cells", {}) as Dictionary).get(
+			"a0_r0_c0", {}
+		) as Dictionary
+	)
+	var ftn_tags: Dictionary = ftn_new_cell.get("entity_tags", {}) as Dictionary
+	var ftn_cids: Array = ftn_tags.get("character_ids", []) as Array
+	var ftn_lids: Array = ftn_tags.get("location_ids", []) as Array
+	var ex_map: Dictionary = EntityRegistryCls.build_entity_map(existing_proj)
+	var pier_ent: Dictionary = (
+		ex_map.get(str(ftn_lids[0]), {}) as Dictionary if not ftn_lids.is_empty() else {}
+	)
+	var hero_count_after_ftn: int = 0
+	for e_var2: Variant in EntityRegistryCls.get_entities(existing_proj):
+		if e_var2 is Dictionary and str((e_var2 as Dictionary).get("slug", "")) == "hero":
+			hero_count_after_ftn += 1
+	check_fn.call(
+		bool(ftn_apply.get("ok", false))
+		and str(ftn_new_cell.get("synopsis", "")) == "Quiet arrival at the pier."
+		and ftn_cids == ["ent_existing_hero"]
+		and hero_count_after_ftn == 1
+		and ftn_lids.size() == 1
+		and str(pier_ent.get("type", "")) == "location"
+		and str(pier_ent.get("slug", "")) == "secret_pier",
+		"apply_imported_script_to_project (Fountain) preserves synopsis, reuses existing hero, and registers missing location"
+	)
+
+	# C. ScriptImporter hydrates entity_tags consistently for Fountain and Markdown files.
+	var ftn_si_proj: Dictionary = ScriptImporterCls.parse_fountain(ftn_with_tags, "Fallback")
+	var ftn_si_cell: Dictionary = (
+		(((ftn_si_proj["chapters"] as Array)[0] as Dictionary)["matrix"] as Dictionary)["cells"]
+		as Dictionary
+	).get("a0_r0_c0", {}) as Dictionary
+	var ftn_si_tags: Dictionary = ftn_si_cell.get("entity_tags", {}) as Dictionary
+	var md_with_tags: String = "\n".join([
+		"# Tagged Outline",
+		"",
+		"## Chapter 1 - Harbor",
+		"",
+		"### SEQ. 0100 — Dock Arrival",
+		"# character:bella # location:docks # item:cipher_key",
+		"",
+		"> Bella arrives with the cipher key.",
+		"",
+		"```fountain",
+		"INT. DOCKS - NIGHT",
+		"",
+		"Bella steps ashore.",
+		"```"
+	])
+	var md_si_proj: Dictionary = ScriptImporterCls.parse_markdown(md_with_tags, "Fallback")
+	var md_si_cell: Dictionary = (
+		(((md_si_proj["chapters"] as Array)[0] as Dictionary)["matrix"] as Dictionary)["cells"]
+		as Dictionary
+	).get("a0_r0_c0", {}) as Dictionary
+	var md_si_tags: Dictionary = md_si_cell.get("entity_tags", {}) as Dictionary
+	var md_resolved: Dictionary = EntityRegistryCls.resolve_entity_tags(
+		EntityRegistryCls.build_entity_map(md_si_proj), md_si_tags
+	)
+	check_fn.call(
+		(ftn_si_tags.get("character_ids", []) as Array).size() == 1
+		and (ftn_si_tags.get("location_ids", []) as Array).size() == 1
+		and str(ftn_si_cell.get("synopsis", "")) == "Quiet arrival at the pier."
+		and (md_si_tags.get("character_ids", []) as Array).size() == 1
+		and (md_si_tags.get("location_ids", []) as Array).size() == 1
+		and (md_si_tags.get("item_ids", []) as Array).size() == 1
+		and str(md_resolved.get("tag_line", "")) == "# character:bella # location:docks # item:cipher_key"
+		and str(md_si_cell.get("synopsis", "")) == "Bella arrives with the cipher key.",
+		"ScriptImporter hydrates entity_tags consistently for Fountain and Markdown imports"
+	)
 
 
 ## Verifies HistoryManager per-snapshot storage, undo/redo/jump, migration, and directory cleanup.
