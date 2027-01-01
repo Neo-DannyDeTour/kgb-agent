@@ -2,6 +2,7 @@
 extends SceneTree
 
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
+const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 
 var _ran: bool = false
 var _passes: int = 0
@@ -17,7 +18,10 @@ func _process(_delta: float) -> bool:
 	_test_filter_debounce_and_dropdown_edge_cases()
 	_test_collapse_expand_and_deferred_filter()
 	_test_incremental_mutations_and_dynamic_indices()
+	_test_deferred_zero_link_indexing_and_lazy_materialization()
+	_test_dialog_single_pass_localization_and_language_switching()
 	_bench_200_beats_15_links()
+	_bench_dialog_open_200_beats()
 	print("=== Summary: %d passed, %d failed ===" % [_passes, _failures])
 	quit(0 if _failures == 0 else 1)
 	return true
@@ -35,6 +39,11 @@ func _check(cond: bool, msg: String) -> void:
 func _new_editor() -> VBoxContainer:
 	var ed_gd: GDScript = ResourceLoader.load("res://scripts/ui/beat_links_editor.gd") as GDScript
 	return ed_gd.new() as VBoxContainer
+
+
+func _new_dialog() -> ConfirmationDialog:
+	var dlg_gd: GDScript = ResourceLoader.load("res://scripts/ui/beat_slot_dialog.gd") as GDScript
+	return dlg_gd.new() as ConfirmationDialog
 
 
 ## Verifies O(1) target canonicalization preserves exact, local, and first-match shorthand rules.
@@ -375,6 +384,269 @@ func _bench_200_beats_15_links() -> void:
 
 	root.remove_child(ed)
 	ed.free()
+
+
+## Verifies zero-link setup defers beat indexing and lazy demand matches eager results.
+func _test_deferred_zero_link_indexing_and_lazy_materialization() -> void:
+	var proj: Dictionary = _make_multi_chapter_project()
+	var ch1: Dictionary = (proj["chapters"] as Array)[0]
+	var c1: Dictionary = (ch1["matrix"] as Dictionary)["cells"]
+	var cell_start: Dictionary = (c1["a0_r0_c0"] as Dictionary).duplicate(true)
+
+	# Eager reference from a linked editor for exact parity comparison.
+	var eager_ed: VBoxContainer = _new_editor()
+	root.add_child(eager_ed)
+	eager_ed.call(
+		&"setup", proj, "ch_1", "b_start",
+		[{"target": "ch_1::b_local", "label": "Ref", "condition": ""}]
+	)
+	var expected_opts: Array = eager_ed.call(&"get_target_options")
+	root.remove_child(eager_ed)
+	eager_ed.free()
+
+	# 1. Opening BeatSlotDialog for a zero-link beat does 0 scans, 0 label passes, 0 dropdowns.
+	var dlg: ConfirmationDialog = _new_dialog()
+	root.add_child(dlg)
+	var ed: VBoxContainer = dlg.get(&"_links_editor") as VBoxContainer
+	var col_before: int = ScreenplayModelCls._collect_project_beats_calls
+	var lbl_before: int = int(ed.get(&"_label_refresh_count"))
+	var pop_before: int = int(ed.get(&"_dropdown_populate_count"))
+	var bld_before: int = int(ed.get(&"_row_build_count"))
+
+	dlg.call(&"open_for_cell", "a0_r0_c0", cell_start, "0010", [], ch1, proj)
+	_check(
+		ScreenplayModelCls._collect_project_beats_calls == col_before
+		and int(ed.get(&"_label_refresh_count")) == lbl_before
+		and int(ed.get(&"_dropdown_populate_count")) == pop_before
+		and int(ed.get(&"_row_build_count")) == bld_before
+		and bool(ed.get(&"_target_options_dirty")),
+		"Opening BeatSlotDialog for a zero-link beat runs 0 scans, 0 label passes, 0 dropdowns"
+	)
+
+	# 2. Expanding collapsed links section materializes target options exactly once.
+	ed.call(&"_on_toggle_pressed")
+	var opts_after_expand: Array = ed.call(&"get_target_options")
+	_check(
+		ScreenplayModelCls._collect_project_beats_calls == col_before + 1
+		and int(ed.get(&"_label_refresh_count")) == lbl_before + 1
+		and not bool(ed.get(&"_target_options_dirty"))
+		and opts_after_expand == expected_opts,
+		"Expanding collapsed zero-link section lazily indexes once and matches eager options"
+	)
+
+	# 3. Calling get_target_options() on a fresh zero-link setup lazily indexes once.
+	dlg.call(&"open_for_cell", "a0_r0_c0", cell_start, "0010", [], ch1, proj)
+	var col_get: int = ScreenplayModelCls._collect_project_beats_calls
+	var lbl_get: int = int(ed.get(&"_label_refresh_count"))
+	var opts_first: Array = ed.call(&"get_target_options")
+	var opts_second: Array = ed.call(&"get_target_options")
+	_check(
+		ScreenplayModelCls._collect_project_beats_calls == col_get + 1
+		and int(ed.get(&"_label_refresh_count")) == lbl_get + 1
+		and opts_first == expected_opts
+		and opts_second == expected_opts,
+		"get_target_options() lazily indexes once on zero-link beat and matches eager options"
+	)
+
+	# 4. Calling add_link() with empty target lazily indexes once and picks default next beat.
+	dlg.call(&"open_for_cell", "a0_r0_c0", cell_start, "0010", [], ch1, proj)
+	var col_add: int = ScreenplayModelCls._collect_project_beats_calls
+	var lbl_add: int = int(ed.get(&"_label_refresh_count"))
+	var pop_add: int = int(ed.get(&"_dropdown_populate_count"))
+	ed.call(&"add_link")
+	var added_links: Array = ed.call(&"get_links")
+	_check(
+		ScreenplayModelCls._collect_project_beats_calls == col_add + 1
+		and int(ed.get(&"_label_refresh_count")) == lbl_add + 1
+		and int(ed.get(&"_dropdown_populate_count")) == pop_add + 1
+		and added_links.size() == 1
+		and str((added_links[0] as Dictionary).get("target", "")) == "ch_1::b_local",
+		"add_link() on zero-link beat lazily indexes once, picks default target, populates 1 row"
+	)
+
+	# 5. Calling add_link() with shorthand seq_code canonicalizes identically to eager setup.
+	dlg.call(&"open_for_cell", "a0_r0_c0", cell_start, "0010", [], ch1, proj)
+	ed.call(&"add_link", "0020", "BySeq", "")
+	var seq_links: Array = ed.call(&"get_links")
+	_check(
+		seq_links.size() == 1
+		and str((seq_links[0] as Dictionary).get("target", "")) == "ch_1::b_local",
+		"add_link() with shorthand on zero-link beat canonicalizes target after lazy indexing"
+	)
+
+	dlg.hide()
+	root.remove_child(dlg)
+	dlg.free()
+
+
+## Verifies single-pass dialog open for linked beats and live/hidden EN<->RU language switching.
+func _test_dialog_single_pass_localization_and_language_switching() -> void:
+	var ds: Node = root.get_node_or_null("/root/DataStore")
+	var prev_lang: String = str(ds.get(&"language")) if ds != null else "en"
+	if ds != null:
+		ds.set(&"language", "en")
+
+	var proj: Dictionary = _make_multi_chapter_project()
+	var ch1: Dictionary = (proj["chapters"] as Array)[0]
+	var c1: Dictionary = (ch1["matrix"] as Dictionary)["cells"]
+	var cell_linked: Dictionary = (c1["a0_r0_c0"] as Dictionary).duplicate(true)
+	cell_linked["color_tag"] = "red"
+	cell_linked["links"] = [
+		{"target": "ch_1::b_local", "label": "One", "condition": ""},
+		{"target": "ch_2::b_only_ch2", "label": "Two", "condition": ""},
+		{"target": "0030", "label": "Three", "condition": ""}
+	]
+
+	var dlg: ConfirmationDialog = _new_dialog()
+	root.add_child(dlg)
+	var ed: VBoxContainer = dlg.get(&"_links_editor") as VBoxContainer
+	var col_before: int = ScreenplayModelCls._collect_project_beats_calls
+	var lbl_before: int = int(ed.get(&"_label_refresh_count"))
+	var pop_before: int = int(ed.get(&"_dropdown_populate_count"))
+	var bld_before: int = int(ed.get(&"_row_build_count"))
+
+	dlg.call(&"open_for_cell", "a0_r0_c0", cell_linked, "0010", [], ch1, proj)
+	_check(
+		ScreenplayModelCls._collect_project_beats_calls == col_before + 1
+		and int(ed.get(&"_label_refresh_count")) == lbl_before + 1
+		and int(ed.get(&"_dropdown_populate_count")) == pop_before + 3
+		and int(ed.get(&"_row_build_count")) == bld_before + 3,
+		"open_for_cell(3 links) runs 1 scan, 1 label pass, 3 dropdown populates, 3 row builds"
+	)
+
+	# Repeated apply_localization() with unchanged language skips label and dropdown rebuilds.
+	var lbl_same: int = int(ed.get(&"_label_refresh_count"))
+	var pop_same: int = int(ed.get(&"_dropdown_populate_count"))
+	ed.call(&"apply_localization")
+	_check(
+		int(ed.get(&"_label_refresh_count")) == lbl_same
+		and int(ed.get(&"_dropdown_populate_count")) == pop_same,
+		"apply_localization() with unchanged locale skips label reformatting and dropdown rebuilds"
+	)
+
+	# Live EN -> RU switch while dialog is visible updates dialog, color option, and links editor.
+	var en_title: String = dlg.title
+	var color_opt: OptionButton = dlg.get(&"_color_option") as OptionButton
+	var en_color_lbl: String = color_opt.get_item_text(color_opt.selected)
+	var entries_en: Array = ed.get(&"_row_entries") as Array
+	var opt0: OptionButton = (entries_en[0] as Dictionary)["target_opt"] as OptionButton
+	var en_target_lbl: String = opt0.get_item_text(opt0.selected)
+	var lbl_pre_ru: int = int(ed.get(&"_label_refresh_count"))
+	var pop_pre_ru: int = int(ed.get(&"_dropdown_populate_count"))
+
+	if ds != null:
+		ds.set(&"language", "ru")
+	dlg.call(&"_on_language_changed", "ru")
+	var ru_title: String = dlg.title
+	var ru_color_lbl: String = color_opt.get_item_text(color_opt.selected)
+	var ru_target_lbl: String = opt0.get_item_text(opt0.selected)
+	_check(
+		ru_title != en_title
+		and ru_color_lbl != en_color_lbl
+		and en_target_lbl.begins_with("Ch 1 · ")
+		and ru_target_lbl.begins_with("Гл. 1 · ")
+		and int(ed.get(&"_label_refresh_count")) == lbl_pre_ru + 1
+		and int(ed.get(&"_dropdown_populate_count")) == pop_pre_ru + 3,
+		"Live EN->RU switch updates visible BeatSlotDialog, color dropdown, and BeatLinksEditor"
+	)
+
+	# Language switch while hidden marks dirty without redundant work and refreshes on next open.
+	dlg.hide()
+	var lbl_pre_hidden: int = int(ed.get(&"_label_refresh_count"))
+	var pop_pre_hidden: int = int(ed.get(&"_dropdown_populate_count"))
+	if ds != null:
+		ds.set(&"language", "en")
+	dlg.call(&"_on_language_changed", "en")
+	_check(
+		bool(dlg.get(&"_localization_dirty"))
+		and int(ed.get(&"_label_refresh_count")) == lbl_pre_hidden
+		and int(ed.get(&"_dropdown_populate_count")) == pop_pre_hidden,
+		"Language switch while dialog is hidden marks _localization_dirty with zero child work"
+	)
+
+	var col_reopen: int = ScreenplayModelCls._collect_project_beats_calls
+	var lbl_reopen: int = int(ed.get(&"_label_refresh_count"))
+	var pop_reopen: int = int(ed.get(&"_dropdown_populate_count"))
+	dlg.call(&"open_for_cell", "a0_r0_c0", cell_linked, "0010", [], ch1, proj)
+	var entries_reopen: Array = ed.get(&"_row_entries") as Array
+	var opt0_reopen: OptionButton = (entries_reopen[0] as Dictionary)["target_opt"] as OptionButton
+	_check(
+		not bool(dlg.get(&"_localization_dirty"))
+		and dlg.title == en_title
+		and opt0_reopen.get_item_text(opt0_reopen.selected).begins_with("Ch 1 · ")
+		and ScreenplayModelCls._collect_project_beats_calls == col_reopen + 1
+		and int(ed.get(&"_label_refresh_count")) == lbl_reopen + 1
+		and int(ed.get(&"_dropdown_populate_count")) == pop_reopen + 3,
+		"Next open_for_cell after hidden switch refreshes cleanly in single pass"
+	)
+
+	if ds != null:
+		ds.set(&"language", prev_lang)
+	dlg.hide()
+	root.remove_child(dlg)
+	dlg.free()
+
+
+## Benchmarks BeatSlotDialog.open_for_cell on a 200-beat project for 0 links and 15 links.
+func _bench_dialog_open_200_beats() -> void:
+	var proj: Dictionary = _make_project_fixture(200)
+	var ch0: Dictionary = (proj["chapters"] as Array)[0]
+	var cells: Dictionary = (ch0["matrix"] as Dictionary)["cells"]
+	var cell_zero: Dictionary = (cells["a0_r0_c0"] as Dictionary).duplicate(true)
+	var cell_linked: Dictionary = (cells["a0_r0_c0"] as Dictionary).duplicate(true)
+	var links15: Array[Dictionary] = []
+	for i: int in range(15):
+		links15.append({
+			"target": "b_%d" % ((i + 1) * 10),
+			"label": "Choice %d" % i,
+			"condition": "flag_%d" % i
+		})
+	cell_linked["links"] = links15
+
+	var dlg: ConfirmationDialog = _new_dialog()
+	root.add_child(dlg)
+	var ed: VBoxContainer = dlg.get(&"_links_editor") as VBoxContainer
+
+	var c0: int = ScreenplayModelCls._collect_project_beats_calls
+	var l0: int = int(ed.get(&"_label_refresh_count"))
+	var p0: int = int(ed.get(&"_dropdown_populate_count"))
+	var t0: int = Time.get_ticks_usec()
+	dlg.call(&"open_for_cell", "a0_r0_c0", cell_zero, "0010", [], ch0, proj)
+	var open0_ms: float = float(Time.get_ticks_usec() - t0) / 1000.0
+	var cols0: int = ScreenplayModelCls._collect_project_beats_calls - c0
+	var lbls0: int = int(ed.get(&"_label_refresh_count")) - l0
+	var pops0: int = int(ed.get(&"_dropdown_populate_count")) - p0
+
+	var c1: int = ScreenplayModelCls._collect_project_beats_calls
+	var l1: int = int(ed.get(&"_label_refresh_count"))
+	var p1: int = int(ed.get(&"_dropdown_populate_count"))
+	var t1: int = Time.get_ticks_usec()
+	dlg.call(&"open_for_cell", "a0_r0_c0", cell_linked, "0010", [], ch0, proj)
+	var open15_ms: float = float(Time.get_ticks_usec() - t1) / 1000.0
+	var cols15: int = ScreenplayModelCls._collect_project_beats_calls - c1
+	var lbls15: int = int(ed.get(&"_label_refresh_count")) - l1
+	var pops15: int = int(ed.get(&"_dropdown_populate_count")) - p1
+
+	print(
+		"[BENCH] open_for_cell(200 beats, 0 links): %.2f ms | collects=%d | labels=%d | pops=%d"
+		% [open0_ms, cols0, lbls0, pops0]
+	)
+	print(
+		"[BENCH] open_for_cell(200 beats, 15 links): %.2f ms | collects=%d | labels=%d | pops=%d"
+		% [open15_ms, cols15, lbls15, pops15]
+	)
+	_check(
+		cols0 == 0 and lbls0 == 0 and pops0 == 0,
+		"200-beat open_for_cell(0 links): 0 collects, 0 label passes, 0 dropdown populates"
+	)
+	_check(
+		cols15 == 1 and lbls15 == 1 and pops15 == 15,
+		"200-beat open_for_cell(15 links): 1 collect, 1 label pass, 15 dropdown populates"
+	)
+
+	dlg.hide()
+	root.remove_child(dlg)
+	dlg.free()
 
 
 func _make_project_fixture(beat_count: int) -> Dictionary:
