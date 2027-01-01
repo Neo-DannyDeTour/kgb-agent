@@ -316,8 +316,8 @@ const STRINGS_V2: Dictionary = {
 		"ru": "Удалить пустую ячейку"
 	},
 	"multi_select_hint": {
-		"en": "Shift+Click: range | {mod}+Click: toggle",
-		"ru": "Shift+Клик: диапазон | {mod}+Клик: выбор"
+		"en": "Shift+Click: range | {mod}+Click: toggle | Esc: clear",
+		"ru": "Shift+Клик: диапазон | {mod}+Клик: выбор | Esc: сброс"
 	},
 	"script_credit_lbl": {"en": "Credit:", "ru": "Авторство:"},
 	"script_author_lbl": {"en": "Author:", "ru": "Автор:"},
@@ -2418,6 +2418,18 @@ const STRINGS_V2: Dictionary = {
 	"bank_options_toggle_btn": {
 		"en": "Roll/Merge",
 		"ru": "Бросок/Слияние"
+	},
+	"selection_count_fmt": {
+		"en": "%d selected",
+		"ru": "Выбрано: %d"
+	},
+	"bank_empty_drop_idle": {
+		"en": "Beat Bank is empty. Drag beats here or pick up a beat (M / Enter) to return it.",
+		"ru": "Банк битов пуст. Перетащите биты сюда или возьмите бит (M / Enter), чтобы вернуть его."
+	},
+	"bank_empty_drop_active": {
+		"en": "Drop picked-up beat(s) here (M / Enter / Space)",
+		"ru": "Поместить выбранные биты сюда (M / Enter / Пробел)"
 	},
 	"rename_btn": {
 		"en": "Rename",

@@ -129,12 +129,16 @@ var _primary_btn_styles: Dictionary = {}
 @onready var _color_filter_option: OptionButton = %ColorFilterOption
 @onready var _bulk_bank_btn: Button = %BulkBankBtn
 @onready var _bulk_color_btn: MenuButton = %BulkColorBtn
+@onready var _selection_action_bar: PanelContainer = %SelectionActionBar
+@onready var _selection_count_label: Label = %SelectionCountLabel
 @onready var _acts_vbox: VBoxContainer = %ActsVBox
 @onready var _pacing_toggle_btn: Button = %PacingToggleBtn
 @onready var _matrix_tools_toggle_btn: Button = %MatrixToolsToggleBtn
 @onready var _matrix_secondary_row: HFlowContainer = %MatrixSecondaryRow
 @onready var _bank_options_toggle_btn: Button = %BankOptionsToggleBtn
 @onready var _bank_options_row: HFlowContainer = %BankOptionsRow
+@onready var _bank_empty_drop_zone: PanelContainer = %BankEmptyDropZone
+@onready var _bank_empty_drop_label: Label = %BankEmptyDropLabel
 @onready var _matrix_scroll: ScrollContainer = $RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixScroll
 @onready var _matrix_pane: VBoxContainer = $RootVBox/Stage1Pane/Stage1Split/MatrixPane
 @onready var _bank_pane: PanelContainer = %BankPane
@@ -243,6 +247,7 @@ func _exit_tree() -> void:
 func _on_kb_drag_payload_changed(old_payload: Dictionary, new_payload: Dictionary) -> void:
 	_refresh_kb_pickup_payload_widgets(old_payload)
 	_refresh_kb_pickup_payload_widgets(new_payload)
+	_refresh_bank_empty_drop_zone_state()
 ## Refreshes valid bank card or matrix cell widgets referenced by a pick-up payload.
 func _refresh_kb_pickup_payload_widgets(payload: Dictionary) -> void:
 	if payload.is_empty():
@@ -367,6 +372,8 @@ func _verify_invariants() -> void:
 	assert(_chapter_option != null and _undo_btn != null and _redo_btn != null)
 	assert(_stage1_pane != null and _stage2_pane != null and _stage3_pane != null)
 	assert(_acts_vbox != null and _bank_list != null and _prompt_edit != null)
+	assert(_selection_action_bar != null and _selection_count_label != null)
+	assert(_bank_empty_drop_zone != null and _bank_empty_drop_label != null)
 	assert(_framework_option != null and _subtype_option != null and _story_output != null)
 	assert(_craft_lens_option != null and _rich_examples_check != null)
 	assert(_characters_edit != null and _items_edit != null and _world_edit != null)
@@ -468,10 +475,13 @@ func _connect_ui_signals() -> void:
 			Loc.t("bank_options_toggle_btn"), "▾" if pressed else "▸"
 		]
 	)
-	for ctrl_name: String in ["BankPane", "BankScroll", "BankList"]:
+	for ctrl_name: String in ["BankPane", "BankScroll", "BankList", "BankEmptyDropZone"]:
 		var ctrl_node: Node = get_node(NodePath("%" + ctrl_name))
 		if ctrl_node is Control:
 			(ctrl_node as Control).set_drag_forwarding(Callable(), _can_drop_on_bank, _drop_on_bank)
+	_bank_empty_drop_zone.gui_input.connect(_on_bank_empty_drop_zone_gui_input)
+	_bank_empty_drop_zone.focus_entered.connect(_refresh_bank_empty_drop_zone_state)
+	_bank_empty_drop_zone.focus_exited.connect(_refresh_bank_empty_drop_zone_state)
 	_framework_option.item_selected.connect(_on_framework_selected)
 	_subtype_option.item_selected.connect(_on_subtype_selected)
 	_craft_lens_option.item_selected.connect(_on_craft_lens_selected)
@@ -573,6 +583,12 @@ func _apply_localization() -> void:
 		_deck_option, _scene_target_spin, _custom_card_btn,
 		_roll_bank_btn, _deck_hint_label, _scene_count_badge, _get_active_matrix()
 	)
+	if _selection_action_bar != null and _selection_action_bar.visible:
+		var sel_cnt: int = _count_filled_selection(_get_active_cells(), _selected_coords)
+		_selection_count_label.text = _fmt_loc(
+			"selection_count_fmt", sel_cnt, "%d selected" % sel_cnt
+		)
+	_refresh_bank_empty_drop_zone_state()
 	_sync_offline_stage3_ui()
 
 ## Returns active chapter dict, matrix dict, cells dict, Bible dict, or bank array.
@@ -878,6 +894,69 @@ func _rebuild_bank_ui() -> void:
 		_bank_list, _get_active_bank(), BeatBankCardCls, self, _bank_cards_by_uid
 	)
 	FocusLifecycleCls.restore_list_focus(_bank_list, focus_state, _get_bank_fallback_focus())
+	_sync_bank_empty_drop_zone()
+
+## Shows BankEmptyDropZone when the active Beat Bank is empty and refreshes its prompt/style.
+func _sync_bank_empty_drop_zone() -> void:
+	if _bank_empty_drop_zone == null:
+		return
+	_bank_empty_drop_zone.visible = _get_active_bank().is_empty()
+	_refresh_bank_empty_drop_zone_state()
+
+## Updates BankEmptyDropZone highlight style and prompt text for keyboard pickup/focus state.
+func _refresh_bank_empty_drop_zone_state() -> void:
+	if _bank_empty_drop_zone == null or _bank_empty_drop_label == null:
+		return
+	var can_drop: bool = _can_drop_on_bank(Vector2.ZERO, BeatMatrixCellCls.get_kb_drag_payload())
+	var focused: bool = _bank_empty_drop_zone.has_focus()
+	_bank_empty_drop_label.text = (
+		Loc.t("bank_empty_drop_active") if can_drop else Loc.t("bank_empty_drop_idle")
+	)
+	var text_col: Color = (
+		ThemeBuilder.TEXT_PRIMARY if (can_drop or focused) else ThemeBuilder.TEXT_MUTED
+	)
+	_bank_empty_drop_label.add_theme_color_override(&"font_color", text_col)
+	var bg_col: Color = (
+		BeatMatrixCellCls.DROP_BG_COLOR if can_drop
+		else (ThemeBuilder.BG_ELEVATED if focused else ThemeBuilder.BG_BASE)
+	)
+	var border_col: Color = (
+		ThemeBuilder.FOCUS_RING if focused
+		else (BeatMatrixCellCls.DROP_BORDER_COLOR if can_drop else ThemeBuilder.BORDER)
+	)
+	var box: StyleBoxFlat = ThemeBuilder.make_flat_box(bg_col, border_col, 4, 10, 8)
+	var border_w: int = 2 if (can_drop or focused) else 1
+	box.border_width_left = border_w
+	box.border_width_top = border_w
+	box.border_width_right = border_w
+	box.border_width_bottom = border_w
+	_bank_empty_drop_zone.add_theme_stylebox_override(&"panel", box)
+
+## Handles keyboard drops (M / Enter / Space) and Escape cancel on BankEmptyDropZone.
+func _on_bank_empty_drop_zone_gui_input(event: InputEvent) -> void:
+	if not (event is InputEventKey):
+		return
+	var key_ev: InputEventKey = event
+	if not key_ev.pressed or key_ev.echo:
+		return
+	if key_ev.ctrl_pressed or key_ev.alt_pressed or key_ev.meta_pressed:
+		return
+	if key_ev.keycode == KEY_ESCAPE and BeatMatrixCellCls.has_kb_drag_payload():
+		BeatMatrixCellCls.clear_kb_drag_payload()
+		_bank_empty_drop_zone.accept_event()
+		return
+	if key_ev.keycode in [KEY_M, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
+		var payload: Dictionary = BeatMatrixCellCls.get_kb_drag_payload().duplicate(true)
+		if _can_drop_on_bank(Vector2.ZERO, payload):
+			var had_focus: bool = _bank_empty_drop_zone.has_focus()
+			BeatMatrixCellCls.clear_kb_drag_payload()
+			_drop_on_bank(Vector2.ZERO, payload)
+			if had_focus and _bank_list.get_child_count() > 0:
+				var first_card: Node = _bank_list.get_child(0)
+				if first_card is Control and (first_card as Control).is_visible_in_tree():
+					(first_card as Control).grab_focus()
+			_bank_empty_drop_zone.accept_event()
+
 func _get_backtracking_checkbox_id(cb: CheckBox) -> String:
 	if cb.has_meta(BeatSlotDialogCls.BACKTRACKING_ID_META):
 		var meta_id: String = str(cb.get_meta(BeatSlotDialogCls.BACKTRACKING_ID_META)).strip_edges()
@@ -1033,6 +1112,7 @@ func _on_custom_card_created(title: String, synopsis: String, color_tag: String)
 	BeatSlotDialogCls.append_bank_card(
 		_bank_list, _bank_cards_by_uid, card_data, BeatBankCardCls, self
 	)
+	_sync_bank_empty_drop_zone()
 	_status_label.text = Loc.t("status_custom_card_added")
 	_save_active_project(false, "Add custom index card")
 ## Opens the add or rename chapter modal dialog.
@@ -1304,6 +1384,8 @@ func _on_bank_card_dropped_on_cell(uid: String, target_coord: String) -> void:
 			_get_bank_fallback_focus()
 		):
 			_rebuild_bank_ui()
+		else:
+			_sync_bank_empty_drop_zone()
 		_save_active_project(false, "Place beat %s" % _fmt_coord(target_coord))
 
 ## Moves or swaps two cells inside the active matrix, preserving `beat_uid` and reconciling SEQ.
@@ -1493,6 +1575,7 @@ func _on_matrix_cell_returned_to_bank(from_coord: String) -> void:
 	)
 	if moved > 0:
 		_selected_coords.erase(from_coord)
+		_selected_coord_set.erase(from_coord)
 		_rebuild_matrix_ui()
 		_rebuild_bank_ui()
 		_save_active_project(false, "Move beat %s to bank" % _fmt_coord(from_coord))
@@ -1548,10 +1631,28 @@ func _on_bulk_color_selected(id: int) -> void:
 		_rebuild_matrix_ui()
 		_save_active_project(false, "Tag %d beats color" % changed)
 func _update_bulk_buttons() -> void:
+	var cells: Dictionary = _get_active_cells()
 	var visible_sel: Array[String] = _get_selected_coords()
-	var has_sel: bool = BeatCardColorsCls.has_filled_selection(_get_active_cells(), visible_sel)
+	var has_sel: bool = BeatCardColorsCls.has_filled_selection(cells, visible_sel)
 	_bulk_bank_btn.disabled = not has_sel
 	_bulk_color_btn.disabled = not has_sel
+	_selection_action_bar.visible = has_sel
+	if has_sel:
+		var sel_cnt: int = _count_filled_selection(cells, visible_sel)
+		_selection_count_label.text = _fmt_loc(
+			"selection_count_fmt", sel_cnt, "%d selected" % sel_cnt
+		)
+func _count_filled_selection(cells: Dictionary, coords: Array[String]) -> int:
+	var seen: Dictionary = {}
+	var count: int = 0
+	for coord: String in coords:
+		if seen.has(coord):
+			continue
+		seen[coord] = true
+		var c_var: Variant = cells.get(coord)
+		if c_var is Dictionary and BeatMatrixCellCls.is_cell_filled_dict(c_var as Dictionary):
+			count += 1
+	return count
 func _on_bank_card_inline_edited(uid: String, new_title: String, new_synopsis: String) -> void:
 	var idx: int = _find_bank_index(uid)
 	if idx >= 0 and _get_active_bank()[idx] is Dictionary:
@@ -1584,6 +1685,7 @@ func _on_bank_remove_requested(uid: String) -> void:
 		BeatSlotDialogCls.remove_bank_card(
 			_bank_list, _bank_cards_by_uid, uid, _get_bank_fallback_focus()
 		)
+		_sync_bank_empty_drop_zone()
 		if pruned_links > 0:
 			_rebuild_matrix_ui()
 		_save_active_project(false, "Remove bank beat")
@@ -2425,6 +2527,7 @@ func _on_add_beat_to_studio(beat_id: int) -> void:
 	BeatSlotDialogCls.append_bank_card(
 		_bank_list, _bank_cards_by_uid, card_data, BeatBankCardCls, self
 	)
+	_sync_bank_empty_drop_zone()
 	_save_active_project(false, "Add beat #%d" % clamped)
 	_status_label.text = "#%d %s" % [clamped, DataStore.get_beat_title(clamped)]
 ## Loads newly activated project from [DataStore] when `project_opened` emits.
