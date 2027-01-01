@@ -36,6 +36,7 @@ func _run_all_tests() -> void:
 	_test_en_ru_fountain_extraction()
 	_test_entity_deduplication_and_tags()
 	_test_pitch_and_treatment_segmentation_en_ru()
+	_test_heading_tier_and_parenthetical_segmentation()
 	_test_decoupled_synopsis_sync_preserves_beat_scripts()
 	_test_strict_user_lore_review_dialog()
 	_test_script_importer_extraction_hook()
@@ -182,6 +183,150 @@ func _test_pitch_and_treatment_segmentation_en_ru() -> void:
 		and str((t_upds[1] as Dictionary)["coord"]) == "a0_r0_c1"
 		and str((t_upds[1] as Dictionary)["proposed_notes"]).contains("журнал"),
 		"Stage 3 RU treatment segments by Бит #N and SEQ. code to matching matrix cards"
+	)
+
+
+func _test_heading_tier_and_parenthetical_segmentation() -> void:
+	var proj: Dictionary = _make_test_project(false)
+
+	# 1. EN Stage 1 pitch with explicit Beat headers and numbered options 1./2.
+	var en_multi_pitch: String = (
+		"### Beat 1: Dock Arrival\n"
+		+ "1. Option A — climb the crane and drop a crate.\n"
+		+ "2. Option B — cut the floodlight cable.\n\n"
+		+ "### Beat 2: Warehouse Clue\n"
+		+ "1. Option A — pry open the locker.\n"
+		+ "2. Option B — interrogate the watchman.\n"
+	)
+	var en_upds: Array = PostGenExtractorCls.extract_from_narrative_output(
+		proj, "ch_1", en_multi_pitch, "pitch", "en"
+	)["beat_updates"]
+	_check(
+		en_upds.size() == 2
+		and str((en_upds[0] as Dictionary)["coord"]) == "a0_r0_c0"
+		and str((en_upds[0] as Dictionary)["proposed_title"]) == "Dock Arrival"
+		and str((en_upds[0] as Dictionary)["proposed_notes"]).contains("1. Option A")
+		and str((en_upds[0] as Dictionary)["proposed_notes"]).contains("2. Option B")
+		and not str((en_upds[0] as Dictionary)["proposed_notes"]).contains("pry open")
+		and str((en_upds[1] as Dictionary)["coord"]) == "a0_r0_c1"
+		and str((en_upds[1] as Dictionary)["proposed_title"]) == "Warehouse Clue"
+		and str((en_upds[1] as Dictionary)["proposed_notes"]).contains("1. Option A")
+		and str((en_upds[1] as Dictionary)["proposed_notes"]).contains("2. Option B"),
+		"Stage 1 EN pitch keeps numbered options inside explicit Beat sections"
+	)
+
+	# 2. RU Stage 1 pitch with explicit Бит headers and numbered options 1./2.
+	var ru_multi_pitch: String = (
+		"### Бит 1: Прибытие в док\n"
+		+ "1. Вариант А — сбросить ящик с крана.\n"
+		+ "2. Вариант Б — перерезать кабель прожектора.\n\n"
+		+ "### Бит 2: Складская улика\n"
+		+ "1. Вариант А — взломать шкафчик.\n"
+		+ "2. Вариант Б — допросить сторожа.\n"
+	)
+	var ru_upds: Array = PostGenExtractorCls.extract_from_narrative_output(
+		proj, "ch_1", ru_multi_pitch, "pitch", "ru"
+	)["beat_updates"]
+	_check(
+		ru_upds.size() == 2
+		and str((ru_upds[0] as Dictionary)["coord"]) == "a0_r0_c0"
+		and str((ru_upds[0] as Dictionary)["proposed_title"]) == "Прибытие в док"
+		and str((ru_upds[0] as Dictionary)["proposed_notes"]).contains("1. Вариант А")
+		and str((ru_upds[0] as Dictionary)["proposed_notes"]).contains("2. Вариант Б")
+		and str((ru_upds[1] as Dictionary)["coord"]) == "a0_r0_c1"
+		and str((ru_upds[1] as Dictionary)["proposed_title"]) == "Складская улика"
+		and str((ru_upds[1] as Dictionary)["proposed_notes"]).contains("1. Вариант А")
+		and str((ru_upds[1] as Dictionary)["proposed_notes"]).contains("2. Вариант Б"),
+		"Stage 1 RU pitch keeps numbered options inside explicit Бит sections"
+	)
+
+	# 3. Parenthetical headers in EN and RU with parenthesized titles and KGB #id resolution.
+	var paren_titles: String = (
+		"### Beat 1 (Stormy Pier)\n1. Check the floodgate.\n2. Inspect the mooring.\n\n"
+		+ "### Бит 2 (Складская улика)\n1. Взломать замок.\n2. Забрать журнал.\n"
+	)
+	var pt_upds: Array = PostGenExtractorCls.extract_from_narrative_output(
+		proj, "ch_1", paren_titles, "story", "en"
+	)["beat_updates"]
+	_check(
+		pt_upds.size() == 2
+		and str((pt_upds[0] as Dictionary)["coord"]) == "a0_r0_c0"
+		and str((pt_upds[0] as Dictionary)["proposed_title"]) == "Stormy Pier"
+		and str((pt_upds[0] as Dictionary)["proposed_notes"]).contains("1. Check")
+		and str((pt_upds[0] as Dictionary)["proposed_notes"]).contains("2. Inspect")
+		and str((pt_upds[1] as Dictionary)["coord"]) == "a0_r0_c1"
+		and str((pt_upds[1] as Dictionary)["proposed_title"]) == "Складская улика"
+		and str((pt_upds[1] as Dictionary)["proposed_notes"]).contains("1. Взломать")
+		and str((pt_upds[1] as Dictionary)["proposed_notes"]).contains("2. Забрать"),
+		"Parenthetical EN/RU beat headers unwrap titles and preserve numbered steps"
+	)
+
+	var paren_ids: String = (
+		"Beat 1 (#25)\nWarehouse inspection notes.\n\n"
+		+ "Бит 2 (#12) — Прибытие\nDock inspection notes.\n"
+	)
+	var pi_upds: Array = PostGenExtractorCls.extract_from_narrative_output(
+		proj, "ch_1", paren_ids, "story", "ru"
+	)["beat_updates"]
+	_check(
+		pi_upds.size() == 2
+		and str((pi_upds[0] as Dictionary)["coord"]) == "a0_r0_c1"
+		and str((pi_upds[0] as Dictionary)["proposed_title"]) == ""
+		and str((pi_upds[0] as Dictionary)["proposed_notes"]) == "Warehouse inspection notes."
+		and str((pi_upds[1] as Dictionary)["coord"]) == "a0_r0_c0"
+		and str((pi_upds[1] as Dictionary)["proposed_title"]) == "Прибытие"
+		and str((pi_upds[1] as Dictionary)["proposed_notes"]) == "Dock inspection notes.",
+		"Parenthetical (#id) headers resolve KGB beat IDs and strip ID-only titles"
+	)
+
+	# 4. Stage 3 treatment with SEQ. and Бит #N headers containing numbered gameplay steps.
+	var step_treatment: String = (
+		"### SEQ. 0100 — Pier Entry\n"
+		+ "The detective crosses the dock:\n"
+		+ "1. Disable the alarm box.\n"
+		+ "2. Cross the catwalk.\n\n"
+		+ "### Бит #25 — Склад\n"
+		+ "Герой действует по плану:\n"
+		+ "1. Находит ключ.\n"
+		+ "2. Открывает сейф.\n"
+	)
+	var st_upds: Array = PostGenExtractorCls.extract_from_narrative_output(
+		proj, "ch_1", step_treatment, "story", "en"
+	)["beat_updates"]
+	_check(
+		st_upds.size() == 2
+		and str((st_upds[0] as Dictionary)["coord"]) == "a0_r0_c0"
+		and str((st_upds[0] as Dictionary)["proposed_notes"]).contains("1. Disable")
+		and str((st_upds[0] as Dictionary)["proposed_notes"]).contains("2. Cross")
+		and str((st_upds[1] as Dictionary)["coord"]) == "a0_r0_c1"
+		and str((st_upds[1] as Dictionary)["proposed_notes"]).contains("1. Находит")
+		and str((st_upds[1] as Dictionary)["proposed_notes"]).contains("2. Открывает"),
+		"Stage 3 treatment keeps numbered gameplay steps inside SEQ. and Бит #N sections"
+	)
+
+	# 5. Flat numbered fallback ignores indented sub-items when no Tier 1 headers exist.
+	var flat_nested: String = (
+		"1. Pier Ambush\n"
+		+ "  1. Option A — crane drops cargo.\n"
+		+ "  2. Option B — searchlight sweeps.\n"
+		+ "2. Hidden Ledger\n"
+		+ "\t1. Option A — pry locker.\n"
+		+ "\t2. Option B — interrogate watchman.\n"
+	)
+	var fn_upds: Array = PostGenExtractorCls.extract_from_narrative_output(
+		proj, "ch_1", flat_nested, "pitch", "en"
+	)["beat_updates"]
+	_check(
+		fn_upds.size() == 2
+		and str((fn_upds[0] as Dictionary)["coord"]) == "a0_r0_c0"
+		and str((fn_upds[0] as Dictionary)["proposed_title"]) == "Pier Ambush"
+		and str((fn_upds[0] as Dictionary)["proposed_notes"]).contains("1. Option A")
+		and str((fn_upds[0] as Dictionary)["proposed_notes"]).contains("2. Option B")
+		and str((fn_upds[1] as Dictionary)["coord"]) == "a0_r0_c1"
+		and str((fn_upds[1] as Dictionary)["proposed_title"]) == "Hidden Ledger"
+		and str((fn_upds[1] as Dictionary)["proposed_notes"]).contains("1. Option A")
+		and str((fn_upds[1] as Dictionary)["proposed_notes"]).contains("2. Option B"),
+		"Flat numbered fallback preserves indented nested sub-items inside parent beats"
 	)
 
 

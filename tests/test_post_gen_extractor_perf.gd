@@ -69,20 +69,25 @@ func _make_small_project() -> Dictionary:
 func _test_regex_caching_and_segmentation_parity() -> void:
 	var proj: Dictionary = _make_small_project()
 	var planned: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(proj, "ch_1")
-	# Warm all 5 header patterns: rx_beat, rx_num, rx_seq, rx_hash, rx_id_only.
-	var warm_text: String = (
-		"### Beat #12 — #12\nFirst beat body.\n\n"
+	# Warm all 5 header patterns across Tier 1 and Tier 2: rx_beat, rx_num, rx_seq, rx_hash, id.
+	var warm_tier1: String = "### Beat #12 — #12\nFirst beat body.\n"
+	var warm_tier2: String = (
+		"1. Dock Intro: Watch the pier.\n\n"
 		+ "2. SEQ. 0200 — Vault Clue: Open the safe.\n\n"
 		+ "3. #31 — Rooftop Sprint\nJump across the skylight.\n"
 	)
-	var warm_segs: Array[Dictionary] = PostGenExtractorCls.segment_narrative_beats(
-		warm_text, planned
+	var t1_segs: Array[Dictionary] = PostGenExtractorCls.segment_narrative_beats(
+		warm_tier1, planned
+	)
+	var t2_segs: Array[Dictionary] = PostGenExtractorCls.segment_narrative_beats(
+		warm_tier2, planned
 	)
 	_check(
-		warm_segs.size() == 3
-		and str((warm_segs[0] as Dictionary).get("title", "")) == ""
-		and int((warm_segs[1] as Dictionary).get("beat_index", -1)) == 1
-		and int((warm_segs[2] as Dictionary).get("beat_index", -1)) == 2,
+		t1_segs.size() == 1
+		and str((t1_segs[0] as Dictionary).get("title", "")) == ""
+		and t2_segs.size() == 3
+		and int((t2_segs[1] as Dictionary).get("beat_index", -1)) == 1
+		and int((t2_segs[2] as Dictionary).get("beat_index", -1)) == 2,
 		"Warm segmentation matches Beat #N, ID-only title stripping, SEQ., and #id headings"
 	)
 	var rx_after_warm: int = PostGenExtractorCls._regex_compile_count
@@ -217,7 +222,9 @@ func _test_large_treatment_and_screenplay_import_benchmark() -> void:
 		elif i % 3 == 1:
 			treat_lines.append("### Beat #%d — Scene %d" % [i + 1, i + 1])
 		else:
-			treat_lines.append("%d. Scene %d: Inline summary for beat %d." % [i + 1, i + 1, i + 1])
+			treat_lines.append("### Beat %d (Scene %d): Inline summary for beat %d." % [
+				i + 1, i + 1, i + 1
+			])
 		treat_lines.append("Hero investigates the harbor pier and questions the informant.")
 		treat_lines.append("Rain pours over the rusted cranes as shadows move near the dock.")
 		treat_lines.append("A distant foghorn echoes while a signal light blinks twice.")
