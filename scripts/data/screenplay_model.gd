@@ -75,6 +75,9 @@ static var _parse_fountain_ast_calls: int = 0
 static var _export_project_fountain_calls: int = 0
 static var _collect_project_beats_calls: int = 0
 static var _build_chapter_draft_context_calls: int = 0
+static var _get_sorted_filled_coords_calls: int = 0
+static var _collect_used_seq_codes_calls: int = 0
+static var _scan_used_beat_uids_calls: int = 0
 
 ## Instrumentation counter incremented when emphasis scanning runs (plain fast-path skips it).
 static var _parse_emphasis_scan_calls: int = 0
@@ -163,6 +166,7 @@ static func parse_coord(coord: String) -> Vector3i:
 
 ## Returns filled cell coord keys in `chapter` sorted by reading order (`act -> row -> col`).
 static func get_sorted_filled_coords(chapter: Dictionary) -> Array[String]:
+	_get_sorted_filled_coords_calls += 1
 	var keyed: Array[Array] = []
 	var cells: Dictionary = _get_chapter_cells(chapter)
 	for key_var: Variant in cells.keys():
@@ -200,20 +204,39 @@ static func format_seq_code(num: int) -> String:
 
 
 ## Ensures every filled cell in `chapter` has a unique `beat_uid` and non-empty `seq_code`.
-static func ensure_chapter_seq_codes(chapter: Dictionary, project: Dictionary) -> void:
+## Project-wide callers may pass `shared_state` (`used_codes`, `used_uids`, `sorted_coords`)
+## to reuse pre-scanned state and update it incrementally.
+static func ensure_chapter_seq_codes(
+	chapter: Dictionary,
+	project: Dictionary,
+	shared_state: Dictionary = {}
+) -> void:
 	var cells: Dictionary = _get_chapter_cells(chapter)
 	var ch_num: int = maxi(1, int(chapter.get("chapter_num", 1)))
-	var sorted_coords: Array[String] = get_sorted_filled_coords(chapter)
-	var used_codes: Dictionary = _collect_used_seq_codes(project, chapter, false)
-	var uid_info: Dictionary = _scan_used_beat_uids(project, chapter)
-	var used_uids_var: Variant = uid_info.get("used")
-	var used_uids: Dictionary = used_uids_var if used_uids_var is Dictionary else {}
-	var uid_seq: int = maxi(
-		maxi(1, int(project.get("beat_uid_seq", 1))),
-		int(uid_info.get("next_seq", 1))
-	)
+	var sorted_coords: Array = []
+	var sc_var: Variant = shared_state.get("sorted_coords")
+	if sc_var is Array:
+		sorted_coords = sc_var
+	else:
+		sorted_coords = get_sorted_filled_coords(chapter)
+	var used_codes: Dictionary = {}
+	var uc_var: Variant = shared_state.get("used_codes")
+	if uc_var is Dictionary:
+		used_codes = uc_var
+	else:
+		used_codes = _collect_used_seq_codes(project, chapter, false)
+	var used_uids: Dictionary = {}
+	var uid_seq: int = maxi(1, int(project.get("beat_uid_seq", 1)))
+	var uu_var: Variant = shared_state.get("used_uids")
+	if uu_var is Dictionary:
+		used_uids = uu_var
+	else:
+		var uid_info: Dictionary = _scan_used_beat_uids(project, chapter)
+		var used_uids_var: Variant = uid_info.get("used")
+		used_uids = used_uids_var if used_uids_var is Dictionary else {}
+		uid_seq = maxi(uid_seq, int(uid_info.get("next_seq", 1)))
 	for idx: int in range(sorted_coords.size()):
-		var coord: String = sorted_coords[idx]
+		var coord: String = str(sorted_coords[idx])
 		var cell_var: Variant = cells.get(coord)
 		if not (cell_var is Dictionary):
 			continue
@@ -2355,6 +2378,7 @@ static func _collect_used_seq_codes(
 	chapter: Dictionary,
 	exclude_unlocked_in_chapter: bool
 ) -> Dictionary:
+	_collect_used_seq_codes_calls += 1
 	var used: Dictionary = {}
 	var target_ch_id: String = str(chapter.get("id", "")).strip_edges()
 	var saw_chapter: bool = false
@@ -2377,18 +2401,19 @@ static func _collect_used_seq_codes(
 	return used
 
 
-## Records used SEQ codes from all cells in `chapter` into `used`.
+## Records used SEQ codes from all filled cells in `chapter` into `used`.
 static func _collect_chapter_seq_codes(
 	chapter: Dictionary,
 	used: Dictionary,
 	locked_only: bool
 ) -> void:
 	var cells: Dictionary = _get_chapter_cells(chapter)
-	for coord: String in get_sorted_filled_coords(chapter):
-		var c_var: Variant = cells.get(coord)
+	for c_var: Variant in cells.values():
 		if not (c_var is Dictionary):
 			continue
 		var c_dict: Dictionary = c_var
+		if not is_cell_filled(c_dict):
+			continue
 		if locked_only and not bool(c_dict.get("locked", false)):
 			continue
 		var code: String = str(c_dict.get("seq_code", "")).strip_edges()
@@ -2409,6 +2434,7 @@ static func _extract_beat_uid_num(buid: String) -> int:
 
 ## Scans existing beat UIDs across `project` and `chapter` and returns `{used, next_seq}`.
 static func _scan_used_beat_uids(project: Dictionary, chapter: Dictionary) -> Dictionary:
+	_scan_used_beat_uids_calls += 1
 	var used: Dictionary = {}
 	var next_seq: int = 1
 	var beat_scripts: Dictionary = _get_beat_scripts(project)

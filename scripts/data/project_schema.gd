@@ -330,10 +330,23 @@ static func normalize_project(raw: Dictionary) -> Dictionary:
 	out["one_page_gdd"] = _normalize_one_page_gdd(
 		out.get("one_page_gdd"), str(out.get("title", ""))
 	)
-	_normalize_beat_uids(out)
-	for ch_var: Variant in chapters:
+	var norm_state: Dictionary = _normalize_beat_uids(out)
+	var uc_var: Variant = norm_state.get("used_codes")
+	var uu_var: Variant = norm_state.get("used_uids")
+	var sorted_by_ch_var: Variant = norm_state.get("sorted_coords_by_chapter")
+	var sorted_by_ch: Array = sorted_by_ch_var if sorted_by_ch_var is Array else []
+	var shared_state: Dictionary = {
+		"used_codes": uc_var if uc_var is Dictionary else {},
+		"used_uids": uu_var if uu_var is Dictionary else {}
+	}
+	for ch_idx: int in range(chapters.size()):
+		var ch_var: Variant = chapters[ch_idx]
 		if ch_var is Dictionary:
-			ScreenplayModelCls.ensure_chapter_seq_codes(ch_var, out)
+			if ch_idx < sorted_by_ch.size() and sorted_by_ch[ch_idx] is Array:
+				shared_state["sorted_coords"] = sorted_by_ch[ch_idx]
+			else:
+				shared_state.erase("sorted_coords")
+			ScreenplayModelCls.ensure_chapter_seq_codes(ch_var, out, shared_state)
 	_unify_beat_notes_and_scripts(out)
 	prune_orphaned_beat_scripts(out)
 	return out
@@ -351,9 +364,12 @@ static func _extract_beat_uid_num(buid: String) -> int:
 
 
 ## Scans all cells, beat bank cards, and `script.beat_scripts` keys for `b_<n>` IDs,
-## deduplicates colliding beat UIDs, migrates scripts and links, and advances `beat_uid_seq`.
-static func _normalize_beat_uids(project: Dictionary) -> void:
+## deduplicates colliding beat UIDs, migrates scripts and links, advances `beat_uid_seq`,
+## and returns shared project state (`used_uids`, `used_codes`, `sorted_coords_by_chapter`).
+static func _normalize_beat_uids(project: Dictionary) -> Dictionary:
 	var uid_seq: int = maxi(1, int(project.get("beat_uid_seq", 1)))
+	var used_uids: Dictionary = {}
+	var used_codes: Dictionary = {}
 	var has_beat_scripts: bool = false
 	var beat_scripts: Dictionary = {}
 	var scr_var: Variant = project.get("script")
@@ -368,6 +384,8 @@ static func _normalize_beat_uids(project: Dictionary) -> void:
 				var buid: String = (
 					skey.substr(sep_idx + 2).strip_edges() if sep_idx >= 0 else skey
 				)
+				if not buid.is_empty():
+					used_uids[buid] = true
 				uid_seq = maxi(uid_seq, _extract_beat_uid_num(buid) + 1)
 	var chapters_var: Variant = project.get("chapters")
 	var chapters: Array = chapters_var if chapters_var is Array else []
@@ -398,25 +416,43 @@ static func _normalize_beat_uids(project: Dictionary) -> void:
 	var kept_seq_codes: Dictionary = {}
 	var remapped_keys: Dictionary = {}
 	var legacy_candidates: Array[Dictionary] = []
-	for ch_var: Variant in chapters:
+	var sorted_coords_by_chapter: Array = []
+	sorted_coords_by_chapter.resize(chapters.size())
+	for ch_idx: int in range(chapters.size()):
+		var ch_var: Variant = chapters[ch_idx]
 		if not (ch_var is Dictionary):
 			continue
 		var ch: Dictionary = ch_var
 		var ch_id: String = str(ch.get("id", "")).strip_edges()
+		var filled_coords: Array[String] = []
 		var mat_var: Variant = ch.get("matrix")
 		if mat_var is Dictionary:
 			var cells_var: Variant = (mat_var as Dictionary).get("cells")
 			if cells_var is Dictionary:
 				var cells: Dictionary = cells_var
-				var ordered_coords: Array[String] = ScreenplayModelCls.get_sorted_filled_coords(ch)
+				filled_coords = ScreenplayModelCls.get_sorted_filled_coords(ch)
+				var filled_set: Dictionary = {}
+				for coord: String in filled_coords:
+					filled_set[coord] = true
 				var remaining: Array[String] = []
 				for raw_coord: Variant in cells.keys():
 					var ck: String = str(raw_coord)
-					if not ordered_coords.has(ck):
+					if not filled_set.has(ck):
 						remaining.append(ck)
 				remaining.sort()
-				ordered_coords.append_array(remaining)
-				for coord: String in ordered_coords:
+				for coord: String in filled_coords:
+					var c_var: Variant = cells.get(coord)
+					if not (c_var is Dictionary):
+						continue
+					var c_dict: Dictionary = c_var
+					var code: String = str(c_dict.get("seq_code", "")).strip_edges()
+					if not code.is_empty():
+						ScreenplayModelCls._mark_seq_code_used(code, used_codes)
+					uid_seq = _dedup_single_beat_uid(
+						c_dict, ch_id, uid_seq, seen_uids, kept_keys, kept_seq_codes,
+						remapped_keys, legacy_candidates, has_beat_scripts, beat_scripts
+					)
+				for coord: String in remaining:
 					var c_var: Variant = cells.get(coord)
 					if not (c_var is Dictionary):
 						continue
@@ -425,6 +461,7 @@ static func _normalize_beat_uids(project: Dictionary) -> void:
 						c_dict, ch_id, uid_seq, seen_uids, kept_keys, kept_seq_codes,
 						remapped_keys, legacy_candidates, has_beat_scripts, beat_scripts
 					)
+		sorted_coords_by_chapter[ch_idx] = filled_coords
 		var bank_var: Variant = ch.get("beat_bank")
 		if bank_var is Array:
 			for card_var: Variant in (bank_var as Array):
@@ -435,10 +472,17 @@ static func _normalize_beat_uids(project: Dictionary) -> void:
 					card, ch_id, uid_seq, seen_uids, kept_keys, kept_seq_codes,
 					remapped_keys, legacy_candidates, has_beat_scripts, beat_scripts
 				)
+	for uid_k: Variant in seen_uids.keys():
+		used_uids[uid_k] = true
 	project["beat_uid_seq"] = uid_seq
 	var legacy_remap: Dictionary = _build_legacy_link_remap(legacy_candidates, kept_seq_codes)
 	if not remapped_keys.is_empty() or not legacy_remap.is_empty():
 		_rewrite_project_remapped_links(chapters, remapped_keys, legacy_remap)
+	return {
+		"used_uids": used_uids,
+		"used_codes": used_codes,
+		"sorted_coords_by_chapter": sorted_coords_by_chapter
+	}
 
 
 ## Deduplicates one matrix cell or beat_bank card's `beat_uid`, migrating `beat_scripts` if needed.
@@ -687,10 +731,11 @@ static func _collect_chapter_live_script_keys(ch: Dictionary, live_keys: Diction
 		var cells_var: Variant = mat.get("cells")
 		if cells_var is Dictionary:
 			var cells: Dictionary = cells_var
-			for coord: String in ScreenplayModelCls.get_sorted_filled_coords(ch):
-				var c_var: Variant = cells.get(coord)
+			for c_var: Variant in cells.values():
 				if c_var is Dictionary:
 					var c_dict: Dictionary = c_var
+					if not ScreenplayModelCls.is_cell_filled(c_dict):
+						continue
 					var b_uid: String = str(c_dict.get("beat_uid", "")).strip_edges()
 					if not b_uid.is_empty():
 						live_keys[make_script_key(ch_id, b_uid)] = true
@@ -707,7 +752,24 @@ static func _collect_chapter_live_script_keys(ch: Dictionary, live_keys: Diction
 
 ## Counts total filled beat cells across all chapters in `project`.
 static func count_total_beats(project: Dictionary) -> int:
-	return collect_all_beats_with_chapters(project).size()
+	var chapters_var: Variant = project.get("chapters")
+	if not (chapters_var is Array):
+		return 0
+	var total: int = 0
+	var chapters: Array = chapters_var
+	for ch_var: Variant in chapters:
+		if not (ch_var is Dictionary):
+			continue
+		var mat_var: Variant = (ch_var as Dictionary).get("matrix")
+		if not (mat_var is Dictionary):
+			continue
+		var cells_var: Variant = (mat_var as Dictionary).get("cells")
+		if not (cells_var is Dictionary):
+			continue
+		for c_var: Variant in (cells_var as Dictionary).values():
+			if c_var is Dictionary and ScreenplayModelCls.is_cell_filled(c_var as Dictionary):
+				total += 1
+	return total
 
 
 ## Collects all filled beats ordered by Chapter -> Act -> Row -> Col.
@@ -1589,11 +1651,12 @@ static func _unify_chapter_beats(ch: Dictionary, beat_scripts: Dictionary) -> vo
 	if not (cells_var is Dictionary):
 		return
 	var cells: Dictionary = cells_var
-	for coord: String in ScreenplayModelCls.get_sorted_filled_coords(ch):
-		var c_var: Variant = cells.get(coord)
+	for c_var: Variant in cells.values():
 		if not (c_var is Dictionary):
 			continue
 		var cell: Dictionary = c_var
+		if not ScreenplayModelCls.is_cell_filled(cell):
+			continue
 		var beat_uid: String = str(cell.get("beat_uid", "")).strip_edges()
 		if beat_uid.is_empty():
 			continue
