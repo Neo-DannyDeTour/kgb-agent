@@ -74,6 +74,7 @@ static var _beat_title_cache: Dictionary = {}
 static var _parse_fountain_ast_calls: int = 0
 static var _export_project_fountain_calls: int = 0
 static var _collect_project_beats_calls: int = 0
+static var _build_chapter_draft_context_calls: int = 0
 
 ## Instrumentation counter incremented when emphasis scanning runs (plain fast-path skips it).
 static var _parse_emphasis_scan_calls: int = 0
@@ -4133,6 +4134,7 @@ static func build_chapter_draft_context(
 	draft_mode: String = "replace",
 	lang: String = "en"
 ) -> Dictionary:
+	_build_chapter_draft_context_calls += 1
 	var ctx: Dictionary = {
 		"framework_id": "",
 		"subtype": "",

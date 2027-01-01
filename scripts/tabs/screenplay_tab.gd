@@ -63,6 +63,7 @@ const _PR_PATH: String = "RootVBox/MainSplit/EditorPreviewSplit/PreviewPanel/Pre
 ## Debounce and batch flush intervals (seconds) for preview, search, autocomplete, and AI.
 const PREVIEW_DEBOUNCE_SEC: float = 0.15
 const SEARCH_DEBOUNCE_SEC: float = 0.15
+const STEERING_DEBOUNCE_SEC: float = 0.15
 const AI_FLUSH_INTERVAL_SEC: float = 0.06
 const AUTOCOMPLETE_DEBOUNCE_SEC: float = 0.25
 const CARET_BEAT_DEBOUNCE_SEC: float = 0.08
@@ -192,6 +193,13 @@ var _ai_pending_tokens: String:
 var _ai_editor_initialized: bool = false
 var _steering_notes_by_beat: Dictionary = {}
 var _steering_prompt_edited: bool = false
+var _steering_debounce_timer: Timer = null
+var _beat_draft_payload_cache: Dictionary = {}
+var _beat_draft_payload_cache_valid: bool = false
+var _beat_draft_payload_cache_beat_key: String = ""
+var _beat_draft_payload_cache_mode: String = ""
+var _beat_draft_payload_cache_lang: String = ""
+var _steering_preview_assign_calls: int = 0
 var _preview_debounce_timer: Timer = null
 var _search_debounce_timer: Timer = null
 var _ai_flush_timer: Timer = null
@@ -413,6 +421,9 @@ func _update_editor_column_margins() -> void:
 func _setup_timers() -> void:
 	_preview_debounce_timer = _make_timer(PREVIEW_DEBOUNCE_SEC, _on_preview_debounce_timeout)
 	_search_debounce_timer = _make_timer(SEARCH_DEBOUNCE_SEC, _on_search_debounce_timeout)
+	_steering_debounce_timer = _make_timer(
+		STEERING_DEBOUNCE_SEC, _on_steering_debounce_timeout
+	)
 	_ai_flush_timer = _make_timer(AI_FLUSH_INTERVAL_SEC, _flush_pending_ai_tokens)
 	_autocomplete_debounce_timer = _make_timer(
 		AUTOCOMPLETE_DEBOUNCE_SEC, _on_autocomplete_debounce_timeout
@@ -430,7 +441,7 @@ func _make_timer(wait_sec: float, cb: Callable) -> Timer:
 func _stop_all_timers() -> void:
 	var timers: Array[Timer] = [
 		_preview_debounce_timer, _search_debounce_timer,
-		_ai_flush_timer, _autocomplete_debounce_timer,
+		_steering_debounce_timer, _ai_flush_timer, _autocomplete_debounce_timer,
 		_caret_beat_debounce_timer
 	]
 	for t: Timer in timers:
@@ -830,6 +841,7 @@ func _reload_project(
 	_stop_all_timers()
 	_invalidate_page_estimate_cache()
 	_invalidate_full_preview_cache()
+	_invalidate_beat_draft_payload_cache()
 	_autocomplete_delta_dirty = false
 	_ai_pending_tokens_buf.clear()
 	_ai_editor_initialized = false
@@ -980,6 +992,9 @@ func _format_outline_item(beat: Dictionary) -> String:
 ## Loads `beat` fields and screenplay body into center editor controls without marking dirty.
 func _load_beat_into_editor(beat: Dictionary, preserve_dirty: bool = false) -> void:
 	_beat_load_calls += 1
+	if _steering_debounce_timer != null:
+		_steering_debounce_timer.stop()
+	_invalidate_beat_draft_payload_cache()
 	var keep_seq: bool = preserve_dirty and _dirty_seq
 	var keep_title: bool = preserve_dirty and _dirty_title
 	var keep_script: bool = preserve_dirty and _dirty_script
@@ -1051,6 +1066,9 @@ func _set_editor_enabled(has_beat: bool) -> void:
 
 ## Displays the inline Title & Credits form inside the center column.
 func _show_title_page_inline(preserve_focused: bool = false) -> void:
+	if _steering_debounce_timer != null:
+		_steering_debounce_timer.stop()
+	_invalidate_beat_draft_payload_cache()
 	_title_page_selected = true
 	_current_beat = {}
 	_sync_inline_title_page_from_project(preserve_focused)
@@ -1136,6 +1154,7 @@ func _commit_seq_edit() -> bool:
 	var clean_seq: String = str(vres.get("normalized", ""))
 	var saved: bool = _commit_cell_field("seq_code", clean_seq, "Edit SEQ code (%s)" % clean_seq)
 	if saved:
+		_invalidate_beat_draft_payload_cache()
 		_patch_full_preview_cache_beat(_current_beat, {"seq_code": clean_seq})
 		if _continuous_mode:
 			_update_continuous_divider_line(_current_beat)
@@ -1153,6 +1172,7 @@ func _commit_title_edit() -> bool:
 		"custom_title", clean_title, "Edit beat title (SEQ. %s)" % seq_tag
 	)
 	if saved:
+		_invalidate_beat_draft_payload_cache()
 		_patch_full_preview_cache_beat(_current_beat, {"custom_title": clean_title})
 		if _continuous_mode:
 			_update_continuous_divider_line(_current_beat)
@@ -1200,6 +1220,7 @@ func _commit_script_edit(custom_label: String = "") -> bool:
 			beat_scripts
 		)
 		committed_body = str(resolved.get("unified_body", ""))
+	_invalidate_beat_draft_payload_cache()
 	_patch_page_estimate_cache_beat(_current_beat, committed_body)
 	_patch_full_preview_cache_beat(_current_beat)
 	_run_fountain_diagnostics(new_text)
@@ -2014,6 +2035,7 @@ func _mark_dirty(field_idx: int) -> void:
 		0: _dirty_seq = true
 		1: _dirty_title = true
 		3: _dirty_script = true
+	_invalidate_beat_draft_payload_cache()
 	_schedule_preview_refresh()
 func _get_beat_key(beat: Dictionary) -> String:
 	return ProjectSchemaCls.make_script_key(
@@ -2191,6 +2213,7 @@ func _apply_pending_import(mode: String) -> void:
 			_scope_chapter_id = focus_ch
 		_invalidate_page_estimate_cache()
 		_invalidate_full_preview_cache()
+		_invalidate_beat_draft_payload_cache()
 		if _autocomplete != null:
 			_autocomplete.call(&"invalidate_base_cache")
 		_sync_inline_title_page_from_project()
@@ -2389,6 +2412,7 @@ func _on_new_beat_pressed() -> void:
 	_title_page_selected = false
 	_invalidate_page_estimate_cache()
 	_invalidate_full_preview_cache()
+	_invalidate_beat_draft_payload_cache()
 	_rebuild_beat_list(false)
 	var target_idx: int = _find_filtered_beat_index(new_ch_id, new_coord, new_buid)
 	if target_idx >= 0 and target_idx < _filtered_beats.size():
@@ -2435,6 +2459,7 @@ func _on_renumber_confirmed() -> void:
 	ScreenplayModelCls.renumber_chapter_seqs(ch_var, _project)
 	DataStore.save_project(pid, _project, "Renumber chapter SEQ", SOURCE_TAB)
 	_invalidate_full_preview_cache()
+	_invalidate_beat_draft_payload_cache()
 	_rebuild_beat_list(true, true)
 	_set_status(Loc.t("script_renumbered_status"), false)
 
@@ -2952,84 +2977,151 @@ func _on_ai_steer_toggled(pressed: bool) -> void:
 	if _ai_steering_drawer.visible:
 		_refresh_steering_prompt_preview()
 		FocusLifecycleCls.focus_control(_steering_note_edit)
-	elif was_visible and focus_in_drawer:
-		FocusLifecycleCls.focus_control(_ai_steer_toggle_btn)
+	else:
+		if _steering_debounce_timer != null:
+			_steering_debounce_timer.stop()
+		if was_visible and focus_in_drawer:
+			FocusLifecycleCls.focus_control(_ai_steer_toggle_btn)
 
 ## Submits the active steering prompt when Enter is pressed in `_steering_note_edit`.
-func _on_steering_note_submitted(_new_text: String) -> void:
+func _on_steering_note_submitted(new_text: String) -> void:
+	if _steering_debounce_timer != null:
+		_steering_debounce_timer.stop()
 	if _ai_draft_active:
 		return
+	if not _current_beat.is_empty():
+		_steering_notes_by_beat[_get_beat_key(_current_beat)] = new_text
 	_on_send_edited_prompt_pressed()
 
-## Stores per-beat steering note in memory and refreshes prompt preview if unedited.
+## Stores per-beat steering note in memory and schedules a debounced prompt preview refresh.
 func _on_steering_note_changed(new_text: String) -> void:
 	if _loading_ui or _current_beat.is_empty():
 		return
 	_steering_notes_by_beat[_get_beat_key(_current_beat)] = new_text
 	if _ai_steering_drawer.visible and not _steering_prompt_edited:
+		_schedule_steering_prompt_refresh()
+
+## Schedules or immediately runs a debounced steering prompt preview refresh.
+func _schedule_steering_prompt_refresh() -> void:
+	if not _ai_steering_drawer.visible or _steering_prompt_edited:
+		if _steering_debounce_timer != null:
+			_steering_debounce_timer.stop()
+		return
+	if _steering_debounce_timer != null:
+		_steering_debounce_timer.start()
+	else:
 		_refresh_steering_prompt_preview()
+
+## Refreshes the steering prompt preview after the typing debounce interval expires.
+func _on_steering_debounce_timeout() -> void:
+	if not _ai_steering_drawer.visible or _steering_prompt_edited:
+		return
+	_refresh_steering_prompt_preview()
 
 ## Marks prompt preview as manually edited when the writer modifies its text.
 func _on_prompt_preview_changed() -> void:
 	if _loading_ui:
 		return
 	_steering_prompt_edited = true
+	if _steering_debounce_timer != null:
+		_steering_debounce_timer.stop()
 
 ## Rebuilds the prompt preview from current beat, chapter context, and steering note.
 func _on_refresh_prompt_pressed() -> void:
+	if _steering_debounce_timer != null:
+		_steering_debounce_timer.stop()
+	_invalidate_beat_draft_payload_cache()
 	_refresh_steering_prompt_preview()
 
 ## Updates prompt preview when Replace / Append mode changes while drawer is open.
 func _on_ai_draft_mode_selected(_index: int) -> void:
+	if _steering_debounce_timer != null:
+		_steering_debounce_timer.stop()
+	_invalidate_beat_draft_payload_cache()
 	if _ai_steering_drawer.visible and not _steering_prompt_edited:
 		_refresh_steering_prompt_preview()
 
+## Clears the cached base beat draft payload so the next prompt assembly rebuilds fresh context.
+func _invalidate_beat_draft_payload_cache() -> void:
+	_beat_draft_payload_cache_valid = false
+	_beat_draft_payload_cache.clear()
+	_beat_draft_payload_cache_beat_key = ""
+	_beat_draft_payload_cache_mode = ""
+	_beat_draft_payload_cache_lang = ""
+
 ## Collects bible, chapter metadata, and beat-aligned chapter context for AI drafting.
 func _build_beat_draft_payload(mode: String) -> Dictionary:
-	var bible_var: Variant = _project.get("bible")
-	var bible: Dictionary = bible_var if bible_var is Dictionary else {}
-	var ch_title: String = str(_current_beat.get("chapter_title", "Chapter"))
-	var ch_propp: Dictionary = {}
-	var craft_lens_id: String = "none"
-	var include_examples: bool = false
-	var ch_idx: int = ProjectSchemaCls.find_chapter_index(
-		_project, str(_current_beat.get("chapter_id", ""))
-	)
-	var chs_var: Variant = _project.get("chapters")
-	if ch_idx >= 0 and chs_var is Array and ch_idx < (chs_var as Array).size():
-		var ch_v: Variant = (chs_var as Array)[ch_idx]
-		if ch_v is Dictionary:
-			var ch_d: Dictionary = ch_v
-			var p_v: Variant = ch_d.get("propp")
-			if p_v is Dictionary:
-				ch_propp = p_v
-			craft_lens_id = str(ch_d.get("craft_lens_id", "none"))
-			include_examples = bool(ch_d.get("include_beat_examples", false))
-	var ch_ctx: Dictionary = ScreenplayModelCls.build_chapter_draft_context(
-		_project, _current_beat, mode, DataStore.language
-	)
+	var beat_key: String = _get_beat_key(_current_beat)
+	var lang: String = DataStore.language
+	var base_payload: Dictionary = {}
+	if (
+		_beat_draft_payload_cache_valid
+		and _beat_draft_payload_cache_beat_key == beat_key
+		and _beat_draft_payload_cache_mode == mode
+		and _beat_draft_payload_cache_lang == lang
+		and not _beat_draft_payload_cache.is_empty()
+	):
+		base_payload = _beat_draft_payload_cache
+	else:
+		var bible_var: Variant = _project.get("bible")
+		var bible: Dictionary = bible_var if bible_var is Dictionary else {}
+		var ch_title: String = str(_current_beat.get("chapter_title", "Chapter"))
+		var ch_propp: Dictionary = {}
+		var craft_lens_id: String = "none"
+		var include_examples: bool = false
+		var ch_idx: int = ProjectSchemaCls.find_chapter_index(
+			_project, str(_current_beat.get("chapter_id", ""))
+		)
+		var chs_var: Variant = _project.get("chapters")
+		if ch_idx >= 0 and chs_var is Array and ch_idx < (chs_var as Array).size():
+			var ch_v: Variant = (chs_var as Array)[ch_idx]
+			if ch_v is Dictionary:
+				var ch_d: Dictionary = ch_v
+				var p_v: Variant = ch_d.get("propp")
+				if p_v is Dictionary:
+					ch_propp = p_v
+				craft_lens_id = str(ch_d.get("craft_lens_id", "none"))
+				include_examples = bool(ch_d.get("include_beat_examples", false))
+		var ch_ctx: Dictionary = ScreenplayModelCls.build_chapter_draft_context(
+			_project, _current_beat, mode, lang
+		)
+		base_payload = {
+			"bible": bible,
+			"chapter_title": ch_title,
+			"chapter_propp": ch_propp,
+			"craft_lens_id": craft_lens_id,
+			"include_examples": include_examples,
+			"chapter_context": ch_ctx
+		}
+		_beat_draft_payload_cache = base_payload
+		_beat_draft_payload_cache_beat_key = beat_key
+		_beat_draft_payload_cache_mode = mode
+		_beat_draft_payload_cache_lang = lang
+		_beat_draft_payload_cache_valid = true
+	var base_ctx: Dictionary = base_payload["chapter_context"] as Dictionary
+	var ch_ctx_out: Dictionary = base_ctx.duplicate(false)
 	var steer_note: String = str(
-		_steering_notes_by_beat.get(_get_beat_key(_current_beat), "")
+		_steering_notes_by_beat.get(beat_key, "")
 	).strip_edges()
 	if not steer_note.is_empty():
-		ch_ctx["steering_note"] = steer_note
-	ch_ctx["one_page_gdd"] = ProjectSchemaCls.normalize_one_page_gdd(
+		ch_ctx_out["steering_note"] = steer_note
+	else:
+		ch_ctx_out.erase("steering_note")
+	ch_ctx_out["one_page_gdd"] = ProjectSchemaCls.normalize_one_page_gdd(
 		_project.get("one_page_gdd"), str(_project.get("title", ""))
 	)
-	return {
-		"bible": bible,
-		"chapter_title": ch_title,
-		"chapter_propp": ch_propp,
-		"craft_lens_id": craft_lens_id,
-		"include_examples": include_examples,
-		"chapter_context": ch_ctx
-	}
+	var out: Dictionary = base_payload.duplicate(false)
+	out["chapter_context"] = ch_ctx_out
+	return out
 
 ## Populates `_prompt_preview_edit` with the assembled system/user prompt for the active beat.
 func _refresh_steering_prompt_preview() -> void:
+	if _steering_debounce_timer != null:
+		_steering_debounce_timer.stop()
 	if _current_beat.is_empty() or _project.is_empty():
 		_loading_ui = true
 		_prompt_preview_edit.text = ""
+		_steering_preview_assign_calls += 1
 		_loading_ui = false
 		_steering_prompt_edited = false
 		return
@@ -3051,6 +3143,7 @@ func _refresh_steering_prompt_preview() -> void:
 	]
 	_loading_ui = true
 	_prompt_preview_edit.text = assembled
+	_steering_preview_assign_calls += 1
 	_loading_ui = false
 	_steering_prompt_edited = false
 
@@ -3058,6 +3151,8 @@ func _refresh_steering_prompt_preview() -> void:
 func _start_ai_draft(use_edited_prompt: bool) -> void:
 	if _continuous_mode:
 		_sync_active_beat_from_caret()
+	if _steering_debounce_timer != null:
+		_steering_debounce_timer.stop()
 	if _current_beat.is_empty() or _project.is_empty():
 		return
 	if not use_edited_prompt and not AIBackend.has_method(METHOD_AI_DRAFT):
@@ -3128,7 +3223,16 @@ func _on_active_chapter_changed(project_id: String, chapter_id: String) -> void:
 		_rebuild_beat_list(false)
 func _on_language_changed(_lang_code: String) -> void:
 	_invalidate_full_preview_cache()
+	_invalidate_beat_draft_payload_cache()
 	_apply_localization()
+	if (
+		_ai_steering_drawer != null
+		and _ai_steering_drawer.visible
+		and not _steering_prompt_edited
+		and not _current_beat.is_empty()
+		and not _project.is_empty()
+	):
+		_refresh_steering_prompt_preview()
 	if _review_dialog != null:
 		_review_dialog.apply_localization()
 func _on_history_changed(_project_id: String) -> void:
@@ -3168,6 +3272,7 @@ func _on_open_beat_in_script(
 			_structure_dirty = false
 			_invalidate_page_estimate_cache()
 			_invalidate_full_preview_cache()
+			_invalidate_beat_draft_payload_cache()
 			if _autocomplete != null:
 				_autocomplete.call(&"invalidate_base_cache")
 	if not _search_edit.text.is_empty():
@@ -3318,6 +3423,7 @@ func _on_generation_finished(full_response: String) -> void:
 			_set_status(Loc.t("script_saved_fmt") % label, false)
 	if not trunc_msg.is_empty():
 		_set_status(trunc_msg, true, true)
+	_invalidate_beat_draft_payload_cache()
 	_patch_page_estimate_cache_beat(_ai_draft_beat, combined)
 	_patch_full_preview_cache_beat(_ai_draft_beat, {"notes": combined})
 	if is_active_draft_beat:
@@ -3436,6 +3542,7 @@ func _on_review_sync_confirmed(approved: Dictionary) -> void:
 		DataStore.save_project(pid, _project, "Sync extracted entities", SOURCE_TAB)
 	_invalidate_page_estimate_cache()
 	_invalidate_full_preview_cache()
+	_invalidate_beat_draft_payload_cache()
 	_rebuild_beat_list(false)
 	_refresh_autocomplete_index()
 	_refresh_preview()
@@ -3524,6 +3631,7 @@ func _on_renumber_custom_action(action: StringName) -> void:
 	ScreenplayModelCls.renumber_project_seqs(_project)
 	DataStore.save_project(pid, _project, "Renumber all chapters SEQ", SOURCE_TAB)
 	_invalidate_full_preview_cache()
+	_invalidate_beat_draft_payload_cache()
 	_rebuild_beat_list(true)
 	_set_status(Loc.t("script_renumbered_all"), false)
 
