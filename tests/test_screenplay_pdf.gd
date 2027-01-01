@@ -45,11 +45,16 @@ func _run_all_tests() -> void:
 		_test_ast_emphasis_boneyard_and_pdf_runs(model_cls, paginator_cls, pdf_cls)
 		_test_lowercase_cue_extensions_unified(paginator_cls)
 		_test_title_page_all_eight_fields(paginator_cls)
+		_test_inline_note_stripping_all_elements(paginator_cls)
+		_test_long_contd_cue_wrapping(paginator_cls)
+		_test_multipage_dual_dialogue(paginator_cls)
+		_test_tall_title_page_reflow_and_overflow(paginator_cls)
 		_test_outline_only_synopsis_pdf(model_cls)
 		_test_pdf_binary_en_and_ru(model_cls)
 		_test_datastore_binary_export(model_cls)
 		_test_performance_120_pages(paginator_cls, pdf_cls)
 		await _test_async_pdf_export(model_cls, pdf_cls)
+		await _test_concurrent_worker_pdf_and_ast_stress(model_cls, paginator_cls, pdf_cls)
 		await _test_screenplay_tab_ui()
 	print("SCREENPLAY PDF TESTS: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
@@ -535,6 +540,346 @@ func _test_title_page_all_eight_fields(paginator_cls: GDScript) -> void:
 	_check(not overlaps, "All 8 title page fields render with non-overlapping Y baselines")
 
 
+func _test_inline_note_stripping_all_elements(paginator_cls: GDScript) -> void:
+	var sample: String = "\n".join([
+		"INT. BUNKER - NIGHT [[check lighting]] #1A#",
+		"",
+		"EXT. HARBOR - DAWN #2B# [[drone shot]]",
+		"",
+		".[[only a note heading]]",
+		"",
+		"ELENA [[CAST NOTE]]",
+		"(whispering [[check mic]])",
+		"([[only note paren]])",
+		"Keep your voice down.",
+		"",
+		">CUT TO: [[editor note]]",
+		"",
+		">[[only note transition]]"
+	])
+	var els_off: Array[Dictionary] = paginator_cls.call(
+		&"parse_fountain_elements", sample, {"include_notes": false}
+	)
+	var sh_list: Array[Dictionary] = []
+	var tr_list: Array[Dictionary] = []
+	var dlg_list: Array[Dictionary] = []
+	for el: Dictionary in els_off:
+		var t: String = str(el.get("type", ""))
+		if t == "scene_heading":
+			sh_list.append(el)
+		elif t == "transition":
+			tr_list.append(el)
+		elif t == "dialogue_group":
+			dlg_list.append(el)
+	_check(
+		sh_list.size() == 2
+		and str(sh_list[0].get("text", "")) == "INT. BUNKER - NIGHT"
+		and str(sh_list[0].get("scene_number", "")) == "1A"
+		and str(sh_list[1].get("text", "")) == "EXT. HARBOR - DAWN"
+		and str(sh_list[1].get("scene_number", "")) == "2B",
+		"Scene headings strip inline [[notes]], preserve #scene_number#, and omit empty headings"
+	)
+	_check(
+		tr_list.size() == 1 and str(tr_list[0].get("text", "")) == "CUT TO:",
+		"Transitions strip inline [[notes]] and omit empty transitions"
+	)
+	var char_ok: bool = dlg_list.size() == 1 and str(dlg_list[0].get("character", "")) == "ELENA"
+	var paren_texts: Array[String] = []
+	if dlg_list.size() == 1:
+		var parts: Array = dlg_list[0].get("parts", [])
+		for p_var: Variant in parts:
+			var p: Dictionary = p_var
+			if str(p.get("kind", "")) == "parenthetical":
+				paren_texts.append(str(p.get("text", "")))
+	_check(char_ok, "Character cues strip inline [[notes]] when include_notes is false")
+	_check(
+		paren_texts.size() == 1 and paren_texts[0] == "(whispering)",
+		"In-dialogue parentheticals strip inline [[notes]] and omit empty parentheticals"
+	)
+	var pages_off: Array[Dictionary] = paginator_cls.call(
+		&"paginate_elements", els_off, {}, {"include_title_page": false}
+	)
+	var full_txt: String = _collect_page_text(pages_off)
+	_check(
+		not full_txt.contains("[[") and not full_txt.contains("check lighting")
+		and not full_txt.contains("drone shot") and not full_txt.contains("CAST NOTE")
+		and not full_txt.contains("check mic") and not full_txt.contains("editor note"),
+		"Paginated production script leaks zero inline [[notes]] across all element types"
+	)
+	var els_on: Array[Dictionary] = paginator_cls.call(
+		&"parse_fountain_elements", sample, {"include_notes": true}
+	)
+	var pages_on: Array[Dictionary] = paginator_cls.call(
+		&"paginate_elements", els_on, {}, {"include_title_page": false}
+	)
+	var full_on_txt: String = _collect_page_text(pages_on).replace("\n", " ")
+	_check(
+		full_on_txt.contains("[[CHECK LIGHTING]]") and full_on_txt.contains("[[CAST NOTE]]")
+		and full_on_txt.contains("[[check mic]]") and full_on_txt.contains("[[EDITOR NOTE]]"),
+		"Setting include_notes=true preserves inline [[notes]] across all element types"
+	)
+
+
+func _test_long_contd_cue_wrapping(paginator_cls: GDScript) -> void:
+	var long_char: String = "SENIOR COUNTERINTELLIGENCE OFFICER (V.O.)"
+	var lines: Array[String] = []
+	for i: int in range(22):
+		lines.append("Setup action paragraph %d." % i)
+		lines.append("")
+	lines.append(long_char)
+	var speech: Array[String] = []
+	for j: int in range(24):
+		speech.append("Detailed briefing line %d covering all frequencies and cipher keys." % j)
+	lines.append(" ".join(speech))
+	var els: Array[Dictionary] = paginator_cls.call(
+		&"parse_fountain_elements", "\n".join(lines), {}
+	)
+	var pages: Array[Dictionary] = paginator_cls.call(
+		&"paginate_elements", els, {}, {"include_title_page": false}
+	)
+	_check(pages.size() >= 2, "Long-cue dialogue splits across pages")
+	var content_right: float = float(paginator_cls.get(&"CONTENT_RIGHT_PT"))
+	var char_w: float = float(paginator_cls.get(&"CHAR_WIDTH_PT"))
+	var max_right_seen: float = 0.0
+	var p2_char_lines: Array[String] = []
+	for p_i: int in range(pages.size()):
+		for item: Dictionary in (pages[p_i].get("items", []) as Array[Dictionary]):
+			var kind: String = str(item.get("kind", ""))
+			if kind == "scene_number_left" or kind == "scene_number_right":
+				continue
+			var right_edge: float = float(item.get("x", 0.0)) + float(
+				str(item.get("text", "")).length()
+			) * char_w
+			max_right_seen = maxf(max_right_seen, right_edge)
+			if p_i == 1 and kind == "character":
+				p2_char_lines.append(str(item.get("text", "")))
+	_check(
+		max_right_seen <= content_right + 0.01,
+		"Wrapped (CONT'D) cue stays within CONTENT_RIGHT_PT (%.1f <= %.1f)"
+		% [max_right_seen, content_right]
+	)
+	var joined_p2_char: String = " ".join(p2_char_lines)
+	_check(
+		p2_char_lines.size() >= 2 and joined_p2_char.contains("(CONT'D)"),
+		"Long (CONT'D) cue wraps across multiple character lines (got %d lines)" % p2_char_lines.size()
+	)
+
+
+func _test_multipage_dual_dialogue(paginator_cls: GDScript) -> void:
+	var content_right: float = float(paginator_cls.get(&"CONTENT_RIGHT_PT"))
+	var char_w: float = float(paginator_cls.get(&"CHAR_WIDTH_PT"))
+	var dual_char_max: int = int(paginator_cls.get(&"DUAL_CHAR_CHARS"))
+
+	# 1. Both columns taller than 54 lines, with long character names and mid-speech parenthetical.
+	var left_lines: Array[String] = []
+	var right_lines: Array[String] = []
+	for i: int in range(36):
+		left_lines.append("Left column statement number %d continues across the dual block." % i)
+		right_lines.append("Right column rebuttal number %d overlaps in real time." % i)
+	var both_tall_script: String = "\n".join([
+		"COMMANDER VALENTINA",
+		" ".join(left_lines),
+		"",
+		"OPERATIVE ALEXANDER ^",
+		" ".join(right_lines)
+	])
+	var els_both: Array[Dictionary] = paginator_cls.call(
+		&"parse_fountain_elements", both_tall_script, {}
+	)
+	var pages_both: Array[Dictionary] = paginator_cls.call(
+		&"paginate_elements", els_both, {}, {"include_title_page": false}
+	)
+	_check(
+		pages_both.size() >= 2,
+		"Tall dual-dialogue block paginates across multiple pages (got %d)" % pages_both.size()
+	)
+	var p1_more_xs: Array[float] = []
+	var p2_contd_texts: Array[String] = []
+	var all_within_right: bool = true
+	var dual_char_within_limit: bool = true
+	for p_i: int in range(pages_both.size()):
+		for item: Dictionary in (pages_both[p_i].get("items", []) as Array[Dictionary]):
+			var kind: String = str(item.get("kind", ""))
+			var txt: String = str(item.get("text", ""))
+			var x_pt: float = float(item.get("x", 0.0))
+			if x_pt + float(txt.length()) * char_w > content_right + 0.01:
+				all_within_right = false
+			if p_i == 0 and kind == "dual_more" and txt == "(MORE)":
+				p1_more_xs.append(x_pt)
+			if p_i == 1 and kind == "dual_character":
+				p2_contd_texts.append(txt)
+				if txt.length() > dual_char_max:
+					dual_char_within_limit = false
+	var p2_char_joined: String = " ".join(p2_contd_texts)
+	_check(
+		p1_more_xs.size() == 2,
+		"Both continuing dual columns emit (MORE) on page 1 (got %d)" % p1_more_xs.size()
+	)
+	_check(
+		p2_char_joined.contains("VALENTINA") and p2_char_joined.contains("ALEXANDER")
+		and p2_char_joined.contains("(CONT'D)") and dual_char_within_limit,
+		"Both continuing dual columns repeat wrapped (CONT'D) cues within DUAL_CHAR_CHARS"
+	)
+	_check(all_within_right, "All multi-page dual-dialogue items stay within CONTENT_RIGHT_PT")
+
+	# 2. Asymmetric tall dual dialogue: left finishes on page 1, right continues onto page 2.
+	var asym_script: String = "\n".join([
+		"ALICE",
+		"Short reply on the left.",
+		"",
+		"BOB ^",
+		" ".join(right_lines)
+	])
+	var els_asym: Array[Dictionary] = paginator_cls.call(
+		&"parse_fountain_elements", asym_script, {}
+	)
+	var pages_asym: Array[Dictionary] = paginator_cls.call(
+		&"paginate_elements", els_asym, {}, {"include_title_page": false}
+	)
+	var asym_p1_mores: Array[float] = []
+	var asym_p2_chars: Array[String] = []
+	for item: Dictionary in (pages_asym[0].get("items", []) as Array[Dictionary]):
+		if str(item.get("kind", "")) == "dual_more":
+			asym_p1_mores.append(float(item.get("x", 0.0)))
+	for item: Dictionary in (pages_asym[1].get("items", []) as Array[Dictionary]):
+		if str(item.get("kind", "")) == "dual_character":
+			asym_p2_chars.append(str(item.get("text", "")))
+	_check(
+		asym_p1_mores.size() == 1 and is_equal_approx(asym_p1_mores[0], 396.0),
+		"Asymmetric dual dialogue emits (MORE) only on the continuing right column"
+	)
+	_check(
+		" ".join(asym_p2_chars).contains("BOB (CONT'D)")
+		and not " ".join(asym_p2_chars).contains("ALICE"),
+		"Asymmetric dual dialogue repeats (CONT'D) only on the continuing column"
+	)
+
+	# 3. Parenthetical at bottom of a dual column is never orphaned before (MORE).
+	var filler_lines: Array[String] = []
+	for i: int in range(25):
+		filler_lines.append("Line %d fills the page before a parenthetical arrives." % i)
+	var paren_dual_script: String = "\n".join([
+		"ALICE",
+		" ".join(filler_lines),
+		"(catching her breath)",
+		"Final thought that must stay with its parenthetical across the page break.",
+		"",
+		"BOB ^",
+		" ".join(right_lines)
+	])
+	var els_paren: Array[Dictionary] = paginator_cls.call(
+		&"parse_fountain_elements", paren_dual_script, {}
+	)
+	var pages_paren: Array[Dictionary] = paginator_cls.call(
+		&"paginate_elements", els_paren, {}, {"include_title_page": false}
+	)
+	var orphan_found: bool = false
+	for p_i: int in range(pages_paren.size() - 1):
+		var last_left_kind: String = ""
+		var last_right_kind: String = ""
+		for item: Dictionary in (pages_paren[p_i].get("items", []) as Array[Dictionary]):
+			var k: String = str(item.get("kind", ""))
+			if k == "dual_more" or k == "page_number":
+				continue
+			if float(item.get("x", 0.0)) < 330.0:
+				last_left_kind = k
+			else:
+				last_right_kind = k
+		if last_left_kind == "dual_parenthetical" or last_left_kind == "dual_character":
+			orphan_found = true
+		if last_right_kind == "dual_parenthetical" or last_right_kind == "dual_character":
+			orphan_found = true
+	_check(not orphan_found, "Multi-page dual dialogue never orphans cue or parenthetical at break")
+
+
+func _test_tall_title_page_reflow_and_overflow(paginator_cls: GDScript) -> void:
+	var min_y_margin: float = float(paginator_cls.get(&"MARGIN_BOTTOM_PT"))
+	var max_y_margin: float = (
+		float(paginator_cls.get(&"PAGE_HEIGHT_PT")) - float(paginator_cls.get(&"MARGIN_TOP_PT"))
+	)
+	var script_els: Array[Dictionary] = paginator_cls.call(
+		&"parse_fountain_elements",
+		"INT. OFFICE - DAY\n\nPage one action.\n\n===\n\nEXT. STREET - NIGHT\n\nPage two action.",
+		{}
+	)
+
+	# 1. Tall 11-field title page reflows upward onto 1 title page without clipping below 72pt.
+	var tall_single_tp: Dictionary = {
+		"title": "THE LONGEST COLD WAR ESPIONAGE SCREENPLAY TITLE IN ARCHIVE",
+		"credit": "Written by",
+		"author": "Elena Petrova & Alexei Morozov",
+		"screenplay_by": "Elena Petrova",
+		"story_by": "Alexei Morozov",
+		"based_on": "the declassified 1962 Berlin station dossiers",
+		"source": "Archive Series IV, Box 19",
+		"draft_date": "December 30, 2026 - Shooting Draft",
+		"contact": "KGB Agent Studio\n123 Cipher Lane\nSuite 400\nagent@example.com\n+1-555-0100",
+		"copyright": "Copyright 2026 KGB Agent Studio. All rights reserved.",
+		"notes": "Production draft line 1.\nProduction draft line 2.\nProduction draft line 3."
+	}
+	var pages_reflow: Array[Dictionary] = paginator_cls.call(
+		&"paginate_elements", script_els, tall_single_tp, {"include_title_page": true}
+	)
+	var reflow_bounds_ok: bool = true
+	for item: Dictionary in (pages_reflow[0].get("items", []) as Array[Dictionary]):
+		var y_pt: float = float(item.get("y", 0.0))
+		if y_pt < min_y_margin - 0.01 or y_pt > max_y_margin + 0.01:
+			reflow_bounds_ok = false
+	_check(
+		bool(pages_reflow[0].get("is_title_page", false)) and reflow_bounds_ok,
+		"Tall 11-field title page reflows within [MARGIN_BOTTOM_PT, PAGE_HEIGHT_PT - MARGIN_TOP_PT]"
+	)
+
+	# 2. Very tall title metadata overflows onto an unnumbered continuation title page.
+	var many_notes: Array[String] = []
+	for i: int in range(45):
+		many_notes.append("Production clearance note %02d: verify archive stamp and date." % (i + 1))
+	var overflow_tp: Dictionary = tall_single_tp.duplicate(true)
+	overflow_tp["notes"] = "\n".join(many_notes)
+	var pages_ov: Array[Dictionary] = paginator_cls.call(
+		&"paginate_elements", script_els, overflow_tp, {"include_title_page": true}
+	)
+	var title_pages: Array[Dictionary] = []
+	var body_pages: Array[Dictionary] = []
+	for p: Dictionary in pages_ov:
+		if bool(p.get("is_title_page", false)):
+			title_pages.append(p)
+		else:
+			body_pages.append(p)
+	var ov_bounds_ok: bool = true
+	var ov_unnumbered_ok: bool = true
+	for tp_p: Dictionary in title_pages:
+		if bool(tp_p.get("show_page_number", true)):
+			ov_unnumbered_ok = false
+		for item: Dictionary in (tp_p.get("items", []) as Array[Dictionary]):
+			var y_pt: float = float(item.get("y", 0.0))
+			if y_pt < min_y_margin - 0.01 or y_pt > max_y_margin + 0.01:
+				ov_bounds_ok = false
+	var ov_tp_txt: String = _collect_page_text(title_pages)
+	_check(
+		title_pages.size() >= 2 and ov_unnumbered_ok,
+		"Overflowing title metadata emits unnumbered continuation title page(s) (got %d)"
+		% title_pages.size()
+	)
+	_check(
+		ov_bounds_ok,
+		"Every item on all title pages stays within [MARGIN_BOTTOM_PT, PAGE_HEIGHT_PT - MARGIN_TOP_PT]"
+	)
+	_check(
+		ov_tp_txt.contains("Production clearance note 01")
+		and ov_tp_txt.contains("Production clearance note 45"),
+		"Overflowing title metadata preserves all rows without dropping text"
+	)
+	_check(
+		body_pages.size() == 2
+		and int(body_pages[0].get("page_number", 0)) == 1
+		and not bool(body_pages[0].get("show_page_number", true))
+		and int(body_pages[1].get("page_number", 0)) == 2
+		and bool(body_pages[1].get("show_page_number", false)),
+		"Body page numbering still starts at unnumbered page 1 and prints page 2 after title pages"
+	)
+
+
 func _test_outline_only_synopsis_pdf(model_cls: GDScript) -> void:
 	var proj: Dictionary = {
 		"id": "pdf_outline_only",
@@ -976,6 +1321,86 @@ func _test_async_pdf_export(model_cls: GDScript, pdf_cls: GDScript) -> void:
 		and not bool((empty_state["res"] as Dictionary).get("ok", true))
 		and int(ds.call(&"get_active_pdf_export_task_count")) == 0,
 		"export_screenplay_pdf_async handles empty project cleanly without leaking tasks"
+	)
+
+
+func _test_concurrent_worker_pdf_and_ast_stress(
+	model_cls: GDScript,
+	paginator_cls: GDScript,
+	pdf_cls: GDScript
+) -> void:
+	var ds: Node = root.get_node_or_null(^"DataStore")
+	if ds == null or not ds.has_method(&"export_screenplay_pdf_async"):
+		return
+	var opts: Dictionary = {
+		"include_title_page": true,
+		"include_scene_numbers": true,
+		"include_notes": false
+	}
+	var stress_script: String = "\n".join([
+		"INT. STATION - NIGHT #1#",
+		"",
+		"ALICE",
+		"(urgently)",
+		"Transmit the encrypted packet before the relay closes.",
+		"",
+		"BOB ^",
+		"Already transmitting on channel four."
+	])
+	var stress_proj: Dictionary = _make_sample_project("STRESS TEST", "Tester", stress_script)
+	var expected_pdf: PackedByteArray = model_cls.call(
+		&"export_project_pdf", stress_proj, "", "en", opts
+	)
+	paginator_cls.call(&"clear_screenplay_model_cache")
+	pdf_cls.call(&"clear_font_cache")
+	model_cls.call(&"reset_parse_fountain_ast_calls")
+
+	var job_count: int = 4
+	var states: Array[Dictionary] = []
+	for j: int in range(job_count):
+		var st: Dictionary = {"done": false, "res": {}}
+		states.append(st)
+		var cb: Callable = func(res: Dictionary) -> void:
+			st["res"] = res
+			st["done"] = true
+		ds.call(
+			&"export_screenplay_pdf_async",
+			stress_proj, "", "en", opts, "__test_stress_pdf_%d" % j, cb
+		)
+
+	var main_parses: int = 40
+	for k: int in range(main_parses):
+		var toks: Array[Dictionary] = model_cls.call(&"parse_fountain_ast", stress_script)
+		if toks.is_empty():
+			_check(false, "Main-thread parse_fountain_ast returned empty during worker stress")
+			break
+
+	for st: Dictionary in states:
+		await _await_flag(st, 15.0)
+
+	var all_ok: bool = true
+	for st: Dictionary in states:
+		var res: Dictionary = st["res"]
+		var path: String = str(res.get("path", ""))
+		if not bool(st["done"]) or not bool(res.get("ok", false)) or path.is_empty():
+			all_ok = false
+		else:
+			if FileAccess.get_file_as_bytes(path) != expected_pdf:
+				all_ok = false
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	var ast_calls: int = int(model_cls.call(&"get_parse_fountain_ast_calls"))
+	_check(
+		all_ok,
+		"Concurrent WorkerThreadPool PDF exports + main-thread AST parsing produce valid identical PDFs"
+	)
+	_check(
+		ast_calls >= main_parses + job_count,
+		"Thread-safe _parse_fountain_ast_calls recorded all calls (%d >= %d)"
+		% [ast_calls, main_parses + job_count]
+	)
+	_check(
+		int(ds.call(&"get_active_pdf_export_task_count")) == 0,
+		"All concurrent stress worker tasks reaped cleanly"
 	)
 
 

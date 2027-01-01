@@ -51,15 +51,32 @@ const HEADING_TYPES: Array[String] = ["chapter_heading", "seq_heading", "scene_h
 
 ## Lazy cached ScreenplayModel script reference (avoids cyclic preload with ScreenplayModel).
 static var _screenplay_model_cls: GDScript = null
+static var _screenplay_model_cls_mutex: Mutex = Mutex.new()
 
 
 ## Returns the cached `ScreenplayModel` GDScript without introducing a compile-time preload cycle.
 static func _get_screenplay_model_cls() -> GDScript:
-	if _screenplay_model_cls == null:
-		_screenplay_model_cls = ResourceLoader.load(
-			"res://scripts/data/screenplay_model.gd"
-		) as GDScript
-	return _screenplay_model_cls
+	_screenplay_model_cls_mutex.lock()
+	var cached: GDScript = _screenplay_model_cls
+	_screenplay_model_cls_mutex.unlock()
+	if cached != null:
+		return cached
+	var loaded: GDScript = ResourceLoader.load(
+		"res://scripts/data/screenplay_model.gd"
+	) as GDScript
+	_screenplay_model_cls_mutex.lock()
+	if _screenplay_model_cls == null and loaded != null:
+		_screenplay_model_cls = loaded
+	var result: GDScript = _screenplay_model_cls
+	_screenplay_model_cls_mutex.unlock()
+	return result
+
+
+## Clears the cached `ScreenplayModel` script reference (useful for concurrency tests).
+static func clear_screenplay_model_cache() -> void:
+	_screenplay_model_cls_mutex.lock()
+	_screenplay_model_cls = null
+	_screenplay_model_cls_mutex.unlock()
 
 
 ## Returns normalized pagination options with industry defaults.
@@ -125,12 +142,16 @@ static func parse_fountain_elements(
 			"scene_heading":
 				_flush_dialogue_group(elements, cur_dlg)
 				cur_dlg = {}
-				var sh: Dictionary = _parse_scene_heading(text)
-				elements.append({
-					"type": "scene_heading",
-					"text": str(sh.get("text", "")),
-					"scene_number": str(sh.get("scene_number", ""))
-				})
+				var sh_filtered: String = _filter_inline_notes(text, include_notes)
+				if not sh_filtered.is_empty():
+					var sh: Dictionary = _parse_scene_heading(sh_filtered)
+					var sh_text: String = str(sh.get("text", ""))
+					if not sh_text.is_empty():
+						elements.append({
+							"type": "scene_heading",
+							"text": sh_text,
+							"scene_number": str(sh.get("scene_number", ""))
+						})
 			"centered":
 				_flush_dialogue_group(elements, cur_dlg)
 				cur_dlg = {}
@@ -140,7 +161,9 @@ static func parse_fountain_elements(
 			"transition":
 				_flush_dialogue_group(elements, cur_dlg)
 				cur_dlg = {}
-				elements.append({"type": "transition", "text": text.to_upper()})
+				var tr_txt: String = _filter_inline_notes(text, include_notes)
+				if not tr_txt.is_empty():
+					elements.append({"type": "transition", "text": tr_txt.to_upper()})
 			"lyric":
 				_flush_dialogue_group(elements, cur_dlg)
 				cur_dlg = {}
@@ -149,19 +172,26 @@ static func parse_fountain_elements(
 					elements.append({"type": "lyric", "text": lyric_txt})
 			"character":
 				_flush_dialogue_group(elements, cur_dlg)
-				cur_dlg = {
-					"type": "dialogue_group",
-					"character": text,
-					"is_dual": bool(tok.get("dual", false)),
-					"parts": []
-				}
-			"parenthetical":
-				if not cur_dlg.is_empty():
-					(cur_dlg["parts"] as Array).append({"kind": "parenthetical", "text": text})
+				var char_txt: String = _filter_inline_notes(text, include_notes)
+				if char_txt.is_empty():
+					cur_dlg = {}
 				else:
-					var p_act: String = _filter_inline_notes(text, include_notes)
-					if not p_act.is_empty():
-						elements.append({"type": "action", "text": p_act})
+					cur_dlg = {
+						"type": "dialogue_group",
+						"character": char_txt,
+						"is_dual": bool(tok.get("dual", false)),
+						"parts": []
+					}
+			"parenthetical":
+				var p_txt: String = _filter_inline_notes(text, include_notes)
+				if p_txt.begins_with("(") and p_txt.ends_with(")"):
+					var p_inner: String = p_txt.substr(1, p_txt.length() - 2).strip_edges()
+					p_txt = "" if p_inner.is_empty() else "(%s)" % p_inner
+				if not cur_dlg.is_empty():
+					if not p_txt.is_empty():
+						(cur_dlg["parts"] as Array).append({"kind": "parenthetical", "text": p_txt})
+				elif not p_txt.is_empty():
+					elements.append({"type": "action", "text": p_txt})
 			"dialogue":
 				var dlg_txt: String = _filter_inline_notes(text, include_notes)
 				if not cur_dlg.is_empty():
@@ -249,7 +279,8 @@ static func paginate_elements(
 	var opts: Dictionary = normalize_options(options)
 	var pages: Array[Dictionary] = []
 	if bool(opts.get("include_title_page", true)):
-		pages.append(_build_title_page(title_page))
+		for tp_page: Dictionary in _build_title_pages(title_page):
+			pages.append(tp_page)
 	var numbered: Array[Dictionary] = _assign_scene_numbers(
 		elements, bool(opts.get("include_scene_numbers", true))
 	)
@@ -530,6 +561,7 @@ static func _place_dialogue_group(
 	state["line_idx"] = int(state["line_idx"]) + spacing
 	var remaining: Array[Dictionary] = entries
 	var contd_cue: String = _format_contd_cue(char_name)
+	var contd_lines: Array[String] = wrap_text(contd_cue, MAX_CHARACTER_CHARS)
 	var guard: int = 0
 	while not remaining.is_empty() and guard < 64:
 		guard += 1
@@ -550,55 +582,180 @@ static func _place_dialogue_group(
 		_add_item(state, "(MORE)", X_CHARACTER_PT, more_y, "regular", GRAY_BLACK, "more")
 		state["line_idx"] = int(state["line_idx"]) + 1
 		_flush_page(state)
-		var next_remaining: Array[Dictionary] = [{
-			"kind": "character",
-			"text": contd_cue,
-			"x": X_CHARACTER_PT,
-			"font": "regular",
-			"gray": GRAY_BLACK
-		}]
+		var next_remaining: Array[Dictionary] = []
+		for c_line: String in contd_lines:
+			next_remaining.append({
+				"kind": "character",
+				"text": c_line,
+				"x": X_CHARACTER_PT,
+				"font": "regular",
+				"gray": GRAY_BLACK
+			})
 		for rem_item: Dictionary in rest_part:
 			next_remaining.append(rem_item)
 		remaining = next_remaining
 	state["prev_type"] = "dialogue_group"
 
 
-## Places a Fountain dual-dialogue pair (`^`) side by side in two columns.
+## Places a dual-dialogue pair (`^`) side by side, splitting tall blocks with (MORE)/(CONT'D).
 static func _place_dual_dialogue(state: Dictionary, dual_el: Dictionary) -> void:
 	var left_el: Dictionary = dual_el.get("left", {})
 	var right_el: Dictionary = dual_el.get("right", {})
-	var left_lines: Array[Dictionary] = _flatten_dual_column(left_el, true)
-	var right_lines: Array[Dictionary] = _flatten_dual_column(right_el, false)
-	var max_rows: int = maxi(left_lines.size(), right_lines.size())
+	var left_rem: Array[Dictionary] = _flatten_dual_column(left_el, true)
+	var right_rem: Array[Dictionary] = _flatten_dual_column(right_el, false)
+	var max_rows: int = maxi(left_rem.size(), right_rem.size())
 	if max_rows == 0:
 		return
 	var spacing: int = _spacing_before(
 		"dual_dialogue", str(state["prev_type"]), int(state["line_idx"])
 	)
-	if int(state["line_idx"]) > 0 and int(state["line_idx"]) + spacing + max_rows > LINES_PER_PAGE:
+	var start_needed: int = max_rows
+	if max_rows > LINES_PER_PAGE:
+		start_needed = maxi(
+			1, maxi(_min_dual_column_lines(left_rem), _min_dual_column_lines(right_rem))
+		)
+	if int(state["line_idx"]) > 0 and int(state["line_idx"]) + spacing + start_needed > LINES_PER_PAGE:
 		_flush_page(state)
 		spacing = 0
 	state["line_idx"] = int(state["line_idx"]) + spacing
-	for row: int in range(max_rows):
-		if int(state["line_idx"]) >= LINES_PER_PAGE:
-			_flush_page(state)
+	var left_char: String = str(left_el.get("character", "")).strip_edges()
+	var right_char: String = str(right_el.get("character", "")).strip_edges()
+	var left_contd: Array[String] = wrap_text(_format_contd_cue(left_char), DUAL_CHAR_CHARS)
+	var right_contd: Array[String] = wrap_text(_format_contd_cue(right_char), DUAL_CHAR_CHARS)
+	var guard: int = 0
+	while (not left_rem.is_empty() or not right_rem.is_empty()) and guard < 64:
+		guard += 1
+		var avail: int = LINES_PER_PAGE - int(state["line_idx"])
+		var cur_max: int = maxi(left_rem.size(), right_rem.size())
+		if cur_max <= avail:
+			_emit_dual_rows(state, left_rem, right_rem, cur_max)
+			break
+		var max_content: int = avail - 1
+		var left_needs_split: bool = left_rem.size() > max_content
+		var right_needs_split: bool = right_rem.size() > max_content
+		var left_split: int = (
+			_find_dual_column_split(left_rem, avail) if left_needs_split else left_rem.size()
+		)
+		var right_split: int = (
+			_find_dual_column_split(right_rem, avail) if right_needs_split else right_rem.size()
+		)
+		if (left_needs_split and left_split <= 0) or (right_needs_split and right_split <= 0):
+			if int(state["line_idx"]) > 0:
+				_flush_page(state)
+				continue
+			if left_needs_split and left_split <= 0:
+				left_split = maxi(1, max_content)
+			if right_needs_split and right_split <= 0:
+				right_split = maxi(1, max_content)
+		var rows_this_page: int = maxi(left_split, right_split)
+		_emit_dual_rows(
+			state, left_rem.slice(0, left_split), right_rem.slice(0, right_split), rows_this_page
+		)
+		var more_y: float = line_index_to_y(int(state["line_idx"]))
+		if left_needs_split:
+			_add_item(
+				state, "(MORE)", X_DUAL_LEFT_CHAR_PT, more_y, "regular", GRAY_BLACK, "dual_more"
+			)
+		if right_needs_split:
+			_add_item(
+				state, "(MORE)", X_DUAL_RIGHT_CHAR_PT, more_y, "regular", GRAY_BLACK, "dual_more"
+			)
+		state["line_idx"] = int(state["line_idx"]) + 1
+		_flush_page(state)
+		left_rem = (
+			_prepend_dual_contd(left_contd, X_DUAL_LEFT_CHAR_PT, left_rem.slice(left_split))
+			if left_needs_split
+			else _make_empty_items()
+		)
+		right_rem = (
+			_prepend_dual_contd(right_contd, X_DUAL_RIGHT_CHAR_PT, right_rem.slice(right_split))
+			if right_needs_split
+			else _make_empty_items()
+		)
+	state["prev_type"] = "dual_dialogue"
+
+
+## Emits `row_count` side-by-side rows from `left_rows` and `right_rows` onto the active page.
+static func _emit_dual_rows(
+	state: Dictionary,
+	left_rows: Array[Dictionary],
+	right_rows: Array[Dictionary],
+	row_count: int
+) -> void:
+	for row: int in range(row_count):
 		var y_pt: float = line_index_to_y(int(state["line_idx"]))
-		if row < left_lines.size():
-			var l_item: Dictionary = left_lines[row]
+		if row < left_rows.size():
+			var l_item: Dictionary = left_rows[row]
 			_add_item(
 				state, str(l_item["text"]), float(l_item["x"]), y_pt,
 				str(l_item["font"]), float(l_item["gray"]), str(l_item["kind"]),
 				l_item.get("runs", []) as Array
 			)
-		if row < right_lines.size():
-			var r_item: Dictionary = right_lines[row]
+		if row < right_rows.size():
+			var r_item: Dictionary = right_rows[row]
 			_add_item(
 				state, str(r_item["text"]), float(r_item["x"]), y_pt,
 				str(r_item["font"]), float(r_item["gray"]), str(r_item["kind"]),
 				r_item.get("runs", []) as Array
 			)
 		state["line_idx"] = int(state["line_idx"]) + 1
-	state["prev_type"] = "dual_dialogue"
+
+
+## Computes minimum start lines for one dual-dialogue column without orphaning cue/parenthetical.
+static func _min_dual_column_lines(entries: Array[Dictionary]) -> int:
+	if entries.is_empty():
+		return 0
+	var needed: int = 1
+	var found_dialogue: bool = false
+	for i: int in range(1, entries.size()):
+		needed += 1
+		if str(entries[i].get("kind", "")) == "dual_dialogue":
+			found_dialogue = true
+			break
+	if found_dialogue and needed < entries.size():
+		return needed + 1
+	return entries.size()
+
+
+## Computes a safe split index for one dual-dialogue column leaving room for `(MORE)`.
+static func _find_dual_column_split(entries: Array[Dictionary], avail: int) -> int:
+	var max_content: int = avail - 1
+	if max_content < 2:
+		return 0
+	var split_at: int = mini(max_content, entries.size() - 1)
+	while split_at > 0:
+		var last_kind: String = str(entries[split_at - 1].get("kind", ""))
+		if last_kind == "dual_parenthetical" or last_kind == "dual_character":
+			split_at -= 1
+		else:
+			break
+	var has_dlg: bool = false
+	for i: int in range(split_at):
+		if str(entries[i].get("kind", "")) == "dual_dialogue":
+			has_dlg = true
+			break
+	return split_at if has_dlg else 0
+
+
+## Prepends wrapped `(CONT'D)` cue entries ahead of remaining dual-dialogue column rows.
+static func _prepend_dual_contd(
+	contd_lines: Array[String],
+	x_char: float,
+	rest_part: Array[Dictionary]
+) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for c_line: String in contd_lines:
+		out.append({
+			"kind": "dual_character",
+			"text": c_line,
+			"x": x_char,
+			"font": "regular",
+			"gray": GRAY_BLACK,
+			"runs": []
+		})
+	for rem_item: Dictionary in rest_part:
+		out.append(rem_item)
+	return out
 
 
 ## Measures total row height of a dual dialogue block.
@@ -699,9 +856,44 @@ static func _flatten_dual_column(dlg_el: Dictionary, is_left: bool) -> Array[Dic
 	return out
 
 
-## Builds the unnumbered title page dictionary rendering all `ScreenplayModel.TITLE_PAGE_KEYS`.
+## Builds the primary unnumbered title page dictionary (first page of `_build_title_pages`).
 static func _build_title_page(tp: Dictionary) -> Dictionary:
-	var items: Array[Dictionary] = []
+	return _build_title_pages(tp)[0]
+
+
+## Builds one or more unnumbered title pages protecting `MARGIN_TOP_PT` and `MARGIN_BOTTOM_PT`.
+static func _build_title_pages(tp: Dictionary) -> Array[Dictionary]:
+	var upper_rows: Array[Dictionary] = _collect_title_upper_rows(tp)
+	var bottom_rows: Array[Dictionary] = _collect_title_bottom_rows(tp)
+	var top_y_max: float = PAGE_HEIGHT_PT - MARGIN_TOP_PT - LINE_HEIGHT_PT
+	var default_start_y: float = 540.0
+
+	var single_page: Dictionary = _try_layout_single_title_page(
+		upper_rows, bottom_rows, default_start_y, top_y_max, 2
+	)
+	if not single_page.is_empty():
+		return [single_page]
+
+	var compact_upper: Array[Dictionary] = _compact_title_rows(upper_rows)
+	var compact_page: Dictionary = _try_layout_single_title_page(
+		compact_upper, bottom_rows, default_start_y, top_y_max, 1
+	)
+	if not compact_page.is_empty():
+		return [compact_page]
+
+	var all_rows: Array[Dictionary] = []
+	for u_row: Dictionary in compact_upper:
+		all_rows.append(u_row)
+	if not compact_upper.is_empty() and not bottom_rows.is_empty():
+		all_rows.append({"blank": true})
+	for b_row: Dictionary in bottom_rows:
+		all_rows.append(b_row)
+	return _paginate_overflow_title_rows(all_rows, top_y_max)
+
+
+## Collects centered upper title-page rows with gap tiers for optional compaction.
+static func _collect_title_upper_rows(tp: Dictionary) -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
 	var title: String = str(tp.get("title", "UNTITLED")).strip_edges()
 	if title.is_empty():
 		title = "UNTITLED"
@@ -711,52 +903,61 @@ static func _build_title_page(tp: Dictionary) -> Dictionary:
 	var story_by: String = str(tp.get("story_by", "")).strip_edges()
 	var based_on: String = str(tp.get("based_on", "")).strip_edges()
 	var source: String = str(tp.get("source", "")).strip_edges()
-	var draft_date: String = str(tp.get("draft_date", "")).strip_edges()
-	var contact: String = str(tp.get("contact", "")).strip_edges()
-	var copyright_s: String = str(tp.get("copyright", "")).strip_edges()
-	var notes_s: String = str(tp.get("notes", "")).strip_edges()
-	var cur_y: float = 540.0
+
 	for t_line: String in wrap_text(title.to_upper(), MAX_TITLE_CHARS):
-		items.append(_make_centered_title_item(t_line, cur_y, "bold"))
-		cur_y -= LINE_HEIGHT_PT
+		rows.append(_make_upper_title_row(t_line, "bold"))
 	if not author.is_empty() or (tp.has("credit") and not credit.is_empty()):
-		cur_y -= LINE_HEIGHT_PT * 2.0
+		_append_title_gap(rows, 2)
 		if not credit.is_empty():
 			for c_line: String in wrap_text(credit, MAX_TITLE_CHARS):
-				items.append(_make_centered_title_item(c_line, cur_y, "regular"))
-				cur_y -= LINE_HEIGHT_PT
-			cur_y -= LINE_HEIGHT_PT
+				rows.append(_make_upper_title_row(c_line, "regular"))
+			_append_title_gap(rows, 1)
 		for a_line: String in wrap_text(author, MAX_TITLE_CHARS):
-			items.append(_make_centered_title_item(a_line, cur_y, "regular"))
-			cur_y -= LINE_HEIGHT_PT
+			rows.append(_make_upper_title_row(a_line, "regular"))
 	if not screenplay_by.is_empty():
-		cur_y -= LINE_HEIGHT_PT * 2.0
-		items.append(_make_centered_title_item("Screenplay by", cur_y, "regular"))
-		cur_y -= LINE_HEIGHT_PT * 2.0
+		_append_title_gap(rows, 2)
+		rows.append(_make_upper_title_row("Screenplay by", "regular"))
+		_append_title_gap(rows, 1)
 		for sp_line: String in wrap_text(screenplay_by, MAX_TITLE_CHARS):
-			items.append(_make_centered_title_item(sp_line, cur_y, "regular"))
-			cur_y -= LINE_HEIGHT_PT
+			rows.append(_make_upper_title_row(sp_line, "regular"))
 	if not story_by.is_empty():
-		cur_y -= LINE_HEIGHT_PT * 2.0
-		items.append(_make_centered_title_item("Story by", cur_y, "regular"))
-		cur_y -= LINE_HEIGHT_PT * 2.0
+		_append_title_gap(rows, 2)
+		rows.append(_make_upper_title_row("Story by", "regular"))
+		_append_title_gap(rows, 1)
 		for st_line: String in wrap_text(story_by, MAX_TITLE_CHARS):
-			items.append(_make_centered_title_item(st_line, cur_y, "regular"))
-			cur_y -= LINE_HEIGHT_PT
+			rows.append(_make_upper_title_row(st_line, "regular"))
 	if not based_on.is_empty():
-		cur_y -= LINE_HEIGHT_PT * 2.0
+		_append_title_gap(rows, 2)
 		var based_txt: String = (
 			based_on if based_on.to_lower().begins_with("based on")
 			else "Based on %s" % based_on
 		)
 		for b_line: String in wrap_text(based_txt, MAX_TITLE_CHARS):
-			items.append(_make_centered_title_item(b_line, cur_y, "regular"))
-			cur_y -= LINE_HEIGHT_PT
+			rows.append(_make_upper_title_row(b_line, "regular"))
 	if not source.is_empty():
-		cur_y -= LINE_HEIGHT_PT * 2.0
+		_append_title_gap(rows, 2)
 		for s_line: String in wrap_text(source, MAX_TITLE_CHARS):
-			items.append(_make_centered_title_item(s_line, cur_y, "regular"))
-			cur_y -= LINE_HEIGHT_PT
+			rows.append(_make_upper_title_row(s_line, "regular"))
+	return rows
+
+
+## Creates a centered upper title-page row descriptor.
+static func _make_upper_title_row(text: String, font_name: String) -> Dictionary:
+	return {
+		"blank": false,
+		"centered": true,
+		"text": text,
+		"font": font_name,
+		"gray": GRAY_BLACK
+	}
+
+
+## Collects left-aligned lower title-page metadata rows.
+static func _collect_title_bottom_rows(tp: Dictionary) -> Array[Dictionary]:
+	var draft_date: String = str(tp.get("draft_date", "")).strip_edges()
+	var contact: String = str(tp.get("contact", "")).strip_edges()
+	var copyright_s: String = str(tp.get("copyright", "")).strip_edges()
+	var notes_s: String = str(tp.get("notes", "")).strip_edges()
 	var bottom_rows: Array[Dictionary] = []
 	var bottom_fields: Array[Array] = [
 		[draft_date, "regular", GRAY_BLACK],
@@ -769,32 +970,118 @@ static func _build_title_page(tp: Dictionary) -> Dictionary:
 		if val.is_empty():
 			continue
 		if not bottom_rows.is_empty():
-			bottom_rows.append({"blank": true})
+			bottom_rows.append({"blank": true, "gap_tier": 1})
 		var f_font: String = str(f_spec[1])
 		var f_gray: float = float(f_spec[2])
 		for raw_sub: String in val.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
 			for w_line: String in wrap_text(raw_sub, MAX_ACTION_CHARS):
-				bottom_rows.append({"blank": false, "text": w_line, "font": f_font, "gray": f_gray})
-	if not bottom_rows.is_empty():
-		var bottom_top_y: float = maxf(
-			108.0, MARGIN_BOTTOM_PT + float(bottom_rows.size() - 1) * LINE_HEIGHT_PT
+				bottom_rows.append({
+					"blank": false, "centered": false, "text": w_line, "font": f_font, "gray": f_gray
+				})
+	return bottom_rows
+
+
+## Appends `count` blank separator rows tagged with gap tiers (`1` mandatory, `2` compactable).
+static func _append_title_gap(rows: Array[Dictionary], count: int) -> void:
+	for i: int in range(count):
+		rows.append({"blank": true, "gap_tier": 1 if i == 0 else 2})
+
+
+## Compacts 2-line inter-section gaps in `rows` down to 1-line gaps when space is tight.
+static func _compact_title_rows(rows: Array[Dictionary]) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for row: Dictionary in rows:
+		if bool(row.get("blank", false)) and int(row.get("gap_tier", 1)) >= 2:
+			continue
+		out.append(row)
+	return out
+
+
+## Attempts to place upper and bottom title blocks on one page within page margins.
+static func _try_layout_single_title_page(
+	upper_rows: Array[Dictionary],
+	bottom_rows: Array[Dictionary],
+	default_start_y: float,
+	top_y_max: float,
+	inter_gap_lines: int
+) -> Dictionary:
+	var u_count: int = upper_rows.size()
+	var b_count: int = bottom_rows.size()
+	var bottom_top_y: float = 0.0
+	var needed_start_y: float = MARGIN_BOTTOM_PT + float(maxi(0, u_count - 1)) * LINE_HEIGHT_PT
+	if b_count > 0:
+		bottom_top_y = maxf(
+			108.0, MARGIN_BOTTOM_PT + float(b_count - 1) * LINE_HEIGHT_PT
 		)
-		var max_allowed_y: float = cur_y - LINE_HEIGHT_PT * 2.0
-		if bottom_top_y > max_allowed_y:
-			bottom_top_y = max_allowed_y
-		for row_i: int in range(bottom_rows.size()):
-			var row: Dictionary = bottom_rows[row_i]
-			if bool(row.get("blank", false)):
+		var min_upper_bottom_y: float = bottom_top_y + float(inter_gap_lines + 1) * LINE_HEIGHT_PT
+		needed_start_y = maxf(
+			needed_start_y, min_upper_bottom_y + float(maxi(0, u_count - 1)) * LINE_HEIGHT_PT
+		)
+	if needed_start_y > top_y_max + 0.01:
+		return {}
+	var start_y: float = maxf(default_start_y, needed_start_y)
+	var items: Array[Dictionary] = []
+	for u_i: int in range(u_count):
+		var u_row: Dictionary = upper_rows[u_i]
+		if bool(u_row.get("blank", false)):
+			continue
+		var y_pt: float = start_y - float(u_i) * LINE_HEIGHT_PT
+		items.append(_make_title_row_item(u_row, y_pt))
+	if b_count > 0:
+		for b_i: int in range(b_count):
+			var b_row: Dictionary = bottom_rows[b_i]
+			if bool(b_row.get("blank", false)):
 				continue
-			items.append({
-				"text": str(row["text"]),
-				"x": MARGIN_LEFT_PT,
-				"y": bottom_top_y - float(row_i) * LINE_HEIGHT_PT,
-				"font": str(row["font"]),
-				"size": FONT_SIZE_PT,
-				"gray": float(row["gray"]),
-				"kind": "title_page"
-			})
+			var y_pt: float = bottom_top_y - float(b_i) * LINE_HEIGHT_PT
+			items.append(_make_title_row_item(b_row, y_pt))
+	return _make_title_page_dict(items)
+
+
+## Paginates overflowing title-page rows across unnumbered title pages within page margins.
+static func _paginate_overflow_title_rows(
+	rows: Array[Dictionary],
+	top_y_max: float
+) -> Array[Dictionary]:
+	var pages: Array[Dictionary] = []
+	var cur_items: Array[Dictionary] = []
+	var cur_y: float = top_y_max
+	for row: Dictionary in rows:
+		var is_blank: bool = bool(row.get("blank", false))
+		if cur_items.is_empty() and is_blank:
+			continue
+		if cur_y < MARGIN_BOTTOM_PT - 0.01:
+			pages.append(_make_title_page_dict(cur_items))
+			cur_items = []
+			cur_y = top_y_max
+			if is_blank:
+				continue
+		if not is_blank:
+			cur_items.append(_make_title_row_item(row, cur_y))
+		cur_y -= LINE_HEIGHT_PT
+	if not cur_items.is_empty() or pages.is_empty():
+		pages.append(_make_title_page_dict(cur_items))
+	return pages
+
+
+## Converts a structured title row dictionary into a positioned PDF page item at `y_pt`.
+static func _make_title_row_item(row: Dictionary, y_pt: float) -> Dictionary:
+	var txt: String = str(row.get("text", ""))
+	var font_name: String = str(row.get("font", "regular"))
+	if bool(row.get("centered", false)):
+		return _make_centered_title_item(txt, y_pt, font_name)
+	return {
+		"text": txt,
+		"x": MARGIN_LEFT_PT,
+		"y": y_pt,
+		"font": font_name,
+		"size": FONT_SIZE_PT,
+		"gray": float(row.get("gray", GRAY_BLACK)),
+		"kind": "title_page"
+	}
+
+
+## Wraps positioned title-page items in an unnumbered title page dictionary.
+static func _make_title_page_dict(items: Array[Dictionary]) -> Dictionary:
 	return {
 		"page_number": 0,
 		"is_title_page": true,

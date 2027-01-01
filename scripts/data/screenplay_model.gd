@@ -69,6 +69,7 @@ const CONTINUOUS_DIVIDER_SUFFIX: String = " ===]]"
 
 ## Read-only snapshot of `{beat_id: {"en": ..., "ru": ...}}` for worker-thread title lookups.
 static var _beat_title_cache: Dictionary = {}
+static var _beat_title_cache_mutex: Mutex = Mutex.new()
 
 ## Instrumentation counters incremented on hot-path calls (used by perf tests).
 static var _parse_fountain_ast_calls: int = 0
@@ -82,6 +83,22 @@ static var _build_beat_link_target_lookup_calls: int = 0
 
 ## Instrumentation counter incremented when emphasis scanning runs (plain fast-path skips it).
 static var _parse_emphasis_scan_calls: int = 0
+static var _metrics_mutex: Mutex = Mutex.new()
+
+
+## Returns the thread-safe count of `parse_fountain_ast()` invocations.
+static func get_parse_fountain_ast_calls() -> int:
+	_metrics_mutex.lock()
+	var count: int = _parse_fountain_ast_calls
+	_metrics_mutex.unlock()
+	return count
+
+
+## Resets the thread-safe `parse_fountain_ast()` invocation counter to zero.
+static func reset_parse_fountain_ast_calls() -> void:
+	_metrics_mutex.lock()
+	_parse_fountain_ast_calls = 0
+	_metrics_mutex.unlock()
 
 
 
@@ -484,7 +501,9 @@ static func collect_project_beats(
 	chapter_filter_id: String = "",
 	include_entities: bool = true
 ) -> Array[Dictionary]:
+	_metrics_mutex.lock()
 	_collect_project_beats_calls += 1
+	_metrics_mutex.unlock()
 	var result: Array[Dictionary] = []
 	var chapters_var: Variant = project.get("chapters")
 	if not (chapters_var is Array):
@@ -859,7 +878,9 @@ const TITLE_PAGE_KEYS: Array[String] = [
 
 ## Parses Fountain 1.1 text into a typed array of AST element tokens.
 static func parse_fountain_ast(fountain_text: String) -> Array[Dictionary]:
+	_metrics_mutex.lock()
 	_parse_fountain_ast_calls += 1
+	_metrics_mutex.unlock()
 	var norm: String = fountain_text.replace("\r\n", "\n").replace("\r", "\n")
 	var raw_lines: PackedStringArray = norm.split("\n")
 	var pre_entries: Array[Dictionary] = _strip_boneyard_lines(raw_lines)
@@ -1803,7 +1824,9 @@ static func export_project_fountain(
 	beat_override: Dictionary = {},
 	title_page_override: Dictionary = {}
 ) -> String:
+	_metrics_mutex.lock()
 	_export_project_fountain_calls += 1
+	_metrics_mutex.unlock()
 	var lines: Array[String] = _build_fountain_title_page(project, title_page_override)
 	var beat_scripts: Dictionary = _get_beat_scripts(project)
 	var beats: Array[Dictionary] = collect_project_beats(project, chapter_filter_id)
@@ -2496,12 +2519,17 @@ static func set_beat_title_cache(beats_by_id: Dictionary) -> void:
 				"en": str(bd.get("title_en", "Beat #%d" % bid)),
 				"ru": str(bd.get("title_ru", ""))
 			}
+	_beat_title_cache_mutex.lock()
 	_beat_title_cache = snap
+	_beat_title_cache_mutex.unlock()
 
 
 ## Safely looks up a beat title without circular preloads or off-thread SceneTree access.
 static func _lookup_beat_title(beat_id: int, lang: String) -> String:
-	var cached_var: Variant = _beat_title_cache.get(beat_id)
+	_beat_title_cache_mutex.lock()
+	var cache_ref: Dictionary = _beat_title_cache
+	_beat_title_cache_mutex.unlock()
+	var cached_var: Variant = cache_ref.get(beat_id)
 	if cached_var is Dictionary:
 		var cd: Dictionary = cached_var
 		var out: String = str(cd.get("ru", "")) if lang == "ru" else ""
@@ -2788,7 +2816,9 @@ static func _parse_emphasis_into(
 	if depth > 0 and not text.contains("*") and not text.contains("_") and not text.contains("\\"):
 		_push_style_run(runs, text, bold, italic, underline)
 		return
+	_metrics_mutex.lock()
 	_parse_emphasis_scan_calls += 1
+	_metrics_mutex.unlock()
 	var plain_chunks: PackedStringArray = PackedStringArray()
 	var plain_start: int = 0
 	var i: int = 0
