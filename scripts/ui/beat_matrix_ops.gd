@@ -486,15 +486,37 @@ static func duplicate_coords(
 	var last_pos: Vector3i = ScreenplayModelCls.parse_coord(sorted_sel[sorted_sel.size() - 1])
 	if last_pos.x < 0 or last_pos.x >= counts.size():
 		return 0
+	var ch_id: String = str(chapter.get("id", "")).strip_edges()
+	var beat_scripts: Dictionary = {}
+	var has_beat_scripts: bool = false
+	var scr_var: Variant = project.get("script")
+	if scr_var is Dictionary:
+		var bs_var: Variant = (scr_var as Dictionary).get("beat_scripts")
+		if bs_var is Dictionary:
+			beat_scripts = bs_var
+			has_beat_scripts = true
 	var target_act: int = last_pos.x
 	var insert_slot: int = last_pos.y * cols + last_pos.z + 1
 	var clones: Array[Dictionary] = []
 	for coord: String in sorted_sel:
 		var c_var: Variant = cells.get(coord)
 		if c_var is Dictionary:
-			var clone: Dictionary = (c_var as Dictionary).duplicate(true)
-			clone["beat_uid"] = ProjectSchemaCls.next_beat_uid(project)
+			var src: Dictionary = c_var
+			var old_uid: String = str(src.get("beat_uid", "")).strip_edges()
+			var clone: Dictionary = src.duplicate(true)
+			var new_uid: String = ProjectSchemaCls.next_beat_uid(project)
+			clone["beat_uid"] = new_uid
 			clone["seq_code"] = ""
+			clone["locked"] = false
+			if has_beat_scripts and not ch_id.is_empty() and not old_uid.is_empty():
+				var old_key: String = ProjectSchemaCls.make_script_key(ch_id, old_uid)
+				if beat_scripts.has(old_key):
+					var new_key: String = ProjectSchemaCls.make_script_key(ch_id, new_uid)
+					var entry_var: Variant = beat_scripts.get(old_key)
+					if entry_var is Dictionary:
+						beat_scripts[new_key] = (entry_var as Dictionary).duplicate(true)
+					else:
+						beat_scripts[new_key] = entry_var
 			clones.append(clone)
 	_insert_items_into_act(cells, counts, target_act, insert_slot, cols, clones)
 	matrix["act_slot_counts"] = counts
@@ -508,23 +530,50 @@ static func duplicate_coords(
 	return clones.size()
 
 
-## Clears filled cells in `coords` (or deletes empty slots if none are filled); returns count.
-static func clear_or_delete_coords(matrix: Dictionary, coords: Array[String]) -> int:
+## Clears unlocked filled cells in `coords` (or deletes empty slots); returns detailed counts.
+static func clear_or_delete_coords_detailed(
+	matrix: Dictionary,
+	coords: Array[String]
+) -> Dictionary:
 	if coords.is_empty():
-		return 0
-	var cells: Dictionary = _get_cells_dict(matrix)
-	var cleared: int = 0
+		return {"cleared": 0, "deleted_slots": 0}
+	var unique_coords: Array[String] = []
+	var seen: Dictionary = {}
 	for coord: String in coords:
+		if not seen.has(coord):
+			seen[coord] = true
+			unique_coords.append(coord)
+	var cells: Dictionary = _get_cells_dict(matrix)
+	var had_filled: bool = false
+	var cleared: int = 0
+	for coord: String in unique_coords:
 		var c_var: Variant = cells.get(coord)
 		if c_var is Dictionary and ScreenplayModelCls.is_cell_filled(c_var):
+			had_filled = true
+			if bool((c_var as Dictionary).get("locked", false)):
+				continue
 			cells.erase(coord)
 			cleared += 1
-	if cleared > 0:
-		return cleared
-	var deleted: int = 0
-	for i: int in range(coords.size() - 1, -1, -1):
-		if delete_empty_slot(matrix, coords[i]):
-			deleted += 1
-	return deleted
+	if had_filled:
+		return {"cleared": cleared, "deleted_slots": 0}
+	var cols: int = clampi(int(matrix.get("cols_per_act", 3)), 1, 6)
+	unique_coords.sort_custom(func(a: String, b: String) -> bool:
+		var pa: Vector3i = ScreenplayModelCls.parse_coord(a)
+		var pb: Vector3i = ScreenplayModelCls.parse_coord(b)
+		if pa.x != pb.x:
+			return pa.x > pb.x
+		return (pa.y * cols + pa.z) > (pb.y * cols + pb.z)
+	)
+	var deleted_slots: int = 0
+	for coord: String in unique_coords:
+		if delete_empty_slot(matrix, coord):
+			deleted_slots += 1
+	return {"cleared": 0, "deleted_slots": deleted_slots}
+
+
+## Clears filled cells in `coords` (or deletes empty slots if none are filled); returns count.
+static func clear_or_delete_coords(matrix: Dictionary, coords: Array[String]) -> int:
+	var res: Dictionary = clear_or_delete_coords_detailed(matrix, coords)
+	return int(res.get("cleared", 0)) + int(res.get("deleted_slots", 0))
 
 
