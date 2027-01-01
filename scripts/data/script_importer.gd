@@ -558,6 +558,11 @@ static func _build_project_from_chapters(
 			var custom_title: String = str(rb.get("title", "")).strip_edges()
 			if custom_title.is_empty():
 				custom_title = "Beat %d" % (b_idx + 1)
+			var raw_tags_var: Variant = rb.get("tag_lines")
+			var raw_tag_lines: Array = raw_tags_var if raw_tags_var is Array else []
+			var entity_tags: Dictionary = EntityRegistryCls.resolve_tag_lines_to_entity_tags(
+				project, raw_tag_lines
+			)
 			cells[coord] = {
 				"beat_uid": beat_uid,
 				"seq_code": seq_code,
@@ -565,7 +570,7 @@ static func _build_project_from_chapters(
 				"beat_ids": [],
 				"synopsis": synopsis_text,
 				"notes": "",
-				"entity_tags": EntityRegistryCls.make_empty_entity_tags(),
+				"entity_tags": entity_tags,
 				"locked": false,
 				"is_custom": true
 			}

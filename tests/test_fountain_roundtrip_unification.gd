@@ -42,6 +42,9 @@ func _run_all_tests() -> void:
 	_test_append_current_preserves_existing_and_spreads_acts()
 	_test_notes_empty_beat_scripts_populated_and_cell_filled()
 	_test_script_importer_parse_file_contract()
+	_test_fountain_roundtrip_synopses_acts_and_entity_tags()
+	_test_markdown_roundtrip_synopses_acts_and_entity_tags()
+	_test_append_beats_expands_act_count_up_to_five()
 
 
 func _test_multiline_title_export_and_roundtrip() -> void:
@@ -414,12 +417,23 @@ func _test_script_importer_parse_file_contract() -> void:
 		"INT. PIER OFFICE - NIGHT",
 		"",
 		"DETECTIVE K",
-		"Where is the ledger?"
+		"Where is the ledger?",
+		"",
+		"EXT. ALLEY - NIGHT",
+		"",
+		"INFORMANT",
+		"Check the locker."
 	]))
 	f.close()
 	var parsed: Dictionary = ScriptImporterCls.parse_file(path)
 	DirAccess.remove_absolute(path)
 	var props: Dictionary = parsed.get("extraction_proposals", {})
+	var parsed_proj: Dictionary = parsed.get("project", {})
+	var parsed_beats: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(parsed_proj, "")
+	var parsed_entities: Array = EntityRegistryCls.get_entities(parsed_proj)
+	var b0_tags: Dictionary = (
+		parsed_beats[0].get("entity_tags", {}) as Dictionary if not parsed_beats.is_empty() else {}
+	)
 	_check(
 		bool(parsed.get("ok", false))
 		and str(parsed.get("format", "")) == "fountain"
@@ -427,9 +441,255 @@ func _test_script_importer_parse_file_contract() -> void:
 		and int(parsed.get("chapters_count", 0)) == 1
 		and int(parsed.get("beats_count", 0)) == 1
 		and (parsed.get("chapter_summaries", []) as Array).size() == 1
+		and parsed_entities.size() == 2
+		and (b0_tags.get("character_ids", []) as Array).size() == 1
+		and (b0_tags.get("location_ids", []) as Array).size() == 1
 		and (props.get("new_characters", []) as Array).size() == 1
 		and (props.get("new_locations", []) as Array).size() == 1,
-		"ScriptImporter.parse_file preserves preview contract and entity extraction proposals"
+		"ScriptImporter.parse_file restores tags and proposes untagged entities"
+	)
+
+
+func _test_fountain_roundtrip_synopses_acts_and_entity_tags() -> void:
+	var proj: Dictionary = ProjectSchemaCls.create_game_project(
+		"rt_meta", "Harbor Dossier", "Chapter 1 - Harbor"
+	)
+	var ent_c: Dictionary = EntityRegistryCls.create_entity(proj, "character", "Ivan", "ivan")
+	var ent_l: Dictionary = EntityRegistryCls.create_entity(proj, "location", "Docks", "docks")
+	var ent_i: Dictionary = EntityRegistryCls.create_entity(proj, "item", "Cipher Key", "cipher_key")
+	var cid: String = str(ent_c.get("id", ""))
+	var lid: String = str(ent_l.get("id", ""))
+	var iid: String = str(ent_i.get("id", ""))
+	var ch0: Dictionary = (proj["chapters"] as Array)[0]
+	var cells: Dictionary = (ch0["matrix"] as Dictionary)["cells"]
+	var tags_b1: Dictionary = EntityRegistryCls.make_empty_entity_tags()
+	(tags_b1["character_ids"] as Array).append(cid)
+	(tags_b1["location_ids"] as Array).append(lid)
+	var tags_b2: Dictionary = EntityRegistryCls.make_empty_entity_tags()
+	(tags_b2["character_ids"] as Array).append(cid)
+	(tags_b2["item_ids"] as Array).append(iid)
+	cells["a0_r0_c0"] = {
+		"beat_uid": "b_1",
+		"seq_code": "0100",
+		"custom_title": "Dock Meeting",
+		"beat_ids": [],
+		"synopsis": "Ivan arrives at the misty docks.\nHe spots a tail.",
+		"notes": "",
+		"entity_tags": tags_b1
+	}
+	cells["a2_r0_c0"] = {
+		"beat_uid": "b_2",
+		"seq_code": "0200",
+		"custom_title": "Vault Confrontation",
+		"beat_ids": [],
+		"synopsis": "Ivan unlocks the cipher vault.",
+		"notes": "",
+		"entity_tags": tags_b2
+	}
+	var bs: Dictionary = (proj["script"] as Dictionary)["beat_scripts"]
+	bs["ch_1::b_1"] = "INT. DOCK - NIGHT\n\nIvan checks his watch."
+	bs["ch_1::b_2"] = "INT. VAULT - NIGHT\n\nThe lock clicks open."
+
+	var exported: String = ScreenplayModelCls.export_project_fountain(proj, "", "en")
+	_check(
+		exported.contains("## Act 1")
+		and exported.contains("## Act 3")
+		and not exported.contains("## Act 2")
+		and exported.contains("= Ivan arrives at the misty docks.\n= He spots a tail.")
+		and exported.contains("= Ivan unlocks the cipher vault.")
+		and exported.contains("# character:ivan # location:docks")
+		and exported.contains("# character:ivan # item:cipher_key"),
+		"export_project_fountain emits Act headings, = synopsis lines, and entity tag lines"
+	)
+
+	# 1. Cold import via ScriptImporter.parse_fountain.
+	var si_proj: Dictionary = ScriptImporterCls.parse_fountain(exported, "Fallback")
+	var si_ch: Dictionary = (si_proj["chapters"] as Array)[0]
+	var si_act_counts: Array[int] = _count_beats_per_act(si_ch)
+	var si_beats: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(si_proj, "")
+	var si_bs: Dictionary = (si_proj["script"] as Dictionary)["beat_scripts"]
+	var si_b0_body: String = (
+		str(ScreenplayModelCls.resolve_beat_content(si_beats[0], si_bs).get("script_body", ""))
+		if si_beats.size() >= 1 else ""
+	)
+	var si_b1_body: String = (
+		str(ScreenplayModelCls.resolve_beat_content(si_beats[1], si_bs).get("script_body", ""))
+		if si_beats.size() >= 2 else ""
+	)
+	var si_b0_tags: Dictionary = (
+		si_beats[0].get("entity_tags", {}) as Dictionary if si_beats.size() >= 1 else {}
+	)
+	var si_b1_tags: Dictionary = (
+		si_beats[1].get("entity_tags", {}) as Dictionary if si_beats.size() >= 2 else {}
+	)
+	_check(
+		si_beats.size() == 2
+		and si_act_counts == [1, 0, 1]
+		and int(si_beats[0].get("act", -1)) == 0
+		and int(si_beats[1].get("act", -1)) == 2
+		and str(si_beats[0].get("synopsis", "")) == "Ivan arrives at the misty docks.\nHe spots a tail."
+		and str(si_beats[1].get("synopsis", "")) == "Ivan unlocks the cipher vault."
+		and si_b0_body == "INT. DOCK - NIGHT\n\nIvan checks his watch."
+		and si_b1_body == "INT. VAULT - NIGHT\n\nThe lock clicks open."
+		and not si_b0_body.contains("= Ivan")
+		and (si_b0_tags.get("character_ids", []) as Array).size() == 1
+		and (si_b0_tags.get("location_ids", []) as Array).size() == 1
+		and (si_b1_tags.get("character_ids", []) as Array).size() == 1
+		and (si_b1_tags.get("item_ids", []) as Array).size() == 1
+		and EntityRegistryCls.get_entities(si_proj).size() == 3,
+		"ScriptImporter.parse_fountain restores acts, synopses, clean bodies, and entity tags"
+	)
+
+	# 2. Re-import into existing project via ScreenplayModel.apply_imported_script_to_project.
+	var sm_parsed: Dictionary = ScreenplayModelCls.parse_fountain_import(exported, "Fallback")
+	var target_proj: Dictionary = ProjectSchemaCls.create_game_project(
+		"existing_rt", "Existing", "Original"
+	)
+	var ex_ivan: Dictionary = EntityRegistryCls.create_entity(
+		target_proj, "character", "Ivan Petrov", "ivan"
+	)
+	var ex_docks: Dictionary = EntityRegistryCls.create_entity(
+		target_proj, "location", "Misty Docks", "docks"
+	)
+	var ex_ivan_id: String = str(ex_ivan.get("id", ""))
+	var ex_docks_id: String = str(ex_docks.get("id", ""))
+	var apply_res: Dictionary = ScreenplayModelCls.apply_imported_script_to_project(
+		target_proj, sm_parsed, "new_chapter", "ch_1"
+	)
+	var imp_ch: Dictionary = (target_proj["chapters"] as Array)[1]
+	var imp_ch_id: String = str(imp_ch.get("id", ""))
+	var imp_act_counts: Array[int] = _count_beats_per_act(imp_ch)
+	var imp_beats: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(target_proj, imp_ch_id)
+	var imp_bs: Dictionary = (target_proj["script"] as Dictionary)["beat_scripts"]
+	var imp_b0_body: String = (
+		str(ScreenplayModelCls.resolve_beat_content(imp_beats[0], imp_bs).get("script_body", ""))
+		if imp_beats.size() >= 1 else ""
+	)
+	var imp_b0_tags: Dictionary = (
+		imp_beats[0].get("entity_tags", {}) as Dictionary if imp_beats.size() >= 1 else {}
+	)
+	var imp_b1_tags: Dictionary = (
+		imp_beats[1].get("entity_tags", {}) as Dictionary if imp_beats.size() >= 2 else {}
+	)
+	_check(
+		bool(apply_res.get("ok", false))
+		and imp_beats.size() == 2
+		and imp_act_counts == [1, 0, 1]
+		and str(imp_beats[0].get("synopsis", "")) == "Ivan arrives at the misty docks.\nHe spots a tail."
+		and str(imp_beats[1].get("synopsis", "")) == "Ivan unlocks the cipher vault."
+		and imp_b0_body == "INT. DOCK - NIGHT\n\nIvan checks his watch."
+		and not imp_b0_body.contains("= Ivan")
+		and (imp_b0_tags.get("character_ids", []) as Array) == [ex_ivan_id]
+		and (imp_b0_tags.get("location_ids", []) as Array) == [ex_docks_id]
+		and (imp_b1_tags.get("character_ids", []) as Array) == [ex_ivan_id]
+		and (imp_b1_tags.get("item_ids", []) as Array).size() == 1
+		and EntityRegistryCls.get_entities(target_proj).size() == 3,
+		"apply_imported_script_to_project restores acts/synopses/tags without duplicating entities"
+	)
+
+
+func _test_markdown_roundtrip_synopses_acts_and_entity_tags() -> void:
+	var proj: Dictionary = ProjectSchemaCls.create_game_project(
+		"md_meta", "Harbor Markdown", "Chapter 1 - Harbor"
+	)
+	var ent_c: Dictionary = EntityRegistryCls.create_entity(proj, "character", "Ivan", "ivan")
+	var ent_l: Dictionary = EntityRegistryCls.create_entity(proj, "location", "Docks", "docks")
+	var ch0: Dictionary = (proj["chapters"] as Array)[0]
+	var cells: Dictionary = (ch0["matrix"] as Dictionary)["cells"]
+	var tags: Dictionary = EntityRegistryCls.make_empty_entity_tags()
+	(tags["character_ids"] as Array).append(str(ent_c.get("id", "")))
+	(tags["location_ids"] as Array).append(str(ent_l.get("id", "")))
+	cells["a0_r0_c0"] = {
+		"beat_uid": "b_1",
+		"seq_code": "0100",
+		"custom_title": "Dock Meeting",
+		"beat_ids": [],
+		"synopsis": "Ivan waits by the pier.",
+		"notes": "",
+		"entity_tags": tags
+	}
+	cells["a2_r0_c0"] = {
+		"beat_uid": "b_2",
+		"seq_code": "0200",
+		"custom_title": "Finale Escape",
+		"beat_ids": [],
+		"synopsis": "Ivan flees on the launch.",
+		"notes": "",
+		"entity_tags": tags.duplicate(true)
+	}
+	var bs: Dictionary = (proj["script"] as Dictionary)["beat_scripts"]
+	bs["ch_1::b_1"] = "INT. DOCK - NIGHT\n\nIvan checks his watch."
+	bs["ch_1::b_2"] = "EXT. HARBOR - DAWN\n\nThe launch pulls away."
+
+	var exported_md: String = ScreenplayModelCls.export_project_markdown(proj, "", "en")
+	_check(
+		exported_md.contains("### Act 1")
+		and exported_md.contains("### Act 3")
+		and not exported_md.contains("### Act 2")
+		and exported_md.contains("> Ivan waits by the pier.")
+		and exported_md.contains("# character:ivan # location:docks"),
+		"export_project_markdown emits ### Act N headings, synopses, and entity tags"
+	)
+
+	var md_proj: Dictionary = ScriptImporterCls.parse_markdown(exported_md, "Fallback")
+	var md_ch: Dictionary = (md_proj["chapters"] as Array)[0]
+	var md_act_counts: Array[int] = _count_beats_per_act(md_ch)
+	var md_beats: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(md_proj, "")
+	var md_b0_tags: Dictionary = (
+		md_beats[0].get("entity_tags", {}) as Dictionary if md_beats.size() >= 1 else {}
+	)
+	var md_b1_tags: Dictionary = (
+		md_beats[1].get("entity_tags", {}) as Dictionary if md_beats.size() >= 2 else {}
+	)
+	_check(
+		md_beats.size() == 2
+		and md_act_counts == [1, 0, 1]
+		and int(md_beats[0].get("act", -1)) == 0
+		and int(md_beats[1].get("act", -1)) == 2
+		and str(md_beats[0].get("synopsis", "")) == "Ivan waits by the pier."
+		and str(md_beats[1].get("synopsis", "")) == "Ivan flees on the launch."
+		and (md_b0_tags.get("character_ids", []) as Array).size() == 1
+		and (md_b0_tags.get("location_ids", []) as Array).size() == 1
+		and (md_b1_tags.get("character_ids", []) as Array).size() == 1
+		and (md_b1_tags.get("location_ids", []) as Array).size() == 1
+		and EntityRegistryCls.get_entities(md_proj).size() == 2,
+		"ScriptImporter.parse_markdown restores explicit acts, synopses, and entity tags"
+	)
+
+
+func _test_append_beats_expands_act_count_up_to_five() -> void:
+	var fountain_txt: String = "\n".join([
+		"Title: Five Acts",
+		"",
+		"# Chapter 1",
+		"",
+		"## Act 1",
+		"",
+		"SEQ. 0100 — Opening",
+		"= Opening synopsis.",
+		"",
+		"INT. HALL - DAY",
+		"",
+		"## Act 5",
+		"",
+		"SEQ. 0200 — Denouement",
+		"= Closing synopsis.",
+		"",
+		"EXT. GARDEN - DUSK"
+	])
+	var parsed: Dictionary = ScreenplayModelCls.parse_fountain_import(fountain_txt, "Fallback")
+	var proj: Dictionary = ProjectSchemaCls.create_game_project("five_acts", "Base", "Orig")
+	var res: Dictionary = ScreenplayModelCls.apply_imported_script_to_project(
+		proj, parsed, "new_chapter", "ch_1"
+	)
+	var imp_ch: Dictionary = (proj["chapters"] as Array)[1]
+	var imp_mat: Dictionary = imp_ch["matrix"]
+	var act_counts: Array[int] = _count_beats_per_act(imp_ch)
+	_check(
+		bool(res.get("ok", false))
+		and int(imp_mat.get("act_count", 0)) == 5
+		and act_counts == [1, 0, 0, 0, 1],
+		"_append_beats_to_chapter expands chapter act_count up to 5 for explicit Act 5 headings"
 	)
 
 

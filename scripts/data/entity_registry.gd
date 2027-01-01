@@ -368,6 +368,74 @@ static func resolve_entity_tags(entity_map: Dictionary, raw_tags: Variant) -> Di
 	}
 
 
+## Parses `# <type>:<slug>` tag lines, links or creates stub entities, and returns `entity_tags`.
+static func resolve_tag_lines_to_entity_tags(
+	project: Dictionary,
+	tag_lines: Array
+) -> Dictionary:
+	var result: Dictionary = make_empty_entity_tags()
+	if tag_lines.is_empty():
+		return result
+	var bible_var: Variant = project.get("bible")
+	if not (bible_var is Dictionary):
+		project["bible"] = {"entities": []}
+	var existing_by_type_slug: Dictionary = {}
+	for item_var: Variant in get_entities(project):
+		if not (item_var is Dictionary):
+			continue
+		var ent: Dictionary = item_var
+		var etype: String = str(ent.get("type", "")).strip_edges().to_lower()
+		var slug: String = sanitize_slug(str(ent.get("slug", "")))
+		if not etype.is_empty() and not slug.is_empty():
+			var lookup_key: String = "%s::%s" % [etype, slug]
+			if not existing_by_type_slug.has(lookup_key):
+				existing_by_type_slug[lookup_key] = ent
+	for raw_line_var: Variant in tag_lines:
+		var trimmed: String = str(raw_line_var).strip_edges()
+		if not trimmed.begins_with("#"):
+			continue
+		var parts: PackedStringArray = trimmed.split("#", false)
+		for raw_part: String in parts:
+			var token: String = raw_part.strip_edges()
+			var colon_idx: int = token.find(":")
+			if colon_idx <= 0 or colon_idx >= token.length() - 1:
+				continue
+			var etype: String = token.substr(0, colon_idx).strip_edges().to_lower()
+			if not ENTITY_TYPES.has(etype):
+				continue
+			var clean_slug: String = sanitize_slug(token.substr(colon_idx + 1).strip_edges())
+			if clean_slug.is_empty():
+				continue
+			var lookup_key: String = "%s::%s" % [etype, clean_slug]
+			var eid: String = ""
+			if existing_by_type_slug.has(lookup_key):
+				var ex_ent: Dictionary = existing_by_type_slug[lookup_key]
+				eid = str(ex_ent.get("id", "")).strip_edges()
+			else:
+				var stub_name: String = _humanize_slug(clean_slug)
+				var new_ent: Dictionary = create_entity(project, etype, stub_name, clean_slug)
+				existing_by_type_slug[lookup_key] = new_ent
+				eid = str(new_ent.get("id", "")).strip_edges()
+			if eid.is_empty():
+				continue
+			var tag_key: String = str(TYPE_TO_TAG_KEY.get(etype, "character_ids"))
+			var id_list: Array = result[tag_key]
+			if not id_list.has(eid):
+				id_list.append(eid)
+	return normalize_entity_tags(result)
+
+
+## Converts an underscore-delimited entity slug into a readable title-cased stub display name.
+static func _humanize_slug(slug: String) -> String:
+	var words: PackedStringArray = slug.split("_", false)
+	var out: PackedStringArray = PackedStringArray()
+	for word: String in words:
+		if word.is_empty():
+			continue
+		out.append(word.substr(0, 1).to_upper() + word.substr(1))
+	return " ".join(out) if not out.is_empty() else slug
+
+
 ## Finds all beat cells across all chapters that reference `entity_id`.
 static func find_referencing_beats(project: Dictionary, entity_id: String) -> Array[Dictionary]:
 	var refs: Array[Dictionary] = []
