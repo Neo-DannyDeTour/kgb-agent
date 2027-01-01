@@ -380,9 +380,7 @@ static func _format_fdx_paragraph(
 	match ttype:
 		"scene_heading":
 			fdx_type = "Scene Heading"
-			var sn: Dictionary = _split_fountain_scene_number(text)
-			text = str(sn.get("heading", text))
-			var scene_num: String = str(sn.get("number", ""))
+			var scene_num: String = str(tok.get("scene_number", "")).strip_edges()
 			if not scene_num.is_empty():
 				extra_attrs += " Number=\"%s\"" % _escape_xml(scene_num)
 		"character": fdx_type = "Character"
@@ -419,39 +417,6 @@ static func _format_fdx_script_note(text: String, indent: String) -> String:
 		"%s<Paragraph Type=\"General\"><ScriptNote>"
 		+ "<Paragraph><Text>%s</Text></Paragraph></ScriptNote></Paragraph>"
 	) % [indent, _escape_xml(text)]
-
-
-## Splits a trailing Fountain `#scene_number#` suffix from a scene heading line.
-static func _split_fountain_scene_number(text: String) -> Dictionary:
-	var trimmed: String = text.strip_edges()
-	if not trimmed.ends_with("#") or trimmed.length() < 4:
-		return {"heading": text, "number": ""}
-	var open_idx: int = trimmed.rfind("#", trimmed.length() - 2)
-	if open_idx <= 0 or open_idx >= trimmed.length() - 2:
-		return {"heading": text, "number": ""}
-	var before_ch: String = trimmed.substr(open_idx - 1, 1)
-	if before_ch != " " and before_ch != "\t":
-		return {"heading": text, "number": ""}
-	var num: String = trimmed.substr(open_idx + 1, trimmed.length() - open_idx - 2).strip_edges()
-	if num.is_empty():
-		return {"heading": text, "number": ""}
-	for i: int in range(num.length()):
-		var c: String = num.substr(i, 1)
-		if not (_is_alnum(c) or c == "-" or c == "." or c == "_"):
-			return {"heading": text, "number": ""}
-	return {"heading": trimmed.substr(0, open_idx).strip_edges(), "number": num}
-
-
-## Returns true if single-character `ch` is an ASCII letter or digit.
-static func _is_alnum(ch: String) -> bool:
-	if ch.is_empty():
-		return false
-	var code: int = ch.unicode_at(0)
-	return (
-		(code >= 48 and code <= 57)
-		or (code >= 65 and code <= 90)
-		or (code >= 97 and code <= 122)
-	)
 
 
 ## Returns true if `line` is a `# <type>:<slug>` Game Bible entity tag line.

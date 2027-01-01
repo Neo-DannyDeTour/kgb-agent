@@ -214,6 +214,7 @@ static func parse_fountain_blocks(fountain_text: String) -> Array[Dictionary]:
 	var tokens: Array[Dictionary] = ScreenplayModelCls.parse_fountain_ast(fountain_text)
 	var current_speaker: String = ""
 	var current_paren: String = ""
+	var current_dual: bool = false
 	for tok: Dictionary in tokens:
 		var ttype: String = str(tok.get("type", "action"))
 		var text: String = str(tok.get("text", "")).strip_edges()
@@ -223,14 +224,28 @@ static func parse_fountain_blocks(fountain_text: String) -> Array[Dictionary]:
 			"blank":
 				current_speaker = ""
 				current_paren = ""
-			"seq_heading", "scene_heading", "transition":
+				current_dual = false
+			"seq_heading", "transition":
 				current_speaker = ""
 				current_paren = ""
+				current_dual = false
 				if not text.is_empty():
 					blocks.append({"type": ttype, "text": text})
+			"scene_heading":
+				current_speaker = ""
+				current_paren = ""
+				current_dual = false
+				if not text.is_empty():
+					var sh_blk: Dictionary = {
+						"type": "scene_heading",
+						"text": text,
+						"scene_number": str(tok.get("scene_number", ""))
+					}
+					blocks.append(sh_blk)
 			"synopsis":
 				current_speaker = ""
 				current_paren = ""
+				current_dual = false
 				var syn_raw: String = str(tok.get("raw", "")).strip_edges()
 				blocks.append({"type": "note", "text": syn_raw if not syn_raw.is_empty() else text})
 			"note":
@@ -239,20 +254,29 @@ static func parse_fountain_blocks(fountain_text: String) -> Array[Dictionary]:
 			"character":
 				current_speaker = text
 				current_paren = ""
+				current_dual = bool(tok.get("dual", false))
 				if not text.is_empty():
-					blocks.append({"type": "character", "text": text})
+					blocks.append({"type": "character", "text": text, "dual": current_dual})
 			"parenthetical":
 				if not text.is_empty():
 					current_paren = (
 						text if current_paren.is_empty() else current_paren + " " + text
 					)
-					blocks.append({"type": "parenthetical", "character": current_speaker, "text": text})
+					var p_dual: bool = current_dual or bool(tok.get("dual", false))
+					blocks.append({
+						"type": "parenthetical",
+						"character": current_speaker,
+						"text": text,
+						"dual": p_dual
+					})
 			"dialogue":
 				if not text.is_empty():
+					var d_dual: bool = current_dual or bool(tok.get("dual", false))
 					var dlg_blk: Dictionary = {
 						"type": "dialogue",
 						"character": current_speaker,
-						"text": text
+						"text": text,
+						"dual": d_dual
 					}
 					if not current_paren.is_empty():
 						dlg_blk["parenthetical"] = current_paren

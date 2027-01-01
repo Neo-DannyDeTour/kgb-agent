@@ -407,12 +407,12 @@ func _test_screenplay_csv_matches_engine_line_ids() -> void:
 	_check(
 		sp_csv.begins_with(
 			"seq_code,beat_uid,chapter,chapter_num,act,beat_ids,"
-			+ "block_type,character,parenthetical,text,synopsis,entity_tags,line_id,locale\r\n"
+			+ "block_type,character,parenthetical,text,synopsis,entity_tags,line_id,locale,dual,scene_number\r\n"
 		)
-		and sp_csv.contains("b_1_1,ru\r\n")
-		and sp_csv.contains("b_1_2,ru\r\n")
-		and sp_csv.contains("b_1_3,ru\r\n")
-		and sp_csv.contains("b_2_1,ru\r\n")
+		and sp_csv.contains("b_1_1,ru,false,\r\n")
+		and sp_csv.contains("b_1_2,ru,false,\r\n")
+		and sp_csv.contains("b_1_3,ru,false,\r\n")
+		and sp_csv.contains("b_2_1,ru,false,\r\n")
 		and yarn_txt.contains("#line:b_1_2") and yarn_txt.contains("#line:b_2_1"),
 		"ScreenplayModel.export_project_csv includes line_id and locale matching engine exporters"
 	)
