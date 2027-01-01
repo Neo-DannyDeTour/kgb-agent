@@ -6,6 +6,7 @@ const UpdateInstallerCls = preload("res://scripts/data/update_installer.gd")
 
 var _passed: int = 0
 var _failed: int = 0
+var _async_started: bool = false
 
 
 func _check(cond: bool, msg: String) -> void:
@@ -24,6 +25,21 @@ func _initialize() -> void:
 	_test_sha256_parsing_and_verification()
 	_test_zip_safe_extraction_and_zipslip()
 	_test_helper_scripts_and_install_dir()
+
+
+func _process(_delta: float) -> bool:
+	if not _async_started:
+		_async_started = true
+		_run_async_tests()
+	return false
+
+
+func _run_async_tests() -> void:
+	await _test_async_verify_extract_order_and_latency()
+	await _test_async_checksum_mismatch()
+	await _test_async_zipslip_failure()
+	await _test_async_cancel_safety_and_unique_staging()
+	await _test_exit_tree_reaps_active_tasks()
 	print("Auto-updater tests: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
@@ -338,3 +354,283 @@ func _test_helper_scripts_and_install_dir() -> void:
 		not bool(preflight.get("ok", true)) and str(preflight.get("reason", "")) == "editor_mode",
 		"can_self_update blocks self-update when running inside Godot Editor/headless"
 	)
+
+
+func _wait_until(predicate: Callable, max_frames: int = 600) -> bool:
+	for _i: int in range(max_frames):
+		if bool(predicate.call()):
+			return true
+		await process_frame
+	return bool(predicate.call())
+
+
+func _make_multi_mb_zip(zip_path: String, megabytes: int) -> void:
+	var chunk: PackedByteArray = PackedByteArray()
+	chunk.resize(65536)
+	var state: int = 1337
+	for i: int in range(chunk.size()):
+		state = (state * 1103515245 + 12345) & 0x7fffffff
+		chunk[i] = (state >> 16) & 0xff
+	var packer: ZIPPacker = ZIPPacker.new()
+	packer.open(zip_path)
+	var blocks_per_mb: int = 16
+	for mb: int in range(megabytes):
+		packer.start_file("payload/blob_%02d.bin" % mb)
+		for b: int in range(blocks_per_mb):
+			chunk[0] = (mb * 17 + b) & 0xff
+			packer.write_file(chunk)
+		packer.close_file()
+	packer.close()
+
+
+func _make_installer() -> UpdateInstaller:
+	var installer: UpdateInstaller = UpdateInstallerCls.new()
+	root.add_child(installer)
+	return installer
+
+
+func _free_installer(installer: UpdateInstaller) -> void:
+	if installer.get_parent() != null:
+		installer.get_parent().remove_child(installer)
+	installer.free()
+
+
+func _test_async_verify_extract_order_and_latency() -> void:
+	var tmp_root: String = ProjectSettings.globalize_path("user://test_auto_updater_async_mb")
+	UpdateInstallerCls.remove_dir_recursive(tmp_root)
+	var staging_dir: String = tmp_root.path_join("stage_1")
+	DirAccess.make_dir_recursive_absolute(staging_dir)
+	var zip_path: String = staging_dir.path_join("KGB_Agent-v1.4.0-linux-x86_64.zip")
+	_make_multi_mb_zip(zip_path, 4)
+	var expected_sha: String = FileAccess.get_sha256(zip_path)
+
+	var installer: UpdateInstaller = _make_installer()
+	var stages: Array[String] = []
+	var fail_info: Dictionary = {"code": "", "detail": ""}
+	installer.progress_changed.connect(func(stage: String, _pct: float) -> void:
+		stages.append(stage)
+	)
+	installer.update_failed.connect(func(code: String, detail: String) -> void:
+		fail_info["code"] = code
+		fail_info["detail"] = detail
+	)
+
+	installer._stage = UpdateInstallerCls.Stage.DOWNLOADING_ARCHIVE
+	installer._staging_dir = staging_dir
+	installer._zip_path = zip_path
+	installer._expected_sha256 = expected_sha
+	installer._asset_name = "KGB_Agent-v1.4.0-linux-x86_64.zip"
+
+	var t0: int = Time.get_ticks_usec()
+	installer._handle_archive_completed(HTTPRequest.RESULT_SUCCESS, 200)
+	var dispatch_ms: float = float(Time.get_ticks_usec() - t0) / 1000.0
+
+	_check(
+		dispatch_ms < 50.0,
+		"_handle_archive_completed returns non-blockingly (%.2f ms)" % dispatch_ms
+	)
+	_check(
+		stages.size() == 1 and stages[0] == "verifying",
+		"verifying stage emitted before worker extraction begins"
+	)
+
+	var finished: bool = await _wait_until(func() -> bool:
+		return not str(fail_info.get("code", "")).is_empty()
+	)
+	_check(finished, "async verify+extract completes within timeout")
+	_check(
+		stages.size() == 2 and stages[0] == "verifying" and stages[1] == "extracting",
+		"progress_changed emits verifying then extracting in order"
+	)
+	_check(
+		str(fail_info.get("code", "")) == "invalid_archive",
+		"missing OS payload marker emits invalid_archive error code"
+	)
+
+	var cleaned: bool = await _wait_until(func() -> bool:
+		return (
+			not DirAccess.dir_exists_absolute(staging_dir)
+			and installer._active_task_ids.is_empty()
+		)
+	)
+	_check(cleaned, "failed install cleans staging dir in background and reaps worker tasks")
+	_free_installer(installer)
+	UpdateInstallerCls.remove_dir_recursive(tmp_root)
+
+
+func _test_async_checksum_mismatch() -> void:
+	var tmp_root: String = ProjectSettings.globalize_path("user://test_auto_updater_async_sha")
+	UpdateInstallerCls.remove_dir_recursive(tmp_root)
+	var staging_dir: String = tmp_root.path_join("stage_sha")
+	DirAccess.make_dir_recursive_absolute(staging_dir)
+	var zip_path: String = staging_dir.path_join("bad_hash.zip")
+	var f: FileAccess = FileAccess.open(zip_path, FileAccess.WRITE)
+	f.store_string("corrupted-release-archive")
+	f.close()
+
+	var installer: UpdateInstaller = _make_installer()
+	var stages: Array[String] = []
+	var fail_info: Dictionary = {"code": "", "detail": ""}
+	installer.progress_changed.connect(func(stage: String, _pct: float) -> void:
+		stages.append(stage)
+	)
+	installer.update_failed.connect(func(code: String, detail: String) -> void:
+		fail_info["code"] = code
+		fail_info["detail"] = detail
+	)
+
+	installer._stage = UpdateInstallerCls.Stage.DOWNLOADING_ARCHIVE
+	installer._staging_dir = staging_dir
+	installer._zip_path = zip_path
+	installer._expected_sha256 = "0".repeat(64)
+	installer._asset_name = "bad_hash.zip"
+	installer._handle_archive_completed(HTTPRequest.RESULT_SUCCESS, 200)
+
+	var finished: bool = await _wait_until(func() -> bool:
+		return not str(fail_info.get("code", "")).is_empty()
+	)
+	_check(
+		finished
+		and str(fail_info.get("code", "")) == "checksum_mismatch"
+		and str(fail_info.get("detail", "")) == "bad_hash.zip"
+		and stages.size() == 1
+		and stages[0] == "verifying",
+		"async checksum mismatch emits checksum_mismatch without entering extracting"
+	)
+	var cleaned: bool = await _wait_until(func() -> bool:
+		return not DirAccess.dir_exists_absolute(staging_dir)
+	)
+	_check(cleaned, "checksum mismatch cleans staging directory in background")
+	_free_installer(installer)
+	UpdateInstallerCls.remove_dir_recursive(tmp_root)
+
+
+func _test_async_zipslip_failure() -> void:
+	var tmp_root: String = ProjectSettings.globalize_path("user://test_auto_updater_async_slip")
+	UpdateInstallerCls.remove_dir_recursive(tmp_root)
+	var staging_dir: String = tmp_root.path_join("stage_slip")
+	DirAccess.make_dir_recursive_absolute(staging_dir)
+	var zip_path: String = staging_dir.path_join("evil.zip")
+	var packer: ZIPPacker = ZIPPacker.new()
+	packer.open(zip_path)
+	packer.start_file("../escape.txt")
+	packer.write_file("pwn".to_utf8_buffer())
+	packer.close_file()
+	packer.close()
+
+	var installer: UpdateInstaller = _make_installer()
+	var stages: Array[String] = []
+	var fail_info: Dictionary = {"code": "", "detail": ""}
+	installer.progress_changed.connect(func(stage: String, _pct: float) -> void:
+		stages.append(stage)
+	)
+	installer.update_failed.connect(func(code: String, detail: String) -> void:
+		fail_info["code"] = code
+		fail_info["detail"] = detail
+	)
+
+	installer._stage = UpdateInstallerCls.Stage.DOWNLOADING_ARCHIVE
+	installer._staging_dir = staging_dir
+	installer._zip_path = zip_path
+	installer._expected_sha256 = FileAccess.get_sha256(zip_path)
+	installer._asset_name = "evil.zip"
+	installer._handle_archive_completed(HTTPRequest.RESULT_SUCCESS, 200)
+
+	var finished: bool = await _wait_until(func() -> bool:
+		return not str(fail_info.get("code", "")).is_empty()
+	)
+	_check(
+		finished
+		and str(fail_info.get("code", "")) == "extract_failed"
+		and str(fail_info.get("detail", "")) == "unsafe_zip_path"
+		and stages.size() == 2
+		and stages[0] == "verifying"
+		and stages[1] == "extracting",
+		"async ZipSlip archive emits extract_failed with unsafe_zip_path detail"
+	)
+	var cleaned: bool = await _wait_until(func() -> bool:
+		return not DirAccess.dir_exists_absolute(staging_dir)
+	)
+	_check(cleaned, "ZipSlip failure cleans staging directory in background")
+	_free_installer(installer)
+	UpdateInstallerCls.remove_dir_recursive(tmp_root)
+
+
+func _test_async_cancel_safety_and_unique_staging() -> void:
+	var installer: UpdateInstaller = _make_installer()
+	var dir_a: String = installer._prepare_unique_staging_dir("1.4.0")
+	var dir_b: String = installer._prepare_unique_staging_dir("1.4.0")
+	_check(
+		dir_a != dir_b and not dir_a.is_empty() and not dir_b.is_empty(),
+		"start_update staging paths are unique across attempts"
+	)
+
+	var tmp_root: String = ProjectSettings.globalize_path("user://test_auto_updater_async_cancel")
+	UpdateInstallerCls.remove_dir_recursive(tmp_root)
+	var staging_dir: String = tmp_root.path_join("stage_cancel")
+	DirAccess.make_dir_recursive_absolute(staging_dir)
+	var zip_path: String = staging_dir.path_join("cancel.zip")
+	_make_multi_mb_zip(zip_path, 4)
+
+	var stages: Array[String] = []
+	var fail_count: Array[int] = [0]
+	installer.progress_changed.connect(func(stage: String, _pct: float) -> void:
+		stages.append(stage)
+	)
+	installer.update_failed.connect(func(_code: String, _detail: String) -> void:
+		fail_count[0] += 1
+	)
+
+	installer._stage = UpdateInstallerCls.Stage.DOWNLOADING_ARCHIVE
+	installer._staging_dir = staging_dir
+	installer._zip_path = zip_path
+	installer._expected_sha256 = FileAccess.get_sha256(zip_path)
+	installer._asset_name = "cancel.zip"
+	installer._handle_archive_completed(HTTPRequest.RESULT_SUCCESS, 200)
+
+	var t0: int = Time.get_ticks_usec()
+	installer.cancel()
+	var cancel_ms: float = float(Time.get_ticks_usec() - t0) / 1000.0
+	_check(
+		cancel_ms < 50.0 and not installer.is_busy(),
+		"cancel() returns non-blockingly (%.2f ms) and resets busy state" % cancel_ms
+	)
+
+	var settled: bool = await _wait_until(func() -> bool:
+		return (
+			not DirAccess.dir_exists_absolute(staging_dir)
+			and installer._active_task_ids.is_empty()
+		)
+	)
+	_check(
+		settled and stages.size() == 1 and stages[0] == "verifying" and fail_count[0] == 0,
+		"cancel suppresses stale extracting/failure callbacks and cleans staging dir"
+	)
+	_free_installer(installer)
+	UpdateInstallerCls.remove_dir_recursive(tmp_root)
+
+
+func _test_exit_tree_reaps_active_tasks() -> void:
+	var tmp_root: String = ProjectSettings.globalize_path("user://test_auto_updater_async_exit")
+	UpdateInstallerCls.remove_dir_recursive(tmp_root)
+	var staging_dir: String = tmp_root.path_join("stage_exit")
+	DirAccess.make_dir_recursive_absolute(staging_dir)
+	var zip_path: String = staging_dir.path_join("exit.zip")
+	_make_multi_mb_zip(zip_path, 2)
+
+	var installer: UpdateInstaller = _make_installer()
+	installer._stage = UpdateInstallerCls.Stage.DOWNLOADING_ARCHIVE
+	installer._staging_dir = staging_dir
+	installer._zip_path = zip_path
+	installer._expected_sha256 = FileAccess.get_sha256(zip_path)
+	installer._asset_name = "exit.zip"
+	installer._handle_archive_completed(HTTPRequest.RESULT_SUCCESS, 200)
+
+	root.remove_child(installer)
+	_check(
+		installer._active_task_ids.is_empty(),
+		"_exit_tree reaps all active WorkerThreadPool tasks on teardown"
+	)
+	installer.free()
+	await process_frame
+	UpdateInstallerCls.remove_dir_recursive(tmp_root)
