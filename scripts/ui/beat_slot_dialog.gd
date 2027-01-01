@@ -389,6 +389,7 @@ static func delete_active_chapter(project: Dictionary) -> Dictionary:
 		if chapters[i] is Dictionary:
 			ScreenplayModelCls.reconcile_chapter_seqs(chapters[i], project)
 	ProjectSchemaCls.prune_orphaned_beat_scripts(project)
+	ProjectSchemaCls.prune_orphaned_beat_links(project)
 	var next_var: Variant = chapters[clampi(idx, 0, chapters.size() - 1)]
 	var next_id: String = "ch_1"
 	if next_var is Dictionary:

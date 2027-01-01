@@ -349,6 +349,7 @@ static func normalize_project(raw: Dictionary) -> Dictionary:
 			ScreenplayModelCls.ensure_chapter_seq_codes(ch_var, out, shared_state)
 	_unify_beat_notes_and_scripts(out)
 	prune_orphaned_beat_scripts(out)
+	prune_orphaned_beat_links(out)
 	return out
 
 
@@ -748,6 +749,167 @@ static func _collect_chapter_live_script_keys(ch: Dictionary, live_keys: Diction
 				var b_uid: String = str(card.get("beat_uid", "")).strip_edges()
 				if not b_uid.is_empty():
 					live_keys[make_script_key(ch_id, b_uid)] = true
+
+
+## Removes outgoing links whose target no longer resolves to any filled cell or Beat Bank card.
+static func prune_orphaned_beat_links(project: Dictionary) -> int:
+	var chapters_var: Variant = project.get("chapters")
+	if not (chapters_var is Array):
+		return 0
+	var chapters: Array = chapters_var
+	var targets: Dictionary = {
+		"composites": {},
+		"uids": {},
+		"uids_lower": {},
+		"chapter_seqs": {},
+		"seqs": {},
+		"seqs_lower": {},
+		"legacy": {}
+	}
+	for ch_var: Variant in chapters:
+		if ch_var is Dictionary:
+			_collect_chapter_live_link_targets(ch_var, targets)
+	var pruned_total: int = 0
+	for ch_var: Variant in chapters:
+		if not (ch_var is Dictionary):
+			continue
+		var ch: Dictionary = ch_var
+		var ch_id: String = str(ch.get("id", "")).strip_edges()
+		var mat_var: Variant = ch.get("matrix")
+		if mat_var is Dictionary:
+			var cells_var: Variant = (mat_var as Dictionary).get("cells")
+			if cells_var is Dictionary:
+				for c_var: Variant in (cells_var as Dictionary).values():
+					if c_var is Dictionary:
+						pruned_total += _prune_beat_dict_links(c_var, ch_id, targets)
+		var bank_var: Variant = ch.get("beat_bank")
+		if bank_var is Array:
+			for card_var: Variant in (bank_var as Array):
+				if card_var is Dictionary:
+					pruned_total += _prune_beat_dict_links(card_var, ch_id, targets)
+	return pruned_total
+
+
+## Records live link target keys from filled matrix cells and Beat Bank cards in one chapter.
+static func _collect_chapter_live_link_targets(ch: Dictionary, targets: Dictionary) -> void:
+	var ch_id: String = str(ch.get("id", "")).strip_edges()
+	var mat_var: Variant = ch.get("matrix")
+	if mat_var is Dictionary:
+		var cells_var: Variant = (mat_var as Dictionary).get("cells")
+		if cells_var is Dictionary:
+			var cells: Dictionary = cells_var
+			for coord: String in ScreenplayModelCls.get_sorted_filled_coords(ch):
+				var c_var: Variant = cells.get(coord)
+				if c_var is Dictionary:
+					_record_live_beat_link_targets(c_var, ch_id, targets)
+	var bank_var: Variant = ch.get("beat_bank")
+	if bank_var is Array:
+		for card_var: Variant in (bank_var as Array):
+			if card_var is Dictionary:
+				_record_live_beat_link_targets(card_var, ch_id, targets)
+
+
+## Adds canonical, shorthand, SEQ, and legacy target keys for a single live beat dictionary.
+static func _record_live_beat_link_targets(
+	beat_dict: Dictionary,
+	ch_id: String,
+	targets: Dictionary
+) -> void:
+	var composites: Dictionary = targets["composites"]
+	var uids: Dictionary = targets["uids"]
+	var uids_lower: Dictionary = targets["uids_lower"]
+	var chapter_seqs: Dictionary = targets["chapter_seqs"]
+	var seqs: Dictionary = targets["seqs"]
+	var seqs_lower: Dictionary = targets["seqs_lower"]
+	var legacy: Dictionary = targets["legacy"]
+	var b_uid: String = str(beat_dict.get("beat_uid", "")).strip_edges()
+	var seq_code: String = str(beat_dict.get("seq_code", "")).strip_edges()
+	if not b_uid.is_empty():
+		uids[b_uid] = true
+		uids_lower[b_uid.to_lower()] = true
+		uids_lower[_sanitize_legacy_token(b_uid, "b_0")] = true
+		if not ch_id.is_empty():
+			composites[make_script_key(ch_id, b_uid)] = true
+		legacy["beat_%s" % b_uid.to_lower()] = true
+		legacy["beat_%s" % _sanitize_legacy_token(b_uid, "b_0")] = true
+	if not seq_code.is_empty():
+		seqs[seq_code] = true
+		seqs_lower[seq_code.to_lower()] = true
+		seqs_lower[_sanitize_legacy_token(seq_code, "0000")] = true
+		if not ch_id.is_empty():
+			chapter_seqs[make_script_key(ch_id, seq_code)] = true
+	if not seq_code.is_empty() and not b_uid.is_empty():
+		legacy["seq_%s_%s" % [seq_code.to_lower(), b_uid.to_lower()]] = true
+		legacy["seq_%s_%s" % [
+			_sanitize_legacy_token(seq_code, "0000"),
+			_sanitize_legacy_token(b_uid, "b_0")
+		]] = true
+
+
+## Returns true if `target` resolves to any live beat in `targets`.
+static func _is_live_link_target(
+	target: String,
+	source_ch_id: String,
+	targets: Dictionary
+) -> bool:
+	var clean: String = target.strip_edges()
+	if clean.is_empty():
+		return false
+	var composites: Dictionary = targets["composites"]
+	var uids: Dictionary = targets["uids"]
+	var uids_lower: Dictionary = targets["uids_lower"]
+	var chapter_seqs: Dictionary = targets["chapter_seqs"]
+	var seqs: Dictionary = targets["seqs"]
+	var seqs_lower: Dictionary = targets["seqs_lower"]
+	var legacy: Dictionary = targets["legacy"]
+	if clean.contains("::"):
+		return composites.has(clean) or chapter_seqs.has(clean)
+	if not source_ch_id.is_empty():
+		var local_key: String = make_script_key(source_ch_id, clean)
+		if composites.has(local_key) or chapter_seqs.has(local_key):
+			return true
+	if uids.has(clean) or seqs.has(clean):
+		return true
+	var lower_clean: String = clean.to_lower()
+	if legacy.has(lower_clean):
+		return true
+	if lower_clean.begins_with("seq_"):
+		var rest: String = lower_clean.substr(4)
+		var b_idx: int = rest.rfind("_b_")
+		if b_idx > 0:
+			var seq_part: String = rest.substr(0, b_idx)
+			var uid_part: String = rest.substr(b_idx + 1)
+			return seqs_lower.has(seq_part) and uids_lower.has(uid_part)
+	return false
+
+
+## Filters dangling link entries out of one beat dictionary and returns the pruned count.
+static func _prune_beat_dict_links(
+	beat_dict: Dictionary,
+	source_ch_id: String,
+	targets: Dictionary
+) -> int:
+	var links_var: Variant = beat_dict.get("links")
+	if not (links_var is Array):
+		return 0
+	var links_arr: Array = links_var
+	if links_arr.is_empty():
+		return 0
+	var kept: Array[Dictionary] = []
+	var pruned: int = 0
+	for item_var: Variant in links_arr:
+		if not (item_var is Dictionary):
+			pruned += 1
+			continue
+		var item: Dictionary = item_var
+		var target: String = str(item.get("target", "")).strip_edges()
+		if _is_live_link_target(target, source_ch_id, targets):
+			kept.append(item)
+		else:
+			pruned += 1
+	if pruned > 0:
+		beat_dict["links"] = kept
+	return pruned
 
 
 ## Counts total filled beat cells across all chapters in `project`.

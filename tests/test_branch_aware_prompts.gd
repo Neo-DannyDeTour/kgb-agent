@@ -306,9 +306,9 @@ func _test_prompt_builder_beats_block() -> void:
 	)
 	_check(
 		block.contains("-> Branch: \"Force the hatch\" [if has_crowbar] => SEQ. 0130 (Side Tunnel)")
-		and block.contains("-> Branch: \"Take the service shaft\" [if has_key] => ch_2::b_5")
+		and not block.contains("ch_2::b_5")
 		and block.contains(expected_b1),
-		"PromptBuilder._format_beats_block renders outgoing branch labels, conditions, and targets"
+		"PromptBuilder._format_beats_block renders resolved branch targets and omits unresolved keys"
 	)
 
 	var empty_mods: Array[String] = []

@@ -334,7 +334,7 @@ static func _resolve_beat_links(
 						"condition": str(link_d.get("condition", "")).strip_edges(),
 						"is_implicit": false
 					})
-		if resolved.is_empty() and raw_links.is_empty() and idx + 1 < beats_out.size():
+		if resolved.is_empty() and idx + 1 < beats_out.size():
 			var next_b: Dictionary = beats_out[idx + 1]
 			resolved.append({
 				"target_beat_uid": str(next_b.get("beat_uid", "")),
