@@ -80,6 +80,8 @@ var _suppress_ui_events: bool = false
 var _mega_offsets: Dictionary = {}
 var _focused_card_ch_id: String = ""
 var _focused_card_id: String = ""
+var _focused_group_ch_id: String = ""
+var _focused_group_id: String = ""
 
 ## Cached chapter ID -> frame PanelContainer mapping in Mega-Board mode.
 var _mega_frames: Dictionary = {}
@@ -156,6 +158,9 @@ var _pending_card_save: bool = false
 
 ## Project ID associated with pending debounced card changes.
 var _pending_card_project_id: String = ""
+
+## History label used when flushing pending debounced card or group nudges.
+var _pending_nudge_history_label: String = "Ref Board: Move Card"
 
 ## True when structural changes occurred while this tab was hidden.
 var _structure_dirty: bool = false
@@ -351,7 +356,9 @@ func handle_shortcut_action(action_name: StringName) -> bool:
 		&"save": _handle_save_shortcut()
 		&"new_item":
 			_has_pending_add_pos = false
-			_image_dialog.popup_centered()
+			FocusLifecycleCls.open_modal(
+				_image_dialog, _image_dialog.get_line_edit(), _canvas
+			)
 		&"zoom_in": _canvas.zoom_in()
 		&"zoom_out": _canvas.zoom_out()
 		&"zoom_reset": _canvas.reset_zoom()
@@ -360,6 +367,7 @@ func handle_shortcut_action(action_name: StringName) -> bool:
 		&"cancel_or_clear":
 			if (
 				not _focused_card_id.is_empty()
+				or not _focused_group_id.is_empty()
 				or not _selected_cards.is_empty()
 				or not _selected_groups.is_empty()
 			):
@@ -379,35 +387,47 @@ func _handle_save_shortcut() -> void:
 	_save_project("")
 
 
-## Deletes all selected groups (boxes only) and selected/focused [RefImageCard] nodes.
+## Deletes all selected/focused groups (boxes only) and selected/focused [RefImageCard] nodes.
 func _delete_selected_items() -> bool:
-	var deleted_any: bool = false
-	var grp_keys: Array = _selected_groups.keys()
-	for gk_var: Variant in grp_keys:
-		var ginfo_var: Variant = _selected_groups.get(gk_var)
-		if ginfo_var is Dictionary:
-			var ginfo: Dictionary = ginfo_var
-			if _remove_group_data_and_node(
-				str(ginfo.get("ch_id", "")), str(ginfo.get("group_id", ""))
-			):
-				deleted_any = true
+	var group_targets: Array[Dictionary] = _collect_selected_group_targets()
 	var card_targets: Array[Dictionary] = _collect_selected_card_targets()
 	if (
 		card_targets.is_empty()
+		and group_targets.is_empty()
 		and not _focused_card_id.is_empty()
 		and not _focused_card_ch_id.is_empty()
 	):
 		card_targets.append({"ch_id": _focused_card_ch_id, "card_id": _focused_card_id})
-	var deleting_keys: Dictionary = {}
+	elif (
+		group_targets.is_empty()
+		and card_targets.is_empty()
+		and not _focused_group_id.is_empty()
+		and not _focused_group_ch_id.is_empty()
+	):
+		group_targets.append({"ch_id": _focused_group_ch_id, "group_id": _focused_group_id})
+	var deleting_group_keys: Dictionary = {}
+	for g_target: Dictionary in group_targets:
+		var ch_id: String = str(g_target.get("ch_id", ""))
+		var g_id: String = str(g_target.get("group_id", ""))
+		deleting_group_keys[_make_sel_key(ch_id, g_id)] = true
+	var deleting_card_keys: Dictionary = {}
 	for target: Dictionary in card_targets:
 		var ch_id: String = str(target.get("ch_id", ""))
 		var c_id: String = str(target.get("card_id", ""))
-		deleting_keys[_make_sel_key(ch_id, c_id)] = true
-	var restore_target: Control = (
-		_pick_card_delete_focus_target(deleting_keys)
-		if not deleting_keys.is_empty() and _is_focus_within_card_keys(deleting_keys)
-		else null
-	)
+		deleting_card_keys[_make_sel_key(ch_id, c_id)] = true
+	var restore_target: Control = null
+	if not deleting_group_keys.is_empty() and _is_focus_within_group_keys(deleting_group_keys):
+		restore_target = _pick_group_delete_focus_target(
+			deleting_group_keys, deleting_card_keys
+		)
+	elif not deleting_card_keys.is_empty() and _is_focus_within_card_keys(deleting_card_keys):
+		restore_target = _pick_card_delete_focus_target(deleting_card_keys)
+	var deleted_any: bool = false
+	for g_target: Dictionary in group_targets:
+		if _remove_group_data_and_node(
+			str(g_target.get("ch_id", "")), str(g_target.get("group_id", ""))
+		):
+			deleted_any = true
 	for target: Dictionary in card_targets:
 		var ch_id: String = str(target.get("ch_id", ""))
 		var c_id: String = str(target.get("card_id", ""))
@@ -475,6 +495,8 @@ func _duplicate_selected_cards() -> bool:
 		return false
 	_selected_groups.clear()
 	_selected_cards = new_selection
+	_focused_group_ch_id = ""
+	_focused_group_id = ""
 	_focused_card_ch_id = last_ch_id
 	_focused_card_id = last_card_id
 	_save_project("Ref Board: Duplicate Card(s)")
@@ -560,9 +582,14 @@ func _group_selected_cards() -> bool:
 	_selected_groups[_make_sel_key(target_ch_id, box.group_id)] = {
 		"ch_id": target_ch_id, "group_id": box.group_id
 	}
+	_focused_card_ch_id = ""
+	_focused_card_id = ""
+	_focused_group_ch_id = target_ch_id
+	_focused_group_id = box.group_id
 	_sync_selection_visuals()
 	_empty_hint.visible = false
 	_save_project("Ref Board: Create Group")
+	FocusLifecycleCls.focus_control(box)
 	return true
 
 
@@ -938,8 +965,11 @@ func _spawn_single_group(ch_id: String, d: Dictionary, origin: Vector2) -> RefGr
 	box.setup(ch_id, d, origin, Callable(_canvas, &"get_zoom"))
 	box.group_moved.connect(_on_group_moved.bind(ch_id))
 	box.group_changed.connect(_on_group_changed.bind(ch_id))
+	box.group_nudged.connect(_on_group_nudged.bind(ch_id))
 	box.group_deleted.connect(_on_group_deleted.bind(ch_id))
 	box.group_selected.connect(_on_group_selected.bind(ch_id))
+	box.group_focused.connect(_on_group_focused.bind(ch_id))
+	box.group_context_menu_requested.connect(_on_group_context_menu_requested.bind(ch_id))
 	_canvas.get_world_node().add_child(box)
 	_groups_by_key[_make_sel_key(ch_id, box.group_id)] = box
 	return box
@@ -1275,19 +1305,37 @@ func _save_project(history_label: String) -> void:
 	DataStore.save_project(pid, _project, history_label, "ref_board")
 
 
-## Clears pending debounced card nudge save state and stops `_card_save_timer`.
+## Clears pending debounced card/group nudge save state and stops `_card_save_timer`.
 func _cancel_pending_card_save() -> void:
 	_pending_card_save = false
 	_pending_card_project_id = ""
+	_pending_nudge_history_label = "Ref Board: Move Card"
+	_active_drag_group_key = ""
+	_active_drag_group_card_keys.clear()
 	if _card_save_timer != null:
 		_card_save_timer.stop()
 
 
-## Flushes any debounced card nudge/resize changes to disk immediately.
+## Schedules a debounced project save for rapid keyboard card or group nudges/resizes.
+func _schedule_debounced_board_save(history_label: String) -> void:
+	var pid: String = DataStore.active_project_id
+	if pid.is_empty() or _project.is_empty():
+		return
+	_pending_card_save = true
+	_pending_card_project_id = pid
+	_pending_nudge_history_label = history_label
+	if _card_save_timer != null and is_inside_tree():
+		_card_save_timer.start()
+	else:
+		_flush_pending_card_save()
+
+
+## Flushes any debounced card/group nudge/resize changes to disk immediately.
 func _flush_pending_card_save() -> void:
 	if not _pending_card_save:
 		return
 	var pid: String = _pending_card_project_id
+	var history_label: String = _pending_nudge_history_label
 	_cancel_pending_card_save()
 	if _pending_view_project_id.is_empty() or _pending_view_project_id == pid:
 		_pending_view_save = false
@@ -1298,7 +1346,7 @@ func _flush_pending_card_save() -> void:
 		pid = DataStore.active_project_id
 	if pid.is_empty() or _project.is_empty():
 		return
-	DataStore.save_project(pid, _project, "Ref Board: Move Card", "ref_board")
+	DataStore.save_project(pid, _project, history_label, "ref_board")
 
 
 ## Flushes any debounced pan/zoom view state to disk immediately.
@@ -1399,13 +1447,15 @@ func _make_sel_key(ch_id: String, item_id: String) -> String:
 	return "%s::%s" % [ch_id, item_id]
 
 
-## Clears card/note/group selections and focused card state, refreshing borders.
+## Clears card/note/group selections and focused item state, refreshing borders.
 func _clear_selection() -> void:
 	_selected_cards.clear()
 	_selected_notes.clear()
 	_selected_groups.clear()
 	_focused_card_ch_id = ""
 	_focused_card_id = ""
+	_focused_group_ch_id = ""
+	_focused_group_id = ""
 	_sync_selection_visuals()
 
 
@@ -1460,6 +1510,16 @@ func _collect_selected_note_targets() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for key_var: Variant in _selected_notes.keys():
 		var info_var: Variant = _selected_notes.get(key_var)
+		if info_var is Dictionary:
+			out.append(info_var)
+	return out
+
+
+## Returns all currently selected group target dictionaries (`{ch_id, group_id}`).
+func _collect_selected_group_targets() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for key_var: Variant in _selected_groups.keys():
+		var info_var: Variant = _selected_groups.get(key_var)
 		if info_var is Dictionary:
 			out.append(info_var)
 	return out
@@ -1557,6 +1617,8 @@ func _on_canvas_marquee_selected(world_rect: Rect2, additive: bool, toggle: bool
 		_selected_groups.clear()
 		_focused_card_ch_id = ""
 		_focused_card_id = ""
+		_focused_group_ch_id = ""
+		_focused_group_id = ""
 	if world_rect.size == Vector2.ZERO:
 		_sync_selection_visuals()
 		return
@@ -1599,7 +1661,10 @@ func _on_canvas_context_menu(screen_pos: Vector2, world_pos: Vector2) -> void:
 	var has_groupable: bool = sel_count > 0
 	var has_cards: bool = not _selected_cards.is_empty()
 	var has_any_sel: bool = (
-		has_groupable or not _selected_groups.is_empty() or not _focused_card_id.is_empty()
+		has_groupable
+		or not _selected_groups.is_empty()
+		or not _focused_card_id.is_empty()
+		or not _focused_group_id.is_empty()
 	)
 	_context_menu.add_item(Loc.t("ref_ctx_add_images"), ContextCmd.ADD_IMAGES)
 	_context_menu.add_item(Loc.t("ref_ctx_paste"), ContextCmd.PASTE_CLIPBOARD)
@@ -1645,8 +1710,22 @@ func _on_canvas_context_menu(screen_pos: Vector2, world_pos: Vector2) -> void:
 func _on_card_context_menu_requested(
 	card_id: String, world_pos: Vector2, ch_id: String
 ) -> void:
+	_focused_group_ch_id = ""
+	_focused_group_id = ""
 	_focused_card_ch_id = ch_id
 	_focused_card_id = card_id
+	var screen_pos: Vector2 = _canvas.world_to_screen(world_pos)
+	_on_canvas_context_menu(screen_pos, world_pos)
+
+
+## Opens the canvas context menu anchored to a keyboard-focused [RefGroupBox].
+func _on_group_context_menu_requested(
+	group_id: String, world_pos: Vector2, ch_id: String
+) -> void:
+	_focused_card_ch_id = ""
+	_focused_card_id = ""
+	_focused_group_ch_id = ch_id
+	_focused_group_id = group_id
 	var screen_pos: Vector2 = _canvas.world_to_screen(world_pos)
 	_on_canvas_context_menu(screen_pos, world_pos)
 
@@ -1732,15 +1811,7 @@ func _on_card_changed(ch_id: String, card_id: String, pos: Vector2, sz: Vector2)
 ## Syncs nudged/resized card geometry immediately and debounces project persistence.
 func _on_card_nudged(ch_id: String, card_id: String, pos: Vector2, sz: Vector2) -> void:
 	_sync_card_and_selection_geometry(ch_id, card_id, pos, sz)
-	var pid: String = DataStore.active_project_id
-	if pid.is_empty() or _project.is_empty():
-		return
-	_pending_card_save = true
-	_pending_card_project_id = pid
-	if _card_save_timer != null and is_inside_tree():
-		_card_save_timer.start()
-	else:
-		_flush_pending_card_save()
+	_schedule_debounced_board_save("Ref Board: Move Card")
 
 
 ## Writes world position and size back to the matching chapter image dictionary.
@@ -1816,7 +1887,19 @@ func _on_group_selected(group_id: String, shift_held: bool, ctrl_held: bool, ch_
 		_selected_notes.clear()
 		_selected_groups.clear()
 		_selected_groups[key] = {"ch_id": ch_id, "group_id": group_id}
+	_focused_card_ch_id = ""
+	_focused_card_id = ""
+	_focused_group_ch_id = ch_id if _selected_groups.has(key) else ""
+	_focused_group_id = group_id if _selected_groups.has(key) else ""
 	_sync_selection_visuals()
+
+
+## Records the most recently focused [RefGroupBox] for keyboard actions.
+func _on_group_focused(group_id: String, ch_id: String) -> void:
+	_focused_card_ch_id = ""
+	_focused_card_id = ""
+	_focused_group_ch_id = ch_id
+	_focused_group_id = group_id
 
 
 ## Moves all explicit member and contained cards in unison during a [RefGroupBox] header drag.
@@ -1854,16 +1937,18 @@ func _on_group_moved(group_id: String, world_delta: Vector2, ch_id: String) -> v
 				card.position += world_delta
 
 
-## Persists edited [RefGroupBox] metadata/geometry and any cards dragged with it.
-func _on_group_changed(group_id: String, _data: Dictionary, ch_id: String) -> void:
+## Syncs a [RefGroupBox] dictionary and any member/contained cards dragged with it.
+func _sync_group_and_dragged_cards(
+	group_id: String, ch_id: String, clear_drag_state: bool
+) -> bool:
 	var gkey: String = _make_sel_key(ch_id, group_id)
 	var grp_var: Variant = _groups_by_key.get(gkey)
 	if not (grp_var is RefGroupBoxCls):
-		return
+		return false
 	var grp: RefGroupBoxCls = grp_var
 	var ch: Dictionary = _find_chapter(ch_id)
 	if ch.is_empty():
-		return
+		return false
 	var origin: Vector2 = _get_mega_offset(ch_id) if _all_chapters_mode else Vector2.ZERO
 	var serialized: Dictionary = grp.to_data(origin)
 	var rb: Dictionary = _get_ref_board(ch)
@@ -1884,20 +1969,138 @@ func _on_group_changed(group_id: String, _data: Dictionary, ch_id: String) -> vo
 					_sync_card_dict_geometry(
 						card.chapter_id, card.card_id, card.position, card.size
 					)
-		_active_drag_group_key = ""
-		_active_drag_group_card_keys.clear()
-	_save_project("Ref Board: Update Group")
+		if clear_drag_state:
+			_active_drag_group_key = ""
+			_active_drag_group_card_keys.clear()
+	return true
 
 
-## Deletes a [RefGroupBox] only, preserving all cards inside it.
+## Persists edited [RefGroupBox] metadata/geometry and any cards dragged with it.
+func _on_group_changed(group_id: String, _data: Dictionary, ch_id: String) -> void:
+	if _sync_group_and_dragged_cards(group_id, ch_id, true):
+		_save_project("Ref Board: Update Group")
+
+
+## Syncs keyboard-nudged/resized [RefGroupBox] geometry immediately and debounces persistence.
+func _on_group_nudged(group_id: String, _data: Dictionary, ch_id: String) -> void:
+	if not _sync_group_and_dragged_cards(group_id, ch_id, false):
+		return
+	_schedule_debounced_board_save("Ref Board: Update Group")
+
+
+## Deletes a [RefGroupBox] only, preserving all cards inside it, and restores focus.
 func _on_group_deleted(group_id: String, ch_id: String) -> void:
+	var deleting_keys: Dictionary = {_make_sel_key(ch_id, group_id): true}
+	var restore_target: Control = (
+		_pick_group_delete_focus_target(deleting_keys, {})
+		if _is_focus_within_group_keys(deleting_keys)
+		else null
+	)
 	if _remove_group_data_and_node(ch_id, group_id):
 		_save_project("Ref Board: Delete Group")
+		if restore_target != null:
+			FocusLifecycleCls.focus_control(restore_target)
+
+
+## Returns true if current keyboard focus or tracked focused group is among `deleting_keys`.
+func _is_focus_within_group_keys(deleting_keys: Dictionary) -> bool:
+	var vp: Viewport = get_viewport()
+	var owner: Control = vp.gui_get_focus_owner() if vp != null else null
+	if owner != null and is_instance_valid(owner):
+		for key_var: Variant in deleting_keys.keys():
+			var grp_var: Variant = _groups_by_key.get(key_var)
+			if grp_var is RefGroupBoxCls:
+				var grp: RefGroupBoxCls = grp_var
+				if is_instance_valid(grp) and (owner == grp or grp.is_ancestor_of(owner)):
+					return true
+	var focused_key: String = _make_sel_key(_focused_group_ch_id, _focused_group_id)
+	return not _focused_group_id.is_empty() and deleting_keys.has(focused_key)
+
+
+## Picks an adjacent remaining [RefGroupBox], remaining [RefImageCard], or `_canvas` after delete.
+func _pick_group_delete_focus_target(
+	deleting_group_keys: Dictionary, deleting_card_keys: Dictionary
+) -> Control:
+	var world: Control = _canvas.get_world_node()
+	var groups: Array[RefGroupBoxCls] = []
+	var cards: Array[RefImageCardCls] = []
+	for child: Node in world.get_children():
+		if child is RefGroupBoxCls:
+			var grp: RefGroupBoxCls = child
+			if is_instance_valid(grp) and not grp.is_queued_for_deletion():
+				groups.append(grp)
+		elif child is RefImageCardCls:
+			var card: RefImageCardCls = child
+			if is_instance_valid(card) and not card.is_queued_for_deletion():
+				cards.append(card)
+	var vp: Viewport = get_viewport()
+	var owner: Control = vp.gui_get_focus_owner() if vp != null else null
+	var focused_key: String = _make_sel_key(_focused_group_ch_id, _focused_group_id)
+	var anchor_idx: int = _find_group_focus_anchor(groups, owner, focused_key, deleting_group_keys)
+	var next_grp: Control = _pick_remaining_group(groups, anchor_idx, deleting_group_keys)
+	if next_grp != null:
+		return next_grp
+	for c: RefImageCardCls in cards:
+		var ck: String = _make_sel_key(c.chapter_id, c.card_id)
+		if not deleting_card_keys.has(ck):
+			return c
+	return _canvas
+
+
+## Resolves the anchor index in `groups` corresponding to the focused or deleted group.
+func _find_group_focus_anchor(
+	groups: Array[RefGroupBoxCls],
+	owner: Control,
+	focused_key: String,
+	deleting_group_keys: Dictionary
+) -> int:
+	var anchor_idx: int = -1
+	for i: int in range(groups.size()):
+		var g: RefGroupBoxCls = groups[i]
+		if owner != null and is_instance_valid(owner) and (owner == g or g.is_ancestor_of(owner)):
+			return i
+		if anchor_idx < 0 and not _focused_group_id.is_empty():
+			if _make_sel_key(g.chapter_id, g.group_id) == focused_key:
+				anchor_idx = i
+	if anchor_idx >= 0:
+		return anchor_idx
+	for i: int in range(groups.size()):
+		var gk: String = _make_sel_key(groups[i].chapter_id, groups[i].group_id)
+		if deleting_group_keys.has(gk):
+			return i
+	return -1
+
+
+## Picks the nearest surviving [RefGroupBox] after or before `anchor_idx`, or `null`.
+func _pick_remaining_group(
+	groups: Array[RefGroupBoxCls], anchor_idx: int, deleting_group_keys: Dictionary
+) -> Control:
+	if anchor_idx >= 0:
+		for i: int in range(anchor_idx + 1, groups.size()):
+			var gk_next: String = _make_sel_key(groups[i].chapter_id, groups[i].group_id)
+			if not deleting_group_keys.has(gk_next):
+				return groups[i]
+		for i: int in range(anchor_idx - 1, -1, -1):
+			var gk_prev: String = _make_sel_key(groups[i].chapter_id, groups[i].group_id)
+			if not deleting_group_keys.has(gk_prev):
+				return groups[i]
+	else:
+		for g: RefGroupBoxCls in groups:
+			var gk_any: String = _make_sel_key(g.chapter_id, g.group_id)
+			if not deleting_group_keys.has(gk_any):
+				return g
+	return null
 
 
 ## Removes a group box dictionary and its live node without deleting any cards.
 func _remove_group_data_and_node(ch_id: String, group_id: String) -> bool:
+	if _focused_group_ch_id == ch_id and _focused_group_id == group_id:
+		_focused_group_ch_id = ""
+		_focused_group_id = ""
 	var gkey: String = _make_sel_key(ch_id, group_id)
+	if _active_drag_group_key == gkey:
+		_active_drag_group_key = ""
+		_active_drag_group_card_keys.clear()
 	_selected_groups.erase(gkey)
 	var removed_data: bool = false
 	var ch: Dictionary = _find_chapter(ch_id)
@@ -1929,6 +2132,8 @@ func _remove_group_data_and_node(ch_id: String, group_id: String) -> bool:
 
 ## Records the most recently focused reference image card for keyboard actions.
 func _on_card_focused(card_id: String, ch_id: String) -> void:
+	_focused_group_ch_id = ""
+	_focused_group_id = ""
 	_focused_card_ch_id = ch_id
 	_focused_card_id = card_id
 

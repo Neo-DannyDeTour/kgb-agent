@@ -3,6 +3,7 @@ extends SceneTree
 
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 const RefCanvasCls = preload("res://scripts/ui/ref_canvas.gd")
+const ThemeBuilderCls = preload("res://scripts/ui/theme_builder.gd")
 
 var _started: bool = false
 var _passes: int = 0
@@ -26,6 +27,9 @@ func _run_async_suite() -> void:
 	await _test_duplicate_and_delete_focus_restoration()
 	await _test_arrow_nudge_burst_debounced_save()
 	await _test_nudge_debounce_lifecycle_flush_and_cancel()
+	await _test_group_box_focus_selection_and_title_edit()
+	await _test_group_create_nudge_resize_and_delete_focus()
+	await _test_group_nudge_burst_debounced_save()
 	print("=== Ref Board Keyboard Summary: %d passed, %d failed ===" % [_passes, _failures])
 	quit(0 if _failures == 0 else 1)
 
@@ -576,5 +580,328 @@ func _test_nudge_debounce_lifecycle_flush_and_cancel() -> void:
 	)
 
 	ev_bus.disconnect(&"project_saved", on_saved)
+	_destroy_saved_tab(ctx)
+	await process_frame
+
+
+func _create_tab_with_cards_and_groups(card_specs: Array, group_specs: Array) -> Dictionary:
+	var ctx: Dictionary = _create_tab_with_cards(card_specs)
+	var tab: Control = ctx["tab"] as Control
+	var ch0: Dictionary = ctx["ch0"]
+	var rb: Dictionary = ch0["ref_board"]
+	rb["groups"] = group_specs
+	tab.call(&"_rebuild_canvas", true)
+	return ctx
+
+
+func _get_saved_group_pos(ds: Node, pid: String, group_id: String) -> Vector2:
+	var reloaded: Dictionary = ds.call(&"load_project", pid) as Dictionary
+	var chs: Array = reloaded.get("chapters", []) as Array
+	if chs.is_empty():
+		return Vector2(-1.0, -1.0)
+	var ch0: Dictionary = chs[0] as Dictionary
+	var rb: Dictionary = ch0.get("ref_board", {}) as Dictionary
+	var groups: Array = rb.get("groups", []) as Array
+	for item_var: Variant in groups:
+		if item_var is Dictionary:
+			var d: Dictionary = item_var
+			if str(d.get("id", "")) == group_id:
+				var p: Array = d.get("pos", [-1.0, -1.0]) as Array
+				if p.size() >= 2:
+					return Vector2(float(p[0]), float(p[1]))
+	return Vector2(-1.0, -1.0)
+
+
+func _test_group_box_focus_selection_and_title_edit() -> void:
+	var ctx: Dictionary = _create_tab_with_cards_and_groups(
+		[],
+		[
+			{
+				"id": "grp_1",
+				"title": "Mood",
+				"pos": [40.0, 50.0],
+				"size": [320.0, 220.0],
+				"color": "#4D8BFF",
+				"member_ids": []
+			},
+			{
+				"id": "grp_2",
+				"title": "Lighting",
+				"pos": [420.0, 50.0],
+				"size": [320.0, 220.0],
+				"color": "#34D399",
+				"member_ids": []
+			}
+		]
+	)
+	await process_frame
+	var tab: Control = ctx["tab"] as Control
+	var grps_map: Dictionary = tab.get(&"_groups_by_key") as Dictionary
+	var g1: Control = grps_map.get("ch_1::grp_1") as Control
+	var g2: Control = grps_map.get("ch_1::grp_2") as Control
+	var menu: PopupMenu = tab.get(&"_context_menu") as PopupMenu
+
+	_check(
+		g1.focus_mode == Control.FOCUS_ALL
+		and g1.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+		"RefGroupBox has FOCUS_ALL and keeps MOUSE_FILTER_IGNORE after setup()"
+	)
+
+	g1.grab_focus()
+	var sb_focus: StyleBox = g1.get_theme_stylebox(&"panel")
+	_check(
+		g1.has_focus() and sb_focus is StyleBoxFlat
+		and (sb_focus as StyleBoxFlat).border_width_left == 2
+		and (sb_focus as StyleBoxFlat).border_color.is_equal_approx(ThemeBuilderCls.ACCENT),
+		"Focusing RefGroupBox applies 2px ACCENT focus border"
+	)
+
+	g1._gui_input(_make_key_event(KEY_SPACE, true, false, false, false))
+	var sel_grps: Dictionary = tab.get(&"_selected_groups") as Dictionary
+	_check(
+		sel_grps.has("ch_1::grp_1") and bool(g1.get(&"is_selected")),
+		"Space on focused RefGroupBox selects it in _selected_groups"
+	)
+
+	g1._gui_input(_make_key_event(KEY_SPACE, true, false, false, true))
+	_check(
+		sel_grps.has("ch_1::grp_1"),
+		"Space key echo on RefGroupBox does not toggle selection"
+	)
+
+	g1._gui_input(_make_key_event(KEY_SPACE, true, false, false, false))
+	_check(
+		not sel_grps.has("ch_1::grp_1") and not bool(g1.get(&"is_selected")),
+		"Second Space press toggles RefGroupBox selection back off"
+	)
+
+	g1._gui_input(_make_key_event(KEY_SPACE, true, true, false, false))
+	g2.grab_focus()
+	g2._gui_input(_make_key_event(KEY_SPACE, true, true, false, false))
+	_check(
+		sel_grps.size() == 2 and sel_grps.has("ch_1::grp_1") and sel_grps.has("ch_1::grp_2"),
+		"Shift+Space adds multiple focused RefGroupBox items into _selected_groups"
+	)
+
+	g1.grab_focus()
+	g1._gui_input(_make_key_event(KEY_ENTER, true, false, false, false))
+	var title_edit: LineEdit = g1.call(&"get_title_edit") as LineEdit
+	_check(
+		title_edit != null and root.gui_get_focus_owner() == title_edit,
+		"Pressing Enter on focused RefGroupBox focuses _title_edit"
+	)
+
+	title_edit.text = "Renamed Group"
+	title_edit.text_submitted.emit(title_edit.text)
+	_check(
+		str(g1.get(&"title_text")) == "Renamed Group" and root.gui_get_focus_owner() == g1,
+		"Submitting _title_edit commits title and returns focus to parent RefGroupBox"
+	)
+
+	g1._gui_input(_make_key_event(KEY_F10, true, true, false, false))
+	var del_idx: int = menu.get_item_index(4)
+	_check(
+		menu.item_count >= 6 and not menu.is_item_disabled(del_idx),
+		"Shift+F10 on focused RefGroupBox opens context menu with Delete enabled"
+	)
+	menu.hide()
+
+	_destroy_tab(ctx)
+	await process_frame
+
+
+func _test_group_create_nudge_resize_and_delete_focus() -> void:
+	var ctx: Dictionary = _create_tab_with_cards([
+		{"id": "img_1", "path": "", "label": "A", "x": 100.0, "y": 100.0, "w": 200.0, "h": 150.0}
+	])
+	await process_frame
+	var tab: Control = ctx["tab"] as Control
+	var ch0: Dictionary = ctx["ch0"]
+	var canvas: Control = tab.get(&"_canvas") as Control
+	var cards_map: Dictionary = tab.get(&"_cards_by_key") as Dictionary
+	var c1: Control = cards_map.get("ch_1::img_1") as Control
+
+	# Press C on selected card -> creates group and moves focus to new RefGroupBox.
+	c1.grab_focus()
+	c1._gui_input(_make_key_event(KEY_SPACE, true, false, false, false))
+	tab._unhandled_input(_make_key_event(KEY_C, true, false, false, false))
+	await process_frame
+	var grps_map: Dictionary = tab.get(&"_groups_by_key") as Dictionary
+	var created_box: Control = null
+	for g_var: Variant in grps_map.values():
+		created_box = g_var as Control
+	_check(
+		created_box != null and root.gui_get_focus_owner() == created_box,
+		"Pressing C with selected card focuses the newly created RefGroupBox"
+	)
+
+	# Arrow nudge moves both RefGroupBox and member card, updating _project immediately.
+	var box_pos_before: Vector2 = created_box.position
+	var card_pos_before: Vector2 = c1.position
+	created_box._gui_input(_make_key_event(KEY_RIGHT, true, false, false, false))
+	created_box._gui_input(_make_key_event(KEY_DOWN, true, false, false, false))
+	var rb: Dictionary = ch0["ref_board"]
+	var imgs: Array = rb["images"]
+	var d0: Dictionary = imgs[0]
+	_check(
+		created_box.position.is_equal_approx(box_pos_before + Vector2(16.0, 16.0))
+		and c1.position.is_equal_approx(card_pos_before + Vector2(16.0, 16.0))
+		and is_equal_approx(float(d0.get("x", 0.0)), 116.0)
+		and is_equal_approx(float(d0.get("y", 0.0)), 116.0),
+		"Arrow nudge on focused RefGroupBox moves and syncs group box and member card"
+	)
+
+	# Shift+Arrow resizes RefGroupBox and clamps at MIN_WIDTH / MIN_HEIGHT.
+	var sz_before: Vector2 = created_box.size
+	created_box._gui_input(_make_key_event(KEY_RIGHT, true, true, false, false))
+	created_box._gui_input(_make_key_event(KEY_DOWN, true, true, false, false))
+	var grew_ok: bool = created_box.size.is_equal_approx(sz_before + Vector2(16.0, 16.0))
+	for _i: int in range(40):
+		created_box._gui_input(_make_key_event(KEY_LEFT, true, true, false, false))
+		created_box._gui_input(_make_key_event(KEY_UP, true, true, false, false))
+	_check(
+		grew_ok and is_equal_approx(created_box.size.x, 160.0)
+		and is_equal_approx(created_box.size.y, 100.0),
+		"Shift+Arrow resizes RefGroupBox and clamps at MIN_WIDTH and MIN_HEIGHT"
+	)
+
+	# Ctrl+N (new_item) opens _image_dialog via FocusLifecycle and restores focus on close.
+	var img_dialog: FileDialog = tab.get(&"_image_dialog") as FileDialog
+	created_box.grab_focus()
+	var new_handled: bool = bool(tab.call(&"handle_shortcut_action", &"new_item"))
+	await process_frame
+	var opened_ok: bool = new_handled and img_dialog.visible
+	img_dialog.hide()
+	await process_frame
+	_check(
+		opened_ok and root.gui_get_focus_owner() == created_box,
+		"handle_shortcut_action(new_item) opens _image_dialog and restores focus on close"
+	)
+
+	# Spawn a second group so deleting group 1 via _del_btn moves focus to group 2.
+	var g2_data: Dictionary = {
+		"id": "grp_second",
+		"title": "Second",
+		"pos": [450.0, 100.0],
+		"size": [240.0, 160.0],
+		"color": "#F59E0B",
+		"member_ids": []
+	}
+	var groups_arr: Array = rb["groups"]
+	groups_arr.append(g2_data)
+	var g2: Control = tab.call(&"_spawn_single_group", "ch_1", g2_data, Vector2.ZERO) as Control
+	var del_btn: Button = created_box.call(&"get_delete_button") as Button
+	del_btn.grab_focus()
+	del_btn.pressed.emit()
+	await process_frame
+	_check(
+		root.gui_get_focus_owner() == g2,
+		"Deleting focused RefGroupBox via _del_btn moves focus to adjacent remaining group"
+	)
+
+	# Deleting last group via KEY_DELETE moves focus to remaining card (preserving card).
+	g2._gui_input(_make_key_event(KEY_DELETE, true, false, false, false))
+	await process_frame
+	_check(
+		root.gui_get_focus_owner() == c1 and cards_map.has("ch_1::img_1"),
+		"Deleting last RefGroupBox via Delete moves focus to remaining card and preserves it"
+	)
+
+	# Deleting sole group when no cards remain moves focus to _canvas.
+	tab.call(&"_on_card_deleted", "ch_1", "img_1")
+	await process_frame
+	var g3_data: Dictionary = {
+		"id": "grp_solo",
+		"title": "Solo",
+		"pos": [80.0, 80.0],
+		"size": [240.0, 160.0],
+		"color": "#A78BFA",
+		"member_ids": []
+	}
+	groups_arr.append(g3_data)
+	var g3: Control = tab.call(&"_spawn_single_group", "ch_1", g3_data, Vector2.ZERO) as Control
+	g3.grab_focus()
+	var del_sel_ok: bool = bool(tab.call(&"_delete_selected_items"))
+	await process_frame
+	_check(
+		del_sel_ok and root.gui_get_focus_owner() == canvas,
+		"Deleting sole focused RefGroupBox with no cards restores focus to _canvas"
+	)
+
+	_destroy_tab(ctx)
+	await process_frame
+
+
+func _test_group_nudge_burst_debounced_save() -> void:
+	var icon_path: String = ProjectSettings.globalize_path("res://icon.png")
+	var ctx: Dictionary = _create_saved_tab_with_cards([
+		{
+			"id": "img_1",
+			"path": icon_path,
+			"label": "A",
+			"x": 100.0,
+			"y": 100.0,
+			"w": 200.0,
+			"h": 150.0
+		}
+	])
+	await process_frame
+	var tab: Control = ctx["tab"] as Control
+	var ds: Node = ctx["ds"] as Node
+	var ev_bus: Node = ctx["ev_bus"] as Node
+	var pid: String = str(ctx["pid"])
+	var cards_map: Dictionary = tab.get(&"_cards_by_key") as Dictionary
+	var c1: Control = cards_map.get("ch_1::img_1") as Control
+	var timer: Timer = tab.get(&"_card_save_timer") as Timer
+	var hist_mgr: RefCounted = ds.get(&"history") as RefCounted
+
+	c1.grab_focus()
+	c1._gui_input(_make_key_event(KEY_SPACE, true, false, false, false))
+	tab._unhandled_input(_make_key_event(KEY_C, true, false, false, false))
+	await process_frame
+	var grps_map: Dictionary = tab.get(&"_groups_by_key") as Dictionary
+	var grp: Control = null
+	for g_var: Variant in grps_map.values():
+		grp = g_var as Control
+	var grp_id: String = str(grp.get(&"group_id"))
+	var grp_x_before: float = grp.position.x
+	var seq_before: int = int(hist_mgr.get(&"_next_seq"))
+
+	var saved_count: Array[int] = [0]
+	var hist_count: Array[int] = [0]
+	var on_saved: Callable = func(saved_pid: String) -> void:
+		if saved_pid == pid:
+			saved_count[0] += 1
+	var on_hist: Callable = func(hist_pid: String) -> void:
+		if hist_pid == pid:
+			hist_count[0] += 1
+	ev_bus.connect(&"project_saved", on_saved)
+	ev_bus.connect(&"history_changed", on_hist)
+
+	grp.grab_focus()
+	for i: int in range(30):
+		grp._gui_input(_make_key_event(KEY_RIGHT, true, false, false, i > 0))
+
+	_check(
+		saved_count[0] == 0 and hist_count[0] == 0
+		and bool(tab.get(&"_pending_card_save")) and not timer.is_stopped(),
+		"30 rapid RefGroupBox KEY_RIGHT nudges emit 0 project_saved events and arm debounce timer"
+	)
+
+	await timer.timeout
+	await process_frame
+	var seq_after: int = int(hist_mgr.get(&"_next_seq"))
+	var saved_grp_pos: Vector2 = _get_saved_group_pos(ds, pid, grp_id)
+	var saved_card_x: float = _get_saved_card_x(ds, pid, "img_1")
+	_check(
+		saved_count[0] == 1 and hist_count[0] == 1 and (seq_after - seq_before) == 1
+		and not bool(tab.get(&"_pending_card_save"))
+		and is_equal_approx(saved_grp_pos.x, grp_x_before + 480.0)
+		and is_equal_approx(saved_card_x, 580.0),
+		"Group nudge debounce timeout persists 1 save and 1 undo snapshot with final geometry"
+	)
+
+	ev_bus.disconnect(&"project_saved", on_saved)
+	ev_bus.disconnect(&"history_changed", on_hist)
 	_destroy_saved_tab(ctx)
 	await process_frame

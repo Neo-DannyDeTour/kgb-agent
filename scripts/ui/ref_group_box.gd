@@ -14,6 +14,15 @@ signal group_deleted(group_id: String)
 ## Emitted when the user clicks the group header to select it.
 signal group_selected(group_id: String, shift_held: bool, ctrl_held: bool)
 
+## Emitted on keyboard arrow nudge or Shift+arrow resize when geometry changes.
+signal group_nudged(group_id: String, data: Dictionary)
+
+## Emitted when the user clicks or focuses this group box.
+signal group_focused(group_id: String)
+
+## Emitted when the user requests the context menu via keyboard on this group box.
+signal group_context_menu_requested(group_id: String, world_pos: Vector2)
+
 ## Preloaded theme builder for shared color tokens and flat StyleBoxes.
 const ThemeBuilderCls = preload("res://scripts/ui/theme_builder.gd")
 
@@ -45,6 +54,12 @@ const BODY_ALPHA: float = 0.13
 
 ## Alpha applied to the group box header strip fill.
 const HEADER_ALPHA: float = 0.40
+
+## World-space distance moved per arrow key press.
+const NUDGE_STEP: float = 16.0
+
+## World-space size delta per Shift+arrow key press.
+const RESIZE_STEP: float = 16.0
 
 ## Owning chapter ID for this group box.
 var chapter_id: String = ""
@@ -133,6 +148,11 @@ func setup(
 	member_ids = _parse_member_ids(data.get("member_ids"))
 	z_index = -1
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	focus_mode = Control.FOCUS_ALL
+	if not focus_entered.is_connected(_on_focus_changed):
+		focus_entered.connect(_on_focus_changed)
+	if not focus_exited.is_connected(_on_focus_changed):
+		focus_exited.connect(_on_focus_changed)
 	_build_ui()
 	var rel_pos: Vector2 = _parse_vec2(data.get("pos"), Vector2.ZERO)
 	var box_sz: Vector2 = _parse_vec2(data.get("size"), DEFAULT_SIZE)
@@ -350,11 +370,12 @@ func _apply_styles() -> void:
 		color_hex, Color.from_string(DEFAULT_COLOR_HEX, Color.WHITE)
 	)
 	var fill_col: Color = Color(base_col.r, base_col.g, base_col.b, BODY_ALPHA)
-	var border_col: Color = ThemeBuilderCls.ACCENT if is_selected else Color(
+	var highlighted: bool = is_selected or has_focus()
+	var border_col: Color = ThemeBuilderCls.ACCENT if highlighted else Color(
 		base_col.r, base_col.g, base_col.b, 0.78
 	)
 	var panel_box: StyleBoxFlat = ThemeBuilderCls.make_flat_box(fill_col, border_col, 6, 0, 0)
-	if is_selected:
+	if highlighted:
 		panel_box.border_width_left = 2
 		panel_box.border_width_top = 2
 		panel_box.border_width_right = 2
@@ -428,6 +449,67 @@ func _parse_member_ids(val: Variant) -> Array[String]:
 	return out
 
 
+## Handles keyboard selection, menu, nudging, Shift+arrow resizing, Enter, and Delete.
+func _gui_input(event: InputEvent) -> void:
+	if not (event is InputEventKey) or not has_focus():
+		return
+	var key_ev: InputEventKey = event
+	if not key_ev.pressed or key_ev.ctrl_pressed or key_ev.alt_pressed or key_ev.meta_pressed:
+		return
+	if key_ev.keycode == KEY_SPACE:
+		if not key_ev.echo:
+			group_selected.emit(group_id, key_ev.shift_pressed, not key_ev.shift_pressed)
+			group_focused.emit(group_id)
+		accept_event()
+		return
+	if key_ev.keycode == KEY_MENU or (key_ev.keycode == KEY_F10 and key_ev.shift_pressed):
+		if not key_ev.echo:
+			group_context_menu_requested.emit(group_id, position + size * 0.5)
+		accept_event()
+		return
+	var dir: Vector2 = _arrow_direction(key_ev.keycode)
+	if dir != Vector2.ZERO:
+		if key_ev.shift_pressed:
+			var new_w: float = maxf(MIN_WIDTH, size.x + dir.x * RESIZE_STEP)
+			var new_h: float = maxf(MIN_HEIGHT, size.y + dir.y * RESIZE_STEP)
+			size = Vector2(new_w, new_h)
+		else:
+			move_by_delta(dir * NUDGE_STEP)
+		group_nudged.emit(group_id, to_data())
+		accept_event()
+		return
+	if key_ev.keycode == KEY_ENTER or key_ev.keycode == KEY_KP_ENTER:
+		if not key_ev.echo and _title_edit != null:
+			_title_edit.grab_focus()
+			_title_edit.select_all()
+		accept_event()
+	elif key_ev.keycode == KEY_DELETE or key_ev.keycode == KEY_BACKSPACE:
+		if not key_ev.echo:
+			_on_delete_pressed()
+		accept_event()
+
+
+## Returns unit arrow direction for arrow keycodes, or [constant Vector2.ZERO].
+func _arrow_direction(keycode: Key) -> Vector2:
+	match keycode:
+		KEY_LEFT:
+			return Vector2.LEFT
+		KEY_RIGHT:
+			return Vector2.RIGHT
+		KEY_UP:
+			return Vector2.UP
+		KEY_DOWN:
+			return Vector2.DOWN
+	return Vector2.ZERO
+
+
+## Refreshes border styling and notifies board when keyboard focus changes.
+func _on_focus_changed() -> void:
+	_apply_styles()
+	if has_focus():
+		group_focused.emit(group_id)
+
+
 ## Handles left-mouse header dragging and selection clicks.
 func _on_header_gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
@@ -438,6 +520,8 @@ func _on_header_gui_input(event: InputEvent) -> void:
 			if Input.is_key_pressed(KEY_SPACE):
 				return
 			group_selected.emit(group_id, mb.shift_pressed, mb.ctrl_pressed or mb.meta_pressed)
+			grab_focus()
+			group_focused.emit(group_id)
 			_is_dragging = true
 			_gesture_dirty = false
 			_drag_start_mouse = get_global_mouse_position()
@@ -467,6 +551,8 @@ func _on_resize_gui_input(event: InputEvent) -> void:
 			if Input.is_key_pressed(KEY_SPACE):
 				return
 			group_selected.emit(group_id, mb.shift_pressed, mb.ctrl_pressed or mb.meta_pressed)
+			grab_focus()
+			group_focused.emit(group_id)
 			_is_resizing = true
 			_gesture_dirty = false
 			_drag_start_mouse = get_global_mouse_position()
@@ -511,11 +597,11 @@ func _on_draw_resize_grip() -> void:
 		)
 
 
-## Commits edited title text on Enter and releases focus.
+## Commits edited title text on Enter and returns keyboard focus to this group box.
 func _on_title_submitted(new_text: String) -> void:
 	set_group_title(new_text, true)
-	if _title_edit != null:
-		_title_edit.release_focus()
+	if is_inside_tree():
+		grab_focus()
 
 
 ## Commits edited title text when focus leaves the header [LineEdit].
