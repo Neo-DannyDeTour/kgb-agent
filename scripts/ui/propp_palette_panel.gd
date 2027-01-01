@@ -51,6 +51,7 @@ const FUNC_SEARCH_DEBOUNCE_SEC: float = 0.12
 
 ## Explicit preloads (acyclic).
 const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
 const FormSubmitHelperCls = preload("res://scripts/ui/form_submit_helper.gd")
 const ParserCls = preload("res://scripts/ui/propp_formula_parser.gd")
 
@@ -86,6 +87,7 @@ var _tale_by_afanasyev: Dictionary = {}
 var _tale_title_entries: Array[Dictionary] = []
 var _tale_key_by_meta_id: Dictionary = {}
 var _tale_meta_id_by_key: Dictionary = {}
+var _tale_display_by_key: Dictionary = {}
 var _afanasyev_regex: RegEx = null
 
 var _palette_hdr: Label = null
@@ -94,6 +96,9 @@ var _palette_grid: GridContainer = null
 var _inspector_hdr: Label = null
 var _subtype_flow: HFlowContainer = null
 var _preview_rich: RichTextLabel = null
+var _tale_chips_box: VBoxContainer = null
+var _tale_chips_hdr: Label = null
+var _tale_chips_flow: HFlowContainer = null
 var _add_formula_btn: Button = null
 var _add_base_btn: Button = null
 
@@ -159,6 +164,8 @@ func refresh_locale() -> void:
 	_refresh_locale_count += 1
 	_palette_hdr.text = Loc.t("propp_phase_legend_hdr")
 	_inspector_hdr.text = Loc.t("propp_inspector_hdr")
+	if _tale_chips_hdr != null:
+		_tale_chips_hdr.text = Loc.t("propp_linked_tales_hdr")
 	_add_formula_btn.text = Loc.t("propp_add_to_formula_btn")
 	_func_search_edit.placeholder_text = Loc.t("propp_search_ph")
 	_formula_edit.placeholder_text = Loc.t("propp_formula_ph")
@@ -170,6 +177,11 @@ func refresh_locale() -> void:
 	_apply_palette_filter(false)
 	_render_inspector(_selected_sym)
 	_parse_and_render_formula(_formula_edit.text)
+
+
+## Returns the default keyboard entry control for [FocusLifecycle.focus_view].
+func get_preferred_focus_control() -> Control:
+	return _func_search_edit
 
 
 ## Focuses the 31-functions search bar for global Find shortcut handling.
@@ -388,6 +400,27 @@ func _build_palette_and_inspector(parent_vbox: VBoxContainer) -> void:
 	_preview_rich.meta_clicked.connect(_on_preview_meta_clicked)
 	insp_vbox.add_child(_preview_rich)
 
+	_tale_chips_box = VBoxContainer.new()
+	_tale_chips_box.name = "TaleLinksBox"
+	_tale_chips_box.visible = false
+	_tale_chips_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tale_chips_box.add_theme_constant_override(&"separation", 4)
+	insp_vbox.add_child(_tale_chips_box)
+
+	_tale_chips_hdr = Label.new()
+	_tale_chips_hdr.name = "TaleLinksHeader"
+	_tale_chips_hdr.add_theme_font_size_override(&"font_size", 11)
+	_tale_chips_hdr.add_theme_color_override(&"font_color", ThemeBuilder.TEXT_MUTED)
+	_tale_chips_hdr.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tale_chips_box.add_child(_tale_chips_hdr)
+
+	_tale_chips_flow = HFlowContainer.new()
+	_tale_chips_flow.name = "TaleLinksFlow"
+	_tale_chips_flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tale_chips_flow.add_theme_constant_override(&"h_separation", 6)
+	_tale_chips_flow.add_theme_constant_override(&"v_separation", 4)
+	_tale_chips_box.add_child(_tale_chips_flow)
+
 
 ## Builds the right-hand Formula input bar, parse status, and scrollable decoded outline.
 func _build_formula_pane(split: HSplitContainer) -> void:
@@ -453,30 +486,46 @@ func _build_formula_pane(split: HSplitContainer) -> void:
 	_outline_scroll.add_child(_outline_rich)
 
 
-## Populates clickable color-coded phase chips synced with the phase dropdown filter.
+## Populates or updates clickable color-coded phase chips in place to preserve keyboard focus.
 func _rebuild_legend_strip() -> void:
-	for child: Node in _legend_flow.get_children():
-		child.queue_free()
-	_legend_buttons.clear()
 	var active_phase: String = _get_active_phase_filter()
+	var can_update_in_place: bool = (_legend_buttons.size() == PHASE_ORDER.size())
+	if can_update_in_place:
+		for phase_en: String in PHASE_ORDER:
+			var existing: Button = _legend_buttons.get(phase_en) as Button
+			if existing == null or not is_instance_valid(existing) or existing.is_queued_for_deletion():
+				can_update_in_place = false
+				break
+	var focus_state: Dictionary = {}
+	if not can_update_in_place:
+		focus_state = FocusLifecycleCls.capture_list_focus(_legend_flow)
+		for child: Node in _legend_flow.get_children():
+			child.queue_free()
+		_legend_buttons.clear()
 	for phase_en: String in PHASE_ORDER:
 		var col: Color = get_phase_color(phase_en)
-		var btn: Button = Button.new()
-		btn.toggle_mode = true
+		var btn: Button = _legend_buttons.get(phase_en) as Button if can_update_in_place else null
+		if btn == null:
+			btn = Button.new()
+			btn.toggle_mode = true
+			btn.add_theme_font_size_override(&"font_size", 11)
+			btn.pressed.connect(_on_legend_phase_pressed.bind(phase_en))
+			FocusLifecycleCls.tag_list_control(btn, phase_en, "phase_chip")
+			_legend_flow.add_child(btn)
+			_legend_buttons[phase_en] = btn
+		var is_active: bool = (active_phase == phase_en)
 		btn.text = "● %s" % _get_phase_label(phase_en)
-		btn.add_theme_font_size_override(&"font_size", 11)
-		btn.set_pressed_no_signal(active_phase == phase_en)
-		var bg: Color = ThemeBuilder.BG_ELEVATED.lerp(col, 0.28 if active_phase == phase_en else 0.10)
-		var border: Color = col if active_phase == phase_en else col.darkened(0.25)
+		btn.set_pressed_no_signal(is_active)
+		var bg: Color = ThemeBuilder.BG_ELEVATED.lerp(col, 0.28 if is_active else 0.10)
+		var border: Color = col if is_active else col.darkened(0.25)
 		btn.add_theme_stylebox_override(&"normal", ThemeBuilder.make_flat_box(bg, border, 4, 7, 3))
 		btn.add_theme_stylebox_override(&"pressed", ThemeBuilder.make_flat_box(bg, col, 4, 7, 3))
 		btn.add_theme_stylebox_override(
 			&"hover",
 			ThemeBuilder.make_flat_box(ThemeBuilder.BG_ELEVATED.lerp(col, 0.22), col, 4, 7, 3)
 		)
-		btn.pressed.connect(_on_legend_phase_pressed.bind(phase_en))
-		_legend_flow.add_child(btn)
-		_legend_buttons[phase_en] = btn
+	if not can_update_in_place and bool(focus_state.get("had_focus", false)):
+		FocusLifecycleCls.restore_list_focus(_legend_flow, focus_state, _func_search_edit)
 
 
 ## Populates the 36 color-coded Propp symbol buttons inside `_palette_grid`.
@@ -498,8 +547,11 @@ func _rebuild_palette_grid() -> void:
 	_refresh_palette_styles()
 
 
-## Styles palette buttons with their phase accent color and active selection ring.
+## Styles palette buttons with phase accent selection and opaque high-contrast disabled state.
 func _refresh_palette_styles() -> void:
+	var box_dis: StyleBoxFlat = ThemeBuilder.make_flat_box(
+		ThemeBuilder.BG_BASE, ThemeBuilder.BORDER, 4, 4, 4
+	)
 	for sym_var: Variant in _palette_buttons.keys():
 		var sym: String = str(sym_var)
 		var btn: Button = _palette_buttons[sym_var] as Button
@@ -510,18 +562,22 @@ func _refresh_palette_styles() -> void:
 		var active: bool = (sym == _selected_sym)
 		btn.set_pressed_no_signal(active)
 		var bg_norm: Color = ThemeBuilder.BG_ELEVATED.lerp(col, 0.16)
-		var bg_act: Color = ThemeBuilder.BG_ELEVATED.lerp(col, 0.34)
-		var box_norm: StyleBoxFlat = ThemeBuilder.make_flat_box(bg_norm, col, 4, 4, 4)
-		var box_act: StyleBoxFlat = ThemeBuilder.make_flat_box(
-			bg_act, ThemeBuilder.FOCUS_RING, 4, 4, 4
+		var bg_hov: Color = ThemeBuilder.BG_ELEVATED.lerp(col, 0.24)
+		var bg_act: Color = ThemeBuilder.BG_ELEVATED.lerp(col, 0.36)
+		var box_norm: StyleBoxFlat = ThemeBuilder.make_flat_box(
+			bg_norm, col.darkened(0.20), 4, 4, 4
 		)
+		var box_act: StyleBoxFlat = ThemeBuilder.make_flat_box(bg_act, col, 4, 4, 4)
 		box_act.border_width_left = 2
 		box_act.border_width_top = 2
 		box_act.border_width_right = 2
 		box_act.border_width_bottom = 2
 		btn.add_theme_stylebox_override(&"normal", box_norm)
-		btn.add_theme_stylebox_override(&"hover", ThemeBuilder.make_flat_box(bg_act, col, 4, 4, 4))
+		btn.add_theme_stylebox_override(&"hover", ThemeBuilder.make_flat_box(bg_hov, col, 4, 4, 4))
 		btn.add_theme_stylebox_override(&"pressed", box_act)
+		btn.add_theme_stylebox_override(&"hover_pressed", box_act)
+		btn.add_theme_stylebox_override(&"disabled", box_dis)
+		btn.add_theme_color_override(&"font_disabled_color", ThemeBuilder.TEXT_MUTED)
 
 
 ## Populates the phase filter dropdown from `propp_data["functions"]` preserving selection.
@@ -581,13 +637,37 @@ func _apply_palette_filter(auto_select_first: bool) -> void:
 					_matched_symbols["a"] = true
 				if first_match_sym.is_empty():
 					first_match_sym = sym
+	# Pass 1: enable matching symbols first so fallback focus targets are immediately focusable.
 	for sym_var: Variant in _palette_buttons.keys():
 		var sym: String = str(sym_var)
 		var btn: Button = _palette_buttons[sym_var] as Button
 		if btn == null:
 			continue
 		var matches: bool = (not filter_active) or _matched_symbols.has(sym)
-		btn.modulate = Color(1, 1, 1, 1) if matches else Color(1, 1, 1, 0.28)
+		if matches:
+			btn.modulate = Color(1, 1, 1, 1)
+			btn.disabled = false
+			btn.focus_mode = Control.FOCUS_ALL
+	var fallbacks: Array = []
+	if not first_match_sym.is_empty():
+		var first_btn: Button = _palette_buttons.get(first_match_sym) as Button
+		if first_btn != null:
+			fallbacks.append(first_btn)
+	if _func_search_edit != null:
+		fallbacks.append(_func_search_edit)
+	if _phase_option != null:
+		fallbacks.append(_phase_option)
+	# Pass 2: disable non-matching symbols, hand off focus if needed, then exclude from Tab order.
+	for sym_var: Variant in _palette_buttons.keys():
+		var sym: String = str(sym_var)
+		var btn: Button = _palette_buttons[sym_var] as Button
+		if btn == null:
+			continue
+		var matches: bool = (not filter_active) or _matched_symbols.has(sym)
+		if not matches:
+			btn.modulate = Color(1, 1, 1, 1)
+			FocusLifecycleCls.set_button_disabled(btn, true, fallbacks, false)
+			btn.focus_mode = Control.FOCUS_NONE
 	if auto_select_first and filter_active and not first_match_sym.is_empty():
 		if not _matched_symbols.has(_selected_sym):
 			select_symbol_preview(first_match_sym)
@@ -620,6 +700,7 @@ func _render_inspector(sym: String) -> void:
 		_add_formula_btn.disabled = true
 		_add_base_btn.visible = false
 		_preview_rich.text = "[color=#9BA3B0]%s[/color]" % Loc.t("propp_inspector_prompt")
+		_render_tale_chips([])
 		return
 
 	var fn_dict: Dictionary = _get_function_dict("A" if sym == "a" else sym)
@@ -667,7 +748,7 @@ func _refresh_subtype_button_styles() -> void:
 		var active: bool = (code == _preview_token)
 		btn.set_pressed_no_signal(active)
 		var bg: Color = ThemeBuilder.BG_ELEVATED.lerp(col, 0.30 if active else 0.10)
-		var border: Color = ThemeBuilder.FOCUS_RING if active else col.darkened(0.20)
+		var border: Color = col if active else col.darkened(0.20)
 		var box: StyleBoxFlat = ThemeBuilder.make_flat_box(bg, border, 4, 9, 4)
 		if active:
 			box.border_width_left = 2
@@ -698,6 +779,7 @@ func _render_preview_card() -> void:
 	])
 	lines.append("[color=#FBBF24][i]%s[/i][/color]" % Loc.t("propp_inspector_preview_tag"))
 	lines.append("")
+	var linked_tale_keys: Array[String] = []
 	if not fn_dict.is_empty():
 		var desc_txt: String = _loc_str(fn_dict, "description")
 		if not desc_txt.is_empty():
@@ -710,6 +792,7 @@ func _render_preview_card() -> void:
 			lines.append("[color=#CBD5E1][b]%s[/b]%s[/color]" % [
 				ex_hdr, _linkify_propp_example(propp_ex)
 			])
+			linked_tale_keys = _extract_referenced_tale_keys(propp_ex)
 		var game_ex: String = _loc_str(fn_dict, "game_example")
 		if not game_ex.is_empty():
 			lines.append("[color=#99D9AD]%s%s[/color]" % [Loc.t("game_example_prefix"), game_ex])
@@ -720,6 +803,68 @@ func _render_preview_card() -> void:
 			beat_tags.append("#%d %s" % [b_id, DataStore.get_beat_title(b_id)])
 		lines.append("[b]%s[/b] %s" % [Loc.t("propp_inspector_beats_lbl"), " • ".join(beat_tags)])
 	_preview_rich.text = "\n".join(lines)
+	_render_tale_chips(linked_tale_keys)
+
+
+## Populates focusable keyboard-activatable tale chips below `SubtypePreviewRich`.
+func _render_tale_chips(tale_keys: Array[String]) -> void:
+	if _tale_chips_box == null or _tale_chips_flow == null:
+		return
+	for child: Node in _tale_chips_flow.get_children():
+		_tale_chips_flow.remove_child(child)
+		child.queue_free()
+	if tale_keys.is_empty():
+		_tale_chips_box.visible = false
+		return
+	_tale_chips_box.visible = true
+	if _tale_chips_hdr != null:
+		_tale_chips_hdr.text = Loc.t("propp_linked_tales_hdr")
+	var chip_border: Color = Color(0.490, 0.827, 0.988, 1.0)
+	var chip_norm: StyleBoxFlat = ThemeBuilder.make_flat_box(
+		ThemeBuilder.BG_ELEVATED.lerp(chip_border, 0.12), chip_border.darkened(0.20), 4, 8, 3
+	)
+	var chip_hov: StyleBoxFlat = ThemeBuilder.make_flat_box(
+		ThemeBuilder.BG_ELEVATED.lerp(chip_border, 0.24), chip_border, 4, 8, 3
+	)
+	for tale_key: String in tale_keys:
+		var btn: Button = Button.new()
+		btn.focus_mode = Control.FOCUS_ALL
+		btn.text = _get_tale_chip_label(tale_key)
+		btn.tooltip_text = _get_tale_chip_tooltip(tale_key)
+		btn.add_theme_font_size_override(&"font_size", 12)
+		btn.add_theme_stylebox_override(&"normal", chip_norm)
+		btn.add_theme_stylebox_override(&"hover", chip_hov)
+		btn.set_meta(&"tale_key", tale_key)
+		btn.pressed.connect(_on_tale_chip_pressed.bind(tale_key))
+		_tale_chips_flow.add_child(btn)
+
+
+## Returns a concise localized chip label for `tale_key` (e.g. `"Vasilisa the Beautiful (#104)"`).
+func _get_tale_chip_label(tale_key: String) -> String:
+	var info_var: Variant = _tale_display_by_key.get(tale_key)
+	if not (info_var is Dictionary):
+		return tale_key
+	var info: Dictionary = info_var
+	var use_ru: bool = (DataStore.language == "ru")
+	var base: String = str(info.get("ru_short" if use_ru else "en_short", "")).strip_edges()
+	if base.is_empty():
+		base = tale_key
+	var af_num: String = str(info.get("af_num", "")).strip_edges()
+	if not af_num.is_empty():
+		return "%s (%s%s)" % [base, "№" if use_ru else "#", af_num]
+	return base
+
+
+## Returns the full localized title tooltip for a tale chip.
+func _get_tale_chip_tooltip(tale_key: String) -> String:
+	var info_var: Variant = _tale_display_by_key.get(tale_key)
+	if info_var is Dictionary:
+		var info: Dictionary = info_var
+		var key_name: String = "title_ru" if DataStore.language == "ru" else "title_en"
+		var full_title: String = str(info.get(key_name, "")).strip_edges()
+		if not full_title.is_empty():
+			return full_title
+	return tale_key
 
 
 ## Validates `formula_str` via [ProppFormulaParser.parse] and renders localized decoded breakdown.
@@ -978,6 +1123,12 @@ func _on_preview_meta_clicked(meta: Variant) -> void:
 			tale_link_clicked.emit(tale_key)
 
 
+## Emits `tale_link_clicked` when the user activates a keyboard tale action chip.
+func _on_tale_chip_pressed(tale_key: String) -> void:
+	if not tale_key.is_empty():
+		tale_link_clicked.emit(tale_key)
+
+
 ## Lazily builds Afanasyev number and title lookup tables from `propp_data["worked_examples"]`.
 func _ensure_tale_lookup_built() -> void:
 	if _tale_lookup_built:
@@ -987,6 +1138,7 @@ func _ensure_tale_lookup_built() -> void:
 	_tale_title_entries.clear()
 	_tale_key_by_meta_id.clear()
 	_tale_meta_id_by_key.clear()
+	_tale_display_by_key.clear()
 	_afanasyev_regex = RegEx.new()
 	_afanasyev_regex.compile("(?i)(?:Afanasyev\\s*#|Афанасьев\\s*№)\\s*(\\d+[a-z]?)")
 
@@ -1012,8 +1164,21 @@ func _ensure_tale_lookup_built() -> void:
 			_tale_by_afanasyev[af_new] = canon_key
 
 		var base_part: String = canon_key.split(" — ")[0].strip_edges()
+		var full_title_ru: String = str(d.get("title_ru", "")).strip_edges()
+		var title_ru: String = full_title_ru.split(" — ")[0].strip_edges()
+		var en_short: String = base_part
+		if not title_ru.is_empty():
+			var ru_suffix: String = " (%s)" % title_ru
+			if en_short.ends_with(ru_suffix):
+				en_short = en_short.substr(0, en_short.length() - ru_suffix.length()).strip_edges()
+		_tale_display_by_key[canon_key] = {
+			"en_short": en_short,
+			"ru_short": title_ru if not title_ru.is_empty() else en_short,
+			"title_en": canon_key,
+			"title_ru": full_title_ru if not full_title_ru.is_empty() else canon_key,
+			"af_num": str(d.get("afanasyev_new", "")).strip_edges()
+		}
 		var candidates: Array[String] = []
-		var title_ru: String = str(d.get("title_ru", "")).split(" — ")[0].strip_edges()
 		if not title_ru.is_empty():
 			candidates.append(title_ru)
 		var paren_idx: int = base_part.find("(")
@@ -1040,12 +1205,12 @@ func _ensure_tale_lookup_built() -> void:
 	)
 
 
-## Converts Afanasyev numbers and known tale titles in `raw_text` into clickable BBCode links.
-func _linkify_propp_example(raw_text: String) -> String:
+## Finds sorted non-overlapping tale reference spans inside `raw_text`.
+func _find_tale_spans(raw_text: String) -> Array[Dictionary]:
 	_ensure_tale_lookup_built()
-	if raw_text.is_empty():
-		return ""
 	var spans: Array[Dictionary] = []
+	if raw_text.is_empty():
+		return spans
 	if _afanasyev_regex != null:
 		for m: RegExMatch in _afanasyev_regex.search_all(raw_text):
 			var num: String = m.get_string(1).to_lower()
@@ -1068,11 +1233,29 @@ func _linkify_propp_example(raw_text: String) -> String:
 			if _span_is_free(spans, hit, hit_end) and _has_word_boundary(raw_text, hit, hit_end):
 				spans.append({"start": hit, "end": hit_end, "key": key})
 			from_idx = hit_end
-	if spans.is_empty():
-		return raw_text
 	spans.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return int(a.get("start", 0)) < int(b.get("start", 0))
 	)
+	return spans
+
+
+## Returns deduplicated canonical tale keys referenced in `raw_text` in order of appearance.
+func _extract_referenced_tale_keys(raw_text: String) -> Array[String]:
+	var keys: Array[String] = []
+	var seen: Dictionary = {}
+	for sp: Dictionary in _find_tale_spans(raw_text):
+		var k: String = str(sp.get("key", ""))
+		if not k.is_empty() and not seen.has(k):
+			seen[k] = true
+			keys.append(k)
+	return keys
+
+
+## Converts Afanasyev numbers and known tale titles in `raw_text` into clickable BBCode links.
+func _linkify_propp_example(raw_text: String) -> String:
+	var spans: Array[Dictionary] = _find_tale_spans(raw_text)
+	if spans.is_empty():
+		return raw_text
 	var out: String = ""
 	var cursor: int = 0
 	for sp: Dictionary in spans:

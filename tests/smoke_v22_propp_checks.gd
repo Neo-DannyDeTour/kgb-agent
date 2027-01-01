@@ -181,16 +181,21 @@ static func _check_tab_layout_and_preview_add(
 	if search_edit != null:
 		search_edit.text = "villainy"
 		palette.call(&"_on_func_filter_changed", "villainy")
+		palette.call(&"_on_func_search_debounce_timeout")
 		var btn_a: Button = palette.call(&"get_palette_button", "A") as Button
 		var btn_w: Button = palette.call(&"get_palette_button", "W") as Button
 		check_fn.call(
 			btn_a != null and btn_w != null
-			and btn_a.modulate.a > 0.9 and btn_w.modulate.a < 0.5
+			and not btn_a.disabled and btn_a.focus_mode == Control.FOCUS_ALL
+			and btn_w.disabled and btn_w.focus_mode == Control.FOCUS_NONE
+			and is_equal_approx(btn_a.modulate.a, 1.0)
+			and is_equal_approx(btn_w.modulate.a, 1.0)
 			and str(palette.call(&"get_selected_symbol")) == "A",
-			"Unified palette search dims non-matches and auto-selects matching symbol"
+			"Unified palette search disables non-matches with FOCUS_NONE and auto-selects match"
 		)
 		search_edit.text = ""
 		palette.call(&"_on_func_filter_changed", "")
+		palette.call(&"_on_func_search_debounce_timeout")
 	root.remove_child(lab)
 	lab.queue_free()
 	data_store.set(&"language", "en")

@@ -112,9 +112,11 @@ clip_text = true
 layout_mode = 2
 text = "Clone to Formula Builder"
 
-[node name="ViewModeRow" type="HBoxContainer" parent="MainVBox/SubViewTabs/ExamplesView"]
+[node name="ViewModeRow" type="HFlowContainer" parent="MainVBox/SubViewTabs/ExamplesView"]
 layout_mode = 2
-theme_override_constants/separation = 6
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
 
 [node name="MixedViewBtn" type="Button" parent="MainVBox/SubViewTabs/ExamplesView/ViewModeRow"]
 layout_mode = 2
@@ -132,10 +134,6 @@ text = "Segmented Analysis"
 layout_mode = 2
 toggle_mode = true
 text = "Full Tale Text"
-
-[node name="ModeSpacer" type="Control" parent="MainVBox/SubViewTabs/ExamplesView/ViewModeRow"]
-layout_mode = 2
-size_flags_horizontal = 3
 
 [node name="FormulaBannerPanel" type="PanelContainer" parent="MainVBox/SubViewTabs/ExamplesView"]
 layout_mode = 2
