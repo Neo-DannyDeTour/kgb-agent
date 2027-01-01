@@ -835,7 +835,9 @@ func _append_rolled_to_bank(count: int, clear_unlocked: bool) -> void:
 		_get_active_matrix().get("deck_source", "kgb")
 	)
 	var next_bank: Array = BeatCardColorsCls.keep_bank_cards(_get_active_bank(), clear_unlocked)
-	var full_deck: bool = clear_unlocked and (deck_src == "campbell" or deck_src == "propp")
+	var full_deck: bool = (
+		clear_unlocked and BeatDeckControllerCls.is_structured_framework_deck(deck_src)
+	)
 	var cards: Array[Dictionary] = BeatDeckControllerCls.generate_bank_cards(
 		deck_src, count, _merge_spin.value, _next_bank_uid,
 		full_deck, next_bank.size(), DataStore.language
@@ -2050,6 +2052,13 @@ func _on_use_framework_in_studio(framework_id: String, subtype: String) -> void:
 	BeatSlotDialogCls.select_framework_by_id(
 		_framework_option, _subtype_option, framework_id, subtype
 	)
+	if BeatDeckControllerCls.is_supported_deck_source(framework_id):
+		var mat: Dictionary = _get_active_matrix()
+		mat["deck_source"] = BeatDeckControllerCls.normalize_deck_source(framework_id)
+		BeatDeckControllerCls.sync_controls(
+			_deck_option, _scene_target_spin, _scene_count_badge,
+			_deck_hint_label, _roll_bank_btn, mat
+		)
 	_save_active_project(false, "Apply macro framework")
 	_switch_stage(1, false)
 	_switch_stage(1)

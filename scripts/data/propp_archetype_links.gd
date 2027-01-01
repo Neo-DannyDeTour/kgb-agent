@@ -7,6 +7,53 @@ const PROPP_ARCHETYPE_KEYS: Array[String] = [
 	"hero", "villain", "donor", "helper", "princess", "dispatcher", "false_hero"
 ]
 
+## Canonical ordered Stage 1 deck source identifiers (`kgb`, `custom`, and all 10 frameworks).
+const SUPPORTED_DECK_SOURCES: Array[String] = [
+	"kgb", "custom", "campbell", "propp",
+	"harmon", "save_the_cat", "act_structures", "booker",
+	"vonnegut", "polti", "aristotle", "borges"
+]
+
+## Compact localized badge labels and stage unit words for non-Propp built-in frameworks.
+const FRAMEWORK_BADGE_LABELS: Dictionary = {
+	"campbell": {
+		"en": "Campbell", "ru": "Кэмпбелл",
+		"unit_en": "Stage", "unit_ru": "Этап"
+	},
+	"harmon": {
+		"en": "Harmon", "ru": "Хармон",
+		"unit_en": "Step", "unit_ru": "Шаг"
+	},
+	"save_the_cat": {
+		"en": "Save the Cat", "ru": "Спасите котика",
+		"unit_en": "Beat", "unit_ru": "Бит"
+	},
+	"act_structures": {
+		"en": "Act Structures", "ru": "Акт. структуры",
+		"unit_en": "Model", "unit_ru": "Модель"
+	},
+	"booker": {
+		"en": "Booker", "ru": "Букер",
+		"unit_en": "Plot", "unit_ru": "Сюжет"
+	},
+	"vonnegut": {
+		"en": "Vonnegut", "ru": "Воннегут",
+		"unit_en": "Shape", "unit_ru": "Кривая"
+	},
+	"polti": {
+		"en": "Polti", "ru": "Польти",
+		"unit_en": "Situation", "unit_ru": "Ситуация"
+	},
+	"aristotle": {
+		"en": "Aristotle", "ru": "Аристотель",
+		"unit_en": "Element", "unit_ru": "Элемент"
+	},
+	"borges": {
+		"en": "Borges", "ru": "Борхес",
+		"unit_en": "Cycle", "unit_ru": "Цикл"
+	}
+}
+
 ## Canonical Propp function numbers (1..31, with α=0) for symbol lookup without propp_data.
 const SYMBOL_FUNCTION_NUMBERS: Dictionary = {
 	"α": 0, "β": 1, "γ": 2, "δ": 3, "ε": 4, "ζ": 5, "η": 6, "θ": 7,
@@ -219,8 +266,8 @@ static func format_framework_badge(meta_var: Variant, lang: String = "en") -> St
 	var fw_id: String = str(meta.get("framework_id", ""))
 	if fw_id == "propp":
 		return _format_propp_badge(meta, is_ru)
-	if fw_id == "campbell":
-		return _format_campbell_badge(meta, is_ru)
+	if FRAMEWORK_BADGE_LABELS.has(fw_id):
+		return _format_indexed_framework_badge(fw_id, meta, is_ru)
 	var stage_id: String = str(meta.get("stage_id", ""))
 	return "%s • %s" % [fw_id.capitalize(), stage_id] if not stage_id.is_empty() else fw_id
 
@@ -242,12 +289,20 @@ static func _format_propp_badge(meta: Dictionary, is_ru: bool) -> String:
 	return " • ".join(parts)
 
 
-## Formats a Campbell card badge (e.g. `Campbell • Stage 1`).
-static func _format_campbell_badge(meta: Dictionary, is_ru: bool) -> String:
-	var fw_lbl: String = "Кэмпбелл" if is_ru else "Campbell"
+## Formats a compact localized badge for indexed frameworks (e.g. `Harmon • Step 1`).
+static func _format_indexed_framework_badge(
+	fw_id: String,
+	meta: Dictionary,
+	is_ru: bool
+) -> String:
+	var spec: Dictionary = FRAMEWORK_BADGE_LABELS[fw_id]
+	var fw_lbl: String = str(spec.get("ru" if is_ru else "en", fw_id.capitalize()))
 	var stage_id: String = str(meta.get("stage_id", ""))
-	var num_s: String = stage_id.trim_prefix("campbell_")
+	if stage_id.is_empty():
+		return fw_lbl
+	var prefix: String = "%s_" % fw_id
+	var num_s: String = stage_id.trim_prefix(prefix)
 	if not num_s.is_empty() and num_s.is_valid_int():
-		var st_lbl: String = "Этап %s" if is_ru else "Stage %s"
-		return "%s • %s" % [fw_lbl, st_lbl % num_s]
-	return "%s • %s" % [fw_lbl, stage_id] if not stage_id.is_empty() else fw_lbl
+		var unit: String = str(spec.get("unit_ru" if is_ru else "unit_en", "Stage"))
+		return "%s • %s %s" % [fw_lbl, unit, num_s]
+	return "%s • %s" % [fw_lbl, num_s if not num_s.is_empty() else stage_id]
