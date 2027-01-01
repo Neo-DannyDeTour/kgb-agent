@@ -1061,9 +1061,14 @@ func _on_route_to_library(beat_id: int) -> void:
 			lib._on_open_beat_in_library(beat_id)
 
 
-## Switches to Beat Studio tab when Frameworks tab sends a Formalist/Shklovsky craft lens.
-func _on_route_to_studio_craft_lens(_lens_id: String) -> void:
+## Switches to Beat Studio tab when Frameworks tab sends a craft lens, forwarding if newly mounted.
+func _on_route_to_studio_craft_lens(lens_id: String) -> void:
+	var was_mounted: bool = is_tab_mounted(TAB_BEAT_STUDIO)
 	select_tab(TAB_BEAT_STUDIO)
+	if not was_mounted:
+		var studio: BeatStudioTab = _tab_container.get_tab_control(TAB_BEAT_STUDIO) as BeatStudioTab
+		if studio != null:
+			studio._on_use_craft_lens_in_studio(lens_id)
 
 
 ## Starts a manual GitHub Releases check requested from [AboutDialog].

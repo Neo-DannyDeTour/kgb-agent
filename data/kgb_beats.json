@@ -3028,6 +3028,22 @@
       ]
     }
   ],
+  "backtracking_option_ids": [
+    "new_enemies",
+    "new_obstacles_puzzles",
+    "change_of_route",
+    "new_bosses",
+    "new_items_weapons",
+    "new_visual_audio_context",
+    "new_plot_cutscenes",
+    "optional_content",
+    "change_of_context",
+    "random_encounters",
+    "power_fantasy",
+    "traversal_mastery",
+    "teleports",
+    "competitive_speedrun"
+  ],
   "backtracking_options": [
     "Add new enemies.",
     "Add new obstacles and puzzles.",

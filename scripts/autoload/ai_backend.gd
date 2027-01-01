@@ -49,6 +49,10 @@ class PromptBuilder:
 	static func resolve_craft_lens_block(lens_id: String, lang: String = "en") -> String:
 		return CraftLensHelperCls.resolve_craft_lens_block(lens_id, lang)
 
+	## Resolves canonical backtracking IDs (or legacy EN/RU strings) to target prompt language.
+	static func _resolve_backtracking_mods(raw_mods: Variant, lang: String) -> Array[String]:
+		return DataStore.resolve_backtracking_mods(raw_mods, lang)
+
 	## Builds Stage 1 system and user prompts to pitch concrete ideas for each rolled beat.
 	static func build_beat_pitch_prompt(
 		beats: Array[Dictionary],
@@ -130,13 +134,14 @@ class PromptBuilder:
 		)
 		lines.append(_format_beats_block(beats, lang, include_beat_examples))
 
-		if not backtracking_mods.is_empty():
+		var resolved_bt: Array[String] = _resolve_backtracking_mods(backtracking_mods, lang)
+		if not resolved_bt.is_empty():
 			lines.append("")
 			lines.append(
 				"МОДИФИКАТОРЫ БЭКТРЕКИНГА (Бит #31 активен — вплети их):" if is_ru
 				else "BACKTRACKING MODIFIERS (Beat #31 active — weave these in):"
 			)
-			for mod_text: String in backtracking_mods:
+			for mod_text: String in resolved_bt:
 				lines.append("- " + mod_text)
 
 		lines.append("")
@@ -197,13 +202,14 @@ class PromptBuilder:
 		)
 		lines.append(_format_beats_block(beats, lang, include_beat_examples))
 
-		if not backtracking_mods.is_empty():
+		var resolved_bt: Array[String] = _resolve_backtracking_mods(backtracking_mods, lang)
+		if not resolved_bt.is_empty():
 			lines.append("")
 			lines.append(
 				"ПРИМЕНЁННЫЕ ПРАВИЛА БЭКТРЕКИНГА (#31):" if is_ru
 				else "BACKTRACKING RULES APPLIED (#31):"
 			)
-			for mod_text: String in backtracking_mods:
+			for mod_text: String in resolved_bt:
 				lines.append("- " + mod_text)
 
 		if not pitch_notes.strip_edges().is_empty():
@@ -366,13 +372,14 @@ class PromptBuilder:
 		)
 		lines.append(_format_beats_block(beats_rows, lang, include_beat_examples))
 
-		if not backtracking_mods.is_empty():
+		var resolved_bt: Array[String] = _resolve_backtracking_mods(backtracking_mods, lang)
+		if not resolved_bt.is_empty():
 			lines.append("")
 			lines.append(
 				"ПРИМЕНЁННЫЕ ПРАВИЛА БЭКТРЕКИНГА (#31):" if is_ru
 				else "BACKTRACKING RULES APPLIED (#31):"
 			)
-			for mod_text: String in backtracking_mods:
+			for mod_text: String in resolved_bt:
 				lines.append("- " + mod_text)
 
 		lines.append("")
@@ -542,22 +549,17 @@ class PromptBuilder:
 			lines.append(fw_line)
 			lines.append("")
 
-		var bt_mods_var: Variant = chapter_context.get("backtracking_mods")
-		if bt_mods_var is Array:
-			var bt_mods: Array = bt_mods_var
-			var clean_mods: Array[String] = []
-			for m_var: Variant in bt_mods:
-				var m_str: String = str(m_var).strip_edges()
-				if not m_str.is_empty():
-					clean_mods.append(m_str)
-			if not clean_mods.is_empty():
-				lines.append(
-					"ПРИМЕНЁННЫЕ ПРАВИЛА БЭКТРЕКИНГА (#31):" if is_ru
-					else "BACKTRACKING RULES APPLIED (#31):"
-				)
-				for mod_text: String in clean_mods:
-					lines.append("- " + mod_text)
-				lines.append("")
+		var clean_mods: Array[String] = _resolve_backtracking_mods(
+			chapter_context.get("backtracking_mods"), lang
+		)
+		if not clean_mods.is_empty():
+			lines.append(
+				"ПРИМЕНЁННЫЕ ПРАВИЛА БЭКТРЕКИНГА (#31):" if is_ru
+				else "BACKTRACKING RULES APPLIED (#31):"
+			)
+			for mod_text: String in clean_mods:
+				lines.append("- " + mod_text)
+			lines.append("")
 
 		var story_excerpt: String = TreatmentWindowCls.extract_beat_aligned_excerpt(
 			str(chapter_context.get("story_text", "")),
