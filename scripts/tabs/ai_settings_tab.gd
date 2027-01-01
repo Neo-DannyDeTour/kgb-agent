@@ -914,8 +914,12 @@ func _refresh_installed_dropdown() -> void:
 	if _installed_models.is_empty():
 		_installed_option.add_item(Loc.t("no_installed_models"), 0)
 		_installed_option.set_item_metadata(0, "")
-		_installed_option.disabled = true
-		_use_installed_btn.disabled = true
+		FocusLifecycleCls.set_button_async_busy(
+			_installed_option, true, [_refresh_btn, _custom_pull_edit, _evict_vram_btn], false
+		)
+		FocusLifecycleCls.set_button_async_busy(
+			_use_installed_btn, true, [_refresh_btn, _custom_pull_edit, _evict_vram_btn], false
+		)
 		ThemeBuilder.sync_option_tooltip(_installed_option)
 		return
 	var matched_idx: int = -1
@@ -923,14 +927,14 @@ func _refresh_installed_dropdown() -> void:
 		if OllamaClient.model_tags_match(_installed_models[i], DataStore.ollama_model):
 			matched_idx = i
 			break
-	_installed_option.disabled = false
+	FocusLifecycleCls.set_button_async_busy(_installed_option, false, [], false)
 	if matched_idx >= 0:
 		for i: int in range(_installed_models.size()):
 			var tag: String = _installed_models[i]
 			_installed_option.add_item(tag, i)
 			_installed_option.set_item_metadata(i, tag)
 		_installed_option.select(matched_idx)
-		_use_installed_btn.disabled = false
+		FocusLifecycleCls.set_button_async_busy(_use_installed_btn, false, [], false)
 	else:
 		var missing_name: String = DataStore.ollama_model.strip_edges()
 		if missing_name.is_empty():
@@ -942,7 +946,9 @@ func _refresh_installed_dropdown() -> void:
 			_installed_option.add_item(tag, i + 1)
 			_installed_option.set_item_metadata(i + 1, tag)
 		_installed_option.select(0)
-		_use_installed_btn.disabled = true
+		FocusLifecycleCls.set_button_async_busy(
+			_use_installed_btn, true, [_installed_option, _refresh_btn, _custom_pull_edit], false
+		)
 	ThemeBuilder.sync_option_tooltip(_installed_option)
 
 
@@ -1053,10 +1059,15 @@ func _on_copy_install_pressed() -> void:
 ## Enables Use Selected button only when an actual installed model tag is highlighted.
 func _on_installed_option_selected(index: int) -> void:
 	if index < 0 or index >= _installed_option.item_count:
-		_use_installed_btn.disabled = true
+		FocusLifecycleCls.set_button_async_busy(
+			_use_installed_btn, true, [_installed_option, _refresh_btn, _custom_pull_edit], false
+		)
 		return
 	var tag: String = str(_installed_option.get_item_metadata(index)).strip_edges()
-	_use_installed_btn.disabled = tag.is_empty()
+	FocusLifecycleCls.set_button_async_busy(
+		_use_installed_btn, tag.is_empty(), [_installed_option, _refresh_btn, _custom_pull_edit],
+		false
+	)
 
 
 ## Activates the selected installed Ollama model.
@@ -1133,14 +1144,16 @@ func _start_pull_ui(model_tag: String) -> void:
 	_pull_progress_bar.value = 0.0
 	_has_custom_pull_status = true
 	ThemeBuilder.configure_clipped_label(_pull_status_label, Loc.t("pulling_fmt") % model_tag)
-	_cancel_pull_btn.disabled = false
+	FocusLifecycleCls.set_button_async_busy(_cancel_pull_btn, false, [], false)
 	AIBackend.pull_ollama_model(model_tag)
 
 
 ## Cancels an active Ollama pull stream.
 func _on_cancel_pull_pressed() -> void:
 	AIBackend.cancel_ollama_pull()
-	_cancel_pull_btn.disabled = true
+	FocusLifecycleCls.set_button_async_busy(
+		_cancel_pull_btn, true, [_custom_pull_btn, _custom_pull_edit, _refresh_btn], false
+	)
 	_has_custom_pull_status = true
 	ThemeBuilder.configure_clipped_label(_pull_status_label, Loc.t("pull_cancelled"))
 
@@ -1193,7 +1206,10 @@ func _on_test_gemini_pressed() -> void:
 ## Requests live Gemini model list from Google AI Studio without saving to disk.
 func _on_fetch_models_pressed() -> void:
 	var key: String = _api_key_edit.text.strip_edges()
-	_fetch_models_btn.disabled = true
+	FocusLifecycleCls.set_button_async_busy(
+		_fetch_models_btn, true,
+		[_preset_option, _custom_model_edit, _test_gemini_btn, _api_key_edit]
+	)
 	_has_custom_test_status = true
 	_test_status_label.text = Loc.t("fetching_models_msg")
 	_test_status_label.modulate = Color(0.85, 0.85, 0.85, 1.0)
@@ -1374,7 +1390,9 @@ func _on_cloud_fetch_models_pressed(provider_id: String) -> void:
 			return
 		custom_url = str(url_res.get("url", ""))
 	var fetch_btn: Button = refs["fetch_btn"] as Button
-	fetch_btn.disabled = true
+	FocusLifecycleCls.set_button_async_busy(
+		fetch_btn, true, [refs.get("preset_opt"), refs.get("model_edit"), refs.get("key_edit")]
+	)
 	var status_lbl: Label = refs["status_lbl"] as Label
 	_cloud_has_status[provider_id] = true
 	status_lbl.text = Loc.t("fetching_provider_models_msg")
@@ -1559,7 +1577,9 @@ func _on_model_pull_progress(model: String, status: String, pct: float) -> void:
 
 ## Finalizes model pull UI, activates the pulled model when appropriate, and refreshes tags.
 func _on_model_pull_finished(model: String, success: bool, error_message: String) -> void:
-	_cancel_pull_btn.disabled = true
+	FocusLifecycleCls.set_button_async_busy(
+		_cancel_pull_btn, true, [_custom_pull_btn, _custom_pull_edit, _refresh_btn], false
+	)
 	_has_custom_pull_status = true
 	if success:
 		_pull_progress_bar.value = 100.0
@@ -1609,7 +1629,7 @@ func _on_gemini_models_fetched(
 	models: Array[String],
 	message: String
 ) -> void:
-	_fetch_models_btn.disabled = false
+	FocusLifecycleCls.set_button_async_busy(_fetch_models_btn, false)
 	_has_custom_test_status = true
 	if not success or models.is_empty():
 		_test_status_label.text = message
@@ -1643,7 +1663,7 @@ func _on_provider_models_fetched(
 	if not _cloud_ui.has(provider_id):
 		return
 	var refs: Dictionary = _cloud_ui[provider_id]
-	(refs["fetch_btn"] as Button).disabled = false
+	FocusLifecycleCls.set_button_async_busy(refs["fetch_btn"] as Button, false)
 	if not success or models.is_empty():
 		_set_cloud_status(provider_id, message, false)
 		return

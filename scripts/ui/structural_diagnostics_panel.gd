@@ -11,6 +11,9 @@ signal fix_with_ai_requested
 ## Stateless structural validator preload for synchronous offline checks.
 const StructuralValidatorCls = preload("res://scripts/data/structural_validator.gd")
 
+## Shared focus lifecycle helper for async busy button handoff and restoration.
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
+
 ## Color constants matching the dark studio theme for status pills and issue severities.
 const COLOR_OK: Color = Color(0.24, 0.78, 0.48, 1.0)
 const COLOR_WARN: Color = Color(0.96, 0.68, 0.16, 1.0)
@@ -103,7 +106,9 @@ func get_last_report() -> Dictionary:
 func set_ai_busy(busy: bool) -> void:
 	_ai_busy = busy
 	if _fix_ai_btn != null:
-		_fix_ai_btn.disabled = _ai_busy
+		FocusLifecycleCls.set_button_async_busy(
+			_fix_ai_btn, _ai_busy, [_strip_btn, _toggle_btn, _issues_rich]
+		)
 
 
 ## Strips markdown code fences from `text` via [StructuralValidator.strip_markdown_fences].
@@ -254,7 +259,9 @@ func _render_report() -> void:
 	)
 	if _fix_ai_btn != null:
 		_fix_ai_btn.visible = has_err or has_warn
-		_fix_ai_btn.disabled = _ai_busy
+		FocusLifecycleCls.set_button_async_busy(
+			_fix_ai_btn, _ai_busy, [_strip_btn, _toggle_btn, _issues_rich]
+		)
 	_summary_lbl.visible = true
 	_summary_lbl.text = _format_summary_line()
 

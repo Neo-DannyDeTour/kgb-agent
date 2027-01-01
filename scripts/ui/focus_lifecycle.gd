@@ -38,6 +38,12 @@ const META_ITEM_KEY: StringName = &"_focus_item_key"
 ## Metadata key storing an action role (e.g. "edit", "delete") on dynamic list controls.
 const META_ACTION_ROLE: StringName = &"_focus_action_role"
 
+## Metadata key marking a [BaseButton] for conditional focus restore when an async job completes.
+const META_ASYNC_RESTORE: StringName = &"_focus_async_restore"
+
+## Metadata key storing the WeakRef of the fallback Control that received focus during async busy.
+const META_ASYNC_FALLBACK: StringName = &"_focus_async_fallback"
+
 
 ## Returns true when `ctrl` is alive, in-tree, visible, enabled, and accepts keyboard focus.
 static func is_focusable(ctrl: Control) -> bool:
@@ -92,6 +98,84 @@ static func set_button_disabled(
 		target.grab_focus()
 	elif btn.has_focus():
 		btn.release_focus()
+	return true
+
+
+## Toggles an async busy [BaseButton], handing off focus on disable and conditionally restoring it.
+static func set_button_async_busy(
+	btn: BaseButton,
+	is_busy: bool,
+	fallbacks: Array = [],
+	restore_on_enable: bool = true,
+	deferred: bool = true,
+	assume_owned: bool = false
+) -> bool:
+	if btn == null or not is_instance_valid(btn):
+		return false
+	if is_busy:
+		return _set_button_async_busy_on(btn, fallbacks, restore_on_enable, deferred, assume_owned)
+	return _set_button_async_busy_off(btn, restore_on_enable, deferred)
+
+
+## Disables an async busy [BaseButton], records restore metadata, and hands off focus.
+static func _set_button_async_busy_on(
+	btn: BaseButton,
+	fallbacks: Array,
+	restore_on_enable: bool,
+	deferred: bool,
+	assume_owned: bool
+) -> bool:
+	var was_disabled: bool = btn.disabled
+	var had_focus: bool = btn.has_focus()
+	var vp: Viewport = _get_host_viewport(btn)
+	var cur_owner: Control = vp.gui_get_focus_owner() if vp != null else null
+	var stranded: bool = cur_owner == null or not is_focusable(cur_owner)
+	var should_handoff: bool = had_focus or (assume_owned and stranded)
+	btn.disabled = true
+	if not should_handoff:
+		if not was_disabled:
+			_clear_async_busy_meta(btn)
+		return false
+	btn.set_meta(META_ASYNC_RESTORE, restore_on_enable)
+	var preview_target: Control = _resolve_fallback_control(fallbacks, btn)
+	btn.set_meta(
+		META_ASYNC_FALLBACK,
+		weakref(preview_target) if preview_target != null else null
+	)
+	if deferred:
+		var fb_refs: Array[WeakRef] = _to_weak_refs(fallbacks)
+		_apply_async_busy_fallback.call_deferred(weakref(btn), fb_refs)
+		return true
+	if is_focusable(preview_target):
+		preview_target.grab_focus()
+	elif btn.has_focus():
+		btn.release_focus()
+	return true
+
+
+## Re-enables an async busy [BaseButton] and conditionally restores focus without stealing it.
+static func _set_button_async_busy_off(
+	btn: BaseButton,
+	restore_on_enable: bool,
+	deferred: bool
+) -> bool:
+	btn.disabled = false
+	var should_restore: bool = (
+		bool(btn.get_meta(META_ASYNC_RESTORE, false)) if btn.has_meta(META_ASYNC_RESTORE) else false
+	)
+	var fb_var: Variant = (
+		btn.get_meta(META_ASYNC_FALLBACK) if btn.has_meta(META_ASYNC_FALLBACK) else null
+	)
+	var fb_ref: WeakRef = fb_var if fb_var is WeakRef else null
+	_clear_async_busy_meta(btn)
+	if not should_restore or not restore_on_enable or not is_focusable(btn):
+		return false
+	if not _can_restore_async_focus(btn, fb_ref):
+		return false
+	if deferred:
+		_restore_async_busy_focus.call_deferred(weakref(btn), fb_ref)
+		return true
+	btn.grab_focus()
 	return true
 
 
@@ -350,6 +434,60 @@ static func _apply_fallback_focus(btn_ref: WeakRef, fb_refs: Array[WeakRef]) -> 
 		target.grab_focus()
 	elif btn != null and btn.has_focus():
 		btn.release_focus()
+
+
+## Deferred worker handing off focus for an async busy button and updating its fallback metadata.
+static func _apply_async_busy_fallback(btn_ref: WeakRef, fb_refs: Array[WeakRef]) -> void:
+	var btn: Control = _deref_control(btn_ref)
+	if btn != null and is_focusable(btn):
+		return
+	var target: Control = _resolve_fallback_control(fb_refs, btn)
+	if btn != null and btn.has_meta(META_ASYNC_RESTORE):
+		btn.set_meta(META_ASYNC_FALLBACK, weakref(target) if target != null else null)
+	if is_focusable(target):
+		target.grab_focus()
+	elif btn != null and btn.has_focus():
+		btn.release_focus()
+
+
+## Deferred worker restoring focus to a re-enabled async button if focus stayed on fallback.
+static func _restore_async_busy_focus(btn_ref: WeakRef, fb_ref: WeakRef) -> void:
+	var btn: Control = _deref_control(btn_ref)
+	if not is_focusable(btn):
+		return
+	if _can_restore_async_focus(btn, fb_ref):
+		btn.grab_focus()
+
+
+## Returns true if viewport focus is stranded, on `btn`, or still on the recorded fallback control.
+static func _can_restore_async_focus(btn: Control, fb_ref: WeakRef) -> bool:
+	var vp: Viewport = _get_host_viewport(btn)
+	if vp == null:
+		return false
+	var cur_owner: Control = vp.gui_get_focus_owner()
+	if cur_owner == null or cur_owner == btn or not is_focusable(cur_owner):
+		return true
+	var saved_fb: Control = _deref_control(fb_ref)
+	return saved_fb != null and cur_owner == saved_fb
+
+
+## Removes async busy focus tracking metadata from `btn`.
+static func _clear_async_busy_meta(btn: Control) -> void:
+	if btn.has_meta(META_ASYNC_RESTORE):
+		btn.remove_meta(META_ASYNC_RESTORE)
+	if btn.has_meta(META_ASYNC_FALLBACK):
+		btn.remove_meta(META_ASYNC_FALLBACK)
+
+
+## Converts an array of candidate fallback nodes into [WeakRef] instances.
+static func _to_weak_refs(nodes: Array) -> Array[WeakRef]:
+	var refs: Array[WeakRef] = []
+	for item_var: Variant in nodes:
+		if item_var is Node:
+			var fb_node: Node = item_var
+			if is_instance_valid(fb_node):
+				refs.append(weakref(fb_node))
+	return refs
 
 
 ## Resolves the first focusable [Control] from an ordered list of controls, containers, or WeakRefs.

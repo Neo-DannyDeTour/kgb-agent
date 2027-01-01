@@ -121,7 +121,6 @@ var _pending_export_binary: PackedByteArray = PackedByteArray()
 var _pending_pdf_opts: Dictionary = {}
 var _pending_import_data: Dictionary = {}
 var _pdf_export_busy: bool = false
-var _restore_export_focus_after_pdf: bool = false
 var _export_busy: bool = false
 var _import_busy: bool = false
 var _page_est_beat_lines: Dictionary = {}
@@ -1841,20 +1840,10 @@ func _on_export_file_selected(path: String) -> void:
 		if _project.is_empty() or _is_any_export_busy():
 			return
 		_pdf_export_busy = true
-		var host_vp: Viewport = get_viewport()
-		var focus_owner: Control = host_vp.gui_get_focus_owner() if host_vp != null else null
-		var export_chain_active: bool = (
-			is_instance_valid(_export_dialog)
-			and bool(_export_dialog.get_meta(FocusLifecycleCls.META_MODAL_ACTIVE, false))
+		FocusLifecycleCls.set_button_async_busy(
+			_export_menu_btn, true, [_import_btn, _ai_draft_btn, _script_edit, _search_edit],
+			true, true, true
 		)
-		_restore_export_focus_after_pdf = (
-			focus_owner == null
-			or focus_owner == _export_menu_btn
-			or not FocusLifecycleCls.is_focusable(focus_owner)
-			or export_chain_active
-		)
-		if is_instance_valid(_export_menu_btn):
-			_export_menu_btn.disabled = true
 		_set_status(Loc.t("status_exporting_pdf"), false)
 		DataStore.export_screenplay_pdf_async(
 			_project, _scope_chapter_id, DataStore.language,
@@ -1865,8 +1854,10 @@ func _on_export_file_selected(path: String) -> void:
 		if _project.is_empty() or _is_any_export_busy():
 			return
 		_export_busy = true
-		if is_instance_valid(_export_menu_btn):
-			_export_menu_btn.disabled = true
+		FocusLifecycleCls.set_button_async_busy(
+			_export_menu_btn, true, [_import_btn, _ai_draft_btn, _script_edit, _search_edit],
+			true, true, true
+		)
 		_set_status(Loc.t("status_exporting_file") % ext, false)
 		DataStore.export_screenplay_text_async(
 			_project, fmt, ext, is_eng, _scope_chapter_id, DataStore.language,
@@ -1952,15 +1943,10 @@ func _on_pdf_export_completed(res: Dictionary) -> void:
 	if not is_instance_valid(self):
 		return
 	_pdf_export_busy = false
-	var should_restore_focus: bool = _restore_export_focus_after_pdf
-	_restore_export_focus_after_pdf = false
-	if is_instance_valid(_export_menu_btn):
-		_export_menu_btn.disabled = _is_any_export_busy()
-		if not _export_menu_btn.disabled and should_restore_focus and is_visible_in_tree():
-			var vp: Viewport = get_viewport()
-			var cur_owner: Control = vp.gui_get_focus_owner() if vp != null else null
-			if cur_owner == null or not FocusLifecycleCls.is_focusable(cur_owner):
-				FocusLifecycleCls.focus_control(_export_menu_btn)
+	FocusLifecycleCls.set_button_async_busy(
+		_export_menu_btn, _is_any_export_busy(),
+		[_import_btn, _ai_draft_btn, _script_edit, _search_edit]
+	)
 	var ok: bool = bool(res.get("ok", false))
 	var saved_path: String = str(res.get("path", ""))
 	var succeeded: bool = ok and not saved_path.is_empty()
@@ -1976,8 +1962,10 @@ func _on_text_export_completed(res: Dictionary) -> void:
 	if not is_instance_valid(self):
 		return
 	_export_busy = false
-	if is_instance_valid(_export_menu_btn):
-		_export_menu_btn.disabled = _is_any_export_busy()
+	FocusLifecycleCls.set_button_async_busy(
+		_export_menu_btn, _is_any_export_busy(),
+		[_import_btn, _ai_draft_btn, _script_edit, _search_edit]
+	)
 	var ok: bool = bool(res.get("ok", false))
 	var saved_path: String = str(res.get("path", ""))
 	var table_path: String = str(res.get("table_path", ""))
@@ -2136,8 +2124,10 @@ func _on_import_file_selected(path: String) -> void:
 		)
 		return
 	_import_busy = true
-	if is_instance_valid(_import_btn):
-		_import_btn.disabled = true
+	FocusLifecycleCls.set_button_async_busy(
+		_import_btn, true, [_export_menu_btn, _ai_draft_btn, _script_edit, _search_edit],
+		true, true, true
+	)
 	_set_status(Loc.t("status_importing_script"), false)
 	DataStore.import_screenplay_async(clean_path, _on_import_completed)
 
@@ -2147,9 +2137,9 @@ func _on_import_completed(parsed: Dictionary) -> void:
 	if not is_instance_valid(self):
 		return
 	_import_busy = false
-	if is_instance_valid(_import_btn):
-		_import_btn.disabled = false
-	if not bool(parsed.get("ok", false)):
+	var parse_ok: bool = bool(parsed.get("ok", false))
+	FocusLifecycleCls.set_button_async_busy(_import_btn, false, [], not parse_ok)
+	if not parse_ok:
 		_set_status(
 			Loc.t("script_import_err_fmt")
 			% _format_import_error(parsed, "script_import_err_parse"),
@@ -2940,7 +2930,7 @@ func _reset_cancelled_ai_draft() -> void:
 	_ai_repair_active = false
 	_truncation_warning = ""
 	_ai_draft_btn.text = Loc.t("script_ai_draft_btn")
-	_send_edited_prompt_btn.disabled = false
+	FocusLifecycleCls.set_button_async_busy(_send_edited_prompt_btn, false)
 	_diag_panel.set_ai_busy(false)
 	_restore_replace_prefix_if_active()
 	_ai_editor_initialized = false
@@ -3180,7 +3170,10 @@ func _start_ai_draft(use_edited_prompt: bool) -> void:
 	if _ai_flush_timer != null:
 		_ai_flush_timer.stop()
 	_ai_draft_btn.text = Loc.t("script_stop_ai_btn")
-	_send_edited_prompt_btn.disabled = true
+	FocusLifecycleCls.set_button_async_busy(
+		_send_edited_prompt_btn, true,
+		[_ai_draft_btn, _prompt_preview_edit, _steering_note_edit, _script_edit]
+	)
 	_set_status("Drafting SEQ. %s..." % _ai_draft_seq, false)
 	if use_edited_prompt:
 		var parsed: Dictionary = AIBackend.parse_stage3_prompt(_prompt_preview_edit.text)
@@ -3401,7 +3394,7 @@ func _on_generation_finished(full_response: String) -> void:
 	var trunc_msg: String = _truncation_warning
 	_truncation_warning = ""
 	_ai_draft_btn.text = Loc.t("script_ai_draft_btn")
-	_send_edited_prompt_btn.disabled = false
+	FocusLifecycleCls.set_button_async_busy(_send_edited_prompt_btn, false)
 	_diag_panel.set_ai_busy(false)
 	if _ai_draft_buffer_buf.is_empty() and not full_response.is_empty():
 		_ai_draft_buffer_buf.set_text(full_response)
@@ -3608,7 +3601,7 @@ func _on_generation_error(error_message: String) -> void:
 	_ai_repair_active = false
 	_truncation_warning = ""
 	_ai_draft_btn.text = Loc.t("script_ai_draft_btn")
-	_send_edited_prompt_btn.disabled = false
+	FocusLifecycleCls.set_button_async_busy(_send_edited_prompt_btn, false)
 	_diag_panel.set_ai_busy(false)
 	_restore_replace_prefix_if_active()
 	_ai_editor_initialized = false
