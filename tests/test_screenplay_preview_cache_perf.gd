@@ -320,7 +320,7 @@ func _test_tab_invalidation_hooks() -> void:
 	var cur_proj: Dictionary = tab.get(&"_project") as Dictionary
 	_check(
 		int(tab.get(&"_full_preview_rebuild_calls")) == reb_before + 1
-		and pv_rich.text.contains("Renamed Screenplay")
+		and pv_rich.text.contains("RENAMED SCREENPLAY")
 		and pv_rich.text.contains("Jane Writer")
 		and pv_rich.text == _reference_full_bbcode(cur_proj, "", "en"),
 		"_commit_inline_title_page invalidates cache and matches reference"

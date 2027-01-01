@@ -697,10 +697,142 @@ static func parse_fountain_ast(fountain_text: String) -> Array[Dictionary]:
 	return tokens
 
 
+## Formats a parsed Fountain title-page dictionary as a styled BBCode cover block.
+static func _format_title_page_bbcode(tp: Dictionary, has_body: bool) -> String:
+	var out: Array[String] = []
+	var title: String = str(tp.get("title", "")).strip_edges()
+	var credit: String = str(tp.get("credit", "")).strip_edges()
+	var author: String = str(tp.get("author", "")).strip_edges()
+	var screenplay_by: String = str(tp.get("screenplay_by", "")).strip_edges()
+	var story_by: String = str(tp.get("story_by", "")).strip_edges()
+	var based_on: String = str(tp.get("based_on", "")).strip_edges()
+	var source: String = str(tp.get("source", "")).strip_edges()
+	var draft_date: String = str(tp.get("draft_date", "")).strip_edges()
+	var contact: String = str(tp.get("contact", "")).strip_edges()
+	var copyright_s: String = str(tp.get("copyright", "")).strip_edges()
+	var notes_s: String = str(tp.get("notes", "")).strip_edges()
+	if not title.is_empty():
+		for ln: String in title.split("\n"):
+			var clean_t: String = ln.strip_edges()
+			if not clean_t.is_empty():
+				out.append(
+					"[center][b]%s[/b][/center]" % _format_inline_bbcode(clean_t.to_upper())
+				)
+	var show_credit: bool = (
+		not author.is_empty() or (not credit.is_empty() and credit != "Written by")
+	)
+	if show_credit:
+		if not out.is_empty():
+			out.append("")
+		if not credit.is_empty():
+			for ln: String in credit.split("\n"):
+				var clean_c: String = ln.strip_edges()
+				if not clean_c.is_empty():
+					out.append("[center]%s[/center]" % _format_inline_bbcode(clean_c))
+		if not author.is_empty():
+			for ln: String in author.split("\n"):
+				var clean_a: String = ln.strip_edges()
+				if not clean_a.is_empty():
+					out.append("[center]%s[/center]" % _format_inline_bbcode(clean_a))
+	if not screenplay_by.is_empty():
+		if not out.is_empty():
+			out.append("")
+		out.append("[center]Screenplay by[/center]")
+		for ln: String in screenplay_by.split("\n"):
+			var clean_sp: String = ln.strip_edges()
+			if not clean_sp.is_empty():
+				out.append("[center]%s[/center]" % _format_inline_bbcode(clean_sp))
+	if not story_by.is_empty():
+		if not out.is_empty():
+			out.append("")
+		out.append("[center]Story by[/center]")
+		for ln: String in story_by.split("\n"):
+			var clean_st: String = ln.strip_edges()
+			if not clean_st.is_empty():
+				out.append("[center]%s[/center]" % _format_inline_bbcode(clean_st))
+	if not based_on.is_empty():
+		if not out.is_empty():
+			out.append("")
+		var based_txt: String = (
+			based_on if based_on.to_lower().begins_with("based on")
+			else "Based on %s" % based_on
+		)
+		for ln: String in based_txt.split("\n"):
+			var clean_b: String = ln.strip_edges()
+			if not clean_b.is_empty():
+				out.append("[center]%s[/center]" % _format_inline_bbcode(clean_b))
+	if not source.is_empty():
+		if not out.is_empty():
+			out.append("")
+		for ln: String in source.split("\n"):
+			var clean_src: String = ln.strip_edges()
+			if not clean_src.is_empty():
+				out.append("[center]%s[/center]" % _format_inline_bbcode(clean_src))
+	var meta_lines: Array[String] = []
+	for meta_val: String in [draft_date, contact, copyright_s]:
+		if meta_val.is_empty():
+			continue
+		for ln: String in meta_val.split("\n"):
+			var clean_m: String = ln.strip_edges()
+			if not clean_m.is_empty():
+				meta_lines.append(_format_inline_bbcode(clean_m))
+	if not notes_s.is_empty():
+		for ln: String in notes_s.split("\n"):
+			var clean_n: String = ln.strip_edges()
+			if not clean_n.is_empty():
+				meta_lines.append(
+					"[i][color=#858E9D]%s[/color][/i]" % _format_inline_bbcode(clean_n)
+				)
+	if not meta_lines.is_empty():
+		if not out.is_empty():
+			out.append("")
+		out.append_array(meta_lines)
+	if has_body:
+		if not out.is_empty():
+			out.append("")
+		out.append("[center][color=#64748B]────────── PAGE BREAK ──────────[/color][/center]")
+	return "\n".join(out)
+
+
+## Formats a project's title-page metadata (with optional live override) as cover BBCode.
+static func format_title_page_bbcode(
+	project: Dictionary,
+	title_page_override: Dictionary = {},
+	has_body: bool = false
+) -> String:
+	var tp_lines: Array[String] = _build_fountain_title_page(project, title_page_override)
+	var tp_parsed: Dictionary = _parse_fountain_title_page_block(PackedStringArray(tp_lines), "")
+	if int(tp_parsed.get("body_start", 0)) > 0:
+		return _format_title_page_bbcode(tp_parsed["title_page"] as Dictionary, has_body)
+	var tp_body_lines: Array[String] = tp_lines.duplicate()
+	if not tp_body_lines.is_empty() and tp_body_lines[tp_body_lines.size() - 1].is_empty():
+		tp_body_lines.pop_back()
+	return parse_fountain_to_bbcode("\n".join(tp_body_lines))
+
+
 ## Converts Fountain screenplay text into BBCode driven by `parse_fountain_ast`.
 static func parse_fountain_to_bbcode(fountain_text: String) -> String:
-	var tokens: Array[Dictionary] = parse_fountain_ast(fountain_text)
+	var norm: String = fountain_text.replace("\r\n", "\n").replace("\r", "\n")
+	var raw_lines: PackedStringArray = norm.split("\n")
+	var tp_meta: Dictionary = _parse_fountain_title_page_block(raw_lines, "")
+	var body_start: int = int(tp_meta.get("body_start", 0))
 	var out: Array[String] = []
+	var body_source: String = fountain_text
+	if body_start > 0:
+		var tp: Dictionary = tp_meta["title_page"] as Dictionary
+		var body_lines: PackedStringArray = raw_lines.slice(body_start)
+		var has_body: bool = false
+		for bl: String in body_lines:
+			if not bl.strip_edges().is_empty():
+				has_body = true
+				break
+		var tp_bb: String = _format_title_page_bbcode(tp, has_body)
+		if not tp_bb.is_empty():
+			out.append(tp_bb)
+		if not has_body:
+			return "\n".join(out)
+		body_source = "\n".join(body_lines)
+	var tokens: Array[Dictionary] = parse_fountain_ast(body_source)
 	for tok: Dictionary in tokens:
 		var ttype: String = str(tok.get("type", "action"))
 		var text: String = str(tok.get("text", ""))
@@ -855,7 +987,13 @@ static func build_project_preview_cache(
 	if not tp_body_lines.is_empty() and tp_body_lines[tp_body_lines.size() - 1].is_empty():
 		tp_body_lines.pop_back()
 	var tp_fountain: String = "\n".join(tp_body_lines)
-	var title_bbcode: String = parse_fountain_to_bbcode(tp_fountain)
+	var tp_parsed: Dictionary = _parse_fountain_title_page_block(PackedStringArray(tp_lines), "")
+	var title_matched: bool = int(tp_parsed.get("body_start", 0)) > 0
+	var title_bbcode: String = (
+		_format_title_page_bbcode(tp_parsed["title_page"] as Dictionary, true)
+		if title_matched
+		else parse_fountain_to_bbcode(tp_fountain)
+	)
 	var header_unclosed: bool = (
 		has_unclosed_boneyard(tp_fountain)
 		or (title_bbcode.is_empty() and tp_fountain.contains("/*"))
@@ -894,6 +1032,7 @@ static func build_project_preview_cache(
 		coord_to_index[coord_key] = idx
 	return {
 		"title_bbcode": title_bbcode,
+		"title_matched": title_matched,
 		"entries": entries,
 		"key_to_indices": key_to_indices,
 		"coord_to_index": coord_to_index,
@@ -905,14 +1044,19 @@ static func build_project_preview_cache(
 ## Assembles cached Full-Script BBCode segments, requesting full fallback on unclosed boneyards.
 static func assemble_project_preview_bbcode(
 	cache: Dictionary,
-	override_by_index: Dictionary = {}
+	override_by_index: Dictionary = {},
+	title_bbcode_override: String = "",
+	has_title_override: bool = false
 ) -> Dictionary:
 	if bool(cache.get("header_has_unclosed_boneyard", false)):
 		return {"ok": false, "bbcode": "", "needs_fallback": true}
+	var eff_title_bb: String = (
+		title_bbcode_override if has_title_override else str(cache.get("title_bbcode", ""))
+	)
 	if bool(cache.get("empty_beats", false)):
 		return {
 			"ok": true,
-			"bbcode": str(cache.get("title_bbcode", "")),
+			"bbcode": eff_title_bb,
 			"needs_fallback": false
 		}
 	var entries_var: Variant = cache.get("entries")
@@ -920,7 +1064,8 @@ static func assemble_project_preview_bbcode(
 		return {"ok": false, "bbcode": "", "needs_fallback": true}
 	var entries: Array = entries_var
 	var parts: PackedStringArray = PackedStringArray()
-	parts.append(str(cache.get("title_bbcode", "")))
+	parts.append(eff_title_bb)
+	var title_matched: bool = bool(cache.get("title_matched", false)) or has_title_override
 	for i: int in range(entries.size()):
 		var entry_var: Variant = entries[i]
 		if not (entry_var is Dictionary):
@@ -940,7 +1085,8 @@ static func assemble_project_preview_bbcode(
 			return {"ok": false, "bbcode": "", "needs_fallback": true}
 		if bool(entry.get("starts_chapter", false)):
 			parts.append("")
-			parts.append("")
+			if i > 0 or not title_matched:
+				parts.append("")
 			parts.append(str(entry.get("chapter_bbcode", "")))
 			parts.append("")
 		else:
@@ -1315,10 +1461,11 @@ static func export_project_fountain(
 	project: Dictionary,
 	chapter_filter_id: String = "",
 	lang: String = "en",
-	beat_override: Dictionary = {}
+	beat_override: Dictionary = {},
+	title_page_override: Dictionary = {}
 ) -> String:
 	_export_project_fountain_calls += 1
-	var lines: Array[String] = _build_fountain_title_page(project)
+	var lines: Array[String] = _build_fountain_title_page(project, title_page_override)
 	var beat_scripts: Dictionary = _get_beat_scripts(project)
 	var beats: Array[Dictionary] = collect_project_beats(project, chapter_filter_id)
 	var ov_key: String = str(beat_override.get("key", ""))
@@ -2525,8 +2672,11 @@ static func _is_standalone_note(trimmed: String) -> bool:
 
 
 ## Formats a project's title page metadata as Fountain header lines.
-static func format_title_page_fountain(project: Dictionary) -> String:
-	return "\n".join(_build_fountain_title_page(project))
+static func format_title_page_fountain(
+	project: Dictionary,
+	title_page_override: Dictionary = {}
+) -> String:
+	return "\n".join(_build_fountain_title_page(project, title_page_override))
 
 
 ## Returns true if `line` is a `# <type>:<slug>` Game Bible entity tag line.
@@ -2602,9 +2752,26 @@ static func compute_act_beat_counts(total_beats: int, num_acts: int) -> Array[in
 	return counts
 
 
+## Merges optional `title_page_override` over project title-page metadata without mutating `project`.
+static func _resolve_effective_title_page(
+	project: Dictionary,
+	title_page_override: Dictionary = {}
+) -> Dictionary:
+	var base_tp: Dictionary = _get_title_page(project)
+	if title_page_override.is_empty():
+		return base_tp
+	var merged: Dictionary = base_tp.duplicate()
+	for k_var: Variant in title_page_override.keys():
+		merged[k_var] = title_page_override[k_var]
+	return merged
+
+
 ## Builds Fountain title-page header lines from project metadata (incl. extended and custom keys).
-static func _build_fountain_title_page(project: Dictionary) -> Array[String]:
-	var tp: Dictionary = _get_title_page(project)
+static func _build_fountain_title_page(
+	project: Dictionary,
+	title_page_override: Dictionary = {}
+) -> Array[String]:
+	var tp: Dictionary = _resolve_effective_title_page(project, title_page_override)
 	var lines: Array[String] = []
 	var title: String = str(tp.get("title", project.get("title", "Untitled"))).strip_edges()
 	_append_fountain_title_field(lines, "Title", title, true)

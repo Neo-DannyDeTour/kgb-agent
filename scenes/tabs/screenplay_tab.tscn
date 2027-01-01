@@ -188,7 +188,7 @@ text = "Title & Credits"
 layout_mode = 2
 theme_override_colors/font_color = Color(0.607843, 0.639216, 0.690196, 1)
 theme_override_font_sizes/font_size = 12
-text = "Changes save automatically and export to Fountain, Printable HTML, and PDF title pages."
+text = "Changes save automatically and export to Fountain, Final Draft, Printable HTML, and PDF title pages."
 autowrap_mode = 3
 
 [node name="TitleCreditsGrid" type="GridContainer" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorCenterMargin/EditorVBox/TitleCreditsScroll/TitleCreditsVBox"]
@@ -248,6 +248,14 @@ text = "Based on:"
 layout_mode = 2
 size_flags_horizontal = 3
 
+[node name="InlineTpSourceLbl" type="Label" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorCenterMargin/EditorVBox/TitleCreditsScroll/TitleCreditsVBox/TitleCreditsGrid"]
+layout_mode = 2
+text = "Source:"
+
+[node name="InlineTpSourceEdit" type="LineEdit" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorCenterMargin/EditorVBox/TitleCreditsScroll/TitleCreditsVBox/TitleCreditsGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+
 [node name="InlineTpDateLbl" type="Label" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorCenterMargin/EditorVBox/TitleCreditsScroll/TitleCreditsVBox/TitleCreditsGrid"]
 layout_mode = 2
 text = "Draft Date:"
@@ -261,6 +269,14 @@ layout_mode = 2
 text = "Contact:"
 
 [node name="InlineTpContactEdit" type="LineEdit" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorCenterMargin/EditorVBox/TitleCreditsScroll/TitleCreditsVBox/TitleCreditsGrid"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="InlineTpCopyrightLbl" type="Label" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorCenterMargin/EditorVBox/TitleCreditsScroll/TitleCreditsVBox/TitleCreditsGrid"]
+layout_mode = 2
+text = "Copyright:"
+
+[node name="InlineTpCopyrightEdit" type="LineEdit" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorCenterMargin/EditorVBox/TitleCreditsScroll/TitleCreditsVBox/TitleCreditsGrid"]
 layout_mode = 2
 size_flags_horizontal = 3
 
@@ -503,85 +519,6 @@ focus_mode = 2
 theme_type_variation = &"ScreenplayPreview"
 bbcode_enabled = true
 selection_enabled = true
-
-[node name="TitlePageDialog" type="ConfirmationDialog" parent="."]
-title = "Title Page"
-initial_position = 2
-size = Vector2i(460, 360)
-
-[node name="TitleForm" type="GridContainer" parent="TitlePageDialog"]
-offset_left = 8.0
-offset_top = 8.0
-offset_right = 452.0
-offset_bottom = 311.0
-theme_override_constants/h_separation = 10
-theme_override_constants/v_separation = 8
-columns = 2
-
-[node name="TpTitleLbl" type="Label" parent="TitlePageDialog/TitleForm"]
-layout_mode = 2
-text = "Title:"
-
-[node name="TpTitleEdit" type="LineEdit" parent="TitlePageDialog/TitleForm"]
-layout_mode = 2
-size_flags_horizontal = 3
-
-[node name="TpCreditLbl" type="Label" parent="TitlePageDialog/TitleForm"]
-layout_mode = 2
-text = "Credit:"
-
-[node name="TpCreditEdit" type="LineEdit" parent="TitlePageDialog/TitleForm"]
-layout_mode = 2
-size_flags_horizontal = 3
-placeholder_text = "Written by"
-
-[node name="TpAuthorLbl" type="Label" parent="TitlePageDialog/TitleForm"]
-layout_mode = 2
-text = "Author:"
-
-[node name="TpAuthorEdit" type="LineEdit" parent="TitlePageDialog/TitleForm"]
-layout_mode = 2
-size_flags_horizontal = 3
-
-[node name="TpSourceLbl" type="Label" parent="TitlePageDialog/TitleForm"]
-layout_mode = 2
-text = "Source:"
-
-[node name="TpSourceEdit" type="LineEdit" parent="TitlePageDialog/TitleForm"]
-layout_mode = 2
-size_flags_horizontal = 3
-
-[node name="TpDateLbl" type="Label" parent="TitlePageDialog/TitleForm"]
-layout_mode = 2
-text = "Draft Date:"
-
-[node name="TpDateEdit" type="LineEdit" parent="TitlePageDialog/TitleForm"]
-layout_mode = 2
-size_flags_horizontal = 3
-
-[node name="TpContactLbl" type="Label" parent="TitlePageDialog/TitleForm"]
-layout_mode = 2
-text = "Contact:"
-
-[node name="TpContactEdit" type="LineEdit" parent="TitlePageDialog/TitleForm"]
-layout_mode = 2
-size_flags_horizontal = 3
-
-[node name="TpCopyrightLbl" type="Label" parent="TitlePageDialog/TitleForm"]
-layout_mode = 2
-text = "Copyright:"
-
-[node name="TpCopyrightEdit" type="LineEdit" parent="TitlePageDialog/TitleForm"]
-layout_mode = 2
-size_flags_horizontal = 3
-
-[node name="TpNotesLbl" type="Label" parent="TitlePageDialog/TitleForm"]
-layout_mode = 2
-text = "Notes:"
-
-[node name="TpNotesEdit" type="LineEdit" parent="TitlePageDialog/TitleForm"]
-layout_mode = 2
-size_flags_horizontal = 3
 
 [node name="RenumberConfirmDialog" type="ConfirmationDialog" parent="."]
 title = "Renumber SEQ"

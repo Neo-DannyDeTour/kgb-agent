@@ -2534,8 +2534,8 @@ const STRINGS_V2: Dictionary = {
 		"ru": "Титульный лист и авторы"
 	},
 	"script_title_credits_hint": {
-		"en": "Saved with the project and emitted in Fountain, Printable HTML, and PDF exports.",
-		"ru": "Сохраняется в проекте и попадает в экспорт Fountain, HTML и PDF."
+		"en": "Saved with the project and emitted in Fountain, Final Draft, Printable HTML, and PDF exports.",
+		"ru": "Сохраняется в проекте и попадает в экспорт Fountain, Final Draft, HTML и PDF."
 	},
 	"script_tp_screenplay_lbl": {
 		"en": "Screenplay by:",

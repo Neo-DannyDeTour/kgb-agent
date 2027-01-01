@@ -238,11 +238,19 @@ var _pending_proposals: Dictionary = {}
 @onready var _inline_tp_based_on_edit: LineEdit = (
 	get_node(TP_GRID + "InlineTpBasedOnEdit") as LineEdit
 )
+@onready var _inline_tp_source_lbl: Label = get_node(TP_GRID + "InlineTpSourceLbl") as Label
+@onready var _inline_tp_source_edit: LineEdit = (
+	get_node(TP_GRID + "InlineTpSourceEdit") as LineEdit
+)
 @onready var _inline_tp_date_lbl: Label = get_node(TP_GRID + "InlineTpDateLbl") as Label
 @onready var _inline_tp_date_edit: LineEdit = get_node(TP_GRID + "InlineTpDateEdit") as LineEdit
 @onready var _inline_tp_contact_lbl: Label = get_node(TP_GRID + "InlineTpContactLbl") as Label
 @onready var _inline_tp_contact_edit: LineEdit = (
 	get_node(TP_GRID + "InlineTpContactEdit") as LineEdit
+)
+@onready var _inline_tp_copyright_lbl: Label = get_node(TP_GRID + "InlineTpCopyrightLbl") as Label
+@onready var _inline_tp_copyright_edit: LineEdit = (
+	get_node(TP_GRID + "InlineTpCopyrightEdit") as LineEdit
 )
 @onready var _inline_tp_notes_lbl: Label = get_node(TP_GRID + "InlineTpNotesLbl") as Label
 @onready var _inline_tp_notes_edit: TextEdit = get_node(TP_GRID + "InlineTpNotesEdit") as TextEdit
@@ -289,23 +297,6 @@ var _pending_proposals: Dictionary = {}
 @onready var _mode_beat_btn: Button = get_node(PV_HDR + "ModeBeatBtn") as Button
 @onready var _mode_full_btn: Button = get_node(PV_HDR + "ModeFullBtn") as Button
 @onready var _preview_rich: RichTextLabel = get_node(PV_VB + "PreviewRich") as RichTextLabel
-@onready var _tp_dialog: ConfirmationDialog = $TitlePageDialog
-@onready var _tp_title_lbl: Label = $TitlePageDialog/TitleForm/TpTitleLbl
-@onready var _tp_title_edit: LineEdit = $TitlePageDialog/TitleForm/TpTitleEdit
-@onready var _tp_credit_lbl: Label = $TitlePageDialog/TitleForm/TpCreditLbl
-@onready var _tp_credit_edit: LineEdit = $TitlePageDialog/TitleForm/TpCreditEdit
-@onready var _tp_author_lbl: Label = $TitlePageDialog/TitleForm/TpAuthorLbl
-@onready var _tp_author_edit: LineEdit = $TitlePageDialog/TitleForm/TpAuthorEdit
-@onready var _tp_source_lbl: Label = $TitlePageDialog/TitleForm/TpSourceLbl
-@onready var _tp_source_edit: LineEdit = $TitlePageDialog/TitleForm/TpSourceEdit
-@onready var _tp_date_lbl: Label = $TitlePageDialog/TitleForm/TpDateLbl
-@onready var _tp_date_edit: LineEdit = $TitlePageDialog/TitleForm/TpDateEdit
-@onready var _tp_contact_lbl: Label = $TitlePageDialog/TitleForm/TpContactLbl
-@onready var _tp_contact_edit: LineEdit = $TitlePageDialog/TitleForm/TpContactEdit
-@onready var _tp_copyright_lbl: Label = $TitlePageDialog/TitleForm/TpCopyrightLbl
-@onready var _tp_copyright_edit: LineEdit = $TitlePageDialog/TitleForm/TpCopyrightEdit
-@onready var _tp_notes_lbl: Label = $TitlePageDialog/TitleForm/TpNotesLbl
-@onready var _tp_notes_edit: LineEdit = $TitlePageDialog/TitleForm/TpNotesEdit
 @onready var _renumber_dialog: ConfirmationDialog = $RenumberConfirmDialog
 @onready var _export_dialog: FileDialog = $ExportFileDialog
 @onready var _import_dialog: FileDialog = $ImportFileDialog
@@ -497,11 +488,12 @@ func _verify_invariants() -> void:
 	assert(_title_credits_scroll != null and _inline_tp_title_edit != null)
 	assert(_inline_tp_screenplay_edit != null and _inline_tp_story_edit != null)
 	assert(_inline_tp_based_on_edit != null and _inline_tp_notes_edit != null)
+	assert(_inline_tp_source_edit != null and _inline_tp_copyright_edit != null)
 	assert(_pdf_export_dialog != null and _jump_btn != null and _tags_badge != null)
 	assert(_ai_draft_btn != null and _script_edit != null and _status_lbl != null)
 	assert(_open_settings_btn != null and _preview_panel != null and _mode_beat_btn != null)
 	assert(_mode_full_btn != null and _preview_rich != null)
-	assert(_tp_dialog != null and _renumber_dialog != null and _export_dialog != null)
+	assert(_renumber_dialog != null and _export_dialog != null)
 	assert(_import_btn != null and _page_count_badge != null)
 	assert(_import_dialog != null and _import_mode_dialog != null)
 
@@ -571,13 +563,6 @@ func _connect_ui_signals() -> void:
 	)
 	_mode_beat_btn.pressed.connect(func() -> void: _set_preview_mode(false))
 	_mode_full_btn.pressed.connect(func() -> void: _set_preview_mode(true))
-	_tp_dialog.confirmed.connect(_on_title_page_confirmed)
-	FocusLifecycleCls.register_dialog_line_edits(
-		_tp_dialog, [
-			_tp_title_edit, _tp_credit_edit, _tp_author_edit, _tp_source_edit,
-			_tp_date_edit, _tp_contact_edit, _tp_copyright_edit, _tp_notes_edit
-		]
-	)
 	_renumber_dialog.confirmed.connect(_on_renumber_confirmed)
 	_renumber_all_btn = _renumber_dialog.add_button("", false, "renumber_all")
 	_renumber_dialog.custom_action.connect(_on_renumber_custom_action)
@@ -683,8 +668,8 @@ func _apply_localization() -> void:
 	)
 	_title_credits_hint.text = _loc_or(
 		"script_title_credits_hint",
-		"Saved with the project and emitted in Fountain, Printable HTML, and PDF exports.",
-		"Сохраняется в проекте и попадает в экспорт Fountain, HTML и PDF."
+		"Saved with the project and emitted in Fountain, Final Draft, Printable HTML, and PDF exports.",
+		"Сохраняется в проекте и попадает в экспорт Fountain, Final Draft, HTML и PDF."
 	)
 	_inline_tp_title_lbl.text = Loc.t("script_tp_title_lbl")
 	_inline_tp_credit_lbl.text = Loc.t("script_credit_lbl")
@@ -696,17 +681,11 @@ func _apply_localization() -> void:
 	)
 	_inline_tp_story_lbl.text = _loc_or("script_tp_story_lbl", "Story by:", "Сюжет:")
 	_inline_tp_based_on_lbl.text = _loc_or("script_tp_based_on_lbl", "Based on:", "По мотивам:")
+	_inline_tp_source_lbl.text = Loc.t("script_tp_source_lbl")
 	_inline_tp_date_lbl.text = Loc.t("script_tp_date_lbl")
 	_inline_tp_contact_lbl.text = Loc.t("script_tp_contact_lbl")
+	_inline_tp_copyright_lbl.text = Loc.t("script_tp_copyright_lbl")
 	_inline_tp_notes_lbl.text = Loc.t("script_tp_notes_lbl")
-	_tp_title_lbl.text = Loc.t("script_tp_title_lbl")
-	_tp_credit_lbl.text = Loc.t("script_credit_lbl")
-	_tp_author_lbl.text = Loc.t("script_author_lbl")
-	_tp_source_lbl.text = Loc.t("script_tp_source_lbl")
-	_tp_date_lbl.text = Loc.t("script_tp_date_lbl")
-	_tp_contact_lbl.text = Loc.t("script_tp_contact_lbl")
-	_tp_copyright_lbl.text = Loc.t("script_tp_copyright_lbl")
-	_tp_notes_lbl.text = Loc.t("script_tp_notes_lbl")
 	_import_dialog.title = Loc.t("script_import_dialog_title")
 	_import_mode_dialog.title = Loc.t("script_import_mode_title")
 	_import_mode_dialog.ok_button_text = Loc.t("script_import_new_ch_btn")
@@ -733,8 +712,6 @@ func _apply_localization() -> void:
 	_mode_beat_btn.text = Loc.t("script_current_beat_btn")
 	_mode_full_btn.text = Loc.t("script_full_script_btn")
 	_outline_hdr.text = Loc.t("script_seq_navigator_hdr")
-	_tp_dialog.title = Loc.t("script_title_page_btn")
-	_tp_credit_edit.placeholder_text = Loc.t("script_credit_ph")
 	_pdf_export_dialog.title = Loc.t("script_pdf_dialog_title")
 	_pdf_export_dialog.ok_button_text = Loc.t("script_pdf_confirm_btn")
 	_pdf_title_page_chk.text = Loc.t("script_pdf_opt_title_page")
@@ -1360,12 +1337,30 @@ func _render_full_script_preview_cached() -> String:
 					if idx_arr.size() == 1:
 						_full_preview_last_override_fountain = str(ov_rendered.get("fountain", ""))
 						_full_preview_last_override_rendered = ov_rendered
-	var assembled: Dictionary = ScreenplayModelCls.assemble_project_preview_bbcode(
-		_full_preview_cache, override_by_index
+	var tp_override: Dictionary = _get_live_title_page_override()
+	var title_bb_override: String = ""
+	var has_title_override: bool = not tp_override.is_empty()
+	var title_override_unclosed: bool = false
+	if has_title_override:
+		var has_beats: bool = not bool(_full_preview_cache.get("empty_beats", false))
+		var tp_fountain_ov: String = ScreenplayModelCls.format_title_page_fountain(
+			_project, tp_override
+		)
+		title_override_unclosed = ScreenplayModelCls.has_unclosed_boneyard(tp_fountain_ov)
+		if not title_override_unclosed:
+			title_bb_override = ScreenplayModelCls.format_title_page_bbcode(
+				_project, tp_override, has_beats
+			)
+	var assembled: Dictionary = (
+		{"ok": false, "bbcode": "", "needs_fallback": true}
+		if title_override_unclosed
+		else ScreenplayModelCls.assemble_project_preview_bbcode(
+			_full_preview_cache, override_by_index, title_bb_override, has_title_override
+		)
 	)
 	if bool(assembled.get("needs_fallback", false)):
 		var full_fountain: String = ScreenplayModelCls.export_project_fountain(
-			_project, _scope_chapter_id, DataStore.language, beat_override
+			_project, _scope_chapter_id, DataStore.language, beat_override, tp_override
 		)
 		return ScreenplayModelCls.parse_fountain_to_bbcode(full_fountain)
 	return str(assembled.get("bbcode", ""))
@@ -1448,7 +1443,9 @@ func _refresh_page_estimate() -> void:
 ## Builds Fountain text for the currently selected beat (or Title & Credits when item 0 is active).
 func _build_current_beat_preview_fountain() -> String:
 	if _title_page_selected and not _project.is_empty():
-		return ScreenplayModelCls.format_title_page_fountain(_project)
+		return ScreenplayModelCls.format_title_page_fountain(
+			_project, _get_live_title_page_override()
+		)
 	if _current_beat.is_empty():
 		return ""
 	var bids: Array[int] = _to_int_array(_current_beat.get("beat_ids"))
@@ -2012,8 +2009,28 @@ func _get_inline_title_line_edits() -> Array[LineEdit]:
 	return [
 		_inline_tp_title_edit, _inline_tp_credit_edit, _inline_tp_author_edit,
 		_inline_tp_screenplay_edit, _inline_tp_story_edit, _inline_tp_based_on_edit,
-		_inline_tp_date_edit, _inline_tp_contact_edit
+		_inline_tp_source_edit, _inline_tp_date_edit, _inline_tp_contact_edit,
+		_inline_tp_copyright_edit
 	]
+
+
+## Returns an in-memory title-page snapshot from the 11 inline inputs when dirty or active.
+func _get_live_title_page_override() -> Dictionary:
+	if _project.is_empty() or (not _dirty_title_page and not _title_page_selected):
+		return {}
+	return {
+		"title": _inline_tp_title_edit.text.strip_edges(),
+		"credit": _inline_tp_credit_edit.text.strip_edges(),
+		"author": _inline_tp_author_edit.text.strip_edges(),
+		"screenplay_by": _inline_tp_screenplay_edit.text.strip_edges(),
+		"story_by": _inline_tp_story_edit.text.strip_edges(),
+		"based_on": _inline_tp_based_on_edit.text.strip_edges(),
+		"source": _inline_tp_source_edit.text.strip_edges(),
+		"draft_date": _inline_tp_date_edit.text.strip_edges(),
+		"contact": _inline_tp_contact_edit.text.strip_edges(),
+		"copyright": _inline_tp_copyright_edit.text.strip_edges(),
+		"notes": _inline_tp_notes_edit.text.strip_edges()
+	}
 
 
 ## Marks the inline Title & Credits form dirty and schedules live preview refresh.
@@ -2022,30 +2039,6 @@ func _mark_title_page_dirty() -> void:
 		return
 	_dirty_title_page = true
 	_schedule_preview_refresh()
-
-
-## Saves title page dialog fields into `_project["script"]["title_page"]` with a history snapshot.
-func _on_title_page_confirmed() -> void:
-	var pid: String = DataStore.active_project_id
-	if pid.is_empty() or _project.is_empty():
-		return
-	var tp: Dictionary = _get_title_page_dict(true)
-	tp["title"] = _tp_title_edit.text.strip_edges()
-	tp["credit"] = _tp_credit_edit.text.strip_edges()
-	tp["author"] = _tp_author_edit.text.strip_edges()
-	tp["source"] = _tp_source_edit.text.strip_edges()
-	tp["draft_date"] = _tp_date_edit.text.strip_edges()
-	tp["contact"] = _tp_contact_edit.text.strip_edges()
-	tp["copyright"] = _tp_copyright_edit.text.strip_edges()
-	tp["notes"] = _tp_notes_edit.text.strip_edges()
-	var saved: String = DataStore.save_project(
-		pid, {"script": _project["script"]}, "Edit title page", SOURCE_TAB
-	)
-	if not saved.is_empty():
-		_invalidate_full_preview_cache()
-		_sync_inline_title_page_from_project()
-		_set_status(Loc.t("script_saved_title_page"), false)
-		_refresh_preview()
 
 
 ## Populates inline Title & Credits fields from `_project["script"]["title_page"]`.
@@ -2060,8 +2053,10 @@ func _sync_inline_title_page_from_project(preserve_focused: bool = false) -> voi
 		[_inline_tp_screenplay_edit, str(tp.get("screenplay_by", ""))],
 		[_inline_tp_story_edit, str(tp.get("story_by", ""))],
 		[_inline_tp_based_on_edit, str(tp.get("based_on", ""))],
+		[_inline_tp_source_edit, str(tp.get("source", ""))],
 		[_inline_tp_date_edit, str(tp.get("draft_date", ""))],
-		[_inline_tp_contact_edit, str(tp.get("contact", ""))]
+		[_inline_tp_contact_edit, str(tp.get("contact", ""))],
+		[_inline_tp_copyright_edit, str(tp.get("copyright", ""))]
 	]
 	for pair: Array in pairs:
 		var le: LineEdit = pair[0] as LineEdit
@@ -2093,8 +2088,10 @@ func _commit_inline_title_page() -> bool:
 		"screenplay_by": _inline_tp_screenplay_edit.text.strip_edges(),
 		"story_by": _inline_tp_story_edit.text.strip_edges(),
 		"based_on": _inline_tp_based_on_edit.text.strip_edges(),
+		"source": _inline_tp_source_edit.text.strip_edges(),
 		"draft_date": _inline_tp_date_edit.text.strip_edges(),
 		"contact": _inline_tp_contact_edit.text.strip_edges(),
+		"copyright": _inline_tp_copyright_edit.text.strip_edges(),
 		"notes": _inline_tp_notes_edit.text.strip_edges()
 	}
 	var changed: bool = false
