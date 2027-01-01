@@ -759,6 +759,7 @@ func _connect_signals() -> void:
 	Events.glass_mode_changed.connect(_on_glass_mode_changed)
 	Events.generation_started.connect(_on_generation_started)
 	Events.generation_finished.connect(_on_generation_finished)
+	Events.generation_cancelled.connect(_on_generation_cancelled)
 	Events.generation_error.connect(_on_generation_error)
 	Events.send_formula_to_studio.connect(_on_route_to_studio_formula)
 	Events.use_framework_in_studio.connect(_on_route_to_studio_framework)
@@ -997,6 +998,12 @@ func _on_generation_started(_mode: String) -> void:
 
 ## Restores idle status indicator when streaming finishes.
 func _on_generation_finished(_full_response: String) -> void:
+	_is_streaming = false
+	_update_status_badge()
+
+
+## Restores idle status indicator when streaming is cancelled.
+func _on_generation_cancelled() -> void:
 	_is_streaming = false
 	_update_status_badge()
 

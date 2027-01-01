@@ -296,7 +296,7 @@ func stop_stream() -> void:
 	_http_client.close()
 	if _fallback_http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
 		_fallback_http.cancel_request()
-	_finish_stream(false, "")
+	_finish_stream(false, "", true)
 
 
 ## Verifies API key and model accessibility via `GET /v1beta/models/<model>`.
@@ -483,8 +483,8 @@ func _handle_sse_http_error() -> void:
 		_finish_stream(true, msg)
 
 
-## Finalizes active Gemini request and emits completion or error signal.
-func _finish_stream(has_error: bool, error_msg: String) -> void:
+## Finalizes active Gemini request and emits completion, cancellation, or error signal.
+func _finish_stream(has_error: bool, error_msg: String, cancelled: bool = false) -> void:
 	var trunc_reason: String = _truncated_stop_reason
 	var max_tok: int = _active_max_tokens
 	_is_streaming = false
@@ -503,7 +503,10 @@ func _finish_stream(has_error: bool, error_msg: String) -> void:
 	set_process(false)
 	_http_client.close()
 
-	if has_error:
+	if cancelled:
+		Events.generation_cancelled.emit()
+		print("GeminiClient: Request cancelled, chars=", _accumulated_response_buf.length())
+	elif has_error:
 		Events.generation_error.emit(error_msg)
 		print("GeminiClient: Request finished, chars=", _accumulated_response_buf.length())
 	else:

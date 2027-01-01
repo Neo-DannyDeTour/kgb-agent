@@ -240,7 +240,7 @@ func stop_stream() -> void:
 	_frame_token_buffer.clear()
 	_pending_output_tokens = 0
 	_truncated_stop_reason = ""
-	_finish_stream(false, "")
+	_finish_stream(false, "", true)
 
 
 ## Verifies API key and model availability via `GET /v1/models`.
@@ -484,8 +484,8 @@ func _handle_stream_closed(empty_msg: String) -> void:
 		_finish_stream(true, empty_msg)
 
 
-## Finalizes active Claude request and emits completion or error signal.
-func _finish_stream(has_error: bool, error_msg: String) -> void:
+## Finalizes active Claude request and emits completion, cancellation, or error signal.
+func _finish_stream(has_error: bool, error_msg: String, cancelled: bool = false) -> void:
 	var trunc_reason: String = _truncated_stop_reason
 	var max_tok: int = _active_max_tokens
 	_is_streaming = false
@@ -502,7 +502,10 @@ func _finish_stream(has_error: bool, error_msg: String) -> void:
 	set_process(false)
 	_http_client.close()
 
-	if has_error:
+	if cancelled:
+		Events.generation_cancelled.emit()
+		print("ClaudeClient: Request cancelled, chars=", _accumulated_response_buf.length())
+	elif has_error:
 		Events.generation_error.emit(error_msg)
 		print("ClaudeClient: Request finished, chars=", _accumulated_response_buf.length())
 	else:

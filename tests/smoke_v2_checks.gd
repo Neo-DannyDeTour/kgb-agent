@@ -156,6 +156,9 @@ static func run_all(
 	SmokeValidatorChecksCls._test_structural_validator(check_fn)
 	SmokeFwPromptChecksCls._test_framework_compiler_all_ten(ai_backend, check_fn)
 	SmokeAiRoutingChecksCls._test_beat_studio_stream_isolation(root, data_store, check_fn)
+	SmokeAiRoutingChecksCls._test_cancel_preemption_and_chapter_binding(
+		root, data_store, ai_backend, check_fn
+	)
 	SmokeAiClientsChecksCls._test_gemini_migration_and_headers(data_store, check_fn)
 	SmokeAiClientsChecksCls._test_ollama_probe_guard_and_pull_refresh(root, ai_backend, check_fn)
 	SmokeAiClientsChecksCls._test_reasoning_isolation_and_ollama_think(root, data_store, check_fn)
