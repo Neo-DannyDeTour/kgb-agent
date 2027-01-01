@@ -261,6 +261,9 @@ func _run_all_tests() -> void:
 	_check(script_edit.text.contains("KEEP ACROSS UNSPLIT"), "Unsaved edits preserved when closing split view")
 	_check(preview_panel.visible, "PreviewPanel visibility restored when leaving split mode")
 
+	# Test 5b: Screenplay diagnostics mount inside EditorVBox and gate visibility cleanly
+	_test_screenplay_diagnostics_visibility(main_ui, script_before)
+
 	# Test 6: Keyboard shortcuts Ctrl+1..9, text-input guard, and Ctrl+\
 	var k_tab4: InputEventKey = InputEventKey.new()
 	k_tab4.pressed = true
@@ -411,6 +414,77 @@ func _run_all_tests() -> void:
 	_data_store.call(&"set_split_view_enabled", prev_split)
 	_data_store.call(&"set_split_view_ratio", prev_ratio)
 	_data_store.call(&"set_active_project", prev_active)
+
+
+func _test_screenplay_diagnostics_visibility(main_ui: Control, script_tab: Control) -> void:
+	main_ui.call(&"select_tab", 2)
+	var script_edit: CodeEdit = script_tab.get(&"_script_edit") as CodeEdit
+	var diag_panel: PanelContainer = script_tab.get(&"_diag_panel") as PanelContainer
+	var preview_panel: PanelContainer = script_tab.get(&"_preview_panel") as PanelContainer
+	var preview_btn: Button = script_tab.get(&"_preview_toggle_btn") as Button
+	var editor_vbox: Node = script_edit.get_parent()
+	var status_row: Node = editor_vbox.get_node_or_null("StatusRow")
+
+	_check(
+		diag_panel != null and diag_panel.get_parent() == editor_vbox,
+		"Screenplay _diag_panel mounts inside EditorVBox (_script_edit.get_parent())"
+	)
+	_check(
+		status_row != null
+		and diag_panel.get_index() == script_edit.get_index() + 1
+		and diag_panel.get_index() < status_row.get_index(),
+		"Screenplay _diag_panel sits immediately after ScriptEdit and above StatusRow"
+	)
+
+	preview_btn.button_pressed = false
+	_check(not preview_panel.visible, "PreviewPanel is collapsed in 2-pane diagnostics check")
+
+	script_tab.call(&"_run_fountain_diagnostics", "INT. COURTYARD - NIGHT\n\nRain hammers the stone.")
+	_check(not diag_panel.visible, "Screenplay _diag_panel stays hidden on clean Fountain beat")
+
+	script_tab.call(&"_run_fountain_diagnostics", "")
+	_check(not diag_panel.visible, "Screenplay _diag_panel stays hidden on empty Fountain beat")
+
+	script_tab.call(&"_run_fountain_diagnostics", "```fountain\nmissing slugline line\n```")
+	_check(
+		not preview_panel.visible and diag_panel.visible,
+		"Screenplay _diag_panel appears on Fountain warnings/fences in 2-pane mode with Preview hidden"
+	)
+
+	main_ui.call(&"set_split_mode", true, true)
+	_check(
+		not preview_panel.visible and diag_panel.visible,
+		"Screenplay _diag_panel stays visible on Fountain warnings in Split View with Preview collapsed"
+	)
+
+	script_tab.call(&"_run_fountain_diagnostics", "INT. COURTYARD - NIGHT\n\nClean scene restored.")
+	_check(
+		not diag_panel.visible,
+		"Screenplay _diag_panel hides in Split View once Fountain diagnostics are clean"
+	)
+
+	script_tab.call(&"_run_fountain_diagnostics", "missing scene heading line")
+	_check(
+		diag_panel.visible,
+		"Screenplay _diag_panel reappears in Split View on missing scene heading warning"
+	)
+
+	script_tab.call(&"_show_title_page_inline")
+	_check(
+		not script_edit.visible and not diag_panel.visible,
+		"Screenplay _diag_panel hides when inline Title and Credits is open"
+	)
+
+	script_tab.call(&"_run_fountain_diagnostics", "missing scene heading line")
+	_check(
+		not diag_panel.visible,
+		"Screenplay _diag_panel stays hidden if diagnostics run while Title and Credits is open"
+	)
+
+	main_ui.call(&"set_split_mode", false, true)
+	var beat_list: ItemList = script_tab.get(&"_beat_list") as ItemList
+	if beat_list != null and beat_list.item_count > 1:
+		script_tab.call(&"_on_beat_selected", 1)
 
 
 func _make_key(kc: Key, ctrl: bool = false, shift: bool = false) -> InputEventKey:

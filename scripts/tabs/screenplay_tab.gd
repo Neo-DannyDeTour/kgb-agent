@@ -322,7 +322,10 @@ func _ready() -> void:
 	set_physics_process(false)
 	_verify_invariants()
 	_setup_timers()
-	_diag_panel = DiagnosticsPanelCls.create_in(_preview_rich.get_parent(), "fountain")
+	var editor_vbox: Node = _script_edit.get_parent()
+	_diag_panel = DiagnosticsPanelCls.create_in(editor_vbox, "fountain")
+	editor_vbox.move_child(_diag_panel, _script_edit.get_index() + 1)
+	_diag_panel.visible = false
 	_diag_panel.strip_fences_requested.connect(_on_strip_fences_pressed)
 	_diag_panel.fix_with_ai_requested.connect(_on_fix_fountain_with_ai_pressed)
 	_review_dialog = PostGenReviewDialogCls.new()
@@ -978,6 +981,7 @@ func _set_editor_enabled(has_beat: bool) -> void:
 	_next_btn.disabled = not can_nav
 	if not has_beat or show_tp:
 		_diag_panel.clear_report()
+		_diag_panel.visible = false
 
 
 ## Displays the inline Title & Credits form inside the center column.
@@ -2800,7 +2804,18 @@ func _build_fountain_validation_context() -> Dictionary:
 		"craft_lens_id": str(ch.get("craft_lens_id", "none"))
 	}
 func _run_fountain_diagnostics(fountain_text: String) -> void:
-	_diag_panel.validate_and_show_fountain(fountain_text, _build_fountain_validation_context())
+	var report: Dictionary = _diag_panel.validate_and_show_fountain(
+		fountain_text, _build_fountain_validation_context()
+	)
+	var has_issues: bool = (
+		bool(report.get("has_errors", false))
+		or bool(report.get("has_warnings", false))
+		or bool(report.get("has_code_fences", false))
+		or bool(report.get("has_think_blocks", false))
+	)
+	_diag_panel.visible = (
+		_script_edit.visible and not _current_beat.is_empty() and has_issues
+	)
 ## Streams a single targeted AI repair pass for the active beat's Fountain diagnostics.
 func _on_fix_fountain_with_ai_pressed() -> void:
 	if _ai_draft_active or _current_beat.is_empty() or _project.is_empty():
