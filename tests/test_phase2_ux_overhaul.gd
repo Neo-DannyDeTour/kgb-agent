@@ -3,6 +3,8 @@ extends SceneTree
 
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
+const BeatMatrixCellCls = preload("res://scripts/ui/beat_matrix_cell.gd")
+const BeatMatrixOpsCls = preload("res://scripts/ui/beat_matrix_ops.gd")
 const FountainAutocompleteCls = preload("res://scripts/ui/fountain_autocomplete_provider.gd")
 const SmokeExportersCls = preload("res://tests/smoke_exporters_checks.gd")
 const SmokeShortcutsCls = preload("res://tests/smoke_shortcuts_checks.gd")
@@ -45,6 +47,7 @@ func _run_all() -> void:
 		await _test_screenplay_explicit_disk_exports()
 		await _test_screenplay_new_beat_syncs_beat_studio()
 		_test_act_collapse_preserves_cells()
+		_test_retire_cols_spin_and_collapsed_act_workflows()
 		await _test_stage2_min_width()
 		_test_project_rename_persistence()
 		_test_fountain_fade_from_black_autocomplete()
@@ -206,6 +209,131 @@ func _test_act_collapse_preserves_cells() -> void:
 	)
 	root.remove_child(bs_tab)
 	bs_tab.free()
+
+
+func _test_retire_cols_spin_and_collapsed_act_workflows() -> void:
+	var prev_active: String = str(_data_store.get(&"active_project_id"))
+	var created: Dictionary = _data_store.call(
+		&"create_project", "__P2CollapsedActs", 3, 3, 2, "Collapsed Act test", "Chapter 1"
+	) as Dictionary
+	var pid: String = str(created.get("id", ""))
+	_data_store.call(&"set_active_project", pid)
+
+	var bs_scene: PackedScene = ResourceLoader.load(
+		"res://scenes/tabs/beat_studio_tab.tscn"
+	) as PackedScene
+	var bs_tab: Control = bs_scene.instantiate() as Control
+	root.add_child(bs_tab)
+
+	# 1. ColsSpin and ColsLabel are retired from Beat Studio Stage 1 toolbar.
+	var cols_spin: Node = bs_tab.find_child("ColsSpin", true, false)
+	var cols_lbl: Node = bs_tab.find_child("ColsLabel", true, false)
+	_check(
+		cols_spin == null and cols_lbl == null,
+		"Beat Studio Stage 1 toolbar omits retired ColsSpin and ColsLabel controls"
+	)
+
+	# 2. Clicking + Beat Slot on a collapsed Act expands it and appends a slot.
+	var mat: Dictionary = bs_tab.call(&"_get_active_matrix") as Dictionary
+	var act0_before: int = BeatMatrixOpsCls.get_act_slot_count(mat, 0)
+	bs_tab.call(&"_on_act_collapse_toggled", 0)
+	bs_tab.call(&"_on_add_beat_slot_requested", 0)
+	var collapsed_map: Dictionary = bs_tab.get(&"_collapsed_acts") as Dictionary
+	var body0: Control = (bs_tab.get(&"_act_bodies") as Dictionary).get(0) as Control
+	var act0_after: int = BeatMatrixOpsCls.get_act_slot_count(mat, 0)
+	_check(
+		not bool(collapsed_map.get(0, false)) and body0 != null and body0.visible
+		and act0_after == act0_before + 1,
+		"+ Beat Slot auto-expands collapsed Act 1 and appends an empty slot"
+	)
+
+	# 3. Dropping a Beat Bank card onto a collapsed Act header places the beat and expands the Act.
+	var bank: Array = bs_tab.call(&"_get_active_bank") as Array
+	bank.append({
+		"uid": "bank_collapsed_1",
+		"beat_ids": [1],
+		"custom_title": "Bank Drop Beat",
+		"synopsis": "Dropped on Act 2 header",
+		"notes": "",
+		"locked": false
+	})
+	bs_tab.call(&"_rebuild_bank_ui")
+	bs_tab.call(&"_on_act_collapse_toggled", 1)
+	var bank_payload: Dictionary = {
+		"type": BeatMatrixCellCls.DRAG_TYPE_BANK,
+		"uid": "bank_collapsed_1"
+	}
+	var can_drop_bank: bool = bool(
+		bs_tab.call(&"_can_drop_on_act_header", Vector2.ZERO, bank_payload, 1)
+	)
+	bs_tab.call(&"_drop_on_act_header", Vector2.ZERO, bank_payload, 1)
+	var cells: Dictionary = bs_tab.call(&"_get_active_cells") as Dictionary
+	var body1: Control = (bs_tab.get(&"_act_bodies") as Dictionary).get(1) as Control
+	var placed_a1: Dictionary = cells.get("a1_r0_c0", {}) as Dictionary
+	_check(
+		can_drop_bank and not bool(collapsed_map.get(1, false))
+		and body1 != null and body1.visible
+		and str(placed_a1.get("custom_title", "")) == "Bank Drop Beat",
+		"Dropping a bank card onto collapsed Act 2 header places beat and expands Act 2"
+	)
+
+	# 4. Dropping a matrix cell onto a collapsed Act header moves the beat and expands the Act.
+	bs_tab.call(&"_on_act_collapse_toggled", 2)
+	var cell_payload: Dictionary = {
+		"type": BeatMatrixCellCls.DRAG_TYPE_CELL,
+		"from_coord": "a1_r0_c0"
+	}
+	var can_drop_cell: bool = bool(
+		bs_tab.call(&"_can_drop_on_act_header", Vector2.ZERO, cell_payload, 2)
+	)
+	bs_tab.call(&"_drop_on_act_header", Vector2.ZERO, cell_payload, 2)
+	var body2: Control = (bs_tab.get(&"_act_bodies") as Dictionary).get(2) as Control
+	var moved_a2: Dictionary = cells.get("a2_r0_c0", {}) as Dictionary
+	_check(
+		can_drop_cell and not bool(collapsed_map.get(2, false))
+		and body2 != null and body2.visible
+		and not cells.has("a1_r0_c0")
+		and str(moved_a2.get("custom_title", "")) == "Bank Drop Beat",
+		"Dropping a matrix cell onto collapsed Act 3 header moves beat and expands Act 3"
+	)
+
+	# 5. Dropping onto a full collapsed Act appends a slot before placing the beat.
+	var act1_slots: int = BeatMatrixOpsCls.get_act_slot_count(mat, 1)
+	var cols: int = clampi(int(mat.get("cols_per_act", 3)), 1, 6)
+	for s_idx: int in range(act1_slots):
+		var k: String = BeatMatrixOpsCls.slot_index_to_coord(1, s_idx, cols)
+		cells[k] = {"custom_title": "Filler %d" % s_idx, "beat_ids": [2], "synopsis": ""}
+	bank.append({
+		"uid": "bank_collapsed_full",
+		"beat_ids": [3],
+		"custom_title": "Overflow Act Beat",
+		"synopsis": "Appends slot",
+		"notes": "",
+		"locked": false
+	})
+	bs_tab.call(&"_rebuild_matrix_ui")
+	bs_tab.call(&"_rebuild_bank_ui")
+	bs_tab.call(&"_on_act_collapse_toggled", 1)
+	bs_tab.call(&"_drop_on_act_header", Vector2.ZERO, {
+		"type": BeatMatrixCellCls.DRAG_TYPE_BANK,
+		"uid": "bank_collapsed_full"
+	}, 1)
+	var act1_slots_after: int = BeatMatrixOpsCls.get_act_slot_count(mat, 1)
+	var appended_coord: String = BeatMatrixOpsCls.slot_index_to_coord(1, act1_slots, cols)
+	var appended_cell: Dictionary = cells.get(appended_coord, {}) as Dictionary
+	var body1_full: Control = (bs_tab.get(&"_act_bodies") as Dictionary).get(1) as Control
+	_check(
+		act1_slots_after == act1_slots + 1
+		and not bool(collapsed_map.get(1, false))
+		and body1_full != null and body1_full.visible
+		and str(appended_cell.get("custom_title", "")) == "Overflow Act Beat",
+		"Dropping onto a full collapsed Act appends a slot, places beat, and expands Act"
+	)
+
+	root.remove_child(bs_tab)
+	bs_tab.free()
+	_data_store.call(&"delete_project", pid)
+	_data_store.call(&"set_active_project", prev_active)
 
 
 func _test_stage2_min_width() -> void:

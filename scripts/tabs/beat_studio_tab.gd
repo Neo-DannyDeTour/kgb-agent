@@ -82,7 +82,6 @@ var _act_bodies: Dictionary = {}
 var _search_query: String = ""
 var _color_filter: String = ""
 var _pending_shrink_acts: int = 3
-var _pending_shrink_cols: int = 3
 var _slot_dialog: ConfirmationDialog = null
 var _chapter_name_dialog: ConfirmationDialog = null
 var _chapter_name_edit: LineEdit = null
@@ -107,7 +106,6 @@ var _primary_btn_styles: Dictionary = {}
 @onready var _stage2_pane: VBoxContainer = %Stage2Pane
 @onready var _stage3_pane: HSplitContainer = %Stage3Pane
 @onready var _acts_spin: SpinBox = %ActsSpin
-@onready var _cols_spin: SpinBox = %ColsSpin
 @onready var _deck_option: OptionButton = %DeckOption
 @onready var _scene_target_spin: SpinBox = %SceneTargetSpin
 @onready var _scene_count_badge: Label = %SceneCountBadge
@@ -370,8 +368,7 @@ func _connect_ui_signals() -> void:
 		_session_name_edit, _on_save_session_pressed, save_session_btn, true
 	)
 	_chapter_option.item_selected.connect(_on_chapter_selected)
-	for spin: SpinBox in [_acts_spin, _cols_spin]:
-		spin.value_changed.connect(_on_matrix_dims_changed)
+	_acts_spin.value_changed.connect(_on_matrix_dims_changed)
 	_deck_option.item_selected.connect(_on_deck_source_selected)
 	_scene_target_spin.value_changed.connect(_on_scene_target_changed)
 	_matrix_search_edit.text_changed.connect(_on_matrix_search_changed)
@@ -582,7 +579,6 @@ func _load_active_chapter_into_ui(preserve_ui_state: bool = false) -> void:
 	var mat: Dictionary = _get_active_matrix()
 	_suppress_matrix_spin = true
 	_acts_spin.value = float(clampi(int(mat.get("act_count", 3)), 1, 5))
-	_cols_spin.value = float(clampi(int(mat.get("cols_per_act", 3)), 1, 6))
 	_suppress_matrix_spin = false
 	for card_var: Variant in _get_active_bank():
 		if card_var is Dictionary:
@@ -681,11 +677,12 @@ func _collect_merged_lore_dict() -> Dictionary:
 func _populate_backtracking_checklist() -> void:
 	_backtracking_checks = BeatSlotDialogCls.populate_backtracking_checklist(_backtracking_list)
 ## Rebuilds the Act columns and [BeatMatrixCell] grids in Stage 1.
-func _rebuild_matrix_ui() -> void:
+func _rebuild_matrix_ui(focus_coord: String = "") -> void:
 	var view_opts: Dictionary = {
 		"collapsed_acts": _collapsed_acts,
 		"search_query": _search_query,
-		"color_filter": _color_filter
+		"color_filter": _color_filter,
+		"focus_coord": focus_coord
 	}
 	var stats: Dictionary = BeatSlotDialogCls.build_matrix_grid(
 		_acts_vbox, _get_active_matrix(), _get_active_cells(), self,
@@ -947,14 +944,12 @@ func _on_matrix_dims_changed(_val: float) -> void:
 		return
 	var mat: Dictionary = _get_active_matrix()
 	var a: int = clampi(int(_acts_spin.value), 1, 5)
-	var c: int = clampi(int(_cols_spin.value), 1, 6)
+	var c: int = clampi(int(mat.get("cols_per_act", 3)), 1, 6)
 	var overflow: Array[String] = BeatMatrixOpsCls.find_out_of_bounds_filled_coords(mat, a, c)
 	if not overflow.is_empty():
 		_pending_shrink_acts = a
-		_pending_shrink_cols = c
 		_suppress_matrix_spin = true
 		_acts_spin.value = float(clampi(int(mat.get("act_count", 3)), 1, 5))
-		_cols_spin.value = float(clampi(int(mat.get("cols_per_act", 3)), 1, 6))
 		_suppress_matrix_spin = false
 		_shrink_guard_dialog.title = Loc.t("shrink_guard_title")
 		_shrink_guard_dialog.dialog_text = _fmt_loc(
@@ -966,7 +961,6 @@ func _on_matrix_dims_changed(_val: float) -> void:
 		_shrink_guard_dialog.popup_centered()
 		return
 	mat["act_count"] = a
-	mat["cols_per_act"] = c
 	BeatMatrixOpsCls.ensure_act_slot_counts(mat)
 	_rebuild_matrix_ui()
 	_save_active_project(false, "Resize table %dx%d" % [a, c])
@@ -974,18 +968,18 @@ func _on_matrix_dims_changed(_val: float) -> void:
 ## Moves overflow beats to Beat Bank and commits the confirmed grid shrink.
 func _on_shrink_guard_confirmed() -> void:
 	var mat: Dictionary = _get_active_matrix()
+	var c: int = clampi(int(mat.get("cols_per_act", 3)), 1, 6)
 	var moved: int = BeatMatrixOpsCls.shrink_matrix_moving_overflow(
-		mat, _get_active_bank(), _pending_shrink_acts, _pending_shrink_cols, _next_bank_uid
+		mat, _get_active_bank(), _pending_shrink_acts, c, _next_bank_uid
 	)
 	_suppress_matrix_spin = true
 	_acts_spin.value = float(_pending_shrink_acts)
-	_cols_spin.value = float(_pending_shrink_cols)
 	_suppress_matrix_spin = false
 	_clear_selection()
 	_rebuild_matrix_ui()
 	_rebuild_bank_ui()
 	_save_active_project(
-		false, "Resize table %dx%d (banked %d)" % [_pending_shrink_acts, _pending_shrink_cols, moved]
+		false, "Resize table %dx%d (banked %d)" % [_pending_shrink_acts, c, moved]
 	)
 
 ## Clears all non-locked cells from the active chapter's Stage 1 matrix or Beat Bank.
@@ -1139,13 +1133,89 @@ func _on_delete_slot_requested(coord: String) -> void:
 		_selected_coord_set.erase(coord)
 		_rebuild_matrix_ui()
 		_save_active_project(false, "Delete empty slot %s" % _fmt_coord(coord))
-## Appends one empty slot to the specified Act column.
+## Appends one empty slot to the specified Act column and expands it if collapsed.
 func _on_add_beat_slot_requested(act_idx: int) -> void:
 	var mat: Dictionary = _get_active_matrix()
-	if not BeatMatrixOpsCls.add_slot_to_act(mat, act_idx).is_empty():
+	var new_coord: String = BeatMatrixOpsCls.add_slot_to_act(mat, act_idx)
+	if not new_coord.is_empty():
+		_collapsed_acts.erase(act_idx)
 		BeatDeckControllerCls.adjust_target_on_slot_delta(mat, 1)
-		_rebuild_matrix_ui()
+		_rebuild_matrix_ui(new_coord)
 		_save_active_project(false, "Add beat slot A%d" % (act_idx + 1))
+
+## Returns the first empty slot coordinate in `act_idx`, or `""` when all slots are filled.
+func _find_first_empty_slot_in_act(mat: Dictionary, act_idx: int) -> String:
+	var counts: Array[int] = BeatMatrixOpsCls.ensure_act_slot_counts(mat)
+	if act_idx < 0 or act_idx >= counts.size():
+		return ""
+	var cols: int = clampi(int(mat.get("cols_per_act", 3)), 1, 6)
+	var cells: Dictionary = _get_active_cells()
+	for slot_idx: int in range(counts[act_idx]):
+		var coord: String = BeatMatrixOpsCls.slot_index_to_coord(act_idx, slot_idx, cols)
+		var c_var: Variant = cells.get(coord)
+		if not (c_var is Dictionary) or not ScreenplayModelCls.is_cell_filled(c_var):
+			return coord
+	return ""
+
+## Validates drag payloads dropped onto an Act accordion header (expanded or collapsed).
+func _can_drop_on_act_header(_at_pos: Vector2, data: Variant, act_idx: int) -> bool:
+	var mat: Dictionary = _get_active_matrix()
+	var act_count: int = clampi(int(mat.get("act_count", 3)), 1, 5)
+	if not (data is Dictionary) or act_idx < 0 or act_idx >= act_count:
+		return false
+	var d: Dictionary = data
+	var dtype: String = str(d.get("type", ""))
+	if dtype == BeatMatrixCellCls.DRAG_TYPE_BANK:
+		return not str(d.get("uid", "")).is_empty()
+	if dtype == BeatMatrixCellCls.DRAG_TYPE_CELL:
+		var from_coord: String = str(d.get("from_coord", ""))
+		var target: String = _find_first_empty_slot_in_act(mat, act_idx)
+		return not from_coord.is_empty() and from_coord != target
+	if dtype == BeatMatrixCellCls.DRAG_TYPE_MULTI:
+		var coords_var: Variant = d.get("from_coords")
+		return coords_var is Array and not (coords_var as Array).is_empty()
+	return false
+
+## Expands `act_idx` and routes a bank card, cell, or multi-cell drop into its first empty slot.
+func _drop_on_act_header(_at_pos: Vector2, data: Variant, act_idx: int) -> void:
+	if not _can_drop_on_act_header(_at_pos, data, act_idx):
+		return
+	var d: Dictionary = data
+	var dtype: String = str(d.get("type", ""))
+	var mat: Dictionary = _get_active_matrix()
+	var uid: String = str(d.get("uid", ""))
+	var from_coord: String = str(d.get("from_coord", ""))
+	var from_coords: Array[String] = []
+	if dtype == BeatMatrixCellCls.DRAG_TYPE_BANK and _find_bank_index(uid) < 0:
+		return
+	if dtype == BeatMatrixCellCls.DRAG_TYPE_CELL and not _get_active_cells().has(from_coord):
+		return
+	if dtype == BeatMatrixCellCls.DRAG_TYPE_MULTI:
+		for item_v: Variant in d.get("from_coords", []) as Array:
+			var s: String = str(item_v).strip_edges()
+			if not s.is_empty():
+				from_coords.append(s)
+		if from_coords.is_empty():
+			return
+	var target_coord: String = _find_first_empty_slot_in_act(mat, act_idx)
+	var appended_slot: bool = false
+	if target_coord.is_empty():
+		target_coord = BeatMatrixOpsCls.add_slot_to_act(mat, act_idx)
+		if target_coord.is_empty():
+			return
+		BeatDeckControllerCls.adjust_target_on_slot_delta(mat, 1)
+		appended_slot = true
+	var was_collapsed: bool = bool(_collapsed_acts.get(act_idx, false))
+	_collapsed_acts.erase(act_idx)
+	if dtype == BeatMatrixCellCls.DRAG_TYPE_BANK:
+		_on_bank_card_dropped_on_cell(uid, target_coord)
+		if was_collapsed and not appended_slot:
+			_rebuild_matrix_ui(target_coord)
+	elif dtype == BeatMatrixCellCls.DRAG_TYPE_CELL:
+		if from_coord != target_coord:
+			_on_cell_moved_or_swapped(from_coord, target_coord)
+	elif dtype == BeatMatrixCellCls.DRAG_TYPE_MULTI:
+		_on_multi_cells_dropped(from_coords, target_coord)
 ## Insert-moves multiple selected cells starting at `to_coord` without overwriting beats.
 func _on_multi_cells_dropped(from_coords: Array[String], to_coord: String) -> void:
 	if BeatMatrixOpsCls.move_selected_cells_insert(
