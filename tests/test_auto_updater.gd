@@ -19,6 +19,8 @@ func _check(cond: bool, msg: String) -> void:
 
 func _initialize() -> void:
 	_test_release_asset_resolution()
+	_test_url_validation_hardening()
+	_test_asset_name_validation_hardening()
 	_test_sha256_parsing_and_verification()
 	_test_zip_safe_extraction_and_zipslip()
 	_test_helper_scripts_and_install_dir()
@@ -87,6 +89,143 @@ func _test_release_asset_resolution() -> void:
 		str(evil_res.get("asset_url", "")).is_empty()
 		and str(evil_res.get("checksums_url", "")).is_empty(),
 		"evaluate_release_payload rejects untrusted download domains"
+	)
+
+
+func _test_url_validation_hardening() -> void:
+	var dl_base: String = "https://github.com/Neo-DannyDeTour/kgb-agent/releases/download/"
+	var rel_base: String = "https://github.com/Neo-DannyDeTour/kgb-agent/releases"
+	_check(
+		UpdateCheckerCls.is_valid_download_url(
+			dl_base + "v1.4.0/KGB_Agent-v1.4.0-linux-x86_64.zip"
+		)
+		and UpdateCheckerCls.is_valid_download_url(
+			dl_base + "v1.4.0+build.1/KGB_Agent-v1.4.0-linux-x86_64.zip"
+		),
+		"is_valid_download_url accepts official release download URLs including semver metadata"
+	)
+	var bad_download_urls: Array[String] = [
+		dl_base,
+		dl_base + "v1.4.0/../evil/KGB_Agent-v1.4.0-linux-x86_64.zip",
+		dl_base + "v1.4.0/./KGB_Agent-v1.4.0-linux-x86_64.zip",
+		dl_base + "v1.4.0/%2e%2e/evil.zip",
+		dl_base + "v1.4.0/%2E%2E/evil.zip",
+		dl_base + "v1.4.0/%2f/evil.zip",
+		dl_base + "v1.4.0/%5c/evil.zip",
+		dl_base + "v1.4.0\\evil.zip",
+		dl_base + "v1.4.0/KGB_Agent-v1.4.0-linux-x86_64.zip?redirect=https://evil.example",
+		dl_base + "v1.4.0/KGB_Agent-v1.4.0-linux-x86_64.zip#frag",
+		dl_base + "/v1.4.0/KGB_Agent-v1.4.0-linux-x86_64.zip"
+	]
+	for bad_url: String in bad_download_urls:
+		_check(
+			not UpdateCheckerCls.is_valid_download_url(bad_url),
+			"is_valid_download_url rejects unsafe download URL: %s" % bad_url
+		)
+
+	_check(
+		UpdateCheckerCls.is_valid_release_url(rel_base)
+		and UpdateCheckerCls.is_valid_release_url(rel_base + "/latest")
+		and UpdateCheckerCls.is_valid_release_url(rel_base + "/tag/v1.4.0")
+		and UpdateCheckerCls.is_valid_release_url(rel_base + "/tag/v1.4.0+build_1"),
+		"is_valid_release_url accepts official GitHub release page URLs"
+	)
+	var bad_release_urls: Array[String] = [
+		rel_base + "-evil/tag/v1.4.0",
+		rel_base + "/",
+		rel_base + "?redirect=https://evil.example",
+		rel_base + "/tag/../evil",
+		rel_base + "/tag/./v1.4.0",
+		rel_base + "/tag/%2e%2e/evil",
+		rel_base + "/tag/%2Fevil",
+		rel_base + "/tag/%5Cevil",
+		rel_base + "/tag/v1.4.0\\evil",
+		rel_base + "/tag/v1.4.0?next=evil",
+		rel_base + "/tag/v1.4.0#frag"
+	]
+	for bad_rel: String in bad_release_urls:
+		var res: Dictionary = UpdateCheckerCls.evaluate_release_payload(
+			"1.3.0",
+			{
+				"tag_name": "v1.4.0",
+				"draft": false,
+				"prerelease": false,
+				"html_url": bad_rel,
+				"assets": []
+			},
+			false,
+			"Linux"
+		)
+		_check(
+			not UpdateCheckerCls.is_valid_release_url(bad_rel)
+			and str(res.get("release_url", "")) == UpdateCheckerCls.RELEASES_FALLBACK_URL,
+			"evaluate_release_payload falls back for unsafe html_url: %s" % bad_rel
+		)
+
+
+func _test_asset_name_validation_hardening() -> void:
+	var dl_base: String = "https://github.com/Neo-DannyDeTour/kgb-agent/releases/download/v1.4.0/"
+	_check(
+		UpdateCheckerCls.is_safe_asset_name("KGB_Agent-v1.4.0-linux-x86_64.zip")
+		and UpdateCheckerCls.is_safe_asset_name("SHA256SUMS.txt"),
+		"is_safe_asset_name accepts normal release asset filenames"
+	)
+	var bad_names: Array[String] = [
+		"",
+		".",
+		"..",
+		"KGB_Agent-../../escape-linux-x86_64.zip",
+		"KGB_Agent-..\\escape-linux-x86_64.zip",
+		"KGB_Agent-sub/dir-linux-x86_64.zip",
+		"KGB_Agent-sub\\dir-linux-x86_64.zip",
+		"KGB_Agent-C:drive-linux-x86_64.zip",
+		"KGB_Agent-v1.4.0..evil-linux-x86_64.zip",
+		"KGB_Agent-v1.4.0\n-linux-x86_64.zip"
+	]
+	var staging_dir: String = ProjectSettings.globalize_path("user://updates").path_join("1.4.0")
+	for bad_name: String in bad_names:
+		_check(
+			not UpdateCheckerCls.is_safe_asset_name(bad_name),
+			"is_safe_asset_name rejects unsafe asset name: %s" % bad_name
+		)
+		var assets: Array = [
+			{
+				"name": bad_name,
+				"browser_download_url": dl_base + "KGB_Agent-v1.4.0-linux-x86_64.zip",
+				"size": 100
+			}
+		]
+		var resolved: Dictionary = UpdateCheckerCls.resolve_release_assets(assets, "Linux")
+		_check(
+			str(resolved.get("asset_name", "")).is_empty()
+			and str(resolved.get("asset_url", "")).is_empty(),
+			"resolve_release_assets ignores unsafe asset name: %s" % bad_name
+		)
+		var status: Dictionary = {
+			"latest_version": "1.4.0",
+			"asset_name": bad_name,
+			"asset_url": dl_base + "KGB_Agent-v1.4.0-linux-x86_64.zip",
+			"checksums_url": dl_base + "SHA256SUMS.txt"
+		}
+		_check(
+			not UpdateInstallerCls.is_valid_update_status(status)
+			and UpdateInstallerCls.resolve_staging_zip_path(staging_dir, bad_name).is_empty(),
+			"UpdateInstaller rejects unsafe asset name: %s" % bad_name
+		)
+
+	var valid_status: Dictionary = {
+		"latest_version": "1.4.0",
+		"asset_name": "KGB_Agent-v1.4.0-linux-x86_64.zip",
+		"asset_url": dl_base + "KGB_Agent-v1.4.0-linux-x86_64.zip",
+		"checksums_url": dl_base + "SHA256SUMS.txt"
+	}
+	var valid_zip: String = UpdateInstallerCls.resolve_staging_zip_path(
+		staging_dir, "KGB_Agent-v1.4.0-linux-x86_64.zip"
+	)
+	_check(
+		UpdateInstallerCls.is_valid_update_status(valid_status)
+		and valid_zip == staging_dir.path_join("KGB_Agent-v1.4.0-linux-x86_64.zip"),
+		"UpdateInstaller accepts safe asset name and staging zip path"
 	)
 
 
