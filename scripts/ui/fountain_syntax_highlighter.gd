@@ -55,6 +55,8 @@ func highlight_line_with_context(
 	var trimmed: String = raw_line.strip_edges()
 	if trimmed.is_empty():
 		return {}
+	if ScreenplayModelCls.is_continuous_beat_divider(trimmed):
+		return {0: {"color": COLOR_SEQ}}
 	var base_color: Color = _resolve_base_color(trimmed, prev_blank, in_dialogue)
 	var out: Dictionary = {}
 	if base_color == COLOR_CHARACTER:
@@ -93,11 +95,12 @@ func _compute_line_context(te: TextEdit, line: int) -> Dictionary:
 	if line <= 0:
 		return {"prev_blank": true, "in_dialogue": false}
 	var prev_trim: String = te.get_line(line - 1).strip_edges()
-	if prev_trim.is_empty():
+	if prev_trim.is_empty() or ScreenplayModelCls.is_continuous_beat_divider(prev_trim):
 		return {"prev_blank": true, "in_dialogue": false}
 	var block_start: int = line - 1
 	while block_start > 0:
-		if te.get_line(block_start - 1).strip_edges().is_empty():
+		var cand: String = te.get_line(block_start - 1).strip_edges()
+		if cand.is_empty() or ScreenplayModelCls.is_continuous_beat_divider(cand):
 			break
 		block_start -= 1
 	var first_trim: String = te.get_line(block_start).strip_edges()

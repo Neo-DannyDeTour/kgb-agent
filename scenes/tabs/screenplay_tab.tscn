@@ -57,6 +57,18 @@ toggle_mode = true
 button_pressed = false
 text = "Preview"
 
+[node name="SingleBeatModeBtn" type="Button" parent="RootVBox/TopBar/TopRow"]
+layout_mode = 2
+toggle_mode = true
+button_pressed = true
+text = "Single Beat"
+
+[node name="ContinuousModeBtn" type="Button" parent="RootVBox/TopBar/TopRow"]
+layout_mode = 2
+toggle_mode = true
+button_pressed = false
+text = "Continuous"
+
 [node name="HistoryUndoBtn" type="Button" parent="RootVBox/TopBar/TopRow"]
 layout_mode = 2
 disabled = true
@@ -472,6 +484,12 @@ visible = false
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "Open AI Settings"
+
+[node name="RecoverDividersBtn" type="Button" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorCenterMargin/EditorVBox/StatusRow"]
+visible = false
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Restore Dividers"
 
 [node name="PreviewPanel" type="PanelContainer" parent="RootVBox/MainSplit/EditorPreviewSplit"]
 visible = false

@@ -63,6 +63,10 @@ const _NON_TO_TRANSITION_SET: Dictionary = {
 	"CHYRON:": true
 }
 
+## Structured Fountain-safe divider delimiters for Continuous multi-beat editing mode.
+const CONTINUOUS_DIVIDER_PREFIX: String = "[[=== BEAT: "
+const CONTINUOUS_DIVIDER_SUFFIX: String = " ===]]"
+
 ## Read-only snapshot of `{beat_id: {"en": ..., "ru": ...}}` for worker-thread title lookups.
 static var _beat_title_cache: Dictionary = {}
 
@@ -510,6 +514,229 @@ static func collect_project_beats(
 	return result
 
 
+## Extracts a per-beat override dict from either a single-beat override or a `{skey: override}` map.
+static func _extract_beat_override(beat_override: Dictionary, skey: String) -> Dictionary:
+	if beat_override.is_empty() or skey.is_empty():
+		return {}
+	if beat_override.has("key") and not (beat_override["key"] is Dictionary):
+		return beat_override if str(beat_override.get("key", "")) == skey else {}
+	if not beat_override.has(skey):
+		return {}
+	var entry_var: Variant = beat_override[skey]
+	if entry_var is Dictionary:
+		return entry_var as Dictionary
+	if entry_var != null:
+		return {"body": str(entry_var)}
+	return {}
+
+
+## Formats a Fountain-safe beat divider line embedding `chapter_id::beat_uid` and `SEQ.` heading.
+static func format_continuous_beat_divider(beat: Dictionary, lang: String = "en") -> String:
+	var ch_id: String = str(beat.get("chapter_id", "")).strip_edges()
+	var beat_uid: String = str(beat.get("beat_uid", "")).strip_edges()
+	var skey: String = "%s::%s" % [ch_id, beat_uid]
+	var bids: Array[int] = _to_int_array(beat.get("beat_ids"))
+	var heading: String = format_beat_heading(
+		str(beat.get("seq_code", "")), str(beat.get("custom_title", "")), bids, lang
+	)
+	heading = heading.replace("\r", " ").replace("\n", " ").replace("]]", "]").strip_edges()
+	return "%s%s | %s%s" % [CONTINUOUS_DIVIDER_PREFIX, skey, heading, CONTINUOUS_DIVIDER_SUFFIX]
+
+
+## Parses a continuous-mode beat divider line into `{ok, key, label}`.
+static func parse_continuous_beat_divider(line: String) -> Dictionary:
+	var trimmed: String = line.strip_edges()
+	if (
+		not trimmed.begins_with(CONTINUOUS_DIVIDER_PREFIX)
+		or not trimmed.ends_with(CONTINUOUS_DIVIDER_SUFFIX)
+	):
+		return {"ok": false, "key": "", "label": ""}
+	var min_len: int = CONTINUOUS_DIVIDER_PREFIX.length() + CONTINUOUS_DIVIDER_SUFFIX.length()
+	if trimmed.length() <= min_len:
+		return {"ok": false, "key": "", "label": ""}
+	var inner: String = trimmed.substr(
+		CONTINUOUS_DIVIDER_PREFIX.length(), trimmed.length() - min_len
+	)
+	var sep_pos: int = inner.find(" | ")
+	if sep_pos <= 0:
+		return {"ok": false, "key": "", "label": ""}
+	var skey: String = inner.substr(0, sep_pos).strip_edges()
+	var label: String = inner.substr(sep_pos + 3).strip_edges()
+	var key_sep: int = skey.find("::")
+	if key_sep <= 0 or key_sep + 2 >= skey.length():
+		return {"ok": false, "key": "", "label": ""}
+	return {"ok": true, "key": skey, "label": label}
+
+
+## Returns true if `line` is a valid continuous-mode beat divider marker.
+static func is_continuous_beat_divider(line: String) -> bool:
+	return bool(parse_continuous_beat_divider(line).get("ok", false))
+
+
+## Assembles ordered `beats` into one continuous Fountain buffer with structured beat dividers.
+static func assemble_continuous_buffer(
+	beats: Array[Dictionary],
+	beat_scripts: Dictionary,
+	lang: String = "en"
+) -> Dictionary:
+	var out_lines: PackedStringArray = PackedStringArray()
+	var ranges: Array[Dictionary] = []
+	var count: int = beats.size()
+	for i: int in range(count):
+		var beat: Dictionary = beats[i]
+		var ch_id: String = str(beat.get("chapter_id", "")).strip_edges()
+		var beat_uid: String = str(beat.get("beat_uid", "")).strip_edges()
+		var skey: String = "%s::%s" % [ch_id, beat_uid]
+		var divider_line: int = out_lines.size()
+		out_lines.append(format_continuous_beat_divider(beat, lang))
+		var raw_body: String = _get_beat_script_text_raw(beat_scripts, skey)
+		var norm_body: String = raw_body.replace("\r\n", "\n").replace("\r", "\n")
+		var body_lines: PackedStringArray = norm_body.split("\n")
+		var body_start: int = out_lines.size()
+		for bl: String in body_lines:
+			out_lines.append(bl)
+		var body_end: int = out_lines.size() - 1
+		ranges.append({
+			"key": skey,
+			"index": i,
+			"divider_line": divider_line,
+			"body_start_line": body_start,
+			"body_end_line": body_end
+		})
+		if i < count - 1:
+			out_lines.append("")
+	return {
+		"text": "\n".join(out_lines),
+		"ranges": ranges
+	}
+
+
+## Splits a continuous Fountain buffer back into per-beat bodies, validating every expected beat.
+static func split_continuous_buffer(
+	buffer_text: String,
+	expected_beats: Array[Dictionary]
+) -> Dictionary:
+	var expected_keys: Array[String] = []
+	var expected_set: Dictionary = {}
+	for beat: Dictionary in expected_beats:
+		var skey: String = "%s::%s" % [
+			str(beat.get("chapter_id", "")).strip_edges(),
+			str(beat.get("beat_uid", "")).strip_edges()
+		]
+		expected_keys.append(skey)
+		expected_set[skey] = true
+	if expected_keys.is_empty():
+		return {
+			"ok": true,
+			"error_code": "",
+			"missing_keys": [] as Array[String],
+			"duplicate_keys": [] as Array[String],
+			"unknown_keys": [] as Array[String],
+			"bodies": {},
+			"ranges": [] as Array[Dictionary]
+		}
+	var norm: String = buffer_text.replace("\r\n", "\n").replace("\r", "\n")
+	var lines: PackedStringArray = norm.split("\n")
+	var found: Array[Dictionary] = []
+	var seen_keys: Dictionary = {}
+	var duplicate_keys: Array[String] = []
+	var unknown_keys: Array[String] = []
+	for i: int in range(lines.size()):
+		var parsed: Dictionary = parse_continuous_beat_divider(lines[i])
+		if not bool(parsed.get("ok", false)):
+			continue
+		var skey: String = str(parsed.get("key", ""))
+		if seen_keys.has(skey):
+			if not duplicate_keys.has(skey):
+				duplicate_keys.append(skey)
+		else:
+			seen_keys[skey] = true
+		if not expected_set.has(skey) and not unknown_keys.has(skey):
+			unknown_keys.append(skey)
+		found.append({"line": i, "key": skey, "label": str(parsed.get("label", ""))})
+	var missing_keys: Array[String] = []
+	for exp_key: String in expected_keys:
+		if not seen_keys.has(exp_key):
+			missing_keys.append(exp_key)
+	var error_code: String = ""
+	if found.is_empty():
+		error_code = "missing_dividers"
+	elif not missing_keys.is_empty():
+		error_code = "missing_dividers"
+	elif not duplicate_keys.is_empty():
+		error_code = "duplicate_dividers"
+	elif not unknown_keys.is_empty():
+		error_code = "unknown_dividers"
+	else:
+		var first_div_line: int = int(found[0].get("line", 0))
+		for lead_i: int in range(first_div_line):
+			if not lines[lead_i].strip_edges().is_empty():
+				error_code = "orphaned_leading_text"
+				break
+		if error_code.is_empty():
+			if found.size() != expected_keys.size():
+				error_code = "divider_count_mismatch"
+			else:
+				for idx: int in range(expected_keys.size()):
+					if str(found[idx].get("key", "")) != expected_keys[idx]:
+						error_code = "reordered_dividers"
+						break
+	if not error_code.is_empty():
+		return {
+			"ok": false,
+			"error_code": error_code,
+			"missing_keys": missing_keys,
+			"duplicate_keys": duplicate_keys,
+			"unknown_keys": unknown_keys,
+			"bodies": {},
+			"ranges": [] as Array[Dictionary]
+		}
+	var bodies: Dictionary = {}
+	var ranges: Array[Dictionary] = []
+	var found_count: int = found.size()
+	for i: int in range(found_count):
+		var div_line: int = int(found[i].get("line", 0))
+		var skey: String = str(found[i].get("key", ""))
+		var start_line: int = div_line + 1
+		var end_line: int = (
+			int(found[i + 1].get("line", lines.size())) - 1
+			if i + 1 < found_count
+			else lines.size() - 1
+		)
+		var slice: PackedStringArray = PackedStringArray()
+		for ln_idx: int in range(start_line, end_line + 1):
+			slice.append(lines[ln_idx])
+		if i + 1 < found_count and slice.size() > 1 and slice[slice.size() - 1] == "":
+			slice.resize(slice.size() - 1)
+			end_line -= 1
+		bodies[skey] = "\n".join(slice)
+		ranges.append({
+			"key": skey,
+			"index": i,
+			"divider_line": div_line,
+			"body_start_line": start_line,
+			"body_end_line": end_line
+		})
+	return {
+		"ok": true,
+		"error_code": "",
+		"missing_keys": missing_keys,
+		"duplicate_keys": duplicate_keys,
+		"unknown_keys": unknown_keys,
+		"bodies": bodies,
+		"ranges": ranges
+	}
+
+
+## Returns raw beat script text from `beat_scripts` without trimming whitespace.
+static func _get_beat_script_text_raw(beat_scripts: Dictionary, key: String) -> String:
+	var val: Variant = beat_scripts.get(key)
+	if val is Dictionary:
+		var d: Dictionary = val
+		return str(d.get("fountain", d.get("text", "")))
+	return str(val) if val != null else ""
+
+
 ## Resolves canonical beat text and metadata using precedence `script_body -> synopsis -> notes`.
 static func resolve_beat_content(
 	beat: Dictionary,
@@ -519,16 +746,16 @@ static func resolve_beat_content(
 	var ch_id: String = str(beat.get("chapter_id", ""))
 	var beat_uid: String = str(beat.get("beat_uid", ""))
 	var skey: String = "%s::%s" % [ch_id, beat_uid]
-	var ov_key: String = str(beat_override.get("key", ""))
-	var use_ov: bool = not ov_key.is_empty() and skey == ov_key
+	var ov: Dictionary = _extract_beat_override(beat_override, skey)
+	var use_ov: bool = not ov.is_empty()
 	var script_body: String = _get_beat_script_text(beat_scripts, skey)
 	var notes: String = str(beat.get("notes", "")).strip_edges()
 	var synopsis: String = str(beat.get("synopsis", "")).strip_edges()
 	if synopsis.is_empty():
 		synopsis = notes
 	var unified_body: String = ""
-	if use_ov and beat_override.has("body"):
-		unified_body = str(beat_override.get("body", "")).strip_edges()
+	if use_ov and ov.has("body"):
+		unified_body = str(ov.get("body", "")).strip_edges()
 	else:
 		unified_body = script_body if not script_body.is_empty() else synopsis
 	return {
@@ -843,7 +1070,12 @@ static func parse_fountain_to_bbcode(fountain_text: String) -> String:
 			"blank":
 				out.append("")
 			"seq_heading":
-				out.append("[b][color=#F59E0B]%s[/color][/b]" % _format_inline_bbcode(text))
+				var seq_url: String = _build_seq_heading_url(text)
+				var styled_seq: String = "[b][color=#F59E0B]%s[/color][/b]" % _format_inline_bbcode(text)
+				if not seq_url.is_empty():
+					out.append("[url=%s]%s[/url]" % [seq_url, styled_seq])
+				else:
+					out.append(styled_seq)
 			"section":
 				out.append("[b][color=#38BDF8]%s[/color][/b]" % _format_inline_bbcode(text))
 			"synopsis":
@@ -897,6 +1129,24 @@ static func has_unclosed_boneyard(fountain_text: String) -> bool:
 	return in_boneyard
 
 
+## Builds a deterministic BBCode `[url]` navigation anchor for a `SEQ.` heading line.
+static func _build_seq_heading_url(heading_text: String) -> String:
+	var trimmed: String = heading_text.strip_edges()
+	if not is_seq_heading(trimmed):
+		return ""
+	var rest: String = trimmed.substr(4).strip_edges()
+	var code_end: int = 0
+	while code_end < rest.length():
+		var ch: String = rest.substr(code_end, 1)
+		if ch == " " or ch == "\t" or ch == "—" or ch == "–" or ch == "-":
+			break
+		code_end += 1
+	var seq_code: String = rest.substr(0, code_end).strip_edges()
+	if not seq_code.is_empty():
+		return "seq:%s" % seq_code
+	return ""
+
+
 ## Formats one beat's heading, entity tag line, and effective body as Fountain text in O(L_beat).
 static func format_beat_preview_fountain(
 	beat: Dictionary,
@@ -906,16 +1156,16 @@ static func format_beat_preview_fountain(
 ) -> String:
 	var ch_id: String = str(beat.get("chapter_id", ""))
 	var skey: String = "%s::%s" % [ch_id, str(beat.get("beat_uid", ""))]
-	var ov_key: String = str(beat_override.get("key", ""))
-	var use_ov: bool = not ov_key.is_empty() and skey == ov_key
+	var ov: Dictionary = _extract_beat_override(beat_override, skey)
+	var use_ov: bool = not ov.is_empty()
 	var seq_code: String = (
-		str(beat_override.get("seq_code", "")).strip_edges()
-		if use_ov and beat_override.has("seq_code")
+		str(ov.get("seq_code", "")).strip_edges()
+		if use_ov and ov.has("seq_code")
 		else str(beat.get("seq_code", ""))
 	)
 	var custom_title: String = (
-		str(beat_override.get("custom_title", "")).strip_edges()
-		if use_ov and beat_override.has("custom_title")
+		str(ov.get("custom_title", "")).strip_edges()
+		if use_ov and ov.has("custom_title")
 		else str(beat.get("custom_title", ""))
 	)
 	var bids: Array[int] = _to_int_array(beat.get("beat_ids"))
@@ -1184,8 +1434,6 @@ static func estimate_project_pages(
 	if not (chapters_var is Array):
 		return format_page_estimate(0)
 	var beat_scripts: Dictionary = _get_beat_scripts(project)
-	var ov_key: String = str(beat_override.get("key", ""))
-	var has_ov_body: bool = beat_override.has("body")
 	var total_lines: int = 0
 	var chapters: Array = chapters_var
 	for ch_var: Variant in chapters:
@@ -1204,10 +1452,10 @@ static func estimate_project_pages(
 			if not is_cell_filled(cell):
 				continue
 			var skey: String = "%s::%s" % [ch_id, str(cell.get("beat_uid", ""))]
-			var use_ov: bool = not ov_key.is_empty() and skey == ov_key
+			var ov: Dictionary = _extract_beat_override(beat_override, skey)
 			var unified_body: String = ""
-			if use_ov and has_ov_body:
-				unified_body = str(beat_override.get("body", "")).strip_edges()
+			if not ov.is_empty() and ov.has("body"):
+				unified_body = str(ov.get("body", "")).strip_edges()
 			else:
 				var script_body: String = _get_beat_script_text(beat_scripts, skey)
 				var synopsis: String = str(cell.get("synopsis", "")).strip_edges()
@@ -1468,7 +1716,6 @@ static func export_project_fountain(
 	var lines: Array[String] = _build_fountain_title_page(project, title_page_override)
 	var beat_scripts: Dictionary = _get_beat_scripts(project)
 	var beats: Array[Dictionary] = collect_project_beats(project, chapter_filter_id)
-	var ov_key: String = str(beat_override.get("key", ""))
 	var last_ch_id: String = ""
 	for beat: Dictionary in beats:
 		var ch_id: String = str(beat.get("chapter_id", ""))
@@ -1479,15 +1726,16 @@ static func export_project_fountain(
 			last_ch_id = ch_id
 
 		var skey: String = "%s::%s" % [ch_id, str(beat.get("beat_uid", ""))]
-		var use_ov: bool = not ov_key.is_empty() and skey == ov_key
+		var ov: Dictionary = _extract_beat_override(beat_override, skey)
+		var use_ov: bool = not ov.is_empty()
 		var seq_code: String = (
-			str(beat_override.get("seq_code", "")).strip_edges()
-			if use_ov and beat_override.has("seq_code")
+			str(ov.get("seq_code", "")).strip_edges()
+			if use_ov and ov.has("seq_code")
 			else str(beat.get("seq_code", ""))
 		)
 		var custom_title: String = (
-			str(beat_override.get("custom_title", "")).strip_edges()
-			if use_ov and beat_override.has("custom_title")
+			str(ov.get("custom_title", "")).strip_edges()
+			if use_ov and ov.has("custom_title")
 			else str(beat.get("custom_title", ""))
 		)
 		var bids: Array[int] = _to_int_array(beat.get("beat_ids"))
