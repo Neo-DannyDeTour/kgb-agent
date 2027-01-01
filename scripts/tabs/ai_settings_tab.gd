@@ -36,6 +36,13 @@ const CLOUD_TAB_CLAUDE: int = 1
 const CLOUD_TAB_OPENAI: int = 2
 const CLOUD_TAB_CUSTOM: int = 3
 
+## Minimum inner scroll width required for side-by-side OllamaPanel + CloudTabs layout.
+const SPLIT_ROW_TWO_COL_MIN_WIDTH: float = 860.0
+
+## Stretch ratios preserved for OllamaPanel and CloudTabs in side-by-side mode.
+const OLLAMA_PANEL_STRETCH_RATIO: float = 0.56
+const CLOUD_TABS_STRETCH_RATIO: float = 0.44
+
 ## Node path prefixes for `@onready` lookups.
 const P_ROW: String = "MainScroll/MainVBox/ProviderPanel/ProviderRow/"
 const GEN_BOX: String = "MainScroll/MainVBox/GeneralPanel/GeneralVBox/"
@@ -59,6 +66,9 @@ var _hardware_snapshot: Dictionary = {}
 var _hardware_probe_requested: bool = false
 var _ollama_probe_requested: bool = false
 
+@onready var _main_scroll: ScrollContainer = $MainScroll
+@onready var _split_row: BoxContainer = $MainScroll/MainVBox/SplitRow
+@onready var _ollama_panel: PanelContainer = $MainScroll/MainVBox/SplitRow/OllamaPanel
 @onready var _provider_title_label: Label = get_node(P_ROW + "ProviderTitle") as Label
 @onready var _offline_mode_btn: Button = get_node(P_ROW + "OfflineModeBtn") as Button
 @onready var _ollama_mode_btn: Button = get_node(P_ROW + "OllamaModeBtn") as Button
@@ -300,6 +310,7 @@ func _ready() -> void:
 	Events.glass_mode_changed.connect(_on_glass_mode_changed)
 	Events.auto_update_setting_changed.connect(_on_auto_update_setting_changed)
 	visibility_changed.connect(_on_visibility_changed)
+	_main_scroll.resized.connect(_update_split_row_layout)
 	AIBackend.ollama.hardware_info_ready.connect(_on_hardware_info_ready)
 
 	_export_dir_edit.text = DataStore.md_export_dir
@@ -325,7 +336,25 @@ func _ready() -> void:
 	_rebuild_narrative_catalog()
 	_refresh_installed_dropdown()
 	_sync_ollama_pull_controls()
+	call_deferred(&"_update_split_row_layout")
 	call_deferred(&"_on_visibility_changed")
+
+
+## Switches SplitRow between vertical stacking on narrow widths and 0.56/0.44 side-by-side split.
+func _update_split_row_layout() -> void:
+	if _main_scroll == null or _split_row == null:
+		return
+	var avail_w: float = _main_scroll.size.x
+	if avail_w <= 0.0:
+		return
+	var should_stack: bool = avail_w < SPLIT_ROW_TWO_COL_MIN_WIDTH
+	if _split_row.vertical != should_stack:
+		_split_row.vertical = should_stack
+	if not should_stack:
+		if _ollama_panel != null:
+			_ollama_panel.size_flags_stretch_ratio = OLLAMA_PANEL_STRETCH_RATIO
+		if _cloud_tabs != null:
+			_cloud_tabs.size_flags_stretch_ratio = CLOUD_TABS_STRETCH_RATIO
 
 
 ## Returns the OS-appropriate Ollama install command or download URL for `os_name`.
@@ -376,6 +405,9 @@ func _exit_tree() -> void:
 
 ## Verifies required scene node references.
 func _verify_invariants() -> void:
+	assert(_main_scroll != null)
+	assert(_split_row != null)
+	assert(_ollama_panel != null)
 	assert(_offline_mode_btn != null)
 	assert(_ollama_mode_btn != null)
 	assert(_gemini_mode_btn != null)
@@ -458,9 +490,11 @@ func _build_cloud_tab(
 	var key_lbl: Label = Label.new()
 	key_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	parent_vbox.add_child(key_lbl)
-	var key_row: HBoxContainer = HBoxContainer.new()
-	key_row.add_theme_constant_override(&"separation", 6)
+	var key_row: HFlowContainer = HFlowContainer.new()
+	key_row.add_theme_constant_override(&"h_separation", 6)
+	key_row.add_theme_constant_override(&"v_separation", 4)
 	var key_edit: LineEdit = LineEdit.new()
+	key_edit.custom_minimum_size = Vector2(160, 0)
 	key_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	key_edit.placeholder_text = key_placeholder
 	key_edit.secret = true
@@ -479,9 +513,11 @@ func _build_cloud_tab(
 
 	var mp_lbl: Label = Label.new()
 	parent_vbox.add_child(mp_lbl)
-	var preset_row: HBoxContainer = HBoxContainer.new()
-	preset_row.add_theme_constant_override(&"separation", 6)
+	var preset_row: HFlowContainer = HFlowContainer.new()
+	preset_row.add_theme_constant_override(&"h_separation", 6)
+	preset_row.add_theme_constant_override(&"v_separation", 4)
 	var mp_opt: OptionButton = OptionButton.new()
+	mp_opt.custom_minimum_size = Vector2(160, 0)
 	mp_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mp_opt.clip_text = true
 	mp_opt.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -506,9 +542,11 @@ func _build_cloud_tab(
 	var model_lbl: Label = Label.new()
 	model_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	parent_vbox.add_child(model_lbl)
-	var model_row: HBoxContainer = HBoxContainer.new()
-	model_row.add_theme_constant_override(&"separation", 6)
+	var model_row: HFlowContainer = HFlowContainer.new()
+	model_row.add_theme_constant_override(&"h_separation", 6)
+	model_row.add_theme_constant_override(&"v_separation", 4)
 	var model_edit: LineEdit = LineEdit.new()
+	model_edit.custom_minimum_size = Vector2(160, 0)
 	model_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	model_edit.placeholder_text = model_placeholder
 	var use_btn: Button = Button.new()
@@ -520,11 +558,13 @@ func _build_cloud_tab(
 	model_row.add_child(use_btn)
 	parent_vbox.add_child(model_row)
 
-	var test_row: HBoxContainer = HBoxContainer.new()
-	test_row.add_theme_constant_override(&"separation", 8)
+	var test_row: HFlowContainer = HFlowContainer.new()
+	test_row.add_theme_constant_override(&"h_separation", 8)
+	test_row.add_theme_constant_override(&"v_separation", 4)
 	var test_btn: Button = Button.new()
 	test_btn.pressed.connect(_on_cloud_test_pressed.bind(provider_id))
 	var status_lbl: Label = Label.new()
+	status_lbl.custom_minimum_size = Vector2(140, 0)
 	status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	test_row.add_child(test_btn)
