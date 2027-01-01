@@ -105,6 +105,9 @@ func _build_ui() -> void:
 	_entity_list.visible = false
 	_entity_list.item_clicked.connect(_on_list_clicked)
 	_entity_list.item_activated.connect(_on_list_activated)
+	FocusLifecycleCls.wire_dropdown_list_escape(
+		_entity_list, _search_edit, _on_entity_list_escaped
+	)
 	add_child(_entity_list)
 
 
@@ -285,6 +288,12 @@ func _on_toggle_pressed() -> void:
 	_list_expanded = not _list_expanded
 	_update_toggle_btn_text()
 	_update_picker_list(_search_edit.text)
+
+
+## Resets browse toggle state after `_entity_list` is collapsed via Escape.
+func _on_entity_list_escaped() -> void:
+	_list_expanded = false
+	_update_toggle_btn_text()
 
 
 ## Adds a clicked entity row.
