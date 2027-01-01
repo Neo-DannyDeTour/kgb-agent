@@ -310,6 +310,8 @@ func _exit_tree() -> void:
 		Events.project_structure_changed.disconnect(_on_project_structure_changed)
 	if Events.active_chapter_changed.is_connected(_on_active_chapter_changed):
 		Events.active_chapter_changed.disconnect(_on_active_chapter_changed)
+	if Events.flush_pending_edits_requested.is_connected(_on_flush_pending_edits_requested):
+		Events.flush_pending_edits_requested.disconnect(_on_flush_pending_edits_requested)
 	if Events.language_changed.is_connected(_on_language_changed):
 		Events.language_changed.disconnect(_on_language_changed)
 	var win: Window = get_window()
@@ -724,6 +726,7 @@ func _connect_signals() -> void:
 	Events.project_opened.connect(_on_project_opened)
 	Events.project_structure_changed.connect(_on_project_structure_changed)
 	Events.active_chapter_changed.connect(_on_active_chapter_changed)
+	Events.flush_pending_edits_requested.connect(_on_flush_pending_edits_requested)
 	Events.language_changed.connect(_on_language_changed)
 	var win: Window = get_window()
 	if win != null:
@@ -1362,7 +1365,16 @@ func _flush_pending_view_save() -> void:
 		pid = DataStore.active_project_id
 	if pid.is_empty() or _project.is_empty():
 		return
-	DataStore.save_project(pid, _project, "", "")
+	var ch: Dictionary = ProjectSchemaCls.get_active_chapter(_project)
+	if ch.is_empty():
+		return
+	DataStore.save_project(pid, {"ref_board": _get_ref_board(ch)}, "", "")
+
+
+## Flushes pending debounced card and view saves before cross-tab operations.
+func _on_flush_pending_edits_requested() -> void:
+	_flush_pending_card_save()
+	_flush_pending_view_save()
 
 
 ## Updates the zoom readout label to reflect the current canvas zoom percentage.
@@ -1533,10 +1545,12 @@ func _on_chapter_selected(idx: int) -> void:
 	var ch_id: String = str(meta)
 	if ch_id.is_empty() or ch_id == str(_project.get("active_chapter_id", "")):
 		return
+	if not DataStore.active_project_id.is_empty():
+		DataStore.set_active_chapter(DataStore.active_project_id, ch_id, "ref_board")
+		return
 	_flush_pending_card_save()
+	_flush_pending_view_save()
 	_project["active_chapter_id"] = ch_id
-	_save_project("")
-	Events.active_chapter_changed.emit(DataStore.active_project_id, ch_id)
 	_rebuild_canvas(true)
 	_rebuild_media_list()
 	_update_zoom_label()
@@ -2332,7 +2346,15 @@ func _on_project_opened(project_id: String) -> void:
 func _on_project_structure_changed(project_id: String, source_tab: String) -> void:
 	if source_tab == "ref_board" or project_id != DataStore.active_project_id:
 		return
-	_cancel_pending_card_save()
+	if source_tab == "history":
+		_cancel_pending_card_save()
+		_pending_view_save = false
+		_pending_view_project_id = ""
+		if _view_save_timer != null:
+			_view_save_timer.stop()
+	else:
+		_flush_pending_card_save()
+		_flush_pending_view_save()
 	if not is_visible_in_tree():
 		_structure_dirty = true
 		return
