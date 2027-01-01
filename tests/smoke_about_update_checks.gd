@@ -38,22 +38,106 @@ static func test_about_and_updates(root: Node, data_store: Node, check_fn: Calla
 		"UpdateChecker.is_stable_release filters prereleases and drafts"
 	)
 
-	var avail_var: Variant = updater_cls.call(
-		&"evaluate_release_payload",
-		"1.2.0",
-		{
-			"tag_name": "v1.3.0",
-			"draft": false,
-			"prerelease": false,
-			"html_url": "https://github.com/Neo-DannyDeTour/kgb-agent/releases/tag/v1.3.0"
-		},
-		false
-	)
-	var avail: Dictionary = avail_var if avail_var is Dictionary else {}
+	var dl_base: String = "https://github.com/Neo-DannyDeTour/kgb-agent/releases/download/v1.3.0/"
+	var full_payload: Dictionary = {
+		"tag_name": "v1.3.0",
+		"draft": false,
+		"prerelease": false,
+		"html_url": "https://github.com/Neo-DannyDeTour/kgb-agent/releases/tag/v1.3.0",
+		"assets": [
+			{
+				"name": "KGB_Agent-v1.3.0-linux-x86_64.zip",
+				"browser_download_url": dl_base + "KGB_Agent-v1.3.0-linux-x86_64.zip",
+				"size": 70000000
+			},
+			{
+				"name": "KGB_Agent-v1.3.0-windows-x86_64.zip",
+				"browser_download_url": dl_base + "KGB_Agent-v1.3.0-windows-x86_64.zip",
+				"size": 72000000
+			},
+			{
+				"name": "KGB_Agent-v1.3.0-macos-universal.zip",
+				"browser_download_url": dl_base + "KGB_Agent-v1.3.0-macos-universal.zip",
+				"size": 75000000
+			},
+			{
+				"name": "SHA256SUMS.txt",
+				"browser_download_url": dl_base + "SHA256SUMS.txt",
+				"size": 256
+			}
+		]
+	}
+	var all_platforms_ok: bool = true
+	for target_os: String in ["Linux", "Windows", "macOS"]:
+		var avail_var: Variant = updater_cls.call(
+			&"evaluate_release_payload", "1.2.0", full_payload, false, target_os
+		)
+		var avail: Dictionary = avail_var if avail_var is Dictionary else {}
+		if (
+			str(avail.get("state", "")) != "update_available"
+			or str(avail.get("latest_version", "")) != "1.3.0"
+			or str(avail.get("asset_name", "")).is_empty()
+		):
+			all_platforms_ok = false
 	check_fn.call(
-		str(avail.get("state", "")) == "update_available"
-		and str(avail.get("latest_version", "")) == "1.3.0",
-		"UpdateChecker.evaluate_release_payload detects newer stable release"
+		all_platforms_ok,
+		"UpdateChecker.evaluate_release_payload returns update_available for full payloads"
+	)
+
+	var linux_only_payload: Dictionary = {
+		"tag_name": "v1.3.0",
+		"draft": false,
+		"prerelease": false,
+		"html_url": "https://github.com/Neo-DannyDeTour/kgb-agent/releases/tag/v1.3.0",
+		"assets": [
+			{
+				"name": "KGB_Agent-v1.3.0-linux-x86_64.zip",
+				"browser_download_url": dl_base + "KGB_Agent-v1.3.0-linux-x86_64.zip",
+				"size": 70000000
+			},
+			{
+				"name": "SHA256SUMS.txt",
+				"browser_download_url": dl_base + "SHA256SUMS.txt",
+				"size": 100
+			}
+		]
+	}
+	var lin_res_var: Variant = updater_cls.call(
+		&"evaluate_release_payload", "1.2.0", linux_only_payload, false, "Linux"
+	)
+	var win_res_var: Variant = updater_cls.call(
+		&"evaluate_release_payload", "1.2.0", linux_only_payload, false, "Windows"
+	)
+	var mac_res_var: Variant = updater_cls.call(
+		&"evaluate_release_payload", "1.2.0", linux_only_payload, false, "macOS"
+	)
+	var lin_res: Dictionary = lin_res_var if lin_res_var is Dictionary else {}
+	var win_res: Dictionary = win_res_var if win_res_var is Dictionary else {}
+	var mac_res: Dictionary = mac_res_var if mac_res_var is Dictionary else {}
+	check_fn.call(
+		str(lin_res.get("state", "")) == "update_available"
+		and str(win_res.get("state", "")) == "platform_unavailable"
+		and str(mac_res.get("state", "")) == "platform_unavailable",
+		"evaluate_release_payload returns platform_unavailable on Win/macOS for Linux-only"
+	)
+
+	var no_assets_payload: Dictionary = {
+		"tag_name": "v1.3.0",
+		"draft": false,
+		"prerelease": false,
+		"html_url": "https://github.com/Neo-DannyDeTour/kgb-agent/releases/tag/v1.3.0"
+	}
+	var no_assets_ok: bool = true
+	for target_os: String in ["Linux", "Windows", "macOS"]:
+		var miss_var: Variant = updater_cls.call(
+			&"evaluate_release_payload", "1.2.0", no_assets_payload, false, target_os
+		)
+		var miss: Dictionary = miss_var if miss_var is Dictionary else {}
+		if str(miss.get("state", "")) != "platform_unavailable":
+			no_assets_ok = false
+	check_fn.call(
+		no_assets_ok,
+		"UpdateChecker.evaluate_release_payload returns platform_unavailable when assets array is missing"
 	)
 
 	check_fn.call(
@@ -158,14 +242,40 @@ static func _test_about_layout_and_locales(
 
 	var orig_lang: String = str(data_store.get(&"language"))
 	var locales_ok: bool = true
+	var pending_ok: bool = true
+	var status_lbl: Label = dlg.get(&"_update_status_lbl") as Label
+	var install_btn: Button = dlg.get(&"_install_update_btn") as Button
+	var pending_status: Dictionary = {
+		"state": "platform_unavailable",
+		"current_version": "1.2.0",
+		"latest_version": "1.3.0",
+		"os_name": "Windows",
+		"release_url": "https://github.com/Neo-DannyDeTour/kgb-agent/releases/tag/v1.3.0",
+		"silent": false
+	}
 	for lang: String in ["en", "ru"]:
 		data_store.set(&"language", lang)
 		dlg.call(&"refresh_content")
 		if priv_lbl.text.is_empty() or auto_chk.text.is_empty() or chk_btn.text.is_empty():
 			locales_ok = false
+		dlg.call(&"apply_update_status", pending_status)
+		if (
+			status_lbl == null
+			or status_lbl.text.is_empty()
+			or status_lbl.text == "update_status_platform_unavailable_fmt"
+			or not status_lbl.text.contains("1.3.0")
+			or not status_lbl.text.contains("Windows")
+			or rel_btn.visible
+			or (install_btn != null and install_btn.visible)
+		):
+			pending_ok = false
 	data_store.set(&"language", orig_lang)
 	dlg.call(&"refresh_content")
 	check_fn.call(locales_ok, "AboutDialog refreshes EN and RU strings cleanly")
+	check_fn.call(
+		pending_ok,
+		"AboutDialog renders EN/RU pending-build notice and hides release button on platform_unavailable"
+	)
 
 
 static func _test_about_and_banner_in_main(root: Node, check_fn: Callable) -> void:
@@ -246,6 +356,26 @@ static func _test_about_and_banner_in_main(root: Node, check_fn: Callable) -> vo
 	check_fn.call(
 		vp.gui_get_focus_owner() == about_btn,
 		"Closing AboutDialog with no trigger falls back to AboutBtn"
+	)
+
+	var banner_panel: Control = main_inst.get(&"_update_banner") as Control
+	var partial_startup: Dictionary = {
+		"state": "platform_unavailable",
+		"current_version": "1.2.0",
+		"latest_version": "1.3.0",
+		"os_name": "Windows",
+		"release_url": "https://github.com/Neo-DannyDeTour/kgb-agent/releases/tag/v1.3.0",
+		"silent": true
+	}
+	main_inst.call(&"_on_update_check_completed", partial_startup)
+	var banner_hidden_startup: bool = banner_panel != null and not banner_panel.visible
+	var partial_manual: Dictionary = partial_startup.duplicate(true)
+	partial_manual["silent"] = false
+	main_inst.call(&"_on_update_check_completed", partial_manual)
+	var banner_hidden_manual: bool = banner_panel != null and not banner_panel.visible
+	check_fn.call(
+		banner_hidden_startup and banner_hidden_manual,
+		"UpdateBanner stays hidden on platform_unavailable for startup and manual checks"
 	)
 
 	root.remove_child(main_inst)

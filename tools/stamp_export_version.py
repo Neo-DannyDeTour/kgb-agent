@@ -158,11 +158,122 @@ def stamp_export_presets(cfg_path: Path, raw_tag: str) -> tuple[str, str]:
     return macos_ver, win_ver
 
 
+def _strip_quotes(raw_value: str) -> str:
+    """Strip surrounding whitespace and matching double quotes from a Godot config value."""
+    val = raw_value.strip()
+    if len(val) >= 2 and val[0] == '"' and val[-1] == '"':
+        return val[1:-1]
+    return val
+
+
+def read_project_version(project_path: Path) -> str:
+    """Read and validate config/version under [application] in project.godot."""
+    lines = project_path.read_text(encoding="utf-8").splitlines()
+    current_section = ""
+    found_application = False
+    for line in lines:
+        sec_match = SECTION_RE.match(line.strip())
+        if sec_match:
+            current_section = sec_match.group(1)
+            if current_section == "application":
+                found_application = True
+            continue
+        if current_section == "application" and line.startswith("config/version="):
+            raw_val = _strip_quotes(line.split("=", 1)[1])
+            semver, _ = parse_version(raw_val)
+            return semver
+    if not found_application:
+        raise RuntimeError(f"Missing [application] section in {project_path}")
+    raise RuntimeError(f"Missing config/version under [application] in {project_path}")
+
+
+def check_version_stamps(
+    project_path: Path,
+    cfg_path: Path,
+    expected_version: str | None = None,
+) -> tuple[str, str, str]:
+    """Verify project.godot and export_presets.cfg version stamps and clip exclusions match."""
+    app_ver = read_project_version(project_path)
+    errors: list[str] = []
+
+    if expected_version is not None:
+        exp_semver, _ = parse_version(expected_version)
+        if app_ver != exp_semver:
+            errors.append(
+                f"{project_path}: config/version is '{app_ver}', expected '{exp_semver}'"
+            )
+        target_ver = exp_semver
+    else:
+        target_ver = app_ver
+
+    expected_macos, expected_win = parse_version(target_ver)
+    lines = cfg_path.read_text(encoding="utf-8").splitlines()
+
+    current_section = ""
+    found_values: dict[tuple[str, str], str] = {}
+    excluded_presets: set[str] = set()
+
+    expected_fields: dict[tuple[str, str], str] = {
+        ("preset.1.options", "application/file_version"): expected_win,
+        ("preset.1.options", "application/product_version"): expected_win,
+        ("preset.2.options", "application/short_version"): expected_macos,
+        ("preset.2.options", "application/version"): expected_macos,
+    }
+
+    for line in lines:
+        sec_match = SECTION_RE.match(line.strip())
+        if sec_match:
+            current_section = sec_match.group(1)
+            continue
+
+        if current_section in {"preset.0", "preset.1", "preset.2"}:
+            if line.startswith("exclude_filter=") and "assets/clips/*" in line:
+                excluded_presets.add(current_section)
+
+        if "=" in line:
+            key, raw_val = line.split("=", 1)
+            pair = (current_section, key.strip())
+            if pair in expected_fields:
+                found_values[pair] = _strip_quotes(raw_val)
+
+    for pair, exp_val in sorted(expected_fields.items()):
+        section, key = pair
+        if pair not in found_values:
+            errors.append(f"{cfg_path}: missing [{section}] {key} (expected '{exp_val}')")
+        elif found_values[pair] != exp_val:
+            errors.append(
+                f"{cfg_path}: [{section}] {key} is '{found_values[pair]}', expected '{exp_val}'"
+            )
+
+    expected_presets = {"preset.0", "preset.1", "preset.2"}
+    missing_exclusions = expected_presets - excluded_presets
+    if missing_exclusions:
+        errors.append(
+            f"{cfg_path}: expected 'assets/clips/*' in exclude_filter for presets "
+            f"{sorted(missing_exclusions)}"
+        )
+
+    if errors:
+        raise RuntimeError("; ".join(errors))
+
+    return app_ver, expected_macos, expected_win
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Stamp semantic tag version into Godot project.godot and export_presets.cfg."
+        description="Stamp or verify semantic version in Godot project.godot and export_presets.cfg."
     )
-    parser.add_argument("version", help="Release tag or semantic version (e.g. v1.2.0)")
+    parser.add_argument(
+        "version",
+        nargs="?",
+        default=None,
+        help="Release tag or semantic version (e.g. v1.2.0). Required unless --check is set.",
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Verify that project.godot and export_presets.cfg versions match without editing files.",
+    )
     parser.add_argument(
         "--config",
         default="export_presets.cfg",
@@ -175,6 +286,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
+    if not args.check and not args.version:
+        print("Error: version argument is required unless --check is specified.", file=sys.stderr)
+        return 1
+
     cfg_path = Path(args.config)
     if not cfg_path.is_file():
         print(f"Error: {cfg_path} not found.", file=sys.stderr)
@@ -186,6 +301,16 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     try:
+        if args.check:
+            app_ver, macos_ver, win_ver = check_version_stamps(
+                project_path, cfg_path, expected_version=args.version
+            )
+            print(
+                f"Version check passed: {project_path} (config/version={app_ver}) matches "
+                f"{cfg_path} (macOS={macos_ver}, Windows={win_ver})"
+            )
+            return 0
+
         app_ver = stamp_project_godot(project_path, args.version)
         macos_ver, win_ver = stamp_export_presets(cfg_path, args.version)
     except (ValueError, RuntimeError) as exc:

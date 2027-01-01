@@ -428,23 +428,32 @@ func _render_update_status() -> void:
 		_open_release_btn.visible = true
 		_update_status_lbl.text = Loc.t("update_status_available_fmt") % [lat_ver, cur_ver]
 		_update_status_lbl.add_theme_color_override(&"font_color", ThemeBuilder.STATUS_WARN)
-		return
-	if state == "up_to_date":
+	elif state == "platform_unavailable":
+		_install_update_btn.visible = false
+		_open_release_btn.visible = false
+		var target_os: String = str(_update_status.get("os_name", OS.get_name())).strip_edges()
+		if target_os.is_empty():
+			target_os = OS.get_name()
+		_update_status_lbl.text = (
+			Loc.t("update_status_platform_unavailable_fmt") % [lat_ver, target_os, cur_ver]
+		)
+		_update_status_lbl.add_theme_color_override(&"font_color", ThemeBuilder.TEXT_MUTED)
+	elif state == "up_to_date":
 		_install_update_btn.visible = false
 		_open_release_btn.visible = false
 		_update_status_lbl.text = Loc.t("update_status_up_to_date_fmt") % cur_ver
 		_update_status_lbl.add_theme_color_override(&"font_color", ThemeBuilder.STATUS_OK)
-		return
-	_install_update_btn.visible = false
-	_open_release_btn.visible = false
-	var err_code: String = str(_update_status.get("error_code", "network_error"))
-	if err_code == "rate_limited":
-		_update_status_lbl.text = Loc.t("update_status_rate_limited")
-	elif err_code == "timeout":
-		_update_status_lbl.text = Loc.t("update_status_timeout")
 	else:
-		_update_status_lbl.text = Loc.t("update_status_error")
-	_update_status_lbl.add_theme_color_override(&"font_color", ThemeBuilder.STATUS_ERR)
+		_install_update_btn.visible = false
+		_open_release_btn.visible = false
+		var err_code: String = str(_update_status.get("error_code", "network_error"))
+		if err_code == "rate_limited":
+			_update_status_lbl.text = Loc.t("update_status_rate_limited")
+		elif err_code == "timeout":
+			_update_status_lbl.text = Loc.t("update_status_timeout")
+		else:
+			_update_status_lbl.text = Loc.t("update_status_error")
+		_update_status_lbl.add_theme_color_override(&"font_color", ThemeBuilder.STATUS_ERR)
 
 
 ## Copies diagnostic details to clipboard and displays confirmation feedback.

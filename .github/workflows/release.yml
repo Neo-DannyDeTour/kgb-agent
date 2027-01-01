@@ -469,6 +469,31 @@ jobs:
           path: release-assets
           merge-multiple: true
 
+      - name: Verify all platform core archives exist
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.resolve-tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          required_archives=(
+            "release-assets/KGB_Agent-${RELEASE_TAG}-linux-x86_64.zip"
+            "release-assets/KGB_Agent-${RELEASE_TAG}-windows-x86_64.zip"
+            "release-assets/KGB_Agent-${RELEASE_TAG}-macos-universal.zip"
+          )
+          missing=0
+          for archive in "${required_archives[@]}"; do
+            if [[ ! -s "${archive}" ]]; then
+              echo "Error: missing or empty required platform archive: ${archive}" >&2
+              missing=1
+            fi
+          done
+          if (( missing != 0 )); then
+            echo "Aborting release publish because the release bundle is incomplete." >&2
+            ls -la release-assets >&2 || true
+            exit 1
+          fi
+          echo "Verified all 3 platform core archives for ${RELEASE_TAG}."
+
       - name: Generate SHA256SUMS.txt
         shell: bash
         run: |

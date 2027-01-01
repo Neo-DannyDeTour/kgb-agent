@@ -258,15 +258,20 @@ static func evaluate_release_payload(
 	var release_url: String = RELEASES_FALLBACK_URL
 	if SafeLauncherCls.is_valid_web_url(raw_url) and raw_url.begins_with(ALLOWED_RELEASE_URL_PREFIX):
 		release_url = raw_url
-	var assets_info: Dictionary = resolve_release_assets(payload.get("assets", []), os_name)
+	var target_os: String = OS.get_name() if os_name.is_empty() else os_name
+	var assets_info: Dictionary = resolve_release_assets(payload.get("assets", []), target_os)
+	var asset_name: String = str(assets_info.get("asset_name", ""))
 	var cmp: int = compare_semver(cur_norm, lat_norm)
-	var state: String = "update_available" if cmp < 0 else "up_to_date"
+	var state: String = "up_to_date"
+	if cmp < 0:
+		state = "update_available" if not asset_name.is_empty() else "platform_unavailable"
 	return {
 		"state": state,
 		"current_version": cur_norm,
 		"latest_version": lat_norm,
+		"os_name": target_os,
 		"release_url": release_url,
-		"asset_name": str(assets_info.get("asset_name", "")),
+		"asset_name": asset_name,
 		"asset_url": str(assets_info.get("asset_url", "")),
 		"asset_size": int(assets_info.get("asset_size", 0)),
 		"checksums_url": str(assets_info.get("checksums_url", "")),
