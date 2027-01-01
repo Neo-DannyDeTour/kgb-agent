@@ -14,6 +14,9 @@ const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
 ## ProppArchetypeLinks preload (acyclic: no preloads of exporters or ProjectSchema).
 const ProppArchetypeLinksCls = preload("res://scripts/data/propp_archetype_links.gd")
 
+## LineIdRegistry preload (acyclic: preloads only EntityRegistry).
+const LineIdRegistryCls = preload("res://scripts/data/line_id_registry.gd")
+
 ## Canonical ordered keys for Vladimir Propp's 7 character archetypes.
 const PROPP_ARCHETYPE_KEYS: Array[String] = [
 	"hero", "villain", "donor", "helper", "princess", "dispatcher", "false_hero"
@@ -59,6 +62,7 @@ static func build(
 			if uids_var is Array:
 				(uids_var as Array).append(str(built.get("beat_uid", "")))
 	_resolve_beat_links(beats_out, raw_links_by_idx)
+	_reconcile_beats_line_ids(project, beats_out)
 	return {
 		"schema_version": int(project.get("schema_version", 2)),
 		"export_schema_version": EXPORT_SCHEMA_VERSION,
@@ -147,6 +151,61 @@ static func make_deterministic_uuid(seed_text: String) -> String:
 	return "%s-%s-%s-%s-%s" % [p1, p2, p3, p4, p5]
 
 
+## Reconciles `project["script"]["line_registry"]` across all chapters and beats in-place.
+static func reconcile_project_line_registry(
+	project: Dictionary,
+	lang: String = "en"
+) -> void:
+	if project.is_empty():
+		return
+	build(project, "", lang)
+
+
+## Reconciles every beat's localizable blocks and outgoing links against `script.line_registry`.
+static func _reconcile_beats_line_ids(
+	project: Dictionary,
+	beats_out: Array[Dictionary]
+) -> void:
+	var registry: Dictionary = LineIdRegistryCls.ensure_project_registry(project)
+	var beat_reg_keys: Array[String] = []
+	var active_reg_keys: Dictionary = {}
+	for beat: Dictionary in beats_out:
+		var ch_id: String = str(beat.get("chapter_id", "")).strip_edges()
+		var buid: String = str(beat.get("beat_uid", "")).strip_edges()
+		var nid: String = str(beat.get("node_id", "")).strip_edges()
+		var base_key: String = "%s::%s" % [ch_id, buid]
+		var reg_key: String = base_key
+		if active_reg_keys.has(reg_key):
+			reg_key = "%s::%s" % [base_key, nid]
+		active_reg_keys[reg_key] = true
+		beat_reg_keys.append(reg_key)
+	var used_line_ids: Dictionary = LineIdRegistryCls.collect_used_line_ids(
+		registry, active_reg_keys
+	)
+	for idx: int in range(beats_out.size()):
+		var beat: Dictionary = beats_out[idx]
+		var nid: String = str(beat.get("node_id", ""))
+		var blocks_var: Variant = beat.get("blocks")
+		var blocks: Array[Dictionary] = _as_dict_array(blocks_var)
+		var links_var: Variant = beat.get("links")
+		var links: Array[Dictionary] = _as_dict_array(links_var)
+		LineIdRegistryCls.reconcile_beat(
+			registry, beat_reg_keys[idx], nid, blocks, links, used_line_ids, true, idx
+		)
+		beat["blocks"] = blocks
+		beat["links"] = links
+
+
+## Converts an array variant into a typed `Array[Dictionary]` preserving element references.
+static func _as_dict_array(val: Variant) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if val is Array:
+		for item: Variant in (val as Array):
+			if item is Dictionary:
+				out.append(item as Dictionary)
+	return out
+
+
 ## Parses Fountain text into typed blocks via `ScreenplayModel.parse_fountain_ast`.
 static func parse_fountain_blocks(fountain_text: String) -> Array[Dictionary]:
 	var blocks: Array[Dictionary] = []
@@ -154,6 +213,7 @@ static func parse_fountain_blocks(fountain_text: String) -> Array[Dictionary]:
 		return blocks
 	var tokens: Array[Dictionary] = ScreenplayModelCls.parse_fountain_ast(fountain_text)
 	var current_speaker: String = ""
+	var current_paren: String = ""
 	for tok: Dictionary in tokens:
 		var ttype: String = str(tok.get("type", "action"))
 		var text: String = str(tok.get("text", "")).strip_edges()
@@ -162,12 +222,15 @@ static func parse_fountain_blocks(fountain_text: String) -> Array[Dictionary]:
 				continue
 			"blank":
 				current_speaker = ""
+				current_paren = ""
 			"seq_heading", "scene_heading", "transition":
 				current_speaker = ""
+				current_paren = ""
 				if not text.is_empty():
 					blocks.append({"type": ttype, "text": text})
 			"synopsis":
 				current_speaker = ""
+				current_paren = ""
 				var syn_raw: String = str(tok.get("raw", "")).strip_edges()
 				blocks.append({"type": "note", "text": syn_raw if not syn_raw.is_empty() else text})
 			"note":
@@ -175,14 +238,26 @@ static func parse_fountain_blocks(fountain_text: String) -> Array[Dictionary]:
 				blocks.append({"type": "note", "text": note_raw if not note_raw.is_empty() else text})
 			"character":
 				current_speaker = text
+				current_paren = ""
 				if not text.is_empty():
 					blocks.append({"type": "character", "text": text})
 			"parenthetical":
 				if not text.is_empty():
+					current_paren = (
+						text if current_paren.is_empty() else current_paren + " " + text
+					)
 					blocks.append({"type": "parenthetical", "character": current_speaker, "text": text})
 			"dialogue":
 				if not text.is_empty():
-					blocks.append({"type": "dialogue", "character": current_speaker, "text": text})
+					var dlg_blk: Dictionary = {
+						"type": "dialogue",
+						"character": current_speaker,
+						"text": text
+					}
+					if not current_paren.is_empty():
+						dlg_blk["parenthetical"] = current_paren
+					blocks.append(dlg_blk)
+					current_paren = ""
 			_:
 				if not text.is_empty():
 					blocks.append({"type": "action", "text": text})

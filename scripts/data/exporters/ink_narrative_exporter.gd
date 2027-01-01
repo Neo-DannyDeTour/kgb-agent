@@ -319,13 +319,17 @@ static func _append_beat_blocks(lines: Array[String], beat: Dictionary) -> void:
 		elif b_type == "dialogue":
 			var speaker: String = _escape_ink_text(str(blk.get("character", "")).strip_edges())
 			var spoken: String = _escape_ink_text(text)
+			var lid: String = str(blk.get("line_id", "")).strip_edges()
+			var id_suffix: String = " #id:%s" % _sanitize_tag(lid) if not lid.is_empty() else ""
 			if not speaker.is_empty():
-				lines.append("%s: %s" % [speaker, spoken])
+				lines.append("%s: %s%s" % [speaker, spoken, id_suffix])
 			else:
-				lines.append(spoken)
+				lines.append("%s%s" % [spoken, id_suffix])
 			emitted_content = true
 		else:
-			lines.append(_escape_ink_text(text))
+			var lid: String = str(blk.get("line_id", "")).strip_edges()
+			var id_suffix: String = " #id:%s" % _sanitize_tag(lid) if not lid.is_empty() else ""
+			lines.append("%s%s" % [_escape_ink_text(text), id_suffix])
 			emitted_content = true
 	if not emitted_content:
 		lines.append("// (No spoken/action lines)")
@@ -348,7 +352,8 @@ static func _append_beat_transitions(lines: Array[String], beat: Dictionary) -> 
 				str(only.get("condition", ""))
 			)
 			if not label.is_empty():
-				_append_ink_choice(lines, label, target, cond)
+				var only_lid: String = str(only.get("line_id", "")).strip_edges()
+				_append_ink_choice(lines, label, target, cond, only_lid)
 			else:
 				_append_ink_divert(lines, target, cond)
 			return
@@ -364,7 +369,8 @@ static func _append_beat_transitions(lines: Array[String], beat: Dictionary) -> 
 		var cond: Dictionary = NarrativeExportModelCls.parse_flag_condition(
 			str(link.get("condition", ""))
 		)
-		_append_ink_choice(lines, label, target, cond)
+		var lid: String = str(link.get("line_id", "")).strip_edges()
+		_append_ink_choice(lines, label, target, cond, lid)
 
 
 ## Appends a sticky Ink choice (`+`), adding a native `{flag}` guard or `@condition:` comment.
@@ -372,19 +378,21 @@ static func _append_ink_choice(
 	lines: Array[String],
 	label: String,
 	target: String,
-	cond: Dictionary
+	cond: Dictionary,
+	line_id: String = ""
 ) -> void:
 	var safe_label: String = _escape_ink_choice(label)
+	var id_sfx: String = " #id:%s" % _sanitize_tag(line_id) if not line_id.is_empty() else ""
 	if bool(cond.get("is_flag", false)):
 		var flag_name: String = str(cond.get("flag", ""))
 		var expr: String = ("not %s" % flag_name) if bool(cond.get("negated", false)) else flag_name
-		lines.append("+ {%s} [%s] -> %s" % [expr, safe_label, target])
+		lines.append("+ {%s} [%s] -> %s%s" % [expr, safe_label, target, id_sfx])
 		return
 	if not bool(cond.get("is_empty", true)):
 		var note: String = _sanitize_comment(str(cond.get("raw", "")))
 		if not note.is_empty():
 			lines.append("// @condition: %s" % note)
-	lines.append("+ [%s] -> %s" % [safe_label, target])
+	lines.append("+ [%s] -> %s%s" % [safe_label, target, id_sfx])
 
 
 ## Appends a single unlabeled Ink divert (`->`), adding a conditional block or comment if guarded.

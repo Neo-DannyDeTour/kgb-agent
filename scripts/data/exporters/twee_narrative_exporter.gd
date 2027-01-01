@@ -179,7 +179,8 @@ static func _append_beat_passage(
 		"entity_slugs": beat.get("entity_slugs", []),
 		"entity_names": beat.get("entity_names", []),
 		"entity_tag_line": str(beat.get("entity_tag_line", "")),
-		"synopsis": _sanitize_single_line(str(beat.get("synopsis", "")))
+		"synopsis": _sanitize_single_line(str(beat.get("synopsis", ""))),
+		"line_map": _build_passage_line_map(beat)
 	}
 	var fmeta_var: Variant = beat.get("framework_meta")
 	if fmeta_var is Dictionary and not (fmeta_var as Dictionary).is_empty():
@@ -391,6 +392,36 @@ static func _sanitize_link_label(text: String) -> String:
 	clean = clean.replace("[", "(").replace("]", ")")
 	clean = clean.replace("->", " - ").replace("<-", " - ").replace("|", "/")
 	return clean.strip_edges()
+
+
+## Builds a deterministic `line_id -> text` map for all localizable blocks and links in `beat`.
+static func _build_passage_line_map(beat: Dictionary) -> Dictionary:
+	var line_map: Dictionary = {}
+	var blocks_var: Variant = beat.get("blocks")
+	if blocks_var is Array:
+		for blk_var: Variant in (blocks_var as Array):
+			if not (blk_var is Dictionary):
+				continue
+			var blk: Dictionary = blk_var
+			var lid: String = str(blk.get("line_id", "")).strip_edges()
+			if not lid.is_empty():
+				line_map[lid] = _escape_twee_line(str(blk.get("text", "")))
+	var links_var: Variant = beat.get("links")
+	if links_var is Array:
+		var links: Array = links_var
+		for idx: int in range(links.size()):
+			var lnk_var: Variant = links[idx]
+			if not (lnk_var is Dictionary):
+				continue
+			var lnk: Dictionary = lnk_var
+			var lid: String = str(lnk.get("line_id", "")).strip_edges()
+			if lid.is_empty():
+				continue
+			var label: String = _sanitize_single_line(str(lnk.get("label", "")))
+			if label.is_empty():
+				label = "Option %d" % (idx + 1)
+			line_map[lid] = label
+	return line_map
 
 
 ## Collapses newlines and trims whitespace to a single line.

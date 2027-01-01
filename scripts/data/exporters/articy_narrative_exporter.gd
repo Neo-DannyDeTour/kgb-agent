@@ -41,7 +41,7 @@ static func export_model(model: Dictionary) -> String:
 	var hierarchy: Dictionary = _build_hierarchy_root(proj_tech, ctx)
 	var doc: Dictionary = {
 		"Settings": {
-			"set_Localization": false,
+			"set_Localization": true,
 			"set_TextFormatter": "None",
 			"ExportVersion": "1.0",
 			"SourceTool": "KGB Agent",
@@ -636,7 +636,11 @@ static func _build_beat_dialogue_object(
 	var summary_text: String = (
 		synopsis if not synopsis.is_empty() else str(beat.get("notes", "")).strip_edges()
 	)
+	var loca_lines: Array[Dictionary] = _collect_beat_loca_lines(beat)
+	var primary_loca_id: String = _resolve_primary_loca_id(loca_lines, beat)
 	var kgb_beat: Dictionary = {
+		"LocaID": primary_loca_id,
+		"Lines": loca_lines,
 		"Synopsis": str(beat.get("synopsis", "")),
 		"EntityRefs": entity_refs,
 		"SeqCode": str(beat.get("seq_code", "")),
@@ -659,6 +663,8 @@ static func _build_beat_dialogue_object(
 			"TechnicalName": nid,
 			"Id": obj_id,
 			"Parent": parent_id,
+			"LocaID": primary_loca_id,
+			"Lines": loca_lines,
 			"DisplayName": str(beat.get("heading", nid)),
 			"Text": summary_text,
 			"ExternalId": str(beat.get("beat_uid", "")),
@@ -952,6 +958,46 @@ static func _make_template_def(
 			]
 		}
 	}
+
+
+## Collects per-line localization records for a beat's localizable blocks.
+static func _collect_beat_loca_lines(beat: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var blocks_var: Variant = beat.get("blocks")
+	if not (blocks_var is Array):
+		return out
+	for blk_var: Variant in (blocks_var as Array):
+		if not (blk_var is Dictionary):
+			continue
+		var blk: Dictionary = blk_var
+		var lid: String = str(blk.get("line_id", "")).strip_edges()
+		if lid.is_empty():
+			continue
+		out.append({
+			"LocaID": lid,
+			"BlockType": str(blk.get("type", "action")),
+			"Character": str(blk.get("character", "")).strip_edges(),
+			"Parenthetical": str(blk.get("parenthetical", "")).strip_edges(),
+			"Text": str(blk.get("text", "")).strip_edges()
+		})
+	return out
+
+
+## Resolves the primary non-empty LocaID for a DialogueFragment from its blocks or links.
+static func _resolve_primary_loca_id(
+	loca_lines: Array[Dictionary],
+	beat: Dictionary
+) -> String:
+	if not loca_lines.is_empty():
+		return str(loca_lines[0].get("LocaID", ""))
+	var links_var: Variant = beat.get("links")
+	if links_var is Array:
+		for link_var: Variant in (links_var as Array):
+			if link_var is Dictionary:
+				var lid: String = str((link_var as Dictionary).get("line_id", "")).strip_edges()
+				if not lid.is_empty():
+					return lid
+	return ""
 
 
 ## Allocates the next deterministic articy hexadecimal object ID string.

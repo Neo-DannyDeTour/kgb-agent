@@ -10,6 +10,10 @@ const FMT_TWEE: String = "twee"
 const FMT_ARTICY: String = "articy"
 
 ## Preloaded format emitter classes.
+const NarrativeExportModelCls = preload("res://scripts/data/exporters/narrative_export_model.gd")
+const LocalizationTableExporterCls = preload(
+	"res://scripts/data/exporters/localization_table_exporter.gd"
+)
 const JsonExporterCls = preload("res://scripts/data/exporters/json_narrative_exporter.gd")
 const InkExporterCls = preload("res://scripts/data/exporters/ink_narrative_exporter.gd")
 const YarnExporterCls = preload("res://scripts/data/exporters/yarn_narrative_exporter.gd")
@@ -106,5 +110,60 @@ static func export_project(
 			return TweeExporterCls.export_project(project, chapter_filter_id, lang)
 		FMT_ARTICY:
 			return ArticyExporterCls.export_project(project, chapter_filter_id, lang)
+		_:
+			return ""
+
+
+## Exports `project` as a multi-file bundle containing the engine script and companion string table.
+static func export_project_bundle(
+	fmt_id: String,
+	project: Dictionary,
+	chapter_filter_id: String = "",
+	lang: String = "en",
+	table_format: String = LocalizationTableExporterCls.FMT_CSV
+) -> Dictionary:
+	if not is_supported_format(fmt_id):
+		return {}
+	var model: Dictionary = NarrativeExportModelCls.build(project, chapter_filter_id, lang)
+	var script_content: String = _export_model_for_format(fmt_id, model)
+	var norm_table_fmt: String = LocalizationTableExporterCls.normalize_format(table_format)
+	var table_content: String = LocalizationTableExporterCls.export_table(model, norm_table_fmt)
+	var rows: Array[Dictionary] = LocalizationTableExporterCls.collect_rows(model)
+	return {
+		"format": fmt_id,
+		"script_ext": get_format_extension(fmt_id),
+		"script_content": script_content,
+		"table_format": norm_table_fmt,
+		"table_ext": LocalizationTableExporterCls.get_table_extension(norm_table_fmt),
+		"table_content": table_content,
+		"locale": str(model.get("language", "en")),
+		"line_count": rows.size()
+	}
+
+
+## Exports only the companion localization string table (CSV or PO) for `project`.
+static func export_localization_table(
+	project: Dictionary,
+	table_format: String = LocalizationTableExporterCls.FMT_CSV,
+	chapter_filter_id: String = "",
+	lang: String = "en"
+) -> String:
+	var model: Dictionary = NarrativeExportModelCls.build(project, chapter_filter_id, lang)
+	return LocalizationTableExporterCls.export_table(model, table_format)
+
+
+## Dispatches an already-built `NarrativeExportModel` to the requested engine format emitter.
+static func _export_model_for_format(fmt_id: String, model: Dictionary) -> String:
+	match fmt_id:
+		FMT_JSON:
+			return JsonExporterCls.export_model(model)
+		FMT_INK:
+			return InkExporterCls.export_model(model)
+		FMT_YARN:
+			return YarnExporterCls.export_model(model)
+		FMT_TWEE:
+			return TweeExporterCls.export_model(model)
+		FMT_ARTICY:
+			return ArticyExporterCls.export_model(model)
 		_:
 			return ""

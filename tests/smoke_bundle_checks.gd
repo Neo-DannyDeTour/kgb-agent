@@ -330,17 +330,17 @@ static func _test_bundles_import_and_structured_exports(
 	check_fn.call(
 		o_csv.begins_with(
 			"seq_code,beat_uid,chapter,chapter_num,act,beat_ids,"
-			+ "block_type,character,parenthetical,text,synopsis,entity_tags\r\n"
+			+ "block_type,character,parenthetical,text,synopsis,entity_tags,line_id,locale\r\n"
 		)
 		and o_csv.contains(
 			"0100,b_o1,Chapter 1,1,1,1,action,,,Bella arrives at the misty docks.,"
-			+ "Bella arrives at the misty docks.,# character:bella # location:docks\r\n"
+			+ "Bella arrives at the misty docks.,# character:bella # location:docks,b_o1_1,en\r\n"
 		)
 		and o_csv.contains(
 			"0200,b_o2,Chapter 1,1,1,2,beat,,,SEQ. 0200 — Empty Fallback Beat,,"
-			+ "# character:bella\r\n"
+			+ "# character:bella,,en\r\n"
 		),
-		"export_project_csv appends synopsis and entity_tags for parsed block and fallback beat rows"
+		"export_project_csv appends synopsis, entity_tags, line_id, and locale for parsed and fallback rows"
 	)
 	check_fn.call(
 		ScreenplayModelCls._csv_escape("=1+1") == "'=1+1"

@@ -880,6 +880,9 @@ func save_project(
 	else:
 		_merge_partial_project_payload(merged, payload)
 	merged = ProjectSchemaCls.normalize_project(merged)
+	NarrativeExporterCls.NarrativeExportModelCls.reconcile_project_line_registry(
+		merged, language
+	)
 	merged["id"] = safe_id
 	if str(merged.get("created_at", "")).is_empty():
 		merged["created_at"] = Time.get_datetime_string_from_system()
@@ -2134,8 +2137,15 @@ func _worker_export_screenplay_text(
 	allow_explicit_path: bool = false
 ) -> void:
 	var content: String = ""
+	var table_content: String = ""
+	var table_ext: String = ""
 	if is_engine:
-		content = NarrativeExporterCls.export_project(fmt, proj_copy, chapter_filter_id, use_lang)
+		var bundle: Dictionary = NarrativeExporterCls.export_project_bundle(
+			fmt, proj_copy, chapter_filter_id, use_lang, "csv"
+		)
+		content = str(bundle.get("script_content", ""))
+		table_content = str(bundle.get("table_content", ""))
+		table_ext = str(bundle.get("table_ext", "strings.csv"))
 	else:
 		match ext:
 			"fountain":
@@ -2170,7 +2180,7 @@ func _worker_export_screenplay_text(
 	if target_path.is_empty():
 		call_deferred(
 			&"_finish_export_screenplay_text_async",
-			{"ok": false, "path": "", "ext": ext, "error": "Invalid export path"},
+			{"ok": false, "path": "", "table_path": "", "ext": ext, "error": "Invalid export path"},
 			on_complete,
 			task_ref
 		)
@@ -2179,16 +2189,34 @@ func _worker_export_screenplay_text(
 	if file == null:
 		call_deferred(
 			&"_finish_export_screenplay_text_async",
-			{"ok": false, "path": "", "ext": ext, "error": "Failed to open export file"},
+			{
+				"ok": false,
+				"path": "",
+				"table_path": "",
+				"ext": ext,
+				"error": "Failed to open export file"
+			},
 			on_complete,
 			task_ref
 		)
 		return
 	file.store_string(content)
 	file.close()
+	var table_path: String = ""
+	if is_engine and not table_ext.is_empty():
+		var base_stem: String = target_path
+		var dot_ext: String = "." + ext
+		if base_stem.to_lower().ends_with(dot_ext.to_lower()):
+			base_stem = base_stem.substr(0, base_stem.length() - dot_ext.length())
+		var cand_table: String = "%s.%s" % [base_stem, table_ext]
+		var tfile: FileAccess = FileAccess.open(cand_table, FileAccess.WRITE)
+		if tfile != null:
+			tfile.store_string(table_content)
+			tfile.close()
+			table_path = cand_table
 	call_deferred(
 		&"_finish_export_screenplay_text_async",
-		{"ok": true, "path": target_path, "ext": ext, "error": ""},
+		{"ok": true, "path": target_path, "table_path": table_path, "ext": ext, "error": ""},
 		on_complete,
 		task_ref
 	)
@@ -2823,6 +2851,18 @@ func _merge_script_for_beat_studio(
 		if not res_bs.has(k_var):
 			res_bs[k_var] = inc_bs[k_var]
 	result["beat_scripts"] = res_bs
+	var res_lr: Dictionary = (
+		result["line_registry"] as Dictionary if result.get("line_registry") is Dictionary else {}
+	)
+	var inc_lr: Dictionary = (
+		incoming["line_registry"] as Dictionary
+		if incoming.get("line_registry") is Dictionary
+		else {}
+	)
+	for k_var: Variant in inc_lr.keys():
+		if not res_lr.has(k_var):
+			res_lr[k_var] = inc_lr[k_var]
+	result["line_registry"] = res_lr
 	var res_tp: Dictionary = (
 		result["title_page"] as Dictionary if result.get("title_page") is Dictionary else {}
 	)

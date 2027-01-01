@@ -2084,12 +2084,12 @@ func _test_exporter_syntax_hardening_and_cyrillic_tags() -> void:
 		NarrativeExporterCls.FMT_INK, edge_proj, "", "en"
 	)
 	_check(
-		ink_out.contains("\n\\*italic*\n")
-		and ink_out.contains("\n\\**bold**\n")
-		and ink_out.contains("\n\\- dash\n")
-		and ink_out.contains("\n\\+ plus\n")
-		and ink_out.contains("\n\\~5 minutes\n")
-		and ink_out.contains("Wait<\\>here")
+		ink_out.contains("\n\\*italic* #id:b_edge_1_")
+		and ink_out.contains("\n\\**bold** #id:b_edge_1_")
+		and ink_out.contains("\n\\- dash #id:b_edge_1_")
+		and ink_out.contains("\n\\+ plus #id:b_edge_1_")
+		and ink_out.contains("\n\\~5 minutes #id:b_edge_1_")
+		and ink_out.contains("Wait<\\>here #id:b_edge_1_")
 		and not ink_out.contains("Wait<>here"),
 		"Ink exporter escapes leading *, +, -, ~ tokens and inline <> glue"
 	)

@@ -21,6 +21,8 @@ const PdfWriterCls = preload("res://scripts/data/pdf_writer.gd")
 
 ## Beat-aligned treatment windowing helper preload (acyclic).
 const TreatmentWindowCls = preload("res://scripts/data/treatment_window.gd")
+## Persistent line ID registry helper preload (acyclic).
+const LineIdRegistryCls = preload("res://scripts/data/line_id_registry.gd")
 
 
 ## Maximum characters injected from Stage 3 chapter treatment into screenplay beat prompts.
@@ -2189,13 +2191,44 @@ static func export_project_csv(
 	chapter_filter_id: String = "",
 	lang: String = "en"
 ) -> String:
+	var use_lang: String = "ru" if lang == "ru" else "en"
 	var rows: Array[String] = [
 		"seq_code,beat_uid,chapter,chapter_num,act,beat_ids,"
-		+ "block_type,character,parenthetical,text,synopsis,entity_tags"
+		+ "block_type,character,parenthetical,text,synopsis,entity_tags,line_id,locale"
 	]
 	var beat_scripts: Dictionary = _get_beat_scripts(project)
 	var beats: Array[Dictionary] = collect_project_beats(project, chapter_filter_id)
-	for beat: Dictionary in beats:
+	var registry: Dictionary = LineIdRegistryCls.ensure_project_registry(project)
+	var used_node_ids: Dictionary = {}
+	var beat_node_ids: Array[String] = []
+	var beat_reg_keys: Array[String] = []
+	var active_reg_keys: Dictionary = {}
+	for idx: int in range(beats.size()):
+		var b_item: Dictionary = beats[idx]
+		var ch_id: String = str(b_item.get("chapter_id", "")).strip_edges()
+		var buid: String = str(b_item.get("beat_uid", "")).strip_edges()
+		if buid.is_empty():
+			buid = "b_idx_%d" % (idx + 1)
+		var base_nid: String = LineIdRegistryCls.make_beat_node_id(buid, idx)
+		var nid: String = base_nid
+		var suffix: int = 2
+		while used_node_ids.has(nid):
+			nid = "%s_%d" % [base_nid, suffix]
+			suffix += 1
+		used_node_ids[nid] = true
+		beat_node_ids.append(nid)
+		var base_key: String = "%s::%s" % [ch_id, buid]
+		var reg_key: String = base_key
+		if active_reg_keys.has(reg_key):
+			reg_key = "%s::%s" % [base_key, nid]
+		active_reg_keys[reg_key] = true
+		beat_reg_keys.append(reg_key)
+	var used_line_ids: Dictionary = LineIdRegistryCls.collect_used_line_ids(
+		registry, active_reg_keys
+	)
+	var empty_links: Array[Dictionary] = []
+	for idx: int in range(beats.size()):
+		var beat: Dictionary = beats[idx]
 		var beat_uid: String = str(beat.get("beat_uid", ""))
 		var seq_code: String = str(beat.get("seq_code", ""))
 		var ch_title: String = str(beat.get("chapter_title", ""))
@@ -2214,13 +2247,17 @@ static func export_project_csv(
 			entity_tags_cell = ";".join(PackedStringArray(slug_arr))
 		var unified_body: String = str(resolved.get("unified_body", ""))
 		var blocks: Array[Dictionary] = parse_fountain_blocks(unified_body)
+		LineIdRegistryCls.reconcile_beat(
+			registry, beat_reg_keys[idx], beat_node_ids[idx],
+			blocks, empty_links, used_line_ids, false, idx
+		)
 		if blocks.is_empty():
 			var heading: String = format_beat_heading(
-				seq_code, str(beat.get("custom_title", "")), bids, lang
+				seq_code, str(beat.get("custom_title", "")), bids, use_lang
 			)
 			rows.append(_format_csv_row([
 				seq_code, beat_uid, ch_title, ch_num, act_num, bid_cell,
-				"beat", "", "", heading, synopsis, entity_tags_cell
+				"beat", "", "", heading, synopsis, entity_tags_cell, "", use_lang
 			]))
 			continue
 		for blk: Dictionary in blocks:
@@ -2228,7 +2265,7 @@ static func export_project_csv(
 				seq_code, beat_uid, ch_title, ch_num, act_num, bid_cell,
 				str(blk.get("type", "action")), str(blk.get("character", "")),
 				str(blk.get("parenthetical", "")), str(blk.get("text", "")),
-				synopsis, entity_tags_cell
+				synopsis, entity_tags_cell, str(blk.get("line_id", "")), use_lang
 			]))
 	return "\r\n".join(rows) + "\r\n"
 

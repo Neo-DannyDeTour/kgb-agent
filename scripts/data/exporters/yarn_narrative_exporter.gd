@@ -4,6 +4,8 @@ extends RefCounted
 
 ## Canonical model preload.
 const NarrativeExportModelCls = preload("res://scripts/data/exporters/narrative_export_model.gd")
+## Persistent line ID registry preload.
+const LineIdRegistryCls = preload("res://scripts/data/line_id_registry.gd")
 
 
 ## Exports a project (or single chapter) to valid `.yarn` script text.
@@ -148,7 +150,7 @@ static func _append_beat_node(
 	var raw_ch_id: String = str(beat.get("chapter_id", ""))
 	var ch_id: String = _sanitize_header_val(raw_ch_id)
 	var heading: String = _sanitize_header_val(str(beat.get("heading", "")))
-	var safe_uid: String = NarrativeExportModelCls.sanitize_identifier(beat_uid, "b_0")
+	var safe_prefix: String = LineIdRegistryCls.prefix_from_node_id(node_id)
 	var ch_var: Variant = chapter_map.get(raw_ch_id)
 	var ch: Dictionary = ch_var if ch_var is Dictionary else {}
 	var tag_tokens: Array[String] = _build_node_tags(
@@ -168,8 +170,8 @@ static func _append_beat_node(
 		lines.append("<<declare $%s = false>>" % flag_name)
 	if not heading.is_empty():
 		lines.append("// %s" % heading)
-	var line_counter: int = _append_beat_blocks(lines, beat, safe_uid)
-	_append_beat_transitions(lines, beat, safe_uid, line_counter)
+	var line_counter: int = _append_beat_blocks(lines, beat, safe_prefix)
+	_append_beat_transitions(lines, beat, safe_prefix, line_counter)
 	lines.append("===")
 	lines.append("")
 
@@ -332,7 +334,10 @@ static func _append_beat_blocks(
 		elif b_type == "dialogue":
 			var raw_speaker: String = str(blk.get("character", "")).strip_edges()
 			var speaker: String = _escape_yarn_text(raw_speaker, true)
-			var line_tag: String = "#line:%s_%d" % [safe_uid, line_idx]
+			var lid: String = str(blk.get("line_id", "")).strip_edges()
+			if lid.is_empty():
+				lid = "%s_%d" % [safe_uid, line_idx]
+			var line_tag: String = "#line:%s" % lid
 			if not speaker.is_empty():
 				var spoken: String = _escape_yarn_text(text, false)
 				lines.append("%s: %s %s" % [speaker, spoken, line_tag])
@@ -340,7 +345,10 @@ static func _append_beat_blocks(
 				lines.append("%s %s" % [_escape_yarn_text(text, true), line_tag])
 			line_idx += 1
 		else:
-			var line_tag: String = "#line:%s_%d" % [safe_uid, line_idx]
+			var lid: String = str(blk.get("line_id", "")).strip_edges()
+			if lid.is_empty():
+				lid = "%s_%d" % [safe_uid, line_idx]
+			var line_tag: String = "#line:%s" % lid
 			lines.append("%s %s" % [_escape_yarn_text(text, true), line_tag])
 			line_idx += 1
 	return line_idx
@@ -367,7 +375,8 @@ static func _append_beat_transitions(
 				str(only.get("condition", ""))
 			)
 			if not label.is_empty():
-				_append_yarn_option(lines, label, target, safe_uid, start_line_idx, cond)
+				var only_lid: String = str(only.get("line_id", "")).strip_edges()
+				_append_yarn_option(lines, label, target, safe_uid, start_line_idx, cond, only_lid)
 			else:
 				_append_yarn_jump(lines, target, cond)
 			return
@@ -384,7 +393,8 @@ static func _append_beat_transitions(
 		var cond: Dictionary = NarrativeExportModelCls.parse_flag_condition(
 			str(link.get("condition", ""))
 		)
-		_append_yarn_option(lines, label, target, safe_uid, line_idx, cond)
+		var lid: String = str(link.get("line_id", "")).strip_edges()
+		_append_yarn_option(lines, label, target, safe_uid, line_idx, cond, lid)
 		line_idx += 1
 
 
@@ -395,22 +405,24 @@ static func _append_yarn_option(
 	target: String,
 	safe_uid: String,
 	line_idx: int,
-	cond: Dictionary
+	cond: Dictionary,
+	line_id: String = ""
 ) -> void:
 	var safe_label: String = _escape_yarn_text(label, true)
+	var lid: String = line_id if not line_id.is_empty() else "%s_%d" % [safe_uid, line_idx]
 	if bool(cond.get("is_flag", false)):
 		var flag_name: String = str(cond.get("flag", ""))
 		var expr: String = (
 			("not $%s" % flag_name) if bool(cond.get("negated", false)) else ("$%s" % flag_name)
 		)
-		lines.append("-> %s <<if %s>> #line:%s_%d" % [safe_label, expr, safe_uid, line_idx])
+		lines.append("-> %s <<if %s>> #line:%s" % [safe_label, expr, lid])
 		lines.append("    <<jump %s>>" % target)
 		return
 	if not bool(cond.get("is_empty", true)):
 		var note: String = _sanitize_header_val(str(cond.get("raw", "")))
 		if not note.is_empty():
 			lines.append("// @condition: %s" % note)
-	lines.append("-> %s #line:%s_%d" % [safe_label, safe_uid, line_idx])
+	lines.append("-> %s #line:%s" % [safe_label, lid])
 	lines.append("    <<jump %s>>" % target)
 
 

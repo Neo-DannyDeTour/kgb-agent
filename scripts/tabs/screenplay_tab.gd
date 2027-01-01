@@ -1980,8 +1980,12 @@ func _on_text_export_completed(res: Dictionary) -> void:
 		_export_menu_btn.disabled = _is_any_export_busy()
 	var ok: bool = bool(res.get("ok", false))
 	var saved_path: String = str(res.get("path", ""))
+	var table_path: String = str(res.get("table_path", ""))
 	var ext: String = str(res.get("ext", ""))
 	var succeeded: bool = ok and not saved_path.is_empty()
+	if succeeded and not table_path.is_empty():
+		_set_status(Loc.t("status_exported_engine_bundle") % [saved_path, table_path], false)
+		return
 	_set_status(
 		Loc.t("status_exported_file") % saved_path if succeeded
 		else Loc.t("status_export_failed") % ext,
