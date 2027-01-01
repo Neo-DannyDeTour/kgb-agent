@@ -451,6 +451,77 @@ layout_mode = 2
 size_flags_horizontal = 3
 wrap_mode = 1
 
+[node name="EditorFindBar" type="PanelContainer" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorCenterMargin/EditorVBox"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="FindBarVBox" type="VBoxContainer" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorCenterMargin/EditorVBox/EditorFindBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="FindRow" type="HBoxContainer" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorCenterMargin/EditorVBox/EditorFindBar/FindBarVBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="FindQueryEdit" type="LineEdit" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorCenterMargin/EditorVBox/EditorFindBar/FindBarVBox/FindRow"]
+custom_minimum_size = Vector2(60, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "Find in beat..."
+clear_button_enabled = true
+
+[node name="FindMatchCountLabel" type="Label" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorCenterMargin/EditorVBox/EditorFindBar/FindBarVBox/FindRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.607843, 0.639216, 0.690196, 1)
+theme_override_font_sizes/font_size = 12
+text = "0 / 0"
+
+[node name="FindPrevBtn" type="Button" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorCenterMargin/EditorVBox/EditorFindBar/FindBarVBox/FindRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "▲"
+
+[node name="FindNextBtn" type="Button" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorCenterMargin/EditorVBox/EditorFindBar/FindBarVBox/FindRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "▼"
+
+[node name="FindCaseBtn" type="Button" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorCenterMargin/EditorVBox/EditorFindBar/FindBarVBox/FindRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+toggle_mode = true
+text = "Aa"
+
+[node name="FindCloseBtn" type="Button" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorCenterMargin/EditorVBox/EditorFindBar/FindBarVBox/FindRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "✕"
+
+[node name="ReplaceRow" type="HBoxContainer" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorCenterMargin/EditorVBox/EditorFindBar/FindBarVBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="FindReplaceEdit" type="LineEdit" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorCenterMargin/EditorVBox/EditorFindBar/FindBarVBox/ReplaceRow"]
+custom_minimum_size = Vector2(60, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "Replace with..."
+clear_button_enabled = true
+
+[node name="FindReplaceBtn" type="Button" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorCenterMargin/EditorVBox/EditorFindBar/FindBarVBox/ReplaceRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Replace"
+
+[node name="FindReplaceAllBtn" type="Button" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorCenterMargin/EditorVBox/EditorFindBar/FindBarVBox/ReplaceRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Replace All"
+
 [node name="ScriptEdit" type="CodeEdit" parent="RootVBox/MainSplit/EditorPreviewSplit/EditorPanel/EditorCenterMargin/EditorVBox"]
 layout_mode = 2
 size_flags_horizontal = 3

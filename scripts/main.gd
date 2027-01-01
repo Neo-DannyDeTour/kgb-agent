@@ -61,8 +61,8 @@ const TAB_ACTIONS: Array[StringName] = [
 
 ## InputMap actions routed directly to the active tab's `handle_shortcut_action()`.
 const TAB_DISPATCH_ACTIONS: Array[StringName] = [
-	&"save", &"find", &"new_item", &"export", &"zoom_in", &"zoom_out", &"zoom_reset",
-	&"fmt_scene", &"fmt_action", &"fmt_character", &"fmt_paren", &"fmt_dialogue",
+	&"save", &"find", &"find_navigator", &"new_item", &"export", &"zoom_in", &"zoom_out",
+	&"zoom_reset", &"fmt_scene", &"fmt_action", &"fmt_character", &"fmt_paren", &"fmt_dialogue",
 	&"fmt_transition", &"fmt_note", &"beat_prev", &"beat_next", &"toggle_preview",
 	&"cancel_or_clear"
 ]

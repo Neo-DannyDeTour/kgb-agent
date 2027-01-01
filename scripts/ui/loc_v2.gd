@@ -3090,5 +3090,45 @@ const STRINGS_V2: Dictionary = {
 	"ref_badge_web": {
 		"en": "Web",
 		"ru": "Web"
+	},
+	"sc_find_navigator": {
+		"en": "Focus sequence navigator search (expands navigator)",
+		"ru": "Поиск в навигаторе сцен (раскрывает панель)"
+	},
+	"script_find_ph": {
+		"en": "Find in beat...",
+		"ru": "Найти в бите..."
+	},
+	"script_find_replace_ph": {
+		"en": "Replace with...",
+		"ru": "Заменить на..."
+	},
+	"script_find_prev_tip": {
+		"en": "Previous match (Shift+Enter)",
+		"ru": "Предыдущее совпадение (Shift+Enter)"
+	},
+	"script_find_next_tip": {
+		"en": "Next match (Enter)",
+		"ru": "Следующее совпадение (Enter)"
+	},
+	"script_find_case_tip": {
+		"en": "Match case",
+		"ru": "Учитывать регистр"
+	},
+	"script_find_close_tip": {
+		"en": "Close find bar (Esc)",
+		"ru": "Закрыть поиск (Esc)"
+	},
+	"script_find_replace_btn": {
+		"en": "Replace",
+		"ru": "Заменить"
+	},
+	"script_find_replace_all_btn": {
+		"en": "Replace All",
+		"ru": "Заменить все"
+	},
+	"script_find_count_fmt": {
+		"en": "%d / %d",
+		"ru": "%d / %d"
 	}
 }

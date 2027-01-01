@@ -46,6 +46,7 @@ const SHORTCUT_GROUPS: Array[Array] = [
 			["Alt+Up / Alt+Down", "sc_beat_nav"],
 			["{mod}+Shift+P", "sc_toggle_preview"],
 			["{mod}+= / {mod}+- / {mod}+0", "sc_editor_zoom"],
+			["{mod}+Shift+F", "sc_find_navigator"],
 			["Ctrl+Space", "sc_autocomplete"],
 			["Escape", "sc_exit_editor_focus"]
 		]
