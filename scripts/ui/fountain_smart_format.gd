@@ -122,12 +122,14 @@ static func compute_enter_action(
 	var prev_blank: bool = bool(ctx.get("prev_blank", true))
 	var in_dialogue: bool = bool(ctx.get("in_dialogue", false))
 	var at_eol: bool = col >= raw_line.length()
+	var right_before_close: bool = (
+		col == raw_line.length() - 1 and raw_line.ends_with(")")
+	)
 	if in_dialogue and ScreenplayModelCls.is_parenthetical(trimmed):
-		var right_before_close: bool = (
-			col == raw_line.length() - 1 and raw_line.ends_with(")")
-		)
 		if at_eol or right_before_close:
 			return {"handled": true, "move_to_eol": true, "insert_text": "\n"}
+	if right_before_close and ScreenplayModelCls.is_character_cue(trimmed, prev_blank):
+		return {"handled": true, "move_to_eol": true, "insert_text": "\n"}
 	if not at_eol:
 		return {"handled": false, "move_to_eol": false, "insert_text": "\n"}
 	return _compute_eol_enter_action(trimmed, prev_blank, in_dialogue)

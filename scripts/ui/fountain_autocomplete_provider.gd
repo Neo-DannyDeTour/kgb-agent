@@ -346,13 +346,26 @@ func get_suggestions(
 	)
 	if is_scene:
 		return _suggest_scene_parts(before_caret, after_caret.begins_with(" "))
-	if in_dialogue and before_caret.strip_edges().begins_with("("):
+	if (
+		in_dialogue
+		and before_caret.strip_edges().begins_with("(")
+		and not before_caret.contains(")")
+	):
 		return _suggest_parentheticals(before_caret, has_closing_paren)
-	if prev_blank and before_caret.contains("("):
+	if prev_blank and _is_open_char_extension(before_caret):
 		return _suggest_char_extensions(before_caret, has_closing_paren)
 	if prev_blank:
 		return _suggest_block_start(before_caret, forced)
 	return []
+
+
+## Returns true if `before_caret` is inside an unclosed `(` following a valid character cue.
+func _is_open_char_extension(before_caret: String) -> bool:
+	var open_pos: int = before_caret.rfind("(")
+	if open_pos < 0 or before_caret.rfind(")") >= open_pos:
+		return false
+	var name_part: String = before_caret.substr(0, open_pos).strip_edges()
+	return ScreenplayModelCls.is_character_cue(name_part, true)
 
 
 ## Suggests scene locations or times of day depending on whether ` - ` or ` -` precedes the caret.
@@ -381,6 +394,8 @@ func _suggest_scene_parts(
 ## Suggests common parentheticals inside a dialogue block after `(`.
 func _suggest_parentheticals(before_caret: String, has_closing: bool) -> Array[Dictionary]:
 	var open_pos: int = before_caret.rfind("(")
+	if open_pos < 0 or before_caret.contains(")"):
+		return []
 	var typed: String = before_caret.substr(open_pos + 1)
 	var suffix: String = "" if has_closing else ")"
 	var out: Array[Dictionary] = []
@@ -400,8 +415,10 @@ func _suggest_parentheticals(before_caret: String, has_closing: bool) -> Array[D
 ## Suggests character extensions such as `(V.O.)` and `(CONT'D)` after `(` on a character cue.
 func _suggest_char_extensions(before_caret: String, has_closing: bool) -> Array[Dictionary]:
 	var open_pos: int = before_caret.rfind("(")
+	if open_pos < 0 or before_caret.rfind(")") >= open_pos:
+		return []
 	var name_part: String = before_caret.substr(0, open_pos).strip_edges()
-	if name_part.is_empty():
+	if not ScreenplayModelCls.is_character_cue(name_part, true):
 		return []
 	var typed: String = before_caret.substr(open_pos + 1)
 	var suffix: String = "" if has_closing else ")"
