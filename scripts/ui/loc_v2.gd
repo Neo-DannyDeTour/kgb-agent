@@ -1597,6 +1597,34 @@ const STRINGS_V2: Dictionary = {
 		"en": "Another export/import is already in progress.",
 		"ru": "Другой экспорт или импорт уже выполняется."
 	},
+	"status_duplicating_project": {
+		"en": "Duplicating project...",
+		"ru": "Дублирование проекта..."
+	},
+	"status_duplicated_project": {
+		"en": "Duplicated project: %s",
+		"ru": "Проект продублирован: %s"
+	},
+	"status_duplicate_failed": {
+		"en": "Duplicate failed: %s",
+		"ru": "Ошибка дублирования: %s"
+	},
+	"status_deleting_project": {
+		"en": "Deleting project...",
+		"ru": "Удаление проекта..."
+	},
+	"status_deleted_project": {
+		"en": "Project deleted.",
+		"ru": "Проект удалён."
+	},
+	"status_delete_failed": {
+		"en": "Delete failed: %s",
+		"ru": "Ошибка удаления: %s"
+	},
+	"status_project_busy": {
+		"en": "An operation is already in progress for this project.",
+		"ru": "Для этого проекта уже выполняется операция."
+	},
 	"status_exported_file": {
 		"en": "Exported: %s",
 		"ru": "Экспортировано: %s"

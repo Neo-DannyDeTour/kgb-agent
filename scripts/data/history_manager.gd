@@ -222,6 +222,56 @@ func delete_for_project(project_id: String) -> void:
 		_next_seq = 1
 
 
+## Detaches in-memory history and pending write task IDs for `project_id` without blocking I/O.
+func detach_for_project(project_id: String) -> Dictionary:
+	var safe_id: String = _sanitize_id(project_id)
+	if safe_id.is_empty():
+		return {
+			"project_id": "",
+			"task_ids": [] as Array[int],
+			"history_dir_global": "",
+			"legacy_path_global": ""
+		}
+	var task_ids: Array[int] = []
+	var tasks_var: Variant = _pending_tasks_by_project.get(safe_id)
+	if tasks_var is Dictionary:
+		var tasks: Dictionary = tasks_var
+		for file_key: Variant in tasks.keys():
+			task_ids.append(int(tasks[file_key]))
+		tasks.clear()
+		_pending_tasks_by_project.erase(safe_id)
+	if _project_id == safe_id:
+		_project_id = ""
+		_entries.clear()
+		_current_index = -1
+		_next_seq = 1
+	return {
+		"project_id": safe_id,
+		"task_ids": task_ids,
+		"history_dir_global": ProjectSettings.globalize_path(_get_project_dir(safe_id)),
+		"legacy_path_global": ProjectSettings.globalize_path(_get_legacy_history_path(safe_id))
+	}
+
+
+## Worker-safe cleanup: waits for detached write tasks and deletes history directory/legacy file.
+static func cleanup_detached_project_files(detached: Dictionary) -> bool:
+	var task_ids_var: Variant = detached.get("task_ids")
+	if task_ids_var is Array:
+		for tid_var: Variant in (task_ids_var as Array):
+			var tid: int = int(tid_var)
+			if tid >= 0:
+				WorkerThreadPool.wait_for_task_completion(tid)
+	var ok: bool = true
+	var history_dir_global: String = str(detached.get("history_dir_global", ""))
+	if not history_dir_global.is_empty():
+		ok = _remove_dir_global(history_dir_global) and ok
+	var legacy_path_global: String = str(detached.get("legacy_path_global", ""))
+	if not legacy_path_global.is_empty() and FileAccess.file_exists(legacy_path_global):
+		if DirAccess.remove_absolute(legacy_path_global) != OK:
+			ok = false
+	return ok
+
+
 ## Returns a deep copy of the snapshot dict at `index`, lazily reading from disk if uncached.
 func _extract_snapshot(index: int) -> Dictionary:
 	if index < 0 or index >= _entries.size():
@@ -467,11 +517,16 @@ func _remove_all_snapshot_files(safe_id: String) -> void:
 
 ## Deletes all files inside `user://history/<safe_id>/` and removes the directory itself.
 func _remove_project_dir(safe_id: String) -> void:
-	var dir_path: String = _get_project_dir(safe_id)
-	var dir_global: String = ProjectSettings.globalize_path(dir_path)
-	if not DirAccess.dir_exists_absolute(dir_global):
-		return
-	var dir: DirAccess = DirAccess.open(dir_path)
+	var dir_global: String = ProjectSettings.globalize_path(_get_project_dir(safe_id))
+	_remove_dir_global(dir_global)
+
+
+## Deletes all files inside `dir_global` and removes the directory itself (worker-safe).
+static func _remove_dir_global(dir_global: String) -> bool:
+	if dir_global.is_empty() or not DirAccess.dir_exists_absolute(dir_global):
+		return true
+	var ok: bool = true
+	var dir: DirAccess = DirAccess.open(dir_global)
 	if dir != null:
 		dir.include_hidden = true
 		dir.list_dir_begin()
@@ -483,8 +538,11 @@ func _remove_project_dir(safe_id: String) -> void:
 			entry = dir.get_next()
 		dir.list_dir_end()
 		for file_name: String in to_delete:
-			DirAccess.remove_absolute(dir_global.path_join(file_name))
-	DirAccess.remove_absolute(dir_global)
+			if DirAccess.remove_absolute(dir_global.path_join(file_name)) != OK:
+				ok = false
+	if DirAccess.remove_absolute(dir_global) != OK:
+		ok = false
+	return ok
 
 
 ## Ensures `user://history/<safe_id>/` exists on disk.

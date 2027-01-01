@@ -356,6 +356,11 @@ var _settings_save_count: int = 0
 var _secrets_save_count: int = 0
 var _bundle_task_ids: Array[int] = []
 var _bundle_staging_seq: int = 0
+var _project_lifecycle_task_ids: Array[int] = []
+var _project_lifecycle_staging_seq: int = 0
+var _duplicating_source_ids: Dictionary = {}
+var _deleting_project_ids: Dictionary = {}
+var _active_dup_staging_ids: Dictionary = {}
 var _pdf_export_task_ids: Array[int] = []
 var _screenplay_export_task_ids: Array[int] = []
 var _screenplay_import_task_ids: Array[int] = []
@@ -380,6 +385,7 @@ func _ready() -> void:
 ## Flushes pending asynchronous history writes and bundle tasks before application shutdown.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE:
+		wait_for_project_lifecycle_tasks()
 		wait_for_bundle_tasks()
 		wait_for_pdf_export_tasks()
 		wait_for_screenplay_export_tasks()
@@ -389,6 +395,12 @@ func _notification(what: int) -> void:
 
 ## Waits for any active background bundle worker tasks before leaving the scene tree.
 func _exit_tree() -> void:
+	wait_for_project_lifecycle_tasks()
+	for staging_var: Variant in _active_dup_staging_ids.keys():
+		_cleanup_import_staging(str(staging_var))
+	_active_dup_staging_ids.clear()
+	_duplicating_source_ids.clear()
+	_deleting_project_ids.clear()
 	wait_for_bundle_tasks()
 	wait_for_pdf_export_tasks()
 	wait_for_screenplay_export_tasks()
@@ -1052,6 +1064,328 @@ func delete_project(project_id: String) -> bool:
 	if removed:
 		Events.project_deleted.emit(safe_id)
 	return removed
+
+
+## Returns true if `project_id` has an in-flight async duplicate or delete lifecycle task.
+func is_project_lifecycle_busy(project_id: String) -> bool:
+	var safe_id: String = _sanitize_filename(project_id)
+	if safe_id.is_empty():
+		return false
+	return _duplicating_source_ids.has(safe_id) or _deleting_project_ids.has(safe_id)
+
+
+## Dispatches project duplication (JSON prep + media copy) to `WorkerThreadPool`.
+func duplicate_project_async(project_id: String, on_complete: Callable = Callable()) -> int:
+	_reap_completed_lifecycle_tasks()
+	var safe_id: String = _sanitize_filename(project_id)
+	if safe_id.is_empty():
+		call_deferred(
+			&"_invoke_lifecycle_callback",
+			_make_dup_error("", "Invalid project ID"),
+			on_complete
+		)
+		return -1
+	if is_project_lifecycle_busy(safe_id):
+		call_deferred(
+			&"_invoke_lifecycle_callback",
+			_make_dup_error(safe_id, "Project operation already in progress", true),
+			on_complete
+		)
+		return -1
+	var src_path: String = _get_project_path(safe_id)
+	if not FileAccess.file_exists(src_path):
+		call_deferred(
+			&"_invoke_lifecycle_callback",
+			_make_dup_error(safe_id, "Project not found"),
+			on_complete
+		)
+		return -1
+	_project_lifecycle_staging_seq += 1
+	var staging_id: String = "__dup_staging_%d_%d" % [
+		Time.get_ticks_usec(), _project_lifecycle_staging_seq
+	]
+	_duplicating_source_ids[safe_id] = true
+	_active_dup_staging_ids[staging_id] = true
+	var src_global_path: String = ProjectSettings.globalize_path(src_path)
+	var task_ref: Dictionary = {"id": -1}
+	var task_id: int = WorkerThreadPool.add_task(
+		_worker_duplicate_project.bind(
+			safe_id, src_global_path, staging_id, PROJECT_MEDIA_DIR, on_complete, task_ref
+		),
+		false,
+		"ProjectDuplicate"
+	)
+	task_ref["id"] = task_id
+	_project_lifecycle_task_ids.append(task_id)
+	return task_id
+
+
+## Removes project JSON/caches/state immediately on main, then deletes history/media off-thread.
+func delete_project_async(project_id: String, on_complete: Callable = Callable()) -> int:
+	_reap_completed_lifecycle_tasks()
+	var safe_id: String = _sanitize_filename(project_id)
+	if safe_id.is_empty():
+		call_deferred(
+			&"_invoke_lifecycle_callback",
+			{"ok": false, "removed": false, "busy": false, "project_id": "",
+				"error": "Invalid project ID"},
+			on_complete
+		)
+		return -1
+	if is_project_lifecycle_busy(safe_id):
+		call_deferred(
+			&"_invoke_lifecycle_callback",
+			{"ok": false, "removed": false, "busy": true, "project_id": safe_id,
+				"error": "Project operation already in progress"},
+			on_complete
+		)
+		return -1
+	var path: String = _get_project_path(safe_id)
+	var removed: bool = false
+	if FileAccess.file_exists(path):
+		removed = (DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) == OK)
+	_project_cache.erase(safe_id)
+	_project_metadata_index.erase(safe_id)
+	var detached_history: Dictionary = history.detach_for_project(safe_id)
+	if active_project_id == safe_id:
+		active_project_id = ""
+		save_settings()
+		Events.project_opened.emit("")
+		Events.history_changed.emit("")
+	if removed:
+		Events.project_deleted.emit(safe_id)
+	_deleting_project_ids[safe_id] = true
+	var task_ref: Dictionary = {"id": -1}
+	var task_id: int = WorkerThreadPool.add_task(
+		_worker_delete_project_files.bind(
+			safe_id, detached_history, PROJECT_MEDIA_DIR, removed, on_complete, task_ref
+		),
+		false,
+		"ProjectDelete"
+	)
+	task_ref["id"] = task_id
+	_project_lifecycle_task_ids.append(task_id)
+	return task_id
+
+
+## Waits for all active project duplicate/delete worker tasks to finish and clears tracked IDs.
+func wait_for_project_lifecycle_tasks() -> void:
+	var pending: Array[int] = _project_lifecycle_task_ids.duplicate()
+	_project_lifecycle_task_ids.clear()
+	for tid: int in pending:
+		WorkerThreadPool.wait_for_task_completion(tid)
+
+
+## Reaps completed project lifecycle worker task IDs without blocking the main thread.
+func _reap_completed_lifecycle_tasks() -> void:
+	for i: int in range(_project_lifecycle_task_ids.size() - 1, -1, -1):
+		var tid: int = _project_lifecycle_task_ids[i]
+		if WorkerThreadPool.is_task_completed(tid):
+			WorkerThreadPool.wait_for_task_completion(tid)
+			_project_lifecycle_task_ids.remove_at(i)
+
+
+## Reaps a single completed lifecycle task by `task_ref["id"]` if still tracked.
+func _reap_single_lifecycle_task(task_ref: Dictionary) -> void:
+	_reap_completed_lifecycle_tasks()
+	var tid: int = int(task_ref.get("id", -1))
+	if tid >= 0:
+		var idx: int = _project_lifecycle_task_ids.find(tid)
+		if idx >= 0:
+			WorkerThreadPool.wait_for_task_completion(tid)
+			_project_lifecycle_task_ids.remove_at(idx)
+
+
+## Worker task preparing a duplicated project payload and copying media into a staging directory.
+func _worker_duplicate_project(
+	src_id: String,
+	src_global_path: String,
+	staging_id: String,
+	media_root: String,
+	on_complete: Callable,
+	task_ref: Dictionary
+) -> void:
+	if not FileAccess.file_exists(src_global_path):
+		call_deferred(
+			&"_finish_duplicate_project_async",
+			{"ok": false, "error": "Project not found", "source_id": src_id,
+				"staging_id": staging_id},
+			on_complete,
+			task_ref
+		)
+		return
+	var text: String = FileAccess.get_file_as_string(src_global_path)
+	var parsed: Variant = JSON.parse_string(text) if not text.is_empty() else null
+	if not (parsed is Dictionary) or (parsed as Dictionary).is_empty():
+		call_deferred(
+			&"_finish_duplicate_project_async",
+			{"ok": false, "error": "Failed to read source project", "source_id": src_id,
+				"staging_id": staging_id},
+			on_complete,
+			task_ref
+		)
+		return
+	var loaded: Dictionary = parsed as Dictionary
+	if str(loaded.get("id", "")).is_empty():
+		loaded["id"] = src_id
+	var dup: Dictionary = ProjectSchemaCls.normalize_project(loaded)
+	var new_title: String = "%s (Copy)" % str(dup.get("title", "Project")).strip_edges()
+	var now_str: String = Time.get_datetime_string_from_system()
+	dup["title"] = new_title
+	dup["created_at"] = now_str
+	dup["updated_at"] = now_str
+	dup["updated_ts"] = Time.get_unix_time_from_system()
+	var copy_res: Dictionary = ProjectBundleCls.copy_project_media_dir_checked(
+		src_id, staging_id, media_root
+	)
+	if not bool(copy_res.get("ok", false)):
+		ProjectBundleCls.delete_project_media_dir(staging_id, media_root)
+		call_deferred(
+			&"_finish_duplicate_project_async",
+			{
+				"ok": false,
+				"error": str(copy_res.get("error", "Failed to copy project media")),
+				"source_id": src_id,
+				"staging_id": staging_id
+			},
+			on_complete,
+			task_ref
+		)
+		return
+	ProjectBundleCls.rewrite_project_media_paths(dup, src_id, staging_id, media_root)
+	call_deferred(
+		&"_finish_duplicate_project_async",
+		{
+			"ok": true,
+			"error": "",
+			"source_id": src_id,
+			"staging_id": staging_id,
+			"project": dup,
+			"media_count": int(copy_res.get("copied", 0))
+		},
+		on_complete,
+		task_ref
+	)
+
+
+## Main-thread finalizer renaming staged media, writing JSON, updating caches, and signaling.
+func _finish_duplicate_project_async(
+	worker_res: Dictionary, on_complete: Callable, task_ref: Dictionary
+) -> void:
+	_reap_single_lifecycle_task(task_ref)
+	var src_id: String = str(worker_res.get("source_id", ""))
+	var staging_id: String = str(worker_res.get("staging_id", ""))
+	_duplicating_source_ids.erase(src_id)
+	_active_dup_staging_ids.erase(staging_id)
+	if not bool(worker_res.get("ok", false)):
+		_cleanup_import_staging(staging_id)
+		_invoke_lifecycle_callback(
+			_make_dup_error(src_id, str(worker_res.get("error", "Duplicate failed"))),
+			on_complete
+		)
+		return
+	var proj_var: Variant = worker_res.get("project")
+	if not (proj_var is Dictionary) or (proj_var as Dictionary).is_empty():
+		_cleanup_import_staging(staging_id)
+		_invoke_lifecycle_callback(
+			_make_dup_error(src_id, "Invalid duplicated project data"),
+			on_complete
+		)
+		return
+	var dup: Dictionary = proj_var as Dictionary
+	var new_title: String = str(dup.get("title", "Project (Copy)")).strip_edges()
+	var new_id: String = _make_unique_project_id(new_title)
+	if not _finalize_staged_media_dir(staging_id, new_id, dup):
+		_invoke_lifecycle_callback(
+			_make_dup_error(src_id, "Failed to finalize duplicated media"),
+			on_complete
+		)
+		return
+	dup["id"] = new_id
+	if _write_json_file(_get_project_path(new_id), dup) != OK:
+		ProjectBundleCls.delete_project_media_dir(new_id, PROJECT_MEDIA_DIR)
+		_cleanup_import_staging(staging_id)
+		_invoke_lifecycle_callback(
+			_make_dup_error(src_id, "Failed to save duplicated project"),
+			on_complete
+		)
+		return
+	_project_cache[new_id] = dup.duplicate(true)
+	_upsert_project_summary(new_id, dup)
+	Events.project_created.emit(new_id)
+	_invoke_lifecycle_callback(
+		{
+			"ok": true,
+			"busy": false,
+			"error": "",
+			"source_id": src_id,
+			"project_id": new_id,
+			"project": dup,
+			"media_count": int(worker_res.get("media_count", 0))
+		},
+		on_complete
+	)
+
+
+## Worker task waiting for detached history writes and removing history and media directories.
+func _worker_delete_project_files(
+	safe_id: String,
+	detached_history: Dictionary,
+	media_root: String,
+	removed: bool,
+	on_complete: Callable,
+	task_ref: Dictionary
+) -> void:
+	var history_ok: bool = HistoryManagerCls.cleanup_detached_project_files(detached_history)
+	var media_ok: bool = ProjectBundleCls.delete_project_media_dir(safe_id, media_root)
+	var err_msg: String = ""
+	if not removed:
+		err_msg = "Project not found"
+	elif not history_ok or not media_ok:
+		err_msg = "Failed to clean up project files"
+	call_deferred(
+		&"_finish_delete_project_async",
+		{
+			"ok": removed and history_ok and media_ok,
+			"removed": removed,
+			"busy": false,
+			"history_ok": history_ok,
+			"media_ok": media_ok,
+			"project_id": safe_id,
+			"error": err_msg
+		},
+		on_complete,
+		task_ref
+	)
+
+
+## Main-thread completion handler for `delete_project_async`.
+func _finish_delete_project_async(
+	worker_res: Dictionary, on_complete: Callable, task_ref: Dictionary
+) -> void:
+	_reap_single_lifecycle_task(task_ref)
+	var safe_id: String = str(worker_res.get("project_id", ""))
+	_deleting_project_ids.erase(safe_id)
+	_invoke_lifecycle_callback(worker_res, on_complete)
+
+
+## Builds a standardized error result dictionary for `duplicate_project_async`.
+func _make_dup_error(src_id: String, err: String, busy: bool = false) -> Dictionary:
+	return {
+		"ok": false,
+		"busy": busy,
+		"error": err,
+		"source_id": src_id,
+		"project_id": "",
+		"project": {},
+		"media_count": 0
+	}
+
+
+## Invokes an async project lifecycle completion callback if it is still valid.
+func _invoke_lifecycle_callback(res: Dictionary, on_complete: Callable) -> void:
+	if on_complete.is_valid():
+		on_complete.call(res)
 ## Exports `project_id` and its local Ref Board media as a `.kgb.zip` bundle into `md_export_dir`.
 func export_project_bundle(project_id: String) -> Dictionary:
 	var proj: Dictionary = load_project(project_id)
