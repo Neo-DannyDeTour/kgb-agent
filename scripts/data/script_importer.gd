@@ -93,7 +93,7 @@ const CREDIT_PREFIXES: Array[String] = [
 
 
 ## Reads a `.fountain`, `.fdx`, or `.md` file and returns a preview/import result dictionary.
-static func parse_file(file_path: String) -> Dictionary:
+static func parse_file(file_path: String, include_proposals: bool = true) -> Dictionary:
 	var abs_path: String = ProjectSettings.globalize_path(file_path.strip_edges())
 	if abs_path.is_empty() or not FileAccess.file_exists(abs_path):
 		return {"ok": false, "error": "File not found"}
@@ -122,7 +122,7 @@ static func parse_file(file_path: String) -> Dictionary:
 	else:
 		proj = parse_markdown(text, fallback_title)
 	var summaries: Array[String] = _build_chapter_summaries(proj)
-	var proposals: Dictionary = extract_import_proposals(proj)
+	var proposals: Dictionary = extract_import_proposals(proj) if include_proposals else {}
 	return {
 		"ok": true,
 		"error": "",

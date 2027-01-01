@@ -142,6 +142,9 @@ var _refresh_count: int = 0
 ## Pending export mode (`"json"`, `"gdd"`, or `"bundle"`), project ID, and prepared text payload.
 var _pending_export_mode: String = ""
 var _pending_import_path: String = ""
+var _pending_preview_project: Dictionary = {}
+var _script_preview_seq: int = 0
+var _script_preview_busy: bool = false
 var _pending_export_project_id: String = ""
 var _pending_export_content: String = ""
 
@@ -916,7 +919,10 @@ func _on_import_project_pressed() -> void:
 func _on_import_file_selected(path: String) -> void:
 	var clean_path: String = path.strip_edges()
 	var lower: String = clean_path.to_lower()
+	_script_preview_seq += 1
+	_script_preview_busy = false
 	_pending_import_path = ""
+	_pending_preview_project = {}
 	if lower.ends_with(".json"):
 		var imported: Dictionary = DataStore.import_project_json(clean_path)
 		if imported.is_empty():
@@ -926,14 +932,44 @@ func _on_import_file_selected(path: String) -> void:
 		_status_label.text = _format_status("status_imported_project", title)
 		_refresh_projects_list()
 		return
-	var preview: Dictionary = (
-		ProjectBundleCls.inspect_bundle(clean_path)
-		if (lower.ends_with(".kgb.zip") or lower.ends_with(".zip"))
-		else ScriptImporterCls.parse_file(clean_path)
+	if lower.ends_with(".kgb.zip") or lower.ends_with(".zip"):
+		var preview: Dictionary = ProjectBundleCls.inspect_bundle(clean_path)
+		if not bool(preview.get("ok", false)):
+			_status_label.text = _format_status(
+				"status_import_failed", str(preview.get("error", ""))
+			)
+			return
+		_show_import_preview(clean_path, preview)
+		return
+	var req_id: int = _script_preview_seq
+	_script_preview_busy = true
+	_status_label.text = Loc.t("status_importing_script")
+	DataStore.preview_script_import_async(
+		clean_path, _on_script_preview_completed.bind(req_id, clean_path)
 	)
+
+
+## Handles async script preview completion, caching the parsed project and opening preview dialog.
+func _on_script_preview_completed(
+	preview: Dictionary, req_id: int, clean_path: String
+) -> void:
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
+	if req_id != _script_preview_seq:
+		return
+	_script_preview_busy = false
 	if not bool(preview.get("ok", false)):
+		_pending_import_path = ""
+		_pending_preview_project = {}
 		_status_label.text = _format_status("status_import_failed", str(preview.get("error", "")))
 		return
+	var proj_var: Variant = preview.get("project")
+	_pending_preview_project = proj_var as Dictionary if proj_var is Dictionary else {}
+	_show_import_preview(clean_path, preview)
+
+
+## Populates and opens the import preview confirmation dialog for a parsed bundle or script.
+func _show_import_preview(clean_path: String, preview: Dictionary) -> void:
 	_pending_import_path = clean_path
 	var header: String = Loc.t("import_preview_summary_fmt") % [
 		str(preview.get("title", "")),
@@ -953,9 +989,12 @@ func _on_import_file_selected(path: String) -> void:
 	)
 
 
-## Clears pending import path when the user cancels the preview dialog.
+## Clears pending import state when the user cancels the preview dialog.
 func _on_import_preview_canceled() -> void:
+	_script_preview_seq += 1
+	_script_preview_busy = false
 	_pending_import_path = ""
+	_pending_preview_project = {}
 
 
 ## Prompts an OS-native save dialog to export a project as portable JSON.
@@ -1155,12 +1194,17 @@ func _on_import_confirmed() -> void:
 		_status_label.text = Loc.t("status_bundle_busy")
 		return
 	var path: String = _pending_import_path
+	var cached_proj: Dictionary = _pending_preview_project
 	_pending_import_path = ""
-	if path.is_empty():
+	_pending_preview_project = {}
+	if path.is_empty() and cached_proj.is_empty():
 		return
 	_bundle_op_busy = true
 	_status_label.text = Loc.t("status_importing_bundle")
-	DataStore.import_project_file_async(path, _on_import_completed)
+	if not cached_proj.is_empty():
+		DataStore.commit_parsed_script_import_async(cached_proj, _on_import_completed)
+	else:
+		DataStore.import_project_file_async(path, _on_import_completed)
 
 
 ## Updates UI status, refreshes cards, and switches to Beat Studio after async import finishes.

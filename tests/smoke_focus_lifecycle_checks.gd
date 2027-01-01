@@ -515,6 +515,9 @@ static func _test_projects_import_modals(root: Node, check_fn: Callable) -> void
 		f.close()
 	import_btn.grab_focus()
 	pt_inst.call(&"_on_import_file_selected", abs_path)
+	var ds_focus: Node = root.get_node_or_null(^"DataStore")
+	if ds_focus != null:
+		ds_focus.call(&"wait_for_script_preview_tasks")
 	var pv_fb: Control = _deref_meta_control(preview_dlg, FocusLifecycleCls.META_MODAL_FALLBACK)
 	var pv_trig: Control = _deref_meta_control(preview_dlg, FocusLifecycleCls.META_MODAL_TRIGGER)
 	FocusLifecycleCls._focus_modal_initial(
