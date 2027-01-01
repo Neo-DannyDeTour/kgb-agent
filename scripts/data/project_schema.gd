@@ -730,7 +730,8 @@ static func format_one_page_gdd_markdown(
 	var use_lang: String = "ru" if lang == "ru" else "en"
 	var is_ru: bool = (use_lang == "ru")
 	var norm: Dictionary = normalize_project(project)
-	var title: String = str(norm.get("title", "")).strip_edges()
+	var raw_title: String = str(norm.get("title", "")).strip_edges()
+	var title: String = raw_title
 	if title.is_empty():
 		title = "Без названия" if is_ru else "Untitled Project"
 	var lines: Array[String] = [
@@ -747,7 +748,7 @@ static func format_one_page_gdd_markdown(
 		lines.append("")
 		lines.append("## %s" % ("Замысел / Логлайн" if is_ru else "Premise / Logline"))
 		lines.append(premise)
-	_append_one_page_gdd_lines(lines, norm.get("one_page_gdd"), title, is_ru)
+	_append_one_page_gdd_lines(lines, norm.get("one_page_gdd"), raw_title, is_ru)
 	_append_bible_gdd_lines(lines, norm.get("bible"), is_ru)
 	var entity_map: Dictionary = EntityRegistryCls.build_entity_map(norm)
 	for ch_var: Variant in chapters:
@@ -1189,6 +1190,11 @@ static func _normalize_script(script_var: Variant, fallback_title: String) -> Di
 		if bs_var is Dictionary:
 			out["beat_scripts"] = bs_var
 	return out
+
+
+## Public helper normalizing `one_page_gdd` with valid orientation, meta, sections, and art refs.
+static func normalize_one_page_gdd(gdd_var: Variant, fallback_title: String = "") -> Dictionary:
+	return _normalize_one_page_gdd(gdd_var, fallback_title)
 
 
 ## Ensures `one_page_gdd` contains valid orientation, metadata, prose sections, and reference art.

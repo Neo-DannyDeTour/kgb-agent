@@ -36,6 +36,8 @@ class PromptBuilder:
 	const MAX_BRANCH_NEIGHBORS: int = 4
 	const MAX_BRANCH_SECTION_CHARS: int = 1400
 	const MAX_BRANCH_LINKS_PER_BEAT: int = 8
+	## Strict character cap for injected One-Page GDD pillars block in AI prompts.
+	const MAX_GDD_PROMPT_CHARS: int = 1200
 
 	## Returns language-matched anti-slop and craft guardrails with Shklovsky's Anti-Slop Principle.
 	static func get_anti_slop_rules(lang: String = "en") -> String:
@@ -117,6 +119,11 @@ class PromptBuilder:
 				lines,
 				"ФОРМУЛА И ХОДЫ ПРОППА" if is_ru else "PROPP FORMULA & MOVE OUTLINE",
 				propp_block
+			)
+			_append_lore_section(
+				lines,
+				"ОПОРЫ ONE-PAGE GDD" if is_ru else "ONE-PAGE GDD PILLARS",
+				_format_one_page_gdd_block(lore.get("one_page_gdd"), lang)
 			)
 
 		if not framework_id.is_empty() and framework_id.to_lower() != "none":
@@ -358,6 +365,11 @@ class PromptBuilder:
 			"ФОРМУЛА И ХОДЫ ПРОППА" if is_ru else "PROPP FORMULA & MOVE OUTLINE",
 			propp_block
 		)
+		_append_lore_section(
+			lines,
+			"ОПОРЫ ONE-PAGE GDD" if is_ru else "ONE-PAGE GDD PILLARS",
+			_format_one_page_gdd_block(lore.get("one_page_gdd"), lang)
+		)
 
 		if not framework_id.is_empty() and framework_id.to_lower() != "none":
 			var fw_hdr: String = "МАКРОСТРУКТУРА" if is_ru else "MACRO FRAMEWORK"
@@ -539,6 +551,16 @@ class PromptBuilder:
 			lines,
 			"ФОРМУЛА И ХОДЫ ПРОППА" if is_ru else "PROPP FORMULA & MOVE OUTLINE",
 			propp_block
+		)
+		var gdd_src: Variant = (
+			chapter_context.get("one_page_gdd")
+			if chapter_context.has("one_page_gdd")
+			else bible.get("one_page_gdd")
+		)
+		_append_lore_section(
+			lines,
+			"ОПОРЫ ONE-PAGE GDD" if is_ru else "ONE-PAGE GDD PILLARS",
+			_format_one_page_gdd_block(gdd_src, lang)
 		)
 
 		if not fw_id.is_empty() and fw_id.to_lower() != "none":
@@ -897,6 +919,39 @@ class PromptBuilder:
 		if not sub_s.is_empty():
 			return "%s%s — %s: %s" % [raw_s, rep_tag, name_s, sub_s]
 		return "%s%s — %s" % [raw_s, rep_tag, name_s]
+
+	## Formats non-empty `one_page_gdd` design pillars into a bounded prompt block.
+	static func _format_one_page_gdd_block(gdd_var: Variant, lang: String) -> String:
+		if not (gdd_var is Dictionary):
+			return ""
+		var gdd: Dictionary = gdd_var
+		var is_ru: bool = (lang == "ru")
+		var meta_var: Variant = gdd.get("meta")
+		var meta: Dictionary = meta_var if meta_var is Dictionary else {}
+		var entries: Array[Array] = [
+			[str(meta.get("tagline", "")), "Слоган", "Tagline"],
+			[str(meta.get("genre", "")), "Жанр", "Genre"],
+			[str(meta.get("art_style", "")), "Арт-стиль", "Art Style"],
+			[str(gdd.get("executive_pitch", "")), "Краткий питч", "Executive Pitch"],
+			[str(gdd.get("core_loop", "")), "Базовый цикл", "Core Loop"],
+			[str(gdd.get("mechanics_tools", "")), "Механики и инструменты", "Mechanics & Tools"],
+			[str(gdd.get("encounters_boss", "")), "Столкновения и боссы", "Encounters & Bosses"],
+			[str(gdd.get("objectives_agency", "")), "Цели и свобода игрока", "Objectives & Agency"]
+		]
+		var out: Array[String] = []
+		for item: Array in entries:
+			var val: String = (
+				str(item[0]).replace("\r\n", "\n").replace("\n", " ").strip_edges()
+			)
+			if val.is_empty():
+				continue
+			out.append("- %s: %s" % [str(item[1] if is_ru else item[2]), val])
+		if out.is_empty():
+			return ""
+		var block: String = "\n".join(out)
+		if block.length() > MAX_GDD_PROMPT_CHARS:
+			block = block.substr(0, MAX_GDD_PROMPT_CHARS - 3).strip_edges() + "..."
+		return block
 
 	## Appends a labeled lore block to `lines` when non-empty.
 	static func _append_lore_section(lines: Array[String], header: String, body: String) -> void:

@@ -2691,6 +2691,9 @@ func _build_beat_draft_payload(mode: String) -> Dictionary:
 	).strip_edges()
 	if not steer_note.is_empty():
 		ch_ctx["steering_note"] = steer_note
+	ch_ctx["one_page_gdd"] = ProjectSchemaCls.normalize_one_page_gdd(
+		_project.get("one_page_gdd"), str(_project.get("title", ""))
+	)
 	return {
 		"bible": bible,
 		"chapter_title": ch_title,

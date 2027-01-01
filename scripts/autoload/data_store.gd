@@ -2308,7 +2308,37 @@ func _merge_screenplay_full_payload(merged: Dictionary, payload: Dictionary) -> 
 func _merge_partial_project_payload(merged: Dictionary, payload: Dictionary) -> void:
 	for top_k: String in ["title", "premise", "active_chapter_id", "bible", "script",
 			"one_page_gdd", "beat_uid_seq", "entity_uid_seq"]:
-		if payload.has(top_k):
+		if not payload.has(top_k):
+			continue
+		if top_k == "one_page_gdd":
+			var fallback_title: String = str(merged.get("title", ""))
+			var inc_gdd_var: Variant = payload.get("one_page_gdd")
+			if inc_gdd_var is Dictionary:
+				var merged_gdd: Dictionary = ProjectSchemaCls.normalize_one_page_gdd(
+					merged.get("one_page_gdd"), fallback_title
+				)
+				var inc_gdd: Dictionary = inc_gdd_var
+				for gk_var: Variant in inc_gdd.keys():
+					var gk: String = str(gk_var)
+					if gk == "meta" and inc_gdd.get("meta") is Dictionary:
+						var merged_meta: Dictionary = (
+							(merged_gdd["meta"] as Dictionary).duplicate(true)
+							if merged_gdd.get("meta") is Dictionary else {}
+						)
+						var inc_meta: Dictionary = inc_gdd["meta"] as Dictionary
+						for mk_var: Variant in inc_meta.keys():
+							merged_meta[str(mk_var)] = inc_meta[mk_var]
+						merged_gdd["meta"] = merged_meta
+					else:
+						merged_gdd[gk] = inc_gdd[gk_var]
+				merged["one_page_gdd"] = ProjectSchemaCls.normalize_one_page_gdd(
+					merged_gdd, fallback_title
+				)
+			else:
+				merged["one_page_gdd"] = ProjectSchemaCls.normalize_one_page_gdd(
+					inc_gdd_var, fallback_title
+				)
+		else:
 			merged[top_k] = payload[top_k]
 	var active_ch: Dictionary = ProjectSchemaCls.get_active_chapter(merged)
 	if not active_ch.is_empty():
