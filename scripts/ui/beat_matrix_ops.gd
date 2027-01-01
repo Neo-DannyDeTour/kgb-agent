@@ -14,6 +14,9 @@ const ProppArchetypeLinksCls = preload("res://scripts/data/propp_archetype_links
 ## EntityRegistry preload for normalizing linked Game Bible entity tags.
 const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
 
+## Script path for runtime-loading BeatCardColors without preload-before-autoload issues.
+const BEAT_CARD_COLORS_PATH: String = "res://scripts/ui/beat_card_colors.gd"
+
 
 ## Initializes or normalizes `matrix["act_slot_counts"]` (one `int >= 1` per Act).
 static func ensure_act_slot_counts(matrix: Dictionary) -> Array[int]:
@@ -124,18 +127,117 @@ static func delete_empty_slot(matrix: Dictionary, coord: String) -> bool:
 	return true
 
 
-## Returns all coords in reading order (`act -> slot_idx`) between `anchor` and `end` inclusive.
+## Loads [BeatCardColors] at runtime so data-layer preloads never compile autoload refs early.
+static func _load_beat_card_colors() -> GDScript:
+	return ResourceLoader.load(BEAT_CARD_COLORS_PATH) as GDScript
+
+
+## Returns true when `cell` has content matching [BeatMatrixCell]'s filled-card definition.
+static func _is_cell_filled_for_filter(cell: Dictionary) -> bool:
+	var colors_cls: GDScript = _load_beat_card_colors()
+	var synopsis: String = (
+		str(colors_cls.call(&"get_cell_synopsis", cell)).strip_edges()
+		if colors_cls != null
+		else str(cell.get("synopsis", cell.get("notes", ""))).strip_edges()
+	)
+	return (
+		not str(cell.get("custom_title", "")).strip_edges().is_empty()
+		or not synopsis.is_empty()
+		or not ScreenplayModelCls.extract_beat_ids(cell).is_empty()
+	)
+
+
+## Returns true when `coord` is visible under active `search_query` and `color_filter`.
+static func is_coord_visible(
+	cells: Dictionary,
+	coord: String,
+	search_query: String = "",
+	color_filter: String = ""
+) -> bool:
+	var colors_cls: GDScript = _load_beat_card_colors()
+	var search_q: String = search_query.strip_edges()
+	var color_f: String = (
+		str(colors_cls.call(&"normalize_tag", color_filter))
+		if colors_cls != null
+		else color_filter.strip_edges().to_lower()
+	)
+	if search_q.is_empty() and color_f.is_empty():
+		return true
+	var c_var: Variant = cells.get(coord)
+	if not (c_var is Dictionary):
+		return false
+	var c_dict: Dictionary = c_var
+	if not _is_cell_filled_for_filter(c_dict):
+		return false
+	if colors_cls == null:
+		return true
+	return bool(colors_cls.call(&"cell_matches_filter", c_dict, search_q, color_f))
+
+
+## Filters `coords` to entries visible under `search_query` and `color_filter`, preserving order.
+static func prune_hidden_coords(
+	cells: Dictionary,
+	coords: Array[String],
+	search_query: String = "",
+	color_filter: String = ""
+) -> Array[String]:
+	var colors_cls: GDScript = _load_beat_card_colors()
+	var search_q: String = search_query.strip_edges()
+	var color_f: String = (
+		str(colors_cls.call(&"normalize_tag", color_filter))
+		if colors_cls != null
+		else color_filter.strip_edges().to_lower()
+	)
+	if search_q.is_empty() and color_f.is_empty():
+		return coords.duplicate()
+	var out: Array[String] = []
+	for coord: String in coords:
+		if is_coord_visible(cells, coord, search_q, color_f):
+			out.append(coord)
+	return out
+
+
+## Counts filled slots within `act_idx` in `matrix` using [BeatMatrixCell]'s filled rule.
+static func count_filled_in_act(matrix: Dictionary, act_idx: int) -> int:
+	var counts: Array[int] = ensure_act_slot_counts(matrix)
+	if act_idx < 0 or act_idx >= counts.size():
+		return 0
+	var cols: int = clampi(int(matrix.get("cols_per_act", 3)), 1, 6)
+	var cells: Dictionary = _get_cells_dict(matrix)
+	var filled: int = 0
+	for slot_idx: int in range(counts[act_idx]):
+		var coord: String = slot_index_to_coord(act_idx, slot_idx, cols)
+		var c_var: Variant = cells.get(coord)
+		if c_var is Dictionary and _is_cell_filled_for_filter(c_var):
+			filled += 1
+	return filled
+
+
+## Returns visible coords in reading order (`act -> slot_idx`) between `anchor` and `end`.
 static func get_range_coords(
 	matrix: Dictionary,
 	anchor_coord: String,
-	end_coord: String
+	end_coord: String,
+	search_query: String = "",
+	color_filter: String = ""
 ) -> Array[String]:
 	var counts: Array[int] = ensure_act_slot_counts(matrix)
 	var cols: int = clampi(int(matrix.get("cols_per_act", 3)), 1, 6)
+	var colors_cls: GDScript = _load_beat_card_colors()
+	var search_q: String = search_query.strip_edges()
+	var color_f: String = (
+		str(colors_cls.call(&"normalize_tag", color_filter))
+		if colors_cls != null
+		else color_filter.strip_edges().to_lower()
+	)
+	var is_filtering: bool = not search_q.is_empty() or not color_f.is_empty()
+	var cells: Dictionary = _get_cells_dict(matrix) if is_filtering else {}
 	var ordered: Array[String] = []
 	for act_idx: int in range(counts.size()):
 		for slot_idx: int in range(counts[act_idx]):
-			ordered.append(slot_index_to_coord(act_idx, slot_idx, cols))
+			var coord: String = slot_index_to_coord(act_idx, slot_idx, cols)
+			if not is_filtering or is_coord_visible(cells, coord, search_q, color_f):
+				ordered.append(coord)
 	var idx_a: int = ordered.find(anchor_coord)
 	var idx_b: int = ordered.find(end_coord)
 	if idx_b < 0:
@@ -409,12 +511,14 @@ static func apply_selection_diff(
 	return next_set
 
 
-## Refreshes one cell widget in-place; returns `{ok, placed_delta, bt_delta}`.
+## Refreshes one cell widget in-place; returns `{ok, placed_delta, bt_delta, visible, act_index}`.
 static func refresh_matrix_cell(
 	cells_by_coord: Dictionary,
 	cells: Dictionary,
 	coord_key: String,
-	is_selected: bool
+	is_selected: bool,
+	entity_map: Dictionary = {},
+	view_opts: Dictionary = {}
 ) -> Dictionary:
 	var cell_var: Variant = cells_by_coord.get(coord_key)
 	if not (is_instance_valid(cell_var) and cell_var is Control):
@@ -422,16 +526,36 @@ static func refresh_matrix_cell(
 	var cell_w: Control = cell_var
 	var was_filled: bool = bool(cell_w.get(&"is_filled"))
 	var had_bt: bool = bool(cell_w.get(&"has_backtracking"))
+	var act_idx: int = int(cell_w.get(&"act_index"))
 	var c_var: Variant = cells.get(coord_key)
 	var c_dict: Dictionary = c_var if c_var is Dictionary else {}
-	cell_w.call(
-		&"setup", int(cell_w.get(&"act_index")), int(cell_w.get(&"row_index")),
-		int(cell_w.get(&"col_index")), c_dict, is_selected, bool(cell_w.get(&"can_delete_slot"))
+	var colors_cls: GDScript = _load_beat_card_colors()
+	var search_q: String = str(view_opts.get("search_query", "")).strip_edges()
+	var color_f: String = (
+		str(colors_cls.call(&"normalize_tag", view_opts.get("color_filter", "")))
+		if colors_cls != null
+		else str(view_opts.get("color_filter", "")).strip_edges().to_lower()
 	)
+	var is_filtering: bool = not search_q.is_empty() or not color_f.is_empty()
+	cell_w.call(
+		&"setup", act_idx, int(cell_w.get(&"row_index")),
+		int(cell_w.get(&"col_index")), c_dict, is_selected,
+		bool(cell_w.get(&"can_delete_slot")), entity_map
+	)
+	var is_filled: bool = bool(cell_w.get(&"is_filled"))
+	var is_visible: bool = true
+	if is_filtering:
+		is_visible = is_filled and (
+			colors_cls == null
+			or bool(colors_cls.call(&"cell_matches_filter", c_dict, search_q, color_f))
+		)
+	cell_w.visible = is_visible
 	return {
 		"ok": true,
-		"placed_delta": int(bool(cell_w.get(&"is_filled"))) - int(was_filled),
-		"bt_delta": int(bool(cell_w.get(&"has_backtracking"))) - int(had_bt)
+		"placed_delta": int(is_filled) - int(was_filled),
+		"bt_delta": int(bool(cell_w.get(&"has_backtracking"))) - int(had_bt),
+		"visible": is_visible,
+		"act_index": act_idx
 	}
 
 
