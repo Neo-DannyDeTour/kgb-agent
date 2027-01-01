@@ -1604,6 +1604,7 @@ static func _test_projects_modal_wrapping_and_quickstart(
 
 	_check_modal_autowrap_and_clamping(root_win, pt, ds, check_fn)
 	_check_freed_trigger_modal_recovery(pt, check_fn)
+	_check_preset_summary_and_card_actions(pt, ds, check_fn)
 	_check_quickstart_dismiss_and_min_width(pt, ds, check_fn)
 
 	if root_win != null:
@@ -1793,3 +1794,211 @@ static func _check_quickstart_dismiss_and_min_width(
 		not qs_panel.visible and pt.get_viewport().gui_get_focus_owner() == title_edit,
 		"DismissQuickStartBtn hides QuickStartPanel and moves focus to _title_edit"
 	)
+
+
+static func _check_preset_summary_and_card_actions(
+	pt: Control,
+	ds: Node,
+	check_fn: Callable
+) -> void:
+	var preset_opt: OptionButton = pt.get(&"_preset_option") as OptionButton
+	var preset_badge: Button = pt.get(&"_preset_info_badge") as Button
+	var preset_panel: PanelContainer = pt.get(&"_preset_info_panel") as PanelContainer
+	var preset_rich: RichTextLabel = pt.get(&"_preset_info_rich") as RichTextLabel
+	var create_btn: Button = pt.get(&"_create_open_btn") as Button
+	var open_starter_btn: Button = pt.get(&"_open_starter_btn") as Button
+	var search_edit: LineEdit = pt.get(&"_search_edit") as LineEdit
+	var projects_list: VBoxContainer = pt.get(&"_projects_list") as VBoxContainer
+	var rename_dlg: ConfirmationDialog = pt.get(&"_rename_dialog") as ConfirmationDialog
+	var export_dlg: FileDialog = pt.get(&"_export_dialog") as FileDialog
+
+	# 1. Click-only PresetInfoPanel visibility and zero hover shift.
+	var initial_create_y: float = create_btn.position.y
+	check_fn.call(
+		not preset_panel.visible and not preset_badge.button_pressed and not preset_rich.text.is_empty(),
+		"PresetInfoPanel starts hidden (click-only) with populated text"
+	)
+	preset_opt.mouse_entered.emit()
+	preset_opt.mouse_exited.emit()
+	preset_badge.mouse_entered.emit()
+	preset_badge.mouse_exited.emit()
+	check_fn.call(
+		not preset_panel.visible and is_equal_approx(create_btn.position.y, initial_create_y),
+		"Hovering StructurePresetOption or PresetInfoBadge keeps PresetInfoPanel hidden without shift"
+	)
+
+	# 2. Keyboard focus and popup navigation update PresetInfoRich without toggling visibility.
+	preset_rich.text = ""
+	preset_opt.grab_focus()
+	preset_opt.focus_entered.emit()
+	var selected_text: String = preset_rich.text
+	var popup: PopupMenu = preset_opt.get_popup()
+	popup.id_focused.emit(3)
+	var focused_text: String = preset_rich.text
+	popup.popup_hide.emit()
+	var restored_text: String = preset_rich.text
+	check_fn.call(
+		not selected_text.is_empty()
+		and focused_text != selected_text
+		and restored_text == selected_text
+		and not preset_panel.visible,
+		"StructurePresetOption focus_entered, id_focused, and popup_hide update PresetInfoRich in place"
+	)
+
+	# 3. PresetInfoBadge toggles expand/collapse only on explicit activation, never on hover.
+	preset_badge.button_pressed = true
+	var opened_on_click: bool = preset_panel.visible
+	preset_badge.button_pressed = false
+	preset_opt.mouse_entered.emit()
+	preset_badge.mouse_entered.emit()
+	var stayed_hidden_on_hover: bool = not preset_panel.visible
+	check_fn.call(
+		opened_on_click and stayed_hidden_on_hover,
+		"PresetInfoBadge toggles PresetInfoPanel on explicit activation and ignores hover"
+	)
+
+	# 4. OpenStarterBtn focus stylebox matches CreateOpenBtn StyleBoxFlat_green_focus.
+	var starter_focus: StyleBox = open_starter_btn.get_theme_stylebox(&"focus")
+	var create_focus: StyleBox = create_btn.get_theme_stylebox(&"focus")
+	check_fn.call(
+		open_starter_btn.has_theme_stylebox_override(&"focus")
+		and starter_focus == create_focus
+		and starter_focus is StyleBoxFlat
+		and not (starter_focus as StyleBoxFlat).draw_center,
+		"OpenStarterBtn defines theme_override_styles/focus matching CreateOpenBtn"
+	)
+
+	# 5. RenameProjectDialog fallback, export modal FocusLifecycle tracking, and flat card rows.
+	var prev_active: String = str(ds.get(&"active_project_id")) if ds != null else ""
+	var created: Dictionary = (
+		ds.call(&"create_project", "__FlatCardFocusProj", 3, 3, 4, "Card test", "Chapter 1")
+		as Dictionary
+	) if ds != null else {}
+	var pid: String = str(created.get("id", ""))
+	if not pid.is_empty():
+		search_edit.text = ""
+		pt.call(&"_refresh_projects_list")
+
+		# 5a. Card btn_row has no SIZE_EXPAND_FILL spacer in EN and RU, preserving focus tags.
+		var spacer_free_ok: bool = true
+		var tags_ok: bool = true
+		for lang: String in ["en", "ru"]:
+			if ds != null:
+				ds.call(&"set_language", lang)
+			pt.call(&"_apply_localization")
+			pt.call(&"_refresh_projects_list")
+			var card_rename: Button = _find_tagged_button(projects_list, pid, "rename")
+			var card_open: Button = _find_tagged_button(projects_list, pid, "open")
+			var card_exp: Button = _find_tagged_button(projects_list, pid, "export")
+			var card_more: Button = _find_tagged_button(projects_list, pid, "more")
+			if card_open == null or card_rename == null or card_exp == null or card_more == null:
+				tags_ok = false
+			if card_rename != null and card_rename.get_parent() is HFlowContainer:
+				var btn_row: HFlowContainer = card_rename.get_parent() as HFlowContainer
+				for ch: Node in btn_row.get_children():
+					if ch is Control:
+						var ctrl: Control = ch as Control
+						if (ctrl.size_flags_horizontal & Control.SIZE_EXPAND) != 0:
+							spacer_free_ok = false
+		if ds != null:
+			ds.call(&"set_language", "en")
+		pt.call(&"_apply_localization")
+		pt.call(&"_refresh_projects_list")
+		check_fn.call(
+			spacer_free_ok and tags_ok,
+			"Project card btn_row omits SIZE_EXPAND_FILL spacer and keeps focus tags in EN and RU"
+		)
+
+		# 5b. RenameProjectBtn passes persistent _search_edit fallback when card is filtered out.
+		var rename_btn: Button = _find_tagged_button(projects_list, pid, "rename")
+		check_fn.call(rename_btn != null, "ProjectsTab card exposes RenameProjectBtn")
+		if rename_btn != null:
+			rename_btn.grab_focus()
+			rename_btn.pressed.emit()
+			var ren_fb: Control = _deref_meta_control(
+				rename_dlg, FocusLifecycleCls.META_MODAL_FALLBACK
+			)
+			var ren_key: String = str(
+				rename_dlg.get_meta(FocusLifecycleCls.META_MODAL_TRIGGER_KEY, "")
+			)
+			var ren_role: String = str(
+				rename_dlg.get_meta(FocusLifecycleCls.META_MODAL_TRIGGER_ROLE, "")
+			)
+			search_edit.text = "__no_matching_project_filter__"
+			pt.call(&"_refresh_projects_list")
+			rename_dlg.hide()
+			FocusLifecycleCls._restore_modal_focus_deferred(
+				weakref(rename_btn),
+				weakref(ren_fb),
+				weakref(pt.get_viewport()),
+				weakref(pt),
+				ren_key,
+				ren_role
+			)
+			check_fn.call(
+				ren_fb == search_edit
+				and ren_key == pid
+				and ren_role == "rename"
+				and pt.get_viewport().gui_get_focus_owner() == search_edit,
+				"RenameProjectDialog uses _search_edit fallback and restores focus when filtered out"
+			)
+
+		# 5c. JSON, GDD, and bundle export dialogs route through FocusLifecycle.open_modal().
+		search_edit.text = ""
+		pt.call(&"_refresh_projects_list")
+		var exp_btn: Button = _find_tagged_button(projects_list, pid, "export")
+		var exports_ok: bool = exp_btn != null
+		if exp_btn != null:
+			for method_name: StringName in [
+				&"_on_export_json_pressed",
+				&"_on_export_gdd_pressed",
+				&"_on_export_bundle_pressed"
+			]:
+				exp_btn.grab_focus()
+				pt.call(method_name, pid)
+				var exp_fb: Control = _deref_meta_control(
+					export_dlg, FocusLifecycleCls.META_MODAL_FALLBACK
+				)
+				var exp_trig: Control = _deref_meta_control(
+					export_dlg, FocusLifecycleCls.META_MODAL_TRIGGER
+				)
+				var exp_key: String = str(
+					export_dlg.get_meta(FocusLifecycleCls.META_MODAL_TRIGGER_KEY, "")
+				)
+				var exp_role: String = str(
+					export_dlg.get_meta(FocusLifecycleCls.META_MODAL_TRIGGER_ROLE, "")
+				)
+				var opened_ok: bool = (
+					bool(export_dlg.get_meta(FocusLifecycleCls.META_MODAL_WIRED, false))
+					and bool(export_dlg.get_meta(FocusLifecycleCls.META_MODAL_ACTIVE, false))
+					and exp_fb == search_edit
+					and exp_trig == exp_btn
+					and exp_key == pid
+					and exp_role == "export"
+				)
+				search_edit.grab_focus()
+				export_dlg.canceled.emit()
+				export_dlg.hide()
+				FocusLifecycleCls._restore_modal_focus_deferred(
+					weakref(exp_trig),
+					weakref(exp_fb),
+					weakref(pt.get_viewport()),
+					weakref(pt),
+					exp_key,
+					exp_role
+				)
+				var restored_ok: bool = (
+					not bool(export_dlg.get_meta(FocusLifecycleCls.META_MODAL_ACTIVE, false))
+					and pt.get_viewport().gui_get_focus_owner() == exp_btn
+				)
+				if not opened_ok or not restored_ok:
+					exports_ok = false
+		check_fn.call(
+			exports_ok,
+			"JSON, GDD, and bundle export dialogs open via FocusLifecycle and restore ExportMenuBtn"
+		)
+
+		search_edit.text = ""
+		ds.call(&"delete_project", pid)
+		ds.call(&"set_active_project", prev_active)
+		pt.call(&"_refresh_projects_list")

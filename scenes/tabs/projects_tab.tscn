@@ -108,6 +108,7 @@ size_flags_vertical = 4
 theme_override_styles/normal = SubResource("StyleBoxFlat_green_normal")
 theme_override_styles/hover = SubResource("StyleBoxFlat_green_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_green_normal")
+theme_override_styles/focus = SubResource("StyleBoxFlat_green_focus")
 text = "Open Starter Project →"
 
 [node name="ResetStarterBtn" type="Button" parent="RootVBox/QuickStartPanel/QuickStartVBox/QuickStartActionsFlow"]
