@@ -233,6 +233,8 @@ clear_button_enabled = true
 unique_name_in_owner = true
 custom_minimum_size = Vector2(100, 0)
 layout_mode = 2
+clip_text = true
+fit_to_longest_item = false
 
 [node name="PacingToggleBtn" type="Button" parent="RootVBox/Stage1Pane/Stage1Split/MatrixPane/MatrixToolbar"]
 unique_name_in_owner = true
@@ -813,9 +815,10 @@ size_flags_vertical = 3
 placeholder_text = "Prompt assembled from Stage 1 + Stage 2 will appear here..."
 wrap_mode = 1
 
-[node name="PromptFooter" type="HBoxContainer" parent="RootVBox/Stage3Pane/PromptPane"]
+[node name="PromptFooter" type="HFlowContainer" parent="RootVBox/Stage3Pane/PromptPane"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 4
 
 [node name="Spacer" type="Control" parent="RootVBox/Stage3Pane/PromptPane/PromptFooter"]
 layout_mode = 2
@@ -843,9 +846,10 @@ size_flags_vertical = 3
 size_flags_stretch_ratio = 0.54
 theme_override_constants/separation = 6
 
-[node name="OutputToolbar" type="HBoxContainer" parent="RootVBox/Stage3Pane/OutputPane"]
+[node name="OutputToolbar" type="HFlowContainer" parent="RootVBox/Stage3Pane/OutputPane"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 4
 
 [node name="OutputTitle" type="Label" parent="RootVBox/Stage3Pane/OutputPane/OutputToolbar"]
 unique_name_in_owner = true

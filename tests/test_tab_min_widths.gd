@@ -33,6 +33,7 @@ func _run_all() -> void:
 	root.add_child(holder)
 
 	await _test_all_tabs_fit_budget(holder)
+	await _test_book_boulevard_adaptive_columns_and_guards(holder)
 	await _test_stretch_ratios_and_scroll_modes(holder)
 	await _test_main_topbar_unclipped()
 	_test_window_and_scale_guardrails()
@@ -44,7 +45,7 @@ func _run_all() -> void:
 	quit(0 if _failures == 0 else 1)
 
 
-## Instantiates every workspace tab and subview and asserts combined min width <= 732px.
+## Instantiates every workspace tab and subview in EN and RU and asserts min width <= 732px.
 func _test_all_tabs_fit_budget(holder: Control) -> void:
 	var tab_specs: Array[Array] = [
 		["ProjectsTab", "res://scenes/tabs/projects_tab.tscn"],
@@ -59,43 +60,61 @@ func _test_all_tabs_fit_budget(holder: Control) -> void:
 		["BeatTimelineEditor", "res://scenes/ui/beat_timeline_editor.tscn"],
 	]
 
-	for spec: Array in tab_specs:
-		var label: String = str(spec[0])
-		var path: String = str(spec[1])
-		var packed: PackedScene = ResourceLoader.load(path) as PackedScene
-		_check(packed != null, "Loaded scene: %s" % path)
-		if packed == null:
-			continue
-		var inst: Control = packed.instantiate() as Control
-		holder.add_child(inst)
+	var ds: Node = root.get_node_or_null("DataStore")
+	_check(ds != null, "DataStore autoload is available")
+	if ds == null:
+		return
+	var orig_lang: String = str(ds.get(&"language"))
+	for lang_code: String in ["en", "ru"]:
+		ds.call(&"set_language", lang_code)
 		await process_frame
-		await process_frame
+		for spec: Array in tab_specs:
+			var label: String = str(spec[0])
+			var path: String = str(spec[1])
+			var packed: PackedScene = ResourceLoader.load(path) as PackedScene
+			_check(packed != null, "[%s] Loaded scene: %s" % [lang_code, path])
+			if packed == null:
+				continue
+			var inst: Control = packed.instantiate() as Control
+			holder.add_child(inst)
+			await process_frame
+			await process_frame
 
-		var min_w: float = inst.get_combined_minimum_size().x
-		_check(
-			min_w <= MAX_TAB_MIN_WIDTH,
-			"%s combined min width %.1fpx <= %.1fpx" % [label, min_w, MAX_TAB_MIN_WIDTH]
-		)
+			var min_w: float = inst.get_combined_minimum_size().x
+			_check(
+				min_w <= MAX_TAB_MIN_WIDTH,
+				"[%s] %s combined min width %.1fpx <= %.1fpx" % [
+					lang_code, label, min_w, MAX_TAB_MIN_WIDTH
+				]
+			)
 
-		if label == "BeatStudioTab":
-			await _check_beat_studio_stages(inst)
-		elif label == "BeatsLibraryTab" or label == "ProppLabTab" or label == "FrameworksLessonsTab":
-			await _check_subview_tabs(inst, label, "MainVBox/SubViewTabs")
-		elif label == "AISettingsTab":
-			await _check_subview_tabs(inst, label, "MainScroll/MainVBox/SplitRow/CloudTabs")
+			if label == "BeatStudioTab":
+				await _check_beat_studio_stages(inst, lang_code)
+			elif (
+				label == "BeatsLibraryTab"
+				or label == "ProppLabTab"
+				or label == "FrameworksLessonsTab"
+			):
+				await _check_subview_tabs(inst, label, "MainVBox/SubViewTabs", lang_code)
+			elif label == "AISettingsTab":
+				await _check_subview_tabs(
+					inst, label, "MainScroll/MainVBox/SplitRow/CloudTabs", lang_code
+				)
 
-		holder.remove_child(inst)
-		inst.queue_free()
-		await process_frame
+			holder.remove_child(inst)
+			inst.queue_free()
+			await process_frame
+	ds.call(&"set_language", orig_lang)
+	await process_frame
 
 
 ## Verifies all three stages of BeatStudioTab fit within the 732px budget.
-func _check_beat_studio_stages(tab: Control) -> void:
+func _check_beat_studio_stages(tab: Control, lang_code: String = "en") -> void:
 	var s1: Control = tab.get_node_or_null("RootVBox/Stage1Pane") as Control
 	var s2: Control = tab.get_node_or_null("RootVBox/Stage2Pane") as Control
 	var s3: Control = tab.get_node_or_null("RootVBox/Stage3Pane") as Control
 	if s1 == null or s2 == null or s3 == null:
-		_check(false, "BeatStudioTab exposes Stage1Pane, Stage2Pane, Stage3Pane")
+		_check(false, "[%s] BeatStudioTab exposes Stage1Pane, Stage2Pane, Stage3Pane" % lang_code)
 		return
 	var panes: Array[Control] = [s1, s2, s3]
 	for idx: int in range(panes.size()):
@@ -105,26 +124,140 @@ func _check_beat_studio_stages(tab: Control) -> void:
 		var w: float = tab.get_combined_minimum_size().x
 		_check(
 			w <= MAX_TAB_MIN_WIDTH,
-			"BeatStudioTab Stage %d combined min width %.1fpx <= %.1fpx" % [
-				idx + 1, w, MAX_TAB_MIN_WIDTH
+			"[%s] BeatStudioTab Stage %d combined min width %.1fpx <= %.1fpx" % [
+				lang_code, idx + 1, w, MAX_TAB_MIN_WIDTH
 			]
 		)
 
 
-## Iterates a nested TabContainer and asserts the parent tab stays <= 732px on every subtab.
-func _check_subview_tabs(tab: Control, label: String, sub_path: String) -> void:
+## Iterates a nested TabContainer via `_switch_sub_view` when available and checks <= 732px.
+func _check_subview_tabs(
+	tab: Control,
+	label: String,
+	sub_path: String,
+	lang_code: String = "en"
+) -> void:
 	var sub_tabs: TabContainer = tab.get_node_or_null(sub_path) as TabContainer
 	if sub_tabs == null:
-		_check(false, "%s has TabContainer at %s" % [label, sub_path])
+		_check(false, "[%s] %s has TabContainer at %s" % [lang_code, label, sub_path])
 		return
+	var has_switcher: bool = tab.has_method(&"_switch_sub_view")
 	for i: int in range(sub_tabs.get_tab_count()):
-		sub_tabs.current_tab = i
+		if has_switcher:
+			tab.call(&"_switch_sub_view", i, false)
+		else:
+			sub_tabs.current_tab = i
+		await process_frame
 		await process_frame
 		var w: float = tab.get_combined_minimum_size().x
 		_check(
 			w <= MAX_TAB_MIN_WIDTH,
-			"%s subtab %d combined min width %.1fpx <= %.1fpx" % [label, i, w, MAX_TAB_MIN_WIDTH]
+			"[%s] %s subtab %d combined min width %.1fpx <= %.1fpx" % [
+				lang_code, label, i, w, MAX_TAB_MIN_WIDTH
+			]
 		)
+		if label == "FrameworksLessonsTab" and i == 2:
+			var f_list: ItemList = tab.get_node_or_null("%FormalistList") as ItemList
+			var rule_opt: OptionButton = (
+				tab.get_node_or_null("%FormalistRuleOption") as OptionButton
+			)
+			if f_list != null and f_list.item_count > 2 and tab.has_method(&"_display_formalist_topic"):
+				tab.call(&"_display_formalist_topic", 2)
+				await process_frame
+				var fw_rule_w: float = tab.get_combined_minimum_size().x
+				_check(
+					rule_opt != null and rule_opt.visible,
+					"[%s] FrameworksLessonsTab Shklovsky exposes FormalistRuleOption" % lang_code
+				)
+				_check(
+					fw_rule_w <= MAX_TAB_MIN_WIDTH,
+					"[%s] FrameworksLessonsTab Formalists+RuleOption %.1fpx <= %.1fpx" % [
+						lang_code, fw_rule_w, MAX_TAB_MIN_WIDTH
+					]
+				)
+		elif label == "FrameworksLessonsTab" and i == 3:
+			var books_grid: GridContainer = tab.get_node_or_null("%BooksGrid") as GridContainer
+			_check(
+				books_grid != null and books_grid.get_child_count() > 0,
+				"[%s] FrameworksLessonsTab Book Boulevard populated %d cards" % [
+					lang_code, books_grid.get_child_count() if books_grid != null else 0
+				]
+			)
+
+
+## Verifies adaptive BooksGrid columns across widths, BooksScroll mode, and ColorFilterOption.
+func _test_book_boulevard_adaptive_columns_and_guards(holder: Control) -> void:
+	var fw_packed: PackedScene = ResourceLoader.load(
+		"res://scenes/tabs/frameworks_lessons_tab.tscn"
+	) as PackedScene
+	var fw_inst: Control = fw_packed.instantiate() as Control
+	holder.add_child(fw_inst)
+	await process_frame
+	fw_inst.call(&"_switch_sub_view", 3, false)
+	await process_frame
+	await process_frame
+
+	var books_scroll: ScrollContainer = fw_inst.get_node_or_null(
+		"MainVBox/SubViewTabs/BookBoulevardView/BooksScroll"
+	) as ScrollContainer
+	var books_grid: GridContainer = fw_inst.get_node_or_null("%BooksGrid") as GridContainer
+	_check(
+		books_scroll != null
+		and books_scroll.horizontal_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED,
+		"FrameworksLessonsTab BooksScroll preserves horizontal_scroll_mode = 0"
+	)
+	_check(
+		books_grid != null and books_grid.get_child_count() > 0,
+		"Book Boulevard populates cards for adaptive column check"
+	)
+	if books_grid != null:
+		fw_inst.size = Vector2(732.0, 600.0)
+		await process_frame
+		await process_frame
+		_check(
+			books_grid.columns == 3,
+			"Book Boulevard uses 3 columns at 732px tab width (got %d)" % books_grid.columns
+		)
+		fw_inst.size = Vector2(1040.0, 600.0)
+		await process_frame
+		await process_frame
+		_check(
+			books_grid.columns == 4,
+			"Book Boulevard uses 4 columns at 1040px desktop width (got %d)" % books_grid.columns
+		)
+		fw_inst.size = Vector2(500.0, 600.0)
+		await process_frame
+		await process_frame
+		_check(
+			books_grid.columns == 2,
+			"Book Boulevard uses 2 columns at 500px width (got %d)" % books_grid.columns
+		)
+		fw_inst.size = Vector2(300.0, 600.0)
+		await process_frame
+		await process_frame
+		_check(
+			books_grid.columns == 1,
+			"Book Boulevard uses 1 column at 300px width (got %d)" % books_grid.columns
+		)
+
+	holder.remove_child(fw_inst)
+	fw_inst.queue_free()
+	await process_frame
+
+	var bs_packed: PackedScene = ResourceLoader.load(
+		"res://scenes/tabs/beat_studio_tab.tscn"
+	) as PackedScene
+	var bs_inst: Control = bs_packed.instantiate() as Control
+	holder.add_child(bs_inst)
+	await process_frame
+	var color_opt: OptionButton = bs_inst.get_node_or_null("%ColorFilterOption") as OptionButton
+	_check(
+		color_opt != null and color_opt.clip_text and not color_opt.fit_to_longest_item,
+		"BeatStudioTab ColorFilterOption sets clip_text = true and fit_to_longest_item = false"
+	)
+	holder.remove_child(bs_inst)
+	bs_inst.queue_free()
+	await process_frame
 
 
 ## Verifies stretch ratios and vertical ScrollContainer horizontal_scroll_mode guardrails.

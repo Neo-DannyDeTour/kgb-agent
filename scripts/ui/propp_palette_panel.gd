@@ -433,12 +433,14 @@ func _build_formula_pane(split: HSplitContainer) -> void:
 	right_vbox.add_theme_constant_override(&"separation", 8)
 	split.add_child(right_vbox)
 
-	var row: HBoxContainer = HBoxContainer.new()
-	row.add_theme_constant_override(&"separation", 6)
+	var row: HFlowContainer = HFlowContainer.new()
+	row.add_theme_constant_override(&"h_separation", 6)
+	row.add_theme_constant_override(&"v_separation", 4)
 	right_vbox.add_child(row)
 
 	_formula_edit = LineEdit.new()
 	_formula_edit.name = "FormulaEdit"
+	_formula_edit.custom_minimum_size = Vector2(120, 0)
 	_formula_edit.text = DEFAULT_FORMULA
 	_formula_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_formula_edit.text_changed.connect(_on_formula_text_changed)
