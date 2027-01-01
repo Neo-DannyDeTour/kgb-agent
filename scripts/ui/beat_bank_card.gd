@@ -35,6 +35,8 @@ const DRAG_TYPE_MULTI: String = "kgb_matrix_multi"
 const BeatMatrixCellCls = preload("res://scripts/ui/beat_matrix_cell.gd")
 ## Propp archetype links preload for immutable framework_meta badge formatting.
 const ProppArchetypeLinksCls = preload("res://scripts/data/propp_archetype_links.gd")
+## Shared focus lifecycle helper preload.
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
 ## Shared immutable StyleBoxFlat resources across all BeatBankCard instances.
 static var _panel_default_box: StyleBoxFlat = null
 static var _panel_bt_box: StyleBoxFlat = null
@@ -134,8 +136,13 @@ func _gui_input(event: InputEvent) -> void:
 	if key_ev.ctrl_pressed or key_ev.alt_pressed or key_ev.meta_pressed:
 		return
 	if (key_ev.keycode == KEY_F2 or key_ev.keycode == KEY_E) and not key_ev.shift_pressed:
-		begin_inline_edit(false)
-		accept_event()
+		if not _editing_inline:
+			begin_inline_edit(false)
+			accept_event()
+	elif key_ev.keycode == KEY_DELETE and not key_ev.shift_pressed:
+		if not _editing_inline and not card_uid.is_empty():
+			remove_requested.emit(card_uid)
+			accept_event()
 	elif key_ev.keycode == KEY_M or key_ev.keycode == KEY_ENTER or key_ev.keycode == KEY_KP_ENTER:
 		_handle_pickup_or_return()
 		accept_event()
@@ -208,6 +215,11 @@ func setup(card_data: Dictionary) -> void:
 	primary_beat_id = beat_ids[0] if not beat_ids.is_empty() else 0
 	_lib_btn.text = Loc.t("lib_btn")
 	_lib_btn.visible = (primary_beat_id > 0)
+	if not card_uid.is_empty():
+		FocusLifecycleCls.tag_list_control(self, card_uid, "card")
+		FocusLifecycleCls.tag_list_control(_lock_btn, card_uid, "lock")
+		FocusLifecycleCls.tag_list_control(_lib_btn, card_uid, "lib")
+		FocusLifecycleCls.tag_list_control(_remove_btn, card_uid, "remove")
 	tooltip_text = Loc.t("inline_edit_tip")
 
 	var parts: Array[String] = []

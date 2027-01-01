@@ -415,6 +415,9 @@ func setup(
 	_lib_btn.visible = is_filled and primary_beat_id > 0
 	_script_btn.visible = is_filled
 	_clear_btn.visible = is_filled or can_delete_slot
+	FocusLifecycleCls.tag_list_control(self, coord_key, "card")
+	FocusLifecycleCls.tag_list_control(_color_btn, coord_key, "color")
+	FocusLifecycleCls.tag_list_control(_lock_btn, coord_key, "lock")
 	FocusLifecycleCls.tag_list_control(_empty_btn, coord_key, "empty")
 	FocusLifecycleCls.tag_list_control(_edit_btn, coord_key, "edit")
 	FocusLifecycleCls.tag_list_control(_lib_btn, coord_key, "lib")
@@ -515,6 +518,8 @@ func commit_inline_edit() -> void:
 	_notes_label.visible = not old_syn.is_empty() and (
 		not old_title.is_empty() or primary_beat_id > 0
 	)
+	if is_inside_tree():
+		grab_focus()
 	if new_title != old_title or new_syn != old_syn:
 		inline_edited.emit(coord_key, new_title, new_syn)
 
@@ -532,6 +537,8 @@ func cancel_inline_edit() -> void:
 	_notes_label.visible = not old_syn.is_empty() and (
 		not old_title.is_empty() or primary_beat_id > 0
 	)
+	if is_inside_tree():
+		grab_focus()
 
 
 ## Extracts validated integer beat IDs (`1..55`) from a cell, card, or row dictionary.
@@ -997,7 +1004,7 @@ func _is_kb_pickup_source() -> bool:
 	return false
 
 
-## Handles Space selection, M/Enter pick-up or place, Escape cancel, and Delete clear.
+## Handles Space selection, F2/E edit, M/Enter pick-up or place, Escape cancel, and Delete.
 func _handle_key_input(key_ev: InputEventKey) -> void:
 	if not key_ev.pressed or key_ev.echo or not has_focus():
 		return
@@ -1007,6 +1014,10 @@ func _handle_key_input(key_ev: InputEventKey) -> void:
 		KEY_SPACE:
 			cell_clicked.emit(coord_key, key_ev.shift_pressed, not key_ev.shift_pressed)
 			accept_event()
+		KEY_F2, KEY_E:
+			if is_filled and not _editing_inline and not key_ev.shift_pressed:
+				begin_inline_edit(false)
+				accept_event()
 		KEY_M, KEY_ENTER, KEY_KP_ENTER:
 			_handle_pickup_or_place(key_ev.keycode)
 			accept_event()
@@ -1016,7 +1027,7 @@ func _handle_key_input(key_ev: InputEventKey) -> void:
 				_refresh_panel_style()
 				accept_event()
 		KEY_DELETE:
-			if is_filled or _can_delete_slot:
+			if not key_ev.shift_pressed and not _editing_inline and (is_filled or _can_delete_slot):
 				_on_clear_btn_pressed()
 				accept_event()
 

@@ -266,10 +266,40 @@ func handle_shortcut_action(action_name: StringName) -> bool:
 				BeatMatrixCellCls.clear_kb_drag_payload()
 				_update_bulk_buttons()
 			else: handled = false
-		&"delete_item": handled = _handle_matrix_shortcut_op(false)
+		&"delete_item": handled = _handle_delete_shortcut()
 		&"duplicate_item": handled = _handle_matrix_shortcut_op(true)
 		_: handled = false
 	return handled
+
+## Deletes selected/focused Stage 1 matrix cells, or falls back to a focused BeatBankCard.
+func _handle_delete_shortcut() -> bool:
+	if _handle_matrix_shortcut_op(false):
+		return true
+	if _active_stage != 0 or not _selected_coords.is_empty():
+		return false
+	var bank_uid: String = _resolve_focused_bank_uid()
+	if bank_uid.is_empty():
+		return false
+	_on_bank_remove_requested(bank_uid)
+	return true
+
+## Returns the UID of the focused [BeatBankCard] ancestor (ignoring inline text editors).
+func _resolve_focused_bank_uid() -> String:
+	var vp: Viewport = get_viewport()
+	if vp == null:
+		return ""
+	var owner: Control = vp.gui_get_focus_owner()
+	if owner == null or owner is LineEdit or owner is TextEdit:
+		return ""
+	var node: Node = owner
+	while node != null:
+		if node is BeatBankCard:
+			var uid: String = str((node as BeatBankCard).card_uid).strip_edges()
+			if not uid.is_empty() and _find_bank_index(uid) >= 0:
+				return uid
+			return ""
+		node = node.get_parent()
+	return ""
 
 ## Executes keyboard delete or duplicate on selected/focused Stage 1 matrix cells.
 func _handle_matrix_shortcut_op(do_dup: bool) -> bool:
@@ -789,8 +819,6 @@ func _refresh_matrix_cell(coord_key: String) -> void:
 	_bt_count += int(res.get("bt_delta", 0))
 	_update_act_header_count(int(res.get("act_index", -1)))
 	_apply_matrix_summary()
-
-
 ## Updates a single Act accordion header label with the exact filled beat count.
 func _update_act_header_count(act_idx: int) -> void:
 	if act_idx < 0:
@@ -802,13 +830,22 @@ func _update_act_header_count(act_idx: int) -> void:
 		(hdr_var as Button).text = BeatSlotDialogCls.format_act_header_text(
 			act_idx, act_filled, is_collapsed
 		)
+
+
+## Returns a valid Stage 1 fallback control when Beat Bank becomes empty after removal.
+func _get_bank_fallback_focus() -> Control:
+	if FocusLifecycleCls.is_focusable(_roll_bank_btn):
+		return _roll_bank_btn
+	if FocusLifecycleCls.is_focusable(_custom_card_btn):
+		return _custom_card_btn
+	return FocusLifecycleCls.find_first_focusable(_stage1_pane)
 ## Rebuilds draggable [BeatBankCard] items in the right-hand Beat Bank.
 func _rebuild_bank_ui() -> void:
 	var focus_state: Dictionary = FocusLifecycleCls.capture_list_focus(_bank_list)
 	BeatSlotDialogCls.build_bank_cards(
 		_bank_list, _get_active_bank(), BeatBankCardCls, self, _bank_cards_by_uid
 	)
-	FocusLifecycleCls.restore_list_focus(_bank_list, focus_state)
+	FocusLifecycleCls.restore_list_focus(_bank_list, focus_state, _get_bank_fallback_focus())
 func _get_backtracking_checkbox_id(cb: CheckBox) -> String:
 	if cb.has_meta(BeatSlotDialogCls.BACKTRACKING_ID_META):
 		var meta_id: String = str(cb.get_meta(BeatSlotDialogCls.BACKTRACKING_ID_META)).strip_edges()
@@ -1221,7 +1258,8 @@ func _on_bank_card_dropped_on_cell(uid: String, target_coord: String) -> void:
 	if ok:
 		_refresh_matrix_cell(target_coord)
 		if not BeatSlotDialogCls.update_bank_after_drop(
-			_bank_list, _bank_cards_by_uid, bank, card_idx, uid, displaced_uid
+			_bank_list, _bank_cards_by_uid, bank, card_idx, uid, displaced_uid,
+			_get_bank_fallback_focus()
 		):
 			_rebuild_bank_ui()
 		_save_active_project(false, "Place beat %s" % _fmt_coord(target_coord))
@@ -1501,7 +1539,9 @@ func _on_bank_remove_requested(uid: String) -> void:
 		_get_active_bank().remove_at(idx)
 		ProjectSchemaCls.prune_orphaned_beat_scripts(_project)
 		var pruned_links: int = ProjectSchemaCls.prune_orphaned_beat_links(_project)
-		BeatSlotDialogCls.remove_bank_card(_bank_list, _bank_cards_by_uid, uid)
+		BeatSlotDialogCls.remove_bank_card(
+			_bank_list, _bank_cards_by_uid, uid, _get_bank_fallback_focus()
+		)
 		if pruned_links > 0:
 			_rebuild_matrix_ui()
 		_save_active_project(false, "Remove bank beat")
