@@ -2,8 +2,12 @@
 class_name ShortcutHelpDialog
 extends AcceptDialog
 
-## Shortcut helper preload for dynamic platform modifier labels.
+## Shortcut helper and focus lifecycle preloads for platform labels and modal focus.
 const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
+const FocusLifecycleCls = preload("res://scripts/ui/focus_lifecycle.gd")
+
+## Preferred logical dialog dimensions before viewport clamping.
+const PREFERRED_SIZE: Vector2i = Vector2i(660, 580)
 
 ## Vertical scroll increment in pixels for Up/Down arrow navigation.
 const SCROLL_LINE_STEP: int = 48
@@ -27,6 +31,7 @@ const SHORTCUT_GROUPS: Array[Array] = [
 			["{mod}+1 .. {mod}+9", "sc_switch_tabs"],
 			["Ctrl+Tab / Ctrl+Shift+Tab", "sc_cycle_tabs"],
 			["{mod}+\\", "sc_toggle_split_view"],
+			["{mod}+= / {mod}+- / {mod}+0", "sc_global_zoom"],
 			["F11 / Alt+Enter", "sc_toggle_fullscreen"],
 			["Escape", "sc_cancel_clear"],
 			["F1 / {mod}+/", "sc_help"]
@@ -111,16 +116,16 @@ func _ready() -> void:
 	set_process(false)
 	set_physics_process(false)
 	initial_position = Window.WINDOW_INITIAL_POSITION_CENTER_MAIN_WINDOW_SCREEN
-	size = Vector2i(660, 580)
+	size = PREFERRED_SIZE
 	_apply_dialog_theme()
 	_build_ui()
 	refresh_content()
 
 
-## Applies a sleek dark frosted panel style to the dialog window itself.
+## Applies a dark professional panel style using ThemeBuilder tokens to the dialog window.
 func _apply_dialog_theme() -> void:
 	var win_bg: StyleBoxFlat = ThemeBuilder.make_flat_box(
-		Color(0.067, 0.082, 0.118, 0.96), Color(1.0, 1.0, 1.0, 0.14), 10, 12, 10
+		ThemeBuilder.BG_BASE, ThemeBuilder.BORDER, 10, 12, 10
 	)
 	add_theme_stylebox_override(&"panel", win_bg)
 
@@ -147,16 +152,14 @@ func refresh_content() -> void:
 	_apply_filter(active_query)
 
 
-## Opens the dialog centered with freshly localized content and focused filter input.
-func open_centered() -> void:
+## Opens the dialog centered with freshly localized content and managed modal focus.
+func open_centered(fallback_focus: Control = null) -> void:
 	if _filter_edit != null and not _filter_edit.text.is_empty():
 		_filter_edit.text = ""
 	refresh_content()
 	if _scroll != null:
 		_scroll.scroll_vertical = 0
-	popup_centered(size)
-	if _filter_edit != null:
-		_filter_edit.call_deferred(&"grab_focus")
+	FocusLifecycleCls.open_modal(self, _filter_edit, fallback_focus, PREFERRED_SIZE)
 
 
 ## Builds the dialog body with an accent header, filter input, and focusable scroll container.
@@ -188,7 +191,7 @@ func _build_ui() -> void:
 	_filter_edit.add_theme_stylebox_override(
 		&"normal",
 		ThemeBuilder.make_flat_box(
-			Color(0.055, 0.067, 0.098, 0.92), Color(1.0, 1.0, 1.0, 0.16), 6, 10, 7
+			ThemeBuilder.BG_BASE, ThemeBuilder.BORDER, 6, 10, 7
 		)
 	)
 	_filter_edit.text_changed.connect(_on_filter_text_changed)
@@ -231,7 +234,7 @@ func _add_group_section(header_key: String, rows_var: Variant) -> Dictionary:
 	panel.add_theme_stylebox_override(
 		&"panel",
 		ThemeBuilder.make_flat_box(
-			Color(0.094, 0.114, 0.161, 0.88), Color(1.0, 1.0, 1.0, 0.12), 8, 12, 10
+			ThemeBuilder.BG_PANEL, ThemeBuilder.BORDER, 8, 12, 10
 		)
 	)
 	_content_vbox.add_child(panel)
@@ -315,7 +318,7 @@ func _make_shortcut_row(combo_text: String, desc_text: String, alt_bg: bool) -> 
 		if i > 0:
 			var slash_lbl: Label = Label.new()
 			slash_lbl.text = "/"
-			slash_lbl.add_theme_font_size_override(&"font_size", 11)
+			slash_lbl.add_theme_font_size_override(&"font_size", 12)
 			slash_lbl.add_theme_color_override(&"font_color", ThemeBuilder.TEXT_MUTED)
 			key_container.add_child(slash_lbl)
 		key_container.add_child(_make_keycap_pill(parts[i]))
@@ -337,13 +340,13 @@ func _make_shortcut_row(combo_text: String, desc_text: String, alt_bg: bool) -> 
 func _make_keycap_pill(key_text: String) -> PanelContainer:
 	var pill: PanelContainer = PanelContainer.new()
 	var pill_box: StyleBoxFlat = ThemeBuilder.make_flat_box(
-		Color(0.145, 0.176, 0.239, 0.95), Color(1.0, 1.0, 1.0, 0.18), 5, 7, 2
+		ThemeBuilder.BG_ELEVATED, ThemeBuilder.BORDER, 5, 7, 2
 	)
 	pill_box.border_width_bottom = 2
 	pill.add_theme_stylebox_override(&"panel", pill_box)
 	var lbl: Label = Label.new()
 	lbl.text = key_text
-	lbl.add_theme_font_size_override(&"font_size", 11)
+	lbl.add_theme_font_size_override(&"font_size", 12)
 	lbl.add_theme_color_override(&"font_color", Color(0.95, 0.80, 0.45, 1.0))
 	pill.add_child(lbl)
 	return pill
