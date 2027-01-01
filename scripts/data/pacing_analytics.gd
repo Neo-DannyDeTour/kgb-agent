@@ -30,9 +30,14 @@ const FRAMEWORK_SORT_ORDER: Dictionary = {
 }
 
 
+## Instrumentation counter incremented on every `compute_project_pacing_stats` call.
+static var _compute_project_pacing_stats_calls: int = 0
+
+
 ## Computes project-wide pacing and branching graph health analytics across all chapters.
 static func compute_project_pacing_stats(project: Dictionary) -> Dictionary:
-	var beats: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(project, "")
+	_compute_project_pacing_stats_calls += 1
+	var beats: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(project, "", false)
 	var chapters_var: Variant = project.get("chapters")
 	var chapters: Array = chapters_var if chapters_var is Array else []
 	var max_acts: int = _compute_max_acts(chapters, beats)
@@ -426,6 +431,17 @@ static func _compute_branching_health(beats: Array[Dictionary]) -> Dictionary:
 	if count == 0:
 		return _make_empty_branching_stats()
 
+	var beat_links: Array[Array] = []
+	beat_links.resize(count)
+	var has_any_links: bool = false
+	for i: int in range(count):
+		var extracted: Array[Dictionary] = ScreenplayModelCls.extract_cell_links(beats[i])
+		beat_links[i] = extracted
+		if not extracted.is_empty():
+			has_any_links = true
+	if not has_any_links:
+		return _make_empty_branching_stats()
+
 	var node_index_map: Dictionary = {}
 	var chapter_entry_indices: Array[int] = []
 	var chapter_seen: Dictionary = {}
@@ -455,7 +471,7 @@ static func _compute_branching_health(beats: Array[Dictionary]) -> Dictionary:
 	for i: int in range(count):
 		var beat: Dictionary = beats[i]
 		var ch_id: String = str(beat.get("chapter_id", "")).strip_edges()
-		var links: Array[Dictionary] = ScreenplayModelCls.extract_cell_links(beat)
+		var links: Array = beat_links[i]
 		var neighbors: Array = []
 		var out_cnt: int = links.size()
 		outgoing_counts[i] = out_cnt
@@ -464,7 +480,8 @@ static func _compute_branching_health(beats: Array[Dictionary]) -> Dictionary:
 		if out_cnt > 1:
 			branching_beats_count += 1
 
-		for link: Dictionary in links:
+		for link_var: Variant in links:
+			var link: Dictionary = link_var as Dictionary
 			var target_key: String = str(link.get("target", "")).strip_edges()
 			var status: Dictionary = ScreenplayModelCls._resolve_beat_link_status(
 				target_key, ch_id, link_lookup

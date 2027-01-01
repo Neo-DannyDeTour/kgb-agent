@@ -33,6 +33,9 @@ var _collapsed: bool = false
 ## True when the current project contains at least one outgoing beat link.
 var _has_branching: bool = false
 
+## True when `_last_stats` or localization changed while `_collapsed` was true.
+var _collapsible_dirty: bool = false
+
 var _toggle_btn: Button = null
 var _total_lbl: Label = null
 var _unique_lbl: Label = null
@@ -40,6 +43,33 @@ var _acts_lbl: Label = null
 var _scripted_lbl: Label = null
 var _histogram_row: HBoxContainer = null
 var _branching_row: HFlowContainer = null
+
+## Persistent pooled histogram bar slots (`{box, label, bar}`) reused across refreshes.
+var _histogram_pool: Array[Dictionary] = []
+## Persistent empty-matrix hint label reused when `total_beats <= 0`.
+var _empty_hint_lbl: Label = null
+## Persistent 7-badge branching health labels reused across refreshes.
+var _branching_badges: Array[Label] = []
+
+
+## Frees any detached pooled nodes when the pacing bar is deleted to avoid orphan leaks.
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_PREDELETE:
+		return
+	for slot: Dictionary in _histogram_pool:
+		var box_var: Variant = slot.get("box")
+		if is_instance_valid(box_var) and box_var is Node:
+			var box_node: Node = box_var as Node
+			if box_node.get_parent() == null:
+				box_node.free()
+	_histogram_pool.clear()
+	if is_instance_valid(_empty_hint_lbl) and _empty_hint_lbl.get_parent() == null:
+		_empty_hint_lbl.free()
+	_empty_hint_lbl = null
+	for badge: Label in _branching_badges:
+		if is_instance_valid(badge) and badge.get_parent() == null:
+			badge.free()
+	_branching_badges.clear()
 
 
 ## Builds the collapsible pacing bar layout programmatically.
@@ -130,6 +160,10 @@ func _build_ui() -> void:
 ## Collapses or expands the beat-frequency histogram and branching health rows.
 func _on_toggle_pressed() -> void:
 	_collapsed = not _collapsed
+	if not _collapsed and _collapsible_dirty:
+		_collapsible_dirty = false
+		_render_histogram_row(int(_last_stats.get("total_beats", 0)))
+		_render_branching_row()
 	_update_collapsible_visibility()
 	var arrow: String = "▸" if _collapsed else "▾"
 	_toggle_btn.text = "%s %s" % [arrow, Loc.t("pacing_bar_title")]
@@ -173,25 +207,39 @@ func _render_stats() -> void:
 			act_parts.append(Loc.t("pacing_act_item_fmt") % [i + 1, int(acts_arr[i])])
 	_acts_lbl.text = "  •  ".join(act_parts)
 
-	_render_histogram_row(total_beats)
-	_render_branching_row()
+	var br_var: Variant = _last_stats.get("branching")
+	_has_branching = (
+		br_var is Dictionary
+		and int((br_var as Dictionary).get("total_links", 0)) > 0
+	)
+	if _collapsed:
+		_collapsible_dirty = true
+	else:
+		_collapsible_dirty = false
+		_render_histogram_row(total_beats)
+		_render_branching_row()
 	_update_collapsible_visibility()
 
 
-## Renders the horizontal frequency histogram bars or empty-matrix hint.
+## Renders the horizontal frequency histogram bars or empty-matrix hint reusing pooled widgets.
 func _render_histogram_row(total_beats: int) -> void:
-	for child: Node in _histogram_row.get_children():
-		child.queue_free()
-
 	var entries: Array[Dictionary] = _resolve_frequency_entries()
 	if entries.is_empty() and total_beats <= 0:
-		var empty_lbl: Label = Label.new()
-		empty_lbl.text = Loc.t("pacing_empty_hint")
-		empty_lbl.add_theme_font_size_override("font_size", 11)
-		empty_lbl.add_theme_color_override("font_color", COLOR_MUTED)
-		_histogram_row.add_child(empty_lbl)
+		_detach_histogram_slots_from(0)
+		if _empty_hint_lbl == null:
+			_empty_hint_lbl = Label.new()
+			_empty_hint_lbl.add_theme_font_size_override("font_size", 11)
+			_empty_hint_lbl.add_theme_color_override("font_color", COLOR_MUTED)
+		_empty_hint_lbl.text = Loc.t("pacing_empty_hint")
+		if _empty_hint_lbl.get_parent() != _histogram_row:
+			_histogram_row.add_child(_empty_hint_lbl)
 		return
+
+	if _empty_hint_lbl != null and _empty_hint_lbl.get_parent() == _histogram_row:
+		_histogram_row.remove_child(_empty_hint_lbl)
+
 	if entries.is_empty():
+		_detach_histogram_slots_from(0)
 		return
 
 	var max_count: int = 1
@@ -199,15 +247,20 @@ func _render_histogram_row(total_beats: int) -> void:
 		max_count = maxi(max_count, int(item.get("count", 0)))
 
 	var limit: int = mini(entries.size(), MAX_HISTOGRAM_BARS)
+	_detach_histogram_slots_from(limit)
 	for i: int in range(limit):
+		var slot: Dictionary = _ensure_histogram_slot(i)
+		var bar_box: VBoxContainer = slot["box"] as VBoxContainer
+		var lbl: Label = slot["label"] as Label
+		var bar: ProgressBar = slot["bar"] as ProgressBar
+		if bar_box.get_parent() != _histogram_row:
+			_histogram_row.add_child(bar_box)
 		var item: Dictionary = entries[i]
 		var b_id: int = int(item.get("beat_id", 0))
 		var cnt: int = int(item.get("count", 0))
-		var bar_box: VBoxContainer = VBoxContainer.new()
-		bar_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var lbl: Label = Label.new()
 		if b_id >= 1 and b_id <= 55:
 			lbl.text = "#%d (%d)" % [b_id, cnt]
+			lbl.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 			ThemeBuilder.set_label_tooltip(lbl, DataStore.get_beat_title(b_id))
 		else:
 			var short_lbl: String = str(item.get("label", "")).strip_edges()
@@ -217,15 +270,32 @@ func _render_histogram_row(total_beats: int) -> void:
 			lbl.text = "%s (%d)" % [short_lbl, cnt]
 			lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			ThemeBuilder.set_label_tooltip(lbl, tip_txt)
+		bar.max_value = float(max_count)
+		bar.value = float(cnt)
+
+
+## Lazily creates and returns pooled histogram bar slot `index`.
+func _ensure_histogram_slot(index: int) -> Dictionary:
+	while _histogram_pool.size() <= index:
+		var bar_box: VBoxContainer = VBoxContainer.new()
+		bar_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var lbl: Label = Label.new()
 		lbl.add_theme_font_size_override("font_size", 11)
 		var bar: ProgressBar = ProgressBar.new()
 		bar.custom_minimum_size = Vector2(0, 10)
-		bar.max_value = float(max_count)
-		bar.value = float(cnt)
 		bar.show_percentage = false
 		bar_box.add_child(lbl)
 		bar_box.add_child(bar)
-		_histogram_row.add_child(bar_box)
+		_histogram_pool.append({"box": bar_box, "label": lbl, "bar": bar})
+	return _histogram_pool[index]
+
+
+## Detaches pooled histogram bar slots starting at `from_index` without freeing them.
+func _detach_histogram_slots_from(from_index: int) -> void:
+	for i: int in range(from_index, _histogram_pool.size()):
+		var bar_box: VBoxContainer = _histogram_pool[i]["box"] as VBoxContainer
+		if bar_box.get_parent() == _histogram_row:
+			_histogram_row.remove_child(bar_box)
 
 
 ## Resolves sorted frequency entries from `frequency_entries` or legacy `beat_frequency`.
@@ -263,11 +333,8 @@ func _resolve_frequency_entries() -> Array[Dictionary]:
 	return legacy
 
 
-## Populates the compact branching health summary row when explicit beat links exist.
+## Populates the compact branching health summary row reusing persistent badge labels.
 func _render_branching_row() -> void:
-	for child: Node in _branching_row.get_children():
-		child.queue_free()
-
 	var br_var: Variant = _last_stats.get("branching")
 	if not (br_var is Dictionary):
 		_has_branching = false
@@ -284,28 +351,34 @@ func _render_branching_row() -> void:
 	var unreachable_cnt: int = int(br.get("unreachable_beats_count", 0))
 	var dead_ends_cnt: int = int(br.get("dead_end_beats_count", 0))
 
-	_add_branching_badge(Loc.t("pacing_branching_title"), COLOR_MUTED)
-	_add_branching_badge(Loc.t("pacing_branch_links_fmt") % total_links, COLOR_MUTED)
-	_add_branching_badge(Loc.t("pacing_branch_beats_fmt") % branches_cnt, COLOR_MUTED)
-	_add_branching_badge(Loc.t("pacing_branch_max_fanout_fmt") % max_fan_out, COLOR_MUTED)
-	_add_branching_badge(
+	_set_branching_badge(0, Loc.t("pacing_branching_title"), COLOR_MUTED)
+	_set_branching_badge(1, Loc.t("pacing_branch_links_fmt") % total_links, COLOR_MUTED)
+	_set_branching_badge(2, Loc.t("pacing_branch_beats_fmt") % branches_cnt, COLOR_MUTED)
+	_set_branching_badge(3, Loc.t("pacing_branch_max_fanout_fmt") % max_fan_out, COLOR_MUTED)
+	_set_branching_badge(
+		4,
 		Loc.t("pacing_branch_dangling_fmt") % dangling_cnt,
 		COLOR_ERR if dangling_cnt > 0 else COLOR_MUTED
 	)
-	_add_branching_badge(
+	_set_branching_badge(
+		5,
 		Loc.t("pacing_branch_unreachable_fmt") % unreachable_cnt,
 		COLOR_WARN if unreachable_cnt > 0 else COLOR_MUTED
 	)
-	_add_branching_badge(
+	_set_branching_badge(
+		6,
 		Loc.t("pacing_branch_dead_ends_fmt") % dead_ends_cnt,
 		COLOR_WARN if dead_ends_cnt > 0 else COLOR_MUTED
 	)
 
 
-## Appends a compact colored badge label to `_branching_row`.
-func _add_branching_badge(text: String, color: Color) -> void:
-	var lbl: Label = Label.new()
+## Lazily creates and updates persistent branching badge label `index` in `_branching_row`.
+func _set_branching_badge(index: int, text: String, color: Color) -> void:
+	while _branching_badges.size() <= index:
+		var new_lbl: Label = Label.new()
+		new_lbl.add_theme_font_size_override("font_size", 11)
+		_branching_row.add_child(new_lbl)
+		_branching_badges.append(new_lbl)
+	var lbl: Label = _branching_badges[index]
 	lbl.text = text
-	lbl.add_theme_font_size_override("font_size", 11)
 	lbl.add_theme_color_override("font_color", color)
-	_branching_row.add_child(lbl)

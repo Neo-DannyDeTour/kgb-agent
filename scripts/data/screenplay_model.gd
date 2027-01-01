@@ -78,6 +78,7 @@ static var _build_chapter_draft_context_calls: int = 0
 static var _get_sorted_filled_coords_calls: int = 0
 static var _collect_used_seq_codes_calls: int = 0
 static var _scan_used_beat_uids_calls: int = 0
+static var _build_beat_link_target_lookup_calls: int = 0
 
 ## Instrumentation counter incremented when emphasis scanning runs (plain fast-path skips it).
 static var _parse_emphasis_scan_calls: int = 0
@@ -477,9 +478,11 @@ static func format_beat_heading(
 
 
 ## Collects ordered beat entries across all chapters (or a single `chapter_filter_id`).
+## Pass `include_entities = false` for lightweight analytics passes that skip entity tag resolution.
 static func collect_project_beats(
 	project: Dictionary,
-	chapter_filter_id: String = ""
+	chapter_filter_id: String = "",
+	include_entities: bool = true
 ) -> Array[Dictionary]:
 	_collect_project_beats_calls += 1
 	var result: Array[Dictionary] = []
@@ -487,7 +490,9 @@ static func collect_project_beats(
 	if not (chapters_var is Array):
 		return result
 	var chapters: Array = chapters_var
-	var entity_map: Dictionary = EntityRegistryCls.build_entity_map(project)
+	var entity_map: Dictionary = (
+		EntityRegistryCls.build_entity_map(project) if include_entities else {}
+	)
 	for ch_var: Variant in chapters:
 		if not (ch_var is Dictionary):
 			continue
@@ -504,9 +509,6 @@ static func collect_project_beats(
 				continue
 			var cell: Dictionary = cell_var
 			var pos: Vector3i = parse_coord(coord)
-			var resolved: Dictionary = EntityRegistryCls.resolve_entity_tags(
-				entity_map, cell.get("entity_tags")
-			)
 			var beat_entry: Dictionary = {
 				"chapter_id": ch_id,
 				"chapter_num": ch_num,
@@ -527,12 +529,18 @@ static func collect_project_beats(
 				"links": extract_cell_links(cell),
 				"notes": str(cell.get("notes", "")),
 				"color_tag": str(cell.get("color_tag", "")),
-				"locked": bool(cell.get("locked", false)),
-				"entity_tags": resolved.get("entity_tags", EntityRegistryCls.make_empty_entity_tags()),
-				"entity_slugs": resolved.get("entity_slugs", []),
-				"entity_names": resolved.get("entity_names", []),
-				"entity_tag_line": str(resolved.get("tag_line", ""))
+				"locked": bool(cell.get("locked", false))
 			}
+			if include_entities:
+				var resolved: Dictionary = EntityRegistryCls.resolve_entity_tags(
+					entity_map, cell.get("entity_tags")
+				)
+				beat_entry["entity_tags"] = resolved.get(
+					"entity_tags", EntityRegistryCls.make_empty_entity_tags()
+				)
+				beat_entry["entity_slugs"] = resolved.get("entity_slugs", [])
+				beat_entry["entity_names"] = resolved.get("entity_names", [])
+				beat_entry["entity_tag_line"] = str(resolved.get("tag_line", ""))
 			ProppArchetypeLinksCls.copy_framework_meta(cell, beat_entry)
 			result.append(beat_entry)
 	return result
@@ -4265,6 +4273,7 @@ static func _sanitize_node_token(raw: String, fallback: String = "id") -> String
 
 ## Builds lookup dictionaries mapping link target keys to beat dictionaries across all beats.
 static func _build_beat_link_target_lookup(all_beats: Array[Dictionary]) -> Dictionary:
+	_build_beat_link_target_lookup_calls += 1
 	var by_composite: Dictionary = {}
 	var by_uid: Dictionary = {}
 	var by_chapter_seq: Dictionary = {}

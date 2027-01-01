@@ -37,6 +37,10 @@ const RU_ENTITY_TYPE_LABELS: Dictionary = {
 ## Propp archetype link helper preload (acyclic).
 const ProppArchetypeLinksCls = preload("res://scripts/data/propp_archetype_links.gd")
 
+## Instrumentation counters incremented on entity lookup calls (used by perf/regression tests).
+static var _build_entity_map_calls: int = 0
+static var _resolve_entity_tags_calls: int = 0
+
 
 ## Returns an empty typed `entity_tags` dictionary for a beat cell.
 static func make_empty_entity_tags() -> Dictionary:
@@ -318,6 +322,7 @@ static func get_protagonists(bible_or_lore: Dictionary) -> Array[Dictionary]:
 
 ## Builds an `id -> entity Dictionary` lookup map from `project["bible"]["entities"]`.
 static func build_entity_map(project: Dictionary) -> Dictionary:
+	_build_entity_map_calls += 1
 	var out: Dictionary = {}
 	for item_var: Variant in get_entities(project):
 		if item_var is Dictionary:
@@ -330,6 +335,7 @@ static func build_entity_map(project: Dictionary) -> Dictionary:
 
 ## Resolves `raw_tags` against `entity_map`, returning tags, slugs, display names, and `#` line.
 static func resolve_entity_tags(entity_map: Dictionary, raw_tags: Variant) -> Dictionary:
+	_resolve_entity_tags_calls += 1
 	var norm_tags: Dictionary = normalize_entity_tags(raw_tags)
 	var slugs: Array[String] = []
 	var names: Array[String] = []
