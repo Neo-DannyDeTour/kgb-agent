@@ -327,6 +327,11 @@ var auto_check_updates: bool = true
 var history: HistoryManagerCls = HistoryManagerCls.new()
 var _config: ConfigFile = ConfigFile.new()
 var _builtin_breakdowns: Dictionary = {}
+## In-memory breakdown metadata cache for user files (`safe_id -> {mtime, title, title_ru}`).
+var _breakdown_metadata_cache: Dictionary = {}
+var _breakdown_load_count: int = 0
+var _breakdown_user_disk_read_count: int = 0
+var _breakdown_builtin_deepcopy_count: int = 0
 var _json_cache: Dictionary = {}
 var _v2_migrated: bool = false
 var _custom_clips: Dictionary = {}
@@ -1345,10 +1350,12 @@ func get_framework_subtypes(fw_id: String, lang: String = "") -> Array[Dictionar
 			out.append({"id": item_id, "label": lbl})
 	return out
 
-## Timeline breakdown persistence helpers (`load`, `save`, `reset`, `list`).
+## Timeline breakdown persistence helpers (`load`, `save`, `reset`, `list`, metadata).
 func load_breakdown(video_id: String) -> Dictionary:
+	_breakdown_load_count += 1
 	var user_path: String = "%s/%s.json" % [BREAKDOWNS_DIR, _sanitize_filename(video_id)]
 	if FileAccess.file_exists(user_path):
+		_breakdown_user_disk_read_count += 1
 		var user_dict: Dictionary = _load_json_dict(user_path)
 		if not user_dict.is_empty():
 			if user_dict.has("local_filename"):
@@ -1360,6 +1367,7 @@ func load_breakdown(video_id: String) -> Dictionary:
 	if builtin_var is Dictionary:
 		var builtin_dict: Dictionary = builtin_var
 		if not builtin_dict.is_empty():
+			_breakdown_builtin_deepcopy_count += 1
 			return builtin_dict.duplicate(true)
 	return {}
 func save_breakdown(video_id: String, breakdown: Dictionary) -> String:
@@ -1374,11 +1382,20 @@ func save_breakdown(video_id: String, breakdown: Dictionary) -> String:
 			str(data_to_save.get("local_filename", ""))
 		)
 	data_to_save["updated_at"] = Time.get_datetime_string_from_system()
-	return file_path if _write_json_file(file_path, data_to_save) == OK else ""
+	if _write_json_file(file_path, data_to_save) != OK:
+		return ""
+	_breakdown_metadata_cache[safe_id] = {
+		"mtime": FileAccess.get_modified_time(file_path),
+		"title": str(data_to_save.get("title", "")),
+		"title_ru": str(data_to_save.get("title_ru", ""))
+	}
+	return file_path
 func reset_breakdown(video_id: String) -> Dictionary:
-	var user_path: String = "%s/%s.json" % [BREAKDOWNS_DIR, _sanitize_filename(video_id)]
+	var safe_id: String = _sanitize_filename(video_id)
+	var user_path: String = "%s/%s.json" % [BREAKDOWNS_DIR, safe_id]
 	if FileAccess.file_exists(user_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(user_path))
+	_breakdown_metadata_cache.erase(safe_id)
 	return load_breakdown(video_id)
 func list_breakdowns() -> Array[String]:
 	var ids: Array[String] = []
@@ -1390,6 +1407,63 @@ func list_breakdowns() -> Array[String]:
 		if not ids.has(custom_id):
 			ids.append(custom_id)
 	return ids
+
+## Returns lightweight `{video_id, title, title_ru}` metadata without deep-copying built-ins.
+func get_breakdown_metadata(video_id: String) -> Dictionary:
+	var safe_id: String = _sanitize_filename(video_id)
+	if not safe_id.is_empty():
+		var user_path: String = "%s/%s.json" % [BREAKDOWNS_DIR, safe_id]
+		if FileAccess.file_exists(user_path):
+			var mtime: int = FileAccess.get_modified_time(user_path)
+			var cached_var: Variant = _breakdown_metadata_cache.get(safe_id)
+			if cached_var is Dictionary:
+				var cached: Dictionary = cached_var
+				if mtime > 0 and int(cached.get("mtime", -1)) == mtime:
+					return {
+						"video_id": video_id,
+						"title": str(cached.get("title", "")),
+						"title_ru": str(cached.get("title_ru", ""))
+					}
+			_breakdown_user_disk_read_count += 1
+			var user_dict: Dictionary = _load_json_dict(user_path)
+			if not user_dict.is_empty():
+				var u_title: String = str(user_dict.get("title", ""))
+				var u_title_ru: String = str(user_dict.get("title_ru", ""))
+				_breakdown_metadata_cache[safe_id] = {
+					"mtime": mtime,
+					"title": u_title,
+					"title_ru": u_title_ru
+				}
+				return {
+					"video_id": video_id,
+					"title": u_title,
+					"title_ru": u_title_ru
+				}
+			_breakdown_metadata_cache.erase(safe_id)
+		else:
+			_breakdown_metadata_cache.erase(safe_id)
+	var builtin_var: Variant = _builtin_breakdowns.get(video_id)
+	if not (builtin_var is Dictionary):
+		builtin_var = _get_builtin_breakdown(video_id)
+	if builtin_var is Dictionary:
+		var builtin_dict: Dictionary = builtin_var
+		if not builtin_dict.is_empty():
+			return {
+				"video_id": video_id,
+				"title": str(builtin_dict.get("title", "")),
+				"title_ru": str(builtin_dict.get("title_ru", ""))
+			}
+	return {}
+
+## Returns lightweight breakdown metadata dicts for all breakdowns in `list_breakdowns()` order.
+func list_breakdown_metadata() -> Array[Dictionary]:
+	var items: Array[Dictionary] = []
+	for vid: String in list_breakdowns():
+		var meta: Dictionary = get_breakdown_metadata(vid)
+		if meta.is_empty():
+			meta = {"video_id": vid, "title": "", "title_ru": ""}
+		items.append(meta)
+	return items
 
 ## Exports text content with extension `ext` into `md_export_dir` (or an explicit path when opted in).
 func export_text_file(
@@ -1921,6 +1995,7 @@ func _reload_all_data() -> void:
 	]:
 		set(StringName(str(pair[0])), _get_cached_json(str(pair[0]), str(pair[1])))
 	_builtin_breakdowns.clear()
+	_breakdown_metadata_cache.clear()
 	for pair: Array in BUILTIN_BREAKDOWN_FILES:
 		var loaded: Dictionary = _get_builtin_breakdown(str(pair[0]))
 		if not loaded.is_empty():
