@@ -498,6 +498,34 @@ const STRINGS_V2: Dictionary = {
 		"en": "Copied prompt (%d characters).",
 		"ru": "Промпт скопирован (%d симв.)."
 	},
+	"status_pitch_prompt_copied_fmt": {
+		"en": "Copied beat pitch prompt (%d characters).",
+		"ru": "Промпт идей для битов скопирован (%d симв.)."
+	},
+	"status_recap_prompt_copied_fmt": {
+		"en": "Copied chapter recap prompt (%d characters).",
+		"ru": "Промпт резюме главы скопирован (%d симв.)."
+	},
+	"status_repair_prompt_copied_fmt": {
+		"en": "Copied repair prompt (%d characters).",
+		"ru": "Промпт исправления скопирован (%d симв.)."
+	},
+	"script_copy_prompt_btn": {
+		"en": "Copy Scene Prompt",
+		"ru": "Копировать промпт сцены"
+	},
+	"script_copy_prompt_tip": {
+		"en": "Copy the assembled Fountain screenplay prompt to clipboard for external web chat",
+		"ru": "Скопировать собранный промпт сценария Fountain в буфер обмена для внешнего чата"
+	},
+	"script_copy_edited_prompt_btn": {
+		"en": "Copy Edited Prompt",
+		"ru": "Копировать изменённый промпт"
+	},
+	"script_copy_edited_prompt_tip": {
+		"en": "Copy the edited prompt preview to clipboard for external web chat",
+		"ru": "Скопировать отредактированный промпт в буфер обмена для внешнего чата"
+	},
 	"status_offline_start_writing_hint": {
 		"en": "Offline Mode: click 'Copy Prompt' to paste into external web chat, or configure AI in AI Settings.",
 		"ru": "Автономный режим: нажмите «Копировать промпт» для внешнего чата или настройте ИИ в Настройках ИИ."
@@ -1027,6 +1055,14 @@ const STRINGS_V2: Dictionary = {
 	"val_fix_ai_tip": {
 		"en": "Run one targeted AI repair pass for the reported issues",
 		"ru": "Запустить один точечный проход исправления ИИ по замечаниям"
+	},
+	"val_copy_repair_prompt_btn": {
+		"en": "Copy Repair Prompt",
+		"ru": "Копировать промпт правки"
+	},
+	"val_copy_repair_prompt_tip": {
+		"en": "Copy a targeted repair prompt for the reported issues to clipboard for external chat",
+		"ru": "Скопировать точечный промпт исправления по замечаниям в буфер обмена для внешнего чата"
 	},
 	"val_repairing_status": {
 		"en": "AI repairing reported issues...",
@@ -1955,6 +1991,14 @@ const STRINGS_V2: Dictionary = {
 		"en": "Generate a concise 2-4 sentence continuity recap from this chapter's treatment/beats",
 		"ru": "Сгенерировать краткий итог главы (2–4 предложения) по тексту и битам"
 	},
+	"chapter_continuity_copy_prompt_btn": {
+		"en": "Copy Recap Prompt",
+		"ru": "Копировать промпт резюме"
+	},
+	"chapter_continuity_copy_prompt_tip": {
+		"en": "Copy the chapter continuity recap prompt to clipboard for external web chat",
+		"ru": "Скопировать промпт резюме главы для связности в буфер обмена для внешнего чата"
+	},
 	"status_recap_empty_source": {
 		"en": "Add a chapter mission, beats, or treatment before summarizing.",
 		"ru": "Добавьте миссию, биты или текст главы перед созданием резюме."
@@ -2339,6 +2383,14 @@ const STRINGS_V2: Dictionary = {
 		"en": "Pitch Beats (AI)",
 		"ru": "Идеи для битов (AI)"
 	},
+	"stage1_pitch_beats_offline_btn": {
+		"en": "Copy Pitch Prompt",
+		"ru": "Копировать промпт идей"
+	},
+	"stage1_pitch_beats_offline_tip": {
+		"en": "Copy the Stage 1 beat pitch prompt to clipboard for external web chat",
+		"ru": "Скопировать промпт идей для битов Этапа 1 в буфер обмена для внешнего чата"
+	},
 	"postgen_review_title": {
 		"en": "Review Extracted Updates",
 		"ru": "Проверка извлечённых обновлений"
@@ -2406,6 +2458,26 @@ const STRINGS_V2: Dictionary = {
 	"postgen_sync_applied_fmt": {
 		"en": "Synced %d entity(ies), %d tag(s), %d beat(s).",
 		"ru": "Синхронизировано: сущностей %d, тегов %d, битов %d."
+	},
+	"postgen_manual_sync_btn": {
+		"en": "Sync to Beats/Bible",
+		"ru": "Синхр. с битами/библией"
+	},
+	"postgen_manual_sync_tip": {
+		"en": "Extract beat updates and entities from the active draft and review before syncing",
+		"ru": "Извлечь обновления битов и сущности из текущего текста и проверить перед синхронизацией"
+	},
+	"postgen_manual_sync_script_tip": {
+		"en": "Extract unregistered speakers and locations from this Fountain scene into the Game Bible",
+		"ru": "Извлечь незарегистрированных персонажей и локации из этой сцены Fountain в Библию игры"
+	},
+	"postgen_sync_empty_text": {
+		"en": "Paste or write a draft before syncing to Beats/Bible.",
+		"ru": "Вставьте или напишите текст перед синхронизацией с битами и Библией."
+	},
+	"postgen_sync_no_proposals": {
+		"en": "No new entities or beat updates found in the active draft.",
+		"ru": "Новых сущностей или обновлений битов в текущем тексте не найдено."
 	},
 	"history_chapter_fallback_fmt": {
 		"en": "Chapter %d",

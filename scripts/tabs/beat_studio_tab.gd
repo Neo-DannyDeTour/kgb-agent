@@ -172,6 +172,7 @@ var _primary_btn_styles: Dictionary = {}
 @onready var _start_writing_btn: Button = %StartWritingBtn
 @onready var _metrics_label: Label = %MetricsLabel
 @onready var _stop_btn: Button = %StopBtn
+@onready var _sync_to_bible_btn: Button = %SyncToBibleBtn
 @onready var _session_name_edit: LineEdit = %SessionNameEdit
 @onready var _load_session_option: OptionButton = %LoadSessionOption
 @onready var _load_session_btn: Button = %LoadSessionBtn
@@ -435,7 +436,8 @@ func _connect_ui_signals() -> void:
 		["RebuildPromptBtn", _assemble_and_fill_prompt.bind(false)],
 		["CopyPromptBtn", _on_copy_prompt_pressed],
 		["StartWritingBtn", _on_start_writing_pressed], ["StopBtn", _on_stop_pressed],
-		["CopyBtn", _on_copy_pressed], ["SaveSessionBtn", _on_save_session_pressed],
+		["CopyBtn", _on_copy_pressed], ["SyncToBibleBtn", _on_sync_to_bible_pressed],
+		["SaveSessionBtn", _on_save_session_pressed],
 		["LoadSessionBtn", _on_load_session_pressed], ["ExportMdBtn", _on_export_md_pressed],
 		["ExportOnePageGddBtn", _on_export_one_page_gdd_pressed],
 		["OpenSettingsBtn", func() -> void: Events.switch_main_tab.emit(MainController.TAB_SETTINGS)]
@@ -567,6 +569,8 @@ func _apply_localization() -> void:
 	_metrics_label.text = Loc.t("streaming_lbl") if AIBackend.is_streaming() else Loc.t("idle_lbl")
 	_open_settings_btn.text = Loc.t("open_ai_settings_btn")
 	_pitch_beats_btn.text = Loc.t("stage1_pitch_beats_btn")
+	_sync_to_bible_btn.text = Loc.t("postgen_manual_sync_btn")
+	_sync_to_bible_btn.tooltip_text = Loc.t("postgen_manual_sync_tip")
 	_pacing_toggle_btn.text = Loc.t("pacing_toggle_btn")
 	_matrix_tools_toggle_btn.text = "%s %s" % [
 		Loc.t("matrix_tools_toggle_btn"), "▾" if _matrix_tools_toggle_btn.button_pressed else "▸"
@@ -1806,6 +1810,18 @@ func _on_summarize_recap_pressed() -> void:
 	if not ChapterContinuityCls.has_summarizable_content(ch, seq_rows):
 		_status_label.text = Loc.t("status_recap_empty_source")
 		return
+	if DataStore.provider == "offline":
+		var prompts: Dictionary = ChapterContinuityCls.build_chapter_recap_prompt(
+			ch, _get_bible(), seq_rows, DataStore.language
+		)
+		var assembled: String = _format_prompt_pair(prompts)
+		DisplayServer.clipboard_set(assembled)
+		_status_label.text = _fmt_loc(
+			"status_recap_prompt_copied_fmt",
+			assembled.length(),
+			"Copied chapter recap prompt (%d characters)." % assembled.length()
+		)
+		return
 	_recap_stream_chapter_id = str(ch.get("id", ""))
 	_recap_stream_buf.clear()
 	_clear_pending_ai_tokens()
@@ -1869,6 +1885,24 @@ func _on_pitch_beats_pressed() -> void:
 		ctx_parts.append(premise)
 	var fw_id: String = str(ch.get("framework_id", "none"))
 	var subtype: String = str(ch.get("subtype", ""))
+	var ctx_str: String = " — ".join(ctx_parts)
+	var bt_mods: Array[String] = _get_selected_backtracking_mods()
+	var craft_lens: String = _get_selected_craft_lens_id()
+	var rich_ex: bool = _rich_examples_check.button_pressed
+	var lore_dict: Dictionary = _collect_merged_lore_dict()
+	if DataStore.provider == "offline":
+		var prompts: Dictionary = AIBackend.build_beat_pitch_prompt(
+			seq, ctx_str, fw_id, subtype, bt_mods,
+			DataStore.language, craft_lens, rich_ex, lore_dict
+		)
+		var assembled: String = _format_prompt_pair(prompts)
+		DisplayServer.clipboard_set(assembled)
+		_status_label.text = _fmt_loc(
+			"status_pitch_prompt_copied_fmt",
+			assembled.length(),
+			"Copied beat pitch prompt (%d characters)." % assembled.length()
+		)
+		return
 	_switch_stage(2, false)
 	_story_stream_snapshot = (
 		str(ch.get("story_text", "")) if _showing_pitch_output else _story_output.text
@@ -1879,9 +1913,8 @@ func _on_pitch_beats_pressed() -> void:
 	_diag_panel.clear_report()
 	_status_label.text = Loc.t("streaming_lbl")
 	AIBackend.pitch_beats(
-		seq, " — ".join(ctx_parts), fw_id, subtype, _get_selected_backtracking_mods(),
-		DataStore.language, _get_selected_craft_lens_id(), _rich_examples_check.button_pressed,
-		_collect_merged_lore_dict()
+		seq, ctx_str, fw_id, subtype, bt_mods,
+		DataStore.language, craft_lens, rich_ex, lore_dict
 	)
 
 ## Caches primary green StyleBox overrides from StartWritingBtn for offline prominence toggling.
@@ -1901,7 +1934,15 @@ func _apply_primary_btn_styles(btn: Button, primary: bool) -> void:
 			btn.remove_theme_stylebox_override(style_name)
 
 
-## Highlights Copy Prompt in Offline Mode and restores Start Writing prominence when AI is active.
+## Formats a `{"system", "user"}` prompt dictionary with standard Stage 3 section headers.
+static func _format_prompt_pair(prompts: Dictionary) -> String:
+	return "=== SYSTEM ===\n%s\n\n=== USER ===\n%s" % [
+		str(prompts.get("system", "")),
+		str(prompts.get("user", ""))
+	]
+
+
+## Highlights Copy Prompt in Offline Mode and updates offline labels across Beat Studio stages.
 func _sync_offline_stage3_ui() -> void:
 	var is_offline: bool = (DataStore.provider == "offline")
 	_apply_primary_btn_styles(_copy_prompt_btn, is_offline)
@@ -1910,6 +1951,15 @@ func _sync_offline_stage3_ui() -> void:
 	_start_writing_btn.tooltip_text = (
 		Loc.t("start_writing_offline_tip") if is_offline else ""
 	)
+	_pitch_beats_btn.text = (
+		Loc.t("stage1_pitch_beats_offline_btn") if is_offline else Loc.t("stage1_pitch_beats_btn")
+	)
+	_pitch_beats_btn.tooltip_text = (
+		Loc.t("stage1_pitch_beats_offline_tip") if is_offline else ""
+	)
+	ChapterContinuityUICls.sync_offline_state(_continuity_ui, is_offline)
+	if _diag_panel != null:
+		_diag_panel.sync_offline_state(is_offline)
 
 
 ## Refreshes Stage 3 button prominence when the active AI provider changes.
@@ -2206,11 +2256,27 @@ func _on_generation_finished(full_response: String) -> void:
 	if not was_repair:
 		_trigger_post_gen_sync(finished_mode, target_ch_id, sanitized)
 
-## Extracts beat pitches/synopses and entities from finished AI output and opens review dialog.
+## Commits pending edits and manually triggers PostGenExtractor review for pasted drafts.
+func _on_sync_to_bible_pressed() -> void:
+	if _owns_ai_stream:
+		return
+	if _story_output != null and _story_text_buf.to_text() != _story_output.text:
+		_story_text = _story_output.text
+		_story_dirty = true
+	_commit_story_edit()
+	if _story_text_buf.to_text().strip_edges().is_empty():
+		_status_label.text = Loc.t("postgen_sync_empty_text")
+		return
+	var mode: String = "pitch" if _showing_pitch_output else "story"
+	_trigger_post_gen_sync(mode, "", "", true)
+
+
+## Extracts beat pitches/synopses and entities from narrative output and opens review dialog.
 func _trigger_post_gen_sync(
 	mode: String,
 	target_ch_id: String = "",
-	output_text: String = ""
+	output_text: String = "",
+	manual: bool = false
 ) -> void:
 	var ch_id: String = (
 		target_ch_id if not target_ch_id.is_empty() else str(_get_active_chapter().get("id", ""))
@@ -2222,6 +2288,8 @@ func _trigger_post_gen_sync(
 		_project, ch_id, text_to_scan, mode, DataStore.language
 	)
 	if not PostGenExtractorCls.has_proposals(proposals):
+		if manual:
+			_status_label.text = Loc.t("postgen_sync_no_proposals")
 		return
 	_pending_proposals = proposals
 	if _review_dialog != null:
@@ -2280,6 +2348,19 @@ func _on_fix_story_with_ai_pressed() -> void:
 		_status_label.text = Loc.t("val_repair_too_long_fmt") % [clean_len, max_chars]
 		_open_settings_btn.visible = true
 		return
+	var repair_ctx: Dictionary = _build_treatment_validation_context()
+	if DataStore.provider == "offline":
+		var prompts: Dictionary = AIBackend.PromptBuilder.build_repair_prompt(
+			"treatment", raw_draft, report, repair_ctx, DataStore.language
+		)
+		var assembled: String = _format_prompt_pair(prompts)
+		DisplayServer.clipboard_set(assembled)
+		_status_label.text = _fmt_loc(
+			"status_repair_prompt_copied_fmt",
+			assembled.length(),
+			"Copied repair prompt (%d characters)." % assembled.length()
+		)
+		return
 	AIBackend.stop_generation()
 	_repair_backup_text = raw_draft
 	_repair_stream_active = true
@@ -2288,7 +2369,7 @@ func _on_fix_story_with_ai_pressed() -> void:
 	_status_label.text = Loc.t("val_repairing_status")
 	AIBackend.repair_draft(
 		"treatment", _repair_backup_text, report,
-		_build_treatment_validation_context(), DataStore.language
+		repair_ctx, DataStore.language
 	)
 ## Resets active stream flags and restores pre-stream UI snapshots only if target chapter is active.
 func _reset_aborted_stream_state() -> void:

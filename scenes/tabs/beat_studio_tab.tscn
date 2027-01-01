@@ -876,6 +876,11 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "Copy"
 
+[node name="SyncToBibleBtn" type="Button" parent="RootVBox/Stage3Pane/OutputPane/OutputToolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Sync to Beats/Bible"
+
 [node name="SessionRow" type="HFlowContainer" parent="RootVBox/Stage3Pane/OutputPane"]
 layout_mode = 2
 theme_override_constants/h_separation = 6
