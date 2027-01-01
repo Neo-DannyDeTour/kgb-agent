@@ -772,3 +772,81 @@ static func _resolve_backtracking_mods(value: Variant, use_lang: String) -> Arra
 				if resolved_var is Array:
 					return _to_string_array(resolved_var)
 	return raw_list
+
+
+## Parses a link condition string into a simple boolean flag descriptor or free-text fallback.
+## Recognizes `flag`, `!flag`, `! flag`, and `not flag` (ASCII identifier `[A-Za-z_][A-Za-z0-9_]*`).
+static func parse_flag_condition(raw_condition: String) -> Dictionary:
+	var clean: String = raw_condition.strip_edges()
+	var result: Dictionary = {
+		"is_empty": clean.is_empty(),
+		"is_flag": false,
+		"flag": "",
+		"negated": false,
+		"raw": clean
+	}
+	if clean.is_empty():
+		return result
+	var body: String = clean
+	var negated: bool = false
+	if body.begins_with("!"):
+		negated = true
+		body = body.substr(1).strip_edges()
+	elif body.length() > 3 and body.substr(0, 3).to_lower() == "not":
+		var sep: String = body.substr(3, 1)
+		if sep == " " or sep == "\t":
+			negated = true
+			body = body.substr(3).strip_edges()
+	if _is_valid_flag_identifier(body):
+		result["is_flag"] = true
+		result["flag"] = body
+		result["negated"] = negated
+	return result
+
+
+## Collects deduplicated simple boolean flag names across all beat links in deterministic order.
+static func collect_flag_conditions(model: Dictionary) -> Array[String]:
+	var flags: Array[String] = []
+	var seen: Dictionary = {}
+	var beats_var: Variant = model.get("beats")
+	if not (beats_var is Array):
+		return flags
+	for beat_var: Variant in (beats_var as Array):
+		if not (beat_var is Dictionary):
+			continue
+		var links_var: Variant = (beat_var as Dictionary).get("links")
+		if not (links_var is Array):
+			continue
+		for link_var: Variant in (links_var as Array):
+			if not (link_var is Dictionary):
+				continue
+			var cond_raw: String = str((link_var as Dictionary).get("condition", ""))
+			var parsed: Dictionary = parse_flag_condition(cond_raw)
+			if bool(parsed.get("is_flag", false)):
+				var flag_name: String = str(parsed.get("flag", ""))
+				if not flag_name.is_empty() and not seen.has(flag_name):
+					seen[flag_name] = true
+					flags.append(flag_name)
+	return flags
+
+
+## Returns true if `ident` is a valid ASCII identifier and not a reserved boolean keyword.
+static func _is_valid_flag_identifier(ident: String) -> bool:
+	if ident.is_empty():
+		return false
+	var lower: String = ident.to_lower()
+	if lower == "true" or lower == "false" or lower == "null" \
+			or lower == "and" or lower == "or" or lower == "not":
+		return false
+	for i: int in range(ident.length()):
+		var code: int = ident.unicode_at(i)
+		var is_alpha: bool = (
+			(code >= 65 and code <= 90) or (code >= 97 and code <= 122) or code == 95
+		)
+		var is_digit: bool = code >= 48 and code <= 57
+		if i == 0:
+			if not is_alpha:
+				return false
+		elif not is_alpha and not is_digit:
+			return false
+	return true

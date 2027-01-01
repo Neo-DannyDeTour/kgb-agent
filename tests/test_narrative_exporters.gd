@@ -53,6 +53,7 @@ func _run_all_tests() -> void:
 	_test_twee_propp_symbol_tags()
 	_test_synopsis_export_mapping()
 	_test_exporter_syntax_hardening_and_cyrillic_tags()
+	_test_conditions_cyclic_choices_and_edge_escaping()
 	_test_existing_exports_regression(proj)
 	await _test_ui_integration(proj)
 	print("=== Result: %d passed, %d failed ===" % [_passes, _failures])
@@ -404,9 +405,11 @@ func _test_ink_exporter(proj: Dictionary) -> void:
 		"Ink export formats Fountain dialogue line"
 	)
 	_check(
-		txt.contains("* [Force the hatch] -> beat_b_3")
-		and txt.contains("* [Take the service shaft] -> beat_b_4"),
-		"Ink export emits branching choices for explicit links"
+		txt.contains("+ [Force the hatch] -> beat_b_3")
+		and txt.contains("+ [Take the service shaft] -> beat_b_4")
+		and not txt.contains("* [Force the hatch]")
+		and not txt.contains("* [Take the service shaft]"),
+		"Ink export emits sticky branching choices for explicit links"
 	)
 	_check(txt.contains("-> END"), "Ink export terminates cleanly with -> END")
 
@@ -1807,6 +1810,7 @@ func _test_exporter_syntax_hardening_and_cyrillic_tags() -> void:
 		and direct_ink.contains("\n\\- dash\n")
 		and direct_ink.contains("\n\\+ plus\n")
 		and direct_ink.contains("\n\\~5 minutes\n")
+		and direct_ink.contains("\n\\===\n")
 		and direct_ink.contains("Wait<\\>here"),
 		"InkNarrativeExporter.export_model escapes all control tokens cleanly"
 	)
@@ -1863,6 +1867,240 @@ func _test_exporter_syntax_hardening_and_cyrillic_tags() -> void:
 	_check(
 		yarn_out == yarn_out_2 and twee_out == twee_out_2,
 		"Hardened Yarn and Twee 3 exports remain byte-for-byte deterministic with Cyrillic tags"
+	)
+
+
+func _test_conditions_cyclic_choices_and_edge_escaping() -> void:
+	# 1. Flag condition parser checks
+	var f_pos: Dictionary = NarrativeExportModelCls.parse_flag_condition("has_key")
+	var f_bang: Dictionary = NarrativeExportModelCls.parse_flag_condition("!has_key")
+	var f_not: Dictionary = NarrativeExportModelCls.parse_flag_condition("not has_key")
+	var f_prose: Dictionary = NarrativeExportModelCls.parse_flag_condition(
+		"if player spared the informant"
+	)
+	var f_kw: Dictionary = NarrativeExportModelCls.parse_flag_condition("true")
+	_check(
+		bool(f_pos.get("is_flag", false)) and str(f_pos.get("flag", "")) == "has_key"
+		and not bool(f_pos.get("negated", true))
+		and bool(f_bang.get("is_flag", false)) and str(f_bang.get("flag", "")) == "has_key"
+		and bool(f_bang.get("negated", false))
+		and bool(f_not.get("is_flag", false)) and str(f_not.get("flag", "")) == "has_key"
+		and bool(f_not.get("negated", false))
+		and not bool(f_prose.get("is_flag", true))
+		and not bool(f_prose.get("is_empty", true))
+		and not bool(f_kw.get("is_flag", true)),
+		"NarrativeExportModel.parse_flag_condition handles flags, negations, prose, and keywords"
+	)
+
+	# 2. Cyclic two-beat graph with flag conditions, negated flag, prose condition, and edge text
+	var model: Dictionary = {
+		"schema_version": 2,
+		"project": {"id": "cond_edge", "title": "Conditions & Escapes", "premise": ""},
+		"bible": {},
+		"chapters": [{"id": "ch_1", "chapter_num": 1, "title": "Ch 1", "mission": ""}],
+		"beats": [
+			{
+				"node_id": "beat_b_hub",
+				"beat_uid": "b_hub",
+				"seq_code": "0100",
+				"seq_label": "SEQ. 0100",
+				"heading": "SEQ. 0100",
+				"title": "Hub",
+				"chapter_id": "ch_1",
+				"chapter_title": "Ch 1",
+				"synopsis": "",
+				"notes": "",
+				"script_text": "",
+				"beat_ids": [],
+				"tags": [],
+				"blocks": [
+					{"type": "action", "text": "= stitch"},
+					{"type": "action", "text": "==="},
+					{"type": "action", "text": "<- thread"},
+					{"type": "action", "text": "08:30: Station bell rings."},
+					{"type": "dialogue", "character": "ALEX", "text": "Hello."},
+					{"type": "dialogue", "character": "AGENT:01", "text": "Time is 08:30."},
+					{"type": "parenthetical", "character": "ALEX", "text": "(to: Alex)"},
+					{"type": "action", "text": "Ticket costs $50 for _contact (set: $x to 1)."}
+				],
+				"links": [
+					{
+						"target_beat_uid": "b_vault",
+						"target_node_id": "beat_b_vault",
+						"label": "Unlock vault <- left | right",
+						"condition": "has_key",
+						"is_implicit": false
+					},
+					{
+						"target_beat_uid": "b_vault",
+						"target_node_id": "beat_b_vault",
+						"label": "Pick lock",
+						"condition": "!has_key",
+						"is_implicit": false
+					},
+					{
+						"target_beat_uid": "b_vault",
+						"target_node_id": "beat_b_vault",
+						"label": "Call informant",
+						"condition": "if player spared the informant",
+						"is_implicit": false
+					}
+				]
+			},
+			{
+				"node_id": "beat_b_vault",
+				"beat_uid": "b_vault",
+				"seq_code": "0110",
+				"seq_label": "SEQ. 0110",
+				"heading": "SEQ. 0110",
+				"title": "Vault",
+				"chapter_id": "ch_1",
+				"chapter_title": "Ch 1",
+				"synopsis": "",
+				"notes": "",
+				"script_text": "",
+				"beat_ids": [],
+				"tags": [],
+				"blocks": [
+					{"type": "action", "text": "Inside the vault."}
+				],
+				"links": [
+					{
+						"target_beat_uid": "b_hub",
+						"target_node_id": "beat_b_hub",
+						"label": "Return to hub",
+						"condition": "not alarm_tripped",
+						"is_implicit": false
+					}
+				]
+			}
+		]
+	}
+
+	# Ink assertions
+	var ink_out: String = InkExporterCls.export_model(model)
+	_check(
+		ink_out.contains("VAR has_key = false")
+		and ink_out.contains("VAR alarm_tripped = false")
+		and ink_out.contains("+ {has_key} [Unlock vault <- left \\| right] -> beat_b_vault")
+		and ink_out.contains("+ {not has_key} [Pick lock] -> beat_b_vault")
+		and ink_out.contains("+ {not alarm_tripped} [Return to hub] -> beat_b_hub")
+		and ink_out.contains("// @condition: if player spared the informant")
+		and ink_out.contains("+ [Call informant] -> beat_b_vault")
+		and not ink_out.contains("* ["),
+		"Ink exporter emits VAR defaults, native guards, prose comments, and sticky + choices"
+	)
+	_check(
+		ink_out.contains("\n\\= stitch\n")
+		and ink_out.contains("\n\\===\n")
+		and ink_out.contains("\n\\<- thread\n"),
+		"Ink exporter escapes leading = stitch, ===, and <- thread with backslashes"
+	)
+
+	# Yarn assertions
+	var yarn_out: String = YarnExporterCls.export_model(model)
+	_check(
+		yarn_out.contains("<<declare $has_key = false>>")
+		and yarn_out.contains("<<declare $alarm_tripped = false>>")
+		and yarn_out.contains("-> Unlock vault <- left | right <<if $has_key>> #line:b_hub_")
+		and yarn_out.contains("-> Pick lock <<if not $has_key>> #line:b_hub_")
+		and yarn_out.contains("-> Return to hub <<if not $alarm_tripped>> #line:b_vault_")
+		and yarn_out.contains("// @condition: if player spared the informant")
+		and yarn_out.contains("-> Call informant #line:b_hub_")
+		and yarn_out.count("---") == 2 and yarn_out.count("===") == 2,
+		"Yarn exporter emits <<declare>>, <<if>> guards, prose comments, and balanced delimiters"
+	)
+	_check(
+		yarn_out.contains("08\\:30\\: Station bell rings. #line:b_hub_")
+		and yarn_out.contains("ALEX: Hello. #line:b_hub_")
+		and yarn_out.contains("AGENT\\:01: Time is 08:30. #line:b_hub_"),
+		"Yarn exporter escapes narration and speaker colons while preserving dialogue delimiter"
+	)
+
+	# Twee 3 / Harlowe assertions
+	var twee_out: String = TweeExporterCls.export_model(model)
+	_check(
+		twee_out.contains(":: KGBInit [startup]")
+		and twee_out.contains("(set: $has_key to false)")
+		and twee_out.contains("(set: $alarm_tripped to false)")
+		and twee_out.contains("(if: $has_key)[ [[Unlock vault  -  left / right->beat_b_vault]] ]")
+		and twee_out.contains("(if: not $has_key)[ [[Pick lock->beat_b_vault]] ]")
+		and twee_out.contains("(if: not $alarm_tripped)[ [[Return to hub->beat_b_hub]] ]")
+		and twee_out.contains("<!-- @condition: if player spared the informant -->")
+		and twee_out.contains("[[Call informant->beat_b_vault]]"),
+		"Twee 3 exporter emits startup defaults, Harlowe (if:) guards, comments, and safe labels"
+	)
+	_check(
+		not twee_out.contains("<- left")
+		and not twee_out.contains("left | right")
+		and twee_out.contains("ALEX &#40;to: Alex)")
+		and not twee_out.contains("(to: Alex)")
+		and twee_out.contains("Ticket costs &#36;50 for &#95;contact &#40;set: &#36;x to 1).")
+		and not twee_out.contains("$50")
+		and not twee_out.contains(" _contact"),
+		"Twee 3 exporter sanitizes <-/| link separators and escapes Harlowe macros and sigils"
+	)
+
+	# 3. Single unlabeled conditional link across all three exporters
+	var single_cond_model: Dictionary = {
+		"schema_version": 2,
+		"project": {"id": "single_cond", "title": "Single Cond", "premise": ""},
+		"bible": {},
+		"chapters": [{"id": "ch_1", "chapter_num": 1, "title": "Ch 1", "mission": ""}],
+		"beats": [
+			{
+				"node_id": "beat_b_1",
+				"beat_uid": "b_1",
+				"seq_code": "0100",
+				"seq_label": "SEQ. 0100",
+				"heading": "SEQ. 0100",
+				"title": "Start",
+				"chapter_id": "ch_1",
+				"chapter_title": "Ch 1",
+				"synopsis": "",
+				"notes": "",
+				"script_text": "",
+				"beat_ids": [],
+				"tags": [],
+				"blocks": [{"type": "action", "text": "Gate ahead."}],
+				"links": [{
+					"target_beat_uid": "b_2",
+					"target_node_id": "beat_b_2",
+					"label": "",
+					"condition": "has_pass",
+					"is_implicit": false
+				}]
+			},
+			{
+				"node_id": "beat_b_2",
+				"beat_uid": "b_2",
+				"seq_code": "0110",
+				"seq_label": "SEQ. 0110",
+				"heading": "SEQ. 0110",
+				"title": "End",
+				"chapter_id": "ch_1",
+				"chapter_title": "Ch 1",
+				"synopsis": "",
+				"notes": "",
+				"script_text": "",
+				"beat_ids": [],
+				"tags": [],
+				"blocks": [{"type": "action", "text": "Through the gate."}],
+				"links": []
+			}
+		]
+	}
+	var s_ink: String = InkExporterCls.export_model(single_cond_model)
+	var s_yarn: String = YarnExporterCls.export_model(single_cond_model)
+	var s_twee: String = TweeExporterCls.export_model(single_cond_model)
+	_check(
+		s_ink.contains("VAR has_pass = false")
+		and s_ink.contains("{has_pass:\n    -> beat_b_2\n}")
+		and s_yarn.contains("<<declare $has_pass = false>>")
+		and s_yarn.contains("<<if $has_pass>>\n    <<jump beat_b_2>>\n<<endif>>")
+		and s_twee.contains("(set: $has_pass to false)")
+		and s_twee.contains("(if: $has_pass)[ [[Next->beat_b_2]] ]"),
+		"Single unlabeled conditional link emits native guard across Ink, Yarn, and Twee 3"
 	)
 
 
