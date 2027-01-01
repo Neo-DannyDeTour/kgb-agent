@@ -32,6 +32,37 @@ const MAX_NEIGHBOR_EXCERPT_CHARS: int = 600
 ## Leading characters that spreadsheet apps interpret as formula triggers (CWE-1236).
 const CSV_FORMULA_PREFIXES: String = "=+-@\t\r"
 
+## Standard Fountain transitions shared across parsing, highlighting, formatting, and autocomplete.
+const STANDARD_TRANSITIONS: Array[String] = [
+	"CUT TO:", "FADE IN:", "FADE OUT.", "FADE TO BLACK.", "FADE FROM BLACK.",
+	"CUT TO BLACK.", "FADE TO WHITE.", "DISSOLVE TO:", "SMASH CUT TO:",
+	"MATCH CUT TO:", "JUMP CUT TO:", "BACK TO SCENE", "INTERCUT WITH:",
+	"INTERCUT:", "TIME CUT:", "FLASHBACK:", "END FLASHBACK.", "MONTAGE:",
+	"END MONTAGE.", "SERIES OF SHOTS:", "TITLE CARD:", "SUPER:", "CHYRON:"
+]
+
+## Fast lookup set for standard uppercase transitions that do not end in `TO:`.
+const _NON_TO_TRANSITION_SET: Dictionary = {
+	"FADE IN:": true,
+	"FADE OUT.": true,
+	"FADE TO BLACK.": true,
+	"FADE FROM BLACK.": true,
+	"CUT TO BLACK.": true,
+	"FADE TO WHITE.": true,
+	"BACK TO SCENE": true,
+	"INTERCUT WITH:": true,
+	"INTERCUT:": true,
+	"TIME CUT:": true,
+	"FLASHBACK:": true,
+	"END FLASHBACK.": true,
+	"MONTAGE:": true,
+	"END MONTAGE.": true,
+	"SERIES OF SHOTS:": true,
+	"TITLE CARD:": true,
+	"SUPER:": true,
+	"CHYRON:": true
+}
+
 ## Read-only snapshot of `{beat_id: {"en": ..., "ru": ...}}` for worker-thread title lookups.
 static var _beat_title_cache: Dictionary = {}
 
@@ -2000,7 +2031,9 @@ static func is_scene_heading(trimmed: String) -> bool:
 static func is_transition(trimmed: String) -> bool:
 	if trimmed.begins_with(">") and not trimmed.ends_with("<"):
 		return true
-	return trimmed.ends_with("TO:") and trimmed == trimmed.to_upper()
+	if trimmed.ends_with("TO:") and trimmed == trimmed.to_upper():
+		return true
+	return _NON_TO_TRANSITION_SET.has(trimmed)
 
 
 ## Returns true if `trimmed` is a `SEQ.`, scene heading, or transition line.
