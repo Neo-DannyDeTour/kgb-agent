@@ -427,12 +427,50 @@ func _test_glass_mode_persistence_and_theme() -> void:
 	var cfg: ConfigFile = ConfigFile.new()
 	var err: Error = cfg.load("user://settings.cfg")
 	var panel_sb: StyleBoxFlat = main_ui.theme.get_stylebox(&"panel", &"PanelContainer") as StyleBoxFlat
+	var tab_sb: StyleBoxFlat = main_ui.theme.get_stylebox(&"panel", &"TabContainer") as StyleBoxFlat
 	var bg_rect: TextureRect = main_ui.get(&"_bg_gradient_rect") as TextureRect
+	var glass_win_ok: bool = (
+		not main_ui.theme.has_stylebox(&"embedded_border", &"Window")
+		and not main_ui.theme.has_stylebox(&"embedded_unfocused_border", &"Window")
+	)
 	_check(
 		err == OK and bool(cfg.get_value("ui", "glass_mode", false))
 		and panel_sb != null and panel_sb.bg_color.a < 0.9
-		and bg_rect != null and bg_rect.visible,
-		"DataStore.set_glass_mode(true) persists to settings.cfg and updates translucent theme"
+		and tab_sb != null and tab_sb.bg_color.a < 0.9
+		and bg_rect != null and bg_rect.visible
+		and glass_win_ok,
+		"DataStore.set_glass_mode(true) persists to settings.cfg, updates translucent Panel/TabContainer, and keeps Window chrome intact"
+	)
+
+	var nav_row: Node = main_ui.find_child("NavRow", true, false)
+	var split_btn: Button = main_ui.find_child("SplitViewBtn", true, false) as Button
+	var nav_ok: bool = nav_row != null and nav_row.get_child_count() == 9 and split_btn != null
+	if nav_ok:
+		var nav_btns: Array[Node] = nav_row.get_children()
+		nav_btns.append(split_btn)
+		for child: Node in nav_btns:
+			var b: Button = child as Button
+			if b == null or b.theme_type_variation != &"NavButton":
+				nav_ok = false
+				break
+			if b.has_theme_stylebox_override(&"normal") or b.has_theme_stylebox_override(&"pressed"):
+				nav_ok = false
+				break
+	_check(
+		nav_ok,
+		"All 9 NavRow buttons and SplitViewBtn use NavButton variation with no hardcoded stylebox overrides"
+	)
+
+	_data_store.call(&"set_glass_mode", false)
+	await process_frame
+	var solid_tab_sb: StyleBoxFlat = main_ui.theme.get_stylebox(&"panel", &"TabContainer") as StyleBoxFlat
+	var solid_win_ok: bool = (
+		not main_ui.theme.has_stylebox(&"embedded_border", &"Window")
+		and not main_ui.theme.has_stylebox(&"embedded_unfocused_border", &"Window")
+	)
+	_check(
+		solid_tab_sb != null and solid_tab_sb.bg_color.a >= 0.999 and solid_win_ok,
+		"Disabling Glass Mode restores opaque TabContainer panel and preserves Window titlebar chrome"
 	)
 
 	_data_store.call(&"set_glass_mode", prev_glass)
