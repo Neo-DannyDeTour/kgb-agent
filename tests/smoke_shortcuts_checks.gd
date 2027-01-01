@@ -529,6 +529,7 @@ static func _test_main_unhandled_key_dispatch(root: Node, check_fn: Callable) ->
 			search_edit.text.is_empty() and not search_edit.has_focus(),
 			"Escape 'cancel_or_clear' clears and blurs focused LineEdit search field"
 		)
+	_test_screenplay_find_and_new_item_shortcuts(main_inst, screenplay_tab, ds, check_fn)
 
 	var spy_tab: _SpyShortcutTab = _SpyShortcutTab.new()
 	tab_container.add_child(spy_tab)
@@ -578,3 +579,82 @@ static func _test_main_unhandled_key_dispatch(root: Node, check_fn: Callable) ->
 	if ds != null:
 		ds.call(&"set_ui_scale", orig_scale)
 		ds.call(&"set_split_view_enabled", orig_split)
+
+
+static func _test_screenplay_find_and_new_item_shortcuts(
+	main_inst: Control, screenplay_tab: Control, ds: Node, check_fn: Callable
+) -> void:
+	var outline_panel: Control = screenplay_tab.get(&"_outline_panel") as Control
+	var outline_btn: Button = screenplay_tab.get(&"_outline_toggle_btn") as Button
+	var search_edit: LineEdit = screenplay_tab.get(&"_search_edit") as LineEdit
+	var script_edit: CodeEdit = screenplay_tab.get(&"_script_edit") as CodeEdit
+	if outline_panel != null and outline_btn != null and search_edit != null:
+		outline_btn.button_pressed = false
+		var collapsed_before: bool = not outline_panel.visible
+		if script_edit != null:
+			script_edit.grab_focus()
+		main_inst.call(&"_unhandled_key_input", _make_key_event(KEY_F, KEY_F, true))
+		check_fn.call(
+			collapsed_before and outline_panel.visible and outline_btn.button_pressed
+			and search_edit.has_focus(),
+			"Primary+F 'find' reopens collapsed Navigator, syncs toggle button, and focuses search"
+		)
+
+		if script_edit != null:
+			script_edit.grab_focus()
+		outline_btn.button_pressed = true
+		outline_panel.visible = false
+		main_inst.call(&"_unhandled_key_input", _make_key_event(KEY_F, KEY_F, true))
+		check_fn.call(
+			outline_panel.visible and search_edit.has_focus(),
+			"Primary+F 'find' reveals hidden Navigator even when toggle button is already pressed"
+		)
+
+		screenplay_tab.visible = false
+		outline_panel.visible = false
+		var hidden_find: bool = bool(screenplay_tab.call(&"handle_shortcut_action", &"find"))
+		screenplay_tab.visible = true
+		check_fn.call(
+			not hidden_find,
+			"ScreenplayTab 'find' returns false when ScreenplayTab is not visible in scene tree"
+		)
+
+	if ds == null:
+		return
+	var prev_active: String = str(ds.get(&"active_project_id"))
+	ds.call(&"set_active_project", "")
+	var no_proj_new: bool = bool(screenplay_tab.call(&"handle_shortcut_action", &"new_item"))
+	check_fn.call(
+		not no_proj_new,
+		"ScreenplayTab 'new_item' returns false when no active project is loaded"
+	)
+
+	var created: Dictionary = ds.call(&"create_project", "Screenplay Shortcut Proj", 2, 2, 2)
+	var pid: String = str(created.get("id", ""))
+	if pid.is_empty():
+		check_fn.call(false, "Temporary project created for ScreenplayTab new_item checks")
+		ds.call(&"set_active_project", prev_active)
+		return
+	ds.call(&"set_active_project", pid)
+	var saved_proj: Dictionary = screenplay_tab.get(&"_project") as Dictionary
+	screenplay_tab.set(&"_project", {"id": pid, "chapters": []})
+	var no_ch_new: bool = bool(screenplay_tab.call(&"handle_shortcut_action", &"new_item"))
+	screenplay_tab.set(&"_project", saved_proj)
+	check_fn.call(
+		not no_ch_new,
+		"ScreenplayTab 'new_item' returns false when active project has no valid chapter dictionary"
+	)
+	var beats_before_var: Variant = screenplay_tab.get(&"_filtered_beats")
+	var beats_before: int = (beats_before_var as Array).size() if beats_before_var is Array else -1
+	if script_edit != null:
+		script_edit.grab_focus()
+	main_inst.call(&"_unhandled_key_input", _make_key_event(KEY_N, KEY_N, true))
+	var beats_after_var: Variant = screenplay_tab.get(&"_filtered_beats")
+	var beats_after: int = (beats_after_var as Array).size() if beats_after_var is Array else -1
+	check_fn.call(
+		beats_before >= 0 and beats_after == beats_before + 1,
+		"Primary+N 'new_item' inserts a beat in ScreenplayTab when a project with a chapter is active"
+	)
+
+	ds.call(&"delete_project", pid)
+	ds.call(&"set_active_project", prev_active)
