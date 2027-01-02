@@ -3090,7 +3090,8 @@ func _on_ai_steer_toggled(pressed: bool) -> void:
 	)
 	_ai_steering_drawer.visible = pressed and not _current_beat.is_empty()
 	if _ai_steering_drawer.visible:
-		_refresh_steering_prompt_preview()
+		if _prompt_preview_edit.text.strip_edges().is_empty() or not _steering_prompt_edited:
+			_refresh_steering_prompt_preview()
 		FocusLifecycleCls.focus_control(_steering_note_edit)
 	else:
 		if _steering_debounce_timer != null:
@@ -3354,19 +3355,20 @@ func _start_ai_draft(use_edited_prompt: bool) -> void:
 		return
 	if DataStore.provider == "offline":
 		_flush_all_dirty()
-		var prompt_text: String = ""
-		if use_edited_prompt and not _prompt_preview_edit.text.strip_edges().is_empty():
-			prompt_text = _prompt_preview_edit.text
-		else:
-			prompt_text = _build_current_screenplay_prompt_text()
-			if _ai_steering_drawer.visible and not _steering_prompt_edited:
-				_loading_ui = true
-				_prompt_preview_edit.text = prompt_text
-				_loading_ui = false
+		if not _ai_steering_drawer.visible:
+			_ai_steer_toggle_btn.set_pressed_no_signal(true)
+			_ai_steering_drawer.visible = true
+		var preserve_preview: bool = (
+			(use_edited_prompt or _steering_prompt_edited)
+			and not _prompt_preview_edit.text.strip_edges().is_empty()
+		)
+		if not preserve_preview:
+			_refresh_steering_prompt_preview()
+		var prompt_text: String = _prompt_preview_edit.text
 		if prompt_text.strip_edges().is_empty():
 			return
 		DisplayServer.clipboard_set(prompt_text)
-		_set_status(Loc.t("status_prompt_copied_fmt") % prompt_text.length(), false)
+		_set_status(Loc.t("status_prompt_copied_fmt") % prompt_text.length(), false, true)
 		return
 	if not use_edited_prompt and not AIBackend.has_method(METHOD_AI_DRAFT):
 		_set_status("AI draft backend method not available yet", true)
@@ -3806,7 +3808,7 @@ func _on_fix_fountain_with_ai_pressed() -> void:
 		)
 		var assembled: String = _format_prompt_pair(prompts)
 		DisplayServer.clipboard_set(assembled)
-		_set_status(Loc.t("status_repair_prompt_copied_fmt") % assembled.length(), false)
+		_set_status(Loc.t("status_repair_prompt_copied_fmt") % assembled.length(), false, true)
 		return
 	AIBackend.stop_generation()
 	_ai_draft_active = true
