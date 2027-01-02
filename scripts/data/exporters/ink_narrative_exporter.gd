@@ -337,6 +337,7 @@ static func _append_beat_blocks(lines: Array[String], beat: Dictionary) -> void:
 
 ## Appends Ink diverts (`->`) or sticky branching choices (`+ [Label] -> target`) for links.
 static func _append_beat_transitions(lines: Array[String], beat: Dictionary) -> void:
+	_append_external_link_comments(lines, beat)
 	var links_var: Variant = beat.get("links")
 	var links: Array = links_var if links_var is Array else []
 	if links.is_empty():
@@ -414,6 +415,25 @@ static func _append_ink_divert(
 		if not note.is_empty():
 			lines.append("// @condition: %s" % note)
 	lines.append("-> %s" % target)
+
+
+## Appends sanitized Ink comments preserving cross-chapter links severed by chapter filtering.
+static func _append_external_link_comments(lines: Array[String], beat: Dictionary) -> void:
+	var ext_var: Variant = beat.get("external_links")
+	if not (ext_var is Array):
+		return
+	for item_var: Variant in (ext_var as Array):
+		if not (item_var is Dictionary):
+			continue
+		var ext_link: Dictionary = item_var
+		var lbl: String = _sanitize_comment(str(ext_link.get("label", "")))
+		var tgt_ch: String = _sanitize_tag(str(ext_link.get("target_chapter_id", "")))
+		var tgt_uid: String = _sanitize_tag(str(ext_link.get("target_beat_uid", "")))
+		var tgt_nid: String = _sanitize_tag(str(ext_link.get("target_node_id", "")))
+		var label_part: String = "%s -> " % lbl if not lbl.is_empty() else ""
+		lines.append(
+			"// EXTERNAL LINK: %s%s / %s (%s)" % [label_part, tgt_ch, tgt_uid, tgt_nid]
+		)
 
 
 ## Escapes Ink control sequences in spoken/narration lines.

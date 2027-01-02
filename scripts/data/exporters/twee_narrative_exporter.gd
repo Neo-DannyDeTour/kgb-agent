@@ -185,6 +185,9 @@ static func _append_beat_passage(
 	var fmeta_var: Variant = beat.get("framework_meta")
 	if fmeta_var is Dictionary and not (fmeta_var as Dictionary).is_empty():
 		meta["framework_meta"] = fmeta_var
+	var ext_meta_var: Variant = beat.get("external_links")
+	if ext_meta_var is Array and not (ext_meta_var as Array).is_empty():
+		meta["external_links"] = ext_meta_var
 	var meta_json: String = JSON.stringify(meta, "", true)
 	lines.append(":: %s [%s] %s" % [node_id, " ".join(tags), meta_json])
 	if not heading.is_empty():
@@ -316,11 +319,13 @@ static func _append_passage_body(lines: Array[String], beat: Dictionary) -> void
 			lines.append(_escape_twee_line(text))
 
 
-## Appends Twine `[[Label->target]]` links (with Harlowe guards or comments) for outgoing links.
+## Appends Twine `[[Label->target]]` links (with Harlowe guards/comments) and external link stubs.
 static func _append_passage_links(lines: Array[String], beat: Dictionary) -> void:
 	var links_var: Variant = beat.get("links")
 	var links: Array = links_var if links_var is Array else []
-	if links.is_empty():
+	var ext_var: Variant = beat.get("external_links")
+	var ext_links: Array = ext_var if ext_var is Array else []
+	if links.is_empty() and ext_links.is_empty():
 		return
 	lines.append("")
 	for link_var: Variant in links:
@@ -349,6 +354,18 @@ static func _append_passage_links(lines: Array[String], beat: Dictionary) -> voi
 			if not note.is_empty():
 				lines.append("<!-- @condition: %s -->" % note)
 		lines.append(link_markup)
+	for ext_item_var: Variant in ext_links:
+		if not (ext_item_var is Dictionary):
+			continue
+		var ext_link: Dictionary = ext_item_var
+		var lbl: String = _sanitize_html_comment(str(ext_link.get("label", "")))
+		var tgt_ch: String = _sanitize_html_comment(str(ext_link.get("target_chapter_id", "")))
+		var tgt_uid: String = _sanitize_html_comment(str(ext_link.get("target_beat_uid", "")))
+		var tgt_nid: String = _sanitize_html_comment(str(ext_link.get("target_node_id", "")))
+		var label_part: String = "%s -> " % lbl if not lbl.is_empty() else ""
+		lines.append(
+			"<!-- EXTERNAL LINK: %s%s / %s (%s) -->" % [label_part, tgt_ch, tgt_uid, tgt_nid]
+		)
 
 
 ## Escapes Twee 3 / Harlowe 3.3.9 control sequences in passage body lines.

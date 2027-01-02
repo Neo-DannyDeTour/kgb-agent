@@ -2160,6 +2160,7 @@ func _worker_export_screenplay_text(
 	var content: String = ""
 	var table_content: String = ""
 	var table_ext: String = ""
+	var diagnostics: Dictionary = {}
 	if is_engine:
 		var bundle: Dictionary = NarrativeExporterCls.export_project_bundle(
 			fmt, proj_copy, chapter_filter_id, use_lang, "csv"
@@ -2167,6 +2168,9 @@ func _worker_export_screenplay_text(
 		content = str(bundle.get("script_content", ""))
 		table_content = str(bundle.get("table_content", ""))
 		table_ext = str(bundle.get("table_ext", "strings.csv"))
+		var diag_var: Variant = bundle.get("diagnostics")
+		if diag_var is Dictionary:
+			diagnostics = diag_var
 	else:
 		match ext:
 			"fountain":
@@ -2199,24 +2203,32 @@ func _worker_export_screenplay_text(
 	else:
 		target_path = DataPathHelperCls.resolve_contained_export_path(target_dir, stem, ext)
 	if target_path.is_empty():
+		var err_payload: Dictionary = {
+			"ok": false, "path": "", "table_path": "", "ext": ext, "error": "Invalid export path"
+		}
+		if is_engine:
+			err_payload["diagnostics"] = diagnostics
 		call_deferred(
 			&"_finish_export_screenplay_text_async",
-			{"ok": false, "path": "", "table_path": "", "ext": ext, "error": "Invalid export path"},
+			err_payload,
 			on_complete,
 			task_ref
 		)
 		return
 	var file: FileAccess = FileAccess.open(target_path, FileAccess.WRITE)
 	if file == null:
+		var open_err_payload: Dictionary = {
+			"ok": false,
+			"path": "",
+			"table_path": "",
+			"ext": ext,
+			"error": "Failed to open export file"
+		}
+		if is_engine:
+			open_err_payload["diagnostics"] = diagnostics
 		call_deferred(
 			&"_finish_export_screenplay_text_async",
-			{
-				"ok": false,
-				"path": "",
-				"table_path": "",
-				"ext": ext,
-				"error": "Failed to open export file"
-			},
+			open_err_payload,
 			on_complete,
 			task_ref
 		)
@@ -2235,9 +2247,14 @@ func _worker_export_screenplay_text(
 			tfile.store_string(table_content)
 			tfile.close()
 			table_path = cand_table
+	var ok_payload: Dictionary = {
+		"ok": true, "path": target_path, "table_path": table_path, "ext": ext, "error": ""
+	}
+	if is_engine:
+		ok_payload["diagnostics"] = diagnostics
 	call_deferred(
 		&"_finish_export_screenplay_text_async",
-		{"ok": true, "path": target_path, "table_path": table_path, "ext": ext, "error": ""},
+		ok_payload,
 		on_complete,
 		task_ref
 	)

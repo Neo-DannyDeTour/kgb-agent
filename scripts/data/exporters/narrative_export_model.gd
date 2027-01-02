@@ -26,7 +26,8 @@ const PROPP_ARCHETYPE_KEYS: Array[String] = [
 static func build(
 	project: Dictionary,
 	chapter_filter_id: String = "",
-	lang: String = "en"
+	lang: String = "en",
+	linear_fallback_on_broken_links: bool = false
 ) -> Dictionary:
 	var use_lang: String = "ru" if lang == "ru" else "en"
 	var clean_filter: String = chapter_filter_id.strip_edges()
@@ -61,8 +62,22 @@ static func build(
 			var uids_var: Variant = ch_entry.get("beat_uids")
 			if uids_var is Array:
 				(uids_var as Array).append(str(built.get("beat_uid", "")))
-	_resolve_beat_links(beats_out, raw_links_by_idx)
+	var full_project_lookup: Dictionary = {}
+	if not clean_filter.is_empty():
+		full_project_lookup = _build_full_project_beat_lookup(project)
+	var diagnostics: Dictionary = _make_empty_diagnostics()
+	_resolve_beat_links(
+		beats_out,
+		raw_links_by_idx,
+		clean_filter,
+		full_project_lookup,
+		linear_fallback_on_broken_links,
+		diagnostics
+	)
 	_reconcile_beats_line_ids(project, beats_out)
+	var bible_out: Dictionary = _extract_bible(project)
+	_collect_entity_and_speaker_diagnostics(beats_out, bible_out, diagnostics)
+	_finalize_diagnostics(diagnostics)
 	return {
 		"schema_version": int(project.get("schema_version", 2)),
 		"export_schema_version": EXPORT_SCHEMA_VERSION,
@@ -77,9 +92,10 @@ static func build(
 			"updated_at": str(project.get("updated_at", "")),
 			"title_page": tp
 		},
-		"bible": _extract_bible(project),
+		"bible": bible_out,
 		"chapters": chapters_out,
-		"beats": beats_out
+		"beats": beats_out,
+		"diagnostics": diagnostics
 	}
 
 
@@ -363,23 +379,81 @@ static func _build_beat_entry(
 		"entity_tag_line": entity_tag_line,
 		"script_text": unified_body,
 		"blocks": parse_fountain_blocks(unified_body),
-		"links": []
+		"links": [],
+		"external_links": []
 	}
 	ProppArchetypeLinksCls.copy_framework_meta(raw_b, beat_entry)
 	return beat_entry
 
 
-## Resolves explicit cell links or falls back to linear next-beat flow.
-static func _resolve_beat_links(
-	beats_out: Array[Dictionary],
-	raw_links_by_idx: Array[Array]
-) -> void:
+## Creates an empty structured export diagnostics dictionary.
+static func _make_empty_diagnostics() -> Dictionary:
+	return {
+		"dropped_links": [] as Array[Dictionary],
+		"external_chapter_links": [] as Array[Dictionary],
+		"ambiguous_links": [] as Array[Dictionary],
+		"dangling_entity_ids": [] as Array[Dictionary],
+		"unresolved_speakers": [] as Array[Dictionary],
+		"dead_end_beats": [] as Array[Dictionary],
+		"summary": {
+			"dropped_links_count": 0,
+			"external_chapter_links_count": 0,
+			"ambiguous_links_count": 0,
+			"dangling_entity_ids_count": 0,
+			"unresolved_speakers_count": 0,
+			"dead_end_beats_count": 0,
+			"total_warnings": 0
+		},
+		"has_warnings": false
+	}
+
+
+## Builds lightweight full-project beat index lookup maps for cross-chapter target detection.
+static func _build_full_project_beat_lookup(project: Dictionary) -> Dictionary:
+	var all_raw: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(project, "")
+	var stubs: Array[Dictionary] = []
+	var used_node_ids: Dictionary = {}
+	for idx: int in range(all_raw.size()):
+		var raw_b: Dictionary = all_raw[idx]
+		var ch_id: String = str(raw_b.get("chapter_id", "")).strip_edges()
+		var ch_num: int = maxi(1, int(raw_b.get("chapter_num", 1)))
+		var ch_title: String = str(
+			raw_b.get("chapter_title", "Chapter %d" % ch_num)
+		).strip_edges()
+		var beat_uid: String = str(raw_b.get("beat_uid", "")).strip_edges()
+		if beat_uid.is_empty():
+			beat_uid = "b_idx_%d" % (idx + 1)
+		var seq_code: String = str(raw_b.get("seq_code", "")).strip_edges()
+		if seq_code.is_empty():
+			seq_code = ScreenplayModelCls.format_seq_code(
+				ch_num * ScreenplayModelCls.CHAPTER_SEQ_STRIDE + idx * 10
+			)
+		var base_node_id: String = make_beat_node_id(seq_code, beat_uid, idx)
+		var node_id: String = base_node_id
+		var suffix: int = 2
+		while used_node_ids.has(node_id):
+			node_id = "%s_%d" % [base_node_id, suffix]
+			suffix += 1
+		used_node_ids[node_id] = true
+		stubs.append({
+			"beat_uid": beat_uid,
+			"node_id": node_id,
+			"seq_code": seq_code,
+			"chapter_id": ch_id,
+			"chapter_num": ch_num,
+			"chapter_title": ch_title
+		})
+	return _build_beat_link_indices(stubs)
+
+
+## Builds lookup indices (`by_composite`, `by_uid`, `by_node`, `by_chapter_seq`, `by_seq_matches`).
+static func _build_beat_link_indices(beats: Array[Dictionary]) -> Dictionary:
 	var by_composite: Dictionary = {}
 	var by_uid: Dictionary = {}
 	var by_node: Dictionary = {}
 	var by_chapter_seq: Dictionary = {}
 	var by_seq_matches: Dictionary = {}
-	for b_dict: Dictionary in beats_out:
+	for b_dict: Dictionary in beats:
 		var ch_id: String = str(b_dict.get("chapter_id", "")).strip_edges()
 		var uid: String = str(b_dict.get("beat_uid", "")).strip_edges()
 		var nid: String = str(b_dict.get("node_id", "")).strip_edges()
@@ -411,29 +485,128 @@ static func _resolve_beat_links(
 			var seq_list: Array = seq_list_var if seq_list_var is Array else []
 			seq_list.append(b_dict)
 			by_seq_matches[seq] = seq_list
+	return {
+		"by_composite": by_composite,
+		"by_uid": by_uid,
+		"by_node": by_node,
+		"by_chapter_seq": by_chapter_seq,
+		"by_seq_matches": by_seq_matches
+	}
+
+
+## Resolves explicit cell links, records diagnostics, preserves external stubs, and handles fallback.
+static func _resolve_beat_links(
+	beats_out: Array[Dictionary],
+	raw_links_by_idx: Array[Array],
+	clean_filter: String = "",
+	full_project_lookup: Dictionary = {},
+	linear_fallback_on_broken_links: bool = false,
+	diagnostics: Dictionary = {}
+) -> void:
+	var scoped_lookup: Dictionary = _build_beat_link_indices(beats_out)
+	var dropped_var: Variant = diagnostics.get("dropped_links")
+	var dropped_links: Array = dropped_var if dropped_var is Array else []
+	var ext_diag_var: Variant = diagnostics.get("external_chapter_links")
+	var ext_diag: Array = ext_diag_var if ext_diag_var is Array else []
+	var ambig_var: Variant = diagnostics.get("ambiguous_links")
+	var ambig_links: Array = ambig_var if ambig_var is Array else []
+	var dead_var: Variant = diagnostics.get("dead_end_beats")
+	var dead_ends: Array = dead_var if dead_var is Array else []
 	for idx: int in range(beats_out.size()):
 		var cur: Dictionary = beats_out[idx]
+		var cur_ch_id: String = str(cur.get("chapter_id", "")).strip_edges()
+		var cur_uid: String = str(cur.get("beat_uid", "")).strip_edges()
+		var cur_seq: String = str(cur.get("seq_code", "")).strip_edges()
 		var raw_links: Array = raw_links_by_idx[idx]
 		var resolved: Array[Dictionary] = []
+		var external_links: Array[Dictionary] = []
 		if not raw_links.is_empty():
 			for link_var: Variant in raw_links:
 				if not (link_var is Dictionary):
 					continue
 				var link_d: Dictionary = link_var
 				var target_key: String = str(link_d.get("target", "")).strip_edges()
-				var target_b: Dictionary = _lookup_link_target(
-					target_key, str(cur.get("chapter_id", "")),
-					by_composite, by_uid, by_node, by_chapter_seq, by_seq_matches
-				)
-				if not target_b.is_empty():
+				var link_label: String = str(link_d.get("label", "")).strip_edges()
+				var link_cond: String = str(link_d.get("condition", "")).strip_edges()
+				var res: Dictionary = _lookup_link_status(target_key, cur_ch_id, scoped_lookup)
+				var status: String = str(res.get("status", "missing"))
+				if status == "resolved":
+					var target_b: Dictionary = res.get("beat", {})
 					resolved.append({
 						"target_beat_uid": str(target_b.get("beat_uid", "")),
 						"target_node_id": str(target_b.get("node_id", "")),
-						"label": str(link_d.get("label", "")).strip_edges(),
-						"condition": str(link_d.get("condition", "")).strip_edges(),
+						"label": link_label,
+						"condition": link_cond,
 						"is_implicit": false
 					})
-		if resolved.is_empty() and idx + 1 < beats_out.size():
+				elif status == "ambiguous":
+					ambig_links.append(_make_ambiguous_link_diag(
+						idx, cur_uid, cur_seq, cur_ch_id, target_key, link_label,
+						res.get("matches", [])
+					))
+				elif not clean_filter.is_empty() and not full_project_lookup.is_empty():
+					var full_res: Dictionary = _lookup_link_status(
+						target_key, cur_ch_id, full_project_lookup
+					)
+					var full_status: String = str(full_res.get("status", "missing"))
+					if full_status == "resolved":
+						var ext_b: Dictionary = full_res.get("beat", {})
+						var ext_ch_id: String = str(ext_b.get("chapter_id", "")).strip_edges()
+						var ext_uid: String = str(ext_b.get("beat_uid", "")).strip_edges()
+						var ext_nid: String = str(ext_b.get("node_id", "")).strip_edges()
+						var ext_seq: String = str(ext_b.get("seq_code", "")).strip_edges()
+						var ext_ch_title: String = str(
+							ext_b.get("chapter_title", "")
+						).strip_edges()
+						external_links.append({
+							"target": target_key,
+							"target_beat_uid": ext_uid,
+							"target_node_id": ext_nid,
+							"target_seq_code": ext_seq,
+							"target_chapter_id": ext_ch_id,
+							"target_chapter_title": ext_ch_title,
+							"label": link_label,
+							"condition": link_cond
+						})
+						ext_diag.append({
+							"beat_index": idx,
+							"beat_uid": cur_uid,
+							"seq_code": cur_seq,
+							"chapter_id": cur_ch_id,
+							"target": target_key,
+							"target_beat_uid": ext_uid,
+							"target_node_id": ext_nid,
+							"target_seq_code": ext_seq,
+							"target_chapter_id": ext_ch_id,
+							"label": link_label,
+							"reason": "external_chapter"
+						})
+					elif full_status == "ambiguous":
+						ambig_links.append(_make_ambiguous_link_diag(
+							idx, cur_uid, cur_seq, cur_ch_id, target_key, link_label,
+							full_res.get("matches", [])
+						))
+					else:
+						dropped_links.append({
+							"beat_index": idx,
+							"beat_uid": cur_uid,
+							"seq_code": cur_seq,
+							"chapter_id": cur_ch_id,
+							"target": target_key,
+							"label": link_label,
+							"reason": "empty_target" if target_key.is_empty() else "missing_target"
+						})
+				else:
+					dropped_links.append({
+						"beat_index": idx,
+						"beat_uid": cur_uid,
+						"seq_code": cur_seq,
+						"chapter_id": cur_ch_id,
+						"target": target_key,
+						"label": link_label,
+						"reason": "empty_target" if target_key.is_empty() else "missing_target"
+					})
+		if resolved.is_empty() and raw_links.is_empty() and idx + 1 < beats_out.size():
 			var next_b: Dictionary = beats_out[idx + 1]
 			resolved.append({
 				"target_beat_uid": str(next_b.get("beat_uid", "")),
@@ -442,11 +615,110 @@ static func _resolve_beat_links(
 				"condition": "",
 				"is_implicit": true
 			})
+		elif resolved.is_empty() and not raw_links.is_empty():
+			if linear_fallback_on_broken_links and idx + 1 < beats_out.size():
+				var fallback_b: Dictionary = beats_out[idx + 1]
+				resolved.append({
+					"target_beat_uid": str(fallback_b.get("beat_uid", "")),
+					"target_node_id": str(fallback_b.get("node_id", "")),
+					"label": "",
+					"condition": "",
+					"is_implicit": true,
+					"is_fallback": true
+				})
+			else:
+				dead_ends.append({
+					"beat_index": idx,
+					"beat_uid": cur_uid,
+					"seq_code": cur_seq,
+					"chapter_id": cur_ch_id,
+					"reason": (
+						"external_links_only" if not external_links.is_empty()
+						else "all_links_unresolved"
+					)
+				})
 		cur["links"] = resolved
+		cur["external_links"] = external_links
 
 
-## Looks up a target beat dictionary from a link reference string.
-## Resolves `seq_code` targets against the current chapter first before unambiguous global match.
+## Builds a deterministic diagnostic entry for an ambiguous link target.
+static func _make_ambiguous_link_diag(
+	beat_index: int,
+	beat_uid: String,
+	seq_code: String,
+	chapter_id: String,
+	target_key: String,
+	label: String,
+	matches_var: Variant
+) -> Dictionary:
+	var candidate_uids: Array[String] = []
+	if matches_var is Array:
+		for m_var: Variant in (matches_var as Array):
+			if m_var is Dictionary:
+				var cuid: String = str((m_var as Dictionary).get("beat_uid", "")).strip_edges()
+				if not cuid.is_empty() and not candidate_uids.has(cuid):
+					candidate_uids.append(cuid)
+	candidate_uids.sort()
+	return {
+		"beat_index": beat_index,
+		"beat_uid": beat_uid,
+		"seq_code": seq_code,
+		"chapter_id": chapter_id,
+		"target": target_key,
+		"label": label,
+		"candidate_beat_uids": candidate_uids,
+		"reason": "ambiguous_seq_code"
+	}
+
+
+## Resolves a link target key against lookup indices, returning `{status, beat, matches}`.
+## Prefers current-chapter `seq_code` before falling back to an unambiguous global `seq_code`.
+static func _lookup_link_status(
+	target_key: String,
+	cur_ch_id: String,
+	lookup: Dictionary
+) -> Dictionary:
+	var result: Dictionary = {"status": "missing", "beat": {}, "matches": []}
+	var clean: String = target_key.strip_edges()
+	if clean.is_empty():
+		return result
+	var by_composite: Dictionary = lookup.get("by_composite", {})
+	var by_uid: Dictionary = lookup.get("by_uid", {})
+	var by_node: Dictionary = lookup.get("by_node", {})
+	var by_chapter_seq: Dictionary = lookup.get("by_chapter_seq", {})
+	var by_seq_matches: Dictionary = lookup.get("by_seq_matches", {})
+	var local_key: String = "%s::%s" % [cur_ch_id, clean]
+	var lower_clean: String = clean.to_lower()
+	if by_composite.has(clean):
+		result = {"status": "resolved", "beat": by_composite[clean], "matches": []}
+	elif by_composite.has(local_key):
+		result = {"status": "resolved", "beat": by_composite[local_key], "matches": []}
+	elif by_uid.has(clean):
+		result = {"status": "resolved", "beat": by_uid[clean], "matches": []}
+	elif by_node.has(clean):
+		result = {"status": "resolved", "beat": by_node[clean], "matches": []}
+	elif by_node.has(lower_clean):
+		result = {"status": "resolved", "beat": by_node[lower_clean], "matches": []}
+	elif by_chapter_seq.has(local_key):
+		result = _resolve_seq_match_list(by_chapter_seq.get(local_key))
+	elif by_seq_matches.has(clean):
+		result = _resolve_seq_match_list(by_seq_matches.get(clean))
+	return result
+
+
+## Evaluates a seq_code candidate array as resolved (size 1) or ambiguous (size > 1).
+static func _resolve_seq_match_list(matches_var: Variant) -> Dictionary:
+	if not (matches_var is Array):
+		return {"status": "missing", "beat": {}, "matches": []}
+	var arr: Array = matches_var
+	if arr.size() == 1 and arr[0] is Dictionary:
+		return {"status": "resolved", "beat": arr[0], "matches": []}
+	if arr.size() > 1:
+		return {"status": "ambiguous", "beat": {}, "matches": arr}
+	return {"status": "missing", "beat": {}, "matches": []}
+
+
+## Looks up a target beat dictionary from a link reference string (backward-compatible helper).
 static func _lookup_link_target(
 	target_key: String,
 	cur_ch_id: String,
@@ -456,35 +728,194 @@ static func _lookup_link_target(
 	by_chapter_seq: Dictionary,
 	by_seq_matches: Dictionary
 ) -> Dictionary:
-	var found: Dictionary = {}
-	var clean: String = target_key.strip_edges()
-	if clean.is_empty():
-		return found
-	var local_key: String = "%s::%s" % [cur_ch_id, clean]
-	var lower_clean: String = clean.to_lower()
-	if by_composite.has(clean):
-		found = by_composite[clean]
-	elif by_composite.has(local_key):
-		found = by_composite[local_key]
-	elif by_uid.has(clean):
-		found = by_uid[clean]
-	elif by_node.has(clean):
-		found = by_node[clean]
-	elif by_node.has(lower_clean):
-		found = by_node[lower_clean]
-	elif by_chapter_seq.has(local_key):
-		var local_matches_var: Variant = by_chapter_seq.get(local_key)
-		if local_matches_var is Array and (local_matches_var as Array).size() == 1:
-			var first_local: Variant = (local_matches_var as Array)[0]
-			if first_local is Dictionary:
-				found = first_local
-	elif by_seq_matches.has(clean):
-		var global_matches_var: Variant = by_seq_matches.get(clean)
-		if global_matches_var is Array and (global_matches_var as Array).size() == 1:
-			var first_global: Variant = (global_matches_var as Array)[0]
-			if first_global is Dictionary:
-				found = first_global
-	return found
+	var res: Dictionary = _lookup_link_status(target_key, cur_ch_id, {
+		"by_composite": by_composite,
+		"by_uid": by_uid,
+		"by_node": by_node,
+		"by_chapter_seq": by_chapter_seq,
+		"by_seq_matches": by_seq_matches
+	})
+	var found_var: Variant = res.get("beat")
+	return found_var if found_var is Dictionary else {}
+
+
+## Builds a case-insensitive speaker cue map (`lowercased name/slug/alias -> entity_id`).
+static func build_character_cue_map(entities: Array[Dictionary]) -> Dictionary:
+	var cue_map: Dictionary = {}
+	for ent: Dictionary in entities:
+		if str(ent.get("type", "")).strip_edges().to_lower() != "character":
+			continue
+		var eid: String = str(ent.get("id", "")).strip_edges()
+		if eid.is_empty():
+			continue
+		var keys: Array[String] = [
+			str(ent.get("display_name", "")).strip_edges().to_lower(),
+			str(ent.get("slug", "")).strip_edges().to_lower()
+		]
+		var aliases_var: Variant = ent.get("aliases")
+		if aliases_var is Array:
+			for al_var: Variant in (aliases_var as Array):
+				keys.append(str(al_var).strip_edges().to_lower())
+		for key: String in keys:
+			if not key.is_empty() and not cue_map.has(key):
+				cue_map[key] = eid
+	return cue_map
+
+
+## Looks up a lowercased Fountain speaker cue (exact or without trailing `(V.O.)` extension).
+static func lookup_speaker_cue(cue: String, char_cue_map: Dictionary) -> String:
+	var clean_cue: String = cue.strip_edges().to_lower()
+	if clean_cue.is_empty():
+		return ""
+	if char_cue_map.has(clean_cue):
+		return str(char_cue_map.get(clean_cue, ""))
+	var paren_idx: int = clean_cue.find("(")
+	if paren_idx > 0 and clean_cue.ends_with(")"):
+		var base_cue: String = clean_cue.substr(0, paren_idx).strip_edges()
+		if char_cue_map.has(base_cue):
+			return str(char_cue_map.get(base_cue, ""))
+	return ""
+
+
+## Collects dangling entity IDs and unresolved dialogue speaker cues across all scoped beats.
+static func _collect_entity_and_speaker_diagnostics(
+	beats_out: Array[Dictionary],
+	bible_out: Dictionary,
+	diagnostics: Dictionary
+) -> void:
+	var entities: Array[Dictionary] = []
+	var ents_var: Variant = bible_out.get("entities")
+	if ents_var is Array:
+		for item_var: Variant in (ents_var as Array):
+			if item_var is Dictionary:
+				entities.append(item_var as Dictionary)
+	var entity_map: Dictionary = {}
+	for ent: Dictionary in entities:
+		var eid: String = str(ent.get("id", "")).strip_edges()
+		if not eid.is_empty():
+			entity_map[eid] = ent
+	var char_cue_map: Dictionary = build_character_cue_map(entities)
+	var dangling_var: Variant = diagnostics.get("dangling_entity_ids")
+	var dangling_out: Array = dangling_var if dangling_var is Array else []
+	var speakers_var: Variant = diagnostics.get("unresolved_speakers")
+	var speakers_out: Array = speakers_var if speakers_var is Array else []
+	for idx: int in range(beats_out.size()):
+		var beat: Dictionary = beats_out[idx]
+		var beat_uid: String = str(beat.get("beat_uid", "")).strip_edges()
+		var seq_code: String = str(beat.get("seq_code", "")).strip_edges()
+		var ch_id: String = str(beat.get("chapter_id", "")).strip_edges()
+		var beat_dangling: Array = []
+		var resolved_ents: Array[Dictionary] = resolve_beat_entities(
+			beat, entity_map, beat_dangling
+		)
+		for d_var: Variant in beat_dangling:
+			if d_var is Dictionary:
+				var d: Dictionary = d_var
+				dangling_out.append({
+					"beat_index": idx,
+					"beat_uid": beat_uid,
+					"seq_code": seq_code,
+					"chapter_id": ch_id,
+					"tag_key": str(d.get("tag_key", "")),
+					"entity_id": str(d.get("entity_id", ""))
+				})
+		var first_cue: String = _extract_first_dialogue_cue(beat)
+		if not first_cue.is_empty():
+			var matched_eid: String = lookup_speaker_cue(first_cue, char_cue_map)
+			if matched_eid.is_empty():
+				var tagged_char_count: int = 0
+				for ent: Dictionary in resolved_ents:
+					if str(ent.get("type", "")).strip_edges().to_lower() == "character":
+						tagged_char_count += 1
+				if tagged_char_count != 1:
+					speakers_out.append({
+						"beat_index": idx,
+						"beat_uid": beat_uid,
+						"seq_code": seq_code,
+						"chapter_id": ch_id,
+						"speaker_cue": first_cue,
+						"reason": "unmatched_speaker_cue"
+					})
+
+
+## Returns the first dialogue block speaker cue on `beat`, or empty string if none.
+static func _extract_first_dialogue_cue(beat: Dictionary) -> String:
+	var blocks_var: Variant = beat.get("blocks")
+	if not (blocks_var is Array):
+		return ""
+	for blk_var: Variant in (blocks_var as Array):
+		if not (blk_var is Dictionary):
+			continue
+		var blk: Dictionary = blk_var
+		if str(blk.get("type", "")) == "dialogue":
+			return str(blk.get("character", "")).strip_edges()
+	return ""
+
+
+## Sorts all diagnostic arrays deterministically and computes summary totals.
+static func _finalize_diagnostics(diagnostics: Dictionary) -> void:
+	var link_sort: Callable = func(a: Dictionary, b: Dictionary) -> bool:
+		var ai: int = int(a.get("beat_index", 0))
+		var bi: int = int(b.get("beat_index", 0))
+		if ai != bi:
+			return ai < bi
+		var at: String = str(a.get("target", ""))
+		var bt: String = str(b.get("target", ""))
+		if at != bt:
+			return at < bt
+		return str(a.get("label", "")) < str(b.get("label", ""))
+	for key: String in ["dropped_links", "external_chapter_links", "ambiguous_links"]:
+		var arr_var: Variant = diagnostics.get(key)
+		if arr_var is Array:
+			(arr_var as Array).sort_custom(link_sort)
+	var dang_var: Variant = diagnostics.get("dangling_entity_ids")
+	if dang_var is Array:
+		(dang_var as Array).sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			var ai: int = int(a.get("beat_index", 0))
+			var bi: int = int(b.get("beat_index", 0))
+			if ai != bi:
+				return ai < bi
+			var ae: String = str(a.get("entity_id", ""))
+			var be: String = str(b.get("entity_id", ""))
+			if ae != be:
+				return ae < be
+			return str(a.get("tag_key", "")) < str(b.get("tag_key", ""))
+		)
+	var spk_var: Variant = diagnostics.get("unresolved_speakers")
+	if spk_var is Array:
+		(spk_var as Array).sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			var ai: int = int(a.get("beat_index", 0))
+			var bi: int = int(b.get("beat_index", 0))
+			if ai != bi:
+				return ai < bi
+			return str(a.get("speaker_cue", "")) < str(b.get("speaker_cue", ""))
+		)
+	var dead_var: Variant = diagnostics.get("dead_end_beats")
+	if dead_var is Array:
+		(dead_var as Array).sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			var ai: int = int(a.get("beat_index", 0))
+			var bi: int = int(b.get("beat_index", 0))
+			if ai != bi:
+				return ai < bi
+			return str(a.get("beat_uid", "")) < str(b.get("beat_uid", ""))
+		)
+	var c_drop: int = (diagnostics.get("dropped_links", []) as Array).size()
+	var c_ext: int = (diagnostics.get("external_chapter_links", []) as Array).size()
+	var c_amb: int = (diagnostics.get("ambiguous_links", []) as Array).size()
+	var c_dang: int = (diagnostics.get("dangling_entity_ids", []) as Array).size()
+	var c_spk: int = (diagnostics.get("unresolved_speakers", []) as Array).size()
+	var c_dead: int = (diagnostics.get("dead_end_beats", []) as Array).size()
+	var total: int = c_drop + c_ext + c_amb + c_dang + c_spk + c_dead
+	diagnostics["summary"] = {
+		"dropped_links_count": c_drop,
+		"external_chapter_links_count": c_ext,
+		"ambiguous_links_count": c_amb,
+		"dangling_entity_ids_count": c_dang,
+		"unresolved_speakers_count": c_spk,
+		"dead_end_beats_count": c_dead,
+		"total_warnings": total
+	}
+	diagnostics["has_warnings"] = total > 0
 
 
 ## Collects normalized chapter metadata filtered by optional `chapter_filter_id`.
@@ -615,10 +1046,11 @@ static func build_entity_map(model: Dictionary) -> Dictionary:
 	return out
 
 
-## Resolves tagged entities on `beat` in canonical type order, skipping dangling IDs.
+## Resolves tagged entities on `beat` in canonical type order, optionally recording dangling IDs.
 static func resolve_beat_entities(
 	beat: Dictionary,
-	entity_map: Dictionary
+	entity_map: Dictionary,
+	dangling_ids_out: Array = []
 ) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var tags_var: Variant = beat.get("entity_tags")
@@ -626,13 +1058,19 @@ static func resolve_beat_entities(
 		return out
 	var tags: Dictionary = tags_var
 	var seen: Dictionary = {}
+	var seen_dangling: Dictionary = {}
 	for key: String in EntityRegistryCls.TAG_KEYS:
 		var ids_var: Variant = tags.get(key)
 		if not (ids_var is Array):
 			continue
 		for id_var: Variant in (ids_var as Array):
 			var eid: String = str(id_var).strip_edges()
-			if eid.is_empty() or seen.has(eid) or not entity_map.has(eid):
+			if eid.is_empty() or seen.has(eid):
+				continue
+			if not entity_map.has(eid):
+				if not seen_dangling.has(eid):
+					seen_dangling[eid] = true
+					dangling_ids_out.append({"tag_key": key, "entity_id": eid})
 				continue
 			var ent_var: Variant = entity_map.get(eid)
 			if ent_var is Dictionary:

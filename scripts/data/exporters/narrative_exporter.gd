@@ -9,11 +9,13 @@ const FMT_YARN: String = "yarn"
 const FMT_TWEE: String = "twee"
 const FMT_ARTICY: String = "articy"
 
-## Preloaded format emitter classes.
+## Preloaded canonical model, analytics, localization, and format emitter classes.
 const NarrativeExportModelCls = preload("res://scripts/data/exporters/narrative_export_model.gd")
 const LocalizationTableExporterCls = preload(
 	"res://scripts/data/exporters/localization_table_exporter.gd"
 )
+const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
+const PacingAnalyticsCls = preload("res://scripts/data/pacing_analytics.gd")
 const JsonExporterCls = preload("res://scripts/data/exporters/json_narrative_exporter.gd")
 const InkExporterCls = preload("res://scripts/data/exporters/ink_narrative_exporter.gd")
 const YarnExporterCls = preload("res://scripts/data/exporters/yarn_narrative_exporter.gd")
@@ -114,21 +116,57 @@ static func export_project(
 			return ""
 
 
-## Exports `project` as a multi-file bundle containing the engine script and companion string table.
+## Validates `project` for engine export and returns deterministic diagnostics + branching health.
+static func validate_project_for_export(
+	project: Dictionary,
+	chapter_filter_id: String = "",
+	lang: String = "en",
+	linear_fallback_on_broken_links: bool = false
+) -> Dictionary:
+	var model: Dictionary = NarrativeExportModelCls.build(
+		project, chapter_filter_id, lang, linear_fallback_on_broken_links
+	)
+	return _build_validation_report(project, model, chapter_filter_id)
+
+
+## Exports `project` to `fmt_id` and returns `{content: String, diagnostics: Dictionary}`.
+static func export_project_with_diagnostics(
+	fmt_id: String,
+	project: Dictionary,
+	chapter_filter_id: String = "",
+	lang: String = "en",
+	linear_fallback_on_broken_links: bool = false
+) -> Dictionary:
+	var model: Dictionary = NarrativeExportModelCls.build(
+		project, chapter_filter_id, lang, linear_fallback_on_broken_links
+	)
+	var content: String = _export_model(fmt_id, model)
+	var diagnostics: Dictionary = _build_validation_report(project, model, chapter_filter_id)
+	return {
+		"content": content,
+		"diagnostics": diagnostics
+	}
+
+
+## Exports `project` as a multi-file bundle containing the engine script, string table, and diagnostics.
 static func export_project_bundle(
 	fmt_id: String,
 	project: Dictionary,
 	chapter_filter_id: String = "",
 	lang: String = "en",
-	table_format: String = LocalizationTableExporterCls.FMT_CSV
+	table_format: String = LocalizationTableExporterCls.FMT_CSV,
+	linear_fallback_on_broken_links: bool = false
 ) -> Dictionary:
 	if not is_supported_format(fmt_id):
 		return {}
-	var model: Dictionary = NarrativeExportModelCls.build(project, chapter_filter_id, lang)
-	var script_content: String = _export_model_for_format(fmt_id, model)
+	var model: Dictionary = NarrativeExportModelCls.build(
+		project, chapter_filter_id, lang, linear_fallback_on_broken_links
+	)
+	var script_content: String = _export_model(fmt_id, model)
 	var norm_table_fmt: String = LocalizationTableExporterCls.normalize_format(table_format)
 	var table_content: String = LocalizationTableExporterCls.export_table(model, norm_table_fmt)
 	var rows: Array[Dictionary] = LocalizationTableExporterCls.collect_rows(model)
+	var diagnostics: Dictionary = _build_validation_report(project, model, chapter_filter_id)
 	return {
 		"format": fmt_id,
 		"script_ext": get_format_extension(fmt_id),
@@ -137,7 +175,8 @@ static func export_project_bundle(
 		"table_ext": LocalizationTableExporterCls.get_table_extension(norm_table_fmt),
 		"table_content": table_content,
 		"locale": str(model.get("language", "en")),
-		"line_count": rows.size()
+		"line_count": rows.size(),
+		"diagnostics": diagnostics
 	}
 
 
@@ -152,8 +191,8 @@ static func export_localization_table(
 	return LocalizationTableExporterCls.export_table(model, table_format)
 
 
-## Dispatches an already-built `NarrativeExportModel` to the requested engine format emitter.
-static func _export_model_for_format(fmt_id: String, model: Dictionary) -> String:
+## Dispatches export of a pre-built canonical `NarrativeExportModel` dictionary to `fmt_id`.
+static func _export_model(fmt_id: String, model: Dictionary) -> String:
 	match fmt_id:
 		FMT_JSON:
 			return JsonExporterCls.export_model(model)
@@ -167,3 +206,20 @@ static func _export_model_for_format(fmt_id: String, model: Dictionary) -> Strin
 			return ArticyExporterCls.export_model(model)
 		_:
 			return ""
+
+
+## Combines canonical model diagnostics with `PacingAnalytics._compute_branching_health`.
+static func _build_validation_report(
+	project: Dictionary,
+	model: Dictionary,
+	chapter_filter_id: String
+) -> Dictionary:
+	var diag_var: Variant = model.get("diagnostics")
+	var diag: Dictionary = (
+		(diag_var as Dictionary).duplicate(true) if diag_var is Dictionary else {}
+	)
+	var scoped_beats: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(
+		project, chapter_filter_id.strip_edges()
+	)
+	diag["branching_health"] = PacingAnalyticsCls._compute_branching_health(scoped_beats)
+	return diag

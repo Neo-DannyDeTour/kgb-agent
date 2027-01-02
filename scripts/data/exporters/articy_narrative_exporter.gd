@@ -657,24 +657,30 @@ static func _build_beat_dialogue_object(
 	var fmeta_var: Variant = beat.get("framework_meta")
 	if fmeta_var is Dictionary and not (fmeta_var as Dictionary).is_empty():
 		kgb_beat["FrameworkMeta"] = fmeta_var
+	var ext_conns: Array[Dictionary] = _build_external_connections(beat)
+	if not ext_conns.is_empty():
+		kgb_beat["ExternalConnections"] = ext_conns
+	var dlg_props: Dictionary = {
+		"TechnicalName": nid,
+		"Id": obj_id,
+		"Parent": parent_id,
+		"LocaID": primary_loca_id,
+		"Lines": loca_lines,
+		"DisplayName": str(beat.get("heading", nid)),
+		"Text": summary_text,
+		"ExternalId": str(beat.get("beat_uid", "")),
+		"InputPins": [
+			{"Id": in_pin_id, "Owner": obj_id, "Text": "", "Connections": in_conns}
+		],
+		"OutputPins": [
+			{"Id": out_pin_id, "Owner": obj_id, "Text": "", "Connections": out_conns}
+		]
+	}
+	if not ext_conns.is_empty():
+		dlg_props["ExternalConnections"] = ext_conns
 	return {
 		"Type": "Dialogue",
-		"Properties": {
-			"TechnicalName": nid,
-			"Id": obj_id,
-			"Parent": parent_id,
-			"LocaID": primary_loca_id,
-			"Lines": loca_lines,
-			"DisplayName": str(beat.get("heading", nid)),
-			"Text": summary_text,
-			"ExternalId": str(beat.get("beat_uid", "")),
-			"InputPins": [
-				{"Id": in_pin_id, "Owner": obj_id, "Text": "", "Connections": in_conns}
-			],
-			"OutputPins": [
-				{"Id": out_pin_id, "Owner": obj_id, "Text": "", "Connections": out_conns}
-			]
-		},
+		"Properties": dlg_props,
 		"Template": {
 			"KgbBeat": kgb_beat
 		}
@@ -840,6 +846,26 @@ static func _resolve_turn_speaker(
 	return NULL_OBJECT_ID
 
 
+## Builds structured external-connection stub records for cross-chapter links outside scope.
+static func _build_external_connections(beat: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var ext_var: Variant = beat.get("external_links")
+	if not (ext_var is Array):
+		return out
+	for item_var: Variant in (ext_var as Array):
+		if not (item_var is Dictionary):
+			continue
+		var ext_link: Dictionary = item_var
+		out.append({
+			"Label": str(ext_link.get("label", "")),
+			"Target": str(ext_link.get("target", "")),
+			"TargetBeatUid": str(ext_link.get("target_beat_uid", "")),
+			"TargetNodeId": str(ext_link.get("target_node_id", "")),
+			"TargetChapterId": str(ext_link.get("target_chapter_id", ""))
+		})
+	return out
+
+
 ## Resolves tagged entities on `beat` into deduplicated articy hexadecimal IDs.
 static func _resolve_beat_entity_refs(
 	beat: Dictionary,
@@ -858,16 +884,7 @@ static func _resolve_beat_entity_refs(
 
 ## Looks up a lowercased Fountain speaker cue (exact or without trailing `(V.O.)` extension).
 static func _lookup_speaker_cue(cue: String, char_cue_map: Dictionary) -> String:
-	if cue.is_empty():
-		return ""
-	if char_cue_map.has(cue):
-		return str(char_cue_map.get(cue, ""))
-	var paren_idx: int = cue.find("(")
-	if paren_idx > 0 and cue.ends_with(")"):
-		var base_cue: String = cue.substr(0, paren_idx).strip_edges()
-		if char_cue_map.has(base_cue):
-			return str(char_cue_map.get(base_cue, ""))
-	return ""
+	return NarrativeExportModelCls.lookup_speaker_cue(cue, char_cue_map)
 
 
 ## Builds `ObjectDefinitions` with declared `Template` and `Feature` property schemas.

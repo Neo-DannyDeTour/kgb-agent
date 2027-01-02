@@ -94,6 +94,7 @@ const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 ## Post-generation extractor and review dialog preloads for imported script entity sync.
 const PostGenExtractorCls = preload("res://scripts/data/post_gen_extractor.gd")
 const PostGenReviewDialogCls = preload("res://scripts/ui/post_gen_review_dialog.gd")
+const ExportValidationDialogCls = preload("res://scripts/ui/export_validation_dialog.gd")
 const StarterProjectLoaderCls = preload("res://scripts/data/starter_project_loader.gd")
 const ProjectTemplatesCls = preload("res://scripts/data/project_templates.gd")
 const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
@@ -109,6 +110,8 @@ var _pending_rename_id: String = ""
 var _suppress_preset_sync: bool = false
 var _templates_cache: Array[Dictionary] = []
 var _review_dialog: PostGenReviewDialogCls = null
+var _export_validation_dialog: ExportValidationDialogCls = null
+var _pending_engine_export: Dictionary = {}
 var _pending_import_project_id: String = ""
 var _pending_import_project: Dictionary = {}
 var _pending_import_proposals: Dictionary = {}
@@ -339,6 +342,10 @@ func _ready() -> void:
 	add_child(_review_dialog)
 	_review_dialog.sync_confirmed.connect(_on_import_sync_confirmed)
 	_review_dialog.canceled.connect(_on_import_sync_canceled)
+	_export_validation_dialog = ExportValidationDialogCls.new()
+	add_child(_export_validation_dialog)
+	_export_validation_dialog.confirmed.connect(_on_engine_export_validation_confirmed)
+	_export_validation_dialog.canceled.connect(_on_engine_export_validation_canceled)
 	_search_edit.text_changed.connect(_on_search_changed)
 	_rename_dialog.confirmed.connect(_on_rename_confirmed)
 	FormSubmitHelperCls.bind_submit(_rename_edit, _on_rename_edit_submitted)
@@ -463,6 +470,8 @@ func _apply_localization() -> void:
 	_export_dialog.title = Loc.t("export_project_json_title")
 	if _review_dialog != null:
 		_review_dialog.apply_localization()
+	if _export_validation_dialog != null:
+		_export_validation_dialog.apply_localization()
 
 
 ## Populates the Project Template dropdown from the bilingual catalog while keeping `keep_id`.
@@ -1175,6 +1184,38 @@ func _on_export_engine_selected(id: int, proj_id: String) -> void:
 	var proj: Dictionary = DataStore.load_project(proj_id)
 	if proj.is_empty():
 		return
+	if is_instance_valid(_export_validation_dialog):
+		var diag: Dictionary = NarrativeExporterCls.validate_project_for_export(
+			proj, "", DataStore.language
+		)
+		if bool(diag.get("has_warnings", false)):
+			_pending_engine_export = {"fmt_id": fmt_id, "proj_id": proj_id}
+			_export_validation_dialog.open_for_diagnostics(diag, _search_edit)
+			return
+	_execute_engine_export(fmt_id, proj_id, proj)
+
+
+## Executes the deferred engine export after the writer confirms pre-export warnings.
+func _on_engine_export_validation_confirmed() -> void:
+	var pending: Dictionary = _pending_engine_export.duplicate(true)
+	_pending_engine_export = {}
+	var fmt_id: String = str(pending.get("fmt_id", ""))
+	var proj_id: String = str(pending.get("proj_id", ""))
+	if fmt_id.is_empty() or proj_id.is_empty():
+		return
+	var proj: Dictionary = DataStore.load_project(proj_id)
+	if proj.is_empty():
+		return
+	_execute_engine_export(fmt_id, proj_id, proj)
+
+
+## Clears deferred engine export state when the writer cancels pre-export warnings.
+func _on_engine_export_validation_canceled() -> void:
+	_pending_engine_export = {}
+
+
+## Serializes and saves `proj` to the requested game-engine format bundle and updates status text.
+func _execute_engine_export(fmt_id: String, proj_id: String, proj: Dictionary) -> void:
 	var bundle: Dictionary = NarrativeExporterCls.export_project_bundle(
 		fmt_id, proj, "", DataStore.language, "csv"
 	)
