@@ -365,27 +365,20 @@ static func parse_endpoint_url(raw_url: String) -> Dictionary:
 		return _invalid_endpoint("Ollama server URL is empty.")
 	var candidate: String = cleaned
 	if not candidate.contains("://"):
-		if candidate.begins_with(":"):
+		if candidate == "::" or candidate.begins_with("::/"):
+			candidate = "http://" + candidate
+		elif candidate.begins_with(":"):
 			candidate = "http://%s%s" % [HOST, candidate]
 		else:
 			candidate = "http://" + candidate
-			var slash_idx: int = candidate.find("/", 7)
-			var authority: String = (
-				candidate.substr(7, slash_idx - 7) if slash_idx >= 0 else candidate.substr(7)
-			)
-			var path_part: String = candidate.substr(slash_idx) if slash_idx >= 0 else ""
-			var low_auth: String = authority.to_lower()
-			if low_auth == "localhost" or low_auth == "127.0.0.1" or low_auth == "[::1]":
-				candidate = "http://%s:%d%s" % [authority, PORT, path_part]
-	elif candidate.to_lower().begins_with("http://"):
+	if candidate.to_lower().begins_with("http://"):
 		var slash_idx: int = candidate.find("/", 7)
 		var authority: String = (
 			candidate.substr(7, slash_idx - 7) if slash_idx >= 0 else candidate.substr(7)
 		)
 		var path_part: String = candidate.substr(slash_idx) if slash_idx >= 0 else ""
-		var low_auth: String = authority.to_lower()
-		if low_auth == "localhost" or low_auth == "127.0.0.1" or low_auth == "[::1]":
-			candidate = "http://%s:%d%s" % [authority, PORT, path_part]
+		var normalized_auth: String = _normalize_http_authority(authority)
+		candidate = "http://%s%s" % [normalized_auth, path_part]
 
 	var parsed: Dictionary = OpenAIClientCls.parse_base_url(candidate)
 	var host: String = str(parsed.get("host", ""))
@@ -401,6 +394,23 @@ static func parse_endpoint_url(raw_url: String) -> Dictionary:
 		"is_loopback": OpenAIClientCls.is_loopback_host(host),
 		"error": ""
 	}
+
+
+## Maps wildcard bind hosts (`0.0.0.0`, `::`, `[::]`) and portless loopback hosts to local targets.
+static func _normalize_http_authority(authority: String) -> String:
+	var low_auth: String = authority.to_lower()
+	var normalized: String = authority
+	if low_auth == "0.0.0.0":
+		normalized = "%s:%d" % [HOST, PORT]
+	elif low_auth.begins_with("0.0.0.0:"):
+		normalized = HOST + authority.substr(7)
+	elif low_auth == "::" or low_auth == "[::]":
+		normalized = "[::1]:%d" % PORT
+	elif low_auth.begins_with("[::]:"):
+		normalized = "[::1]" + authority.substr(4)
+	elif low_auth == "localhost" or low_auth == "127.0.0.1" or low_auth == "[::1]":
+		normalized = "%s:%d" % [authority, PORT]
+	return normalized
 
 
 ## Returns a standardized invalid endpoint dictionary.

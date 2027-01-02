@@ -186,6 +186,14 @@ static func test_openai_url_and_redirects(ai_backend: Node, check_fn: Callable) 
 			and str(oll_tls.get("base_path", "")) == "/proxy",
 			"OllamaClient.parse_endpoint_url accepts remote https:// with base_path"
 		)
+		var oai_res: Resource = ResourceLoader.load("res://scripts/ai/openai_client.gd")
+		var oai_gd: GDScript = oai_res as GDScript
+		check_fn.call(
+			oai_gd != null
+			and not bool(oai_gd.call(&"is_loopback_host", "0.0.0.0"))
+			and not bool(oai_gd.call(&"is_loopback_host", "::")),
+			"OpenAIClient.is_loopback_host keeps wildcard bind hosts rejected for remote HTTP"
+		)
 
 	var claude_node: Node = ai_backend.get(&"claude") as Node
 	var claude_http: HTTPRequest = (
