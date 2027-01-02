@@ -1055,6 +1055,7 @@ func _on_import_preview_canceled() -> void:
 
 ## Prompts an OS-native save dialog to export a project as portable JSON.
 func _on_export_json_pressed(proj_id: String) -> void:
+	DataStore.flush_pending_edits_for_project(proj_id)
 	var proj: Dictionary = DataStore.load_project(proj_id)
 	if proj.is_empty():
 		return
@@ -1073,6 +1074,7 @@ func _on_export_json_pressed(proj_id: String) -> void:
 
 ## Prompts an OS-native save dialog to export a project as a One-Page GDD Markdown file.
 func _on_export_gdd_pressed(proj_id: String) -> void:
+	DataStore.flush_pending_edits_for_project(proj_id)
 	var proj: Dictionary = DataStore.load_project(proj_id)
 	if proj.is_empty():
 		return
@@ -1169,6 +1171,7 @@ func _on_export_engine_selected(id: int, proj_id: String) -> void:
 	var fmt_id: String = NarrativeExporterCls.get_format_id_by_index(id)
 	if fmt_id.is_empty():
 		return
+	DataStore.flush_pending_edits_for_project(proj_id)
 	var proj: Dictionary = DataStore.load_project(proj_id)
 	if proj.is_empty():
 		return
@@ -1213,6 +1216,7 @@ func _on_export_bundle_pressed(proj_id: String) -> void:
 	if _bundle_op_busy:
 		_status_label.text = Loc.t("status_bundle_busy")
 		return
+	DataStore.flush_pending_edits_for_project(proj_id)
 	var proj: Dictionary = DataStore.load_project(proj_id)
 	if proj.is_empty():
 		return
@@ -1247,6 +1251,7 @@ func _on_export_bundle_completed(res: Dictionary) -> void:
 
 ## Exports an existing project's structured screenplay data as JSON or CSV.
 func _on_export_structured_pressed(proj_id: String, fmt: String) -> void:
+	DataStore.flush_pending_edits_for_project(proj_id)
 	var proj: Dictionary = DataStore.load_project(proj_id)
 	if proj.is_empty():
 		return

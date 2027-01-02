@@ -265,9 +265,10 @@ func _exit_tree() -> void:
 		Events.update_check_completed.disconnect(_on_update_check_completed)
 
 
-## Flushes split divider ratio on shutdown and reapplies scaling on DPI/screen changes.
+## Flushes pending edits and split divider ratio on shutdown and reapplies scaling on DPI/screen changes.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		Events.flush_pending_edits_requested.emit()
 		_flush_pending_split_ratio()
 	elif what == NOTIFICATION_WM_DPI_CHANGE:
 		if is_node_ready():

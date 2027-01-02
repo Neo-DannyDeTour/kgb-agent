@@ -234,8 +234,13 @@ func _ready() -> void:
 	_switch_stage(0, false)
 	_status_label.text = Loc.t("status_ready")
 	BeatMatrixCellCls.set_kb_drag_payload_listener(_on_kb_drag_payload_changed)
-## Disconnects all global [Events] signals when leaving the scene tree.
+## Flushes pending edits before application window shutdown.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_flush_pending_edits()
+## Flushes pending edits and disconnects all global [Events] signals when leaving the scene tree.
 func _exit_tree() -> void:
+	_flush_pending_edits()
 	BeatMatrixCellCls.clear_kb_drag_payload_listener(_on_kb_drag_payload_changed)
 	if _story_edit_timer != null:
 		_story_edit_timer.stop()
@@ -2537,6 +2542,10 @@ func _restore_story_stream_snapshot() -> void:
 		_has_stream_snapshot = false
 		_story_stream_snapshot = ""
 		_run_story_diagnostics()
+
+## Alias forwarding external edit-flush calls to `_flush_all_pending_edits`.
+func _flush_pending_edits() -> void:
+	_flush_all_pending_edits()
 
 ## Flushes pending Stage 2/3 edits when hidden, or reloads deferred structure when shown.
 func _on_visibility_changed() -> void:
