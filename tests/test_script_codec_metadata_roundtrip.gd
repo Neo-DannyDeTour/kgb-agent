@@ -415,8 +415,10 @@ func _test_fdx_stripped_metadata_and_no_synopsis_duplication() -> void:
 		and str(bs.get(k0, "")).contains("INT. DOCK - NIGHT")
 		and not str(bs.get(k0, "")).contains("Short card synopsis only.")
 		and ScreenplayModelCls.extract_beat_ids(b0) == [4]
-		and ((b0.get("entity_tags", {}) as Dictionary).get("character_ids", []) as Array) == ["elena"]
-		and ((b0.get("entity_tags", {}) as Dictionary).get("location_ids", []) as Array) == ["dock"]
+		and ((b0.get("entity_tags", {}) as Dictionary).get("character_ids", []) as Array).size() == 1
+		and ((b0.get("entity_tags", {}) as Dictionary).get("location_ids", []) as Array).size() == 1
+		and (b0.get("entity_slugs", []) as Array).has("elena")
+		and (b0.get("entity_slugs", []) as Array).has("dock")
 		and str(b1.get("synopsis", "")).is_empty()
 		and str(bs.get(k1, "")).contains("A tugboat sounds its horn."),
 		"FDX without KGB v1 metadata separates KgbField=synopsis and never duplicates body into synopsis"
@@ -445,8 +447,10 @@ func _test_fountain_and_markdown_stripped_fallback() -> void:
 		f_beats.size() == 1
 		and ScreenplayModelCls.extract_beat_ids(fb0) == [7]
 		and str(fb0.get("synopsis", "")) == "Ivan walks into a trap."
-		and ((fb0.get("entity_tags", {}) as Dictionary).get("character_ids", []) as Array) == ["ivan"]
-		and ((fb0.get("entity_tags", {}) as Dictionary).get("location_ids", []) as Array) == ["pier"],
+		and ((fb0.get("entity_tags", {}) as Dictionary).get("character_ids", []) as Array).size() == 1
+		and ((fb0.get("entity_tags", {}) as Dictionary).get("location_ids", []) as Array).size() == 1
+		and (fb0.get("entity_slugs", []) as Array).has("ivan")
+		and (fb0.get("entity_slugs", []) as Array).has("pier"),
 		"Fountain without v1 metadata recovers visible entity tags, synopsis, and beat IDs"
 	)
 
@@ -535,9 +539,11 @@ func _test_unknown_future_version_and_malformed_metadata() -> void:
 		ScriptCodecMetadataCls.decode_payload("v99", "e30=").is_empty()
 		and ScriptCodecMetadataCls.decode_payload("v1", "!!!").is_empty()
 		and f_beats.size() == 1 and ScreenplayModelCls.extract_beat_ids(fb0) == [5]
-		and ((fb0.get("entity_tags", {}) as Dictionary).get("character_ids", []) as Array) == ["agent_x"]
+		and ((fb0.get("entity_tags", {}) as Dictionary).get("character_ids", []) as Array).size() == 1
+		and (fb0.get("entity_slugs", []) as Array).has("agent_x")
 		and m_beats.size() == 1 and ScreenplayModelCls.extract_beat_ids(mb0) == [8]
-		and ((mb0.get("entity_tags", {}) as Dictionary).get("location_ids", []) as Array) == ["vault"]
+		and ((mb0.get("entity_tags", {}) as Dictionary).get("location_ids", []) as Array).size() == 1
+		and (mb0.get("entity_slugs", []) as Array).has("vault")
 		and bool(x_parsed.get("ok", false))
 		and x_beats.size() == 1 and ScreenplayModelCls.extract_beat_ids(xb0) == [2],
 		"Unknown future metadata versions and malformed payloads are ignored safely across all codecs"

@@ -498,17 +498,6 @@ func handle_shortcut_action(action_name: StringName) -> bool:
 	return handled
 
 
-## Expands the Navigator panel if collapsed before focusing the search input.
-func _handle_find_shortcut() -> bool:
-	if _outline_panel != null and not _outline_panel.visible:
-		if _outline_toggle_btn != null and not _outline_toggle_btn.button_pressed:
-			_outline_toggle_btn.button_pressed = true
-		if not _outline_panel.visible:
-			_outline_panel.visible = true
-			call_deferred(&"_update_editor_column_margins")
-	return ShortcutHelperCls.focus_search_field(_search_edit)
-
-
 ## Creates a new beat when an active project with at least one valid chapter is loaded.
 func _handle_new_item_shortcut() -> bool:
 	if DataStore.active_project_id.is_empty() or _project.is_empty():
@@ -2806,9 +2795,12 @@ func _handle_find_shortcut() -> bool:
 
 ## Expands `OutlinePanel` when requested and focuses the navigator `SearchEdit` field.
 func _focus_navigator_search(expand_outline: bool) -> bool:
-	if expand_outline and not _outline_panel.visible:
-		_outline_toggle_btn.button_pressed = true
-		_outline_panel.visible = true
+	if expand_outline and _outline_panel != null and not _outline_panel.visible:
+		if _outline_toggle_btn != null and not _outline_toggle_btn.button_pressed:
+			_outline_toggle_btn.button_pressed = true
+		if not _outline_panel.visible:
+			_outline_panel.visible = true
+			call_deferred(&"_update_editor_column_margins")
 	return ShortcutHelperCls.focus_search_field(_search_edit)
 
 

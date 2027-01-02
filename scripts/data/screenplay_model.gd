@@ -4477,12 +4477,17 @@ static func _resolve_append_entity_tags(
 	elif b_dict.has("entity_tags"):
 		tags = EntityRegistryCls.normalize_entity_tags(b_dict.get("entity_tags"))
 	var has_any: bool = false
+	var all_exist: bool = true
+	var ent_map: Dictionary = EntityRegistryCls.build_entity_map(project)
 	for k: String in EntityRegistryCls.TAG_KEYS:
 		var arr_var: Variant = tags.get(k)
 		if arr_var is Array and not (arr_var as Array).is_empty():
 			has_any = true
-			break
-	if has_any:
+			for eid_var: Variant in (arr_var as Array):
+				if not ent_map.has(str(eid_var)):
+					all_exist = false
+					break
+	if has_any and all_exist:
 		return tags
 	var raw_lines: Array[String] = _to_string_array(b_dict.get("tag_lines"))
 	var tag_line: String = str(b_dict.get("entity_tag_line", "")).strip_edges()

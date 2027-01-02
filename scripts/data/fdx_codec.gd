@@ -1572,9 +1572,6 @@ static func _group_fdx_paragraphs_into_beats(paragraphs: Array[Dictionary]) -> A
 			continue
 		if p_field == "synopsis":
 			if not text.is_empty():
-				if not cur_lines.is_empty():
-					cur_lines.append("")
-				cur_lines.append("= %s" % text)
 				cur_synopses.append(text)
 			prev_type = "Synopsis"
 			continue
