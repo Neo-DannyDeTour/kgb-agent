@@ -503,7 +503,7 @@ func _test_os_payload_signature_guards() -> void:
 func _test_helper_scripts_and_install_dir() -> void:
 	var linux_sh: String = UpdateInstallerCls.build_linux_script()
 	var mac_sh: String = UpdateInstallerCls.build_macos_script()
-	var win_bat: String = UpdateInstallerCls.build_windows_script()
+	var win_ps1: String = UpdateInstallerCls.build_windows_script()
 	_check(
 		linux_sh.contains("chmod +x") and linux_sh.contains("cp -af"),
 		"build_linux_script preserves executable bit and copies payload"
@@ -513,9 +513,36 @@ func _test_helper_scripts_and_install_dir() -> void:
 		"build_macos_script swaps .app atomically with backup rollback"
 	)
 	_check(
-		win_bat.contains("robocopy") and win_bat.contains("/XD \"clips\""),
-		"build_windows_script uses robocopy and preserves clips folder"
+		win_ps1.contains("param(")
+		and win_ps1.contains("[int]$PidToWait")
+		and win_ps1.contains("[string]$PayloadDir")
+		and win_ps1.contains("[string]$InstallDir")
+		and win_ps1.contains("[string]$ExecPath")
+		and win_ps1.contains("[string]$StagingDir"),
+		"build_windows_script defines typed PowerShell param() arguments"
 	)
+	_check(
+		win_ps1.contains(
+			"Wait-Process -Id $PidToWait -Timeout 30 -ErrorAction SilentlyContinue"
+		)
+		and win_ps1.contains(
+			"& robocopy $PayloadDir $InstallDir /E /IS /IT /R:5 /W:1 /XD \"clips\" | Out-Null"
+		)
+		and win_ps1.contains(
+			"Start-Process -FilePath $ExecPath -WorkingDirectory $InstallDir"
+		)
+		and win_ps1.contains(
+			"Remove-Item -LiteralPath $StagingDir -Recurse -Force -ErrorAction SilentlyContinue"
+		)
+		and win_ps1.contains(
+			"Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue"
+		)
+		and not win_ps1.contains("@echo off")
+		and not win_ps1.contains("rmdir /S /Q"),
+		"build_windows_script uses PowerShell wait, robocopy, relaunch, and safe cleanup"
+	)
+	_test_windows_path_normalization_and_args()
+	_test_windows_install_dir_and_payload_root()
 	_check(
 		UpdateInstallerCls.resolve_install_dir(
 			"/Applications/KGB_Agent.app/Contents/MacOS/KGB_Agent", "macOS"
@@ -527,6 +554,154 @@ func _test_helper_scripts_and_install_dir() -> void:
 		not bool(preflight.get("ok", true)) and str(preflight.get("reason", "")) == "editor_mode",
 		"can_self_update blocks self-update when running inside Godot Editor/headless"
 	)
+
+
+func _test_windows_path_normalization_and_args() -> void:
+	_check(
+		UpdateInstallerCls.normalize_windows_path("") == "",
+		"normalize_windows_path returns empty string for empty input"
+	)
+	_check(
+		UpdateInstallerCls.normalize_windows_path("C:/Games/KGB_Agent/")
+		== "C:\\Games\\KGB_Agent",
+		"normalize_windows_path converts slashes and strips trailing backslash"
+	)
+	_check(
+		UpdateInstallerCls.normalize_windows_path("C:/Users//Alice///AppData\\\\KGB Agent///")
+		== "C:\\Users\\Alice\\AppData\\KGB Agent",
+		"normalize_windows_path collapses duplicate internal separators"
+	)
+	_check(
+		UpdateInstallerCls.normalize_windows_path("C:/") == "C:\\"
+		and UpdateInstallerCls.normalize_windows_path("C:\\") == "C:\\"
+		and UpdateInstallerCls.normalize_windows_path("C:///") == "C:\\",
+		"normalize_windows_path preserves Windows drive root trailing backslash"
+	)
+	_check(
+		UpdateInstallerCls.normalize_windows_path("//fileserver//share///KGB Agent//")
+		== "\\\\fileserver\\share\\KGB Agent"
+		and UpdateInstallerCls.normalize_windows_path("\\\\fileserver\\\\share\\dir\\")
+		== "\\\\fileserver\\share\\dir",
+		"normalize_windows_path preserves UNC prefix while collapsing duplicates"
+	)
+
+	var unspaced_args: PackedStringArray = UpdateInstallerCls.build_windows_launch_args(
+		"C:/Users/Dev/AppData/Roaming/KGB/updates/apply_update_42.ps1",
+		"42",
+		"C:/Users/Dev/AppData/Roaming/KGB/updates/v1.4/extracted/KGB_Agent/",
+		"C:/Games/KGB_Agent/",
+		"C:/Games/KGB_Agent/KGB_Agent.exe",
+		"C:/Users/Dev/AppData/Roaming/KGB/updates/v1.4/"
+	)
+	var exp_script: String = "C:\\Users\\Dev\\AppData\\Roaming\\KGB\\updates\\apply_update_42.ps1"
+	var exp_payload: String = (
+		"C:\\Users\\Dev\\AppData\\Roaming\\KGB\\updates\\v1.4\\extracted\\KGB_Agent"
+	)
+	_check(
+		unspaced_args.size() == 13
+		and unspaced_args[0] == "-NoProfile"
+		and unspaced_args[1] == "-NonInteractive"
+		and unspaced_args[2] == "-WindowStyle"
+		and unspaced_args[3] == "Hidden"
+		and unspaced_args[4] == "-ExecutionPolicy"
+		and unspaced_args[5] == "Bypass"
+		and unspaced_args[6] == "-File"
+		and unspaced_args[7] == exp_script
+		and unspaced_args[8] == "42"
+		and unspaced_args[9] == exp_payload
+		and unspaced_args[10] == "C:\\Games\\KGB_Agent"
+		and unspaced_args[11] == "C:\\Games\\KGB_Agent\\KGB_Agent.exe"
+		and unspaced_args[12] == "C:\\Users\\Dev\\AppData\\Roaming\\KGB\\updates\\v1.4",
+		"build_windows_launch_args formats PowerShell flags and unspaced paths"
+	)
+
+	var spaced_meta_args: PackedStringArray = UpdateInstallerCls.build_windows_launch_args(
+		"C:/Users/Alice & Bob/%TEMP%/^test!/apply_update_99.ps1",
+		"99",
+		"C:/Users/Alice & Bob/%TEMP%/^test!/stage (1)/payload/",
+		"C:/Program Files (x86)/KGB & Agent/!v1^/",
+		"C:/Program Files (x86)/KGB & Agent/!v1^/KGB_Agent.exe",
+		"C:/Users/Alice & Bob/%TEMP%/^test!/stage (1)//"
+	)
+	_check(
+		spaced_meta_args[7] == "C:\\Users\\Alice & Bob\\%TEMP%\\^test!\\apply_update_99.ps1"
+		and spaced_meta_args[9] == "C:\\Users\\Alice & Bob\\%TEMP%\\^test!\\stage (1)\\payload"
+		and spaced_meta_args[10] == "C:\\Program Files (x86)\\KGB & Agent\\!v1^"
+		and spaced_meta_args[11] == "C:\\Program Files (x86)\\KGB & Agent\\!v1^\\KGB_Agent.exe"
+		and spaced_meta_args[12] == "C:\\Users\\Alice & Bob\\%TEMP%\\^test!\\stage (1)"
+		and not spaced_meta_args[9].ends_with("\\")
+		and not spaced_meta_args[10].ends_with("\\")
+		and not spaced_meta_args[12].ends_with("\\"),
+		"build_windows_launch_args preserves spaces and batch metacharacters without trailing slash"
+	)
+
+	var unicode_args: PackedStringArray = UpdateInstallerCls.build_windows_launch_args(
+		"C:/Users/Иван/AppData/KGB/apply_update_12.ps1",
+		"12",
+		"C:/Users/Иван/AppData/KGB/stage/payload/",
+		"C:/Users/Иван/Apps/KGB Agent/",
+		"C:/Users/Иван/Apps/KGB Agent/KGB_Agent.exe",
+		"C:/Users/Иван/AppData/KGB/stage/"
+	)
+	_check(
+		unicode_args[7] == "C:\\Users\\Иван\\AppData\\KGB\\apply_update_12.ps1"
+		and unicode_args[10] == "C:\\Users\\Иван\\Apps\\KGB Agent"
+		and unicode_args[11] == "C:\\Users\\Иван\\Apps\\KGB Agent\\KGB_Agent.exe",
+		"build_windows_launch_args preserves non-ASCII Unicode paths"
+	)
+
+	var root_args: PackedStringArray = UpdateInstallerCls.build_windows_launch_args(
+		"C:/updates/apply_update_7.ps1",
+		"7",
+		"D:/",
+		"C:/",
+		"C:/KGB_Agent.exe",
+		"C:/updates/stage/"
+	)
+	_check(
+		root_args[9] == "D:\\"
+		and root_args[10] == "C:\\"
+		and root_args[12] == "C:\\updates\\stage",
+		"build_windows_launch_args preserves drive root backslashes for robocopy safety"
+	)
+
+
+func _test_windows_install_dir_and_payload_root() -> void:
+	var win_exec: String = "C:/Program Files/KGB Agent/KGB_Agent.exe"
+	var win_install: String = UpdateInstallerCls.resolve_install_dir(win_exec, "Windows")
+	_check(
+		win_install == "C:/Program Files/KGB Agent"
+		and UpdateInstallerCls.normalize_windows_path(win_install)
+		== "C:\\Program Files\\KGB Agent",
+		"resolve_install_dir resolves Windows install directory from executable path"
+	)
+
+	var tmp_root: String = ProjectSettings.globalize_path("user://test_auto_updater_win_payload")
+	UpdateInstallerCls.remove_dir_recursive(tmp_root)
+	var direct_dir: String = tmp_root.path_join("direct")
+	var nested_dir: String = tmp_root.path_join("nested")
+	var nested_sub: String = nested_dir.path_join("KGB_Agent-windows-x86_64")
+	DirAccess.make_dir_recursive_absolute(direct_dir)
+	DirAccess.make_dir_recursive_absolute(nested_sub)
+
+	var direct_exe_path: String = direct_dir.path_join("KGB_Agent.exe")
+	var direct_exe: FileAccess = FileAccess.open(direct_exe_path, FileAccess.WRITE)
+	direct_exe.store_string("MZ")
+	direct_exe.close()
+	var nested_exe_path: String = nested_sub.path_join("KGB_Agent.exe")
+	var nested_exe: FileAccess = FileAccess.open(nested_exe_path, FileAccess.WRITE)
+	nested_exe.store_string("MZ")
+	nested_exe.close()
+
+	_check(
+		UpdateInstallerCls.find_payload_root(direct_dir, "Windows") == direct_dir,
+		"find_payload_root locates direct Windows KGB_Agent.exe payload"
+	)
+	_check(
+		UpdateInstallerCls.find_payload_root(nested_dir, "Windows") == nested_sub,
+		"find_payload_root locates nested Windows KGB_Agent.exe payload"
+	)
+	UpdateInstallerCls.remove_dir_recursive(tmp_root)
 
 
 func _wait_until(predicate: Callable, max_frames: int = 600) -> bool:
