@@ -56,6 +56,8 @@ var _book_search_debounce_timer: Timer = null
 var _framework_search_debounce_timer: Timer = null
 var _book_rebuild_count: int = 0
 var _framework_render_count: int = 0
+var _locale_dirty: bool = false
+var _locale_refresh_count: int = 0
 
 ## Tracks which sub-views (`0..4`) have been populated on demand.
 var _populated_sub_views: Array[bool] = [false, false, false, false, false]
@@ -173,6 +175,7 @@ func _ready() -> void:
 
 	_apply_localization()
 	_switch_sub_view(0)
+	visibility_changed.connect(_on_visibility_changed)
 	Events.language_changed.connect(_on_language_changed)
 
 ## Drains bounded async cover texture uploads and reaps completed worker tasks.
@@ -1544,8 +1547,16 @@ func _on_gdd_action(export_example: bool) -> void:
 			_gdd_status_label.text = ("Экспортировано: %s" if is_ru else "Exported: %s") % saved_path
 	_gdd_status_label.visible = true
 
-## Refreshes localized UI labels and already-populated sub-views on language toggle.
-func _on_language_changed(_lang_code: String) -> void:
+## Flushes pending localization rebuild when this tab becomes visible.
+func _on_visibility_changed() -> void:
+	if not is_visible_in_tree() or not _locale_dirty:
+		return
+	_flush_locale_refresh()
+
+## Applies localization to chrome and already-populated sub-views once.
+func _flush_locale_refresh() -> void:
+	_locale_dirty = false
+	_locale_refresh_count += 1
 	_apply_localization()
 	if _populated_sub_views[0]:
 		_populate_frameworks_list()
@@ -1560,6 +1571,13 @@ func _on_language_changed(_lang_code: String) -> void:
 		_render_books_page()
 	if _populated_sub_views[4]:
 		_render_gdd_view()
+
+## Refreshes localized UI labels and already-populated sub-views on language toggle.
+func _on_language_changed(_lang_code: String) -> void:
+	if not is_visible_in_tree():
+		_locale_dirty = true
+		return
+	_flush_locale_refresh()
 
 ## Handles centralized desktop shortcuts dispatched from MainController.
 func handle_shortcut_action(action_name: StringName) -> bool:

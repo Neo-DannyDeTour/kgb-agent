@@ -165,6 +165,16 @@ var _pending_nudge_history_label: String = "Ref Board: Move Card"
 ## True when structural changes occurred while this tab was hidden.
 var _structure_dirty: bool = false
 
+## Deferred dirty flags when global project, chapter, or language signals fire while hidden.
+var _project_dirty: bool = false
+var _chapter_dirty: bool = false
+var _pending_chapter_id: String = ""
+var _locale_dirty: bool = false
+
+## Lightweight rebuild telemetry counters for headless benchmarks and regression tests.
+var _refresh_count: int = 0
+var _locale_refresh_count: int = 0
+
 ## Chapter selection dropdown in the top toolbar.
 @onready var _chapter_opt: OptionButton = $RootVBox/Toolbar/Margin/HBox/ChapterOpt
 
@@ -291,11 +301,8 @@ func _notification(what: int) -> void:
 		if not is_visible_in_tree():
 			_flush_pending_card_save()
 			_flush_pending_view_save()
-		elif _structure_dirty:
-			_structure_dirty = false
-			var pid: String = DataStore.active_project_id
-			_project = DataStore.load_project(pid) if not pid.is_empty() else {}
-			_refresh_all(false)
+		else:
+			_flush_deferred_state()
 
 
 ## Flushes pending saves, stops worker tasks, and disconnects all global signals on exit tree.
@@ -733,8 +740,9 @@ func _connect_signals() -> void:
 		win.files_dropped.connect(_on_files_dropped)
 
 
-## Updates all chrome labels, buttons, tooltips, and child cards for active language.
-func _apply_locale() -> void:
+## Updates all chrome labels, buttons, tooltips, and optionally child cards for active language.
+func _apply_locale(rebuild_children: bool = true) -> void:
+	_locale_refresh_count += 1
 	_all_chapters_btn.text = Loc.t("ref_all_chapters_btn")
 	_all_chapters_btn.tooltip_text = Loc.t("ref_all_chapters_tip")
 	_add_images_btn.text = Loc.t("ref_add_images_btn")
@@ -760,6 +768,8 @@ func _apply_locale() -> void:
 		"ref_rescan_dialog_title", "Pick Folder to Re-link Missing Files"
 	)
 	_update_zoom_label()
+	if not rebuild_children:
+		return
 	for child: Node in _canvas.get_world_node().get_children():
 		if child is RefImageCardCls:
 			var card: RefImageCardCls = child
@@ -783,6 +793,7 @@ func _load_active_project() -> void:
 
 ## Rebuilds chapter selector, canvas contents, media list, and toolbar enabled state.
 func _refresh_all(apply_saved_view: bool) -> void:
+	_refresh_count += 1
 	var has_proj: bool = not _project.is_empty()
 	_chapter_opt.disabled = not has_proj
 	_all_chapters_btn.disabled = not has_proj
@@ -2335,11 +2346,59 @@ func _on_media_deleted(ch_id: String, media_id: String) -> void:
 				return
 
 
-## Reloads project data when a different project is opened.
-func _on_project_opened(project_id: String) -> void:
+## Flushes deferred project, structure, chapter, and locale updates once in precedence order.
+func _flush_deferred_state() -> void:
+	var need_project: bool = _project_dirty
+	var need_structure: bool = _structure_dirty
+	var need_chapter: bool = _chapter_dirty
+	var pending_ch: String = _pending_chapter_id
+	var need_locale: bool = _locale_dirty
+	if not (need_project or need_structure or need_chapter or need_locale):
+		return
+	_project_dirty = false
 	_structure_dirty = false
+	_chapter_dirty = false
+	_pending_chapter_id = ""
+	_locale_dirty = false
+
+	var did_refresh: bool = false
+	if need_project or need_structure:
+		if need_locale:
+			_apply_locale(false)
+		var pid: String = DataStore.active_project_id
+		_project = DataStore.load_project(pid) if not pid.is_empty() else {}
+		if (
+			need_chapter
+			and not pending_ch.is_empty()
+			and not _project.is_empty()
+			and ProjectSchemaCls.find_chapter_index(_project, pending_ch) >= 0
+		):
+			_project["active_chapter_id"] = pending_ch
+		_refresh_all(need_project)
+		did_refresh = true
+	elif need_chapter and not _project.is_empty() and not pending_ch.is_empty():
+		if str(_project.get("active_chapter_id", "")) != pending_ch:
+			if need_locale:
+				_apply_locale(false)
+			_project["active_chapter_id"] = pending_ch
+			_refresh_all(not _all_chapters_mode)
+			did_refresh = true
+
+	if need_locale and not did_refresh:
+		_apply_locale(true)
+
+
+## Reloads project data when a different project is opened, deferring rebuild while hidden.
+func _on_project_opened(project_id: String) -> void:
 	_flush_pending_card_save()
 	_flush_pending_view_save()
+	_structure_dirty = false
+	_chapter_dirty = false
+	_pending_chapter_id = ""
+	if not is_visible_in_tree():
+		_project_dirty = true
+		return
+	_project_dirty = false
 	_project = DataStore.load_project(project_id) if not project_id.is_empty() else {}
 	_refresh_all(true)
 
@@ -2367,7 +2426,13 @@ func _on_project_structure_changed(project_id: String, source_tab: String) -> vo
 
 ## Syncs active chapter selection and board display when another tab switches chapter.
 func _on_active_chapter_changed(project_id: String, chapter_id: String) -> void:
-	if project_id != DataStore.active_project_id or _project.is_empty():
+	if project_id != DataStore.active_project_id:
+		return
+	if not is_visible_in_tree():
+		_chapter_dirty = true
+		_pending_chapter_id = chapter_id
+		return
+	if _project.is_empty():
 		return
 	if str(_project.get("active_chapter_id", "")) == chapter_id:
 		return
@@ -2375,9 +2440,13 @@ func _on_active_chapter_changed(project_id: String, chapter_id: String) -> void:
 	_refresh_all(not _all_chapters_mode)
 
 
-## Re-applies EN/RU localization strings when language toggles.
+## Re-applies EN/RU localization strings when language toggles, deferring while hidden.
 func _on_language_changed(_lang_code: String) -> void:
-	_apply_locale()
+	if not is_visible_in_tree():
+		_locale_dirty = true
+		return
+	_locale_dirty = false
+	_apply_locale(true)
 
 
 ## Looks up a localization key via Loc autoload with a local literal fallback.

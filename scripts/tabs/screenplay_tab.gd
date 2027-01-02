@@ -158,6 +158,12 @@ var _continuous_mode: bool = false
 var _continuous_divider_error: bool = false
 var _continuous_last_valid_text: String = ""
 var _structure_dirty: bool = false
+var _project_dirty: bool = false
+var _chapter_dirty: bool = false
+var _pending_chapter_id: String = ""
+var _locale_dirty: bool = false
+var _reload_count: int = 0
+var _locale_refresh_count: int = 0
 var _reparenting: bool = false
 var _split_mode_active: bool = false
 var _pre_split_preview_visible: bool = false
@@ -756,7 +762,8 @@ func _populate_export_menu() -> void:
 
 
 ## Updates all static labels and button text to match the active EN/RU language.
-func _apply_localization() -> void:
+func _apply_localization(rebuild_list: bool = true) -> void:
+	_locale_refresh_count += 1
 	_outline_toggle_btn.text = _loc_or("script_navigator_toggle_btn", "Navigator", "Навигатор")
 	_scope_lbl.text = Loc.t("chapter_lbl")
 	_renumber_btn.text = Loc.t("script_renumber_btn")
@@ -849,8 +856,9 @@ func _apply_localization() -> void:
 	_update_editor_find_count_label()
 	_script_edit.placeholder_text = ShortcutHelperCls.format_shortcut(Loc.t("script_editor_ph"))
 	_apply_shortcut_tooltips()
-	_populate_scope_options()
-	_rebuild_beat_list(true)
+	if rebuild_list:
+		_populate_scope_options()
+		_rebuild_beat_list(true)
 	_refresh_preview(false)
 	_refresh_page_estimate()
 
@@ -871,6 +879,7 @@ func _apply_shortcut_tooltips() -> void:
 func _reload_project(
 	project_id: String, reset_scope: bool, preserve_dirty: bool = false
 ) -> void:
+	_reload_count += 1
 	_stop_all_timers()
 	_invalidate_page_estimate_cache()
 	_invalidate_full_preview_cache()
@@ -1143,7 +1152,9 @@ func _clear_dirty_flags() -> void:
 
 ## Saves a modified matrix cell field directly into `_project` and pushes a history entry.
 func _commit_cell_field(field_name: String, new_value: String, history_label: String) -> bool:
-	var pid: String = DataStore.active_project_id
+	var pid: String = str(_project.get("id", ""))
+	if pid.is_empty():
+		pid = DataStore.active_project_id
 	if pid.is_empty() or _current_beat.is_empty():
 		return false
 	var cell: Dictionary = _get_cell_in_project(_project, _current_beat)
@@ -1219,7 +1230,9 @@ func _commit_script_edit(custom_label: String = "") -> bool:
 	if _continuous_mode:
 		return _commit_continuous_script_edit(custom_label)
 	_dirty_script = false
-	var pid: String = DataStore.active_project_id
+	var pid: String = str(_project.get("id", ""))
+	if pid.is_empty():
+		pid = DataStore.active_project_id
 	if pid.is_empty():
 		return false
 	var skey: String = _get_beat_key(_current_beat)
@@ -2439,7 +2452,9 @@ func _sync_inline_title_page_from_project(preserve_focused: bool = false) -> voi
 
 ## Commits inline Title & Credits form edits to `_project["script"]["title_page"]`.
 func _commit_inline_title_page() -> bool:
-	var pid: String = DataStore.active_project_id
+	var pid: String = str(_project.get("id", ""))
+	if pid.is_empty():
+		pid = DataStore.active_project_id
 	if not _dirty_title_page or _loading_ui or pid.is_empty() or _project.is_empty():
 		return false
 	_dirty_title_page = false
@@ -3404,9 +3419,72 @@ func _start_ai_draft(use_edited_prompt: bool) -> void:
 		payload["chapter_context"] as Dictionary
 	)
 
-## Reloads project/chapter or toggles language on global events.
-func _on_project_opened(project_id: String) -> void:
+## Flushes deferred project, structure, chapter, and locale updates once in precedence order.
+func _flush_deferred_state() -> void:
+	var need_project: bool = _project_dirty
+	var need_structure: bool = _structure_dirty
+	var need_chapter: bool = _chapter_dirty
+	var pending_ch: String = _pending_chapter_id
+	var need_locale: bool = _locale_dirty
+	if not (need_project or need_structure or need_chapter or need_locale):
+		return
+	_project_dirty = false
 	_structure_dirty = false
+	_chapter_dirty = false
+	_pending_chapter_id = ""
+	_locale_dirty = false
+
+	var did_rebuild_list: bool = false
+	if need_project or need_structure:
+		if need_locale:
+			_invalidate_full_preview_cache()
+			_apply_localization(false)
+			if _review_dialog != null:
+				_review_dialog.apply_localization()
+		if (
+			not need_project
+			and need_chapter
+			and not _scope_chapter_id.is_empty()
+			and not pending_ch.is_empty()
+		):
+			_scope_chapter_id = pending_ch
+		_reload_project(DataStore.active_project_id, need_project)
+		did_rebuild_list = true
+	elif need_chapter:
+		var scope_changed: bool = (
+			not _scope_chapter_id.is_empty()
+			and not pending_ch.is_empty()
+			and _scope_chapter_id != pending_ch
+		)
+		if scope_changed:
+			_scope_chapter_id = pending_ch
+			if need_locale:
+				_invalidate_full_preview_cache()
+				_apply_localization(true)
+				if _review_dialog != null:
+					_review_dialog.apply_localization()
+			else:
+				_populate_scope_options()
+				_rebuild_beat_list(false)
+			did_rebuild_list = true
+
+	if need_locale and not did_rebuild_list:
+		_invalidate_full_preview_cache()
+		_apply_localization(true)
+		if _review_dialog != null:
+			_review_dialog.apply_localization()
+
+
+## Reloads project/chapter or toggles language on global events, deferring while hidden.
+func _on_project_opened(project_id: String) -> void:
+	_flush_all_dirty()
+	_structure_dirty = false
+	_chapter_dirty = false
+	_pending_chapter_id = ""
+	if not is_visible_in_tree():
+		_project_dirty = true
+		return
+	_project_dirty = false
 	_reload_project(project_id, true)
 func _on_project_structure_changed(project_id: String, source_tab: String) -> void:
 	if project_id != DataStore.active_project_id or source_tab == SOURCE_TAB:
@@ -3418,6 +3496,10 @@ func _on_project_structure_changed(project_id: String, source_tab: String) -> vo
 	_reload_project(project_id, false, source_tab != "history")
 func _on_active_chapter_changed(project_id: String, chapter_id: String) -> void:
 	if project_id != DataStore.active_project_id:
+		return
+	if not is_visible_in_tree():
+		_chapter_dirty = true
+		_pending_chapter_id = chapter_id
 		return
 	if not _project.is_empty() and not chapter_id.is_empty():
 		_project["active_chapter_id"] = chapter_id
@@ -3432,9 +3514,13 @@ func _on_active_chapter_changed(project_id: String, chapter_id: String) -> void:
 			_refresh_preview(false)
 		_refresh_page_estimate()
 func _on_language_changed(_lang_code: String) -> void:
+	if not is_visible_in_tree():
+		_locale_dirty = true
+		return
+	_locale_dirty = false
 	_invalidate_full_preview_cache()
 	_invalidate_beat_draft_payload_cache()
-	_apply_localization()
+	_apply_localization(true)
 	if (
 		_ai_steering_drawer != null
 		and _ai_steering_drawer.visible
@@ -3454,9 +3540,8 @@ func _on_visibility_changed() -> void:
 	if not is_visible_in_tree():
 		if not _reparenting:
 			_on_flush_pending_edits_requested()
-	elif _structure_dirty:
-		_structure_dirty = false
-		_reload_project(DataStore.active_project_id, false)
+	else:
+		_flush_deferred_state()
 ## Opens a specific beat requested by Beat Studio, flushing dirty edits and switching scope.
 func _on_open_beat_in_script(
 	project_id: String,
@@ -3465,6 +3550,7 @@ func _on_open_beat_in_script(
 	beat_uid: String
 ) -> void:
 	_flush_all_dirty()
+	_flush_deferred_state()
 	var target_pid: String = project_id if not project_id.is_empty() else DataStore.active_project_id
 	if target_pid.is_empty():
 		return

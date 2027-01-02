@@ -50,6 +50,8 @@ var _full_tales_mutex: Mutex = Mutex.new()
 var _example_search_debounce_timer: Timer = null
 var _back_to_palette_btn: Button = null
 var _return_func_sym: String = ""
+var _locale_dirty: bool = false
+var _locale_refresh_count: int = 0
 
 @onready var _palette_sub_btn: Button = $MainVBox/SubNavRow/PaletteSubBtn
 @onready var _examples_sub_btn: Button = $MainVBox/SubNavRow/ExamplesSubBtn
@@ -178,6 +180,7 @@ func _ready() -> void:
 	_full_tale_view_btn.pressed.connect(set_examples_view_mode.bind(MODE_FULL_TALE))
 	_palette_panel.tale_link_clicked.connect(_on_tale_link_clicked)
 	_ensure_back_to_palette_button()
+	visibility_changed.connect(_on_visibility_changed)
 	Events.language_changed.connect(_on_language_changed)
 
 	_apply_localization()
@@ -865,8 +868,17 @@ func _on_clone_formula_pressed() -> void:
 	_switch_sub_view(0)
 
 
-## Re-renders localized UI chrome and populated sub-views when language toggles.
-func _on_language_changed(_lang_code: String) -> void:
+## Flushes pending localization rebuild when Propp Lab becomes visible.
+func _on_visibility_changed() -> void:
+	if not is_visible_in_tree() or not _locale_dirty:
+		return
+	_flush_locale_refresh()
+
+
+## Re-renders localized UI chrome, palette, and populated sub-views once.
+func _flush_locale_refresh() -> void:
+	_locale_dirty = false
+	_locale_refresh_count += 1
 	_apply_localization()
 	_palette_panel.refresh_locale()
 	if _populated_sub_views[1]:
@@ -874,3 +886,11 @@ func _on_language_changed(_lang_code: String) -> void:
 	if _populated_sub_views[2]:
 		_populate_archetypes()
 		_populate_how_to_write_guide()
+
+
+## Re-renders localized UI chrome and populated sub-views when language toggles.
+func _on_language_changed(_lang_code: String) -> void:
+	if not is_visible_in_tree():
+		_locale_dirty = true
+		return
+	_flush_locale_refresh()

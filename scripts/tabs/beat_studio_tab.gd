@@ -58,6 +58,13 @@ var _suppress_matrix_spin: bool = false
 var _suppress_chapter_sel: bool = false
 var _suppress_self_project_open: bool = false
 var _structure_dirty: bool = false
+var _project_dirty: bool = false
+var _chapter_dirty: bool = false
+var _pending_chapter_id: String = ""
+var _locale_dirty: bool = false
+var _project_load_ui_count: int = 0
+var _chapter_load_ui_count: int = 0
+var _locale_refresh_count: int = 0
 var _deferred_reload_queued: bool = false
 var _deferred_reload_project_id: String = ""
 var _deferred_reload_sources: Dictionary = {}
@@ -649,6 +656,7 @@ func _reset_empty_workspace() -> void:
 	_load_project_into_ui(ProjectSchemaCls.create_game_project("", "Untitled Project", "Chapter 1"))
 ## Loads a V2 project dictionary into the chapter bar and all 3 stages.
 func _load_project_into_ui(proj: Dictionary, preserve_ui_state: bool = false) -> void:
+	_project_load_ui_count += 1
 	var prev_pid: String = str(_project.get("id", ""))
 	var prev_ch_id: String = str(_project.get("active_chapter_id", ""))
 	var norm: Dictionary = ProjectSchemaCls.normalize_project(proj)
@@ -698,6 +706,7 @@ func _apply_bible_to_ui() -> void:
 
 ## Loads active chapter matrix, bank, mission, framework, prompt, and story into UI.
 func _load_active_chapter_into_ui(preserve_ui_state: bool = false) -> void:
+	_chapter_load_ui_count += 1
 	var ch: Dictionary = _get_active_chapter()
 	var mat: Dictionary = _get_active_matrix()
 	_suppress_matrix_spin = true
@@ -1732,6 +1741,7 @@ func _on_focus_beat_in_studio(
 	chapter_id: String,
 	coord_key: String
 ) -> void:
+	_flush_deferred_state()
 	if not project_id.is_empty() and project_id != str(_project.get("id", "")):
 		var proj: Dictionary = DataStore.load_project(project_id)
 		if not proj.is_empty():
@@ -2458,15 +2468,26 @@ func _commit_story_edit() -> void:
 	_story_dirty = false
 	_story_text = _story_output.text
 	var ch: Dictionary = _get_active_chapter()
+	var loaded_pid: String = str(_project.get("id", ""))
+	var saving_prev_project: bool = (
+		not loaded_pid.is_empty() and loaded_pid != DataStore.active_project_id
+	)
 	if _showing_pitch_output:
 		if not ch.is_empty() and str(ch.get("pitch_text", "")) != _story_text:
 			ch["pitch_text"] = _story_text
-			_save_active_project(false, "Edit beat pitch")
+			if saving_prev_project:
+				DataStore.save_project(loaded_pid, _project, "Edit beat pitch", "beat_studio")
+			else:
+				_save_active_project(false, "Edit beat pitch")
 		return
 	if not ch.is_empty() and str(ch.get("story_text", "")) != _story_text:
 		ch["story_text"] = _story_text
-		_save_active_project(false, "Edit story treatment")
-	_run_story_diagnostics()
+		if saving_prev_project:
+			DataStore.save_project(loaded_pid, _project, "Edit story treatment", "beat_studio")
+		else:
+			_save_active_project(false, "Edit story treatment")
+	if not saving_prev_project:
+		_run_story_diagnostics()
 
 ## Synchronously flushes all dirty Stage 2/3 inputs in one coalesced save; returns true if saved.
 func _flush_all_pending_edits() -> bool:
@@ -2547,21 +2568,76 @@ func _restore_story_stream_snapshot() -> void:
 func _flush_pending_edits() -> void:
 	_flush_all_pending_edits()
 
-## Flushes pending Stage 2/3 edits when hidden, or reloads deferred structure when shown.
+## Flushes pending Stage 2/3 edits when hidden, or applies deferred state when shown.
 func _on_visibility_changed() -> void:
 	if not is_visible_in_tree():
 		_flush_all_pending_edits()
 		return
-	if not _structure_dirty:
+	_flush_deferred_state()
+
+
+## Updates localized chrome labels and framework/craft-lens dropdowns without rebuilding cards.
+func _apply_locale_chrome_and_dropdowns() -> void:
+	_locale_refresh_count += 1
+	_apply_localization()
+	BeatSlotDialogCls.populate_framework_dropdown(
+		_framework_option, _subtype_option, FRAMEWORK_CHOICES
+	)
+	BeatSlotDialogCls.populate_craft_lens_dropdown(_craft_lens_option)
+
+
+## Flushes deferred project, structure, chapter, and locale updates once in precedence order.
+func _flush_deferred_state() -> void:
+	var need_project: bool = _project_dirty
+	var need_structure: bool = _structure_dirty
+	var need_chapter: bool = _chapter_dirty
+	var pending_ch: String = _pending_chapter_id
+	var need_locale: bool = _locale_dirty
+	if not (need_project or need_structure or need_chapter or need_locale):
 		return
+	_project_dirty = false
 	_structure_dirty = false
-	var pid: String = DataStore.active_project_id
-	if pid.is_empty():
-		_reset_empty_workspace()
-		return
-	var proj: Dictionary = DataStore.load_project(pid)
-	if not proj.is_empty():
-		_load_project_into_ui(proj)
+	_chapter_dirty = false
+	_pending_chapter_id = ""
+	_locale_dirty = false
+
+	var did_rebuild_cards: bool = false
+	if need_locale:
+		_apply_locale_chrome_and_dropdowns()
+
+	if need_project or need_structure:
+		var pid: String = DataStore.active_project_id
+		if pid.is_empty():
+			_reset_empty_workspace()
+			did_rebuild_cards = true
+		else:
+			var proj: Dictionary = DataStore.load_project(pid)
+			if not proj.is_empty():
+				if (
+					need_chapter
+					and not pending_ch.is_empty()
+					and ProjectSchemaCls.find_chapter_index(proj, pending_ch) >= 0
+				):
+					proj["active_chapter_id"] = pending_ch
+				_load_project_into_ui(proj)
+				if need_project:
+					_switch_stage(0, false)
+				did_rebuild_cards = true
+		_update_history_buttons()
+	elif need_chapter and not pending_ch.is_empty():
+		if pending_ch != str(_project.get("active_chapter_id", "")):
+			_clear_selection()
+			_project["active_chapter_id"] = pending_ch
+			_refresh_chapter_bar()
+			_load_active_chapter_into_ui()
+			did_rebuild_cards = true
+
+	if need_locale and not did_rebuild_cards:
+		ChapterContinuityUICls.refresh_from_project(
+			_continuity_ui, _project, _get_active_chapter(), DataStore.language
+		)
+		_rebuild_matrix_ui()
+		_rebuild_bank_ui()
 func _on_prompt_warning(warning_message: String) -> void:
 	_status_label.text = Loc.t("status_warning_fmt") % warning_message
 func _on_stream_metrics_updated(tokens_per_sec: float, total_tokens: int) -> void:
@@ -2573,6 +2649,7 @@ func _on_stream_metrics_updated(tokens_per_sec: float, total_tokens: int) -> voi
 func _on_send_formula_to_studio(
 	beats: Array[int], framework_id: String, _note: String, propp_payload: Dictionary = {}
 ) -> void:
+	_flush_deferred_state()
 	var ch: Dictionary = _get_active_chapter()
 	ch["propp"] = ProjectSchemaCls.normalize_chapter_propp(propp_payload)
 	ProppStudioHelperCls.append_formula_cards_to_bank(
@@ -2586,6 +2663,7 @@ func _on_send_formula_to_studio(
 
 ## Applies framework, single beat, project open, external reload, and chapter sync events.
 func _on_use_framework_in_studio(framework_id: String, subtype: String) -> void:
+	_flush_deferred_state()
 	BeatSlotDialogCls.select_framework_by_id(
 		_framework_option, _subtype_option, framework_id, subtype
 	)
@@ -2601,6 +2679,7 @@ func _on_use_framework_in_studio(framework_id: String, subtype: String) -> void:
 	_switch_stage(1)
 ## Applies Formalist/Shklovsky craft lens sent from Frameworks & Craft tab and updates preview.
 func _on_use_craft_lens_in_studio(lens_id: String) -> void:
+	_flush_deferred_state()
 	BeatSlotDialogCls.populate_craft_lens_dropdown(_craft_lens_option, lens_id)
 	BeatSlotDialogCls.select_craft_lens_by_id(_craft_lens_option, lens_id)
 	_get_active_chapter()["craft_lens_id"] = _get_selected_craft_lens_id()
@@ -2609,6 +2688,7 @@ func _on_use_craft_lens_in_studio(lens_id: String) -> void:
 
 ## Appends a single beat sent from 55 Beats Library tab into active chapter Bank.
 func _on_add_beat_to_studio(beat_id: int) -> void:
+	_flush_deferred_state()
 	var clamped: int = clampi(beat_id, 1, 55)
 	var card_data: Dictionary = {
 		"uid": _next_bank_uid(), "beat_ids": [clamped], "synopsis": "", "notes": "", "locked": false
@@ -2622,13 +2702,25 @@ func _on_add_beat_to_studio(beat_id: int) -> void:
 	_status_label.text = "#%d %s" % [clamped, DataStore.get_beat_title(clamped)]
 ## Loads newly activated project from [DataStore] when `project_opened` emits.
 func _on_project_opened(project_id: String) -> void:
-	_structure_dirty = false
 	_deferred_reload_queued = false
 	_deferred_reload_project_id = ""
 	_deferred_reload_sources.clear()
 	if _suppress_self_project_open and project_id == str(_project.get("id", "")):
+		_structure_dirty = false
+		_project_dirty = false
+		_chapter_dirty = false
+		_pending_chapter_id = ""
 		_update_history_buttons()
 		return
+	_commit_story_edit()
+	_structure_dirty = false
+	_chapter_dirty = false
+	_pending_chapter_id = ""
+	if not is_visible_in_tree():
+		_project_dirty = true
+		_update_history_buttons()
+		return
+	_project_dirty = false
 	if project_id.is_empty():
 		_reset_empty_workspace()
 	else:
@@ -2750,6 +2842,10 @@ func _diff_matrix_cells(old_cells: Dictionary, new_cells: Dictionary) -> Array[S
 func _on_active_chapter_changed(project_id: String, chapter_id: String) -> void:
 	if project_id != DataStore.active_project_id or chapter_id.is_empty():
 		return
+	if not is_visible_in_tree():
+		_chapter_dirty = true
+		_pending_chapter_id = chapter_id
+		return
 	if chapter_id == str(_project.get("active_chapter_id", "")):
 		return
 	_clear_selection()
@@ -2760,15 +2856,15 @@ func _on_active_chapter_changed(project_id: String, chapter_id: String) -> void:
 func _on_history_changed(_project_id: String) -> void:
 	_update_history_buttons()
 func _on_language_changed(_lang_code: String) -> void:
+	if not is_visible_in_tree():
+		_locale_dirty = true
+		return
+	_locale_dirty = false
 	var checked_bt_ids: Array[String] = _get_checked_backtracking_mod_ids()
-	_apply_localization()
+	_apply_locale_chrome_and_dropdowns()
 	ChapterContinuityUICls.refresh_from_project(
 		_continuity_ui, _project, _get_active_chapter(), DataStore.language
 	)
-	BeatSlotDialogCls.populate_framework_dropdown(
-		_framework_option, _subtype_option, FRAMEWORK_CHOICES
-	)
-	BeatSlotDialogCls.populate_craft_lens_dropdown(_craft_lens_option)
 	_populate_backtracking_checklist()
 	_apply_backtracking_selection_to_checks(checked_bt_ids)
 	_rebuild_matrix_ui("", false)
