@@ -192,6 +192,8 @@ static func _build_project_from_fdx(
 		proj_title = fallback_title
 	var pmeta_var: Variant = fdx_parsed.get("project_meta")
 	var proj_meta: Dictionary = pmeta_var if pmeta_var is Dictionary else {}
+	var hints_var: Variant = fdx_parsed.get("tag_display_names")
+	var name_hints: Dictionary = hints_var if hints_var is Dictionary else {}
 	var raw_chapters: Array[Dictionary] = []
 	var fdx_chs_var: Variant = fdx_parsed.get("chapters")
 	if fdx_chs_var is Array:
@@ -214,7 +216,8 @@ static func _build_project_from_fdx(
 						"body": str(b_d.get("body", "")),
 						"synopsis": str(b_d.get("synopsis", "")),
 						"entity_tag_line": str(b_d.get("entity_tag_line", "")),
-						"meta": b_meta
+						"meta": b_meta,
+						"lines": b_lines
 					})
 			var ch_meta_var: Variant = ch_d.get("meta")
 			var ch_meta: Dictionary = ch_meta_var if ch_meta_var is Dictionary else {}
@@ -223,7 +226,9 @@ static func _build_project_from_fdx(
 				"meta": ch_meta,
 				"beats": out_beats
 			})
-	return _build_project_from_chapters(proj_title, title_page, raw_chapters, "", proj_meta)
+	return _build_project_from_chapters(
+		proj_title, title_page, raw_chapters, "", proj_meta, {}, name_hints
+	)
 
 
 ## Parses a Markdown outline or exported Markdown screenplay into a ProjectSchema v2 dictionary.
@@ -590,7 +595,8 @@ static func _build_project_from_chapters(
 	raw_chapters: Array[Dictionary],
 	premise: String = "",
 	project_meta: Dictionary = {},
-	fallback_bible: Dictionary = {}
+	fallback_bible: Dictionary = {},
+	entity_name_hints: Dictionary = {}
 ) -> Dictionary:
 	var first_title: String = "Chapter 1"
 	if not raw_chapters.is_empty():
@@ -681,7 +687,9 @@ static func _build_project_from_chapters(
 			var custom_title: String = _resolve_import_custom_title(
 				visible_title, b_meta, beat_ids, b_idx
 			)
-			var entity_tags: Dictionary = _resolve_import_entity_tags(rb, b_meta, project)
+			var entity_tags: Dictionary = _resolve_import_entity_tags(
+				rb, b_meta, project, entity_name_hints
+			)
 			var fw_meta: Dictionary = ProppArchetypeLinksCls.normalize_framework_meta(
 				b_meta.get("framework_meta")
 			)
@@ -824,6 +832,8 @@ static func _resolve_imported_beat_fields(rb: Dictionary) -> Dictionary:
 		}
 	var script_text: String = _join_and_trim_lines(rb.get("script_lines", []))
 	var synopsis_text: String = _join_and_trim_lines(rb.get("synopsis_lines", []))
+	if synopsis_text.is_empty():
+		synopsis_text = str(rb.get("synopsis", "")).strip_edges()
 	var plain_text: String = _join_and_trim_lines(rb.get("lines", []))
 	if not script_text.is_empty() or not synopsis_text.is_empty():
 		var effective_script: String = script_text
@@ -1264,7 +1274,8 @@ static func _resolve_import_custom_title(
 static func _resolve_import_entity_tags(
 	rb: Dictionary,
 	b_meta: Dictionary,
-	project: Dictionary
+	project: Dictionary,
+	entity_name_hints: Dictionary = {}
 ) -> Dictionary:
 	if b_meta.has("entity_tags"):
 		var meta_tags: Dictionary = EntityRegistryCls.normalize_entity_tags(
@@ -1285,6 +1296,10 @@ static func _resolve_import_entity_tags(
 	if not single_tl.is_empty() and not tag_lines.has(single_tl):
 		tag_lines.append(single_tl)
 	if not tag_lines.is_empty():
+		if not entity_name_hints.is_empty():
+			return EntityRegistryCls.hydrate_entity_tag_line(
+				project, " ".join(tag_lines), entity_name_hints
+			)
 		return EntityRegistryCls.hydrate_entity_tags_from_lines(project, tag_lines, true)
 	return EntityRegistryCls.make_empty_entity_tags()
 

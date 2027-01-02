@@ -442,6 +442,76 @@ static func _humanize_slug(slug: String) -> String:
 	return " ".join(out) if not out.is_empty() else slug
 
 
+## Hydrates `# <type>:<slug>` tokens from `tag_line` into beat `entity_tags` and project entities.
+static func hydrate_entity_tag_line(
+	project: Dictionary,
+	tag_line: String,
+	display_name_hints: Dictionary = {}
+) -> Dictionary:
+	var tags: Dictionary = make_empty_entity_tags()
+	var trimmed: String = tag_line.strip_edges()
+	if trimmed.is_empty():
+		return tags
+	if not (project.get("bible") is Dictionary):
+		project["bible"] = {"entities": []}
+	var ents: Array = get_entities(project)
+	var parts: PackedStringArray = trimmed.split(" ", false)
+	var idx: int = 0
+	while idx < parts.size():
+		var tok: String = parts[idx].strip_edges()
+		var pair: String = ""
+		if tok == "#" and idx + 1 < parts.size():
+			pair = parts[idx + 1].strip_edges()
+			idx += 2
+		elif tok.begins_with("#") and tok.length() > 1:
+			pair = tok.substr(1).strip_edges()
+			idx += 1
+		else:
+			idx += 1
+			continue
+		var colon: int = pair.find(":")
+		if colon <= 0 or colon >= pair.length() - 1:
+			continue
+		var etype: String = pair.substr(0, colon).strip_edges().to_lower()
+		if not ENTITY_TYPES.has(etype):
+			continue
+		var clean_slug: String = sanitize_slug(pair.substr(colon + 1).strip_edges())
+		if clean_slug.is_empty():
+			continue
+		var matched_id: String = _find_entity_id_by_type_slug(ents, etype, clean_slug)
+		if matched_id.is_empty():
+			var hint_key: String = "%s:%s" % [etype, clean_slug]
+			var dname: String = str(display_name_hints.get(hint_key, "")).strip_edges()
+			if dname.is_empty():
+				dname = clean_slug.replace("_", " ").capitalize()
+			var created: Dictionary = create_entity(project, etype, dname, clean_slug)
+			matched_id = str(created.get("id", "")).strip_edges()
+		if matched_id.is_empty():
+			continue
+		var tag_key: String = str(TYPE_TO_TAG_KEY.get(etype, "character_ids"))
+		var id_list: Array = tags[tag_key]
+		if not id_list.has(matched_id):
+			id_list.append(matched_id)
+	return normalize_entity_tags(tags)
+
+
+## Finds an entity ID in `entities` matching `entity_type` and `slug` (case-insensitive).
+static func _find_entity_id_by_type_slug(
+	entities: Array,
+	entity_type: String,
+	slug: String
+) -> String:
+	for item_var: Variant in entities:
+		if not (item_var is Dictionary):
+			continue
+		var ent: Dictionary = item_var
+		if str(ent.get("type", "")).strip_edges().to_lower() != entity_type:
+			continue
+		if str(ent.get("slug", "")).strip_edges().to_lower() == slug:
+			return str(ent.get("id", "")).strip_edges()
+	return ""
+
+
 ## Finds all beat cells across all chapters that reference `entity_id`.
 static func find_referencing_beats(project: Dictionary, entity_id: String) -> Array[Dictionary]:
 	var refs: Array[Dictionary] = []

@@ -1839,6 +1839,8 @@ static func apply_imported_script_to_project(
 	var imported_beats: int = 0
 	var imported_chapters: int = 0
 	var focus_chapter_id: String = target_chapter_id
+	var hints_var: Variant = import_data.get("tag_display_names")
+	var name_hints: Dictionary = hints_var if hints_var is Dictionary else {}
 	if mode == "append_current":
 		var target_ch: Dictionary = _find_chapter_by_id(project, target_chapter_id)
 		if target_ch.is_empty() and not proj_chapters.is_empty() and proj_chapters[0] is Dictionary:
@@ -1856,7 +1858,9 @@ static func apply_imported_script_to_project(
 					for ib_var: Variant in (ibs_var as Array):
 						if ib_var is Dictionary:
 							all_beats.append(ib_var as Dictionary)
-		imported_beats = _append_beats_to_chapter(project, target_ch, beat_scripts, all_beats)
+		imported_beats = _append_beats_to_chapter(
+			project, target_ch, beat_scripts, all_beats, name_hints
+		)
 		ensure_chapter_seq_codes(target_ch, project)
 	else:
 		var next_ch_num: int = proj_chapters.size() + 1
@@ -1880,7 +1884,9 @@ static func apply_imported_script_to_project(
 				for ib_var: Variant in (ibs_var as Array):
 					if ib_var is Dictionary:
 						ibs.append(ib_var as Dictionary)
-			imported_beats += _append_beats_to_chapter(project, new_ch, beat_scripts, ibs)
+			imported_beats += _append_beats_to_chapter(
+				project, new_ch, beat_scripts, ibs, name_hints
+			)
 			ensure_chapter_seq_codes(new_ch, project)
 	return {
 		"ok": imported_beats > 0,
@@ -4205,7 +4211,8 @@ static func _append_beats_to_chapter(
 	project: Dictionary,
 	chapter: Dictionary,
 	beat_scripts: Dictionary,
-	beats: Array[Dictionary]
+	beats: Array[Dictionary],
+	entity_name_hints: Dictionary = {}
 ) -> int:
 	if beats.is_empty():
 		return 0
@@ -4257,7 +4264,7 @@ static func _append_beats_to_chapter(
 			act_slot_cursors[cur_act] = int(placement["next_slot"])
 			_write_imported_beat_cell(
 				project, chapter, cells, beat_scripts, ch_id,
-				str(placement["coord"]), b_dict, "b_%d" % uid_seq, added
+				str(placement["coord"]), b_dict, "b_%d" % uid_seq, added, entity_name_hints
 			)
 			uid_seq += 1
 			added += 1
@@ -4281,7 +4288,7 @@ static func _append_beats_to_chapter(
 				slot_cursor = int(placement["next_slot"])
 				_write_imported_beat_cell(
 					project, chapter, cells, beat_scripts, ch_id,
-					str(placement["coord"]), b_dict, "b_%d" % uid_seq, added
+					str(placement["coord"]), b_dict, "b_%d" % uid_seq, added, entity_name_hints
 				)
 				uid_seq += 1
 				added += 1
@@ -4326,7 +4333,8 @@ static func _write_imported_beat_cell(
 	coord: String,
 	b_dict: Dictionary,
 	buid: String,
-	added_idx: int
+	added_idx: int,
+	entity_name_hints: Dictionary = {}
 ) -> void:
 	var b_body: String = str(b_dict.get("body", "")).strip_edges()
 	var b_title: String = str(b_dict.get("title", "Scene %d" % (added_idx + 1))).strip_edges()
@@ -4350,7 +4358,9 @@ static func _write_imported_beat_cell(
 	var b_synopsis: String = str(b_dict.get("synopsis", "")).strip_edges()
 	if b_synopsis.is_empty() and b_meta.has("synopsis"):
 		b_synopsis = str(b_meta.get("synopsis", "")).strip_edges()
-	var b_entity_tags: Dictionary = _resolve_append_entity_tags(b_dict, b_meta, project)
+	var b_entity_tags: Dictionary = _resolve_append_entity_tags(
+		b_dict, b_meta, project, entity_name_hints
+	)
 	var b_fw_meta: Dictionary = ProppArchetypeLinksCls.normalize_framework_meta(
 		b_meta.get("framework_meta", b_dict.get("framework_meta"))
 	)
@@ -4445,7 +4455,8 @@ static func _apply_import_chapter_meta(chapter: Dictionary, meta_var: Variant) -
 static func _resolve_append_entity_tags(
 	b_dict: Dictionary,
 	b_meta: Dictionary,
-	project: Dictionary
+	project: Dictionary,
+	entity_name_hints: Dictionary = {}
 ) -> Dictionary:
 	var tags: Dictionary = EntityRegistryCls.make_empty_entity_tags()
 	if b_meta.has("entity_tags"):
@@ -4465,6 +4476,10 @@ static func _resolve_append_entity_tags(
 	if not tag_line.is_empty() and not raw_lines.has(tag_line):
 		raw_lines.append(tag_line)
 	if not raw_lines.is_empty():
+		if not entity_name_hints.is_empty():
+			return EntityRegistryCls.hydrate_entity_tag_line(
+				project, " ".join(raw_lines), entity_name_hints
+			)
 		return EntityRegistryCls.hydrate_entity_tags_from_lines(project, raw_lines, true)
 	return tags
 

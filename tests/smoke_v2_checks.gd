@@ -503,16 +503,25 @@ static func _test_screenplay_model(check_fn: Callable) -> void:
 	var o_b0: Dictionary = o_fdx_beats[0] as Dictionary if o_fdx_beats.size() >= 1 else {}
 	var o_b1: Dictionary = o_fdx_beats[1] as Dictionary if o_fdx_beats.size() >= 2 else {}
 	var o_b2: Dictionary = o_fdx_beats[2] as Dictionary if o_fdx_beats.size() >= 3 else {}
+	var o_fdx_content: String = o_fdx.substr(
+		o_fdx.find("<Content>"), o_fdx.find("</Content>") - o_fdx.find("<Content>")
+	)
 	check_fn.call(
-		o_fdx.contains("KgbField=\"seq_heading\"")
+		o_fdx.contains("<SceneProperties ")
 		and o_fdx.contains("SEQ. 0100")
-		and o_fdx.contains("KgbField=\"entity_tags\"")
-		and o_fdx.contains("# character:bella # location:docks")
+		and o_fdx.contains("<TagData>")
+		and o_fdx.contains("<TagCategories>")
+		and o_fdx.contains("<TagDefinitions>")
+		and o_fdx.contains("<Tags>")
+		and o_fdx.contains("Slug=\"bella\"")
+		and o_fdx.contains("Slug=\"docks\"")
+		and o_fdx.contains("<SmartType>")
+		and not o_fdx_content.contains("KgbField=")
 		and o_fdx.contains("Bella steps off the boat in heavy rain.")
 		and o_fdx.contains("Legacy notes fallback line.")
 		and o_fdx.contains("Drafted scene body wins over synopsis.")
 		and not o_fdx.contains("Outline synopsis overridden by draft."),
-		"FdxCodec.export_project_fdx emits outline synopses, seq_heading, and entity_tags metadata"
+		"FdxCodec.export_project_fdx emits standard SceneProperties, TagData, SmartType without KgbField in Content"
 	)
 	check_fn.call(
 		bool(o_fdx_imp.get("ok", false))
@@ -1027,14 +1036,19 @@ static func _test_fdx_full_roundtrip_and_project_import(root: Node, check_fn: Ca
 	var mc_b0: Dictionary = mc_ch1_beats[0] as Dictionary if mc_ch1_beats.size() >= 1 else {}
 	var mc_b1: Dictionary = mc_ch2_beats[0] as Dictionary if mc_ch2_beats.size() >= 1 else {}
 	var b0_body: String = str(mc_b0.get("body", ""))
+	var mc_content: String = mc_xml.substr(
+		mc_xml.find("<Content>"), mc_xml.find("</Content>") - mc_xml.find("<Content>")
+	)
 	check_fn.call(
 		mc_xml.contains("Version=\"4\"")
-		and mc_xml.contains("KgbField=\"chapter_heading\"")
+		and mc_xml.contains("<SceneProperties ")
+		and mc_xml.contains("<Summary>")
+		and mc_xml.contains("<TagData>")
+		and mc_xml.contains("<SmartType>")
+		and not mc_content.contains("KgbField=")
 		and mc_xml.contains("Number=\"42\"")
 		and mc_xml.contains("Number=\"42A\"")
 		and mc_xml.contains("<ScriptNote>")
-		and mc_xml.contains("KgbField=\"synopsis\"")
-		and mc_xml.contains("KgbField=\"section\"")
 		and bool(mc_imp.get("ok", false))
 		and mc_chs.size() == 2
 		and str(mc_ch1.get("title", "")) == "Act I: Arrival"
