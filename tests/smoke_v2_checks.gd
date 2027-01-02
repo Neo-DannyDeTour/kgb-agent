@@ -1046,7 +1046,8 @@ static func _test_fdx_full_roundtrip_and_project_import(root: Node, check_fn: Ca
 		and b0_body.contains("INT. BUNKER - NIGHT #42#")
 		and b0_body.contains("EXT. ROOFTOP - DAWN #42A#")
 		and b0_body.contains("[[Check lighting continuity]]")
-		and b0_body.contains("= Hero infiltrates the bunker.")
+		and str(mc_b0.get("synopsis", "")).contains("Hero infiltrates the bunker.")
+		and not b0_body.contains("= Hero infiltrates the bunker.")
 		and b0_body.contains("## Rooftop Turn")
 		and str(mc_b1.get("seq_code", "")) == "2000",
 		"FdxCodec round-trips 2 chapters, multi-scene beat, seq_code, entity tags, scene numbers, notes, synopses"

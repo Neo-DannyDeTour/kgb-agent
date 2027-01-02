@@ -5,6 +5,9 @@ extends RefCounted
 ## ScreenplayModel helper preload (acyclic: does not preload ProjectSchema).
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 
+## Versioned metadata codec leaf preload (acyclic).
+const ScriptCodecMetadataCls = preload("res://scripts/data/script_codec_metadata.gd")
+
 
 ## Exports a project's screenplay (or single chapter) to Final Draft `.fdx` XML.
 static func export_project_fdx(
@@ -14,6 +17,10 @@ static func export_project_fdx(
 ) -> String:
 	var tp: Dictionary = _extract_title_page(project)
 	var beat_scripts: Dictionary = _extract_beat_scripts(project)
+	var chapter_map: Dictionary = _build_chapter_map(project)
+	var proj_meta_b64: String = ScriptCodecMetadataCls.encode_payload(
+		ScriptCodecMetadataCls.build_project_meta(project)
+	)
 	var beats: Array[Dictionary] = ScreenplayModelCls.collect_project_beats(
 		project, chapter_filter_id
 	)
@@ -26,7 +33,15 @@ static func export_project_fdx(
 			var ch_title: String = str(beat.get("chapter_title", "Chapter %d" % ch_num)).strip_edges()
 			if ch_title.is_empty():
 				ch_title = "Chapter %d" % ch_num
-			content_lines.append(_format_fdx_meta_paragraph("chapter_heading", ch_title, "    "))
+			var ch_meta_b64: String = ""
+			var ch_var: Variant = chapter_map.get(ch_id)
+			if ch_var is Dictionary:
+				ch_meta_b64 = ScriptCodecMetadataCls.encode_payload(
+					ScriptCodecMetadataCls.build_chapter_meta(ch_var as Dictionary)
+				)
+			content_lines.append(
+				_format_fdx_meta_paragraph("chapter_heading", ch_title, "    ", ch_meta_b64)
+			)
 			last_ch_id = ch_id
 		var resolved: Dictionary = ScreenplayModelCls.resolve_beat_content(beat, beat_scripts)
 		var unified: String = str(resolved.get("unified_body", ""))
@@ -36,10 +51,22 @@ static func export_project_fdx(
 		var heading: String = ScreenplayModelCls.format_beat_heading(
 			seq_code, custom_title, bids, lang
 		).strip_edges()
+		var beat_meta_b64: String = ScriptCodecMetadataCls.encode_payload(
+			ScriptCodecMetadataCls.build_beat_meta(beat)
+		)
 		var tag_line: String = str(resolved.get("entity_tag_line", ""))
 		var beat_lines: Array[String] = []
-		if not heading.is_empty():
-			beat_lines.append(heading)
+		if not heading.is_empty() and ScreenplayModelCls.is_seq_heading(heading):
+			content_lines.append(
+				_format_fdx_meta_paragraph("seq_heading", heading, "    ", beat_meta_b64)
+			)
+		else:
+			if not beat_meta_b64.is_empty():
+				content_lines.append(
+					_format_fdx_meta_paragraph("beat_meta", "", "    ", beat_meta_b64)
+				)
+			if not heading.is_empty():
+				beat_lines.append(heading)
 		if not tag_line.is_empty():
 			beat_lines.append(tag_line)
 		if not unified.is_empty():
@@ -48,7 +75,7 @@ static func export_project_fdx(
 			beat_lines.append(unified)
 		if not beat_lines.is_empty():
 			content_lines.append_array(_fountain_to_fdx_content_lines("\n".join(beat_lines)))
-	return _wrap_fdx_document(content_lines, tp)
+	return _wrap_fdx_document(content_lines, tp, proj_meta_b64)
 
 
 ## Exports Fountain screenplay text and title-page metadata to Final Draft `.fdx` XML.
@@ -63,7 +90,8 @@ static func export_fountain_to_fdx(
 ## Wraps FDX `<Content>` lines and title-page metadata in a Final Draft Version 4 document.
 static func _wrap_fdx_document(
 	content_lines: Array[String],
-	title_page: Dictionary
+	title_page: Dictionary,
+	project_meta_b64: String = ""
 ) -> String:
 	var lines: Array[String] = [
 		"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\" ?>",
@@ -72,7 +100,7 @@ static func _wrap_fdx_document(
 	]
 	lines.append_array(content_lines)
 	lines.append("  </Content>")
-	lines.append_array(_build_fdx_title_page(title_page))
+	lines.append_array(_build_fdx_title_page(title_page, project_meta_b64))
 	lines.append("</FinalDraft>")
 	return "\n".join(lines) + "\n"
 
@@ -187,6 +215,7 @@ static func parse_fdx(
 	}
 	var raw_paragraphs: Array[Dictionary] = []
 	var tp_paragraphs: Array[Dictionary] = []
+	var project_meta: Dictionary = {}
 	var in_content: bool = false
 	var in_title_page: bool = false
 	var in_dual: bool = false
@@ -208,8 +237,16 @@ static func parse_fdx(
 		if ntype == XMLParser.NODE_ELEMENT:
 			var ename: String = parser.get_node_name()
 			var is_empty_el: bool = parser.is_empty()
-			if ename == "TitlePage" and not is_empty_el:
-				in_title_page = true
+			if ename == "TitlePage":
+				var tp_meta_raw: String = _get_attr(parser, "KgbMeta", "")
+				if not tp_meta_raw.is_empty():
+					var tp_meta: Dictionary = ScriptCodecMetadataCls.decode_payload(
+						_get_attr(parser, "KgbMetaVersion", ""), tp_meta_raw
+					)
+					if str(tp_meta.get("scope", "")) == "project":
+						project_meta = tp_meta
+				if not is_empty_el:
+					in_title_page = true
 			elif ename == "Content" and not is_empty_el:
 				if not in_title_page:
 					in_content = true
@@ -222,7 +259,29 @@ static func parse_fdx(
 					note_paras = []
 					note_cur_buf = ""
 			elif ename == "Paragraph":
+				var p_meta_raw: String = _get_attr(parser, "KgbMeta", "")
+				var p_meta: Dictionary = (
+					ScriptCodecMetadataCls.decode_payload(
+						_get_attr(parser, "KgbMetaVersion", ""), p_meta_raw
+					)
+					if not p_meta_raw.is_empty() else {}
+				)
 				if is_empty_el:
+					if in_content and not p_meta.is_empty():
+						if str(p_meta.get("scope", "")) == "project":
+							project_meta = p_meta
+						else:
+							raw_paragraphs.append({
+								"type": _get_attr(parser, "Type", "General"),
+								"alignment": _get_attr(parser, "Alignment", ""),
+								"starts_new_page": false,
+								"dual_second": false,
+								"kgb_field": _get_attr(parser, "KgbField", ""),
+								"kgb_meta": p_meta,
+								"number": "",
+								"text": "",
+								"notes": [] as Array[String]
+							})
 					continue
 				para_depth += 1
 				if note_depth > 0:
@@ -248,6 +307,8 @@ static func parse_fdx(
 					p_pb = true
 					pending_dual_pb = false
 					pending_dual_pb_depth = 0
+				if str(p_meta.get("scope", "")) == "project":
+					project_meta = p_meta
 				outer_para_depth = para_depth
 				cur_runs = []
 				var is_dual_second: bool = false
@@ -260,6 +321,7 @@ static func parse_fdx(
 					"starts_new_page": p_pb,
 					"dual_second": is_dual_second,
 					"kgb_field": p_field,
+					"kgb_meta": p_meta,
 					"number": p_num,
 					"notes": [] as Array[String]
 				}
@@ -362,6 +424,7 @@ static func parse_fdx(
 		"error": "" if has_beats else "No beats parsed from FDX",
 		"error_code": "" if has_beats else "fdx_no_beats",
 		"title_page": tp,
+		"project_meta": project_meta,
 		"chapters": chapters,
 		"fountain": "\n\n".join(all_fountain_parts)
 	}
@@ -403,11 +466,17 @@ static func _format_fdx_paragraph(
 static func _format_fdx_meta_paragraph(
 	kgb_field: String,
 	text: String,
-	indent: String
+	indent: String,
+	meta_b64: String = ""
 ) -> String:
+	var meta_attrs: String = ""
+	if not meta_b64.is_empty():
+		meta_attrs = " KgbMetaVersion=\"%d\" KgbMeta=\"%s\"" % [
+			ScriptCodecMetadataCls.SCHEMA_VERSION, _escape_xml(meta_b64)
+		]
 	return (
-		"%s<Paragraph Type=\"General\" KgbField=\"%s\"><Text>%s</Text></Paragraph>"
-		% [indent, _escape_xml(kgb_field), _escape_xml(text)]
+		"%s<Paragraph Type=\"General\" KgbField=\"%s\"%s><Text>%s</Text></Paragraph>"
+		% [indent, _escape_xml(kgb_field), meta_attrs, _escape_xml(text)]
 	)
 
 
@@ -447,8 +516,16 @@ static func _fountain_inline_to_fdx_runs(text: String) -> String:
 
 
 ## Builds the `<TitlePage>` XML block from extended title-page metadata.
-static func _build_fdx_title_page(tp: Dictionary) -> Array[String]:
-	var out: Array[String] = ["  <TitlePage>", "    <Content>"]
+static func _build_fdx_title_page(
+	tp: Dictionary,
+	project_meta_b64: String = ""
+) -> Array[String]:
+	var tp_attrs: String = ""
+	if not project_meta_b64.is_empty():
+		tp_attrs = " KgbMetaVersion=\"%d\" KgbMeta=\"%s\"" % [
+			ScriptCodecMetadataCls.SCHEMA_VERSION, _escape_xml(project_meta_b64)
+		]
+	var out: Array[String] = ["  <TitlePage%s>" % tp_attrs, "    <Content>"]
 	var fields: Array[Array] = [
 		["title", "Center", "Bold"],
 		["credit", "Center", ""],
@@ -520,26 +597,52 @@ static func _group_fdx_paragraphs_into_chapters(
 ) -> Array[Dictionary]:
 	var has_ch_markers: bool = false
 	for p: Dictionary in paragraphs:
-		if str(p.get("kgb_field", "")).strip_edges() == "chapter_heading":
+		var kf: String = str(p.get("kgb_field", "")).strip_edges()
+		if kf == "chapter_heading" or kf == "chapter_meta":
 			has_ch_markers = true
 			break
 	if not has_ch_markers:
 		var single_beats: Array[Dictionary] = _group_fdx_paragraphs_into_beats(paragraphs)
 		if single_beats.is_empty():
 			return []
-		return [{"title": default_ch_title, "beats": single_beats}]
+		return [{"title": default_ch_title, "meta": {}, "beats": single_beats}]
 	var raw_groups: Array[Dictionary] = []
 	var cur_group: Dictionary = {}
 	for p: Dictionary in paragraphs:
-		if str(p.get("kgb_field", "")).strip_edges() == "chapter_heading":
+		var kf: String = str(p.get("kgb_field", "")).strip_edges()
+		var p_meta_var: Variant = p.get("kgb_meta")
+		var p_meta: Dictionary = p_meta_var if p_meta_var is Dictionary else {}
+		if kf == "chapter_heading":
 			var ch_t: String = str(p.get("text", "")).strip_edges()
 			if ch_t.is_empty():
 				ch_t = "Chapter %d" % (raw_groups.size() + 1)
-			cur_group = {"title": ch_t, "paragraphs": [] as Array[Dictionary]}
+			var ch_meta: Dictionary = (
+				p_meta if str(p_meta.get("scope", "")) == "chapter" else {}
+			)
+			cur_group = {
+				"title": ch_t,
+				"meta": ch_meta,
+				"paragraphs": [] as Array[Dictionary]
+			}
 			raw_groups.append(cur_group)
 			continue
+		if kf == "chapter_meta":
+			if cur_group.is_empty():
+				cur_group = {
+					"title": default_ch_title,
+					"meta": {},
+					"paragraphs": [] as Array[Dictionary]
+				}
+				raw_groups.append(cur_group)
+			if str(p_meta.get("scope", "")) == "chapter":
+				cur_group["meta"] = p_meta
+			continue
 		if cur_group.is_empty():
-			cur_group = {"title": default_ch_title, "paragraphs": [] as Array[Dictionary]}
+			cur_group = {
+				"title": default_ch_title,
+				"meta": {},
+				"paragraphs": [] as Array[Dictionary]
+			}
 			raw_groups.append(cur_group)
 		var grp_paras: Array[Dictionary] = cur_group["paragraphs"]
 		grp_paras.append(p)
@@ -548,7 +651,11 @@ static func _group_fdx_paragraphs_into_chapters(
 		var grp_paras: Array[Dictionary] = grp["paragraphs"]
 		var ch_beats: Array[Dictionary] = _group_fdx_paragraphs_into_beats(grp_paras)
 		if not ch_beats.is_empty():
-			chapters.append({"title": str(grp.get("title", default_ch_title)), "beats": ch_beats})
+			chapters.append({
+				"title": str(grp.get("title", default_ch_title)),
+				"meta": grp.get("meta", {}),
+				"beats": ch_beats
+			})
 	return chapters
 
 
@@ -559,6 +666,7 @@ static func _group_fdx_paragraphs_into_beats(paragraphs: Array[Dictionary]) -> A
 	var cur_title: String = ""
 	var cur_entity_tag_line: String = ""
 	var cur_synopsis_lines: Array[String] = []
+	var cur_meta: Dictionary = {}
 	var cur_lines: Array[String] = []
 	var has_beat_header: bool = false
 	var prev_type: String = ""
@@ -568,33 +676,63 @@ static func _group_fdx_paragraphs_into_beats(paragraphs: Array[Dictionary]) -> A
 		var p_pb: bool = bool(p.get("starts_new_page", false))
 		var dual_second: bool = bool(p.get("dual_second", false))
 		var p_field: String = str(p.get("kgb_field", "")).strip_edges()
+		var p_meta_var: Variant = p.get("kgb_meta")
+		var p_meta: Dictionary = p_meta_var if p_meta_var is Dictionary else {}
 		var p_num: String = str(p.get("number", "")).strip_edges()
 		var text: String = str(p.get("text", "")).strip_edges()
 		var notes_var: Variant = p.get("notes")
 		var p_notes: Array = notes_var if notes_var is Array else []
-		if text.is_empty() and p_notes.is_empty():
+		if p_field == "project_meta":
+			continue
+		if text.is_empty() and p_notes.is_empty() and p_meta.is_empty():
+			continue
+		if p_field == "beat_meta":
+			if (
+				not cur_lines.is_empty()
+				or not cur_synopsis_lines.is_empty()
+				or has_beat_header
+				or not cur_entity_tag_line.is_empty()
+				or not cur_meta.is_empty()
+			):
+				beats.append(_make_fdx_beat_dict(
+					cur_seq_code, cur_title, cur_entity_tag_line,
+					cur_synopsis_lines, cur_lines, cur_meta
+				))
+				cur_seq_code = ""
+				cur_title = ""
+				cur_entity_tag_line = ""
+				cur_synopsis_lines = []
+				cur_lines = []
+				cur_meta = {}
+				prev_type = ""
+			if str(p_meta.get("scope", "")) == "beat":
+				cur_meta = p_meta
+				cur_seq_code = str(p_meta.get("seq_code", ""))
+				cur_title = str(p_meta.get("custom_title", ""))
+			has_beat_header = true
 			continue
 		if p_field == "seq_heading":
 			if (
 				not cur_lines.is_empty()
+				or not cur_synopsis_lines.is_empty()
 				or has_beat_header
 				or not cur_entity_tag_line.is_empty()
-				or not cur_synopsis_lines.is_empty()
+				or not cur_meta.is_empty()
 			):
-				beats.append({
-					"seq_code": cur_seq_code,
-					"title": cur_title if not cur_title.is_empty() else "Opening Scene",
-					"entity_tag_line": cur_entity_tag_line,
-					"synopsis": "\n".join(cur_synopsis_lines),
-					"body": "\n".join(cur_lines).strip_edges()
-				})
+				beats.append(_make_fdx_beat_dict(
+					cur_seq_code, cur_title, cur_entity_tag_line,
+					cur_synopsis_lines, cur_lines, cur_meta
+				))
 				cur_lines = []
-				cur_entity_tag_line = ""
 				cur_synopsis_lines = []
+				cur_entity_tag_line = ""
+				cur_meta = {}
 				prev_type = ""
 			var seq_info: Dictionary = ScreenplayModelCls._parse_import_seq_line(text)
 			cur_seq_code = str(seq_info.get("seq_code", ""))
 			cur_title = str(seq_info.get("title", ""))
+			if str(p_meta.get("scope", "")) == "beat":
+				cur_meta = p_meta
 			has_beat_header = true
 			continue
 		if p_field == "entity_tags":
@@ -604,10 +742,8 @@ static func _group_fdx_paragraphs_into_beats(paragraphs: Array[Dictionary]) -> A
 			)
 			continue
 		if p_field == "synopsis":
-			cur_synopsis_lines.append(text)
-			if not cur_lines.is_empty():
-				cur_lines.append("")
-			cur_lines.append("= %s" % text)
+			if not text.is_empty():
+				cur_synopsis_lines.append(text)
 			prev_type = "Synopsis"
 			continue
 		if p_field == "section":
@@ -623,18 +759,18 @@ static func _group_fdx_paragraphs_into_beats(paragraphs: Array[Dictionary]) -> A
 			prev_type = "Note"
 			continue
 		if p_type == "Scene Heading":
-			if not has_beat_header and (not cur_lines.is_empty() or not cur_synopsis_lines.is_empty()):
-				beats.append({
-					"seq_code": cur_seq_code,
-					"title": cur_title if not cur_title.is_empty() else "Opening Scene",
-					"entity_tag_line": cur_entity_tag_line,
-					"synopsis": "\n".join(cur_synopsis_lines),
-					"body": "\n".join(cur_lines).strip_edges()
-				})
+			if not has_beat_header and (
+				not cur_lines.is_empty() or not cur_synopsis_lines.is_empty()
+			):
+				beats.append(_make_fdx_beat_dict(
+					cur_seq_code, cur_title, cur_entity_tag_line,
+					cur_synopsis_lines, cur_lines, cur_meta
+				))
 				cur_seq_code = ""
 				cur_title = ""
 				cur_entity_tag_line = ""
 				cur_synopsis_lines = []
+				cur_meta = {}
 				cur_lines = []
 				has_beat_header = false
 			elif not cur_lines.is_empty():
@@ -700,18 +836,35 @@ static func _group_fdx_paragraphs_into_beats(paragraphs: Array[Dictionary]) -> A
 		prev_type = p_type
 	if (
 		not cur_lines.is_empty()
+		or not cur_synopsis_lines.is_empty()
 		or has_beat_header
 		or not cur_entity_tag_line.is_empty()
-		or not cur_synopsis_lines.is_empty()
+		or not cur_meta.is_empty()
 	):
-		beats.append({
-			"seq_code": cur_seq_code,
-			"title": cur_title if not cur_title.is_empty() else "Opening Scene",
-			"entity_tag_line": cur_entity_tag_line,
-			"synopsis": "\n".join(cur_synopsis_lines),
-			"body": "\n".join(cur_lines).strip_edges()
-		})
+		beats.append(_make_fdx_beat_dict(
+			cur_seq_code, cur_title, cur_entity_tag_line,
+			cur_synopsis_lines, cur_lines, cur_meta
+		))
 	return beats
+
+
+## Builds a normalized beat dictionary returned by `_group_fdx_paragraphs_into_beats`.
+static func _make_fdx_beat_dict(
+	seq_code: String,
+	title: String,
+	entity_tag_line: String,
+	synopsis_lines: Array[String],
+	body_lines: Array[String],
+	meta: Dictionary
+) -> Dictionary:
+	return {
+		"seq_code": seq_code,
+		"title": title if not title.is_empty() else "Opening Scene",
+		"entity_tag_line": entity_tag_line,
+		"synopsis": "\n".join(synopsis_lines).strip_edges(),
+		"body": "\n".join(body_lines).strip_edges(),
+		"meta": meta
+	}
 
 
 ## Appends extracted `<ScriptNote>` lines as Fountain `[[note]]` syntax to `cur_lines`.
@@ -925,3 +1078,16 @@ static func _extract_beat_scripts(project: Dictionary) -> Dictionary:
 		if bs_var is Dictionary:
 			return bs_var
 	return {}
+
+
+## Builds an `id -> chapter Dictionary` lookup map from `project["chapters"]`.
+static func _build_chapter_map(project: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	var chs_var: Variant = project.get("chapters")
+	if chs_var is Array:
+		for ch_var: Variant in (chs_var as Array):
+			if ch_var is Dictionary:
+				var ch_id: String = str((ch_var as Dictionary).get("id", "")).strip_edges()
+				if not ch_id.is_empty():
+					out[ch_id] = ch_var
+	return out

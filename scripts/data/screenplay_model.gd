@@ -24,6 +24,9 @@ const TreatmentWindowCls = preload("res://scripts/data/treatment_window.gd")
 ## Persistent line ID registry helper preload (acyclic).
 const LineIdRegistryCls = preload("res://scripts/data/line_id_registry.gd")
 
+## Versioned metadata codec leaf preload (acyclic).
+const ScriptCodecMetadataCls = preload("res://scripts/data/script_codec_metadata.gd")
+
 
 ## Maximum characters injected from Stage 3 chapter treatment into screenplay beat prompts.
 const MAX_STORY_EXCERPT_CHARS: int = 1800
@@ -550,7 +553,8 @@ static func collect_project_beats(
 				"links": extract_cell_links(cell),
 				"notes": str(cell.get("notes", "")),
 				"color_tag": str(cell.get("color_tag", "")),
-				"locked": bool(cell.get("locked", false))
+				"locked": bool(cell.get("locked", false)),
+				"is_custom": bool(cell.get("is_custom", extract_beat_ids(cell).is_empty()))
 			}
 			if include_entities:
 				var resolved: Dictionary = EntityRegistryCls.resolve_entity_tags(
@@ -562,6 +566,12 @@ static func collect_project_beats(
 				beat_entry["entity_slugs"] = resolved.get("entity_slugs", [])
 				beat_entry["entity_names"] = resolved.get("entity_names", [])
 				beat_entry["entity_tag_line"] = str(resolved.get("tag_line", ""))
+			if cell.has("choices"):
+				var choices_arr: Array = ScriptCodecMetadataCls.sanitize_choices(
+					cell.get("choices")
+				)
+				if not choices_arr.is_empty():
+					beat_entry["choices"] = choices_arr
 			ProppArchetypeLinksCls.copy_framework_meta(cell, beat_entry)
 			result.append(beat_entry)
 	return result
@@ -1600,22 +1610,34 @@ static func parse_fountain_import(
 	var start_idx: int = int(meta["body_start"])
 	var body_slice: PackedStringArray = lines.slice(start_idx)
 	var stripped_entries: Array[Dictionary] = _strip_boneyard_lines(body_slice)
-	var clean_lines: PackedStringArray = PackedStringArray()
+	var has_seq: bool = false
 	for entry: Dictionary in stripped_entries:
 		if str(entry.get("kind", "line")) == "boneyard":
 			continue
-		clean_lines.append(str(entry.get("clean", "")))
-	var has_seq: bool = false
-	for ln: String in clean_lines:
-		if is_seq_heading(ln.strip_edges()):
+		if is_seq_heading(str(entry.get("clean", "")).strip_edges()):
 			has_seq = true
 			break
+	var project_meta: Dictionary = {}
 	var chapters: Array[Dictionary] = []
 	var cur_ch: Dictionary = {}
 	var cur_beat: Dictionary = {}
 	var cur_act_index: int = -1
 	var pending_entity_tag_line: String = ""
-	for raw_line: String in clean_lines:
+	for entry: Dictionary in stripped_entries:
+		if str(entry.get("kind", "line")) == "boneyard":
+			var meta_d: Dictionary = ScriptCodecMetadataCls.parse_fountain_boneyard(
+				str(entry.get("raw", ""))
+			)
+			if not meta_d.is_empty():
+				var m_scope: String = str(meta_d.get("scope", ""))
+				if m_scope == "project":
+					project_meta = meta_d
+				elif m_scope == "chapter" and not cur_ch.is_empty():
+					cur_ch["meta"] = meta_d
+				elif m_scope == "beat" and not cur_beat.is_empty():
+					cur_beat["meta"] = meta_d
+			continue
+		var raw_line: String = str(entry.get("clean", ""))
 		var trimmed: String = raw_line.strip_edges()
 		if is_entity_tag_line(trimmed):
 			if not cur_beat.is_empty():
@@ -1631,11 +1653,13 @@ static func parse_fountain_import(
 				)
 			continue
 		if _is_import_entity_note_line(trimmed):
+			if not cur_beat.is_empty():
+				(cur_beat["tag_lines"] as Array).append(trimmed)
 			continue
 		var act_idx: int = _parse_fountain_act_heading(trimmed)
 		if act_idx >= 0:
 			if cur_ch.is_empty():
-				cur_ch = {"title": "Chapter 1", "beats": [] as Array[Dictionary]}
+				cur_ch = {"title": "Chapter 1", "meta": {}, "beats": [] as Array[Dictionary]}
 				chapters.append(cur_ch)
 			cur_act_index = act_idx
 			cur_beat = {}
@@ -1644,7 +1668,7 @@ static func parse_fountain_import(
 			var ch_title: String = trimmed.substr(1).strip_edges()
 			if ch_title.is_empty():
 				ch_title = "Chapter %d" % (chapters.size() + 1)
-			cur_ch = {"title": ch_title, "beats": [] as Array[Dictionary]}
+			cur_ch = {"title": ch_title, "meta": {}, "beats": [] as Array[Dictionary]}
 			chapters.append(cur_ch)
 			cur_beat = {}
 			cur_act_index = -1
@@ -1652,7 +1676,7 @@ static func parse_fountain_import(
 			continue
 		if has_seq and is_seq_heading(trimmed):
 			if cur_ch.is_empty():
-				cur_ch = {"title": "Chapter 1", "beats": [] as Array[Dictionary]}
+				cur_ch = {"title": "Chapter 1", "meta": {}, "beats": [] as Array[Dictionary]}
 				chapters.append(cur_ch)
 			var seq_info: Dictionary = _parse_import_seq_line(trimmed)
 			cur_beat = {
@@ -1661,14 +1685,15 @@ static func parse_fountain_import(
 				"act": cur_act_index,
 				"entity_tag_line": pending_entity_tag_line,
 				"lines": [] as Array[String],
-				"tag_lines": [] as Array[String]
+				"tag_lines": [] as Array[String],
+				"meta": {}
 			}
 			pending_entity_tag_line = ""
 			(cur_ch["beats"] as Array).append(cur_beat)
 			continue
 		if not has_seq and (trimmed.begins_with("##") or is_scene_heading(trimmed)):
 			if cur_ch.is_empty():
-				cur_ch = {"title": "Chapter 1", "beats": [] as Array[Dictionary]}
+				cur_ch = {"title": "Chapter 1", "meta": {}, "beats": [] as Array[Dictionary]}
 				chapters.append(cur_ch)
 			var b_title: String = (
 				trimmed.substr(_count_leading_hashes(trimmed)).strip_edges()
@@ -1681,7 +1706,8 @@ static func parse_fountain_import(
 				"act": cur_act_index,
 				"entity_tag_line": pending_entity_tag_line,
 				"lines": [] as Array[String],
-				"tag_lines": [] as Array[String]
+				"tag_lines": [] as Array[String],
+				"meta": {}
 			}
 			pending_entity_tag_line = ""
 			(cur_ch["beats"] as Array).append(cur_beat)
@@ -1691,7 +1717,7 @@ static func parse_fountain_import(
 		if trimmed.is_empty() and cur_beat.is_empty():
 			continue
 		if cur_ch.is_empty():
-			cur_ch = {"title": "Chapter 1", "beats": [] as Array[Dictionary]}
+			cur_ch = {"title": "Chapter 1", "meta": {}, "beats": [] as Array[Dictionary]}
 			chapters.append(cur_ch)
 		if cur_beat.is_empty():
 			cur_beat = {
@@ -1700,7 +1726,8 @@ static func parse_fountain_import(
 				"act": cur_act_index,
 				"entity_tag_line": pending_entity_tag_line,
 				"lines": [] as Array[String],
-				"tag_lines": [] as Array[String]
+				"tag_lines": [] as Array[String],
+				"meta": {}
 			}
 			pending_entity_tag_line = ""
 			(cur_ch["beats"] as Array).append(cur_beat)
@@ -1726,25 +1753,28 @@ static func parse_fountain_import(
 					continue
 				b_str_lines.append(bl_s)
 			var body_txt: String = "\n".join(b_str_lines).strip_edges()
-			var raw_tags_var: Variant = b_d.get("tag_lines")
-			var clean_tag_lines: Array[String] = []
-			if raw_tags_var is Array:
-				for tl_var: Variant in (raw_tags_var as Array):
-					var tl_s: String = str(tl_var).strip_edges()
-					if not tl_s.is_empty():
-						clean_tag_lines.append(tl_s)
+			var tag_lines_arr: Array[String] = _to_string_array(b_d.get("tag_lines"))
+			var single_tag_line: String = str(b_d.get("entity_tag_line", "")).strip_edges()
+			if not single_tag_line.is_empty() and not tag_lines_arr.has(single_tag_line):
+				tag_lines_arr.insert(0, single_tag_line)
+			var b_meta_var: Variant = b_d.get("meta")
+			var b_meta: Dictionary = b_meta_var if b_meta_var is Dictionary else {}
 			out_beats.append({
 				"seq_code": str(b_d.get("seq_code", "")),
 				"title": str(b_d.get("title", "Scene")),
 				"act": int(b_d.get("act", -1)),
-				"entity_tag_line": str(b_d.get("entity_tag_line", "")).strip_edges(),
 				"synopsis": "\n".join(syn_lines),
 				"body": body_txt,
-				"tag_lines": clean_tag_lines
+				"entity_tag_line": " ".join(tag_lines_arr),
+				"tag_lines": tag_lines_arr,
+				"meta": b_meta
 			})
 		if not out_beats.is_empty():
+			var ch_meta_var: Variant = ch_d.get("meta")
+			var ch_meta: Dictionary = ch_meta_var if ch_meta_var is Dictionary else {}
 			normalized_chapters.append({
 				"title": str(ch_d.get("title", "Chapter %d" % (normalized_chapters.size() + 1))),
+				"meta": ch_meta,
 				"beats": out_beats
 			})
 	return {
@@ -1752,6 +1782,7 @@ static func parse_fountain_import(
 		"error": "" if not normalized_chapters.is_empty() else "No scenes or beats found to import",
 		"error_code": "" if not normalized_chapters.is_empty() else "no_scenes_or_beats",
 		"title_page": tp,
+		"project_meta": project_meta,
 		"chapters": normalized_chapters
 	}
 
@@ -1837,6 +1868,7 @@ static func apply_imported_script_to_project(
 			if ch_title.is_empty():
 				ch_title = "Chapter %d" % next_ch_num
 			var new_ch: Dictionary = _make_import_chapter(next_ch_num, ch_title)
+			_apply_import_chapter_meta(new_ch, ich.get("meta"))
 			proj_chapters.append(new_ch)
 			if focus_chapter_id.is_empty() or imported_chapters == 0:
 				focus_chapter_id = str(new_ch.get("id", ""))
@@ -1872,6 +1904,13 @@ static func export_project_fountain(
 	_export_project_fountain_calls += 1
 	_metrics_mutex.unlock()
 	var lines: Array[String] = _build_fountain_title_page(project, title_page_override)
+	var proj_boneyard: String = ScriptCodecMetadataCls.format_fountain_boneyard(
+		ScriptCodecMetadataCls.build_project_meta(project)
+	)
+	if not proj_boneyard.is_empty():
+		lines.append("")
+		lines.append(proj_boneyard)
+	var chapter_map: Dictionary = _build_chapter_lookup(project)
 	var beat_scripts: Dictionary = _get_beat_scripts(project)
 	var beats: Array[Dictionary] = collect_project_beats(project, chapter_filter_id)
 	var last_ch_id: String = ""
@@ -1881,6 +1920,13 @@ static func export_project_fountain(
 		if ch_id != last_ch_id:
 			lines.append("")
 			lines.append("# %s" % str(beat.get("chapter_title", "Chapter")))
+			var ch_var: Variant = chapter_map.get(ch_id)
+			if ch_var is Dictionary:
+				var ch_boneyard: String = ScriptCodecMetadataCls.format_fountain_boneyard(
+					ScriptCodecMetadataCls.build_chapter_meta(ch_var as Dictionary)
+				)
+				if not ch_boneyard.is_empty():
+					lines.append(ch_boneyard)
 			lines.append("")
 			last_ch_id = ch_id
 			last_act = -1
@@ -1906,6 +1952,11 @@ static func export_project_fountain(
 		var bids: Array[int] = _to_int_array(beat.get("beat_ids"))
 		var heading: String = format_beat_heading(seq_code, custom_title, bids, lang)
 		lines.append(heading)
+		var beat_boneyard: String = ScriptCodecMetadataCls.format_fountain_boneyard(
+			ScriptCodecMetadataCls.build_beat_meta(beat)
+		)
+		if not beat_boneyard.is_empty():
+			lines.append(beat_boneyard)
 		var resolved: Dictionary = resolve_beat_content(beat, beat_scripts, beat_override)
 		var tag_line: String = str(resolved.get("entity_tag_line", ""))
 		if not tag_line.is_empty():
@@ -1941,6 +1992,12 @@ static func export_project_markdown(
 		lines.append("_%s %s_" % [str(tp.get("credit", "Written by")), author])
 	if not draft_date.is_empty():
 		lines.append("_%s_" % draft_date)
+	var proj_comment: String = ScriptCodecMetadataCls.format_markdown_comment(
+		ScriptCodecMetadataCls.build_project_meta(project)
+	)
+	if not proj_comment.is_empty():
+		lines.append(proj_comment)
+	var chapter_map: Dictionary = _build_chapter_lookup(project)
 	var beat_scripts: Dictionary = _get_beat_scripts(project)
 	var beats: Array[Dictionary] = collect_project_beats(project, chapter_filter_id)
 	var last_ch_id: String = ""
@@ -1950,6 +2007,13 @@ static func export_project_markdown(
 		if ch_id != last_ch_id:
 			lines.append("")
 			lines.append("## %s" % str(beat.get("chapter_title", "Chapter")))
+			var ch_var: Variant = chapter_map.get(ch_id)
+			if ch_var is Dictionary:
+				var ch_comment: String = ScriptCodecMetadataCls.format_markdown_comment(
+					ScriptCodecMetadataCls.build_chapter_meta(ch_var as Dictionary)
+				)
+				if not ch_comment.is_empty():
+					lines.append(ch_comment)
 			last_ch_id = ch_id
 			last_act = -1
 		var act_idx: int = int(beat.get("act", -1))
@@ -1963,6 +2027,11 @@ static func export_project_markdown(
 		)
 		lines.append("")
 		lines.append("### %s" % heading)
+		var beat_comment: String = ScriptCodecMetadataCls.format_markdown_comment(
+			ScriptCodecMetadataCls.build_beat_meta(beat)
+		)
+		if not beat_comment.is_empty():
+			lines.append(beat_comment)
 		var resolved: Dictionary = resolve_beat_content(beat, beat_scripts)
 		var tag_line: String = str(resolved.get("entity_tag_line", ""))
 		if not tag_line.is_empty():
@@ -4247,7 +4316,7 @@ static func _find_next_free_cell_in_act(
 	return {"coord": coord, "next_slot": cursor + 1, "rows": out_rows}
 
 
-## Populates one imported matrix cell with synopsis, entity tags, and optional beat script body.
+## Populates one imported matrix cell with v1 metadata, synopsis, entity tags, and script body.
 static func _write_imported_beat_cell(
 	project: Dictionary,
 	chapter: Dictionary,
@@ -4260,7 +4329,6 @@ static func _write_imported_beat_cell(
 	added_idx: int
 ) -> void:
 	var b_body: String = str(b_dict.get("body", "")).strip_edges()
-	var b_synopsis: String = str(b_dict.get("synopsis", "")).strip_edges()
 	var b_title: String = str(b_dict.get("title", "Scene %d" % (added_idx + 1))).strip_edges()
 	if b_title.is_empty():
 		b_title = "Scene %d" % (added_idx + 1)
@@ -4270,32 +4338,135 @@ static func _write_imported_beat_cell(
 		var vres: Dictionary = validate_seq_code(raw_seq, chapter)
 		if bool(vres.get("valid", false)):
 			use_seq = str(vres.get("normalized", ""))
-	var raw_tag_lines: Array[String] = []
-	var single_tag_line: String = str(b_dict.get("entity_tag_line", "")).strip_edges()
-	if not single_tag_line.is_empty():
-		raw_tag_lines.append(single_tag_line)
-	var raw_tags_var: Variant = b_dict.get("tag_lines")
-	if raw_tags_var is Array:
-		for tl_var: Variant in (raw_tags_var as Array):
-			var tl: String = str(tl_var).strip_edges()
-			if not tl.is_empty():
-				raw_tag_lines.append(tl)
-	var entity_tags: Dictionary = EntityRegistryCls.hydrate_entity_tags_from_lines(
-		project, raw_tag_lines, true
+	var b_meta_var: Variant = b_dict.get("meta")
+	var b_meta: Dictionary = b_meta_var if b_meta_var is Dictionary else {}
+	var b_ids: Array[int] = (
+		extract_beat_ids(b_meta) if b_meta.has("beat_ids")
+		else (
+			extract_beat_ids(b_dict) if b_dict.has("beat_ids")
+			else ScriptCodecMetadataCls.extract_beat_ids_from_heading(b_title)
+		)
 	)
-	cells[coord] = {
+	var b_synopsis: String = str(b_dict.get("synopsis", "")).strip_edges()
+	if b_synopsis.is_empty() and b_meta.has("synopsis"):
+		b_synopsis = str(b_meta.get("synopsis", "")).strip_edges()
+	var b_entity_tags: Dictionary = _resolve_append_entity_tags(b_dict, b_meta, project)
+	var b_fw_meta: Dictionary = ProppArchetypeLinksCls.normalize_framework_meta(
+		b_meta.get("framework_meta", b_dict.get("framework_meta"))
+	)
+	var b_links: Array[Dictionary] = extract_cell_links(
+		b_meta if b_meta.has("links") else b_dict
+	)
+	var b_choices: Array = ScriptCodecMetadataCls.sanitize_choices(
+		b_meta.get("choices", b_dict.get("choices"))
+	)
+	var b_tags: Array[String] = extract_cell_tags(
+		b_meta if b_meta.has("tags") else b_dict
+	)
+	var cell_dict: Dictionary = {
 		"beat_uid": buid,
 		"seq_code": use_seq,
 		"custom_title": b_title,
-		"beat_ids": [],
+		"beat_ids": b_ids,
 		"synopsis": b_synopsis,
-		"notes": "",
-		"entity_tags": entity_tags,
-		"color_tag": "",
-		"locked": false
+		"notes": str(b_meta.get("notes", "")),
+		"color_tag": str(b_meta.get("color_tag", "")),
+		"locked": bool(b_meta.get("locked", false)),
+		"is_custom": bool(b_meta.get("is_custom", b_ids.is_empty())),
+		"entity_tags": b_entity_tags,
+		"links": b_links
 	}
+	if not b_fw_meta.is_empty():
+		cell_dict["framework_meta"] = b_fw_meta
+	if not b_tags.is_empty():
+		cell_dict["tags"] = b_tags
+	if not b_choices.is_empty():
+		cell_dict["choices"] = b_choices
+	cells[coord] = cell_dict
 	if not ch_id.is_empty() and not b_body.is_empty():
 		beat_scripts["%s::%s" % [ch_id, buid]] = b_body
+
+
+## Builds an `id -> chapter Dictionary` lookup map from `project["chapters"]`.
+static func _build_chapter_lookup(project: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	var chs_var: Variant = project.get("chapters")
+	if chs_var is Array:
+		for ch_var: Variant in (chs_var as Array):
+			if ch_var is Dictionary:
+				var cid: String = str((ch_var as Dictionary).get("id", "")).strip_edges()
+				if not cid.is_empty():
+					out[cid] = ch_var
+	return out
+
+
+## Applies v1 chapter metadata onto a newly created import chapter dictionary.
+static func _apply_import_chapter_meta(chapter: Dictionary, meta_var: Variant) -> void:
+	if not (meta_var is Dictionary):
+		return
+	var meta: Dictionary = meta_var
+	if str(meta.get("scope", "")) != "chapter":
+		return
+	if meta.has("framework_id"):
+		chapter["framework_id"] = str(meta.get("framework_id", "none")).strip_edges()
+	if meta.has("subtype"):
+		chapter["subtype"] = str(meta.get("subtype", "")).strip_edges()
+	if meta.has("craft_lens_id"):
+		var lens: String = str(meta.get("craft_lens_id", "none")).strip_edges()
+		chapter["craft_lens_id"] = "none" if lens.is_empty() else lens
+	if meta.has("include_beat_examples"):
+		chapter["include_beat_examples"] = bool(meta.get("include_beat_examples", false))
+	if meta.has("mission"):
+		chapter["mission"] = str(meta.get("mission", "")).strip_edges()
+	var mods_var: Variant = meta.get("backtracking_mods")
+	if mods_var is Array:
+		chapter["backtracking_mods"] = (mods_var as Array).duplicate(true)
+	var propp_var: Variant = meta.get("propp")
+	if propp_var is Dictionary:
+		chapter["propp"] = (propp_var as Dictionary).duplicate(true)
+	if meta.has("story_text") and not str(meta.get("story_text", "")).is_empty():
+		chapter["story_text"] = str(meta.get("story_text", ""))
+	if meta.has("continuity_summary"):
+		chapter["continuity_summary"] = str(meta.get("continuity_summary", ""))
+	var m_mat_var: Variant = meta.get("matrix")
+	if m_mat_var is Dictionary and chapter.get("matrix") is Dictionary:
+		var m_mat: Dictionary = m_mat_var
+		var dst_mat: Dictionary = chapter["matrix"]
+		dst_mat["act_count"] = clampi(int(m_mat.get("act_count", 3)), 1, 5)
+		dst_mat["cols_per_act"] = clampi(int(m_mat.get("cols_per_act", 3)), 1, 6)
+		dst_mat["rows"] = maxi(4, int(m_mat.get("rows", 4)))
+		var raw_deck: String = str(m_mat.get("deck_source", "kgb")).strip_edges().to_lower()
+		if ["kgb", "custom", "campbell", "propp"].has(raw_deck):
+			dst_mat["deck_source"] = raw_deck
+		dst_mat["target_scene_count"] = maxi(0, int(m_mat.get("target_scene_count", 0)))
+
+
+## Resolves `entity_tags` for an appended beat from v1 metadata or visible entity tag lines.
+static func _resolve_append_entity_tags(
+	b_dict: Dictionary,
+	b_meta: Dictionary,
+	project: Dictionary
+) -> Dictionary:
+	var tags: Dictionary = EntityRegistryCls.make_empty_entity_tags()
+	if b_meta.has("entity_tags"):
+		tags = EntityRegistryCls.normalize_entity_tags(b_meta.get("entity_tags"))
+	elif b_dict.has("entity_tags"):
+		tags = EntityRegistryCls.normalize_entity_tags(b_dict.get("entity_tags"))
+	var has_any: bool = false
+	for k: String in EntityRegistryCls.TAG_KEYS:
+		var arr_var: Variant = tags.get(k)
+		if arr_var is Array and not (arr_var as Array).is_empty():
+			has_any = true
+			break
+	if has_any:
+		return tags
+	var raw_lines: Array[String] = _to_string_array(b_dict.get("tag_lines"))
+	var tag_line: String = str(b_dict.get("entity_tag_line", "")).strip_edges()
+	if not tag_line.is_empty() and not raw_lines.has(tag_line):
+		raw_lines.append(tag_line)
+	if not raw_lines.is_empty():
+		return EntityRegistryCls.hydrate_entity_tags_from_lines(project, raw_lines, true)
+	return tags
 
 
 ## Extracts the `script.title_page` dictionary from a project.
