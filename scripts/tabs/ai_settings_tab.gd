@@ -994,7 +994,10 @@ func _sync_ollama_url_ui() -> void:
 	elif not is_local:
 		_set_ollama_url_status(Loc.t("ollama_url_remote_hint"), true)
 	elif DataStore.is_ollama_url_from_env():
-		_set_ollama_url_status(Loc.t("ollama_url_env_hint_fmt") % eff_url, true)
+		var display_url: String = str(ep.get("normalized_url", eff_url))
+		if display_url.is_empty():
+			display_url = eff_url
+		_set_ollama_url_status(Loc.t("ollama_url_env_hint_fmt") % display_url, true)
 	else:
 		_ollama_url_status_label.visible = false
 		_ollama_url_status_label.text = ""
@@ -1034,8 +1037,12 @@ func _on_reset_ollama_url_pressed() -> void:
 	DataStore.save_settings()
 	_sync_ollama_url_ui()
 	var eff_url: String = DataStore.get_effective_ollama_base_url()
-	if OllamaClient.parse_endpoint_url(eff_url).get("is_loopback", false):
-		_set_ollama_url_status(Loc.t("ollama_url_reset_fmt") % eff_url, true)
+	var ep: Dictionary = OllamaClient.parse_endpoint_url(eff_url)
+	if bool(ep.get("is_loopback", false)):
+		var display_url: String = str(ep.get("normalized_url", eff_url))
+		if display_url.is_empty():
+			display_url = eff_url
+		_set_ollama_url_status(Loc.t("ollama_url_reset_fmt") % display_url, true)
 	_daemon_state = 2
 	_daemon_status_label.text = Loc.t("daemon_probing")
 	AIBackend.ollama.check_connection_and_fetch_models(true)

@@ -1109,11 +1109,105 @@ static func _test_custom_url_persistence_presets_and_ollama_host(
 		"OllamaClient.parse_endpoint_url parses custom port, shorthand, IPv6, and HTTPS proxy"
 	)
 
+	var ep_w0: Dictionary = (
+		oll_gd.call(&"parse_endpoint_url", "0.0.0.0") as Dictionary if oll_gd != null else {}
+	)
+	var ep_w0_p: Dictionary = (
+		oll_gd.call(&"parse_endpoint_url", "0.0.0.0:11435") as Dictionary
+		if oll_gd != null else {}
+	)
+	var ep_w0_http: Dictionary = (
+		oll_gd.call(&"parse_endpoint_url", "http://0.0.0.0:11434") as Dictionary
+		if oll_gd != null else {}
+	)
+	var ep_w0_path: Dictionary = (
+		oll_gd.call(&"parse_endpoint_url", "http://0.0.0.0:11435/proxy") as Dictionary
+		if oll_gd != null else {}
+	)
+	var ep_w6_bare: Dictionary = (
+		oll_gd.call(&"parse_endpoint_url", "::") as Dictionary if oll_gd != null else {}
+	)
+	var ep_w6_brk: Dictionary = (
+		oll_gd.call(&"parse_endpoint_url", "[::]") as Dictionary if oll_gd != null else {}
+	)
+	var ep_w6_p: Dictionary = (
+		oll_gd.call(&"parse_endpoint_url", "[::]:11435") as Dictionary
+		if oll_gd != null else {}
+	)
+	var ep_w6_http: Dictionary = (
+		oll_gd.call(&"parse_endpoint_url", "http://[::]:11434") as Dictionary
+		if oll_gd != null else {}
+	)
+	var ep_colon_p: Dictionary = (
+		oll_gd.call(&"parse_endpoint_url", ":11435") as Dictionary if oll_gd != null else {}
+	)
+	var ep_w0_bad: Dictionary = (
+		oll_gd.call(&"parse_endpoint_url", "0.0.0.0:abc") as Dictionary
+		if oll_gd != null else {}
+	)
+	var ep_w6_bad: Dictionary = (
+		oll_gd.call(&"parse_endpoint_url", "[::]:abc") as Dictionary if oll_gd != null else {}
+	)
+	var ep_w0_tls: Dictionary = (
+		oll_gd.call(&"parse_endpoint_url", "https://0.0.0.0:11434") as Dictionary
+		if oll_gd != null else {}
+	)
+	check_fn.call(
+		bool(ep_w0.get("valid", false)) and bool(ep_w0.get("is_loopback", false))
+		and str(ep_w0.get("normalized_url", "")) == "http://127.0.0.1:11434"
+		and bool(ep_w0_p.get("valid", false)) and bool(ep_w0_p.get("is_loopback", false))
+		and str(ep_w0_p.get("normalized_url", "")) == "http://127.0.0.1:11435"
+		and bool(ep_w0_http.get("valid", false)) and bool(ep_w0_http.get("is_loopback", false))
+		and str(ep_w0_http.get("normalized_url", "")) == "http://127.0.0.1:11434"
+		and bool(ep_w0_path.get("valid", false))
+		and str(ep_w0_path.get("normalized_url", "")) == "http://127.0.0.1:11435/proxy"
+		and str(ep_w0_path.get("base_path", "")) == "/proxy"
+		and bool(ep_w6_bare.get("valid", false)) and bool(ep_w6_bare.get("is_loopback", false))
+		and str(ep_w6_bare.get("normalized_url", "")) == "http://[::1]:11434"
+		and bool(ep_w6_brk.get("valid", false)) and bool(ep_w6_brk.get("is_loopback", false))
+		and str(ep_w6_brk.get("normalized_url", "")) == "http://[::1]:11434"
+		and bool(ep_w6_p.get("valid", false)) and bool(ep_w6_p.get("is_loopback", false))
+		and str(ep_w6_p.get("normalized_url", "")) == "http://[::1]:11435"
+		and bool(ep_w6_http.get("valid", false)) and bool(ep_w6_http.get("is_loopback", false))
+		and str(ep_w6_http.get("normalized_url", "")) == "http://[::1]:11434"
+		and bool(ep_colon_p.get("valid", false)) and bool(ep_colon_p.get("is_loopback", false))
+		and str(ep_colon_p.get("normalized_url", "")) == "http://127.0.0.1:11435"
+		and not bool(ep_w0_bad.get("valid", true))
+		and not bool(ep_w6_bad.get("valid", true))
+		and bool(ep_w0_tls.get("valid", false)) and str(ep_w0_tls.get("host", "")) == "0.0.0.0"
+		and not bool(ep_w0_tls.get("is_loopback", true)),
+		"OllamaClient.parse_endpoint_url maps wildcard bind hosts to loopback"
+	)
+
 	# 6. Ollama Server URL UI Save, Reset, remote launch guard, and persistence.
 	var oll_edit: LineEdit = tab_node.get(&"_ollama_url_edit") as LineEdit
 	var oll_status: Label = tab_node.get(&"_ollama_url_status_label") as Label
 	var launch_btn: Button = tab_node.get(&"_launch_serve_btn") as Button
 	var ollama_node: Node = ai_backend.get(&"ollama") as Node
+
+	var had_oll_env: bool = OS.has_environment("OLLAMA_HOST")
+	var prev_oll_env: String = OS.get_environment("OLLAMA_HOST")
+	data_store.set(&"ollama_base_url", "")
+	OS.set_environment("OLLAMA_HOST", "0.0.0.0:11435")
+	tab_node.call(&"_sync_ollama_url_ui")
+	check_fn.call(
+		oll_edit.text == "0.0.0.0:11435"
+		and launch_btn.visible
+		and oll_status.visible
+		and oll_status.text.contains("http://127.0.0.1:11435"),
+		"Wildcard OLLAMA_HOST keeps edit text, shows launch button, and hints loopback URL"
+	)
+	tab_node.call(&"_on_reset_ollama_url_pressed")
+	check_fn.call(
+		str(data_store.get(&"ollama_base_url")).is_empty()
+		and launch_btn.visible
+		and oll_status.text.contains("http://127.0.0.1:11435"),
+		"Reset with wildcard OLLAMA_HOST keeps launch button visible and hints loopback URL"
+	)
+	if had_oll_env:
+		OS.set_environment("OLLAMA_HOST", prev_oll_env)
+	else:
+		OS.unset_environment("OLLAMA_HOST")
 
 	oll_edit.text = "http://127.0.0.1:11435"
 	tab_node.call(&"_on_save_ollama_url_pressed")
