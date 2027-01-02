@@ -465,28 +465,71 @@ static func build_macos_script() -> String:
 	]) + "\n"
 
 
-## Returns the Windows batch helper script that swaps files (preserving `clips`) and relaunches.
+## Normalizes a Windows path to backslashes, collapsing duplicates and stripping trailing slashes.
+static func normalize_windows_path(path: String) -> String:
+	if path.is_empty():
+		return ""
+	var normalized: String = path.replace("/", "\\")
+	var is_unc: bool = normalized.begins_with("\\\\")
+	while normalized.contains("\\\\"):
+		normalized = normalized.replace("\\\\", "\\")
+	if is_unc:
+		normalized = "\\" + normalized
+	var is_drive_root: bool = (
+		normalized.length() == 3
+		and normalized.substr(1, 2) == ":\\"
+	)
+	if (
+		not is_drive_root
+		and normalized != "\\"
+		and normalized != "\\\\"
+		and normalized.ends_with("\\")
+	):
+		normalized = normalized.substr(0, normalized.length() - 1)
+	return normalized
+
+
+## Builds `powershell.exe -File` launch arguments with normalized Windows paths.
+static func build_windows_launch_args(
+	script_path: String,
+	pid_str: String,
+	payload_root: String,
+	install_dir: String,
+	exec_path: String,
+	staging_dir: String
+) -> PackedStringArray:
+	return PackedStringArray([
+		"-NoProfile",
+		"-NonInteractive",
+		"-WindowStyle",
+		"Hidden",
+		"-ExecutionPolicy",
+		"Bypass",
+		"-File",
+		normalize_windows_path(script_path),
+		pid_str,
+		normalize_windows_path(payload_root),
+		normalize_windows_path(install_dir),
+		normalize_windows_path(exec_path),
+		normalize_windows_path(staging_dir)
+	])
+
+
+## Returns the Windows PowerShell swap helper script that preserves `clips` and relaunches.
 static func build_windows_script() -> String:
 	return "\r\n".join([
-		"@echo off",
-		"setlocal",
-		"set \"PID=%~1\"",
-		"set \"PAYLOAD=%~2\"",
-		"set \"INSTALL=%~3\"",
-		"set \"EXEC=%~4\"",
-		"set \"STAGING=%~5\"",
-		"set /a COUNT=0",
-		":wait_loop",
-		"tasklist /FI \"PID eq %PID%\" 2>NUL | find \"%PID%\" >NUL",
-		"if errorlevel 1 goto do_swap",
-		"if %COUNT% GEQ 30 goto do_swap",
-		"set /a COUNT+=1",
-		"ping -n 2 127.0.0.1 >NUL",
-		"goto wait_loop",
-		":do_swap",
-		"robocopy \"%PAYLOAD%\" \"%INSTALL%\" /E /IS /IT /R:5 /W:1 /XD \"clips\" >NUL",
-		"start \"\" \"%EXEC%\"",
-		"rmdir /S /Q \"%STAGING%\" >NUL 2>&1"
+		"param(",
+		"\t[Parameter(Mandatory=$true)][int]$PidToWait,",
+		"\t[Parameter(Mandatory=$true)][string]$PayloadDir,",
+		"\t[Parameter(Mandatory=$true)][string]$InstallDir,",
+		"\t[Parameter(Mandatory=$true)][string]$ExecPath,",
+		"\t[Parameter(Mandatory=$true)][string]$StagingDir",
+		")",
+		"Wait-Process -Id $PidToWait -Timeout 30 -ErrorAction SilentlyContinue",
+		"& robocopy $PayloadDir $InstallDir /E /IS /IT /R:5 /W:1 /XD \"clips\" | Out-Null",
+		"Start-Process -FilePath $ExecPath -WorkingDirectory $InstallDir",
+		"Remove-Item -LiteralPath $StagingDir -Recurse -Force -ErrorAction SilentlyContinue",
+		"Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue"
 	]) + "\r\n"
 
 
@@ -708,13 +751,19 @@ func _spawn_swap_helper(payload_root: String, os_name: String) -> bool:
 	var pid_str: String = str(OS.get_process_id())
 	var exec_path: String = OS.get_executable_path()
 	if os_name == "Windows":
-		var bat_path: String = _staging_dir.path_join("apply_update.bat")
-		if not _write_text_file(bat_path, build_windows_script()):
+		var updates_root: String = ProjectSettings.globalize_path(UPDATES_USER_DIR)
+		if DirAccess.make_dir_recursive_absolute(updates_root) != OK:
 			return false
-		var args: PackedStringArray = PackedStringArray([
-			"/c", bat_path, pid_str, payload_root, _install_dir, exec_path, _staging_dir
-		])
-		return OS.create_process("cmd.exe", args) > 0
+		var ps1_path: String = updates_root.path_join("apply_update_%s.ps1" % pid_str)
+		if not _write_text_file(ps1_path, build_windows_script()):
+			return false
+		var args: PackedStringArray = build_windows_launch_args(
+			ps1_path, pid_str, payload_root, _install_dir, exec_path, _staging_dir
+		)
+		if OS.create_process("powershell.exe", args) <= 0:
+			DirAccess.remove_absolute(ps1_path)
+			return false
+		return true
 	var sh_path: String = _staging_dir.path_join("apply_update.sh")
 	var script_text: String = (
 		build_macos_script() if os_name == "macOS" else build_linux_script()
