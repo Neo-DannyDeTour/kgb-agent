@@ -150,8 +150,8 @@ static func test_about_and_updates(root: Node, data_store: Node, check_fn: Calla
 	)
 
 	check_fn.call(
-		bool(data_store.get(&"auto_check_updates")),
-		"DataStore.auto_check_updates defaults to true (startup update banner)"
+		not bool(data_store.get(&"auto_check_updates")),
+		"DataStore.auto_check_updates defaults to false (opt-in)"
 	)
 
 	var docs_url: String = str(about_cls.get(&"DOCS_URL"))
@@ -240,6 +240,20 @@ static func _test_about_layout_and_locales(
 		"AboutDialog updates button row uses HFlowContainer"
 	)
 
+	var orig_auto: bool = bool(data_store.get(&"auto_check_updates"))
+	check_fn.call(
+		auto_chk != null and not auto_chk.button_pressed,
+		"AboutDialog _auto_check_box starts unchecked by default"
+	)
+	data_store.call(&"set_auto_check_updates", true)
+	var synced_on: bool = auto_chk != null and auto_chk.button_pressed
+	data_store.call(&"set_auto_check_updates", orig_auto)
+	var synced_restored: bool = auto_chk != null and auto_chk.button_pressed == orig_auto
+	check_fn.call(
+		synced_on and synced_restored,
+		"DataStore.set_auto_check_updates(true) syncs AboutDialog _auto_check_box"
+	)
+
 	var orig_lang: String = str(data_store.get(&"language"))
 	var locales_ok: bool = true
 	var pending_ok: bool = true
@@ -289,6 +303,13 @@ static func _test_about_and_banner_in_main(root: Node, check_fn: Callable) -> vo
 	var about_btn: Button = main_inst.get(&"_about_btn") as Button
 	var about_dlg: AcceptDialog = main_inst.get(&"_about_dialog") as AcceptDialog
 	var banner_lbl: Label = main_inst.get(&"_update_banner_label") as Label
+	var updater: Node = main_inst.get(&"_update_checker") as Node
+	var last_res_var: Variant = updater.call(&"get_last_result") if updater != null else {}
+	var last_res: Dictionary = last_res_var if last_res_var is Dictionary else {}
+	check_fn.call(
+		updater != null and not bool(updater.call(&"is_checking")) and last_res.is_empty(),
+		"MainController skips startup update check when auto_check_updates is false"
+	)
 
 	check_fn.call(
 		banner_lbl != null
