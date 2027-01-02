@@ -21,6 +21,8 @@ const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 const FdxCodecCls = preload("res://scripts/data/fdx_codec.gd")
 const TextEditFocusHelperCls = preload("res://scripts/ui/text_edit_focus_helper.gd")
 const NarrativeExporterCls = preload("res://scripts/data/exporters/narrative_exporter.gd")
+const NarrativeImporterCls = preload("res://scripts/data/importers/narrative_importer.gd")
+const NarrativeImportModelCls = preload("res://scripts/data/importers/narrative_import_model.gd")
 
 ## Preloaded [UIFeedback] helper for viewport-clamped popup dialogs.
 const UIFeedbackCls = preload("res://scripts/ui/ui_feedback.gd")
@@ -81,7 +83,11 @@ const IMPORT_ERROR_CODE_KEYS: Dictionary = {
 	"no_scenes_or_beats": "script_import_err_no_scenes_or_beats",
 	"invalid_import_data": "script_import_err_invalid_data",
 	"no_beats_in_script": "script_import_err_no_beats_in_script",
-	"no_beats_imported": "script_import_err_no_beats_imported"
+	"no_beats_imported": "script_import_err_no_beats_imported",
+	"narrative_empty_file": "script_import_err_narrative_empty",
+	"narrative_invalid_json": "script_import_err_invalid_json",
+	"narrative_invalid_dialect": "script_import_err_invalid_dialect",
+	"no_beats_in_import": "script_import_err_no_beats_in_import"
 }
 ## Maps standard screenplay export extensions to localization keys for FileDialog filters.
 const EXPORT_FILTER_KEYS: Dictionary = {
@@ -206,6 +212,7 @@ var _autocomplete_debounce_timer: Timer = null
 var _caret_beat_debounce_timer: Timer = null
 var _renumber_all_btn: Button = null
 var _import_append_btn: Button = null
+var _import_update_btn: Button = null
 var _diag_panel: DiagnosticsPanelCls = null
 var _review_dialog: PostGenReviewDialogCls = null
 var _pending_proposals: Dictionary = {}
@@ -580,6 +587,7 @@ func _connect_ui_signals() -> void:
 	_import_dialog.canceled.connect(_on_import_dialog_canceled)
 	_import_mode_dialog.confirmed.connect(_on_import_mode_confirmed)
 	_import_append_btn = _import_mode_dialog.add_button("", false, "append_current")
+	_import_update_btn = _import_mode_dialog.add_button("", false, "update_matching")
 	_import_mode_dialog.custom_action.connect(_on_import_mode_custom_action)
 	_search_edit.text_changed.connect(_on_search_changed)
 	_search_edit.text_submitted.connect(_on_search_submitted)
@@ -779,6 +787,8 @@ func _apply_localization() -> void:
 	_import_mode_dialog.ok_button_text = Loc.t("script_import_new_ch_btn")
 	if _import_append_btn != null:
 		_import_append_btn.text = Loc.t("script_import_append_btn")
+	if _import_update_btn != null:
+		_import_update_btn.text = Loc.t("script_import_update_btn")
 	_search_edit.placeholder_text = Loc.t("script_search_ph")
 	_prev_btn.text = Loc.t("script_prev_btn")
 	_next_btn.text = Loc.t("script_next_btn")
@@ -2116,7 +2126,7 @@ func _on_import_pressed() -> void:
 	FocusLifecycleCls.open_modal(_import_dialog, null, _import_btn)
 
 
-## Validates the selected `.fountain` or `.fdx` file and dispatches parsing to WorkerThreadPool.
+## Validates the selected screenplay or engine narrative file and dispatches to WorkerThreadPool.
 func _on_import_file_selected(path: String) -> void:
 	if _import_busy:
 		return
@@ -2127,7 +2137,7 @@ func _on_import_file_selected(path: String) -> void:
 		)
 		return
 	var ext: String = clean_path.get_extension().to_lower()
-	if ext != "fdx" and ext != "fountain":
+	if ext != "fdx" and ext != "fountain" and not NarrativeImporterCls.is_supported_path(clean_path):
 		_set_status(
 			Loc.t("script_import_err_fmt")
 			% (Loc.t("script_import_err_unsupported_ext_fmt") % ext),
@@ -2143,7 +2153,7 @@ func _on_import_file_selected(path: String) -> void:
 	DataStore.import_screenplay_async(clean_path, _on_import_completed)
 
 
-## Handles parsed screenplay import payload on the main thread and opens the import mode dialog.
+## Handles parsed screenplay/narrative import payload on the main thread and opens mode dialog.
 func _on_import_completed(parsed: Dictionary) -> void:
 	if not is_instance_valid(self):
 		return
@@ -2166,7 +2176,22 @@ func _on_import_completed(parsed: Dictionary) -> void:
 				var bs_var: Variant = (ch_var as Dictionary).get("beats")
 				if bs_var is Array:
 					total_beats += (bs_var as Array).size()
-	_import_mode_dialog.dialog_text = Loc.t("script_import_mode_msg") % total_beats
+	var match_count: int = NarrativeImportModelCls.count_matching_beats(
+		_project, parsed, _resolve_import_target_chapter_id()
+	)
+	var msg: String = (
+		Loc.t("script_import_mode_match_msg") % [total_beats, match_count]
+		if match_count > 0
+		else Loc.t("script_import_mode_msg") % total_beats
+	)
+	var preserved_n: int = int(parsed.get("preserved_lines_count", 0))
+	if preserved_n > 0:
+		msg += "\n\n" + (Loc.t("import_preview_preserved_lines_fmt") % preserved_n)
+	if _import_update_btn != null:
+		_import_update_btn.visible = (
+			bool(parsed.get("is_narrative_import", false)) or match_count > 0
+		)
+	_import_mode_dialog.dialog_text = msg
 	FocusLifecycleCls.open_modal(
 		_import_mode_dialog, _import_mode_dialog.get_ok_button(), _import_btn
 	)
@@ -2184,6 +2209,18 @@ func _on_import_mode_custom_action(action: StringName) -> void:
 	if action == &"append_current":
 		_import_mode_dialog.hide()
 		_apply_pending_import("append_current")
+	elif action == &"update_matching":
+		_import_mode_dialog.hide()
+		_apply_pending_import("update_matching")
+
+
+func _resolve_import_target_chapter_id() -> String:
+	var target_ch_id: String = _scope_chapter_id
+	if target_ch_id.is_empty() and not _current_beat.is_empty():
+		target_ch_id = str(_current_beat.get("chapter_id", ""))
+	if target_ch_id.is_empty():
+		target_ch_id = str(_project.get("active_chapter_id", ""))
+	return target_ch_id
 
 
 ## Applies `_pending_import_data` non-destructively into `_project` and saves a history snapshot.
@@ -2193,13 +2230,16 @@ func _apply_pending_import(mode: String) -> void:
 	_pending_import_data = {}
 	if pid.is_empty() or _project.is_empty() or payload.is_empty():
 		return
-	var target_ch_id: String = _scope_chapter_id
-	if target_ch_id.is_empty() and not _current_beat.is_empty():
-		target_ch_id = str(_current_beat.get("chapter_id", ""))
-	if target_ch_id.is_empty():
-		target_ch_id = str(_project.get("active_chapter_id", ""))
-	var res: Dictionary = ScreenplayModelCls.apply_imported_script_to_project(
-		_project, payload, mode, target_ch_id
+	var target_ch_id: String = _resolve_import_target_chapter_id()
+	var use_narrative: bool = (
+		bool(payload.get("is_narrative_import", false)) or mode == "update_matching"
+	)
+	var res: Dictionary = (
+		NarrativeImportModelCls.apply_import_to_project(_project, payload, mode, target_ch_id)
+		if use_narrative
+		else ScreenplayModelCls.apply_imported_script_to_project(
+			_project, payload, mode, target_ch_id
+		)
 	)
 	if not bool(res.get("ok", false)):
 		_set_status(
@@ -2208,10 +2248,16 @@ func _apply_pending_import(mode: String) -> void:
 			true
 		)
 		return
+	var beats_updated: int = int(res.get("beats_updated", 0))
 	var beats_added: int = int(res.get("beats_added", 0))
-	var saved: String = DataStore.save_project(
-		pid, _project, Loc.t("history_import_screenplay_label_fmt") % beats_added, SOURCE_TAB
+	var beats_preserved: int = int(res.get("beats_preserved", 0))
+	var preserved_lines: int = int(res.get("preserved_lines_count", 0))
+	var history_lbl: String = (
+		Loc.t("history_import_narrative_merge_fmt") % [beats_updated, beats_added]
+		if mode == "update_matching"
+		else Loc.t("history_import_screenplay_label_fmt") % beats_added
 	)
+	var saved: String = DataStore.save_project(pid, _project, history_lbl, SOURCE_TAB)
 	if not saved.is_empty():
 		var focus_ch: String = str(res.get("chapter_id", ""))
 		if not focus_ch.is_empty() and mode == "new_chapter":
@@ -2225,7 +2271,14 @@ func _apply_pending_import(mode: String) -> void:
 		_populate_scope_options()
 		_rebuild_beat_list(false, true)
 		_refresh_page_estimate()
-		_set_status(Loc.t("script_imported_fmt") % beats_added, false)
+		var status_msg: String = (
+			Loc.t("script_imported_merge_fmt") % [beats_updated, beats_added, beats_preserved]
+			if mode == "update_matching"
+			else Loc.t("script_imported_fmt") % beats_added
+		)
+		if preserved_lines > 0:
+			status_msg += Loc.t("script_imported_preserved_suffix_fmt") % preserved_lines
+		_set_status(status_msg, false)
 
 
 ## Formats a localized import failure reason from a parser/importer result dictionary.

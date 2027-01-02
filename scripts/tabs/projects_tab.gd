@@ -80,6 +80,7 @@ const ShortcutHelperCls = preload("res://scripts/ui/shortcut_helper.gd")
 
 ## Unified game-engine narrative exporter preload.
 const NarrativeExporterCls = preload("res://scripts/data/exporters/narrative_exporter.gd")
+const NarrativeImporterCls = preload("res://scripts/data/importers/narrative_importer.gd")
 
 ## Bundle export/import helper preload for `.kgb.zip` previews.
 const ProjectBundleCls = preload("res://scripts/data/project_bundle.gd")
@@ -320,12 +321,16 @@ func _ready() -> void:
 	)
 	_import_btn.pressed.connect(_on_import_project_pressed)
 	_import_dialog.filters = PackedStringArray([
-		"*.kgb.zip, *.zip, *.fountain, *.fdx, *.md, *.json ; All Supported Projects",
+		"*.kgb.zip, *.zip, *.fountain, *.fdx, *.md, *.ink, *.yarn, *.twee, *.articy.json, *.json ; All Supported Projects",
 		"*.kgb.zip, *.zip ; KGB Project Bundle (.kgb.zip)",
 		"*.fountain ; Fountain Screenplay (.fountain)",
 		"*.fdx ; Final Draft Screenplay (.fdx)",
 		"*.md ; Markdown Outline (.md)",
-		"*.json ; Project JSON (.json)"
+		"*.ink ; Ink Narrative (.ink)",
+		"*.yarn ; Yarn Spinner (.yarn)",
+		"*.twee ; Twine / Twee 3 (.twee)",
+		"*.articy.json ; articy:draft JSON (.articy.json)",
+		"*.json ; Project or Narrative JSON (.json)"
 	])
 	_import_dialog.file_selected.connect(_on_import_file_selected)
 	_import_preview_dialog.confirmed.connect(_on_import_confirmed)
@@ -949,7 +954,7 @@ func _on_import_project_pressed() -> void:
 	FocusLifecycleCls.open_modal(_import_dialog, null, _import_btn)
 
 
-## Routes the selected file to legacy JSON import or bundle/script preview confirmation.
+## Routes the selected file to native JSON import or bundle/script/narrative preview confirmation.
 func _on_import_file_selected(path: String) -> void:
 	var clean_path: String = path.strip_edges()
 	var lower: String = clean_path.to_lower()
@@ -957,15 +962,23 @@ func _on_import_file_selected(path: String) -> void:
 	_script_preview_busy = false
 	_pending_import_path = ""
 	_pending_preview_project = {}
-	if lower.ends_with(".json"):
-		var imported: Dictionary = DataStore.import_project_json(clean_path)
-		if imported.is_empty():
-			_status_label.text = Loc.t("status_import_project_err")
+	if lower.ends_with(".json") and not lower.ends_with(".articy.json"):
+		var dialect_res: Dictionary = NarrativeImporterCls.detect_file_json_dialect(clean_path)
+		if not bool(dialect_res.get("ok", false)):
+			_status_label.text = _format_status(
+				"status_import_failed", str(dialect_res.get("error", ""))
+			)
 			return
-		var title: String = str(imported.get("title", ""))
-		_status_label.text = _format_status("status_imported_project", title)
-		_refresh_projects_list()
-		return
+		var dialect: String = str(dialect_res.get("dialect", ""))
+		if dialect == NarrativeImporterCls.DIALECT_NATIVE:
+			var imported: Dictionary = DataStore.import_project_json(clean_path)
+			if imported.is_empty():
+				_status_label.text = Loc.t("status_import_project_err")
+				return
+			var title: String = str(imported.get("title", ""))
+			_status_label.text = _format_status("status_imported_project", title)
+			_refresh_projects_list()
+			return
 	if lower.ends_with(".kgb.zip") or lower.ends_with(".zip"):
 		var preview: Dictionary = ProjectBundleCls.inspect_bundle(clean_path)
 		if not bool(preview.get("ok", false)):
@@ -1012,7 +1025,16 @@ func _show_import_preview(clean_path: String, preview: Dictionary) -> void:
 		int(preview.get("beats_count", 0)),
 		int(preview.get("media_count", 0))
 	]
-	var lines: Array[String] = [header, ""]
+	var lines: Array[String] = [header]
+	if preview.has("links_count") or preview.has("entities_count"):
+		lines.append(
+			Loc.t("import_preview_narrative_meta_fmt")
+			% [int(preview.get("links_count", 0)), int(preview.get("entities_count", 0))]
+		)
+	var preserved_n: int = int(preview.get("preserved_lines_count", 0))
+	if preserved_n > 0:
+		lines.append(Loc.t("import_preview_preserved_lines_fmt") % preserved_n)
+	lines.append("")
 	var summaries_var: Variant = preview.get("chapter_summaries")
 	if summaries_var is Array:
 		for ch_sum: Variant in (summaries_var as Array):
