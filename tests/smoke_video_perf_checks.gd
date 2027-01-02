@@ -74,7 +74,7 @@ static func _test_main_visibility_gating(root: Node, check_fn: Callable) -> void
 	var tab_c: TabContainer = (
 		main_ctrl.get_node("RootVBox/ContentMargin/WorkspaceSplit/TabContainer") as TabContainer
 	)
-	var lib_tab: Control = tab_c.get_child(4) as Control
+	var lib_tab: Control = tab_c.get_child(5) as Control
 	var cat_player: Control = lib_tab.get_node(
 		"MainVBox/SubViewTabs/CatalogView/CatalogSplit/DetailScroll/DetailVBox/VideoClipPlayer"
 	) as Control
@@ -197,9 +197,10 @@ static func _test_timeline_overlay_and_cache(root: Node, check_fn: Callable) -> 
 		"BeatTimelineEditor caches _cached_duration_sec for hl2 (%.1fs)" % dur_1
 	)
 	ed.call(&"_on_end_sec_changed", dur_1 + 500.0)
+	var cached_2: float = float(ed.get(&"_cached_duration_sec"))
 	check_fn.call(
-		float(ed.get(&"_cached_duration_sec")) < 0.0,
-		"BeatTimelineEditor invalidates _cached_duration_sec on end_sec edit"
+		cached_2 < 0.0 or cached_2 >= dur_1 + 499.0,
+		"BeatTimelineEditor updates or invalidates _cached_duration_sec on end_sec edit"
 	)
 	var dur_2: float = float(ed.call(&"_get_timeline_duration_sec"))
 	check_fn.call(

@@ -380,6 +380,7 @@ static func _test_clickable_ctas_v22(root: Node, check_fn: Callable) -> void:
 		root.add_child(bs)
 		var cta: Button = bs.find_child("OpenSettingsBtn", true, false) as Button
 		var hidden_init: bool = cta != null and not cta.visible
+		bs.set(&"_owns_ai_stream", true)
 		bs.call(&"_on_generation_error", "offline")
 		var shown_err: bool = cta != null and cta.visible
 		if cta != null:

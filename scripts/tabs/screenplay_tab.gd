@@ -3728,7 +3728,7 @@ func _on_generation_finished(full_response: String) -> void:
 		_set_status(trunc_msg, true, true)
 	_invalidate_beat_draft_payload_cache()
 	_patch_page_estimate_cache_beat(_ai_draft_beat, combined)
-	_patch_full_preview_cache_beat(_ai_draft_beat, {"notes": combined})
+	_patch_full_preview_cache_beat(_ai_draft_beat)
 	if is_active_draft_beat:
 		_refresh_autocomplete_active_delta(combined)
 	elif _autocomplete != null:
