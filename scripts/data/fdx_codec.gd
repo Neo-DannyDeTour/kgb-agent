@@ -1638,13 +1638,12 @@ static func _group_fdx_paragraphs_into_beats(paragraphs: Array[Dictionary]) -> A
 		if not p_tag_line.is_empty():
 			cur_entity_tag_line = _merge_tag_lines(cur_entity_tag_line, p_tag_line)
 		for sl: String in p_summaries:
-			if not cur_lines.is_empty():
-				cur_lines.append("")
 			if sl.begins_with("#"):
+				if not cur_lines.is_empty():
+					cur_lines.append("")
 				cur_lines.append(sl)
 				prev_type = "Section"
 			else:
-				cur_lines.append("= %s" % sl)
 				cur_synopses.append(sl)
 				prev_type = "Synopsis"
 

@@ -7,7 +7,7 @@ const EntityRegistryCls = preload("res://scripts/data/entity_registry.gd")
 
 const SKIP_SPECIAL_PASSAGES: Array[String] = [
 	"storystylesheet", "storyscript", "storyinit", "storyinterface", "storyauthor",
-	"storysubtitle", "storybanner", "storycaption", "storymenu"
+	"storysubtitle", "storybanner", "storycaption", "storymenu", "kgbinit"
 ]
 
 
@@ -49,7 +49,7 @@ static func parse_text(text: String, fallback_title: String = "Imported Twine Pr
 		if SKIP_SPECIAL_PASSAGES.has(low_name):
 			continue
 		var ptags: Array[String] = p["tags"]
-		if ptags.has("nonplayable") or ptags.has("kgb_bible") or ptags.has("stylesheet") or ptags.has("script"):
+		if ptags.has("nonplayable") or ptags.has("kgb_bible") or ptags.has("stylesheet") or ptags.has("script") or ptags.has("startup"):
 			continue
 		beat_passages.append(p)
 	if beat_passages.is_empty():

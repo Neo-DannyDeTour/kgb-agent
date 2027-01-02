@@ -432,14 +432,18 @@ static func _wire_beat_outgoing_links(
 				continue
 			var label: String = str(link.get("label", ""))
 			var condition: String = str(link.get("condition", "")).strip_edges()
+			var link_lid: String = str(link.get("line_id", "")).strip_edges()
 			var target_id: String = str(beat_ids_map[target_nid])
 			var target_pin: String = str(beat_in_pin_map[target_nid])
 			if condition.is_empty():
-				connections.append({
+				var conn_entry: Dictionary = {
 					"Label": label,
 					"Target": target_id,
 					"TargetPin": target_pin
-				})
+				}
+				if not link_lid.is_empty():
+					conn_entry["LocaID"] = link_lid
+				connections.append(conn_entry)
 			else:
 				cond_idx += 1
 				var cond_id: String = _alloc_articy_id(id_counter)
@@ -488,11 +492,14 @@ static func _wire_beat_outgoing_links(
 				}
 				cond_models.append(cond_obj)
 				cond_hierarchies.append(_make_hierarchy_node(cond_id, cond_tech, "Condition"))
-				connections.append({
+				var cond_conn: Dictionary = {
 					"Label": label,
 					"Target": cond_id,
 					"TargetPin": cond_in
-				})
+				}
+				if not link_lid.is_empty():
+					cond_conn["LocaID"] = link_lid
+				connections.append(cond_conn)
 	if connections.is_empty() and ch_info_by_id.has(src_ch_id):
 		var cinfo: Dictionary = ch_info_by_id[src_ch_id]
 		connections.append({
@@ -664,8 +671,6 @@ static func _build_beat_dialogue_object(
 		"TechnicalName": nid,
 		"Id": obj_id,
 		"Parent": parent_id,
-		"LocaID": primary_loca_id,
-		"Lines": loca_lines,
 		"DisplayName": str(beat.get("heading", nid)),
 		"Text": summary_text,
 		"ExternalId": str(beat.get("beat_uid", "")),
@@ -676,8 +681,6 @@ static func _build_beat_dialogue_object(
 			{"Id": out_pin_id, "Owner": obj_id, "Text": "", "Connections": out_conns}
 		]
 	}
-	if not ext_conns.is_empty():
-		dlg_props["ExternalConnections"] = ext_conns
 	return {
 		"Type": "Dialogue",
 		"Properties": dlg_props,
@@ -921,6 +924,8 @@ static func _build_object_definitions() -> Array[Dictionary]:
 			{"Property": "ProppFormula", "Type": "string"}
 		]),
 		_make_template_def("Dialogue", "KgbBeatTemplate", "KGB Beat", "KgbBeat", [
+			{"Property": "LocaID", "Type": "string"},
+			{"Property": "Lines", "Type": "array"},
 			{"Property": "Synopsis", "Type": "string"},
 			{"Property": "EntityRefs", "Type": "array"},
 			{"Property": "SeqCode", "Type": "string"},
@@ -933,7 +938,8 @@ static func _build_object_definitions() -> Array[Dictionary]:
 			{"Property": "EntitySlugs", "Type": "array"},
 			{"Property": "EntityNames", "Type": "array"},
 			{"Property": "EntityTagLine", "Type": "string"},
-			{"Property": "FrameworkMeta", "Type": "object"}
+			{"Property": "FrameworkMeta", "Type": "object"},
+			{"Property": "ExternalConnections", "Type": "array"}
 		]),
 		_make_template_def(
 			"DialogueFragment", "KgbDialogueTurnTemplate", "KGB Dialogue Turn",

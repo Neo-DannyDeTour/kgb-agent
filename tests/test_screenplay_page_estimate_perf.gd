@@ -545,6 +545,7 @@ func _instantiate_screenplay_tab(proj: Dictionary) -> Control:
 	tab.set(&"_scope_chapter_id", "")
 	tab.call(&"_populate_scope_options")
 	tab.call(&"_rebuild_beat_list", false)
+	tab.call(&"_on_preview_toggled", true)
 	return tab
 
 

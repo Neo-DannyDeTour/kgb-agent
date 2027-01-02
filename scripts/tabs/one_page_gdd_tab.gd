@@ -277,9 +277,37 @@ func _connect_signals() -> void:
 	_export_dialog.file_selected.connect(_on_export_file_selected)
 	var ev: Node = get_node_or_null("/root/Events")
 	if ev != null:
-		ev.connect("project_opened", func(_pid: String) -> void: _reload_from_active_project())
-		ev.connect("language_changed", func(_lang: String) -> void: apply_localization())
-		ev.connect("flush_pending_edits_requested", _flush_save)
+		if not ev.is_connected("project_opened", _on_events_project_opened):
+			ev.connect("project_opened", _on_events_project_opened)
+		if not ev.is_connected("language_changed", _on_events_language_changed):
+			ev.connect("language_changed", _on_events_language_changed)
+		if not ev.is_connected("flush_pending_edits_requested", _flush_save):
+			ev.connect("flush_pending_edits_requested", _flush_save)
+
+
+func _exit_tree() -> void:
+	if _save_timer != null:
+		_save_timer.stop()
+	var ev: Node = get_node_or_null("/root/Events")
+	if ev != null:
+		if ev.is_connected("project_opened", _on_events_project_opened):
+			ev.disconnect("project_opened", _on_events_project_opened)
+		if ev.is_connected("language_changed", _on_events_language_changed):
+			ev.disconnect("language_changed", _on_events_language_changed)
+		if ev.is_connected("flush_pending_edits_requested", _flush_save):
+			ev.disconnect("flush_pending_edits_requested", _flush_save)
+
+
+func _on_events_project_opened(_pid: String) -> void:
+	if not is_inside_tree():
+		return
+	_reload_from_active_project()
+
+
+func _on_events_language_changed(_lang: String) -> void:
+	if not is_inside_tree():
+		return
+	apply_localization()
 
 
 func _build_editor_fields() -> void:
@@ -675,18 +703,20 @@ func _on_export_file_selected(path: String) -> void:
 
 func _schedule_save() -> void:
 	_dirty = true
-	if _save_timer != null:
+	if _save_timer != null and _save_timer.is_inside_tree():
 		_save_timer.start()
 
 
 func _flush_save() -> void:
-	if not _dirty:
+	if not _dirty or not is_inside_tree():
 		return
 	_dirty = false
 	_persist_now("")
 
 
 func _persist_now(history_label: String) -> void:
+	if not is_inside_tree():
+		return
 	var ds: Node = get_node_or_null("/root/DataStore")
 	if ds == null:
 		return
@@ -703,6 +733,8 @@ func _persist_now(history_label: String) -> void:
 
 
 func _load_active_project() -> Dictionary:
+	if not is_inside_tree():
+		return {}
 	var ds: Node = get_node_or_null("/root/DataStore")
 	if ds == null:
 		return {}
@@ -810,6 +842,8 @@ func _ensure_refs_array() -> Array:
 
 
 func _is_ru() -> bool:
+	if not is_inside_tree():
+		return false
 	var ds: Node = get_node_or_null("/root/DataStore")
 	return ds != null and str(ds.get("language")) == "ru"
 

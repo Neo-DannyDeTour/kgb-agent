@@ -88,7 +88,7 @@ func _test_deferred_dialog_and_cancel(
 		var fmt: String = str(spec[0])
 		var is_eng: bool = bool(spec[1])
 		var expected_ext: String = str(spec[2])
-		tab.call(&"_export_script", fmt, is_eng)
+		tab.call(&"_export_script", fmt, is_eng, true)
 		var content_now: String = str(tab.get(&"_pending_export_content"))
 		var ext_now: String = str(tab.get(&"_pending_export_ext"))
 		var fmt_now: String = str(tab.get(&"_pending_export_fmt"))
@@ -256,7 +256,7 @@ func _test_screenplay_tab_chapter_scoped_export(
 	var ink_target: String = "/tmp/__test_tab_ch2_scoped.ink"
 	if FileAccess.file_exists(ink_target):
 		DirAccess.remove_absolute(ink_target)
-	tab.call(&"_export_script", "ink", true)
+	tab.call(&"_export_script", "ink", true, true)
 	tab.call(&"_on_export_file_selected", ink_target)
 	var ink_deadline: int = Time.get_ticks_msec() + 15000
 	while bool(tab.get(&"_export_busy")) and Time.get_ticks_msec() < ink_deadline:

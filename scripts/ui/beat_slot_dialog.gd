@@ -121,6 +121,7 @@ func _exit_tree() -> void:
 ## Refreshes all visible dialog labels, pickers, and chips on live EN/RU language switches.
 func _on_language_changed(_lang_code: String) -> void:
 	if not visible:
+		FocusLifecycleCls.localize_dialog_buttons(self, "save_btn", "cancel_btn")
 		_localization_dirty = true
 		return
 	_localization_dirty = false

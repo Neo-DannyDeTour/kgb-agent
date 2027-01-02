@@ -500,6 +500,9 @@ func _test_ui_tabs_integration(fixture: Dictionary) -> void:
 			_check(f_joined.contains("*.ink") and f_joined.contains("*.yarn") and f_joined.contains("*.twee") and f_joined.contains("*.articy.json"), "ProjectsTab import dialog filters include all 5 engine formats")
 		var ink_path: String = _write_tmp("ui_preview.ink", NarrativeExporterCls.export_project("ink", fixture))
 		pt.call("_on_import_file_selected", ink_path)
+		var deadline: int = Time.get_ticks_msec() + 15000
+		while bool(pt.get(&"_script_preview_busy")) and Time.get_ticks_msec() < deadline:
+			await process_frame
 		var preview_txt: RichTextLabel = pt.get("_import_preview_text") as RichTextLabel
 		if preview_txt != null:
 			var ptext: String = preview_txt.text

@@ -7,7 +7,6 @@ const FdxCodecCls = preload("res://scripts/data/fdx_codec.gd")
 const ScriptImporterCls = preload("res://scripts/data/script_importer.gd")
 const ScreenplayModelCls = preload("res://scripts/data/screenplay_model.gd")
 const PostGenReviewDialogCls = preload("res://scripts/ui/post_gen_review_dialog.gd")
-const ScreenplayTabCls = preload("res://scripts/tabs/screenplay_tab.gd")
 
 var _ran: bool = false
 var _passes: int = 0
@@ -547,17 +546,19 @@ func _test_screenplay_import_error_localization(ds: Node) -> void:
 		"FdxCodec and ScreenplayModel return machine-readable error_code alongside EN error"
 	)
 
-	var ru_empty_msg: String = ScreenplayTabCls._format_import_error(
-		fdx_empty, "script_import_err_parse", "ru"
-	)
-	var ru_xml_msg: String = ScreenplayTabCls._format_import_error(
+	var screenplay_tab_cls: GDScript = load("res://scripts/tabs/screenplay_tab.gd") as GDScript
+	var ru_empty_msg: String = str(screenplay_tab_cls.call(
+		&"_format_import_error", fdx_empty, "script_import_err_parse", "ru"
+	))
+	var ru_xml_msg: String = str(screenplay_tab_cls.call(
+		&"_format_import_error",
 		{"ok": false, "error_code": "fdx_xml_open_error", "error_args": [7]},
 		"script_import_err_parse",
 		"ru"
-	)
-	var ru_fallback_msg: String = ScreenplayTabCls._format_import_error(
-		{"ok": false}, "script_import_err_failed", "ru"
-	)
+	))
+	var ru_fallback_msg: String = str(screenplay_tab_cls.call(
+		&"_format_import_error", {"ok": false}, "script_import_err_failed", "ru"
+	))
 	_check(
 		ru_empty_msg == "Пустой файл FDX"
 		and ru_xml_msg == "Не удалось открыть FDX XML (ошибка 7)"

@@ -322,9 +322,9 @@ func _handle_global_shortcut(event: InputEventKey) -> bool:
 	if event.is_action_pressed(&"shortcut_help", false, true):
 		_open_shortcut_help()
 		return true
-	if _handle_tab_switch_shortcut(event):
-		return true
 	var text_focused: bool = ShortcutHelperCls.is_text_input_focused(get_viewport())
+	if _handle_tab_switch_shortcut(event, text_focused):
+		return true
 	if _handle_undo_redo_shortcut(event, text_focused):
 		return true
 	for action_name: StringName in TAB_DISPATCH_ACTIONS:
@@ -340,20 +340,21 @@ func _handle_global_shortcut(event: InputEventKey) -> bool:
 
 
 ## Handles direct (`tab_1..10` / `Ctrl+1..9`) and cyclic (`tab_next`/`tab_prev`) tab shortcuts.
-func _handle_tab_switch_shortcut(event: InputEventKey) -> bool:
-	for idx: int in range(TAB_ACTIONS.size()):
-		if event.is_action_pressed(TAB_ACTIONS[idx], false, true):
-			select_tab(idx)
+func _handle_tab_switch_shortcut(event: InputEventKey, text_focused: bool = false) -> bool:
+	if not text_focused:
+		for idx: int in range(TAB_ACTIONS.size()):
+			if event.is_action_pressed(TAB_ACTIONS[idx], false, true):
+				select_tab(idx)
+				return true
+		if (
+			ShortcutHelperCls.is_primary_mod_event(event)
+			and not event.alt_pressed
+			and not event.shift_pressed
+			and event.keycode >= KEY_1
+			and event.keycode <= KEY_9
+		):
+			select_tab(event.keycode - KEY_1)
 			return true
-	if (
-		ShortcutHelperCls.is_primary_mod_event(event)
-		and not event.alt_pressed
-		and not event.shift_pressed
-		and event.keycode >= KEY_1
-		and event.keycode <= KEY_9
-	):
-		select_tab(event.keycode - KEY_1)
-		return true
 	var count: int = _tab_container.get_tab_count()
 	if count > 1 and (
 		event.is_action_pressed(&"tab_next", false, true)

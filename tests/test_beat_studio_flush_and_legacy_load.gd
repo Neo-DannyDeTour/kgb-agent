@@ -65,10 +65,10 @@ func _run_suite_async() -> void:
 	root.add_child(main_ui)
 	await process_frame
 
-	main_ui.call(&"select_tab", 1)
+	main_ui.call(&"select_tab", 2)
 	await process_frame
 
-	var studio_tab: Control = main_ui.call(&"get_workspace_tab", 1) as Control
+	var studio_tab: Control = main_ui.call(&"get_workspace_tab", 2) as Control
 	_check(studio_tab != null, "BeatStudioTab mounted")
 
 	# --- Case 1: Flushing with no active project & no edits must not create a draft project ---
@@ -282,9 +282,9 @@ func _run_suite_async() -> void:
 	var hist_idx_before_live: int = _history_count() - 1
 	var world_edit: TextEdit = studio_tab.get(&"_world_edit") as TextEdit
 	world_edit.text = "Brand new live world setting for History diff"
-	main_ui.call(&"select_tab", 7)
+	main_ui.call(&"select_tab", 8)
 	await process_frame
-	var history_tab: Control = main_ui.call(&"get_workspace_tab", 7) as Control
+	var history_tab: Control = main_ui.call(&"get_workspace_tab", 8) as Control
 	history_tab.set(&"_selected_index", hist_idx_before_live)
 	history_tab.set(&"_compare_index", -1)
 	history_tab.call(&"_refresh_inspector")
@@ -302,7 +302,7 @@ func _run_suite_async() -> void:
 	# --- Case 7: Legacy session load flushes, normalizes beat_uid, prunes, saves, syncs Script ---
 	main_ui.call(&"set_split_mode", true, true)
 	await process_frame
-	var script_tab: Control = main_ui.call(&"get_workspace_tab", 2) as Control
+	var script_tab: Control = main_ui.call(&"get_workspace_tab", 3) as Control
 	_check(script_tab != null, "ScreenplayTab mounted in split mode")
 
 	var session_stem: String = "_test_legacy_session_flush"

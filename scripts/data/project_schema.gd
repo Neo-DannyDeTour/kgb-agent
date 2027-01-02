@@ -395,6 +395,28 @@ static func _normalize_beat_uids(project: Dictionary) -> Dictionary:
 				uid_seq = maxi(uid_seq, _extract_beat_uid_num(buid) + 1)
 	var chapters_var: Variant = project.get("chapters")
 	var chapters: Array = chapters_var if chapters_var is Array else []
+	for ch_var: Variant in chapters:
+		if not (ch_var is Dictionary):
+			continue
+		var ch_pre: Dictionary = ch_var
+		var mat_pre: Variant = ch_pre.get("matrix")
+		if mat_pre is Dictionary:
+			var cells_pre: Variant = (mat_pre as Dictionary).get("cells")
+			if cells_pre is Dictionary:
+				for c_var: Variant in (cells_pre as Dictionary).values():
+					if c_var is Dictionary:
+						var buid_pre: String = str(
+							(c_var as Dictionary).get("beat_uid", "")
+						).strip_edges()
+						uid_seq = maxi(uid_seq, _extract_beat_uid_num(buid_pre) + 1)
+		var bank_pre: Variant = ch_pre.get("beat_bank")
+		if bank_pre is Array:
+			for card_var: Variant in (bank_pre as Array):
+				if card_var is Dictionary:
+					var buid_pre: String = str(
+						(card_var as Dictionary).get("beat_uid", "")
+					).strip_edges()
+					uid_seq = maxi(uid_seq, _extract_beat_uid_num(buid_pre) + 1)
 	var seen_uids: Dictionary = {}
 	var kept_keys: Dictionary = {}
 	var kept_seq_codes: Dictionary = {}
@@ -788,10 +810,9 @@ static func _collect_chapter_live_link_targets(ch: Dictionary, targets: Dictiona
 		var cells_var: Variant = (mat_var as Dictionary).get("cells")
 		if cells_var is Dictionary:
 			var cells: Dictionary = cells_var
-			for coord: String in ScreenplayModelCls.get_sorted_filled_coords(ch):
-				var c_var: Variant = cells.get(coord)
-				if c_var is Dictionary:
-					_record_live_beat_link_targets(c_var, ch_id, targets)
+			for c_var: Variant in cells.values():
+				if c_var is Dictionary and ScreenplayModelCls.is_cell_filled(c_var as Dictionary):
+					_record_live_beat_link_targets(c_var as Dictionary, ch_id, targets)
 	var bank_var: Variant = ch.get("beat_bank")
 	if bank_var is Array:
 		for card_var: Variant in (bank_var as Array):

@@ -109,7 +109,7 @@ func _test_insertion_preserves_downstream_ids() -> void:
 	_check(
 		ink_before.contains("BELLA: Stay low. Listen for the rails. #id:b_1_2")
 		and ink_before.contains("ORLOV: Valve room is ahead. #id:b_1_3")
-		and ink_before.contains("* [Climb the mast] -> beat_b_2 #id:b_1_4"),
+		and ink_before.contains("+ [Climb the mast] -> beat_b_2 #id:b_1_4"),
 		"Initial Ink export emits matching #id: tags on dialogue and choices"
 	)
 
@@ -151,7 +151,7 @@ func _test_insertion_preserves_downstream_ids() -> void:
 		and ink_after.contains("Rain lashes the iron catwalk. #id:b_1_1")
 		and ink_after.contains("BELLA: Stay low. Listen for the rails. #id:b_1_2")
 		and ink_after.contains("ORLOV: Valve room is ahead. #id:b_1_3")
-		and ink_after.contains("* [Climb the mast] -> beat_b_2 #id:b_1_4"),
+		and ink_after.contains("+ [Climb the mast] -> beat_b_2 #id:b_1_4"),
 		"Inserting line at top of beat keeps all downstream Ink #id: tags unchanged"
 	)
 	_check(
@@ -369,12 +369,14 @@ func _test_articy_localization_and_twee_line_map() -> void:
 			if not (m_var is Dictionary):
 				continue
 			var m: Dictionary = m_var
-			if str(m.get("Type", "")) != "DialogueFragment":
+			if str(m.get("Type", "")) != "Dialogue":
 				continue
 			var props: Dictionary = m.get("Properties", {})
+			var tpl: Dictionary = m.get("Template", {})
+			var kb: Dictionary = tpl.get("KgbBeat", {})
 			if str(props.get("TechnicalName", "")) == "beat_b_1":
-				var lid: String = str(props.get("LocaID", ""))
-				var lines_arr: Array = props.get("Lines", [])
+				var lid: String = str(kb.get("LocaID", ""))
+				var lines_arr: Array = kb.get("Lines", [])
 				found_b1_loca = (lid == "b_1_1" and lines_arr.size() == 3)
 				var out_pins: Array = props.get("OutputPins", [])
 				if not out_pins.is_empty() and out_pins[0] is Dictionary:
@@ -486,6 +488,9 @@ func _test_ui_dual_file_export_and_status() -> void:
 		sc.set(&"_project", proj)
 		sc.set(&"_scope_chapter_id", "")
 		sc.call(&"_on_export_menu_selected", 101) # Yarn
+		var sc_val_dlg: ConfirmationDialog = sc.get(&"_export_validation_dialog") as ConfirmationDialog
+		if sc_val_dlg != null and sc_val_dlg.visible:
+			sc.call(&"_on_export_validation_confirmed")
 		var sc_target: String = tmp_dir.path_join("ui_screenplay_test.yarn")
 		var sc_table: String = tmp_dir.path_join("ui_screenplay_test.strings.csv")
 		sc.call(&"_on_export_file_selected", sc_target)
@@ -513,6 +518,9 @@ func _test_ui_dual_file_export_and_status() -> void:
 		var tmp_pid: String = "test_proj_tab_loc_bundle"
 		ds.call(&"save_project", tmp_pid, proj)
 		pr.call(&"_on_export_engine_selected", 2, tmp_pid) # Yarn
+		var pr_val_dlg: ConfirmationDialog = pr.get(&"_export_validation_dialog") as ConfirmationDialog
+		if pr_val_dlg != null and pr_val_dlg.visible:
+			pr.call(&"_on_engine_export_validation_confirmed")
 		var pr_status: Label = pr.find_child("StatusLabel", true, false) as Label
 		var pr_msg: String = pr_status.text if pr_status != null else ""
 		var parts: PackedStringArray = pr_msg.trim_prefix("Exported: ").split(" + ")

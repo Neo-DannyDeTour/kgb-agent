@@ -625,9 +625,14 @@ func _find_chapter_by_id(chapter_id: String) -> Dictionary:
 	return {}
 ## Returns true when the currently active chapter matches `_stream_target_chapter_id`.
 func _is_stream_target_chapter_active() -> bool:
+	if _ai_stream_mode == "recap":
+		return (
+			_recap_stream_chapter_id.is_empty()
+			or str(_get_active_chapter().get("id", "")) == _recap_stream_chapter_id
+		)
 	return (
-		not _stream_target_chapter_id.is_empty()
-		and str(_get_active_chapter().get("id", "")) == _stream_target_chapter_id
+		_stream_target_chapter_id.is_empty()
+		or str(_get_active_chapter().get("id", "")) == _stream_target_chapter_id
 	)
 func _ensure_dict(parent: Dictionary, key: String, fallback: Dictionary) -> Dictionary:
 	var val: Variant = parent.get(key)
@@ -794,7 +799,7 @@ func _sync_text_fields_to_project() -> void:
 ## Builds merged lore dict (shared Bible + Propp archetypes + chapter propp) for AI prompts.
 		ch["craft_lens_id"] = _get_selected_craft_lens_id()
 		ch["include_beat_examples"] = _rich_examples_check.button_pressed
-		if not (_owns_ai_stream and _ai_stream_mode == "recap"):
+		if not _owns_ai_stream:
 			ChapterContinuityUICls.sync_to_chapter(_continuity_ui, ch)
 ## Builds merged lore dict (shared Bible + active chapter title & mission) for AI prompts.
 func _collect_merged_lore_dict() -> Dictionary:

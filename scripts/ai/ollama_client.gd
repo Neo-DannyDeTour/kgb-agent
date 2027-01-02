@@ -626,8 +626,8 @@ static func build_chat_payload(
 	temperature: float = 0.7,
 	top_p: float = 0.9,
 	stop_tokens: Array[String] = [],
-	think_enabled: bool = true,
-	num_predict: int = DEFAULT_NUM_PREDICT
+	num_predict: int = DEFAULT_NUM_PREDICT,
+	think_enabled: bool = true
 ) -> Dictionary:
 	var resolved_ctx: int = clampi(num_ctx, MIN_NUM_CTX, MAX_NUM_CTX)
 	var resolved_predict: int = clampi(num_predict, MIN_NUM_PREDICT, MAX_NUM_PREDICT)
@@ -695,8 +695,8 @@ func start_chat_stream(
 		temperature,
 		top_p,
 		stop_tokens,
-		think_enabled,
-		_active_max_tokens
+		_active_max_tokens,
+		think_enabled
 	)
 	_pending_request_body = JSON.stringify(payload_dict)
 	_pending_chat_uri = str(ep.get("base_path", "")) + URI_CHAT

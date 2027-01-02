@@ -333,8 +333,8 @@ func _test_split_view_project_switch_flushes_both_tabs(ds: Node, _ev: Node) -> v
 	main_ui.call(&"set_split_mode", true, false)
 	await process_frame
 
-	var btab: Node = main_ui.call(&"get_workspace_tab", 1) as Node
-	var stab: Node = main_ui.call(&"get_workspace_tab", 2) as Node
+	var btab: Node = main_ui.call(&"get_workspace_tab", 2) as Node
+	var stab: Node = main_ui.call(&"get_workspace_tab", 3) as Node
 	_check(btab != null and stab != null, "MainController Split View provides BeatStudioTab and ScreenplayTab")
 
 	# Make uncommitted edits in both panes while in Split View.

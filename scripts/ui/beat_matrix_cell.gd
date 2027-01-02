@@ -435,9 +435,11 @@ func setup(
 	if not is_filled:
 		return
 
+	var ds: Node = _get_data_store()
 	var kgb_tags: Array[String] = []
 	for b_id: int in beat_ids:
-		kgb_tags.append("#%d %s" % [b_id, DataStore.get_beat_title(b_id)])
+		var bt: String = str(ds.call(&"get_beat_title", b_id)) if ds != null else ("#%d" % b_id)
+		kgb_tags.append("#%d %s" % [b_id, bt])
 
 	if not custom_title.is_empty():
 		_title_label.text = custom_title
@@ -463,8 +465,9 @@ func setup(
 	var ent_names: Array[String] = _to_string_array(ent_names_var)
 	_entity_tags_label.visible = not ent_names.is_empty()
 	_entity_tags_label.text = " • ".join(ent_names) if not ent_names.is_empty() else ""
+	var fw_lang: String = str(ds.get(&"language")) if ds != null else "en"
 	var badge_txt: String = ProppArchetypeLinksCls.format_framework_badge(
-		_cell_data.get("framework_meta"), DataStore.language
+		_cell_data.get("framework_meta"), fw_lang
 	)
 	_fw_badge_label.visible = not badge_txt.is_empty()
 	_fw_badge_label.text = badge_txt
@@ -486,8 +489,13 @@ func begin_inline_edit(focus_synopsis: bool = false) -> void:
 	_ensure_ui_built()
 	_editing_inline = true
 	_title_edit.text = str(_cell_data.get("custom_title", ""))
+	var ds_edit: Node = _get_data_store()
+	var edit_bt: String = (
+		str(ds_edit.call(&"get_beat_title", primary_beat_id))
+		if ds_edit != null else ("#%d" % primary_beat_id)
+	)
 	_title_edit.placeholder_text = (
-		"#%d %s" % [primary_beat_id, DataStore.get_beat_title(primary_beat_id)]
+		"#%d %s" % [primary_beat_id, edit_bt]
 		if primary_beat_id > 0 else Loc.t("custom_title_ph")
 	)
 	_synopsis_edit.text = BeatCardColorsCls.get_cell_synopsis(_cell_data)
@@ -614,8 +622,12 @@ static func populate_slot_option(opt: OptionButton, selected_id: int) -> void:
 	opt.clear()
 	opt.add_item(Loc.t("none_option"), 0)
 	var select_idx: int = 0
+	var ds_opt: Node = _get_data_store()
 	for beat_id: int in range(1, 56):
-		opt.add_item("#%d %s" % [beat_id, DataStore.get_beat_title(beat_id)], beat_id)
+		var opt_bt: String = (
+			str(ds_opt.call(&"get_beat_title", beat_id)) if ds_opt != null else ("#%d" % beat_id)
+		)
+		opt.add_item("#%d %s" % [beat_id, opt_bt], beat_id)
 		if beat_id == selected_id:
 			select_idx = beat_id
 	opt.select(select_idx)
@@ -1109,5 +1121,18 @@ func _get_summary_title() -> String:
 	if not custom_title.is_empty():
 		return custom_title
 	if primary_beat_id > 0:
-		return "#%d %s" % [primary_beat_id, DataStore.get_beat_title(primary_beat_id)]
+		var ds_lbl: Node = _get_data_store()
+		var lbl_bt: String = (
+			str(ds_lbl.call(&"get_beat_title", primary_beat_id))
+			if ds_lbl != null else ("#%d" % primary_beat_id)
+		)
+		return "#%d %s" % [primary_beat_id, lbl_bt]
 	return BeatCardColorsCls.get_cell_synopsis(_cell_data)
+
+
+## Resolves the `DataStore` autoload without bare identifier dependency for pre-autoload preload.
+static func _get_data_store() -> Node:
+	var ml: MainLoop = Engine.get_main_loop()
+	if ml is SceneTree:
+		return (ml as SceneTree).root.get_node_or_null(^"DataStore")
+	return null

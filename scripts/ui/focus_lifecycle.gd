@@ -441,6 +441,12 @@ static func _apply_async_busy_fallback(btn_ref: WeakRef, fb_refs: Array[WeakRef]
 	var btn: Control = _deref_control(btn_ref)
 	if btn != null and is_focusable(btn):
 		return
+	var vp: Viewport = _get_host_viewport(btn) if btn != null else null
+	var cur_owner: Control = vp.gui_get_focus_owner() if vp != null else null
+	if cur_owner != null and cur_owner != btn and is_focusable(cur_owner):
+		if btn != null:
+			_clear_async_busy_meta(btn)
+		return
 	var target: Control = _resolve_fallback_control(fb_refs, btn)
 	if btn != null and btn.has_meta(META_ASYNC_RESTORE):
 		btn.set_meta(META_ASYNC_FALLBACK, weakref(target) if target != null else null)
@@ -645,6 +651,8 @@ static func _restore_modal_focus_deferred(
 	var trigger: Control = _deref_control(trig_ref)
 	if is_focusable(trigger):
 		trigger.grab_focus()
+		return
+	if trigger != null and trigger.has_meta(META_ASYNC_RESTORE):
 		return
 	if _viewport_has_valid_focus(vp_ref):
 		return

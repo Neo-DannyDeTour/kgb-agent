@@ -281,10 +281,19 @@ func _build_header(parent_vbox: VBoxContainer) -> void:
 	_header_panel.gui_input.connect(_on_header_gui_input)
 	parent_vbox.add_child(_header_panel)
 
+	var header_clip: Control = Control.new()
+	header_clip.clip_contents = true
+	header_clip.custom_minimum_size = Vector2(0.0, 26.0)
+	header_clip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header_clip.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	header_clip.mouse_filter = Control.MOUSE_FILTER_PASS
+	_header_panel.add_child(header_clip)
+
 	var hbox: HBoxContainer = HBoxContainer.new()
+	hbox.set_anchors_preset(Control.PRESET_FULL_RECT)
 	hbox.add_theme_constant_override(&"separation", 6)
 	hbox.mouse_filter = Control.MOUSE_FILTER_PASS
-	_header_panel.add_child(hbox)
+	header_clip.add_child(hbox)
 
 	var grip_lbl: Label = Label.new()
 	grip_lbl.text = "⋮⋮"

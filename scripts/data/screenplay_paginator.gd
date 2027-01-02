@@ -144,11 +144,22 @@ static func parse_fountain_elements(
 				cur_dlg = {}
 				var sh_filtered: String = _filter_inline_notes(text, include_notes)
 				if not sh_filtered.is_empty():
-					elements.append({
-						"type": "scene_heading",
-						"text": sh_filtered.to_upper(),
-						"scene_number": str(tok.get("scene_number", "")).strip_edges()
-					})
+					var sh_num: String = str(tok.get("scene_number", "")).strip_edges()
+					var sh_heading: String = sh_filtered
+					if sh_num.is_empty():
+						var sn_var: Variant = _get_screenplay_model_cls().call(
+							&"_split_scene_heading_number", sh_filtered
+						)
+						if sn_var is Dictionary:
+							var sn: Dictionary = sn_var
+							sh_heading = str(sn.get("heading", sh_filtered)).strip_edges()
+							sh_num = str(sn.get("scene_number", "")).strip_edges()
+					if not sh_heading.is_empty():
+						elements.append({
+							"type": "scene_heading",
+							"text": sh_heading.to_upper(),
+							"scene_number": sh_num
+						})
 			"centered":
 				_flush_dialogue_group(elements, cur_dlg)
 				cur_dlg = {}

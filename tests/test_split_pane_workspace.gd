@@ -382,6 +382,11 @@ func _run_all_tests() -> void:
 		ResourceLoader.load("res://scripts/data/secret_store.gd") as GDScript
 	)
 	var prev_gemini_key: String = str(_data_store.get(&"gemini_api_key"))
+	var env_keys_map: Dictionary = _data_store.get(&"_env_api_keys") as Dictionary
+	var had_env_gemini: bool = env_keys_map.has("gemini_api_key")
+	var prev_env_gemini_val: Variant = env_keys_map.get("gemini_api_key", "")
+	if had_env_gemini:
+		env_keys_map.erase("gemini_api_key")
 	var secrets_before_key: int = int(_data_store.get(&"_secrets_save_count"))
 	_data_store.set(&"gemini_api_key", "gk_split_debounce_direct_test")
 	_data_store.call(&"save_settings")
@@ -398,6 +403,8 @@ func _run_all_tests() -> void:
 		and str(loaded_setter.get("gemini", "")) == "gk_split_debounce_setter_test",
 		"save_api_key increments _secrets_save_count by 1 and updates user://secrets.cfg"
 	)
+	if had_env_gemini:
+		env_keys_map["gemini_api_key"] = prev_env_gemini_val
 	_data_store.set(&"gemini_api_key", prev_gemini_key)
 	_data_store.call(&"save_settings")
 
@@ -768,8 +775,8 @@ func _find_option_index_by_meta(opt: OptionButton, target_meta: String) -> int:
 func _test_cross_pane_chapter_switch_flush(
 	main_ui: Control, pid: String, ch1_id: String, ch2_id: String
 ) -> void:
-	var studio_tab: Control = main_ui.call(&"get_workspace_tab", 1) as Control
-	var script_tab: Control = main_ui.call(&"get_workspace_tab", 2) as Control
+	var studio_tab: Control = main_ui.call(&"get_workspace_tab", 2) as Control
+	var script_tab: Control = main_ui.call(&"get_workspace_tab", 3) as Control
 	var hist_node: Object = _data_store.get(&"history")
 
 	# Ensure Chapter 1 is active and ScreenplayTab is scoped to Chapter 1
@@ -853,8 +860,8 @@ func _test_cross_pane_chapter_switch_flush(
 	)
 
 	# 2) Switching chapters from RefBoardTab flushes ScreenplayTab, BeatStudioTab, and RefBoardTab
-	main_ui.call(&"select_tab", 3)
-	var ref_tab: Control = main_ui.call(&"get_workspace_tab", 3) as Control
+	main_ui.call(&"select_tab", 4)
+	var ref_tab: Control = main_ui.call(&"get_workspace_tab", 4) as Control
 	await process_frame
 	script_edit.text = "INT. COURTYARD - NIGHT\n\nUNSAVED SCRIPT BEFORE REFBOARD SWITCH"
 	script_tab.set(&"_dirty_script", true)
@@ -904,7 +911,7 @@ func _test_cross_pane_chapter_switch_flush(
 	)
 
 	# 3) Adding and deleting a chapter in BeatStudioTab flushes pending ScreenplayTab edits
-	main_ui.call(&"select_tab", 1)
+	main_ui.call(&"select_tab", 2)
 	_data_store.call(&"set_active_chapter", pid, ch1_id, "test")
 	await process_frame
 	script_edit.text = "INT. COURTYARD - NIGHT\n\nUNSAVED BEFORE ADD CHAPTER"

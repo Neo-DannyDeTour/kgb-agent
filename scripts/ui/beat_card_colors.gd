@@ -134,11 +134,13 @@ static func cell_matches_filter(
 		return true
 	var bids_var: Variant = cell.get("beat_ids")
 	if bids_var is Array:
+		var tree: SceneTree = Engine.get_main_loop() as SceneTree
+		var ds: Node = tree.root.get_node_or_null(^"DataStore") if tree != null and tree.root != null else null
 		for b_var: Variant in bids_var as Array:
 			var bid: int = int(b_var)
 			if bid >= 1 and bid <= 55:
-				var t_en: String = DataStore.get_beat_title(bid, "en").to_lower()
-				var t_ru: String = DataStore.get_beat_title(bid, "ru").to_lower()
+				var t_en: String = str(ds.call(&"get_beat_title", bid, "en")).to_lower() if ds != null else ""
+				var t_ru: String = str(ds.call(&"get_beat_title", bid, "ru")).to_lower() if ds != null else ""
 				if ("#%d" % bid).contains(q) or t_en.contains(q) or t_ru.contains(q):
 					return true
 	return false
@@ -277,7 +279,13 @@ static func find_bank_index(bank: Array, uid: String) -> int:
 ## Refreshes a legacy saved sessions OptionButton and load Button from `DataStore`.
 static func refresh_session_dropdown(opt: OptionButton, load_btn: Button) -> void:
 	opt.clear()
-	var sessions: Array[String] = DataStore.list_sessions()
+	var tree: SceneTree = Engine.get_main_loop() as SceneTree
+	var ds: Node = tree.root.get_node_or_null(^"DataStore") if tree != null and tree.root != null else null
+	var sessions_var: Variant = ds.call(&"list_sessions") if ds != null else []
+	var sessions: Array[String] = []
+	if sessions_var is Array:
+		for s_var: Variant in (sessions_var as Array):
+			sessions.append(str(s_var))
 	opt.disabled = sessions.is_empty()
 	load_btn.disabled = sessions.is_empty()
 	if sessions.is_empty():

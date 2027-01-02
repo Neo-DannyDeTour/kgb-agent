@@ -1274,7 +1274,7 @@ func _add_media_to_chapter(ch_id: String, paths: Array[String]) -> void:
 			"note": ""
 		})
 	_save_project("Ref Board: Add Media")
-	_rebuild_media_list()
+	call_deferred(&"_rebuild_media_list")
 
 
 ## Reserves a collision-free project media path and copies asynchronously on WorkerThreadPool.

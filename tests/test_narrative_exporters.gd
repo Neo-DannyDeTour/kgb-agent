@@ -446,7 +446,7 @@ func _test_yarn_exporter(proj: Dictionary) -> void:
 		txt.contains("craft_lens: shklovsky_defamiliarization")
 		and txt.contains("propp_formula: α β^1 A^1 ↑ H^1-I^1")
 		and txt.contains("backtracking_mods: Raise water level flood; Add stalker patrol / night")
-		and txt.contains("entities: bella_bittersweet metro_platform silver_revolver")
+		and txt.contains("entities: character:bella_bittersweet location:metro_platform item:silver_revolver")
 		and txt.contains("lens_shklovsky_defamiliarization")
 		and txt.contains("entity_bella_bittersweet"),
 		"Yarn export emits structuralist v2 headers and sanitized tags tokens"
@@ -926,12 +926,14 @@ func _test_chapter_scope_filtering(proj: Dictionary) -> void:
 					var found_b4_frag: bool = false
 					var found_b2_ext_conn: bool = false
 					for m_var: Variant in models:
-						if m_var is Dictionary and str((m_var as Dictionary).get("Type", "")) == "DialogueFragment":
+						if m_var is Dictionary and str((m_var as Dictionary).get("Type", "")) == "Dialogue":
 							var props: Dictionary = (m_var as Dictionary).get("Properties", {})
+							var tpl: Dictionary = (m_var as Dictionary).get("Template", {})
+							var kb: Dictionary = tpl.get("KgbBeat", {})
 							if str(props.get("TechnicalName", "")) == "beat_b_4":
 								found_b4_frag = true
 							if str(props.get("TechnicalName", "")) == "beat_b_2":
-								var ext_conns: Array = props.get("ExternalConnections", [])
+								var ext_conns: Array = kb.get("ExternalConnections", [])
 								if ext_conns.size() == 1 and str((ext_conns[0] as Dictionary).get("TargetBeatUid", "")) == "b_4":
 									found_b2_ext_conn = true
 					if found_b4_frag:
@@ -1036,11 +1038,14 @@ func _test_legacy_project_compatibility() -> void:
 
 func _test_structured_entities_suite(legacy_proj: Dictionary) -> void:
 	var ent_proj: Dictionary = _build_entity_fixture_project()
+	var empty_ent_proj: Dictionary = legacy_proj.duplicate(true)
+	if empty_ent_proj.get("bible") is Dictionary:
+		(empty_ent_proj["bible"] as Dictionary)["entities"] = []
 	_test_entity_canonical_model(ent_proj)
 	_test_entity_json_exporter(ent_proj)
-	_test_entity_ink_exporter(ent_proj, legacy_proj)
+	_test_entity_ink_exporter(ent_proj, empty_ent_proj)
 	_test_entity_yarn_exporter(ent_proj)
-	_test_entity_twee_exporter(ent_proj, legacy_proj)
+	_test_entity_twee_exporter(ent_proj, empty_ent_proj)
 	_test_entity_articy_exporter(ent_proj)
 	_test_entity_determinism_and_chapter_scope(ent_proj)
 
@@ -2602,7 +2607,7 @@ func _test_ui_integration(proj: Dictionary) -> void:
 		pr.call(&"_on_export_engine_selected", 4, tmp_pid)
 		var pr_status: Label = pr.find_child("StatusLabel", true, false) as Label
 		var pr_msg: String = pr_status.text if pr_status != null else ""
-		var pr_path: String = pr_msg.trim_prefix("Exported: ").strip_edges()
+		var pr_path: String = pr_msg.trim_prefix("Exported: ").split(" + ")[0].strip_edges()
 		_check(
 			pr_msg.begins_with("Exported:") and pr_path.ends_with(".articy.json")
 			and FileAccess.file_exists(pr_path),
@@ -2694,7 +2699,12 @@ func _build_diagnostics_fixture_project() -> Dictionary:
 	}
 	var bs: Dictionary = (proj["script"] as Dictionary)["beat_scripts"]
 	bs["ch_1::d_3"] = "MYSTERY_VOICE\nYou should not have come here."
-	return ProjectSchemaCls.normalize_project(proj)
+	var normalized: Dictionary = ProjectSchemaCls.normalize_project(proj)
+	# Inject broken link post-normalize so NarrativeExportModel.build tests dropped_links diagnostics.
+	var n_ch1: Dictionary = (normalized["chapters"] as Array)[0]
+	var n_cell0: Dictionary = ((n_ch1["matrix"] as Dictionary)["cells"] as Dictionary)["a0_r0_c0"]
+	(n_cell0["links"] as Array).insert(0, {"target": "nonexistent_target", "label": "Broken door"})
+	return normalized
 
 
 func _test_export_diagnostics_and_stubs() -> void:
@@ -2894,7 +2904,9 @@ func _test_async_diagnostics_and_validation_dialogs(proj: Dictionary) -> void:
 		pr.call(&"_on_export_engine_selected", 1, tmp_pid)
 		pr.call(&"_on_engine_export_validation_confirmed")
 		var saved_msg: String = pr_status.text
-		var saved_path: String = saved_msg.trim_prefix("Exported engine data: ").strip_edges()
+		var saved_path: String = (
+			saved_msg.trim_prefix("Exported engine data: ").trim_prefix("Exported: ").split(" + ")[0].strip_edges()
+		)
 		_check(
 			saved_path.ends_with(".ink") and FileAccess.file_exists(saved_path),
 			"Confirming ProjectsTab validation dialog completes engine export"

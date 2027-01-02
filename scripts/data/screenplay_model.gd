@@ -1147,12 +1147,16 @@ static func parse_fountain_to_bbcode(fountain_text: String) -> String:
 	var body_start: int = int(tp_meta.get("body_start", 0))
 	var out: Array[String] = []
 	var body_source: String = fountain_text
+	var tokens: Array[Dictionary]
 	if body_start > 0:
 		var tp: Dictionary = tp_meta["title_page"] as Dictionary
 		var body_lines: PackedStringArray = raw_lines.slice(body_start)
+		body_source = "\n".join(body_lines)
+		tokens = parse_fountain_ast(body_source)
 		var has_body: bool = false
-		for bl: String in body_lines:
-			if not bl.strip_edges().is_empty():
+		for bt: Dictionary in tokens:
+			var btt: String = str(bt.get("type", "action"))
+			if btt != "boneyard" and btt != "blank":
 				has_body = true
 				break
 		var tp_bb: String = _format_title_page_bbcode(tp, has_body)
@@ -1160,8 +1164,8 @@ static func parse_fountain_to_bbcode(fountain_text: String) -> String:
 			out.append(tp_bb)
 		if not has_body:
 			return "\n".join(out)
-		body_source = "\n".join(body_lines)
-	var tokens: Array[Dictionary] = parse_fountain_ast(body_source)
+	else:
+		tokens = parse_fountain_ast(body_source)
 	var idx: int = 0
 	var count: int = tokens.size()
 	while idx < count:
@@ -1252,26 +1256,33 @@ static func _render_dialogue_group_bbcode(group_tokens: Array[Dictionary]) -> St
 
 
 ## Returns true if `fountain_text` leaves a `/* ... */` boneyard open at its end.
-static func has_unclosed_boneyard(fountain_text: String) -> bool:
-	if not fountain_text.contains("/*"):
+## Advances Fountain boneyard open/closed state across `fountain_text`.
+static func _advance_boneyard_state(in_boneyard: bool, fountain_text: String) -> bool:
+	if not in_boneyard and not fountain_text.contains("/*"):
 		return false
-	var in_boneyard: bool = false
+	if in_boneyard and not fountain_text.contains("*/"):
+		return true
+	var state: bool = in_boneyard
 	var idx: int = 0
 	var n: int = fountain_text.length()
 	while idx < n:
-		if in_boneyard:
+		if state:
 			var end_pos: int = fountain_text.find("*/", idx)
 			if end_pos < 0:
 				return true
-			in_boneyard = false
+			state = false
 			idx = end_pos + 2
 		else:
 			var start_pos: int = fountain_text.find("/*", idx)
 			if start_pos < 0:
 				break
-			in_boneyard = true
+			state = true
 			idx = start_pos + 2
-	return in_boneyard
+	return state
+
+
+static func has_unclosed_boneyard(fountain_text: String) -> bool:
+	return _advance_boneyard_state(false, fountain_text)
 
 
 ## Builds a deterministic BBCode `[url]` navigation anchor for a `SEQ.` heading line.
@@ -1320,7 +1331,14 @@ static func format_beat_preview_fountain(
 	var tag_line: String = str(resolved.get("entity_tag_line", ""))
 	if not tag_line.is_empty():
 		lines.append(tag_line)
+	var synopsis: String = str(resolved.get("synopsis", ""))
 	var unified_body: String = str(resolved.get("unified_body", ""))
+	if not synopsis.is_empty() and synopsis != unified_body:
+		var syn_norm: String = synopsis.replace("\r\n", "\n").replace("\r", "\n")
+		for syn_line: String in syn_norm.split("\n"):
+			var clean_syn: String = syn_line.strip_edges()
+			if not clean_syn.is_empty():
+				lines.append("= %s" % clean_syn)
 	if not unified_body.is_empty():
 		lines.append("")
 		lines.append(unified_body)
@@ -1394,6 +1412,7 @@ static func build_project_preview_cache(
 		or (title_bbcode.is_empty() and tp_fountain.contains("/*"))
 	)
 	var last_ch_id: String = ""
+	var last_act: int = -1
 	for beat: Dictionary in beats:
 		var ch_id: String = str(beat.get("chapter_id", ""))
 		var starts_ch: bool = ch_id != last_ch_id
@@ -1404,6 +1423,13 @@ static func build_project_preview_cache(
 			if has_unclosed_boneyard(ch_fountain) or (ch_bb.is_empty() and ch_fountain.contains("/*")):
 				header_unclosed = true
 			last_ch_id = ch_id
+			last_act = -1
+		var act_idx: int = int(beat.get("act", -1))
+		var starts_act: bool = (act_idx >= 0 and act_idx != last_act)
+		var act_bb: String = ""
+		if starts_act:
+			act_bb = parse_fountain_to_bbcode("## Act %d" % (act_idx + 1))
+			last_act = act_idx
 		var rendered: Dictionary = render_beat_preview_bbcode(beat, beat_scripts, lang)
 		var skey: String = "%s::%s" % [ch_id, str(beat.get("beat_uid", ""))]
 		var coord_key: String = "%s::%s" % [ch_id, str(beat.get("coord", ""))]
@@ -1414,6 +1440,8 @@ static func build_project_preview_cache(
 			"chapter_id": ch_id,
 			"starts_chapter": starts_ch,
 			"chapter_bbcode": ch_bb,
+			"starts_act": starts_act,
+			"act_bbcode": act_bb,
 			"beat": beat,
 			"bbcode": str(rendered.get("bbcode", "")),
 			"has_unclosed_boneyard": bool(rendered.get("has_unclosed_boneyard", false)),
@@ -1485,6 +1513,9 @@ static func assemble_project_preview_bbcode(
 			parts.append(str(entry.get("chapter_bbcode", "")))
 			parts.append("")
 		else:
+			parts.append("")
+		if bool(entry.get("starts_act", false)):
+			parts.append(str(entry.get("act_bbcode", "")))
 			parts.append("")
 		parts.append(beat_bb)
 	parts.append("")
@@ -1927,25 +1958,28 @@ static func export_project_fountain(
 		ScriptCodecMetadataCls.build_project_meta(project)
 	)
 	if not proj_boneyard.is_empty():
-		lines.append("")
+		if not lines.is_empty() and not lines[lines.size() - 1].is_empty():
+			lines.append("")
 		lines.append(proj_boneyard)
 	var chapter_map: Dictionary = _build_chapter_lookup(project)
 	var beat_scripts: Dictionary = _get_beat_scripts(project)
 	var beats: Array[Dictionary] = collect_project_beats(project, chapter_filter_id)
 	var last_ch_id: String = ""
 	var last_act: int = -1
+	var boneyard_open: bool = false
 	for beat: Dictionary in beats:
 		var ch_id: String = str(beat.get("chapter_id", ""))
 		if ch_id != last_ch_id:
 			lines.append("")
 			lines.append("# %s" % str(beat.get("chapter_title", "Chapter")))
-			var ch_var: Variant = chapter_map.get(ch_id)
-			if ch_var is Dictionary:
-				var ch_boneyard: String = ScriptCodecMetadataCls.format_fountain_boneyard(
-					ScriptCodecMetadataCls.build_chapter_meta(ch_var as Dictionary)
-				)
-				if not ch_boneyard.is_empty():
-					lines.append(ch_boneyard)
+			if not boneyard_open:
+				var ch_var: Variant = chapter_map.get(ch_id)
+				if ch_var is Dictionary:
+					var ch_boneyard: String = ScriptCodecMetadataCls.format_fountain_boneyard(
+						ScriptCodecMetadataCls.build_chapter_meta(ch_var as Dictionary)
+					)
+					if not ch_boneyard.is_empty():
+						lines.append(ch_boneyard)
 			lines.append("")
 			last_ch_id = ch_id
 			last_act = -1
@@ -1971,11 +2005,12 @@ static func export_project_fountain(
 		var bids: Array[int] = _to_int_array(beat.get("beat_ids"))
 		var heading: String = format_beat_heading(seq_code, custom_title, bids, lang)
 		lines.append(heading)
-		var beat_boneyard: String = ScriptCodecMetadataCls.format_fountain_boneyard(
-			ScriptCodecMetadataCls.build_beat_meta(beat)
-		)
-		if not beat_boneyard.is_empty():
-			lines.append(beat_boneyard)
+		if not boneyard_open:
+			var beat_boneyard: String = ScriptCodecMetadataCls.format_fountain_boneyard(
+				ScriptCodecMetadataCls.build_beat_meta(beat)
+			)
+			if not beat_boneyard.is_empty():
+				lines.append(beat_boneyard)
 		var resolved: Dictionary = resolve_beat_content(beat, beat_scripts, beat_override)
 		var tag_line: String = str(resolved.get("entity_tag_line", ""))
 		if not tag_line.is_empty():
@@ -1991,6 +2026,7 @@ static func export_project_fountain(
 		if not unified_body.is_empty():
 			lines.append("")
 			lines.append(unified_body)
+			boneyard_open = _advance_boneyard_state(boneyard_open, unified_body)
 		lines.append("")
 	return "\n".join(lines).strip_edges() + "\n"
 
@@ -2207,7 +2243,10 @@ static func parse_fountain_blocks(fountain_text: String) -> Array[Dictionary]:
 					_make_block(ttype, "", "", "", text, false, str(tok.get("scene_number", "")))
 				)
 			"synopsis", "note":
-				blocks.append(_make_block("note", "", "", "", text))
+				var note_raw: String = str(tok.get("raw", "")).strip_edges()
+				blocks.append(
+					_make_block("note", "", "", "", note_raw if not note_raw.is_empty() else text)
+				)
 			"character":
 				current_char = text
 				current_paren = ""

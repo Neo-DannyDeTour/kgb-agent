@@ -901,21 +901,21 @@ static func _test_screenplay_find_and_new_item_shortcuts(
 		var collapsed_before: bool = not outline_panel.visible
 		if script_edit != null:
 			script_edit.grab_focus()
-		main_inst.call(&"_unhandled_key_input", _make_key_event(KEY_F, KEY_F, true))
+		main_inst.call(&"_unhandled_key_input", _make_key_event(KEY_F, KEY_F, true, false, false, true))
 		check_fn.call(
 			collapsed_before and outline_panel.visible and outline_btn.button_pressed
 			and search_edit.has_focus(),
-			"Primary+F 'find' reopens collapsed Navigator, syncs toggle button, and focuses search"
+			"Primary+Shift+F 'find_navigator' reopens collapsed Navigator, syncs toggle button, and focuses search"
 		)
 
 		if script_edit != null:
 			script_edit.grab_focus()
 		outline_btn.button_pressed = true
 		outline_panel.visible = false
-		main_inst.call(&"_unhandled_key_input", _make_key_event(KEY_F, KEY_F, true))
+		main_inst.call(&"_unhandled_key_input", _make_key_event(KEY_F, KEY_F, true, false, false, true))
 		check_fn.call(
 			outline_panel.visible and search_edit.has_focus(),
-			"Primary+F 'find' reveals hidden Navigator even when toggle button is already pressed"
+			"Primary+Shift+F 'find_navigator' reveals hidden Navigator even when toggle button is already pressed"
 		)
 
 		screenplay_tab.visible = false

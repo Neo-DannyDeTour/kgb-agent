@@ -298,9 +298,11 @@ func _test_commit_flows_with_datastore(sc: Node, proj: Dictionary) -> void:
 		sc.set(&"_ai_draft_buffer", "")
 		var draft_text: String = "INT. METRO PLATFORM - NIGHT\n\nWater rises along the rails."
 		sc.call(&"_on_generation_finished", draft_text)
+		var bs_after: Dictionary = sc.call(&"_get_beat_scripts_dict")
 		_check(
-			str(cell1.get("notes", "")) == draft_text,
-			"_on_generation_finished mirrors AI draft text into draft_cell['notes']"
+			str(bs_after.get("ch_1::b_1", "")) == draft_text
+			and str(cell1.get("notes", "")).is_empty(),
+			"_on_generation_finished persists AI draft text to beat_scripts without altering draft_cell['notes']"
 		)
 
 	ds.call(&"delete_project", tmp_pid)

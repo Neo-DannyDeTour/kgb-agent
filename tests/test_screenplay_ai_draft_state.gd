@@ -337,9 +337,9 @@ func _test_background_finish_preserves_dirty_and_diagnostics(
 		"Background draft completion preserves _dirty_script and unsaved text on active beat"
 	)
 	_check(
-		str(cell1.get("notes", "")) == bg_draft
+		str(cell1.get("notes", "")).is_empty()
 		and str(beat_scripts.get("ch_1::b_1", "")) == bg_draft,
-		"Background draft completion still persists finished draft to target beat in project"
+		"Background draft completion persists finished draft to beat_scripts without altering cell notes"
 	)
 	_check(
 		bool(after_report.get("has_errors", false)) == bool(before_report.get("has_errors", false))
@@ -361,9 +361,11 @@ func _test_active_beat_finish_clears_dirty(
 
 	var want: String = orig + "\n\nNORA\nWe leave now."
 	var cell1: Dictionary = sc.call(&"_get_cell_in_project", proj, beat1)
+	var beat_scripts: Dictionary = sc.call(&"_get_beat_scripts_dict")
 	_check(
 		edit.text == want
 		and not bool(sc.get(&"_dirty_script"))
-		and str(cell1.get("notes", "")) == want,
-		"Active beat Append completion updates editor, clears _dirty_script, and saves to project"
+		and str(beat_scripts.get("ch_1::b_1", "")) == want
+		and str(cell1.get("notes", "")).is_empty(),
+		"Active beat Append completion updates editor, clears _dirty_script, and saves to beat_scripts without altering cell notes"
 	)

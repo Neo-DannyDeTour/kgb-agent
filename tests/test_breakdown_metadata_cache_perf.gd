@@ -242,7 +242,7 @@ func _test_editor_single_load_and_crud() -> void:
 		"Creating breakdown loads only the new active breakdown (got %d)" % (loads_new1 - loads_new0)
 	)
 	_check(
-		opt.get_item_text(opt.selected) == "%s (Created Breakdown EN)" % TEST_NEW_ID,
+		opt.get_item_text(opt.selected) == "Created Breakdown EN",
 		"Created breakdown title appears immediately in dropdown"
 	)
 
@@ -255,7 +255,7 @@ func _test_editor_single_load_and_crud() -> void:
 	var loads_save1: int = int(_data_store.get(&"_breakdown_load_count"))
 	_check(
 		loads_save1 == loads_save0
-		and opt.get_item_text(opt.selected) == "%s (Saved Breakdown EN)" % TEST_NEW_ID,
+		and opt.get_item_text(opt.selected) == "Saved Breakdown EN",
 		"Saving breakdown updates dropdown title immediately with 0 load_breakdown calls"
 	)
 
@@ -269,14 +269,22 @@ func _test_editor_single_load_and_crud() -> void:
 	var j_orig_title: String = str(j_active.get("title", ""))
 	j_active["title"] = "Journey Temp Edit"
 	editor.call(&"_on_save_pressed")
+	var j_saved_meta: Dictionary = (
+		_data_store.call(&"get_breakdown_metadata", TEST_OVERRIDE_ID) as Dictionary
+	)
 	_check(
-		opt.get_item_text(opt.selected) == "%s (Journey Temp Edit)" % TEST_OVERRIDE_ID,
-		"Saving built-in override reflects updated title in dropdown"
+		str(j_saved_meta.get("title", "")) == "Journey Temp Edit"
+		and opt.get_item_text(opt.selected) == "Journey",
+		"Saving built-in override updates metadata cache while keeping clean display name in dropdown"
 	)
 	editor.call(&"_on_reset_pressed")
+	var j_reset_meta: Dictionary = (
+		_data_store.call(&"get_breakdown_metadata", TEST_OVERRIDE_ID) as Dictionary
+	)
 	_check(
-		opt.get_item_text(opt.selected) == "%s (%s)" % [TEST_OVERRIDE_ID, j_orig_title],
-		"Resetting built-in breakdown restores original title in dropdown"
+		str(j_reset_meta.get("title", "")) == j_orig_title
+		and opt.get_item_text(opt.selected) == "Journey",
+		"Resetting built-in breakdown restores original metadata title and clean display name"
 	)
 
 	root.remove_child(editor)
@@ -350,7 +358,7 @@ func _test_hidden_and_visible_language_toggle() -> void:
 	var found_ru_custom: bool = false
 	for i: int in range(opt.item_count):
 		if str(opt.get_item_metadata(i)) == TEST_NEW_ID:
-			found_ru_custom = opt.get_item_text(i) == "%s (Сохранённый Разбор RU)" % TEST_NEW_ID
+			found_ru_custom = opt.get_item_text(i) == "Сохранённый Разбор RU"
 			break
 	_check(found_ru_custom, "Dropdown reflects Russian custom title after deferred visibility flush")
 

@@ -322,11 +322,13 @@ static func _test_glass_mode_contrast_and_chrome(built: Theme, check_fn: Callabl
 
 	ThemeBuilder.apply_glass_mode(glass, false)
 	var restored_tab: StyleBoxFlat = glass.get_stylebox(&"panel", &"TabContainer") as StyleBoxFlat
+	var restored_panel: StyleBoxFlat = glass.get_stylebox(&"panel", &"PanelContainer") as StyleBoxFlat
 	check_fn.call(
 		restored_tab != null
-		and restored_tab.bg_color.a >= 0.999
-		and _colors_close(restored_tab.bg_color, ThemeBuilder.BG_BASE),
-		"Glass Mode disabled restores opaque BG_BASE on TabContainer/styles/panel"
+		and restored_tab.bg_color.a <= 0.001
+		and restored_panel != null
+		and restored_panel.bg_color.a >= 0.999,
+		"Glass Mode disabled restores borderless TabContainer panel and opaque PanelContainer"
 	)
 	check_fn.call(
 		_window_chrome_intact(glass),

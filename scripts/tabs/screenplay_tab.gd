@@ -1818,6 +1818,8 @@ func _export_script(
 			_project, _scope_chapter_id, DataStore.language
 		)
 		if bool(diag.get("has_warnings", false)):
+			if is_instance_valid(_export_dialog) and _export_dialog.visible:
+				_export_dialog.hide()
 			_pending_validation_export = {"fmt": fmt, "force_engine": force_engine}
 			_export_validation_dialog.open_for_diagnostics(diag, _export_menu_btn)
 			return
@@ -2678,7 +2680,7 @@ func _refresh_autocomplete_active_delta(active_text: String) -> void:
 		_autocomplete.call(&"update_active_beat_delta", active_text)
 func _schedule_autocomplete_delta_refresh() -> void:
 	_autocomplete_delta_dirty = true
-	if _autocomplete_debounce_timer != null:
+	if _autocomplete_debounce_timer != null and _autocomplete_debounce_timer.is_inside_tree():
 		_autocomplete_debounce_timer.start()
 	else:
 		_flush_autocomplete_delta()
@@ -2695,6 +2697,8 @@ func _flush_autocomplete_delta() -> void:
 func _on_script_text_changed() -> void:
 	if _loading_ui or _auto_editing:
 		return
+	_last_cycled_line = -1
+	_last_cycled_stage = -1
 	var cur_text: String = _script_edit.text
 	var is_case_only_revert: bool = (
 		not _last_script_text.is_empty()
@@ -2815,9 +2819,13 @@ func _open_editor_find_bar() -> bool:
 		return false
 	var sel: String = _script_edit.get_selected_text()
 	if not sel.is_empty():
+		var sel_from_line: int = _script_edit.get_selection_from_line()
+		var sel_from_col: int = _script_edit.get_selection_from_column()
 		var first_line: String = sel.replace("\r\n", "\n").split("\n")[0]
 		if not first_line.is_empty():
 			_find_query_edit.text = first_line
+		_script_edit.set_caret_line(sel_from_line)
+		_script_edit.set_caret_column(sel_from_col)
 	_editor_find_bar.visible = true
 	_find_query_edit.grab_focus()
 	_find_query_edit.select_all()
@@ -3708,7 +3716,12 @@ func _on_generation_finished(full_response: String) -> void:
 	if not pid.is_empty():
 		var prefix_lbl: String = "AI structural repair" if was_repair else "AI draft"
 		var label: String = "%s (SEQ. %s)" % [prefix_lbl, _ai_draft_seq]
-		DataStore.save_project(pid, {"script": _project["script"]}, label, SOURCE_TAB)
+		DataStore.save_project(
+			pid,
+			{"script": _project["script"]},
+			label,
+			SOURCE_TAB
+		)
 		if trunc_msg.is_empty():
 			_set_status(Loc.t("script_saved_fmt") % label, false)
 	if not trunc_msg.is_empty():

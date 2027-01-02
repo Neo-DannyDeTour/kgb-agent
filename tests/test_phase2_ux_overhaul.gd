@@ -406,8 +406,11 @@ func _test_propp_folktale_link_parser() -> void:
 	var linked: String = str(pal.call(&"_linkify_propp_example", "Morozko (Afanasyev #95)"))
 	var tale_map: Dictionary = pal.get(&"_tale_by_afanasyev") as Dictionary
 	var tale_key: String = str(tale_map.get("95", ""))
+	var meta_map: Dictionary = pal.get(&"_tale_meta_id_by_key") as Dictionary
+	var meta_id: String = str(meta_map.get(tale_key, ""))
 	_check(
-		not tale_key.is_empty() and linked.contains("[url=tale:%s]" % tale_key),
+		not tale_key.is_empty() and not meta_id.is_empty()
+		and linked.contains("[url=tale:%s]" % meta_id),
 		"Propp folktale link parser resolves Morozko (Afanasyev #95) to valid tale key '%s'" % tale_key
 	)
 	root.remove_child(pal)
@@ -444,7 +447,7 @@ func _test_glass_mode_persistence_and_theme() -> void:
 
 	var nav_row: Node = main_ui.find_child("NavRow", true, false)
 	var split_btn: Button = main_ui.find_child("SplitViewBtn", true, false) as Button
-	var nav_ok: bool = nav_row != null and nav_row.get_child_count() == 9 and split_btn != null
+	var nav_ok: bool = nav_row != null and nav_row.get_child_count() == 10 and split_btn != null
 	if nav_ok:
 		var nav_btns: Array[Node] = nav_row.get_children()
 		nav_btns.append(split_btn)
@@ -458,19 +461,21 @@ func _test_glass_mode_persistence_and_theme() -> void:
 				break
 	_check(
 		nav_ok,
-		"All 9 NavRow buttons and SplitViewBtn use NavButton variation with no hardcoded stylebox overrides"
+		"All 10 NavRow buttons and SplitViewBtn use NavButton variation with no hardcoded stylebox overrides"
 	)
 
 	_data_store.call(&"set_glass_mode", false)
 	await process_frame
 	var solid_tab_sb: StyleBoxFlat = main_ui.theme.get_stylebox(&"panel", &"TabContainer") as StyleBoxFlat
+	var solid_panel_sb: StyleBoxFlat = main_ui.theme.get_stylebox(&"panel", &"PanelContainer") as StyleBoxFlat
 	var solid_win_ok: bool = (
 		not main_ui.theme.has_stylebox(&"embedded_border", &"Window")
 		and not main_ui.theme.has_stylebox(&"embedded_unfocused_border", &"Window")
 	)
 	_check(
-		solid_tab_sb != null and solid_tab_sb.bg_color.a >= 0.999 and solid_win_ok,
-		"Disabling Glass Mode restores opaque TabContainer panel and preserves Window titlebar chrome"
+		solid_tab_sb != null and solid_tab_sb.bg_color.a <= 0.001
+		and solid_panel_sb != null and solid_panel_sb.bg_color.a >= 0.999 and solid_win_ok,
+		"Disabling Glass Mode restores borderless TabContainer, opaque PanelContainer, and Window titlebar chrome"
 	)
 
 	_data_store.call(&"set_glass_mode", prev_glass)

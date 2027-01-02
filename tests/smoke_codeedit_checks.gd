@@ -433,16 +433,16 @@ static func _test_standard_transitions_unified(check_fn: Callable) -> void:
 		var ast_blank: Array[Dictionary] = ScreenplayModelCls.parse_fountain_ast(
 			"%s\n\nAction follows." % tr
 		)
-		var ast_immed: Array[Dictionary] = ScreenplayModelCls.parse_fountain_ast(
-			"%s\nAction follows." % tr
+		var ast_forced: Array[Dictionary] = ScreenplayModelCls.parse_fountain_ast(
+			"> %s\nAction follows." % tr
 		)
 		if (
 			ast_blank.is_empty()
 			or str(ast_blank[0].get("type", "")) != "transition"
 			or str(ast_blank[0].get("text", "")) != tr
-			or ast_immed.size() < 2
-			or str(ast_immed[0].get("type", "")) != "transition"
-			or str(ast_immed[1].get("type", "")) != "action"
+			or ast_forced.size() < 2
+			or str(ast_forced[0].get("type", "")) != "transition"
+			or str(ast_forced[1].get("type", "")) != "action"
 		):
 			all_ast_ok = false
 		var tr_map: Dictionary = hl.call(&"highlight_line_with_context", tr, true, false)
@@ -458,7 +458,7 @@ static func _test_standard_transitions_unified(check_fn: Callable) -> void:
 			or str(enter_res.get("insert_text", "")) != "\n\n"
 		):
 			all_smart_ok = false
-		beat_blocks.append("%s\nAction follows." % tr)
+		beat_blocks.append("%s\n\nAction follows." % tr)
 	var edge_ok: bool = (
 		not ScreenplayModelCls.is_transition("fade out.")
 		and not ScreenplayModelCls.is_transition("Fade In:")

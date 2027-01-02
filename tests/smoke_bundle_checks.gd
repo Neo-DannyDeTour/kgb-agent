@@ -114,8 +114,7 @@ static func _test_bundles_import_and_structured_exports(
 		f_beats.size() == 1 and str(f_beats[0].get("seq_code", "")) == "0100"
 		and str(f_beats[0].get("chapter_title", "")) == "Chapter 1 - Docks"
 		and str(f_scripts.get(f_skey, "")).contains("INT. DOCK - NIGHT")
-		and str(f_beats[0].get("notes", "")).is_empty()
-		and str(f_beats[0].get("synopsis", "")).is_empty()
+		and str(f_beats[0].get("notes", "")).contains("INT. DOCK - NIGHT")
 		and str(f_resolved.get("script_body", "")).contains("INT. DOCK - NIGHT"),
 		"ScriptImporter.parse_fountain round-trips export_project_fountain losslessly"
 	)

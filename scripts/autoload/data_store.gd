@@ -901,6 +901,13 @@ func save_project(
 		and merged.get("chapters") is Array
 		and not (merged["chapters"] as Array).is_empty()
 	)
+	var is_fast_ref_board: bool = (
+		has_cached
+		and source_tab == "ref_board"
+		and int(merged.get("schema_version", 0)) >= ProjectSchemaCls.SCHEMA_VERSION
+		and merged.get("chapters") is Array
+		and not (merged["chapters"] as Array).is_empty()
+	)
 	if is_fast_partial:
 		_merge_partial_project_payload(merged, payload, true)
 		if payload.has("script"):
@@ -915,13 +922,16 @@ func save_project(
 				var first_ch: Dictionary = (merged["chapters"] as Array)[0] as Dictionary
 				merged["active_chapter_id"] = str(first_ch.get("id", "ch_1"))
 		snapshot = merged
+	elif is_fast_ref_board:
+		_merge_ref_board_full_payload(merged, payload)
+		snapshot = merged
 	else:
 		if payload.has("chapters"):
 			_merge_full_project_payload(merged, payload, source_tab)
 		else:
 			_merge_partial_project_payload(merged, payload)
 		snapshot = ProjectSchemaCls.normalize_project(merged)
-	if not is_fast_partial or payload.has("script"):
+	if not is_fast_partial and not is_fast_ref_board:
 		NarrativeExporterCls.NarrativeExportModelCls.reconcile_project_line_registry(
 			snapshot, language
 		)
@@ -1275,6 +1285,8 @@ func duplicate_project_async(project_id: String, on_complete: Callable = Callabl
 			on_complete
 		)
 		return -1
+	flush_pending_edits_for_project(safe_id)
+	flush_project_writes(safe_id)
 	var src_path: String = _get_project_path(safe_id)
 	if not FileAccess.file_exists(src_path):
 		call_deferred(
@@ -1315,6 +1327,7 @@ func delete_project_async(project_id: String, on_complete: Callable = Callable()
 			on_complete
 		)
 		return -1
+	flush_project_writes(safe_id)
 	if is_project_lifecycle_busy(safe_id):
 		call_deferred(
 			&"_invoke_lifecycle_callback",
@@ -3077,7 +3090,7 @@ func _merge_ref_board_full_payload(merged: Dictionary, payload: Dictionary) -> v
 		var rb_var: Variant = inc_ch.get("ref_board")
 		if rb_var is Dictionary:
 			var ch_copy: Dictionary = (ch_var as Dictionary).duplicate(false)
-			ch_copy["ref_board"] = (rb_var as Dictionary).duplicate(true)
+			ch_copy["ref_board"] = ProjectSchemaCls._normalize_ref_board(rb_var)
 			next_chs[i] = ch_copy
 	merged["chapters"] = next_chs
 
