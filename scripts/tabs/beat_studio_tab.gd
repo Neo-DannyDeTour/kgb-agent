@@ -1841,6 +1841,7 @@ func _on_summarize_recap_pressed() -> void:
 			assembled.length(),
 			"Copied chapter recap prompt (%d characters)." % assembled.length()
 		)
+		_open_settings_btn.visible = true
 		return
 	_recap_stream_chapter_id = str(ch.get("id", ""))
 	_recap_stream_buf.clear()
@@ -1922,6 +1923,7 @@ func _on_pitch_beats_pressed() -> void:
 			assembled.length(),
 			"Copied beat pitch prompt (%d characters)." % assembled.length()
 		)
+		_open_settings_btn.visible = true
 		return
 	_switch_stage(2, false)
 	_story_stream_snapshot = (
@@ -2380,6 +2382,7 @@ func _on_fix_story_with_ai_pressed() -> void:
 			assembled.length(),
 			"Copied repair prompt (%d characters)." % assembled.length()
 		)
+		_open_settings_btn.visible = true
 		return
 	AIBackend.stop_generation()
 	_repair_backup_text = raw_draft

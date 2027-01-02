@@ -376,9 +376,13 @@ func _test_offline_repair_budget_and_copy_workflows() -> void:
 	_data_store.call(&"set_provider", "offline")
 	_data_store.call(&"set_language", "en")
 	var errors: Array[String] = []
+	var started: Array[String] = []
 	var on_err: Callable = func(msg: String) -> void:
 		errors.append(msg)
+	var on_start: Callable = func(mode: String) -> void:
+		started.append(mode)
 	_events.connect(&"generation_error", on_err)
+	_events.connect(&"generation_started", on_start)
 
 	var prev_active: String = str(_data_store.get(&"active_project_id"))
 	var created_v: Variant = _data_store.call(
@@ -388,6 +392,7 @@ func _test_offline_repair_budget_and_copy_workflows() -> void:
 	var proj_id: String = str(proj.get("id", ""))
 	if proj_id.is_empty():
 		_events.disconnect(&"generation_error", on_err)
+		_events.disconnect(&"generation_started", on_start)
 		_check(false, "Temp project created for offline parity workflows")
 		return
 	var ch0: Dictionary = (proj["chapters"] as Array)[0]
@@ -412,6 +417,8 @@ func _test_offline_repair_budget_and_copy_workflows() -> void:
 
 	var pitch_btn: Button = bs.get(&"_pitch_beats_btn") as Button
 	var story_out: TextEdit = bs.get(&"_story_output") as TextEdit
+	var bs_status_lbl: Label = bs.get(&"_status_label") as Label
+	var bs_open_settings: Button = bs.get(&"_open_settings_btn") as Button
 	var cont_ui: Dictionary = bs.get(&"_continuity_ui") as Dictionary
 	var recap_btn: Button = cont_ui.get("summarize_btn") as Button
 	var diag_bs: Node = bs.get(&"_diag_panel") as Node
@@ -419,29 +426,47 @@ func _test_offline_repair_budget_and_copy_workflows() -> void:
 
 	_check(
 		pitch_btn != null and pitch_btn.text == Loc.t("stage1_pitch_beats_offline_btn")
+		and pitch_btn.tooltip_text == Loc.t("stage1_pitch_beats_offline_tip")
 		and recap_btn != null and recap_btn.text == Loc.t("chapter_continuity_copy_prompt_btn")
-		and bs_fix_btn != null and bs_fix_btn.text == Loc.t("val_copy_repair_prompt_btn"),
-		"Offline Mode relabels Pitch Beats, Chapter Recap, and Beat Studio Fix with AI buttons"
+		and recap_btn.tooltip_text == Loc.t("chapter_continuity_copy_prompt_tip")
+		and bs_fix_btn != null and bs_fix_btn.text == Loc.t("val_copy_repair_prompt_btn")
+		and bs_fix_btn.tooltip_text == Loc.t("val_copy_repair_prompt_tip"),
+		"Offline Mode relabels and tooltips Pitch Beats, Chapter Recap, and Beat Studio Fix with AI"
 	)
 
 	var orig_story: String = story_out.text
+	bs.call(&"_switch_stage", 0, false)
+	bs_open_settings.visible = false
 	bs.call(&"_on_pitch_beats_pressed")
 	_check(
-		story_out.text == orig_story and story_out.editable and errors.is_empty(),
-		"Offline Pitch Beats copies prompt without clearing/locking StoryOutput or emitting error"
+		int(bs.get(&"_active_stage")) == 0
+		and story_out.text == orig_story
+		and story_out.editable
+		and bs_open_settings.visible
+		and errors.is_empty()
+		and started.is_empty(),
+		"Offline Pitch Beats stays on Stage 1, preserves StoryOutput, reveals Open AI Settings"
 	)
 
+	bs_open_settings.visible = false
 	bs.call(&"_on_summarize_recap_pressed")
 	_check(
-		errors.is_empty(),
-		"Offline Summarize Recap copies prompt without emitting ai_offline_mode_error"
+		not recap_btn.disabled
+		and bs_open_settings.visible
+		and errors.is_empty()
+		and started.is_empty(),
+		"Offline Summarize Recap keeps button enabled, reveals Open AI Settings, emits no errors"
 	)
 
 	bs.call(&"_run_story_diagnostics")
+	bs_open_settings.visible = false
 	bs.call(&"_on_fix_story_with_ai_pressed")
 	_check(
-		story_out.text == orig_story and errors.is_empty(),
-		"Offline Beat Studio Fix with AI copies repair prompt and preserves StoryOutput"
+		story_out.text == orig_story
+		and bs_open_settings.visible
+		and errors.is_empty()
+		and started.is_empty(),
+		"Offline Beat Studio Fix with AI preserves StoryOutput and reveals Open AI Settings"
 	)
 
 	var sp_packed: PackedScene = (
@@ -453,44 +478,118 @@ func _test_offline_repair_budget_and_copy_workflows() -> void:
 	var sp_draft_btn: Button = sp.get(&"_ai_draft_btn") as Button
 	var sp_copy_btn: Button = sp.get(&"_copy_prompt_btn") as Button
 	var sp_send_btn: Button = sp.get(&"_send_edited_prompt_btn") as Button
+	var sp_drawer: Control = sp.get(&"_ai_steering_drawer") as Control
+	var sp_prompt_edit: TextEdit = sp.get(&"_prompt_preview_edit") as TextEdit
+	var sp_status_lbl: Label = sp.get(&"_status_lbl") as Label
+	var sp_open_settings: Button = sp.get(&"_open_settings_btn") as Button
 	var sp_edit: CodeEdit = sp.get(&"_script_edit") as CodeEdit
 	var sp_diag: Node = sp.get(&"_diag_panel") as Node
 	var sp_fix_btn: Button = sp_diag.get(&"_fix_ai_btn") as Button if sp_diag != null else null
 
 	_check(
 		sp_draft_btn != null and sp_draft_btn.text == Loc.t("script_copy_prompt_btn")
+		and sp_draft_btn.tooltip_text == Loc.t("script_copy_prompt_tip")
 		and sp_copy_btn != null and sp_copy_btn.has_theme_stylebox_override(&"normal")
+		and sp_copy_btn.tooltip_text == Loc.t("script_copy_prompt_tip")
 		and sp_send_btn != null and sp_send_btn.text == Loc.t("script_copy_edited_prompt_btn")
-		and sp_fix_btn != null and sp_fix_btn.text == Loc.t("val_copy_repair_prompt_btn"),
-		"Offline Mode relabels Screenplay AI Draft, Send Edited Prompt, Copy Prompt, and Fix with AI"
+		and sp_send_btn.tooltip_text == Loc.t("script_copy_edited_prompt_tip")
+		and sp_fix_btn != null and sp_fix_btn.text == Loc.t("val_copy_repair_prompt_btn")
+		and sp_fix_btn.tooltip_text == Loc.t("val_copy_repair_prompt_tip"),
+		"Offline Mode relabels and tooltips Screenplay AI Draft, Copy Prompt, Send, and Fix with AI"
 	)
 
 	var orig_script: String = sp_edit.text
+	sp_drawer.visible = false
+	sp_prompt_edit.text = ""
+	sp_open_settings.visible = false
 	sp.call(&"_on_ai_draft_pressed")
-	sp.call(&"_on_send_edited_prompt_pressed")
-	sp.call(&"_on_copy_prompt_pressed")
-	sp.call(&"_run_fountain_diagnostics", sp_edit.text)
-	sp.call(&"_on_fix_fountain_with_ai_pressed")
+	var sp_draft_color: Color = sp_status_lbl.get_theme_color(&"font_color")
 	_check(
-		sp_edit.text == orig_script and errors.is_empty(),
-		"Offline Screenplay Draft, Edited Prompt, Copy Prompt, and Repair emit no errors"
+		sp_drawer.visible
+		and not sp_prompt_edit.text.strip_edges().is_empty()
+		and sp_open_settings.visible
+		and sp_draft_color.is_equal_approx(ThemeBuilder.TEXT_MUTED)
+		and sp_edit.text == orig_script
+		and errors.is_empty()
+		and started.is_empty(),
+		"Offline Screenplay AI Draft opens drawer, fills prompt, shows muted status & settings CTA"
 	)
 
-	# Switching provider to gemini restores live AI labels and clears offline prominence.
+	# Manual edits in PromptPreviewEdit stay intact when toggling drawer, copying, or drafting.
+	var custom_prompt: String = "=== SYSTEM ===\nCustom sys\n\n=== USER ===\nCustom user prompt"
+	sp_prompt_edit.text = custom_prompt
+	sp.set(&"_steering_prompt_edited", true)
+	sp.call(&"_on_ai_steer_toggled", false)
+	sp.call(&"_on_ai_steer_toggled", true)
+	sp.call(&"_on_copy_prompt_pressed")
+	var copy_status_after: String = sp_status_lbl.text
+	sp_open_settings.visible = false
+	sp.call(&"_on_send_edited_prompt_pressed")
+	_check(
+		sp_prompt_edit.text == custom_prompt
+		and copy_status_after.contains(str(custom_prompt.length()))
+		and sp_open_settings.visible
+		and sp_edit.text == orig_script
+		and errors.is_empty()
+		and started.is_empty(),
+		"Screenplay Copy Prompt and Draft with Prompt preserve manual edits and report char count"
+	)
+
+	sp.call(&"_run_fountain_diagnostics", sp_edit.text)
+	sp_open_settings.visible = false
+	sp.call(&"_on_fix_fountain_with_ai_pressed")
+	var sp_fix_color: Color = sp_status_lbl.get_theme_color(&"font_color")
+	_check(
+		sp_edit.text == orig_script
+		and sp_open_settings.visible
+		and sp_fix_color.is_equal_approx(ThemeBuilder.TEXT_MUTED)
+		and errors.is_empty()
+		and started.is_empty(),
+		"Offline Screenplay Fix with AI preserves script, shows muted status & Open AI Settings"
+	)
+
+	# Russian localization updates offline labels, tooltips, and status text in both tabs.
+	_data_store.call(&"set_language", "ru")
+	bs.call(&"_on_pitch_beats_pressed")
+	sp.call(&"_on_copy_prompt_pressed")
+	_check(
+		pitch_btn.text == Loc.t("stage1_pitch_beats_offline_btn")
+		and pitch_btn.tooltip_text == Loc.t("stage1_pitch_beats_offline_tip")
+		and recap_btn.text == Loc.t("chapter_continuity_copy_prompt_btn")
+		and recap_btn.tooltip_text == Loc.t("chapter_continuity_copy_prompt_tip")
+		and bs_fix_btn.tooltip_text == Loc.t("val_copy_repair_prompt_tip")
+		and sp_copy_btn.text == Loc.t("copy_prompt_btn")
+		and sp_draft_btn.tooltip_text == Loc.t("script_copy_prompt_tip")
+		and sp_send_btn.tooltip_text == Loc.t("script_copy_edited_prompt_tip")
+		and sp_fix_btn.tooltip_text == Loc.t("val_copy_repair_prompt_tip")
+		and bs_status_lbl.text.contains(Loc.t("status_pitch_prompt_copied_fmt").split("%d")[0])
+		and sp_status_lbl.text.contains(Loc.t("status_prompt_copied_fmt").split("%d")[0]),
+		"Russian localization updates offline labels, tooltips, and copied-prompt status messages"
+	)
+
+	# Switching provider to gemini restores live AI labels, tooltips, and clears prominence.
 	_data_store.call(&"set_provider", "gemini")
 	_check(
 		pitch_btn.text == Loc.t("stage1_pitch_beats_btn")
+		and pitch_btn.tooltip_text.is_empty()
 		and recap_btn.text == Loc.t("chapter_continuity_ai_btn")
+		and recap_btn.tooltip_text == Loc.t("chapter_continuity_ai_tip")
 		and bs_fix_btn.text == Loc.t("val_fix_ai_btn")
+		and bs_fix_btn.tooltip_text == Loc.t("val_fix_ai_tip")
 		and sp_draft_btn.text == Loc.t("script_ai_draft_btn")
+		and sp_draft_btn.tooltip_text.is_empty()
 		and not sp_copy_btn.has_theme_stylebox_override(&"normal")
 		and sp_send_btn.text == Loc.t("script_ai_draft_prompt_btn")
-		and sp_fix_btn.text == Loc.t("val_fix_ai_btn"),
+		and sp_send_btn.tooltip_text.is_empty()
+		and sp_fix_btn.text == Loc.t("val_fix_ai_btn")
+		and sp_fix_btn.tooltip_text == Loc.t("val_fix_ai_tip"),
 		"Switching to live AI provider restores labels, tooltips, and prominence across all panels"
 	)
 
+	_data_store.call(&"set_language", "en")
 	_data_store.call(&"set_provider", "offline")
 	_events.disconnect(&"generation_error", on_err)
+	_events.disconnect(&"generation_started", on_start)
 	root.remove_child(sp)
 	sp.free()
 	root.remove_child(bs)
