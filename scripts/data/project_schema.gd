@@ -395,6 +395,8 @@ static func _normalize_beat_uids(project: Dictionary) -> Dictionary:
 				uid_seq = maxi(uid_seq, _extract_beat_uid_num(buid) + 1)
 	var chapters_var: Variant = project.get("chapters")
 	var chapters: Array = chapters_var if chapters_var is Array else []
+	var quick_seen: Dictionary = {}
+	var has_collision: bool = false
 	for ch_var: Variant in chapters:
 		if not (ch_var is Dictionary):
 			continue
@@ -409,6 +411,11 @@ static func _normalize_beat_uids(project: Dictionary) -> Dictionary:
 							(c_var as Dictionary).get("beat_uid", "")
 						).strip_edges()
 						uid_seq = maxi(uid_seq, _extract_beat_uid_num(buid) + 1)
+						if not buid.is_empty():
+							if quick_seen.has(buid):
+								has_collision = true
+							else:
+								quick_seen[buid] = true
 		var bank_var: Variant = ch.get("beat_bank")
 		if bank_var is Array:
 			for card_var: Variant in (bank_var as Array):
@@ -417,6 +424,14 @@ static func _normalize_beat_uids(project: Dictionary) -> Dictionary:
 						(card_var as Dictionary).get("beat_uid", "")
 					).strip_edges()
 					uid_seq = maxi(uid_seq, _extract_beat_uid_num(buid) + 1)
+					if not buid.is_empty():
+						if quick_seen.has(buid):
+							has_collision = true
+						else:
+							quick_seen[buid] = true
+	if not has_collision:
+		project["beat_uid_seq"] = uid_seq
+		return
 	var seen_uids: Dictionary = {}
 	var kept_keys: Dictionary = {}
 	var kept_seq_codes: Dictionary = {}
@@ -747,10 +762,8 @@ static func _collect_chapter_live_script_keys(ch: Dictionary, live_keys: Diction
 		if cells_var is Dictionary:
 			var cells: Dictionary = cells_var
 			for c_var: Variant in cells.values():
-				if c_var is Dictionary:
+				if c_var is Dictionary and ScreenplayModelCls.is_cell_filled(c_var as Dictionary):
 					var c_dict: Dictionary = c_var
-					if not ScreenplayModelCls.is_cell_filled(c_dict):
-						continue
 					var b_uid: String = str(c_dict.get("beat_uid", "")).strip_edges()
 					if not b_uid.is_empty():
 						live_keys[make_script_key(ch_id, b_uid)] = true
@@ -932,8 +945,7 @@ static func count_total_beats(project: Dictionary) -> int:
 	if not (chapters_var is Array):
 		return 0
 	var total: int = 0
-	var chapters: Array = chapters_var
-	for ch_var: Variant in chapters:
+	for ch_var: Variant in (chapters_var as Array):
 		if not (ch_var is Dictionary):
 			continue
 		var mat_var: Variant = (ch_var as Dictionary).get("matrix")
@@ -1200,15 +1212,18 @@ static func _normalize_chapters(chapters_var: Variant) -> Array:
 					var c_item: Variant = norm_cells.get(c_key)
 					if c_item is Dictionary:
 						var c_dict: Dictionary = c_item
-						c_dict["entity_tags"] = EntityRegistryCls.normalize_entity_tags(
-							c_dict.get("entity_tags")
-						)
-						var norm_fm: Dictionary = ProppArchetypeLinksCls.normalize_framework_meta(
-							c_dict.get("framework_meta")
-						)
-						if not norm_fm.is_empty():
-							c_dict["framework_meta"] = norm_fm
-						c_dict["links"] = normalize_cell_links(c_dict.get("links"))
+						var et_var: Variant = c_dict.get("entity_tags")
+						if not (et_var is Array) or not (et_var as Array).is_empty():
+							c_dict["entity_tags"] = EntityRegistryCls.normalize_entity_tags(et_var)
+						if c_dict.has("framework_meta"):
+							var norm_fm: Dictionary = ProppArchetypeLinksCls.normalize_framework_meta(
+								c_dict.get("framework_meta")
+							)
+							if not norm_fm.is_empty():
+								c_dict["framework_meta"] = norm_fm
+						var lk_var: Variant = c_dict.get("links")
+						if not (lk_var is Array) or not (lk_var as Array).is_empty():
+							c_dict["links"] = normalize_cell_links(lk_var)
 				ch_mat["cells"] = norm_cells
 			var counts_var: Variant = mat.get("act_slot_counts")
 			if counts_var is Array:
@@ -1849,23 +1864,21 @@ static func _unify_chapter_beats(ch: Dictionary, beat_scripts: Dictionary) -> vo
 		return
 	var cells: Dictionary = cells_var
 	for c_var: Variant in cells.values():
-		if not (c_var is Dictionary):
+		if not (c_var is Dictionary) or not ScreenplayModelCls.is_cell_filled(c_var as Dictionary):
 			continue
 		var cell: Dictionary = c_var
-		if not ScreenplayModelCls.is_cell_filled(cell):
+		if cell.has("synopsis"):
 			continue
 		var beat_uid: String = str(cell.get("beat_uid", "")).strip_edges()
 		if beat_uid.is_empty():
 			continue
 		var skey: String = make_script_key(ch_id, beat_uid)
-		var had_synopsis: bool = cell.has("synopsis")
 		var notes_raw: String = str(cell.get("notes", ""))
 		var notes_trim: String = notes_raw.strip_edges()
 		var body_trim: String = _extract_script_raw(beat_scripts, skey).strip_edges()
-		if not had_synopsis:
-			cell["synopsis"] = notes_raw
-			if body_trim.is_empty() and not notes_trim.is_empty():
-				beat_scripts[skey] = notes_raw
+		cell["synopsis"] = notes_raw
+		if body_trim.is_empty() and not notes_trim.is_empty():
+			beat_scripts[skey] = notes_raw
 
 
 ## Returns raw script text string for `key` (supports String or Dict entries).

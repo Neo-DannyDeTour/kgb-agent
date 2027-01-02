@@ -366,6 +366,11 @@ var _pdf_export_task_ids: Array[int] = []
 var _screenplay_export_task_ids: Array[int] = []
 var _screenplay_import_task_ids: Array[int] = []
 var _script_preview_tasks: Array[Dictionary] = []
+var _project_write_mutex: Mutex = Mutex.new()
+var _project_write_states: Dictionary = {}
+var _async_write_enqueued_count: int = 0
+var _async_write_worker_passes: int = 0
+var _async_write_error_count: int = 0
 
 ## Initializes user directories, loads settings, parses JSON data, and migrates legacy data.
 func _ready() -> void:
@@ -383,12 +388,13 @@ func _ready() -> void:
 		else:
 			active_project_id = ""
 
-## Flushes pending edits, async worker tasks, and history writes before application shutdown.
+## Flushes pending edits, async project/history/bundle worker tasks before application shutdown.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		Events.flush_pending_edits_requested.emit()
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE:
 		wait_for_project_lifecycle_tasks()
+		flush_project_writes()
 		wait_for_bundle_tasks()
 		wait_for_pdf_export_tasks()
 		wait_for_screenplay_export_tasks()
@@ -396,9 +402,10 @@ func _notification(what: int) -> void:
 		if history != null:
 			history.flush()
 
-## Waits for any active background bundle worker tasks before leaving the scene tree.
+## Waits for any active background project, history, and bundle tasks before leaving the tree.
 func _exit_tree() -> void:
 	wait_for_project_lifecycle_tasks()
+	flush_project_writes()
 	for staging_var: Variant in _active_dup_staging_ids.keys():
 		_cleanup_import_staging(str(staging_var))
 	_active_dup_staging_ids.clear()
@@ -408,6 +415,8 @@ func _exit_tree() -> void:
 	wait_for_pdf_export_tasks()
 	wait_for_screenplay_export_tasks()
 	wait_for_screenplay_import_tasks()
+	if history != null:
+		history.flush()
 
 ## Builds the disk-bound provider API key dictionary, omitting env-sourced keys.
 func _build_disk_secrets() -> Dictionary:
@@ -584,6 +593,8 @@ func open_starter_project() -> String:
 ## Overwrites the starter project in the active language, clears caches/history, and re-seeds.
 func reset_starter_project(open_after_reset: bool = false) -> String:
 	var target_sid: String = _sanitize_filename(StarterProjectLoaderCls.get_starter_project_id())
+	if not target_sid.is_empty():
+		flush_project_writes(target_sid)
 	var existed: bool = (
 		not target_sid.is_empty() and FileAccess.file_exists(_get_project_path(target_sid))
 	)
@@ -873,31 +884,58 @@ func save_project(
 	if safe_id.is_empty():
 		return ""
 	var file_path: String = _get_project_path(safe_id)
-	var merged: Dictionary = (
-		(_project_cache[safe_id] as Dictionary).duplicate(true)
-		if _project_cache.has(safe_id)
-		else ProjectSchemaCls.normalize_project(_load_json_dict(file_path))
-	)
-	if payload.has("chapters"):
-		_merge_full_project_payload(merged, payload, source_tab)
+	var has_cached: bool = _project_cache.has(safe_id)
+	var merged: Dictionary
+	if has_cached:
+		merged = (_project_cache[safe_id] as Dictionary).duplicate(false)
 	else:
-		_merge_partial_project_payload(merged, payload)
-	merged = ProjectSchemaCls.normalize_project(merged)
-	NarrativeExporterCls.NarrativeExportModelCls.reconcile_project_line_registry(
-		merged, language
+		flush_project_writes(safe_id)
+		merged = ProjectSchemaCls.normalize_project(_load_json_dict(file_path))
+	var snapshot: Dictionary
+	var is_fast_partial: bool = (
+		has_cached
+		and not payload.has("chapters")
+		and not payload.has("matrix")
+		and not payload.has("beat_bank")
+		and int(merged.get("schema_version", 0)) >= ProjectSchemaCls.SCHEMA_VERSION
+		and merged.get("chapters") is Array
+		and not (merged["chapters"] as Array).is_empty()
 	)
-	merged["id"] = safe_id
-	if str(merged.get("created_at", "")).is_empty():
-		merged["created_at"] = Time.get_datetime_string_from_system()
-	merged["updated_at"] = Time.get_datetime_string_from_system()
-	merged["updated_ts"] = Time.get_unix_time_from_system()
-	if _write_json_file(file_path, merged) != OK:
-		return ""
-	_project_cache[safe_id] = merged.duplicate(true)
-	_upsert_project_summary(safe_id, merged)
+	if is_fast_partial:
+		_merge_partial_project_payload(merged, payload, true)
+		if payload.has("script"):
+			merged["script"] = ProjectSchemaCls._normalize_script(
+				merged.get("script"), str(merged.get("title", ""))
+			)
+		if payload.has("bible") or payload.has("lore"):
+			merged["bible"] = ProjectSchemaCls._normalize_bible(merged.get("bible"), merged)
+		if payload.has("active_chapter_id"):
+			var act_id: String = str(merged.get("active_chapter_id", "")).strip_edges()
+			if ProjectSchemaCls.find_chapter_index(merged, act_id) < 0:
+				var first_ch: Dictionary = (merged["chapters"] as Array)[0] as Dictionary
+				merged["active_chapter_id"] = str(first_ch.get("id", "ch_1"))
+		snapshot = merged
+	else:
+		if payload.has("chapters"):
+			_merge_full_project_payload(merged, payload, source_tab)
+		else:
+			_merge_partial_project_payload(merged, payload)
+		snapshot = ProjectSchemaCls.normalize_project(merged)
+	if not is_fast_partial or payload.has("script"):
+		NarrativeExporterCls.NarrativeExportModelCls.reconcile_project_line_registry(
+			snapshot, language
+		)
+	snapshot["id"] = safe_id
+	if str(snapshot.get("created_at", "")).is_empty():
+		snapshot["created_at"] = Time.get_datetime_string_from_system()
+	snapshot["updated_at"] = Time.get_datetime_string_from_system()
+	snapshot["updated_ts"] = Time.get_unix_time_from_system()
+	_project_cache[safe_id] = snapshot
+	_upsert_project_summary(safe_id, snapshot)
+	_enqueue_project_write(safe_id, file_path, snapshot)
 	Events.project_saved.emit(safe_id)
 	if not history_label.is_empty() and safe_id == active_project_id:
-		history.push_snapshot(history_label, merged)
+		history.push_snapshot(history_label, snapshot, true)
 		Events.history_changed.emit(safe_id)
 	if not source_tab.is_empty():
 		Events.project_structure_changed.emit(safe_id, source_tab)
@@ -925,6 +963,130 @@ func set_active_chapter(
 	Events.active_chapter_changed.emit(safe_id, effective_chapter_id)
 	return true
 
+
+## Waits for pending asynchronous project writes for `project_id` (or all projects if empty).
+func flush_project_writes(project_id: String = "") -> void:
+	if not project_id.is_empty():
+		var sid: String = _sanitize_filename(project_id.strip_edges().trim_suffix(".json"))
+		if not sid.is_empty():
+			_flush_single_project_write(sid)
+		return
+	while true:
+		_project_write_mutex.lock()
+		var ids: Array = _project_write_states.keys()
+		_project_write_mutex.unlock()
+		if ids.is_empty():
+			return
+		for id_var: Variant in ids:
+			_flush_single_project_write(str(id_var))
+
+## Enqueues a per-project coalesced async JSON write on `WorkerThreadPool` (latest-wins).
+func _enqueue_project_write(safe_id: String, file_path: String, snapshot: Dictionary) -> void:
+	var old_tid: int = -1
+	_project_write_mutex.lock()
+	_async_write_enqueued_count += 1
+	var state_var: Variant = _project_write_states.get(safe_id)
+	var state: Dictionary = state_var if state_var is Dictionary else {
+		"in_flight": false,
+		"task_id": -1,
+		"pending": false,
+		"pending_path": "",
+		"pending_data": {}
+	}
+	_project_write_states[safe_id] = state
+	if bool(state.get("in_flight", false)):
+		state["pending"] = true
+		state["pending_path"] = file_path
+		state["pending_data"] = snapshot
+		_project_write_mutex.unlock()
+		return
+	old_tid = int(state.get("task_id", -1))
+	state["in_flight"] = true
+	state["pending"] = false
+	state["pending_path"] = ""
+	state["pending_data"] = {}
+	var tid: int = WorkerThreadPool.add_task(
+		_worker_write_project.bind(safe_id, file_path, snapshot),
+		false,
+		"ProjectSave"
+	)
+	state["task_id"] = tid
+	_project_write_mutex.unlock()
+	if old_tid != -1:
+		WorkerThreadPool.wait_for_task_completion(old_tid)
+
+## Worker task serializing and atomically writing project JSON, draining coalesced updates.
+func _worker_write_project(safe_id: String, file_path: String, snapshot: Dictionary) -> void:
+	var cur_path: String = file_path
+	var cur_data: Dictionary = snapshot
+	while true:
+		var err: Error = AtomicJsonWriterCls.write_json(cur_path, cur_data, "\t")
+		if err != OK:
+			call_deferred(&"_on_project_write_failed", safe_id, cur_path, err)
+		_project_write_mutex.lock()
+		_async_write_worker_passes += 1
+		var state_var: Variant = _project_write_states.get(safe_id)
+		if state_var is Dictionary:
+			var state: Dictionary = state_var
+			if bool(state.get("pending", false)):
+				cur_path = str(state.get("pending_path", ""))
+				cur_data = state.get("pending_data", {}) as Dictionary
+				state["pending"] = false
+				state["pending_path"] = ""
+				state["pending_data"] = {}
+				_project_write_mutex.unlock()
+				continue
+			state["in_flight"] = false
+		_project_write_mutex.unlock()
+		return
+
+## Main-thread handler logging background project write errors without touching prior valid JSON.
+func _on_project_write_failed(safe_id: String, file_path: String, err: Error) -> void:
+	_async_write_error_count += 1
+	push_error("DataStore: Async save failed for '%s' (%s): error %d" % [
+		safe_id, file_path, int(err)
+	])
+
+## Waits until any active and coalesced async writes for `safe_id` finish and reaps task IDs.
+func _flush_single_project_write(safe_id: String) -> void:
+	while true:
+		_project_write_mutex.lock()
+		var state_var: Variant = _project_write_states.get(safe_id)
+		if not (state_var is Dictionary):
+			_project_write_mutex.unlock()
+			return
+		var state: Dictionary = state_var
+		var tid: int = int(state.get("task_id", -1))
+		var in_flight: bool = bool(state.get("in_flight", false))
+		var has_pending: bool = bool(state.get("pending", false))
+		if tid == -1 and not in_flight and not has_pending:
+			_project_write_states.erase(safe_id)
+			_project_write_mutex.unlock()
+			return
+		_project_write_mutex.unlock()
+		if tid != -1:
+			WorkerThreadPool.wait_for_task_completion(tid)
+			_project_write_mutex.lock()
+			var post_var: Variant = _project_write_states.get(safe_id)
+			if post_var is Dictionary:
+				var post: Dictionary = post_var
+				if int(post.get("task_id", -1)) == tid:
+					post["task_id"] = -1
+				if not bool(post.get("in_flight", false)) and not bool(post.get("pending", false)):
+					_project_write_states.erase(safe_id)
+					_project_write_mutex.unlock()
+					return
+			_project_write_mutex.unlock()
+		else:
+			OS.delay_usec(100)
+
+## Returns true if `safe_id` currently has an in-flight or pending async project write.
+func _has_pending_project_write(safe_id: String) -> bool:
+	_project_write_mutex.lock()
+	var has_entry: bool = _project_write_states.has(safe_id)
+	_project_write_mutex.unlock()
+	return has_entry
+
 ## Loads and normalizes a narrative project dictionary by `project_id` from `user://projects/`.
 func load_project(project_id: String) -> Dictionary:
 	var sid: String = _sanitize_filename(project_id.strip_edges().trim_suffix(".json"))
@@ -933,6 +1095,7 @@ func load_project(project_id: String) -> Dictionary:
 	_project_load_count += 1
 	if _project_cache.has(sid):
 		return (_project_cache[sid] as Dictionary).duplicate(true)
+	flush_project_writes(sid)
 	var loaded: Dictionary = _load_json_dict(_get_project_path(sid))
 	if loaded.is_empty():
 		return {}
@@ -945,6 +1108,7 @@ func load_project(project_id: String) -> Dictionary:
 
 ## Clears cached normalized project data and metadata summaries for `project_id`, or all if empty.
 func invalidate_project_cache(project_id: String = "") -> void:
+	flush_project_writes(project_id)
 	if project_id.is_empty():
 		_project_cache.clear()
 		_project_metadata_index.clear()
@@ -1002,6 +1166,7 @@ func flush_pending_edits_for_project(project_id: String) -> void:
 ## Duplicates an existing project (including its Ref Board media) with a new ID.
 func duplicate_project(project_id: String) -> Dictionary:
 	flush_pending_edits_for_project(project_id)
+	flush_project_writes(project_id)
 	var src: Dictionary = load_project(project_id)
 	if src.is_empty():
 		return {}
@@ -1028,6 +1193,7 @@ func duplicate_project(project_id: String) -> Dictionary:
 ## Exports a normalized project as formatted JSON to `target_path` (or `md_export_dir`).
 func export_project_json(project_id: String, target_path: String = "") -> String:
 	flush_pending_edits_for_project(project_id)
+	flush_project_writes(project_id)
 	var proj: Dictionary = load_project(project_id)
 	if proj.is_empty():
 		return ""
@@ -1063,6 +1229,7 @@ func delete_project(project_id: String) -> bool:
 	var safe_id: String = _sanitize_filename(project_id)
 	if safe_id.is_empty():
 		return false
+	flush_project_writes(safe_id)
 	var path: String = _get_project_path(safe_id)
 	var removed: bool = false
 	if FileAccess.file_exists(path):
@@ -1405,6 +1572,7 @@ func _invoke_lifecycle_callback(res: Dictionary, on_complete: Callable) -> void:
 ## Exports `project_id` and its local Ref Board media as a `.kgb.zip` bundle into `md_export_dir`.
 func export_project_bundle(project_id: String) -> Dictionary:
 	flush_pending_edits_for_project(project_id)
+	flush_project_writes(project_id)
 	var proj: Dictionary = load_project(project_id)
 	if proj.is_empty():
 		return {"ok": false, "path": "", "media_count": 0, "error": "Project not found"}
@@ -1418,6 +1586,7 @@ func export_project_bundle_async(
 ) -> int:
 	_reap_completed_bundle_tasks()
 	flush_pending_edits_for_project(project_id)
+	flush_project_writes(project_id)
 	var proj: Dictionary = load_project(project_id)
 	if proj.is_empty():
 		call_deferred(
@@ -1646,6 +1815,10 @@ func _invoke_bundle_callback(res: Dictionary, on_complete: Callable) -> void:
 ## Sets active project ID, loads its history, persists settings, and emits `project_opened`.
 func set_active_project(project_id: String) -> void:
 	var safe_id: String = _sanitize_filename(project_id)
+	if not active_project_id.is_empty():
+		flush_project_writes(active_project_id)
+	if not safe_id.is_empty():
+		flush_project_writes(safe_id)
 	if not safe_id.is_empty() and not FileAccess.file_exists(_get_project_path(safe_id)):
 		return
 	if not active_project_id.is_empty():
@@ -2859,10 +3032,9 @@ func _migrate_v1_projects_to_v2() -> void:
 func _merge_full_project_payload(
 	merged: Dictionary, payload: Dictionary, source_tab: String
 ) -> void:
-	if source_tab == "beat_studio" or source_tab == "ref_board":
+	if source_tab == "beat_studio":
 		var existing_script: Dictionary = (
-			(merged["script"] as Dictionary).duplicate(true)
-			if merged.get("script") is Dictionary else {}
+			merged["script"] as Dictionary if merged.get("script") is Dictionary else {}
 		)
 		for key_var: Variant in payload.keys():
 			merged[key_var] = payload[key_var]
@@ -2893,29 +3065,34 @@ func _merge_ref_board_full_payload(merged: Dictionary, payload: Dictionary) -> v
 	var merged_chs_var: Variant = merged.get("chapters")
 	if not (merged_chs_var is Array) or incoming_by_id.is_empty():
 		return
-	for ch_var: Variant in merged_chs_var:
+	var next_chs: Array = (merged_chs_var as Array).duplicate(false)
+	for i: int in range(next_chs.size()):
+		var ch_var: Variant = next_chs[i]
 		if not (ch_var is Dictionary):
 			continue
-		var ch: Dictionary = ch_var
-		var ch_id: String = str(ch.get("id", ""))
+		var ch_id: String = str((ch_var as Dictionary).get("id", ""))
 		if not incoming_by_id.has(ch_id):
 			continue
 		var inc_ch: Dictionary = incoming_by_id[ch_id] as Dictionary
 		var rb_var: Variant = inc_ch.get("ref_board")
 		if rb_var is Dictionary:
-			ch["ref_board"] = (rb_var as Dictionary).duplicate(true)
+			var ch_copy: Dictionary = (ch_var as Dictionary).duplicate(false)
+			ch_copy["ref_board"] = (rb_var as Dictionary).duplicate(true)
+			next_chs[i] = ch_copy
+	merged["chapters"] = next_chs
 
 
 ## Preserves authoritative screenplay `beat_scripts` and `title_page` across Beat Studio saves.
 func _merge_script_for_beat_studio(
 	existing_script: Dictionary, incoming_var: Variant
 ) -> Dictionary:
-	var result: Dictionary = existing_script.duplicate(true)
+	var result: Dictionary = existing_script.duplicate(false)
 	if not (incoming_var is Dictionary):
 		return result
 	var incoming: Dictionary = incoming_var
 	var res_bs: Dictionary = (
-		result["beat_scripts"] as Dictionary if result.get("beat_scripts") is Dictionary else {}
+		(result["beat_scripts"] as Dictionary).duplicate(false)
+		if result.get("beat_scripts") is Dictionary else {}
 	)
 	var inc_bs: Dictionary = (
 		incoming["beat_scripts"] as Dictionary if incoming.get("beat_scripts") is Dictionary else {}
@@ -2937,7 +3114,8 @@ func _merge_script_for_beat_studio(
 			res_lr[k_var] = inc_lr[k_var]
 	result["line_registry"] = res_lr
 	var res_tp: Dictionary = (
-		result["title_page"] as Dictionary if result.get("title_page") is Dictionary else {}
+		(result["title_page"] as Dictionary).duplicate(false)
+		if result.get("title_page") is Dictionary else {}
 	)
 	var inc_tp: Dictionary = (
 		incoming["title_page"] as Dictionary if incoming.get("title_page") is Dictionary else {}
@@ -2959,10 +3137,9 @@ func _merge_screenplay_full_payload(merged: Dictionary, payload: Dictionary) -> 
 			if ch_var is Dictionary:
 				var ch_id: String = str((ch_var as Dictionary).get("id", ""))
 				if not ch_id.is_empty():
-					existing_chapters_by_id[ch_id] = (ch_var as Dictionary).duplicate(true)
+					existing_chapters_by_id[ch_id] = ch_var as Dictionary
 	var existing_bible: Dictionary = (
-		(merged["bible"] as Dictionary).duplicate(true)
-		if merged.get("bible") is Dictionary else {}
+		merged["bible"] as Dictionary if merged.get("bible") is Dictionary else {}
 	)
 	var existing_active_ch: String = str(merged.get("active_chapter_id", ""))
 	for key_var: Variant in payload.keys():
@@ -2971,7 +3148,7 @@ func _merge_screenplay_full_payload(merged: Dictionary, payload: Dictionary) -> 
 		merged[key_var] = payload[key_var]
 	if not existing_bible.is_empty() and merged.get("bible") is Dictionary:
 		var incoming_bible: Dictionary = merged["bible"] as Dictionary
-		var merged_bible: Dictionary = existing_bible.duplicate(true)
+		var merged_bible: Dictionary = existing_bible.duplicate(false)
 		if incoming_bible.has("entities"):
 			merged_bible["entities"] = incoming_bible["entities"]
 		merged["bible"] = merged_bible
@@ -2983,21 +3160,28 @@ func _merge_screenplay_full_payload(merged: Dictionary, payload: Dictionary) -> 
 			"pitch_text", "story_text", "beat_bank", "propp",
 			"continuity_summary", "ref_board"
 		]
+		var new_chapters: Array = []
 		for ch_var: Variant in merged_chs_var:
 			if not (ch_var is Dictionary):
+				new_chapters.append(ch_var)
 				continue
-			var ch: Dictionary = ch_var
-			var ch_id: String = str(ch.get("id", ""))
+			var ch_id: String = str((ch_var as Dictionary).get("id", ""))
 			if not existing_chapters_by_id.has(ch_id):
+				new_chapters.append(ch_var)
 				continue
+			var ch: Dictionary = (ch_var as Dictionary).duplicate(false)
 			var prev_ch: Dictionary = existing_chapters_by_id[ch_id] as Dictionary
 			for pk: String in preserved_keys:
 				if prev_ch.has(pk):
 					ch[pk] = prev_ch[pk]
+			new_chapters.append(ch)
+		merged["chapters"] = new_chapters
 
 
 ## Merges a legacy partial project payload into `merged`'s bible and active chapter.
-func _merge_partial_project_payload(merged: Dictionary, payload: Dictionary) -> void:
+func _merge_partial_project_payload(
+	merged: Dictionary, payload: Dictionary, clone_incoming: bool = false
+) -> void:
 	for top_k: String in ["title", "premise", "active_chapter_id", "bible", "script",
 			"one_page_gdd", "beat_uid_seq", "entity_uid_seq"]:
 		if not payload.has(top_k):
@@ -3022,7 +3206,13 @@ func _merge_partial_project_payload(merged: Dictionary, payload: Dictionary) -> 
 							merged_meta[str(mk_var)] = inc_meta[mk_var]
 						merged_gdd["meta"] = merged_meta
 					else:
-						merged_gdd[gk] = inc_gdd[gk_var]
+						var gval: Variant = inc_gdd[gk_var]
+						if clone_incoming and (gval is Dictionary or gval is Array):
+							gval = (
+								(gval as Dictionary).duplicate(true)
+								if gval is Dictionary else (gval as Array).duplicate(true)
+							)
+						merged_gdd[gk] = gval
 				merged["one_page_gdd"] = ProjectSchemaCls.normalize_one_page_gdd(
 					merged_gdd, fallback_title
 				)
@@ -3031,35 +3221,61 @@ func _merge_partial_project_payload(merged: Dictionary, payload: Dictionary) -> 
 					inc_gdd_var, fallback_title
 				)
 		else:
-			merged[top_k] = payload[top_k]
-	var active_ch: Dictionary = ProjectSchemaCls.get_active_chapter(merged)
-	if not active_ch.is_empty():
+			var val: Variant = payload[top_k]
+			if clone_incoming and (val is Dictionary or val is Array):
+				val = (
+					(val as Dictionary).duplicate(true)
+					if val is Dictionary else (val as Array).duplicate(true)
+				)
+			merged[top_k] = val
+	var active_ch_copy: Dictionary = {}
+	var chs_var: Variant = merged.get("chapters")
+	if chs_var is Array and not (chs_var as Array).is_empty():
+		var chs_arr: Array = (chs_var as Array).duplicate(false)
+		var active_id: String = str(merged.get("active_chapter_id", ""))
+		var active_idx: int = ProjectSchemaCls.find_chapter_index(merged, active_id)
+		if active_idx < 0:
+			active_idx = 0
+		if chs_arr[active_idx] is Dictionary:
+			active_ch_copy = (chs_arr[active_idx] as Dictionary).duplicate(false)
+			chs_arr[active_idx] = active_ch_copy
+			merged["chapters"] = chs_arr
+	if not active_ch_copy.is_empty():
 		for ch_k: String in ["matrix", "beat_bank", "framework_id", "subtype",
 				"backtracking_mods", "prompt_text", "story_text", "mission", "ref_board"]:
 			if payload.has(ch_k):
-				active_ch[ch_k] = payload[ch_k]
+				var ch_val: Variant = payload[ch_k]
+				if clone_incoming and (ch_val is Dictionary or ch_val is Array):
+					ch_val = (
+						(ch_val as Dictionary).duplicate(true)
+						if ch_val is Dictionary else (ch_val as Array).duplicate(true)
+					)
+				active_ch_copy[ch_k] = ch_val
 	var lore_var: Variant = payload.get("lore")
 	if lore_var is Dictionary:
 		var old_lore: Dictionary = lore_var
 		var bible_var: Variant = merged.get("bible")
-		var bible: Dictionary = bible_var if bible_var is Dictionary else {}
+		var bible: Dictionary = (
+			(bible_var as Dictionary).duplicate(false) if bible_var is Dictionary else {}
+		)
 		for k: String in ["world", "enemies", "protagonist", "tone_constraints"]:
 			if old_lore.has(k):
 				bible[k] = str(old_lore.get(k, ""))
 		if old_lore.has("strict_user_lore"):
 			bible["strict_user_lore"] = bool(old_lore.get("strict_user_lore", true))
 		merged["bible"] = bible
-		if not active_ch.is_empty() and old_lore.has("story_mission"):
-			active_ch["mission"] = str(old_lore.get("story_mission", ""))
+		if not active_ch_copy.is_empty() and old_lore.has("story_mission"):
+			active_ch_copy["mission"] = str(old_lore.get("story_mission", ""))
 
 func _apply_history_snapshot(snap: Dictionary) -> bool:
+	flush_project_writes(active_project_id)
 	var normalized: Dictionary = ProjectSchemaCls.normalize_project(snap)
 	normalized["id"] = active_project_id
 	normalized["updated_at"] = Time.get_datetime_string_from_system()
 	normalized["updated_ts"] = Time.get_unix_time_from_system()
 	if _write_json_file(_get_project_path(active_project_id), normalized) != OK:
 		return false
-	_project_cache[active_project_id] = normalized.duplicate(true)
+	_project_cache[active_project_id] = normalized
 	_upsert_project_summary(active_project_id, normalized)
 	Events.project_saved.emit(active_project_id)
 	Events.project_structure_changed.emit(active_project_id, "history")
@@ -3081,6 +3297,13 @@ func _make_unique_project_id(title: String) -> String:
 	return candidate
 ## Loads/saves/lists JSON files and sanitizes filename stem.
 func _load_json_dict(path: String) -> Dictionary:
+	var projects_prefix: String = PROJECTS_DIR + "/"
+	if path.begins_with(projects_prefix) and path.ends_with(".json"):
+		var stem: String = _sanitize_filename(
+			path.substr(projects_prefix.length()).trim_suffix(".json")
+		)
+		if not stem.is_empty() and _has_pending_project_write(stem):
+			flush_project_writes(stem)
 	var text: String = FileAccess.get_file_as_string(path) if FileAccess.file_exists(path) else ""
 	var parsed: Variant = JSON.parse_string(text) if not text.is_empty() else null
 	return parsed if parsed is Dictionary else {}
@@ -3107,6 +3330,7 @@ func _load_project_cached_ref(project_id: String) -> Dictionary:
 		return {}
 	if _project_cache.has(sid):
 		return _project_cache[sid] as Dictionary
+	flush_project_writes(sid)
 	var loaded: Dictionary = _load_json_dict(_get_project_path(sid))
 	if loaded.is_empty():
 		return {}

@@ -235,6 +235,19 @@ static func ensure_chapter_seq_codes(
 	shared_state: Dictionary = {}
 ) -> void:
 	var cells: Dictionary = _get_chapter_cells(chapter)
+	var needs_work: bool = false
+	for cell_var: Variant in cells.values():
+		if not (cell_var is Dictionary):
+			continue
+		var c: Dictionary = cell_var
+		if (
+			str(c.get("beat_uid", "")).strip_edges().is_empty()
+			or str(c.get("seq_code", "")).strip_edges().is_empty()
+		):
+			needs_work = true
+			break
+	if not needs_work:
+		return
 	var ch_num: int = maxi(1, int(chapter.get("chapter_num", 1)))
 	var sorted_coords: Array = []
 	var sc_var: Variant = shared_state.get("sorted_coords")

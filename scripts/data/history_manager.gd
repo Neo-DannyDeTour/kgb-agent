@@ -14,6 +14,15 @@ const INDEX_FILENAME: String = "index.json"
 ## Shared registry of in-flight snapshot write tasks (`safe_id -> {file_name: task_id}`).
 static var _pending_tasks_by_project: Dictionary = {}
 
+## Mutex protecting `_index_write_states` across main and worker threads.
+static var _index_write_mutex: Mutex = Mutex.new()
+
+## Per-project coalescing state for async `index.json` writes (`safe_id -> state dict`).
+static var _index_write_states: Dictionary = {}
+
+## Cache of history project directories already ensured on disk (`safe_id -> true`).
+static var _ensured_dirs: Dictionary = {}
+
 ## Active project ID whose history is loaded in memory.
 var _project_id: String = ""
 
@@ -51,7 +60,9 @@ func load_for_project(project_id: String, initial_project: Dictionary) -> void:
 
 
 ## Appends a new snapshot, prunes redo branch and oldest entries, and writes asynchronously.
-func push_snapshot(label: String, snapshot: Dictionary) -> void:
+func push_snapshot(
+	label: String, snapshot: Dictionary, assume_immutable: bool = false
+) -> void:
 	if _project_id.is_empty() or snapshot.is_empty():
 		return
 	var files_to_remove: Array[String] = []
@@ -65,7 +76,7 @@ func push_snapshot(label: String, snapshot: Dictionary) -> void:
 	var seq: int = _next_seq
 	_next_seq += 1
 	var file_name: String = "snap_%d.json" % seq
-	var snap_copy: Dictionary = snapshot.duplicate(true)
+	var snap_copy: Dictionary = snapshot if assume_immutable else snapshot.duplicate(true)
 	var clean_label: String = label.strip_edges()
 	_entries.append({
 		"seq": seq,
@@ -90,13 +101,19 @@ func push_snapshot(label: String, snapshot: Dictionary) -> void:
 		_remove_snapshot_file(_project_id, old_file)
 
 
-## Blocks until all pending asynchronous snapshot writes for the active project complete.
+## Blocks until all pending asynchronous snapshot and index writes complete.
 func flush() -> void:
 	if not _project_id.is_empty():
 		_flush_project(_project_id)
 		return
-	var project_ids: Array = _pending_tasks_by_project.keys()
-	for pid_var: Variant in project_ids:
+	var all_ids: Dictionary = {}
+	for pid_var: Variant in _pending_tasks_by_project.keys():
+		all_ids[str(pid_var)] = true
+	_index_write_mutex.lock()
+	for pid_var: Variant in _index_write_states.keys():
+		all_ids[str(pid_var)] = true
+	_index_write_mutex.unlock()
+	for pid_var: Variant in all_ids.keys():
 		_flush_project(str(pid_var))
 
 
@@ -372,15 +389,14 @@ func _migrate_legacy_history(legacy_path: String) -> void:
 			"ts": float(item.get("ts", 0.0))
 		})
 	_current_index = clampi(raw_current, -1, _entries.size() - 1)
-	if all_ok and _save_index_to_disk():
+	if all_ok and _save_index_to_disk(true):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(legacy_path))
 
 
-## Atomically writes lightweight `index.json` via `index.json.tmp` and rename.
-func _save_index_to_disk() -> bool:
+## Atomically writes lightweight `index.json` asynchronously (coalesced) or synchronously.
+func _save_index_to_disk(sync_write: bool = false) -> bool:
 	if _project_id.is_empty():
 		return false
-	_ensure_project_dir(_project_id)
 	var meta_entries: Array[Dictionary] = []
 	for entry: Dictionary in _entries:
 		meta_entries.append({
@@ -397,7 +413,110 @@ func _save_index_to_disk() -> bool:
 		"entries": meta_entries
 	}
 	var index_global: String = ProjectSettings.globalize_path(_get_index_path(_project_id))
-	return _write_compact_json_atomic(index_global, payload)
+	if sync_write:
+		_ensure_project_dir(_project_id)
+		return _write_compact_json_atomic(index_global, payload)
+	_enqueue_index_write(_project_id, index_global, payload)
+	return true
+
+
+## Enqueues a per-project coalesced async `index.json` write on `WorkerThreadPool`.
+static func _enqueue_index_write(
+	safe_id: String, index_global: String, payload: Dictionary
+) -> void:
+	var old_tid: int = -1
+	_index_write_mutex.lock()
+	var state_var: Variant = _index_write_states.get(safe_id)
+	var state: Dictionary = state_var if state_var is Dictionary else {
+		"in_flight": false,
+		"task_id": -1,
+		"pending": false,
+		"pending_path": "",
+		"pending_payload": {}
+	}
+	_index_write_states[safe_id] = state
+	if bool(state.get("in_flight", false)):
+		state["pending"] = true
+		state["pending_path"] = index_global
+		state["pending_payload"] = payload
+		_index_write_mutex.unlock()
+		return
+	old_tid = int(state.get("task_id", -1))
+	state["in_flight"] = true
+	state["pending"] = false
+	state["pending_path"] = ""
+	state["pending_payload"] = {}
+	var tid: int = WorkerThreadPool.add_task(
+		_worker_write_index.bind(safe_id, index_global, payload),
+		false,
+		"HistoryIndexSave"
+	)
+	state["task_id"] = tid
+	_index_write_mutex.unlock()
+	if old_tid != -1:
+		WorkerThreadPool.wait_for_task_completion(old_tid)
+
+
+## Worker task that writes `index.json` atomically and drains any coalesced latest payload.
+static func _worker_write_index(
+	safe_id: String, index_global: String, payload: Dictionary
+) -> void:
+	var cur_path: String = index_global
+	var cur_payload: Dictionary = payload
+	while true:
+		var parent_dir: String = cur_path.get_base_dir()
+		if not DirAccess.dir_exists_absolute(parent_dir):
+			DirAccess.make_dir_recursive_absolute(parent_dir)
+		_write_compact_json_atomic(cur_path, cur_payload)
+		_index_write_mutex.lock()
+		var state_var: Variant = _index_write_states.get(safe_id)
+		if state_var is Dictionary:
+			var state: Dictionary = state_var
+			if bool(state.get("pending", false)):
+				cur_path = str(state.get("pending_path", ""))
+				cur_payload = state.get("pending_payload", {}) as Dictionary
+				state["pending"] = false
+				state["pending_path"] = ""
+				state["pending_payload"] = {}
+				_index_write_mutex.unlock()
+				continue
+			state["in_flight"] = false
+		_index_write_mutex.unlock()
+		return
+
+
+## Waits for any pending coalesced `index.json` write task for `safe_id` to complete.
+static func _flush_index_write(safe_id: String) -> void:
+	while true:
+		_index_write_mutex.lock()
+		var state_var: Variant = _index_write_states.get(safe_id)
+		if not (state_var is Dictionary):
+			_index_write_mutex.unlock()
+			return
+		var state: Dictionary = state_var
+		var tid: int = int(state.get("task_id", -1))
+		var in_flight: bool = bool(state.get("in_flight", false))
+		var has_pending: bool = bool(state.get("pending", false))
+		if tid == -1 and not in_flight and not has_pending:
+			_index_write_states.erase(safe_id)
+			_index_write_mutex.unlock()
+			return
+		_index_write_mutex.unlock()
+		if tid != -1:
+			WorkerThreadPool.wait_for_task_completion(tid)
+			_index_write_mutex.lock()
+			var post_var: Variant = _index_write_states.get(safe_id)
+			if post_var is Dictionary:
+				var post: Dictionary = post_var
+				if int(post.get("task_id", -1)) == tid:
+					post["task_id"] = -1
+				if not bool(post.get("in_flight", false)) and not bool(post.get("pending", false)):
+					_index_write_states.erase(safe_id)
+					_index_write_mutex.unlock()
+					return
+			_index_write_mutex.unlock()
+		else:
+			OS.delay_usec(100)
 
 
 ## Dispatches an asynchronous `WorkerThreadPool` task to serialize and write `snap_<seq>.json`.
@@ -431,17 +550,17 @@ static func _write_compact_json_atomic(target_global: String, payload: Dictionar
 	return true
 
 
-## Waits for all pending worker tasks belonging to `safe_id`.
+## Waits for all pending snapshot and index worker tasks belonging to `safe_id`.
 func _flush_project(safe_id: String) -> void:
 	var tasks_var: Variant = _pending_tasks_by_project.get(safe_id)
-	if not (tasks_var is Dictionary):
-		return
-	var tasks: Dictionary = tasks_var
-	for file_key: Variant in tasks.keys():
-		var tid: int = int(tasks[file_key])
-		WorkerThreadPool.wait_for_task_completion(tid)
-	tasks.clear()
-	_pending_tasks_by_project.erase(safe_id)
+	if tasks_var is Dictionary:
+		var tasks: Dictionary = tasks_var
+		for file_key: Variant in tasks.keys():
+			var tid: int = int(tasks[file_key])
+			WorkerThreadPool.wait_for_task_completion(tid)
+		tasks.clear()
+		_pending_tasks_by_project.erase(safe_id)
+	_flush_index_write(safe_id)
 
 
 ## Waits for a specific snapshot file's pending worker task if still in-flight.
@@ -517,6 +636,7 @@ func _remove_all_snapshot_files(safe_id: String) -> void:
 
 ## Deletes all files inside `user://history/<safe_id>/` and removes the directory itself.
 func _remove_project_dir(safe_id: String) -> void:
+	_ensured_dirs.erase(safe_id)
 	var dir_global: String = ProjectSettings.globalize_path(_get_project_dir(safe_id))
 	_remove_dir_global(dir_global)
 
@@ -547,7 +667,10 @@ static func _remove_dir_global(dir_global: String) -> bool:
 
 ## Ensures `user://history/<safe_id>/` exists on disk.
 func _ensure_project_dir(safe_id: String) -> void:
+	if _ensured_dirs.has(safe_id):
+		return
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(_get_project_dir(safe_id)))
+	_ensured_dirs[safe_id] = true
 
 
 ## Returns the `user://history/<safe_id>` directory path.
