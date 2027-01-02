@@ -1129,6 +1129,11 @@ static func _normalize_propp_token_list(tokens_var: Variant) -> Array:
 	return out
 
 
+## Public wrapper normalizing `bible` with all expected V2 prose keys, `entities`, and Propp.
+static func normalize_bible(bible_var: Variant, project: Dictionary = {}) -> Dictionary:
+	return _normalize_bible(bible_var, project)
+
+
 ## Ensures `bible` has all expected V2 prose keys, `strict_user_lore`, `entities`, and Propp.
 static func _normalize_bible(bible_var: Variant, project: Dictionary = {}) -> Dictionary:
 	var out: Dictionary = make_default_bible()

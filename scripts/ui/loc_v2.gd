@@ -256,7 +256,9 @@ const STRINGS_V2: Dictionary = {
 		"en": "%d changed sections (+%d / -%d lines)",
 		"ru": "Изменено разделов: %d (+%d / -%d строк)"
 	},
+	"history_section_premise": {"en": "Project Premise", "ru": "Завязка проекта"},
 	"history_section_bible": {"en": "Game Bible", "ru": "Библия игры"},
+	"history_section_gdd": {"en": "One-Page GDD", "ru": "Одностраничный GDD"},
 	"history_section_title_page": {"en": "Title Page", "ru": "Титульный лист"},
 	"history_section_chapter_meta": {
 		"en": "Treatment & Structure",
@@ -264,6 +266,11 @@ const STRINGS_V2: Dictionary = {
 	},
 	"history_restore_beat_btn": {"en": "Restore Beat", "ru": "Восстановить бит"},
 	"history_restore_chapter_btn": {"en": "Restore Chapter", "ru": "Восстановить главу"},
+	"history_restore_bible_btn": {
+		"en": "Restore Bible",
+		"ru": "Восстановить Библию"
+	},
+	"history_restore_gdd_btn": {"en": "Restore GDD", "ru": "Восстановить GDD"},
 	"history_restore_script_btn": {"en": "Restore Screenplay", "ru": "Восстановить сценарий"},
 	"history_restore_full_btn": {"en": "Restore Full Project", "ru": "Откатить весь проект"},
 	"history_confirm_full_title": {
@@ -2518,6 +2525,14 @@ const STRINGS_V2: Dictionary = {
 	"history_restore_chapter_label_fmt": {
 		"en": "Restore chapter %s (snapshot #%d)",
 		"ru": "Восстановление главы %s (снимок #%d)"
+	},
+	"history_restore_bible_label_fmt": {
+		"en": "Restore Game Bible (snapshot #%d)",
+		"ru": "Восстановление Библии игры (снимок #%d)"
+	},
+	"history_restore_gdd_label_fmt": {
+		"en": "Restore One-Page GDD (snapshot #%d)",
+		"ru": "Восстановление 1-стр. GDD (снимок #%d)"
 	},
 	"history_restore_script_label_fmt": {
 		"en": "Restore screenplay (snapshot #%d)",
