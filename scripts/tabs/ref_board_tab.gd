@@ -1031,6 +1031,11 @@ func _on_card_texture_loaded(card: RefImageCardCls) -> void:
 
 ## Applies completed background file copies to `_project` and live UI controls.
 func _drain_copy_results() -> void:
+	if _structure_dirty:
+		var pid: String = DataStore.active_project_id
+		_project = DataStore.load_project(pid) if not pid.is_empty() else {}
+		if is_visible_in_tree():
+			_structure_dirty = false
 	var flags: Dictionary = _media_loader.drain_completed_copies(
 		_project, DataStore.active_project_id, _canvas.get_world_node()
 	)
@@ -1365,10 +1370,7 @@ func _flush_pending_view_save() -> void:
 		pid = DataStore.active_project_id
 	if pid.is_empty() or _project.is_empty():
 		return
-	var ch: Dictionary = ProjectSchemaCls.get_active_chapter(_project)
-	if ch.is_empty():
-		return
-	DataStore.save_project(pid, {"ref_board": _get_ref_board(ch)}, "", "")
+	DataStore.save_project(pid, _project, "", "ref_board")
 
 
 ## Flushes pending debounced card and view saves before cross-tab operations.
