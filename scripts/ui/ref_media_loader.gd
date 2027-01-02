@@ -20,7 +20,13 @@ const MAX_UPLOADS_PER_FRAME: int = 3
 ## Soft per-frame main-thread upload budget in microseconds (2.5 ms).
 const UPLOAD_BUDGET_USEC: int = 2500
 
-## Mutex guarding generation counter and worker completion queues.
+## Soft per-frame main-thread hydration budget in microseconds on non-upload frames (11.0 ms).
+const HYDRATION_BUDGET_USEC: int = 11000
+
+## Freshness window in milliseconds during which recently verified cached files skip disk statting.
+const STAT_FRESHNESS_MSEC: int = 30000
+
+## Mutex guarding generation counter, stat freshness map, and worker completion queues.
 var _mutex: Mutex = Mutex.new()
 
 ## Monotonic generation counter invalidated on canvas rebuilds or tab exit.
@@ -41,6 +47,21 @@ var _reserved_copy_paths: Dictionary = {}
 ## Main-thread queue of lightweight card shells awaiting budgeted child UI hydration.
 var _hydration_queue: Array[Dictionary] = []
 
+## Read cursor index into `_hydration_queue` avoiding O(N) `pop_front()` array shifts.
+var _hydration_head: int = 0
+
+## Configurable freshness window in milliseconds for throttling background cache stat checks.
+var _stat_freshness_msec: int = STAT_FRESHNESS_MSEC
+
+## Mutex-guarded map of validated absolute path -> last verified timestamp (`Time.get_ticks_msec`).
+var _stat_verified_msec: Dictionary = {}
+
+## Main-thread set of validated absolute paths already dispatched for stat in the current gen.
+var _gen_stat_paths: Dictionary = {}
+
+## Main-thread map of validated absolute path -> `Array[int]` card instance IDs for current gen.
+var _stat_target_cards: Dictionary = {}
+
 
 ## Increments the generation counter and drops any stale queued image results.
 func bump_generation() -> int:
@@ -49,7 +70,9 @@ func bump_generation() -> int:
 	var next_gen: int = _generation
 	_image_queue.clear()
 	_mutex.unlock()
-	_hydration_queue.clear()
+	_clear_hydration_queue()
+	_gen_stat_paths.clear()
+	_stat_target_cards.clear()
 	return next_gen
 
 
@@ -61,7 +84,7 @@ func get_generation() -> int:
 	return gen
 
 
-## Enqueues background image decode on cache miss or background mtime stat on cache hit.
+## Enqueues background image decode on cache miss or deduplicated background mtime stat on hit.
 func enqueue_card_load(card: RefImageCardCls, generation: int) -> bool:
 	var queued: bool = false
 	if not card.is_ui_hydrated():
@@ -80,12 +103,10 @@ func enqueue_card_load(card: RefImageCardCls, generation: int) -> bool:
 	var cached_mtime: int = card.get_cached_mtime()
 	if cached_mtime < 0:
 		return queued
-	return (
-		enqueue_image_decode(
-			abs_path, card.get_instance_id(), generation, cached_mtime, true
-		) >= 0
-		or queued
+	var stat_queued: bool = _enqueue_cached_stat_check(
+		abs_path, card.get_instance_id(), generation, cached_mtime
 	)
+	return stat_queued or queued
 
 
 ## Dispatches async image stat, decode, Lanczos resize, and mipmap generation to WorkerThreadPool.
@@ -178,7 +199,7 @@ func enqueue_file_copy(abs_src: String, abs_dest: String, meta: Dictionary) -> i
 	return task_id
 
 
-## Drains up to `MAX_UPLOADS_PER_FRAME` decoded images within `UPLOAD_BUDGET_USEC` on main thread.
+## Drains decoded image uploads and hydrates queued card shells within `UPLOAD_BUDGET_USEC`.
 func drain_image_uploads(
 	generation: int, on_card_loaded: Callable = Callable()
 ) -> int:
@@ -192,23 +213,8 @@ func drain_image_uploads(
 			break
 		if int(res.get("generation", -1)) != generation:
 			continue
-		var obj: Object = instance_from_id(int(res.get("card_instance_id", 0)))
-		if not is_instance_valid(obj) or not (obj is RefImageCardCls):
-			continue
-		var card: RefImageCardCls = obj
-		_apply_image_result(card, res, on_card_loaded)
-		uploaded += 1
-	if uploaded == 0 and not _hydration_queue.is_empty():
-		while not _hydration_queue.is_empty():
-			var item: Dictionary = _hydration_queue.pop_front()
-			if int(item.get("generation", -1)) != generation:
-				continue
-			var obj: Object = instance_from_id(int(item.get("card_instance_id", 0)))
-			if is_instance_valid(obj) and obj is RefImageCardCls:
-				var card: RefImageCardCls = obj
-				if not card.is_ui_hydrated():
-					card.hydrate_ui()
-					break
+		uploaded += _apply_image_result_to_targets(res, on_card_loaded)
+	_drain_hydration_queue(generation, start_usec, uploaded)
 	return uploaded
 
 
@@ -321,7 +327,7 @@ func reap_completed_tasks() -> int:
 
 ## Returns true if any worker tasks are still running or queued results await main-thread drain.
 func has_pending_work() -> bool:
-	if not _active_task_ids.is_empty() or not _hydration_queue.is_empty():
+	if not _active_task_ids.is_empty() or _has_pending_hydration():
 		return true
 	_mutex.lock()
 	var pending: bool = not _image_queue.is_empty() or not _copy_queue.is_empty()
@@ -341,25 +347,166 @@ func shutdown() -> void:
 		WorkerThreadPool.wait_for_task_completion(tid)
 	_active_task_ids.clear()
 	_reserved_copy_paths.clear()
-	_hydration_queue.clear()
+	_clear_hydration_queue()
+	_gen_stat_paths.clear()
+	_stat_target_cards.clear()
 	_mutex.lock()
 	_image_queue.clear()
 	_copy_queue.clear()
+	_stat_verified_msec.clear()
 	_mutex.unlock()
 
 
-## Applies one worker decode payload to `card`, uploading its [ImageTexture] on the main thread.
-func _apply_image_result(
-	card: RefImageCardCls, res: Dictionary, on_card_loaded: Callable
-) -> void:
-	if str(res.get("status", "")) != "ok":
-		card.apply_missing_state()
+## Returns true if unconsumed entries remain in `_hydration_queue`.
+func _has_pending_hydration() -> bool:
+	return _hydration_head < _hydration_queue.size()
+
+
+## Clears `_hydration_queue` and resets its O(1) read cursor back to `0`.
+func _clear_hydration_queue() -> void:
+	_hydration_queue.clear()
+	_hydration_head = 0
+
+
+## Hydrates queued card shells within the remaining `HYDRATION_BUDGET_USEC` frame budget.
+func _drain_hydration_queue(generation: int, start_usec: int, uploaded: int) -> int:
+	if not _has_pending_hydration():
+		return 0
+	var hydrated: int = 0
+	while _hydration_head < _hydration_queue.size():
+		if (
+			(hydrated > 0 or uploaded > 0)
+			and (Time.get_ticks_usec() - start_usec) >= HYDRATION_BUDGET_USEC
+		):
+			break
+		var item: Dictionary = _hydration_queue[_hydration_head]
+		_hydration_head += 1
+		if int(item.get("generation", -1)) != generation:
+			continue
+		var obj: Object = instance_from_id(int(item.get("card_instance_id", 0)))
+		if not is_instance_valid(obj) or not (obj is RefImageCardCls):
+			continue
+		var card: RefImageCardCls = obj
+		if not card.is_ui_hydrated():
+			card.hydrate_ui()
+			hydrated += 1
+	if _hydration_head >= _hydration_queue.size():
+		_clear_hydration_queue()
+	return hydrated
+
+
+## Registers a cached card for path invalidation and dispatches one stat task if stale/untracked.
+func _enqueue_cached_stat_check(
+	abs_path: String, card_instance_id: int, generation: int, cached_mtime: int
+) -> bool:
+	if abs_path.is_empty():
+		return false
+	_register_stat_target(abs_path, card_instance_id)
+	if _is_path_stat_fresh(abs_path):
+		return false
+	if _gen_stat_paths.has(abs_path):
+		return false
+	_gen_stat_paths[abs_path] = true
+	var tid: int = enqueue_image_decode(
+		abs_path, card_instance_id, generation, cached_mtime, true
+	)
+	if tid < 0:
+		_gen_stat_paths.erase(abs_path)
+		return false
+	return true
+
+
+## Records `card_instance_id` as a live listener for invalidations on `validated_path`.
+func _register_stat_target(validated_path: String, card_instance_id: int) -> void:
+	var list_var: Variant = _stat_target_cards.get(validated_path)
+	var ids: Array[int] = []
+	if list_var is Array:
+		ids = list_var
+	else:
+		_stat_target_cards[validated_path] = ids
+	if not ids.has(card_instance_id):
+		ids.append(card_instance_id)
+
+
+## Returns true if `abs_path` was verified on disk within `_stat_freshness_msec`.
+func _is_path_stat_fresh(abs_path: String) -> bool:
+	if _stat_freshness_msec <= 0 or abs_path.is_empty():
+		return false
+	var now_msec: int = Time.get_ticks_msec()
+	_mutex.lock()
+	var has_entry: bool = _stat_verified_msec.has(abs_path)
+	var verified_at: int = int(_stat_verified_msec.get(abs_path, 0)) if has_entry else 0
+	_mutex.unlock()
+	return has_entry and (now_msec - verified_at) < _stat_freshness_msec
+
+
+## Marks `abs_path` as freshly verified on disk at the current millisecond tick.
+func _mark_path_verified(abs_path: String) -> void:
+	if abs_path.is_empty():
 		return
-	var img_var: Variant = res.get("image")
-	if not (img_var is Image):
-		card.apply_missing_state()
+	var now_msec: int = Time.get_ticks_msec()
+	_mutex.lock()
+	_stat_verified_msec[abs_path] = now_msec
+	_mutex.unlock()
+
+
+## Clears any recorded stat freshness timestamp for `abs_path`.
+func _clear_path_verified(abs_path: String) -> void:
+	if abs_path.is_empty():
 		return
+	_mutex.lock()
+	_stat_verified_msec.erase(abs_path)
+	_mutex.unlock()
+
+
+## Collects all live `RefImageCard` targets for a worker decode/invalidation payload.
+func _collect_result_target_cards(
+	primary_id: int, abs_path: String
+) -> Array[RefImageCardCls]:
+	var targets: Array[RefImageCardCls] = []
+	var seen_ids: Dictionary = {}
+	var candidate_ids: Array[int] = []
+	if primary_id > 0:
+		candidate_ids.append(primary_id)
+	if not abs_path.is_empty() and _stat_target_cards.has(abs_path):
+		var tracked_var: Variant = _stat_target_cards.get(abs_path)
+		if tracked_var is Array:
+			var tracked: Array = tracked_var
+			for cid_var: Variant in tracked:
+				var cid: int = int(cid_var)
+				if cid > 0 and cid != primary_id:
+					candidate_ids.append(cid)
+	for cid: int in candidate_ids:
+		if seen_ids.has(cid):
+			continue
+		seen_ids[cid] = true
+		var obj: Object = instance_from_id(cid)
+		if not is_instance_valid(obj) or not (obj is RefImageCardCls):
+			continue
+		var card: RefImageCardCls = obj
+		if cid != primary_id and not abs_path.is_empty():
+			if card.get_resolved_abs_path() != abs_path:
+				continue
+		targets.append(card)
+	return targets
+
+
+## Applies one worker decode or invalidation payload to every live card referencing its path.
+func _apply_image_result_to_targets(
+	res: Dictionary, on_card_loaded: Callable
+) -> int:
+	var primary_id: int = int(res.get("card_instance_id", 0))
 	var abs_path: String = str(res.get("abs_path", ""))
+	var targets: Array[RefImageCardCls] = _collect_result_target_cards(primary_id, abs_path)
+	if targets.is_empty():
+		return 0
+	var img_var: Variant = res.get("image")
+	if str(res.get("status", "")) != "ok" or not (img_var is Image):
+		RefImageCardCls.erase_cached_texture(abs_path)
+		_clear_path_verified(abs_path)
+		for card: RefImageCardCls in targets:
+			card.apply_missing_state()
+		return 1
 	var aspect: float = maxf(0.05, float(res.get("aspect", 1.5)))
 	var mtime: int = int(res.get("mtime", -1))
 	var tex: ImageTexture = null
@@ -372,9 +519,12 @@ func _apply_image_result(
 		var img: Image = img_var
 		tex = ImageTexture.create_from_image(img)
 		RefImageCardCls.store_cached_texture(abs_path, tex, aspect, mtime)
-	card.apply_loaded_texture(tex, aspect, mtime)
-	if on_card_loaded.is_valid():
-		on_card_loaded.call(card)
+	_mark_path_verified(abs_path)
+	for card: RefImageCardCls in targets:
+		card.apply_loaded_texture(tex, aspect, mtime)
+		if on_card_loaded.is_valid():
+			on_card_loaded.call(card)
+	return 1
 
 
 ## Pops one completed image decode payload from the front of the queue, or `{}` if empty.
@@ -409,15 +559,20 @@ func _worker_decode_image(
 	var res_path: String = _resolve_bundled_res_path(abs_path) if not exists_on_disk else ""
 	var exists_in_pck: bool = not res_path.is_empty() and FileAccess.file_exists(res_path)
 	if not exists_on_disk and not exists_in_pck:
+		if stat_only_if_unchanged:
+			_clear_path_verified(abs_path)
 		_push_missing_result(generation, card_instance_id, abs_path)
 		return
 	var mtime: int = int(FileAccess.get_modified_time(abs_path)) if exists_on_disk else 0
 	if stat_only_if_unchanged and known_mtime >= 0 and mtime == known_mtime:
+		_mark_path_verified(abs_path)
 		return
 	var decoded: Dictionary = _decode_and_resize_image(abs_path, generation)
 	if decoded.is_empty():
 		return
 	if not bool(decoded.get("ok", false)):
+		if stat_only_if_unchanged:
+			_clear_path_verified(abs_path)
 		_push_missing_result(generation, card_instance_id, abs_path)
 		return
 	_push_image_result({

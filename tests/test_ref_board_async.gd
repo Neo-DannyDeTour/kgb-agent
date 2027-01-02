@@ -70,6 +70,7 @@ func _run_all_tests() -> void:
 	tab.set(&"_project", proj)
 
 	_test_benchmark_150_images(tab)
+	_test_cached_batch_hydration_and_stat_dedup(tab, abs_tmp)
 	_test_media_list_benchmark_and_lang_switch(tab)
 	_test_missing_image_async_transition(tab)
 	_test_incremental_append_and_mega_frame(tab, png_paths.slice(0, 50), png_paths.slice(150, 160))
@@ -158,6 +159,203 @@ func _test_benchmark_150_images(tab: Control) -> void:
 		"Zero cache-eviction re-decodes on rebuild with 150 cached images"
 	)
 	_pump_until_idle(tab, 15000)
+
+
+func _test_cached_batch_hydration_and_stat_dedup(tab: Control, abs_tmp: String) -> void:
+	var loader: Object = tab.get(&"_media_loader") as Object
+	_check(loader != null, "RefBoardTab exposes _media_loader for hydration/stat tests")
+	if loader == null:
+		return
+
+	# 1) Switch from Chapter 2 back to 150-card cached Chapter 1: < 15 frames, 0 stat tasks.
+	var proj_v: Variant = tab.get(&"_project")
+	var proj: Dictionary = proj_v if proj_v is Dictionary else {}
+	var chs: Array = proj["chapters"]
+	var ch0: Dictionary = chs[0]
+	var ch1: Dictionary = chs[1]
+	proj["active_chapter_id"] = str(ch1.get("id", ""))
+	tab.call(&"_rebuild_canvas", false)
+	_pump_until_idle(tab, 15000)
+	proj["active_chapter_id"] = str(ch0.get("id", ""))
+	loader.set(&"_stat_freshness_msec", 0)
+	tab.call(&"_rebuild_canvas", false)
+	_pump_until_idle(tab, 15000)
+	loader.set(&"_stat_freshness_msec", 30000)
+	proj["active_chapter_id"] = str(ch1.get("id", ""))
+	tab.call(&"_rebuild_canvas", false)
+	_pump_until_idle(tab, 15000)
+
+	proj["active_chapter_id"] = str(ch0.get("id", ""))
+	var t0: int = Time.get_ticks_usec()
+	tab.call(&"_rebuild_canvas", false)
+	var rebuild_ms: float = float(Time.get_ticks_usec() - t0) / 1000.0
+	var fresh_tasks: int = int(loader.call(&"get_active_task_count"))
+	_check(
+		rebuild_ms < 25.0,
+		"150-card cached _rebuild_canvas() returned in %.2f ms (< 25 ms)" % rebuild_ms
+	)
+	_check(
+		fresh_tasks == 0,
+		"Fresh 150-card cached board dispatched 0 worker stat tasks (got %d)" % fresh_tasks
+	)
+
+	var cards: Array[Control] = _collect_cards(tab)
+	var frames: int = 0
+	var max_frame_ms: float = 0.0
+	var max_hydrated_per_frame: int = 0
+	var prev_hydrated: int = _count_hydrated_cards(cards)
+	var start_ms: int = Time.get_ticks_msec()
+	while tab.is_processing():
+		var f0: int = Time.get_ticks_usec()
+		tab.call(&"_process", 0.016)
+		var f_ms: float = float(Time.get_ticks_usec() - f0) / 1000.0
+		max_frame_ms = maxf(max_frame_ms, f_ms)
+		frames += 1
+		var cur_hydrated: int = _count_hydrated_cards(cards)
+		max_hydrated_per_frame = maxi(max_hydrated_per_frame, cur_hydrated - prev_hydrated)
+		prev_hydrated = cur_hydrated
+		if Time.get_ticks_msec() - start_ms > 15000:
+			_check(false, "Timed out hydrating 150 cached cards")
+			break
+	_check(
+		frames < 15,
+		"150 cached cards hydrated in %d frames (< 15 frames)" % frames
+	)
+	_check(
+		max_hydrated_per_frame > 1,
+		"Batch hydration hydrated multiple cards per frame (max=%d)" % max_hydrated_per_frame
+	)
+	_check(
+		max_frame_ms < 16.7,
+		"Max per-frame cached hydration time: %.2f ms (< 16.7 ms)" % max_frame_ms
+	)
+	_check(
+		prev_hydrated == 150 and not tab.is_processing(),
+		"All 150 cached cards hydrated (%d/150) and _process() disabled" % prev_hydrated
+	)
+
+	# 2) Hydration runs on the same frame as texture uploads when frame budget remains.
+	var rb: Dictionary = ch0["ref_board"]
+	var saved_imgs: Array = (rb.get("images", []) as Array).duplicate(true)
+
+	var tiny_uncached: String = abs_tmp.path_join("same_frame_uncached.png")
+	var tiny_img: Image = Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	tiny_img.fill(Color(0.3, 0.7, 0.4, 1.0))
+	tiny_img.save_png(tiny_uncached)
+
+	var dup_path: String = abs_tmp.path_join("dedup_edit_target.png")
+	tiny_img.save_png(dup_path)
+	var del_path: String = abs_tmp.path_join("dedup_delete_target.png")
+	tiny_img.save_png(del_path)
+
+	# Warm cache for dup_path and del_path; leave tiny_uncached uncached.
+	var mix_imgs: Array = []
+	mix_imgs.append({
+		"id": "dup_seed", "path": dup_path, "label": "dup_seed",
+		"x": 0.0, "y": 0.0, "w": 200.0, "h": 150.0
+	})
+	mix_imgs.append({
+		"id": "del_seed", "path": del_path, "label": "del_seed",
+		"x": 220.0, "y": 0.0, "w": 200.0, "h": 150.0
+	})
+	rb["images"] = mix_imgs
+	tab.call(&"_rebuild_canvas", false)
+	_pump_until_idle(tab, 15000)
+
+	var same_frame_imgs: Array = [{
+		"id": "sf_uncached", "path": tiny_uncached, "label": "sf_uncached",
+		"x": 0.0, "y": 0.0, "w": 200.0, "h": 150.0
+	}]
+	for i: int in range(6):
+		same_frame_imgs.append({
+			"id": "sf_cached_%d" % i, "path": dup_path, "label": "sf_cached_%d" % i,
+			"x": float((i + 1) * 220), "y": 0.0, "w": 200.0, "h": 150.0
+		})
+	rb["images"] = same_frame_imgs
+	tab.call(&"_rebuild_canvas", false)
+	var wait_t0: int = Time.get_ticks_msec()
+	while int(loader.call(&"reap_completed_tasks")) > 0:
+		if Time.get_ticks_msec() - wait_t0 > 5000:
+			break
+		OS.delay_msec(2)
+	var sf_cards: Array[Control] = _collect_cards(tab)
+	var sf_gen: int = int(tab.get(&"_canvas_generation"))
+	var uploaded_cnt: int = int(loader.call(&"drain_image_uploads", sf_gen, Callable()))
+	var hydrated_after_upload: int = _count_hydrated_cards(sf_cards)
+	_check(
+		uploaded_cnt >= 1 and hydrated_after_upload >= 2,
+		"Same-frame upload + hydration ran together (uploaded=%d, hydrated=%d)" % [
+			uploaded_cnt, hydrated_after_upload
+		]
+	)
+	_pump_until_idle(tab, 10000)
+
+	# 3) Deduplicated stat checks per generation & multi-card propagation on edit/delete.
+	var dedup_imgs: Array = []
+	for i: int in range(4):
+		dedup_imgs.append({
+			"id": "dup_%d" % i, "path": dup_path, "label": "dup_%d" % i,
+			"x": float(i * 220), "y": 0.0, "w": 200.0, "h": 150.0
+		})
+	for i: int in range(2):
+		dedup_imgs.append({
+			"id": "del_%d" % i, "path": del_path, "label": "del_%d" % i,
+			"x": float(i * 220), "y": 200.0, "w": 200.0, "h": 150.0
+		})
+	rb["images"] = dedup_imgs
+
+	# Expire freshness window, modify dup_path with a stale cached mtime, and delete del_path.
+	var wide_img: Image = Image.create(32, 16, false, Image.FORMAT_RGBA8)
+	wide_img.fill(Color(0.8, 0.2, 0.2, 1.0))
+	wide_img.save_png(dup_path)
+	var disk_mtime: int = int(FileAccess.get_modified_time(dup_path))
+	var old_entry_v: Variant = _card_script.call(&"touch_cached_entry", dup_path)
+	var old_entry: Dictionary = old_entry_v if old_entry_v is Dictionary else {}
+	var old_tex: ImageTexture = old_entry.get("tex") as ImageTexture
+	if old_tex != null:
+		_card_script.call(&"store_cached_texture", dup_path, old_tex, 1.0, maxi(0, disk_mtime - 10))
+	DirAccess.remove_absolute(del_path)
+
+	loader.set(&"_stat_freshness_msec", 0)
+	tab.call(&"_rebuild_canvas", false)
+	var dedup_tasks: int = int(loader.call(&"get_active_task_count"))
+	_check(
+		dedup_tasks == 2,
+		"6 duplicate cached cards across 2 paths dispatched 2 stat tasks (got %d)" % dedup_tasks
+	)
+	_pump_until_idle(tab, 15000)
+	loader.set(&"_stat_freshness_msec", 30000)
+
+	var updated_dups: int = 0
+	var missing_dels: int = 0
+	for c: Control in _collect_cards(tab):
+		var cid: String = str(c.get(&"card_id"))
+		if cid.begins_with("dup_"):
+			if not bool(c.call(&"is_missing_state")) and int(c.call(&"get_cached_mtime")) == disk_mtime:
+				updated_dups += 1
+		elif cid.begins_with("del_"):
+			if bool(c.call(&"is_missing_state")):
+				missing_dels += 1
+	_check(
+		updated_dups == 4,
+		"Disk edit propagated to all 4 duplicate cards (got %d/4)" % updated_dups
+	)
+	_check(
+		missing_dels == 2,
+		"Disk deletion propagated to all 2 duplicate cards (got %d/2)" % missing_dels
+	)
+
+	rb["images"] = saved_imgs
+	tab.call(&"_rebuild_canvas", false)
+	_pump_until_idle(tab, 15000)
+
+
+func _count_hydrated_cards(cards: Array[Control]) -> int:
+	var count: int = 0
+	for c: Control in cards:
+		if bool(c.call(&"is_ui_hydrated")):
+			count += 1
+	return count
 
 
 func _test_media_list_benchmark_and_lang_switch(tab: Control) -> void:
