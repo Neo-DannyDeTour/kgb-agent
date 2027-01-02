@@ -945,8 +945,8 @@ const STRINGS: Dictionary = {
 		"ru": "Демон: Не в сети (%s)"
 	},
 	"launched_serve_fmt": {
-		"en": "Launched ollama serve (PID %d). Click Refresh.",
-		"ru": "Запущен ollama serve (PID %d). Нажмите «Обновить»."
+		"en": "Launched ollama serve (PID %d). Probing connection...",
+		"ru": "Запущен ollama serve (PID %d). Проверка подключения..."
 	},
 	"launch_serve_err": {
 		"en": "Failed to launch ollama serve. Is ollama installed?",

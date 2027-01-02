@@ -789,12 +789,58 @@ func cancel_pull() -> void:
 	_finish_pull(false, "Pull cancelled")
 
 
+## Looks up an environment variable with optional test overrides.
+static func _get_env_value(key: String, env_overrides: Dictionary) -> String:
+	if env_overrides.has(key):
+		return str(env_overrides.get(key, ""))
+	return OS.get_environment(key)
+
+
+## Resolves the Ollama executable path across standard OS install locations.
+static func resolve_ollama_executable(
+	os_name: String = "",
+	env_overrides: Dictionary = {},
+	exists_fn: Callable = Callable()
+) -> String:
+	var target_os: String = OS.get_name() if os_name.is_empty() else os_name
+	var candidates: Array[String] = []
+	match target_os:
+		"macOS":
+			candidates = [
+				"/opt/homebrew/bin/ollama",
+				"/usr/local/bin/ollama",
+				"/Applications/Ollama.app/Contents/Resources/ollama"
+			]
+		"Windows":
+			var local_app_data: String = _get_env_value(
+				"LOCALAPPDATA", env_overrides
+			).strip_edges()
+			if not local_app_data.is_empty():
+				var trimmed: String = local_app_data.trim_suffix("\\").trim_suffix("/")
+				candidates.append(trimmed + "\\Programs\\Ollama\\ollama.exe")
+		"Linux":
+			candidates = ["/usr/local/bin/ollama", "/usr/bin/ollama"]
+			var home_dir: String = _get_env_value("HOME", env_overrides).strip_edges()
+			if not home_dir.is_empty():
+				candidates.append(home_dir.trim_suffix("/") + "/.local/bin/ollama")
+	for candidate: String in candidates:
+		var found: bool = (
+			bool(exists_fn.call(candidate))
+			if exists_fn.is_valid()
+			else FileAccess.file_exists(candidate)
+		)
+		if found:
+			return candidate
+	return "ollama.exe" if target_os == "Windows" else "ollama"
+
+
 ## Launches `ollama serve` as a detached background process for local endpoints only.
 func launch_ollama_serve() -> int:
 	if not is_local_endpoint():
 		return -1
-	var pid: int = OS.create_process("ollama", ["serve"])
-	print("OllamaClient: Spawned 'ollama serve' PID=", pid)
+	var exe_path: String = resolve_ollama_executable()
+	var pid: int = OS.create_process(exe_path, ["serve"])
+	print("OllamaClient: Spawned '%s serve' PID=%d" % [exe_path, pid])
 	return pid
 
 
