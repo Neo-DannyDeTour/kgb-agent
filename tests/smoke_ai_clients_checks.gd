@@ -1036,7 +1036,11 @@ static func _test_custom_url_persistence_presets_and_ollama_host(
 	var custom_refs: Dictionary = cloud_ui.get("custom", {}) as Dictionary
 	var url_edit: LineEdit = custom_refs.get("url_edit") as LineEdit
 	var model_edit: LineEdit = custom_refs.get("model_edit") as LineEdit
+	var preset_opt: OptionButton = custom_refs.get("preset_opt") as OptionButton
 	var status_lbl: Label = custom_refs.get("status_lbl") as Label
+	var not_fetched_text: String = (
+		preset_opt.get_item_text(0) if preset_opt != null and preset_opt.item_count > 0 else ""
+	)
 
 	# 1. Local preset click persists across settings reload.
 	tab_node.call(&"_on_custom_url_preset_pressed", "LM Studio", "http://127.0.0.1:1234/v1")
@@ -1068,6 +1072,91 @@ static func _test_custom_url_persistence_presets_and_ollama_host(
 		and str(data_store.get(&"custom_base_url")) == "http://127.0.0.1:1234/v1"
 		and str(data_store.get(&"custom_model")) == "local-llama",
 		"Use ID auto-persists typed Custom URL instead of keeping OpenRouter default"
+	)
+
+	# 3b. Single-model Fetch Models auto-syncs model_edit, DataStore.custom_model, and Events.
+	var events: Node = root.get_node_or_null("Events")
+	var emitted_state: Array = [false, "", ""]
+	var prov_cb: Callable = func(prov: String, mod: String) -> void:
+		emitted_state[0] = true
+		emitted_state[1] = prov
+		emitted_state[2] = mod
+	if events != null:
+		events.connect(&"provider_changed", prov_cb)
+	data_store.set(&"provider", "custom")
+	data_store.set(&"custom_base_url", "http://127.0.0.1:1234/v1")
+	data_store.set(&"custom_model", "")
+	model_edit.text = ""
+	var single_models: Array[String] = ["qwen2.5-14b-instruct"]
+	tab_node.call(&"_on_provider_models_fetched", "custom", true, single_models, "")
+	if events != null and events.is_connected(&"provider_changed", prov_cb):
+		events.disconnect(&"provider_changed", prov_cb)
+	data_store.call(&"_load_settings")
+	check_fn.call(
+		preset_opt != null and not preset_opt.disabled
+		and preset_opt.selected == 0
+		and preset_opt.get_item_text(0) == "qwen2.5-14b-instruct"
+		and model_edit.text == "qwen2.5-14b-instruct"
+		and str(data_store.get(&"custom_model")) == "qwen2.5-14b-instruct"
+		and bool(emitted_state[0])
+		and str(emitted_state[1]) == "custom"
+		and str(emitted_state[2]) == "qwen2.5-14b-instruct",
+		"Single-model Fetch Models syncs empty custom_model, persists, and emits provider_changed"
+	)
+
+	# 3c. Fetch Models does not switch active provider when another provider is active.
+	data_store.set(&"provider", "ollama")
+	data_store.set(&"custom_model", "")
+	model_edit.text = ""
+	tab_node.call(&"_on_provider_models_fetched", "custom", true, single_models, "")
+	check_fn.call(
+		str(data_store.get(&"provider")) == "ollama"
+		and model_edit.text == "qwen2.5-14b-instruct"
+		and str(data_store.get(&"custom_model")) == "qwen2.5-14b-instruct",
+		"Fetch Models syncs empty custom_model without switching active provider away from ollama"
+	)
+
+	# 3d. Non-empty custom_model is preserved when fetched list does not contain it.
+	data_store.set(&"custom_model", "keep-my-model")
+	model_edit.text = "keep-my-model"
+	var multi_models: Array[String] = ["first-fetched", "second-fetched"]
+	tab_node.call(&"_on_provider_models_fetched", "custom", true, multi_models, "")
+	check_fn.call(
+		model_edit.text == "keep-my-model"
+		and str(data_store.get(&"custom_model")) == "keep-my-model",
+		"Fetch Models preserves existing non-empty custom_model and model_edit"
+	)
+
+	# 3e. Re-clicking active URL preset preserves dropdown and model; switching resets both.
+	tab_node.call(&"_on_custom_url_preset_pressed", "LM Studio", "http://127.0.0.1:1234/v1")
+	check_fn.call(
+		not preset_opt.disabled
+		and preset_opt.item_count == 2
+		and model_edit.text == "keep-my-model"
+		and str(data_store.get(&"custom_model")) == "keep-my-model",
+		"Re-clicking active Custom URL preset keeps fetched dropdown and custom_model"
+	)
+	tab_node.call(&"_on_custom_url_preset_pressed", "llama.cpp", "http://127.0.0.1:8080/v1")
+	check_fn.call(
+		preset_opt.disabled
+		and preset_opt.item_count == 1
+		and preset_opt.get_item_text(0) == not_fetched_text
+		and model_edit.text.is_empty()
+		and str(data_store.get(&"custom_model")).is_empty(),
+		"Switching Custom URL preset resets stale dropdown and clears custom_model"
+	)
+
+	# 3f. Editing Custom URL resets stale dropdown while keeping typed model_edit.text.
+	tab_node.call(&"_on_provider_models_fetched", "custom", true, multi_models, "")
+	model_edit.text = "typed-local-model"
+	url_edit.text = "http://127.0.0.1:11434/v1"
+	url_edit.focus_exited.emit()
+	check_fn.call(
+		preset_opt.disabled
+		and preset_opt.item_count == 1
+		and preset_opt.get_item_text(0) == not_fetched_text
+		and model_edit.text == "typed-local-model",
+		"Committing a changed Custom URL resets stale dropdown while keeping typed model_edit"
 	)
 
 	# 4. Malformed/blocked Custom URL shows inline validation error and blocks activation.

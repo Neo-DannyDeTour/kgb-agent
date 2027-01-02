@@ -1455,13 +1455,13 @@ func _commit_custom_base_url(show_saved_feedback: bool = false) -> Dictionary:
 		if str(entry.get("url", "")) == normalized:
 			matched_preset = str(entry.get("name", "Custom"))
 			break
-	var changed: bool = (
-		DataStore.custom_base_url != normalized
-		or DataStore.custom_preset_name != matched_preset
-	)
+	var url_changed: bool = DataStore.custom_base_url != normalized
+	var changed: bool = url_changed or DataStore.custom_preset_name != matched_preset
 	url_edit.text = normalized
 	DataStore.custom_base_url = normalized
 	DataStore.custom_preset_name = matched_preset
+	if url_changed:
+		_reset_custom_preset_dropdown()
 	if changed or show_saved_feedback:
 		DataStore.save_settings()
 		if DataStore.provider == "custom":
@@ -1471,15 +1471,37 @@ func _commit_custom_base_url(show_saved_feedback: bool = false) -> Dictionary:
 	return {"ok": true, "url": normalized, "error": ""}
 
 
+## Resets the Custom API model dropdown back to its disabled placeholder state.
+func _reset_custom_preset_dropdown() -> void:
+	if not _cloud_ui.has("custom"):
+		return
+	var refs: Dictionary = _cloud_ui["custom"]
+	if not refs.has("preset_opt"):
+		return
+	var opt: OptionButton = refs["preset_opt"] as OptionButton
+	opt.clear()
+	opt.add_item(Loc.t("custom_models_not_fetched"), 0)
+	opt.select(0)
+	opt.disabled = true
+	ThemeBuilder.sync_option_tooltip(opt)
+
+
 ## Applies a one-click OpenAI-compatible base URL preset.
 func _on_custom_url_preset_pressed(preset_name: String, preset_url: String) -> void:
 	var refs: Dictionary = _cloud_ui["custom"]
+	var url_changed: bool = DataStore.custom_base_url != preset_url
 	(refs["url_edit"] as LineEdit).text = preset_url
 	DataStore.custom_base_url = preset_url
 	DataStore.custom_preset_name = preset_name
+	if url_changed:
+		_reset_custom_preset_dropdown()
+		(refs["model_edit"] as LineEdit).text = ""
+		DataStore.custom_model = ""
 	DataStore.save_settings()
 	if DataStore.provider == "custom":
 		Events.provider_changed.emit(DataStore.provider, DataStore.get_active_model())
+		if url_changed:
+			_sync_provider_ui()
 	_set_cloud_status("custom", "%s: %s" % [preset_name, preset_url], true)
 
 
@@ -1679,21 +1701,36 @@ func _on_provider_models_fetched(
 			saved_model = DataStore.openai_model
 		"custom":
 			saved_model = DataStore.custom_model
-	var current_sel: String = (refs["model_edit"] as LineEdit).text.strip_edges()
+	var model_edit: LineEdit = refs["model_edit"] as LineEdit
+	var saved_clean: String = saved_model.strip_edges()
+	var current_sel: String = model_edit.text.strip_edges()
 	if current_sel.is_empty():
-		current_sel = saved_model
+		current_sel = saved_clean
 	var opt: OptionButton = refs["preset_opt"] as OptionButton
 	opt.clear()
 	opt.disabled = false
 	var matched_idx: int = -1
 	for i: int in range(models.size()):
 		opt.add_item(models[i], i)
-		if models[i] == current_sel:
+		if not current_sel.is_empty() and models[i] == current_sel:
 			matched_idx = i
-		elif matched_idx == -1 and models[i] == saved_model:
+		elif matched_idx == -1 and not saved_clean.is_empty() and models[i] == saved_clean:
 			matched_idx = i
 	if matched_idx >= 0:
 		opt.select(matched_idx)
+	elif current_sel.is_empty():
+		var first_model: String = models[0].strip_edges()
+		opt.select(0)
+		if not first_model.is_empty():
+			model_edit.text = first_model
+			if provider_id == "custom" and saved_clean.is_empty():
+				DataStore.custom_model = first_model
+				DataStore.save_settings()
+				if DataStore.provider == "custom":
+					Events.provider_changed.emit(
+						DataStore.provider, DataStore.get_active_model()
+					)
+					_sync_provider_ui()
 	ThemeBuilder.sync_option_tooltip(opt)
 	_set_cloud_status(provider_id, Loc.t("fetched_models_fmt") % models.size(), true)
 
