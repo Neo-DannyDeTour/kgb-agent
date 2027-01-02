@@ -904,8 +904,7 @@ static func _record_smart_type_token(tok: Dictionary, doc_state: Dictionary) -> 
 		if not cname.is_empty():
 			_add_unique_smart_item(doc_state["characters"] as Array[String], cname.to_upper())
 	elif ttype == "scene_heading":
-		var sn: Dictionary = _split_fountain_scene_number(text)
-		var loc: String = _extract_location_from_heading(str(sn.get("heading", text)))
+		var loc: String = _extract_location_from_heading(text)
 		if not loc.is_empty():
 			_add_unique_smart_item(doc_state["locations"] as Array[String], loc.to_upper())
 

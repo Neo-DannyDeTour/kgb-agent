@@ -395,43 +395,6 @@ static func _normalize_beat_uids(project: Dictionary) -> Dictionary:
 				uid_seq = maxi(uid_seq, _extract_beat_uid_num(buid) + 1)
 	var chapters_var: Variant = project.get("chapters")
 	var chapters: Array = chapters_var if chapters_var is Array else []
-	var quick_seen: Dictionary = {}
-	var has_collision: bool = false
-	for ch_var: Variant in chapters:
-		if not (ch_var is Dictionary):
-			continue
-		var ch: Dictionary = ch_var
-		var mat_var: Variant = ch.get("matrix")
-		if mat_var is Dictionary:
-			var cells_var: Variant = (mat_var as Dictionary).get("cells")
-			if cells_var is Dictionary:
-				for c_var: Variant in (cells_var as Dictionary).values():
-					if c_var is Dictionary:
-						var buid: String = str(
-							(c_var as Dictionary).get("beat_uid", "")
-						).strip_edges()
-						uid_seq = maxi(uid_seq, _extract_beat_uid_num(buid) + 1)
-						if not buid.is_empty():
-							if quick_seen.has(buid):
-								has_collision = true
-							else:
-								quick_seen[buid] = true
-		var bank_var: Variant = ch.get("beat_bank")
-		if bank_var is Array:
-			for card_var: Variant in (bank_var as Array):
-				if card_var is Dictionary:
-					var buid: String = str(
-						(card_var as Dictionary).get("beat_uid", "")
-					).strip_edges()
-					uid_seq = maxi(uid_seq, _extract_beat_uid_num(buid) + 1)
-					if not buid.is_empty():
-						if quick_seen.has(buid):
-							has_collision = true
-						else:
-							quick_seen[buid] = true
-	if not has_collision:
-		project["beat_uid_seq"] = uid_seq
-		return
 	var seen_uids: Dictionary = {}
 	var kept_keys: Dictionary = {}
 	var kept_seq_codes: Dictionary = {}

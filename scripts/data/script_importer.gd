@@ -216,8 +216,7 @@ static func _build_project_from_fdx(
 						"body": str(b_d.get("body", "")),
 						"synopsis": str(b_d.get("synopsis", "")),
 						"entity_tag_line": str(b_d.get("entity_tag_line", "")),
-						"meta": b_meta,
-						"lines": b_lines
+						"meta": b_meta
 					})
 			var ch_meta_var: Variant = ch_d.get("meta")
 			var ch_meta: Dictionary = ch_meta_var if ch_meta_var is Dictionary else {}
