@@ -8,6 +8,12 @@ const STARTER_DATA_PATH: String = "res://data/starter_project.json"
 ## Fallback project ID if `starter_id` is absent from the JSON template.
 const DEFAULT_STARTER_ID: String = "starter_signal_tower"
 
+## Resource prefix for bundled starter Ref Board PNG images.
+const STARTER_REFS_PREFIX: String = "res://assets/starter_refs/"
+
+## Default per-project media root under `user://`.
+const DEFAULT_MEDIA_ROOT: String = "user://projects_media"
+
 ## Project schema helper preload for V2 normalization.
 const ProjectSchemaCls = preload("res://scripts/data/project_schema.gd")
 
@@ -93,26 +99,90 @@ static func build_starter_project(lang: String = "en") -> Dictionary:
 	return proj
 
 
-## Ensures starter project exists in `projects_dir`, returning `{"id": String, "created": bool}`.
-static func ensure_starter_file(projects_dir: String, lang: String = "en") -> Dictionary:
+## Copies bundled starter Ref Board PNGs into `media_root/<project_id>/` and rewrites paths.
+## Keeps original `res://` paths if copying fails. Returns the number of rewritten image entries.
+static func materialize_starter_media(
+	project: Dictionary,
+	media_root: String = DEFAULT_MEDIA_ROOT
+) -> int:
+	if project.is_empty():
+		return 0
+	var sid: String = str(project.get("id", DEFAULT_STARTER_ID)).strip_edges()
+	if not _is_safe_project_id(sid):
+		return 0
+	var clean_root: String = media_root.strip_edges().trim_suffix("/")
+	if clean_root.is_empty():
+		clean_root = DEFAULT_MEDIA_ROOT
+	var target_virt_dir: String = "%s/%s" % [clean_root, sid]
+	var target_abs_dir: String = ProjectSettings.globalize_path(target_virt_dir)
+	var dir_ready: bool = false
+	var rewritten: int = 0
+	for item: Dictionary in _iter_ref_board_images(project):
+		var raw_path: String = str(item.get("path", "")).strip_edges()
+		if not raw_path.begins_with(STARTER_REFS_PREFIX):
+			continue
+		var filename: String = raw_path.substr(STARTER_REFS_PREFIX.length())
+		if not _is_safe_starter_png_name(filename) or not FileAccess.file_exists(raw_path):
+			continue
+		var bytes: PackedByteArray = FileAccess.get_file_as_bytes(raw_path)
+		if bytes.is_empty():
+			continue
+		if not dir_ready:
+			DirAccess.make_dir_recursive_absolute(target_abs_dir)
+			dir_ready = DirAccess.dir_exists_absolute(target_abs_dir)
+			if not dir_ready:
+				continue
+		var dst_virt: String = "%s/%s" % [target_virt_dir, filename]
+		var dst_abs: String = ProjectSettings.globalize_path(dst_virt)
+		var out_file: FileAccess = FileAccess.open(dst_abs, FileAccess.WRITE)
+		if out_file == null:
+			continue
+		out_file.store_buffer(bytes)
+		var write_err: Error = out_file.get_error()
+		out_file.close()
+		if write_err != OK or not FileAccess.file_exists(dst_abs):
+			continue
+		item["path"] = dst_virt
+		item["path_valid"] = true
+		rewritten += 1
+	return rewritten
+
+
+## Ensures starter project exists in `projects_dir`, returning `{"id", "created", "migrated"}`.
+static func ensure_starter_file(
+	projects_dir: String,
+	lang: String = "en",
+	media_root: String = DEFAULT_MEDIA_ROOT
+) -> Dictionary:
 	var sid: String = get_starter_project_id()
-	if FileAccess.file_exists("%s/%s.json" % [projects_dir, sid]):
-		return {"id": sid, "created": false}
-	var written_id: String = write_starter_project(projects_dir, lang)
-	return {"id": written_id, "created": not written_id.is_empty()}
+	var path: String = "%s/%s.json" % [projects_dir, sid]
+	if FileAccess.file_exists(path):
+		var migrated: bool = _migrate_existing_starter_media_file(path, media_root)
+		return {"id": sid, "created": false, "migrated": migrated}
+	var written_id: String = write_starter_project(projects_dir, lang, media_root)
+	return {"id": written_id, "created": not written_id.is_empty(), "migrated": false}
 
 
 ## Builds and writes the starter project JSON into `projects_dir`, returning its ID or `""`.
-static func write_starter_project(projects_dir: String, lang: String = "en") -> String:
-	var res: Dictionary = reset_starter_project(projects_dir, lang)
+static func write_starter_project(
+	projects_dir: String,
+	lang: String = "en",
+	media_root: String = DEFAULT_MEDIA_ROOT
+) -> String:
+	var res: Dictionary = reset_starter_project(projects_dir, lang, media_root)
 	return str(res.get("id", ""))
 
 
 ## Overwrites `<projects_dir>/<starter_id>.json` in `lang`, returning `{"id", "project"}` or `{}`.
-static func reset_starter_project(projects_dir: String, lang: String = "en") -> Dictionary:
+static func reset_starter_project(
+	projects_dir: String,
+	lang: String = "en",
+	media_root: String = DEFAULT_MEDIA_ROOT
+) -> Dictionary:
 	var proj: Dictionary = build_starter_project(lang)
 	if proj.is_empty():
 		return {}
+	materialize_starter_media(proj, media_root)
 	var sid: String = str(proj.get("id", DEFAULT_STARTER_ID)).strip_edges()
 	var path: String = "%s/%s.json" % [projects_dir, sid]
 	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
@@ -300,17 +370,96 @@ static func _get_cached_fingerprint(lang: String) -> String:
 	return fp
 
 
-## Computes a deterministic JSON fingerprint ignoring volatile timestamps.
+## Computes a deterministic JSON fingerprint ignoring volatile timestamps and materialized media.
 static func _canonical_starter_fingerprint(project: Dictionary) -> String:
 	if project.is_empty():
 		return ""
 	var norm: Dictionary = _normalize_project_tracked(project)
 	if norm.is_empty():
 		return ""
+	_canonicalize_starter_media_paths(norm)
 	norm.erase("created_at")
 	norm.erase("updated_at")
 	norm.erase("updated_ts")
 	return _stringify_canonical(norm)
+
+
+## Maps materialized `user://projects_media/<sid>/<png>` paths back to `res://assets/starter_refs/`.
+static func _canonicalize_starter_media_paths(project: Dictionary) -> void:
+	var sid: String = str(project.get("id", DEFAULT_STARTER_ID)).strip_edges()
+	if sid.is_empty():
+		sid = DEFAULT_STARTER_ID
+	var materialized_prefix: String = "%s/%s/" % [DEFAULT_MEDIA_ROOT, sid]
+	for item: Dictionary in _iter_ref_board_images(project):
+		var raw_path: String = str(item.get("path", "")).strip_edges()
+		if not raw_path.begins_with(materialized_prefix):
+			continue
+		var filename: String = raw_path.substr(materialized_prefix.length())
+		if not _is_safe_starter_png_name(filename):
+			continue
+		var res_path: String = STARTER_REFS_PREFIX + filename
+		if FileAccess.file_exists(res_path):
+			item["path"] = res_path
+
+
+## Migrates an existing on-disk starter JSON if it still references `res://assets/starter_refs/`.
+static func _migrate_existing_starter_media_file(path: String, media_root: String) -> bool:
+	var text: String = FileAccess.get_file_as_string(path)
+	if text.is_empty() or not text.contains(STARTER_REFS_PREFIX):
+		return false
+	var parsed: Variant = JSON.parse_string(text)
+	if not (parsed is Dictionary):
+		return false
+	var proj: Dictionary = parsed
+	if materialize_starter_media(proj, media_root) <= 0:
+		return false
+	var out_file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
+	if out_file == null:
+		return false
+	out_file.store_string(JSON.stringify(proj, "\t"))
+	out_file.close()
+	return true
+
+
+## Collects all dictionary entries in `chapters[*].ref_board.images`.
+static func _iter_ref_board_images(project: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var chapters_var: Variant = project.get("chapters")
+	if not (chapters_var is Array):
+		return out
+	for ch_var: Variant in chapters_var as Array:
+		if not (ch_var is Dictionary):
+			continue
+		var rb_var: Variant = (ch_var as Dictionary).get("ref_board")
+		if not (rb_var is Dictionary):
+			continue
+		var imgs_var: Variant = (rb_var as Dictionary).get("images")
+		if not (imgs_var is Array):
+			continue
+		for item_var: Variant in imgs_var as Array:
+			if item_var is Dictionary:
+				out.append(item_var as Dictionary)
+	return out
+
+
+## Returns true if `project_id` is a safe single path segment.
+static func _is_safe_project_id(project_id: String) -> bool:
+	var clean: String = project_id.strip_edges()
+	if clean.is_empty() or clean == "." or clean == "..":
+		return false
+	return not (clean.contains("/") or clean.contains("\\") or clean.contains(":"))
+
+
+## Returns true if `filename` is a safe bare `.png` filename without path traversal.
+static func _is_safe_starter_png_name(filename: String) -> bool:
+	if filename.is_empty() or not filename.to_lower().ends_with(".png"):
+		return false
+	return not (
+		filename.contains("/")
+		or filename.contains("\\")
+		or filename.contains("..")
+		or filename.contains(":")
+	)
 
 
 ## Loads and parses `res://data/starter_project.json` once per session, returning `{}` on failure.
