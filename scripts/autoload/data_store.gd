@@ -573,12 +573,15 @@ func set_split_view_ratio(ratio: float) -> void:
 		split_view_ratio = clamped
 		save_settings()
 func open_starter_project() -> String:
-	var res: Dictionary = StarterProjectLoaderCls.ensure_starter_file(PROJECTS_DIR, language)
+	var res: Dictionary = StarterProjectLoaderCls.ensure_starter_file(
+		PROJECTS_DIR, language, PROJECT_MEDIA_DIR
+	)
 	var sid: String = str(res.get("id", ""))
 	if sid.is_empty():
 		return ""
 	var created: bool = bool(res.get("created", false))
-	if created:
+	var migrated: bool = bool(res.get("migrated", false))
+	if created or migrated:
 		var clean_sid: String = _sanitize_filename(sid)
 		_project_cache.erase(clean_sid)
 		_project_metadata_index.erase(clean_sid)
@@ -595,17 +598,19 @@ func reset_starter_project(open_after_reset: bool = false) -> String:
 	var target_sid: String = _sanitize_filename(StarterProjectLoaderCls.get_starter_project_id())
 	if not target_sid.is_empty():
 		flush_project_writes(target_sid)
+		ProjectBundleCls.delete_project_media_dir(target_sid, PROJECT_MEDIA_DIR)
 	var existed: bool = (
 		not target_sid.is_empty() and FileAccess.file_exists(_get_project_path(target_sid))
 	)
-	var res: Dictionary = StarterProjectLoaderCls.reset_starter_project(PROJECTS_DIR, language)
+	var res: Dictionary = StarterProjectLoaderCls.reset_starter_project(
+		PROJECTS_DIR, language, PROJECT_MEDIA_DIR
+	)
 	var sid: String = _sanitize_filename(str(res.get("id", "")))
 	var proj_var: Variant = res.get("project")
 	if sid.is_empty() or not (proj_var is Dictionary):
 		return ""
 	var proj: Dictionary = proj_var
 	invalidate_project_cache(sid)
-	ProjectBundleCls.delete_project_media_dir(sid, PROJECT_MEDIA_DIR)
 	_project_cache[sid] = proj.duplicate(true)
 	_upsert_project_summary(sid, proj)
 	_seed_starter_history(sid, proj, language)
@@ -1112,6 +1117,7 @@ func load_project(project_id: String) -> Dictionary:
 	if str(loaded.get("id", "")).is_empty():
 		loaded["id"] = sid
 	var norm: Dictionary = ProjectSchemaCls.normalize_project(loaded)
+	_migrate_legacy_starter_media_if_needed(sid, norm)
 	_project_cache[sid] = norm.duplicate(true)
 	_upsert_project_summary(sid, norm)
 	return norm
@@ -2937,7 +2943,9 @@ func _seed_starter_project_if_needed() -> void:
 	if first_run_seeded:
 		return
 	if _list_json_basenames(PROJECTS_DIR).is_empty():
-		var res: Dictionary = StarterProjectLoaderCls.reset_starter_project(PROJECTS_DIR, language)
+		var res: Dictionary = StarterProjectLoaderCls.reset_starter_project(
+			PROJECTS_DIR, language, PROJECT_MEDIA_DIR
+		)
 		var sid: String = _sanitize_filename(str(res.get("id", "")))
 		var proj_var: Variant = res.get("project")
 		if sid.is_empty() or not (proj_var is Dictionary):
@@ -3350,8 +3358,17 @@ func _load_project_cached_ref(project_id: String) -> Dictionary:
 	if str(loaded.get("id", "")).is_empty():
 		loaded["id"] = sid
 	var norm: Dictionary = ProjectSchemaCls.normalize_project(loaded)
+	_migrate_legacy_starter_media_if_needed(sid, norm)
 	_project_cache[sid] = norm
 	return norm
+
+
+## Materializes legacy `res://assets/starter_refs/` PNGs on first load of the starter project.
+func _migrate_legacy_starter_media_if_needed(sid: String, norm: Dictionary) -> void:
+	var starter_sid: String = _sanitize_filename(StarterProjectLoaderCls.get_starter_project_id())
+	if sid == starter_sid:
+		if StarterProjectLoaderCls.materialize_starter_media(norm, PROJECT_MEDIA_DIR) > 0:
+			_write_json_file(_get_project_path(sid), norm)
 ## Builds a flat metadata summary dictionary from a normalized project dictionary.
 func _build_project_summary(project_id: String, proj: Dictionary) -> Dictionary:
 	var sid: String = _sanitize_filename(project_id.strip_edges().trim_suffix(".json"))

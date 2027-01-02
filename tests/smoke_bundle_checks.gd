@@ -9,6 +9,7 @@ const ProjectMediaInventoryCls = preload("res://scripts/data/project_media_inven
 const SafeLauncherCls = preload("res://scripts/data/safe_launcher.gd")
 const ScriptImporterCls = preload("res://scripts/data/script_importer.gd")
 const PostGenExtractorCls = preload("res://scripts/data/post_gen_extractor.gd")
+const StarterProjectLoaderCls = preload("res://scripts/data/starter_project_loader.gd")
 
 
 static func _test_bundles_import_and_structured_exports(
@@ -370,6 +371,7 @@ static func _test_bundles_import_and_structured_exports(
 	_test_bundle_svg_rasterization_roundtrip(data_store, check_fn)
 	_test_bundle_budgets_and_media_allowlists(check_fn)
 	_test_project_media_inventory_and_portability(data_store, check_fn)
+	_test_starter_ref_board_materialization_and_bundle_export(data_store, check_fn)
 	data_store.call(&"set_active_project", prev_active)
 
 
@@ -2398,3 +2400,133 @@ static func _test_project_media_inventory_and_portability(
 	for tmp_f: String in tmp_files:
 		if FileAccess.file_exists(tmp_f):
 			DirAccess.remove_absolute(tmp_f)
+
+
+static func _test_starter_ref_board_materialization_and_bundle_export(
+	data_store: Node,
+	check_fn: Callable
+) -> void:
+	var orig_lang: String = str(data_store.get(&"language"))
+	data_store.call(&"set_language", "en")
+	var sid: String = str(data_store.call(&"reset_starter_project", false))
+	var expected_files: Array[String] = [
+		"ch1_storm_pier.png",
+		"ch1_switchgear.png",
+		"ch1_beacon_deck.png",
+		"ch2_causeway.png",
+		"ch2_relay_vault.png"
+	]
+	var all_on_disk: bool = not sid.is_empty()
+	for fname: String in expected_files:
+		var virt_p: String = "user://projects_media/%s/%s" % [sid, fname]
+		var abs_p: String = ProjectSettings.globalize_path(virt_p)
+		if not FileAccess.file_exists(abs_p) or FileAccess.get_file_as_bytes(abs_p).is_empty():
+			all_on_disk = false
+	check_fn.call(
+		all_on_disk,
+		"reset_starter_project materializes all 5 starter Ref Board PNGs under user://projects_media/%s/"
+		% sid
+	)
+
+	var starter_proj: Dictionary = data_store.call(&"load_project", sid) as Dictionary
+	var rewritten_paths: Array[String] = []
+	for ch_v: Variant in (starter_proj.get("chapters", []) as Array):
+		if not (ch_v is Dictionary):
+			continue
+		var rb: Dictionary = (ch_v as Dictionary).get("ref_board", {}) as Dictionary
+		for img_v: Variant in (rb.get("images", []) as Array):
+			if img_v is Dictionary:
+				rewritten_paths.append(str((img_v as Dictionary).get("path", "")))
+	var paths_ok: bool = rewritten_paths.size() == expected_files.size()
+	for fname: String in expected_files:
+		var expected_virt: String = "user://projects_media/%s/%s" % [sid, fname]
+		if not rewritten_paths.has(expected_virt):
+			paths_ok = false
+	check_fn.call(
+		paths_ok and StarterProjectLoaderCls.match_starter_language(starter_proj) == "en",
+		"Materialized starter project uses user://projects_media paths and preserves unmodified detection"
+	)
+
+	var starter_zip: String = ProjectSettings.globalize_path(
+		"user://exports/__smoke_starter_bundle.kgb.zip"
+	)
+	var exp_res: Dictionary = ProjectBundleCls.export_bundle(starter_proj, starter_zip)
+	var packed_files: Array[String] = []
+	var reader: ZIPReader = ZIPReader.new()
+	if reader.open(starter_zip) == OK:
+		for f: String in reader.get_files():
+			if f.begins_with("media/") and not f.ends_with("/"):
+				packed_files.append(f)
+		reader.close()
+	var all_packed: bool = packed_files.size() == 5
+	for fname: String in expected_files:
+		if not packed_files.has("media/%s" % fname):
+			all_packed = false
+	check_fn.call(
+		bool(exp_res.get("ok", false))
+		and int(exp_res.get("media_count", -1)) == 5
+		and int(exp_res.get("skipped_media_count", -1)) == 0
+		and all_packed,
+		"Starter project .kgb.zip export packs all 5 Ref Board PNGs with 0 skipped media"
+	)
+
+	var with_icon: Dictionary = starter_proj.duplicate(true)
+	var ch0_rb: Dictionary = ((with_icon["chapters"] as Array)[0] as Dictionary)["ref_board"]
+	(ch0_rb["images"] as Array).append({
+		"id": "img_disallowed_res_icon",
+		"path": "res://icon.png",
+		"path_valid": true,
+		"label": "Disallowed res icon"
+	})
+	var icon_zip: String = ProjectSettings.globalize_path(
+		"user://exports/__smoke_starter_icon_reject.kgb.zip"
+	)
+	var icon_res: Dictionary = ProjectBundleCls.export_bundle(with_icon, icon_zip)
+	check_fn.call(
+		bool(icon_res.get("ok", false))
+		and int(icon_res.get("media_count", -1)) == 5
+		and int(icon_res.get("skipped_media_count", -1)) == 1,
+		"Starter project .kgb.zip export still rejects arbitrary res://icon.png paths"
+	)
+
+	# Legacy migration: starter JSON with res://assets/starter_refs/ + custom user image
+	var legacy_proj: Dictionary = StarterProjectLoaderCls.build_starter_project("en")
+	var custom_virt: String = "user://projects_media/%s/custom_user_ref.png" % sid
+	var leg_rb: Dictionary = ((legacy_proj["chapters"] as Array)[0] as Dictionary)["ref_board"]
+	(leg_rb["images"] as Array).append({
+		"id": "img_custom_user",
+		"path": custom_virt,
+		"label": "Custom User Ref"
+	})
+	ProjectBundleCls.delete_project_media_dir(sid, "user://projects_media")
+	var legacy_json_path: String = ProjectSettings.globalize_path(
+		"user://projects/%s.json" % sid
+	)
+	_write_test_bytes(legacy_json_path, JSON.stringify(legacy_proj, "\t").to_utf8_buffer())
+	data_store.call(&"invalidate_project_cache", sid)
+	var migrated_proj: Dictionary = data_store.call(&"load_project", sid) as Dictionary
+	var mig_paths: Array[String] = []
+	for ch_v: Variant in (migrated_proj.get("chapters", []) as Array):
+		if not (ch_v is Dictionary):
+			continue
+		var rb: Dictionary = (ch_v as Dictionary).get("ref_board", {}) as Dictionary
+		for img_v: Variant in (rb.get("images", []) as Array):
+			if img_v is Dictionary:
+				mig_paths.append(str((img_v as Dictionary).get("path", "")))
+	var mig_ok: bool = mig_paths.has(custom_virt) and mig_paths.size() == 6
+	for fname: String in expected_files:
+		var expected_virt: String = "user://projects_media/%s/%s" % [sid, fname]
+		if not mig_paths.has(expected_virt):
+			mig_ok = false
+		if not FileAccess.file_exists(ProjectSettings.globalize_path(expected_virt)):
+			mig_ok = false
+	check_fn.call(
+		mig_ok,
+		"Legacy starter JSON load migrates starter PNGs to user://projects_media and keeps user refs"
+	)
+
+	for tmp_zip: String in [starter_zip, icon_zip]:
+		if FileAccess.file_exists(tmp_zip):
+			DirAccess.remove_absolute(tmp_zip)
+	data_store.call(&"set_language", orig_lang)
+	data_store.call(&"reset_starter_project", false)
