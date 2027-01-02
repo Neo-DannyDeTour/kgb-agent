@@ -1150,6 +1150,154 @@ static func _test_custom_url_persistence_presets_and_ollama_host(
 		"Ollama Server URL Reset clears override and restores local default"
 	)
 
+	# 7. OllamaClient.resolve_ollama_executable across macOS, Windows, Linux, and fallbacks.
+	if oll_gd != null:
+		var mac_hb: String = str(oll_gd.call(
+			&"resolve_ollama_executable", "macOS", {},
+			func(p: String) -> bool: return p == "/opt/homebrew/bin/ollama"
+		))
+		var mac_ul: String = str(oll_gd.call(
+			&"resolve_ollama_executable", "macOS", {},
+			func(p: String) -> bool: return p == "/usr/local/bin/ollama"
+		))
+		var mac_app: String = str(oll_gd.call(
+			&"resolve_ollama_executable", "macOS", {},
+			func(p: String) -> bool:
+				return p == "/Applications/Ollama.app/Contents/Resources/ollama"
+		))
+		var mac_fb: String = str(oll_gd.call(
+			&"resolve_ollama_executable", "macOS", {},
+			func(_p: String) -> bool: return false
+		))
+		check_fn.call(
+			mac_hb == "/opt/homebrew/bin/ollama"
+			and mac_ul == "/usr/local/bin/ollama"
+			and mac_app == "/Applications/Ollama.app/Contents/Resources/ollama"
+			and mac_fb == "ollama",
+			"OllamaClient.resolve_ollama_executable resolves macOS install paths and fallback"
+		)
+
+		var win_env: Dictionary = {"LOCALAPPDATA": "C:\\Users\\Test\\AppData\\Local"}
+		var win_expected: String = "C:\\Users\\Test\\AppData\\Local\\Programs\\Ollama\\ollama.exe"
+		var win_hit: String = str(oll_gd.call(
+			&"resolve_ollama_executable", "Windows", win_env,
+			func(p: String) -> bool: return p == win_expected
+		))
+		var win_fb: String = str(oll_gd.call(
+			&"resolve_ollama_executable", "Windows", {"LOCALAPPDATA": ""},
+			func(_p: String) -> bool: return false
+		))
+		check_fn.call(
+			win_hit == win_expected and win_fb == "ollama.exe",
+			"OllamaClient.resolve_ollama_executable resolves Windows LOCALAPPDATA path and fallback"
+		)
+
+		var lin_ul: String = str(oll_gd.call(
+			&"resolve_ollama_executable", "Linux", {},
+			func(p: String) -> bool: return p == "/usr/local/bin/ollama"
+		))
+		var lin_ub: String = str(oll_gd.call(
+			&"resolve_ollama_executable", "Linux", {},
+			func(p: String) -> bool: return p == "/usr/bin/ollama"
+		))
+		var lin_home: String = str(oll_gd.call(
+			&"resolve_ollama_executable", "Linux", {"HOME": "/home/tester"},
+			func(p: String) -> bool: return p == "/home/tester/.local/bin/ollama"
+		))
+		var lin_fb: String = str(oll_gd.call(
+			&"resolve_ollama_executable", "Linux", {"HOME": ""},
+			func(_p: String) -> bool: return false
+		))
+		check_fn.call(
+			lin_ul == "/usr/local/bin/ollama"
+			and lin_ub == "/usr/bin/ollama"
+			and lin_home == "/home/tester/.local/bin/ollama"
+			and lin_fb == "ollama",
+			"OllamaClient.resolve_ollama_executable resolves Linux paths and fallback"
+		)
+
+	# 8. AISettingsTab post-launch probe retry timer, status transitions, and cancellation.
+	var probe_timer: Timer = tab_node.get(&"_launch_probe_timer") as Timer
+	var daemon_lbl: Label = tab_node.get(&"_daemon_status_label") as Label
+	var pull_btn: Button = tab_node.get(&"_custom_pull_btn") as Button
+	check_fn.call(
+		probe_timer != null and probe_timer.one_shot
+		and not Loc.t("launched_serve_fmt").contains("Click Refresh"),
+		"AISettingsTab creates one-shot _launch_probe_timer and uses auto-probe launch copy"
+	)
+
+	if probe_timer != null:
+		# Bounded retry keeps probing state while attempts remain, then transitions to offline.
+		tab_node.set(&"_launch_probe_retries_left", 2)
+		tab_node.call(&"_on_launch_probe_timeout")
+		var retries_after_first: int = int(tab_node.get(&"_launch_probe_retries_left"))
+		tab_node.call(&"_on_ollama_status_changed", false, "connection refused")
+		var still_probing: bool = (
+			int(tab_node.get(&"_daemon_state")) == 2 and not probe_timer.is_stopped()
+		)
+		tab_node.call(&"_on_launch_probe_timeout")
+		tab_node.call(&"_on_ollama_status_changed", false, "connection refused")
+		var exhausted_offline: bool = (
+			int(tab_node.get(&"_daemon_state")) == 0
+			and int(tab_node.get(&"_launch_probe_retries_left")) == 0
+			and probe_timer.is_stopped()
+			and pull_btn != null and pull_btn.disabled
+		)
+		check_fn.call(
+			retries_after_first == 1 and still_probing and exhausted_offline,
+			"AISettingsTab retries bounded post-launch probes before showing offline error"
+		)
+
+		# Connection stops retries and enables pull controls.
+		tab_node.set(&"_launch_probe_retries_left", 3)
+		probe_timer.start(1.0)
+		tab_node.call(&"_on_ollama_status_changed", true, "")
+		check_fn.call(
+			int(tab_node.get(&"_daemon_state")) == 1
+			and int(tab_node.get(&"_launch_probe_retries_left")) == 0
+			and probe_timer.is_stopped()
+			and pull_btn != null and not pull_btn.disabled,
+			"AISettingsTab stops post-launch retries on connection and enables pull controls"
+		)
+
+		# Refresh, Save URL, and Reset URL cancel active post-launch retries.
+		tab_node.set(&"_launch_probe_retries_left", 3)
+		probe_timer.start(1.0)
+		tab_node.call(&"_on_refresh_pressed")
+		var stopped_refresh: bool = (
+			probe_timer.is_stopped() and int(tab_node.get(&"_launch_probe_retries_left")) == 0
+		)
+		tab_node.set(&"_launch_probe_retries_left", 3)
+		probe_timer.start(1.0)
+		oll_edit.text = "http://127.0.0.1:11434"
+		tab_node.call(&"_on_save_ollama_url_pressed")
+		var stopped_save: bool = (
+			probe_timer.is_stopped() and int(tab_node.get(&"_launch_probe_retries_left")) == 0
+		)
+		tab_node.set(&"_launch_probe_retries_left", 3)
+		probe_timer.start(1.0)
+		tab_node.call(&"_on_reset_ollama_url_pressed")
+		var stopped_reset: bool = (
+			probe_timer.is_stopped() and int(tab_node.get(&"_launch_probe_retries_left")) == 0
+		)
+		check_fn.call(
+			stopped_refresh and stopped_save and stopped_reset,
+			"Refresh, Save URL, and Reset URL cancel pending post-launch retries"
+		)
+
+		# Failed launch (pid <= 0 via remote HTTPS guard) sets offline error state and COLOR_ERR.
+		data_store.set(&"ollama_base_url", "https://ollama.example.invalid/api-proxy")
+		tab_node.call(&"_on_launch_serve_pressed")
+		check_fn.call(
+			int(tab_node.get(&"_daemon_state")) == 0
+			and probe_timer.is_stopped()
+			and int(tab_node.get(&"_launch_probe_retries_left")) == 0
+			and daemon_lbl != null and daemon_lbl.text == Loc.t("launch_serve_err")
+			and pull_btn != null and pull_btn.disabled,
+			"Failed launch_ollama_serve sets _daemon_state=0, error text, and disables pull buttons"
+		)
+		data_store.set(&"ollama_base_url", "")
+
 	if ollama_node != null:
 		var tags_http: HTTPRequest = ollama_node.get(&"_tags_http") as HTTPRequest
 		if tags_http != null:

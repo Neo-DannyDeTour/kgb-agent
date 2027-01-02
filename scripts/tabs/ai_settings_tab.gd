@@ -43,6 +43,10 @@ const SPLIT_ROW_TWO_COL_MIN_WIDTH: float = 860.0
 const OLLAMA_PANEL_STRETCH_RATIO: float = 0.56
 const CLOUD_TABS_STRETCH_RATIO: float = 0.44
 
+## Bounded retry configuration for post-launch Ollama daemon connectivity probes.
+const LAUNCH_PROBE_MAX_ATTEMPTS: int = 5
+const LAUNCH_PROBE_INTERVAL_SEC: float = 1.0
+
 ## Node path prefixes for `@onready` lookups.
 const P_ROW: String = "MainScroll/MainVBox/ProviderPanel/ProviderRow/"
 const GEN_BOX: String = "MainScroll/MainVBox/GeneralPanel/GeneralVBox/"
@@ -65,6 +69,8 @@ var _syncing_gen_ui: bool = false
 var _hardware_snapshot: Dictionary = {}
 var _hardware_probe_requested: bool = false
 var _ollama_probe_requested: bool = false
+var _launch_probe_timer: Timer = null
+var _launch_probe_retries_left: int = 0
 var _locale_dirty: bool = false
 var _locale_refresh_count: int = 0
 
@@ -315,6 +321,12 @@ func _ready() -> void:
 	_main_scroll.resized.connect(_update_split_row_layout)
 	AIBackend.ollama.hardware_info_ready.connect(_on_hardware_info_ready)
 
+	_launch_probe_timer = Timer.new()
+	_launch_probe_timer.wait_time = LAUNCH_PROBE_INTERVAL_SEC
+	_launch_probe_timer.one_shot = true
+	_launch_probe_timer.timeout.connect(_on_launch_probe_timeout)
+	add_child(_launch_probe_timer)
+
 	_export_dir_edit.text = DataStore.md_export_dir
 	_ollama_think_check.set_pressed_no_signal(DataStore.ollama_think)
 	_gemini_key_placeholder = _api_key_edit.placeholder_text
@@ -375,6 +387,7 @@ static func get_ollama_install_command(os_name: String = "") -> String:
 
 ## Disconnects global [Events] signals on exit tree.
 func _exit_tree() -> void:
+	_stop_launch_probe_retries()
 	if Events.ollama_status_changed.is_connected(_on_ollama_status_changed):
 		Events.ollama_status_changed.disconnect(_on_ollama_status_changed)
 	if Events.models_loaded.is_connected(_on_models_loaded):
@@ -973,6 +986,7 @@ func _on_provider_btn_pressed(provider_id: String) -> void:
 
 ## Probes Ollama daemon status and refreshes installed models and hardware readout.
 func _on_refresh_pressed() -> void:
+	_stop_launch_probe_retries()
 	_daemon_state = 2
 	_daemon_status_label.text = Loc.t("daemon_probing")
 	_sync_ollama_pull_controls()
@@ -1023,8 +1037,10 @@ func _on_save_ollama_url_pressed() -> void:
 	_sync_ollama_url_ui()
 	if bool(ep.get("is_loopback", false)):
 		_set_ollama_url_status(Loc.t("ollama_url_saved_fmt") % normalized, true)
+	_stop_launch_probe_retries()
 	_daemon_state = 2
 	_daemon_status_label.text = Loc.t("daemon_probing")
+	_sync_ollama_pull_controls()
 	AIBackend.ollama.check_connection_and_fetch_models(true)
 
 
@@ -1036,19 +1052,49 @@ func _on_reset_ollama_url_pressed() -> void:
 	var eff_url: String = DataStore.get_effective_ollama_base_url()
 	if OllamaClient.parse_endpoint_url(eff_url).get("is_loopback", false):
 		_set_ollama_url_status(Loc.t("ollama_url_reset_fmt") % eff_url, true)
+	_stop_launch_probe_retries()
 	_daemon_state = 2
 	_daemon_status_label.text = Loc.t("daemon_probing")
+	_sync_ollama_pull_controls()
 	AIBackend.ollama.check_connection_and_fetch_models(true)
 
 
-## Launches `ollama serve` locally and re-probes connectivity.
-func _on_launch_serve_pressed() -> void:
+## Stops any pending post-launch Ollama connectivity probe retries.
+func _stop_launch_probe_retries() -> void:
+	_launch_probe_retries_left = 0
+	if _launch_probe_timer != null:
+		_launch_probe_timer.stop()
+
+
+## Triggers a forced Ollama `/api/tags` probe for each post-launch retry tick.
+func _on_launch_probe_timeout() -> void:
+	if _launch_probe_retries_left <= 0:
+		return
+	_launch_probe_retries_left -= 1
 	_daemon_state = 2
+	_daemon_status_label.text = Loc.t("daemon_probing")
+	_sync_ollama_pull_controls()
+	AIBackend.ollama.check_connection_and_fetch_models(true)
+
+
+## Launches `ollama serve` locally and schedules bounded connectivity re-probes.
+func _on_launch_serve_pressed() -> void:
+	_stop_launch_probe_retries()
 	var pid: int = AIBackend.ollama.launch_ollama_serve()
 	if pid > 0:
+		_daemon_state = 2
 		_daemon_status_label.text = Loc.t("launched_serve_fmt") % pid
+		_daemon_status_label.modulate = Color(1.0, 1.0, 1.0, 1.0)
+		_sync_ollama_pull_controls()
+		_launch_probe_retries_left = LAUNCH_PROBE_MAX_ATTEMPTS
+		if _launch_probe_timer != null and _launch_probe_timer.is_inside_tree():
+			_launch_probe_timer.start(LAUNCH_PROBE_INTERVAL_SEC)
 	else:
-		_daemon_status_label.text = Loc.t("launch_serve_err")
+		_daemon_state = 0
+		_daemon_error = Loc.t("launch_serve_err")
+		_daemon_status_label.text = _daemon_error
+		_daemon_status_label.modulate = COLOR_ERR
+		_sync_ollama_pull_controls()
 
 
 ## Copies the OS-appropriate Ollama install command or download link to clipboard.
@@ -1556,10 +1602,30 @@ func _set_cloud_status(provider_id: String, text_val: String, is_ok: bool) -> vo
 ## Updates daemon connectivity label when Ollama status probe returns.
 func _on_ollama_status_changed(connected: bool, error_message: String) -> void:
 	_ollama_probe_requested = false
-	_daemon_state = 1 if connected else 0
+	if connected:
+		_stop_launch_probe_retries()
+		_daemon_state = 1
+		_daemon_error = ""
+		_refresh_daemon_status_label()
+		_daemon_status_label.modulate = COLOR_OK
+		_sync_ollama_pull_controls()
+		return
+	if _launch_probe_retries_left > 0:
+		_daemon_state = 2
+		_daemon_status_label.text = Loc.t("daemon_probing")
+		_sync_ollama_pull_controls()
+		if (
+			_launch_probe_timer != null
+			and _launch_probe_timer.is_inside_tree()
+			and _launch_probe_timer.is_stopped()
+		):
+			_launch_probe_timer.start(LAUNCH_PROBE_INTERVAL_SEC)
+		return
+	_stop_launch_probe_retries()
+	_daemon_state = 0
 	_daemon_error = error_message
 	_refresh_daemon_status_label()
-	_daemon_status_label.modulate = COLOR_OK if connected else COLOR_ERR
+	_daemon_status_label.modulate = COLOR_ERR
 	_sync_ollama_pull_controls()
 
 
